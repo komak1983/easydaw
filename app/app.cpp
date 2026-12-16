@@ -312,7 +312,7 @@ public:
             groove_.set_loop_length(r, n);
         }
         // Its music, if it was kept.
-        if (load_bytes(kSongFile, &saved_, sizeof saved_)) {
+        if (load_bytes(kSongFile, &saved_, sizeof saved_) && (saved_.version == kSongVersion || upgrade_v14(saved_))) {
             groove_.load_from(saved_, &tempo_);
         } else {                                       // kept by an older EasyDAW
             static SongV13 v13;
@@ -1863,8 +1863,8 @@ private:
 
     // How hard a pad was hit while recording: FORCE 1 (softly) to 10 (hard) on its step, as a knob movement.
     void record_force(int track, int row, int step, int velocity) {
-        int v = int(pad_level(velocity) * 10.0f + 0.5f);
-        v = v < 1 ? 1 : v > 10 ? 10 : v;
+        int v = int(pad_level(velocity) * float(kAmountMax) + 0.5f);
+        v = v < 1 ? 1 : v > kAmountMax ? kAmountMax : v;
         groove_.record_movement(track, row, kVelocity, step, v);
         last_turned_[track][settings_row(track, row)][kVelocity] = v;
     }

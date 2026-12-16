@@ -105,17 +105,19 @@ que PLAY fasse de la musique tout de suite.
 ### Les 8 réglages de chaque piste
 
 Ils s'appliquent au son de batterie choisi (chaque son a les siens), ou à toute la piste pour la basse, la nappe,
-le piano et chaque voix. Quand on tourne un bouton, sa valeur s'affiche en bas de l'écran (par exemple « ECHO 4 »).
+le piano et chaque voix. Quand on tourne un bouton, sa valeur s'affiche en bas de l'écran (par exemple « ECHO 12 »).
 
 | Bouton | Seul | Avec **FUNC** (F1 maintenu) |
 |---|---|---|
-| **A** | HAUTEUR : jusqu'à deux octaves plus grave ou plus aiguë | FORCE : de 0 (muet) à 10 (fort) |
+| **A** | HAUTEUR : jusqu'à deux octaves plus grave ou plus aiguë | FORCE : de 0 (muet) à 32 (fort) |
 | **B** | ECHO : calé sur le tempo, il rebondit de gauche à droite | REVERB ; sur les voix, **FLOU** : le son se brouille en un voile, comme derrière une vitre dépolie |
 | **C** | DUREE : combien de temps le son résonne, ou la note est tenue (sur le LOOPER : TAILLE, la part de la boucle qui tourne) | effet 1 de la piste |
 | **D** | FILTRE : 100 ouvert et brillant, 0 sourd | effet 2 de la piste |
 | **C appuyé** (sur une voix) | **ENVERS** : oui ou non, le son joué à l'envers. Pareil sur SPLIT, KEY et LOOPER ; avec REC pendant la lecture, il s'enregistre sur les pas | |
 
-Les effets de chaque piste, de 0 (rien) à 10 :
+FORCE, ECHO, REVERB (FLOU) et les effets vont de **0 (coupé) à 32**. Tourner vite fait de plus grands pas (sur la HAUTEUR, le FILTRE, le tempo aussi).
+
+Les effets de chaque piste, de 0 (rien) à 32 :
 
 | Piste | FUNC + C | FUNC + D |
 |---|---|---|

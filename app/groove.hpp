@@ -47,7 +47,7 @@ static_assert(kSoundCount == kRows, "a drum per row");
 // The bass's notes, row 0 the lowest, as MIDI notes: C minor pentatonic from C2.
 constexpr int kBassNotes[kRows] = {36, 39, 41, 43, 46, 48, 51, 53};
 
-constexpr int kEchoMax = 10;             // a row's echo send, 0 (none) to 10
+constexpr int kEchoMax = 32;             // a row's echo send, 0 (none) to 32
 constexpr int kSwingMin = 50, kSwingMax = 75;   // percent: 50 straight, 66 the classic swing
 
 // The settings each drum, and the bass, has. Any step can also record a value of its own ("a movement"), which the
@@ -66,11 +66,19 @@ enum Param : int { kPitch, kLength, kFilter, kVelocity, kEcho, kReverb, kFx1, kF
 constexpr int kOldParams = 6;              // songs kept before version 9 had no FX
 constexpr int kParamsV12 = 8;              // nor before version 13 ENVERS
 constexpr int kParamMin[kParamCount] = {-24, 1, 0, 0, 0, 0, 0, 0, 0};   // velocity 0: silent
-constexpr int kParamMax[kParamCount] = {24, 10, 100, 10, kEchoMax, kEchoMax, 10, 10, 1};
+constexpr int kAmountMax = 32;             // FORCE, ECHO, REVERB / FLOU and the effects: 0 (off) to 32
+constexpr int kParamMax[kParamCount] = {24, 10, 100, kAmountMax, kEchoMax, kEchoMax, kAmountMax, kAmountMax, 1};
 constexpr int kParamStart[kTrackCount][kParamCount] = {
+    {0, 5, 100, 32, 0, 0, 0, 0, 0}, {0, 3, 40, 32, 0, 0, 0, 0, 0}, {0, 5, 100, 32, 0, 0, 0, 0, 0},
+    {0, 8, 55, 26, 6, 16, 0, 0, 0}, {0, 2, 70, 29, 6, 10, 0, 0, 0},     // pad (length in steps), piano
+    {0, 5, 100, 32, 0, 0, 0, 0, 0}, {0, 10, 100, 32, 0, 0, 0, 0, 0}};  // voices 2 and 3 (LOOPER: to the next note)
+// Before version 15 those went 0 to 10, and the settings started so.
+constexpr int kAmountMaxV14 = 10;
+constexpr int kParamStartV14[kTrackCount][kParamCount] = {
     {0, 5, 100, 10, 0, 0, 0, 0, 0}, {0, 3, 40, 10, 0, 0, 0, 0, 0}, {0, 5, 100, 10, 0, 0, 0, 0, 0},
-    {0, 8, 55, 8, 2, 5, 0, 0, 0}, {0, 2, 70, 9, 2, 3, 0, 0, 0},     // pad (length in steps), piano
-    {0, 5, 100, 10, 0, 0, 0, 0, 0}, {0, 10, 100, 10, 0, 0, 0, 0, 0}};  // voices 2 and 3 (LOOPER: to the next note)
+    {0, 8, 55, 8, 2, 5, 0, 0, 0}, {0, 2, 70, 9, 2, 3, 0, 0, 0},
+    {0, 5, 100, 10, 0, 0, 0, 0, 0}, {0, 10, 100, 10, 0, 0, 0, 0, 0}};
+constexpr bool is_amount(int p) { return p == 3 || p == 4 || p == 5 || p == 6 || p == 7; }   // those
 constexpr int kNoMovement = -128;
 // How loud a pad hit sounds, from its velocity (1 to 127): a wide curve, so a soft touch is really soft (6 %) and
 // a hard one full; FORCE 10 on its step is the same as a hit at 127.
@@ -152,7 +160,7 @@ struct Song {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 14;
+constexpr uint32_t kSongVersion = 15;   // 15: amounts 0-32 (the layout is 14's)
 // Each track's VOLUME (0-10, 8 as made) and PAN (-5 left to 5 right), on the song's steps as the global effects.
 constexpr int kTrackVolumeStart = 8, kTrackVolumeMax = 10, kPanMax = 5;
 
@@ -320,7 +328,8 @@ bool upgrade(const SongV11 &old, Song &song);
 bool upgrade(const SongV12 &old, Song &song);
 bool upgrade(const SongV13 &old, Song &song);
 // An empty Song: no notes, every setting at its start, 100 BPM.
-void blank(Song &song);
+void blank(Song &song, bool v14 = false);   // v14: its settings as they started before 15 (to upgrade)
+bool upgrade_v14(Song &song);               // a version 14 song (the same layout), now
 
 class Groove {
 public:
@@ -510,7 +519,14 @@ private:
     void start_roll(int row, int step, float velocity);   // ROULE: the hits after this one, if any
     // ARPEGE: the rows to play (a single note: with two above it), one after the other; false when it is off.
     void start_arp(int track, const bool *rows, int step, float velocity);
-    int value(int track, int row, int p, int step) const;   // the step's movement, or the setting
+    int value(int track, int row, int p, int step) const;
+    // An amount (FORCE, the sends, the effects) as 0 to 1; or as 0 to 10, as the effects counted before (1 at least
+    // if on): ROULE's hits, ARPEGE's speed, BEGAIE's cuts.
+    float amount(int track, int row, int p, int step) const { return float(value(track, row, p, step)) * (1.0f / float(kAmountMax)); }
+    int tenth(int track, int row, int p, int step) const {
+        const int v = value(track, row, p, step), t = (v * 10 + kAmountMax / 2) / kAmountMax;
+        return v <= 0 ? 0 : t < 1 ? 1 : t;
+    }   // the step's movement, or the setting
 
     // Main context writes:
     volatile uint16_t rows_[kTrackCount][kRows][kBars] = {};

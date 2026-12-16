@@ -542,7 +542,7 @@ int main() {
         Groove h;
         int tempo = 0;
         t.check("a version 9 song is read", upgrade(v9, song) && h.load_from(song, &tempo) && tempo == 97);
-        t.check("its piano is kept", h.step(kPiano, 2, 8) && h.param(kPiano, 0, kFx1) == 6);
+        t.check("its piano is kept", h.step(kPiano, 2, 8) && h.param(kPiano, 0, kFx1) == 19);   // 6 of 10: 19 of 32
         bool empty = true;
         for (int r = 0; r < kRows; r++) empty = empty && !h.step(kVoice2, r, 0) && h.param(kVoice2, r, kLength) == 5;
         t.check("voice 2 starts empty", empty);
@@ -553,16 +553,16 @@ int main() {
         enaga::clock::stop();
         Groove loud, soft;
         for (Groove *g : {&loud, &soft}) g->init();
-        soft.set_param(kDrums, kSnare, kVelocity, 5);
+        soft.set_param(kDrums, kSnare, kVelocity, 16);
         for (Groove *g : {&loud, &soft}) g->hit(kDrums, kSnare, 127);
         const double l = rms(slice(channel(run(loud, 0.2), 0), 0, 4800));
         const double s5 = rms(slice(channel(run(soft, 0.2), 0), 0, 4800));
-        t.near("velocity 5 is half as loud", s5 / l, 0.5, 0.08);
+        t.near("velocity 16 is half as loud", s5 / l, 0.5, 0.08);
 
         Groove g;
         g.init();
         g.record_movement(kBass, 0, kVelocity, 3, 2);
-        t.check("velocity movements are kept", g.movement(kBass, 0, kVelocity, 3) == 2 && g.param(kBass, 0, kVelocity) == 10);
+        t.check("velocity movements are kept", g.movement(kBass, 0, kVelocity, 3) == 2 && g.param(kBass, 0, kVelocity) == 32);
 
         static SongV2 old;
         old = SongV2{};
@@ -581,7 +581,7 @@ int main() {
         h.init();
         t.check("a version 2 song is read", upgrade(old, song) && h.load_from(song, &tempo) && tempo == 110);
         t.check("with its pitch and movements", h.param(kBass, 0, kPitch) == 5 && h.movement(kBass, 0, kPitch, 2) == 7);
-        t.check("and full velocity", h.param(kBass, 0, kVelocity) == 10 && h.movement(kBass, 0, kVelocity, 2) == kNoMovement);
+        t.check("and full velocity", h.param(kBass, 0, kVelocity) == 32 && h.movement(kBass, 0, kVelocity, 2) == kNoMovement);
     }
 
     // Every setting records on the steps: an echo movement sends that step's hit to the echo, not the others.
@@ -619,8 +619,8 @@ int main() {
         Groove h;
         h.init();
         t.check("a version 3 song is read", upgrade(v3, song) && h.load_from(song, &tempo));
-        t.check("with its velocity and sends", h.param(kDrums, kSnare, kVelocity) == 4 && h.echo(kDrums, kSnare) == 6 &&
-                                                   h.reverb(kBass, 0) == 5);
+        t.check("with its velocity and sends", h.param(kDrums, kSnare, kVelocity) == 13 && h.echo(kDrums, kSnare) == 19 &&
+                                                   h.reverb(kBass, 0) == 16);   // 0-10 then, 0-32 now
     }
 
     // Longer patterns: doubling copies the steps and movements; a short track goes round on its own.
@@ -672,7 +672,7 @@ int main() {
         h.init();
         t.check("a version 4 song is read", upgrade(v4, song) && h.load_from(song, &tempo) && tempo == 90);
         t.check("one bar, its notes and movements", h.length(kBass) == 16 && h.step(kBass, 2, 7) &&
-                                                       h.movement(kBass, 0, kEcho, 7) == 9 &&
+                                                       h.movement(kBass, 0, kEcho, 7) == 29 &&
                                                        h.movement(kBass, 0, kEcho, 23) == kNoMovement);
     }
 
@@ -793,7 +793,7 @@ int main() {
         g.init();
         for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
         g.set_step(kDrums, kHatClosed, 0, true);
-        g.set_param(kDrums, kHatClosed, kFx2, 10);           // 6 hits in the step
+        g.set_param(kDrums, kHatClosed, kFx2, 32);           // 6 hits in the step
         run_clock(60.0f, 0);                                 // a step: 0.25 s
         const Buffer roll = channel(run(g, 0.3), 0);
         (void)roll;
@@ -941,6 +941,14 @@ int main() {
             int tempo = 0;
             q.load_from(kept, &tempo);
             t.check("the octave is kept with the song", q.octave(kPiano) == 2);
+            kept.version = 14;                        // a version 14 song: its amounts went 0 to 10
+            kept.params[kPad][0][kFx1] = 5;
+            kept.movements[kPad][0][kEcho][3] = 10;
+            Groove u;
+            u.init();
+            t.check("a version 14 song is read", upgrade_v14(kept) && u.load_from(kept, &tempo));
+            t.check("its amounts now 0 to 32", u.param(kPad, 0, kFx1) == 16 && u.movement(kPad, 0, kEcho, 3) == 32 &&
+                                                u.param(kPad, 0, kVelocity) == 32);
         }
 
         static SongV11 v11;

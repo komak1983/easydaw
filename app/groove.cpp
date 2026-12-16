@@ -367,6 +367,7 @@ bool Groove::duplicate(int track) {
 void Groove::reset_track(int track) {
     clear_track(track);
     set_length(track, kSteps);
+    for (int r = 0; r < kRows; r++) set_steps_per_bar_only(track, r, kSteps);
     for (int r = 0; r < kRows; r++)
         for (int p = 0; p < kParamCount; p++) {
             param_[track][r][p] = int8_t(kParamStart[track][p]);

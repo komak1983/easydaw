@@ -41,7 +41,7 @@ que PLAY fasse de la musique tout de suite.
 | **PLAY** / **STOP** | lancent et arrêtent la musique |
 | **REC** pendant la lecture | ce qu'on joue sur les pads s'inscrit sur les pas, et les boutons tournés s'enregistrent (voir plus bas) |
 | **CLR** | efface les pas du son ou de la note choisi ; avec REC allumé, efface ses mouvements |
-| **CLR** deux fois vite | remet toute la piste à neuf (pas, réglages, mouvements, longueurs). Les autres pistes et les sons enregistrés ne bougent pas |
+| **CLR** deux fois vite | remet toute la piste à neuf, comme au départ (pas, réglages, mouvements, longueurs, pas par mesure). Les autres pistes et les sons enregistrés ne bougent pas |
 | Gros bouton **VALUE** | le tempo, de 60 à 180 |
 | **FUNC** (F1 maintenu) + **VALUE** | le swing, de 50 (droit) à 75 |
 

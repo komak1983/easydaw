@@ -328,7 +328,12 @@ int main() {
         g.set_reverb(kDrums, kKick, 4);
         g.record_movement(kDrums, kSnare, kFilter, 3, 20);
         g.set_param(kBass, 0, kLength, 9);
+        g.set_length(kDrums, kSnare, 5);
+        g.set_steps_per_bar(kDrums, kKick, 12);
         g.reset_track(kDrums);
+        t.check("the drum lengths and steps per bar as new", g.length(kDrums, kSnare) == kSteps &&
+                                                             g.length(kDrums, kKick) == kSteps &&
+                                                             g.steps_per_bar(kDrums, kKick) == kSteps);
         bool empty = true;
         for (int r = 0; r < kRows; r++)
             for (int st = 0; st < kSteps; st++) empty = empty && !g.step(kDrums, r, st);

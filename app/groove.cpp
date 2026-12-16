@@ -10,7 +10,7 @@ namespace {
 
 // Where each sound sits, left (0) to right (1), and its level in the mix.
 constexpr float kPan[kSoundCount] = {0.5f, 0.5f, 0.45f, 0.62f, 0.62f, 0.35f, 0.65f, 0.4f};
-constexpr float kLevel[kSoundCount] = {0.9f, 0.7f, 0.55f, 0.5f, 0.45f, 0.7f, 0.7f, 0.45f};
+constexpr float kLevel[kSoundCount] = {0.9f, 0.7f, 0.55f, 0.5f, 0.45f, 0.7f, 0.7f, 0.6f};
 
 // A first beat, so PLAY makes music at once: four on the floor, a snare on 2 and 4, eighth-note hats.
 constexpr uint16_t bits(std::initializer_list<int> steps) {

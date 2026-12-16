@@ -79,7 +79,7 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
 const $ = (id) => document.getElementById(id);
 const SIZE = 128, LED_PAD = 0, LED_KEY = 64, STEP1 = 32, MAX = 10;
 // The pads printed TRK 1 to TRK 8 on the unit, as the app numbers them, with each drum's name.
-const PADS = [[1, "BOUM"], [3, "TCHAK"], [5, "CLAP"], [7, "TSS"], [9, "TCHHH"], [11, "DOUM"], [13, "TOM"], [0, "DING"]];
+const PADS = [[1, "BOUM"], [3, "TCHAK"], [5, "CLAP"], [7, "TSS"], [9, "TCHHH"], [11, "DOUM"], [13, "TOM"], [0, "TOC"]];
 const PADKEYS = "azerqsdf";
 const unit = $("unit"), cv = $("screen"), ctx = cv.getContext("2d"), img = ctx.createImageData(SIZE, SIZE);
 let audio = null, node = null, playing = false;

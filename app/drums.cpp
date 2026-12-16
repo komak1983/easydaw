@@ -11,14 +11,14 @@ using namespace enaga::dsp;
 
 constexpr float kRate = float(ENAGA_SAMPLE_RATE);
 
-// Each drum: a tone (a sine, or for the cowbell two square waves) whose pitch falls from base + sweep to base, and
+// Each drum: a tone (a sine, or for the rimshot two sines) whose pitch falls from base + sweep to base, and
 // a burst of noise, each with its own decay. Times are seconds to fall to 1/e.
 struct Recipe {
     float base_hz, sweep_hz, sweep_s;   // the tone's pitch
     float tone_s, tone_level;           // the tone's decay and level
     float noise_s, noise_level;         // the noise's decay and level
     float noise_hp;                     // the noise's high-pass: 0 (none) to nearly 1 (only the highest)
-    float band_hz;                      // a band-pass on the noise (clap) or the tone (cowbell); 0 for none
+    float band_hz;                      // a band-pass on the noise (the clap); 0 for none
 };
 
 constexpr Recipe kRecipes[kSoundCount] = {
@@ -30,7 +30,7 @@ constexpr Recipe kRecipes[kSoundCount] = {
     {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.280f, 0.32f, 0.85f, 0.0f},         // open hat
     {95.0f, 60.0f, 0.050f, 0.28f, 0.80f, 0.010f, 0.10f, 0.0f, 0.0f},        // low tom
     {150.0f, 80.0f, 0.050f, 0.22f, 0.75f, 0.010f, 0.10f, 0.0f, 0.0f},       // high tom
-    {540.0f, 0.0f, 0.010f, 0.18f, 0.35f, 0.000f, 0.00f, 0.0f, 800.0f},      // cowbell
+    {480.0f, 120.0f, 0.004f, 0.022f, 0.80f, 0.006f, 0.45f, 0.7f, 0.0f},    // rimshot
 };
 
 // How much an envelope keeps each frame to fall to 1/e in `seconds`.
@@ -75,20 +75,14 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
         // The tone.
         if (amp_ > 1e-5f) {
             float tone;
-            if (sound_ == kCowbell) {      // two square waves a fifth-ish apart, through the band-pass below
-                phase2_ = wrap(phase2_ + 800.0f * inv_rate);
-                tone = (phase_ < 0.5f ? 0.5f : -0.5f) + (phase2_ < 0.5f ? 0.5f : -0.5f);
+            if (sound_ == kRim) {          // the rim's two ringing modes, a low knock and a high crack
+                phase2_ = wrap(phase2_ + 1670.0f * inv_rate);
+                tone = 0.55f * sin_turns(phase_) + 0.6f * sin_turns(phase2_);
             } else {
                 tone = sin_turns(phase_);
             }
             phase_ = wrap(phase_ + (r.base_hz + pitch_) * inv_rate);
             pitch_ *= sweep_keep;
-            if (sound_ == kCowbell) {
-                bp_low_ += band_f * bp_band_;
-                const float high = tone - bp_low_ - band_q * bp_band_;
-                bp_band_ += band_f * high;
-                tone = bp_band_;
-            }
             s += tone * amp_;
             amp_ *= tone_keep;
         }
@@ -101,7 +95,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
                 hp_x_ = n;
                 n = hp_y_;
             }
-            if (band_f > 0.0f && sound_ == kClap) {
+            if (band_f > 0.0f) {
                 bp_low_ += band_f * bp_band_;
                 const float high = n - bp_low_ - band_q * bp_band_;
                 bp_band_ += band_f * high;

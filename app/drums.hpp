@@ -14,7 +14,7 @@ enum Sound : int {
     kHatOpen,
     kTomLow,
     kTomHigh,
-    kCowbell,
+    kRim,         // rimshot
     kSoundCount
 };
 
@@ -37,7 +37,7 @@ private:
     float amp_ = 0.0f, noise_amp_ = 0.0f;  // the tone's and the noise's envelopes
     uint32_t age_ = 0;                     // frames since the hit
     float hp_x_ = 0.0f, hp_y_ = 0.0f;      // a one-pole high-pass for the noise
-    float bp_low_ = 0.0f, bp_band_ = 0.0f; // a state-variable band-pass for the clap and cowbell
+    float bp_low_ = 0.0f, bp_band_ = 0.0f; // a state-variable band-pass for the clap
     uint32_t seed_ = 0x2545F491u;
 };
 

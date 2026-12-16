@@ -9,7 +9,7 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
 
 - **8 sons de batterie**, fabriqués par le programme (aucun fichier à mettre sur la carte) : BOUM (grosse caisse),
   TCHAK (caisse claire), CLAP, TSS (charleston fermé), TCHHH (charleston ouvert), DOUM (tom grave), TOM (tom aigu),
-  DING (cloche).
+  TOC (rimshot).
 - **Un séquenceur de 16 pas** : une ligne par son sur l'écran, la tête de lecture qui avance.
 - **Un rythme de départ** déjà rempli, pour que PLAY fasse de la musique tout de suite.
 - **L'enregistrement en direct** : avec REC, ce qu'on tape sur les pads pendant la lecture s'inscrit sur les pas.

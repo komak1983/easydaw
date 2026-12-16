@@ -109,7 +109,7 @@ int main() {
         groove.set_step(kClap, 12, true);
         groove.set_step(kTomLow, 14, true);
         groove.set_step(kTomHigh, 15, true);
-        groove.set_step(kCowbell, 6, true);
+        groove.set_step(kRim, 6, true);
         groove.set_step(kHatOpen, 10, true);
         run_clock(100.0f, 0);
         const Buffer out = run(groove, 6.0);

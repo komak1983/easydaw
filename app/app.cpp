@@ -22,7 +22,7 @@ namespace {
 constexpr int kPadOfSound[kSoundCount] = {1, 3, 5, 7, 9, 11, 13, 0};
 
 // Names to read aloud, in the 5 x 7 font (capitals, no accents).
-const char *const kNames[kSoundCount] = {"BOUM", "TCHAK", "CLAP", "TSS", "TCHHH", "DOUM", "TOM", "DING"};
+const char *const kNames[kSoundCount] = {"BOUM", "TCHAK", "CLAP", "TSS", "TCHHH", "DOUM", "TOM", "TOC"};
 
 // Each drum's pad colour, red, green, blue (0-10).
 constexpr uint8_t kColour[kSoundCount][3] = {
@@ -33,7 +33,7 @@ constexpr uint8_t kColour[kSoundCount][3] = {
     {0, 2, 10},   // open hat: blue
     {0, 10, 0},   // low tom: green
     {6, 10, 0},   // high tom: lime
-    {10, 9, 2},   // cowbell: yellow
+    {10, 9, 2},   // rimshot: yellow
 };
 
 constexpr int kTempoMin = 60, kTempoMax = 180, kTempoStart = 100;

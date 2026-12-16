@@ -6,8 +6,11 @@
 //     show.
 //   - STEP 1-16 put the chosen sound or note on a step, or take it off.
 //   - PLAY starts, STOP stops. REC, while it plays, records the pads onto the steps.
-//   - VALUE: the tempo. Knob A: the chosen drum's pitch. Knob B: its echo. Knob D: the swing.
-//   - CLR empties the chosen sound's or note's steps. UP and DOWN choose without playing.
+//   - Knobs, on the chosen drum or on the bass: A pitch, B echo, C length, D filter. VALUE: the tempo;
+//     FUNC (F1) held + VALUE: the swing.
+//   - Turning A, C or D with REC on while it plays records the movement on the steps it passes.
+//   - CLR empties the chosen sound's or note's steps; with REC on, it clears its recorded movements instead.
+//     UP and DOWN choose without playing.
 //
 // The sound is in groove.cpp, drums.cpp and bass.cpp; this file is the panel and the screen (the main context) and
 // the audio callback.
@@ -88,6 +91,9 @@ class EasyDaw : public enaga::App {
 public:
     bool init() override {
         if (!groove_.init()) return false;
+        for (int t = 0; t < kTrackCount; t++)
+            for (int r = 0; r < kRows; r++)
+                for (int p = 0; p < kParamCount; p++) last_turned_[t][r][p] = groove_.param(t, r, p);
         enaga::clock::set_tempo(float(tempo_));
         steps_.set(enaga::clock::sixteenth, kSteps, 0.5f);
         return true;
@@ -112,6 +118,7 @@ public:
     }
 
     void on_key(int key, bool down) override {
+        if (key == ENAGA_KEY_F1) func_ = down;
         if (!down) return;
         const int row = selected_[track_];
         if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) {
@@ -139,7 +146,12 @@ public:
             recording_ = !recording_;
             break;
         case ENAGA_KEY_CLR:
-            groove_.clear_row(track_, row);
+            if (recording_) {
+                groove_.clear_movements(track_, row);
+                show_text("EFFACE");
+            } else {
+                groove_.clear_row(track_, row);
+            }
             break;
         case ENAGA_KEY_SELECT_LEFT:
             track_ = (track_ + kTrackCount - 1) % kTrackCount;
@@ -159,32 +171,30 @@ public:
     }
 
     void on_encoder(int encoder, int delta) override {
-        const int row = selected_[track_];
         switch (encoder) {
-        case 4: {                              // VALUE: the tempo
-            int t = tempo_ + delta;
-            t = t < kTempoMin ? kTempoMin : t > kTempoMax ? kTempoMax : t;
-            if (t != tempo_) {
-                tempo_ = t;
-                enaga::clock::set_tempo(float(tempo_));
+        case 4:                                // VALUE: the tempo; with FUNC, the swing
+            if (func_) {
+                groove_.set_swing(groove_.swing() + delta);
+                show_value("SWING", groove_.swing(), false);
+            } else {
+                int t = tempo_ + delta;
+                t = t < kTempoMin ? kTempoMin : t > kTempoMax ? kTempoMax : t;
+                if (t != tempo_) {
+                    tempo_ = t;
+                    enaga::clock::set_tempo(float(tempo_));
+                }
             }
             break;
-        }
-        case 0:                                // A: the chosen drum's pitch
-            if (track_ != kDrums) break;
-            groove_.set_pitch(row, groove_.pitch(row) + delta);
-            show_value("HAUTEUR", groove_.pitch(row), true);
-            break;
-        case 1:                                // B: the chosen sound's or note's echo
+        case 0: turn(kPitch, delta, "HAUTEUR", true); break;
+        case 1: {                              // B: the echo
+            const int row = selected_[track_];
             groove_.set_echo(track_, row, groove_.echo(track_, row) + delta);
             show_value("ECHO", groove_.echo(track_, row), false);
             break;
-        case 3:                                // D: the swing
-            groove_.set_swing(groove_.swing() + delta);
-            show_value("SWING", groove_.swing(), false);
-            break;
-        default:
-            break;
+        }
+        case 2: turn(kLength, delta, "DUREE", false); break;
+        case 3: turn(kFilter, delta * 4, "FILTRE", false); break;
+        default: break;
         }
     }
 
@@ -246,6 +256,14 @@ public:
             }
         }
 
+        // Under the grid, a tick under each step where the chosen drum, or the bass, has a recorded movement.
+        for (int step = 0; step < kSteps; step++)
+            for (int p = 0; p < kParamCount; p++)
+                if (groove_.movement(track_, chosen_row, p, step) != kNoMovement) {
+                    canvas.rect(step * 8 + 1, 100, 6, 2, 12);
+                    break;
+                }
+
         // Bottom: a knob just turned, or the chosen sound's name, flashing when it plays.
         if (now_ < show_until_) {
             big_text(canvas, 2, 104, shown_, 15, 2);
@@ -270,6 +288,31 @@ public:
     }
 
 private:
+    // A setting of the chosen drum, or of the bass, turned. Recording while it plays: the movement goes on the
+    // step playing, starting from what that step plays now. Otherwise the setting itself changes.
+    void turn(int p, int delta, const char *name, bool sign) {
+        const int row = selected_[track_], step = groove_.playhead();
+        int *last = &last_turned_[track_][settings_row(track_, row)][p];
+        if (recording_ && enaga::clock::running() && step >= 0) {
+            const int m = groove_.movement(track_, row, p, step);
+            int v = (m != kNoMovement ? m : *last) + delta;
+            v = v < kParamMin[p] ? kParamMin[p] : v > kParamMax[p] ? kParamMax[p] : v;
+            groove_.record_movement(track_, row, p, step, v);
+            *last = v;
+            show_value(name, v, sign);
+        } else {
+            groove_.set_param(track_, row, p, groove_.param(track_, row, p) + delta);
+            *last = groove_.param(track_, row, p);
+            show_value(name, groove_.param(track_, row, p), sign);
+        }
+    }
+
+    void show_text(const char *text) {
+        int i = 0;
+        for (; text[i] && i < 15; i++) shown_[i] = text[i];
+        shown_[i] = 0;
+        show_until_ = now_ + kShowMs;
+    }
     void show_value(const char *name, int v, bool sign) {
         label(shown_, name, v, sign);
         show_until_ = now_ + kShowMs;
@@ -316,6 +359,8 @@ private:
     uint32_t seen_fired_[kTrackCount][kRows] = {};
     uint32_t flash_until_[kTrackCount][kRows] = {};
     char shown_[16] = {};
+    int last_turned_[kTrackCount][kRows][kParamCount] = {};   // each setting's last value, for the next movement
+    bool func_ = false;                                       // F1 (FUNC) held
     uint32_t show_until_ = 0;
 };
 

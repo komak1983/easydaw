@@ -12,8 +12,9 @@ using namespace enaga::dsp;
 constexpr float kRate = float(ENAGA_SAMPLE_RATE);
 constexpr float kAttackStep = 1.0f / (0.004f * kRate);   // 4 ms up
 constexpr float kSustain = 0.75f;                        // where the level settles while held
-constexpr float kCutoffLow = 140.0f, kCutoffRange = 2200.0f;
 constexpr float kResonance = 0.45f;                      // 0 smooth to 1 squealing
+
+float min_f(float a, float b) { return a < b ? a : b; }
 
 float keep(float seconds) { return exp(-1.0f / (seconds * kRate)); }
 
@@ -27,11 +28,17 @@ float blep(float t, float dt) {
 }  // namespace
 
 void BassVoice::note_on(float hz, float velocity) {
-    dt_ = hz / kRate;
+    target_dt_ = hz / kRate;
+    if (gate()) return;                             // legato: glide to it, the envelopes carry on
+    dt_ = target_dt_;
     velocity_ = velocity;
     filter_env_ = 1.0f;
     stage_ = kAttack;
     if (amp_ < 0.05f) phase_ = sub_phase_ = 0.0f;   // from silence: start clean; else keep going, with no click
+}
+
+void BassVoice::set_cutoff(float amount) {
+    cutoff_base_ = 60.0f * exp2(5.0f * clamp(amount, 0.0f, 1.0f));   // 60 Hz to 1.9 kHz
 }
 
 void BassVoice::note_off() {
@@ -42,6 +49,7 @@ void BassVoice::render_add(float *out, uint32_t frames) {
     if (stage_ == kIdle) return;
     const float decay_keep = keep(0.12f), release_keep = keep(0.05f), filter_keep = keep(0.16f);
     const float k = 2.0f - 2.0f * kResonance;
+    const float glide = 1.0f - keep(0.045f);            // about 45 ms to get most of the way
     for (uint32_t i = 0; i < frames; i++) {
         // Level.
         switch (stage_) {
@@ -57,6 +65,8 @@ void BassVoice::render_add(float *out, uint32_t frames) {
         case kIdle: break;
         }
 
+        dt_ += (target_dt_ - dt_) * glide;
+
         // Oscillators: a band-limited saw and a sine an octave down.
         float saw = 2.0f * phase_ - 1.0f - blep(phase_, dt_);
         const float sub = sin_turns(sub_phase_);
@@ -65,9 +75,9 @@ void BassVoice::render_add(float *out, uint32_t frames) {
         const float x = 0.55f * saw + 0.65f * sub;
 
         // Low-pass (a state-variable filter, trapezoidal), its cutoff following the filter envelope.
-        const float cutoff = kCutoffLow + kCutoffRange * velocity_ * filter_env_ * filter_env_;
+        const float cutoff = cutoff_base_ + (300.0f + 3.0f * cutoff_base_) * velocity_ * filter_env_ * filter_env_;
         filter_env_ *= filter_keep;
-        const float g = tan_pi(cutoff / kRate), a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1, a3 = g * a2;
+        const float g = tan_pi(min_f(cutoff, 18000.0f) / kRate), a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1, a3 = g * a2;
         const float v3 = x - ic2_, v1 = a1 * ic1_ + a2 * v3, v2 = ic2_ + a2 * ic1_ + a3 * v3;
         ic1_ = 2.0f * v1 - ic1_;
         ic2_ = 2.0f * v2 - ic2_;

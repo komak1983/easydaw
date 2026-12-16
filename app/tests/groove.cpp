@@ -156,13 +156,13 @@ int main() {
         Groove a, b;
         a.init();
         b.init();
-        b.set_pitch(kTomLow, 12);
+        b.set_param(kDrums, kTomLow, kPitch, 12);
         a.hit(kDrums, kTomLow, 127);
         b.hit(kDrums, kTomLow, 127);
         const Buffer low = channel(run(a, 1.0), 0), high = channel(run(b, 1.0), 0);
         t.above("an octave up is higher", frequency(slice(high, 4000, 9000)), 1.8 * frequency(slice(low, 4000, 9000)));
-        b.set_pitch(kTomLow, 40);
-        t.check("the pitch is kept within an octave", b.pitch(kTomLow) == kPitchRange);
+        b.set_param(kDrums, kTomLow, kPitch, 40);
+        t.check("the pitch is kept within an octave", b.param(kDrums, kTomLow, kPitch) == 12);
     }
 
     // The echo repeats a hit a dotted eighth later (0.375 s at 120 BPM).
@@ -188,6 +188,100 @@ int main() {
         const Buffer out = channel(run(groove, 0.5), 0);
         // 120 BPM: a pair of 16ths is 12,000 frames; 66 % of it is about 7,920 (to the nearest tick, 7,875).
         t.near("the swung step (frame)", double(first_above(out, 0.01)), 7875.0, 130);
+    }
+
+    // The bass's note length: a quarter step against two steps, the same note on step 0 at 120 BPM.
+    {
+        double level[2];
+        const int lengths[2] = {1, 8};
+        for (int k = 0; k < 2; k++) {
+            Groove groove;
+            groove.init();
+            for (int tr = 0; tr < kTrackCount; tr++) groove.clear_track(tr);
+            groove.set_step(kBass, 0, 0, true);
+            groove.set_param(kBass, 0, kLength, lengths[k]);
+            run_clock(120.0f, 0);
+            const Buffer out = channel(run(groove, 0.5), 0);
+            level[k] = rms(slice(out, 4000, 5900));    // after a quarter step (1,500 frames), before the next step
+        }
+        t.below("a short note is over before a long one", level[0], 0.3 * level[1]);
+        Groove g;
+        g.set_param(kBass, 5, kLength, 50);
+        t.check("the length stays in range, for the whole bass", g.param(kBass, 0, kLength) == kParamMax[kLength]);
+    }
+
+    // A recorded movement: step 0 plays with the filter open although the setting is closed.
+    {
+        double bright[2];
+        for (int k = 0; k < 2; k++) {
+            Groove groove;
+            groove.init();
+            for (int tr = 0; tr < kTrackCount; tr++) groove.clear_track(tr);
+            groove.set_step(kBass, 0, 0, true);
+            groove.set_param(kBass, 0, kFilter, 0);
+            groove.set_param(kBass, 0, kLength, 8);
+            if (k == 1) groove.record_movement(kBass, 0, kFilter, 0, 100);
+            run_clock(120.0f, 0);
+            const Buffer out = channel(run(groove, 0.25), 0);
+            Buffer diff(out.size() - 1);                 // the change from frame to frame: more when brighter
+            for (size_t i = 0; i + 1 < out.size(); i++) diff[i] = out[i + 1] - out[i];
+            bright[k] = rms(slice(diff, 3000, 11000)) / rms(slice(out, 3000, 11000));
+        }
+        t.above("the movement opens the filter", bright[1], 2.0 * bright[0]);
+        Groove g;
+        t.check("no movements at first", !g.has_movements(kBass, 0) && g.movement(kBass, 0, kFilter, 3) == kNoMovement);
+        g.record_movement(kBass, 0, kLength, 3, 6);
+        t.check("a movement is kept", g.has_movements(kBass, 0) && g.movement(kBass, 0, kLength, 3) == 6);
+        g.clear_movements(kBass, 0);
+        t.check("and cleared", !g.has_movements(kBass, 0));
+    }
+
+    // The bass's glide: a long note into the next one slides up to it; a short one jumps.
+    {
+        double during[2], after[2];
+        const int lengths[2] = {3, 8};
+        for (int k = 0; k < 2; k++) {
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_step(kBass, 0, 0, true);                // C2, then C3 on the next step
+            g.set_step(kBass, 5, 1, true);
+            g.set_param(kBass, 0, kLength, lengths[k]);
+            g.set_param(kBass, 0, kFilter, 0);
+            run_clock(120.0f, 0);
+            const Buffer out = channel(run(g, 0.4), 0);
+            during[k] = frequency(slice(out, 6000 + 200, 6000 + 2400));
+            after[k] = frequency(slice(out, 6000 + 7000, 6000 + 11000));
+        }
+        // With the filter closed, the octave-down sine is what crosses zero: C3's is 65.4 Hz.
+        t.below("long notes glide: lower than the jump at first", during[1], 0.8 * during[0]);
+        t.near("short notes get to C3", after[0], 65.4, 3);
+        t.near("and so do long ones", after[1], 65.4, 3);
+    }
+
+    // Drums: a recorded pitch movement plays on its step only; the filter and the length shape the sound.
+    {
+        enaga::clock::stop();
+        Groove plain, low, short_tom;
+        for (Groove *g : {&plain, &low, &short_tom}) g->init();
+        low.set_param(kDrums, kTomLow, kFilter, 0);
+        short_tom.set_param(kDrums, kTomLow, kLength, 1);
+        for (Groove *g : {&plain, &low, &short_tom}) g->hit(kDrums, kTomLow, 127);
+        const Buffer p = channel(run(plain, 0.6), 0), l = channel(run(low, 0.6), 0), s = channel(run(short_tom, 0.6), 0);
+        t.below("the closed filter is quieter", rms(slice(l, 0, 4800)), 0.8 * rms(slice(p, 0, 4800)));
+        t.below("the short one dies sooner", rms(slice(s, 9600, 19200)), 0.2 * rms(slice(p, 9600, 19200)));
+
+        Groove g;
+        g.init();
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        g.set_step(kDrums, kTomLow, 0, true);
+        g.set_step(kDrums, kTomLow, 8, true);
+        g.record_movement(kDrums, kTomLow, kPitch, 8, 12);   // step 9 an octave up
+        t.check("the drum shows its movement", g.has_movements(kDrums, kTomLow) && !g.has_movements(kDrums, kKick));
+        run_clock(120.0f, 0);
+        const Buffer out = channel(run(g, 1.2), 0);
+        const double first = frequency(slice(out, 4000, 9000)), second = frequency(slice(out, 48000 + 4000, 48000 + 9000));
+        t.above("the moved step is an octave up", second, 1.8 * first);
     }
 
     return t.finish();

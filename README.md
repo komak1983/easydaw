@@ -23,12 +23,21 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
 - **La basse** : un son de synthé basse (soustractif). Les 8 pads jouent 8 notes d'une gamme où tout sonne juste
   (do mineur pentatonique : DO, MIB, FA, SOL, SIB, sur deux octaves). Une note par pas au plus ; sur l'écran, les
   notes aiguës sont en haut. Une ligne de basse de départ est déjà là.
-- **La hauteur** de chaque son de batterie (bouton A), d'une octave plus grave à une octave plus aiguë.
 - **L'écho** de chaque son ou note (bouton B), calé sur le tempo, qui rebondit de gauche à droite.
-- **Le swing** (bouton D), de 50 (droit) à 75.
+
+**Étape 3 : hauteur, durée, filtre, et leurs mouvements enregistrés**
+- **Les mêmes boutons sur toutes les pistes**, pour le son de batterie choisi ou pour la basse : A la **hauteur**
+  (une octave plus grave ou plus aiguë), C la **durée** (combien de temps le son résonne, ou combien de temps la note
+  de basse est tenue), D le **filtre** (100 = ouvert et brillant, 0 = sourd).
+- **Les mouvements s'enregistrent** : avec **REC** allumé pendant la lecture, tourner A, C ou D enregistre la valeur
+  sur chaque pas où passe la tête de lecture. Ces pas rejouent ensuite ce mouvement. Un petit trait sous la grille
+  montre les pas qui ont un mouvement. **CLR** avec REC allumé efface les mouvements du son choisi (ou de la basse).
+- **Le glide de la basse** : quand une note est assez longue pour toucher la suivante (durée 5 ou plus), la basse
+  glisse jusqu'à la nouvelle note au lieu de sauter. Pareil si on joue un pad en gardant le précédent appuyé.
+- **Le swing** passe sur **FUNC + VALUE** (maintenir F1 en tournant le gros bouton), de 50 (droit) à 75.
 
 - **Des tests automatiques** du son : chaque son joue puis s'éteint, les pas tombent pile en rythme, la basse joue la
-  bonne note, l'écho et le swing tombent au bon moment.
+  bonne note, l'écho et le swing tombent au bon moment, les mouvements et le glide marchent.
 - **La compilation automatique** sur GitHub à chaque modification (voir plus bas).
 
 ### Les commandes sur la machine
@@ -41,10 +50,13 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
 | **PLAY** / **STOP** | lancent et arrêtent la musique |
 | **REC** | pendant la lecture, ce qu'on joue sur les pads s'enregistre |
 | Gros bouton **VALUE** | le tempo, de 60 à 180 |
-| Bouton **A** | la hauteur du son de batterie choisi |
+| **F1 (FUNC)** maintenu + **VALUE** | le swing |
+| Bouton **A** | la hauteur (du son de batterie choisi, ou de la basse) |
 | Bouton **B** | l'écho du son ou de la note choisi |
-| Bouton **D** | le swing |
-| **CLR** | efface tous les pas du son ou de la note choisi |
+| Bouton **C** | la durée |
+| Bouton **D** | le filtre |
+| **REC** + boutons A, C, D | pendant la lecture : enregistre les mouvements sur les pas |
+| **CLR** | efface tous les pas du son ou de la note choisi ; avec REC allumé, efface ses mouvements |
 | Flèches **HAUT** / **BAS** | choisissent le son sans le jouer |
 
 Quand on tourne un bouton, sa valeur s'affiche en bas de l'écran (par exemple « ECHO 4 »).
@@ -55,7 +67,7 @@ Quand on tourne un bouton, sa valeur s'affiche en bas de l'écran (par exemple �
 
 Ouvrir la page **[EasyDAW, essai dans le navigateur](https://claude.ai/artifact/RAX5nya9hnfhyRMYGeGB7P)** (dans
 Chrome, Edge ou Safari), cliquer **Démarrer**, puis **PLAY**. C'est le vrai programme de l'app qui tourne dans la
-page, avec le son, l'écran et les lumières. Au clavier : A Z E R Q S D F pour les pads, Espace pour PLAY/STOP, Tab pour changer de piste.
+page, avec le son, l'écran et les lumières. Au clavier : A Z E R Q S D F pour les pads, Espace pour PLAY/STOP, Tab pour changer de piste, Entrée pour REC.
 
 L'émulateur officiel d'Enaga (la page [Apps](https://seawaffle.github.io/enaga/apps/), bouton « Try it out in the
 browser ») ne montre que les apps publiées : il faudrait rendre ce dépôt public et faire une « release ». Ce n'est

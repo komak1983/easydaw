@@ -8,8 +8,10 @@ namespace easydaw {
 
 class BassVoice {
 public:
-    void note_on(float hz, float velocity);   // starts a note (cuts the one before)
+    // Starts a note. If the one before is still held (legato), it glides there instead, without starting over.
+    void note_on(float hz, float velocity);
     void note_off();                          // lets it fade out
+    void set_cutoff(float amount);            // the filter, 0 (dark, round) to 1 (bright)
     void render_add(float *out, uint32_t frames);
     bool active() const { return stage_ != kIdle; }
     bool gate() const { return stage_ == kAttack || stage_ == kHold; }
@@ -17,11 +19,12 @@ public:
 private:
     enum Stage { kIdle, kAttack, kHold, kRelease };
     Stage stage_ = kIdle;
-    float dt_ = 0.0f;                         // the saw's frequency, in cycles per frame
+    float dt_ = 0.0f, target_dt_ = 0.0f;      // the saw's frequency, in cycles per frame, and where it glides to
     float phase_ = 0.0f, sub_phase_ = 0.0f;   // in turns
     float amp_ = 0.0f, velocity_ = 1.0f;
     float filter_env_ = 0.0f;                 // 1 at a note's start, falls to 0
     float ic1_ = 0.0f, ic2_ = 0.0f;           // the low-pass's state
+    float cutoff_base_ = 140.0f;              // Hz, with the envelope's sweep above it
 };
 
 }  // namespace easydaw

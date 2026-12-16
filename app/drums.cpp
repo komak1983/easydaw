@@ -48,10 +48,19 @@ float DrumVoice::noise() {
     return float(int32_t(seed_)) * (1.0f / 2147483648.0f);
 }
 
-void DrumVoice::trigger(float velocity, float ratio) {
+void DrumVoice::trigger(float velocity, float ratio, float length, float filter) {
     const Recipe &r = kRecipes[sound_];
     velocity_ = velocity;
     ratio_ = ratio;
+    length_ = length;
+    // The low-pass: open at 1; down to about 150 Hz at 0. Two one-poles, 12 dB an octave.
+    if (filter >= 0.999f) {
+        lp_g_ = 0.0f;
+    } else {
+        const float hz = 150.0f * exp2(7.0f * clamp(filter, 0.0f, 1.0f));
+        lp_g_ = 1.0f - exp(-2.0f * pi * hz / kRate);
+    }
+    lp1_ = lp2_ = 0.0f;
     phase_ = phase2_ = 0.0f;
     pitch_ = r.sweep_hz * ratio;
     amp_ = r.tone_level * velocity;
@@ -65,9 +74,9 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
     if (!active()) return;
     const Recipe &r = kRecipes[sound_];
     // A higher pitch plays faster, as a sample would: frequencies up, times shorter.
-    const float shorter = 1.0f / ratio_;
-    const float sweep_keep = decay(r.sweep_s * shorter), tone_keep = decay(r.tone_s * shorter);
-    const float noise_keep = decay(r.noise_s * shorter);
+    const float shorter = 1.0f / ratio_, longer = length_ * shorter;
+    const float sweep_keep = decay(r.sweep_s * shorter), tone_keep = decay(r.tone_s * longer);
+    const float noise_keep = decay(r.noise_s * longer);
     const float hp = r.noise_hp;
     const float base_hz = r.base_hz * ratio_;
     const float band_hz = clamp(r.band_hz * ratio_, 0.0f, 12000.0f);
@@ -113,6 +122,11 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
         if (sound_ == kClap && age_ < uint32_t(float(kClapGap) * shorter) * (kClapBursts - 1) && (age_ + 1) % uint32_t(float(kClapGap) * shorter) == 0)
             noise_amp_ = r.noise_level * velocity_;   // the next burst
 
+        if (lp_g_ > 0.0f) {
+            lp1_ += lp_g_ * (s - lp1_);
+            lp2_ += lp_g_ * (lp1_ - lp2_);
+            s = lp2_;
+        }
         out[i] += s;
         age_++;
     }

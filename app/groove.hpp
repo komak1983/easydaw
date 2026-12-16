@@ -29,9 +29,22 @@ static_assert(kSoundCount == kRows, "a drum per row");
 // The bass's notes, row 0 the lowest, as MIDI notes: C minor pentatonic from C2.
 constexpr int kBassNotes[kRows] = {36, 39, 41, 43, 46, 48, 51, 53};
 
-constexpr int kPitchRange = 12;          // a drum's pitch, in semitones either way
 constexpr int kEchoMax = 10;             // a row's echo send, 0 (none) to 10
 constexpr int kSwingMin = 50, kSwingMax = 75;   // percent: 50 straight, 66 the classic swing
+
+// The settings each drum, and the bass, has. Any step can also record a value of its own ("a movement"), which the
+// step plays instead.
+//   - Pitch: semitones, an octave either way.
+//   - Length: drums, how long they ring (5 as made); bass, how long notes last in quarter steps (4 = one step).
+//   - Filter: a low-pass, 100 open.
+enum Param : int { kPitch, kLength, kFilter, kParamCount };
+constexpr int kParamMin[kParamCount] = {-12, 1, 0};
+constexpr int kParamMax[kParamCount] = {12, 10, 100};
+constexpr int kParamStart[kTrackCount][kParamCount] = {{0, 5, 100}, {0, 3, 40}};
+constexpr int kNoMovement = -128;
+
+// The bass has one set of settings, kept on its row 0; each drum has its own.
+constexpr int settings_row(int track, int row) { return track == kBass ? 0 : row; }
 
 class Groove {
 public:
@@ -48,13 +61,20 @@ public:
     void clear_track(int track);
     void load_default_beat();
 
-    // A drum's pitch (-12 to +12 semitones), any row's echo (0-10), and the swing (50-75 %).
-    int pitch(int row) const { return pitch_[row]; }
-    void set_pitch(int row, int semitones);
+    // Echo (0-10) per row, and the swing (50-75 %).
     int echo(int track, int row) const { return echo_[track][row]; }
     void set_echo(int track, int row, int amount);
     int swing() const { return swing_; }
     void set_swing(int percent);
+
+    // A drum's or the bass's settings (any of the bass's rows gives its one set), and the steps' movements.
+    int param(int track, int row, int p) const { return param_[track][settings_row(track, row)][p]; }
+    void set_param(int track, int row, int p, int value);
+    // The movement recorded on a step, or kNoMovement.
+    int movement(int track, int row, int p, int step) const { return movement_[track][settings_row(track, row)][p][step]; }
+    void record_movement(int track, int row, int p, int step, int value);
+    void clear_movements(int track, int row);
+    bool has_movements(int track, int row) const;
 
     // Plays a row now (a pad), velocity 1-127; release() ends a held bass note. render() does it at its next block.
     void hit(int track, int row, int velocity);
@@ -77,9 +97,11 @@ public:
 
 private:
     void play_step(uint32_t index);
-    void start(int track, int row, float velocity);
+    void start(int track, int row, float velocity, int step);   // step: whose movements, or -1
     bool skipped(int track, int row, uint32_t index);
     void mix(float *left, float *right, uint32_t from, uint32_t to);
+    void render_bass(float *mono, uint32_t n);
+    int value(int track, int row, int p, int step) const;   // the step's movement, or the setting
 
     // Main context writes:
     volatile uint16_t rows_[kTrackCount][kRows] = {};
@@ -88,9 +110,10 @@ private:
     volatile uint32_t releases_[kRows] = {};          // the bass's pad releases
     volatile uint32_t skips_[kTrackCount][kRows] = {};
     volatile uint8_t skip_step_[kTrackCount][kRows] = {};
-    volatile int8_t pitch_[kRows] = {};
     volatile uint8_t echo_[kTrackCount][kRows] = {};
     volatile uint8_t swing_ = kSwingMin;
+    volatile int8_t param_[kTrackCount][kRows][kParamCount] = {};
+    volatile int8_t movement_[kTrackCount][kRows][kParamCount][kSteps] = {};
     // Audio context writes:
     volatile uint32_t fired_[kTrackCount][kRows] = {};
     volatile int playhead_ = -1;
@@ -98,6 +121,8 @@ private:
     uint32_t heard_[kTrackCount][kRows] = {}, released_heard_[kRows] = {}, skips_heard_[kTrackCount][kRows] = {};
     int bass_row_ = -1;                               // the bass note sounding, or -1
     bool bass_from_pad_ = false;                      // held by a pad: the steps leave it alone
+    int32_t bass_gate_left_ = -1;                     // frames until a step's bass note ends; -1: none counting
+    int bass_step_ = -1;                              // the step whose settings the bass plays with, or -1
     DrumVoice drums_[kSoundCount];
     BassVoice bass_;
     enaga::seq::StepClock steps_;

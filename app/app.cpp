@@ -45,15 +45,18 @@ int sound_of_pad(int pad) {
     return -1;
 }
 
-// Text at twice or more the font's size: drawn small on a scratch canvas, then copied in blocks.
+// Text at twice or more the font's size. Enaga draws text only on the screen's own canvas, so the small text is
+// drawn on its bottom 8 rows (kept aside and put back), read back, and copied in blocks.
 void big_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey, int scale) {
-    static uint8_t scratch[ENAGA_SCREEN_W * ENAGA_SCREEN_H];
-    enaga::Canvas small(scratch);
-    for (int i = 0; i < ENAGA_SCREEN_W * 8; i++) scratch[i] = 0;
-    small.text(0, 0, s, 15);
-    for (int j = 0; j < 8; j++)
+    constexpr int kRows = 8, kTop = ENAGA_SCREEN_H - kRows;
+    uint8_t *px = canvas.data() + kTop * ENAGA_SCREEN_W;
+    uint8_t saved[kRows * ENAGA_SCREEN_W], glyphs[kRows * ENAGA_SCREEN_W];
+    for (int i = 0; i < kRows * ENAGA_SCREEN_W; i++) { saved[i] = px[i]; px[i] = 0; }
+    canvas.text(0, kTop, s, 15);
+    for (int i = 0; i < kRows * ENAGA_SCREEN_W; i++) { glyphs[i] = px[i]; px[i] = saved[i]; }
+    for (int j = 0; j < kRows; j++)
         for (int i = 0; i < ENAGA_SCREEN_W / scale; i++)
-            if (scratch[j * ENAGA_SCREEN_W + i]) canvas.rect(x + i * scale, y + j * scale, scale, scale, grey);
+            if (glyphs[j * ENAGA_SCREEN_W + i]) canvas.rect(x + i * scale, y + j * scale, scale, scale, grey);
 }
 
 // Small integer as text, for the tempo.

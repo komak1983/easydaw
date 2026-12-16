@@ -59,10 +59,15 @@ void SliceVoice::start(const float *data, const volatile uint32_t *length, float
     age_ = 0;
     active_ = data && *length > 1 && to > from;
     grain_ = enaga::dsp::clamp(grain, 0.0f, 1.0f);
+    grain_dir_ = 1.0f;
     cloud_ = enaga::dsp::clamp(cloud, 0.0f, 1.0f);
     if (grain_ > 0.0f) {
-        cursor_ = from;
-        speed_ = ratio * (1.0f - 0.92f * grain_);               // at 1: a twelfth of the speed
+        // The cursor starts at DEBUT (backwards: at the end) and moves on slower the more GRAIN, standing still at
+        // 10: the cloud stays on that spot. It waits at the end until the note is let go.
+        grain_dir_ = reverse ? -1.0f : 1.0f;
+        const float still = 1.0f - grain_;
+        speed_ = ratio * 0.5f * still * still;
+        cursor_ = reverse ? to : from;
         grain_frames_ = kRate * (0.2f - 0.12f * grain_) * enaga::dsp::clamp(shape.size, 0.25f, 4.0f);   // 200 to 80 ms
         for (int g = 0; g < kGrains; g++) {
             new_grain(g);
@@ -102,6 +107,7 @@ void SliceVoice::begin_sweep() {
         else sweep_lo_ = sweep_hi_ - 2400.0f > start_ ? sweep_hi_ - 2400.0f : start_;
     }
     grain_ = 0.5f;
+    grain_dir_ = 1.0f;
     cursor_ = reverse_ ? sweep_lo_ : sweep_hi_;
     sweep_dir_ = reverse_ ? 1.0f : -1.0f;
     speed_ = ratio_ * 0.35f;
@@ -131,7 +137,7 @@ float SliceVoice::read(float at) const {
 void SliceVoice::new_grain(int g) {
     grain_at_[g] = 0.0f;
     grain_from_[g] = cursor_ + cloud_ * 0.12f * kRate * random();   // up to 120 ms either way
-    grain_rate_[g] = ratio_ * enaga::dsp::semitones(cloud_ * scatter_ * random());   // up to `scatter` semitones off
+    grain_rate_[g] = grain_dir_ * ratio_ * enaga::dsp::semitones(cloud_ * scatter_ * random());   // up to `scatter` semitones off
 }
 
 void SliceVoice::render_add(float *out, uint32_t frames) {
@@ -171,10 +177,15 @@ void SliceVoice::render_add(float *out, uint32_t frames) {
         return;
     }
     if (grain_ > 0.0f) {
-        const float end = end_ < float(*length_) - 1.0f ? end_ : float(*length_) - 1.0f;
+        const float top = float(*length_) - 1.0f, end = end_ < top ? end_ : top;
         const float inv = 1.0f / grain_frames_;
+        const bool held = gate_ != 0 || released_;       // a gate: it lasts as the note does, the cursor waiting
+        const float reach = grain_frames_ * ratio_;      // a grain's span of the sound
         for (uint32_t i = 0; i < frames; i++) {
-            if (cursor_ >= end) { active_ = false; return; }
+            if (released_) {
+                out_fade_ -= 1.0f / (0.06f * kRate);
+                if (out_fade_ <= 0.0f) { active_ = false; return; }
+            }
             float s = 0.0f;
             for (int g = 0; g < kGrains; g++) {
                 if (grain_at_[g] >= grain_frames_) new_grain(g);
@@ -182,10 +193,16 @@ void SliceVoice::render_add(float *out, uint32_t frames) {
                 s += w * read(grain_from_[g] + grain_at_[g] * grain_rate_[g]);
                 grain_at_[g] += 1.0f;
             }
-            s *= 0.5f;
-            const float left = end - cursor_, fade = 480.0f * speed_;
-            if (left < fade) s *= left / fade;
-            cursor_ += speed_;
+            s *= 0.5f * out_fade_;
+            if (grain_dir_ > 0.0f) {
+                const float last = held ? (end - reach > start_ ? end - reach : start_) : end;
+                if (cursor_ < last) cursor_ += speed_;
+                else if (!held) { active_ = false; return; }
+            } else {
+                const float first = held ? (start_ + reach < end ? start_ + reach : end) : start_;
+                if (cursor_ > first) cursor_ -= speed_;
+                else if (!held) { active_ = false; return; }
+            }
             s *= velocity_;
             if (lp_g_ > 0.0f) {
                 lp1_ += lp_g_ * (s - lp1_);

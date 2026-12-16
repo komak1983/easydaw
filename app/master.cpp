@@ -88,4 +88,47 @@ void MasterFx::process(float *left, float *right, uint32_t frames, int filter, i
     }
 }
 
+bool Blur::init() {
+    static constexpr uint32_t kSizes[2][kStages] = {{1123, 1949, 2851, 4013}, {1291, 2083, 3119, 4441}};
+    static constexpr uint32_t kTails[2] = {6007, 6553};
+    for (int c = 0; c < 2; c++) {
+        Side &s = side_[c];
+        for (int k = 0; k < kStages; k++) {
+            s.size[k] = kSizes[c][k];
+            s.line[k] = new float[s.size[k]];
+            if (!s.line[k]) return false;
+            for (uint32_t i = 0; i < s.size[k]; i++) s.line[k][i] = 0.0f;
+        }
+        s.tail_size = kTails[c];
+        s.tail = new float[s.tail_size];
+        if (!s.tail) return false;
+        for (uint32_t i = 0; i < s.tail_size; i++) s.tail[i] = 0.0f;
+    }
+    return true;
+}
+
+float Blur::process(Side &s, float x) {
+    // The tail coming round, darkened, with the new sound: then smeared by the all-passes.
+    const float back = s.tail[s.tail_at];
+    s.low += 0.22f * (back - s.low);
+    float v = x + 0.6f * s.low;
+    for (int k = 0; k < kStages; k++) {
+        const float d = s.line[k][s.at[k]];
+        const float w = v + 0.62f * d;
+        s.line[k][s.at[k]] = w;
+        v = d - 0.62f * w;
+        if (++s.at[k] >= s.size[k]) s.at[k] = 0;
+    }
+    s.tail[s.tail_at] = v;
+    if (++s.tail_at >= s.tail_size) s.tail_at = 0;
+    return v;
+}
+
+void Blur::process(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t frames) {
+    for (uint32_t i = 0; i < frames; i++) {
+        out_l[i] += 0.7f * process(side_[0], in_l[i]);
+        out_r[i] += 0.7f * process(side_[1], in_r[i]);
+    }
+}
+
 }  // namespace easydaw

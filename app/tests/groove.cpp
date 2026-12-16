@@ -409,11 +409,46 @@ int main() {
                                                             g.voice_mode(v3) == kLoop);
         g.hit(kVoice, 5, 127);
         t.below("voice 1 has nothing to play", rms(channel(run(g, 0.2), 0)), 1e-4);
-        g.hit(kVoice3, 5, 127);                       // row 5: the recording's own pitch
+        g.hit(kVoice3, 5, 127);
+        t.below("the LOOPER plays its loops, not the voice's sound", rms(channel(run(g, 0.2), 0)), 1e-4);
+        g.hit(kVoice3, 5, 127);                       // (off again)
+        for (uint32_t i = 0; i < n; i++) g.loop_frames(5)[i] = float(0.5 * std::sin(2.0 * M_PI * 330.0 * i / 48000.0));
+        g.set_loop_length(5, n);
+        g.hit(kVoice3, 5, 127);                       // its loop 6, at its own pitch
         const Buffer out = channel(run(g, 0.2), 0);
-        t.near("voice 3 plays its own sound", frequency(slice(out, 2400, 6000)), 330.0, 12);
+        t.near("voice 3 plays its own loop", frequency(slice(out, 2400, 6000)), 330.0, 12);
+        g.hit(kVoice3, 5, 127);                       // the pad again: it stops
+        (void)run(g, 0.1);
+        t.below("the LOOPER's pad again stops its loop", rms(channel(run(g, 0.2), 0)), 1e-4);
+        g.hit(kVoice3, 2, 127);
+        t.below("an empty loop plays nothing", rms(channel(run(g, 0.2), 0)), 1e-4);
 
-        // ENVERS (the LOOPER's FUNC + C): played from the end. A tone then a silence: the silence comes first.
+        // ENVERS (knob C pushed, every voice): played from the end. A tone then a silence: the silence comes first.
+        for (int track : {kVoice, kVoice2}) {
+            Groove rv;
+            rv.init();
+            for (int tr = 0; tr < kTrackCount; tr++) rv.clear_track(tr);
+            const int s = voice_slot(track);
+            for (uint32_t i = 0; i < n; i++)
+                rv.voice_frames(s)[i] = i < n / 4 ? float(0.5 * std::sin(2.0 * M_PI * 330.0 * i / 48000.0)) : 0.0f;
+            uint32_t cuts[kRows] = {0, 6000, 12000, 18000, 24000, 30000, 36000, 42000};
+            rv.set_slices(cuts, s);
+            rv.set_voice_length(n, s);
+            rv.set_param(track, 0, kReverse, 1);
+            const int row = track == kVoice ? 0 : 5;  // SPLIT: the first slice, tone then quiet; KEY: its own pitch
+            if (track == kVoice) {
+                for (uint32_t i = 0; i < 6000; i++) rv.voice_frames(s)[i] = i < 3000 ? 0.5f * float(std::sin(2.0 * M_PI * 330.0 * i / 48000.0)) : 0.0f;
+            }
+            rv.hit(track, row, 127);
+            const Buffer back = channel(run(rv, 1.0), 0);
+            if (track == kVoice) {
+                t.below("SPLIT ENVERS: the silence first", rms(slice(back, 0, 2400)), 1e-4);
+                t.above("SPLIT ENVERS: then the tone", rms(slice(back, 3600, 5400)), 0.02);
+            } else {
+                t.below("KEY ENVERS: the silence first", rms(slice(back, 0, 24000)), 1e-4);
+                t.above("KEY ENVERS: then the tone", rms(slice(back, 40000, 46000)), 0.05);
+            }
+        }
         {
             Groove rv;
             rv.init();
@@ -421,8 +456,11 @@ int main() {
             const int s3 = voice_slot(kVoice3);
             for (uint32_t i = 0; i < n; i++)
                 rv.voice_frames(s3)[i] = i < n / 4 ? float(0.5 * std::sin(2.0 * M_PI * 330.0 * i / 48000.0)) : 0.0f;
-            rv.set_voice_length(n, s3);
-            rv.set_param(kVoice3, 0, kFx1, 1);
+            (void)s3;
+            for (uint32_t i = 0; i < n; i++)
+                rv.loop_frames(5)[i] = i < n / 4 ? float(0.5 * std::sin(2.0 * M_PI * 330.0 * i / 48000.0)) : 0.0f;
+            rv.set_loop_length(5, n);
+            rv.set_param(kVoice3, 0, kReverse, 1);
             rv.hit(kVoice3, 5, 127);
             const Buffer back = channel(run(rv, 1.0), 0);
             t.below("ENVERS: the silence first", rms(slice(back, 0, 24000)), 1e-4);
@@ -436,14 +474,17 @@ int main() {
             for (int tr = 0; tr < kTrackCount; tr++) lp.clear_track(tr);
             const int s = voice_slot(track);
             const uint32_t m = 24000;   // half a second
-            for (uint32_t i = 0; i < m; i++) lp.voice_frames(s)[i] = float(0.5 * std::sin(2.0 * M_PI * 330.0 * i / 48000.0));
-            lp.set_voice_length(m, s);
+            float *data = track == kVoice3 ? lp.loop_frames(5) : lp.voice_frames(s);
+            for (uint32_t i = 0; i < m; i++) data[i] = float(0.5 * std::sin(2.0 * M_PI * 330.0 * i / 48000.0));
+            if (track == kVoice3) lp.set_loop_length(5, m);
+            else lp.set_voice_length(m, s);
             if (track == kVoice2) lp.set_sound(kVoice2, 1, 6);
             lp.hit(track, 5, 127);
             const Buffer held = channel(run(lp, 1.5), 0);
             t.above(track == kVoice2 ? "BOUCLE: still sounding after its end" : "LOOPER: still going round",
                     rms(slice(held, 60000, 70000)), 0.05);
-            lp.release(track, 5);
+            if (track == kVoice3) lp.hit(track, 5, 127);   // the LOOPER: the pad again
+            else lp.release(track, 5);
             (void)run(lp, 0.2);
             t.below(track == kVoice2 ? "BOUCLE: let go, it stops" : "LOOPER: let go, it stops",
                     rms(channel(run(lp, 0.2), 0)), 1e-4);
@@ -467,7 +508,7 @@ int main() {
         for (int tr = 0; tr < kFiveTracks; tr++)
             for (int r = 0; r < kRows; r++) {
                 v9.lengths[tr][r] = v9.steps_per_bar[tr][r] = kSteps;
-                for (int p = 0; p < kParamCount; p++) {
+                for (int p = 0; p < kParamsV12; p++) {
                     v9.params[tr][r][p] = int8_t(kParamStart[tr][p]);
                     for (int st = 0; st < kMaxSteps; st++) v9.movements[tr][r][p][st] = int8_t(kNoMovement);
                 }
@@ -536,7 +577,7 @@ int main() {
         for (int p = 0; p < kParamCount; p++) g.record_movement(kBass, 0, p, 5, kParamMin[p]);
         bool all = true;
         for (int p = 0; p < kParamCount; p++) all = all && g.movement(kBass, 0, p, 5) == kParamMin[p];
-        t.check("each setting takes movements", all && kParamCount == 8);
+        t.check("each setting takes movements", all && kParamCount == 9);
 
         static SongV3 v3;
         v3 = SongV3{};
@@ -818,7 +859,7 @@ int main() {
         for (int tr = 0; tr < kTrackCount; tr++)
             for (int r = 0; r < kRows; r++) {
                 v10.lengths[tr][r] = v10.steps_per_bar[tr][r] = kSteps;
-                for (int p = 0; p < kParamCount; p++) {
+                for (int p = 0; p < kParamsV12; p++) {
                     v10.params[tr][r][p] = int8_t(kParamStart[tr][p]);
                     for (int st = 0; st < kMaxSteps; st++) v10.movements[tr][r][p][st] = int8_t(kNoMovement);
                 }
@@ -872,7 +913,7 @@ int main() {
         for (int tr = 0; tr < kTrackCount; tr++) {
             for (int r = 0; r < kRows; r++) {
                 v11.lengths[tr][r] = v11.steps_per_bar[tr][r] = kSteps;
-                for (int q = 0; q < kParamCount; q++) {
+                for (int q = 0; q < kParamsV12; q++) {
                     v11.params[tr][r][q] = int8_t(kParamStart[tr][q]);
                     for (int st = 0; st < kMaxSteps; st++) v11.movements[tr][r][q][st] = int8_t(kNoMovement);
                 }

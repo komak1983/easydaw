@@ -112,5 +112,21 @@ int main() {
     }), 0);
     t.below("length 0: the drum again (a low kick)", frequency(slice(played, 2000, 12000)), 120);
 
+    // The LOOPER's loops: from where the sound starts, a whole number of beats, the nearest.
+    {
+        const uint32_t beat = 24000;                          // 120 BPM
+        std::vector<float> in(60000, 0.0f), out(kVoiceMaxFrames, 1.0f);
+        for (uint32_t i = 6000; i < 60000; i++) in[i] = 0.5f * float(std::sin(2.0 * M_PI * 440.0 * i / 48000.0));
+        const uint32_t n = fit_loop(in.data(), 60000, out.data(), kVoiceMaxFrames, beat);
+        t.check("a loop of 54000 frames from its start: 2 beats", n == 2 * beat);
+        t.above("it starts at once", peak(Buffer(out.begin() + 200, out.begin() + 2000)), 0.3);
+        std::vector<float> shortin(30000, 0.0f);
+        for (uint32_t i = 0; i < 8000; i++) shortin[i] = 0.5f;
+        t.check("shorter than a beat: one beat, the rest silent",
+                fit_loop(shortin.data(), 30000, out.data(), kVoiceMaxFrames, beat) == beat && out[20000] == 0.0f);
+        std::vector<float> quiet(30000, 0.0f);
+        t.check("silence: no loop", fit_loop(quiet.data(), 30000, out.data(), kVoiceMaxFrames, beat) == 0);
+    }
+
     return t.finish();
 }

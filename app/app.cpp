@@ -68,8 +68,8 @@ const char *const kPadNames[kPadModelCount] = {"NAPPE", "CORDES", "ORGUE", "CHOE
 const char *const kPianoNames[kPianoModelCount] = {"PIANO", "CLOCHES", "MARIMBA", "KALIMBA"};
 // Each track's own effects (FUNC + C / D: kFx1, kFx2).
 const char *const kFxNames[kTrackCount][2] = {
-    {"CRUNCH", "ROULE"}, {"GRAS", "WAH"}, {"ENVERS", "ROBOT"}, {"VAGUE", "ARPEGE"}, {"TREMOLO", "ARPEGE"},
-    {"GRAIN", "NUAGE"}, {"ENVERS", "BEGAIE"}};
+    {"CRUNCH", "ROULE"}, {"GRAS", "WAH"}, {"BEGAIE", "ROBOT"}, {"VAGUE", "ARPEGE"}, {"TREMOLO", "ARPEGE"},
+    {"GRAIN", "NUAGE"}, {"ROBOT", "BEGAIE"}};
 // The sound's settings (FUNC + TRK) that only shape one of those effects: 1 kFx1's, 2 kFx2's, 0 heard always.
 constexpr int kSoundNeeds[kTrackCount][4] = {{0, 0, 1, 2}, {0, 0, 0, 0}, {0, 0, 2, 0}, {0, 0, 1, 2}, {0, 0, 1, 2},
                                               {0, 0, 1, 2}, {0, 0, 0, 0}};
@@ -118,6 +118,10 @@ void note_name(int midi, char *out) {
 const char *const kSliceNames[kRows] = {"BOUT 1", "BOUT 2", "BOUT 3", "BOUT 4", "BOUT 5", "BOUT 6", "BOUT 7", "BOUT 8"};
 // Each voice's recording on the card (the first kept its name from before).
 constexpr const char *kVoiceFile[kVoiceTracks] = {"VOIX.WAV", "VOIX2.WAV", "VOIX3.WAV"};
+// The LOOPER's 8 loops (VOIX3.WAV, its one sound before, becomes the first if it has none).
+constexpr const char *kLoopFile[kRows] = {"BOUCLE1.WAV", "BOUCLE2.WAV", "BOUCLE3.WAV", "BOUCLE4.WAV",
+                                          "BOUCLE5.WAV", "BOUCLE6.WAV", "BOUCLE7.WAV", "BOUCLE8.WAV"};
+constexpr uint32_t kLoopHoldMs = 450;     // a LOOPER pad with a loop, held this long: it records a new one
 
 constexpr int kTempoMin = 60, kTempoMax = 180, kTempoStart = 100;
 constexpr uint32_t kFlashMs = 90, kShowMs = 1500;
@@ -283,11 +287,19 @@ public:
             find_slices(groove_.voice_frames(v), voice, starts, kRows);
             groove_.set_slices(starts, v);
             groove_.set_voice_length(voice, v);
+            wave_length_[v] = 0xffffffffu;
+        }
+        for (int r = 0; r < kRows; r++) {
+            groove_.set_loop_length(r, 0);
+            uint32_t n = load_wav(kLoopFile[r], groove_.loop_frames(r), kVoiceMaxFrames, file_);
+            if (r == 0 && n == 0) n = load_wav(kVoiceFile[2], groove_.loop_frames(r), kVoiceMaxFrames, file_);
+            groove_.set_loop_length(r, n);
         }
         // Its music, if it was kept.
         if (load_bytes(kSongFile, &saved_, sizeof saved_)) {
             groove_.load_from(saved_, &tempo_);
         } else {                                       // kept by an older EasyDAW
+            static SongV12 v12;
             static SongV11 v11;
             static SongV10 v10;
             static SongV9 v9;
@@ -299,7 +311,8 @@ public:
             static SongV3 v3;
             static SongV2 v2;
             Song &song = now_song_;
-            if ((load_bytes(kSongFile, &v11, sizeof v11) && upgrade(v11, song)) ||
+            if ((load_bytes(kSongFile, &v12, sizeof v12) && upgrade(v12, song)) ||
+                (load_bytes(kSongFile, &v11, sizeof v11) && upgrade(v11, song)) ||
                 (load_bytes(kSongFile, &v10, sizeof v10) && upgrade(v10, song)) ||
                 (load_bytes(kSongFile, &v9, sizeof v9) && upgrade(v9, song)) ||
                 (load_bytes(kSongFile, &v8, sizeof v8) && upgrade(v8, song)) ||
@@ -357,7 +370,7 @@ public:
     }
     static const char *sound_name(int track, int k) {
         static const char *const kSound[kTrackCount][4] = {
-            {"TON", "LONGUEUR", "SALETE", "FONDU"},       // drums
+            {"TON", "LONGUEUR", "ABIME", "MONTEE"},      // drums (ABIME: CRUNCH's, MONTEE: ROULE's)
             {"TON", "GLISSE", "CLAQUE", "BALAYE"},       // bass
             {"ATTAQUE", "DOUCEUR", "VOIX", "HASARD"},     // voice 1: SPLIT
             {"ATTAQUE", "RELACHE", "VITESSE", "SENS"},    // pad
@@ -506,7 +519,7 @@ public:
         groove_.set_instrument(track_, i);
         show_text(choice_name(track_, i));
         if (enaga::clock::running()) return;
-        if (preview_.active) groove_.release(preview_.track, preview_.row);   // hear it
+        if (preview_.active) end_preview();   // hear it
         groove_.hit(track_, selected_[track_], 100);
         if (track_ == kDrums) return;
         preview_ = {true, track_, selected_[track_], now_ + kPreviewMs};
@@ -566,16 +579,62 @@ public:
             if (i == here) canvas.rect(x, y - 2, 63, 11, 15);
             named(canvas, x + 2, y, choice_name(track_, i), i == here ? 0 : 11);
         }
-        if (is_voice(track_)) {
-            const bool full = groove_.voice_length(voice_slot(track_)) > 0;
-            static const char *const kHow[kVoiceTracks] = {"COUPE EN 8 MORCEAUX", "JOUE COMME UN CLAVIER", "TOURNE EN BOUCLE"};
-            canvas.text(2, 89, kHow[voice_slot(track_)], 11);
+        if (track_ == kVoice3) {                         // the LOOPER: its 8 loops, as the lower pads
+            canvas.text(2, 77, "TIENS UN PAD:", 15);
+            canvas.text(2, 87, "IL ENREGISTRE", 11);
+            for (int r = 0; r < kRows; r++) {
+                const int x = 1 + r * 16, y = 98;
+                const bool full = groove_.loop_length(r) > 1;
+                const bool now = r == loop_rec_row_ && loop_rec_shown_;
+                if (full || now) canvas.rect(x, y, 14, 14, now && (now_ / 200) % 2 ? 6 : 15);
+                else {
+                    canvas.rect(x, y, 14, 1, 6);
+                    canvas.rect(x, y + 13, 14, 1, 6);
+                    canvas.rect(x, y, 1, 14, 6);
+                    canvas.rect(x + 13, y, 1, 14, 6);
+                }
+                const char n[2] = {char('1' + r), 0};
+                canvas.text(x + 5, y + 4, n, full || now ? 0 : 8);
+            }
+        } else if (is_voice(track_)) {                   // SPLIT, KEY: the sound drawn small
+            const int v = voice_slot(track_);
+            const bool full = groove_.voice_length(v) > 0;
             icon(canvas, 2, 77, small_icon("MICRO"), 7, 15);
             canvas.text(11, 77, full ? "SON ENREGISTRE" : "VIDE", full ? 11 : 15);
-            canvas.text(2, 101, full ? "OK: REFAIRE" : "OK: ENREGISTRER", 15);
+            if (full) {
+                draw_wave(canvas, v, 2, 88, 13);
+                if (v == 0) {                            // SPLIT: where it is cut
+                    for (int r = 1; r < kRows; r++)
+                        canvas.rect(2 + int(uint64_t(groove_.slice_start(r, v)) * 124 / groove_.voice_length(v)), 87, 1, 15, 8);
+                } else {                                 // KEY: DEBUT, where the notes and the grains begin
+                    const int x = 2 + groove_.sound(track_, 0) * 9 * 124 / 100;
+                    canvas.rect(x, 86, 2, 17, 15);
+                }
+            }
+            canvas.text(2, 106, full ? "OK: REFAIRE" : "OK: ENREGISTRER", 15);
         }
         if (now_ < show_until_) canvas.text(2, 117, shown_, 15);
-        else canvas.text(2, 117, is_voice(track_) ? "OK: MICRO" : "<>: INSTRUMENT", 7);
+        else canvas.text(2, 117, track_ == kVoice3 ? "CLR+PAD: EFFACE" : is_voice(track_) ? "OK: MICRO" : "<>: INSTRUMENT", 7);
+    }
+
+    // A voice's recording, small: a bar per column for its loudest there (worked out again when it changes).
+    void draw_wave(enaga::Canvas &canvas, int v, int x, int y, int h) {
+        const uint32_t n = groove_.voice_length(v);
+        if (wave_length_[v] != n) {
+            wave_length_[v] = n;
+            const float *data = groove_.voice_frames(v);
+            for (int c = 0; c < 124; c++) {
+                const uint32_t from = uint32_t(uint64_t(n) * c / 124), to = uint32_t(uint64_t(n) * (c + 1) / 124);
+                float peak = 0.0f;
+                for (uint32_t i = from; i < to; i += 4) peak = data[i] > peak ? data[i] : -data[i] > peak ? -data[i] : peak;
+                wave_[v][c] = int16_t(peak * 1000.0f);
+            }
+        }
+        for (int c = 0; c < 124; c++) {
+            int bar = wave_[v][c] * h / 900;
+            bar = bar < 1 ? 1 : bar > h ? h : bar;
+            canvas.rect(x + c, y + (h - bar) / 2, 1, bar, 9);
+        }
     }
 
     // ---- F8: the song's recorded sounds: the 8 drums' and the 3 voices'. The arrows choose, OK plays, CLR twice
@@ -587,7 +646,11 @@ public:
         case ENAGA_KEY_DOWN: case ENAGA_KEY_RIGHT: sound_cursor_ = (sound_cursor_ + 1) % kSoundCountAll; break;
         case ENAGA_KEY_OK:
             if (sound_cursor_ < kRows) groove_.hit(kDrums, sound_cursor_, 110);
-            else groove_.hit(kVoiceTrack[sound_cursor_ - kRows], 5, 110);
+            else if (sound_cursor_ - kRows < 2) audition(kVoiceTrack[sound_cursor_ - kRows], 5);
+            else {                                     // the LOOPER: its first loop, on or off
+                for (int r = 0; r < kRows; r++)
+                    if (groove_.loop_length(r) > 1) { groove_.hit(kVoice3, r, 110); break; }
+            }
             break;
         case ENAGA_KEY_CLR:
             if (last_clear_ && now_ + 1 - last_clear_ < kDoubleMs) {
@@ -608,6 +671,11 @@ public:
             show_text("SON D'ORIGINE");
         } else {
             const int v = which - kRows;
+            if (v == 2) {                              // the LOOPER: its 8 loops
+                for (int r = 0; r < kRows; r++) erase_loop(r);
+                show_text("BOUCLES VIDES");
+                return;
+            }
             groove_.set_voice_length(0, v);
             forget_wav(kVoiceFile[v]);
             show_text("VOIX VIDE");
@@ -620,7 +688,8 @@ public:
             const int y = 20 + i * 8;
             const bool here = i == sound_cursor_;
             if (here) canvas.rect(0, y - 1, 128, 9, 5);
-            const bool mine = i < kRows ? groove_.sample_length(i) > 0 : groove_.voice_length(i - kRows) > 0;
+            const bool mine = i < kRows ? groove_.sample_length(i) > 0
+                            : i - kRows == 2 ? groove_.any_loop() : groove_.voice_length(i - kRows) > 0;
             icon(canvas, 2, y, small_icon(i < kRows ? "@drum" : "@mic"), 7, here ? 15 : 11);
             canvas.text(11, y, i < kRows ? kDrumNames[i] : kVoices[i - kRows], here ? 15 : 11);
             const char *state = i < kRows ? (mine ? "MON SON" : "ORIGINE") : (mine ? "ENREGISTRE" : "VIDE");
@@ -695,8 +764,10 @@ public:
         }
     }
     void delete_slot(int which) {
-        static const char *const kFiles[] = {kSongFile, kVoiceFile[0], kVoiceFile[1], kVoiceFile[2]};
-        forget_slot(which, kFiles, 4);
+        static const char *const kFiles[] = {kSongFile, kVoiceFile[0], kVoiceFile[1], kVoiceFile[2], kLoopFile[0],
+                                             kLoopFile[1], kLoopFile[2], kLoopFile[3], kLoopFile[4], kLoopFile[5],
+                                             kLoopFile[6], kLoopFile[7]};
+        forget_slot(which, kFiles, 4 + kRows);
         has_song_[which] = false;
         if (which == slot()) {                // the one here: it starts again, empty
             enaga::clock::stop();
@@ -750,6 +821,7 @@ public:
         if (row < 0) return;
         if (mode_ == kChoosePad) { sample_pad(row); return; }
         if (mode_ == kSampling) { recorder_.stop(); return; }
+        if (track_ == kVoice3 && (mode_ == kPlaying || mode_ == kTrack)) { loop_press(row, velocity); return; }
         selected_[track_] = row;
         pad_track_[row] = track_;
         groove_.hit(track_, row, velocity);
@@ -764,6 +836,128 @@ public:
         if (row < 0) return;
         groove_.release(pad_track_[row], row);
         record_held(row);
+        if (row == loop_rec_row_ && !loop_rec_released_) {   // the LOOPER's pad let go: the recording ends
+            if (!loop_rec_shown_) {            // a tap on a loop: only played (or stopped)
+                recorder_.cancel();
+                loop_rec_row_ = -1;
+            } else {
+                recorder_.stop();
+                loop_rec_released_ = true;
+            }
+        }
+    }
+
+    // ---- the LOOPER: a loop per lower pad. Held, a pad records its loop (an empty one at once; one with a loop
+    // after kLoopHoldMs, a tap only playing it); let go, it fits it to whole beats and plays it, round and round
+    // until the pad again. CLR + a pad empties it.
+    void open_mic() {
+        // The built-in microphone is heard only with headphones in; without, a microphone at INPUT R.
+        mic_inside_ = enaga::system::headphones();
+        enaga::system::input(mic_inside_ ? ENAGA_INPUT_MIC : ENAGA_INPUT_DYNAMIC_MIC, ENAGA_INPUT_NORMAL);
+    }
+    void loop_press(int row, int velocity) {
+        selected_[kVoice3] = row;
+        pad_track_[row] = kVoice3;
+        if (clr_held_) {
+            erase_loop(row);
+            clr_used_ = true;
+            return;
+        }
+        const bool full = groove_.loop_length(row) > 1;
+        if (full) {
+            groove_.hit(kVoice3, row, velocity);
+            held_[row].active = false;
+            if (recording_ && enaga::clock::running())
+                held_[row] = {true, kVoice3, record(kVoice3, row), enaga::clock::state().position};
+        }
+        if (loop_rec_row_ >= 0) return;        // one recording at a time
+        open_mic();
+        recorder_.arm(kVoiceMaxFrames, kVoiceMaxFrames, true);   // from now, until the pad is let go (6 s at most)
+        loop_rec_row_ = row;
+        loop_rec_since_ = now_;
+        loop_rec_released_ = false;
+        loop_rec_shown_ = !full;
+    }
+    void erase_loop(int row) {
+        groove_.stop_loop(row);
+        groove_.set_loop_length(row, 0);
+        forget_wav(kLoopFile[row]);
+        if (row == 0) forget_wav(kVoiceFile[2]);
+        show_value("VIDE: BOUCLE", row + 1, false);
+    }
+    void watch_loop() {
+        if (loop_rec_row_ < 0) return;
+        const int row = loop_rec_row_;
+        if (!loop_rec_shown_ && now_ - loop_rec_since_ >= kLoopHoldMs) {   // held: a new loop instead
+            loop_rec_shown_ = true;
+            groove_.stop_loop(row);
+        }
+        const Recorder::State st = recorder_.state();
+        if (st == Recorder::kWaiting || st == Recorder::kRecording) return;
+        loop_rec_row_ = -1;
+        if (st != Recorder::kDone) return;     // given up
+        if (!recorder_.heard()) {
+            show_text(mic_inside_ ? "PAS DE SON" : "CASQUE !");
+            return;
+        }
+        const uint32_t beat = uint32_t(60.0f * float(ENAGA_SAMPLE_RATE) / float(tempo_ < 1 ? 1 : tempo_));
+        groove_.stop_loop(row);
+        groove_.set_loop_length(row, 0);
+        const uint32_t n = fit_loop(recorder_.data(), recorder_.length(), groove_.loop_frames(row), kVoiceMaxFrames, beat);
+        groove_.set_loop_length(row, n);
+        if (n == 0) { show_text("PAS DE SON"); return; }
+        if (!save_wav(kLoopFile[row], groove_.loop_frames(row), n, file_)) show_text("PAS DE CARTE");
+        else show_value("BOUCLE", row + 1, false);
+        loop_start_row_ = row;                 // it plays once its old loop has stopped (next tick)
+    }
+    // F7 held: the 7 tracks as the upper pads lie, each lit while heard, dark and crossed out when muted.
+    void draw_mutes(enaga::Canvas &canvas) {
+        canvas.rect(0, 18, 128, 110, 0);
+        big_text(canvas, 4, 22, "ON / OFF", 15, 2);
+        for (int i = 0; i < kTrackCount; i++) {
+            const int t = kTrackOrder[i], x = 1 + i * 18, y = 44;
+            const bool on = !groove_.muted(t);
+            if (on) {
+                canvas.rect(x, y, 16, 40, 15);
+            } else {
+                canvas.rect(x, y, 16, 1, 6);
+                canvas.rect(x, y + 39, 16, 1, 6);
+                canvas.rect(x, y, 1, 40, 6);
+                canvas.rect(x + 15, y, 1, 40, 6);
+                for (int k = 0; k < 14; k++) canvas.rect(x + 1 + k, y + 2 + k * 36 / 14, 1, 3, 8);   // crossed out
+            }
+            icon(canvas, x + 3, y + 5, track_icon(t), kIconSize, on ? 0 : 7);
+            const char number[2] = {char('1' + i), 0};
+            canvas.text(x + 6, y + 26, number, on ? 0 : 7);
+        }
+        if (now_ < show_until_) {
+            canvas.text(4, 96, shown_, 15);
+        } else {
+            canvas.text(4, 96, "TOUCHE UNE PISTE", 11);
+        }
+        canvas.text(4, 108, "BLANC: ON ENTEND", 9);
+        canvas.text(4, 118, "NOIR: MUET", 9);
+    }
+    void draw_loop_recording(enaga::Canvas &canvas) {
+        canvas.rect(0, 18, 128, 110, 0);
+        const bool waiting = !recorder_.heard();
+        icon(canvas, 104, 20, kTrackIcons[kVoice3], kIconSize, (now_ / 400) % 2 || !waiting ? 15 : 6, 2);
+        char name[16];
+        label(name, "BOUCLE", loop_rec_row_ + 1, false);
+        big_text(canvas, 4, 22, name, 15, 2);
+        if (!mic_inside_) {
+            canvas.text(4, 44, "CASQUE ?", 15);
+            canvas.text(4, 54, "(OU MICRO INPUT R)", 9);
+        } else {
+            big_text(canvas, 4, 42, "PARLE !", 15, 2);
+        }
+        const int level = int(recorder_.level() * 4.0f * 120.0f);
+        canvas.rect(4, 66, 120, 10, 3);
+        canvas.rect(4, 66, level > 120 ? 120 : level, 10, 15);
+        canvas.rect(4, 84, 120, 6, 3);
+        canvas.rect(4, 84, int(recorder_.progress() * 120.0f), 6, 11);
+        canvas.text(4, 100, "LACHE LE PAD:", 11);
+        canvas.text(4, 110, "ELLE TOURNE !", 11);
     }
 
     void on_key(int key, bool down) override {
@@ -775,6 +969,15 @@ public:
             if (fx_muted_) return;
             if (mode_ == kSettings) mode_ = kPlaying;
             else { leave_sampling(); mode_ = kSettings; }
+            return;
+        }
+        if (key == ENAGA_KEY_CLR && !down && clr_held_) {   // the LOOPER's CLR let go: as CLR, if no pad came
+            clr_held_ = false;
+            if (!clr_used_) {
+                clr_replay_ = true;
+                on_key(ENAGA_KEY_CLR, true);
+                clr_replay_ = false;
+            }
             return;
         }
         if (!down) return;
@@ -794,6 +997,10 @@ public:
         if (mode_ == kTrack && track_key(key)) return;
         if (mode_ == kSounds && key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6) {
             sounds_key(key);
+            return;
+        }
+        if (key == ENAGA_KEY_PUSH_C && is_voice(track_) && (mode_ == kPlaying || mode_ == kOverview)) {
+            flip_reverse();                    // knob C pushed, on a voice: ENVERS on or off
             return;
         }
         if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D) return;
@@ -823,8 +1030,8 @@ public:
             groove_.toggle_step(track_, row, step);
             if (groove_.step(track_, row, step) && !enaga::clock::running()) {
                 groove_.hit(track_, row, 100);
-                if (track_ == kPad || track_ == kPiano) {   // held a moment, to hear it
-                    if (preview_.active) groove_.release(preview_.track, preview_.row);
+                if (track_ != kBass && track_ != kDrums) {   // held a moment, to hear it
+                    if (preview_.active) end_preview();
                     preview_ = {true, track_, row, now_ + kPreviewMs};
                 } else {
                     groove_.release(track_, row);   // a bass note: just a short one, to hear it
@@ -863,6 +1070,11 @@ public:
             else recording_ = !recording_;     // stopped: ready to record from PLAY
             break;
         case ENAGA_KEY_CLR:
+            if (track_ == kVoice3 && mode_ == kPlaying && !clr_replay_) {   // LOOPER: CLR + a pad empties its loop
+                clr_held_ = true;
+                clr_used_ = false;
+                break;
+            }
             if (mode_ == kChoosePad) {
                 restore_ = !restore_;
             } else if (last_clear_ && now_ + 1 - last_clear_ < kDoubleMs) {   // twice quickly: the whole track
@@ -923,7 +1135,7 @@ public:
             else turn(kPitch, delta, "HAUTEUR", true);
             break;
         case 1:                                // B: the echo; with FUNC, the reverb
-            if (func_) turn(kReverb, delta, "REVERB", false);
+            if (func_) turn(kReverb, delta, is_voice(track_) ? "FLOU" : "REVERB", false);
             else turn(kEcho, delta, "ECHO", false);
             break;
         case 2:                                // C: the length; with FUNC, the track's first effect
@@ -957,15 +1169,17 @@ public:
             steps_.set(enaga::clock::sixteenth, kCountAll, float(steps_swing_) * 0.01f);
         }
         keep_recording_touches();
-        if (preview_.active && int32_t(ms - preview_.until) >= 0) {
-            groove_.release(preview_.track, preview_.row);
-            preview_.active = false;
-        }
+        if (preview_.active && int32_t(ms - preview_.until) >= 0) end_preview();
         if (ms - kept_at_ > kKeepMs) {         // now and then, the music onto the card if it changed
             kept_at_ = ms;
             keep_song();
         }
         watch_sampling();
+        if (loop_start_row_ >= 0) {
+            groove_.hit(kVoice3, loop_start_row_, 110);
+            loop_start_row_ = -1;
+        }
+        watch_loop();
         check_history();
         lights();
     }
@@ -1033,6 +1247,14 @@ public:
             }
         }
 
+        if (loop_rec_row_ >= 0 && loop_rec_shown_) {
+            draw_loop_recording(canvas);
+            return;
+        }
+        if (fx_held_) {
+            draw_mutes(canvas);
+            return;
+        }
         if (mode_ == kSongs) {
             draw_songs(canvas);
             return;
@@ -1188,13 +1410,12 @@ private:
     void enter_sampling() {
         mode_ = kChoosePad;
         restore_ = false;
-        // The built-in microphone is heard only with headphones in; without, a microphone at INPUT R.
-        mic_inside_ = enaga::system::headphones();
-        enaga::system::input(mic_inside_ ? ENAGA_INPUT_MIC : ENAGA_INPUT_DYNAMIC_MIC, ENAGA_INPUT_NORMAL);
+        open_mic();
     }
     // The chosen voice track's own sound, recorded at once (each voice has its own; the others stay as they are).
     void record_voice() {
         if (!is_voice(track_)) { show_text("VOIX: TRK 5 6 7"); return; }
+        if (track_ == kVoice3) { show_text("TIENS UN PAD !"); return; }   // the LOOPER: a pad held records
         enter_sampling();
         sample_pad(-1);
     }
@@ -1255,9 +1476,10 @@ private:
         find_slices(groove_.voice_frames(v), n, starts, kRows);
         groove_.set_slices(starts, v);
         groove_.set_voice_length(n, v);
+        wave_length_[v] = 0xffffffffu;
         if (n == 0) { show_text("PAS DE SON"); return; }
         show_text(save_wav(kVoiceFile[v], groove_.voice_frames(v), n, file_) ? "GARDE !" : "PAS DE CARTE");
-        groove_.hit(sample_voice_, groove_.voice_mode(v) == kChop ? 0 : 5, 110);   // hear it
+        audition(sample_voice_, groove_.voice_mode(v) == kChop ? 0 : 5);   // hear it
     }
 
     // HOME: every track on a line, in the upper pads' order: its name (lit as it plays) and its notes in the bar
@@ -1384,6 +1606,20 @@ private:
         }
     }
 
+    // ENVERS, a switch: the value now (the step's movement while recording) the other way round.
+    void flip_reverse() {
+        const int row = selected_[track_], step = groove_.playhead(track_, row);
+        int now = groove_.param(track_, row, kReverse);
+        if (recording_ && enaga::clock::running() && step >= 0) {
+            const int m = groove_.movement(track_, row, kReverse, step);
+            now = m != kNoMovement ? m : last_turned_[track_][settings_row(track_, row)][kReverse];
+        }
+        turn(kReverse, now > 0 ? -1 : 1, "ENVERS", false);
+        const int v = recording_ && enaga::clock::running() && step >= 0
+                    ? groove_.movement(track_, row, kReverse, step) : groove_.param(track_, row, kReverse);
+        if (now_ < show_until_ && shown_[0] == 'E') show_text(v > 0 ? "ENVERS: OUI" : "ENVERS: NON");
+    }
+
     // Bars: a row's (its length over its steps per bar), the track's (its longest row's).
     int row_bars(int row) const {
         const int per_bar = groove_.steps_per_bar(track_, row);
@@ -1432,6 +1668,17 @@ private:
         turn(p, delta, kFxNames[track_][p == kFx1 ? 0 : 1], false);
     }
 
+    // A note sounding a moment to hear it (put on a step stopped, an instrument chosen, a sound recorded), ended.
+    void end_preview() {
+        if (preview_.track == kVoice3) groove_.stop_loop(preview_.row);
+        else groove_.release(preview_.track, preview_.row);
+        preview_.active = false;
+    }
+    void audition(int track, int row) {
+        if (preview_.active) end_preview();
+        groove_.hit(track, row, 110);
+        preview_ = {true, track, row, now_ + kPreviewMs * 3};
+    }
     void show_text(const char *text) {
         int i = 0;
         for (; text[i] && i < 15; i++) shown_[i] = text[i];
@@ -1546,6 +1793,13 @@ private:
         uint32_t until;
     };
     bool splash_ = true;                       // the opening screen, until kSplashMs or a touch
+    int loop_rec_row_ = -1;                    // the LOOPER's pad recording, or -1
+    uint32_t loop_rec_since_ = 0;
+    bool loop_rec_released_ = false, loop_rec_shown_ = false;
+    int loop_start_row_ = -1;                  // a loop just recorded, to start
+    bool clr_held_ = false, clr_used_ = false, clr_replay_ = false;
+    int16_t wave_[kVoiceTracks][124] = {};     // the voices' recordings drawn small, and the length they were drawn at
+    uint32_t wave_length_[kVoiceTracks] = {};
     bool fx_held_ = false, fx_muted_ = false;   // F7 held; a track muted while it was (then no settings)
     Preview preview_ = {};                     // a pad or piano note put on a step while stopped, sounding a moment
     int pad_track_[kRows] = {};                // the track each pad's last press played, for its release

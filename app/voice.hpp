@@ -40,6 +40,7 @@ public:
     void render_add(float *out, uint32_t frames);
     void release() { if (gate_ != 0) gate_ = 0, released_ = true; }   // a held note let go (BOUCLE)
     bool active() const { return active_; }
+    bool going() const { return active_ && !released_; }   // sounding and not let go
     uint32_t age() const { return age_; }
 
 private:
@@ -57,7 +58,7 @@ private:
     static constexpr int kGrains = 4;
     float grain_ = 0.0f, cloud_ = 0.0f, cursor_ = 0.0f, speed_ = 1.0f, grain_frames_ = 4800.0f;
     float grain_at_[kGrains] = {}, grain_from_[kGrains] = {}, grain_rate_[kGrains] = {};
-    float scatter_ = 1.0f;
+    float scatter_ = 1.0f, grain_dir_ = 1.0f;
     float fade_in_ = 1.0f, fade_step_ = 1.0f;   // the attack
     float soft_g_ = 0.0f, soft_ = 0.0f;         // DOUCEUR's low-pass
     // BOUCLE

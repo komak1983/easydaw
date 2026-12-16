@@ -1241,6 +1241,10 @@ public:
             if (down) { key_since_[key] = now_; key_long_[key] = false; }
         }
         if (two_ways(key) && !func_ && !(key == ENAGA_KEY_F2 && (mode_ == kSampling || mode_ == kChoosePad))) {
+            if (down) {                        // what holding it does, while it is held
+                show_text(key == ENAGA_KEY_F2 ? "TIENS: MICRO" : key == ENAGA_KEY_F3 ? "TIENS: MORCEAUX" : "TIENS: PISTES");
+                show_until_ = now_ + kLongMs;
+            }
             if (!down && !key_long_[key]) short_press(key);
             return;
         }
@@ -1547,6 +1551,8 @@ public:
         for (int b = 0; b < pages; b++)            // the bars: shown bright, with notes grey, empty a dotted line
             if (b < bars || b == shown) canvas.rect(b * w + 1, 17, w - 2, 2, b == shown ? 15 : 5);
             else for (int x = b * w + 1; x < (b + 1) * w - 1; x += 3) canvas.pixel(x, 18, 4);
+        if (bar_playing() >= 0 && bar_playing() < pages && (now_ / 120) % 2)   // the bar playing: a blinking dot
+            canvas.rect(bar_playing() * w + w / 2 - 2, 16, 4, 4, bar_playing() == shown ? 0 : 15);
 
         // The grid: a row per sound, slice or note (high notes at the top), a bar across, its steps where they fall
         // in time (16 steps: 8 pixels each; 12: 10 or 11).
@@ -1562,7 +1568,7 @@ public:
             for (int step = 0; step < per_bar; step++) {
                 const int x = step * 128 / per_bar, w = (step + 1) * 128 / per_bar - x;
                 const bool past = first + step >= row_length;   // past the row's end: an empty page
-                if (past && (playing || row_length < per_bar)) continue;
+                if (past && row_length < per_bar) continue;
                 if (step == head) canvas.rect(x, y - 1, w, row_h, chosen ? 6 : 4);
                 if (past && groove_.step(track_, row, (first + step) % row_length)) {   // as it is heard there: grey
                     canvas.rect(x + (w > 3 ? 1 : 0), y + 2, w > 3 ? w - 2 : w, row_h - 6, 5);
@@ -2061,16 +2067,18 @@ private:
     }
     // The bar the screen and the STEP keys show: the one playing (the row with the most bars leads), or the one
     // chosen (FUNC + the buttons under the screen) when stopped.
+    // The bar shown: the one chosen with the buttons under the screen, playing or not (the bar playing is marked in
+    // the strip above the grid).
     int page() const {
-        if (enaga::clock::running()) {
-            const int bars = track_bars();
-            int lead = 0;
-            for (int r = 1; r < kRows; r++)
-                if (row_bars(r) > row_bars(lead)) lead = r;
-            const int head = groove_.playhead(track_, lead);
-            if (head >= 0) return head / groove_.steps_per_bar(track_, lead) % bars;
-        }
         return page_[track_] < max_pages() ? page_[track_] : max_pages() - 1;
+    }
+    int bar_playing() const {
+        if (!enaga::clock::running()) return -1;
+        int lead = 0;
+        for (int r = 1; r < kRows; r++)
+            if (row_bars(r) > row_bars(lead)) lead = r;
+        const int head = groove_.playhead(track_, lead);
+        return head >= 0 ? head / groove_.steps_per_bar(track_, lead) : -1;
     }
     // How many bars a track can have (4, fewer with more than 16 steps a bar): the pages the buttons under the
     // screen go through, empty ones too (a note put there makes the track that long).
@@ -2083,8 +2091,6 @@ private:
     // shows its bars over again).
     int row_first(int row) const {
         const int per_bar = groove_.steps_per_bar(track_, row);
-        const int head = groove_.playhead(track_, row);
-        if (enaga::clock::running() && head >= 0) return head / per_bar * per_bar;
         const int first = page() * per_bar;
         return first + per_bar <= kMaxSteps ? first : 0;
     }
@@ -2257,7 +2263,7 @@ private:
         const int head = playing ? groove_.playhead(track_, chosen) - first : -1;
         for (int step = 0; step < kSteps; step++) {
             const bool past = first + step >= length;
-            if (step >= per_bar || (past && (playing || length < per_bar))) { enaga::step_led(step + 1, 0, 0); continue; }
+            if (step >= per_bar || (past && length < per_bar)) { enaga::step_led(step + 1, 0, 0); continue; }
             const bool on = !past && groove_.step(track_, selected_[track_], first + step);
             enaga::step_led(step + 1, step == head ? 10 : 0, on ? 8 : 1);
         }

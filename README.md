@@ -159,7 +159,7 @@ repart d'un réglage simple.
 | Touche | Ce qu'elle fait |
 |---|---|
 | **FUNC + STEP n** | le son choisi fait **n pas** (1 à 16). Sur la batterie, chaque son a sa longueur : un TSS de 5 pas contre un BOUM de 16, et le rythme se décale à chaque tour. La basse, la nappe, le piano et chaque voix ont une longueur chacune |
-| **les 2 boutons sous l'écran** | changent de **mesure** (une page chacune, jusqu'à 4). Une mesure compte dès qu'elle a une note : poser une note sur une page vide allonge la piste jusque-là (les notes déjà là se répètent dans les nouvelles mesures, on les voit en gris avant) ; vider la dernière mesure la raccourcit |
+| **les 2 boutons sous l'écran** | changent de **mesure** (une page chacune, jusqu'à 4), **même pendant la lecture** : l'écran reste sur la mesure choisie, un point clignotant montre celle qui joue. Une mesure compte dès qu'elle a une note : poser une note sur une page vide allonge la piste jusque-là (les notes déjà là se répètent dans les nouvelles mesures, on les voit en gris avant) ; vider la dernière mesure la raccourcit |
 | **les 2 boutons noirs à côté des TRK** | changent l'**octave** de la piste (deux octaves plus grave ou plus aiguë), pour les pads et les pas |
 | **FUNC + ▲ / ▼** | le son choisi joue en **12, 24, 5… pas par mesure** au lieu de 16 (l'écran affiche « EN 12 »). En 12, c'est du ternaire ; en 24, deux fois plus vite. Ses pas s'étalent sur la mesure à l'écran ; STEP 1 à n les modifient (au-delà de 16 : REC pendant la lecture) |
 | **FUNC + ◀ / ▶** | à l'arrêt, change la mesure montrée (pendant la lecture, l'écran suit la mesure qui joue). Les petits traits en haut de l'écran sont les mesures ; la mesure montrée est claire |

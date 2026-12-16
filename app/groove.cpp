@@ -190,6 +190,7 @@ void Groove::save_to(Song &song, int tempo) const {
     for (int t = 0; t < kTrackCount; t++) song.instruments[t] = instrument_[t];
     song.mutes = 0;
     for (int t = 0; t < kTrackCount; t++) song.mutes = uint8_t(song.mutes | (muted_[t] ? 1u << t : 0u));
+    for (int t = 0; t < kTrackCount; t++) song.octaves[t] = octave_[t];
     for (int t = 0; t < kTrackCount; t++) {
         song.track_volume[t] = track_volume_[t];
         song.track_pan[t] = track_pan_[t];
@@ -526,6 +527,7 @@ bool Groove::load_from(const Song &song, int *tempo) {
     set_echo_time(song.echo_time ? song.echo_time : kEchoTimeStart);
     for (int t = 0; t < kTrackCount; t++) set_instrument(t, song.instruments[t]);
     for (int t = 0; t < kTrackCount; t++) muted_[t] = (song.mutes >> t) & 1u;
+    for (int t = 0; t < kTrackCount; t++) set_octave(t, song.octaves[t]);
     for (int t = 0; t < kTrackCount; t++) {
         set_track_volume(t, song.track_volume[t]);
         set_track_pan(t, song.track_pan[t]);
@@ -684,6 +686,7 @@ void Groove::reset_track(int track) {
         }
     track_volume_[track] = kTrackVolumeStart;
     track_pan_[track] = 0;
+    octave_[track] = 0;
     clear_volume_movements(track);
     clear_pan_movements(track);
 }
@@ -727,7 +730,7 @@ void Groove::start(int track, int row, float velocity, int step) {
     if (track == kDrums) {
         const int kit = instrument_[kDrums];
         if (row == kHatClosed && (kit == kKitElectro || kit == kKitTechno || kit == kKitBip)) drums_[kHatOpen].choke();
-        drums_[row].trigger(velocity, enaga::dsp::semitones(float(value(kDrums, row, kPitch, step) + sound_[kDrums][0] - 5)),
+        drums_[row].trigger(velocity, enaga::dsp::semitones(float(pitch(kDrums, row, step) + sound_[kDrums][0] - 5)),
                             float(value(kDrums, row, kLength, step)) * 0.2f * (0.4f + 0.12f * float(sound_[kDrums][1])),
                             float(value(kDrums, row, kFilter, step)) * 0.01f);
     } else if (is_voice(track)) {
@@ -741,7 +744,7 @@ void Groove::start(int track, int row, float velocity, int step) {
                     sounding++;
             if (sounding >= (lean_ == 1 ? 4 : 2)) return;
         }
-        const float hz = note_hz(note(track, row) + value(track, row, kPitch, step));
+        const float hz = note_hz(note(track, row) + pitch(track, row, step));
         const float a = enaga::dsp::exp2(float(sound_[track][0] - 5) * 0.6f), b = enaga::dsp::exp2(float(sound_[track][1] - 5) * 0.5f);
         const int32_t gate = step == -1 ? -1 : gate_frames(track, step);   // a pad held: until it's let go
         const float filter = float(value(track, row, kFilter, step)) * 0.01f;
@@ -754,7 +757,7 @@ void Groove::start(int track, int row, float velocity, int step) {
             pianos_[row].start(hz, velocity, gate, filter, length * b, a, model);         // BRILLANT, RELACHE
         }
     } else {
-        bass_.note_on(note_hz(note(kBass, row) + value(kBass, row, kPitch, step) + sound_[kBass][0] - 5), velocity);
+        bass_.note_on(note_hz(note(kBass, row) + pitch(kBass, row, step) + sound_[kBass][0] - 5), velocity);
         bass_row_ = row;
         bass_gate_left_ = -1;
     }
@@ -775,7 +778,7 @@ void Groove::start_voice(int track, int row, float velocity, int step) {
     const uint32_t length = *length_of;
     if (length < 2) return;
     float from = 0.0f, to = float(length - 1);
-    int semitones = value(track, row, kPitch, step);
+    int semitones = pitch(track, row, step);
     const float fx1 = float(value(track, row, kFx1, step)) * 0.1f, fx2 = float(value(track, row, kFx2, step)) * 0.1f;
     bool reverse = value(track, row, kReverse, step) > 0;                       // ENVERS
     bool reverse_loop = reverse;
@@ -868,7 +871,7 @@ void Groove::loop_settings(int row, int step, uint32_t length, LoopSettings *l) 
     if (span < 480.0f) span = 480.0f;
     l->to = l->from + span;
     if (l->to > whole) l->to = whole;
-    l->ratio = enaga::dsp::semitones(float(value(t, row, kPitch, step)));
+    l->ratio = enaga::dsp::semitones(float(pitch(t, row, step)));
     l->filter = float(value(t, row, kFilter, step)) * 0.01f;
     l->robot = float(value(t, row, kFx1, step)) * 0.1f;                  // ROBOT
     l->reverse = value(t, row, kReverse, step) > 0;                      // ENVERS

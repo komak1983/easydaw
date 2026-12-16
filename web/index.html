@@ -58,8 +58,12 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
       <button class="big" data-key="29">■ STOP</button>
       <button class="big" data-key="26">● REC</button>
       <button class="big" data-key="30">CLR</button>
-      <button data-key="8">◀ piste</button>
-      <button data-key="9">piste ▶</button>
+      <button data-key="24">◀ piste</button>
+      <button data-key="18">piste ▶</button>
+      <button data-key="8">◀ mesure</button>
+      <button data-key="9">mesure ▶</button>
+      <button data-key="16">octave −</button>
+      <button data-key="31">octave +</button>
       <button data-key="17">▲ son</button>
       <button data-key="25">▼ son</button>
       <button data-key="20">♫ morceaux (F3)</button>
@@ -79,9 +83,7 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
       <div class="tempo"><button data-func="2" data-by="-1" aria-label="Moins d'effet 1">−</button><span>effet 1 (FUNC + C)</span><button data-func="2" data-by="1" aria-label="Plus d'effet 1">+</button></div>
       <div class="tempo"><button data-func="3" data-by="-1" aria-label="Moins d'effet 2">−</button><span>effet 2 (FUNC + D)</span><button data-func="3" data-by="1" aria-label="Plus d'effet 2">+</button></div>
       <div class="tempo"><button data-func="1" data-by="-1" aria-label="Moins de réverb">−</button><span>réverb ; voix : flou (FUNC + B)</span><button data-func="1" data-by="1" aria-label="Plus de réverb">+</button></div>
-      <div class="tempo"><button data-fkey="8" aria-label="Mesure d'avant">◀</button><span>mesure (FUNC + ◀ ▶)</span><button data-fkey="9" aria-label="Mesure d'après">▶</button></div>
       <div class="tempo"><button data-fkey="25" aria-label="Moins de pas par mesure">−</button><span>pas par mesure (FUNC + ▲ ▼)</span><button data-fkey="17" aria-label="Plus de pas par mesure">+</button></div>
-      <button data-fkey="22">×2 : doubler la piste (FUNC + PLAY)</button>
       <button data-fkey="26">micro (FUNC + REC)</button>
       <button data-key="2">⇄ envers, sur une voix (bouton C appuyé)</button>
       <button id="mutemode" type="button">muet : puis tape une piste (FX tenu + TRK)</button>
@@ -237,7 +239,7 @@ const byKey = (k) => {
   if (k >= "1" && k <= "7") return document.querySelector(`[data-pad="${UPPER[+k - 1][0]}"]`);
   if (k === " ") return document.querySelector(`[data-key="${playing ? 29 : 22}"]`);
   if (k === "Enter") return document.querySelector('[data-key="26"]');
-  if (k === "Tab") return document.querySelector('[data-key="9"]');
+  if (k === "Tab") return document.querySelector('[data-key="18"]');
   return null;
 };
 addEventListener("keydown", (e) => {

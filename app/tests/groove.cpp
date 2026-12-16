@@ -926,6 +926,22 @@ int main() {
         p.set_instrument(kPiano, kPianoRhodes);
         p.hit(kPiano, 5, 127);
         t.near("the piano plays in SOL", frequency(slice(channel(run(p, 1.6), 0), 48000, 72000)), 392.0, 6);   // once the bark has gone
+        p.release(kPiano, 5);
+        (void)run(p, 2.0);
+        p.set_octave(kPiano, 1);                      // the black button: an octave up
+        p.hit(kPiano, 5, 127);
+        t.near("an octave up", frequency(slice(channel(run(p, 1.6), 0), 48000, 72000)), 784.0, 12);
+        p.set_octave(kPiano, 9);
+        t.check("two octaves at most", p.octave(kPiano) == 2);
+        {
+            static Song kept;
+            p.save_to(kept, 120);
+            Groove q;
+            q.init();
+            int tempo = 0;
+            q.load_from(kept, &tempo);
+            t.check("the octave is kept with the song", q.octave(kPiano) == 2);
+        }
 
         static SongV11 v11;
         v11 = SongV11{};

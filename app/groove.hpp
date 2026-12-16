@@ -38,7 +38,7 @@ constexpr int voice_slot(int track) { return track == kVoice2 ? 1 : track == kVo
 enum VoiceMode : int { kChop, kMelody, kLoop };
 
 constexpr int kSteps = 16;                 // a bar, as the 16 STEP keys show it
-constexpr int kBars = 4;                   // a track is 1 to 4 bars long (FUNC + PLAY doubles it)
+constexpr int kBars = 4;                   // a track is 1 to 4 bars long (as far as its notes go)
 constexpr int kMaxSteps = kSteps * kBars;
 constexpr int kMinPerBar = 2, kMaxPerBar = 32;   // steps in a bar, for rows that don't go in 16ths
 constexpr int kRows = 8;                  // rows of each track's grid (drums: one per drum; bass: one per note)
@@ -147,8 +147,10 @@ struct Song {
     uint8_t mutes;                                 // a bit per track muted (FX + TRK)
     int8_t track_volume[kTrackCount], track_pan[kTrackCount];
     int8_t volume_movements[kTrackCount][kMaxSteps], pan_movements[kTrackCount][kMaxSteps];
-    uint8_t spare[55];                             // zeros: room for what comes next without a new version
+    int8_t octaves[kTrackCount];                   // each track's octave (the black buttons), 0 as made
+    uint8_t spare[48];                             // zeros: room for what comes next without a new version
 };
+constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
 constexpr uint32_t kSongVersion = 14;
 // Each track's VOLUME (0-10, 8 as made) and PAN (-5 left to 5 right), on the song's steps as the global effects.
@@ -342,6 +344,8 @@ public:
     // The LOOPER's 8 loops, one per lower pad (row), each kVoiceMaxFrames at most, as the voices' recordings.
     float *loop_frames(int row) { return loops_[row]; }
     uint32_t loop_length(int row) const { return loop_length_[row]; }
+    bool loop_playing(int row) const;
+    bool loop_waiting(int row) const { return loop_waiting_[row] > 0.0f; }   // to start on the next beat
     void set_loop_length(int row, uint32_t frames) { loop_length_[row] = frames; }
     bool any_loop() const {
         for (int r = 0; r < kRows; r++)
@@ -415,6 +419,10 @@ public:
     void set_volume(int v) { volume_ = uint8_t(v < 0 ? 0 : v > 10 ? 10 : v); }
     // A track's instrument (OK on that track goes to the next): a drum kit, a bass, a pad, a piano or a wind.
     int instrument(int track) const { return instrument_[track]; }
+    // The track's octave (OCTAVE buttons, beside the TRK pads): -2 to 2, its notes 12 semitones each, on the pads
+    // and the steps alike.
+    int octave(int track) const { return octave_[track]; }
+    void set_octave(int track, int o) { octave_[track] = int8_t(o < -kOctaveMax ? -kOctaveMax : o > kOctaveMax ? kOctaveMax : o); }
     // A track muted (FX + TRK): its steps and pads play nothing.
     bool muted(int track) const { return muted_[track]; }
     void set_muted(int track, bool on) { if (track >= 0 && track < kTrackCount) muted_[track] = on; }
@@ -493,7 +501,6 @@ private:
     };
     void loop_settings(int row, int step, uint32_t length, LoopSettings *l) const;
     void update_loops();
-    bool loop_playing(int row) const;
     void track_gains(int t, float *left, float *right) const;
     void mix_voice(int track, float *left, float *right, uint32_t from, uint32_t n);
     void mix_keys(float *left, float *right, uint32_t from, uint32_t n);
@@ -560,6 +567,8 @@ private:
     PianoVoice pianos_[kRows];
     WindVoice winds_[2][kRows];                      // the pad's and the piano's, when they play a wind
     volatile uint8_t instrument_[kTrackCount] = {};
+    volatile int8_t octave_[kTrackCount] = {};
+    int pitch(int track, int row, int step) const { return value(track, row, kPitch, step) + 12 * octave_[track]; }
     volatile bool muted_[kTrackCount] = {};
     SliceVoice voices_[kVoiceTracks][kVoicePolyphony];
     int voice_row_[kVoiceTracks] = {};                // each voice's row played last, for its sends

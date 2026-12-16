@@ -32,7 +32,7 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
 
 Les pads de la **rangée du haut** choisissent la piste : **TRK 1** BATTERIE (rouge), **TRK 2** BASSE (bleu),
 **TRK 3** PIANO (blanc), **TRK 4** NAPPE (vert), **TRK 5** SPLIT (violet), **TRK 6** KEY (cyan), **TRK 7** LOOPER (jaune) : les trois pistes de voix.
-Les flèches **◀ ▶** (ou les deux boutons sous l'écran) passent aussi d'une piste à l'autre. Le nom de la piste est
+Les flèches **◀ ▶** passent aussi d'une piste à l'autre (les deux boutons sous l'écran changent de mesure). Le nom de la piste est
 en haut à droite de l'écran. Toutes les pistes jouent toujours ensemble.
 
 Les **8 pads de la rangée du bas** sont les 8 sons (ou les 8 notes) de la piste choisie, de gauche à droite.
@@ -75,7 +75,7 @@ du morceau (pas pas à pas) et il est gardé avec le morceau.
 | **NAPPE** (TRK 4) | des sons tenus qui montent lentement (nappe, cordes, orgue, chœur, vents) ; **accords** (plusieurs notes sur un pas) | les mêmes notes, une octave plus haut |
 | **SPLIT** (TRK 5) | une voix : son propre son enregistré au micro (6 secondes au plus), **coupé en 8 morceaux**, là où chaque bruit commence : une piste rythmique | un morceau chacun |
 | **KEY** (TRK 6) | une voix : son son entier **joué comme un clavier**, à 8 notes, avec le granulaire (GRAIN, NUAGE) | une note chacun |
-| **LOOPER** (TRK 7) | **8 boucles**, une par pad. **Tenir un pad vide : il enregistre** (l'écran dit PARLE !) ; **le lâcher : la boucle tourne**, depuis son début, coupée sur un nombre entier de temps du tempo. **Toucher le pad : elle s'arrête ou repart** ; pendant la lecture, elle part **sur le temps suivant**, calée avec la batterie. Tenir un pad qui a déjà une boucle (une demi-seconde) en enregistre une nouvelle. **CLR + un pad** la vide. Sur les pas, elle tourne jusqu'à la note suivante. **Tous les boutons (A HAUTEUR, B ECHO, C TAILLE, D FILTRE, et leurs FUNC) s'entendent tout de suite pendant qu'elle tourne** ; TAILLE, c'est quelle part de la boucle tourne (10 : toute) | une boucle chacun |
+| **LOOPER** (TRK 7) | **8 boucles**, une par pad. **Tenir un pad vide : il enregistre** (l'écran dit PARLE !) ; **le lâcher : la boucle tourne**, depuis son début, coupée sur un nombre entier de temps du tempo. **Toucher le pad : elle s'arrête ou repart** ; pendant la lecture, elle part **sur le temps suivant**, calée avec la batterie. Tenir un pad qui a déjà une boucle (une demi-seconde) en enregistre une nouvelle. **CLR + un pad** la vide. Les pads du bas montrent l'état des boucles : **rouge** il enregistre, **jaune** elle tourne (clignote : elle attend le temps suivant), **blanc** elle est prête, **éteint** vide. Sur les pas, elle tourne jusqu'à la note suivante. **Tous les boutons (A HAUTEUR, B ECHO, C TAILLE, D FILTRE, et leurs FUNC) s'entendent tout de suite pendant qu'elle tourne** ; TAILLE, c'est quelle part de la boucle tourne (10 : toute) | une boucle chacun |
 
 Sur l'écran : une ligne par son ou par note (pour les notes, les aiguës en haut), une colonne par pas, la tête de
 lecture qui avance. Les pads ont chacun leur couleur et s'allument quand ils jouent ; les touches STEP montrent les
@@ -141,7 +141,8 @@ repart d'un réglage simple.
 | Touche | Ce qu'elle fait |
 |---|---|
 | **FUNC + STEP n** | le son choisi fait **n pas** (1 à 16). Sur la batterie, chaque son a sa longueur : un TSS de 5 pas contre un BOUM de 16, et le rythme se décale à chaque tour. La basse, la nappe, le piano et chaque voix ont une longueur chacune |
-| **FUNC + PLAY** | **double** la piste : ses pas et ses mouvements sont copiés à la suite, jusqu'à 4 mesures. On modifie ensuite la copie pour faire une variation. Le mieux : couper d'abord, puis doubler |
+| **les 2 boutons sous l'écran** | changent de **mesure** (une page chacune, jusqu'à 4). Une mesure compte dès qu'elle a une note : poser une note sur une page vide allonge la piste jusque-là (les notes déjà là se répètent dans les nouvelles mesures, on les voit en gris avant) ; vider la dernière mesure la raccourcit |
+| **les 2 boutons noirs à côté des TRK** | changent l'**octave** de la piste (deux octaves plus grave ou plus aiguë), pour les pads et les pas |
 | **FUNC + ▲ / ▼** | le son choisi joue en **12, 24, 5… pas par mesure** au lieu de 16 (l'écran affiche « EN 12 »). En 12, c'est du ternaire ; en 24, deux fois plus vite. Ses pas s'étalent sur la mesure à l'écran ; STEP 1 à n les modifient (au-delà de 16 : REC pendant la lecture) |
 | **FUNC + ◀ / ▶** | à l'arrêt, change la mesure montrée (pendant la lecture, l'écran suit la mesure qui joue). Les petits traits en haut de l'écran sont les mesures ; la mesure montrée est claire |
 

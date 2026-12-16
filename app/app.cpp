@@ -1,7 +1,7 @@
-// EasyDAW, a groovebox for children on the SmplTrek (Enaga firmware): drum, bass, pad, piano and voice tracks.
+// EasyDAW, a groovebox for children on the SmplTrek (Enaga firmware): drum, bass, pad, piano and three voice tracks.
 //
 // How to play (no menus):
-//   - The upper row of pads (TRK 1 to 5) chooses the track: drums, bass, pad (NAPPE), piano, voice; so do LEFT and
+//   - The upper row of pads (TRK 1 to 7) chooses the track: drums, bass, pad (NAPPE), piano, voices 1-3; so do LEFT and
 //     RIGHT, and the buttons under the screen. The pad and the piano play chords: several notes on a step. A pad
 //     held plays its note as long as it is held.
 //   - The lower row's 8 pads play the track's eight sounds or notes (low notes on the left), and choose the one
@@ -24,7 +24,7 @@
 //     spread over the bar on the screen; STEP 1 to n edit them (past 16: REC while it plays).
 //   - Recording a sound (drums, stopped): REC, then the pad to record onto, then make the sound. It starts and stops
 //     by itself, and is trimmed and kept on the card. REC, then CLR, then a pad: that pad's own sound again.
-//   - The voice track: REC (stopped) records up to 6 s; OK switches CHOP (the pads play slices of it, cut where
+//   - The voice tracks (each its own sound): REC (stopped) records up to 6 s; OK switches CHOP (the pads play slices of it, cut where
 //     sounds start) and MELODY (the pads play all of it at the scale's notes).
 //   - F3, F4, F7, F8: not yet (later, after their printed icons: menu, home, song settings).
 //
@@ -50,9 +50,10 @@ constexpr int kPadOfRow[kRows] = {0, 2, 4, 6, 8, 10, 12, 14};
 constexpr int kTrackPads = 7;
 constexpr int kTrackPad[kTrackPads] = {1, 3, 5, 7, 9, 11, 13};
 
-const char *const kTrackNames[kTrackCount] = {"BATTERIE", "BASSE", "VOIX", "NAPPE", "PIANO"};
-// The tracks in order: TRK 1 to 5 of the upper row, and the order the arrows go through them.
-constexpr int kTrackOrder[kTrackCount] = {kDrums, kBass, kPad, kPiano, kVoice};
+const char *const kTrackNames[kTrackCount] = {"BATTERIE", "BASSE", "VOIX 1", "NAPPE", "PIANO", "VOIX 2", "VOIX 3"};
+// The tracks in order: TRK 1 to 7 of the upper row, and the order the arrows go through them.
+constexpr int kTrackOrder[kTrackCount] = {kDrums, kBass, kPad, kPiano, kVoice, kVoice2, kVoice3};
+static_assert(kTrackCount == kTrackPads, "a track per upper pad");
 // Each track's colour, red, green, blue (0-10), on its upper pad and on the lower row while it is chosen. Single
 // LED colours or plain mixes, so every pad shows them alike.
 constexpr uint8_t kTrackColour[kTrackCount][3] = {
@@ -61,6 +62,8 @@ constexpr uint8_t kTrackColour[kTrackCount][3] = {
     {10, 0, 10},    // voice: violet
     {0, 10, 0},     // pad: green
     {10, 10, 10},   // piano: white
+    {0, 10, 10},    // voice 2: cyan
+    {10, 10, 0},    // voice 3: yellow
 };
 
 // Names to read aloud, in the 5 x 7 font (capitals, no accents).
@@ -69,7 +72,8 @@ const char *const kNoteNames[kRows] = {"DO 1", "MIB 1", "FA 1", "SOL 1", "SIB 1"
 const char *const kPadNoteNames[kRows] = {"DO 2", "MIB 2", "FA 2", "SOL 2", "SIB 2", "DO 3", "MIB 3", "FA 3"};
 const char *const kPianoNoteNames[kRows] = {"DO 3", "MIB 3", "FA 3", "SOL 3", "SIB 3", "DO 4", "MIB 4", "FA 4"};
 const char *const kSliceNames[kRows] = {"BOUT 1", "BOUT 2", "BOUT 3", "BOUT 4", "BOUT 5", "BOUT 6", "BOUT 7", "BOUT 8"};
-constexpr const char *kVoiceFile = "VOIX.WAV";
+// Each voice's recording on the card (the first kept its name from before).
+constexpr const char *kVoiceFile[kVoiceTracks] = {"VOIX.WAV", "VOIX2.WAV", "VOIX3.WAV"};
 
 constexpr int kTempoMin = 60, kTempoMax = 180, kTempoStart = 100;
 constexpr uint32_t kFlashMs = 90, kShowMs = 1500;
@@ -143,15 +147,18 @@ public:
         file_ = new uint8_t[sound_file_bytes()];
         for (int r = 0; r < kRows; r++)
             groove_.set_sample_length(r, load_sound(r, groove_.sample_frames(r), kRecordMaxFrames, file_));
-        const uint32_t voice = load_wav(kVoiceFile, groove_.voice_frames(), kVoiceMaxFrames, file_);
-        uint32_t starts[kRows];
-        find_slices(groove_.voice_frames(), voice, starts, kRows);
-        groove_.set_slices(starts);
-        groove_.set_voice_length(voice);
+        for (int v = 0; v < kVoiceTracks; v++) {
+            const uint32_t voice = load_wav(kVoiceFile[v], groove_.voice_frames(v), kVoiceMaxFrames, file_);
+            uint32_t starts[kRows];
+            find_slices(groove_.voice_frames(v), voice, starts, kRows);
+            groove_.set_slices(starts, v);
+            groove_.set_voice_length(voice, v);
+        }
         // The music from last time, if it was kept.
         if (load_bytes(kSongFile, &saved_, sizeof saved_)) {
             groove_.load_from(saved_, &tempo_);
         } else {                                       // kept by an older EasyDAW
+            static SongV9 v9;
             static SongV8 v8;
             static SongV7 v7;
             static SongV6 v6;
@@ -160,7 +167,8 @@ public:
             static SongV3 v3;
             static SongV2 v2;
             Song &song = now_song_;
-            if ((load_bytes(kSongFile, &v8, sizeof v8) && upgrade(v8, song)) ||
+            if ((load_bytes(kSongFile, &v9, sizeof v9) && upgrade(v9, song)) ||
+                (load_bytes(kSongFile, &v8, sizeof v8) && upgrade(v8, song)) ||
                 (load_bytes(kSongFile, &v7, sizeof v7) && upgrade(v7, song)) ||
                 (load_bytes(kSongFile, &v6, sizeof v6) && upgrade(v6, song)) ||
                 (load_bytes(kSongFile, &v5, sizeof v5) && upgrade(v5, song)) ||
@@ -262,7 +270,7 @@ public:
             else if (mode_ == kChoosePad) leave_sampling();
             else if (enaga::clock::running()) recording_ = !recording_;
             else if (track_ == kDrums) enter_sampling();
-            else if (track_ == kVoice) { enter_sampling(); sample_pad(-1); }
+            else if (is_voice(track_)) { enter_sampling(); sample_pad(-1); }
             else show_text("PAS ICI");
             break;
         case ENAGA_KEY_CLR:
@@ -282,9 +290,10 @@ public:
             last_clear_ = now_ + 1;
             break;
         case ENAGA_KEY_OK:                     // the voice: CHOP or MELODY
-            if (track_ == kVoice) {
-                groove_.set_voice_mode(groove_.voice_mode() == kChop ? kMelody : kChop);
-                show_text(groove_.voice_mode() == kChop ? "DECOUPE" : "MELODIE");
+            if (is_voice(track_)) {
+                const int v = voice_slot(track_);
+                groove_.set_voice_mode(groove_.voice_mode(v) == kChop ? kMelody : kChop, v);
+                show_text(groove_.voice_mode(v) == kChop ? "DECOUPE" : "MELODIE");
             }
             break;
         case ENAGA_KEY_SELECT_LEFT:            // the track (also the upper pads); with FUNC, the bar shown
@@ -467,7 +476,7 @@ private:
 
     // Rows drawn with the first at the bottom: notes (the bass, the voice's melody).
     bool notes_up() const {
-        return track_ == kBass || track_ == kPad || track_ == kPiano || (track_ == kVoice && groove_.voice_mode() == kMelody);
+        return track_ == kBass || track_ == kPad || track_ == kPiano || (is_voice(track_) && groove_.voice_mode(voice_slot(track_)) == kMelody);
     }
     void step_track(int by) {
         int at = 0;
@@ -478,9 +487,10 @@ private:
         if (track_ == kBass) return kNoteNames[row];
         if (track_ == kPad) return kPadNoteNames[row];
         if (track_ == kPiano) return kPianoNoteNames[row];
-        if (track_ == kVoice) {
-            if (groove_.voice_length() == 0) return "REC: ENREG.";
-            return groove_.voice_mode() == kChop ? kSliceNames[row] : kNoteNames[row];
+        if (is_voice(track_)) {
+            const int v = voice_slot(track_);
+            if (groove_.voice_length(v) == 0) return "REC: ENREG.";
+            return groove_.voice_mode(v) == kChop ? kSliceNames[row] : kNoteNames[row];
         }
         return groove_.sample_length(row) ? "MON SON" : kDrumNames[row];
     }
@@ -544,6 +554,7 @@ private:
             return;
         }
         sample_row_ = row;
+        sample_voice_ = is_voice(track_) ? track_ : kVoice;
         sampling_since_ = now_;
         if (row < 0) recorder_.arm(kVoiceMaxFrames, 72000);   // the voice: up to 6 s, pauses up to 1.5 s
         else recorder_.arm();
@@ -571,15 +582,16 @@ private:
     // The voice's new recording: trimmed, cut into slices, kept on the card.
     void keep_voice() {
         mode_ = kPlaying;
-        groove_.set_voice_length(0);
-        const uint32_t n = trim(recorder_.data(), recorder_.length(), groove_.voice_frames(), kVoiceMaxFrames);
+        const int v = voice_slot(sample_voice_);
+        groove_.set_voice_length(0, v);
+        const uint32_t n = trim(recorder_.data(), recorder_.length(), groove_.voice_frames(v), kVoiceMaxFrames);
         uint32_t starts[kRows];
-        find_slices(groove_.voice_frames(), n, starts, kRows);
-        groove_.set_slices(starts);
-        groove_.set_voice_length(n);
+        find_slices(groove_.voice_frames(v), n, starts, kRows);
+        groove_.set_slices(starts, v);
+        groove_.set_voice_length(n, v);
         if (n == 0) { show_text("PAS DE SON"); return; }
-        show_text(save_wav(kVoiceFile, groove_.voice_frames(), n, file_) ? "GARDE !" : "PAS DE CARTE");
-        groove_.hit(kVoice, 0, 110);
+        show_text(save_wav(kVoiceFile[v], groove_.voice_frames(v), n, file_) ? "GARDE !" : "PAS DE CARTE");
+        groove_.hit(sample_voice_, 0, 110);
     }
 
     void draw_sampling(enaga::Canvas &canvas) {
@@ -674,7 +686,8 @@ private:
     // FUNC + C / D: the track's own effects. The voice: GRAIN and NUAGE.
     void fx(int p, int delta) {
         static const char *const kNames[kTrackCount][2] = {
-            {"CRUNCH", "ROULE"}, {"GRAS", "WAH"}, {"GRAIN", "NUAGE"}, {"VAGUE", "ARPEGE"}, {"TREMOLO", "ARPEGE"}};
+            {"CRUNCH", "ROULE"}, {"GRAS", "WAH"}, {"GRAIN", "NUAGE"}, {"VAGUE", "ARPEGE"}, {"TREMOLO", "ARPEGE"},
+            {"GRAIN", "NUAGE"}, {"GRAIN", "NUAGE"}};
         turn(p, delta, kNames[track_][p == kFx1 ? 0 : 1], false);
     }
 
@@ -710,7 +723,7 @@ private:
 
     void lights() {
         const bool playing = enaga::clock::running();
-        // The upper row: each track's pad in its colour, bright when chosen or playing; the last two dark.
+        // The upper row: each track's pad in its colour, bright when chosen or playing.
         for (int i = 0; i < kTrackPads; i++) {
             if (i >= kTrackCount) { enaga::pad_led(kTrackPad[i], 0, 0, 0); continue; }
             const int t = kTrackOrder[i];
@@ -749,6 +762,7 @@ private:
     Mode mode_ = kPlaying;
     bool restore_ = false, mic_inside_ = false;
     int sample_row_ = 0;
+    int sample_voice_ = kVoice;                        // the voice track a recording goes to
     uint32_t sampling_since_ = 0;
     enaga::seq::StepClock steps_;              // the same steps as the groove's, for recording
     int steps_swing_ = kSwingMin;

@@ -47,7 +47,7 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
 <body>
 <main>
 <h1>EasyDAW</h1>
-<p>Le vrai programme de la groovebox, qui tourne ici dans le navigateur, sans la SmplTrek. Appuie sur <b>Démarrer</b>, puis sur <b>PLAY</b>. Comme sur la machine, la rangée du haut choisit la piste (batterie, basse, nappe, piano, voix) et les 8 pads du bas jouent ses sons.</p>
+<p>Le vrai programme de la groovebox, qui tourne ici dans le navigateur, sans la SmplTrek. Appuie sur <b>Démarrer</b>, puis sur <b>PLAY</b>. Comme sur la machine, la rangée du haut choisit la piste (batterie, basse, nappe, piano et trois voix) et les 8 pads du bas jouent ses sons.</p>
 
 <div class="unit off" id="unit">
   <button id="start">Démarrer (avec le son)</button>
@@ -88,7 +88,7 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
   <p><b>Au clavier :</b></p>
   <ul>
     <li><kbd>A</kbd> <kbd>Z</kbd> <kbd>E</kbd> <kbd>R</kbd> <kbd>Q</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd> : les 8 pads du bas</li>
-    <li><kbd>1</kbd> à <kbd>5</kbd> : choisir la piste</li>
+    <li><kbd>1</kbd> à <kbd>7</kbd> : choisir la piste</li>
     <li><kbd>Espace</kbd> : PLAY ou STOP, <kbd>Entrée</kbd> : REC</li>
     <li><kbd>←</kbd> <kbd>→</kbd> : tempo, <kbd>Tab</kbd> : piste suivante</li>
     <li>Pour enregistrer des mouvements : <b>REC</b> pendant la lecture, puis tourne hauteur, durée ou filtre. La valeur s'inscrit sur toute la mesure qui suit. <b>CLR</b> avec REC allumé les efface.</li>
@@ -102,7 +102,7 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
 const $ = (id) => document.getElementById(id);
 const SIZE = 128, LED_PAD = 0, LED_KEY = 64, STEP1 = 32, MAX = 10;
 // The pads printed TRK 1 to TRK 8 on the unit, as the app numbers them, with each drum's name.
-const TRACKS = ["BATTERIE", "BASSE", "NAPPE", "PIANO", "VOIX", "", ""];
+const TRACKS = ["BATTERIE", "BASSE", "NAPPE", "PIANO", "VOIX 1", "VOIX 2", "VOIX 3"];
 const UPPER = [1, 3, 5, 7, 9, 11, 13].map((id, i) => [id, TRACKS[i] || "TRK " + (i + 1)]);
 const PADS = [0, 2, 4, 6, 8, 10, 12, 14].map((id, i) => [id, String(i + 1)]);
 const PADKEYS = "azerqsdf";
@@ -202,7 +202,7 @@ document.querySelectorAll("[data-func]").forEach((el) => el.addEventListener("cl
 const byKey = (k) => {
   const i = PADKEYS.indexOf(k);
   if (i >= 0) return document.querySelector(`[data-pad="${PADS[i][0]}"]`);
-  if (k >= "1" && k <= "5") return document.querySelector(`[data-pad="${UPPER[+k - 1][0]}"]`);
+  if (k >= "1" && k <= "7") return document.querySelector(`[data-pad="${UPPER[+k - 1][0]}"]`);
   if (k === " ") return document.querySelector(`[data-key="${playing ? 29 : 22}"]`);
   if (k === "Enter") return document.querySelector('[data-key="26"]');
   if (k === "Tab") return document.querySelector('[data-key="9"]');

@@ -61,8 +61,10 @@ bool Groove::init() {
         if (!samples_[r]) return false;
         drums_[r].set_sample(samples_[r], &sample_length_[r]);
     }
-    voice_ = new float[kVoiceMaxFrames];
-    if (!voice_) return false;
+    for (float *&v : voice_) {
+        v = new float[kVoiceMaxFrames];
+        if (!v) return false;
+    }
     echo_fx_.init(1.0f, float(ENAGA_SAMPLE_RATE));
     reverb_fx_.init(float(ENAGA_SAMPLE_RATE));
     reverb_fx_.set(2.2f, 0.45f);
@@ -125,7 +127,8 @@ void Groove::save_to(Song &song, int tempo) const {
     }
     song.swing = swing_;
     song.tempo = uint8_t(tempo);
-    song.voice_mode = voice_mode_;
+    song.voice_mode = voice_mode_[0];
+    for (int v = 1; v < kVoiceTracks; v++) song.voice_modes[v - 1] = voice_mode_[v];
 }
 
 namespace {
@@ -244,12 +247,31 @@ bool upgrade(const SongV7 &old, Song &song) {
 bool upgrade(const SongV8 &old, Song &song) {
     if (old.magic != kSongMagic || old.version != 8) return false;
     blank(song);
-    for (int t = 0; t < kTrackCount; t++)
+    for (int t = 0; t < kFiveTracks; t++)
         for (int r = 0; r < kRows; r++) {
             song.lengths[t][r] = old.lengths[t][r];
             song.steps_per_bar[t][r] = old.steps_per_bar[t][r];
             for (int b = 0; b < kBars; b++) song.rows[t][r][b] = old.rows[t][r][b];
             for (int p = 0; p < kOldParams; p++) {
+                song.params[t][r][p] = old.params[t][r][p];
+                for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][p][st] = old.movements[t][r][p][st];
+            }
+        }
+    song.swing = old.swing;
+    song.tempo = old.tempo;
+    song.voice_mode = old.voice_mode;
+    return true;
+}
+
+bool upgrade(const SongV9 &old, Song &song) {
+    if (old.magic != kSongMagic || old.version != 9) return false;
+    blank(song);
+    for (int t = 0; t < kFiveTracks; t++)
+        for (int r = 0; r < kRows; r++) {
+            song.lengths[t][r] = old.lengths[t][r];
+            song.steps_per_bar[t][r] = old.steps_per_bar[t][r];
+            for (int b = 0; b < kBars; b++) song.rows[t][r][b] = old.rows[t][r][b];
+            for (int p = 0; p < kParamCount; p++) {
                 song.params[t][r][p] = old.params[t][r][p];
                 for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][p][st] = old.movements[t][r][p][st];
             }
@@ -280,7 +302,8 @@ bool Groove::load_from(const Song &song, int *tempo) {
         }
     }
     set_swing(song.swing);
-    set_voice_mode(song.voice_mode);
+    set_voice_mode(song.voice_mode, 0);
+    for (int v = 1; v < kVoiceTracks; v++) set_voice_mode(song.voice_modes[v - 1], v);
     if (tempo) *tempo = song.tempo;
     return true;
 }
@@ -391,7 +414,7 @@ void Groove::hit(int track, int row, int velocity) {
 }
 
 void Groove::release(int track, int row) {
-    if (track != kDrums && track != kVoice) releases_[track][row] = releases_[track][row] + 1;
+    if (track != kDrums && !is_voice(track)) releases_[track][row] = releases_[track][row] + 1;
 }
 
 void Groove::skip_next(int track, int row, int step) {
@@ -415,8 +438,8 @@ void Groove::start(int track, int row, float velocity, int step) {
         drums_[row].trigger(velocity, enaga::dsp::semitones(float(value(kDrums, row, kPitch, step))),
                             float(value(kDrums, row, kLength, step)) * 0.2f,
                             float(value(kDrums, row, kFilter, step)) * 0.01f);
-    } else if (track == kVoice) {
-        start_voice(row, velocity, step);
+    } else if (is_voice(track)) {
+        start_voice(track, row, velocity, step);
     } else if (track == kPad || track == kPiano) {
         const float hz = note_hz((track == kPad ? kPadNotes : kPianoNotes)[row] + value(track, row, kPitch, step));
         const int32_t gate = step < 0 ? -1 : gate_frames(track, step);   // a pad held: until it's let go
@@ -434,29 +457,31 @@ void Groove::start(int track, int row, float velocity, int step) {
 
 // A piece of the voice's recording: the row's slice (CHOP), or the whole of it at the row's note (MELODY). The
 // length plays less of it (5 and up: all).
-void Groove::start_voice(int row, float velocity, int step) {
-    const uint32_t length = voice_length_;
+void Groove::start_voice(int track, int row, float velocity, int step) {
+    const int slot = voice_slot(track);
+    const uint32_t length = voice_length_[slot];
     if (length < 2) return;
     float from = 0.0f, to = float(length - 1);
-    int semitones = value(kVoice, row, kPitch, step);
-    if (voice_mode_ == kChop) {
-        from = float(slices_[row]);
-        to = row + 1 < kRows ? float(slices_[row + 1]) : float(length - 1);
+    int semitones = value(track, row, kPitch, step);
+    if (voice_mode_[slot] == kChop) {
+        from = float(slices_[slot][row]);
+        to = row + 1 < kRows ? float(slices_[slot][row + 1]) : float(length - 1);
     } else {
         semitones += kVoiceNotes[row];
     }
-    const float keep = enaga::dsp::clamp(float(value(kVoice, row, kLength, step)) * 0.2f, 0.0f, 1.0f);
+    const float keep = enaga::dsp::clamp(float(value(track, row, kLength, step)) * 0.2f, 0.0f, 1.0f);
     to = from + (to - from) * keep;
     // A free voice, or else the one playing longest.
     int pick = 0;
+    SliceVoice *voices = voices_[slot];
     for (int v = 0; v < kVoicePolyphony; v++) {
-        if (!voices_[v].active()) { pick = v; break; }
-        if (voices_[v].age() > voices_[pick].age()) pick = v;
+        if (!voices[v].active()) { pick = v; break; }
+        if (voices[v].age() > voices[pick].age()) pick = v;
     }
-    voices_[pick].start(voice_, &voice_length_, from, to, enaga::dsp::semitones(float(semitones)), velocity,
-                        float(value(kVoice, row, kFilter, step)) * 0.01f,
-                        float(value(kVoice, row, kFx1, step)) * 0.1f, float(value(kVoice, row, kFx2, step)) * 0.1f);
-    voice_row_ = row;
+    voices[pick].start(voice_[slot], &voice_length_[slot], from, to, enaga::dsp::semitones(float(semitones)),
+                       velocity, float(value(track, row, kFilter, step)) * 0.01f,
+                       float(value(track, row, kFx1, step)) * 0.1f, float(value(track, row, kFx2, step)) * 0.1f);
+    voice_row_[slot] = row;
 }
 
 void Groove::play_row(int track, int row, uint32_t count) {
@@ -480,7 +505,7 @@ void Groove::play_row(int track, int row, uint32_t count) {
         }
         return;
     }
-    if (track == kVoice) {
+    if (is_voice(track)) {
         for (int r = 0; r < kRows; r++)
             if (!skipped(track, r, uint32_t(i)) && step(track, r, i)) start(track, r, accent, i);
         return;
@@ -549,7 +574,7 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
             verb_r_[from + i] += mono[i] * r * verb;
         }
     }
-    mix_voice(left, right, from, n);
+    for (int v = 0; v < kVoiceTracks; v++) mix_voice(kVoiceTrack[v], left, right, from, n);
     mix_keys(left, right, from, n);
     if (bass_.active()) {
         float mono[ENAGA_BLOCK_FRAMES] = {};
@@ -585,17 +610,17 @@ void Groove::render_bass(float *mono, uint32_t n) {
 }
 
 // The voice's pieces, with its sends (taken from the row played last).
-void Groove::mix_voice(float *left, float *right, uint32_t from, uint32_t n) {
+void Groove::mix_voice(int track, float *left, float *right, uint32_t from, uint32_t n) {
     float mono[ENAGA_BLOCK_FRAMES] = {};
     bool any = false;
-    for (SliceVoice &v : voices_) {
+    for (SliceVoice &v : voices_[voice_slot(track)]) {
         if (!v.active()) continue;
         v.render_add(mono, n);
         any = true;
     }
     if (!any) return;
-    const float send = float(value(kVoice, 0, kEcho, played_step_[kVoice][0])) * (1.0f / float(kEchoMax));
-    const float verb = float(value(kVoice, 0, kReverb, played_step_[kVoice][0])) * (1.0f / float(kEchoMax));
+    const float send = float(value(track, 0, kEcho, played_step_[track][0])) * (1.0f / float(kEchoMax));
+    const float verb = float(value(track, 0, kReverb, played_step_[track][0])) * (1.0f / float(kEchoMax));
     for (uint32_t i = 0; i < n; i++) {
         const float x = mono[i] * kVoiceLevel;
         left[from + i] += x;

@@ -392,6 +392,65 @@ int main() {
                220.0 * std::pow(2.0, kVoiceNotes[7] / 12.0), 12);
     }
 
+    // Three voice tracks, each with its own recording: voice 3 plays its sound, voice 1 (empty) stays silent.
+    {
+        enaga::clock::stop();
+        const uint32_t n = 48000;
+        Groove g;
+        g.init();
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        const int v3 = voice_slot(kVoice3);
+        for (uint32_t i = 0; i < n; i++) g.voice_frames(v3)[i] = float(0.5 * std::sin(2.0 * M_PI * 330.0 * i / 48000.0));
+        uint32_t starts[kRows];
+        find_slices(g.voice_frames(v3), n, starts, kRows);
+        g.set_slices(starts, v3);
+        g.set_voice_length(n, v3);
+        g.set_voice_mode(kMelody, v3);
+        t.check("the voices have their own sound", g.voice_length(0) == 0 && g.voice_length(v3) == n &&
+                                                   g.voice_mode(0) == kChop && g.voice_mode(v3) == kMelody);
+        g.hit(kVoice, 5, 127);
+        t.below("voice 1 has nothing to play", rms(channel(run(g, 0.2), 0)), 1e-4);
+        g.hit(kVoice3, 5, 127);                       // row 5: the recording's own pitch
+        const Buffer out = channel(run(g, 0.2), 0);
+        t.near("voice 3 plays its own sound", frequency(slice(out, 2400, 6000)), 330.0, 12);
+
+        Song song;
+        g.save_to(song, 100);
+        Groove h;
+        int tempo = 0;
+        t.check("the voices' modes are kept", h.load_from(song, &tempo) && h.voice_mode(v3) == kMelody &&
+                                              h.voice_mode(0) == kChop);
+    }
+
+    // A version 9 Song (five tracks) comes back, the new voices empty.
+    {
+        static SongV9 v9;
+        v9 = SongV9{};
+        v9.magic = kSongMagic;
+        v9.version = 9;
+        v9.tempo = 97;
+        v9.voice_mode = kMelody;
+        for (int tr = 0; tr < kFiveTracks; tr++)
+            for (int r = 0; r < kRows; r++) {
+                v9.lengths[tr][r] = v9.steps_per_bar[tr][r] = kSteps;
+                for (int p = 0; p < kParamCount; p++) {
+                    v9.params[tr][r][p] = int8_t(kParamStart[tr][p]);
+                    for (int st = 0; st < kMaxSteps; st++) v9.movements[tr][r][p][st] = int8_t(kNoMovement);
+                }
+            }
+        v9.rows[kPiano][2][0] = 0x0101;
+        v9.params[kPiano][0][kFx1] = 6;
+        static Song song;
+        Groove h;
+        int tempo = 0;
+        t.check("a version 9 song is read", upgrade(v9, song) && h.load_from(song, &tempo) && tempo == 97);
+        t.check("its piano and voice are kept", h.step(kPiano, 2, 8) && h.param(kPiano, 0, kFx1) == 6 &&
+                                                h.voice_mode(0) == kMelody);
+        bool empty = true;
+        for (int r = 0; r < kRows; r++) empty = empty && !h.step(kVoice2, r, 0) && h.param(kVoice2, r, kLength) == 5;
+        t.check("voice 2 starts empty", empty);
+    }
+
     // Velocity: softer at 5 than at 10, on a step too; a version 2 Song comes back with full velocity.
     {
         enaga::clock::stop();

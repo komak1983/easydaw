@@ -6,8 +6,8 @@
       "name": "EasyDAW",
       "kind": "instrument",
       "path": "app",
-      "summary": "A groovebox for children: drums, bass, pad, electric piano and a voice sampler, with no menus.",
-      "description": "Five tracks (drums, bass, pad, electric piano, voice), chosen with the buttons under the screen. The pads play the track's sounds or notes; STEP 1-16 put them on the steps. PLAY, STOP, REC (pads and knob movements). Eight knobs per track (pitch, echo, length, filter; with F1: velocity, reverb and two effects), all recordable per step. Per-sound lengths, steps per bar (triplets, polyrhythms) and up to 4 bars. Record sounds from the microphone onto the drum pads or the voice track. The song is kept on the card."
+      "summary": "A groovebox for children: drums, bass, pad, electric piano and three voice samplers, with no menus.",
+      "description": "Seven tracks (drums, bass, pad, electric piano, three voices), chosen with the upper row of pads; the lower 8 pads play the track's sounds or notes. STEP 1-16 put them on the steps. PLAY, STOP, REC (pads and knob movements). Eight knobs per track (pitch, echo, length, filter; with F1: velocity, reverb and two effects), all recordable per step. Per-sound lengths, steps per bar (triplets, polyrhythms) and up to 4 bars. Record sounds from the microphone onto the drum pads or the voice track. The song is kept on the card."
     }
   ]
 }

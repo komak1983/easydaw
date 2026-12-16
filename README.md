@@ -38,7 +38,7 @@ en haut à droite de l'écran. Toutes les pistes jouent toujours ensemble.
 Les **8 pads de la rangée du bas** sont les 8 sons (ou les 8 notes) de la piste choisie, de gauche à droite.
 
 En haut, à côté du tempo, une petite image dit quelle piste est choisie : un tambour (batterie), un haut-parleur
-(basse), un nuage (nappe), un clavier (piano), un micro (les voix). On les retrouve dans la vue d'ensemble (HOME),
+(basse), un nuage (nappe), un clavier (piano), et une image par voix : des ciseaux (SPLIT), un micro sur un clavier (KEY), une flèche qui tourne (LOOPER). On les retrouve dans la vue d'ensemble (HOME),
 avec le numéro du pad TRK, et les pages de réglages (F7) ont chacune la sienne.
 
 **FX (F7) tenu** montre les 7 pistes : **blanche, on l'entend ; noire et barrée, elle est muette**. En le gardant
@@ -89,7 +89,7 @@ que PLAY fasse de la musique tout de suite.
 | **STEP 1** à **16** | ajoutent ou enlèvent le son (ou la note) choisi sur ce pas |
 | **PLAY** / **STOP** | lancent et arrêtent la musique |
 | **FUNC + CLR** / **FUNC + OK** | **annuler** / **refaire** (les 12 derniers changements ; un passage d'enregistrement compte pour un) |
-| **REC** | allume l'enregistrement (à l'arrêt, il attend PLAY) : ce qu'on joue sur les pads s'inscrit sur les pas, avec la **durée** des notes tenues (basse, nappe, piano), et les boutons tournés s'enregistrent (voir plus bas) |
+| **REC** | allume l'enregistrement (à l'arrêt, il attend PLAY) : ce qu'on joue sur les pads s'inscrit sur les pas, avec **la force de frappe** (elle devient le réglage FORCE de ce pas, sur toutes les pistes) et la **durée** des notes tenues (basse, nappe, piano), et les boutons tournés s'enregistrent (voir plus bas) |
 | **F4** (la maison) | **vue d'ensemble** : les 7 pistes l'une sous l'autre, avec leurs notes et la tête de lecture ; le nom d'une piste s'allume quand elle joue. Un pad du haut ou F4 revient à la piste |
 | **CLR** | efface les pas du son ou de la note choisi ; avec REC allumé, efface ses mouvements |
 | **CLR** deux fois vite | remet toute la piste à neuf, comme au départ (pas, réglages, mouvements, longueurs, pas par mesure). Les autres pistes et les sons enregistrés ne bougent pas |

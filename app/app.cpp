@@ -161,18 +161,25 @@ void big_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey, 
 // Small pictures, a row of text each ('#' lit), for those who don't read yet: the tracks (11 by 11) and the
 // settings pages (9 by 9).
 constexpr int kIconSize = 11, kPageIconSize = 9;
-const char *const kTrackIcons[kTrackCount][kIconSize] = {
+const char *const kTrackIcons[kTrackCount][kIconSize] = {   // in the Track order
     {".#.......#.", "..#.....#..", "...#...#...", ".#########.", "#.........#", "###########",   // a drum
      "#.#.#.#.#.#", "#..#.#.#..#", "#.#.#.#.#.#", "#.........#", ".#########."},
     {"...#####...", ".##.....##.", ".#..###..#.", "#..#...#..#", "#.#..#..#.#", "#.#.###.#.#",   // a loudspeaker
      "#.#..#..#.#", "#..#...#..#", ".#..###..#.", ".##.....##.", "...#####..."},
-    {"....###....", "...#####...", "...#####...", "...#####...", "...#####...", ".#.#####.#.",   // a microphone
-     ".#..###..#.", "..#.....#..", "...#####...", ".....#.....", "...#####..."},
+    {"#.........#", ".#.......#.", "..#.....#..", "...#...#...", "....#.#....", ".....#.....",   // SPLIT: scissors
+     "....#.#....", ".###...###.", "#..#...#..#", "#..#...#..#", ".##.....##."},
     {"...........", "....###....", "...#...#...", "..#.....##.", ".##.......#", "#.........#",   // a cloud
      "#.........#", ".#########.", "...........", "...........", "..........."},
     {"###########", "#.###.###.#", "#.###.###.#", "#.###.###.#", "#.###.###.#", "#..#...#..#",   // keys
      "#..#...#..#", "#..#...#..#", "#..#...#..#", "#..#...#..#", "###########"},
+    {"....###....", "....###....", "....###....", "...#.#.#...", "....###....", ".....#.....",   // KEY: a mic on keys
+     "###########", "#.#.#.#.#.#", "#.#.#.#.#.#", "#.........#", "###########"},
+    {"...####.#..", ".##....##..", ".#....###..", "#..........", "#....#....#", "#...###...#",   // LOOPER: going round
+     "#....#....#", ".#.......#.", ".##.....##.", "...#####...", "..........."},
 };
+const char *const kMicIcon[kIconSize] = {"....###....", "...#####...", "...#####...", "...#####...", "...#####...",
+                                         ".#.#####.#.", ".#..###..#.", "..#.....#..", "...#####...", ".....#.....",
+                                         "...#####..."};
 const char *const kPageIcons[4][kPageIconSize] = {
     {"...######", "...#....#", "...#....#", "...#....#", "...#....#", ".###..###",       // MORCEAU: notes
      "####.####", "####.####", ".##...##."},
@@ -226,8 +233,8 @@ void named(enaga::Canvas &canvas, int x, int y, const char *name, uint8_t grey) 
     canvas.text(x + 9, y, name, grey);
 }
 
-// A track's picture (the three voices share the microphone).
-const char *const *track_icon(int track) { return kTrackIcons[is_voice(track) ? kVoice : track]; }
+// A track's picture (each voice its own: scissors, a mic on keys, a loop).
+const char *const *track_icon(int track) { return kTrackIcons[track]; }
 
 // A name, if any, then a number: "ECHO 4", "HAUTEUR +3", "100". out holds 16 characters with the NUL.
 void label(char *out, const char *name, int v, bool sign) {
@@ -828,6 +835,7 @@ public:
         held_[row].active = false;
         if (recording_ && enaga::clock::running()) {
             held_[row] = {true, track_, record(track_, row), enaga::clock::state().position};
+            record_force(track_, row, held_[row].step, velocity);
         }
     }
 
@@ -868,7 +876,10 @@ public:
             groove_.hit(kVoice3, row, velocity);
             held_[row].active = false;
             if (recording_ && enaga::clock::running())
+            {
                 held_[row] = {true, kVoice3, record(kVoice3, row), enaga::clock::state().position};
+                record_force(kVoice3, row, held_[row].step, velocity);
+            }
         }
         if (loop_rec_row_ >= 0) return;        // one recording at a time
         open_mic();
@@ -941,7 +952,7 @@ public:
     void draw_loop_recording(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
         const bool waiting = !recorder_.heard();
-        icon(canvas, 104, 20, kTrackIcons[kVoice3], kIconSize, (now_ / 400) % 2 || !waiting ? 15 : 6, 2);
+        icon(canvas, 104, 20, kMicIcon, kIconSize, (now_ / 400) % 2 || !waiting ? 15 : 6, 2);
         char name[16];
         label(name, "BOUCLE", loop_rec_row_ + 1, false);
         big_text(canvas, 4, 22, name, 15, 2);
@@ -1295,7 +1306,10 @@ public:
         } else {
             const char *name = row_name(chosen_row);
             const uint8_t grey = now_ < flash_until_[track_][chosen_row] ? 15 : 11;
-            if (is_voice(track_) && groove_.voice_length(voice_slot(track_)) == 0) {
+            if (track_ == kVoice3 && groove_.loop_length(chosen_row) <= 1) {
+                canvas.text(2, 106, "VIDE: TIENS LE PAD", 15);   // how to fill it
+                canvas.text(2, 116, "ET PARLE", 15);
+            } else if (track_ != kVoice3 && is_voice(track_) && groove_.voice_length(voice_slot(track_)) == 0) {
                 canvas.text(2, 106, "VIDE: FUNC + REC", 15);   // how to fill it
                 canvas.text(2, 116, "PUIS PARLE", 15);
             } else {
@@ -1547,7 +1561,7 @@ private:
         canvas.rect(0, 18, 128, 110, 0);
         if (mode_ == kChoosePad) {
             big_text(canvas, 4, 24, restore_ ? "RETOUR" : "MICRO", 15, 2);
-            icon(canvas, 104, 20, restore_ ? kTrackIcons[kDrums] : kTrackIcons[kVoice], kIconSize, 15, 2);
+            icon(canvas, 104, 20, restore_ ? kTrackIcons[kDrums] : kMicIcon, kIconSize, 15, 2);
             canvas.text(4, 50, "TAPE UN PAD", 15);
             canvas.text(4, 60, restore_ ? "POUR REMETTRE" : "PUIS FAIS TON SON", 15);
             canvas.text(4, 70, restore_ ? "SON SON D'ORIGINE" : "TOUT DE SUITE", 15);
@@ -1557,7 +1571,7 @@ private:
             return;
         }
         const bool waiting = !recorder_.heard(), voice = sample_row_ < 0;
-        icon(canvas, 104, 20, kTrackIcons[kVoice], kIconSize, (now_ / 400) % 2 || !waiting ? 15 : 6, 2);   // the mic
+        icon(canvas, 104, 20, kMicIcon, kIconSize, (now_ / 400) % 2 || !waiting ? 15 : 6, 2);   // the mic
         if (!mic_inside_) {                    // the built-in microphone: cut by the system without headphones
             big_text(canvas, 4, 22, "CASQUE ?", 15, 2);
             canvas.text(4, 40, "LE MICRO MARCHE", 15);
@@ -1708,6 +1722,14 @@ private:
         groove_.set_step(track, row, step, true);
         if (step != now_step) groove_.skip_next(track, row, step);
         return step;
+    }
+
+    // How hard a pad was hit while recording: FORCE 1 (softly) to 10 (hard) on its step, as a knob movement.
+    void record_force(int track, int row, int step, int velocity) {
+        int v = 1 + (velocity * 9 + 63) / 127;
+        v = v < 1 ? 1 : v > 10 ? 10 : v;
+        groove_.record_movement(track, row, kVelocity, step, v);
+        last_turned_[track][settings_row(track, row)][kVelocity] = v;
     }
 
     // A note played while recording, let go: how long it was held goes on its step as its DUREE (the bass in

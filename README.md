@@ -7,8 +7,12 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
 
 ## Les 5 pistes
 
-Les deux boutons **sous l'écran** passent d'une piste à l'autre, dans cet ordre : BATTERIE, BASSE, NAPPE, PIANO,
-VOIX. Le nom de la piste est en haut à droite de l'écran. Toutes les pistes jouent toujours ensemble.
+Les pads de la **rangée du haut** choisissent la piste : **TRK 1** BATTERIE (rouge), **TRK 2** BASSE (bleu),
+**TRK 3** NAPPE (vert), **TRK 4** PIANO (blanc), **TRK 5** VOIX (violet). TRK 6 et TRK 7 sont libres pour l'instant.
+Les flèches **◀ ▶** (ou les deux boutons sous l'écran) passent aussi d'une piste à l'autre. Le nom de la piste est
+en haut à droite de l'écran. Toutes les pistes jouent toujours ensemble.
+
+Les **8 pads de la rangée du bas** sont les 8 sons (ou les 8 notes) de la piste choisie, de gauche à droite.
 
 | Piste | Le son | Les 8 pads |
 |---|---|---|
@@ -31,7 +35,7 @@ que PLAY fasse de la musique tout de suite.
 
 | Touche | Ce qu'elle fait |
 |---|---|
-| Pads **TRK 1** à **TRK 8** | jouent les sons ou les notes, et choisissent celui qu'on modifie. Sur la nappe et le piano, un pad tenu fait durer la note |
+| Les **8 pads du bas** | jouent les sons ou les notes, et choisissent celui qu'on modifie. Sur la nappe et le piano, un pad tenu fait durer la note |
 | Flèches **▲** / **▼** | choisissent le son ou la note sans le jouer |
 | **STEP 1** à **16** | ajoutent ou enlèvent le son (ou la note) choisi sur ce pas |
 | **PLAY** / **STOP** | lancent et arrêtent la musique |
@@ -78,7 +82,7 @@ REC allumé les efface.
 | **FUNC + STEP n** | le son choisi fait **n pas** (1 à 16). Sur la batterie, chaque son a sa longueur : un TSS de 5 pas contre un BOUM de 16, et le rythme se décale à chaque tour. La basse, la nappe, le piano et la voix ont une longueur chacune |
 | **FUNC + PLAY** | **double** la piste : ses pas et ses mouvements sont copiés à la suite, jusqu'à 4 mesures. On modifie ensuite la copie pour faire une variation. Le mieux : couper d'abord, puis doubler |
 | **FUNC + ▲ / ▼** | le son choisi joue en **12, 24, 5… pas par mesure** au lieu de 16 (l'écran affiche « EN 12 »). En 12, c'est du ternaire ; en 24, deux fois plus vite. Ses pas s'étalent sur la mesure à l'écran ; STEP 1 à n les modifient (au-delà de 16 : REC pendant la lecture) |
-| **FUNC** + boutons sous l'écran | à l'arrêt, change la mesure montrée (pendant la lecture, l'écran suit la mesure qui joue). Les petits traits en haut de l'écran sont les mesures ; la mesure montrée est claire |
+| **FUNC + ◀ / ▶** | à l'arrêt, change la mesure montrée (pendant la lecture, l'écran suit la mesure qui joue). Les petits traits en haut de l'écran sont les mesures ; la mesure montrée est claire |
 
 ### Enregistrer des sons au micro
 
@@ -107,8 +111,8 @@ morceau).
 Ouvrir la page **[EasyDAW, essai dans le navigateur](https://claude.ai/artifact/RAX5nya9hnfhyRMYGeGB7P)** (dans
 Chrome, Edge ou Safari), cliquer **Démarrer**, puis **PLAY**. C'est le vrai programme de l'app qui tourne dans la
 page, avec le son, l'écran et les lumières. Des boutons remplacent les touches FUNC (swing, force, réverb, effets,
-mesures, doubler, longueur, pas par mesure). Au clavier : A Z E R Q S D F pour les pads, Espace pour PLAY/STOP, Tab
-pour changer de piste, Entrée pour REC.
+mesures, doubler, longueur, pas par mesure). Au clavier : A Z E R Q S D F pour les 8 pads du bas, 1 à 5 pour
+choisir la piste, Espace pour PLAY/STOP, Entrée pour REC.
 
 Le micro ne marche pas dans la page (seulement sur la machine). La musique est gardée dans le navigateur : on la
 retrouve en revenant (bouton « Repartir de zéro » pour l'oublier).

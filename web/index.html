@@ -27,7 +27,10 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .big{font-size:22px;min-height:64px}
 .tempo{grid-column:1/-1;display:grid;grid-template-columns:64px 1fr 64px;align-items:center;gap:10px;color:var(--keyink)}
 .tempo span{text-align:center;font-size:16px;opacity:.8}
-.pads{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.pads{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:8px}
+.pad{grid-column:span 2}
+.pad.up{min-height:60px;font-size:15px}
+.pad.up:first-child{grid-column:2 / span 2}
 .pad{min-height:86px;font-size:20px;color:#fff;background:#4a4752;border-radius:18px;text-shadow:0 1px 2px #0008}
 .steps{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:5px}
 @media(max-width:640px){.steps{grid-template-columns:repeat(8,minmax(0,1fr))}}
@@ -44,7 +47,7 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
 <body>
 <main>
 <h1>EasyDAW</h1>
-<p>Le vrai programme de la groovebox, qui tourne ici dans le navigateur, sans la SmplTrek. Appuie sur <b>Démarrer</b>, puis sur <b>PLAY</b>. Les boutons <b>◀ piste</b> et <b>piste ▶</b> passent de la batterie à la basse, à la nappe, au piano et à la voix.</p>
+<p>Le vrai programme de la groovebox, qui tourne ici dans le navigateur, sans la SmplTrek. Appuie sur <b>Démarrer</b>, puis sur <b>PLAY</b>. Comme sur la machine, la rangée du haut choisit la piste (batterie, basse, nappe, piano, voix) et les 8 pads du bas jouent ses sons.</p>
 
 <div class="unit off" id="unit">
   <button id="start">Démarrer (avec le son)</button>
@@ -84,7 +87,8 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
   <p>Ta musique (pas, réglages, mouvements) est gardée dans ce navigateur, à chaque STOP et toutes les 5 secondes : tu la retrouves en revenant sur la page. <button id="forget" type="button" style="min-height:36px;font-size:15px;padding:0 14px">Repartir de zéro</button></p>
   <p><b>Au clavier :</b></p>
   <ul>
-    <li><kbd>A</kbd> <kbd>Z</kbd> <kbd>E</kbd> <kbd>R</kbd> <kbd>Q</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd> : les 8 pads</li>
+    <li><kbd>A</kbd> <kbd>Z</kbd> <kbd>E</kbd> <kbd>R</kbd> <kbd>Q</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd> : les 8 pads du bas</li>
+    <li><kbd>1</kbd> à <kbd>5</kbd> : choisir la piste</li>
     <li><kbd>Espace</kbd> : PLAY ou STOP, <kbd>Entrée</kbd> : REC</li>
     <li><kbd>←</kbd> <kbd>→</kbd> : tempo, <kbd>Tab</kbd> : piste suivante</li>
     <li>Pour enregistrer des mouvements : <b>REC</b> pendant la lecture, puis tourne hauteur, durée ou filtre. La valeur s'inscrit sur toute la mesure qui suit. <b>CLR</b> avec REC allumé les efface.</li>
@@ -98,12 +102,15 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
 const $ = (id) => document.getElementById(id);
 const SIZE = 128, LED_PAD = 0, LED_KEY = 64, STEP1 = 32, MAX = 10;
 // The pads printed TRK 1 to TRK 8 on the unit, as the app numbers them, with each drum's name.
-const PADS = [1, 3, 5, 7, 9, 11, 13, 0].map((id, i) => [id, "TRK " + (i + 1)]);
+const TRACKS = ["BATTERIE", "BASSE", "NAPPE", "PIANO", "VOIX", "", ""];
+const UPPER = [1, 3, 5, 7, 9, 11, 13].map((id, i) => [id, TRACKS[i] || "TRK " + (i + 1)]);
+const PADS = [0, 2, 4, 6, 8, 10, 12, 14].map((id, i) => [id, String(i + 1)]);
 const PADKEYS = "azerqsdf";
 const unit = $("unit"), cv = $("screen"), ctx = cv.getContext("2d"), img = ctx.createImageData(SIZE, SIZE);
 let audio = null, node = null, playing = false;
 
-$("pads").innerHTML = PADS.map(([id, name]) => `<button class="pad" data-pad="${id}">${name}</button>`).join("");
+$("pads").innerHTML = UPPER.map(([id, name]) => `<button class="pad up" data-pad="${id}">${name}</button>`).join("") +
+  PADS.map(([id, name]) => `<button class="pad" data-pad="${id}">${name}</button>`).join("");
 $("steps").innerHTML = Array.from({ length: 16 }, (_, i) => `<button class="step" data-key="${STEP1 + i}">${i + 1}</button>`).join("");
 
 const send = (...call) => node && node.port.postMessage(call);
@@ -195,6 +202,7 @@ document.querySelectorAll("[data-func]").forEach((el) => el.addEventListener("cl
 const byKey = (k) => {
   const i = PADKEYS.indexOf(k);
   if (i >= 0) return document.querySelector(`[data-pad="${PADS[i][0]}"]`);
+  if (k >= "1" && k <= "5") return document.querySelector(`[data-pad="${UPPER[+k - 1][0]}"]`);
   if (k === " ") return document.querySelector(`[data-key="${playing ? 29 : 22}"]`);
   if (k === "Enter") return document.querySelector('[data-key="26"]');
   if (k === "Tab") return document.querySelector('[data-key="9"]');

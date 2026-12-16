@@ -1,10 +1,11 @@
 // EasyDAW, a groovebox for children on the SmplTrek (Enaga firmware): drum, bass, pad, piano and voice tracks.
 //
 // How to play (no menus):
-//   - The two buttons under the screen choose the track: drums, bass, pad (NAPPE), piano, voice. The pad and the
-//     piano play chords: several notes on a step. A pad held plays its note as long as it is held.
-//   - The pads TRK 1 to TRK 8 play the track's eight sounds or notes, and choose the one the steps show. UP and
-//     DOWN choose without playing.
+//   - The upper row of pads (TRK 1 to 5) chooses the track: drums, bass, pad (NAPPE), piano, voice; so do LEFT and
+//     RIGHT, and the buttons under the screen. The pad and the piano play chords: several notes on a step. A pad
+//     held plays its note as long as it is held.
+//   - The lower row's 8 pads play the track's eight sounds or notes (low notes on the left), and choose the one
+//     the steps show. UP and DOWN choose without playing.
 //   - STEP 1-16 put the chosen sound or note on a step, or take it off. PLAY starts, STOP stops. REC, while it
 //     plays, records the pads onto the steps and the knobs' movements.
 //   - Knobs, on the chosen drum or on the whole track (the others): A pitch, B echo, C length, D filter. FUNC (F1)
@@ -16,7 +17,7 @@
 //   - CLR empties the chosen sound's or note's steps; with REC on, it clears its recorded movements instead.
 //     CLR twice quickly empties the whole track: notes, knobs, movements, lengths.
 //   - Longer patterns: FUNC + PLAY doubles the track (1, 2, then 4 bars; the copy can then be changed). The screen and
-//     the STEP keys show one bar: the one playing, or, stopped, the one FUNC + the buttons under the screen choose.
+//     the STEP keys show one bar: the one playing, or, stopped, the one FUNC + LEFT / RIGHT choose.
 //     FUNC + STEP n makes the chosen drum (or the other tracks) n steps long, 1 to 16, for rhythms that shift
 //     against the others.
 //   - FUNC + UP / DOWN: how many steps the chosen row has in a bar (16 as usual; 12 triplets, 24, 5...). Its steps
@@ -42,12 +43,25 @@ using namespace easydaw;
 
 namespace {
 
-// The pads printed TRK 1 to TRK 8 (docs/hardware.md "LED map" in Enaga: the pad numbers the panel sends).
-constexpr int kPadOfRow[kRows] = {1, 3, 5, 7, 9, 11, 13, 0};
+// The 15 pads lie in two staggered rows (Enaga docs/hardware.md "Panel MCU"): 7 above (TRK 1-7, the odd pad
+// numbers), 8 below (TRK 8 to EXT SRC, the even ones), left to right. The lower row plays the track's 8 sounds or
+// notes (the low notes on the left); the upper row chooses the track.
+constexpr int kPadOfRow[kRows] = {0, 2, 4, 6, 8, 10, 12, 14};
+constexpr int kTrackPads = 7;
+constexpr int kTrackPad[kTrackPads] = {1, 3, 5, 7, 9, 11, 13};
 
 const char *const kTrackNames[kTrackCount] = {"BATTERIE", "BASSE", "VOIX", "NAPPE", "PIANO"};
-// The order the buttons under the screen go through the tracks.
+// The tracks in order: TRK 1 to 5 of the upper row, and the order the arrows go through them.
 constexpr int kTrackOrder[kTrackCount] = {kDrums, kBass, kPad, kPiano, kVoice};
+// Each track's colour, red, green, blue (0-10), on its upper pad and on the lower row while it is chosen. Single
+// LED colours or plain mixes, so every pad shows them alike.
+constexpr uint8_t kTrackColour[kTrackCount][3] = {
+    {10, 0, 0},     // drums: red
+    {0, 0, 10},     // bass: blue
+    {10, 0, 10},    // voice: violet
+    {0, 10, 0},     // pad: green
+    {10, 10, 10},   // piano: white
+};
 
 // Names to read aloud, in the 5 x 7 font (capitals, no accents).
 const char *const kDrumNames[kRows] = {"BOUM", "TCHAK", "CLAP", "TSS", "TCHHH", "DOUM", "TOM", "TOC"};
@@ -56,23 +70,6 @@ const char *const kPadNoteNames[kRows] = {"DO 2", "MIB 2", "FA 2", "SOL 2", "SIB
 const char *const kPianoNoteNames[kRows] = {"DO 3", "MIB 3", "FA 3", "SOL 3", "SIB 3", "DO 4", "MIB 4", "FA 4"};
 const char *const kSliceNames[kRows] = {"BOUT 1", "BOUT 2", "BOUT 3", "BOUT 4", "BOUT 5", "BOUT 6", "BOUT 7", "BOUT 8"};
 constexpr const char *kVoiceFile = "VOIX.WAV";
-
-// Pad colours, red, green, blue (0-10): each drum its own; the bass from deep blue (low) to sea green (high).
-constexpr uint8_t kDrumColour[kRows][3] = {
-    {10, 0, 0}, {10, 5, 0}, {10, 0, 6}, {0, 8, 8}, {0, 2, 10}, {0, 10, 0}, {6, 10, 0}, {10, 9, 2},
-};
-constexpr uint8_t kBassColour[kRows][3] = {
-    {0, 0, 10}, {0, 2, 10}, {0, 4, 10}, {0, 6, 10}, {0, 8, 10}, {0, 10, 10}, {0, 10, 6}, {0, 10, 3},
-};
-constexpr uint8_t kPadColour[kRows][3] = {     // from violet to pink
-    {4, 0, 10}, {5, 0, 10}, {6, 0, 10}, {7, 0, 10}, {8, 0, 9}, {9, 0, 8}, {10, 0, 7}, {10, 1, 6},
-};
-constexpr uint8_t kPianoColour[kRows][3] = {   // warm whites
-    {10, 6, 2}, {10, 7, 3}, {10, 7, 4}, {10, 8, 4}, {10, 8, 5}, {10, 9, 6}, {10, 9, 7}, {10, 10, 8},
-};
-constexpr uint8_t kVoiceColour[kRows][3] = {   // from red to yellow
-    {10, 0, 1}, {10, 1, 0}, {10, 2, 0}, {10, 3, 0}, {10, 5, 0}, {10, 6, 0}, {10, 8, 0}, {10, 10, 0},
-};
 
 constexpr int kTempoMin = 60, kTempoMax = 180, kTempoStart = 100;
 constexpr uint32_t kFlashMs = 90, kShowMs = 1500;
@@ -189,6 +186,11 @@ public:
     // ---- main context: the panel ----
 
     void on_pad_press(int pad, int velocity) override {
+        for (int i = 0; i < kTrackCount; i++)          // the upper row: the track
+            if (kTrackPad[i] == pad) {
+                if (mode_ == kPlaying) track_ = kTrackOrder[i];
+                return;
+            }
         const int row = row_of_pad(pad);
         if (row < 0) return;
         if (mode_ == kChoosePad) { sample_pad(row); return; }
@@ -285,11 +287,13 @@ public:
                 show_text(groove_.voice_mode() == kChop ? "DECOUPE" : "MELODIE");
             }
             break;
-        case ENAGA_KEY_SELECT_LEFT:            // the track; with FUNC, the bar shown
+        case ENAGA_KEY_SELECT_LEFT:            // the track (also the upper pads); with FUNC, the bar shown
+        case ENAGA_KEY_LEFT:
             if (func_) turn_page(-1);
             else step_track(-1);
             break;
         case ENAGA_KEY_SELECT_RIGHT:
+        case ENAGA_KEY_RIGHT:
             if (func_) turn_page(1);
             else step_track(1);
             break;
@@ -706,15 +710,21 @@ private:
 
     void lights() {
         const bool playing = enaga::clock::running();
-        const uint8_t(*colour)[3] = track_ == kBass    ? kBassColour
-                                    : track_ == kVoice ? kVoiceColour
-                                    : track_ == kPad   ? kPadColour
-                                    : track_ == kPiano ? kPianoColour
-                                                       : kDrumColour;
+        // The upper row: each track's pad in its colour, bright when chosen or playing; the last two dark.
+        for (int i = 0; i < kTrackPads; i++) {
+            if (i >= kTrackCount) { enaga::pad_led(kTrackPad[i], 0, 0, 0); continue; }
+            const int t = kTrackOrder[i];
+            bool lit = false;
+            for (int r = 0; r < kRows; r++) lit = lit || now_ < flash_until_[t][r];
+            const unsigned div = t == track_ ? 1 : lit ? 2 : 6;
+            enaga::pad_led(kTrackPad[i], kTrackColour[t][0] / div, kTrackColour[t][1] / div, kTrackColour[t][2] / div);
+        }
+        // The lower row: the chosen track's colour; the chosen sound brighter, a sound playing full.
+        const uint8_t *colour = kTrackColour[track_];
         for (int r = 0; r < kRows; r++) {
             const bool lit = now_ < flash_until_[track_][r];
-            const unsigned div = lit ? 1 : (r == selected_[track_] ? 2 : 5);
-            enaga::pad_led(kPadOfRow[r], colour[r][0] / div, colour[r][1] / div, colour[r][2] / div);
+            const unsigned div = lit ? 1 : (r == selected_[track_] ? 2 : 6);
+            enaga::pad_led(kPadOfRow[r], colour[0] / div, colour[1] / div, colour[2] / div);
         }
         const int chosen = selected_[track_], first = row_first(chosen), length = groove_.length(track_, chosen);
         const int per_bar = groove_.steps_per_bar(track_, chosen);

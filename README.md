@@ -7,8 +7,9 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
 
 **Ce qu'elle sait faire**
 
-- **7 pistes** : une batterie (4 kits : BATTERIE, LASER, BIP, CUISINE), une basse (4 sons), une nappe (5 sons :
-  cordes, orgue, chœur, flûte…), un piano (6 sons : Rhodes, cloches, flûte, clarinette, hautbois, saxo), et
+- **7 pistes** : une batterie (4 kits : BATTERIE, LASER, BIP, CUISINE), une basse (4 sons), un piano (4 sons qui
+  partent tout de suite : Rhodes, cloches, marimba, kalimba), une nappe (8 sons tenus : nappe, cordes, orgue, chœur,
+  flûte, clarinette, hautbois, saxo), et
   **3 voix** à enregistrer soi-même au micro : SPLIT (coupée en 8 morceaux), KEY (jouée comme un clavier, en
   granulaire) et LOOPER (qui tourne en boucle).
 - **Un séquenceur à pas** : 1 à 4 mesures, des longueurs différentes par son, des triolets.
@@ -30,7 +31,7 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
 ## Les 7 pistes
 
 Les pads de la **rangée du haut** choisissent la piste : **TRK 1** BATTERIE (rouge), **TRK 2** BASSE (bleu),
-**TRK 3** NAPPE (vert), **TRK 4** PIANO (blanc), **TRK 5** SPLIT (violet), **TRK 6** KEY (cyan), **TRK 7** LOOPER (jaune) : les trois pistes de voix.
+**TRK 3** PIANO (blanc), **TRK 4** NAPPE (vert), **TRK 5** SPLIT (violet), **TRK 6** KEY (cyan), **TRK 7** LOOPER (jaune) : les trois pistes de voix.
 Les flèches **◀ ▶** (ou les deux boutons sous l'écran) passent aussi d'une piste à l'autre. Le nom de la piste est
 en haut à droite de l'écran. Toutes les pistes jouent toujours ensemble.
 
@@ -54,15 +55,15 @@ du morceau (pas pas à pas) et il est gardé avec le morceau.
 |---|---|
 | **BATTERIE** | BATTERIE (électro), LASER (des « piou » et des zaps), BIP (un vieux jeu vidéo), CUISINE (casseroles, couvercles, verres) |
 | **BASSE** | BASSE, ACIDE (qui couine), DOUCE (ronde), CONTRE (pincée, comme une contrebasse) |
-| **NAPPE** | NAPPE, CORDES, ORGUE, CHOEUR, FLUTE |
-| **PIANO** | PIANO (Rhodes), CLOCHES (boîte à musique), FLUTE, CLARINET (clarinette), HAUTBOIS, SAXO |
+| **PIANO** (TRK 3 : ce qu'on frappe, le son part tout de suite) | PIANO (Rhodes), CLOCHES (boîte à musique), MARIMBA (lames de bois), KALIMBA (piano à pouces) |
+| **NAPPE** (TRK 4 : ce qu'on tient, le son monte doucement) | NAPPE (douce et aérienne), CORDES, ORGUE, CHOEUR, FLUTE, CLARINET (clarinette), HAUTBOIS, SAXO |
 
 | Piste | Le son | Les 8 pads |
 |---|---|---|
 | **BATTERIE** | 8 sons fabriqués par le programme : BOUM (grosse caisse), TCHAK (caisse claire), CLAP, TSS (charleston fermé), TCHHH (charleston ouvert), DOUM (tom grave), TOM (tom aigu), TOC (rimshot). Chaque pad peut aussi recevoir **son propre son enregistré au micro**. | un son chacun |
 | **BASSE** | un synthé basse ; une note par pas ; **glide** quand une note touche la suivante (durée 5 ou plus) | 8 notes de do mineur pentatonique (DO, MIB, FA, SOL, SIB) sur deux octaves |
-| **NAPPE** | des cordes douces qui montent lentement ; **accords** (plusieurs notes sur un pas) | les mêmes notes, une octave plus haut |
-| **PIANO** | un piano électrique façon Rhodes, plus brillant quand on tape fort ; **accords** | les mêmes notes, deux octaves plus haut |
+| **PIANO** (TRK 3) | un piano électrique façon Rhodes (ou cloches, marimba, kalimba), plus brillant quand on tape fort ; **accords** | les mêmes notes, deux octaves plus haut |
+| **NAPPE** (TRK 4) | des sons tenus qui montent lentement (nappe, cordes, orgue, chœur, vents) ; **accords** (plusieurs notes sur un pas) | les mêmes notes, une octave plus haut |
 | **SPLIT** (TRK 5) | une voix : son propre son enregistré au micro (6 secondes au plus), **coupé en 8 morceaux**, là où chaque bruit commence : une piste rythmique | un morceau chacun |
 | **KEY** (TRK 6) | une voix : son son entier **joué comme un clavier**, à 8 notes, avec le granulaire (GRAIN, NUAGE) | une note chacun |
 | **LOOPER** (TRK 7) | une voix : son son **tourne en boucle**, à la note du pad. Sur les pas, la boucle tourne jusqu'à la note suivante (DUREE 10, au début) ou pendant DUREE pas ; un pad la fait tourner tant qu'on le tient | une note chacun |

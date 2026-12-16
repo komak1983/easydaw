@@ -113,8 +113,9 @@ constexpr int key_shift(int key) { return key <= 6 ? key : key - 12; }
 // Each track's instruments, in the order OK goes through them (the voices have one: OK is CHOP / MELODY there).
 enum DrumKit : int { kKitElectro, kKitLaser, kKitBip, kKitKitchen, kKitCount };
 enum BassModel : int { kBassSynth, kBassAcid, kBassSoft, kBassPluck, kBassModelCount };
-enum PadModel : int { kPadPad, kPadStrings, kPadOrgan, kPadChoir, kPadFlute, kPadModelCount };
-enum PianoModel : int { kPianoRhodes, kPianoBells, kPianoFlute, kPianoClarinet, kPianoOboe, kPianoSax, kPianoModelCount };
+// The piano track (TRK 3): what is struck, a short attack; the pad track (TRK 4): what is held, a long one.
+enum PadModel : int { kPadPad, kPadStrings, kPadOrgan, kPadChoir, kPadFlute, kPadClarinet, kPadOboe, kPadSax, kPadModelCount };
+enum PianoModel : int { kPianoRhodes, kPianoBells, kPianoMarimba, kPianoKalimba, kPianoModelCount };
 constexpr int kInstrumentCount[kTrackCount] = {kKitCount, kBassModelCount, 1, kPadModelCount, kPianoModelCount, 1, 1};
 constexpr int kVolumeStart = 8, kEchoTimeStart = 3;   // volume 0-10; echo 1-12 sixteenths (3: a dotted eighth)
 

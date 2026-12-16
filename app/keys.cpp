@@ -63,7 +63,9 @@ void PadVoice::render_add(float *out, uint32_t frames) {
             break;
         case kIdle: break;
         }
-        const float x = (2.0f * phase_a_ - 1.0f - blep(phase_a_, da)) + (2.0f * phase_b_ - 1.0f - blep(phase_b_, db));
+        // Airy: two sines a little apart, the octave above and a soft twelfth (the strings are the saws).
+        const float x = 1.4f * (sin_turns(phase_a_) + sin_turns(phase_b_) + 0.6f * sin_turns(wrap(2.0f * phase_b_)) +
+                                0.25f * sin_turns(wrap(3.0f * phase_a_)));
         phase_a_ = wrap(phase_a_ + da);
         phase_b_ = wrap(phase_b_ + db);
         const float v3 = x - ic2_, v1 = a1 * ic1_ + a2 * v3, v2 = ic2_ + a2 * ic1_ + a3 * v3;
@@ -76,10 +78,22 @@ void PadVoice::render_add(float *out, uint32_t frames) {
 
 // ---- piano ----
 
-void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, float length, float bright, bool bells) {
-    ratio_ = bells ? 3.5f : 1.0f;          // a music box: an inharmonic, bell-like modulator, ringing longer
-    tine_ratio_ = bells ? 7.1f : 14.0f;
-    if (bells) length *= 1.8f;
+void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, float length, float bright, int model) {
+    // Each: the modulator's ratio, the tine's, how long it rings (times), the bark (times), how fast they fade.
+    struct Model { float ratio, tine_ratio, length, bark, index_s, floor, tine, tine_s; };
+    static constexpr Model kModels[4] = {
+        {1.0f, 14.0f, 1.0f, 1.0f, 0.35f, 0.25f, 0.35f, 0.025f},    // the Rhodes
+        {3.5f, 7.1f, 1.8f, 1.0f, 0.35f, 0.25f, 0.35f, 0.025f},     // a music box: inharmonic, bell-like, longer
+        {4.0f, 3.93f, 0.28f, 0.5f, 0.05f, 0.0f, 0.6f, 0.05f},      // a marimba: a woody knock, the 4th partial, short
+        {1.0f, 5.4f, 0.8f, 0.15f, 0.2f, 0.0f, 0.5f, 0.12f},        // a kalimba: nearly a sine, a buzzing tine on top
+    };
+    const Model &m = kModels[model >= 0 && model < 4 ? model : 0];
+    ratio_ = m.ratio;
+    tine_ratio_ = m.tine_ratio;
+    length *= m.length;
+    index_s_ = m.index_s;
+    index_floor_ = m.floor;
+    tine_s_ = m.tine_s;
     dt_ = hz / kRate;
     velocity_ = velocity;
     gate_ = gate;
@@ -87,8 +101,8 @@ void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, flo
     attack_ = true;
     // Low notes ring longer, as on the real thing.
     decay_keep_ = keep(clamp(length, 0.2f, 2.0f) * 2.2f * clamp(220.0f / hz, 0.4f, 2.0f));
-    index_ = (0.4f + 1.6f * velocity * velocity) * clamp(bright, 0.1f, 4.0f);   // the bark
-    tine_ = 0.35f * velocity;
+    index_ = (0.4f + 1.6f * velocity * velocity) * clamp(bright, 0.1f, 4.0f) * m.bark;   // the bark
+    tine_ = m.tine * velocity;
     lp_coef_ = 1.0f - exp(-6.2831853f * 300.0f * exp2(6.0f * clamp(filter, 0.0f, 1.0f)) / kRate);
     phase_ = mod_phase_ = tine_phase_ = 0.0f;
 }
@@ -99,7 +113,7 @@ void PianoVoice::note_off() {
 
 void PianoVoice::render_add(float *out, uint32_t frames) {
     if (!active()) return;
-    const float index_keep = keep(0.35f), tine_keep = keep(0.025f), release_keep = keep(0.12f);
+    const float index_keep = keep(index_s_), tine_keep = keep(tine_s_), release_keep = keep(0.12f);
     const float level = 0.3f * (0.35f + 0.65f * velocity_);
     for (uint32_t i = 0; i < frames; i++) {
         if (gate_ > 0 && --gate_ == 0) released_ = true;
@@ -115,7 +129,7 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         phase_ = wrap(phase_ + dt_);
         mod_phase_ = wrap(mod_phase_ + ratio_ * dt_);
         tine_phase_ = wrap(tine_phase_ + tine_ratio_ * dt_);
-        index_ = 0.25f + (index_ - 0.25f) * index_keep;
+        index_ = index_floor_ + (index_ - index_floor_) * index_keep;
         tine_ *= tine_keep;
         lp_ += lp_coef_ * (x - lp_);
         out[i] += lp_ * amp_ * level;

@@ -24,8 +24,7 @@ constexpr int kPadArpStep = -2;   // an arpeggio's note from a pad: the settings
 float note_hz(int note) { return 440.0f * enaga::dsp::semitones(float(note - 69)); }
 
 // The pad's and the piano's instruments that a WindVoice plays (the others: -1).
-constexpr int kPadWinds[kPadModelCount] = {-1, kStrings, kOrgan, kChoir, kFlute};
-constexpr int kPianoWinds[kPianoModelCount] = {-1, -1, kFlute, kClarinet, kOboe, kSax};
+constexpr int kPadWinds[kPadModelCount] = {-1, kStrings, kOrgan, kChoir, kFlute, kClarinet, kOboe, kSax};
 
 }  // namespace
 
@@ -627,10 +626,8 @@ void Groove::start(int track, int row, float velocity, int step) {
         if (track == kPad) {                                                        // its length is the gate
             if (model == kPadPad) pads_[row].start(hz, velocity, gate, filter, 1.0f, a, b);
             else winds_[0][row].start(kPadWinds[model], hz, velocity, gate, filter, 1.0f, b, a);
-        } else if (model >= kPianoFlute) {
-            winds_[1][row].start(kPianoWinds[model], hz, velocity, gate, filter, a, b);   // BRILLANT, RELACHE
         } else {
-            pianos_[row].start(hz, velocity, gate, filter, length * b, a, model == kPianoBells);
+            pianos_[row].start(hz, velocity, gate, filter, length * b, a, model);         // BRILLANT, RELACHE
         }
     } else {
         bass_.note_on(note_hz(note(kBass, row) + value(kBass, row, kPitch, step) + sound_[kBass][0] - 5), velocity);

@@ -64,8 +64,8 @@ const char *const kTrackNames[kTrackCount] = {"BATTERIE", "BASSE", "SPLIT", "NAP
 // Each track's instruments (OK goes from one to the next), as groove.hpp orders them; the voices have none.
 const char *const kKitNames[kKitCount] = {"BATTERIE", "LASER", "BIP", "CUISINE"};
 const char *const kBassNames[kBassModelCount] = {"BASSE", "ACIDE", "DOUCE", "CONTRE"};
-const char *const kPadNames[kPadModelCount] = {"NAPPE", "CORDES", "ORGUE", "CHOEUR", "FLUTE"};
-const char *const kPianoNames[kPianoModelCount] = {"PIANO", "CLOCHES", "FLUTE", "CLARINET", "HAUTBOIS", "SAXO"};
+const char *const kPadNames[kPadModelCount] = {"NAPPE", "CORDES", "ORGUE", "CHOEUR", "FLUTE", "CLARINET", "HAUTBOIS", "SAXO"};
+const char *const kPianoNames[kPianoModelCount] = {"PIANO", "CLOCHES", "MARIMBA", "KALIMBA"};
 // Each track's own effects (FUNC + C / D: kFx1, kFx2).
 const char *const kFxNames[kTrackCount][2] = {
     {"CRUNCH", "ROULE"}, {"GRAS", "WAH"}, {"ENVERS", "ROBOT"}, {"VAGUE", "ARPEGE"}, {"TREMOLO", "ARPEGE"},
@@ -85,7 +85,7 @@ const char *track_title(const Groove &g, int track) {
     }
 }
 // The tracks in order: TRK 1 to 7 of the upper row, and the order the arrows go through them.
-constexpr int kTrackOrder[kTrackCount] = {kDrums, kBass, kPad, kPiano, kVoice, kVoice2, kVoice3};
+constexpr int kTrackOrder[kTrackCount] = {kDrums, kBass, kPiano, kPad, kVoice, kVoice2, kVoice3};   // short, then long attacks
 static_assert(kTrackCount == kTrackPads, "a track per upper pad");
 // Each track's colour, red, green, blue (0-10), on its upper pad and on the lower row while it is chosen. Single
 // LED colours or plain mixes, so every pad shows them alike.
@@ -562,7 +562,7 @@ public:
         canvas.rect(0, 73, 128, 1, 5);
         const int count = is_voice(track_) ? 0 : choices(track_), here = chosen(track_);
         for (int i = 0; i < count; i++) {                // the instruments, the arrows going through them
-            const int x = (i % 2) * 64, y = 77 + (i / 2) * 12;
+            const int x = (i % 2) * 64, y = 77 + (i / 2) * (count > 6 ? 10 : 12);
             if (i == here) canvas.rect(x, y - 2, 63, 11, 15);
             named(canvas, x + 2, y, choice_name(track_, i), i == here ? 0 : 11);
         }

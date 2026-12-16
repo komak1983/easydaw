@@ -936,13 +936,13 @@ int main() {
     // The instruments (OK): each of the pad's and the piano's plays its note, and stops once let go.
     {
         enaga::clock::stop();
-        struct Case { int track, model; const char *name; double hz; };   // hz 0: rich, just heard
+        struct Case { int track, model; const char *name; double hz; };   // hz 0: rich, just heard; -1: short
         const Case cases[] = {
             {kPiano, kPianoRhodes, "piano", 523.3}, {kPiano, kPianoBells, "bells", 0},
-            {kPiano, kPianoFlute, "flute", 523.3}, {kPiano, kPianoClarinet, "clarinet", 523.3},
-            {kPiano, kPianoOboe, "oboe", 523.3}, {kPiano, kPianoSax, "sax", 523.3},
+            {kPiano, kPianoMarimba, "marimba", -1}, {kPiano, kPianoKalimba, "kalimba", 523.3},
             {kPad, kPadPad, "pad", 0}, {kPad, kPadStrings, "strings", 0}, {kPad, kPadOrgan, "organ", 261.6},
-            {kPad, kPadChoir, "choir", 0}, {kPad, kPadFlute, "pad's flute", 261.6},
+            {kPad, kPadChoir, "choir", 0}, {kPad, kPadFlute, "flute", 261.6}, {kPad, kPadClarinet, "clarinet", 261.6},
+            {kPad, kPadOboe, "oboe", 261.6}, {kPad, kPadSax, "sax", 261.6},
         };
         for (const Case &c : cases) {
             Groove g;
@@ -954,7 +954,8 @@ int main() {
             const Buffer held = channel(run(g, 1.2), 0);
             char what[64];
             std::snprintf(what, sizeof what, "the %s plays its note", c.name);
-            if (c.hz > 0) t.near(what, frequency(slice(held, 28800, 57600)), c.hz, c.hz * 0.02);
+            if (c.hz < 0) t.above(what, rms(slice(held, 0, 9600)), 0.01);   // short: heard at once, gone soon
+            else if (c.hz > 0) t.near(what, frequency(slice(held, 28800, 57600)), c.hz, c.hz * 0.02);
             else t.above(what, rms(slice(held, 28800, 57600)), 0.01);   // too rich to count its waves
             g.release(c.track, 5);
             (void)run(g, 4.0);
@@ -1013,12 +1014,12 @@ int main() {
         t.check("the kits sound apart", level[0] != level[1] && level[1] != level[2] && level[2] != level[3]);
         Song song;
         Groove a;
-        a.set_instrument(kPiano, kPianoSax);
+        a.set_instrument(kPiano, kPianoKalimba);
         a.set_instrument(kDrums, kKitBip);
         a.set_instrument(kVoice, 3);                    // a voice has only one
         a.save_to(song, 100);
         Groove b;
-        t.check("the instruments are kept", b.load_from(song, nullptr) && b.instrument(kPiano) == kPianoSax &&
+        t.check("the instruments are kept", b.load_from(song, nullptr) && b.instrument(kPiano) == kPianoKalimba &&
                                                 b.instrument(kDrums) == kKitBip && b.instrument(kVoice) == 0);
     }
 

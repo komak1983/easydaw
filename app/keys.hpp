@@ -1,6 +1,6 @@
 // The PAD and PIANO tracks' sounds: one voice per row (per note), so chords play. Each note holds for `gate`
 // frames (-1: until note_off, a pad held down), then fades. Audio context only.
-//   - PadVoice: a soft string pad, two slightly detuned saws through a gentle low-pass, slow to rise and to fall.
+//   - PadVoice: an airy pad, sines a little apart with their octave, through a gentle low-pass, slow to rise and fall.
 //   - PianoVoice: an electric piano in the Rhodes way, FM: a sine bent by a sine at the same pitch (the bark, harder
 //     when hit harder, fading fast) and a short bright "tine" at the attack, ringing down over a few seconds.
 #pragma once
@@ -34,9 +34,9 @@ private:
 class PianoVoice {
 public:
     // filter: 0 dark to 1 bright. length (0.2 short to 2 long) scales how long it rings; bright: times the bark.
-    // bells: a music box (CLOCHES) instead of the Rhodes.
+    // model: 0 the Rhodes, 1 a music box (CLOCHES), 2 a MARIMBA (wood, short), 3 a KALIMBA (a thumb piano's tine).
     void start(float hz, float velocity, int32_t gate, float filter, float length, float bright = 1.0f,
-               bool bells = false);
+               int model = 0);
     void note_off();
     void render_add(float *out, uint32_t frames);
     bool active() const { return amp_ > 1e-4f || attack_; }
@@ -49,6 +49,7 @@ private:
     float index_ = 0.0f, tine_ = 0.0f;
     float lp_coef_ = 1.0f, lp_ = 0.0f;
     float ratio_ = 1.0f, tine_ratio_ = 14.0f;
+    float index_s_ = 0.35f, index_floor_ = 0.25f, tine_s_ = 0.025f;   // how the bark and the tine fade
 };
 
 // The sustained instruments, made by synthesis, that the pad and piano tracks can choose (OK) besides their own:

@@ -68,7 +68,7 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
       <button data-key="28">✎ sons (F8)</button>
       <button data-fkey="30">↶ annuler (FUNC + CLR)</button>
       <button data-fkey="23">↷ refaire (FUNC + OK)</button>
-      <button data-key="23" style="grid-column:span 2">OK (instrument ; voix : découpe / mélodie)</button>
+      <button data-key="23" style="grid-column:span 2">OK (voix : découpe / mélodie)</button>
       <div class="tempo"><button data-turn="4" data-by="-5" aria-label="Tempo plus lent">−</button><span>tempo</span><button data-turn="4" data-by="5" aria-label="Tempo plus vite">+</button></div>
       <div class="tempo"><button data-turn="0" data-by="-1" aria-label="Plus grave">−</button><span>hauteur (bouton A)</span><button data-turn="0" data-by="1" aria-label="Plus aigu">+</button></div>
       <div class="tempo"><button data-turn="1" data-by="-1" aria-label="Moins d'écho">−</button><span>écho (bouton B)</span><button data-turn="1" data-by="1" aria-label="Plus d'écho">+</button></div>
@@ -83,6 +83,7 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
       <div class="tempo"><button data-fkey="25" aria-label="Moins de pas par mesure">−</button><span>pas par mesure (FUNC + ▲ ▼)</span><button data-fkey="17" aria-label="Plus de pas par mesure">+</button></div>
       <button data-fkey="22">×2 : doubler la piste (FUNC + PLAY)</button>
       <button data-fkey="26">micro (FUNC + REC)</button>
+      <button id="trackmode" type="button">écran de la piste : puis tape une piste (FUNC + TRK)</button>
       <button id="lenmode" type="button">longueur : puis tape le pas de la fin, 1 à 16 (FUNC + PAS)</button>
       <p id="msg" aria-live="polite"></p>
     </div>
@@ -97,8 +98,8 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
   <ul>
     <li><kbd>A</kbd> <kbd>Z</kbd> <kbd>E</kbd> <kbd>R</kbd> <kbd>Q</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd> : les 8 pads du bas</li>
     <li><kbd>1</kbd> à <kbd>7</kbd> : choisir la piste</li>
-    <li><b>OK</b> : l'instrument suivant de la piste (batterie : BATTERIE, 808, JOUETS, BOITE ; basse : BASSE, ACIDE, DOUCE, CONTRE ; nappe : NAPPE, CORDES, ORGUE, CHOEUR, FLUTE ; piano : PIANO, CLOCHES, FLUTE, CLARINET, HAUTBOIS, SAXO). Sur une voix, OK passe de DÉCOUPE à MÉLODIE.</li>
-    <li><b>⚙ réglages</b> : quatre pages (◀ piste ▶ pour passer de l'une à l'autre) : MORCEAU, EFFETS (sur toute la musique, enregistrables avec REC), GAMME (la gamme et la note des mélodies, enregistrables aussi) et SON de la piste choisie. Les boutons A à D (hauteur, écho, durée, filtre ici) règlent les 4 lignes.</li>
+    <li><b>⚙ réglages</b> : tout le morceau, en trois pages (◀ piste ▶ pour passer de l'une à l'autre) : MORCEAU, EFFETS (sur toute la musique, enregistrables avec REC), GAMME (la gamme et la note des mélodies, enregistrables aussi). Les boutons A à D (hauteur, écho, durée, filtre ici) règlent les lignes.</li>
+    <li><b>écran de la piste</b> (FUNC + un pad TRK ; ici le bouton, puis une piste, ou <kbd>Maj</kbd> + <kbd>1</kbd> à <kbd>7</kbd>) : en haut les 4 réglages de son de la piste (boutons A à D), en bas ses instruments : un pad du bas en choisit un (batterie : BATTERIE, LASER, BIP, CUISINE ; basse : BASSE, ACIDE, DOUCE, CONTRE ; nappe : NAPPE, CORDES, ORGUE, CHOEUR, FLUTE ; piano : PIANO, CLOCHES, FLUTE, CLARINET, HAUTBOIS, SAXO ; une voix : DÉCOUPE ou MÉLODIE, et CLR deux fois l'efface).</li>
     <li><b>♫ morceaux</b> puis un pas de 1 à 16 (ou les flèches et OK) : changer de morceau ; CLR deux fois efface le morceau choisi (ici, seul le morceau 1 est encore là à la visite suivante)</li>
     <li><kbd>Espace</kbd> : PLAY ou STOP, <kbd>Entrée</kbd> : REC</li>
     <li><kbd>←</kbd> <kbd>→</kbd> : tempo, <kbd>Tab</kbd> : piste suivante</li>
@@ -186,10 +187,16 @@ async function start() {
 }
 $("start").addEventListener("click", start);
 
-let lenMode = false;
+let lenMode = false, trackMode = false;
 const funcKey = (k) => { send("key", 19, true); send("key", k, true); send("key", k, false); send("key", 19, false); };
 function press(el, down) {
   if (!el || !node) return;
+  if (trackMode && down && el.dataset.pad !== undefined && UPPER.some((u) => u[0] === +el.dataset.pad)) {
+    send("key", 19, true); send("pad", +el.dataset.pad, 110); send("pad", +el.dataset.pad, 0); send("key", 19, false);
+    trackMode = false;
+    $("trackmode").classList.remove("on");
+    return;
+  }
   if (lenMode && down && el.dataset.key !== undefined && +el.dataset.key >= STEP1 && +el.dataset.key < STEP1 + 16) {
     funcKey(+el.dataset.key);
     lenMode = false;
@@ -205,6 +212,7 @@ addEventListener("pointerup", () => document.querySelectorAll(".down").forEach((
 document.querySelectorAll("[data-turn]").forEach((el) => el.addEventListener("click", () => send("turn", +el.dataset.turn, +el.dataset.by)));
 // FUNC (F1) held while a knob turns: the swing (VALUE), the reverb (B).
 document.querySelectorAll("[data-fkey]").forEach((el) => el.addEventListener("click", () => funcKey(+el.dataset.fkey)));
+$("trackmode").addEventListener("click", () => { trackMode = !trackMode; $("trackmode").classList.toggle("on", trackMode); });
 $("lenmode").addEventListener("click", () => { lenMode = !lenMode; $("lenmode").classList.toggle("on", lenMode); });
 document.querySelectorAll("[data-func]").forEach((el) => el.addEventListener("click", () => {
   send("key", 19, true); send("turn", +el.dataset.func, +el.dataset.by); send("key", 19, false);
@@ -222,6 +230,8 @@ const byKey = (k) => {
 addEventListener("keydown", (e) => {
   if (!node || e.repeat) return;
   if (e.key === "ArrowLeft" || e.key === "ArrowRight") { send("turn", 4, e.key === "ArrowRight" ? 1 : -1); e.preventDefault(); return; }
+  const digit = /^Digit([1-7])$/.exec(e.code);
+  if (e.shiftKey && digit) { trackMode = true; press(document.querySelector(`[data-pad="${UPPER[+digit[1] - 1][0]}"]`), true); e.preventDefault(); return; }
   const el = byKey(e.key.length === 1 ? e.key.toLowerCase() : e.key);
   if (el) { e.preventDefault(); el._kb = true; press(el, true); }
 });

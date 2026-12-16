@@ -11,57 +11,60 @@ using namespace enaga::dsp;
 
 constexpr float kRate = float(ENAGA_SAMPLE_RATE);
 
-// Each drum: a tone (a sine, or for the rimshot two sines) whose pitch falls from base + sweep to base, and
-// a burst of noise, each with its own decay. Times are seconds to fall to 1/e.
+// Each drum: a tone whose pitch goes from base + sweep to base (a negative sweep rises), with maybe a second,
+// inharmonic partial (ratio2 times its pitch: metal, glass), and a burst of noise, each with its own decay.
+// Times are seconds to fall to 1/e. square: the tone is a square wave (8-bit), not a sine.
 struct Recipe {
     float base_hz, sweep_hz, sweep_s;   // the tone's pitch
     float tone_s, tone_level;           // the tone's decay and level
     float noise_s, noise_level;         // the noise's decay and level
     float noise_hp;                     // the noise's high-pass: 0 (none) to nearly 1 (only the highest)
     float band_hz;                      // a band-pass on the noise (the clap); 0 for none
+    float ratio2, level2;               // the second partial; level2 0 for none
+    bool square;
 };
 
 constexpr Recipe kRecipes[kDrumKits][kSoundCount] = {
-    {   // ELECTRO
-        // base   sweep  sweep_s  tone_s  tone   noise_s noise  hp     band
-        {48.0f, 160.0f, 0.035f, 0.32f, 1.00f, 0.004f, 0.25f, 0.0f, 0.0f},        // kick
-        {185.0f, 60.0f, 0.020f, 0.07f, 0.45f, 0.120f, 0.60f, 0.5f, 0.0f},        // snare
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.110f, 0.90f, 0.0f, 1150.0f},        // clap
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.030f, 0.40f, 0.85f, 0.0f},         // closed hat
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.280f, 0.32f, 0.85f, 0.0f},         // open hat
-        {95.0f, 60.0f, 0.050f, 0.28f, 0.80f, 0.010f, 0.10f, 0.0f, 0.0f},        // low tom
-        {150.0f, 80.0f, 0.050f, 0.22f, 0.75f, 0.010f, 0.10f, 0.0f, 0.0f},       // high tom
-        {480.0f, 120.0f, 0.004f, 0.022f, 0.80f, 0.006f, 0.45f, 0.7f, 0.0f},    // rimshot
+    {   // BATTERIE: an electronic kit
+        // base   sweep  sweep_s  tone_s  tone   noise_s noise  hp     band     ratio2 level2 square
+        {48.0f, 160.0f, 0.035f, 0.32f, 1.00f, 0.004f, 0.25f, 0.0f, 0.0f, 0.0f, 0.0f, false},        // kick
+        {185.0f, 60.0f, 0.020f, 0.07f, 0.45f, 0.120f, 0.60f, 0.5f, 0.0f, 0.0f, 0.0f, false},        // snare
+        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.110f, 0.90f, 0.0f, 1150.0f, 0.0f, 0.0f, false},        // clap
+        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.030f, 0.40f, 0.85f, 0.0f, 0.0f, 0.0f, false},         // closed hat
+        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.280f, 0.32f, 0.85f, 0.0f, 0.0f, 0.0f, false},         // open hat
+        {95.0f, 60.0f, 0.050f, 0.28f, 0.80f, 0.010f, 0.10f, 0.0f, 0.0f, 0.0f, 0.0f, false},        // low tom
+        {150.0f, 80.0f, 0.050f, 0.22f, 0.75f, 0.010f, 0.10f, 0.0f, 0.0f, 0.0f, 0.0f, false},       // high tom
+        {480.0f, 120.0f, 0.004f, 0.022f, 0.44f, 0.006f, 0.45f, 0.7f, 0.0f, 3.48f, 1.09f, false},   // rimshot
     },
-    {   // 808: a long, booming kick, a snappy snare, thin hats, toms that sing, a clave
-        {44.0f, 90.0f, 0.060f, 0.90f, 1.00f, 0.002f, 0.10f, 0.0f, 0.0f},
-        {210.0f, 40.0f, 0.015f, 0.10f, 0.40f, 0.180f, 0.55f, 0.65f, 0.0f},
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.160f, 0.85f, 0.0f, 950.0f},
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.020f, 0.45f, 0.93f, 0.0f},
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.400f, 0.35f, 0.93f, 0.0f},
-        {80.0f, 30.0f, 0.080f, 0.55f, 0.85f, 0.000f, 0.00f, 0.0f, 0.0f},
-        {130.0f, 40.0f, 0.080f, 0.45f, 0.80f, 0.000f, 0.00f, 0.0f, 0.0f},
-        {2500.0f, 0.0f, 0.001f, 0.030f, 0.60f, 0.000f, 0.00f, 0.0f, 0.0f},
+    {   // LASER: every hit a zap, a "piou", a rising chirp
+        {50.0f, 1800.0f, 0.06f, 0.35f, 0.90f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false},
+        {250.0f, 3000.0f, 0.04f, 0.15f, 0.55f, 0.06f, 0.25f, 0.6f, 0.0f, 0.0f, 0.0f, false},
+        {400.0f, -350.0f, 0.05f, 0.18f, 0.60f, 0.0f, 0.0f, 0.0f, 0.0f, 1.5f, 0.4f, false},
+        {3000.0f, 7000.0f, 0.008f, 0.04f, 0.35f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false},
+        {1200.0f, 6000.0f, 0.15f, 0.35f, 0.40f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false},
+        {110.0f, 1000.0f, 0.12f, 0.40f, 0.70f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false},
+        {220.0f, 1600.0f, 0.10f, 0.30f, 0.65f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false},
+        {2400.0f, -2000.0f, 0.03f, 0.10f, 0.50f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false},
     },
-    {   // JOUETS: small, high and short, like toy drums
-        {150.0f, 300.0f, 0.015f, 0.08f, 0.90f, 0.003f, 0.20f, 0.0f, 0.0f},
-        {520.0f, 150.0f, 0.010f, 0.04f, 0.50f, 0.050f, 0.50f, 0.6f, 0.0f},
-        {0.0f, 0.0f, 0.005f, 0.00f, 0.00f, 0.050f, 0.80f, 0.0f, 2600.0f},
-        {0.0f, 0.0f, 0.005f, 0.00f, 0.00f, 0.015f, 0.35f, 0.9f, 0.0f},
-        {0.0f, 0.0f, 0.005f, 0.00f, 0.00f, 0.120f, 0.30f, 0.9f, 0.0f},
-        {330.0f, 200.0f, 0.020f, 0.10f, 0.80f, 0.000f, 0.00f, 0.0f, 0.0f},
-        {500.0f, 250.0f, 0.020f, 0.08f, 0.75f, 0.000f, 0.00f, 0.0f, 0.0f},
-        {1200.0f, 300.0f, 0.002f, 0.015f, 0.80f, 0.003f, 0.40f, 0.7f, 0.0f},
+    {   // BIP: an old video game's, in square waves and crunchy noise
+        {60.0f, 240.0f, 0.03f, 0.18f, 0.45f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, true},
+        {220.0f, 110.0f, 0.02f, 0.05f, 0.30f, 0.09f, 0.55f, 0.0f, 0.0f, 0.0f, 0.0f, true},
+        {660.0f, 0.0f, 0.01f, 0.07f, 0.25f, 0.05f, 0.40f, 0.3f, 0.0f, 1.5f, 0.8f, true},
+        {0.0f, 0.0f, 0.01f, 0.00f, 0.00f, 0.02f, 0.45f, 0.95f, 0.0f, 0.0f, 0.0f, false},
+        {0.0f, 0.0f, 0.01f, 0.00f, 0.00f, 0.15f, 0.40f, 0.95f, 0.0f, 0.0f, 0.0f, false},
+        {131.0f, 60.0f, 0.06f, 0.20f, 0.40f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, true},
+        {196.0f, 90.0f, 0.06f, 0.16f, 0.40f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, true},
+        {1046.0f, 0.0f, 0.01f, 0.04f, 0.30f, 0.0f, 0.0f, 0.0f, 0.0f, 2.0f, 0.6f, true},
     },
-    {   // BOITE: a cardboard box and pans on the kitchen table, dull and woody
-        {70.0f, 60.0f, 0.020f, 0.12f, 1.00f, 0.020f, 0.30f, 0.0f, 600.0f},
-        {240.0f, 30.0f, 0.010f, 0.05f, 0.50f, 0.070f, 0.70f, 0.0f, 1800.0f},
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.060f, 0.90f, 0.0f, 700.0f},
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.025f, 0.45f, 0.5f, 4000.0f},
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.180f, 0.35f, 0.5f, 3500.0f},
-        {140.0f, 20.0f, 0.030f, 0.15f, 0.80f, 0.010f, 0.20f, 0.0f, 500.0f},
-        {210.0f, 30.0f, 0.030f, 0.12f, 0.75f, 0.010f, 0.20f, 0.0f, 800.0f},
-        {800.0f, 50.0f, 0.004f, 0.030f, 0.80f, 0.005f, 0.30f, 0.0f, 0.0f},
+    {   // CUISINE: pots, pans, lids and glasses: ringing metal
+        {90.0f, 40.0f, 0.02f, 0.20f, 0.70f, 0.01f, 0.30f, 0.0f, 0.0f, 2.76f, 0.5f, false},
+        {330.0f, 0.0f, 0.01f, 0.35f, 0.35f, 0.05f, 0.40f, 0.5f, 0.0f, 2.32f, 0.5f, false},
+        {1250.0f, 0.0f, 0.01f, 0.70f, 0.30f, 0.01f, 0.20f, 0.6f, 0.0f, 2.76f, 0.35f, false},
+        {3150.0f, 0.0f, 0.01f, 0.05f, 0.25f, 0.02f, 0.25f, 0.8f, 0.0f, 1.41f, 0.6f, false},
+        {2350.0f, 0.0f, 0.01f, 1.20f, 0.30f, 0.30f, 0.15f, 0.8f, 0.0f, 1.53f, 0.6f, false},
+        {175.0f, 15.0f, 0.03f, 0.50f, 0.55f, 0.01f, 0.20f, 0.0f, 0.0f, 2.01f, 0.5f, false},
+        {440.0f, 20.0f, 0.02f, 0.45f, 0.45f, 0.01f, 0.20f, 0.0f, 0.0f, 2.76f, 0.5f, false},
+        {1900.0f, 0.0f, 0.005f, 0.60f, 0.35f, 0.0f, 0.0f, 0.0f, 0.0f, 2.92f, 0.4f, false},
     },
 };
 
@@ -153,14 +156,12 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
 
         // The tone.
         if (amp_ > 1e-5f) {
-            float tone;
-            if (sound_ == kRim && playing_kit_ != 1) {   // the rim's two modes, a knock and a crack (808: a clave)
-                phase2_ = wrap(phase2_ + 1670.0f * ratio_ * inv_rate);
-                tone = 0.55f * sin_turns(phase_) + 0.6f * sin_turns(phase2_);
-            } else {
-                tone = sin_turns(phase_);
+            float tone = r.square ? (phase_ < 0.5f ? 0.6f : -0.6f) : sin_turns(phase_);
+            if (r.level2 > 0.0f) {         // a second partial (the rim's crack, metal's ring), following the first
+                phase2_ = wrap(phase2_ + (base_hz + pitch_) * r.ratio2 * inv_rate);
+                tone += r.level2 * (r.square ? (phase2_ < 0.5f ? 0.6f : -0.6f) : sin_turns(phase2_));
             }
-            phase_ = wrap(phase_ + (base_hz + pitch_) * inv_rate);
+            phase_ = wrap(phase_ + (base_hz + pitch_ < 0.0f ? -(base_hz + pitch_) : base_hz + pitch_) * inv_rate);
             pitch_ *= sweep_keep;
             s += tone * amp_;
             amp_ *= tone_keep;
@@ -183,7 +184,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
             s += n * noise_amp_;
             noise_amp_ *= noise_keep;
         }
-        if (sound_ == kClap && age_ < uint32_t(float(kClapGap) * shorter) * (kClapBursts - 1) && (age_ + 1) % uint32_t(float(kClapGap) * shorter) == 0)
+        if (sound_ == kClap && r.band_hz > 0.0f && age_ < uint32_t(float(kClapGap) * shorter) * (kClapBursts - 1) && (age_ + 1) % uint32_t(float(kClapGap) * shorter) == 0)
             noise_amp_ = r.noise_level * velocity_;   // the next burst
 
         if (lp_g_ > 0.0f) {

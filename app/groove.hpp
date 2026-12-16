@@ -61,8 +61,8 @@ constexpr int kSwingMin = 50, kSwingMax = 75;   // percent: 50 straight, 66 the 
 //     the other upwards, from slow to fast; a single note becomes a three-note chord to play so.
 enum Param : int { kPitch, kLength, kFilter, kVelocity, kEcho, kReverb, kFx1, kFx2, kParamCount };
 constexpr int kOldParams = 6;              // songs kept before version 9 had no FX
-constexpr int kParamMin[kParamCount] = {-12, 1, 0, 0, 0, 0, 0, 0};   // velocity 0: silent
-constexpr int kParamMax[kParamCount] = {12, 10, 100, 10, kEchoMax, kEchoMax, 10, 10};
+constexpr int kParamMin[kParamCount] = {-24, 1, 0, 0, 0, 0, 0, 0};   // velocity 0: silent
+constexpr int kParamMax[kParamCount] = {24, 10, 100, 10, kEchoMax, kEchoMax, 10, 10};
 constexpr int kParamStart[kTrackCount][kParamCount] = {
     {0, 5, 100, 10, 0, 0, 0, 0}, {0, 3, 40, 10, 0, 0, 0, 0}, {0, 5, 100, 10, 0, 0, 0, 0},
     {0, 8, 55, 8, 2, 5, 0, 0}, {0, 2, 70, 9, 2, 3, 0, 0},     // pad (length in steps), piano
@@ -109,7 +109,7 @@ constexpr int kScales[kScaleCount][8] = {
 // The key as semitones from C: DO to FA# up, SOL to SI down (so the notes stay near where they were).
 constexpr int key_shift(int key) { return key <= 6 ? key : key - 12; }
 // Each track's instruments, in the order OK goes through them (the voices have one: OK is CHOP / MELODY there).
-enum DrumKit : int { kKitElectro, kKit808, kKitToys, kKitBox, kKitCount };
+enum DrumKit : int { kKitElectro, kKitLaser, kKitBip, kKitKitchen, kKitCount };
 enum BassModel : int { kBassSynth, kBassAcid, kBassSoft, kBassPluck, kBassModelCount };
 enum PadModel : int { kPadPad, kPadStrings, kPadOrgan, kPadChoir, kPadFlute, kPadModelCount };
 enum PianoModel : int { kPianoRhodes, kPianoBells, kPianoFlute, kPianoClarinet, kPianoOboe, kPianoSax, kPianoModelCount };

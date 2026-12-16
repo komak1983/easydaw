@@ -18,12 +18,16 @@ En haut, à côté du tempo, une petite image dit quelle piste est choisie : un 
 (basse), un nuage (nappe), un clavier (piano), un micro (les voix). On les retrouve dans la vue d'ensemble (HOME),
 avec le numéro du pad TRK, et les pages de réglages (F7) ont chacune la sienne.
 
-**OK change l'instrument de la piste** (son nom s'affiche en haut à droite) : il vaut pour toute la piste du
-morceau (pas pas à pas) et il est gardé avec le morceau.
+**FUNC + un pad TRK** ouvre **l'écran de la piste** : tout ce qui appartient à cette piste est là, sur un seul
+écran. En haut, les 4 réglages de son son (boutons **A B C D**, appuyer : comme au début). En bas, ses
+instruments : **un pad du bas en choisit un** (pad 1 = le premier…), et on l'entend tout de suite. Pour une voix :
+pad 1 DÉCOUPE, pad 2 MÉLODIE, et **CLR deux fois** efface son enregistrement (FUNC + REC en refait un). Un autre pad
+TRK passe à l'écran de cette piste ; FUNC + le même pad TRK, ou HOME, revient. L'instrument vaut pour toute la piste
+du morceau (pas pas à pas) et il est gardé avec le morceau.
 
-| Piste | Instruments (OK) |
+| Piste | Instruments (écran de la piste) |
 |---|---|
-| **BATTERIE** | BATTERIE (électro), 808 (grosse caisse longue qui gronde), JOUETS (petite batterie aiguë), BOITE (carton et casseroles) |
+| **BATTERIE** | BATTERIE (électro), LASER (des « piou » et des zaps), BIP (un vieux jeu vidéo), CUISINE (casseroles, couvercles, verres) |
 | **BASSE** | BASSE, ACIDE (qui couine), DOUCE (ronde), CONTRE (pincée, comme une contrebasse) |
 | **NAPPE** | NAPPE, CORDES, ORGUE, CHOEUR, FLUTE |
 | **PIANO** | PIANO (Rhodes), CLOCHES (boîte à musique), FLUTE, CLARINET (clarinette), HAUTBOIS, SAXO |
@@ -68,7 +72,7 @@ le piano et chaque voix. Quand on tourne un bouton, sa valeur s'affiche en bas d
 
 | Bouton | Seul | Avec **FUNC** (F1 maintenu) |
 |---|---|---|
-| **A** | HAUTEUR : une octave plus grave ou plus aiguë | FORCE : de 0 (muet) à 10 (fort) |
+| **A** | HAUTEUR : jusqu'à deux octaves plus grave ou plus aiguë | FORCE : de 0 (muet) à 10 (fort) |
 | **B** | ECHO : calé sur le tempo, il rebondit de gauche à droite | REVERB |
 | **C** | DUREE : combien de temps le son résonne, ou la note est tenue | effet 1 de la piste |
 | **D** | FILTRE : 100 ouvert et brillant, 0 sourd | effet 2 de la piste |
@@ -108,7 +112,7 @@ repart d'un réglage simple.
 |---|---|
 | **FUNC + REC** (batterie), puis un pad | l'enregistrement démarre dès qu'on touche le pad : faire le son tout de suite, ça s'arrête tout seul quand c'est fini (2,5 secondes au plus). Le silence est coupé, le volume remis à niveau, et le nouveau son se joue. **FUNC + REC, CLR, puis un pad** lui rend son son d'origine |
 | **FUNC + REC** (sur une voix) | l'enregistrement démarre tout de suite : parler, chanter, taper sur quelque chose. 6 secondes au plus ; ça s'arrête tout seul après 1,5 seconde de silence |
-| **OK** (voix) | passe de DÉCOUPE à MÉLODIE et inversement (les autres pistes : l'instrument suivant) |
+| **OK** (voix) | passe de DÉCOUPE à MÉLODIE et inversement (aussi sur l'écran de la piste) |
 
 Le micro de la machine ne marche qu'avec un casque branché : c'est le système Enaga qui le coupe sans casque (comme
 la SmplTrek d'origine, contre le larsen), l'app ne peut pas le changer. Sans casque, l'app écoute un micro branché
@@ -135,7 +139,7 @@ versions d'avant : rien n'est perdu. En rallumant, on retrouve le dernier morcea
 
 ### Les réglages (F7)
 
-**F7** ouvre quatre pages ; **◀ ▶** passent de l'une à l'autre, F7 revient à la piste. Les boutons **A B C D** règlent
+**F7** ouvre les réglages de tout le morceau, en trois pages ; **◀ ▶** passent de l'une à l'autre, F7 revient à la piste. Les boutons **A B C D** règlent
 les 4 lignes de la page ; **appuyer** sur un bouton remet sa ligne comme au début.
 
 | Page | A | B | C | D |
@@ -143,7 +147,6 @@ les 4 lignes de la page ; **appuyer** sur un bouton remet sa ligne comme au déb
 | **MORCEAU** | TEMPO | SWING | VOLUME (0 : muet) | ECHO : son temps, en doubles croches (3 au début) |
 | **EFFETS** (sur toute la musique) | FILTRE : à gauche tout sourd, à droite tout fin | TRITURE : son écrasé, sale | BEGAIE : un petit bout répété (plus c'est fort, plus c'est court) | DUB : toute la musique dans l'écho, qui se répète longtemps |
 | **GAMME** | GAMME : PENTA MI (au début), PENTA MA, MAJEUR, MINEUR, BLUES, DORIEN, JAPON | NOTE : la tonalité, de DO à SI | | |
-| **SON** de la piste choisie (un pad du haut change de piste) | voir plus bas | | | |
 
 La **GAMME** vaut pour la basse, la nappe, le piano et les voix en MÉLODIE : les 8 pads jouent les 8 notes de la
 gamme choisie, à partir de la NOTE choisie. Les notes déjà écrites suivent : elles gardent leur place dans la gamme.
@@ -153,12 +156,13 @@ Les **EFFETS et la GAMME s'enregistrent par pas** comme le reste (changer de NOT
 d'accord) : REC pendant la lecture, puis tourner. Un petit carré à droite
 d'une ligne montre qu'elle a des mouvements ; tourner sans REC les efface.
 
-Les réglages **SON** de chaque piste (5 : comme au début) :
+Les réglages du son de chaque piste, sur l'écran de la piste (FUNC + TRK ; 5 : comme au début). Ceux qui ne
+font que façonner un effet de la piste sont en gris tant que cet effet est à 0 :
 
 | Piste | A | B | C | D |
 |---|---|---|---|---|
 | Batterie | TON (tout le kit) | LONGUEUR | SALETE (le grain du CRUNCH) | FONDU (ROULE qui baisse, ou monte au-dessus de 7) |
-| Basse | TON | GLISSE (le glissé entre notes) | DUR (la force du GRAS) | WAH (la longueur du coup de filtre) |
+| Basse | TON | GLISSE (le glissé entre notes) | CLAQUE (combien le filtre s'ouvre à chaque note : 0 rond, 10 « wouap ») | BALAYE (la longueur de ce coup de filtre) |
 | Nappe | ATTAQUE | RELACHE | VITESSE (de la VAGUE) | SENS (de l'ARPEGE : sous 5, vers le bas) |
 | Piano | BRILLANT | RELACHE | VITESSE (du TREMOLO) | SENS (de l'ARPEGE) |
 | VOIX 1 et 2 | ATTAQUE | DOUCEUR | TAILLE (des grains) | HAUTEUR (combien le NUAGE fausse) |

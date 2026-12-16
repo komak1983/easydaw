@@ -24,7 +24,7 @@ constexpr int kDrumKits = 4;
 class DrumVoice {
 public:
     void set_sound(Sound sound) { sound_ = sound; }
-    // The kit its synthesized sound comes from (0 ELECTRO, 1 808, 2 JOUETS, 3 BOITE; kDrumKits of them).
+    // The kit its synthesized sound comes from (0 BATTERIE, 1 LASER, 2 BIP, 3 CUISINE; kDrumKits of them).
     void set_kit(int kit) { kit_ = kit >= 0 && kit < kDrumKits ? kit : 0; }
     // A recorded sound to play instead of the synthesized one, while *length is above 0 (the main context sets it
     // to 0 before changing the frames, and back after).

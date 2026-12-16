@@ -163,7 +163,7 @@ int main() {
         const Buffer low = channel(run(a, 1.0), 0), high = channel(run(b, 1.0), 0);
         t.above("an octave up is higher", frequency(slice(high, 4000, 9000)), 1.8 * frequency(slice(low, 4000, 9000)));
         b.set_param(kDrums, kTomLow, kPitch, 40);
-        t.check("the pitch is kept within an octave", b.param(kDrums, kTomLow, kPitch) == 12);
+        t.check("the pitch is kept within two octaves", b.param(kDrums, kTomLow, kPitch) == 24);
     }
 
     // The echo repeats a hit a dotted eighth later (0.375 s at 120 BPM).
@@ -940,6 +940,20 @@ int main() {
             std::snprintf(what, sizeof what, "the %s stops once let go", names[m]);
             t.below(what, rms(channel(run(g, 0.2), 0)), 1e-4);
         }
+        {   // CLAQUE: the filter opens far at each note, or not at all: a brighter start (its slope, steeper)
+            double edge[2] = {};
+            for (int i = 0; i < 2; i++) {
+                Groove g;
+                g.init();
+                for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+                for (int r = 0; r < kRows; r++) g.set_param(kBass, r, kEcho, 0), g.set_param(kBass, r, kReverb, 0);
+                g.set_sound(kBass, 2, i == 0 ? 0 : 10);
+                g.hit(kBass, 5, 110);
+                const Buffer b = channel(run(g, 0.1), 0);
+                for (size_t k = 1; k < b.size(); k++) edge[i] += (b[k] - b[k - 1]) * (b[k] - b[k - 1]);
+            }
+            t.check("CLAQUE makes the bass brighter", edge[1] > 4.0 * edge[0]);
+        }
         double level[kKitCount] = {};
         for (int k = 0; k < kKitCount; k++) {
             Groove g;
@@ -957,12 +971,12 @@ int main() {
         Song song;
         Groove a;
         a.set_instrument(kPiano, kPianoSax);
-        a.set_instrument(kDrums, kKitToys);
+        a.set_instrument(kDrums, kKitBip);
         a.set_instrument(kVoice, 3);                    // a voice has only one
         a.save_to(song, 100);
         Groove b;
         t.check("the instruments are kept", b.load_from(song, nullptr) && b.instrument(kPiano) == kPianoSax &&
-                                                b.instrument(kDrums) == kKitToys && b.instrument(kVoice) == 0);
+                                                b.instrument(kDrums) == kKitBip && b.instrument(kVoice) == 0);
     }
 
     return t.finish();

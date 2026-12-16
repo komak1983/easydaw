@@ -62,7 +62,7 @@ void BassVoice::render_add(float *out, uint32_t frames) {
     const float sustain = m.sustain;
     const float decay_keep = keep(m.decay), release_keep = keep(0.05f), filter_keep = keep(clamp(sweep_s_, 0.02f, 2.0f));
     const float k = 2.0f - 2.0f * clamp(m.resonance + 0.5f * clamp(wah_, 0.0f, 1.0f), 0.0f, 0.98f);
-    const float sweep = m.sweep + 2.5f * wah_, drive = 1.0f + 8.0f * drive_ * hard_, makeup = 1.0f / (1.0f + 1.5f * drive_);
+    const float sweep = (m.sweep + 2.5f * wah_) * snap_ * snap_, drive = 1.0f + 8.0f * drive_, makeup = 1.0f / (1.0f + 1.5f * drive_);
     const float glide = 1.0f - keep(clamp(glide_s_, 0.002f, 1.0f));   // 45 ms as made, to get most of the way
     for (uint32_t i = 0; i < frames; i++) {
         // Level.

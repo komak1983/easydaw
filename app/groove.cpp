@@ -784,7 +784,7 @@ void Groove::render_bass(float *mono, uint32_t n) {
     bass_.set_drive(float(value(kBass, 0, kFx1, bass_step_)) * 0.1f);
     bass_.set_shape(0.045f * enaga::dsp::exp2(float(sound_[kBass][1] - 5) * 0.6f),     // GLISSE
                     0.16f * enaga::dsp::exp2(float(5 - sound_[kBass][3]) * 0.4f),      // WAH: the sweep's length
-                    0.2f + 0.16f * float(sound_[kBass][2]));                            // DUR
+                    float(sound_[kBass][2]) * 0.2f);                                    // CLAQUE
     bass_.set_wah(float(value(kBass, 0, kFx2, bass_step_)) * 0.1f);
     uint32_t done = 0;
     if (bass_gate_left_ >= 0 && uint32_t(bass_gate_left_) < n) {

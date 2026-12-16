@@ -785,6 +785,26 @@ int main() {
         t.near("near the slice's pitch", frequency(slice(g, 4800, 14400)), 330.0, 25.0);
     }
 
+    // GRAVE and AIGU: a kick louder with GRAVE up, a hi-hat softer with AIGU down.
+    {
+        enaga::clock::stop();
+        Groove flat, eq;
+        for (Groove *g : {&flat, &eq}) g->init();
+        eq.set_mix(kDrums, kMixLow, 12);
+        for (Groove *g : {&flat, &eq}) g->hit(kDrums, kKick, 127);
+        const double f = rms(slice(channel(run(flat, 0.3), 0), 0, 9600)), e = rms(slice(channel(run(eq, 0.3), 0), 0, 9600));
+        t.above("GRAVE +12: the kick louder", e / f, 1.6);
+        Groove dull;
+        dull.init();
+        dull.set_mix(kDrums, kMixHigh, -12);
+        Groove bright;
+        bright.init();
+        for (Groove *g : {&dull, &bright}) g->hit(kDrums, kHatClosed, 127);
+        const double d = rms(slice(channel(run(dull, 0.2), 0), 0, 4800)), b = rms(slice(channel(run(bright, 0.2), 0), 0, 4800));
+        t.below("AIGU -12: the hi-hat softer", d / b, 0.6);
+        t.check("GRAVE stays within 12 dB", (eq.set_mix(kDrums, kMixLow, 40), eq.mix(kDrums, kMixLow) == 12));
+    }
+
     // The metronome: the song empty, a soft tick on each beat; none once there is a note.
     {
         enaga::clock::stop();
@@ -958,14 +978,27 @@ int main() {
             int tempo = 0;
             q.load_from(kept, &tempo);
             t.check("the octave is kept with the song", q.octave(kPiano) == 2);
-            kept.version = 14;                        // a version 14 song: its amounts went 0 to 10
-            kept.params[kPad][0][kFx1] = 5;
-            kept.movements[kPad][0][kEcho][3] = 10;
+            static SongV15 old;                       // a version 14 song: its amounts went 0 to 10
+            old = SongV15{};
+            old.magic = kSongMagic;
+            old.version = 14;
+            for (int tr = 0; tr < kTrackCount; tr++)
+                for (int r = 0; r < kRows; r++)
+                    for (int q = 0; q < kParamCount; q++) {
+                        old.params[tr][r][q] = int8_t(kParamStartV14[tr][q]);
+                        for (int st = 0; st < kMaxSteps; st++) old.movements[tr][r][q][st] = int8_t(kNoMovement);
+                    }
+            old.params[kPad][0][kFx1] = 5;
+            old.movements[kPad][0][kEcho][3] = 10;
+            old.octaves[kPiano] = 1;
+            old.tempo = 100;
+            static Song now;
             Groove u;
             u.init();
-            t.check("a version 14 song is read", upgrade_v14(kept) && u.load_from(kept, &tempo));
+            t.check("a version 14 song is read", upgrade(old, now) && u.load_from(now, &tempo));
             t.check("its amounts now 0 to 32", u.param(kPad, 0, kFx1) == 16 && u.movement(kPad, 0, kEcho, 3) == 32 &&
-                                                u.param(kPad, 0, kVelocity) == 32);
+                                                u.param(kPad, 0, kVelocity) == 26 && u.octave(kPiano) == 1 &&
+                                                u.mix(kPad, kMixLow) == 0);
         }
 
         static SongV11 v11;

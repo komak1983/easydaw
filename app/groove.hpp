@@ -156,13 +156,41 @@ struct Song {
     int8_t track_volume[kTrackCount], track_pan[kTrackCount];
     int8_t volume_movements[kTrackCount][kMaxSteps], pan_movements[kTrackCount][kMaxSteps];
     int8_t octaves[kTrackCount];                   // each track's octave (the black buttons), 0 as made
+    int8_t track_eq[2][kTrackCount];               // GRAVE and AIGU (dB), 0 flat
+    int8_t eq_movements[2][kTrackCount][kMaxSteps];
     uint8_t spare[48];                             // zeros: room for what comes next without a new version
+};
+// Version 14 and 15: no GRAVE or AIGU (15: the same as 14, its amounts 0 to 32).
+struct SongV15 {
+    uint32_t magic, version;
+    uint16_t rows[kTrackCount][kRows][kBars];
+    int8_t params[kTrackCount][kRows][kParamCount];
+    int8_t movements[kTrackCount][kRows][kParamCount][kMaxSteps];
+    uint8_t swing, tempo, voice_mode;
+    uint8_t lengths[kTrackCount][kRows];
+    uint8_t steps_per_bar[kTrackCount][kRows];
+    uint8_t voice_modes[kVoiceTracks - 1];
+    int8_t sounds[kTrackCount][kSoundSettings];
+    int8_t master[kMasterCount];
+    int8_t master_movements[kMasterCount][kMaxSteps];
+    uint8_t volume, echo_time;
+    uint8_t instruments[kTrackCount];
+    uint8_t mutes;
+    int8_t track_volume[kTrackCount], track_pan[kTrackCount];
+    int8_t volume_movements[kTrackCount][kMaxSteps], pan_movements[kTrackCount][kMaxSteps];
+    int8_t octaves[kTrackCount];
+    uint8_t spare[48];
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 15;   // 15: amounts 0-32 (the layout is 14's)
+constexpr uint32_t kSongVersion = 16;   // 15: amounts 0-32; 16: GRAVE and AIGU
 // Each track's VOLUME (0-10, 8 as made) and PAN (-5 left to 5 right), on the song's steps as the global effects.
 constexpr int kTrackVolumeStart = 8, kTrackVolumeMax = 10, kPanMax = 5;
+// The base screen's knobs: VOLUME, PAN, GRAVE and AIGU (decibels of a low and a high shelf).
+enum Mix : int { kMixVolume, kMixPan, kMixLow, kMixHigh, kMixCount };
+constexpr int kEqMax = 12;
+constexpr int kMixMin[kMixCount] = {0, -kPanMax, -kEqMax, -kEqMax};
+constexpr int kMixMax[kMixCount] = {kTrackVolumeMax, kPanMax, kEqMax, kEqMax};
 
 // Version 13: no track volume or pan.
 struct SongV13 {
@@ -329,7 +357,7 @@ bool upgrade(const SongV12 &old, Song &song);
 bool upgrade(const SongV13 &old, Song &song);
 // An empty Song: no notes, every setting at its start, 100 BPM.
 void blank(Song &song, bool v14 = false);   // v14: its settings as they started before 15 (to upgrade)
-bool upgrade_v14(Song &song);               // a version 14 song (the same layout), now
+bool upgrade(const SongV15 &old, Song &song);   // a version 14 or 15 song
 
 class Groove {
 public:
@@ -438,6 +466,10 @@ public:
     // A track muted (FX + TRK): its steps and pads play nothing.
     bool muted(int track) const { return muted_[track]; }
     void set_muted(int track, bool on) { if (track >= 0 && track < kTrackCount) muted_[track] = on; }
+    // SOLO: only that track heard (-1: none). Not kept with the song.
+    int solo() const { return solo_; }
+    void set_solo(int track) { solo_ = track >= 0 && track < kTrackCount ? int8_t(track) : int8_t(-1); }
+    bool silent(int track) const { return muted_[track] || (solo_ >= 0 && solo_ != track); }   // muted or not the solo
     void set_instrument(int track, int i);
     int echo_time() const { return echo_time_; }
     void set_echo_time(int v) { echo_time_ = uint8_t(v < 1 ? 1 : v > 12 ? 12 : v); }
@@ -473,6 +505,14 @@ public:
     void clear_pan_movements(int t) { for (int s = 0; s < kMaxSteps; s++) pan_movement_[t][s] = int8_t(kNoMovement); }
     int track_volume_now(int t) const;
     int track_pan_now(int t) const;
+    // The track's mix (the knobs of the base screen), all four alike: the setting, the step's movement or the
+    // setting, the movements recorded on the song's steps.
+    int mix(int t, int w) const { return mix_setting(t, w)[0]; }
+    void set_mix(int t, int w, int v) { mix_setting(t, w)[0] = int8_t(v < kMixMin[w] ? kMixMin[w] : v > kMixMax[w] ? kMixMax[w] : v); }
+    int mix_now(int t, int w) const;
+    int mix_movement(int t, int w, int step) const { return mix_moves(t, w)[step]; }
+    void record_mix(int t, int w, int step, int v) { if (step >= 0 && step < kMaxSteps) mix_moves(t, w)[step] = int8_t(v); }
+    void clear_mix_movements(int t, int w) { for (int s = 0; s < kMaxSteps; s++) mix_moves(t, w)[s] = int8_t(kNoMovement); }
     // The processor's guard (main context, from Enaga's audio load): 0 all, 1 fewer notes and voices at once,
     // 2 fewer still and no FLOU. So the sound thins out instead of the app stopping.
     void set_lean(int level) { lean_ = uint8_t(level); }
@@ -542,6 +582,15 @@ private:
     volatile uint8_t lean_ = 0;
     volatile int8_t track_volume_[kTrackCount] = {}, track_pan_[kTrackCount] = {};   // set in the constructor
     volatile int8_t volume_movement_[kTrackCount][kMaxSteps] = {}, pan_movement_[kTrackCount][kMaxSteps] = {};
+    volatile int8_t eq_[2][kTrackCount] = {}, eq_movement_[2][kTrackCount][kMaxSteps] = {};
+    volatile int8_t *mix_setting(int t, int w) { return w == kMixVolume ? &track_volume_[t] : w == kMixPan ? &track_pan_[t] : &eq_[w - kMixLow][t]; }
+    const volatile int8_t *mix_setting(int t, int w) const { return const_cast<Groove *>(this)->mix_setting(t, w); }
+    volatile int8_t *mix_moves(int t, int w) { return w == kMixVolume ? volume_movement_[t] : w == kMixPan ? pan_movement_[t] : eq_movement_[w - kMixLow][t]; }
+    const volatile int8_t *mix_moves(int t, int w) const { return const_cast<Groove *>(this)->mix_moves(t, w); }
+    // GRAVE and AIGU: a low and a high shelf on each track's sound (on the drums, on each drum's).
+    struct Eq { float low = 0.0f, high = 0.0f; };
+    Eq eq_state_[kTrackCount][kSoundCount];
+    void equalize(int t, int sub, float *mono, uint32_t n);
     uint32_t loop_stops_heard_[kRows] = {};          // (audio context)
     float loop_waiting_[kRows] = {};                 // (audio context) a LOOPER pad's loop, waiting for the beat: its velocity   // pads let go (bass, pad, piano)
     volatile uint32_t skips_[kTrackCount][kRows] = {};
@@ -594,6 +643,7 @@ private:
     float click_phase_ = 0.0f, click_step_ = 0.0f;
     int pitch(int track, int row, int step) const { return value(track, row, kPitch, step) + 12 * octave_[track]; }
     volatile bool muted_[kTrackCount] = {};
+    volatile int8_t solo_ = -1;
     SliceVoice voices_[kVoiceTracks][kVoicePolyphony];
     int voice_row_[kVoiceTracks] = {};                // each voice's row played last, for its sends
     int8_t voice_of_row_[kVoiceTracks][kRows] = {};   // which of its players a row started last (BOUCLE's release)

@@ -35,6 +35,9 @@ void forget_slot(int slot, const char *const *names, int count);
 // bytes): true if copied; false if the file isn't there (the copy's own then deleted) or won't fit.
 const char *sound_file_name(int row);   // a drum's recorded sound: SON1.WAV to SON8.WAV
 bool copy_slot_file(int from, int to, const char *name, uint8_t *scratch, uint32_t max);
+// A new file for a song's export: <data folder>/EXPORT/M<song>_<n>.WAV, the first n (01-99) not taken; the folder
+// made. Its whole path into out, and the part under the card's ENAGA folder into shown. false if all are taken.
+bool export_path(int slot, char *out, uint32_t max, char *shown, uint32_t shown_max);
 // The song chosen last, kept in the data folder itself (0 if none).
 void save_last_slot(int slot);
 int load_last_slot();   // -1 if none was ever kept (the first time on this card)

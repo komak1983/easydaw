@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EasyDAW : la carte des touches</title>
+<meta name="claude:search" content="Schéma de la SmplTrek avec l'application EasyDAW : chaque touche, bouton rotatif et pad, avec son rôle en appui court, appui long et avec FUNC. Un code couleur montre ce qui est déjà fait, ce qui est prévu et les raccourcis encore libres. Plan de commandes d'une groovebox pour enfant.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1726);--ink:light-dark(#10223a,#e8eef6);--soft:light-dark(#5a6b80,#9fb0c4);--band:#4fb3e8;--done:#1f9d6b;--plan:#ff7a1a;--free:light-dark(#b9c4d2,#4b5d73);--line:light-dark(#dde5ee,#22344d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Outfit,system-ui,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(30px,5vw,46px)}h2{font-size:24px;margin:34px 0 10px}
+.band{background:var(--band);color:#10223a;padding:28px 16px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+.band p{max-width:70ch;margin:10px 0 0}
+.legend{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:16px;font-weight:600}
+.legend span{display:inline-flex;align-items:center;gap:8px}
+.dot{width:16px;height:16px;border-radius:4px;display:inline-block}
+.d{background:var(--done)}.p{background:var(--plan)}.f{border:2px dashed var(--free)}
+.stage{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px;align-items:start;padding:26px 0}
+@media(max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}}
+svg{width:100%;height:auto;display:block}
+.free-list{display:flex;flex-wrap:wrap;gap:8px}
+.free-list span{border:2px dashed var(--free);border-radius:8px;padding:4px 10px;font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{font-family:Outfit,system-ui,sans-serif;font-weight:500;color:var(--soft)}
+td:first-child{font-weight:600;white-space:nowrap}
+.t{display:inline-block;border-radius:6px;padding:1px 7px;margin:1px 0;font-size:14px}
+.t.d{background:color-mix(in srgb,var(--done) 18%,transparent);color:inherit}
+.t.p{background:color-mix(in srgb,var(--plan) 22%,transparent);color:inherit}
+.t.f{border:1.5px dashed var(--free);color:var(--soft)}
+.note{color:var(--soft);font-size:14px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--soft)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <h1>EasyDAW sur la SmplTrek : chaque touche, d'un coup d'œil</h1>
+  <p>Le plan validé : appui court pour le plus courant, appui long pour le deuxième, FUNC pour la page 2. <b>Pour revenir à l'écran de base, on rappuie sur la touche qui a ouvert le menu</b> (FX, crayon, menu, maison ; OK marche aussi sur TOUTES LES PISTES). La couleur de chaque touche sur le dessin suit sa fonction principale.</p>
+  <div class="legend"><span><i class="dot d"></i>déjà sur la machine</span><span><i class="dot p"></i>prévu, en cours de codage</span><span><i class="dot f"></i>libre, pour une future fonction</span></div>
+</div></header>
+
+<main class="wrap">
+  <section class="stage">
+    <svg id="panel" viewBox="0 0 310 365" role="img" aria-label="Dessin de la SmplTrek avec le rôle de chaque commande"></svg>
+    <div>
+      <h2 style="margin-top:0">Raccourcis encore libres</h2>
+      <p class="note">À prendre pour les fonctions à venir (notes fantômes, export, etc.).</p>
+      <div class="free-list" id="free"></div>
+      <h2>Pas encore fait</h2>
+      <div class="free-list" id="todo"></div>
+    </div>
+  </section>
+
+  <h2>Touche par touche</h2>
+  <table class="stack"><thead><tr><th>Commande</th><th>Appui court</th><th>Appui long</th><th>Avec FUNC</th></tr></thead><tbody id="rows"></tbody></table>
+
+  <h2>Les boutons A à D selon l'écran</h2>
+  <table class="stack"><thead><tr><th>Écran</th><th>A</th><th>B</th><th>C</th><th>D</th><th>FUNC + A / B / C / D</th></tr></thead><tbody id="knobs"></tbody></table>
+  <p class="note">Tous les réglages de son vont de 0 (coupé) à 32 et s'enregistrent par pas avec REC. Tourner vite fait de grands pas. Appuyer sur un bouton le remet comme au début ; sur une voix, appuyer sur C fait ENVERS.</p>
+</main>
+
+<script>
+{
+// status: d done, p planned, f free
+const rows = [
+  ["F1 FUNC", [["tenu : la page 2 des boutons et des touches","d"],["tapé seul : montre ce que FUNC change ici","d"]], [], []],
+  ["F2 REC", [["enregistrer notes et boutons tournés","d"]], [["enregistrer un son au micro","d"]], [["son au micro (comme avant)","d"]]],
+  ["F3 (menu)", [["AIDE de l'écran affiché","d"]], [["MORCEAUX : les 16 cases","d"]], [["libre","f"]]],
+  ["F4 (maison)", [["SONS : les sons enregistrés","d"]], [["TOUTES LES PISTES : instruments, muet, solo","d"]], [["libre","f"]]],
+  ["F5 PLAY", [["lecture","d"]], [["libre","f"]], [["libre","f"]]],
+  ["F6 STOP", [["arrêt (et fin de l'export WAV)","d"]], [["libre","f"]], [["libre","f"]]],
+  ["F7 (FX)", [["réglages du MORCEAU : EFFETS, MORCEAU, GAMME","d"]], [["tenu + TRK : muet","d"]], [["libre","f"]]],
+  ["F8 (crayon)", [["réglages de la PISTE : EFFETS, SON","d"]], [["libre","f"]], [["libre","f"]]],
+  ["2 touches sous l'écran", [["mesure 1 à 4 ; dans un menu : page","d"]], [["libre","f"]], [["libre","f"]]],
+  ["Flèches ◀ ▶", [["piste d'avant / d'après","d"]], [], [["libre","f"]]],
+  ["Flèches ▲ ▼", [["son choisi (ligne)","d"]], [], [["pas par mesure (triolets…)","d"]]],
+  ["OK", [["écran de base : libre","f"],["voix : enregistrer ; morceaux : ouvrir","d"]], [["libre","f"]], [["refaire ; morceaux : copier ici","d"]]],
+  ["CLR", [["efface les notes du son ; 2 fois : de la piste","d"],["+ pad LOOPER : vide la boucle","d"]], [["libre","f"]], [["annuler","d"]]],
+  ["VALUE", [["tempo","d"]], [["appui : libre","f"]], [["swing","d"]]],
+  ["STEP 1 à 16", [["poser / ôter une note ; morceaux : choisir","d"]], [["libre","f"]], [["longueur de la piste (n pas)","d"]]],
+  ["Boutons noirs (octave)", [["octave de la piste, ±2","d"]], [], [["libre","f"]]],
+  ["Pads TRK 1 à 7", [["choisir la piste","d"],["TOUTES LES PISTES (maison long) : muet","d"]], [["ouvrir ses réglages","d"],["TOUTES LES PISTES : solo","d"]], [["ouvrir ses réglages","d"]]],
+  ["8 pads du bas", [["jouer (sensibles à la force)","d"],["LOOPER : tenir = enregistrer, taper = marche / arrêt","d"]], [], []],
+  ["MORCEAUX + REC", [["exporter le morceau en WAV sur la carte","d"]], [], []],
+];
+const knobs = [
+  ["Écran de base", ["VOLUME","PAN","GRAVE","AIGU"], "HAUTEUR, ECHO, DUREE, FILTRE", "d"],
+  ["F8 page EFFETS", ["HAUTEUR","ECHO","DUREE (LOOPER : TAILLE)","FILTRE"], "FORCE, REVERB (voix : FLOU), effet 1, effet 2", "d"],
+  ["F8 page SON", ["les 4 réglages du son de la piste","","",""], "flèches ▲ ▼ : l'instrument", "d"],
+  ["F7 EFFETS (page 1)", ["FILTRE","TRITURE","BEGAIE","DUB"], "libre", "d"],
+  ["F7 MORCEAU", ["TEMPO","SWING","VOLUME","ECHO (temps)"], "libre", "d"],
+  ["F7 GAMME", ["GAMME","NOTE","",""], "libre", "d"],
+];
+const free = ["FUNC + PLAY","STOP long","FUNC + STOP","PLAY long","FUNC + F3","FUNC + F4","FUNC + F7","F8 long","FUNC + F8","FUNC + ◀ ▶","OK sur l'écran de base","OK long","CLR long","VALUE appuyé","STEP long","FUNC + octave","Touches sous l'écran : appui long","Pads TRK 6-7 vides (pas de 8e piste)"];
+const todo = ["Notes fantômes façon STRATA (option)"];
+
+const tag = ([t,s]) => `<span class="t ${s}">${t}</span>`;
+const cell = a => a.length ? a.map(tag).join("<br>") : "";
+document.getElementById("rows").innerHTML = rows.map(([n,a,b,c]) => `<tr><td>${n}</td><td>${cell(a)}</td><td>${cell(b)}</td><td>${cell(c)}</td></tr>`).join("");
+document.getElementById("knobs").innerHTML = knobs.map(([n,k,f,s]) => `<tr><td>${n}</td>${k.map(x=>`<td>${x?tag([x,s]):""}</td>`).join("")}<td>${tag([f,f==="libre"?"f":s])}</td></tr>`).join("");
+document.getElementById("free").innerHTML = free.map(x=>`<span>${x}</span>`).join("");
+document.getElementById("todo").innerHTML = todo.map(x=>`<span style="border:0;background:color-mix(in srgb,var(--plan) 22%,transparent)">${x}</span>`).join("");
+
+// The panel: places from the SmplTrek's layout (centres), each control coloured by its main use.
+const C = {d:"#1f9d6b", p:"#ff7a1a", f:"none"};
+const T = -14, y = v => v + T;
+let s = `<rect x="4" y="4" width="302" height="357" rx="14" fill="#2a2e35"/>
+<rect x="118" y="${y(62)}" width="74" height="74" rx="3" fill="#0c0d10"/><text x="155" y="${y(102)}" fill="#7f8a99" font-size="7" text-anchor="middle">écran</text>`;
+const lab = (x, yy, t, size=5.2, fill="#e9eef5") => `<text x="${x}" y="${yy}" fill="${fill}" font-size="${size}" text-anchor="middle" font-family="Inter,sans-serif">${t}</text>`;
+const key = (x, yy, w, h, st, face, under, r=3) => {
+  const free = st === "f";
+  return `<rect x="${x-w/2}" y="${y(yy)-h/2}" width="${w}" height="${h}" rx="${r}" fill="${free?"#3a404a":C[st]}" ${free?'stroke="#9aa6b6" stroke-dasharray="2 1.5" stroke-width="0.8"':''}/>` +
+    lab(x, y(yy)+1.8, face, 5.4, "#fff") + (under ? lab(x, y(yy)+h/2+5.5, under, 4.4, "#c9d3df") : "");
+};
+const fk = [[98,174,"F1","FUNC","d"],[135,174,"F2","REC","d"],[172,174,"F3","aide","d"],[209,174,"F4","sons","d"],
+            [98,200,"F5","PLAY","d"],[135,200,"F6","STOP","d"],[172,200,"F7","morceau","d"],[209,200,"F8","piste","d"]];
+for (const [x,yy,f,u,st] of fk) s += key(x, yy, 30, 12, st, f, u);
+s += key(132,153,22,7,"d","◀","") + key(166,153,22,7,"d","▶","") + lab(149, y(163), "mesure / page", 4.4, "#c9d3df");
+for (const [x,yy,f] of [[50,169,"▲"],[31,187,"◀"],[69,187,"▶"],[50,205,"▼"]]) s += key(x, yy, 16, 13, "d", f, "");
+s += lab(50, y(190), "piste ◀▶", 4.2, "#c9d3df") + lab(50, y(218), "son ▲▼", 4.2, "#c9d3df");
+s += `<circle cx="248" cy="${y(192)}" r="10" fill="${C.d}"/>` + lab(248, y(194), "CLR", 5.4, "#fff") + lab(248, y(208), "effacer", 4.4, "#c9d3df");
+s += `<circle cx="278" cy="${y(178)}" r="10" fill="${C.d}"/>` + lab(278, y(180), "OK", 5.4, "#fff") + lab(278, y(194), "valider", 4.4, "#c9d3df");
+for (const [n,x,yy,u] of [["A",214,98,"VOLUME"],["B",245,98,"PAN"],["C",214,137,"GRAVE"],["D",245,137,"AIGU"]]) {
+  s += `<circle cx="${x}" cy="${y(yy)}" r="7" fill="${C.d}"/>` + lab(x, y(yy)+1.8, n, 5.6, "#fff") + lab(x, y(yy)+13, u, 4.6, "#bfeedd");
+}
+s += `<circle cx="286" cy="${y(139)}" r="8.5" fill="${C.d}"/>` + lab(286, y(141), "V", 5.6, "#fff") + lab(286, y(153), "TEMPO", 4.6, "#bfeedd");
+for (let i = 0; i < 16; i++) s += key(30 + 35.6*(i%8), i<8?231:262, 22, 22, "d", String(i+1), "", 4);
+s += lab(155, y(279), "STEP : les notes de la mesure", 4.6, "#c9d3df");
+s += key(17,299,12,15,"d","−","") + key(293,299,12,15,"d","+","") + lab(17, y(312), "octave", 4.2, "#c9d3df") + lab(293, y(312), "octave", 4.2, "#c9d3df");
+for (let i = 0; i < 15; i++) {
+  const up = i % 2 === 1, x = (up ? 46 : 28) + 35.6*(i>>1), yy = up ? 299 : 339;
+  s += key(x, yy, 26, 25, "d", up ? "TRK " + ((i>>1)+1) : "♪", "", 4);
+}
+s += lab(155, y(318), "TRK : la piste · tenu : ses réglages", 4.6, "#c9d3df");
+document.getElementById("panel").innerHTML = s;
+}
+</script>
+</body>
+</html>

@@ -86,6 +86,39 @@ bool copy_slot_file(int from, int to, const char *name, uint8_t *scratch, uint32
     return enaga::files::save(path, scratch, uint32_t(got)) >= 0;
 }
 
+bool export_path(int slot, char *out, uint32_t max, char *shown, uint32_t shown_max) {
+    char folder[ENAGA_FILE_PATH_MAX + 1];
+    uint32_t n = slot_folder(0, folder, sizeof folder);
+    const char *sub = "/EXPORT";
+    for (int i = 0; sub[i] && n + 1 < sizeof folder; i++) folder[n++] = sub[i];
+    folder[n] = 0;
+    enaga::files::make_folder(enaga::files::data_folder());
+    enaga::files::make_folder(folder);
+    for (int k = 1; k < 100; k++) {
+        char name[16] = "/M00_00.WAV";
+        name[2] = char('0' + (slot + 1) / 10);
+        name[3] = char('0' + (slot + 1) % 10);
+        name[5] = char('0' + k / 10);
+        name[6] = char('0' + k % 10);
+        uint32_t m = 0;
+        for (; m < n && m + 1 < max; m++) out[m] = folder[m];
+        for (int i = 0; name[i] && m + 1 < max; i++) out[m++] = name[i];
+        out[m] = 0;
+        enaga::files::Info info;
+        if (enaga::files::info(out, info) >= 0) continue;   // taken
+        // shown: from the data folder's own name on (EASYDAW/EXPORT/M01_01.WAV)
+        const char *data = enaga::files::data_folder();
+        uint32_t from = 0;
+        for (uint32_t i = 0; data && data[i]; i++)
+            if (data[i] == '/' && data[i + 1]) from = i + 1;
+        uint32_t j = 0;
+        for (uint32_t i = 0; out[from + i] && j + 1 < shown_max; i++) shown[j++] = out[from + i];
+        shown[j] = 0;
+        return true;
+    }
+    return false;
+}
+
 const char *sound_file_name(int row) {
     static char names[8][9];
     for (int i = 0; i < 9; i++) names[row][i] = SoundName(row).text[i];

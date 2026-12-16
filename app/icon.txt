@@ -1,0 +1,18 @@
+# EasyDAW's icon in the Enaga menu: 16 lines of 16 greys, 0 (black) to F (white), . for 0. A little groovebox:
+# a screen with a wave, and two rows of pads.
+................
+.FFFFFFFFFFFFFF.
+.F............F.
+.F.33FF333333.F.
+.F.3F33F3333F.F.
+.F.F3333F33F3.F.
+.F.333333FF33.F.
+.F............F.
+.F.AA.FF.66.CCF.
+.F.AA.FF.66.CCF.
+.F............F.
+.F.88.FF.AA.55F.
+.F.88.FF.AA.55F.
+.F............F.
+.FFFFFFFFFFFFFF.
+................

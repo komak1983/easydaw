@@ -1,0 +1,116 @@
+// The recorder and the trimming on a PC: python3 -B <sdk>/tools/host_test.py app recorder
+#include <enaga/testing.hpp>
+
+#include "../groove.hpp"
+#include "../recorder.hpp"
+
+using namespace enaga::testing;
+using namespace easydaw;
+
+namespace {
+
+// Feeds a mono signal to the recorder as audio() would, in blocks of 64 stereo frames.
+void feed(Recorder &r, const Buffer &mono) {
+    float block[2 * 64];
+    for (size_t at = 0; at < mono.size(); at += 64) {
+        const size_t n = mono.size() - at < 64 ? mono.size() - at : 64;
+        for (size_t i = 0; i < n; i++) block[2 * i] = block[2 * i + 1] = mono[at + i];
+        r.process(block, uint32_t(n));
+    }
+}
+
+}  // namespace
+
+int main() {
+    Checks t;
+    Recorder r;
+    r.init();
+
+    // Silence, then a 0.3 s tone, then silence: it waits, records the tone, and stops by itself.
+    Buffer in = silence(frames(0.5));
+    const Buffer tone = sine(440, frames(0.3), 0.3);
+    in.insert(in.end(), tone.begin(), tone.end());
+    const Buffer after = silence(frames(1.0));
+    in.insert(in.end(), after.begin(), after.end());
+
+    r.arm();
+    feed(r, silence(64));
+    t.check("armed: waits for a sound", r.state() == Recorder::kWaiting);
+    feed(r, in);
+    t.check("stops by itself after the sound", r.state() == Recorder::kDone);
+    t.near("records the tone and the quiet after it (frames)", double(r.length()), 480 + 14400 + 24000, 200);
+
+    // Trimming: the tone alone, a little either side, at a 0.9 peak.
+    std::vector<float> out(kRecordMaxFrames);
+    const uint32_t n = trim(r.data(), r.length(), out.data(), kRecordMaxFrames);
+    t.near("trimmed to the tone (frames)", double(n), 14400 + 96 + 1440, 300);
+    float peak_out = 0.0f;
+    for (uint32_t i = 0; i < n; i++) peak_out = std::max(peak_out, std::abs(out[i]));
+    t.near("at a 0.9 peak", peak_out, 0.9, 0.01);
+    t.check("starting and ending at silence", std::abs(out[0]) < 1e-3f && std::abs(out[n - 1]) < 1e-3f);
+    t.check("silence trims to nothing", trim(silence(1000).data(), 1000, out.data(), kRecordMaxFrames) == 0);
+
+    // Stop while waiting gives up; stop while recording ends it there.
+    r.arm();
+    feed(r, silence(640));
+    r.stop();
+    feed(r, silence(64));
+    t.check("stop while waiting: idle", r.state() == Recorder::kIdle);
+    r.arm();
+    feed(r, sine(300, frames(0.2), 0.5));
+    r.stop();
+    feed(r, silence(64));
+    t.check("stop while recording: done", r.state() == Recorder::kDone);
+    t.near("with what came so far (frames)", double(r.length()), 480 + frames(0.2), 200);
+
+    // At once (a pad touched): recording from the start, the quiet before the sound kept, ending after it.
+    r.arm(kRecordMaxFrames, 24000, true);
+    feed(r, silence(64));
+    t.check("at once: records straight away", r.state() == Recorder::kRecording);
+    feed(r, in);
+    t.check("at once: stops after the sound", r.state() == Recorder::kDone);
+    t.near("at once: from the touch (frames)", double(r.length()), 64 + 24000 + 14400 + 24000, 200);
+
+    // Armed again after a recording: until audio has seen it, not the last one's kDone (its sound must not come
+    // back as the new one).
+    t.check("the last recording is done", r.state() == Recorder::kDone && r.heard());
+    r.arm(kRecordMaxFrames, 24000, true);
+    t.check("armed again: not done, nothing heard yet", r.state() != Recorder::kDone && !r.heard());
+    feed(r, silence(64));
+    t.check("then recording afresh", r.state() == Recorder::kRecording && r.length() == 64);
+    r.cancel();
+    feed(r, silence(64));
+
+    // A long sound stops at the most.
+    r.arm();
+    feed(r, sine(200, frames(4.0), 0.5));
+    t.check("a long sound stops at 2.5 s", r.state() == Recorder::kDone && r.length() == kRecordMaxFrames);
+
+    // A recorded sound on a drum pad plays instead of the drum, at its pitch.
+    Groove g;
+    g.init();
+    const Buffer voice = sine(500, frames(0.4), 0.8);
+    for (size_t i = 0; i < voice.size(); i++) g.sample_frames(kKick)[i] = voice[i];
+    g.set_sample_length(kKick, uint32_t(voice.size()));
+    g.hit(kDrums, kKick, 127);
+    Buffer played = channel(render(frames(0.6), [&](float *l, float *rt, int k) {
+        g.render(nullptr, 0, l, rt, uint32_t(k));
+    }), 0);
+    t.near("the pad plays the recording (Hz)", frequency(slice(played, 1000, 15000)), 500, 3);
+    t.below("and stops at its end", peak(slice(played, frames(0.45), frames(0.6))), 1e-4);
+    g.set_param(kDrums, kKick, kPitch, 12);
+    g.hit(kDrums, kKick, 127);
+    played = channel(render(frames(0.3), [&](float *l, float *rt, int k) {
+        g.render(nullptr, 0, l, rt, uint32_t(k));
+    }), 0);
+    t.near("an octave up (Hz)", frequency(slice(played, 1000, 8000)), 1000, 6);
+    g.set_sample_length(kKick, 0);
+    g.set_param(kDrums, kKick, kPitch, 0);
+    g.hit(kDrums, kKick, 127);
+    played = channel(render(frames(0.3), [&](float *l, float *rt, int k) {
+        g.render(nullptr, 0, l, rt, uint32_t(k));
+    }), 0);
+    t.below("length 0: the drum again (a low kick)", frequency(slice(played, 2000, 12000)), 120);
+
+    return t.finish();
+}

@@ -1,0 +1,81 @@
+// The voice track's sound: a recording played in pieces. In CHOP mode each pad plays a slice of it (cut where the
+// sounds start); in MELODY mode each pad plays the whole of it at a note of the scale. Audio context, but for
+// find_slices (main context).
+#pragma once
+
+#include <cstdint>
+
+namespace easydaw {
+
+// A voice track's SON settings (F7), as the voice uses them.
+struct VoiceShape {
+    float attack = 0.002f;      // seconds of fade in
+    float soft = 0.5f;          // 0 to 1: a gentler sound (a low-pass), and the grains' smoothness
+    float size = 1.0f;          // the grains' length, times
+    float scatter = 1.0f;       // NUAGE: semitones of pitch scatter at its most
+    float robot_hz = 1.0f;      // ROBOT: its ring's frequency, times
+    // BOUCLE: once it reaches its end, the note sweeps back and forth (in grains) over the part from loop_at (0 to 1
+    // of what it plays) to the end, while the note lasts: `gate` frames, or -1 until release(). loop_at < 0: none.
+    float loop_at = -1.0f;
+    int32_t gate = 0;
+    // LOOPER: from..to played round and round (backwards too) while the note lasts (`gate`, or -1 until release()),
+    // with a dip of `seam` seconds where it goes round (FONDU), then a short fade.
+    bool loop = false;
+    float seam = 0.01f;
+};
+
+// One playing piece of the recording.
+class SliceVoice {
+public:
+    // Plays frames from..to of data (at most *length, read again each block: 0 stops it), `ratio` times as fast
+    // (2 an octave up), through a low-pass (filter 1 open to 0 dull).
+    // grain (0 off to 1): played as overlapping grains (Hann windows) from a cursor that moves slower the higher it
+    // is, so the sound stretches into a texture; the grains get shorter too. cloud (0 to 1): each grain starts a
+    // little before or after the cursor and a little off pitch, at random.
+    // reverse: played backwards, from `to` down to `from` (not with grains). robot (0 off to 1): a ring modulator
+    // and a coarser sound, a robot's or a monster's voice.
+    void start(const float *data, const volatile uint32_t *length, float from, float to, float ratio, float velocity,
+               float filter, float grain = 0.0f, float cloud = 0.0f, bool reverse = false, float robot = 0.0f,
+               const VoiceShape &shape = VoiceShape());
+    void render_add(float *out, uint32_t frames);
+    void release() { if (gate_ != 0) gate_ = 0, released_ = true; }   // a held note let go (BOUCLE)
+    bool active() const { return active_; }
+    uint32_t age() const { return age_; }
+
+private:
+    const float *data_ = nullptr;
+    const volatile uint32_t *length_ = nullptr;
+    float position_ = 0.0f, end_ = 0.0f, ratio_ = 1.0f, velocity_ = 1.0f;
+    float lp_g_ = 0.0f, lp1_ = 0.0f, lp2_ = 0.0f;
+    bool active_ = false, reverse_ = false;
+    uint32_t age_ = 0;
+    float start_ = 0.0f;                       // reversed: where it ends
+    float robot_ = 0.0f, ring_phase_ = 0.0f, ring_step_ = 0.0f, held_ = 0.0f;
+    int hold_ = 1, held_for_ = 0;
+    float robotize(float s);
+    // Grains: four, a quarter of a grain apart, so they blend softly.
+    static constexpr int kGrains = 4;
+    float grain_ = 0.0f, cloud_ = 0.0f, cursor_ = 0.0f, speed_ = 1.0f, grain_frames_ = 4800.0f;
+    float grain_at_[kGrains] = {}, grain_from_[kGrains] = {}, grain_rate_[kGrains] = {};
+    float scatter_ = 1.0f;
+    float fade_in_ = 1.0f, fade_step_ = 1.0f;   // the attack
+    float soft_g_ = 0.0f, soft_ = 0.0f;         // DOUCEUR's low-pass
+    // BOUCLE
+    float loop_from_ = -1.0f, sweep_dir_ = 1.0f, out_fade_ = 1.0f, sweep_lo_ = 0.0f, sweep_hi_ = 0.0f;
+    int32_t gate_ = 0;
+    bool sweeping_ = false, released_ = false;
+    bool looping_ = false;                     // LOOPER
+    float seam_ = 480.0f;
+    void render_loop(float *out, uint32_t frames);
+    void begin_sweep();
+    uint32_t seed_ = 12345u;
+    float random();                            // -1 to 1
+    float read(float at) const;
+    void new_grain(int g);
+};
+
+// Where to cut a recording of `frames` into `count` slices: starts[0] is 0, the rest ascending, each where a
+// sound starts (a jump in its level), the strongest first; with too few of those, the longest slices are halved.
+void find_slices(const float *data, uint32_t frames, uint32_t *starts, int count);
+
+}  // namespace easydaw

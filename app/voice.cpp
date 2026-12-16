@@ -1,0 +1,347 @@
+#include "voice.hpp"
+
+#include <enaga/abi.h>
+#include <enaga/dsp.hpp>
+
+namespace easydaw {
+
+namespace {
+
+constexpr float kRate = float(ENAGA_SAMPLE_RATE);
+constexpr uint32_t kHop = 240;             // the level is measured every 5 ms
+constexpr uint32_t kMaxHops = 6u * 48000u / kHop + 1;
+constexpr uint32_t kMinGap = 20;           // slices at least 100 ms apart
+
+float magnitude(float x) { return x < 0.0f ? -x : x; }
+
+}  // namespace
+
+void SliceVoice::start(const float *data, const volatile uint32_t *length, float from, float to, float ratio,
+                       float velocity, float filter, float grain, float cloud, bool reverse, float robot,
+                       const VoiceShape &shape) {
+    data_ = data;
+    length_ = length;
+    position_ = from;
+    end_ = to;
+    start_ = from;
+    reverse_ = reverse && grain <= 0.0f;
+    if (reverse_) position_ = to;
+    robot_ = enaga::dsp::clamp(robot, 0.0f, 1.0f);
+    ring_phase_ = 0.0f;
+    ring_step_ = (30.0f + 120.0f * robot_) * shape.robot_hz / kRate;   // 30 Hz (a growl) to 150 Hz (a robot)
+    fade_in_ = 0.0f;
+    fade_step_ = 1.0f / (enaga::dsp::clamp(shape.attack, 0.001f, 2.0f) * kRate);
+    // DOUCEUR: a gentle low-pass, from none (0) to about 2 kHz (1).
+    const float soft = enaga::dsp::clamp(shape.soft, 0.0f, 1.0f);
+    soft_g_ = soft <= 0.0f ? 0.0f : 1.0f - enaga::dsp::exp(-2.0f * enaga::dsp::pi * (16000.0f * enaga::dsp::exp2(-3.0f * soft)) / kRate);
+    soft_ = 0.0f;
+    scatter_ = shape.scatter;
+    gate_ = shape.gate;
+    released_ = false;
+    sweeping_ = false;
+    out_fade_ = 1.0f;
+    looping_ = shape.loop && grain <= 0.0f;
+    seam_ = enaga::dsp::clamp(shape.seam, 0.001f, 0.5f) * kRate;
+    loop_from_ = shape.loop_at < 0.0f || shape.gate == 0 ? -1.0f
+                                                         : from + (to - from) * enaga::dsp::clamp(shape.loop_at, 0.0f, 0.95f);
+    hold_ = 1 + int(robot_ * 6.0f);                                 // and coarser, up to 7 samples held
+    held_for_ = 0;
+    held_ = 0.0f;
+    ratio_ = ratio;
+    velocity_ = velocity;
+    if (filter >= 0.999f) {
+        lp_g_ = 0.0f;
+    } else {
+        const float hz = 150.0f * enaga::dsp::exp2(7.0f * enaga::dsp::clamp(filter, 0.0f, 1.0f));
+        lp_g_ = 1.0f - enaga::dsp::exp(-2.0f * enaga::dsp::pi * hz / kRate);
+    }
+    lp1_ = lp2_ = 0.0f;
+    age_ = 0;
+    active_ = data && *length > 1 && to > from;
+    grain_ = enaga::dsp::clamp(grain, 0.0f, 1.0f);
+    cloud_ = enaga::dsp::clamp(cloud, 0.0f, 1.0f);
+    if (grain_ > 0.0f) {
+        cursor_ = from;
+        speed_ = ratio * (1.0f - 0.92f * grain_);               // at 1: a twelfth of the speed
+        grain_frames_ = kRate * (0.2f - 0.12f * grain_) * enaga::dsp::clamp(shape.size, 0.25f, 4.0f);   // 200 to 80 ms
+        for (int g = 0; g < kGrains; g++) {
+            new_grain(g);
+            grain_at_[g] = float(g) * grain_frames_ / float(kGrains);
+        }
+    }
+}
+
+float SliceVoice::robotize(float s) {
+    if (fade_in_ < 1.0f) {                     // the attack
+        s *= fade_in_;
+        fade_in_ += fade_step_;
+    }
+    if (soft_g_ > 0.0f) {
+        soft_ += soft_g_ * (s - soft_);
+        s = soft_;
+    }
+    if (robot_ <= 0.0f) return s;
+    if (held_for_ <= 0) { held_ = s; held_for_ = hold_; }
+    held_for_--;
+    const float ring = enaga::dsp::sin_turns(ring_phase_);
+    ring_phase_ += ring_step_;
+    if (ring_phase_ >= 1.0f) ring_phase_ -= 1.0f;
+    const float wet = held_ * ring * 1.6f;
+    const float mix = robot_ < 0.5f ? robot_ * 2.0f : 1.0f;
+    return s + (wet - s) * mix;
+}
+
+// BOUCLE: the end reached with the note still on: grains from a cursor going back and forth over the loop.
+void SliceVoice::begin_sweep() {
+    sweeping_ = true;
+    // Forwards: from the loop point to the end; backwards: from the start to the loop point (where it ended).
+    sweep_lo_ = reverse_ ? start_ : loop_from_;
+    sweep_hi_ = reverse_ ? end_ - (loop_from_ - start_) : end_;
+    if (sweep_hi_ - sweep_lo_ < 2400.0f) {                        // 50 ms at least
+        if (reverse_) sweep_hi_ = sweep_lo_ + 2400.0f < end_ ? sweep_lo_ + 2400.0f : end_;
+        else sweep_lo_ = sweep_hi_ - 2400.0f > start_ ? sweep_hi_ - 2400.0f : start_;
+    }
+    grain_ = 0.5f;
+    cursor_ = reverse_ ? sweep_lo_ : sweep_hi_;
+    sweep_dir_ = reverse_ ? 1.0f : -1.0f;
+    speed_ = ratio_ * 0.35f;
+    grain_frames_ = kRate * 0.09f;
+    cloud_ = cloud_ > 0.15f ? cloud_ : 0.15f;     // a little movement, so it never buzzes
+    for (int g = 0; g < kGrains; g++) {
+        new_grain(g);
+        grain_at_[g] = float(g) * grain_frames_ / float(kGrains);
+    }
+}
+
+float SliceVoice::random() {
+    seed_ = seed_ * 1664525u + 1013904223u;
+    return float(int32_t(seed_ >> 8) - (1 << 23)) * (1.0f / float(1 << 23));
+}
+
+float SliceVoice::read(float at) const {
+    const uint32_t length = *length_;
+    if (length < 2) return 0.0f;
+    if (at < 0.0f) at = 0.0f;
+    if (at > float(length - 2)) at = float(length - 2);
+    const uint32_t i = uint32_t(at);
+    const float t = at - float(i);
+    return data_[i] + (data_[i + 1] - data_[i]) * t;
+}
+
+void SliceVoice::new_grain(int g) {
+    grain_at_[g] = 0.0f;
+    grain_from_[g] = cursor_ + cloud_ * 0.12f * kRate * random();   // up to 120 ms either way
+    grain_rate_[g] = ratio_ * enaga::dsp::semitones(cloud_ * scatter_ * random());   // up to `scatter` semitones off
+}
+
+void SliceVoice::render_add(float *out, uint32_t frames) {
+    if (!active_) return;
+    if (gate_ > 0) {
+        gate_ -= int32_t(frames);
+        if (gate_ <= 0) { gate_ = 0; released_ = true; }
+    }
+    if (looping_) { render_loop(out, frames); return; }
+    if (sweeping_) {                       // BOUCLE: back and forth until let go, then a 60 ms fade
+        const float inv = 1.0f / grain_frames_, top = float(*length_) - 2.0f;
+        const float hi = sweep_hi_ < top ? sweep_hi_ : top, lo = sweep_lo_;
+        for (uint32_t i = 0; i < frames; i++) {
+            if (released_) {
+                out_fade_ -= 1.0f / (0.06f * kRate);
+                if (out_fade_ <= 0.0f) { active_ = false; return; }
+            }
+            float s = 0.0f;
+            for (int g = 0; g < kGrains; g++) {
+                if (grain_at_[g] >= grain_frames_) new_grain(g);
+                const float w = 0.5f - 0.5f * enaga::dsp::cos_turns(grain_at_[g] * inv);
+                s += w * read(grain_from_[g] + grain_at_[g] * grain_rate_[g]);
+                grain_at_[g] += 1.0f;
+            }
+            cursor_ += speed_ * sweep_dir_;
+            if (cursor_ >= hi) { cursor_ = hi; sweep_dir_ = -1.0f; }
+            if (cursor_ <= lo) { cursor_ = lo; sweep_dir_ = 1.0f; }
+            s *= 0.5f * velocity_ * out_fade_;
+            if (lp_g_ > 0.0f) {
+                lp1_ += lp_g_ * (s - lp1_);
+                lp2_ += lp_g_ * (lp1_ - lp2_);
+                s = lp2_;
+            }
+            out[i] += robotize(s);
+        }
+        age_ += frames;
+        return;
+    }
+    if (grain_ > 0.0f) {
+        const float end = end_ < float(*length_) - 1.0f ? end_ : float(*length_) - 1.0f;
+        const float inv = 1.0f / grain_frames_;
+        for (uint32_t i = 0; i < frames; i++) {
+            if (cursor_ >= end) { active_ = false; return; }
+            float s = 0.0f;
+            for (int g = 0; g < kGrains; g++) {
+                if (grain_at_[g] >= grain_frames_) new_grain(g);
+                const float w = 0.5f - 0.5f * enaga::dsp::cos_turns(grain_at_[g] * inv);   // Hann: the four sum to 2
+                s += w * read(grain_from_[g] + grain_at_[g] * grain_rate_[g]);
+                grain_at_[g] += 1.0f;
+            }
+            s *= 0.5f;
+            const float left = end - cursor_, fade = 480.0f * speed_;
+            if (left < fade) s *= left / fade;
+            cursor_ += speed_;
+            s *= velocity_;
+            if (lp_g_ > 0.0f) {
+                lp1_ += lp_g_ * (s - lp1_);
+                lp2_ += lp_g_ * (lp1_ - lp2_);
+                s = lp2_;
+            }
+            out[i] += robotize(s);
+        }
+        age_ += frames;
+        return;
+    }
+    if (reverse_) {                        // backwards: from the end down to the start
+        const float fade = 480.0f * ratio_;
+        for (uint32_t i = 0; i < frames; i++) {
+            const float top = float(*length_) - 2.0f;
+            if (position_ <= start_ || top < 1.0f) {
+                if (loop_from_ >= 0.0f && !released_ && top >= 1.0f) { begin_sweep(); render_add(out + i, frames - i); return; }
+                active_ = false;
+                return;
+            }
+            const float at_f = position_ < top ? position_ : top;
+            const uint32_t at = uint32_t(at_f);
+            const float t = at_f - float(at);
+            float s = data_[at] + (data_[at + 1] - data_[at]) * t;
+            if (position_ - start_ < fade) s *= (position_ - start_) / fade;
+            position_ -= ratio_;
+            s *= velocity_;
+            if (lp_g_ > 0.0f) {
+                lp1_ += lp_g_ * (s - lp1_);
+                lp2_ += lp_g_ * (lp1_ - lp2_);
+                s = lp2_;
+            }
+            out[i] += robotize(s);
+        }
+        age_ += frames;
+        return;
+    }
+    const uint32_t length = *length_;
+    const float end = end_ < float(length) - 1.0f ? end_ : float(length) - 1.0f;
+    const float fade = 480.0f * ratio_;    // 10 ms of output before the end
+    for (uint32_t i = 0; i < frames; i++) {
+        if (position_ >= end) {
+            if (loop_from_ >= 0.0f && !released_) { begin_sweep(); render_add(out + i, frames - i); return; }
+            active_ = false;
+            return;
+        }
+        const uint32_t at = uint32_t(position_);
+        const float t = position_ - float(at);
+        float s = data_[at] + (data_[at + 1] - data_[at]) * t;
+        if (end - position_ < fade) s *= (end - position_) / fade;
+        position_ += ratio_;
+        s *= velocity_;
+        if (lp_g_ > 0.0f) {
+            lp1_ += lp_g_ * (s - lp1_);
+            lp2_ += lp_g_ * (lp1_ - lp2_);
+            s = lp2_;
+        }
+        out[i] += robotize(s);
+    }
+    age_ += frames;
+}
+
+// LOOPER: round and round from start_ to end_ (backwards when reversed) until let go, then a 30 ms fade.
+void SliceVoice::render_loop(float *out, uint32_t frames) {
+    const float top = float(*length_) - 2.0f, lo = start_, hi = end_ < top ? end_ : top, span = hi - lo;
+    if (span < 64.0f) { active_ = false; return; }
+    const float seam = seam_ < 0.5f * span ? seam_ : 0.5f * span;
+    for (uint32_t i = 0; i < frames; i++) {
+        if (released_) {
+            out_fade_ -= 1.0f / (0.03f * kRate);
+            if (out_fade_ <= 0.0f) { active_ = false; return; }
+        }
+        if (reverse_) {                        // backwards: from the end, round to it again past the start
+            while (position_ < lo) position_ += span;
+            if (position_ > hi) position_ = hi;
+        } else {
+            while (position_ >= hi) position_ -= span;
+        }
+        float s = read(position_);
+        const float edge = position_ - lo < hi - position_ ? position_ - lo : hi - position_;
+        if (edge < seam) s *= edge / seam;     // a dip where it goes round, so it never clicks
+        position_ += reverse_ ? -ratio_ : ratio_;
+        s *= velocity_ * out_fade_;
+        if (lp_g_ > 0.0f) {
+            lp1_ += lp_g_ * (s - lp1_);
+            lp2_ += lp_g_ * (lp1_ - lp2_);
+            s = lp2_;
+        }
+        out[i] += robotize(s);
+    }
+    age_ += frames;
+}
+
+void find_slices(const float *data, uint32_t frames, uint32_t *starts, int count) {
+    for (int i = 0; i < count; i++) starts[i] = 0;
+    if (frames < uint32_t(count) * kHop * 2) {           // too short to cut by sound: equal parts
+        for (int i = 0; i < count; i++) starts[i] = uint32_t(uint64_t(frames) * uint32_t(i) / uint32_t(count));
+        return;
+    }
+    // The level every 5 ms, and how much it jumps.
+    static float level[kMaxHops];
+    const uint32_t hops = frames / kHop < kMaxHops ? frames / kHop : kMaxHops;
+    float top = 0.0f;
+    for (uint32_t h = 0; h < hops; h++) {
+        float sum = 0.0f;
+        for (uint32_t i = 0; i < kHop; i++) sum += magnitude(data[h * kHop + i]);
+        level[h] = sum / float(kHop);
+        if (level[h] > top) top = level[h];
+    }
+    // The strongest jumps, kMinGap apart, not at the very start.
+    int found = 1;
+    uint32_t chosen[16] = {0};
+    bool taken[kMaxHops] = {};
+    while (found < count) {
+        float best = 0.0f;
+        uint32_t at = 0;
+        for (uint32_t h = 2; h < hops; h++) {
+            const float jump = level[h] - 0.5f * (level[h - 1] + level[h - 2]);
+            if (jump <= best || level[h] < 0.1f * top) continue;
+            bool near = h < kMinGap;
+            for (int k = 1; k < found && !near; k++) {
+                const uint32_t c = chosen[k];
+                near = (h > c ? h - c : c - h) < kMinGap;
+            }
+            if (near || taken[h]) continue;
+            best = jump;
+            at = h;
+        }
+        if (at == 0 || best < 0.05f * top) break;
+        taken[at] = true;
+        chosen[found++] = at;
+    }
+    for (int k = 0; k < found; k++) starts[k] = chosen[k] > 0 ? (chosen[k] - 1) * kHop : 0;   // 5 ms before
+    // Too few: halve the longest slice until there are enough.
+    while (found < count) {
+        // sort what is there
+        for (int a = 1; a < found; a++)
+            for (int b = a; b > 0 && starts[b] < starts[b - 1]; b--) {
+                const uint32_t tmp = starts[b];
+                starts[b] = starts[b - 1];
+                starts[b - 1] = tmp;
+            }
+        int longest = 0;
+        uint32_t span = 0;
+        for (int k = 0; k < found; k++) {
+            const uint32_t end = k + 1 < found ? starts[k + 1] : frames;
+            if (end - starts[k] > span) { span = end - starts[k]; longest = k; }
+        }
+        starts[found++] = starts[longest] + span / 2;
+    }
+    for (int a = 1; a < count; a++)
+        for (int b = a; b > 0 && starts[b] < starts[b - 1]; b--) {
+            const uint32_t tmp = starts[b];
+            starts[b] = starts[b - 1];
+            starts[b - 1] = tmp;
+        }
+}
+
+}  // namespace easydaw

@@ -1,0 +1,488 @@
+// The groovebox's sound engine: its tracks, each with eight rows and a 16-step pattern, and the sequencer that plays
+// them on the unit's clock.
+//   - Drums: a row per drum; any number of drums on a step.
+//   - Bass: a row per note (8 notes of a scale that always sounds right); one note on a step at most.
+//   - Voice: a recording, a row per slice of it (CHOP) or per note it is played at (MELODY).
+//
+// Two contexts use it (docs/api.md in Enaga, "The two contexts"). The main context (keys, pads, drawing) changes
+// the patterns and asks for notes; the audio context runs render(). They share only single words, each written by
+// one side: the pattern rows and the note requests by the main context, the playhead and the "fired" counters by
+// audio.
+#pragma once
+
+#include <cstdint>
+
+#include <enaga/clock.hpp>
+#include <enaga/dsp.hpp>
+#include <enaga/sequencer.hpp>
+
+#include "bass.hpp"
+#include "drums.hpp"
+#include "keys.hpp"
+#include "master.hpp"
+#include "recorder.hpp"
+#include "voice.hpp"
+
+namespace easydaw {
+
+enum Track : int { kDrums, kBass, kVoice, kPad, kPiano, kVoice2, kVoice3, kTrackCount };
+constexpr int kOldTracks = 3;              // songs kept before version 8 had drums, bass and voice
+constexpr int kFiveTracks = 5;             // versions 8 and 9: no second and third voice
+// The three voice tracks, each with its own recording, slices and mode.
+constexpr int kVoiceTracks = 3;
+constexpr int kVoiceTrack[kVoiceTracks] = {kVoice, kVoice2, kVoice3};
+constexpr bool is_voice(int track) { return track == kVoice || track == kVoice2 || track == kVoice3; }
+constexpr int voice_slot(int track) { return track == kVoice2 ? 1 : track == kVoice3 ? 2 : 0; }
+// How each voice plays its recording, fixed by the track: VOIX 1 SPLIT (cut in 8 slices), VOIX 2 KEY (a melody, as
+// a keyboard), VOIX 3 LOOPER (round and round).
+enum VoiceMode : int { kChop, kMelody, kLoop };
+
+constexpr int kSteps = 16;                 // a bar, as the 16 STEP keys show it
+constexpr int kBars = 4;                   // a track is 1 to 4 bars long (FUNC + PLAY doubles it)
+constexpr int kMaxSteps = kSteps * kBars;
+constexpr int kMinPerBar = 2, kMaxPerBar = 32;   // steps in a bar, for rows that don't go in 16ths
+constexpr int kRows = 8;                  // rows of each track's grid (drums: one per drum; bass: one per note)
+static_assert(kSoundCount == kRows, "a drum per row");
+
+// The bass's notes, row 0 the lowest, as MIDI notes: C minor pentatonic from C2.
+constexpr int kBassNotes[kRows] = {36, 39, 41, 43, 46, 48, 51, 53};
+
+constexpr int kEchoMax = 10;             // a row's echo send, 0 (none) to 10
+constexpr int kSwingMin = 50, kSwingMax = 75;   // percent: 50 straight, 66 the classic swing
+
+// The settings each drum, and the bass, has. Any step can also record a value of its own ("a movement"), which the
+// step plays instead.
+//   - Pitch: semitones, an octave either way.
+//   - Length: drums, how long they ring (5 as made); bass, how long notes last in quarter steps (4 = one step).
+//   - Filter: a low-pass, 100 open.
+//   - Velocity: how hard it plays, 0 silent to 10 as hit.
+//   - Echo and reverb: how much goes to them, 0 none to 10; a step's value holds while what it played rings.
+//   - FX 1 and 2 (FUNC + C, FUNC + D): each track's own effect, 0 off to 10. Voices 1 and 2: GRAIN (played as
+//     grains, stretched) and NUAGE (the grains scattered); voice 3: ENVERS (backwards, from 1) and ROBOT.
+//   - Drums' ROULE: each hit repeated, 2 to 6 times in its step. Pad's and piano's ARPEGE: a chord's notes one after
+//     the other upwards, from slow to fast; a single note becomes a three-note chord to play so.
+enum Param : int { kPitch, kLength, kFilter, kVelocity, kEcho, kReverb, kFx1, kFx2, kParamCount };
+constexpr int kOldParams = 6;              // songs kept before version 9 had no FX
+constexpr int kParamMin[kParamCount] = {-24, 1, 0, 0, 0, 0, 0, 0};   // velocity 0: silent
+constexpr int kParamMax[kParamCount] = {24, 10, 100, 10, kEchoMax, kEchoMax, 10, 10};
+constexpr int kParamStart[kTrackCount][kParamCount] = {
+    {0, 5, 100, 10, 0, 0, 0, 0}, {0, 3, 40, 10, 0, 0, 0, 0}, {0, 5, 100, 10, 0, 0, 0, 0},
+    {0, 8, 55, 8, 2, 5, 0, 0}, {0, 2, 70, 9, 2, 3, 0, 0},     // pad (length in steps), piano
+    {0, 5, 100, 10, 0, 0, 0, 0}, {0, 10, 100, 10, 0, 0, 0, 0}};  // voices 2 and 3 (LOOPER: to the next note)
+constexpr int kNoMovement = -128;
+
+// The bass and the voice have one set of settings each, kept on row 0; each drum has its own.
+constexpr int settings_row(int track, int row) { return track == kDrums ? row : 0; }
+
+// The voice's notes in MELODY mode, in semitones from the recording's own pitch (row 5): the bass's scale.
+constexpr int kVoiceNotes[kRows] = {-12, -9, -7, -5, -2, 0, 3, 5};
+constexpr int kVoicePolyphony = 4;
+
+// The pad's and the piano's notes: the bass's scale, an octave and two higher.
+constexpr int kPadNotes[kRows] = {48, 51, 53, 55, 58, 60, 63, 65};
+constexpr int kPianoNotes[kRows] = {60, 63, 65, 67, 70, 72, 75, 77};
+
+// Each track's SON settings (F7, its own page): four, 0 to 10, for the whole song (not per step). 5 is as made.
+//   - Drums: TON (the kit's pitch), LONGUEUR (how long they ring), SALETE (CRUNCH's grain), FONDU (how ROULE fades).
+//   - Bass: TON, GLISSE (glide time), DUR (GRAS's strength), WAH (how long its sweep lasts).
+//   - Pad: ATTAQUE, RELACHE, VITESSE (VAGUE's), SENS (ARPEGE: below 5 downwards).
+//   - Piano: BRILLANT, RELACHE, VITESSE (TREMOLO's), SENS (ARPEGE).
+//   - Voices 1, 2: ATTAQUE, DOUCEUR, TAILLE (the grains'), HAUTEUR (NUAGE's pitch scatter).
+//   - Voice 3: DEBUT (where in its sound notes start), BOUCLE (0 off; else where the held note sweeps back and
+//     forth), DOUCEUR, VOIX (ROBOT's tone).
+constexpr int kSoundSettings = 4;
+constexpr int kSoundStart[kTrackCount][kSoundSettings] = {
+    {5, 5, 5, 5}, {5, 5, 5, 5}, {5, 5, 5, 0}, {5, 5, 5, 5}, {5, 5, 5, 5}, {0, 0, 5, 5}, {0, 10, 3, 3}};
+
+// The global effects (F7, EFFETS), on the whole mix, recordable per step as the rest: FILTRE (-10 dark to 10 thin),
+// TRITURE, BEGAIE (a stutter), DUB (the whole mix into the echo, which keeps repeating).
+// Also the scale (GAMME) and its key (NOTE), which the bass, pad, piano and the voices' MELODY play in: recorded per
+// step, they change chords. The rows are the scale's degrees, so notes already written follow it.
+enum Master : int { kMasterFilter, kMasterCrush, kMasterStutter, kMasterDub, kMasterScale, kMasterKey, kMasterCount };
+constexpr int kOldMasters = 4;            // version 11: no scale or key
+constexpr int kMasterMin[kMasterCount] = {-10, 0, 0, 0, 0, 0};
+constexpr int kMasterMax[kMasterCount] = {10, 10, 10, 10, 6, 11};
+// The scales, as semitones above the key, a row each (row 0 the lowest): PENTA MINEUR (as made), PENTA MAJEUR,
+// MAJEUR, MINEUR, BLUES, DORIEN, JAPON (in sen).
+constexpr int kScaleCount = 7;
+constexpr int kScales[kScaleCount][8] = {
+    {0, 3, 5, 7, 10, 12, 15, 17}, {0, 2, 4, 7, 9, 12, 14, 16}, {0, 2, 4, 5, 7, 9, 11, 12}, {0, 2, 3, 5, 7, 8, 10, 12},
+    {0, 3, 5, 6, 7, 10, 12, 15}, {0, 2, 3, 5, 7, 9, 10, 12}, {0, 1, 5, 7, 10, 12, 13, 17}};
+// The key as semitones from C: DO to FA# up, SOL to SI down (so the notes stay near where they were).
+constexpr int key_shift(int key) { return key <= 6 ? key : key - 12; }
+// Each track's instruments, in the order OK goes through them (the voices have one: OK is CHOP / MELODY there).
+enum DrumKit : int { kKitElectro, kKitLaser, kKitBip, kKitKitchen, kKitCount };
+enum BassModel : int { kBassSynth, kBassAcid, kBassSoft, kBassPluck, kBassModelCount };
+enum PadModel : int { kPadPad, kPadStrings, kPadOrgan, kPadChoir, kPadFlute, kPadModelCount };
+enum PianoModel : int { kPianoRhodes, kPianoBells, kPianoFlute, kPianoClarinet, kPianoOboe, kPianoSax, kPianoModelCount };
+constexpr int kInstrumentCount[kTrackCount] = {kKitCount, kBassModelCount, 1, kPadModelCount, kPianoModelCount, 1, 1};
+constexpr int kVolumeStart = 8, kEchoTimeStart = 3;   // volume 0-10; echo 1-12 sixteenths (3: a dotted eighth)
+
+// Everything a groove is, as kept on the card (Groove::save_to, load_from).
+struct Song {
+    uint32_t magic, version;
+    uint16_t rows[kTrackCount][kRows][kBars];
+    int8_t params[kTrackCount][kRows][kParamCount];
+    int8_t movements[kTrackCount][kRows][kParamCount][kMaxSteps];
+    uint8_t swing, tempo, voice_mode;
+    uint8_t lengths[kTrackCount][kRows];
+    uint8_t steps_per_bar[kTrackCount][kRows];
+    uint8_t voice_modes[kVoiceTracks - 1];         // voices 2 and 3 (voice_mode is the first's)
+    int8_t sounds[kTrackCount][kSoundSettings];
+    int8_t master[kMasterCount];
+    int8_t master_movements[kMasterCount][kMaxSteps];
+    uint8_t volume, echo_time;
+    uint8_t instruments[kTrackCount];              // each track's instrument (0, the first, before)
+    uint8_t mutes;                                 // a bit per track muted (FX + TRK)
+    uint8_t spare[55];                             // zeros: room for what comes next without a new version
+};
+constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
+constexpr uint32_t kSongVersion = 12;
+
+// Version 11: no scale or key.
+struct SongV11 {
+    uint32_t magic, version;
+    uint16_t rows[kTrackCount][kRows][kBars];
+    int8_t params[kTrackCount][kRows][kParamCount];
+    int8_t movements[kTrackCount][kRows][kParamCount][kMaxSteps];
+    uint8_t swing, tempo, voice_mode;
+    uint8_t lengths[kTrackCount][kRows];
+    uint8_t steps_per_bar[kTrackCount][kRows];
+    uint8_t voice_modes[kVoiceTracks - 1];
+    int8_t sounds[kTrackCount][kSoundSettings];
+    int8_t master[kOldMasters];
+    int8_t master_movements[kOldMasters][kMaxSteps];
+    uint8_t volume, echo_time;
+    uint8_t spare[64];
+};
+
+// Version 10: no SON settings, global effects, volume or echo time.
+struct SongV10 {
+    uint32_t magic, version;
+    uint16_t rows[kTrackCount][kRows][kBars];
+    int8_t params[kTrackCount][kRows][kParamCount];
+    int8_t movements[kTrackCount][kRows][kParamCount][kMaxSteps];
+    uint8_t swing, tempo, voice_mode;
+    uint8_t lengths[kTrackCount][kRows];
+    uint8_t steps_per_bar[kTrackCount][kRows];
+    uint8_t voice_modes[kVoiceTracks - 1];
+    uint8_t spare[63];
+};
+
+// Version 9: five tracks (one voice).
+struct SongV9 {
+    uint32_t magic, version;
+    uint16_t rows[kFiveTracks][kRows][kBars];
+    int8_t params[kFiveTracks][kRows][kParamCount];
+    int8_t movements[kFiveTracks][kRows][kParamCount][kMaxSteps];
+    uint8_t swing, tempo, voice_mode;
+    uint8_t lengths[kFiveTracks][kRows];
+    uint8_t steps_per_bar[kFiveTracks][kRows];
+    uint8_t spare[65];
+};
+
+// Version 8: no FX settings.
+struct SongV8 {
+    uint32_t magic, version;
+    uint16_t rows[kFiveTracks][kRows][kBars];
+    int8_t params[kFiveTracks][kRows][kOldParams];
+    int8_t movements[kFiveTracks][kRows][kOldParams][kMaxSteps];
+    uint8_t swing, tempo, voice_mode;
+    uint8_t lengths[kFiveTracks][kRows];
+    uint8_t steps_per_bar[kFiveTracks][kRows];
+    uint8_t spare[65];
+};
+
+// Version 7: three tracks (drums, bass, voice).
+struct SongV7 {
+    uint32_t magic, version;
+    uint16_t rows[kOldTracks][kRows][kBars];
+    int8_t params[kOldTracks][kRows][kOldParams];
+    int8_t movements[kOldTracks][kRows][kOldParams][kMaxSteps];
+    uint8_t swing, tempo, voice_mode;
+    uint8_t lengths[kOldTracks][kRows];
+    uint8_t steps_per_bar[kOldTracks][kRows];
+    uint8_t spare[65];
+};
+
+// Version 6: no steps per bar (all 16).
+struct SongV6 {
+    uint32_t magic, version;
+    uint16_t rows[kOldTracks][kRows][kBars];
+    int8_t params[kOldTracks][kRows][kOldParams];
+    int8_t movements[kOldTracks][kRows][kOldParams][kMaxSteps];
+    uint8_t swing, tempo, voice_mode;
+    uint8_t lengths[kOldTracks][kRows];
+    uint8_t pad[1];
+};
+
+// Version 5: one length per track.
+struct SongV5 {
+    uint32_t magic, version;
+    uint16_t rows[kOldTracks][kRows][kBars];
+    int8_t params[kOldTracks][kRows][kOldParams];
+    int8_t movements[kOldTracks][kRows][kOldParams][kMaxSteps];
+    uint8_t swing, tempo, voice_mode;
+    uint8_t lengths[kOldTracks];
+    uint8_t pad[2];
+};
+
+// Version 4: one bar of 16 steps per track.
+struct SongV4 {
+    uint32_t magic, version;
+    uint16_t rows[kOldTracks][kRows];
+    int8_t params[kOldTracks][kRows][kOldParams];
+    int8_t movements[kOldTracks][kRows][kOldParams][kSteps];
+    uint8_t swing, tempo, voice_mode;
+    uint8_t pad[1];
+};
+
+// A Song as an older EasyDAW kept it, read and upgraded so the music kept before is not lost: version 2 had pitch,
+// length and filter; version 3 velocity too; both kept the echo and reverb apart, without movements.
+template <int Params>
+struct OldSong {
+    uint32_t magic, version;
+    uint16_t rows[kOldTracks][kRows];
+    int8_t params[kOldTracks][kRows][Params];
+    int8_t movements[kOldTracks][kRows][Params][kSteps];
+    uint8_t echo[kOldTracks][kRows], reverb[kOldTracks][kRows];
+    uint8_t swing, tempo, voice_mode;
+    uint8_t pad[1];
+};
+using SongV2 = OldSong<3>;
+using SongV3 = OldSong<4>;
+// False for something that is not a Song of that version.
+bool upgrade(const SongV2 &old, Song &song);
+bool upgrade(const SongV3 &old, Song &song);
+bool upgrade(const SongV4 &old, Song &song);
+bool upgrade(const SongV5 &old, Song &song);
+bool upgrade(const SongV6 &old, Song &song);
+bool upgrade(const SongV7 &old, Song &song);
+bool upgrade(const SongV8 &old, Song &song);
+bool upgrade(const SongV9 &old, Song &song);
+bool upgrade(const SongV10 &old, Song &song);
+bool upgrade(const SongV11 &old, Song &song);
+// An empty Song: no notes, every setting at its start, 100 BPM.
+void blank(Song &song);
+
+class Groove {
+public:
+    Groove();
+    bool init();                         // the echo's and the recorded sounds' memory: from the app's init()
+
+    // Recorded sounds, one per drum, kRecordMaxFrames long at most. Main context: set the length to 0, change the
+    // frames, then set the length; 0 plays the synthesized drum.
+    float *sample_frames(int row) { return samples_[row]; }
+    uint32_t sample_length(int row) const { return sample_length_[row]; }
+    void set_sample_length(int row, uint32_t frames) { sample_length_[row] = frames; }
+
+    // A voice's recording (kVoiceMaxFrames at most), as the drums' sounds: set the length to 0 first. Its slices'
+    // starts (kRows, ascending, from find_slices), and its mode. slot: 0 to kVoiceTracks - 1 (voice_slot()).
+    float *voice_frames(int slot = 0) { return voice_[slot]; }
+    uint32_t voice_length(int slot = 0) const { return voice_length_[slot]; }
+    void set_voice_length(uint32_t frames, int slot = 0) { voice_length_[slot] = frames; }
+    void set_slices(const uint32_t *starts, int slot = 0) { for (int r = 0; r < kRows; r++) slices_[slot][r] = starts[r]; }
+    uint32_t slice_start(int row, int slot = 0) const { return slices_[slot][row]; }
+    // A voice's mode: its track's (the mode kept in songs of before is left aside).
+    static int voice_mode(int slot) { return slot == 0 ? kChop : slot == 1 ? kMelody : kLoop; }
+    void set_voice_mode(int mode, int slot = 0) { voice_mode_[slot] = uint8_t(mode); }
+
+    // ---- main context ----
+
+    // The patterns: per row, a 16-bit word per bar, bit n for its step n. Steps count from 0 to kMaxSteps - 1.
+    bool step(int track, int row, int step) const {
+        return step >= 0 && step < kMaxSteps && ((rows_[track][row][step / kSteps] >> (step % kSteps)) & 1u);
+    }
+    void set_step(int track, int row, int step, bool on);   // on a bass step, takes off the other notes there
+    void toggle_step(int track, int row, int step) { set_step(track, row, step, !this->step(track, row, step)); }
+    void clear_row(int track, int row) { for (int b = 0; b < kBars; b++) rows_[track][row][b] = 0; }
+    // Lengths in steps (1 to kMaxSteps, 16 a bar): each drum has its own, the bass and the voice one each. A row
+    // goes round on its own, so a 5-step hat against a 16-step kick makes the rhythm shift. Steps past the length
+    // stay kept, silent. length(track) is the longest row's.
+    int length(int track, int row) const { return length_[track][settings_row(track, row)]; }
+    int length(int track) const;
+    void set_length(int track, int row, int steps);
+    void set_length(int track, int steps);   // every row
+    // How many steps a row has in a bar (kMinPerBar to kMaxPerBar, 16 as the STEP keys): 12 plays it in triplets,
+    // 24 twice as fast in triplets, 5 in fives... Each drum has its own; the bass and the voice one each. Only 16
+    // swings.
+    int steps_per_bar(int track, int row) const { return per_bar_[track][settings_row(track, row)]; }
+    void set_steps_per_bar(int track, int row, int steps);
+    void set_steps_per_bar_only(int track, int row, int steps);   // the length left as it is
+    // Doubles the track: each row's steps and movements copied after themselves, its length twice as long. False
+    // when that would pass kMaxSteps.
+    bool duplicate(int track);
+    void clear_track(int track);
+    // The whole track back to its start: no notes, no movements, the knobs and the echo and reverb as new.
+    // Recorded sounds stay.
+    void reset_track(int track);
+    void load_default_beat();
+
+    // Echo and reverb (0-10): the settings kEcho and kReverb. And the swing (50-75 %).
+    int echo(int track, int row) const { return param(track, row, kEcho); }
+    void set_echo(int track, int row, int amount) { set_param(track, row, kEcho, amount); }
+    int reverb(int track, int row) const { return param(track, row, kReverb); }
+    void set_reverb(int track, int row, int amount) { set_param(track, row, kReverb, amount); }
+    int swing() const { return swing_; }
+    void set_swing(int percent);
+
+    // SON settings (0-10): the track's four (kSoundStart).
+    int sound(int track, int k) const { return sound_[track][k]; }
+    void set_sound(int track, int k, int v) { sound_[track][k] = int8_t(v < 0 ? 0 : v > 10 ? 10 : v); }
+    // The global effects, and their movements (on the song's own steps: 16 a bar, as long as its longest track).
+    int master(int p) const { return master_[p]; }
+    void set_master(int p, int v) { master_[p] = clamp_master(p, v); }
+    int master_movement(int p, int step) const { return master_movement_[p][step]; }
+    void record_master_movement(int p, int step, int v) {
+        if (step >= 0 && step < kMaxSteps) master_movement_[p][step] = clamp_master(p, v);
+    }
+    void clear_master_movements(int p) { for (int st = 0; st < kMaxSteps; st++) master_movement_[p][st] = int8_t(kNoMovement); }
+    bool has_master_movements(int p) const {
+        for (int st = 0; st < kMaxSteps; st++) if (master_movement_[p][st] != kNoMovement) return true;
+        return false;
+    }
+    int master_playhead() const { return master_head_; }   // -1 stopped
+    // A row's note now (the scale and key at the song's step): MIDI for the bass, pad and piano; for a voice's
+    // MELODY, semitones from its recording's own pitch (row 5 the key's note).
+    int note(int track, int row) const;
+    int song_steps() const;                                 // the song's own length, in 16ths
+    // The whole mix's volume (0 silent to 10; 8 as made) and the echo's time (1-12 sixteenths).
+    int volume() const { return volume_; }
+    void set_volume(int v) { volume_ = uint8_t(v < 0 ? 0 : v > 10 ? 10 : v); }
+    // A track's instrument (OK on that track goes to the next): a drum kit, a bass, a pad, a piano or a wind.
+    int instrument(int track) const { return instrument_[track]; }
+    // A track muted (FX + TRK): its steps and pads play nothing.
+    bool muted(int track) const { return muted_[track]; }
+    void set_muted(int track, bool on) { if (track >= 0 && track < kTrackCount) muted_[track] = on; }
+    void set_instrument(int track, int i);
+    int echo_time() const { return echo_time_; }
+    void set_echo_time(int v) { echo_time_ = uint8_t(v < 1 ? 1 : v > 12 ? 12 : v); }
+
+    // A drum's or the bass's settings (any of the bass's rows gives its one set), and the steps' movements.
+    int param(int track, int row, int p) const { return param_[track][settings_row(track, row)][p]; }
+    void set_param(int track, int row, int p, int value);
+    // The movement recorded on a step, or kNoMovement.
+    int movement(int track, int row, int p, int step) const { return movement_[track][settings_row(track, row)][p][step]; }
+    void record_movement(int track, int row, int p, int step, int value);
+    void clear_movements(int track, int row);
+    void clear_movements(int track, int row, int p);   // that setting's only
+    bool has_movements(int track, int row) const;
+
+    // The whole groove, to keep on the card and bring back (main context). load_from is false for a Song it can't
+    // read (another version), and then changes nothing.
+    void save_to(Song &song, int tempo) const;
+    bool load_from(const Song &song, int *tempo);
+
+    // Plays a row now (a pad), velocity 1-127; release() ends a held bass note. render() does it at its next block.
+    void hit(int track, int row, int velocity);
+    void release(int track, int row);
+    // Live recording put a hit on `step` just before it plays: the sequencer leaves that one out, since the pad
+    // already played it. Applies to the next step the sequencer plays only.
+    void skip_next(int track, int row, int step);
+
+    // Times each row has played (pad or sequencer), for the screen and LEDs to flash.
+    uint32_t fired(int track, int row) const { return fired_[track][row]; }
+    // The step a row played last (0 to its length - 1), or -1 before the first after a start.
+    int playhead(int track = kDrums, int row = 0) const { return playhead_[track][settings_row(track, row)]; }
+    void reset_playhead() {
+        for (int t = 0; t < kTrackCount; t++)
+            for (int r = 0; r < kRows; r++) playhead_[t][r] = -1;
+        master_head_ = -1;
+    }
+
+    // ---- audio context ----
+
+    // Adds every track to left and right (frames <= ENAGA_BLOCK_FRAMES), starting the steps that fall in `ticks`
+    // (from enaga::clock::ticks) on their own frame.
+    void render(const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right, uint32_t frames);
+
+private:
+    // A row's next step is due (count: its steps since the start). Drums: row r; the bass and the voice: all their
+    // rows (r 0).
+    void play_row(int track, int row, uint32_t count);
+    void start(int track, int row, float velocity, int step);   // step: whose movements, or -1
+    bool skipped(int track, int row, uint32_t index);
+    void mix(float *left, float *right, uint32_t from, uint32_t to);
+    void render_bass(float *mono, uint32_t n);
+    void start_voice(int track, int row, float velocity, int step);
+    void mix_voice(int track, float *left, float *right, uint32_t from, uint32_t n);
+    void mix_keys(float *left, float *right, uint32_t from, uint32_t n);
+    int32_t gate_frames(int track, int step) const;   // a step's note length, in frames
+    float step_frames(int track, int row) const;      // a row's step, in frames
+    void run_later(uint32_t frames);                  // the rolls' and the arpeggios' notes due in this block
+    void start_roll(int row, int step, float velocity);   // ROULE: the hits after this one, if any
+    // ARPEGE: the rows to play (a single note: with two above it), one after the other; false when it is off.
+    void start_arp(int track, const bool *rows, int step, float velocity);
+    int value(int track, int row, int p, int step) const;   // the step's movement, or the setting
+
+    // Main context writes:
+    volatile uint16_t rows_[kTrackCount][kRows][kBars] = {};
+    volatile uint8_t length_[kTrackCount][kRows] = {};   // set in the constructor
+    volatile uint8_t per_bar_[kTrackCount][kRows] = {};  // set in the constructor
+    volatile uint32_t requests_[kTrackCount][kRows] = {};
+    volatile uint8_t request_velocity_[kTrackCount][kRows] = {};
+    volatile uint32_t releases_[kTrackCount][kRows] = {};   // pads let go (bass, pad, piano)
+    volatile uint32_t skips_[kTrackCount][kRows] = {};
+    volatile uint8_t skip_step_[kTrackCount][kRows] = {};
+    int8_t played_step_[kTrackCount][kRows] = {};       // the step each row played last (-1: a pad), for its sends
+    volatile uint8_t swing_ = kSwingMin;
+    volatile int8_t param_[kTrackCount][kRows][kParamCount] = {};
+    volatile uint32_t sample_length_[kRows] = {};
+    float *samples_[kRows] = {};
+    float *voice_[kVoiceTracks] = {};
+    volatile uint32_t voice_length_[kVoiceTracks] = {};
+    volatile uint32_t slices_[kVoiceTracks][kRows] = {};
+    volatile uint8_t voice_mode_[kVoiceTracks] = {};   // as kept in songs (unused now)
+    uint32_t dice_ = 22u;                              // HASARD's
+    volatile int8_t movement_[kTrackCount][kRows][kParamCount][kMaxSteps] = {};
+    // Audio context writes:
+    volatile uint32_t fired_[kTrackCount][kRows] = {};
+    volatile int playhead_[kTrackCount][kRows] = {};   // set in the constructor
+    // Audio context only:
+    uint32_t heard_[kTrackCount][kRows] = {}, released_heard_[kTrackCount][kRows] = {}, skips_heard_[kTrackCount][kRows] = {};
+    int bass_row_ = -1;                               // the bass note sounding, or -1
+    bool bass_from_pad_ = false;                      // held by a pad: the steps leave it alone
+    int32_t bass_gate_left_ = -1;                     // frames until a step's bass note ends; -1: none counting
+    int bass_step_ = -1;                              // the step whose settings the bass plays with, or -1
+    DrumVoice drums_[kSoundCount];
+    // ROULE: a drum's hit played again within its step; ARPEGE: a pad or piano chord's notes one after the other.
+    struct Later {
+        int32_t frames;                               // until it plays; -1: none
+        int32_t every;                                // a roll: frames between hits
+        int left, step;                               // a roll: hits to come; the step whose settings it plays with
+        float velocity;
+    };
+    Later rolls_[kSoundCount] = {};
+    Later arps_[2][kRows] = {};                      // the pad's, the piano's
+    float crush_held_[kSoundCount] = {};             // CRUNCH: the sample held, and for how long yet
+    int crush_count_[kSoundCount] = {};
+    float tremolo_ = 0.0f;                           // the piano's TREMOLO, in turns
+    BassVoice bass_;
+    PadVoice pads_[kRows];
+    PianoVoice pianos_[kRows];
+    WindVoice winds_[2][kRows];                      // the pad's and the piano's, when they play a wind
+    volatile uint8_t instrument_[kTrackCount] = {};
+    volatile bool muted_[kTrackCount] = {};
+    SliceVoice voices_[kVoiceTracks][kVoicePolyphony];
+    int voice_row_[kVoiceTracks] = {};                // each voice's row played last, for its sends
+    int8_t voice_of_row_[kVoiceTracks][kRows] = {};   // which of its players a row started last (BOUCLE's release)
+    enaga::seq::StepClock steps_;
+    int steps_swing_ = kSwingMin;                     // the swing steps_ was set for
+    enaga::dsp::StereoDelay echo_fx_;
+    bool echo_ready_ = false;
+    float send_l_[ENAGA_BLOCK_FRAMES] = {}, send_r_[ENAGA_BLOCK_FRAMES] = {};
+    enaga::dsp::Reverb reverb_fx_;
+    MasterFx master_fx_;
+    volatile int8_t sound_[kTrackCount][kSoundSettings] = {};   // set in the constructor
+    volatile int8_t master_[kMasterCount] = {};
+    volatile int8_t master_movement_[kMasterCount][kMaxSteps] = {};
+    volatile int master_head_ = -1;
+    volatile uint8_t volume_ = kVolumeStart, echo_time_ = kEchoTimeStart;
+    static int8_t clamp_master(int p, int v) {
+        return int8_t(v < kMasterMin[p] ? kMasterMin[p] : v > kMasterMax[p] ? kMasterMax[p] : v);
+    }
+    int master_value(int p) const;   // the step's movement, or the setting
+    float verb_l_[ENAGA_BLOCK_FRAMES] = {}, verb_r_[ENAGA_BLOCK_FRAMES] = {};
+};
+
+}  // namespace easydaw

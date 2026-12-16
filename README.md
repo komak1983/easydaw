@@ -1,2 +1,299 @@
-# easydaw
-a simple smpltrek daw
+# EasyDAW
+
+<p align="center"><img src="docs/img/ecran-ouverture.png" width="256" alt="L'écran d'ouverture d'EasyDAW : une petite groovebox dessinée, et le nom EASYDAW"></p>
+
+Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le firmware
+[Enaga](https://github.com/seawaffle/enaga) (version 0.6.0). Pas de menus compliqués : des pads, des pas, PLAY.
+
+**Ce qu'elle sait faire**
+
+- **7 pistes** : une batterie (4 kits : BATTERIE, LASER, BIP, CUISINE), une basse (4 sons), une nappe (5 sons :
+  cordes, orgue, chœur, flûte…), un piano (6 sons : Rhodes, cloches, flûte, clarinette, hautbois, saxo), et
+  **3 voix** à enregistrer soi-même au micro : SPLIT (coupée en 8 morceaux), KEY (jouée comme un clavier, en
+  granulaire) et LOOPER (qui tourne en boucle).
+- **Un séquenceur à pas** : 1 à 4 mesures, des longueurs différentes par son, des triolets.
+- **Tout s'enregistre pas à pas** : chaque bouton tourné pendant REC devient un mouvement qui rejoue.
+- **Des effets pour tout le morceau** (filtre, son écrasé, bégaiement, dub) et des gammes (pentatonique, blues, japonaise…).
+- **16 morceaux** gardés sur la carte SD, chacun avec ses propres sons enregistrés. Annuler / refaire.
+- De **petites images** à l'écran pour s'y retrouver sans savoir lire.
+
+| La batterie qui joue | Tout voir (HOME) | L'écran d'une piste (FUNC + TRK) | Les effets du morceau (F7) |
+|---|---|---|---|
+| ![La grille de la batterie, la tête de lecture et le nom du son joué](docs/img/ecran-batterie.png) | ![Les 7 pistes l'une sous l'autre, avec leurs images et leurs pas](docs/img/ecran-home.png) | ![Les 4 réglages de son et les 4 kits de la batterie](docs/img/ecran-piste.png) | ![Les quatre effets FILTRE, TRITURE, BEGAIE, DUB](docs/img/ecran-effets.png) |
+
+![Qui fait quoi : la rangée du haut choisit la piste, celle du bas joue, et les touches principales](docs/img/commandes.svg)
+
+**Essayer sans la machine** : la même app tourne dans le navigateur (voir plus bas).
+
+---
+
+## Les 7 pistes
+
+Les pads de la **rangée du haut** choisissent la piste : **TRK 1** BATTERIE (rouge), **TRK 2** BASSE (bleu),
+**TRK 3** NAPPE (vert), **TRK 4** PIANO (blanc), **TRK 5** SPLIT (violet), **TRK 6** KEY (cyan), **TRK 7** LOOPER (jaune) : les trois pistes de voix.
+Les flèches **◀ ▶** (ou les deux boutons sous l'écran) passent aussi d'une piste à l'autre. Le nom de la piste est
+en haut à droite de l'écran. Toutes les pistes jouent toujours ensemble.
+
+Les **8 pads de la rangée du bas** sont les 8 sons (ou les 8 notes) de la piste choisie, de gauche à droite.
+
+En haut, à côté du tempo, une petite image dit quelle piste est choisie : un tambour (batterie), un haut-parleur
+(basse), un nuage (nappe), un clavier (piano), un micro (les voix). On les retrouve dans la vue d'ensemble (HOME),
+avec le numéro du pad TRK, et les pages de réglages (F7) ont chacune la sienne.
+
+**FX (F7) tenu + un pad TRK** met cette piste en **muet** (l'écran affiche MUET, HOME la montre barrée, son pad
+s'éteint) ; la même chose la fait entendre à nouveau. Gardé avec le morceau.
+
+**FUNC + un pad TRK** ouvre **l'écran de la piste** : tout ce qui appartient à cette piste est là, sur un seul
+écran. En haut, les 4 réglages de son son (boutons **A B C D**, appuyer : comme au début). En bas, ses
+instruments : **un pad du bas en choisit un** (pad 1 = le premier…), et on l'entend tout de suite. Pour une voix :
+**pad 1 (MICRO)** enregistre, et **CLR deux fois** efface son enregistrement. Un autre pad
+TRK passe à l'écran de cette piste ; FUNC + le même pad TRK, ou HOME, revient. L'instrument vaut pour toute la piste
+du morceau (pas pas à pas) et il est gardé avec le morceau.
+
+| Piste | Instruments (écran de la piste) |
+|---|---|
+| **BATTERIE** | BATTERIE (électro), LASER (des « piou » et des zaps), BIP (un vieux jeu vidéo), CUISINE (casseroles, couvercles, verres) |
+| **BASSE** | BASSE, ACIDE (qui couine), DOUCE (ronde), CONTRE (pincée, comme une contrebasse) |
+| **NAPPE** | NAPPE, CORDES, ORGUE, CHOEUR, FLUTE |
+| **PIANO** | PIANO (Rhodes), CLOCHES (boîte à musique), FLUTE, CLARINET (clarinette), HAUTBOIS, SAXO |
+
+| Piste | Le son | Les 8 pads |
+|---|---|---|
+| **BATTERIE** | 8 sons fabriqués par le programme : BOUM (grosse caisse), TCHAK (caisse claire), CLAP, TSS (charleston fermé), TCHHH (charleston ouvert), DOUM (tom grave), TOM (tom aigu), TOC (rimshot). Chaque pad peut aussi recevoir **son propre son enregistré au micro**. | un son chacun |
+| **BASSE** | un synthé basse ; une note par pas ; **glide** quand une note touche la suivante (durée 5 ou plus) | 8 notes de do mineur pentatonique (DO, MIB, FA, SOL, SIB) sur deux octaves |
+| **NAPPE** | des cordes douces qui montent lentement ; **accords** (plusieurs notes sur un pas) | les mêmes notes, une octave plus haut |
+| **PIANO** | un piano électrique façon Rhodes, plus brillant quand on tape fort ; **accords** | les mêmes notes, deux octaves plus haut |
+| **SPLIT** (TRK 5) | une voix : son propre son enregistré au micro (6 secondes au plus), **coupé en 8 morceaux**, là où chaque bruit commence : une piste rythmique | un morceau chacun |
+| **KEY** (TRK 6) | une voix : son son entier **joué comme un clavier**, à 8 notes, avec le granulaire (GRAIN, NUAGE) | une note chacun |
+| **LOOPER** (TRK 7) | une voix : son son **tourne en boucle**, à la note du pad. Sur les pas, la boucle tourne jusqu'à la note suivante (DUREE 10, au début) ou pendant DUREE pas ; un pad la fait tourner tant qu'on le tient | une note chacun |
+
+Sur l'écran : une ligne par son ou par note (pour les notes, les aiguës en haut), une colonne par pas, la tête de
+lecture qui avance. Les pads ont chacun leur couleur et s'allument quand ils jouent ; les touches STEP montrent les
+pas du son choisi (vert) et la tête de lecture (rouge). Un rythme et une ligne de basse de départ sont déjà là, pour
+que PLAY fasse de la musique tout de suite.
+
+---
+
+## Les commandes
+
+### Jouer et écrire
+
+| Touche | Ce qu'elle fait |
+|---|---|
+| Les **8 pads du bas** | jouent les sons ou les notes, et choisissent celui qu'on modifie. Sur la nappe et le piano, un pad tenu fait durer la note |
+| Flèches **▲** / **▼** | choisissent le son ou la note sans le jouer |
+| **STEP 1** à **16** | ajoutent ou enlèvent le son (ou la note) choisi sur ce pas |
+| **PLAY** / **STOP** | lancent et arrêtent la musique |
+| **FUNC + CLR** / **FUNC + OK** | **annuler** / **refaire** (les 12 derniers changements ; un passage d'enregistrement compte pour un) |
+| **REC** | allume l'enregistrement (à l'arrêt, il attend PLAY) : ce qu'on joue sur les pads s'inscrit sur les pas, avec la **durée** des notes tenues (basse, nappe, piano), et les boutons tournés s'enregistrent (voir plus bas) |
+| **F4** (la maison) | **vue d'ensemble** : les 7 pistes l'une sous l'autre, avec leurs notes et la tête de lecture ; le nom d'une piste s'allume quand elle joue. Un pad du haut ou F4 revient à la piste |
+| **CLR** | efface les pas du son ou de la note choisi ; avec REC allumé, efface ses mouvements |
+| **CLR** deux fois vite | remet toute la piste à neuf, comme au départ (pas, réglages, mouvements, longueurs, pas par mesure). Les autres pistes et les sons enregistrés ne bougent pas |
+| Gros bouton **VALUE** | le tempo, de 60 à 180 |
+| **FUNC** (F1 maintenu) + **VALUE** | le swing, de 50 (droit) à 75 |
+
+### Les 8 réglages de chaque piste
+
+Ils s'appliquent au son de batterie choisi (chaque son a les siens), ou à toute la piste pour la basse, la nappe,
+le piano et chaque voix. Quand on tourne un bouton, sa valeur s'affiche en bas de l'écran (par exemple « ECHO 4 »).
+
+| Bouton | Seul | Avec **FUNC** (F1 maintenu) |
+|---|---|---|
+| **A** | HAUTEUR : jusqu'à deux octaves plus grave ou plus aiguë | FORCE : de 0 (muet) à 10 (fort) |
+| **B** | ECHO : calé sur le tempo, il rebondit de gauche à droite | REVERB |
+| **C** | DUREE : combien de temps le son résonne, ou la note est tenue | effet 1 de la piste |
+| **D** | FILTRE : 100 ouvert et brillant, 0 sourd | effet 2 de la piste |
+
+Les effets de chaque piste, de 0 (rien) à 10 :
+
+| Piste | FUNC + C | FUNC + D |
+|---|---|---|
+| Batterie (chaque son) | CRUNCH : son sale, « 8 bits » | ROULE : le coup se répète très vite, de 2 à 6 fois (un roulement de tambour), sur les pas et sur les pads |
+| Basse | GRAS : saturation | WAH : plus de résonance, le filtre « parle » |
+| Nappe | VAGUE : vibrato lent et large | ARPEGE : au lieu de jouer les notes ensemble, il les joue l'une après l'autre en montant, lentement (1) ou vite (10). Une note seule devient un petit accord de 3 notes joué ainsi |
+| Piano | TREMOLO : le son va de gauche à droite | ARPEGE : pareil |
+| SPLIT | ENVERS : chaque morceau joué à l'envers (dès 1) | ROBOT : voix de robot ou de monstre |
+| KEY | GRAIN : le son joué en petits grains doux, étiré en nappe | NUAGE : les grains éparpillés (un peu avant, un peu après, un peu faux) |
+| LOOPER | ENVERS : la boucle tourne à l'envers (dès 1) | BEGAIE : la boucle de plus en plus courte (1/2, 1/4… 1/32), elle bégaie |
+
+### Enregistrer les mouvements des boutons
+
+**Tous les réglages s'enregistrent par pas.** Avec **REC** allumé pendant la lecture, tourner un bouton pose sa
+valeur sur les pas où passe la tête de lecture, comme si on gardait la main dessus, jusqu'à revenir au pas où on a
+commencé (ou une mesure après le dernier mouvement). On peut donc poser plusieurs valeurs dans la même mesure. Ces
+pas rejouent ensuite le mouvement. Un petit trait sous la grille montre les pas qui ont un mouvement ; **CLR** avec
+REC allumé les efface. **Sans REC, tourner un bouton efface ses mouvements** (l'écran dit « AUTO EFFACEE ») : on
+repart d'un réglage simple.
+
+### Rythmes plus longs, plus courts, ternaires
+
+| Touche | Ce qu'elle fait |
+|---|---|
+| **FUNC + STEP n** | le son choisi fait **n pas** (1 à 16). Sur la batterie, chaque son a sa longueur : un TSS de 5 pas contre un BOUM de 16, et le rythme se décale à chaque tour. La basse, la nappe, le piano et chaque voix ont une longueur chacune |
+| **FUNC + PLAY** | **double** la piste : ses pas et ses mouvements sont copiés à la suite, jusqu'à 4 mesures. On modifie ensuite la copie pour faire une variation. Le mieux : couper d'abord, puis doubler |
+| **FUNC + ▲ / ▼** | le son choisi joue en **12, 24, 5… pas par mesure** au lieu de 16 (l'écran affiche « EN 12 »). En 12, c'est du ternaire ; en 24, deux fois plus vite. Ses pas s'étalent sur la mesure à l'écran ; STEP 1 à n les modifient (au-delà de 16 : REC pendant la lecture) |
+| **FUNC + ◀ / ▶** | à l'arrêt, change la mesure montrée (pendant la lecture, l'écran suit la mesure qui joue). Les petits traits en haut de l'écran sont les mesures ; la mesure montrée est claire |
+
+### Enregistrer des sons au micro
+
+| Touche | Ce qu'elle fait |
+|---|---|
+| **FUNC + REC** (batterie), puis un pad | l'enregistrement démarre dès qu'on touche le pad : faire le son tout de suite, ça s'arrête tout seul quand c'est fini (2,5 secondes au plus). Le silence est coupé, le volume remis à niveau, et le nouveau son se joue. **FUNC + REC, CLR, puis un pad** lui rend son son d'origine |
+| **FUNC + REC** (sur une voix : TRK 5, 6 ou 7) | **enregistrer le son de cette voix, en un geste** : l'écran dit PARLE !, on parle, chante ou tape sur quelque chose (6 secondes au plus), ça s'arrête tout seul après 1,5 seconde de silence (ou REC), puis on l'entend. Chaque voix a son propre son : enregistrer sur KEY ne touche ni SPLIT ni LOOPER. Aussi : **pad 1 (MICRO)** sur l'écran de la voix (FUNC + TRK) |
+
+Sans casque, l'écran d'enregistrement affiche CASQUE ? au lieu de PARLE !. Le micro de la machine ne marche qu'avec un casque branché : c'est le système Enaga qui le coupe sans casque (comme
+la SmplTrek d'origine, contre le larsen), l'app ne peut pas le changer. Sans casque, l'app écoute un micro branché
+sur **INPUT R**.
+
+### La musique est gardée
+
+Tout (pas, réglages, mouvements, longueurs, swing, tempo) est gardé sur la carte SD à chaque STOP, en quittant
+l'app et toutes les 5 secondes si ça a changé ; on le retrouve en rallumant. Les sons enregistrés aussi. Une
+musique gardée par une version plus ancienne d'EasyDAW est relue.
+
+### Les 16 morceaux
+
+| Touche | Ce qu'elle fait |
+|---|---|
+| **F3** (le petit menu) | ouvre l'écran **MORCEAUX** : 16 cases, une par morceau. Une case pleine a un morceau gardé, la case encadrée est le morceau en cours. Les touches STEP s'allument pareil |
+| **STEP 1** à **16** (sur cet écran) | va au morceau choisi. Le morceau qu'on quitte est gardé avant. Une case vide donne un morceau vide, prêt à remplir |
+| **Flèches**, puis **OK** | le trait clignotant sous une case se déplace ; OK ouvre ce morceau |
+| **CLR** deux fois vite | efface le morceau sous le trait (sa musique et ses sons). Si c'est celui en cours, il repart vide |
+| **F4** (la maison) | revient à l'écran de base, depuis n'importe où (morceaux, micro) |
+
+Chaque morceau a sa musique **et ses propres sons enregistrés** (batterie et voix). Le morceau 1 est celui des
+versions d'avant : rien n'est perdu. En rallumant, on retrouve le dernier morceau choisi.
+
+### Les réglages (F7)
+
+**F7** ouvre les réglages de tout le morceau, en trois pages ; **◀ ▶** passent de l'une à l'autre, F7 revient à la piste. Les boutons **A B C D** règlent
+les 4 lignes de la page ; **appuyer** sur un bouton remet sa ligne comme au début.
+
+| Page | A | B | C | D |
+|---|---|---|---|---|
+| **MORCEAU** | TEMPO | SWING | VOLUME (0 : muet) | ECHO : son temps, en doubles croches (3 au début) |
+| **EFFETS** (sur toute la musique) | FILTRE : à gauche tout sourd, à droite tout fin | TRITURE : son écrasé, sale | BEGAIE : un petit bout répété (plus c'est fort, plus c'est court) | DUB : toute la musique dans l'écho, qui se répète longtemps |
+| **GAMME** | GAMME : PENTA MI (au début), PENTA MA, MAJEUR, MINEUR, BLUES, DORIEN, JAPON | NOTE : la tonalité, de DO à SI | | |
+
+La **GAMME** vaut pour la basse, la nappe, le piano KEY et LOOPER : les 8 pads jouent les 8 notes de la
+gamme choisie, à partir de la NOTE choisie. Les notes déjà écrites suivent : elles gardent leur place dans la gamme.
+L'écran montre le nom de chaque note.
+
+Les **EFFETS et la GAMME s'enregistrent par pas** comme le reste (changer de NOTE en cours de mesure, c'est changer
+d'accord) : REC pendant la lecture, puis tourner. Un petit carré à droite
+d'une ligne montre qu'elle a des mouvements ; tourner sans REC les efface.
+
+Les réglages du son de chaque piste, sur l'écran de la piste (FUNC + TRK ; 5 : comme au début). Ceux qui ne
+font que façonner un effet de la piste sont en gris tant que cet effet est à 0 :
+
+| Piste | A | B | C | D |
+|---|---|---|---|---|
+| Batterie | TON (tout le kit) | LONGUEUR | SALETE (le grain du CRUNCH) | FONDU (ROULE qui baisse, ou monte au-dessus de 7) |
+| Basse | TON | GLISSE (le glissé entre notes) | CLAQUE (combien le filtre s'ouvre à chaque note : 0 rond, 10 « wouap ») | BALAYE (la longueur de ce coup de filtre) |
+| Nappe | ATTAQUE | RELACHE | VITESSE (de la VAGUE) | SENS (de l'ARPEGE : sous 5, vers le bas) |
+| Piano | BRILLANT | RELACHE | VITESSE (du TREMOLO) | SENS (de l'ARPEGE) |
+| SPLIT | ATTAQUE | DOUCEUR | VOIX (le ton du ROBOT) | HASARD (de temps en temps un autre morceau, au hasard) |
+| KEY | DEBUT (où la note commence dans le son) | BOUCLE (0 : non ; sinon, tant que la note tient, elle balaie la fin du son, en douceur) | TAILLE (des grains) | HAUTEUR (combien le NUAGE fausse) |
+| LOOPER | DEBUT (où la boucle commence dans le son) | LONGUEUR (quelle part du son boucle : 10 tout) | DOUCEUR | FONDU (le raccord de la boucle, net ou doux) |
+
+### Les sons du morceau (F8)
+
+**F8** montre les 8 sons de batterie et les 3 voix du morceau : ORIGINE ou MON SON, ENREGISTRE ou VIDE. Les flèches
+choisissent, **OK** fait écouter, **CLR deux fois** efface : la batterie retrouve son son d'origine, la voix est vide.
+
+---
+
+## Essayer sans la machine (dans le navigateur)
+
+Ouvrir la page **[EasyDAW, essai dans le navigateur](https://claude.ai/artifact/RAX5nya9hnfhyRMYGeGB7P)** (dans
+Chrome, Edge ou Safari), cliquer **Démarrer**, puis **PLAY**. C'est le vrai programme de l'app qui tourne dans la
+page, avec le son, l'écran et les lumières. Des boutons remplacent les touches FUNC (swing, force, réverb, effets,
+mesures, doubler, longueur, pas par mesure). Au clavier : A Z E R Q S D F pour les 8 pads du bas, 1 à 7 pour
+choisir la piste, Espace pour PLAY/STOP, Entrée pour REC.
+
+Le micro ne marche pas dans la page (seulement sur la machine). La musique est gardée dans le navigateur : on la
+retrouve en revenant (bouton « Repartir de zéro » pour l'oublier).
+
+L'émulateur officiel d'Enaga (la page [Apps](https://seawaffle.github.io/enaga/apps/), bouton « Try it out in the
+browser ») ne montre que les apps publiées : il faudrait rendre ce dépôt public et faire une « release ». Ce n'est
+pas fait pour l'instant.
+
+---
+
+## Mettre l'app sur la SmplTrek (depuis un Mac)
+
+**Il n'y a rien à compiler soi-même** : à chaque modification du code, GitHub compile tout seul le fichier
+`APP.ENA` (le programme de l'app) et le range dans un zip prêt à copier sur la carte. Il suffit de le télécharger.
+
+### 1. Télécharger le zip
+
+1. Aller sur la page du dépôt : <https://github.com/komak1983/easydaw> (être connecté à son compte GitHub).
+2. Cliquer sur l'onglet **Actions**, en haut de la page.
+3. Dans la liste, cliquer sur la ligne du haut qui a une **coche verte** ✅ (la compilation la plus récente qui a
+   réussi).
+4. Descendre en bas de la page, jusqu'à **Artifacts**, et cliquer sur **carte-sd**. Le Mac télécharge
+   `carte-sd.zip`.
+
+(La page d'accueil du dépôt ne montre que le README tant que le code n'est pas fusionné sur la branche principale :
+c'est normal. Une fois fusionné, le même zip est aussi dans **Releases**, à droite de la page du dépôt, sous
+« Dernière version » : `easydaw-carte-sd.zip`.)
+
+### 2. Le copier sur la carte SD
+
+1. Double-cliquer sur le zip dans le dossier Téléchargements : il s'ouvre en un dossier qui contient `ENAGA`.
+2. Mettre la carte SD de la SmplTrek dans le Mac.
+3. Glisser le dossier `ENAGA` à la racine de la carte. Si le Mac demande quoi faire avec le dossier `ENAGA` déjà
+   présent, choisir **Fusionner** (surtout pas « Remplacer », qui effacerait Enaga).
+   À la fin, la carte doit contenir `ENAGA/APPS/EASYDAW/APP.ENA`.
+4. Éjecter la carte, la remettre dans la SmplTrek.
+
+### 3. Lancer l'app
+
+Allumer la SmplTrek. Maintenir **F1** et appuyer sur **POWER** : le menu d'Enaga s'ouvre. Choisir **EASYDAW** avec
+les flèches, puis **OK**. La prochaine fois, Enaga relance directement la dernière app utilisée.
+
+Le zip de GitHub contient aussi `exemple-groove.wav` : le rythme de départ, pour l'écouter sur le Mac.
+
+### Plusieurs apps sur la carte
+
+Le fichier doit toujours s'appeler **APP.ENA** : le renommer ne marche pas. Chaque app a **son propre dossier**
+dans `ENAGA/APPS` (lettres, chiffres, `_` ou `-`), par exemple `ENAGA/APPS/EASYDAW/APP.ENA` et
+`ENAGA/APPS/STRATA/APP.ENA`. Le menu d'Enaga (F1 + POWER) les montre toutes.
+
+Le nom du dossier sert aussi pour les données de l'app (`ENAGA/DATA/EASYDAW` : la musique, les sons enregistrés) :
+pour mettre à jour EasyDAW, garder le même dossier `EASYDAW`. Une copie dans un autre dossier (`EASYDAW2`) marche,
+mais elle a sa propre musique, et le menu l'affiche avec le même nom.
+
+---
+
+## Compiler soi-même (facultatif, pour développeurs)
+
+Ce n'est pas nécessaire (GitHub le fait). Il faut un PC Linux x86-64 (ou WSL sous Windows) ; sur Mac, passer par
+Docker ou une machine virtuelle Linux.
+
+```sh
+# Le SDK et le compilateur d'Enaga 0.6.0
+curl -LO https://github.com/seawaffle/enaga/releases/download/v0.6.0/enaga-sdk-v0.6.0.zip
+curl -LO https://github.com/seawaffle/enaga/releases/download/v0.6.0/enaga-toolchain-v0.6.0-linux-x86_64.tar.xz
+unzip enaga-sdk-v0.6.0.zip
+tar -xf enaga-toolchain-v0.6.0-linux-x86_64.tar.xz -C enaga-sdk-v0.6.0/tools
+
+# Dans ce dépôt
+python3 -B enaga-sdk-v0.6.0/tools/host_test.py app     # les tests du son, sur le PC
+python3 -B enaga-sdk-v0.6.0/tools/build_app.py app     # écrit app/build/APP.ENA
+```
+
+- `app/` : l'app.
+  - `groove.cpp` : le moteur (pistes, séquenceur, longueurs et pas par mesure, réglages et mouvements, effets,
+    mixage, écho, réverb, la musique gardée et la relecture des anciennes versions).
+  - `drums.cpp` la batterie, `bass.cpp` la basse, `keys.cpp` la nappe et le piano, `voice.cpp` la voix (découpe,
+    grains), `recorder.cpp` l'enregistrement au micro, `storage.cpp` la carte SD.
+  - `app.cpp` : les touches, les lumières et l'écran.
+- `app/tests/` : les tests automatiques du son (chaque son joue et s'éteint, les pas tombent pile en rythme, les
+  réglages, les mouvements, les longueurs, le ternaire, les effets, la musique gardée et relue…).
+- `.github/workflows/build.yml` : tests et compilation à chaque modification. `release.yml` : publication sur la
+  page Apps d'Enaga quand on crée un tag `v…` (dépôt public seulement).
+- `web/index.html` : la page d'essai dans le navigateur. Elle charge l'app compilée en WebAssembly par
+  `tools/web.py` du dépôt d'Enaga (avec Emscripten), et `engine.mjs` de `website/static/try` d'Enaga.
+  `web/worklet.mjs` est celui d'Enaga, avec en plus l'envoi de la musique à la page pour la garder.
+- [STRATA](https://github.com/Devko/STRATA) (MIT) sert d'inspiration.

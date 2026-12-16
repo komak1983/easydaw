@@ -45,8 +45,8 @@ s'éteint) ; la même chose la fait entendre à nouveau. Gardé avec le morceau.
 
 **FUNC + un pad TRK** ouvre **l'écran de la piste** : tout ce qui appartient à cette piste est là, sur un seul
 écran. En haut, les 4 réglages de son son (boutons **A B C D**, appuyer : comme au début). En bas, ses
-instruments : **un pad du bas en choisit un** (pad 1 = le premier…), et on l'entend tout de suite. Pour une voix :
-**pad 1 (MICRO)** enregistre, et **CLR deux fois** efface son enregistrement. Un autre pad
+instruments : **les flèches en choisissent un**, et on l'entend tout de suite ; les 8 pads du bas jouent toujours
+les notes, pour essayer. Chaque réglage, effet et instrument a sa petite image. Pour une voix : **OK** enregistre, et **CLR deux fois** efface son enregistrement. Un autre pad
 TRK passe à l'écran de cette piste ; FUNC + le même pad TRK, ou HOME, revient. L'instrument vaut pour toute la piste
 du morceau (pas pas à pas) et il est gardé avec le morceau.
 
@@ -139,7 +139,7 @@ repart d'un réglage simple.
 | Touche | Ce qu'elle fait |
 |---|---|
 | **FUNC + REC** (batterie), puis un pad | l'enregistrement démarre dès qu'on touche le pad : faire le son tout de suite, ça s'arrête tout seul quand c'est fini (2,5 secondes au plus). Le silence est coupé, le volume remis à niveau, et le nouveau son se joue. **FUNC + REC, CLR, puis un pad** lui rend son son d'origine |
-| **FUNC + REC** (sur une voix : TRK 5, 6 ou 7) | **enregistrer le son de cette voix, en un geste** : l'écran dit PARLE !, on parle, chante ou tape sur quelque chose (6 secondes au plus), ça s'arrête tout seul après 1,5 seconde de silence (ou REC), puis on l'entend. Chaque voix a son propre son : enregistrer sur KEY ne touche ni SPLIT ni LOOPER. Aussi : **pad 1 (MICRO)** sur l'écran de la voix (FUNC + TRK) |
+| **FUNC + REC** (sur une voix : TRK 5, 6 ou 7) | **enregistrer le son de cette voix, en un geste** : l'écran dit PARLE !, on parle, chante ou tape sur quelque chose (6 secondes au plus), ça s'arrête tout seul après 1,5 seconde de silence (ou REC), puis on l'entend. Chaque voix a son propre son : enregistrer sur KEY ne touche ni SPLIT ni LOOPER. Aussi : **OK** sur l'écran de la voix (FUNC + TRK) |
 
 Sans casque, l'écran d'enregistrement affiche CASQUE ? au lieu de PARLE !. Le micro de la machine ne marche qu'avec un casque branché : c'est le système Enaga qui le coupe sans casque (comme
 la SmplTrek d'origine, contre le larsen), l'app ne peut pas le changer. Sans casque, l'app écoute un micro branché

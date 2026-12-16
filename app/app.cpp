@@ -43,6 +43,12 @@
 #include "recorder.hpp"
 #include "storage.hpp"
 
+namespace easydaw {
+namespace {
+#include "small_icons.inc"
+}  // namespace
+}  // namespace easydaw
+
 using namespace easydaw;
 
 namespace {
@@ -194,10 +200,26 @@ const char *const kLogo[16] = {
     "................"};
 constexpr uint32_t kSplashMs = 2500;      // how long that screen stays, unless a pad or key is touched
 
-void icon(enaga::Canvas &canvas, int x, int y, const char *const *rows, int size, uint8_t grey) {
+void icon(enaga::Canvas &canvas, int x, int y, const char *const *rows, int size, uint8_t grey, int scale = 1) {
     for (int j = 0; j < size; j++)
         for (int i = 0; i < size; i++)
-            if (rows[j][i] == '#') canvas.pixel(x + i, y + j, grey);
+            if (rows[j][i] == '#') canvas.rect(x + i * scale, y + j * scale, scale, scale, grey);
+}
+
+// A name's small picture (7 by 7), or nullptr: kSmallIcons, by the name as shown ("@drum", "@mic"... for others).
+const char *const *small_icon(const char *name) {
+    for (const SmallIcon &icon : kSmallIcons) {
+        int i = 0;
+        while (icon.name[i] && icon.name[i] == name[i]) i++;
+        if (!icon.name[i] && !name[i]) return icon.rows;
+    }
+    return nullptr;
+}
+// A name with its small picture before it, if it has one: the picture at x, the name after.
+void named(enaga::Canvas &canvas, int x, int y, const char *name, uint8_t grey) {
+    const char *const *rows = small_icon(name);
+    if (rows) icon(canvas, x, y, rows, 7, grey);
+    canvas.text(x + 9, y, name, grey);
 }
 
 // A track's picture (the three voices share the microphone).
@@ -420,7 +442,7 @@ public:
             setting_range(k, &lo, &hi);
             canvas.rect(0, y - 1, 9, 9, 15);
             canvas.text(2, y, kKnob[k], 0);
-            canvas.text(13, y, setting_name(settings_page_, k), 15);
+            named(canvas, 12, y, setting_name(settings_page_, k), 15);
             if (master_of(k) >= 0 && groove_.has_master_movements(master_of(k))) canvas.rect(122, y + 2, 4, 4, 15);
             char n[16];
             label(n, "", v, lo < 0);
@@ -507,7 +529,20 @@ public:
             }
             return true;
         }
-        if (key == ENAGA_KEY_OK) return true;
+        // The arrows: the instrument before or after (the pads still play, to hear it); a voice: OK records it.
+        const bool back = key == ENAGA_KEY_LEFT || key == ENAGA_KEY_UP || key == ENAGA_KEY_SELECT_LEFT,
+                   on = key == ENAGA_KEY_RIGHT || key == ENAGA_KEY_DOWN || key == ENAGA_KEY_SELECT_RIGHT;
+        if (back || on) {
+            if (!is_voice(track_)) {
+                const int n = choices(track_);
+                choose((chosen(track_) + (on ? 1 : n - 1)) % n);
+            }
+            return true;
+        }
+        if (key == ENAGA_KEY_OK) {
+            if (is_voice(track_)) record_voice();
+            return true;
+        }
         return key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps;   // the steps are hidden here
     }
     void draw_track(enaga::Canvas &canvas) {
@@ -517,31 +552,30 @@ public:
             const int y = 21 + k * 13, v = groove_.sound(track_, k);
             canvas.rect(0, y - 1, 9, 9, 15);
             canvas.text(2, y, kKnob[k], 0);
-            canvas.text(12, y, sound_name(track_, k), sleeping(k) ? 6 : 15);
-            canvas.rect(66, y + 2, 50, 3, 3);
-            canvas.rect(66, y + 2, v * 5, 3, 15);
+            named(canvas, 11, y, sound_name(track_, k), sleeping(k) ? 6 : 15);
+            canvas.rect(70, y + 2, 46, 3, 3);
+            canvas.rect(70, y + 2, v * 46 / 10, 3, 15);
             char n[16];
             label(n, "", v, false);
             canvas.text(128 - 6 * text_length(n), y, n, 15);
         }
         canvas.rect(0, 73, 128, 1, 5);
-        const int count = choices(track_), here = chosen(track_);
-        for (int i = 0; i < count; i++) {                // the instruments: pad 1 to 6
+        const int count = is_voice(track_) ? 0 : choices(track_), here = chosen(track_);
+        for (int i = 0; i < count; i++) {                // the instruments, the arrows going through them
             const int x = (i % 2) * 64, y = 77 + (i / 2) * 12;
             if (i == here) canvas.rect(x, y - 2, 63, 11, 15);
-            const uint8_t grey = i == here ? 0 : 11;
-            const char number[2] = {char('1' + i), 0};
-            canvas.text(x + 2, y, number, i == here ? 0 : 6);
-            canvas.text(x + 10, y, choice_name(track_, i), grey);
+            named(canvas, x + 2, y, choice_name(track_, i), i == here ? 0 : 11);
         }
         if (is_voice(track_)) {
             const bool full = groove_.voice_length(voice_slot(track_)) > 0;
             static const char *const kHow[kVoiceTracks] = {"COUPE EN 8 MORCEAUX", "JOUE COMME UN CLAVIER", "TOURNE EN BOUCLE"};
             canvas.text(2, 89, kHow[voice_slot(track_)], 11);
-            canvas.text(2, 101, full ? "PAD 1: REFAIRE" : "VIDE: PAD 1 ET PARLE", full ? 11 : 15);
+            icon(canvas, 2, 77, small_icon("MICRO"), 7, 15);
+            canvas.text(11, 77, full ? "SON ENREGISTRE" : "VIDE", full ? 11 : 15);
+            canvas.text(2, 101, full ? "OK: REFAIRE" : "OK: ENREGISTRER", 15);
         }
         if (now_ < show_until_) canvas.text(2, 117, shown_, 15);
-        else canvas.text(2, 117, is_voice(track_) ? "PAD 1: MICRO" : "PADS: INSTRUMENT", 7);
+        else canvas.text(2, 117, is_voice(track_) ? "OK: MICRO" : "<>: INSTRUMENT", 7);
     }
 
     // ---- F8: the song's recorded sounds: the 8 drums' and the 3 voices'. The arrows choose, OK plays, CLR twice
@@ -587,7 +621,8 @@ public:
             const bool here = i == sound_cursor_;
             if (here) canvas.rect(0, y - 1, 128, 9, 5);
             const bool mine = i < kRows ? groove_.sample_length(i) > 0 : groove_.voice_length(i - kRows) > 0;
-            canvas.text(2, y, i < kRows ? kDrumNames[i] : kVoices[i - kRows], here ? 15 : 11);
+            icon(canvas, 2, y, small_icon(i < kRows ? "@drum" : "@mic"), 7, here ? 15 : 11);
+            canvas.text(11, y, i < kRows ? kDrumNames[i] : kVoices[i - kRows], here ? 15 : 11);
             const char *state = i < kRows ? (mine ? "MON SON" : "ORIGINE") : (mine ? "ENREGISTRE" : "VIDE");
             canvas.text(126 - 6 * text_length(state), y, state, mine ? 15 : 6);
         }
@@ -715,7 +750,6 @@ public:
         if (row < 0) return;
         if (mode_ == kChoosePad) { sample_pad(row); return; }
         if (mode_ == kSampling) { recorder_.stop(); return; }
-        if (mode_ == kTrack && row < choices(track_)) { choose(row); return; }
         selected_[track_] = row;
         pad_track_[row] = track_;
         groove_.hit(track_, row, velocity);
@@ -967,6 +1001,7 @@ public:
         const char *title = groove_.muted(track_) ? "MUET" : track_title(groove_, track_);
         canvas.rect(74, 1, 54, 15, groove_.muted(track_) ? 4 : 15);
         canvas.text(76 + (8 - text_length(title)) * 3, 5, title, 0);
+        if (groove_.muted(track_)) icon(canvas, 78, 5, small_icon("@muted"), 7, 0);
         if (mode_ == kOverview) {
             draw_overview(canvas);
             return;
@@ -1260,6 +1295,7 @@ private:
     void draw_songs(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
         big_text(canvas, 4, 22, "MORCEAUX", 15, 2);
+        icon(canvas, 106, 22, small_icon("@folder"), 7, 15, 2);
         for (int i = 0; i < kSlots; i++) {
             const int x = (i % 8) * 16, y = 46 + (i / 8) * 30;
             const bool here = i == slot(), kept = has_song_[i] || here;
@@ -1274,7 +1310,8 @@ private:
             }
             char n[16];
             label(n, "", i + 1, false);
-            canvas.text(x + (i + 1 < 10 ? 6 : 3), y + 8, n, kept ? 0 : 12);
+            canvas.text(x + (i + 1 < 10 ? 6 : 3), y + 4, n, kept ? 0 : 12);
+            if (kept) icon(canvas, x + 4, y + 13, small_icon("NOTE"), 7, 0);   // a song is there
         }
         if (now_ < show_until_) {             // what was just done, or asked
             canvas.text(4, 110, shown_, 15);
@@ -1288,6 +1325,7 @@ private:
         canvas.rect(0, 18, 128, 110, 0);
         if (mode_ == kChoosePad) {
             big_text(canvas, 4, 24, restore_ ? "RETOUR" : "MICRO", 15, 2);
+            icon(canvas, 104, 20, restore_ ? kTrackIcons[kDrums] : kTrackIcons[kVoice], kIconSize, 15, 2);
             canvas.text(4, 50, "TAPE UN PAD", 15);
             canvas.text(4, 60, restore_ ? "POUR REMETTRE" : "PUIS FAIS TON SON", 15);
             canvas.text(4, 70, restore_ ? "SON SON D'ORIGINE" : "TOUT DE SUITE", 15);
@@ -1297,6 +1335,7 @@ private:
             return;
         }
         const bool waiting = !recorder_.heard(), voice = sample_row_ < 0;
+        icon(canvas, 104, 20, kTrackIcons[kVoice], kIconSize, (now_ / 400) % 2 || !waiting ? 15 : 6, 2);   // the mic
         if (!mic_inside_) {                    // the built-in microphone: cut by the system without headphones
             big_text(canvas, 4, 22, "CASQUE ?", 15, 2);
             canvas.text(4, 40, "LE MICRO MARCHE", 15);

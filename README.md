@@ -57,8 +57,10 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
 - **Effacer toute une piste** : **CLR deux fois vite** remet la piste à neuf (pas, hauteur, durée, filtre, écho,
   réverb, mouvements). Les autres pistes et les sons enregistrés ne bougent pas.
 
-**Force (vélocité)** : **FUNC + A** règle la force de chaque son, ou de la basse ou de la voix, et s'enregistre
-pendant la lecture comme la hauteur, la durée et le filtre.
+**Force (vélocité)** : **FUNC + A** règle la force de chaque son, ou de la basse ou de la voix.
+
+**Tous les réglages s'enregistrent par pas** : hauteur, durée, filtre, force, écho et réverb. Avec REC pendant la
+lecture, on tourne le bouton et la valeur se pose sur les pas qui passent.
 
 **Étape 5 : la piste VOIX**
 - Troisième piste (bouton sous l'écran). À l'arrêt, **REC** puis parler, chanter ou taper sur quelque chose :
@@ -86,7 +88,7 @@ pendant la lecture comme la hauteur, la durée et le filtre.
 | Bouton **B** | l'écho du son ou de la note choisi |
 | Bouton **C** | la durée |
 | Bouton **D** | le filtre |
-| **REC** + boutons A, C, D, FUNC + A | pendant la lecture : enregistre les mouvements sur les pas (chaque valeur tournée reste sur ses pas, jusqu'à revenir au pas où on a commencé) |
+| **REC** + boutons A, B, C, D, FUNC + A, FUNC + B | pendant la lecture : enregistre les mouvements sur les pas (chaque valeur tournée reste sur ses pas, jusqu'à revenir au pas où on a commencé) |
 | **CLR** | efface tous les pas du son ou de la note choisi ; avec REC allumé, efface ses mouvements |
 | **CLR** deux fois vite | efface toute la piste (pas, réglages, mouvements) |
 | **F1 (FUNC)** maintenu + bouton **B** | la réverb du son ou de la note choisi |

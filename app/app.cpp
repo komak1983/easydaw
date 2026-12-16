@@ -7,7 +7,8 @@
 //   - STEP 1-16 put the chosen sound or note on a step, or take it off.
 //   - PLAY starts, STOP stops. REC, while it plays, records the pads onto the steps.
 //   - Knobs, on the chosen drum or on the bass: A pitch, B echo, C length, D filter. VALUE: the tempo.
-//     FUNC (F1) held: B the reverb, VALUE the swing.
+//     FUNC (F1) held: A the velocity, B the reverb, VALUE the swing. With REC while playing, every one of these
+//     knobs (A, B, C, D, FUNC+A, FUNC+B) records its values on the steps.
 //   - Turning A, C or D with REC on while it plays records the movement: the value turned to goes on every step
 //     the playhead passes for a whole bar (16 steps) after the last turn, like a hand on the knob.
 //   - F1 (FUNC) + A: the velocity (FORCE), recorded like the other knobs.
@@ -135,9 +136,12 @@ public:
         if (load_bytes(kSongFile, &saved_, sizeof saved_)) {
             groove_.load_from(saved_, &tempo_);
         } else {                                       // kept by an older EasyDAW
-            static SongV2 old;
+            static SongV3 v3;
+            static SongV2 v2;
             Song song;
-            if (load_bytes(kSongFile, &old, sizeof old) && upgrade(old, song)) groove_.load_from(song, &tempo_);
+            if ((load_bytes(kSongFile, &v3, sizeof v3) && upgrade(v3, song)) ||
+                (load_bytes(kSongFile, &v2, sizeof v2) && upgrade(v2, song)))
+                groove_.load_from(song, &tempo_);
         }
         tempo_ = tempo_ < kTempoMin ? kTempoMin : tempo_ > kTempoMax ? kTempoMax : tempo_;
         for (int t = 0; t < kTrackCount; t++)
@@ -265,17 +269,10 @@ public:
             if (func_) turn(kVelocity, delta, "FORCE", false);
             else turn(kPitch, delta, "HAUTEUR", true);
             break;
-        case 1: {                              // B: the echo; with FUNC, the reverb
-            const int row = selected_[track_];
-            if (func_) {
-                groove_.set_reverb(track_, row, groove_.reverb(track_, row) + delta);
-                show_value("REVERB", groove_.reverb(track_, row), false);
-            } else {
-                groove_.set_echo(track_, row, groove_.echo(track_, row) + delta);
-                show_value("ECHO", groove_.echo(track_, row), false);
-            }
+        case 1:                                // B: the echo; with FUNC, the reverb
+            if (func_) turn(kReverb, delta, "REVERB", false);
+            else turn(kEcho, delta, "ECHO", false);
             break;
-        }
         case 2: turn(kLength, delta, "DUREE", false); break;
         case 3: turn(kFilter, delta * 4, "FILTRE", false); break;
         default: break;

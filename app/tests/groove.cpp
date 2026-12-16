@@ -410,7 +410,7 @@ int main() {
         old.params[kBass][0][kPitch] = 5;
         for (int tr = 0; tr < kTrackCount; tr++)
             for (int r = 0; r < kRows; r++)
-                for (int p = 0; p < kParamCountV2; p++)
+                for (int p = 0; p < 3; p++)
                     for (int st = 0; st < kSteps; st++) old.movements[tr][r][p][st] = int8_t(kNoMovement);
         old.movements[kBass][0][kPitch][2] = 7;
         old.tempo = 110;
@@ -421,6 +421,45 @@ int main() {
         t.check("a version 2 song is read", upgrade(old, song) && h.load_from(song, &tempo) && tempo == 110);
         t.check("with its pitch and movements", h.param(kBass, 0, kPitch) == 5 && h.movement(kBass, 0, kPitch, 2) == 7);
         t.check("and full velocity", h.param(kBass, 0, kVelocity) == 10 && h.movement(kBass, 0, kVelocity, 2) == kNoMovement);
+    }
+
+    // Every setting records on the steps: an echo movement sends that step's hit to the echo, not the others.
+    {
+        enaga::clock::stop();
+        Groove g;
+        g.init();
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        g.set_step(kDrums, kHatClosed, 0, true);
+        g.set_step(kDrums, kHatClosed, 8, true);
+        g.record_movement(kDrums, kHatClosed, kEcho, 8, 10);   // step 9 only into the echo
+        run_clock(120.0f, 0);
+        const Buffer out = channel(run(g, 1.6), 0);
+        t.below("no echo after step 1", peak(slice(out, 17800, 19000)), 0.01);
+        t.above("an echo after step 9", peak(slice(out, 48000 + 17800, 48000 + 19000)), 0.02);
+        for (int p = 0; p < kParamCount; p++) g.record_movement(kBass, 0, p, 5, kParamMin[p]);
+        bool all = true;
+        for (int p = 0; p < kParamCount; p++) all = all && g.movement(kBass, 0, p, 5) == kParamMin[p];
+        t.check("each of the six settings takes movements", all && kParamCount == 6);
+
+        static SongV3 v3;
+        v3 = SongV3{};
+        v3.magic = kSongMagic;
+        v3.version = 3;
+        for (int tr = 0; tr < kTrackCount; tr++)
+            for (int r = 0; r < kRows; r++)
+                for (int p = 0; p < 4; p++)
+                    for (int st = 0; st < kSteps; st++) v3.movements[tr][r][p][st] = int8_t(kNoMovement);
+        v3.params[kDrums][kSnare][kVelocity] = 4;
+        v3.echo[kDrums][kSnare] = 6;
+        v3.reverb[kBass][3] = 5;
+        v3.tempo = 100;
+        Song song;
+        int tempo = 0;
+        Groove h;
+        h.init();
+        t.check("a version 3 song is read", upgrade(v3, song) && h.load_from(song, &tempo));
+        t.check("with its velocity and sends", h.param(kDrums, kSnare, kVelocity) == 4 && h.echo(kDrums, kSnare) == 6 &&
+                                                   h.reverb(kBass, 0) == 5);
     }
 
     return t.finish();

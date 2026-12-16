@@ -42,10 +42,12 @@ constexpr int kSwingMin = 50, kSwingMax = 75;   // percent: 50 straight, 66 the 
 //   - Length: drums, how long they ring (5 as made); bass, how long notes last in quarter steps (4 = one step).
 //   - Filter: a low-pass, 100 open.
 //   - Velocity: how hard it plays, 1 soft to 10 as hit.
-enum Param : int { kPitch, kLength, kFilter, kVelocity, kParamCount };
-constexpr int kParamMin[kParamCount] = {-12, 1, 0, 1};
-constexpr int kParamMax[kParamCount] = {12, 10, 100, 10};
-constexpr int kParamStart[kTrackCount][kParamCount] = {{0, 5, 100, 10}, {0, 3, 40, 10}, {0, 5, 100, 10}};
+//   - Echo and reverb: how much goes to them, 0 none to 10; a step's value holds while what it played rings.
+enum Param : int { kPitch, kLength, kFilter, kVelocity, kEcho, kReverb, kParamCount };
+constexpr int kParamMin[kParamCount] = {-12, 1, 0, 1, 0, 0};
+constexpr int kParamMax[kParamCount] = {12, 10, 100, 10, kEchoMax, kEchoMax};
+constexpr int kParamStart[kTrackCount][kParamCount] = {
+    {0, 5, 100, 10, 0, 0}, {0, 3, 40, 10, 0, 0}, {0, 5, 100, 10, 0, 0}};
 constexpr int kNoMovement = -128;
 
 // The bass and the voice have one set of settings each, kept on row 0; each drum has its own.
@@ -61,26 +63,29 @@ struct Song {
     uint16_t rows[kTrackCount][kRows];
     int8_t params[kTrackCount][kRows][kParamCount];
     int8_t movements[kTrackCount][kRows][kParamCount][kSteps];
-    uint8_t echo[kTrackCount][kRows], reverb[kTrackCount][kRows];
     uint8_t swing, tempo, voice_mode;
     uint8_t pad[1];
 };
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 3;
+constexpr uint32_t kSongVersion = 4;
 
-// The Song as version 2 kept it (no velocity), read and upgraded so music kept before is not lost.
-constexpr int kParamCountV2 = 3;
-struct SongV2 {
+// A Song as an older EasyDAW kept it, read and upgraded so the music kept before is not lost: version 2 had pitch,
+// length and filter; version 3 velocity too; both kept the echo and reverb apart, without movements.
+template <int Params>
+struct OldSong {
     uint32_t magic, version;
     uint16_t rows[kTrackCount][kRows];
-    int8_t params[kTrackCount][kRows][kParamCountV2];
-    int8_t movements[kTrackCount][kRows][kParamCountV2][kSteps];
+    int8_t params[kTrackCount][kRows][Params];
+    int8_t movements[kTrackCount][kRows][Params][kSteps];
     uint8_t echo[kTrackCount][kRows], reverb[kTrackCount][kRows];
     uint8_t swing, tempo, voice_mode;
     uint8_t pad[1];
 };
-// False for something that is not a version 2 Song.
+using SongV2 = OldSong<3>;
+using SongV3 = OldSong<4>;
+// False for something that is not a Song of that version.
 bool upgrade(const SongV2 &old, Song &song);
+bool upgrade(const SongV3 &old, Song &song);
 
 class Groove {
 public:
@@ -116,11 +121,11 @@ public:
     void reset_track(int track);
     void load_default_beat();
 
-    // Echo and reverb (0-10) per row, and the swing (50-75 %).
-    int echo(int track, int row) const { return echo_[track][row]; }
-    void set_echo(int track, int row, int amount);
-    int reverb(int track, int row) const { return reverb_[track][row]; }
-    void set_reverb(int track, int row, int amount);
+    // Echo and reverb (0-10): the settings kEcho and kReverb. And the swing (50-75 %).
+    int echo(int track, int row) const { return param(track, row, kEcho); }
+    void set_echo(int track, int row, int amount) { set_param(track, row, kEcho, amount); }
+    int reverb(int track, int row) const { return param(track, row, kReverb); }
+    void set_reverb(int track, int row, int amount) { set_param(track, row, kReverb, amount); }
     int swing() const { return swing_; }
     void set_swing(int percent);
 
@@ -174,8 +179,7 @@ private:
     volatile uint32_t releases_[kRows] = {};          // the bass's pad releases
     volatile uint32_t skips_[kTrackCount][kRows] = {};
     volatile uint8_t skip_step_[kTrackCount][kRows] = {};
-    volatile uint8_t echo_[kTrackCount][kRows] = {};
-    volatile uint8_t reverb_[kTrackCount][kRows] = {};
+    int8_t played_step_[kTrackCount][kRows] = {};       // the step each row played last (-1: a pad), for its sends
     volatile uint8_t swing_ = kSwingMin;
     volatile int8_t param_[kTrackCount][kRows][kParamCount] = {};
     volatile uint32_t sample_length_[kRows] = {};

@@ -62,14 +62,6 @@ bool Groove::init() {
     return true;
 }
 
-void Groove::set_echo(int track, int row, int amount) {
-    echo_[track][row] = uint8_t(amount < 0 ? 0 : amount > kEchoMax ? kEchoMax : amount);
-}
-
-void Groove::set_reverb(int track, int row, int amount) {
-    reverb_[track][row] = uint8_t(amount < 0 ? 0 : amount > kEchoMax ? kEchoMax : amount);
-}
-
 void Groove::set_swing(int percent) {
     swing_ = uint8_t(percent < kSwingMin ? kSwingMin : percent > kSwingMax ? kSwingMax : percent);
 }
@@ -113,8 +105,6 @@ void Groove::save_to(Song &song, int tempo) const {
     for (int t = 0; t < kTrackCount; t++)
         for (int r = 0; r < kRows; r++) {
             song.rows[t][r] = rows_[t][r];
-            song.echo[t][r] = echo_[t][r];
-            song.reverb[t][r] = reverb_[t][r];
             for (int p = 0; p < kParamCount; p++) {
                 song.params[t][r][p] = param_[t][r][p];
                 for (int st = 0; st < kSteps; st++) song.movements[t][r][p][st] = movement_[t][r][p][st];
@@ -125,21 +115,29 @@ void Groove::save_to(Song &song, int tempo) const {
     song.voice_mode = voice_mode_;
 }
 
-bool upgrade(const SongV2 &old, Song &song) {
-    if (old.magic != kSongMagic || old.version != 2) return false;
+namespace {
+
+template <int Params>
+bool upgrade_from(const OldSong<Params> &old, uint32_t version, Song &song) {
+    if (old.magic != kSongMagic || old.version != version) return false;
     song = Song{};
     song.magic = kSongMagic;
     song.version = kSongVersion;
     for (int t = 0; t < kTrackCount; t++)
         for (int r = 0; r < kRows; r++) {
             song.rows[t][r] = old.rows[t][r];
-            song.echo[t][r] = old.echo[t][r];
-            song.reverb[t][r] = old.reverb[t][r];
             for (int p = 0; p < kParamCount; p++) {
-                song.params[t][r][p] = p < kParamCountV2 ? old.params[t][r][p] : int8_t(kParamStart[t][p]);
+                song.params[t][r][p] = p < Params ? old.params[t][r][p] : int8_t(kParamStart[t][p]);
                 for (int st = 0; st < kSteps; st++)
-                    song.movements[t][r][p][st] = p < kParamCountV2 ? old.movements[t][r][p][st] : int8_t(kNoMovement);
+                    song.movements[t][r][p][st] = p < Params ? old.movements[t][r][p][st] : int8_t(kNoMovement);
             }
+        }
+    // The sends were per row; the bass and the voice now have one setting: their strongest row's.
+    for (int t = 0; t < kTrackCount; t++)
+        for (int r = 0; r < kRows; r++) {
+            int8_t *mine = song.params[t][settings_row(t, r)];
+            if (old.echo[t][r] > mine[kEcho]) mine[kEcho] = int8_t(old.echo[t][r]);       // the start is 0
+            if (old.reverb[t][r] > mine[kReverb]) mine[kReverb] = int8_t(old.reverb[t][r]);
         }
     song.swing = old.swing;
     song.tempo = old.tempo;
@@ -147,13 +145,16 @@ bool upgrade(const SongV2 &old, Song &song) {
     return true;
 }
 
+}  // namespace
+
+bool upgrade(const SongV2 &old, Song &song) { return upgrade_from(old, 2, song); }
+bool upgrade(const SongV3 &old, Song &song) { return upgrade_from(old, 3, song); }
+
 bool Groove::load_from(const Song &song, int *tempo) {
     if (song.magic != kSongMagic || song.version != kSongVersion) return false;
     for (int t = 0; t < kTrackCount; t++)
         for (int r = 0; r < kRows; r++) {
             rows_[t][r] = song.rows[t][r];
-            set_echo(t, r, song.echo[t][r]);
-            set_reverb(t, r, song.reverb[t][r]);
             for (int p = 0; p < kParamCount; p++) {
                 param_[t][r][p] = clamp_param(p, song.params[t][r][p]);
                 for (int st = 0; st < kSteps; st++) {
@@ -179,8 +180,6 @@ void Groove::reset_track(int track) {
             param_[track][r][p] = int8_t(kParamStart[track][p]);
             for (int st = 0; st < kSteps; st++) movement_[track][r][p][st] = int8_t(kNoMovement);
         }
-        echo_[track][r] = 0;
-        reverb_[track][r] = 0;
     }
 }
 
@@ -216,6 +215,7 @@ bool Groove::skipped(int track, int row, uint32_t index) {
 
 void Groove::start(int track, int row, float velocity, int step) {
     velocity *= float(value(track, row, kVelocity, step)) * 0.1f;
+    played_step_[track][settings_row(track, row)] = int8_t(step);
     if (track == kDrums) {
         if (row == kHatClosed) drums_[kHatOpen].choke();
         drums_[row].trigger(velocity, enaga::dsp::semitones(float(value(kDrums, row, kPitch, step))),
@@ -294,8 +294,8 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
         float mono[ENAGA_BLOCK_FRAMES] = {};
         drums_[s].render_add(mono, n);
         const float l = kLevel[s] * (1.0f - kPan[s]) * 1.4f, r = kLevel[s] * kPan[s] * 1.4f;
-        const float send = float(echo_[kDrums][s]) * (1.0f / float(kEchoMax));
-        const float verb = float(reverb_[kDrums][s]) * (1.0f / float(kEchoMax));
+        const float send = float(value(kDrums, s, kEcho, played_step_[kDrums][s])) * (1.0f / float(kEchoMax));
+        const float verb = float(value(kDrums, s, kReverb, played_step_[kDrums][s])) * (1.0f / float(kEchoMax));
         for (uint32_t i = 0; i < n; i++) {
             left[from + i] += mono[i] * l;
             right[from + i] += mono[i] * r;
@@ -309,8 +309,8 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
     if (bass_.active()) {
         float mono[ENAGA_BLOCK_FRAMES] = {};
         render_bass(mono, n);
-        const float send = bass_row_ >= 0 ? float(echo_[kBass][bass_row_]) * (1.0f / float(kEchoMax)) : 0.0f;
-        const float verb = bass_row_ >= 0 ? float(reverb_[kBass][bass_row_]) * (1.0f / float(kEchoMax)) : 0.0f;
+        const float send = float(value(kBass, 0, kEcho, played_step_[kBass][0])) * (1.0f / float(kEchoMax));
+        const float verb = float(value(kBass, 0, kReverb, played_step_[kBass][0])) * (1.0f / float(kEchoMax));
         for (uint32_t i = 0; i < n; i++) {
             left[from + i] += mono[i] * kBassLevel;
             right[from + i] += mono[i] * kBassLevel;
@@ -347,8 +347,8 @@ void Groove::mix_voice(float *left, float *right, uint32_t from, uint32_t n) {
         any = true;
     }
     if (!any) return;
-    const float send = float(echo_[kVoice][voice_row_]) * (1.0f / float(kEchoMax));
-    const float verb = float(reverb_[kVoice][voice_row_]) * (1.0f / float(kEchoMax));
+    const float send = float(value(kVoice, 0, kEcho, played_step_[kVoice][0])) * (1.0f / float(kEchoMax));
+    const float verb = float(value(kVoice, 0, kReverb, played_step_[kVoice][0])) * (1.0f / float(kEchoMax));
     for (uint32_t i = 0; i < n; i++) {
         const float x = mono[i] * kVoiceLevel;
         left[from + i] += x;

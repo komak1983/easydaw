@@ -457,7 +457,8 @@ private:
     volatile uint8_t request_velocity_[kTrackCount][kRows] = {};
     volatile uint32_t releases_[kTrackCount][kRows] = {};
     volatile uint32_t loop_stops_[kRows] = {};
-    uint32_t loop_stops_heard_[kRows] = {};          // (audio context)   // pads let go (bass, pad, piano)
+    uint32_t loop_stops_heard_[kRows] = {};          // (audio context)
+    float loop_waiting_[kRows] = {};                 // (audio context) a LOOPER pad's loop, waiting for the beat: its velocity   // pads let go (bass, pad, piano)
     volatile uint32_t skips_[kTrackCount][kRows] = {};
     volatile uint8_t skip_step_[kTrackCount][kRows] = {};
     int8_t played_step_[kTrackCount][kRows] = {};       // the step each row played last (-1: a pad), for its sends

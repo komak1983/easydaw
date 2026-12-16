@@ -934,9 +934,12 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
                 bool rows[kRows] = {};
                 rows[r] = true;
                 start_arp(t, rows, -1, velocity);
-            } else if (t == kVoice3 && loop_playing(r)) {   // LOOPER: a pad again stops its loop
+            } else if (t == kVoice3 && (loop_playing(r) || loop_waiting_[r] > 0.0f)) {   // LOOPER: a pad again stops it
+                loop_waiting_[r] = 0.0f;
                 for (int v = 0; v < kVoicePolyphony; v++)
                     if (loop_row_[v] == r) voices_[voice_slot(kVoice3)][v].release();
+            } else if (t == kVoice3 && enaga::clock::running()) {   // playing: it starts on the next beat
+                loop_waiting_[r] = velocity;
             } else {
                 start(t, r, velocity, -1);
             }
@@ -983,10 +986,30 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
     // StepClock; the others start where tick * steps per bar crosses a bar.
     constexpr uint64_t kBarTicks = uint64_t(enaga::clock::sixteenth) * kSteps;
     uint32_t done = 0;
+    if (!enaga::clock::running())                       // stopped: a loop waiting starts now
+        for (int r = 0; r < kRows; r++)
+            if (loop_waiting_[r] > 0.0f) {
+                start(kVoice3, r, loop_waiting_[r], -1);
+                loop_waiting_[r] = 0.0f;
+            }
     for (uint32_t k = 0; k < tick_count; k++) {
         enaga::seq::Step due;
         const bool sixteenth = steps_.steps(&ticks[k], 1, &due, 1) == 1;
         const uint64_t tick = ticks[k].tick;
+        if (tick % (uint64_t(enaga::clock::sixteenth) * 4) == 0) {   // a beat: the LOOPER's loops waiting for it
+            bool mixed_here = false;
+            for (int r = 0; r < kRows; r++) {
+                if (loop_waiting_[r] <= 0.0f) continue;
+                if (!mixed_here) {
+                    const uint32_t at = ticks[k].frame < frames ? ticks[k].frame : frames - 1;
+                    mix(left, right, done, at);
+                    if (at > done) done = at;
+                    mixed_here = true;
+                }
+                start(kVoice3, r, loop_waiting_[r], -1);
+                loop_waiting_[r] = 0.0f;
+            }
+        }
         if (sixteenth) master_head_ = int(due.count % uint32_t(song_steps()));   // the global effects' step
         bool mixed = false;
         for (int t = 0; t < kTrackCount; t++)

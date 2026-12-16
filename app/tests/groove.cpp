@@ -422,6 +422,20 @@ int main() {
         t.below("the LOOPER's pad again stops its loop", rms(channel(run(g, 0.2), 0)), 1e-4);
         g.hit(kVoice3, 2, 127);
         t.below("an empty loop plays nothing", rms(channel(run(g, 0.2), 0)), 1e-4);
+        {                                             // playing: a loop waits for the next beat (0.5 s at 120)
+            Groove w;
+            w.init();
+            for (int tr = 0; tr < kTrackCount; tr++) w.clear_track(tr);
+            for (uint32_t i = 0; i < n; i++) w.loop_frames(1)[i] = float(0.5 * std::sin(2.0 * M_PI * 330.0 * i / 48000.0));
+            w.set_loop_length(1, n);
+            run_clock(120.0f, 0);
+            (void)run(w, 0.1);
+            w.hit(kVoice3, 1, 127);
+            const Buffer on = channel(run(w, 0.6), 0);
+            t.below("LOOPER on the beat: nothing before it", rms(slice(on, 0, 18000)), 1e-4);
+            t.above("LOOPER on the beat: then it plays", rms(slice(on, 20000, 26000)), 0.05);
+            enaga::clock::stop();
+        }
 
         // ENVERS (knob C pushed, every voice): played from the end. A tone then a silence: the silence comes first.
         for (int track : {kVoice, kVoice2}) {

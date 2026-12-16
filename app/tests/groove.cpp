@@ -462,5 +462,53 @@ int main() {
                                                    h.reverb(kBass, 0) == 5);
     }
 
+    // Longer patterns: doubling copies the steps and movements; a short track goes round on its own.
+    {
+        Groove g;
+        g.init();
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        g.set_step(kDrums, kSnare, 4, true);
+        g.record_movement(kDrums, kSnare, kPitch, 4, 3);
+        t.check("doubled to 2 bars", g.duplicate(kDrums) && g.length(kDrums) == 32);
+        t.check("the copy has the step and its movement", g.step(kDrums, kSnare, 20) && g.movement(kDrums, kSnare, kPitch, 20) == 3);
+        t.check("then 4 bars, then no more", g.duplicate(kDrums) && g.length(kDrums) == 64 && !g.duplicate(kDrums));
+        t.check("a step in bar 4", (g.set_step(kDrums, kKick, 60, true), g.step(kDrums, kKick, 60)) && !g.step(kDrums, kKick, 44));
+        t.check("the bass still 1 bar", g.length(kBass) == 16);
+
+        enaga::clock::stop();
+        Groove five;
+        five.init();
+        for (int tr = 0; tr < kTrackCount; tr++) five.clear_track(tr);
+        five.set_length(kDrums, 5);
+        five.set_step(kDrums, kHatClosed, 0, true);
+        run_clock(120.0f, 0);
+        const Buffer out = channel(run(five, 1.05), 0);   // 8 steps of 0.125 s: hits at steps 0 and 5
+        const std::vector<long> hits = onsets(out, 0.02f, 6000);
+        if (!t.check("a 5-step track plays every 5 steps", hits.size() == 2))
+            std::printf("  hits: %d\n", int(hits.size()));
+        else
+            t.near("the second at step 5", double(hits[1]) / 48000.0, 0.625, 0.01);
+
+        static SongV4 v4;
+        v4 = SongV4{};
+        v4.magic = kSongMagic;
+        v4.version = 4;
+        for (int tr = 0; tr < kTrackCount; tr++)
+            for (int r = 0; r < kRows; r++)
+                for (int p = 0; p < kParamCount; p++)
+                    for (int st = 0; st < kSteps; st++) v4.movements[tr][r][p][st] = int8_t(kNoMovement);
+        v4.rows[kBass][2] = 1u << 7;
+        v4.movements[kBass][0][kEcho][7] = 9;
+        v4.tempo = 90;
+        static Song song;
+        int tempo = 0;
+        Groove h;
+        h.init();
+        t.check("a version 4 song is read", upgrade(v4, song) && h.load_from(song, &tempo) && tempo == 90);
+        t.check("one bar, its notes and movements", h.length(kBass) == 16 && h.step(kBass, 2, 7) &&
+                                                       h.movement(kBass, 0, kEcho, 7) == 9 &&
+                                                       h.movement(kBass, 0, kEcho, 23) == kNoMovement);
+    }
+
     return t.finish();
 }

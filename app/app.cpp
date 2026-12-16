@@ -5,6 +5,10 @@
 //   - The pads TRK 1 to TRK 8 play the track's eight sounds (drums) or notes (bass), and choose the one the steps
 //     show.
 //   - STEP 1-16 put the chosen sound or note on a step, or take it off.
+//   - Longer patterns: FUNC + PLAY doubles the track (1, 2, then 4 bars; the copy can then be changed). The screen and
+//     the STEP keys show one bar: the one playing, or, stopped, the one FUNC + the buttons under the screen choose.
+//     FUNC + STEP n makes the track n steps long (1 to 16; then FUNC + PLAY doubles it), for rhythms that shift
+//     against the others. Each track has its own length.
 //   - PLAY starts, STOP stops. REC, while it plays, records the pads onto the steps.
 //   - Knobs, on the chosen drum or on the bass: A pitch, B echo, C length, D filter. VALUE: the tempo.
 //     FUNC (F1) held: A the velocity, B the reverb, VALUE the swing. With REC while playing, every one of these
@@ -63,6 +67,7 @@ constexpr uint32_t kWaitMs = 8000;        // waiting this long for a sound to re
 constexpr uint32_t kDoubleMs = 400;       // two CLR presses closer than this clear the whole track
 constexpr uint32_t kKeepMs = 5000;        // how often the music is written to the card, if it changed
 constexpr const char *kSongFile = "MUSIQUE.BIN";
+constexpr uint32_t kCountAll = 1u << 30;  // a StepClock length that never wraps: step_at gives steps since the start
 
 int row_of_pad(int pad) {
     for (int r = 0; r < kRows; r++)
@@ -136,10 +141,12 @@ public:
         if (load_bytes(kSongFile, &saved_, sizeof saved_)) {
             groove_.load_from(saved_, &tempo_);
         } else {                                       // kept by an older EasyDAW
+            static SongV4 v4;
             static SongV3 v3;
             static SongV2 v2;
-            Song song;
-            if ((load_bytes(kSongFile, &v3, sizeof v3) && upgrade(v3, song)) ||
+            Song &song = now_song_;
+            if ((load_bytes(kSongFile, &v4, sizeof v4) && upgrade(v4, song)) ||
+                (load_bytes(kSongFile, &v3, sizeof v3) && upgrade(v3, song)) ||
                 (load_bytes(kSongFile, &v2, sizeof v2) && upgrade(v2, song)))
                 groove_.load_from(song, &tempo_);
         }
@@ -148,7 +155,7 @@ public:
             for (int r = 0; r < kRows; r++)
                 for (int p = 0; p < kParamCount; p++) last_turned_[t][r][p] = groove_.param(t, r, p);
         enaga::clock::set_tempo(float(tempo_));
-        steps_.set(enaga::clock::sixteenth, kSteps, 0.5f);
+        steps_.set(enaga::clock::sixteenth, kCountAll, 0.5f);
         return true;
     }
 
@@ -180,7 +187,14 @@ public:
         if (!down) return;
         const int row = selected_[track_];
         if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) {
-            const int step = key - ENAGA_KEY_STEP1;
+            if (func_) {                       // FUNC + STEP n: the track is n steps long (then FUNC + PLAY doubles it)
+                const int n = key - ENAGA_KEY_STEP1 + 1;
+                groove_.set_length(track_, n);
+                show_value("PAS", n, false);
+                return;
+            }
+            const int step = page() * kSteps + key - ENAGA_KEY_STEP1;
+            if (step >= groove_.length(track_)) { show_value("PISTE", groove_.length(track_), false); return; }
             groove_.toggle_step(track_, row, step);
             if (groove_.step(track_, row, step) && !enaga::clock::running()) {
                 groove_.hit(track_, row, 100);
@@ -189,7 +203,16 @@ public:
             return;
         }
         switch (key) {
-        case ENAGA_KEY_F5:                     // PLAY
+        case ENAGA_KEY_F5:                     // PLAY; with FUNC, the track twice as long
+            if (func_) {
+                if (groove_.duplicate(track_)) {
+                    const int bars = (groove_.length(track_) + kSteps - 1) / kSteps;
+                    show_value("MESURES", bars, false);
+                } else {
+                    show_text("4 MESURES MAX");
+                }
+                break;
+            }
             leave_sampling();
             if (!enaga::clock::running()) {
                 groove_.reset_playhead();
@@ -233,11 +256,13 @@ public:
                 show_text(groove_.voice_mode() == kChop ? "DECOUPE" : "MELODIE");
             }
             break;
-        case ENAGA_KEY_SELECT_LEFT:
-            track_ = (track_ + kTrackCount - 1) % kTrackCount;
+        case ENAGA_KEY_SELECT_LEFT:            // the track; with FUNC, the bar shown
+            if (func_) turn_page(-1);
+            else track_ = (track_ + kTrackCount - 1) % kTrackCount;
             break;
         case ENAGA_KEY_SELECT_RIGHT:
-            track_ = (track_ + 1) % kTrackCount;
+            if (func_) turn_page(1);
+            else track_ = (track_ + 1) % kTrackCount;
             break;
         case ENAGA_KEY_UP:                     // up the screen: a list, or higher notes
             selected_[track_] = notes_up() ? (row + 1) % kRows : (row + kRows - 1) % kRows;
@@ -295,7 +320,7 @@ public:
             }
         if (steps_swing_ != groove_.swing()) {   // the recording's steps follow the swing too
             steps_swing_ = groove_.swing();
-            steps_.set(enaga::clock::sixteenth, kSteps, float(steps_swing_) * 0.01f);
+            steps_.set(enaga::clock::sixteenth, kCountAll, float(steps_swing_) * 0.01f);
         }
         keep_recording_touches();
         if (ms - kept_at_ > kKeepMs) {         // now and then, the music onto the card if it changed
@@ -309,7 +334,8 @@ public:
     void draw(enaga::Canvas &canvas) override {
         canvas.clear();
         const bool playing = enaga::clock::running();
-        const int head = playing ? groove_.playhead() : -1;
+        const int first = page() * kSteps, length = groove_.length(track_);
+        const int head = playing ? groove_.playhead(track_) - first : -1;
         const int chosen_row = selected_[track_];
 
         // Top: play or stop, the tempo, REC, the track.
@@ -324,6 +350,9 @@ public:
         if (recording_ && (now_ / 250) % 2) canvas.rect(64, 5, 7, 7, 15);
         canvas.rect(74, 1, 54, 15, 15);
         canvas.text(76 + (8 - text_length(kTrackNames[track_])) * 3, 5, kTrackNames[track_], 0);
+        // The track's bars, the one shown bright.
+        const int bars = (length + kSteps - 1) / kSteps;
+        for (int b = 0; b < bars; b++) canvas.rect(b * 32 + 1, 17, 30, 2, b == page() ? 15 : 5);
 
         // The grid: a row per sound, slice or note (high notes at the top), a column per step.
         constexpr int top = 20, row_h = 10, col_w = 8;
@@ -334,8 +363,9 @@ public:
             if (chosen) canvas.rect(0, y - 1, 128, row_h, 3);
             for (int step = 0; step < kSteps; step++) {
                 const int x = step * col_w;
+                if (first + step >= length) continue;      // past the track's end
                 if (step == head) canvas.rect(x, y - 1, col_w, row_h, chosen ? 6 : 4);
-                if (groove_.step(track_, row, step)) {
+                if (groove_.step(track_, row, first + step)) {
                     canvas.rect(x + 1, y, col_w - 2, row_h - 2, chosen ? 15 : 9);
                 } else {
                     canvas.rect(x + 3, y + 3, 2, 2, step % 4 == 0 ? 7 : 4);
@@ -351,7 +381,7 @@ public:
         // Under the grid, a tick under each step where the chosen drum, or the bass, has a recorded movement.
         for (int step = 0; step < kSteps; step++)
             for (int p = 0; p < kParamCount; p++)
-                if (groove_.movement(track_, chosen_row, p, step) != kNoMovement) {
+                if (first + step < length && groove_.movement(track_, chosen_row, p, first + step) != kNoMovement) {
                     canvas.rect(step * 8 + 1, 100, 6, 2, 12);
                     break;
                 }
@@ -396,7 +426,7 @@ private:
 
     // Writes the music to the card, if it changed since it was last kept.
     void keep_song() {
-        Song now;
+        Song &now = now_song_;
         groove_.save_to(now, tempo_);
         const uint8_t *a = reinterpret_cast<const uint8_t *>(&now), *b = reinterpret_cast<const uint8_t *>(&saved_);
         bool same = true;
@@ -417,10 +447,10 @@ private:
         int track, row, value, last_step, steps_left, first_step;
     };
     void keep_recording_touches() {
-        const int step = groove_.playhead();
         for (int p = 0; p < kParamCount; p++) {
             Touch &t = touch_[p];
             if (!t.active) continue;
+            const int step = groove_.playhead(t.track);
             if (!recording_ || !enaga::clock::running()) { t.active = false; continue; }
             if (step < 0 || step == t.last_step) continue;
             t.last_step = step;
@@ -518,7 +548,7 @@ private:
     // A setting of the chosen drum, or of the bass, turned. Recording while it plays: the movement goes on the
     // step playing, starting from what that step plays now. Otherwise the setting itself changes.
     void turn(int p, int delta, const char *name, bool sign) {
-        const int row = selected_[track_], step = groove_.playhead();
+        const int row = selected_[track_], step = groove_.playhead(track_);
         int *last = &last_turned_[track_][settings_row(track_, row)][p];
         if (recording_ && enaga::clock::running() && step >= 0) {
             const int m = groove_.movement(track_, row, p, step);
@@ -537,6 +567,19 @@ private:
         }
     }
 
+    // The bar the screen and the STEP keys show: the one playing, or the one chosen (FUNC + the buttons under the
+    // screen) when stopped.
+    int page() const {
+        const int bars = (groove_.length(track_) + kSteps - 1) / kSteps;
+        if (enaga::clock::running() && groove_.playhead(track_) >= 0) return groove_.playhead(track_) / kSteps;
+        return page_[track_] < bars ? page_[track_] : bars - 1;
+    }
+    void turn_page(int by) {
+        const int bars = (groove_.length(track_) + kSteps - 1) / kSteps;
+        page_[track_] = (page() + by + bars) % bars;
+        show_value("MESURE", page_[track_] + 1, false);
+    }
+
     void show_text(const char *text) {
         int i = 0;
         for (; text[i] && i < 15; i++) shown_[i] = text[i];
@@ -552,9 +595,9 @@ private:
     // out this time round, since the pad has just played it.
     void record(int track, int row) {
         const enaga::clock::State st = enaga::clock::state();
-        const uint32_t half = enaga::clock::sixteenth / 2;
-        const int now_step = int(steps_.step_at(st.position));
-        const int step = int(steps_.step_at(st.position + half));
+        const uint32_t half = enaga::clock::sixteenth / 2, length = uint32_t(groove_.length(track));
+        const int now_step = int(steps_.step_at(st.position) % length);
+        const int step = int(steps_.step_at(st.position + half) % length);
         groove_.set_step(track, row, step, true);
         if (step != now_step) groove_.skip_next(track, row, step);
     }
@@ -567,10 +610,12 @@ private:
             const unsigned div = lit ? 1 : (r == selected_[track_] ? 2 : 5);
             enaga::pad_led(kPadOfRow[r], colour[r][0] / div, colour[r][1] / div, colour[r][2] / div);
         }
-        const int head = playing ? groove_.playhead() : -1;
+        const int first = page() * kSteps, length = groove_.length(track_);
+        const int head = playing ? groove_.playhead(track_) - first : -1;
         for (int step = 0; step < kSteps; step++) {
-            const bool on = groove_.step(track_, selected_[track_], step);
-            enaga::step_led(step + 1, step == head ? 10 : 0, on ? 8 : 0);
+            if (first + step >= length) { enaga::step_led(step + 1, 0, 0); continue; }
+            const bool on = groove_.step(track_, selected_[track_], first + step);
+            enaga::step_led(step + 1, step == head ? 10 : 0, on ? 8 : 1);
         }
         enaga::button_led(ENAGA_KEY_F5, 0, playing ? 10 : 2);
         enaga::button_led(ENAGA_KEY_F6, playing ? 2 : 6, 0);
@@ -579,6 +624,8 @@ private:
 
     Groove groove_;
     Song saved_{};                             // the music as last kept on the card
+    Song now_song_{};                          // room for the music now, to compare with it (too big for the stack)
+    int page_[kTrackCount] = {};               // the bar shown when stopped
     uint32_t kept_at_ = 0;
     Recorder recorder_;
     uint8_t *file_ = nullptr;                  // room for a sound's file, to save and load

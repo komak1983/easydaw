@@ -62,6 +62,15 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
 **Tous les réglages s'enregistrent par pas** : hauteur, durée, filtre, force, écho et réverb. Avec REC pendant la
 lecture, on tourne le bouton et la valeur se pose sur les pas qui passent.
 
+**Patterns plus longs et longueur de piste**
+- **FUNC + STEP n** : la piste choisie fait n pas (1 à 16). Chaque piste a sa longueur : une batterie de 16 pas
+  contre une basse de 7 pas, et le rythme se décale à chaque tour.
+- **FUNC + PLAY** : double la piste (sa longueur, ses pas et ses mouvements sont copiés à la suite), jusqu'à 4
+  mesures. On modifie ensuite la copie pour faire une variation. Le mieux : on coupe d'abord, puis on double.
+- L'écran et les touches STEP montrent une mesure à la fois (les petits traits en haut : la mesure montrée est
+  claire). Pendant la lecture, c'est celle qui joue ; à l'arrêt, **FUNC + les boutons sous l'écran** changent de
+  mesure.
+
 **Étape 5 : la piste VOIX**
 - Troisième piste (bouton sous l'écran). À l'arrêt, **REC** puis parler, chanter ou taper sur quelque chose :
   jusqu'à 6 secondes, l'enregistrement s'arrête tout seul après 1,5 seconde de silence (ou en tapant un pad).
@@ -90,6 +99,9 @@ lecture, on tourne le bouton et la valeur se pose sur les pas qui passent.
 | Bouton **D** | le filtre |
 | **REC** + boutons A, B, C, D, FUNC + A, FUNC + B | pendant la lecture : enregistre les mouvements sur les pas (chaque valeur tournée reste sur ses pas, jusqu'à revenir au pas où on a commencé) |
 | **CLR** | efface tous les pas du son ou de la note choisi ; avec REC allumé, efface ses mouvements |
+| **FUNC + STEP n** | la piste fait n pas (1 à 16) |
+| **FUNC + PLAY** | double la piste (jusqu'à 4 mesures) |
+| **FUNC** + boutons sous l'écran | à l'arrêt : change la mesure montrée |
 | **CLR** deux fois vite | efface toute la piste (pas, réglages, mouvements) |
 | **F1 (FUNC)** maintenu + bouton **B** | la réverb du son ou de la note choisi |
 | **F1 (FUNC)** maintenu + bouton **A** | la force (vélocité), de 1 doux à 10 fort ; s'enregistre comme les autres |

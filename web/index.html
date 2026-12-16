@@ -22,6 +22,7 @@ canvas{width:100%;max-width:384px;aspect-ratio:1;image-rendering:pixelated;backg
 .ctrl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 button{font:700 18px Fredoka,system-ui,sans-serif;min-height:52px;border:0;border-radius:14px;background:var(--key);color:var(--keyink);cursor:pointer;transition:box-shadow .08s,transform .05s}
 button:active,button.down{transform:translateY(2px)}
+button.on{outline:3px solid #ffb300}
 button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .big{font-size:22px;min-height:64px}
 .tempo{grid-column:1/-1;display:grid;grid-template-columns:64px 1fr 64px;align-items:center;gap:10px;color:var(--keyink)}
@@ -66,6 +67,9 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
       <div class="tempo"><button data-func="4" data-by="-2" aria-label="Moins de swing">−</button><span>swing (FUNC + VALUE)</span><button data-func="4" data-by="2" aria-label="Plus de swing">+</button></div>
       <div class="tempo"><button data-func="0" data-by="-1" aria-label="Plus doux">−</button><span>force (FUNC + A)</span><button data-func="0" data-by="1" aria-label="Plus fort">+</button></div>
       <div class="tempo"><button data-func="1" data-by="-1" aria-label="Moins de réverb">−</button><span>réverb (FUNC + B)</span><button data-func="1" data-by="1" aria-label="Plus de réverb">+</button></div>
+      <div class="tempo"><button data-fkey="8" aria-label="Mesure d'avant">◀</button><span>mesure (FUNC + ◀ ▶)</span><button data-fkey="9" aria-label="Mesure d'après">▶</button></div>
+      <button data-fkey="22">×2 : doubler la piste (FUNC + PLAY)</button>
+      <button id="lenmode" type="button">longueur : puis tape le pas de la fin, 1 à 16 (FUNC + PAS)</button>
       <p id="msg" aria-live="polite"></p>
     </div>
   </div>
@@ -161,8 +165,16 @@ async function start() {
 }
 $("start").addEventListener("click", start);
 
+let lenMode = false;
+const funcKey = (k) => { send("key", 19, true); send("key", k, true); send("key", k, false); send("key", 19, false); };
 function press(el, down) {
   if (!el || !node) return;
+  if (lenMode && down && el.dataset.key !== undefined && +el.dataset.key >= STEP1 && +el.dataset.key < STEP1 + 16) {
+    funcKey(+el.dataset.key);
+    lenMode = false;
+    $("lenmode").classList.remove("on");
+    return;
+  }
   el.classList.toggle("down", down);
   if (el.dataset.pad !== undefined) send("pad", +el.dataset.pad, down ? 110 : 0);
   else if (el.dataset.key !== undefined) send("key", +el.dataset.key, down);
@@ -171,6 +183,8 @@ unit.addEventListener("pointerdown", (e) => { const el = e.target.closest("[data
 addEventListener("pointerup", () => document.querySelectorAll(".down").forEach((el) => press(el, false)));
 document.querySelectorAll("[data-turn]").forEach((el) => el.addEventListener("click", () => send("turn", +el.dataset.turn, +el.dataset.by)));
 // FUNC (F1) held while a knob turns: the swing (VALUE), the reverb (B).
+document.querySelectorAll("[data-fkey]").forEach((el) => el.addEventListener("click", () => funcKey(+el.dataset.fkey)));
+$("lenmode").addEventListener("click", () => { lenMode = !lenMode; $("lenmode").classList.toggle("on", lenMode); });
 document.querySelectorAll("[data-func]").forEach((el) => el.addEventListener("click", () => {
   send("key", 19, true); send("turn", +el.dataset.func, +el.dataset.by); send("key", 19, false);
 }));

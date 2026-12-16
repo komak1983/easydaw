@@ -571,6 +571,7 @@ public:
                 effect_line_ = (effect_line_ + (key == ENAGA_KEY_DOWN ? 1 : 7)) % 8;
                 return true;
             }
+            if (key == ENAGA_KEY_CLR && step_held_ >= 0) { clear_step_moves(); return true; }
             if (key == ENAGA_KEY_CLR) {
                 const bool had = moving(p);
                 clear_moves(p);
@@ -595,7 +596,11 @@ public:
             track_page_ = 1 - track_page_;
             return true;
         }
-        if (track_page_ == 0) return key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps;
+        if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) {   // held: that step's settings
+            if (!func_) hold_step(key);
+            return true;
+        }
+        if (track_page_ == 0) return false;
         // SON, the four arrows: the instrument before or after (the pads still play, to hear it); a voice: OK
         // records it.
         const bool back = key == ENAGA_KEY_UP || key == ENAGA_KEY_LEFT, on = key == ENAGA_KEY_DOWN || key == ENAGA_KEY_RIGHT;
@@ -610,7 +615,7 @@ public:
             if (is_voice(track_)) record_voice();
             return true;
         }
-        return key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps;   // the steps are hidden here
+        return false;
     }
     // The base screen's knobs: the track's VOLUME (0 silent to 10, 8 as made), PAN (G 5 to D 5), GRAVE and AIGU
     // (-12 to 12): recorded on the song's steps while REC plays (held on, as the global effects), else the setting,
@@ -618,6 +623,16 @@ public:
     static constexpr const char *kMixNames[kMixCount] = {"VOLUME", "PAN", "GRAVE", "AIGU"};
     void mix_turn(int which, int delta) {
         const int t = track_, step = groove_.master_playhead();
+        if (step_held_ >= 0) {                     // a STEP held: on that step of the song (16 steps a bar only)
+            step_turned_ = true;
+            if (groove_.steps_per_bar(t, selected_[t]) != kSteps) { show_text("PAS: FUNC + A-D"); return; }
+            const int m = groove_.mix_movement(t, which, step_held_);
+            int v = (m != kNoMovement ? m : groove_.mix(t, which)) + delta;
+            v = v < kMixMin[which] ? kMixMin[which] : v > kMixMax[which] ? kMixMax[which] : v;
+            groove_.record_mix(t, which, step_held_, v);
+            show_value(kMixNames[which], v, which != kMixVolume);
+            return;
+        }
         if (recording_ && enaga::clock::running() && step >= 0) {
             int v = groove_.mix_now(t, which) + delta;
             v = v < kMixMin[which] ? kMixMin[which] : v > kMixMax[which] ? kMixMax[which] : v;
@@ -1311,7 +1326,10 @@ public:
             }
             return;
         }
-        if (!down) return;
+        if (!down) {
+            if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) let_go_step(key);
+            return;
+        }
         if (key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT) {   // the black buttons: the octave
             const int o = groove_.octave(track_) + (key == ENAGA_KEY_OCTAVE_RIGHT ? 1 : -1);
             groove_.set_octave(track_, o);
@@ -1355,25 +1373,7 @@ public:
                 show_value("PAS", n, false);
                 return;
             }
-            const int i = key - ENAGA_KEY_STEP1, step = row_first(row) + i;
-            const int per_bar = groove_.steps_per_bar(track_, row), length = groove_.length(track_, row);
-            // past a short track's end (FUNC + STEP), in its first bar: not a step
-            if (i >= per_bar || step >= kMaxSteps || (length < per_bar && step >= length)) {
-                show_value("PAS", length, false);
-                return;
-            }
-            if (step >= length) extend_to(row, step);
-            groove_.toggle_step(track_, row, step);
-            fit_bars(row, step);
-            if (groove_.step(track_, row, step) && !enaga::clock::running()) {
-                groove_.hit(track_, row, 100);
-                if (track_ != kBass && track_ != kDrums) {   // held a moment, to hear it
-                    if (preview_.active) end_preview();
-                    preview_ = {true, track_, row, now_ + kPreviewMs};
-                } else {
-                    groove_.release(track_, row);   // a bass note: just a short one, to hear it
-                }
-            }
+            hold_step(key);                    // a note on it or off when let go (held while a knob turns: that step's)
             return;
         }
         switch (key) {
@@ -1398,6 +1398,7 @@ public:
             else if (func_) long_press(ENAGA_KEY_F2);
             break;
         case ENAGA_KEY_CLR:
+            if (step_held_ >= 0) { clear_step_moves(); break; }
             if (track_ == kVoice3 && mode_ == kPlaying && !clr_replay_) {   // LOOPER: CLR + a pad empties its loop
                 clr_held_ = true;
                 clr_used_ = false;
@@ -1991,7 +1992,7 @@ private:
     void draw_help(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
         static const char *const kBase[] = {"ECRAN DE BASE", "PADS BAS: JOUER", "TRK: PISTE", "TRK TENU: REGLAGES",
-            "STEP: POSER LES NOTES", "A VOLUME   B PAN", "C GRAVE    D AIGU", "SOUS ECRAN: MESURE", "REC: ENREGISTRER",
+            "STEP: NOTE/TENU:REGLE", "A VOLUME   B PAN", "C GRAVE    D AIGU", "SOUS ECRAN: MESURE", "REC: ENREGISTRER",
             "FX TENU+TRK: ON/OFF", nullptr};
         static const char *const kBaseF[] = {"AVEC FUNC", "A HAUTEUR  B ECHO", "C DUREE    D FILTRE", "STEP N: N PAS",
             "HAUT/BAS: PAS/MESURE", "CLR: ANNULER", "OK: REFAIRE", "VALUE: SWING", "REC: MICRO", "TRK: SES REGLAGES",
@@ -2088,6 +2089,56 @@ private:
 
     const char *drum_name(int row) const { return kDrumNames[groove_.instrument(kDrums)][row]; }
 
+    // A STEP key: let go at once, a note on or off there; held while a knob turns, that step's setting (as a movement
+    // recorded on it, playing or not, a note there or not). CLR while held: that step's movements gone.
+    bool step_at(int key, int *out) {
+        const int row = selected_[track_], i = key - ENAGA_KEY_STEP1, step = row_first(row) + i;
+        const int per_bar = groove_.steps_per_bar(track_, row), length = groove_.length(track_, row);
+        // past a short track's end (FUNC + STEP), in its first bar: not a step
+        if (i >= per_bar || step >= kMaxSteps || (length < per_bar && step >= length)) {
+            show_value("PAS", length, false);
+            return false;
+        }
+        *out = step;
+        return true;
+    }
+    void hold_step(int key) {
+        int step;
+        if (!step_at(key, &step)) return;
+        step_key_ = key;
+        step_held_ = step;
+        step_turned_ = false;
+    }
+    void let_go_step(int key) {
+        if (key != step_key_) return;
+        const bool turned = step_turned_;
+        const int step = step_held_;
+        step_key_ = step_held_ = -1;
+        if (turned || mode_ != kPlaying) return;
+        const int row = selected_[track_];
+        if (step >= groove_.length(track_, row)) extend_to(row, step);
+        groove_.toggle_step(track_, row, step);
+        fit_bars(row, step);
+        if (groove_.step(track_, row, step) && !enaga::clock::running()) {
+            groove_.hit(track_, row, 100);
+            if (track_ != kBass && track_ != kDrums) {   // held a moment, to hear it
+                if (preview_.active) end_preview();
+                preview_ = {true, track_, row, now_ + kPreviewMs};
+            } else {
+                groove_.release(track_, row);   // a bass note: just a short one, to hear it
+            }
+        }
+    }
+    void clear_step_moves() {
+        for (int r = 0; r < kRows; r++)
+            if (turns_row(r))
+                for (int p = 0; p < kParamCount; p++) groove_.clear_movement(track_, r, p, step_held_);
+        if (groove_.steps_per_bar(track_, selected_[track_]) == kSteps)
+            for (int w = 0; w < kMixCount; w++) groove_.clear_mix_movement(track_, w, step_held_);
+        step_turned_ = true;
+        show_text("PAS: REGLAGES EFFACES");
+    }
+
     // The drums' settings: the whole kit together, or only the drum whose pad is held (as its value shown). The
     // other tracks have one set of settings each.
     bool one_drum() const {
@@ -2098,6 +2149,10 @@ private:
     bool turns_row(int row) const { return track_ != kDrums || one_drum() ? row == selected_[track_] : true; }
     // A setting's value now: its movement on the step playing (while it plays), else the setting.
     int value_now(int row, int p) const {
+        if (step_held_ >= 0) {                   // a STEP held: that step's
+            const int m = groove_.movement(track_, row, p, step_held_);
+            return m != kNoMovement ? m : groove_.param(track_, row, p);
+        }
         const int step = groove_.playhead(track_, row);
         if (enaga::clock::running() && step >= 0 && step < kMaxSteps) {
             const int m = groove_.movement(track_, row, p, step);
@@ -2131,6 +2186,16 @@ private:
     void turn(int p, int delta, const char *name, bool sign) {
         if (kParamMax[p] - kParamMin[p] > 20) delta *= fast_;   // wide ranges: faster when turned fast
         const int row = selected_[track_], step = groove_.playhead(track_, row);
+        if (step_held_ >= 0) {                   // a STEP held: that step's setting, as a movement on it
+            const int m = groove_.movement(track_, row, p, step_held_);
+            int v = (m != kNoMovement ? m : groove_.param(track_, row, p)) + delta;
+            v = v < kParamMin[p] ? kParamMin[p] : v > kParamMax[p] ? kParamMax[p] : v;
+            for (int r = 0; r < kRows; r++)
+                if (turns_row(r)) groove_.record_movement(track_, r, p, step_held_, v);
+            step_turned_ = true;
+            show_value(name, v, sign);
+            return;
+        }
         const bool all = track_ == kDrums && !one_drum();
         if (recording_ && enaga::clock::running() && step >= 0) {
             const int m = groove_.movement(track_, row, p, step);
@@ -2454,7 +2519,9 @@ private:
     Touch mute_touch_[kTrackCount] = {};                      // a track's ON / OFF being recorded                         // a track's volume, pan, GRAVE, AIGU
     int settings_page_ = kEffectsPage;
     int track_page_ = 0;
-    bool pad_down_[kRows] = {};                // the lower pads held now
+    bool pad_down_[kRows] = {};
+    int step_key_ = -1, step_held_ = -1;        // a STEP key held, and its step
+    bool step_turned_ = false;                  // a knob turned while it was (then no note on or off)                // the lower pads held now
     int effect_line_ = 0;                      // F8 EFFETS: the effect the arrows are on (0-3, FUNC 4-7)                       // F8: 0 EFFETS, 1 SON
     enaga::files::Stream export_;
     uint8_t *export_ring_ = nullptr;

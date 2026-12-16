@@ -528,6 +528,9 @@ public:
     void record_movement(int track, int row, int p, int step, int value);
     void clear_movements(int track, int row);
     void clear_movements(int track, int row, int p);   // that setting's only
+    void clear_movement(int track, int row, int p, int step) {   // one step's
+        if (step >= 0 && step < kMaxSteps) movement_[track][settings_row(track, row)][p][step] = int8_t(kNoMovement);
+    }
     bool has_movements(int track, int row) const;
 
     // The whole groove, to keep on the card and bring back (main context). load_from is false for a Song it can't
@@ -558,6 +561,7 @@ public:
     int mix_now(int t, int w) const;
     int mix_movement(int t, int w, int step) const { return mix_moves(t, w)[step]; }
     void record_mix(int t, int w, int step, int v) { if (step >= 0 && step < kMaxSteps) mix_moves(t, w)[step] = int8_t(v); }
+    void clear_mix_movement(int t, int w, int step) { if (step >= 0 && step < kMaxSteps) mix_moves(t, w)[step] = int8_t(kNoMovement); }
     void clear_mix_movements(int t, int w) { for (int s = 0; s < kMaxSteps; s++) mix_moves(t, w)[s] = int8_t(kNoMovement); }
     // The processor's guard (main context, from Enaga's audio load): 0 all, 1 fewer notes and voices at once,
     // 2 fewer still and no FLOU. So the sound thins out instead of the app stopping.

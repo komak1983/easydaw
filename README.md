@@ -193,6 +193,16 @@ les flèches, puis **OK**. La prochaine fois, Enaga relance directement la derni
 
 Le zip contient aussi `exemple-groove.wav` : le rythme de départ, pour l'écouter sur le Mac.
 
+### Plusieurs apps sur la carte
+
+Le fichier doit toujours s'appeler **APP.ENA** : le renommer ne marche pas. Chaque app a **son propre dossier**
+dans `ENAGA/APPS` (lettres, chiffres, `_` ou `-`), par exemple `ENAGA/APPS/EASYDAW/APP.ENA` et
+`ENAGA/APPS/STRATA/APP.ENA`. Le menu d'Enaga (F1 + POWER) les montre toutes.
+
+Le nom du dossier sert aussi pour les données de l'app (`ENAGA/DATA/EASYDAW` : la musique, les sons enregistrés) :
+pour mettre à jour EasyDAW, garder le même dossier `EASYDAW`. Une copie dans un autre dossier (`EASYDAW2`) marche,
+mais elle a sa propre musique, et le menu l'affiche avec le même nom.
+
 ---
 
 ## Compiler soi-même (facultatif, pour développeurs)

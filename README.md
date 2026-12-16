@@ -77,6 +77,13 @@ lecture, on tourne le bouton et la valeur se pose sur les pas qui passent.
   modifient (au-delà de 16 : REC pendant la lecture). L'écran affiche « EN 12 ».
 - Ça se combine avec la longueur (FUNC + STEP) et le doublement (FUNC + PLAY).
 
+**Étape 6 : les pistes NAPPE et PIANO**
+- **NAPPE** : un son de cordes doux, qui monte lentement. **PIANO** : un piano électrique (façon Rhodes), qui
+  sonne plus fort et plus brillant quand on tape fort.
+- Les 8 pads jouent 8 notes (la gamme de la basse, plus haut). On peut mettre **plusieurs notes sur le même pas**
+  pour faire des accords. Un pad tenu fait durer la note tant qu'on appuie.
+- Durée (C) : combien de pas la note tient. Hauteur, filtre, force, écho, réverb et mouvements comme partout.
+
 **Étape 5 : la piste VOIX**
 - Troisième piste (bouton sous l'écran). À l'arrêt, **REC** puis parler, chanter ou taper sur quelque chose :
   jusqu'à 6 secondes, l'enregistrement s'arrête tout seul après 1,5 seconde de silence (ou en tapant un pad).
@@ -92,7 +99,7 @@ lecture, on tourne le bouton et la valeur se pose sur les pas qui passent.
 
 | Touche | Ce qu'elle fait |
 |---|---|
-| Les deux boutons **sous l'écran** | changent de piste (batterie, basse, voix) |
+| Les deux boutons **sous l'écran** | changent de piste (batterie, basse, nappe, piano, voix) |
 | Pads **TRK 1** à **TRK 8** | jouent les 8 sons (ou les 8 notes), et choisissent celui qu'on modifie |
 | **STEP 1** à **16** | ajoutent ou enlèvent le son (ou la note) choisi sur ce pas |
 | **PLAY** / **STOP** | lancent et arrêtent la musique |

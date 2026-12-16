@@ -408,7 +408,7 @@ int main() {
         old.magic = kSongMagic;
         old.version = 2;
         old.params[kBass][0][kPitch] = 5;
-        for (int tr = 0; tr < kTrackCount; tr++)
+        for (int tr = 0; tr < kOldTracks; tr++)
             for (int r = 0; r < kRows; r++)
                 for (int p = 0; p < 3; p++)
                     for (int st = 0; st < kSteps; st++) old.movements[tr][r][p][st] = int8_t(kNoMovement);
@@ -445,7 +445,7 @@ int main() {
         v3 = SongV3{};
         v3.magic = kSongMagic;
         v3.version = 3;
-        for (int tr = 0; tr < kTrackCount; tr++)
+        for (int tr = 0; tr < kOldTracks; tr++)
             for (int r = 0; r < kRows; r++)
                 for (int p = 0; p < 4; p++)
                     for (int st = 0; st < kSteps; st++) v3.movements[tr][r][p][st] = int8_t(kNoMovement);
@@ -498,7 +498,7 @@ int main() {
         v4 = SongV4{};
         v4.magic = kSongMagic;
         v4.version = 4;
-        for (int tr = 0; tr < kTrackCount; tr++)
+        for (int tr = 0; tr < kOldTracks; tr++)
             for (int r = 0; r < kRows; r++)
                 for (int p = 0; p < kParamCount; p++)
                     for (int st = 0; st < kSteps; st++) v4.movements[tr][r][p][st] = int8_t(kNoMovement);
@@ -542,6 +542,57 @@ int main() {
         h.init();
         t.check("kept in the song", h.load_from(song, nullptr) && h.steps_per_bar(kDrums, kHatClosed) == 12 &&
                                         h.length(kDrums, kHatClosed) == 12 && h.steps_per_bar(kBass, 0) == 24);
+        delete &song;
+    }
+
+    // The pad and the piano: a chord on a step, all its notes; the pad rises slowly and holds for its length; the
+    // piano strikes at once and rings down. A version 7 song comes back with them empty.
+    {
+        enaga::clock::stop();
+        Groove g;
+        g.init();
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        for (int r : {0, 1, 3}) g.set_step(kPad, r, 0, true);   // C, E flat, G
+        t.check("a chord on one step", g.step(kPad, 0, 0) && g.step(kPad, 1, 0) && g.step(kPad, 3, 0));
+        run_clock(120.0f, 0);
+        const Buffer pad = channel(run(g, 2.0), 0);
+        t.below("the pad rises slowly", rms(slice(pad, 0, 2400)), 0.5 * rms(slice(pad, 24000, 36000)));
+        t.above("and holds", rms(slice(pad, 24000, 36000)), 0.02);
+        t.below("then fades after its 8 steps", rms(slice(pad, 90000, 96000)), 0.3 * rms(slice(pad, 24000, 36000)));
+
+        enaga::clock::stop();
+        Groove p;
+        p.init();
+        for (int tr = 0; tr < kTrackCount; tr++) p.clear_track(tr);
+        p.hit(kPiano, 5, 120);                                    // C5 (MIDI 72), held
+        const Buffer piano = channel(run(p, 2.0), 0);
+        t.check("the piano strikes at once", first_above(piano, 0.01) < 200);
+        t.near("at its note", frequency(slice(piano, 48000, 72000)), 523.3, 6);   // once the bark has gone
+        t.below("and rings down", rms(slice(piano, 72000, 96000)), 0.5 * rms(slice(piano, 2400, 12000)));
+        p.release(kPiano, 5);
+        const Buffer gone = channel(run(p, 0.5), 0);
+        t.below("let go, it stops", rms(slice(gone, 12000, 24000)), 0.001);
+
+        static SongV7 v7;
+        v7 = SongV7{};
+        v7.magic = kSongMagic;
+        v7.version = 7;
+        for (int tr = 0; tr < kOldTracks; tr++)
+            for (int r = 0; r < kRows; r++) {
+                v7.lengths[tr][r] = 16;
+                v7.steps_per_bar[tr][r] = tr == kDrums && r == kHatClosed ? 12 : 16;
+                for (int q = 0; q < kParamCount; q++)
+                    for (int st = 0; st < kMaxSteps; st++) v7.movements[tr][r][q][st] = int8_t(kNoMovement);
+            }
+        v7.rows[kVoice][2][0] = 1u << 4;
+        v7.tempo = 111;
+        Song &song = *new Song;
+        int tempo = 0;
+        Groove h;
+        h.init();
+        t.check("a version 7 song is read", upgrade(v7, song) && h.load_from(song, &tempo) && tempo == 111);
+        t.check("with its voice and triplets", h.step(kVoice, 2, 4) && h.steps_per_bar(kDrums, kHatClosed) == 12);
+        t.check("the pad and piano empty, as new", !h.step(kPad, 0, 0) && h.param(kPad, 0, kLength) == kParamStart[kPad][kLength]);
         delete &song;
     }
 

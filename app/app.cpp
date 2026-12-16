@@ -1,7 +1,8 @@
-// EasyDAW, a groovebox for children on the SmplTrek (Enaga firmware): drum, bass and voice tracks.
+// EasyDAW, a groovebox for children on the SmplTrek (Enaga firmware): drum, bass, pad, piano and voice tracks.
 //
 // How to play (no menus):
-//   - The two buttons under the screen choose the track: drums or bass.
+//   - The two buttons under the screen choose the track: drums, bass, pad (NAPPE), piano, voice. The pad and the
+//     piano play chords: several notes on a step. A pad held plays its note as long as it is held.
 //   - The pads TRK 1 to TRK 8 play the track's eight sounds (drums) or notes (bass), and choose the one the steps
 //     show.
 //   - STEP 1-16 put the chosen sound or note on a step, or take it off.
@@ -45,11 +46,15 @@ namespace {
 // The pads printed TRK 1 to TRK 8 (docs/hardware.md "LED map" in Enaga: the pad numbers the panel sends).
 constexpr int kPadOfRow[kRows] = {1, 3, 5, 7, 9, 11, 13, 0};
 
-const char *const kTrackNames[kTrackCount] = {"BATTERIE", "BASSE", "VOIX"};
+const char *const kTrackNames[kTrackCount] = {"BATTERIE", "BASSE", "VOIX", "NAPPE", "PIANO"};
+// The order the buttons under the screen go through the tracks.
+constexpr int kTrackOrder[kTrackCount] = {kDrums, kBass, kPad, kPiano, kVoice};
 
 // Names to read aloud, in the 5 x 7 font (capitals, no accents).
 const char *const kDrumNames[kRows] = {"BOUM", "TCHAK", "CLAP", "TSS", "TCHHH", "DOUM", "TOM", "TOC"};
 const char *const kNoteNames[kRows] = {"DO 1", "MIB 1", "FA 1", "SOL 1", "SIB 1", "DO 2", "MIB 2", "FA 2"};
+const char *const kPadNoteNames[kRows] = {"DO 2", "MIB 2", "FA 2", "SOL 2", "SIB 2", "DO 3", "MIB 3", "FA 3"};
+const char *const kPianoNoteNames[kRows] = {"DO 3", "MIB 3", "FA 3", "SOL 3", "SIB 3", "DO 4", "MIB 4", "FA 4"};
 const char *const kSliceNames[kRows] = {"BOUT 1", "BOUT 2", "BOUT 3", "BOUT 4", "BOUT 5", "BOUT 6", "BOUT 7", "BOUT 8"};
 constexpr const char *kVoiceFile = "VOIX.WAV";
 
@@ -60,6 +65,12 @@ constexpr uint8_t kDrumColour[kRows][3] = {
 constexpr uint8_t kBassColour[kRows][3] = {
     {0, 0, 10}, {0, 2, 10}, {0, 4, 10}, {0, 6, 10}, {0, 8, 10}, {0, 10, 10}, {0, 10, 6}, {0, 10, 3},
 };
+constexpr uint8_t kPadColour[kRows][3] = {     // from violet to pink
+    {4, 0, 10}, {5, 0, 10}, {6, 0, 10}, {7, 0, 10}, {8, 0, 9}, {9, 0, 8}, {10, 0, 7}, {10, 1, 6},
+};
+constexpr uint8_t kPianoColour[kRows][3] = {   // warm whites
+    {10, 6, 2}, {10, 7, 3}, {10, 7, 4}, {10, 8, 4}, {10, 8, 5}, {10, 9, 6}, {10, 9, 7}, {10, 10, 8},
+};
 constexpr uint8_t kVoiceColour[kRows][3] = {   // from red to yellow
     {10, 0, 1}, {10, 1, 0}, {10, 2, 0}, {10, 3, 0}, {10, 5, 0}, {10, 6, 0}, {10, 8, 0}, {10, 10, 0},
 };
@@ -67,6 +78,7 @@ constexpr uint8_t kVoiceColour[kRows][3] = {   // from red to yellow
 constexpr int kTempoMin = 60, kTempoMax = 180, kTempoStart = 100;
 constexpr uint32_t kFlashMs = 90, kShowMs = 1500;
 constexpr uint32_t kWaitMs = 8000;        // waiting this long for a sound to record: give up
+constexpr uint32_t kPreviewMs = 600;      // how long a pad or piano note sounds when put on a step, stopped
 constexpr uint32_t kDoubleMs = 400;       // two CLR presses closer than this clear the whole track
 constexpr uint32_t kKeepMs = 5000;        // how often the music is written to the card, if it changed
 constexpr const char *kSongFile = "MUSIQUE.BIN";
@@ -144,13 +156,15 @@ public:
         if (load_bytes(kSongFile, &saved_, sizeof saved_)) {
             groove_.load_from(saved_, &tempo_);
         } else {                                       // kept by an older EasyDAW
+            static SongV7 v7;
             static SongV6 v6;
             static SongV5 v5;
             static SongV4 v4;
             static SongV3 v3;
             static SongV2 v2;
             Song &song = now_song_;
-            if ((load_bytes(kSongFile, &v6, sizeof v6) && upgrade(v6, song)) ||
+            if ((load_bytes(kSongFile, &v7, sizeof v7) && upgrade(v7, song)) ||
+                (load_bytes(kSongFile, &v6, sizeof v6) && upgrade(v6, song)) ||
                 (load_bytes(kSongFile, &v5, sizeof v5) && upgrade(v5, song)) ||
                 (load_bytes(kSongFile, &v4, sizeof v4) && upgrade(v4, song)) ||
                 (load_bytes(kSongFile, &v3, sizeof v3) && upgrade(v3, song)) ||
@@ -208,7 +222,12 @@ public:
             groove_.toggle_step(track_, row, step);
             if (groove_.step(track_, row, step) && !enaga::clock::running()) {
                 groove_.hit(track_, row, 100);
-                groove_.release(track_, row);   // a bass note: just a short one, to hear it
+                if (track_ == kPad || track_ == kPiano) {   // held a moment, to hear it
+                    if (preview_.active) groove_.release(preview_.track, preview_.row);
+                    preview_ = {true, track_, row, now_ + kPreviewMs};
+                } else {
+                    groove_.release(track_, row);   // a bass note: just a short one, to hear it
+                }
             }
             return;
         }
@@ -241,7 +260,7 @@ public:
             else if (enaga::clock::running()) recording_ = !recording_;
             else if (track_ == kDrums) enter_sampling();
             else if (track_ == kVoice) { enter_sampling(); sample_pad(-1); }
-            else show_text("PAS SUR BASSE");
+            else show_text("PAS ICI");
             break;
         case ENAGA_KEY_CLR:
             if (mode_ == kChoosePad) {
@@ -267,11 +286,11 @@ public:
             break;
         case ENAGA_KEY_SELECT_LEFT:            // the track; with FUNC, the bar shown
             if (func_) turn_page(-1);
-            else track_ = (track_ + kTrackCount - 1) % kTrackCount;
+            else step_track(-1);
             break;
         case ENAGA_KEY_SELECT_RIGHT:
             if (func_) turn_page(1);
-            else track_ = (track_ + 1) % kTrackCount;
+            else step_track(1);
             break;
         case ENAGA_KEY_UP:                     // up the screen: a list, or higher notes; with FUNC, steps per bar
             if (func_) { change_per_bar(row, 1); break; }
@@ -334,6 +353,10 @@ public:
             steps_.set(enaga::clock::sixteenth, kCountAll, float(steps_swing_) * 0.01f);
         }
         keep_recording_touches();
+        if (preview_.active && int32_t(ms - preview_.until) >= 0) {
+            groove_.release(preview_.track, preview_.row);
+            preview_.active = false;
+        }
         if (ms - kept_at_ > kKeepMs) {         // now and then, the music onto the card if it changed
             kept_at_ = ms;
             keep_song();
@@ -432,9 +455,18 @@ private:
     enum Mode { kPlaying, kChoosePad, kSampling };
 
     // Rows drawn with the first at the bottom: notes (the bass, the voice's melody).
-    bool notes_up() const { return track_ == kBass || (track_ == kVoice && groove_.voice_mode() == kMelody); }
+    bool notes_up() const {
+        return track_ == kBass || track_ == kPad || track_ == kPiano || (track_ == kVoice && groove_.voice_mode() == kMelody);
+    }
+    void step_track(int by) {
+        int at = 0;
+        while (kTrackOrder[at] != track_) at++;
+        track_ = kTrackOrder[(at + by + kTrackCount) % kTrackCount];
+    }
     const char *row_name(int row) const {
         if (track_ == kBass) return kNoteNames[row];
+        if (track_ == kPad) return kPadNoteNames[row];
+        if (track_ == kPiano) return kPianoNoteNames[row];
         if (track_ == kVoice) {
             if (groove_.voice_length() == 0) return "REC: ENREG.";
             return groove_.voice_mode() == kChop ? kSliceNames[row] : kNoteNames[row];
@@ -660,7 +692,11 @@ private:
 
     void lights() {
         const bool playing = enaga::clock::running();
-        const uint8_t(*colour)[3] = track_ == kBass ? kBassColour : track_ == kVoice ? kVoiceColour : kDrumColour;
+        const uint8_t(*colour)[3] = track_ == kBass    ? kBassColour
+                                    : track_ == kVoice ? kVoiceColour
+                                    : track_ == kPad   ? kPadColour
+                                    : track_ == kPiano ? kPianoColour
+                                                       : kDrumColour;
         for (int r = 0; r < kRows; r++) {
             const bool lit = now_ < flash_until_[track_][r];
             const unsigned div = lit ? 1 : (r == selected_[track_] ? 2 : 5);
@@ -693,7 +729,13 @@ private:
     enaga::seq::StepClock steps_;              // the same steps as the groove's, for recording
     int steps_swing_ = kSwingMin;
     int track_ = kDrums;
-    int selected_[kTrackCount] = {kKick, 0, 0};
+    int selected_[kTrackCount] = {kKick, 0, 0, 0, 0};
+    struct Preview {
+        bool active;
+        int track, row;
+        uint32_t until;
+    };
+    Preview preview_ = {};                     // a pad or piano note put on a step while stopped, sounding a moment
     int pad_track_[kRows] = {};                // the track each pad's last press played, for its release
     int tempo_ = kTempoStart;
     bool recording_ = false;

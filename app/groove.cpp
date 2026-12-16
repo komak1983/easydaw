@@ -146,7 +146,7 @@ void blank(Song &song) {
 template <class Old, int Params>
 void copy_bar(const Old &old, Song &song) {
     blank(song);
-    for (int t = 0; t < kTrackCount; t++)
+    for (int t = 0; t < kOldTracks; t++)
         for (int r = 0; r < kRows; r++) {
             song.rows[t][r][0] = old.rows[t][r];
             for (int p = 0; p < Params; p++) {
@@ -164,7 +164,7 @@ bool upgrade_from(const OldSong<Params> &old, uint32_t version, Song &song) {
     if (old.magic != kSongMagic || old.version != version) return false;
     copy_bar<OldSong<Params>, Params>(old, song);
     // The sends were per row; the bass and the voice now have one setting: their strongest row's.
-    for (int t = 0; t < kTrackCount; t++)
+    for (int t = 0; t < kOldTracks; t++)
         for (int r = 0; r < kRows; r++) {
             int8_t *mine = song.params[t][settings_row(t, r)];
             if (old.echo[t][r] > mine[kEcho]) mine[kEcho] = int8_t(old.echo[t][r]);       // the start is 0
@@ -186,7 +186,7 @@ bool upgrade(const SongV4 &old, Song &song) {
 bool upgrade(const SongV5 &old, Song &song) {
     if (old.magic != kSongMagic || old.version != 5) return false;
     blank(song);
-    for (int t = 0; t < kTrackCount; t++)
+    for (int t = 0; t < kOldTracks; t++)
         for (int r = 0; r < kRows; r++) {
             song.lengths[t][r] = old.lengths[t];
             for (int b = 0; b < kBars; b++) song.rows[t][r][b] = old.rows[t][r][b];
@@ -204,9 +204,28 @@ bool upgrade(const SongV5 &old, Song &song) {
 bool upgrade(const SongV6 &old, Song &song) {
     if (old.magic != kSongMagic || old.version != 6) return false;
     blank(song);
-    for (int t = 0; t < kTrackCount; t++)
+    for (int t = 0; t < kOldTracks; t++)
         for (int r = 0; r < kRows; r++) {
             song.lengths[t][r] = old.lengths[t][r];
+            for (int b = 0; b < kBars; b++) song.rows[t][r][b] = old.rows[t][r][b];
+            for (int p = 0; p < kParamCount; p++) {
+                song.params[t][r][p] = old.params[t][r][p];
+                for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][p][st] = old.movements[t][r][p][st];
+            }
+        }
+    song.swing = old.swing;
+    song.tempo = old.tempo;
+    song.voice_mode = old.voice_mode;
+    return true;
+}
+
+bool upgrade(const SongV7 &old, Song &song) {
+    if (old.magic != kSongMagic || old.version != 7) return false;
+    blank(song);
+    for (int t = 0; t < kOldTracks; t++)
+        for (int r = 0; r < kRows; r++) {
+            song.lengths[t][r] = old.lengths[t][r];
+            song.steps_per_bar[t][r] = old.steps_per_bar[t][r];
             for (int b = 0; b < kBars; b++) song.rows[t][r][b] = old.rows[t][r][b];
             for (int p = 0; p < kParamCount; p++) {
                 song.params[t][r][p] = old.params[t][r][p];
@@ -276,6 +295,12 @@ void Groove::set_steps_per_bar(int track, int row, int steps) {
     else if (length > now) set_length(track, row, now);
 }
 
+int32_t Groove::gate_frames(int track, int step) const {
+    const float bar = 240.0f * float(ENAGA_SAMPLE_RATE) / enaga::dsp::clamp(enaga::clock::tempo(), 20.0f, 300.0f);
+    const float steps = float(value(track, 0, kLength, step)) * (track == kPiano ? 0.5f : 1.0f);   // piano: half steps
+    return int32_t(steps * bar / float(steps_per_bar(track, 0)));
+}
+
 bool Groove::duplicate(int track) {
     for (int r = 0; r < kRows; r++)
         if (2 * length(track, r) > kMaxSteps) return false;
@@ -317,7 +342,7 @@ void Groove::hit(int track, int row, int velocity) {
 }
 
 void Groove::release(int track, int row) {
-    if (track == kBass) releases_[row] = releases_[row] + 1;
+    if (track != kDrums && track != kVoice) releases_[track][row] = releases_[track][row] + 1;
 }
 
 void Groove::skip_next(int track, int row, int step) {
@@ -343,6 +368,13 @@ void Groove::start(int track, int row, float velocity, int step) {
                             float(value(kDrums, row, kFilter, step)) * 0.01f);
     } else if (track == kVoice) {
         start_voice(row, velocity, step);
+    } else if (track == kPad || track == kPiano) {
+        const float hz = note_hz((track == kPad ? kPadNotes : kPianoNotes)[row] + value(track, row, kPitch, step));
+        const int32_t gate = step < 0 ? -1 : gate_frames(track, step);   // a pad held: until it's let go
+        const float filter = float(value(track, row, kFilter, step)) * 0.01f;
+        const float length = float(value(track, row, kLength, step)) * 0.2f;
+        if (track == kPad) pads_[row].start(hz, velocity, gate, filter, 1.0f);   // its length is the gate
+        else pianos_[row].start(hz, velocity, gate, filter, length);
     } else {
         bass_.note_on(note_hz(kBassNotes[row] + value(kBass, row, kPitch, step)), velocity);
         bass_row_ = row;
@@ -385,9 +417,9 @@ void Groove::play_row(int track, int row, uint32_t count) {
         if (!skipped(kDrums, row, uint32_t(i)) && step(kDrums, row, i)) start(kDrums, row, accent, i);
         return;
     }
-    if (track == kVoice) {
+    if (track == kVoice || track == kPad || track == kPiano) {   // all the rows, chords too
         for (int r = 0; r < kRows; r++)
-            if (!skipped(kVoice, r, uint32_t(i)) && step(kVoice, r, i)) start(kVoice, r, accent, i);
+            if (!skipped(track, r, uint32_t(i)) && step(track, r, i)) start(track, r, accent, i);
         return;
     }
     // The bass: the step's note, or the note before ends. A note held on a pad wins.
@@ -424,6 +456,7 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
         }
     }
     mix_voice(left, right, from, n);
+    mix_keys(left, right, from, n);
     if (bass_.active()) {
         float mono[ENAGA_BLOCK_FRAMES] = {};
         render_bass(mono, n);
@@ -492,15 +525,18 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
                 bass_step_ = -1;                        // a pad plays with the settings, not a step's movements
             }
         }
-    for (int r = 0; r < kRows; r++) {
-        const uint32_t released = releases_[r];
-        if (released == released_heard_[r]) continue;
-        released_heard_[r] = released;
-        if (bass_from_pad_ && bass_row_ == r) {
-            bass_.note_off();
-            bass_from_pad_ = false;
+    for (int t = 0; t < kTrackCount; t++)
+        for (int r = 0; r < kRows; r++) {
+            const uint32_t released = releases_[t][r];
+            if (released == released_heard_[t][r]) continue;
+            released_heard_[t][r] = released;
+            if (t == kPad) pads_[r].note_off();
+            if (t == kPiano) pianos_[r].note_off();
+            if (t == kBass && bass_from_pad_ && bass_row_ == r) {
+                bass_.note_off();
+                bass_from_pad_ = false;
+            }
         }
-    }
 
     // The swing, if it changed.
     if (swing_ != steps_swing_) {
@@ -547,6 +583,32 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
         echo_fx_.set(enaga::dsp::clamp(0.75f * beat, 0.05f, 0.95f), 0.45f, 0.55f, true);
         echo_fx_.process(send_l_, send_r_, left, right, int(frames), 1.0f);
         reverb_fx_.process(verb_l_, verb_r_, left, right, int(frames), 0.6f);
+    }
+}
+
+// The pad and the piano: each its rows' voices, a little apart in the stereo field.
+void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
+    for (int t = kPad; t <= kPiano; t++) {
+        float mono[ENAGA_BLOCK_FRAMES] = {};
+        bool any = false;
+        for (int r = 0; r < kRows; r++) {
+            if (t == kPad ? !pads_[r].active() : !pianos_[r].active()) continue;
+            if (t == kPad) pads_[r].render_add(mono, n);
+            else pianos_[r].render_add(mono, n);
+            any = true;
+        }
+        if (!any) continue;
+        const float send = float(value(t, 0, kEcho, played_step_[t][0])) * (1.0f / float(kEchoMax));
+        const float verb = float(value(t, 0, kReverb, played_step_[t][0])) * (1.0f / float(kEchoMax));
+        const float l = t == kPad ? 0.85f : 1.1f, r = t == kPad ? 1.1f : 0.85f;
+        for (uint32_t i = 0; i < n; i++) {
+            left[from + i] += mono[i] * l;
+            right[from + i] += mono[i] * r;
+            send_l_[from + i] += mono[i] * l * send;
+            send_r_[from + i] += mono[i] * r * send;
+            verb_l_[from + i] += mono[i] * l * verb;
+            verb_r_[from + i] += mono[i] * r * verb;
+        }
     }
 }
 

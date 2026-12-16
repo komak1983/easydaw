@@ -720,7 +720,11 @@ private:
     int32_t click_left_ = 0;
     uint32_t click_from_ = 0;
     float click_phase_ = 0.0f, click_step_ = 0.0f;
-    int pitch(int track, int row, int step) const { return value(track, row, kPitch, step) + 12 * octave_[track]; }
+    // A note's pitch: on a step, as the step has it (the octave it was put in is a HAUTEUR movement there); played
+    // on a pad (step -1), in the octave the black buttons chose.
+    int pitch(int track, int row, int step) const {
+        return value(track, row, kPitch, step) + (step < 0 ? 12 * octave_[track] : 0);
+    }
     volatile bool muted_[kTrackCount] = {};
     volatile uint8_t mute_set_[kMaxSteps] = {}, mute_on_[kMaxSteps] = {};
     volatile int8_t solo_ = -1;

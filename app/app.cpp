@@ -1108,6 +1108,7 @@ public:
         if (recording_ && enaga::clock::running()) {
             held_[row] = {true, track_, record(track_, row), enaga::clock::state().position};
             record_force(track_, row, held_[row].step, velocity);
+            mark_octave(track_, row, held_[row].step);
         }
     }
 
@@ -1445,16 +1446,32 @@ public:
             }
             if (mode_ == kChoosePad) {
                 restore_ = !restore_;
-            } else if (last_clear_ && now_ + 1 - last_clear_ < kDoubleMs) {   // twice quickly: the whole track
-                groove_.reset_track(track_);
-                show_text("PISTE VIDE");
+            } else if (recording_) {             // REC: the chosen sound's movements
+                groove_.clear_movements(track_, row);
+                show_text("MOUVEMENTS EFFACES");
+            } else if (pad_held_row() >= 0) {    // a pad held: that sound's (or note's) notes, every bar
+                groove_.clear_row(track_, pad_held_row());
+                show_text("CE SON EFFACE");
+            } else if (last_clear_ && now_ + 1 - last_clear_ < kDoubleMs) {   // twice: what the first said
+                if (track_bars() > 1) {
+                    clear_bar(page());
+                    char what[22] = "MESURE 1 EFFACEE";
+                    what[7] = char('1' + page());
+                    show_text(what);
+                } else {
+                    groove_.reset_track(track_);
+                    show_text("PISTE VIDE");
+                }
                 last_clear_ = 0;
                 break;
-            } else if (recording_) {
-                groove_.clear_movements(track_, row);
-                show_text("EFFACE");
-            } else {
-                groove_.clear_row(track_, row);
+            } else {                             // once: says what a second time clears
+                if (track_bars() > 1) {
+                    char what[22] = "CLR ENCORE: MESURE 1";
+                    what[19] = char('1' + (page() < track_bars() ? page() : 0));
+                    show_text(what);
+                } else {
+                    show_text("CLR ENCORE: PISTE");
+                }
             }
             last_clear_ = now_ + 1;
             break;
@@ -2043,7 +2060,7 @@ private:
     void draw_help(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
         static const char *const kBase[] = {"ECRAN DE BASE", "PADS BAS: JOUER", "TENU+BOUTON: LUI SEUL", "TRK TENU: REGLAGES",
-            "STEP: NOTE/TENU:REGLE", "A VOLUME   B PAN", "C GRAVE    D AIGU", "SOUS ECRAN: MESURE", "REC: ENREGISTRER",
+            "STEP: NOTE/TENU:REGLE", "A VOLUME   B PAN", "C GRAVE    D AIGU", "SOUS ECRAN: MESURE", "CLR X2: MESURE/PISTE",
             "FX TENU+TRK: ON/OFF", nullptr};
         static const char *const kBaseF[] = {"AVEC FUNC", "A HAUTEUR  B ECHO", "C DUREE    D FILTRE", "STEP N: N PAS",
             "HAUT/BAS: PAS/MESURE", "CLR: ANNULER", "OK: REFAIRE", "VALUE: SWING", "REC: MICRO", "TRK: SES REGLAGES",
@@ -2182,6 +2199,7 @@ private:
         const int row = selected_[track_];
         if (step >= groove_.length(track_, row)) extend_to(row, step);
         groove_.toggle_step(track_, row, step);
+        if (groove_.step(track_, row, step)) mark_octave(track_, row, step);
         fit_bars(row, step);
         if (groove_.step(track_, row, step) && !enaga::clock::running()) {
             groove_.hit(track_, row, 100);
@@ -2470,6 +2488,28 @@ private:
         return step;
     }
 
+    // The lower pad held now (the last one pressed), or -1.
+    int pad_held_row() const {
+        const int r = selected_[track_];
+        return r >= 0 && r < kRows && pad_down_[r] ? r : -1;
+    }
+    // CLR twice on a track of several bars: the notes of the bar shown (every sound), the bars kept.
+    void clear_bar(int bar) {
+        for (int r = 0; r < kRows; r++) {
+            const int per_bar = groove_.steps_per_bar(track_, r), length = groove_.length(track_, r);
+            for (int st = bar * per_bar; st < (bar + 1) * per_bar && st < length; st++) groove_.set_step(track_, r, st, false);
+        }
+    }
+    // A note put on a step in another octave (the black buttons): that octave stays with the step, as a HAUTEUR
+    // movement there; so changing the octave later moves only the notes played next. Back in the usual octave, a
+    // step's octave mark goes.
+    void mark_octave(int track, int row, int step) {
+        if (step < 0) return;
+        const int o = groove_.octave(track), base = groove_.param(track, row, kPitch);
+        const int m = groove_.movement(track, row, kPitch, step);
+        if (o != 0) groove_.record_movement(track, row, kPitch, step, base + 12 * o);
+        else if (m != kNoMovement && m != base && (m - base) % 12 == 0) groove_.clear_movement(track, row, kPitch, step);
+    }
     // How hard a pad was hit while recording: FORCE 1 (softly) to 10 (hard) on its step, as a knob movement.
     void record_force(int track, int row, int step, int velocity) {
         int v = int(pad_level(velocity) * float(kAmountMax) + 0.5f);

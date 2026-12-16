@@ -52,9 +52,12 @@ private:
     float ratio_ = 1.0f, tine_ratio_ = 14.0f;
     float index_s_ = 0.35f, index_floor_ = 0.25f, tine_s_ = 0.025f;   // how the bark and the tine fade
     int kind_ = 0;                                     // 0 FM, 1 an acoustic piano's partials, 2 FM driven
-    static constexpr int kPartials = 5;
-    float partial_dt_[kPartials] = {}, partial_amp_[kPartials] = {}, partial_keep_[kPartials] = {};
-    float partial_phase_[kPartials] = {}, partial_phase2_[kPartials] = {};
+    // The acoustic piano's partials, each a decaying resonator (two multiplies a sample, no sine): the 5 partials,
+    // then the second string of the lowest two. y1 the last value, y2 the one before; a = 2 r cos w, b = r * r.
+    static constexpr int kPartials = 5, kStrings2 = 2, kResonators = kPartials + kStrings2;
+    float res_y1_[kResonators] = {}, res_y2_[kResonators] = {}, res_a_[kResonators] = {}, res_b_[kResonators] = {};
+    float res_level_[kResonators] = {}, res_block_[kResonators] = {};   // its level now, and its fall in a block
+    float index_keep_ = 0.0f, tine_keep_ = 0.0f, release_keep_ = 0.0f;
     float hammer_ = 0.0f, hammer_lp_ = 0.0f;
     uint32_t seed_ = 0x1234567u;
 };

@@ -50,6 +50,16 @@ l'en-tête dit MUET ou SOLO pour la piste choisie, **un pointillé sous son nom*
 ou en solo, et le pad TRK d'une piste éteinte est presque noir. Le muet est gardé avec le morceau. Ailleurs, un pad
 TRK ne fait que choisir la piste (tenu : ses réglages).
 
+**Tenir une touche et tourner un bouton : le réglage ne vaut que pour elle.** C'est la même règle partout :
+- **un pad de batterie tenu** + A B C D sur l'écran de base : le VOLUME, le PAN, le GRAVE et l'AIGU **de ce son
+  seul** (en bas : VOL SEUL…), enregistrables par pas comme le reste ; appuyer sur le bouton les remet comme au début.
+  Sur le crayon (EFFETS), le pad tenu règle de même les effets de ce son seul ;
+- **un pad TRK tenu** + un bouton : le réglage de cette piste, sans quitter celle où on est (au lâcher, on revient
+  sur sa piste). Tenu puis lâché sans tourner : ses réglages (crayon) ;
+- **un pas tenu** (STEP) + un bouton : le réglage de ce pas seul.
+Sur basse, piano, nappe et voix, une note tenue ne se règle pas encore seule (le moteur a un seul jeu de réglages
+par piste) : le pas tenu sert à ça.
+
 **La charge du processeur** se lit en bas de l'aide (F3) : CPU (maintenant), MAX (le plus haut depuis l'allumage), CLIC (les blocs de son qui ont manqué de temps, chacun s'entend comme un clic ; 0 : aucun). Au-dessus de 75 %, l'app joue moins de notes à la fois pour ne jamais s'arrêter.
 
 **La touche du menu ouvert est allumée** (F3, maison, F7, F8 ; FUNC aussi quand on le tient).

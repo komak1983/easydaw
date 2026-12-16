@@ -212,7 +212,7 @@ void blank(Song &song, bool v14) {
         for (int r = 0; r < kRows; r++) song.lengths[t][r] = song.steps_per_bar[t][r] = kSteps;
         for (int r = 0; r < kRows; r++)
             for (int p = 0; p < kParamCount; p++) {
-                song.params[t][r][p] = int8_t(v14 ? kParamStartV14[t][p] : kParamStart[t][p]);
+                song.params[t][r][p] = int8_t(v14 && p < kParamsV13 ? kParamStartV14[t][p] : kParamStart[t][p]);
                 for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][p][st] = int8_t(kNoMovement);
             }
     }
@@ -258,7 +258,7 @@ void to_32(S &song) {
     auto up = [](int v) { return int8_t((v * kAmountMax + kAmountMaxV14 / 2) / kAmountMaxV14); };
     for (int t = 0; t < kTrackCount; t++)
         for (int r = 0; r < kRows; r++)
-            for (int p = 0; p < kParamCount; p++) {
+            for (int p = 0; p < int(sizeof song.params[0][0]); p++) {
                 if (!is_amount(p)) continue;
                 int8_t &v = song.params[t][r][p];
                 v = up(v > kAmountMaxV14 ? kAmountMaxV14 : v);
@@ -501,7 +501,7 @@ bool upgrade(const SongV13 &old, Song &song) {
             song.lengths[t][r] = old.lengths[t][r];
             song.steps_per_bar[t][r] = old.steps_per_bar[t][r];
             for (int b = 0; b < kBars; b++) song.rows[t][r][b] = old.rows[t][r][b];
-            for (int p = 0; p < kParamCount; p++) {
+            for (int p = 0; p < kParamsV13; p++) {
                 song.params[t][r][p] = old.params[t][r][p];
                 for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][p][st] = old.movements[t][r][p][st];
             }
@@ -1005,7 +1005,13 @@ int Groove::mix_now(int t, int w) const {
 // GRAVE and AIGU: the sound split at 250 Hz and 2.5 kHz (one-pole low-passes), each side made louder or softer.
 void Groove::equalize(int t, int sub, float *mono, uint32_t n) {
     Eq &e = eq_state_[t][sub];
-    const int lo = mix_now(t, kMixLow), hi = mix_now(t, kMixHigh);
+    int lo = mix_now(t, kMixLow), hi = mix_now(t, kMixHigh);
+    if (t == kDrums) {                                  // and the drum's own
+        lo += value(kDrums, sub, kDrumLow, played_step_[kDrums][sub]);
+        hi += value(kDrums, sub, kDrumHigh, played_step_[kDrums][sub]);
+        lo = lo < -kEqMax ? -kEqMax : lo > kEqMax ? kEqMax : lo;
+        hi = hi < -kEqMax ? -kEqMax : hi > kEqMax ? kEqMax : hi;
+    }
     if (lo == 0 && hi == 0) { e.low = e.high = 0.0f; return; }
     const float gl = enaga::dsp::exp2(float(lo) * (1.0f / 6.02f)) - 1.0f, gh = enaga::dsp::exp2(float(hi) * (1.0f / 6.02f)) - 1.0f;
     constexpr float kLowG = 0.0322f, kHighG = 0.279f;   // 1 - e^(-2 pi f / 48000), f = 250 Hz and 2.5 kHz
@@ -1043,7 +1049,10 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
         equalize(kDrums, s, mono, n);
         float gl, gr;
         track_gains(kDrums, &gl, &gr);
-        const float l = kLevel[s] * (1.0f - kPan[s]) * 1.4f * gl, r = kLevel[s] * kPan[s] * 1.4f * gr;
+        // The drum's own GAIN (8 as made, squared as a fader) and PAN (from its place, 5 all the way).
+        const float g = float(value(kDrums, s, kDrumGain, played_step_[kDrums][s])) * 0.125f, gain = g * g;
+        const float at = enaga::dsp::clamp(kPan[s] + 0.1f * float(value(kDrums, s, kDrumPan, played_step_[kDrums][s])), 0.0f, 1.0f);
+        const float l = kLevel[s] * (1.0f - at) * 1.4f * gl * gain, r = kLevel[s] * at * 1.4f * gr * gain;
         const float send = float(value(kDrums, s, kEcho, played_step_[kDrums][s])) * (1.0f / float(kEchoMax));
         const float verb = float(value(kDrums, s, kReverb, played_step_[kDrums][s])) * (1.0f / float(kEchoMax));
         for (uint32_t i = 0; i < n; i++) {
@@ -1257,7 +1266,14 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
         echo_fx_.set(enaga::dsp::clamp(0.25f * float(echo_time_) * beat, 0.05f, 0.95f), 0.45f + 0.4f * dub, 0.55f, true);
         echo_fx_.process(send_l_, send_r_, left, right, int(frames), 1.0f);
         reverb_fx_.process(verb_l_, verb_r_, left, right, int(frames), 0.6f);
-        if (lean_ < 2) blur_fx_.process(blur_l_, blur_r_, left, right, frames);
+        // FLOU: only while something goes into it, and its tail (4 s) after: nothing to do the rest of the time.
+        bool fed = false;
+        for (uint32_t i = 0; i < frames && !fed; i++) fed = blur_l_[i] != 0.0f || blur_r_[i] != 0.0f;
+        if (fed) blur_tail_ = 4u * uint32_t(ENAGA_SAMPLE_RATE);
+        if (blur_tail_ > 0 && lean_ < 2) {
+            blur_fx_.process(blur_l_, blur_r_, left, right, frames);
+            blur_tail_ = blur_tail_ > frames ? blur_tail_ - frames : 0;
+        }
     }
     // The global effects, then the volume.
     master_fx_.process(left, right, frames, master_value(kMasterFilter), master_value(kMasterCrush),
@@ -1342,7 +1358,7 @@ bool upgrade(const SongV15 &given, Song &song) {
             song.lengths[t][r] = old.lengths[t][r];
             song.steps_per_bar[t][r] = old.steps_per_bar[t][r];
             for (int b = 0; b < kBars; b++) song.rows[t][r][b] = old.rows[t][r][b];
-            for (int p = 0; p < kParamCount; p++) {
+            for (int p = 0; p < kParamsV13; p++) {
                 song.params[t][r][p] = old.params[t][r][p];
                 for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][p][st] = old.movements[t][r][p][st];
             }
@@ -1371,13 +1387,55 @@ bool upgrade(const SongV15 &given, Song &song) {
     return true;
 }
 
-// Version 16: the same up to its spare bytes; no ON / OFF on the steps.
+// Versions 16 and 17: as now, but no drum mix (16: no ON / OFF on the steps either).
+template <class S>
+static void copy_v16(const S &old, Song &song) {
+    blank(song);
+    for (int t = 0; t < kTrackCount; t++) {
+        for (int r = 0; r < kRows; r++) {
+            song.lengths[t][r] = old.lengths[t][r];
+            song.steps_per_bar[t][r] = old.steps_per_bar[t][r];
+            for (int b = 0; b < kBars; b++) song.rows[t][r][b] = old.rows[t][r][b];
+            for (int p = 0; p < kParamsV13; p++) {
+                song.params[t][r][p] = old.params[t][r][p];
+                for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][p][st] = old.movements[t][r][p][st];
+            }
+        }
+        for (int k = 0; k < kSoundSettings; k++) song.sounds[t][k] = old.sounds[t][k];
+        song.instruments[t] = old.instruments[t];
+        song.track_volume[t] = old.track_volume[t];
+        song.track_pan[t] = old.track_pan[t];
+        song.octaves[t] = old.octaves[t];
+        for (int b = 0; b < 2; b++) song.track_eq[b][t] = old.track_eq[b][t];
+        for (int st = 0; st < kMaxSteps; st++) {
+            song.volume_movements[t][st] = old.volume_movements[t][st];
+            song.pan_movements[t][st] = old.pan_movements[t][st];
+            for (int b = 0; b < 2; b++) song.eq_movements[b][t][st] = old.eq_movements[b][t][st];
+        }
+    }
+    for (int p = 0; p < kMasterCount; p++) {
+        song.master[p] = old.master[p];
+        for (int st = 0; st < kMaxSteps; st++) song.master_movements[p][st] = old.master_movements[p][st];
+    }
+    song.swing = old.swing;
+    song.tempo = old.tempo;
+    song.voice_mode = old.voice_mode;
+    for (int v = 0; v < kVoiceTracks - 1; v++) song.voice_modes[v] = old.voice_modes[v];
+    song.volume = old.volume;
+    song.echo_time = old.echo_time;
+    song.mutes = old.mutes;
+}
+
 bool upgrade(const SongV16 &old, Song &song) {
     if (old.magic != kSongMagic || old.version != 16) return false;
-    static_assert(__builtin_offsetof(SongV16, spare) == __builtin_offsetof(Song, mute_set), "v16 is v17 without the steps' ON / OFF");
-    song = Song{};
-    __builtin_memcpy(&song, &old, __builtin_offsetof(SongV16, spare));
-    song.version = kSongVersion;
+    copy_v16(old, song);
+    return true;
+}
+
+bool upgrade(const SongV17 &old, Song &song) {
+    if (old.magic != kSongMagic || old.version != 17) return false;
+    copy_v16(old, song);
+    for (int st = 0; st < kMaxSteps; st++) song.mute_set[st] = old.mute_set[st], song.mute_on[st] = old.mute_on[st];
     return true;
 }
 

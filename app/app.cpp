@@ -159,6 +159,22 @@ int text_length(const char *s) {
 
 // Text at twice or more the font's size. Enaga draws text only on the screen's own canvas, so the small text is
 // drawn on its bottom 8 rows (kept aside and put back), read back, and copied in blocks.
+void big_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey, int scale);
+// The base screen's bottom line: big when it fits (10 letters), else small, on two lines if it must (21 a line).
+void bottom_text(enaga::Canvas &canvas, const char *s, uint8_t grey) {
+    int n = 0;
+    while (s[n]) n++;
+    if (n <= 10) { big_text(canvas, 2, 104, s, grey, 2); return; }
+    if (n <= 21) { canvas.text(2, 110, s, grey); return; }
+    int cut = 21;                                      // two lines, cut at a space
+    while (cut > 0 && s[cut] != ' ') cut--;
+    if (cut == 0) cut = 21;
+    char first[22];
+    for (int i = 0; i < cut; i++) first[i] = s[i];
+    first[cut] = 0;
+    canvas.text(2, 105, first, grey);
+    canvas.text(2, 115, s + cut + (s[cut] == ' ' ? 1 : 0), grey);
+}
 void big_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey, int scale) {
     constexpr int kH = 8, kTop = ENAGA_SCREEN_H - kH;
     uint8_t *px = canvas.data() + kTop * ENAGA_SCREEN_W;
@@ -334,7 +350,8 @@ public:
             static SongV2 v2;
             Song &song = now_song_;
             // (version 16 read into saved_, free here: a Song is a little bigger; kept again as now, after)
-            if ((load_bytes(kSongFile, &saved_, sizeof(SongV16)) && upgrade(reinterpret_cast<const SongV16 &>(saved_), song)) ||
+            if ((load_bytes(kSongFile, &saved_, sizeof(SongV17)) && upgrade(reinterpret_cast<const SongV17 &>(saved_), song)) ||
+                (load_bytes(kSongFile, &saved_, sizeof(SongV16)) && upgrade(reinterpret_cast<const SongV16 &>(saved_), song)) ||
                 (load_bytes(kSongFile, &v15, sizeof v15) && upgrade(v15, song)) ||
                 (load_bytes(kSongFile, &v13, sizeof v13) && upgrade(v13, song)) ||
                 (load_bytes(kSongFile, &v12, sizeof v12) && upgrade(v12, song)) ||
@@ -622,6 +639,12 @@ public:
     // its movements gone.
     static constexpr const char *kMixNames[kMixCount] = {"VOLUME", "PAN", "GRAVE", "AIGU"};
     void mix_turn(int which, int delta) {
+        if (track_ == kDrums && one_drum()) {      // a drum pad held: that drum's own mix
+            static const int kDrumMix[kMixCount] = {kDrumGain, kDrumPan, kDrumLow, kDrumHigh};
+            static const char *const kSeul[kMixCount] = {"VOL SEUL", "PAN SEUL", "GRV SEUL", "AIG SEUL"};
+            turn(kDrumMix[which], delta, kSeul[which], which != kMixVolume);
+            return;
+        }
         const int t = track_, step = groove_.master_playhead();
         if (step_held_ >= 0) {                     // a STEP held: on that step of the song (16 steps a bar only)
             step_turned_ = true;
@@ -650,6 +673,12 @@ public:
         else show_value(kMixNames[which], groove_.mix(t, which), which != kMixVolume);
     }
     void reset_mix(int which) {
+        if (track_ == kDrums && one_drum()) {      // a drum pad held: that drum's own, as made
+            static const int kDrumMix[kMixCount] = {kDrumGain, kDrumPan, kDrumLow, kDrumHigh};
+            reset_param(kDrumMix[which]);
+            show_text("COMME AU DEBUT");
+            return;
+        }
         groove_.set_mix(track_, which, which == kMixVolume ? kTrackVolumeStart : 0);
         groove_.clear_mix_movements(track_, which);
         show_value(kMixNames[which], groove_.mix(track_, which), which != kMixVolume);
@@ -1046,6 +1075,8 @@ public:
                 trk_long_[i] = false;
                 trk_since_[i] = now_;
                 trk_fx_[i] = fx_held_;
+                trk_used_[i] = fx_held_ || func_ || mode_ == kSettings || mode_ == kTrack;   // else: its settings, if held
+                trk_back_[i] = track_;
                 if (fx_held_) {                        // FX + TRK: let go, mute it or hear it again; held, SOLO
                     fx_muted_ = true;
                 } else if (func_) {
@@ -1084,7 +1115,13 @@ public:
         for (int i = 0; i < kTrackCount; i++)
             if (kTrackPad[i] == pad) {
                 if (trk_held_[i] && !trk_long_[i] && trk_fx_[i]) mute_track(i, false);
-                trk_held_[i] = trk_fx_[i] = false;
+                // Held a while and let go, no knob turned: its settings. A knob turned while it was held set that
+                // track (the held key is what the knob sets): back to the track chosen before.
+                if (trk_held_[i] && !trk_fx_[i] && (mode_ == kPlaying || mode_ == kOverview)) {
+                    if (trk_turned_[i]) track_ = trk_back_[i];
+                    else if (!trk_used_[i] && now_ - trk_since_[i] >= kLongMs) { open_track(kTrackOrder[i]); track_page_ = 0; }
+                }
+                trk_held_[i] = trk_fx_[i] = trk_turned_[i] = false;
             }
         const int row = row_of_pad(pad);
         if (row < 0) return;
@@ -1232,8 +1269,10 @@ public:
             if (trk_held_[i] && !trk_long_[i] && now_ - trk_since_[i] >= kLongMs) {
                 trk_long_[i] = true;
                 if (trk_fx_[i]) { mute_track(i, true); continue; }
-                open_track(kTrackOrder[i]);
-                track_page_ = 0;
+                if (!trk_used_[i]) {                   // what letting go will do (a knob turned first: that track)
+                    show_text("LACHE: REGLAGES");
+                    show_until_ = now_ + 1500;
+                }
             }
     }
     void short_press(int key) {
@@ -1446,6 +1485,8 @@ public:
 
     void on_encoder(int encoder, int delta) override {
         if (func_) func_used_ = true;
+        for (int i = 0; i < kTrackCount; i++)          // a TRK pad held: the knob sets that track (it is chosen)
+            if (trk_held_[i] && !trk_fx_[i] && !trk_used_[i]) trk_turned_[i] = trk_used_[i] = true;
         if (mode_ == kHelp) mode_ = help_back_;
         // Turned fast, a knob goes in bigger steps (on settings with a wide range): a quick spin crosses it.
         if (encoder >= 0 && encoder < 5) {
@@ -1529,11 +1570,13 @@ public:
         if (preview_.active && int32_t(ms - preview_.until) >= 0) end_preview();
         // The processor's guard: near full, fewer notes at once, so the audio never starves the rest (which
         // would stop the app); back to all once there is room again.
-        const uint32_t load = enaga::audio_load_average();
+        // It watches the average and, since the last look, the highest block: a block past its time is a click.
+        const uint32_t load = enaga::audio_load_average(), top = enaga::audio_load_max(true);
         const int lean = groove_.lean();
-        if (load > 900 && lean < 2) groove_.set_lean(2);
-        else if (load > 750 && lean < 1) groove_.set_lean(1);
-        else if (load < 550 && lean > 0) groove_.set_lean(lean - 1);
+        if ((load > 800 || top > 900) && lean < 2) { groove_.set_lean(2); calm_since_ = ms; }
+        else if ((load > 650 || top > 800) && lean < 1) { groove_.set_lean(1); calm_since_ = ms; }
+        else if (load > 500 || top > 700) calm_since_ = ms;
+        else if (lean > 0 && ms - calm_since_ > 2000) { groove_.set_lean(lean - 1); calm_since_ = ms; }   // 2 s calm
         if (ms - kept_at_ > kKeepMs) {         // now and then, the music onto the card if it changed
             kept_at_ = ms;
             keep_song();
@@ -1679,7 +1722,7 @@ public:
 
         // Bottom: a knob just turned, or the chosen sound's name, flashing when it plays.
         if (now_ < show_until_) {
-            big_text(canvas, 2, 104, shown_, 15, 2);
+            bottom_text(canvas, shown_, 15);
         } else {
             const char *name = row_name(chosen_row);
             const uint8_t grey = now_ < flash_until_[track_][chosen_row] ? 15 : 11;
@@ -1690,7 +1733,7 @@ public:
                 canvas.text(2, 106, "VIDE: FUNC + REC", 15);   // how to fill it
                 canvas.text(2, 116, "PUIS PARLE", 15);
             } else {
-                big_text(canvas, 2, 104, name, grey, 2);
+                bottom_text(canvas, name, grey);
             }
         }
     }
@@ -1991,7 +2034,7 @@ private:
     // The help (F3): what the keys do on the screen it was opened from; FUNC tapped alone: what FUNC changes there.
     void draw_help(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
-        static const char *const kBase[] = {"ECRAN DE BASE", "PADS BAS: JOUER", "TRK: PISTE", "TRK TENU: REGLAGES",
+        static const char *const kBase[] = {"ECRAN DE BASE", "PADS BAS: JOUER", "TENU+BOUTON: LUI SEUL", "TRK TENU: REGLAGES",
             "STEP: NOTE/TENU:REGLE", "A VOLUME   B PAN", "C GRAVE    D AIGU", "SOUS ECRAN: MESURE", "REC: ENREGISTRER",
             "FX TENU+TRK: ON/OFF", nullptr};
         static const char *const kBaseF[] = {"AVEC FUNC", "A HAUTEUR  B ECHO", "C DUREE    D FILTRE", "STEP N: N PAS",
@@ -2022,12 +2065,13 @@ private:
         for (int i = 1; lines[i] && i < 11; i++) canvas.text(2, 22 + i * 9, lines[i], 12);
         // The processor, measured: the audio's load now (about the last third of a second) and its highest since the
         // app started, in % of what it may take, and the clicks heard because it ran out of time (0: none).
+        // (20 letters at most: the screen holds 21)
         char now[16], top[16], clicks[16], line[40];
-        label(now, "CPU", int((enaga::audio_load_average() + 5) / 10), false);
-        label(top, "MAX", int((enaga::audio_load_peak() + 5) / 10), false);
-        label(clicks, "CLIC", int(enaga::audio_overruns() > 999 ? 999 : enaga::audio_overruns()), false);
+        label(now, "", int((enaga::audio_load_average() + 5) / 10), false);
+        label(top, "", int((enaga::audio_load_peak() + 5) / 10), false);
+        label(clicks, "", int(enaga::audio_overruns() > 9999 ? 9999 : enaga::audio_overruns()), false);
         int n = 0;
-        for (const char *part : {(const char *)now, "% ", (const char *)top, "% ", (const char *)clicks})
+        for (const char *part : {"CPU", (const char *)now, "% MAX", (const char *)top, "% CLIC", (const char *)clicks})
             for (int k = 0; part[k] && n < 39; k++) line[n++] = part[k];
         line[n] = 0;
         canvas.rect(0, 119, 128, 9, 0);
@@ -2532,6 +2576,7 @@ private:
     int settings_page_ = kEffectsPage;
     int track_page_ = 0;
     bool pad_down_[kRows] = {};
+    uint32_t calm_since_ = 0;                   // the processor guard: since when it has had room
     int step_key_ = -1, step_held_ = -1;        // a STEP key held, and its step
     bool step_turned_ = false;                  // a knob turned while it was (then no note on or off)                // the lower pads held now
     int effect_line_ = 0;                      // F8 EFFETS: the effect the arrows are on (0-3, FUNC 4-7)                       // F8: 0 EFFETS, 1 SON
@@ -2546,6 +2591,8 @@ private:
     bool key_held_[ENAGA_KEY_COUNT] = {}, key_long_[ENAGA_KEY_COUNT] = {};
     uint32_t key_since_[ENAGA_KEY_COUNT] = {};
     bool trk_held_[kTrackCount] = {}, trk_long_[kTrackCount] = {};
+    bool trk_used_[kTrackCount] = {}, trk_turned_[kTrackCount] = {};   // a TRK pad's press done something / a knob
+    int trk_back_[kTrackCount] = {};                                      // the track chosen before it
     uint32_t trk_since_[kTrackCount] = {};
     bool func_used_ = false, help_func_ = false;
     uint32_t func_since_ = 0;

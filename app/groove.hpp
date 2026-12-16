@@ -62,19 +62,23 @@ constexpr int kSwingMin = 50, kSwingMax = 75;   // percent: 50 straight, 66 the 
 //   - Drums' ROULE: each hit repeated, 2 to 6 times in its step. Pad's and piano's ARPEGE: a chord's notes one after
 //     the other upwards, from slow to fast; a single note becomes a three-note chord to play so.
 //   - ENVERS (the voices: knob C pushed): backwards, 0 off or 1 on. On the voices, kReverb is FLOU (a blur).
-enum Param : int { kPitch, kLength, kFilter, kVelocity, kEcho, kReverb, kFx1, kFx2, kReverse, kParamCount };
+//   - The drums' own mix, a drum pad held on the base screen (knobs A-D): GAIN (its volume, 0 to 10, 8 as made), PAN
+//     (-5 left to 5 right, from its place), GRAVE and AIGU (dB). Only the drums use them.
+enum Param : int { kPitch, kLength, kFilter, kVelocity, kEcho, kReverb, kFx1, kFx2, kReverse, kDrumGain, kDrumPan, kDrumLow, kDrumHigh,
+                   kParamCount };
+constexpr int kParamsV13 = 9;              // songs kept from version 13 to 17 had no drum mix
 constexpr int kOldParams = 6;              // songs kept before version 9 had no FX
 constexpr int kParamsV12 = 8;              // nor before version 13 ENVERS
-constexpr int kParamMin[kParamCount] = {-24, 1, 0, 0, 0, 0, 0, 0, 0};   // velocity 0: silent
+constexpr int kParamMin[kParamCount] = {-24, 1, 0, 0, 0, 0, 0, 0, 0, 0, -5, -12, -12};   // velocity 0: silent
 constexpr int kAmountMax = 32;             // FORCE, ECHO, REVERB / FLOU and the effects: 0 (off) to 32
-constexpr int kParamMax[kParamCount] = {24, 10, 100, kAmountMax, kEchoMax, kEchoMax, kAmountMax, kAmountMax, 1};
+constexpr int kParamMax[kParamCount] = {24, 10, 100, kAmountMax, kEchoMax, kEchoMax, kAmountMax, kAmountMax, 1, 10, 5, 12, 12};
 constexpr int kParamStart[kTrackCount][kParamCount] = {
-    {0, 5, 100, 32, 0, 0, 0, 0, 0}, {0, 3, 40, 32, 0, 0, 0, 0, 0}, {0, 5, 100, 32, 0, 0, 0, 0, 0},
-    {0, 8, 55, 26, 6, 16, 0, 0, 0}, {0, 2, 70, 29, 6, 10, 0, 0, 0},     // pad (length in steps), piano
-    {0, 5, 100, 32, 0, 0, 0, 0, 0}, {0, 10, 100, 32, 0, 0, 0, 0, 0}};  // voices 2 and 3 (LOOPER: to the next note)
+    {0, 5, 100, 32, 0, 0, 0, 0, 0, 8, 0, 0, 0}, {0, 3, 40, 32, 0, 0, 0, 0, 0, 8, 0, 0, 0}, {0, 5, 100, 32, 0, 0, 0, 0, 0, 8, 0, 0, 0},
+    {0, 8, 55, 26, 6, 16, 0, 0, 0, 8, 0, 0, 0}, {0, 2, 70, 29, 6, 10, 0, 0, 0, 8, 0, 0, 0},     // pad (length in steps), piano
+    {0, 5, 100, 32, 0, 0, 0, 0, 0, 8, 0, 0, 0}, {0, 10, 100, 32, 0, 0, 0, 0, 0, 8, 0, 0, 0}};  // voices 2, 3 (LOOPER: to the next note)
 // Before version 15 those went 0 to 10, and the settings started so.
 constexpr int kAmountMaxV14 = 10;
-constexpr int kParamStartV14[kTrackCount][kParamCount] = {
+constexpr int kParamStartV14[kTrackCount][kParamsV13] = {
     {0, 5, 100, 10, 0, 0, 0, 0, 0}, {0, 3, 40, 10, 0, 0, 0, 0, 0}, {0, 5, 100, 10, 0, 0, 0, 0, 0},
     {0, 8, 55, 8, 2, 5, 0, 0, 0}, {0, 2, 70, 9, 2, 3, 0, 0, 0},
     {0, 5, 100, 10, 0, 0, 0, 0, 0}, {0, 10, 100, 10, 0, 0, 0, 0, 0}};
@@ -161,12 +165,36 @@ struct Song {
     uint8_t mute_set[kMaxSteps], mute_on[kMaxSteps];   // ON / OFF recorded on the song's steps: a bit per track
     uint8_t spare[48];                             // zeros: room for what comes next without a new version
 };
+// Version 17: no drum mix (GAIN, PAN, GRAVE, AIGU per drum).
+struct SongV17 {
+    uint32_t magic, version;
+    uint16_t rows[kTrackCount][kRows][kBars];
+    int8_t params[kTrackCount][kRows][kParamsV13];
+    int8_t movements[kTrackCount][kRows][kParamsV13][kMaxSteps];
+    uint8_t swing, tempo, voice_mode;
+    uint8_t lengths[kTrackCount][kRows];
+    uint8_t steps_per_bar[kTrackCount][kRows];
+    uint8_t voice_modes[kVoiceTracks - 1];       
+    int8_t sounds[kTrackCount][kSoundSettings];
+    int8_t master[kMasterCount];
+    int8_t master_movements[kMasterCount][kMaxSteps];
+    uint8_t volume, echo_time;
+    uint8_t instruments[kTrackCount];            
+    uint8_t mutes;                               
+    int8_t track_volume[kTrackCount], track_pan[kTrackCount];
+    int8_t volume_movements[kTrackCount][kMaxSteps], pan_movements[kTrackCount][kMaxSteps];
+    int8_t octaves[kTrackCount];                 
+    int8_t track_eq[2][kTrackCount];             
+    int8_t eq_movements[2][kTrackCount][kMaxSteps];
+    uint8_t mute_set[kMaxSteps], mute_on[kMaxSteps]; 
+    uint8_t spare[48];                           
+};
 // Version 16: no ON / OFF on the steps (all else as now).
 struct SongV16 {
     uint32_t magic, version;
     uint16_t rows[kTrackCount][kRows][kBars];
-    int8_t params[kTrackCount][kRows][kParamCount];
-    int8_t movements[kTrackCount][kRows][kParamCount][kMaxSteps];
+    int8_t params[kTrackCount][kRows][kParamsV13];
+    int8_t movements[kTrackCount][kRows][kParamsV13][kMaxSteps];
     uint8_t swing, tempo, voice_mode;
     uint8_t lengths[kTrackCount][kRows];
     uint8_t steps_per_bar[kTrackCount][kRows];
@@ -188,8 +216,8 @@ struct SongV16 {
 struct SongV15 {
     uint32_t magic, version;
     uint16_t rows[kTrackCount][kRows][kBars];
-    int8_t params[kTrackCount][kRows][kParamCount];
-    int8_t movements[kTrackCount][kRows][kParamCount][kMaxSteps];
+    int8_t params[kTrackCount][kRows][kParamsV13];
+    int8_t movements[kTrackCount][kRows][kParamsV13][kMaxSteps];
     uint8_t swing, tempo, voice_mode;
     uint8_t lengths[kTrackCount][kRows];
     uint8_t steps_per_bar[kTrackCount][kRows];
@@ -207,7 +235,7 @@ struct SongV15 {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 17;   // 15: amounts 0-32; 16: GRAVE and AIGU; 17: ON / OFF on the steps
+constexpr uint32_t kSongVersion = 18;   // 15: amounts 0-32; 16: GRAVE, AIGU; 17: ON / OFF on the steps; 18: drum mix
 // Each track's VOLUME (0-10, 8 as made) and PAN (-5 left to 5 right), on the song's steps as the global effects.
 constexpr int kTrackVolumeStart = 8, kTrackVolumeMax = 10, kPanMax = 5;
 // The base screen's knobs: VOLUME, PAN, GRAVE and AIGU (decibels of a low and a high shelf).
@@ -220,8 +248,8 @@ constexpr int kMixMax[kMixCount] = {kTrackVolumeMax, kPanMax, kEqMax, kEqMax};
 struct SongV13 {
     uint32_t magic, version;
     uint16_t rows[kTrackCount][kRows][kBars];
-    int8_t params[kTrackCount][kRows][kParamCount];
-    int8_t movements[kTrackCount][kRows][kParamCount][kMaxSteps];
+    int8_t params[kTrackCount][kRows][kParamsV13];
+    int8_t movements[kTrackCount][kRows][kParamsV13][kMaxSteps];
     uint8_t swing, tempo, voice_mode;
     uint8_t lengths[kTrackCount][kRows];
     uint8_t steps_per_bar[kTrackCount][kRows];
@@ -383,6 +411,7 @@ bool upgrade(const SongV13 &old, Song &song);
 void blank(Song &song, bool v14 = false);   // v14: its settings as they started before 15 (to upgrade)
 bool upgrade(const SongV15 &old, Song &song);   // a version 14 or 15 song
 bool upgrade(const SongV16 &old, Song &song);
+bool upgrade(const SongV17 &old, Song &song);
 
 class Groove {
 public:
@@ -707,6 +736,7 @@ private:
     enaga::dsp::Reverb reverb_fx_;
     MasterFx master_fx_;
     Limiter limiter_;
+    uint32_t blur_tail_ = 0;                          // FLOU: frames its tail still sounds
     Blur blur_fx_;                                    // FLOU, the voices'
     float blur_l_[ENAGA_BLOCK_FRAMES] = {}, blur_r_[ENAGA_BLOCK_FRAMES] = {};
     volatile int8_t sound_[kTrackCount][kSoundSettings] = {};   // set in the constructor

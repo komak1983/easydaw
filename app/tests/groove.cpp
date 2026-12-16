@@ -600,7 +600,7 @@ int main() {
         for (int p = 0; p < kParamCount; p++) g.record_movement(kBass, 0, p, 5, kParamMin[p]);
         bool all = true;
         for (int p = 0; p < kParamCount; p++) all = all && g.movement(kBass, 0, p, 5) == kParamMin[p];
-        t.check("each setting takes movements", all && kParamCount == 9);
+        t.check("each setting takes movements", all && kParamCount == 13);
 
         static SongV3 v3;
         v3 = SongV3{};
@@ -1186,10 +1186,21 @@ int main() {
         t.check("kept with the song", h.load_from(song, nullptr) && h.has_mute_movements(kBass));
         h.clear_mute_movements(kBass);
         t.check("and cleared", !h.has_mute_movements(kBass));
-        static SongV16 old;
-        __builtin_memcpy(&old, &song, sizeof old);
-        old.version = 16;
+        static SongV17 v17;
+        v17 = SongV17{};
+        v17.magic = kSongMagic;
+        v17.version = 17;
+        v17.tempo = 120;
+        v17.mute_set[4] = 1u << kBass;
         static Song up;
+        t.check("a version 17 song: its ON / OFF kept, the drum mix as made",
+                upgrade(v17, up) && up.version == kSongVersion && h.load_from(up, nullptr) && h.has_mute_movements(kBass) &&
+                h.param(kDrums, kKick, kDrumGain) == 8 && h.param(kDrums, kKick, kDrumPan) == 0);
+        static SongV16 old;
+        old = SongV16{};
+        old.magic = kSongMagic;
+        old.version = 16;
+        old.tempo = 120;
         t.check("a version 16 song: as it was, no ON / OFF on the steps",
                 upgrade(old, up) && up.version == kSongVersion && up.tempo == 120 && h.load_from(up, nullptr) &&
                 !h.has_mute_movements(kBass));

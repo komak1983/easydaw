@@ -98,6 +98,9 @@ void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, flo
     index_s_ = m.index_s;
     index_floor_ = m.floor;
     tine_s_ = m.tine_s;
+    index_keep_ = keep(index_s_);
+    tine_keep_ = keep(tine_s_);
+    release_keep_ = keep(0.12f);
     dt_ = hz / kRate;
     velocity_ = velocity;
     gate_ = gate;
@@ -112,12 +115,21 @@ void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, flo
     if (kind_ == 1) {                                  // the partials: higher ones softer, brighter hit harder, shorter
         const float ring = clamp(length, 0.2f, 2.0f) * 7.0f * clamp(220.0f / hz, 0.5f, 2.5f);
         decay_keep_ = keep(30.0f);                     // the partials fade on their own
-        for (int n = 0; n < kPartials; n++) {
-            const float k = float(n + 1);
-            partial_dt_[n] = dt_ * k * sqrt(1.0f + 0.0004f * k * k);       // a string's stretch
-            partial_amp_[n] = exp2(-1.1f * float(n)) * (n == 0 ? 1.0f : 0.35f + 0.9f * velocity * clamp(bright, 0.1f, 3.0f));
-            partial_keep_[n] = keep(ring / (1.0f + 0.7f * float(n)));
-            partial_phase_[n] = partial_phase2_[n] = 0.0f;
+        for (int n = 0; n < kResonators; n++) {
+            const int p = n < kPartials ? n : n - kPartials;       // its partial (the second strings: 0 and 1)
+            const float k = float(p + 1);
+            const float turns = dt_ * k * sqrt(1.0f + 0.0004f * k * k) * (n < kPartials ? 1.0f : 1.0009f);   // stretch
+            float level = exp2(-1.1f * float(p)) * (p == 0 ? 1.0f : 0.35f + 0.9f * velocity * clamp(bright, 0.1f, 3.0f));
+            if (p < kStrings2) level *= 0.5f;                      // the lowest two: two strings, a hair apart (beats)
+            const float r = turns < 0.45f ? keep(ring / (1.0f + 0.7f * float(p))) : 0.0f;   // above Nyquist: none
+            res_a_[n] = 2.0f * r * sin_turns(turns + 0.25f);       // 2 r cos w
+            res_b_[n] = r * r;
+            res_y2_[n] = 0.0f;                                     // y(-1)... then y(0) = level r sin w
+            res_y1_[n] = level * r * sin_turns(turns);
+            res_level_[n] = r > 0.0f ? level : 0.0f;
+            float fall = r;                                        // r to the 64th: a block's fall
+            for (int s = 0; s < 6; s++) fall *= fall;
+            res_block_[n] = fall;
         }
         hammer_ = 0.25f * velocity;
         hammer_lp_ = 0.0f;
@@ -130,8 +142,16 @@ void PianoVoice::note_off() {
 
 void PianoVoice::render_add(float *out, uint32_t frames) {
     if (!active()) return;
-    const float index_keep = keep(index_s_), tine_keep = keep(tine_s_), release_keep = keep(0.12f);
+    const float index_keep = index_keep_, tine_keep = tine_keep_, release_keep = release_keep_;
     const float level = 0.3f * (0.15f + 0.85f * velocity_);
+    // The acoustic piano: only the partials still heard, this block.
+    int live[kResonators], active_res = 0;
+    if (kind_ == 1)
+        for (int n = 0; n < kResonators; n++) {
+            if (res_level_[n] < 1e-4f) continue;
+            live[active_res++] = n;
+            res_level_[n] *= res_block_[n];
+        }
     for (uint32_t i = 0; i < frames; i++) {
         if (gate_ > 0 && --gate_ == 0) released_ = true;
         if (attack_) {                                    // 2 ms up
@@ -143,16 +163,12 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         float x;
         if (kind_ == 1) {                                 // two strings a hair apart, and the hammer's knock
             x = 0.0f;
-            for (int n = 0; n < kPartials; n++) {
-                if (partial_amp_[n] < 1e-4f) continue;    // faded: no need to compute it
-                float y = sin_turns(partial_phase_[n]);
-                partial_phase_[n] = wrap(partial_phase_[n] + partial_dt_[n]);
-                if (n < 2) {                              // the lowest two: a second string, a hair apart (it beats)
-                    y = 0.5f * (y + sin_turns(partial_phase2_[n]));
-                    partial_phase2_[n] = wrap(partial_phase2_[n] + partial_dt_[n] * 1.0009f);
-                }
-                x += partial_amp_[n] * y;
-                partial_amp_[n] *= partial_keep_[n];
+            for (int n = 0; n < active_res; n++) {                // y(n+1) = a y(n) - b y(n-1)
+                const int k = live[n];
+                const float y = res_a_[k] * res_y1_[k] - res_b_[k] * res_y2_[k];
+                res_y2_[k] = res_y1_[k];
+                res_y1_[k] = y;
+                x += y;
             }
             seed_ = seed_ * 1664525u + 1013904223u;
             hammer_lp_ += 0.15f * (float(int32_t(seed_)) * (1.0f / 2147483648.0f) - hammer_lp_);

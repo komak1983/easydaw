@@ -63,7 +63,8 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
       <div class="tempo"><button data-turn="1" data-by="-1" aria-label="Moins d'écho">−</button><span>écho (bouton B)</span><button data-turn="1" data-by="1" aria-label="Plus d'écho">+</button></div>
       <div class="tempo"><button data-turn="2" data-by="-1" aria-label="Plus court">−</button><span>durée (bouton C)</span><button data-turn="2" data-by="1" aria-label="Plus long">+</button></div>
       <div class="tempo"><button data-turn="3" data-by="-3" aria-label="Filtre plus fermé">−</button><span>filtre (bouton D)</span><button data-turn="3" data-by="3" aria-label="Filtre plus ouvert">+</button></div>
-      <div class="tempo"><button data-swing="-2" aria-label="Moins de swing">−</button><span>swing (FUNC + VALUE)</span><button data-swing="2" aria-label="Plus de swing">+</button></div>
+      <div class="tempo"><button data-func="4" data-by="-2" aria-label="Moins de swing">−</button><span>swing (FUNC + VALUE)</span><button data-func="4" data-by="2" aria-label="Plus de swing">+</button></div>
+      <div class="tempo"><button data-func="1" data-by="-1" aria-label="Moins de réverb">−</button><span>réverb (FUNC + B)</span><button data-func="1" data-by="1" aria-label="Plus de réverb">+</button></div>
       <p id="msg" aria-live="polite"></p>
     </div>
   </div>
@@ -77,7 +78,8 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
     <li><kbd>A</kbd> <kbd>Z</kbd> <kbd>E</kbd> <kbd>R</kbd> <kbd>Q</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd> : les 8 pads</li>
     <li><kbd>Espace</kbd> : PLAY ou STOP, <kbd>Entrée</kbd> : REC</li>
     <li><kbd>←</kbd> <kbd>→</kbd> : tempo, <kbd>Tab</kbd> : piste suivante</li>
-    <li>Pour enregistrer des mouvements : <b>REC</b> pendant la lecture, puis tourne hauteur, durée ou filtre. <b>CLR</b> avec REC allumé les efface.</li>
+    <li>Pour enregistrer des mouvements : <b>REC</b> pendant la lecture, puis tourne hauteur, durée ou filtre. La valeur s'inscrit sur toute la mesure qui suit. <b>CLR</b> avec REC allumé les efface.</li>
+    <li>Le micro ne marche que sur la machine : ici, <b>REC</b> à l'arrêt montre l'écran d'enregistrement, mais aucun son n'arrive.</li>
   </ul>
 </div>
 </main>
@@ -147,9 +149,9 @@ function press(el, down) {
 unit.addEventListener("pointerdown", (e) => { const el = e.target.closest("[data-pad],[data-key]"); if (el) { e.preventDefault(); press(el, true); el._held = true; } });
 addEventListener("pointerup", () => document.querySelectorAll(".down").forEach((el) => press(el, false)));
 document.querySelectorAll("[data-turn]").forEach((el) => el.addEventListener("click", () => send("turn", +el.dataset.turn, +el.dataset.by)));
-// The swing is FUNC (F1) held while VALUE turns.
-document.querySelectorAll("[data-swing]").forEach((el) => el.addEventListener("click", () => {
-  send("key", 19, true); send("turn", 4, +el.dataset.swing); send("key", 19, false);
+// FUNC (F1) held while a knob turns: the swing (VALUE), the reverb (B).
+document.querySelectorAll("[data-func]").forEach((el) => el.addEventListener("click", () => {
+  send("key", 19, true); send("turn", +el.dataset.func, +el.dataset.by); send("key", 19, false);
 }));
 
 const byKey = (k) => {

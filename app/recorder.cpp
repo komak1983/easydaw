@@ -1,0 +1,87 @@
+#include "recorder.hpp"
+
+namespace easydaw {
+
+namespace {
+
+constexpr float kStartLevel = 0.02f;      // about -34 dB: a sound has started
+constexpr float kQuietLevel = 0.01f;      // below this, it is quiet again
+constexpr uint32_t kQuietEnd = 24000;     // 0.5 s quiet ends the recording
+constexpr float kSilent = 1e-4f;
+
+float magnitude(float x) { return x < 0.0f ? -x : x; }
+
+}  // namespace
+
+bool Recorder::init() {
+    buffer_ = new float[kRecordMaxFrames];
+    return buffer_ != nullptr;
+}
+
+void Recorder::process(const float *in, uint32_t frames) {
+    if (cancels_ != cancels_heard_) {
+        cancels_heard_ = cancels_;
+        state_ = kIdle;
+    }
+    if (arms_ != arms_heard_) {
+        arms_heard_ = arms_;
+        length_ = 0;
+        quiet_ = 0;
+        state_ = kWaiting;
+    }
+    const bool stop = stops_ != stops_heard_;
+    stops_heard_ = stops_;
+    if (stop) state_ = state_ == kRecording ? kDone : state_ == kWaiting ? kIdle : int(state_);
+
+    float peak = 0.0f;
+    for (uint32_t i = 0; i < frames; i++) {
+        const float x = 0.5f * (in[2 * i] + in[2 * i + 1]);
+        const float m = magnitude(x);
+        if (m > peak) peak = m;
+        if (state_ == kWaiting) {
+            preroll_[preroll_at_] = x;
+            preroll_at_ = (preroll_at_ + 1) % kPreroll;
+            if (m > kStartLevel && buffer_) {          // it starts: the pre-roll first, then this frame on
+                uint32_t n = 0;
+                for (uint32_t k = 0; k < kPreroll; k++) buffer_[n++] = preroll_[(preroll_at_ + k) % kPreroll];
+                length_ = n;
+                quiet_ = 0;
+                state_ = kRecording;
+            }
+        } else if (state_ == kRecording) {
+            buffer_[length_] = x;
+            length_ = length_ + 1;
+            quiet_ = m < kQuietLevel ? quiet_ + 1 : 0;
+            if (length_ >= kRecordMaxFrames || quiet_ >= kQuietEnd) state_ = kDone;
+        }
+    }
+    level_ = peak;
+}
+
+uint32_t trim(const float *in, uint32_t frames, float *out, uint32_t max) {
+    float peak = 0.0f;
+    for (uint32_t i = 0; i < frames; i++)
+        if (magnitude(in[i]) > peak) peak = magnitude(in[i]);
+    if (peak < kSilent) return 0;
+
+    const float gate = peak * (1.0f / 16.0f);
+    uint32_t first = 0, last = frames - 1;
+    while (first < frames && magnitude(in[first]) < gate) first++;
+    while (last > first && magnitude(in[last]) < gate) last--;
+    first = first > 96 ? first - 96 : 0;                              // 2 ms before
+    last = last + 1440 < frames ? last + 1440 : frames - 1;          // 30 ms after
+    uint32_t n = last - first + 1;
+    if (n > max) n = max;
+
+    const float gain = 0.9f / peak;
+    const uint32_t fade_in = 96, fade_out = n > 960 ? 960 : n;
+    for (uint32_t i = 0; i < n; i++) {
+        float g = gain;
+        if (i < fade_in) g *= float(i) / float(fade_in);
+        if (i >= n - fade_out) g *= float(n - 1 - i) / float(fade_out);
+        out[i] = in[first + i] * g;
+    }
+    return n;
+}
+
+}  // namespace easydaw

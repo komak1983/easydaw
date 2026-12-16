@@ -177,6 +177,40 @@ int main() {
         t.above("an echo after 0.375 s", peak(slice(out, 17800, 19000)), 0.02);
     }
 
+    // The music kept and brought back: steps, settings, movements, sends, swing, tempo.
+    {
+        Groove a, b;
+        a.set_step(kBass, 6, 9, true);
+        a.set_param(kDrums, kSnare, kFilter, 30);
+        a.record_movement(kBass, 0, kLength, 5, 9);
+        a.set_echo(kDrums, kClap, 7);
+        a.set_reverb(kBass, 2, 4);
+        a.set_swing(62);
+        Song song;
+        a.save_to(song, 133);
+        b.clear_track(kDrums);
+        int tempo = 0;
+        t.check("a song loads", b.load_from(song, &tempo));
+        t.check("with its steps", b.step(kBass, 6, 9) && b.step(kDrums, kKick, 0));
+        t.check("its settings and movements", b.param(kDrums, kSnare, kFilter) == 30 && b.movement(kBass, 0, kLength, 5) == 9);
+        t.check("its sends, swing and tempo", b.echo(kDrums, kClap) == 7 && b.reverb(kBass, 2) == 4 && b.swing() == 62 && tempo == 133);
+        song.version = 99;
+        t.check("another version is refused", !b.load_from(song, &tempo));
+    }
+
+    // The reverb: a hit's tail rings on long after the dry drum is over.
+    {
+        enaga::clock::stop();
+        Groove dry, wet;
+        dry.init();
+        wet.init();
+        wet.set_reverb(kDrums, kHatClosed, 10);
+        dry.hit(kDrums, kHatClosed, 127);
+        wet.hit(kDrums, kHatClosed, 127);
+        const Buffer d = channel(run(dry, 1.0), 0), w = channel(run(wet, 1.0), 0);
+        t.above("the reverb's tail", rms(slice(w, 24000, 36000)), 20.0 * rms(slice(d, 24000, 36000)) + 1e-4);
+    }
+
     // The swing moves the odd steps later: step 1 at 66 % of the pair instead of 50 %.
     {
         Groove groove;

@@ -61,6 +61,15 @@ void DrumVoice::trigger(float velocity, float ratio, float length, float filter)
         lp_g_ = 1.0f - exp(-2.0f * pi * hz / kRate);
     }
     lp1_ = lp2_ = 0.0f;
+    // A recorded sound plays instead, faster for a higher pitch; the length cuts it shorter (5 and up: all of it).
+    const uint32_t frames = sample_length_ ? *sample_length_ : 0;
+    playing_sample_ = sample_ && frames > 1;
+    if (playing_sample_) {
+        position_ = 0.0f;
+        end_ = float(frames - 1) * clamp(length, 0.0f, 1.0f);
+        amp_ = noise_amp_ = 0.0f;
+        return;
+    }
     phase_ = phase2_ = 0.0f;
     pitch_ = r.sweep_hz * ratio;
     amp_ = r.tone_level * velocity;
@@ -70,7 +79,29 @@ void DrumVoice::trigger(float velocity, float ratio, float length, float filter)
     bp_low_ = bp_band_ = 0.0f;
 }
 
+void DrumVoice::render_sample(float *out, uint32_t frames) {
+    const uint32_t length = *sample_length_;
+    const float end = end_ < float(length) - 1.0f ? end_ : float(length) - 1.0f;   // shorter if it was changed
+    const float fade = 960.0f * ratio_;   // 20 ms of output before the end
+    for (uint32_t i = 0; i < frames; i++) {
+        if (position_ >= end) { playing_sample_ = false; return; }
+        const uint32_t at = uint32_t(position_);
+        const float t = position_ - float(at);
+        float s = sample_[at] + (sample_[at + 1] - sample_[at]) * t;
+        if (end - position_ < fade) s *= (end - position_) / fade;
+        position_ += ratio_;
+        s *= velocity_;
+        if (lp_g_ > 0.0f) {
+            lp1_ += lp_g_ * (s - lp1_);
+            lp2_ += lp_g_ * (lp1_ - lp2_);
+            s = lp2_;
+        }
+        out[i] += s;
+    }
+}
+
 void DrumVoice::render_add(float *out, uint32_t frames) {
+    if (playing_sample_) { render_sample(out, frames); return; }
     if (!active()) return;
     const Recipe &r = kRecipes[sound_];
     // A higher pitch plays faster, as a sample would: frequencies up, times shorter.

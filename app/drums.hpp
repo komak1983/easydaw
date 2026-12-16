@@ -22,12 +22,15 @@ enum Sound : int {
 class DrumVoice {
 public:
     void set_sound(Sound sound) { sound_ = sound; }
+    // A recorded sound to play instead of the synthesized one, while *length is above 0 (the main context sets it
+    // to 0 before changing the frames, and back after).
+    void set_sample(const float *frames, const volatile uint32_t *length) { sample_ = frames; sample_length_ = length; }
     // ratio: the pitch, 1 as made; 2 an octave up (and twice as short), 0.5 an octave down.
     // length: how long it rings, 1 as made. filter: a low-pass, 1 open to 0 (dull, muffled).
     void trigger(float velocity, float ratio = 1.0f, float length = 1.0f, float filter = 1.0f);
-    void choke() { amp_ = 0.0f; noise_amp_ = 0.0f; }   // the open hat, when the closed one plays
+    void choke() { amp_ = 0.0f; noise_amp_ = 0.0f; playing_sample_ = false; }   // the open hat, when the closed one plays
     void render_add(float *out, uint32_t frames);
-    bool active() const { return amp_ > 1e-4f || noise_amp_ > 1e-4f; }
+    bool active() const { return playing_sample_ || amp_ > 1e-4f || noise_amp_ > 1e-4f; }
 
 private:
     float noise();
@@ -43,6 +46,11 @@ private:
     float hp_x_ = 0.0f, hp_y_ = 0.0f;      // a one-pole high-pass for the noise
     float bp_low_ = 0.0f, bp_band_ = 0.0f; // a state-variable band-pass for the clap
     uint32_t seed_ = 0x2545F491u;
+    const float *sample_ = nullptr;        // a recorded sound, when there is one
+    const volatile uint32_t *sample_length_ = nullptr;
+    bool playing_sample_ = false;
+    float position_ = 0.0f, end_ = 0.0f;   // in the sample's frames
+    void render_sample(float *out, uint32_t frames);
 };
 
 }  // namespace easydaw

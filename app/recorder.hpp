@@ -1,0 +1,53 @@
+// Recording a sound from the input for a drum pad. The recorder waits for a sound, records it, and stops by itself
+// after it ends (or when asked); trim() then cuts the silence off both ends and evens the level.
+//
+// Two contexts: the main context arms, stops and cancels (counters it alone writes) and reads the result once the
+// state is kDone; audio() runs process() and alone writes the state, the length and the level.
+#pragma once
+
+#include <cstdint>
+
+namespace easydaw {
+
+constexpr uint32_t kRecordMaxFrames = 2u * 48000u + 24000u;   // 2.5 s at 48 kHz
+
+class Recorder {
+public:
+    enum State : int { kIdle, kWaiting, kRecording, kDone };
+
+    bool init();                          // the buffer, from the heap: call from the app's init()
+
+    // ---- main context ----
+    void arm() { arms_ = arms_ + 1; }     // wait for a sound, then record it
+    void stop() { stops_ = stops_ + 1; }  // end the recording now (kDone), or give up waiting (kIdle)
+    void cancel() { cancels_ = cancels_ + 1; }
+    State state() const { return State(state_); }
+    float level() const { return level_; }            // the input's peak in the last block, 0-1
+    float progress() const { return float(length_) / float(kRecordMaxFrames); }
+    const float *data() const { return buffer_; }     // the recording, mono, once kDone
+    uint32_t length() const { return length_; }
+
+    // ---- audio context ----
+    void process(const float *in, uint32_t frames);   // in: interleaved stereo, as audio() gets it
+
+private:
+    static constexpr uint32_t kPreroll = 480;         // 10 ms kept from before the sound started
+    float *buffer_ = nullptr;
+    float preroll_[kPreroll] = {};
+    uint32_t preroll_at_ = 0;
+    // Main context writes:
+    volatile uint32_t arms_ = 0, stops_ = 0, cancels_ = 0;
+    // Audio context writes:
+    volatile int state_ = kIdle;
+    volatile uint32_t length_ = 0;
+    volatile float level_ = 0.0f;
+    // Audio context only:
+    uint32_t arms_heard_ = 0, stops_heard_ = 0, cancels_heard_ = 0, quiet_ = 0;
+};
+
+// Cuts a recording's silence off both ends and evens its level, into out (at most max frames): the frames kept.
+// The start is where it first rises above a sixteenth of its peak (less 2 ms), the end where it last does (plus
+// 30 ms); it is then scaled to a peak of 0.9, with a 2 ms fade in and a 20 ms fade out. 0 if it was silent.
+uint32_t trim(const float *in, uint32_t frames, float *out, uint32_t max);
+
+}  // namespace easydaw

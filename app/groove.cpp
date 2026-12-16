@@ -48,13 +48,24 @@ void Groove::load_default_beat() {
 }
 
 bool Groove::init() {
+    for (int r = 0; r < kRows; r++) {
+        samples_[r] = new float[kRecordMaxFrames];
+        if (!samples_[r]) return false;
+        drums_[r].set_sample(samples_[r], &sample_length_[r]);
+    }
     echo_fx_.init(1.0f, float(ENAGA_SAMPLE_RATE));
+    reverb_fx_.init(float(ENAGA_SAMPLE_RATE));
+    reverb_fx_.set(2.2f, 0.45f);
     echo_ready_ = true;
     return true;
 }
 
 void Groove::set_echo(int track, int row, int amount) {
     echo_[track][row] = uint8_t(amount < 0 ? 0 : amount > kEchoMax ? kEchoMax : amount);
+}
+
+void Groove::set_reverb(int track, int row, int amount) {
+    reverb_[track][row] = uint8_t(amount < 0 ? 0 : amount > kEchoMax ? kEchoMax : amount);
 }
 
 void Groove::set_swing(int percent) {
@@ -91,6 +102,44 @@ int Groove::value(int track, int row, int p, int step) const {
         if (m != kNoMovement) return m;
     }
     return param(track, row, p);
+}
+
+void Groove::save_to(Song &song, int tempo) const {
+    song = Song{};
+    song.magic = kSongMagic;
+    song.version = kSongVersion;
+    for (int t = 0; t < kTrackCount; t++)
+        for (int r = 0; r < kRows; r++) {
+            song.rows[t][r] = rows_[t][r];
+            song.echo[t][r] = echo_[t][r];
+            song.reverb[t][r] = reverb_[t][r];
+            for (int p = 0; p < kParamCount; p++) {
+                song.params[t][r][p] = param_[t][r][p];
+                for (int st = 0; st < kSteps; st++) song.movements[t][r][p][st] = movement_[t][r][p][st];
+            }
+        }
+    song.swing = swing_;
+    song.tempo = uint8_t(tempo);
+}
+
+bool Groove::load_from(const Song &song, int *tempo) {
+    if (song.magic != kSongMagic || song.version != kSongVersion) return false;
+    for (int t = 0; t < kTrackCount; t++)
+        for (int r = 0; r < kRows; r++) {
+            rows_[t][r] = song.rows[t][r];
+            set_echo(t, r, song.echo[t][r]);
+            set_reverb(t, r, song.reverb[t][r]);
+            for (int p = 0; p < kParamCount; p++) {
+                param_[t][r][p] = clamp_param(p, song.params[t][r][p]);
+                for (int st = 0; st < kSteps; st++) {
+                    const int m = song.movements[t][r][p][st];
+                    movement_[t][r][p][st] = m == kNoMovement ? int8_t(kNoMovement) : clamp_param(p, m);
+                }
+            }
+        }
+    set_swing(song.swing);
+    if (tempo) *tempo = song.tempo;
+    return true;
 }
 
 void Groove::clear_track(int track) {
@@ -174,22 +223,28 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
         drums_[s].render_add(mono, n);
         const float l = kLevel[s] * (1.0f - kPan[s]) * 1.4f, r = kLevel[s] * kPan[s] * 1.4f;
         const float send = float(echo_[kDrums][s]) * (1.0f / float(kEchoMax));
+        const float verb = float(reverb_[kDrums][s]) * (1.0f / float(kEchoMax));
         for (uint32_t i = 0; i < n; i++) {
             left[from + i] += mono[i] * l;
             right[from + i] += mono[i] * r;
             send_l_[from + i] += mono[i] * l * send;
             send_r_[from + i] += mono[i] * r * send;
+            verb_l_[from + i] += mono[i] * l * verb;
+            verb_r_[from + i] += mono[i] * r * verb;
         }
     }
     if (bass_.active()) {
         float mono[ENAGA_BLOCK_FRAMES] = {};
         render_bass(mono, n);
         const float send = bass_row_ >= 0 ? float(echo_[kBass][bass_row_]) * (1.0f / float(kEchoMax)) : 0.0f;
+        const float verb = bass_row_ >= 0 ? float(reverb_[kBass][bass_row_]) * (1.0f / float(kEchoMax)) : 0.0f;
         for (uint32_t i = 0; i < n; i++) {
             left[from + i] += mono[i] * kBassLevel;
             right[from + i] += mono[i] * kBassLevel;
             send_l_[from + i] += mono[i] * kBassLevel * send;
             send_r_[from + i] += mono[i] * kBassLevel * send;
+            verb_l_[from + i] += mono[i] * kBassLevel * verb;
+            verb_r_[from + i] += mono[i] * kBassLevel * verb;
         }
     }
 }
@@ -238,7 +293,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
         steps_swing_ = swing_;
         steps_.set(enaga::clock::sixteenth, kSteps, float(steps_swing_) * 0.01f);
     }
-    for (uint32_t i = 0; i < frames; i++) send_l_[i] = send_r_[i] = 0.0f;
+    for (uint32_t i = 0; i < frames; i++) send_l_[i] = send_r_[i] = verb_l_[i] = verb_r_[i] = 0.0f;
 
     // Then the steps, each on its own frame: render up to it, start it, carry on.
     enaga::seq::Step due[32];
@@ -257,6 +312,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
         const float beat = 60.0f / enaga::dsp::clamp(enaga::clock::tempo(), 40.0f, 300.0f);
         echo_fx_.set(enaga::dsp::clamp(0.75f * beat, 0.05f, 0.95f), 0.45f, 0.55f, true);
         echo_fx_.process(send_l_, send_r_, left, right, int(frames), 1.0f);
+        reverb_fx_.process(verb_l_, verb_r_, left, right, int(frames), 0.6f);
     }
 }
 

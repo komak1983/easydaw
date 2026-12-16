@@ -17,6 +17,7 @@
 
 #include "bass.hpp"
 #include "drums.hpp"
+#include "recorder.hpp"
 
 namespace easydaw {
 
@@ -46,10 +47,29 @@ constexpr int kNoMovement = -128;
 // The bass has one set of settings, kept on its row 0; each drum has its own.
 constexpr int settings_row(int track, int row) { return track == kBass ? 0 : row; }
 
+// Everything a groove is, as kept on the card (Groove::save_to, load_from).
+struct Song {
+    uint32_t magic, version;
+    uint16_t rows[kTrackCount][kRows];
+    int8_t params[kTrackCount][kRows][kParamCount];
+    int8_t movements[kTrackCount][kRows][kParamCount][kSteps];
+    uint8_t echo[kTrackCount][kRows], reverb[kTrackCount][kRows];
+    uint8_t swing, tempo;
+    uint8_t pad[2];
+};
+constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
+constexpr uint32_t kSongVersion = 1;
+
 class Groove {
 public:
     Groove();
-    bool init();                         // the echo's memory: call from the app's init(), not from audio
+    bool init();                         // the echo's and the recorded sounds' memory: from the app's init()
+
+    // Recorded sounds, one per drum, kRecordMaxFrames long at most. Main context: set the length to 0, change the
+    // frames, then set the length; 0 plays the synthesized drum.
+    float *sample_frames(int row) { return samples_[row]; }
+    uint32_t sample_length(int row) const { return sample_length_[row]; }
+    void set_sample_length(int row, uint32_t frames) { sample_length_[row] = frames; }
 
     // ---- main context ----
 
@@ -61,9 +81,11 @@ public:
     void clear_track(int track);
     void load_default_beat();
 
-    // Echo (0-10) per row, and the swing (50-75 %).
+    // Echo and reverb (0-10) per row, and the swing (50-75 %).
     int echo(int track, int row) const { return echo_[track][row]; }
     void set_echo(int track, int row, int amount);
+    int reverb(int track, int row) const { return reverb_[track][row]; }
+    void set_reverb(int track, int row, int amount);
     int swing() const { return swing_; }
     void set_swing(int percent);
 
@@ -75,6 +97,11 @@ public:
     void record_movement(int track, int row, int p, int step, int value);
     void clear_movements(int track, int row);
     bool has_movements(int track, int row) const;
+
+    // The whole groove, to keep on the card and bring back (main context). load_from is false for a Song it can't
+    // read (another version), and then changes nothing.
+    void save_to(Song &song, int tempo) const;
+    bool load_from(const Song &song, int *tempo);
 
     // Plays a row now (a pad), velocity 1-127; release() ends a held bass note. render() does it at its next block.
     void hit(int track, int row, int velocity);
@@ -111,8 +138,11 @@ private:
     volatile uint32_t skips_[kTrackCount][kRows] = {};
     volatile uint8_t skip_step_[kTrackCount][kRows] = {};
     volatile uint8_t echo_[kTrackCount][kRows] = {};
+    volatile uint8_t reverb_[kTrackCount][kRows] = {};
     volatile uint8_t swing_ = kSwingMin;
     volatile int8_t param_[kTrackCount][kRows][kParamCount] = {};
+    volatile uint32_t sample_length_[kRows] = {};
+    float *samples_[kRows] = {};
     volatile int8_t movement_[kTrackCount][kRows][kParamCount][kSteps] = {};
     // Audio context writes:
     volatile uint32_t fired_[kTrackCount][kRows] = {};
@@ -130,6 +160,8 @@ private:
     enaga::dsp::StereoDelay echo_fx_;
     bool echo_ready_ = false;
     float send_l_[ENAGA_BLOCK_FRAMES] = {}, send_r_[ENAGA_BLOCK_FRAMES] = {};
+    enaga::dsp::Reverb reverb_fx_;
+    float verb_l_[ENAGA_BLOCK_FRAMES] = {}, verb_r_[ENAGA_BLOCK_FRAMES] = {};
 };
 
 }  // namespace easydaw

@@ -30,15 +30,29 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
   (une octave plus grave ou plus aiguë), C la **durée** (combien de temps le son résonne, ou combien de temps la note
   de basse est tenue), D le **filtre** (100 = ouvert et brillant, 0 = sourd).
 - **Les mouvements s'enregistrent** : avec **REC** allumé pendant la lecture, tourner A, C ou D enregistre la valeur
-  sur chaque pas où passe la tête de lecture. Ces pas rejouent ensuite ce mouvement. Un petit trait sous la grille
+  sur chaque pas où passe la tête de lecture, et pendant toute la mesure (16 pas) qui suit le dernier mouvement,
+  comme si on gardait la main sur le bouton. Ces pas rejouent ensuite ce mouvement. Un petit trait sous la grille
   montre les pas qui ont un mouvement. **CLR** avec REC allumé efface les mouvements du son choisi (ou de la basse).
 - **Le glide de la basse** : quand une note est assez longue pour toucher la suivante (durée 5 ou plus), la basse
   glisse jusqu'à la nouvelle note au lieu de sauter. Pareil si on joue un pad en gardant le précédent appuyé.
+- **La réverb** de chaque son ou note : **FUNC + bouton B** (maintenir F1 en tournant B).
 - **Le swing** passe sur **FUNC + VALUE** (maintenir F1 en tournant le gros bouton), de 50 (droit) à 75.
 
 - **Des tests automatiques** du son : chaque son joue puis s'éteint, les pas tombent pile en rythme, la basse joue la
   bonne note, l'écho et le swing tombent au bon moment, les mouvements et le glide marchent.
 - **La compilation automatique** sur GitHub à chaque modification (voir plus bas).
+
+**Étape 4 : ses propres sons, et la musique gardée**
+- **Enregistrer un son au micro sur un pad de batterie** : à l'arrêt, sur la piste batterie, appuyer sur **REC**,
+  puis sur le pad qui recevra le son, puis faire le son. L'enregistrement démarre tout seul quand le son commence et
+  s'arrête tout seul quand il se termine (ou en tapant un pad), 2,5 secondes au plus. Le silence au début et à la fin
+  est coupé, le volume est remis à niveau, et le son est gardé sur la carte SD. Le pad joue ensuite ce son, avec la
+  hauteur, la durée, le filtre, l'écho et la réverb comme les autres. **REC, CLR, puis un pad** lui rend son son
+  d'origine.
+- **Le micro** : celui de la machine ne marche qu'avec un casque branché (c'est une règle de la SmplTrek, contre le
+  larsen). Sans casque, l'app écoute un micro branché sur **INPUT R**.
+- **La musique est gardée sur la carte** (pas, réglages, mouvements, écho, réverb, swing, tempo) à chaque STOP, en
+  quittant l'app et toutes les 15 secondes si elle a changé ; on la retrouve en rallumant.
 
 ### Les commandes sur la machine
 
@@ -57,6 +71,8 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
 | Bouton **D** | le filtre |
 | **REC** + boutons A, C, D | pendant la lecture : enregistre les mouvements sur les pas |
 | **CLR** | efface tous les pas du son ou de la note choisi ; avec REC allumé, efface ses mouvements |
+| **F1 (FUNC)** maintenu + bouton **B** | la réverb du son ou de la note choisi |
+| **REC** à l'arrêt (batterie), puis un pad | enregistre un son au micro sur ce pad |
 | Flèches **HAUT** / **BAS** | choisissent le son sans le jouer |
 
 Quand on tourne un bouton, sa valeur s'affiche en bas de l'écran (par exemple « ECHO 4 »).
@@ -128,7 +144,7 @@ python3 -B enaga-sdk-v0.6.0/tools/build_app.py app     # écrit app/build/APP.EN
 ```
 
 - `app/` : l'app. `groove.cpp` le moteur (pistes, séquenceur, mixage, écho), `drums.cpp` la batterie, `bass.cpp` la
-  basse, `app.cpp` les touches,
+  basse, `recorder.cpp` l'enregistrement au micro, `storage.cpp` la carte SD, `app.cpp` les touches,
   les lumières et l'écran.
 - `app/tests/groove.cpp` : les tests du moteur.
 - `.github/workflows/build.yml` : tests et compilation à chaque modification. `release.yml` : publication sur la

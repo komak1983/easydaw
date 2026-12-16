@@ -14,6 +14,10 @@ en haut à droite de l'écran. Toutes les pistes jouent toujours ensemble.
 
 Les **8 pads de la rangée du bas** sont les 8 sons (ou les 8 notes) de la piste choisie, de gauche à droite.
 
+En haut, à côté du tempo, une petite image dit quelle piste est choisie : un tambour (batterie), un haut-parleur
+(basse), un nuage (nappe), un clavier (piano), un micro (les voix). On les retrouve dans la vue d'ensemble (HOME),
+avec le numéro du pad TRK, et les pages de réglages (F7) ont chacune la sienne.
+
 **OK change l'instrument de la piste** (son nom s'affiche en haut à droite) : il vaut pour toute la piste du
 morceau (pas pas à pas) et il est gardé avec le morceau.
 

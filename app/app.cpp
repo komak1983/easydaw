@@ -141,6 +141,41 @@ void big_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey, 
             if (glyphs[j * ENAGA_SCREEN_W + i]) canvas.rect(x + i * scale, y + j * scale, scale, scale, grey);
 }
 
+// Small pictures, a row of text each ('#' lit), for those who don't read yet: the tracks (11 by 11) and the
+// settings pages (9 by 9).
+constexpr int kIconSize = 11, kPageIconSize = 9;
+const char *const kTrackIcons[kTrackCount][kIconSize] = {
+    {".#.......#.", "..#.....#..", "...#...#...", ".#########.", "#.........#", "###########",   // a drum
+     "#.#.#.#.#.#", "#..#.#.#..#", "#.#.#.#.#.#", "#.........#", ".#########."},
+    {"...#####...", ".##.....##.", ".#..###..#.", "#..#...#..#", "#.#..#..#.#", "#.#.###.#.#",   // a loudspeaker
+     "#.#..#..#.#", "#..#...#..#", ".#..###..#.", ".##.....##.", "...#####..."},
+    {"....###....", "...#####...", "...#####...", "...#####...", "...#####...", ".#.#####.#.",   // a microphone
+     ".#..###..#.", "..#.....#..", "...#####...", ".....#.....", "...#####..."},
+    {"...........", "....###....", "...#...#...", "..#.....##.", ".##.......#", "#.........#",   // a cloud
+     "#.........#", ".#########.", "...........", "...........", "..........."},
+    {"###########", "#.###.###.#", "#.###.###.#", "#.###.###.#", "#.###.###.#", "#..#...#..#",   // keys
+     "#..#...#..#", "#..#...#..#", "#..#...#..#", "#..#...#..#", "###########"},
+};
+const char *const kPageIcons[4][kPageIconSize] = {
+    {"...######", "...#....#", "...#....#", "...#....#", "...#....#", ".###..###",       // MORCEAU: notes
+     "####.####", "####.####", ".##...##."},
+    {"....#....", ".#..#..#.", "..#.#.#..", "...###...", "#########", "...###...",       // EFFETS: a sparkle
+     "..#.#.#..", ".#..#..#.", "....#...."},
+    {".......##", ".......##", ".....####", ".....####", "...######", "...######",       // GAMME: stairs
+     ".########", ".########", "........."},
+    {".#..#..#.", ".#..#.###", "###.#..#.", ".#..#..#.", ".#.###.#.", ".#..#..#.",       // SON: sliders
+     ".#..#..#.", ".#..#..#.", "........."},
+};
+
+void icon(enaga::Canvas &canvas, int x, int y, const char *const *rows, int size, uint8_t grey) {
+    for (int j = 0; j < size; j++)
+        for (int i = 0; i < size; i++)
+            if (rows[j][i] == '#') canvas.pixel(x + i, y + j, grey);
+}
+
+// A track's picture (the three voices share the microphone).
+const char *const *track_icon(int track) { return kTrackIcons[is_voice(track) ? kVoice : track]; }
+
 // A name, if any, then a number: "ECHO 4", "HAUTEUR +3", "100". out holds 16 characters with the NUL.
 void label(char *out, const char *name, int v, bool sign) {
     int n = 0;
@@ -350,7 +385,7 @@ public:
         canvas.rect(0, 18, 128, 110, 0);
         static const char *const kTitles[kPageCount] = {"MORCEAU", "EFFETS", "GAMME", "SON"};
         big_text(canvas, 2, 21, kTitles[settings_page_], 15, 2);
-        for (int p = 0; p < kPageCount; p++) canvas.rect(96 + p * 8, 26, 5, 5, p == settings_page_ ? 15 : 4);
+        for (int p = 0; p < kPageCount; p++) icon(canvas, 88 + p * 10, 24, kPageIcons[p], kPageIconSize, p == settings_page_ ? 15 : 4);
         static const char *const kKnob[4] = {"A", "B", "C", "D"};
         for (int k = 0; k < 4; k++) {
             if (settings_page_ == kScalePage && k >= 2) continue;
@@ -792,7 +827,8 @@ public:
         char bpm[16];
         label(bpm, "", tempo_, false);
         big_text(canvas, 14, 1, bpm, 15, 2);
-        if (recording_ && (now_ / 250) % 2) canvas.rect(64, 5, 7, 7, 15);
+        icon(canvas, 53, 3, track_icon(track_), kIconSize, 15);
+        if (recording_ && (now_ / 250) % 2) canvas.rect(66, 5, 7, 7, 15);
         canvas.rect(74, 1, 54, 15, 15);
         const char *title = track_title(groove_, track_);
         canvas.text(76 + (8 - text_length(title)) * 3, 5, title, 0);
@@ -1042,7 +1078,6 @@ private:
     // HOME: every track on a line, in the upper pads' order: its name (lit as it plays) and its notes in the bar
     // playing, all its rows together, with the playheads.
     void draw_overview(enaga::Canvas &canvas) {
-        static const char *const kShort[kTrackCount] = {"BATT", "BASS", "VOI1", "NAPP", "PIAN", "VOI2", "VOI3"};
         const bool playing = enaga::clock::running();
         constexpr int left = 28, width = 100;
         for (int i = 0; i < kTrackCount; i++) {
@@ -1051,7 +1086,10 @@ private:
             for (int r = 0; r < kRows; r++) lit = lit || now_ < flash_until_[t][r];
             if (t == track_) canvas.rect(0, y - 1, 128, 14, 3);
             if (lit) canvas.rect(0, y, 26, 11, 15);
-            canvas.text(1, y + 2, kShort[t], lit ? 0 : t == track_ ? 15 : 10);
+            const uint8_t grey = lit ? 0 : t == track_ ? 15 : 10;
+            icon(canvas, 2, y, track_icon(t), kIconSize, grey);
+            const char number[2] = {char('1' + i), 0};       // as on the upper pads: TRK 1 to 7
+            canvas.text(17, y + 2, number, grey);
             for (int r = 0; r < kRows; r++) {
                 const int per_bar = groove_.steps_per_bar(t, r), length = groove_.length(t, r);
                 const int head = playing ? groove_.playhead(t, r) : -1;

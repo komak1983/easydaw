@@ -23,6 +23,10 @@ constexpr int kPadArpStep = -2;   // an arpeggio's note from a pad: the settings
 
 float note_hz(int note) { return 440.0f * enaga::dsp::semitones(float(note - 69)); }
 
+// The pad's and the piano's instruments that a WindVoice plays (the others: -1).
+constexpr int kPadWinds[kPadModelCount] = {-1, kStrings, kOrgan, kChoir, kFlute};
+constexpr int kPianoWinds[kPianoModelCount] = {-1, -1, kFlute, kClarinet, kOboe, kSax};
+
 }  // namespace
 
 Groove::Groove() {
@@ -176,6 +180,7 @@ void Groove::save_to(Song &song, int tempo) const {
     }
     song.volume = volume_;
     song.echo_time = echo_time_;
+    for (int t = 0; t < kTrackCount; t++) song.instruments[t] = instrument_[t];
 }
 
 // An empty Song of this version: one bar per track, every setting at its start, no movements.
@@ -419,8 +424,17 @@ bool Groove::load_from(const Song &song, int *tempo) {
     }
     set_volume(song.volume);
     set_echo_time(song.echo_time ? song.echo_time : kEchoTimeStart);
+    for (int t = 0; t < kTrackCount; t++) set_instrument(t, song.instruments[t]);
     if (tempo) *tempo = song.tempo;
     return true;
+}
+
+void Groove::set_instrument(int track, int i) {
+    if (track < 0 || track >= kTrackCount) return;
+    instrument_[track] = uint8_t(i >= 0 && i < kInstrumentCount[track] ? i : 0);
+    if (track == kDrums)
+        for (DrumVoice &d : drums_) d.set_kit(instrument_[track]);
+    if (track == kBass) bass_.set_model(instrument_[track]);
 }
 
 void Groove::clear_track(int track) {
@@ -606,8 +620,15 @@ void Groove::start(int track, int row, float velocity, int step) {
         const int32_t gate = step == -1 ? -1 : gate_frames(track, step);   // a pad held: until it's let go
         const float filter = float(value(track, row, kFilter, step)) * 0.01f;
         const float length = float(value(track, row, kLength, step)) * 0.2f;
-        if (track == kPad) pads_[row].start(hz, velocity, gate, filter, 1.0f, a, b);   // its length is the gate
-        else pianos_[row].start(hz, velocity, gate, filter, length * b, a);         // BRILLANT, RELACHE
+        const int model = instrument_[track];
+        if (track == kPad) {                                                        // its length is the gate
+            if (model == kPadPad) pads_[row].start(hz, velocity, gate, filter, 1.0f, a, b);
+            else winds_[0][row].start(kPadWinds[model], hz, velocity, gate, filter, 1.0f, b, a);
+        } else if (model >= kPianoFlute) {
+            winds_[1][row].start(kPianoWinds[model], hz, velocity, gate, filter, a, b);   // BRILLANT, RELACHE
+        } else {
+            pianos_[row].start(hz, velocity, gate, filter, length * b, a, model == kPianoBells);
+        }
     } else {
         bass_.note_on(note_hz(note(kBass, row) + value(kBass, row, kPitch, step) + sound_[kBass][0] - 5), velocity);
         bass_row_ = row;
@@ -827,8 +848,8 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             const uint32_t released = releases_[t][r];
             if (released == released_heard_[t][r]) continue;
             released_heard_[t][r] = released;
-            if (t == kPad) pads_[r].note_off();
-            if (t == kPiano) pianos_[r].note_off();
+            if (t == kPad) pads_[r].note_off(), winds_[0][r].note_off();
+            if (t == kPiano) pianos_[r].note_off(), winds_[1][r].note_off();
             if (is_voice(t)) voices_[voice_slot(t)][voice_of_row_[voice_slot(t)][r]].release();   // BOUCLE
             if (t == kBass && bass_from_pad_ && bass_row_ == r) {
                 bass_.note_off();
@@ -910,6 +931,10 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
         bool any = false;
         const float fx1 = float(value(t, 0, kFx1, played_step_[t][0])) * 0.1f;   // VAGUE / TREMOLO
         for (int r = 0; r < kRows; r++) {
+            if (winds_[t - kPad][r].active()) {        // a wind, an organ, strings, a choir
+                winds_[t - kPad][r].render_add(mono, n);
+                any = true;
+            }
             if (t == kPad ? !pads_[r].active() : !pianos_[r].active()) continue;
             if (t == kPad) pads_[r].set_wobble(fx1, enaga::dsp::exp2(float(sound_[kPad][2] - 5) * 0.4f));
             if (t == kPad) pads_[r].render_add(mono, n);

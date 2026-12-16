@@ -11,8 +11,19 @@ using namespace enaga::dsp;
 
 constexpr float kRate = float(ENAGA_SAMPLE_RATE);
 constexpr float kAttackStep = 1.0f / (0.004f * kRate);   // 4 ms up
-constexpr float kSustain = 0.75f;                        // where the level settles while held
-constexpr float kResonance = 0.45f;                      // 0 smooth to 1 squealing
+
+// Each bass: its saw's, its sine's (same pitch) and its sub's (an octave down) levels, the filter's resonance
+// (0 smooth to 1 squealing) and how far its envelope opens it (times), where the level settles while held,
+// and how fast it falls there (s).
+struct Model {
+    float saw, sine, sub, resonance, sweep, sustain, decay;
+};
+constexpr Model kModels[4] = {
+    {0.55f, 0.0f, 0.65f, 0.45f, 1.0f, 0.75f, 0.12f},    // BASSE
+    {0.9f, 0.0f, 0.15f, 0.85f, 2.2f, 0.7f, 0.12f},      // ACIDE
+    {0.0f, 0.85f, 0.45f, 0.1f, 0.2f, 0.9f, 0.3f},       // DOUCE
+    {0.3f, 0.8f, 0.2f, 0.2f, 0.8f, 0.0f, 0.45f},        // CONTRE
+};
 
 float min_f(float a, float b) { return a < b ? a : b; }
 
@@ -29,7 +40,7 @@ float blep(float t, float dt) {
 
 void BassVoice::note_on(float hz, float velocity) {
     target_dt_ = hz / kRate;
-    if (gate()) return;                             // legato: glide to it, the envelopes carry on
+    if (gate() && model_ != 3) return;             // legato: glide to it, the envelopes carry on (not plucked)
     dt_ = target_dt_;
     velocity_ = velocity;
     filter_env_ = 1.0f;
@@ -47,9 +58,11 @@ void BassVoice::note_off() {
 
 void BassVoice::render_add(float *out, uint32_t frames) {
     if (stage_ == kIdle) return;
-    const float decay_keep = keep(0.12f), release_keep = keep(0.05f), filter_keep = keep(clamp(sweep_s_, 0.02f, 2.0f));
-    const float k = 2.0f - 2.0f * (kResonance + 0.5f * clamp(wah_, 0.0f, 1.0f));
-    const float sweep = 1.0f + 2.5f * wah_, drive = 1.0f + 8.0f * drive_ * hard_, makeup = 1.0f / (1.0f + 1.5f * drive_);
+    const Model &m = kModels[model_];
+    const float sustain = m.sustain;
+    const float decay_keep = keep(m.decay), release_keep = keep(0.05f), filter_keep = keep(clamp(sweep_s_, 0.02f, 2.0f));
+    const float k = 2.0f - 2.0f * clamp(m.resonance + 0.5f * clamp(wah_, 0.0f, 1.0f), 0.0f, 0.98f);
+    const float sweep = m.sweep + 2.5f * wah_, drive = 1.0f + 8.0f * drive_ * hard_, makeup = 1.0f / (1.0f + 1.5f * drive_);
     const float glide = 1.0f - keep(clamp(glide_s_, 0.002f, 1.0f));   // 45 ms as made, to get most of the way
     for (uint32_t i = 0; i < frames; i++) {
         // Level.
@@ -58,7 +71,7 @@ void BassVoice::render_add(float *out, uint32_t frames) {
             amp_ += kAttackStep;
             if (amp_ >= 1.0f) { amp_ = 1.0f; stage_ = kHold; }
             break;
-        case kHold: amp_ = kSustain + (amp_ - kSustain) * decay_keep; break;
+        case kHold: amp_ = sustain + (amp_ - sustain) * decay_keep; break;
         case kRelease:
             amp_ *= release_keep;
             if (amp_ < 1e-4f) { amp_ = 0.0f; stage_ = kIdle; }
@@ -69,11 +82,12 @@ void BassVoice::render_add(float *out, uint32_t frames) {
         dt_ += (target_dt_ - dt_) * glide;
 
         // Oscillators: a band-limited saw and a sine an octave down.
-        float saw = 2.0f * phase_ - 1.0f - blep(phase_, dt_);
+        const float saw = 2.0f * phase_ - 1.0f - blep(phase_, dt_);
+        const float sine = m.sine > 0.0f ? sin_turns(phase_) : 0.0f;
         const float sub = sin_turns(sub_phase_);
         phase_ = wrap(phase_ + dt_);
         sub_phase_ = wrap(sub_phase_ + 0.5f * dt_);
-        const float x = 0.55f * saw + 0.65f * sub;
+        const float x = m.saw * saw + m.sine * sine + m.sub * sub;
 
         // Low-pass (a state-variable filter, trapezoidal), its cutoff following the filter envelope.
         const float cutoff = cutoff_base_ + (300.0f + 3.0f * cutoff_base_) * sweep * velocity_ * filter_env_ * filter_env_;

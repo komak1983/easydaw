@@ -890,5 +890,80 @@ int main() {
                                                         h.master(kMasterKey) == 0);
     }
 
+    // The instruments (OK): each of the pad's and the piano's plays its note, and stops once let go.
+    {
+        enaga::clock::stop();
+        struct Case { int track, model; const char *name; double hz; };   // hz 0: rich, just heard
+        const Case cases[] = {
+            {kPiano, kPianoRhodes, "piano", 523.3}, {kPiano, kPianoBells, "bells", 0},
+            {kPiano, kPianoFlute, "flute", 523.3}, {kPiano, kPianoClarinet, "clarinet", 523.3},
+            {kPiano, kPianoOboe, "oboe", 523.3}, {kPiano, kPianoSax, "sax", 523.3},
+            {kPad, kPadPad, "pad", 0}, {kPad, kPadStrings, "strings", 0}, {kPad, kPadOrgan, "organ", 261.6},
+            {kPad, kPadChoir, "choir", 0}, {kPad, kPadFlute, "pad's flute", 261.6},
+        };
+        for (const Case &c : cases) {
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            for (int r = 0; r < kRows; r++) g.set_param(c.track, r, kEcho, 0), g.set_param(c.track, r, kReverb, 0);
+            g.set_instrument(c.track, c.model);
+            g.hit(c.track, 5, 110);                      // DO: 523 Hz on the piano, 262 on the pad
+            const Buffer held = channel(run(g, 1.2), 0);
+            char what[64];
+            std::snprintf(what, sizeof what, "the %s plays its note", c.name);
+            if (c.hz > 0) t.near(what, frequency(slice(held, 28800, 57600)), c.hz, c.hz * 0.02);
+            else t.above(what, rms(slice(held, 28800, 57600)), 0.01);   // too rich to count its waves
+            g.release(c.track, 5);
+            (void)run(g, 4.0);
+            std::snprintf(what, sizeof what, "the %s stops once let go", c.name);
+            t.below(what, rms(channel(run(g, 0.2), 0)), 1e-4);
+        }
+    }
+
+    // The bass's: each plays, at its note; the drum kits': each kick sounds, and they differ.
+    {
+        enaga::clock::stop();
+        const char *names[kBassModelCount] = {"bass", "acid bass", "soft bass", "plucked bass"};
+        for (int m = 0; m < kBassModelCount; m++) {
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            for (int r = 0; r < kRows; r++) g.set_param(kBass, r, kEcho, 0), g.set_param(kBass, r, kReverb, 0);
+            g.set_instrument(kBass, m);
+            g.hit(kBass, 5, 110);                        // DO 3: 131 Hz
+            const Buffer held = channel(run(g, 0.4), 0);
+            char what[64];
+            std::snprintf(what, sizeof what, "the %s sounds", names[m]);
+            t.above(what, rms(slice(held, 2400, 9600)), 0.01);
+            g.release(kBass, 5);
+            (void)run(g, 1.0);
+            std::snprintf(what, sizeof what, "the %s stops once let go", names[m]);
+            t.below(what, rms(channel(run(g, 0.2), 0)), 1e-4);
+        }
+        double level[kKitCount] = {};
+        for (int k = 0; k < kKitCount; k++) {
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            for (int r = 0; r < kRows; r++) g.set_param(kDrums, r, kEcho, 0), g.set_param(kDrums, r, kReverb, 0);
+            g.set_instrument(kDrums, k);
+            g.hit(kDrums, kKick, 110);
+            level[k] = rms(slice(channel(run(g, 0.5), 0), 0, 24000));
+            char what[64];
+            std::snprintf(what, sizeof what, "kit %d's kick sounds", k);
+            t.above(what, level[k], 0.01);
+        }
+        t.check("the kits sound apart", level[0] != level[1] && level[1] != level[2] && level[2] != level[3]);
+        Song song;
+        Groove a;
+        a.set_instrument(kPiano, kPianoSax);
+        a.set_instrument(kDrums, kKitToys);
+        a.set_instrument(kVoice, 3);                    // a voice has only one
+        a.save_to(song, 100);
+        Groove b;
+        t.check("the instruments are kept", b.load_from(song, nullptr) && b.instrument(kPiano) == kPianoSax &&
+                                                b.instrument(kDrums) == kKitToys && b.instrument(kVoice) == 0);
+    }
+
     return t.finish();
 }

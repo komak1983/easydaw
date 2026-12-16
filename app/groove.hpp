@@ -108,6 +108,12 @@ constexpr int kScales[kScaleCount][8] = {
     {0, 3, 5, 6, 7, 10, 12, 15}, {0, 2, 3, 5, 7, 9, 10, 12}, {0, 1, 5, 7, 10, 12, 13, 17}};
 // The key as semitones from C: DO to FA# up, SOL to SI down (so the notes stay near where they were).
 constexpr int key_shift(int key) { return key <= 6 ? key : key - 12; }
+// Each track's instruments, in the order OK goes through them (the voices have one: OK is CHOP / MELODY there).
+enum DrumKit : int { kKitElectro, kKit808, kKitToys, kKitBox, kKitCount };
+enum BassModel : int { kBassSynth, kBassAcid, kBassSoft, kBassPluck, kBassModelCount };
+enum PadModel : int { kPadPad, kPadStrings, kPadOrgan, kPadChoir, kPadFlute, kPadModelCount };
+enum PianoModel : int { kPianoRhodes, kPianoBells, kPianoFlute, kPianoClarinet, kPianoOboe, kPianoSax, kPianoModelCount };
+constexpr int kInstrumentCount[kTrackCount] = {kKitCount, kBassModelCount, 1, kPadModelCount, kPianoModelCount, 1, 1};
 constexpr int kVolumeStart = 8, kEchoTimeStart = 3;   // volume 0-10; echo 1-12 sixteenths (3: a dotted eighth)
 
 // Everything a groove is, as kept on the card (Groove::save_to, load_from).
@@ -124,7 +130,8 @@ struct Song {
     int8_t master[kMasterCount];
     int8_t master_movements[kMasterCount][kMaxSteps];
     uint8_t volume, echo_time;
-    uint8_t spare[64];                             // zeros: room for what comes next without a new version
+    uint8_t instruments[kTrackCount];              // each track's instrument (0, the first, before)
+    uint8_t spare[56];                             // zeros: room for what comes next without a new version
 };
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
 constexpr uint32_t kSongVersion = 12;
@@ -338,6 +345,9 @@ public:
     // The whole mix's volume (0 silent to 10; 8 as made) and the echo's time (1-12 sixteenths).
     int volume() const { return volume_; }
     void set_volume(int v) { volume_ = uint8_t(v < 0 ? 0 : v > 10 ? 10 : v); }
+    // A track's instrument (OK on that track goes to the next): a drum kit, a bass, a pad, a piano or a wind.
+    int instrument(int track) const { return instrument_[track]; }
+    void set_instrument(int track, int i);
     int echo_time() const { return echo_time_; }
     void set_echo_time(int v) { echo_time_ = uint8_t(v < 1 ? 1 : v > 12 ? 12 : v); }
 
@@ -442,6 +452,8 @@ private:
     BassVoice bass_;
     PadVoice pads_[kRows];
     PianoVoice pianos_[kRows];
+    WindVoice winds_[2][kRows];                      // the pad's and the piano's, when they play a wind
+    volatile uint8_t instrument_[kTrackCount] = {};
     SliceVoice voices_[kVoiceTracks][kVoicePolyphony];
     int voice_row_[kVoiceTracks] = {};                // each voice's row played last, for its sends
     int8_t voice_of_row_[kVoiceTracks][kRows] = {};   // which of its players a row started last (BOUCLE's release)

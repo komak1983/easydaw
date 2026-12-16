@@ -76,7 +76,10 @@ void PadVoice::render_add(float *out, uint32_t frames) {
 
 // ---- piano ----
 
-void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, float length, float bright) {
+void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, float length, float bright, bool bells) {
+    ratio_ = bells ? 3.5f : 1.0f;          // a music box: an inharmonic, bell-like modulator, ringing longer
+    tine_ratio_ = bells ? 7.1f : 14.0f;
+    if (bells) length *= 1.8f;
     dt_ = hz / kRate;
     velocity_ = velocity;
     gate_ = gate;
@@ -110,13 +113,129 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         const float tine = sin_turns(tine_phase_);
         const float x = sin_turns(wrap(phase_ + 0.16f * index_ * mod)) + tine_ * tine;
         phase_ = wrap(phase_ + dt_);
-        mod_phase_ = wrap(mod_phase_ + dt_);
-        tine_phase_ = wrap(tine_phase_ + 14.0f * dt_);
+        mod_phase_ = wrap(mod_phase_ + ratio_ * dt_);
+        tine_phase_ = wrap(tine_phase_ + tine_ratio_ * dt_);
         index_ = 0.25f + (index_ - 0.25f) * index_keep;
         tine_ *= tine_keep;
         lp_ += lp_coef_ * (x - lp_);
         out[i] += lp_ * amp_ * level;
         if (amp_ < 1e-4f && !attack_) { amp_ = 0.0f; return; }
+    }
+}
+
+// ---- winds ----
+
+namespace {
+// Each instrument: attack (s), vibrato depth (of the pitch) and rate (Hz), breath noise, the filter's base
+// (times the note's frequency), its drive.
+struct WindShape {
+    float attack, vibrato, rate, breath, cutoff, drive;
+};
+constexpr WindShape kWinds[kModelCount] = {
+    {0.07f, 0.005f, 5.0f, 0.10f, 3.0f, 0.0f},      // flute: nearly a sine, breathy
+    {0.035f, 0.002f, 5.0f, 0.02f, 7.0f, 0.0f},     // clarinet: odd harmonics (a square), woody
+    {0.03f, 0.004f, 5.5f, 0.02f, 12.0f, 0.3f},     // oboe: a narrow pulse, nasal and bright
+    {0.045f, 0.007f, 5.5f, 0.05f, 9.0f, 1.0f},     // saxophone: a saw, opened by the breath, a little growl
+    {0.006f, 0.0015f, 6.5f, 0.0f, 20.0f, 0.15f},   // organ: four sines (drawbars), straight away
+    {0.25f, 0.004f, 5.0f, 0.0f, 10.0f, 0.0f},      // strings: two saws apart, slow to rise
+    {0.2f, 0.005f, 5.0f, 0.01f, 30.0f, 0.0f},      // choir: a saw sung through "ah"
+};
+}  // namespace
+
+void WindVoice::start(int model, float hz, float velocity, int32_t gate, float filter, float bright, float release,
+                      float attack) {
+    instrument_ = model >= 0 && model < kModelCount ? model : kFlute;
+    const WindShape &w = kWinds[instrument_];
+    dt_ = hz / kRate;
+    velocity_ = velocity;
+    gate_ = gate;
+    attack_step_ = 1.0f / (w.attack * clamp(attack, 0.05f, 16.0f) * kRate);
+    const float tail = instrument_ >= kStrings ? 0.3f : instrument_ == kOrgan ? 0.03f : 0.09f;
+    release_keep_ = keep(tail * clamp(release, 0.1f, 16.0f));
+    cutoff_ = clamp(hz * w.cutoff * exp2(4.0f * (clamp(filter, 0.0f, 1.0f) - 0.7f)) * clamp(bright, 0.1f, 4.0f), 200.0f,
+                    16000.0f);
+    if (stage_ == kIdle) {
+        phase_ = 0.0f;
+        lp1_ = lp2_ = hp_ = 0.0f;
+    }
+    age_ = 0.0f;
+    stage_ = kAttack;
+}
+
+void WindVoice::render_add(float *out, uint32_t frames) {
+    if (stage_ == kIdle) return;
+    const WindShape &w = kWinds[instrument_];
+    const float g = 1.0f - exp(-6.2831853f * cutoff_ / kRate);
+    const float level = 0.2f * (0.45f + 0.55f * velocity_);
+    for (uint32_t i = 0; i < frames; i++) {
+        if (gate_ > 0 && --gate_ == 0) stage_ = kRelease;
+        switch (stage_) {
+        case kAttack:
+            amp_ += attack_step_;
+            if (amp_ >= 1.0f) { amp_ = 1.0f; stage_ = kHold; }
+            break;
+        case kHold: amp_ = 0.85f + (amp_ - 0.85f) * 0.9999f; break;
+        case kRelease:
+            amp_ *= release_keep_;
+            if (amp_ < 1e-4f) { amp_ = 0.0f; stage_ = kIdle; return; }
+            break;
+        case kIdle: return;
+        }
+        // Vibrato, coming in after a quarter second.
+        age_ += 1.0f / kRate;
+        vibrato_ = wrap(vibrato_ + w.rate / kRate);
+        const float depth = w.vibrato * clamp((age_ - 0.25f) * 2.0f, 0.0f, 1.0f);
+        const float dt = dt_ * (1.0f + depth * sin_turns(vibrato_));
+        float x;
+        switch (instrument_) {
+        case kFlute: x = sin_turns(phase_) + 0.12f * sin_turns(wrap(2.0f * phase_)); break;
+        case kClarinet: {                                      // a square: two saws half a turn apart
+            const float p2 = wrap(phase_ + 0.5f);
+            x = 0.6f * ((2.0f * phase_ - 1.0f - blep(phase_, dt)) - (2.0f * p2 - 1.0f - blep(p2, dt)));
+            break;
+        }
+        case kOboe: {                                          // a narrow pulse
+            const float p2 = wrap(phase_ + 0.82f);
+            x = 0.7f * ((2.0f * phase_ - 1.0f - blep(phase_, dt)) - (2.0f * p2 - 1.0f - blep(p2, dt)));
+            break;
+        }
+        case kOrgan:
+            x = 0.5f * (sin_turns(phase_) + 0.6f * sin_turns(wrap(2.0f * phase_)) + 0.4f * sin_turns(wrap(3.0f * phase_)) +
+                        0.25f * sin_turns(wrap(4.0f * phase_)));
+            break;
+        case kStrings: {
+            const float dt2 = dt * 1.006f;
+            x = 0.45f * ((2.0f * phase_ - 1.0f - blep(phase_, dt)) + (2.0f * phase2_ - 1.0f - blep(phase2_, dt2)));
+            phase2_ = wrap(phase2_ + dt2);
+            break;
+        }
+        case kChoir: {                                         // "ah": formants near 750 Hz and 1200 Hz
+            const float saw = 2.0f * phase_ - 1.0f - blep(phase_, dt);
+            const float f1 = 2.0f * sin_turns(0.5f * 750.0f / kRate), f2 = 2.0f * sin_turns(0.5f * 1200.0f / kRate);
+            f1_low_ += f1 * f1_band_;
+            f1_band_ += f1 * (saw - f1_low_ - 0.25f * f1_band_);
+            f2_low_ += f2 * f2_band_;
+            f2_band_ += f2 * (saw - f2_low_ - 0.3f * f2_band_);
+            x = 0.35f * (f1_band_ + 0.6f * f2_band_) + 0.15f * saw;
+            break;
+        }
+        default: x = 0.7f * (2.0f * phase_ - 1.0f - blep(phase_, dt)); break;   // the saxophone's saw
+        }
+        phase_ = wrap(phase_ + dt);
+        // Breath: noise, low-passed, following the level.
+        seed_ = seed_ * 1664525u + 1013904223u;
+        const float noise = float(int32_t(seed_ >> 8) - (1 << 23)) * (1.0f / float(1 << 23));
+        breath_lp_ += 0.2f * (noise - breath_lp_);
+        x += w.breath * breath_lp_ * 3.0f;
+        // The tone: two low-passes (the sax opens with its level), a little drive, the lows trimmed.
+        const float open = instrument_ == kSax ? 0.5f + 0.5f * amp_ * velocity_ : 1.0f;
+        const float gg = g * open;
+        lp1_ += gg * (x - lp1_);
+        lp2_ += gg * (lp1_ - lp2_);
+        float y = lp2_;
+        if (w.drive > 0.0f) y = soft_clip(y * (1.0f + 2.0f * w.drive)) / (1.0f + 0.6f * w.drive);
+        hp_ += 0.004f * (y - hp_);
+        out[i] += (y - hp_) * amp_ * level;
     }
 }
 

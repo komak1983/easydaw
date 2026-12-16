@@ -21,16 +21,48 @@ struct Recipe {
     float band_hz;                      // a band-pass on the noise (the clap); 0 for none
 };
 
-constexpr Recipe kRecipes[kSoundCount] = {
-    // base   sweep  sweep_s  tone_s  tone   noise_s noise  hp     band
-    {48.0f, 160.0f, 0.035f, 0.32f, 1.00f, 0.004f, 0.25f, 0.0f, 0.0f},        // kick
-    {185.0f, 60.0f, 0.020f, 0.07f, 0.45f, 0.120f, 0.60f, 0.5f, 0.0f},        // snare
-    {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.110f, 0.90f, 0.0f, 1150.0f},        // clap
-    {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.030f, 0.40f, 0.85f, 0.0f},         // closed hat
-    {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.280f, 0.32f, 0.85f, 0.0f},         // open hat
-    {95.0f, 60.0f, 0.050f, 0.28f, 0.80f, 0.010f, 0.10f, 0.0f, 0.0f},        // low tom
-    {150.0f, 80.0f, 0.050f, 0.22f, 0.75f, 0.010f, 0.10f, 0.0f, 0.0f},       // high tom
-    {480.0f, 120.0f, 0.004f, 0.022f, 0.80f, 0.006f, 0.45f, 0.7f, 0.0f},    // rimshot
+constexpr Recipe kRecipes[kDrumKits][kSoundCount] = {
+    {   // ELECTRO
+        // base   sweep  sweep_s  tone_s  tone   noise_s noise  hp     band
+        {48.0f, 160.0f, 0.035f, 0.32f, 1.00f, 0.004f, 0.25f, 0.0f, 0.0f},        // kick
+        {185.0f, 60.0f, 0.020f, 0.07f, 0.45f, 0.120f, 0.60f, 0.5f, 0.0f},        // snare
+        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.110f, 0.90f, 0.0f, 1150.0f},        // clap
+        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.030f, 0.40f, 0.85f, 0.0f},         // closed hat
+        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.280f, 0.32f, 0.85f, 0.0f},         // open hat
+        {95.0f, 60.0f, 0.050f, 0.28f, 0.80f, 0.010f, 0.10f, 0.0f, 0.0f},        // low tom
+        {150.0f, 80.0f, 0.050f, 0.22f, 0.75f, 0.010f, 0.10f, 0.0f, 0.0f},       // high tom
+        {480.0f, 120.0f, 0.004f, 0.022f, 0.80f, 0.006f, 0.45f, 0.7f, 0.0f},    // rimshot
+    },
+    {   // 808: a long, booming kick, a snappy snare, thin hats, toms that sing, a clave
+        {44.0f, 90.0f, 0.060f, 0.90f, 1.00f, 0.002f, 0.10f, 0.0f, 0.0f},
+        {210.0f, 40.0f, 0.015f, 0.10f, 0.40f, 0.180f, 0.55f, 0.65f, 0.0f},
+        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.160f, 0.85f, 0.0f, 950.0f},
+        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.020f, 0.45f, 0.93f, 0.0f},
+        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.400f, 0.35f, 0.93f, 0.0f},
+        {80.0f, 30.0f, 0.080f, 0.55f, 0.85f, 0.000f, 0.00f, 0.0f, 0.0f},
+        {130.0f, 40.0f, 0.080f, 0.45f, 0.80f, 0.000f, 0.00f, 0.0f, 0.0f},
+        {2500.0f, 0.0f, 0.001f, 0.030f, 0.60f, 0.000f, 0.00f, 0.0f, 0.0f},
+    },
+    {   // JOUETS: small, high and short, like toy drums
+        {150.0f, 300.0f, 0.015f, 0.08f, 0.90f, 0.003f, 0.20f, 0.0f, 0.0f},
+        {520.0f, 150.0f, 0.010f, 0.04f, 0.50f, 0.050f, 0.50f, 0.6f, 0.0f},
+        {0.0f, 0.0f, 0.005f, 0.00f, 0.00f, 0.050f, 0.80f, 0.0f, 2600.0f},
+        {0.0f, 0.0f, 0.005f, 0.00f, 0.00f, 0.015f, 0.35f, 0.9f, 0.0f},
+        {0.0f, 0.0f, 0.005f, 0.00f, 0.00f, 0.120f, 0.30f, 0.9f, 0.0f},
+        {330.0f, 200.0f, 0.020f, 0.10f, 0.80f, 0.000f, 0.00f, 0.0f, 0.0f},
+        {500.0f, 250.0f, 0.020f, 0.08f, 0.75f, 0.000f, 0.00f, 0.0f, 0.0f},
+        {1200.0f, 300.0f, 0.002f, 0.015f, 0.80f, 0.003f, 0.40f, 0.7f, 0.0f},
+    },
+    {   // BOITE: a cardboard box and pans on the kitchen table, dull and woody
+        {70.0f, 60.0f, 0.020f, 0.12f, 1.00f, 0.020f, 0.30f, 0.0f, 600.0f},
+        {240.0f, 30.0f, 0.010f, 0.05f, 0.50f, 0.070f, 0.70f, 0.0f, 1800.0f},
+        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.060f, 0.90f, 0.0f, 700.0f},
+        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.025f, 0.45f, 0.5f, 4000.0f},
+        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.180f, 0.35f, 0.5f, 3500.0f},
+        {140.0f, 20.0f, 0.030f, 0.15f, 0.80f, 0.010f, 0.20f, 0.0f, 500.0f},
+        {210.0f, 30.0f, 0.030f, 0.12f, 0.75f, 0.010f, 0.20f, 0.0f, 800.0f},
+        {800.0f, 50.0f, 0.004f, 0.030f, 0.80f, 0.005f, 0.30f, 0.0f, 0.0f},
+    },
 };
 
 // How much an envelope keeps each frame to fall to 1/e in `seconds`.
@@ -49,7 +81,8 @@ float DrumVoice::noise() {
 }
 
 void DrumVoice::trigger(float velocity, float ratio, float length, float filter) {
-    const Recipe &r = kRecipes[sound_];
+    playing_kit_ = kit_;
+    const Recipe &r = kRecipes[kit_][sound_];
     velocity_ = velocity;
     ratio_ = ratio;
     length_ = length;
@@ -103,7 +136,7 @@ void DrumVoice::render_sample(float *out, uint32_t frames) {
 void DrumVoice::render_add(float *out, uint32_t frames) {
     if (playing_sample_) { render_sample(out, frames); return; }
     if (!active()) return;
-    const Recipe &r = kRecipes[sound_];
+    const Recipe &r = kRecipes[playing_kit_][sound_];
     // A higher pitch plays faster, as a sample would: frequencies up, times shorter.
     const float shorter = 1.0f / ratio_, longer = length_ * shorter;
     const float sweep_keep = decay(r.sweep_s * shorter), tone_keep = decay(r.tone_s * longer);
@@ -121,7 +154,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
         // The tone.
         if (amp_ > 1e-5f) {
             float tone;
-            if (sound_ == kRim) {          // the rim's two ringing modes, a low knock and a high crack
+            if (sound_ == kRim && playing_kit_ != 1) {   // the rim's two modes, a knock and a crack (808: a clave)
                 phase2_ = wrap(phase2_ + 1670.0f * ratio_ * inv_rate);
                 tone = 0.55f * sin_turns(phase_) + 0.6f * sin_turns(phase2_);
             } else {

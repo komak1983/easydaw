@@ -18,10 +18,14 @@ enum Sound : int {
     kSoundCount
 };
 
+constexpr int kDrumKits = 4;
+
 // One drum voice. trigger() starts it, render_add() adds it to a mono buffer.
 class DrumVoice {
 public:
     void set_sound(Sound sound) { sound_ = sound; }
+    // The kit its synthesized sound comes from (0 ELECTRO, 1 808, 2 JOUETS, 3 BOITE; kDrumKits of them).
+    void set_kit(int kit) { kit_ = kit >= 0 && kit < kDrumKits ? kit : 0; }
     // A recorded sound to play instead of the synthesized one, while *length is above 0 (the main context sets it
     // to 0 before changing the frames, and back after).
     void set_sample(const float *frames, const volatile uint32_t *length) { sample_ = frames; sample_length_ = length; }
@@ -36,6 +40,7 @@ private:
     float noise();
 
     Sound sound_ = kKick;
+    int kit_ = 0, playing_kit_ = 0;       // the kit chosen; the one the sound playing comes from
     float velocity_ = 1.0f, ratio_ = 1.0f, length_ = 1.0f;
     float lp_g_ = 0.0f;                    // the low-pass's coefficient; 0 when open
     float lp1_ = 0.0f, lp2_ = 0.0f;        // its state (two one-poles)

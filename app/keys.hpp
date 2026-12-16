@@ -34,7 +34,9 @@ private:
 class PianoVoice {
 public:
     // filter: 0 dark to 1 bright. length (0.2 short to 2 long) scales how long it rings; bright: times the bark.
-    void start(float hz, float velocity, int32_t gate, float filter, float length, float bright = 1.0f);
+    // bells: a music box (CLOCHES) instead of the Rhodes.
+    void start(float hz, float velocity, int32_t gate, float filter, float length, float bright = 1.0f,
+               bool bells = false);
     void note_off();
     void render_add(float *out, uint32_t frames);
     bool active() const { return amp_ > 1e-4f || attack_; }
@@ -46,6 +48,35 @@ private:
     float amp_ = 0.0f, velocity_ = 1.0f, decay_keep_ = 0.0f;
     float index_ = 0.0f, tine_ = 0.0f;
     float lp_coef_ = 1.0f, lp_ = 0.0f;
+    float ratio_ = 1.0f, tine_ratio_ = 14.0f;
+};
+
+// The sustained instruments, made by synthesis, that the pad and piano tracks can choose (OK) besides their own:
+// winds, an organ, strings, a choir.
+enum Model : int { kFlute, kClarinet, kOboe, kSax, kOrgan, kStrings, kChoir, kModelCount };
+
+class WindVoice {
+public:
+    // gate: frames, or -1 until note_off(). filter: 0 dark to 1 bright (0.7 as made); bright: times as bright;
+    // attack, release: times as long.
+    void start(int model, float hz, float velocity, int32_t gate, float filter, float bright, float release,
+               float attack = 1.0f);
+    void note_off() { if (stage_ != kIdle) stage_ = kRelease; }
+    void render_add(float *out, uint32_t frames);
+    bool active() const { return stage_ != kIdle; }
+
+private:
+    enum Stage { kIdle, kAttack, kHold, kRelease };
+    Stage stage_ = kIdle;
+    int instrument_ = kFlute;
+    float phase2_ = 0.37f;                     // the strings' second saw
+    float f1_low_ = 0.0f, f1_band_ = 0.0f, f2_low_ = 0.0f, f2_band_ = 0.0f;   // the choir's two formants
+    int32_t gate_ = -1;
+    float dt_ = 0.0f, phase_ = 0.0f, amp_ = 0.0f, velocity_ = 1.0f;
+    float attack_step_ = 0.0f, release_keep_ = 0.0f, cutoff_ = 2000.0f;
+    float lp1_ = 0.0f, lp2_ = 0.0f, hp_ = 0.0f, breath_lp_ = 0.0f;
+    float vibrato_ = 0.0f, age_ = 0.0f;
+    uint32_t seed_ = 22222u;
 };
 
 }  // namespace easydaw

@@ -14,6 +14,16 @@ en haut à droite de l'écran. Toutes les pistes jouent toujours ensemble.
 
 Les **8 pads de la rangée du bas** sont les 8 sons (ou les 8 notes) de la piste choisie, de gauche à droite.
 
+**OK change l'instrument de la piste** (son nom s'affiche en haut à droite) : il vaut pour toute la piste du
+morceau (pas pas à pas) et il est gardé avec le morceau.
+
+| Piste | Instruments (OK) |
+|---|---|
+| **BATTERIE** | BATTERIE (électro), 808 (grosse caisse longue qui gronde), JOUETS (petite batterie aiguë), BOITE (carton et casseroles) |
+| **BASSE** | BASSE, ACIDE (qui couine), DOUCE (ronde), CONTRE (pincée, comme une contrebasse) |
+| **NAPPE** | NAPPE, CORDES, ORGUE, CHOEUR, FLUTE |
+| **PIANO** | PIANO (Rhodes), CLOCHES (boîte à musique), FLUTE, CLARINET (clarinette), HAUTBOIS, SAXO |
+
 | Piste | Le son | Les 8 pads |
 |---|---|---|
 | **BATTERIE** | 8 sons fabriqués par le programme : BOUM (grosse caisse), TCHAK (caisse claire), CLAP, TSS (charleston fermé), TCHHH (charleston ouvert), DOUM (tom grave), TOM (tom aigu), TOC (rimshot). Chaque pad peut aussi recevoir **son propre son enregistré au micro**. | un son chacun |
@@ -94,7 +104,7 @@ repart d'un réglage simple.
 |---|---|
 | **FUNC + REC** (batterie), puis un pad | l'enregistrement démarre dès qu'on touche le pad : faire le son tout de suite, ça s'arrête tout seul quand c'est fini (2,5 secondes au plus). Le silence est coupé, le volume remis à niveau, et le nouveau son se joue. **FUNC + REC, CLR, puis un pad** lui rend son son d'origine |
 | **FUNC + REC** (sur une voix) | l'enregistrement démarre tout de suite : parler, chanter, taper sur quelque chose. 6 secondes au plus ; ça s'arrête tout seul après 1,5 seconde de silence |
-| **OK** (voix) | passe de DÉCOUPE à MÉLODIE et inversement |
+| **OK** (voix) | passe de DÉCOUPE à MÉLODIE et inversement (les autres pistes : l'instrument suivant) |
 
 Le micro de la machine ne marche qu'avec un casque branché : c'est le système Enaga qui le coupe sans casque (comme
 la SmplTrek d'origine, contre le larsen), l'app ne peut pas le changer. Sans casque, l'app écoute un micro branché

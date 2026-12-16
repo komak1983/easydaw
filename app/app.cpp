@@ -55,6 +55,22 @@ constexpr int kTrackPads = 7;
 constexpr int kTrackPad[kTrackPads] = {1, 3, 5, 7, 9, 11, 13};
 
 const char *const kTrackNames[kTrackCount] = {"BATTERIE", "BASSE", "VOIX 1", "NAPPE", "PIANO", "VOIX 2", "VOIX 3"};
+// Each track's instruments (OK goes from one to the next), as groove.hpp orders them; the voices have none.
+const char *const kKitNames[kKitCount] = {"BATTERIE", "808", "JOUETS", "BOITE"};
+const char *const kBassNames[kBassModelCount] = {"BASSE", "ACIDE", "DOUCE", "CONTRE"};
+const char *const kPadNames[kPadModelCount] = {"NAPPE", "CORDES", "ORGUE", "CHOEUR", "FLUTE"};
+const char *const kPianoNames[kPianoModelCount] = {"PIANO", "CLOCHES", "FLUTE", "CLARINET", "HAUTBOIS", "SAXO"};
+// A track's name on the screen: its instrument's, for those that have several.
+const char *track_title(const Groove &g, int track) {
+    const int i = g.instrument(track);
+    switch (track) {
+    case kDrums: return kKitNames[i];
+    case kBass: return kBassNames[i];
+    case kPad: return kPadNames[i];
+    case kPiano: return kPianoNames[i];
+    default: return kTrackNames[track];
+    }
+}
 // The tracks in order: TRK 1 to 7 of the upper row, and the order the arrows go through them.
 constexpr int kTrackOrder[kTrackCount] = {kDrums, kBass, kPad, kPiano, kVoice, kVoice2, kVoice3};
 static_assert(kTrackCount == kTrackPads, "a track per upper pad");
@@ -655,7 +671,16 @@ public:
             }
             last_clear_ = now_ + 1;
             break;
-        case ENAGA_KEY_OK:                     // the voice: CHOP or MELODY
+        case ENAGA_KEY_OK:                     // the voice: CHOP or MELODY; another track: its next instrument
+            if (kInstrumentCount[track_] > 1) {
+                groove_.set_instrument(track_, (groove_.instrument(track_) + 1) % kInstrumentCount[track_]);
+                show_text(track_title(groove_, track_));
+                if (!enaga::clock::running()) {           // hear it
+                    if (preview_.active) groove_.release(preview_.track, preview_.row);
+                    groove_.hit(track_, selected_[track_], 100);
+                    if (track_ != kDrums) preview_ = {true, track_, selected_[track_], now_ + kPreviewMs};
+                }
+            }
             if (is_voice(track_)) {
                 const int v = voice_slot(track_);
                 groove_.set_voice_mode(groove_.voice_mode(v) == kChop ? kMelody : kChop, v);
@@ -769,7 +794,8 @@ public:
         big_text(canvas, 14, 1, bpm, 15, 2);
         if (recording_ && (now_ / 250) % 2) canvas.rect(64, 5, 7, 7, 15);
         canvas.rect(74, 1, 54, 15, 15);
-        canvas.text(76 + (8 - text_length(kTrackNames[track_])) * 3, 5, kTrackNames[track_], 0);
+        const char *title = track_title(groove_, track_);
+        canvas.text(76 + (8 - text_length(title)) * 3, 5, title, 0);
         if (mode_ == kOverview) {
             draw_overview(canvas);
             return;

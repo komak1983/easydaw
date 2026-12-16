@@ -6,7 +6,6 @@ namespace {
 
 constexpr float kStartLevel = 0.02f;      // about -34 dB: a sound has started
 constexpr float kQuietLevel = 0.01f;      // below this, it is quiet again
-constexpr uint32_t kQuietEnd = 24000;     // 0.5 s quiet ends the recording
 constexpr float kSilent = 1e-4f;
 
 float magnitude(float x) { return x < 0.0f ? -x : x; }
@@ -14,7 +13,7 @@ float magnitude(float x) { return x < 0.0f ? -x : x; }
 }  // namespace
 
 bool Recorder::init() {
-    buffer_ = new float[kRecordMaxFrames];
+    buffer_ = new float[kVoiceMaxFrames];
     return buffer_ != nullptr;
 }
 
@@ -52,7 +51,7 @@ void Recorder::process(const float *in, uint32_t frames) {
             buffer_[length_] = x;
             length_ = length_ + 1;
             quiet_ = m < kQuietLevel ? quiet_ + 1 : 0;
-            if (length_ >= kRecordMaxFrames || quiet_ >= kQuietEnd) state_ = kDone;
+            if (length_ >= limit_ || quiet_ >= quiet_end_) state_ = kDone;
         }
     }
     level_ = peak;

@@ -9,7 +9,8 @@
 
 namespace easydaw {
 
-constexpr uint32_t kRecordMaxFrames = 2u * 48000u + 24000u;   // 2.5 s at 48 kHz
+constexpr uint32_t kRecordMaxFrames = 2u * 48000u + 24000u;   // a drum's sound: 2.5 s at 48 kHz
+constexpr uint32_t kVoiceMaxFrames = 6u * 48000u;              // the voice track's: 6 s
 
 class Recorder {
 public:
@@ -18,12 +19,18 @@ public:
     bool init();                          // the buffer, from the heap: call from the app's init()
 
     // ---- main context ----
-    void arm() { arms_ = arms_ + 1; }     // wait for a sound, then record it
+    // Wait for a sound, then record it: at most `limit` frames (kVoiceMaxFrames at most), ending once it has been
+    // quiet for `quiet_end` frames.
+    void arm(uint32_t limit = kRecordMaxFrames, uint32_t quiet_end = 24000) {
+        limit_ = limit < kVoiceMaxFrames ? limit : kVoiceMaxFrames;
+        quiet_end_ = quiet_end;
+        arms_ = arms_ + 1;                // written last: audio sees the limits with it
+    }
     void stop() { stops_ = stops_ + 1; }  // end the recording now (kDone), or give up waiting (kIdle)
     void cancel() { cancels_ = cancels_ + 1; }
     State state() const { return State(state_); }
     float level() const { return level_; }            // the input's peak in the last block, 0-1
-    float progress() const { return float(length_) / float(kRecordMaxFrames); }
+    float progress() const { return float(length_) / float(limit_); }
     const float *data() const { return buffer_; }     // the recording, mono, once kDone
     uint32_t length() const { return length_; }
 
@@ -37,6 +44,7 @@ private:
     uint32_t preroll_at_ = 0;
     // Main context writes:
     volatile uint32_t arms_ = 0, stops_ = 0, cancels_ = 0;
+    volatile uint32_t limit_ = kRecordMaxFrames, quiet_end_ = 24000;
     // Audio context writes:
     volatile int state_ = kIdle;
     volatile uint32_t length_ = 0;

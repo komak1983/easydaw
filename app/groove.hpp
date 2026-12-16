@@ -2,6 +2,7 @@
 // them on the unit's clock.
 //   - Drums: a row per drum; any number of drums on a step.
 //   - Bass: a row per note (8 notes of a scale that always sounds right); one note on a step at most.
+//   - Voice: a recording, a row per slice of it (CHOP) or per note it is played at (MELODY).
 //
 // Two contexts use it (docs/api.md in Enaga, "The two contexts"). The main context (keys, pads, drawing) changes
 // the patterns and asks for notes; the audio context runs render(). They share only single words, each written by
@@ -18,10 +19,12 @@
 #include "bass.hpp"
 #include "drums.hpp"
 #include "recorder.hpp"
+#include "voice.hpp"
 
 namespace easydaw {
 
-enum Track : int { kDrums, kBass, kTrackCount };
+enum Track : int { kDrums, kBass, kVoice, kTrackCount };
+enum VoiceMode : int { kChop, kMelody };
 
 constexpr int kSteps = 16;
 constexpr int kRows = 8;                  // rows of each track's grid (drums: one per drum; bass: one per note)
@@ -41,11 +44,15 @@ constexpr int kSwingMin = 50, kSwingMax = 75;   // percent: 50 straight, 66 the 
 enum Param : int { kPitch, kLength, kFilter, kParamCount };
 constexpr int kParamMin[kParamCount] = {-12, 1, 0};
 constexpr int kParamMax[kParamCount] = {12, 10, 100};
-constexpr int kParamStart[kTrackCount][kParamCount] = {{0, 5, 100}, {0, 3, 40}};
+constexpr int kParamStart[kTrackCount][kParamCount] = {{0, 5, 100}, {0, 3, 40}, {0, 5, 100}};
 constexpr int kNoMovement = -128;
 
-// The bass has one set of settings, kept on its row 0; each drum has its own.
-constexpr int settings_row(int track, int row) { return track == kBass ? 0 : row; }
+// The bass and the voice have one set of settings each, kept on row 0; each drum has its own.
+constexpr int settings_row(int track, int row) { return track == kDrums ? row : 0; }
+
+// The voice's notes in MELODY mode, in semitones from the recording's own pitch (row 5): the bass's scale.
+constexpr int kVoiceNotes[kRows] = {-12, -9, -7, -5, -2, 0, 3, 5};
+constexpr int kVoicePolyphony = 4;
 
 // Everything a groove is, as kept on the card (Groove::save_to, load_from).
 struct Song {
@@ -54,11 +61,11 @@ struct Song {
     int8_t params[kTrackCount][kRows][kParamCount];
     int8_t movements[kTrackCount][kRows][kParamCount][kSteps];
     uint8_t echo[kTrackCount][kRows], reverb[kTrackCount][kRows];
-    uint8_t swing, tempo;
-    uint8_t pad[2];
+    uint8_t swing, tempo, voice_mode;
+    uint8_t pad[1];
 };
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 1;
+constexpr uint32_t kSongVersion = 2;
 
 class Groove {
 public:
@@ -71,6 +78,16 @@ public:
     uint32_t sample_length(int row) const { return sample_length_[row]; }
     void set_sample_length(int row, uint32_t frames) { sample_length_[row] = frames; }
 
+    // The voice's recording (kVoiceMaxFrames at most), as the drums' sounds: set the length to 0 first. Its slices'
+    // starts (kRows, ascending, from find_slices), and its mode.
+    float *voice_frames() { return voice_; }
+    uint32_t voice_length() const { return voice_length_; }
+    void set_voice_length(uint32_t frames) { voice_length_ = frames; }
+    void set_slices(const uint32_t *starts) { for (int r = 0; r < kRows; r++) slices_[r] = starts[r]; }
+    uint32_t slice_start(int row) const { return slices_[row]; }
+    int voice_mode() const { return voice_mode_; }
+    void set_voice_mode(int mode) { voice_mode_ = uint8_t(mode == kMelody ? kMelody : kChop); }
+
     // ---- main context ----
 
     // The patterns: one 16-bit word per row, bit n for step n.
@@ -79,6 +96,9 @@ public:
     void toggle_step(int track, int row, int step) { set_step(track, row, step, !this->step(track, row, step)); }
     void clear_row(int track, int row) { rows_[track][row] = 0; }
     void clear_track(int track);
+    // The whole track back to its start: no notes, no movements, the knobs and the echo and reverb as new.
+    // Recorded sounds stay.
+    void reset_track(int track);
     void load_default_beat();
 
     // Echo and reverb (0-10) per row, and the swing (50-75 %).
@@ -128,6 +148,8 @@ private:
     bool skipped(int track, int row, uint32_t index);
     void mix(float *left, float *right, uint32_t from, uint32_t to);
     void render_bass(float *mono, uint32_t n);
+    void start_voice(int row, float velocity, int step);
+    void mix_voice(float *left, float *right, uint32_t from, uint32_t n);
     int value(int track, int row, int p, int step) const;   // the step's movement, or the setting
 
     // Main context writes:
@@ -143,6 +165,10 @@ private:
     volatile int8_t param_[kTrackCount][kRows][kParamCount] = {};
     volatile uint32_t sample_length_[kRows] = {};
     float *samples_[kRows] = {};
+    float *voice_ = nullptr;
+    volatile uint32_t voice_length_ = 0;
+    volatile uint32_t slices_[kRows] = {};
+    volatile uint8_t voice_mode_ = kChop;
     volatile int8_t movement_[kTrackCount][kRows][kParamCount][kSteps] = {};
     // Audio context writes:
     volatile uint32_t fired_[kTrackCount][kRows] = {};
@@ -155,6 +181,8 @@ private:
     int bass_step_ = -1;                              // the step whose settings the bass plays with, or -1
     DrumVoice drums_[kSoundCount];
     BassVoice bass_;
+    SliceVoice voices_[kVoicePolyphony];
+    int voice_row_ = 0;                               // the voice's row played last, for its sends
     enaga::seq::StepClock steps_;
     int steps_swing_ = kSwingMin;                     // the swing steps_ was set for
     enaga::dsp::StereoDelay echo_fx_;

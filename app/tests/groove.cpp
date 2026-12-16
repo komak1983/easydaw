@@ -3,6 +3,7 @@
 // groove.wav (in app/build/host-test/) is there to listen to.
 #include <enaga/testing.hpp>
 
+#include <cmath>
 #include <cstdio>
 
 #include "../groove.hpp"
@@ -316,6 +317,74 @@ int main() {
         const Buffer out = channel(run(g, 1.2), 0);
         const double first = frequency(slice(out, 4000, 9000)), second = frequency(slice(out, 48000 + 4000, 48000 + 9000));
         t.above("the moved step is an octave up", second, 1.8 * first);
+    }
+
+    // CLR twice: the whole track as new, the other tracks untouched.
+    {
+        Groove g;
+        g.init();
+        g.set_param(kDrums, kSnare, kPitch, 5);
+        g.set_echo(kDrums, kSnare, 7);
+        g.set_reverb(kDrums, kKick, 4);
+        g.record_movement(kDrums, kSnare, kFilter, 3, 20);
+        g.set_param(kBass, 0, kLength, 9);
+        g.reset_track(kDrums);
+        bool empty = true;
+        for (int r = 0; r < kRows; r++)
+            for (int st = 0; st < kSteps; st++) empty = empty && !g.step(kDrums, r, st);
+        t.check("no drum notes left", empty);
+        t.check("the drum knobs as new", g.param(kDrums, kSnare, kPitch) == kParamStart[kDrums][kPitch] &&
+                                             g.echo(kDrums, kSnare) == 0 && g.reverb(kDrums, kKick) == 0);
+        t.check("no drum movements", !g.has_movements(kDrums, kSnare));
+        t.check("the bass kept", g.param(kBass, 0, kLength) == 9 && g.step(kBass, 0, 0));
+    }
+
+    // The voice: slices cut where the sound starts; CHOP plays a slice, MELODY the whole sound at a note.
+    {
+        enaga::clock::stop();
+        const uint32_t n = 48000 * 2;
+        static float sound[n];
+        const uint32_t onsets[4] = {96, 26400, 50400, 74400};   // trimmed: the first sound starts at once
+        for (uint32_t i = 0; i < n; i++) sound[i] = 0.0f;
+        for (int k = 0; k < 4; k++)
+            for (uint32_t i = 0; i < 12000; i++)
+                sound[onsets[k] + i] = 0.8f * std::exp(-float(i) / 3000.0f) *
+                                       std::sin(6.2831853f * 220.0f * float(k + 1) * float(i) / 48000.0f);
+        uint32_t starts[kRows];
+        find_slices(sound, n, starts, kRows);
+        int found = 0;
+        for (int k = 0; k < 4; k++)
+            for (int r = 0; r < kRows; r++)
+                if (starts[r] + 480 >= onsets[k] && starts[r] <= onsets[k] + 480) { found++; break; }
+        t.check("each sound start has a slice", found == 4);
+        bool sorted = true;
+        for (int r = 1; r < kRows; r++) sorted = sorted && starts[r] > starts[r - 1];
+        t.check("eight slices in order", sorted);
+
+        Groove g;
+        g.init();
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        for (uint32_t i = 0; i < n; i++) g.voice_frames()[i] = sound[i];
+        g.set_voice_length(n);
+        g.set_slices(starts);
+        g.set_param(kVoice, 0, kLength, 5);
+        int row = 0;
+        for (int r = 0; r < kRows; r++) if (starts[r] + 480 >= onsets[1] && starts[r] <= onsets[1] + 480) row = r;
+        g.hit(kVoice, row, 127);
+        const Buffer chop = channel(run(g, 0.3), 0);
+        t.near("CHOP plays its slice", frequency(slice(chop, 600, 6000)), 440.0, 15);
+
+        Groove m;
+        m.init();
+        for (int tr = 0; tr < kTrackCount; tr++) m.clear_track(tr);
+        for (uint32_t i = 0; i < n; i++) m.voice_frames()[i] = sound[i];
+        m.set_voice_length(n);
+        m.set_slices(starts);
+        m.set_voice_mode(kMelody);
+        m.hit(kVoice, 7, 127);                         // row 7: 5 semitones up
+        const Buffer mel = channel(run(m, 0.2), 0);
+        t.near("MELODY plays the sound from its start, at its note", frequency(slice(mel, 2400, 6000)),
+               220.0 * std::pow(2.0, kVoiceNotes[7] / 12.0), 12);
     }
 
     return t.finish();

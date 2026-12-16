@@ -73,6 +73,7 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
 </div>
 
 <div class="help">
+  <p>Ta musique (pas, réglages, mouvements) est gardée dans ce navigateur, à chaque STOP et toutes les 5 secondes : tu la retrouves en revenant sur la page. <button id="forget" type="button" style="min-height:36px;font-size:15px;padding:0 14px">Repartir de zéro</button></p>
   <p><b>Au clavier :</b></p>
   <ul>
     <li><kbd>A</kbd> <kbd>Z</kbd> <kbd>E</kbd> <kbd>R</kbd> <kbd>Q</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd> : les 8 pads</li>
@@ -118,6 +119,24 @@ function show({ canvas, leds }) {
   playing = leds[3 * (LED_KEY + 22) + 1] > 5;   // PLAY's green light
 }
 
+// The music the app keeps on its card (MUSIQUE.BIN), kept in this browser between visits.
+const SONG_PATH = "/ENAGA/DATA/TEST/MUSIQUE.BIN", STORE = "easydaw-musique";
+function keep(bytes) {
+  try { localStorage.setItem(STORE, btoa(String.fromCharCode(...bytes))); } catch (e) { /* no storage: nothing kept */ }
+}
+function keptFiles() {
+  try {
+    const text = localStorage.getItem(STORE);
+    if (!text) return [];
+    const data = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+    return [{ path: new TextEncoder().encode(SONG_PATH), data }];
+  } catch (e) { return []; }
+}
+$("forget").addEventListener("click", () => {
+  try { localStorage.removeItem(STORE); } catch (e) { /* nothing to forget */ }
+  say("Morceau effacé : au prochain démarrage, le rythme de départ revient.");
+});
+
 async function start() {
   try {
     say("Chargement…");
@@ -125,8 +144,9 @@ async function start() {
     await audio.resume();
     await audio.audioWorklet.addModule("worklet.mjs");
     const wasm = await (await fetch("app.wasm")).arrayBuffer();
-    node = new AudioWorkletNode(audio, "enaga-app", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm, files: [] } });
+    node = new AudioWorkletNode(audio, "enaga-app", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm, files: keptFiles() } });
     node.port.onmessage = ({ data }) => {
+      if (data.song) keep(data.song);
       if (data.canvas) show(data);
       if (data.stopped) say("Le programme s'est arrêté : " + data.stopped);
     };

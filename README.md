@@ -52,13 +52,27 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
 - **Le micro** : celui de la machine ne marche qu'avec un casque branché (c'est une règle de la SmplTrek, contre le
   larsen). Sans casque, l'app écoute un micro branché sur **INPUT R**.
 - **La musique est gardée sur la carte** (pas, réglages, mouvements, écho, réverb, swing, tempo) à chaque STOP, en
-  quittant l'app et toutes les 15 secondes si elle a changé ; on la retrouve en rallumant.
+  quittant l'app et toutes les 5 secondes si elle a changé ; on la retrouve en rallumant. Dans la page d'essai du
+  navigateur, elle est gardée dans le navigateur (bouton « Repartir de zéro » pour l'oublier).
+- **Effacer toute une piste** : **CLR deux fois vite** remet la piste à neuf (pas, hauteur, durée, filtre, écho,
+  réverb, mouvements). Les autres pistes et les sons enregistrés ne bougent pas.
+
+**Étape 5 : la piste VOIX**
+- Troisième piste (bouton sous l'écran). À l'arrêt, **REC** puis parler, chanter ou taper sur quelque chose :
+  jusqu'à 6 secondes, l'enregistrement s'arrête tout seul après 1,5 seconde de silence (ou en tapant un pad).
+  Le son est gardé sur la carte.
+- **OK** change de mode :
+  - **DÉCOUPE** : le son est coupé en 8 morceaux, là où chaque bruit commence ; chaque pad joue un morceau. Pour
+    faire une piste rythmique.
+  - **MÉLODIE** : chaque pad joue le son entier à une note différente (la gamme de la basse). Pour faire une
+    mélodie.
+- Hauteur, durée, filtre, écho, réverb et mouvements marchent comme sur les autres pistes.
 
 ### Les commandes sur la machine
 
 | Touche | Ce qu'elle fait |
 |---|---|
-| Les deux boutons **sous l'écran** | changent de piste (batterie, basse) |
+| Les deux boutons **sous l'écran** | changent de piste (batterie, basse, voix) |
 | Pads **TRK 1** à **TRK 8** | jouent les 8 sons (ou les 8 notes), et choisissent celui qu'on modifie |
 | **STEP 1** à **16** | ajoutent ou enlèvent le son (ou la note) choisi sur ce pas |
 | **PLAY** / **STOP** | lancent et arrêtent la musique |
@@ -71,8 +85,11 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
 | Bouton **D** | le filtre |
 | **REC** + boutons A, C, D | pendant la lecture : enregistre les mouvements sur les pas |
 | **CLR** | efface tous les pas du son ou de la note choisi ; avec REC allumé, efface ses mouvements |
+| **CLR** deux fois vite | efface toute la piste (pas, réglages, mouvements) |
 | **F1 (FUNC)** maintenu + bouton **B** | la réverb du son ou de la note choisi |
 | **REC** à l'arrêt (batterie), puis un pad | enregistre un son au micro sur ce pad |
+| **REC** à l'arrêt (voix) | enregistre la voix (6 secondes au plus) |
+| **OK** (voix) | passe de DÉCOUPE à MÉLODIE et inversement |
 | Flèches **HAUT** / **BAS** | choisissent le son sans le jouer |
 
 Quand on tourne un bouton, sa valeur s'affiche en bas de l'écran (par exemple « ECHO 4 »).
@@ -84,6 +101,8 @@ Quand on tourne un bouton, sa valeur s'affiche en bas de l'écran (par exemple �
 Ouvrir la page **[EasyDAW, essai dans le navigateur](https://claude.ai/artifact/RAX5nya9hnfhyRMYGeGB7P)** (dans
 Chrome, Edge ou Safari), cliquer **Démarrer**, puis **PLAY**. C'est le vrai programme de l'app qui tourne dans la
 page, avec le son, l'écran et les lumières. Au clavier : A Z E R Q S D F pour les pads, Espace pour PLAY/STOP, Tab pour changer de piste, Entrée pour REC.
+Le micro ne marche pas dans la page (seulement sur la machine). La musique est gardée dans le navigateur : on la
+retrouve en revenant.
 
 L'émulateur officiel d'Enaga (la page [Apps](https://seawaffle.github.io/enaga/apps/), bouton « Try it out in the
 browser ») ne montre que les apps publiées : il faudrait rendre ce dépôt public et faire une « release ». Ce n'est
@@ -150,5 +169,6 @@ python3 -B enaga-sdk-v0.6.0/tools/build_app.py app     # écrit app/build/APP.EN
 - `.github/workflows/build.yml` : tests et compilation à chaque modification. `release.yml` : publication sur la
   page Apps d'Enaga quand on crée un tag `v…` (dépôt public seulement).
 - `web/index.html` : la page d'essai dans le navigateur. Elle charge l'app compilée en WebAssembly par
-  `tools/web.py` du dépôt d'Enaga (avec Emscripten), et `engine.mjs` / `worklet.mjs` de `website/static/try` d'Enaga.
+  `tools/web.py` du dépôt d'Enaga (avec Emscripten), et `engine.mjs` de `website/static/try` d'Enaga.
+  `web/worklet.mjs` est celui d'Enaga, avec en plus l'envoi de la musique à la page pour la garder.
 - [STRATA](https://github.com/Devko/STRATA) (MIT) sert d'inspiration pour la suite.

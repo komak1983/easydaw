@@ -1458,6 +1458,9 @@ public:
             }
             last_clear_ = now_ + 1;
             break;
+        case ENAGA_KEY_OK:                     // on a bar not played yet: it plays from now; on the last: it goes
+            if (mode_ == kPlaying) toggle_page();
+            break;
         case ENAGA_KEY_SELECT_LEFT:            // the buttons under the screen: the bar (a page each)
             turn_page(-1);
             break;
@@ -1726,7 +1729,12 @@ public:
         } else {
             const char *name = row_name(chosen_row);
             const uint8_t grey = now_ < flash_until_[track_][chosen_row] ? 15 : 11;
-            if (track_ == kVoice3 && groove_.loop_length(chosen_row) <= 1) {
+            if (page() >= track_bars()) {                  // a bar not played yet: how to have it
+                char hint[22] = "MESURE 1 PAS JOUEE";
+                hint[7] = char('1' + page());
+                canvas.text(2, 106, hint, 15);
+                canvas.text(2, 116, "OK: LA JOUER", 15);
+            } else if (track_ == kVoice3 && groove_.loop_length(chosen_row) <= 1) {
                 canvas.text(2, 106, "VIDE: TIENS LE PAD", 15);   // how to fill it
                 canvas.text(2, 116, "ET PARLE", 15);
             } else if (track_ != kVoice3 && is_voice(track_) && groove_.voice_length(voice_slot(track_)) == 0) {
@@ -2340,6 +2348,37 @@ private:
         const int pages = max_pages();
         page_[track_] = (page() + by + pages) % pages;
         show_value("MESURE", page_[track_] + 1, false);
+    }
+    // OK on the base screen: the bar shown, on or off. A bar past the track's end: the track goes as far (each
+    // drum, each row), the new bars as the track was heard (a copy), playing at once; the last bar: taken away.
+    void toggle_page() {
+        const int shown = page(), bars = track_bars();
+        char what[22] = "MESURE 1: ";
+        what[7] = char('1' + shown);
+        if (shown >= bars) {
+            for (int r = 0; r < kRows; r++) {
+                if (track_ != kDrums && r != selected_[track_]) continue;   // one length for the others
+                const int per_bar = groove_.steps_per_bar(track_, r);
+                if (groove_.length(track_, r) < per_bar) continue;          // a short loop (FUNC + STEP): as it is
+                if (row_bars(r) <= shown) extend_to(r, shown * per_bar);
+            }
+            const char *on = "JOUE";
+            for (int i = 0; on[i]; i++) what[10 + i] = on[i], what[11 + i] = 0;
+        } else if (shown > 0 && shown == bars - 1) {
+            for (int r = 0; r < kRows; r++) {
+                if (track_ != kDrums && r != selected_[track_]) continue;
+                const int per_bar = groove_.steps_per_bar(track_, r);
+                if (row_bars(r) <= shown) continue;
+                if (track_ == kDrums) groove_.set_length(track_, r, shown * per_bar);
+                else groove_.set_length(track_, shown * per_bar);
+            }
+            const char *off = "ENLEVEE";
+            for (int i = 0; off[i]; i++) what[10 + i] = off[i], what[11 + i] = 0;
+        } else {
+            show_text(shown == 0 ? "MESURE 1: TOUJOURS" : "OK: LA DERNIERE");
+            return;
+        }
+        show_text(what);
     }
     // A step put past the track's end (on an empty page): the track as many bars long as that, its notes going on
     // in the new bars as they were heard (the grey ones on the screen).

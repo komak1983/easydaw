@@ -81,7 +81,7 @@ const rows = [
   ["2 touches sous l'écran", [["mesure 1 à 4 ; dans un menu : page","d"]], [["libre","f"]], [["libre","f"]]],
   ["Flèches ◀ ▶", [["piste d'avant / d'après","d"],["crayon SON : instrument ; crayon EFFETS : rien","d"]], [], [["libre","f"]]],
   ["Flèches ▲ ▼", [["son choisi (ligne)","d"],["crayon EFFETS : choisir un effet ; SON : instrument","d"]], [], [["pas par mesure (triolets…)","d"]]],
-  ["OK", [["écran de base : libre","f"],["voix : enregistrer ; morceaux : ouvrir","d"]], [["libre","f"]], [["refaire ; morceaux : copier ici","d"]]],
+  ["OK", [["écran de base : jouer la mesure affichée (ou enlever la dernière)","d"],["voix : enregistrer ; morceaux : ouvrir","d"]], [["libre","f"]], [["refaire ; morceaux : copier ici","d"]]],
   ["CLR", [["efface les notes du son ; 2 fois : de la piste","d"],["crayon EFFETS : efface l'automation de l'effet choisi","d"],["+ pad LOOPER : vide la boucle","d"]], [["libre","f"]], [["annuler","d"]]],
   ["VALUE", [["tempo","d"]], [["appui : libre","f"]], [["swing","d"]]],
   ["STEP 1 à 16", [["poser / ôter une note ; morceaux : choisir","d"]], [["tenu + bouton : réglage de ce pas seul ; + CLR : l'effacer","d"]], [["longueur de la piste (n pas)","d"]]],
@@ -98,7 +98,7 @@ const knobs = [
   ["F7 MORCEAU", ["TEMPO","SWING","VOLUME","ECHO (temps)"], "libre", "d"],
   ["F7 GAMME", ["GAMME","NOTE","",""], "libre", "d"],
 ];
-const free = ["FUNC + PLAY","STOP long","FUNC + STOP","PLAY long","FUNC + F3","FUNC + F4","FUNC + F7","F8 long","FUNC + F8","FUNC + ◀ ▶","OK sur l'écran de base","OK long","CLR long","VALUE appuyé","FUNC + octave","Touches sous l'écran : appui long","Pads TRK 6-7 vides (pas de 8e piste)"];
+const free = ["FUNC + PLAY","STOP long","FUNC + STOP","PLAY long","FUNC + F3","FUNC + F4","FUNC + F7","F8 long","FUNC + F8","FUNC + ◀ ▶","OK long","CLR long","VALUE appuyé","FUNC + octave","Touches sous l'écran : appui long","Pads TRK 6-7 vides (pas de 8e piste)"];
 const todo = ["Notes fantômes façon STRATA (option)"];
 
 const tag = ([t,s]) => `<span class="t ${s}">${t}</span>`;

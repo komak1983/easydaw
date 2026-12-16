@@ -113,6 +113,7 @@ Toutes les touches d'un coup d'œil : en vert ce qui marche déjà, en orange ce
 | Les **8 pads du bas** | jouent les sons ou les notes, et choisissent celui qu'on modifie. Sur la nappe et le piano, un pad tenu fait durer la note |
 | Flèches **▲** / **▼** | choisissent le son ou la note sans le jouer |
 | **STEP 1** à **16** | ajoutent ou enlèvent le son (ou la note) choisi sur ce pas |
+| **OK** (écran de base) | sur une mesure pas encore jouée (l'écran dit « MESURE 2 PAS JOUEE, OK: LA JOUER ») : **elle est jouée tout de suite**, en copie de ce qu'on entendait, pour toute la piste (tous les sons de batterie). On y pose des notes avec STEP, et REC enregistre dedans quand la lecture y passe. Sur la dernière mesure (2, 3 ou 4) : OK l'enlève |
 | **STEP tenu** + un bouton | **règle ce pas seulement** (comme un mouvement enregistré, mais posé à la main) : à l'arrêt ou en lecture, avec ou sans note, sur l'écran de base (A-D : le MIX, FUNC + A-D : les effets) comme sur le crayon. Un petit trait sous le pas le montre. **CLR** pendant qu'on tient le pas efface ses réglages. Taper un pas sans tourner de bouton pose ou ôte la note, comme avant (au lâcher) |
 | **PLAY** / **STOP** | lancent et arrêtent la musique |
 | **FUNC + CLR** / **FUNC + OK** | **annuler** / **refaire** (les 12 derniers changements ; un passage d'enregistrement compte pour un) |

@@ -189,6 +189,7 @@ void Groove::save_to(Song &song, int tempo) const {
     for (int t = 0; t < kTrackCount; t++) song.instruments[t] = instrument_[t];
     song.mutes = 0;
     for (int t = 0; t < kTrackCount; t++) song.mutes = uint8_t(song.mutes | (muted_[t] ? 1u << t : 0u));
+    for (int st = 0; st < kMaxSteps; st++) song.mute_set[st] = mute_set_[st], song.mute_on[st] = mute_on_[st];
     for (int t = 0; t < kTrackCount; t++) song.octaves[t] = octave_[t];
     for (int t = 0; t < kTrackCount; t++) {
         song.track_volume[t] = track_volume_[t];
@@ -559,6 +560,7 @@ bool Groove::load_from(const Song &song, int *tempo) {
     set_echo_time(song.echo_time ? song.echo_time : kEchoTimeStart);
     for (int t = 0; t < kTrackCount; t++) set_instrument(t, song.instruments[t]);
     for (int t = 0; t < kTrackCount; t++) muted_[t] = (song.mutes >> t) & 1u;
+    for (int st = 0; st < kMaxSteps; st++) { mute_set_[st] = song.mute_set[st]; mute_on_[st] = song.mute_on[st]; }
     for (int t = 0; t < kTrackCount; t++) set_octave(t, song.octaves[t]);
     for (int t = 0; t < kTrackCount; t++) {
         set_track_volume(t, song.track_volume[t]);
@@ -727,6 +729,7 @@ void Groove::reset_track(int track) {
     eq_[0][track] = 0;
     eq_[1][track] = 0;
     for (int w = 0; w < kMixCount; w++) clear_mix_movements(track, w);
+    clear_mute_movements(track);
 }
 
 void Groove::set_step(int track, int row, int step, bool on) {
@@ -1274,6 +1277,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
         right[i] += x;
     }
     click_from_ = 0;
+    limiter_.process(left, right, frames);   // last: never clips
 }
 
 bool Groove::empty() const {
@@ -1364,6 +1368,16 @@ bool upgrade(const SongV15 &given, Song &song) {
     song.volume = old.volume;
     song.echo_time = old.echo_time;
     song.mutes = old.mutes;
+    return true;
+}
+
+// Version 16: the same up to its spare bytes; no ON / OFF on the steps.
+bool upgrade(const SongV16 &old, Song &song) {
+    if (old.magic != kSongMagic || old.version != 16) return false;
+    static_assert(__builtin_offsetof(SongV16, spare) == __builtin_offsetof(Song, mute_set), "v16 is v17 without the steps' ON / OFF");
+    song = Song{};
+    __builtin_memcpy(&song, &old, __builtin_offsetof(SongV16, spare));
+    song.version = kSongVersion;
     return true;
 }
 

@@ -67,8 +67,8 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
       <button data-key="17">▲ son</button>
       <button data-key="25">▼ son</button>
       <button data-key="20">? aide (F3) · tenir : morceaux</button>
-      <button data-key="27">⌂ sons (F4) · tenir : toutes les pistes</button>
-      <button data-key="21">⚙ morceau (F7)</button>
+      <button data-key="27">⌂ tout le morceau (F4) · tenir : sons</button>
+      <button data-key="21">⚙ morceau (F7) · tenir : on / off</button>
       <button data-key="28">✎ réglages de la piste (F8)</button>
       <button data-fkey="30">↶ annuler (FUNC + CLR)</button>
       <button data-fkey="23">↷ refaire (FUNC + OK)</button>
@@ -87,6 +87,7 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
       <button data-fkey="26">micro (REC tenu)</button>
       <button data-key="2">⇄ envers, sur une voix (bouton C appuyé)</button>
             <button id="trackmode" type="button">réglages d'une piste : puis tape une piste (TRK tenu)</button>
+      <button id="mutemode" type="button">on / off d'une piste : puis tape une piste (F7 tenu + TRK)</button>
       <button id="lenmode" type="button">longueur : puis tape le pas de la fin, 1 à 16 (FUNC + PAS)</button>
       <p id="msg" aria-live="polite"></p>
     </div>
@@ -103,9 +104,10 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
     <li><kbd>1</kbd> à <kbd>7</kbd> : choisir la piste</li>
     <li><b>Pour revenir à l'écran de base</b> : rappuie sur la touche qui a ouvert le menu.</li>
     <li><b>Écran de base</b> : les boutons A à D règlent le MIX de la piste (VOLUME, PAN, GRAVE, AIGU) ; avec FUNC, HAUTEUR, ECHO, DUREE, FILTRE. Les deux boutons sous l'écran (◀ ▶ mesure) changent de mesure.</li>
-    <li><b>✎ réglages de la piste</b> (F8, ou un pad TRK tenu) : page EFFETS (A HAUTEUR, B ECHO, C DUREE, D FILTRE ; avec FUNC FORCE, REVERB, effet 1, effet 2) et page SON (les réglages du son, ▲ ▼ l'instrument) ; les boutons sous l'écran changent de page.</li>
+    <li><b>✎ réglages de la piste</b> (F8, ou un pad TRK tenu) : page EFFETS (A HAUTEUR, B ECHO, C DUREE, D FILTRE ; avec FUNC FORCE, REVERB, effet 1, effet 2 ; sur la batterie, ça règle toute la batterie, ou seulement le son dont on tient le pad ; ▲ ▼ choisit un effet, CLR efface son automation, marquée par une petite courbe) et page SON (les réglages du son, les flèches changent l'instrument) ; les boutons sous l'écran changent de page.</li>
     <li><b>⚙ morceau</b> (F7) : EFFETS (sur toute la musique), MORCEAU (tempo, swing, volume, écho), GAMME ; les boutons sous l'écran changent de page.</li>
-    <li><b>⌂</b> (F4) : les sons enregistrés ; <b>tenu</b> : TOUTES LES PISTES, où un pad TRK met la piste en <b>muet</b>, et tenu en <b>solo</b> ; ▲ ▼ choisit la piste, ◀ ▶ son instrument.</li>
+    <li><b>⌂</b> (F4) : TOUT LE MORCEAU (les 7 pistes ; ▲ ▼ choisit la piste, ◀ ▶ son instrument) ; <b>tenu</b> : les sons enregistrés.</li>
+    <li><b>On / off</b> : garder <b>⚙</b> (F7) appuyé et toucher un pad TRK éteint ou rallume sa piste ; tenir le pad TRK la met en <b>solo</b> (sur la machine). Une piste éteinte a son pad TRK presque noir, et un pointillé sous le nom en haut de l'écran dit qu'une autre piste est éteinte ou en solo.</li>
     <li><b>?</b> (F3) : l'aide de l'écran affiché ; <b>tenu</b> : les MORCEAUX (REC y fait un export WAV, sur la machine). FUNC tapé seul montre ce que FUNC change.</li>
     <li><b>LOOPER</b> (TRK 7) : 8 boucles, une par pad du bas. Sur la machine, tenir un pad vide l'enregistre, le lâcher la fait tourner (pendant la lecture, sur le temps suivant) ; le toucher l'arrête ou la relance ; CLR + pad la vide. Ici, sans micro, les pads restent vides.</li>
     <li><b>envers</b> (bouton C appuyé, sur SPLIT, KEY ou LOOPER) : le son joué à l'envers, oui ou non ; enregistrable avec REC.</li>
@@ -229,6 +231,7 @@ document.querySelectorAll("[data-turn]").forEach((el) => el.addEventListener("cl
 // FUNC (F1) held while a knob turns: the swing (VALUE), the reverb (B).
 document.querySelectorAll("[data-fkey]").forEach((el) => el.addEventListener("click", () => funcKey(+el.dataset.fkey)));
 $("trackmode").addEventListener("click", () => { trackMode = !trackMode; $("trackmode").classList.toggle("on", trackMode); });
+$("mutemode").addEventListener("click", () => { muteMode = !muteMode; $("mutemode").classList.toggle("on", muteMode); });
 $("lenmode").addEventListener("click", () => { lenMode = !lenMode; $("lenmode").classList.toggle("on", lenMode); });
 document.querySelectorAll("[data-func]").forEach((el) => el.addEventListener("click", () => {
   send("key", 19, true); send("turn", +el.dataset.func, +el.dataset.by); send("key", 19, false);

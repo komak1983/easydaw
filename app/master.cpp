@@ -9,6 +9,23 @@ namespace {
 constexpr float kRate = float(ENAGA_SAMPLE_RATE);
 }
 
+uint32_t MasterFx::piece(float sixteenth, int size) {
+    return uint32_t(enaga::dsp::clamp(sixteenth * 2.0f / float(1 << size), 480.0f, float(kMemory / 2)));
+}
+
+// The last stage: never above kCeiling. A loud peak turns the sound down at once, which comes back up over about a
+// quarter of a second. Below the ceiling, the sound is untouched.
+void Limiter::process(float *left, float *right, uint32_t frames) {
+    for (uint32_t i = 0; i < frames; i++) {
+        const float l = left[i], r = right[i];
+        const float peak = (l < 0.0f ? -l : l) > (r < 0.0f ? -r : r) ? (l < 0.0f ? -l : l) : (r < 0.0f ? -r : r);
+        const float want = peak > kCeiling ? kCeiling / peak : 1.0f;
+        gain_ = want < gain_ ? want : gain_ + (want - gain_) * kRelease;
+        left[i] = l * gain_;
+        right[i] = r * gain_;
+    }
+}
+
 bool MasterFx::init() {
     memory_l_ = new float[kMemory];
     memory_r_ = new float[kMemory];
@@ -21,33 +38,50 @@ void MasterFx::process(float *left, float *right, uint32_t frames, int filter, i
                        float sixteenth) {
     using namespace enaga::dsp;
     // BEGAIE: the mix goes on being kept; when it starts (or its size changes), the last piece is repeated: an
-    // eighth note (1-3), a 16th (4-6), a 32nd (7-9), a 64th (10).
+    // eighth note (1-3), a 16th (4-6), a 32nd (7-9), a 64th (10). Every change is faded (2 ms), so it never clicks:
+    // in and out of it, from one size to the next (the old piece fades out, then the new one in), at the piece's
+    // ends. A repeated piece is a little softer, as it piles up loud bits.
     if (memory_l_) {
+        constexpr uint32_t edge = 96;
         if (stutter > 0) {
             const int size = (stutter - 1) / 3;
-            const uint32_t length = uint32_t(clamp(sixteenth * 2.0f / float(1 << size), 240.0f, float(kMemory / 2)));
-            if (stutter_was_ == 0 || (stutter_was_ - 1) / 3 != size) {
-                loop_length_ = length;
-                loop_start_ = (write_ + kMemory - length) % kMemory;
+            if (stutter_was_ == 0 || loop_length_ == 0) {          // starts: this piece
+                loop_size_ = size;
+                loop_length_ = piece(sixteenth, size);
+                loop_start_ = (write_ + kMemory - loop_length_) % kMemory;
                 loop_at_ = 0;
+                swap_left_ = 0;
+            } else if (size != loop_size_ && swap_left_ == 0) {
+                swap_left_ = edge;                                  // the old piece fades out first
+                swap_size_ = size;
             }
         }
         stutter_was_ = stutter;
+        const float target = stutter > 0 ? 1.0f : 0.0f, step = 1.0f / float(edge);
         for (uint32_t i = 0; i < frames; i++) {
             memory_l_[write_] = left[i];
             memory_r_[write_] = right[i];
             write_ = (write_ + 1) % kMemory;
-            if (stutter > 0 && loop_length_ > 0) {
-                const uint32_t at = (loop_start_ + loop_at_) % kMemory;
-                // 2 ms fades at the loop's ends, so it doesn't click
-                const uint32_t edge = 96, left_to_go = loop_length_ - loop_at_;
-                float g = 1.0f;
-                if (loop_at_ < edge) g = float(loop_at_) / float(edge);
-                if (left_to_go < edge) g = float(left_to_go) / float(edge);
-                left[i] = memory_l_[at] * g;
-                right[i] = memory_r_[at] * g;
-                loop_at_ = (loop_at_ + 1) % loop_length_;
+            wet_ = wet_ < target ? (wet_ + step > target ? target : wet_ + step) : (wet_ - step < target ? target : wet_ - step);
+            if (wet_ <= 0.0f) { if (stutter == 0) loop_length_ = 0; continue; }
+            if (loop_length_ == 0) continue;
+            const uint32_t at = (loop_start_ + loop_at_) % kMemory;
+            const uint32_t left_to_go = loop_length_ - loop_at_;
+            float g = 0.85f;
+            if (loop_at_ < edge) g *= float(loop_at_) / float(edge);
+            if (left_to_go < edge) g *= float(left_to_go) / float(edge);
+            if (swap_left_ > 0) {
+                g *= float(swap_left_) / float(edge);
+                if (--swap_left_ == 0) {                            // faded out: the new piece, from now
+                    loop_size_ = swap_size_;
+                    loop_length_ = piece(sixteenth, loop_size_);
+                    loop_start_ = (write_ + kMemory - loop_length_) % kMemory;
+                    loop_at_ = 0;
+                }
             }
+            left[i] = left[i] * (1.0f - wet_) + memory_l_[at] * g * wet_;
+            right[i] = right[i] * (1.0f - wet_) + memory_r_[at] * g * wet_;
+            loop_at_ = (loop_at_ + 1) % loop_length_;
         }
     }
     // TRITURE: driven, fewer samples (held), fewer steps.

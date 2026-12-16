@@ -158,7 +158,31 @@ struct Song {
     int8_t octaves[kTrackCount];                   // each track's octave (the black buttons), 0 as made
     int8_t track_eq[2][kTrackCount];               // GRAVE and AIGU (dB), 0 flat
     int8_t eq_movements[2][kTrackCount][kMaxSteps];
+    uint8_t mute_set[kMaxSteps], mute_on[kMaxSteps];   // ON / OFF recorded on the song's steps: a bit per track
     uint8_t spare[48];                             // zeros: room for what comes next without a new version
+};
+// Version 16: no ON / OFF on the steps (all else as now).
+struct SongV16 {
+    uint32_t magic, version;
+    uint16_t rows[kTrackCount][kRows][kBars];
+    int8_t params[kTrackCount][kRows][kParamCount];
+    int8_t movements[kTrackCount][kRows][kParamCount][kMaxSteps];
+    uint8_t swing, tempo, voice_mode;
+    uint8_t lengths[kTrackCount][kRows];
+    uint8_t steps_per_bar[kTrackCount][kRows];
+    uint8_t voice_modes[kVoiceTracks - 1];
+    int8_t sounds[kTrackCount][kSoundSettings];
+    int8_t master[kMasterCount];
+    int8_t master_movements[kMasterCount][kMaxSteps];
+    uint8_t volume, echo_time;
+    uint8_t instruments[kTrackCount];
+    uint8_t mutes;
+    int8_t track_volume[kTrackCount], track_pan[kTrackCount];
+    int8_t volume_movements[kTrackCount][kMaxSteps], pan_movements[kTrackCount][kMaxSteps];
+    int8_t octaves[kTrackCount];
+    int8_t track_eq[2][kTrackCount];
+    int8_t eq_movements[2][kTrackCount][kMaxSteps];
+    uint8_t spare[48];
 };
 // Version 14 and 15: no GRAVE or AIGU (15: the same as 14, its amounts 0 to 32).
 struct SongV15 {
@@ -183,7 +207,7 @@ struct SongV15 {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 16;   // 15: amounts 0-32; 16: GRAVE and AIGU
+constexpr uint32_t kSongVersion = 17;   // 15: amounts 0-32; 16: GRAVE and AIGU; 17: ON / OFF on the steps
 // Each track's VOLUME (0-10, 8 as made) and PAN (-5 left to 5 right), on the song's steps as the global effects.
 constexpr int kTrackVolumeStart = 8, kTrackVolumeMax = 10, kPanMax = 5;
 // The base screen's knobs: VOLUME, PAN, GRAVE and AIGU (decibels of a low and a high shelf).
@@ -358,6 +382,7 @@ bool upgrade(const SongV13 &old, Song &song);
 // An empty Song: no notes, every setting at its start, 100 BPM.
 void blank(Song &song, bool v14 = false);   // v14: its settings as they started before 15 (to upgrade)
 bool upgrade(const SongV15 &old, Song &song);   // a version 14 or 15 song
+bool upgrade(const SongV16 &old, Song &song);
 
 class Groove {
 public:
@@ -463,13 +488,34 @@ public:
     bool empty() const;
     void set_metronome(bool on) { metronome_ = on; }
     void set_octave(int track, int o) { octave_[track] = int8_t(o < -kOctaveMax ? -kOctaveMax : o > kOctaveMax ? kOctaveMax : o); }
-    // A track muted (FX + TRK): its steps and pads play nothing.
+    // A track muted (FX + TRK): its steps and pads play nothing. Also recorded on the song's steps (REC): there,
+    // what the step says; muted_now: as it plays now.
     bool muted(int track) const { return muted_[track]; }
     void set_muted(int track, bool on) { if (track >= 0 && track < kTrackCount) muted_[track] = on; }
+    bool muted_now(int track) const {
+        const int head = master_head_;
+        if (head >= 0 && head < kMaxSteps && (mute_set_[head] >> track) & 1u) return (mute_on_[head] >> track) & 1u;
+        return muted_[track];
+    }
+    void record_mute(int track, int step, bool on) {
+        if (step < 0 || step >= kMaxSteps) return;
+        mute_set_[step] = uint8_t(mute_set_[step] | (1u << track));
+        mute_on_[step] = uint8_t(on ? mute_on_[step] | (1u << track) : mute_on_[step] & ~(1u << track));
+    }
+    bool has_mute_movements(int track) const {
+        for (int s = 0; s < kMaxSteps; s++) if ((mute_set_[s] >> track) & 1u) return true;
+        return false;
+    }
+    void clear_mute_movements(int track) {
+        for (int s = 0; s < kMaxSteps; s++) {
+            mute_set_[s] = uint8_t(mute_set_[s] & ~(1u << track));
+            mute_on_[s] = uint8_t(mute_on_[s] & ~(1u << track));
+        }
+    }
     // SOLO: only that track heard (-1: none). Not kept with the song.
     int solo() const { return solo_; }
     void set_solo(int track) { solo_ = track >= 0 && track < kTrackCount ? int8_t(track) : int8_t(-1); }
-    bool silent(int track) const { return muted_[track] || (solo_ >= 0 && solo_ != track); }   // muted or not the solo
+    bool silent(int track) const { return muted_now(track) || (solo_ >= 0 && solo_ != track); }   // muted or not the solo
     void set_instrument(int track, int i);
     int echo_time() const { return echo_time_; }
     void set_echo_time(int v) { echo_time_ = uint8_t(v < 1 ? 1 : v > 12 ? 12 : v); }
@@ -643,6 +689,7 @@ private:
     float click_phase_ = 0.0f, click_step_ = 0.0f;
     int pitch(int track, int row, int step) const { return value(track, row, kPitch, step) + 12 * octave_[track]; }
     volatile bool muted_[kTrackCount] = {};
+    volatile uint8_t mute_set_[kMaxSteps] = {}, mute_on_[kMaxSteps] = {};
     volatile int8_t solo_ = -1;
     SliceVoice voices_[kVoiceTracks][kVoicePolyphony];
     int voice_row_[kVoiceTracks] = {};                // each voice's row played last, for its sends
@@ -655,6 +702,7 @@ private:
     float send_l_[ENAGA_BLOCK_FRAMES] = {}, send_r_[ENAGA_BLOCK_FRAMES] = {};
     enaga::dsp::Reverb reverb_fx_;
     MasterFx master_fx_;
+    Limiter limiter_;
     Blur blur_fx_;                                    // FLOU, the voices'
     float blur_l_[ENAGA_BLOCK_FRAMES] = {}, blur_r_[ENAGA_BLOCK_FRAMES] = {};
     volatile int8_t sound_[kTrackCount][kSoundSettings] = {};   // set in the constructor

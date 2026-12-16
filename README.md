@@ -18,7 +18,7 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
 - **16 morceaux** gardés sur la carte SD, chacun avec ses propres sons enregistrés. Annuler / refaire.
 - De **petites images** à l'écran pour s'y retrouver sans savoir lire.
 
-| La batterie qui joue | Toutes les pistes (maison tenue) | Les réglages d'une piste (F8) | Les effets du morceau (F7) |
+| La batterie qui joue | Tout le morceau (maison) | Les réglages d'une piste (F8) | Les effets du morceau (F7) |
 |---|---|---|---|
 | ![La grille de la batterie, la tête de lecture et le nom du son joué](docs/img/ecran-batterie.png) | ![Les 7 pistes l'une sous l'autre, avec leurs images et leurs pas](docs/img/ecran-home.png) | ![Les 4 réglages de son et les 4 kits de la batterie](docs/img/ecran-piste.png) | ![Les quatre effets FILTRE, TRITURE, BEGAIE, DUB](docs/img/ecran-effets.png) |
 
@@ -41,16 +41,23 @@ En haut, à côté du tempo, une petite image dit quelle piste est choisie : un 
 (basse), un nuage (nappe), un clavier (piano), et une image par voix : des ciseaux (SPLIT), un micro sur un clavier (KEY), une flèche qui tourne (LOOPER). On les retrouve dans la vue d'ensemble (HOME),
 avec le numéro du pad TRK, et les pages de réglages (F7) ont chacune la sienne.
 
-**Muet et solo** : maison (F4) tenue ouvre TOUTES LES PISTES ; là, **un pad TRK** met cette piste en muet (encore :
-on l'entend), **tenu** en solo. L'en-tête montre MUET ou SOLO partout. Le muet est gardé avec le morceau. (FX tenu
-+ un pad TRK met aussi en muet.)
+**On / off et solo**, à un seul endroit : **garder F7 (FX) appuyé** montre les 7 pistes ; **toucher un pad TRK**
+éteint sa piste (encore : on l'entend), **le tenir** la met en **solo** (le tenir encore : plus de solo). **En REC
+pendant la lecture, les ON / OFF s'enregistrent** sur les pas du morceau (de ce pas jusqu'au prochain appui, ou
+jusqu'au tour suivant) : on peut jouer les coupures en live. Hors REC, toucher le pad efface les ON / OFF
+enregistrés de la piste. Le solo, lui, ne s'enregistre pas et n'est pas gardé : il sert à écouter une piste seule. Partout,
+l'en-tête dit MUET ou SOLO pour la piste choisie, **un pointillé sous son nom** dit qu'une autre piste est éteinte
+ou en solo, et le pad TRK d'une piste éteinte est presque noir. Le muet est gardé avec le morceau. Ailleurs, un pad
+TRK ne fait que choisir la piste (tenu : ses réglages).
+
+**La touche du menu ouvert est allumée** (F3, maison, F7, F8 ; FUNC aussi quand on le tient).
 
 **F8 (le crayon)**, ou **un pad TRK tenu**, ouvre **les réglages de la piste**, en deux pages (les boutons sous
 l'écran) : **EFFETS** (les 8 effets) et **SON** (les 4 réglages de son, boutons **A B C D**, appuyer : comme au
-début ; en bas, ses instruments : **▲ ▼ en choisissent un**, et on l'entend tout de suite ; les 8 pads du bas
+début ; en bas, ses instruments : **les flèches en choisissent un**, et on l'entend tout de suite ; les 8 pads du bas
 jouent toujours les notes). Pour SPLIT et KEY : **OK** enregistre, et le son est dessiné (SPLIT : où il est coupé ;
-KEY : un trait montre DEBUT). Pour LOOPER : les 8 boucles, pleines ou vides. **CLR deux fois** efface les notes,
-comme sur l'écran de base ; les réglages restent. Pour effacer un son enregistré : maison (F4), ou CLR + pad sur
+KEY : un trait montre DEBUT). Pour LOOPER : les 8 boucles, pleines ou vides. Sur SON, **CLR deux fois** efface les
+notes, comme sur l'écran de base ; les réglages restent. Pour effacer un son enregistré : maison (F4), ou CLR + pad sur
 LOOPER. **FORCE** (FUNC + A sur EFFETS), c'est la force de chaque note, comme taper plus ou moins fort (les pads
 sont sensibles : une caresse joue très doucement) ; **VOLUME** (A sur l'écran de base), c'est le bouton de toute la
 piste, comme sur une table de mixage.
@@ -98,12 +105,13 @@ Toutes les touches d'un coup d'œil : en vert ce qui marche déjà, en orange ce
 | **FUNC + CLR** / **FUNC + OK** | **annuler** / **refaire** (les 12 derniers changements ; un passage d'enregistrement compte pour un) |
 | **REC tenu** | enregistre un son au micro (batterie : sur un pad ; SPLIT, KEY : la voix de la piste) |
 | **REC** | allume l'enregistrement (à l'arrêt, il attend PLAY) : ce qu'on joue sur les pads s'inscrit sur les pas, avec **la force de frappe** (elle devient le réglage FORCE de ce pas, sur toutes les pistes) et la **durée** des notes tenues (basse, nappe, piano), et les boutons tournés s'enregistrent (voir plus bas) |
-| **F4** (la maison) | les **SONS** enregistrés du morceau |
-| **F4 tenu** | **TOUTES LES PISTES** : les 7 pistes l'une sous l'autre, avec leurs notes. Ici, un pad **TRK** met la piste en **muet** (encore : on l'entend), **tenu** en **solo** ; ▲ ▼ choisit la piste, ◀ ▶ son instrument. Partout ailleurs un pad TRK choisit seulement la piste |
+| **F4** (la maison) | **TOUT LE MORCEAU** : les 7 pistes l'une sous l'autre, avec leurs notes (éteintes barrées, solo encadré) ; ▲ ▼ choisit la piste, ◀ ▶ son instrument |
+| **F4 tenu** | les **SONS** enregistrés du morceau |
+| **F7 tenu** + pad **TRK** | **on / off** de la piste ; pad TRK **tenu** : **solo** |
 | **F3** (le petit menu) | l'**AIDE** de l'écran affiché ; **FUNC tapé seul** montre ce que FUNC change |
 | **F3 tenu** | les **MORCEAUX** (voir plus bas) |
 | **F7** (FX) / **F8** (crayon) | les réglages du **morceau** / de la **piste** (voir plus bas) |
-| **Revenir à l'écran de base** | rappuyer sur la touche qui a ouvert le menu (OK marche aussi sur TOUTES LES PISTES) |
+| **Revenir à l'écran de base** | rappuyer sur la touche qui a ouvert le menu (OK marche aussi sur TOUT LE MORCEAU) |
 | **CLR** | efface les pas du son ou de la note choisi ; avec REC allumé, efface ses mouvements |
 | **CLR** deux fois vite | remet toute la piste à neuf, comme au départ (pas, réglages, mouvements, longueurs, pas par mesure). Les autres pistes et les sons enregistrés ne bougent pas |
 | Gros bouton **VALUE** | le tempo, de 60 à 180 |
@@ -119,9 +127,13 @@ sans ouvrir de menu.
 ### Les 8 réglages de chaque piste (F8, le crayon)
 
 **F8** (ou un pad TRK tenu) ouvre les réglages de la piste, en deux pages : **EFFETS** et **SON** (les deux boutons
-sous l'écran passent de l'une à l'autre). Sur EFFETS, ils s'appliquent au son de batterie choisi (chaque son a les
-siens), ou à toute la piste pour la basse, la nappe, le piano et chaque voix. Quand on tourne un bouton, sa valeur
-s'affiche en bas de l'écran (par exemple « ECHO 12 »).
+sous l'écran passent de l'une à l'autre). Sur EFFETS, ils s'appliquent à **toute la piste** : sur la batterie, à
+tous ses sons ensemble (en bas : TOUTE LA BATTERIE). Pour régler **un seul son de batterie**, on **tient son pad**
+en tournant le bouton (en bas : SEUL et son nom). Les valeurs affichées suivent la musique : pendant la lecture, on
+voit la valeur jouée à ce pas (mouvements enregistrés compris), en REC aussi. Une **petite courbe** devant la valeur
+dit que ce réglage a des mouvements enregistrés (une automation). **▲ ▼** choisissent une ligne (tourner un bouton
+la choisit aussi), **CLR** efface les mouvements de cette ligne. **◀ ▶** ne font rien sur EFFETS (on ne se perd
+pas) ; sur SON, les quatre flèches changent l'instrument.
 
 | Bouton (page EFFETS) | Seul | Avec **FUNC** (F1 maintenu) |
 |---|---|---|
@@ -199,7 +211,7 @@ versions d'avant : rien n'est perdu. En rallumant, on retrouve le dernier morcea
 
 ### Les réglages (F7)
 
-**F7** (FX) ouvre les réglages de tout le morceau, en trois pages, EFFETS d'abord ; **les deux boutons sous l'écran** passent de l'une à l'autre, F7 revient à l'écran de base. Les boutons **A B C D** règlent
+**F7** (FX), **appui court**, ouvre les réglages de tout le morceau : l'en-tête dit **GLOBAL**. Trois pages, EFFETS d'abord ; **les deux boutons sous l'écran** passent de l'une à l'autre, F7 revient à l'écran de base. **Toucher un pad TRK** passe aux réglages de cette piste (son nom en haut) ; **retoucher le même pad TRK** revient à GLOBAL. On va ainsi du morceau à une piste et retour sans repasser par F7 ou F8 ; la touche allumée dit où on est. **F7 tenu** montre ON / OFF, seulement tant qu'on le tient (le lâcher revient où on était). Le son ne sature jamais : un limiteur garde la sortie juste sous le maximum, même avec BEGAIE, TRITURE, DUB à fond et toutes les pistes, et BEGAIE entre, sort et change de taille en fondu, sans clic. Les boutons **A B C D** règlent
 les 4 lignes de la page ; **appuyer** sur un bouton remet sa ligne comme au début.
 
 | Page | A | B | C | D |
@@ -229,9 +241,9 @@ font que façonner un effet de la piste sont en gris tant que cet effet est à 0
 | KEY | DEBUT (où la note commence dans le son) | BOUCLE (0 : non ; sinon, tant que la note tient, elle balaie la fin du son, en douceur) | TAILLE (des grains) | HAUTEUR (combien le NUAGE fausse) |
 | LOOPER | DEBUT (où les boucles commencent) | LONGUEUR (quelle part de la boucle tourne : 10 toute) | DOUCEUR | FONDU (le raccord de la boucle, net ou doux) |
 
-### Les sons du morceau (F4, la maison)
+### Les sons du morceau (F4 tenu, la maison)
 
-**F4** montre les 8 sons de batterie et les 3 voix du morceau : ORIGINE ou MON SON, ENREGISTRE ou VIDE. Les flèches
+**F4 tenu** montre les 8 sons de batterie et les 3 voix du morceau : ORIGINE ou MON SON, ENREGISTRE ou VIDE. Les flèches
 choisissent, **OK** fait écouter, **CLR deux fois** efface : la batterie retrouve son son d'origine, la voix est vide
 (LOOPER : ses 8 boucles).
 

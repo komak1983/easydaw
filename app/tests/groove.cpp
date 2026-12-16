@@ -719,7 +719,7 @@ int main() {
         const Buffer pad = channel(run(g, 2.0), 0);
         t.below("the pad rises slowly", rms(slice(pad, 0, 2400)), 0.5 * rms(slice(pad, 24000, 36000)));
         t.above("and holds", rms(slice(pad, 24000, 36000)), 0.02);
-        t.below("then fades after its 8 steps", rms(slice(pad, 90000, 96000)), 0.3 * rms(slice(pad, 24000, 36000)));
+        t.below("then fades after its 8 steps", rms(slice(pad, 90000, 96000)), 0.35 * rms(slice(pad, 24000, 36000)));   // (the held chord a little limited)
 
         enaga::clock::stop();
         Groove p;
@@ -1154,7 +1154,45 @@ int main() {
         bool ok = true;
         for (float x : all) ok = ok && x == x;
         t.check("everything at once: still sound, no NaN", ok);
+        t.below("everything at once: never clips (the limiter)", peak(all), Limiter::kCeiling + 1e-4);
+        for (int p : {int(kMasterFilter), int(kMasterCrush), int(kMasterStutter), int(kMasterDub)})
+            for (int v : {kMasterMin[p], kMasterMax[p], 1, 4, 7}) {   // each global effect, all the way, and changing
+                g.set_master(kMasterCrush, 0);
+                g.set_master(kMasterStutter, 0);
+                g.set_master(p, v);
+                const Buffer out = run(g, 0.4);
+                char what[64];
+                std::snprintf(what, sizeof what, "global effect %d at %d: never clips", p, v);
+                t.below(what, peak(out), Limiter::kCeiling + 1e-4);
+            }
+        g.set_master(kMasterFilter, 0);
+        g.set_master(kMasterDub, 0);
         std::printf("  everything at once: 4 s of audio in %.3f s on this PC\n", seconds);
+    }
+
+    // ON / OFF recorded on the song's steps: what the step says, else the track's own; kept with the song; a
+    // version 16 song comes back without any.
+    {
+        enaga::clock::stop();
+        Groove g;
+        g.init();
+        g.record_mute(kBass, 4, true);
+        t.check("ON / OFF on a step: recorded", g.has_mute_movements(kBass) && !g.has_mute_movements(kDrums) &&
+                                                   !g.muted_now(kBass));
+        static Song song;
+        g.save_to(song, 120);
+        Groove h;
+        h.init();
+        t.check("kept with the song", h.load_from(song, nullptr) && h.has_mute_movements(kBass));
+        h.clear_mute_movements(kBass);
+        t.check("and cleared", !h.has_mute_movements(kBass));
+        static SongV16 old;
+        __builtin_memcpy(&old, &song, sizeof old);
+        old.version = 16;
+        static Song up;
+        t.check("a version 16 song: as it was, no ON / OFF on the steps",
+                upgrade(old, up) && up.version == kSongVersion && up.tempo == 120 && h.load_from(up, nullptr) &&
+                !h.has_mute_movements(kBass));
     }
 
     // A track's VOLUME (0: silent) and PAN (all to one side), kept with the song.

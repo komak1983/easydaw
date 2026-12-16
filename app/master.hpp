@@ -17,13 +17,26 @@ private:
     float *memory_l_ = nullptr, *memory_r_ = nullptr;
     uint32_t write_ = 0;
     // BEGAIE
-    int stutter_was_ = 0;
-    uint32_t loop_start_ = 0, loop_length_ = 0, loop_at_ = 0;
+    static uint32_t piece(float sixteenth, int size);   // a piece's length, in frames
+    int stutter_was_ = 0, loop_size_ = 0, swap_size_ = 0;
+    uint32_t loop_start_ = 0, loop_length_ = 0, loop_at_ = 0, swap_left_ = 0;
+    float wet_ = 0.0f;                                  // 0 the mix as it is, 1 the piece repeated
     // FILTRE: a state-variable filter per side
     float ic1_[2] = {}, ic2_[2] = {};
     // TRITURE
     float held_[2] = {};
     int hold_count_ = 0;
+};
+
+// The very end of the mix: a peak limiter, so that nothing clips (many tracks, the effects all the way up).
+class Limiter {
+public:
+    void process(float *left, float *right, uint32_t frames);
+    static constexpr float kCeiling = 0.89f;            // about -1 dB
+
+private:
+    static constexpr float kRelease = 1.0f / 12000.0f;
+    float gain_ = 1.0f;
 };
 
 // FLOU, the voices' blur: what is sent smeared by long all-passes into a dark, washing tail, as through frosted

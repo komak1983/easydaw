@@ -17,11 +17,20 @@ float magnitude(float x) { return x < 0.0f ? -x : x; }
 }  // namespace
 
 void SliceVoice::start(const float *data, const volatile uint32_t *length, float from, float to, float ratio,
-                       float velocity, float filter, float grain, float cloud) {
+                       float velocity, float filter, float grain, float cloud, bool reverse, float robot) {
     data_ = data;
     length_ = length;
     position_ = from;
     end_ = to;
+    start_ = from;
+    reverse_ = reverse && grain <= 0.0f;
+    if (reverse_) position_ = to;
+    robot_ = enaga::dsp::clamp(robot, 0.0f, 1.0f);
+    ring_phase_ = 0.0f;
+    ring_step_ = (30.0f + 120.0f * robot_) / kRate;                 // 30 Hz (a growl) to 150 Hz (a robot)
+    hold_ = 1 + int(robot_ * 6.0f);                                 // and coarser, up to 7 samples held
+    held_for_ = 0;
+    held_ = 0.0f;
     ratio_ = ratio;
     velocity_ = velocity;
     if (filter >= 0.999f) {
@@ -43,6 +52,18 @@ void SliceVoice::start(const float *data, const volatile uint32_t *length, float
         new_grain(1);
         grain_at_[1] = 0.5f * grain_frames_;
     }
+}
+
+float SliceVoice::robotize(float s) {
+    if (robot_ <= 0.0f) return s;
+    if (held_for_ <= 0) { held_ = s; held_for_ = hold_; }
+    held_for_--;
+    const float ring = enaga::dsp::sin_turns(ring_phase_);
+    ring_phase_ += ring_step_;
+    if (ring_phase_ >= 1.0f) ring_phase_ -= 1.0f;
+    const float wet = held_ * ring * 1.6f;
+    const float mix = robot_ < 0.5f ? robot_ * 2.0f : 1.0f;
+    return s + (wet - s) * mix;
 }
 
 float SliceVoice::random() {
@@ -89,7 +110,29 @@ void SliceVoice::render_add(float *out, uint32_t frames) {
                 lp2_ += lp_g_ * (lp1_ - lp2_);
                 s = lp2_;
             }
-            out[i] += s;
+            out[i] += robotize(s);
+        }
+        age_ += frames;
+        return;
+    }
+    if (reverse_) {                        // backwards: from the end down to the start
+        const float fade = 480.0f * ratio_;
+        for (uint32_t i = 0; i < frames; i++) {
+            const float top = float(*length_) - 2.0f;
+            if (position_ <= start_ || top < 1.0f) { active_ = false; return; }
+            const float at_f = position_ < top ? position_ : top;
+            const uint32_t at = uint32_t(at_f);
+            const float t = at_f - float(at);
+            float s = data_[at] + (data_[at + 1] - data_[at]) * t;
+            if (position_ - start_ < fade) s *= (position_ - start_) / fade;
+            position_ -= ratio_;
+            s *= velocity_;
+            if (lp_g_ > 0.0f) {
+                lp1_ += lp_g_ * (s - lp1_);
+                lp2_ += lp_g_ * (lp1_ - lp2_);
+                s = lp2_;
+            }
+            out[i] += robotize(s);
         }
         age_ += frames;
         return;
@@ -110,7 +153,7 @@ void SliceVoice::render_add(float *out, uint32_t frames) {
             lp2_ += lp_g_ * (lp1_ - lp2_);
             s = lp2_;
         }
-        out[i] += s;
+        out[i] += robotize(s);
     }
     age_ += frames;
 }

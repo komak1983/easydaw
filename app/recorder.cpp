@@ -26,7 +26,8 @@ void Recorder::process(const float *in, uint32_t frames) {
         arms_heard_ = arms_;
         length_ = 0;
         quiet_ = 0;
-        state_ = kWaiting;
+        heard_ = false;
+        state_ = at_once_ && buffer_ ? kRecording : kWaiting;
     }
     const bool stop = stops_ != stops_heard_;
     stops_heard_ = stops_;
@@ -45,12 +46,14 @@ void Recorder::process(const float *in, uint32_t frames) {
                 for (uint32_t k = 0; k < kPreroll; k++) buffer_[n++] = preroll_[(preroll_at_ + k) % kPreroll];
                 length_ = n;
                 quiet_ = 0;
+                heard_ = true;
                 state_ = kRecording;
             }
         } else if (state_ == kRecording) {
             buffer_[length_] = x;
             length_ = length_ + 1;
-            quiet_ = m < kQuietLevel ? quiet_ + 1 : 0;
+            if (m > kStartLevel) heard_ = true;
+            quiet_ = m < kQuietLevel && heard_ ? quiet_ + 1 : 0;   // the quiet before the sound doesn't end it
             if (length_ >= limit_ || quiet_ >= quiet_end_) state_ = kDone;
         }
     }

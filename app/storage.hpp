@@ -29,6 +29,8 @@ constexpr int kSlots = 16;
 void set_slot(int slot);
 int slot();
 bool slot_has_song(int slot, const char *song_file);   // that song's music file is on the card
+// Deletes a song: its music file and its recorded sounds (each name, in its folder).
+void forget_slot(int slot, const char *const *names, int count);
 // The song chosen last, kept in the data folder itself (0 if none).
 void save_last_slot(int slot);
 int load_last_slot();

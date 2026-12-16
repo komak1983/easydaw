@@ -56,6 +56,18 @@ bool slot_has_song(int slot, const char *song_file) {
     return enaga::files::info(path, info) >= 0;
 }
 
+void forget_slot(int slot, const char *const *names, int count) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    for (int i = 0; i < count; i++) {
+        slot_path(slot, names[i], path, sizeof path);
+        enaga::files::remove(path);
+    }
+    for (int row = 0; row < 8; row++) {
+        slot_path(slot, SoundName(row).text, path, sizeof path);
+        enaga::files::remove(path);
+    }
+}
+
 void save_last_slot(int slot) {
     char path[ENAGA_FILE_PATH_MAX + 1];
     slot_path(0, kLastSlotFile, path, sizeof path);

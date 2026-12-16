@@ -63,6 +63,14 @@ int main() {
     t.check("stop while recording: done", r.state() == Recorder::kDone);
     t.near("with what came so far (frames)", double(r.length()), 480 + frames(0.2), 200);
 
+    // At once (a pad touched): recording from the start, the quiet before the sound kept, ending after it.
+    r.arm(kRecordMaxFrames, 24000, true);
+    feed(r, silence(64));
+    t.check("at once: records straight away", r.state() == Recorder::kRecording);
+    feed(r, in);
+    t.check("at once: stops after the sound", r.state() == Recorder::kDone);
+    t.near("at once: from the touch (frames)", double(r.length()), 64 + 24000 + 14400 + 24000, 200);
+
     // A long sound stops at the most.
     r.arm();
     feed(r, sine(200, frames(4.0), 0.5));

@@ -414,6 +414,22 @@ int main() {
         const Buffer out = channel(run(g, 0.2), 0);
         t.near("voice 3 plays its own sound", frequency(slice(out, 2400, 6000)), 330.0, 12);
 
+        // ENVERS (voice 3's FUNC + C): played from the end. A tone then a silence: the silence comes first.
+        {
+            Groove rv;
+            rv.init();
+            for (int tr = 0; tr < kTrackCount; tr++) rv.clear_track(tr);
+            const int s3 = voice_slot(kVoice3);
+            for (uint32_t i = 0; i < n; i++)
+                rv.voice_frames(s3)[i] = i < n / 4 ? float(0.5 * std::sin(2.0 * M_PI * 330.0 * i / 48000.0)) : 0.0f;
+            rv.set_voice_length(n, s3);
+            rv.set_param(kVoice3, 0, kFx1, 1);
+            rv.hit(kVoice3, 5, 127);
+            const Buffer back = channel(run(rv, 1.0), 0);
+            t.below("ENVERS: the silence first", rms(slice(back, 0, 24000)), 1e-4);
+            t.above("ENVERS: then the tone", rms(slice(back, 40000, 46000)), 0.05);
+        }
+
         Song song;
         g.save_to(song, 100);
         Groove h;
@@ -694,11 +710,11 @@ int main() {
         g.init();
         for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
         g.set_step(kDrums, kHatClosed, 0, true);
-        g.set_param(kDrums, kHatClosed, kFx2, 10);           // 4 hits in the step
+        g.set_param(kDrums, kHatClosed, kFx2, 10);           // 6 hits in the step
         run_clock(60.0f, 0);                                 // a step: 0.25 s
         const Buffer roll = channel(run(g, 0.3), 0);
         (void)roll;
-        if (!t.check("ROULE: four hits in the step", g.fired(kDrums, kHatClosed) == 4))
+        if (!t.check("ROULE: six hits in the step", g.fired(kDrums, kHatClosed) == 6))
             std::printf("  hits: %d\n", int(g.fired(kDrums, kHatClosed)));
 
         enaga::clock::stop();
@@ -712,6 +728,33 @@ int main() {
         t.check("ARPEGE: the low note at once, the high one not yet", a.fired(kPiano, 0) == 1 && a.fired(kPiano, 3) == 0);
         (void)channel(run(a, 0.1), 0);
         t.check("then the high one, a step later", a.fired(kPiano, 3) == 1);
+
+        // A single note arpeggiated: it and the two above it in the scale; a pad pressed too, its notes ending.
+        enaga::clock::stop();
+        Groove one;
+        one.init();
+        for (int tr = 0; tr < kTrackCount; tr++) one.clear_track(tr);
+        one.set_param(kPad, 0, kFx2, 10);
+        one.hit(kPad, 1, 100);
+        (void)channel(run(one, 0.5), 0);
+        t.check("ARPEGE: one note plays three", one.fired(kPad, 1) == 1 && one.fired(kPad, 3) == 1 && one.fired(kPad, 5) == 1);
+
+        // ROULE on a pad too.
+        Groove pr;
+        pr.init();
+        for (int tr = 0; tr < kTrackCount; tr++) pr.clear_track(tr);
+        pr.set_param(kDrums, kSnare, kFx2, 1);
+        pr.hit(kDrums, kSnare, 100);
+        (void)channel(run(pr, 0.5), 0);
+        t.check("ROULE: a pad hit rolls too", pr.fired(kDrums, kSnare) == 2);
+
+        // FORCE 0: silent.
+        Groove quiet;
+        quiet.init();
+        for (int tr = 0; tr < kTrackCount; tr++) quiet.clear_track(tr);
+        quiet.set_param(kDrums, kKick, kVelocity, 0);
+        quiet.hit(kDrums, kKick, 127);
+        t.below("FORCE 0 is silent", rms(channel(run(quiet, 0.2), 0)), 1e-5);
 
         enaga::clock::stop();
         Groove clean, dirty;

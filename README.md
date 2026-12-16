@@ -20,7 +20,7 @@ Les **8 pads de la rangée du bas** sont les 8 sons (ou les 8 notes) de la piste
 | **BASSE** | un synthé basse ; une note par pas ; **glide** quand une note touche la suivante (durée 5 ou plus) | 8 notes de do mineur pentatonique (DO, MIB, FA, SOL, SIB) sur deux octaves |
 | **NAPPE** | des cordes douces qui montent lentement ; **accords** (plusieurs notes sur un pas) | les mêmes notes, une octave plus haut |
 | **PIANO** | un piano électrique façon Rhodes, plus brillant quand on tape fort ; **accords** | les mêmes notes, deux octaves plus haut |
-| **VOIX 1, 2 et 3** | chacune son propre son enregistré au micro (6 secondes au plus), avec ses réglages et son mode. **OK** passe de **DÉCOUPE** (le son coupé en 8 morceaux, là où chaque bruit commence : une piste rythmique) à **MÉLODIE** (le son entier joué à 8 notes : une mélodie) | un morceau, ou une note |
+| **VOIX 1, 2 et 3** | chacune son propre son enregistré au micro (6 secondes au plus), avec ses réglages et son mode (VOIX 1 et 2 commencent en DÉCOUPE, VOIX 3 en MÉLODIE, comme un piano). **OK** passe de **DÉCOUPE** (le son coupé en 8 morceaux, là où chaque bruit commence : une piste rythmique) à **MÉLODIE** (le son entier joué à 8 notes : une mélodie) | un morceau, ou une note |
 
 Sur l'écran : une ligne par son ou par note (pour les notes, les aiguës en haut), une colonne par pas, la tête de
 lecture qui avance. Les pads ont chacun leur couleur et s'allument quand ils jouent ; les touches STEP montrent les
@@ -39,7 +39,8 @@ que PLAY fasse de la musique tout de suite.
 | Flèches **▲** / **▼** | choisissent le son ou la note sans le jouer |
 | **STEP 1** à **16** | ajoutent ou enlèvent le son (ou la note) choisi sur ce pas |
 | **PLAY** / **STOP** | lancent et arrêtent la musique |
-| **REC** pendant la lecture | ce qu'on joue sur les pads s'inscrit sur les pas, et les boutons tournés s'enregistrent (voir plus bas) |
+| **REC** | allume l'enregistrement (à l'arrêt, il attend PLAY) : ce qu'on joue sur les pads s'inscrit sur les pas, avec la **durée** des notes tenues (basse, nappe, piano), et les boutons tournés s'enregistrent (voir plus bas) |
+| **F4** (la maison) | **vue d'ensemble** : les 7 pistes l'une sous l'autre, avec leurs notes et la tête de lecture ; le nom d'une piste s'allume quand elle joue. Un pad du haut ou F4 revient à la piste |
 | **CLR** | efface les pas du son ou de la note choisi ; avec REC allumé, efface ses mouvements |
 | **CLR** deux fois vite | remet toute la piste à neuf, comme au départ (pas, réglages, mouvements, longueurs, pas par mesure). Les autres pistes et les sons enregistrés ne bougent pas |
 | Gros bouton **VALUE** | le tempo, de 60 à 180 |
@@ -52,7 +53,7 @@ le piano et chaque voix. Quand on tourne un bouton, sa valeur s'affiche en bas d
 
 | Bouton | Seul | Avec **FUNC** (F1 maintenu) |
 |---|---|---|
-| **A** | HAUTEUR : une octave plus grave ou plus aiguë | FORCE : de 1 (doux) à 10 (fort) |
+| **A** | HAUTEUR : une octave plus grave ou plus aiguë | FORCE : de 0 (muet) à 10 (fort) |
 | **B** | ECHO : calé sur le tempo, il rebondit de gauche à droite | REVERB |
 | **C** | DUREE : combien de temps le son résonne, ou la note est tenue | effet 1 de la piste |
 | **D** | FILTRE : 100 ouvert et brillant, 0 sourd | effet 2 de la piste |
@@ -61,11 +62,12 @@ Les effets de chaque piste, de 0 (rien) à 10 :
 
 | Piste | FUNC + C | FUNC + D |
 |---|---|---|
-| Batterie (chaque son) | CRUNCH : son sale, « 8 bits » | ROULE : le coup se répète 2 à 4 fois dans le pas |
+| Batterie (chaque son) | CRUNCH : son sale, « 8 bits » | ROULE : le coup se répète très vite, de 2 à 6 fois (un roulement de tambour), sur les pas et sur les pads |
 | Basse | GRAS : saturation | WAH : plus de résonance, le filtre « parle » |
-| Nappe | VAGUE : vibrato lent et large | ARPEGE : les notes de l'accord l'une après l'autre |
+| Nappe | VAGUE : vibrato lent et large | ARPEGE : au lieu de jouer les notes ensemble, il les joue l'une après l'autre en montant, lentement (1) ou vite (10). Une note seule devient un petit accord de 3 notes joué ainsi |
 | Piano | TREMOLO : le son va de gauche à droite | ARPEGE : pareil |
-| Voix | GRAIN : le son joué en petits grains, étiré en nappe | NUAGE : les grains éparpillés (un peu avant, un peu après, un peu faux) |
+| VOIX 3 | ENVERS : le son joué à l'envers (dès 1) | ROBOT : voix de robot ou de monstre |
+| VOIX 1 et 2 | GRAIN : le son joué en petits grains, étiré en nappe | NUAGE : les grains éparpillés (un peu avant, un peu après, un peu faux) |
 
 ### Enregistrer les mouvements des boutons
 
@@ -73,7 +75,8 @@ Les effets de chaque piste, de 0 (rien) à 10 :
 valeur sur les pas où passe la tête de lecture, comme si on gardait la main dessus, jusqu'à revenir au pas où on a
 commencé (ou une mesure après le dernier mouvement). On peut donc poser plusieurs valeurs dans la même mesure. Ces
 pas rejouent ensuite le mouvement. Un petit trait sous la grille montre les pas qui ont un mouvement ; **CLR** avec
-REC allumé les efface.
+REC allumé les efface. **Sans REC, tourner un bouton efface ses mouvements** (l'écran dit « AUTO EFFACEE ») : on
+repart d'un réglage simple.
 
 ### Rythmes plus longs, plus courts, ternaires
 
@@ -88,12 +91,13 @@ REC allumé les efface.
 
 | Touche | Ce qu'elle fait |
 |---|---|
-| **REC** à l'arrêt (batterie), puis un pad | enregistre un son sur ce pad : faire le son, l'enregistrement démarre et s'arrête tout seul (2,5 secondes au plus, ou taper un pad). Le silence est coupé, le volume remis à niveau. **REC, CLR, puis un pad** lui rend son son d'origine |
-| **REC** à l'arrêt (sur une voix) | enregistre le son de cette voix : parler, chanter, taper sur quelque chose. 6 secondes au plus ; ça s'arrête tout seul après 1,5 seconde de silence |
+| **FUNC + REC** (batterie), puis un pad | l'enregistrement démarre dès qu'on touche le pad : faire le son tout de suite, ça s'arrête tout seul quand c'est fini (2,5 secondes au plus). Le silence est coupé, le volume remis à niveau, et le nouveau son se joue. **FUNC + REC, CLR, puis un pad** lui rend son son d'origine |
+| **FUNC + REC** (sur une voix) | l'enregistrement démarre tout de suite : parler, chanter, taper sur quelque chose. 6 secondes au plus ; ça s'arrête tout seul après 1,5 seconde de silence |
 | **OK** (voix) | passe de DÉCOUPE à MÉLODIE et inversement |
 
-Le micro de la machine ne marche qu'avec un casque branché (c'est une règle de la SmplTrek, contre le larsen). Sans
-casque, l'app écoute un micro branché sur **INPUT R**.
+Le micro de la machine ne marche qu'avec un casque branché : c'est le système Enaga qui le coupe sans casque (comme
+la SmplTrek d'origine, contre le larsen), l'app ne peut pas le changer. Sans casque, l'app écoute un micro branché
+sur **INPUT R**.
 
 ### La musique est gardée
 
@@ -107,6 +111,8 @@ musique gardée par une version plus ancienne d'EasyDAW est relue.
 |---|---|
 | **F3** (le petit menu) | ouvre l'écran **MORCEAUX** : 16 cases, une par morceau. Une case pleine a un morceau gardé, la case encadrée est le morceau en cours. Les touches STEP s'allument pareil |
 | **STEP 1** à **16** (sur cet écran) | va au morceau choisi. Le morceau qu'on quitte est gardé avant. Une case vide donne un morceau vide, prêt à remplir |
+| **Flèches**, puis **OK** | le trait clignotant sous une case se déplace ; OK ouvre ce morceau |
+| **CLR** deux fois vite | efface le morceau sous le trait (sa musique et ses sons). Si c'est celui en cours, il repart vide |
 | **F4** (la maison) | revient à l'écran de base, depuis n'importe où (morceaux, micro) |
 
 Chaque morceau a sa musique **et ses propres sons enregistrés** (batterie et voix). Le morceau 1 est celui des

@@ -52,13 +52,15 @@ constexpr int kSwingMin = 50, kSwingMax = 75;   // percent: 50 straight, 66 the 
 //   - Pitch: semitones, an octave either way.
 //   - Length: drums, how long they ring (5 as made); bass, how long notes last in quarter steps (4 = one step).
 //   - Filter: a low-pass, 100 open.
-//   - Velocity: how hard it plays, 1 soft to 10 as hit.
+//   - Velocity: how hard it plays, 0 silent to 10 as hit.
 //   - Echo and reverb: how much goes to them, 0 none to 10; a step's value holds while what it played rings.
-//   - FX 1 and 2 (FUNC + C, FUNC + D): each track's own effect, 0 off to 10. The voice: GRAIN (played as grains,
-//     stretched) and NUAGE (the grains scattered).
+//   - FX 1 and 2 (FUNC + C, FUNC + D): each track's own effect, 0 off to 10. Voices 1 and 2: GRAIN (played as
+//     grains, stretched) and NUAGE (the grains scattered); voice 3: ENVERS (backwards, from 1) and ROBOT.
+//   - Drums' ROULE: each hit repeated, 2 to 6 times in its step. Pad's and piano's ARPEGE: a chord's notes one after
+//     the other upwards, from slow to fast; a single note becomes a three-note chord to play so.
 enum Param : int { kPitch, kLength, kFilter, kVelocity, kEcho, kReverb, kFx1, kFx2, kParamCount };
 constexpr int kOldParams = 6;              // songs kept before version 9 had no FX
-constexpr int kParamMin[kParamCount] = {-12, 1, 0, 1, 0, 0, 0, 0};
+constexpr int kParamMin[kParamCount] = {-12, 1, 0, 0, 0, 0, 0, 0};   // velocity 0: silent
 constexpr int kParamMax[kParamCount] = {12, 10, 100, 10, kEchoMax, kEchoMax, 10, 10};
 constexpr int kParamStart[kTrackCount][kParamCount] = {
     {0, 5, 100, 10, 0, 0, 0, 0}, {0, 3, 40, 10, 0, 0, 0, 0}, {0, 5, 100, 10, 0, 0, 0, 0},
@@ -253,6 +255,7 @@ public:
     int movement(int track, int row, int p, int step) const { return movement_[track][settings_row(track, row)][p][step]; }
     void record_movement(int track, int row, int p, int step, int value);
     void clear_movements(int track, int row);
+    void clear_movements(int track, int row, int p);   // that setting's only
     bool has_movements(int track, int row) const;
 
     // The whole groove, to keep on the card and bring back (main context). load_from is false for a Song it can't
@@ -296,6 +299,9 @@ private:
     int32_t gate_frames(int track, int step) const;   // a step's note length, in frames
     float step_frames(int track, int row) const;      // a row's step, in frames
     void run_later(uint32_t frames);                  // the rolls' and the arpeggios' notes due in this block
+    void start_roll(int row, int step, float velocity);   // ROULE: the hits after this one, if any
+    // ARPEGE: the rows to play (a single note: with two above it), one after the other; false when it is off.
+    void start_arp(int track, const bool *rows, int step, float velocity);
     int value(int track, int row, int p, int step) const;   // the step's movement, or the setting
 
     // Main context writes:

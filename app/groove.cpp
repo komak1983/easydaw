@@ -19,6 +19,8 @@ constexpr uint16_t bits(std::initializer_list<int> steps) {
     return r;
 }
 
+constexpr int kPadArpStep = -2;   // an arpeggio's note from a pad: the settings, and a step's length
+
 float note_hz(int note) { return 440.0f * enaga::dsp::semitones(float(note - 69)); }
 
 }  // namespace
@@ -38,6 +40,7 @@ Groove::Groove() {
         set_length(t, kSteps);
         for (int r = 0; r < kRows; r++) per_bar_[t][r] = kSteps;
     }
+    voice_mode_[voice_slot(kVoice3)] = kMelody;      // the third voice: a melody, as a piano would
     reset_playhead();
     steps_.set(enaga::clock::sixteenth, kSteps, 0.5f);
     load_default_beat();
@@ -93,6 +96,10 @@ void Groove::clear_movements(int track, int row) {
         for (int st = 0; st < kMaxSteps; st++) movement_[track][settings_row(track, row)][p][st] = int8_t(kNoMovement);
 }
 
+void Groove::clear_movements(int track, int row, int p) {
+    for (int st = 0; st < kMaxSteps; st++) movement_[track][settings_row(track, row)][p][st] = int8_t(kNoMovement);
+}
+
 bool Groove::has_movements(int track, int row) const {
     for (int p = 0; p < kParamCount; p++)
         for (int st = 0; st < kMaxSteps; st++)
@@ -146,6 +153,7 @@ void blank(Song &song) {
     }
     song.swing = kSwingMin;
     song.tempo = 100;
+    song.voice_modes[voice_slot(kVoice3) - 1] = kMelody;
 }
 
 namespace {
@@ -347,6 +355,49 @@ float Groove::step_frames(int track, int row) const {
     return bar / float(steps_per_bar(track, row));
 }
 
+void Groove::start_roll(int row, int step, float velocity) {
+    const int roll = value(kDrums, row, kFx2, step);   // ROULE: 2 to 6 hits in the step
+    Later &l = rolls_[row];
+    l.frames = -1;
+    if (roll <= 0) return;
+    const int hits = 2 + (roll - 1) * 4 / 9;          // 1-2: 2 hits ... 10: 6
+    l.every = int32_t(step_frames(kDrums, row) / float(hits));
+    l.frames = l.every;
+    l.left = hits - 1;
+    l.step = step;
+    l.velocity = velocity * 0.8f;
+}
+
+void Groove::start_arp(int track, const bool *rows, int step, float velocity) {
+    const int arp = value(track, 0, kFx2, step);
+    bool play[kRows];
+    int count = 0, only = 0;
+    for (int r = 0; r < kRows; r++) {
+        play[r] = rows[r];
+        if (rows[r]) { count++; only = r; }
+    }
+    if (arp > 0 && count == 1) {                    // one note: with the two above it in the scale (or below)
+        const int base = only + 4 < kRows ? only : only - 4;
+        play[base] = play[base + 2] = play[base + 4] = true;
+    }
+    // A pad pressed: its notes end after their length, as a step's do (a held pad holds only the first).
+    const int later_step = step < 0 ? kPadArpStep : step;
+    const float spacing = step_frames(track, 0) * (1.0f - 0.0975f * float(arp - 1));   // 1 step to an eighth
+    int k = 0;
+    for (int r = 0; r < kRows; r++) {
+        if (!play[r]) continue;
+        Later &l = arps_[track - kPad][r];
+        if (arp <= 0 || k == 0) {
+            l.frames = -1;
+            if (rows[r]) start(track, r, velocity, step);
+            else l = {0, 0, 0, later_step, velocity};
+        } else {
+            l = {int32_t(float(k) * spacing), 0, 0, later_step, velocity};
+        }
+        k++;
+    }
+}
+
 void Groove::run_later(uint32_t frames) {
     for (int r = 0; r < kSoundCount; r++) {
         Later &l = rolls_[r];
@@ -444,7 +495,7 @@ void Groove::start(int track, int row, float velocity, int step) {
         start_voice(track, row, velocity, step);
     } else if (track == kPad || track == kPiano) {
         const float hz = note_hz((track == kPad ? kPadNotes : kPianoNotes)[row] + value(track, row, kPitch, step));
-        const int32_t gate = step < 0 ? -1 : gate_frames(track, step);   // a pad held: until it's let go
+        const int32_t gate = step == -1 ? -1 : gate_frames(track, step);   // a pad held: until it's let go
         const float filter = float(value(track, row, kFilter, step)) * 0.01f;
         const float length = float(value(track, row, kLength, step)) * 0.2f;
         if (track == kPad) pads_[row].start(hz, velocity, gate, filter, 1.0f);   // its length is the gate
@@ -465,6 +516,9 @@ void Groove::start_voice(int track, int row, float velocity, int step) {
     if (length < 2) return;
     float from = 0.0f, to = float(length - 1);
     int semitones = value(track, row, kPitch, step);
+    // Voice 3: ENVERS and ROBOT; the others: GRAIN and NUAGE.
+    const bool third = track == kVoice3;
+    const float fx1 = float(value(track, row, kFx1, step)) * 0.1f, fx2 = float(value(track, row, kFx2, step)) * 0.1f;
     if (voice_mode_[slot] == kChop) {
         from = float(slices_[slot][row]);
         to = row + 1 < kRows ? float(slices_[slot][row + 1]) : float(length - 1);
@@ -481,8 +535,8 @@ void Groove::start_voice(int track, int row, float velocity, int step) {
         if (voices[v].age() > voices[pick].age()) pick = v;
     }
     voices[pick].start(voice_[slot], &voice_length_[slot], from, to, enaga::dsp::semitones(float(semitones)),
-                       velocity, float(value(track, row, kFilter, step)) * 0.01f,
-                       float(value(track, row, kFx1, step)) * 0.1f, float(value(track, row, kFx2, step)) * 0.1f);
+                       velocity, float(value(track, row, kFilter, step)) * 0.01f, third ? 0.0f : fx1,
+                       third ? 0.0f : fx2, third && fx1 > 0.0f, third ? fx2 : 0.0f);
     voice_row_[slot] = row;
 }
 
@@ -493,17 +547,7 @@ void Groove::play_row(int track, int row, uint32_t count) {
     if (track == kDrums) {
         if (!skipped(kDrums, row, uint32_t(i)) && step(kDrums, row, i)) {
             start(kDrums, row, accent, i);
-            const int roll = value(kDrums, row, kFx2, i);   // ROULE: 2 to 4 hits in the step
-            Later &l = rolls_[row];
-            l.frames = -1;
-            if (roll > 0) {
-                const int hits = 2 + (roll - 1) / 4;   // 1-4: 2 hits, 5-8: 3, 9-10: 4
-                l.every = int32_t(step_frames(kDrums, row) / float(hits));
-                l.frames = l.every;
-                l.left = hits - 1;
-                l.step = i;
-                l.velocity = accent * 0.8f;
-            }
+            start_roll(row, i, accent);
         }
         return;
     }
@@ -512,21 +556,10 @@ void Groove::play_row(int track, int row, uint32_t count) {
             if (!skipped(track, r, uint32_t(i)) && step(track, r, i)) start(track, r, accent, i);
         return;
     }
-    if (track == kPad || track == kPiano) {          // chords; ARPEGE: their notes one after the other, upwards
-        const int arp = value(track, 0, kFx2, i);
-        const float spacing = step_frames(track, 0) * (1.0f - 0.0975f * float(arp - 1));   // 1 step to an eighth
-        int k = 0;
-        for (int r = 0; r < kRows; r++) {
-            if (skipped(track, r, uint32_t(i)) || !step(track, r, i)) continue;
-            Later &l = arps_[track - kPad][r];
-            if (arp <= 0 || k == 0) {
-                l.frames = -1;
-                start(track, r, accent, i);
-            } else {
-                l = {int32_t(float(k) * spacing), 0, 0, i, accent};
-            }
-            k++;
-        }
+    if (track == kPad || track == kPiano) {          // chords, or ARPEGE
+        bool rows[kRows] = {};
+        for (int r = 0; r < kRows; r++) rows[r] = !skipped(track, r, uint32_t(i)) && step(track, r, i);
+        start_arp(track, rows, i, accent);
         return;
     }
     // The bass: the step's note, or the note before ends. A note held on a pad wins.
@@ -642,7 +675,15 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             const uint32_t asked = requests_[t][r];
             if (asked == heard_[t][r]) continue;
             heard_[t][r] = asked;
-            start(t, r, 0.35f + 0.65f * float(request_velocity_[t][r]) * (1.0f / 127.0f), -1);
+            const float velocity = 0.35f + 0.65f * float(request_velocity_[t][r]) * (1.0f / 127.0f);
+            if ((t == kPad || t == kPiano) && value(t, 0, kFx2, -1) > 0) {   // ARPEGE on a pad too
+                bool rows[kRows] = {};
+                rows[r] = true;
+                start_arp(t, rows, -1, velocity);
+            } else {
+                start(t, r, velocity, -1);
+            }
+            if (t == kDrums) start_roll(r, -1, velocity);   // ROULE on a pad too
             if (t == kBass) {
                 bass_from_pad_ = true;
                 bass_step_ = -1;                        // a pad plays with the settings, not a step's movements

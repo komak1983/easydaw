@@ -15,8 +15,10 @@ public:
     // grain (0 off to 1): played as overlapping grains (Hann windows) from a cursor that moves slower the higher it
     // is, so the sound stretches into a texture; the grains get shorter too. cloud (0 to 1): each grain starts a
     // little before or after the cursor and a little off pitch, at random.
+    // reverse: played backwards, from `to` down to `from` (not with grains). robot (0 off to 1): a ring modulator
+    // and a coarser sound, a robot's or a monster's voice.
     void start(const float *data, const volatile uint32_t *length, float from, float to, float ratio, float velocity,
-               float filter, float grain = 0.0f, float cloud = 0.0f);
+               float filter, float grain = 0.0f, float cloud = 0.0f, bool reverse = false, float robot = 0.0f);
     void render_add(float *out, uint32_t frames);
     bool active() const { return active_; }
     uint32_t age() const { return age_; }
@@ -26,8 +28,12 @@ private:
     const volatile uint32_t *length_ = nullptr;
     float position_ = 0.0f, end_ = 0.0f, ratio_ = 1.0f, velocity_ = 1.0f;
     float lp_g_ = 0.0f, lp1_ = 0.0f, lp2_ = 0.0f;
-    bool active_ = false;
+    bool active_ = false, reverse_ = false;
     uint32_t age_ = 0;
+    float start_ = 0.0f;                       // reversed: where it ends
+    float robot_ = 0.0f, ring_phase_ = 0.0f, ring_step_ = 0.0f, held_ = 0.0f;
+    int hold_ = 1, held_for_ = 0;
+    float robotize(float s);
     // Grains: two, half a grain apart.
     float grain_ = 0.0f, cloud_ = 0.0f, cursor_ = 0.0f, speed_ = 1.0f, grain_frames_ = 4800.0f;
     float grain_at_[2] = {}, grain_from_[2] = {}, grain_rate_[2] = {};

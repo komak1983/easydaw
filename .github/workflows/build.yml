@@ -1,0 +1,66 @@
+# Builds the app on every push: runs the engine's tests on a PC, compiles APP.ENA with Enaga's SDK and toolchain,
+# and keeps the result as a ready-to-copy SD card folder (ENAGA/APPS/EASYDAW/APP.ENA).
+#   - Every run: the "carte-sd" artifact, on the run's page (Actions tab).
+#   - On main: also the "derniere-version" release, a fixed download link for the latest build.
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Get Enaga's SDK and toolchain
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          enaga=$(python3 -c 'import json; print(json.load(open("enaga-app.json"))["enaga"])')
+          gh release download "v$enaga" --repo seawaffle/enaga --dir "$RUNNER_TEMP/enaga" \
+            --pattern "enaga-sdk-v$enaga.zip" --pattern "enaga-toolchain-v$enaga-linux-x86_64.tar.xz"
+          unzip -q "$RUNNER_TEMP/enaga/enaga-sdk-v$enaga.zip" -d "$RUNNER_TEMP/enaga"
+          tar -xf "$RUNNER_TEMP/enaga/enaga-toolchain-v$enaga-linux-x86_64.tar.xz" -C "$RUNNER_TEMP/enaga/enaga-sdk-v$enaga/tools"
+          echo "SDK=$RUNNER_TEMP/enaga/enaga-sdk-v$enaga" >> "$GITHUB_ENV"
+
+      - name: Test the sound engine on the PC
+        run: python3 -B "$SDK/tools/host_test.py" app
+
+      - name: Build APP.ENA
+        run: |
+          python3 -B "$SDK/tools/build_app.py" app
+          mkdir -p sd/ENAGA/APPS/EASYDAW
+          cp app/build/APP.ENA sd/ENAGA/APPS/EASYDAW/APP.ENA
+          cp app/build/host-test/groove.wav sd/exemple-groove.wav || true
+
+      - name: Keep the SD card folder
+        uses: actions/upload-artifact@v4
+        with:
+          name: carte-sd
+          path: sd/
+
+      - name: Publish the latest build (main only)
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd sd && zip -qr ../easydaw-carte-sd.zip ENAGA)
+          notes="Dernière version construite depuis main ($GITHUB_SHA). Dézipper et copier le dossier ENAGA à la racine de la carte SD."
+          if gh release view derniere-version > /dev/null 2>&1; then
+            gh release upload derniere-version easydaw-carte-sd.zip --clobber
+            gh release edit derniere-version --notes "$notes"
+          else
+            gh release create derniere-version easydaw-carte-sd.zip --prerelease --title "Dernière version" --notes "$notes"
+          fi

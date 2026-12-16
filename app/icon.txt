@@ -1,0 +1,17 @@
+# EasyDAW's icon in the Enaga menu: 16 lines of 16 greys, 0 (black) to F (white), . for 0.
+................
+.FFF.FFF.FFF.FFF
+.FFF.FFF.FFF.FFF
+.FFF.FFF.FFF.FFF
+................
+.666.FFF.666.FFF
+.666.FFF.666.FFF
+.666.FFF.666.FFF
+................
+.FFF.666.FFF.666
+.FFF.666.FFF.666
+.FFF.666.FFF.666
+................
+.666.666.666.666
+.666.666.666.666
+................

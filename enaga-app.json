@@ -1,0 +1,13 @@
+{
+  "enaga": "0.6.0",
+  "apps": [
+    {
+      "folder": "EASYDAW",
+      "name": "EasyDAW",
+      "kind": "instrument",
+      "path": "app",
+      "summary": "A groovebox for children: eight drums on the pads and a 16-step beat, with no menus.",
+      "description": "The pads TRK 1 to TRK 8 play eight synthesized drums and choose the one the STEP keys show. STEP 1-16 put it on a step or take it off. PLAY and STOP run the beat; REC records the pads onto the steps while it plays. The VALUE knob sets the tempo, CLR empties the chosen drum. It needs no files on the card."
+    }
+  ]
+}

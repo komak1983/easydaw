@@ -66,11 +66,22 @@ struct Song {
     int8_t params[kTrackCount][kRows][kParamCount];
     int8_t movements[kTrackCount][kRows][kParamCount][kMaxSteps];
     uint8_t swing, tempo, voice_mode;
+    uint8_t lengths[kTrackCount][kRows];
+    uint8_t pad[1];
+};
+constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
+constexpr uint32_t kSongVersion = 6;
+
+// Version 5: one length per track.
+struct SongV5 {
+    uint32_t magic, version;
+    uint16_t rows[kTrackCount][kRows][kBars];
+    int8_t params[kTrackCount][kRows][kParamCount];
+    int8_t movements[kTrackCount][kRows][kParamCount][kMaxSteps];
+    uint8_t swing, tempo, voice_mode;
     uint8_t lengths[kTrackCount];
     uint8_t pad[2];
 };
-constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 5;
 
 // Version 4: one bar of 16 steps per track.
 struct SongV4 {
@@ -100,6 +111,7 @@ using SongV3 = OldSong<4>;
 bool upgrade(const SongV2 &old, Song &song);
 bool upgrade(const SongV3 &old, Song &song);
 bool upgrade(const SongV4 &old, Song &song);
+bool upgrade(const SongV5 &old, Song &song);
 
 class Groove {
 public:
@@ -131,12 +143,15 @@ public:
     void set_step(int track, int row, int step, bool on);   // on a bass step, takes off the other notes there
     void toggle_step(int track, int row, int step) { set_step(track, row, step, !this->step(track, row, step)); }
     void clear_row(int track, int row) { for (int b = 0; b < kBars; b++) rows_[track][row][b] = 0; }
-    // A track's length in steps (1 to kMaxSteps, 16 a bar): it goes round on its own, so a 5-step track against a
-    // 16-step one makes the rhythm shift. Steps past the length stay kept, silent.
-    int length(int track) const { return length_[track]; }
-    void set_length(int track, int steps);
-    // Doubles the track: its steps and movements copied after themselves, the length twice as long. False when that
-    // would pass kMaxSteps.
+    // Lengths in steps (1 to kMaxSteps, 16 a bar): each drum has its own, the bass and the voice one each. A row
+    // goes round on its own, so a 5-step hat against a 16-step kick makes the rhythm shift. Steps past the length
+    // stay kept, silent. length(track) is the longest row's.
+    int length(int track, int row) const { return length_[track][settings_row(track, row)]; }
+    int length(int track) const;
+    void set_length(int track, int row, int steps);
+    void set_length(int track, int steps);   // every row
+    // Doubles the track: each row's steps and movements copied after themselves, its length twice as long. False
+    // when that would pass kMaxSteps.
     bool duplicate(int track);
     void clear_track(int track);
     // The whole track back to its start: no notes, no movements, the knobs and the echo and reverb as new.
@@ -175,9 +190,12 @@ public:
 
     // Times each row has played (pad or sequencer), for the screen and LEDs to flash.
     uint32_t fired(int track, int row) const { return fired_[track][row]; }
-    // The step a track played last (0 to its length - 1), or -1 before the first after a start.
-    int playhead(int track = kDrums) const { return playhead_[track]; }
-    void reset_playhead() { for (int t = 0; t < kTrackCount; t++) playhead_[t] = -1; }
+    // The step a row played last (0 to its length - 1), or -1 before the first after a start.
+    int playhead(int track = kDrums, int row = 0) const { return playhead_[track][settings_row(track, row)]; }
+    void reset_playhead() {
+        for (int t = 0; t < kTrackCount; t++)
+            for (int r = 0; r < kRows; r++) playhead_[t][r] = -1;
+    }
 
     // ---- audio context ----
 
@@ -197,7 +215,7 @@ private:
 
     // Main context writes:
     volatile uint16_t rows_[kTrackCount][kRows][kBars] = {};
-    volatile uint8_t length_[kTrackCount] = {kSteps, kSteps, kSteps};
+    volatile uint8_t length_[kTrackCount][kRows] = {};   // set in the constructor
     volatile uint32_t requests_[kTrackCount][kRows] = {};
     volatile uint8_t request_velocity_[kTrackCount][kRows] = {};
     volatile uint32_t releases_[kRows] = {};          // the bass's pad releases
@@ -215,7 +233,7 @@ private:
     volatile int8_t movement_[kTrackCount][kRows][kParamCount][kMaxSteps] = {};
     // Audio context writes:
     volatile uint32_t fired_[kTrackCount][kRows] = {};
-    volatile int playhead_[kTrackCount] = {-1, -1, -1};
+    volatile int playhead_[kTrackCount][kRows] = {};   // set in the constructor
     // Audio context only:
     uint32_t heard_[kTrackCount][kRows] = {}, released_heard_[kRows] = {}, skips_heard_[kTrackCount][kRows] = {};
     int bass_row_ = -1;                               // the bass note sounding, or -1

@@ -63,8 +63,8 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
 lecture, on tourne le bouton et la valeur se pose sur les pas qui passent.
 
 **Patterns plus longs et longueur de piste**
-- **FUNC + STEP n** : la piste choisie fait n pas (1 à 16). Chaque piste a sa longueur : une batterie de 16 pas
-  contre une basse de 7 pas, et le rythme se décale à chaque tour.
+- **FUNC + STEP n** : le son choisi fait n pas (1 à 16). Sur la batterie, chaque son a sa longueur (un TSS de 5
+  pas contre un BOUM de 16, et le rythme se décale à chaque tour) ; la basse et la voix ont une longueur chacune.
 - **FUNC + PLAY** : double la piste (sa longueur, ses pas et ses mouvements sont copiés à la suite), jusqu'à 4
   mesures. On modifie ensuite la copie pour faire une variation. Le mieux : on coupe d'abord, puis on double.
 - L'écran et les touches STEP montrent une mesure à la fois (les petits traits en haut : la mesure montrée est
@@ -99,7 +99,7 @@ lecture, on tourne le bouton et la valeur se pose sur les pas qui passent.
 | Bouton **D** | le filtre |
 | **REC** + boutons A, B, C, D, FUNC + A, FUNC + B | pendant la lecture : enregistre les mouvements sur les pas (chaque valeur tournée reste sur ses pas, jusqu'à revenir au pas où on a commencé) |
 | **CLR** | efface tous les pas du son ou de la note choisi ; avec REC allumé, efface ses mouvements |
-| **FUNC + STEP n** | la piste fait n pas (1 à 16) |
+| **FUNC + STEP n** | le son choisi (batterie) ou la piste (basse, voix) fait n pas (1 à 16) |
 | **FUNC + PLAY** | double la piste (jusqu'à 4 mesures) |
 | **FUNC** + boutons sous l'écran | à l'arrêt : change la mesure montrée |
 | **CLR** deux fois vite | efface toute la piste (pas, réglages, mouvements) |

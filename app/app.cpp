@@ -8,7 +8,8 @@
 //   - Longer patterns: FUNC + PLAY doubles the track (1, 2, then 4 bars; the copy can then be changed). The screen and
 //     the STEP keys show one bar: the one playing, or, stopped, the one FUNC + the buttons under the screen choose.
 //     FUNC + STEP n makes the track n steps long (1 to 16; then FUNC + PLAY doubles it), for rhythms that shift
-//     against the others. Each track has its own length.
+//     against the others. On the drums, each drum has its own length (the chosen one changes); the bass and the
+//     voice have one each.
 //   - PLAY starts, STOP stops. REC, while it plays, records the pads onto the steps.
 //   - Knobs, on the chosen drum or on the bass: A pitch, B echo, C length, D filter. VALUE: the tempo.
 //     FUNC (F1) held: A the velocity, B the reverb, VALUE the swing. With REC while playing, every one of these
@@ -141,11 +142,13 @@ public:
         if (load_bytes(kSongFile, &saved_, sizeof saved_)) {
             groove_.load_from(saved_, &tempo_);
         } else {                                       // kept by an older EasyDAW
+            static SongV5 v5;
             static SongV4 v4;
             static SongV3 v3;
             static SongV2 v2;
             Song &song = now_song_;
-            if ((load_bytes(kSongFile, &v4, sizeof v4) && upgrade(v4, song)) ||
+            if ((load_bytes(kSongFile, &v5, sizeof v5) && upgrade(v5, song)) ||
+                (load_bytes(kSongFile, &v4, sizeof v4) && upgrade(v4, song)) ||
                 (load_bytes(kSongFile, &v3, sizeof v3) && upgrade(v3, song)) ||
                 (load_bytes(kSongFile, &v2, sizeof v2) && upgrade(v2, song)))
                 groove_.load_from(song, &tempo_);
@@ -189,12 +192,12 @@ public:
         if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) {
             if (func_) {                       // FUNC + STEP n: the track is n steps long (then FUNC + PLAY doubles it)
                 const int n = key - ENAGA_KEY_STEP1 + 1;
-                groove_.set_length(track_, n);
+                groove_.set_length(track_, row, n);   // on the drums, the chosen drum only
                 show_value("PAS", n, false);
                 return;
             }
             const int step = page() * kSteps + key - ENAGA_KEY_STEP1;
-            if (step >= groove_.length(track_)) { show_value("PISTE", groove_.length(track_), false); return; }
+            if (step >= groove_.length(track_, row)) { show_value("PAS", groove_.length(track_, row), false); return; }
             groove_.toggle_step(track_, row, step);
             if (groove_.step(track_, row, step) && !enaga::clock::running()) {
                 groove_.hit(track_, row, 100);
@@ -335,7 +338,6 @@ public:
         canvas.clear();
         const bool playing = enaga::clock::running();
         const int first = page() * kSteps, length = groove_.length(track_);
-        const int head = playing ? groove_.playhead(track_) - first : -1;
         const int chosen_row = selected_[track_];
 
         // Top: play or stop, the tempo, REC, the track.
@@ -360,10 +362,12 @@ public:
             const int row = notes_up() ? kRows - 1 - line : line;
             const int y = top + line * row_h;
             const bool chosen = row == chosen_row;
+            const int head = playing ? groove_.playhead(track_, row) - first : -1;
+            const int row_length = groove_.length(track_, row);
             if (chosen) canvas.rect(0, y - 1, 128, row_h, 3);
             for (int step = 0; step < kSteps; step++) {
                 const int x = step * col_w;
-                if (first + step >= length) continue;      // past the track's end
+                if (first + step >= row_length) continue;  // past the row's end
                 if (step == head) canvas.rect(x, y - 1, col_w, row_h, chosen ? 6 : 4);
                 if (groove_.step(track_, row, first + step)) {
                     canvas.rect(x + 1, y, col_w - 2, row_h - 2, chosen ? 15 : 9);
@@ -381,7 +385,7 @@ public:
         // Under the grid, a tick under each step where the chosen drum, or the bass, has a recorded movement.
         for (int step = 0; step < kSteps; step++)
             for (int p = 0; p < kParamCount; p++)
-                if (first + step < length && groove_.movement(track_, chosen_row, p, first + step) != kNoMovement) {
+                if (first + step < groove_.length(track_, chosen_row) && groove_.movement(track_, chosen_row, p, first + step) != kNoMovement) {
                     canvas.rect(step * 8 + 1, 100, 6, 2, 12);
                     break;
                 }
@@ -450,7 +454,7 @@ private:
         for (int p = 0; p < kParamCount; p++) {
             Touch &t = touch_[p];
             if (!t.active) continue;
-            const int step = groove_.playhead(t.track);
+            const int step = groove_.playhead(t.track, t.row);
             if (!recording_ || !enaga::clock::running()) { t.active = false; continue; }
             if (step < 0 || step == t.last_step) continue;
             t.last_step = step;
@@ -548,7 +552,7 @@ private:
     // A setting of the chosen drum, or of the bass, turned. Recording while it plays: the movement goes on the
     // step playing, starting from what that step plays now. Otherwise the setting itself changes.
     void turn(int p, int delta, const char *name, bool sign) {
-        const int row = selected_[track_], step = groove_.playhead(track_);
+        const int row = selected_[track_], step = groove_.playhead(track_, row);
         int *last = &last_turned_[track_][settings_row(track_, row)][p];
         if (recording_ && enaga::clock::running() && step >= 0) {
             const int m = groove_.movement(track_, row, p, step);
@@ -571,7 +575,12 @@ private:
     // screen) when stopped.
     int page() const {
         const int bars = (groove_.length(track_) + kSteps - 1) / kSteps;
-        if (enaga::clock::running() && groove_.playhead(track_) >= 0) return groove_.playhead(track_) / kSteps;
+        if (enaga::clock::running()) {                 // the bar the longest row plays
+            int lead = 0;
+            for (int r = 1; r < kRows; r++)
+                if (groove_.length(track_, r) > groove_.length(track_, lead)) lead = r;
+            if (groove_.playhead(track_, lead) >= 0) return groove_.playhead(track_, lead) / kSteps;
+        }
         return page_[track_] < bars ? page_[track_] : bars - 1;
     }
     void turn_page(int by) {
@@ -595,7 +604,7 @@ private:
     // out this time round, since the pad has just played it.
     void record(int track, int row) {
         const enaga::clock::State st = enaga::clock::state();
-        const uint32_t half = enaga::clock::sixteenth / 2, length = uint32_t(groove_.length(track));
+        const uint32_t half = enaga::clock::sixteenth / 2, length = uint32_t(groove_.length(track, row));
         const int now_step = int(steps_.step_at(st.position) % length);
         const int step = int(steps_.step_at(st.position + half) % length);
         groove_.set_step(track, row, step, true);
@@ -610,8 +619,8 @@ private:
             const unsigned div = lit ? 1 : (r == selected_[track_] ? 2 : 5);
             enaga::pad_led(kPadOfRow[r], colour[r][0] / div, colour[r][1] / div, colour[r][2] / div);
         }
-        const int first = page() * kSteps, length = groove_.length(track_);
-        const int head = playing ? groove_.playhead(track_) - first : -1;
+        const int chosen = selected_[track_], first = page() * kSteps, length = groove_.length(track_, chosen);
+        const int head = playing ? groove_.playhead(track_, chosen) - first : -1;
         for (int step = 0; step < kSteps; step++) {
             if (first + step >= length) { enaga::step_led(step + 1, 0, 0); continue; }
             const bool on = groove_.step(track_, selected_[track_], first + step);

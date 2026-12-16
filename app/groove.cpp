@@ -31,6 +31,8 @@ Groove::Groove() {
                 for (int st = 0; st < kMaxSteps; st++) movement_[t][r][p][st] = int8_t(kNoMovement);
             }
     for (int s = 0; s < kSoundCount; s++) drums_[s].set_sound(Sound(s));
+    for (int t = 0; t < kTrackCount; t++) set_length(t, kSteps);
+    reset_playhead();
     steps_.set(enaga::clock::sixteenth, kSteps, 0.5f);
     load_default_beat();
 }
@@ -103,7 +105,7 @@ void Groove::save_to(Song &song, int tempo) const {
     song.magic = kSongMagic;
     song.version = kSongVersion;
     for (int t = 0; t < kTrackCount; t++) {
-        song.lengths[t] = length_[t];
+        for (int r = 0; r < kRows; r++) song.lengths[t][r] = uint8_t(length(t, r));
         for (int r = 0; r < kRows; r++) {
             for (int b = 0; b < kBars; b++) song.rows[t][r][b] = rows_[t][r][b];
             for (int p = 0; p < kParamCount; p++) {
@@ -125,7 +127,7 @@ void blank(Song &song) {
     song.magic = kSongMagic;
     song.version = kSongVersion;
     for (int t = 0; t < kTrackCount; t++) {
-        song.lengths[t] = kSteps;
+        for (int r = 0; r < kRows; r++) song.lengths[t][r] = kSteps;
         for (int r = 0; r < kRows; r++)
             for (int p = 0; p < kParamCount; p++) {
                 song.params[t][r][p] = int8_t(kParamStart[t][p]);
@@ -175,10 +177,28 @@ bool upgrade(const SongV4 &old, Song &song) {
     return true;
 }
 
+bool upgrade(const SongV5 &old, Song &song) {
+    if (old.magic != kSongMagic || old.version != 5) return false;
+    blank(song);
+    for (int t = 0; t < kTrackCount; t++)
+        for (int r = 0; r < kRows; r++) {
+            song.lengths[t][r] = old.lengths[t];
+            for (int b = 0; b < kBars; b++) song.rows[t][r][b] = old.rows[t][r][b];
+            for (int p = 0; p < kParamCount; p++) {
+                song.params[t][r][p] = old.params[t][r][p];
+                for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][p][st] = old.movements[t][r][p][st];
+            }
+        }
+    song.swing = old.swing;
+    song.tempo = old.tempo;
+    song.voice_mode = old.voice_mode;
+    return true;
+}
+
 bool Groove::load_from(const Song &song, int *tempo) {
     if (song.magic != kSongMagic || song.version != kSongVersion) return false;
     for (int t = 0; t < kTrackCount; t++) {
-        set_length(t, song.lengths[t] ? song.lengths[t] : kSteps);
+        for (int r = 0; r < kRows; r++) set_length(t, r, song.lengths[t][r] ? song.lengths[t][r] : kSteps);
         for (int r = 0; r < kRows; r++) {
             for (int b = 0; b < kBars; b++) rows_[t][r][b] = song.rows[t][r][b];
             for (int p = 0; p < kParamCount; p++) {
@@ -200,19 +220,33 @@ void Groove::clear_track(int track) {
     for (int r = 0; r < kRows; r++) clear_row(track, r);
 }
 
+int Groove::length(int track) const {
+    int most = 1;
+    for (int r = 0; r < kRows; r++)
+        if (length(track, r) > most) most = length(track, r);
+    return most;
+}
+
+void Groove::set_length(int track, int row, int steps) {
+    length_[track][settings_row(track, row)] = uint8_t(steps < 1 ? 1 : steps > kMaxSteps ? kMaxSteps : steps);
+}
+
 void Groove::set_length(int track, int steps) {
-    length_[track] = uint8_t(steps < 1 ? 1 : steps > kMaxSteps ? kMaxSteps : steps);
+    for (int r = 0; r < kRows; r++) set_length(track, r, steps);
 }
 
 bool Groove::duplicate(int track) {
-    const int n = length_[track];
-    if (2 * n > kMaxSteps) return false;
+    for (int r = 0; r < kRows; r++)
+        if (2 * length(track, r) > kMaxSteps) return false;
     for (int r = 0; r < kRows; r++) {
+        const int n = length(track, r);
         for (int st = 0; st < n; st++) set_step(track, r, n + st, step(track, r, st));
+        if (r != settings_row(track, r)) continue;       // the bass's and the voice's movements are on row 0
         for (int p = 0; p < kParamCount; p++)
             for (int st = 0; st < n; st++) movement_[track][r][p][n + st] = movement_[track][r][p][st];
     }
-    length_[track] = uint8_t(2 * n);   // last: the copy is there before it plays
+    for (int r = 0; r < kRows; r++)
+        if (r == settings_row(track, r)) length_[track][r] = uint8_t(2 * length_[track][r]);   // last: the copy is there first
     return true;
 }
 
@@ -303,25 +337,22 @@ void Groove::start_voice(int row, float velocity, int step) {
 }
 
 void Groove::play_step(uint32_t count) {
-    int at[kTrackCount];
-    for (int t = 0; t < kTrackCount; t++) {
-        at[t] = int(count % length_[t]);
-        playhead_[t] = at[t];
-    }
+    for (int t = 0; t < kTrackCount; t++)
+        for (int r = 0; r < kRows; r++) playhead_[t][r] = int(count % uint32_t(length(t, r)));
     for (int r = 0; r < kRows; r++) {
-        const int i = at[kDrums];
+        const int i = playhead_[kDrums][r];
         const bool skip = skipped(kDrums, r, uint32_t(i));
         if (!skip && step(kDrums, r, i)) start(kDrums, r, i % 4 == 0 ? 1.0f : 0.85f, i);
     }
 
     for (int r = 0; r < kRows; r++) {
-        const int i = at[kVoice];
+        const int i = playhead_[kVoice][0];
         const bool skip = skipped(kVoice, r, uint32_t(i));
         if (!skip && step(kVoice, r, i)) start(kVoice, r, i % 4 == 0 ? 1.0f : 0.85f, i);
     }
 
     // The bass: the step's note, or the note before ends. A note held on a pad wins.
-    const int i = at[kBass];
+    const int i = playhead_[kBass][0];
     int note_row = -1;
     for (int r = 0; r < kRows; r++) {
         const bool skip = skipped(kBass, r, uint32_t(i));

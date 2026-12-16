@@ -474,13 +474,18 @@ int main() {
         t.check("then 4 bars, then no more", g.duplicate(kDrums) && g.length(kDrums) == 64 && !g.duplicate(kDrums));
         t.check("a step in bar 4", (g.set_step(kDrums, kKick, 60, true), g.step(kDrums, kKick, 60)) && !g.step(kDrums, kKick, 44));
         t.check("the bass still 1 bar", g.length(kBass) == 16);
+        g.set_length(kDrums, kTomLow, 5);
+        t.check("one drum shorter", g.length(kDrums, kTomLow) == 5 && g.length(kDrums, kSnare) == 64 && g.length(kDrums) == 64);
+        g.set_length(kBass, 3, 7);
+        t.check("the bass has one length", g.length(kBass, 0) == 7 && g.length(kBass, 6) == 7);
 
         enaga::clock::stop();
         Groove five;
         five.init();
         for (int tr = 0; tr < kTrackCount; tr++) five.clear_track(tr);
-        five.set_length(kDrums, 5);
+        five.set_length(kDrums, kHatClosed, 5);           // the hat alone: 5 steps
         five.set_step(kDrums, kHatClosed, 0, true);
+        five.set_step(kDrums, kKick, 15, true);          // the kick, 16 long, silent in this second
         run_clock(120.0f, 0);
         const Buffer out = channel(run(five, 1.05), 0);   // 8 steps of 0.125 s: hits at steps 0 and 5
         const std::vector<long> hits = onsets(out, 0.02f, 6000);

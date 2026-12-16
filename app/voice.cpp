@@ -17,7 +17,7 @@ float magnitude(float x) { return x < 0.0f ? -x : x; }
 }  // namespace
 
 void SliceVoice::start(const float *data, const volatile uint32_t *length, float from, float to, float ratio,
-                       float velocity, float filter) {
+                       float velocity, float filter, float grain, float cloud) {
     data_ = data;
     length_ = length;
     position_ = from;
@@ -33,10 +33,67 @@ void SliceVoice::start(const float *data, const volatile uint32_t *length, float
     lp1_ = lp2_ = 0.0f;
     age_ = 0;
     active_ = data && *length > 1 && to > from;
+    grain_ = enaga::dsp::clamp(grain, 0.0f, 1.0f);
+    cloud_ = enaga::dsp::clamp(cloud, 0.0f, 1.0f);
+    if (grain_ > 0.0f) {
+        cursor_ = from;
+        speed_ = ratio * (1.0f - 0.92f * grain_);               // at 1: a twelfth of the speed
+        grain_frames_ = kRate * (0.16f - 0.12f * grain_);       // 160 ms down to 40 ms
+        new_grain(0);
+        new_grain(1);
+        grain_at_[1] = 0.5f * grain_frames_;
+    }
+}
+
+float SliceVoice::random() {
+    seed_ = seed_ * 1664525u + 1013904223u;
+    return float(int32_t(seed_ >> 8) - (1 << 23)) * (1.0f / float(1 << 23));
+}
+
+float SliceVoice::read(float at) const {
+    const uint32_t length = *length_;
+    if (length < 2) return 0.0f;
+    if (at < 0.0f) at = 0.0f;
+    if (at > float(length - 2)) at = float(length - 2);
+    const uint32_t i = uint32_t(at);
+    const float t = at - float(i);
+    return data_[i] + (data_[i + 1] - data_[i]) * t;
+}
+
+void SliceVoice::new_grain(int g) {
+    grain_at_[g] = 0.0f;
+    grain_from_[g] = cursor_ + cloud_ * 0.12f * kRate * random();   // up to 120 ms either way
+    grain_rate_[g] = ratio_ * enaga::dsp::semitones(cloud_ * random());   // up to a semitone off
 }
 
 void SliceVoice::render_add(float *out, uint32_t frames) {
     if (!active_) return;
+    if (grain_ > 0.0f) {
+        const float end = end_ < float(*length_) - 1.0f ? end_ : float(*length_) - 1.0f;
+        const float inv = 1.0f / grain_frames_;
+        for (uint32_t i = 0; i < frames; i++) {
+            if (cursor_ >= end) { active_ = false; return; }
+            float s = 0.0f;
+            for (int g = 0; g < 2; g++) {
+                if (grain_at_[g] >= grain_frames_) new_grain(g);
+                const float w = 0.5f - 0.5f * enaga::dsp::cos_turns(grain_at_[g] * inv);   // Hann: the two sum to 1
+                s += w * read(grain_from_[g] + grain_at_[g] * grain_rate_[g]);
+                grain_at_[g] += 1.0f;
+            }
+            const float left = end - cursor_, fade = 480.0f * speed_;
+            if (left < fade) s *= left / fade;
+            cursor_ += speed_;
+            s *= velocity_;
+            if (lp_g_ > 0.0f) {
+                lp1_ += lp_g_ * (s - lp1_);
+                lp2_ += lp_g_ * (lp1_ - lp2_);
+                s = lp2_;
+            }
+            out[i] += s;
+        }
+        age_ += frames;
+        return;
+    }
     const uint32_t length = *length_;
     const float end = end_ < float(length) - 1.0f ? end_ : float(length) - 1.0f;
     const float fade = 480.0f * ratio_;    // 10 ms of output before the end

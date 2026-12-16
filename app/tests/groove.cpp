@@ -439,7 +439,7 @@ int main() {
         for (int p = 0; p < kParamCount; p++) g.record_movement(kBass, 0, p, 5, kParamMin[p]);
         bool all = true;
         for (int p = 0; p < kParamCount; p++) all = all && g.movement(kBass, 0, p, 5) == kParamMin[p];
-        t.check("each of the six settings takes movements", all && kParamCount == 6);
+        t.check("each setting takes movements", all && kParamCount == 8);
 
         static SongV3 v3;
         v3 = SongV3{};
@@ -500,7 +500,7 @@ int main() {
         v4.version = 4;
         for (int tr = 0; tr < kOldTracks; tr++)
             for (int r = 0; r < kRows; r++)
-                for (int p = 0; p < kParamCount; p++)
+                for (int p = 0; p < kOldParams; p++)
                     for (int st = 0; st < kSteps; st++) v4.movements[tr][r][p][st] = int8_t(kNoMovement);
         v4.rows[kBass][2] = 1u << 7;
         v4.movements[kBass][0][kEcho][7] = 9;
@@ -581,7 +581,7 @@ int main() {
             for (int r = 0; r < kRows; r++) {
                 v7.lengths[tr][r] = 16;
                 v7.steps_per_bar[tr][r] = tr == kDrums && r == kHatClosed ? 12 : 16;
-                for (int q = 0; q < kParamCount; q++)
+                for (int q = 0; q < kOldParams; q++)
                     for (int st = 0; st < kMaxSteps; st++) v7.movements[tr][r][q][st] = int8_t(kNoMovement);
             }
         v7.rows[kVoice][2][0] = 1u << 4;
@@ -594,6 +594,32 @@ int main() {
         t.check("with its voice and triplets", h.step(kVoice, 2, 4) && h.steps_per_bar(kDrums, kHatClosed) == 12);
         t.check("the pad and piano empty, as new", !h.step(kPad, 0, 0) && h.param(kPad, 0, kLength) == kParamStart[kPad][kLength]);
         delete &song;
+    }
+
+    // The voice's grains: GRAIN stretches a slice into a longer texture; at 0 it plays as it was.
+    {
+        enaga::clock::stop();
+        const uint32_t n = 24000;
+        static float tone[n];
+        for (uint32_t i = 0; i < n; i++) tone[i] = 0.5f * std::sin(6.2831853f * 330.0f * float(i) / 48000.0f);
+        uint32_t starts[kRows];
+        for (int r = 0; r < kRows; r++) starts[r] = uint32_t(r) * (n / kRows);   // 62.5 ms slices
+        Groove plain, grainy;
+        for (Groove *g : {&plain, &grainy}) {
+            g->init();
+            for (int tr = 0; tr < kTrackCount; tr++) g->clear_track(tr);
+            for (uint32_t i = 0; i < n; i++) g->voice_frames()[i] = tone[i];
+            g->set_voice_length(n);
+            g->set_slices(starts);
+        }
+        grainy.set_param(kVoice, 0, kFx1, 10);
+        grainy.set_param(kVoice, 0, kFx2, 3);
+        plain.hit(kVoice, 2, 127);
+        grainy.hit(kVoice, 2, 127);
+        const Buffer p = channel(run(plain, 0.5), 0), g = channel(run(grainy, 0.5), 0);
+        t.below("the plain slice is over by 0.1 s", rms(slice(p, 6000, 9600)), 0.001);
+        t.above("the grains still sound at 0.3 s", rms(slice(g, 12000, 16800)), 0.05);
+        t.near("near the slice's pitch", frequency(slice(g, 4800, 14400)), 330.0, 25.0);
     }
 
     return t.finish();

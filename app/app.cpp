@@ -23,6 +23,7 @@
 //   - CLR empties the chosen sound's or note's steps; with REC on, it clears its recorded movements instead.
 //     CLR twice quickly empties the whole track: notes, knobs, movements, echo and reverb.
 //     UP and DOWN choose without playing.
+//   - The voice track: FUNC + C GRAIN (played as grains, stretched), FUNC + D NUAGE (the grains scattered).
 //   - The voice track: REC (stopped) records up to 6 s; OK switches CHOP (the pads play slices of it, cut where
 //     sounds start) and MELODY (the pads play all of it at the scale's notes).
 //   - Recording a sound (drums, stopped): REC, then the pad to record onto, then make the sound. It starts and stops
@@ -156,6 +157,7 @@ public:
         if (load_bytes(kSongFile, &saved_, sizeof saved_)) {
             groove_.load_from(saved_, &tempo_);
         } else {                                       // kept by an older EasyDAW
+            static SongV8 v8;
             static SongV7 v7;
             static SongV6 v6;
             static SongV5 v5;
@@ -163,7 +165,8 @@ public:
             static SongV3 v3;
             static SongV2 v2;
             Song &song = now_song_;
-            if ((load_bytes(kSongFile, &v7, sizeof v7) && upgrade(v7, song)) ||
+            if ((load_bytes(kSongFile, &v8, sizeof v8) && upgrade(v8, song)) ||
+                (load_bytes(kSongFile, &v7, sizeof v7) && upgrade(v7, song)) ||
                 (load_bytes(kSongFile, &v6, sizeof v6) && upgrade(v6, song)) ||
                 (load_bytes(kSongFile, &v5, sizeof v5) && upgrade(v5, song)) ||
                 (load_bytes(kSongFile, &v4, sizeof v4) && upgrade(v4, song)) ||
@@ -328,8 +331,14 @@ public:
             if (func_) turn(kReverb, delta, "REVERB", false);
             else turn(kEcho, delta, "ECHO", false);
             break;
-        case 2: turn(kLength, delta, "DUREE", false); break;
-        case 3: turn(kFilter, delta * 4, "FILTRE", false); break;
+        case 2:                                // C: the length; with FUNC, the track's first effect
+            if (func_) fx(kFx1, delta);
+            else turn(kLength, delta, "DUREE", false);
+            break;
+        case 3:                                // D: the filter; with FUNC, the track's second effect
+            if (func_) fx(kFx2, delta);
+            else turn(kFilter, delta * 4, "FILTRE", false);
+            break;
         default: break;
         }
     }
@@ -658,6 +667,12 @@ private:
     void change_per_bar(int row, int by) {
         groove_.set_steps_per_bar(track_, row, groove_.steps_per_bar(track_, row) + by);
         show_value("EN", groove_.steps_per_bar(track_, row), false);   // "EN 12": it plays in 12
+    }
+
+    // FUNC + C / D: the track's own effects. The voice: GRAIN and NUAGE.
+    void fx(int p, int delta) {
+        if (track_ != kVoice) { show_text("BIENTOT"); return; }
+        turn(p, delta, p == kFx1 ? "GRAIN" : "NUAGE", false);
     }
 
     void show_text(const char *text) {

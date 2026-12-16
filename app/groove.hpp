@@ -48,12 +48,15 @@ constexpr int kSwingMin = 50, kSwingMax = 75;   // percent: 50 straight, 66 the 
 //   - Filter: a low-pass, 100 open.
 //   - Velocity: how hard it plays, 1 soft to 10 as hit.
 //   - Echo and reverb: how much goes to them, 0 none to 10; a step's value holds while what it played rings.
-enum Param : int { kPitch, kLength, kFilter, kVelocity, kEcho, kReverb, kParamCount };
-constexpr int kParamMin[kParamCount] = {-12, 1, 0, 1, 0, 0};
-constexpr int kParamMax[kParamCount] = {12, 10, 100, 10, kEchoMax, kEchoMax};
+//   - FX 1 and 2 (FUNC + C, FUNC + D): each track's own effect, 0 off to 10. The voice: GRAIN (played as grains,
+//     stretched) and NUAGE (the grains scattered).
+enum Param : int { kPitch, kLength, kFilter, kVelocity, kEcho, kReverb, kFx1, kFx2, kParamCount };
+constexpr int kOldParams = 6;              // songs kept before version 9 had no FX
+constexpr int kParamMin[kParamCount] = {-12, 1, 0, 1, 0, 0, 0, 0};
+constexpr int kParamMax[kParamCount] = {12, 10, 100, 10, kEchoMax, kEchoMax, 10, 10};
 constexpr int kParamStart[kTrackCount][kParamCount] = {
-    {0, 5, 100, 10, 0, 0}, {0, 3, 40, 10, 0, 0}, {0, 5, 100, 10, 0, 0},
-    {0, 8, 55, 8, 2, 5}, {0, 2, 70, 9, 2, 3}};   // pad (length in steps), piano
+    {0, 5, 100, 10, 0, 0, 0, 0}, {0, 3, 40, 10, 0, 0, 0, 0}, {0, 5, 100, 10, 0, 0, 0, 0},
+    {0, 8, 55, 8, 2, 5, 0, 0}, {0, 2, 70, 9, 2, 3, 0, 0}};   // pad (length in steps), piano
 constexpr int kNoMovement = -128;
 
 // The bass and the voice have one set of settings each, kept on row 0; each drum has its own.
@@ -79,14 +82,26 @@ struct Song {
     uint8_t spare[65];                             // zeros: room for what comes next without a new version
 };
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 8;
+constexpr uint32_t kSongVersion = 9;
+
+// Version 8: no FX settings.
+struct SongV8 {
+    uint32_t magic, version;
+    uint16_t rows[kTrackCount][kRows][kBars];
+    int8_t params[kTrackCount][kRows][kOldParams];
+    int8_t movements[kTrackCount][kRows][kOldParams][kMaxSteps];
+    uint8_t swing, tempo, voice_mode;
+    uint8_t lengths[kTrackCount][kRows];
+    uint8_t steps_per_bar[kTrackCount][kRows];
+    uint8_t spare[65];
+};
 
 // Version 7: three tracks (drums, bass, voice).
 struct SongV7 {
     uint32_t magic, version;
     uint16_t rows[kOldTracks][kRows][kBars];
-    int8_t params[kOldTracks][kRows][kParamCount];
-    int8_t movements[kOldTracks][kRows][kParamCount][kMaxSteps];
+    int8_t params[kOldTracks][kRows][kOldParams];
+    int8_t movements[kOldTracks][kRows][kOldParams][kMaxSteps];
     uint8_t swing, tempo, voice_mode;
     uint8_t lengths[kOldTracks][kRows];
     uint8_t steps_per_bar[kOldTracks][kRows];
@@ -97,8 +112,8 @@ struct SongV7 {
 struct SongV6 {
     uint32_t magic, version;
     uint16_t rows[kOldTracks][kRows][kBars];
-    int8_t params[kOldTracks][kRows][kParamCount];
-    int8_t movements[kOldTracks][kRows][kParamCount][kMaxSteps];
+    int8_t params[kOldTracks][kRows][kOldParams];
+    int8_t movements[kOldTracks][kRows][kOldParams][kMaxSteps];
     uint8_t swing, tempo, voice_mode;
     uint8_t lengths[kOldTracks][kRows];
     uint8_t pad[1];
@@ -108,8 +123,8 @@ struct SongV6 {
 struct SongV5 {
     uint32_t magic, version;
     uint16_t rows[kOldTracks][kRows][kBars];
-    int8_t params[kOldTracks][kRows][kParamCount];
-    int8_t movements[kOldTracks][kRows][kParamCount][kMaxSteps];
+    int8_t params[kOldTracks][kRows][kOldParams];
+    int8_t movements[kOldTracks][kRows][kOldParams][kMaxSteps];
     uint8_t swing, tempo, voice_mode;
     uint8_t lengths[kOldTracks];
     uint8_t pad[2];
@@ -119,8 +134,8 @@ struct SongV5 {
 struct SongV4 {
     uint32_t magic, version;
     uint16_t rows[kOldTracks][kRows];
-    int8_t params[kOldTracks][kRows][kParamCount];
-    int8_t movements[kOldTracks][kRows][kParamCount][kSteps];
+    int8_t params[kOldTracks][kRows][kOldParams];
+    int8_t movements[kOldTracks][kRows][kOldParams][kSteps];
     uint8_t swing, tempo, voice_mode;
     uint8_t pad[1];
 };
@@ -146,6 +161,7 @@ bool upgrade(const SongV4 &old, Song &song);
 bool upgrade(const SongV5 &old, Song &song);
 bool upgrade(const SongV6 &old, Song &song);
 bool upgrade(const SongV7 &old, Song &song);
+bool upgrade(const SongV8 &old, Song &song);
 
 class Groove {
 public:

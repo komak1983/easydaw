@@ -77,6 +77,11 @@ lecture, on tourne le bouton et la valeur se pose sur les pas qui passent.
   modifient (au-delà de 16 : REC pendant la lecture). L'écran affiche « EN 12 ».
 - Ça se combine avec la longueur (FUNC + STEP) et le doublement (FUNC + PLAY).
 
+**Granulaire sur la voix**
+- **FUNC + C : GRAIN** (0 à 10). Le son est joué en petits grains qui se chevauchent et avance plus lentement :
+  il s'étire en nappe. **FUNC + D : NUAGE** éparpille les grains (un peu avant, un peu après, un peu faux).
+  Les deux s'enregistrent par pas comme le reste.
+
 **Étape 6 : les pistes NAPPE et PIANO**
 - **NAPPE** : un son de cordes doux, qui monte lentement. **PIANO** : un piano électrique (façon Rhodes), qui
   sonne plus fort et plus brillant quand on tape fort.
@@ -114,6 +119,7 @@ lecture, on tourne le bouton et la valeur se pose sur les pas qui passent.
 | **CLR** | efface tous les pas du son ou de la note choisi ; avec REC allumé, efface ses mouvements |
 | **FUNC + STEP n** | le son choisi (batterie) ou la piste (basse, voix) fait n pas (1 à 16) |
 | **FUNC + PLAY** | double la piste (jusqu'à 4 mesures) |
+| **FUNC + C / FUNC + D** | l'effet de la piste (voix : GRAIN et NUAGE) |
 | **FUNC + ▲ / ▼** | le son choisi joue en 12, 24, 5… pas par mesure (16 d'habitude) |
 | **FUNC** + boutons sous l'écran | à l'arrêt : change la mesure montrée |
 | **CLR** deux fois vite | efface toute la piste (pas, réglages, mouvements) |

@@ -179,7 +179,7 @@ bool upgrade(const SongV2 &old, Song &song) { return upgrade_from(old, 2, song);
 bool upgrade(const SongV3 &old, Song &song) { return upgrade_from(old, 3, song); }
 bool upgrade(const SongV4 &old, Song &song) {
     if (old.magic != kSongMagic || old.version != 4) return false;
-    copy_bar<SongV4, kParamCount>(old, song);
+    copy_bar<SongV4, kOldParams>(old, song);
     return true;
 }
 
@@ -190,7 +190,7 @@ bool upgrade(const SongV5 &old, Song &song) {
         for (int r = 0; r < kRows; r++) {
             song.lengths[t][r] = old.lengths[t];
             for (int b = 0; b < kBars; b++) song.rows[t][r][b] = old.rows[t][r][b];
-            for (int p = 0; p < kParamCount; p++) {
+            for (int p = 0; p < kOldParams; p++) {
                 song.params[t][r][p] = old.params[t][r][p];
                 for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][p][st] = old.movements[t][r][p][st];
             }
@@ -208,7 +208,7 @@ bool upgrade(const SongV6 &old, Song &song) {
         for (int r = 0; r < kRows; r++) {
             song.lengths[t][r] = old.lengths[t][r];
             for (int b = 0; b < kBars; b++) song.rows[t][r][b] = old.rows[t][r][b];
-            for (int p = 0; p < kParamCount; p++) {
+            for (int p = 0; p < kOldParams; p++) {
                 song.params[t][r][p] = old.params[t][r][p];
                 for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][p][st] = old.movements[t][r][p][st];
             }
@@ -227,7 +227,26 @@ bool upgrade(const SongV7 &old, Song &song) {
             song.lengths[t][r] = old.lengths[t][r];
             song.steps_per_bar[t][r] = old.steps_per_bar[t][r];
             for (int b = 0; b < kBars; b++) song.rows[t][r][b] = old.rows[t][r][b];
-            for (int p = 0; p < kParamCount; p++) {
+            for (int p = 0; p < kOldParams; p++) {
+                song.params[t][r][p] = old.params[t][r][p];
+                for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][p][st] = old.movements[t][r][p][st];
+            }
+        }
+    song.swing = old.swing;
+    song.tempo = old.tempo;
+    song.voice_mode = old.voice_mode;
+    return true;
+}
+
+bool upgrade(const SongV8 &old, Song &song) {
+    if (old.magic != kSongMagic || old.version != 8) return false;
+    blank(song);
+    for (int t = 0; t < kTrackCount; t++)
+        for (int r = 0; r < kRows; r++) {
+            song.lengths[t][r] = old.lengths[t][r];
+            song.steps_per_bar[t][r] = old.steps_per_bar[t][r];
+            for (int b = 0; b < kBars; b++) song.rows[t][r][b] = old.rows[t][r][b];
+            for (int p = 0; p < kOldParams; p++) {
                 song.params[t][r][p] = old.params[t][r][p];
                 for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][p][st] = old.movements[t][r][p][st];
             }
@@ -405,7 +424,8 @@ void Groove::start_voice(int row, float velocity, int step) {
         if (voices_[v].age() > voices_[pick].age()) pick = v;
     }
     voices_[pick].start(voice_, &voice_length_, from, to, enaga::dsp::semitones(float(semitones)), velocity,
-                        float(value(kVoice, row, kFilter, step)) * 0.01f);
+                        float(value(kVoice, row, kFilter, step)) * 0.01f,
+                        float(value(kVoice, row, kFx1, step)) * 0.1f, float(value(kVoice, row, kFx2, step)) * 0.1f);
     voice_row_ = row;
 }
 

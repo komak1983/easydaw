@@ -12,8 +12,11 @@ class SliceVoice {
 public:
     // Plays frames from..to of data (at most *length, read again each block: 0 stops it), `ratio` times as fast
     // (2 an octave up), through a low-pass (filter 1 open to 0 dull).
+    // grain (0 off to 1): played as overlapping grains (Hann windows) from a cursor that moves slower the higher it
+    // is, so the sound stretches into a texture; the grains get shorter too. cloud (0 to 1): each grain starts a
+    // little before or after the cursor and a little off pitch, at random.
     void start(const float *data, const volatile uint32_t *length, float from, float to, float ratio, float velocity,
-               float filter);
+               float filter, float grain = 0.0f, float cloud = 0.0f);
     void render_add(float *out, uint32_t frames);
     bool active() const { return active_; }
     uint32_t age() const { return age_; }
@@ -25,6 +28,13 @@ private:
     float lp_g_ = 0.0f, lp1_ = 0.0f, lp2_ = 0.0f;
     bool active_ = false;
     uint32_t age_ = 0;
+    // Grains: two, half a grain apart.
+    float grain_ = 0.0f, cloud_ = 0.0f, cursor_ = 0.0f, speed_ = 1.0f, grain_frames_ = 4800.0f;
+    float grain_at_[2] = {}, grain_from_[2] = {}, grain_rate_[2] = {};
+    uint32_t seed_ = 12345u;
+    float random();                            // -1 to 1
+    float read(float at) const;
+    void new_grain(int g);
 };
 
 // Where to cut a recording of `frames` into `count` slices: starts[0] is 0, the rest ascending, each where a

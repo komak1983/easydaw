@@ -425,12 +425,12 @@ public:
 
     // ---- FUNC + TRK: the track's own screen, all on one: its sound's 4 settings (the knobs A to D, pushed: back
     // as made) and its instruments (a lower pad each). A voice: DECOUPE or MELODIE, and CLR twice empties it.
-    int choices(int track) const { return is_voice(track) ? 2 : kInstrumentCount[track]; }
+    int choices(int track) const { return is_voice(track) ? 3 : kInstrumentCount[track]; }
     int chosen(int track) const {
         return is_voice(track) ? (groove_.voice_mode(voice_slot(track)) == kChop ? 0 : 1) : groove_.instrument(track);
     }
     const char *choice_name(int track, int i) const {
-        static const char *const kModes[2] = {"DECOUPE", "MELODIE"};
+        static const char *const kModes[3] = {"DECOUPE", "MELODIE", "MICRO"};
         switch (track) {
         case kDrums: return kKitNames[i];
         case kBass: return kBassNames[i];
@@ -459,6 +459,7 @@ public:
     }
     void choose(int i) {
         if (i >= choices(track_)) return;
+        if (is_voice(track_) && i == 2) { record_voice(); return; }   // pad 3: record it, now
         if (is_voice(track_)) groove_.set_voice_mode(i == 0 ? kChop : kMelody, voice_slot(track_));
         else groove_.set_instrument(track_, i);
         show_text(choice_name(track_, i));
@@ -515,7 +516,7 @@ public:
         }
         if (is_voice(track_)) {
             const bool full = groove_.voice_length(voice_slot(track_)) > 0;
-            canvas.text(2, 93, full ? "SON ENREGISTRE" : "VIDE: FUNC+REC", full ? 11 : 6);
+            canvas.text(2, 101, full ? "PAD 3: REFAIRE" : "VIDE: PAD 3 ET PARLE", full ? 11 : 15);
         }
         if (now_ < show_until_) canvas.text(2, 117, shown_, 15);
         else canvas.text(2, 117, is_voice(track_) ? "PADS: MODE" : "PADS: INSTRUMENT", 7);
@@ -792,8 +793,7 @@ public:
             if (mode_ == kSampling) recorder_.stop();
             else if (mode_ == kChoosePad) leave_sampling();
             else if (func_ && track_ == kDrums) enter_sampling();
-            else if (func_ && is_voice(track_)) { enter_sampling(); sample_pad(-1); }
-            else if (func_) show_text("MICRO: BATT, VOIX");
+            else if (func_) record_voice();    // a voice: this one, or (bass, pad, piano) the first empty one
             else recording_ = !recording_;     // stopped: ready to record from PLAY
             break;
         case ENAGA_KEY_CLR:
@@ -1001,7 +1001,12 @@ public:
         } else {
             const char *name = row_name(chosen_row);
             const uint8_t grey = now_ < flash_until_[track_][chosen_row] ? 15 : 11;
-            big_text(canvas, 2, 104, name, grey, 2);
+            if (is_voice(track_) && groove_.voice_length(voice_slot(track_)) == 0) {
+                canvas.text(2, 106, "VIDE: FUNC + REC", 15);   // how to fill it
+                canvas.text(2, 116, "PUIS PARLE", 15);
+            } else {
+                big_text(canvas, 2, 104, name, grey, 2);
+            }
         }
     }
 
@@ -1115,6 +1120,17 @@ private:
         mic_inside_ = enaga::system::headphones();
         enaga::system::input(mic_inside_ ? ENAGA_INPUT_MIC : ENAGA_INPUT_DYNAMIC_MIC, ENAGA_INPUT_NORMAL);
     }
+    // A voice recorded at once: the chosen track's, or from another track the first voice still empty (else VOIX 1).
+    void record_voice() {
+        if (!is_voice(track_)) {
+            int to = kVoiceTrack[0];
+            for (int v = kVoiceTracks - 1; v >= 0; v--)
+                if (groove_.voice_length(v) == 0) to = kVoiceTrack[v];
+            track_ = to;
+        }
+        enter_sampling();
+        sample_pad(-1);
+    }
     void leave_sampling() {
         if (mode_ == kSampling) recorder_.cancel();
         mode_ = kPlaying;
@@ -1144,12 +1160,12 @@ private:
         if (st == Recorder::kWaiting && now_ - sampling_since_ > kWaitMs) recorder_.stop();   // gives up: kIdle
         if (st == Recorder::kIdle && now_ - sampling_since_ > 50) {
             mode_ = kPlaying;
-            show_text("PAS DE SON");
+            show_text(mic_inside_ ? "PAS DE SON" : "CASQUE !");
         }
         if (st != Recorder::kDone) return;
         if (!recorder_.heard()) {              // only the room's noise: nothing to keep
             mode_ = kPlaying;
-            show_text(mic_inside_ ? "PAS DE SON" : "MICRO: CASQUE");
+            show_text(mic_inside_ ? "PAS DE SON" : "CASQUE !");
             return;
         }
         if (sample_row_ < 0) { keep_voice(); return; }
@@ -1174,7 +1190,7 @@ private:
         groove_.set_voice_length(n, v);
         if (n == 0) { show_text("PAS DE SON"); return; }
         show_text(save_wav(kVoiceFile[v], groove_.voice_frames(v), n, file_) ? "GARDE !" : "PAS DE CARTE");
-        groove_.hit(sample_voice_, 0, 110);
+        groove_.hit(sample_voice_, groove_.voice_mode(v) == kChop ? 0 : 5, 110);   // hear it
     }
 
     // HOME: every track on a line, in the upper pads' order: its name (lit as it plays) and its notes in the bar
@@ -1246,16 +1262,24 @@ private:
             canvas.text(4, 110, "REC: ANNULER", 9);
             return;
         }
-        const bool waiting = !recorder_.heard();
-        big_text(canvas, 4, 24, waiting ? "VAS-Y !" : "J'ECOUTE", 15, 2);
-        canvas.text(4, 50, waiting ? "FAIS TON SON" : "S'ARRETE TOUT SEUL", 15);
+        const bool waiting = !recorder_.heard(), voice = sample_row_ < 0;
+        if (!mic_inside_) {                    // the built-in microphone: cut by the system without headphones
+            big_text(canvas, 4, 22, "CASQUE ?", 15, 2);
+            canvas.text(4, 40, "LE MICRO MARCHE", 15);
+            canvas.text(4, 50, "AVEC UN CASQUE", 15);
+            canvas.text(4, 58, "(OU MICRO INPUT R)", 9);
+        } else {
+            big_text(canvas, 4, 24, waiting ? (voice ? "PARLE !" : "VAS-Y !") : "J'ECOUTE", 15, 2);
+            canvas.text(4, 50, waiting ? (voice ? "CHANTE, PARLE..." : "FAIS TON SON") : "S'ARRETE TOUT SEUL", 15);
+        }
         // The input's level, and how much of the 2.5 s is used.
         const int level = int(recorder_.level() * 4.0f * 120.0f);
         canvas.rect(4, 66, 120, 10, 3);
         canvas.rect(4, 66, level > 120 ? 120 : level, 10, 15);
         canvas.rect(4, 84, 120, 6, 3);
         canvas.rect(4, 84, int(recorder_.progress() * 120.0f), 6, 11);
-        canvas.text(4, 100, sample_row_ < 0 ? "VOIX: 6 S AU PLUS" : kDrumNames[sample_row_], 9);
+        canvas.text(4, 100, voice ? kTrackNames[sample_voice_] : kDrumNames[sample_row_], 11);
+        canvas.text(4, 112, "REC: C'EST FINI", 7);
     }
 
     // A setting of the chosen drum, or of the bass, turned. Recording while it plays: the movement goes on the

@@ -1,7 +1,29 @@
 # EasyDAW
 
+<p align="center"><img src="docs/img/ecran-ouverture.png" width="256" alt="L'écran d'ouverture d'EasyDAW : une petite groovebox dessinée, et le nom EASYDAW"></p>
+
 Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le firmware
-[Enaga](https://github.com/seawaffle/enaga) (version 0.6.0). Pas de menus : des pads, des pas, PLAY.
+[Enaga](https://github.com/seawaffle/enaga) (version 0.6.0). Pas de menus compliqués : des pads, des pas, PLAY.
+
+**Ce qu'elle sait faire**
+
+- **7 pistes** : une batterie (4 kits : BATTERIE, LASER, BIP, CUISINE), une basse (4 sons), une nappe (5 sons :
+  cordes, orgue, chœur, flûte…), un piano (6 sons : Rhodes, cloches, flûte, clarinette, hautbois, saxo), et
+  **3 voix** à enregistrer soi-même au micro : SPLIT (coupée en 8 morceaux), KEY (jouée comme un clavier, en
+  granulaire) et LOOPER (qui tourne en boucle).
+- **Un séquenceur à pas** : 1 à 4 mesures, des longueurs différentes par son, des triolets.
+- **Tout s'enregistre pas à pas** : chaque bouton tourné pendant REC devient un mouvement qui rejoue.
+- **Des effets pour tout le morceau** (filtre, son écrasé, bégaiement, dub) et des gammes (pentatonique, blues, japonaise…).
+- **16 morceaux** gardés sur la carte SD, chacun avec ses propres sons enregistrés. Annuler / refaire.
+- De **petites images** à l'écran pour s'y retrouver sans savoir lire.
+
+| La batterie qui joue | Tout voir (HOME) | L'écran d'une piste (FUNC + TRK) | Les effets du morceau (F7) |
+|---|---|---|---|
+| ![La grille de la batterie, la tête de lecture et le nom du son joué](docs/img/ecran-batterie.png) | ![Les 7 pistes l'une sous l'autre, avec leurs images et leurs pas](docs/img/ecran-home.png) | ![Les 4 réglages de son et les 4 kits de la batterie](docs/img/ecran-piste.png) | ![Les quatre effets FILTRE, TRITURE, BEGAIE, DUB](docs/img/ecran-effets.png) |
+
+![Qui fait quoi : la rangée du haut choisit la piste, celle du bas joue, et les touches principales](docs/img/commandes.svg)
+
+**Essayer sans la machine** : la même app tourne dans le navigateur (voir plus bas).
 
 ---
 

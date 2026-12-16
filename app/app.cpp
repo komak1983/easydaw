@@ -174,6 +174,26 @@ const char *const kPageIcons[4][kPageIconSize] = {
      ".#..#..#.", ".#..#..#.", "........."},
 };
 
+// The app's own icon (icon.txt, as the Enaga menu shows it), for the screen it opens on.
+const char *const kLogo[16] = {
+    "................",
+    ".FFFFFFFFFFFFFF.",
+    ".F............F.",
+    ".F.33FF333333.F.",
+    ".F.3F33F3333F.F.",
+    ".F.F3333F33F3.F.",
+    ".F.333333FF33.F.",
+    ".F............F.",
+    ".F.AA.FF.66.CCF.",
+    ".F.AA.FF.66.CCF.",
+    ".F............F.",
+    ".F.88.FF.AA.55F.",
+    ".F.88.FF.AA.55F.",
+    ".F............F.",
+    ".FFFFFFFFFFFFFF.",
+    "................"};
+constexpr uint32_t kSplashMs = 2500;      // how long that screen stays, unless a pad or key is touched
+
 void icon(enaga::Canvas &canvas, int x, int y, const char *const *rows, int size, uint8_t grey) {
     for (int j = 0; j < size; j++)
         for (int i = 0; i < size; i++)
@@ -669,6 +689,7 @@ public:
     // ---- main context: the panel ----
 
     void on_pad_press(int pad, int velocity) override {
+        splash_ = false;
         for (int i = 0; i < kTrackCount; i++)          // the upper row: the track; with FUNC, its own screen
             if (kTrackPad[i] == pad) {
                 if (fx_held_) {                        // FX + TRK: mute it, or hear it again
@@ -709,6 +730,7 @@ public:
     }
 
     void on_key(int key, bool down) override {
+        splash_ = false;
         if (key == ENAGA_KEY_F1) func_ = down;
         if (key == ENAGA_KEY_F7) {                 // FX held: a TRK pad mutes its track; else, let go: the settings
             if (down) { fx_held_ = true; fx_muted_ = false; return; }
@@ -913,6 +935,18 @@ public:
 
     void draw(enaga::Canvas &canvas) override {
         canvas.clear();
+        if (splash_ && now_ < kSplashMs) {           // the opening screen: the icon, big, and the name
+            for (int y = 0; y < 16; y++)
+                for (int x = 0; x < 16; x++) {
+                    const char c = kLogo[y][x];
+                    const int v = c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : 0;
+                    if (v) canvas.rect(24 + x * 5, 4 + y * 5, 5, 5, uint8_t(v));
+                }
+            big_text(canvas, 22, 90, "EASYDAW", 15, 2);
+            canvas.text(16, 114, "TOUCHE UN PAD !", 9);
+            return;
+        }
+        splash_ = false;
         const bool playing = enaga::clock::running();
         const int chosen_row = selected_[track_];
 
@@ -1469,6 +1503,7 @@ private:
         int track, row;
         uint32_t until;
     };
+    bool splash_ = true;                       // the opening screen, until kSplashMs or a touch
     bool fx_held_ = false, fx_muted_ = false;   // F7 held; a track muted while it was (then no settings)
     Preview preview_ = {};                     // a pad or piano note put on a step while stopped, sounding a moment
     int pad_track_[kRows] = {};                // the track each pad's last press played, for its release

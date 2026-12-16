@@ -80,7 +80,8 @@ int load_last_slot() {
     char path[ENAGA_FILE_PATH_MAX + 1];
     slot_path(0, kLastSlotFile, path, sizeof path);
     uint8_t b = 0;
-    return enaga::files::read_all(path, &b, 1) == 1 && b < kSlots ? b : 0;
+    if (enaga::files::read_all(path, &b, 1) != 1) return -1;   // never kept: the app's first time on this card
+    return b < kSlots ? b : 0;
 }
 
 uint32_t sound_file_bytes() { return kHeader + 2u * kVoiceMaxFrames; }

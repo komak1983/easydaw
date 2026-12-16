@@ -239,13 +239,16 @@ public:
         if (!groove_.init() || !recorder_.init()) return false;
         file_ = new uint8_t[sound_file_bytes()];
         history_ = new Song[kUndo];
-        open_slot(load_last_slot());
+        const int last = load_last_slot();
+        if (last < 0) save_last_slot(0);               // the first time: the starting beat, then never again
+        open_slot(last < 0 ? 0 : last, last < 0);
         steps_.set(enaga::clock::sixteenth, kCountAll, 0.5f);
         return true;
     }
 
     // Brings a song from the card (slot 0-15): its recorded sounds and its music; an empty song if it has none.
-    void open_slot(int to) {
+    // first: the app's first time on this card, when an empty first song gets a beat to start with.
+    void open_slot(int to, bool first = false) {
         set_slot(to);
         for (int r = 0; r < kRows; r++) {
             groove_.set_sample_length(r, 0);   // silent while its frames change
@@ -285,10 +288,10 @@ public:
                 (load_bytes(kSongFile, &v3, sizeof v3) && upgrade(v3, song)) ||
                 (load_bytes(kSongFile, &v2, sizeof v2) && upgrade(v2, song))) {
                 groove_.load_from(song, &tempo_);
-            } else {                                   // a new song: empty (the first: a beat to start with)
+            } else {                                   // a new or deleted song: empty (the very first: a beat)
                 blank(song);
                 groove_.load_from(song, &tempo_);
-                if (slot() == 0) groove_.load_default_beat();
+                if (first && slot() == 0) groove_.load_default_beat();
                 groove_.save_to(saved_, tempo_);       // nothing to keep until it changes
             }
         }

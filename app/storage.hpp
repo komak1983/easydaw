@@ -33,7 +33,7 @@ bool slot_has_song(int slot, const char *song_file);   // that song's music file
 void forget_slot(int slot, const char *const *names, int count);
 // The song chosen last, kept in the data folder itself (0 if none).
 void save_last_slot(int slot);
-int load_last_slot();
+int load_last_slot();   // -1 if none was ever kept (the first time on this card)
 
 // The groove (steps, settings, movements), as MUSIQUE.BIN in the same folder. true if saved, or read whole.
 bool save_bytes(const char *name, const void *data, uint32_t bytes);

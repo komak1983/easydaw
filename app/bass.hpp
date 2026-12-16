@@ -14,6 +14,8 @@ public:
     void set_cutoff(float amount);            // the filter, 0 (dark, round) to 1 (bright)
     void set_drive(float amount) { drive_ = amount; }       // GRAS: 0 clean to 1 saturated
     void set_wah(float amount) { wah_ = amount; }           // WAH: 0 to 1, more resonance and sweep
+    // Its SON settings: the glide's time (s), how long the filter's sweep lasts (s), GRAS's strength (times).
+    void set_shape(float glide, float sweep, float hard) { glide_s_ = glide; sweep_s_ = sweep; hard_ = hard; }
     void render_add(float *out, uint32_t frames);
     bool active() const { return stage_ != kIdle; }
     bool gate() const { return stage_ == kAttack || stage_ == kHold; }
@@ -28,6 +30,7 @@ private:
     float ic1_ = 0.0f, ic2_ = 0.0f;           // the low-pass's state
     float cutoff_base_ = 140.0f;              // Hz, with the envelope's sweep above it
     float drive_ = 0.0f, wah_ = 0.0f;
+    float glide_s_ = 0.045f, sweep_s_ = 0.16f, hard_ = 1.0f;
 };
 
 }  // namespace easydaw

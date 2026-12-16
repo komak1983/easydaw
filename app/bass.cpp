@@ -47,10 +47,10 @@ void BassVoice::note_off() {
 
 void BassVoice::render_add(float *out, uint32_t frames) {
     if (stage_ == kIdle) return;
-    const float decay_keep = keep(0.12f), release_keep = keep(0.05f), filter_keep = keep(0.16f);
+    const float decay_keep = keep(0.12f), release_keep = keep(0.05f), filter_keep = keep(clamp(sweep_s_, 0.02f, 2.0f));
     const float k = 2.0f - 2.0f * (kResonance + 0.5f * clamp(wah_, 0.0f, 1.0f));
-    const float sweep = 1.0f + 2.5f * wah_, drive = 1.0f + 8.0f * drive_, makeup = 1.0f / (1.0f + 1.5f * drive_);
-    const float glide = 1.0f - keep(0.045f);            // about 45 ms to get most of the way
+    const float sweep = 1.0f + 2.5f * wah_, drive = 1.0f + 8.0f * drive_ * hard_, makeup = 1.0f / (1.0f + 1.5f * drive_);
+    const float glide = 1.0f - keep(clamp(glide_s_, 0.002f, 1.0f));   // 45 ms as made, to get most of the way
     for (uint32_t i = 0; i < frames; i++) {
         // Level.
         switch (stage_) {

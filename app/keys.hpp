@@ -12,9 +12,12 @@ namespace easydaw {
 class PadVoice {
 public:
     // filter: 0 dark to 1 bright. length (0.2 short to 2 long) scales how slowly it rises and falls.
-    void start(float hz, float velocity, int32_t gate, float filter, float length);
+    // attack and release: times as long as usual (its SON settings).
+    void start(float hz, float velocity, int32_t gate, float filter, float length, float attack = 1.0f,
+               float release = 1.0f);
     void note_off();
-    void set_wobble(float amount) { wobble_ = amount; }   // VAGUE: 0 still to 1, a slow, wide vibrato
+    // VAGUE: 0 still to 1, a slow, wide vibrato; rate: times as fast.
+    void set_wobble(float amount, float rate = 1.0f) { wobble_ = amount; wobble_rate_ = rate; }
     void render_add(float *out, uint32_t frames);
     bool active() const { return stage_ != kIdle; }
 
@@ -25,13 +28,13 @@ private:
     float dt_ = 0.0f, phase_a_ = 0.0f, phase_b_ = 0.37f;
     float amp_ = 0.0f, velocity_ = 1.0f, attack_step_ = 0.0f, release_keep_ = 0.0f;
     float cutoff_ = 2000.0f, ic1_ = 0.0f, ic2_ = 0.0f;
-    float wobble_ = 0.0f, lfo_ = 0.0f;
+    float wobble_ = 0.0f, lfo_ = 0.0f, wobble_rate_ = 1.0f;
 };
 
 class PianoVoice {
 public:
-    // filter: 0 dark to 1 bright. length (0.2 short to 2 long) scales how long it rings.
-    void start(float hz, float velocity, int32_t gate, float filter, float length);
+    // filter: 0 dark to 1 bright. length (0.2 short to 2 long) scales how long it rings; bright: times the bark.
+    void start(float hz, float velocity, int32_t gate, float filter, float length, float bright = 1.0f);
     void note_off();
     void render_add(float *out, uint32_t frames);
     bool active() const { return amp_ > 1e-4f || attack_; }

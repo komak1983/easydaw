@@ -39,6 +39,7 @@ que PLAY fasse de la musique tout de suite.
 | Flèches **▲** / **▼** | choisissent le son ou la note sans le jouer |
 | **STEP 1** à **16** | ajoutent ou enlèvent le son (ou la note) choisi sur ce pas |
 | **PLAY** / **STOP** | lancent et arrêtent la musique |
+| **FUNC + CLR** / **FUNC + OK** | **annuler** / **refaire** (les 12 derniers changements ; un passage d'enregistrement compte pour un) |
 | **REC** | allume l'enregistrement (à l'arrêt, il attend PLAY) : ce qu'on joue sur les pads s'inscrit sur les pas, avec la **durée** des notes tenues (basse, nappe, piano), et les boutons tournés s'enregistrent (voir plus bas) |
 | **F4** (la maison) | **vue d'ensemble** : les 7 pistes l'une sous l'autre, avec leurs notes et la tête de lecture ; le nom d'une piste s'allume quand elle joue. Un pad du haut ou F4 revient à la piste |
 | **CLR** | efface les pas du son ou de la note choisi ; avec REC allumé, efface ses mouvements |
@@ -67,7 +68,7 @@ Les effets de chaque piste, de 0 (rien) à 10 :
 | Nappe | VAGUE : vibrato lent et large | ARPEGE : au lieu de jouer les notes ensemble, il les joue l'une après l'autre en montant, lentement (1) ou vite (10). Une note seule devient un petit accord de 3 notes joué ainsi |
 | Piano | TREMOLO : le son va de gauche à droite | ARPEGE : pareil |
 | VOIX 3 | ENVERS : le son joué à l'envers (dès 1) | ROBOT : voix de robot ou de monstre |
-| VOIX 1 et 2 | GRAIN : le son joué en petits grains, étiré en nappe | NUAGE : les grains éparpillés (un peu avant, un peu après, un peu faux) |
+| VOIX 1 et 2 | GRAIN : le son joué en petits grains doux, étiré en nappe | NUAGE : les grains éparpillés (un peu avant, un peu après, un peu faux) |
 
 ### Enregistrer les mouvements des boutons
 
@@ -118,7 +119,35 @@ musique gardée par une version plus ancienne d'EasyDAW est relue.
 Chaque morceau a sa musique **et ses propres sons enregistrés** (batterie et voix). Le morceau 1 est celui des
 versions d'avant : rien n'est perdu. En rallumant, on retrouve le dernier morceau choisi.
 
-Les touches F7 et F8 ne servent pas encore : elles serviront aux réglages du morceau.
+### Les réglages (F7)
+
+**F7** ouvre trois pages ; **◀ ▶** passent de l'une à l'autre, F7 revient à la piste. Les boutons **A B C D** règlent
+les 4 lignes de la page ; **appuyer** sur un bouton remet sa ligne comme au début.
+
+| Page | A | B | C | D |
+|---|---|---|---|---|
+| **MORCEAU** | TEMPO | SWING | VOLUME (0 : muet) | ECHO : son temps, en doubles croches (3 au début) |
+| **EFFETS** (sur toute la musique) | FILTRE : à gauche tout sourd, à droite tout fin | TRITURE : son écrasé, sale | BEGAIE : un petit bout répété (plus c'est fort, plus c'est court) | DUB : toute la musique dans l'écho, qui se répète longtemps |
+| **SON** de la piste choisie (un pad du haut change de piste) | voir plus bas | | | |
+
+Les **EFFETS s'enregistrent par pas** comme le reste : REC pendant la lecture, puis tourner. Un petit carré à droite
+d'une ligne montre qu'elle a des mouvements ; tourner sans REC les efface.
+
+Les réglages **SON** de chaque piste (5 : comme au début) :
+
+| Piste | A | B | C | D |
+|---|---|---|---|---|
+| Batterie | TON (tout le kit) | LONGUEUR | SALETE (le grain du CRUNCH) | FONDU (ROULE qui baisse, ou monte au-dessus de 7) |
+| Basse | TON | GLISSE (le glissé entre notes) | DUR (la force du GRAS) | WAH (la longueur du coup de filtre) |
+| Nappe | ATTAQUE | RELACHE | VITESSE (de la VAGUE) | SENS (de l'ARPEGE : sous 5, vers le bas) |
+| Piano | BRILLANT | RELACHE | VITESSE (du TREMOLO) | SENS (de l'ARPEGE) |
+| VOIX 1 et 2 | ATTAQUE | DOUCEUR | TAILLE (des grains) | HAUTEUR (combien le NUAGE fausse) |
+| VOIX 3 | DEBUT (où la note commence dans le son) | BOUCLE (0 : non ; sinon, tant que la note tient, elle balaie la fin du son, en douceur) | DOUCEUR | VOIX (le ton du ROBOT) |
+
+### Les sons du morceau (F8)
+
+**F8** montre les 8 sons de batterie et les 3 voix du morceau : ORIGINE ou MON SON, ENREGISTRE ou VIDE. Les flèches
+choisissent, **OK** fait écouter, **CLR deux fois** efface : la batterie retrouve son son d'origine, la voix est vide.
 
 ---
 

@@ -430,6 +430,24 @@ int main() {
             t.above("ENVERS: then the tone", rms(slice(back, 40000, 46000)), 0.05);
         }
 
+        // BOUCLE (voice 3's SON B): a held note goes on past its sound's end until let go, then stops.
+        {
+            Groove lp;
+            lp.init();
+            for (int tr = 0; tr < kTrackCount; tr++) lp.clear_track(tr);
+            const int s3 = voice_slot(kVoice3);
+            const uint32_t m = 24000;   // half a second
+            for (uint32_t i = 0; i < m; i++) lp.voice_frames(s3)[i] = float(0.5 * std::sin(2.0 * M_PI * 330.0 * i / 48000.0));
+            lp.set_voice_length(m, s3);
+            lp.set_sound(kVoice3, 1, 6);
+            lp.hit(kVoice3, 5, 127);
+            const Buffer held = channel(run(lp, 1.5), 0);
+            t.above("BOUCLE: still sounding after its end", rms(slice(held, 60000, 70000)), 0.05);
+            lp.release(kVoice3, 5);
+            (void)run(lp, 0.2);
+            t.below("BOUCLE: let go, it stops", rms(channel(run(lp, 0.2), 0)), 1e-4);
+        }
+
         Song song;
         g.save_to(song, 100);
         Groove h;
@@ -770,6 +788,59 @@ int main() {
         for (size_t i = 0; i < c.size(); i++) diff += (c[i] - d[i]) * (c[i] - d[i]);
         t.above("CRUNCH changes the snare", std::sqrt(diff / double(c.size())), 0.2 * rms(c));
         t.below("and stays in range", peak(d), 1.0);
+    }
+
+    // The global effects and the volume, on the whole mix.
+    {
+        enaga::clock::stop();
+        auto loud = [](Groove &g) {
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.hit(kDrums, kSnare, 127);
+            return rms(channel(run(g, 0.2), 0));
+        };
+        Groove plain, muted, dark, crushed;
+        const double base = loud(plain);
+        muted.set_volume(0);
+        t.below("VOLUME 0 is silent", loud(muted), 1e-6);
+        dark.set_master(kMasterFilter, -10);
+        t.below("FILTRE -10 takes most of a snare away", loud(dark), base * 0.5);
+        crushed.set_master(kMasterCrush, 10);
+        t.check("TRITURE changes the sound", std::abs(loud(crushed) - base) > base * 0.05);
+
+        // A version 10 song comes back with the SON settings, effects and volume as made.
+        static SongV10 v10;
+        v10 = SongV10{};
+        v10.magic = kSongMagic;
+        v10.version = 10;
+        v10.tempo = 123;
+        v10.swing = 60;
+        for (int tr = 0; tr < kTrackCount; tr++)
+            for (int r = 0; r < kRows; r++) {
+                v10.lengths[tr][r] = v10.steps_per_bar[tr][r] = kSteps;
+                for (int p = 0; p < kParamCount; p++) {
+                    v10.params[tr][r][p] = int8_t(kParamStart[tr][p]);
+                    for (int st = 0; st < kMaxSteps; st++) v10.movements[tr][r][p][st] = int8_t(kNoMovement);
+                }
+            }
+        v10.rows[kVoice3][4][1] = 0x0010;
+        static Song song;
+        Groove h;
+        int tempo = 0;
+        t.check("a version 10 song is read", upgrade(v10, song) && h.load_from(song, &tempo) && tempo == 123);
+        t.check("its notes kept, the new settings as made", h.step(kVoice3, 4, 20) && h.volume() == kVolumeStart &&
+                                                           h.sound(kVoice3, 2) == 5 && h.master(kMasterCrush) == 0 &&
+                                                           !h.has_master_movements(kMasterDub));
+
+        // Global effects' movements and SON settings are kept with the song.
+        Groove k;
+        k.set_sound(kBass, 1, 9);
+        k.record_master_movement(kMasterStutter, 3, 7);
+        k.set_volume(4);
+        k.save_to(song, 100);
+        Groove back;
+        t.check("SON, effects' movements and volume kept", back.load_from(song, nullptr) && back.sound(kBass, 1) == 9 &&
+                                                          back.master_movement(kMasterStutter, 3) == 7 && back.volume() == 4);
     }
 
     return t.finish();

@@ -23,13 +23,14 @@ float blep(float t, float dt) {
 
 // ---- pad ----
 
-void PadVoice::start(float hz, float velocity, int32_t gate, float filter, float length) {
+void PadVoice::start(float hz, float velocity, int32_t gate, float filter, float length, float attack,
+                     float release) {
     dt_ = hz / kRate;
     velocity_ = velocity;
     gate_ = gate;
     length = clamp(length, 0.2f, 2.0f);
-    attack_step_ = 1.0f / (0.25f * length * kRate);
-    release_keep_ = keep(0.5f * length);
+    attack_step_ = 1.0f / (0.25f * length * clamp(attack, 0.02f, 16.0f) * kRate);
+    release_keep_ = keep(0.5f * length * clamp(release, 0.1f, 16.0f));
     cutoff_ = 200.0f * exp2(6.0f * clamp(filter, 0.0f, 1.0f));   // 200 Hz to 12.8 kHz
     if (stage_ == kIdle) phase_a_ = 0.0f, phase_b_ = 0.37f;
     stage_ = kAttack;
@@ -44,7 +45,7 @@ void PadVoice::render_add(float *out, uint32_t frames) {
     const float g = tan_pi(clamp(cutoff_, 20.0f, 18000.0f) / kRate), k = 2.0f - 2.0f * 0.2f;
     const float a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1, a3 = g * a2;
     // VAGUE: both saws' pitch swing (up to a third of a semitone, 3 to 6 Hz), and the level a little with it.
-    lfo_ = wrap(lfo_ + float(frames) * (3.0f + 3.0f * wobble_) / kRate);
+    lfo_ = wrap(lfo_ + float(frames) * (3.0f + 3.0f * wobble_) * wobble_rate_ / kRate);
     const float swing = wobble_ * sin_turns(lfo_), bend = 1.0f + 0.02f * swing;
     const float da = dt_ * 1.004f * bend, db = dt_ * 0.996f * bend;   // about 7 cents apart
     const float level = 0.16f * (0.4f + 0.6f * velocity_) * (1.0f + 0.25f * swing);
@@ -75,7 +76,7 @@ void PadVoice::render_add(float *out, uint32_t frames) {
 
 // ---- piano ----
 
-void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, float length) {
+void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, float length, float bright) {
     dt_ = hz / kRate;
     velocity_ = velocity;
     gate_ = gate;
@@ -83,7 +84,7 @@ void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, flo
     attack_ = true;
     // Low notes ring longer, as on the real thing.
     decay_keep_ = keep(clamp(length, 0.2f, 2.0f) * 2.2f * clamp(220.0f / hz, 0.4f, 2.0f));
-    index_ = 0.4f + 1.6f * velocity * velocity;          // the bark
+    index_ = (0.4f + 1.6f * velocity * velocity) * clamp(bright, 0.1f, 4.0f);   // the bark
     tine_ = 0.35f * velocity;
     lp_coef_ = 1.0f - exp(-6.2831853f * 300.0f * exp2(6.0f * clamp(filter, 0.0f, 1.0f)) / kRate);
     phase_ = mod_phase_ = tine_phase_ = 0.0f;

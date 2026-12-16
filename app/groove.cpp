@@ -44,7 +44,6 @@ Groove::Groove() {
         set_length(t, kSteps);
         for (int r = 0; r < kRows; r++) per_bar_[t][r] = kSteps;
     }
-    voice_mode_[voice_slot(kVoice3)] = kMelody;      // the third voice: a melody, as a piano would
     for (int t = 0; t < kTrackCount; t++)
         for (int k = 0; k < kSoundSettings; k++) sound_[t][k] = int8_t(kSoundStart[t][k]);
     for (int p = 0; p < kMasterCount; p++) clear_master_movements(p);
@@ -637,43 +636,66 @@ void Groove::start(int track, int row, float velocity, int step) {
     fired_[track][row] = fired_[track][row] + 1;
 }
 
-// A piece of the voice's recording: the row's slice (CHOP), or the whole of it at the row's note (MELODY). The
-// length plays less of it (5 and up: all).
+// A piece of a voice's recording, as its track plays it (VoiceMode):
+//   - SPLIT (voice 1): the row's slice; HASARD: now and then another slice; ENVERS and ROBOT.
+//   - KEY (voice 2): the whole of it at the row's note, from DEBUT; GRAIN and NUAGE; BOUCLE while held.
+//   - LOOPER (voice 3): from DEBUT, LONGUEUR of it, round and round at the row's note until the next note (DUREE 10)
+//     or for DUREE steps; ENVERS backwards, BEGAIE a shorter and shorter loop (a stutter).
+// DUREE: how much of it plays (5 and up: all), but for the LOOPER.
 void Groove::start_voice(int track, int row, float velocity, int step) {
-    const int slot = voice_slot(track);
+    const int slot = voice_slot(track), mode = voice_mode(slot);
     const uint32_t length = voice_length_[slot];
     if (length < 2) return;
     float from = 0.0f, to = float(length - 1);
     int semitones = value(track, row, kPitch, step);
-    // Voice 3: ENVERS and ROBOT; the others: GRAIN and NUAGE.
-    const bool third = track == kVoice3;
     const float fx1 = float(value(track, row, kFx1, step)) * 0.1f, fx2 = float(value(track, row, kFx2, step)) * 0.1f;
-    if (voice_mode_[slot] == kChop) {
-        from = float(slices_[slot][row]);
-        to = row + 1 < kRows ? float(slices_[slot][row + 1]) : float(length - 1);
-    } else {
-        semitones += note(track, row);
-        if (third) from = to * float(sound_[track][0]) * 0.09f;   // DEBUT: up to 90 % into the sound
-    }
-    // SON: voices 1-2 ATTAQUE, DOUCEUR, TAILLE, HAUTEUR; voice 3 DEBUT, BOUCLE, DOUCEUR, VOIX.
-    VoiceShape shape;
     int8_t mine[kSoundSettings];
     for (int k = 0; k < kSoundSettings; k++) mine[k] = sound_[track][k];
-    if (third) {
-        shape.soft = float(mine[2]) * 0.1f;
-        shape.robot_hz = enaga::dsp::exp2(float(mine[3] - 5) * 0.3f);
+    VoiceShape shape;
+    float grain = 0.0f, cloud = 0.0f, robot = 0.0f;
+    bool reverse = false;
+    if (mode == kChop) {
+        int piece = row;
+        dice_ = dice_ * 1664525u + 1013904223u;
+        if (int((dice_ >> 16) % 10u) < mine[3]) piece = int((dice_ >> 8) % uint32_t(kRows));   // HASARD
+        from = float(slices_[slot][piece]);
+        to = piece + 1 < kRows ? float(slices_[slot][piece + 1]) : float(length - 1);
+        shape.attack = 0.002f + 0.03f * float(mine[0] * mine[0]) * 0.1f;   // ATTAQUE: to 0.3 s
+        shape.soft = float(mine[1]) * 0.1f;                                 // DOUCEUR
+        shape.robot_hz = enaga::dsp::exp2(float(mine[2] - 5) * 0.3f);       // VOIX: the ROBOT's tone
+        reverse = fx1 > 0.0f;                                               // ENVERS
+        robot = fx2;                                                        // ROBOT
+    } else {
+        semitones += note(track, row);
+        from = to * float(mine[0]) * 0.09f;                                 // DEBUT: up to 90 % into the sound
+    }
+    if (mode == kMelody) {
+        shape.soft = 0.3f;
         if (mine[1] > 0) {                                  // BOUCLE: a held note sweeps from there to the end
             shape.loop_at = float(mine[1] - 1) * 0.1f;
             shape.gate = step < 0 ? -1 : int32_t(float(value(track, row, kLength, step)) * step_frames(track, 0));
         }
-    } else {
-        shape.attack = 0.002f + 0.03f * float(mine[0] * mine[0]) * 0.1f;   // to 0.3 s
-        shape.soft = float(mine[1]) * 0.1f;
-        shape.size = enaga::dsp::exp2(float(mine[2] - 5) * 0.4f);
-        shape.scatter = float(mine[3] * mine[3]) * 0.04f + 0.0f;             // 1 semitone at 5, 4 at 10
+        shape.size = enaga::dsp::exp2(float(mine[2] - 5) * 0.4f);          // TAILLE (of the grains)
+        shape.scatter = float(mine[3] * mine[3]) * 0.04f;                   // HAUTEUR: 1 semitone at 5, 4 at 10
         if (mine[3] > 0 && shape.scatter < 0.2f) shape.scatter = 0.2f;
+        grain = fx1;                                                        // GRAIN
+        cloud = fx2;                                                        // NUAGE
     }
-    if (shape.loop_at < 0.0f) {                          // DUREE: how much of it plays (5 and up: all)
+    if (mode == kLoop) {
+        to = from + (to - from) * float(mine[1] < 1 ? 1 : mine[1]) * 0.1f; // LONGUEUR
+        // BEGAIE: the loop's length halved, up to five times (1/32), from where it starts.
+        const int cut = int(fx2 * 10.0f + 0.5f + 1.0f) / 2;
+        to = from + (to - from) / float(1 << cut);
+        if (to - from < 480.0f) to = from + 480.0f;
+        shape.loop = true;
+        shape.soft = float(mine[2]) * 0.1f;                                 // DOUCEUR
+        shape.seam = 0.003f + 0.02f * float(mine[3]);                       // FONDU: 3 to 200 ms
+        const int duree = value(track, row, kLength, step);
+        shape.gate = step < 0 ? -1
+                   : int32_t(float(duree >= kParamMax[kLength] ? length_[track][0] : duree) * step_frames(track, 0));
+        reverse = fx1 > 0.0f;                                               // ENVERS
+        for (SliceVoice &v : voices_[slot]) v.release();    // one loop at a time: the one before ends
+    } else if (shape.loop_at < 0.0f) {
         const float keep = enaga::dsp::clamp(float(value(track, row, kLength, step)) * 0.2f, 0.0f, 1.0f);
         to = from + (to - from) * keep;
     }
@@ -685,8 +707,7 @@ void Groove::start_voice(int track, int row, float velocity, int step) {
         if (voices[v].age() > voices[pick].age()) pick = v;
     }
     voices[pick].start(voice_[slot], &voice_length_[slot], from, to, enaga::dsp::semitones(float(semitones)),
-                       velocity, float(value(track, row, kFilter, step)) * 0.01f, third ? 0.0f : fx1,
-                       third ? 0.0f : fx2, third && fx1 > 0.0f, third ? fx2 : 0.0f, shape);
+                       velocity, float(value(track, row, kFilter, step)) * 0.01f, grain, cloud, reverse, robot, shape);
     voice_row_[slot] = row;
     voice_of_row_[slot][row] = int8_t(pick);
 }

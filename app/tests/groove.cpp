@@ -382,11 +382,10 @@ int main() {
         Groove m;
         m.init();
         for (int tr = 0; tr < kTrackCount; tr++) m.clear_track(tr);
-        for (uint32_t i = 0; i < n; i++) m.voice_frames()[i] = sound[i];
-        m.set_voice_length(n);
-        m.set_slices(starts);
-        m.set_voice_mode(kMelody);
-        m.hit(kVoice, 7, 127);                         // row 7: 5 semitones up
+        for (uint32_t i = 0; i < n; i++) m.voice_frames(1)[i] = sound[i];
+        m.set_voice_length(n, 1);
+        m.set_slices(starts, 1);
+        m.hit(kVoice2, 7, 127);                        // KEY, row 7: 5 semitones up
         const Buffer mel = channel(run(m, 0.2), 0);
         t.near("MELODY plays the sound from its start, at its note", frequency(slice(mel, 2400, 6000)),
                220.0 * std::pow(2.0, kVoiceNotes[7] / 12.0), 12);
@@ -405,16 +404,16 @@ int main() {
         find_slices(g.voice_frames(v3), n, starts, kRows);
         g.set_slices(starts, v3);
         g.set_voice_length(n, v3);
-        g.set_voice_mode(kMelody, v3);
-        t.check("the voices have their own sound", g.voice_length(0) == 0 && g.voice_length(v3) == n &&
-                                                   g.voice_mode(0) == kChop && g.voice_mode(v3) == kMelody);
+        t.check("the voices have their own sound and mode", g.voice_length(0) == 0 && g.voice_length(v3) == n &&
+                                                            g.voice_mode(0) == kChop && g.voice_mode(1) == kMelody &&
+                                                            g.voice_mode(v3) == kLoop);
         g.hit(kVoice, 5, 127);
         t.below("voice 1 has nothing to play", rms(channel(run(g, 0.2), 0)), 1e-4);
         g.hit(kVoice3, 5, 127);                       // row 5: the recording's own pitch
         const Buffer out = channel(run(g, 0.2), 0);
         t.near("voice 3 plays its own sound", frequency(slice(out, 2400, 6000)), 330.0, 12);
 
-        // ENVERS (voice 3's FUNC + C): played from the end. A tone then a silence: the silence comes first.
+        // ENVERS (the LOOPER's FUNC + C): played from the end. A tone then a silence: the silence comes first.
         {
             Groove rv;
             rv.init();
@@ -430,30 +429,31 @@ int main() {
             t.above("ENVERS: then the tone", rms(slice(back, 40000, 46000)), 0.05);
         }
 
-        // BOUCLE (voice 3's SON B): a held note goes on past its sound's end until let go, then stops.
-        {
+        // BOUCLE (KEY's SON B) and the LOOPER: a held note goes on past its sound's end until let go, then stops.
+        for (int track : {kVoice2, kVoice3}) {
             Groove lp;
             lp.init();
             for (int tr = 0; tr < kTrackCount; tr++) lp.clear_track(tr);
-            const int s3 = voice_slot(kVoice3);
+            const int s = voice_slot(track);
             const uint32_t m = 24000;   // half a second
-            for (uint32_t i = 0; i < m; i++) lp.voice_frames(s3)[i] = float(0.5 * std::sin(2.0 * M_PI * 330.0 * i / 48000.0));
-            lp.set_voice_length(m, s3);
-            lp.set_sound(kVoice3, 1, 6);
-            lp.hit(kVoice3, 5, 127);
+            for (uint32_t i = 0; i < m; i++) lp.voice_frames(s)[i] = float(0.5 * std::sin(2.0 * M_PI * 330.0 * i / 48000.0));
+            lp.set_voice_length(m, s);
+            if (track == kVoice2) lp.set_sound(kVoice2, 1, 6);
+            lp.hit(track, 5, 127);
             const Buffer held = channel(run(lp, 1.5), 0);
-            t.above("BOUCLE: still sounding after its end", rms(slice(held, 60000, 70000)), 0.05);
-            lp.release(kVoice3, 5);
+            t.above(track == kVoice2 ? "BOUCLE: still sounding after its end" : "LOOPER: still going round",
+                    rms(slice(held, 60000, 70000)), 0.05);
+            lp.release(track, 5);
             (void)run(lp, 0.2);
-            t.below("BOUCLE: let go, it stops", rms(channel(run(lp, 0.2), 0)), 1e-4);
+            t.below(track == kVoice2 ? "BOUCLE: let go, it stops" : "LOOPER: let go, it stops",
+                    rms(channel(run(lp, 0.2), 0)), 1e-4);
         }
 
         Song song;
         g.save_to(song, 100);
         Groove h;
         int tempo = 0;
-        t.check("the voices' modes are kept", h.load_from(song, &tempo) && h.voice_mode(v3) == kMelody &&
-                                              h.voice_mode(0) == kChop);
+        t.check("the song comes back", h.load_from(song, &tempo));
     }
 
     // A version 9 Song (five tracks) comes back, the new voices empty.
@@ -478,8 +478,7 @@ int main() {
         Groove h;
         int tempo = 0;
         t.check("a version 9 song is read", upgrade(v9, song) && h.load_from(song, &tempo) && tempo == 97);
-        t.check("its piano and voice are kept", h.step(kPiano, 2, 8) && h.param(kPiano, 0, kFx1) == 6 &&
-                                                h.voice_mode(0) == kMelody);
+        t.check("its piano is kept", h.step(kPiano, 2, 8) && h.param(kPiano, 0, kFx1) == 6);
         bool empty = true;
         for (int r = 0; r < kRows; r++) empty = empty && !h.step(kVoice2, r, 0) && h.param(kVoice2, r, kLength) == 5;
         t.check("voice 2 starts empty", empty);
@@ -694,7 +693,7 @@ int main() {
         delete &song;
     }
 
-    // The voice's grains: GRAIN stretches a slice into a longer texture; at 0 it plays as it was.
+    // KEY's grains: GRAIN stretches a short note into a longer texture; at 0 it plays as it was.
     {
         enaga::clock::stop();
         const uint32_t n = 24000;
@@ -706,16 +705,17 @@ int main() {
         for (Groove *g : {&plain, &grainy}) {
             g->init();
             for (int tr = 0; tr < kTrackCount; tr++) g->clear_track(tr);
-            for (uint32_t i = 0; i < n; i++) g->voice_frames()[i] = tone[i];
-            g->set_voice_length(n);
-            g->set_slices(starts);
+            for (uint32_t i = 0; i < n; i++) g->voice_frames(1)[i] = tone[i];
+            g->set_voice_length(n, 1);
+            g->set_slices(starts, 1);
+            g->set_param(kVoice2, 0, kLength, 1);         // a fifth of it: 0.1 s
         }
-        grainy.set_param(kVoice, 0, kFx1, 10);
-        grainy.set_param(kVoice, 0, kFx2, 3);
-        plain.hit(kVoice, 2, 127);
-        grainy.hit(kVoice, 2, 127);
+        grainy.set_param(kVoice2, 0, kFx1, 10);
+        grainy.set_param(kVoice2, 0, kFx2, 3);
+        plain.hit(kVoice2, 5, 127);
+        grainy.hit(kVoice2, 5, 127);
         const Buffer p = channel(run(plain, 0.5), 0), g = channel(run(grainy, 0.5), 0);
-        t.below("the plain slice is over by 0.1 s", rms(slice(p, 6000, 9600)), 0.001);
+        t.below("the plain note is over by 0.12 s", rms(slice(p, 6000, 9600)), 0.001);
         t.above("the grains still sound at 0.3 s", rms(slice(g, 12000, 16800)), 0.05);
         t.near("near the slice's pitch", frequency(slice(g, 4800, 14400)), 330.0, 25.0);
     }
@@ -829,7 +829,7 @@ int main() {
         int tempo = 0;
         t.check("a version 10 song is read", upgrade(v10, song) && h.load_from(song, &tempo) && tempo == 123);
         t.check("its notes kept, the new settings as made", h.step(kVoice3, 4, 20) && h.volume() == kVolumeStart &&
-                                                           h.sound(kVoice3, 2) == 5 && h.master(kMasterCrush) == 0 &&
+                                                           h.sound(kVoice3, 2) == kSoundStart[kVoice3][2] && h.master(kMasterCrush) == 0 &&
                                                            !h.has_master_movements(kMasterDub));
 
         // Global effects' movements and SON settings are kept with the song.

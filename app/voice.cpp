@@ -40,6 +40,8 @@ void SliceVoice::start(const float *data, const volatile uint32_t *length, float
     released_ = false;
     sweeping_ = false;
     out_fade_ = 1.0f;
+    looping_ = shape.loop && grain <= 0.0f;
+    seam_ = enaga::dsp::clamp(shape.seam, 0.001f, 0.5f) * kRate;
     loop_from_ = shape.loop_at < 0.0f || shape.gate == 0 ? -1.0f
                                                          : from + (to - from) * enaga::dsp::clamp(shape.loop_at, 0.0f, 0.95f);
     hold_ = 1 + int(robot_ * 6.0f);                                 // and coarser, up to 7 samples held
@@ -138,6 +140,7 @@ void SliceVoice::render_add(float *out, uint32_t frames) {
         gate_ -= int32_t(frames);
         if (gate_ <= 0) { gate_ = 0; released_ = true; }
     }
+    if (looping_) { render_loop(out, frames); return; }
     if (sweeping_) {                       // BOUCLE: back and forth until let go, then a 60 ms fade
         const float inv = 1.0f / grain_frames_, top = float(*length_) - 2.0f;
         const float hi = sweep_hi_ < top ? sweep_hi_ : top, lo = sweep_lo_;
@@ -235,6 +238,37 @@ void SliceVoice::render_add(float *out, uint32_t frames) {
         if (end - position_ < fade) s *= (end - position_) / fade;
         position_ += ratio_;
         s *= velocity_;
+        if (lp_g_ > 0.0f) {
+            lp1_ += lp_g_ * (s - lp1_);
+            lp2_ += lp_g_ * (lp1_ - lp2_);
+            s = lp2_;
+        }
+        out[i] += robotize(s);
+    }
+    age_ += frames;
+}
+
+// LOOPER: round and round from start_ to end_ (backwards when reversed) until let go, then a 30 ms fade.
+void SliceVoice::render_loop(float *out, uint32_t frames) {
+    const float top = float(*length_) - 2.0f, lo = start_, hi = end_ < top ? end_ : top, span = hi - lo;
+    if (span < 64.0f) { active_ = false; return; }
+    const float seam = seam_ < 0.5f * span ? seam_ : 0.5f * span;
+    for (uint32_t i = 0; i < frames; i++) {
+        if (released_) {
+            out_fade_ -= 1.0f / (0.03f * kRate);
+            if (out_fade_ <= 0.0f) { active_ = false; return; }
+        }
+        if (reverse_) {                        // backwards: from the end, round to it again past the start
+            while (position_ < lo) position_ += span;
+            if (position_ > hi) position_ = hi;
+        } else {
+            while (position_ >= hi) position_ -= span;
+        }
+        float s = read(position_);
+        const float edge = position_ - lo < hi - position_ ? position_ - lo : hi - position_;
+        if (edge < seam) s *= edge / seam;     // a dip where it goes round, so it never clicks
+        position_ += reverse_ ? -ratio_ : ratio_;
+        s *= velocity_ * out_fade_;
         if (lp_g_ > 0.0f) {
             lp1_ += lp_g_ * (s - lp1_);
             lp2_ += lp_g_ * (lp1_ - lp2_);

@@ -33,7 +33,9 @@ constexpr int kVoiceTracks = 3;
 constexpr int kVoiceTrack[kVoiceTracks] = {kVoice, kVoice2, kVoice3};
 constexpr bool is_voice(int track) { return track == kVoice || track == kVoice2 || track == kVoice3; }
 constexpr int voice_slot(int track) { return track == kVoice2 ? 1 : track == kVoice3 ? 2 : 0; }
-enum VoiceMode : int { kChop, kMelody };
+// How each voice plays its recording, fixed by the track: VOIX 1 SPLIT (cut in 8 slices), VOIX 2 KEY (a melody, as
+// a keyboard), VOIX 3 LOOPER (round and round).
+enum VoiceMode : int { kChop, kMelody, kLoop };
 
 constexpr int kSteps = 16;                 // a bar, as the 16 STEP keys show it
 constexpr int kBars = 4;                   // a track is 1 to 4 bars long (FUNC + PLAY doubles it)
@@ -66,7 +68,7 @@ constexpr int kParamMax[kParamCount] = {24, 10, 100, 10, kEchoMax, kEchoMax, 10,
 constexpr int kParamStart[kTrackCount][kParamCount] = {
     {0, 5, 100, 10, 0, 0, 0, 0}, {0, 3, 40, 10, 0, 0, 0, 0}, {0, 5, 100, 10, 0, 0, 0, 0},
     {0, 8, 55, 8, 2, 5, 0, 0}, {0, 2, 70, 9, 2, 3, 0, 0},     // pad (length in steps), piano
-    {0, 5, 100, 10, 0, 0, 0, 0}, {0, 5, 100, 10, 0, 0, 0, 0}};  // voices 2 and 3
+    {0, 5, 100, 10, 0, 0, 0, 0}, {0, 10, 100, 10, 0, 0, 0, 0}};  // voices 2 and 3 (LOOPER: to the next note)
 constexpr int kNoMovement = -128;
 
 // The bass and the voice have one set of settings each, kept on row 0; each drum has its own.
@@ -90,7 +92,7 @@ constexpr int kPianoNotes[kRows] = {60, 63, 65, 67, 70, 72, 75, 77};
 //     forth), DOUCEUR, VOIX (ROBOT's tone).
 constexpr int kSoundSettings = 4;
 constexpr int kSoundStart[kTrackCount][kSoundSettings] = {
-    {5, 5, 5, 5}, {5, 5, 5, 5}, {5, 5, 5, 5}, {5, 5, 5, 5}, {5, 5, 5, 5}, {5, 5, 5, 5}, {0, 0, 5, 5}};
+    {5, 5, 5, 5}, {5, 5, 5, 5}, {5, 5, 5, 0}, {5, 5, 5, 5}, {5, 5, 5, 5}, {0, 0, 5, 5}, {0, 10, 3, 3}};
 
 // The global effects (F7, EFFETS), on the whole mix, recordable per step as the rest: FILTRE (-10 dark to 10 thin),
 // TRITURE, BEGAIE (a stutter), DUB (the whole mix into the echo, which keeps repeating).
@@ -280,8 +282,9 @@ public:
     void set_voice_length(uint32_t frames, int slot = 0) { voice_length_[slot] = frames; }
     void set_slices(const uint32_t *starts, int slot = 0) { for (int r = 0; r < kRows; r++) slices_[slot][r] = starts[r]; }
     uint32_t slice_start(int row, int slot = 0) const { return slices_[slot][row]; }
-    int voice_mode(int slot = 0) const { return voice_mode_[slot]; }
-    void set_voice_mode(int mode, int slot = 0) { voice_mode_[slot] = uint8_t(mode == kMelody ? kMelody : kChop); }
+    // A voice's mode: its track's (the mode kept in songs of before is left aside).
+    static int voice_mode(int slot) { return slot == 0 ? kChop : slot == 1 ? kMelody : kLoop; }
+    void set_voice_mode(int mode, int slot = 0) { voice_mode_[slot] = uint8_t(mode); }
 
     // ---- main context ----
 
@@ -425,7 +428,8 @@ private:
     float *voice_[kVoiceTracks] = {};
     volatile uint32_t voice_length_[kVoiceTracks] = {};
     volatile uint32_t slices_[kVoiceTracks][kRows] = {};
-    volatile uint8_t voice_mode_[kVoiceTracks] = {};
+    volatile uint8_t voice_mode_[kVoiceTracks] = {};   // as kept in songs (unused now)
+    uint32_t dice_ = 22u;                              // HASARD's
     volatile int8_t movement_[kTrackCount][kRows][kParamCount][kMaxSteps] = {};
     // Audio context writes:
     volatile uint32_t fired_[kTrackCount][kRows] = {};

@@ -18,6 +18,10 @@ struct VoiceShape {
     // of what it plays) to the end, while the note lasts: `gate` frames, or -1 until release(). loop_at < 0: none.
     float loop_at = -1.0f;
     int32_t gate = 0;
+    // LOOPER: from..to played round and round (backwards too) while the note lasts (`gate`, or -1 until release()),
+    // with a dip of `seam` seconds where it goes round (FONDU), then a short fade.
+    bool loop = false;
+    float seam = 0.01f;
 };
 
 // One playing piece of the recording.
@@ -60,6 +64,9 @@ private:
     float loop_from_ = -1.0f, sweep_dir_ = 1.0f, out_fade_ = 1.0f, sweep_lo_ = 0.0f, sweep_hi_ = 0.0f;
     int32_t gate_ = 0;
     bool sweeping_ = false, released_ = false;
+    bool looping_ = false;                     // LOOPER
+    float seam_ = 480.0f;
+    void render_loop(float *out, uint32_t frames);
     void begin_sweep();
     uint32_t seed_ = 12345u;
     float random();                            // -1 to 1

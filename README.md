@@ -8,7 +8,7 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
 ## Les 7 pistes
 
 Les pads de la **rangée du haut** choisissent la piste : **TRK 1** BATTERIE (rouge), **TRK 2** BASSE (bleu),
-**TRK 3** NAPPE (vert), **TRK 4** PIANO (blanc), **TRK 5** VOIX 1 (violet), **TRK 6** VOIX 2 (cyan), **TRK 7** VOIX 3 (jaune).
+**TRK 3** NAPPE (vert), **TRK 4** PIANO (blanc), **TRK 5** SPLIT (violet), **TRK 6** KEY (cyan), **TRK 7** LOOPER (jaune) : les trois pistes de voix.
 Les flèches **◀ ▶** (ou les deux boutons sous l'écran) passent aussi d'une piste à l'autre. Le nom de la piste est
 en haut à droite de l'écran. Toutes les pistes jouent toujours ensemble.
 
@@ -21,7 +21,7 @@ avec le numéro du pad TRK, et les pages de réglages (F7) ont chacune la sienne
 **FUNC + un pad TRK** ouvre **l'écran de la piste** : tout ce qui appartient à cette piste est là, sur un seul
 écran. En haut, les 4 réglages de son son (boutons **A B C D**, appuyer : comme au début). En bas, ses
 instruments : **un pad du bas en choisit un** (pad 1 = le premier…), et on l'entend tout de suite. Pour une voix :
-pad 1 DÉCOUPE, pad 2 MÉLODIE, et **CLR deux fois** efface son enregistrement (FUNC + REC en refait un). Un autre pad
+**pad 1 (MICRO)** enregistre, et **CLR deux fois** efface son enregistrement. Un autre pad
 TRK passe à l'écran de cette piste ; FUNC + le même pad TRK, ou HOME, revient. L'instrument vaut pour toute la piste
 du morceau (pas pas à pas) et il est gardé avec le morceau.
 
@@ -38,7 +38,9 @@ du morceau (pas pas à pas) et il est gardé avec le morceau.
 | **BASSE** | un synthé basse ; une note par pas ; **glide** quand une note touche la suivante (durée 5 ou plus) | 8 notes de do mineur pentatonique (DO, MIB, FA, SOL, SIB) sur deux octaves |
 | **NAPPE** | des cordes douces qui montent lentement ; **accords** (plusieurs notes sur un pas) | les mêmes notes, une octave plus haut |
 | **PIANO** | un piano électrique façon Rhodes, plus brillant quand on tape fort ; **accords** | les mêmes notes, deux octaves plus haut |
-| **VOIX 1, 2 et 3** | chacune son propre son enregistré au micro (6 secondes au plus), avec ses réglages et son mode (VOIX 1 et 2 commencent en DÉCOUPE, VOIX 3 en MÉLODIE, comme un piano). **OK** passe de **DÉCOUPE** (le son coupé en 8 morceaux, là où chaque bruit commence : une piste rythmique) à **MÉLODIE** (le son entier joué à 8 notes : une mélodie) | un morceau, ou une note |
+| **SPLIT** (TRK 5) | une voix : son propre son enregistré au micro (6 secondes au plus), **coupé en 8 morceaux**, là où chaque bruit commence : une piste rythmique | un morceau chacun |
+| **KEY** (TRK 6) | une voix : son son entier **joué comme un clavier**, à 8 notes, avec le granulaire (GRAIN, NUAGE) | une note chacun |
+| **LOOPER** (TRK 7) | une voix : son son **tourne en boucle**, à la note du pad. Sur les pas, la boucle tourne jusqu'à la note suivante (DUREE 10, au début) ou pendant DUREE pas ; un pad la fait tourner tant qu'on le tient | une note chacun |
 
 Sur l'écran : une ligne par son ou par note (pour les notes, les aiguës en haut), une colonne par pas, la tête de
 lecture qui avance. Les pads ont chacun leur couleur et s'allument quand ils jouent ; les touches STEP montrent les
@@ -85,8 +87,9 @@ Les effets de chaque piste, de 0 (rien) à 10 :
 | Basse | GRAS : saturation | WAH : plus de résonance, le filtre « parle » |
 | Nappe | VAGUE : vibrato lent et large | ARPEGE : au lieu de jouer les notes ensemble, il les joue l'une après l'autre en montant, lentement (1) ou vite (10). Une note seule devient un petit accord de 3 notes joué ainsi |
 | Piano | TREMOLO : le son va de gauche à droite | ARPEGE : pareil |
-| VOIX 3 | ENVERS : le son joué à l'envers (dès 1) | ROBOT : voix de robot ou de monstre |
-| VOIX 1 et 2 | GRAIN : le son joué en petits grains doux, étiré en nappe | NUAGE : les grains éparpillés (un peu avant, un peu après, un peu faux) |
+| SPLIT | ENVERS : chaque morceau joué à l'envers (dès 1) | ROBOT : voix de robot ou de monstre |
+| KEY | GRAIN : le son joué en petits grains doux, étiré en nappe | NUAGE : les grains éparpillés (un peu avant, un peu après, un peu faux) |
+| LOOPER | ENVERS : la boucle tourne à l'envers (dès 1) | BEGAIE : la boucle de plus en plus courte (1/2, 1/4… 1/32), elle bégaie |
 
 ### Enregistrer les mouvements des boutons
 
@@ -111,8 +114,7 @@ repart d'un réglage simple.
 | Touche | Ce qu'elle fait |
 |---|---|
 | **FUNC + REC** (batterie), puis un pad | l'enregistrement démarre dès qu'on touche le pad : faire le son tout de suite, ça s'arrête tout seul quand c'est fini (2,5 secondes au plus). Le silence est coupé, le volume remis à niveau, et le nouveau son se joue. **FUNC + REC, CLR, puis un pad** lui rend son son d'origine |
-| **FUNC + REC** (sur une voix : TRK 5, 6 ou 7) | **enregistrer le son de cette voix, en un geste** : l'écran dit PARLE !, on parle, chante ou tape sur quelque chose (6 secondes au plus), ça s'arrête tout seul après 1,5 seconde de silence (ou REC), puis on l'entend. Chaque voix a son propre son : enregistrer sur VOIX 2 ne touche ni VOIX 1 ni VOIX 3. Aussi : **pad 3 (MICRO)** sur l'écran de la voix (FUNC + TRK) |
-| **OK** (voix) | passe de DÉCOUPE à MÉLODIE et inversement (aussi sur l'écran de la piste) |
+| **FUNC + REC** (sur une voix : TRK 5, 6 ou 7) | **enregistrer le son de cette voix, en un geste** : l'écran dit PARLE !, on parle, chante ou tape sur quelque chose (6 secondes au plus), ça s'arrête tout seul après 1,5 seconde de silence (ou REC), puis on l'entend. Chaque voix a son propre son : enregistrer sur KEY ne touche ni SPLIT ni LOOPER. Aussi : **pad 1 (MICRO)** sur l'écran de la voix (FUNC + TRK) |
 
 Sans casque, l'écran d'enregistrement affiche CASQUE ? au lieu de PARLE !. Le micro de la machine ne marche qu'avec un casque branché : c'est le système Enaga qui le coupe sans casque (comme
 la SmplTrek d'origine, contre le larsen), l'app ne peut pas le changer. Sans casque, l'app écoute un micro branché
@@ -148,7 +150,7 @@ les 4 lignes de la page ; **appuyer** sur un bouton remet sa ligne comme au déb
 | **EFFETS** (sur toute la musique) | FILTRE : à gauche tout sourd, à droite tout fin | TRITURE : son écrasé, sale | BEGAIE : un petit bout répété (plus c'est fort, plus c'est court) | DUB : toute la musique dans l'écho, qui se répète longtemps |
 | **GAMME** | GAMME : PENTA MI (au début), PENTA MA, MAJEUR, MINEUR, BLUES, DORIEN, JAPON | NOTE : la tonalité, de DO à SI | | |
 
-La **GAMME** vaut pour la basse, la nappe, le piano et les voix en MÉLODIE : les 8 pads jouent les 8 notes de la
+La **GAMME** vaut pour la basse, la nappe, le piano KEY et LOOPER : les 8 pads jouent les 8 notes de la
 gamme choisie, à partir de la NOTE choisie. Les notes déjà écrites suivent : elles gardent leur place dans la gamme.
 L'écran montre le nom de chaque note.
 
@@ -165,8 +167,9 @@ font que façonner un effet de la piste sont en gris tant que cet effet est à 0
 | Basse | TON | GLISSE (le glissé entre notes) | CLAQUE (combien le filtre s'ouvre à chaque note : 0 rond, 10 « wouap ») | BALAYE (la longueur de ce coup de filtre) |
 | Nappe | ATTAQUE | RELACHE | VITESSE (de la VAGUE) | SENS (de l'ARPEGE : sous 5, vers le bas) |
 | Piano | BRILLANT | RELACHE | VITESSE (du TREMOLO) | SENS (de l'ARPEGE) |
-| VOIX 1 et 2 | ATTAQUE | DOUCEUR | TAILLE (des grains) | HAUTEUR (combien le NUAGE fausse) |
-| VOIX 3 | DEBUT (où la note commence dans le son) | BOUCLE (0 : non ; sinon, tant que la note tient, elle balaie la fin du son, en douceur) | DOUCEUR | VOIX (le ton du ROBOT) |
+| SPLIT | ATTAQUE | DOUCEUR | VOIX (le ton du ROBOT) | HASARD (de temps en temps un autre morceau, au hasard) |
+| KEY | DEBUT (où la note commence dans le son) | BOUCLE (0 : non ; sinon, tant que la note tient, elle balaie la fin du son, en douceur) | TAILLE (des grains) | HAUTEUR (combien le NUAGE fausse) |
+| LOOPER | DEBUT (où la boucle commence dans le son) | LONGUEUR (quelle part du son boucle : 10 tout) | DOUCEUR | FONDU (le raccord de la boucle, net ou doux) |
 
 ### Les sons du morceau (F8)
 

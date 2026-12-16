@@ -68,7 +68,7 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
       <button data-key="28">✎ sons (F8)</button>
       <button data-fkey="30">↶ annuler (FUNC + CLR)</button>
       <button data-fkey="23">↷ refaire (FUNC + OK)</button>
-      <button data-key="23" style="grid-column:span 2">OK (voix : découpe / mélodie)</button>
+      <button data-key="23" style="grid-column:span 2">OK</button>
       <div class="tempo"><button data-turn="4" data-by="-5" aria-label="Tempo plus lent">−</button><span>tempo</span><button data-turn="4" data-by="5" aria-label="Tempo plus vite">+</button></div>
       <div class="tempo"><button data-turn="0" data-by="-1" aria-label="Plus grave">−</button><span>hauteur (bouton A)</span><button data-turn="0" data-by="1" aria-label="Plus aigu">+</button></div>
       <div class="tempo"><button data-turn="1" data-by="-1" aria-label="Moins d'écho">−</button><span>écho (bouton B)</span><button data-turn="1" data-by="1" aria-label="Plus d'écho">+</button></div>
@@ -99,7 +99,7 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
     <li><kbd>A</kbd> <kbd>Z</kbd> <kbd>E</kbd> <kbd>R</kbd> <kbd>Q</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd> : les 8 pads du bas</li>
     <li><kbd>1</kbd> à <kbd>7</kbd> : choisir la piste</li>
     <li><b>⚙ réglages</b> : tout le morceau, en trois pages (◀ piste ▶ pour passer de l'une à l'autre) : MORCEAU, EFFETS (sur toute la musique, enregistrables avec REC), GAMME (la gamme et la note des mélodies, enregistrables aussi). Les boutons A à D (hauteur, écho, durée, filtre ici) règlent les lignes.</li>
-    <li><b>écran de la piste</b> (FUNC + un pad TRK ; ici le bouton, puis une piste, ou <kbd>Maj</kbd> + <kbd>1</kbd> à <kbd>7</kbd>) : en haut les 4 réglages de son de la piste (boutons A à D), en bas ses instruments : un pad du bas en choisit un (batterie : BATTERIE, LASER, BIP, CUISINE ; basse : BASSE, ACIDE, DOUCE, CONTRE ; nappe : NAPPE, CORDES, ORGUE, CHOEUR, FLUTE ; piano : PIANO, CLOCHES, FLUTE, CLARINET, HAUTBOIS, SAXO ; une voix : DÉCOUPE ou MÉLODIE, et CLR deux fois l'efface).</li>
+    <li><b>écran de la piste</b> (FUNC + un pad TRK ; ici le bouton, puis une piste, ou <kbd>Maj</kbd> + <kbd>1</kbd> à <kbd>7</kbd>) : en haut les 4 réglages de son de la piste (boutons A à D), en bas ses instruments : un pad du bas en choisit un (batterie : BATTERIE, LASER, BIP, CUISINE ; basse : BASSE, ACIDE, DOUCE, CONTRE ; nappe : NAPPE, CORDES, ORGUE, CHOEUR, FLUTE ; piano : PIANO, CLOCHES, FLUTE, CLARINET, HAUTBOIS, SAXO ; une voix : pad 1 enregistre, CLR deux fois l'efface). Les trois voix : SPLIT (TRK 5) coupe le son en 8 morceaux, KEY (TRK 6) le joue comme un clavier avec le granulaire, LOOPER (TRK 7) le fait tourner en boucle.</li>
     <li><b>♫ morceaux</b> puis un pas de 1 à 16 (ou les flèches et OK) : changer de morceau ; CLR deux fois efface le morceau choisi (ici, seul le morceau 1 est encore là à la visite suivante)</li>
     <li><kbd>Espace</kbd> : PLAY ou STOP, <kbd>Entrée</kbd> : REC</li>
     <li><kbd>←</kbd> <kbd>→</kbd> : tempo, <kbd>Tab</kbd> : piste suivante</li>
@@ -114,7 +114,7 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
 const $ = (id) => document.getElementById(id);
 const SIZE = 128, LED_PAD = 0, LED_KEY = 64, STEP1 = 32, MAX = 10;
 // The pads printed TRK 1 to TRK 8 on the unit, as the app numbers them, with each drum's name.
-const TRACKS = ["BATTERIE", "BASSE", "NAPPE", "PIANO", "VOIX 1", "VOIX 2", "VOIX 3"];
+const TRACKS = ["BATTERIE", "BASSE", "NAPPE", "PIANO", "SPLIT", "KEY", "LOOPER"];
 const UPPER = [1, 3, 5, 7, 9, 11, 13].map((id, i) => [id, TRACKS[i] || "TRK " + (i + 1)]);
 const PADS = [0, 2, 4, 6, 8, 10, 12, 14].map((id, i) => [id, String(i + 1)]);
 const PADKEYS = "azerqsdf";

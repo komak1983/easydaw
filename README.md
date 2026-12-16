@@ -57,6 +57,9 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
 - **Effacer toute une piste** : **CLR deux fois vite** remet la piste à neuf (pas, hauteur, durée, filtre, écho,
   réverb, mouvements). Les autres pistes et les sons enregistrés ne bougent pas.
 
+**Force (vélocité)** : **FUNC + A** règle la force de chaque son, ou de la basse ou de la voix, et s'enregistre
+pendant la lecture comme la hauteur, la durée et le filtre.
+
 **Étape 5 : la piste VOIX**
 - Troisième piste (bouton sous l'écran). À l'arrêt, **REC** puis parler, chanter ou taper sur quelque chose :
   jusqu'à 6 secondes, l'enregistrement s'arrête tout seul après 1,5 seconde de silence (ou en tapant un pad).
@@ -83,10 +86,11 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
 | Bouton **B** | l'écho du son ou de la note choisi |
 | Bouton **C** | la durée |
 | Bouton **D** | le filtre |
-| **REC** + boutons A, C, D | pendant la lecture : enregistre les mouvements sur les pas |
+| **REC** + boutons A, C, D, FUNC + A | pendant la lecture : enregistre les mouvements sur les pas (chaque valeur tournée reste sur ses pas, jusqu'à revenir au pas où on a commencé) |
 | **CLR** | efface tous les pas du son ou de la note choisi ; avec REC allumé, efface ses mouvements |
 | **CLR** deux fois vite | efface toute la piste (pas, réglages, mouvements) |
 | **F1 (FUNC)** maintenu + bouton **B** | la réverb du son ou de la note choisi |
+| **F1 (FUNC)** maintenu + bouton **A** | la force (vélocité), de 1 doux à 10 fort ; s'enregistre comme les autres |
 | **REC** à l'arrêt (batterie), puis un pad | enregistre un son au micro sur ce pad |
 | **REC** à l'arrêt (voix) | enregistre la voix (6 secondes au plus) |
 | **OK** (voix) | passe de DÉCOUPE à MÉLODIE et inversement |

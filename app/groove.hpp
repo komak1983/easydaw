@@ -41,10 +41,11 @@ constexpr int kSwingMin = 50, kSwingMax = 75;   // percent: 50 straight, 66 the 
 //   - Pitch: semitones, an octave either way.
 //   - Length: drums, how long they ring (5 as made); bass, how long notes last in quarter steps (4 = one step).
 //   - Filter: a low-pass, 100 open.
-enum Param : int { kPitch, kLength, kFilter, kParamCount };
-constexpr int kParamMin[kParamCount] = {-12, 1, 0};
-constexpr int kParamMax[kParamCount] = {12, 10, 100};
-constexpr int kParamStart[kTrackCount][kParamCount] = {{0, 5, 100}, {0, 3, 40}, {0, 5, 100}};
+//   - Velocity: how hard it plays, 1 soft to 10 as hit.
+enum Param : int { kPitch, kLength, kFilter, kVelocity, kParamCount };
+constexpr int kParamMin[kParamCount] = {-12, 1, 0, 1};
+constexpr int kParamMax[kParamCount] = {12, 10, 100, 10};
+constexpr int kParamStart[kTrackCount][kParamCount] = {{0, 5, 100, 10}, {0, 3, 40, 10}, {0, 5, 100, 10}};
 constexpr int kNoMovement = -128;
 
 // The bass and the voice have one set of settings each, kept on row 0; each drum has its own.
@@ -65,7 +66,21 @@ struct Song {
     uint8_t pad[1];
 };
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 2;
+constexpr uint32_t kSongVersion = 3;
+
+// The Song as version 2 kept it (no velocity), read and upgraded so music kept before is not lost.
+constexpr int kParamCountV2 = 3;
+struct SongV2 {
+    uint32_t magic, version;
+    uint16_t rows[kTrackCount][kRows];
+    int8_t params[kTrackCount][kRows][kParamCountV2];
+    int8_t movements[kTrackCount][kRows][kParamCountV2][kSteps];
+    uint8_t echo[kTrackCount][kRows], reverb[kTrackCount][kRows];
+    uint8_t swing, tempo, voice_mode;
+    uint8_t pad[1];
+};
+// False for something that is not a version 2 Song.
+bool upgrade(const SongV2 &old, Song &song);
 
 class Groove {
 public:

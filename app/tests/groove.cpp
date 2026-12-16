@@ -387,5 +387,41 @@ int main() {
                220.0 * std::pow(2.0, kVoiceNotes[7] / 12.0), 12);
     }
 
+    // Velocity: softer at 5 than at 10, on a step too; a version 2 Song comes back with full velocity.
+    {
+        enaga::clock::stop();
+        Groove loud, soft;
+        for (Groove *g : {&loud, &soft}) g->init();
+        soft.set_param(kDrums, kSnare, kVelocity, 5);
+        for (Groove *g : {&loud, &soft}) g->hit(kDrums, kSnare, 127);
+        const double l = rms(slice(channel(run(loud, 0.2), 0), 0, 4800));
+        const double s5 = rms(slice(channel(run(soft, 0.2), 0), 0, 4800));
+        t.near("velocity 5 is half as loud", s5 / l, 0.5, 0.08);
+
+        Groove g;
+        g.init();
+        g.record_movement(kBass, 0, kVelocity, 3, 2);
+        t.check("velocity movements are kept", g.movement(kBass, 0, kVelocity, 3) == 2 && g.param(kBass, 0, kVelocity) == 10);
+
+        static SongV2 old;
+        old = SongV2{};
+        old.magic = kSongMagic;
+        old.version = 2;
+        old.params[kBass][0][kPitch] = 5;
+        for (int tr = 0; tr < kTrackCount; tr++)
+            for (int r = 0; r < kRows; r++)
+                for (int p = 0; p < kParamCountV2; p++)
+                    for (int st = 0; st < kSteps; st++) old.movements[tr][r][p][st] = int8_t(kNoMovement);
+        old.movements[kBass][0][kPitch][2] = 7;
+        old.tempo = 110;
+        Song song;
+        int tempo = 0;
+        Groove h;
+        h.init();
+        t.check("a version 2 song is read", upgrade(old, song) && h.load_from(song, &tempo) && tempo == 110);
+        t.check("with its pitch and movements", h.param(kBass, 0, kPitch) == 5 && h.movement(kBass, 0, kPitch, 2) == 7);
+        t.check("and full velocity", h.param(kBass, 0, kVelocity) == 10 && h.movement(kBass, 0, kVelocity, 2) == kNoMovement);
+    }
+
     return t.finish();
 }

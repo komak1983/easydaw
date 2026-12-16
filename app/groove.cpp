@@ -125,6 +125,28 @@ void Groove::save_to(Song &song, int tempo) const {
     song.voice_mode = voice_mode_;
 }
 
+bool upgrade(const SongV2 &old, Song &song) {
+    if (old.magic != kSongMagic || old.version != 2) return false;
+    song = Song{};
+    song.magic = kSongMagic;
+    song.version = kSongVersion;
+    for (int t = 0; t < kTrackCount; t++)
+        for (int r = 0; r < kRows; r++) {
+            song.rows[t][r] = old.rows[t][r];
+            song.echo[t][r] = old.echo[t][r];
+            song.reverb[t][r] = old.reverb[t][r];
+            for (int p = 0; p < kParamCount; p++) {
+                song.params[t][r][p] = p < kParamCountV2 ? old.params[t][r][p] : int8_t(kParamStart[t][p]);
+                for (int st = 0; st < kSteps; st++)
+                    song.movements[t][r][p][st] = p < kParamCountV2 ? old.movements[t][r][p][st] : int8_t(kNoMovement);
+            }
+        }
+    song.swing = old.swing;
+    song.tempo = old.tempo;
+    song.voice_mode = old.voice_mode;
+    return true;
+}
+
 bool Groove::load_from(const Song &song, int *tempo) {
     if (song.magic != kSongMagic || song.version != kSongVersion) return false;
     for (int t = 0; t < kTrackCount; t++)
@@ -193,6 +215,7 @@ bool Groove::skipped(int track, int row, uint32_t index) {
 }
 
 void Groove::start(int track, int row, float velocity, int step) {
+    velocity *= float(value(track, row, kVelocity, step)) * 0.1f;
     if (track == kDrums) {
         if (row == kHatClosed) drums_[kHatOpen].choke();
         drums_[row].trigger(velocity, enaga::dsp::semitones(float(value(kDrums, row, kPitch, step))),

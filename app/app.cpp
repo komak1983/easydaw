@@ -10,6 +10,7 @@
 //     FUNC (F1) held: B the reverb, VALUE the swing.
 //   - Turning A, C or D with REC on while it plays records the movement: the value turned to goes on every step
 //     the playhead passes for a whole bar (16 steps) after the last turn, like a hand on the knob.
+//   - F1 (FUNC) + A: the velocity (FORCE), recorded like the other knobs.
 //   - CLR empties the chosen sound's or note's steps; with REC on, it clears its recorded movements instead.
 //     CLR twice quickly empties the whole track: notes, knobs, movements, echo and reverb.
 //     UP and DOWN choose without playing.
@@ -131,7 +132,13 @@ public:
         groove_.set_slices(starts);
         groove_.set_voice_length(voice);
         // The music from last time, if it was kept.
-        if (load_bytes(kSongFile, &saved_, sizeof saved_)) groove_.load_from(saved_, &tempo_);
+        if (load_bytes(kSongFile, &saved_, sizeof saved_)) {
+            groove_.load_from(saved_, &tempo_);
+        } else {                                       // kept by an older EasyDAW
+            static SongV2 old;
+            Song song;
+            if (load_bytes(kSongFile, &old, sizeof old) && upgrade(old, song)) groove_.load_from(song, &tempo_);
+        }
         tempo_ = tempo_ < kTempoMin ? kTempoMin : tempo_ > kTempoMax ? kTempoMax : tempo_;
         for (int t = 0; t < kTrackCount; t++)
             for (int r = 0; r < kRows; r++)
@@ -254,7 +261,10 @@ public:
                 }
             }
             break;
-        case 0: turn(kPitch, delta, "HAUTEUR", true); break;
+        case 0:                                // A: the pitch; with FUNC, the velocity
+            if (func_) turn(kVelocity, delta, "FORCE", false);
+            else turn(kPitch, delta, "HAUTEUR", true);
+            break;
         case 1: {                              // B: the echo; with FUNC, the reverb
             const int row = selected_[track_];
             if (func_) {
@@ -402,11 +412,12 @@ private:
 #endif
     }
 
-    // A knob turned while recording: its value goes on each new step the playhead reaches, until a whole bar has
-    // passed since the last turn.
+    // A knob turned while recording: its value goes on each new step the playhead reaches, until the playhead is
+    // back where this go at the knob began (so the values turned in it, one after the other, all stay), or a whole
+    // bar has passed since the last turn.
     struct Touch {
         bool active;
-        int track, row, value, last_step, steps_left;
+        int track, row, value, last_step, steps_left, first_step;
     };
     void keep_recording_touches() {
         const int step = groove_.playhead();
@@ -416,7 +427,7 @@ private:
             if (!recording_ || !enaga::clock::running()) { t.active = false; continue; }
             if (step < 0 || step == t.last_step) continue;
             t.last_step = step;
-            if (--t.steps_left <= 0) { t.active = false; continue; }
+            if (--t.steps_left <= 0 || step == t.first_step) { t.active = false; continue; }
             groove_.record_movement(t.track, t.row, p, step, t.value);
         }
     }
@@ -518,7 +529,9 @@ private:
             v = v < kParamMin[p] ? kParamMin[p] : v > kParamMax[p] ? kParamMax[p] : v;
             groove_.record_movement(track_, row, p, step, v);
             *last = v;
-            touch_[p] = {true, track_, row, v, step, kSteps};   // and on the next steps, for a bar
+            const Touch &was = touch_[p];
+            const bool going_on = was.active && was.track == track_ && was.row == row;
+            touch_[p] = {true, track_, row, v, step, kSteps, going_on ? was.first_step : step};   // and on the next steps
             show_value(name, v, sign);
         } else {
             groove_.set_param(track_, row, p, groove_.param(track_, row, p) + delta);

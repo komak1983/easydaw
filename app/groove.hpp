@@ -94,9 +94,20 @@ constexpr int kSoundStart[kTrackCount][kSoundSettings] = {
 
 // The global effects (F7, EFFETS), on the whole mix, recordable per step as the rest: FILTRE (-10 dark to 10 thin),
 // TRITURE, BEGAIE (a stutter), DUB (the whole mix into the echo, which keeps repeating).
-enum Master : int { kMasterFilter, kMasterCrush, kMasterStutter, kMasterDub, kMasterCount };
-constexpr int kMasterMin[kMasterCount] = {-10, 0, 0, 0};
-constexpr int kMasterMax[kMasterCount] = {10, 10, 10, 10};
+// Also the scale (GAMME) and its key (NOTE), which the bass, pad, piano and the voices' MELODY play in: recorded per
+// step, they change chords. The rows are the scale's degrees, so notes already written follow it.
+enum Master : int { kMasterFilter, kMasterCrush, kMasterStutter, kMasterDub, kMasterScale, kMasterKey, kMasterCount };
+constexpr int kOldMasters = 4;            // version 11: no scale or key
+constexpr int kMasterMin[kMasterCount] = {-10, 0, 0, 0, 0, 0};
+constexpr int kMasterMax[kMasterCount] = {10, 10, 10, 10, 6, 11};
+// The scales, as semitones above the key, a row each (row 0 the lowest): PENTA MINEUR (as made), PENTA MAJEUR,
+// MAJEUR, MINEUR, BLUES, DORIEN, JAPON (in sen).
+constexpr int kScaleCount = 7;
+constexpr int kScales[kScaleCount][8] = {
+    {0, 3, 5, 7, 10, 12, 15, 17}, {0, 2, 4, 7, 9, 12, 14, 16}, {0, 2, 4, 5, 7, 9, 11, 12}, {0, 2, 3, 5, 7, 8, 10, 12},
+    {0, 3, 5, 6, 7, 10, 12, 15}, {0, 2, 3, 5, 7, 9, 10, 12}, {0, 1, 5, 7, 10, 12, 13, 17}};
+// The key as semitones from C: DO to FA# up, SOL to SI down (so the notes stay near where they were).
+constexpr int key_shift(int key) { return key <= 6 ? key : key - 12; }
 constexpr int kVolumeStart = 8, kEchoTimeStart = 3;   // volume 0-10; echo 1-12 sixteenths (3: a dotted eighth)
 
 // Everything a groove is, as kept on the card (Groove::save_to, load_from).
@@ -116,7 +127,24 @@ struct Song {
     uint8_t spare[64];                             // zeros: room for what comes next without a new version
 };
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 11;
+constexpr uint32_t kSongVersion = 12;
+
+// Version 11: no scale or key.
+struct SongV11 {
+    uint32_t magic, version;
+    uint16_t rows[kTrackCount][kRows][kBars];
+    int8_t params[kTrackCount][kRows][kParamCount];
+    int8_t movements[kTrackCount][kRows][kParamCount][kMaxSteps];
+    uint8_t swing, tempo, voice_mode;
+    uint8_t lengths[kTrackCount][kRows];
+    uint8_t steps_per_bar[kTrackCount][kRows];
+    uint8_t voice_modes[kVoiceTracks - 1];
+    int8_t sounds[kTrackCount][kSoundSettings];
+    int8_t master[kOldMasters];
+    int8_t master_movements[kOldMasters][kMaxSteps];
+    uint8_t volume, echo_time;
+    uint8_t spare[64];
+};
 
 // Version 10: no SON settings, global effects, volume or echo time.
 struct SongV10 {
@@ -223,6 +251,7 @@ bool upgrade(const SongV7 &old, Song &song);
 bool upgrade(const SongV8 &old, Song &song);
 bool upgrade(const SongV9 &old, Song &song);
 bool upgrade(const SongV10 &old, Song &song);
+bool upgrade(const SongV11 &old, Song &song);
 // An empty Song: no notes, every setting at its start, 100 BPM.
 void blank(Song &song);
 
@@ -302,6 +331,9 @@ public:
         return false;
     }
     int master_playhead() const { return master_head_; }   // -1 stopped
+    // A row's note now (the scale and key at the song's step): MIDI for the bass, pad and piano; for a voice's
+    // MELODY, semitones from its recording's own pitch (row 5 the key's note).
+    int note(int track, int row) const;
     int song_steps() const;                                 // the song's own length, in 16ths
     // The whole mix's volume (0 silent to 10; 8 as made) and the echo's time (1-12 sixteenths).
     int volume() const { return volume_; }

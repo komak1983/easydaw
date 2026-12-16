@@ -29,7 +29,7 @@
 //     sounds start) and MELODY (the pads play all of it at the scale's notes).
 //   - F3 (PROJECT): the 16 songs; STEP n goes to song n (each with its own music and recorded sounds; the one
 //     left is kept; the arrows and OK too, CLR twice deletes one). F4 (HOME): every track at once; again, or from
-//     elsewhere, back to the track. F7 (MIXER): the settings (MORCEAU, EFFETS on the whole mix, the track's SON).
+//     elsewhere, back to the track. F7 (MIXER): the settings (MORCEAU, EFFETS on the whole mix, GAMME, the track's SON).
 //     F8 (EDIT): the song's recorded sounds. FUNC + CLR undoes, FUNC + OK redoes.
 //
 // The sound is in groove.cpp (the sequencer, settings, effects and mix), drums.cpp, bass.cpp, keys.cpp (pad and
@@ -72,9 +72,20 @@ constexpr uint8_t kTrackColour[kTrackCount][3] = {
 
 // Names to read aloud, in the 5 x 7 font (capitals, no accents).
 const char *const kDrumNames[kRows] = {"BOUM", "TCHAK", "CLAP", "TSS", "TCHHH", "DOUM", "TOM", "TOC"};
-const char *const kNoteNames[kRows] = {"DO 1", "MIB 1", "FA 1", "SOL 1", "SIB 1", "DO 2", "MIB 2", "FA 2"};
-const char *const kPadNoteNames[kRows] = {"DO 2", "MIB 2", "FA 2", "SOL 2", "SIB 2", "DO 3", "MIB 3", "FA 3"};
-const char *const kPianoNoteNames[kRows] = {"DO 3", "MIB 3", "FA 3", "SOL 3", "SIB 3", "DO 4", "MIB 4", "FA 4"};
+// Notes' names, a semitone each from DO; the scales' and keys' names (F7, GAMME).
+const char *const kPitchNames[12] = {"DO", "DO#", "RE", "MIB", "MI", "FA", "FA#", "SOL", "SOL#", "LA", "SIB", "SI"};
+const char *const kScaleNames[kScaleCount] = {"PENTA MI", "PENTA MA", "MAJEUR", "MINEUR", "BLUES", "DORIEN", "JAPON"};
+// "SOL 2": a MIDI note's name and octave (C2, MIDI 36, is DO 1, as the bass's lowest).
+void note_name(int midi, char *out) {
+    const char *name = kPitchNames[((midi % 12) + 12) % 12];
+    int n = 0;
+    while (*name) out[n++] = *name++;
+    out[n++] = ' ';
+    const int octave = midi / 12 - 2;
+    if (octave < 0) out[n++] = '-';
+    out[n++] = char('0' + (octave < 0 ? -octave : octave));
+    out[n] = 0;
+}
 const char *const kSliceNames[kRows] = {"BOUT 1", "BOUT 2", "BOUT 3", "BOUT 4", "BOUT 5", "BOUT 6", "BOUT 7", "BOUT 8"};
 // Each voice's recording on the card (the first kept its name from before).
 constexpr const char *kVoiceFile[kVoiceTracks] = {"VOIX.WAV", "VOIX2.WAV", "VOIX3.WAV"};
@@ -174,6 +185,7 @@ public:
         if (load_bytes(kSongFile, &saved_, sizeof saved_)) {
             groove_.load_from(saved_, &tempo_);
         } else {                                       // kept by an older EasyDAW
+            static SongV11 v11;
             static SongV10 v10;
             static SongV9 v9;
             static SongV8 v8;
@@ -184,7 +196,8 @@ public:
             static SongV3 v3;
             static SongV2 v2;
             Song &song = now_song_;
-            if ((load_bytes(kSongFile, &v10, sizeof v10) && upgrade(v10, song)) ||
+            if ((load_bytes(kSongFile, &v11, sizeof v11) && upgrade(v11, song)) ||
+                (load_bytes(kSongFile, &v10, sizeof v10) && upgrade(v10, song)) ||
                 (load_bytes(kSongFile, &v9, sizeof v9) && upgrade(v9, song)) ||
                 (load_bytes(kSongFile, &v8, sizeof v8) && upgrade(v8, song)) ||
                 (load_bytes(kSongFile, &v7, sizeof v7) && upgrade(v7, song)) ||
@@ -235,6 +248,8 @@ public:
     static const char *setting_name(int page, int track, int k) {
         static const char *const kSong[4] = {"TEMPO", "SWING", "VOLUME", "ECHO"};
         static const char *const kEffects[4] = {"FILTRE", "TRITURE", "BEGAIE", "DUB"};
+        static const char *const kScale[4] = {"GAMME", "NOTE", "", ""};
+        if (page == kScalePage) return kScale[k];
         static const char *const kSound[kTrackCount][4] = {
             {"TON", "LONGUEUR", "SALETE", "FONDU"},       // drums
             {"TON", "GLISSE", "DUR", "WAH"},              // bass
@@ -250,17 +265,19 @@ public:
             const int v[4] = {tempo_, groove_.swing(), groove_.volume(), groove_.echo_time()};
             return v[k];
         }
-        if (settings_page_ == kEffectsPage) {
+        const int p = master_of(k);
+        if (p >= 0) {
             const int head = groove_.master_playhead();
-            const int m = head >= 0 ? groove_.master_movement(k, head) : kNoMovement;
-            return m != kNoMovement ? m : groove_.master(k);
+            const int m = head >= 0 ? groove_.master_movement(p, head) : kNoMovement;
+            return m != kNoMovement ? m : groove_.master(p);
         }
+        if (settings_page_ == kScalePage) return 0;
         return groove_.sound(track_, k);
     }
     void setting_range(int k, int *lo, int *hi) const {
         static const int kSongLo[4] = {kTempoMin, kSwingMin, 0, 1}, kSongHi[4] = {kTempoMax, kSwingMax, 10, 12};
         if (settings_page_ == kSongPage) { *lo = kSongLo[k]; *hi = kSongHi[k]; }
-        else if (settings_page_ == kEffectsPage) { *lo = kMasterMin[k]; *hi = kMasterMax[k]; }
+        else if (master_of(k) >= 0) { *lo = kMasterMin[master_of(k)]; *hi = kMasterMax[master_of(k)]; }
         else { *lo = 0; *hi = 10; }
     }
     void set_tempo(int t) {
@@ -281,18 +298,20 @@ public:
             groove_.set_sound(track_, k, groove_.sound(track_, k) + delta);
             return;
         }
-        // The global effects: recorded while REC plays (held on, as the knobs on a track); else the setting, its
-        // movements gone.
+        // The global effects, scale and key: recorded while REC plays (held on, as the knobs on a track); else the
+        // setting, its movements gone.
+        const int p = master_of(k);
+        if (p < 0) return;
         const int step = groove_.master_playhead();
         if (recording_ && enaga::clock::running() && step >= 0) {
             const int v = setting_value(k) + delta;
-            groove_.record_master_movement(k, step, v);
-            const Touch &was = master_touch_[k];
-            master_touch_[k] = {true, -1, 0, groove_.master_movement(k, step), step, kSteps, was.active ? was.first_step : step};
+            groove_.record_master_movement(p, step, v);
+            const Touch &was = master_touch_[p];
+            master_touch_[p] = {true, -1, 0, groove_.master_movement(p, step), step, kSteps, was.active ? was.first_step : step};
         } else {
-            groove_.set_master(k, groove_.master(k) + delta);
-            if (groove_.has_master_movements(k)) {
-                groove_.clear_master_movements(k);
+            groove_.set_master(p, groove_.master(p) + delta);
+            if (groove_.has_master_movements(p)) {
+                groove_.clear_master_movements(p);
                 show_text("AUTO EFFACEE");
             }
         }
@@ -303,30 +322,37 @@ public:
             if (k == 1) groove_.set_swing(kSwingMin);
             if (k == 2) groove_.set_volume(kVolumeStart);
             if (k == 3) groove_.set_echo_time(kEchoTimeStart);
-        } else if (settings_page_ == kEffectsPage) {
-            groove_.set_master(k, 0);
-            groove_.clear_master_movements(k);
-        } else {
+        } else if (master_of(k) >= 0) {
+            groove_.set_master(master_of(k), 0);
+            groove_.clear_master_movements(master_of(k));
+        } else if (settings_page_ == kSoundPage) {
             groove_.set_sound(track_, k, kSoundStart[track_][k]);
         }
         show_text("COMME AU DEBUT");
     }
     void draw_settings(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
-        static const char *const kTitles[kPageCount] = {"MORCEAU", "EFFETS", "SON"};
+        static const char *const kTitles[kPageCount] = {"MORCEAU", "EFFETS", "GAMME", "SON"};
         big_text(canvas, 2, 21, kTitles[settings_page_], 15, 2);
-        for (int p = 0; p < kPageCount; p++) canvas.rect(104 + p * 8, 26, 5, 5, p == settings_page_ ? 15 : 4);
+        for (int p = 0; p < kPageCount; p++) canvas.rect(96 + p * 8, 26, 5, 5, p == settings_page_ ? 15 : 4);
         static const char *const kKnob[4] = {"A", "B", "C", "D"};
         for (int k = 0; k < 4; k++) {
+            if (settings_page_ == kScalePage && k >= 2) continue;
             const int y = 42 + k * 18, v = setting_value(k);
             int lo, hi;
             setting_range(k, &lo, &hi);
             canvas.rect(0, y - 1, 9, 9, 15);
             canvas.text(2, y, kKnob[k], 0);
             canvas.text(13, y, setting_name(settings_page_, track_, k), 15);
-            if (settings_page_ == kEffectsPage && groove_.has_master_movements(k)) canvas.rect(122, y + 2, 4, 4, 15);
+            if (master_of(k) >= 0 && groove_.has_master_movements(master_of(k))) canvas.rect(122, y + 2, 4, 4, 15);
             char n[16];
             label(n, "", v, lo < 0);
+            if (settings_page_ == kScalePage) {          // names, not numbers
+                const char *name = k == 0 ? kScaleNames[v] : kPitchNames[v];
+                int i = 0;
+                for (; name[i] && i < 15; i++) n[i] = name[i];
+                n[i] = 0;
+            }
             canvas.text(116 - 6 * text_length(n), y, n, 15);
             // A bar: from the left, or from the middle when it goes both ways.
             const int w = 115, x0 = 13;
@@ -831,7 +857,13 @@ public:
 
 private:
     enum Mode { kPlaying, kChoosePad, kSampling, kSongs, kOverview, kSettings, kSounds };
-    enum SettingsPage { kSongPage, kEffectsPage, kSoundPage, kPageCount };
+    enum SettingsPage { kSongPage, kEffectsPage, kScalePage, kSoundPage, kPageCount };
+    // The global setting (Master) a page's line turns, or -1.
+    int master_of(int k) const {
+        if (settings_page_ == kEffectsPage) return k;
+        if (settings_page_ == kScalePage) return k < 2 ? kMasterScale + k : -1;
+        return -1;
+    }
     // A pad held while recording: from when, onto which step.
     struct Held {
         bool active;
@@ -849,13 +881,17 @@ private:
         track_ = kTrackOrder[(at + by + kTrackCount) % kTrackCount];
     }
     const char *row_name(int row) const {
-        if (track_ == kBass) return kNoteNames[row];
-        if (track_ == kPad) return kPadNoteNames[row];
-        if (track_ == kPiano) return kPianoNoteNames[row];
+        static char name[16];
+        if (track_ == kBass || track_ == kPad || track_ == kPiano) {
+            note_name(groove_.note(track_, row), name);
+            return name;
+        }
         if (is_voice(track_)) {
             const int v = voice_slot(track_);
             if (groove_.voice_length(v) == 0) return "REC: ENREG.";
-            return groove_.voice_mode(v) == kChop ? kSliceNames[row] : kNoteNames[row];
+            if (groove_.voice_mode(v) == kChop) return kSliceNames[row];
+            note_name(groove_.note(kBass, row), name);   // the bass's names: the voice's notes, as low as the bass's
+            return name;
         }
         return groove_.sample_length(row) ? "MON SON" : kDrumNames[row];
     }

@@ -843,5 +843,52 @@ int main() {
                                                           back.master_movement(kMasterStutter, 3) == 7 && back.volume() == 4);
     }
 
+    // GAMME and NOTE: the rows follow the scale and key; a step's movement changes them (a chord change).
+    {
+        Groove g;
+        t.check("PENTA MINEUR in DO as made", g.note(kBass, 1) == 39 && g.note(kPiano, 5) == 72 && g.note(kVoice, 5) == 0);
+        g.set_master(kMasterScale, 2);                // MAJEUR
+        g.set_master(kMasterKey, 2);                  // RE
+        t.check("MAJEUR in RE", g.note(kBass, 2) == 36 + 2 + 4 && g.note(kPad, 7) == 48 + 2 + 12);
+        g.set_master(kMasterKey, 9);                  // LA: down, not up
+        t.check("LA goes down", g.note(kBass, 0) == 33);
+
+        enaga::clock::stop();
+        Groove p;
+        p.init();
+        for (int tr = 0; tr < kTrackCount; tr++) p.clear_track(tr);
+        p.set_master(kMasterKey, 7);                  // SOL: five below DO
+        p.hit(kPiano, 5, 127);
+        t.near("the piano plays in SOL", frequency(slice(channel(run(p, 1.6), 0), 48000, 72000)), 392.0, 6);   // once the bark has gone
+
+        static SongV11 v11;
+        v11 = SongV11{};
+        v11.magic = kSongMagic;
+        v11.version = 11;
+        v11.tempo = 101;
+        v11.volume = 6;
+        v11.echo_time = 4;
+        v11.master[kMasterDub] = 3;
+        for (int tr = 0; tr < kTrackCount; tr++) {
+            for (int r = 0; r < kRows; r++) {
+                v11.lengths[tr][r] = v11.steps_per_bar[tr][r] = kSteps;
+                for (int q = 0; q < kParamCount; q++) {
+                    v11.params[tr][r][q] = int8_t(kParamStart[tr][q]);
+                    for (int st = 0; st < kMaxSteps; st++) v11.movements[tr][r][q][st] = int8_t(kNoMovement);
+                }
+            }
+            for (int k = 0; k < kSoundSettings; k++) v11.sounds[tr][k] = int8_t(kSoundStart[tr][k]);
+        }
+        for (int q = 0; q < kOldMasters; q++)
+            for (int st = 0; st < kMaxSteps; st++) v11.master_movements[q][st] = int8_t(kNoMovement);
+        static Song song;
+        Groove h;
+        int tempo = 0;
+        t.check("a version 11 song is read", upgrade(v11, song) && h.load_from(song, &tempo) && tempo == 101);
+        t.check("its effects kept, in PENTA MINEUR, DO", h.master(kMasterDub) == 3 && h.volume() == 6 &&
+                                                        h.echo_time() == 4 && h.master(kMasterScale) == 0 &&
+                                                        h.master(kMasterKey) == 0);
+    }
+
     return t.finish();
 }

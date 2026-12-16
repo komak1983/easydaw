@@ -90,6 +90,17 @@ int Groove::song_steps() const {
     return (bars > kBars ? kBars : bars) * kSteps;
 }
 
+int Groove::note(int track, int row) const {
+    const int *scale = kScales[master_value(kMasterScale)];
+    const int key = key_shift(master_value(kMasterKey));
+    switch (track) {
+    case kBass: return 36 + key + scale[row];
+    case kPad: return 48 + key + scale[row];
+    case kPiano: return 60 + key + scale[row];
+    default: return key + scale[row] - 12;   // a voice: as before (row 5 at 0 in PENTA MINEUR, DO)
+    }
+}
+
 int Groove::master_value(int p) const {
     const int head = master_head_;
     if (head >= 0 && head < kMaxSteps && master_movement_[p][head] != kNoMovement) return master_movement_[p][head];
@@ -347,6 +358,34 @@ bool upgrade(const SongV10 &old, Song &song) {
     return true;
 }
 
+bool upgrade(const SongV11 &old, Song &song) {
+    if (old.magic != kSongMagic || old.version != 11) return false;
+    blank(song);
+    for (int t = 0; t < kTrackCount; t++) {
+        for (int r = 0; r < kRows; r++) {
+            song.lengths[t][r] = old.lengths[t][r];
+            song.steps_per_bar[t][r] = old.steps_per_bar[t][r];
+            for (int b = 0; b < kBars; b++) song.rows[t][r][b] = old.rows[t][r][b];
+            for (int p = 0; p < kParamCount; p++) {
+                song.params[t][r][p] = old.params[t][r][p];
+                for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][p][st] = old.movements[t][r][p][st];
+            }
+        }
+        for (int k = 0; k < kSoundSettings; k++) song.sounds[t][k] = old.sounds[t][k];
+    }
+    for (int p = 0; p < kOldMasters; p++) {
+        song.master[p] = old.master[p];
+        for (int st = 0; st < kMaxSteps; st++) song.master_movements[p][st] = old.master_movements[p][st];
+    }
+    song.swing = old.swing;
+    song.tempo = old.tempo;
+    song.voice_mode = old.voice_mode;
+    for (int v = 0; v < kVoiceTracks - 1; v++) song.voice_modes[v] = old.voice_modes[v];
+    song.volume = old.volume;
+    song.echo_time = old.echo_time;
+    return true;
+}
+
 bool Groove::load_from(const Song &song, int *tempo) {
     if (song.magic != kSongMagic || song.version != kSongVersion) return false;
     for (int t = 0; t < kTrackCount; t++) {
@@ -562,7 +601,7 @@ void Groove::start(int track, int row, float velocity, int step) {
     } else if (is_voice(track)) {
         start_voice(track, row, velocity, step);
     } else if (track == kPad || track == kPiano) {
-        const float hz = note_hz((track == kPad ? kPadNotes : kPianoNotes)[row] + value(track, row, kPitch, step));
+        const float hz = note_hz(note(track, row) + value(track, row, kPitch, step));
         const float a = enaga::dsp::exp2(float(sound_[track][0] - 5) * 0.6f), b = enaga::dsp::exp2(float(sound_[track][1] - 5) * 0.5f);
         const int32_t gate = step == -1 ? -1 : gate_frames(track, step);   // a pad held: until it's let go
         const float filter = float(value(track, row, kFilter, step)) * 0.01f;
@@ -570,7 +609,7 @@ void Groove::start(int track, int row, float velocity, int step) {
         if (track == kPad) pads_[row].start(hz, velocity, gate, filter, 1.0f, a, b);   // its length is the gate
         else pianos_[row].start(hz, velocity, gate, filter, length * b, a);         // BRILLANT, RELACHE
     } else {
-        bass_.note_on(note_hz(kBassNotes[row] + value(kBass, row, kPitch, step) + sound_[kBass][0] - 5), velocity);
+        bass_.note_on(note_hz(note(kBass, row) + value(kBass, row, kPitch, step) + sound_[kBass][0] - 5), velocity);
         bass_row_ = row;
         bass_gate_left_ = -1;
     }
@@ -592,7 +631,7 @@ void Groove::start_voice(int track, int row, float velocity, int step) {
         from = float(slices_[slot][row]);
         to = row + 1 < kRows ? float(slices_[slot][row + 1]) : float(length - 1);
     } else {
-        semitones += kVoiceNotes[row];
+        semitones += note(track, row);
         if (third) from = to * float(sound_[track][0]) * 0.09f;   // DEBUT: up to 90 % into the sound
     }
     // SON: voices 1-2 ATTAQUE, DOUCEUR, TAILLE, HAUTEUR; voice 3 DEBUT, BOUCLE, DOUCEUR, VOIX.

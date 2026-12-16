@@ -121,16 +121,22 @@ versions d'avant : rien n'est perdu. En rallumant, on retrouve le dernier morcea
 
 ### Les réglages (F7)
 
-**F7** ouvre trois pages ; **◀ ▶** passent de l'une à l'autre, F7 revient à la piste. Les boutons **A B C D** règlent
+**F7** ouvre quatre pages ; **◀ ▶** passent de l'une à l'autre, F7 revient à la piste. Les boutons **A B C D** règlent
 les 4 lignes de la page ; **appuyer** sur un bouton remet sa ligne comme au début.
 
 | Page | A | B | C | D |
 |---|---|---|---|---|
 | **MORCEAU** | TEMPO | SWING | VOLUME (0 : muet) | ECHO : son temps, en doubles croches (3 au début) |
 | **EFFETS** (sur toute la musique) | FILTRE : à gauche tout sourd, à droite tout fin | TRITURE : son écrasé, sale | BEGAIE : un petit bout répété (plus c'est fort, plus c'est court) | DUB : toute la musique dans l'écho, qui se répète longtemps |
+| **GAMME** | GAMME : PENTA MI (au début), PENTA MA, MAJEUR, MINEUR, BLUES, DORIEN, JAPON | NOTE : la tonalité, de DO à SI | | |
 | **SON** de la piste choisie (un pad du haut change de piste) | voir plus bas | | | |
 
-Les **EFFETS s'enregistrent par pas** comme le reste : REC pendant la lecture, puis tourner. Un petit carré à droite
+La **GAMME** vaut pour la basse, la nappe, le piano et les voix en MÉLODIE : les 8 pads jouent les 8 notes de la
+gamme choisie, à partir de la NOTE choisie. Les notes déjà écrites suivent : elles gardent leur place dans la gamme.
+L'écran montre le nom de chaque note.
+
+Les **EFFETS et la GAMME s'enregistrent par pas** comme le reste (changer de NOTE en cours de mesure, c'est changer
+d'accord) : REC pendant la lecture, puis tourner. Un petit carré à droite
 d'une ligne montre qu'elle a des mouvements ; tourner sans REC les efface.
 
 Les réglages **SON** de chaque piste (5 : comme au début) :

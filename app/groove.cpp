@@ -663,7 +663,8 @@ void Groove::start(int track, int row, float velocity, int step) {
     velocity *= float(value(track, row, kVelocity, step)) * 0.1f;
     played_step_[track][settings_row(track, row)] = int8_t(step);
     if (track == kDrums) {
-        if (row == kHatClosed) drums_[kHatOpen].choke();
+        const int kit = instrument_[kDrums];
+        if (row == kHatClosed && (kit == kKitElectro || kit == kKitTechno || kit == kKitBip)) drums_[kHatOpen].choke();
         drums_[row].trigger(velocity, enaga::dsp::semitones(float(value(kDrums, row, kPitch, step) + sound_[kDrums][0] - 5)),
                             float(value(kDrums, row, kLength, step)) * 0.2f * (0.4f + 0.12f * float(sound_[kDrums][1])),
                             float(value(kDrums, row, kFilter, step)) * 0.01f);

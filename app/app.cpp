@@ -62,7 +62,8 @@ constexpr int kTrackPad[kTrackPads] = {1, 3, 5, 7, 9, 11, 13};
 
 const char *const kTrackNames[kTrackCount] = {"BATTERIE", "BASSE", "SPLIT", "NAPPE", "PIANO", "KEY", "LOOPER"};
 // Each track's instruments (OK goes from one to the next), as groove.hpp orders them; the voices have none.
-const char *const kKitNames[kKitCount] = {"BATTERIE", "LASER", "BIP", "CUISINE"};
+const char *const kKitNames[kKitCount] = {"BATTERIE", "TECHNO", "BIP", "CUISINE", "PERCUS", "NATURE"};
+static_assert(kKitCount == kDrumKits, "a recipe per kit");
 const char *const kBassNames[kBassModelCount] = {"BASSE", "ACIDE", "DOUCE", "CONTRE"};
 const char *const kPadNames[kPadModelCount] = {"NAPPE", "CORDES", "ORGUE", "CHOEUR", "FLUTE", "CLARINET", "HAUTBOIS", "SAXO"};
 const char *const kPianoNames[kPianoModelCount] = {"PIANO", "CLOCHES", "MARIMBA", "KALIMBA"};
@@ -100,7 +101,14 @@ constexpr uint8_t kTrackColour[kTrackCount][3] = {
 };
 
 // Names to read aloud, in the 5 x 7 font (capitals, no accents).
-const char *const kDrumNames[kRows] = {"BOUM", "TCHAK", "CLAP", "TSS", "TCHHH", "DOUM", "TOM", "TOC"};
+// Each kit's 8 sounds, by row.
+const char *const kDrumNames[kKitCount][kRows] = {
+    {"BOUM", "TCHAK", "CLAP", "TSS", "TCHHH", "DOUM", "TOM", "TOC"},
+    {"BOUM", "TCHAK", "CLAP", "TSS", "TCHHH", "SUB", "TOM", "CLOCHE"},
+    {"BOUM", "TCHAK", "PIOU", "TSS", "TCHHH", "DOUM", "TOM", "BIP"},
+    {"MARMITE", "POELE", "VERRE", "CUILLERE", "COUVERCL", "BASSINE", "BOL", "TASSE"},
+    {"DJEMBE", "SLAP", "SHAKER", "CLAVES", "TAMBOURI", "CONGA", "BONGO", "TRIANGLE"},
+    {"TONNERRE", "GOUTTE", "OISEAU", "CRAC", "VAGUE", "CRAPAUD", "GRILLON", "BOIS"}};
 // Notes' names, a semitone each from DO; the scales' and keys' names (F7, GAMME).
 const char *const kPitchNames[12] = {"DO", "DO#", "RE", "MIB", "MI", "FA", "FA#", "SOL", "SOL#", "LA", "SIB", "SI"};
 const char *const kScaleNames[kScaleCount] = {"PENTA MI", "PENTA MA", "MAJEUR", "MINEUR", "BLUES", "DORIEN", "JAPON"};
@@ -538,14 +546,15 @@ public:
             show_text("COMME AU DEBUT");
             return true;
         }
-        if (key == ENAGA_KEY_CLR) {
-            if (!is_voice(track_)) return true;
+        if (key == ENAGA_KEY_CLR) {                     // twice: the notes of the sound being played (F8 deletes sounds)
             if (last_clear_ && now_ + 1 - last_clear_ < kDoubleMs) {
-                delete_sound(kRows + voice_slot(track_));
+                if (track_ == kDrums) groove_.clear_row(kDrums, selected_[kDrums]);   // the chosen drum's
+                else for (int r = 0; r < kRows; r++) groove_.clear_row(track_, r);    // the track's
+                show_text("NOTES EFFACEES");
                 last_clear_ = 0;
             } else {
                 last_clear_ = now_ + 1;
-                show_text("CLR: EFFACER ?");
+                show_text("CLR: NOTES ?");
             }
             return true;
         }
@@ -621,7 +630,7 @@ public:
             canvas.text(2, 106, full ? "OK: REFAIRE" : "OK: ENREGISTRER", 15);
         }
         if (now_ < show_until_) canvas.text(2, 117, shown_, 15);
-        else canvas.text(2, 117, track_ == kVoice3 ? "CLR+PAD: EFFACE" : is_voice(track_) ? "OK: MICRO" : "<>: INSTRUMENT", 7);
+        else canvas.text(2, 117, track_ == kVoice3 ? "CLR X2: NOTES" : is_voice(track_) ? "OK: MICRO" : "<>: INSTRUMENT", 7);
     }
 
     // A voice's recording, small: a bar per column for its loudest there (worked out again when it changes).
@@ -698,7 +707,7 @@ public:
             const bool mine = i < kRows ? groove_.sample_length(i) > 0
                             : i - kRows == 2 ? groove_.any_loop() : groove_.voice_length(i - kRows) > 0;
             icon(canvas, 2, y, small_icon(i < kRows ? "@drum" : "@mic"), 7, here ? 15 : 11);
-            canvas.text(11, y, i < kRows ? kDrumNames[i] : kVoices[i - kRows], here ? 15 : 11);
+            canvas.text(11, y, i < kRows ? drum_name(i) : kVoices[i - kRows], here ? 15 : 11);
             const char *state = i < kRows ? (mine ? "MON SON" : "ORIGINE") : (mine ? "ENREGISTRE" : "VIDE");
             canvas.text(126 - 6 * text_length(state), y, state, mine ? 15 : 6);
         }
@@ -1370,7 +1379,7 @@ private:
             note_name(groove_.note(kBass, row), name);   // the bass's names: the voice's notes, as low as the bass's
             return name;
         }
-        return groove_.sample_length(row) ? "MON SON" : kDrumNames[row];
+        return groove_.sample_length(row) ? "MON SON" : drum_name(row);
     }
 
     // Writes the music to the card, if it changed since it was last kept.
@@ -1587,9 +1596,11 @@ private:
         canvas.rect(4, 66, level > 120 ? 120 : level, 10, 15);
         canvas.rect(4, 84, 120, 6, 3);
         canvas.rect(4, 84, int(recorder_.progress() * 120.0f), 6, 11);
-        canvas.text(4, 100, voice ? kTrackNames[sample_voice_] : kDrumNames[sample_row_], 11);
+        canvas.text(4, 100, voice ? kTrackNames[sample_voice_] : drum_name(sample_row_), 11);
         canvas.text(4, 112, "REC: C'EST FINI", 7);
     }
+
+    const char *drum_name(int row) const { return kDrumNames[groove_.instrument(kDrums)][row]; }
 
     // A setting of the chosen drum, or of the bass, turned. Recording while it plays: the movement goes on the
     // step playing, starting from what that step plays now. Otherwise the setting itself changes.

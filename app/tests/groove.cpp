@@ -1019,6 +1019,33 @@ int main() {
         }
     }
 
+    // Every kit's every sound: heard, not too loud, and a sound of its own (not the same as its neighbour's).
+    {
+        enaga::clock::stop();
+        bool all_heard = true, none_loud = true, all_differ = true;
+        for (int k = 0; k < kKitCount; k++) {
+            double last = -1.0;
+            for (int r = 0; r < kRows; r++) {
+                Groove g;
+                g.init();
+                for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+                for (int q = 0; q < kRows; q++) g.set_param(kDrums, q, kEcho, 0), g.set_param(kDrums, q, kReverb, 0);
+                g.set_instrument(kDrums, k);
+                g.hit(kDrums, r, 127);
+                const Buffer out = channel(run(g, 0.5), 0);
+                const double level = rms(slice(out, 0, 12000)), top = peak(out);
+                if (level < 0.005) { all_heard = false; std::printf("  kit %d sound %d: %f\n", k, r, level); }
+                if (top > 1.6) { none_loud = false; std::printf("  kit %d sound %d peaks %f\n", k, r, top); }
+                const double f = frequency(slice(out, 0, 6000)) + 1000.0 * level;
+                if (last >= 0.0 && f == last) all_differ = false;
+                last = f;
+            }
+        }
+        t.check("every kit's sounds are heard", all_heard);
+        t.check("none too loud", none_loud);
+        t.check("each its own", all_differ);
+    }
+
     // The bass's: each plays, at its note; the drum kits': each kick sounds, and they differ.
     {
         enaga::clock::stop();

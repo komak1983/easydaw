@@ -7,7 +7,7 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
 
 **Ce qu'elle sait faire**
 
-- **7 pistes** : une batterie (4 kits : BATTERIE, LASER, BIP, CUISINE), une basse (4 sons), un piano (4 sons qui
+- **7 pistes** : une batterie (6 kits : BATTERIE, TECHNO, BIP, CUISINE, PERCUS, NATURE), une basse (4 sons), un piano (4 sons qui
   partent tout de suite : Rhodes, cloches, marimba, kalimba), une nappe (8 sons tenus : nappe, cordes, orgue, chœur,
   flûte, clarinette, hautbois, saxo), et
   **3 voix** à enregistrer soi-même au micro : SPLIT (coupée en 8 morceaux), KEY (jouée comme un clavier, en
@@ -48,15 +48,17 @@ avec le morceau. F7 appuyé puis lâché sans toucher de piste ouvre les réglag
 **FUNC + un pad TRK** ouvre **l'écran de la piste** : tout ce qui appartient à cette piste est là, sur un seul
 écran. En haut, les 4 réglages de son son (boutons **A B C D**, appuyer : comme au début). En bas, ses
 instruments : **les flèches en choisissent un**, et on l'entend tout de suite ; les 8 pads du bas jouent toujours
-les notes, pour essayer. Chaque réglage, effet et instrument a sa petite image. Pour SPLIT et KEY : **OK** enregistre, **CLR deux fois** efface, et le son est dessiné (SPLIT : où il est coupé ;
+les notes, pour essayer. Chaque réglage, effet et instrument a sa petite image. Pour SPLIT et KEY : **OK** enregistre, et le son est dessiné (SPLIT : où il est coupé ;
 KEY : un trait montre DEBUT, là où les notes et les grains commencent). Pour LOOPER : les 8 boucles, pleines ou
-vides, et **CLR deux fois** les vide toutes. Un autre pad
+vides. **CLR deux fois** efface les notes, comme sur l'écran de base : celles du son de batterie choisi, ou
+toutes celles de la piste (basse, nappe, piano, voix) ; les réglages restent. Sur F7 aussi, CLR fait comme
+sur l'écran de base. Pour effacer un son enregistré : F8 (ou CLR + pad sur LOOPER). Un autre pad
 TRK passe à l'écran de cette piste ; FUNC + le même pad TRK, ou HOME, revient. L'instrument vaut pour toute la piste
 du morceau (pas pas à pas) et il est gardé avec le morceau.
 
 | Piste | Instruments (écran de la piste) |
 |---|---|
-| **BATTERIE** | BATTERIE (électro), LASER (des « piou » et des zaps), BIP (un vieux jeu vidéo), CUISINE (casseroles, couvercles, verres) |
+| **BATTERIE** | BATTERIE (électro), TECHNO (boîte à rythmes de club, sèche et qui cogne : grosse caisse qui claque, sub qui gronde, cloche), BIP (un vieux jeu vidéo), CUISINE (casseroles, couvercles, verres), PERCUS (djembé, slap, shaker, claves, tambourin, conga, bongo, triangle), NATURE (tonnerre, goutte, oiseau, craquement, vague, crapaud, grillon, bois). Chaque kit donne son nom à ses 8 sons sur l'écran |
 | **BASSE** | BASSE, ACIDE (qui couine), DOUCE (ronde), CONTRE (pincée, comme une contrebasse) |
 | **PIANO** (TRK 3 : ce qu'on frappe, le son part tout de suite) | PIANO (Rhodes), CLOCHES (boîte à musique), MARIMBA (lames de bois), KALIMBA (piano à pouces) |
 | **NAPPE** (TRK 4 : ce qu'on tient, le son monte doucement) | NAPPE (douce et aérienne), CORDES, ORGUE, CHOEUR, FLUTE, CLARINET (clarinette), HAUTBOIS, SAXO |

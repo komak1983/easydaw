@@ -18,13 +18,13 @@ enum Sound : int {
     kSoundCount
 };
 
-constexpr int kDrumKits = 4;
+constexpr int kDrumKits = 6;
 
 // One drum voice. trigger() starts it, render_add() adds it to a mono buffer.
 class DrumVoice {
 public:
     void set_sound(Sound sound) { sound_ = sound; }
-    // The kit its synthesized sound comes from (0 BATTERIE, 1 LASER, 2 BIP, 3 CUISINE; kDrumKits of them).
+    // The kit its synthesized sound comes from (0 BATTERIE, 1 TECHNO, 2 BIP, 3 CUISINE, 4 PERCUS, 5 NATURE; kDrumKits of them).
     void set_kit(int kit) { kit_ = kit >= 0 && kit < kDrumKits ? kit : 0; }
     // A recorded sound to play instead of the synthesized one, while *length is above 0 (the main context sets it
     // to 0 before changing the frames, and back after).
@@ -50,6 +50,7 @@ private:
     uint32_t age_ = 0;                     // frames since the hit
     float hp_x_ = 0.0f, hp_y_ = 0.0f;      // a one-pole high-pass for the noise
     float bp_low_ = 0.0f, bp_band_ = 0.0f; // a state-variable band-pass for the clap
+    float nlp1_ = 0.0f, nlp2_ = 0.0f;      // the noise's low-pass
     uint32_t seed_ = 0x2545F491u;
     const float *sample_ = nullptr;        // a recorded sound, when there is one
     const volatile uint32_t *sample_length_ = nullptr;

@@ -77,6 +77,18 @@ lecture, on tourne le bouton et la valeur se pose sur les pas qui passent.
   modifient (au-delà de 16 : REC pendant la lecture). L'écran affiche « EN 12 ».
 - Ça se combine avec la longueur (FUNC + STEP) et le doublement (FUNC + PLAY).
 
+**Les effets de chaque piste (FUNC + C et FUNC + D)**
+
+| Piste | FUNC + C | FUNC + D |
+|---|---|---|
+| Batterie (chaque son) | CRUNCH : son sale, « 8 bits » | ROULE : le coup se répète 2 à 4 fois dans le pas |
+| Basse | GRAS : saturation | WAH : plus de résonance, filtre qui « parle » |
+| Nappe | VAGUE : vibrato lent et large | ARPÈGE : les notes de l'accord l'une après l'autre |
+| Piano | TRÉMOLO : le son va de gauche à droite | ARPÈGE : pareil |
+| Voix | GRAIN | NUAGE |
+
+De 0 (rien) à 10, et ça s'enregistre par pas. Avec A, B, C, D et FUNC + A, B, C, D, chaque piste a 8 réglages.
+
 **Granulaire sur la voix**
 - **FUNC + C : GRAIN** (0 à 10). Le son est joué en petits grains qui se chevauchent et avance plus lentement :
   il s'étire en nappe. **FUNC + D : NUAGE** éparpille les grains (un peu avant, un peu après, un peu faux).
@@ -119,7 +131,7 @@ lecture, on tourne le bouton et la valeur se pose sur les pas qui passent.
 | **CLR** | efface tous les pas du son ou de la note choisi ; avec REC allumé, efface ses mouvements |
 | **FUNC + STEP n** | le son choisi (batterie) ou la piste (basse, voix) fait n pas (1 à 16) |
 | **FUNC + PLAY** | double la piste (jusqu'à 4 mesures) |
-| **FUNC + C / FUNC + D** | l'effet de la piste (voix : GRAIN et NUAGE) |
+| **FUNC + C / FUNC + D** | les 2 effets de la piste (voir le tableau) |
 | **FUNC + ▲ / ▼** | le son choisi joue en 12, 24, 5… pas par mesure (16 d'habitude) |
 | **FUNC** + boutons sous l'écran | à l'arrêt : change la mesure montrée |
 | **CLR** deux fois vite | efface toute la piste (pas, réglages, mouvements) |

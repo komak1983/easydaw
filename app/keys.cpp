@@ -43,8 +43,11 @@ void PadVoice::render_add(float *out, uint32_t frames) {
     if (stage_ == kIdle) return;
     const float g = tan_pi(clamp(cutoff_, 20.0f, 18000.0f) / kRate), k = 2.0f - 2.0f * 0.2f;
     const float a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1, a3 = g * a2;
-    const float da = dt_ * 1.004f, db = dt_ * 0.996f;   // about 7 cents apart
-    const float level = 0.16f * (0.4f + 0.6f * velocity_);
+    // VAGUE: both saws' pitch swing (up to a third of a semitone, 3 to 6 Hz), and the level a little with it.
+    lfo_ = wrap(lfo_ + float(frames) * (3.0f + 3.0f * wobble_) / kRate);
+    const float swing = wobble_ * sin_turns(lfo_), bend = 1.0f + 0.02f * swing;
+    const float da = dt_ * 1.004f * bend, db = dt_ * 0.996f * bend;   // about 7 cents apart
+    const float level = 0.16f * (0.4f + 0.6f * velocity_) * (1.0f + 0.25f * swing);
     for (uint32_t i = 0; i < frames; i++) {
         if (gate_ > 0 && --gate_ == 0 && stage_ != kRelease) stage_ = kRelease;
         switch (stage_) {

@@ -48,7 +48,8 @@ void BassVoice::note_off() {
 void BassVoice::render_add(float *out, uint32_t frames) {
     if (stage_ == kIdle) return;
     const float decay_keep = keep(0.12f), release_keep = keep(0.05f), filter_keep = keep(0.16f);
-    const float k = 2.0f - 2.0f * kResonance;
+    const float k = 2.0f - 2.0f * (kResonance + 0.5f * clamp(wah_, 0.0f, 1.0f));
+    const float sweep = 1.0f + 2.5f * wah_, drive = 1.0f + 8.0f * drive_, makeup = 1.0f / (1.0f + 1.5f * drive_);
     const float glide = 1.0f - keep(0.045f);            // about 45 ms to get most of the way
     for (uint32_t i = 0; i < frames; i++) {
         // Level.
@@ -75,14 +76,15 @@ void BassVoice::render_add(float *out, uint32_t frames) {
         const float x = 0.55f * saw + 0.65f * sub;
 
         // Low-pass (a state-variable filter, trapezoidal), its cutoff following the filter envelope.
-        const float cutoff = cutoff_base_ + (300.0f + 3.0f * cutoff_base_) * velocity_ * filter_env_ * filter_env_;
+        const float cutoff = cutoff_base_ + (300.0f + 3.0f * cutoff_base_) * sweep * velocity_ * filter_env_ * filter_env_;
         filter_env_ *= filter_keep;
         const float g = tan_pi(min_f(cutoff, 18000.0f) / kRate), a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1, a3 = g * a2;
         const float v3 = x - ic2_, v1 = a1 * ic1_ + a2 * v3, v2 = ic2_ + a2 * ic1_ + a3 * v3;
         ic1_ = 2.0f * v1 - ic1_;
         ic2_ = 2.0f * v2 - ic2_;
 
-        out[i] += v2 * amp_ * (0.5f + 0.5f * velocity_);
+        const float y = drive_ > 0.0f ? soft_clip(v2 * drive) * makeup : v2;
+        out[i] += y * amp_ * (0.5f + 0.5f * velocity_);
     }
 }
 

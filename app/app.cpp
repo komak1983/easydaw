@@ -671,8 +671,9 @@ private:
 
     // FUNC + C / D: the track's own effects. The voice: GRAIN and NUAGE.
     void fx(int p, int delta) {
-        if (track_ != kVoice) { show_text("BIENTOT"); return; }
-        turn(p, delta, p == kFx1 ? "GRAIN" : "NUAGE", false);
+        static const char *const kNames[kTrackCount][2] = {
+            {"CRUNCH", "ROULE"}, {"GRAS", "WAH"}, {"GRAIN", "NUAGE"}, {"VAGUE", "ARPEGE"}, {"TREMOLO", "ARPEGE"}};
+        turn(p, delta, kNames[track_][p == kFx1 ? 0 : 1], false);
     }
 
     void show_text(const char *text) {

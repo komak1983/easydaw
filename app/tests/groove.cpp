@@ -622,5 +622,48 @@ int main() {
         t.near("near the slice's pitch", frequency(slice(g, 4800, 14400)), 330.0, 25.0);
     }
 
+    // The tracks' effects: ROULE plays a drum again within its step; ARPEGE spreads a chord; CRUNCH and GRAS
+    // change the sound.
+    {
+        enaga::clock::stop();
+        Groove g;
+        g.init();
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        g.set_step(kDrums, kHatClosed, 0, true);
+        g.set_param(kDrums, kHatClosed, kFx2, 10);           // 4 hits in the step
+        run_clock(60.0f, 0);                                 // a step: 0.25 s
+        const Buffer roll = channel(run(g, 0.3), 0);
+        (void)roll;
+        if (!t.check("ROULE: four hits in the step", g.fired(kDrums, kHatClosed) == 4))
+            std::printf("  hits: %d\n", int(g.fired(kDrums, kHatClosed)));
+
+        enaga::clock::stop();
+        Groove a;
+        a.init();
+        for (int tr = 0; tr < kTrackCount; tr++) a.clear_track(tr);
+        for (int r : {0, 3}) a.set_step(kPiano, r, 0, true);
+        a.set_param(kPiano, 0, kFx2, 1);                     // ARPEGE, slowest: a step apart
+        run_clock(60.0f, 0);
+        (void)channel(run(a, 0.2), 0);
+        t.check("ARPEGE: the low note at once, the high one not yet", a.fired(kPiano, 0) == 1 && a.fired(kPiano, 3) == 0);
+        (void)channel(run(a, 0.1), 0);
+        t.check("then the high one, a step later", a.fired(kPiano, 3) == 1);
+
+        enaga::clock::stop();
+        Groove clean, dirty;
+        for (Groove *x : {&clean, &dirty}) {
+            x->init();
+            for (int tr = 0; tr < kTrackCount; tr++) x->clear_track(tr);
+        }
+        dirty.set_param(kDrums, kSnare, kFx1, 10);
+        clean.hit(kDrums, kSnare, 127);
+        dirty.hit(kDrums, kSnare, 127);
+        const Buffer c = channel(run(clean, 0.1), 0), d = channel(run(dirty, 0.1), 0);
+        double diff = 0.0;
+        for (size_t i = 0; i < c.size(); i++) diff += (c[i] - d[i]) * (c[i] - d[i]);
+        t.above("CRUNCH changes the snare", std::sqrt(diff / double(c.size())), 0.2 * rms(c));
+        t.below("and stays in range", peak(d), 1.0);
+    }
+
     return t.finish();
 }

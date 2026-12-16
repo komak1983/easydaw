@@ -271,6 +271,8 @@ private:
     void mix_voice(float *left, float *right, uint32_t from, uint32_t n);
     void mix_keys(float *left, float *right, uint32_t from, uint32_t n);
     int32_t gate_frames(int track, int step) const;   // a step's note length, in frames
+    float step_frames(int track, int row) const;      // a row's step, in frames
+    void run_later(uint32_t frames);                  // the rolls' and the arpeggios' notes due in this block
     int value(int track, int row, int p, int step) const;   // the step's movement, or the setting
 
     // Main context writes:
@@ -302,6 +304,18 @@ private:
     int32_t bass_gate_left_ = -1;                     // frames until a step's bass note ends; -1: none counting
     int bass_step_ = -1;                              // the step whose settings the bass plays with, or -1
     DrumVoice drums_[kSoundCount];
+    // ROULE: a drum's hit played again within its step; ARPEGE: a pad or piano chord's notes one after the other.
+    struct Later {
+        int32_t frames;                               // until it plays; -1: none
+        int32_t every;                                // a roll: frames between hits
+        int left, step;                               // a roll: hits to come; the step whose settings it plays with
+        float velocity;
+    };
+    Later rolls_[kSoundCount] = {};
+    Later arps_[2][kRows] = {};                      // the pad's, the piano's
+    float crush_held_[kSoundCount] = {};             // CRUNCH: the sample held, and for how long yet
+    int crush_count_[kSoundCount] = {};
+    float tremolo_ = 0.0f;                           // the piano's TREMOLO, in turns
     BassVoice bass_;
     PadVoice pads_[kRows];
     PianoVoice pianos_[kRows];

@@ -14,6 +14,7 @@ public:
     // filter: 0 dark to 1 bright. length (0.2 short to 2 long) scales how slowly it rises and falls.
     void start(float hz, float velocity, int32_t gate, float filter, float length);
     void note_off();
+    void set_wobble(float amount) { wobble_ = amount; }   // VAGUE: 0 still to 1, a slow, wide vibrato
     void render_add(float *out, uint32_t frames);
     bool active() const { return stage_ != kIdle; }
 
@@ -24,6 +25,7 @@ private:
     float dt_ = 0.0f, phase_a_ = 0.0f, phase_b_ = 0.37f;
     float amp_ = 0.0f, velocity_ = 1.0f, attack_step_ = 0.0f, release_keep_ = 0.0f;
     float cutoff_ = 2000.0f, ic1_ = 0.0f, ic2_ = 0.0f;
+    float wobble_ = 0.0f, lfo_ = 0.0f;
 };
 
 class PianoVoice {

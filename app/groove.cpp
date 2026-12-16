@@ -31,6 +31,9 @@ Groove::Groove() {
                 for (int st = 0; st < kMaxSteps; st++) movement_[t][r][p][st] = int8_t(kNoMovement);
             }
     for (int s = 0; s < kSoundCount; s++) drums_[s].set_sound(Sound(s));
+    for (Later &l : rolls_) l.frames = -1;
+    for (auto &row : arps_)
+        for (Later &l : row) l.frames = -1;
     for (int t = 0; t < kTrackCount; t++) {
         set_length(t, kSteps);
         for (int r = 0; r < kRows; r++) per_bar_[t][r] = kSteps;
@@ -314,6 +317,32 @@ void Groove::set_steps_per_bar(int track, int row, int steps) {
     else if (length > now) set_length(track, row, now);
 }
 
+float Groove::step_frames(int track, int row) const {
+    const float bar = 240.0f * float(ENAGA_SAMPLE_RATE) / enaga::dsp::clamp(enaga::clock::tempo(), 20.0f, 300.0f);
+    return bar / float(steps_per_bar(track, row));
+}
+
+void Groove::run_later(uint32_t frames) {
+    for (int r = 0; r < kSoundCount; r++) {
+        Later &l = rolls_[r];
+        if (l.frames < 0) continue;
+        l.frames -= int32_t(frames);
+        if (l.frames > 0) continue;
+        start(kDrums, r, l.velocity, l.step);
+        l.velocity *= 0.85f;
+        l.frames = --l.left > 0 ? l.frames + l.every : -1;
+    }
+    for (int k = 0; k < 2; k++)
+        for (int r = 0; r < kRows; r++) {
+            Later &l = arps_[k][r];
+            if (l.frames < 0) continue;
+            l.frames -= int32_t(frames);
+            if (l.frames > 0) continue;
+            l.frames = -1;
+            start(kPad + k, r, l.velocity, l.step);
+        }
+}
+
 int32_t Groove::gate_frames(int track, int step) const {
     const float bar = 240.0f * float(ENAGA_SAMPLE_RATE) / enaga::dsp::clamp(enaga::clock::tempo(), 20.0f, 300.0f);
     const float steps = float(value(track, 0, kLength, step)) * (track == kPiano ? 0.5f : 1.0f);   // piano: half steps
@@ -434,12 +463,42 @@ void Groove::play_row(int track, int row, uint32_t count) {
     playhead_[track][row] = i;
     const float accent = (i * 4) % per_bar == 0 ? 1.0f : 0.85f;   // on the beat
     if (track == kDrums) {
-        if (!skipped(kDrums, row, uint32_t(i)) && step(kDrums, row, i)) start(kDrums, row, accent, i);
+        if (!skipped(kDrums, row, uint32_t(i)) && step(kDrums, row, i)) {
+            start(kDrums, row, accent, i);
+            const int roll = value(kDrums, row, kFx2, i);   // ROULE: 2 to 4 hits in the step
+            Later &l = rolls_[row];
+            l.frames = -1;
+            if (roll > 0) {
+                const int hits = 2 + (roll - 1) / 4;   // 1-4: 2 hits, 5-8: 3, 9-10: 4
+                l.every = int32_t(step_frames(kDrums, row) / float(hits));
+                l.frames = l.every;
+                l.left = hits - 1;
+                l.step = i;
+                l.velocity = accent * 0.8f;
+            }
+        }
         return;
     }
-    if (track == kVoice || track == kPad || track == kPiano) {   // all the rows, chords too
+    if (track == kVoice) {
         for (int r = 0; r < kRows; r++)
             if (!skipped(track, r, uint32_t(i)) && step(track, r, i)) start(track, r, accent, i);
+        return;
+    }
+    if (track == kPad || track == kPiano) {          // chords; ARPEGE: their notes one after the other, upwards
+        const int arp = value(track, 0, kFx2, i);
+        const float spacing = step_frames(track, 0) * (1.0f - 0.0975f * float(arp - 1));   // 1 step to an eighth
+        int k = 0;
+        for (int r = 0; r < kRows; r++) {
+            if (skipped(track, r, uint32_t(i)) || !step(track, r, i)) continue;
+            Later &l = arps_[track - kPad][r];
+            if (arp <= 0 || k == 0) {
+                l.frames = -1;
+                start(track, r, accent, i);
+            } else {
+                l = {int32_t(float(k) * spacing), 0, 0, i, accent};
+            }
+            k++;
+        }
         return;
     }
     // The bass: the step's note, or the note before ends. A note held on a pad wins.
@@ -463,6 +522,20 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
         if (!drums_[s].active()) continue;
         float mono[ENAGA_BLOCK_FRAMES] = {};
         drums_[s].render_add(mono, n);
+        const int crunch = value(kDrums, s, kFx1, played_step_[kDrums][s]);   // CRUNCH: fewer samples, fewer steps, driven
+        if (crunch > 0) {
+            const float c = float(crunch) * 0.1f, drive = 1.0f + 5.0f * c, makeup = 1.0f / (1.0f + 1.2f * c);
+            const int hold = 1 + int(c * c * 10.0f);
+            const float steps = enaga::dsp::exp2(9.0f - 6.0f * c);
+            for (uint32_t i = 0; i < n; i++) {
+                if (++crush_count_[s] >= hold) {
+                    crush_count_[s] = 0;
+                    const float x = enaga::dsp::soft_clip(mono[i] * drive);
+                    crush_held_[s] = float(int(x * steps)) / steps * makeup;
+                }
+                mono[i] = crush_held_[s];
+            }
+        }
         const float l = kLevel[s] * (1.0f - kPan[s]) * 1.4f, r = kLevel[s] * kPan[s] * 1.4f;
         const float send = float(value(kDrums, s, kEcho, played_step_[kDrums][s])) * (1.0f / float(kEchoMax));
         const float verb = float(value(kDrums, s, kReverb, played_step_[kDrums][s])) * (1.0f / float(kEchoMax));
@@ -496,6 +569,8 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
 // The bass for n frames, ending a step's note where its length runs out.
 void Groove::render_bass(float *mono, uint32_t n) {
     bass_.set_cutoff(float(value(kBass, 0, kFilter, bass_step_)) * 0.01f);
+    bass_.set_drive(float(value(kBass, 0, kFx1, bass_step_)) * 0.1f);
+    bass_.set_wah(float(value(kBass, 0, kFx2, bass_step_)) * 0.1f);
     uint32_t done = 0;
     if (bass_gate_left_ >= 0 && uint32_t(bass_gate_left_) < n) {
         bass_.render_add(mono, uint32_t(bass_gate_left_));
@@ -558,6 +633,8 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             }
         }
 
+    run_later(frames);                                 // (a roll or arpeggio under way finishes, even stopped)
+
     // The swing, if it changed.
     if (swing_ != steps_swing_) {
         steps_swing_ = swing_;
@@ -611,8 +688,10 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
     for (int t = kPad; t <= kPiano; t++) {
         float mono[ENAGA_BLOCK_FRAMES] = {};
         bool any = false;
+        const float fx1 = float(value(t, 0, kFx1, played_step_[t][0])) * 0.1f;   // VAGUE / TREMOLO
         for (int r = 0; r < kRows; r++) {
             if (t == kPad ? !pads_[r].active() : !pianos_[r].active()) continue;
+            if (t == kPad) pads_[r].set_wobble(fx1);
             if (t == kPad) pads_[r].render_add(mono, n);
             else pianos_[r].render_add(mono, n);
             any = true;
@@ -622,8 +701,15 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
         const float verb = float(value(t, 0, kReverb, played_step_[t][0])) * (1.0f / float(kEchoMax));
         const float l = t == kPad ? 0.85f : 1.1f, r = t == kPad ? 1.1f : 0.85f;
         for (uint32_t i = 0; i < n; i++) {
-            left[from + i] += mono[i] * l;
-            right[from + i] += mono[i] * r;
+            float tl = 1.0f, tr = 1.0f;
+            if (t == kPiano && fx1 > 0.0f) {           // TREMOLO: from side to side, 4 to 7 Hz
+                tremolo_ = enaga::dsp::wrap(tremolo_ + (4.0f + 3.0f * fx1) / float(ENAGA_SAMPLE_RATE));
+                const float w = enaga::dsp::sin_turns(tremolo_) * fx1;
+                tl = 1.0f - 0.5f * fx1 + 0.5f * w;
+                tr = 1.0f - 0.5f * fx1 - 0.5f * w;
+            }
+            left[from + i] += mono[i] * l * tl;
+            right[from + i] += mono[i] * r * tr;
             send_l_[from + i] += mono[i] * l * send;
             send_r_[from + i] += mono[i] * r * send;
             verb_l_[from + i] += mono[i] * l * verb;

@@ -111,7 +111,7 @@ repart d'un réglage simple.
 | Touche | Ce qu'elle fait |
 |---|---|
 | **FUNC + REC** (batterie), puis un pad | l'enregistrement démarre dès qu'on touche le pad : faire le son tout de suite, ça s'arrête tout seul quand c'est fini (2,5 secondes au plus). Le silence est coupé, le volume remis à niveau, et le nouveau son se joue. **FUNC + REC, CLR, puis un pad** lui rend son son d'origine |
-| **FUNC + REC** (sur n'importe quelle autre piste) | **enregistrer une voix, en un geste** : l'écran dit PARLE !, on parle, chante ou tape sur quelque chose (6 secondes au plus), ça s'arrête tout seul après 1,5 seconde de silence (ou REC), puis on l'entend. Sur une piste de voix, c'est elle ; sinon, la première voix encore vide. Aussi : **pad 3 (MICRO)** sur l'écran de la voix (FUNC + TRK) |
+| **FUNC + REC** (sur une voix : TRK 5, 6 ou 7) | **enregistrer le son de cette voix, en un geste** : l'écran dit PARLE !, on parle, chante ou tape sur quelque chose (6 secondes au plus), ça s'arrête tout seul après 1,5 seconde de silence (ou REC), puis on l'entend. Chaque voix a son propre son : enregistrer sur VOIX 2 ne touche ni VOIX 1 ni VOIX 3. Aussi : **pad 3 (MICRO)** sur l'écran de la voix (FUNC + TRK) |
 | **OK** (voix) | passe de DÉCOUPE à MÉLODIE et inversement (aussi sur l'écran de la piste) |
 
 Sans casque, l'écran d'enregistrement affiche CASQUE ? au lieu de PARLE !. Le micro de la machine ne marche qu'avec un casque branché : c'est le système Enaga qui le coupe sans casque (comme

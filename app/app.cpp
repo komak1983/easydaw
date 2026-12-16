@@ -793,7 +793,7 @@ public:
             if (mode_ == kSampling) recorder_.stop();
             else if (mode_ == kChoosePad) leave_sampling();
             else if (func_ && track_ == kDrums) enter_sampling();
-            else if (func_) record_voice();    // a voice: this one, or (bass, pad, piano) the first empty one
+            else if (func_) record_voice();    // a voice: its own sound
             else recording_ = !recording_;     // stopped: ready to record from PLAY
             break;
         case ENAGA_KEY_CLR:
@@ -1120,14 +1120,9 @@ private:
         mic_inside_ = enaga::system::headphones();
         enaga::system::input(mic_inside_ ? ENAGA_INPUT_MIC : ENAGA_INPUT_DYNAMIC_MIC, ENAGA_INPUT_NORMAL);
     }
-    // A voice recorded at once: the chosen track's, or from another track the first voice still empty (else VOIX 1).
+    // The chosen voice track's own sound, recorded at once (each voice has its own; the others stay as they are).
     void record_voice() {
-        if (!is_voice(track_)) {
-            int to = kVoiceTrack[0];
-            for (int v = kVoiceTracks - 1; v >= 0; v--)
-                if (groove_.voice_length(v) == 0) to = kVoiceTrack[v];
-            track_ = to;
-        }
+        if (!is_voice(track_)) { show_text("VOIX: TRK 5 6 7"); return; }
         enter_sampling();
         sample_pad(-1);
     }

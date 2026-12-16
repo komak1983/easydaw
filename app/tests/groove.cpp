@@ -890,6 +890,30 @@ int main() {
                                                         h.master(kMasterKey) == 0);
     }
 
+    // Each voice its own sound: one recorded into VOIX 2 is heard there only.
+    {
+        enaga::clock::stop();
+        Groove g;
+        g.init();
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        float *two = g.voice_frames(1);
+        for (uint32_t i = 0; i < 48000; i++) two[i] = 0.5f * std::sin(6.2831853f * 440.0f * float(i) / 48000.0f);
+        uint32_t starts[kRows];
+        for (int r = 0; r < kRows; r++) starts[r] = uint32_t(r) * 6000u;
+        g.set_slices(starts, 1);
+        g.set_voice_length(48000, 1);
+        for (int v = 0; v < kVoiceTracks; v++) {
+            g.hit(kVoiceTrack[v], 5, 110);
+            const double level = rms(channel(run(g, 0.1), 0));
+            g.release(kVoiceTrack[v], 5);
+            (void)run(g, 2.0);
+            char what[64];
+            std::snprintf(what, sizeof what, "voice %d %s", v + 1, v == 1 ? "plays its own sound" : "stays silent");
+            if (v == 1) t.above(what, level, 0.01);
+            else t.below(what, level, 1e-4);
+        }
+    }
+
     // The instruments (OK): each of the pad's and the piano's plays its note, and stops once let go.
     {
         enaga::clock::stop();

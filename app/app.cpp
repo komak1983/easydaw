@@ -3,34 +3,32 @@
 // How to play (no menus):
 //   - The two buttons under the screen choose the track: drums, bass, pad (NAPPE), piano, voice. The pad and the
 //     piano play chords: several notes on a step. A pad held plays its note as long as it is held.
-//   - The pads TRK 1 to TRK 8 play the track's eight sounds (drums) or notes (bass), and choose the one the steps
-//     show.
-//   - STEP 1-16 put the chosen sound or note on a step, or take it off.
+//   - The pads TRK 1 to TRK 8 play the track's eight sounds or notes, and choose the one the steps show. UP and
+//     DOWN choose without playing.
+//   - STEP 1-16 put the chosen sound or note on a step, or take it off. PLAY starts, STOP stops. REC, while it
+//     plays, records the pads onto the steps and the knobs' movements.
+//   - Knobs, on the chosen drum or on the whole track (the others): A pitch, B echo, C length, D filter. FUNC (F1)
+//     held: A velocity, B reverb, C and D the track's two effects (drums CRUNCH / ROULE, bass GRAS / WAH, pad
+//     VAGUE / ARPEGE, piano TREMOLO / ARPEGE, voice GRAIN / NUAGE). VALUE the tempo, FUNC + VALUE the swing.
+//   - With REC on while it plays, any knob records its movement: the value turned to goes on each step the
+//     playhead passes, like a hand on the knob, until it is back where the turning began (or a bar after the last
+//     turn).
+//   - CLR empties the chosen sound's or note's steps; with REC on, it clears its recorded movements instead.
+//     CLR twice quickly empties the whole track: notes, knobs, movements, lengths.
 //   - Longer patterns: FUNC + PLAY doubles the track (1, 2, then 4 bars; the copy can then be changed). The screen and
 //     the STEP keys show one bar: the one playing, or, stopped, the one FUNC + the buttons under the screen choose.
-//     FUNC + STEP n makes the track n steps long (1 to 16; then FUNC + PLAY doubles it), for rhythms that shift
-//     against the others. On the drums, each drum has its own length (the chosen one changes); the bass and the
-//     voice have one each.
+//     FUNC + STEP n makes the chosen drum (or the other tracks) n steps long, 1 to 16, for rhythms that shift
+//     against the others.
 //   - FUNC + UP / DOWN: how many steps the chosen row has in a bar (16 as usual; 12 triplets, 24, 5...). Its steps
 //     spread over the bar on the screen; STEP 1 to n edit them (past 16: REC while it plays).
-//   - PLAY starts, STOP stops. REC, while it plays, records the pads onto the steps.
-//   - Knobs, on the chosen drum or on the bass: A pitch, B echo, C length, D filter. VALUE: the tempo.
-//     FUNC (F1) held: A the velocity, B the reverb, VALUE the swing. With REC while playing, every one of these
-//     knobs (A, B, C, D, FUNC+A, FUNC+B) records its values on the steps.
-//   - Turning A, C or D with REC on while it plays records the movement: the value turned to goes on every step
-//     the playhead passes for a whole bar (16 steps) after the last turn, like a hand on the knob.
-//   - F1 (FUNC) + A: the velocity (FORCE), recorded like the other knobs.
-//   - CLR empties the chosen sound's or note's steps; with REC on, it clears its recorded movements instead.
-//     CLR twice quickly empties the whole track: notes, knobs, movements, echo and reverb.
-//     UP and DOWN choose without playing.
-//   - The voice track: FUNC + C GRAIN (played as grains, stretched), FUNC + D NUAGE (the grains scattered).
-//   - The voice track: REC (stopped) records up to 6 s; OK switches CHOP (the pads play slices of it, cut where
-//     sounds start) and MELODY (the pads play all of it at the scale's notes).
 //   - Recording a sound (drums, stopped): REC, then the pad to record onto, then make the sound. It starts and stops
 //     by itself, and is trimmed and kept on the card. REC, then CLR, then a pad: that pad's own sound again.
+//   - The voice track: REC (stopped) records up to 6 s; OK switches CHOP (the pads play slices of it, cut where
+//     sounds start) and MELODY (the pads play all of it at the scale's notes).
+//   - F3, F4, F7, F8: not yet (later, after their printed icons: menu, home, song settings).
 //
-// The sound is in groove.cpp, drums.cpp and bass.cpp; this file is the panel and the screen (the main context) and
-// the audio callback.
+// The sound is in groove.cpp (the sequencer, settings, effects and mix), drums.cpp, bass.cpp, keys.cpp (pad and
+// piano) and voice.cpp; this file is the panel and the screen (the main context) and the audio callback.
 #include <enaga/app.hpp>
 #include <enaga/clock.hpp>
 #include <enaga/dsp.hpp>

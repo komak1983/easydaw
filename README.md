@@ -52,7 +52,11 @@ les notes, pour essayer. Chaque réglage, effet et instrument a sa petite image.
 KEY : un trait montre DEBUT, là où les notes et les grains commencent). Pour LOOPER : les 8 boucles, pleines ou
 vides. **CLR deux fois** efface les notes, comme sur l'écran de base : celles du son de batterie choisi, ou
 toutes celles de la piste (basse, nappe, piano, voix) ; les réglages restent. Sur F7 aussi, CLR fait comme
-sur l'écran de base. Pour effacer un son enregistré : F8 (ou CLR + pad sur LOOPER). Un autre pad
+sur l'écran de base. Pour effacer un son enregistré : F8 (ou CLR + pad sur LOOPER).
+Sur cet écran, le gros bouton **VALUE** règle le **VOLUME** de la piste (0 : plus rien, 8 au début, 10 plus fort)
+et **FUNC + VALUE** son **PAN** (de G 5, tout à gauche, à D 5, tout à droite). **FORCE** (FUNC + A), c'est la force
+de chaque note, comme taper plus ou moins fort ; **VOLUME**, c'est le bouton de toute la piste, comme sur une table
+de mixage. Les deux s'enregistrent sur les pas avec REC, comme les effets de F7. Un autre pad
 TRK passe à l'écran de cette piste ; FUNC + le même pad TRK, ou HOME, revient. L'instrument vaut pour toute la piste
 du morceau (pas pas à pas) et il est gardé avec le morceau.
 

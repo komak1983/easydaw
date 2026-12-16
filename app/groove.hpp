@@ -137,10 +137,33 @@ struct Song {
     uint8_t volume, echo_time;
     uint8_t instruments[kTrackCount];              // each track's instrument (0, the first, before)
     uint8_t mutes;                                 // a bit per track muted (FX + TRK)
+    int8_t track_volume[kTrackCount], track_pan[kTrackCount];
+    int8_t volume_movements[kTrackCount][kMaxSteps], pan_movements[kTrackCount][kMaxSteps];
     uint8_t spare[55];                             // zeros: room for what comes next without a new version
 };
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 13;
+constexpr uint32_t kSongVersion = 14;
+// Each track's VOLUME (0-10, 8 as made) and PAN (-5 left to 5 right), on the song's steps as the global effects.
+constexpr int kTrackVolumeStart = 8, kTrackVolumeMax = 10, kPanMax = 5;
+
+// Version 13: no track volume or pan.
+struct SongV13 {
+    uint32_t magic, version;
+    uint16_t rows[kTrackCount][kRows][kBars];
+    int8_t params[kTrackCount][kRows][kParamCount];
+    int8_t movements[kTrackCount][kRows][kParamCount][kMaxSteps];
+    uint8_t swing, tempo, voice_mode;
+    uint8_t lengths[kTrackCount][kRows];
+    uint8_t steps_per_bar[kTrackCount][kRows];
+    uint8_t voice_modes[kVoiceTracks - 1];
+    int8_t sounds[kTrackCount][kSoundSettings];
+    int8_t master[kMasterCount];
+    int8_t master_movements[kMasterCount][kMaxSteps];
+    uint8_t volume, echo_time;
+    uint8_t instruments[kTrackCount];
+    uint8_t mutes;
+    uint8_t spare[55];
+};
 
 // Version 12: no ENVERS.
 struct SongV12 {
@@ -285,6 +308,7 @@ bool upgrade(const SongV9 &old, Song &song);
 bool upgrade(const SongV10 &old, Song &song);
 bool upgrade(const SongV11 &old, Song &song);
 bool upgrade(const SongV12 &old, Song &song);
+bool upgrade(const SongV13 &old, Song &song);
 // An empty Song: no notes, every setting at its start, 100 BPM.
 void blank(Song &song);
 
@@ -408,6 +432,19 @@ public:
     // Plays a row now (a pad), velocity 1-127; release() ends a held bass note. render() does it at its next block.
     void hit(int track, int row, int velocity);
     void release(int track, int row);
+    // Each track's VOLUME and PAN (main context), and their movements on the song's steps (as the master's).
+    int track_volume(int t) const { return track_volume_[t]; }
+    int track_pan(int t) const { return track_pan_[t]; }
+    void set_track_volume(int t, int v) { track_volume_[t] = int8_t(v < 0 ? 0 : v > kTrackVolumeMax ? kTrackVolumeMax : v); }
+    void set_track_pan(int t, int v) { track_pan_[t] = int8_t(v < -kPanMax ? -kPanMax : v > kPanMax ? kPanMax : v); }
+    int volume_movement(int t, int step) const { return volume_movement_[t][step]; }
+    int pan_movement(int t, int step) const { return pan_movement_[t][step]; }
+    void record_volume(int t, int step, int v) { if (step >= 0 && step < kMaxSteps) volume_movement_[t][step] = int8_t(v); }
+    void record_pan(int t, int step, int v) { if (step >= 0 && step < kMaxSteps) pan_movement_[t][step] = int8_t(v); }
+    void clear_volume_movements(int t) { for (int s = 0; s < kMaxSteps; s++) volume_movement_[t][s] = int8_t(kNoMovement); }
+    void clear_pan_movements(int t) { for (int s = 0; s < kMaxSteps; s++) pan_movement_[t][s] = int8_t(kNoMovement); }
+    int track_volume_now(int t) const;
+    int track_pan_now(int t) const;
     void stop_loop(int row) { loop_stops_[row] = loop_stops_[row] + 1; }   // a LOOPER loop going round: it ends
     // Live recording put a hit on `step` just before it plays: the sequencer leaves that one out, since the pad
     // already played it. Applies to the next step the sequencer plays only.
@@ -439,6 +476,7 @@ private:
     void render_bass(float *mono, uint32_t n);
     void start_voice(int track, int row, float velocity, int step);
     bool loop_playing(int row) const;
+    void track_gains(int t, float *left, float *right) const;
     void mix_voice(int track, float *left, float *right, uint32_t from, uint32_t n);
     void mix_keys(float *left, float *right, uint32_t from, uint32_t n);
     int32_t gate_frames(int track, int step) const;   // a step's note length, in frames
@@ -457,6 +495,8 @@ private:
     volatile uint8_t request_velocity_[kTrackCount][kRows] = {};
     volatile uint32_t releases_[kTrackCount][kRows] = {};
     volatile uint32_t loop_stops_[kRows] = {};
+    volatile int8_t track_volume_[kTrackCount] = {}, track_pan_[kTrackCount] = {};   // set in the constructor
+    volatile int8_t volume_movement_[kTrackCount][kMaxSteps] = {}, pan_movement_[kTrackCount][kMaxSteps] = {};
     uint32_t loop_stops_heard_[kRows] = {};          // (audio context)
     float loop_waiting_[kRows] = {};                 // (audio context) a LOOPER pad's loop, waiting for the beat: its velocity   // pads let go (bass, pad, piano)
     volatile uint32_t skips_[kTrackCount][kRows] = {};

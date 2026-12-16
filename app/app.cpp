@@ -314,6 +314,7 @@ public:
         if (load_bytes(kSongFile, &saved_, sizeof saved_)) {
             groove_.load_from(saved_, &tempo_);
         } else {                                       // kept by an older EasyDAW
+            static SongV13 v13;
             static SongV12 v12;
             static SongV11 v11;
             static SongV10 v10;
@@ -326,7 +327,8 @@ public:
             static SongV3 v3;
             static SongV2 v2;
             Song &song = now_song_;
-            if ((load_bytes(kSongFile, &v12, sizeof v12) && upgrade(v12, song)) ||
+            if ((load_bytes(kSongFile, &v13, sizeof v13) && upgrade(v13, song)) ||
+                (load_bytes(kSongFile, &v12, sizeof v12) && upgrade(v12, song)) ||
                 (load_bytes(kSongFile, &v11, sizeof v11) && upgrade(v11, song)) ||
                 (load_bytes(kSongFile, &v10, sizeof v10) && upgrade(v10, song)) ||
                 (load_bytes(kSongFile, &v9, sizeof v9) && upgrade(v9, song)) ||
@@ -574,11 +576,39 @@ public:
         }
         return key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps;   // the steps are hidden here
     }
+    // The track's VOLUME (0 silent to 10, 8 as made) or PAN (G 5 to D 5): recorded on the song's steps while REC
+    // plays (held on, as the global effects), else the setting, its movements gone.
+    void mix_turn(int which, int delta) {
+        const int t = track_, step = groove_.master_playhead();
+        const int now = which == 0 ? groove_.track_volume_now(t) : groove_.track_pan_now(t);
+        if (recording_ && enaga::clock::running() && step >= 0) {
+            int v = now + delta;
+            v = which == 0 ? (v < 0 ? 0 : v > kTrackVolumeMax ? kTrackVolumeMax : v) : (v < -kPanMax ? -kPanMax : v > kPanMax ? kPanMax : v);
+            if (which == 0) groove_.record_volume(t, step, v);
+            else groove_.record_pan(t, step, v);
+            const Touch &was = mix_touch_[which];
+            mix_touch_[which] = {true, t, 0, v, step, kSteps, was.active && was.track == t ? was.first_step : step};
+            show_value(which == 0 ? "VOLUME" : "PAN", v, which == 1);
+            return;
+        }
+        bool moved = false;
+        for (int st = 0; st < kMaxSteps && !moved; st++)
+            moved = (which == 0 ? groove_.volume_movement(t, st) : groove_.pan_movement(t, st)) != kNoMovement;
+        if (which == 0) {
+            groove_.set_track_volume(t, groove_.track_volume(t) + delta);
+            if (moved) groove_.clear_volume_movements(t);
+        } else {
+            groove_.set_track_pan(t, groove_.track_pan(t) + delta);
+            if (moved) groove_.clear_pan_movements(t);
+        }
+        if (moved) show_text("AUTO EFFACEE");
+        else show_value(which == 0 ? "VOLUME" : "PAN", which == 0 ? groove_.track_volume(t) : groove_.track_pan(t), which == 1);
+    }
     void draw_track(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
         static const char *const kKnob[4] = {"A", "B", "C", "D"};
         for (int k = 0; k < 4; k++) {                    // the sound's settings, 0 to 10
-            const int y = 21 + k * 13, v = groove_.sound(track_, k);
+            const int y = 20 + k * 11, v = groove_.sound(track_, k);
             canvas.rect(0, y - 1, 9, 9, 15);
             canvas.text(2, y, kKnob[k], 0);
             named(canvas, 11, y, sound_name(track_, k), sleeping(k) ? 6 : 15);
@@ -587,6 +617,20 @@ public:
             char n[16];
             label(n, "", v, false);
             canvas.text(128 - 6 * text_length(n), y, n, 15);
+        }
+        {                                                // VALUE: the track's volume; FUNC + VALUE: its pan
+            const int vol = groove_.track_volume_now(track_), pan = groove_.track_pan_now(track_);
+            named(canvas, 0, 64, "VOLUME", 15);
+            canvas.rect(52, 66, 30, 3, 3);
+            canvas.rect(52, 66, vol * 30 / kTrackVolumeMax, 3, 15);
+            char n[16];
+            label(n, "", vol, false);
+            canvas.text(85, 64, n, 15);
+            canvas.text(98, 64, "G", 9);
+            canvas.text(122, 64, "D", 9);
+            canvas.rect(105, 67, 15, 1, 5);
+            canvas.rect(112, 65, 1, 5, 6);
+            canvas.rect(110 + pan * 7 / kPanMax, 64, 5, 7, 15);
         }
         canvas.rect(0, 73, 128, 1, 5);
         const int count = is_voice(track_) ? 0 : choices(track_), here = chosen(track_);
@@ -630,7 +674,7 @@ public:
             canvas.text(2, 106, full ? "OK: REFAIRE" : "OK: ENREGISTRER", 15);
         }
         if (now_ < show_until_) canvas.text(2, 117, shown_, 15);
-        else canvas.text(2, 117, track_ == kVoice3 ? "CLR X2: NOTES" : is_voice(track_) ? "OK: MICRO" : "<>: INSTRUMENT", 7);
+        else canvas.text(2, 117, track_ == kVoice3 ? "VALUE: VOL  CLR X2" : is_voice(track_) ? "OK: MICRO VALUE: VOL" : "<>: SON  VALUE: VOL", 7);
     }
 
     // A voice's recording, small: a bar per column for its loudest there (worked out again when it changes).
@@ -1136,6 +1180,7 @@ public:
     void on_encoder(int encoder, int delta) override {
         if (mode_ == kSettings && encoder < 4) { setting_turn(encoder, delta); return; }
         if (mode_ == kTrack && encoder < 4) { sound_turn(encoder, delta); return; }
+        if (mode_ == kTrack && encoder == 4) { mix_turn(func_ ? 1 : 0, delta); return; }   // VALUE: VOLUME; FUNC: PAN
         switch (encoder) {
         case 4:                                // VALUE: the tempo; with FUNC, the swing
             if (func_) {
@@ -1416,6 +1461,17 @@ private:
             t.last_step = step;
             if (--t.steps_left <= 0 || step == t.first_step) { t.active = false; continue; }
             groove_.record_movement(t.track, t.row, p, step, t.value);
+        }
+        for (int w = 0; w < 2; w++) {                    // a track's volume and pan, on the song's steps
+            Touch &t = mix_touch_[w];
+            if (!t.active) continue;
+            const int step = groove_.master_playhead();
+            if (!recording_ || !enaga::clock::running()) { t.active = false; continue; }
+            if (step < 0 || step == t.last_step) continue;
+            t.last_step = step;
+            if (--t.steps_left <= 0 || step == t.first_step) { t.active = false; continue; }
+            if (w == 0) groove_.record_volume(t.track, step, t.value);
+            else groove_.record_pan(t.track, step, t.value);
         }
         for (int p = 0; p < kMasterCount; p++) {         // the global effects, on the song's steps
             Touch &t = master_touch_[p];
@@ -1846,6 +1902,7 @@ private:
     int last_turned_[kTrackCount][kRows][kParamCount] = {};   // each setting's last value, for the next movement
     Touch touch_[kParamCount] = {};                           // per setting: a knob being recorded
     Touch master_touch_[kMasterCount] = {};                   // per global effect
+    Touch mix_touch_[2] = {};                                 // a track's volume and pan
     int settings_page_ = kSongPage;
     int sound_cursor_ = 0;                                    // F8: the sound the arrows are on
     // Undo (FUNC + CLR) and redo (FUNC + OK): the music as it was, the last kUndo times it changed.

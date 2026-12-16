@@ -1019,6 +1019,39 @@ int main() {
         }
     }
 
+    // A track's VOLUME (0: silent) and PAN (all to one side), kept with the song.
+    {
+        enaga::clock::stop();
+        Groove g;
+        g.init();
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        for (int q = 0; q < kRows; q++) g.set_param(kDrums, q, kEcho, 0), g.set_param(kDrums, q, kReverb, 0);
+        g.set_track_volume(kDrums, 0);
+        g.hit(kDrums, kKick, 127);
+        t.below("VOLUME 0: the drums are silent", rms(channel(run(g, 0.3), 0)), 1e-5);
+        g.set_track_volume(kDrums, kTrackVolumeStart);
+        g.set_track_pan(kDrums, kPanMax);
+        g.hit(kDrums, kKick, 127);
+        const Buffer both = run(g, 0.3);
+        t.below("PAN to the right: nothing on the left", rms(channel(both, 0)), 1e-5);
+        t.above("and all on the right", rms(channel(both, 1)), 0.01);
+        g.record_volume(kBass, 3, 2);
+        static Song song;
+        g.save_to(song, 100);
+        Groove h;
+        int tempo = 0;
+        t.check("volume and pan kept", h.load_from(song, &tempo) && h.track_pan(kDrums) == kPanMax &&
+                                       h.volume_movement(kBass, 3) == 2 && h.track_volume(kBass) == kTrackVolumeStart);
+        static SongV13 v13;
+        v13 = SongV13{};
+        v13.magic = kSongMagic;
+        v13.version = 13;
+        v13.tempo = 88;
+        static Song up;
+        t.check("a version 13 song is read, volumes as made", upgrade(v13, up) && h.load_from(up, &tempo) && tempo == 88 &&
+                                                               h.track_volume(kPiano) == kTrackVolumeStart);
+    }
+
     // Every kit's every sound: heard, not too loud, and a sound of its own (not the same as its neighbour's).
     {
         enaga::clock::stop();

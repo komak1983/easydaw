@@ -36,6 +36,11 @@ Groove::Groove() {
                 for (int st = 0; st < kMaxSteps; st++) movement_[t][r][p][st] = int8_t(kNoMovement);
             }
     for (int s = 0; s < kSoundCount; s++) drums_[s].set_sound(Sound(s));
+    for (int t = 0; t < kTrackCount; t++) {
+        track_volume_[t] = kTrackVolumeStart;
+        clear_volume_movements(t);
+        clear_pan_movements(t);
+    }
     for (Later &l : rolls_) l.frames = -1;
     for (auto &row : arps_)
         for (Later &l : row) l.frames = -1;
@@ -185,6 +190,14 @@ void Groove::save_to(Song &song, int tempo) const {
     for (int t = 0; t < kTrackCount; t++) song.instruments[t] = instrument_[t];
     song.mutes = 0;
     for (int t = 0; t < kTrackCount; t++) song.mutes = uint8_t(song.mutes | (muted_[t] ? 1u << t : 0u));
+    for (int t = 0; t < kTrackCount; t++) {
+        song.track_volume[t] = track_volume_[t];
+        song.track_pan[t] = track_pan_[t];
+        for (int st = 0; st < kMaxSteps; st++) {
+            song.volume_movements[t][st] = volume_movement_[t][st];
+            song.pan_movements[t][st] = pan_movement_[t][st];
+        }
+    }
 }
 
 // An empty Song of this version: one bar per track, every setting at its start, no movements.
@@ -209,6 +222,10 @@ void blank(Song &song) {
         for (int st = 0; st < kMaxSteps; st++) song.master_movements[p][st] = int8_t(kNoMovement);
     song.volume = kVolumeStart;
     song.echo_time = kEchoTimeStart;
+    for (int t = 0; t < kTrackCount; t++) {
+        song.track_volume[t] = kTrackVolumeStart;
+        for (int st = 0; st < kMaxSteps; st++) song.volume_movements[t][st] = song.pan_movements[t][st] = int8_t(kNoMovement);
+    }
 }
 
 namespace {
@@ -442,6 +459,36 @@ bool upgrade(const SongV12 &old, Song &song) {
     return true;
 }
 
+bool upgrade(const SongV13 &old, Song &song) {
+    if (old.magic != kSongMagic || old.version != 13) return false;
+    blank(song);
+    for (int t = 0; t < kTrackCount; t++) {
+        for (int r = 0; r < kRows; r++) {
+            song.lengths[t][r] = old.lengths[t][r];
+            song.steps_per_bar[t][r] = old.steps_per_bar[t][r];
+            for (int b = 0; b < kBars; b++) song.rows[t][r][b] = old.rows[t][r][b];
+            for (int p = 0; p < kParamCount; p++) {
+                song.params[t][r][p] = old.params[t][r][p];
+                for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][p][st] = old.movements[t][r][p][st];
+            }
+        }
+        for (int k = 0; k < kSoundSettings; k++) song.sounds[t][k] = old.sounds[t][k];
+    }
+    for (int p = 0; p < kMasterCount; p++) {
+        song.master[p] = old.master[p];
+        for (int st = 0; st < kMaxSteps; st++) song.master_movements[p][st] = old.master_movements[p][st];
+    }
+    song.swing = old.swing;
+    song.tempo = old.tempo;
+    song.voice_mode = old.voice_mode;
+    for (int v = 0; v < kVoiceTracks - 1; v++) song.voice_modes[v] = old.voice_modes[v];
+    song.volume = old.volume;
+    song.echo_time = old.echo_time;
+    for (int t = 0; t < kTrackCount; t++) song.instruments[t] = old.instruments[t];
+    song.mutes = old.mutes;
+    return true;
+}
+
 bool Groove::load_from(const Song &song, int *tempo) {
     if (song.magic != kSongMagic || song.version != kSongVersion) return false;
     for (int t = 0; t < kTrackCount; t++) {
@@ -477,6 +524,15 @@ bool Groove::load_from(const Song &song, int *tempo) {
     set_echo_time(song.echo_time ? song.echo_time : kEchoTimeStart);
     for (int t = 0; t < kTrackCount; t++) set_instrument(t, song.instruments[t]);
     for (int t = 0; t < kTrackCount; t++) muted_[t] = (song.mutes >> t) & 1u;
+    for (int t = 0; t < kTrackCount; t++) {
+        set_track_volume(t, song.track_volume[t]);
+        set_track_pan(t, song.track_pan[t]);
+        for (int st = 0; st < kMaxSteps; st++) {
+            const int v = song.volume_movements[t][st], p = song.pan_movements[t][st];
+            volume_movement_[t][st] = int8_t(v == kNoMovement ? kNoMovement : v < 0 ? 0 : v > kTrackVolumeMax ? kTrackVolumeMax : v);
+            pan_movement_[t][st] = int8_t(p == kNoMovement ? kNoMovement : p < -kPanMax ? -kPanMax : p > kPanMax ? kPanMax : p);
+        }
+    }
     if (tempo) *tempo = song.tempo;
     return true;
 }
@@ -624,6 +680,10 @@ void Groove::reset_track(int track) {
             param_[track][r][p] = int8_t(kParamStart[track][p]);
             for (int st = 0; st < kMaxSteps; st++) movement_[track][r][p][st] = int8_t(kNoMovement);
         }
+    track_volume_[track] = kTrackVolumeStart;
+    track_pan_[track] = 0;
+    clear_volume_movements(track);
+    clear_pan_movements(track);
 }
 
 void Groove::set_step(int track, int row, int step, bool on) {
@@ -826,6 +886,25 @@ void Groove::play_row(int track, int row, uint32_t count) {
     }
 }
 
+// A track's VOLUME (0 silent, 8 as made, 10 louder) and PAN (-5 left to 5 right), the step's movement or the
+// setting, as gains for each side.
+int Groove::track_volume_now(int t) const {
+    const int head = master_head_;
+    const int m = head >= 0 && head < kMaxSteps ? volume_movement_[t][head] : kNoMovement;
+    return m != kNoMovement ? m : track_volume_[t];
+}
+int Groove::track_pan_now(int t) const {
+    const int head = master_head_;
+    const int m = head >= 0 && head < kMaxSteps ? pan_movement_[t][head] : kNoMovement;
+    return m != kNoMovement ? m : track_pan_[t];
+}
+void Groove::track_gains(int t, float *left, float *right) const {
+    const float v = float(track_volume_now(t)) * (1.0f / float(kTrackVolumeStart)), g = v * v;
+    const float p = float(track_pan_now(t)) * (1.0f / float(kPanMax));
+    *left = g * (p > 0.0f ? 1.0f - p : 1.0f);
+    *right = g * (p < 0.0f ? 1.0f + p : 1.0f);
+}
+
 void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
     if (to <= from) return;
     const uint32_t n = to - from;
@@ -849,7 +928,9 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
                 mono[i] = crush_held_[s];
             }
         }
-        const float l = kLevel[s] * (1.0f - kPan[s]) * 1.4f, r = kLevel[s] * kPan[s] * 1.4f;
+        float gl, gr;
+        track_gains(kDrums, &gl, &gr);
+        const float l = kLevel[s] * (1.0f - kPan[s]) * 1.4f * gl, r = kLevel[s] * kPan[s] * 1.4f * gr;
         const float send = float(value(kDrums, s, kEcho, played_step_[kDrums][s])) * (1.0f / float(kEchoMax));
         const float verb = float(value(kDrums, s, kReverb, played_step_[kDrums][s])) * (1.0f / float(kEchoMax));
         for (uint32_t i = 0; i < n; i++) {
@@ -868,13 +949,16 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
         render_bass(mono, n);
         const float send = float(value(kBass, 0, kEcho, played_step_[kBass][0])) * (1.0f / float(kEchoMax));
         const float verb = float(value(kBass, 0, kReverb, played_step_[kBass][0])) * (1.0f / float(kEchoMax));
+        float gl, gr;
+        track_gains(kBass, &gl, &gr);
+        const float bl = kBassLevel * gl, br = kBassLevel * gr;
         for (uint32_t i = 0; i < n; i++) {
-            left[from + i] += mono[i] * kBassLevel;
-            right[from + i] += mono[i] * kBassLevel;
-            send_l_[from + i] += mono[i] * kBassLevel * send;
-            send_r_[from + i] += mono[i] * kBassLevel * send;
-            verb_l_[from + i] += mono[i] * kBassLevel * verb;
-            verb_r_[from + i] += mono[i] * kBassLevel * verb;
+            left[from + i] += mono[i] * bl;
+            right[from + i] += mono[i] * br;
+            send_l_[from + i] += mono[i] * bl * send;
+            send_r_[from + i] += mono[i] * br * send;
+            verb_l_[from + i] += mono[i] * bl * verb;
+            verb_r_[from + i] += mono[i] * br * verb;
         }
     }
 }
@@ -911,14 +995,16 @@ void Groove::mix_voice(int track, float *left, float *right, uint32_t from, uint
     if (!any) return;
     const float send = float(value(track, 0, kEcho, played_step_[track][0])) * (1.0f / float(kEchoMax));
     const float verb = float(value(track, 0, kReverb, played_step_[track][0])) * (1.0f / float(kEchoMax));
+    float gl, gr;
+    track_gains(track, &gl, &gr);
     for (uint32_t i = 0; i < n; i++) {
-        const float x = mono[i] * kVoiceLevel;
-        left[from + i] += x;
-        right[from + i] += x;
-        send_l_[from + i] += x * send;
-        send_r_[from + i] += x * send;
-        blur_l_[from + i] += x * verb;                 // FLOU (kReverb, on the voices)
-        blur_r_[from + i] += x * verb;
+        const float xl = mono[i] * kVoiceLevel * gl, xr = mono[i] * kVoiceLevel * gr;
+        left[from + i] += xl;
+        right[from + i] += xr;
+        send_l_[from + i] += xl * send;
+        send_r_[from + i] += xr * send;
+        blur_l_[from + i] += xl * verb;                // FLOU (kReverb, on the voices)
+        blur_r_[from + i] += xr * verb;
     }
 }
 
@@ -1082,7 +1168,9 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
         if (!any) continue;
         const float send = float(value(t, 0, kEcho, played_step_[t][0])) * (1.0f / float(kEchoMax));
         const float verb = float(value(t, 0, kReverb, played_step_[t][0])) * (1.0f / float(kEchoMax));
-        const float l = t == kPad ? 0.85f : 1.1f, r = t == kPad ? 1.1f : 0.85f;
+        float gl, gr;
+        track_gains(t, &gl, &gr);
+        const float l = (t == kPad ? 0.85f : 1.1f) * gl, r = (t == kPad ? 1.1f : 0.85f) * gr;
         for (uint32_t i = 0; i < n; i++) {
             float tl = 1.0f, tr = 1.0f;
             if (t == kPiano && fx1 > 0.0f) {           // TREMOLO: from side to side, 4 to 7 Hz

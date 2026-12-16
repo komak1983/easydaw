@@ -48,11 +48,12 @@ float DrumVoice::noise() {
     return float(int32_t(seed_)) * (1.0f / 2147483648.0f);
 }
 
-void DrumVoice::trigger(float velocity) {
+void DrumVoice::trigger(float velocity, float ratio) {
     const Recipe &r = kRecipes[sound_];
     velocity_ = velocity;
+    ratio_ = ratio;
     phase_ = phase2_ = 0.0f;
-    pitch_ = r.sweep_hz;
+    pitch_ = r.sweep_hz * ratio;
     amp_ = r.tone_level * velocity;
     noise_amp_ = r.noise_level * velocity;
     age_ = 0;
@@ -63,9 +64,14 @@ void DrumVoice::trigger(float velocity) {
 void DrumVoice::render_add(float *out, uint32_t frames) {
     if (!active()) return;
     const Recipe &r = kRecipes[sound_];
-    const float sweep_keep = decay(r.sweep_s), tone_keep = decay(r.tone_s), noise_keep = decay(r.noise_s);
+    // A higher pitch plays faster, as a sample would: frequencies up, times shorter.
+    const float shorter = 1.0f / ratio_;
+    const float sweep_keep = decay(r.sweep_s * shorter), tone_keep = decay(r.tone_s * shorter);
+    const float noise_keep = decay(r.noise_s * shorter);
     const float hp = r.noise_hp;
-    const float band_f = r.band_hz > 0.0f ? 2.0f * sin_turns(0.5f * r.band_hz / kRate) : 0.0f;
+    const float base_hz = r.base_hz * ratio_;
+    const float band_hz = clamp(r.band_hz * ratio_, 0.0f, 12000.0f);
+    const float band_f = band_hz > 0.0f ? 2.0f * sin_turns(0.5f * band_hz / kRate) : 0.0f;
     const float band_q = 0.35f;            // damping: lower rings more
     const float inv_rate = 1.0f / kRate;
 
@@ -76,12 +82,12 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
         if (amp_ > 1e-5f) {
             float tone;
             if (sound_ == kRim) {          // the rim's two ringing modes, a low knock and a high crack
-                phase2_ = wrap(phase2_ + 1670.0f * inv_rate);
+                phase2_ = wrap(phase2_ + 1670.0f * ratio_ * inv_rate);
                 tone = 0.55f * sin_turns(phase_) + 0.6f * sin_turns(phase2_);
             } else {
                 tone = sin_turns(phase_);
             }
-            phase_ = wrap(phase_ + (r.base_hz + pitch_) * inv_rate);
+            phase_ = wrap(phase_ + (base_hz + pitch_) * inv_rate);
             pitch_ *= sweep_keep;
             s += tone * amp_;
             amp_ *= tone_keep;
@@ -104,7 +110,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
             s += n * noise_amp_;
             noise_amp_ *= noise_keep;
         }
-        if (sound_ == kClap && age_ < kClapGap * (kClapBursts - 1) && (age_ + 1) % kClapGap == 0)
+        if (sound_ == kClap && age_ < uint32_t(float(kClapGap) * shorter) * (kClapBursts - 1) && (age_ + 1) % uint32_t(float(kClapGap) * shorter) == 0)
             noise_amp_ = r.noise_level * velocity_;   // the next burst
 
         out[i] += s;

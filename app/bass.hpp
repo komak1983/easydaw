@@ -1,0 +1,27 @@
+// The bass track's sound: one subtractive voice. A sawtooth and a sine an octave below, through a resonant
+// low-pass whose cutoff jumps up at each note and falls back (the "wow" of a synth bass). Audio context only.
+#pragma once
+
+#include <cstdint>
+
+namespace easydaw {
+
+class BassVoice {
+public:
+    void note_on(float hz, float velocity);   // starts a note (cuts the one before)
+    void note_off();                          // lets it fade out
+    void render_add(float *out, uint32_t frames);
+    bool active() const { return stage_ != kIdle; }
+    bool gate() const { return stage_ == kAttack || stage_ == kHold; }
+
+private:
+    enum Stage { kIdle, kAttack, kHold, kRelease };
+    Stage stage_ = kIdle;
+    float dt_ = 0.0f;                         // the saw's frequency, in cycles per frame
+    float phase_ = 0.0f, sub_phase_ = 0.0f;   // in turns
+    float amp_ = 0.0f, velocity_ = 1.0f;
+    float filter_env_ = 0.0f;                 // 1 at a note's start, falls to 0
+    float ic1_ = 0.0f, ic2_ = 0.0f;           // the low-pass's state
+};
+
+}  // namespace easydaw

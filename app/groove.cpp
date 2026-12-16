@@ -8,74 +8,146 @@ namespace easydaw {
 
 namespace {
 
-// Where each sound sits, left (0) to right (1), and its level in the mix.
+// Where each drum sits, left (0) to right (1), and its level in the mix.
 constexpr float kPan[kSoundCount] = {0.5f, 0.5f, 0.45f, 0.62f, 0.62f, 0.35f, 0.65f, 0.4f};
 constexpr float kLevel[kSoundCount] = {0.9f, 0.7f, 0.55f, 0.5f, 0.45f, 0.7f, 0.7f, 0.6f};
+constexpr float kBassLevel = 0.8f;
 
-// A first beat, so PLAY makes music at once: four on the floor, a snare on 2 and 4, eighth-note hats.
 constexpr uint16_t bits(std::initializer_list<int> steps) {
     uint16_t r = 0;
     for (int s : steps) r = uint16_t(r | (1u << s));
     return r;
 }
 
+float note_hz(int note) { return 440.0f * enaga::dsp::semitones(float(note - 69)); }
+
 }  // namespace
 
 Groove::Groove() {
-    for (int s = 0; s < kSoundCount; s++) voices_[s].set_sound(Sound(s));
+    for (int s = 0; s < kSoundCount; s++) drums_[s].set_sound(Sound(s));
     steps_.set(enaga::clock::sixteenth, kSteps, 0.5f);
     load_default_beat();
 }
 
+// A first groove, so PLAY makes music at once: four on the floor, a snare on 2 and 4, eighth-note hats, and a
+// bass line on C.
 void Groove::load_default_beat() {
-    for (int s = 0; s < kSoundCount; s++) rows_[s] = 0;
-    rows_[kKick] = bits({0, 4, 8, 12});
-    rows_[kSnare] = bits({4, 12});
-    rows_[kHatClosed] = bits({0, 2, 4, 6, 8, 10, 12, 14});
+    for (int t = 0; t < kTrackCount; t++) clear_track(t);
+    rows_[kDrums][kKick] = bits({0, 4, 8, 12});
+    rows_[kDrums][kSnare] = bits({4, 12});
+    rows_[kDrums][kHatClosed] = bits({0, 2, 4, 6, 8, 10, 12, 14});
+    rows_[kBass][0] = bits({0, 3, 8, 11});
+    rows_[kBass][3] = bits({6});
+    rows_[kBass][4] = bits({14});
 }
 
-void Groove::set_step(int sound, int step, bool on) {
+bool Groove::init() {
+    echo_fx_.init(1.0f, float(ENAGA_SAMPLE_RATE));
+    echo_ready_ = true;
+    return true;
+}
+
+void Groove::set_pitch(int row, int semitones) {
+    pitch_[row] = int8_t(enaga::dsp::clamp(float(semitones), -float(kPitchRange), float(kPitchRange)));
+}
+
+void Groove::set_echo(int track, int row, int amount) {
+    echo_[track][row] = uint8_t(amount < 0 ? 0 : amount > kEchoMax ? kEchoMax : amount);
+}
+
+void Groove::set_swing(int percent) {
+    swing_ = uint8_t(percent < kSwingMin ? kSwingMin : percent > kSwingMax ? kSwingMax : percent);
+}
+
+void Groove::clear_track(int track) {
+    for (int r = 0; r < kRows; r++) rows_[track][r] = 0;
+}
+
+void Groove::set_step(int track, int row, int step, bool on) {
     const uint16_t bit = uint16_t(1u << step);
-    rows_[sound] = on ? uint16_t(rows_[sound] | bit) : uint16_t(rows_[sound] & ~bit);
+    if (on && track == kBass)                           // one bass note on a step
+        for (int r = 0; r < kRows; r++)
+            if (r != row) rows_[track][r] = uint16_t(rows_[track][r] & ~bit);
+    rows_[track][row] = on ? uint16_t(rows_[track][row] | bit) : uint16_t(rows_[track][row] & ~bit);
 }
 
-void Groove::hit(int sound, int velocity) {
-    request_velocity_[sound] = uint8_t(velocity);
-    requests_[sound] = requests_[sound] + 1;   // written last: audio sees the velocity with it
+void Groove::hit(int track, int row, int velocity) {
+    request_velocity_[track][row] = uint8_t(velocity);
+    requests_[track][row] = requests_[track][row] + 1;   // written last: audio sees the velocity with it
 }
 
-void Groove::skip_next(int sound, int step) {
-    skip_step_[sound] = uint8_t(step);
-    skips_[sound] = skips_[sound] + 1;
+void Groove::release(int track, int row) {
+    if (track == kBass) releases_[row] = releases_[row] + 1;
+}
+
+void Groove::skip_next(int track, int row, int step) {
+    skip_step_[track][row] = uint8_t(step);
+    skips_[track][row] = skips_[track][row] + 1;
+}
+
+// Audio context: a skip asked for is for the next step played, this one, or none.
+bool Groove::skipped(int track, int row, uint32_t index) {
+    const uint32_t skips = skips_[track][row];
+    if (skips == skips_heard_[track][row]) return false;
+    skips_heard_[track][row] = skips;
+    return skip_step_[track][row] == index;
+}
+
+void Groove::start(int track, int row, float velocity) {
+    if (track == kDrums) {
+        if (row == kHatClosed) drums_[kHatOpen].choke();
+        drums_[row].trigger(velocity, enaga::dsp::semitones(float(pitch_[row])));
+    } else {
+        bass_.note_on(note_hz(kBassNotes[row]), velocity);
+        bass_row_ = row;
+    }
+    fired_[track][row] = fired_[track][row] + 1;
 }
 
 void Groove::play_step(uint32_t index) {
     playhead_ = int(index);
-    for (int s = 0; s < kSoundCount; s++) {
-        bool skip = false;
-        const uint32_t skips = skips_[s];
-        if (skips != skips_heard_[s]) {         // a skip asked for: it is for this step or none
-            skips_heard_[s] = skips;
-            skip = skip_step_[s] == index;
-        }
-        if (skip || !((rows_[s] >> index) & 1u)) continue;
-        if (s == kHatClosed) voices_[kHatOpen].choke();
-        voices_[s].trigger(index % 4 == 0 ? 1.0f : 0.85f);   // a little accent on the beats
-        fired_[s] = fired_[s] + 1;
+    const float accent = index % 4 == 0 ? 1.0f : 0.85f;
+    for (int r = 0; r < kRows; r++) {
+        const bool skip = skipped(kDrums, r, index);
+        if (!skip && ((rows_[kDrums][r] >> index) & 1u)) start(kDrums, r, accent);
     }
+
+    // The bass: the step's note, or the note before ends. A note held on a pad wins.
+    int note_row = -1;
+    for (int r = 0; r < kRows; r++) {
+        const bool skip = skipped(kBass, r, index);
+        if (!skip && ((rows_[kBass][r] >> index) & 1u)) note_row = r;
+    }
+    if (bass_from_pad_) return;
+    if (note_row >= 0) start(kBass, note_row, accent);
+    else if (bass_.gate()) bass_.note_off();
 }
 
 void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
     if (to <= from) return;
     const uint32_t n = to - from;
     for (int s = 0; s < kSoundCount; s++) {
-        if (!voices_[s].active()) continue;
+        if (!drums_[s].active()) continue;
         float mono[ENAGA_BLOCK_FRAMES] = {};
-        voices_[s].render_add(mono, n);
+        drums_[s].render_add(mono, n);
         const float l = kLevel[s] * (1.0f - kPan[s]) * 1.4f, r = kLevel[s] * kPan[s] * 1.4f;
+        const float send = float(echo_[kDrums][s]) * (1.0f / float(kEchoMax));
         for (uint32_t i = 0; i < n; i++) {
             left[from + i] += mono[i] * l;
             right[from + i] += mono[i] * r;
+            send_l_[from + i] += mono[i] * l * send;
+            send_r_[from + i] += mono[i] * r * send;
+        }
+    }
+    if (bass_.active()) {
+        float mono[ENAGA_BLOCK_FRAMES] = {};
+        bass_.render_add(mono, n);
+        const float send = bass_row_ >= 0 ? float(echo_[kBass][bass_row_]) * (1.0f / float(kEchoMax)) : 0.0f;
+        for (uint32_t i = 0; i < n; i++) {
+            left[from + i] += mono[i] * kBassLevel;
+            right[from + i] += mono[i] * kBassLevel;
+            send_l_[from + i] += mono[i] * kBassLevel * send;
+            send_r_[from + i] += mono[i] * kBassLevel * send;
         }
     }
 }
@@ -83,14 +155,30 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
 void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right,
                     uint32_t frames) {
     // Pads first: they start at the top of the block.
-    for (int s = 0; s < kSoundCount; s++) {
-        const uint32_t asked = requests_[s];
-        if (asked == heard_[s]) continue;
-        heard_[s] = asked;
-        if (s == kHatClosed) voices_[kHatOpen].choke();
-        voices_[s].trigger(0.35f + 0.65f * float(request_velocity_[s]) * (1.0f / 127.0f));
-        fired_[s] = fired_[s] + 1;
+    for (int t = 0; t < kTrackCount; t++)
+        for (int r = 0; r < kRows; r++) {
+            const uint32_t asked = requests_[t][r];
+            if (asked == heard_[t][r]) continue;
+            heard_[t][r] = asked;
+            start(t, r, 0.35f + 0.65f * float(request_velocity_[t][r]) * (1.0f / 127.0f));
+            if (t == kBass) bass_from_pad_ = true;
+        }
+    for (int r = 0; r < kRows; r++) {
+        const uint32_t released = releases_[r];
+        if (released == released_heard_[r]) continue;
+        released_heard_[r] = released;
+        if (bass_from_pad_ && bass_row_ == r) {
+            bass_.note_off();
+            bass_from_pad_ = false;
+        }
     }
+
+    // The swing, if it changed.
+    if (swing_ != steps_swing_) {
+        steps_swing_ = swing_;
+        steps_.set(enaga::clock::sixteenth, kSteps, float(steps_swing_) * 0.01f);
+    }
+    for (uint32_t i = 0; i < frames; i++) send_l_[i] = send_r_[i] = 0.0f;
 
     // Then the steps, each on its own frame: render up to it, start it, carry on.
     enaga::seq::Step due[32];
@@ -103,6 +191,13 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
         play_step(due[k].index);
     }
     mix(left, right, done, frames);
+
+    // The echo: a dotted eighth at the tempo, ping-pong between the sides.
+    if (echo_ready_) {
+        const float beat = 60.0f / enaga::dsp::clamp(enaga::clock::tempo(), 40.0f, 300.0f);
+        echo_fx_.set(enaga::dsp::clamp(0.75f * beat, 0.05f, 0.95f), 0.45f, 0.55f, true);
+        echo_fx_.process(send_l_, send_r_, left, right, int(frames), 1.0f);
+    }
 }
 
 }  // namespace easydaw

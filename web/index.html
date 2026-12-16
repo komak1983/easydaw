@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EasyDAW, essai dans le navigateur</title>
-<meta name="claude:search" content="Un simulateur de groovebox pour enfants qui joue dans le navigateur : un petit écran en niveaux de gris, huit gros pads colorés de batterie, seize pas et des boutons PLAY, STOP, REC. On lance un rythme, on tape les pads et on allume des pas comme sur une boîte à rythmes.">
+<meta name="claude:search" content="Un simulateur de groovebox pour enfants qui joue dans le navigateur : un petit écran en niveaux de gris, huit gros pads colorés, une piste batterie et une piste basse, seize pas et des boutons PLAY, STOP, REC. On lance un rythme, on tape les pads et on allume des pas comme sur une boîte à rythmes.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -42,8 +42,8 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
 </head>
 <body>
 <main>
-<h1>EasyDAW, la batterie</h1>
-<p>Le vrai programme de la groovebox, qui tourne ici dans le navigateur, sans la SmplTrek. Appuie sur <b>Démarrer</b>, puis sur <b>PLAY</b>.</p>
+<h1>EasyDAW</h1>
+<p>Le vrai programme de la groovebox, qui tourne ici dans le navigateur, sans la SmplTrek. Appuie sur <b>Démarrer</b>, puis sur <b>PLAY</b>. Les boutons <b>◀ piste</b> et <b>piste ▶</b> passent de la batterie à la basse.</p>
 
 <div class="unit off" id="unit">
   <button id="start">Démarrer (avec le son)</button>
@@ -54,9 +54,14 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
       <button class="big" data-key="29">■ STOP</button>
       <button class="big" data-key="26">● REC</button>
       <button class="big" data-key="30">CLR</button>
+      <button data-key="8">◀ piste</button>
+      <button data-key="9">piste ▶</button>
       <button data-key="17">▲ son</button>
       <button data-key="25">▼ son</button>
-      <div class="tempo"><button id="slower" aria-label="Plus lent">−</button><span>tempo</span><button id="faster" aria-label="Plus vite">+</button></div>
+      <div class="tempo"><button data-turn="4" data-by="-5" aria-label="Tempo plus lent">−</button><span>tempo</span><button data-turn="4" data-by="5" aria-label="Tempo plus vite">+</button></div>
+      <div class="tempo"><button data-turn="0" data-by="-1" aria-label="Plus grave">−</button><span>hauteur (bouton A)</span><button data-turn="0" data-by="1" aria-label="Plus aigu">+</button></div>
+      <div class="tempo"><button data-turn="1" data-by="-1" aria-label="Moins d'écho">−</button><span>écho (bouton B)</span><button data-turn="1" data-by="1" aria-label="Plus d'écho">+</button></div>
+      <div class="tempo"><button data-turn="3" data-by="-2" aria-label="Moins de swing">−</button><span>swing (bouton D)</span><button data-turn="3" data-by="2" aria-label="Plus de swing">+</button></div>
       <p id="msg" aria-live="polite"></p>
     </div>
   </div>
@@ -69,7 +74,7 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
   <ul>
     <li><kbd>A</kbd> <kbd>Z</kbd> <kbd>E</kbd> <kbd>R</kbd> <kbd>Q</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd> : les 8 pads</li>
     <li><kbd>Espace</kbd> : PLAY ou STOP, <kbd>Entrée</kbd> : REC</li>
-    <li><kbd>←</kbd> <kbd>→</kbd> : tempo</li>
+    <li><kbd>←</kbd> <kbd>→</kbd> : tempo, <kbd>Tab</kbd> : piste suivante</li>
   </ul>
 </div>
 </main>
@@ -79,7 +84,7 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
 const $ = (id) => document.getElementById(id);
 const SIZE = 128, LED_PAD = 0, LED_KEY = 64, STEP1 = 32, MAX = 10;
 // The pads printed TRK 1 to TRK 8 on the unit, as the app numbers them, with each drum's name.
-const PADS = [[1, "BOUM"], [3, "TCHAK"], [5, "CLAP"], [7, "TSS"], [9, "TCHHH"], [11, "DOUM"], [13, "TOM"], [0, "TOC"]];
+const PADS = [1, 3, 5, 7, 9, 11, 13, 0].map((id, i) => [id, "TRK " + (i + 1)]);
 const PADKEYS = "azerqsdf";
 const unit = $("unit"), cv = $("screen"), ctx = cv.getContext("2d"), img = ctx.createImageData(SIZE, SIZE);
 let audio = null, node = null, playing = false;
@@ -138,14 +143,14 @@ function press(el, down) {
 }
 unit.addEventListener("pointerdown", (e) => { const el = e.target.closest("[data-pad],[data-key]"); if (el) { e.preventDefault(); press(el, true); el._held = true; } });
 addEventListener("pointerup", () => document.querySelectorAll(".down").forEach((el) => press(el, false)));
-$("slower").addEventListener("click", () => send("turn", 4, -5));
-$("faster").addEventListener("click", () => send("turn", 4, 5));
+document.querySelectorAll("[data-turn]").forEach((el) => el.addEventListener("click", () => send("turn", +el.dataset.turn, +el.dataset.by)));
 
 const byKey = (k) => {
   const i = PADKEYS.indexOf(k);
   if (i >= 0) return document.querySelector(`[data-pad="${PADS[i][0]}"]`);
   if (k === " ") return document.querySelector(`[data-key="${playing ? 29 : 22}"]`);
   if (k === "Enter") return document.querySelector('[data-key="26"]');
+  if (k === "Tab") return document.querySelector('[data-key="9"]');
   return null;
 };
 addEventListener("keydown", (e) => {

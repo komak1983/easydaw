@@ -1,70 +1,110 @@
-// The groovebox's sound engine: the drum track's eight sounds, its 16-step pattern and the sequencer that plays it
-// on the unit's clock.
+// The groovebox's sound engine: its tracks, each with eight rows and a 16-step pattern, and the sequencer that plays
+// them on the unit's clock.
+//   - Drums: a row per drum; any number of drums on a step.
+//   - Bass: a row per note (8 notes of a scale that always sounds right); one note on a step at most.
 //
-// Two contexts use it (docs/api.md, "The two contexts"). The main context (keys, pads, drawing) changes the pattern
-// and asks for hits; the audio context runs render(). They share only single words, each written by one side:
-// the pattern rows and the hit requests by the main context, the playhead and the "fired" counters by audio.
+// Two contexts use it (docs/api.md in Enaga, "The two contexts"). The main context (keys, pads, drawing) changes
+// the patterns and asks for notes; the audio context runs render(). They share only single words, each written by
+// one side: the pattern rows and the note requests by the main context, the playhead and the "fired" counters by
+// audio.
 #pragma once
 
 #include <cstdint>
 
 #include <enaga/clock.hpp>
+#include <enaga/dsp.hpp>
 #include <enaga/sequencer.hpp>
 
+#include "bass.hpp"
 #include "drums.hpp"
 
 namespace easydaw {
 
+enum Track : int { kDrums, kBass, kTrackCount };
+
 constexpr int kSteps = 16;
+constexpr int kRows = 8;                  // rows of each track's grid (drums: one per drum; bass: one per note)
+static_assert(kSoundCount == kRows, "a drum per row");
+
+// The bass's notes, row 0 the lowest, as MIDI notes: C minor pentatonic from C2.
+constexpr int kBassNotes[kRows] = {36, 39, 41, 43, 46, 48, 51, 53};
+
+constexpr int kPitchRange = 12;          // a drum's pitch, in semitones either way
+constexpr int kEchoMax = 10;             // a row's echo send, 0 (none) to 10
+constexpr int kSwingMin = 50, kSwingMax = 75;   // percent: 50 straight, 66 the classic swing
 
 class Groove {
 public:
     Groove();
+    bool init();                         // the echo's memory: call from the app's init(), not from audio
 
     // ---- main context ----
 
-    // The pattern: one 16-bit row per sound, bit n for step n.
-    bool step(int sound, int step) const { return (rows_[sound] >> step) & 1u; }
-    void set_step(int sound, int step, bool on);
-    void toggle_step(int sound, int step) { set_step(sound, step, !this->step(sound, step)); }
-    void clear_sound(int sound) { rows_[sound] = 0; }
+    // The patterns: one 16-bit word per row, bit n for step n.
+    bool step(int track, int row, int step) const { return (rows_[track][row] >> step) & 1u; }
+    void set_step(int track, int row, int step, bool on);   // on a bass step, takes off the other notes there
+    void toggle_step(int track, int row, int step) { set_step(track, row, step, !this->step(track, row, step)); }
+    void clear_row(int track, int row) { rows_[track][row] = 0; }
+    void clear_track(int track);
     void load_default_beat();
 
-    // Plays a sound now (a pad), velocity 1-127. render() starts it at its next block.
-    void hit(int sound, int velocity);
+    // A drum's pitch (-12 to +12 semitones), any row's echo (0-10), and the swing (50-75 %).
+    int pitch(int row) const { return pitch_[row]; }
+    void set_pitch(int row, int semitones);
+    int echo(int track, int row) const { return echo_[track][row]; }
+    void set_echo(int track, int row, int amount);
+    int swing() const { return swing_; }
+    void set_swing(int percent);
+
+    // Plays a row now (a pad), velocity 1-127; release() ends a held bass note. render() does it at its next block.
+    void hit(int track, int row, int velocity);
+    void release(int track, int row);
     // Live recording put a hit on `step` just before it plays: the sequencer leaves that one out, since the pad
     // already played it. Applies to the next step the sequencer plays only.
-    void skip_next(int sound, int step);
+    void skip_next(int track, int row, int step);
 
-    // Times each sound has played (pad or sequencer), for the screen and LEDs to flash.
-    uint32_t fired(int sound) const { return fired_[sound]; }
+    // Times each row has played (pad or sequencer), for the screen and LEDs to flash.
+    uint32_t fired(int track, int row) const { return fired_[track][row]; }
     // The step the sequencer played last, or -1 before the first after a start.
     int playhead() const { return playhead_; }
     void reset_playhead() { playhead_ = -1; }
 
     // ---- audio context ----
 
-    // Adds the drums to left and right (frames <= ENAGA_BLOCK_FRAMES), starting the steps that fall in `ticks`
+    // Adds every track to left and right (frames <= ENAGA_BLOCK_FRAMES), starting the steps that fall in `ticks`
     // (from enaga::clock::ticks) on their own frame.
     void render(const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right, uint32_t frames);
 
 private:
     void play_step(uint32_t index);
+    void start(int track, int row, float velocity);
+    bool skipped(int track, int row, uint32_t index);
     void mix(float *left, float *right, uint32_t from, uint32_t to);
 
     // Main context writes:
-    volatile uint16_t rows_[kSoundCount] = {};
-    volatile uint32_t requests_[kSoundCount] = {};
-    volatile uint8_t request_velocity_[kSoundCount] = {};
-    volatile uint32_t skips_[kSoundCount] = {};
-    volatile uint8_t skip_step_[kSoundCount] = {};
+    volatile uint16_t rows_[kTrackCount][kRows] = {};
+    volatile uint32_t requests_[kTrackCount][kRows] = {};
+    volatile uint8_t request_velocity_[kTrackCount][kRows] = {};
+    volatile uint32_t releases_[kRows] = {};          // the bass's pad releases
+    volatile uint32_t skips_[kTrackCount][kRows] = {};
+    volatile uint8_t skip_step_[kTrackCount][kRows] = {};
+    volatile int8_t pitch_[kRows] = {};
+    volatile uint8_t echo_[kTrackCount][kRows] = {};
+    volatile uint8_t swing_ = kSwingMin;
     // Audio context writes:
-    volatile uint32_t fired_[kSoundCount] = {};
+    volatile uint32_t fired_[kTrackCount][kRows] = {};
     volatile int playhead_ = -1;
     // Audio context only:
-    uint32_t heard_[kSoundCount] = {}, skips_heard_[kSoundCount] = {};
-    DrumVoice voices_[kSoundCount];
+    uint32_t heard_[kTrackCount][kRows] = {}, released_heard_[kRows] = {}, skips_heard_[kTrackCount][kRows] = {};
+    int bass_row_ = -1;                               // the bass note sounding, or -1
+    bool bass_from_pad_ = false;                      // held by a pad: the steps leave it alone
+    DrumVoice drums_[kSoundCount];
+    BassVoice bass_;
     enaga::seq::StepClock steps_;
+    int steps_swing_ = kSwingMin;                     // the swing steps_ was set for
+    enaga::dsp::StereoDelay echo_fx_;
+    bool echo_ready_ = false;
+    float send_l_[ENAGA_BLOCK_FRAMES] = {}, send_r_[ENAGA_BLOCK_FRAMES] = {};
 };
 
 }  // namespace easydaw

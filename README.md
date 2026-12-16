@@ -5,8 +5,9 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
 
 ---
 
-## Ce qui est fait (étape 1 : la batterie)
+## Ce qui est fait
 
+**Étape 1 : la batterie**
 - **8 sons de batterie**, fabriqués par le programme (aucun fichier à mettre sur la carte) : BOUM (grosse caisse),
   TCHAK (caisse claire), CLAP, TSS (charleston fermé), TCHHH (charleston ouvert), DOUM (tom grave), TOM (tom aigu),
   TOC (rimshot).
@@ -15,20 +16,38 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
 - **L'enregistrement en direct** : avec REC, ce qu'on tape sur les pads pendant la lecture s'inscrit sur les pas.
 - **Les lumières** : chaque pad a sa couleur et s'allume quand son son joue ; les touches STEP montrent les pas du son
   choisi (vert) et la tête de lecture (rouge).
-- **Des tests automatiques** du son : chaque son joue puis s'éteint, les pas tombent pile en rythme.
+
+**Étape 2 : plusieurs pistes et des réglages**
+- **Deux pistes** : BATTERIE et BASSE. Les deux boutons sous l'écran passent de l'une à l'autre ; le nom de la piste
+  est en haut à droite de l'écran. Les deux pistes jouent toujours ensemble.
+- **La basse** : un son de synthé basse (soustractif). Les 8 pads jouent 8 notes d'une gamme où tout sonne juste
+  (do mineur pentatonique : DO, MIB, FA, SOL, SIB, sur deux octaves). Une note par pas au plus ; sur l'écran, les
+  notes aiguës sont en haut. Une ligne de basse de départ est déjà là.
+- **La hauteur** de chaque son de batterie (bouton A), d'une octave plus grave à une octave plus aiguë.
+- **L'écho** de chaque son ou note (bouton B), calé sur le tempo, qui rebondit de gauche à droite.
+- **Le swing** (bouton D), de 50 (droit) à 75.
+
+- **Des tests automatiques** du son : chaque son joue puis s'éteint, les pas tombent pile en rythme, la basse joue la
+  bonne note, l'écho et le swing tombent au bon moment.
 - **La compilation automatique** sur GitHub à chaque modification (voir plus bas).
 
 ### Les commandes sur la machine
 
 | Touche | Ce qu'elle fait |
 |---|---|
-| Pads **TRK 1** à **TRK 8** | jouent les 8 sons, et choisissent celui qu'on modifie |
-| **STEP 1** à **16** | ajoutent ou enlèvent le son choisi sur ce pas |
-| **PLAY** / **STOP** | lancent et arrêtent le rythme |
+| Les deux boutons **sous l'écran** | changent de piste (batterie, basse) |
+| Pads **TRK 1** à **TRK 8** | jouent les 8 sons (ou les 8 notes), et choisissent celui qu'on modifie |
+| **STEP 1** à **16** | ajoutent ou enlèvent le son (ou la note) choisi sur ce pas |
+| **PLAY** / **STOP** | lancent et arrêtent la musique |
 | **REC** | pendant la lecture, ce qu'on joue sur les pads s'enregistre |
-| Gros bouton **VALUE** (ou bouton **A**) | le tempo, de 60 à 180 |
-| **CLR** | efface tous les pas du son choisi |
+| Gros bouton **VALUE** | le tempo, de 60 à 180 |
+| Bouton **A** | la hauteur du son de batterie choisi |
+| Bouton **B** | l'écho du son ou de la note choisi |
+| Bouton **D** | le swing |
+| **CLR** | efface tous les pas du son ou de la note choisi |
 | Flèches **HAUT** / **BAS** | choisissent le son sans le jouer |
+
+Quand on tourne un bouton, sa valeur s'affiche en bas de l'écran (par exemple « ECHO 4 »).
 
 ---
 
@@ -36,7 +55,7 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
 
 Ouvrir la page **[EasyDAW, essai dans le navigateur](https://claude.ai/artifact/RAX5nya9hnfhyRMYGeGB7P)** (dans
 Chrome, Edge ou Safari), cliquer **Démarrer**, puis **PLAY**. C'est le vrai programme de l'app qui tourne dans la
-page, avec le son, l'écran et les lumières. Au clavier : A Z E R Q S D F pour les pads, Espace pour PLAY/STOP.
+page, avec le son, l'écran et les lumières. Au clavier : A Z E R Q S D F pour les pads, Espace pour PLAY/STOP, Tab pour changer de piste.
 
 L'émulateur officiel d'Enaga (la page [Apps](https://seawaffle.github.io/enaga/apps/), bouton « Try it out in the
 browser ») ne montre que les apps publiées : il faudrait rendre ce dépôt public et faire une « release ». Ce n'est
@@ -96,7 +115,8 @@ python3 -B enaga-sdk-v0.6.0/tools/host_test.py app     # les tests du son, sur l
 python3 -B enaga-sdk-v0.6.0/tools/build_app.py app     # écrit app/build/APP.ENA
 ```
 
-- `app/` : l'app. `groove.cpp` le moteur (pattern, séquenceur, mixage), `drums.cpp` les sons, `app.cpp` les touches,
+- `app/` : l'app. `groove.cpp` le moteur (pistes, séquenceur, mixage, écho), `drums.cpp` la batterie, `bass.cpp` la
+  basse, `app.cpp` les touches,
   les lumières et l'écran.
 - `app/tests/groove.cpp` : les tests du moteur.
 - `.github/workflows/build.yml` : tests et compilation à chaque modification. `release.yml` : publication sur la

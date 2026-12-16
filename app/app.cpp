@@ -2020,6 +2020,18 @@ private:
         canvas.text(11, 19, lines[0], 15);
         canvas.rect(0, 28, 128, 1, 6);
         for (int i = 1; lines[i] && i < 11; i++) canvas.text(2, 22 + i * 9, lines[i], 12);
+        // The processor, measured: the audio's load now (about the last third of a second) and its highest since the
+        // app started, in % of what it may take, and the clicks heard because it ran out of time (0: none).
+        char now[16], top[16], clicks[16], line[40];
+        label(now, "CPU", int((enaga::audio_load_average() + 5) / 10), false);
+        label(top, "MAX", int((enaga::audio_load_peak() + 5) / 10), false);
+        label(clicks, "CLIC", int(enaga::audio_overruns() > 999 ? 999 : enaga::audio_overruns()), false);
+        int n = 0;
+        for (const char *part : {(const char *)now, "% ", (const char *)top, "% ", (const char *)clicks})
+            for (int k = 0; part[k] && n < 39; k++) line[n++] = part[k];
+        line[n] = 0;
+        canvas.rect(0, 119, 128, 9, 0);
+        canvas.text(2, 120, line, 15);
     }
 
     // The 16 songs, as the STEP keys lie: two rows of 8. A song kept on the card filled, the one here framed.

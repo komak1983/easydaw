@@ -50,6 +50,8 @@ l'en-tête dit MUET ou SOLO pour la piste choisie, **un pointillé sous son nom*
 ou en solo, et le pad TRK d'une piste éteinte est presque noir. Le muet est gardé avec le morceau. Ailleurs, un pad
 TRK ne fait que choisir la piste (tenu : ses réglages).
 
+**La charge du processeur** se lit en bas de l'aide (F3) : CPU (maintenant), MAX (le plus haut depuis l'allumage), CLIC (les blocs de son qui ont manqué de temps, chacun s'entend comme un clic ; 0 : aucun). Au-dessus de 75 %, l'app joue moins de notes à la fois pour ne jamais s'arrêter.
+
 **La touche du menu ouvert est allumée** (F3, maison, F7, F8 ; FUNC aussi quand on le tient).
 
 **F8 (le crayon)**, ou **un pad TRK tenu**, ouvre **les réglages de la piste**, en deux pages (les boutons sous

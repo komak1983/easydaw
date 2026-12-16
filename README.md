@@ -71,6 +71,12 @@ lecture, on tourne le bouton et la valeur se pose sur les pas qui passent.
   claire). Pendant la lecture, c'est celle qui joue ; à l'arrêt, **FUNC + les boutons sous l'écran** changent de
   mesure.
 
+**Pas par mesure (pour les rythmes ternaires et les polyrythmes)**
+- **FUNC + ▲ / ▼** : le son choisi (ou la basse, la voix) joue en 12, 24, 5… pas par mesure au lieu de 16. En 12,
+  c'est du ternaire ; en 24, deux fois plus vite. Ses pas s'étalent sur la mesure à l'écran ; **STEP 1 à n** les
+  modifient (au-delà de 16 : REC pendant la lecture). L'écran affiche « EN 12 ».
+- Ça se combine avec la longueur (FUNC + STEP) et le doublement (FUNC + PLAY).
+
 **Étape 5 : la piste VOIX**
 - Troisième piste (bouton sous l'écran). À l'arrêt, **REC** puis parler, chanter ou taper sur quelque chose :
   jusqu'à 6 secondes, l'enregistrement s'arrête tout seul après 1,5 seconde de silence (ou en tapant un pad).
@@ -101,6 +107,7 @@ lecture, on tourne le bouton et la valeur se pose sur les pas qui passent.
 | **CLR** | efface tous les pas du son ou de la note choisi ; avec REC allumé, efface ses mouvements |
 | **FUNC + STEP n** | le son choisi (batterie) ou la piste (basse, voix) fait n pas (1 à 16) |
 | **FUNC + PLAY** | double la piste (jusqu'à 4 mesures) |
+| **FUNC + ▲ / ▼** | le son choisi joue en 12, 24, 5… pas par mesure (16 d'habitude) |
 | **FUNC** + boutons sous l'écran | à l'arrêt : change la mesure montrée |
 | **CLR** deux fois vite | efface toute la piste (pas, réglages, mouvements) |
 | **F1 (FUNC)** maintenu + bouton **B** | la réverb du son ou de la note choisi |

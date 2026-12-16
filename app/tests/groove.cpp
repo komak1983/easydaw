@@ -515,5 +515,35 @@ int main() {
                                                        h.movement(kBass, 0, kEcho, 23) == kNoMovement);
     }
 
+    // Steps per bar: a row in 12 plays triplets, on its own grid; its length follows (a bar: 12).
+    {
+        enaga::clock::stop();
+        Groove g;
+        g.init();
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        g.set_steps_per_bar(kDrums, kHatClosed, 12);
+        t.check("12 per bar, 12 long", g.steps_per_bar(kDrums, kHatClosed) == 12 && g.length(kDrums, kHatClosed) == 12 &&
+                                           g.steps_per_bar(kDrums, kKick) == 16);
+        g.set_step(kDrums, kHatClosed, 1, true);   // the second triplet eighth: a sixth of a beat... 2 s / 12 at 120
+        g.set_step(kDrums, kHatClosed, 3, true);   // the second beat
+        run_clock(120.0f, 0);
+        const Buffer out = channel(run(g, 1.0), 0);
+        const std::vector<long> hits = onsets(out, 0.02f, 3000);
+        if (t.check("two triplet hits", hits.size() == 2)) {
+            t.near("the first at 1/12 bar", double(hits[0]) / 48000.0, 2.0 / 12.0, 0.004);
+            t.near("the second on beat 2", double(hits[1]) / 48000.0, 0.5, 0.004);
+        }
+        g.set_steps_per_bar(kBass, 4, 24);
+        t.check("the bass has one setting", g.steps_per_bar(kBass, 0) == 24 && g.length(kBass, 0) == 24);
+
+        Song &song = *new Song;
+        g.save_to(song, 120);
+        Groove h;
+        h.init();
+        t.check("kept in the song", h.load_from(song, nullptr) && h.steps_per_bar(kDrums, kHatClosed) == 12 &&
+                                        h.length(kDrums, kHatClosed) == 12 && h.steps_per_bar(kBass, 0) == 24);
+        delete &song;
+    }
+
     return t.finish();
 }

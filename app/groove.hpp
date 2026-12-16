@@ -29,6 +29,7 @@ enum VoiceMode : int { kChop, kMelody };
 constexpr int kSteps = 16;                 // a bar, as the 16 STEP keys show it
 constexpr int kBars = 4;                   // a track is 1 to 4 bars long (FUNC + PLAY doubles it)
 constexpr int kMaxSteps = kSteps * kBars;
+constexpr int kMinPerBar = 2, kMaxPerBar = 32;   // steps in a bar, for rows that don't go in 16ths
 constexpr int kRows = 8;                  // rows of each track's grid (drums: one per drum; bass: one per note)
 static_assert(kSoundCount == kRows, "a drum per row");
 
@@ -67,10 +68,22 @@ struct Song {
     int8_t movements[kTrackCount][kRows][kParamCount][kMaxSteps];
     uint8_t swing, tempo, voice_mode;
     uint8_t lengths[kTrackCount][kRows];
-    uint8_t pad[1];
+    uint8_t steps_per_bar[kTrackCount][kRows];
+    uint8_t spare[65];                             // zeros: room for what comes next without a new version
 };
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 6;
+constexpr uint32_t kSongVersion = 7;
+
+// Version 6: no steps per bar (all 16).
+struct SongV6 {
+    uint32_t magic, version;
+    uint16_t rows[kTrackCount][kRows][kBars];
+    int8_t params[kTrackCount][kRows][kParamCount];
+    int8_t movements[kTrackCount][kRows][kParamCount][kMaxSteps];
+    uint8_t swing, tempo, voice_mode;
+    uint8_t lengths[kTrackCount][kRows];
+    uint8_t pad[1];
+};
 
 // Version 5: one length per track.
 struct SongV5 {
@@ -112,6 +125,7 @@ bool upgrade(const SongV2 &old, Song &song);
 bool upgrade(const SongV3 &old, Song &song);
 bool upgrade(const SongV4 &old, Song &song);
 bool upgrade(const SongV5 &old, Song &song);
+bool upgrade(const SongV6 &old, Song &song);
 
 class Groove {
 public:
@@ -150,6 +164,12 @@ public:
     int length(int track) const;
     void set_length(int track, int row, int steps);
     void set_length(int track, int steps);   // every row
+    // How many steps a row has in a bar (kMinPerBar to kMaxPerBar, 16 as the STEP keys): 12 plays it in triplets,
+    // 24 twice as fast in triplets, 5 in fives... Each drum has its own; the bass and the voice one each. Only 16
+    // swings.
+    int steps_per_bar(int track, int row) const { return per_bar_[track][settings_row(track, row)]; }
+    void set_steps_per_bar(int track, int row, int steps);
+    void set_steps_per_bar_only(int track, int row, int steps);   // the length left as it is
     // Doubles the track: each row's steps and movements copied after themselves, its length twice as long. False
     // when that would pass kMaxSteps.
     bool duplicate(int track);
@@ -204,7 +224,9 @@ public:
     void render(const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right, uint32_t frames);
 
 private:
-    void play_step(uint32_t count);   // count: steps since the start; each track takes it modulo its length
+    // A row's next step is due (count: its steps since the start). Drums: row r; the bass and the voice: all their
+    // rows (r 0).
+    void play_row(int track, int row, uint32_t count);
     void start(int track, int row, float velocity, int step);   // step: whose movements, or -1
     bool skipped(int track, int row, uint32_t index);
     void mix(float *left, float *right, uint32_t from, uint32_t to);
@@ -216,6 +238,7 @@ private:
     // Main context writes:
     volatile uint16_t rows_[kTrackCount][kRows][kBars] = {};
     volatile uint8_t length_[kTrackCount][kRows] = {};   // set in the constructor
+    volatile uint8_t per_bar_[kTrackCount][kRows] = {};  // set in the constructor
     volatile uint32_t requests_[kTrackCount][kRows] = {};
     volatile uint8_t request_velocity_[kTrackCount][kRows] = {};
     volatile uint32_t releases_[kRows] = {};          // the bass's pad releases

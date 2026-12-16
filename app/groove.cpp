@@ -31,7 +31,10 @@ Groove::Groove() {
                 for (int st = 0; st < kMaxSteps; st++) movement_[t][r][p][st] = int8_t(kNoMovement);
             }
     for (int s = 0; s < kSoundCount; s++) drums_[s].set_sound(Sound(s));
-    for (int t = 0; t < kTrackCount; t++) set_length(t, kSteps);
+    for (int t = 0; t < kTrackCount; t++) {
+        set_length(t, kSteps);
+        for (int r = 0; r < kRows; r++) per_bar_[t][r] = kSteps;
+    }
     reset_playhead();
     steps_.set(enaga::clock::sixteenth, kSteps, 0.5f);
     load_default_beat();
@@ -105,7 +108,10 @@ void Groove::save_to(Song &song, int tempo) const {
     song.magic = kSongMagic;
     song.version = kSongVersion;
     for (int t = 0; t < kTrackCount; t++) {
-        for (int r = 0; r < kRows; r++) song.lengths[t][r] = uint8_t(length(t, r));
+        for (int r = 0; r < kRows; r++) {
+            song.lengths[t][r] = uint8_t(length(t, r));
+            song.steps_per_bar[t][r] = uint8_t(steps_per_bar(t, r));
+        }
         for (int r = 0; r < kRows; r++) {
             for (int b = 0; b < kBars; b++) song.rows[t][r][b] = rows_[t][r][b];
             for (int p = 0; p < kParamCount; p++) {
@@ -127,7 +133,7 @@ void blank(Song &song) {
     song.magic = kSongMagic;
     song.version = kSongVersion;
     for (int t = 0; t < kTrackCount; t++) {
-        for (int r = 0; r < kRows; r++) song.lengths[t][r] = kSteps;
+        for (int r = 0; r < kRows; r++) song.lengths[t][r] = song.steps_per_bar[t][r] = kSteps;
         for (int r = 0; r < kRows; r++)
             for (int p = 0; p < kParamCount; p++) {
                 song.params[t][r][p] = int8_t(kParamStart[t][p]);
@@ -195,10 +201,32 @@ bool upgrade(const SongV5 &old, Song &song) {
     return true;
 }
 
+bool upgrade(const SongV6 &old, Song &song) {
+    if (old.magic != kSongMagic || old.version != 6) return false;
+    blank(song);
+    for (int t = 0; t < kTrackCount; t++)
+        for (int r = 0; r < kRows; r++) {
+            song.lengths[t][r] = old.lengths[t][r];
+            for (int b = 0; b < kBars; b++) song.rows[t][r][b] = old.rows[t][r][b];
+            for (int p = 0; p < kParamCount; p++) {
+                song.params[t][r][p] = old.params[t][r][p];
+                for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][p][st] = old.movements[t][r][p][st];
+            }
+        }
+    song.swing = old.swing;
+    song.tempo = old.tempo;
+    song.voice_mode = old.voice_mode;
+    return true;
+}
+
 bool Groove::load_from(const Song &song, int *tempo) {
     if (song.magic != kSongMagic || song.version != kSongVersion) return false;
     for (int t = 0; t < kTrackCount; t++) {
-        for (int r = 0; r < kRows; r++) set_length(t, r, song.lengths[t][r] ? song.lengths[t][r] : kSteps);
+        for (int r = 0; r < kRows; r++) {
+            set_length(t, r, song.lengths[t][r] ? song.lengths[t][r] : kSteps);
+            per_bar_[t][r] = kSteps;
+            set_steps_per_bar_only(t, r, song.steps_per_bar[t][r] ? song.steps_per_bar[t][r] : kSteps);
+        }
         for (int r = 0; r < kRows; r++) {
             for (int b = 0; b < kBars; b++) rows_[t][r][b] = song.rows[t][r][b];
             for (int p = 0; p < kParamCount; p++) {
@@ -233,6 +261,19 @@ void Groove::set_length(int track, int row, int steps) {
 
 void Groove::set_length(int track, int steps) {
     for (int r = 0; r < kRows; r++) set_length(track, r, steps);
+}
+
+void Groove::set_steps_per_bar_only(int track, int row, int steps) {
+    per_bar_[track][settings_row(track, row)] = uint8_t(steps < kMinPerBar ? kMinPerBar : steps > kMaxPerBar ? kMaxPerBar : steps);
+}
+
+void Groove::set_steps_per_bar(int track, int row, int steps) {
+    const int was = steps_per_bar(track, row), length = this->length(track, row);
+    set_steps_per_bar_only(track, row, steps);
+    // A row a whole number of bars long stays so many bars long.
+    const int now = steps_per_bar(track, row);
+    if (length % was == 0) set_length(track, row, (length / was) * now);
+    else if (length > now) set_length(track, row, now);
 }
 
 bool Groove::duplicate(int track) {
@@ -336,35 +377,30 @@ void Groove::start_voice(int row, float velocity, int step) {
     voice_row_ = row;
 }
 
-void Groove::play_step(uint32_t count) {
-    for (int t = 0; t < kTrackCount; t++)
-        for (int r = 0; r < kRows; r++) playhead_[t][r] = int(count % uint32_t(length(t, r)));
-    for (int r = 0; r < kRows; r++) {
-        const int i = playhead_[kDrums][r];
-        const bool skip = skipped(kDrums, r, uint32_t(i));
-        if (!skip && step(kDrums, r, i)) start(kDrums, r, i % 4 == 0 ? 1.0f : 0.85f, i);
+void Groove::play_row(int track, int row, uint32_t count) {
+    const int i = int(count % uint32_t(length(track, row))), per_bar = steps_per_bar(track, row);
+    playhead_[track][row] = i;
+    const float accent = (i * 4) % per_bar == 0 ? 1.0f : 0.85f;   // on the beat
+    if (track == kDrums) {
+        if (!skipped(kDrums, row, uint32_t(i)) && step(kDrums, row, i)) start(kDrums, row, accent, i);
+        return;
     }
-
-    for (int r = 0; r < kRows; r++) {
-        const int i = playhead_[kVoice][0];
-        const bool skip = skipped(kVoice, r, uint32_t(i));
-        if (!skip && step(kVoice, r, i)) start(kVoice, r, i % 4 == 0 ? 1.0f : 0.85f, i);
+    if (track == kVoice) {
+        for (int r = 0; r < kRows; r++)
+            if (!skipped(kVoice, r, uint32_t(i)) && step(kVoice, r, i)) start(kVoice, r, accent, i);
+        return;
     }
-
     // The bass: the step's note, or the note before ends. A note held on a pad wins.
-    const int i = playhead_[kBass][0];
     int note_row = -1;
-    for (int r = 0; r < kRows; r++) {
-        const bool skip = skipped(kBass, r, uint32_t(i));
-        if (!skip && step(kBass, r, i)) note_row = r;
-    }
+    for (int r = 0; r < kRows; r++)
+        if (!skipped(kBass, r, uint32_t(i)) && step(kBass, r, i)) note_row = r;
     bass_step_ = i;                                     // this step's movements, for the note sounding now
     if (bass_from_pad_) return;
     if (note_row >= 0) {
-        start(kBass, note_row, i % 4 == 0 ? 1.0f : 0.85f, i);
+        start(kBass, note_row, accent, i);
         // Its length, in quarter steps, at the tempo (swing aside).
-        const float step_frames = 15.0f * float(ENAGA_SAMPLE_RATE) / enaga::dsp::clamp(enaga::clock::tempo(), 20.0f, 300.0f);
-        bass_gate_left_ = int32_t(float(value(kBass, 0, kLength, i)) * 0.25f * step_frames);
+        const float bar = 240.0f * float(ENAGA_SAMPLE_RATE) / enaga::dsp::clamp(enaga::clock::tempo(), 20.0f, 300.0f);
+        bass_gate_left_ = int32_t(float(value(kBass, 0, kLength, i)) * 0.25f * bar / float(per_bar));
     }
 }
 
@@ -473,15 +509,35 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
     }
     for (uint32_t i = 0; i < frames; i++) send_l_[i] = send_r_[i] = verb_l_[i] = verb_r_[i] = 0.0f;
 
-    // Then the steps, each on its own frame: render up to it, start it, carry on.
-    enaga::seq::Step due[32];
-    const uint32_t count = steps_.steps(ticks, tick_count, due, 32);
+    // Then the steps, each on its own frame: render up to it, start it, carry on. Rows in 16ths follow the swung
+    // StepClock; the others start where tick * steps per bar crosses a bar.
+    constexpr uint64_t kBarTicks = uint64_t(enaga::clock::sixteenth) * kSteps;
     uint32_t done = 0;
-    for (uint32_t k = 0; k < count; k++) {
-        const uint32_t at = due[k].frame < frames ? due[k].frame : frames - 1;
-        mix(left, right, done, at);
-        if (at > done) done = at;
-        play_step(due[k].count);
+    for (uint32_t k = 0; k < tick_count; k++) {
+        enaga::seq::Step due;
+        const bool sixteenth = steps_.steps(&ticks[k], 1, &due, 1) == 1;
+        const uint64_t tick = ticks[k].tick;
+        bool mixed = false;
+        for (int t = 0; t < kTrackCount; t++)
+            for (int r = 0; r < kRows; r++) {
+                if (r != settings_row(t, r)) continue;
+                const uint32_t per_bar = per_bar_[t][r];
+                uint32_t count;
+                if (per_bar == kSteps) {
+                    if (!sixteenth) continue;
+                    count = due.count;
+                } else {
+                    if ((tick * per_bar) % kBarTicks >= per_bar) continue;
+                    count = uint32_t(tick * per_bar / kBarTicks);
+                }
+                if (!mixed) {
+                    const uint32_t at = ticks[k].frame < frames ? ticks[k].frame : frames - 1;
+                    mix(left, right, done, at);
+                    if (at > done) done = at;
+                    mixed = true;
+                }
+                play_row(t, r, count);
+            }
     }
     mix(left, right, done, frames);
 

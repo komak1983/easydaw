@@ -133,7 +133,8 @@ struct Song {
     int8_t master_movements[kMasterCount][kMaxSteps];
     uint8_t volume, echo_time;
     uint8_t instruments[kTrackCount];              // each track's instrument (0, the first, before)
-    uint8_t spare[56];                             // zeros: room for what comes next without a new version
+    uint8_t mutes;                                 // a bit per track muted (FX + TRK)
+    uint8_t spare[55];                             // zeros: room for what comes next without a new version
 };
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
 constexpr uint32_t kSongVersion = 12;
@@ -350,6 +351,9 @@ public:
     void set_volume(int v) { volume_ = uint8_t(v < 0 ? 0 : v > 10 ? 10 : v); }
     // A track's instrument (OK on that track goes to the next): a drum kit, a bass, a pad, a piano or a wind.
     int instrument(int track) const { return instrument_[track]; }
+    // A track muted (FX + TRK): its steps and pads play nothing.
+    bool muted(int track) const { return muted_[track]; }
+    void set_muted(int track, bool on) { if (track >= 0 && track < kTrackCount) muted_[track] = on; }
     void set_instrument(int track, int i);
     int echo_time() const { return echo_time_; }
     void set_echo_time(int v) { echo_time_ = uint8_t(v < 1 ? 1 : v > 12 ? 12 : v); }
@@ -458,6 +462,7 @@ private:
     PianoVoice pianos_[kRows];
     WindVoice winds_[2][kRows];                      // the pad's and the piano's, when they play a wind
     volatile uint8_t instrument_[kTrackCount] = {};
+    volatile bool muted_[kTrackCount] = {};
     SliceVoice voices_[kVoiceTracks][kVoicePolyphony];
     int voice_row_[kVoiceTracks] = {};                // each voice's row played last, for its sends
     int8_t voice_of_row_[kVoiceTracks][kRows] = {};   // which of its players a row started last (BOUCLE's release)

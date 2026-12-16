@@ -83,6 +83,7 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
       <div class="tempo"><button data-fkey="25" aria-label="Moins de pas par mesure">−</button><span>pas par mesure (FUNC + ▲ ▼)</span><button data-fkey="17" aria-label="Plus de pas par mesure">+</button></div>
       <button data-fkey="22">×2 : doubler la piste (FUNC + PLAY)</button>
       <button data-fkey="26">micro (FUNC + REC)</button>
+      <button id="mutemode" type="button">muet : puis tape une piste (FX tenu + TRK)</button>
       <button id="trackmode" type="button">écran de la piste : puis tape une piste (FUNC + TRK)</button>
       <button id="lenmode" type="button">longueur : puis tape le pas de la fin, 1 à 16 (FUNC + PAS)</button>
       <p id="msg" aria-live="polite"></p>
@@ -99,6 +100,7 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
     <li><kbd>A</kbd> <kbd>Z</kbd> <kbd>E</kbd> <kbd>R</kbd> <kbd>Q</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd> : les 8 pads du bas</li>
     <li><kbd>1</kbd> à <kbd>7</kbd> : choisir la piste</li>
     <li><b>⚙ réglages</b> : tout le morceau, en trois pages (◀ piste ▶ pour passer de l'une à l'autre) : MORCEAU, EFFETS (sur toute la musique, enregistrables avec REC), GAMME (la gamme et la note des mélodies, enregistrables aussi). Les boutons A à D (hauteur, écho, durée, filtre ici) règlent les lignes.</li>
+    <li><b>muet</b> (sur la machine : tenir FX/F7 et toucher un pad TRK) : la piste se tait, ou se fait entendre à nouveau ; HOME la montre barrée.</li>
     <li><b>écran de la piste</b> (FUNC + un pad TRK ; ici le bouton, puis une piste, ou <kbd>Maj</kbd> + <kbd>1</kbd> à <kbd>7</kbd>) : en haut les 4 réglages de son de la piste (boutons A à D), en bas ses instruments : un pad du bas en choisit un (batterie : BATTERIE, LASER, BIP, CUISINE ; basse : BASSE, ACIDE, DOUCE, CONTRE ; nappe : NAPPE, CORDES, ORGUE, CHOEUR, FLUTE ; piano : PIANO, CLOCHES, FLUTE, CLARINET, HAUTBOIS, SAXO ; une voix : pad 1 enregistre, CLR deux fois l'efface). Les trois voix : SPLIT (TRK 5) coupe le son en 8 morceaux, KEY (TRK 6) le joue comme un clavier avec le granulaire, LOOPER (TRK 7) le fait tourner en boucle.</li>
     <li><b>♫ morceaux</b> puis un pas de 1 à 16 (ou les flèches et OK) : changer de morceau ; CLR deux fois efface le morceau choisi (ici, seul le morceau 1 est encore là à la visite suivante)</li>
     <li><kbd>Espace</kbd> : PLAY ou STOP, <kbd>Entrée</kbd> : REC</li>
@@ -187,10 +189,16 @@ async function start() {
 }
 $("start").addEventListener("click", start);
 
-let lenMode = false, trackMode = false;
+let lenMode = false, trackMode = false, muteMode = false;
 const funcKey = (k) => { send("key", 19, true); send("key", k, true); send("key", k, false); send("key", 19, false); };
 function press(el, down) {
   if (!el || !node) return;
+  if (muteMode && down && el.dataset.pad !== undefined && UPPER.some((u) => u[0] === +el.dataset.pad)) {
+    send("key", 21, true); send("pad", +el.dataset.pad, 110); send("pad", +el.dataset.pad, 0); send("key", 21, false);
+    muteMode = false;
+    $("mutemode").classList.remove("on");
+    return;
+  }
   if (trackMode && down && el.dataset.pad !== undefined && UPPER.some((u) => u[0] === +el.dataset.pad)) {
     send("key", 19, true); send("pad", +el.dataset.pad, 110); send("pad", +el.dataset.pad, 0); send("key", 19, false);
     trackMode = false;
@@ -212,6 +220,7 @@ addEventListener("pointerup", () => document.querySelectorAll(".down").forEach((
 document.querySelectorAll("[data-turn]").forEach((el) => el.addEventListener("click", () => send("turn", +el.dataset.turn, +el.dataset.by)));
 // FUNC (F1) held while a knob turns: the swing (VALUE), the reverb (B).
 document.querySelectorAll("[data-fkey]").forEach((el) => el.addEventListener("click", () => funcKey(+el.dataset.fkey)));
+$("mutemode").addEventListener("click", () => { muteMode = !muteMode; $("mutemode").classList.toggle("on", muteMode); });
 $("trackmode").addEventListener("click", () => { trackMode = !trackMode; $("trackmode").classList.toggle("on", trackMode); });
 $("lenmode").addEventListener("click", () => { lenMode = !lenMode; $("lenmode").classList.toggle("on", lenMode); });
 document.querySelectorAll("[data-func]").forEach((el) => el.addEventListener("click", () => {

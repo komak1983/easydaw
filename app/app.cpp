@@ -671,7 +671,12 @@ public:
     void on_pad_press(int pad, int velocity) override {
         for (int i = 0; i < kTrackCount; i++)          // the upper row: the track; with FUNC, its own screen
             if (kTrackPad[i] == pad) {
-                if (func_) {
+                if (fx_held_) {                        // FX + TRK: mute it, or hear it again
+                    const int t = kTrackOrder[i];
+                    groove_.set_muted(t, !groove_.muted(t));
+                    fx_muted_ = true;
+                    show_text(groove_.muted(t) ? "MUET" : "ON ENTEND");
+                } else if (func_) {
                     if (mode_ == kTrack && track_ == kTrackOrder[i]) mode_ = kPlaying;   // again: back
                     else open_track(kTrackOrder[i]);
                 } else if (mode_ == kPlaying || mode_ == kOverview) {
@@ -705,15 +710,18 @@ public:
 
     void on_key(int key, bool down) override {
         if (key == ENAGA_KEY_F1) func_ = down;
+        if (key == ENAGA_KEY_F7) {                 // FX held: a TRK pad mutes its track; else, let go: the settings
+            if (down) { fx_held_ = true; fx_muted_ = false; return; }
+            fx_held_ = false;
+            if (fx_muted_) return;
+            if (mode_ == kSettings) mode_ = kPlaying;
+            else { leave_sampling(); mode_ = kSettings; }
+            return;
+        }
         if (!down) return;
         if (key == ENAGA_KEY_F4) {                 // HOME: all the tracks at once; again, or from elsewhere: the track
             if (mode_ == kPlaying) mode_ = kOverview;
             else leave_sampling();
-            return;
-        }
-        if (key == ENAGA_KEY_F7) {                 // MIXER: the settings' pages; again: back to the track
-            if (mode_ == kSettings) mode_ = kPlaying;
-            else { leave_sampling(); mode_ = kSettings; }
             return;
         }
         if (key == ENAGA_KEY_F8) {                 // EDIT: the song's recorded sounds
@@ -919,8 +927,8 @@ public:
         big_text(canvas, 14, 1, bpm, 15, 2);
         icon(canvas, 53, 3, track_icon(track_), kIconSize, 15);
         if (recording_ && (now_ / 250) % 2) canvas.rect(66, 5, 7, 7, 15);
-        canvas.rect(74, 1, 54, 15, 15);
-        const char *title = track_title(groove_, track_);
+        const char *title = groove_.muted(track_) ? "MUET" : track_title(groove_, track_);
+        canvas.rect(74, 1, 54, 15, groove_.muted(track_) ? 4 : 15);
         canvas.text(76 + (8 - text_length(title)) * 3, 5, title, 0);
         if (mode_ == kOverview) {
             draw_overview(canvas);
@@ -1191,8 +1199,10 @@ private:
             for (int r = 0; r < kRows; r++) lit = lit || now_ < flash_until_[t][r];
             if (t == track_) canvas.rect(0, y - 1, 128, 14, 3);
             if (lit) canvas.rect(0, y, 26, 11, 15);
-            const uint8_t grey = lit ? 0 : t == track_ ? 15 : 10;
+            const bool muted = groove_.muted(t);
+            const uint8_t grey = lit ? 0 : muted ? 3 : t == track_ ? 15 : 10;
             icon(canvas, 2, y, track_icon(t), kIconSize, grey);
+            if (muted) canvas.rect(0, y + 5, 26, 1, 15);   // crossed out
             const char number[2] = {char('1' + i), 0};       // as on the upper pads: TRK 1 to 7
             canvas.text(17, y + 2, number, grey);
             for (int r = 0; r < kRows; r++) {
@@ -1203,7 +1213,7 @@ private:
                     const int x = left + s * width / per_bar, w = left + (s + 1) * width / per_bar - x;
                     if (first + s >= length) continue;
                     if (first + s == head && (r == 0 || t == kDrums)) canvas.rect(x, y, w, 11, 4);
-                    if (groove_.step(t, r, first + s)) canvas.rect(x + (w > 3 ? 1 : 0), y + 2, w > 3 ? w - 2 : w, 7, 13);
+                    if (groove_.step(t, r, first + s)) canvas.rect(x + (w > 3 ? 1 : 0), y + 2, w > 3 ? w - 2 : w, 7, muted ? 4 : 13);
                 }
             }
         }
@@ -1403,7 +1413,7 @@ private:
             const int t = kTrackOrder[i];
             bool lit = false;
             for (int r = 0; r < kRows; r++) lit = lit || now_ < flash_until_[t][r];
-            const unsigned div = t == track_ ? 1 : lit ? 2 : 6;
+            const unsigned div = groove_.muted(t) ? 40 : t == track_ ? 1 : lit ? 2 : 6;
             enaga::pad_led(kTrackPad[i], kTrackColour[t][0] / div, kTrackColour[t][1] / div, kTrackColour[t][2] / div);
         }
         // The lower row: the chosen track's colour; the chosen sound brighter, a sound playing full.
@@ -1459,6 +1469,7 @@ private:
         int track, row;
         uint32_t until;
     };
+    bool fx_held_ = false, fx_muted_ = false;   // F7 held; a track muted while it was (then no settings)
     Preview preview_ = {};                     // a pad or piano note put on a step while stopped, sounding a moment
     int pad_track_[kRows] = {};                // the track each pad's last press played, for its release
     int tempo_ = kTempoStart;

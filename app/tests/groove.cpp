@@ -914,6 +914,25 @@ int main() {
         }
     }
 
+    // A muted track plays nothing; kept with the song.
+    {
+        enaga::clock::stop();
+        Groove g;
+        g.init();
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        g.set_muted(kDrums, true);
+        g.hit(kDrums, kKick, 127);
+        t.below("a muted drum is silent", rms(channel(run(g, 0.2), 0)), 1e-4);
+        g.set_muted(kDrums, false);
+        g.hit(kDrums, kKick, 127);
+        t.above("heard again", rms(channel(run(g, 0.2), 0)), 0.01);
+        g.set_muted(kBass, true);
+        Song song;
+        g.save_to(song, 100);
+        Groove h;
+        t.check("the mutes are kept", h.load_from(song, nullptr) && h.muted(kBass) && !h.muted(kDrums));
+    }
+
     // The instruments (OK): each of the pad's and the piano's plays its note, and stops once let go.
     {
         enaga::clock::stop();

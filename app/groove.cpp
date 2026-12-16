@@ -180,6 +180,8 @@ void Groove::save_to(Song &song, int tempo) const {
     song.volume = volume_;
     song.echo_time = echo_time_;
     for (int t = 0; t < kTrackCount; t++) song.instruments[t] = instrument_[t];
+    song.mutes = 0;
+    for (int t = 0; t < kTrackCount; t++) song.mutes = uint8_t(song.mutes | (muted_[t] ? 1u << t : 0u));
 }
 
 // An empty Song of this version: one bar per track, every setting at its start, no movements.
@@ -424,6 +426,7 @@ bool Groove::load_from(const Song &song, int *tempo) {
     set_volume(song.volume);
     set_echo_time(song.echo_time ? song.echo_time : kEchoTimeStart);
     for (int t = 0; t < kTrackCount; t++) set_instrument(t, song.instruments[t]);
+    for (int t = 0; t < kTrackCount; t++) muted_[t] = (song.mutes >> t) & 1u;
     if (tempo) *tempo = song.tempo;
     return true;
 }
@@ -604,6 +607,7 @@ bool Groove::skipped(int track, int row, uint32_t index) {
 }
 
 void Groove::start(int track, int row, float velocity, int step) {
+    if (muted_[track]) return;
     velocity *= float(value(track, row, kVelocity, step)) * 0.1f;
     played_step_[track][settings_row(track, row)] = int8_t(step);
     if (track == kDrums) {
@@ -878,6 +882,9 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             }
         }
 
+    for (int v = 0; v < kVoiceTracks; v++)              // a voice muted: its loops end now
+        if (muted_[kVoiceTrack[v]])
+            for (SliceVoice &p : voices_[v]) p.release();
     run_later(frames);                                 // (a roll or arpeggio under way finishes, even stopped)
 
     // The swing, if it changed.

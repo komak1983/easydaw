@@ -18,6 +18,9 @@ En haut, à côté du tempo, une petite image dit quelle piste est choisie : un 
 (basse), un nuage (nappe), un clavier (piano), un micro (les voix). On les retrouve dans la vue d'ensemble (HOME),
 avec le numéro du pad TRK, et les pages de réglages (F7) ont chacune la sienne.
 
+**FX (F7) tenu + un pad TRK** met cette piste en **muet** (l'écran affiche MUET, HOME la montre barrée, son pad
+s'éteint) ; la même chose la fait entendre à nouveau. Gardé avec le morceau.
+
 **FUNC + un pad TRK** ouvre **l'écran de la piste** : tout ce qui appartient à cette piste est là, sur un seul
 écran. En haut, les 4 réglages de son son (boutons **A B C D**, appuyer : comme au début). En bas, ses
 instruments : **un pad du bas en choisit un** (pad 1 = le premier…), et on l'entend tout de suite. Pour une voix :

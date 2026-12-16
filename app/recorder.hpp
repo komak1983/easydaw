@@ -30,9 +30,10 @@ public:
     }
     void stop() { stops_ = stops_ + 1; }  // end the recording now (kDone), or give up waiting (kIdle)
     void cancel() { cancels_ = cancels_ + 1; }
-    State state() const { return State(state_); }
+    // Armed but not yet seen by audio: waiting (not the last recording's kDone, still there until it is).
+    State state() const { return arms_ != arms_seen_ ? kWaiting : State(state_); }
     float level() const { return level_; }            // the input's peak in the last block, 0-1
-    bool heard() const { return heard_; }             // a sound came while recording (else: only noise)
+    bool heard() const { return arms_ == arms_seen_ && heard_; }   // a sound came while recording (else: only noise)
     float progress() const { return float(length_) / float(limit_); }
     const float *data() const { return buffer_; }     // the recording, mono, once kDone
     uint32_t length() const { return length_; }
@@ -54,6 +55,7 @@ private:
     volatile uint32_t length_ = 0;
     volatile float level_ = 0.0f;
     volatile bool heard_ = false;                     // a sound has come since recording began
+    volatile uint32_t arms_seen_ = 0;                 // the arms audio has acted on (written after the rest)
     // Audio context only:
     uint32_t arms_heard_ = 0, stops_heard_ = 0, cancels_heard_ = 0, quiet_ = 0;
 

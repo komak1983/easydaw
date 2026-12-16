@@ -71,6 +71,16 @@ int main() {
     t.check("at once: stops after the sound", r.state() == Recorder::kDone);
     t.near("at once: from the touch (frames)", double(r.length()), 64 + 24000 + 14400 + 24000, 200);
 
+    // Armed again after a recording: until audio has seen it, not the last one's kDone (its sound must not come
+    // back as the new one).
+    t.check("the last recording is done", r.state() == Recorder::kDone && r.heard());
+    r.arm(kRecordMaxFrames, 24000, true);
+    t.check("armed again: not done, nothing heard yet", r.state() != Recorder::kDone && !r.heard());
+    feed(r, silence(64));
+    t.check("then recording afresh", r.state() == Recorder::kRecording && r.length() == 64);
+    r.cancel();
+    feed(r, silence(64));
+
     // A long sound stops at the most.
     r.arm();
     feed(r, sine(200, frames(4.0), 0.5));

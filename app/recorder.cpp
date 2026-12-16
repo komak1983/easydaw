@@ -28,6 +28,7 @@ void Recorder::process(const float *in, uint32_t frames) {
         quiet_ = 0;
         heard_ = false;
         state_ = at_once_ && buffer_ ? kRecording : kWaiting;
+        arms_seen_ = arms_heard_;                      // last: main sees the new state with it
     }
     const bool stop = stops_ != stops_heard_;
     stops_heard_ = stops_;

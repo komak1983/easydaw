@@ -1,4 +1,4 @@
-// What the app keeps on the card, in /ENAGA/DATA/EASYDAW. The recorded sounds: /ENAGA/DATA/EASYDAW/SON1.WAV to SON8.WAV, 16-bit mono at 48 kHz, one per drum
+// What the app keeps on the card, in /ENAGA/DATA/EASYDAW (song 1) and its folders M02 to M16 (songs 2 to 16). The recorded sounds: /ENAGA/DATA/EASYDAW/SON1.WAV to SON8.WAV, 16-bit mono at 48 kHz, one per drum
 // pad. Main context only (Enaga's file calls), each call finished before it returns.
 #pragma once
 
@@ -21,6 +21,17 @@ bool save_sound(int row, const float *frames, uint32_t count, uint8_t *scratch);
 uint32_t load_sound(int row, float *out, uint32_t max, uint8_t *scratch);
 // Deletes a drum's sound file, if there is one.
 void forget_sound(int row);
+
+// The 16 songs: each in its own folder, with its music and its recorded sounds. Song 1 (slot 0) is the data folder
+// itself, as before there were songs; songs 2 to 16 are M02 to M16 in it. Every name above and below is in the
+// chosen song's folder.
+constexpr int kSlots = 16;
+void set_slot(int slot);
+int slot();
+bool slot_has_song(int slot, const char *song_file);   // that song's music file is on the card
+// The song chosen last, kept in the data folder itself (0 if none).
+void save_last_slot(int slot);
+int load_last_slot();
 
 // The groove (steps, settings, movements), as MUSIQUE.BIN in the same folder. true if saved, or read whole.
 bool save_bytes(const char *name, const void *data, uint32_t bytes);

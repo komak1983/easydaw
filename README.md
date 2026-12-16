@@ -101,8 +101,18 @@ Tout (pas, réglages, mouvements, longueurs, swing, tempo) est gardé sur la car
 l'app et toutes les 5 secondes si ça a changé ; on le retrouve en rallumant. Les sons enregistrés aussi. Une
 musique gardée par une version plus ancienne d'EasyDAW est relue.
 
-Les touches F3, F4, F7 et F8 ne servent pas encore : elles suivront leurs icônes (menu, retour, réglages du
-morceau).
+### Les 16 morceaux
+
+| Touche | Ce qu'elle fait |
+|---|---|
+| **F3** (le petit menu) | ouvre l'écran **MORCEAUX** : 16 cases, une par morceau. Une case pleine a un morceau gardé, la case encadrée est le morceau en cours. Les touches STEP s'allument pareil |
+| **STEP 1** à **16** (sur cet écran) | va au morceau choisi. Le morceau qu'on quitte est gardé avant. Une case vide donne un morceau vide, prêt à remplir |
+| **F4** (la maison) | revient à l'écran de base, depuis n'importe où (morceaux, micro) |
+
+Chaque morceau a sa musique **et ses propres sons enregistrés** (batterie et voix). Le morceau 1 est celui des
+versions d'avant : rien n'est perdu. En rallumant, on retrouve le dernier morceau choisi.
+
+Les touches F7 et F8 ne servent pas encore : elles serviront aux réglages du morceau.
 
 ---
 

@@ -183,6 +183,8 @@ bool upgrade(const SongV6 &old, Song &song);
 bool upgrade(const SongV7 &old, Song &song);
 bool upgrade(const SongV8 &old, Song &song);
 bool upgrade(const SongV9 &old, Song &song);
+// An empty Song: no notes, every setting at its start, 100 BPM.
+void blank(Song &song);
 
 class Groove {
 public:

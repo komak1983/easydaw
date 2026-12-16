@@ -10,16 +10,33 @@ namespace easydaw {
 namespace {
 
 constexpr uint32_t kHeader = 44;
+int g_slot = 0;
 
-// data_folder() + "/" + name
-void data_path(const char *name, char *out, uint32_t max) {
+// data_folder(), then "/M02" to "/M16" for songs 2 to 16
+uint32_t slot_folder(int slot, char *out, uint32_t max) {
     const char *folder = enaga::files::data_folder();
     uint32_t n = 0;
     while (folder && folder[n] && n + 1 < max) { out[n] = folder[n]; n++; }
+    if (slot > 0 && n + 5 < max) {
+        out[n++] = '/';
+        out[n++] = 'M';
+        out[n++] = char('0' + (slot + 1) / 10);
+        out[n++] = char('0' + (slot + 1) % 10);
+    }
+    out[n] = 0;
+    return n;
+}
+
+// The song's folder + "/" + name
+void slot_path(int slot, const char *name, char *out, uint32_t max) {
+    uint32_t n = slot_folder(slot, out, max);
     if (n + 1 < max) out[n++] = '/';
     while (*name && n + 1 < max) out[n++] = *name++;
     out[n] = 0;
 }
+void data_path(const char *name, char *out, uint32_t max) { slot_path(g_slot, name, out, max); }
+
+constexpr const char *kLastSlotFile = "MORCEAU.BIN";
 
 // "SON<row + 1>.WAV"
 struct SoundName {
@@ -28,6 +45,31 @@ struct SoundName {
 };
 
 }  // namespace
+
+void set_slot(int slot) { g_slot = slot < 0 ? 0 : slot >= kSlots ? kSlots - 1 : slot; }
+int slot() { return g_slot; }
+
+bool slot_has_song(int slot, const char *song_file) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(slot, song_file, path, sizeof path);
+    enaga::files::Info info;
+    return enaga::files::info(path, info) >= 0;
+}
+
+void save_last_slot(int slot) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, kLastSlotFile, path, sizeof path);
+    const uint8_t b = uint8_t(slot);
+    enaga::files::make_folder(enaga::files::data_folder());
+    enaga::files::save(path, &b, 1);
+}
+
+int load_last_slot() {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, kLastSlotFile, path, sizeof path);
+    uint8_t b = 0;
+    return enaga::files::read_all(path, &b, 1) == 1 && b < kSlots ? b : 0;
+}
 
 uint32_t sound_file_bytes() { return kHeader + 2u * kVoiceMaxFrames; }
 
@@ -78,6 +120,11 @@ bool save_bytes(const char *name, const void *data, uint32_t bytes) {
     char path[ENAGA_FILE_PATH_MAX + 1];
     data_path(name, path, sizeof path);
     enaga::files::make_folder(enaga::files::data_folder());
+    if (g_slot > 0) {
+        char folder[ENAGA_FILE_PATH_MAX + 1];
+        slot_folder(g_slot, folder, sizeof folder);
+        enaga::files::make_folder(folder);
+    }
     return enaga::files::save(path, data, bytes) >= 0;
 }
 

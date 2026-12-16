@@ -131,8 +131,6 @@ void Groove::save_to(Song &song, int tempo) const {
     for (int v = 1; v < kVoiceTracks; v++) song.voice_modes[v - 1] = voice_mode_[v];
 }
 
-namespace {
-
 // An empty Song of this version: one bar per track, every setting at its start, no movements.
 void blank(Song &song) {
     song = Song{};
@@ -146,7 +144,11 @@ void blank(Song &song) {
                 for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][p][st] = int8_t(kNoMovement);
             }
     }
+    song.swing = kSwingMin;
+    song.tempo = 100;
 }
+
+namespace {
 
 // Versions 2 to 4: one bar per track, and the first Params settings.
 template <class Old, int Params>

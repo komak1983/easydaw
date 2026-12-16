@@ -26,7 +26,8 @@
 //     by itself, and is trimmed and kept on the card. REC, then CLR, then a pad: that pad's own sound again.
 //   - The voice tracks (each its own sound): REC (stopped) records up to 6 s; OK switches CHOP (the pads play slices of it, cut where
 //     sounds start) and MELODY (the pads play all of it at the scale's notes).
-//   - F3, F4, F7, F8: not yet (later, after their printed icons: menu, home, song settings).
+//   - F3 (PROJECT): the 16 songs; STEP n goes to song n (each with its own music and recorded sounds; the one
+//     left is kept). F4 (HOME): back to the tracks. F7, F8: not yet (song settings, later).
 //
 // The sound is in groove.cpp (the sequencer, settings, effects and mix), drums.cpp, bass.cpp, keys.cpp (pad and
 // piano) and voice.cpp; this file is the panel and the screen (the main context) and the audio callback.
@@ -145,16 +146,27 @@ public:
     bool init() override {
         if (!groove_.init() || !recorder_.init()) return false;
         file_ = new uint8_t[sound_file_bytes()];
-        for (int r = 0; r < kRows; r++)
+        open_slot(load_last_slot());
+        steps_.set(enaga::clock::sixteenth, kCountAll, 0.5f);
+        return true;
+    }
+
+    // Brings a song from the card (slot 0-15): its recorded sounds and its music; an empty song if it has none.
+    void open_slot(int to) {
+        set_slot(to);
+        for (int r = 0; r < kRows; r++) {
+            groove_.set_sample_length(r, 0);   // silent while its frames change
             groove_.set_sample_length(r, load_sound(r, groove_.sample_frames(r), kRecordMaxFrames, file_));
+        }
         for (int v = 0; v < kVoiceTracks; v++) {
+            groove_.set_voice_length(0, v);
             const uint32_t voice = load_wav(kVoiceFile[v], groove_.voice_frames(v), kVoiceMaxFrames, file_);
             uint32_t starts[kRows];
             find_slices(groove_.voice_frames(v), voice, starts, kRows);
             groove_.set_slices(starts, v);
             groove_.set_voice_length(voice, v);
         }
-        // The music from last time, if it was kept.
+        // Its music, if it was kept.
         if (load_bytes(kSongFile, &saved_, sizeof saved_)) {
             groove_.load_from(saved_, &tempo_);
         } else {                                       // kept by an older EasyDAW
@@ -174,16 +186,38 @@ public:
                 (load_bytes(kSongFile, &v5, sizeof v5) && upgrade(v5, song)) ||
                 (load_bytes(kSongFile, &v4, sizeof v4) && upgrade(v4, song)) ||
                 (load_bytes(kSongFile, &v3, sizeof v3) && upgrade(v3, song)) ||
-                (load_bytes(kSongFile, &v2, sizeof v2) && upgrade(v2, song)))
+                (load_bytes(kSongFile, &v2, sizeof v2) && upgrade(v2, song))) {
                 groove_.load_from(song, &tempo_);
+            } else {                                   // a new song: empty (the first: a beat to start with)
+                blank(song);
+                groove_.load_from(song, &tempo_);
+                if (slot() == 0) groove_.load_default_beat();
+                groove_.save_to(saved_, tempo_);       // nothing to keep until it changes
+            }
         }
         tempo_ = tempo_ < kTempoMin ? kTempoMin : tempo_ > kTempoMax ? kTempoMax : tempo_;
         for (int t = 0; t < kTrackCount; t++)
             for (int r = 0; r < kRows; r++)
                 for (int p = 0; p < kParamCount; p++) last_turned_[t][r][p] = groove_.param(t, r, p);
         enaga::clock::set_tempo(float(tempo_));
-        steps_.set(enaga::clock::sixteenth, kCountAll, 0.5f);
-        return true;
+    }
+
+    // The songs' screen (F3): STEP n goes to song n, after keeping the one playing.
+    void open_songs() {
+        for (int i = 0; i < kSlots; i++) has_song_[i] = slot_has_song(i, kSongFile);
+        mode_ = kSongs;
+    }
+    void choose_slot(int to) {
+        mode_ = kPlaying;
+        if (to != slot()) {
+            enaga::clock::stop();
+            keep_song();
+            recording_ = false;
+            open_slot(to);
+            groove_.reset_playhead();
+            save_last_slot(to);
+        }
+        show_value("MORCEAU", to + 1, false);
     }
 
     void stop() override {
@@ -217,6 +251,19 @@ public:
     void on_key(int key, bool down) override {
         if (key == ENAGA_KEY_F1) func_ = down;
         if (!down) return;
+        if (key == ENAGA_KEY_F4) {                 // HOME: back to the tracks, from anywhere
+            leave_sampling();
+            return;
+        }
+        if (key == ENAGA_KEY_F3) {                 // PROJECT: the songs
+            if (mode_ == kSongs) mode_ = kPlaying;
+            else { leave_sampling(); open_songs(); }
+            return;
+        }
+        if (mode_ == kSongs) {
+            if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSlots) choose_slot(key - ENAGA_KEY_STEP1);
+            return;
+        }
         const int row = selected_[track_];
         if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) {
             if (func_) {                       // FUNC + STEP n: the track is n steps long (then FUNC + PLAY doubles it)
@@ -429,6 +476,10 @@ public:
             }
         }
 
+        if (mode_ == kSongs) {
+            draw_songs(canvas);
+            return;
+        }
         if (mode_ != kPlaying) {
             draw_sampling(canvas);
             return;
@@ -472,7 +523,7 @@ public:
     }
 
 private:
-    enum Mode { kPlaying, kChoosePad, kSampling };
+    enum Mode { kPlaying, kChoosePad, kSampling, kSongs };
 
     // Rows drawn with the first at the bottom: notes (the bass, the voice's melody).
     bool notes_up() const {
@@ -505,8 +556,10 @@ private:
         if (same) return;
         if (save_bytes(kSongFile, &now, sizeof now)) saved_ = now;
 #ifdef __EMSCRIPTEN__
-        g_web_song = now;
-        g_web_kept++;
+        if (slot() == 0) {
+            g_web_song = now;
+            g_web_kept++;
+        }
 #endif
     }
 
@@ -592,6 +645,28 @@ private:
         if (n == 0) { show_text("PAS DE SON"); return; }
         show_text(save_wav(kVoiceFile[v], groove_.voice_frames(v), n, file_) ? "GARDE !" : "PAS DE CARTE");
         groove_.hit(sample_voice_, 0, 110);
+    }
+
+    // The 16 songs, as the STEP keys lie: two rows of 8. A song kept on the card filled, the one here framed.
+    void draw_songs(enaga::Canvas &canvas) {
+        canvas.rect(0, 18, 128, 110, 0);
+        big_text(canvas, 4, 22, "MORCEAUX", 15, 2);
+        for (int i = 0; i < kSlots; i++) {
+            const int x = (i % 8) * 16, y = 46 + (i / 8) * 30;
+            const bool here = i == slot(), kept = has_song_[i] || here;
+            if (here) canvas.rect(x + 1, y, 14, 24, 15);
+            canvas.rect(x + 2, y + 1, 12, 22, kept ? (here ? 15 : 8) : 0);
+            if (!kept) {
+                canvas.rect(x + 2, y + 1, 12, 1, 5);
+                canvas.rect(x + 2, y + 22, 12, 1, 5);
+                canvas.rect(x + 2, y + 1, 1, 22, 5);
+                canvas.rect(x + 13, y + 1, 1, 22, 5);
+            }
+            char n[16];
+            label(n, "", i + 1, false);
+            canvas.text(x + (i + 1 < 10 ? 6 : 3), y + 8, n, kept ? 0 : 12);
+        }
+        canvas.text(4, 112, "STEP: CHOISIR", 9);
     }
 
     void draw_sampling(enaga::Canvas &canvas) {
@@ -739,6 +814,15 @@ private:
             const unsigned div = lit ? 1 : (r == selected_[track_] ? 2 : 6);
             enaga::pad_led(kPadOfRow[r], colour[0] / div, colour[1] / div, colour[2] / div);
         }
+        enaga::button_led(ENAGA_KEY_F3, 0, mode_ == kSongs ? 10 : 1);
+        if (mode_ == kSongs) {                    // the songs: kept ones lit, this one bright
+            for (int i = 0; i < kSlots; i++)
+                enaga::step_led(i + 1, i == slot() ? 10 : 0, i == slot() ? 10 : has_song_[i] ? 5 : 0);
+            enaga::button_led(ENAGA_KEY_F5, 0, playing ? 10 : 2);
+            enaga::button_led(ENAGA_KEY_F6, playing ? 2 : 6, 0);
+            enaga::button_led(ENAGA_KEY_F2, recording_ ? 10 : 1, 0);
+            return;
+        }
         const int chosen = selected_[track_], first = row_first(chosen), length = groove_.length(track_, chosen);
         const int per_bar = groove_.steps_per_bar(track_, chosen);
         const int head = playing ? groove_.playhead(track_, chosen) - first : -1;
@@ -754,6 +838,7 @@ private:
 
     Groove groove_;
     Song saved_{};                             // the music as last kept on the card
+    bool has_song_[kSlots] = {};               // the songs' screen: which songs are on the card
     Song now_song_{};                          // room for the music now, to compare with it (too big for the stack)
     int page_[kTrackCount] = {};               // the bar shown when stopped
     uint32_t kept_at_ = 0;

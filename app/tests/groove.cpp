@@ -1,3 +1,4 @@
+#include <chrono>
 // The groove engine on a PC: python3 -B <sdk>/tools/host_test.py app
 // Renders the engine as audio() does, with the clock running, and checks when and how loud the drums play.
 // groove.wav (in app/build/host-test/) is there to listen to.
@@ -434,6 +435,14 @@ int main() {
             const Buffer on = channel(run(w, 0.6), 0);
             t.below("LOOPER on the beat: nothing before it", rms(slice(on, 0, 18000)), 1e-4);
             t.above("LOOPER on the beat: then it plays", rms(slice(on, 20000, 26000)), 0.05);
+            w.hit(kVoice3, 1, 127);                       // off
+            (void)run(w, 0.3);
+            t.below("LOOPER: off", rms(channel(run(w, 0.2), 0)), 1e-4);
+            w.hit(kVoice3, 1, 127);                       // on again, on the next beat
+            t.above("LOOPER: on again with a second touch", rms(channel(run(w, 0.8), 0)), 0.05);
+            w.set_param(kVoice3, 0, kPitch, 12);           // turned while it goes round: heard at once
+            (void)run(w, 0.05);
+            t.near("LOOPER: the pitch follows the knob while it plays", frequency(slice(channel(run(w, 0.3), 0), 2000, 12000)), 660.0, 15);
             enaga::clock::stop();
         }
 
@@ -716,6 +725,7 @@ int main() {
         Groove p;
         p.init();
         for (int tr = 0; tr < kTrackCount; tr++) p.clear_track(tr);
+        p.set_instrument(kPiano, kPianoRhodes);                   // (the acoustic piano's partials are stretched)
         p.hit(kPiano, 5, 120);                                    // C5 (MIDI 72), held
         const Buffer piano = channel(run(p, 2.0), 0);
         t.check("the piano strikes at once", first_above(piano, 0.01) < 200);
@@ -913,6 +923,7 @@ int main() {
         p.init();
         for (int tr = 0; tr < kTrackCount; tr++) p.clear_track(tr);
         p.set_master(kMasterKey, 7);                  // SOL: five below DO
+        p.set_instrument(kPiano, kPianoRhodes);
         p.hit(kPiano, 5, 127);
         t.near("the piano plays in SOL", frequency(slice(channel(run(p, 1.6), 0), 48000, 72000)), 392.0, 6);   // once the bark has gone
 
@@ -993,7 +1004,8 @@ int main() {
         enaga::clock::stop();
         struct Case { int track, model; const char *name; double hz; };   // hz 0: rich, just heard; -1: short
         const Case cases[] = {
-            {kPiano, kPianoRhodes, "piano", 523.3}, {kPiano, kPianoBells, "bells", 0},
+            {kPiano, kPianoAcoustic, "acoustic piano", 0}, {kPiano, kPianoRhodes, "rhodes", 523.3},
+            {kPiano, kPianoClavinet, "clavinet", -1}, {kPiano, kPianoBells, "bells", 0},
             {kPiano, kPianoMarimba, "marimba", -1}, {kPiano, kPianoKalimba, "kalimba", 523.3},
             {kPad, kPadPad, "pad", 0}, {kPad, kPadStrings, "strings", 0}, {kPad, kPadOrgan, "organ", 261.6},
             {kPad, kPadChoir, "choir", 0}, {kPad, kPadFlute, "flute", 261.6}, {kPad, kPadClarinet, "clarinet", 261.6},
@@ -1017,6 +1029,58 @@ int main() {
             std::snprintf(what, sizeof what, "the %s stops once let go", c.name);
             t.below(what, rms(channel(run(g, 0.2), 0)), 1e-4);
         }
+    }
+
+    // simon's crash: 4 tracks playing, CORDES on the pad, chords of all 8 notes, changing instruments while it
+    // plays; then everything at once (every voice, grains, loops, effects). It must go on, and not too slowly.
+    {
+        Groove g;
+        g.init();
+        g.load_default_beat();
+        for (int st = 0; st < kSteps; st += 2)
+            for (int r = 0; r < kRows; r++) g.set_step(kPad, r, st, true), g.set_step(kPiano, r, st, true);
+        for (int st = 0; st < kSteps; st++) g.set_step(kBass, st % kRows, st, true);
+        g.set_instrument(kPad, kPadStrings);
+        run_clock(180.0f, 0);
+        bool fine = true;
+        for (int round = 0; round < 40 && fine; round++) {
+            g.set_instrument(kPad, round % kPadModelCount);
+            g.set_instrument(kPiano, round % kPianoModelCount);
+            g.set_instrument(kDrums, round % kKitCount);
+            g.set_param(kPad, 0, kFx2, round % 3 == 0 ? 7 : 0);   // ARPEGE now and then
+            const Buffer out = run(g, 0.25);
+            for (float x : out) fine = fine && x == x && x < 50.0f && x > -50.0f;
+        }
+        t.check("4 tracks, CORDES, chords, instruments changed while playing: no crash, no blow-up", fine);
+        // Everything at once: the voices with sounds, every row on every step, grains and loops.
+        for (int v = 0; v < kVoiceTracks; v++) {
+            for (uint32_t i = 0; i < 48000; i++) g.voice_frames(v)[i] = float(0.3 * std::sin(i * 0.05));
+            uint32_t cuts[kRows] = {0, 6000, 12000, 18000, 24000, 30000, 36000, 42000};
+            g.set_slices(cuts, v);
+            g.set_voice_length(48000, v);
+        }
+        for (int r = 0; r < kRows; r++) {
+            for (uint32_t i = 0; i < 48000; i++) g.loop_frames(r)[i] = float(0.3 * std::sin(i * 0.03));
+            g.set_loop_length(r, 48000);
+        }
+        for (int tr = 0; tr < kTrackCount; tr++)
+            for (int st = 0; st < kSteps; st++)
+                for (int r = 0; r < kRows; r++) g.set_step(tr, r, st, true);
+        g.set_param(kVoice2, 0, kFx1, 10);
+        g.set_param(kVoice2, 0, kFx2, 10);
+        g.set_param(kVoice, 0, kFx1, 10);
+        g.set_param(kVoice, 0, kReverb, 10);
+        g.set_instrument(kPad, kPadStrings);
+        g.set_instrument(kPiano, kPianoAcoustic);
+        g.set_master(kMasterCrush, 5);
+        g.set_master(kMasterStutter, 5);
+        const auto t0 = std::chrono::steady_clock::now();
+        const Buffer all = run(g, 4.0);
+        const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        bool ok = true;
+        for (float x : all) ok = ok && x == x;
+        t.check("everything at once: still sound, no NaN", ok);
+        std::printf("  everything at once: 4 s of audio in %.3f s on this PC\n", seconds);
     }
 
     // A track's VOLUME (0: silent) and PAN (all to one side), kept with the song.

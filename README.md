@@ -55,7 +55,7 @@ toutes celles de la piste (basse, nappe, piano, voix) ; les réglages restent. S
 sur l'écran de base. Pour effacer un son enregistré : F8 (ou CLR + pad sur LOOPER).
 Sur cet écran, le gros bouton **VALUE** règle le **VOLUME** de la piste (0 : plus rien, 8 au début, 10 plus fort)
 et **FUNC + VALUE** son **PAN** (de G 5, tout à gauche, à D 5, tout à droite). **FORCE** (FUNC + A), c'est la force
-de chaque note, comme taper plus ou moins fort ; **VOLUME**, c'est le bouton de toute la piste, comme sur une table
+de chaque note, comme taper plus ou moins fort (les pads sont sensibles : une caresse joue très doucement, une grosse tape fort) ; **VOLUME**, c'est le bouton de toute la piste, comme sur une table
 de mixage. Les deux s'enregistrent sur les pas avec REC, comme les effets de F7. Un autre pad
 TRK passe à l'écran de cette piste ; FUNC + le même pad TRK, ou HOME, revient. L'instrument vaut pour toute la piste
 du morceau (pas pas à pas) et il est gardé avec le morceau.
@@ -64,18 +64,18 @@ du morceau (pas pas à pas) et il est gardé avec le morceau.
 |---|---|
 | **BATTERIE** | BATTERIE (électro), TECHNO (boîte à rythmes de club, sèche et qui cogne : grosse caisse qui claque, sub qui gronde, cloche), BIP (un vieux jeu vidéo), CUISINE (casseroles, couvercles, verres), PERCUS (djembé, slap, shaker, claves, tambourin, conga, bongo, triangle), NATURE (tonnerre, goutte, oiseau, craquement, vague, crapaud, grillon, bois). Chaque kit donne son nom à ses 8 sons sur l'écran |
 | **BASSE** | BASSE, ACIDE (qui couine), DOUCE (ronde), CONTRE (pincée, comme une contrebasse) |
-| **PIANO** (TRK 3 : ce qu'on frappe, le son part tout de suite) | PIANO (Rhodes), CLOCHES (boîte à musique), MARIMBA (lames de bois), KALIMBA (piano à pouces) |
+| **PIANO** (TRK 3 : ce qu'on frappe, le son part tout de suite) | PIANO (un vrai piano, cordes et marteaux), RHODES (piano électrique doux), CLAVINET (piano électrique qui claque et grogne), CLOCHES (boîte à musique), MARIMBA (lames de bois), KALIMBA (piano à pouces) |
 | **NAPPE** (TRK 4 : ce qu'on tient, le son monte doucement) | NAPPE (douce et aérienne), CORDES, ORGUE, CHOEUR, FLUTE, CLARINET (clarinette), HAUTBOIS, SAXO |
 
 | Piste | Le son | Les 8 pads |
 |---|---|---|
 | **BATTERIE** | 8 sons fabriqués par le programme : BOUM (grosse caisse), TCHAK (caisse claire), CLAP, TSS (charleston fermé), TCHHH (charleston ouvert), DOUM (tom grave), TOM (tom aigu), TOC (rimshot). Chaque pad peut aussi recevoir **son propre son enregistré au micro**. | un son chacun |
 | **BASSE** | un synthé basse ; une note par pas ; **glide** quand une note touche la suivante (durée 5 ou plus) | 8 notes de do mineur pentatonique (DO, MIB, FA, SOL, SIB) sur deux octaves |
-| **PIANO** (TRK 3) | un piano électrique façon Rhodes (ou cloches, marimba, kalimba), plus brillant quand on tape fort ; **accords** | les mêmes notes, deux octaves plus haut |
+| **PIANO** (TRK 3) | un piano (réaliste, Rhodes ou Clavinet, ou cloches, marimba, kalimba), plus brillant quand on tape fort ; **accords** | les mêmes notes, deux octaves plus haut |
 | **NAPPE** (TRK 4) | des sons tenus qui montent lentement (nappe, cordes, orgue, chœur, vents) ; **accords** (plusieurs notes sur un pas) | les mêmes notes, une octave plus haut |
 | **SPLIT** (TRK 5) | une voix : son propre son enregistré au micro (6 secondes au plus), **coupé en 8 morceaux**, là où chaque bruit commence : une piste rythmique | un morceau chacun |
 | **KEY** (TRK 6) | une voix : son son entier **joué comme un clavier**, à 8 notes, avec le granulaire (GRAIN, NUAGE) | une note chacun |
-| **LOOPER** (TRK 7) | **8 boucles**, une par pad. **Tenir un pad vide : il enregistre** (l'écran dit PARLE !) ; **le lâcher : la boucle tourne**, depuis son début, coupée sur un nombre entier de temps du tempo. **Toucher le pad : elle s'arrête ou repart** ; pendant la lecture, elle part **sur le temps suivant**, calée avec la batterie. Tenir un pad qui a déjà une boucle (une demi-seconde) en enregistre une nouvelle. **CLR + un pad** la vide. Sur les pas, la boucle tourne pendant DUREE pas (10 : toute la longueur de la piste) | une boucle chacun |
+| **LOOPER** (TRK 7) | **8 boucles**, une par pad. **Tenir un pad vide : il enregistre** (l'écran dit PARLE !) ; **le lâcher : la boucle tourne**, depuis son début, coupée sur un nombre entier de temps du tempo. **Toucher le pad : elle s'arrête ou repart** ; pendant la lecture, elle part **sur le temps suivant**, calée avec la batterie. Tenir un pad qui a déjà une boucle (une demi-seconde) en enregistre une nouvelle. **CLR + un pad** la vide. Sur les pas, elle tourne jusqu'à la note suivante. **Tous les boutons (A HAUTEUR, B ECHO, C TAILLE, D FILTRE, et leurs FUNC) s'entendent tout de suite pendant qu'elle tourne** ; TAILLE, c'est quelle part de la boucle tourne (10 : toute) | une boucle chacun |
 
 Sur l'écran : une ligne par son ou par note (pour les notes, les aiguës en haut), une colonne par pas, la tête de
 lecture qui avance. Les pads ont chacun leur couleur et s'allument quand ils jouent ; les touches STEP montrent les
@@ -111,7 +111,7 @@ le piano et chaque voix. Quand on tourne un bouton, sa valeur s'affiche en bas d
 |---|---|---|
 | **A** | HAUTEUR : jusqu'à deux octaves plus grave ou plus aiguë | FORCE : de 0 (muet) à 10 (fort) |
 | **B** | ECHO : calé sur le tempo, il rebondit de gauche à droite | REVERB ; sur les voix, **FLOU** : le son se brouille en un voile, comme derrière une vitre dépolie |
-| **C** | DUREE : combien de temps le son résonne, ou la note est tenue | effet 1 de la piste |
+| **C** | DUREE : combien de temps le son résonne, ou la note est tenue (sur le LOOPER : TAILLE, la part de la boucle qui tourne) | effet 1 de la piste |
 | **D** | FILTRE : 100 ouvert et brillant, 0 sourd | effet 2 de la piste |
 | **C appuyé** (sur une voix) | **ENVERS** : oui ou non, le son joué à l'envers. Pareil sur SPLIT, KEY et LOOPER ; avec REC pendant la lecture, il s'enregistre sur les pas | |
 
@@ -215,6 +215,13 @@ choisissent, **OK** fait écouter, **CLR deux fois** efface : la batterie retrou
 (LOOPER : ses 8 boucles).
 
 ---
+
+## Si la machine plante
+
+Si l'écran dit que l'application s'est arrêtée (trop de sons en même temps), appuyer sur **OK** : le menu d'Enaga
+s'ouvre, et on relance EASYDAW. Le morceau est gardé : il est enregistré à chaque STOP, et toutes les 5 secondes
+quand il change. Pour éviter ça, EasyDAW s'allège tout seul quand le processeur est très chargé (moins de notes en
+même temps sur la nappe et le piano, moins de voix) et il est compilé pour aller plus vite (-O3).
 
 ## Essayer sans la machine (dans le navigateur)
 

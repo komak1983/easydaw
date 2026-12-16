@@ -80,14 +80,18 @@ void PadVoice::render_add(float *out, uint32_t frames) {
 
 void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, float length, float bright, int model) {
     // Each: the modulator's ratio, the tine's, how long it rings (times), the bark (times), how fast they fade.
-    struct Model { float ratio, tine_ratio, length, bark, index_s, floor, tine, tine_s; };
-    static constexpr Model kModels[4] = {
-        {1.0f, 14.0f, 1.0f, 1.0f, 0.35f, 0.25f, 0.35f, 0.025f},    // the Rhodes
-        {3.5f, 7.1f, 1.8f, 1.0f, 0.35f, 0.25f, 0.35f, 0.025f},     // a music box: inharmonic, bell-like, longer
-        {4.0f, 3.93f, 0.28f, 0.5f, 0.05f, 0.0f, 0.6f, 0.05f},      // a marimba: a woody knock, the 4th partial, short
-        {1.0f, 5.4f, 0.8f, 0.15f, 0.2f, 0.0f, 0.5f, 0.12f},        // a kalimba: nearly a sine, a buzzing tine on top
+    // kind 1: an acoustic piano (partials, two strings, the hammer); 2: a clavinet (FM, hard, driven).
+    struct Model { float ratio, tine_ratio, length, bark, index_s, floor, tine, tine_s; int kind; };
+    static constexpr Model kModels[6] = {
+        {1.0f, 14.0f, 1.0f, 1.0f, 0.35f, 0.25f, 0.0f, 0.025f, 1},     // an acoustic piano
+        {1.0f, 14.0f, 1.0f, 1.0f, 0.35f, 0.25f, 0.35f, 0.025f, 0},    // the Rhodes
+        {1.0f, 3.0f, 0.55f, 3.2f, 0.18f, 0.9f, 0.25f, 0.01f, 2},      // a clavinet: biting, nasal, driven
+        {3.5f, 7.1f, 1.8f, 1.0f, 0.35f, 0.25f, 0.35f, 0.025f, 0},     // a music box: inharmonic, bell-like, longer
+        {4.0f, 3.93f, 0.28f, 0.5f, 0.05f, 0.0f, 0.6f, 0.05f, 0},      // a marimba: a woody knock, the 4th partial, short
+        {1.0f, 5.4f, 0.8f, 0.15f, 0.2f, 0.0f, 0.5f, 0.12f, 0},        // a kalimba: nearly a sine, a buzzing tine on top
     };
-    const Model &m = kModels[model >= 0 && model < 4 ? model : 0];
+    const Model &m = kModels[model >= 0 && model < 6 ? model : 0];
+    kind_ = m.kind;
     ratio_ = m.ratio;
     tine_ratio_ = m.tine_ratio;
     length *= m.length;
@@ -105,6 +109,19 @@ void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, flo
     tine_ = m.tine * velocity;
     lp_coef_ = 1.0f - exp(-6.2831853f * 300.0f * exp2(6.0f * clamp(filter, 0.0f, 1.0f)) / kRate);
     phase_ = mod_phase_ = tine_phase_ = 0.0f;
+    if (kind_ == 1) {                                  // the partials: higher ones softer, brighter hit harder, shorter
+        const float ring = clamp(length, 0.2f, 2.0f) * 7.0f * clamp(220.0f / hz, 0.5f, 2.5f);
+        decay_keep_ = keep(30.0f);                     // the partials fade on their own
+        for (int n = 0; n < kPartials; n++) {
+            const float k = float(n + 1);
+            partial_dt_[n] = dt_ * k * sqrt(1.0f + 0.0004f * k * k);       // a string's stretch
+            partial_amp_[n] = exp2(-1.1f * float(n)) * (n == 0 ? 1.0f : 0.35f + 0.9f * velocity * clamp(bright, 0.1f, 3.0f));
+            partial_keep_[n] = keep(ring / (1.0f + 0.7f * float(n)));
+            partial_phase_[n] = partial_phase2_[n] = 0.0f;
+        }
+        hammer_ = 0.25f * velocity;
+        hammer_lp_ = 0.0f;
+    }
 }
 
 void PianoVoice::note_off() {
@@ -114,7 +131,7 @@ void PianoVoice::note_off() {
 void PianoVoice::render_add(float *out, uint32_t frames) {
     if (!active()) return;
     const float index_keep = keep(index_s_), tine_keep = keep(tine_s_), release_keep = keep(0.12f);
-    const float level = 0.3f * (0.35f + 0.65f * velocity_);
+    const float level = 0.3f * (0.15f + 0.85f * velocity_);
     for (uint32_t i = 0; i < frames; i++) {
         if (gate_ > 0 && --gate_ == 0) released_ = true;
         if (attack_) {                                    // 2 ms up
@@ -123,9 +140,31 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         } else {
             amp_ *= released_ ? release_keep : decay_keep_;
         }
-        const float mod = sin_turns(mod_phase_);
-        const float tine = sin_turns(tine_phase_);
-        const float x = sin_turns(wrap(phase_ + 0.16f * index_ * mod)) + tine_ * tine;
+        float x;
+        if (kind_ == 1) {                                 // two strings a hair apart, and the hammer's knock
+            x = 0.0f;
+            for (int n = 0; n < kPartials; n++) {
+                if (partial_amp_[n] < 1e-4f) continue;    // faded: no need to compute it
+                float y = sin_turns(partial_phase_[n]);
+                partial_phase_[n] = wrap(partial_phase_[n] + partial_dt_[n]);
+                if (n < 2) {                              // the lowest two: a second string, a hair apart (it beats)
+                    y = 0.5f * (y + sin_turns(partial_phase2_[n]));
+                    partial_phase2_[n] = wrap(partial_phase2_[n] + partial_dt_[n] * 1.0009f);
+                }
+                x += partial_amp_[n] * y;
+                partial_amp_[n] *= partial_keep_[n];
+            }
+            seed_ = seed_ * 1664525u + 1013904223u;
+            hammer_lp_ += 0.15f * (float(int32_t(seed_)) * (1.0f / 2147483648.0f) - hammer_lp_);
+            x += hammer_lp_ * hammer_;
+            hammer_ *= 0.995f;
+            x *= 1.1f;
+        } else {
+            const float mod = sin_turns(mod_phase_);
+            const float tine = sin_turns(tine_phase_);
+            x = sin_turns(wrap(phase_ + 0.16f * index_ * mod)) + tine_ * tine;
+            if (kind_ == 2) x = soft_clip(x * 2.2f) * 0.8f;   // the clavinet, driven
+        }
         phase_ = wrap(phase_ + dt_);
         mod_phase_ = wrap(mod_phase_ + ratio_ * dt_);
         tine_phase_ = wrap(tine_phase_ + tine_ratio_ * dt_);
@@ -136,6 +175,7 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         if (amp_ < 1e-4f && !attack_) { amp_ = 0.0f; return; }
     }
 }
+
 
 // ---- winds ----
 

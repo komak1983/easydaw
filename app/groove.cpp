@@ -454,6 +454,7 @@ bool upgrade(const SongV12 &old, Song &song) {
     song.volume = old.volume;
     song.echo_time = old.echo_time;
     for (int t = 0; t < kTrackCount; t++) song.instruments[t] = old.instruments[t];
+    song.instruments[kPiano] = uint8_t(kPianoBefore14[old.instruments[kPiano] < 4 ? old.instruments[kPiano] : 0]);
     song.mutes = old.mutes;
     move_envers(song);
     return true;
@@ -485,6 +486,7 @@ bool upgrade(const SongV13 &old, Song &song) {
     song.volume = old.volume;
     song.echo_time = old.echo_time;
     for (int t = 0; t < kTrackCount; t++) song.instruments[t] = old.instruments[t];
+    song.instruments[kPiano] = uint8_t(kPianoBefore14[old.instruments[kPiano] < 4 ? old.instruments[kPiano] : 0]);
     song.mutes = old.mutes;
     return true;
 }
@@ -731,6 +733,14 @@ void Groove::start(int track, int row, float velocity, int step) {
     } else if (is_voice(track)) {
         start_voice(track, row, velocity, step);
     } else if (track == kPad || track == kPiano) {
+        // The guard: with the processor near full, fewer notes at once (a chord keeps its first ones).
+        if (lean_ > 0) {
+            int sounding = 0;
+            for (int r = 0; r < kRows; r++)
+                if (r != row && (winds_[track - kPad][r].active() || (track == kPad ? pads_[r].active() : pianos_[r].active())))
+                    sounding++;
+            if (sounding >= (lean_ == 1 ? 4 : 2)) return;
+        }
         const float hz = note_hz(note(track, row) + value(track, row, kPitch, step));
         const float a = enaga::dsp::exp2(float(sound_[track][0] - 5) * 0.6f), b = enaga::dsp::exp2(float(sound_[track][1] - 5) * 0.5f);
         const int32_t gate = step == -1 ? -1 : gate_frames(track, step);   // a pad held: until it's let go
@@ -767,7 +777,8 @@ void Groove::start_voice(int track, int row, float velocity, int step) {
     float from = 0.0f, to = float(length - 1);
     int semitones = value(track, row, kPitch, step);
     const float fx1 = float(value(track, row, kFx1, step)) * 0.1f, fx2 = float(value(track, row, kFx2, step)) * 0.1f;
-    const bool reverse = value(track, row, kReverse, step) > 0;                 // ENVERS
+    bool reverse = value(track, row, kReverse, step) > 0;                       // ENVERS
+    bool reverse_loop = reverse;
     int8_t mine[kSoundSettings];
     for (int k = 0; k < kSoundSettings; k++) mine[k] = sound_[track][k];
     VoiceShape shape;
@@ -811,36 +822,72 @@ void Groove::start_voice(int track, int row, float velocity, int step) {
             shape.gate = step < 0 ? -1 : int32_t(float(value(track, row, kLength, step)) * step_frames(track, 0));
     }
     if (mode == kLoop) {
-        to = from + (to - from) * float(mine[1] < 1 ? 1 : mine[1]) * 0.1f; // LONGUEUR
-        // BEGAIE: the loop's length halved, up to five times (1/32), from where it starts.
-        const int cut = int(fx2 * 10.0f + 0.5f + 1.0f) / 2;
-        to = from + (to - from) / float(1 << cut);
-        if (to - from < 480.0f) to = from + 480.0f;
+        LoopSettings l;
+        loop_settings(row, step, length, &l);
+        from = l.from;
+        to = l.to;
+        reverse_loop = l.reverse;
         shape.loop = true;
-        shape.soft = float(mine[2]) * 0.1f;                                 // DOUCEUR
-        shape.seam = 0.003f + 0.02f * float(mine[3]);                       // FONDU: 3 to 200 ms
-        const int duree = value(track, row, kLength, step);
-        shape.gate = step < 0 ? -1
-                   : int32_t(float(duree >= kParamMax[kLength] ? length_[track][0] : duree) * step_frames(track, 0));
-        robot = fx1;                                                        // ROBOT
+        shape.soft = l.soft;
+        shape.seam = l.seam;
+        shape.gate = step < 0 ? -1 : int32_t(float(length_[track][0]) * step_frames(track, 0));   // to the next note
+        robot = l.robot;
         for (int v = 0; v < kVoicePolyphony; v++)           // this loop again: from its start
             if (loop_row_[v] == row) voices_[slot][v].release();
     } else if (shape.loop_at < 0.0f && grain <= 0.0f && !shape.loop) {
         const float keep = enaga::dsp::clamp(float(value(track, row, kLength, step)) * 0.2f, 0.0f, 1.0f);
         to = from + (to - from) * keep;
     }
-    // A free voice, or else the one playing longest.
+    // A free voice, or else the one playing longest: 4 at most (grains cost), the LOOPER's 8 loops 8.
     int pick = 0;
     SliceVoice *voices = voices_[slot];
-    for (int v = 0; v < kVoicePolyphony; v++) {
+    const int players = lean_ > 1 ? 2 : lean_ > 0 ? (mode == kLoop ? 4 : 2) : mode == kLoop ? kVoicePolyphony : 4;
+    for (int v = 0; v < players; v++) {
         if (!voices[v].active()) { pick = v; break; }
         if (voices[v].age() > voices[pick].age()) pick = v;
     }
     voices[pick].start(data, length_of, from, to, enaga::dsp::semitones(float(semitones)),
-                       velocity, float(value(track, row, kFilter, step)) * 0.01f, grain, cloud, reverse, robot, shape);
+                       velocity, float(value(track, row, kFilter, step)) * 0.01f, grain, cloud,
+                       mode == kLoop ? reverse_loop : reverse, robot, shape);
     voice_row_[slot] = row;
     voice_of_row_[slot][row] = int8_t(pick);
     if (mode == kLoop) loop_row_[pick] = int8_t(row);
+}
+
+// LOOPER: a loop's settings as they are now (the knobs, its step's movements): read when it starts and again each
+// block while it goes round, so turning a knob is heard at once. TAILLE (knob C): how much of the loop goes round,
+// with LONGUEUR; BEGAIE (FUNC + D) halves that up to five times.
+void Groove::loop_settings(int row, int step, uint32_t length, LoopSettings *l) const {
+    const int t = kVoice3;
+    const float whole = float(length - 1);
+    l->from = whole * float(sound_[t][0]) * 0.09f;                      // DEBUT
+    float span = (whole - l->from) * float(sound_[t][1] < 1 ? 1 : sound_[t][1]) * 0.1f;   // LONGUEUR
+    span *= float(value(t, row, kLength, step)) / float(kParamMax[kLength]);              // TAILLE
+    const int cut = int(float(value(t, row, kFx2, step)) + 1.5f) / 2;                     // BEGAIE
+    span /= float(1 << cut);
+    if (span < 480.0f) span = 480.0f;
+    l->to = l->from + span;
+    if (l->to > whole) l->to = whole;
+    l->ratio = enaga::dsp::semitones(float(value(t, row, kPitch, step)));
+    l->filter = float(value(t, row, kFilter, step)) * 0.01f;
+    l->robot = float(value(t, row, kFx1, step)) * 0.1f;                  // ROBOT
+    l->reverse = value(t, row, kReverse, step) > 0;                      // ENVERS
+    l->soft = float(sound_[t][2]) * 0.1f;                                // DOUCEUR
+    l->seam = 0.003f + 0.02f * float(sound_[t][3]);                      // FONDU: 3 to 200 ms
+}
+
+void Groove::update_loops() {
+    const int slot = voice_slot(kVoice3);
+    for (int v = 0; v < kVoicePolyphony; v++) {
+        SliceVoice &voice = voices_[slot][v];
+        const int row = loop_row_[v];
+        if (!voice.going() || row < 0 || row >= kRows) continue;
+        const uint32_t length = loop_length_[row];
+        if (length < 2) continue;
+        LoopSettings l;
+        loop_settings(row, played_step_[kVoice3][0], length, &l);
+        voice.retune(l.from, l.to, l.ratio, l.filter, l.robot, l.reverse, l.soft, l.seam);
+    }
 }
 
 // LOOPER, a pad: its loop stops if it is going round, else starts (until the pad again).
@@ -942,6 +989,7 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
             verb_r_[from + i] += mono[i] * r * verb;
         }
     }
+    update_loops();
     for (int v = 0; v < kVoiceTracks; v++) mix_voice(kVoiceTrack[v], left, right, from, n);
     mix_keys(left, right, from, n);
     if (bass_.active()) {
@@ -1016,7 +1064,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             const uint32_t asked = requests_[t][r];
             if (asked == heard_[t][r]) continue;
             heard_[t][r] = asked;
-            const float velocity = 0.35f + 0.65f * float(request_velocity_[t][r]) * (1.0f / 127.0f);
+            const float velocity = pad_level(request_velocity_[t][r]);
             if ((t == kPad || t == kPiano) && value(t, 0, kFx2, -1) > 0) {   // ARPEGE on a pad too
                 bool rows[kRows] = {};
                 rows[r] = true;
@@ -1135,7 +1183,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
         echo_fx_.set(enaga::dsp::clamp(0.25f * float(echo_time_) * beat, 0.05f, 0.95f), 0.45f + 0.4f * dub, 0.55f, true);
         echo_fx_.process(send_l_, send_r_, left, right, int(frames), 1.0f);
         reverb_fx_.process(verb_l_, verb_r_, left, right, int(frames), 0.6f);
-        blur_fx_.process(blur_l_, blur_r_, left, right, frames);
+        if (lean_ < 2) blur_fx_.process(blur_l_, blur_r_, left, right, frames);
     }
     // The global effects, then the volume.
     master_fx_.process(left, right, frames, master_value(kMasterFilter), master_value(kMasterCrush),

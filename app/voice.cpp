@@ -49,6 +49,8 @@ void SliceVoice::start(const float *data, const volatile uint32_t *length, float
     held_ = 0.0f;
     ratio_ = ratio;
     velocity_ = velocity;
+    filter_ = filter;
+    soft_set_ = soft;
     if (filter >= 0.999f) {
         lp_g_ = 0.0f;
     } else {
@@ -265,6 +267,37 @@ void SliceVoice::render_add(float *out, uint32_t frames) {
     age_ += frames;
 }
 
+void SliceVoice::retune(float from, float to, float ratio, float filter, float robot, bool reverse, float soft,
+                        float seam) {
+    if (!looping_) return;
+    start_ = from;
+    end_ = to;
+    ratio_ = ratio;
+    reverse_ = reverse;
+    seam_ = enaga::dsp::clamp(seam, 0.001f, 0.5f) * kRate;
+    if (filter != filter_) {
+        filter_ = filter;
+        if (filter >= 0.999f) {
+            lp_g_ = 0.0f;
+        } else {
+            const float hz = 150.0f * enaga::dsp::exp2(7.0f * enaga::dsp::clamp(filter, 0.0f, 1.0f));
+            lp_g_ = 1.0f - enaga::dsp::exp(-2.0f * enaga::dsp::pi * hz / kRate);
+        }
+    }
+    soft = enaga::dsp::clamp(soft, 0.0f, 1.0f);
+    if (soft != soft_set_) {
+        soft_set_ = soft;
+        soft_g_ = soft <= 0.0f ? 0.0f
+                : 1.0f - enaga::dsp::exp(-2.0f * enaga::dsp::pi * (16000.0f * enaga::dsp::exp2(-3.0f * soft)) / kRate);
+    }
+    robot = enaga::dsp::clamp(robot, 0.0f, 1.0f);
+    if (robot != robot_) {
+        robot_ = robot;
+        hold_ = 1 + int(robot_ * 6.0f);
+        ring_step_ = (30.0f + 120.0f * robot_) / kRate;
+    }
+}
+
 // LOOPER: round and round from start_ to end_ (backwards when reversed) until let go, then a 30 ms fade.
 void SliceVoice::render_loop(float *out, uint32_t frames) {
     const float top = float(*length_) - 2.0f, lo = start_, hi = end_ < top ? end_ : top, span = hi - lo;
@@ -279,6 +312,7 @@ void SliceVoice::render_loop(float *out, uint32_t frames) {
             while (position_ < lo) position_ += span;
             if (position_ > hi) position_ = hi;
         } else {
+            if (position_ < lo) position_ = lo;   // DEBUT moved past it
             while (position_ >= hi) position_ -= span;
         }
         float s = read(position_);

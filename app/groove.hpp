@@ -72,6 +72,12 @@ constexpr int kParamStart[kTrackCount][kParamCount] = {
     {0, 8, 55, 8, 2, 5, 0, 0, 0}, {0, 2, 70, 9, 2, 3, 0, 0, 0},     // pad (length in steps), piano
     {0, 5, 100, 10, 0, 0, 0, 0, 0}, {0, 10, 100, 10, 0, 0, 0, 0, 0}};  // voices 2 and 3 (LOOPER: to the next note)
 constexpr int kNoMovement = -128;
+// How loud a pad hit sounds, from its velocity (1 to 127): a wide curve, so a soft touch is really soft (6 %) and
+// a hard one full; FORCE 10 on its step is the same as a hit at 127.
+inline float pad_level(int velocity) {
+    const float x = float(velocity < 0 ? 0 : velocity > 127 ? 127 : velocity) * (1.0f / 127.0f);
+    return 0.06f + 0.94f * x * __builtin_sqrtf(x);
+}
 
 // The bass and the voice have one set of settings each, kept on row 0; each drum has its own.
 constexpr int settings_row(int track, int row) { return track == kDrums ? row : 0; }
@@ -117,7 +123,9 @@ enum DrumKit : int { kKitElectro, kKitTechno, kKitBip, kKitKitchen, kKitPercussi
 enum BassModel : int { kBassSynth, kBassAcid, kBassSoft, kBassPluck, kBassModelCount };
 // The piano track (TRK 3): what is struck, a short attack; the pad track (TRK 4): what is held, a long one.
 enum PadModel : int { kPadPad, kPadStrings, kPadOrgan, kPadChoir, kPadFlute, kPadClarinet, kPadOboe, kPadSax, kPadModelCount };
-enum PianoModel : int { kPianoRhodes, kPianoBells, kPianoMarimba, kPianoKalimba, kPianoModelCount };
+enum PianoModel : int { kPianoAcoustic, kPianoRhodes, kPianoClavinet, kPianoBells, kPianoMarimba, kPianoKalimba, kPianoModelCount };
+// Before version 14 the piano's were RHODES, CLOCHES, MARIMBA, KALIMBA: where they are now.
+constexpr int kPianoBefore14[4] = {kPianoRhodes, kPianoBells, kPianoMarimba, kPianoKalimba};
 constexpr int kInstrumentCount[kTrackCount] = {kKitCount, kBassModelCount, 1, kPadModelCount, kPianoModelCount, 1, 1};
 constexpr int kVolumeStart = 8, kEchoTimeStart = 3;   // volume 0-10; echo 1-12 sixteenths (3: a dotted eighth)
 
@@ -445,6 +453,10 @@ public:
     void clear_pan_movements(int t) { for (int s = 0; s < kMaxSteps; s++) pan_movement_[t][s] = int8_t(kNoMovement); }
     int track_volume_now(int t) const;
     int track_pan_now(int t) const;
+    // The processor's guard (main context, from Enaga's audio load): 0 all, 1 fewer notes and voices at once,
+    // 2 fewer still and no FLOU. So the sound thins out instead of the app stopping.
+    void set_lean(int level) { lean_ = uint8_t(level); }
+    int lean() const { return lean_; }
     void stop_loop(int row) { loop_stops_[row] = loop_stops_[row] + 1; }   // a LOOPER loop going round: it ends
     // Live recording put a hit on `step` just before it plays: the sequencer leaves that one out, since the pad
     // already played it. Applies to the next step the sequencer plays only.
@@ -475,6 +487,12 @@ private:
     void mix(float *left, float *right, uint32_t from, uint32_t to);
     void render_bass(float *mono, uint32_t n);
     void start_voice(int track, int row, float velocity, int step);
+    struct LoopSettings {
+        float from, to, ratio, filter, robot, soft, seam;
+        bool reverse;
+    };
+    void loop_settings(int row, int step, uint32_t length, LoopSettings *l) const;
+    void update_loops();
     bool loop_playing(int row) const;
     void track_gains(int t, float *left, float *right) const;
     void mix_voice(int track, float *left, float *right, uint32_t from, uint32_t n);
@@ -495,6 +513,7 @@ private:
     volatile uint8_t request_velocity_[kTrackCount][kRows] = {};
     volatile uint32_t releases_[kTrackCount][kRows] = {};
     volatile uint32_t loop_stops_[kRows] = {};
+    volatile uint8_t lean_ = 0;
     volatile int8_t track_volume_[kTrackCount] = {}, track_pan_[kTrackCount] = {};   // set in the constructor
     volatile int8_t volume_movement_[kTrackCount][kMaxSteps] = {}, pan_movement_[kTrackCount][kMaxSteps] = {};
     uint32_t loop_stops_heard_[kRows] = {};          // (audio context)

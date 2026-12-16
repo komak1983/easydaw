@@ -66,7 +66,7 @@ const char *const kKitNames[kKitCount] = {"BATTERIE", "TECHNO", "BIP", "CUISINE"
 static_assert(kKitCount == kDrumKits, "a recipe per kit");
 const char *const kBassNames[kBassModelCount] = {"BASSE", "ACIDE", "DOUCE", "CONTRE"};
 const char *const kPadNames[kPadModelCount] = {"NAPPE", "CORDES", "ORGUE", "CHOEUR", "FLUTE", "CLARINET", "HAUTBOIS", "SAXO"};
-const char *const kPianoNames[kPianoModelCount] = {"PIANO", "CLOCHES", "MARIMBA", "KALIMBA"};
+const char *const kPianoNames[kPianoModelCount] = {"PIANO", "RHODES", "CLAVINET", "CLOCHES", "MARIMBA", "KALIMBA"};
 // Each track's own effects (FUNC + C / D: kFx1, kFx2).
 const char *const kFxNames[kTrackCount][2] = {
     {"CRUNCH", "ROULE"}, {"GRAS", "WAH"}, {"BEGAIE", "ROBOT"}, {"VAGUE", "ARPEGE"}, {"TREMOLO", "ARPEGE"},
@@ -1205,7 +1205,7 @@ public:
             break;
         case 2:                                // C: the length; with FUNC, the track's first effect
             if (func_) fx(kFx1, delta);
-            else turn(kLength, delta, "DUREE", false);
+            else turn(kLength, delta, track_ == kVoice3 ? "TAILLE" : "DUREE", false);
             break;
         case 3:                                // D: the filter; with FUNC, the track's second effect
             if (func_) fx(kFx2, delta);
@@ -1235,6 +1235,13 @@ public:
         }
         keep_recording_touches();
         if (preview_.active && int32_t(ms - preview_.until) >= 0) end_preview();
+        // The processor's guard: near full, fewer notes at once, so the audio never starves the rest (which
+        // would stop the app); back to all once there is room again.
+        const uint32_t load = enaga::audio_load_average();
+        const int lean = groove_.lean();
+        if (load > 900 && lean < 2) groove_.set_lean(2);
+        else if (load > 750 && lean < 1) groove_.set_lean(1);
+        else if (load < 550 && lean > 0) groove_.set_lean(lean - 1);
         if (ms - kept_at_ > kKeepMs) {         // now and then, the music onto the card if it changed
             kept_at_ = ms;
             keep_song();
@@ -1793,7 +1800,7 @@ private:
 
     // How hard a pad was hit while recording: FORCE 1 (softly) to 10 (hard) on its step, as a knob movement.
     void record_force(int track, int row, int step, int velocity) {
-        int v = 1 + (velocity * 9 + 63) / 127;
+        int v = int(pad_level(velocity) * 10.0f + 0.5f);
         v = v < 1 ? 1 : v > 10 ? 10 : v;
         groove_.record_movement(track, row, kVelocity, step, v);
         last_turned_[track][settings_row(track, row)][kVelocity] = v;

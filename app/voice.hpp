@@ -38,6 +38,8 @@ public:
                float filter, float grain = 0.0f, float cloud = 0.0f, bool reverse = false, float robot = 0.0f,
                const VoiceShape &shape = VoiceShape());
     void render_add(float *out, uint32_t frames);
+    // LOOPER: its settings changed while it goes round (heard at once, the filter and pitch glide a little).
+    void retune(float from, float to, float ratio, float filter, float robot, bool reverse, float soft, float seam);
     void release() { if (gate_ != 0) gate_ = 0, released_ = true; }   // a held note let go (BOUCLE)
     bool active() const { return active_; }
     bool going() const { return active_ && !released_; }   // sounding and not let go
@@ -48,6 +50,7 @@ private:
     const volatile uint32_t *length_ = nullptr;
     float position_ = 0.0f, end_ = 0.0f, ratio_ = 1.0f, velocity_ = 1.0f;
     float lp_g_ = 0.0f, lp1_ = 0.0f, lp2_ = 0.0f;
+    float filter_ = 2.0f, soft_set_ = -1.0f;   // as set last (retune works them out again only when they change)
     bool active_ = false, reverse_ = false;
     uint32_t age_ = 0;
     float start_ = 0.0f;                       // reversed: where it ends

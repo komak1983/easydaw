@@ -34,7 +34,8 @@ private:
 class PianoVoice {
 public:
     // filter: 0 dark to 1 bright. length (0.2 short to 2 long) scales how long it rings; bright: times the bark.
-    // model: 0 the Rhodes, 1 a music box (CLOCHES), 2 a MARIMBA (wood, short), 3 a KALIMBA (a thumb piano's tine).
+    // model: 0 an acoustic PIANO, 1 the RHODES, 2 a CLAVINET (driven), 3 a music box (CLOCHES), 4 a MARIMBA (wood,
+    // short), 5 a KALIMBA (a thumb piano's tine).
     void start(float hz, float velocity, int32_t gate, float filter, float length, float bright = 1.0f,
                int model = 0);
     void note_off();
@@ -50,6 +51,12 @@ private:
     float lp_coef_ = 1.0f, lp_ = 0.0f;
     float ratio_ = 1.0f, tine_ratio_ = 14.0f;
     float index_s_ = 0.35f, index_floor_ = 0.25f, tine_s_ = 0.025f;   // how the bark and the tine fade
+    int kind_ = 0;                                     // 0 FM, 1 an acoustic piano's partials, 2 FM driven
+    static constexpr int kPartials = 5;
+    float partial_dt_[kPartials] = {}, partial_amp_[kPartials] = {}, partial_keep_[kPartials] = {};
+    float partial_phase_[kPartials] = {}, partial_phase2_[kPartials] = {};
+    float hammer_ = 0.0f, hammer_lp_ = 0.0f;
+    uint32_t seed_ = 0x1234567u;
 };
 
 // The sustained instruments, made by synthesis, that the pad and piano tracks can choose (OK) besides their own:

@@ -785,6 +785,23 @@ int main() {
         t.near("near the slice's pitch", frequency(slice(g, 4800, 14400)), 330.0, 25.0);
     }
 
+    // The metronome: the song empty, a soft tick on each beat; none once there is a note.
+    {
+        enaga::clock::stop();
+        Groove g;
+        g.init();
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        t.check("an empty song is empty", g.empty());
+        g.set_metronome(true);
+        run_clock(120.0f, 0);
+        const Buffer ticks = channel(run(g, 1.0), 0);
+        t.above("the metronome ticks", rms(ticks), 0.002);
+        t.below("softly", rms(ticks), 0.03);
+        g.set_step(kDrums, kKick, 0, true);
+        t.check("a note: not empty", !g.empty());
+        enaga::clock::stop();
+    }
+
     // The tracks' effects: ROULE plays a drum again within its step; ARPEGE spreads a chord; CRUNCH and GRAS
     // change the sound.
     {

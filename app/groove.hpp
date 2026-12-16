@@ -431,6 +431,9 @@ public:
     // The track's octave (OCTAVE buttons, beside the TRK pads): -2 to 2, its notes 12 semitones each, on the pads
     // and the steps alike.
     int octave(int track) const { return octave_[track]; }
+    // No note on any track: while it plays, a soft tick on each beat (set by the app; it stops with the first note).
+    bool empty() const;
+    void set_metronome(bool on) { metronome_ = on; }
     void set_octave(int track, int o) { octave_[track] = int8_t(o < -kOctaveMax ? -kOctaveMax : o > kOctaveMax ? kOctaveMax : o); }
     // A track muted (FX + TRK): its steps and pads play nothing.
     bool muted(int track) const { return muted_[track]; }
@@ -584,6 +587,11 @@ private:
     WindVoice winds_[2][kRows];                      // the pad's and the piano's, when they play a wind
     volatile uint8_t instrument_[kTrackCount] = {};
     volatile int8_t octave_[kTrackCount] = {};
+    volatile bool metronome_ = false;
+    static constexpr int32_t kClickFrames = 720;   // 15 ms
+    int32_t click_left_ = 0;
+    uint32_t click_from_ = 0;
+    float click_phase_ = 0.0f, click_step_ = 0.0f;
     int pitch(int track, int row, int step) const { return value(track, row, kPitch, step) + 12 * octave_[track]; }
     volatile bool muted_[kTrackCount] = {};
     SliceVoice voices_[kVoiceTracks][kVoicePolyphony];

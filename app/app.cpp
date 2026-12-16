@@ -279,7 +279,7 @@ class EasyDaw : public enaga::App {
 public:
     bool init() override {
         if (!groove_.init() || !recorder_.init()) return false;
-        file_ = new uint8_t[sound_file_bytes()];
+        file_ = new uint8_t[sound_file_bytes() + 16];   // (+ a little: a copy reads one byte more, to see a file too big)
         history_ = new Song[kUndo];
         const int last = load_last_slot();
         if (last < 0) save_last_slot(0);               // the first time: the starting beat, then never again
@@ -811,7 +811,10 @@ public:
         case ENAGA_KEY_RIGHT: case ENAGA_KEY_SELECT_RIGHT: song_cursor_ = (song_cursor_ + 1) % kSlots; break;
         case ENAGA_KEY_UP: song_cursor_ = (song_cursor_ + kSlots - 8) % kSlots; break;
         case ENAGA_KEY_DOWN: song_cursor_ = (song_cursor_ + 8) % kSlots; break;
-        case ENAGA_KEY_OK: choose_slot(song_cursor_); break;
+        case ENAGA_KEY_OK:
+            if (func_) ask_copy(song_cursor_);  // FUNC + OK: this song copied there
+            else choose_slot(song_cursor_);
+            break;
         case ENAGA_KEY_CLR:
             if (last_clear_ && now_ + 1 - last_clear_ < kDoubleMs) {
                 delete_slot(song_cursor_);
@@ -822,6 +825,38 @@ public:
             }
             break;
         default: break;
+        }
+    }
+    // FUNC + OK on another song: this one copied there, with its sounds; onto a song already there, a second time
+    // to be sure. The files go one per update (each one quick), the screen showing how far.
+    void ask_copy(int to) {
+        if (to == slot() || copy_left_ > 0) return;
+        if (has_song_[to] && !(copy_asked_ == to + 1 && now_ - copy_asked_at_ < 2000)) {
+            copy_asked_ = to + 1;
+            copy_asked_at_ = now_;
+            show_text("ENCORE: ECRASER");
+            return;
+        }
+        copy_asked_ = 0;
+        keep_song();
+        copy_to_ = to;
+        copy_left_ = kCopyFiles;
+    }
+    static const char *copy_file(int i) {
+        if (i == 0) return kSongFile;
+        if (i <= 3) return kVoiceFile[i - 1];
+        if (i <= 3 + kRows) return kLoopFile[i - 4];
+        return sound_file_name(i - 4 - kRows);
+    }
+    void copy_some() {
+        if (copy_left_ <= 0) return;
+        const int i = kCopyFiles - copy_left_;
+        copy_slot_file(slot(), copy_to_, copy_file(i), file_, sound_file_bytes() + 1);
+        if (--copy_left_ == 0) {
+            has_song_[copy_to_] = true;
+            show_value("COPIE EN", copy_to_ + 1, false);
+        } else {
+            show_value("COPIE", i + 1, false);
         }
     }
     void delete_slot(int which) {
@@ -1233,6 +1268,8 @@ public:
 
     void update(uint32_t ms) override {
         now_ = ms;
+        groove_.set_metronome(enaga::clock::running() && groove_.empty());
+        copy_some();   // a tick to play along, the song empty
         for (int t = 0; t < kTrackCount; t++)
             for (int r = 0; r < kRows; r++) {
                 const uint32_t f = groove_.fired(t, r);
@@ -1641,8 +1678,9 @@ private:
         if (now_ < show_until_) {             // what was just done, or asked
             canvas.text(4, 110, shown_, 15);
         } else {
-            canvas.text(4, 106, "OK: OUVRIR", 9);
-            canvas.text(4, 116, "CLR X2: EFFACER", 9);
+            canvas.text(4, 100, "OK: OUVRIR", 9);
+            canvas.text(4, 109, "FUNC+OK: COPIER ICI", 9);
+            canvas.text(4, 118, "CLR X2: EFFACER", 9);
         }
     }
 
@@ -1947,6 +1985,9 @@ private:
     uint32_t kept_at_ = 0;
     Recorder recorder_;
     uint8_t *file_ = nullptr;                  // room for a sound's file, to save and load
+    static constexpr int kCopyFiles = 1 + 3 + kRows + kRows;   // the music, the voices, the loops, the drums' sounds
+    int copy_to_ = 0, copy_left_ = 0, copy_asked_ = 0;
+    uint32_t copy_asked_at_ = 0;
     Mode mode_ = kPlaying;
     bool restore_ = false, mic_inside_ = false;
     int sample_row_ = 0;

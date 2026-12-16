@@ -1163,6 +1163,12 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
         const bool sixteenth = steps_.steps(&ticks[k], 1, &due, 1) == 1;
         const uint64_t tick = ticks[k].tick;
         if (tick % (uint64_t(enaga::clock::sixteenth) * 4) == 0) {   // a beat: the LOOPER's loops waiting for it
+            if (metronome_ && click_left_ <= 0) {        // the song empty: a soft tick (higher on the bar)
+                click_from_ = ticks[k].frame < frames ? ticks[k].frame : frames - 1;
+                click_left_ = kClickFrames;
+                click_phase_ = 0.0f;
+                click_step_ = (tick % kBarTicks == 0 ? 2000.0f : 1400.0f) / float(ENAGA_SAMPLE_RATE);
+            }
             bool mixed_here = false;
             for (int r = 0; r < kRows; r++) {
                 if (loop_waiting_[r] <= 0.0f) continue;
@@ -1225,6 +1231,23 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             left[i] *= gain;
             right[i] *= gain;
         }
+    for (uint32_t i = click_from_; i < frames && click_left_ > 0; i++, click_left_--) {   // the metronome's tick
+        const float env = float(click_left_) * (1.0f / float(kClickFrames));
+        const float x = 0.06f * env * env * enaga::dsp::sin_turns(click_phase_);
+        click_phase_ += click_step_;
+        if (click_phase_ >= 1.0f) click_phase_ -= 1.0f;
+        left[i] += x;
+        right[i] += x;
+    }
+    click_from_ = 0;
+}
+
+bool Groove::empty() const {
+    for (int t = 0; t < kTrackCount; t++)
+        for (int r = 0; r < kRows; r++)
+            for (int b = 0; b < kBars; b++)
+                if (rows_[t][r][b]) return false;
+    return true;
 }
 
 // The pad and the piano: each its rows' voices, a little apart in the stereo field.

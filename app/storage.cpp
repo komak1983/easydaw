@@ -68,6 +68,30 @@ void forget_slot(int slot, const char *const *names, int count) {
     }
 }
 
+bool copy_slot_file(int from, int to, const char *name, uint8_t *scratch, uint32_t max) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(from, name, path, sizeof path);
+    const int32_t got = enaga::files::read_all(path, scratch, max);
+    slot_path(to, name, path, sizeof path);
+    if (got <= 0 || uint32_t(got) >= max) {            // none (or too big to be ours): none there either
+        enaga::files::remove(path);
+        return false;
+    }
+    enaga::files::make_folder(enaga::files::data_folder());
+    if (to > 0) {
+        char folder[ENAGA_FILE_PATH_MAX + 1];
+        slot_folder(to, folder, sizeof folder);
+        enaga::files::make_folder(folder);
+    }
+    return enaga::files::save(path, scratch, uint32_t(got)) >= 0;
+}
+
+const char *sound_file_name(int row) {
+    static char names[8][9];
+    for (int i = 0; i < 9; i++) names[row][i] = SoundName(row).text[i];
+    return names[row];
+}
+
 void save_last_slot(int slot) {
     char path[ENAGA_FILE_PATH_MAX + 1];
     slot_path(0, kLastSlotFile, path, sizeof path);

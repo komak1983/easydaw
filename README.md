@@ -173,10 +173,11 @@ musique gardée par une version plus ancienne d'EasyDAW est relue.
 | **F3** (le petit menu) | ouvre l'écran **MORCEAUX** : 16 cases, une par morceau. Une case pleine a un morceau gardé, la case encadrée est le morceau en cours. Les touches STEP s'allument pareil |
 | **STEP 1** à **16** (sur cet écran) | va au morceau choisi. Le morceau qu'on quitte est gardé avant. Une case vide donne un morceau vide, prêt à remplir |
 | **Flèches**, puis **OK** | le trait clignotant sous une case se déplace ; OK ouvre ce morceau |
+| **FUNC + OK** | **copie** le morceau en cours (sa musique et tous ses sons) dans la case sous le trait. Si elle a déjà un morceau, l'écran demande ENCORE : refaire FUNC + OK pour l'écraser. Pratique pour garder une version avant de la changer |
 | **CLR** deux fois vite | efface le morceau sous le trait (sa musique et ses sons). Si c'est celui en cours, il repart vide |
 | **F4** (la maison) | revient à l'écran de base, depuis n'importe où (morceaux, micro) |
 
-Chaque morceau a sa musique **et ses propres sons enregistrés** (batterie et voix). Le morceau 1 est celui des
+Chaque morceau a sa musique **et ses propres sons enregistrés** (batterie et voix). Tant qu'un morceau est complètement vide, PLAY fait entendre un **tic très léger** à chaque temps, pour jouer en rythme ; il s'arrête dès la première note. Le morceau 1 est celui des
 versions d'avant : rien n'est perdu. En rallumant, on retrouve le dernier morceau choisi.
 
 ### Les réglages (F7)

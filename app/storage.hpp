@@ -31,6 +31,10 @@ int slot();
 bool slot_has_song(int slot, const char *song_file);   // that song's music file is on the card
 // Deletes a song: its music file and its recorded sounds (each name, in its folder).
 void forget_slot(int slot, const char *const *names, int count);
+// Copies one file of a song into another song's folder (the copy's folder made if need be), using scratch (max
+// bytes): true if copied; false if the file isn't there (the copy's own then deleted) or won't fit.
+const char *sound_file_name(int row);   // a drum's recorded sound: SON1.WAV to SON8.WAV
+bool copy_slot_file(int from, int to, const char *name, uint8_t *scratch, uint32_t max);
 // The song chosen last, kept in the data folder itself (0 if none).
 void save_last_slot(int slot);
 int load_last_slot();   // -1 if none was ever kept (the first time on this card)

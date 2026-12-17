@@ -107,6 +107,11 @@ inline float pad_level(int velocity) {
 
 // The bass and the voice have one set of settings each, kept on row 0; each drum has its own.
 constexpr int settings_row(int track, int row) { return track == kDrums ? row : 0; }
+// TRK 2, 3 and 4 (the bass's, the pad's and the piano's slots) are free: each plays the bass, the pad or the piano
+// engine (its kind), with its own voices and settings. The others are always their own kind.
+constexpr int kMelodicCount = 3;
+constexpr int kMelodic[kMelodicCount] = {kBass, kPad, kPiano};
+constexpr int melodic_slot(int t) { return t == kBass ? 0 : t == kPad ? 1 : t == kPiano ? 2 : -1; }
 // The voices' pads share the track's settings but for these, each pad its own: VOLUME (kDrumGain), DEBUT, FIN (of
 // what it plays: SPLIT its slice, KEY the sound, LOOPER its loop), ENVERS, HAUTEUR (kDrumPan: semitones +-16, on
 // top of the track's). A setting's row: the drum's, the pad's for those, else row 0.
@@ -191,7 +196,9 @@ struct Song {
     int8_t track_eq[2][kTrackCount];               // GRAVE and AIGU (dB), 0 flat
     int8_t eq_movements[2][kTrackCount][kMaxSteps];
     uint8_t mute_set[kMaxSteps], mute_on[kMaxSteps];   // ON / OFF recorded on the song's steps: a bit per track
-    uint8_t spare[48];                             // zeros: room for what comes next without a new version
+    uint8_t kinds[kTrackCount];                    // each track's engine + 1 (0: its own, as before)
+    uint8_t drum_kits[kRows], drum_sounds[kRows];  // each drum pad's own kit and drum, + 1 (0: as the kit makes it)
+    uint8_t spare[48 - kTrackCount - 2 * kRows];   // zeros: room for what comes next without a new version
 };
 // Version 19: no DEBUT, FIN (kStart, kEnd) for the LOOPER's loops.
 struct SongV19 {
@@ -593,6 +600,18 @@ public:
     void set_volume(int v) { volume_ = uint8_t(v < 0 ? 0 : v > kVolumeMax ? kVolumeMax : v); }
     // A track's instrument (OK on that track goes to the next): a drum kit, a bass, a pad, a piano or a wind.
     int instrument(int track) const { return instrument_[track]; }
+    // The engine a track plays (kBass, kPad, kPiano on TRK 2-4; else the track itself). set_kind: another engine
+    // for a free track, its settings as that engine's start (its notes kept).
+    int kind(int track) const {
+        const int k = track >= 0 && track < kTrackCount ? int(kind_[track]) : 0;
+        return k >= 0 && k < kTrackCount ? k : 0;
+    }
+    void set_kind(int track, int kind);
+    // Each drum pad's own sound, chosen from all of them: its kit and its kind of drum (as made: the track's kit,
+    // the pad's own drum). set_instrument(kDrums, kit) gives the 8 pads that kit again.
+    int drum_kit(int row) const { return drum_kit_[row]; }
+    int drum_sound(int row) const { return drum_sound_[row]; }
+    void set_drum(int row, int kit, int sound);
     // The track's octave (OCTAVE buttons, beside the TRK pads): -2 to 2, its notes 12 semitones each, on the pads
     // and the steps alike.
     int octave(int track) const { return octave_[track]; }
@@ -708,7 +727,8 @@ private:
     void start(int track, int row, float velocity, int step);   // step: whose movements, or -1
     bool skipped(int track, int row, uint32_t index);
     void mix(float *left, float *right, uint32_t from, uint32_t to);
-    void render_bass(float *mono, uint32_t n);
+    void render_bass(int track, float *mono, uint32_t n);
+    void mix_bass(int track, float *left, float *right, uint32_t from, uint32_t n);
     void start_voice(int track, int row, float velocity, int step);
     struct LoopSettings {
         float from, to, ratio, filter, robot, soft, seam, level;
@@ -783,10 +803,11 @@ private:
     volatile int playhead_[kTrackCount][kRows] = {};   // set in the constructor
     // Audio context only:
     uint32_t heard_[kTrackCount][kRows] = {}, released_heard_[kTrackCount][kRows] = {}, skips_heard_[kTrackCount][kRows] = {};
-    int bass_row_ = -1;                               // the bass note sounding, or -1
-    bool bass_from_pad_ = false;                      // held by a pad: the steps leave it alone
-    int32_t bass_gate_left_ = -1;                     // frames until a step's bass note ends; -1: none counting
-    int bass_step_ = -1;                              // the step whose settings the bass plays with, or -1
+    // Each free track's bass (when it plays one), by melodic_slot():
+    int bass_row_[kMelodicCount] = {-1, -1, -1};      // the bass note sounding, or -1
+    bool bass_from_pad_[kMelodicCount] = {};          // held by a pad: the steps leave it alone
+    int32_t bass_gate_left_[kMelodicCount] = {-1, -1, -1};   // frames until a step's bass note ends; -1: none counting
+    int bass_step_[kMelodicCount] = {-1, -1, -1};     // the step whose settings the bass plays with, or -1
     DrumVoice drums_[kSoundCount];
     // ROULE: a drum's hit played again within its step; ARPEGE: a pad or piano chord's notes one after the other.
     struct Later {
@@ -796,15 +817,17 @@ private:
         float velocity;
     };
     Later rolls_[kSoundCount] = {};
-    Later arps_[2][kRows] = {};                      // the pad's, the piano's
+    Later arps_[kMelodicCount][kRows] = {};          // each free track's (a pad's, a piano's)
     float crush_held_[kSoundCount] = {};             // CRUNCH: the sample held, and for how long yet
     int crush_count_[kSoundCount] = {};
-    float tremolo_ = 0.0f;                           // the piano's TREMOLO, in turns
-    BassVoice bass_;
-    PadVoice pads_[kRows];
-    PianoVoice pianos_[kRows];
-    WindVoice winds_[2][kRows];                      // the pad's and the piano's, when they play a wind
+    float tremolo_[kMelodicCount] = {};              // each piano's TREMOLO, in turns
+    BassVoice bass_[kMelodicCount];                  // each free track's engines, by melodic_slot()
+    PadVoice pads_[kMelodicCount][kRows];
+    PianoVoice pianos_[kMelodicCount][kRows];
+    WindVoice winds_[kMelodicCount][kRows];          // a pad's winds (blown tubes)
     volatile uint8_t instrument_[kTrackCount] = {};
+    volatile uint8_t kind_[kTrackCount] = {kDrums, kBass, kVoice, kPad, kPiano, kVoice2, kVoice3};
+    uint8_t drum_kit_[kRows] = {}, drum_sound_[kRows] = {0, 1, 2, 3, 4, 5, 6, 7};
     volatile int8_t octave_[kTrackCount] = {};
     volatile bool metronome_ = false;
     static constexpr int32_t kClickFrames = 720;   // 15 ms

@@ -152,7 +152,15 @@ sur **LOOPER**, chaque pad a sa propre boucle.
 ### Les 8 réglages de chaque piste (F8, le crayon)
 
 **F8** (ou un pad TRK tenu) ouvre les réglages de la piste, en deux pages : **EFFETS** et **SON** (les deux boutons
-sous l'écran passent de l'une à l'autre). Sur EFFETS, ils s'appliquent à **toute la piste** : sur la batterie, à
+sous l'écran passent de l'une à l'autre). La batterie et les pistes **TRK 2, 3 et 4** ont une 3e page, **INSTRU** :
+- **TRK 2-4** : ◀ ▶ (ou ▲ ▼) choisissent le moteur **BASSE**, **PIANO** ou **NAPPE**, **OK** le garde. On peut donc avoir
+  deux ou trois basses, pianos ou nappes. Les notes restent ; les réglages reviennent comme au début. Les voix (TRK 5-7)
+  ne changent pas.
+- **Batterie** : son propre kit. On touche un pad de batterie, puis ◀ ▶ changent son kit et ▲ ▼ son son (il joue pour
+  l'écouter) : par exemple la grosse caisse de 808 avec la caisse claire de CUISINE. Sans pad choisi (TRK 1), ◀ ▶ changent
+  tout le kit d'un coup (les 8 pads reviennent à ce kit).
+
+Sur EFFETS, ils s'appliquent à **toute la piste** : sur la batterie, à
 tous ses sons ensemble (en bas : TOUTE LA BATTERIE). Pour régler **un seul son de batterie**, on **touche son pad**
 (pas besoin de le tenir) : son nom s'affiche en haut et les boutons ne règlent plus que lui ; **TRK 1** revient à
 toute la batterie (un 2e TRK 1 : GLOBAL). Les valeurs affichées suivent la musique : pendant la lecture, on

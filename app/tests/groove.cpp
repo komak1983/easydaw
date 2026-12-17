@@ -658,6 +658,41 @@ int main() {
                 h.param(kVoice3, 3, kStart) == 0 && h.param(kVoice3, 3, kEnd) == 32 && h.step(kVoice3, 3, 0));
     }
 
+    // The free tracks: TRK 4 (the pad's slot) as a bass, plays a bass note; two basses at once; kept in the song.
+    {
+        enaga::clock::stop();
+        Groove g;
+        g.init();
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        g.set_kind(kPad, kBass);
+        t.check("a free track takes another engine", g.kind(kPad) == kBass && g.kind(kBass) == kBass &&
+                g.param(kPad, 0, kLength) == kParamStart[kBass][kLength]);
+        g.hit(kPad, 5, 110);
+        const Buffer one = channel(run(g, 0.4), 0);
+        t.above("TRK 4 as a bass sounds", rms(slice(one, 2400, 9600)), 0.01);
+        const double f = pitch(slice(one, 4800, 12000));
+        t.near("at the bass's note (or its octave down)", f < 98 ? 2 * f : f, 130.8, 130.8 * 0.03);
+        g.hit(kBass, 0, 110);
+        const Buffer two = channel(run(g, 0.3), 0);
+        t.above("and the bass with it: both", rms(slice(two, 2400, 9600)), rms(slice(one, 2400, 9600)) * 1.05);
+        g.release(kPad, 5);
+        g.release(kBass, 0);
+        (void)run(g, 1.0);
+        t.below("both stop once let go", rms(channel(run(g, 0.2), 0)), 1e-4);
+        g.set_drum(0, kKitTechno, kSnare);              // pad 1: TECHNO's snare
+        static Song song;
+        g.save_to(song, 100);
+        Groove h;
+        h.init();
+        int tempo = 0;
+        t.check("the engines and own drums are kept in the song", h.load_from(song, &tempo) && h.kind(kPad) == kBass &&
+                h.kind(kPiano) == kPiano && h.drum_kit(0) == kKitTechno && h.drum_sound(0) == kSnare && h.drum_sound(1) == 1);
+        h.hit(kDrums, 0, 110);
+        t.above("pad 1 plays its own drum", rms(channel(run(h, 0.2), 0)), 0.005);
+        h.set_instrument(kDrums, kKitBip);
+        t.check("a whole kit chosen: the 8 pads its own again", h.drum_kit(0) == kKitBip && h.drum_sound(0) == 0);
+    }
+
     // Every setting records on the steps: an echo movement sends that step's hit to the echo, not the others.
     {
         enaga::clock::stop();
@@ -1229,6 +1264,29 @@ int main() {
         for (float x : all) ok = ok && x == x;
         t.check("everything at once: still sound, no NaN", ok);
         t.below("everything at once: never clips (the limiter)", peak(all), Limiter::kCeiling + 1e-4);
+        {   // the free tracks: all three as the heaviest engine (NAPPE, its strings and its sax), all at once
+            Groove h;
+            h.init();
+            for (int tr = 0; tr < kTrackCount; tr++)
+                for (int st = 0; st < kSteps; st++)
+                    for (int r = 0; r < kRows; r++) h.set_step(tr, r, st, true);
+            const auto a0 = std::chrono::steady_clock::now();
+            (void)run(h, 2.0);
+            const double usual = std::chrono::duration<double>(std::chrono::steady_clock::now() - a0).count();
+            h.set_kind(kBass, kPad);
+            h.set_kind(kPiano, kPad);
+            h.set_instrument(kBass, kPadStrings);
+            h.set_instrument(kPad, kPadSax);
+            h.set_instrument(kPiano, kPadStrings);
+            const auto b0 = std::chrono::steady_clock::now();
+            const Buffer three = run(h, 2.0);
+            const double heavy = std::chrono::duration<double>(std::chrono::steady_clock::now() - b0).count();
+            std::printf("  (3 NAPPE tracks: %.2fx the usual song's time)\n", heavy / usual);
+            bool fine = true;
+            for (float x : three) fine = fine && x == x;
+            t.check("three NAPPE tracks at once: no NaN", fine);
+            t.below("three NAPPE tracks at once: never clips", peak(three), Limiter::kCeiling + 1e-4);
+        }
         for (int p : {int(kMasterFilter), int(kMasterCrush), int(kMasterStutter), int(kMasterDub), int(kMasterComp),
                       int(kMasterLimit), int(kMasterLow), int(kMasterHigh)})
             for (int v : {kMasterMin[p], kMasterMax[p], 1, 4, 7}) {   // each global effect, all the way, and changing

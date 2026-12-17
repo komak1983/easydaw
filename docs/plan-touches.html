@@ -42,7 +42,7 @@ td:first-child{font-weight:600;white-space:nowrap}
 <body>
 <header class="band"><div class="wrap">
   <h1>EasyDAW sur la SmplTrek : chaque touche, d'un coup d'œil</h1>
-  <p>Le plan validé : appui court pour le plus courant, appui long pour le deuxième ; tout se fait avec deux doigts au plus (FUNC ne garde que quelques raccourcis cachés). Dans les menus, les réglages vont par blocs de 4, un par bouton : ▲ les 4 du haut, ▼ les 4 du bas ; les touches sous l'écran changent de page (◀ ▶ aussi dans F7 ; sur la page SON du crayon, les flèches choisissent l'instrument). <b>Pour revenir à l'écran de base, on rappuie sur la touche qui a ouvert le menu</b> (FX, crayon, menu, maison ; OK marche aussi sur TOUT LE MORCEAU). <b>Allumer ou charger un morceau ouvre TOUT LE MORCEAU</b> ; un TRK (ou OK) y entre dans la piste. La touche du menu ouvert est allumée. On / off et solo des pistes : seulement avec F7 tenu ; partout, un pointillé sous le nom de la piste dit qu'une autre est éteinte ou en solo. La couleur de chaque touche sur le dessin suit sa fonction principale.</p>
+  <p>Le plan validé : appui court pour le plus courant, appui long pour le deuxième ; tout se fait avec deux doigts au plus (FUNC ne garde que quelques raccourcis cachés). Dans les menus, les réglages vont par blocs de 4, un par bouton : ▲ les 4 du haut, ▼ les 4 du bas ; les touches sous l'écran changent de page (◀ ▶ aussi dans F7 ; sur la page SON du crayon, les flèches choisissent l'instrument). <b>Pour revenir à l'écran de base, on rappuie sur la touche qui a ouvert le menu</b> (FX, crayon, menu, maison ; OK marche aussi sur GLOBAL). <b>Allumer ou charger un morceau ouvre GLOBAL (F7)</b> ; un TRK (ou OK) y entre dans la piste. Tourner vite accélère (tempo : jusqu'à 10 BPM par cran). La touche du menu ouvert est allumée. On / off et solo des pistes : seulement avec F7 tenu ; partout, un pointillé sous le nom de la piste dit qu'une autre est éteinte ou en solo. La couleur de chaque touche sur le dessin suit sa fonction principale.</p>
   <div class="legend"><span><i class="dot d"></i>déjà sur la machine</span><span><i class="dot p"></i>prévu, en cours de codage</span><span><i class="dot f"></i>libre, pour une future fonction</span></div>
 </div></header>
 
@@ -65,7 +65,7 @@ td:first-child{font-weight:600;white-space:nowrap}
   <table class="stack"><thead><tr><th>Écran</th><th>A</th><th>B</th><th>C</th><th>D</th><th>FUNC + A-D (caché)</th></tr></thead><tbody id="knobs"></tbody></table>
   <p class="note">Tous les réglages de son vont de 0 (coupé) à 32 et s'enregistrent par pas avec REC. Tourner vite fait de grands pas. Appuyer sur un bouton le remet comme au début ; sur une voix, appuyer sur C fait ENVERS.</p>
   <h2>Ce qui reste à deux touches</h2>
-  <p class="note">Tenir une touche puis tourner un bouton règle ce qu'on tient : un pad TRK (cette piste), un pad de batterie sur l'écran de base (ce son), un STEP (ce pas). F7 tenu + TRK : on / off (tenu : solo). Pad tenu + CLR : efface ce son ; CLR tenu + pad du LOOPER : vide la boucle. Raccourcis FUNC qui n'ont pas encore d'équivalent à un doigt : annuler (FUNC + CLR), refaire (FUNC + OK), copier une mesure (FUNC + OK sur une mesure pas jouée), étirer une ligne (FUNC + ◀ ▶), copier un morceau (FUNC + OK sur MORCEAUX). Le swing est aussi dans F7 MORCEAU.</p>
+  <p class="note">Tenir une touche puis tourner un bouton règle ce qu'on tient : un pad TRK (cette piste), un pad de batterie sur l'écran de base (ce son), un STEP (ce pas). F7 tenu + TRK : on / off (tenu : solo). Pad tenu + CLR : efface ce son ; CLR tenu + pad du LOOPER : vide la boucle. Raccourcis FUNC qui n'ont pas encore d'équivalent à un doigt : annuler (FUNC + CLR), refaire (FUNC + OK), copier une mesure (FUNC + OK sur une mesure pas jouée), étirer une ligne (FUNC + ◀ ▶), copier un morceau (FUNC + OK sur MORCEAUX). Le swing est aussi sur GLOBAL, groupe C.</p>
 </main>
 
 <script>
@@ -74,14 +74,14 @@ td:first-child{font-weight:600;white-space:nowrap}
 const rows = [
   ["F1 FUNC", [["tenu : la page 2 des boutons et des touches (allumée)","d"],["tapé seul : montre ce que FUNC change ici","d"]], [], []],
   ["F2 REC", [["enregistrer notes et boutons tournés","d"]], [["enregistrer un son au micro","d"]], [["son au micro (comme avant)","d"]]],
-  ["F3 (menu)", [["AIDE de l'écran affiché","d"]], [["MORCEAUX : les 16 cases","d"]], [["libre","f"]]],
-  ["F4 (maison)", [["TOUT LE MORCEAU : les 7 pistes, instruments","d"]], [["SONS : les sons enregistrés","d"]], [["libre","f"]]],
+  ["F3 (menu)", [["AIDE de l'écran affiché","d"]], [["libre","f"]], [["libre","f"]]],
+  ["F4 (maison)", [["MORCEAUX : les 16 cases","d"]], [["libre","f"]], [["libre","f"]]],
   ["F5 PLAY", [["lecture (le LOOPER repart avec, sur le premier temps) ; allumé pendant la lecture, il bat les temps, plus fort (jaune) sur le 1er de la mesure","d"]], [["libre","f"]], [["libre","f"]]],
   ["F6 STOP", [["arrêt, boucles du LOOPER comprises (et fin de l'export WAV)","d"]], [["libre","f"]], [["libre","f"]]],
-  ["F7 (FX)", [["la maison (TOUT LE MORCEAU) : tous les réglages du morceau sur A-D","d"]], [["tenu : ON / OFF tant qu'on tient ; + TRK : on / off (en REC : enregistré), TRK tenu : solo","d"]], [["libre","f"]]],
-  ["F8 (crayon)", [["INSTRU (TRK 1-4) ; voix : carte des groupes A-D","d"]], [["libre","f"]], [["libre","f"]]],
+  ["F7 (FX)", [["GLOBAL : les 7 pistes, aucune choisie, A-D = le morceau entier ; TRK : effets de cette piste","d"]], [["tenu : ON / OFF tant qu'on tient ; + TRK : on / off (en REC : enregistré), TRK tenu : solo","d"]], [["libre","f"]]],
+  ["F8 (crayon)", [["INSTRU (TRK 1-4) ; voix : carte des groupes A-D","d"]], [["SONS : les sons enregistrés","d"]], [["libre","f"]]],
   ["2 touches sous l'écran", [["mesure 1 à 4 ; dans un menu : page","d"]], [["libre","f"]], [["libre","f"]]],
-  ["Flèches ◀ ▶", [["base : pas de la ligne choisie dans la mesure (1-16)","d"],["maison : instrument","d"],["F7 : page ; crayon INSTRU : famille","d"]], [], [["étirer la ligne (16 à 1 pas par mesure, 12 = triolets)","d"]]],
+  ["Flèches ◀ ▶", [["base : pas de la ligne choisie dans la mesure (1-16)","d"],["F7 : page ; crayon INSTRU : famille","d"]], [], [["étirer la ligne (16 à 1 pas par mesure, 12 = triolets)","d"]]],
   ["Flèches ▲ ▼", [["son choisi (ligne)","d"],["F7 : ▲ les 4 du haut, ▼ les 4 du bas ; crayon INSTRU : instrument","d"]], [], [["libre","f"]]],
   ["OK", [["écran de base : sur une mesure pas jouée, une mesure vide en plus ; sur la dernière, l'enlever","d"],["voix : enregistrer ; morceaux : ouvrir","d"]], [["libre","f"]], [["mesure pas jouée : la copie de celle d'avant ; sinon refaire ; morceaux : copier ici","d"]]],
   ["CLR", [["1 fois : la sélection (base : la ligne choisie à l'écran, sur la mesure affichée ; groupe A-D ouvert ou F7 : les automations des 4)","d"],["2 fois : toutes les automations (de la piste ; des 8 effets)","d"],["pad tenu + CLR : ce son ; + pad LOOPER : vide la boucle","d"]], [["tenu (0,8 s) : base : toute la piste à zéro (notes, automations, réglages) ; groupe ouvert : ses 4 comme au début ; F7 : les 8 effets","d"]], [["annuler","d"]]],
@@ -89,16 +89,16 @@ const rows = [
   ["STEP 1 à 16", [["poser / ôter une note (aussi dans le crayon) ; morceaux : choisir","d"]], [["tenu + bouton : réglage de ce pas seul (A sur l'écran de base : sa force) ; + CLR : l'effacer","d"]], [["libre","f"]]],
   ["Boutons noirs (octave)", [["octave des pads (les notes posées gardent la leur), ±2","d"]], [], [["libre","f"]]],
   ["Pads TRK 1 à 7", [["choisir la piste","d"],["dans F7 (GLOBAL) : réglages de cette piste ; même TRK : retour à GLOBAL","d"],["F7 tenu : on / off (s'enregistre en REC)","d"]], [["tenu + bouton : réglage de cette piste ; tenu puis lâché : ses réglages","d"],["F7 tenu : solo","d"]], [["ouvrir ses réglages","d"]]],
-  ["8 pads du bas", [["jouer (sensibles à la force)","d"],["batterie : tenu + A-D (base) : volume, pan, grave, aigu de ce son seul","d"],["crayon batterie : choisit ce son (son nom en haut) ; TRK 1 : toute la batterie","d"],["voix (SPLIT, KEY, LOOPER) : tenu = son dessiné + A VOLUME B DEBUT C FIN D HAUTEUR (appuyés : A envers, B C D comme au début) ; tenu + REC = enregistrer ; LOOPER, REC allumé : pad vide = enregistrer","d"]], [], []],
+  ["8 pads du bas", [["jouer (sensibles à la force)","d"],["batterie : tenu + A-D (base) : force, pan, grave, aigu de ce son seul","d"],["crayon batterie : choisit ce son (son nom en haut) ; TRK 1 : toute la batterie","d"],["voix (SPLIT, KEY, LOOPER) : tenu = son dessiné + A VOLUME B DEBUT C FIN D HAUTEUR (appuyés : A envers, B C D comme au début) ; tenu + REC = enregistrer ; LOOPER, REC allumé : pad vide = enregistrer","d"]], [], []],
   ["MORCEAUX + REC", [["exporter le morceau en WAV sur la carte","d"]], [], []],
 ];
 const knobs = [
-  ["Écran de base", ["VOLUME","PAN","GRAVE","AIGU"], "HAUTEUR, ECHO, DUREE, FILTRE", "d"],
+  ["Écran de base (VALUE : volume de la piste)", ["FORCE","PAN","GRAVE","AIGU"], "HAUTEUR, ECHO, DUREE, FILTRE", "d"],
   ["A-D appuyé : groupe, ouvert jusqu'à une autre touche (piste, par thème)", ["A COULEUR : FILTRE RADIO, le timbre","B ESPACE : ECHO REVERB, ce qui bouge ou se répète","C NOTE : HAUTEUR DUREE, rythme, force","D SALE : DISTO ECRASE, ce qui salit"], "", "d"],
-  ["Maison (F4 / F7) : direct COMPRESS LIMITEUR GRAVE AIGU, VALUE volume ; groupes", ["A COULEUR : FILTRE GAMME NOTE","B ESPACE : ECHO DUB BEGAIE ARPEGE","C NOTE : TEMPO DUREE SWING","D SALE : TRITURE"], "", "d"],
+  ["GLOBAL (F7) : direct COMPRESS SATURATION GRAVE AIGU, VALUE volume ; groupes (A-D tenu : comme au début)", ["A COULEUR : FILTRE GAMME NOTE VOYELLE","B ESPACE : TPS ECHO DUB BEGAIE ARPEGE","C NOTE : TEMPO DUREE SWING HAUTEUR","D SALE : TRITURE RADIO VINYLE ROBOT"], "", "d"],
   ["F8 page INSTRU (batterie, TRK 2-4)", ["TRK 2-4 : tous les instruments (OK)","batterie : kit et son de chaque pad","",""], "▲ ▼ un par un, ◀ ▶ famille", "d"],
 ];
-const free = ["FUNC + PLAY","STOP long","FUNC + STOP","PLAY long","FUNC + F3","FUNC + F4","FUNC + F7","F8 long","FUNC + F8","FUNC + ▲ ▼","FUNC + STEP","VALUE appuyé","OK long","FUNC + octave","Touches sous l'écran : appui long","Pads TRK 6-7 vides (pas de 8e piste)"];
+const free = ["F3 long","F4 long","FUNC + PLAY","STOP long","FUNC + STOP","PLAY long","FUNC + F3","FUNC + F4","FUNC + F7","FUNC + F8","FUNC + ▲ ▼","FUNC + STEP","VALUE appuyé","OK long","FUNC + octave","Touches sous l'écran : appui long","Pads TRK 6-7 vides (pas de 8e piste)"];
 const todo = ["Notes fantômes façon STRATA (option)"];
 
 const tag = ([t,s]) => `<span class="t ${s}">${t}</span>`;
@@ -119,15 +119,15 @@ const key = (x, yy, w, h, st, face, under, r=3) => {
   return `<rect x="${x-w/2}" y="${y(yy)-h/2}" width="${w}" height="${h}" rx="${r}" fill="${free?"#3a404a":C[st]}" ${free?'stroke="#9aa6b6" stroke-dasharray="2 1.5" stroke-width="0.8"':''}/>` +
     lab(x, y(yy)+1.8, face, 5.4, "#fff") + (under ? lab(x, y(yy)+h/2+5.5, under, 4.4, "#c9d3df") : "");
 };
-const fk = [[98,174,"F1","FUNC","d"],[135,174,"F2","REC","d"],[172,174,"F3","aide","d"],[209,174,"F4","morceau","d"],
-            [98,200,"F5","PLAY","d"],[135,200,"F6","STOP","d"],[172,200,"F7","FX · on/off","d"],[209,200,"F8","piste","d"]];
+const fk = [[98,174,"F1","FUNC","d"],[135,174,"F2","REC","d"],[172,174,"F3","aide","d"],[209,174,"F4","morceaux","d"],
+            [98,200,"F5","PLAY","d"],[135,200,"F6","STOP","d"],[172,200,"F7","global · on/off","d"],[209,200,"F8","instru · sons","d"]];
 for (const [x,yy,f,u,st] of fk) s += key(x, yy, 30, 12, st, f, u);
 s += key(132,153,22,7,"d","◀","") + key(166,153,22,7,"d","▶","") + lab(149, y(163), "mesure / page", 4.4, "#c9d3df");
 for (const [x,yy,f] of [[50,169,"▲"],[31,187,"◀"],[69,187,"▶"],[50,205,"▼"]]) s += key(x, yy, 16, 13, "d", f, "");
 s += lab(50, y(190), "piste ◀▶", 4.2, "#c9d3df") + lab(50, y(218), "son ▲▼", 4.2, "#c9d3df");
 s += `<circle cx="248" cy="${y(192)}" r="10" fill="${C.d}"/>` + lab(248, y(194), "CLR", 5.4, "#fff") + lab(248, y(208), "effacer", 4.4, "#c9d3df");
 s += `<circle cx="278" cy="${y(178)}" r="10" fill="${C.d}"/>` + lab(278, y(180), "OK", 5.4, "#fff") + lab(278, y(194), "valider", 4.4, "#c9d3df");
-for (const [n,x,yy,u] of [["A",214,98,"VOLUME"],["B",245,98,"PAN"],["C",214,137,"GRAVE"],["D",245,137,"AIGU"]]) {
+for (const [n,x,yy,u] of [["A",214,98,"FORCE"],["B",245,98,"PAN"],["C",214,137,"GRAVE"],["D",245,137,"AIGU"]]) {
   s += `<circle cx="${x}" cy="${y(yy)}" r="7" fill="${C.d}"/>` + lab(x, y(yy)+1.8, n, 5.6, "#fff") + lab(x, y(yy)+13, u, 4.6, "#bfeedd");
 }
 s += `<circle cx="286" cy="${y(139)}" r="8.5" fill="${C.d}"/>` + lab(286, y(141), "V", 5.6, "#fff") + lab(286, y(153), "TEMPO", 4.6, "#bfeedd");

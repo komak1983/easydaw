@@ -49,6 +49,87 @@ float log2_of(float x) {
 }
 }  // namespace
 
+void Color::process(float *left, float *right, uint32_t frames, int vowel, int radio, int vinyl, int ring) {
+    using namespace enaga::dsp;
+    float *side[2] = {left, right};
+    if (vowel > 0) {
+        // A E I O U (and back to A), their first two formants; between two, both glide.
+        static const float kF1[6] = {730, 530, 270, 570, 300, 730}, kF2[6] = {1090, 1840, 2290, 840, 870, 1090};
+        const float at = float(vowel - 1) * (5.0f / 31.0f);
+        int i = int(at);
+        i = i > 4 ? 4 : i;
+        const float t = at - float(i);
+        const float g1 = 6.2831853f * (kF1[i] + t * (kF1[i + 1] - kF1[i])) / kRate;
+        const float g2 = 6.2831853f * (kF2[i] + t * (kF2[i + 1] - kF2[i])) / kRate;
+        constexpr float kDamp = 0.18f;                  // resonant: it talks
+        const float wet = 0.85f, dry = 1.0f - wet;
+        for (int s = 0; s < 2; s++) {
+            float *x = side[s];
+            float l1 = f1_[s][0], b1 = f1_[s][1], l2 = f2_[s][0], b2 = f2_[s][1];
+            for (uint32_t n = 0; n < frames; n++) {
+                const float in = x[n];
+                l1 += g1 * b1;
+                const float h1 = in - l1 - kDamp * b1;
+                b1 += g1 * h1;
+                l2 += g2 * b2;
+                const float h2 = in - l2 - kDamp * b2;
+                b2 += g2 * h2;
+                x[n] = in * dry + (b1 + 0.7f * b2) * (wet * kDamp * 1.2f);
+            }
+            f1_[s][0] = l1, f1_[s][1] = b1, f2_[s][0] = l2, f2_[s][1] = b2;
+        }
+    }
+    if (radio > 0) {                                    // 400 Hz to 2.5 kHz, a little more pinched as it turns
+        const float a = float(radio) * (1.0f / 32.0f);
+        const float gl = 0.051f, gh = 0.28f - 0.12f * a;
+        for (int s = 0; s < 2; s++) {
+            float *x = side[s];
+            float lo = rlow_[s], hi = rhigh_[s];
+            for (uint32_t n = 0; n < frames; n++) {
+                const float in = x[n];
+                hi += gh * (in - hi);                   // the highs gone
+                lo += gl * (hi - lo);                   // the lows gone
+                const float band = (hi - lo) * 1.6f;
+                x[n] = in + a * (band - in);
+            }
+            rlow_[s] = lo, rhigh_[s] = hi;
+        }
+    }
+    if (vinyl > 0) {                                    // a quiet hiss and rare crackles, the same on both sides
+        const float a = float(vinyl) * (1.0f / 32.0f);
+        const float hiss = 0.006f * a, every = 0.00012f * a;   // crackles: about 6 a second at full
+        uint32_t seed = seed_;
+        float lo0 = vlow_[0], pop = crackle_;
+        for (uint32_t n = 0; n < frames; n++) {
+            seed = seed * 1664525u + 1013904223u;
+            const float r = float(int32_t(seed)) * (1.0f / 2147483648.0f);   // -1 to 1
+            lo0 += 0.25f * (r - lo0);
+            const float chance = float(seed >> 8) * (1.0f / 16777216.0f);
+            pop = chance < every ? 0.12f * a * (r < 0.0f ? -1.0f : 1.0f) : pop * 0.6f;
+            const float add = lo0 * hiss + pop;
+            left[n] = left[n] * (1.0f - 0.1f * a) + add;
+            right[n] = right[n] * (1.0f - 0.1f * a) + add;
+        }
+        seed_ = seed, vlow_[0] = lo0, crackle_ = pop;
+    }
+    if (ring > 0) {                                     // ROBOT: the mix times a sine, 30 to 600 Hz
+        const float a = float(ring) * (1.0f / 32.0f);
+        const float w = 6.2831853f * 30.0f * exp2(4.3f * a) / kRate, c = 1.0f - 0.5f * w * w, sn = w;
+        const float wet = 0.4f + 0.6f * a, dry = 1.0f - wet;
+        float re = re_, im = im_;
+        for (uint32_t n = 0; n < frames; n++) {
+            const float r2 = re * c - im * sn;
+            im = re * sn + im * c;
+            re = r2;
+            left[n] = left[n] * (dry + wet * re);
+            right[n] = right[n] * (dry + wet * re);
+        }
+        const float m = re * re + im * im;              // kept on the circle
+        const float k = 1.5f - 0.5f * m;
+        re_ = re * k, im_ = im * k;
+    }
+}
+
 void Mastering::process(float *left, float *right, uint32_t frames, int low, int high, int comp, int limit) {
     using namespace enaga::dsp;
     if (low != 0 || high != 0) {
@@ -88,17 +169,27 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
         left[i] = l * gain_;
         right[i] = r * gain_;
     }
+    // Always: a gentle low cut (6 dB an octave, about 60 Hz), so the deepest lows (GRAVE pushed) don't swell the mix.
+    for (int s = 0; s < 2; s++) {
+        float *x = s ? right : left;
+        float lp = cut_[s];
+        for (uint32_t i = 0; i < frames; i++) {
+            lp += kCutG * (x[i] - lp);
+            x[i] -= lp;
+        }
+        cut_[s] = lp;
+    }
     if (limit <= 0) return;
-    // LIMITEUR: pushed (to +12 dB) into a tape-like soft clip rather than only the clean limiter: louder, and the
-    // harder it is pushed the more it grits. u - 4/27 u^3, u kept within +-1.5: a smooth curve, 1 at most (no divide).
-    // At 0, nothing (as before).
-    const float drive = exp2(float(limit) * (2.0f / 32.0f));
+    // SATURATION (the old LIMITEUR): driven (to +18 dB) into a tape-like soft clip, then taken back down as much: the
+    // soft parts as loud as before, the loud ones squashed and gritty; never louder (a child, with headphones).
+    // u - 4/27 u^3, u kept within +-1.5: a smooth curve, 1 at most (no divide). At 0, nothing.
+    const float drive = exp2(float(limit) * (3.0f / 32.0f)), back = 1.0f / drive;
     for (int s = 0; s < 2; s++) {
         float *x = s ? right : left;
         for (uint32_t i = 0; i < frames; i++) {
             float u = x[i] * drive;
             u = u > 1.5f ? 1.5f : u < -1.5f ? -1.5f : u;
-            x[i] = u - (4.0f / 27.0f) * u * u * u;
+            x[i] = (u - (4.0f / 27.0f) * u * u * u) * back;
         }
     }
 }

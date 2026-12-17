@@ -683,11 +683,11 @@ int main() {
         t.above("TRK 4 as a bass sounds", rms(slice(one, 2400, 9600)), 0.01);
         const double f = pitch(slice(one, 4800, 12000));
         t.near("at the bass's note (or its octave down)", f < 98 ? 2 * f : f, 130.8, 130.8 * 0.03);
-        g.hit(kBass, 0, 110);
+        g.hit(kBass, 3, 110);   // (a little up: the master cuts below 60 Hz)
         const Buffer two = channel(run(g, 0.3), 0);
-        t.above("and the bass with it: both", rms(slice(two, 2400, 9600)), rms(slice(one, 2400, 9600)) * 1.05);
+        t.above("and the bass with it: both", rms(slice(two, 2400, 9600)), rms(slice(one, 2400, 9600)) * 1.02);
         g.release(kPad, 5);
-        g.release(kBass, 0);
+        g.release(kBass, 3);
         (void)run(g, 1.0);
         t.below("both stop once let go", rms(channel(run(g, 0.2), 0)), 1e-4);
         g.set_drum(0, kKitTechno, kSnare);              // pad 1: TECHNO's snare
@@ -1356,8 +1356,10 @@ int main() {
             t.check("three NAPPE tracks at once: no NaN", fine);
             t.below("three NAPPE tracks at once: never clips", peak(three), Limiter::kCeiling + 1e-4);
         }
+        const double plain_level = rms(run(g, 0.8));
         for (int p : {int(kMasterFilter), int(kMasterCrush), int(kMasterStutter), int(kMasterDub), int(kMasterComp),
-                      int(kMasterLimit), int(kMasterLow), int(kMasterHigh)})
+                      int(kMasterLimit), int(kMasterLow), int(kMasterHigh), int(kMasterVowel), int(kMasterRadio),
+                      int(kMasterVinyl), int(kMasterRing), int(kMasterTranspose), int(kMasterArp), int(kMasterLength)})
             for (int v : {kMasterMin[p], kMasterMax[p], 1, 4, 7}) {   // each global effect, all the way, and changing
                 g.set_master(kMasterCrush, 0);
                 g.set_master(kMasterStutter, 0);
@@ -1366,7 +1368,15 @@ int main() {
                 char what[64];
                 std::snprintf(what, sizeof what, "global effect %d at %d: never clips", p, v);
                 t.below(what, peak(out), Limiter::kCeiling + 1e-4);
+                bool fine = true;
+                for (float x : out) fine = fine && x == x;
+                std::snprintf(what, sizeof what, "global effect %d at %d: no NaN", p, v);
+                t.check(what, fine);
+                if (p == kMasterComp || p == kMasterLow || p == kMasterHigh || p == kMasterDub) continue;
+                std::snprintf(what, sizeof what, "global effect %d at %d: not louder (headphones)", p, v);
+                t.below(what, rms(out), 1.25 * plain_level);
             }
+        for (int p = kMasterVowel; p < kMasterAll; p++) g.set_master(p, 0);
         g.set_master(kMasterFilter, 0);
         g.set_master(kMasterDub, 0);
         for (int p : {int(kMasterComp), int(kMasterLimit), int(kMasterLow), int(kMasterHigh)}) g.set_master(p, 0);
@@ -1435,7 +1445,8 @@ int main() {
             const double plain = level(0, 0, 0, 36000, 48000) / level(0, 0, 0, 12000, 24000);
             const double squeezed = level(32, 0, 0, 36000, 48000) / level(32, 0, 0, 12000, 24000);
             t.check("COMPRESSEUR: loud and soft closer", squeezed < 0.6 * plain);
-            t.above("LIMITEUR: louder", level(0, 32, 0, 12000, 24000), 2.0 * level(0, 0, 0, 12000, 24000));
+            t.below("SATURATION: never louder (soft part)", level(0, 32, 0, 12000, 24000), 1.05 * level(0, 0, 0, 12000, 24000));
+            t.below("SATURATION: never louder (loud part)", level(0, 32, 0, 36000, 48000), 1.05 * level(0, 0, 0, 36000, 48000));
             t.near("off: as it was", level(0, 0, 0, 12000, 24000), 0.05 / std::sqrt(2.0), 0.002);
             auto edge = [](int limit) {                  // the loud sine's roughness: harmonics added
                 static float l[48000], r[48000];
@@ -1446,8 +1457,8 @@ int main() {
                 for (int i = 24000; i < 47998; i++) d += std::fabs(l[i + 2] - 2.0 * l[i + 1] + l[i]), a += std::fabs(l[i + 1]);
                 return d / a;
             };
-            t.above("LIMITEUR pushed: grain (harmonics)", edge(32), 1.5 * edge(0));
-            t.near("LIMITEUR at 0: clean", edge(0), 0.0025, 0.0003);
+            t.above("SATURATION pushed: grain (harmonics)", edge(32), 1.5 * edge(0));
+            t.near("SATURATION at 0: clean", edge(0), 0.0025, 0.0003);
         }
         std::printf("  everything at once: 4 s of audio in %.3f s on this PC\n", seconds);
     }

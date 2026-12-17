@@ -31,6 +31,22 @@ private:
 // The mastering (F7, EFFETS, the 4 below): GRAVE and AIGU (shelves, -12 to 12 dB), COMPRESSEUR (0 off to 32: the
 // loud parts brought down to the soft ones, then all louder) and LIMITEUR (0 to 32: up to 12 dB pushed into the
 // limiter after, so louder still, never clipping). Audio context.
+// The song's colours, before the mastering (each 0: off, nothing done): VOYELLE (two resonant band-passes at a
+// vowel's formants, A E I O U as it turns), RADIO (the mix through a small speaker), VINYLE (a quiet hiss and
+// crackles), ROBOT (a ring modulator, 30 to 600 Hz). None makes the mix louder.
+class Color {
+public:
+    void process(float *left, float *right, uint32_t frames, int vowel, int radio, int vinyl, int ring);
+
+private:
+    float f1_[2][2] = {}, f2_[2][2] = {};               // VOYELLE: each side's two filters (low, band)
+    float rlow_[2] = {}, rhigh_[2] = {};                 // RADIO
+    float vlow_[2] = {};                                 // VINYLE: the noise made warm
+    uint32_t seed_ = 12345u;
+    float crackle_ = 0.0f;
+    float re_ = 1.0f, im_ = 0.0f;                        // ROBOT's oscillator
+};
+
 class Mastering {
 public:
     void process(float *left, float *right, uint32_t frames, int low, int high, int comp, int limit);
@@ -38,6 +54,8 @@ public:
 private:
     float low_[2] = {}, high_[2] = {};                  // the shelves' one-pole filters
     float env_ = 0.0f, gain_ = 1.0f, want_ = 1.0f;     // the compressor: the level heard, its gain, where it goes
+    float cut_[2] = {};                                 // the low cut's lows, taken away
+    static constexpr float kCutG = 0.0078f;             // one pole at about 60 Hz (48 kHz)
     uint32_t count_ = 0;
 };
 

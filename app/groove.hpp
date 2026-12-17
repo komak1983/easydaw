@@ -138,8 +138,9 @@ constexpr int kPianoNotes[kRows] = {60, 63, 65, 67, 70, 72, 75, 77};
 constexpr int kSoundSettings = 4;
 // SON's second block (DOWN): COMPRESSE, DISTO, ECRASE, RADIO, 0 (off) to 32, on the drums and TRK 2-4 (by tone_slot).
 constexpr int kToneSettings = 4, kToneTracks = 4;
+constexpr int kToneSlots = kTrackCount;    // (version 24: the voices too, slots 4 to 6)
 enum Tone : int { kToneComp, kToneDrive, kToneCrush, kToneRadio };
-constexpr int tone_slot(int t) { return t == 0 ? 0 : t == 1 ? 1 : t == 3 ? 2 : t == 4 ? 3 : -1; }
+constexpr int tone_slot(int t) { return t == 0 ? 0 : t == 1 ? 1 : t == 3 ? 2 : t == 4 ? 3 : t == 2 ? 4 : t == 5 ? 5 : t == 6 ? 6 : -1; }
 constexpr int kSoundMax = 32;
 constexpr int kSoundStart[kTrackCount][kSoundSettings] = {
     {16, 16, 16, 16}, {16, 16, 16, 16}, {16, 16, 16, 0}, {16, 16, 16, 16}, {16, 16, 16, 16}, {0, 0, 16, 16}, {0, 32, 10, 10}};
@@ -157,12 +158,16 @@ enum Master : int { kMasterFilter, kMasterCrush, kMasterStutter, kMasterDub, kMa
                     // Version 23 (kept apart in the song): ARPEGE, every pad and piano note played as a rising
                     // arpeggio (0 off to 32 fast; a single note gets the two above it); DUREE, every note's length
                     // (16 as written, 0 very short, 32 twice as long).
-                    kMasterArp = kMasterCount, kMasterLength, kMasterAll };
+                    kMasterArp = kMasterCount, kMasterLength,
+                    // Version 24: VOYELLE (a talking filter, A E I O U), HAUTEUR (every note, -12 to 12 semitones),
+                    // RADIO (the mix through a small speaker), VINYLE (crackles and hiss), ROBOT (a ring modulator).
+                    kMasterVowel, kMasterTranspose, kMasterRadio, kMasterVinyl, kMasterRing, kMasterAll };
+constexpr int kMoreMasters = 16;          // room kept in the song for the settings after kMasterCount
 constexpr int kMasterLengthStart = 16;
 constexpr int kOldMasters = 4;            // version 11: no scale or key
 constexpr int kMastersV18 = 6;            // versions 12 to 18: no mastering
-constexpr int kMasterMin[kMasterAll] = {-16, 0, 0, 0, 0, 0, 0, 0, -12, -12, 0, 0};   // (before version 19: -10 to 10, 0 to 10)
-constexpr int kMasterMax[kMasterAll] = {16, 32, 32, 32, 6, 11, 32, 32, 12, 12, 32, 32};
+constexpr int kMasterMin[kMasterAll] = {-16, 0, 0, 0, 0, 0, 0, 0, -12, -12, 0, 0, 0, -12, 0, 0, 0};   // (before version 19: -10 to 10, 0 to 10)
+constexpr int kMasterMax[kMasterAll] = {16, 32, 32, 32, 6, 11, 32, 32, 12, 12, 32, 32, 32, 12, 32, 32, 32};
 // The scales, as semitones above the key, a row each (row 0 the lowest): PENTA MINEUR (as made), PENTA MAJEUR,
 // MAJEUR, MINEUR, BLUES, DORIEN, JAPON (in sen).
 constexpr int kScaleCount = 7;
@@ -214,8 +219,45 @@ struct Song {
     // triplets). 0: an older song, worked out from lengths and steps_per_bar on loading.
     uint8_t counts[kTrackCount][kRows][kBars], stretches[kTrackCount][kRows][kBars];
     // (version 23) the song's ARPEGE and DUREE, less their start (0: as made), and on the song's steps (+1, 0: none)
-    int8_t more_master[kMasterAll - kMasterCount];
-    int8_t more_master_movements[kMasterAll - kMasterCount][kMaxSteps];
+    int8_t more_master[kMoreMasters];
+    int8_t more_master_movements[kMoreMasters][kMaxSteps];
+    // (version 24) COMPRESSE, DISTO, ECRASE, RADIO on the three voices, as on the other tracks
+    int8_t voice_tones[kTrackCount - kToneTracks][kToneSettings];
+    int8_t voice_tone_movements[kTrackCount - kToneTracks][kToneSettings][kMaxSteps];
+};
+// Version 23: the song's ARPEGE and DUREE only after kMasterCount, no COMPRESSE... on the voices.
+struct SongV23 {
+    uint32_t magic, version;
+    uint16_t rows[kTrackCount][kRows][kBars];
+    int8_t params[kTrackCount][kRows][kParamCount];
+    int8_t movements[kTrackCount][kRows][kParamCount][kMaxSteps];
+    uint8_t swing, tempo, voice_mode;
+    uint8_t lengths[kTrackCount][kRows];
+    uint8_t steps_per_bar[kTrackCount][kRows];
+    uint8_t voice_modes[kVoiceTracks - 1];         // voices 2 and 3 (voice_mode is the first's)
+    int8_t sounds[kTrackCount][kSoundSettings];
+    int8_t master[kMasterCount];
+    int8_t master_movements[kMasterCount][kMaxSteps];
+    uint8_t volume, echo_time;
+    uint8_t instruments[kTrackCount];              // each track's instrument (0, the first, before)
+    uint8_t mutes;                                 // a bit per track muted (FX + TRK)
+    int8_t track_volume[kTrackCount], track_pan[kTrackCount];
+    int8_t volume_movements[kTrackCount][kMaxSteps], pan_movements[kTrackCount][kMaxSteps];
+    int8_t octaves[kTrackCount];                   // each track's octave (the black buttons), 0 as made
+    int8_t track_eq[2][kTrackCount];               // GRAVE and AIGU (dB), 0 flat
+    int8_t eq_movements[2][kTrackCount][kMaxSteps];
+    uint8_t mute_set[kMaxSteps], mute_on[kMaxSteps];   // ON / OFF recorded on the song's steps: a bit per track
+    uint8_t kinds[kTrackCount];                    // each track's engine + 1 (0: its own, as before)
+    uint8_t drum_kits[kRows], drum_sounds[kRows];  // each drum pad's own kit and drum, + 1 (0: as the kit makes it)
+    int8_t tones[kToneTracks][kToneSettings];      // SON's second block (drums, TRK 2-4), 0 off as before
+    uint8_t spare[48 - kTrackCount - 2 * kRows - kToneTracks * kToneSettings];   // zeros: room for what comes next
+    int8_t tone_movements[kToneTracks][kToneSettings][kMaxSteps];   // (version 21) SON's 4 below on the song's steps
+    // (version 22) Each row, in each bar: how many steps it goes round (1-16) and how many a bar holds (1-16: 12,
+    // triplets). 0: an older song, worked out from lengths and steps_per_bar on loading.
+    uint8_t counts[kTrackCount][kRows][kBars], stretches[kTrackCount][kRows][kBars];
+    // (version 23) the song's ARPEGE and DUREE, less their start (0: as made), and on the song's steps (+1, 0: none)
+    int8_t more_master[2];
+    int8_t more_master_movements[2][kMaxSteps];
 };
 // Version 22: shortcuts (unused since), no ARPEGE nor DUREE for the whole song.
 struct SongV22 {
@@ -422,7 +464,7 @@ struct SongV15 {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 23;   // 15: amounts 0-32; 16: GRAVE, AIGU; 17: ON / OFF on the steps; 18: drum mix;
+constexpr uint32_t kSongVersion = 24;   // 15: amounts 0-32; 16: GRAVE, AIGU; 17: ON / OFF on the steps; 18: drum mix;
                                         // 19: every setting 0-32 (pans +-16); 20: the LOOPER's DEBUT, FIN
 // Each track's VOLUME (0-32, 26 as made) and PAN (-16 left to 16 right), on the song's steps as the global effects.
 constexpr int kTrackVolumeStart = 26, kTrackVolumeMax = 32, kPanMax = 16;
@@ -601,6 +643,7 @@ void blank(Song &song, bool v14 = false, bool v18 = false);   // v18: as before 
 bool upgrade(const SongV18 &old, Song &song);
 bool upgrade(const SongV21 &old, Song &song);
 bool upgrade(const SongV22 &old, Song &song);
+bool upgrade(const SongV23 &old, Song &song);
 bool upgrade(const SongV20 &old, Song &song);
 bool upgrade(const SongV19 &old, Song &song);
 void to_v19(Song &song);
@@ -694,10 +737,10 @@ public:
     void set_swing(int percent);
 
     // SON settings (0-10): the track's four (kSoundStart).
-    int sound(int track, int k) const { return sound_[track][k]; }
+    int sound(int track, int k) const;   // out of line: GCC's array-bounds check misfires when inlined
     // A SON setting as the engine counts it: 0 to 10 (5 as made), in fractions.
     float son(int track, int k) const { return float(sound_[track][k]) * (10.0f / float(kSoundMax)); }
-    void set_sound(int track, int k, int v) { sound_[track][k] = int8_t(v < 0 ? 0 : v > kSoundMax ? kSoundMax : v); }
+    void set_sound(int track, int k, int v);
     int tone(int track, int k) const { return tone_slot(track) < 0 ? 0 : tone_[tone_slot(track)][k]; }
     // SON's 4 below on the song's steps (as VOLUME, PAN): the value at the song's playhead, its movements.
     int tone_now(int track, int k) const;
@@ -926,10 +969,10 @@ private:
     void equalize(int t, int sub, float *mono, uint32_t n);
     // SON's second block, after GRAVE/AIGU: each track's (each drum's) own state.
     struct ToneState { float env = 0.0f, held = 0.0f, low = 0.0f; int count = 0; };
-    ToneState tone_state_[kToneTracks][kSoundCount];
+    ToneState tone_state_[kToneSlots][kSoundCount];
     void shape(int t, int sub, float *mono, uint32_t n);
-    volatile int8_t tone_[kToneTracks][kToneSettings] = {};
-    volatile int8_t tone_moves_[kToneTracks][kToneSettings][kMaxSteps];   // set in the constructor
+    volatile int8_t tone_[kToneSlots][kToneSettings] = {};
+    volatile int8_t tone_moves_[kToneSlots][kToneSettings][kMaxSteps];   // set in the constructor
     volatile uint8_t count_[kTrackCount][kRows][kBars], stretch_[kTrackCount][kRows][kBars];   // set in the constructor
     uint8_t last_stretch_[kTrackCount][kRows];
           // (audio context) the stretch each row played with last
@@ -1009,13 +1052,14 @@ private:
     float send_l_[ENAGA_BLOCK_FRAMES] = {}, send_r_[ENAGA_BLOCK_FRAMES] = {};
     enaga::dsp::Reverb reverb_fx_;
     MasterFx master_fx_;
+    Color color_;
     Mastering mastering_;
     Limiter limiter_;
     uint32_t blur_tail_ = 0;                          // FLOU: frames its tail still sounds
     Blur blur_fx_;                                    // FLOU, the voices'
     float blur_l_[ENAGA_BLOCK_FRAMES] = {}, blur_r_[ENAGA_BLOCK_FRAMES] = {};
     volatile int8_t sound_[kTrackCount][kSoundSettings] = {};   // set in the constructor
-    volatile int8_t master_[kMasterAll] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, kMasterLengthStart};
+    volatile int8_t master_[kMasterAll] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, kMasterLengthStart, 0, 0, 0, 0, 0};
     volatile int8_t master_movement_[kMasterAll][kMaxSteps] = {};
     volatile int master_head_ = -1;
     volatile uint8_t volume_ = kVolumeStart, echo_time_ = kEchoTimeStart;

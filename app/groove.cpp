@@ -113,7 +113,7 @@ int Groove::song_steps() const {
 
 int Groove::note(int track, int row) const {
     const int *scale = kScales[master_value(kMasterScale)];
-    const int key = key_shift(master_value(kMasterKey));
+    const int key = key_shift(master_value(kMasterKey)) + master_value(kMasterTranspose);   // HAUTEUR: every note
     switch (kind(track)) {
     case kBass: return 36 + key + scale[row];
     case kPad: return 48 + key + scale[row];
@@ -204,6 +204,11 @@ void Groove::save_to(Song &song, int tempo) const {
     for (int v = 1; v < kVoiceTracks; v++) song.voice_modes[v - 1] = voice_mode_[v];
     for (int t = 0; t < kTrackCount; t++)
         for (int k = 0; k < kSoundSettings; k++) song.sounds[t][k] = sound_[t][k];
+    for (int t = kToneTracks; t < kToneSlots; t++)       // the voices' (version 24)
+        for (int k = 0; k < kToneSettings; k++) {
+            song.voice_tones[t - kToneTracks][k] = tone_[t][k];
+            for (int st = 0; st < kMaxSteps; st++) song.voice_tone_movements[t - kToneTracks][k][st] = tone_moves_[t][k][st];
+        }
     for (int t = 0; t < kToneTracks; t++)
         for (int k = 0; k < kToneSettings; k++) {
             song.tones[t][k] = tone_[t][k];
@@ -273,6 +278,9 @@ void blank(Song &song, bool v14, bool v18) {
             for (int st = 0; st < kMaxSteps; st++) song.eq_movements[b][t][st] = int8_t(kNoMovement);
     }
     for (auto &slot : song.tone_movements)
+        for (auto &lane : slot)
+            for (int8_t &m : lane) m = int8_t(kNoMovement);
+    for (auto &slot : song.voice_tone_movements)
         for (auto &lane : slot)
             for (int8_t &m : lane) m = int8_t(kNoMovement);
 }
@@ -598,12 +606,13 @@ bool Groove::load_from(Song &song, int *tempo) {
     for (int v = 1; v < kVoiceTracks; v++) set_voice_mode(song.voice_modes[v - 1], v);
     for (int t = 0; t < kTrackCount; t++)
         for (int k = 0; k < kSoundSettings; k++) set_sound(t, k, song.sounds[t][k]);
-    for (int t = 0; t < kToneTracks; t++)
+    for (int t = 0; t < kToneSlots; t++)
         for (int k = 0; k < kToneSettings; k++) {
-            const int v = song.tones[t][k];
+            const bool voice = t >= kToneTracks;
+            const int v = voice ? song.voice_tones[t - kToneTracks][k] : song.tones[t][k];
             tone_[t][k] = int8_t(v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
             for (int st = 0; st < kMaxSteps; st++) {
-                const int m = song.tone_movements[t][k][st];
+                const int m = voice ? song.voice_tone_movements[t - kToneTracks][k][st] : song.tone_movements[t][k][st];
                 tone_moves_[t][k][st] = int8_t(m == kNoMovement ? kNoMovement : m < 0 ? 0 : m > kSoundMax ? kSoundMax : m);
             }
         }
@@ -1367,6 +1376,7 @@ void Groove::mix_voice(int track, float *left, float *right, uint32_t from, uint
     }
     if (!any) return;
     equalize(track, 0, mono, n);
+    shape(track, 0, mono, n);                          // COMPRESSE, DISTO, ECRASE, RADIO (version 24)
     const float send = float(value(track, 0, kEcho, played_step_[track][0])) * (1.0f / float(kEchoMax));
     const float verb = float(value(track, 0, kReverb, played_step_[track][0])) * (1.0f / float(kEchoMax));
     float gl, gr;
@@ -1552,6 +1562,8 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
         right[i] += x;
     }
     click_from_ = 0;
+    color_.process(left, right, frames, master_value(kMasterVowel), master_value(kMasterRadio), master_value(kMasterVinyl),
+                   master_value(kMasterRing));
     mastering_.process(left, right, frames, master_value(kMasterLow), master_value(kMasterHigh),
                        master_value(kMasterComp), master_value(kMasterLimit));
     limiter_.process(left, right, frames);   // last: never clips
@@ -1748,6 +1760,19 @@ static bool upgrade18(const SongV18 &old, Song &song) {
 
 // Version 21: as now, but no counts nor stretches per bar (fitted on loading), no macros.
 // Version 22: as now, but no ARPEGE nor DUREE for the whole song (the shortcuts there, unused, dropped).
+// Version 23: the song's ARPEGE and DUREE alone after kMasterCount, the voices without COMPRESSE...
+bool upgrade(const SongV23 &old, Song &song) {
+    if (old.magic != kSongMagic || old.version != 23) return false;
+    blank(song);
+    __builtin_memcpy(&song, &old, __builtin_offsetof(Song, more_master));
+    for (int k = 0; k < 2; k++) {
+        song.more_master[k] = old.more_master[k];
+        for (int st = 0; st < kMaxSteps; st++) song.more_master_movements[k][st] = old.more_master_movements[k][st];
+    }
+    song.version = kSongVersion;
+    return true;
+}
+
 bool upgrade(const SongV22 &old, Song &song) {
     if (old.magic != kSongMagic || old.version != 22) return false;
     blank(song);
@@ -2002,6 +2027,15 @@ void to_v20(Song &song) {
             for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][kReverse][st] = song.movements[t][0][kReverse][st];
         }
     song.version = kSongVersion;
+}
+
+int Groove::sound(int track, int k) const {
+    return track < 0 || track >= kTrackCount || k < 0 || k >= kSoundSettings ? 0 : sound_[track][k];
+}
+
+void Groove::set_sound(int track, int k, int v) {
+    if (track < 0 || track >= kTrackCount || k < 0 || k >= kSoundSettings) return;
+    sound_[track][k] = int8_t(v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
 }
 
 }  // namespace easydaw

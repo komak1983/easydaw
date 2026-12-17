@@ -984,7 +984,7 @@ void Groove::start(int track, int row, float velocity, int step) {
                     all += on;
                     if (s == m) sounding += on;
                 }
-            if (sounding >= (lean_ == 1 ? 6 : 3) || (lean_ > 1 && all >= 8)) return;
+            if (sounding >= (lean_ == 1 ? 7 : 5) || (lean_ > 1 && all >= 12)) return;
         }
         const float hz = note_hz(note(track, row) + pitch(track, row, step) + arp_shift_);
         const float a = enaga::dsp::exp2(float(son(track, 0) - 5) * 0.6f), b = enaga::dsp::exp2(float(son(track, 1) - 5) * 0.5f);
@@ -1093,7 +1093,7 @@ void Groove::start_voice(int track, int row, float velocity, int step) {
     // A free voice, or else the one playing longest: 4 at most (grains cost), the LOOPER's 8 sounds 8.
     int pick = 0;
     SliceVoice *voices = voices_[slot];
-    const int players = lean_ > 1 ? 2 : lean_ > 0 ? (mode == kLoop ? 4 : 2) : mode == kLoop ? kVoicePolyphony : 4;
+    const int players = lean_ > 1 ? (mode == kLoop ? 4 : 2) : lean_ > 0 ? (mode == kLoop ? 6 : 3) : mode == kLoop ? kVoicePolyphony : 4;
     for (int v = 0; v < players; v++) {
         if (!voices[v].active()) { pick = v; break; }
         if (voices[v].age() > voices[pick].age()) pick = v;

@@ -71,17 +71,26 @@ constexpr int kParamsV19 = 13;             // songs kept in versions 18 and 19 h
 constexpr int kParamsV13 = 9;              // songs kept from version 13 to 17 had no drum mix
 constexpr int kOldParams = 6;              // songs kept before version 9 had no FX
 constexpr int kParamsV12 = 8;              // nor before version 13 ENVERS
-constexpr int kParamMin[kParamCount] = {-24, 1, 0, 0, 0, 0, 0, 0, 0, 0, -16, -12, -12, 0, 0};   // velocity 0: silent
+// kStart, kEnd (version 25): fine, -127 to 127 (254 steps). KEY and LOOPER: where in the whole sound (-127 its start,
+// 127 its end); SPLIT: how far the slice's start and end are moved (0 as cut), a 254th of the sound a step.
+constexpr int kFineMax = 127;
+constexpr int kParamMin[kParamCount] = {-24, 1, 0, 0, 0, 0, 0, 0, 0, 0, -16, -12, -12, -kFineMax, -kFineMax};   // velocity 0: silent
 constexpr int kAmountMax = 32;             // FORCE, ECHO, REVERB / FLOU and the effects: 0 (off) to 32
 // Version 19: DUREE 1 to 32 (drums and voices: 16 as made, as 5 was; the bass in quarter steps up to 16, then by
 // 3 to a whole bar at 32; the pad in steps, the piano in half steps); the drums' GAIN 0-32 (26 as made), PAN +-16.
 constexpr int kLengthMax = 32, kDrumGainMax = 32, kDrumPanMax = 16;
 constexpr int kParamMax[kParamCount] = {24, kLengthMax, 100, kAmountMax, kEchoMax, kEchoMax, kAmountMax, kAmountMax, 1,
-                                        kDrumGainMax, kDrumPanMax, 12, 12, 32, 32};
+                                        kDrumGainMax, kDrumPanMax, 12, 12, kFineMax, kFineMax};
 constexpr int kParamStart[kTrackCount][kParamCount] = {
-    {0, 16, 100, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0, 0, 32}, {0, 3, 40, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0, 0, 32}, {0, 16, 100, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0, 0, 32},
-    {0, 8, 55, 26, 6, 16, 0, 0, 0, 26, 0, 0, 0, 0, 32}, {0, 2, 70, 29, 6, 10, 0, 0, 0, 26, 0, 0, 0, 0, 32},     // pad (length in steps), piano
-    {0, 16, 100, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0, 0, 32}, {0, 32, 100, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0, 0, 32}};  // voices 2, 3 (LOOPER: to the next note)
+    {0, 16, 100, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0, 0, 0}, {0, 3, 40, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0, 0, 0}, {0, 16, 100, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0, 0, 0},
+    {0, 8, 55, 26, 6, 16, 0, 0, 0, 26, 0, 0, 0, 0, 0}, {0, 2, 70, 29, 6, 10, 0, 0, 0, 26, 0, 0, 0, 0, 0},     // pad (length in steps), piano
+    {0, 8, 100, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0, -kFineMax, kFineMax}, {0, 16, 100, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0, -kFineMax, kFineMax}};  // KEY, LOOPER: steps
+// KEY's and the LOOPER's DUREE (version 25): the note's steps, 1 to 16, then 3 more each, to 64 (4 bars) at 32.
+constexpr int note_steps(int v) { return v <= 16 ? (v < 1 ? 1 : v) : 16 + (v - 16) * 3; }
+constexpr int note_length_of(int steps) { return steps <= 16 ? (steps < 1 ? 1 : steps) : 16 + (steps - 16 + 2) / 3 > 32 ? 32 : 16 + (steps - 16 + 2) / 3; }
+// The voices' envelope (SON A ATTAQUE, B RELACHE, 0-10): 5 ms to half a second up; 10 ms to 2 s down.
+constexpr float voice_attack(float a) { return 0.004f + 2.0f * (a / 32.0f) * (a / 32.0f); }    // 0: 4 ms, 32: 2 s
+constexpr float voice_release(float r) { return 0.01f + 4.0f * (r / 32.0f) * (r / 32.0f); }   // 8: 0.26 s, 32: 4 s
 // As they started before version 19 (DUREE 1-10, GAIN 0-10, PAN +-5).
 constexpr int kParamStartV18[kTrackCount][kParamCount] = {
     {0, 5, 100, 32, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 32}, {0, 3, 40, 32, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 32}, {0, 5, 100, 32, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 32},
@@ -143,7 +152,7 @@ enum Tone : int { kToneComp, kToneDrive, kToneCrush, kToneRadio };
 constexpr int tone_slot(int t) { return t == 0 ? 0 : t == 1 ? 1 : t == 3 ? 2 : t == 4 ? 3 : t == 2 ? 4 : t == 5 ? 5 : t == 6 ? 6 : -1; }
 constexpr int kSoundMax = 32;
 constexpr int kSoundStart[kTrackCount][kSoundSettings] = {
-    {16, 16, 16, 16}, {16, 16, 16, 16}, {16, 16, 16, 0}, {16, 16, 16, 16}, {16, 16, 16, 16}, {0, 0, 16, 16}, {0, 32, 10, 10}};
+    {16, 16, 16, 16}, {16, 16, 16, 16}, {0, 4, 16, 0}, {16, 16, 16, 16}, {16, 16, 16, 16}, {0, 8, 16, 16}, {0, 4, 16, 0}};
 constexpr int kSoundStartV18[kTrackCount][kSoundSettings] = {
     {5, 5, 5, 5}, {5, 5, 5, 5}, {5, 5, 5, 0}, {5, 5, 5, 5}, {5, 5, 5, 5}, {0, 0, 5, 5}, {0, 10, 3, 3}};
 
@@ -468,7 +477,8 @@ struct SongV15 {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 24;   // 15: amounts 0-32; 16: GRAVE, AIGU; 17: ON / OFF on the steps; 18: drum mix;
+constexpr uint32_t kSongVersion = 25;   // 25: the voices' DEBUT, FIN fine, DUREE in steps (KEY, LOOPER), SON A-B envelope
+constexpr uint32_t kSongVersionV24 = 24;   // what the older songs' upgrades give, made version 25 by to_v25()   // 15: amounts 0-32; 16: GRAVE, AIGU; 17: ON / OFF on the steps; 18: drum mix;
                                         // 19: every setting 0-32 (pans +-16); 20: the LOOPER's DEBUT, FIN
 // Each track's VOLUME (0-32, 26 as made) and PAN (-16 left to 16 right), on the song's steps as the global effects.
 constexpr int kTrackVolumeStart = 26, kTrackVolumeMax = 32, kPanMax = 16;
@@ -936,6 +946,7 @@ private:
         bool reverse;
     };
     void loop_settings(int row, int step, uint32_t length, LoopSettings *l) const;
+    void fine_span(int track, int row, int step, uint32_t length, float *from, float *to) const;
     void update_loops();
     void track_gains(int t, float *left, float *right) const;   // smoothed (gain_l_, gain_r_)
     void target_gains(int t, float *left, float *right) const;  // as the settings and the step say now

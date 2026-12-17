@@ -28,9 +28,11 @@ void SliceVoice::start(const float *data, const volatile uint32_t *length, float
     if (reverse_) position_ = to;
     robot_ = enaga::dsp::clamp(robot, 0.0f, 1.0f);
     ring_phase_ = 0.0f;
-    ring_step_ = (30.0f + 120.0f * robot_) * shape.robot_hz / kRate;   // 30 Hz (a growl) to 150 Hz (a robot)
+    robot_hz_ = shape.robot_hz;
+    ring_step_ = (30.0f + 120.0f * robot_) * robot_hz_ / kRate;   // 30 Hz (a growl) to 150 Hz (a robot)
     fade_in_ = 0.0f;
-    fade_step_ = 1.0f / (enaga::dsp::clamp(shape.attack, 0.001f, 2.0f) * kRate);
+    fade_step_ = 1.0f / (enaga::dsp::clamp(shape.attack, 0.004f, 2.0f) * kRate);   // (never a click: 4 ms at least)
+    fall_ = 1.0f / (enaga::dsp::clamp(shape.release, 0.005f, 4.0f) * kRate);
     // DOUCEUR: a gentle low-pass, from none (0) to about 2 kHz (1).
     const float soft = enaga::dsp::clamp(shape.soft, 0.0f, 1.0f);
     soft_g_ = soft <= 0.0f ? 0.0f : 1.0f - enaga::dsp::exp(-2.0f * enaga::dsp::pi * (16000.0f * enaga::dsp::exp2(-3.0f * soft)) / kRate);
@@ -38,12 +40,9 @@ void SliceVoice::start(const float *data, const volatile uint32_t *length, float
     scatter_ = shape.scatter;
     gate_ = shape.gate;
     released_ = false;
-    sweeping_ = false;
     out_fade_ = 1.0f;
     looping_ = shape.loop && grain <= 0.0f;
     seam_ = enaga::dsp::clamp(shape.seam, 0.001f, 0.5f) * kRate;
-    loop_from_ = shape.loop_at < 0.0f || shape.gate == 0 ? -1.0f
-                                                         : from + (to - from) * enaga::dsp::clamp(shape.loop_at, 0.0f, 0.95f);
     hold_ = 1 + int(robot_ * 6.0f);                                 // and coarser, up to 7 samples held
     held_for_ = 0;
     held_ = 0.0f;
@@ -98,29 +97,6 @@ float SliceVoice::robotize(float s) {
     return s + (wet - s) * mix;
 }
 
-// BOUCLE: the end reached with the note still on: grains from a cursor going back and forth over the loop.
-void SliceVoice::begin_sweep() {
-    sweeping_ = true;
-    // Forwards: from the loop point to the end; backwards: from the start to the loop point (where it ended).
-    sweep_lo_ = reverse_ ? start_ : loop_from_;
-    sweep_hi_ = reverse_ ? end_ - (loop_from_ - start_) : end_;
-    if (sweep_hi_ - sweep_lo_ < 2400.0f) {                        // 50 ms at least
-        if (reverse_) sweep_hi_ = sweep_lo_ + 2400.0f < end_ ? sweep_lo_ + 2400.0f : end_;
-        else sweep_lo_ = sweep_hi_ - 2400.0f > start_ ? sweep_hi_ - 2400.0f : start_;
-    }
-    grain_ = 0.5f;
-    grain_dir_ = 1.0f;
-    cursor_ = reverse_ ? sweep_lo_ : sweep_hi_;
-    sweep_dir_ = reverse_ ? 1.0f : -1.0f;
-    speed_ = ratio_ * 0.35f;
-    grain_frames_ = kRate * 0.09f;
-    cloud_ = cloud_ > 0.15f ? cloud_ : 0.15f;     // a little movement, so it never buzzes
-    for (int g = 0; g < kGrains; g++) {
-        new_grain(g);
-        grain_at_[g] = float(g) * grain_frames_ / float(kGrains);
-    }
-}
-
 float SliceVoice::random() {
     seed_ = seed_ * 1664525u + 1013904223u;
     return float(int32_t(seed_ >> 8) - (1 << 23)) * (1.0f / float(1 << 23));
@@ -149,35 +125,6 @@ void SliceVoice::render_add(float *out, uint32_t frames) {
         if (gate_ <= 0) { gate_ = 0; released_ = true; }
     }
     if (looping_) { render_loop(out, frames); return; }
-    if (sweeping_) {                       // BOUCLE: back and forth until let go, then a 60 ms fade
-        const float inv = 1.0f / grain_frames_, top = float(*length_) - 2.0f;
-        const float hi = sweep_hi_ < top ? sweep_hi_ : top, lo = sweep_lo_;
-        for (uint32_t i = 0; i < frames; i++) {
-            if (released_) {
-                out_fade_ -= 1.0f / (0.06f * kRate);
-                if (out_fade_ <= 0.0f) { active_ = false; return; }
-            }
-            float s = 0.0f;
-            for (int g = 0; g < kGrains; g++) {
-                if (grain_at_[g] >= grain_frames_) new_grain(g);
-                const float w = 0.5f - 0.5f * enaga::dsp::cos_turns(grain_at_[g] * inv);
-                s += w * read(grain_from_[g] + grain_at_[g] * grain_rate_[g]);
-                grain_at_[g] += 1.0f;
-            }
-            cursor_ += speed_ * sweep_dir_;
-            if (cursor_ >= hi) { cursor_ = hi; sweep_dir_ = -1.0f; }
-            if (cursor_ <= lo) { cursor_ = lo; sweep_dir_ = 1.0f; }
-            s *= 0.5f * velocity_ * out_fade_;
-            if (lp_g_ > 0.0f) {
-                lp1_ += lp_g_ * (s - lp1_);
-                lp2_ += lp_g_ * (lp1_ - lp2_);
-                s = lp2_;
-            }
-            out[i] += robotize(s);
-        }
-        age_ += frames;
-        return;
-    }
     if (grain_ > 0.0f) {
         const float top = float(*length_) - 1.0f, end = end_ < top ? end_ : top;
         const float inv = 1.0f / grain_frames_;
@@ -185,7 +132,7 @@ void SliceVoice::render_add(float *out, uint32_t frames) {
         const float reach = grain_frames_ * ratio_;      // a grain's span of the sound
         for (uint32_t i = 0; i < frames; i++) {
             if (released_) {
-                out_fade_ -= 1.0f / (0.06f * kRate);
+                out_fade_ -= fall_;
                 if (out_fade_ <= 0.0f) { active_ = false; return; }
             }
             float s = 0.0f;
@@ -221,7 +168,6 @@ void SliceVoice::render_add(float *out, uint32_t frames) {
         for (uint32_t i = 0; i < frames; i++) {
             const float top = float(*length_) - 2.0f;
             if (position_ <= start_ || top < 1.0f) {
-                if (loop_from_ >= 0.0f && !released_ && top >= 1.0f) { begin_sweep(); render_add(out + i, frames - i); return; }
                 active_ = false;
                 return;
             }
@@ -251,12 +197,6 @@ void SliceVoice::render_add(float *out, uint32_t frames) {
     uint32_t done = 0;
     while (done < frames) {
         if (pos >= end) {
-            if (loop_from_ >= 0.0f && !released_) {
-                position_ = pos;
-                begin_sweep();
-                render_add(out + done, frames - done);
-                return;
-            }
             active_ = false;
             break;
         }
@@ -305,7 +245,7 @@ void SliceVoice::retune(float from, float to, float ratio, float filter, float r
     if (robot != robot_) {
         robot_ = robot;
         hold_ = 1 + int(robot_ * 6.0f);
-        ring_step_ = (30.0f + 120.0f * robot_) / kRate;
+        ring_step_ = (30.0f + 120.0f * robot_) * robot_hz_ / kRate;
     }
 }
 
@@ -372,7 +312,7 @@ void SliceVoice::render_loop(float *out, uint32_t frames) {
         while (pos >= hi) pos -= span;
     }
     const float *const d = data_;
-    const float level = velocity_, fall = released_ ? 1.0f / (0.03f * kRate) : 0.0f;
+    const float level = velocity_, fall = released_ ? fall_ : 0.0f;   // let go: RELACHE
     float fade = out_fade_;
     float buf[ENAGA_BLOCK_FRAMES];
     uint32_t done = 0;

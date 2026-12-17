@@ -68,7 +68,7 @@ par piste) : le pas tenu sert à ça.
 l'écran) : **EFFETS** (les 8 effets) et **SON** (les 4 réglages de son, boutons **A B C D**, appuyer : comme au
 début ; en bas, ses instruments : **les flèches en choisissent un**, et on l'entend tout de suite ; les 8 pads du bas
 jouent toujours les notes, et les **STEP posent les notes** comme sur l'écran de base). Pour SPLIT et KEY : **OK** enregistre, et le son est dessiné (SPLIT : où il est coupé ;
-KEY : un trait montre DEBUT). Pour LOOPER : les 8 boucles, pleines ou vides. Sur SON, **CLR** marche comme sur l'écran de base. Pour effacer un son enregistré : crayon tenu (F8), ou CLR + pad sur
+KEY : un trait montre DEBUT). Pour LOOPER : les 8 sons, pleines ou vides. Sur SON, **CLR** marche comme sur l'écran de base. Pour effacer un son enregistré : crayon tenu (F8), ou CLR + pad sur
 LOOPER. **FORCE** (A des 4 du bas, sur EFFETS), c'est la force de chaque note, comme taper plus ou moins fort (les pads
 sont sensibles : une caresse joue très doucement) ; **VOLUME** (A sur l'écran de base), c'est le bouton de toute la
 piste, comme sur une table de mixage.
@@ -87,8 +87,8 @@ piste, comme sur une table de mixage.
 | **PIANO** (TRK 3) | un piano (réaliste, Rhodes ou Clavinet, ou cloches, marimba, kalimba), plus brillant quand on tape fort ; **accords** | les mêmes notes, deux octaves plus haut |
 | **NAPPE** (TRK 4) | des sons tenus qui montent lentement (nappe, cordes, orgue, chœur, vents) ; **accords** (plusieurs notes sur un pas) | les mêmes notes, une octave plus haut |
 | **SPLIT** (TRK 5) | une voix : son propre son enregistré au micro (6 secondes au plus), **coupé en 8 morceaux**, là où chaque bruit commence : une piste rythmique | un morceau chacun |
-| **KEY** (TRK 6) | une voix : son son entier **joué comme un clavier**, à 8 notes, avec le granulaire (GRAIN, NUAGE) | une note chacun |
-| **LOOPER** (TRK 7) | **8 boucles**, une par pad. **Pour enregistrer : tenir le pad et appuyer une fois sur REC**, ou, **REC allumé, toucher un pad vide** (l'écran dit PARLE !). On joue en écoutant la musique : **pendant la lecture, la boucle commence au temps 1 de la mesure qui suit** (ce qui vient avant est coupé), et elle garde exactement le calage joué. Ça s'arrête au silence, avec REC ou en retouchant le pad ; REC s'éteint alors (les boutons tournés ensuite règlent, ils n'enregistrent pas). La boucle dure des mesures entières et **un pas est posé tout seul sur ce temps 1** : elle y repart à chaque tour. À l'arrêt, elle part de l'appui sur REC, sur le pas 1. **Un pad joue sa boucle tant qu'on le tient.** On peut ajouter d'autres pas : **chaque pas relance la boucle depuis son début**, jusqu'au pas suivant. DEBUT la recale contre son pas. **STOP arrête tout.** **CLR + un pad** la vide. Les pads du bas : **rouge** il enregistre, **jaune** elle sonne, **blanc** elle est prête, **éteint** vide. Les effets (A HAUTEUR, B ECHO, C TAILLE, D FILTRE, et leurs FUNC) valent pour toute la piste et s'entendent tout de suite ; chaque boucle a en plus ses 4 réglages à elle (voir « Tenir un pad de voix ») | une boucle chacun |
+| **KEY** (TRK 6) | une voix : son son **joué comme un clavier**, à 8 notes, **comme une nappe** : le son tient tant que la note dure (pad tenu, ou DUREE du pas), puis s'éteint avec RELACHE (ATTAQUE et RELACHE : groupe A). Avec le granulaire (GRAIN, NUAGE) | une note chacun |
+| **LOOPER** (TRK 7) | **8 sons, comme la batterie**, un par pad. **Pour enregistrer : tenir le pad et appuyer une fois sur REC**, ou, **REC allumé, toucher un pad vide** (l'écran dit PARLE !). Pendant la lecture, le son commence au temps 1 de la mesure qui suit ; un pas y est posé, avec une DUREE de la longueur du son. **Aucune mesure n'est ajoutée** : on choisit le nombre de mesures comme partout. **Un pas lance le son ; tant que la note dure, il reboucle** (même sur plusieurs mesures, comme le piano), puis s'éteint (RELACHE). Un pad touché brièvement en enregistrant s'arrête au lâcher, tenu il continue. **STOP arrête tout.** **CLR + un pad** le vide. Les pads du bas : **rouge** il enregistre, **jaune** il sonne, **blanc** prêt, **éteint** vide | un son chacun |
 
 Sur l'écran : une ligne par son ou par note (pour les notes, les aiguës en haut), une colonne par pas, la tête de
 lecture qui avance. Les pads ont chacun leur couleur et s'allument quand ils jouent ; les touches STEP montrent les
@@ -147,10 +147,10 @@ chaque piste, les groupes sont rangés **par thème, toujours au même endroit**
 
 | Groupe | Batterie | Basse | Piano, nappe | SPLIT | KEY | LOOPER |
 |---|---|---|---|---|---|---|
-| **A COULEUR** | FILTRE RADIO ENVELOPPE COMPRESSE | FILTRE RADIO TON COMPRESSE | FILTRE RADIO ATTAQUE (piano : BRILLANT) RELACHE | FILTRE RADIO DOUCEUR COMPRESSE | FILTRE RADIO DEBUT COMPRESSE | FILTRE RADIO DOUCEUR COMPRESSE |
-| **B ESPACE** | ECHO REVERB, REV TAILLE REV TON | ECHO REVERB WAH BALAYE | ECHO REVERB VAGUE (piano : TREMOLO) VITESSE | ECHO FLOU BEGAIE HASARD | ECHO FLOU GRAIN TAILLE | ECHO FLOU BEGAIE FONDU |
-| **C NOTE** | HAUTEUR DUREE FORCE | HAUTEUR DUREE FORCE GLISSE | HAUTEUR DUREE ARPEGE SENS | HAUTEUR DUREE FORCE ATTAQUE | HAUTEUR DUREE FORCE BOUCLE | HAUTEUR TAILLE DEBUT LONGUEUR |
-| **D SALE** | DISTO ECRASE CRUNCH ABIME | DISTO ECRASE GRAS CLAQUE | DISTO ECRASE COMPRESSE FORCE | DISTO ECRASE ROBOT VOIX | DISTO ECRASE NUAGE HAUTEUR | DISTO ECRASE ROBOT FORCE |
+| **A COULEUR** | FILTRE RADIO ENVELOPPE COMPRESSE | FILTRE RADIO TON COMPRESSE | FILTRE RADIO ATTAQUE (piano : BRILLANT) RELACHE | FILTRE RADIO ATTAQUE RELACHE | FILTRE RADIO ATTAQUE RELACHE | FILTRE RADIO ATTAQUE RELACHE |
+| **B ESPACE** | ECHO REVERB, REV TAILLE REV TON | ECHO REVERB WAH BALAYE | ECHO REVERB VAGUE (piano : TREMOLO) VITESSE | ECHO FLOU BEGAIE HASARD | ECHO FLOU GRAIN TAILLE | ECHO FLOU BEGAIE |
+| **C NOTE** | HAUTEUR DUREE FORCE | HAUTEUR DUREE FORCE GLISSE | HAUTEUR DUREE ARPEGE SENS | HAUTEUR DUREE FORCE COMPRESSE | HAUTEUR DUREE FORCE COMPRESSE | HAUTEUR DUREE FORCE COMPRESSE |
+| **D SALE** | DISTO ECRASE CRUNCH ABIME | DISTO ECRASE GRAS CLAQUE | DISTO ECRASE COMPRESSE FORCE | DISTO ECRASE ROBOT VOIX | DISTO ECRASE NUAGE HAUTEUR | DISTO ECRASE ROBOT VOIX |
 
 Chaque effet est suivi du réglage qui le règle (VITESSE pour VAGUE ou TREMOLO, SENS pour ARPEGE) : à l'écran, les 4 sont rangés comme les boutons (A en haut à gauche, B en haut à droite, C en bas à gauche, D en bas à droite) et **deux réglages qui vont ensemble sont entourés d'un même cadre**. Un réglage gris attend son effet (il ne fait rien tant que l'effet est à 0).
 
@@ -190,20 +190,23 @@ le pas prend les réglages de la piste.
 
 ### Tenir un pad de voix (SPLIT, KEY, LOOPER)
 
-Sur les trois pistes de voix, **tenir un pad un instant montre son son dessiné** (la partie jouée allumée, entre DEBUT et FIN)
-et ses **4 réglages à lui**, sur les boutons : **A VOLUME, B DEBUT, C FIN, D HAUTEUR** (en demi-tons, en plus de celle de la piste).
+Sur les trois pistes de voix, **tenir un pad un instant montre tout son son dessiné** : **un trait vertical là où il
+commence**, et **la partie jouée allumée**. Ses **4 réglages à lui**, sur les boutons : **A VOLUME, B DEBUT, C FIN, D HAUTEUR**
+(en demi-tons, en plus de celle de la piste). **DEBUT et FIN sont très fins (256 crans) et s'affichent en secondes.**
 **Boutons appuyés : A met le son à l'ENVERS (ou le remet à l'endroit), B remet DEBUT au début, C remet FIN à la fin, D remet HAUTEUR à 0.** Avec REC pendant la lecture, ils s'enregistrent sur les pas. **Pendant qu'on tient le pad, un appui sur REC
-enregistre un nouveau son.** Ce qui change selon la piste : sur **SPLIT**, chaque pad est un morceau du son (DEBUT et FIN
-coupent dans ce morceau) ; sur **KEY**, chaque pad est une note du même son (DEBUT et FIN coupent le son pour cette note) ;
-sur **LOOPER**, chaque pad a sa propre boucle.
+enregistre un nouveau son.** Ce qui change selon la piste : sur **SPLIT**, chaque pad est un morceau (8 coupes trouvées
+toutes seules aux attaques) ; DEBUT et FIN **déplacent ses bouts** (en secondes, + ou -), les morceaux peuvent se chevaucher ;
+sur **KEY**, chaque pad est une note du même son (DEBUT et FIN choisissent la partie jouée) ; sur **LOOPER**, chaque pad a son propre son.
+Il n'y a plus de DOUCEUR à régler : l'anti-clic est toujours là.
 
 ### Le crayon (F8) et le détail des effets
 
 **F8** (ou un pad TRK tenu) montre **le son de la piste**, pareil partout : une liste où ▲ ▼ avancent un par un et ◀ ▶ sautent d'une famille à l'autre.
 - **Batterie** : TRK 1 (tout le kit) = la liste des kits ; un pad touché = la liste de tous les sons de tous les kits pour ce pad (◀ ▶ : le même son dans le kit d'à côté). On entend chaque son en passant.
-- **SPLIT** (TRK 5) : les 4 réglages du morceau choisi (A VOLUME, B DEBUT, C FIN, D HAUTEUR) et tout l'enregistrement avec ses 8 découpes, le morceau choisi souligné. ▲ ▼ ou un pad choisissent le morceau, **◀ ▶ déplacent sa découpe** (gardée avec le morceau). OK enregistre.
+- **Voix (TRK 5-7)** : en ouvrant la page, **TOUS** est choisi : A-D (VOLUME DEBUT FIN HAUTEUR) règlent **les 8 pads ensemble**. Un pad touché (ou ▲ ▼) n'en choisit qu'un ; le TRK de la piste à nouveau = TOUS.
+- **SPLIT** (TRK 5) : tout l'enregistrement, ses 8 coupes en petits traits, le morceau choisi : trait au début et partie allumée. **◀ ▶ déplacent sa coupe**. OK enregistre.
 - **KEY** (TRK 6) : la note choisie, ses 4 réglages et son son. OK enregistre.
-- **LOOPER** (TRK 7) : les 8 boucles, une par ligne, avec leur forme et leur durée. ▲ ▼ choisissent, OK fait écouter, A-D règlent la boucle choisie.
+- **LOOPER** (TRK 7) : les 8 sons, un par ligne, avec leur forme et leur durée. ▲ ▼ choisissent, OK fait écouter.
 - **F8 tenu** : tous les sons enregistrés du morceau.
 - **TRK 2-4** : la liste de **tous les instruments** (les 6 basses, les 4 pianos, les 8 nappes et vents). ▲ ▼ passent
   de l'un à l'autre, ◀ ▶ sautent à la famille suivante, **OK** le choisit (on l'entend). Les notes restent ; en changeant

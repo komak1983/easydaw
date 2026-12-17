@@ -492,19 +492,19 @@ int main() {
             t.below("LOOPER: VOLUME 0, silent", rms(channel(run(w, 0.2), 0)), 1e-4);
             t.check("LOOPER: the other loop keeps its VOLUME", w.param(kVoice3, 2, kDrumGain) == 26);
             w.release(kVoice3, 1);
-            w.set_param(kVoice3, 2, kStart, 16);      // from the middle: the silence
+            w.set_param(kVoice3, 2, kStart, 0);       // from the middle: the silence
             w.hit(kVoice3, 2, 127);
             t.below("LOOPER: DEBUT in the middle, from there", rms(channel(run(w, 0.2), 0)), 1e-4);
             w.release(kVoice3, 2);
             (void)run(w, 0.1);
-            w.set_param(kVoice3, 2, kStart, 0);
+            w.set_param(kVoice3, 2, kStart, -kFineMax);
             w.set_param(kVoice3, 2, kDrumPan, 12);    // its own HAUTEUR: an octave up
             w.hit(kVoice3, 2, 127);
             t.near("LOOPER: its own HAUTEUR", frequency(slice(channel(run(w, 0.2), 0), 2400, 7200)), 660.0, 15);
             w.release(kVoice3, 2);
             (void)run(w, 0.1);
             w.set_param(kVoice3, 2, kDrumPan, 0);
-            w.set_param(kVoice3, 2, kEnd, 8);         // a quarter: the tone only, round and round
+            w.set_param(kVoice3, 2, kEnd, -64);       // a quarter: the tone only, round and round
             w.hit(kVoice3, 2, 127);
             t.above("LOOPER: FIN at a quarter, the tone goes on", rms(slice(channel(run(w, 1.5), 0), 48000, 72000)), 0.05);
             w.release(kVoice3, 2);
@@ -628,7 +628,7 @@ int main() {
         t.check("a version 9 song is read", upgrade(v9, song) && h.load_from(song, &tempo) && tempo == 97);
         t.check("its piano is kept", h.step(kPiano, 2, 8) && h.param(kPiano, 0, kFx1) == 19);   // 6 of 10: 19 of 32
         bool empty = true;
-        for (int r = 0; r < kRows; r++) empty = empty && !h.step(kVoice2, r, 0) && h.param(kVoice2, r, kLength) == 16;
+        for (int r = 0; r < kRows; r++) empty = empty && !h.step(kVoice2, r, 0) && h.param(kVoice2, r, kLength) == 8;
         t.check("voice 2 starts empty", empty);
     }
 
@@ -682,8 +682,8 @@ int main() {
         Groove h;
         int tempo = 0;
         t.check("a version 19 song is read", upgrade(old, song) && h.load_from(song, &tempo) && tempo == 100);
-        t.check("its loops each have ENVERS, DEBUT 0, FIN 32", h.param(kVoice3, 3, kReverse) == 1 &&
-                h.param(kVoice3, 3, kStart) == 0 && h.param(kVoice3, 3, kEnd) == 32 && h.step(kVoice3, 3, 0));
+        t.check("its loops each have ENVERS, DEBUT and FIN at the ends", h.param(kVoice3, 3, kReverse) == 1 &&
+                h.param(kVoice3, 3, kStart) == -kFineMax && h.param(kVoice3, 3, kEnd) == kFineMax && h.step(kVoice3, 3, 0));
     }
 
     // The free tracks: TRK 4 (the pad's slot) as a bass, plays a bass note; two basses at once; kept in the song.
@@ -991,10 +991,14 @@ int main() {
         }
         grainy.set_param(kVoice2, 0, kFx1, 10);
         grainy.set_param(kVoice2, 0, kFx2, 3);
+        plain.set_sound(kVoice2, 1, 0);               // RELACHE 0: over at once
         plain.hit(kVoice2, 5, 127);
         grainy.hit(kVoice2, 5, 127);
-        const Buffer p = channel(run(plain, 0.5), 0), g = channel(run(grainy, 0.5), 0);
-        t.below("the plain note is over by 0.12 s", rms(slice(p, 6000, 9600)), 0.001);
+        const Buffer p0 = channel(run(plain, 0.1), 0);
+        plain.release(kVoice2, 5);
+        (void)p0;
+        const Buffer p = channel(run(plain, 0.4), 0), g = channel(run(grainy, 0.5), 0);
+        t.below("the plain note, let go, is over by 0.12 s", rms(slice(p, 1200, 4800)), 0.001);
         t.above("the grains still sound at 0.3 s", rms(slice(g, 12000, 16800)), 0.05);
         t.near("near the slice's pitch", frequency(slice(g, 4800, 14400)), 330.0, 25.0);
     }
@@ -1534,7 +1538,7 @@ int main() {
         v17.mute_set[4] = 1u << kBass;
         static Song up;
         t.check("a version 17 song: its ON / OFF kept, the drum mix as made",
-                upgrade(v17, up) && up.version == kSongVersion && h.load_from(up, nullptr) && h.has_mute_movements(kBass) &&
+                upgrade(v17, up) && up.version == kSongVersionV24 && h.load_from(up, nullptr) && h.has_mute_movements(kBass) &&
                 h.param(kDrums, kKick, kDrumGain) == 26 && h.param(kDrums, kKick, kDrumPan) == 0);
         {                                             // version 18: the same shape, its settings to 0-32
             static SongV18 v18;
@@ -1578,7 +1582,7 @@ int main() {
         old.version = 16;
         old.tempo = 120;
         t.check("a version 16 song: as it was, no ON / OFF on the steps",
-                upgrade(old, up) && up.version == kSongVersion && up.tempo == 120 && h.load_from(up, nullptr) &&
+                upgrade(old, up) && up.version == kSongVersionV24 && up.tempo == 120 && h.load_from(up, nullptr) &&
                 !h.has_mute_movements(kBass));
     }
 

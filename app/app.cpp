@@ -78,7 +78,7 @@ const char *const kFxNames[kTrackCount][2] = {
     {"GRAIN", "NUAGE"}, {"ROBOT", "BEGAIE"}};
 // The sound's settings (FUNC + TRK) that only shape one of those effects: 1 kFx1's, 2 kFx2's, 0 heard always.
 constexpr int kSoundNeeds[kTrackCount][4] = {{0, 0, 1, 0}, {0, 0, 0, 0}, {0, 0, 2, 0}, {0, 0, 1, 2}, {0, 0, 1, 2},
-                                              {0, 0, 1, 2}, {0, 0, 0, 0}};
+                                              {0, 0, 1, 2}, {0, 0, 1, 0}};
 // A track's name on the screen: its instrument's, for those that have several.
 const char *track_title(const Groove &g, int track) {
     const int i = g.instrument(track);
@@ -431,11 +431,11 @@ public:
         static const char *const kSound[kTrackCount][4] = {
             {"REV TAILLE", "REV TON", "ABIME", "-"},    // drums: their own reverb's (whole kit); ABIME: CRUNCH's
             {"TON", "GLISSE", "CLAQUE", "BALAYE"},       // bass
-            {"ATTAQUE", "DOUCEUR", "VOIX", "HASARD"},     // voice 1: SPLIT
+            {"ATTAQUE", "RELACHE", "VOIX", "HASARD"},     // voice 1: SPLIT
             {"ATTAQUE", "RELACHE", "VITESSE", "SENS"},    // pad
             {"BRILLANT", "RELACHE", "VITESSE", "SENS"},   // piano
-            {"DEBUT", "BOUCLE", "TAILLE", "HAUTEUR"},     // voice 2: KEY
-            {"DEBUT", "LONGUEUR", "DOUCEUR", "FONDU"}};   // voice 3: LOOPER
+            {"ATTAQUE", "RELACHE", "TAILLE", "HAUTEUR"},  // voice 2: KEY
+            {"ATTAQUE", "RELACHE", "VOIX", "-"}};         // voice 3: LOOPER
         return kSound[groove_.kind(track)][k];
     }
     int setting_value(int k) const {
@@ -595,6 +595,15 @@ public:
     static constexpr const char *kLoopKnobName[4] = {"VOLUME", "DEBUT", "FIN", "HAUTEUR"};
     void loop_turn(int k, int delta) {
         turn(kLoopKnob[k], delta, kLoopKnobName[k], k == 3);
+        const float *data = nullptr;
+        uint32_t n = 0;
+        const int row = selected_[track_];
+        if ((k == 1 || k == 2) && shown_[0] == kLoopKnobName[k][0] && pad_sound(track_, row, &data, &n)) {
+            int at = 0;                                // "DEBUT 1.25S"
+            for (const char *c = kLoopKnobName[k]; *c; c++) shown_[at++] = *c;
+            shown_[at++] = ' ';
+            seconds(shown_ + at, track_, row, value_now(row, kLoopKnob[k]), n);
+        }
     }
     // Pushed: A, ENVERS (on / off); B, C, D as made (DEBUT at the start, FIN at the end, HAUTEUR 0).
     void loop_push(int k) {
@@ -827,11 +836,11 @@ public:
         static const int8_t kGroups[kTrackCount][4][4] = {
             {{3, 15, 7, 12}, {1, 5, 8, 9}, {0, 2, 4, -1}, {13, 14, 6, 10}},      // drums: ENVELOPPE / REVERB, its TAILLE TON / CRUNCH ABIME
             {{3, 15, 8, 12}, {1, 5, 7, 11}, {0, 2, 4, 9}, {13, 14, 6, 10}},      // bass: TON / WAH BALAYE / GLISSE / GRAS CLAQUE
-            {{3, 15, 9, 12}, {1, 5, 6, 11}, {0, 2, 4, 8}, {13, 14, 7, 10}},      // SPLIT: DOUCEUR / BEGAIE HASARD / ATTAQUE / ROBOT VOIX
+            {{3, 15, 8, 9}, {1, 5, 6, 11}, {0, 2, 4, 12}, {13, 14, 7, 10}},      // SPLIT: ATTAQUE RELACHE / BEGAIE HASARD / COMPRESSE / ROBOT VOIX
             {{3, 15, 8, 9}, {1, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // pad: ATTAQUE RELACHE / VAGUE VITESSE / ARPEGE SENS
             {{3, 15, 8, 9}, {1, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // piano: BRILLANT RELACHE / TREMOLO VITESSE / ARPEGE SENS
-            {{3, 15, 8, 12}, {1, 5, 6, 10}, {0, 2, 4, 9}, {13, 14, 7, 11}},      // KEY: DEBUT / GRAIN TAILLE / BOUCLE / NUAGE HAUTEUR
-            {{3, 15, 10, 12}, {1, 5, 7, 11}, {0, 2, 8, 9}, {13, 14, 6, 4}}};     // LOOPER: DOUCEUR / BEGAIE FONDU / DEBUT LONGUEUR / ROBOT
+            {{3, 15, 8, 9}, {1, 5, 6, 10}, {0, 2, 4, 12}, {13, 14, 7, 11}},      // KEY: ATTAQUE RELACHE / GRAIN TAILLE / COMPRESSE / NUAGE HAUTEUR
+            {{3, 15, 8, 9}, {1, 5, 7, -1}, {0, 2, 4, 12}, {13, 14, 6, 10}}};     // LOOPER: ATTAQUE RELACHE / BEGAIE / COMPRESSE / ROBOT VOIX
         const int t = kGroups[groove_.kind(track_)][bank][k];
         return t >= 12 && !has_tones() ? -1 : t;
     }
@@ -1119,7 +1128,8 @@ public:
         const int row = selected_[track_];
         if (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN || (track_ != kVoice && (key == ENAGA_KEY_LEFT || key == ENAGA_KEY_RIGHT))) {
             const bool on = key == ENAGA_KEY_DOWN || key == ENAGA_KEY_RIGHT;
-            selected_[track_] = (row + (on ? 1 : kRows - 1)) % kRows;
+            if (drum_one_ >= 0) selected_[track_] = (row + (on ? 1 : kRows - 1)) % kRows;
+            drum_one_ = selected_[track_];           // (all the pads: the chosen one first)
             if (!enaga::clock::running()) audition(track_, selected_[track_]);
             return true;
         }
@@ -1173,19 +1183,10 @@ public:
             return;
         }
         draw_loop(canvas, row, 30);
-        if (track_ == kVoice && groove_.voice_length(0) > 1) {   // SPLIT: the whole recording, its 8 pieces
-            const int y = 30 + 44 + 9, h = 24;
-            canvas.rect(0, y, 128, h + 2, 0);
-            draw_wave(canvas, 0, 2, y + 1, h);
+        if (track_ == kVoice && groove_.voice_length(0) > 1) {   // SPLIT: its 8 cuts, small marks over the sound
             const uint32_t n = groove_.voice_length(0);
-            for (int r = 0; r < kRows; r++) {
-                const int x = 2 + int(uint64_t(groove_.slice_start(r, 0)) * 124 / n);
-                canvas.rect(x, y, 1, h + 2, r == row || r == row + 1 ? 15 : 6);
-                if (r == row) {                          // the chosen piece: underlined
-                    const int end = r + 1 < kRows ? 2 + int(uint64_t(groove_.slice_start(r + 1, 0)) * 124 / n) : 126;
-                    canvas.rect(x, y + h + 3, end - x, 2, 15);
-                }
-            }
+            for (int r = 0; r < kRows; r++)
+                canvas.rect(2 + int(uint64_t(groove_.slice_start(r, 0)) * 124 / n), 30 + 44 + 8, 1, 2, r == row ? 15 : 7);
         }
         if (now_ < show_until_) canvas.text(2, 118, shown_, 15);
         else canvas.text(2, 118, track_ == kVoice ? "<> DECOUPE  OK: REC" : "HAUT/BAS NOTE OK: REC", 7);
@@ -1301,81 +1302,121 @@ public:
 
     // What a voice's pad plays, before its own DEBUT, FIN: SPLIT its slice, KEY the sound from SON DEBUT, LOOPER its
     // loop. False: nothing recorded.
-    bool pad_sound(int track, int row, const float **data, uint32_t *from, uint32_t *to) {
+    // A voice's whole sound (LOOPER: that pad's loop; SPLIT, KEY: the recording).
+    bool pad_sound(int track, int row, const float **data, uint32_t *n) {
         if (track == kVoice3) {
             *data = groove_.loop_frames(row);
-            *from = 0;
-            *to = groove_.loop_length(row);
-            return *to > 1;
-        }
-        const int v = voice_slot(track);
-        const uint32_t n = groove_.voice_length(v);
-        *data = groove_.voice_frames(v);
-        if (n <= 1) return false;
-        if (track == kVoice) {
-            *from = groove_.slice_start(row, v);
-            *to = row + 1 < kRows ? groove_.slice_start(row + 1, v) : n;
+            *n = groove_.loop_length(row);
         } else {
-            *from = uint32_t(uint64_t(n) * uint32_t(groove_.sound(track, 0)) * 9 / (10 * kSoundMax));
-            *to = n;
+            const int v = voice_slot(track);
+            *data = groove_.voice_frames(v);
+            *n = groove_.voice_length(v);
         }
-        if (*to > n) *to = n;
-        return *to > *from + 1;
+        return *n > 1;
     }
-    // A voice's pad, as a pad held (and the LOOPER's SON page) shows it: its 4 own settings (the step's while REC
-    // plays), then its sound drawn, DEBUT to FIN lit, and its name.
+    // What a pad plays of it, as the engine works it out: KEY, LOOPER DEBUT to FIN (-127 to 127: the whole);
+    // SPLIT its piece, DEBUT and FIN moving its ends (by up to half the recording), DUREE how much of it.
+    void pad_span(int track, int row, int step, uint32_t n, uint32_t *from, uint32_t *to) {
+        const float whole = float(n - 1), unit = whole / float(2 * kFineMax);
+        int a = groove_.value_at(track, row, kStart, step), b = groove_.value_at(track, row, kEnd, step);
+        float f, e;
+        if (track == kVoice) {
+            f = float(groove_.slice_start(row, 0)) + float(a) * unit;
+            e = (row + 1 < kRows ? float(groove_.slice_start(row + 1, 0)) : whole) + float(b) * unit;
+            f = f < 0.0f ? 0.0f : f > whole ? whole : f;
+            e = e > whole ? whole : e < f ? f : e;
+            float keep = float(groove_.value_at(track, row, kLength, step)) * 0.0625f;
+            keep = keep > 1.0f ? 1.0f : keep < 0.0f ? 0.0f : keep;
+            e = f + (e - f) * keep;
+        } else {
+            if (b < a) { const int c = a; a = b; b = c; }
+            f = float(a + kFineMax) * unit;
+            e = float(b + kFineMax) * unit;
+        }
+        *from = uint32_t(f);
+        *to = uint32_t(e);
+    }
+    // A DEBUT or FIN in seconds (SPLIT: how far it moves the cut, + or -), e.g. "1.25S".
+    void seconds(char *out, int track, int row, int v, uint32_t n) {
+        const bool moves = track == kVoice;
+        const int64_t frames = moves ? int64_t(v) * int64_t(n) / (2 * kFineMax) : int64_t(v + kFineMax) * int64_t(n) / (2 * kFineMax);
+        int64_t hundredths = frames * 100 / ENAGA_SAMPLE_RATE;
+        int k = 0;
+        if (hundredths < 0) out[k++] = '-', hundredths = -hundredths;
+        else if (moves && hundredths > 0) out[k++] = '+';
+        char digits[8];
+        int d = 0;
+        int64_t whole = hundredths / 100;
+        do { digits[d++] = char('0' + whole % 10); whole /= 10; } while (whole > 0 && d < 4);
+        while (d > 0) out[k++] = digits[--d];
+        out[k++] = '.';
+        out[k++] = char('0' + (hundredths / 10) % 10);
+        out[k++] = char('0' + hundredths % 10);
+        out[k++] = 'S';
+        out[k] = 0;
+        (void)row;
+    }
+    // A voice's pad, as a pad held (and the voice's F8 page) shows it: its 4 own settings (the step's while REC
+    // plays), then its whole sound drawn, a bar where it starts and what it plays lit, and its name.
     void draw_loop(enaga::Canvas &canvas, int row, int top) {
         const int track = track_;
         static const char *const kKnob[4] = {"A", "B", "C", "D"};
         const int step = recording_ && enaga::clock::running() ? groove_.playhead(track, row) : -1;
+        const float *data = nullptr;
+        uint32_t n = 0;
+        const bool sound = pad_sound(track, row, &data, &n);
         for (int k = 0; k < 4; k++) {
             const int y = top + 1 + k * 10, p = kLoopKnob[k], v = groove_.value_at(track, row, p, step);
             canvas.rect(0, y - 1, 9, 9, 15);
             canvas.text(2, y, kKnob[k], 0);
             named(canvas, 11, y, kLoopKnobName[k], 15);
-            char n[16];
-            label(n, "", v, k == 3);
-            if (k < 3) {
-                canvas.rect(70, y + 2, 34, 3, 3);
-                canvas.rect(70, y + 2, v * 34 / 32, 3, 15);
+            char text[16];
+            if ((k == 1 || k == 2) && sound) seconds(text, track, row, v, n);
+            else label(text, "", v, k == 3);
+            if (k == 0) {
+                canvas.rect(62, y + 2, 26, 3, 3);
+                canvas.rect(62, y + 2, v * 26 / 32, 3, 15);
+            } else if (k < 3) {
+                canvas.rect(62, y + 2, 26, 3, 3);
+                canvas.rect(62 + (v + kFineMax) * 25 / (2 * kFineMax), y + 1, 1, 5, 15);
             }
-            canvas.text(128 - 6 * text_length(n), y, n, 15);
+            canvas.text(128 - 6 * text_length(text), y, text, 15);
         }
         const int y = top + 44;
         char name[16];
-        if (track == kVoice3) label(name, "BOUCLE", row + 1, false);
+        if (all_pads()) label(name, "TOUS", 8, false), name[4] = 0;
+        else if (track == kVoice3) label(name, "BOUCLE", row + 1, false);
         else if (track == kVoice) label(name, "MORCEAU", row + 1, false);
         else label(name, "NOTE", row + 1, false);
         canvas.text(2, y, name, 15);
-        const float *data = nullptr;
-        uint32_t from = 0, to = 0;
-        if (!pad_sound(track, row, &data, &from, &to)) {
+        if (!sound) {
             canvas.text(2, y + 12, "VIDE: PAD + REC", 15);
             canvas.text(2, y + 22, "PUIS PARLE", 11);
             return;
         }
-        if (wave_key_[0] != uint32_t(track * 8 + row) || wave_key_[1] != from || wave_key_[2] != to) {
+        if (wave_key_[0] != uint32_t(track * 8 + row) || wave_key_[1] != n) {
             wave_key_[0] = uint32_t(track * 8 + row);
-            wave_key_[1] = from;
-            wave_key_[2] = to;
-            const uint32_t n = to - from;
+            wave_key_[1] = n;
             for (int c = 0; c < 124; c++) {
-                const uint32_t f = from + uint32_t(uint64_t(n) * c / 124), e = from + uint32_t(uint64_t(n) * (c + 1) / 124);
+                const uint32_t f = uint32_t(uint64_t(n) * c / 124), e = uint32_t(uint64_t(n) * (c + 1) / 124);
+                const uint32_t by = (e - f) / 32 > 0 ? (e - f) / 32 : 1;
                 float peak = 0.0f;
-                for (uint32_t i = f; i < e; i += 4) peak = data[i] > peak ? data[i] : -data[i] > peak ? -data[i] : peak;
+                for (uint32_t i = f; i < e; i += by) peak = data[i] > peak ? data[i] : -data[i] > peak ? -data[i] : peak;
                 pad_wave_[c] = int16_t(peak * 1000.0f);
             }
         }
-        int a = groove_.value_at(track, row, kStart, step) * 124 / 32, b = groove_.value_at(track, row, kEnd, step) * 124 / 32;
-        if (b < a) { const int c = a; a = b; b = c; }
+        uint32_t from = 0, to = 0;
+        pad_span(track, row, step, n, &from, &to);
+        const int a = int(uint64_t(from) * 124 / n), b = int(uint64_t(to) * 124 / n);
         constexpr int h = 22;
         for (int c = 0; c < 124; c++) {
             int bar = pad_wave_[c] * h / 900;
             bar = bar < 1 ? 1 : bar > h ? h : bar;
-            canvas.rect(2 + c, y + 10 + (h - bar) / 2, 1, bar, c >= a && c <= b ? 15 : 5);
+            const bool lit = c >= a && c <= b;
+            if (lit) canvas.rect(2 + c, y + 10, 1, h, 3);              // what it plays: lit behind
+            canvas.rect(2 + c, y + 10 + (h - bar) / 2, 1, bar, lit ? 15 : 5);
         }
-        canvas.rect(2 + a, y + 9, 1, h + 2, 15);
-        canvas.rect(2 + (b > 123 ? 123 : b), y + 9, 1, h + 2, 15);
+        canvas.rect(2 + (a > 123 ? 123 : a), y + 8, 1, h + 4, 15);    // where it starts: a bar
         if (groove_.param(track, row, kReverse)) canvas.text(104, y, "<<", 15);
     }
 
@@ -1687,7 +1728,7 @@ public:
                     open_track(kTrackOrder[i]);
                     trk_long_[i] = true;               // (held: nothing more)
                 } else if (mode_ == kTrack) {
-                    if (track_ == kTrackOrder[i] && track_ == kDrums && drum_one_ >= 0) drum_one_ = -1;   // all the drums
+                    if (track_ == kTrackOrder[i] && (track_ == kDrums || is_voice(track_)) && drum_one_ >= 0) drum_one_ = -1;   // all the drums / pads
                     else if (track_ == kTrackOrder[i]) mode_ = kSettings;   // the same again: back to GLOBAL
                     else track_ = kTrackOrder[i], drum_one_ = -1;   // another: that track's screen
                     trk_long_[i] = true;
@@ -1712,7 +1753,7 @@ public:
             return;
         }
         selected_[track_] = row;
-        if (mode_ == kTrack && track_ == kDrums) drum_one_ = row;   // the pencil: this drum's settings from now
+        if (mode_ == kTrack && (track_ == kDrums || is_voice(track_))) drum_one_ = row;   // the pencil: this pad's settings from now
         pad_track_[row] = track_;
         played_ = {track_, row, velocity, now_, 0};   // the last note played: a STEP tapped next keeps its touch
         groove_.hit(track_, row, velocity);
@@ -2029,7 +2070,7 @@ public:
             return kFxNames[groove_.kind(track)][k - 2];
         }
         static const char *const kFirst[4] = {"HAUTEUR", "ECHO", "DUREE", "FILTRE"};
-        return k == 2 && track == kVoice3 ? "TAILLE" : kFirst[k];
+        return kFirst[k];
     }
     static int effect_param(int k, bool second) {
         static const int kFirst[4] = {kPitch, kEcho, kLength, kFilter}, kSecond[4] = {kVelocity, kReverb, kFx1, kFx2};
@@ -2505,15 +2546,13 @@ private:
             groove_.set_param(kVoice3, row, p, kParamStart[kVoice3][p]);
             groove_.clear_movements(kVoice3, row, p);
         }
-        int length = step + int(double(n) / bar_frames + 0.5) * per_bar;   // the bars it lasts, from its own
-        if (length > kMaxSteps) length = kMaxSteps / per_bar * per_bar;
-        if (length > was && was > 0) {        // longer than the track: more bars, the others' notes repeated
-            for (int r = 0; r < kRows; r++)
-                for (int st = was; st < length; st++) groove_.set_step(kVoice3, r, st, groove_.step(kVoice3, r, st % was));
-            groove_.set_length(kVoice3, 0, length);
-        }
+        // No bars added: the track keeps its own; the note on its step lasts as long as the sound (DUREE), and
+        // goes round again if it is made longer.
+        const int lasts = int(double(n) / bar_frames * double(per_bar) + 0.5);
+        groove_.clear_movements(kVoice3, row, kLength);
         for (int st = 0; st < kMaxSteps; st++) groove_.set_step(kVoice3, row, st, false);
         groove_.set_step(kVoice3, row, step, true);
+        groove_.record_movement(kVoice3, row, kLength, step, note_length_of(lasts < 1 ? 1 : lasts));
         show_text(save_wav(kLoopFile[row], groove_.loop_frames(row), n, file_) ? "GARDE !" : "PAS DE CARTE");
         if (!enaga::clock::running()) audition(kVoice3, row);   // hear it (playing: on its step)
     }
@@ -2953,7 +2992,12 @@ private:
         for (int r = 0; r < kRows; r++) if (pad_down_[r]) return true;
         return false;
     }
-    bool turns_row(int row) const { return track_ != kDrums || one_drum() ? row == selected_[track_] : true; }
+    bool turns_row(int row) const {
+        if (all_pads()) return true;
+        return track_ != kDrums || one_drum() ? row == selected_[track_] : true;
+    }
+    // A voice's F8 page with no pad chosen (opened, or its TRK again): A-D set all 8 pads; a pad chosen: that one.
+    bool all_pads() const { return mode_ == kTrack && track_page_ == 3 && is_voice(track_) && drum_one_ < 0 && pad_held_row() < 0; }
     // A setting's value now: its movement on the step playing (while it plays), else the setting.
     int value_now(int row, int p) const {
         if (step_held_ >= 0) {                   // a STEP held: that step's
@@ -3339,7 +3383,7 @@ private:
         if (!h.active) return;
         h.active = false;
         if (!recording_ || !enaga::clock::running()) return;
-        if (melodic_slot(h.track) < 0) return;
+        if (!held_length(h.track)) return;
         const int kind = groove_.kind(h.track);
         const uint32_t now = enaga::clock::state().position;
         const float steps = float(now - h.from) * float(groove_.stretch(h.track, row, h.step / kSteps)) /
@@ -3349,7 +3393,10 @@ private:
         show_value("DUREE", v, false);
     }
     // Held this many of its steps: the DUREE (the bass in quarter steps, the pad in steps, the piano in half steps).
+    // (KEY and the LOOPER too: their notes last as long as held, in steps, 4 bars at most)
+    static bool held_length(int track) { return melodic_slot(track) >= 0 || track == kVoice2 || track == kVoice3; }
     static int length_of(int kind, float steps) {
+        if (kind == kVoice2 || kind == kVoice3) return note_length_of(int(steps + 0.5f));
         const float per_unit = kind == kBass ? 4.0f : kind == kPiano ? 2.0f : 1.0f;
         int v = int(steps * per_unit + 0.5f);
         if (kind == kBass) v = bass_length_of(v);   // (quarter steps to 16, then by 3: a whole bar at most)
@@ -3360,7 +3407,7 @@ private:
     void put_touch(int row, int step) {
         if (played_.track != track_ || played_.row != row) return;
         record_force(track_, row, step, played_.velocity);
-        if (melodic_slot(track_) < 0) return;
+        if (!held_length(track_)) return;
         const uint32_t ms = played_.ms ? played_.ms : now_ - played_.from;
         const float sixteenth_ms = 15000.0f / float(tempo_);
         const float steps = float(ms) / sixteenth_ms * float(groove_.stretch(track_, row, step / kSteps)) / float(kSteps);

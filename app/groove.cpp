@@ -255,7 +255,7 @@ void Groove::save_to(Song &song, int tempo) const {
 void blank(Song &song, bool v14, bool v18) {
     song = Song{};
     song.magic = kSongMagic;
-    song.version = kSongVersion;
+    song.version = kSongVersionV24;
     for (int t = 0; t < kTrackCount; t++) {
         for (int r = 0; r < kRows; r++) song.lengths[t][r] = song.steps_per_bar[t][r] = kSteps;
         for (int r = 0; r < kRows; r++)
@@ -321,7 +321,7 @@ void to_32(S &song) {
                     if (m != kNoMovement) m = up(m > kAmountMaxV14 ? kAmountMaxV14 : m);
                 }
             }
-    song.version = sizeof(S) == sizeof(Song) ? kSongVersion : 15;   // an older song, upgraded: as now
+    song.version = sizeof(S) == sizeof(Song) ? kSongVersionV24 : 15;   // an older song, upgraded: as now
 }
 
 template <int Params>
@@ -579,7 +579,36 @@ static bool upgrade18(const SongV13 &old, Song &song) {
     return true;
 }
 
+// Version 24 to 25: the voices' DEBUT, FIN fine (KEY, LOOPER: where in the sound, as they were; SPLIT: as cut, since
+// they were parts of the slice), KEY's and the LOOPER's DUREE in steps (the LOOPER's as long as its track: it went on
+// to the next note), the voices' SON as made (A ATTAQUE, B RELACHE now).
+void to_v25(Song &song) {
+    for (int t : kVoiceTrack)
+        for (int r = 0; r < kRows; r++)
+            for (int p : {int(kStart), int(kEnd)}) {
+                int8_t &v = song.params[t][r][p];
+                const auto fine = [](int x) { return int8_t(x * 2 * kFineMax / 32 - kFineMax); };
+                if (t == kVoice) v = 0;
+                else if (v >= 0 && v <= 32) v = fine(v);
+                for (int st = 0; st < kMaxSteps; st++) {
+                    int8_t &m = song.movements[t][r][p][st];
+                    if (m == kNoMovement) continue;
+                    m = t == kVoice ? int8_t(kNoMovement) : m >= 0 && m <= 32 ? fine(m) : m;
+                }
+            }
+    const int looper = song.lengths[kVoice3][0] ? song.lengths[kVoice3][0] : kSteps;
+    for (int t : {int(kVoice2), int(kVoice3)})
+        for (int r = 0; r < kRows; r++) {
+            song.params[t][r][kLength] = int8_t(t == kVoice3 ? note_length_of(looper) : kParamStart[t][kLength]);
+            for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][kLength][st] = int8_t(kNoMovement);
+        }
+    for (int t : kVoiceTrack)
+        for (int k = 0; k < kSoundSettings; k++) song.sounds[t][k] = int8_t(kSoundStart[t][k]);
+    song.version = kSongVersion;
+}
+
 bool Groove::load_from(Song &song, int *tempo) {
+    if (song.magic == kSongMagic && song.version == kSongVersionV24) to_v25(song);
     if (song.magic != kSongMagic || song.version != kSongVersion) return false;
     fit_steps(song);
     for (int t = 0; t < kTrackCount; t++) {
@@ -978,13 +1007,14 @@ void Groove::start(int track, int row, float velocity, int step) {
     fired_[track][row] = fired_[track][row] + 1;
 }
 
-// A piece of a voice's recording, as its track plays it (VoiceMode):
-//   - SPLIT (voice 1): the row's slice; HASARD: now and then another slice; BEGAIE (a stutter) and ROBOT.
-//   - KEY (voice 2): the whole of it at the row's note, from DEBUT; GRAIN (held there, the more the stiller) and
-//     NUAGE; BOUCLE while held.
-//   - LOOPER (voice 3): the row's own loop, from DEBUT, LONGUEUR of it, round and round until played again (a pad),
-//     or for DUREE steps (10: the track's length); ROBOT, BEGAIE a shorter and shorter loop (a stutter).
-// ENVERS (all three): backwards. DUREE: how much of it plays (5 and up: all), but for the LOOPER.
+// A piece of a voice's recording, as its track plays it (VoiceMode). All three alike (version 25): each pad its own
+// DEBUT and FIN (fine, 254 steps), VOLUME, HAUTEUR, ENVERS; SON A ATTAQUE and B RELACHE (the volume's envelope).
+//   - SPLIT (voice 1): the row's slice (cut where the sounds start), DEBUT and FIN moving its ends (anywhere: they
+//     may overlap others'); played once (DUREE: how much of it); HASARD: now and then another slice; BEGAIE, ROBOT.
+//   - KEY (voice 2): DEBUT to FIN at the row's note, held as a pad is (round and round while the note lasts: DUREE
+//     steps, or the pad held), then RELACHE; GRAIN (held there, the more the stiller) and NUAGE.
+//   - LOOPER (voice 3): the row's own sound, DEBUT to FIN, round and round while the note lasts (DUREE steps, up to 4
+//     bars, or the pad held), then RELACHE; a step starts it again from DEBUT. ROBOT, BEGAIE (a shorter loop).
 void Groove::start_voice(int track, int row, float velocity, int step) {
     const int slot = voice_slot(track), mode = voice_mode(slot);
     const float *data = mode == kLoop ? loops_[row] : voice_[slot];
@@ -994,82 +1024,73 @@ void Groove::start_voice(int track, int row, float velocity, int step) {
     float from = 0.0f, to = float(length - 1);
     int semitones = pitch(track, row, step) + value(track, row, kDrumPan, step);   // the pad's own HAUTEUR too
     const float fx1 = amount(track, row, kFx1, step), fx2 = amount(track, row, kFx2, step);
-    bool reverse = value(track, row, kReverse, step) > 0;                       // ENVERS
-    bool reverse_loop = reverse;
+    const bool reverse = value(track, row, kReverse, step) > 0;                 // ENVERS
     float mine[kSoundSettings];
     for (int k = 0; k < kSoundSettings; k++) mine[k] = son(track, k);
     VoiceShape shape;
+    shape.attack = voice_attack(mine[0]);                                       // ATTAQUE
+    shape.release = voice_release(mine[1]);                                     // RELACHE
+    shape.soft = 0.0f;
+    const int32_t gate = step < 0 ? -1 : int32_t(float(note_steps(value(track, row, kLength, step))) * step_frames(track, 0));
     float grain = 0.0f, cloud = 0.0f, robot = 0.0f;
     if (mode == kChop) {
         int piece = row;
         dice_ = dice_ * 1664525u + 1013904223u;
         if (float((dice_ >> 16) % 1000u) * 0.01f < mine[3]) piece = int((dice_ >> 8) % uint32_t(kRows));   // HASARD
-        from = float(slices_[slot][piece]);
-        to = piece + 1 < kRows ? float(slices_[slot][piece + 1]) : float(length - 1);
-        shape.attack = 0.002f + 0.03f * mine[0] * mine[0] * 0.1f;   // ATTAQUE: to 0.3 s
-        shape.soft = float(mine[1]) * 0.1f;                                 // DOUCEUR
+        const float whole = float(length - 1), unit = whole * (1.0f / float(2 * kFineMax));
+        from = float(slices_[slot][piece]) + float(value(track, piece, kStart, step)) * unit;   // DEBUT, FIN: moved
+        to = (piece + 1 < kRows ? float(slices_[slot][piece + 1]) : whole) + float(value(track, piece, kEnd, step)) * unit;
+        from = from < 0.0f ? 0.0f : from > whole - 240.0f ? whole - 240.0f : from;
+        to = to > whole ? whole : to < from + 240.0f ? from + 240.0f : to;
         shape.robot_hz = enaga::dsp::exp2(float(mine[2] - 5) * 0.3f);       // VOIX: the ROBOT's tone
         robot = fx2;                                                        // ROBOT
         if (fx1 > 0.0f) {                       // BEGAIE: its start over and over, as long as the slice lasts
             const float keep = enaga::dsp::clamp(float(value(track, row, kLength, step)) * 0.0625f, 0.0f, 1.0f);
-            const float whole = (to - from) * keep;
+            const float span = (to - from) * keep;
             const int cut = 1 + int(fx1 * 4.0f + 0.5f);                    // a half to a 32nd of it
-            to = from + whole / float(1 << cut);
+            to = from + span / float(1 << cut);
             if (to - from < 480.0f) to = from + 480.0f;
             shape.loop = true;
             shape.seam = 0.003f;
-            shape.gate = int32_t(whole / enaga::dsp::semitones(float(semitones)));
+            shape.gate = int32_t(span / enaga::dsp::semitones(float(semitones)));
+            shape.release = 0.01f;
+        } else {                                // played once: DUREE, how much of it
+            const float keep = enaga::dsp::clamp(float(value(track, row, kLength, step)) * 0.0625f, 0.0f, 1.0f);
+            to = from + (to - from) * keep;
+            if (to - from < 240.0f) to = from + 240.0f;
         }
-    } else {
-        if (mode == kMelody) semitones += note(track, row);
-        from = to * float(mine[0]) * 0.09f;                                 // DEBUT: up to 90 % into the sound
-    }
-    if (mode != kLoop) {                                    // the pad's own DEBUT, FIN (of what it plays), VOLUME
-        int a = value(track, row, kStart, step), b = value(track, row, kEnd, step);
-        if (b < a) { const int c = a; a = b; b = c; }
-        const float span = to - from;
-        to = from + span * float(b) * (1.0f / 32.0f);
-        from += span * float(a) * (1.0f / 32.0f);
-        if (to - from < 240.0f) to = from + 240.0f;
-        if (to > float(length - 1)) to = float(length - 1);
-        const float g = float(value(track, row, kDrumGain, step)) * (1.0f / 26.0f);
-        velocity *= g * g;
-    }
-    if (mode == kMelody) {
-        shape.soft = 0.3f;
-        if (mine[1] > 0) {                                  // BOUCLE: a held note sweeps from there to the end
-            shape.loop_at = enaga::dsp::clamp(mine[1] - 1.0f, 0.0f, 9.0f) * 0.1f;
-            shape.gate = step < 0 ? -1 : int32_t(float(value(track, row, kLength, step)) * 0.3125f * step_frames(track, 0));
-        }
+    } else if (mode == kMelody) {
+        semitones += note(track, row);
+        fine_span(track, row, step, length, &from, &to);
         shape.size = enaga::dsp::exp2(float(mine[2] - 5) * 0.4f);          // TAILLE (of the grains)
         shape.scatter = mine[3] * mine[3] * 0.04f;                   // HAUTEUR: 1 semitone at 5, 4 at 10
         if (mine[3] > 0 && shape.scatter < 0.2f) shape.scatter = 0.2f;
         grain = fx1;                                                        // GRAIN
         cloud = fx2;                                                        // NUAGE
-        if (grain > 0.0f)                                   // grains: as long as the pad is held, or DUREE steps
-            shape.gate = step < 0 ? -1 : int32_t(float(value(track, row, kLength, step)) * 0.3125f * step_frames(track, 0));
+        shape.loop = grain <= 0.0f;                                         // (grains: they wait, held)
+        shape.seam = 0.01f;
+        shape.gate = gate;
     }
+    const float g = float(value(track, row, kDrumGain, step)) * (1.0f / 26.0f);   // VOLUME
     float loop_base = 0.0f;
     if (mode == kLoop) {
         LoopSettings l;
         loop_settings(row, step, length, &l);
         from = l.from;
         to = l.to;
-        reverse_loop = l.reverse;
         shape.loop = true;
-        shape.soft = l.soft;
         shape.seam = l.seam;
-        shape.gate = step < 0 ? -1 : int32_t(float(length_[track][0]) * step_frames(track, 0));   // to the next note
+        shape.gate = gate;
+        shape.robot_hz = enaga::dsp::exp2(float(mine[2] - 5) * 0.3f);       // VOIX: the ROBOT's tone
         robot = l.robot;
         loop_base = velocity;
         velocity *= l.level;
-        for (int v = 0; v < kVoicePolyphony; v++)           // this loop again: from its start
-            if (loop_row_[v] == row) voices_[slot][v].release();
-    } else if (shape.loop_at < 0.0f && grain <= 0.0f && !shape.loop) {
-        const float keep = enaga::dsp::clamp(float(value(track, row, kLength, step)) * 0.0625f, 0.0f, 1.0f);
-        to = from + (to - from) * keep;
+        for (int v = 0; v < kVoicePolyphony; v++)           // this sound again: from its start (the last one gone quickly)
+            if (loop_row_[v] == row) voices_[slot][v].choke();
+    } else {
+        velocity *= g * g;
     }
-    // A free voice, or else the one playing longest: 4 at most (grains cost), the LOOPER's 8 loops 8.
+    // A free voice, or else the one playing longest: 4 at most (grains cost), the LOOPER's 8 sounds 8.
     int pick = 0;
     SliceVoice *voices = voices_[slot];
     const int players = lean_ > 1 ? 2 : lean_ > 0 ? (mode == kLoop ? 4 : 2) : mode == kLoop ? kVoicePolyphony : 4;
@@ -1078,8 +1099,7 @@ void Groove::start_voice(int track, int row, float velocity, int step) {
         if (voices[v].age() > voices[pick].age()) pick = v;
     }
     voices[pick].start(data, length_of, from, to, enaga::dsp::semitones(float(semitones)),
-                       velocity, float(value(track, row, kFilter, step)) * 0.01f, grain, cloud,
-                       mode == kLoop ? reverse_loop : reverse, robot, shape);
+                       velocity, float(value(track, row, kFilter, step)) * 0.01f, grain, cloud, reverse, robot, shape);
     voice_row_[slot] = row;
     voice_of_row_[slot][row] = int8_t(pick);
     if (mode == kLoop) {
@@ -1090,29 +1110,37 @@ void Groove::start_voice(int track, int row, float velocity, int step) {
     }
 }
 
-// LOOPER: a loop's settings as they are now (the knobs, its step's movements): read when it starts and again each
-// block while it goes round, so turning a knob is heard at once. Each loop its own DEBUT, FIN (0-32 of it), VOLUME
-// and ENVERS; the track's TAILLE (knob C) keeps that much of it, BEGAIE (FUNC + D) halves that up to five times.
+// KEY, LOOPER: DEBUT to FIN of the whole sound (each 0 to 254 steps of it; FIN before DEBUT: swapped).
+void Groove::fine_span(int track, int row, int step, uint32_t length, float *from, float *to) const {
+    int a = value(track, row, kStart, step) + kFineMax, b = value(track, row, kEnd, step) + kFineMax;
+    if (b < a) { const int c = a; a = b; b = c; }
+    const float whole = float(length - 1), unit = whole * (1.0f / float(2 * kFineMax));
+    *from = float(a) * unit;
+    *to = float(b) * unit;
+    if (*to - *from < 480.0f) {
+        *to = *from + 480.0f < whole ? *from + 480.0f : whole;
+        *from = *to - 480.0f > 0.0f ? *to - 480.0f : 0.0f;
+    }
+}
+
+// LOOPER: a sound's settings as they are now (the knobs, its step's movements): read when it starts and again each
+// block while it goes round, so turning a knob is heard at once. Each sound its own DEBUT, FIN, VOLUME, HAUTEUR and
+// ENVERS; BEGAIE (FUNC + D) halves what goes round up to five times.
 void Groove::loop_settings(int row, int step, uint32_t length, LoopSettings *l) const {
     const int t = kVoice3;
-    const float whole = float(length - 1);
-    int a = value(t, row, kStart, step), b = value(t, row, kEnd, step);
-    if (b < a) { const int c = a; a = b; b = c; }
-    l->from = whole * float(a) * (1.0f / 32.0f);                          // DEBUT
-    float span = whole * float(b - a) * (1.0f / 32.0f);                   // FIN
-    span *= float(value(t, row, kLength, step)) / float(kParamMax[kLength]);              // TAILLE
+    fine_span(t, row, step, length, &l->from, &l->to);
     const int cut = int(float(tenth(t, row, kFx2, step)) + 1.5f) / 2;                     // BEGAIE
-    span /= float(1 << cut);
-    if (span < 480.0f) span = 480.0f;
-    l->to = l->from + span;
-    if (l->to > whole) l->to = whole;
-    if (l->to - l->from < 480.0f) l->from = l->to - 480.0f < 0.0f ? 0.0f : l->to - 480.0f;
+    if (cut > 0) {
+        float span = (l->to - l->from) / float(1 << cut);
+        if (span < 480.0f) span = 480.0f;
+        l->to = l->from + span < float(length - 1) ? l->from + span : float(length - 1);
+    }
     l->ratio = enaga::dsp::semitones(float(pitch(t, row, step) + value(t, row, kDrumPan, step)));   // + its HAUTEUR
     l->filter = float(value(t, row, kFilter, step)) * 0.01f;
     l->robot = amount(t, row, kFx1, step);                  // ROBOT
     l->reverse = value(t, row, kReverse, step) > 0;                      // ENVERS
-    l->soft = float(son(t, 2)) * 0.1f;                                // DOUCEUR
-    l->seam = 0.003f + 0.02f * float(son(t, 3));                      // FONDU: 3 to 200 ms
+    l->soft = 0.0f;
+    l->seam = 0.01f;                                                    // where it goes round: 10 ms, never a click
     const float g = float(value(t, row, kDrumGain, step)) * (1.0f / 26.0f);   // VOLUME: 26 as recorded
     l->level = g * g;
 }
@@ -1877,7 +1905,7 @@ bool upgrade(const SongV23 &old, Song &song) {
         song.more_master[k] = old.more_master[k];
         for (int st = 0; st < kMaxSteps; st++) song.more_master_movements[k][st] = old.more_master_movements[k][st];
     }
-    song.version = kSongVersion;
+    song.version = kSongVersionV24;
     return true;
 }
 
@@ -1885,7 +1913,7 @@ bool upgrade(const SongV22 &old, Song &song) {
     if (old.magic != kSongMagic || old.version != 22) return false;
     blank(song);
     __builtin_memcpy(&song, &old, __builtin_offsetof(Song, more_master));
-    song.version = kSongVersion;
+    song.version = kSongVersionV24;
     return true;
 }
 
@@ -1893,7 +1921,7 @@ bool upgrade(const SongV21 &old, Song &song) {
     if (old.magic != kSongMagic || old.version != 21) return false;
     blank(song);
     __builtin_memcpy(&song, &old, __builtin_offsetof(Song, counts));
-    song.version = kSongVersion;
+    song.version = kSongVersionV24;
     return true;
 }
 
@@ -1961,7 +1989,7 @@ bool upgrade(const SongV20 &old, Song &song) {
     static_assert(sizeof(SongV20) <= sizeof(Song), "version 21 only adds at the end");
     blank(song);
     __builtin_memcpy(&song, &old, __builtin_offsetof(Song, tone_movements));   // (not its padding)
-    song.version = kSongVersion;
+    song.version = kSongVersionV24;
     return true;
 }
 
@@ -2134,7 +2162,7 @@ void to_v20(Song &song) {
             song.params[t][r][kReverse] = song.params[t][0][kReverse];
             for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][kReverse][st] = song.movements[t][0][kReverse][st];
         }
-    song.version = kSongVersion;
+    song.version = kSongVersionV24;
 }
 
 int Groove::sound(int track, int k) const {

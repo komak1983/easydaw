@@ -332,7 +332,7 @@ public:
             groove_.set_loop_length(r, n);
         }
         // Its music, if it was kept.
-        if (load_bytes(kSongFile, &saved_, sizeof saved_)) {
+        if (load_bytes(kSongFile, &saved_, sizeof saved_) && (saved_.version == kSongVersion || upgrade_v18(saved_, saved_))) {
             groove_.load_from(saved_, &tempo_);
         } else {                                       // kept by an older EasyDAW
             static SongV15 v15;
@@ -436,7 +436,7 @@ public:
         return 0;
     }
     void setting_range(int k, int *lo, int *hi) const {
-        static const int kSongLo[4] = {kTempoMin, kSwingMin, 0, 1}, kSongHi[4] = {kTempoMax, kSwingMax, 10, 12};
+        static const int kSongLo[4] = {kTempoMin, kSwingMin, 0, 1}, kSongHi[4] = {kTempoMax, kSwingMax, kVolumeMax, 12};
         if (settings_page_ == kSongPage) { *lo = kSongLo[k]; *hi = kSongHi[k]; }
         else if (master_of(k) >= 0) { *lo = kMasterMin[master_of(k)]; *hi = kMasterMax[master_of(k)]; }
         else { *lo = 0; *hi = 10; }
@@ -646,6 +646,10 @@ public:
             return;
         }
         const int t = track_, step = groove_.master_playhead();
+        if (step_held_ >= 0 && which == kMixVolume) {   // a STEP held, VOL: how loud its note is (its FORCE)
+            turn(kVelocity, delta, "FORCE", false);
+            return;
+        }
         if (step_held_ >= 0) {                     // a STEP held: on that step of the song (16 steps a bar only)
             step_turned_ = true;
             if (groove_.steps_per_bar(t, selected_[t]) != kSteps) { show_text("PAS: FUNC + A-D"); return; }
@@ -725,13 +729,13 @@ public:
             else canvas.text(2, 117, hint, track_ == kDrums && one_drum() ? 15 : 7);
             return;
         }
-        for (int k = 0; k < 4; k++) {                    // the sound's settings, 0 to 10
+        for (int k = 0; k < 4; k++) {                    // the sound's settings, 0 to 32
             const int y = 31 + k * 10, v = groove_.sound(track_, k);
             canvas.rect(0, y - 1, 9, 9, 15);
             canvas.text(2, y, kKnob[k], 0);
             named(canvas, 11, y, sound_name(track_, k), sleeping(k) ? 6 : 15);
             canvas.rect(70, y + 2, 46, 3, 3);
-            canvas.rect(70, y + 2, v * 46 / 10, 3, 15);
+            canvas.rect(70, y + 2, v * 46 / kSoundMax, 3, 15);
             char n[16];
             label(n, "", v, false);
             canvas.text(128 - 6 * text_length(n), y, n, 15);
@@ -771,7 +775,7 @@ public:
                     for (int r = 1; r < kRows; r++)
                         canvas.rect(2 + int(uint64_t(groove_.slice_start(r, v)) * 124 / groove_.voice_length(v)), 87, 1, 15, 8);
                 } else {                                 // KEY: DEBUT, where the notes and the grains begin
-                    const int x = 2 + groove_.sound(track_, 0) * 9 * 124 / 100;
+                    const int x = 2 + groove_.sound(track_, 0) * 9 * 124 / (10 * kSoundMax);
                     canvas.rect(x, 86, 2, 17, 15);
                 }
             }
@@ -2531,6 +2535,7 @@ private:
                             float(uint32_t(enaga::clock::sixteenth) * kSteps);
         const float per_unit = h.track == kBass ? 4.0f : h.track == kPiano ? 2.0f : 1.0f;
         int v = int(steps * per_unit + 0.5f);
+        if (h.track == kBass) v = bass_length_of(v);   // (quarter steps to 16, then by 3: a whole bar at most)
         v = v < kParamMin[kLength] ? kParamMin[kLength] : v > kParamMax[kLength] ? kParamMax[kLength] : v;
         groove_.record_movement(h.track, row, kLength, h.step, v);
         show_value("DUREE", v, false);

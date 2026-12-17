@@ -62,20 +62,32 @@ constexpr int kSwingMin = 50, kSwingMax = 75;   // percent: 50 straight, 66 the 
 //   - Drums' ROULE: each hit repeated, 2 to 6 times in its step. Pad's and piano's ARPEGE: a chord's notes one after
 //     the other upwards, from slow to fast; a single note becomes a three-note chord to play so.
 //   - ENVERS (the voices: knob C pushed): backwards, 0 off or 1 on. On the voices, kReverb is FLOU (a blur).
-//   - The drums' own mix, a drum pad held on the base screen (knobs A-D): GAIN (its volume, 0 to 10, 8 as made), PAN
-//     (-5 left to 5 right, from its place), GRAVE and AIGU (dB). Only the drums use them.
+//   - The drums' own mix, a drum pad held on the base screen (knobs A-D): GAIN (its volume, 0 to 32, 26 as made), PAN
+//     (-16 left to 16 right, from its place), GRAVE and AIGU (dB). Only the drums use them.
 enum Param : int { kPitch, kLength, kFilter, kVelocity, kEcho, kReverb, kFx1, kFx2, kReverse, kDrumGain, kDrumPan, kDrumLow, kDrumHigh,
                    kParamCount };
 constexpr int kParamsV13 = 9;              // songs kept from version 13 to 17 had no drum mix
 constexpr int kOldParams = 6;              // songs kept before version 9 had no FX
 constexpr int kParamsV12 = 8;              // nor before version 13 ENVERS
-constexpr int kParamMin[kParamCount] = {-24, 1, 0, 0, 0, 0, 0, 0, 0, 0, -5, -12, -12};   // velocity 0: silent
+constexpr int kParamMin[kParamCount] = {-24, 1, 0, 0, 0, 0, 0, 0, 0, 0, -16, -12, -12};   // velocity 0: silent
 constexpr int kAmountMax = 32;             // FORCE, ECHO, REVERB / FLOU and the effects: 0 (off) to 32
-constexpr int kParamMax[kParamCount] = {24, 10, 100, kAmountMax, kEchoMax, kEchoMax, kAmountMax, kAmountMax, 1, 10, 5, 12, 12};
+// Version 19: DUREE 1 to 32 (drums and voices: 16 as made, as 5 was; the bass in quarter steps up to 16, then by
+// 3 to a whole bar at 32; the pad in steps, the piano in half steps); the drums' GAIN 0-32 (26 as made), PAN +-16.
+constexpr int kLengthMax = 32, kDrumGainMax = 32, kDrumPanMax = 16;
+constexpr int kParamMax[kParamCount] = {24, kLengthMax, 100, kAmountMax, kEchoMax, kEchoMax, kAmountMax, kAmountMax, 1,
+                                        kDrumGainMax, kDrumPanMax, 12, 12};
 constexpr int kParamStart[kTrackCount][kParamCount] = {
+    {0, 16, 100, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0}, {0, 3, 40, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0}, {0, 16, 100, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0},
+    {0, 8, 55, 26, 6, 16, 0, 0, 0, 26, 0, 0, 0}, {0, 2, 70, 29, 6, 10, 0, 0, 0, 26, 0, 0, 0},     // pad (length in steps), piano
+    {0, 16, 100, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0}, {0, 32, 100, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0}};  // voices 2, 3 (LOOPER: to the next note)
+// As they started before version 19 (DUREE 1-10, GAIN 0-10, PAN +-5).
+constexpr int kParamStartV18[kTrackCount][kParamCount] = {
     {0, 5, 100, 32, 0, 0, 0, 0, 0, 8, 0, 0, 0}, {0, 3, 40, 32, 0, 0, 0, 0, 0, 8, 0, 0, 0}, {0, 5, 100, 32, 0, 0, 0, 0, 0, 8, 0, 0, 0},
-    {0, 8, 55, 26, 6, 16, 0, 0, 0, 8, 0, 0, 0}, {0, 2, 70, 29, 6, 10, 0, 0, 0, 8, 0, 0, 0},     // pad (length in steps), piano
-    {0, 5, 100, 32, 0, 0, 0, 0, 0, 8, 0, 0, 0}, {0, 10, 100, 32, 0, 0, 0, 0, 0, 8, 0, 0, 0}};  // voices 2, 3 (LOOPER: to the next note)
+    {0, 8, 55, 26, 6, 16, 0, 0, 0, 8, 0, 0, 0}, {0, 2, 70, 29, 6, 10, 0, 0, 0, 8, 0, 0, 0},
+    {0, 5, 100, 32, 0, 0, 0, 0, 0, 8, 0, 0, 0}, {0, 10, 100, 32, 0, 0, 0, 0, 0, 8, 0, 0, 0}};
+// The bass's DUREE as quarter steps: 1 to 16 as such, then 3 more each, to 64 (a bar of 16ths) at 32.
+constexpr int bass_quarters(int v) { return v <= 16 ? v : 16 + (v - 16) * 3; }
+constexpr int bass_length_of(int quarters) { return quarters <= 16 ? quarters : 16 + (quarters - 16 + 1) / 3; }
 // Before version 15 those went 0 to 10, and the settings started so.
 constexpr int kAmountMaxV14 = 10;
 constexpr int kParamStartV14[kTrackCount][kParamsV13] = {
@@ -102,7 +114,8 @@ constexpr int kVoicePolyphony = 8;   // the LOOPER: its 8 loops at once
 constexpr int kPadNotes[kRows] = {48, 51, 53, 55, 58, 60, 63, 65};
 constexpr int kPianoNotes[kRows] = {60, 63, 65, 67, 70, 72, 75, 77};
 
-// Each track's SON settings (F7, its own page): four, 0 to 10, for the whole song (not per step). 5 is as made.
+// Each track's SON settings (F8, its own page): four, 0 to 32 (0 to 10 before version 19), for the whole song (not
+// per step). 16 is as made.
 //   - Drums: TON (the kit's pitch), LONGUEUR (how long they ring), ABIME (how broken CRUNCH gets), MONTEE (ROULE dying away or swelling).
 //   - Bass: TON, GLISSE (glide time), DUR (GRAS's strength), WAH (how long its sweep lasts).
 //   - Pad: ATTAQUE, RELACHE, VITESSE (VAGUE's), SENS (ARPEGE: below 5 downwards).
@@ -111,7 +124,10 @@ constexpr int kPianoNotes[kRows] = {60, 63, 65, 67, 70, 72, 75, 77};
 //   - Voice 3: DEBUT (where in its sound notes start), BOUCLE (0 off; else where the held note sweeps back and
 //     forth), DOUCEUR, VOIX (ROBOT's tone).
 constexpr int kSoundSettings = 4;
+constexpr int kSoundMax = 32;
 constexpr int kSoundStart[kTrackCount][kSoundSettings] = {
+    {16, 16, 16, 16}, {16, 16, 16, 16}, {16, 16, 16, 0}, {16, 16, 16, 16}, {16, 16, 16, 16}, {0, 0, 16, 16}, {0, 32, 10, 10}};
+constexpr int kSoundStartV18[kTrackCount][kSoundSettings] = {
     {5, 5, 5, 5}, {5, 5, 5, 5}, {5, 5, 5, 0}, {5, 5, 5, 5}, {5, 5, 5, 5}, {0, 0, 5, 5}, {0, 10, 3, 3}};
 
 // The global effects (F7, EFFETS), on the whole mix, recordable per step as the rest: FILTRE (-10 dark to 10 thin),
@@ -120,8 +136,8 @@ constexpr int kSoundStart[kTrackCount][kSoundSettings] = {
 // step, they change chords. The rows are the scale's degrees, so notes already written follow it.
 enum Master : int { kMasterFilter, kMasterCrush, kMasterStutter, kMasterDub, kMasterScale, kMasterKey, kMasterCount };
 constexpr int kOldMasters = 4;            // version 11: no scale or key
-constexpr int kMasterMin[kMasterCount] = {-10, 0, 0, 0, 0, 0};
-constexpr int kMasterMax[kMasterCount] = {10, 10, 10, 10, 6, 11};
+constexpr int kMasterMin[kMasterCount] = {-16, 0, 0, 0, 0, 0};   // (before version 19: -10 to 10, 0 to 10)
+constexpr int kMasterMax[kMasterCount] = {16, 32, 32, 32, 6, 11};
 // The scales, as semitones above the key, a row each (row 0 the lowest): PENTA MINEUR (as made), PENTA MAJEUR,
 // MAJEUR, MINEUR, BLUES, DORIEN, JAPON (in sen).
 constexpr int kScaleCount = 7;
@@ -139,7 +155,8 @@ enum PianoModel : int { kPianoAcoustic, kPianoRhodes, kPianoClavinet, kPianoBell
 // Before version 14 the piano's were RHODES, CLOCHES, MARIMBA, KALIMBA: where they are now.
 constexpr int kPianoBefore14[4] = {kPianoRhodes, kPianoBells, kPianoMarimba, kPianoKalimba};
 constexpr int kInstrumentCount[kTrackCount] = {kKitCount, kBassModelCount, 1, kPadModelCount, kPianoModelCount, 1, 1};
-constexpr int kVolumeStart = 8, kEchoTimeStart = 3;   // volume 0-10; echo 1-12 sixteenths (3: a dotted eighth)
+constexpr int kVolumeStart = 26, kVolumeMax = 32, kEchoTimeStart = 3;   // volume 0-32; echo 1-12 sixteenths (3: a dotted eighth)
+constexpr int kVolumeStartV18 = 8;   // (0-10 before version 19)
 
 // Everything a groove is, as kept on the card (Groove::save_to, load_from).
 struct Song {
@@ -235,9 +252,11 @@ struct SongV15 {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 18;   // 15: amounts 0-32; 16: GRAVE, AIGU; 17: ON / OFF on the steps; 18: drum mix
-// Each track's VOLUME (0-10, 8 as made) and PAN (-5 left to 5 right), on the song's steps as the global effects.
-constexpr int kTrackVolumeStart = 8, kTrackVolumeMax = 10, kPanMax = 5;
+constexpr uint32_t kSongVersion = 19;   // 15: amounts 0-32; 16: GRAVE, AIGU; 17: ON / OFF on the steps; 18: drum mix;
+                                        // 19: every setting 0-32 (pans +-16)
+// Each track's VOLUME (0-32, 26 as made) and PAN (-16 left to 16 right), on the song's steps as the global effects.
+constexpr int kTrackVolumeStart = 26, kTrackVolumeMax = 32, kPanMax = 16;
+constexpr int kTrackVolumeStartV18 = 8;   // (0-10 and +-5 before version 19)
 // The base screen's knobs: VOLUME, PAN, GRAVE and AIGU (decibels of a low and a high shelf).
 enum Mix : int { kMixVolume, kMixPan, kMixLow, kMixHigh, kMixCount };
 constexpr int kEqMax = 12;
@@ -408,7 +427,9 @@ bool upgrade(const SongV11 &old, Song &song);
 bool upgrade(const SongV12 &old, Song &song);
 bool upgrade(const SongV13 &old, Song &song);
 // An empty Song: no notes, every setting at its start, 100 BPM.
-void blank(Song &song, bool v14 = false);   // v14: its settings as they started before 15 (to upgrade)
+void blank(Song &song, bool v14 = false, bool v18 = false);   // v18: as before version 19 (to upgrade)
+bool upgrade_v18(const Song &old, Song &song);   // a version 18 song, the same shape
+void to_v19(Song &song);   // a song upgraded as far as 18: every setting 0-32   // v14: its settings as they started before 15 (to upgrade)
 bool upgrade(const SongV15 &old, Song &song);   // a version 14 or 15 song
 bool upgrade(const SongV16 &old, Song &song);
 bool upgrade(const SongV17 &old, Song &song);
@@ -487,7 +508,9 @@ public:
 
     // SON settings (0-10): the track's four (kSoundStart).
     int sound(int track, int k) const { return sound_[track][k]; }
-    void set_sound(int track, int k, int v) { sound_[track][k] = int8_t(v < 0 ? 0 : v > 10 ? 10 : v); }
+    // A SON setting as the engine counts it: 0 to 10 (5 as made), in fractions.
+    float son(int track, int k) const { return float(sound_[track][k]) * (10.0f / float(kSoundMax)); }
+    void set_sound(int track, int k, int v) { sound_[track][k] = int8_t(v < 0 ? 0 : v > kSoundMax ? kSoundMax : v); }
     // The global effects, and their movements (on the song's own steps: 16 a bar, as long as its longest track).
     int master(int p) const { return master_[p]; }
     void set_master(int p, int v) { master_[p] = clamp_master(p, v); }
@@ -507,7 +530,7 @@ public:
     int song_steps() const;                                 // the song's own length, in 16ths
     // The whole mix's volume (0 silent to 10; 8 as made) and the echo's time (1-12 sixteenths).
     int volume() const { return volume_; }
-    void set_volume(int v) { volume_ = uint8_t(v < 0 ? 0 : v > 10 ? 10 : v); }
+    void set_volume(int v) { volume_ = uint8_t(v < 0 ? 0 : v > kVolumeMax ? kVolumeMax : v); }
     // A track's instrument (OK on that track goes to the next): a drum kit, a bass, a pad, a piano or a wind.
     int instrument(int track) const { return instrument_[track]; }
     // The track's octave (OCTAVE buttons, beside the TRK pads): -2 to 2, its notes 12 semitones each, on the pads
@@ -632,7 +655,11 @@ private:
     };
     void loop_settings(int row, int step, uint32_t length, LoopSettings *l) const;
     void update_loops();
-    void track_gains(int t, float *left, float *right) const;
+    void track_gains(int t, float *left, float *right) const;   // smoothed (gain_l_, gain_r_)
+    void target_gains(int t, float *left, float *right) const;  // as the settings and the step say now
+    void smooth_gains(uint32_t frames);
+    float gain_l_[kTrackCount] = {}, gain_r_[kTrackCount] = {};   // (audio context) each track's, gliding (no click)
+    bool gains_set_ = false;
     void mix_voice(int track, float *left, float *right, uint32_t from, uint32_t n);
     void mix_keys(float *left, float *right, uint32_t from, uint32_t n);
     int32_t gate_frames(int track, int step) const;   // a step's note length, in frames

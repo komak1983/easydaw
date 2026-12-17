@@ -559,7 +559,7 @@ int main() {
         t.check("a version 9 song is read", upgrade(v9, song) && h.load_from(song, &tempo) && tempo == 97);
         t.check("its piano is kept", h.step(kPiano, 2, 8) && h.param(kPiano, 0, kFx1) == 19);   // 6 of 10: 19 of 32
         bool empty = true;
-        for (int r = 0; r < kRows; r++) empty = empty && !h.step(kVoice2, r, 0) && h.param(kVoice2, r, kLength) == 5;
+        for (int r = 0; r < kRows; r++) empty = empty && !h.step(kVoice2, r, 0) && h.param(kVoice2, r, kLength) == 16;
         t.check("voice 2 starts empty", empty);
     }
 
@@ -920,9 +920,9 @@ int main() {
         const double base = loud(plain);
         muted.set_volume(0);
         t.below("VOLUME 0 is silent", loud(muted), 1e-6);
-        dark.set_master(kMasterFilter, -10);
+        dark.set_master(kMasterFilter, -16);
         t.below("FILTRE -10 takes most of a snare away", loud(dark), base * 0.5);
-        crushed.set_master(kMasterCrush, 10);
+        crushed.set_master(kMasterCrush, 32);
         t.check("TRITURE changes the sound", std::abs(loud(crushed) - base) > base * 0.05);
 
         // A version 10 song comes back with the SON settings, effects and volume as made.
@@ -1032,7 +1032,7 @@ int main() {
                     for (int st = 0; st < kMaxSteps; st++) v11.movements[tr][r][q][st] = int8_t(kNoMovement);
                 }
             }
-            for (int k = 0; k < kSoundSettings; k++) v11.sounds[tr][k] = int8_t(kSoundStart[tr][k]);
+            for (int k = 0; k < kSoundSettings; k++) v11.sounds[tr][k] = int8_t(kSoundStartV18[tr][k]);
         }
         for (int q = 0; q < kOldMasters; q++)
             for (int st = 0; st < kMaxSteps; st++) v11.master_movements[q][st] = int8_t(kNoMovement);
@@ -1040,7 +1040,7 @@ int main() {
         Groove h;
         int tempo = 0;
         t.check("a version 11 song is read", upgrade(v11, song) && h.load_from(song, &tempo) && tempo == 101);
-        t.check("its effects kept, in PENTA MINEUR, DO", h.master(kMasterDub) == 3 && h.volume() == 6 &&
+        t.check("its effects kept, in PENTA MINEUR, DO", h.master(kMasterDub) == 10 && h.volume() == 19 &&
                                                         h.echo_time() == 4 && h.master(kMasterScale) == 0 &&
                                                         h.master(kMasterKey) == 0);
     }
@@ -1210,7 +1210,28 @@ int main() {
         static Song up;
         t.check("a version 17 song: its ON / OFF kept, the drum mix as made",
                 upgrade(v17, up) && up.version == kSongVersion && h.load_from(up, nullptr) && h.has_mute_movements(kBass) &&
-                h.param(kDrums, kKick, kDrumGain) == 8 && h.param(kDrums, kKick, kDrumPan) == 0);
+                h.param(kDrums, kKick, kDrumGain) == 26 && h.param(kDrums, kKick, kDrumPan) == 0);
+        {                                             // version 18: the same shape, its settings to 0-32
+            static Song v18;
+            Groove g18;
+            g18.set_volume(8);
+            g18.set_sound(kBass, 1, 5);
+            g18.set_param(kDrums, kKick, kLength, 5);
+            g18.set_param(kBass, 0, kLength, 7);
+            g18.set_master(kMasterFilter, -10);
+            g18.set_track_volume(kPad, 10);
+            g18.save_to(v18, 100);
+            v18.version = 18;
+            v18.track_pan[kBass] = -5;
+            static Song now;
+            Groove h18;
+            t.check("a version 18 song: every setting now 0-32",
+                    upgrade_v18(v18, now) && h18.load_from(now, nullptr) && h18.volume() == 26 && h18.sound(kBass, 1) == 16 &&
+                    h18.param(kDrums, kKick, kLength) == 16 && h18.param(kBass, 0, kLength) == 7 &&
+                    h18.master(kMasterFilter) == -16 && h18.track_volume(kPad) == 32 && h18.track_pan(kBass) == -16);
+        }
+        t.check("the bass's DUREE: a whole bar at 32, and back", bass_quarters(32) == 64 && bass_length_of(64) == 32 &&
+                                                                 bass_length_of(10) == 10 && bass_quarters(bass_length_of(40)) == 40);
         static SongV16 old;
         old = SongV16{};
         old.magic = kSongMagic;
@@ -1308,7 +1329,7 @@ int main() {
                 g.init();
                 for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
                 for (int r = 0; r < kRows; r++) g.set_param(kBass, r, kEcho, 0), g.set_param(kBass, r, kReverb, 0);
-                g.set_sound(kBass, 2, i == 0 ? 0 : 10);
+                g.set_sound(kBass, 2, i == 0 ? 0 : 32);
                 g.hit(kBass, 5, 110);
                 const Buffer b = channel(run(g, 0.1), 0);
                 for (size_t k = 1; k < b.size(); k++) edge[i] += (b[k] - b[k - 1]) * (b[k] - b[k - 1]);

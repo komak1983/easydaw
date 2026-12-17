@@ -38,13 +38,13 @@ void MasterFx::process(float *left, float *right, uint32_t frames, int filter, i
                        float sixteenth) {
     using namespace enaga::dsp;
     // BEGAIE: the mix goes on being kept; when it starts (or its size changes), the last piece is repeated: an
-    // eighth note (1-3), a 16th (4-6), a 32nd (7-9), a 64th (10). Every change is faded (2 ms), so it never clicks:
+    // eighth note (1-8), a 16th (9-16), a 32nd (17-24), a 64th (25-32). Every change is faded (2 ms), so it never clicks:
     // in and out of it, from one size to the next (the old piece fades out, then the new one in), at the piece's
     // ends. A repeated piece is a little softer, as it piles up loud bits.
     if (memory_l_) {
         constexpr uint32_t edge = 96;
         if (stutter > 0) {
-            const int size = (stutter - 1) / 3;
+            const int size = (stutter - 1) / 8;
             if (stutter_was_ == 0 || loop_length_ == 0) {          // starts: this piece
                 loop_size_ = size;
                 loop_length_ = piece(sixteenth, size);
@@ -86,7 +86,7 @@ void MasterFx::process(float *left, float *right, uint32_t frames, int filter, i
     }
     // TRITURE: driven, fewer samples (held), fewer steps.
     if (crush > 0) {
-        const float c = float(crush) * 0.1f, drive = 1.0f + 4.0f * c, makeup = 1.0f / (1.0f + 0.8f * c);
+        const float c = float(crush) * (1.0f / 32.0f), drive = 1.0f + 4.0f * c, makeup = 1.0f / (1.0f + 0.8f * c);
         const int hold = 1 + int(c * c * 12.0f);
         const float steps = exp2(10.0f - 7.0f * c);
         for (uint32_t i = 0; i < frames; i++) {
@@ -102,7 +102,7 @@ void MasterFx::process(float *left, float *right, uint32_t frames, int filter, i
     // FILTRE: below 0 a low-pass coming down to about 100 Hz, above 0 a high-pass going up to about 7 kHz.
     if (filter != 0) {
         const bool low = filter < 0;
-        const float amount = float(low ? -filter : filter) * 0.1f;
+        const float amount = float(low ? -filter : filter) * (1.0f / 16.0f);
         const float hz = low ? 18000.0f * exp2(-7.5f * amount) : 30.0f * exp2(7.8f * amount);
         const float g = tan_pi(clamp(hz, 20.0f, 18000.0f) / kRate), k = 2.0f - 2.0f * 0.35f;
         const float a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1, a3 = g * a2;

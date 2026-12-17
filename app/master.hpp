@@ -9,7 +9,7 @@ namespace easydaw {
 class MasterFx {
 public:
     bool init();                 // the stutter's memory, from the heap: from the app's init()
-    // filter -10 (dark) to 10 (thin), 0 off; crush and stutter 0 off to 10. sixteenth: a 16th note, in frames.
+    // filter -16 (dark) to 16 (thin), 0 off; crush and stutter 0 off to 32. sixteenth: a 16th note, in frames.
     void process(float *left, float *right, uint32_t frames, int filter, int crush, int stutter, float sixteenth);
 
 private:

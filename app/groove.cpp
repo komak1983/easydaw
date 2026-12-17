@@ -204,7 +204,7 @@ void Groove::save_to(Song &song, int tempo) const {
 }
 
 // An empty Song of this version: one bar per track, every setting at its start, no movements.
-void blank(Song &song, bool v14) {
+void blank(Song &song, bool v14, bool v18) {
     song = Song{};
     song.magic = kSongMagic;
     song.version = kSongVersion;
@@ -212,7 +212,7 @@ void blank(Song &song, bool v14) {
         for (int r = 0; r < kRows; r++) song.lengths[t][r] = song.steps_per_bar[t][r] = kSteps;
         for (int r = 0; r < kRows; r++)
             for (int p = 0; p < kParamCount; p++) {
-                song.params[t][r][p] = int8_t(v14 && p < kParamsV13 ? kParamStartV14[t][p] : kParamStart[t][p]);
+                song.params[t][r][p] = int8_t(v14 && p < kParamsV13 ? kParamStartV14[t][p] : v18 ? kParamStartV18[t][p] : kParamStart[t][p]);
                 for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][p][st] = int8_t(kNoMovement);
             }
     }
@@ -220,13 +220,13 @@ void blank(Song &song, bool v14) {
     song.tempo = 100;
     song.voice_modes[voice_slot(kVoice3) - 1] = kMelody;
     for (int t = 0; t < kTrackCount; t++)
-        for (int k = 0; k < kSoundSettings; k++) song.sounds[t][k] = int8_t(kSoundStart[t][k]);
+        for (int k = 0; k < kSoundSettings; k++) song.sounds[t][k] = int8_t(v18 ? kSoundStartV18[t][k] : kSoundStart[t][k]);
     for (int p = 0; p < kMasterCount; p++)
         for (int st = 0; st < kMaxSteps; st++) song.master_movements[p][st] = int8_t(kNoMovement);
-    song.volume = kVolumeStart;
+    song.volume = v18 ? kVolumeStartV18 : kVolumeStart;
     song.echo_time = kEchoTimeStart;
     for (int t = 0; t < kTrackCount; t++) {
-        song.track_volume[t] = kTrackVolumeStart;
+        song.track_volume[t] = v18 ? kTrackVolumeStartV18 : kTrackVolumeStart;
         for (int st = 0; st < kMaxSteps; st++) song.volume_movements[t][st] = song.pan_movements[t][st] = int8_t(kNoMovement);
         for (int b = 0; b < 2; b++)
             for (int st = 0; st < kMaxSteps; st++) song.eq_movements[b][t][st] = int8_t(kNoMovement);
@@ -238,7 +238,7 @@ namespace {
 // Versions 2 to 4: one bar per track, and the first Params settings.
 template <class Old, int Params>
 void copy_bar(const Old &old, Song &song) {
-    blank(song, true);
+    blank(song, true, true);
     for (int t = 0; t < kOldTracks; t++)
         for (int r = 0; r < kRows; r++) {
             song.rows[t][r][0] = old.rows[t][r];
@@ -303,18 +303,18 @@ void move_envers(Song &song) {
 
 }  // namespace
 
-bool upgrade(const SongV2 &old, Song &song) { return upgrade_from(old, 2, song); }
-bool upgrade(const SongV3 &old, Song &song) { return upgrade_from(old, 3, song); }
-bool upgrade(const SongV4 &old, Song &song) {
+static bool upgrade18(const SongV2 &old, Song &song) { return upgrade_from(old, 2, song); }
+static bool upgrade18(const SongV3 &old, Song &song) { return upgrade_from(old, 3, song); }
+static bool upgrade18(const SongV4 &old, Song &song) {
     if (old.magic != kSongMagic || old.version != 4) return false;
     copy_bar<SongV4, kOldParams>(old, song);
     to_32(song);
     return true;
 }
 
-bool upgrade(const SongV5 &old, Song &song) {
+static bool upgrade18(const SongV5 &old, Song &song) {
     if (old.magic != kSongMagic || old.version != 5) return false;
-    blank(song, true);
+    blank(song, true, true);
     for (int t = 0; t < kOldTracks; t++)
         for (int r = 0; r < kRows; r++) {
             song.lengths[t][r] = old.lengths[t];
@@ -331,9 +331,9 @@ bool upgrade(const SongV5 &old, Song &song) {
     return true;
 }
 
-bool upgrade(const SongV6 &old, Song &song) {
+static bool upgrade18(const SongV6 &old, Song &song) {
     if (old.magic != kSongMagic || old.version != 6) return false;
-    blank(song, true);
+    blank(song, true, true);
     for (int t = 0; t < kOldTracks; t++)
         for (int r = 0; r < kRows; r++) {
             song.lengths[t][r] = old.lengths[t][r];
@@ -350,9 +350,9 @@ bool upgrade(const SongV6 &old, Song &song) {
     return true;
 }
 
-bool upgrade(const SongV7 &old, Song &song) {
+static bool upgrade18(const SongV7 &old, Song &song) {
     if (old.magic != kSongMagic || old.version != 7) return false;
-    blank(song, true);
+    blank(song, true, true);
     for (int t = 0; t < kOldTracks; t++)
         for (int r = 0; r < kRows; r++) {
             song.lengths[t][r] = old.lengths[t][r];
@@ -370,9 +370,9 @@ bool upgrade(const SongV7 &old, Song &song) {
     return true;
 }
 
-bool upgrade(const SongV8 &old, Song &song) {
+static bool upgrade18(const SongV8 &old, Song &song) {
     if (old.magic != kSongMagic || old.version != 8) return false;
-    blank(song, true);
+    blank(song, true, true);
     for (int t = 0; t < kFiveTracks; t++)
         for (int r = 0; r < kRows; r++) {
             song.lengths[t][r] = old.lengths[t][r];
@@ -390,9 +390,9 @@ bool upgrade(const SongV8 &old, Song &song) {
     return true;
 }
 
-bool upgrade(const SongV9 &old, Song &song) {
+static bool upgrade18(const SongV9 &old, Song &song) {
     if (old.magic != kSongMagic || old.version != 9) return false;
-    blank(song, true);
+    blank(song, true, true);
     for (int t = 0; t < kFiveTracks; t++)
         for (int r = 0; r < kRows; r++) {
             song.lengths[t][r] = old.lengths[t][r];
@@ -410,9 +410,9 @@ bool upgrade(const SongV9 &old, Song &song) {
     return true;
 }
 
-bool upgrade(const SongV10 &old, Song &song) {
+static bool upgrade18(const SongV10 &old, Song &song) {
     if (old.magic != kSongMagic || old.version != 10) return false;
-    blank(song, true);
+    blank(song, true, true);
     for (int t = 0; t < kTrackCount; t++)
         for (int r = 0; r < kRows; r++) {
             song.lengths[t][r] = old.lengths[t][r];
@@ -431,9 +431,9 @@ bool upgrade(const SongV10 &old, Song &song) {
     return true;
 }
 
-bool upgrade(const SongV11 &old, Song &song) {
+static bool upgrade18(const SongV11 &old, Song &song) {
     if (old.magic != kSongMagic || old.version != 11) return false;
-    blank(song, true);
+    blank(song, true, true);
     for (int t = 0; t < kTrackCount; t++) {
         for (int r = 0; r < kRows; r++) {
             song.lengths[t][r] = old.lengths[t][r];
@@ -460,9 +460,9 @@ bool upgrade(const SongV11 &old, Song &song) {
     return true;
 }
 
-bool upgrade(const SongV12 &old, Song &song) {
+static bool upgrade18(const SongV12 &old, Song &song) {
     if (old.magic != kSongMagic || old.version != 12) return false;
-    blank(song, true);
+    blank(song, true, true);
     for (int t = 0; t < kTrackCount; t++) {
         for (int r = 0; r < kRows; r++) {
             song.lengths[t][r] = old.lengths[t][r];
@@ -493,9 +493,9 @@ bool upgrade(const SongV12 &old, Song &song) {
     return true;
 }
 
-bool upgrade(const SongV13 &old, Song &song) {
+static bool upgrade18(const SongV13 &old, Song &song) {
     if (old.magic != kSongMagic || old.version != 13) return false;
-    blank(song, true);
+    blank(song, true, true);
     for (int t = 0; t < kTrackCount; t++) {
         for (int r = 0; r < kRows; r++) {
             song.lengths[t][r] = old.lengths[t][r];
@@ -653,7 +653,7 @@ void Groove::start_arp(int track, const bool *rows, int step, float velocity) {
     // A pad pressed: its notes end after their length, as a step's do (a held pad holds only the first).
     const int later_step = step < 0 ? kPadArpStep : step;
     const float spacing = step_frames(track, 0) * (1.0f - 0.0975f * float(arp - 1));   // 1 step to an eighth
-    const bool down = sound_[track][3] < 5;             // SENS: below 5, downwards
+    const bool down = son(track, 3) < 5.0f;             // SENS: below 5, downwards
     int k = 0;
     for (int n = 0; n < kRows; n++) {
         const int r = down ? kRows - 1 - n : n;
@@ -678,7 +678,7 @@ void Groove::run_later(uint32_t frames) {
         if (l.frames > 0) continue;
         start(kDrums, r, l.velocity, l.step);
         // MONTEE: each hit of the roll softer (0: it dies away), the same (5), or louder (10: it swells).
-        l.velocity *= 0.5f + 0.1f * float(sound_[kDrums][3]);
+        l.velocity *= 0.5f + 0.1f * float(son(kDrums, 3));
         if (l.velocity > 1.3f) l.velocity = 1.3f;
         l.frames = --l.left > 0 ? l.frames + l.every : -1;
     }
@@ -772,8 +772,8 @@ void Groove::start(int track, int row, float velocity, int step) {
     if (track == kDrums) {
         const int kit = instrument_[kDrums];
         if (row == kHatClosed && (kit == kKitElectro || kit == kKitTechno || kit == kKitBip)) drums_[kHatOpen].choke();
-        drums_[row].trigger(velocity, enaga::dsp::semitones(float(pitch(kDrums, row, step) + sound_[kDrums][0] - 5)),
-                            float(value(kDrums, row, kLength, step)) * 0.2f * (0.4f + 0.12f * float(sound_[kDrums][1])),
+        drums_[row].trigger(velocity, enaga::dsp::semitones(float(pitch(kDrums, row, step) + son(kDrums, 0) - 5)),
+                            float(value(kDrums, row, kLength, step)) * 0.0625f * (0.4f + 0.12f * float(son(kDrums, 1))),
                             float(value(kDrums, row, kFilter, step)) * 0.01f);
     } else if (is_voice(track)) {
         start_voice(track, row, velocity, step);
@@ -787,10 +787,10 @@ void Groove::start(int track, int row, float velocity, int step) {
             if (sounding >= (lean_ == 1 ? 4 : 2)) return;
         }
         const float hz = note_hz(note(track, row) + pitch(track, row, step));
-        const float a = enaga::dsp::exp2(float(sound_[track][0] - 5) * 0.6f), b = enaga::dsp::exp2(float(sound_[track][1] - 5) * 0.5f);
+        const float a = enaga::dsp::exp2(float(son(track, 0) - 5) * 0.6f), b = enaga::dsp::exp2(float(son(track, 1) - 5) * 0.5f);
         const int32_t gate = step == -1 ? -1 : gate_frames(track, step);   // a pad held: until it's let go
         const float filter = float(value(track, row, kFilter, step)) * 0.01f;
-        const float length = float(value(track, row, kLength, step)) * 0.2f;
+        const float length = float(value(track, row, kLength, step) > 10 ? 10 : value(track, row, kLength, step)) * 0.2f;   // (RELACHE)
         const int model = instrument_[track];
         if (track == kPad) {                                                        // its length is the gate
             if (model == kPadPad) pads_[row].start(hz, velocity, gate, filter, 1.0f, a, b);
@@ -799,7 +799,7 @@ void Groove::start(int track, int row, float velocity, int step) {
             pianos_[row].start(hz, velocity, gate, filter, length * b, a, model);         // BRILLANT, RELACHE
         }
     } else {
-        bass_.note_on(note_hz(note(kBass, row) + pitch(kBass, row, step) + sound_[kBass][0] - 5), velocity);
+        bass_.note_on(note_hz(note(kBass, row) + pitch(kBass, row, step) + int(son(kBass, 0) + 0.5f) - 5), velocity);
         bass_row_ = row;
         bass_gate_left_ = -1;
     }
@@ -824,22 +824,22 @@ void Groove::start_voice(int track, int row, float velocity, int step) {
     const float fx1 = amount(track, row, kFx1, step), fx2 = amount(track, row, kFx2, step);
     bool reverse = value(track, row, kReverse, step) > 0;                       // ENVERS
     bool reverse_loop = reverse;
-    int8_t mine[kSoundSettings];
-    for (int k = 0; k < kSoundSettings; k++) mine[k] = sound_[track][k];
+    float mine[kSoundSettings];
+    for (int k = 0; k < kSoundSettings; k++) mine[k] = son(track, k);
     VoiceShape shape;
     float grain = 0.0f, cloud = 0.0f, robot = 0.0f;
     if (mode == kChop) {
         int piece = row;
         dice_ = dice_ * 1664525u + 1013904223u;
-        if (int((dice_ >> 16) % 10u) < mine[3]) piece = int((dice_ >> 8) % uint32_t(kRows));   // HASARD
+        if (float((dice_ >> 16) % 1000u) * 0.01f < mine[3]) piece = int((dice_ >> 8) % uint32_t(kRows));   // HASARD
         from = float(slices_[slot][piece]);
         to = piece + 1 < kRows ? float(slices_[slot][piece + 1]) : float(length - 1);
-        shape.attack = 0.002f + 0.03f * float(mine[0] * mine[0]) * 0.1f;   // ATTAQUE: to 0.3 s
+        shape.attack = 0.002f + 0.03f * mine[0] * mine[0] * 0.1f;   // ATTAQUE: to 0.3 s
         shape.soft = float(mine[1]) * 0.1f;                                 // DOUCEUR
         shape.robot_hz = enaga::dsp::exp2(float(mine[2] - 5) * 0.3f);       // VOIX: the ROBOT's tone
         robot = fx2;                                                        // ROBOT
         if (fx1 > 0.0f) {                       // BEGAIE: its start over and over, as long as the slice lasts
-            const float keep = enaga::dsp::clamp(float(value(track, row, kLength, step)) * 0.2f, 0.0f, 1.0f);
+            const float keep = enaga::dsp::clamp(float(value(track, row, kLength, step)) * 0.0625f, 0.0f, 1.0f);
             const float whole = (to - from) * keep;
             const int cut = 1 + int(fx1 * 4.0f + 0.5f);                    // a half to a 32nd of it
             to = from + whole / float(1 << cut);
@@ -855,16 +855,16 @@ void Groove::start_voice(int track, int row, float velocity, int step) {
     if (mode == kMelody) {
         shape.soft = 0.3f;
         if (mine[1] > 0) {                                  // BOUCLE: a held note sweeps from there to the end
-            shape.loop_at = float(mine[1] - 1) * 0.1f;
-            shape.gate = step < 0 ? -1 : int32_t(float(value(track, row, kLength, step)) * step_frames(track, 0));
+            shape.loop_at = enaga::dsp::clamp(mine[1] - 1.0f, 0.0f, 9.0f) * 0.1f;
+            shape.gate = step < 0 ? -1 : int32_t(float(value(track, row, kLength, step)) * 0.3125f * step_frames(track, 0));
         }
         shape.size = enaga::dsp::exp2(float(mine[2] - 5) * 0.4f);          // TAILLE (of the grains)
-        shape.scatter = float(mine[3] * mine[3]) * 0.04f;                   // HAUTEUR: 1 semitone at 5, 4 at 10
+        shape.scatter = mine[3] * mine[3] * 0.04f;                   // HAUTEUR: 1 semitone at 5, 4 at 10
         if (mine[3] > 0 && shape.scatter < 0.2f) shape.scatter = 0.2f;
         grain = fx1;                                                        // GRAIN
         cloud = fx2;                                                        // NUAGE
         if (grain > 0.0f)                                   // grains: as long as the pad is held, or DUREE steps
-            shape.gate = step < 0 ? -1 : int32_t(float(value(track, row, kLength, step)) * step_frames(track, 0));
+            shape.gate = step < 0 ? -1 : int32_t(float(value(track, row, kLength, step)) * 0.3125f * step_frames(track, 0));
     }
     if (mode == kLoop) {
         LoopSettings l;
@@ -880,7 +880,7 @@ void Groove::start_voice(int track, int row, float velocity, int step) {
         for (int v = 0; v < kVoicePolyphony; v++)           // this loop again: from its start
             if (loop_row_[v] == row) voices_[slot][v].release();
     } else if (shape.loop_at < 0.0f && grain <= 0.0f && !shape.loop) {
-        const float keep = enaga::dsp::clamp(float(value(track, row, kLength, step)) * 0.2f, 0.0f, 1.0f);
+        const float keep = enaga::dsp::clamp(float(value(track, row, kLength, step)) * 0.0625f, 0.0f, 1.0f);
         to = from + (to - from) * keep;
     }
     // A free voice, or else the one playing longest: 4 at most (grains cost), the LOOPER's 8 loops 8.
@@ -905,8 +905,8 @@ void Groove::start_voice(int track, int row, float velocity, int step) {
 void Groove::loop_settings(int row, int step, uint32_t length, LoopSettings *l) const {
     const int t = kVoice3;
     const float whole = float(length - 1);
-    l->from = whole * float(sound_[t][0]) * 0.09f;                      // DEBUT
-    float span = (whole - l->from) * float(sound_[t][1] < 1 ? 1 : sound_[t][1]) * 0.1f;   // LONGUEUR
+    l->from = whole * float(son(t, 0)) * 0.09f;                      // DEBUT
+    float span = (whole - l->from) * (son(t, 1) < 1.0f ? 1.0f : son(t, 1)) * 0.1f;   // LONGUEUR
     span *= float(value(t, row, kLength, step)) / float(kParamMax[kLength]);              // TAILLE
     const int cut = int(float(tenth(t, row, kFx2, step)) + 1.5f) / 2;                     // BEGAIE
     span /= float(1 << cut);
@@ -917,8 +917,8 @@ void Groove::loop_settings(int row, int step, uint32_t length, LoopSettings *l) 
     l->filter = float(value(t, row, kFilter, step)) * 0.01f;
     l->robot = amount(t, row, kFx1, step);                  // ROBOT
     l->reverse = value(t, row, kReverse, step) > 0;                      // ENVERS
-    l->soft = float(sound_[t][2]) * 0.1f;                                // DOUCEUR
-    l->seam = 0.003f + 0.02f * float(sound_[t][3]);                      // FONDU: 3 to 200 ms
+    l->soft = float(son(t, 2)) * 0.1f;                                // DOUCEUR
+    l->seam = 0.003f + 0.02f * float(son(t, 3));                      // FONDU: 3 to 200 ms
 }
 
 void Groove::update_loops() {
@@ -974,7 +974,7 @@ void Groove::play_row(int track, int row, uint32_t count) {
         start(kBass, note_row, accent, i);
         // Its length, in quarter steps, at the tempo (swing aside).
         const float bar = 240.0f * float(ENAGA_SAMPLE_RATE) / enaga::dsp::clamp(enaga::clock::tempo(), 20.0f, 300.0f);
-        bass_gate_left_ = int32_t(float(value(kBass, 0, kLength, i)) * 0.25f * bar / float(per_bar));
+        bass_gate_left_ = int32_t(float(bass_quarters(value(kBass, 0, kLength, i))) * 0.25f * bar / float(per_bar));
     }
 }
 
@@ -991,6 +991,21 @@ int Groove::track_pan_now(int t) const {
     return m != kNoMovement ? m : track_pan_[t];
 }
 void Groove::track_gains(int t, float *left, float *right) const {
+    *left = gain_l_[t];
+    *right = gain_r_[t];
+}
+// Each track's VOLUME and PAN glide to where the step says, in about 5 ms: a recorded movement never clicks.
+void Groove::smooth_gains(uint32_t frames) {
+    const float k = gains_set_ ? enaga::dsp::clamp(float(frames) * (1.0f / 240.0f), 0.0f, 1.0f) : 1.0f;
+    gains_set_ = true;
+    for (int t = 0; t < kTrackCount; t++) {
+        float l, r;
+        target_gains(t, &l, &r);
+        gain_l_[t] += (l - gain_l_[t]) * k;
+        gain_r_[t] += (r - gain_r_[t]) * k;
+    }
+}
+void Groove::target_gains(int t, float *left, float *right) const {
     const float v = float(track_volume_now(t)) * (1.0f / float(kTrackVolumeStart)), g = v * v;
     const float p = float(track_pan_now(t)) * (1.0f / float(kPanMax));
     *left = g * (p > 0.0f ? 1.0f - p : 1.0f);
@@ -1027,6 +1042,7 @@ void Groove::equalize(int t, int sub, float *mono, uint32_t n) {
 void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
     if (to <= from) return;
     const uint32_t n = to - from;
+    smooth_gains(n);
     for (int s = 0; s < kSoundCount; s++) {
         if (!drums_[s].active()) continue;
         float mono[ENAGA_BLOCK_FRAMES] = {};
@@ -1035,7 +1051,7 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
         if (crunch > 0.0f) {
             const float c = crunch, drive = 1.0f + 5.0f * c, makeup = 1.0f / (1.0f + 1.2f * c);
             // ABIME: how broken it gets, from a little grit (0) to an old toy's (10): fewer samples, fewer steps.
-            const float worn = float(sound_[kDrums][2]) * 0.1f;
+            const float worn = float(son(kDrums, 2)) * 0.1f;
             const int hold = 1 + int(c * (1.0f + 24.0f * worn * worn));
             const float steps = enaga::dsp::exp2(9.0f - c * (3.0f + 5.0f * worn));
             for (uint32_t i = 0; i < n; i++) {
@@ -1051,8 +1067,8 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
         float gl, gr;
         track_gains(kDrums, &gl, &gr);
         // The drum's own GAIN (8 as made, squared as a fader) and PAN (from its place, 5 all the way).
-        const float g = float(value(kDrums, s, kDrumGain, played_step_[kDrums][s])) * 0.125f, gain = g * g;
-        const float at = enaga::dsp::clamp(kPan[s] + 0.1f * float(value(kDrums, s, kDrumPan, played_step_[kDrums][s])), 0.0f, 1.0f);
+        const float g = float(value(kDrums, s, kDrumGain, played_step_[kDrums][s])) * (1.0f / 26.0f), gain = g * g;
+        const float at = enaga::dsp::clamp(kPan[s] + (0.5f / float(kDrumPanMax)) * float(value(kDrums, s, kDrumPan, played_step_[kDrums][s])), 0.0f, 1.0f);
         const float l = kLevel[s] * (1.0f - at) * 1.4f * gl * gain, r = kLevel[s] * at * 1.4f * gr * gain;
         const float send = float(value(kDrums, s, kEcho, played_step_[kDrums][s])) * (1.0f / float(kEchoMax));
         const float verb = float(value(kDrums, s, kReverb, played_step_[kDrums][s])) * (1.0f / float(kEchoMax));
@@ -1092,9 +1108,9 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
 void Groove::render_bass(float *mono, uint32_t n) {
     bass_.set_cutoff(float(value(kBass, 0, kFilter, bass_step_)) * 0.01f);
     bass_.set_drive(amount(kBass, 0, kFx1, bass_step_));
-    bass_.set_shape(0.045f * enaga::dsp::exp2(float(sound_[kBass][1] - 5) * 0.6f),     // GLISSE
-                    0.16f * enaga::dsp::exp2(float(5 - sound_[kBass][3]) * 0.4f),      // WAH: the sweep's length
-                    float(sound_[kBass][2]) * 0.2f);                                    // CLAQUE
+    bass_.set_shape(0.045f * enaga::dsp::exp2(float(son(kBass, 1) - 5) * 0.6f),     // GLISSE
+                    0.16f * enaga::dsp::exp2(float(5 - son(kBass, 3)) * 0.4f),      // WAH: the sweep's length
+                    float(son(kBass, 2)) * 0.2f);                                    // CLAQUE
     bass_.set_wah(amount(kBass, 0, kFx2, bass_step_));
     uint32_t done = 0;
     if (bass_gate_left_ >= 0 && uint32_t(bass_gate_left_) < n) {
@@ -1292,7 +1308,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
     // the whole mix into it, and makes it repeat longer.
     const float beat = 60.0f / enaga::dsp::clamp(enaga::clock::tempo(), 40.0f, 300.0f);
     if (echo_ready_) {
-        const float dub = float(master_value(kMasterDub)) * 0.1f;
+        const float dub = float(master_value(kMasterDub)) * (1.0f / 32.0f);
         if (dub > 0.0f)
             for (uint32_t i = 0; i < frames; i++) {
                 send_l_[i] += left[i] * dub * 0.7f;
@@ -1351,7 +1367,7 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
                 any = true;
             }
             if (t == kPad ? !pads_[r].active() : !pianos_[r].active()) continue;
-            if (t == kPad) pads_[r].set_wobble(fx1, enaga::dsp::exp2(float(sound_[kPad][2] - 5) * 0.4f));
+            if (t == kPad) pads_[r].set_wobble(fx1, enaga::dsp::exp2(float(son(kPad, 2) - 5) * 0.4f));
             if (t == kPad) pads_[r].render_add(mono, n);
             else pianos_[r].render_add(mono, n);
             any = true;
@@ -1366,7 +1382,7 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
         for (uint32_t i = 0; i < n; i++) {
             float tl = 1.0f, tr = 1.0f;
             if (t == kPiano && fx1 > 0.0f) {           // TREMOLO: from side to side, 4 to 7 Hz
-                tremolo_ = enaga::dsp::wrap(tremolo_ + (4.0f + 3.0f * fx1) * enaga::dsp::exp2(float(sound_[kPiano][2] - 5) * 0.4f) /
+                tremolo_ = enaga::dsp::wrap(tremolo_ + (4.0f + 3.0f * fx1) * enaga::dsp::exp2(float(son(kPiano, 2) - 5) * 0.4f) /
                                                        float(ENAGA_SAMPLE_RATE));
                 const float w = enaga::dsp::sin_turns(tremolo_) * fx1;
                 tl = 1.0f - 0.5f * fx1 + 0.5f * w;
@@ -1382,12 +1398,12 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
     }
 }
 
-bool upgrade(const SongV15 &given, Song &song) {
+static bool upgrade18(const SongV15 &given, Song &song) {
     if (given.magic != kSongMagic || (given.version != 14 && given.version != 15)) return false;
     static SongV15 old;
     old = given;
     if (old.version == 14) to_32(old);
-    blank(song);
+    blank(song, false, true);
     for (int t = 0; t < kTrackCount; t++) {
         for (int r = 0; r < kRows; r++) {
             song.lengths[t][r] = old.lengths[t][r];
@@ -1425,7 +1441,7 @@ bool upgrade(const SongV15 &given, Song &song) {
 // Versions 16 and 17: as now, but no drum mix (16: no ON / OFF on the steps either).
 template <class S>
 static void copy_v16(const S &old, Song &song) {
-    blank(song);
+    blank(song, false, true);
     for (int t = 0; t < kTrackCount; t++) {
         for (int r = 0; r < kRows; r++) {
             song.lengths[t][r] = old.lengths[t][r];
@@ -1461,17 +1477,140 @@ static void copy_v16(const S &old, Song &song) {
     song.mutes = old.mutes;
 }
 
-bool upgrade(const SongV16 &old, Song &song) {
+static bool upgrade18(const SongV16 &old, Song &song) {
     if (old.magic != kSongMagic || old.version != 16) return false;
     copy_v16(old, song);
     return true;
 }
 
-bool upgrade(const SongV17 &old, Song &song) {
+static bool upgrade18(const SongV17 &old, Song &song) {
     if (old.magic != kSongMagic || old.version != 17) return false;
     copy_v16(old, song);
     for (int st = 0; st < kMaxSteps; st++) song.mute_set[st] = old.mute_set[st], song.mute_on[st] = old.mute_on[st];
     return true;
+}
+
+
+// Every older song: upgraded as far as version 18, then its settings to 0-32.
+bool upgrade(const SongV2 &old, Song &song) {
+    if (!upgrade18(old, song)) return false;
+    to_v19(song);
+    return true;
+}
+bool upgrade(const SongV3 &old, Song &song) {
+    if (!upgrade18(old, song)) return false;
+    to_v19(song);
+    return true;
+}
+bool upgrade(const SongV4 &old, Song &song) {
+    if (!upgrade18(old, song)) return false;
+    to_v19(song);
+    return true;
+}
+bool upgrade(const SongV5 &old, Song &song) {
+    if (!upgrade18(old, song)) return false;
+    to_v19(song);
+    return true;
+}
+bool upgrade(const SongV6 &old, Song &song) {
+    if (!upgrade18(old, song)) return false;
+    to_v19(song);
+    return true;
+}
+bool upgrade(const SongV7 &old, Song &song) {
+    if (!upgrade18(old, song)) return false;
+    to_v19(song);
+    return true;
+}
+bool upgrade(const SongV8 &old, Song &song) {
+    if (!upgrade18(old, song)) return false;
+    to_v19(song);
+    return true;
+}
+bool upgrade(const SongV9 &old, Song &song) {
+    if (!upgrade18(old, song)) return false;
+    to_v19(song);
+    return true;
+}
+bool upgrade(const SongV10 &old, Song &song) {
+    if (!upgrade18(old, song)) return false;
+    to_v19(song);
+    return true;
+}
+bool upgrade(const SongV11 &old, Song &song) {
+    if (!upgrade18(old, song)) return false;
+    to_v19(song);
+    return true;
+}
+bool upgrade(const SongV12 &old, Song &song) {
+    if (!upgrade18(old, song)) return false;
+    to_v19(song);
+    return true;
+}
+bool upgrade(const SongV13 &old, Song &song) {
+    if (!upgrade18(old, song)) return false;
+    to_v19(song);
+    return true;
+}
+bool upgrade(const SongV15 &old, Song &song) {
+    if (!upgrade18(old, song)) return false;
+    to_v19(song);
+    return true;
+}
+bool upgrade(const SongV16 &old, Song &song) {
+    if (!upgrade18(old, song)) return false;
+    to_v19(song);
+    return true;
+}
+bool upgrade(const SongV17 &old, Song &song) {
+    if (!upgrade18(old, song)) return false;
+    to_v19(song);
+    return true;
+}
+
+bool upgrade_v18(const Song &old, Song &song) {
+    if (old.magic != kSongMagic || old.version != 18) return false;
+    if (&old != &song) song = old;
+    to_v19(song);
+    return true;
+}
+
+// Before version 19, DUREE went 1-10 (the drums and voices; the bass, pad and piano count as before), the drums' GAIN
+// 0-10 and PAN +-5, the SON settings 0-10, the global effects 0-10 (FILTRE +-10), the volumes 0-10, the pans +-5.
+void to_v19(Song &song) {
+    auto scale = [](int8_t &v, int num, int den) {
+        if (v == kNoMovement) return;
+        const int x = int(v) * num;
+        v = int8_t(x >= 0 ? (x + den / 2) / den : -((-x + den / 2) / den));
+    };
+    for (int t = 0; t < kTrackCount; t++) {
+        const bool stretch = t == kDrums || is_voice(t);
+        for (int r = 0; r < kRows; r++) {
+            int8_t *params = song.params[t][r];
+            if (stretch) scale(params[kLength], 32, 10);
+            scale(params[kDrumGain], 32, 10);
+            scale(params[kDrumPan], 16, 5);
+            for (int st = 0; st < kMaxSteps; st++) {
+                if (stretch) scale(song.movements[t][r][kLength][st], 32, 10);
+                scale(song.movements[t][r][kDrumGain][st], 32, 10);
+                scale(song.movements[t][r][kDrumPan][st], 16, 5);
+            }
+        }
+        for (int k = 0; k < kSoundSettings; k++) scale(song.sounds[t][k], 32, 10);
+        scale(song.track_volume[t], 32, 10);
+        scale(song.track_pan[t], 16, 5);
+        for (int st = 0; st < kMaxSteps; st++) {
+            scale(song.volume_movements[t][st], 32, 10);
+            scale(song.pan_movements[t][st], 16, 5);
+        }
+    }
+    for (int p = kMasterFilter; p <= kMasterDub; p++) {
+        const int num = p == kMasterFilter ? 16 : 32;
+        scale(song.master[p], num, 10);
+        for (int st = 0; st < kMaxSteps; st++) scale(song.master_movements[p][st], num, 10);
+    }
+    song.volume = uint8_t((song.volume * 32 + 5) / 10);
+    song.version = kSongVersion;
 }
 
 }  // namespace easydaw

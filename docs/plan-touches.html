@@ -79,13 +79,13 @@ const rows = [
   ["F5 PLAY", [["lecture (le LOOPER repart avec, sur le premier temps) ; allumé pendant la lecture, il bat les temps, plus fort (jaune) sur le 1er de la mesure","d"]], [["libre","f"]], [["libre","f"]]],
   ["F6 STOP", [["arrêt, boucles du LOOPER comprises (et fin de l'export WAV)","d"]], [["libre","f"]], [["libre","f"]]],
   ["F7 (FX)", [["réglages du MORCEAU : EFFETS (4 créatifs + 4 mastering), MORCEAU, GAMME","d"]], [["tenu : ON / OFF tant qu'on tient ; + TRK : on / off (en REC : enregistré), TRK tenu : solo","d"]], [["libre","f"]]],
-  ["F8 (crayon)", [["réglages de la PISTE : EFFETS, SON, INSTRU","d"]], [["libre","f"]], [["libre","f"]]],
+  ["F8 (crayon)", [["INSTRU (TRK 1-4) ; voix : carte des groupes A-D","d"]], [["libre","f"]], [["libre","f"]]],
   ["2 touches sous l'écran", [["mesure 1 à 4 ; dans un menu : page","d"]], [["libre","f"]], [["libre","f"]]],
   ["Flèches ◀ ▶", [["base : pas de la ligne choisie dans la mesure (1-16)","d"],["maison : instrument","d"],["F7 : page ; crayon INSTRU : famille","d"]], [], [["étirer la ligne (16 à 1 pas par mesure, 12 = triolets)","d"]]],
-  ["Flèches ▲ ▼", [["son choisi (ligne)","d"],["F7, crayon EFFETS et SON : ▲ les 4 du haut, ▼ les 4 du bas ; crayon INSTRU : instrument","d"]], [], [["libre","f"]]],
+  ["Flèches ▲ ▼", [["son choisi (ligne)","d"],["F7 : ▲ les 4 du haut, ▼ les 4 du bas ; crayon INSTRU : instrument","d"]], [], [["libre","f"]]],
   ["OK", [["écran de base : sur une mesure pas jouée, une mesure vide en plus ; sur la dernière, l'enlever","d"],["voix : enregistrer ; morceaux : ouvrir","d"]], [["libre","f"]], [["mesure pas jouée : la copie de celle d'avant ; sinon refaire ; morceaux : copier ici","d"]]],
-  ["CLR", [["1 fois : la sélection (base : la ligne choisie à l'écran, sur la mesure affichée ; F7 / crayon EFFETS : les automations du bloc de 4)","d"],["2 fois : toutes les automations (de la piste ; des 8 effets)","d"],["pad tenu + CLR : ce son ; + pad LOOPER : vide la boucle","d"]], [["tenu (0,8 s) : base : toute la piste à zéro (notes, automations, réglages) ; menus : les 8 effets comme au début","d"]], [["annuler","d"]]],
-  ["VALUE", [["volume de la piste","d"],["appui : assigner un raccourci A-D","d"]], [], [["swing","d"]]],
+  ["CLR", [["1 fois : la sélection (base : la ligne choisie à l'écran, sur la mesure affichée ; groupe A-D ouvert ou F7 : les automations des 4)","d"],["2 fois : toutes les automations (de la piste ; des 8 effets)","d"],["pad tenu + CLR : ce son ; + pad LOOPER : vide la boucle","d"]], [["tenu (0,8 s) : base : toute la piste à zéro (notes, automations, réglages) ; groupe ouvert : ses 4 comme au début ; F7 : les 8 effets","d"]], [["annuler","d"]]],
+  ["VALUE", [["volume de la piste","d"]], [["appui : libre","f"]], [["swing","d"]]],
   ["STEP 1 à 16", [["poser / ôter une note (aussi dans le crayon) ; morceaux : choisir","d"]], [["tenu + bouton : réglage de ce pas seul (A sur l'écran de base : sa force) ; + CLR : l'effacer","d"]], [["libre","f"]]],
   ["Boutons noirs (octave)", [["octave des pads (les notes posées gardent la leur), ±2","d"]], [], [["libre","f"]]],
   ["Pads TRK 1 à 7", [["choisir la piste","d"],["dans F7 (GLOBAL) : réglages de cette piste ; même TRK : retour à GLOBAL","d"],["F7 tenu : on / off (s'enregistre en REC)","d"]], [["tenu + bouton : réglage de cette piste ; tenu puis lâché : ses réglages","d"],["F7 tenu : solo","d"]], [["ouvrir ses réglages","d"]]],
@@ -93,20 +93,16 @@ const rows = [
   ["MORCEAUX + REC", [["exporter le morceau en WAV sur la carte","d"]], [], []],
 ];
 const knobs = [
-  ["Écran de base : raccourcis (VALUE appuyé : changer)", ["FORCE","HAUTEUR","FILTRE","DUREE"], "HAUTEUR, ECHO, DUREE, FILTRE", "d"],
-  ["A-D appuyé : groupe 1 s (piste)", ["A : effets ▲","B : effets ▼","C : SON","D : SON ▼, D encore : VOL PAN GRAVE AIGU"], "", "d"],
-  ["A-D appuyé : groupe 1 s (maison)", ["A : FILTRE TRITURE BEGAIE DUB","B : COMPRESS LIMITEUR GRAVE AIGU","C : TEMPO SWING VOLUME ECHO","D : GAMME NOTE + 2 libres"], "", "d"],
-  ["F8 EFFETS ▲ (toute la piste ; batterie : le son choisi)", ["HAUTEUR","ECHO","DUREE (LOOPER : TAILLE)","FILTRE"], "", "d"],
-  ["F8 EFFETS ▼", ["FORCE","REVERB (voix : FLOU)","effet 1","effet 2"], "", "d"],
-  ["F8 page SON ▲", ["les 4 réglages du son de la piste","","",""], "", "d"],
-  ["F8 page SON ▼ (batterie, TRK 2-4)", ["COMPRESSE","DISTO","ECRASE","RADIO"], "enregistrables par pas", "d"],
+  ["Écran de base", ["VOLUME","PAN","GRAVE","AIGU"], "HAUTEUR, ECHO, DUREE, FILTRE", "d"],
+  ["A-D appuyé : groupe, ouvert jusqu'à une autre touche (piste)", ["A : HAUTEUR ECHO REVERB FILTRE","B : les 2 effets de la piste et leurs réglages","C : l'instrument (SON, DUREE, FORCE)","D : COMPRESSE DISTO ECRASE RADIO"], "", "d"],
+  ["A-D appuyé : groupe (maison, tri à venir)", ["A : FILTRE TRITURE BEGAIE DUB","B : COMPRESS LIMITEUR GRAVE AIGU","C : TEMPO SWING VOLUME ECHO","D : GAMME NOTE + 2 libres"], "", "d"],
   ["F8 page INSTRU (batterie, TRK 2-4)", ["TRK 2-4 : tous les instruments (OK)","batterie : kit et son de chaque pad","",""], "▲ ▼ un par un, ◀ ▶ famille", "d"],
   ["F7 EFFETS ▲ (créatifs)", ["FILTRE","TRITURE","BEGAIE","DUB"], "", "d"],
   ["F7 EFFETS ▼ (mastering)", ["COMPRESS","LIMITEUR","GRAVE","AIGU"], "", "d"],
   ["F7 MORCEAU", ["TEMPO","SWING","VOLUME","ECHO (temps)"], "libre", "d"],
   ["F7 GAMME", ["GAMME","NOTE","",""], "libre", "d"],
 ];
-const free = ["FUNC + PLAY","STOP long","FUNC + STOP","PLAY long","FUNC + F3","FUNC + F4","FUNC + F7","F8 long","FUNC + F8","FUNC + ▲ ▼","FUNC + STEP","OK long","FUNC + octave","Touches sous l'écran : appui long","Pads TRK 6-7 vides (pas de 8e piste)"];
+const free = ["FUNC + PLAY","STOP long","FUNC + STOP","PLAY long","FUNC + F3","FUNC + F4","FUNC + F7","F8 long","FUNC + F8","FUNC + ▲ ▼","FUNC + STEP","VALUE appuyé","OK long","FUNC + octave","Touches sous l'écran : appui long","Pads TRK 6-7 vides (pas de 8e piste)"];
 const todo = ["Notes fantômes façon STRATA (option)"];
 
 const tag = ([t,s]) => `<span class="t ${s}">${t}</span>`;

@@ -74,10 +74,10 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
       <button data-fkey="23">↷ refaire ; mesure pas jouée : la copier (FUNC + OK)</button>
       <button data-key="23" style="grid-column:span 2">OK</button>
       <div class="tempo"><button data-turn="4" data-by="-5" aria-label="Tempo plus lent">−</button><span>VALUE (volume de la piste)</span><button data-turn="4" data-by="5" aria-label="Tempo plus vite">+</button></div>
-      <div class="tempo"><button data-turn="0" data-by="-1" aria-label="Plus grave">−</button><span>bouton A (base : FORCE)</span><button data-turn="0" data-by="1" aria-label="Plus aigu">+</button></div>
-      <div class="tempo"><button data-turn="1" data-by="-1" aria-label="Moins d'écho">−</button><span>bouton B (base : HAUTEUR)</span><button data-turn="1" data-by="1" aria-label="Plus d'écho">+</button></div>
-      <div class="tempo"><button data-turn="2" data-by="-1" aria-label="Plus court">−</button><span>bouton C (base : FILTRE)</span><button data-turn="2" data-by="1" aria-label="Plus long">+</button></div>
-      <div class="tempo"><button data-turn="3" data-by="-3" aria-label="Filtre plus fermé">−</button><span>bouton D (base : DUREE)</span><button data-turn="3" data-by="3" aria-label="Filtre plus ouvert">+</button></div>
+      <div class="tempo"><button data-turn="0" data-by="-1" aria-label="Plus grave">−</button><span>bouton A (VOLUME ; groupe : 1er)</span><button data-turn="0" data-by="1" aria-label="Plus aigu">+</button></div>
+      <div class="tempo"><button data-turn="1" data-by="-1" aria-label="Moins d'écho">−</button><span>bouton B (PAN ; groupe : 2e)</span><button data-turn="1" data-by="1" aria-label="Plus d'écho">+</button></div>
+      <div class="tempo"><button data-turn="2" data-by="-1" aria-label="Plus court">−</button><span>bouton C (GRAVE ; groupe : 3e)</span><button data-turn="2" data-by="1" aria-label="Plus long">+</button></div>
+      <div class="tempo"><button data-turn="3" data-by="-3" aria-label="Filtre plus fermé">−</button><span>bouton D (AIGU ; groupe : 4e)</span><button data-turn="3" data-by="3" aria-label="Filtre plus ouvert">+</button></div>
       <div class="tempo"><button data-func="4" data-by="-2" aria-label="Moins de swing">−</button><span>swing (FUNC + VALUE)</span><button data-func="4" data-by="2" aria-label="Plus de swing">+</button></div>
       <div class="tempo"><button data-func="0" data-by="-1" aria-label="Plus doux">−</button><span>FUNC + A (base : hauteur ; crayon : force)</span><button data-func="0" data-by="1" aria-label="Plus fort">+</button></div>
       <div class="tempo"><button data-func="2" data-by="-1" aria-label="Moins d'effet 1">−</button><span>FUNC + C (base : durée ; crayon : effet 1)</span><button data-func="2" data-by="1" aria-label="Plus d'effet 1">+</button></div>
@@ -85,7 +85,7 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
       <div class="tempo"><button data-func="1" data-by="-1" aria-label="Moins de réverb">−</button><span>FUNC + B (base : écho ; crayon : réverb / flou)</span><button data-func="1" data-by="1" aria-label="Plus de réverb">+</button></div>
       <div class="tempo"><button data-fkey="25" aria-label="Moins de pas par mesure">−</button><span>pas par mesure (FUNC + ▲ ▼)</span><button data-fkey="17" aria-label="Plus de pas par mesure">+</button></div>
       <button data-fkey="26">micro (REC tenu)</button>
-      <button data-key="0">A appuyé (groupe)</button><button data-key="1">B appuyé (groupe)</button><button data-key="2">C appuyé (groupe)</button><button data-key="3">D appuyé (groupe)</button><button data-key="4">VALUE appuyé (assigner)</button>
+      <button data-key="0">A appuyé (groupe)</button><button data-key="1">B appuyé (groupe)</button><button data-key="2">C appuyé (groupe)</button><button data-key="3">D appuyé (groupe)</button>
             <button id="trackmode" type="button">réglages d'une piste : puis tape une piste (TRK tenu)</button>
       <button id="mutemode" type="button">on / off d'une piste : puis tape une piste (F7 tenu + TRK)</button>
       <button id="stepmode" type="button">régler un pas : tape un pas, tourne les boutons, retape-le (STEP tenu)</button>
@@ -117,7 +117,7 @@ kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border
     <li><b>morceaux</b> (F3 tenu) puis un pas de 1 à 16 (ou les flèches et OK) : changer de morceau ; CLR deux fois efface le morceau choisi (ici, seul le morceau 1 est encore là à la visite suivante)</li>
     <li><kbd>Espace</kbd> : PLAY ou STOP, <kbd>Entrée</kbd> : REC</li>
     <li><kbd>←</kbd> <kbd>→</kbd> : volume de la piste (VALUE), <kbd>Tab</kbd> : un pas de plus sur la ligne choisie ; les chiffres 1-7 : les pistes</li>
-    <li><b>A B C D</b> : 4 raccourcis (FORCE, HAUTEUR, FILTRE, DUREE) ; <b>A-D appuyé</b> : un groupe de 4 réglages pendant une seconde ; <b>VALUE appuyé</b> : changer un raccourci (A-D, puis A-D pour un groupe, tourner, OK). ◀ ▶ : pas de la ligne, FUNC + ◀ ▶ : l'étirer (12 = triolets).</li>
+    <li><b>A B C D</b> : VOLUME, PAN, GRAVE, AIGU ; <b>A-D appuyé</b> : un groupe de 4 réglages (A et B les effets, C et D l'instrument), ouvert jusqu'à une autre touche. Jouer un pad puis toucher un pas : la note garde la force et la durée jouées. ◀ ▶ : pas de la ligne, FUNC + ◀ ▶ : l'étirer (12 = triolets).</li>
     <li>Pour enregistrer : <b>REC</b> (même à l'arrêt, ça démarre avec PLAY), puis joue les pads et tourne les boutons. Hors REC, tourner un bouton efface ses mouvements.</li>
     <li>Le micro ne marche que sur la machine : ici, <b>micro</b> (REC tenu) montre l'écran d'enregistrement, mais aucun son n'arrive.</li>
   </ul>

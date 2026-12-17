@@ -129,27 +129,37 @@ Toutes les touches d'un coup d'œil : en vert ce qui marche déjà, en orange ce
 | **CLR** deux fois vite | efface **toutes les automations** de la piste (les notes restent) |
 | **CLR tenu** (presque une seconde) | **remet toute la piste à zéro** : notes, automations et tous les réglages (effets, SON comme HASARD, volume, pan, octave). L'instrument et les sons enregistrés restent. En appuyant, l'écran rappelle les trois : « 1:LIGNE 2:AUTO T:TOUT ». FUNC + CLR annule |
 | Gros bouton **VALUE** tourné | le **volume** de la piste choisie (le tempo est dans F7 MORCEAU et sur la maison, groupe C) |
-| **VALUE appuyé** | **assigner** un raccourci (voir « Les raccourcis A B C D ») |
 | **FUNC** (F1 maintenu) + **VALUE** | le swing, de 50 (droit) à 75 |
 
-### Les raccourcis A B C D
+### Les boutons A B C D et leurs groupes
 
-Sur l'écran de base, les boutons **A B C D** sont **4 raccourcis** : au début **A FORCE, B HAUTEUR, C FILTRE, D DUREE**.
-Ils s'enregistrent par pas avec REC, comme tout le reste. **STEP tenu + bouton** règle ce pas seul.
+Sur l'écran de base, les boutons **A B C D** règlent le mix de la piste : **A VOLUME, B PAN, C GRAVE, D AIGU** (le gros
+bouton **VALUE** règle aussi le volume). Un pad de batterie tenu : le mix de ce son seul. **STEP tenu + bouton** règle
+ce pas seul (A : la FORCE de sa note).
 
-**Appuyer sur A, B, C ou D montre un groupe de 4 réglages** pendant un instant (environ une seconde) : les boutons
-tournent alors ces 4-là, puis redeviennent les raccourcis. Sur une piste : **A** les 4 effets du haut, **B** les 4 du bas,
-**C** les 4 du SON, **D** les 4 du SON du bas (COMPRESSE, DISTO...) ; **D encore** : VOLUME, PAN, GRAVE, AIGU (sur les voix,
-D donne tout de suite VOLUME, PAN, GRAVE, AIGU). Pendant qu'un groupe est affiché, **CLR** efface ses automations, **CLR tenu**
-le remet comme au début.
+**Appuyer sur A, B, C ou D ouvre un groupe de 4 réglages**, qui reste affiché jusqu'à ce qu'on touche une autre
+touche (rappuyer sur le même bouton le ferme ; REC, PLAY, STOP, CLR et les STEP marchent avec le groupe ouvert). Sur
+une piste, **A et B sont les effets**, **C et D l'instrument** :
 
-Sur la maison (TOUT LE MORCEAU), les groupes sont ceux du morceau : **A** FILTRE, TRITURE, BEGAIE, DUB ; **B** COMPRESS,
-LIMITEUR, GRAVE, AIGU ; **C** TEMPO, SWING, VOLUME, ECHO ; **D** GAMME, NOTE (et 2 places libres). Raccourcis du morceau au
-début : TEMPO, FILTRE, TRITURE, VOLUME.
+| Groupe | Batterie | Basse | Nappe, piano | SPLIT | KEY | LOOPER |
+|---|---|---|---|---|---|---|
+| **A** | HAUTEUR ECHO REVERB FILTRE | pareil | pareil | HAUTEUR ECHO FLOU FILTRE | pareil | pareil (TAILLE) |
+| **B** | CRUNCH ABIME ROULE MONTEE | GRAS WAH DUREE FORCE | VAGUE VITESSE ARPEGE SENS (piano : TREMOLO) | BEGAIE ROBOT VOIX DUREE | GRAIN TAILLE NUAGE HAUTEUR | ROBOT BEGAIE DUREE FORCE |
+| **C** | TON LONGUEUR DUREE FORCE | TON GLISSE CLAQUE BALAYE | ATTAQUE RELACHE DUREE FORCE (piano : BRILLANT) | ATTAQUE DOUCEUR HASARD FORCE | DEBUT BOUCLE DUREE FORCE | DEBUT LONGUEUR DOUCEUR FONDU |
+| **D** | COMPRESSE DISTO ECRASE RADIO | pareil | pareil | libre | libre | libre |
 
-**Changer un raccourci** : appuyer sur **VALUE** (« APPUIE A B C D »), appuyer sur le bouton à changer, puis sur A B C ou D
-pour voir un groupe, tourner un bouton pour choisir le réglage, et **OK** : « VALEUR ASSIGNEE ». Chaque piste et le morceau
-gardent leurs 4 raccourcis dans le morceau.
+Dans B, chaque effet est suivi du réglage qui le règle (VITESSE pour VAGUE ou TREMOLO, SENS pour ARPEGE). Avec un
+groupe ouvert, **CLR** efface ses automations, **CLR tenu** le remet comme au début. Tout s'enregistre par pas avec REC.
+
+Sur la maison (TOUT LE MORCEAU), A B C D règlent TEMPO, FILTRE, TRITURE, VOLUME et les groupes sont ceux du morceau :
+**A** FILTRE, TRITURE, BEGAIE, DUB ; **B** COMPRESS, LIMITEUR, GRAVE, AIGU ; **C** TEMPO, SWING, VOLUME, ECHO ; **D** GAMME,
+NOTE (ce tri va changer).
+
+### Jouer une note puis toucher un pas
+
+Quand on joue un pad puis qu'on touche un STEP pour y poser une note, la note garde **la force du toucher** (FORCE) et,
+sur la basse, le piano et la nappe, **le temps où le pad a été tenu** (DUREE). Sans note jouée avant sur cette ligne,
+le pas prend les réglages de la piste.
 
 ### Tenir un pad de voix (SPLIT, KEY, LOOPER)
 
@@ -160,40 +170,33 @@ enregistre un nouveau son.** Ce qui change selon la piste : sur **SPLIT**, chaqu
 coupent dans ce morceau) ; sur **KEY**, chaque pad est une note du même son (DEBUT et FIN coupent le son pour cette note) ;
 sur **LOOPER**, chaque pad a sa propre boucle.
 
-### Les 8 réglages de chaque piste (F8, le crayon)
+### Le crayon (F8) et le détail des effets
 
-**F8** (ou un pad TRK tenu) ouvre les réglages de la piste, en deux pages : **EFFETS** et **SON** (les deux boutons
-sous l'écran passent de l'une à l'autre). La batterie et les pistes **TRK 2, 3 et 4** ont une 3e page, **INSTRU** :
+**F8** (ou un pad TRK tenu) n'a plus qu'une page, **INSTRU**, car tous les réglages sont sur les groupes A B C D. Sur
+les voix (TRK 5-7), qui n'ont pas d'instrument à choisir, F8 montre la carte de leurs 4 groupes (OK y enregistre un son).
 - **TRK 2-4** : la liste de **tous les instruments** (les 6 basses, les 4 pianos, les 8 nappes et vents). ▲ ▼ passent
-  de l'un à l'autre, ◀ ▶ sautent à la famille suivante, **OK** le choisit (on l'entend). On peut donc avoir deux ou trois
-  basses, pianos ou nappes. Les notes restent ; en changeant de famille, les réglages reviennent comme au début. Les
-  voix (TRK 5-7) ne changent pas.
-- **Batterie** : son propre kit. On touche un pad de batterie, puis ◀ ▶ changent son kit et ▲ ▼ son son (il joue pour
-  l'écouter) : par exemple la grosse caisse de 808 avec la caisse claire de CUISINE. Sans pad choisi (TRK 1), ◀ ▶ changent
-  tout le kit d'un coup (les 8 pads reviennent à ce kit).
+  de l'un à l'autre, ◀ ▶ sautent à la famille suivante, **OK** le choisit (on l'entend). Les notes restent ; en changeant
+  de famille, les réglages reviennent comme au début.
+- **Batterie** : son propre kit. On touche un pad de batterie, puis ◀ ▶ changent son kit et ▲ ▼ son son : par exemple la
+  grosse caisse de 808 avec la caisse claire de CUISINE. Sans pad choisi (TRK 1), ◀ ▶ changent tout le kit d'un coup.
 
-Sur EFFETS, ils s'appliquent à **toute la piste** : sur la batterie, à
-tous ses sons ensemble (en bas : TOUTE LA BATTERIE). Pour régler **un seul son de batterie**, on **touche son pad**
-(pas besoin de le tenir) : son nom s'affiche en haut et les boutons ne règlent plus que lui ; **TRK 1** revient à
-toute la batterie (un 2e TRK 1 : GLOBAL). Les valeurs affichées suivent la musique : pendant la lecture, on
-voit la valeur jouée à ce pas (mouvements enregistrés compris), en REC aussi. Une **petite courbe** devant la valeur
-dit que ce réglage a des mouvements enregistrés (une automation). Les 8 effets vont **par blocs de 4**, un par bouton :
-**▲** les 4 du haut, **▼** les 4 du bas (le bloc choisi est éclairé). **CLR** une fois efface les mouvements du bloc,
-deux fois ceux des 8, **tenu** remet les 8 comme au début. **◀ ▶** changent de page.
+Les effets d'une piste s'appliquent à toute la piste ; sur la batterie, **tenir un pad** en tournant les boutons d'un
+groupe règle ce son seul.
 
-| Bouton (page EFFETS) | ▲ les 4 du haut | ▼ les 4 du bas |
-|---|---|---|
-| **A** | HAUTEUR : jusqu'à deux octaves plus grave ou plus aiguë | FORCE : de 0 (muet) à 32 (fort) |
-| **B** | ECHO : calé sur le tempo, il rebondit de gauche à droite | REVERB ; sur les voix, **FLOU** : le son se brouille en un voile, comme derrière une vitre dépolie |
-| **C** | DUREE : combien de temps le son résonne, ou la note est tenue : la basse jusqu'à une mesure entière, enregistrée comme on la joue (sur le LOOPER : TAILLE, la part de la boucle qui tourne) | effet 1 de la piste |
-| **D** | FILTRE : 100 ouvert et brillant, 0 sourd | effet 2 de la piste |
-| **C appuyé** (sur une voix) | **ENVERS** : oui ou non, le son joué à l'envers. Pareil sur SPLIT, KEY et LOOPER ; avec REC pendant la lecture, il s'enregistre sur les pas | |
+| Effet | Ce qu'il fait |
+|---|---|
+| HAUTEUR | jusqu'à deux octaves plus grave ou plus aiguë |
+| ECHO | calé sur le tempo, il rebondit de gauche à droite |
+| REVERB ; sur les voix **FLOU** | le son se brouille en un voile |
+| FILTRE | 100 ouvert et brillant, 0 sourd |
+| DUREE | combien de temps le son résonne ou la note est tenue (LOOPER : TAILLE, la part de la boucle qui tourne) |
+| FORCE | de 0 (muet) à 32 (fort) |
 
 FORCE, ECHO, REVERB (FLOU) et les effets vont de **0 (coupé) à 32**. Tourner vite fait de plus grands pas (sur la HAUTEUR, le FILTRE, le tempo aussi).
 
 Les effets de chaque piste, de 0 (rien) à 32 :
 
-| Piste | FUNC + C | FUNC + D |
+| Piste | effet 1 (groupe B) | effet 2 (groupe B) |
 |---|---|---|
 | Batterie (chaque son) | CRUNCH : son sale, « 8 bits » (ABIME, sur l'écran de la piste, dit à quel point) | ROULE : le coup se répète très vite, de 2 à 6 fois (un roulement de tambour), sur les pas et sur les pads |
 | Basse | GRAS : saturation | WAH : plus de résonance, le filtre « parle » |

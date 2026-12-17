@@ -1184,6 +1184,20 @@ int main() {
         g.set_master(kMasterFilter, 0);
         g.set_master(kMasterDub, 0);
         for (int p : {int(kMasterComp), int(kMasterLimit), int(kMasterLow), int(kMasterHigh)}) g.set_master(p, 0);
+        for (int model = 0; model < kPianoModelCount; model++) {   // TRK 3 struck hard again while ringing: no jump
+            PianoVoice v;
+            float buf[2048] = {};
+            v.start(440.0f, 1.0f, -1, 1.0f, 1.0f, 1.0f, model);
+            v.render_add(buf, 1000);
+            v.start(440.0f, 1.0f, -1, 1.0f, 1.0f, 1.0f, model);
+            v.render_add(buf + 1000, 1048);
+            float worst = 0.0f, typical = 0.0f;
+            for (int i = 990; i < 1010; i++) worst = std::fmax(worst, std::fabs(buf[i + 1] - buf[i]));
+            for (int i = 1100; i < 2000; i++) typical = std::fmax(typical, std::fabs(buf[i + 1] - buf[i]));
+            char what[64];
+            std::snprintf(what, sizeof what, "piano model %d struck again: no click", model);
+            t.check(what, worst <= typical * 1.2f + 1e-3f);
+        }
         {                                             // the mastering on its own: soft then loud
             auto level = [](int comp, int limit, int low, size_t from, size_t to) {
                 static float l[48000], r[48000];

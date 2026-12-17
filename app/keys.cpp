@@ -106,6 +106,9 @@ void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, flo
     gate_ = gate;
     released_ = false;
     attack_ = true;
+    offset_ = amp_ > 1e-4f ? last_ : 0.0f;   // still sounding: from where it was, not from a jump
+    amp_ = 0.0f;
+    lp_ = 0.0f;
     // Low notes ring longer, as on the real thing.
     decay_keep_ = keep(clamp(length, 0.2f, 2.0f) * 2.2f * clamp(220.0f / hz, 0.4f, 2.0f));
     index_ = (0.4f + 1.6f * velocity * velocity) * clamp(bright, 0.1f, 4.0f) * m.bark;   // the bark
@@ -187,8 +190,10 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         index_ = index_floor_ + (index_ - index_floor_) * index_keep;
         tine_ *= tine_keep;
         lp_ += lp_coef_ * (x - lp_);
-        out[i] += lp_ * amp_ * level;
-        if (amp_ < 1e-4f && !attack_) { amp_ = 0.0f; return; }
+        offset_ *= 0.985f;                                // the note before, gone in about 3 ms
+        last_ = lp_ * amp_ * level + offset_;
+        out[i] += last_;
+        if (amp_ < 1e-4f && !attack_ && offset_ < 1e-4f && offset_ > -1e-4f) { amp_ = 0.0f; last_ = 0.0f; return; }
     }
 }
 

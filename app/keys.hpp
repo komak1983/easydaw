@@ -40,7 +40,7 @@ public:
                int model = 0);
     void note_off();
     void render_add(float *out, uint32_t frames);
-    bool active() const { return amp_ > 1e-4f || attack_; }
+    bool active() const { return amp_ > 1e-4f || attack_ || offset_ > 1e-4f || offset_ < -1e-4f; }
 
 private:
     int32_t gate_ = -1;
@@ -49,6 +49,7 @@ private:
     float amp_ = 0.0f, velocity_ = 1.0f, decay_keep_ = 0.0f;
     float index_ = 0.0f, tine_ = 0.0f;
     float lp_coef_ = 1.0f, lp_ = 0.0f;
+    float last_ = 0.0f, offset_ = 0.0f;   // struck again while sounding: the old note's last value, faded out (no click)
     float ratio_ = 1.0f, tine_ratio_ = 14.0f;
     float index_s_ = 0.35f, index_floor_ = 0.25f, tine_s_ = 0.025f;   // how the bark and the tine fade
     int kind_ = 0;                                     // 0 FM, 1 an acoustic piano's partials, 2 FM driven

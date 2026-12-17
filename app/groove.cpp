@@ -818,12 +818,17 @@ void Groove::start(int track, int row, float velocity, int step) {
         const int m = melodic_slot(track);
         const bool pad = kind(track) == kPad;
         // The guard: with the processor near full, fewer notes at once (a chord keeps its first ones).
+        // Counted on this track, and on all the free tracks together (three NAPPE tracks are the heaviest).
         if (lean_ > 0) {
-            int sounding = 0;
-            for (int r = 0; r < kRows; r++)
-                if (r != row && (winds_[m][r].active() || (pad ? pads_[m][r].active() : pianos_[m][r].active())))
-                    sounding++;
-            if (sounding >= (lean_ == 1 ? 4 : 2)) return;
+            int sounding = 0, all = 0;
+            for (int s = 0; s < kMelodicCount; s++)
+                for (int r = 0; r < kRows; r++) {
+                    if (s == m && r == row) continue;
+                    const bool on = winds_[s][r].active() || pads_[s][r].active() || pianos_[s][r].active();
+                    all += on;
+                    if (s == m) sounding += on;
+                }
+            if (sounding >= (lean_ == 1 ? 4 : 2) || all >= (lean_ == 1 ? 8 : 5)) return;
         }
         const float hz = note_hz(note(track, row) + pitch(track, row, step));
         const float a = enaga::dsp::exp2(float(son(track, 0) - 5) * 0.6f), b = enaga::dsp::exp2(float(son(track, 1) - 5) * 0.5f);

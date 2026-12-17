@@ -40,6 +40,9 @@ void PadVoice::note_off() {
     if (stage_ != kIdle) stage_ = kRelease;
 }
 
+// Written for the unit's processor: the state in locals, no branches inside the sample loop. The two sines turn by
+// rotation (a few multiplies a sample) from where their phases are at the block's start, and the twelfth and the
+// octave come from them (double and triple angles), so no sine is worked out per sample.
 void PadVoice::render_add(float *out, uint32_t frames) {
     if (stage_ == kIdle) return;
     const float g = tan_pi(clamp(cutoff_, 20.0f, 18000.0f) / kRate), k = 2.0f - 2.0f * 0.2f;
@@ -49,31 +52,41 @@ void PadVoice::render_add(float *out, uint32_t frames) {
     const float swing = wobble_ * sin_turns(lfo_), bend = 1.0f + 0.02f * swing;
     const float da = dt_ * 1.004f * bend, db = dt_ * 0.996f * bend;   // about 7 cents apart
     const float level = 0.16f * (0.4f + 0.6f * velocity_) * (1.0f + 0.25f * swing);
-    for (uint32_t i = 0; i < frames; i++) {
-        if (gate_ > 0 && --gate_ == 0 && stage_ != kRelease) stage_ = kRelease;
-        switch (stage_) {
-        case kAttack:
-            amp_ += attack_step_;
-            if (amp_ >= 1.0f) { amp_ = 1.0f; stage_ = kHold; }
-            break;
-        case kHold: break;
-        case kRelease:
-            amp_ *= release_keep_;
-            if (amp_ < 1e-4f) { amp_ = 0.0f; stage_ = kIdle; }
-            break;
-        case kIdle: break;
+    const float ra = cos_turns(da), ia = sin_turns(da), rb = cos_turns(db), ib = sin_turns(db);
+    float ca = cos_turns(phase_a_), sa = sin_turns(phase_a_), cb = cos_turns(phase_b_), sb = sin_turns(phase_b_);
+    float c1 = ic1_, c2 = ic2_, amp = amp_;
+    uint32_t done = 0;
+    while (done < frames && stage_ != kIdle) {
+        uint32_t n = frames - done;
+        bool closing = false;
+        if (gate_ > 0) {                       // its time held ends in this block: up to there, then let go
+            if (uint32_t(gate_) <= n) n = uint32_t(gate_), closing = true;
+            gate_ -= int32_t(n);
         }
-        // Airy: two sines a little apart, the octave above and a soft twelfth (the strings are the saws).
-        const float x = 1.4f * (sin_turns(phase_a_) + sin_turns(phase_b_) + 0.6f * sin_turns(wrap(2.0f * phase_b_)) +
-                                0.25f * sin_turns(wrap(3.0f * phase_a_)));
-        phase_a_ = wrap(phase_a_ + da);
-        phase_b_ = wrap(phase_b_ + db);
-        const float v3 = x - ic2_, v1 = a1 * ic1_ + a2 * v3, v2 = ic2_ + a2 * ic1_ + a3 * v3;
-        ic1_ = 2.0f * v1 - ic1_;
-        ic2_ = 2.0f * v2 - ic2_;
-        out[i] += v2 * amp_ * level;
-        if (stage_ == kIdle) return;
+        // The envelope, the same all through this part: rising (to 1), held, or falling.
+        const float mul = stage_ == kRelease ? release_keep_ : 1.0f, add = stage_ == kAttack ? attack_step_ : 0.0f;
+        float *const o = out + done;
+        for (uint32_t i = 0; i < n; i++) {
+            amp = amp * mul + add;
+            amp = amp < 1.0f ? amp : 1.0f;
+            // Airy: two sines a little apart, the octave above and a soft twelfth (the strings are the saws).
+            const float x = 1.4f * (sa + sb + 1.2f * sb * cb + 0.25f * sa * (3.0f - 4.0f * sa * sa));
+            const float na = ca * ra - sa * ia, nb = cb * rb - sb * ib;
+            sa = sa * ra + ca * ia, sb = sb * rb + cb * ib;
+            ca = na, cb = nb;
+            const float v3 = x - c2, v1 = a1 * c1 + a2 * v3, v2 = c2 + a2 * c1 + a3 * v3;
+            c1 = 2.0f * v1 - c1;
+            c2 = 2.0f * v2 - c2;
+            o[i] += v2 * amp * level;
+        }
+        done += n;
+        if (stage_ == kAttack && amp >= 1.0f) stage_ = kHold;
+        if (closing && stage_ != kRelease) stage_ = kRelease;
+        if (stage_ == kRelease && amp < 1e-4f) amp = 0.0f, stage_ = kIdle;
     }
+    ic1_ = c1, ic2_ = c2, amp_ = amp;
+    phase_a_ = wrap(phase_a_ + float(done) * da);
+    phase_b_ = wrap(phase_b_ + float(done) * db);
 }
 
 // ---- piano ----

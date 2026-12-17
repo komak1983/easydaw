@@ -2077,6 +2077,11 @@ public:
         else if ((load > 720 || top > 950) && lean < 1) { groove_.set_lean(1); calm_since_ = ms; }
         else if (load > 620 || top > 880) calm_since_ = ms;
         else if (lean > 0 && ms - calm_since_ > 2000) { groove_.set_lean(lean - 1); calm_since_ = ms; }   // 2 s calm
+        if (ms - profiled_at_ >= 1000) {       // each second: what each part of the sound cost (F3's bottom line)
+            profiled_at_ = ms;
+            for (int k = 0; k < Groove::kProfCount; k++) profiled_[k] = groove_.profile(k);
+            groove_.reset_profile();
+        }
         if (ms - kept_at_ > kKeepMs) {         // now and then, the music onto the card if it changed
             kept_at_ = ms;
             keep_song();
@@ -2648,6 +2653,33 @@ private:
         for (const char *part : {"CPU", (const char *)now, "% MAX", (const char *)top, "% CLIC", (const char *)clicks})
             for (int k = 0; part[k] && n < 39; k++) line[n++] = part[k];
         line[n] = 0;
+        // Every 2 s in turn: that, then what the tracks cost (TRK 1-4, then 5-7, the sends FX and the master M), in %
+        // of what the processor may take (measured on the unit only).
+        const int page = int(now_ / 2000) % 3;
+        if (page > 0 && profiled_[Groove::kProfAll] > 0) {
+            const float load = float(enaga::audio_load_average()) * 0.1f / float(profiled_[Groove::kProfAll]);
+            n = 0;
+            auto add = [&](const char *name, int k) {
+                char v[8];
+                label(v, "", int(float(profiled_[k]) * load + 0.5f), false);
+                for (const char *part : {name, (const char *)v, " "})
+                    for (int j = 0; part[j] && n < 39; j++) line[n++] = part[j];
+            };
+            if (page == 1)
+                for (int i = 0; i < 4; i++) {
+                    const char name[3] = {'T', char('1' + i), 0};
+                    add(name, kTrackOrder[i]);
+                }
+            else {
+                for (int i = 4; i < kTrackCount; i++) {
+                    const char name[3] = {'T', char('1' + i), 0};
+                    add(name, kTrackOrder[i]);
+                }
+                add("FX", Groove::kProfSends);
+                add("M", Groove::kProfMaster);
+            }
+            line[n > 0 ? n - 1 : 0] = 0;
+        }
         canvas.rect(0, 119, 128, 9, 0);
         canvas.text(2, 120, line, 15);
     }
@@ -3410,6 +3442,7 @@ private:
     Groove groove_;
     Song saved_{};                             // the music as last kept on the card
     bool has_song_[kSlots] = {};               // the songs' screen: which songs are on the card
+    uint32_t profiled_[Groove::kProfCount] = {}, profiled_at_ = 0;   // the sound's costs, the last second
     int song_cursor_ = 0;                      // the songs' screen: the song the arrows are on
     Held held_[kRows] = {};
     struct Played {

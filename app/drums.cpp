@@ -191,61 +191,81 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
     const float noise_lp = r.noise_lp_hz > 0.0f ? 1.0f - exp(-2.0f * pi * r.noise_lp_hz * ratio_ / kRate) : 0.0f;
     const uint32_t burst_gap = r.bursts > 1 ? uint32_t(r.gap_s * kRate * shorter) : 0;
 
+    // The next frames (in this block) where a clap's next burst comes, and a tweet's next repeat: worked out once a
+    // block (no division per frame).
+    const uint32_t clap_gap = sound_ == kClap && r.band_hz > 0.0f ? uint32_t(float(kClapGap) * shorter) : 0;
+    const uint32_t clap_until = clap_gap * (kClapBursts - 1), burst_until = burst_gap * uint32_t(r.bursts > 1 ? r.bursts - 1 : 0);
+    uint32_t clap_at = clap_gap > 0 ? clap_gap - 1 - age_ % clap_gap : ~0u;
+    uint32_t burst_at = burst_gap > 0 ? burst_gap - 1 - age_ % burst_gap : ~0u;
+    const bool square = r.square, second = r.level2 > 0.0f, driven = playing_kit_ == 1, low = lp_g_ > 0.0f;
+    const float hz2 = r.ratio2 * inv_rate, level2 = r.level2, lp_g = lp_g_;
+    float amp = amp_, noise_amp = noise_amp_, pitch = pitch_, phase = phase_, phase2 = phase2_;
+    float lp1 = lp1_, lp2 = lp2_, hp_y = hp_y_, hp_x = hp_x_, nlp1 = nlp1_, nlp2 = nlp2_, bp_low = bp_low_, bp_band = bp_band_;
+    uint32_t age = age_;
     for (uint32_t i = 0; i < frames; i++) {
         float s = 0.0f;
 
         // The tone.
-        if (amp_ > 1e-5f) {
-            float tone = r.square ? (phase_ < 0.5f ? 0.6f : -0.6f) : sin_turns(phase_);
-            if (r.level2 > 0.0f) {         // a second partial (the rim's crack, metal's ring), following the first
-                phase2_ = wrap(phase2_ + (base_hz + pitch_) * r.ratio2 * inv_rate);
-                tone += r.level2 * (r.square ? (phase2_ < 0.5f ? 0.6f : -0.6f) : sin_turns(phase2_));
+        if (amp > 1e-5f) {
+            const float hz = base_hz + pitch;
+            float tone = square ? (phase < 0.5f ? 0.6f : -0.6f) : sin_turns(phase);
+            if (second) {                  // a second partial (the rim's crack, metal's ring), following the first
+                phase2 = wrap(phase2 + hz * hz2);
+                tone += level2 * (square ? (phase2 < 0.5f ? 0.6f : -0.6f) : sin_turns(phase2));
             }
-            phase_ = wrap(phase_ + (base_hz + pitch_ < 0.0f ? -(base_hz + pitch_) : base_hz + pitch_) * inv_rate);
-            pitch_ *= sweep_keep;
-            s += tone * amp_;
-            amp_ *= tone_keep;
+            phase = wrap(phase + (hz < 0.0f ? -hz : hz) * inv_rate);
+            pitch *= sweep_keep;
+            s += tone * amp;
+            amp *= tone_keep;
         }
 
         // The noise.
-        if (noise_amp_ > 1e-5f) {
+        if (noise_amp > 1e-5f) {
             float n = noise();
             if (hp > 0.0f) {               // one-pole high-pass
-                hp_y_ = hp * (hp_y_ + n - hp_x_);
-                hp_x_ = n;
-                n = hp_y_;
+                hp_y = hp * (hp_y + n - hp_x);
+                hp_x = n;
+                n = hp_y;
             }
             if (noise_lp > 0.0f) {         // one-pole low-pass, twice: rumble, waves
-                nlp1_ += noise_lp * (n - nlp1_);
-                nlp2_ += noise_lp * (nlp1_ - nlp2_);
-                n = nlp2_ * 2.5f;
+                nlp1 += noise_lp * (n - nlp1);
+                nlp2 += noise_lp * (nlp1 - nlp2);
+                n = nlp2 * 2.5f;
             }
             if (band_f > 0.0f) {
-                bp_low_ += band_f * bp_band_;
-                const float high = n - bp_low_ - band_q * bp_band_;
-                bp_band_ += band_f * high;
-                n = bp_band_;
+                bp_low += band_f * bp_band;
+                const float high = n - bp_low - band_q * bp_band;
+                bp_band += band_f * high;
+                n = bp_band;
             }
-            s += n * noise_amp_;
-            noise_amp_ *= noise_keep;
+            s += n * noise_amp;
+            noise_amp *= noise_keep;
         }
-        if (sound_ == kClap && r.band_hz > 0.0f && age_ < uint32_t(float(kClapGap) * shorter) * (kClapBursts - 1) && (age_ + 1) % uint32_t(float(kClapGap) * shorter) == 0)
-            noise_amp_ = r.noise_level * velocity_;   // the next burst
-        if (burst_gap > 0 && age_ < burst_gap * uint32_t(r.bursts - 1) && (age_ + 1) % burst_gap == 0) {
-            amp_ = r.tone_level * velocity_;           // the same again: the next tweet, chirp, rattle
-            noise_amp_ = r.noise_level * velocity_;
-            pitch_ = r.sweep_hz * ratio_;
+        if (i == clap_at) {
+            if (age < clap_until) noise_amp = r.noise_level * velocity_;   // the next burst
+            clap_at += clap_gap;
+        }
+        if (i == burst_at) {
+            if (age < burst_until) {       // the same again: the next tweet, chirp, rattle
+                amp = r.tone_level * velocity_;
+                noise_amp = r.noise_level * velocity_;
+                pitch = r.sweep_hz * ratio_;
+            }
+            burst_at += burst_gap;
         }
 
-        if (playing_kit_ == 1) s = soft_clip(s * 1.7f) * 0.8f;   // TECHNO: driven, for punch
-        if (lp_g_ > 0.0f) {
-            lp1_ += lp_g_ * (s - lp1_);
-            lp2_ += lp_g_ * (lp1_ - lp2_);
-            s = lp2_;
+        if (driven) s = soft_clip(s * 1.7f) * 0.8f;   // TECHNO: driven, for punch
+        if (low) {
+            lp1 += lp_g * (s - lp1);
+            lp2 += lp_g * (lp1 - lp2);
+            s = lp2;
         }
         out[i] += s;
-        age_++;
+        age++;
     }
+    amp_ = amp, noise_amp_ = noise_amp, pitch_ = pitch, phase_ = phase, phase2_ = phase2;
+    lp1_ = lp1, lp2_ = lp2, hp_y_ = hp_y, hp_x_ = hp_x, nlp1_ = nlp1, nlp2_ = nlp2, bp_low_ = bp_low, bp_band_ = bp_band;
+    age_ = age;
 }
 
 }  // namespace easydaw

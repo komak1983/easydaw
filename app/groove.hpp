@@ -777,6 +777,12 @@ public:
     // The global effects, and their movements (on the song's own steps: 16 a bar, as long as its longest track).
     int master(int p) const { return master_[p]; }
     void set_master(int p, int v) { master_[p] = clamp_master(p, v); }
+    // What each part of the sound costs, in the unit's processor cycles since the last reset (always 0 on a PC):
+    // each track (by its number here), the sends (echo, reverbs, FLOU), the master (global effects, mastering,
+    // limiter), and the whole render. Main context: read, then reset (the audio clears them at its next block).
+    enum Profile : int { kProfSends = kTrackCount, kProfMaster, kProfAll, kProfCount };
+    uint32_t profile(int k) const { return prof_[k]; }
+    void reset_profile() { prof_reset_ = prof_reset_ + 1; }
     int master_movement(int p, int step) const { return master_movement_[p][step]; }
     void record_master_movement(int p, int step, int v) {
         if (step >= 0 && step < kMaxSteps) master_movement_[p][step] = clamp_master(p, v);
@@ -1075,7 +1081,10 @@ private:
     float send_l_[ENAGA_BLOCK_FRAMES] = {}, send_r_[ENAGA_BLOCK_FRAMES] = {};
     enaga::dsp::Reverb reverb_fx_, drum_verb_fx_;   // the song's; the drums' own (TAILLE, TON on their SON)
     int verb_set_ = -1, drum_verb_set_ = -1;          // the settings they were set to last
-    uint32_t drum_verb_tail_ = 0;
+    volatile uint32_t prof_[kProfCount] = {};
+    volatile uint32_t prof_reset_ = 0;
+    uint32_t prof_reset_seen_ = 0;
+    uint32_t drum_verb_tail_ = 0, verb_tail_ = 0, echo_tail_ = 0;   // frames their tails still sound
     float dverb_l_[ENAGA_BLOCK_FRAMES] = {}, dverb_r_[ENAGA_BLOCK_FRAMES] = {};
     MasterFx master_fx_;
     Color color_;

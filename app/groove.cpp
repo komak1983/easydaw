@@ -1293,10 +1293,46 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n) {
     }
 }
 
+// The unit's cycle counter (TSCL): for measuring what each part costs. 0 on a PC.
+static inline uint32_t cycles() {
+#ifdef __TMS320C6X__
+    uint32_t c;
+    __asm__ __volatile__("mvc .s2 TSCL, %0" : "=b"(c));
+    return c;
+#else
+    return 0;
+#endif
+}
+
+// A track's sound (mono) into the mix at l, r (ol null: not there), and into two sends (each skipped when not sent).
+static void add_mix(const float *mono, uint32_t n, float l, float r, float *ol, float *orr, float send, float *sl,
+                    float *sr, float verb, float *vl, float *vr) {
+    if (ol)
+        for (uint32_t i = 0; i < n; i++) {
+            ol[i] += mono[i] * l;
+            orr[i] += mono[i] * r;
+        }
+    if (send > 0.0f) {
+        const float a = l * send, b = r * send;
+        for (uint32_t i = 0; i < n; i++) {
+            sl[i] += mono[i] * a;
+            sr[i] += mono[i] * b;
+        }
+    }
+    if (verb > 0.0f) {
+        const float a = l * verb, b = r * verb;
+        for (uint32_t i = 0; i < n; i++) {
+            vl[i] += mono[i] * a;
+            vr[i] += mono[i] * b;
+        }
+    }
+}
+
 void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
     if (to <= from) return;
     const uint32_t n = to - from;
     smooth_gains(n);
+    const uint32_t drums_from = cycles();
     for (int s = 0; s < kSoundCount; s++) {
         if (!drums_[s].active()) continue;
         float mono[ENAGA_BLOCK_FRAMES] = {};
@@ -1308,14 +1344,17 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
             const float worn = float(son(kDrums, 2)) * 0.1f;
             const int hold = 1 + int(c * (1.0f + 24.0f * worn * worn));
             const float steps = enaga::dsp::exp2(9.0f - c * (3.0f + 5.0f * worn));
+            const float back = makeup / steps;
+            int count = crush_count_[s];
+            float held = crush_held_[s];
             for (uint32_t i = 0; i < n; i++) {
-                if (++crush_count_[s] >= hold) {
-                    crush_count_[s] = 0;
-                    const float x = enaga::dsp::soft_clip(mono[i] * drive);
-                    crush_held_[s] = float(int(x * steps)) / steps * makeup;
+                if (++count >= hold) {
+                    count = 0;
+                    held = float(int(enaga::dsp::soft_clip(mono[i] * drive) * steps)) * back;
                 }
-                mono[i] = crush_held_[s];
+                mono[i] = held;
             }
+            crush_count_[s] = count, crush_held_[s] = held;
         }
         equalize(kDrums, s, mono, n);
         shape(kDrums, s, mono, n);
@@ -1327,15 +1366,10 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
         const float l = kLevel[s] * (1.0f - at) * 1.4f * gl * gain, r = kLevel[s] * at * 1.4f * gr * gain;
         const float send = float(value(kDrums, s, kEcho, played_step_[kDrums][s])) * (1.0f / float(kEchoMax));
         const float verb = float(value(kDrums, s, kReverb, played_step_[kDrums][s])) * (1.0f / float(kEchoMax));
-        for (uint32_t i = 0; i < n; i++) {
-            left[from + i] += mono[i] * l;
-            right[from + i] += mono[i] * r;
-            send_l_[from + i] += mono[i] * l * send;
-            send_r_[from + i] += mono[i] * r * send;
-            dverb_l_[from + i] += mono[i] * l * verb;    // the drums' own reverb
-            dverb_r_[from + i] += mono[i] * r * verb;
-        }
+        add_mix(mono, n, l, r, left + from, right + from, send, send_l_ + from, send_r_ + from,
+                verb, dverb_l_ + from, dverb_r_ + from);   // (the drums' own reverb)
     }
+    prof_[kDrums] = prof_[kDrums] + (cycles() - drums_from);
     update_loops();
     for (int v = 0; v < kVoiceTracks; v++) mix_voice(kVoiceTrack[v], left, right, from, n);
     mix_keys(left, right, from, n);
@@ -1346,6 +1380,7 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
 // A free track playing the bass: its voice, with its sends.
 void Groove::mix_bass(int track, float *left, float *right, uint32_t from, uint32_t n) {
     if (melodic_slot(track) < 0 || !bass_[melodic_slot(track)].active()) return;
+    const uint32_t began = cycles();
     float mono[ENAGA_BLOCK_FRAMES] = {};
     render_bass(track, mono, n);
     equalize(track, 0, mono, n);
@@ -1355,14 +1390,9 @@ void Groove::mix_bass(int track, float *left, float *right, uint32_t from, uint3
     float gl, gr;
     track_gains(track, &gl, &gr);
     const float bl = kBassLevel * gl, br = kBassLevel * gr;
-    for (uint32_t i = 0; i < n; i++) {
-        left[from + i] += mono[i] * bl;
-        right[from + i] += mono[i] * br;
-        send_l_[from + i] += mono[i] * bl * send;
-        send_r_[from + i] += mono[i] * br * send;
-        verb_l_[from + i] += mono[i] * bl * verb;
-        verb_r_[from + i] += mono[i] * br * verb;
-    }
+    add_mix(mono, n, bl, br, left + from, right + from, send, send_l_ + from, send_r_ + from, verb, verb_l_ + from,
+            verb_r_ + from);
+    prof_[track] = prof_[track] + (cycles() - began);
 }
 
 // The bass for n frames, ending a step's note where its length runs out.
@@ -1390,6 +1420,7 @@ void Groove::render_bass(int track, float *mono, uint32_t n) {
 
 // The voice's pieces, with its sends (taken from the row played last).
 void Groove::mix_voice(int track, float *left, float *right, uint32_t from, uint32_t n) {
+    const uint32_t began = cycles();
     float mono[ENAGA_BLOCK_FRAMES] = {};
     bool any = false;
     for (SliceVoice &v : voices_[voice_slot(track)]) {
@@ -1404,19 +1435,18 @@ void Groove::mix_voice(int track, float *left, float *right, uint32_t from, uint
     const float verb = float(value(track, 0, kReverb, played_step_[track][0])) * (1.0f / float(kEchoMax));
     float gl, gr;
     track_gains(track, &gl, &gr);
-    for (uint32_t i = 0; i < n; i++) {
-        const float xl = mono[i] * kVoiceLevel * gl, xr = mono[i] * kVoiceLevel * gr;
-        left[from + i] += xl;
-        right[from + i] += xr;
-        send_l_[from + i] += xl * send;
-        send_r_[from + i] += xr * send;
-        blur_l_[from + i] += xl * verb;                // FLOU (kReverb, on the voices)
-        blur_r_[from + i] += xr * verb;
-    }
+    add_mix(mono, n, kVoiceLevel * gl, kVoiceLevel * gr, left + from, right + from, send, send_l_ + from,
+            send_r_ + from, verb, blur_l_ + from, blur_r_ + from);   // (FLOU: kReverb, on the voices)
+    prof_[track] = prof_[track] + (cycles() - began);
 }
 
 void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right,
                     uint32_t frames) {
+    if (prof_reset_ != prof_reset_seen_) {             // the costs read: from 0 again
+        prof_reset_seen_ = prof_reset_;
+        for (int k = 0; k < kProfCount; k++) prof_[k] = 0;
+    }
+    const uint32_t render_from = cycles();
     // The transport. STOP: the LOOPER's loops end (PLAY: its steps start them again).
     const bool running = enaga::clock::running();
     if (running != was_running_) {
@@ -1500,7 +1530,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
         }
         if (sixteenth) master_head_ = int(due.count % uint32_t(song_steps()));   // the global effects' step
         bool mixed = false;
-        const uint64_t in_bar = tick % kBarTicks;
+        const uint32_t in_bar = uint32_t(tick % kBarTicks), bar_no = uint32_t(tick / kBarTicks);   // (once a tick)
         for (int t = 0; t < kTrackCount; t++) {
             const int track_bars = bars(t);
             int at_step[kRows], at_j[kRows], at_s[kRows];
@@ -1508,7 +1538,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             for (int r = 0; r < kRows; r++) {
                 // The bar of the track this is, its stretch there: in 16ths the swung clock, else where tick *
                 // stretch crosses a step.
-                int b = int((tick / kBarTicks) % uint64_t(track_bars));
+                int b = int(bar_no % uint32_t(track_bars));
                 const int s = stretch_[t][r][b];
                 int j;
                 uint64_t free;                             // the row's own count of steps since PLAY
@@ -1518,9 +1548,9 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
                     b = int((due.count / kSteps) % uint32_t(track_bars));
                     free = due.count;
                 } else {
-                    if ((in_bar * uint64_t(s)) % kBarTicks >= uint64_t(s)) continue;
-                    j = int(in_bar * uint64_t(s) / kBarTicks);
-                    free = (tick / kBarTicks) * uint64_t(s) + uint64_t(j);
+                    if ((in_bar * uint32_t(s)) % uint32_t(kBarTicks) >= uint32_t(s)) continue;
+                    j = int(in_bar * uint32_t(s) / uint32_t(kBarTicks));
+                    free = uint64_t(bar_no) * uint64_t(s) + uint64_t(j);
                 }
                 // Fewer steps than the bar holds: the row goes round on its own (12: back to its first every 12
                 // steps), so it slides against the others from bar to bar (simon's polymetry).
@@ -1553,6 +1583,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
     // The echo: echo_time sixteenths at the tempo (a dotted eighth as made), ping-pong between the sides. DUB sends
     // the whole mix into it, and makes it repeat longer.
     const float beat = 60.0f / enaga::dsp::clamp(enaga::clock::tempo(), 40.0f, 300.0f);
+    const uint32_t sends_from = cycles();
     if (echo_ready_) {
         const float dub = float(master_value(kMasterDub)) * (1.0f / 32.0f);
         if (dub > 0.0f)
@@ -1560,8 +1591,17 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
                 send_l_[i] += left[i] * dub * 0.7f;
                 send_r_[i] += right[i] * dub * 0.7f;
             }
-        echo_fx_.set(enaga::dsp::clamp(0.25f * float(echo_time_) * beat, 0.05f, 0.95f), 0.45f + 0.4f * dub, 0.55f, true);
-        echo_fx_.process(send_l_, send_r_, left, right, int(frames), 1.0f);
+        // Each only while something goes into it, and its tail after (it costs nothing the rest of the time).
+        const float echo_s = enaga::dsp::clamp(0.25f * float(echo_time_) * beat, 0.05f, 0.95f), feedback = 0.45f + 0.4f * dub;
+        bool echo_fed = dub > 0.0f;
+        for (uint32_t i = 0; i < frames && !echo_fed; i++) echo_fed = send_l_[i] != 0.0f || send_r_[i] != 0.0f;
+        if (echo_fed)                                  // its repeats, until 80 dB down
+            echo_tail_ = uint32_t((1.0f + echo_s * (-9.2f / enaga::dsp::log(feedback))) * float(ENAGA_SAMPLE_RATE));
+        if (echo_tail_ > 0) {
+            echo_fx_.set(echo_s, feedback, 0.55f, true);
+            echo_fx_.process(send_l_, send_r_, left, right, int(frames), 1.0f);
+            echo_tail_ = echo_tail_ > frames ? echo_tail_ - frames : 0;
+        }
         // The reverbs: TAILLE 0.7 s to 6.7 s (16: 2.2 s, as before), TON 0 dark to 32 bright. The drums': 0.15 to 2.4 s
         // (16: 0.6 s, shorter than before). The song's for all
         // tracks but the drums (its settings in GLOBAL); the drums' own (their SON: REV TAILLE, REV TON), only while
@@ -1571,7 +1611,13 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             verb_set_ = vs * 64 + vt;
             reverb_fx_.set(2.2f * enaga::dsp::exp2(float(vs - 16) * 0.1f), 0.9f - 0.85f * float(vt) / 32.0f);
         }
-        reverb_fx_.process(verb_l_, verb_r_, left, right, int(frames), 0.6f);
+        bool verb_fed = false;
+        for (uint32_t i = 0; i < frames && !verb_fed; i++) verb_fed = verb_l_[i] != 0.0f || verb_r_[i] != 0.0f;
+        if (verb_fed) verb_tail_ = uint32_t((1.5f + 2.2f * enaga::dsp::exp2(float(vs - 16) * 0.1f)) * float(ENAGA_SAMPLE_RATE));
+        if (verb_tail_ > 0) {
+            reverb_fx_.process(verb_l_, verb_r_, left, right, int(frames), 0.6f);
+            verb_tail_ = verb_tail_ > frames ? verb_tail_ - frames : 0;
+        }
         const int ds = sound_[kDrums][0], dt = sound_[kDrums][1];
         if (ds * 64 + dt != drum_verb_set_) {
             drum_verb_set_ = ds * 64 + dt;
@@ -1593,6 +1639,8 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             blur_tail_ = blur_tail_ > frames ? blur_tail_ - frames : 0;
         }
     }
+    const uint32_t master_from = cycles();
+    prof_[kProfSends] = prof_[kProfSends] + (master_from - sends_from);
     // The global effects, then the volume.
     master_fx_.process(left, right, frames, master_value(kMasterFilter), master_value(kMasterCrush),
                        master_value(kMasterStutter), 0.25f * beat * float(ENAGA_SAMPLE_RATE));
@@ -1616,6 +1664,9 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
     mastering_.process(left, right, frames, master_value(kMasterLow), master_value(kMasterHigh),
                        master_value(kMasterComp), master_value(kMasterLimit));
     limiter_.process(left, right, frames);   // last: never clips
+    const uint32_t end = cycles();
+    prof_[kProfMaster] = prof_[kProfMaster] + (end - master_from);
+    prof_[kProfAll] = prof_[kProfAll] + (end - render_from);
 }
 
 bool Groove::empty() const {
@@ -1630,6 +1681,7 @@ bool Groove::empty() const {
 void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
     for (int t : kMelodic) {
         if (kind(t) == kBass) continue;
+        const uint32_t began = cycles();
         const int m = melodic_slot(t);
         const bool pad = kind(t) == kPad;
         float mono[ENAGA_BLOCK_FRAMES] = {};
@@ -1654,22 +1706,29 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
         float gl, gr;
         track_gains(t, &gl, &gr);
         const float l = (pad ? 0.85f : 1.1f) * gl, r = (pad ? 1.1f : 0.85f) * gr;
-        for (uint32_t i = 0; i < n; i++) {
-            float tl = 1.0f, tr = 1.0f;
-            if (!pad && fx1 > 0.0f) {                  // TREMOLO: from side to side, 4 to 7 Hz
-                tremolo_[m] = enaga::dsp::wrap(tremolo_[m] + (4.0f + 3.0f * fx1) * enaga::dsp::exp2(float(son(t, 2) - 5) * 0.4f) /
-                                                             float(ENAGA_SAMPLE_RATE));
-                const float w = enaga::dsp::sin_turns(tremolo_[m]) * fx1;
-                tl = 1.0f - 0.5f * fx1 + 0.5f * w;
-                tr = 1.0f - 0.5f * fx1 - 0.5f * w;
+        float wl[ENAGA_BLOCK_FRAMES], wr[ENAGA_BLOCK_FRAMES];   // TREMOLO: from side to side, 4 to 7 Hz
+        if (!pad && fx1 > 0.0f) {
+            const float step = (4.0f + 3.0f * fx1) * enaga::dsp::exp2(float(son(t, 2) - 5) * 0.4f) / float(ENAGA_SAMPLE_RATE);
+            float p = tremolo_[m];
+            for (uint32_t i = 0; i < n; i++) {
+                const float w = enaga::dsp::sin_turns(p) * fx1;
+                wl[i] = l * (1.0f - 0.5f * fx1 + 0.5f * w);
+                wr[i] = r * (1.0f - 0.5f * fx1 - 0.5f * w);
+                p += step;
+                p -= p >= 1.0f ? 1.0f : 0.0f;
             }
-            left[from + i] += mono[i] * l * tl;
-            right[from + i] += mono[i] * r * tr;
-            send_l_[from + i] += mono[i] * l * send;
-            send_r_[from + i] += mono[i] * r * send;
-            verb_l_[from + i] += mono[i] * l * verb;
-            verb_r_[from + i] += mono[i] * r * verb;
+            tremolo_[m] = p;
+        } else {
+            for (uint32_t i = 0; i < n; i++) wl[i] = l, wr[i] = r;
         }
+        float *const ol = left + from, *const orr = right + from;
+        for (uint32_t i = 0; i < n; i++) {
+            ol[i] += mono[i] * wl[i];
+            orr[i] += mono[i] * wr[i];
+        }
+        add_mix(mono, n, l, r, nullptr, nullptr, send, send_l_ + from, send_r_ + from, verb, verb_l_ + from,
+                verb_r_ + from);
+        prof_[t] = prof_[t] + (cycles() - began);
     }
 }
 

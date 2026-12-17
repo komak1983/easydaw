@@ -60,7 +60,7 @@ TRK ne fait que choisir la piste (tenu : ses réglages).
 Sur basse, piano, nappe et voix, une note tenue ne se règle pas encore seule (le moteur a un seul jeu de réglages
 par piste) : le pas tenu sert à ça.
 
-**La charge du processeur** se lit en bas de l'aide (F3) : CPU (maintenant), MAX (le plus haut depuis l'allumage), CLIC (les blocs de son qui ont manqué de temps, chacun s'entend comme un clic ; 0 : aucun). Au-dessus de 75 %, l'app joue moins de notes à la fois pour ne jamais s'arrêter.
+**La charge du processeur** se lit en bas de l'aide (F3) : CPU (maintenant), MAX (le plus haut depuis l'allumage), CLIC (les blocs de son qui ont manqué de temps, chacun s'entend comme un clic ; 0 : aucun). Au-dessus de 75 %, l'app joue moins de notes à la fois pour ne jamais s'arrêter. Toutes les 2 secondes, la même ligne montre à tour de rôle ce que coûte chaque piste (T1 à T7), les envois (FX : écho, reverbs, FLOU) et le master (M), en % du processeur : on voit tout de suite qui le mange.
 
 **La touche du menu ouvert est allumée** (F3, maison, F7, F8 ; FUNC aussi quand on le tient).
 

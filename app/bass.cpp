@@ -117,6 +117,7 @@ void BassVoice::render_add(float *out, uint32_t frames) {
     const float k = 2.0f - 2.0f * clamp(m.resonance + 0.5f * clamp(wah_, 0.0f, 1.0f), 0.0f, 0.98f);
     const float sweep = (m.sweep + 2.5f * wah_) * snap_ * snap_, drive = 1.0f + 8.0f * drive_, makeup = 1.0f / (1.0f + 1.5f * drive_);
     const float glide = 1.0f - keep(clamp(glide_s_, 0.002f, 1.0f));   // 45 ms as made, to get most of the way
+    float a1 = 1.0f, a2 = 0.0f, a3 = 0.0f;
     for (uint32_t i = 0; i < frames; i++) {
         // Level.
         switch (stage_) {
@@ -165,13 +166,17 @@ void BassVoice::render_add(float *out, uint32_t frames) {
         const float sub_hz = 0.5f * dt_now * kRate, sub_level = m.sub * clamp((sub_hz - 20.0f) * 0.1f, 0.0f, 1.0f);
         const float x = m.saw * saw + m.sine * sine + sub_level * sub + puff;
 
-        // Low-pass (a state-variable filter, trapezoidal), its cutoff following the filter envelope.
-        float cutoff = cutoff_base_ + (300.0f + 3.0f * cutoff_base_) * sweep * velocity_ * filter_env_ * filter_env_;
-        cutoff *= clamp(__builtin_sqrtf(dt_now * kRate * (1.0f / 98.0f)), 0.5f, 2.0f);   // following the note a little
-        if (model_ == 5)                               // louder: brassier; the blat brighter still
-            cutoff = dt_now * kRate * (1.5f + 6.0f * amp_ * velocity_ + 8.0f * blat_ * velocity_) * (0.5f + cutoff_base_ * (1.0f / 400.0f));
+        // Low-pass (a state-variable filter, trapezoidal), its cutoff following the filter envelope (worked out
+        // every 8 frames: a sixth of a millisecond).
+        if ((i & 7u) == 0) {
+            float cutoff = cutoff_base_ + (300.0f + 3.0f * cutoff_base_) * sweep * velocity_ * filter_env_ * filter_env_;
+            cutoff *= clamp(__builtin_sqrtf(dt_now * kRate * (1.0f / 98.0f)), 0.5f, 2.0f);   // following the note a little
+            if (model_ == 5)                           // louder: brassier; the blat brighter still
+                cutoff = dt_now * kRate * (1.5f + 6.0f * amp_ * velocity_ + 8.0f * blat_ * velocity_) * (0.5f + cutoff_base_ * (1.0f / 400.0f));
+            const float g = tan_pi(min_f(cutoff, 18000.0f) / kRate);
+            a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1, a3 = g * a2;
+        }
         filter_env_ *= filter_keep;
-        const float g = tan_pi(min_f(cutoff, 18000.0f) / kRate), a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1, a3 = g * a2;
         const float v3 = x - ic2_, v1 = a1 * ic1_ + a2 * v3, v2 = ic2_ + a2 * ic1_ + a3 * v3;
         ic1_ = 2.0f * v1 - ic1_;
         ic2_ = 2.0f * v2 - ic2_;

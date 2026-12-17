@@ -97,8 +97,12 @@ private:
     float *bore_ = nullptr, *side_ = nullptr;
     uint32_t at_ = 0, side_at_ = 0;
     float bore_len_ = 100.0f, side_len_ = 30.0f, reflect_lp_ = 0.0f, dc_in_ = 0.0f, dc_out_ = 0.0f;
-    float tube(float breath, float dt);     // one frame of the blown tube
-    void tune(float dt);
+    void tune(float dt);                       // the tube's lengths for the note (once a block)
+    // The stages of a block, each a short loop with its state in locals (the unit's processor): the envelope, the
+    // sound (blown, or the organ, the strings, the choir), then the tone.
+    uint32_t envelope(float *amp, uint32_t frames);
+    void blow(const float *amp, float *x, uint32_t n, float dt);
+    void play(float *x, uint32_t n, float dt);
 };
 
 }  // namespace easydaw

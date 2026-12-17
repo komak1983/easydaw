@@ -248,7 +248,7 @@ int main() {
         dry.hit(kDrums, kHatClosed, 127);
         wet.hit(kDrums, kHatClosed, 127);
         const Buffer d = channel(run(dry, 1.0), 0), w = channel(run(wet, 1.0), 0);
-        t.above("the reverb's tail", rms(slice(w, 24000, 36000)), 20.0 * rms(slice(d, 24000, 36000)) + 1e-4);
+        t.above("the reverb's tail", rms(slice(w, 12000, 19200)), 20.0 * rms(slice(d, 12000, 19200)) + 1e-4);
     }
 
     // The swing moves the odd steps later: step 1 at 66 % of the pair instead of 50 %.
@@ -855,6 +855,20 @@ int main() {
                 std::printf("  hat hits: %d\n", int(five.fired(kDrums, kHatClosed)));
         }
 
+        {                                             // 32 a bar (32nds): 16 steps go round twice in a bar
+            enaga::clock::stop();
+            Groove fast;
+            fast.init();
+            for (int tr = 0; tr < kTrackCount; tr++) fast.clear_track(tr);
+            fast.set_stretch(kDrums, kHatClosed, 0, 32);
+            fast.set_step(kDrums, kHatClosed, 0, true);
+            run_clock(120.0f, 0);
+            (void)run(fast, 1.9);                         // a bar of 2 s at 120: step 0 at 0 and at 1 s
+            if (!t.check("ETIRE 32: 16 steps twice a bar", fast.stretch(kDrums, kHatClosed, 0) == 32 &&
+                                                         fast.count(kDrums, kHatClosed, 0) == 16 && fast.fired(kDrums, kHatClosed) == 2))
+                std::printf("  hat hits: %d\n", int(fast.fired(kDrums, kHatClosed)));
+        }
+
         static SongV4 v4;
         v4 = SongV4{};
         v4.magic = kSongMagic;
@@ -1029,13 +1043,22 @@ int main() {
         Groove g;
         g.init();
         for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
-        g.set_step(kDrums, kHatClosed, 0, true);
-        g.set_param(kDrums, kHatClosed, kFx2, 32);           // 6 hits in the step
-        run_clock(60.0f, 0);                                 // a step: 0.25 s
-        const Buffer roll = channel(run(g, 0.3), 0);
-        (void)roll;
-        if (!t.check("ROULE: six hits in the step", g.fired(kDrums, kHatClosed) == 6))
-            std::printf("  hits: %d\n", int(g.fired(kDrums, kHatClosed)));
+        (void)g;
+        {                                             // ENVELOPPE (the drums' kFx2): the low-pass closes as a hit dies
+            auto edge = [](int amount) {
+                enaga::clock::stop();
+                Groove e;
+                e.init();
+                for (int tr = 0; tr < kTrackCount; tr++) e.clear_track(tr);
+                e.set_param(kDrums, kSnare, kFx2, amount);
+                e.hit(kDrums, kSnare, 127);
+                const Buffer o = channel(run(e, 0.3), 0);
+                double d = 0.0, a = 0.0;            // roughness against level, after the first 60 ms
+                for (size_t i = 2880; i + 2 < o.size(); i++) d += std::fabs(o[i + 2] - 2.0 * o[i + 1] + o[i]), a += std::fabs(o[i + 1]);
+                return a > 0.0 ? d / a : 0.0;
+            };
+            t.check("ENVELOPPE: the hit darker as it goes", edge(32) < 0.7 * edge(0));
+        }
 
         enaga::clock::stop();
         Groove a;
@@ -1068,15 +1091,6 @@ int main() {
         t.check("ARPEGE: one note plays three", low == 3);
         if (!t.check("ARPEGE turned up: more notes", mid > low && high > mid))
             std::printf("  notes: %d %d %d\n", low, mid, high);
-
-        // ROULE on a pad too.
-        Groove pr;
-        pr.init();
-        for (int tr = 0; tr < kTrackCount; tr++) pr.clear_track(tr);
-        pr.set_param(kDrums, kSnare, kFx2, 1);
-        pr.hit(kDrums, kSnare, 100);
-        (void)channel(run(pr, 0.5), 0);
-        t.check("ROULE: a pad hit rolls too", pr.fired(kDrums, kSnare) == 2);
 
         // FORCE 0: silent.
         Groove quiet;
@@ -1408,7 +1422,7 @@ int main() {
                 std::snprintf(what, sizeof what, "global effect %d at %d: not louder (headphones)", p, v);
                 t.below(what, rms(out), 1.25 * plain_level);
             }
-        for (int p = kMasterVowel; p < kMasterAll; p++) g.set_master(p, 0);
+        for (int p = kMasterVowel; p < kMasterAll; p++) g.set_master(p, master_start(p));
         g.set_master(kMasterFilter, 0);
         g.set_master(kMasterDub, 0);
         for (int p : {int(kMasterComp), int(kMasterLimit), int(kMasterLow), int(kMasterHigh)}) g.set_master(p, 0);

@@ -108,7 +108,7 @@ float DrumVoice::noise() {
     return float(int32_t(seed_)) * (1.0f / 2147483648.0f);
 }
 
-void DrumVoice::trigger(float velocity, float ratio, float length, float filter) {
+void DrumVoice::trigger(float velocity, float ratio, float length, float filter, float envelope) {
     playing_kit_ = kit_;
     const Recipe &r = kRecipes[kit_][sound_];
     velocity_ = velocity;
@@ -122,6 +122,9 @@ void DrumVoice::trigger(float velocity, float ratio, float length, float filter)
         lp_g_ = 1.0f - exp(-2.0f * pi * hz / kRate);
     }
     lp1_ = lp2_ = 0.0f;
+    lp_hz_ = filter >= 0.999f ? 18000.0f : 150.0f * exp2(7.0f * clamp(filter, 0.0f, 1.0f));
+    env_amount_ = clamp(envelope, 0.0f, 1.0f);
+    env_ = 1.0f;
     // A recorded sound plays instead, faster for a higher pitch; the length cuts it shorter (5 and up: all of it).
     const uint32_t frames = sample_length_ ? *sample_length_ : 0;
     playing_sample_ = sample_ && frames > 1;
@@ -141,7 +144,15 @@ void DrumVoice::trigger(float velocity, float ratio, float length, float filter)
     nlp1_ = nlp2_ = 0.0f;
 }
 
+void DrumVoice::sweep_filter(uint32_t frames) {
+    if (env_amount_ <= 0.0f) return;
+    const float hz = lp_hz_ * exp2(-6.0f * env_amount_ * (1.0f - env_));   // closing as the hit goes (block by block)
+    lp_g_ = 1.0f - exp(-2.0f * pi * (hz < 40.0f ? 40.0f : hz) / kRate);
+    env_ *= exp(-float(frames) / (0.12f * length_ * kRate + 1.0f));         // about 120 ms, longer with DUREE
+}
+
 void DrumVoice::render_sample(float *out, uint32_t frames) {
+    sweep_filter(frames);
     const uint32_t length = *sample_length_;
     const float end = end_ < float(length) - 1.0f ? end_ : float(length) - 1.0f;   // shorter if it was changed
     const float fade = 960.0f * ratio_;   // 20 ms of output before the end
@@ -165,6 +176,7 @@ void DrumVoice::render_sample(float *out, uint32_t frames) {
 void DrumVoice::render_add(float *out, uint32_t frames) {
     if (playing_sample_) { render_sample(out, frames); return; }
     if (!active()) return;
+    sweep_filter(frames);
     const Recipe &r = kRecipes[playing_kit_][sound_];
     // A higher pitch plays faster, as a sample would: frequencies up, times shorter.
     const float shorter = 1.0f / ratio_, longer = length_ * shorter;

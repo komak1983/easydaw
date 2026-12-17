@@ -147,9 +147,9 @@ chaque piste, les groupes sont rangés **par thème, toujours au même endroit**
 
 | Groupe | Batterie | Basse | Piano, nappe | SPLIT | KEY | LOOPER |
 |---|---|---|---|---|---|---|
-| **A COULEUR** | FILTRE RADIO TON COMPRESSE | FILTRE RADIO TON COMPRESSE | FILTRE RADIO ATTAQUE (piano : BRILLANT) RELACHE | FILTRE RADIO DOUCEUR COMPRESSE | FILTRE RADIO DEBUT COMPRESSE | FILTRE RADIO DOUCEUR COMPRESSE |
-| **B ESPACE** | ECHO REVERB ROULE MONTEE | ECHO REVERB WAH BALAYE | ECHO REVERB VAGUE (piano : TREMOLO) VITESSE | ECHO FLOU BEGAIE HASARD | ECHO FLOU GRAIN TAILLE | ECHO FLOU BEGAIE FONDU |
-| **C NOTE** | HAUTEUR DUREE FORCE LONGUEUR | HAUTEUR DUREE FORCE GLISSE | HAUTEUR DUREE ARPEGE SENS | HAUTEUR DUREE FORCE ATTAQUE | HAUTEUR DUREE FORCE BOUCLE | HAUTEUR TAILLE DEBUT LONGUEUR |
+| **A COULEUR** | FILTRE RADIO ENVELOPPE COMPRESSE | FILTRE RADIO TON COMPRESSE | FILTRE RADIO ATTAQUE (piano : BRILLANT) RELACHE | FILTRE RADIO DOUCEUR COMPRESSE | FILTRE RADIO DEBUT COMPRESSE | FILTRE RADIO DOUCEUR COMPRESSE |
+| **B ESPACE** | ECHO REVERB, REV TAILLE REV TON | ECHO REVERB WAH BALAYE | ECHO REVERB VAGUE (piano : TREMOLO) VITESSE | ECHO FLOU BEGAIE HASARD | ECHO FLOU GRAIN TAILLE | ECHO FLOU BEGAIE FONDU |
+| **C NOTE** | HAUTEUR DUREE FORCE | HAUTEUR DUREE FORCE GLISSE | HAUTEUR DUREE ARPEGE SENS | HAUTEUR DUREE FORCE ATTAQUE | HAUTEUR DUREE FORCE BOUCLE | HAUTEUR TAILLE DEBUT LONGUEUR |
 | **D SALE** | DISTO ECRASE CRUNCH ABIME | DISTO ECRASE GRAS CLAQUE | DISTO ECRASE COMPRESSE FORCE | DISTO ECRASE ROBOT VOIX | DISTO ECRASE NUAGE HAUTEUR | DISTO ECRASE ROBOT FORCE |
 
 Chaque effet est suivi du réglage qui le règle (VITESSE pour VAGUE ou TREMOLO, SENS pour ARPEGE) : à l'écran, les 4 sont rangés comme les boutons (A en haut à gauche, B en haut à droite, C en bas à gauche, D en bas à droite) et **deux réglages qui vont ensemble sont entourés d'un même cadre**. Un réglage gris attend son effet (il ne fait rien tant que l'effet est à 0).
@@ -159,6 +159,10 @@ Chaque effet est suivi du réglage qui le règle (VITESSE pour VAGUE ou TREMOLO,
 **FORCE** est la force des notes, comme le toucher des pads : 0 = silence, 16 = moitié, 32 = le plus fort, sur toutes les pistes.
 
 **Copier une mesure** : sur l'écran de base, **appuyer sur le gros bouton VALUE** copie la mesure affichée (« MESURE 1 COPIEE ») ; on va sur une autre mesure (touches sous l'écran, même pleine, ou la page vide après la dernière) et on rappuie sur VALUE : elle est remplacée par la copie (« COLLEE »), avec tout : notes, FORCE, tous les réglages enregistrés sur les pas, pas par ligne. FUNC + CLR annule.
+
+**Batterie** : sa reverb est à elle, plus courte que celle du morceau. REVERB règle combien chaque son y part (son par son, enregistrable sur les pas : on peut l'allumer juste sur un coup) ; REV TAILLE et REV TON règlent sa durée et sa couleur, pour tout le kit. **ENVELOPPE** ferme le filtre pendant que le son s'éteint (son par son). **Pad tenu** + un groupe : ce son seul ; ce qui ne peut régler que tout le kit (COMPRESSE, DISTO, ECRASE, RADIO, ABIME, la reverb) est marqué **KIT**.
+
+**Étirer** (FUNC + ◀ ▶) va de 1 à 32 pas par mesure : au-delà de 16, ce sont des triples croches, la ligne fait ses 16 pas et recommence.
 
 **Pas par ligne** : une ligne avec moins de pas que la mesure (◀ ▶) tourne toute seule : à 12 pas, elle repart du début tous les 12 pas et se décale du reste d'une mesure à l'autre.
 
@@ -173,9 +177,9 @@ doux, toujours là, enlève l'infra-grave sous 60 Hz (le GRAVE ne fait plus satu
 
 | Groupe | GLOBAL |
 |---|---|
-| **A COULEUR** | FILTRE, GAMME (son nom), NOTE (DO, RE…), **VOYELLE** (le son dit « a, e, i, o, u ») |
+| **A COULEUR** | FILTRE, **VOYELLE** (le son dit « a, e, i, o, u »), **DUREE** (toutes les notes : 16 comme écrites, 0 très courtes, 32 deux fois plus longues), **HAUTEUR** (tout le morceau monte ou descend, en demi-tons) |
 | **B ESPACE** | DUB, puis TPS ECHO (le temps de cet écho, 1 à 12 : ils vont ensemble, un cadre les relie), BEGAIE, **ARPEGE** (toutes les notes de piano et de nappe jouées en arpège, une note seule devient un petit accord) |
-| **C NOTE** | TEMPO, **DUREE** (toutes les notes : 16 comme écrites, 0 très courtes, 32 deux fois plus longues), SWING, **HAUTEUR** (tout le morceau monte ou descend, en demi-tons) |
+| **C NOTE** | les réglages de base du morceau : TEMPO, SWING, GAMME (son nom), NOTE (DO, RE…) |
 | **D SALE** | TRITURE, **RADIO** (vieux poste), **VINYLE** (souffle et craquements de disque), **ROBOT** (voix de robot) |
 
 ### Jouer une note puis toucher un pas
@@ -223,7 +227,7 @@ Les effets de chaque piste, de 0 (rien) à 32 :
 
 | Piste | effet 1 (groupe B) | effet 2 (groupe B) |
 |---|---|---|
-| Batterie (chaque son) | CRUNCH : son sale, « 8 bits » (ABIME, sur l'écran de la piste, dit à quel point) | ROULE : le coup se répète très vite, de 2 à 6 fois (un roulement de tambour), sur les pas et sur les pads |
+| Batterie (chaque son) | CRUNCH : son sale, « 8 bits » (ABIME, sur l'écran de la piste, dit à quel point) | ENVELOPPE : le filtre se ferme pendant que le coup s'éteint |
 | Basse | GRAS : saturation | WAH : plus de résonance, le filtre « parle » |
 | Nappe | VAGUE : vibrato lent et large | ARPEGE : au lieu de jouer les notes ensemble, il les joue l'une après l'autre en montant, lentement (1) ou vite (32). Une note seule devient un petit accord de 3 notes joué ainsi |
 | Piano | TREMOLO : le son va de gauche à droite | ARPEGE : pareil |

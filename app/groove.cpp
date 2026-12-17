@@ -94,6 +94,8 @@ bool Groove::init() {
     echo_fx_.init(1.0f, float(ENAGA_SAMPLE_RATE));
     reverb_fx_.init(float(ENAGA_SAMPLE_RATE));
     reverb_fx_.set(2.2f, 0.45f);
+    drum_verb_fx_.init(float(ENAGA_SAMPLE_RATE));
+    drum_verb_fx_.set(0.8f, 0.45f);
     if (!master_fx_.init() || !blur_fx_.init()) return false;
     echo_ready_ = true;
     return true;
@@ -217,7 +219,7 @@ void Groove::save_to(Song &song, int tempo) const {
         for (int r = 0; r < kRows; r++)
             for (int b = 0; b < kBars; b++) song.counts[t][r][b] = count_[t][r][b], song.stretches[t][r][b] = stretch_[t][r][b];
     for (int p = kMasterCount; p < kMasterAll; p++) {
-        const int k = p - kMasterCount, start = p == kMasterLength ? kMasterLengthStart : 0;
+        const int k = p - kMasterCount, start = master_start(p);
         song.more_master[k] = int8_t(master_[p] - start);
         for (int st = 0; st < kMaxSteps; st++) {
             const int m = master_movement_[p][st];
@@ -586,8 +588,9 @@ bool Groove::load_from(Song &song, int *tempo) {
             per_bar_[t][r] = kSteps;
             for (int b = 0; b < kBars; b++) {
                 const int s = song.stretches[t][r][b], n = song.counts[t][r][b];
-                stretch_[t][r][b] = uint8_t(s < 1 || s > kSteps ? kSteps : s);
-                count_[t][r][b] = uint8_t(n < 1 ? stretch_[t][r][b] : n > stretch_[t][r][b] ? stretch_[t][r][b] : n);
+                stretch_[t][r][b] = uint8_t(s < 1 || s > kMaxStretch ? kSteps : s);
+                const int most = stretch_[t][r][b] < kSteps ? stretch_[t][r][b] : kSteps;
+                count_[t][r][b] = uint8_t(n < 1 ? most : n > most ? most : n);
             }
         }
         for (int r = 0; r < kRows; r++) {
@@ -617,7 +620,7 @@ bool Groove::load_from(Song &song, int *tempo) {
             }
         }
     for (int p = kMasterCount; p < kMasterAll; p++) {
-        const int k = p - kMasterCount, start = p == kMasterLength ? kMasterLengthStart : 0;
+        const int k = p - kMasterCount, start = master_start(p);
         set_master(p, song.more_master[k] + start);
         for (int st = 0; st < kMaxSteps; st++) {
             const int m = song.more_master_movements[k][st];
@@ -713,12 +716,12 @@ void Groove::set_length(int track, int, int steps) {   // (version 22: the track
 }
 
 void Groove::set_count(int track, int row, int bar, int n) {
-    const int most = stretch(track, row, bar);
+    const int most = stretch(track, row, bar) < kSteps ? stretch(track, row, bar) : kSteps;
     count_[track][row][bar & (kBars - 1)] = uint8_t(n < 1 ? 1 : n > most ? most : n);
 }
 
 void Groove::set_stretch(int track, int row, int bar, int n) {
-    n = n < 1 ? 1 : n > kSteps ? kSteps : n;
+    n = n < 1 ? 1 : n > kMaxStretch ? kMaxStretch : n;   // up to 32 a bar: 32nds (16 steps at most, going round)
     stretch_[track][row][bar & (kBars - 1)] = uint8_t(n);
     if (count(track, row, bar) > n) count_[track][row][bar & (kBars - 1)] = uint8_t(n);
 }
@@ -929,9 +932,9 @@ void Groove::start(int track, int row, float velocity, int step) {
         if (drum_sound_[row] == kHatClosed && (kit == kKitElectro || kit == kKitTechno || kit == kKitBip))
             for (int r = 0; r < kRows; r++)
                 if (drum_sound_[r] == kHatOpen) drums_[r].choke();
-        drums_[row].trigger(velocity, enaga::dsp::semitones(float(pitch(kDrums, row, step) + son(kDrums, 0) - 5)),
-                            float(value(kDrums, row, kLength, step)) * 0.0625f * (0.4f + 0.12f * float(son(kDrums, 1))),
-                            float(value(kDrums, row, kFilter, step)) * 0.01f);
+        drums_[row].trigger(velocity, enaga::dsp::semitones(float(pitch(kDrums, row, step))),
+                            float(value(kDrums, row, kLength, step)) * 0.0625f,
+                            float(value(kDrums, row, kFilter, step)) * 0.01f, amount(kDrums, row, kFx2, step));   // ENVELOPPE
     } else if (is_voice(track)) {
         start_voice(track, row, velocity, step);
     } else if (kind(track) == kPad || kind(track) == kPiano) {
@@ -1142,7 +1145,6 @@ void Groove::play_steps(int track, uint32_t rows, int i, int j, int stretch) {
         for (int r = 0; r < kRows; r++)
             if (on(r)) {
                 start(kDrums, r, accent, i);
-                start_roll(r, i, accent);
             }
         return;
     }
@@ -1326,8 +1328,8 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
             right[from + i] += mono[i] * r;
             send_l_[from + i] += mono[i] * l * send;
             send_r_[from + i] += mono[i] * r * send;
-            verb_l_[from + i] += mono[i] * l * verb;
-            verb_r_[from + i] += mono[i] * r * verb;
+            dverb_l_[from + i] += mono[i] * l * verb;    // the drums' own reverb
+            dverb_r_[from + i] += mono[i] * r * verb;
         }
     }
     update_loops();
@@ -1433,7 +1435,6 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             } else {
                 start(t, r, velocity, -1);                  // (the LOOPER: its loop, round and round while held)
             }
-            if (t == kDrums) start_roll(r, -1, velocity);   // ROULE on a pad too
             if (kind(t) == kBass) {
                 bass_from_pad_[melodic_slot(t)] = true;
                 bass_step_[melodic_slot(t)] = -1;       // a pad plays with the settings, not a step's movements
@@ -1475,6 +1476,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
         steps_.set(enaga::clock::sixteenth, kSteps, float(steps_swing_) * 0.01f);
     }
     for (uint32_t i = 0; i < frames; i++) send_l_[i] = send_r_[i] = verb_l_[i] = verb_r_[i] = blur_l_[i] = blur_r_[i] = 0.0f;
+    for (uint32_t i = 0; i < frames; i++) dverb_l_[i] = dverb_r_[i] = 0.0f;
 
     // Then the steps, each on its own frame: render up to it, start it, carry on. Rows in 16ths follow the swung
     // StepClock; the others start where tick * steps per bar crosses a bar.
@@ -1556,7 +1558,28 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             }
         echo_fx_.set(enaga::dsp::clamp(0.25f * float(echo_time_) * beat, 0.05f, 0.95f), 0.45f + 0.4f * dub, 0.55f, true);
         echo_fx_.process(send_l_, send_r_, left, right, int(frames), 1.0f);
+        // The reverbs: TAILLE 0.7 s to 6.7 s (16: 2.2 s, as before), TON 0 dark to 32 bright. The drums': 0.15 to 2.4 s
+        // (16: 0.6 s, shorter than before). The song's for all
+        // tracks but the drums (its settings in GLOBAL); the drums' own (their SON: REV TAILLE, REV TON), only while
+        // fed and its tail.
+        const int vs = master_value(kMasterVerbSize), vt = master_value(kMasterVerbTone);
+        if (vs * 64 + vt != verb_set_) {
+            verb_set_ = vs * 64 + vt;
+            reverb_fx_.set(2.2f * enaga::dsp::exp2(float(vs - 16) * 0.1f), 0.9f - 0.85f * float(vt) / 32.0f);
+        }
         reverb_fx_.process(verb_l_, verb_r_, left, right, int(frames), 0.6f);
+        const int ds = sound_[kDrums][0], dt = sound_[kDrums][1];
+        if (ds * 64 + dt != drum_verb_set_) {
+            drum_verb_set_ = ds * 64 + dt;
+            drum_verb_fx_.set(0.15f * enaga::dsp::exp2(float(ds) * 0.125f), 0.9f - 0.85f * float(dt) / 32.0f);
+        }
+        bool drums_fed = false;
+        for (uint32_t i = 0; i < frames && !drums_fed; i++) drums_fed = dverb_l_[i] != 0.0f || dverb_r_[i] != 0.0f;
+        if (drums_fed) drum_verb_tail_ = 3u * uint32_t(ENAGA_SAMPLE_RATE);
+        if (drum_verb_tail_ > 0) {
+            drum_verb_fx_.process(dverb_l_, dverb_r_, left, right, int(frames), 0.6f);
+            drum_verb_tail_ = drum_verb_tail_ > frames ? drum_verb_tail_ - frames : 0;
+        }
         // FLOU: only while something goes into it, and its tail (4 s) after: nothing to do the rest of the time.
         bool fed = false;
         for (uint32_t i = 0; i < frames && !fed; i++) fed = blur_l_[i] != 0.0f || blur_r_[i] != 0.0f;

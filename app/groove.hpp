@@ -161,13 +161,16 @@ enum Master : int { kMasterFilter, kMasterCrush, kMasterStutter, kMasterDub, kMa
                     kMasterArp = kMasterCount, kMasterLength,
                     // Version 24: VOYELLE (a talking filter, A E I O U), HAUTEUR (every note, -12 to 12 semitones),
                     // RADIO (the mix through a small speaker), VINYLE (crackles and hiss), ROBOT (a ring modulator).
-                    kMasterVowel, kMasterTranspose, kMasterRadio, kMasterVinyl, kMasterRing, kMasterAll };
+                    kMasterVowel, kMasterTranspose, kMasterRadio, kMasterVinyl, kMasterRing, kMasterVerbSize, kMasterVerbTone,
+                    kMasterAll };
 constexpr int kMoreMasters = 16;          // room kept in the song for the settings after kMasterCount
 constexpr int kMasterLengthStart = 16;
 constexpr int kOldMasters = 4;            // version 11: no scale or key
 constexpr int kMastersV18 = 6;            // versions 12 to 18: no mastering
-constexpr int kMasterMin[kMasterAll] = {-16, 0, 0, 0, 0, 0, 0, 0, -12, -12, 0, 0, 0, -12, 0, 0, 0};   // (before version 19: -10 to 10, 0 to 10)
-constexpr int kMasterMax[kMasterAll] = {16, 32, 32, 32, 6, 11, 32, 32, 12, 12, 32, 32, 32, 12, 32, 32, 32};
+constexpr int kMasterMin[kMasterAll] = {-16, 0, 0, 0, 0, 0, 0, 0, -12, -12, 0, 0, 0, -12, 0, 0, 0, 0, 0};   // (before version 19: -10 to 10, 0 to 10)
+constexpr int kMasterMax[kMasterAll] = {16, 32, 32, 32, 6, 11, 32, 32, 12, 12, 32, 32, 32, 12, 32, 32, 32, 32, 32};
+// A song setting as a new song has it (the song's reverb: its TAILLE and TON half way).
+constexpr int master_start(int p) { return p == kMasterLength ? kMasterLengthStart : p == kMasterVerbSize || p == kMasterVerbTone ? 16 : 0; }
 // The scales, as semitones above the key, a row each (row 0 the lowest): PENTA MINEUR (as made), PENTA MAJEUR,
 // MAJEUR, MINEUR, BLUES, DORIEN, JAPON (in sen).
 constexpr int kScaleCount = 7;
@@ -716,6 +719,7 @@ public:
     // (version 22) Each row in each bar of its track: COUNT, the steps it goes round (1 to its STRETCH: 5 is a
     // 5-step loop, again from the bar's start), and STRETCH, the steps a bar holds (16 down to 1: 12, triplets).
     // The steps stay stored at bar * 16 + step. Lengths are a track's now, 16 a bar.
+    static constexpr int kMaxStretch = 32;
     int count(int track, int row, int bar) const { return count_[track][row][bar & (kBars - 1)]; }
     int stretch(int track, int row, int bar) const { return stretch_[track][row][bar & (kBars - 1)]; }
     void set_count(int track, int row, int bar, int n);
@@ -1069,7 +1073,10 @@ private:
     enaga::dsp::StereoDelay echo_fx_;
     bool echo_ready_ = false;
     float send_l_[ENAGA_BLOCK_FRAMES] = {}, send_r_[ENAGA_BLOCK_FRAMES] = {};
-    enaga::dsp::Reverb reverb_fx_;
+    enaga::dsp::Reverb reverb_fx_, drum_verb_fx_;   // the song's; the drums' own (TAILLE, TON on their SON)
+    int verb_set_ = -1, drum_verb_set_ = -1;          // the settings they were set to last
+    uint32_t drum_verb_tail_ = 0;
+    float dverb_l_[ENAGA_BLOCK_FRAMES] = {}, dverb_r_[ENAGA_BLOCK_FRAMES] = {};
     MasterFx master_fx_;
     Color color_;
     Mastering mastering_;
@@ -1078,7 +1085,7 @@ private:
     Blur blur_fx_;                                    // FLOU, the voices'
     float blur_l_[ENAGA_BLOCK_FRAMES] = {}, blur_r_[ENAGA_BLOCK_FRAMES] = {};
     volatile int8_t sound_[kTrackCount][kSoundSettings] = {};   // set in the constructor
-    volatile int8_t master_[kMasterAll] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, kMasterLengthStart, 0, 0, 0, 0, 0};
+    volatile int8_t master_[kMasterAll] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, kMasterLengthStart, 0, 0, 0, 0, 0, 16, 16};
     volatile int8_t master_movement_[kMasterAll][kMaxSteps] = {};
     volatile int master_head_ = -1;
     volatile uint8_t volume_ = kVolumeStart, echo_time_ = kEchoTimeStart;

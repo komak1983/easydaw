@@ -74,10 +74,10 @@ const char *const kPadNames[kPadModelCount] = {"NAPPE", "CORDES", "ORGUE", "CHOE
 const char *const kPianoNames[kPianoModelCount] = {"PIANO", "RHODES", "CLAVINET", "CLOCHES", "MARIMBA", "KALIMBA"};
 // Each track's own effects (FUNC + C / D: kFx1, kFx2).
 const char *const kFxNames[kTrackCount][2] = {
-    {"CRUNCH", "ROULE"}, {"GRAS", "WAH"}, {"BEGAIE", "ROBOT"}, {"VAGUE", "ARPEGE"}, {"TREMOLO", "ARPEGE"},
+    {"CRUNCH", "ENVELOPPE"}, {"GRAS", "WAH"}, {"BEGAIE", "ROBOT"}, {"VAGUE", "ARPEGE"}, {"TREMOLO", "ARPEGE"},
     {"GRAIN", "NUAGE"}, {"ROBOT", "BEGAIE"}};
 // The sound's settings (FUNC + TRK) that only shape one of those effects: 1 kFx1's, 2 kFx2's, 0 heard always.
-constexpr int kSoundNeeds[kTrackCount][4] = {{0, 0, 1, 2}, {0, 0, 0, 0}, {0, 0, 2, 0}, {0, 0, 1, 2}, {0, 0, 1, 2},
+constexpr int kSoundNeeds[kTrackCount][4] = {{0, 0, 1, 0}, {0, 0, 0, 0}, {0, 0, 2, 0}, {0, 0, 1, 2}, {0, 0, 1, 2},
                                               {0, 0, 1, 2}, {0, 0, 0, 0}};
 // A track's name on the screen: its instrument's, for those that have several.
 const char *track_title(const Groove &g, int track) {
@@ -429,7 +429,7 @@ public:
     }
     const char *sound_name(int track, int k) const {
         static const char *const kSound[kTrackCount][4] = {
-            {"TON", "LONGUEUR", "ABIME", "MONTEE"},      // drums (ABIME: CRUNCH's, MONTEE: ROULE's)
+            {"REV TAILLE", "REV TON", "ABIME", "-"},    // drums: their own reverb's (whole kit); ABIME: CRUNCH's
             {"TON", "GLISSE", "CLAQUE", "BALAYE"},       // bass
             {"ATTAQUE", "DOUCEUR", "VOIX", "HASARD"},     // voice 1: SPLIT
             {"ATTAQUE", "RELACHE", "VITESSE", "SENS"},    // pad
@@ -782,13 +782,13 @@ public:
     // groups by theme too.
     static constexpr int kSongTempo = kMasterAll, kSongSwing = kMasterAll + 1, kSongEcho = kMasterAll + 2;
     static constexpr int kSongDirect[4] = {kMasterComp, kMasterLimit, kMasterLow, kMasterHigh};
-    static constexpr int8_t kSongGroups[4][4] = {{kMasterFilter, kMasterScale, kMasterKey, kMasterVowel},   // COULEUR
-                                                 {kMasterDub, kSongEcho, kMasterStutter, kMasterArp},       // ESPACE (DUB, then its echo's time)
-                                                 {kSongTempo, kMasterLength, kSongSwing, kMasterTranspose}, // NOTE
-                                                 {kMasterCrush, kMasterRadio, kMasterVinyl, kMasterRing}};  // SALE
+    static constexpr int8_t kSongGroups[4][4] = {{kMasterFilter, kMasterVowel, kMasterLength, kMasterTranspose}, // COULEUR
+                                                 {kMasterDub, kSongEcho, kMasterStutter, kMasterArp},         // ESPACE (DUB, its echo's time)
+                                                 {kSongTempo, kSongSwing, kMasterScale, kMasterKey},          // NOTE: the song's base
+                                                 {kMasterCrush, kMasterRadio, kMasterVinyl, kMasterRing}};    // SALE
     static constexpr const char *kSongNames[kMasterAll + 3] = {
         "FILTRE", "TRITURE", "BEGAIE", "DUB", "GAMME", "NOTE", "COMPRESS", "SATURATION", "GRAVE", "AIGU", "ARPEGE",
-        "DUREE", "VOYELLE", "HAUTEUR", "RADIO", "VINYLE", "ROBOT", "TEMPO", "SWING", "TPS ECHO"};
+        "DUREE", "VOYELLE", "HAUTEUR", "RADIO", "VINYLE", "ROBOT", "REV TAILLE", "REV TON", "TEMPO", "SWING", "TPS ECHO"};
     static bool song_signed(int t) { return t == kMasterFilter || t == kMasterLow || t == kMasterHigh || t == kMasterTranspose; }
     int song_value(int t) const {
         return t < kMasterAll ? master_now(t) : t == kSongTempo ? tempo_ : t == kSongSwing ? groove_.swing() : groove_.echo_time();
@@ -805,8 +805,8 @@ public:
         if (t < kMasterAll) {
             groove_.clear_master_movements(t);
             // GAMME and NOTE: back as the song was loaded (simon: the key mustn't get lost).
-            if (reset) groove_.set_master(t, t == kMasterLength ? kMasterLengthStart : t == kMasterScale ? loaded_scale_
-                                             : t == kMasterKey ? loaded_key_ : 0);
+            if (reset) groove_.set_master(t, t == kMasterScale ? loaded_scale_
+                                             : t == kMasterKey ? loaded_key_ : master_start(t));
         } else if (reset) {
             if (t == kSongTempo) set_tempo(loaded_tempo_);   // the tempo too, as loaded
             else if (t == kSongSwing) groove_.set_swing(kSwingMin);
@@ -825,7 +825,7 @@ public:
         // what moves or repeats), C NOTE (HAUTEUR, DUREE, rhythm, FORCE), D SALE (DISTO, ECRASE, what dirties).
         // 0-7 effects (HAUTEUR ECHO DUREE FILTRE FORCE REVERB fx1 fx2), 8-11 SON, 12-15 COMPRESSE DISTO ECRASE RADIO.
         static const int8_t kGroups[kTrackCount][4][4] = {
-            {{3, 15, 8, 12}, {1, 5, 7, 11}, {0, 2, 4, 9}, {13, 14, 6, 10}},      // drums: TON / ROULE MONTEE / LONGUEUR / CRUNCH ABIME
+            {{3, 15, 7, 12}, {1, 5, 8, 9}, {0, 2, 4, -1}, {13, 14, 6, 10}},      // drums: ENVELOPPE / REVERB, its TAILLE TON / CRUNCH ABIME
             {{3, 15, 8, 12}, {1, 5, 7, 11}, {0, 2, 4, 9}, {13, 14, 6, 10}},      // bass: TON / WAH BALAYE / GLISSE / GRAS CLAQUE
             {{3, 15, 9, 12}, {1, 5, 6, 11}, {0, 2, 4, 8}, {13, 14, 7, 10}},      // SPLIT: DOUCEUR / BEGAIE HASARD / ATTAQUE / ROBOT VOIX
             {{3, 15, 8, 9}, {1, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // pad: ATTAQUE RELACHE / VAGUE VITESSE / ARPEGE SENS
@@ -929,7 +929,9 @@ public:
     // Two of a group that work together (an effect and what shapes it: ROULE and MONTEE, DUB and TPS ECHO).
     bool linked(int a, int b) const {
         if (a < 0 || b < 0) return false;
-        if (song_owner()) return (a == kMasterDub && b == kSongEcho) || (a == kSongEcho && b == kMasterDub);
+        auto both = [&](int x, int y) { return (a == x && b == y) || (a == y && b == x); };
+        if (song_owner()) return both(kMasterDub, kSongEcho) || both(kMasterVerbSize, kMasterVerbTone);
+        if (track_ == kDrums && both(8, 9)) return true;   // the drums' reverb: TAILLE and TON
         auto pair = [&](int fx, int son) {
             return fx >= 6 && fx < 8 && son >= 8 && son < 12 && kSoundNeeds[groove_.kind(track_)][son - 8] == fx - 5;
         };
@@ -967,6 +969,8 @@ public:
             canvas.text(x0 + 28, y0 + 2, letter, 6);
             if (t < 0) { canvas.rect(cx - 3, cy, 6, 1, 4); continue; }
             const uint8_t ink = asleep(t) ? 6 : 15;
+            // A drum pad held: what can't be set for one drum (the SON's, COMPRESSE...) says it's the whole kit's.
+            if (track_ == kDrums && one_drum() && t >= 8 && t < 16) canvas.text(x0 + 40, y0 + 2, "KIT", 6);
             int lo, hi;
             target_range(t, &lo, &hi);
             int v = target_value(t);
@@ -2608,7 +2612,7 @@ private:
         static const char *const kBase[] = {"ECRAN DE BASE", "A FORCE B PAN C-D EQ",
             "A-D APPUYE: GROUPE", " A:COULEUR B:ESPACE", " C:NOTE D:SALE", "< >: PAS DE LA LIGNE",
             "STEP: NOTE/TENU:REGLE", "SOUS ECRAN: MESURE", "VALUE APPUYE: COPIE", "CLR 1X LIGNE 2X AUTOS", "CLR TENU: PISTE A 0", nullptr};
-        static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "< >: ETIRER LA LIGNE", "  (16 A 1, 12=TRIOLET)",
+        static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "< >: ETIRER LA LIGNE", "  (32 A 1, 12=TRIOLET)",
             "CLR: ANNULER", "OK: REFAIRE", "VALUE: SWING", nullptr};
         static const char *const kTrackH[] = {"CRAYON", "INSTRU: L'INSTRUMENT", "HAUT/BAS: UN PAR UN", "< >: FAMILLE",
             "OK: CHOISIR", "PAD (BATT.): SON KIT", "VOIX: CARTE A-D", "  OK: ENREGISTRER", "CRAYON TENU: SONS", "CRAYON: RETOUR", nullptr};

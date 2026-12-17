@@ -41,8 +41,7 @@ Groove::Groove() {
         for (int w = 0; w < kMixCount; w++) clear_mix_movements(t, w);
     }
     for (Later &l : rolls_) l.frames = -1;
-    for (auto &row : arps_)
-        for (Later &l : row) l.frames = -1;
+    for (Arp &a : arp_seq_) a.frames = -1;
     for (int t = 0; t < kTrackCount; t++) {
         set_length(t, kSteps);
         for (int r = 0; r < kRows; r++) per_bar_[t][r] = kSteps;
@@ -681,7 +680,8 @@ void Groove::set_kind(int track, int k) {
     const int m = melodic_slot(track);
     if (m < 0 || melodic_slot(k) < 0) return;
     bass_[m].note_off();                               // what it played ends
-    for (int r = 0; r < kRows; r++) pads_[m][r].note_off(), pianos_[m][r].note_off(), winds_[m][r].note_off(), arps_[m][r].frames = -1;
+    for (int r = 0; r < kRows; r++) pads_[m][r].note_off(), pianos_[m][r].note_off(), winds_[m][r].note_off();
+    arp_seq_[m].frames = -1;
     bass_from_pad_[m] = false;
     kind_[track] = uint8_t(k);
     for (int r = 0; r < kRows; r++)                    // that engine's settings as made; the notes stay
@@ -779,24 +779,41 @@ void Groove::start_arp(int track, const bool *rows, int step, float velocity) {
         const int base = only + 4 < kRows ? only : only - 4;
         play[base] = play[base + 2] = play[base + 4] = true;
     }
-    // A pad pressed: its notes end after their length, as a step's do (a held pad holds only the first).
-    const int later_step = step < 0 ? kPadArpStep : step;
-    const float spacing = step_frames(track, 0) * (1.0f - 0.0975f * float(arp - 1));   // 1 step to an eighth
-    const bool down = son(track, 3) < 5.0f;             // SENS: below 5, downwards
-    int k = 0;
-    for (int n = 0; n < kRows; n++) {
-        const int r = down ? kRows - 1 - n : n;
-        if (!play[r]) continue;
-        Later &l = arps_[melodic_slot(track)][r];
-        if (arp <= 0 || k == 0) {
-            l.frames = -1;
-            if (rows[r]) start(track, r, velocity, step);
-            else l = {0, 0, 0, later_step, velocity};
-        } else {
-            l = {int32_t(float(k) * spacing), 0, 0, later_step, velocity};
-        }
-        k++;
+    if (count == 0) return;                         // no note on this step: an arpeggio going goes on
+    if (arp <= 0) {
+        for (int r = 0; r < kRows; r++) if (rows[r]) start(track, r, velocity, step);
+        return;
     }
+    // ARPEGE: the notes one after the other, half a step apart, always as quick; turned up, it goes further, more
+    // notes: 1-2 the chord once, 3-4 and its octave, 5-6 up two octaves, 7-8 up and back down, 9-10 that twice.
+    // A note again on its row restarts it (the same voices: no more notes at once than the chord's).
+    Arp &a = arp_seq_[melodic_slot(track)];
+    a.count = 0;
+    for (int r = 0; r < kRows; r++) if (play[r]) a.rows[a.count++] = int8_t(r);
+    const int n = a.count, octaves = arp >= 3 ? 2 : 1, top = n * octaves - 1 - (arp == 3 || arp == 4 ? n - 1 : 0);
+    a.top = int16_t(top);
+    a.bounce = arp >= 7;
+    a.total = int16_t(arp >= 9 ? 4 * top + 1 : arp >= 7 ? 2 * top + 1 : top + 1);
+    a.at = 0;
+    a.down = son(track, 3) < 5.0f;                 // SENS: below 5, downwards
+    a.step = step < 0 ? kPadArpStep : step;        // a pad pressed: its notes end after their length, as a step's
+    a.velocity = velocity;
+    a.every = int32_t(step_frames(track, 0) * 0.5f);
+    a.frames = 0;
+    run_arp(track, a);
+}
+
+// The next note of an arpeggio: on the ladder of its notes (each octave up: 12 semitones more), up, or up and down.
+void Groove::run_arp(int track, Arp &a) {
+    const int period = 2 * (a.top > 0 ? a.top : 1);
+    const int p = a.bounce ? a.at % period : a.at;
+    int j = p <= a.top ? p : period - p;
+    if (a.down) j = a.top - j;
+    const int n = a.count > 0 ? a.count : 1;
+    arp_shift_ = 12 * (j / n);
+    start(track, a.rows[j % n], a.velocity, a.step);
+    arp_shift_ = 0;
+    a.frames = ++a.at < a.total ? a.every : -1;
 }
 
 void Groove::run_later(uint32_t frames) {
@@ -811,15 +828,12 @@ void Groove::run_later(uint32_t frames) {
         if (l.velocity > 1.3f) l.velocity = 1.3f;
         l.frames = --l.left > 0 ? l.frames + l.every : -1;
     }
-    for (int k = 0; k < kMelodicCount; k++)
-        for (int r = 0; r < kRows; r++) {
-            Later &l = arps_[k][r];
-            if (l.frames < 0) continue;
-            l.frames -= int32_t(frames);
-            if (l.frames > 0) continue;
-            l.frames = -1;
-            start(kMelodic[k], r, l.velocity, l.step);
-        }
+    for (int k = 0; k < kMelodicCount; k++) {
+        Arp &a = arp_seq_[k];
+        if (a.frames < 0) continue;
+        a.frames -= int32_t(frames);
+        if (a.frames <= 0) run_arp(kMelodic[k], a);
+    }
 }
 
 int32_t Groove::gate_frames(int track, int step, int row) const {
@@ -933,7 +947,7 @@ void Groove::start(int track, int row, float velocity, int step) {
                 }
             if (sounding >= (lean_ == 1 ? 6 : 3) || (lean_ > 1 && all >= 8)) return;
         }
-        const float hz = note_hz(note(track, row) + pitch(track, row, step));
+        const float hz = note_hz(note(track, row) + pitch(track, row, step) + arp_shift_);
         const float a = enaga::dsp::exp2(float(son(track, 0) - 5) * 0.6f), b = enaga::dsp::exp2(float(son(track, 1) - 5) * 0.5f);
         const int32_t gate = step == -1 ? -1 : gate_frames(track, step, row);   // a pad held: until it's let go
         const float filter = float(value(track, row, kFilter, step)) * 0.01f;
@@ -1488,16 +1502,21 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
                 int b = int((tick / kBarTicks) % uint64_t(track_bars));
                 const int s = stretch_[t][r][b];
                 int j;
+                uint64_t free;                             // the row's own count of steps since PLAY
                 if (s == kSteps) {
                     if (!sixteenth) continue;
                     j = int(due.count % kSteps);
                     b = int((due.count / kSteps) % uint32_t(track_bars));
+                    free = due.count;
                 } else {
                     if ((in_bar * uint64_t(s)) % kBarTicks >= uint64_t(s)) continue;
                     j = int(in_bar * uint64_t(s) / kBarTicks);
+                    free = (tick / kBarTicks) * uint64_t(s) + uint64_t(j);
                 }
+                // Fewer steps than the bar holds: the row goes round on its own (12: back to its first every 12
+                // steps), so it slides against the others from bar to bar (simon's polymetry).
                 const int n = count_[t][r][b] ? count_[t][r][b] : 1;
-                at_step[r] = b * kSteps + j % n;
+                at_step[r] = b * kSteps + int(free % uint64_t(n));
                 at_j[r] = j;
                 at_s[r] = s;
                 due_rows |= 1u << r;

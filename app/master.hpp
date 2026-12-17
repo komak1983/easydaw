@@ -55,6 +55,7 @@ private:
     float low_[2] = {}, high_[2] = {};                  // the shelves' one-pole filters
     float env_ = 0.0f, gain_ = 1.0f, want_ = 1.0f;     // the compressor: the level heard, its gain, where it goes
     float cut_[2] = {};                                 // the low cut's lows, taken away
+    float sat_in_ = 0.0f, sat_out_ = 0.0f, sat_gain_ = 0.5f;   // SATURATION: the levels in and out, its gain back
     static constexpr float kCutG = 0.0078f;             // one pole at about 60 Hz (48 kHz)
     uint32_t count_ = 0;
 };

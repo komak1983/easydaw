@@ -387,6 +387,8 @@ public:
             for (int r = 0; r < kRows; r++)
                 for (int p = 0; p < kParamCount; p++) last_turned_[t][r][p] = groove_.param(t, r, p);
         enaga::clock::set_tempo(float(tempo_));
+        loaded_tempo_ = tempo_;                        // a reset goes back to these, not to the start (the key kept)
+        loaded_scale_ = groove_.master(kMasterScale), loaded_key_ = groove_.master(kMasterKey);
         forget_history();
     }
 
@@ -739,7 +741,7 @@ public:
             int v = (m != kNoMovement ? m : groove_.mix(t, which)) + delta;
             v = v < kMixMin[which] ? kMixMin[which] : v > kMixMax[which] ? kMixMax[which] : v;
             groove_.record_mix(t, which, step_held_, v);
-            show_value(kMixNames[which], v, which != kMixVolume);
+            show_value(which == kMixVolume ? "VOLUME PISTE" : kMixNames[which], v, which != kMixVolume);
             return;
         }
         if (recording_ && enaga::clock::running() && step >= 0) {
@@ -748,7 +750,7 @@ public:
             groove_.record_mix(t, which, step, v);
             const Touch &was = mix_touch_[which];
             mix_touch_[which] = {true, t, 0, v, step, kSteps, was.active && was.track == t ? was.first_step : step, false};
-            show_value(kMixNames[which], v, which != kMixVolume);
+            show_value(which == kMixVolume ? "VOLUME PISTE" : kMixNames[which], v, which != kMixVolume);
             return;
         }
         bool moved = false;
@@ -756,7 +758,7 @@ public:
         groove_.set_mix(t, which, groove_.mix(t, which) + delta);
         if (moved) groove_.clear_mix_movements(t, which);
         if (moved) show_text("AUTO EFFACEE");
-        else show_value(kMixNames[which], groove_.mix(t, which), which != kMixVolume);
+        else show_value(which == kMixVolume ? "VOLUME PISTE" : kMixNames[which], groove_.mix(t, which), which != kMixVolume);
     }
     void reset_mix(int which) {
         if (is_voice(track_) && pad_held_row() >= 0) { loop_push(which); return; }
@@ -768,7 +770,7 @@ public:
         }
         groove_.set_mix(track_, which, which == kMixVolume ? kTrackVolumeStart : 0);
         groove_.clear_mix_movements(track_, which);
-        show_value(kMixNames[which], groove_.mix(track_, which), which != kMixVolume);
+        show_value(which == kMixVolume ? "VOLUME PISTE" : kMixNames[which], groove_.mix(track_, which), which != kMixVolume);
     }
 
     // ---- The knobs' shortcuts (macros), and the settings in groups of 4 ----
@@ -783,7 +785,7 @@ public:
     static constexpr int kSongTempo = kMasterAll, kSongSwing = kMasterAll + 1, kSongEcho = kMasterAll + 2;
     static constexpr int kSongDirect[4] = {kMasterComp, kMasterLimit, kMasterLow, kMasterHigh};
     static constexpr int8_t kSongGroups[4][4] = {{kMasterFilter, kMasterScale, kMasterKey, kMasterVowel},   // COULEUR
-                                                 {kSongEcho, kMasterDub, kMasterStutter, kMasterArp},       // ESPACE
+                                                 {kMasterDub, kSongEcho, kMasterStutter, kMasterArp},       // ESPACE (DUB, then its echo's time)
                                                  {kSongTempo, kMasterLength, kSongSwing, kMasterTranspose}, // NOTE
                                                  {kMasterCrush, kMasterRadio, kMasterVinyl, kMasterRing}};  // SALE
     static constexpr const char *kSongNames[kMasterAll + 3] = {
@@ -804,9 +806,11 @@ public:
     void song_clear(int t, bool reset) {
         if (t < kMasterAll) {
             groove_.clear_master_movements(t);
-            if (reset) groove_.set_master(t, t == kMasterLength ? kMasterLengthStart : 0);
+            // GAMME and NOTE: back as the song was loaded (simon: the key mustn't get lost).
+            if (reset) groove_.set_master(t, t == kMasterLength ? kMasterLengthStart : t == kMasterScale ? loaded_scale_
+                                             : t == kMasterKey ? loaded_key_ : 0);
         } else if (reset) {
-            if (t == kSongTempo) set_tempo(kTempoStart);
+            if (t == kSongTempo) set_tempo(loaded_tempo_);   // the tempo too, as loaded
             else if (t == kSongSwing) groove_.set_swing(kSwingMin);
             else groove_.set_echo_time(kEchoTimeStart);
         }
@@ -891,7 +895,11 @@ public:
         show_text(reset ? "GROUPE COMME AU DEBUT" : "AUTOS DU GROUPE OTEES");
     }
     // A-D pushed (the base screen, the house): its group shown, until another key (the same again: gone).
-    void push_knob(int k) { bank_ = bank_ == k ? -1 : k; }
+    void push_knob(int k) {
+        if (bank_ == k && now_ - bank_since_ < 500) show_text("TENIR: COMME AU DEBUT");   // pushed twice: the reset is held
+        bank_ = bank_ == k ? -1 : k;
+        bank_since_ = now_;
+    }
     // A setting's range, for its knob's drawing.
     void target_range(int t, int *lo, int *hi) const {
         *lo = 0, *hi = kAmountMax;
@@ -920,42 +928,70 @@ public:
     }
     // The group shown (A-D pushed): four big knobs where the four knobs are, each turned as its setting, its value
     // under it and its name below (on two lines when long). The header says whose: GLOBAL or the track.
+    // Two of a group that work together (an effect and what shapes it: ROULE and MONTEE, DUB and TPS ECHO).
+    bool linked(int a, int b) const {
+        if (a < 0 || b < 0) return false;
+        if (song_owner()) return (a == kMasterDub && b == kSongEcho) || (a == kSongEcho && b == kMasterDub);
+        auto pair = [&](int fx, int son) {
+            return fx >= 6 && fx < 8 && son >= 8 && son < 12 && kSoundNeeds[groove_.kind(track_)][son - 8] == fx - 5;
+        };
+        return pair(a, b) || pair(b, a);
+    }
+    // A shaper whose effect is off (it does nothing yet): drawn dim.
+    bool asleep(int t) const { return !song_owner() && t >= 8 && t < 12 && sleeping(t - 8); }
+    // The group shown: its 4 as the knobs lie, A top left, B top right, C bottom left, D bottom right; each a small
+    // turning knob, its value beside it, its name on two full lines below. Two that work together: framed together.
     void draw_bank(enaga::Canvas &canvas) {
         static const char *const kThemes[4] = {"COULEUR", "ESPACE", "NOTE", "SALE"};
-        // The pointer's end (r 9) for 0 to 32, and the ring (r 12) in 48 points, from -135 to 135 degrees.
+        // The pointer's end (r 9) for 0 to 32, and the ring (r 12) in 48 points, from -135 to 135 degrees (drawn
+        // at three quarters).
         static const int8_t kDx[33] = {-6, -7, -8, -8, -9, -9, -9, -9, -8, -8, -7, -6, -5, -4, -3, -1, 0, 1, 3, 4, 5, 6, 7, 8, 8, 9, 9, 9, 9, 8, 8, 7, 6};
         static const int8_t kDy[33] = {6, 5, 4, 3, 2, 0, -1, -2, -3, -5, -6, -7, -7, -8, -9, -9, -9, -9, -9, -8, -7, -7, -6, -5, -3, -2, -1, 0, 2, 3, 4, 5, 6};
         static const int8_t kCx[48] = {-8, -9, -10, -11, -11, -12, -12, -12, -12, -12, -12, -11, -11, -10, -10, -9, -8, -7, -6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11, 12, 12, 12, 12, 12, 12, 11, 11, 10, 9, 8};
         static const int8_t kCy[48] = {8, 8, 7, 6, 4, 3, 2, 1, 0, -1, -3, -4, -5, -6, -7, -8, -9, -10, -10, -11, -11, -12, -12, -12, -12, -12, -12, -11, -11, -10, -10, -9, -8, -7, -6, -5, -4, -3, -1, 0, 1, 2, 3, 4, 6, 7, 8, 8};
         canvas.rect(0, 18, 128, 110, 0);
-        canvas.rect(0, 18, 128, 1, 8);
         char title[22] = "A ";
         title[0] = char('A' + bank_);
         for (int i = 0; kThemes[bank_][i]; i++) title[2 + i] = kThemes[bank_][i], title[3 + i] = 0;
-        canvas.text(64 - 3 * text_length(title), 22, title, 11);
+        canvas.rect(0, 18, 128, 10, 4);
+        canvas.text(64 - 3 * text_length(title), 20, title, 15);
+        for (int row = 0; row < 2; row++) {                                   // a pair: one frame round both
+            if (!linked(bank_target(bank_, 2 * row), bank_target(bank_, 2 * row + 1))) continue;
+            const int y = 30 + 49 * row;
+            canvas.rect(0, y, 128, 1, 8), canvas.rect(0, y + 46, 128, 1, 8);
+            canvas.rect(0, y, 1, 47, 8), canvas.rect(127, y, 1, 47, 8);
+            canvas.rect(60, y + 12, 8, 1, 8);                                  // and a link between the knobs
+        }
         for (int k = 0; k < 4; k++) {
-            const int t = bank_target(bank_, k), cx = 16 + 32 * k, cy = 48;
-            canvas.text(cx - 2, 32, k == 0 ? "A" : k == 1 ? "B" : k == 2 ? "C" : "D", 6);
+            const int t = bank_target(bank_, k), x0 = 64 * (k & 1), y0 = 30 + 49 * (k >> 1);
+            const int cx = x0 + 15, cy = y0 + 14;
+            const char letter[2] = {char('A' + k), 0};
+            canvas.text(x0 + 28, y0 + 2, letter, 6);
             if (t < 0) { canvas.rect(cx - 3, cy, 6, 1, 4); continue; }
+            const uint8_t ink = asleep(t) ? 6 : 15;
             int lo, hi;
             target_range(t, &lo, &hi);
             int v = target_value(t);
             v = v < lo ? lo : v > hi ? hi : v;
             const int at = hi > lo ? (v - lo) * 32 / (hi - lo) : 0;          // 0 to 32
             for (int i = 0; i < 48; i++)                                      // the ring: lit up to the value
-                canvas.pixel(cx + kCx[i], cy + kCy[i], i * 32 <= at * 47 ? 15 : 4);
-            for (int j = 0; j <= 4; j++)                                      // the pointer, from the middle
-                canvas.rect(cx + kDx[at] * j / 4, cy + kDy[at] * j / 4, 2, 2, 15);
+                canvas.pixel(cx + kCx[i] * 3 / 4, cy + kCy[i] * 3 / 4, i * 32 <= at * 47 ? ink : 3);
+            for (int j = 0; j <= 3; j++)                                      // the pointer, from the middle
+                canvas.rect(cx + kDx[at] * j / 4, cy + kDy[at] * j / 4, 2, 2, ink);
             char n[16];
             target_text(n, t);
-            if (text_length(n) > 5) n[5] = 0;
-            canvas.text(cx - 3 * text_length(n), 64, n, 15);
-            // The names on two staggered rows (A C up, B D down): a name gets the width of two knobs (10 letters).
+            if (text_length(n) > 6) n[6] = 0;
+            canvas.text(x0 + 28, y0 + 11, n, ink);
+            // The name: on one line if it fits (10 letters), else cut at a space onto two.
             const char *name = target_name(t);
-            const int w = 6 * text_length(name) - 1;
-            int x = cx - w / 2;
-            x = x < 0 ? 0 : x + w > 128 ? 128 - w : x;
-            canvas.text(x, 76 + (k & 1) * 10, name, 15);
+            char line[2][11] = {};
+            const int len = text_length(name);
+            int cut = len;
+            if (len > 10) { cut = 10; while (cut > 0 && name[cut] != ' ') cut--; if (cut == 0) cut = 10; }
+            for (int i = 0; i < cut && i < 10; i++) line[0][i] = name[i];
+            for (int i = 0, j = cut + (name[cut] == ' ' ? 1 : 0); name[j] && i < 10; i++, j++) line[1][i] = name[j];
+            canvas.text(x0 + 3, y0 + 29, line[0], ink);
+            if (line[1][0]) canvas.text(x0 + 3, y0 + 38, line[1], ink);
         }
     }
     // ---- F8's third page, INSTRU (TRK 1 to 4): a free track's engine (BASSE, PIANO, NAPPE: the arrows choose, OK
@@ -1647,34 +1683,6 @@ public:
         show_value("VIDE: BOUCLE", row + 1, false);
     }
     // F7 held: the 7 tracks as the upper pads lie, each lit while heard, dark and crossed out when muted.
-    void draw_mutes(enaga::Canvas &canvas) {
-        canvas.rect(0, 18, 128, 110, 0);
-        big_text(canvas, 4, 22, "ON / OFF", 15, 2);
-        for (int i = 0; i < kTrackCount; i++) {
-            const int t = kTrackOrder[i], x = 1 + i * 18, y = 44;
-            const bool on = !groove_.silent(t);
-            if (on) {
-                canvas.rect(x, y, 16, 40, 15);
-            } else {
-                canvas.rect(x, y, 16, 1, 6);
-                canvas.rect(x, y + 39, 16, 1, 6);
-                canvas.rect(x, y, 1, 40, 6);
-                canvas.rect(x + 15, y, 1, 40, 6);
-                for (int k = 0; k < 14; k++) canvas.rect(x + 1 + k, y + 2 + k * 36 / 14, 1, 3, 8);   // crossed out
-            }
-            icon(canvas, x + 3, y + 5, track_icon(groove_.kind(t)), kIconSize, on ? 0 : 7);
-            const char number[2] = {char('1' + i), 0};
-            canvas.text(x + 6, y + 26, number, on ? 0 : 7);
-            if (groove_.solo() == t) canvas.text(x + 6, y + 32, "S", 0);   // the SOLO
-        }
-        if (now_ < show_until_) {
-            canvas.text(4, 96, shown_, 15);
-        } else {
-            canvas.text(4, 96, groove_.solo() >= 0 ? "SOLO: TIENS ENCORE" : "TOUCHE: ON / OFF", 11);
-        }
-        canvas.text(4, 108, "TIENS UN TRK: SOLO", 9);
-        canvas.text(4, 118, "BLANC ON  NOIR OFF", 9);
-    }
 
     // The keys with a short and a long press (REC, the pencil): the short one done when let go, the long one once held
     // kLongMs (update). A TRK pad held as long opens its track's settings. The menu key (help) and the house (the
@@ -1783,7 +1791,7 @@ public:
                 fx_held_ = true;
                 fx_muted_ = false;
                 fx_since_ = now_;
-                show_text("TIENS: ON/OFF");
+                show_text("TRK: MUET / TENU SOLO");
                 show_until_ = now_ + kLongMs;
                 return;
             }
@@ -1923,7 +1931,7 @@ public:
                 show_value("SWING", groove_.swing(), false);
             } else if (mode_ == kOverview) {           // the house: the song's volume
                 groove_.set_volume(groove_.volume() + delta * fast_);
-                show_value("VOLUME", groove_.volume(), false);
+                show_value("VOLUME GLOBAL", groove_.volume(), false);
             } else {
                 mix_turn(kMixVolume, delta);
             }
@@ -2034,7 +2042,7 @@ public:
         big_text(canvas, 14, 1, bpm, 15, 2);
         icon(canvas, 53, 3, track_icon(groove_.kind(track_)), kIconSize, 15);
         if (recording_ && (now_ / 250) % 2) canvas.rect(66, 5, 7, 7, 15);
-        const bool global = (mode_ == kSettings || mode_ == kOverview) && !fx_held_;   // the song's settings: no track, GLOBAL
+        const bool global = mode_ == kSettings || mode_ == kOverview || fx_held_;   // the song's settings: no track, GLOBAL
         const bool hushed = !global && groove_.silent(track_);
         const char *title = global ? "GLOBAL" : groove_.solo() == track_ ? "SOLO" : hushed ? "MUET" : track_title(groove_, track_);
         char drum[10] = {};
@@ -2051,7 +2059,7 @@ public:
         bool others = groove_.solo() >= 0;
         for (int t = 0; t < kTrackCount; t++) others = others || (t != track_ && groove_.muted_now(t));
         if (others && !hushed) for (int x = 76; x < 126; x += 4) canvas.rect(x, 13, 2, 2, 0);
-        if (mode_ == kOverview) {
+        if (mode_ == kOverview || fx_held_) {
             draw_overview(canvas);
             return;
         }
@@ -2084,17 +2092,18 @@ public:
                 if (again && on) {
                     canvas.rect(x + (w > 3 ? 1 : 0), y + 2, w > 3 ? w - 2 : w, row_h - 6, 5);
                 } else if (on) {
-                    canvas.rect(x + (w > 3 ? 1 : 0), y, w > 3 ? w - 2 : w, row_h - 2, chosen ? 15 : 9);
+                    // An octave on the note (the black keys): an octave down, its top cut; up, its bottom; two, more.
+                    const int m = groove_.movement(track_, row, kPitch, first + step % n);
+                    int o = m != kNoMovement && m % 12 == 0 ? m / 12 : 0;
+                    o = o < -2 ? -2 : o > 2 ? 2 : o;
+                    const int cut = (o < 0 ? -o : o) * (row_h > 9 ? 2 : 1), top = o < 0 ? cut : 0;
+                    canvas.rect(x + (w > 3 ? 1 : 0), y + top, w > 3 ? w - 2 : w, row_h - 2 - cut, chosen ? 15 : 9);
                 } else {
                     canvas.rect(x + w / 2 - 1, y + 3, 2, 2, step >= n ? 2 : (step * 4) % per_bar == 0 ? 7 : 4);
                 }
             }
         }
 
-        if (fx_held_ && (fx_muted_ || now_ - fx_since_ >= kLongMs)) {
-            draw_mutes(canvas);
-            return;
-        }
         if (mode_ == kSongs) {
             draw_songs(canvas);
             return;
@@ -3196,7 +3205,8 @@ private:
             const int t = kTrackOrder[i];
             bool lit = false;
             for (int r = 0; r < kRows; r++) lit = lit || now_ < flash_until_[t][r];
-            const unsigned div = groove_.silent(t) ? 40 : t == track_ ? 1 : lit ? 2 : 6;
+            const bool global = mode_ == kOverview || mode_ == kSettings || fx_held_;   // GLOBAL: no track chosen
+            const unsigned div = groove_.silent(t) ? 40 : t == track_ && !global ? 1 : lit ? 2 : 6;
             enaga::pad_led(kTrackPad[i], kTrackColour[groove_.kind(t)][0] / div, kTrackColour[groove_.kind(t)][1] / div, kTrackColour[groove_.kind(t)][2] / div);
         }
         // The lower row: the chosen track's colour; the chosen sound brighter, a sound playing full.
@@ -3301,7 +3311,8 @@ private:
     bool trk_fx_[kTrackCount] = {};            // a TRK pad pressed while FX was held: ON/OFF (held: SOLO)   // F7 held; a track muted while it was (then no settings)
     Preview preview_ = {};                     // a pad or piano note put on a step while stopped, sounding a moment
     int pad_track_[kRows] = {};                // the track each pad's last press played, for its release
-    int tempo_ = kTempoStart;
+    uint32_t bank_since_ = 0;
+    int tempo_ = kTempoStart, loaded_tempo_ = kTempoStart, loaded_scale_ = 0, loaded_key_ = 0;
     bool recording_ = false;
     uint32_t now_ = 0;
     int spin_[5] = {}, fast_ = 1, tempo_fast_ = 1;            // the knobs: how fast they turn just now

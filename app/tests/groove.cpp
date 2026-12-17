@@ -64,6 +64,23 @@ std::vector<long> onsets(const Buffer &mono, float threshold, long gap) {
 int main() {
     Checks t;
 
+    // FORCE: 0 silent, then as a pad's touch (louder and louder all the way), on every kind of track.
+    for (int track : {int(kDrums), int(kBass), int(kPad), int(kPiano)}) {
+        auto loud = [&](int force) {
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            for (int r = 0; r < kRows; r++) g.set_param(track, r, kVelocity, force);
+            g.hit(track, 0, 127);
+            return peak(run(g, 0.4));
+        };
+        const double l0 = loud(0), l1 = loud(1), l8 = loud(8), l16 = loud(16), l32 = loud(32);
+        std::printf("  FORCE track %d: 0 %.4f 1 %.4f 8 %.4f 16 %.4f 32 %.4f\n", track, l0, l1, l8, l16, l32);
+        t.below("FORCE 0: silent", l0, 0.001);
+        t.check("FORCE: louder all the way", l1 < 0.5 * l8 && l8 < 0.8 * l16 && l16 < 0.8 * l32);
+        t.below("FORCE 1: very soft", l1, 0.1 * l32);
+    }
+
     // Each drum alone, from a pad: it sounds, stays in range, and dies away.
     for (int s = 0; s < kSoundCount; s++) {
         Groove groove;
@@ -832,6 +849,11 @@ int main() {
             std::printf("  hits: %d\n", int(hits.size()));
         else
             t.near("the second at step 5", double(hits[1]) / 48000.0, 0.625, 0.01);
+        {                                             // and it goes on round over the bar: step 20, not 16
+            (void)run(five, 1.6);                         // to step 21: 0 5 10 15 20 (not 16 and 21 as from each bar)
+            if (!t.check("a 5-step row slides over the bar (polymetry)", five.fired(kDrums, kHatClosed) == 5))
+                std::printf("  hat hits: %d\n", int(five.fired(kDrums, kHatClosed)));
+        }
 
         static SongV4 v4;
         v4 = SongV4{};
@@ -1020,22 +1042,32 @@ int main() {
         a.init();
         for (int tr = 0; tr < kTrackCount; tr++) a.clear_track(tr);
         for (int r : {0, 3}) a.set_step(kPiano, r, 0, true);
-        a.set_param(kPiano, 0, kFx2, 1);                     // ARPEGE, slowest: a step apart
+        a.set_param(kPiano, 0, kFx2, 1);                     // ARPEGE, lowest: the chord once, half a step apart
         run_clock(60.0f, 0);
-        (void)channel(run(a, 0.2), 0);
+        (void)channel(run(a, 0.08), 0);
         t.check("ARPEGE: the low note at once, the high one not yet", a.fired(kPiano, 0) == 1 && a.fired(kPiano, 3) == 0);
         (void)channel(run(a, 0.1), 0);
-        t.check("then the high one, a step later", a.fired(kPiano, 3) == 1);
+        t.check("then the high one, half a step later", a.fired(kPiano, 3) == 1);
+        (void)channel(run(a, 0.3), 0);
+        if (!t.check("ARPEGE low: once only", a.fired(kPiano, 0) == 1 && a.fired(kPiano, 3) == 1))
+            std::printf("  fired %d %d\n", int(a.fired(kPiano, 0)), int(a.fired(kPiano, 3)));
 
-        // A single note arpeggiated: it and the two above it in the scale; a pad pressed too, its notes ending.
-        enaga::clock::stop();
-        Groove one;
-        one.init();
-        for (int tr = 0; tr < kTrackCount; tr++) one.clear_track(tr);
-        one.set_param(kPad, 0, kFx2, 10);
-        one.hit(kPad, 1, 100);
-        (void)channel(run(one, 0.5), 0);
-        t.check("ARPEGE: one note plays three", one.fired(kPad, 1) == 1 && one.fired(kPad, 3) == 1 && one.fired(kPad, 5) == 1);
+        // A single note arpeggiated: it and the two above it in the scale; turned up, more notes (octaves, back down).
+        auto notes = [&](int amount) {
+            enaga::clock::stop();
+            Groove one;
+            one.init();
+            for (int tr = 0; tr < kTrackCount; tr++) one.clear_track(tr);
+            one.set_param(kPad, 0, kFx2, amount);
+            one.hit(kPad, 1, 100);
+            (void)channel(run(one, 3.0), 0);
+            const bool three = one.fired(kPad, 1) >= 1 && one.fired(kPad, 3) >= 1 && one.fired(kPad, 5) >= 1;
+            return three ? one.fired(kPad, 1) + one.fired(kPad, 3) + one.fired(kPad, 5) : 0;
+        };
+        const int low = notes(3), mid = notes(16), high = notes(32);
+        t.check("ARPEGE: one note plays three", low == 3);
+        if (!t.check("ARPEGE turned up: more notes", mid > low && high > mid))
+            std::printf("  notes: %d %d %d\n", low, mid, high);
 
         // ROULE on a pad too.
         Groove pr;
@@ -1448,9 +1480,9 @@ int main() {
             t.below("SATURATION: never louder (soft part)", level(0, 32, 0, 12000, 24000), 1.05 * level(0, 0, 0, 12000, 24000));
             t.below("SATURATION: never louder (loud part)", level(0, 32, 0, 36000, 48000), 1.05 * level(0, 0, 0, 36000, 48000));
             t.near("off: as it was", level(0, 0, 0, 12000, 24000), 0.05 / std::sqrt(2.0), 0.002);
-            auto edge = [](int limit) {                  // the loud sine's roughness: harmonics added
+            auto edge = [](int limit, double amp = 0.5) {   // the sine's roughness: harmonics added
                 static float l[48000], r[48000];
-                for (int i = 0; i < 48000; i++) l[i] = r[i] = float(0.5 * std::sin(i * 0.05));
+                for (int i = 0; i < 48000; i++) l[i] = r[i] = float(amp * std::sin(i * 0.05));
                 Mastering m;
                 for (int i = 0; i < 48000; i += 64) m.process(l + i, r + i, 64, 0, 0, 0, limit);
                 double d = 0.0, a = 0.0;   // second difference against the level: a pure sine keeps 0.05^2
@@ -1459,6 +1491,7 @@ int main() {
             };
             t.above("SATURATION pushed: grain (harmonics)", edge(32), 1.5 * edge(0));
             t.near("SATURATION at 0: clean", edge(0), 0.0025, 0.0003);
+            t.above("SATURATION half way: heard on a soft sound too", edge(16, 0.1), 1.5 * edge(0, 0.1));
         }
         std::printf("  everything at once: 4 s of audio in %.3f s on this PC\n", seconds);
     }

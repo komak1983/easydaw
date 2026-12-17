@@ -120,8 +120,8 @@ Toutes les touches d'un coup d'œil : en vert ce qui marche déjà, en orange ce
 | **REC** | allume l'enregistrement (à l'arrêt, il attend PLAY) : ce qu'on joue sur les pads s'inscrit sur les pas, avec **la force de frappe** (elle devient le réglage FORCE de ce pas, sur toutes les pistes) et la **durée** des notes tenues (basse, nappe, piano), et les boutons tournés s'enregistrent (voir plus bas) |
 | **F3** (le petit menu) | l'**AIDE** de l'écran affiché ; **FUNC tapé seul** montre ce que FUNC change |
 | **F4** (la maison) | les **MORCEAUX** (voir plus bas) |
-| **F7** (FX) | **GLOBAL** : les 7 pistes l'une sous l'autre, aucune piste choisie, et les boutons A-D règlent **le morceau entier** (voir plus bas). **C'est l'écran qui s'ouvre quand on allume ou qu'on charge un morceau** : on touche un TRK (ou OK) pour aller sur les effets de cette piste |
-| **F7 tenu** + pad **TRK** | **on / off** de la piste ; pad TRK **tenu** : **solo** |
+| **F7** (FX) | **GLOBAL** : les 7 pistes l'une sous l'autre, aucune piste choisie (aucun pad TRK n'est plus vif), et les boutons A-D règlent **le morceau entier** (voir plus bas). **C'est l'écran qui s'ouvre quand on allume ou qu'on charge un morceau** : on touche un TRK (ou OK) pour aller sur les effets de cette piste |
+| **F7 tenu** + pad **TRK** | **on / off** de la piste ; pad TRK **tenu** : **solo** (F7 tenu montre la vue GLOBAL, avec les pistes éteintes barrées) |
 | **F8** (crayon) | l'**INSTRUMENT** de la piste (voir plus bas) |
 | **F8 tenu** | les **SONS** enregistrés du morceau |
 | **Revenir à l'écran de base** | rappuyer sur la touche qui a ouvert le menu (OK marche aussi sur TOUT LE MORCEAU) |
@@ -140,7 +140,7 @@ FORCE de ce son, B-D son pan et son grave / aigu à lui. **STEP tenu + bouton** 
 **Appuyer sur A, B, C ou D ouvre un groupe de 4 réglages**, qui reste affiché jusqu'à ce qu'on touche une autre
 touche (rappuyer sur le même bouton le ferme ; REC, PLAY, STOP, CLR et les STEP marchent avec le groupe ouvert). L'écran
 montre alors 4 gros boutons qui tournent, avec la valeur et le nom dessous. **A, B, C ou D tenu** remet son groupe
-comme au début. Sur
+comme au début (appuyé deux fois vite, l'écran le rappelle). TEMPO, GAMME et NOTE reviennent alors comme au chargement du morceau, pour ne pas perdre la tonalité. Sur
 chaque piste, les groupes sont rangés **par thème, toujours au même endroit** : **A COULEUR** (filtre, radio, le timbre),
 **B ESPACE** (écho, reverb, ce qui bouge ou se répète), **C NOTE** (hauteur, durée, rythme, force), **D SALE** (disto,
 écrase, ce qui salit) :
@@ -152,19 +152,27 @@ chaque piste, les groupes sont rangés **par thème, toujours au même endroit**
 | **C NOTE** | HAUTEUR DUREE FORCE LONGUEUR | HAUTEUR DUREE FORCE GLISSE | HAUTEUR DUREE ARPEGE SENS | HAUTEUR DUREE FORCE ATTAQUE | HAUTEUR DUREE FORCE BOUCLE | HAUTEUR TAILLE DEBUT LONGUEUR |
 | **D SALE** | DISTO ECRASE CRUNCH ABIME | DISTO ECRASE GRAS CLAQUE | DISTO ECRASE COMPRESSE FORCE | DISTO ECRASE ROBOT VOIX | DISTO ECRASE NUAGE HAUTEUR | DISTO ECRASE ROBOT FORCE |
 
-Chaque effet est suivi du réglage qui le règle (VITESSE pour VAGUE ou TREMOLO, SENS pour ARPEGE). Avec un
+Chaque effet est suivi du réglage qui le règle (VITESSE pour VAGUE ou TREMOLO, SENS pour ARPEGE) : à l'écran, les 4 sont rangés comme les boutons (A en haut à gauche, B en haut à droite, C en bas à gauche, D en bas à droite) et **deux réglages qui vont ensemble sont entourés d'un même cadre**. Un réglage gris attend son effet (il ne fait rien tant que l'effet est à 0).
+
+**ARPEGE** joue les notes l'une après l'autre, toujours à la même vitesse (une demi-case) ; plus on le monte, plus il va loin : 1-8 l'accord une fois, puis avec son octave, puis sur deux octaves, puis il monte et redescend, et tout en haut il le fait deux fois.
+
+**FORCE** est la force des notes, comme le toucher des pads : 0 = silence, 16 = moitié, 32 = le plus fort, sur toutes les pistes.
+
+**Pas par ligne** : une ligne avec moins de pas que la mesure (◀ ▶) tourne toute seule : à 12 pas, elle repart du début tous les 12 pas et se décale du reste d'une mesure à l'autre.
+
+**Octave d'une note** (touches octave) : le carré du pas le montre : une octave plus bas, son haut est coupé ; plus haut, son bas ; deux octaves, coupé davantage. Avec un
 groupe ouvert, **CLR** efface ses automations, **CLR tenu** le remet comme au début. Tout s'enregistre par pas avec REC.
 
 Sur **GLOBAL (F7)**, c'est pareil pour le morceau entier (l'écran dit GLOBAL en haut, aucune piste n'est choisie) :
 en direct, les réglages du master, **A COMPRESS, B SATURATION, C GRAVE, D AIGU** (VALUE : le volume général).
 Poussés, ils font du grain : COMPRESS au-delà de 16 fait « pomper » le mix, SATURATION pousse le son dans une
-saturation de bande (à 0, rien ne change). **La saturation ne monte jamais le volume** (casque d'enfant) et un coupe-bas
+saturation de bande, avec son propre gain : on l'entend dès qu'on la tourne, et elle passe avant GRAVE et AIGU (pousser le grave ne la fait plus exploser). À 0, rien ne change. **La saturation ne monte jamais le volume** (casque d'enfant) et un coupe-bas
 doux, toujours là, enlève l'infra-grave sous 60 Hz (le GRAVE ne fait plus saturer). Les groupes, par les mêmes thèmes :
 
 | Groupe | GLOBAL |
 |---|---|
 | **A COULEUR** | FILTRE, GAMME (son nom), NOTE (DO, RE…), **VOYELLE** (le son dit « a, e, i, o, u ») |
-| **B ESPACE** | TPS ECHO (le temps de l'écho de toutes les pistes, 1 à 12), DUB, BEGAIE, **ARPEGE** (toutes les notes de piano et de nappe jouées en arpège montant, une note seule devient un petit accord) |
+| **B ESPACE** | DUB, puis TPS ECHO (le temps de cet écho, 1 à 12 : ils vont ensemble, un cadre les relie), BEGAIE, **ARPEGE** (toutes les notes de piano et de nappe jouées en arpège, une note seule devient un petit accord) |
 | **C NOTE** | TEMPO, **DUREE** (toutes les notes : 16 comme écrites, 0 très courtes, 32 deux fois plus longues), SWING, **HAUTEUR** (tout le morceau monte ou descend, en demi-tons) |
 | **D SALE** | TRITURE, **RADIO** (vieux poste), **VINYLE** (souffle et craquements de disque), **ROBOT** (voix de robot) |
 

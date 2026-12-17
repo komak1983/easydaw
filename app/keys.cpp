@@ -51,7 +51,7 @@ void PadVoice::render_add(float *out, uint32_t frames) {
     lfo_ = wrap(lfo_ + float(frames) * (3.0f + 3.0f * wobble_) * wobble_rate_ / kRate);
     const float swing = wobble_ * sin_turns(lfo_), bend = 1.0f + 0.02f * swing;
     const float da = dt_ * 1.004f * bend, db = dt_ * 0.996f * bend;   // about 7 cents apart
-    const float level = 0.16f * (0.4f + 0.6f * velocity_) * (1.0f + 0.25f * swing);
+    const float level = 0.16f * velocity_ * (1.0f + 0.25f * swing);
     const float ra = cos_turns(da), ia = sin_turns(da), rb = cos_turns(db), ib = sin_turns(db);
     float ca = cos_turns(phase_a_), sa = sin_turns(phase_a_), cb = cos_turns(phase_b_), sb = sin_turns(phase_b_);
     float c1 = ic1_, c2 = ic2_, amp = amp_;
@@ -159,7 +159,7 @@ void PianoVoice::note_off() {
 void PianoVoice::render_add(float *out, uint32_t frames) {
     if (!active()) return;
     const float index_keep = index_keep_, tine_keep = tine_keep_, release_keep = release_keep_;
-    const float level = 0.3f * (0.15f + 0.85f * velocity_);
+    const float level = 0.3f * velocity_;
     // The acoustic piano: only the partials still heard, this block.
     int live[kResonators], active_res = 0;
     if (kind_ == 1)
@@ -352,7 +352,7 @@ void WindVoice::render_add(float *out, uint32_t frames) {
     if (stage_ == kIdle) return;
     const WindShape &w = kWinds[instrument_];
     const float g = 1.0f - exp(-6.2831853f * cutoff_ / kRate);
-    const float level = 0.2f * (0.45f + 0.55f * velocity_);
+    const float level = 0.2f * velocity_;
     for (uint32_t i = 0; i < frames; i++) {
         if (gate_ > 0 && --gate_ == 0) stage_ = kRelease;
         switch (stage_) {

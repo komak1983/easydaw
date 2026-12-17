@@ -132,20 +132,6 @@ void Color::process(float *left, float *right, uint32_t frames, int vowel, int r
 
 void Mastering::process(float *left, float *right, uint32_t frames, int low, int high, int comp, int limit) {
     using namespace enaga::dsp;
-    if (low != 0 || high != 0) {
-        const float gl = exp2(float(low) * (1.0f / 6.02f)) - 1.0f, gh = exp2(float(high) * (1.0f / 6.02f)) - 1.0f;
-        constexpr float kLowG = 0.0322f, kHighG = 0.279f;   // 250 Hz and 2.5 kHz, as the tracks'
-        float *side[2] = {left, right};
-        for (int s = 0; s < 2; s++)
-            for (uint32_t i = 0; i < frames; i++) {
-                const float x = side[s][i];
-                low_[s] += kLowG * (x - low_[s]);
-                high_[s] += kHighG * (x - high_[s]);
-                side[s][i] = x + gl * low_[s] + gh * (x - high_[s]);
-            }
-    } else {
-        low_[0] = low_[1] = high_[0] = high_[1] = 0.0f;
-    }
     // The compressor: the level (fast up, slow down); every 16 frames, the gain it wants, glided to.
     const float a = float(comp) * (1.0f / 32.0f);
     const float threshold = -5.0f * a;                          // in octaves of level (6 dB each): to -30 dB
@@ -169,7 +155,7 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
         left[i] = l * gain_;
         right[i] = r * gain_;
     }
-    // Always: a gentle low cut (6 dB an octave, about 60 Hz), so the deepest lows (GRAVE pushed) don't swell the mix.
+    // Always: a gentle low cut (6 dB an octave, about 60 Hz), so the deepest lows don't swell the mix.
     for (int s = 0; s < 2; s++) {
         float *x = s ? right : left;
         float lp = cut_[s];
@@ -179,18 +165,53 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
         }
         cut_[s] = lp;
     }
-    if (limit <= 0) return;
-    // SATURATION (the old LIMITEUR): driven (to +18 dB) into a tape-like soft clip, then taken back down as much: the
-    // soft parts as loud as before, the loud ones squashed and gritty; never louder (a child, with headphones).
-    // u - 4/27 u^3, u kept within +-1.5: a smooth curve, 1 at most (no divide). At 0, nothing.
-    const float drive = exp2(float(limit) * (3.0f / 32.0f)), back = 1.0f / drive;
-    for (int s = 0; s < 2; s++) {
-        float *x = s ? right : left;
-        for (uint32_t i = 0; i < frames; i++) {
-            float u = x[i] * drive;
-            u = u > 1.5f ? 1.5f : u < -1.5f ? -1.5f : u;
-            x[i] = (u - (4.0f / 27.0f) * u * u * u) * back;
+    // SATURATION (the old LIMITEUR), before GRAVE and AIGU (so they don't drive it): its own gain, x6 at 1 to x127
+    // at 32 (+42 dB), into a tape-like curve (u - 4/27 u^3, flat past 1.5: gritty when pushed); then brought back to
+    // the level that came in (the average heard, measured on both sides), never above it: never louder (a child,
+    // with headphones). At 0, nothing.
+    if (limit > 0) {
+        const float drive = 6.0f * exp2(float(limit - 1) * (4.4f / 31.0f));
+        float in = 0.0f, out = 0.0f;
+        for (int s = 0; s < 2; s++) {
+            float *x = s ? right : left;
+            for (uint32_t i = 0; i < frames; i++) {
+                const float v = x[i];
+                float u = v * drive;
+                u = u > 1.5f ? 1.5f : u < -1.5f ? -1.5f : u;
+                const float y = u - (4.0f / 27.0f) * u * u * u;
+                in += v < 0.0f ? -v : v;
+                out += y < 0.0f ? -y : y;
+                x[i] = y;
+            }
         }
+        sat_in_ += 0.15f * (in - sat_in_);                    // about 20 ms, block by block
+        sat_out_ += 0.15f * (out - sat_out_);
+        float want = sat_out_ > 1e-6f ? sat_in_ / sat_out_ : 1.0f / drive;
+        want = want > 1.0f ? 1.0f : want;
+        const float from = sat_gain_, step = (want - from) / float(frames ? frames : 1);
+        for (int s = 0; s < 2; s++) {
+            float *x = s ? right : left;
+            float g = from;
+            for (uint32_t i = 0; i < frames; i++) { g += step; x[i] *= g; }
+        }
+        sat_gain_ = want;
+    } else {
+        sat_in_ = sat_out_ = 0.0f;
+        sat_gain_ = 0.5f;
+    }
+    if (low != 0 || high != 0) {
+        const float gl = exp2(float(low) * (1.0f / 6.02f)) - 1.0f, gh = exp2(float(high) * (1.0f / 6.02f)) - 1.0f;
+        constexpr float kLowG = 0.0322f, kHighG = 0.279f;   // 250 Hz and 2.5 kHz, as the tracks'
+        float *side[2] = {left, right};
+        for (int s = 0; s < 2; s++)
+            for (uint32_t i = 0; i < frames; i++) {
+                const float x = side[s][i];
+                low_[s] += kLowG * (x - low_[s]);
+                high_[s] += kHighG * (x - high_[s]);
+                side[s][i] = x + gl * low_[s] + gh * (x - high_[s]);
+            }
+    } else {
+        low_[0] = low_[1] = high_[0] = high_[1] = 0.0f;
     }
 }
 

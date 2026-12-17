@@ -138,7 +138,7 @@ void BassVoice::render_add(float *out, uint32_t frames) {
             const float gate = stage_ == kRelease ? amp_ : 1.0f;
             if (stage_ == kHold) amp_ = 1.0f;
             touch_ += (1.0f - touch_) * 0.004f;        // a soft start (the finger's flesh), about 5 ms
-            const float sample = y * gate * touch_ * 1.5f * (0.5f + 0.5f * velocity_) + offset_;
+            const float sample = y * gate * touch_ * 1.5f * velocity_ + offset_;
             offset_ *= 0.993f;
             last_ = sample;
             out[i] += sample;
@@ -178,7 +178,7 @@ void BassVoice::render_add(float *out, uint32_t frames) {
 
         float y = drive_ > 0.0f ? soft_clip(v2 * drive) * makeup : v2;
         if (model_ == 5) y = soft_clip(y * 1.8f) * 0.7f;   // the buzz of the lips
-        const float sample = y * amp_ * (0.5f + 0.5f * velocity_) + offset_;
+        const float sample = y * amp_ * velocity_ + offset_;
         offset_ *= 0.993f;
         last_ = sample;
         out[i] += sample;

@@ -1016,7 +1016,16 @@ private:
         float velocity;
     };
     Later rolls_[kSoundCount] = {};
-    Later arps_[kMelodicCount][kRows] = {};          // each free track's (a pad's, a piano's)
+    struct Arp {                                      // an arpeggio going: its notes (rows), where it is
+        int32_t frames = -1, every = 0;               // until the next note (-1: none); between notes
+        int8_t rows[kRows] = {};
+        int count = 0, top = 0, at = 0, total = 0, step = 0;
+        bool bounce = false, down = false;
+        float velocity = 0.0f;
+    };
+    Arp arp_seq_[kMelodicCount];                      // each free track's (a pad's, a piano's)
+    int arp_shift_ = 0;                               // the arpeggio's note: its octaves up (semitones)
+    void run_arp(int track, Arp &a);
     float crush_held_[kSoundCount] = {};             // CRUNCH: the sample held, and for how long yet
     int crush_count_[kSoundCount] = {};
     float tremolo_[kMelodicCount] = {};              // each piano's TREMOLO, in turns

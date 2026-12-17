@@ -72,6 +72,7 @@ private:
     bool looping_ = false;                     // LOOPER
     float seam_ = 480.0f;
     void render_loop(float *out, uint32_t frames);
+    void finish(float *buf, uint32_t n, float *out);
     void begin_sweep();
     uint32_t seed_ = 12345u;
     float random();                            // -1 to 1

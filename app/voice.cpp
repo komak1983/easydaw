@@ -244,26 +244,37 @@ void SliceVoice::render_add(float *out, uint32_t frames) {
     }
     const uint32_t length = *length_;
     const float end = end_ < float(length) - 1.0f ? end_ : float(length) - 1.0f;
-    const float fade = 480.0f * ratio_;    // 10 ms of output before the end
-    for (uint32_t i = 0; i < frames; i++) {
-        if (position_ >= end) {
-            if (loop_from_ >= 0.0f && !released_) { begin_sweep(); render_add(out + i, frames - i); return; }
+    const float fade = 480.0f * ratio_, inv_fade = 1.0f / fade;   // 10 ms of output before the end
+    const float *const d = data_;
+    const float step = ratio_, level = velocity_;
+    float pos = position_, buf[ENAGA_BLOCK_FRAMES];
+    uint32_t done = 0;
+    while (done < frames) {
+        if (pos >= end) {
+            if (loop_from_ >= 0.0f && !released_) {
+                position_ = pos;
+                begin_sweep();
+                render_add(out + done, frames - done);
+                return;
+            }
             active_ = false;
-            return;
+            break;
         }
-        const uint32_t at = uint32_t(position_);
-        const float t = position_ - float(at);
-        float s = data_[at] + (data_[at + 1] - data_[at]) * t;
-        if (end - position_ < fade) s *= (end - position_) / fade;
-        position_ += ratio_;
-        s *= velocity_;
-        if (lp_g_ > 0.0f) {
-            lp1_ += lp_g_ * (s - lp1_);
-            lp2_ += lp_g_ * (lp1_ - lp2_);
-            s = lp2_;
+        // As many frames as there are before the end (each read below it), a block at most.
+        const float room = (end - pos) / step;
+        uint32_t n = frames - done < ENAGA_BLOCK_FRAMES ? frames - done : ENAGA_BLOCK_FRAMES;
+        if (room < float(n)) n = uint32_t(room) + 1;
+        for (uint32_t i = 0; i < n; i++) {
+            const float at = pos < end - 1.0f ? pos : end - 1.0f, gone = end - pos;   // past the end: silent
+            const uint32_t k = uint32_t(at > 0.0f ? at : 0.0f);
+            const float t = at - float(k), a = d[k], left = (gone > 0.0f ? gone : 0.0f) * inv_fade;
+            buf[i] = (a + (d[k + 1] - a) * t) * (left < 1.0f ? left : 1.0f) * level;
+            pos += step;
         }
-        out[i] += robotize(s);
+        finish(buf, n, out + done);
+        done += n;
     }
+    position_ = pos;
     age_ += frames;
 }
 
@@ -298,35 +309,92 @@ void SliceVoice::retune(float from, float to, float ratio, float filter, float r
     }
 }
 
-// LOOPER: round and round from start_ to end_ (backwards when reversed) until let go, then a 30 ms fade.
-void SliceVoice::render_loop(float *out, uint32_t frames) {
-    const float top = float(*length_) - 2.0f, lo = start_, hi = end_ < top ? end_ : top, span = hi - lo;
-    if (span < 64.0f) { active_ = false; return; }
-    const float seam = seam_ < 0.5f * span ? seam_ : 0.5f * span;
-    for (uint32_t i = 0; i < frames; i++) {
-        if (released_) {
-            out_fade_ -= 1.0f / (0.03f * kRate);
-            if (out_fade_ <= 0.0f) { active_ = false; return; }
+// What every piece goes through once read, a block (at most ENAGA_BLOCK_FRAMES) at a time, then added to out:
+// FILTRE, the attack, DOUCEUR, ROBOT. Each its own short loop, its state in locals (cheap on the unit).
+void SliceVoice::finish(float *buf, uint32_t n, float *out) {
+    if (lp_g_ > 0.0f) {                    // FILTRE
+        const float g = lp_g_;
+        float l1 = lp1_, l2 = lp2_;
+        for (uint32_t i = 0; i < n; i++) {
+            l1 += g * (buf[i] - l1);
+            l2 += g * (l1 - l2);
+            buf[i] = l2;
         }
-        if (reverse_) {                        // backwards: from the end, round to it again past the start
-            while (position_ < lo) position_ += span;
-            if (position_ > hi) position_ = hi;
-        } else {
-            if (position_ < lo) position_ = lo;   // DEBUT moved past it
-            while (position_ >= hi) position_ -= span;
-        }
-        float s = read(position_);
-        const float edge = position_ - lo < hi - position_ ? position_ - lo : hi - position_;
-        if (edge < seam) s *= edge / seam;     // a dip where it goes round, so it never clicks
-        position_ += reverse_ ? -ratio_ : ratio_;
-        s *= velocity_ * out_fade_;
-        if (lp_g_ > 0.0f) {
-            lp1_ += lp_g_ * (s - lp1_);
-            lp2_ += lp_g_ * (lp1_ - lp2_);
-            s = lp2_;
-        }
-        out[i] += robotize(s);
+        lp1_ = l1, lp2_ = l2;
     }
+    if (fade_in_ < 1.0f) {                 // the attack
+        float f = fade_in_;
+        const float rise = fade_step_;
+        for (uint32_t i = 0; i < n; i++) {
+            buf[i] *= f < 1.0f ? f : 1.0f;
+            f += rise;
+        }
+        fade_in_ = f < 1.0f ? f : 1.0f;
+    }
+    if (soft_g_ > 0.0f) {                  // DOUCEUR
+        const float g = soft_g_;
+        float y = soft_;
+        for (uint32_t i = 0; i < n; i++) buf[i] = y += g * (buf[i] - y);
+        soft_ = y;
+    }
+    if (robot_ > 0.0f) {                   // ROBOT: held samples through a ring modulator
+        const float rs = ring_step_, mix = robot_ < 0.5f ? robot_ * 2.0f : 1.0f;
+        float ph = ring_phase_, held = held_;
+        int left = held_for_;
+        for (uint32_t i = 0; i < n; i++) {
+            if (left <= 0) held = buf[i], left = hold_;
+            left--;
+            const float wet = held * enaga::dsp::sin_turns(ph) * 1.6f;
+            ph += rs;
+            ph = ph >= 1.0f ? ph - 1.0f : ph;
+            buf[i] += (wet - buf[i]) * mix;
+        }
+        ring_phase_ = ph, held_ = held, held_for_ = left;
+    }
+    for (uint32_t i = 0; i < n; i++) out[i] += buf[i];
+}
+
+// LOOPER: round and round from start_ to end_ (backwards when reversed) until let go, then a 30 ms fade.
+// Written for the unit's processor: the state in locals (so it isn't read and written back on every sample), no
+// branches in the read loop, and each stage (read, filter, attack/DOUCEUR/ROBOT) as its own short loop.
+void SliceVoice::render_loop(float *out, uint32_t frames) {
+    const uint32_t length = *length_;
+    const float top = float(length) - 2.0f, lo = start_, hi = end_ < top ? end_ : top, span = hi - lo;
+    if (length < 2 || span < 64.0f) { active_ = false; return; }
+    const float seam = seam_ < 0.5f * span ? seam_ : 0.5f * span, inv_seam = 1.0f / (seam > 1.0f ? seam : 1.0f);
+    const float step = reverse_ ? -ratio_ : ratio_;
+    float pos = position_;
+    if (reverse_) {                            // backwards: from the end, round to it again past the start
+        while (pos < lo) pos += span;
+        if (pos > hi) pos = hi;
+    } else {
+        if (pos < lo) pos = lo;                // DEBUT moved past it
+        while (pos >= hi) pos -= span;
+    }
+    const float *const d = data_;
+    const float level = velocity_, fall = released_ ? 1.0f / (0.03f * kRate) : 0.0f;
+    float fade = out_fade_;
+    float buf[ENAGA_BLOCK_FRAMES];
+    uint32_t done = 0;
+    while (done < frames) {
+        const uint32_t n = frames - done < ENAGA_BLOCK_FRAMES ? frames - done : ENAGA_BLOCK_FRAMES;
+        for (uint32_t i = 0; i < n; i++) {
+            pos = pos >= hi ? pos - span : pos;    // round (a step is always shorter than the loop)
+            pos = pos < lo ? pos + span : pos;
+            const uint32_t k = uint32_t(pos);
+            const float t = pos - float(k), a = d[k], s = a + (d[k + 1] - a) * t;
+            const float e1 = pos - lo, e2 = hi - pos, edge = e1 < e2 ? e1 : e2, dip = edge * inv_seam;
+            pos += step;
+            fade -= fall;
+            fade = fade > 0.0f ? fade : 0.0f;
+            buf[i] = s * (dip < 1.0f ? dip : 1.0f) * fade * level;   // a dip where it goes round: never a click
+        }
+        finish(buf, n, out + done);
+        done += n;
+    }
+    position_ = pos;
+    out_fade_ = fade;
+    if (fade <= 0.0f) active_ = false;
     age_ += frames;
 }
 

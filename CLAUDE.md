@@ -23,6 +23,9 @@ tests on the device; replies to them are short and in simple French.
 - Tests: `timeout 290 python3 -B $SDK/tools/host_test.py app` (SDK: /home/user/sdk/enaga-sdk-v0.6.0).
 - Device build (also compiles app.cpp): `python3 -B $SDK/tools/build_app.py app` -> `app/build/APP.ENA`.
 - Device gotchas: no `<cstring>`/`<cstddef>` (use `__builtin_memcpy`), `-Werror`, `show_text` max 21 chars.
+- Audio loops on the unit (GCC tic6x): copy member state into locals before a per-sample loop (writes to `float *out`
+  alias members, so each sample reloads/stores them), avoid branches inside, split stages into short loops. The LOOPER's
+  read went from ~300 to ~45 cycles a sample this way (check with `tic6x-elf-g++ -S`).
 
 ## Working cheaply
 - Read only the functions involved (grep first, then `sed -n` a range); don't reread whole files.

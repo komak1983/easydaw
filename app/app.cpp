@@ -2199,19 +2199,14 @@ private:
         }
     }
     // ---- CLR, the same everywhere it clears: once, what is chosen; twice, the automations; held, everything.
-    //   - The base screen (and SON): once, the chosen sound's notes (on the bar shown, if the track has several);
+    //   - The base screen (and SON): once, the notes (drums: the chosen drum's), on the bar shown if several;
     //     twice, all the track's automations; held, the track back to zero (notes, bars, settings).
     //   - EFFETS: once, the automations of the 4 chosen; twice, of all 8; held, the 8 back as made.
-    // First: a STEP held, its settings; REC, the chosen sound's automations; a lower pad held, its notes.
+    // First: a STEP held, its settings; a lower pad held, its notes. The same with REC on.
     void clr_key(bool down) {
         if (down) {
             if (step_held_ >= 0) { clear_step_moves(); return; }
             const bool effects = (mode_ == kTrack && track_page_ == 0) || mode_ == kSettings;
-            if (!effects && recording_) {
-                groove_.clear_movements(track_, selected_[track_]);
-                show_text("AUTOS DU SON EFFACEES");
-                return;
-            }
             if (!effects && track_ != kVoice3 && pad_held_row() >= 0) {
                 groove_.clear_row(track_, pad_held_row());
                 show_text("CE SON EFFACE");
@@ -2223,7 +2218,7 @@ private:
             clr_second_ = clr_taps_ == 1;
             clr_held_ = track_ == kVoice3 && mode_ != kSettings;   // the LOOPER: a pad now empties its loop
             clr_used_ = false;
-            show_text(clr_second_ ? "2X: LES AUTOS" : effects ? "1X BLOC 2X 8 TENU:0" : "1X SON 2X AUTO TENU:0");
+            show_text(clr_second_ ? "2X: LES AUTOS" : effects ? "1X BLOC 2X 8 TENU:0" : "1X NOTES 2X AUTO TENU:0");
             show_until_ = now_ + kClrLongMs;
             return;
         }
@@ -2271,17 +2266,22 @@ private:
             show_text(had ? "BLOC: AUTOS EFFACEES" : "BLOC: PAS D'AUTO");
             return;
         }
-        const int row = selected_[track_];
-        if (track_bars() > 1) {                  // the bar shown
-            const int bar = page() < track_bars() ? page() : 0;
-            const int per_bar = groove_.steps_per_bar(track_, row), length = groove_.length(track_, row);
-            for (int st = bar * per_bar; st < (bar + 1) * per_bar && st < length; st++) groove_.set_step(track_, row, st, false);
-            char what[22] = "SON EFFACE: MESURE 1";
-            what[19] = char('1' + bar);
+        // The drums: the chosen drum's notes; the other tracks (one sound, its notes on rows): all their notes. On the
+        // bar shown when the track has several, else all of it.
+        const bool one = track_ == kDrums;
+        const int bar = track_bars() > 1 ? (page() < track_bars() ? page() : 0) : -1;
+        for (int r = 0; r < kRows; r++) {
+            if (one && r != selected_[kDrums]) continue;
+            if (bar < 0) { groove_.clear_row(track_, r); continue; }
+            const int per_bar = groove_.steps_per_bar(track_, r), length = groove_.length(track_, r);
+            for (int st = bar * per_bar; st < (bar + 1) * per_bar && st < length; st++) groove_.set_step(track_, r, st, false);
+        }
+        if (bar >= 0) {
+            char what[22] = "NOTES EFFACEES: MES 1";
+            what[20] = char('1' + bar);
             show_text(what);
         } else {
-            groove_.clear_row(track_, row);
-            show_text("CE SON EFFACE");
+            show_text(one ? "CE SON EFFACE" : "NOTES EFFACEES");
         }
     }
     void clr_twice() {

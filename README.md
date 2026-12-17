@@ -125,9 +125,9 @@ Toutes les touches d'un coup d'œil : en vert ce qui marche déjà, en orange ce
 | **F3 tenu** | les **MORCEAUX** (voir plus bas) |
 | **F7** (FX) / **F8** (crayon) | les réglages du **morceau** / de la **piste** (voir plus bas) |
 | **Revenir à l'écran de base** | rappuyer sur la touche qui a ouvert le menu (OK marche aussi sur TOUT LE MORCEAU) |
-| **CLR** une fois | efface **les notes** de la piste (batterie : du son choisi), sur la mesure affichée si la piste en a plusieurs ; pareil avec REC allumé ; un pad tenu + CLR : les notes de ce son |
+| **CLR** une fois | efface **la ligne choisie à l'écran** (un son de batterie, ou une note), sur la mesure affichée si la piste en a plusieurs ; pareil avec REC allumé ; un pad tenu + CLR : les notes de ce son |
 | **CLR** deux fois vite | efface **toutes les automations** de la piste (les notes restent) |
-| **CLR tenu** (presque une seconde) | remet **toute la piste à zéro** (notes, réglages, mouvements, mesures). En appuyant, l'écran rappelle les trois : « 1X NOTES 2X AUTO TENU:0 ». FUNC + CLR annule |
+| **CLR tenu** (presque une seconde) | efface **toutes les notes** de la piste (les réglages et les automations restent). En appuyant, l'écran rappelle les trois : « 1:LIGNE 2:AUTO T:TOUT ». FUNC + CLR annule |
 | Gros bouton **VALUE** | le tempo, de 60 à 180 |
 | **FUNC** (F1 maintenu) + **VALUE** | le swing, de 50 (droit) à 75 |
 

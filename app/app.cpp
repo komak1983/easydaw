@@ -2047,7 +2047,7 @@ private:
         canvas.rect(0, 18, 128, 110, 0);
         static const char *const kBase[] = {"ECRAN DE BASE", "PADS BAS: JOUER", "A VOL B PAN C/D EQ",
             "TENU+BOUTON: LUI SEUL", "STEP: NOTE/TENU:REGLE", "SOUS ECRAN: MESURE", "OK: MESURE EN PLUS",
-            "CLR 1X SON 2X AUTOS", "CLR TENU: PISTE A 0", "TRK TENU: REGLAGES", nullptr};
+            "CLR 1X LIGNE 2X AUTOS", "CLR TENU: TTES NOTES", "TRK TENU: REGLAGES", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "A HAUTEUR  B ECHO", "C DUREE    D FILTRE", "STEP N: N PAS",
             "HAUT/BAS: PAS/MESURE", "CLR: ANNULER", "OK: REFAIRE", "OK MESURE VIDE: COPIE", "VALUE: SWING",
             nullptr};
@@ -2199,8 +2199,8 @@ private:
         }
     }
     // ---- CLR, the same everywhere it clears: once, what is chosen; twice, the automations; held, everything.
-    //   - The base screen (and SON): once, the notes (drums: the chosen drum's), on the bar shown if several;
-    //     twice, all the track's automations; held, the track back to zero (notes, bars, settings).
+    //   - The base screen (and SON): once, the chosen line's notes (bar shown if several); twice, the track's
+    //     automations; held, all its notes (one bar again; settings and automations stay).
     //   - EFFETS: once, the automations of the 4 chosen; twice, of all 8; held, the 8 back as made.
     // First: a STEP held, its settings; a lower pad held, its notes. The same with REC on.
     void clr_key(bool down) {
@@ -2218,7 +2218,7 @@ private:
             clr_second_ = clr_taps_ == 1;
             clr_held_ = track_ == kVoice3 && mode_ != kSettings;   // the LOOPER: a pad now empties its loop
             clr_used_ = false;
-            show_text(clr_second_ ? "2X: LES AUTOS" : effects ? "1X BLOC 2X 8 TENU:0" : "1X NOTES 2X AUTO TENU:0");
+            show_text(clr_second_ ? "2X: LES AUTOS" : effects ? "1X BLOC 2X 8 TENU:0" : "1:LIGNE 2:AUTO T:TOUT");
             show_until_ = now_ + kClrLongMs;
             return;
         }
@@ -2266,23 +2266,23 @@ private:
             show_text(had ? "BLOC: AUTOS EFFACEES" : "BLOC: PAS D'AUTO");
             return;
         }
-        // The drums: the chosen drum's notes; the other tracks (one sound, its notes on rows): all their notes. On the
-        // bar shown when the track has several, else all of it.
-        const bool one = track_ == kDrums;
+        // The line chosen on the screen (a drum, or a note): its notes, on the bar shown when the track has several.
+        const int row = selected_[track_];
         const int bar = track_bars() > 1 ? (page() < track_bars() ? page() : 0) : -1;
-        for (int r = 0; r < kRows; r++) {
-            if (one && r != selected_[kDrums]) continue;
-            if (bar < 0) { groove_.clear_row(track_, r); continue; }
-            const int per_bar = groove_.steps_per_bar(track_, r), length = groove_.length(track_, r);
-            for (int st = bar * per_bar; st < (bar + 1) * per_bar && st < length; st++) groove_.set_step(track_, r, st, false);
+        const int per_bar = groove_.steps_per_bar(track_, row), length = groove_.length(track_, row);
+        const int from = bar < 0 ? 0 : bar * per_bar, to = bar < 0 ? length : (bar + 1) * per_bar;
+        bool had = false;
+        for (int st = from; st < to && st < length; st++) {
+            had = had || groove_.step(track_, row, st);
+            groove_.set_step(track_, row, st, false);
         }
-        if (bar >= 0) {
-            char what[22] = "NOTES EFFACEES: MES 1";
-            what[20] = char('1' + bar);
-            show_text(what);
-        } else {
-            show_text(one ? "CE SON EFFACE" : "NOTES EFFACEES");
-        }
+        if (!had) { show_text("LIGNE VIDE: HAUT/BAS"); return; }   // nothing there: choose another line
+        char what[22] = {};
+        const char *name = row_name(row), *tail = " EFFACE";
+        int n = 0;
+        for (int k = 0; name[k] && n < 13; k++) what[n++] = name[k];
+        for (int k = 0; tail[k]; k++) what[n++] = tail[k];
+        show_text(what);
     }
     void clr_twice() {
         if (mode_ == kSettings) {
@@ -2311,8 +2311,9 @@ private:
             show_text("EFFETS COMME AU DEBUT");
             return;
         }
-        groove_.reset_track(track_);
-        show_text("PISTE A ZERO");
+        groove_.clear_track(track_);             // every note gone (settings and automations stay)
+        groove_.set_length(track_, kSteps);
+        show_text("TOUTES NOTES EFFACEES");
     }
 
     void clear_step_moves() {

@@ -11,7 +11,7 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
   partent tout de suite : Rhodes, cloches, marimba, kalimba), une nappe (8 sons tenus : nappe, cordes, orgue, chœur,
   flûte, clarinette, hautbois, saxo), et
   **3 voix** à enregistrer soi-même au micro : SPLIT (coupée en 8 morceaux), KEY (jouée comme un clavier, en
-  granulaire) et LOOPER (8 boucles : on tient un pad, on parle, on lâche, ça tourne).
+  granulaire) et LOOPER (8 boucles : on tient un pad, on appuie sur REC, on parle ; les pas la relancent).
 - **Un séquenceur à pas** : 1 à 4 mesures, des longueurs différentes par son, des triolets.
 - **Tout s'enregistre pas à pas** : chaque bouton tourné pendant REC devient un mouvement qui rejoue.
 - **Des effets pour tout le morceau** (filtre, son écrasé, bégaiement, dub) et des gammes (pentatonique, blues, japonaise…).
@@ -88,7 +88,7 @@ piste, comme sur une table de mixage.
 | **NAPPE** (TRK 4) | des sons tenus qui montent lentement (nappe, cordes, orgue, chœur, vents) ; **accords** (plusieurs notes sur un pas) | les mêmes notes, une octave plus haut |
 | **SPLIT** (TRK 5) | une voix : son propre son enregistré au micro (6 secondes au plus), **coupé en 8 morceaux**, là où chaque bruit commence : une piste rythmique | un morceau chacun |
 | **KEY** (TRK 6) | une voix : son son entier **joué comme un clavier**, à 8 notes, avec le granulaire (GRAIN, NUAGE) | une note chacun |
-| **LOOPER** (TRK 7) | **8 boucles**, une par pad. **Tenir un pad vide : il enregistre** (l'écran dit PARLE !) ; **le lâcher : la boucle tourne**, depuis son début, coupée sur un nombre entier de temps du tempo. **Toucher le pad : elle s'arrête ou repart** ; pendant la lecture, elle part **sur le temps suivant**, calée avec la batterie. Tenir un pad qui a déjà une boucle (une demi-seconde) en enregistre une nouvelle. **CLR + un pad** la vide. Les pads du bas montrent l'état des boucles : **rouge** il enregistre, **jaune** elle tourne (clignote : elle attend le temps suivant), **blanc** elle est prête, **éteint** vide. Sur les pas, elle tourne jusqu'à la note suivante. **Tous les boutons (A HAUTEUR, B ECHO, C TAILLE, D FILTRE, et leurs FUNC) s'entendent tout de suite pendant qu'elle tourne** ; TAILLE, c'est quelle part de la boucle tourne (32 : toute). **PLAY et STOP** la pilotent aussi : STOP arrête les boucles, PLAY relance celles qui tournaient, depuis leur début, sur le premier temps, avec le reste du morceau | une boucle chacun |
+| **LOOPER** (TRK 7) | **8 boucles**, une par pad. **Pour enregistrer : tenir le pad et appuyer une fois sur REC** (l'écran dit PARLE !), on parle ou on joue, ça s'arrête au silence (ou REC). **Un pad joue sa boucle tant qu'on le tient.** **Sur les pas, chaque pas relance la boucle depuis son début**, et elle tourne jusqu'au pas suivant : on la cale au tempo avec les pas (rien n'est coupé tout seul). **STOP arrête tout.** **CLR + un pad** la vide. Les pads du bas : **rouge** il enregistre, **jaune** elle sonne, **blanc** elle est prête, **éteint** vide. Les effets (A HAUTEUR, B ECHO, C TAILLE, D FILTRE, et leurs FUNC) valent pour toute la piste et s'entendent tout de suite ; chaque boucle a en plus ses 4 réglages à elle (voir « Tenir un pad de voix ») | une boucle chacun |
 
 Sur l'écran : une ligne par son ou par note (pour les notes, les aiguës en haut), une colonne par pas, la tête de
 lecture qui avance. Les pads ont chacun leur couleur et s'allument quand ils jouent ; les touches STEP montrent les
@@ -127,7 +127,7 @@ Toutes les touches d'un coup d'œil : en vert ce qui marche déjà, en orange ce
 | **Revenir à l'écran de base** | rappuyer sur la touche qui a ouvert le menu (OK marche aussi sur TOUT LE MORCEAU) |
 | **CLR** une fois | efface **la ligne choisie à l'écran** (un son de batterie, ou une note), sur la mesure affichée si la piste en a plusieurs ; pareil avec REC allumé ; un pad tenu + CLR : les notes de ce son |
 | **CLR** deux fois vite | efface **toutes les automations** de la piste (les notes restent) |
-| **CLR tenu** (presque une seconde) | efface **toutes les notes** de la piste (les réglages et les automations restent). En appuyant, l'écran rappelle les trois : « 1:LIGNE 2:AUTO T:TOUT ». FUNC + CLR annule |
+| **CLR tenu** (presque une seconde) | **remet toute la piste à zéro** : notes, automations et tous les réglages (effets, SON comme HASARD, volume, pan, octave). L'instrument et les sons enregistrés restent. En appuyant, l'écran rappelle les trois : « 1:LIGNE 2:AUTO T:TOUT ». FUNC + CLR annule |
 | Gros bouton **VALUE** | le tempo, de 60 à 180 |
 | **FUNC** (F1 maintenu) + **VALUE** | le swing, de 50 (droit) à 75 |
 
@@ -139,6 +139,15 @@ reste, et glissent d'une valeur à l'autre sans clic. Appuyer sur un bouton le r
 règle la FORCE de la note de ce pas (pas le volume de la piste). Tous les réglages vont maintenant de 0 à 32 (les
 morceaux d'avant sont convertis en ouvrant). FUNC + A B C D (raccourci caché) donne la HAUTEUR, l'ECHO, la DUREE et
 le FILTRE sans ouvrir de menu.
+
+### Tenir un pad de voix (SPLIT, KEY, LOOPER)
+
+Sur les trois pistes de voix, **tenir un pad un instant montre son son dessiné** (la partie jouée allumée, entre DEBUT et FIN)
+et ses **4 réglages à lui**, sur les boutons : **A VOLUME, B DEBUT, C FIN, D ENVERS** (à droite : oui, à gauche : non). Bouton appuyé :
+comme au début. Avec REC pendant la lecture, ils s'enregistrent sur les pas. **Pendant qu'on tient le pad, un appui sur REC
+enregistre un nouveau son.** Ce qui change selon la piste : sur **SPLIT**, chaque pad est un morceau du son (DEBUT et FIN
+coupent dans ce morceau) ; sur **KEY**, chaque pad est une note du même son (DEBUT et FIN coupent le son pour cette note) ;
+sur **LOOPER**, chaque pad a sa propre boucle.
 
 ### Les 8 réglages de chaque piste (F8, le crayon)
 
@@ -200,7 +209,7 @@ repart d'un réglage simple.
 |---|---|
 | **REC tenu** (batterie), puis un pad | l'enregistrement démarre dès qu'on touche le pad : faire le son tout de suite, ça s'arrête tout seul quand c'est fini (2,5 secondes au plus). Le silence est coupé, le volume remis à niveau, et le nouveau son se joue. **REC tenu, CLR, puis un pad** lui rend son son d'origine |
 | **REC tenu** (sur SPLIT ou KEY : TRK 5 ou 6) | **enregistrer le son de cette voix, en un geste** : l'écran dit PARLE !, on parle, chante ou tape sur quelque chose (6 secondes au plus), ça s'arrête tout seul après 1,5 seconde de silence (ou REC), puis on l'entend. Chaque voix a son propre son : enregistrer sur KEY ne touche pas SPLIT. Aussi : **OK** sur la page SON de la voix (F8) |
-| **Tenir un pad** (sur LOOPER : TRK 7) | enregistre la boucle de ce pad tant qu'on le tient (6 secondes au plus), voir plus haut |
+| **Un pad tenu + REC** (sur SPLIT, KEY ou LOOPER) | enregistre au micro : SPLIT et KEY, le son de la piste ; LOOPER, la boucle de ce pad |
 
 Sans casque, l'écran d'enregistrement affiche CASQUE ? au lieu de PARLE !. Le micro de la machine ne marche qu'avec un casque branché : c'est le système Enaga qui le coupe sans casque (comme
 la SmplTrek d'origine, contre le larsen), l'app ne peut pas le changer. Sans casque, l'app écoute un micro branché
@@ -259,7 +268,7 @@ font que façonner un effet de la piste sont en gris tant que cet effet est à 0
 | Piano | BRILLANT | RELACHE | VITESSE (du TREMOLO) | SENS (de l'ARPEGE) |
 | SPLIT | ATTAQUE | DOUCEUR | VOIX (le ton du ROBOT) | HASARD (de temps en temps un autre morceau, au hasard) |
 | KEY | DEBUT (où la note commence dans le son) | BOUCLE (0 : non ; sinon, tant que la note tient, elle balaie la fin du son, en douceur) | TAILLE (des grains) | HAUTEUR (combien le NUAGE fausse) |
-| LOOPER | DEBUT (où les boucles commencent) | LONGUEUR (quelle part de la boucle tourne : 32 toute) | DOUCEUR | FONDU (le raccord de la boucle, net ou doux) |
+| LOOPER | la page SON montre **la boucle choisie** (le dernier pad touché) : A VOLUME, B DEBUT, C FIN, D ENVERS, et son dessin | | | |
 
 ### Les sons du morceau (F4 tenu, la maison)
 

@@ -351,7 +351,12 @@ int main() {
         g.set_param(kBass, 0, kLength, 9);
         g.set_length(kDrums, kSnare, 5);
         g.set_steps_per_bar(kDrums, kKick, 12);
+        g.set_sound(kDrums, 3, 30);
+        g.set_sound(kVoice, 3, 30);                    // SPLIT's HASARD
+        g.reset_track(kVoice);
+        t.check("a track reset: its SON settings as new (HASARD)", g.sound(kVoice, 3) == kSoundStart[kVoice][3]);
         g.reset_track(kDrums);
+        t.check("the drums' SON as new", g.sound(kDrums, 3) == kSoundStart[kDrums][3]);
         t.check("the drum lengths and steps per bar as new", g.length(kDrums, kSnare) == kSteps &&
                                                              g.length(kDrums, kKick) == kSteps &&
                                                              g.steps_per_bar(kDrums, kKick) == kSteps);
@@ -432,53 +437,63 @@ int main() {
         t.below("voice 1 has nothing to play", rms(channel(run(g, 0.2), 0)), 1e-4);
         g.hit(kVoice3, 5, 127);
         t.below("the LOOPER plays its loops, not the voice's sound", rms(channel(run(g, 0.2), 0)), 1e-4);
-        g.hit(kVoice3, 5, 127);                       // (off again)
+        g.release(kVoice3, 5);
+        (void)run(g, 0.05);
         for (uint32_t i = 0; i < n; i++) g.loop_frames(5)[i] = float(0.5 * std::sin(2.0 * M_PI * 330.0 * i / 48000.0));
         g.set_loop_length(5, n);
-        g.hit(kVoice3, 5, 127);                       // its loop 6, at its own pitch
+        g.hit(kVoice3, 5, 127);                       // its loop 6, at its own pitch, while the pad is held
         const Buffer out = channel(run(g, 0.2), 0);
         t.near("voice 3 plays its own loop", frequency(slice(out, 2400, 6000)), 330.0, 12);
-        g.hit(kVoice3, 5, 127);                       // the pad again: it stops
+        g.release(kVoice3, 5);                        // let go: it stops
         (void)run(g, 0.1);
-        t.below("the LOOPER's pad again stops its loop", rms(channel(run(g, 0.2), 0)), 1e-4);
+        t.below("the LOOPER's pad let go stops its loop", rms(channel(run(g, 0.2), 0)), 1e-4);
         g.hit(kVoice3, 2, 127);
         t.below("an empty loop plays nothing", rms(channel(run(g, 0.2), 0)), 1e-4);
-        {                                             // playing: a loop waits for the next beat (0.5 s at 120)
+        g.release(kVoice3, 2);
+        {                                             // its own VOLUME, DEBUT, FIN: the other loops keep theirs
             Groove w;
             w.init();
             for (int tr = 0; tr < kTrackCount; tr++) w.clear_track(tr);
-            for (uint32_t i = 0; i < n; i++) w.loop_frames(1)[i] = float(0.5 * std::sin(2.0 * M_PI * 330.0 * i / 48000.0));
-            w.set_loop_length(1, n);
-            run_clock(120.0f, 0);
-            (void)run(w, 0.1);
+            for (int r : {1, 2}) {                    // a tone, then as long a silence
+                for (uint32_t i = 0; i < n; i++) w.loop_frames(r)[i] = i < n / 2 ? float(0.5 * std::sin(2.0 * M_PI * 330.0 * i / 48000.0)) : 0.0f;
+                w.set_loop_length(r, n);
+            }
+            w.set_param(kVoice3, 1, kDrumGain, 0);
             w.hit(kVoice3, 1, 127);
-            const Buffer on = channel(run(w, 0.6), 0);
-            t.below("LOOPER on the beat: nothing before it", rms(slice(on, 0, 18000)), 1e-4);
-            t.above("LOOPER on the beat: then it plays", rms(slice(on, 20000, 26000)), 0.05);
-            w.hit(kVoice3, 1, 127);                       // off
-            (void)run(w, 0.3);
-            t.below("LOOPER: off", rms(channel(run(w, 0.2), 0)), 1e-4);
-            w.hit(kVoice3, 1, 127);                       // on again, on the next beat
-            t.above("LOOPER: on again with a second touch", rms(channel(run(w, 0.8), 0)), 0.05);
-            w.set_param(kVoice3, 0, kPitch, 12);           // turned while it goes round: heard at once
-            (void)run(w, 0.05);
-            t.near("LOOPER: the pitch follows the knob while it plays", frequency(slice(channel(run(w, 0.3), 0), 2000, 12000)), 660.0, 15);
-            w.set_param(kVoice3, 0, kPitch, 0);
-            enaga::clock::stop();                          // STOP: the loops end
+            t.below("LOOPER: VOLUME 0, silent", rms(channel(run(w, 0.2), 0)), 1e-4);
+            t.check("LOOPER: the other loop keeps its VOLUME", w.param(kVoice3, 2, kDrumGain) == 26);
+            w.release(kVoice3, 1);
+            w.set_param(kVoice3, 2, kStart, 16);      // from the middle: the silence
+            w.hit(kVoice3, 2, 127);
+            t.below("LOOPER: DEBUT in the middle, from there", rms(channel(run(w, 0.2), 0)), 1e-4);
+            w.release(kVoice3, 2);
             (void)run(w, 0.1);
-            t.below("LOOPER: STOP ends its loops", rms(channel(run(w, 0.2), 0)), 1e-4);
-            run_clock(120.0f, 0);                          // PLAY: they go round again, from the first beat
-            t.above("LOOPER: PLAY starts them again", rms(channel(run(w, 0.3), 0)), 0.05);
-            enaga::clock::stop();
-            (void)run(w, 0.3);
-            w.hit(kVoice3, 1, 127);                        // stopped: a pad starts it at once...
-            (void)run(w, 0.1);
-            t.check("LOOPER: started at once when stopped", w.loop_playing(1));
-            w.hit(kVoice3, 1, 127);                        // ...and off: PLAY no longer brings it back
-            (void)run(w, 0.3);
+            w.set_param(kVoice3, 2, kStart, 0);
+            w.set_param(kVoice3, 2, kEnd, 8);         // a quarter: the tone only, round and round
+            w.hit(kVoice3, 2, 127);
+            t.above("LOOPER: FIN at a quarter, the tone goes on", rms(slice(channel(run(w, 1.5), 0), 48000, 72000)), 0.05);
+            w.release(kVoice3, 2);
+        }
+        {                                             // its steps: each starts it again from its start; STOP ends it
+            Groove w;
+            w.init();
+            for (int tr = 0; tr < kTrackCount; tr++) w.clear_track(tr);
+            for (uint32_t i = 0; i < n; i++) w.loop_frames(1)[i] = i < 4800 ? float(0.5 * std::sin(2.0 * M_PI * 330.0 * i / 48000.0)) : 0.0f;
+            w.set_loop_length(1, n);
+            w.set_step(kVoice3, 1, 4, true);          // the second beat (0.5 s at 120)
             run_clock(120.0f, 0);
-            t.below("LOOPER: a loop turned off stays off at PLAY", rms(channel(run(w, 0.3), 0)), 1e-4);
+            const Buffer on = channel(run(w, 0.65), 0);
+            t.below("LOOPER: nothing before its step", rms(slice(on, 0, 23000)), 1e-4);
+            t.above("LOOPER: its step starts it", rms(slice(on, 24500, 28000)), 0.05);
             enaga::clock::stop();
+            (void)run(w, 0.1);
+            t.below("LOOPER: STOP ends it", rms(channel(run(w, 0.2), 0)), 1e-4);
+            w.hit(kVoice3, 1, 127);                    // stopped: a pad, only while held
+            (void)run(w, 0.05);
+            t.check("LOOPER: a pad plays it at once", w.loop_playing(1));
+            w.release(kVoice3, 1);
+            (void)run(w, 0.2);
+            t.check("LOOPER: let go, it ends", !w.loop_playing(1));
         }
 
         // ENVERS (knob C pushed, every voice): played from the end. A tone then a silence: the silence comes first.
@@ -492,8 +507,8 @@ int main() {
             uint32_t cuts[kRows] = {0, 6000, 12000, 18000, 24000, 30000, 36000, 42000};
             rv.set_slices(cuts, s);
             rv.set_voice_length(n, s);
-            rv.set_param(track, 0, kReverse, 1);
             const int row = track == kVoice ? 0 : 5;  // SPLIT: the first slice, tone then quiet; KEY: its own pitch
+            rv.set_param(track, row, kReverse, 1);   // that pad's own
             if (track == kVoice) {
                 for (uint32_t i = 0; i < 6000; i++) rv.voice_frames(s)[i] = i < 3000 ? 0.5f * float(std::sin(2.0 * M_PI * 330.0 * i / 48000.0)) : 0.0f;
             }
@@ -518,7 +533,7 @@ int main() {
             for (uint32_t i = 0; i < n; i++)
                 rv.loop_frames(5)[i] = i < n / 4 ? float(0.5 * std::sin(2.0 * M_PI * 330.0 * i / 48000.0)) : 0.0f;
             rv.set_loop_length(5, n);
-            rv.set_param(kVoice3, 0, kReverse, 1);
+            rv.set_param(kVoice3, 5, kReverse, 1);   // that loop's own
             rv.hit(kVoice3, 5, 127);
             const Buffer back = channel(run(rv, 1.0), 0);
             t.below("ENVERS: the silence first", rms(slice(back, 0, 24000)), 1e-4);
@@ -541,8 +556,7 @@ int main() {
             const Buffer held = channel(run(lp, 1.5), 0);
             t.above(track == kVoice2 ? "BOUCLE: still sounding after its end" : "LOOPER: still going round",
                     rms(slice(held, 60000, 70000)), 0.05);
-            if (track == kVoice3) lp.hit(track, 5, 127);   // the LOOPER: the pad again
-            else lp.release(track, 5);
+            lp.release(track, 5);
             (void)run(lp, 0.2);
             t.below(track == kVoice2 ? "BOUCLE: let go, it stops" : "LOOPER: let go, it stops",
                     rms(channel(run(lp, 0.2), 0)), 1e-4);
@@ -619,6 +633,24 @@ int main() {
         t.check("and full velocity", h.param(kBass, 0, kVelocity) == 32 && h.movement(kBass, 0, kVelocity, 2) == kNoMovement);
     }
 
+    // A version 19 song: read, each voice pad gets the track's ENVERS, and plays all of its piece (DEBUT 0, FIN 32).
+    {
+        static SongV19 old;
+        __builtin_memset(&old, 0, sizeof old);
+        old.magic = kSongMagic;
+        old.version = 19;
+        old.tempo = 100;
+        old.params[kVoice3][0][kReverse] = 1;
+        old.params[kVoice3][0][kDrumGain] = 26;
+        old.rows[kVoice3][3][0] = 1;
+        static Song song;
+        Groove h;
+        int tempo = 0;
+        t.check("a version 19 song is read", upgrade(old, song) && h.load_from(song, &tempo) && tempo == 100);
+        t.check("its loops each have ENVERS, DEBUT 0, FIN 32", h.param(kVoice3, 3, kReverse) == 1 &&
+                h.param(kVoice3, 3, kStart) == 0 && h.param(kVoice3, 3, kEnd) == 32 && h.step(kVoice3, 3, 0));
+    }
+
     // Every setting records on the steps: an echo movement sends that step's hit to the echo, not the others.
     {
         enaga::clock::stop();
@@ -635,7 +667,7 @@ int main() {
         for (int p = 0; p < kParamCount; p++) g.record_movement(kBass, 0, p, 5, kParamMin[p]);
         bool all = true;
         for (int p = 0; p < kParamCount; p++) all = all && g.movement(kBass, 0, p, 5) == kParamMin[p];
-        t.check("each setting takes movements", all && kParamCount == 13);
+        t.check("each setting takes movements", all && kParamCount == 15);
 
         static SongV3 v3;
         v3 = SongV3{};

@@ -40,6 +40,7 @@ public:
     void render_add(float *out, uint32_t frames);
     // LOOPER: its settings changed while it goes round (heard at once, the filter and pitch glide a little).
     void retune(float from, float to, float ratio, float filter, float robot, bool reverse, float soft, float seam);
+    void set_level(float velocity) { velocity_ = velocity; }   // the LOOPER's VOLUME, turned while it plays
     void release() { if (gate_ != 0) gate_ = 0, released_ = true; }   // a held note let go (BOUCLE)
     bool active() const { return active_; }
     bool going() const { return active_ && !released_; }   // sounding and not let go

@@ -1729,8 +1729,8 @@ public:
                     trk_long_[i] = true;               // (held: nothing more)
                 } else if (mode_ == kTrack) {
                     if (track_ == kTrackOrder[i] && (track_ == kDrums || is_voice(track_)) && drum_one_ >= 0) drum_one_ = -1;   // all the drums / pads
-                    else if (track_ == kTrackOrder[i]) mode_ = kSettings;   // the same again: back to GLOBAL
-                    else track_ = kTrackOrder[i], drum_one_ = -1;   // another: that track's screen
+                    else if (track_ == kTrackOrder[i]) mode_ = kOverview;   // the same again: back to GLOBAL
+                    else track_ = kTrackOrder[i], drum_one_ = -1, track_page_ = track_pages() == 3 ? 2 : 3;   // another: that track's screen
                     trk_long_[i] = true;
                 }
                 return;
@@ -2664,7 +2664,7 @@ private:
             "EFFETS BAS: MASTERING", "MORCEAU: TEMPO, SWING", "  VOLUME, ECHO", "GAMME: GAMME, NOTE", "BOUTON APPUYE: DEBUT",
             "CLR 1X BLOC 2X LES 8", "TRK: CETTE PISTE", "FX: RETOUR", nullptr};
         static const char *const kOverH[] = {"GLOBAL (FX)", "TRK: UNE PISTE",
-            "A-D: COMP LIM GRV AIG", "VALUE: VOLUME", "A-D APPUYE: GROUPE", "TRK OU OK: LA PISTE", "FX TENU+TRK: ON/OFF", "  (TRK TENU: SOLO)", "FX: RETOUR", nullptr};
+            "A-D: COMP SAT GRV AIG", "VALUE: VOLUME", "A-D APPUYE: GROUPE", "TRK OU OK: LA PISTE", "FX TENU+TRK: ON/OFF", "  (TRK TENU: SOLO)", "FX: RETOUR", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX", "STEP OU OK: OUVRIR", "FUNC+OK: COPIER ICI", "CLR X2: EFFACER",
             "REC: EXPORT WAV", "  (STOP POUR FINIR)", "MAISON: RETOUR", nullptr};
         static const char *const kSoundsH[] = {"SONS", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",

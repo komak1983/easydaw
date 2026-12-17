@@ -232,6 +232,7 @@ void Groove::save_to(Song &song, int tempo) const {
     song.echo_time = echo_time_;
     for (int t = 0; t < kTrackCount; t++) song.instruments[t] = instrument_[t], song.kinds[t] = uint8_t(kind_[t] + 1);
     for (int r = 0; r < kRows; r++) song.drum_kits[r] = uint8_t(drum_kit_[r] + 1), song.drum_sounds[r] = uint8_t(drum_sound_[r] + 1);
+    for (int r = 0; r < kRows; r++) song.split_cuts[r] = split_cuts_[r];
     song.mutes = 0;
     for (int t = 0; t < kTrackCount; t++) song.mutes = uint8_t(song.mutes | (muted_[t] ? 1u << t : 0u));
     for (int st = 0; st < kMaxSteps; st++) song.mute_set[st] = mute_set_[st], song.mute_on[st] = mute_on_[st];
@@ -639,6 +640,8 @@ bool Groove::load_from(Song &song, int *tempo) {
     for (int t = 0; t < kTrackCount; t++) set_instrument(t, song.instruments[t]);
     for (int r = 0; r < kRows; r++)                    // a pad's own drum, if chosen
         if (song.drum_kits[r] && song.drum_sounds[r]) set_drum(r, song.drum_kits[r] - 1, song.drum_sounds[r] - 1);
+    for (int r = 0; r < kRows; r++) split_cuts_[r] = song.split_cuts[r];
+    apply_cuts();
     for (int t = 0; t < kTrackCount; t++) muted_[t] = (song.mutes >> t) & 1u;
     for (int st = 0; st < kMaxSteps; st++) { mute_set_[st] = song.mute_set[st]; mute_on_[st] = song.mute_on[st]; }
     for (int t = 0; t < kTrackCount; t++) set_octave(t, song.octaves[t]);
@@ -2055,6 +2058,18 @@ int Groove::sound(int track, int k) const {
 void Groove::set_sound(int track, int k, int v) {
     if (track < 0 || track >= kTrackCount || k < 0 || k >= kSoundSettings) return;
     sound_[track][k] = int8_t(v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
+}
+
+void Groove::apply_cuts() {
+    const uint32_t n = voice_length_[0];
+    uint32_t before = 0;
+    for (int r = 0; r < kRows; r++) {
+        uint32_t at = split_cuts_[r] ? uint32_t(uint64_t(n) * uint32_t(split_cuts_[r] - 1) / 254u) : found_[r];
+        if (r > 0 && at < before + 64) at = before + 64;   // in order, each a little at least
+        if (n > 0 && at >= n) at = n - 1;
+        slices_[0][r] = at;
+        before = at;
+    }
 }
 
 }  // namespace easydaw

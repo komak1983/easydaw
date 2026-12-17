@@ -213,7 +213,8 @@ struct Song {
     uint8_t kinds[kTrackCount];                    // each track's engine + 1 (0: its own, as before)
     uint8_t drum_kits[kRows], drum_sounds[kRows];  // each drum pad's own kit and drum, + 1 (0: as the kit makes it)
     int8_t tones[kToneTracks][kToneSettings];      // SON's second block (drums, TRK 2-4), 0 off as before
-    uint8_t spare[48 - kTrackCount - 2 * kRows - kToneTracks * kToneSettings];   // zeros: room for what comes next
+    uint8_t split_cuts[kRows];                     // SPLIT's cuts moved by hand: where, 1-255 of its length (0: found)
+    uint8_t spare[48 - kTrackCount - 3 * kRows - kToneTracks * kToneSettings];   // zeros: room for what comes next
     int8_t tone_movements[kToneTracks][kToneSettings][kMaxSteps];   // (version 21) SON's 4 below on the song's steps
     // (version 22) Each row, in each bar: how many steps it goes round (1-16) and how many a bar holds (1-16: 12,
     // triplets). 0: an older song, worked out from lengths and steps_per_bar on loading.
@@ -668,8 +669,15 @@ public:
     // starts (kRows, ascending, from find_slices), and its mode. slot: 0 to kVoiceTracks - 1 (voice_slot()).
     float *voice_frames(int slot = 0) { return voice_[slot]; }
     uint32_t voice_length(int slot = 0) const { return voice_length_[slot]; }
-    void set_voice_length(uint32_t frames, int slot = 0) { voice_length_[slot] = frames; }
-    void set_slices(const uint32_t *starts, int slot = 0) { for (int r = 0; r < kRows; r++) slices_[slot][r] = starts[r]; }
+    void set_voice_length(uint32_t frames, int slot = 0) { voice_length_[slot] = frames; if (slot == 0) apply_cuts(); }
+    void set_slices(const uint32_t *starts, int slot = 0) {
+        for (int r = 0; r < kRows; r++) slices_[slot][r] = starts[r];
+        if (slot == 0) { for (int r = 0; r < kRows; r++) found_[r] = starts[r]; apply_cuts(); }
+    }
+    // SPLIT's cuts moved by hand (kept in the song): 0 found by itself, else 1-255 of the recording's length.
+    int split_cut(int row) const { return split_cuts_[row & (kRows - 1)]; }
+    void set_split_cut(int row, int v) { split_cuts_[row & (kRows - 1)] = uint8_t(v < 0 ? 0 : v > 255 ? 255 : v); apply_cuts(); }
+    void apply_cuts();   // SPLIT's slices: those found, or where moved by hand
     uint32_t slice_start(int row, int slot = 0) const { return slices_[slot][row]; }
     // A voice's mode: its track's (the mode kept in songs of before is left aside).
     // The LOOPER's 8 loops, one per lower pad (row), each kVoiceMaxFrames at most, as the voices' recordings.
@@ -994,6 +1002,8 @@ private:
     float *loops_[kRows] = {};
     volatile uint32_t loop_length_[kRows] = {};
     volatile uint32_t slices_[kVoiceTracks][kRows] = {};
+    uint8_t split_cuts_[kRows] = {};
+    uint32_t found_[kRows] = {};                      // SPLIT's slices as found in its recording
     volatile uint8_t voice_mode_[kVoiceTracks] = {};   // as kept in songs (unused now)
     uint32_t dice_ = 22u;                              // HASARD's
     volatile int8_t movement_[kTrackCount][kRows][kParamCount][kMaxSteps] = {};

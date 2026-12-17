@@ -158,6 +158,8 @@ Chaque effet est suivi du réglage qui le règle (VITESSE pour VAGUE ou TREMOLO,
 
 **FORCE** est la force des notes, comme le toucher des pads : 0 = silence, 16 = moitié, 32 = le plus fort, sur toutes les pistes.
 
+**Copier une mesure** (FUNC + OK sur la page vide après la dernière) reprend tout : notes, FORCE et tous les réglages enregistrés sur les pas, pas par ligne.
+
 **Pas par ligne** : une ligne avec moins de pas que la mesure (◀ ▶) tourne toute seule : à 12 pas, elle repart du début tous les 12 pas et se décale du reste d'une mesure à l'autre.
 
 **Octave d'une note** (touches octave) : le carré du pas le montre : une octave plus bas, son haut est coupé ; plus haut, son bas ; deux octaves, coupé davantage. Avec un
@@ -193,13 +195,15 @@ sur **LOOPER**, chaque pad a sa propre boucle.
 
 ### Le crayon (F8) et le détail des effets
 
-**F8** (ou un pad TRK tenu) n'a plus qu'une page, **INSTRU**, car tous les réglages sont sur les groupes A B C D. Sur
-les voix (TRK 5-7), qui n'ont pas d'instrument à choisir, F8 montre la carte de leurs 4 groupes (OK y enregistre un son).
+**F8** (ou un pad TRK tenu) montre **le son de la piste**, pareil partout : une liste où ▲ ▼ avancent un par un et ◀ ▶ sautent d'une famille à l'autre.
+- **Batterie** : TRK 1 (tout le kit) = la liste des kits ; un pad touché = la liste de tous les sons de tous les kits pour ce pad (◀ ▶ : le même son dans le kit d'à côté). On entend chaque son en passant.
+- **SPLIT** (TRK 5) : les 4 réglages du morceau choisi (A VOLUME, B DEBUT, C FIN, D HAUTEUR) et tout l'enregistrement avec ses 8 découpes, le morceau choisi souligné. ▲ ▼ ou un pad choisissent le morceau, **◀ ▶ déplacent sa découpe** (gardée avec le morceau). OK enregistre.
+- **KEY** (TRK 6) : la note choisie, ses 4 réglages et son son. OK enregistre.
+- **LOOPER** (TRK 7) : les 8 boucles, une par ligne, avec leur forme et leur durée. ▲ ▼ choisissent, OK fait écouter, A-D règlent la boucle choisie.
+- **F8 tenu** : tous les sons enregistrés du morceau.
 - **TRK 2-4** : la liste de **tous les instruments** (les 6 basses, les 4 pianos, les 8 nappes et vents). ▲ ▼ passent
   de l'un à l'autre, ◀ ▶ sautent à la famille suivante, **OK** le choisit (on l'entend). Les notes restent ; en changeant
   de famille, les réglages reviennent comme au début.
-- **Batterie** : son propre kit. On touche un pad de batterie, puis ◀ ▶ changent son kit et ▲ ▼ son son : par exemple la
-  grosse caisse de 808 avec la caisse claire de CUISINE. Sans pad choisi (TRK 1), ◀ ▶ changent tout le kit d'un coup.
 
 Les effets d'une piste s'appliquent à toute la piste ; sur la batterie, **tenir un pad** en tournant les boutons d'un
 groupe règle ce son seul.

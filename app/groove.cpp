@@ -49,7 +49,7 @@ Groove::Groove() {
     }
     for (int t = 0; t < kTrackCount; t++)
         for (int k = 0; k < kSoundSettings; k++) sound_[t][k] = int8_t(kSoundStart[t][k]);
-    for (int p = 0; p < kMasterCount; p++) clear_master_movements(p);
+    for (int p = 0; p < kMasterAll; p++) clear_master_movements(p);
     for (auto &slot : tone_moves_)
         for (auto &lane : slot)
             for (volatile int8_t &m : lane) m = int8_t(kNoMovement);
@@ -58,8 +58,6 @@ Groove::Groove() {
             last_stretch_[t][r] = kSteps;
             for (int b = 0; b < kBars; b++) { count_[t][r][b] = kSteps; stretch_[t][r][b] = kSteps; }
         }
-    for (auto &owner : macro_)
-        for (int8_t &m : owner) m = -1;
     reset_playhead();
     steps_.set(enaga::clock::sixteenth, kSteps, 0.5f);
     load_default_beat();
@@ -163,11 +161,24 @@ bool Groove::has_movements(int track, int row) const {
 }
 
 int Groove::value(int track, int row, int p, int step) const {
+    if (p == kLength) return song_length(own_value(track, row, p, step));
+    return own_value(track, row, p, step);
+}
+
+int Groove::own_value(int track, int row, int p, int step) const {
     if (step >= 0 && step < kMaxSteps) {
         const int m = movement(track, row, p, step);
         if (m != kNoMovement) return m;
     }
     return param(track, row, p);
+}
+
+// The song's DUREE on a note's: 16 as written, 0 an eighth of it, 32 twice as long (1 at least).
+__attribute__((noinline)) int Groove::song_length(int v) const {
+    const int all = master_value(kMasterLength);
+    if (all == kMasterLengthStart || v <= 0) return v;
+    const int scaled = all > kMasterLengthStart ? v * all / kMasterLengthStart : v * (2 + 14 * all / kMasterLengthStart) / 16;
+    return scaled < 1 ? 1 : scaled > kParamMax[kLength] ? kParamMax[kLength] : scaled;
 }
 
 void Groove::save_to(Song &song, int tempo) const {
@@ -201,8 +212,14 @@ void Groove::save_to(Song &song, int tempo) const {
     for (int t = 0; t < kTrackCount; t++)
         for (int r = 0; r < kRows; r++)
             for (int b = 0; b < kBars; b++) song.counts[t][r][b] = count_[t][r][b], song.stretches[t][r][b] = stretch_[t][r][b];
-    for (int o = 0; o <= kTrackCount; o++)
-        for (int k = 0; k < 4; k++) song.macros[o][k] = int8_t(macro_[o][k] + 1);
+    for (int p = kMasterCount; p < kMasterAll; p++) {
+        const int k = p - kMasterCount, start = p == kMasterLength ? kMasterLengthStart : 0;
+        song.more_master[k] = int8_t(master_[p] - start);
+        for (int st = 0; st < kMaxSteps; st++) {
+            const int m = master_movement_[p][st];
+            song.more_master_movements[k][st] = int8_t(m == kNoMovement ? 0 : m + 1);
+        }
+    }
     for (int p = 0; p < kMasterCount; p++) {
         song.master[p] = master_[p];
         for (int st = 0; st < kMaxSteps; st++) song.master_movements[p][st] = master_movement_[p][st];
@@ -590,8 +607,14 @@ bool Groove::load_from(Song &song, int *tempo) {
                 tone_moves_[t][k][st] = int8_t(m == kNoMovement ? kNoMovement : m < 0 ? 0 : m > kSoundMax ? kSoundMax : m);
             }
         }
-    for (int o = 0; o <= kTrackCount; o++)
-        for (int k = 0; k < 4; k++) macro_[o][k] = int8_t(song.macros[o][k] - 1);
+    for (int p = kMasterCount; p < kMasterAll; p++) {
+        const int k = p - kMasterCount, start = p == kMasterLength ? kMasterLengthStart : 0;
+        set_master(p, song.more_master[k] + start);
+        for (int st = 0; st < kMaxSteps; st++) {
+            const int m = song.more_master_movements[k][st];
+            master_movement_[p][st] = m == 0 ? int8_t(kNoMovement) : clamp_master(p, m - 1);
+        }
+    }
     for (int p = 0; p < kMasterCount; p++) {
         set_master(p, song.master[p]);
         for (int st = 0; st < kMaxSteps; st++) {
@@ -735,7 +758,8 @@ void Groove::start_roll(int row, int step, float velocity) {
 }
 
 void Groove::start_arp(int track, const bool *rows, int step, float velocity) {
-    const int arp = tenth(track, 0, kFx2, step);
+    const int own = tenth(track, 0, kFx2, step), all = master_tenth(kMasterArp);
+    const int arp = own > all ? own : all;      // the song's ARPEGE: every pad and piano too
     bool play[kRows];
     int count = 0, only = 0;
     for (int r = 0; r < kRows; r++) {
@@ -1375,7 +1399,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             if (asked == heard_[t][r]) continue;
             heard_[t][r] = asked;
             const float velocity = pad_level(request_velocity_[t][r]);
-            if ((kind(t) == kPad || kind(t) == kPiano) && value(t, 0, kFx2, -1) > 0) {   // ARPEGE on a pad too
+            if ((kind(t) == kPad || kind(t) == kPiano) && (value(t, 0, kFx2, -1) > 0 || master_value(kMasterArp) > 0)) {   // ARPEGE on a pad too
                 bool rows[kRows] = {};
                 rows[r] = true;
                 start_arp(t, rows, -1, velocity);
@@ -1723,6 +1747,15 @@ static bool upgrade18(const SongV18 &old, Song &song) {
 }
 
 // Version 21: as now, but no counts nor stretches per bar (fitted on loading), no macros.
+// Version 22: as now, but no ARPEGE nor DUREE for the whole song (the shortcuts there, unused, dropped).
+bool upgrade(const SongV22 &old, Song &song) {
+    if (old.magic != kSongMagic || old.version != 22) return false;
+    blank(song);
+    __builtin_memcpy(&song, &old, __builtin_offsetof(Song, more_master));
+    song.version = kSongVersion;
+    return true;
+}
+
 bool upgrade(const SongV21 &old, Song &song) {
     if (old.magic != kSongMagic || old.version != 21) return false;
     blank(song);

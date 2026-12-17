@@ -153,9 +153,15 @@ chaque piste, les groupes sont rangés **par thème, toujours au même endroit**
 Chaque effet est suivi du réglage qui le règle (VITESSE pour VAGUE ou TREMOLO, SENS pour ARPEGE). Avec un
 groupe ouvert, **CLR** efface ses automations, **CLR tenu** le remet comme au début. Tout s'enregistre par pas avec REC.
 
-Sur la maison (TOUT LE MORCEAU), A B C D règlent TEMPO, FILTRE, TRITURE, VOLUME et les groupes sont ceux du morceau :
-**A** FILTRE, TRITURE, BEGAIE, DUB ; **B** COMPRESS, LIMITEUR, GRAVE, AIGU ; **C** TEMPO, SWING, VOLUME, ECHO ; **D** GAMME,
-NOTE (ce tri va changer).
+Sur la maison (TOUT LE MORCEAU, aussi **F7**), c'est pareil pour le morceau : en direct, les réglages du master,
+**A COMPRESS, B LIMITEUR, C GRAVE, D AIGU** (VALUE : le volume général). Les groupes, par les mêmes thèmes :
+
+| Groupe | Maison |
+|---|---|
+| **A COULEUR** | FILTRE, GAMME, NOTE |
+| **B ESPACE** | ECHO (son temps), DUB, BEGAIE, **ARPEGE** (toutes les notes de piano et de nappe jouées en arpège montant, une note seule devient un petit accord) |
+| **C NOTE** | TEMPO, **DUREE** (toutes les notes : 16 comme écrites, 0 très courtes, 32 deux fois plus longues), SWING |
+| **D SALE** | TRITURE |
 
 ### Jouer une note puis toucher un pas
 
@@ -260,42 +266,11 @@ musique gardée par une version plus ancienne d'EasyDAW est relue.
 Chaque morceau a sa musique **et ses propres sons enregistrés** (batterie et voix). Tant qu'un morceau est complètement vide, PLAY fait entendre un **tic très léger** à chaque temps, pour jouer en rythme ; il s'arrête dès la première note. Le morceau 1 est celui des
 versions d'avant : rien n'est perdu. En rallumant, on retrouve le dernier morceau choisi.
 
-### Les réglages (F7)
+### F7 (FX)
 
-**F7** (FX), **appui court**, ouvre les réglages de tout le morceau : l'en-tête dit **GLOBAL**. Trois pages, EFFETS d'abord ; **les deux boutons sous l'écran** (ou **◀ ▶**) passent de l'une à l'autre, F7 revient à l'écran de base. **Toucher un pad TRK** passe aux réglages de cette piste (son nom en haut) ; **retoucher le même pad TRK** revient à GLOBAL. On va ainsi du morceau à une piste et retour sans repasser par F7 ou F8 ; la touche allumée dit où on est. **F7 tenu** montre ON / OFF, seulement tant qu'on le tient (le lâcher revient où on était). Le son ne sature jamais : un limiteur garde la sortie juste sous le maximum, même avec BEGAIE, TRITURE, DUB à fond et toutes les pistes, et BEGAIE entre, sort et change de taille en fondu, sans clic. Les boutons **A B C D** règlent
-les 4 lignes de la page (sur EFFETS : **▲** les 4 créatifs, **▼** les 4 de mastering) ; **appuyer** sur un bouton
-remet sa ligne comme au début ; **CLR** une fois : les mouvements du bloc, deux fois : des 8, tenu : les 8 à zéro.
-
-| Page | A | B | C | D |
-|---|---|---|---|---|
-| **MORCEAU** | TEMPO | SWING | VOLUME (0 : muet) | ECHO : son temps, en doubles croches (3 au début) |
-| **EFFETS ▲** (créatifs, sur toute la musique) | FILTRE : à gauche tout sourd, à droite tout fin | TRITURE : son écrasé, sale | BEGAIE : un petit bout répété (plus c'est fort, plus c'est court) | DUB : toute la musique dans l'écho, qui se répète longtemps |
-| **EFFETS ▼** (mastering) | COMPRESS : rapproche les forts et les doux, tout plus dense et plus fort | LIMITEUR : pousse le tout plus fort (jusqu'à +12 dB) sans jamais saturer | GRAVE (−12 à +12 dB) | AIGU (−12 à +12 dB) |
-| **GAMME** | GAMME : PENTA MI (au début), PENTA MA, MAJEUR, MINEUR, BLUES, DORIEN, JAPON | NOTE : la tonalité, de DO à SI | | |
-
-La **GAMME** vaut pour la basse, la nappe, le piano et KEY (pas LOOPER : chaque pad y a sa propre boucle) : les 8 pads jouent les 8 notes de la
-gamme choisie, à partir de la NOTE choisie. Les notes déjà écrites suivent : elles gardent leur place dans la gamme.
-L'écran montre le nom de chaque note.
-
-Les **EFFETS et la GAMME s'enregistrent par pas** comme le reste (changer de NOTE en cours de mesure, c'est changer
-d'accord) : REC pendant la lecture, puis tourner. Un petit carré à droite
-d'une ligne montre qu'elle a des mouvements ; tourner sans REC les efface.
-
-Les réglages du son de chaque piste, sur la page **SON** de F8 (le crayon ; ▲ les 4 du haut, ▼ les 4 du bas ; de 0 à 32, 16 : comme au début). Les 4 du bas,
-sur la batterie et TRK 2-4, sont les mêmes partout et à 0 au début : **COMPRESSE** (plus de punch), **DISTO** (saturé),
-**ECRASE** (un vieux jouet), **RADIO** (les graves coupés). Ils s'enregistrent sur les pas comme le volume : REC pendant la lecture,
-ou un STEP tenu + le bouton ; une petite courbe le montre, CLR (sur ce bloc) efface leurs automations. L'instrument se choisit sur la page INSTRU. Ceux qui ne
-font que façonner un effet de la piste sont en gris tant que cet effet est à 0 :
-
-| Piste | A | B | C | D |
-|---|---|---|---|---|
-| Batterie | TON (tout le kit) | LONGUEUR | ABIME (avec CRUNCH : un peu de grain à 0, un vieux jouet cassé à 10) | MONTEE (avec ROULE : les coups s'éteignent à 0, restent pareils à 5, montent à 10) |
-| Basse | TON | GLISSE (le glissé entre notes) | CLAQUE (combien le filtre s'ouvre à chaque note : 0 rond, 10 « wouap ») | BALAYE (la longueur de ce coup de filtre) |
-| Nappe | ATTAQUE | RELACHE | VITESSE (de la VAGUE) | SENS (de l'ARPEGE : sous 5, vers le bas) |
-| Piano | BRILLANT | RELACHE | VITESSE (du TREMOLO) | SENS (de l'ARPEGE) |
-| SPLIT | ATTAQUE | DOUCEUR | VOIX (le ton du ROBOT) | HASARD (de temps en temps un autre morceau, au hasard) |
-| KEY | DEBUT (où la note commence dans le son) | BOUCLE (0 : non ; sinon, tant que la note tient, elle balaie la fin du son, en douceur) | TAILLE (des grains) | HAUTEUR (combien le NUAGE fausse) |
-| LOOPER | la page SON montre **la boucle choisie** (le dernier pad touché) : A VOLUME, B DEBUT, C FIN, D ENVERS, et son dessin | | | |
+**F7 tapé** ouvre la maison (TOUT LE MORCEAU), où sont maintenant tous les réglages du morceau (voir « Les boutons A B C D
+et leurs groupes ») ; F7 encore revient à la piste. **F7 tenu + pad TRK** : on / off de la piste (TRK tenu : solo). Le son
+ne sature jamais : un limiteur garde la sortie juste sous le maximum.
 
 ### Les sons du morceau (F4 tenu, la maison)
 
@@ -389,7 +364,7 @@ tar -xf enaga-toolchain-v0.6.0-linux-x86_64.tar.xz -C enaga-sdk-v0.6.0/tools
 
 # Dans ce dépôt
 python3 -B enaga-sdk-v0.6.0/tools/host_test.py app     # les tests du son, sur le PC
-python3 -B enaga-sdk-v0.6.0/tools/build_app.py app     # écrit app/build/APP.ENA
+python3 -B enaga-sdk-v0.6.0/tools/build_app.py app --name EasyDAW   # écrit app/build/APP.ENA
 ```
 
 - `app/` : l'app.

@@ -262,6 +262,17 @@ int main() {
             level[k] = rms(slice(out, 4000, 5900));    // after a quarter step (1,500 frames), before the next step
         }
         t.below("a short note is over before a long one", level[0], 0.3 * level[1]);
+        {   // the song's DUREE: the long note made short, as the short one
+            Groove groove;
+            groove.init();
+            for (int tr = 0; tr < kTrackCount; tr++) groove.clear_track(tr);
+            groove.set_step(kBass, 0, 0, true);
+            groove.set_param(kBass, 0, kLength, 8);
+            groove.set_master(kMasterLength, 0);
+            run_clock(120.0f, 0);
+            const Buffer out = channel(run(groove, 0.5), 0);
+            t.below("the song's DUREE at 0 shortens every note", rms(slice(out, 4000, 5900)), 0.3 * level[1]);
+        }
         Groove g;
         g.set_param(kBass, 5, kLength, 50);
         t.check("the length stays in range, for the whole bass", g.param(kBass, 0, kLength) == kParamMax[kLength]);
@@ -790,16 +801,19 @@ int main() {
         t.check("each note its own", g.count(kBass, 3, 0) == 7 && g.count(kBass, 6, 0) == 16);
         g.set_stretch(kBass, 3, 0, 4);
         t.check("stretched: its count at most as much", g.stretch(kBass, 3, 0) == 4 && g.count(kBass, 3, 0) == 4);
-        g.set_macro(kBass, 2, 13);
-        g.set_macro(kTrackCount, 0, 9);
+        g.set_master(kMasterArp, 20);
+        g.set_master(kMasterLength, 8);
+        g.record_master_movement(kMasterLength, 3, 30);
         {
             static Song kept;
             g.save_to(kept, 120);
             Groove k;
             k.init();
-            t.check("counts, stretches and shortcuts kept in the song",
+            t.check("a fresh song: the song's DUREE as written", k.master(kMasterLength) == kMasterLengthStart && k.master(kMasterArp) == 0);
+            t.check("counts, stretches, the song's ARPEGE and DUREE kept in the song",
                     k.load_from(kept, nullptr) && k.count(kDrums, kTomLow, 1) == 5 && k.stretch(kBass, 3, 0) == 4 &&
-                        k.macro(kBass, 2) == 13 && k.macro(kTrackCount, 0) == 9 && k.macro(kBass, 0) < 0);
+                        k.master(kMasterArp) == 20 && k.master(kMasterLength) == 8 &&
+                        k.master_movement(kMasterLength, 3) == 30 && k.master_movement(kMasterLength, 4) == kNoMovement);
         }
         g.reset_track(kBass);
         t.check("all cleared: 16 again", g.count(kBass, 3, 0) == 16 && g.stretch(kBass, 3, 0) == 16);

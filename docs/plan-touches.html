@@ -78,7 +78,7 @@ const rows = [
   ["F4 (maison)", [["TOUT LE MORCEAU : les 7 pistes, instruments","d"]], [["SONS : les sons enregistrés","d"]], [["libre","f"]]],
   ["F5 PLAY", [["lecture (le LOOPER repart avec, sur le premier temps) ; allumé pendant la lecture, il bat les temps, plus fort (jaune) sur le 1er de la mesure","d"]], [["libre","f"]], [["libre","f"]]],
   ["F6 STOP", [["arrêt, boucles du LOOPER comprises (et fin de l'export WAV)","d"]], [["libre","f"]], [["libre","f"]]],
-  ["F7 (FX)", [["réglages du MORCEAU : EFFETS (4 créatifs + 4 mastering), MORCEAU, GAMME","d"]], [["tenu : ON / OFF tant qu'on tient ; + TRK : on / off (en REC : enregistré), TRK tenu : solo","d"]], [["libre","f"]]],
+  ["F7 (FX)", [["la maison (TOUT LE MORCEAU) : tous les réglages du morceau sur A-D","d"]], [["tenu : ON / OFF tant qu'on tient ; + TRK : on / off (en REC : enregistré), TRK tenu : solo","d"]], [["libre","f"]]],
   ["F8 (crayon)", [["INSTRU (TRK 1-4) ; voix : carte des groupes A-D","d"]], [["libre","f"]], [["libre","f"]]],
   ["2 touches sous l'écran", [["mesure 1 à 4 ; dans un menu : page","d"]], [["libre","f"]], [["libre","f"]]],
   ["Flèches ◀ ▶", [["base : pas de la ligne choisie dans la mesure (1-16)","d"],["maison : instrument","d"],["F7 : page ; crayon INSTRU : famille","d"]], [], [["étirer la ligne (16 à 1 pas par mesure, 12 = triolets)","d"]]],
@@ -95,12 +95,8 @@ const rows = [
 const knobs = [
   ["Écran de base", ["VOLUME","PAN","GRAVE","AIGU"], "HAUTEUR, ECHO, DUREE, FILTRE", "d"],
   ["A-D appuyé : groupe, ouvert jusqu'à une autre touche (piste, par thème)", ["A COULEUR : FILTRE RADIO, le timbre","B ESPACE : ECHO REVERB, ce qui bouge ou se répète","C NOTE : HAUTEUR DUREE, rythme, force","D SALE : DISTO ECRASE, ce qui salit"], "", "d"],
-  ["A-D appuyé : groupe (maison, tri à venir)", ["A : FILTRE TRITURE BEGAIE DUB","B : COMPRESS LIMITEUR GRAVE AIGU","C : TEMPO SWING VOLUME ECHO","D : GAMME NOTE + 2 libres"], "", "d"],
+  ["Maison (F4 / F7) : direct COMPRESS LIMITEUR GRAVE AIGU, VALUE volume ; groupes", ["A COULEUR : FILTRE GAMME NOTE","B ESPACE : ECHO DUB BEGAIE ARPEGE","C NOTE : TEMPO DUREE SWING","D SALE : TRITURE"], "", "d"],
   ["F8 page INSTRU (batterie, TRK 2-4)", ["TRK 2-4 : tous les instruments (OK)","batterie : kit et son de chaque pad","",""], "▲ ▼ un par un, ◀ ▶ famille", "d"],
-  ["F7 EFFETS ▲ (créatifs)", ["FILTRE","TRITURE","BEGAIE","DUB"], "", "d"],
-  ["F7 EFFETS ▼ (mastering)", ["COMPRESS","LIMITEUR","GRAVE","AIGU"], "", "d"],
-  ["F7 MORCEAU", ["TEMPO","SWING","VOLUME","ECHO (temps)"], "libre", "d"],
-  ["F7 GAMME", ["GAMME","NOTE","",""], "libre", "d"],
 ];
 const free = ["FUNC + PLAY","STOP long","FUNC + STOP","PLAY long","FUNC + F3","FUNC + F4","FUNC + F7","F8 long","FUNC + F8","FUNC + ▲ ▼","FUNC + STEP","VALUE appuyé","OK long","FUNC + octave","Touches sous l'écran : appui long","Pads TRK 6-7 vides (pas de 8e piste)"];
 const todo = ["Notes fantômes façon STRATA (option)"];

@@ -352,8 +352,9 @@ public:
             Song &song = now_song_;
             // (version 16 read into saved_, free here: a Song is a little bigger; kept again as now, after)
             static_assert(sizeof(SongV18) <= sizeof(Song) && sizeof(SongV17) <= sizeof(Song), "older songs read into saved_");
-            static_assert(sizeof(SongV19) <= sizeof(Song) && sizeof(SongV21) <= sizeof(Song), "older songs read into saved_");
-            if ((load_bytes(kSongFile, &saved_, sizeof(SongV21)) && upgrade(reinterpret_cast<const SongV21 &>(saved_), song)) ||
+            static_assert(sizeof(SongV19) <= sizeof(Song) && sizeof(SongV22) <= sizeof(Song), "older songs read into saved_");
+            if ((load_bytes(kSongFile, &saved_, sizeof(SongV22)) && upgrade(reinterpret_cast<const SongV22 &>(saved_), song)) ||
+                (load_bytes(kSongFile, &saved_, sizeof(SongV21)) && upgrade(reinterpret_cast<const SongV21 &>(saved_), song)) ||
                 (load_bytes(kSongFile, &saved_, sizeof(SongV20)) && upgrade(reinterpret_cast<const SongV20 &>(saved_), song)) ||
                 (load_bytes(kSongFile, &saved_, sizeof(SongV19)) && upgrade(reinterpret_cast<const SongV19 &>(saved_), song)) ||
                 (load_bytes(kSongFile, &saved_, sizeof(SongV18)) && upgrade(reinterpret_cast<const SongV18 &>(saved_), song)) ||
@@ -470,11 +471,18 @@ public:
         // The global effects, scale and key: recorded while REC plays (held on, as the knobs on a track); else the
         // setting, its movements gone.
         const int p = master_of(k);
-        if (p < 0) return;
+        if (p >= 0) master_turn(p, delta);
+    }
+    int master_now(int p) const {
+        const int head = groove_.master_playhead();
+        const int m = head >= 0 ? groove_.master_movement(p, head) : kNoMovement;
+        return m != kNoMovement ? m : groove_.master(p);
+    }
+    void master_turn(int p, int delta) {
         if (kMasterMax[p] - kMasterMin[p] > 20) delta *= fast_;   // wide ranges: faster when turned fast
         const int step = groove_.master_playhead();
         if (recording_ && enaga::clock::running() && step >= 0) {
-            const int v = setting_value(k) + delta;
+            const int v = master_now(p) + delta;
             groove_.record_master_movement(p, step, v);
             const Touch &was = master_touch_[p];
             master_touch_[p] = {true, -1, 0, groove_.master_movement(p, step), step, kSteps, was.active ? was.first_step : step, false};
@@ -766,7 +774,35 @@ public:
     // screen): 0-3 the creative effects, 4-7 the mastering, 8-11 TEMPO, SWING, VOLUME, ECHO, 12-13 GAMME, NOTE, 14-15
     // free. The knobs turn VOLUME, PAN, GRAVE, AIGU (the house: kSongDirect); A-D pushed shows a group of 4 that the
     // knobs turn until another key: on a track, by theme (see bank_target).
-    static constexpr int kSongDirect[4] = {8, 0, 1, 10};
+    // The house: 0-11 the song's settings (Master: FILTRE ... AIGU, ARPEGE, DUREE), 12 TEMPO, 13 SWING, 14 ECHO's
+    // time. Its knobs: the master's COMPRESS, LIMITEUR, GRAVE, AIGU (VALUE: the volume); its groups by theme too.
+    static constexpr int kSongDirect[4] = {kMasterComp, kMasterLimit, kMasterLow, kMasterHigh};
+    static constexpr int8_t kSongGroups[4][4] = {{kMasterFilter, kMasterScale, kMasterKey, -1},     // COULEUR
+                                                 {14, kMasterDub, kMasterStutter, kMasterArp},       // ESPACE
+                                                 {12, kMasterLength, 13, -1},                        // NOTE
+                                                 {kMasterCrush, -1, -1, -1}};                        // SALE
+    static constexpr const char *kSongNames[15] = {"FILTRE", "TRITURE", "BEGAIE", "DUB", "GAMME", "NOTE", "COMPRESS",
+                                                   "LIMITEUR", "GRAVE", "AIGU", "ARPEGE", "DUREE", "TEMPO", "SWING", "ECHO"};
+    int song_value(int t) const {
+        return t < kMasterAll ? master_now(t) : t == 12 ? tempo_ : t == 13 ? groove_.swing() : groove_.echo_time();
+    }
+    void song_turn(int t, int delta) {
+        if (t < kMasterAll) master_turn(t, delta);
+        else if (t == 12) set_tempo(tempo_ + delta);
+        else if (t == 13) groove_.set_swing(groove_.swing() + delta);
+        else groove_.set_echo_time(groove_.echo_time() + delta);
+        show_value(kSongNames[t], song_value(t), t == kMasterFilter || t == kMasterLow || t == kMasterHigh);
+    }
+    void song_clear(int t, bool reset) {
+        if (t < kMasterAll) {
+            groove_.clear_master_movements(t);
+            if (reset) groove_.set_master(t, t == kMasterLength ? kMasterLengthStart : 0);
+        } else if (reset) {
+            if (t == 12) set_tempo(kTempoStart);
+            else if (t == 13) groove_.set_swing(kSwingMin);
+            else groove_.set_echo_time(kEchoTimeStart);
+        }
+    }
     bool song_owner() const { return mode_ == kOverview; }
     bool has_tones() const { return tone_slot(track_) >= 0; }
     bool macros_here() const { return mode_ == kPlaying || mode_ == kOverview || mode_ == kChoosePad; }
@@ -774,7 +810,7 @@ public:
     int macro_target(int k) const { return song_owner() ? kSongDirect[k] : 16 + k; }
     // The group's 4 (-1: none there).
     int bank_target(int bank, int k) const {
-        if (song_owner()) return bank * 4 + k;
+        if (song_owner()) return kSongGroups[bank][k];
         // By theme, the same place on every track: A COULEUR (FILTRE, RADIO, the timbre), B ESPACE (ECHO, REVERB,
         // what moves or repeats), C NOTE (HAUTEUR, DUREE, rhythm, FORCE), D SALE (DISTO, ECRASE, what dirties).
         // 0-7 effects (HAUTEUR ECHO DUREE FILTRE FORCE REVERB fx1 fx2), 8-11 SON, 12-15 COMPRESSE DISTO ECRASE RADIO.
@@ -789,41 +825,22 @@ public:
         const int t = kGroups[groove_.kind(track_)][bank][k];
         return t >= 12 && !has_tones() ? -1 : t;
     }
-    // The song's: the F7 page and line it is on (the page and block set, as F7 would have them), or -1.
-    int song_line(int t) {
-        if (t < 8) { settings_page_ = kEffectsPage; settings_block_ = t / 4; return t % 4; }
-        if (t < 12) { settings_page_ = kSongPage; return t - 8; }
-        if (t < 14) { settings_page_ = kScalePage; return t - 12; }
-        return -1;
-    }
     const char *target_name(int t) {
         if (t < 0) return "-";
-        if (song_owner()) {
-            if (t >= 14) return "LIBRE";
-            const int page = settings_page_, block = settings_block_, k = song_line(t);
-            const char *name = setting_name(settings_page_, k, settings_block_);
-            settings_page_ = page, settings_block_ = block;
-            return name;
-        }
+        if (song_owner()) return kSongNames[t];
         if (t < 8) return effect_name(track_, t % 4, t >= 4);
         if (t < 12) return sound_name(track_, t - 8);
         if (t < 16) return has_tones() ? kToneNames[t - 12] : "-";
         return kMixNames[t - 16];
     }
     bool target_signed(int t) const {
-        if (song_owner()) return t == 0;                          // FILTRE: -16 to 16
+        if (song_owner()) return t == kMasterFilter || t == kMasterLow || t == kMasterHigh;
         if (t < 8) return effect_param(t % 4, t >= 4) == kPitch;
         return t > 16;
     }
     int target_value(int t) {
         if (t < 0) return 0;
-        if (song_owner()) {
-            if (t >= 14) return 0;
-            const int page = settings_page_, block = settings_block_, k = song_line(t);
-            const int v = setting_value(k);
-            settings_page_ = page, settings_block_ = block;
-            return v;
-        }
+        if (song_owner()) return song_value(t);
         if (t < 8) return value_now(selected_[track_], effect_param(t % 4, t >= 4));
         if (t < 12) return groove_.sound(track_, t - 8);
         if (t < 16) return groove_.tone_now(track_, t - 12);
@@ -831,15 +848,7 @@ public:
     }
     void target_turn(int t, int delta) {
         if (t < 0) return;
-        if (song_owner()) {
-            if (t >= 14) { show_text("LIBRE"); return; }
-            const int page = settings_page_, block = settings_block_, k = song_line(t);
-            setting_turn(k, delta);
-            const int v = setting_value(k);
-            show_value(setting_name(settings_page_, k, settings_block_), v, t == 0);
-            settings_page_ = page, settings_block_ = block;
-            return;
-        }
+        if (song_owner()) { song_turn(t, delta); return; }
         if (t < 8) {
             const int p = effect_param(t % 4, t >= 4);
             turn(p, p == kFilter ? delta * 4 : delta, effect_name(track_, t % 4, t >= 4), p == kPitch);
@@ -855,14 +864,7 @@ public:
     // CLR on a group shown: once or twice, its 4's automations; held, the 4 as made.
     void target_clear(int t, bool reset) {
         if (t < 0) return;
-        if (song_owner()) {
-            if (t >= 14) return;
-            const int page = settings_page_, block = settings_block_, k = song_line(t);
-            if (reset) reset_setting(k);
-            else if (master_of(k) >= 0) groove_.clear_master_movements(master_of(k));
-            settings_page_ = page, settings_block_ = block;
-            return;
-        }
+        if (song_owner()) { song_clear(t, reset); return; }
         if (t < 8) {
             const int p = effect_param(t % 4, t >= 4);
             if (reset) reset_param(p); else clear_moves(p);
@@ -894,6 +896,7 @@ public:
             canvas.rect(0, y - 1, 9, 9, 15);
             canvas.text(2, y, kKnob[k], 0);
             named(canvas, 11, y, target_name(t), 15);
+            if (t < 0) continue;
             char n[16];
             label(n, "", target_value(t), target_signed(t));
             canvas.text(128 - 6 * text_length(n), y, n, 15);
@@ -1724,8 +1727,9 @@ public:
             fx_held_ = false;
             if (shown_[0] == 'T' && shown_[1] == 'I') show_until_ = 0;   // the hint goes
             if (fx_muted_ || now_ - fx_since_ >= kLongMs) return;          // held: back as it was
-            if (mode_ == kSettings) mode_ = kPlaying;
-            else { leave_sampling(); mode_ = kSettings; }
+            // Tapped: the whole song (the house), whose knobs and groups hold every song setting now; again: back.
+            if (mode_ == kOverview) mode_ = kPlaying;
+            else { leave_sampling(); mode_ = kOverview; }
             return;
         }
         if (key == ENAGA_KEY_CLR && !func_ && (clr_down_ || (down && (mode_ == kPlaying || mode_ == kTrack || mode_ == kSettings || (mode_ == kOverview && bank_shown()))))) {
@@ -1857,6 +1861,9 @@ public:
             if (func_) {
                 groove_.set_swing(groove_.swing() + delta);
                 show_value("SWING", groove_.swing(), false);
+            } else if (mode_ == kOverview) {           // the house: the song's volume
+                groove_.set_volume(groove_.volume() + delta * fast_);
+                show_value("VOLUME", groove_.volume(), false);
             } else {
                 mix_turn(kMixVolume, delta);
             }
@@ -2231,7 +2238,7 @@ private:
             if (step == t.first_step) { t.active = false; continue; }
             groove_.record_mute(tr, step, t.value != 0);
         }
-        for (int p = 0; p < kMasterCount; p++) {         // the global effects, on the song's steps
+        for (int p = 0; p < kMasterAll; p++) {           // the global effects, on the song's steps
             Touch &t = master_touch_[p];
             if (!t.active) continue;
             const int step = groove_.master_playhead();
@@ -2408,6 +2415,10 @@ private:
                 }
             }
         }
+        if (now_ < show_until_) {                     // a knob turned: its value, over the last track a moment
+            canvas.rect(0, 114, 128, 14, 0);
+            canvas.text(2, 117, shown_, 15);
+        }
     }
 
     // FX held + a TRK pad: tapped, its track off or on again; held, SOLO (again: no more). Nowhere else.
@@ -2470,7 +2481,7 @@ private:
             "EFFETS BAS: MASTERING", "MORCEAU: TEMPO, SWING", "  VOLUME, ECHO", "GAMME: GAMME, NOTE", "BOUTON APPUYE: DEBUT",
             "CLR 1X BLOC 2X LES 8", "TRK: CETTE PISTE", "FX: RETOUR", nullptr};
         static const char *const kOverH[] = {"TOUT LE MORCEAU", "HAUT/BAS: PISTE", "< >: INSTRUMENT",
-            "A-D: TEMPO FILT TRIT", "A-D APPUYE: GROUPE", "TRK OU OK: LA PISTE", "FX TENU+TRK: ON/OFF", "  (TRK TENU: SOLO)", "MAISON: RETOUR", nullptr};
+            "A-D: COMP LIM GRV AIG", "VALUE: VOLUME", "A-D APPUYE: GROUPE", "TRK OU OK: LA PISTE", "FX TENU+TRK: ON/OFF", "  (TRK TENU: SOLO)", "FX OU MAISON: RETOUR", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX", "STEP OU OK: OUVRIR", "FUNC+OK: COPIER ICI", "CLR X2: EFFACER",
             "REC: EXPORT WAV", "  (STOP POUR FINIR)", "MENU LONG: RETOUR", nullptr};
         static const char *const kSoundsH[] = {"SONS", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",
@@ -3250,7 +3261,7 @@ private:
     char shown_[22] = {};
     int last_turned_[kTrackCount][kRows][kParamCount] = {};   // each setting's last value, for the next movement
     Touch touch_[kParamCount] = {};                           // per setting: a knob being recorded
-    Touch master_touch_[kMasterCount] = {};                   // per global effect
+    Touch master_touch_[kMasterAll] = {};                   // per global effect
     Touch mix_touch_[kMixCount] = {};
     Touch mute_touch_[kTrackCount] = {};                      // a track's ON / OFF being recorded                         // a track's volume, pan, GRAVE, AIGU
     int settings_page_ = kEffectsPage;

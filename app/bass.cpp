@@ -67,7 +67,13 @@ void BassVoice::note_on(float hz, float velocity) {
         touch_ = 0.0f;
         damp_ = exp(-1.2f / (1.8f * (hz > 20.0f ? hz : 20.0f)));   // each pass: rings about 2 s, low or high
     }
-    if (amp_ < 0.05f) phase_ = sub_phase_ = 0.0f;   // from silence: start clean; else keep going, with no click
+    // A new note (not legato) starts from silence, cleanly; what was sounding is carried on as an offset that fades
+    // in about 3 ms, so the wave never jumps (no click).
+    offset_ = last_;
+    amp_ = 0.0f;
+    phase_ = sub_phase_ = 0.0f;
+    ic1_ = ic2_ = 0.0f;
+    tone1_ = tone2_ = 0.0f;
 }
 
 void BassVoice::set_cutoff(float amount) {
@@ -121,7 +127,7 @@ void BassVoice::render_add(float *out, uint32_t frames) {
         case kHold: amp_ = sustain + (amp_ - sustain) * decay_keep; break;
         case kRelease:
             amp_ *= release_keep;
-            if (amp_ < 1e-4f) { amp_ = 0.0f; stage_ = kIdle; }
+            if (amp_ < 1e-4f) { amp_ = 0.0f; stage_ = kIdle; last_ = offset_ = 0.0f; }
             break;
         case kIdle: break;
         }
@@ -132,7 +138,10 @@ void BassVoice::render_add(float *out, uint32_t frames) {
             const float gate = stage_ == kRelease ? amp_ : 1.0f;
             if (stage_ == kHold) amp_ = 1.0f;
             touch_ += (1.0f - touch_) * 0.004f;        // a soft start (the finger's flesh), about 5 ms
-            out[i] += y * gate * touch_ * 1.5f * (0.5f + 0.5f * velocity_);
+            const float sample = y * gate * touch_ * 1.5f * (0.5f + 0.5f * velocity_) + offset_;
+            offset_ *= 0.993f;
+            last_ = sample;
+            out[i] += sample;
             continue;
         }
         float dt_now = dt_;
@@ -169,7 +178,10 @@ void BassVoice::render_add(float *out, uint32_t frames) {
 
         float y = drive_ > 0.0f ? soft_clip(v2 * drive) * makeup : v2;
         if (model_ == 5) y = soft_clip(y * 1.8f) * 0.7f;   // the buzz of the lips
-        out[i] += y * amp_ * (0.5f + 0.5f * velocity_);
+        const float sample = y * amp_ * (0.5f + 0.5f * velocity_) + offset_;
+        offset_ *= 0.993f;
+        last_ = sample;
+        out[i] += sample;
     }
 }
 

@@ -304,6 +304,7 @@ public:
         const int last = load_last_slot();
         if (last < 0) save_last_slot(0);               // the first time: the starting beat, then never again
         open_slot(last < 0 ? 0 : last, last < 0);
+        mode_ = kOverview;                             // the song: all its tracks first
         steps_.set(enaga::clock::sixteenth, kCountAll, 0.5f);
         return true;
     }
@@ -1150,7 +1151,7 @@ public:
         show_value("EFFACE", which + 1, false);
     }
     void choose_slot(int to) {
-        mode_ = kPlaying;
+        mode_ = kOverview;                     // a song opened: all its tracks first (TRK, OK: into one)
         if (to != slot()) {
             enaga::clock::stop();
             keep_song();
@@ -1187,6 +1188,7 @@ public:
                     else open_track(kTrackOrder[i]);
                 } else if (mode_ == kPlaying || mode_ == kOverview) {
                     track_ = kTrackOrder[i];
+                    if (mode_ == kOverview) mode_ = kPlaying;   // from the whole song: into that track
                 } else if (mode_ == kSettings) {       // GLOBAL: a track, its own settings
                     open_track(kTrackOrder[i]);
                     track_page_ = 0;
@@ -2147,7 +2149,7 @@ private:
             "EFFETS BAS: MASTERING", "MORCEAU: TEMPO, SWING", "  VOLUME, ECHO", "GAMME: GAMME, NOTE", "BOUTON APPUYE: DEBUT",
             "CLR 1X BLOC 2X LES 8", "TRK: CETTE PISTE", "FX: RETOUR", nullptr};
         static const char *const kOverH[] = {"TOUT LE MORCEAU", "HAUT/BAS: PISTE", "GAUCHE/DROITE:", "  INSTRUMENT",
-            "A-D: LE MIX", "FX TENU+TRK: ON/OFF", "  (TRK TENU: SOLO)", "OK OU MAISON: RETOUR", nullptr};
+            "A-D: LE MIX", "TRK OU OK: LA PISTE", "FX TENU+TRK: ON/OFF", "  (TRK TENU: SOLO)", "MAISON: RETOUR", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX", "STEP OU OK: OUVRIR", "FUNC+OK: COPIER ICI", "CLR X2: EFFACER",
             "REC: EXPORT WAV", "  (STOP POUR FINIR)", "MENU LONG: RETOUR", nullptr};
         static const char *const kSoundsH[] = {"SONS", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",

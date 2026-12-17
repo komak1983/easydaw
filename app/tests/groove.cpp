@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "../bass.hpp"
 #include "../groove.hpp"
 
 using namespace enaga::testing;
@@ -1259,6 +1260,27 @@ int main() {
                 t.below(what, peak(b), 0.9);
                 (void)ready;
             }
+        for (int model = 0; model < kBassModelCount; model++) {   // the bass played again, held or let go: no jump
+            static BassVoice b;
+            b.set_model(model);
+            b.set_cutoff(0.5f);
+            static float buf[24000];
+            for (float &x : buf) x = 0.0f;
+            b.note_on(65.4f, 1.0f);
+            for (int i = 0; i < 9600; i += 64) b.render_add(buf + i, 64);
+            b.note_off();
+            for (int i = 9600; i < 9792; i += 64) b.render_add(buf + i, 64);
+            b.note_on(98.0f, 1.0f);
+            for (int i = 9792; i < 24000; i += 64) b.render_add(buf + i, 64);
+            double steady = 0, jump = 0;
+            for (int i = 4001; i < 9000; i++) steady = std::fmax(steady, std::fabs(buf[i] - buf[i - 1]));
+            for (int i = 9790; i < 10100; i++) jump = std::fmax(jump, std::fabs(buf[i] - buf[i - 1]));
+            char what[64];
+            std::snprintf(what, sizeof what, "bass %d played again: no click", model);
+            t.below(what, jump, std::fmax(steady * 1.6, 0.012));
+            b.note_off();
+            for (int i = 0; i < 24000; i += 64) b.render_add(buf, 64);
+        }
         for (int model = 0; model < kPianoModelCount; model++) {   // TRK 3 struck hard again while ringing: no jump
             PianoVoice v;
             float buf[2048] = {};

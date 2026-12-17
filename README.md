@@ -118,7 +118,7 @@ Toutes les touches d'un coup d'œil : en vert ce qui marche déjà, en orange ce
 | **FUNC + CLR** / **FUNC + OK** | **annuler** / **refaire** (les 12 derniers changements ; un passage d'enregistrement compte pour un) |
 | **REC tenu** | enregistre un son au micro (batterie : sur un pad ; SPLIT, KEY : la voix de la piste) |
 | **REC** | allume l'enregistrement (à l'arrêt, il attend PLAY) : ce qu'on joue sur les pads s'inscrit sur les pas, avec **la force de frappe** (elle devient le réglage FORCE de ce pas, sur toutes les pistes) et la **durée** des notes tenues (basse, nappe, piano), et les boutons tournés s'enregistrent (voir plus bas) |
-| **F4** (la maison) | **TOUT LE MORCEAU** : les 7 pistes l'une sous l'autre, avec leurs notes (éteintes barrées, solo encadré) ; ▲ ▼ choisit la piste, ◀ ▶ son instrument |
+| **F4** (la maison) | **TOUT LE MORCEAU** : les 7 pistes l'une sous l'autre, avec leurs notes (éteintes barrées, solo encadré) ; ▲ ▼ choisit la piste, ◀ ▶ son instrument. **C'est l'écran qui s'ouvre quand on allume ou qu'on charge un morceau** : on touche un TRK (ou OK) pour entrer dans la piste et l'éditer |
 | **F4 tenu** | les **SONS** enregistrés du morceau |
 | **F7 tenu** + pad **TRK** | **on / off** de la piste ; pad TRK **tenu** : **solo** |
 | **F3** (le petit menu) | l'**AIDE** de l'écran affiché ; **FUNC tapé seul** montre ce que FUNC change |

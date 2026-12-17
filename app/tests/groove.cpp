@@ -783,16 +783,32 @@ int main() {
         t.check("then 4 bars, then no more", g.duplicate(kDrums) && g.length(kDrums) == 64 && !g.duplicate(kDrums));
         t.check("a step in bar 4", (g.set_step(kDrums, kKick, 60, true), g.step(kDrums, kKick, 60)) && !g.step(kDrums, kKick, 44));
         t.check("the bass still 1 bar", g.length(kBass) == 16);
-        g.set_length(kDrums, kTomLow, 5);
-        t.check("one drum shorter", g.length(kDrums, kTomLow) == 5 && g.length(kDrums, kSnare) == 64 && g.length(kDrums) == 64);
-        g.set_length(kBass, 3, 7);
-        t.check("the bass has one length", g.length(kBass, 0) == 7 && g.length(kBass, 6) == 7);
+        g.set_count(kDrums, kTomLow, 1, 5);
+        t.check("one drum shorter in bar 2", g.count(kDrums, kTomLow, 1) == 5 && g.count(kDrums, kTomLow, 0) == 16 &&
+                                             g.count(kDrums, kSnare, 1) == 16 && g.length(kDrums) == 64);
+        g.set_count(kBass, 3, 0, 7);
+        t.check("each note its own", g.count(kBass, 3, 0) == 7 && g.count(kBass, 6, 0) == 16);
+        g.set_stretch(kBass, 3, 0, 4);
+        t.check("stretched: its count at most as much", g.stretch(kBass, 3, 0) == 4 && g.count(kBass, 3, 0) == 4);
+        g.set_macro(kBass, 2, 13);
+        g.set_macro(kTrackCount, 0, 9);
+        {
+            static Song kept;
+            g.save_to(kept, 120);
+            Groove k;
+            k.init();
+            t.check("counts, stretches and shortcuts kept in the song",
+                    k.load_from(kept, nullptr) && k.count(kDrums, kTomLow, 1) == 5 && k.stretch(kBass, 3, 0) == 4 &&
+                        k.macro(kBass, 2) == 13 && k.macro(kTrackCount, 0) == 9 && k.macro(kBass, 0) < 0);
+        }
+        g.reset_track(kBass);
+        t.check("all cleared: 16 again", g.count(kBass, 3, 0) == 16 && g.stretch(kBass, 3, 0) == 16);
 
         enaga::clock::stop();
         Groove five;
         five.init();
         for (int tr = 0; tr < kTrackCount; tr++) five.clear_track(tr);
-        five.set_length(kDrums, kHatClosed, 5);           // the hat alone: 5 steps
+        five.set_count(kDrums, kHatClosed, 0, 5);         // the hat alone: 5 steps, again from each bar
         five.set_step(kDrums, kHatClosed, 0, true);
         five.set_step(kDrums, kKick, 15, true);          // the kick, 16 long, silent in this second
         run_clock(120.0f, 0);
@@ -830,9 +846,9 @@ int main() {
         Groove g;
         g.init();
         for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
-        g.set_steps_per_bar(kDrums, kHatClosed, 12);
-        t.check("12 per bar, 12 long", g.steps_per_bar(kDrums, kHatClosed) == 12 && g.length(kDrums, kHatClosed) == 12 &&
-                                           g.steps_per_bar(kDrums, kKick) == 16);
+        g.set_stretch(kDrums, kHatClosed, 0, 12);
+        t.check("12 per bar, 12 long", g.stretch(kDrums, kHatClosed, 0) == 12 && g.count(kDrums, kHatClosed, 0) == 12 &&
+                                           g.stretch(kDrums, kKick, 0) == 16);
         g.set_step(kDrums, kHatClosed, 1, true);   // the second triplet eighth: a sixth of a beat... 2 s / 12 at 120
         g.set_step(kDrums, kHatClosed, 3, true);   // the second beat
         run_clock(120.0f, 0);
@@ -842,15 +858,15 @@ int main() {
             t.near("the first at 1/12 bar", double(hits[0]) / 48000.0, 2.0 / 12.0, 0.004);
             t.near("the second on beat 2", double(hits[1]) / 48000.0, 0.5, 0.004);
         }
-        g.set_steps_per_bar(kBass, 4, 24);
-        t.check("the bass has one setting", g.steps_per_bar(kBass, 0) == 24 && g.length(kBass, 0) == 24);
+        g.set_stretch(kBass, 4, 0, 6);
+        t.check("a bass note its own", g.stretch(kBass, 4, 0) == 6 && g.stretch(kBass, 0, 0) == 16);
 
         Song &song = *new Song;
         g.save_to(song, 120);
         Groove h;
         h.init();
-        t.check("kept in the song", h.load_from(song, nullptr) && h.steps_per_bar(kDrums, kHatClosed) == 12 &&
-                                        h.length(kDrums, kHatClosed) == 12 && h.steps_per_bar(kBass, 0) == 24);
+        t.check("kept in the song", h.load_from(song, nullptr) && h.stretch(kDrums, kHatClosed, 0) == 12 &&
+                                        h.count(kDrums, kHatClosed, 0) == 12 && h.stretch(kBass, 4, 0) == 6 && h.stretch(kBass, 0, 0) == 16);
         delete &song;
     }
 
@@ -901,7 +917,7 @@ int main() {
         Groove h;
         h.init();
         t.check("a version 7 song is read", upgrade(v7, song) && h.load_from(song, &tempo) && tempo == 111);
-        t.check("with its voice and triplets", h.step(kVoice, 2, 4) && h.steps_per_bar(kDrums, kHatClosed) == 12);
+        t.check("with its voice and triplets", h.step(kVoice, 2, 4) && h.stretch(kDrums, kHatClosed, 0) == 12);
         t.check("the pad and piano empty, as new", !h.step(kPad, 0, 0) && h.param(kPad, 0, kLength) == kParamStart[kPad][kLength]);
         delete &song;
     }

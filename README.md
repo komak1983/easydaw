@@ -32,7 +32,7 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
 
 Les pads de la **rangée du haut** choisissent la piste : **TRK 1** BATTERIE (rouge), **TRK 2** BASSE (bleu),
 **TRK 3** PIANO (blanc), **TRK 4** NAPPE (vert), **TRK 5** SPLIT (violet), **TRK 6** KEY (cyan), **TRK 7** LOOPER (jaune) : les trois pistes de voix.
-Les flèches **◀ ▶** passent aussi d'une piste à l'autre (les deux boutons sous l'écran changent de mesure). Le nom de la piste est
+Sur l'écran de base, les flèches **◀ ▶** règlent le nombre de pas de la ligne choisie (voir plus bas) ; les deux boutons sous l'écran changent de mesure. Le nom de la piste est
 en haut à droite de l'écran. Toutes les pistes jouent toujours ensemble.
 
 Les **8 pads de la rangée du bas** sont les 8 sons (ou les 8 notes) de la piste choisie, de gauche à droite.
@@ -128,17 +128,28 @@ Toutes les touches d'un coup d'œil : en vert ce qui marche déjà, en orange ce
 | **CLR** une fois | efface **la ligne choisie à l'écran** (un son de batterie, ou une note), sur la mesure affichée si la piste en a plusieurs ; pareil avec REC allumé ; un pad tenu + CLR : les notes de ce son |
 | **CLR** deux fois vite | efface **toutes les automations** de la piste (les notes restent) |
 | **CLR tenu** (presque une seconde) | **remet toute la piste à zéro** : notes, automations et tous les réglages (effets, SON comme HASARD, volume, pan, octave). L'instrument et les sons enregistrés restent. En appuyant, l'écran rappelle les trois : « 1:LIGNE 2:AUTO T:TOUT ». FUNC + CLR annule |
-| Gros bouton **VALUE** | le tempo, de 60 à 180 |
+| Gros bouton **VALUE** tourné | le **volume** de la piste choisie (le tempo est dans F7 MORCEAU et sur la maison, groupe C) |
+| **VALUE appuyé** | **assigner** un raccourci (voir « Les raccourcis A B C D ») |
 | **FUNC** (F1 maintenu) + **VALUE** | le swing, de 50 (droit) à 75 |
 
-### Le mix, sur l'écran de base
+### Les raccourcis A B C D
 
-Sur l'écran de base, les boutons **A B C D** règlent le mix de la piste choisie : **A VOLUME** (0 à 32 ; 26 au début), **B PAN**
-(−16 gauche, +16 droite), **C GRAVE** et **D AIGU** (de −12 à +12 dB). Ils s'enregistrent par pas avec REC, comme le
-reste, et glissent d'une valeur à l'autre sans clic. Appuyer sur un bouton le remet comme au début. **STEP tenu + A**
-règle la FORCE de la note de ce pas (pas le volume de la piste). Tous les réglages vont maintenant de 0 à 32 (les
-morceaux d'avant sont convertis en ouvrant). FUNC + A B C D (raccourci caché) donne la HAUTEUR, l'ECHO, la DUREE et
-le FILTRE sans ouvrir de menu.
+Sur l'écran de base, les boutons **A B C D** sont **4 raccourcis** : au début **A FORCE, B HAUTEUR, C FILTRE, D DUREE**.
+Ils s'enregistrent par pas avec REC, comme tout le reste. **STEP tenu + bouton** règle ce pas seul.
+
+**Appuyer sur A, B, C ou D montre un groupe de 4 réglages** pendant un instant (environ une seconde) : les boutons
+tournent alors ces 4-là, puis redeviennent les raccourcis. Sur une piste : **A** les 4 effets du haut, **B** les 4 du bas,
+**C** les 4 du SON, **D** les 4 du SON du bas (COMPRESSE, DISTO...) ; **D encore** : VOLUME, PAN, GRAVE, AIGU (sur les voix,
+D donne tout de suite VOLUME, PAN, GRAVE, AIGU). Pendant qu'un groupe est affiché, **CLR** efface ses automations, **CLR tenu**
+le remet comme au début.
+
+Sur la maison (TOUT LE MORCEAU), les groupes sont ceux du morceau : **A** FILTRE, TRITURE, BEGAIE, DUB ; **B** COMPRESS,
+LIMITEUR, GRAVE, AIGU ; **C** TEMPO, SWING, VOLUME, ECHO ; **D** GAMME, NOTE (et 2 places libres). Raccourcis du morceau au
+début : TEMPO, FILTRE, TRITURE, VOLUME.
+
+**Changer un raccourci** : appuyer sur **VALUE** (« APPUIE A B C D »), appuyer sur le bouton à changer, puis sur A B C ou D
+pour voir un groupe, tourner un bouton pour choisir le réglage, et **OK** : « VALEUR ASSIGNEE ». Chaque piste et le morceau
+gardent leurs 4 raccourcis dans le morceau.
 
 ### Tenir un pad de voix (SPLIT, KEY, LOOPER)
 
@@ -205,12 +216,11 @@ repart d'un réglage simple.
 
 | Touche | Ce qu'elle fait |
 |---|---|
-| **FUNC + STEP n** | le son choisi fait **n pas** (1 à 16). Sur la batterie, chaque son a sa longueur : un TSS de 5 pas contre un BOUM de 16, et le rythme se décale à chaque tour. La basse, la nappe, le piano et chaque voix ont une longueur chacune |
+| **◀ / ▶** | la ligne choisie (un son de batterie, une note) fait **1 à 16 pas** dans la mesure affichée : un TSS de 5 pas contre un BOUM de 16, le rythme se décale. Chaque ligne et chaque mesure a le sien. CLR tenu remet tout à 16 |
+| **FUNC + ◀ / ▶** | **étire** la ligne : ses pas s'étalent sur la mesure, de 16 à 1 pas par mesure (12 = ternaire, triolets). L'écran dit « ETIRE 12 » |
 | **les 2 boutons sous l'écran** | changent de **mesure** (une page chacune, jusqu'à 4), **même pendant la lecture** : l'écran reste sur la mesure choisie, un point clignotant montre celle qui joue. Une mesure compte dès qu'elle a une note : poser une note sur une page vide allonge la piste jusque-là (les notes déjà là se répètent dans les nouvelles mesures, on les voit en gris avant) ; vider la dernière mesure la raccourcit |
 | **les 2 boutons noirs à côté des TRK** | changent l'**octave des pads** (deux octaves plus grave ou plus aiguë) : les notes qu'on joue et qu'on pose ensuite. Les notes déjà posées gardent leur hauteur (l'octave reste sur leur pas, comme un mouvement de HAUTEUR), donc on peut mélanger graves et aiguës dans une même piste |
 | **OK** (écran de base) | sur une mesure pas encore jouée : **une mesure vide** en plus ; **FUNC + OK** : une **copie** de la mesure d'avant. Sur la dernière mesure : l'enlève |
-| **FUNC + ▲ / ▼** | le son choisi joue en **12, 24, 5… pas par mesure** au lieu de 16 (l'écran affiche « EN 12 »). En 12, c'est du ternaire ; en 24, deux fois plus vite. Ses pas s'étalent sur la mesure à l'écran ; STEP 1 à n les modifient (au-delà de 16 : REC pendant la lecture) |
-| **FUNC + ◀ / ▶** | à l'arrêt, change la mesure montrée (pendant la lecture, l'écran suit la mesure qui joue). Les petits traits en haut de l'écran sont les mesures ; la mesure montrée est claire |
 
 ### Enregistrer des sons au micro
 

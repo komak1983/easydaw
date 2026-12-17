@@ -70,12 +70,13 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
     const float threshold = -5.0f * a;                          // in octaves of level (6 dB each): to -30 dB
     const float slope = 1.0f - 1.0f / (1.0f + 5.0f * a);        // ratio 1:1 to 6:1
     const float makeup = -threshold * slope * 0.6f;
-    const float push = exp2(float(limit) * (2.0f / 32.0f));     // LIMITEUR: to +12 dB
+    // Past half way it lets go faster and faster (150 ms to 20 ms): the mix breathes, it pumps.
+    const float release = comp > 16 ? 0.00014f + float(comp - 16) * (0.00086f / 16.0f) : 0.00014f;
     for (uint32_t i = 0; i < frames; i++) {
         const float l = left[i], r = right[i];
         if (comp > 0) {
             const float peak = (l < 0.0f ? -l : l) > (r < 0.0f ? -r : r) ? (l < 0.0f ? -l : l) : (r < 0.0f ? -r : r);
-            env_ += (peak > env_ ? 0.004f : 0.00014f) * (peak - env_);   // 5 ms up, 150 ms down
+            env_ += (peak > env_ ? 0.004f : release) * (peak - env_);    // 5 ms up, 150 ms (to 20) down
             if ((count_++ & 15u) == 0) {
                 const float over = log2_of(env_ + 1e-6f) - threshold;
                 want_ = exp2((over > 0.0f ? -over * slope : 0.0f) + makeup);
@@ -84,8 +85,21 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
             want_ = 1.0f;
         }
         gain_ += (want_ - gain_) * 0.01f;
-        left[i] = l * gain_ * push;
-        right[i] = r * gain_ * push;
+        left[i] = l * gain_;
+        right[i] = r * gain_;
+    }
+    if (limit <= 0) return;
+    // LIMITEUR: pushed (to +12 dB) into a tape-like soft clip rather than only the clean limiter: louder, and the
+    // harder it is pushed the more it grits. u - 4/27 u^3, u kept within +-1.5: a smooth curve, 1 at most (no divide).
+    // At 0, nothing (as before).
+    const float drive = exp2(float(limit) * (2.0f / 32.0f));
+    for (int s = 0; s < 2; s++) {
+        float *x = s ? right : left;
+        for (uint32_t i = 0; i < frames; i++) {
+            float u = x[i] * drive;
+            u = u > 1.5f ? 1.5f : u < -1.5f ? -1.5f : u;
+            x[i] = u - (4.0f / 27.0f) * u * u * u;
+        }
     }
 }
 

@@ -154,7 +154,7 @@ Chaque effet est suivi du réglage qui le règle (VITESSE pour VAGUE ou TREMOLO,
 groupe ouvert, **CLR** efface ses automations, **CLR tenu** le remet comme au début. Tout s'enregistre par pas avec REC.
 
 Sur la maison (TOUT LE MORCEAU, aussi **F7**), c'est pareil pour le morceau : en direct, les réglages du master,
-**A COMPRESS, B LIMITEUR, C GRAVE, D AIGU** (VALUE : le volume général). Les groupes, par les mêmes thèmes :
+**A COMPRESS, B LIMITEUR, C GRAVE, D AIGU** (VALUE : le volume général). Poussés, ils font du grain : COMPRESS au-delà de 16 fait « pomper » le mix, LIMITEUR pousse le son dans une saturation douce, comme une bande magnétique (à 0, rien ne change). Les groupes, par les mêmes thèmes :
 
 | Groupe | Maison |
 |---|---|

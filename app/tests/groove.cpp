@@ -1437,6 +1437,17 @@ int main() {
             t.check("COMPRESSEUR: loud and soft closer", squeezed < 0.6 * plain);
             t.above("LIMITEUR: louder", level(0, 32, 0, 12000, 24000), 2.0 * level(0, 0, 0, 12000, 24000));
             t.near("off: as it was", level(0, 0, 0, 12000, 24000), 0.05 / std::sqrt(2.0), 0.002);
+            auto edge = [](int limit) {                  // the loud sine's roughness: harmonics added
+                static float l[48000], r[48000];
+                for (int i = 0; i < 48000; i++) l[i] = r[i] = float(0.5 * std::sin(i * 0.05));
+                Mastering m;
+                for (int i = 0; i < 48000; i += 64) m.process(l + i, r + i, 64, 0, 0, 0, limit);
+                double d = 0.0, a = 0.0;   // second difference against the level: a pure sine keeps 0.05^2
+                for (int i = 24000; i < 47998; i++) d += std::fabs(l[i + 2] - 2.0 * l[i + 1] + l[i]), a += std::fabs(l[i + 1]);
+                return d / a;
+            };
+            t.above("LIMITEUR pushed: grain (harmonics)", edge(32), 1.5 * edge(0));
+            t.near("LIMITEUR at 0: clean", edge(0), 0.0025, 0.0003);
         }
         std::printf("  everything at once: 4 s of audio in %.3f s on this PC\n", seconds);
     }

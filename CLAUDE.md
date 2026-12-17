@@ -1,0 +1,30 @@
+# EasyDAW: notes for Claude
+
+A kids' groovebox for the Sonicware SmplTrek running Enaga 0.6 (C++, no libc on the device). The owner writes in French and
+tests on the device; replies to them are short and in simple French.
+
+## Where things are
+- `app/app.cpp`: the whole UI (keys, pads, knobs, screens, LEDs, help texts, loading and saving). Main context.
+  Look up a screen by its `Mode` (`kPlaying` base, `kTrack` pencil F8, `kSettings` F7, `kOverview` F4, `kSongs`, `kSounds`, `kHelp`).
+- `app/groove.hpp/.cpp`: the engine (sequencer, params, movements, mix, render) and the `Song` file format with its
+  upgrades (`SongVxx`, `upgrade()`, `to_v19()`). Audio context except setters. Bump `kSongVersion` on any layout or
+  range change and add an upgrade path.
+- `app/master.*`: global effects (`MasterFx`), `Mastering`, `Limiter`, `Blur`. `drums/bass/keys/voice.*`: instruments.
+  `recorder.*`: mic recording, slicing, loop fitting. `storage.*`: SD files.
+- `app/tests/groove.cpp`, `app/tests/recorder.cpp`: host tests (engine only; app.cpp is checked by the device build).
+- `docs/plan-touches.html`: key map (also an artifact); `web/index.html`: browser try page; `README.md`: user guide (French).
+
+## Rules from the owner
+- Every parameter is recordable per step. All settings range 0-32 (pans +-16). Lower 8 pads always play notes.
+- Two fingers at most; FUNC only for hidden shortcuts. Menus in blocks of 4 (UP/DOWN block, LEFT/RIGHT page).
+  CLR: once = selection, twice = automations, held = all. Help screens show the main shortcut.
+
+## Commands (from the repo root)
+- Tests: `timeout 290 python3 -B $SDK/tools/host_test.py app` (SDK: /home/user/sdk/enaga-sdk-v0.6.0).
+- Device build (also compiles app.cpp): `python3 -B $SDK/tools/build_app.py app` -> `app/build/APP.ENA`.
+- Device gotchas: no `<cstring>`/`<cstddef>` (use `__builtin_memcpy`), `-Werror`, `show_text` max 21 chars.
+
+## Working cheaply
+- Read only the functions involved (grep first, then `sed -n` a range); don't reread whole files.
+- While fixing, run the device build and only the tests that matter; run the full host tests once before shipping.
+- Batch several requests into one shipped version (zip, try page, key map, README, PR updated once).

@@ -26,6 +26,59 @@ void Limiter::process(float *left, float *right, uint32_t frames) {
     }
 }
 
+namespace {
+// log2 of x > 0, near enough for a level (0.01 at worst).
+float log2_of(float x) {
+    uint32_t bits;
+    __builtin_memcpy(&bits, &x, 4);
+    const float e = float(int((bits >> 23) & 255u) - 127);
+    bits = (bits & 0x7fffffu) | 0x3f800000u;
+    float m;
+    __builtin_memcpy(&m, &bits, 4);
+    return e + (-0.34484843f * m + 2.02466578f) * m - 0.67487759f;
+}
+}  // namespace
+
+void Mastering::process(float *left, float *right, uint32_t frames, int low, int high, int comp, int limit) {
+    using namespace enaga::dsp;
+    if (low != 0 || high != 0) {
+        const float gl = exp2(float(low) * (1.0f / 6.02f)) - 1.0f, gh = exp2(float(high) * (1.0f / 6.02f)) - 1.0f;
+        constexpr float kLowG = 0.0322f, kHighG = 0.279f;   // 250 Hz and 2.5 kHz, as the tracks'
+        float *side[2] = {left, right};
+        for (int s = 0; s < 2; s++)
+            for (uint32_t i = 0; i < frames; i++) {
+                const float x = side[s][i];
+                low_[s] += kLowG * (x - low_[s]);
+                high_[s] += kHighG * (x - high_[s]);
+                side[s][i] = x + gl * low_[s] + gh * (x - high_[s]);
+            }
+    } else {
+        low_[0] = low_[1] = high_[0] = high_[1] = 0.0f;
+    }
+    // The compressor: the level (fast up, slow down); every 16 frames, the gain it wants, glided to.
+    const float a = float(comp) * (1.0f / 32.0f);
+    const float threshold = -5.0f * a;                          // in octaves of level (6 dB each): to -30 dB
+    const float slope = 1.0f - 1.0f / (1.0f + 5.0f * a);        // ratio 1:1 to 6:1
+    const float makeup = -threshold * slope * 0.6f;
+    const float push = exp2(float(limit) * (2.0f / 32.0f));     // LIMITEUR: to +12 dB
+    for (uint32_t i = 0; i < frames; i++) {
+        const float l = left[i], r = right[i];
+        if (comp > 0) {
+            const float peak = (l < 0.0f ? -l : l) > (r < 0.0f ? -r : r) ? (l < 0.0f ? -l : l) : (r < 0.0f ? -r : r);
+            env_ += (peak > env_ ? 0.004f : 0.00014f) * (peak - env_);   // 5 ms up, 150 ms down
+            if ((count_++ & 15u) == 0) {
+                const float over = log2_of(env_ + 1e-6f) - threshold;
+                want_ = exp2((over > 0.0f ? -over * slope : 0.0f) + makeup);
+            }
+        } else {
+            want_ = 1.0f;
+        }
+        gain_ += (want_ - gain_) * 0.01f;
+        left[i] = l * gain_ * push;
+        right[i] = r * gain_ * push;
+    }
+}
+
 bool MasterFx::init() {
     memory_l_ = new float[kMemory];
     memory_r_ = new float[kMemory];

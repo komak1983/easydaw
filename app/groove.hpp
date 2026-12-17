@@ -134,10 +134,14 @@ constexpr int kSoundStartV18[kTrackCount][kSoundSettings] = {
 // TRITURE, BEGAIE (a stutter), DUB (the whole mix into the echo, which keeps repeating).
 // Also the scale (GAMME) and its key (NOTE), which the bass, pad, piano and the voices' MELODY play in: recorded per
 // step, they change chords. The rows are the scale's degrees, so notes already written follow it.
-enum Master : int { kMasterFilter, kMasterCrush, kMasterStutter, kMasterDub, kMasterScale, kMasterKey, kMasterCount };
+// Version 19: four more, to master the whole mix: COMPRESSEUR (0 off to 32: the loud and the soft closer, louder),
+// LIMITEUR (0 to 32: pushed harder into the limiter, louder still), GRAVE and AIGU (-12 to 12 dB, shelves).
+enum Master : int { kMasterFilter, kMasterCrush, kMasterStutter, kMasterDub, kMasterScale, kMasterKey,
+                    kMasterComp, kMasterLimit, kMasterLow, kMasterHigh, kMasterCount };
 constexpr int kOldMasters = 4;            // version 11: no scale or key
-constexpr int kMasterMin[kMasterCount] = {-16, 0, 0, 0, 0, 0};   // (before version 19: -10 to 10, 0 to 10)
-constexpr int kMasterMax[kMasterCount] = {16, 32, 32, 32, 6, 11};
+constexpr int kMastersV18 = 6;            // versions 12 to 18: no mastering
+constexpr int kMasterMin[kMasterCount] = {-16, 0, 0, 0, 0, 0, 0, 0, -12, -12};   // (before version 19: -10 to 10, 0 to 10)
+constexpr int kMasterMax[kMasterCount] = {16, 32, 32, 32, 6, 11, 32, 32, 12, 12};
 // The scales, as semitones above the key, a row each (row 0 the lowest): PENTA MINEUR (as made), PENTA MAJEUR,
 // MAJEUR, MINEUR, BLUES, DORIEN, JAPON (in sen).
 constexpr int kScaleCount = 7;
@@ -182,6 +186,30 @@ struct Song {
     uint8_t mute_set[kMaxSteps], mute_on[kMaxSteps];   // ON / OFF recorded on the song's steps: a bit per track
     uint8_t spare[48];                             // zeros: room for what comes next without a new version
 };
+// Version 18: no mastering (the four global effects after GAMME), every setting 0-10 (but the amounts).
+struct SongV18 {
+    uint32_t magic, version;
+    uint16_t rows[kTrackCount][kRows][kBars];
+    int8_t params[kTrackCount][kRows][kParamCount];
+    int8_t movements[kTrackCount][kRows][kParamCount][kMaxSteps];
+    uint8_t swing, tempo, voice_mode;
+    uint8_t lengths[kTrackCount][kRows];
+    uint8_t steps_per_bar[kTrackCount][kRows];
+    uint8_t voice_modes[kVoiceTracks - 1];         // voices 2 and 3 (voice_mode is the first's)
+    int8_t sounds[kTrackCount][kSoundSettings];
+    int8_t master[kMastersV18];
+    int8_t master_movements[kMastersV18][kMaxSteps];
+    uint8_t volume, echo_time;
+    uint8_t instruments[kTrackCount];              // each track's instrument (0, the first, before)
+    uint8_t mutes;                                 // a bit per track muted (FX + TRK)
+    int8_t track_volume[kTrackCount], track_pan[kTrackCount];
+    int8_t volume_movements[kTrackCount][kMaxSteps], pan_movements[kTrackCount][kMaxSteps];
+    int8_t octaves[kTrackCount];                   // each track's octave (the black buttons), 0 as made
+    int8_t track_eq[2][kTrackCount];               // GRAVE and AIGU (dB), 0 flat
+    int8_t eq_movements[2][kTrackCount][kMaxSteps];
+    uint8_t mute_set[kMaxSteps], mute_on[kMaxSteps];   // ON / OFF recorded on the song's steps: a bit per track
+    uint8_t spare[48];                             // zeros: room for what comes next without a new version
+};
 // Version 17: no drum mix (GAIN, PAN, GRAVE, AIGU per drum).
 struct SongV17 {
     uint32_t magic, version;
@@ -193,8 +221,8 @@ struct SongV17 {
     uint8_t steps_per_bar[kTrackCount][kRows];
     uint8_t voice_modes[kVoiceTracks - 1];       
     int8_t sounds[kTrackCount][kSoundSettings];
-    int8_t master[kMasterCount];
-    int8_t master_movements[kMasterCount][kMaxSteps];
+    int8_t master[kMastersV18];
+    int8_t master_movements[kMastersV18][kMaxSteps];
     uint8_t volume, echo_time;
     uint8_t instruments[kTrackCount];            
     uint8_t mutes;                               
@@ -217,8 +245,8 @@ struct SongV16 {
     uint8_t steps_per_bar[kTrackCount][kRows];
     uint8_t voice_modes[kVoiceTracks - 1];
     int8_t sounds[kTrackCount][kSoundSettings];
-    int8_t master[kMasterCount];
-    int8_t master_movements[kMasterCount][kMaxSteps];
+    int8_t master[kMastersV18];
+    int8_t master_movements[kMastersV18][kMaxSteps];
     uint8_t volume, echo_time;
     uint8_t instruments[kTrackCount];
     uint8_t mutes;
@@ -240,8 +268,8 @@ struct SongV15 {
     uint8_t steps_per_bar[kTrackCount][kRows];
     uint8_t voice_modes[kVoiceTracks - 1];
     int8_t sounds[kTrackCount][kSoundSettings];
-    int8_t master[kMasterCount];
-    int8_t master_movements[kMasterCount][kMaxSteps];
+    int8_t master[kMastersV18];
+    int8_t master_movements[kMastersV18][kMaxSteps];
     uint8_t volume, echo_time;
     uint8_t instruments[kTrackCount];
     uint8_t mutes;
@@ -274,8 +302,8 @@ struct SongV13 {
     uint8_t steps_per_bar[kTrackCount][kRows];
     uint8_t voice_modes[kVoiceTracks - 1];
     int8_t sounds[kTrackCount][kSoundSettings];
-    int8_t master[kMasterCount];
-    int8_t master_movements[kMasterCount][kMaxSteps];
+    int8_t master[kMastersV18];
+    int8_t master_movements[kMastersV18][kMaxSteps];
     uint8_t volume, echo_time;
     uint8_t instruments[kTrackCount];
     uint8_t mutes;
@@ -293,8 +321,8 @@ struct SongV12 {
     uint8_t steps_per_bar[kTrackCount][kRows];
     uint8_t voice_modes[kVoiceTracks - 1];
     int8_t sounds[kTrackCount][kSoundSettings];
-    int8_t master[kMasterCount];
-    int8_t master_movements[kMasterCount][kMaxSteps];
+    int8_t master[kMastersV18];
+    int8_t master_movements[kMastersV18][kMaxSteps];
     uint8_t volume, echo_time;
     uint8_t instruments[kTrackCount];
     uint8_t mutes;
@@ -428,8 +456,8 @@ bool upgrade(const SongV12 &old, Song &song);
 bool upgrade(const SongV13 &old, Song &song);
 // An empty Song: no notes, every setting at its start, 100 BPM.
 void blank(Song &song, bool v14 = false, bool v18 = false);   // v18: as before version 19 (to upgrade)
-bool upgrade_v18(const Song &old, Song &song);   // a version 18 song, the same shape
-void to_v19(Song &song);   // a song upgraded as far as 18: every setting 0-32   // v14: its settings as they started before 15 (to upgrade)
+bool upgrade(const SongV18 &old, Song &song);
+void to_v19(Song &song);   // a song upgraded as far as 18: every setting 0-32
 bool upgrade(const SongV15 &old, Song &song);   // a version 14 or 15 song
 bool upgrade(const SongV16 &old, Song &song);
 bool upgrade(const SongV17 &old, Song &song);
@@ -769,6 +797,7 @@ private:
     float send_l_[ENAGA_BLOCK_FRAMES] = {}, send_r_[ENAGA_BLOCK_FRAMES] = {};
     enaga::dsp::Reverb reverb_fx_;
     MasterFx master_fx_;
+    Mastering mastering_;
     Limiter limiter_;
     uint32_t blur_tail_ = 0;                          // FLOU: frames its tail still sounds
     Blur blur_fx_;                                    // FLOU, the voices'

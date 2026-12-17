@@ -1170,7 +1170,8 @@ int main() {
         for (float x : all) ok = ok && x == x;
         t.check("everything at once: still sound, no NaN", ok);
         t.below("everything at once: never clips (the limiter)", peak(all), Limiter::kCeiling + 1e-4);
-        for (int p : {int(kMasterFilter), int(kMasterCrush), int(kMasterStutter), int(kMasterDub)})
+        for (int p : {int(kMasterFilter), int(kMasterCrush), int(kMasterStutter), int(kMasterDub), int(kMasterComp),
+                      int(kMasterLimit), int(kMasterLow), int(kMasterHigh)})
             for (int v : {kMasterMin[p], kMasterMax[p], 1, 4, 7}) {   // each global effect, all the way, and changing
                 g.set_master(kMasterCrush, 0);
                 g.set_master(kMasterStutter, 0);
@@ -1182,6 +1183,23 @@ int main() {
             }
         g.set_master(kMasterFilter, 0);
         g.set_master(kMasterDub, 0);
+        for (int p : {int(kMasterComp), int(kMasterLimit), int(kMasterLow), int(kMasterHigh)}) g.set_master(p, 0);
+        {                                             // the mastering on its own: soft then loud
+            auto level = [](int comp, int limit, int low, size_t from, size_t to) {
+                static float l[48000], r[48000];
+                for (int i = 0; i < 48000; i++) l[i] = r[i] = float((i < 24000 ? 0.05 : 0.5) * std::sin(i * 0.05));
+                Mastering m;
+                for (int i = 0; i < 48000; i += 64) m.process(l + i, r + i, 64, low, 0, comp, limit);
+                double sum = 0.0;
+                for (size_t i = from; i < to; i++) sum += double(l[i]) * l[i];
+                return std::sqrt(sum / double(to - from));
+            };
+            const double plain = level(0, 0, 0, 36000, 48000) / level(0, 0, 0, 12000, 24000);
+            const double squeezed = level(32, 0, 0, 36000, 48000) / level(32, 0, 0, 12000, 24000);
+            t.check("COMPRESSEUR: loud and soft closer", squeezed < 0.6 * plain);
+            t.above("LIMITEUR: louder", level(0, 32, 0, 12000, 24000), 2.0 * level(0, 0, 0, 12000, 24000));
+            t.near("off: as it was", level(0, 0, 0, 12000, 24000), 0.05 / std::sqrt(2.0), 0.002);
+        }
         std::printf("  everything at once: 4 s of audio in %.3f s on this PC\n", seconds);
     }
 
@@ -1212,23 +1230,38 @@ int main() {
                 upgrade(v17, up) && up.version == kSongVersion && h.load_from(up, nullptr) && h.has_mute_movements(kBass) &&
                 h.param(kDrums, kKick, kDrumGain) == 26 && h.param(kDrums, kKick, kDrumPan) == 0);
         {                                             // version 18: the same shape, its settings to 0-32
-            static Song v18;
-            Groove g18;
-            g18.set_volume(8);
-            g18.set_sound(kBass, 1, 5);
-            g18.set_param(kDrums, kKick, kLength, 5);
-            g18.set_param(kBass, 0, kLength, 7);
-            g18.set_master(kMasterFilter, -10);
-            g18.set_track_volume(kPad, 10);
-            g18.save_to(v18, 100);
+            static SongV18 v18;
+            static Song made;
+            blank(made);
+            v18 = SongV18{};
+            v18.magic = kSongMagic;
             v18.version = 18;
+            v18.tempo = 100;
+            for (int tr = 0; tr < kTrackCount; tr++)
+                for (int r = 0; r < kRows; r++)
+                    for (int p = 0; p < kParamCount; p++) {
+                        v18.params[tr][r][p] = int8_t(kParamStartV18[tr][p]);
+                        for (int st = 0; st < kMaxSteps; st++) v18.movements[tr][r][p][st] = int8_t(kNoMovement);
+                    }
+            for (int p = 0; p < kMastersV18; p++)
+                for (int st = 0; st < kMaxSteps; st++) v18.master_movements[p][st] = int8_t(kNoMovement);
+            for (int tr = 0; tr < kTrackCount; tr++)
+                for (int st = 0; st < kMaxSteps; st++)
+                    v18.volume_movements[tr][st] = v18.pan_movements[tr][st] = v18.eq_movements[0][tr][st] = v18.eq_movements[1][tr][st] = int8_t(kNoMovement);
+            v18.volume = 8;
+            v18.sounds[kBass][1] = 5;
+            v18.params[kDrums][kKick][kLength] = 5;
+            v18.params[kBass][0][kLength] = 7;
+            v18.master[kMasterFilter] = -10;
+            v18.track_volume[kPad] = 10;
             v18.track_pan[kBass] = -5;
             static Song now;
             Groove h18;
             t.check("a version 18 song: every setting now 0-32",
-                    upgrade_v18(v18, now) && h18.load_from(now, nullptr) && h18.volume() == 26 && h18.sound(kBass, 1) == 16 &&
+                    upgrade(v18, now) && h18.load_from(now, nullptr) && h18.volume() == 26 && h18.sound(kBass, 1) == 16 &&
                     h18.param(kDrums, kKick, kLength) == 16 && h18.param(kBass, 0, kLength) == 7 &&
-                    h18.master(kMasterFilter) == -16 && h18.track_volume(kPad) == 32 && h18.track_pan(kBass) == -16);
+                    h18.master(kMasterFilter) == -16 && h18.track_volume(kPad) == 32 && h18.track_pan(kBass) == -16 &&
+                    h18.master(kMasterComp) == 0 && h18.master(kMasterLow) == 0);
         }
         t.check("the bass's DUREE: a whole bar at 32, and back", bass_quarters(32) == 64 && bass_length_of(64) == 32 &&
                                                                  bass_length_of(10) == 10 && bass_quarters(bass_length_of(40)) == 40);

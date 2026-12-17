@@ -475,7 +475,7 @@ static bool upgrade18(const SongV12 &old, Song &song) {
         }
         for (int k = 0; k < kSoundSettings; k++) song.sounds[t][k] = old.sounds[t][k];
     }
-    for (int p = 0; p < kMasterCount; p++) {
+    for (int p = 0; p < kMastersV18; p++) {
         song.master[p] = old.master[p];
         for (int st = 0; st < kMaxSteps; st++) song.master_movements[p][st] = old.master_movements[p][st];
     }
@@ -508,7 +508,7 @@ static bool upgrade18(const SongV13 &old, Song &song) {
         }
         for (int k = 0; k < kSoundSettings; k++) song.sounds[t][k] = old.sounds[t][k];
     }
-    for (int p = 0; p < kMasterCount; p++) {
+    for (int p = 0; p < kMastersV18; p++) {
         song.master[p] = old.master[p];
         for (int st = 0; st < kMaxSteps; st++) song.master_movements[p][st] = old.master_movements[p][st];
     }
@@ -1344,6 +1344,8 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
         right[i] += x;
     }
     click_from_ = 0;
+    mastering_.process(left, right, frames, master_value(kMasterLow), master_value(kMasterHigh),
+                       master_value(kMasterComp), master_value(kMasterLimit));
     limiter_.process(left, right, frames);   // last: never clips
 }
 
@@ -1424,7 +1426,7 @@ static bool upgrade18(const SongV15 &given, Song &song) {
             song.pan_movements[t][st] = old.pan_movements[t][st];
         }
     }
-    for (int p = 0; p < kMasterCount; p++) {
+    for (int p = 0; p < kMastersV18; p++) {
         song.master[p] = old.master[p];
         for (int st = 0; st < kMaxSteps; st++) song.master_movements[p][st] = old.master_movements[p][st];
     }
@@ -1464,7 +1466,7 @@ static void copy_v16(const S &old, Song &song) {
             for (int b = 0; b < 2; b++) song.eq_movements[b][t][st] = old.eq_movements[b][t][st];
         }
     }
-    for (int p = 0; p < kMasterCount; p++) {
+    for (int p = 0; p < kMastersV18; p++) {
         song.master[p] = old.master[p];
         for (int st = 0; st < kMaxSteps; st++) song.master_movements[p][st] = old.master_movements[p][st];
     }
@@ -1491,7 +1493,53 @@ static bool upgrade18(const SongV17 &old, Song &song) {
 }
 
 
+// Version 18: as now, but no mastering.
+static bool upgrade18(const SongV18 &old, Song &song) {
+    if (old.magic != kSongMagic || old.version != 18) return false;
+    blank(song, false, true);
+    for (int t = 0; t < kTrackCount; t++) {
+        for (int r = 0; r < kRows; r++) {
+            song.lengths[t][r] = old.lengths[t][r];
+            song.steps_per_bar[t][r] = old.steps_per_bar[t][r];
+            for (int b = 0; b < kBars; b++) song.rows[t][r][b] = old.rows[t][r][b];
+            for (int p = 0; p < kParamCount; p++) {
+                song.params[t][r][p] = old.params[t][r][p];
+                for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][p][st] = old.movements[t][r][p][st];
+            }
+        }
+        for (int k = 0; k < kSoundSettings; k++) song.sounds[t][k] = old.sounds[t][k];
+        song.instruments[t] = old.instruments[t];
+        song.track_volume[t] = old.track_volume[t];
+        song.track_pan[t] = old.track_pan[t];
+        song.octaves[t] = old.octaves[t];
+        for (int b = 0; b < 2; b++) song.track_eq[b][t] = old.track_eq[b][t];
+        for (int st = 0; st < kMaxSteps; st++) {
+            song.volume_movements[t][st] = old.volume_movements[t][st];
+            song.pan_movements[t][st] = old.pan_movements[t][st];
+            for (int b = 0; b < 2; b++) song.eq_movements[b][t][st] = old.eq_movements[b][t][st];
+        }
+    }
+    for (int p = 0; p < kMastersV18; p++) {
+        song.master[p] = old.master[p];
+        for (int st = 0; st < kMaxSteps; st++) song.master_movements[p][st] = old.master_movements[p][st];
+    }
+    song.swing = old.swing;
+    song.tempo = old.tempo;
+    song.voice_mode = old.voice_mode;
+    for (int v = 0; v < kVoiceTracks - 1; v++) song.voice_modes[v] = old.voice_modes[v];
+    song.volume = old.volume;
+    song.echo_time = old.echo_time;
+    song.mutes = old.mutes;
+    for (int st = 0; st < kMaxSteps; st++) song.mute_set[st] = old.mute_set[st], song.mute_on[st] = old.mute_on[st];
+    return true;
+}
+
 // Every older song: upgraded as far as version 18, then its settings to 0-32.
+bool upgrade(const SongV18 &old, Song &song) {
+    if (!upgrade18(old, song)) return false;
+    to_v19(song);
+    return true;
+}
 bool upgrade(const SongV2 &old, Song &song) {
     if (!upgrade18(old, song)) return false;
     to_v19(song);
@@ -1564,13 +1612,6 @@ bool upgrade(const SongV16 &old, Song &song) {
 }
 bool upgrade(const SongV17 &old, Song &song) {
     if (!upgrade18(old, song)) return false;
-    to_v19(song);
-    return true;
-}
-
-bool upgrade_v18(const Song &old, Song &song) {
-    if (old.magic != kSongMagic || old.version != 18) return false;
-    if (&old != &song) song = old;
     to_v19(song);
     return true;
 }

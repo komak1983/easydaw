@@ -28,6 +28,19 @@ private:
     int hold_count_ = 0;
 };
 
+// The mastering (F7, EFFETS, the 4 below): GRAVE and AIGU (shelves, -12 to 12 dB), COMPRESSEUR (0 off to 32: the
+// loud parts brought down to the soft ones, then all louder) and LIMITEUR (0 to 32: up to 12 dB pushed into the
+// limiter after, so louder still, never clipping). Audio context.
+class Mastering {
+public:
+    void process(float *left, float *right, uint32_t frames, int low, int high, int comp, int limit);
+
+private:
+    float low_[2] = {}, high_[2] = {};                  // the shelves' one-pole filters
+    float env_ = 0.0f, gain_ = 1.0f, want_ = 1.0f;     // the compressor: the level heard, its gain, where it goes
+    uint32_t count_ = 0;
+};
+
 // The very end of the mix: a peak limiter, so that nothing clips (many tracks, the effects all the way up).
 class Limiter {
 public:

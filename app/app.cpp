@@ -765,8 +765,7 @@ public:
     // own two), 8-11 SON, 12-15 SON's 4 below (COMPRESSE...), 16-19 VOLUME, PAN, GRAVE, AIGU. The song's (the house
     // screen): 0-3 the creative effects, 4-7 the mastering, 8-11 TEMPO, SWING, VOLUME, ECHO, 12-13 GAMME, NOTE, 14-15
     // free. The knobs turn VOLUME, PAN, GRAVE, AIGU (the house: kSongDirect); A-D pushed shows a group of 4 that the
-    // knobs turn until another key: on a track A and B its effects (B: its own two, each with the SON setting that
-    // shapes it), C and D its instrument (C: SON, D: COMPRESSE, DISTO, ECRASE, RADIO).
+    // knobs turn until another key: on a track, by theme (see bank_target).
     static constexpr int kSongDirect[4] = {8, 0, 1, 10};
     bool song_owner() const { return mode_ == kOverview; }
     bool has_tones() const { return tone_slot(track_) >= 0; }
@@ -776,23 +775,19 @@ public:
     // The group's 4 (-1: none there).
     int bank_target(int bank, int k) const {
         if (song_owner()) return bank * 4 + k;
-        if (bank == 0) { static const int kA[4] = {0, 1, 5, 3}; return kA[k]; }   // HAUTEUR ECHO REVERB FILTRE
-        if (bank == 3) return has_tones() ? 12 + k : -1;
-        const int *needs = kSoundNeeds[groove_.kind(track_)];
-        static const int kFill[2] = {2, 4};                                // DUREE, FORCE: where there is room
-        int list[4], n = 0, shapers = 0;
-        for (int s = 0; s < 4; s++) shapers += needs[s] != 0;
-        if (bank == 1) {
-            for (int fx = 1; fx <= 2; fx++) {
-                list[n++] = 5 + fx;                                        // the effect, then what shapes it
-                for (int s = 0; s < 4 && n < 4; s++) if (needs[s] == fx) list[n++] = 8 + s;
-            }
-            for (int f = 0; n < 4 && f < 2; f++) list[n++] = kFill[f];
-        } else {
-            for (int s = 0; s < 4 && n < 4; s++) if (needs[s] == 0) list[n++] = 8 + s;
-            for (int f = 2 - shapers; n < 4 && f < 2; f++) list[n++] = kFill[f];
-        }
-        return k < n ? list[k] : -1;
+        // By theme, the same place on every track: A COULEUR (FILTRE, RADIO, the timbre), B ESPACE (ECHO, REVERB,
+        // what moves or repeats), C NOTE (HAUTEUR, DUREE, rhythm, FORCE), D SALE (DISTO, ECRASE, what dirties).
+        // 0-7 effects (HAUTEUR ECHO DUREE FILTRE FORCE REVERB fx1 fx2), 8-11 SON, 12-15 COMPRESSE DISTO ECRASE RADIO.
+        static const int8_t kGroups[kTrackCount][4][4] = {
+            {{3, 15, 8, 12}, {1, 5, 7, 11}, {0, 2, 4, 9}, {13, 14, 6, 10}},      // drums: TON / ROULE MONTEE / LONGUEUR / CRUNCH ABIME
+            {{3, 15, 8, 12}, {1, 5, 7, 11}, {0, 2, 4, 9}, {13, 14, 6, 10}},      // bass: TON / WAH BALAYE / GLISSE / GRAS CLAQUE
+            {{3, 8, 9, -1}, {1, 5, 6, -1}, {0, 2, 4, 11}, {7, 10, -1, -1}},      // SPLIT: ATTAQUE DOUCEUR / BEGAIE / HASARD / ROBOT VOIX
+            {{3, 15, 8, 9}, {1, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // pad: ATTAQUE RELACHE / VAGUE VITESSE / ARPEGE SENS
+            {{3, 15, 8, 9}, {1, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // piano: BRILLANT RELACHE / TREMOLO VITESSE / ARPEGE SENS
+            {{3, 8, 9, -1}, {1, 5, 6, 10}, {0, 2, 7, 11}, {4, -1, -1, -1}},      // KEY: DEBUT BOUCLE / GRAIN TAILLE / NUAGE HAUTEUR
+            {{3, 10, 11, -1}, {1, 5, 7, -1}, {0, 2, 8, 9}, {6, 4, -1, -1}}};     // LOOPER: DOUCEUR FONDU / BEGAIE / DEBUT LONGUEUR / ROBOT
+        const int t = kGroups[groove_.kind(track_)][bank][k];
+        return t >= 12 && !has_tones() ? -1 : t;
     }
     // The song's: the F7 page and line it is on (the page and block set, as F7 would have them), or -1.
     int song_line(int t) {
@@ -2465,9 +2460,8 @@ private:
     void draw_help(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
         static const char *const kBase[] = {"ECRAN DE BASE", "A-D: VOL PAN GRV AIG",
-            "A-D APPUYE: GROUPE", " A/B EFFETS C/D SON", "VALUE: VOLUME PISTE", "< >: PAS DE LA LIGNE",
-            "STEP: NOTE/TENU:REGLE", "SOUS ECRAN: MESURE", "CLR 1X LIGNE 2X AUTOS", "CLR TENU: PISTE A 0",
-            "TRK TENU: REGLAGES", nullptr};
+            "A-D APPUYE: GROUPE", " A:COULEUR B:ESPACE", " C:NOTE D:SALE", "< >: PAS DE LA LIGNE",
+            "STEP: NOTE/TENU:REGLE", "SOUS ECRAN: MESURE", "CLR 1X LIGNE 2X AUTOS", "CLR TENU: PISTE A 0", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "< >: ETIRER LA LIGNE", "  (16 A 1, 12=TRIOLET)",
             "CLR: ANNULER", "OK: REFAIRE", "OK MESURE VIDE: COPIE", "VALUE: SWING", nullptr};
         static const char *const kTrackH[] = {"CRAYON", "INSTRU: L'INSTRUMENT", "HAUT/BAS: UN PAR UN", "< >: FAMILLE",

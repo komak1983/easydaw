@@ -139,16 +139,18 @@ ce pas seul (A : la FORCE de sa note).
 
 **Appuyer sur A, B, C ou D ouvre un groupe de 4 réglages**, qui reste affiché jusqu'à ce qu'on touche une autre
 touche (rappuyer sur le même bouton le ferme ; REC, PLAY, STOP, CLR et les STEP marchent avec le groupe ouvert). Sur
-une piste, **A et B sont les effets**, **C et D l'instrument** :
+chaque piste, les groupes sont rangés **par thème, toujours au même endroit** : **A COULEUR** (filtre, radio, le timbre),
+**B ESPACE** (écho, reverb, ce qui bouge ou se répète), **C NOTE** (hauteur, durée, rythme, force), **D SALE** (disto,
+écrase, ce qui salit) :
 
-| Groupe | Batterie | Basse | Nappe, piano | SPLIT | KEY | LOOPER |
+| Groupe | Batterie | Basse | Piano, nappe | SPLIT | KEY | LOOPER |
 |---|---|---|---|---|---|---|
-| **A** | HAUTEUR ECHO REVERB FILTRE | pareil | pareil | HAUTEUR ECHO FLOU FILTRE | pareil | pareil (TAILLE) |
-| **B** | CRUNCH ABIME ROULE MONTEE | GRAS WAH DUREE FORCE | VAGUE VITESSE ARPEGE SENS (piano : TREMOLO) | BEGAIE ROBOT VOIX DUREE | GRAIN TAILLE NUAGE HAUTEUR | ROBOT BEGAIE DUREE FORCE |
-| **C** | TON LONGUEUR DUREE FORCE | TON GLISSE CLAQUE BALAYE | ATTAQUE RELACHE DUREE FORCE (piano : BRILLANT) | ATTAQUE DOUCEUR HASARD FORCE | DEBUT BOUCLE DUREE FORCE | DEBUT LONGUEUR DOUCEUR FONDU |
-| **D** | COMPRESSE DISTO ECRASE RADIO | pareil | pareil | libre | libre | libre |
+| **A COULEUR** | FILTRE RADIO TON COMPRESSE | FILTRE RADIO TON COMPRESSE | FILTRE RADIO ATTAQUE (piano : BRILLANT) RELACHE | FILTRE ATTAQUE DOUCEUR | FILTRE DEBUT BOUCLE | FILTRE DOUCEUR FONDU |
+| **B ESPACE** | ECHO REVERB ROULE MONTEE | ECHO REVERB WAH BALAYE | ECHO REVERB VAGUE (piano : TREMOLO) VITESSE | ECHO FLOU BEGAIE | ECHO FLOU GRAIN TAILLE | ECHO FLOU BEGAIE |
+| **C NOTE** | HAUTEUR DUREE FORCE LONGUEUR | HAUTEUR DUREE FORCE GLISSE | HAUTEUR DUREE ARPEGE SENS | HAUTEUR DUREE FORCE HASARD | HAUTEUR DUREE NUAGE HAUTEUR | HAUTEUR TAILLE DEBUT LONGUEUR |
+| **D SALE** | DISTO ECRASE CRUNCH ABIME | DISTO ECRASE GRAS CLAQUE | DISTO ECRASE COMPRESSE FORCE | ROBOT VOIX | FORCE | ROBOT FORCE |
 
-Dans B, chaque effet est suivi du réglage qui le règle (VITESSE pour VAGUE ou TREMOLO, SENS pour ARPEGE). Avec un
+Chaque effet est suivi du réglage qui le règle (VITESSE pour VAGUE ou TREMOLO, SENS pour ARPEGE). Avec un
 groupe ouvert, **CLR** efface ses automations, **CLR tenu** le remet comme au début. Tout s'enregistre par pas avec REC.
 
 Sur la maison (TOUT LE MORCEAU), A B C D règlent TEMPO, FILTRE, TRITURE, VOLUME et les groupes sont ceux du morceau :

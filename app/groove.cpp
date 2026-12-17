@@ -828,7 +828,7 @@ void Groove::start(int track, int row, float velocity, int step) {
                     all += on;
                     if (s == m) sounding += on;
                 }
-            if (sounding >= (lean_ == 1 ? 4 : 2) || all >= (lean_ == 1 ? 8 : 5)) return;
+            if (sounding >= (lean_ == 1 ? 6 : 3) || (lean_ > 1 && all >= 8)) return;
         }
         const float hz = note_hz(note(track, row) + pitch(track, row, step));
         const float a = enaga::dsp::exp2(float(son(track, 0) - 5) * 0.6f), b = enaga::dsp::exp2(float(son(track, 1) - 5) * 0.5f);

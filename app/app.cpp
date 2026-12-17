@@ -1690,9 +1690,10 @@ public:
         // It watches the average and, since the last look, the highest block: a block past its time is a click.
         const uint32_t load = enaga::audio_load_average(), top = enaga::audio_load_max(true);
         const int lean = groove_.lean();
-        if ((load > 800 || top > 900) && lean < 2) { groove_.set_lean(2); calm_since_ = ms; }
-        else if ((load > 650 || top > 800) && lean < 1) { groove_.set_lean(1); calm_since_ = ms; }
-        else if (load > 500 || top > 700) calm_since_ = ms;
+        // Only when really near full (simon: it cut too many notes): a block close to its time, or a high average.
+        if ((load > 820 || top > 1000) && lean < 2) { groove_.set_lean(2); calm_since_ = ms; }
+        else if ((load > 720 || top > 950) && lean < 1) { groove_.set_lean(1); calm_since_ = ms; }
+        else if (load > 620 || top > 880) calm_since_ = ms;
         else if (lean > 0 && ms - calm_since_ > 2000) { groove_.set_lean(lean - 1); calm_since_ = ms; }   // 2 s calm
         if (ms - kept_at_ > kKeepMs) {         // now and then, the music onto the card if it changed
             kept_at_ = ms;

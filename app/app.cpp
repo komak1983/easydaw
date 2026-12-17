@@ -728,7 +728,6 @@ public:
     // its movements gone.
     static constexpr const char *kMixNames[kMixCount] = {"VOLUME", "PAN", "GRAVE", "AIGU"};
     void mix_turn(int which, int delta) {
-        if (is_voice(track_) && pad_held_row() >= 0 && step_held_ < 0) { loop_turn(which, delta); return; }
         if (kMixMax[which] - kMixMin[which] > 20 && step_held_ < 0) delta *= fast_;   // wide ranges: faster turned fast
         if (track_ == kDrums && one_drum()) {      // a drum pad held: that drum's own mix
             static const int kDrumMix[kMixCount] = {kDrumGain, kDrumPan, kDrumLow, kDrumHigh};
@@ -768,7 +767,6 @@ public:
         else show_value(which == kMixVolume ? "VOLUME PISTE" : kMixNames[which], groove_.mix(t, which), which != kMixVolume);
     }
     void reset_mix(int which) {
-        if (is_voice(track_) && pad_held_row() >= 0) { loop_push(which); return; }
         if (track_ == kDrums && one_drum()) {      // a drum pad held: that drum's own, as made
             static const int kDrumMix[kMixCount] = {kDrumGain, kDrumPan, kDrumLow, kDrumHigh};
             reset_param(kDrumMix[which]);
@@ -1154,7 +1152,7 @@ public:
     }
     void draw_voice_page(enaga::Canvas &canvas) {
         const int row = selected_[track_];
-        if (track_ == kVoice3) {                         // the 8 loops: each its shape, how long, the chosen bright
+        if (track_ == kVoice3 && drum_one_ < 0 && pad_held_row() < 0) {   // TOUS: the 8 loops, each its shape and length
             for (int r = 0; r < kRows; r++) {
                 const int y = 30 + r * 10;
                 const bool at = r == row;
@@ -1189,7 +1187,7 @@ public:
                 canvas.rect(2 + int(uint64_t(groove_.slice_start(r, 0)) * 124 / n), 30 + 44 + 8, 1, 2, r == row ? 15 : 7);
         }
         if (now_ < show_until_) canvas.text(2, 118, shown_, 15);
-        else canvas.text(2, 118, track_ == kVoice ? "<> DECOUPE  OK: REC" : "HAUT/BAS NOTE OK: REC", 7);
+        else canvas.text(2, 118, track_ == kVoice ? "<> DECOUPE  OK: REC" : track_ == kVoice3 ? "TRK: TOUS OK: ECOUTE" : "HAUT/BAS NOTE OK: REC", 7);
     }
     void draw_track(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
@@ -1949,8 +1947,6 @@ public:
             return;
         }
         if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D) {   // (let go: its group; held: the group reset)
-            const int k = key - ENAGA_KEY_PUSH_A;
-            if (mode_ == kPlaying && is_voice(track_) && pad_held_row() >= 0) { reset_mix(k); key_long_[key] = true; }   // that pad's own
             return;
         }
         if (mode_ == kSongs && key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6) {
@@ -2039,7 +2035,6 @@ public:
                 target_turn(bank_target(bank_, encoder), delta);
                 return;
             }
-            if (mode_ != kOverview && is_voice(track_) && pad_held_row() >= 0 && step_held_ < 0) { loop_turn(encoder, delta); return; }
             if (mode_ != kOverview && track_ == kDrums && one_drum() && step_held_ < 0 && encoder > 0) { mix_turn(encoder, delta); return; }   // that drum's own mix
             if (func_) { effect_turn(encoder, delta); return; }
             target_turn(macro_target(encoder), delta);
@@ -2252,14 +2247,6 @@ public:
         }
         if (mode_ != kPlaying) {
             draw_sampling(canvas);
-            return;
-        }
-        if (is_voice(track_) && pad_held_row() >= 0 && step_held_ < 0 &&
-            now_ - pad_since_[pad_held_row()] >= 300) {   // a voice, a pad held a moment: its sound
-            canvas.rect(0, 17, 128, 111, 0);
-            draw_loop(canvas, pad_held_row(), 20);
-            if (now_ < show_until_) canvas.text(2, 117, shown_, 15);
-            else canvas.text(2, 117, "+REC: ENREGISTRE", 9);
             return;
         }
 

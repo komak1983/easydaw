@@ -188,9 +188,9 @@ Quand on joue un pad puis qu'on touche un STEP pour y poser une note, la note ga
 sur la basse, le piano et la nappe, **le temps où le pad a été tenu** (DUREE). Sans note jouée avant sur cette ligne,
 le pas prend les réglages de la piste.
 
-### Tenir un pad de voix (SPLIT, KEY, LOOPER)
+### Un pad de voix dans le crayon (SPLIT, KEY, LOOPER)
 
-Sur les trois pistes de voix, **tenir un pad un instant montre tout son son dessiné** : **un trait vertical là où il
+Sur les trois pistes de voix, **dans le crayon (F8), toucher ou tenir un pad montre tout son son dessiné** (sur l'écran de base, tenir un pad ne l'affiche plus) : **un trait vertical là où il
 commence**, et **la partie jouée allumée**. Ses **4 réglages à lui**, sur les boutons : **A VOLUME, B DEBUT, C FIN, D HAUTEUR**
 (en demi-tons, en plus de celle de la piste). **DEBUT et FIN sont très fins (256 crans) et s'affichent en secondes.**
 **Boutons appuyés : A met le son à l'ENVERS (ou le remet à l'endroit), B remet DEBUT au début, C remet FIN à la fin, D remet HAUTEUR à 0.** Avec REC pendant la lecture, ils s'enregistrent sur les pas. **Pendant qu'on tient le pad, un appui sur REC
@@ -206,7 +206,7 @@ Il n'y a plus de DOUCEUR à régler : l'anti-clic est toujours là.
 - **Voix (TRK 5-7)** : en ouvrant la page, **TOUS** est choisi : A-D (VOLUME DEBUT FIN HAUTEUR) règlent **les 8 pads ensemble**. Un pad touché (ou ▲ ▼) n'en choisit qu'un ; le TRK de la piste à nouveau = TOUS.
 - **SPLIT** (TRK 5) : tout l'enregistrement, ses 8 coupes en petits traits, le morceau choisi : trait au début et partie allumée. **◀ ▶ déplacent sa coupe**. OK enregistre.
 - **KEY** (TRK 6) : la note choisie, ses 4 réglages et son son. OK enregistre.
-- **LOOPER** (TRK 7) : les 8 sons, un par ligne, avec leur forme et leur durée. ▲ ▼ choisissent, OK fait écouter.
+- **LOOPER** (TRK 7) : sur TOUS, les 8 sons, un par ligne, avec leur forme et leur durée ; un pad (ou ▲ ▼) montre ce son en détail. OK fait écouter.
 - **F8 tenu** : tous les sons enregistrés du morceau.
 - **TRK 2-4** : la liste de **tous les instruments** (les 6 basses, les 4 pianos, les 8 nappes et vents). ▲ ▼ passent
   de l'un à l'autre, ◀ ▶ sautent à la famille suivante, **OK** le choisit (on l'entend). Les notes restent ; en changeant

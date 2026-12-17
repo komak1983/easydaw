@@ -42,7 +42,7 @@ td:first-child{font-weight:600;white-space:nowrap}
 <body>
 <header class="band"><div class="wrap">
   <h1>EasyDAW sur la SmplTrek : chaque touche, d'un coup d'œil</h1>
-  <p>Le plan validé : appui court pour le plus courant, appui long pour le deuxième, FUNC pour la page 2. <b>Pour revenir à l'écran de base, on rappuie sur la touche qui a ouvert le menu</b> (FX, crayon, menu, maison ; OK marche aussi sur TOUT LE MORCEAU). La touche du menu ouvert est allumée. On / off et solo des pistes : seulement avec F7 tenu ; partout, un pointillé sous le nom de la piste dit qu'une autre est éteinte ou en solo. La couleur de chaque touche sur le dessin suit sa fonction principale.</p>
+  <p>Le plan validé : appui court pour le plus courant, appui long pour le deuxième ; tout se fait avec deux doigts au plus (FUNC ne garde que quelques raccourcis cachés). Dans les menus, les réglages vont par blocs de 4, un par bouton : ▲ les 4 du haut, ▼ les 4 du bas ; ◀ ▶ et les touches sous l'écran changent de page. <b>Pour revenir à l'écran de base, on rappuie sur la touche qui a ouvert le menu</b> (FX, crayon, menu, maison ; OK marche aussi sur TOUT LE MORCEAU). La touche du menu ouvert est allumée. On / off et solo des pistes : seulement avec F7 tenu ; partout, un pointillé sous le nom de la piste dit qu'une autre est éteinte ou en solo. La couleur de chaque touche sur le dessin suit sa fonction principale.</p>
   <div class="legend"><span><i class="dot d"></i>déjà sur la machine</span><span><i class="dot p"></i>prévu, en cours de codage</span><span><i class="dot f"></i>libre, pour une future fonction</span></div>
 </div></header>
 
@@ -62,8 +62,10 @@ td:first-child{font-weight:600;white-space:nowrap}
   <table class="stack"><thead><tr><th>Commande</th><th>Appui court</th><th>Appui long</th><th>Avec FUNC</th></tr></thead><tbody id="rows"></tbody></table>
 
   <h2>Les boutons A à D selon l'écran</h2>
-  <table class="stack"><thead><tr><th>Écran</th><th>A</th><th>B</th><th>C</th><th>D</th><th>FUNC + A / B / C / D</th></tr></thead><tbody id="knobs"></tbody></table>
+  <table class="stack"><thead><tr><th>Écran</th><th>A</th><th>B</th><th>C</th><th>D</th><th>FUNC + A-D (caché)</th></tr></thead><tbody id="knobs"></tbody></table>
   <p class="note">Tous les réglages de son vont de 0 (coupé) à 32 et s'enregistrent par pas avec REC. Tourner vite fait de grands pas. Appuyer sur un bouton le remet comme au début ; sur une voix, appuyer sur C fait ENVERS.</p>
+  <h2>Ce qui reste à deux touches</h2>
+  <p class="note">Tenir une touche puis tourner un bouton règle ce qu'on tient : un pad TRK (cette piste), un pad de batterie sur l'écran de base (ce son), un STEP (ce pas). F7 tenu + TRK : on / off (tenu : solo). Pad tenu + CLR : efface ce son ; CLR tenu + pad du LOOPER : vide la boucle. Raccourcis FUNC qui n'ont pas encore d'équivalent à un doigt : annuler (FUNC + CLR), refaire (FUNC + OK), copier une mesure (FUNC + OK sur une mesure pas jouée), longueur de piste (FUNC + STEP), pas par mesure (FUNC + ▲ ▼), copier un morceau (FUNC + OK sur MORCEAUX). Le swing est aussi dans F7 MORCEAU.</p>
 </main>
 
 <script>
@@ -74,31 +76,33 @@ const rows = [
   ["F2 REC", [["enregistrer notes et boutons tournés","d"]], [["enregistrer un son au micro","d"]], [["son au micro (comme avant)","d"]]],
   ["F3 (menu)", [["AIDE de l'écran affiché","d"]], [["MORCEAUX : les 16 cases","d"]], [["libre","f"]]],
   ["F4 (maison)", [["TOUT LE MORCEAU : les 7 pistes, instruments","d"]], [["SONS : les sons enregistrés","d"]], [["libre","f"]]],
-  ["F5 PLAY", [["lecture","d"]], [["libre","f"]], [["libre","f"]]],
-  ["F6 STOP", [["arrêt (et fin de l'export WAV)","d"]], [["libre","f"]], [["libre","f"]]],
-  ["F7 (FX)", [["réglages du MORCEAU : EFFETS, MORCEAU, GAMME","d"]], [["tenu : ON / OFF tant qu'on tient ; + TRK : on / off (en REC : enregistré), TRK tenu : solo","d"]], [["libre","f"]]],
+  ["F5 PLAY", [["lecture (le LOOPER repart avec, sur le premier temps)","d"]], [["libre","f"]], [["libre","f"]]],
+  ["F6 STOP", [["arrêt, boucles du LOOPER comprises (et fin de l'export WAV)","d"]], [["libre","f"]], [["libre","f"]]],
+  ["F7 (FX)", [["réglages du MORCEAU : EFFETS (4 créatifs + 4 mastering), MORCEAU, GAMME","d"]], [["tenu : ON / OFF tant qu'on tient ; + TRK : on / off (en REC : enregistré), TRK tenu : solo","d"]], [["libre","f"]]],
   ["F8 (crayon)", [["réglages de la PISTE : EFFETS, SON","d"]], [["libre","f"]], [["libre","f"]]],
   ["2 touches sous l'écran", [["mesure 1 à 4 ; dans un menu : page","d"]], [["libre","f"]], [["libre","f"]]],
-  ["Flèches ◀ ▶", [["piste d'avant / d'après","d"],["crayon SON : instrument ; crayon EFFETS : rien","d"]], [], [["libre","f"]]],
-  ["Flèches ▲ ▼", [["son choisi (ligne)","d"],["crayon EFFETS : choisir un effet ; SON : instrument","d"]], [], [["pas par mesure (triolets…)","d"]]],
-  ["OK", [["écran de base : jouer la mesure affichée (ou enlever la dernière)","d"],["voix : enregistrer ; morceaux : ouvrir","d"]], [["libre","f"]], [["refaire ; morceaux : copier ici","d"]]],
-  ["CLR", [["1 fois : dit ce qui sera effacé ; 2 fois : la mesure affichée (1 mesure : la piste)","d"],["pad tenu + CLR : ce son","d"],["crayon EFFETS : efface l'automation de l'effet choisi","d"],["+ pad LOOPER : vide la boucle","d"]], [["libre","f"]], [["annuler","d"]]],
+  ["Flèches ◀ ▶", [["piste d'avant / d'après","d"],["dans un menu (F7, crayon) : page","d"]], [], [["libre","f"]]],
+  ["Flèches ▲ ▼", [["son choisi (ligne)","d"],["F7 et crayon EFFETS : ▲ les 4 du haut, ▼ les 4 du bas ; crayon SON : instrument","d"]], [], [["pas par mesure (triolets…)","d"]]],
+  ["OK", [["écran de base : sur une mesure pas jouée, une mesure vide en plus ; sur la dernière, l'enlever","d"],["voix : enregistrer ; morceaux : ouvrir","d"]], [["libre","f"]], [["mesure pas jouée : la copie de celle d'avant ; sinon refaire ; morceaux : copier ici","d"]]],
+  ["CLR", [["1 fois : la sélection (base : les notes du son choisi, sur la mesure affichée ; F7 / crayon EFFETS : les automations du bloc de 4)","d"],["2 fois : toutes les automations (de la piste ; des 8 effets)","d"],["pad tenu + CLR : ce son ; + pad LOOPER : vide la boucle","d"]], [["tenu (0,8 s) : tout à zéro (la piste ; les 8 effets)","d"]], [["annuler","d"]]],
   ["VALUE", [["tempo","d"]], [["appui : libre","f"]], [["swing","d"]]],
-  ["STEP 1 à 16", [["poser / ôter une note ; morceaux : choisir","d"]], [["tenu + bouton : réglage de ce pas seul ; + CLR : l'effacer","d"]], [["longueur de la piste (n pas)","d"]]],
+  ["STEP 1 à 16", [["poser / ôter une note (aussi dans le crayon) ; morceaux : choisir","d"]], [["tenu + bouton : réglage de ce pas seul (A sur l'écran de base : sa force) ; + CLR : l'effacer","d"]], [["longueur de la piste (n pas)","d"]]],
   ["Boutons noirs (octave)", [["octave des pads (les notes posées gardent la leur), ±2","d"]], [], [["libre","f"]]],
   ["Pads TRK 1 à 7", [["choisir la piste","d"],["dans F7 (GLOBAL) : réglages de cette piste ; même TRK : retour à GLOBAL","d"],["F7 tenu : on / off (s'enregistre en REC)","d"]], [["tenu + bouton : réglage de cette piste ; tenu puis lâché : ses réglages","d"],["F7 tenu : solo","d"]], [["ouvrir ses réglages","d"]]],
-  ["8 pads du bas", [["jouer (sensibles à la force)","d"],["batterie : tenu + A-D (base) : volume, pan, grave, aigu de ce son seul ; crayon : ses effets","d"],["LOOPER : tenir = enregistrer, taper = marche / arrêt","d"]], [], []],
+  ["8 pads du bas", [["jouer (sensibles à la force)","d"],["batterie : tenu + A-D (base) : volume, pan, grave, aigu de ce son seul","d"],["crayon batterie : choisit ce son (son nom en haut) ; TRK 1 : toute la batterie","d"],["LOOPER : tenir = enregistrer, taper = marche / arrêt","d"]], [], []],
   ["MORCEAUX + REC", [["exporter le morceau en WAV sur la carte","d"]], [], []],
 ];
 const knobs = [
   ["Écran de base", ["VOLUME","PAN","GRAVE","AIGU"], "HAUTEUR, ECHO, DUREE, FILTRE", "d"],
-  ["F8 page EFFETS (toute la piste ; pad tenu : ce son)", ["HAUTEUR","ECHO","DUREE (LOOPER : TAILLE)","FILTRE"], "FORCE, REVERB (voix : FLOU), effet 1, effet 2", "d"],
+  ["F8 EFFETS ▲ (toute la piste ; batterie : le son choisi)", ["HAUTEUR","ECHO","DUREE (LOOPER : TAILLE)","FILTRE"], "", "d"],
+  ["F8 EFFETS ▼", ["FORCE","REVERB (voix : FLOU)","effet 1","effet 2"], "", "d"],
   ["F8 page SON", ["les 4 réglages du son de la piste","","",""], "flèches : l'instrument", "d"],
-  ["F7 EFFETS (page 1)", ["FILTRE","TRITURE","BEGAIE","DUB"], "libre", "d"],
+  ["F7 EFFETS ▲ (créatifs)", ["FILTRE","TRITURE","BEGAIE","DUB"], "", "d"],
+  ["F7 EFFETS ▼ (mastering)", ["COMPRESS","LIMITEUR","GRAVE","AIGU"], "", "d"],
   ["F7 MORCEAU", ["TEMPO","SWING","VOLUME","ECHO (temps)"], "libre", "d"],
   ["F7 GAMME", ["GAMME","NOTE","",""], "libre", "d"],
 ];
-const free = ["FUNC + PLAY","STOP long","FUNC + STOP","PLAY long","FUNC + F3","FUNC + F4","FUNC + F7","F8 long","FUNC + F8","FUNC + ◀ ▶","OK long","CLR long","VALUE appuyé","FUNC + octave","Touches sous l'écran : appui long","Pads TRK 6-7 vides (pas de 8e piste)"];
+const free = ["FUNC + PLAY","STOP long","FUNC + STOP","PLAY long","FUNC + F3","FUNC + F4","FUNC + F7","F8 long","FUNC + F8","FUNC + ◀ ▶","OK long","VALUE appuyé","FUNC + octave","Touches sous l'écran : appui long","Pads TRK 6-7 vides (pas de 8e piste)"];
 const todo = ["Notes fantômes façon STRATA (option)"];
 
 const tag = ([t,s]) => `<span class="t ${s}">${t}</span>`;

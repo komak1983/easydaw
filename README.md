@@ -65,12 +65,11 @@ par piste) : le pas tenu sert à ça.
 **La touche du menu ouvert est allumée** (F3, maison, F7, F8 ; FUNC aussi quand on le tient).
 
 **F8 (le crayon)**, ou **un pad TRK tenu**, ouvre **les réglages de la piste**, en deux pages (les boutons sous
-l'écran) : **EFFETS** (les 8 effets) et **SON** (les 4 réglages de son, boutons **A B C D**, appuyer : comme au
-début ; en bas, ses instruments : **les flèches en choisissent un**, et on l'entend tout de suite ; les 8 pads du bas
-jouent toujours les notes). Pour SPLIT et KEY : **OK** enregistre, et le son est dessiné (SPLIT : où il est coupé ;
-KEY : un trait montre DEBUT). Pour LOOPER : les 8 boucles, pleines ou vides. Sur SON, **CLR deux fois** efface les
-notes, comme sur l'écran de base ; les réglages restent. Pour effacer un son enregistré : maison (F4), ou CLR + pad sur
-LOOPER. **FORCE** (FUNC + A sur EFFETS), c'est la force de chaque note, comme taper plus ou moins fort (les pads
+l'écran, ou **◀ ▶**) : **EFFETS** (les 8 effets) et **SON** (les 4 réglages de son, boutons **A B C D**, appuyer : comme au
+début ; en bas, ses instruments : **▲ ▼ en choisissent un**, et on l'entend tout de suite ; les 8 pads du bas
+jouent toujours les notes, et les **STEP posent les notes** comme sur l'écran de base). Pour SPLIT et KEY : **OK** enregistre, et le son est dessiné (SPLIT : où il est coupé ;
+KEY : un trait montre DEBUT). Pour LOOPER : les 8 boucles, pleines ou vides. Sur SON, **CLR** marche comme sur l'écran de base. Pour effacer un son enregistré : maison (F4), ou CLR + pad sur
+LOOPER. **FORCE** (A des 4 du bas, sur EFFETS), c'est la force de chaque note, comme taper plus ou moins fort (les pads
 sont sensibles : une caresse joue très doucement) ; **VOLUME** (A sur l'écran de base), c'est le bouton de toute la
 piste, comme sur une table de mixage.
 
@@ -89,7 +88,7 @@ piste, comme sur une table de mixage.
 | **NAPPE** (TRK 4) | des sons tenus qui montent lentement (nappe, cordes, orgue, chœur, vents) ; **accords** (plusieurs notes sur un pas) | les mêmes notes, une octave plus haut |
 | **SPLIT** (TRK 5) | une voix : son propre son enregistré au micro (6 secondes au plus), **coupé en 8 morceaux**, là où chaque bruit commence : une piste rythmique | un morceau chacun |
 | **KEY** (TRK 6) | une voix : son son entier **joué comme un clavier**, à 8 notes, avec le granulaire (GRAIN, NUAGE) | une note chacun |
-| **LOOPER** (TRK 7) | **8 boucles**, une par pad. **Tenir un pad vide : il enregistre** (l'écran dit PARLE !) ; **le lâcher : la boucle tourne**, depuis son début, coupée sur un nombre entier de temps du tempo. **Toucher le pad : elle s'arrête ou repart** ; pendant la lecture, elle part **sur le temps suivant**, calée avec la batterie. Tenir un pad qui a déjà une boucle (une demi-seconde) en enregistre une nouvelle. **CLR + un pad** la vide. Les pads du bas montrent l'état des boucles : **rouge** il enregistre, **jaune** elle tourne (clignote : elle attend le temps suivant), **blanc** elle est prête, **éteint** vide. Sur les pas, elle tourne jusqu'à la note suivante. **Tous les boutons (A HAUTEUR, B ECHO, C TAILLE, D FILTRE, et leurs FUNC) s'entendent tout de suite pendant qu'elle tourne** ; TAILLE, c'est quelle part de la boucle tourne (10 : toute) | une boucle chacun |
+| **LOOPER** (TRK 7) | **8 boucles**, une par pad. **Tenir un pad vide : il enregistre** (l'écran dit PARLE !) ; **le lâcher : la boucle tourne**, depuis son début, coupée sur un nombre entier de temps du tempo. **Toucher le pad : elle s'arrête ou repart** ; pendant la lecture, elle part **sur le temps suivant**, calée avec la batterie. Tenir un pad qui a déjà une boucle (une demi-seconde) en enregistre une nouvelle. **CLR + un pad** la vide. Les pads du bas montrent l'état des boucles : **rouge** il enregistre, **jaune** elle tourne (clignote : elle attend le temps suivant), **blanc** elle est prête, **éteint** vide. Sur les pas, elle tourne jusqu'à la note suivante. **Tous les boutons (A HAUTEUR, B ECHO, C TAILLE, D FILTRE, et leurs FUNC) s'entendent tout de suite pendant qu'elle tourne** ; TAILLE, c'est quelle part de la boucle tourne (32 : toute). **PLAY et STOP** la pilotent aussi : STOP arrête les boucles, PLAY relance celles qui tournaient, depuis leur début, sur le premier temps, avec le reste du morceau | une boucle chacun |
 
 Sur l'écran : une ligne par son ou par note (pour les notes, les aiguës en haut), une colonne par pas, la tête de
 lecture qui avance. Les pads ont chacun leur couleur et s'allument quand ils jouent ; les touches STEP montrent les
@@ -126,34 +125,38 @@ Toutes les touches d'un coup d'œil : en vert ce qui marche déjà, en orange ce
 | **F3 tenu** | les **MORCEAUX** (voir plus bas) |
 | **F7** (FX) / **F8** (crayon) | les réglages du **morceau** / de la **piste** (voir plus bas) |
 | **Revenir à l'écran de base** | rappuyer sur la touche qui a ouvert le menu (OK marche aussi sur TOUT LE MORCEAU) |
-| **CLR** | efface les pas du son ou de la note choisi ; avec REC allumé, efface ses mouvements |
-| **CLR** deux fois vite | remet toute la piste à neuf, comme au départ (pas, réglages, mouvements, longueurs, pas par mesure). Les autres pistes et les sons enregistrés ne bougent pas |
+| **CLR** une fois | efface **la sélection** : les notes du son choisi, sur la mesure affichée (piste d'une mesure : toute sa ligne) ; avec REC allumé, ses mouvements ; un pad tenu + CLR : les notes de ce son |
+| **CLR** deux fois vite | efface **toutes les automations** de la piste (les notes restent) |
+| **CLR tenu** (presque une seconde) | remet **toute la piste à zéro** (notes, réglages, mouvements, mesures). En appuyant, l'écran rappelle les trois : « 1X SON 2X AUTO TENU:0 ». FUNC + CLR annule |
 | Gros bouton **VALUE** | le tempo, de 60 à 180 |
 | **FUNC** (F1 maintenu) + **VALUE** | le swing, de 50 (droit) à 75 |
 
 ### Le mix, sur l'écran de base
 
-Sur l'écran de base, les boutons **A B C D** règlent le mix de la piste choisie : **A VOLUME** (0 à 10), **B PAN**
-(gauche, droite), **C GRAVE** et **D AIGU** (de −12 à +12). Ils s'enregistrent par pas avec REC, comme le reste.
-Appuyer sur un bouton le remet comme au début. **FUNC + A B C D** donne la HAUTEUR, l'ECHO, la DUREE et le FILTRE
-sans ouvrir de menu.
+Sur l'écran de base, les boutons **A B C D** règlent le mix de la piste choisie : **A VOLUME** (0 à 32 ; 26 au début), **B PAN**
+(−16 gauche, +16 droite), **C GRAVE** et **D AIGU** (de −12 à +12 dB). Ils s'enregistrent par pas avec REC, comme le
+reste, et glissent d'une valeur à l'autre sans clic. Appuyer sur un bouton le remet comme au début. **STEP tenu + A**
+règle la FORCE de la note de ce pas (pas le volume de la piste). Tous les réglages vont maintenant de 0 à 32 (les
+morceaux d'avant sont convertis en ouvrant). FUNC + A B C D (raccourci caché) donne la HAUTEUR, l'ECHO, la DUREE et
+le FILTRE sans ouvrir de menu.
 
 ### Les 8 réglages de chaque piste (F8, le crayon)
 
 **F8** (ou un pad TRK tenu) ouvre les réglages de la piste, en deux pages : **EFFETS** et **SON** (les deux boutons
 sous l'écran passent de l'une à l'autre). Sur EFFETS, ils s'appliquent à **toute la piste** : sur la batterie, à
-tous ses sons ensemble (en bas : TOUTE LA BATTERIE). Pour régler **un seul son de batterie**, on **tient son pad**
-en tournant le bouton (en bas : SEUL et son nom). Les valeurs affichées suivent la musique : pendant la lecture, on
+tous ses sons ensemble (en bas : TOUTE LA BATTERIE). Pour régler **un seul son de batterie**, on **touche son pad**
+(pas besoin de le tenir) : son nom s'affiche en haut et les boutons ne règlent plus que lui ; **TRK 1** revient à
+toute la batterie (un 2e TRK 1 : GLOBAL). Les valeurs affichées suivent la musique : pendant la lecture, on
 voit la valeur jouée à ce pas (mouvements enregistrés compris), en REC aussi. Une **petite courbe** devant la valeur
-dit que ce réglage a des mouvements enregistrés (une automation). **▲ ▼** choisissent une ligne (tourner un bouton
-la choisit aussi), **CLR** efface les mouvements de cette ligne. **◀ ▶** ne font rien sur EFFETS (on ne se perd
-pas) ; sur SON, les quatre flèches changent l'instrument.
+dit que ce réglage a des mouvements enregistrés (une automation). Les 8 effets vont **par blocs de 4**, un par bouton :
+**▲** les 4 du haut, **▼** les 4 du bas (le bloc choisi est éclairé). **CLR** une fois efface les mouvements du bloc,
+deux fois ceux des 8, **tenu** remet les 8 comme au début. **◀ ▶** changent de page.
 
-| Bouton (page EFFETS) | Seul | Avec **FUNC** (F1 maintenu) |
+| Bouton (page EFFETS) | ▲ les 4 du haut | ▼ les 4 du bas |
 |---|---|---|
 | **A** | HAUTEUR : jusqu'à deux octaves plus grave ou plus aiguë | FORCE : de 0 (muet) à 32 (fort) |
 | **B** | ECHO : calé sur le tempo, il rebondit de gauche à droite | REVERB ; sur les voix, **FLOU** : le son se brouille en un voile, comme derrière une vitre dépolie |
-| **C** | DUREE : combien de temps le son résonne, ou la note est tenue (sur le LOOPER : TAILLE, la part de la boucle qui tourne) | effet 1 de la piste |
+| **C** | DUREE : combien de temps le son résonne, ou la note est tenue : la basse jusqu'à une mesure entière, enregistrée comme on la joue (sur le LOOPER : TAILLE, la part de la boucle qui tourne) | effet 1 de la piste |
 | **D** | FILTRE : 100 ouvert et brillant, 0 sourd | effet 2 de la piste |
 | **C appuyé** (sur une voix) | **ENVERS** : oui ou non, le son joué à l'envers. Pareil sur SPLIT, KEY et LOOPER ; avec REC pendant la lecture, il s'enregistre sur les pas | |
 
@@ -165,10 +168,10 @@ Les effets de chaque piste, de 0 (rien) à 32 :
 |---|---|---|
 | Batterie (chaque son) | CRUNCH : son sale, « 8 bits » (ABIME, sur l'écran de la piste, dit à quel point) | ROULE : le coup se répète très vite, de 2 à 6 fois (un roulement de tambour), sur les pas et sur les pads |
 | Basse | GRAS : saturation | WAH : plus de résonance, le filtre « parle » |
-| Nappe | VAGUE : vibrato lent et large | ARPEGE : au lieu de jouer les notes ensemble, il les joue l'une après l'autre en montant, lentement (1) ou vite (10). Une note seule devient un petit accord de 3 notes joué ainsi |
+| Nappe | VAGUE : vibrato lent et large | ARPEGE : au lieu de jouer les notes ensemble, il les joue l'une après l'autre en montant, lentement (1) ou vite (32). Une note seule devient un petit accord de 3 notes joué ainsi |
 | Piano | TREMOLO : le son va de gauche à droite | ARPEGE : pareil |
 | SPLIT | BEGAIE : le début du morceau répété très vite (de plus en plus court) | ROBOT : voix de robot ou de monstre |
-| KEY | GRAIN : le son joué en petits grains doux qui restent autour de DEBUT : plus il est fort, moins ils avancent (10 : ils ne bougent plus, un nuage sur place, tant que le pad est tenu) | NUAGE : les grains éparpillés (un peu avant, un peu après, un peu faux) |
+| KEY | GRAIN : le son joué en petits grains doux qui restent autour de DEBUT : plus il est fort, moins ils avancent (32 : ils ne bougent plus, un nuage sur place, tant que le pad est tenu) | NUAGE : les grains éparpillés (un peu avant, un peu après, un peu faux) |
 | LOOPER | ROBOT : voix de robot ou de monstre | BEGAIE : la boucle de plus en plus courte (1/2, 1/4… 1/32), elle bégaie |
 
 ### Enregistrer les mouvements des boutons
@@ -187,7 +190,7 @@ repart d'un réglage simple.
 | **FUNC + STEP n** | le son choisi fait **n pas** (1 à 16). Sur la batterie, chaque son a sa longueur : un TSS de 5 pas contre un BOUM de 16, et le rythme se décale à chaque tour. La basse, la nappe, le piano et chaque voix ont une longueur chacune |
 | **les 2 boutons sous l'écran** | changent de **mesure** (une page chacune, jusqu'à 4), **même pendant la lecture** : l'écran reste sur la mesure choisie, un point clignotant montre celle qui joue. Une mesure compte dès qu'elle a une note : poser une note sur une page vide allonge la piste jusque-là (les notes déjà là se répètent dans les nouvelles mesures, on les voit en gris avant) ; vider la dernière mesure la raccourcit |
 | **les 2 boutons noirs à côté des TRK** | changent l'**octave des pads** (deux octaves plus grave ou plus aiguë) : les notes qu'on joue et qu'on pose ensuite. Les notes déjà posées gardent leur hauteur (l'octave reste sur leur pas, comme un mouvement de HAUTEUR), donc on peut mélanger graves et aiguës dans une même piste |
-| **CLR** (écran de base) | une fois : dit ce qu'un 2e appui effacera (« CLR ENCORE: MESURE 2 » ou « CLR ENCORE: PISTE ») ; **deux fois** : sur une piste de plusieurs mesures, les notes de **la mesure affichée** (les mesures restent) ; sur une piste d'une mesure, **toute la piste**. **Pad tenu + CLR** : les notes de ce son. En REC : les mouvements du son choisi |
+| **OK** (écran de base) | sur une mesure pas encore jouée : **une mesure vide** en plus ; **FUNC + OK** : une **copie** de la mesure d'avant. Sur la dernière mesure : l'enlève |
 | **FUNC + ▲ / ▼** | le son choisi joue en **12, 24, 5… pas par mesure** au lieu de 16 (l'écran affiche « EN 12 »). En 12, c'est du ternaire ; en 24, deux fois plus vite. Ses pas s'étalent sur la mesure à l'écran ; STEP 1 à n les modifient (au-delà de 16 : REC pendant la lecture) |
 | **FUNC + ◀ / ▶** | à l'arrêt, change la mesure montrée (pendant la lecture, l'écran suit la mesure qui joue). Les petits traits en haut de l'écran sont les mesures ; la mesure montrée est claire |
 
@@ -226,13 +229,15 @@ versions d'avant : rien n'est perdu. En rallumant, on retrouve le dernier morcea
 
 ### Les réglages (F7)
 
-**F7** (FX), **appui court**, ouvre les réglages de tout le morceau : l'en-tête dit **GLOBAL**. Trois pages, EFFETS d'abord ; **les deux boutons sous l'écran** passent de l'une à l'autre, F7 revient à l'écran de base. **Toucher un pad TRK** passe aux réglages de cette piste (son nom en haut) ; **retoucher le même pad TRK** revient à GLOBAL. On va ainsi du morceau à une piste et retour sans repasser par F7 ou F8 ; la touche allumée dit où on est. **F7 tenu** montre ON / OFF, seulement tant qu'on le tient (le lâcher revient où on était). Le son ne sature jamais : un limiteur garde la sortie juste sous le maximum, même avec BEGAIE, TRITURE, DUB à fond et toutes les pistes, et BEGAIE entre, sort et change de taille en fondu, sans clic. Les boutons **A B C D** règlent
-les 4 lignes de la page ; **appuyer** sur un bouton remet sa ligne comme au début.
+**F7** (FX), **appui court**, ouvre les réglages de tout le morceau : l'en-tête dit **GLOBAL**. Trois pages, EFFETS d'abord ; **les deux boutons sous l'écran** (ou **◀ ▶**) passent de l'une à l'autre, F7 revient à l'écran de base. **Toucher un pad TRK** passe aux réglages de cette piste (son nom en haut) ; **retoucher le même pad TRK** revient à GLOBAL. On va ainsi du morceau à une piste et retour sans repasser par F7 ou F8 ; la touche allumée dit où on est. **F7 tenu** montre ON / OFF, seulement tant qu'on le tient (le lâcher revient où on était). Le son ne sature jamais : un limiteur garde la sortie juste sous le maximum, même avec BEGAIE, TRITURE, DUB à fond et toutes les pistes, et BEGAIE entre, sort et change de taille en fondu, sans clic. Les boutons **A B C D** règlent
+les 4 lignes de la page (sur EFFETS : **▲** les 4 créatifs, **▼** les 4 de mastering) ; **appuyer** sur un bouton
+remet sa ligne comme au début ; **CLR** une fois : les mouvements du bloc, deux fois : des 8, tenu : les 8 à zéro.
 
 | Page | A | B | C | D |
 |---|---|---|---|---|
 | **MORCEAU** | TEMPO | SWING | VOLUME (0 : muet) | ECHO : son temps, en doubles croches (3 au début) |
-| **EFFETS** (sur toute la musique) | FILTRE : à gauche tout sourd, à droite tout fin | TRITURE : son écrasé, sale | BEGAIE : un petit bout répété (plus c'est fort, plus c'est court) | DUB : toute la musique dans l'écho, qui se répète longtemps |
+| **EFFETS ▲** (créatifs, sur toute la musique) | FILTRE : à gauche tout sourd, à droite tout fin | TRITURE : son écrasé, sale | BEGAIE : un petit bout répété (plus c'est fort, plus c'est court) | DUB : toute la musique dans l'écho, qui se répète longtemps |
+| **EFFETS ▼** (mastering) | COMPRESS : rapproche les forts et les doux, tout plus dense et plus fort | LIMITEUR : pousse le tout plus fort (jusqu'à +12 dB) sans jamais saturer | GRAVE (−12 à +12 dB) | AIGU (−12 à +12 dB) |
 | **GAMME** | GAMME : PENTA MI (au début), PENTA MA, MAJEUR, MINEUR, BLUES, DORIEN, JAPON | NOTE : la tonalité, de DO à SI | | |
 
 La **GAMME** vaut pour la basse, la nappe, le piano et KEY (pas LOOPER : chaque pad y a sa propre boucle) : les 8 pads jouent les 8 notes de la
@@ -243,7 +248,7 @@ Les **EFFETS et la GAMME s'enregistrent par pas** comme le reste (changer de NOT
 d'accord) : REC pendant la lecture, puis tourner. Un petit carré à droite
 d'une ligne montre qu'elle a des mouvements ; tourner sans REC les efface.
 
-Les réglages du son de chaque piste, sur la page **SON** de F8 (le crayon ; ▲ ▼ y choisissent l'instrument ; 5 : comme au début). Ceux qui ne
+Les réglages du son de chaque piste, sur la page **SON** de F8 (le crayon ; ▲ ▼ y choisissent l'instrument ; de 0 à 32, 16 : comme au début). Ceux qui ne
 font que façonner un effet de la piste sont en gris tant que cet effet est à 0 :
 
 | Piste | A | B | C | D |
@@ -254,7 +259,7 @@ font que façonner un effet de la piste sont en gris tant que cet effet est à 0
 | Piano | BRILLANT | RELACHE | VITESSE (du TREMOLO) | SENS (de l'ARPEGE) |
 | SPLIT | ATTAQUE | DOUCEUR | VOIX (le ton du ROBOT) | HASARD (de temps en temps un autre morceau, au hasard) |
 | KEY | DEBUT (où la note commence dans le son) | BOUCLE (0 : non ; sinon, tant que la note tient, elle balaie la fin du son, en douceur) | TAILLE (des grains) | HAUTEUR (combien le NUAGE fausse) |
-| LOOPER | DEBUT (où les boucles commencent) | LONGUEUR (quelle part de la boucle tourne : 10 toute) | DOUCEUR | FONDU (le raccord de la boucle, net ou doux) |
+| LOOPER | DEBUT (où les boucles commencent) | LONGUEUR (quelle part de la boucle tourne : 32 toute) | DOUCEUR | FONDU (le raccord de la boucle, net ou doux) |
 
 ### Les sons du morceau (F4 tenu, la maison)
 

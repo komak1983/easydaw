@@ -553,6 +553,7 @@ public:
     }
     void open_track(int track) {
         leave_sampling();
+        drum_one_ = -1;                               // the drums: the whole kit first
         track_ = track;
         mode_ = kTrack;
     }
@@ -1093,8 +1094,9 @@ public:
                     track_page_ = 0;
                     trk_long_[i] = true;               // (held: nothing more)
                 } else if (mode_ == kTrack) {
-                    if (track_ == kTrackOrder[i]) mode_ = kSettings;   // the same again: back to GLOBAL
-                    else track_ = kTrackOrder[i];      // another: that track's screen
+                    if (track_ == kTrackOrder[i] && track_ == kDrums && drum_one_ >= 0) drum_one_ = -1;   // all the drums
+                    else if (track_ == kTrackOrder[i]) mode_ = kSettings;   // the same again: back to GLOBAL
+                    else track_ = kTrackOrder[i], drum_one_ = -1;   // another: that track's screen
                     trk_long_[i] = true;
                 }
                 return;
@@ -1106,6 +1108,7 @@ public:
         if (mode_ == kSampling) { recorder_.stop(); return; }
         if (track_ == kVoice3 && (mode_ == kPlaying || mode_ == kTrack)) { loop_press(row, velocity); return; }
         selected_[track_] = row;
+        if (mode_ == kTrack && track_ == kDrums) drum_one_ = row;   // the pencil: this drum's settings from now
         pad_track_[row] = track_;
         groove_.hit(track_, row, velocity);
         held_[row].active = false;
@@ -1652,6 +1655,12 @@ public:
         const bool global = mode_ == kSettings && !fx_held_;   // the song's settings: no track, GLOBAL
         const bool hushed = !global && groove_.silent(track_);
         const char *title = global ? "GLOBAL" : groove_.solo() == track_ ? "SOLO" : hushed ? "MUET" : track_title(groove_, track_);
+        char drum[10] = {};
+        if (!global && !hushed && mode_ == kTrack && one_drum()) {   // the pencil on one drum: its name
+            const char *d = drum_name(selected_[kDrums]);
+            for (int i = 0; d[i] && i < 8; i++) drum[i] = d[i];
+            title = drum;
+        }
         if (global) canvas.rect(53, 3, kIconSize, kIconSize, 0);
         canvas.rect(74, 1, 54, 15, hushed ? 4 : 15);
         canvas.text(76 + (8 - text_length(title)) * 3, 5, title, 0);
@@ -2199,7 +2208,7 @@ private:
         const bool turned = step_turned_;
         const int step = step_held_;
         step_key_ = step_held_ = -1;
-        if (turned || mode_ != kPlaying) return;
+        if (turned || (mode_ != kPlaying && mode_ != kTrack)) return;   // (the pencil too: steps placed while setting a sound)
         const int row = selected_[track_];
         if (step >= groove_.length(track_, row)) extend_to(row, step);
         groove_.toggle_step(track_, row, step);
@@ -2229,6 +2238,7 @@ private:
     // other tracks have one set of settings each.
     bool one_drum() const {
         if (track_ != kDrums) return false;
+        if (mode_ == kTrack && drum_one_ >= 0) return true;   // the pencil: the drum chosen last (TRK 1: all again)
         for (int r = 0; r < kRows; r++) if (pad_down_[r]) return true;
         return false;
     }
@@ -2660,6 +2670,7 @@ private:
     int settings_page_ = kEffectsPage;
     int track_page_ = 0;
     bool pad_down_[kRows] = {};
+    int drum_one_ = -1;                       // the pencil on the drums: the drum chosen (a lower pad), or -1: all
     uint32_t calm_since_ = 0;                   // the processor guard: since when it has had room
     int step_key_ = -1, step_held_ = -1;        // a STEP key held, and its step
     bool step_turned_ = false;                  // a knob turned while it was (then no note on or off)                // the lower pads held now

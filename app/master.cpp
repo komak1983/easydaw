@@ -18,11 +18,21 @@ uint32_t MasterFx::piece(float sixteenth, int size) {
 void Limiter::process(float *left, float *right, uint32_t frames) {
     for (uint32_t i = 0; i < frames; i++) {
         const float l = left[i], r = right[i];
-        const float peak = (l < 0.0f ? -l : l) > (r < 0.0f ? -r : r) ? (l < 0.0f ? -l : l) : (r < 0.0f ? -r : r);
-        const float want = peak > kCeiling ? kCeiling / peak : 1.0f;
-        gain_ = want < gain_ ? want : gain_ + (want - gain_) * kRelease;
-        left[i] = l * gain_;
-        right[i] = r * gain_;
+        const float al = l < 0.0f ? -l : l, ar = r < 0.0f ? -r : r, peak = al > ar ? al : ar;
+        // The loudest of the next kLook frames (held that long), and the gain it needs, glided to.
+        if (peak >= hold_) { hold_ = peak; hold_left_ = kLook; }
+        else if (hold_left_ > 0 && --hold_left_ == 0) hold_ = peak;
+        const float want = hold_ > kCeiling ? kCeiling / hold_ : 1.0f;
+        gain_ += (want - gain_) * (want < gain_ ? kAttack : kRelease);
+        const float dl = delay_l_[at_], dr = delay_r_[at_];
+        delay_l_[at_] = l;
+        delay_r_[at_] = r;
+        at_ = at_ + 1 < kLook ? at_ + 1 : 0;
+        float ol = dl * gain_, or_ = dr * gain_;
+        ol = ol > kCeiling ? kCeiling : ol < -kCeiling ? -kCeiling : ol;   // (a safety: never past it)
+        or_ = or_ > kCeiling ? kCeiling : or_ < -kCeiling ? -kCeiling : or_;
+        left[i] = ol;
+        right[i] = or_;
     }
 }
 

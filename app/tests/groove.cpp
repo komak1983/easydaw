@@ -61,7 +61,7 @@ int main() {
         Groove groove;
         groove.hit(kDrums, kKick, 127);
         const Buffer out = channel(run(groove, 0.1), 0);
-        t.check("a pad starts at once", first_above(out, 0.01) < 64);
+        t.check("a pad starts at once", first_above(out, 0.01) < 64 + long(Limiter::kLook));   // (the limiter looks ahead)
     }
 
     // A short drum on every beat at 120 BPM: once every 24,000 frames, on the frame.
@@ -75,7 +75,7 @@ int main() {
         if (!t.check("five hits in 2.2 s at 120 BPM", hits.size() == 5))
             for (long h : hits) std::printf("  hit at %ld\n", h);
         for (size_t i = 0; i < hits.size(); i++)
-            t.near("on the beat (frame)", double(hits[i]), double(i) * 24000.0, 64);
+            t.near("on the beat (frame)", double(hits[i]), double(i) * 24000.0 + Limiter::kLook, 64);
         t.check("each counted", groove.fired(kDrums, kHatClosed) == 5);
         t.check("the playhead is on a step", groove.playhead() >= 0 && groove.playhead() < kSteps);
     }
@@ -223,7 +223,7 @@ int main() {
         run_clock(120.0f, 0);
         const Buffer out = channel(run(groove, 0.5), 0);
         // 120 BPM: a pair of 16ths is 12,000 frames; 66 % of it is about 7,920 (to the nearest tick, 7,875).
-        t.near("the swung step (frame)", double(first_above(out, 0.01)), 7875.0, 130);
+        t.near("the swung step (frame)", double(first_above(out, 0.01)), 7875.0 + Limiter::kLook, 130);
     }
 
     // The bass's note length: a quarter step against two steps, the same note on step 0 at 120 BPM.

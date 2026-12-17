@@ -46,10 +46,15 @@ class Limiter {
 public:
     void process(float *left, float *right, uint32_t frames);
     static constexpr float kCeiling = 0.89f;            // about -1 dB
+    // It looks 1.3 ms ahead: the sound comes out that late, so the gain has come down smoothly before a loud note
+    // arrives (an instant drop clicked on hard hits).
+    static constexpr uint32_t kLook = 64;
 
 private:
-    static constexpr float kRelease = 1.0f / 12000.0f;
-    float gain_ = 1.0f;
+    static constexpr float kRelease = 1.0f / 12000.0f, kAttack = 1.0f / 16.0f;
+    float gain_ = 1.0f, hold_ = 0.0f;
+    uint32_t hold_left_ = 0, at_ = 0;
+    float delay_l_[kLook] = {}, delay_r_[kLook] = {};
 };
 
 // FLOU, the voices' blur: what is sent smeared by long all-passes into a dark, washing tail, as through frosted

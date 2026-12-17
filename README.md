@@ -3,7 +3,7 @@
 <p align="center"><img src="docs/img/ecran-ouverture.png" width="256" alt="L'écran d'ouverture d'EasyDAW : une petite groovebox dessinée, et le nom EASYDAW"></p>
 
 Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le firmware
-[Enaga](https://github.com/seawaffle/enaga) (version 0.6.0). Pas de menus compliqués : des pads, des pas, PLAY.
+[Enaga](https://github.com/seawaffle/enaga) (version 1.0.0 ou plus récente : il faut le firmware Enaga 1.0 sur la machine). Pas de menus compliqués : des pads, des pas, PLAY.
 
 **Ce qu'elle sait faire**
 
@@ -377,15 +377,15 @@ Ce n'est pas nécessaire (GitHub le fait). Il faut un PC Linux x86-64 (ou WSL so
 Docker ou une machine virtuelle Linux.
 
 ```sh
-# Le SDK et le compilateur d'Enaga 0.6.0
-curl -LO https://github.com/seawaffle/enaga/releases/download/v0.6.0/enaga-sdk-v0.6.0.zip
-curl -LO https://github.com/seawaffle/enaga/releases/download/v0.6.0/enaga-toolchain-v0.6.0-linux-x86_64.tar.xz
-unzip enaga-sdk-v0.6.0.zip
-tar -xf enaga-toolchain-v0.6.0-linux-x86_64.tar.xz -C enaga-sdk-v0.6.0/tools
+# Le SDK et le compilateur d'Enaga 1.0.0
+curl -LO https://github.com/seawaffle/enaga/releases/download/v1.0.0/enaga-sdk-v1.0.0.zip
+curl -LO https://github.com/seawaffle/enaga/releases/download/v1.0.0/enaga-toolchain-v1.0.0-linux-x86_64.tar.xz
+unzip enaga-sdk-v1.0.0.zip
+tar -xf enaga-toolchain-v1.0.0-linux-x86_64.tar.xz -C enaga-sdk-v1.0.0/tools
 
 # Dans ce dépôt
-python3 -B enaga-sdk-v0.6.0/tools/host_test.py app     # les tests du son, sur le PC
-python3 -B enaga-sdk-v0.6.0/tools/build_app.py app --name EasyDAW   # écrit app/build/APP.ENA
+python3 -B enaga-sdk-v1.0.0/tools/host_test.py app     # les tests du son, sur le PC
+python3 -B enaga-sdk-v1.0.0/tools/build_app.py app --name EasyDAW   # écrit app/build/APP.ENA
 ```
 
 - `app/` : l'app.

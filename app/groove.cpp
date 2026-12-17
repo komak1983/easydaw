@@ -58,7 +58,7 @@ Groove::Groove() {
             for (int b = 0; b < kBars; b++) { count_[t][r][b] = kSteps; stretch_[t][r][b] = kSteps; }
         }
     reset_playhead();
-    steps_.set(enaga::clock::sixteenth, kSteps, 0.5f);
+    steps_.set(enaga::clock::sixteenth_ticks, kSteps, 0.5f);
     load_default_beat();
 }
 
@@ -731,7 +731,7 @@ void Groove::set_stretch(int track, int row, int bar, int n) {
 }
 
 int Groove::step_at(int track, int row, double tick) const {
-    const double bar_ticks = double(enaga::clock::sixteenth) * kSteps;
+    const double bar_ticks = double(enaga::clock::sixteenth_ticks) * kSteps;
     if (tick < 0.0) tick = 0.0;
     const uint32_t whole = uint32_t(tick / bar_ticks);
     const int b = int(whole % uint32_t(bars(track)));
@@ -1507,20 +1507,20 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
     // The swing, if it changed.
     if (swing_ != steps_swing_) {
         steps_swing_ = swing_;
-        steps_.set(enaga::clock::sixteenth, kSteps, float(steps_swing_) * 0.01f);
+        steps_.set(enaga::clock::sixteenth_ticks, kSteps, float(steps_swing_) * 0.01f);
     }
     for (uint32_t i = 0; i < frames; i++) send_l_[i] = send_r_[i] = verb_l_[i] = verb_r_[i] = blur_l_[i] = blur_r_[i] = 0.0f;
     for (uint32_t i = 0; i < frames; i++) dverb_l_[i] = dverb_r_[i] = 0.0f;
 
     // Then the steps, each on its own frame: render up to it, start it, carry on. Rows in 16ths follow the swung
     // StepClock; the others start where tick * steps per bar crosses a bar.
-    constexpr uint64_t kBarTicks = uint64_t(enaga::clock::sixteenth) * kSteps;
+    constexpr uint64_t kBarTicks = uint64_t(enaga::clock::sixteenth_ticks) * kSteps;
     uint32_t done = 0;
     for (uint32_t k = 0; k < tick_count; k++) {
         enaga::seq::Step due = {};
         const bool sixteenth = steps_.steps(&ticks[k], 1, &due, 1) == 1;
         const uint64_t tick = ticks[k].tick;
-        if (tick % (uint64_t(enaga::clock::sixteenth) * 4) == 0) {   // a beat: the LOOPER's loops waiting for it
+        if (tick % (uint64_t(enaga::clock::sixteenth_ticks) * 4) == 0) {   // a beat: the LOOPER's loops waiting for it
             if (metronome_ && click_left_ <= 0) {        // the song empty: a soft tick (higher on the bar)
                 click_from_ = ticks[k].frame < frames ? ticks[k].frame : frames - 1;
                 click_left_ = kClickFrames;

@@ -1,6 +1,6 @@
 # EasyDAW: notes for Claude
 
-A kids' groovebox for the Sonicware SmplTrek running Enaga 0.6 (C++, no libc on the device). The owner writes in French and
+A kids' groovebox for the Sonicware SmplTrek running Enaga 1.0 (C++, no libc on the device). The owner writes in French and
 tests on the device; replies to them are short and in simple French.
 
 ## Where things are
@@ -20,7 +20,7 @@ tests on the device; replies to them are short and in simple French.
   CLR: once = selection, twice = automations, held = all. Help screens show the main shortcut.
 
 ## Commands (from the repo root)
-- Tests: `timeout 290 python3 -B $SDK/tools/host_test.py app` (SDK: /home/user/sdk/enaga-sdk-v0.6.0).
+- Tests: `timeout 290 python3 -B $SDK/tools/host_test.py app` (SDK: /home/user/sdk/enaga-sdk-v1.0.0).
 - Device build (also compiles app.cpp): `python3 -B $SDK/tools/build_app.py app --name EasyDAW` -> `app/build/APP.ENA` (without --name the menu says "app").
 - Device gotchas: no `<cstring>`/`<cstddef>` (use `__builtin_memcpy`), `-Werror`, `show_text` max 21 chars.
 - Audio loops on the unit (GCC tic6x): copy member state into locals before a per-sample loop (writes to `float *out`

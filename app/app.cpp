@@ -305,7 +305,7 @@ public:
         if (last < 0) save_last_slot(0);               // the first time: the starting beat, then never again
         open_slot(last < 0 ? 0 : last, last < 0);
         mode_ = kOverview;                             // the song: all its tracks first
-        steps_.set(enaga::clock::sixteenth, kCountAll, 0.5f);
+        steps_.set(enaga::clock::sixteenth_ticks, kCountAll, 0.5f);
         return true;
     }
 
@@ -2062,7 +2062,7 @@ public:
             }
         if (steps_swing_ != groove_.swing()) {   // the recording's steps follow the swing too
             steps_swing_ = groove_.swing();
-            steps_.set(enaga::clock::sixteenth, kCountAll, float(steps_swing_) * 0.01f);
+            steps_.set(enaga::clock::sixteenth_ticks, kCountAll, float(steps_swing_) * 0.01f);
         }
         keep_recording_touches();
         watch_clr();
@@ -2482,7 +2482,7 @@ private:
         groove_.stop_loop(row);
         groove_.set_loop_length(row, 0);
         const int per_bar = groove_.steps_per_bar(kVoice3, 0), was = groove_.length(kVoice3, 0);
-        const double bar_ticks = double(enaga::clock::sixteenth) * kSteps;
+        const double bar_ticks = double(enaga::clock::sixteenth_ticks) * kSteps;
         const double bar_frames = 240.0 / double(tempo_ < 1 ? 1 : tempo_) * double(ENAGA_SAMPLE_RATE);
         int32_t shift = 0;
         int step = 0;
@@ -3280,12 +3280,12 @@ private:
     // out this time round, since the pad has just played it.
     int record(int track, int row) {
         const enaga::clock::State st = enaga::clock::state();
-        const uint64_t bar = uint64_t(enaga::clock::sixteenth) * kSteps;
+        const uint64_t bar = uint64_t(enaga::clock::sixteenth_ticks) * kSteps;
         const int bars = groove_.bars(track), b = int((st.position / bar) % uint64_t(bars));
         const int stretch = groove_.stretch(track, row, b);
         int now_step, step;
         if (stretch == kSteps) {               // in 16ths: the swung steps, each bar's own count
-            const uint32_t half = enaga::clock::sixteenth / 2;
+            const uint32_t half = enaga::clock::sixteenth_ticks / 2;
             auto on_row = [&](uint32_t sixteenths) {
                 const int in = int((sixteenths / kSteps) % uint32_t(bars)), n = groove_.count(track, row, in);
                 return in * kSteps + int(sixteenths % kSteps) % n;
@@ -3343,7 +3343,7 @@ private:
         const int kind = groove_.kind(h.track);
         const uint32_t now = enaga::clock::state().position;
         const float steps = float(now - h.from) * float(groove_.stretch(h.track, row, h.step / kSteps)) /
-                            float(uint32_t(enaga::clock::sixteenth) * kSteps);
+                            float(uint32_t(enaga::clock::sixteenth_ticks) * kSteps);
         const int v = length_of(kind, steps);
         groove_.record_movement(h.track, row, kLength, h.step, v);
         show_value("DUREE", v, false);
@@ -3370,9 +3370,9 @@ private:
     // PLAY: dim stopped; playing, on, brighter on each beat and red too (bright yellow) on the bar's first.
     void play_led(bool playing) {
         if (!playing) { enaga::button_led(ENAGA_KEY_F5, 0, 2); return; }
-        const uint64_t beat = uint64_t(enaga::clock::sixteenth) * 4, at = enaga::clock::state().position;
-        const bool on_beat = at % beat < uint64_t(enaga::clock::sixteenth);
-        const bool first = at % (beat * 4) < uint64_t(enaga::clock::sixteenth);
+        const uint64_t beat = uint64_t(enaga::clock::sixteenth_ticks) * 4, at = enaga::clock::state().position;
+        const bool on_beat = at % beat < uint64_t(enaga::clock::sixteenth_ticks);
+        const bool first = at % (beat * 4) < uint64_t(enaga::clock::sixteenth_ticks);
         enaga::button_led(ENAGA_KEY_F5, first ? 10 : 0, on_beat ? 10 : 4);
     }
     void lights() {

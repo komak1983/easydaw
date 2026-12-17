@@ -2650,6 +2650,14 @@ private:
         show_value("DUREE", v, false);
     }
 
+    // PLAY: dim stopped; playing, on, brighter on each beat and red too (bright yellow) on the bar's first.
+    void play_led(bool playing) {
+        if (!playing) { enaga::button_led(ENAGA_KEY_F5, 0, 2); return; }
+        const uint64_t beat = uint64_t(enaga::clock::sixteenth) * 4, at = enaga::clock::state().position;
+        const bool on_beat = at % beat < uint64_t(enaga::clock::sixteenth);
+        const bool first = at % (beat * 4) < uint64_t(enaga::clock::sixteenth);
+        enaga::button_led(ENAGA_KEY_F5, first ? 10 : 0, on_beat ? 10 : 4);
+    }
     void lights() {
         const bool playing = enaga::clock::running();
         // The upper row: each track's pad in its colour, bright when chosen or playing.
@@ -2685,7 +2693,7 @@ private:
         enaga::button_led(ENAGA_KEY_F1, 0, func_ ? 10 : 1);
         if (mode_ == kOverview) {                 // all the tracks: the steps unused
             for (int i = 0; i < kSteps; i++) enaga::step_led(i + 1, 0, 0);
-            enaga::button_led(ENAGA_KEY_F5, 0, playing ? 10 : 2);
+            play_led(playing);
             enaga::button_led(ENAGA_KEY_F6, playing ? 2 : 6, 0);
             enaga::button_led(ENAGA_KEY_F2, recording_ ? 10 : 1, 0);
             return;
@@ -2693,7 +2701,7 @@ private:
         if (mode_ == kSongs) {                    // the songs: kept ones lit, this one bright
             for (int i = 0; i < kSlots; i++)
                 enaga::step_led(i + 1, i == slot() ? 10 : 0, i == slot() ? 10 : has_song_[i] ? 5 : 0);
-            enaga::button_led(ENAGA_KEY_F5, 0, playing ? 10 : 2);
+            play_led(playing);
             enaga::button_led(ENAGA_KEY_F6, playing ? 2 : 6, 0);
             enaga::button_led(ENAGA_KEY_F2, recording_ ? 10 : 1, 0);
             return;
@@ -2707,7 +2715,7 @@ private:
             const bool on = !past && groove_.step(track_, selected_[track_], first + step);
             enaga::step_led(step + 1, step == head ? 10 : 0, on ? 8 : 1);
         }
-        enaga::button_led(ENAGA_KEY_F5, 0, playing ? 10 : 2);
+        play_led(playing);
         enaga::button_led(ENAGA_KEY_F6, playing ? 2 : 6, 0);
         enaga::button_led(ENAGA_KEY_F2, recording_ ? 10 : 1, 0);
     }

@@ -69,7 +69,7 @@ const char *const kTrackNames[kTrackCount] = {"BATTERIE", "BASSE", "SPLIT", "NAP
 // Each track's instruments (OK goes from one to the next), as groove.hpp orders them; the voices have none.
 const char *const kKitNames[kKitCount] = {"BATTERIE", "TECHNO", "BIP", "CUISINE", "PERCUS", "NATURE"};
 static_assert(kKitCount == kDrumKits, "a recipe per kit");
-const char *const kBassNames[kBassModelCount] = {"BASSE", "ACIDE", "DOUCE", "CONTRE"};
+const char *const kBassNames[kBassModelCount] = {"BASSE", "ACIDE", "DOUCE", "PINCEE", "CONTREBAS", "TUBA"};
 const char *const kPadNames[kPadModelCount] = {"NAPPE", "CORDES", "ORGUE", "CHOEUR", "FLUTE", "CLARINET", "HAUTBOIS", "SAXO"};
 const char *const kPianoNames[kPianoModelCount] = {"PIANO", "RHODES", "CLAVINET", "CLOCHES", "MARIMBA", "KALIMBA"};
 // Each track's own effects (FUNC + C / D: kFx1, kFx2).
@@ -612,10 +612,11 @@ public:
             show_text("COMME AU DEBUT");
             return true;
         }
-        if (key == ENAGA_KEY_LEFT || key == ENAGA_KEY_RIGHT || key == ENAGA_KEY_SELECT_LEFT || key == ENAGA_KEY_SELECT_RIGHT) {
-            track_page_ = 1 - track_page_;               // the arrows across and the buttons under the screen: the page
+        if (key == ENAGA_KEY_SELECT_LEFT || key == ENAGA_KEY_SELECT_RIGHT) {
+            track_page_ = 1 - track_page_;               // the buttons under the screen: the page
             return true;
         }
+        if ((key == ENAGA_KEY_LEFT || key == ENAGA_KEY_RIGHT) && track_page_ == 0) return true;   // EFFETS: nothing
         if (track_page_ == 0) {                         // EFFETS: up, the 4 at the top; down, the 4 below (the knobs)
             if (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN) {
                 effect_block_ = key == ENAGA_KEY_DOWN ? 1 : 0;
@@ -630,7 +631,7 @@ public:
         if (track_page_ == 0) return false;
         // SON, the four arrows: the instrument before or after (the pads still play, to hear it); a voice: OK
         // records it.
-        const bool back = key == ENAGA_KEY_UP, on = key == ENAGA_KEY_DOWN;   // (across: the page)
+        const bool back = key == ENAGA_KEY_UP || key == ENAGA_KEY_LEFT, on = key == ENAGA_KEY_DOWN || key == ENAGA_KEY_RIGHT;
         if (back || on) {
             if (!is_voice(track_)) {
                 const int n = choices(track_);
@@ -792,7 +793,7 @@ public:
             canvas.text(2, 106, full ? "OK: REFAIRE" : "OK: ENREGISTRER", 15);
         }
         if (now_ < show_until_) canvas.text(2, 117, shown_, 15);
-        else canvas.text(2, 117, track_ == kVoice3 ? "CLR+PAD: VIDER" : is_voice(track_) ? "OK: MICRO" : "HAUT/BAS: INSTRUMENT", 7);
+        else canvas.text(2, 117, track_ == kVoice3 ? "CLR+PAD: VIDER" : is_voice(track_) ? "OK: MICRO" : "FLECHES: INSTRUMENT", 7);
     }
 
     // A voice's recording, small: a bar per column for its loudest there (worked out again when it changes).
@@ -2051,9 +2052,9 @@ private:
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "A HAUTEUR  B ECHO", "C DUREE    D FILTRE", "STEP N: N PAS",
             "HAUT/BAS: PAS/MESURE", "CLR: ANNULER", "OK: REFAIRE", "OK MESURE VIDE: COPIE", "VALUE: SWING",
             nullptr};
-        static const char *const kTrackH[] = {"REGLAGES PISTE", "SOUS ECRAN/<>: PAGE", "HAUT: LES 4 DU HAUT", "BAS: LES 4 DU BAS",
+        static const char *const kTrackH[] = {"REGLAGES PISTE", "SOUS ECRAN: PAGE", "HAUT: LES 4 DU HAUT", "BAS: LES 4 DU BAS",
             "A-D: LES 4 CHOISIS", "PAD: CE SON (BATT.)", "TRK: TOUTE LA PISTE", "CLR 1X BLOC 2X LES 8", "CLR TENU: TOUT A 0",
-            "SON: HAUT/BAS INSTRU", "CRAYON: RETOUR", nullptr};
+            "SON: FLECHES INSTRU", "CRAYON: RETOUR", nullptr};
         static const char *const kSettingsH[] = {"REGLAGES DU MORCEAU", "SOUS ECRAN/<>: PAGE", "EFFETS HAUT: CREATIFS",
             "EFFETS BAS: MASTERING", "MORCEAU: TEMPO, SWING", "  VOLUME, ECHO", "GAMME: GAMME, NOTE", "BOUTON APPUYE: DEBUT",
             "CLR 1X BLOC 2X LES 8", "TRK: CETTE PISTE", "FX: RETOUR", nullptr};

@@ -7,7 +7,7 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
 
 **Ce qu'elle sait faire**
 
-- **7 pistes** : une batterie (6 kits : BATTERIE, TECHNO, BIP, CUISINE, PERCUS, NATURE), une basse (4 sons), un piano (4 sons qui
+- **7 pistes** : une batterie (6 kits : BATTERIE, TECHNO, BIP, CUISINE, PERCUS, NATURE), une basse (6 sons), un piano (4 sons qui
   partent tout de suite : Rhodes, cloches, marimba, kalimba), une nappe (8 sons tenus : nappe, cordes, orgue, chœur,
   flûte, clarinette, hautbois, saxo), et
   **3 voix** à enregistrer soi-même au micro : SPLIT (coupée en 8 morceaux), KEY (jouée comme un clavier, en
@@ -65,8 +65,8 @@ par piste) : le pas tenu sert à ça.
 **La touche du menu ouvert est allumée** (F3, maison, F7, F8 ; FUNC aussi quand on le tient).
 
 **F8 (le crayon)**, ou **un pad TRK tenu**, ouvre **les réglages de la piste**, en deux pages (les boutons sous
-l'écran, ou **◀ ▶**) : **EFFETS** (les 8 effets) et **SON** (les 4 réglages de son, boutons **A B C D**, appuyer : comme au
-début ; en bas, ses instruments : **▲ ▼ en choisissent un**, et on l'entend tout de suite ; les 8 pads du bas
+l'écran) : **EFFETS** (les 8 effets) et **SON** (les 4 réglages de son, boutons **A B C D**, appuyer : comme au
+début ; en bas, ses instruments : **les flèches en choisissent un**, et on l'entend tout de suite ; les 8 pads du bas
 jouent toujours les notes, et les **STEP posent les notes** comme sur l'écran de base). Pour SPLIT et KEY : **OK** enregistre, et le son est dessiné (SPLIT : où il est coupé ;
 KEY : un trait montre DEBUT). Pour LOOPER : les 8 boucles, pleines ou vides. Sur SON, **CLR** marche comme sur l'écran de base. Pour effacer un son enregistré : maison (F4), ou CLR + pad sur
 LOOPER. **FORCE** (A des 4 du bas, sur EFFETS), c'est la force de chaque note, comme taper plus ou moins fort (les pads
@@ -76,9 +76,9 @@ piste, comme sur une table de mixage.
 | Piste | Instruments (écran de la piste) |
 |---|---|
 | **BATTERIE** | BATTERIE (électro), TECHNO (boîte à rythmes de club, sèche et qui cogne : grosse caisse qui claque, sub qui gronde, cloche), BIP (un vieux jeu vidéo), CUISINE (casseroles, couvercles, verres), PERCUS (djembé, slap, shaker, claves, tambourin, conga, bongo, triangle), NATURE (tonnerre, goutte, oiseau, craquement, vague, crapaud, grillon, bois). Chaque kit donne son nom à ses 8 sons sur l'écran |
-| **BASSE** | BASSE, ACIDE (qui couine), DOUCE (ronde), CONTRE (pincée, comme une contrebasse) |
+| **BASSE** | BASSE, ACIDE (qui couine), DOUCE (ronde), PINCEE (pincée), CONTREBAS (une vraie contrebasse en bois : la corde vibre), TUBA (un gros cuivre qui souffle) |
 | **PIANO** (TRK 3 : ce qu'on frappe, le son part tout de suite) | PIANO (un vrai piano, cordes et marteaux), RHODES (piano électrique doux), CLAVINET (piano électrique qui claque et grogne), CLOCHES (boîte à musique), MARIMBA (lames de bois), KALIMBA (piano à pouces) |
-| **NAPPE** (TRK 4 : ce qu'on tient, le son monte doucement) | NAPPE (douce et aérienne), CORDES, ORGUE, CHOEUR, FLUTE, CLARINET (clarinette), HAUTBOIS, SAXO |
+| **NAPPE** (TRK 4 : ce qu'on tient, le son monte doucement) | NAPPE (douce et aérienne), CORDES, ORGUE, CHOEUR, FLUTE, CLARINET (clarinette), HAUTBOIS, SAXO (ces 4 sont de vrais tuyaux soufflés, calculés : le souffle vit avec le son) |
 
 | Piste | Le son | Les 8 pads |
 |---|---|---|

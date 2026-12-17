@@ -77,6 +77,8 @@ bool Groove::init() {
         v = new float[kVoiceMaxFrames];
         if (!v) return false;
     }
+    for (WindVoice &w : winds_[0])                     // the pad track's winds: blown tubes
+        if (!w.init()) return false;
     for (float *&l : loops_) {
         l = new float[kVoiceMaxFrames];
         if (!l) return false;

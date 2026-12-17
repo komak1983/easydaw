@@ -17,8 +17,9 @@ public:
     // Its sound settings: the glide's time (s), how long the filter's sweep lasts (s), how far it opens at each
     // note (CLAQUE: 0 not at all, 1 as made, 2 four times as far).
     void set_shape(float glide, float sweep, float snap) { glide_s_ = glide; sweep_s_ = sweep; snap_ = snap; }
-    // Which bass (0 BASSE, 1 ACIDE: a squealing saw, 2 DOUCE: round sines, 3 CONTRE: plucked, fading).
-    void set_model(int model) { model_ = model >= 0 && model < 4 ? model : 0; }
+    // Which bass (0 BASSE, 1 ACIDE: a squealing saw, 2 DOUCE: round sines, 3 CONTRE: a plucked synth, 4 CONTREBAS:
+    // a real plucked string, 5 TUBA: a big brass, round and buzzing).
+    void set_model(int model) { model_ = model >= 0 && model < 6 ? model : 0; }
     void render_add(float *out, uint32_t frames);
     bool active() const { return stage_ != kIdle; }
     bool gate() const { return stage_ == kAttack || stage_ == kHold; }
@@ -35,6 +36,16 @@ private:
     float drive_ = 0.0f, wah_ = 0.0f;
     float glide_s_ = 0.045f, sweep_s_ = 0.16f, snap_ = 1.0f;
     int model_ = 0;
+    // CONTREBAS: a string (a delay line as long as the note, plucked with soft noise, losing its highs), and the
+    // wooden body ringing low under it.
+    static constexpr uint32_t kString = 2048;
+    float string_[kString] = {};
+    uint32_t string_at_ = 0;
+    float string_prev_ = 0.0f, body_low_ = 0.0f, body_band_ = 0.0f;
+    uint32_t seed_ = 12345u;
+    // TUBA: each note starts a little flat and rises (the lips settling).
+    float scoop_ = 0.0f;
+    float pluck(float dt);
 };
 
 }  // namespace easydaw

@@ -15,6 +15,26 @@ using namespace easydaw;
 namespace {
 
 // Renders `seconds` of the groove with the test clock, as audio() would: interleaved stereo.
+// The pitch of a tone rich in harmonics and breath (where zero crossings lie): its autocorrelation's first peak.
+double pitch(const Buffer &b) {
+    const size_t n = b.size();
+    double m = 0;
+    for (float x : b) m += x;
+    m /= double(n);
+    auto corr = [&](size_t lag) { double s = 0; for (size_t i = 0; i + lag < n; i++) s += (b[i] - m) * (b[i + lag] - m); return s; };
+    size_t lag = 20;
+    double prev = corr(lag - 1), now = corr(lag);
+    while (lag < n / 2 && now <= prev) prev = now, now = corr(++lag);   // down to the first trough
+    size_t best = lag;
+    double top = now;
+    for (size_t l = lag; l < n / 2 && l < size_t(rate / 30); l++) {   // the highest peak after it: the period
+        const double c = corr(l);
+        if (c > top) top = c, best = l;
+    }
+    const double a = corr(best - 1), c = corr(best + 1), d = a - 2 * top + c;
+    return double(rate) / (double(best) + (d != 0 ? 0.5 * (a - c) / d : 0.0));
+}
+
 Buffer run(Groove &groove, double seconds) {
     return render(frames(seconds), [&](float *left, float *right, int n) {
         enaga::clock::Tick ticks[32];
@@ -1111,7 +1131,7 @@ int main() {
             char what[64];
             std::snprintf(what, sizeof what, "the %s plays its note", c.name);
             if (c.hz < 0) t.above(what, rms(slice(held, 0, 9600)), 0.01);   // short: heard at once, gone soon
-            else if (c.hz > 0) t.near(what, frequency(slice(held, 28800, 57600)), c.hz, c.hz * 0.02);
+            else if (c.hz > 0) t.near(what, pitch(slice(held, 28800, 36000)), c.hz, c.hz * 0.02);
             else t.above(what, rms(slice(held, 28800, 57600)), 0.01);   // too rich to count its waves
             g.release(c.track, 5);
             (void)run(g, 4.0);
@@ -1184,6 +1204,23 @@ int main() {
         g.set_master(kMasterFilter, 0);
         g.set_master(kMasterDub, 0);
         for (int p : {int(kMasterComp), int(kMasterLimit), int(kMasterLow), int(kMasterHigh)}) g.set_master(p, 0);
+        for (int model : {int(kFlute), int(kClarinet), int(kOboe), int(kSax)})   // blown tubes: in tune, sounding
+            for (float hz : {65.4f, 130.8f, 261.6f, 523.3f}) {
+                WindVoice v;   // a fresh tube each time (its two lines are never freed: a test)
+                const bool ready = v.init();
+                Buffer b(48000, 0.0f);
+                v.start(model, hz, 0.8f, 30000, 0.7f, 1.0f, 1.0f);
+                for (size_t i = 0; i < b.size(); i += 64) v.render_add(b.data() + i, 64);
+                char what[80];
+                std::snprintf(what, sizeof what, "wind %d at %.0f Hz sounds", model, double(hz));
+                t.above(what, rms(slice(b, 12000, 24000)), 0.01);
+                std::snprintf(what, sizeof what, "wind %d at %.0f Hz in tune", model, double(hz));
+                const double want = model == kFlute && hz < 70 ? 2 * hz : hz;   // too low for a flute: an octave up
+                t.near(what, pitch(slice(b, 12000, 20000)), want, want * 0.03);
+                std::snprintf(what, sizeof what, "wind %d at %.0f Hz not too loud", model, double(hz));
+                t.below(what, peak(b), 0.9);
+                (void)ready;
+            }
         for (int model = 0; model < kPianoModelCount; model++) {   // TRK 3 struck hard again while ringing: no jump
             PianoVoice v;
             float buf[2048] = {};
@@ -1352,7 +1389,7 @@ int main() {
     // The bass's: each plays, at its note; the drum kits': each kick sounds, and they differ.
     {
         enaga::clock::stop();
-        const char *names[kBassModelCount] = {"bass", "acid bass", "soft bass", "plucked bass"};
+        const char *names[kBassModelCount] = {"bass", "acid bass", "soft bass", "plucked bass", "upright bass", "tuba"};
         for (int m = 0; m < kBassModelCount; m++) {
             Groove g;
             g.init();
@@ -1364,6 +1401,11 @@ int main() {
             char what[64];
             std::snprintf(what, sizeof what, "the %s sounds", names[m]);
             t.above(what, rms(slice(held, 2400, 9600)), 0.01);
+            std::snprintf(what, sizeof what, "the %s plays its note", names[m]);
+            const double f = pitch(slice(held, 4800, 12000));   // or its octave-down sine (most have one)
+            t.near(what, f < 98 ? 2 * f : f, 130.8, 130.8 * 0.03);
+            std::snprintf(what, sizeof what, "the %s never clips", names[m]);
+            t.below(what, peak(held), Limiter::kCeiling + 1e-4);
             g.release(kBass, 5);
             (void)run(g, 1.0);
             std::snprintf(what, sizeof what, "the %s stops once let go", names[m]);

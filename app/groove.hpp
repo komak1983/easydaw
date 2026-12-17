@@ -152,7 +152,7 @@ constexpr int kScales[kScaleCount][8] = {
 constexpr int key_shift(int key) { return key <= 6 ? key : key - 12; }
 // Each track's instruments, in the order OK goes through them (the voices have one: OK is CHOP / MELODY there).
 enum DrumKit : int { kKitElectro, kKitTechno, kKitBip, kKitKitchen, kKitPercussion, kKitNature, kKitCount };
-enum BassModel : int { kBassSynth, kBassAcid, kBassSoft, kBassPluck, kBassModelCount };
+enum BassModel : int { kBassSynth, kBassAcid, kBassSoft, kBassPluck, kBassUpright, kBassTuba, kBassModelCount };
 // The piano track (TRK 3): what is struck, a short attack; the pad track (TRK 4): what is held, a long one.
 enum PadModel : int { kPadPad, kPadStrings, kPadOrgan, kPadChoir, kPadFlute, kPadClarinet, kPadOboe, kPadSax, kPadModelCount };
 enum PianoModel : int { kPianoAcoustic, kPianoRhodes, kPianoClavinet, kPianoBells, kPianoMarimba, kPianoKalimba, kPianoModelCount };

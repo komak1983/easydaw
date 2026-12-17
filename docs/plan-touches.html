@@ -42,7 +42,7 @@ td:first-child{font-weight:600;white-space:nowrap}
 <body>
 <header class="band"><div class="wrap">
   <h1>EasyDAW sur la SmplTrek : chaque touche, d'un coup d'œil</h1>
-  <p>Le plan validé : appui court pour le plus courant, appui long pour le deuxième ; tout se fait avec deux doigts au plus (FUNC ne garde que quelques raccourcis cachés). Dans les menus, les réglages vont par blocs de 4, un par bouton : ▲ les 4 du haut, ▼ les 4 du bas ; ◀ ▶ et les touches sous l'écran changent de page. <b>Pour revenir à l'écran de base, on rappuie sur la touche qui a ouvert le menu</b> (FX, crayon, menu, maison ; OK marche aussi sur TOUT LE MORCEAU). La touche du menu ouvert est allumée. On / off et solo des pistes : seulement avec F7 tenu ; partout, un pointillé sous le nom de la piste dit qu'une autre est éteinte ou en solo. La couleur de chaque touche sur le dessin suit sa fonction principale.</p>
+  <p>Le plan validé : appui court pour le plus courant, appui long pour le deuxième ; tout se fait avec deux doigts au plus (FUNC ne garde que quelques raccourcis cachés). Dans les menus, les réglages vont par blocs de 4, un par bouton : ▲ les 4 du haut, ▼ les 4 du bas ; les touches sous l'écran changent de page (◀ ▶ aussi dans F7 ; sur la page SON du crayon, les flèches choisissent l'instrument). <b>Pour revenir à l'écran de base, on rappuie sur la touche qui a ouvert le menu</b> (FX, crayon, menu, maison ; OK marche aussi sur TOUT LE MORCEAU). La touche du menu ouvert est allumée. On / off et solo des pistes : seulement avec F7 tenu ; partout, un pointillé sous le nom de la piste dit qu'une autre est éteinte ou en solo. La couleur de chaque touche sur le dessin suit sa fonction principale.</p>
   <div class="legend"><span><i class="dot d"></i>déjà sur la machine</span><span><i class="dot p"></i>prévu, en cours de codage</span><span><i class="dot f"></i>libre, pour une future fonction</span></div>
 </div></header>
 
@@ -81,7 +81,7 @@ const rows = [
   ["F7 (FX)", [["réglages du MORCEAU : EFFETS (4 créatifs + 4 mastering), MORCEAU, GAMME","d"]], [["tenu : ON / OFF tant qu'on tient ; + TRK : on / off (en REC : enregistré), TRK tenu : solo","d"]], [["libre","f"]]],
   ["F8 (crayon)", [["réglages de la PISTE : EFFETS, SON","d"]], [["libre","f"]], [["libre","f"]]],
   ["2 touches sous l'écran", [["mesure 1 à 4 ; dans un menu : page","d"]], [["libre","f"]], [["libre","f"]]],
-  ["Flèches ◀ ▶", [["piste d'avant / d'après","d"],["dans un menu (F7, crayon) : page","d"]], [], [["libre","f"]]],
+  ["Flèches ◀ ▶", [["piste d'avant / d'après","d"],["F7 : page ; crayon SON : instrument","d"]], [], [["libre","f"]]],
   ["Flèches ▲ ▼", [["son choisi (ligne)","d"],["F7 et crayon EFFETS : ▲ les 4 du haut, ▼ les 4 du bas ; crayon SON : instrument","d"]], [], [["pas par mesure (triolets…)","d"]]],
   ["OK", [["écran de base : sur une mesure pas jouée, une mesure vide en plus ; sur la dernière, l'enlever","d"],["voix : enregistrer ; morceaux : ouvrir","d"]], [["libre","f"]], [["mesure pas jouée : la copie de celle d'avant ; sinon refaire ; morceaux : copier ici","d"]]],
   ["CLR", [["1 fois : la sélection (base : la ligne choisie à l'écran, sur la mesure affichée ; F7 / crayon EFFETS : les automations du bloc de 4)","d"],["2 fois : toutes les automations (de la piste ; des 8 effets)","d"],["pad tenu + CLR : ce son ; + pad LOOPER : vide la boucle","d"]], [["tenu (0,8 s) : base : toutes les notes de la piste ; menus : les 8 effets comme au début","d"]], [["annuler","d"]]],

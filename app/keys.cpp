@@ -232,9 +232,107 @@ void WindVoice::start(int model, float hz, float velocity, int32_t gate, float f
     if (stage_ == kIdle) {
         phase_ = 0.0f;
         lp1_ = lp2_ = hp_ = 0.0f;
+        if (bore_) {                                   // the tube empty
+            for (uint32_t i = 0; i < kBore; i++) bore_[i] = 0.0f;
+            for (uint32_t i = 0; i < kSide; i++) side_[i] = 0.0f;
+            reflect_lp_ = dc_in_ = dc_out_ = 0.0f;
+        }
     }
     age_ = 0.0f;
     stage_ = kAttack;
+}
+
+bool WindVoice::init() {
+    bore_ = new float[kBore];
+    side_ = new float[kSide];
+    if (!bore_ || !side_) return false;
+    for (uint32_t i = 0; i < kBore; i++) bore_[i] = 0.0f;
+    for (uint32_t i = 0; i < kSide; i++) side_[i] = 0.0f;
+    return true;
+}
+
+namespace {
+// A delay line's output `delay` frames back from `at` (the next to write), between two frames.
+inline float tap(const float *line, uint32_t size, uint32_t at, float delay) {
+    float pos = float(at) - delay;
+    while (pos < 0.0f) pos += float(size);
+    const uint32_t i = uint32_t(pos);
+    const float f = pos - float(i);
+    const float a = line[i % size], b = line[(i + 1) % size];
+    return a + (b - a) * f;
+}
+}  // namespace
+
+// The tube's lengths for the note (vibrato included): too low a note for it plays an octave up.
+void WindVoice::tune(float dt) {
+    const float period = 1.0f / (dt > 1e-5f ? dt : 1e-5f);
+    float bore, side = 2.0f;
+    switch (instrument_) {
+    case kFlute:                                       // overblown: the bore a period and a half; the jet a third
+        bore = 1.5f * (period > 400.0f ? 0.5f * period : period);   // (a flute goes no lower than 120 Hz: an octave up)
+        while (bore > float(kBore - 2) || 0.32f * bore > float(kSide - 2)) bore *= 0.5f;
+        side = 0.32f * bore;
+        break;
+    case kClarinet:                                    // closed at the reed: half the period (odd harmonics)
+        bore = 0.5f * period - 0.75f;
+        while (bore > float(kBore - 2)) bore *= 0.5f;
+        break;
+    default: {                                         // oboe, sax: a cone, the reed partway along (all harmonics)
+        const float where = instrument_ == kOboe ? 0.4f : 0.2f, whole = period - 0.5f;
+        bore = (1.0f - where) * whole;
+        side = where * whole;
+        while (bore > float(kBore - 2) || side > float(kSide - 2)) { bore *= 0.5f; side *= 0.5f; }
+        break;
+    }
+    }
+    bore_len_ = bore < 2.0f ? 2.0f : bore;
+    side_len_ = side < 2.0f ? 2.0f : side;
+}
+
+// One frame of the blown tube (after Cook's STK Flute, Clarinet, Saxofony): the breath, with its noise, goes
+// through a jet or a reed that answers the pressure coming back, so the noise is shaped by the note and melts in.
+float WindVoice::tube(float breath, float dt) {
+    tune(dt);
+    const float back = tap(bore_, kBore, at_, bore_len_);
+    float out;
+    switch (instrument_) {
+    case kFlute: {
+        reflect_lp_ = -0.3f * back + 0.7f * reflect_lp_;   // the open end: inverted, the highs lost
+        dc_out_ = reflect_lp_ - dc_in_ + 0.995f * dc_out_;  // no DC round the loop
+        dc_in_ = reflect_lp_;
+        const float t = dc_out_;
+        side_[side_at_] = breath - 0.5f * t;           // into the jet...
+        side_at_ = side_at_ + 1 < kSide ? side_at_ + 1 : 0;
+        float jet = tap(side_, kSide, side_at_, side_len_);   // ...which reaches the edge later
+        jet = clamp(jet * (jet * jet - 1.0f), -1.0f, 1.0f);   // and is split there
+        bore_[at_] = jet + 0.5f * t;
+        out = 0.3f * back;
+        break;
+    }
+    case kClarinet: {
+        const float filtered = 0.5f * (back + reflect_lp_);   // the bell: a gentle low-pass
+        reflect_lp_ = back;
+        const float diff = -0.95f * filtered - breath;
+        const float reed = clamp(0.7f - 0.3f * diff, -1.0f, 1.0f);
+        bore_[at_] = breath + diff * reed;
+        out = back;
+        break;
+    }
+    default: {                                         // oboe, sax
+        const float short_back = tap(side_, kSide, side_at_, side_len_);
+        const float t = -0.95f * 0.5f * (back + reflect_lp_);
+        reflect_lp_ = back;
+        out = t - short_back;
+        const float diff = breath - out;
+        const float reed = clamp(0.7f + 0.3f * diff, -1.0f, 1.0f);
+        side_[side_at_] = t;
+        side_at_ = side_at_ + 1 < kSide ? side_at_ + 1 : 0;
+        bore_[at_] = breath - diff * reed - t;
+        break;
+    }
+    }
+    at_ = at_ + 1 < kBore ? at_ + 1 : 0;
+    return out;
 }
 
 void WindVoice::render_add(float *out, uint32_t frames) {
@@ -262,7 +360,19 @@ void WindVoice::render_add(float *out, uint32_t frames) {
         const float depth = w.vibrato * clamp((age_ - 0.25f) * 2.0f, 0.0f, 1.0f);
         const float dt = dt_ * (1.0f + depth * sin_turns(vibrato_));
         float x;
-        switch (instrument_) {
+        const bool blown = bore_ && instrument_ <= kSax;
+        if (blown) {
+            // The breath: pressure following the envelope, a little noise in it (more on the flute), and the tube.
+            seed_ = seed_ * 1664525u + 1013904223u;
+            const float noise = float(int32_t(seed_ >> 8) - (1 << 23)) * (1.0f / float(1 << 23));
+            // (each needs enough to sound: a reed about 0.6, the flute's jet about 1)
+            const float push = instrument_ == kFlute ? 1.1f + 0.2f * velocity_ : instrument_ == kOboe ? 0.68f + 0.1f * velocity_
+                                                                                    : 0.7f + 0.18f * velocity_;
+            const float airy = instrument_ == kFlute ? 0.15f : 0.05f;
+            const float env = amp_ > 0.85f ? 1.0f : amp_ * (1.0f / 0.85f);
+            x = tube(env * push * (1.0f + airy * noise), dt) * (instrument_ == kFlute ? 2.0f : 1.0f);
+            phase_ = wrap(phase_ + dt);
+        } else switch (instrument_) {
         case kFlute: x = sin_turns(phase_) + 0.12f * sin_turns(wrap(2.0f * phase_)); break;
         case kClarinet: {                                      // a square: two saws half a turn apart
             const float p2 = wrap(phase_ + 0.5f);
@@ -296,12 +406,14 @@ void WindVoice::render_add(float *out, uint32_t frames) {
         }
         default: x = 0.7f * (2.0f * phase_ - 1.0f - blep(phase_, dt)); break;   // the saxophone's saw
         }
-        phase_ = wrap(phase_ + dt);
-        // Breath: noise, low-passed, following the level.
-        seed_ = seed_ * 1664525u + 1013904223u;
-        const float noise = float(int32_t(seed_ >> 8) - (1 << 23)) * (1.0f / float(1 << 23));
-        breath_lp_ += 0.2f * (noise - breath_lp_);
-        x += w.breath * breath_lp_ * 3.0f;
+        if (!blown) {
+            phase_ = wrap(phase_ + dt);
+            // Breath: noise, low-passed, following the level.
+            seed_ = seed_ * 1664525u + 1013904223u;
+            const float noise = float(int32_t(seed_ >> 8) - (1 << 23)) * (1.0f / float(1 << 23));
+            breath_lp_ += 0.2f * (noise - breath_lp_);
+            x += w.breath * breath_lp_ * 3.0f;
+        }
         // The tone: two low-passes (the sax opens with its level), a little drive, the lows trimmed.
         const float open = instrument_ == kSax ? 0.5f + 0.5f * amp_ * velocity_ : 1.0f;
         const float gg = g * open;
@@ -310,7 +422,8 @@ void WindVoice::render_add(float *out, uint32_t frames) {
         float y = lp2_;
         if (w.drive > 0.0f) y = soft_clip(y * (1.0f + 2.0f * w.drive)) / (1.0f + 0.6f * w.drive);
         hp_ += 0.004f * (y - hp_);
-        out[i] += (y - hp_) * amp_ * level;
+        // (a blown tube makes its own swell: the envelope only fades its very end)
+        out[i] += (y - hp_) * (blown ? (amp_ < 0.25f ? 4.0f * amp_ : 1.0f) : amp_) * level;
     }
 }
 

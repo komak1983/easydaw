@@ -183,6 +183,8 @@ void Groove::save_to(Song &song, int tempo) const {
     for (int v = 1; v < kVoiceTracks; v++) song.voice_modes[v - 1] = voice_mode_[v];
     for (int t = 0; t < kTrackCount; t++)
         for (int k = 0; k < kSoundSettings; k++) song.sounds[t][k] = sound_[t][k];
+    for (int t = 0; t < kToneTracks; t++)
+        for (int k = 0; k < kToneSettings; k++) song.tones[t][k] = tone_[t][k];
     for (int p = 0; p < kMasterCount; p++) {
         song.master[p] = master_[p];
         for (int st = 0; st < kMaxSteps; st++) song.master_movements[p][st] = master_movement_[p][st];
@@ -553,6 +555,11 @@ bool Groove::load_from(const Song &song, int *tempo) {
     for (int v = 1; v < kVoiceTracks; v++) set_voice_mode(song.voice_modes[v - 1], v);
     for (int t = 0; t < kTrackCount; t++)
         for (int k = 0; k < kSoundSettings; k++) set_sound(t, k, song.sounds[t][k]);
+    for (int t = 0; t < kToneTracks; t++)
+        for (int k = 0; k < kToneSettings; k++) {
+            const int v = song.tones[t][k];
+            tone_[t][k] = int8_t(v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
+        }
     for (int p = 0; p < kMasterCount; p++) {
         set_master(p, song.master[p]);
         for (int st = 0; st < kMaxSteps; st++) {
@@ -619,6 +626,7 @@ void Groove::set_kind(int track, int k) {
             for (int st = 0; st < kMaxSteps; st++) movement_[track][r][p][st] = int8_t(kNoMovement);
         }
     for (int q = 0; q < kSoundSettings; q++) sound_[track][q] = int8_t(kSoundStart[k][q]);
+    for (int q = 0; q < kToneSettings; q++) set_tone(track, q, 0);
     set_instrument(track, 0);
 }
 
@@ -764,6 +772,7 @@ void Groove::reset_track(int track) {
     eq_[0][track] = 0;
     eq_[1][track] = 0;
     for (int k = 0; k < kSoundSettings; k++) sound_[track][k] = int8_t(kSoundStart[kind(track)][k]);   // SON (HASARD...)
+    for (int k = 0; k < kToneSettings; k++) set_tone(track, k, 0);
     for (int w = 0; w < kMixCount; w++) clear_mix_movements(track, w);
     clear_mute_movements(track);
 }
@@ -1111,6 +1120,53 @@ void Groove::equalize(int t, int sub, float *mono, uint32_t n) {
     }
 }
 
+// SON's second block: COMPRESSE (louder quiet parts, punch), DISTO (driven), ECRASE (fewer samples and steps: an old
+// toy's), RADIO (the lows cut away: a small radio). Each off at 0, a short loop of its own when on.
+void Groove::shape(int t, int sub, float *mono, uint32_t n) {
+    const int slot = tone_slot(t);
+    if (slot < 0) return;
+    const int c = tone_[slot][kToneComp], d = tone_[slot][kToneDrive], e = tone_[slot][kToneCrush], r = tone_[slot][kToneRadio];
+    if ((c | d | e | r) == 0) return;
+    ToneState &st = tone_state_[slot][sub];
+    if (c > 0) {
+        const float amount = float(c) * (1.0f / 32.0f), squeeze = 12.0f * amount, makeup = 1.0f + 2.5f * amount;
+        float env = st.env;
+        for (uint32_t i = 0; i < n; i++) {
+            const float x = mono[i], a = x < 0.0f ? -x : x;
+            env += (a > env ? 0.02f : 0.0003f) * (a - env);          // quick up (1 ms), slow down (70 ms)
+            mono[i] = x * makeup * enaga::dsp::reciprocal(1.0f + squeeze * env);
+        }
+        st.env = env;
+    }
+    if (d > 0) {
+        const float amount = float(d) * (1.0f / 32.0f), drive = 1.0f + 14.0f * amount * amount + 2.0f * amount;
+        const float back = 1.0f / (1.0f + 1.5f * amount);
+        for (uint32_t i = 0; i < n; i++) mono[i] = enaga::dsp::soft_clip(mono[i] * drive) * back;
+    }
+    if (e > 0) {
+        const float amount = float(e) * (1.0f / 32.0f);
+        const int hold = 1 + int(amount * amount * 24.0f);
+        const float steps = enaga::dsp::exp2(11.0f - 8.0f * amount), inv = 1.0f / steps;
+        float held = st.held;
+        int count = st.count;
+        for (uint32_t i = 0; i < n; i++) {
+            if (++count >= hold) count = 0, held = float(int(mono[i] * steps)) * inv;
+            mono[i] = held;
+        }
+        st.held = held, st.count = count;
+    }
+    if (r > 0) {
+        const float amount = float(r) * (1.0f / 32.0f);
+        const float g = 1.0f - enaga::dsp::exp(-6.2831853f * 40.0f * enaga::dsp::exp2(5.6f * amount) / float(ENAGA_SAMPLE_RATE));
+        float low = st.low;
+        for (uint32_t i = 0; i < n; i++) {
+            low += g * (mono[i] - low);
+            mono[i] = (mono[i] - low) * (1.0f + amount);
+        }
+        st.low = low;
+    }
+}
+
 void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
     if (to <= from) return;
     const uint32_t n = to - from;
@@ -1136,6 +1192,7 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
             }
         }
         equalize(kDrums, s, mono, n);
+        shape(kDrums, s, mono, n);
         float gl, gr;
         track_gains(kDrums, &gl, &gr);
         // The drum's own GAIN (8 as made, squared as a fader) and PAN (from its place, 5 all the way).
@@ -1166,6 +1223,7 @@ void Groove::mix_bass(int track, float *left, float *right, uint32_t from, uint3
     float mono[ENAGA_BLOCK_FRAMES] = {};
     render_bass(track, mono, n);
     equalize(track, 0, mono, n);
+    shape(track, 0, mono, n);
     const float send = float(value(track, 0, kEcho, played_step_[track][0])) * (1.0f / float(kEchoMax));
     const float verb = float(value(track, 0, kReverb, played_step_[track][0])) * (1.0f / float(kEchoMax));
     float gl, gr;
@@ -1413,6 +1471,7 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
         }
         if (!any) continue;
         equalize(t, 0, mono, n);
+        shape(t, 0, mono, n);
         const float send = float(value(t, 0, kEcho, played_step_[t][0])) * (1.0f / float(kEchoMax));
         const float verb = float(value(t, 0, kReverb, played_step_[t][0])) * (1.0f / float(kEchoMax));
         float gl, gr;

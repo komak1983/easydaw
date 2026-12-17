@@ -136,6 +136,10 @@ constexpr int kPianoNotes[kRows] = {60, 63, 65, 67, 70, 72, 75, 77};
 //   - Voice 3: DEBUT (where in its sound notes start), BOUCLE (0 off; else where the held note sweeps back and
 //     forth), DOUCEUR, VOIX (ROBOT's tone).
 constexpr int kSoundSettings = 4;
+// SON's second block (DOWN): COMPRESSE, DISTO, ECRASE, RADIO, 0 (off) to 32, on the drums and TRK 2-4 (by tone_slot).
+constexpr int kToneSettings = 4, kToneTracks = 4;
+enum Tone : int { kToneComp, kToneDrive, kToneCrush, kToneRadio };
+constexpr int tone_slot(int t) { return t == 0 ? 0 : t == 1 ? 1 : t == 3 ? 2 : t == 4 ? 3 : -1; }
 constexpr int kSoundMax = 32;
 constexpr int kSoundStart[kTrackCount][kSoundSettings] = {
     {16, 16, 16, 16}, {16, 16, 16, 16}, {16, 16, 16, 0}, {16, 16, 16, 16}, {16, 16, 16, 16}, {0, 0, 16, 16}, {0, 32, 10, 10}};
@@ -198,7 +202,8 @@ struct Song {
     uint8_t mute_set[kMaxSteps], mute_on[kMaxSteps];   // ON / OFF recorded on the song's steps: a bit per track
     uint8_t kinds[kTrackCount];                    // each track's engine + 1 (0: its own, as before)
     uint8_t drum_kits[kRows], drum_sounds[kRows];  // each drum pad's own kit and drum, + 1 (0: as the kit makes it)
-    uint8_t spare[48 - kTrackCount - 2 * kRows];   // zeros: room for what comes next without a new version
+    int8_t tones[kToneTracks][kToneSettings];      // SON's second block (drums, TRK 2-4), 0 off as before
+    uint8_t spare[48 - kTrackCount - 2 * kRows - kToneTracks * kToneSettings];   // zeros: room for what comes next
 };
 // Version 19: no DEBUT, FIN (kStart, kEnd) for the LOOPER's loops.
 struct SongV19 {
@@ -578,6 +583,10 @@ public:
     // A SON setting as the engine counts it: 0 to 10 (5 as made), in fractions.
     float son(int track, int k) const { return float(sound_[track][k]) * (10.0f / float(kSoundMax)); }
     void set_sound(int track, int k, int v) { sound_[track][k] = int8_t(v < 0 ? 0 : v > kSoundMax ? kSoundMax : v); }
+    int tone(int track, int k) const { return tone_slot(track) < 0 ? 0 : tone_[tone_slot(track)][k]; }
+    void set_tone(int track, int k, int v) {
+        if (tone_slot(track) >= 0) tone_[tone_slot(track)][k] = int8_t(v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
+    }
     // The global effects, and their movements (on the song's own steps: 16 a bar, as long as its longest track).
     int master(int p) const { return master_[p]; }
     void set_master(int p, int v) { master_[p] = clamp_master(p, v); }
@@ -778,6 +787,11 @@ private:
     struct Eq { float low = 0.0f, high = 0.0f; };
     Eq eq_state_[kTrackCount][kSoundCount];
     void equalize(int t, int sub, float *mono, uint32_t n);
+    // SON's second block, after GRAVE/AIGU: each track's (each drum's) own state.
+    struct ToneState { float env = 0.0f, held = 0.0f, low = 0.0f; int count = 0; };
+    ToneState tone_state_[kToneTracks][kSoundCount];
+    void shape(int t, int sub, float *mono, uint32_t n);
+    volatile int8_t tone_[kToneTracks][kToneSettings] = {};
     uint32_t loop_stops_heard_[kRows] = {};          // (audio context)
     float loop_velocity_[kVoicePolyphony] = {};      // (audio context) each LOOPER player: its velocity (VOLUME aside)
     int8_t loop_step_[kVoicePolyphony] = {};         // (audio context) the step it started on (-1: a pad)

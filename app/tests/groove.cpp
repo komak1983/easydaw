@@ -691,6 +691,31 @@ int main() {
         t.above("pad 1 plays its own drum", rms(channel(run(h, 0.2), 0)), 0.005);
         h.set_instrument(kDrums, kKitBip);
         t.check("a whole kit chosen: the 8 pads its own again", h.drum_kit(0) == kKitBip && h.drum_sound(0) == 0);
+        // SON's second block: kept in the song, each changes the bass, none blows up; voices have none.
+        h.set_tone(kBass, kToneDrive, 20);
+        h.set_tone(kPiano, kToneRadio, 9);
+        h.save_to(song, 100);
+        Groove k;
+        k.init();
+        t.check("SON's 4 below are kept in the song", k.load_from(song, &tempo) && k.tone(kBass, kToneDrive) == 20 &&
+                k.tone(kPiano, kToneRadio) == 9 && k.tone(kDrums, kToneComp) == 0 && k.tone(kVoice, kToneComp) == 0);
+        Groove plain;
+        plain.init();
+        plain.hit(kBass, 0, 110);
+        const Buffer dry = channel(run(plain, 0.3), 0);
+        for (int q = 0; q < kToneSettings; q++) {
+            Groove w;
+            w.init();
+            w.set_tone(kBass, q, 32);
+            w.hit(kBass, 0, 110);
+            const Buffer wet = channel(run(w, 0.3), 0);
+            double diff = 0.0;
+            bool fine = true;
+            for (size_t i = 0; i < wet.size(); i++) diff += std::abs(wet[i] - dry[i]), fine = fine && wet[i] == wet[i];
+            char name[48];
+            std::snprintf(name, sizeof name, "SON below %d at full changes the bass", q);
+            t.check(name, fine && diff > 1.0 && peak(wet) < 1.0);
+        }
     }
 
     // Every setting records on the steps: an echo movement sends that step's hit to the echo, not the others.

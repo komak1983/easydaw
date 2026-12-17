@@ -153,9 +153,10 @@ sur **LOOPER**, chaque pad a sa propre boucle.
 
 **F8** (ou un pad TRK tenu) ouvre les réglages de la piste, en deux pages : **EFFETS** et **SON** (les deux boutons
 sous l'écran passent de l'une à l'autre). La batterie et les pistes **TRK 2, 3 et 4** ont une 3e page, **INSTRU** :
-- **TRK 2-4** : ◀ ▶ (ou ▲ ▼) choisissent le moteur **BASSE**, **PIANO** ou **NAPPE**, **OK** le garde. On peut donc avoir
-  deux ou trois basses, pianos ou nappes. Les notes restent ; les réglages reviennent comme au début. Les voix (TRK 5-7)
-  ne changent pas.
+- **TRK 2-4** : la liste de **tous les instruments** (les 6 basses, les 4 pianos, les 8 nappes et vents). ▲ ▼ passent
+  de l'un à l'autre, ◀ ▶ sautent à la famille suivante, **OK** le choisit (on l'entend). On peut donc avoir deux ou trois
+  basses, pianos ou nappes. Les notes restent ; en changeant de famille, les réglages reviennent comme au début. Les
+  voix (TRK 5-7) ne changent pas.
 - **Batterie** : son propre kit. On touche un pad de batterie, puis ◀ ▶ changent son kit et ▲ ▼ son son (il joue pour
   l'écouter) : par exemple la grosse caisse de 808 avec la caisse claire de CUISINE. Sans pad choisi (TRK 1), ◀ ▶ changent
   tout le kit d'un coup (les 8 pads reviennent à ce kit).
@@ -265,7 +266,9 @@ Les **EFFETS et la GAMME s'enregistrent par pas** comme le reste (changer de NOT
 d'accord) : REC pendant la lecture, puis tourner. Un petit carré à droite
 d'une ligne montre qu'elle a des mouvements ; tourner sans REC les efface.
 
-Les réglages du son de chaque piste, sur la page **SON** de F8 (le crayon ; ▲ ▼ y choisissent l'instrument ; de 0 à 32, 16 : comme au début). Ceux qui ne
+Les réglages du son de chaque piste, sur la page **SON** de F8 (le crayon ; ▲ les 4 du haut, ▼ les 4 du bas ; de 0 à 32, 16 : comme au début). Les 4 du bas,
+sur la batterie et TRK 2-4, sont les mêmes partout et à 0 au début : **COMPRESSE** (plus de punch), **DISTO** (saturé),
+**ECRASE** (un vieux jouet), **RADIO** (les graves coupés). L'instrument se choisit sur la page INSTRU. Ceux qui ne
 font que façonner un effet de la piste sont en gris tant que cet effet est à 0 :
 
 | Piste | A | B | C | D |

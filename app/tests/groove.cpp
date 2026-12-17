@@ -443,6 +443,21 @@ int main() {
             w.set_param(kVoice3, 0, kPitch, 12);           // turned while it goes round: heard at once
             (void)run(w, 0.05);
             t.near("LOOPER: the pitch follows the knob while it plays", frequency(slice(channel(run(w, 0.3), 0), 2000, 12000)), 660.0, 15);
+            w.set_param(kVoice3, 0, kPitch, 0);
+            enaga::clock::stop();                          // STOP: the loops end
+            (void)run(w, 0.1);
+            t.below("LOOPER: STOP ends its loops", rms(channel(run(w, 0.2), 0)), 1e-4);
+            run_clock(120.0f, 0);                          // PLAY: they go round again, from the first beat
+            t.above("LOOPER: PLAY starts them again", rms(channel(run(w, 0.3), 0)), 0.05);
+            enaga::clock::stop();
+            (void)run(w, 0.3);
+            w.hit(kVoice3, 1, 127);                        // stopped: a pad starts it at once...
+            (void)run(w, 0.1);
+            t.check("LOOPER: started at once when stopped", w.loop_playing(1));
+            w.hit(kVoice3, 1, 127);                        // ...and off: PLAY no longer brings it back
+            (void)run(w, 0.3);
+            run_clock(120.0f, 0);
+            t.below("LOOPER: a loop turned off stays off at PLAY", rms(channel(run(w, 0.3), 0)), 1e-4);
             enaga::clock::stop();
         }
 

@@ -671,6 +671,9 @@ private:
     Eq eq_state_[kTrackCount][kSoundCount];
     void equalize(int t, int sub, float *mono, uint32_t n);
     uint32_t loop_stops_heard_[kRows] = {};          // (audio context)
+    float loop_parked_[kRows] = {};                  // (audio context) a LOOPER loop STOP ended: its velocity, for PLAY
+    float loop_velocity_[kRows] = {};                // (audio context) the velocity a LOOPER pad's loop started with
+    bool was_running_ = false, loops_restart_ = false;   // (audio context) the transport, as last seen; PLAY: loops again
     float loop_waiting_[kRows] = {};                 // (audio context) a LOOPER pad's loop, waiting for the beat: its velocity   // pads let go (bass, pad, piano)
     volatile uint32_t skips_[kTrackCount][kRows] = {};
     volatile uint8_t skip_step_[kTrackCount][kRows] = {};

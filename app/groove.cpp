@@ -766,6 +766,7 @@ bool Groove::skipped(int track, int row, uint32_t index) {
 
 void Groove::start(int track, int row, float velocity, int step) {
     if (silent(track)) return;
+    if (track == kVoice3 && step == -1 && row >= 0 && row < kRows) loop_velocity_[row] = velocity;
     velocity *= amount(track, row, kVelocity, step);
     played_step_[track][settings_row(track, row)] = int8_t(step);
     if (track == kDrums) {
@@ -1135,6 +1136,24 @@ void Groove::mix_voice(int track, float *left, float *right, uint32_t from, uint
 
 void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right,
                     uint32_t frames) {
+    // The transport. STOP: the LOOPER's loops end, those going round kept for PLAY; PLAY: they (and any started
+    // while stopped) go round again from their start, on the first beat, with the song.
+    const bool running = enaga::clock::running();
+    if (running != was_running_) {
+        was_running_ = running;
+        if (!running) {
+            for (int r = 0; r < kRows; r++) {
+                const float v = loop_waiting_[r] > 0.0f ? loop_waiting_[r] : loop_playing(r) ? loop_velocity_[r] : 0.0f;
+                if (v > 0.0f) loop_parked_[r] = v;
+                loop_waiting_[r] = 0.0f;
+            }
+            for (int v = 0; v < kVoicePolyphony; v++)
+                if (loop_row_[v] >= 0) voices_[voice_slot(kVoice3)][v].release();
+            loops_restart_ = false;
+        } else {
+            loops_restart_ = true;
+        }
+    }
     // Pads first: they start at the top of the block.
     for (int t = 0; t < kTrackCount; t++)
         for (int r = 0; r < kRows; r++) {
@@ -1148,11 +1167,14 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
                 start_arp(t, rows, -1, velocity);
             } else if (t == kVoice3 && (loop_playing(r) || loop_waiting_[r] > 0.0f)) {   // LOOPER: a pad again stops it
                 loop_waiting_[r] = 0.0f;
+                loop_parked_[r] = 0.0f;
                 for (int v = 0; v < kVoicePolyphony; v++)
                     if (loop_row_[v] == r) voices_[voice_slot(kVoice3)][v].release();
             } else if (t == kVoice3 && enaga::clock::running()) {   // playing: it starts on the next beat
                 loop_waiting_[r] = velocity;
+                loop_parked_[r] = 0.0f;
             } else {
+                if (t == kVoice3) loop_parked_[r] = 0.0f;   // (kept by STOP: it goes round now, and again at PLAY)
                 start(t, r, velocity, -1);
             }
             if (t == kDrums) start_roll(r, -1, velocity);   // ROULE on a pad too
@@ -1179,6 +1201,8 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
     for (int r = 0; r < kRows; r++)
         if (loop_stops_[r] != loop_stops_heard_[r]) {
             loop_stops_heard_[r] = loop_stops_[r];
+            loop_waiting_[r] = 0.0f;
+            loop_parked_[r] = 0.0f;
             for (int v = 0; v < kVoicePolyphony; v++)
                 if (loop_row_[v] == r) voices_[voice_slot(kVoice3)][v].release();
         }
@@ -1214,6 +1238,17 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
                 click_left_ = kClickFrames;
                 click_phase_ = 0.0f;
                 click_step_ = (tick % kBarTicks == 0 ? 2000.0f : 1400.0f) / float(ENAGA_SAMPLE_RATE);
+            }
+            if (loops_restart_ || tick == 0) {            // PLAY: the loops from their start, with the song
+                loops_restart_ = false;
+                for (int r = 0; r < kRows; r++) {
+                    const float v = loop_parked_[r] > 0.0f ? loop_parked_[r] : loop_playing(r) ? loop_velocity_[r] : 0.0f;
+                    loop_parked_[r] = 0.0f;
+                    if (v <= 0.0f || loop_waiting_[r] > 0.0f) continue;
+                    for (int p = 0; p < kVoicePolyphony; p++)
+                        if (loop_row_[p] == r) voices_[voice_slot(kVoice3)][p].release();
+                    loop_waiting_[r] = v;
+                }
             }
             bool mixed_here = false;
             for (int r = 0; r < kRows; r++) {

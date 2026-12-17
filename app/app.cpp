@@ -663,7 +663,7 @@ public:
         }
         if (step_held_ >= 0) {                     // a STEP held: on that step of the song (16 steps a bar only)
             step_turned_ = true;
-            if (groove_.steps_per_bar(t, selected_[t]) != kSteps) { show_text("PAS: FUNC + A-D"); return; }
+            if (groove_.steps_per_bar(t, selected_[t]) != kSteps) { show_text("PAS: VA AU CRAYON"); return; }
             const int m = groove_.mix_movement(t, which, step_held_);
             int v = (m != kNoMovement ? m : groove_.mix(t, which)) + delta;
             v = v < kMixMin[which] ? kMixMin[which] : v > kMixMax[which] ? kMixMax[which] : v;
@@ -2045,17 +2045,18 @@ private:
     // The help (F3): what the keys do on the screen it was opened from; FUNC tapped alone: what FUNC changes there.
     void draw_help(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
-        static const char *const kBase[] = {"ECRAN DE BASE", "PADS BAS: JOUER", "TENU+BOUTON: LUI SEUL", "TRK TENU: REGLAGES",
-            "STEP: NOTE/TENU:REGLE", "A VOLUME   B PAN", "C GRAVE    D AIGU", "SOUS ECRAN: MESURE", "CLR X2: MESURE/PISTE",
-            "FX TENU+TRK: ON/OFF", nullptr};
-        static const char *const kBaseF[] = {"AVEC FUNC", "A HAUTEUR  B ECHO", "C DUREE    D FILTRE", "STEP N: N PAS",
-            "HAUT/BAS: PAS/MESURE", "CLR: ANNULER", "OK: REFAIRE", "VALUE: SWING", "REC: MICRO", "TRK: SES REGLAGES",
+        static const char *const kBase[] = {"ECRAN DE BASE", "PADS BAS: JOUER", "A VOL B PAN C/D EQ",
+            "TENU+BOUTON: LUI SEUL", "STEP: NOTE/TENU:REGLE", "SOUS ECRAN: MESURE", "OK: MESURE EN PLUS",
+            "CLR 1X SON 2X AUTOS", "CLR TENU: PISTE A 0", "TRK TENU: REGLAGES", nullptr};
+        static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "A HAUTEUR  B ECHO", "C DUREE    D FILTRE", "STEP N: N PAS",
+            "HAUT/BAS: PAS/MESURE", "CLR: ANNULER", "OK: REFAIRE", "OK MESURE VIDE: COPIE", "VALUE: SWING",
             nullptr};
-        static const char *const kTrackH[] = {"REGLAGES PISTE", "SOUS ECRAN: PAGE", "EFFETS: A-D, FUNC+A-D", "HAUT/BAS: UN EFFET",
-            "CLR: EFFACE SON AUTO", "PAD TENU: CE SON SEUL", "SON: A-D LE SON", "FLECHES: INSTRUMENT", "BOUTON APPUYE: DEBUT",
-            "SA TRK: GLOBAL (FX)", "CRAYON: RETOUR", nullptr};
-        static const char *const kSettingsH[] = {"REGLAGES DU MORCEAU", "SOUS ECRAN: PAGE", "EFFETS: FILTRE,", "  TRITURE, BEGAIE, DUB",
-            "MORCEAU: TEMPO, SWING", "  VOLUME, ECHO", "GAMME: GAMME, NOTE", "BOUTON APPUYE:", "  COMME AU DEBUT", "TRK: CETTE PISTE", "FX: RETOUR", nullptr};
+        static const char *const kTrackH[] = {"REGLAGES PISTE", "SOUS ECRAN/<>: PAGE", "HAUT: LES 4 DU HAUT", "BAS: LES 4 DU BAS",
+            "A-D: LES 4 CHOISIS", "PAD: CE SON (BATT.)", "TRK: TOUTE LA PISTE", "CLR 1X BLOC 2X LES 8", "CLR TENU: TOUT A 0",
+            "SON: HAUT/BAS INSTRU", "CRAYON: RETOUR", nullptr};
+        static const char *const kSettingsH[] = {"REGLAGES DU MORCEAU", "SOUS ECRAN/<>: PAGE", "EFFETS HAUT: CREATIFS",
+            "EFFETS BAS: MASTERING", "MORCEAU: TEMPO, SWING", "  VOLUME, ECHO", "GAMME: GAMME, NOTE", "BOUTON APPUYE: DEBUT",
+            "CLR 1X BLOC 2X LES 8", "TRK: CETTE PISTE", "FX: RETOUR", nullptr};
         static const char *const kOverH[] = {"TOUT LE MORCEAU", "HAUT/BAS: PISTE", "GAUCHE/DROITE:", "  INSTRUMENT",
             "A-D: LE MIX", "FX TENU+TRK: ON/OFF", "  (TRK TENU: SOLO)", "OK OU MAISON: RETOUR", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX", "STEP OU OK: OUVRIR", "FUNC+OK: COPIER ICI", "CLR X2: EFFACER",

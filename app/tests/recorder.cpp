@@ -128,5 +128,16 @@ int main() {
         t.check("silence: no loop", fit_loop(quiet.data(), 30000, out.data(), kVoiceMaxFrames, beat) == 0);
     }
 
+    {   // A LOOPER loop kept in time: its silence first kept, shifted as asked, its quiet end cut.
+        static float in[48000], out[48000];
+        for (int i = 0; i < 48000; i++) in[i] = i >= 1000 && i < 2000 ? 0.5f : 0.0f;
+        uint32_t n = keep_in_time(in, 48000, out, 48000, 0);
+        t.check("in time: the silence before the sound kept", n > 2000 && n < 4000 && out[500] == 0.0f && out[1500] > 0.8f);
+        n = keep_in_time(in, 48000, out, 48000, 300);
+        t.check("in time: late, silence put first", out[1250] == 0.0f && out[1400] > 0.8f);
+        n = keep_in_time(in, 48000, out, 48000, -500);
+        t.check("in time: early, the start cut", out[400] == 0.0f && out[600] > 0.8f);
+        (void)n;
+    }
     return t.finish();
 }

@@ -66,6 +66,11 @@ private:
 // 30 ms); it is then scaled to a peak of 0.9, with a 2 ms fade in and a 20 ms fade out. 0 if it was silent.
 uint32_t trim(const float *in, uint32_t frames, float *out, uint32_t max);
 
+// A LOOPER loop as played: from the moment recording began (its silence kept, so it stays in time), shifted by
+// `shift` frames (more: silence put first; less: that much cut off the start), its quiet end cut (30 ms kept), evened
+// to a peak of 0.9 with short fades. Into out (at most max frames): the frames kept, 0 if it was silent.
+uint32_t keep_in_time(const float *in, uint32_t frames, float *out, uint32_t max, int32_t shift);
+
 // A LOOPER loop: from where the sound starts (less 2 ms), as many whole beats (`beat` frames each, at least one)
 // as come nearest to what was recorded from there, the rest silence; evened to a peak of 0.9, with short fades.
 // Into out (at most max frames, then fewer beats): the frames kept, 0 if it was silent.

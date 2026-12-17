@@ -88,7 +88,7 @@ piste, comme sur une table de mixage.
 | **NAPPE** (TRK 4) | des sons tenus qui montent lentement (nappe, cordes, orgue, chœur, vents) ; **accords** (plusieurs notes sur un pas) | les mêmes notes, une octave plus haut |
 | **SPLIT** (TRK 5) | une voix : son propre son enregistré au micro (6 secondes au plus), **coupé en 8 morceaux**, là où chaque bruit commence : une piste rythmique | un morceau chacun |
 | **KEY** (TRK 6) | une voix : son son entier **joué comme un clavier**, à 8 notes, avec le granulaire (GRAIN, NUAGE) | une note chacun |
-| **LOOPER** (TRK 7) | **8 boucles**, une par pad. **Pour enregistrer : tenir le pad et appuyer une fois sur REC** (l'écran dit PARLE !), on parle ou on joue, ça s'arrête au silence (ou REC). **Un pad joue sa boucle tant qu'on le tient.** **Sur les pas, chaque pas relance la boucle depuis son début**, et elle tourne jusqu'au pas suivant : on la cale au tempo avec les pas (rien n'est coupé tout seul). **STOP arrête tout.** **CLR + un pad** la vide. Les pads du bas : **rouge** il enregistre, **jaune** elle sonne, **blanc** elle est prête, **éteint** vide. Les effets (A HAUTEUR, B ECHO, C TAILLE, D FILTRE, et leurs FUNC) valent pour toute la piste et s'entendent tout de suite ; chaque boucle a en plus ses 4 réglages à elle (voir « Tenir un pad de voix ») | une boucle chacun |
+| **LOOPER** (TRK 7) | **8 boucles**, une par pad. **Pour enregistrer : tenir le pad et appuyer une fois sur REC**, ou, **REC allumé, toucher un pad vide** (l'écran dit PARLE !). On joue en écoutant la musique : **pendant la lecture, la boucle commence au temps 1 de la mesure qui suit** (ce qui vient avant est coupé), et elle garde exactement le calage joué. Ça s'arrête au silence, avec REC ou en retouchant le pad ; REC s'éteint alors (les boutons tournés ensuite règlent, ils n'enregistrent pas). La boucle dure des mesures entières et **un pas est posé tout seul sur ce temps 1** : elle y repart à chaque tour. À l'arrêt, elle part de l'appui sur REC, sur le pas 1. **Un pad joue sa boucle tant qu'on le tient.** On peut ajouter d'autres pas : **chaque pas relance la boucle depuis son début**, jusqu'au pas suivant. DEBUT la recale contre son pas. **STOP arrête tout.** **CLR + un pad** la vide. Les pads du bas : **rouge** il enregistre, **jaune** elle sonne, **blanc** elle est prête, **éteint** vide. Les effets (A HAUTEUR, B ECHO, C TAILLE, D FILTRE, et leurs FUNC) valent pour toute la piste et s'entendent tout de suite ; chaque boucle a en plus ses 4 réglages à elle (voir « Tenir un pad de voix ») | une boucle chacun |
 
 Sur l'écran : une ligne par son ou par note (pour les notes, les aiguës en haut), une colonne par pas, la tête de
 lecture qui avance. Les pads ont chacun leur couleur et s'allument quand ils jouent ; les touches STEP montrent les
@@ -143,8 +143,8 @@ le FILTRE sans ouvrir de menu.
 ### Tenir un pad de voix (SPLIT, KEY, LOOPER)
 
 Sur les trois pistes de voix, **tenir un pad un instant montre son son dessiné** (la partie jouée allumée, entre DEBUT et FIN)
-et ses **4 réglages à lui**, sur les boutons : **A VOLUME, B DEBUT, C FIN, D ENVERS** (à droite : oui, à gauche : non). Bouton appuyé :
-comme au début. Avec REC pendant la lecture, ils s'enregistrent sur les pas. **Pendant qu'on tient le pad, un appui sur REC
+et ses **4 réglages à lui**, sur les boutons : **A VOLUME, B DEBUT, C FIN, D HAUTEUR** (en demi-tons, en plus de celle de la piste).
+**Boutons appuyés : A met le son à l'ENVERS (ou le remet à l'endroit), B remet DEBUT au début, C remet FIN à la fin, D remet HAUTEUR à 0.** Avec REC pendant la lecture, ils s'enregistrent sur les pas. **Pendant qu'on tient le pad, un appui sur REC
 enregistre un nouveau son.** Ce qui change selon la piste : sur **SPLIT**, chaque pad est un morceau du son (DEBUT et FIN
 coupent dans ce morceau) ; sur **KEY**, chaque pad est une note du même son (DEBUT et FIN coupent le son pour cette note) ;
 sur **LOOPER**, chaque pad a sa propre boucle.

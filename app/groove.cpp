@@ -823,7 +823,7 @@ void Groove::start_voice(int track, int row, float velocity, int step) {
     const uint32_t length = *length_of;
     if (length < 2) return;
     float from = 0.0f, to = float(length - 1);
-    int semitones = pitch(track, row, step);
+    int semitones = pitch(track, row, step) + value(track, row, kDrumPan, step);   // the pad's own HAUTEUR too
     const float fx1 = amount(track, row, kFx1, step), fx2 = amount(track, row, kFx2, step);
     bool reverse = value(track, row, kReverse, step) > 0;                       // ENVERS
     bool reverse_loop = reverse;
@@ -938,7 +938,7 @@ void Groove::loop_settings(int row, int step, uint32_t length, LoopSettings *l) 
     l->to = l->from + span;
     if (l->to > whole) l->to = whole;
     if (l->to - l->from < 480.0f) l->from = l->to - 480.0f < 0.0f ? 0.0f : l->to - 480.0f;
-    l->ratio = enaga::dsp::semitones(float(pitch(t, row, step)));
+    l->ratio = enaga::dsp::semitones(float(pitch(t, row, step) + value(t, row, kDrumPan, step)));   // + its HAUTEUR
     l->filter = float(value(t, row, kFilter, step)) * 0.01f;
     l->robot = amount(t, row, kFx1, step);                  // ROBOT
     l->reverse = value(t, row, kReverse, step) > 0;                      // ENVERS

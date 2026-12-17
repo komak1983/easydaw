@@ -108,9 +108,9 @@ inline float pad_level(int velocity) {
 // The bass and the voice have one set of settings each, kept on row 0; each drum has its own.
 constexpr int settings_row(int track, int row) { return track == kDrums ? row : 0; }
 // The voices' pads share the track's settings but for these, each pad its own: VOLUME (kDrumGain), DEBUT, FIN (of
-// what it plays: SPLIT its slice, KEY the sound, LOOPER its loop), ENVERS. A setting's row: the drum's, the pad's
-// for those, else row 0.
-constexpr bool loop_own(int p) { return p == kDrumGain || p == kReverse || p == kStart || p == kEnd; }
+// what it plays: SPLIT its slice, KEY the sound, LOOPER its loop), ENVERS, HAUTEUR (kDrumPan: semitones +-16, on
+// top of the track's). A setting's row: the drum's, the pad's for those, else row 0.
+constexpr bool loop_own(int p) { return p == kDrumGain || p == kDrumPan || p == kReverse || p == kStart || p == kEnd; }
 constexpr int param_row(int track, int row, int p) { return track == kDrums || (is_voice(track) && loop_own(p)) ? row : 0; }
 
 // The voice's notes in MELODY mode, in semitones from the recording's own pitch (row 5): the bass's scale.

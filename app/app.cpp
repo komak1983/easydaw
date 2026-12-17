@@ -575,10 +575,16 @@ public:
     }
     // A voice's pad, its own: A VOLUME, B DEBUT, C FIN, D ENVERS (right on, left off): a pad held on the base
     // screen (all three voices), the LOOPER's SON page (its chosen loop). Recordable on the steps as any setting.
-    static constexpr int kLoopKnob[4] = {kDrumGain, kStart, kEnd, kReverse};
-    static constexpr const char *kLoopKnobName[4] = {"VOLUME", "DEBUT", "FIN", "ENVERS"};
+    static constexpr int kLoopKnob[4] = {kDrumGain, kStart, kEnd, kDrumPan};
+    static constexpr const char *kLoopKnobName[4] = {"VOLUME", "DEBUT", "FIN", "HAUTEUR"};
     void loop_turn(int k, int delta) {
-        turn(kLoopKnob[k], k == 3 ? (delta > 0 ? 1 : -1) : delta, kLoopKnobName[k], false);
+        turn(kLoopKnob[k], delta, kLoopKnobName[k], k == 3);
+    }
+    // Pushed: A, ENVERS (on / off); B, C, D as made (DEBUT at the start, FIN at the end, HAUTEUR 0).
+    void loop_push(int k) {
+        if (k == 0) { flip_reverse(); return; }
+        reset_param(kLoopKnob[k]);
+        show_text("COMME AU DEBUT");
     }
     void sound_turn(int k, int delta) {
         if (track_ == kVoice3) { loop_turn(k, delta); return; }
@@ -618,8 +624,8 @@ public:
         }
         if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D) {
             const int k = key - ENAGA_KEY_PUSH_A;
-            if (track_ == kVoice3) reset_param(kLoopKnob[k]);
-            else groove_.set_sound(track_, k, kSoundStart[track_][k]);
+            if (track_ == kVoice3) { loop_push(k); return true; }
+            groove_.set_sound(track_, k, kSoundStart[track_][k]);
             show_text("COMME AU DEBUT");
             return true;
         }
@@ -701,7 +707,7 @@ public:
         else show_value(kMixNames[which], groove_.mix(t, which), which != kMixVolume);
     }
     void reset_mix(int which) {
-        if (is_voice(track_) && pad_held_row() >= 0) { reset_param(kLoopKnob[which]); show_text("COMME AU DEBUT"); return; }
+        if (is_voice(track_) && pad_held_row() >= 0) { loop_push(which); return; }
         if (track_ == kDrums && one_drum()) {      // a drum pad held: that drum's own, as made
             static const int kDrumMix[kMixCount] = {kDrumGain, kDrumPan, kDrumLow, kDrumHigh};
             reset_param(kDrumMix[which]);
@@ -833,8 +839,7 @@ public:
             canvas.text(2, y, kKnob[k], 0);
             named(canvas, 11, y, kLoopKnobName[k], 15);
             char n[16];
-            if (k == 3) { n[0] = v ? 'O' : 'N'; n[1] = v ? 'U' : 'O'; n[2] = v ? 'I' : 'N'; n[3] = 0; }
-            else label(n, "", v, false);
+            label(n, "", v, k == 3);
             if (k < 3) {
                 canvas.rect(70, y + 2, 34, 3, 3);
                 canvas.rect(70, y + 2, v * 34 / 32, 3, 15);
@@ -1200,6 +1205,11 @@ public:
         pad_since_[row] = now_;
         if (mode_ == kChoosePad) { sample_pad(row); return; }
         if (mode_ == kSampling) { recorder_.stop(); return; }
+        if (track_ == kVoice3 && recording_ && groove_.loop_length(row) <= 1 && (mode_ == kPlaying || mode_ == kTrack)) {
+            selected_[kVoice3] = row;          // the LOOPER, REC on: an empty pad records its loop (from the next bar)
+            record_voice();
+            return;
+        }
         if (track_ == kVoice3 && clr_held_ && mode_ != kSettings) {   // the LOOPER, CLR + a pad: empties its loop
             selected_[kVoice3] = row;
             erase_loop(row);
@@ -1460,7 +1470,7 @@ public:
             recording_ = false;
             break;
         case ENAGA_KEY_F2:                     // REC while sampling: stop; FUNC + REC: a sound (as REC held)
-            if (mode_ == kSampling) recorder_.stop();
+            if (mode_ == kSampling) { recorder_.stop(); key_long_[ENAGA_KEY_F2] = true; }   // (its letting go: nothing)
             else if (mode_ == kChoosePad) leave_sampling();
             else if (func_) long_press(ENAGA_KEY_F2);
             break;
@@ -1769,7 +1779,13 @@ public:
         enaga::clock::Tick ticks[32];
         const uint32_t n = enaga::clock::ticks(ticks, 32);
         float left[ENAGA_BLOCK_FRAMES] = {}, right[ENAGA_BLOCK_FRAMES] = {};
+        const enaga::clock::State clock = enaga::clock::state();   // (where a recording begins: the LOOPER's timing)
         recorder_.process(in, frames);
+        if (!loop_rec_taken_ && recorder_.state() == Recorder::kRecording) {
+            loop_rec_at_ = double(clock.position) + double(clock.fraction);
+            loop_rec_running_ = clock.running != 0;
+            loop_rec_taken_ = true;
+        }
         groove_.render(ticks, n, left, right, frames);
         for (uint32_t i = 0; i < frames; i++) {
             out[2 * i] = enaga::dsp::soft_clip(left[i]);
@@ -1911,9 +1927,12 @@ private:
     // The chosen voice track's own sound, recorded at once (each voice has its own; the others stay as they are).
     void record_voice() {
         if (!is_voice(track_)) { show_text("VOIX: TRK 5 6 7"); return; }
+        if (track_ == kVoice3) note_loop_start();
         enter_sampling();
         sample_pad(-1);
     }
+    // The LOOPER: where its recording starts is taken by audio() (the transport's position then).
+    void note_loop_start() { loop_rec_taken_ = false; }
     void leave_sampling() {
         if (mode_ == kSampling) recorder_.cancel();
         mode_ = kPlaying;
@@ -1952,7 +1971,7 @@ private:
             return;
         }
         if (sample_row_ < 0 && sample_voice_ == kVoice3) { keep_loop(selected_[kVoice3]); return; }
-        if (sample_row_ < 0) { keep_voice(); return; }
+        if (sample_row_ < 0) { recording_ = false; keep_voice(); return; }
         const int row = sample_row_;
         groove_.set_sample_length(row, 0);
         const uint32_t n = trim(recorder_.data(), recorder_.length(), groove_.sample_frames(row), kRecordMaxFrames);
@@ -1963,20 +1982,54 @@ private:
         groove_.hit(kDrums, row, 110);         // hear it
     }
     // The LOOPER's new loop: trimmed (the steps set it in time), played whole (DEBUT, FIN as made), kept on the card.
+    // The LOOPER's new loop, in time as it was played: playing, it starts on the first beat of the bar after REC
+    // (what came before is cut, the silence after kept) and goes on that bar's first step, as whole bars; stopped,
+    // from REC, on step 1. Its other notes go; it plays from there, round and round to the next. DEBUT moves it
+    // against that step. The track grows (up to 4 bars, repeating) if the loop is longer. Kept on the card.
+    static double up(double x) {               // (no libc: ceil)
+        const double whole = double(int64_t(x));
+        return whole < x ? whole + 1.0 : whole;
+    }
     void keep_loop(int row) {
         mode_ = kPlaying;
+        recording_ = false;                    // what is turned next is a setting, not a movement
         groove_.stop_loop(row);
         groove_.set_loop_length(row, 0);
-        const uint32_t n = trim(recorder_.data(), recorder_.length(), groove_.loop_frames(row), kVoiceMaxFrames);
+        const int per_bar = groove_.steps_per_bar(kVoice3, 0), was = groove_.length(kVoice3, 0);
+        const double bar_ticks = double(enaga::clock::sixteenth) * kSteps;
+        const double bar_frames = 240.0 / double(tempo_ < 1 ? 1 : tempo_) * double(ENAGA_SAMPLE_RATE);
+        int32_t shift = 0;
+        int step = 0;
+        if (loop_rec_running_ && loop_rec_taken_) {
+            const double at = loop_rec_at_, bar = up(at / bar_ticks - 1e-6);
+            shift = -int32_t((bar * bar_ticks - at) / bar_ticks * bar_frames);
+            const int bars = was / per_bar < 1 ? 1 : was / per_bar;
+            step = int(uint64_t(bar) % uint64_t(bars)) * per_bar;
+        }
+        uint32_t n = keep_in_time(recorder_.data(), recorder_.length(), groove_.loop_frames(row), kVoiceMaxFrames, shift);
+        if (n > 0) {                           // whole bars (silence to the end of the last), as far as there is room
+            const uint32_t whole = uint32_t(up(double(n) / bar_frames) * bar_frames);
+            for (uint32_t i = n; i < whole && i < kVoiceMaxFrames; i++) groove_.loop_frames(row)[i] = 0.0f;
+            n = whole < kVoiceMaxFrames ? whole : kVoiceMaxFrames;
+        }
         groove_.set_loop_length(row, n);
         wave_key_[0] = 0xffffffffu;
         if (n == 0) { show_text("PAS DE SON"); return; }
-        for (int p : {int(kStart), int(kEnd)}) {
+        for (int p : {int(kStart), int(kEnd), int(kDrumPan)}) {
             groove_.set_param(kVoice3, row, p, kParamStart[kVoice3][p]);
             groove_.clear_movements(kVoice3, row, p);
         }
+        int length = step + int(double(n) / bar_frames + 0.5) * per_bar;   // the bars it lasts, from its own
+        if (length > kMaxSteps) length = kMaxSteps / per_bar * per_bar;
+        if (length > was && was > 0) {        // longer than the track: more bars, the others' notes repeated
+            for (int r = 0; r < kRows; r++)
+                for (int st = was; st < length; st++) groove_.set_step(kVoice3, r, st, groove_.step(kVoice3, r, st % was));
+            groove_.set_length(kVoice3, 0, length);
+        }
+        for (int st = 0; st < kMaxSteps; st++) groove_.set_step(kVoice3, row, st, false);
+        groove_.set_step(kVoice3, row, step, true);
         show_text(save_wav(kLoopFile[row], groove_.loop_frames(row), n, file_) ? "GARDE !" : "PAS DE CARTE");
-        audition(kVoice3, row);                // hear it
+        if (!enaga::clock::running()) audition(kVoice3, row);   // hear it (playing: on its step)
     }
     // The voice's new recording: trimmed, cut into slices, kept on the card.
     void keep_voice() {
@@ -2786,6 +2839,8 @@ private:
     bool splash_ = true;                       // the opening screen, until kSplashMs or a touch
     uint32_t wave_key_[3] = {0xffffffffu, 0, 0};   // a voice's pad drawn: which (track * 8 + row), from, to
     int16_t pad_wave_[124] = {};
+    volatile double loop_rec_at_ = 0.0;        // the LOOPER's recording: the transport's position (ticks) as it began
+    volatile bool loop_rec_running_ = false, loop_rec_taken_ = true;   // (written by audio once armed)
     uint32_t pad_since_[kRows] = {};           // when each lower pad was pressed
     bool clr_held_ = false, clr_used_ = false;   // CLR held: a LOOPER pad empties its loop (used: no CLR then)
     bool clr_down_ = false, clr_long_ = false, clr_second_ = false;

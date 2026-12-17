@@ -469,6 +469,12 @@ int main() {
             w.release(kVoice3, 2);
             (void)run(w, 0.1);
             w.set_param(kVoice3, 2, kStart, 0);
+            w.set_param(kVoice3, 2, kDrumPan, 12);    // its own HAUTEUR: an octave up
+            w.hit(kVoice3, 2, 127);
+            t.near("LOOPER: its own HAUTEUR", frequency(slice(channel(run(w, 0.2), 0), 2400, 7200)), 660.0, 15);
+            w.release(kVoice3, 2);
+            (void)run(w, 0.1);
+            w.set_param(kVoice3, 2, kDrumPan, 0);
             w.set_param(kVoice3, 2, kEnd, 8);         // a quarter: the tone only, round and round
             w.hit(kVoice3, 2, 127);
             t.above("LOOPER: FIN at a quarter, the tone goes on", rms(slice(channel(run(w, 1.5), 0), 48000, 72000)), 0.05);

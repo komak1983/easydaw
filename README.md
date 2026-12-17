@@ -76,7 +76,7 @@ piste, comme sur une table de mixage.
 | Piste | Instruments (écran de la piste) |
 |---|---|
 | **BATTERIE** | BATTERIE (électro), TECHNO (boîte à rythmes de club, sèche et qui cogne : grosse caisse qui claque, sub qui gronde, cloche), BIP (un vieux jeu vidéo), CUISINE (casseroles, couvercles, verres), PERCUS (djembé, slap, shaker, claves, tambourin, conga, bongo, triangle), NATURE (tonnerre, goutte, oiseau, craquement, vague, crapaud, grillon, bois). Chaque kit donne son nom à ses 8 sons sur l'écran |
-| **BASSE** | BASSE, ACIDE (qui couine), DOUCE (ronde), PINCEE (pincée), CONTREBAS (une vraie contrebasse en bois : la corde vibre), TUBA (un gros cuivre qui souffle) |
+| **BASSE** | BASSE, ACIDE (qui couine), DOUCE (ronde), PINCEE (pincée), CONTREBAS (une contrebasse jouée au doigt : ronde, boisée, elle résonne puis s'éteint), TUBA (un gros cuivre, avec un petit coup de souffle au départ) |
 | **PIANO** (TRK 3 : ce qu'on frappe, le son part tout de suite) | PIANO (un vrai piano, cordes et marteaux), RHODES (piano électrique doux), CLAVINET (piano électrique qui claque et grogne), CLOCHES (boîte à musique), MARIMBA (lames de bois), KALIMBA (piano à pouces) |
 | **NAPPE** (TRK 4 : ce qu'on tient, le son monte doucement) | NAPPE (douce et aérienne), CORDES, ORGUE, CHOEUR, FLUTE, CLARINET (clarinette), HAUTBOIS, SAXO (ces 4 sont de vrais tuyaux soufflés, calculés : le souffle vit avec le son) |
 

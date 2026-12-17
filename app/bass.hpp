@@ -38,10 +38,10 @@ private:
     int model_ = 0;
     // CONTREBAS: a string (a delay line as long as the note, plucked with soft noise, losing its highs), and the
     // wooden body ringing low under it.
-    static constexpr uint32_t kString = 2048;
+    static constexpr uint32_t kString = 4096;
     float string_[kString] = {};
     uint32_t string_at_ = 0;
-    float string_prev_ = 0.0f, body_low_ = 0.0f, body_band_ = 0.0f;
+    float string_prev_ = 0.0f, body_low_ = 0.0f, body_band_ = 0.0f, tone1_ = 0.0f, tone2_ = 0.0f, damp_ = 0.999f, touch_ = 0.0f, blat_ = 0.0f;
     uint32_t seed_ = 12345u;
     // TUBA: each note starts a little flat and rises (the lips settling).
     float scoop_ = 0.0f;

@@ -1442,6 +1442,10 @@ int main() {
             std::snprintf(what, sizeof what, "the %s plays its note", names[m]);
             const double f = pitch(slice(held, 4800, 12000));   // or its octave-down sine (most have one)
             t.near(what, f < 98 ? 2 * f : f, 130.8, 130.8 * 0.03);
+            if (m == kBassUpright)                     // round, not spiky as a guitar
+                t.below("the upright bass is round (crest)", peak(slice(held, 4800, 12000)) / rms(slice(held, 4800, 12000)), 2.5);
+            if (m == kBassTuba)                        // a punchy start
+                t.above("the tuba speaks at once (10 ms)", peak(slice(held, 0, 480)), 0.05);
             std::snprintf(what, sizeof what, "the %s never clips", names[m]);
             t.below(what, peak(held), Limiter::kCeiling + 1e-4);
             g.release(kBass, 5);

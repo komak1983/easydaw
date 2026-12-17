@@ -158,7 +158,7 @@ Chaque effet est suivi du réglage qui le règle (VITESSE pour VAGUE ou TREMOLO,
 
 **FORCE** est la force des notes, comme le toucher des pads : 0 = silence, 16 = moitié, 32 = le plus fort, sur toutes les pistes.
 
-**Copier une mesure** (FUNC + OK sur la page vide après la dernière) reprend tout : notes, FORCE et tous les réglages enregistrés sur les pas, pas par ligne.
+**Copier une mesure** : sur l'écran de base, **appuyer sur le gros bouton VALUE** copie la mesure affichée (« MESURE 1 COPIEE ») ; on va sur une autre mesure (touches sous l'écran, même pleine, ou la page vide après la dernière) et on rappuie sur VALUE : elle est remplacée par la copie (« COLLEE »), avec tout : notes, FORCE, tous les réglages enregistrés sur les pas, pas par ligne. FUNC + CLR annule.
 
 **Pas par ligne** : une ligne avec moins de pas que la mesure (◀ ▶) tourne toute seule : à 12 pas, elle repart du début tous les 12 pas et se décale du reste d'une mesure à l'autre.
 
@@ -248,7 +248,7 @@ repart d'un réglage simple.
 | **FUNC + ◀ / ▶** | **étire** la ligne : ses pas s'étalent sur la mesure, de 16 à 1 pas par mesure (12 = ternaire, triolets). L'écran dit « ETIRE 12 » |
 | **les 2 boutons sous l'écran** | changent de **mesure** (une page chacune, jusqu'à 4), **même pendant la lecture** : l'écran reste sur la mesure choisie, un point clignotant montre celle qui joue. Une mesure compte dès qu'elle a une note : poser une note sur une page vide allonge la piste jusque-là (les notes déjà là se répètent dans les nouvelles mesures, on les voit en gris avant) ; vider la dernière mesure la raccourcit |
 | **les 2 boutons noirs à côté des TRK** | changent l'**octave des pads** (deux octaves plus grave ou plus aiguë) : les notes qu'on joue et qu'on pose ensuite. Les notes déjà posées gardent leur hauteur (l'octave reste sur leur pas, comme un mouvement de HAUTEUR), donc on peut mélanger graves et aiguës dans une même piste |
-| **OK** (écran de base) | sur une mesure pas encore jouée : **une mesure vide** en plus ; **FUNC + OK** : une **copie** de la mesure d'avant. Sur la dernière mesure : l'enlève |
+| **OK** (écran de base) | sur une mesure pas encore jouée : **une mesure vide** en plus (VALUE appuyé y colle la mesure copiée). Sur la dernière mesure : l'enlève |
 
 ### Enregistrer des sons au micro
 

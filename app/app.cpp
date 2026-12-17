@@ -1896,7 +1896,6 @@ public:
             return;
         }
         if (func_ && key == ENAGA_KEY_CLR && (mode_ == kPlaying || mode_ == kOverview)) { undo(-1); return; }
-        if (func_ && key == ENAGA_KEY_OK && mode_ == kPlaying && page() >= track_bars()) { toggle_page(true); return; }
         if (func_ && key == ENAGA_KEY_OK && (mode_ == kPlaying || mode_ == kOverview)) { undo(1); return; }
         if (mode_ == kSettings && settings_key(key)) return;
         if (mode_ == kTrack && track_key(key)) return;
@@ -1920,6 +1919,9 @@ public:
             return;
         }
         switch (key) {
+        case ENAGA_KEY_PUSH_VALUE:             // VALUE pushed: copy the bar shown; on another bar: paste it there
+            if (mode_ == kPlaying) copy_or_paste();
+            break;
         case ENAGA_KEY_F5:                     // PLAY
             leave_sampling();
             if (!enaga::clock::running()) {
@@ -2235,7 +2237,7 @@ public:
                 char hint[22] = "MESURE 1 PAS JOUEE";
                 hint[7] = char('1' + page());
                 canvas.text(2, 106, hint, 15);
-                canvas.text(2, 116, "OK:VIDE FUNC+OK:COPIE", 15);
+                canvas.text(2, 116, "OK:VIDE VALUE:COLLER", 15);
             } else if (track_ == kVoice3 && groove_.loop_length(chosen_row) <= 1) {
                 canvas.text(2, 106, "VIDE: PAD + REC", 15);   // how to fill it
                 canvas.text(2, 116, "PUIS PARLE", 15);
@@ -2605,9 +2607,9 @@ private:
         canvas.rect(0, 18, 128, 110, 0);
         static const char *const kBase[] = {"ECRAN DE BASE", "A FORCE B PAN C-D EQ",
             "A-D APPUYE: GROUPE", " A:COULEUR B:ESPACE", " C:NOTE D:SALE", "< >: PAS DE LA LIGNE",
-            "STEP: NOTE/TENU:REGLE", "SOUS ECRAN: MESURE", "CLR 1X LIGNE 2X AUTOS", "CLR TENU: PISTE A 0", nullptr};
+            "STEP: NOTE/TENU:REGLE", "SOUS ECRAN: MESURE", "VALUE APPUYE: COPIE", "CLR 1X LIGNE 2X AUTOS", "CLR TENU: PISTE A 0", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "< >: ETIRER LA LIGNE", "  (16 A 1, 12=TRIOLET)",
-            "CLR: ANNULER", "OK: REFAIRE", "OK MESURE VIDE: COPIE", "VALUE: SWING", nullptr};
+            "CLR: ANNULER", "OK: REFAIRE", "VALUE: SWING", nullptr};
         static const char *const kTrackH[] = {"CRAYON", "INSTRU: L'INSTRUMENT", "HAUT/BAS: UN PAR UN", "< >: FAMILLE",
             "OK: CHOISIR", "PAD (BATT.): SON KIT", "VOIX: CARTE A-D", "  OK: ENREGISTRER", "CRAYON TENU: SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kSettingsH[] = {"REGLAGES DU MORCEAU", "SOUS ECRAN/<>: PAGE", "EFFETS HAUT: CREATIFS",
@@ -3090,6 +3092,53 @@ private:
     }
     // A step put past the track's end (on an empty page): the track as many bars long as that, its notes going on
     // in the new bars as they were heard (the grey ones on the screen).
+    // VALUE pushed on the base screen: the first time, the bar shown is copied; then, on another bar of the track
+    // (one past the end too), pushed again: pasted there, all of it (notes, FORCE, every setting on its steps, the
+    // steps of each line); FUNC + CLR takes it back. The same bar again: copied again.
+    void copy_or_paste() {
+        const int shown = page();
+        if (clip_bar_ < 0 || clip_track_ != track_ || clip_bar_ == shown || clip_bar_ >= track_bars()) {
+            clip_bar_ = shown, clip_track_ = track_;
+            char what[22] = "MESURE 1 COPIEE";
+            what[7] = char('1' + shown);
+            show_text(what);
+            return;
+        }
+        if (shown >= track_bars()) toggle_page();     // past the end: a new bar first
+        if (page() >= track_bars()) return;
+        copy_bar(track_, clip_bar_, shown);
+        char what[22] = "MESURE 1 COLLEE";
+        what[7] = char('1' + shown);
+        show_text(what);
+    }
+    void copy_bar(int t, int from, int to) {
+        for (int r = 0; r < kRows; r++) {
+            groove_.set_stretch(t, r, to, groove_.stretch(t, r, from));
+            groove_.set_count(t, r, to, groove_.count(t, r, from));
+            for (int i = 0; i < kSteps; i++) {
+                const int a = from * kSteps + i, b = to * kSteps + i;
+                if (b >= kMaxSteps || a >= kMaxSteps) continue;
+                groove_.set_step(t, r, b, groove_.step(t, r, a));
+                for (int p = 0; p < kParamCount; p++) {
+                    const int m = groove_.movement(t, r, p, a);
+                    if (m == kNoMovement) groove_.clear_movement(t, r, p, b);
+                    else groove_.record_movement(t, r, p, b, m);
+                }
+                if (r != 0) continue;
+                for (int w = 0; w < kMixCount; w++) {
+                    const int m = groove_.mix_movement(t, w, a);
+                    if (m == kNoMovement) groove_.clear_mix_movement(t, w, b);
+                    else groove_.record_mix(t, w, b, m);
+                }
+                if (tone_slot(t) < 0) continue;
+                for (int k = 0; k < kToneSettings; k++) {
+                    const int m = groove_.tone_movement(t, k, a);
+                    if (m == kNoMovement) groove_.clear_tone_movement(t, k, b);
+                    else groove_.record_tone(t, k, b, m);
+                }
+            }
+        }
+    }
     void extend_to(int row, int touched, int how = kRepeat) {
         const int per_bar = groove_.steps_per_bar(track_, row), was = groove_.length(track_, row);
         const int length = (touched / per_bar + 1) * per_bar;
@@ -3405,6 +3454,7 @@ private:
     Preview preview_ = {};                     // a pad or piano note put on a step while stopped, sounding a moment
     int pad_track_[kRows] = {};                // the track each pad's last press played, for its release
     uint32_t bank_since_ = 0;
+    int clip_bar_ = -1, clip_track_ = -1;     // the bar copied (VALUE pushed), to paste on another
     int tempo_ = kTempoStart, loaded_tempo_ = kTempoStart, loaded_scale_ = 0, loaded_key_ = 0;
     bool recording_ = false;
     uint32_t now_ = 0;

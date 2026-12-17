@@ -177,10 +177,10 @@ doux, toujours là, enlève l'infra-grave sous 60 Hz (le GRAVE ne fait plus satu
 
 | Groupe | GLOBAL |
 |---|---|
-| **A COULEUR** | FILTRE, **VOYELLE** (le son dit « a, e, i, o, u »), **DUREE** (toutes les notes : 16 comme écrites, 0 très courtes, 32 deux fois plus longues), **HAUTEUR** (tout le morceau monte ou descend, en demi-tons) |
-| **B ESPACE** | DUB, puis TPS ECHO (le temps de cet écho, 1 à 12 : ils vont ensemble, un cadre les relie), BEGAIE, **ARPEGE** (toutes les notes de piano et de nappe jouées en arpège, une note seule devient un petit accord) |
+| **A COULEUR** | FILTRE, **DUREE** (toutes les notes : 16 comme écrites, 0 très courtes, 32 deux fois plus longues), **HAUTEUR** (tout le morceau monte ou descend, en demi-tons), **ARPEGE** (toutes les notes de piano et de nappe jouées en arpège, une note seule devient un petit accord) |
+| **B ESPACE** | DUB, puis TPS ECHO (le temps de cet écho, 1 à 12 : ils vont ensemble, un cadre les relie), **REV TAILLE** et **REV TON** (la durée et la couleur de la reverb du morceau, qui sert à toutes les pistes sauf la batterie) |
 | **C NOTE** | les réglages de base du morceau : TEMPO, SWING, GAMME (son nom), NOTE (DO, RE…) |
-| **D SALE** | TRITURE, **RADIO** (vieux poste), **VINYLE** (souffle et craquements de disque), **ROBOT** (voix de robot) |
+| **D SALE** | TRITURE, BEGAIE, **ROBOT** (voix de robot) |
 
 ### Jouer une note puis toucher un pas
 

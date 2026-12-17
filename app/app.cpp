@@ -782,10 +782,10 @@ public:
     // groups by theme too.
     static constexpr int kSongTempo = kMasterAll, kSongSwing = kMasterAll + 1, kSongEcho = kMasterAll + 2;
     static constexpr int kSongDirect[4] = {kMasterComp, kMasterLimit, kMasterLow, kMasterHigh};
-    static constexpr int8_t kSongGroups[4][4] = {{kMasterFilter, kMasterVowel, kMasterLength, kMasterTranspose}, // COULEUR
-                                                 {kMasterDub, kSongEcho, kMasterStutter, kMasterArp},         // ESPACE (DUB, its echo's time)
-                                                 {kSongTempo, kSongSwing, kMasterScale, kMasterKey},          // NOTE: the song's base
-                                                 {kMasterCrush, kMasterRadio, kMasterVinyl, kMasterRing}};    // SALE
+    static constexpr int8_t kSongGroups[4][4] = {{kMasterFilter, kMasterLength, kMasterTranspose, kMasterArp},   // COULEUR
+                                                 {kMasterDub, kSongEcho, kMasterVerbSize, kMasterVerbTone},    // ESPACE: DUB, its time; the reverb
+                                                 {kSongTempo, kSongSwing, kMasterScale, kMasterKey},           // NOTE: the song's base
+                                                 {kMasterCrush, kMasterStutter, kMasterRing, -1}};             // SALE
     static constexpr const char *kSongNames[kMasterAll + 3] = {
         "FILTRE", "TRITURE", "BEGAIE", "DUB", "GAMME", "NOTE", "COMPRESS", "SATURATION", "GRAVE", "AIGU", "ARPEGE",
         "DUREE", "VOYELLE", "HAUTEUR", "RADIO", "VINYLE", "ROBOT", "REV TAILLE", "REV TON", "TEMPO", "SWING", "TPS ECHO"};

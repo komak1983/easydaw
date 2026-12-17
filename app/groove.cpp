@@ -627,6 +627,10 @@ bool Groove::load_from(Song &song, int *tempo) {
             master_movement_[p][st] = m == 0 ? int8_t(kNoMovement) : clamp_master(p, m - 1);
         }
     }
+    for (int p : {int(kMasterVowel), int(kMasterRadio), int(kMasterVinyl)}) {   // gone (simon didn't like them)
+        set_master(p, 0);
+        clear_master_movements(p);
+    }
     for (int p = 0; p < kMasterCount; p++) {
         set_master(p, song.master[p]);
         for (int st = 0; st < kMaxSteps; st++) {

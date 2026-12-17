@@ -268,7 +268,8 @@ d'une ligne montre qu'elle a des mouvements ; tourner sans REC les efface.
 
 Les réglages du son de chaque piste, sur la page **SON** de F8 (le crayon ; ▲ les 4 du haut, ▼ les 4 du bas ; de 0 à 32, 16 : comme au début). Les 4 du bas,
 sur la batterie et TRK 2-4, sont les mêmes partout et à 0 au début : **COMPRESSE** (plus de punch), **DISTO** (saturé),
-**ECRASE** (un vieux jouet), **RADIO** (les graves coupés). L'instrument se choisit sur la page INSTRU. Ceux qui ne
+**ECRASE** (un vieux jouet), **RADIO** (les graves coupés). Ils s'enregistrent sur les pas comme le volume : REC pendant la lecture,
+ou un STEP tenu + le bouton ; une petite courbe le montre, CLR (sur ce bloc) efface leurs automations. L'instrument se choisit sur la page INSTRU. Ceux qui ne
 font que façonner un effet de la piste sont en gris tant que cet effet est à 0 :
 
 | Piste | A | B | C | D |

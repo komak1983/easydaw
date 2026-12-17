@@ -694,11 +694,25 @@ int main() {
         // SON's second block: kept in the song, each changes the bass, none blows up; voices have none.
         h.set_tone(kBass, kToneDrive, 20);
         h.set_tone(kPiano, kToneRadio, 9);
+        h.record_tone(kDrums, kToneCrush, 5, 30);
         h.save_to(song, 100);
         Groove k;
         k.init();
         t.check("SON's 4 below are kept in the song", k.load_from(song, &tempo) && k.tone(kBass, kToneDrive) == 20 &&
                 k.tone(kPiano, kToneRadio) == 9 && k.tone(kDrums, kToneComp) == 0 && k.tone(kVoice, kToneComp) == 0);
+        t.check("and their movements on the steps", k.tone_movement(kDrums, kToneCrush, 5) == 30 &&
+                k.tone_movement(kDrums, kToneCrush, 4) == kNoMovement && k.tone_movement(kBass, kToneDrive, 5) == kNoMovement);
+        {   // a song kept in version 20: the same, nothing moving
+            static SongV20 old;
+            __builtin_memcpy(&old, &song, sizeof old);
+            old.version = 20;
+            static Song up;
+            Groove u;
+            u.init();
+            t.check("a version 20 song upgrades", upgrade(old, up) && u.load_from(up, &tempo) && u.kind(kPad) == kBass &&
+                    u.tone(kBass, kToneDrive) == 20 && u.tone_movement(kDrums, kToneCrush, 5) == kNoMovement &&
+                    u.tone_movement(kPiano, kToneRadio, 63) == kNoMovement);
+        }
         Groove plain;
         plain.init();
         plain.hit(kBass, 0, 110);

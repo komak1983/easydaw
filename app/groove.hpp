@@ -204,6 +204,34 @@ struct Song {
     uint8_t drum_kits[kRows], drum_sounds[kRows];  // each drum pad's own kit and drum, + 1 (0: as the kit makes it)
     int8_t tones[kToneTracks][kToneSettings];      // SON's second block (drums, TRK 2-4), 0 off as before
     uint8_t spare[48 - kTrackCount - 2 * kRows - kToneTracks * kToneSettings];   // zeros: room for what comes next
+    int8_t tone_movements[kToneTracks][kToneSettings][kMaxSteps];   // (version 21) SON's 4 below on the song's steps
+};
+// Version 20: SON's second block not recordable on the steps.
+struct SongV20 {
+    uint32_t magic, version;
+    uint16_t rows[kTrackCount][kRows][kBars];
+    int8_t params[kTrackCount][kRows][kParamCount];
+    int8_t movements[kTrackCount][kRows][kParamCount][kMaxSteps];
+    uint8_t swing, tempo, voice_mode;
+    uint8_t lengths[kTrackCount][kRows];
+    uint8_t steps_per_bar[kTrackCount][kRows];
+    uint8_t voice_modes[kVoiceTracks - 1];         // voices 2 and 3 (voice_mode is the first's)
+    int8_t sounds[kTrackCount][kSoundSettings];
+    int8_t master[kMasterCount];
+    int8_t master_movements[kMasterCount][kMaxSteps];
+    uint8_t volume, echo_time;
+    uint8_t instruments[kTrackCount];              // each track's instrument (0, the first, before)
+    uint8_t mutes;                                 // a bit per track muted (FX + TRK)
+    int8_t track_volume[kTrackCount], track_pan[kTrackCount];
+    int8_t volume_movements[kTrackCount][kMaxSteps], pan_movements[kTrackCount][kMaxSteps];
+    int8_t octaves[kTrackCount];                   // each track's octave (the black buttons), 0 as made
+    int8_t track_eq[2][kTrackCount];               // GRAVE and AIGU (dB), 0 flat
+    int8_t eq_movements[2][kTrackCount][kMaxSteps];
+    uint8_t mute_set[kMaxSteps], mute_on[kMaxSteps];   // ON / OFF recorded on the song's steps: a bit per track
+    uint8_t kinds[kTrackCount];                    // each track's engine + 1 (0: its own, as before)
+    uint8_t drum_kits[kRows], drum_sounds[kRows];  // each drum pad's own kit and drum, + 1 (0: as the kit makes it)
+    int8_t tones[kToneTracks][kToneSettings];      // SON's second block (drums, TRK 2-4), 0 off as before
+    uint8_t spare[48 - kTrackCount - 2 * kRows - kToneTracks * kToneSettings];   // zeros: room for what comes next
 };
 // Version 19: no DEBUT, FIN (kStart, kEnd) for the LOOPER's loops.
 struct SongV19 {
@@ -323,7 +351,7 @@ struct SongV15 {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 20;   // 15: amounts 0-32; 16: GRAVE, AIGU; 17: ON / OFF on the steps; 18: drum mix;
+constexpr uint32_t kSongVersion = 21;   // 15: amounts 0-32; 16: GRAVE, AIGU; 17: ON / OFF on the steps; 18: drum mix;
                                         // 19: every setting 0-32 (pans +-16); 20: the LOOPER's DEBUT, FIN
 // Each track's VOLUME (0-32, 26 as made) and PAN (-16 left to 16 right), on the song's steps as the global effects.
 constexpr int kTrackVolumeStart = 26, kTrackVolumeMax = 32, kPanMax = 16;
@@ -500,6 +528,7 @@ bool upgrade(const SongV13 &old, Song &song);
 // An empty Song: no notes, every setting at its start, 100 BPM.
 void blank(Song &song, bool v14 = false, bool v18 = false);   // v18: as before version 19 (to upgrade)
 bool upgrade(const SongV18 &old, Song &song);
+bool upgrade(const SongV20 &old, Song &song);
 bool upgrade(const SongV19 &old, Song &song);
 void to_v19(Song &song);
 void to_v20(Song &song);   // a song upgraded as far as 19: each loop its ENVERS   // a song upgraded as far as 18: every setting 0-32
@@ -584,6 +613,23 @@ public:
     float son(int track, int k) const { return float(sound_[track][k]) * (10.0f / float(kSoundMax)); }
     void set_sound(int track, int k, int v) { sound_[track][k] = int8_t(v < 0 ? 0 : v > kSoundMax ? kSoundMax : v); }
     int tone(int track, int k) const { return tone_slot(track) < 0 ? 0 : tone_[tone_slot(track)][k]; }
+    // SON's 4 below on the song's steps (as VOLUME, PAN): the value at the song's playhead, its movements.
+    int tone_now(int track, int k) const;
+    int tone_movement(int track, int k, int step) const {
+        return tone_slot(track) < 0 || step < 0 || step >= kMaxSteps ? kNoMovement : tone_moves_[tone_slot(track)][k][step];
+    }
+    void record_tone(int track, int k, int step, int v) {
+        if (tone_slot(track) >= 0 && step >= 0 && step < kMaxSteps)
+            tone_moves_[tone_slot(track)][k][step] = int8_t(v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
+    }
+    void clear_tone_movement(int track, int k, int step) {
+        if (tone_slot(track) >= 0 && step >= 0 && step < kMaxSteps) tone_moves_[tone_slot(track)][k][step] = int8_t(kNoMovement);
+    }
+    void clear_tone_movements(int track, int k) { for (int st = 0; st < kMaxSteps; st++) clear_tone_movement(track, k, st); }
+    bool tone_moving(int track, int k) const {
+        for (int st = 0; st < kMaxSteps; st++) if (tone_movement(track, k, st) != kNoMovement) return true;
+        return false;
+    }
     void set_tone(int track, int k, int v) {
         if (tone_slot(track) >= 0) tone_[tone_slot(track)][k] = int8_t(v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
     }
@@ -792,6 +838,7 @@ private:
     ToneState tone_state_[kToneTracks][kSoundCount];
     void shape(int t, int sub, float *mono, uint32_t n);
     volatile int8_t tone_[kToneTracks][kToneSettings] = {};
+    volatile int8_t tone_moves_[kToneTracks][kToneSettings][kMaxSteps];   // set in the constructor
     uint32_t loop_stops_heard_[kRows] = {};          // (audio context)
     float loop_velocity_[kVoicePolyphony] = {};      // (audio context) each LOOPER player: its velocity (VOLUME aside)
     int8_t loop_step_[kVoicePolyphony] = {};         // (audio context) the step it started on (-1: a pad)

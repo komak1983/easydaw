@@ -352,8 +352,9 @@ public:
             Song &song = now_song_;
             // (version 16 read into saved_, free here: a Song is a little bigger; kept again as now, after)
             static_assert(sizeof(SongV18) <= sizeof(Song) && sizeof(SongV17) <= sizeof(Song), "older songs read into saved_");
-            static_assert(sizeof(SongV19) <= sizeof(Song), "older songs read into saved_");
-            if ((load_bytes(kSongFile, &saved_, sizeof(SongV19)) && upgrade(reinterpret_cast<const SongV19 &>(saved_), song)) ||
+            static_assert(sizeof(SongV19) <= sizeof(Song) && sizeof(SongV20) <= sizeof(Song), "older songs read into saved_");
+            if ((load_bytes(kSongFile, &saved_, sizeof(SongV20)) && upgrade(reinterpret_cast<const SongV20 &>(saved_), song)) ||
+                (load_bytes(kSongFile, &saved_, sizeof(SongV19)) && upgrade(reinterpret_cast<const SongV19 &>(saved_), song)) ||
                 (load_bytes(kSongFile, &saved_, sizeof(SongV18)) && upgrade(reinterpret_cast<const SongV18 &>(saved_), song)) ||
                 (load_bytes(kSongFile, &saved_, sizeof(SongV17)) && upgrade(reinterpret_cast<const SongV17 &>(saved_), song)) ||
                 (load_bytes(kSongFile, &saved_, sizeof(SongV16)) && upgrade(reinterpret_cast<const SongV16 &>(saved_), song)) ||
@@ -589,14 +590,32 @@ public:
     }
     static constexpr const char *kToneNames[kToneSettings] = {"COMPRESSE", "DISTO", "ECRASE", "RADIO"};
     bool tones_shown() const { return tone_slot(track_) >= 0 && sound_block_ == 1; }   // SON's 4 below
+    // SON's 4 below: on the song's steps, as VOLUME and PAN (a STEP held: that step; REC playing: where it plays;
+    // else the setting, its movements gone).
+    void tone_turn(int k, int delta) {
+        const int t = track_, step = groove_.master_playhead();
+        if (step_held_ >= 0) {
+            step_turned_ = true;
+            if (groove_.steps_per_bar(t, selected_[t]) != kSteps) { show_text("PAS: 16 PAR MESURE"); return; }
+            const int m = groove_.tone_movement(t, k, step_held_);
+            groove_.record_tone(t, k, step_held_, (m != kNoMovement ? m : groove_.tone(t, k)) + delta);
+            show_value(kToneNames[k], groove_.tone_movement(t, k, step_held_), false);
+            return;
+        }
+        if (recording_ && enaga::clock::running() && step >= 0) {
+            groove_.record_tone(t, k, step, groove_.tone_now(t, k) + delta);
+            show_value(kToneNames[k], groove_.tone_now(t, k), false);
+            return;
+        }
+        const bool moved = groove_.tone_moving(t, k);
+        groove_.set_tone(t, k, groove_.tone(t, k) + delta);
+        if (moved) groove_.clear_tone_movements(t, k), show_text("AUTO EFFACEE");
+        else show_value(kToneNames[k], groove_.tone(t, k), false);
+    }
     void sound_turn(int k, int delta) {
         if (track_ == kVoice3) { loop_turn(k, delta); return; }
         delta *= fast_;                               // 0 to 32: faster when turned fast
-        if (tones_shown()) {
-            groove_.set_tone(track_, k, groove_.tone(track_, k) + delta);
-            show_value(kToneNames[k], groove_.tone(track_, k), false);
-            return;
-        }
+        if (tones_shown()) { tone_turn(k, delta); return; }
         groove_.set_sound(track_, k, groove_.sound(track_, k) + delta);
         if (!sleeping(k)) return;
         char hint[16] = "AVEC ";
@@ -636,7 +655,7 @@ public:
         if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D) {
             const int k = key - ENAGA_KEY_PUSH_A;
             if (track_ == kVoice3) { loop_push(k); return true; }
-            if (tones_shown()) groove_.set_tone(track_, k, 0);
+            if (tones_shown()) groove_.set_tone(track_, k, 0), groove_.clear_tone_movements(track_, k);
             else groove_.set_sound(track_, k, kSoundStart[groove_.kind(track_)][k]);
             show_text("COMME AU DEBUT");
             return true;
@@ -899,7 +918,7 @@ public:
             for (int line = 0; line < 8; line++) {
                 const int k = line % 4, y = 31 + line * 10;
                 const bool second = line >= 4, on = second == (sound_block_ == 1);
-                const int v = second ? groove_.tone(track_, k) : groove_.sound(track_, k);
+                const int v = second ? groove_.tone_now(track_, k) : groove_.sound(track_, k);
                 if (on) canvas.rect(10, y - 2, 118, 11, 3);
                 canvas.rect(0, y - 1, 9, 9, on ? 15 : 5);
                 canvas.text(2, y, kKnob[k], 0);
@@ -909,9 +928,10 @@ public:
                 char n[16];
                 label(n, "", v, false);
                 canvas.text(128 - 6 * text_length(n), y, n, on ? 15 : 7);
+                if (second && groove_.tone_moving(track_, k)) icon(canvas, 119 - 6 * text_length(n), y, small_icon("@auto"), 7, on ? 15 : 8);
             }
             if (now_ < show_until_) canvas.text(2, 117, shown_, 15);
-            else canvas.text(2, 117, sound_block_ ? "HAUT: LES 4 DU HAUT" : "BAS: LES 4 DU BAS", 7);
+            else canvas.text(2, 117, sound_block_ ? "CLR: AUTOS DU BLOC" : "BAS: LES 4 DU BAS", 7);
             return;
         }
         for (int k = 0; k < 4; k++) {                    // the sound's settings, 0 to 32
@@ -2494,6 +2514,12 @@ private:
             show_text("BLOC: AUTOS EFFACEES");
             return;
         }
+        if (mode_ == kTrack && track_page_ == 1 && tones_shown()) {   // SON's 4 below: their automations
+            bool had = false;
+            for (int k = 0; k < kToneSettings; k++) had = had || groove_.tone_moving(track_, k), groove_.clear_tone_movements(track_, k);
+            show_text(had ? "BLOC: AUTOS EFFACEES" : "BLOC: PAS D'AUTO");
+            return;
+        }
         if (mode_ == kTrack && track_page_ == 0) {
             const bool second = effect_second(), had = block_moving(second);
             for (int k = 0; k < 4; k++) clear_moves(effect_param(k, second));
@@ -2529,8 +2555,14 @@ private:
             show_text("8 AUTOS EFFACEES");
             return;
         }
+        if (mode_ == kTrack && track_page_ == 1 && tones_shown()) {
+            for (int k = 0; k < kToneSettings; k++) groove_.clear_tone_movements(track_, k);
+            show_text("BLOC: AUTOS EFFACEES");
+            return;
+        }
         for (int r = 0; r < kRows; r++) groove_.clear_movements(track_, r);
         for (int w = 0; w < kMixCount; w++) groove_.clear_mix_movements(track_, w);
+        for (int k = 0; k < kToneSettings; k++) groove_.clear_tone_movements(track_, k);
         groove_.clear_mute_movements(track_);
         show_text("PISTE: AUTOS EFFACEES");
     }
@@ -2545,6 +2577,11 @@ private:
             show_text("EFFETS COMME AU DEBUT");
             return;
         }
+        if (mode_ == kTrack && track_page_ == 1 && tones_shown()) {
+            for (int k = 0; k < kToneSettings; k++) groove_.set_tone(track_, k, 0), groove_.clear_tone_movements(track_, k);
+            show_text("BLOC A ZERO");
+            return;
+        }
         groove_.reset_track(track_);             // the whole track as new: notes, automations, every setting
         for (int r = 0; r < kRows; r++)          // (its instrument and recorded sounds stay)
             for (int p = 0; p < kParamCount; p++) last_turned_[track_][r][p] = groove_.param(track_, r, p);
@@ -2557,6 +2594,7 @@ private:
                 for (int p = 0; p < kParamCount; p++) groove_.clear_movement(track_, r, p, step_held_);
         if (groove_.steps_per_bar(track_, selected_[track_]) == kSteps)
             for (int w = 0; w < kMixCount; w++) groove_.clear_mix_movement(track_, w, step_held_);
+        for (int k = 0; k < kToneSettings; k++) groove_.clear_tone_movement(track_, k, step_held_);
         step_turned_ = true;
         show_text("PAS: REGLAGES EFFACES");
     }

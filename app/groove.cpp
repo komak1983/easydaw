@@ -50,6 +50,9 @@ Groove::Groove() {
     for (int t = 0; t < kTrackCount; t++)
         for (int k = 0; k < kSoundSettings; k++) sound_[t][k] = int8_t(kSoundStart[t][k]);
     for (int p = 0; p < kMasterCount; p++) clear_master_movements(p);
+    for (auto &slot : tone_moves_)
+        for (auto &lane : slot)
+            for (volatile int8_t &m : lane) m = int8_t(kNoMovement);
     reset_playhead();
     steps_.set(enaga::clock::sixteenth, kSteps, 0.5f);
     load_default_beat();
@@ -184,7 +187,10 @@ void Groove::save_to(Song &song, int tempo) const {
     for (int t = 0; t < kTrackCount; t++)
         for (int k = 0; k < kSoundSettings; k++) song.sounds[t][k] = sound_[t][k];
     for (int t = 0; t < kToneTracks; t++)
-        for (int k = 0; k < kToneSettings; k++) song.tones[t][k] = tone_[t][k];
+        for (int k = 0; k < kToneSettings; k++) {
+            song.tones[t][k] = tone_[t][k];
+            for (int st = 0; st < kMaxSteps; st++) song.tone_movements[t][k][st] = tone_moves_[t][k][st];
+        }
     for (int p = 0; p < kMasterCount; p++) {
         song.master[p] = master_[p];
         for (int st = 0; st < kMaxSteps; st++) song.master_movements[p][st] = master_movement_[p][st];
@@ -237,6 +243,9 @@ void blank(Song &song, bool v14, bool v18) {
         for (int b = 0; b < 2; b++)
             for (int st = 0; st < kMaxSteps; st++) song.eq_movements[b][t][st] = int8_t(kNoMovement);
     }
+    for (auto &slot : song.tone_movements)
+        for (auto &lane : slot)
+            for (int8_t &m : lane) m = int8_t(kNoMovement);
 }
 
 namespace {
@@ -559,6 +568,10 @@ bool Groove::load_from(const Song &song, int *tempo) {
         for (int k = 0; k < kToneSettings; k++) {
             const int v = song.tones[t][k];
             tone_[t][k] = int8_t(v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
+            for (int st = 0; st < kMaxSteps; st++) {
+                const int m = song.tone_movements[t][k][st];
+                tone_moves_[t][k][st] = int8_t(m == kNoMovement ? kNoMovement : m < 0 ? 0 : m > kSoundMax ? kSoundMax : m);
+            }
         }
     for (int p = 0; p < kMasterCount; p++) {
         set_master(p, song.master[p]);
@@ -626,7 +639,7 @@ void Groove::set_kind(int track, int k) {
             for (int st = 0; st < kMaxSteps; st++) movement_[track][r][p][st] = int8_t(kNoMovement);
         }
     for (int q = 0; q < kSoundSettings; q++) sound_[track][q] = int8_t(kSoundStart[k][q]);
-    for (int q = 0; q < kToneSettings; q++) set_tone(track, q, 0);
+    for (int q = 0; q < kToneSettings; q++) set_tone(track, q, 0), clear_tone_movements(track, q);
     set_instrument(track, 0);
 }
 
@@ -772,7 +785,7 @@ void Groove::reset_track(int track) {
     eq_[0][track] = 0;
     eq_[1][track] = 0;
     for (int k = 0; k < kSoundSettings; k++) sound_[track][k] = int8_t(kSoundStart[kind(track)][k]);   // SON (HASARD...)
-    for (int k = 0; k < kToneSettings; k++) set_tone(track, k, 0);
+    for (int k = 0; k < kToneSettings; k++) set_tone(track, k, 0), clear_tone_movements(track, k);
     for (int w = 0; w < kMixCount; w++) clear_mix_movements(track, w);
     clear_mute_movements(track);
 }
@@ -1093,6 +1106,11 @@ void Groove::target_gains(int t, float *left, float *right) const {
     *right = g * (p < 0.0f ? 1.0f + p : 1.0f);
 }
 
+int Groove::tone_now(int t, int k) const {
+    const int m = tone_movement(t, k, master_head_);
+    return m != kNoMovement ? m : tone(t, k);
+}
+
 int Groove::mix_now(int t, int w) const {
     const int head = master_head_;
     const int m = head >= 0 && head < kMaxSteps ? mix_moves(t, w)[head] : kNoMovement;
@@ -1125,7 +1143,7 @@ void Groove::equalize(int t, int sub, float *mono, uint32_t n) {
 void Groove::shape(int t, int sub, float *mono, uint32_t n) {
     const int slot = tone_slot(t);
     if (slot < 0) return;
-    const int c = tone_[slot][kToneComp], d = tone_[slot][kToneDrive], e = tone_[slot][kToneCrush], r = tone_[slot][kToneRadio];
+    const int c = tone_now(t, kToneComp), d = tone_now(t, kToneDrive), e = tone_now(t, kToneCrush), r = tone_now(t, kToneRadio);
     if ((c | d | e | r) == 0) return;
     ToneState &st = tone_state_[slot][sub];
     if (c > 0) {
@@ -1627,6 +1645,16 @@ static bool upgrade18(const SongV18 &old, Song &song) {
     song.echo_time = old.echo_time;
     song.mutes = old.mutes;
     for (int st = 0; st < kMaxSteps; st++) song.mute_set[st] = old.mute_set[st], song.mute_on[st] = old.mute_on[st];
+    return true;
+}
+
+// Version 20: as now, but SON's 4 below not on the steps (the same layout, without them at the end).
+bool upgrade(const SongV20 &old, Song &song) {
+    if (old.magic != kSongMagic || old.version != 20) return false;
+    static_assert(sizeof(SongV20) <= sizeof(Song), "version 21 only adds at the end");
+    blank(song);
+    __builtin_memcpy(&song, &old, __builtin_offsetof(Song, tone_movements));   // (not its padding)
+    song.version = kSongVersion;
     return true;
 }
 

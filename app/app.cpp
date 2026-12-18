@@ -10,7 +10,7 @@
 //     from PLAY on) records the pads onto the steps, how long bass, pad and piano notes are held, and the knobs'
 //     movements. A knob turned without REC clears its movements.
 //   - Knobs, on the chosen drum or on the whole track (the others): A pitch, B echo, C length, D filter. FUNC (F1)
-//     held: A velocity, B reverb, C and D the track's two effects (drums CRUNCH / ROULE, bass GRAS / WAH, pad
+//     held: A velocity, B reverb, C and D the track's two effects (drums CRUNCH / ENVELOPPE, bass GRAS / WAH, pad
 //     VAGUE / ARPEGE, piano TREMOLO / ARPEGE, voice GRAIN / NUAGE). VALUE the tempo, FUNC + VALUE the swing.
 //   - With REC on while it plays, any knob records its movement: the value turned to goes on each step the
 //     playhead passes, like a hand on the knob, until it is back where the turning began (or a bar after the last
@@ -830,10 +830,17 @@ public:
     bool song_owner() const { return mode_ == kOverview; }
     bool has_tones() const { return tone_slot(track_) >= 0; }
     bool macros_here() const { return mode_ == kPlaying || mode_ == kOverview || mode_ == kChoosePad; }
-    bool bank_shown() const { return macros_here() && bank_ >= 0; }
-    int macro_target(int k) const { return song_owner() ? kSongDirect[k] : k == 0 ? 4 : 16 + k; }   // track: A FORCE, VALUE the volume
+    // A STEP held (on the base screen): its own four, FORCE DUREE ROULE FORME (voices: FORCE DUREE DEBUT FIN), as a group.
+    static constexpr int kStepBank = 4;
+    int shown_bank() const { return step_held_ >= 0 && mode_ == kPlaying ? kStepBank : bank_; }
+    bool bank_shown() const { return macros_here() && shown_bank() >= 0; }
+    int macro_target(int k) const { return song_owner() ? kSongDirect[k] : k == 0 ? 1 : 16 + k; }   // track: A ECHO, VALUE the volume (FORCE: a STEP held)
     // The group's 4 (-1: none there).
     int bank_target(int bank, int k) const {
+        if (bank == kStepBank) {
+            static const int8_t kStepItems[2][4] = {{4, 2, 20, 21}, {4, 2, 22, 23}};   // FORCE DUREE ROULE FORME / DEBUT FIN
+            return kStepItems[is_voice(track_) ? 1 : 0][k];
+        }
         if (song_owner()) return kSongGroups[bank][k];
         // By theme, the same place on every track: A COULEUR (FILTRE, RADIO, the timbre), B ESPACE (ECHO, REVERB,
         // what moves or repeats), C NOTE (HAUTEUR, DUREE, rhythm, FORCE), D SALE (DISTO, ECRASE, what dirties).
@@ -849,17 +856,21 @@ public:
         const int t = kGroups[groove_.kind(track_)][bank][k];
         return t >= 12 && !has_tones() ? -1 : t;
     }
+    static constexpr const char *kStepNames[4] = {"ROULE", "FORME", "DEBUT", "FIN"};
+    static constexpr int kStepParams[4] = {kRoll, kShape, kStart, kEnd};
     const char *target_name(int t) {
         if (t < 0) return "-";
         if (song_owner()) return kSongNames[t];
         if (t < 8) return effect_name(track_, t % 4, t >= 4);
         if (t < 12) return sound_name(track_, t - 8);
         if (t < 16) return has_tones() ? kToneNames[t - 12] : "-";
+        if (t >= 20) return kStepNames[t - 20];
         return kMixNames[t - 16];
     }
     bool target_signed(int t) const {
         if (song_owner()) return song_signed(t);
         if (t < 8) return effect_param(t % 4, t >= 4) == kPitch;
+        if (t >= 20) return t != 20;
         return t > 16;
     }
     int target_value(int t) {
@@ -868,6 +879,7 @@ public:
         if (t < 8) return value_now(selected_[track_], effect_param(t % 4, t >= 4));
         if (t < 12) return groove_.sound(track_, t - 8);
         if (t < 16) return groove_.tone_now(track_, t - 12);
+        if (t >= 20) { const int v = value_now(selected_[track_], kStepParams[t - 20]); return t == 20 && v < 0 ? 0 : v; }
         return groove_.mix_now(track_, t - 16);
     }
     void target_turn(int t, int delta) {
@@ -881,6 +893,8 @@ public:
             show_value(sound_name(track_, t - 8), groove_.sound(track_, t - 8), false);
         } else if (t < 16) {
             if (has_tones()) tone_turn(t - 12, delta);
+        } else if (t >= 20) {
+            turn(kStepParams[t - 20], delta, kStepNames[t - 20], t != 20);
         } else {
             mix_turn(t - 16, delta);
         }
@@ -898,6 +912,8 @@ public:
             if (!has_tones()) return;
             groove_.clear_tone_movements(track_, t - 12);
             if (reset) groove_.set_tone(track_, t - 12, 0);
+        } else if (t >= 20) {
+            if (reset) reset_param(kStepParams[t - 20]); else clear_moves(kStepParams[t - 20]);
         } else {
             if (reset) reset_mix(t - 16); else groove_.clear_mix_movements(track_, t - 16);
         }
@@ -924,6 +940,7 @@ public:
         }
         if (t < 8) { const int p = effect_param(t % 4, t >= 4); *lo = kParamMin[p], *hi = kParamMax[p]; }
         else if (t < 16) *hi = kSoundMax;
+        else if (t >= 20) *lo = t == 20 ? 0 : -kFineMax, *hi = kFineMax;
         else *lo = kMixMin[t - 16], *hi = kMixMax[t - 16];
     }
     // What a setting shows: its value, or for the scale and the key their names.
@@ -964,20 +981,26 @@ public:
         static const int8_t kCx[48] = {-8, -9, -10, -11, -11, -12, -12, -12, -12, -12, -12, -11, -11, -10, -10, -9, -8, -7, -6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11, 12, 12, 12, 12, 12, 12, 11, 11, 10, 9, 8};
         static const int8_t kCy[48] = {8, 8, 7, 6, 4, 3, 2, 1, 0, -1, -3, -4, -5, -6, -7, -8, -9, -10, -10, -11, -11, -12, -12, -12, -12, -12, -12, -11, -11, -10, -10, -9, -8, -7, -6, -5, -4, -3, -1, 0, 1, 2, 3, 4, 6, 7, 8, 8};
         canvas.rect(0, 18, 128, 110, 0);
+        const int bank = shown_bank();
         char title[22] = "A ";
-        title[0] = char('A' + bank_);
-        for (int i = 0; kThemes[bank_][i]; i++) title[2 + i] = kThemes[bank_][i], title[3 + i] = 0;
+        if (bank == kStepBank) {
+            const char *own = "CETTE NOTE";
+            for (int i = 0; own[i]; i++) title[i] = own[i], title[i + 1] = 0;
+        } else {
+            title[0] = char('A' + bank);
+            for (int i = 0; kThemes[bank][i]; i++) title[2 + i] = kThemes[bank][i], title[3 + i] = 0;
+        }
         canvas.rect(0, 18, 128, 10, 4);
         canvas.text(64 - 3 * text_length(title), 20, title, 15);
         for (int row = 0; row < 2; row++) {                                   // a pair: one frame round both
-            if (!linked(bank_target(bank_, 2 * row), bank_target(bank_, 2 * row + 1))) continue;
+            if (!linked(bank_target(bank, 2 * row), bank_target(bank, 2 * row + 1))) continue;
             const int y = 30 + 49 * row;
             canvas.rect(0, y, 128, 1, 8), canvas.rect(0, y + 46, 128, 1, 8);
             canvas.rect(0, y, 1, 47, 8), canvas.rect(127, y, 1, 47, 8);
             canvas.rect(60, y + 12, 8, 1, 8);                                  // and a link between the knobs
         }
         for (int k = 0; k < 4; k++) {
-            const int t = bank_target(bank_, k), x0 = 64 * (k & 1), y0 = 30 + 49 * (k >> 1);
+            const int t = bank_target(bank, k), x0 = 64 * (k & 1), y0 = 30 + 49 * (k >> 1);
             const int cx = x0 + 15, cy = y0 + 14;
             const char letter[2] = {char('A' + k), 0};
             canvas.text(x0 + 28, y0 + 2, letter, 6);
@@ -2055,7 +2078,7 @@ public:
         }
         if (encoder < 4) {                             // the base screen, the house: the shortcuts, or the group shown
             if (bank_shown()) {
-                target_turn(bank_target(bank_, encoder), delta);
+                target_turn(bank_target(shown_bank(), encoder), delta);
                 return;
             }
             if (mode_ != kOverview && track_ == kDrums && one_drum() && step_held_ < 0 && encoder > 0) { mix_turn(encoder, delta); return; }   // that drum's own mix
@@ -2663,9 +2686,9 @@ private:
     // The help (F3): what the keys do on the screen it was opened from; FUNC tapped alone: what FUNC changes there.
     void draw_help(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
-        static const char *const kBase[] = {"ECRAN DE BASE", "A FORCE B PAN C-D EQ",
+        static const char *const kBase[] = {"ECRAN DE BASE", "A ECHO B PAN C-D EQ",
             "A-D APPUYE: GROUPE", " A:COULEUR B:ESPACE", " C:NOTE D:SALE", "< >: PAS DE LA LIGNE",
-            "STEP: NOTE/TENU:REGLE", "SOUS ECRAN: MESURE", "VALUE APPUYE: COPIE", "CLR 1X LIGNE 2X AUTOS", "CLR TENU: PISTE A 0", nullptr};
+            "STEP: NOTE  TENU: FORCE", "  DUREE ROULE FORME", "SOUS ECRAN: MESURE", "VALUE APPUYE: COPIE", "CLR 1X LIGNE 2X AUTOS", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "< >: ETIRER LA LIGNE", "  (32 A 1, 12=TRIOLET)",
             "CLR: ANNULER", "OK: REFAIRE", "VALUE: SWING", nullptr};
         static const char *const kTrackH[] = {"CRAYON", "INSTRU: L'INSTRUMENT", "HAUT/BAS: UN PAR UN", "< >: FAMILLE",
@@ -2851,7 +2874,7 @@ private:
     void clr_key(bool down) {
         if (down) {
             if (step_held_ >= 0) { clear_step_moves(); return; }
-            clr_bank_ = bank_shown() ? bank_ : -1;    // a group shown: CLR is about its 4
+            clr_bank_ = bank_shown() ? shown_bank() : -1;    // a group shown: CLR is about its 4
             const bool effects = (mode_ == kTrack && track_page_ == 0) || mode_ == kSettings;
             if (!effects && track_ != kVoice3 && pad_held_row() >= 0) {
                 groove_.clear_row(track_, pad_held_row());
@@ -3044,13 +3067,15 @@ private:
     // A setting turned: of the track (the drums: the whole kit, or the drum held). Recording while it plays: the
     // movement goes on the step playing, starting from what that step plays now. Otherwise the setting itself
     // changes, and its movements are gone.
+    // The lowest a setting goes on this track: ROULE (DEBUT's place off the voices) from 0.
+    int param_floor(int p) const { return p == kRoll && !is_voice(track_) ? 0 : kParamMin[p]; }
     void turn(int p, int delta, const char *name, bool sign) {
         if (kParamMax[p] - kParamMin[p] > 20) delta *= accel(kParamMax[p] - kParamMin[p]);   // wide ranges: faster when turned fast
         const int row = selected_[track_], step = groove_.playhead(track_, row);
         if (step_held_ >= 0) {                   // a STEP held: that step's setting, as a movement on it
             const int m = groove_.movement(track_, row, p, step_held_);
             int v = (m != kNoMovement ? m : groove_.param(track_, row, p)) + delta;
-            v = v < kParamMin[p] ? kParamMin[p] : v > kParamMax[p] ? kParamMax[p] : v;
+            v = v < param_floor(p) ? param_floor(p) : v > kParamMax[p] ? kParamMax[p] : v;
             for (int r = 0; r < kRows; r++)
                 if (turns_row(r)) groove_.record_movement(track_, r, p, step_held_, v);
             step_turned_ = true;
@@ -3061,7 +3086,7 @@ private:
         if (recording_ && enaga::clock::running() && step >= 0) {
             const int m = groove_.movement(track_, row, p, step);
             int v = (m != kNoMovement ? m : last_turned_[track_][param_row(track_, row, p)][p]) + delta;
-            v = v < kParamMin[p] ? kParamMin[p] : v > kParamMax[p] ? kParamMax[p] : v;
+            v = v < param_floor(p) ? param_floor(p) : v > kParamMax[p] ? kParamMax[p] : v;
             for (int r = 0; r < kRows; r++) {
                 if (!turns_row(r)) continue;
                 groove_.record_movement(track_, r, p, groove_.playhead(track_, r), v);
@@ -3072,7 +3097,8 @@ private:
             touch_[p] = {true, track_, row, v, step, kSteps, going_on ? was.first_step : step, all};   // and on the next steps
             show_value(name, v, sign);
         } else {                                 // not recording: the setting, and its movements are gone
-            const int v = groove_.param(track_, row, p) + delta;
+            int v = groove_.param(track_, row, p) + delta;
+            v = v < param_floor(p) ? param_floor(p) : v;
             for (int r = 0; r < kRows; r++) {
                 if (!turns_row(r)) continue;
                 groove_.set_param(track_, r, p, v);
@@ -3316,7 +3342,7 @@ private:
     }
     void audition(int track, int row) {
         if (preview_.active) end_preview();
-        groove_.hit(track, row, 110);
+        groove_.hit(track, row, 64);   // (softer: a fresh recording is as loud as it can be)
         preview_ = {true, track, row, now_ + kPreviewMs * 3};
     }
     __attribute__((noinline)) void show_text(const char *text) {   // (not inlined: GCC -O3 sees past short literals)

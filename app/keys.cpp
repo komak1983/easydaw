@@ -12,6 +12,7 @@ using namespace enaga::dsp;
 constexpr float kRate = float(ENAGA_SAMPLE_RATE);
 
 float keep(float seconds) { return exp(-1.0f / (seconds * kRate)); }
+float max_of(float a, float b) { return a > b ? a : b; }
 
 }  // namespace
 
@@ -23,8 +24,8 @@ void PadVoice::start(float hz, float velocity, int32_t gate, float filter, float
     velocity_ = velocity;
     gate_ = gate;
     length = clamp(length, 0.2f, 2.0f);
-    attack_step_ = 1.0f / (0.25f * length * clamp(attack, 0.02f, 16.0f) * kRate);
-    release_keep_ = keep(0.5f * length * clamp(release, 0.1f, 16.0f));
+    attack_step_ = 1.0f / (max_of(0.25f * length * clamp(attack, 0.02f, 16.0f), 0.004f) * kRate);   // (4 ms at least: no click when played again)
+    release_keep_ = keep(max_of(0.5f * length * clamp(release, 0.1f, 16.0f), 0.008f));
     cutoff_ = 200.0f * exp2(6.0f * clamp(filter, 0.0f, 1.0f));   // 200 Hz to 12.8 kHz
     if (stage_ == kIdle) phase_a_ = 0.0f, phase_b_ = 0.37f;
     stage_ = kAttack;
@@ -283,9 +284,9 @@ void WindVoice::start(int model, float hz, float velocity, int32_t gate, float f
     dt_ = hz / kRate;
     velocity_ = velocity;
     gate_ = gate;
-    attack_step_ = 1.0f / (w.attack * clamp(attack, 0.05f, 16.0f) * kRate);
+    attack_step_ = 1.0f / (max_of(w.attack * clamp(attack, 0.05f, 16.0f), 0.004f) * kRate);
     const float tail = instrument_ >= kStrings ? 0.3f : instrument_ == kOrgan ? 0.03f : 0.09f;
-    release_keep_ = keep(tail * clamp(release, 0.1f, 16.0f));
+    release_keep_ = keep(max_of(tail * clamp(release, 0.1f, 16.0f), 0.008f));
     cutoff_ = clamp(hz * w.cutoff * exp2(4.0f * (clamp(filter, 0.0f, 1.0f) - 0.7f)) * clamp(bright, 0.1f, 4.0f), 200.0f,
                     16000.0f);
     if (stage_ == kIdle) {

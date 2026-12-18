@@ -77,6 +77,9 @@ constexpr int kParamsV12 = 8;              // nor before version 13 ENVERS
 // kStart, kEnd (version 25): fine, -127 to 127 (254 steps). KEY and LOOPER: where in the whole sound (-127 its start,
 // 127 its end); SPLIT: how far the slice's start and end are moved (0 as cut), a 254th of the sound a step.
 constexpr int kFineMax = 127;
+// On the drums, the bass, the pad and the piano the same two settings are a note's ROULE (0 off, up to 8 hits in its step)
+// and FORME (-127 each hit softer, 0 the same, 127 each louder): a STEP held shows them.
+constexpr int kRoll = kStart, kShape = kEnd;
 constexpr int kParamMin[kParamCount] = {-24, 1, 0, 0, 0, 0, 0, 0, 0, 0, -16, -12, -12, -kFineMax, -kFineMax};   // velocity 0: silent
 constexpr int kAmountMax = 127;            // FORCE, ECHO, REVERB / FLOU and the effects: 0 (off) to 127 (0-32 before version 26)
 // Version 19: DUREE 1 to 32 (drums and voices: 16 as made, as 5 was; the bass in quarter steps up to 16, then by
@@ -973,7 +976,7 @@ private:
     int32_t gate_frames(int track, int step, int row = 0) const;   // a step's note length, in frames
     float step_frames(int track, int row) const;      // a row's step, in frames
     void run_later(uint32_t frames);                  // the rolls' and the arpeggios' notes due in this block
-    void start_roll(int row, int step, float velocity);   // ROULE: the hits after this one, if any
+    void start_roll(int track, int row, int step, float *velocity);   // ROULE: the hits after this one, if any (the first one's velocity)
     // ARPEGE: the rows to play (a single note: with two above it), one after the other; false when it is off.
     void start_arp(int track, const bool *rows, int step, float velocity);
     int value(int track, int row, int p, int step) const;
@@ -1059,9 +1062,10 @@ private:
         int32_t frames;                               // until it plays; -1: none
         int32_t every;                                // a roll: frames between hits
         int left, step;                               // a roll: hits to come; the step whose settings it plays with
-        float velocity;
+        float velocity, factor;                       // a roll: the next hit's, and how much each is louder than the one before
+        int track;
     };
-    Later rolls_[kSoundCount] = {};
+    Later rolls_[kTrackCount * kRows] = {};
     struct Arp {                                      // an arpeggio going: its notes (rows), where it is
         int32_t frames = -1, every = 0;               // until the next note (-1: none); between notes
         int8_t rows[kRows] = {};

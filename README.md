@@ -113,7 +113,7 @@ Toutes les touches d'un coup d'œil : en vert ce qui marche déjà, en orange ce
 | Flèches **▲** / **▼** | choisissent le son ou la note sans le jouer |
 | **STEP 1** à **16** | ajoutent ou enlèvent le son (ou la note) choisi sur ce pas |
 | **OK** (écran de base) | sur une mesure pas encore jouée (l'écran dit « MESURE 2 PAS JOUEE, OK: LA JOUER ») : **elle est jouée tout de suite**, en copie de ce qu'on entendait, pour toute la piste (tous les sons de batterie). On y pose des notes avec STEP, et REC enregistre dedans quand la lecture y passe. Sur la dernière mesure (2, 3 ou 4) : OK l'enlève |
-| **STEP tenu** + un bouton | **règle ce pas seulement** (comme un mouvement enregistré, mais posé à la main) : à l'arrêt ou en lecture, avec ou sans note, sur l'écran de base (A-D : le MIX, FUNC + A-D : les effets) comme sur le crayon. Un petit trait sous le pas le montre. **CLR** pendant qu'on tient le pas efface ses réglages. Taper un pas sans tourner de bouton pose ou ôte la note, comme avant (au lâcher) |
+| **STEP tenu** + un bouton | **règle ce pas seulement** (comme un mouvement enregistré, mais posé à la main) : à l'arrêt ou en lecture, avec ou sans note, sur l'écran de base comme sur le crayon : **tenir un STEP ouvre « CETTE NOTE »**, avec ses 4 réglages sur A-D : **A FORCE, B DUREE, C ROULE, D FORME** (batterie, basse, piano, nappe) ou **A FORCE, B DUREE, C DEBUT, D FIN** (les voix). Un petit trait sous le pas le montre. **CLR** pendant qu'on tient le pas efface ses réglages. Taper un pas sans tourner de bouton pose ou ôte la note, comme avant (au lâcher) |
 | **PLAY** / **STOP** | lancent et arrêtent la musique. Pendant la lecture, PLAY reste allumé et clignote sur chaque temps, en jaune vif sur le premier de la mesure |
 | **FUNC + CLR** / **FUNC + OK** | **annuler** / **refaire** (les 12 derniers changements ; un passage d'enregistrement compte pour un) |
 | **REC tenu** | enregistre un son au micro (batterie : sur un pad ; SPLIT, KEY : la voix de la piste) |
@@ -133,9 +133,9 @@ Toutes les touches d'un coup d'œil : en vert ce qui marche déjà, en orange ce
 
 ### Les boutons A B C D et leurs groupes
 
-Sur l'écran de base, les boutons **A B C D** règlent la piste en direct : **A FORCE** (la force des notes), **B PAN,
-C GRAVE, D AIGU**. Le **volume** de toute la piste, c'est le gros bouton **VALUE**. Un pad de batterie tenu : A la
-FORCE de ce son, B-D son pan et son grave / aigu à lui. **STEP tenu + bouton** règle ce pas seul (A : la FORCE de sa note).
+Sur l'écran de base, les boutons **A B C D** règlent la piste en direct : **A ECHO**, **B PAN,
+C GRAVE, D AIGU**. Le **volume** de toute la piste, c'est le gros bouton **VALUE**. Un pad de batterie tenu : A
+l'ECHO de ce son, B-D son pan et son grave / aigu à lui. **STEP tenu + bouton** règle ce pas seul (A : la FORCE de sa note). **ROULE** répète la note dans son pas (2 à 8 coups), **FORME** dit si chaque coup est plus doux (-) ou plus fort (+) que le précédent : un roulement qui meurt ou qui monte.
 
 **Appuyer sur A, B, C ou D ouvre un groupe de 4 réglages**, qui reste affiché jusqu'à ce qu'on touche une autre
 touche (rappuyer sur le même bouton le ferme ; REC, PLAY, STOP, CLR et les STEP marchent avec le groupe ouvert). L'écran

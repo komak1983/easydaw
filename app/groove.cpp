@@ -596,6 +596,14 @@ void to_v25(Song &song) {
                     m = t == kVoice ? int8_t(kNoMovement) : m >= 0 && m <= 32 ? fine(m) : m;
                 }
             }
+    for (int t = 0; t < kTrackCount; t++) {              // (DEBUT, FIN meant nothing off the voices; now ROULE, FORME: off)
+        if (is_voice(t)) continue;
+        for (int r = 0; r < kRows; r++)
+            for (int p : {int(kStart), int(kEnd)}) {
+                song.params[t][r][p] = 0;
+                for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][p][st] = int8_t(kNoMovement);
+            }
+    }
     const int looper = song.lengths[kVoice3][0] ? song.lengths[kVoice3][0] : kSteps;
     for (int t : {int(kVoice2), int(kVoice3)})
         for (int r = 0; r < kRows; r++) {
@@ -845,17 +853,24 @@ float Groove::step_frames(int track, int row) const {
     return bar / float(last_stretch_[track][row & (kRows - 1)]);
 }
 
-void Groove::start_roll(int row, int step, float velocity) {
-    const int roll = tenth(kDrums, row, kFx2, step);   // ROULE: 2 to 6 hits in the step
-    Later &l = rolls_[row];
+void Groove::start_roll(int track, int row, int step, float *velocity) {
+    Later &l = rolls_[track * kRows + row];
     l.frames = -1;
-    if (roll <= 0) return;
-    const int hits = 2 + (roll - 1) * 4 / 9;          // 1-2: 2 hits ... 10: 6
-    l.every = int32_t(step_frames(kDrums, row) / float(hits));
+    const int roll = value(track, row, kRoll, step);   // ROULE: 2 to 8 hits in the step
+    if (roll <= 0 || is_voice(track)) return;
+    const int hits = 2 + roll * 7 / (kFineMax + 1);
+    const float factor = enaga::dsp::exp2(float(value(track, row, kShape, step)) * (0.6f / float(kFineMax)));   // FORME
+    float first = *velocity;
+    for (int h = 1; h < hits && factor > 1.0f; h++) first /= factor;          // a swell ends at the note's own force
+    first = first < 0.05f ? 0.05f : first;
+    *velocity = first;
+    l.track = track;
+    l.every = int32_t(step_frames(track, row) / float(hits));
     l.frames = l.every;
     l.left = hits - 1;
     l.step = step;
-    l.velocity = velocity * 0.8f;
+    l.factor = factor;
+    l.velocity = first * factor;
 }
 
 void Groove::start_arp(int track, const bool *rows, int step, float velocity) {
@@ -909,14 +924,14 @@ void Groove::run_arp(int track, Arp &a) {
 }
 
 void Groove::run_later(uint32_t frames) {
-    for (int r = 0; r < kSoundCount; r++) {
-        Later &l = rolls_[r];
+    for (int i = 0; i < kTrackCount * kRows; i++) {
+        Later &l = rolls_[i];
         if (l.frames < 0) continue;
         l.frames -= int32_t(frames);
         if (l.frames > 0) continue;
-        start(kDrums, r, l.velocity, l.step);
-        // MONTEE: each hit of the roll softer (0: it dies away), the same (5), or louder (10: it swells).
-        l.velocity *= 0.5f + 0.1f * float(son(kDrums, 3));
+        start(l.track, i % kRows, l.velocity, l.step);
+        // FORME: each hit of the roll softer, the same, or louder.
+        l.velocity *= l.factor;
         if (l.velocity > 1.3f) l.velocity = 1.3f;
         l.frames = --l.left > 0 ? l.frames + l.every : -1;
     }
@@ -1229,7 +1244,9 @@ void Groove::play_steps(int track, uint32_t rows, int i, int j, int stretch) {
     if (track == kDrums) {
         for (int r = 0; r < kRows; r++)
             if (on(r)) {
-                start(kDrums, r, accent, i);
+                float velocity = accent;
+                start_roll(kDrums, r, i, &velocity);
+                start(kDrums, r, velocity, i);
             }
         return;
     }
@@ -1254,7 +1271,9 @@ void Groove::play_steps(int track, uint32_t rows, int i, int j, int stretch) {
     bass_step_[m] = i;                                  // this step's movements, for the note sounding now
     if (bass_from_pad_[m]) return;
     if (note_row >= 0) {
-        start(track, note_row, accent, i);
+        float velocity = accent;
+        start_roll(track, note_row, i, &velocity);
+        start(track, note_row, velocity, i);
         // Its length, in quarter steps, at the tempo (swing aside).
         const float bar = 240.0f * float(ENAGA_SAMPLE_RATE) / enaga::dsp::clamp(enaga::clock::tempo(), 20.0f, 300.0f);
         bass_gate_left_[m] = int32_t(float(bass_quarters(value(track, 0, kLength, i))) * 0.25f * bar / float(stretch));

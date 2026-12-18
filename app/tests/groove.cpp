@@ -1258,6 +1258,25 @@ int main() {
                                                         h.master(kMasterKey) == 0);
     }
 
+    // ROULE and FORME: a note's hits repeated within its step, each softer or louder.
+    {
+        Groove g;
+        g.init();
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        g.set_step(kDrums, kKick, 0, true);
+        g.set_param(kDrums, kKick, kRoll, 127);
+        run_clock(120.0f, 0);
+        (void)run(g, 0.4);
+        t.check("ROULE: 8 hits in the step", g.fired(kDrums, kKick) == 8);
+        Groove h;
+        h.init();
+        for (int tr = 0; tr < kTrackCount; tr++) h.clear_track(tr);
+        h.set_step(kDrums, kKick, 0, true);
+        run_clock(120.0f, 0);
+        (void)run(h, 0.4);
+        t.check("no ROULE: one hit", h.fired(kDrums, kKick) == 1);
+    }
+
     // A version 25 song (0-32, pans +-16) is read as 0-127, pans +-64: the same settings, finer.
     {
         static Song v25;

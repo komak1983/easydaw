@@ -1290,6 +1290,26 @@ int main() {
         t.check("no ROULE: one hit", h.fired(kDrums, kKick) == 1);
     }
 
+    // Blocks: block 0 has a kick, block 1 a snare; both on, 4 bars each: the song goes kick x4, snare x4, kick again.
+    {
+        Groove g;
+        g.init();
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        g.set_step(kDrums, kKick, 0, true);
+        g.copy_block(0, 1);                        // block 1 as block 0, and on
+        g.select_block(1);
+        g.set_step(kDrums, kKick, 0, false);
+        g.set_step(kDrums, kSnare, 0, true);
+        g.select_block(0);
+        t.check("blocks: two on, one live", g.blocks_enabled() == 2 && g.block() == 0);
+        run_clock(120.0f, 0);
+        (void)run(g, 16.5);
+        t.check("blocks: kick 4 bars, snare 4 bars, kick again", g.fired(kDrums, kKick) == 5 && g.fired(kDrums, kSnare) == 4);
+        Groove h;
+        h.init();
+        t.check("blocks: the last one on can't go off", h.blocks_enabled() == 1 && !h.toggle_block(0));
+    }
+
     // VITESSE of the rolls (SON 4 of the drums): up, the 8 hits come close together; down, they spread past the step.
     {
         int fast = 0, slow = 0;

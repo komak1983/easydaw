@@ -121,6 +121,7 @@ Toutes les touches d'un coup d'œil : en vert ce qui marche déjà, en orange ce
 | **F3** (le petit menu) | l'**AIDE** de l'écran affiché ; **FUNC tapé seul** montre ce que FUNC change |
 | **F4** (la maison) | les **MORCEAUX** (voir plus bas) |
 | **F7** (FX) | **GLOBAL** : les 7 pistes l'une sous l'autre, aucune piste choisie (aucun pad TRK n'est plus vif), et les boutons A-D règlent **le morceau entier** (voir plus bas). **C'est l'écran qui s'ouvre quand on allume ou qu'on charge un morceau** : sur GLOBAL, un pad **TRK** coupe ou remet la piste (**tenu : solo**) et on y reste ; on en sort avec **OK** ou **F7** |
+| Sur GLOBAL, les 2 touches sous l'écran | choisissent un des **4 blocs de 4 mesures** (la bande en bas de l'écran : plein = actif, creux = coupé, clair = celui qui joue, cadre = celui qu'on touche). À l'arrêt, le bloc choisi est celui des STEP. **OK** active / coupe le bloc, **VALUE appuyé** le copie puis le colle sur un autre. En lecture, les blocs actifs s'enchaînent (4 mesures chacun) et on recommence au premier. Les réglages (sons, effets...) sont les mêmes partout : seules les notes et les mouvements changent d'un bloc à l'autre |
 | Sur GLOBAL, ou **F7 tenu** + pad **TRK** | **on / off** de la piste ; pad TRK **tenu** : **solo** (F7 tenu montre la vue GLOBAL, avec les pistes éteintes barrées) |
 | **F8** (crayon) | l'**INSTRUMENT** de la piste (voir plus bas) |
 | **F8 tenu** | les **SONS** enregistrés du morceau |

@@ -691,6 +691,23 @@ class Groove {
 public:
     Groove();
     bool init();                         // the echo's and the recorded sounds' memory: from the app's init()
+    // ---- Blocks: the song is up to 4 blocks of 4 bars, each its own steps and movements (the settings are shared).
+    // The live arrays hold one block (block()); the others wait in a store. While playing, the audio context swaps
+    // at each 4 bars to the next enabled block; stopped, select_block() puts one there to edit.
+    static constexpr int kBlocks = 4;
+    int block() const { return live_; }
+    bool block_enabled(int b) const { return (mask_ >> b) & 1; }
+    int blocks_enabled() const { return (mask_ & 1) + ((mask_ >> 1) & 1) + ((mask_ >> 2) & 1) + ((mask_ >> 3) & 1); }
+    uint32_t blocks_serial() const { return serial_; }         // changes with every swap, on / off, copy
+    bool blocks_used() const { return used_; }                 // any block work done in this song (kept on the card then)
+    void select_block(int b);                                  // main context, stopped
+    bool toggle_block(int b);                                  // on / off (never the last one on); true if done
+    bool copy_block(int from, int to);                         // to enabled; false if to is the one playing
+    uint8_t *block_memory();                                   // the blocks as kept: 16 bytes of header, then 4 patterns
+    uint32_t block_bytes() const;
+    void flush_block();                                        // the live block into the store (before keeping)
+    bool adopt_blocks();                                       // the memory just read from the card: use it
+    void reset_blocks();                                       // a song with one block
 
     // Recorded sounds, one per drum, kRecordMaxFrames long at most. Main context: set the length to 0, change the
     // frames, then set the length; 0 plays the synthesized drum.
@@ -1001,6 +1018,14 @@ private:
     }   // the step's movement, or the setting
 
     // Main context writes:
+    // Blocks (see above): the pattern arrays copied out / in as bytes, the live one, which are on.
+    uint32_t pattern_copy(uint8_t *buffer, bool out);
+    void swap_to(int block);
+    uint8_t *mem_ = nullptr;
+    volatile uint8_t live_ = 0, mask_ = 1;
+    bool used_ = false;
+    volatile uint32_t serial_ = 0;
+    uint32_t pattern_bytes_ = 0;
     volatile uint16_t rows_[kTrackCount][kRows][kBars] = {};
     volatile uint8_t length_[kTrackCount][kRows] = {};   // set in the constructor
     volatile uint8_t per_bar_[kTrackCount][kRows] = {};  // set in the constructor

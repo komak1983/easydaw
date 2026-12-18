@@ -143,6 +143,7 @@ constexpr uint32_t kPreviewMs = 600;      // how long a pad or piano note sounds
 constexpr uint32_t kDoubleMs = 400;       // two CLR presses closer than this clear the whole track
 constexpr uint32_t kKeepMs = 5000;        // how often the music is written to the card, if it changed
 constexpr const char *kSongFile = "MUSIQUE.BIN";
+constexpr const char *kBlocksFile = "BLOCS.BIN";   // the song's blocks 1-4 (the song file holds the one playing)
 constexpr uint32_t kCountAll = 1u << 30;  // a StepClock length that never wraps: step_at gives steps since the start
 
 int row_of_pad(int pad) {
@@ -382,6 +383,10 @@ public:
                 groove_.save_to(saved_, tempo_);       // nothing to keep until it changes
             }
         }
+        groove_.reset_blocks();                          // one block, unless the song kept more
+        if (load_bytes(kBlocksFile, groove_.block_memory(), groove_.block_bytes())) groove_.adopt_blocks();
+        block_view_ = groove_.block();
+        blocks_serial_ = groove_.blocks_serial();
         tempo_ = tempo_ < kTempoMin ? kTempoMin : tempo_ > kTempoMax ? kTempoMax : tempo_;
         for (int t = 0; t < kTrackCount; t++)
             for (int r = 0; r < kRows; r++)
@@ -1656,6 +1661,7 @@ public:
         if (i == 0) return kSongFile;
         if (i <= 3) return kVoiceFile[i - 1];
         if (i <= 3 + kRows) return kLoopFile[i - 4];
+        if (i == kCopyFiles - 1) return kBlocksFile;
         return sound_file_name(i - 4 - kRows);
     }
     void copy_some() {
@@ -1905,8 +1911,8 @@ public:
     void delete_slot(int which) {
         static const char *const kFiles[] = {kSongFile, kVoiceFile[0], kVoiceFile[1], kVoiceFile[2], kLoopFile[0],
                                              kLoopFile[1], kLoopFile[2], kLoopFile[3], kLoopFile[4], kLoopFile[5],
-                                             kLoopFile[6], kLoopFile[7]};
-        forget_slot(which, kFiles, 4 + kRows);
+                                             kLoopFile[6], kLoopFile[7], kBlocksFile};
+        forget_slot(which, kFiles, 5 + kRows);
         has_song_[which] = false;
         if (which == slot()) {                // the one here: it starts again, empty
             enaga::clock::stop();
@@ -2619,6 +2625,11 @@ private:
         const uint8_t *a = reinterpret_cast<const uint8_t *>(&now), *b = reinterpret_cast<const uint8_t *>(&saved_);
         bool same = true;
         for (uint32_t i = 0; i < sizeof now && same; i++) same = a[i] == b[i];
+        const bool blocks = groove_.blocks_used() && !enaga::clock::running() && (!same || groove_.blocks_serial() != blocks_serial_);
+        if (blocks) {                                    // the blocks too (stopped: the live one is the song file's)
+            groove_.flush_block();
+            if (save_bytes(kBlocksFile, groove_.block_memory(), groove_.block_bytes())) blocks_serial_ = groove_.blocks_serial();
+        }
         if (same) return;
         if (save_bytes(kSongFile, &now, sizeof now)) saved_ = now;
 #ifdef __EMSCRIPTEN__
@@ -2846,10 +2857,52 @@ private:
                 }
             }
         }
+        draw_blocks(canvas);
         if (now_ < show_until_) {                     // a knob turned: its value, over the last track a moment
             canvas.rect(0, 114, 128, 14, 0);
             canvas.text(2, 117, shown_, 15);
         }
+    }
+    // The 4 blocks of 4 bars along the bottom: on (filled) or off (outline), the one playing bright, the one the
+    // keys are on framed, the one copied dotted.
+    void draw_blocks(enaga::Canvas &canvas) {
+        const bool playing = enaga::clock::running();
+        for (int b = 0; b < Groove::kBlocks; b++) {
+            const int x = 2 + b * 31, y = 122;
+            const bool on = groove_.block_enabled(b), now = playing && groove_.block() == b;
+            canvas.rect(x, y, 29, 6, now ? 15 : on ? 7 : 3);
+            if (!on) canvas.rect(x + 1, y + 1, 27, 4, 0);
+            if (b == block_view_) {
+                canvas.rect(x - 1, y - 1, 31, 1, 15);
+                canvas.rect(x - 1, y + 6, 31, 1, 15);
+            }
+            if (b == block_clip_) canvas.rect(x + 13, y + 2, 3, 2, now ? 0 : 15);
+        }
+    }
+    // GLOBAL: the keys under the screen choose a block (stopped: it is the one on the steps now), OK turns it on or
+    // off, VALUE pushed copies it, then pastes it on another (the same again: forget the copy).
+    void block_select(int by) {
+        block_view_ = (block_view_ + by + Groove::kBlocks) % Groove::kBlocks;
+        if (!enaga::clock::running()) {
+            if (groove_.block() != block_view_) { groove_.select_block(block_view_); forget_history(); }
+            show_value("BLOC", block_view_ + 1, false);
+        } else {
+            show_text(groove_.block() == block_view_ ? "BLOC QUI JOUE" : "ARRETE: POUR EDITER");
+        }
+    }
+    void block_toggle() {
+        if (!groove_.toggle_block(block_view_)) { show_text("IL EN FAUT UN"); return; }
+        show_text(groove_.block_enabled(block_view_) ? "BLOC ACTIF" : "BLOC COUPE");
+    }
+    void block_copy_paste() {
+        if (block_clip_ < 0 || block_clip_ == block_view_) {
+            block_clip_ = block_clip_ < 0 ? block_view_ : -1;
+            show_text(block_clip_ >= 0 ? "BLOC COPIE" : "COPIE OUBLIEE");
+            return;
+        }
+        if (!groove_.copy_block(block_clip_, block_view_)) { show_text("BLOC QUI JOUE"); return; }
+        if (!enaga::clock::running() && groove_.block() == block_view_) forget_history();
+        show_text("BLOC COLLE");
     }
 
     // FX held + a TRK pad: tapped, its track off or on again; held, SOLO (again: no more). Nowhere else.
@@ -2883,7 +2936,10 @@ private:
         if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) return true;   // (the steps: nothing here)
         switch (key) {
         case ENAGA_KEY_UP: case ENAGA_KEY_DOWN: case ENAGA_KEY_LEFT: case ENAGA_KEY_RIGHT: return true;
-        case ENAGA_KEY_OK: mode_ = kPlaying; return true;
+        case ENAGA_KEY_SELECT_LEFT: block_select(-1); return true;
+        case ENAGA_KEY_SELECT_RIGHT: block_select(1); return true;
+        case ENAGA_KEY_OK: block_toggle(); return true;
+        case ENAGA_KEY_PUSH_VALUE: block_copy_paste(); return true;
         default: return false;
         }
     }
@@ -2911,8 +2967,9 @@ private:
         static const char *const kTrackVoiceH[] = {"CRAYON (F8): LE SON", "TOUS: LA LISTE DES 8", "PAD: SON + REGLAGES", "A-D: DEBUT FIN VOLUME",
             "  HAUTEUR ATTAQUE...", "SPLIT: < > UNE COUPE", "REC: ENREGISTRER", "CRAYON TENU: SONS", "CRAYON OU TRK: RETOUR", nullptr};
         static const char *const kSettingsH[] = {"REGLAGES DU MORCEAU", "TRK: CETTE PISTE", "FX: RETOUR", nullptr};
-        static const char *const kOverH[] = {"GLOBAL (F7): MORCEAU", "TRK: MUET / REMIS", "  TENU: SOLO", "VALUE: VOLUME GENERAL",
-            "A-D: COMPRESS SATUR.", "  GRAVE AIGU", "A-D APPUYE: GROUPES", "  TEMPO SWING EFFETS", "OK OU F7: RETOUR", nullptr};
+        static const char *const kOverH[] = {"GLOBAL (F7): MORCEAU", "TRK: MUET, TENU: SOLO", "VALUE: VOLUME GENERAL", "A-D: REGLER, APPUYE:",
+            "  GROUPES DU MORCEAU", "SOUS ECRAN: BLOC (4", "  MESURES, 4 EN TOUT)", "OK: BLOC ACTIF/COUPE", "VALUE APPUYE: COPIE",
+            "  PUIS COLLE UN BLOC", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+OK: COPIER ICI", "CLR X2: EFFACER",
             "REC: EXPORT WAV", "  (STOP POUR FINIR)", "SOUS ECRAN: BANQUES", "  ET ENREGISTREMENTS", "  (OK ECOUTE, TRK5-7", "  CHARGE, A: DEPUIS)", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",
@@ -3801,6 +3858,8 @@ private:
     Song saved_{};                             // the music as last kept on the card
     bool has_song_[kSlots] = {};               // the songs' screen: which songs are on the card
     uint32_t profiled_[Groove::kProfCount] = {}, profiled_at_ = 0;   // the sound's costs, the last second
+    int block_view_ = 0, block_clip_ = -1;      // GLOBAL: the block the keys are on, the one copied
+    uint32_t blocks_serial_ = 0;                // the blocks' serial when BLOCS.BIN was kept
     int song_cursor_ = 0;                      // the songs' screen: the song the arrows are on (its bank is shown)
     int songs_page_ = 0;                       // 0 the bank's 16 songs, 1 the banks and the recordings
     Held held_[kRows] = {};
@@ -3814,7 +3873,7 @@ private:
     uint32_t kept_at_ = 0;
     Recorder recorder_;
     uint8_t *file_ = nullptr;                  // room for a sound's file, to save and load
-    static constexpr int kCopyFiles = 1 + 3 + kRows + kRows;   // the music, the voices, the loops, the drums' sounds
+    static constexpr int kCopyFiles = 1 + 3 + kRows + kRows + 1;   // the music, the voices, the loops, the drums' sounds, the blocks
     int copy_to_ = 0, copy_left_ = 0, copy_asked_ = 0;
     uint32_t copy_asked_at_ = 0;
     Mode mode_ = kPlaying;

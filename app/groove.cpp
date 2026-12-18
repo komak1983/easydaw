@@ -98,6 +98,111 @@ bool Groove::init() {
     drum_verb_fx_.set(0.8f, 0.45f);
     if (!master_fx_.init() || !blur_fx_.init()) return false;
     echo_ready_ = true;
+    pattern_bytes_ = pattern_copy(nullptr, true);
+    mem_ = new uint8_t[16 + 5 * pattern_bytes_];            // header, 4 blocks, and an empty one to start new ones from
+    if (!mem_) return false;
+    for (uint32_t i = 0; i < 16 + 4 * pattern_bytes_; i++) mem_[i] = 0;
+    pattern_copy(mem_ + 16 + 4 * pattern_bytes_, true);
+    reset_blocks();
+    return true;
+}
+
+// The pattern arrays (what differs from block to block) as bytes, one after the other: out of the live arrays into
+// the buffer, or from it into them. Returns the size (buffer null: only that).
+uint32_t Groove::pattern_copy(uint8_t *buffer, bool out) {
+    uint32_t at = 0;
+    auto move = [&](volatile void *p, uint32_t n) {
+        volatile uint8_t *v = static_cast<volatile uint8_t *>(p);
+        if (buffer) {
+            uint8_t *b = buffer + at;
+            if (out) for (uint32_t i = 0; i < n; i++) b[i] = v[i];
+            else for (uint32_t i = 0; i < n; i++) v[i] = b[i];
+        }
+        at += n;
+    };
+    move(rows_, sizeof rows_);
+    move(length_, sizeof length_);
+    move(per_bar_, sizeof per_bar_);
+    move(count_, sizeof count_);
+    move(stretch_, sizeof stretch_);
+    move(movement_, sizeof movement_);
+    move(volume_movement_, sizeof volume_movement_);
+    move(pan_movement_, sizeof pan_movement_);
+    move(eq_movement_, sizeof eq_movement_);
+    move(tone_moves_, sizeof tone_moves_);
+    move(mute_set_, sizeof mute_set_);
+    move(mute_on_, sizeof mute_on_);
+    move(master_movement_, sizeof master_movement_);
+    return at;
+}
+
+uint8_t *Groove::block_memory() { return mem_; }
+uint32_t Groove::block_bytes() const { return 16 + 4 * pattern_bytes_; }
+
+// The live block into its place in the store, and the other way: one block now plays (audio context while playing).
+void Groove::swap_to(int block) {
+    if (!mem_ || block < 0 || block >= kBlocks || block == live_) return;
+    pattern_copy(mem_ + 16 + live_ * pattern_bytes_, true);
+    pattern_copy(mem_ + 16 + block * pattern_bytes_, false);
+    live_ = uint8_t(block);
+    used_ = true;
+    serial_ = serial_ + 1;
+}
+void Groove::flush_block() {
+    if (!mem_) return;
+    pattern_copy(mem_ + 16 + live_ * pattern_bytes_, true);
+    mem_[0] = 'B', mem_[1] = 'L', mem_[2] = 'O', mem_[3] = 'C', mem_[4] = uint8_t(live_);
+    mem_[5] = uint8_t(mask_);
+}
+void Groove::select_block(int b) { swap_to(b); }
+
+bool Groove::toggle_block(int b) {
+    if (b < 0 || b >= kBlocks) return false;
+    if (block_enabled(b) && blocks_enabled() <= 1) return false;
+    mask_ = uint8_t(mask_ ^ (1u << b));
+    used_ = true;
+    serial_ = serial_ + 1;
+    return true;
+}
+
+bool Groove::copy_block(int from, int to) {
+    if (!mem_ || from < 0 || to < 0 || from >= kBlocks || to >= kBlocks || from == to) return false;
+    if (to == live_ && enaga::clock::running()) return false;
+    flush_block();
+    if (to == live_) {
+        pattern_copy(mem_ + 16 + from * pattern_bytes_, false);
+    } else {
+        const uint8_t *a = mem_ + 16 + from * pattern_bytes_;
+        uint8_t *b = mem_ + 16 + to * pattern_bytes_;
+        for (uint32_t i = 0; i < pattern_bytes_; i++) b[i] = a[i];
+    }
+    mask_ = uint8_t(mask_ | (1u << to));
+    used_ = true;
+    serial_ = serial_ + 1;
+    return true;
+}
+
+// A song with one block: the others empty. (Loading a song first.)
+void Groove::reset_blocks() {
+    if (!mem_) return;
+    live_ = 0;
+    mask_ = 1;
+    used_ = false;
+    flush_block();                                   // block 0: the live arrays, as they are
+    for (int b = 1; b < kBlocks; b++) {
+        uint8_t *dst = mem_ + 16 + b * pattern_bytes_;
+        const uint8_t *src = mem_ + 16 + 4 * pattern_bytes_;
+        for (uint32_t i = 0; i < pattern_bytes_; i++) dst[i] = src[i];
+    }
+}
+
+// The header: 'B','L','O','C', then the live block, which are on. (The live block's own pattern is the song file's.)
+bool Groove::adopt_blocks() {
+    if (!mem_ || mem_[0] != 'B' || mem_[1] != 'L' || mem_[2] != 'O' || mem_[3] != 'C' || mem_[4] >= kBlocks || !(mem_[5] & 15)) return false;
+    live_ = mem_[4];
+    mask_ = mem_[5] & 15;
+    used_ = true;
+    flush_block();
     return true;
 }
 
@@ -1643,9 +1748,18 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
                 click_step_ = (tick % kBarTicks == 0 ? 2000.0f : 1400.0f) / float(ENAGA_SAMPLE_RATE);
             }
         }
-        if (sixteenth) master_head_ = int(due.count % uint32_t(song_steps()));   // the global effects' step
-        bool mixed = false;
         const uint32_t in_bar = uint32_t(tick % kBarTicks), bar_no = uint32_t(tick / kBarTicks);   // (once a tick)
+        // Blocks: every 4 bars the next enabled one (in order) takes the live place; bars then count from its start.
+        const int on = blocks_enabled();
+        if (tick % (kBarTicks * 4) == 0 && (on > 1 || !block_enabled(live_))) {
+            int want = int((tick / (kBarTicks * 4)) % uint64_t(on));
+            for (int b = 0; b < kBlocks; b++)
+                if (block_enabled(b) && want-- == 0) { swap_to(b); break; }
+        }
+        const uint32_t bar_off = on > 1 ? bar_no / 4 * 4 : 0, bars_here = bar_no - bar_off;
+        const uint64_t count_off = uint64_t(bar_off) * kSteps;
+        if (sixteenth) master_head_ = int((due.count >= count_off ? due.count - count_off : 0) % uint32_t(song_steps()));   // the global effects' step
+        bool mixed = false;
         for (int t = 0; t < kTrackCount; t++) {
             const int track_bars = bars(t);
             int at_step[kRows], at_j[kRows], at_s[kRows];
@@ -1653,19 +1767,19 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             for (int r = 0; r < kRows; r++) {
                 // The bar of the track this is, its stretch there: in 16ths the swung clock, else where tick *
                 // stretch crosses a step.
-                int b = int(bar_no % uint32_t(track_bars));
+                int b = int(bars_here % uint32_t(track_bars));
                 const int s = stretch_[t][r][b];
                 int j;
                 uint64_t free;                             // the row's own count of steps since PLAY
                 if (s == kSteps) {
                     if (!sixteenth) continue;
                     j = int(due.count % kSteps);
-                    b = int((due.count / kSteps) % uint32_t(track_bars));
-                    free = due.count;
+                    free = due.count >= count_off ? due.count - count_off : 0;
+                    b = int((free / kSteps) % uint32_t(track_bars));
                 } else {
                     if ((in_bar * uint32_t(s)) % uint32_t(kBarTicks) >= uint32_t(s)) continue;
                     j = int(in_bar * uint32_t(s) / uint32_t(kBarTicks));
-                    free = uint64_t(bar_no) * uint64_t(s) + uint64_t(j);
+                    free = uint64_t(bars_here) * uint64_t(s) + uint64_t(j);
                 }
                 // Fewer steps than the bar holds: the row goes round on its own (12: back to its first every 12
                 // steps), so it slides against the others from bar to bar (simon's polymetry).

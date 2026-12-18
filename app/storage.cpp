@@ -125,6 +125,45 @@ const char *sound_file_name(int row) {
     return names[row];
 }
 
+void live_folder(char *out, uint32_t max) {
+    uint32_t n = slot_folder(0, out, max);
+    const char *sub = "/LIVE";
+    for (int i = 0; sub[i] && n + 1 < max; i++) out[n++] = sub[i];
+    out[n] = 0;
+}
+
+void live_file(const char *name, char *out, uint32_t max) {
+    live_folder(out, max);
+    uint32_t n = 0;
+    while (out[n]) n++;
+    if (n + 1 < max) out[n++] = '/';
+    while (*name && n + 1 < max) out[n++] = *name++;
+    out[n] = 0;
+}
+
+bool live_new(char *out, uint32_t max, char *shown, uint32_t shown_max) {
+    enaga::files::make_folder(enaga::files::data_folder());
+    char folder[ENAGA_FILE_PATH_MAX + 1];
+    live_folder(folder, sizeof folder);
+    enaga::files::make_folder(folder);
+    for (int k = 1; k < 1000; k++) {
+        char name[9] = "R000.WAV";
+        name[1] = char('0' + k / 100);
+        name[2] = char('0' + k / 10 % 10);
+        name[3] = char('0' + k % 10);
+        live_file(name, out, max);
+        enaga::files::Info info;
+        if (enaga::files::info(out, info) >= 0) continue;   // taken
+        uint32_t j = 0;
+        const char *tail = "EASYDAW/LIVE/";
+        for (int i = 0; tail[i] && j + 1 < shown_max; i++) shown[j++] = tail[i];
+        for (int i = 0; name[i] && j + 1 < shown_max; i++) shown[j++] = name[i];
+        shown[j] = 0;
+        return true;
+    }
+    return false;
+}
+
 void save_last_slot(int slot) {
     char path[ENAGA_FILE_PATH_MAX + 1];
     slot_path(0, kLastSlotFile, path, sizeof path);

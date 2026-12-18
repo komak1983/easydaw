@@ -22,10 +22,10 @@ uint32_t load_sound(int row, float *out, uint32_t max, uint8_t *scratch);
 // Deletes a drum's sound file, if there is one.
 void forget_sound(int row);
 
-// The 16 songs: each in its own folder, with its music and its recorded sounds. Song 1 (slot 0) is the data folder
-// itself, as before there were songs; songs 2 to 16 are M02 to M16 in it. Every name above and below is in the
+// The 64 songs (4 banks of 16): each in its own folder, with its music and its recorded sounds. Song 1 (slot 0) is the data folder
+// itself, as before there were songs; songs 2 to 64 are M02 to M64 in it. Every name above and below is in the
 // chosen song's folder.
-constexpr int kSlots = 16;
+constexpr int kBankSlots = 16, kBanks = 4, kSlots = kBankSlots * kBanks;   // 4 banks of 16 songs (the STEP keys), folders M02 to M64
 void set_slot(int slot);
 int slot();
 bool slot_has_song(int slot, const char *song_file);   // that song's music file is on the card
@@ -38,6 +38,12 @@ bool copy_slot_file(int from, int to, const char *name, uint8_t *scratch, uint32
 // A new file for a song's export: <data folder>/EXPORT/M<song>_<n>.WAV, the first n (01-99) not taken; the folder
 // made. Its whole path into out, and the part under the card's ENAGA folder into shown. false if all are taken.
 bool export_path(int slot, char *out, uint32_t max, char *shown, uint32_t shown_max);
+// The live recordings (resampling), shared by all songs: <data folder>/LIVE/R001.WAV, R002.WAV... (stereo, 16-bit,
+// 48 kHz). live_folder: the folder (made if need be); live_file: a recording's path from its name; live_new: the
+// first name not taken, its path into out and the part from the data folder's name on into shown. false if all taken.
+void live_folder(char *out, uint32_t max);
+void live_file(const char *name, char *out, uint32_t max);
+bool live_new(char *out, uint32_t max, char *shown, uint32_t shown_max);
 // The song chosen last, kept in the data folder itself (0 if none).
 void save_last_slot(int slot);
 int load_last_slot();   // -1 if none was ever kept (the first time on this card)

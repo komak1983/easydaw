@@ -283,13 +283,15 @@ musique gardée par une version plus ancienne d'EasyDAW est relue.
 
 | Touche | Ce qu'elle fait |
 |---|---|
-| **F4** (la maison) | ouvre l'écran **MORCEAUX** : 16 cases, une par morceau. Une case pleine a un morceau gardé, la case encadrée est le morceau en cours. Les touches STEP s'allument pareil |
+| **F4** (la maison) | ouvre l'écran **MORCEAUX** : 16 cases, une par morceau, **4 banques** (64 morceaux). Les 2 touches sous l'écran passent à la page 2 : les 4 banques en haut (◀ ▶ pour choisir) et la liste des **enregistrements live** (▲▼ pour choisir, **OK** pour l'écouter, **A** pour dire à partir d'où, un pad **TRK5, 6 ou 7** pour charger 6 secondes dans cette voix ; pour TRK7, on tape ensuite un des 8 pads ; **CLR** deux fois efface). Une case pleine a un morceau gardé, la case encadrée est le morceau en cours. Les touches STEP s'allument pareil |
 | **STEP 1** à **16** (sur cet écran) | va au morceau choisi. Le morceau qu'on quitte est gardé avant. Une case vide donne un morceau vide, prêt à remplir |
 | **Flèches**, puis **OK** | le trait clignotant sous une case se déplace ; OK ouvre ce morceau |
 | **FUNC + OK** | **copie** le morceau en cours (sa musique et tous ses sons) dans la case sous le trait. Si elle a déjà un morceau, l'écran demande ENCORE : refaire FUNC + OK pour l'écraser. Pratique pour garder une version avant de la changer |
 | **CLR** deux fois vite | efface le morceau sous le trait (sa musique et ses sons). Si c'est celui en cours, il repart vide |
 | **REC** (sur cet écran) | **exporte le morceau en WAV** : la musique repart du début et tout ce qu'on entend s'enregistre sur la carte, jusqu'à **STOP** (10 minutes au plus). L'écran montre où le fichier est rangé : **ENAGA/DATA/EASYDAW/EXPORT/M01_01.WAV** (M01 : le morceau 1, puis 01, 02… à chaque export). Stéréo, 48 kHz, 16 bits, à ouvrir sur l'ordinateur |
 | **F4** encore | revient à l'écran de base |
+
+**Enregistrer ce qu'on entend (rééchantillonnage)** : **FUNC + REC** arme l'enregistrement (REC clignote), **PLAY** le lance, **STOP** le finit (3 minutes au plus). Le fichier (stéréo) est gardé dans `ENAGA/DATA/EASYDAW/LIVE/R001.WAV`, R002... ; on le retrouve sur la page 2 de F4. Le micro, lui, reste sur **REC tenu**.
 
 Chaque morceau a sa musique **et ses propres sons enregistrés** (batterie et voix). Tant qu'un morceau est complètement vide, PLAY fait entendre un **tic très léger** à chaque temps, pour jouer en rythme ; il s'arrête dès la première note. Le morceau 1 est celui des
 versions d'avant : rien n'est perdu. En rallumant, on retrouve le dernier morceau choisi.

@@ -396,6 +396,7 @@ public:
     void open_songs() {
         for (int i = 0; i < kSlots; i++) has_song_[i] = slot_has_song(i, kSongFile);
         song_cursor_ = slot();
+        songs_page_ = 0;
         mode_ = kSongs;
     }
     // ---- F7: the song's settings, on three pages (the arrows go from one to the next): MORCEAU (tempo, swing,
@@ -1591,10 +1592,33 @@ public:
 
     // The songs' screen keys: the arrows move, OK opens, CLR twice deletes the song the arrows are on.
     void songs_key(int key) {
-        if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSlots) { choose_slot(key - ENAGA_KEY_STEP1); return; }
+        if (key == ENAGA_KEY_SELECT_LEFT || key == ENAGA_KEY_SELECT_RIGHT) {   // the 2 keys under the screen: page 1 songs, page 2 banks and recordings
+            songs_page_ = 1 - songs_page_;
+            stop_preview();
+            live_pick_ = false;
+            if (songs_page_ == 1) scan_lives();
+            return;
+        }
+        if (songs_page_ == 1) {                            // banks (left, right) and the recordings (up, down)
+            const int bank = song_cursor_ / kBankSlots, at = song_cursor_ % kBankSlots;
+            if (key == ENAGA_KEY_LEFT) song_cursor_ = ((bank + kBanks - 1) % kBanks) * kBankSlots + at;
+            else if (key == ENAGA_KEY_RIGHT) song_cursor_ = ((bank + 1) % kBanks) * kBankSlots + at;
+            else if (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN) {
+                if (live_count_ > 0) live_cursor_ = (live_cursor_ + live_count_ + (key == ENAGA_KEY_UP ? -1 : 1)) % live_count_;
+                stop_preview();
+                live_start_ = 0;
+            } else if (key == ENAGA_KEY_OK) {             // hear it (again: stop)
+                if (preview_on_) stop_preview(); else start_preview();
+            } else if (key == ENAGA_KEY_CLR) {
+                if (last_clear_ && now_ + 1 - last_clear_ < kDoubleMs) { delete_live(); last_clear_ = 0; }
+                else { last_clear_ = now_ + 1; show_text("CLR: EFFACER ?"); }
+            }
+            return;
+        }
+        if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kBankSlots) { choose_slot(song_cursor_ / kBankSlots * kBankSlots + key - ENAGA_KEY_STEP1); return; }
         switch (key) {
-        case ENAGA_KEY_LEFT: case ENAGA_KEY_SELECT_LEFT: song_cursor_ = (song_cursor_ + kSlots - 1) % kSlots; break;
-        case ENAGA_KEY_RIGHT: case ENAGA_KEY_SELECT_RIGHT: song_cursor_ = (song_cursor_ + 1) % kSlots; break;
+        case ENAGA_KEY_LEFT: song_cursor_ = (song_cursor_ + kSlots - 1) % kSlots; break;
+        case ENAGA_KEY_RIGHT: song_cursor_ = (song_cursor_ + 1) % kSlots; break;
         case ENAGA_KEY_UP: song_cursor_ = (song_cursor_ + kSlots - 8) % kSlots; break;
         case ENAGA_KEY_DOWN: song_cursor_ = (song_cursor_ + 8) % kSlots; break;
         case ENAGA_KEY_OK:
@@ -1667,13 +1691,15 @@ public:
         groove_.reset_playhead();
         export_bytes_ = 0;
         export_dropped_ = 0;
+        export_max_ = kExportMaxBytes;
+        live_export_ = false;
         export_state_ = 1;
         mode_ = kPlaying;
         enaga::clock::start();
     }
     void stop_export() { if (export_state_ == 1) export_state_ = 2; }
     void watch_export() {
-        if (export_state_ == 1 && (export_bytes_ >= kExportMaxBytes || export_.status().state < 0)) export_state_ = 2;
+        if (export_state_ == 1 && (export_bytes_ >= export_max_ || export_.status().state < 0)) export_state_ = 2;
         if (export_state_ != 3) return;
         uint8_t head[44];
         enaga::wav::Format format;
@@ -1684,8 +1710,17 @@ public:
         export_state_ = 0;
         export_done_until_ = now_ + 8000;
         export_ok_ = ok;
+        if (live_export_) scan_lives();                  // a new recording for F4's list
     }
     void draw_export(enaga::Canvas &canvas) {
+        if (live_armed_ && export_state_ == 0) {          // REC armed (FUNC + REC): PLAY records what comes out
+            canvas.rect(0, 100, 128, 28, 0);
+            canvas.rect(0, 100, 128, 1, 15);
+            if ((now_ / 400) % 2) canvas.rect(2, 104, 7, 7, 15);
+            canvas.text(12, 104, "ENREGISTREMENT PRET", 15);
+            canvas.text(2, 115, "PLAY: GO  FUNC+REC: NON", 11);
+            return;
+        }
         if (export_state_ == 0 && now_ >= export_done_until_) return;
         canvas.rect(0, 100, 128, 28, 0);
         canvas.rect(0, 100, 128, 1, 15);
@@ -1693,12 +1728,12 @@ public:
             if ((now_ / 400) % 2) canvas.rect(2, 104, 7, 7, 15);
             char t[16];
             const uint32_t sec = export_bytes_ / (48000u * 4u);
-            label(t, "EXPORT WAV", int(sec), false);
+            label(t, live_export_ ? "ENREGISTRE" : "EXPORT WAV", int(sec), false);
             canvas.text(12, 104, t, 15);
             canvas.text(2, 115, "STOP POUR FINIR", 11);
         } else {
             if (!export_ok_) {
-                canvas.text(2, 104, "EXPORT RATE", 15);
+                canvas.text(2, 104, live_export_ ? "ENREGISTREMENT RATE" : "EXPORT RATE", 15);
                 canvas.text(2, 115, "CARTE PLEINE ?", 11);
                 return;
             }
@@ -1713,6 +1748,158 @@ public:
             canvas.text(2, 111, where, 15);
             canvas.text(2, 119, export_name_ + cut, 15);
         }
+    }
+
+    // ---- Live recordings (resampling): FUNC + REC arms (REC blinks), PLAY then records what comes out (stereo, 16-bit,
+    // 48 kHz) into LIVE/R001.WAV... until STOP, 3 minutes at most. F4's second page lists them: OK hears one from
+    // the start (A: where from), a TRK 5-7 pad loads 6 s of it from there into that voice (TRK7: then a lower pad).
+    static constexpr uint32_t kLiveMaxBytes = 3u * 60u * 48000u * 4u, kLiveWindow = kVoiceMaxFrames, kLiveNames = 24;
+    void arm_live() {
+        if (export_state_ != 0) return;
+        live_armed_ = !live_armed_;
+        show_text(live_armed_ ? "PLAY: ENREGISTRE" : "ENREGISTREMENT NON");
+    }
+    void begin_live() {
+        live_armed_ = false;
+        if (!export_ring_) export_ring_ = new uint8_t[kExportRing];
+        char path[ENAGA_FILE_PATH_MAX + 1];
+        if (!export_ring_ || !live_new(path, sizeof path, export_name_, sizeof export_name_)) { show_text("PAS DE PLACE"); return; }
+        if (export_.create(path, 44, export_ring_, kExportRing) < 0) { show_text("PAS DE CARTE"); return; }
+        stop_preview();
+        export_bytes_ = 0;
+        export_dropped_ = 0;
+        export_max_ = kLiveMaxBytes;
+        live_export_ = true;
+        export_state_ = 1;
+    }
+    void live_entry(const enaga::files::Info &e) {
+        if ((e.flags & ENAGA_FILE_FOLDER) || live_count_ >= int(kLiveNames) || e.size <= 44) return;
+        const char *n = e.name;
+        if (n[0] != 'R' || n[4] != '.') return;
+        int i = 0;
+        for (; i < 8 && n[i]; i++) lives_[live_count_].name[i] = n[i];
+        lives_[live_count_].name[i] = 0;
+        lives_[live_count_].bytes = e.size;
+        live_count_++;
+    }
+    void live_done(int32_t) {
+        live_scanning_ = false;
+        for (int i = 1; i < live_count_; i++)             // by name (the order they were made)
+            for (int j = i; j > 0; j--) {
+                bool before = false;
+                for (int k = 0; k < 8; k++) {
+                    if (lives_[j].name[k] != lives_[j - 1].name[k]) { before = lives_[j].name[k] < lives_[j - 1].name[k]; break; }
+                }
+                if (!before) break;
+                const Live t = lives_[j];
+                lives_[j] = lives_[j - 1];
+                lives_[j - 1] = t;
+            }
+        if (live_cursor_ >= live_count_) live_cursor_ = live_count_ > 0 ? live_count_ - 1 : 0;
+    }
+    void scan_lives() {
+        if (live_scanning_) return;
+        live_count_ = 0;
+        char folder[ENAGA_FILE_PATH_MAX + 1];
+        live_folder(folder, sizeof folder);
+        live_scanning_ = enaga::files::list<&EasyDaw::live_entry, &EasyDaw::live_done>(folder, this) >= 0;
+    }
+    uint32_t live_frames() const { return live_count_ > 0 ? (lives_[live_cursor_].bytes - 44) / 4 : 0; }
+    void stop_preview() {
+        preview_on_ = false;
+        preview_player_.close();
+    }
+    void start_preview() {
+        if (live_count_ == 0 || export_state_ != 0) return;
+        if (!preview_ring_) preview_ring_ = new uint8_t[1u << 18];
+        if (!preview_ring_) return;
+        char path[ENAGA_FILE_PATH_MAX + 1];
+        live_file(lives_[live_cursor_].name, path, sizeof path);
+        if (preview_player_.open(path, preview_ring_, 1u << 18) < 0) { show_text("PAS DE CARTE"); return; }
+        preview_on_ = true;
+        live_seek_ = true;
+    }
+    void live_update() {                                  // (main context, each update)
+        if (live_seek_ && preview_on_ && preview_player_.state() >= enaga::wav::StreamPlayer::filling) {
+            const uint32_t at = uint32_t(live_start_) * 48000u;
+            if (at > 0) preview_player_.seek(at);
+            live_seek_ = false;
+        }
+        if (preview_on_ && (preview_player_.state() == enaga::wav::StreamPlayer::ended || preview_player_.state() < 0)) stop_preview();
+    }
+    void live_turn(int encoder, int delta) {              // A: where from (seconds)
+        if (encoder != 0 || live_count_ == 0) return;
+        const int total = int(live_frames() / 48000u);
+        const int last = total > int(kLiveWindow / 48000u) ? total - int(kLiveWindow / 48000u) : 0;
+        live_start_ += delta * (fast_ > 4 ? 4 : fast_);
+        live_start_ = live_start_ < 0 ? 0 : live_start_ > last ? last : live_start_;
+        if (preview_on_) live_seek_ = true;
+        show_value("DEPUIS (S)", live_start_, false);
+    }
+    void live_assign(int track) {                         // a TRK 5-7 pad on F4's second page
+        if (!is_voice(track)) { show_text("TRK5, 6 OU 7"); return; }
+        if (live_count_ == 0) { show_text("RIEN ENREGISTRE"); return; }
+        if (track == kVoice3) { live_pick_ = true; show_text("TAPE UN PAD (TRK7)"); show_until_ = now_ + 4000; return; }
+        live_load(track, 0);
+    }
+    void live_load(int track, int row) {
+        live_pick_ = false;
+        if (live_busy_ || live_count_ == 0) return;
+        if (!live_buf_) live_buf_ = new uint8_t[kLiveWindow * 4];
+        if (!live_buf_) { show_text("PAS DE PLACE"); return; }
+        const uint32_t total = live_frames(), at = uint32_t(live_start_) * 48000u;
+        if (at >= total) { show_text("PAS DE SON LA"); return; }
+        const uint32_t want = (total - at < kLiveWindow ? total - at : kLiveWindow) * 4;
+        char path[ENAGA_FILE_PATH_MAX + 1];
+        live_file(lives_[live_cursor_].name, path, sizeof path);
+        if (live_file_.open(path, ENAGA_FILE_READ) < 0 || live_file_.seek(44 + at * 4) < 0 ||
+            live_file_.read<&EasyDaw::live_loaded>(live_buf_, want, this) < 0) {
+            live_file_.close();
+            show_text("PAS DE CARTE");
+            return;
+        }
+        live_track_ = track, live_row_ = row, live_busy_ = true;
+        show_text("CHARGE...");
+    }
+    void live_loaded(int32_t result) {
+        live_busy_ = false;
+        live_file_.close();
+        const uint32_t n = result > 0 ? uint32_t(result) / 4u : 0;
+        if (n < 480) { show_text("RIEN LU"); return; }
+        const int track = live_track_;
+        const bool looper = track == kVoice3;
+        const int v = voice_slot(track);
+        float *dst = looper ? groove_.loop_frames(live_row_) : groove_.voice_frames(v);
+        if (looper) groove_.set_loop_length(live_row_, 0); else groove_.set_voice_length(0, v);
+        const int16_t *pcm = reinterpret_cast<const int16_t *>(live_buf_);
+        for (uint32_t i = 0; i < n; i++) dst[i] = float(int(pcm[2 * i]) + int(pcm[2 * i + 1])) * (0.5f / 32768.0f);
+        if (looper) {
+            groove_.set_loop_length(live_row_, n);
+            show_text(save_wav(kLoopFile[live_row_], dst, n, file_) ? "CHARGE: TRK7" : "PAS DE CARTE");
+        } else {
+            if (v == 0) for (int r = 0; r < kRows; r++) groove_.set_split_cut(r, 0);
+            uint32_t starts[kRows];
+            find_slices(dst, n, starts, kRows);
+            groove_.set_slices(starts, v);
+            groove_.set_voice_length(n, v);
+            wave_length_[v] = 0xffffffffu;
+            wave_key_[0] = 0xffffffffu;
+            for (int r = 0; r < kRows; r++)
+                for (int p : {int(kStart), int(kEnd)}) {
+                    groove_.set_param(track, r, p, kParamStart[track][p]);
+                    groove_.clear_movements(track, r, p);
+                }
+            show_text(save_wav(kVoiceFile[v], dst, n, file_) ? (track == kVoice ? "CHARGE: TRK5" : "CHARGE: TRK6") : "PAS DE CARTE");
+        }
+    }
+    void delete_live() {
+        if (live_count_ == 0) return;
+        stop_preview();
+        char path[ENAGA_FILE_PATH_MAX + 1];
+        live_file(lives_[live_cursor_].name, path, sizeof path);
+        enaga::files::remove(path);
+        scan_lives();
+        show_text("EFFACE");
     }
 
     void delete_slot(int which) {
@@ -1754,6 +1941,7 @@ public:
         if (func_) func_used_ = true;
         for (int i = 0; i < kTrackCount; i++)          // the upper row: the track; with FUNC, its own screen
             if (kTrackPad[i] == pad) {
+                if (mode_ == kSongs && songs_page_ == 1) { live_assign(kTrackOrder[i]); return; }   // F4's recordings: load it here
                 trk_held_[i] = true;
                 trk_long_[i] = false;
                 trk_since_[i] = now_;
@@ -1781,6 +1969,7 @@ public:
             }
         const int row = row_of_pad(pad);
         if (row < 0) return;
+        if (mode_ == kSongs && songs_page_ == 1) { if (live_pick_) live_load(kVoice3, row); return; }   // TRK7: which of its 8 pads
         pad_down_[row] = true;
         pad_since_[row] = now_;
         if (mode_ == kChoosePad) { sample_pad(row); return; }
@@ -1884,7 +2073,7 @@ public:
             else { leave_sampling(); help_back_ = mode_ == kSongs ? kPlaying : mode_; help_func_ = false; mode_ = kHelp; }
             break;
         case ENAGA_KEY_F4:                     // HOUSE: the songs; again: back
-            if (mode_ == kSongs) mode_ = kPlaying;
+            if (mode_ == kSongs) { stop_preview(); mode_ = kPlaying; }
             else { leave_sampling(); open_songs(); }
             break;
         case ENAGA_KEY_F8:                     // the pencil: the track's instrument (INSTRU); again: back
@@ -2011,6 +2200,7 @@ public:
             break;
         case ENAGA_KEY_F5:                     // PLAY (a TRK held: that track plays again; else every paused one)
             leave_sampling();
+            if (live_armed_ && export_state_ == 0) { if (mode_ == kSongs) { stop_preview(); mode_ = kPlaying; } begin_live(); }
             {
                 const int held = held_track();
                 if (held >= 0) { groove_.set_paused(held, false); trk_used_[held_index()] = true; show_text("PISTE JOUE"); }
@@ -2038,7 +2228,7 @@ public:
         case ENAGA_KEY_F2:                     // REC while sampling: stop; FUNC + REC: a sound (as REC held)
             if (mode_ == kSampling) { recorder_.stop(); key_long_[ENAGA_KEY_F2] = true; }   // (its letting go: nothing)
             else if (mode_ == kChoosePad) leave_sampling();
-            else if (func_) long_press(ENAGA_KEY_F2);
+            else if (func_) arm_live();            // FUNC + REC: ready to record what comes out (PLAY starts it)
             break;
         case ENAGA_KEY_CLR:                    // (the base screen and the pencil: clr_key)
             if (mode_ == kChoosePad) restore_ = !restore_;
@@ -2072,6 +2262,7 @@ public:
         for (int i = 0; i < kTrackCount; i++)          // a TRK pad held: the knob sets that track (it is chosen)
             if (trk_held_[i] && !trk_fx_[i] && !trk_used_[i]) trk_turned_[i] = trk_used_[i] = true;
         if (mode_ == kHelp) mode_ = help_back_;
+        if (mode_ == kSongs && songs_page_ == 1) { live_turn(encoder, delta); return; }
         // Turned fast, a knob goes in bigger steps (on settings with a wide range): a quick spin crosses it.
         if (encoder >= 0 && encoder < 5) {
             const int by = delta < 0 ? -delta : delta;
@@ -2182,6 +2373,7 @@ public:
         watch_sampling();
         long_presses();
         watch_export();
+        live_update();
         check_history();
         lights();
     }
@@ -2358,6 +2550,7 @@ public:
             loop_rec_taken_ = true;
         }
         groove_.render(ticks, n, left, right, frames);
+        if (preview_on_) preview_player_.render_add(left, right, int(frames), preview_player_.rate_for(0.0f), 0.7f, 0.7f);   // F4: a recording heard
         for (uint32_t i = 0; i < frames; i++) {
             out[2 * i] = enaga::dsp::soft_clip(left[i]);
             out[2 * i + 1] = enaga::dsp::soft_clip(right[i]);
@@ -2712,7 +2905,7 @@ private:
         static const char *const kStepH[] = {"CETTE NOTE (STEP)", "A FORCE  B DUREE", "C ROULE  D FORME", "VOIX: C DEBUT D FIN",
             "TENU PUIS TOURNE:", "  SEULEMENT CE PAS", "CLR: EFFACE LE REGL.", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "< >: ETIRER LA LIGNE", "  (32 A 1, 12=TRIOLET)",
-            "CLR: ANNULER", "OK: REFAIRE", "VALUE: SWING", nullptr};
+            "CLR: ANNULER", "OK: REFAIRE", "VALUE: SWING", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", nullptr};
         static const char *const kTrackH[] = {"CRAYON (F8): INSTRU", "HAUT/BAS: UN PAR UN", "< >: FAMILLE", "OK: CHOISIR + ECOUTER",
             "PAD BATT.: SON PAD", "CRAYON TENU: SONS", "CRAYON OU TRK: RETOUR", nullptr};
         static const char *const kTrackVoiceH[] = {"CRAYON (F8): LE SON", "TOUS: LA LISTE DES 8", "PAD: SON + REGLAGES", "A-D: DEBUT FIN VOLUME",
@@ -2721,7 +2914,7 @@ private:
         static const char *const kOverH[] = {"GLOBAL (F7): MORCEAU", "TRK: MUET / REMIS", "  TENU: SOLO", "VALUE: VOLUME GENERAL",
             "A-D: COMPRESS SATUR.", "  GRAVE AIGU", "A-D APPUYE: GROUPES", "  TEMPO SWING EFFETS", "OK OU F7: RETOUR", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+OK: COPIER ICI", "CLR X2: EFFACER",
-            "REC: EXPORT WAV", "  (STOP POUR FINIR)", "MAISON: RETOUR", nullptr};
+            "REC: EXPORT WAV", "  (STOP POUR FINIR)", "SOUS ECRAN: BANQUES", "  ET ENREGISTREMENTS", "  (OK ECOUTE, TRK5-7", "  CHARGE, A: DEPUIS)", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",
             "CLR X2: EFFACER", "CRAYON: RETOUR", nullptr};
         // What is on screen decides the help (the track, the group opened, a STEP held).
@@ -2782,13 +2975,56 @@ private:
         canvas.text(2, 120, line, 15);
     }
 
-    // The 16 songs, as the STEP keys lie: two rows of 8. A song kept on the card filled, the one here framed.
+    // The songs (F4), page 1: the 16 of the bank, as the STEP keys lie (two rows of 8). A song kept on the card
+    // filled, the one here framed. Page 2 (the two keys under the screen): the 4 banks, and the live recordings.
     void draw_songs(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
+        const int bank = song_cursor_ / kBankSlots;
         big_text(canvas, 4, 22, "MORCEAUX", 15, 2);
         icon(canvas, 106, 22, small_icon("@folder"), 7, 15, 2);
-        for (int i = 0; i < kSlots; i++) {
-            const int x = (i % 8) * 16, y = 46 + (i / 8) * 30;
+        if (songs_page_ == 1) {
+            for (int b = 0; b < kBanks; b++) {            // the banks, on top
+                const int x = 2 + b * 31;
+                canvas.rect(x, 44, 29, 12, b == bank ? 15 : 5);
+                canvas.rect(x + 1, 45, 27, 10, b == bank ? 15 : 0);
+                const char n[4] = {'B', char('1' + b), 0, 0};
+                canvas.text(x + 10, 47, n, b == bank ? 0 : 12);
+            }
+            canvas.text(4, 62, "ENREGISTREMENTS (FUNC+REC)", 15);
+            if (live_count_ == 0) {
+                canvas.text(4, 76, live_scanning_ ? "..." : "AUCUN: FUNC+REC PUIS PLAY", 9);
+            } else {
+                const int first = live_cursor_ < 3 ? 0 : live_cursor_ - 2;
+                for (int k = 0; k < 4 && first + k < live_count_; k++) {
+                    const int i = first + k, y = 72 + k * 9;
+                    if (i == live_cursor_) canvas.rect(2, y - 1, 124, 9, 15);
+                    char t[24];
+                    int n = 0;
+                    for (int c = 0; lives_[i].name[c] && lives_[i].name[c] != '.' && n < 8; c++) t[n++] = lives_[i].name[c];
+                    t[n++] = ' ';
+                    const int sec = int((lives_[i].bytes - 44) / (48000u * 4u));
+                    char num[16];
+                    label(num, "", sec, false);
+                    for (int c = 0; num[c] && n < 20; c++) t[n++] = num[c];
+                    t[n++] = 'S', t[n] = 0;
+                    canvas.text(4, y, t, i == live_cursor_ ? 0 : 12);
+                }
+                if (preview_on_) {                       // where it is (and where it starts)
+                    const uint32_t total = live_frames() ? live_frames() : 1;
+                    canvas.rect(2, 109, 124, 2, 5);
+                    canvas.rect(2, 109, int(124u * preview_player_.position() / total), 2, 15);
+                }
+                char f[24];
+                label(f, "DEPUIS (A) ", live_start_, false);
+                canvas.text(4, 112, f, 9);
+            }
+            if (now_ < show_until_) canvas.text(4, 121, shown_, 15);
+            else canvas.text(4, 121, live_pick_ ? "TAPE UN PAD" : "OK ECOUTE TRK5-7 CHARGE", 9);
+            return;
+        }
+        for (int k = 0; k < kBankSlots; k++) {
+            const int i = bank * kBankSlots + k;
+            const int x = (k % 8) * 16, y = 46 + (k / 8) * 30;
             const bool here = i == slot(), kept = has_song_[i] || here;
             if (here) canvas.rect(x + 1, y, 14, 24, 15);
             if (i == song_cursor_ && (now_ / 300) % 2) canvas.rect(x + 1, y + 25, 14, 3, 15);   // the arrows' song
@@ -2810,6 +3046,8 @@ private:
             canvas.text(4, 100, "OK: OUVRIR", 9);
             canvas.text(4, 109, "FUNC+OK: COPIER ICI", 9);
             canvas.text(4, 118, "CLR X2: EFFACER", 9);
+            const char bt[21] = {'B', 'A', 'N', 'Q', 'U', 'E', ' ', char('1' + bank), ' ', ' ', 'S', 'O', 'U', 'S', ' ', 'E', 'C', 'R', 'A', 'N', 0};
+            canvas.text(4, 36, bt, 9);
         }
     }
 
@@ -3532,15 +3770,17 @@ private:
             for (int i = 0; i < kSteps; i++) enaga::step_led(i + 1, 0, 0);
             play_led(playing);
             enaga::button_led(ENAGA_KEY_F6, playing ? 2 : 6, 0);
-            enaga::button_led(ENAGA_KEY_F2, recording_ ? 10 : 1, 0);
+            enaga::button_led(ENAGA_KEY_F2, live_armed_ ? ((now_ / 300) % 2 ? 10 : 1) : recording_ ? 10 : 1, 0);
             return;
         }
         if (mode_ == kSongs) {                    // the songs: kept ones lit, this one bright
-            for (int i = 0; i < kSlots; i++)
-                enaga::step_led(i + 1, i == slot() ? 10 : 0, i == slot() ? 10 : has_song_[i] ? 5 : 0);
+            for (int k = 0; k < kBankSlots; k++) {
+                const int i = song_cursor_ / kBankSlots * kBankSlots + k;
+                enaga::step_led(k + 1, i == slot() ? 10 : 0, i == slot() ? 10 : has_song_[i] ? 5 : 0);
+            }
             play_led(playing);
             enaga::button_led(ENAGA_KEY_F6, playing ? 2 : 6, 0);
-            enaga::button_led(ENAGA_KEY_F2, recording_ ? 10 : 1, 0);
+            enaga::button_led(ENAGA_KEY_F2, live_armed_ ? ((now_ / 300) % 2 ? 10 : 1) : recording_ ? 10 : 1, 0);
             return;
         }
         const int chosen = selected_[track_], first = row_first(chosen), length = groove_.length(track_, chosen);
@@ -3554,14 +3794,15 @@ private:
         }
         play_led(playing);
         enaga::button_led(ENAGA_KEY_F6, playing ? 2 : 6, 0);
-        enaga::button_led(ENAGA_KEY_F2, recording_ ? 10 : 1, 0);
+        enaga::button_led(ENAGA_KEY_F2, live_armed_ ? ((now_ / 300) % 2 ? 10 : 1) : recording_ ? 10 : 1, 0);
     }
 
     Groove groove_;
     Song saved_{};                             // the music as last kept on the card
     bool has_song_[kSlots] = {};               // the songs' screen: which songs are on the card
     uint32_t profiled_[Groove::kProfCount] = {}, profiled_at_ = 0;   // the sound's costs, the last second
-    int song_cursor_ = 0;                      // the songs' screen: the song the arrows are on
+    int song_cursor_ = 0;                      // the songs' screen: the song the arrows are on (its bank is shown)
+    int songs_page_ = 0;                       // 0 the bank's 16 songs, 1 the banks and the recordings
     Held held_[kRows] = {};
     struct Played {
         int track, row, velocity;
@@ -3637,6 +3878,15 @@ private:
     bool step_turned_ = false;                  // a knob turned while it was (then no note on or off)                // the lower pads held now
     int settings_block_ = 0;                   // F7 EFFETS: the 4 the knobs turn (0 creative, 1 mastering)
     int effect_block_ = 0;                     // F8 EFFETS: the 4 the knobs turn (0 the top ones, 1 those below)                       // F8: 0 EFFETS, 1 SON
+    bool live_armed_ = false, live_export_ = false, live_pick_ = false, live_busy_ = false, live_scanning_ = false, live_seek_ = false;
+    volatile bool preview_on_ = false;         // F4's recording heard (the audio context mixes it)
+    enaga::wav::StreamPlayer preview_player_;
+    uint8_t *preview_ring_ = nullptr, *live_buf_ = nullptr;
+    struct Live { char name[12]; uint32_t bytes; };
+    Live lives_[24] = {};
+    int live_count_ = 0, live_cursor_ = 0, live_start_ = 0, live_track_ = 0, live_row_ = 0;
+    enaga::files::File live_file_;
+    volatile uint32_t export_max_ = 10u * 60u * 48000u * 4u;
     enaga::files::Stream export_;
     uint8_t *export_ring_ = nullptr;
     volatile int export_state_ = 0;            // 0 none, 1 recording, 2 to stop, 3 stopped (to close)

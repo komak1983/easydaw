@@ -459,6 +459,8 @@ public:
     }
     // The tempo (wide range): x2 from 3 detents in a row, x5 from 7, x10 from 11 (each under 120 ms apart).
     int tempo_fast() const { return tempo_fast_; }
+    // How much a detent is worth: on the wide ranges (0-127) a fast spin goes up to x8, on the others x4 at most.
+    int accel(int range) const { return range > 64 ? fast_ : fast_ > 4 ? 4 : fast_; }
     void set_tempo(int t) {
         t = t < kTempoMin ? kTempoMin : t > kTempoMax ? kTempoMax : t;
         if (t == tempo_) return;
@@ -469,7 +471,7 @@ public:
         if (settings_page_ == kSongPage) {
             if (k == 0) set_tempo(tempo_ + delta * tempo_fast());
             if (k == 1) groove_.set_swing(groove_.swing() + delta);
-            if (k == 2) groove_.set_volume(groove_.volume() + delta * fast_);
+            if (k == 2) groove_.set_volume(groove_.volume() + delta * accel(kVolumeMax));
             if (k == 3) groove_.set_echo_time(groove_.echo_time() + delta);
             return;
         }
@@ -484,7 +486,7 @@ public:
         return m != kNoMovement ? m : groove_.master(p);
     }
     void master_turn(int p, int delta) {
-        if (kMasterMax[p] - kMasterMin[p] > 20) delta *= fast_;   // wide ranges: faster when turned fast
+        if (kMasterMax[p] - kMasterMin[p] > 20) delta *= accel(kMasterMax[p] - kMasterMin[p]);   // wide ranges: faster when turned fast
         const int step = groove_.master_playhead();
         if (recording_ && enaga::clock::running() && step >= 0) {
             const int v = master_now(p) + delta;
@@ -598,7 +600,12 @@ public:
         const float *data = nullptr;
         uint32_t n = 0;
         const int row = selected_[track_];
-        if ((k == 1 || k == 2) && shown_[0] == kLoopKnobName[k][0] && pad_sound(track_, row, &data, &n)) {
+        if (k == 3) {
+            int at = 0;
+            for (const char *c = kLoopKnobName[k]; *c; c++) shown_[at++] = *c;
+            shown_[at++] = ' ';
+            quarters(shown_ + at, value_now(row, kDrumPan));
+        } else if ((k == 1 || k == 2) && shown_[0] == kLoopKnobName[k][0] && pad_sound(track_, row, &data, &n)) {
             int at = 0;                                // "DEBUT 1.25S"
             for (const char *c = kLoopKnobName[k]; *c; c++) shown_[at++] = *c;
             shown_[at++] = ' ';
@@ -637,7 +644,7 @@ public:
     }
     void sound_turn(int k, int delta) {
         if (track_ == kVoice3) { loop_turn(k, delta); return; }
-        delta *= fast_;                               // 0 to 32: faster when turned fast
+        delta *= accel(kSoundMax);                    // 0 to 127: faster when turned fast
         if (tones_shown()) { tone_turn(k, delta); return; }
         groove_.set_sound(track_, k, groove_.sound(track_, k) + delta);
         if (!sleeping(k)) return;
@@ -728,7 +735,7 @@ public:
     // its movements gone.
     static constexpr const char *kMixNames[kMixCount] = {"VOLUME", "PAN", "GRAVE", "AIGU"};
     void mix_turn(int which, int delta) {
-        if (kMixMax[which] - kMixMin[which] > 20 && step_held_ < 0) delta *= fast_;   // wide ranges: faster turned fast
+        if (kMixMax[which] - kMixMin[which] > 20 && step_held_ < 0) delta *= accel(kMixMax[which] - kMixMin[which]);   // wide ranges: faster turned fast
         if (track_ == kDrums && one_drum()) {      // a drum pad held: that drum's own mix
             static const int kDrumMix[kMixCount] = {kDrumGain, kDrumPan, kDrumLow, kDrumHigh};
             static const char *const kSeul[kMixCount] = {"VOL SEUL", "PAN SEUL", "GRV SEUL", "AIG SEUL"};
@@ -870,7 +877,7 @@ public:
             const int p = effect_param(t % 4, t >= 4);
             turn(p, p == kFilter ? delta * 4 : delta, effect_name(track_, t % 4, t >= 4), p == kPitch);
         } else if (t < 12) {
-            groove_.set_sound(track_, t - 8, groove_.sound(track_, t - 8) + delta * fast_);
+            groove_.set_sound(track_, t - 8, groove_.sound(track_, t - 8) + delta * accel(kSoundMax));
             show_value(sound_name(track_, t - 8), groove_.sound(track_, t - 8), false);
         } else if (t < 16) {
             if (has_tones()) tone_turn(t - 12, delta);
@@ -1334,6 +1341,21 @@ public:
         *from = uint32_t(f);
         *to = uint32_t(e);
     }
+    // A voice's HAUTEUR (-64 to 64: quarter tones) in semitones: "+3.25", "-12", "+0.5".
+    static void quarters(char *out, int v) {
+        int k = 0;
+        if (v < 0) out[k++] = '-', v = -v;
+        else if (v > 0) out[k++] = '+';
+        const int whole = v / 4, part = v % 4;
+        if (whole >= 10) out[k++] = char('0' + whole / 10);
+        out[k++] = char('0' + whole % 10);
+        if (part) {
+            out[k++] = '.';
+            out[k++] = part == 2 ? '5' : part == 1 ? '2' : '7';
+            if (part != 2) out[k++] = '5';
+        }
+        out[k] = 0;
+    }
     // A DEBUT or FIN in seconds (SPLIT: how far it moves the cut, + or -), e.g. "1.25S".
     void seconds(char *out, int track, int row, int v, uint32_t n) {
         const bool moves = track == kVoice;
@@ -1370,10 +1392,11 @@ public:
             named(canvas, 11, y, kLoopKnobName[k], 15);
             char text[16];
             if ((k == 1 || k == 2) && sound) seconds(text, track, row, v, n);
-            else label(text, "", v, k == 3);
+            else if (k == 3) quarters(text, v);
+            else label(text, "", v, false);
             if (k == 0) {
                 canvas.rect(62, y + 2, 26, 3, 3);
-                canvas.rect(62, y + 2, v * 26 / 32, 3, 15);
+                canvas.rect(62, y + 2, v * 26 / kDrumGainMax, 3, 15);
             } else if (k < 3) {
                 canvas.rect(62, y + 2, 26, 3, 3);
                 canvas.rect(62 + (v + kFineMax) * 25 / (2 * kFineMax), y + 1, 1, 5, 15);
@@ -2020,7 +2043,7 @@ public:
             const int by = delta < 0 ? -delta : delta;
             spin_[encoder] = now_ - spun_at_[encoder] < 120 ? spin_[encoder] + by : by;
             spun_at_[encoder] = now_;
-            fast_ = spin_[encoder] > 6 ? 4 : spin_[encoder] > 2 ? 2 : 1;
+            fast_ = spin_[encoder] > 14 ? 8 : spin_[encoder] > 6 ? 4 : spin_[encoder] > 2 ? 2 : 1;
             tempo_fast_ = spin_[encoder] > 10 ? 10 : spin_[encoder] > 6 ? 5 : spin_[encoder] > 2 ? 2 : 1;
         }
         if (mode_ == kSettings && encoder < 4) { setting_turn(encoder, delta); return; }
@@ -2046,7 +2069,7 @@ public:
                 groove_.set_swing(groove_.swing() + delta);
                 show_value("SWING", groove_.swing(), false);
             } else if (mode_ == kOverview) {           // the house: the song's volume
-                groove_.set_volume(groove_.volume() + delta * fast_);
+                groove_.set_volume(groove_.volume() + delta * accel(kVolumeMax));
                 show_value("VOLUME GLOBAL", groove_.volume(), false);
             } else {
                 mix_turn(kMixVolume, delta);
@@ -3022,7 +3045,7 @@ private:
     // movement goes on the step playing, starting from what that step plays now. Otherwise the setting itself
     // changes, and its movements are gone.
     void turn(int p, int delta, const char *name, bool sign) {
-        if (kParamMax[p] - kParamMin[p] > 20) delta *= fast_;   // wide ranges: faster when turned fast
+        if (kParamMax[p] - kParamMin[p] > 20) delta *= accel(kParamMax[p] - kParamMin[p]);   // wide ranges: faster when turned fast
         const int row = selected_[track_], step = groove_.playhead(track_, row);
         if (step_held_ >= 0) {                   // a STEP held: that step's setting, as a movement on it
             const int m = groove_.movement(track_, row, p, step_held_);

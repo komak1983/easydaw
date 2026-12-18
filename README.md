@@ -222,11 +222,11 @@ groupe règle ce son seul.
 | REVERB ; sur les voix **FLOU** | le son se brouille en un voile |
 | FILTRE | 100 ouvert et brillant, 0 sourd |
 | DUREE | combien de temps le son résonne ou la note est tenue (LOOPER : TAILLE, la part de la boucle qui tourne) |
-| FORCE | de 0 (muet) à 32 (fort) |
+| FORCE | de 0 (muet) à 127 (fort) |
 
-FORCE, ECHO, REVERB (FLOU) et les effets vont de **0 (coupé) à 32**. Tourner vite fait de plus grands pas : 3 crans d'affilée (moins de 0,12 s entre deux) = pas de 2, 7 crans = pas de 4. Le TEMPO va encore plus vite : 3 crans = 2, 7 crans = 5, 11 crans = 10 BPM par cran. Tourné doucement, tout reste cran par cran.
+FORCE, ECHO, REVERB (FLOU) et les effets vont de **0 (coupé) à 127** (les réglages qui vont dans les deux sens, comme PAN, FILTRE et la HAUTEUR des voix, de **-64 à 64**, avec 0 au milieu ; la HAUTEUR des voix avance par quarts de ton). Tourner vite fait de plus grands pas : 3 crans d'affilée (moins de 0,12 s entre deux) = pas de 2, 7 crans = pas de 4, 15 crans = pas de 8 (sur les réglages jusqu'à 127). Le TEMPO va encore plus vite : 3 crans = 2, 7 crans = 5, 11 crans = 10 BPM par cran. Tourné doucement, tout reste cran par cran.
 
-Les effets de chaque piste, de 0 (rien) à 32 :
+Les effets de chaque piste, de 0 (rien) à 127 :
 
 | Piste | effet 1 (groupe B) | effet 2 (groupe B) |
 |---|---|---|

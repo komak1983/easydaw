@@ -79,7 +79,7 @@ void Color::process(float *left, float *right, uint32_t frames, int vowel, int r
     if (vowel > 0) {
         // A E I O U (and back to A), their first two formants; between two, both glide.
         static const float kF1[6] = {730, 530, 270, 570, 300, 730}, kF2[6] = {1090, 1840, 2290, 840, 870, 1090};
-        const float at = float(vowel - 1) * (5.0f / 31.0f);
+        const float at = float(vowel - 1) * (5.0f / 126.0f);
         int i = int(at);
         i = i > 4 ? 4 : i;
         const float t = at - float(i);
@@ -104,7 +104,7 @@ void Color::process(float *left, float *right, uint32_t frames, int vowel, int r
         }
     }
     if (radio > 0) {                                    // 400 Hz to 2.5 kHz, a little more pinched as it turns
-        const float a = float(radio) * (1.0f / 32.0f);
+        const float a = float(radio) * (1.0f / 127.0f);
         const float gl = 0.051f, gh = 0.28f - 0.12f * a;
         for (int s = 0; s < 2; s++) {
             float *x = side[s];
@@ -120,7 +120,7 @@ void Color::process(float *left, float *right, uint32_t frames, int vowel, int r
         }
     }
     if (vinyl > 0) {                                    // a quiet hiss and rare crackles, the same on both sides
-        const float a = float(vinyl) * (1.0f / 32.0f);
+        const float a = float(vinyl) * (1.0f / 127.0f);
         const float hiss = 0.006f * a, every = 0.00012f * a;   // crackles: about 6 a second at full
         uint32_t seed = seed_;
         float lo0 = vlow_[0], pop = crackle_;
@@ -137,7 +137,7 @@ void Color::process(float *left, float *right, uint32_t frames, int vowel, int r
         seed_ = seed, vlow_[0] = lo0, crackle_ = pop;
     }
     if (ring > 0) {                                     // ROBOT: the mix times a sine, 30 to 600 Hz
-        const float a = float(ring) * (1.0f / 32.0f);
+        const float a = float(ring) * (1.0f / 127.0f);
         const float w = 6.2831853f * 30.0f * exp2(4.3f * a) / kRate, c = 1.0f - 0.5f * w * w, sn = w;
         const float wet = 0.4f + 0.6f * a, dry = 1.0f - wet;
         float re = re_, im = im_;
@@ -157,12 +157,12 @@ void Color::process(float *left, float *right, uint32_t frames, int vowel, int r
 void Mastering::process(float *left, float *right, uint32_t frames, int low, int high, int comp, int limit) {
     using namespace enaga::dsp;
     // The compressor: the level (fast up, slow down); every 16 frames, the gain it wants, glided to.
-    const float a = float(comp) * (1.0f / 32.0f);
+    const float a = float(comp) * (1.0f / 127.0f);
     const float threshold = -5.0f * a;                          // in octaves of level (6 dB each): to -30 dB
     const float slope = 1.0f - 1.0f / (1.0f + 5.0f * a);        // ratio 1:1 to 6:1
     const float makeup = -threshold * slope * 0.6f;
     // Past half way it lets go faster and faster (150 ms to 20 ms): the mix breathes, it pumps.
-    const float release = comp > 16 ? 0.00014f + float(comp - 16) * (0.00086f / 16.0f) : 0.00014f;
+    const float release = comp > 64 ? 0.00014f + float(comp - 64) * (0.00086f / 63.0f) : 0.00014f;
     if (comp > 0) {
         float env = env_, want = want_, gain = gain_;
         uint32_t count = count_;
@@ -204,7 +204,7 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
     // the level that came in (the average heard, measured on both sides), never above it: never louder (a child,
     // with headphones). At 0, nothing.
     if (limit > 0) {
-        const float drive = 6.0f * exp2(float(limit - 1) * (4.4f / 31.0f));
+        const float drive = 6.0f * exp2(float(limit - 1) * (4.4f / 126.0f));
         float in = 0.0f, out = 0.0f;
         for (int s = 0; s < 2; s++) {
             float *x = s ? right : left;
@@ -265,7 +265,7 @@ void MasterFx::process(float *left, float *right, uint32_t frames, int filter, i
                        float sixteenth) {
     using namespace enaga::dsp;
     // BEGAIE: the mix goes on being kept; when it starts (or its size changes), the last piece is repeated: an
-    // eighth note (1-8), a 16th (9-16), a 32nd (17-24), a 64th (25-32). Every change is faded (2 ms), so it never clicks:
+    // eighth note (1-32), a 16th (33-64), a 32nd (65-96), a 64th (97-127). Every change is faded (2 ms), so it never clicks:
     // in and out of it, from one size to the next (the old piece fades out, then the new one in), at the piece's
     // ends. A repeated piece is a little softer, as it piles up loud bits.
     if (memory_l_ && stutter == 0 && wet_ <= 0.0f) {   // off: the mix only kept (in two parts round the end)
@@ -285,7 +285,7 @@ void MasterFx::process(float *left, float *right, uint32_t frames, int filter, i
     } else if (memory_l_) {
         constexpr uint32_t edge = 96;
         if (stutter > 0) {
-            const int size = (stutter - 1) / 8;
+            const int size = (stutter - 1) / 32;
             if (stutter_was_ == 0 || loop_length_ == 0) {          // starts: this piece
                 loop_size_ = size;
                 loop_length_ = piece(sixteenth, size);
@@ -327,7 +327,7 @@ void MasterFx::process(float *left, float *right, uint32_t frames, int filter, i
     }
     // TRITURE: driven, fewer samples (held), fewer steps.
     if (crush > 0) {
-        const float c = float(crush) * (1.0f / 32.0f), drive = 1.0f + 4.0f * c, makeup = 1.0f / (1.0f + 0.8f * c);
+        const float c = float(crush) * (1.0f / 127.0f), drive = 1.0f + 4.0f * c, makeup = 1.0f / (1.0f + 0.8f * c);
         const int hold = 1 + int(c * c * 12.0f);
         const float steps = exp2(10.0f - 7.0f * c), back = makeup / steps;
         int count = hold_count_;
@@ -346,7 +346,7 @@ void MasterFx::process(float *left, float *right, uint32_t frames, int filter, i
     // FILTRE: below 0 a low-pass coming down to about 100 Hz, above 0 a high-pass going up to about 7 kHz.
     if (filter != 0) {
         const bool low = filter < 0;
-        const float amount = float(low ? -filter : filter) * (1.0f / 16.0f);
+        const float amount = float(low ? -filter : filter) * (1.0f / 64.0f);
         const float hz = low ? 18000.0f * exp2(-7.5f * amount) : 30.0f * exp2(7.8f * amount);
         const float g = tan_pi(clamp(hz, 20.0f, 18000.0f) / kRate), k = 2.0f - 2.0f * 0.35f;
         const float a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1, a3 = g * a2;

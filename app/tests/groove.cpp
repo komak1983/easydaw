@@ -211,7 +211,7 @@ int main() {
         groove.init();
         for (int tr = 0; tr < kTrackCount; tr++) groove.clear_track(tr);
         groove.set_step(kDrums, kHatClosed, 0, true);
-        groove.set_echo(kDrums, kHatClosed, 10);
+        groove.set_echo(kDrums, kHatClosed, 40);
         run_clock(120.0f, 0);
         const Buffer out = channel(run(groove, 0.9), 0);
         t.above("an echo after 0.375 s", peak(slice(out, 17800, 19000)), 0.02);
@@ -244,7 +244,7 @@ int main() {
         Groove dry, wet;
         dry.init();
         wet.init();
-        wet.set_reverb(kDrums, kHatClosed, 10);
+        wet.set_reverb(kDrums, kHatClosed, 40);
         dry.hit(kDrums, kHatClosed, 127);
         wet.hit(kDrums, kHatClosed, 127);
         const Buffer d = channel(run(dry, 1.0), 0), w = channel(run(wet, 1.0), 0);
@@ -490,7 +490,7 @@ int main() {
             w.set_param(kVoice3, 1, kDrumGain, 0);
             w.hit(kVoice3, 1, 127);
             t.below("LOOPER: VOLUME 0, silent", rms(channel(run(w, 0.2), 0)), 1e-4);
-            t.check("LOOPER: the other loop keeps its VOLUME", w.param(kVoice3, 2, kDrumGain) == 26);
+            t.check("LOOPER: the other loop keeps its VOLUME", w.param(kVoice3, 2, kDrumGain) == kDrumGainStart);
             w.release(kVoice3, 1);
             w.set_param(kVoice3, 2, kStart, 0);       // from the middle: the silence
             w.hit(kVoice3, 2, 127);
@@ -498,7 +498,7 @@ int main() {
             w.release(kVoice3, 2);
             (void)run(w, 0.1);
             w.set_param(kVoice3, 2, kStart, -kFineMax);
-            w.set_param(kVoice3, 2, kDrumPan, 12);    // its own HAUTEUR: an octave up
+            w.set_param(kVoice3, 2, kDrumPan, 48);    // its own HAUTEUR: an octave up
             w.hit(kVoice3, 2, 127);
             t.near("LOOPER: its own HAUTEUR", frequency(slice(channel(run(w, 0.2), 0), 2400, 7200)), 660.0, 15);
             w.release(kVoice3, 2);
@@ -616,7 +616,7 @@ int main() {
             for (int r = 0; r < kRows; r++) {
                 v9.lengths[tr][r] = v9.steps_per_bar[tr][r] = kSteps;
                 for (int p = 0; p < kParamsV12; p++) {
-                    v9.params[tr][r][p] = int8_t(kParamStart[tr][p]);
+                    v9.params[tr][r][p] = int8_t(kParamStartV25[tr][p]);
                     for (int st = 0; st < kMaxSteps; st++) v9.movements[tr][r][p][st] = int8_t(kNoMovement);
                 }
             }
@@ -626,7 +626,7 @@ int main() {
         Groove h;
         int tempo = 0;
         t.check("a version 9 song is read", upgrade(v9, song) && h.load_from(song, &tempo) && tempo == 97);
-        t.check("its piano is kept", h.step(kPiano, 2, 8) && h.param(kPiano, 0, kFx1) == 19);   // 6 of 10: 19 of 32
+        t.check("its piano is kept", h.step(kPiano, 2, 8) && h.param(kPiano, 0, kFx1) == scale26(19));   // 6 of 10: 19 of 32
         bool empty = true;
         for (int r = 0; r < kRows; r++) empty = empty && !h.step(kVoice2, r, 0) && h.param(kVoice2, r, kLength) == 8;
         t.check("voice 2 starts empty", empty);
@@ -637,16 +637,16 @@ int main() {
         enaga::clock::stop();
         Groove loud, soft;
         for (Groove *g : {&loud, &soft}) g->init();
-        soft.set_param(kDrums, kSnare, kVelocity, 16);
+        soft.set_param(kDrums, kSnare, kVelocity, 64);
         for (Groove *g : {&loud, &soft}) g->hit(kDrums, kSnare, 127);
         const double l = rms(slice(channel(run(loud, 0.2), 0), 0, 4800));
         const double s5 = rms(slice(channel(run(soft, 0.2), 0), 0, 4800));
-        t.near("velocity 16 is half as loud", s5 / l, 0.5, 0.08);
+        t.near("velocity 64 is half as loud", s5 / l, 0.5, 0.08);
 
         Groove g;
         g.init();
         g.record_movement(kBass, 0, kVelocity, 3, 2);
-        t.check("velocity movements are kept", g.movement(kBass, 0, kVelocity, 3) == 2 && g.param(kBass, 0, kVelocity) == 32);
+        t.check("velocity movements are kept", g.movement(kBass, 0, kVelocity, 3) == 2 && g.param(kBass, 0, kVelocity) == kAmountMax);
 
         static SongV2 old;
         old = SongV2{};
@@ -665,7 +665,7 @@ int main() {
         h.init();
         t.check("a version 2 song is read", upgrade(old, song) && h.load_from(song, &tempo) && tempo == 110);
         t.check("with its pitch and movements", h.param(kBass, 0, kPitch) == 5 && h.movement(kBass, 0, kPitch, 2) == 7);
-        t.check("and full velocity", h.param(kBass, 0, kVelocity) == 32 && h.movement(kBass, 0, kVelocity, 2) == kNoMovement);
+        t.check("and full velocity", h.param(kBass, 0, kVelocity) == kAmountMax && h.movement(kBass, 0, kVelocity, 2) == kNoMovement);
     }
 
     // A version 19 song: read, each voice pad gets the track's ENVERS, and plays all of its piece (DEBUT 0, FIN 32).
@@ -738,7 +738,7 @@ int main() {
             Groove u;
             u.init();
             t.check("a version 20 song upgrades", upgrade(old, up) && u.load_from(up, &tempo) && u.kind(kPad) == kBass &&
-                    u.tone(kBass, kToneDrive) == 20 && u.tone_movement(kDrums, kToneCrush, 5) == kNoMovement &&
+                    u.tone(kBass, kToneDrive) == scale26(20) && u.tone_movement(kDrums, kToneCrush, 5) == kNoMovement &&
                     u.tone_movement(kPiano, kToneRadio, 63) == kNoMovement);
         }
         Groove plain;
@@ -768,7 +768,7 @@ int main() {
         for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
         g.set_step(kDrums, kHatClosed, 0, true);
         g.set_step(kDrums, kHatClosed, 8, true);
-        g.record_movement(kDrums, kHatClosed, kEcho, 8, 10);   // step 9 only into the echo
+        g.record_movement(kDrums, kHatClosed, kEcho, 8, 40);   // step 9 only into the echo
         run_clock(120.0f, 0);
         const Buffer out = channel(run(g, 1.6), 0);
         t.below("no echo after step 1", peak(slice(out, 17800, 19000)), 0.01);
@@ -795,8 +795,8 @@ int main() {
         Groove h;
         h.init();
         t.check("a version 3 song is read", upgrade(v3, song) && h.load_from(song, &tempo));
-        t.check("with its velocity and sends", h.param(kDrums, kSnare, kVelocity) == 13 && h.echo(kDrums, kSnare) == 19 &&
-                                                   h.reverb(kBass, 0) == 16);   // 0-10 then, 0-32 now
+        t.check("with its velocity and sends", h.param(kDrums, kSnare, kVelocity) == scale26(13) && h.echo(kDrums, kSnare) == scale26(19) &&
+                                                   h.reverb(kBass, 0) == scale26(16));   // 0-10 then, 0-32 now
     }
 
     // Longer patterns: doubling copies the steps and movements; a short track goes round on its own.
@@ -886,7 +886,7 @@ int main() {
         h.init();
         t.check("a version 4 song is read", upgrade(v4, song) && h.load_from(song, &tempo) && tempo == 90);
         t.check("one bar, its notes and movements", h.length(kBass) == 16 && h.step(kBass, 2, 7) &&
-                                                       h.movement(kBass, 0, kEcho, 7) == 29 &&
+                                                       h.movement(kBass, 0, kEcho, 7) == scale26(29) &&
                                                        h.movement(kBass, 0, kEcho, 23) == kNoMovement);
     }
 
@@ -968,7 +968,7 @@ int main() {
         h.init();
         t.check("a version 7 song is read", upgrade(v7, song) && h.load_from(song, &tempo) && tempo == 111);
         t.check("with its voice and triplets", h.step(kVoice, 2, 4) && h.stretch(kDrums, kHatClosed, 0) == 12);
-        t.check("the pad and piano empty, as new", !h.step(kPad, 0, 0) && h.param(kPad, 0, kLength) == kParamStart[kPad][kLength]);
+        t.check("the pad and piano empty, as new", !h.step(kPad, 0, 0) && h.param(kPad, 0, kLength) == kParamStartV25[kPad][kLength]);
         delete &song;
     }
 
@@ -1091,7 +1091,7 @@ int main() {
             const bool three = one.fired(kPad, 1) >= 1 && one.fired(kPad, 3) >= 1 && one.fired(kPad, 5) >= 1;
             return three ? one.fired(kPad, 1) + one.fired(kPad, 3) + one.fired(kPad, 5) : 0;
         };
-        const int low = notes(3), mid = notes(16), high = notes(32);
+        const int low = notes(12), mid = notes(64), high = notes(127);
         t.check("ARPEGE: one note plays three", low == 3);
         if (!t.check("ARPEGE turned up: more notes", mid > low && high > mid))
             std::printf("  notes: %d %d %d\n", low, mid, high);
@@ -1133,9 +1133,9 @@ int main() {
         const double base = loud(plain);
         muted.set_volume(0);
         t.below("VOLUME 0 is silent", loud(muted), 1e-6);
-        dark.set_master(kMasterFilter, -16);
+        dark.set_master(kMasterFilter, -64);
         t.below("FILTRE -10 takes most of a snare away", loud(dark), base * 0.5);
-        crushed.set_master(kMasterCrush, 32);
+        crushed.set_master(kMasterCrush, 127);
         t.check("TRITURE changes the sound", std::abs(loud(crushed) - base) > base * 0.05);
 
         // A version 10 song comes back with the SON settings, effects and volume as made.
@@ -1149,7 +1149,7 @@ int main() {
             for (int r = 0; r < kRows; r++) {
                 v10.lengths[tr][r] = v10.steps_per_bar[tr][r] = kSteps;
                 for (int p = 0; p < kParamsV12; p++) {
-                    v10.params[tr][r][p] = int8_t(kParamStart[tr][p]);
+                    v10.params[tr][r][p] = int8_t(kParamStartV25[tr][p]);
                     for (int st = 0; st < kMaxSteps; st++) v10.movements[tr][r][p][st] = int8_t(kNoMovement);
                 }
             }
@@ -1224,8 +1224,8 @@ int main() {
             Groove u;
             u.init();
             t.check("a version 14 song is read", upgrade(old, now) && u.load_from(now, &tempo));
-            t.check("its amounts now 0 to 32", u.param(kPad, 0, kFx1) == 16 && u.movement(kPad, 0, kEcho, 3) == 32 &&
-                                                u.param(kPad, 0, kVelocity) == 26 && u.octave(kPiano) == 1 &&
+            t.check("its amounts now 0 to 32", u.param(kPad, 0, kFx1) == scale26(16) && u.movement(kPad, 0, kEcho, 3) == scale26(32) &&
+                                                u.param(kPad, 0, kVelocity) == scale26(26) && u.octave(kPiano) == 1 &&
                                                 u.mix(kPad, kMixLow) == 0);
         }
 
@@ -1241,7 +1241,7 @@ int main() {
             for (int r = 0; r < kRows; r++) {
                 v11.lengths[tr][r] = v11.steps_per_bar[tr][r] = kSteps;
                 for (int q = 0; q < kParamsV12; q++) {
-                    v11.params[tr][r][q] = int8_t(kParamStart[tr][q]);
+                    v11.params[tr][r][q] = int8_t(kParamStartV25[tr][q]);
                     for (int st = 0; st < kMaxSteps; st++) v11.movements[tr][r][q][st] = int8_t(kNoMovement);
                 }
             }
@@ -1253,9 +1253,36 @@ int main() {
         Groove h;
         int tempo = 0;
         t.check("a version 11 song is read", upgrade(v11, song) && h.load_from(song, &tempo) && tempo == 101);
-        t.check("its effects kept, in PENTA MINEUR, DO", h.master(kMasterDub) == 10 && h.volume() == 19 &&
+        t.check("its effects kept, in PENTA MINEUR, DO", h.master(kMasterDub) == scale26(10) && h.volume() == scale26(19) &&
                                                         h.echo_time() == 4 && h.master(kMasterScale) == 0 &&
                                                         h.master(kMasterKey) == 0);
+    }
+
+    // A version 25 song (0-32, pans +-16) is read as 0-127, pans +-64: the same settings, finer.
+    {
+        static Song v25;
+        Groove a;
+        a.init();
+        a.save_to(v25, 100);
+        v25.version = 25;
+        v25.volume = 26;
+        v25.track_volume[kBass] = 16;
+        v25.track_pan[kBass] = -16;
+        v25.params[kVoice3][2][kDrumPan] = 8;               // a loop's HAUTEUR: 8 semitones
+        v25.params[kDrums][kSnare][kDrumGain] = 26;
+        v25.params[kBass][0][kEcho] = 32;
+        v25.movements[kBass][0][kEcho][4] = 16;
+        v25.sounds[kPad][1] = 8;
+        v25.master[kMasterFilter] = -16;
+        v25.master[kMasterCrush] = 16;
+        v25.more_master[kMasterVerbSize - kMasterCount] = 0;   // (16 as made)
+        Groove b;
+        b.init();
+        t.check("a version 25 song is read", b.load_from(v25, nullptr));
+        t.check("volumes 0-127", b.volume() == 103 && b.track_volume(kBass) == 64 && b.param(kDrums, kSnare, kDrumGain) == 103);
+        t.check("pans and HAUTEUR +-64", b.track_pan(kBass) == -64 && b.param(kVoice3, 2, kDrumPan) == 32);
+        t.check("amounts and movements", b.param(kBass, 0, kEcho) == 127 && b.movement(kBass, 0, kEcho, 4) == 64 && b.sound(kPad, 1) == 32);
+        t.check("global effects", b.master(kMasterFilter) == -64 && b.master(kMasterCrush) == 64 && b.master(kMasterVerbSize) == 64);
     }
 
     // Each voice its own sound: one recorded into VOIX 2 is heard there only.
@@ -1410,7 +1437,7 @@ int main() {
         for (int p : {int(kMasterFilter), int(kMasterCrush), int(kMasterStutter), int(kMasterDub), int(kMasterComp),
                       int(kMasterLimit), int(kMasterLow), int(kMasterHigh), int(kMasterVowel), int(kMasterRadio),
                       int(kMasterVinyl), int(kMasterRing), int(kMasterTranspose), int(kMasterArp), int(kMasterLength)})
-            for (int v : {kMasterMin[p], kMasterMax[p], 1, 4, 7}) {   // each global effect, all the way, and changing
+            for (int v : {kMasterMin[p], kMasterMax[p], 4, 16, 28}) {   // each global effect, all the way, and changing
                 g.set_master(kMasterCrush, 0);
                 g.set_master(kMasterStutter, 0);
                 g.set_master(p, v);
@@ -1493,10 +1520,10 @@ int main() {
                 return std::sqrt(sum / double(to - from));
             };
             const double plain = level(0, 0, 0, 36000, 48000) / level(0, 0, 0, 12000, 24000);
-            const double squeezed = level(32, 0, 0, 36000, 48000) / level(32, 0, 0, 12000, 24000);
+            const double squeezed = level(127, 0, 0, 36000, 48000) / level(127, 0, 0, 12000, 24000);
             t.check("COMPRESSEUR: loud and soft closer", squeezed < 0.6 * plain);
-            t.below("SATURATION: never louder (soft part)", level(0, 32, 0, 12000, 24000), 1.05 * level(0, 0, 0, 12000, 24000));
-            t.below("SATURATION: never louder (loud part)", level(0, 32, 0, 36000, 48000), 1.05 * level(0, 0, 0, 36000, 48000));
+            t.below("SATURATION: never louder (soft part)", level(0, 127, 0, 12000, 24000), 1.05 * level(0, 0, 0, 12000, 24000));
+            t.below("SATURATION: never louder (loud part)", level(0, 127, 0, 36000, 48000), 1.05 * level(0, 0, 0, 36000, 48000));
             t.near("off: as it was", level(0, 0, 0, 12000, 24000), 0.05 / std::sqrt(2.0), 0.002);
             auto edge = [](int limit, double amp = 0.5) {   // the sine's roughness: harmonics added
                 static float l[48000], r[48000];
@@ -1507,9 +1534,9 @@ int main() {
                 for (int i = 24000; i < 47998; i++) d += std::fabs(l[i + 2] - 2.0 * l[i + 1] + l[i]), a += std::fabs(l[i + 1]);
                 return d / a;
             };
-            t.above("SATURATION pushed: grain (harmonics)", edge(32), 1.5 * edge(0));
+            t.above("SATURATION pushed: grain (harmonics)", edge(127), 1.5 * edge(0));
             t.near("SATURATION at 0: clean", edge(0), 0.0025, 0.0003);
-            t.above("SATURATION half way: heard on a soft sound too", edge(16, 0.1), 1.5 * edge(0, 0.1));
+            t.above("SATURATION half way: heard on a soft sound too", edge(64, 0.1), 1.5 * edge(0, 0.1));
         }
         std::printf("  everything at once: 4 s of audio in %.3f s on this PC\n", seconds);
     }
@@ -1539,7 +1566,7 @@ int main() {
         static Song up;
         t.check("a version 17 song: its ON / OFF kept, the drum mix as made",
                 upgrade(v17, up) && up.version == kSongVersionV24 && h.load_from(up, nullptr) && h.has_mute_movements(kBass) &&
-                h.param(kDrums, kKick, kDrumGain) == 26 && h.param(kDrums, kKick, kDrumPan) == 0);
+                h.param(kDrums, kKick, kDrumGain) == kDrumGainStart && h.param(kDrums, kKick, kDrumPan) == 0);
         {                                             // version 18: the same shape, its settings to 0-32
             static SongV18 v18;
             static Song made;
@@ -1569,9 +1596,9 @@ int main() {
             static Song now;
             Groove h18;
             t.check("a version 18 song: every setting now 0-32",
-                    upgrade(v18, now) && h18.load_from(now, nullptr) && h18.volume() == 26 && h18.sound(kBass, 1) == 16 &&
+                    upgrade(v18, now) && h18.load_from(now, nullptr) && h18.volume() == kVolumeStart && h18.sound(kBass, 1) == scale26(16) &&
                     h18.param(kDrums, kKick, kLength) == 16 && h18.param(kBass, 0, kLength) == 7 &&
-                    h18.master(kMasterFilter) == -16 && h18.track_volume(kPad) == 32 && h18.track_pan(kBass) == -16 &&
+                    h18.master(kMasterFilter) == -64 && h18.track_volume(kPad) == kTrackVolumeMax && h18.track_pan(kBass) == -64 &&
                     h18.master(kMasterComp) == 0 && h18.master(kMasterLow) == 0);
         }
         t.check("the bass's DUREE: a whole bar at 32, and back", bass_quarters(32) == 64 && bass_length_of(64) == 32 &&
@@ -1682,7 +1709,7 @@ int main() {
                 g.init();
                 for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
                 for (int r = 0; r < kRows; r++) g.set_param(kBass, r, kEcho, 0), g.set_param(kBass, r, kReverb, 0);
-                g.set_sound(kBass, 2, i == 0 ? 0 : 32);
+                g.set_sound(kBass, 2, i == 0 ? 0 : 127);
                 g.hit(kBass, 5, 110);
                 const Buffer b = channel(run(g, 0.1), 0);
                 for (size_t k = 1; k < b.size(); k++) edge[i] += (b[k] - b[k - 1]) * (b[k] - b[k - 1]);

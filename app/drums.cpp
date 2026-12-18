@@ -108,10 +108,16 @@ float DrumVoice::noise() {
     return float(int32_t(seed_)) * (1.0f / 2147483648.0f);
 }
 
-void DrumVoice::trigger(float velocity, float ratio, float length, float filter, float envelope) {
+void DrumVoice::trigger(float velocity, float ratio, float length, float filter, float envelope, float timbre, float color,
+                        float variation, float drive) {
     playing_kit_ = kit_;
     const Recipe &r = kRecipes[kit_][sound_];
     velocity_ = velocity;
+    timbre_ = clamp(timbre, 0.0f, 1.0f);
+    color_ = clamp(color, -1.0f, 1.0f);
+    drive_ = clamp(drive, 0.0f, 1.0f);
+    dark_ = 0.0f;
+    if (variation > 0.0f) ratio *= 1.0f + 0.06f * variation * noise();   // each hit a little off: pitch (up to about a semitone)...
     ratio_ = ratio;
     length_ = length;
     // The low-pass: open at 1; down to about 150 Hz at 0. Two one-poles, 12 dB an octave.
@@ -134,7 +140,7 @@ void DrumVoice::trigger(float velocity, float ratio, float length, float filter,
         amp_ = noise_amp_ = 0.0f;
         return;
     }
-    phase_ = phase2_ = 0.0f;
+    phase_ = phase2_ = variation > 0.0f ? 0.5f * variation * (noise() + 1.0f) * 0.5f : 0.0f;   // ...and where the wave starts
     pitch_ = r.sweep_hz * ratio;
     amp_ = r.tone_level * velocity;
     noise_amp_ = r.noise_level * velocity;
@@ -182,7 +188,10 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
     const float shorter = 1.0f / ratio_, longer = length_ * shorter;
     const float sweep_keep = decay(r.sweep_s * shorter), tone_keep = decay(r.tone_s * longer);
     const float noise_keep = decay(r.noise_s * longer);
-    const float hp = r.noise_hp;
+    // The noise's color: brighter, a high-pass (or a higher one); darker, a low-pass over it.
+    const float hp = color_ > 0.0f ? (r.noise_hp > 0.0f ? r.noise_hp * (1.0f - 0.5f * color_) : 0.85f * color_) : r.noise_hp;
+    const float dark_g = color_ < 0.0f ? 0.04f + 0.9f * (1.0f + color_) : 1.0f;   // 1: open
+    const float mix = r.square ? 1.0f : timbre_, drive = drive_, gain = 1.0f + 4.0f * drive_, back = 1.0f / (1.0f + 1.5f * drive_);
     const float base_hz = r.base_hz * ratio_;
     const float band_hz = clamp(r.band_hz * ratio_, 0.0f, 12000.0f);
     const float band_f = band_hz > 0.0f ? 2.0f * sin_turns(0.5f * band_hz / kRate) : 0.0f;
@@ -197,9 +206,10 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
     const uint32_t clap_until = clap_gap * (kClapBursts - 1), burst_until = burst_gap * uint32_t(r.bursts > 1 ? r.bursts - 1 : 0);
     uint32_t clap_at = clap_gap > 0 ? clap_gap - 1 - age_ % clap_gap : ~0u;
     uint32_t burst_at = burst_gap > 0 ? burst_gap - 1 - age_ % burst_gap : ~0u;
-    const bool square = r.square, second = r.level2 > 0.0f, driven = playing_kit_ == 1, low = lp_g_ > 0.0f;
+    const bool second = r.level2 > 0.0f, driven = playing_kit_ == 1, low = lp_g_ > 0.0f;
     const float hz2 = r.ratio2 * inv_rate, level2 = r.level2, lp_g = lp_g_;
     float amp = amp_, noise_amp = noise_amp_, pitch = pitch_, phase = phase_, phase2 = phase2_;
+    float dark = dark_;
     float lp1 = lp1_, lp2 = lp2_, hp_y = hp_y_, hp_x = hp_x_, nlp1 = nlp1_, nlp2 = nlp2_, bp_low = bp_low_, bp_band = bp_band_;
     uint32_t age = age_;
     for (uint32_t i = 0; i < frames; i++) {
@@ -208,10 +218,11 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
         // The tone.
         if (amp > 1e-5f) {
             const float hz = base_hz + pitch;
-            float tone = square ? (phase < 0.5f ? 0.6f : -0.6f) : sin_turns(phase);
+            float tone = mix >= 1.0f ? (phase < 0.5f ? 0.6f : -0.6f) : sin_turns(phase);
+            if (mix > 0.0f && mix < 1.0f) tone += ((phase < 0.5f ? 0.6f : -0.6f) - tone) * mix;   // sine towards square
             if (second) {                  // a second partial (the rim's crack, metal's ring), following the first
                 phase2 = wrap(phase2 + hz * hz2);
-                tone += level2 * (square ? (phase2 < 0.5f ? 0.6f : -0.6f) : sin_turns(phase2));
+                tone += level2 * (mix >= 1.0f ? (phase2 < 0.5f ? 0.6f : -0.6f) : sin_turns(phase2));
             }
             phase = wrap(phase + (hz < 0.0f ? -hz : hz) * inv_rate);
             pitch *= sweep_keep;
@@ -238,6 +249,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
                 bp_band += band_f * high;
                 n = bp_band;
             }
+            if (dark_g < 1.0f) { dark += dark_g * (n - dark); n = dark; }   // darker noise
             s += n * noise_amp;
             noise_amp *= noise_keep;
         }
@@ -255,6 +267,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
         }
 
         if (driven) s = soft_clip(s * 1.7f) * 0.8f;   // TECHNO: driven, for punch
+        if (drive > 0.0f) s = soft_clip(s * gain) * back;   // DISTO: its own, level kept
         if (low) {
             lp1 += lp_g * (s - lp1);
             lp2 += lp_g * (lp1 - lp2);
@@ -263,6 +276,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
         out[i] += s;
         age++;
     }
+    dark_ = dark;
     amp_ = amp, noise_amp_ = noise_amp, pitch_ = pitch, phase_ = phase, phase2_ = phase2;
     lp1_ = lp1, lp2_ = lp2, hp_y_ = hp_y, hp_x_ = hp_x, nlp1_ = nlp1, nlp2_ = nlp2, bp_low_ = bp_low, bp_band_ = bp_band;
     age_ = age;

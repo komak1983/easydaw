@@ -715,6 +715,21 @@ public:
     void request_block(int b) { if (enaga::clock::running()) pending_ = uint8_t(b); else select_block(b); }
     bool block_requested() const { return pending_ < kBlocks; }
     bool blocks_used() const { return used_; }
+    // Each drum's own synthesis (not on the steps, like SON): TIMBRE (0-127: the sine towards a square), BRUIT (-64..64: the
+    // noise darker or brighter), VARIATION (0-127: each hit a little different), DISTO (0-127). Kept in their own small file.
+    static constexpr int kDrumSynth = 4;
+    static constexpr int kSynthMin[kDrumSynth] = {0, -64, 0, 0}, kSynthMax[kDrumSynth] = {127, 64, 127, 127};
+    int drum_synth(int row, int k) const { return drum_synth_[row & (kRows - 1)][k]; }
+    void set_drum_synth(int row, int k, int v) {
+        drum_synth_[row & (kRows - 1)][k] = int8_t(v < kSynthMin[k] ? kSynthMin[k] : v > kSynthMax[k] ? kSynthMax[k] : v);
+        synth_serial_ = synth_serial_ + 1;
+    }
+    int8_t *synth_memory() { return synth_buf_; }
+    static constexpr uint32_t synth_bytes() { return kRows * kDrumSynth; }
+    uint32_t synth_serial() const { return synth_serial_; }
+    void synth_flush() { for (int r = 0; r < kRows; r++) for (int k = 0; k < kDrumSynth; k++) synth_buf_[r * kDrumSynth + k] = drum_synth_[r][k]; }
+    void synth_adopt() { for (int r = 0; r < kRows; r++) for (int k = 0; k < kDrumSynth; k++) set_drum_synth(r, k, synth_buf_[r * kDrumSynth + k]); }
+    void reset_synth() { for (int r = 0; r < kRows; r++) for (int k = 0; k < kDrumSynth; k++) drum_synth_[r][k] = 0; synth_serial_ = synth_serial_ + 1; }
     // The drums' extra pages in a file of their own, kept with the song (main context): the bytes to write, or read
     // into then adopt; an empty one when none was kept.
     uint8_t *ext_memory() { return ext_buf_; }
@@ -1077,6 +1092,9 @@ private:
     volatile uint16_t ext_rows_[kRows][kExtPages] = {};
     volatile uint8_t ext_count_[kRows][kExtPages] = {};
     volatile int8_t ext_move_[kRows][kParamCount][kExtSteps] = {};
+    volatile int8_t drum_synth_[kRows][kDrumSynth] = {};
+    int8_t synth_buf_[kRows * kDrumSynth] = {};
+    volatile uint32_t synth_serial_ = 0;
     volatile uint32_t ext_serial_ = 0;                 // changes with any of them
     uint8_t *ext_buf_ = nullptr;                       // the file's bytes: a header, then those
     uint32_t ext_copy(uint8_t *buffer, bool out);      // as pattern_copy: the three arrays, to or from a buffer

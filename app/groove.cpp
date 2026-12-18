@@ -1239,7 +1239,9 @@ void Groove::start(int track, int row, float velocity, int step) {
                 if (drum_sound_[r] == kHatOpen) drums_[r].choke();
         drums_[row].trigger(velocity, enaga::dsp::semitones(float(pitch(kDrums, row, step))),
                             float(value(kDrums, row, kLength, step)) * 0.0625f,
-                            float(value(kDrums, row, kFilter, step)) * 0.01f, amount(kDrums, row, kFx2, step));   // ENVELOPPE
+                            float(value(kDrums, row, kFilter, step)) * 0.01f, amount(kDrums, row, kFx2, step),   // ENVELOPPE
+                            float(drum_synth_[row][0]) * (1.0f / 127.0f), float(drum_synth_[row][1]) * (1.0f / 64.0f),
+                            float(drum_synth_[row][2]) * (1.0f / 127.0f), float(drum_synth_[row][3]) * (1.0f / 127.0f));
     } else if (is_voice(track)) {
         start_voice(track, row, velocity, step);
     } else if (kind(track) == kPad || kind(track) == kPiano) {

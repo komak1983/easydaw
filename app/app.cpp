@@ -842,6 +842,7 @@ public:
     bool macros_here() const { return mode_ == kPlaying || mode_ == kOverview || mode_ == kChoosePad; }
     // A STEP held (on the base screen): its own four, FORCE DUREE ROULE FORME (voices: FORCE DUREE DEBUT FIN), as a group.
     static constexpr int kStepBank = 4;
+    static constexpr int kEchoTime = 25;          // a track's group B: the echo's time (the song's, as on GLOBAL)
     int shown_bank() const { return step_held_ >= 0 && mode_ == kPlaying ? kStepBank : bank_; }
     bool bank_shown() const { return macros_here() && shown_bank() >= 0; }
     int macro_target(int k) const { return song_owner() ? kSongDirect[k] : k == 0 ? 1 : 16 + k; }   // track: A ECHO, VALUE the volume (FORCE: a STEP held)
@@ -856,15 +857,15 @@ public:
         // what moves or repeats), C NOTE (HAUTEUR, DUREE, rhythm, FORCE), D SALE (DISTO, ECRASE, what dirties).
         // 0-7 effects (HAUTEUR ECHO DUREE FILTRE FORCE REVERB fx1 fx2), 8-11 SON, 12-15 COMPRESSE DISTO ECRASE RADIO.
         static const int8_t kGroups[kTrackCount][4][4] = {
-            {{3, 15, 7, 12}, {1, 5, 8, 9}, {0, 2, 4, 24}, {13, 14, 6, 10}},      // drums: ENVELOPPE / REVERB, its TAILLE TON / PENTE of the rolls (each drum's own) / CRUNCH ABIME
-            {{3, 15, 8, 12}, {1, 5, 7, 11}, {0, 2, 4, 9}, {13, 14, 6, 10}},      // bass: TON / WAH BALAYE / GLISSE / GRAS CLAQUE
-            {{3, 15, 8, 9}, {1, 5, 6, 11}, {0, 2, 4, 12}, {13, 14, 7, 10}},      // SPLIT: ATTAQUE RELACHE / BEGAIE HASARD / COMPRESSE / ROBOT VOIX
-            {{3, 15, 8, 9}, {1, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // pad: ATTAQUE RELACHE / VAGUE VITESSE / ARPEGE SENS
-            {{3, 15, 8, 9}, {1, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // piano: BRILLANT RELACHE / TREMOLO VITESSE / ARPEGE SENS
-            {{3, 15, 8, 9}, {1, 5, 6, 10}, {0, 2, 4, 12}, {13, 14, 7, 11}},      // KEY: ATTAQUE RELACHE / GRAIN TAILLE / COMPRESSE / NUAGE HAUTEUR
-            {{3, 15, 8, 9}, {1, 5, 7, 11}, {0, 2, 4, 12}, {13, 14, 6, 10}}};     // LOOPER: ATTAQUE RELACHE / BEGAIE RALENTI / COMPRESSE / ROBOT ENVELOPPE
+            {{3, 15, 7, 12}, {25, 5, 8, 9}, {0, 2, 4, 24}, {13, 14, 6, 10}},      // drums: ENVELOPPE / REVERB, its TAILLE TON / PENTE of the rolls (each drum's own) / CRUNCH ABIME
+            {{3, 15, 8, 12}, {25, 5, 7, 11}, {0, 2, 4, 9}, {13, 14, 6, 10}},      // bass: TON / WAH BALAYE / GLISSE / GRAS CLAQUE
+            {{3, 15, 8, 9}, {25, 5, 6, 11}, {0, 2, 4, 12}, {13, 14, 7, 10}},      // SPLIT: ATTAQUE RELACHE / BEGAIE HASARD / COMPRESSE / ROBOT VOIX
+            {{3, 15, 8, 9}, {25, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // pad: ATTAQUE RELACHE / VAGUE VITESSE / ARPEGE SENS
+            {{3, 15, 8, 9}, {25, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // piano: BRILLANT RELACHE / TREMOLO VITESSE / ARPEGE SENS
+            {{3, 15, 8, 9}, {25, 5, 6, 10}, {0, 2, 4, 12}, {13, 14, 7, 11}},      // KEY: ATTAQUE RELACHE / GRAIN TAILLE / COMPRESSE / NUAGE HAUTEUR
+            {{3, 15, 8, 9}, {25, 5, 7, 11}, {0, 2, 4, 12}, {13, 14, 6, 10}}};     // LOOPER: ATTAQUE RELACHE / BEGAIE RALENTI / COMPRESSE / ROBOT ENVELOPPE
         const int t = kGroups[groove_.kind(track_)][bank][k];
-        return t >= 12 && !has_tones() ? -1 : t;
+        return t >= 12 && t < 20 && !has_tones() ? -1 : t;
     }
     static constexpr const char *kStepNames[5] = {"ROULE", "DUREE ROUL", "DEBUT", "FIN", "PENTE"};
     static constexpr int kStepParams[5] = {kRoll, kShape, kStart, kEnd, kReverse};
@@ -874,12 +875,14 @@ public:
         if (t < 8) return effect_name(track_, t % 4, t >= 4);
         if (t < 12) return sound_name(track_, t - 8);
         if (t < 16) return has_tones() ? kToneNames[t - 12] : "-";
+        if (t == kEchoTime) return "TPS ECHO";
         if (t >= 20) return kStepNames[t - 20];
         return kMixNames[t - 16];
     }
     bool target_signed(int t) const {
         if (song_owner()) return song_signed(t);
         if (t < 8) return effect_param(t % 4, t >= 4) == kPitch;
+        if (t == kEchoTime) return false;
         if (t >= 20) return t == 24 || (is_voice(track_) && t >= 22);
         return t > 16;
     }
@@ -889,6 +892,7 @@ public:
         if (t < 8) return value_now(selected_[track_], effect_param(t % 4, t >= 4));
         if (t < 12) return groove_.sound(track_, t - 8);
         if (t < 16) return groove_.tone_now(track_, t - 12);
+        if (t == kEchoTime) return song_value(kSongEcho);
         if (t >= 20) { const int v = value_now(selected_[track_], kStepParams[t - 20]); return t == 20 && v < 0 ? 0 : v; }
         return groove_.mix_now(track_, t - 16);
     }
@@ -903,6 +907,8 @@ public:
             show_value(sound_name(track_, t - 8), groove_.sound(track_, t - 8), false);
         } else if (t < 16) {
             if (has_tones()) tone_turn(t - 12, delta);
+        } else if (t == kEchoTime) {
+            song_turn(kSongEcho, delta);
         } else if (t >= 20) {
             turn(kStepParams[t - 20], delta, kStepNames[t - 20], t == 24 || (is_voice(track_) && t >= 22));
         } else {
@@ -922,6 +928,8 @@ public:
             if (!has_tones()) return;
             groove_.clear_tone_movements(track_, t - 12);
             if (reset) groove_.set_tone(track_, t - 12, 0);
+        } else if (t == kEchoTime) {
+            song_clear(kSongEcho, reset);
         } else if (t >= 20) {
             if (reset) reset_param(kStepParams[t - 20]); else clear_moves(kStepParams[t - 20]);
         } else {
@@ -950,6 +958,7 @@ public:
         }
         if (t < 8) { const int p = effect_param(t % 4, t >= 4); *lo = kParamMin[p], *hi = kParamMax[p]; }
         else if (t < 16) *hi = kSoundMax;
+        else if (t == kEchoTime) *lo = 1, *hi = 12;
         else if (t == 24) *lo = -kSlopeMax, *hi = kSlopeMax;
         else if (t >= 20) *lo = is_voice(track_) && t >= 22 ? -kFineMax : 0, *hi = kFineMax;
         else *lo = kMixMin[t - 16], *hi = kMixMax[t - 16];
@@ -2306,7 +2315,6 @@ public:
                 return;
             }
             if (mode_ != kOverview && track_ == kDrums && one_drum() && step_held_ < 0 && encoder > 0) { mix_turn(encoder, delta); return; }   // that drum's own mix
-            if (func_) { effect_turn(encoder, delta); return; }
             target_turn(macro_target(encoder), delta);
             return;
         }
@@ -2326,7 +2334,7 @@ public:
         }
     }
 
-    // A track's effects (F8, page EFFETS; FUNC + A-D on the base screen): A HAUTEUR, B ECHO, C DUREE, D FILTRE;
+    // A track's effects (F8, page EFFETS): A HAUTEUR, B ECHO, C DUREE, D FILTRE;
     // on F8 with FUNC, A FORCE, B REVERB (the voices' FLOU), C and D the track's own two.
     const char *effect_name(int track, int k, bool second) const {
         if (second) {

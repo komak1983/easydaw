@@ -148,8 +148,8 @@ chaque piste, les groupes sont rangés **par thème, toujours au même endroit**
 | Groupe | Batterie | Basse | Piano, nappe | SPLIT | KEY | LOOPER |
 |---|---|---|---|---|---|---|
 | **A COULEUR** | FILTRE RADIO ENVELOPPE COMPRESSE | FILTRE RADIO TON COMPRESSE | FILTRE RADIO ATTAQUE (piano : BRILLANT) RELACHE | FILTRE RADIO ATTAQUE RELACHE | FILTRE RADIO ATTAQUE RELACHE | FILTRE RADIO ATTAQUE RELACHE |
-| **B ESPACE** | ECHO REVERB, REV TAILLE REV TON | ECHO REVERB WAH BALAYE | ECHO REVERB VAGUE (piano : TREMOLO) VITESSE | ECHO FLOU BEGAIE HASARD | ECHO FLOU GRAIN TAILLE | ECHO FLOU BEGAIE |
-| **C NOTE** | HAUTEUR DUREE FORCE | HAUTEUR DUREE FORCE GLISSE | HAUTEUR DUREE ARPEGE SENS | HAUTEUR DUREE FORCE COMPRESSE | HAUTEUR DUREE FORCE COMPRESSE | HAUTEUR DUREE FORCE COMPRESSE |
+| **B ESPACE** | ECHO REVERB, REV TAILLE REV TON | ECHO REVERB WAH BALAYE | ECHO REVERB VAGUE (piano : TREMOLO) VITESSE | ECHO FLOU BEGAIE HASARD | ECHO FLOU GRAIN TAILLE | ECHO FLOU BEGAIE **RALENTI** (le bégaiement démarre très vite, presque un ROBOT, et ralentit jusqu'à la fin de la note) |
+| **C NOTE** | HAUTEUR DUREE FORCE **VITESSE** (des roulements : 64 = comme avant, plus haut = coups serrés, plus bas = étirés) | HAUTEUR DUREE FORCE GLISSE | HAUTEUR DUREE ARPEGE SENS | HAUTEUR DUREE FORCE COMPRESSE | HAUTEUR DUREE FORCE COMPRESSE | HAUTEUR DUREE FORCE COMPRESSE |
 | **D SALE** | DISTO ECRASE CRUNCH ABIME | DISTO ECRASE GRAS CLAQUE | DISTO ECRASE COMPRESSE FORCE | DISTO ECRASE ROBOT VOIX | DISTO ECRASE NUAGE HAUTEUR | DISTO ECRASE ROBOT VOIX |
 
 Chaque effet est suivi du réglage qui le règle (VITESSE pour VAGUE ou TREMOLO, SENS pour ARPEGE) : à l'écran, les 4 sont rangés comme les boutons (A en haut à gauche, B en haut à droite, C en bas à gauche, D en bas à droite) et **deux réglages qui vont ensemble sont entourés d'un même cadre**. Un réglage gris attend son effet (il ne fait rien tant que l'effet est à 0).
@@ -180,7 +180,7 @@ doux, toujours là, enlève l'infra-grave sous 60 Hz (le GRAVE ne fait plus satu
 | **A COULEUR** | FILTRE, **DUREE** (toutes les notes : 16 comme écrites, 0 très courtes, 32 deux fois plus longues), **HAUTEUR** (tout le morceau monte ou descend, en demi-tons), **ARPEGE** (toutes les notes de piano et de nappe jouées en arpège, une note seule devient un petit accord) |
 | **B ESPACE** | DUB, puis TPS ECHO (le temps de cet écho, 1 à 12 : ils vont ensemble, un cadre les relie), **REV TAILLE** et **REV TON** (la durée et la couleur de la reverb du morceau, qui sert à toutes les pistes sauf la batterie) |
 | **C NOTE** | les réglages de base du morceau : TEMPO, SWING, GAMME (son nom), NOTE (DO, RE…) |
-| **D SALE** | TRITURE, BEGAIE, **ROBOT** (voix de robot) |
+| **D SALE** | TRITURE, BEGAIE, **ROBOT** (voix de robot), **TON ROBOT** (la hauteur du robot, à part de son dosage : -64 à 64, 0 comme avant) |
 
 ### Jouer une note puis toucher un pas
 

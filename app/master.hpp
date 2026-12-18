@@ -38,7 +38,7 @@ private:
 // crackles), ROBOT (a ring modulator, 30 to 600 Hz). None makes the mix louder.
 class Color {
 public:
-    void process(float *left, float *right, uint32_t frames, int vowel, int radio, int vinyl, int ring);
+    void process(float *left, float *right, uint32_t frames, int vowel, int radio, int vinyl, int ring, int ring_tone = 0);
 
 private:
     float f1_[2][2] = {}, f2_[2][2] = {};               // VOYELLE: each side's two filters (low, band)

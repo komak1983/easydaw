@@ -60,7 +60,7 @@ void Limiter::process(float *left, float *right, uint32_t frames) {
     hold_ = hold, gain_ = gain, hold_left_ = hold_left, at_ = (at + frames) & mask;
 }
 
-void Color::process(float *left, float *right, uint32_t frames, int vowel, int radio, int vinyl, int ring) {
+void Color::process(float *left, float *right, uint32_t frames, int vowel, int radio, int vinyl, int ring, int ring_tone) {
     using namespace enaga::dsp;
     float *side[2] = {left, right};
     if (vowel > 0) {
@@ -125,7 +125,7 @@ void Color::process(float *left, float *right, uint32_t frames, int vowel, int r
     }
     if (ring > 0) {                                     // ROBOT: the mix times a sine, 30 to 600 Hz
         const float a = float(ring) * (1.0f / 127.0f);
-        const float w = 6.2831853f * 30.0f * exp2(4.3f * a) / kRate, c = 1.0f - 0.5f * w * w, sn = w;
+        const float w = 6.2831853f * 30.0f * exp2(4.3f * a + float(ring_tone) * (1.5f / 64.0f)) / kRate, c = 1.0f - 0.5f * w * w, sn = w;
         const float wet = 0.4f + 0.6f * a, dry = 1.0f - wet;
         float re = re_, im = im_;
         for (uint32_t n = 0; n < frames; n++) {

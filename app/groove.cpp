@@ -865,7 +865,10 @@ void Groove::start_roll(int track, int row, int step, float *velocity) {
     first = first < 0.05f ? 0.05f : first;
     *velocity = first;
     l.track = track;
-    l.every = int32_t(step_frames(track, row) / float(hits));
+    // VITESSE (SON 4 of the drums, 64: as the step shares them): up, the hits closer; down, further apart.
+    const float speed = track == kDrums ? enaga::dsp::exp2(float(64 - sound_[kDrums][3]) * (1.5f / 64.0f)) : 1.0f;
+    l.every = int32_t(step_frames(track, row) / float(hits) * speed);
+    if (l.every < 48) l.every = 48;
     l.frames = l.every;
     l.left = hits - 1;
     l.step = step;
@@ -1194,12 +1197,15 @@ void Groove::fine_span(int track, int row, int step, uint32_t length, float *fro
 // LOOPER: a sound's settings as they are now (the knobs, its step's movements): read when it starts and again each
 // block while it goes round, so turning a knob is heard at once. Each sound its own DEBUT, FIN, VOLUME, HAUTEUR and
 // ENVERS; BEGAIE (FUNC + D) halves what goes round up to five times.
-void Groove::loop_settings(int row, int step, uint32_t length, LoopSettings *l) const {
+void Groove::loop_settings(int row, int step, uint32_t length, LoopSettings *l, float progress) const {
     const int t = kVoice3;
     fine_span(t, row, step, length, &l->from, &l->to);
-    const int cut = int(float(tenth(t, row, kFx2, step)) + 1.5f) / 2;                     // BEGAIE
-    if (cut > 0) {
-        float span = (l->to - l->from) / float(1 << cut);
+    // BEGAIE: the loop's start over and over (a half down to a 32nd). RALENTI: up to 5 halvings more at first (almost a
+    // ring), gone as the note goes (progress 0 to 1: its length, or 2 s held).
+    const int cut = int(float(tenth(t, row, kFx2, step)) + 1.5f) / 2;
+    const float more = float(sound_[t][3]) * (5.0f / float(kSoundMax)) * (progress < 1.0f ? 1.0f - progress : 0.0f);
+    if (cut > 0 || more > 0.0f) {
+        float span = (l->to - l->from) / enaga::dsp::exp2(float(cut) + more);
         if (span < 480.0f) span = 480.0f;
         l->to = l->from + span < float(length - 1) ? l->from + span : float(length - 1);
     }
@@ -1222,7 +1228,9 @@ void Groove::update_loops() {
         const uint32_t length = loop_length_[row];
         if (length < 2) continue;
         LoopSettings l;
-        loop_settings(row, loop_step_[v], length, &l);
+        const int step = loop_step_[v];
+        const float span = step < 0 ? 96000.0f : float(note_steps(value(kVoice3, row, kLength, step))) * step_frames(kVoice3, 0);
+        loop_settings(row, step, length, &l, float(voice.age()) / (span > 1.0f ? span : 1.0f));
         voice.set_level(l.level * loop_velocity_[v]);
         voice.retune(l.from, l.to, l.ratio, l.filter, l.robot, l.reverse, l.soft, l.seam);
     }
@@ -1770,7 +1778,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
     }
     click_from_ = 0;
     color_.process(left, right, frames, master_value(kMasterVowel), master_value(kMasterRadio), master_value(kMasterVinyl),
-                   master_value(kMasterRing));
+                   master_value(kMasterRing), master_value(kMasterRingTone));
     mastering_.process(left, right, frames, master_value(kMasterLow), master_value(kMasterHigh),
                        master_value(kMasterComp), master_value(kMasterLimit));
     limiter_.process(left, right, frames);   // last: never clips

@@ -185,13 +185,15 @@ enum Master : int { kMasterFilter, kMasterCrush, kMasterStutter, kMasterDub, kMa
                     // Version 24: VOYELLE (a talking filter, A E I O U), HAUTEUR (every note, -12 to 12 semitones),
                     // RADIO (the mix through a small speaker), VINYLE (crackles and hiss), ROBOT (a ring modulator).
                     kMasterVowel, kMasterTranspose, kMasterRadio, kMasterVinyl, kMasterRing, kMasterVerbSize, kMasterVerbTone,
+                    // Version 26+: TON ROBOT, the ring modulator's pitch apart from its amount (-64 to 64 around 0: as it was).
+                    kMasterRingTone,
                     kMasterAll };
 constexpr int kMoreMasters = 16;          // room kept in the song for the settings after kMasterCount
 constexpr int kMasterLengthStart = 16;
 constexpr int kOldMasters = 4;            // version 11: no scale or key
 constexpr int kMastersV18 = 6;            // versions 12 to 18: no mastering
-constexpr int kMasterMin[kMasterAll] = {-64, 0, 0, 0, 0, 0, 0, 0, -12, -12, 0, 0, 0, -12, 0, 0, 0, 0, 0};   // (before version 19: -10 to 10, 0 to 10)
-constexpr int kMasterMax[kMasterAll] = {64, 127, 127, 127, 6, 11, 127, 127, 12, 12, 127, 32, 127, 12, 127, 127, 127, 127, 127};   // (0-32, FILTRE +-16 before version 26; DUREE still 32)
+constexpr int kMasterMin[kMasterAll] = {-64, 0, 0, 0, 0, 0, 0, 0, -12, -12, 0, 0, 0, -12, 0, 0, 0, 0, 0, -64};   // (before version 19: -10 to 10, 0 to 10)
+constexpr int kMasterMax[kMasterAll] = {64, 127, 127, 127, 6, 11, 127, 127, 12, 12, 127, 32, 127, 12, 127, 127, 127, 127, 127, 64};   // (0-32, FILTRE +-16 before version 26; DUREE still 32)
 // The master settings that went 0-32 (FILTRE +-16) before version 26, and now go further.
 constexpr bool master_scaled(int p) { return p != kMasterScale && p != kMasterKey && p != kMasterLow && p != kMasterHigh && p != kMasterLength && p != kMasterTranspose; }
 // A song setting as a new song has it (the song's reverb: its TAILLE and TON half way).
@@ -967,7 +969,7 @@ private:
         float from, to, ratio, filter, robot, soft, seam, level;
         bool reverse;
     };
-    void loop_settings(int row, int step, uint32_t length, LoopSettings *l) const;
+    void loop_settings(int row, int step, uint32_t length, LoopSettings *l, float progress = 0.0f) const;
     void fine_span(int track, int row, int step, uint32_t length, float *from, float *to) const;
     void update_loops();
     void track_gains(int t, float *left, float *right) const;   // smoothed (gain_l_, gain_r_)
@@ -1129,7 +1131,7 @@ private:
     Blur blur_fx_;                                    // FLOU, the voices'
     float blur_l_[ENAGA_BLOCK_FRAMES] = {}, blur_r_[ENAGA_BLOCK_FRAMES] = {};
     volatile int8_t sound_[kTrackCount][kSoundSettings] = {};   // set in the constructor
-    volatile int8_t master_[kMasterAll] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, kMasterLengthStart, 0, 0, 0, 0, 0, 16, 16};
+    volatile int8_t master_[kMasterAll] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, kMasterLengthStart, 0, 0, 0, 0, 0, 16, 16, 0};
     volatile int8_t master_movement_[kMasterAll][kMaxSteps] = {};
     volatile int master_head_ = -1;
     volatile uint8_t volume_ = kVolumeStart, echo_time_ = kEchoTimeStart;

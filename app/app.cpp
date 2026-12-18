@@ -429,13 +429,13 @@ public:
     }
     const char *sound_name(int track, int k) const {
         static const char *const kSound[kTrackCount][4] = {
-            {"REV TAILLE", "REV TON", "ABIME", "-"},    // drums: their own reverb's (whole kit); ABIME: CRUNCH's
+            {"REV TAILLE", "REV TON", "ABIME", "VITESSE"},    // drums: their own reverb's (whole kit); ABIME: CRUNCH's; VITESSE: the rolls'
             {"TON", "GLISSE", "CLAQUE", "BALAYE"},       // bass
             {"ATTAQUE", "RELACHE", "VOIX", "HASARD"},     // voice 1: SPLIT
             {"ATTAQUE", "RELACHE", "VITESSE", "SENS"},    // pad
             {"BRILLANT", "RELACHE", "VITESSE", "SENS"},   // piano
             {"ATTAQUE", "RELACHE", "TAILLE", "HAUTEUR"},  // voice 2: KEY
-            {"ATTAQUE", "RELACHE", "VOIX", "-"}};         // voice 3: LOOPER
+            {"ATTAQUE", "RELACHE", "VOIX", "RALENTI"}};    // voice 3: LOOPER; RALENTI: BEGAIE fast at first, slowing
         return kSound[groove_.kind(track)][k];
     }
     int setting_value(int k) const {
@@ -799,11 +799,11 @@ public:
     static constexpr int8_t kSongGroups[4][4] = {{kMasterFilter, kMasterLength, kMasterTranspose, kMasterArp},   // COULEUR
                                                  {kMasterDub, kSongEcho, kMasterVerbSize, kMasterVerbTone},    // ESPACE: DUB, its time; the reverb
                                                  {kSongTempo, kSongSwing, kMasterScale, kMasterKey},           // NOTE: the song's base
-                                                 {kMasterCrush, kMasterStutter, kMasterRing, -1}};             // SALE
+                                                 {kMasterCrush, kMasterStutter, kMasterRing, kMasterRingTone}};  // SALE: TON ROBOT apart
     static constexpr const char *kSongNames[kMasterAll + 3] = {
         "FILTRE", "TRITURE", "BEGAIE", "DUB", "GAMME", "NOTE", "COMPRESS", "SATURATION", "GRAVE", "AIGU", "ARPEGE",
-        "DUREE", "VOYELLE", "HAUTEUR", "RADIO", "VINYLE", "ROBOT", "REV TAILLE", "REV TON", "TEMPO", "SWING", "TPS ECHO"};
-    static bool song_signed(int t) { return t == kMasterFilter || t == kMasterLow || t == kMasterHigh || t == kMasterTranspose; }
+        "DUREE", "VOYELLE", "HAUTEUR", "RADIO", "VINYLE", "ROBOT", "REV TAILLE", "REV TON", "TON ROBOT", "TEMPO", "SWING", "TPS ECHO"};
+    static bool song_signed(int t) { return t == kMasterFilter || t == kMasterLow || t == kMasterHigh || t == kMasterTranspose || t == kMasterRingTone; }
     int song_value(int t) const {
         return t < kMasterAll ? master_now(t) : t == kSongTempo ? tempo_ : t == kSongSwing ? groove_.swing() : groove_.echo_time();
     }
@@ -846,13 +846,13 @@ public:
         // what moves or repeats), C NOTE (HAUTEUR, DUREE, rhythm, FORCE), D SALE (DISTO, ECRASE, what dirties).
         // 0-7 effects (HAUTEUR ECHO DUREE FILTRE FORCE REVERB fx1 fx2), 8-11 SON, 12-15 COMPRESSE DISTO ECRASE RADIO.
         static const int8_t kGroups[kTrackCount][4][4] = {
-            {{3, 15, 7, 12}, {1, 5, 8, 9}, {0, 2, 4, -1}, {13, 14, 6, 10}},      // drums: ENVELOPPE / REVERB, its TAILLE TON / CRUNCH ABIME
+            {{3, 15, 7, 12}, {1, 5, 8, 9}, {0, 2, 4, 11}, {13, 14, 6, 10}},      // drums: ENVELOPPE / REVERB, its TAILLE TON / VITESSE of the rolls / CRUNCH ABIME
             {{3, 15, 8, 12}, {1, 5, 7, 11}, {0, 2, 4, 9}, {13, 14, 6, 10}},      // bass: TON / WAH BALAYE / GLISSE / GRAS CLAQUE
             {{3, 15, 8, 9}, {1, 5, 6, 11}, {0, 2, 4, 12}, {13, 14, 7, 10}},      // SPLIT: ATTAQUE RELACHE / BEGAIE HASARD / COMPRESSE / ROBOT VOIX
             {{3, 15, 8, 9}, {1, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // pad: ATTAQUE RELACHE / VAGUE VITESSE / ARPEGE SENS
             {{3, 15, 8, 9}, {1, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // piano: BRILLANT RELACHE / TREMOLO VITESSE / ARPEGE SENS
             {{3, 15, 8, 9}, {1, 5, 6, 10}, {0, 2, 4, 12}, {13, 14, 7, 11}},      // KEY: ATTAQUE RELACHE / GRAIN TAILLE / COMPRESSE / NUAGE HAUTEUR
-            {{3, 15, 8, 9}, {1, 5, 7, -1}, {0, 2, 4, 12}, {13, 14, 6, 10}}};     // LOOPER: ATTAQUE RELACHE / BEGAIE / COMPRESSE / ROBOT VOIX
+            {{3, 15, 8, 9}, {1, 5, 7, 11}, {0, 2, 4, 12}, {13, 14, 6, 10}}};     // LOOPER: ATTAQUE RELACHE / BEGAIE RALENTI / COMPRESSE / ROBOT VOIX
         const int t = kGroups[groove_.kind(track_)][bank][k];
         return t >= 12 && !has_tones() ? -1 : t;
     }

@@ -1290,6 +1290,23 @@ int main() {
         t.check("no ROULE: one hit", h.fired(kDrums, kKick) == 1);
     }
 
+    // VITESSE of the rolls (SON 4 of the drums): up, the 8 hits come close together; down, they spread past the step.
+    {
+        int fast = 0, slow = 0;
+        for (int pass = 0; pass < 2; pass++) {
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_step(kDrums, kKick, 0, true);
+            g.set_param(kDrums, kKick, kRoll, 127);
+            g.set_sound(kDrums, 3, pass ? 0 : 127);
+            run_clock(120.0f, 0);
+            (void)run(g, 0.1);
+            (pass ? slow : fast) = g.fired(kDrums, kKick);
+        }
+        t.check("VITESSE: fast rolls finish sooner than slow ones", fast == 8 && slow < 8);
+    }
+
     // A track paused: its notes stay quiet, the playhead goes on; resumed, it plays again.
     {
         Groove g;

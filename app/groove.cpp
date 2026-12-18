@@ -998,15 +998,20 @@ void Groove::start_roll(int track, int row, int step, float *velocity) {
     const int span = value(track, row, kShape, step);
     const float steps = 1.0f + float(span < 0 ? 0 : span) * (15.0f / float(kFineMax));
     l.track = track;
-    // VITESSE (SON 4 of the drums, 64: as the step shares them): up, the hits closer; down, further apart.
-    const float speed = track == kDrums ? enaga::dsp::exp2(float(64 - sound_[kDrums][3]) * (1.5f / 64.0f)) : 1.0f;
-    l.every = int32_t(step_frames(track, row) * steps / float(hits) * speed);
+    // PENTE (SON 4 of the drums, 64: flat): down, each hit of every roll softer than the one before; up, louder.
+    // A swell ends on the note's own force.
+    const float factor = track == kDrums ? enaga::dsp::exp2(float(sound_[kDrums][3] - 64) * (0.6f / 64.0f)) : 1.0f;
+    float first = *velocity;
+    for (int h = 1; h < hits && factor > 1.0f; h++) first /= factor;
+    first = first < 0.05f ? 0.05f : first;
+    *velocity = first;
+    l.every = int32_t(step_frames(track, row) * steps / float(hits));
     if (l.every < 48) l.every = 48;
     l.frames = l.every;
     l.left = hits - 1;
     l.step = step;
-    l.factor = 1.0f;
-    l.velocity = *velocity;
+    l.factor = factor;
+    l.velocity = first * factor;
 }
 
 void Groove::start_arp(int track, const bool *rows, int step, float velocity) {

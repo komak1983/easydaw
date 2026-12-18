@@ -435,7 +435,7 @@ public:
     }
     const char *sound_name(int track, int k) const {
         static const char *const kSound[kTrackCount][4] = {
-            {"REV TAILLE", "REV TON", "ABIME", "VITESSE"},    // drums: their own reverb's (whole kit); ABIME: CRUNCH's; VITESSE: the rolls'
+            {"REV TAILLE", "REV TON", "ABIME", "PENTE"},    // drums: their own reverb's (whole kit); ABIME: CRUNCH's; PENTE: the rolls' slope of force
             {"TON", "GLISSE", "CLAQUE", "BALAYE"},       // bass
             {"ATTAQUE", "RELACHE", "VOIX", "HASARD"},     // voice 1: SPLIT
             {"ATTAQUE", "RELACHE", "VITESSE", "SENS"},    // pad
@@ -852,7 +852,7 @@ public:
         // what moves or repeats), C NOTE (HAUTEUR, DUREE, rhythm, FORCE), D SALE (DISTO, ECRASE, what dirties).
         // 0-7 effects (HAUTEUR ECHO DUREE FILTRE FORCE REVERB fx1 fx2), 8-11 SON, 12-15 COMPRESSE DISTO ECRASE RADIO.
         static const int8_t kGroups[kTrackCount][4][4] = {
-            {{3, 15, 7, 12}, {1, 5, 8, 9}, {0, 2, 4, 11}, {13, 14, 6, 10}},      // drums: ENVELOPPE / REVERB, its TAILLE TON / VITESSE of the rolls / CRUNCH ABIME
+            {{3, 15, 7, 12}, {1, 5, 8, 9}, {0, 2, 4, 11}, {13, 14, 6, 10}},      // drums: ENVELOPPE / REVERB, its TAILLE TON / PENTE of the rolls / CRUNCH ABIME
             {{3, 15, 8, 12}, {1, 5, 7, 11}, {0, 2, 4, 9}, {13, 14, 6, 10}},      // bass: TON / WAH BALAYE / GLISSE / GRAS CLAQUE
             {{3, 15, 8, 9}, {1, 5, 6, 11}, {0, 2, 4, 12}, {13, 14, 7, 10}},      // SPLIT: ATTAQUE RELACHE / BEGAIE HASARD / COMPRESSE / ROBOT VOIX
             {{3, 15, 8, 9}, {1, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // pad: ATTAQUE RELACHE / VAGUE VITESSE / ARPEGE SENS

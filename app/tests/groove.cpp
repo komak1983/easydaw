@@ -1344,21 +1344,25 @@ int main() {
         t.check("blocks: the last one on can't go off", h.blocks_enabled() == 1 && !h.toggle_block(0));
     }
 
-    // VITESSE of the rolls (SON 4 of the drums): up, the 8 hits come close together; down, they spread past the step.
+    // PENTE of the rolls (SON 4 of the drums): down, each hit softer; 64, all alike. The hits' loudness: kick energy.
     {
-        int fast = 0, slow = 0;
-        for (int pass = 0; pass < 2; pass++) {
+        double energy[3] = {};
+        const int slopes[3] = {0, 64, 127};
+        for (int pass = 0; pass < 3; pass++) {
             Groove g;
             g.init();
             for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
             g.set_step(kDrums, kKick, 0, true);
             g.set_param(kDrums, kKick, kRoll, 127);
-            g.set_sound(kDrums, 3, pass ? 0 : 127);
+            g.set_sound(kDrums, 3, slopes[pass]);
             run_clock(120.0f, 0);
-            (void)run(g, 0.1);
-            (pass ? slow : fast) = g.fired(kDrums, kKick);
+            const Buffer out = channel(run(g, 0.13), 0);
+            const size_t half = out.size() / 2;
+            double a = 0, b = 0;
+            for (size_t i = 0; i < out.size(); i++) (i < half ? a : b) += double(out[i]) * double(out[i]);
+            energy[pass] = b / (a > 1e-12 ? a : 1e-12);   // the later half against the first
         }
-        t.check("VITESSE: fast rolls finish sooner than slow ones", fast == 8 && slow < 8);
+        t.check("PENTE: down, the roll dies away; up, it swells", energy[0] < energy[1] && energy[1] < energy[2]);
     }
 
     // A track paused: its notes stay quiet, the playhead goes on; resumed, it plays again.

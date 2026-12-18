@@ -65,7 +65,7 @@ td:first-child{font-weight:600;white-space:nowrap}
   <table class="stack"><thead><tr><th>Écran</th><th>A</th><th>B</th><th>C</th><th>D</th><th>FUNC + A-D (caché)</th></tr></thead><tbody id="knobs"></tbody></table>
   <p class="note">Presque tous les réglages vont de 0 (coupé) à 127 (de -64 à 64 pour pan, filtre, hauteur des voix) et s'enregistrent par pas avec REC. Tourner vite fait de grands pas. Appuyer sur un bouton le remet comme au début ; sur une voix, appuyer sur C fait ENVERS.</p>
   <h2>Ce qui reste à deux touches</h2>
-  <p class="note">VALUE appuyé : copie la mesure affichée, puis colle sur une autre (même pleine). Tenir une touche puis tourner un bouton règle ce qu'on tient : un pad TRK (cette piste), un pad de batterie sur l'écran de base (ce son), un STEP (ce pas). F7 tenu + TRK : on / off (tenu : solo). Pad tenu + CLR : efface ce son ; CLR tenu + pad du LOOPER : vide la boucle. Raccourcis FUNC qui n'ont pas encore d'équivalent à un doigt : annuler (FUNC + CLR), refaire (FUNC + OK), étirer une ligne (FUNC + ◀ ▶ ; batterie jusqu'à 64 pas, OCTAVE ◀ ▶ = pas 17-64), copier un morceau (FUNC + OK sur MORCEAUX). Le swing est aussi sur GLOBAL, groupe C.</p>
+  <p class="note">VALUE appuyé : copie la mesure affichée, puis colle sur une autre (même pleine). Tenir une touche puis tourner un bouton règle ce qu'on tient : un pad TRK (A-D = la piste, ils y restent), un pad de batterie sur l'écran de base (ce son), un STEP (ce pas). F7 tenu + TRK : on / off (tenu : solo). Pad tenu + CLR : efface ce son ; CLR tenu + pad du LOOPER : vide la boucle. Raccourcis FUNC qui n'ont pas encore d'équivalent à un doigt : annuler (FUNC + CLR), refaire (FUNC + OK), étirer une ligne (FUNC + ◀ ▶ ; batterie jusqu'à 64 pas, OCTAVE ◀ ▶ = pas 17-64), copier un morceau (FUNC + OK sur MORCEAUX). Le swing est aussi sur GLOBAL, groupe C.</p>
 </main>
 
 <script>
@@ -88,7 +88,7 @@ const rows = [
   ["VALUE", [["volume de la piste","d"]], [["appui : libre","f"]], [["swing","d"]]],
   ["STEP 1 à 16", [["poser / ôter une note (aussi dans le crayon) ; morceaux : choisir","d"]], [["tenu : « cette note » A FORCE B DUREE C ROULE D DUREE ROUL (voix : DEBUT FIN) ; + bouton : réglage de ce pas seul ; + CLR : l'effacer","d"]], [["libre","f"]]],
   ["Boutons noirs (octave)", [["octave des pads (les notes posées gardent la leur), ±2","d"]], [], [["libre","f"]]],
-  ["Pads TRK 1 à 7", [["choisir la piste","d"],["dans F7 (GLOBAL) : on / off de la piste (tenu : solo)","d"],["F7 tenu : on / off (s'enregistre en REC)","d"]], [["tenu + bouton : réglage de cette piste ; tenu puis lâché : ses réglages","d"],["F7 tenu : solo","d"]], [["ouvrir ses réglages","d"]]],
+  ["Pads TRK 1 à 7", [["choisir la piste","d"],["dans F7 (GLOBAL) : on / off de la piste (tenu : solo)","d"],["F7 tenu : on / off (s'enregistre en REC)","d"]], [["tenu : les boutons A-D en mode PISTE (sans crayon), ils y restent ; un pad du bas touché : mode SYNTHESE","d"],["F7 tenu : solo","d"]], [["libre","f"]]],
   ["8 pads du bas", [["jouer (sensibles à la force)","d"],["batterie : tenu + A-D (base) : force, pan, grave, aigu de ce son seul","d"],["crayon batterie : choisit ce son (son nom en haut) ; TRK 1 : toute la batterie","d"],["voix (SPLIT, KEY, LOOPER), dans le crayon : son dessiné (trait au début, partie jouée allumée) + A VOLUME B DEBUT C FIN (fins, en secondes) D HAUTEUR (appuyés : A envers, B C D comme au début) ; tenu + REC = enregistrer ; LOOPER, REC allumé : pad vide = enregistrer","d"]], [], []],
   ["MORCEAUX + REC", [["exporter le morceau en WAV sur la carte","d"]], [], []],
 ];
@@ -138,7 +138,7 @@ for (let i = 0; i < 15; i++) {
   const up = i % 2 === 1, x = (up ? 46 : 28) + 35.6*(i>>1), yy = up ? 299 : 339;
   s += key(x, yy, 26, 25, "d", up ? "TRK " + ((i>>1)+1) : "♪", "", 4);
 }
-s += lab(155, y(318), "TRK : la piste · tenu : ses réglages", 4.6, "#c9d3df");
+s += lab(155, y(318), "TRK : la piste · tenu : A-D = la piste", 4.6, "#c9d3df");
 document.getElementById("panel").innerHTML = s;
 }
 </script>

@@ -54,8 +54,8 @@ TRK ne fait que choisir la piste (tenu : ses réglages).
 - **un pad de batterie tenu** + A B C D sur l'écran de base : le VOLUME, le PAN, le GRAVE et l'AIGU **de ce son
   seul** (en bas : VOL SEUL…), enregistrables par pas comme le reste ; appuyer sur le bouton les remet comme au début.
   Sur le crayon (EFFETS), le pad tenu règle de même les effets de ce son seul ;
-- **un pad TRK tenu** + un bouton : le réglage de cette piste, sans quitter celle où on est (au lâcher, on revient
-  sur sa piste). Tenu puis lâché sans tourner : ses réglages (crayon) ;
+- **un pad TRK tenu** : les boutons A-D passent en mode **PISTE** (les groupes de la piste), sans ouvrir le crayon, et y restent au lâcher ;
+  (le crayon, c'est F8 seulement)
 - **un pas tenu** (STEP) + un bouton : le réglage de ce pas seul.
 Sur basse, piano, nappe et voix, une note tenue ne se règle pas encore seule (le moteur a un seul jeu de réglages
 par piste) : le pas tenu sert à ça.
@@ -64,7 +64,7 @@ par piste) : le pas tenu sert à ça.
 
 **La touche du menu ouvert est allumée** (F3, maison, F7, F8 ; FUNC aussi quand on le tient).
 
-**F8 (le crayon)**, ou **un pad TRK tenu**, ouvre **les réglages de la piste**, en deux pages (les boutons sous
+**F8 (le crayon)** ouvre **les réglages de la piste**, en deux pages (les boutons sous
 l'écran) : **EFFETS** (les 8 effets) et **SON** (les 4 réglages de son, boutons **A B C D**, appuyer : comme au
 début ; en bas, ses instruments : **les flèches en choisissent un**, et on l'entend tout de suite ; les 8 pads du bas
 jouent toujours les notes, et les **STEP posent les notes** comme sur l'écran de base). Pour SPLIT et KEY : **OK** enregistre, et le son est dessiné (SPLIT : où il est coupé ;
@@ -158,7 +158,7 @@ chaque piste, les groupes sont rangés **par thème, toujours au même endroit**
   - **piano** : A BRILLANT DURETE DETUNE TON ; B RELACHE ATTAQUE DECLIN VITESSE ; D SENS INHARMONIE BRUIT OCTAVE ;
   - **nappe, cordes, orgue, chœur, vents** : A BRILLANT DETUNE SOUFFLE RESONANCE ; B ATTAQUE RELACHE VITESSE VIBRATO ; D SENS HARMONIQUES PARTIELS OCTAVE.
 
-  À la batterie, un son tenu a aussi les siens : **A** FILTRE TIMBRE (le sinus vers le carré) ENVELOPPE BRUIT (bruit plus sombre ou plus clair), **B** ECHO REVERB VARIATION (chaque coup un peu différent), **D** DISTO. **Tous ces réglages s'enregistrent pas à pas** (comme VOLUME et PAN : STEP tenu + bouton, ou REC en lecture ; CLR efface leurs automations), et un petit repère **auto** s'affiche à côté d'un réglage qui a des pas enregistrés. Sur une basse, un piano ou une nappe, **deux menus** : toucher la **piste** (TRK) affiche **PISTE** (les groupes A-D de la piste) ; toucher une **note** (un pad du bas, même en lecture) affiche **SYNTHESE** (les groupes du son de l'instrument). Le titre en haut dit lequel on voit, et ils **restent affichés au relâchement** : retoucher la piste ramène à PISTE, retoucher une note à SYNTHESE. A-D poussés changent de groupe, une autre touche (les flèches, par exemple) ferme le menu. Le pad joue toujours en direct, la séquence n'est jamais coupée. Même chose sur le **crayon (F8, INSTRU)** : toucher un bouton ouvre ces groupes, sans note. À l'arrêt, la note choisie rejoue un instant à chaque réglage. Aucun n'est plus fort qu'avant à 0 : chaque réglage à 0 laisse le son comme il était. **Tenir une piste** puis appuyer sur A-D n'ouvre plus le crayon au relâchement, et dans le crayon, rappuyer sur la piste revient d'où l'on vient. Chaque effet est suivi du réglage qui le règle (VITESSE pour VAGUE ou TREMOLO, SENS pour ARPEGE) : à l'écran, les 4 sont rangés comme les boutons (A en haut à gauche, B en haut à droite, C en bas à gauche, D en bas à droite) et **deux réglages qui vont ensemble sont entourés d'un même cadre**. Un réglage gris attend son effet (il ne fait rien tant que l'effet est à 0).
+  À la batterie, un son tenu a aussi les siens : **A** FILTRE TIMBRE (le sinus vers le carré) ENVELOPPE BRUIT (bruit plus sombre ou plus clair), **B** ECHO REVERB VARIATION (chaque coup un peu différent), **D** DISTO. **Tous ces réglages s'enregistrent pas à pas** (comme VOLUME et PAN : STEP tenu + bouton, ou REC en lecture ; CLR efface leurs automations), et un petit repère **auto** s'affiche à côté d'un réglage qui a des pas enregistrés. Sur une basse, un piano ou une nappe, **deux menus** : toucher la **piste** (TRK, ou la tenir) affiche **PISTE** (les groupes A-D de la piste) ; toucher une **note** (un pad du bas, même en lecture) affiche **SYNTHESE** (les groupes du son de l'instrument). Le titre en haut dit lequel on voit, et ils **restent affichés au relâchement** : retoucher la piste ramène à PISTE, retoucher une note à SYNTHESE. A-D poussés changent de groupe, une autre touche (les flèches, par exemple) ferme le menu. Le pad joue toujours en direct, la séquence n'est jamais coupée. Même chose sur le **crayon (F8, INSTRU)** : toucher un bouton ouvre ces groupes, sans note. À l'arrêt, la note choisie rejoue un instant à chaque réglage. Aucun n'est plus fort qu'avant à 0 : chaque réglage à 0 laisse le son comme il était. **Tenir une piste** puis appuyer sur A-D n'ouvre plus le crayon au relâchement, et dans le crayon, rappuyer sur la piste revient d'où l'on vient. Chaque effet est suivi du réglage qui le règle (VITESSE pour VAGUE ou TREMOLO, SENS pour ARPEGE) : à l'écran, les 4 sont rangés comme les boutons (A en haut à gauche, B en haut à droite, C en bas à gauche, D en bas à droite) et **deux réglages qui vont ensemble sont entourés d'un même cadre**. Un réglage gris attend son effet (il ne fait rien tant que l'effet est à 0).
 
 **ARPEGE** joue les notes l'une après l'autre, toujours à la même vitesse (une demi-case) ; plus on le monte, plus il va loin : 1-8 l'accord une fois, puis avec son octave, puis sur deux octaves, puis il monte et redescend, et tout en haut il le fait deux fois.
 
@@ -211,7 +211,7 @@ Il n'y a plus de DOUCEUR à régler : l'anti-clic est toujours là.
 
 ### Le crayon (F8) et le détail des effets
 
-**F8** (ou un pad TRK tenu) montre **le son de la piste**, pareil partout : une liste où ▲ ▼ avancent un par un et ◀ ▶ sautent d'une famille à l'autre.
+**F8** montre **le son de la piste**, pareil partout : une liste où ▲ ▼ avancent un par un et ◀ ▶ sautent d'une famille à l'autre.
 - **Batterie** : TRK 1 (tout le kit) = la liste des kits ; un pad touché = la liste de tous les sons de tous les kits pour ce pad (◀ ▶ : le même son dans le kit d'à côté). On entend chaque son en passant.
 - **Voix (TRK 5-7)** : en ouvrant la page, **TOUS** est choisi : A-D (VOLUME DEBUT FIN HAUTEUR) règlent **les 8 pads ensemble**. Un pad touché (ou ▲ ▼) n'en choisit qu'un ; le TRK de la piste à nouveau = TOUS.
 - **SPLIT** (TRK 5) : tout l'enregistrement, ses 8 coupes en petits traits, le morceau choisi : trait au début et partie allumée. **◀ ▶ déplacent sa coupe**. OK enregistre.

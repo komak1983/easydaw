@@ -1127,7 +1127,7 @@ public:
             for (int i = 0; own[i]; i++) title[i] = own[i], title[i + 1] = 0;
         } else {
             // On an instrument two menus: PISTE (the track's) and SYNTHESE (its sound's), named, to know which one it is.
-            const char *who = song_owner() || melodic_slot(track_) < 0 ? "" : (note_synth() || pencil_synth() || menu_synth()) ? "SYNTHESE " : "PISTE ";
+            const char *who = song_owner() ? "" : track_ == kDrums && one_drum() ? "SON " : (note_synth() || pencil_synth() || menu_synth()) ? "SYNTHESE " : "PISTE ";
             int n = 0;
             for (int i = 0; who[i]; i++) title[n++] = who[i];
             title[n++] = char('A' + bank);
@@ -2098,15 +2098,9 @@ public:
                 trk_back_[i] = track_;
                 if (mixer) {                           // GLOBAL / FX + TRK: let go, mute it or hear it again; held, SOLO
                     fx_muted_ = true;
-                } else if (func_) {
-                    if (mode_ == kTrack && track_ == kTrackOrder[i]) mode_ = kPlaying;   // again: back
-                    else open_track(kTrackOrder[i]);
                 } else if (mode_ == kPlaying) {
                     track_ = kTrackOrder[i];
-                    if (melodic_slot(track_) >= 0) {   // an instrument: TRK touched = the track's menu (again: the track's menu, not the synthesis's)
-                        if (bank_ < 0 || synth_menu_ == track_) bank_ = clr_bank_ = 0;
-                        synth_menu_ = -1;
-                    }
+                    if (melodic_slot(track_) >= 0) track_menu();   // an instrument: TRK touched = the track's menu (again: the track's, not the synthesis's)
                 } else if (mode_ == kSettings) {       // GLOBAL: a track, its own settings
                     open_track(kTrackOrder[i]);
                     trk_long_[i] = true;               // (held: nothing more)
@@ -2159,10 +2153,6 @@ public:
                 if (trk_held_[i] && !trk_long_[i] && trk_fx_[i]) mute_track(i, false);
                 // Held a while and let go, no knob turned: its settings. A knob turned while it was held set that
                 // track (the held key is what the knob sets): back to the track chosen before.
-                if (trk_held_[i] && !trk_fx_[i] && (mode_ == kPlaying || mode_ == kOverview)) {
-                    if (trk_turned_[i]) track_ = trk_back_[i];
-                    else if (!trk_used_[i] && now_ - trk_since_[i] >= kLongMs) open_track(kTrackOrder[i]);
-                }
                 trk_held_[i] = trk_fx_[i] = trk_turned_[i] = false;
             }
         const int row = row_of_pad(pad);
@@ -2194,7 +2184,19 @@ public:
     // kLongMs (update). A TRK pad held as long opens its track's settings. The menu key (help) and the house (the
     // songs) have one use each, done when let go.
     static bool two_ways(int key) { return key == ENAGA_KEY_F2 || key == ENAGA_KEY_F3 || key == ENAGA_KEY_F4 || key == ENAGA_KEY_F8; }
+    // The knobs' mode on the base screen: PISTE (the track's groups) or SYNTHESE (the note's sound), kept until another key; TRK touched
+    // or held = PISTE, a note touched = SYNTHESE.
+    void track_menu() {
+        if (bank_ < 0 || synth_menu_ >= 0) bank_ = clr_bank_ = 0;
+        synth_menu_ = -1;
+    }
     void long_presses() {
+        for (int i = 0; i < kTrackCount; i++)           // a TRK held: the knobs are the track's (no pencil), and stay so when let go
+            if (trk_held_[i] && !trk_fx_[i] && !trk_used_[i] && !trk_long_[i] && mode_ == kPlaying && now_ - trk_since_[i] >= kLongMs) {
+                trk_long_[i] = true;
+                track_ = kTrackOrder[i];
+                track_menu();
+            }
         for (int k : {int(ENAGA_KEY_F2), int(ENAGA_KEY_F8)})
             if (key_held_[k] && !key_long_[k] && now_ - key_since_[k] >= kLongMs) {
                 key_long_[k] = true;

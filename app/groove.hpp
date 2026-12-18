@@ -77,8 +77,8 @@ constexpr int kParamsV12 = 8;              // nor before version 13 ENVERS
 // kStart, kEnd (version 25): fine, -127 to 127 (254 steps). KEY and LOOPER: where in the whole sound (-127 its start,
 // 127 its end); SPLIT: how far the slice's start and end are moved (0 as cut), a 254th of the sound a step.
 constexpr int kFineMax = 127;
-// On the drums, the bass, the pad and the piano the same two settings are a note's ROULE (0 off, up to 8 hits in its step)
-// and FORME (-127 each hit softer, 0 the same, 127 each louder): a STEP held shows them.
+// On the drums, the bass, the pad and the piano the same two settings are a note's ROULE (1 to 8 hits)
+// and its DUREE (0: within the step, 127: over a whole bar): a STEP held shows them.
 constexpr int kRoll = kStart, kShape = kEnd;
 constexpr int kParamMin[kParamCount] = {-24, 1, 0, 0, 0, 0, 0, 0, 0, 0, -16, -12, -12, -kFineMax, -kFineMax};   // velocity 0: silent
 constexpr int kAmountMax = 127;            // FORCE, ECHO, REVERB / FLOU and the effects: 0 (off) to 127 (0-32 before version 26)
@@ -766,7 +766,13 @@ public:
     // (version 22) Each row in each bar of its track: COUNT, the steps it goes round (1 to its STRETCH: 5 is a
     // 5-step loop, again from the bar's start), and STRETCH, the steps a bar holds (16 down to 1: 12, triplets).
     // The steps stay stored at bar * 16 + step. Lengths are a track's now, 16 a bar.
-    static constexpr int kMaxStretch = 32;
+    static constexpr int kMaxStretch = 64;
+    // A bar stretched past 16 steps (up to 64: 4 pages of 16) takes one page for each 16 and plays them all in the
+    // one bar; the next bar goes on with the page after. bar_first: the page the bar number `bar` starts on (the
+    // bars go round); group_first: the page the bar that `page` belongs to starts on; stretch_of_page: that bar's stretch.
+    int bar_first(int track, int row, uint32_t bar, int limit = 0, int *pages = nullptr) const;
+    int group_first(int track, int row, int page) const;
+    int stretch_of_page(int track, int row, int page) const { return stretch(track, row, group_first(track, row, page)); }
     int count(int track, int row, int bar) const { return count_[track][row][bar & (kBars - 1)]; }
     int stretch(int track, int row, int bar) const { return stretch_[track][row][bar & (kBars - 1)]; }
     void set_count(int track, int row, int bar, int n);

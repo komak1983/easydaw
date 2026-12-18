@@ -869,6 +869,19 @@ int main() {
                 std::printf("  hat hits: %d\n", int(fast.fired(kDrums, kHatClosed)));
         }
 
+        {                                             // 64 a bar on a four-page track: all four pages play in ONE bar
+            enaga::clock::stop();
+            Groove big;
+            big.init();
+            for (int tr = 0; tr < kTrackCount; tr++) big.clear_track(tr);
+            big.set_length(kDrums, kHatClosed, 64);
+            big.set_stretch(kDrums, kHatClosed, 0, 64);
+            big.set_step(kDrums, kHatClosed, 48, true);
+            run_clock(120.0f, 0);
+            (void)run(big, 3.9);                          // bars of 2 s: the page-3 step at 1.5 s, then again at 3.5 s
+            t.check("ETIRE 64: four pages in one bar", big.fired(kDrums, kHatClosed) == 2);
+        }
+
         {                                             // 32 a bar on a two-bar track: the second bar's steps carry on
             enaga::clock::stop();
             Groove two;
@@ -1288,6 +1301,27 @@ int main() {
         run_clock(120.0f, 0);
         (void)run(h, 0.4);
         t.check("no ROULE: one hit", h.fired(kDrums, kKick) == 1);
+        // Each drum on its own: the snare rolls, the kick on the same step doesn't; DUREE ROULEMENT spreads the hits.
+        Groove u;
+        u.init();
+        for (int tr = 0; tr < kTrackCount; tr++) u.clear_track(tr);
+        u.set_step(kDrums, kKick, 0, true);
+        u.set_step(kDrums, kSnare, 0, true);
+        u.set_param(kDrums, kSnare, kRoll, 127);
+        run_clock(120.0f, 0);
+        (void)run(u, 0.4);
+        t.check("ROULE: that drum only", u.fired(kDrums, kSnare) == 8 && u.fired(kDrums, kKick) == 1);
+        Groove w;
+        w.init();
+        for (int tr = 0; tr < kTrackCount; tr++) w.clear_track(tr);
+        w.set_step(kDrums, kKick, 0, true);
+        w.set_param(kDrums, kKick, kRoll, 127);
+        w.set_param(kDrums, kKick, kShape, 127);
+        run_clock(120.0f, 0);
+        (void)run(w, 0.4);
+        const int early = w.fired(kDrums, kKick);
+        (void)run(w, 1.4);
+        t.check("DUREE ROULEMENT: 8 hits spread over the bar", early >= 2 && early < 8 && w.fired(kDrums, kKick) == 8);
     }
 
     // Blocks: block 0 has a kick, block 1 a snare; both on, 4 bars each: the song goes kick x4, snare x4, kick again.

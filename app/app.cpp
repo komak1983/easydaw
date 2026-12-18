@@ -862,7 +862,7 @@ public:
         const int t = kGroups[groove_.kind(track_)][bank][k];
         return t >= 12 && !has_tones() ? -1 : t;
     }
-    static constexpr const char *kStepNames[4] = {"ROULE", "FORME", "DEBUT", "FIN"};
+    static constexpr const char *kStepNames[4] = {"ROULE", "DUREE ROUL", "DEBUT", "FIN"};
     static constexpr int kStepParams[4] = {kRoll, kShape, kStart, kEnd};
     const char *target_name(int t) {
         if (t < 0) return "-";
@@ -876,7 +876,7 @@ public:
     bool target_signed(int t) const {
         if (song_owner()) return song_signed(t);
         if (t < 8) return effect_param(t % 4, t >= 4) == kPitch;
-        if (t >= 20) return t != 20;
+        if (t >= 20) return is_voice(track_) && t >= 22;
         return t > 16;
     }
     int target_value(int t) {
@@ -900,7 +900,7 @@ public:
         } else if (t < 16) {
             if (has_tones()) tone_turn(t - 12, delta);
         } else if (t >= 20) {
-            turn(kStepParams[t - 20], delta, kStepNames[t - 20], t != 20);
+            turn(kStepParams[t - 20], delta, kStepNames[t - 20], is_voice(track_) && t >= 22);
         } else {
             mix_turn(t - 16, delta);
         }
@@ -959,7 +959,7 @@ public:
             out[i] = 0;
             return;
         }
-        label(out, "", v, target_signed(t));
+        label(out, "", t == 20 && !is_voice(track_) ? hits_of(v) : v, target_signed(t));
     }
     // The group shown (A-D pushed): four big knobs where the four knobs are, each turned as its setting, its value
     // under it and its name below (on two lines when long). The header says whose: GLOBAL or the track.
@@ -2170,6 +2170,10 @@ public:
                 push_knob(key - ENAGA_KEY_PUSH_A);   // its group of 4 (again: gone)
             return;
         }
+        if (track_ == kDrums && mode_ == kPlaying && (key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT)) {
+            turn_page(key == ENAGA_KEY_OCTAVE_RIGHT ? 1 : -1);   // the drums have no octave: the 16 steps before or after
+            return;
+        }
         if (key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT) {   // the black buttons: the octave
             const int o = groove_.octave(track_) + (key == ENAGA_KEY_OCTAVE_RIGHT ? 1 : -1);
             groove_.set_octave(track_, o);
@@ -2456,7 +2460,7 @@ public:
             const bool chosen = row == chosen_row;
             // The bar's steps as they fall in time (its stretch); past its count, the loop again, grey.
             const int bar = page() < track_bars() ? page() : 0, first = bar * kSteps;
-            const int per_bar = groove_.stretch(track_, row, bar), n = groove_.count(track_, row, bar);
+            const int per_bar = shown_per_bar(row, bar), n = groove_.count(track_, row, bar);
             const int head = playing && groove_.playhead(track_, row) / kSteps == bar ? groove_.playhead(track_, row) - first : -1;
             const bool unplayed = page() >= track_bars();   // a bar not played yet: what would play there, grey
             if (chosen) canvas.rect(0, y - 1, 128, row_h, 3);
@@ -2508,7 +2512,7 @@ public:
         // Under the grid, a tick under each step where the chosen drum, or the bass, has a recorded movement.
         {
             const int bar = page() < track_bars() ? page() : 0, first = bar * kSteps;
-            const int per_bar = groove_.stretch(track_, chosen_row, bar), n = groove_.count(track_, chosen_row, bar);
+            const int per_bar = shown_per_bar(chosen_row, bar), n = groove_.count(track_, chosen_row, bar);
             for (int step = 0; step < n; step++)
                 for (int p = 0; p < kParamCount; p++)
                     if (first + step < groove_.length(track_, chosen_row) &&
@@ -2958,9 +2962,9 @@ private:
             "CLR 1X LIGNE 2X AUTOS", nullptr};
         static const char *const kGroupH[] = {"UN GROUPE A-D", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE", "  LE MOUVEMENT", "CLR 1X: AUTOMATIONS",
             "A-D TENU: A ZERO", "AUTRE A-D: AUTRE", "MEME A-D: FERMER", nullptr};
-        static const char *const kStepH[] = {"CETTE NOTE (STEP)", "A FORCE  B DUREE", "C ROULE  D FORME", "VOIX: C DEBUT D FIN",
+        static const char *const kStepH[] = {"CETTE NOTE (STEP)", "A FORCE  B DUREE", "C ROULE D DUREE ROUL", "VOIX: C DEBUT D FIN",
             "TENU PUIS TOURNE:", "  SEULEMENT CE PAS", "CLR: EFFACE LE REGL.", nullptr};
-        static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "< >: ETIRER LA LIGNE", "  (32 A 1, 12=TRIOLET)",
+        static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "< >: ETIRER LA LIGNE", "  (64 A 1, 12=TRIOLET)",
             "CLR: ANNULER", "OK: REFAIRE", "VALUE: SWING", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", nullptr};
         static const char *const kTrackH[] = {"CRAYON (F8): INSTRU", "HAUT/BAS: UN PAR UN", "< >: FAMILLE", "OK: CHOISIR + ECOUTER",
             "PAD BATT.: SON PAD", "CRAYON TENU: SONS", "CRAYON OU TRK: RETOUR", nullptr};
@@ -3355,8 +3359,10 @@ private:
         for (int r = 0; r < kRows; r++) if (pad_down_[r]) return true;
         return false;
     }
+    bool turns_row(int row, int p) const { return (p == kRoll || p == kShape) && !is_voice(track_) ? row == selected_[track_] : turns_row(row); }
     bool turns_row(int row) const {
         if (all_pads()) return true;
+        if (step_held_ >= 0 && mode_ == kPlaying) return row == selected_[track_];   // a STEP held: that line's note only
         return track_ != kDrums || one_drum() ? row == selected_[track_] : true;
     }
     // A voice's F8 page with no pad chosen (opened, or its TRK again): A-D set all 8 pads; a pad chosen: that one.
@@ -3377,17 +3383,17 @@ private:
     // Whether a setting has movements (on the drums turned: any of them).
     bool moving(int p) const {
         for (int r = 0; r < kRows; r++) {
-            if (!turns_row(r)) continue;
+            if (!turns_row(r, p)) continue;
             for (int st = 0; st < kMaxSteps; st++) if (groove_.movement(track_, r, p, st) != kNoMovement) return true;
         }
         return false;
     }
     void clear_moves(int p) {
-        for (int r = 0; r < kRows; r++) if (turns_row(r)) groove_.clear_movements(track_, r, p);
+        for (int r = 0; r < kRows; r++) if (turns_row(r, p)) groove_.clear_movements(track_, r, p);
     }
     void reset_param(int p) {
         for (int r = 0; r < kRows; r++)
-            if (turns_row(r)) {
+            if (turns_row(r, p)) {
                 groove_.set_param(track_, r, p, kParamStart[groove_.kind(track_)][p]);
                 last_turned_[track_][param_row(track_, r, p)][p] = kParamStart[groove_.kind(track_)][p];
             }
@@ -3398,18 +3404,28 @@ private:
     // movement goes on the step playing, starting from what that step plays now. Otherwise the setting itself
     // changes, and its movements are gone.
     // The lowest a setting goes on this track: ROULE (DEBUT's place off the voices) from 0.
-    int param_floor(int p) const { return p == kRoll && !is_voice(track_) ? 0 : kParamMin[p]; }
+    int param_floor(int p) const { return (p == kRoll || p == kShape) && !is_voice(track_) ? 0 : kParamMin[p]; }
+    // ROULE shows as a number of hits, 1 (none) to 8: 16 steps of the setting each.
+    bool roll_count(int p) const { return p == kRoll && !is_voice(track_); }
+    static int hits_of(int v) { return v < 0 ? 1 : 1 + v * 8 / (kFineMax + 1); }
     void turn(int p, int delta, const char *name, bool sign) {
-        if (kParamMax[p] - kParamMin[p] > 20) delta *= accel(kParamMax[p] - kParamMin[p]);   // wide ranges: faster when turned fast
+        if (roll_count(p)) {          // by one hit
+            const int m = groove_.movement(track_, selected_[track_], p, step_held_ >= 0 ? step_held_ : 0);
+            const int cur = step_held_ >= 0 && m != kNoMovement ? m : groove_.param(track_, selected_[track_], p);
+            int h = hits_of(cur) + (delta > 0 ? 1 : -1);
+            h = h < 1 ? 1 : h > 8 ? 8 : h;
+            delta = (h - 1) * 16 - (cur < 0 ? 0 : cur);
+            if (delta == 0) delta = 0;
+        } else if (kParamMax[p] - kParamMin[p] > 20) delta *= accel(kParamMax[p] - kParamMin[p]);   // wide ranges: faster when turned fast
         const int row = selected_[track_], step = groove_.playhead(track_, row);
         if (step_held_ >= 0) {                   // a STEP held: that step's setting, as a movement on it
             const int m = groove_.movement(track_, row, p, step_held_);
             int v = (m != kNoMovement ? m : groove_.param(track_, row, p)) + delta;
             v = v < param_floor(p) ? param_floor(p) : v > kParamMax[p] ? kParamMax[p] : v;
             for (int r = 0; r < kRows; r++)
-                if (turns_row(r)) groove_.record_movement(track_, r, p, step_held_, v);
+                if (turns_row(r, p)) groove_.record_movement(track_, r, p, step_held_, v);
             step_turned_ = true;
-            show_value(name, v, sign);
+            show_value(name, roll_count(p) ? hits_of(v) : v, sign);
             return;
         }
         const bool all = track_ == kDrums && !one_drum();
@@ -3418,19 +3434,19 @@ private:
             int v = (m != kNoMovement ? m : last_turned_[track_][param_row(track_, row, p)][p]) + delta;
             v = v < param_floor(p) ? param_floor(p) : v > kParamMax[p] ? kParamMax[p] : v;
             for (int r = 0; r < kRows; r++) {
-                if (!turns_row(r)) continue;
+                if (!turns_row(r, p)) continue;
                 groove_.record_movement(track_, r, p, groove_.playhead(track_, r), v);
                 last_turned_[track_][param_row(track_, r, p)][p] = v;
             }
             const Touch &was = touch_[p];
             const bool going_on = was.active && was.track == track_ && was.row == row && was.all == all;
             touch_[p] = {true, track_, row, v, step, kSteps, going_on ? was.first_step : step, all};   // and on the next steps
-            show_value(name, v, sign);
+            show_value(name, roll_count(p) ? hits_of(v) : v, sign);
         } else {                                 // not recording: the setting, and its movements are gone
             int v = groove_.param(track_, row, p) + delta;
             v = v < param_floor(p) ? param_floor(p) : v;
             for (int r = 0; r < kRows; r++) {
-                if (!turns_row(r)) continue;
+                if (!turns_row(r, p)) continue;
                 groove_.set_param(track_, r, p, v);
                 last_turned_[track_][param_row(track_, r, p)][p] = groove_.param(track_, r, p);
             }
@@ -3438,7 +3454,7 @@ private:
                 clear_moves(p);
                 show_text("AUTO EFFACEE");
             } else {
-                show_value(name, groove_.param(track_, row, p), sign);
+                show_value(name, roll_count(p) ? hits_of(groove_.param(track_, row, p)) : groove_.param(track_, row, p), sign);
             }
         }
     }
@@ -3474,6 +3490,14 @@ private:
     // the strip above the grid).
     int page() const {
         return page_[track_] < max_pages() ? page_[track_] : max_pages() - 1;
+    }
+    // The columns the grid draws for a row on a bar (page): its steps in the bar, or 16 of them when the bar is
+    // stretched past 16 (it takes a page for each 16: this page's share).
+    int shown_per_bar(int row, int bar) const {
+        const int g = groove_.group_first(track_, row, bar), s = groove_.stretch(track_, row, g);
+        if (s <= kSteps) return s;
+        const int left = s - (bar - g) * kSteps;
+        return left < kSteps ? left : kSteps;
     }
     int bar_playing() const {
         if (!enaga::clock::running()) return -1;
@@ -3650,9 +3674,12 @@ private:
     void change_steps(int row, int by, bool stretch) {
         if (page() >= track_bars()) { show_text("MESURE PAS JOUEE"); return; }
         const int b = page();
-        if (stretch) {
-            groove_.set_stretch(track_, row, b, groove_.stretch(track_, row, b) + by);
-            show_value("ETIRE", groove_.stretch(track_, row, b), false);
+        if (stretch) {                             // (a bar stretched past 16 takes a page for each 16: set on its first)
+            const int g = groove_.group_first(track_, row, b);
+            groove_.set_stretch(track_, row, g, groove_.stretch(track_, row, g) + by);
+            const int s = groove_.stretch(track_, row, g), needs = g + (s + kSteps - 1) / kSteps;
+            if (track_ == kDrums && needs > track_bars() && needs <= kBars) extend_to(row, needs * kSteps - 1, kEmpty);
+            show_value("ETIRE", s, false);
         } else {
             groove_.set_count(track_, row, b, groove_.count(track_, row, b) + by);
             show_value("PAS", groove_.count(track_, row, b), false);
@@ -3776,7 +3803,7 @@ private:
         if (!held_length(track_)) return;
         const uint32_t ms = played_.ms ? played_.ms : now_ - played_.from;
         const float sixteenth_ms = 15000.0f / float(tempo_);
-        const float steps = float(ms) / sixteenth_ms * float(groove_.stretch(track_, row, step / kSteps)) / float(kSteps);
+        const float steps = float(ms) / sixteenth_ms * float(groove_.stretch_of_page(track_, row, step / kSteps)) / float(kSteps);
         groove_.record_movement(track_, row, kLength, step, length_of(groove_.kind(track_), steps));
     }
 

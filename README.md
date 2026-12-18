@@ -113,7 +113,7 @@ Toutes les touches d'un coup d'œil : en vert ce qui marche déjà, en orange ce
 | Flèches **▲** / **▼** | choisissent le son ou la note sans le jouer |
 | **STEP 1** à **16** | ajoutent ou enlèvent le son (ou la note) choisi sur ce pas |
 | **OK** (écran de base) | sur une mesure pas encore jouée (l'écran dit « MESURE 2 PAS JOUEE, OK: LA JOUER ») : **elle est jouée tout de suite**, en copie de ce qu'on entendait, pour toute la piste (tous les sons de batterie). On y pose des notes avec STEP, et REC enregistre dedans quand la lecture y passe. Sur la dernière mesure (2, 3 ou 4) : OK l'enlève |
-| **STEP tenu** + un bouton | **règle ce pas seulement** (comme un mouvement enregistré, mais posé à la main) : à l'arrêt ou en lecture, avec ou sans note, sur l'écran de base comme sur le crayon : **tenir un STEP ouvre « CETTE NOTE »**, avec ses 4 réglages sur A-D : **A FORCE, B DUREE, C ROULE, D FORME** (batterie, basse, piano, nappe) ou **A FORCE, B DUREE, C DEBUT, D FIN** (les voix). Un petit trait sous le pas le montre. **CLR** pendant qu'on tient le pas efface ses réglages. Taper un pas sans tourner de bouton pose ou ôte la note, comme avant (au lâcher) |
+| **STEP tenu** + un bouton | **règle ce pas seulement** (comme un mouvement enregistré, mais posé à la main) : à l'arrêt ou en lecture, avec ou sans note, sur l'écran de base comme sur le crayon : **tenir un STEP ouvre « CETTE NOTE »**, avec ses 4 réglages sur A-D : **A FORCE, B DUREE, C ROULE (1 à 8), D DUREE ROUL** (batterie, basse, piano, nappe) ou **A FORCE, B DUREE, C DEBUT, D FIN** (les voix). Un petit trait sous le pas le montre. **CLR** pendant qu'on tient le pas efface ses réglages. Taper un pas sans tourner de bouton pose ou ôte la note, comme avant (au lâcher) |
 | **PLAY** / **STOP** | lancent et arrêtent la musique. Pendant la lecture, PLAY reste allumé et clignote sur chaque temps, en jaune vif sur le premier de la mesure |
 | **FUNC + CLR** / **FUNC + OK** | **annuler** / **refaire** (les 12 derniers changements ; un passage d'enregistrement compte pour un) |
 | **REC tenu** | enregistre un son au micro (batterie : sur un pad ; SPLIT, KEY : la voix de la piste) |
@@ -136,7 +136,7 @@ Toutes les touches d'un coup d'œil : en vert ce qui marche déjà, en orange ce
 
 Sur l'écran de base, les boutons **A B C D** règlent la piste en direct : **A ECHO**, **B PAN,
 C GRAVE, D AIGU**. Le **volume** de toute la piste, c'est le gros bouton **VALUE**. Un pad de batterie tenu : A
-l'ECHO de ce son, B-D son pan et son grave / aigu à lui. **STEP tenu + bouton** règle ce pas seul (A : la FORCE de sa note). **ROULE** répète la note dans son pas (2 à 8 coups), **FORME** dit si chaque coup est plus doux (-) ou plus fort (+) que le précédent : un roulement qui meurt ou qui monte.
+l'ECHO de ce son, B-D son pan et son grave / aigu à lui. **STEP tenu + bouton** règle ce pas seul (A : la FORCE de sa note). **ROULE** répète la note (1 à 8 coups) et **DUREE ROUL** dit sur quelle durée : dans le pas (0) jusqu'à une mesure entière (127). Chaque instrument de batterie a son propre roulement, réglable en direct (STEP tenu : C ROULE, D DUREE ROUL).
 
 **Appuyer sur A, B, C ou D ouvre un groupe de 4 réglages**, qui reste affiché jusqu'à ce qu'on touche une autre
 touche (rappuyer sur le même bouton le ferme ; REC, PLAY, STOP, CLR et les STEP marchent avec le groupe ouvert). L'écran
@@ -257,7 +257,7 @@ repart d'un réglage simple.
 | Touche | Ce qu'elle fait |
 |---|---|
 | **◀ / ▶** | la ligne choisie (un son de batterie, une note) fait **1 à 16 pas** dans la mesure affichée : un TSS de 5 pas contre un BOUM de 16, le rythme se décale. Chaque ligne et chaque mesure a le sien. CLR tenu remet tout à 16 |
-| **FUNC + ◀ / ▶** | **étire** la ligne : ses pas s'étalent sur la mesure, de 16 à 1 pas par mesure (12 = ternaire, triolets). L'écran dit « ETIRE 12 » |
+| **FUNC + ◀ / ▶** | **étire** la ligne : ses pas s'étalent sur la mesure, de 16 à 1 pas par mesure (12 = ternaire, triolets), **ou jusqu'à 64** : au-delà de 16, la mesure prend une page par tranche de 16 pas (la batterie ajoute les pages vides), et les joue **toutes dans la même mesure** ; les touches **OCTAVE** (inutiles à la batterie) et les touches sous l'écran passent d'une page à l'autre. L'écran dit « ETIRE 12 » |
 | **les 2 boutons sous l'écran** | changent de **mesure** (une page chacune, jusqu'à 4), **même pendant la lecture** : l'écran reste sur la mesure choisie, un point clignotant montre celle qui joue. Une mesure compte dès qu'elle a une note : poser une note sur une page vide allonge la piste jusque-là (à la batterie, la nouvelle mesure est vide ; sur les autres pistes les notes déjà là se répètent dans les nouvelles mesures, et la copie d'une mesure se fait avec VALUE appuyé) ; vider la dernière mesure la raccourcit |
 | **les 2 boutons noirs à côté des TRK** | changent l'**octave des pads** (deux octaves plus grave ou plus aiguë) : les notes qu'on joue et qu'on pose ensuite. Les notes déjà posées gardent leur hauteur (l'octave reste sur leur pas, comme un mouvement de HAUTEUR), donc on peut mélanger graves et aiguës dans une même piste |
 | **OK** (écran de base) | sur une mesure pas encore jouée : **une mesure vide** en plus (VALUE appuyé y colle la mesure copiée). Sur la dernière mesure : l'enlève |

@@ -925,15 +925,44 @@ void Groove::set_stretch(int track, int row, int bar, int n) {
     if (count(track, row, bar) > n) count_[track][row][bar & (kBars - 1)] = uint8_t(n);
 }
 
+// How many pages the bar starting on `page` takes (limit: the pages there are).
+static int bar_pages_of(int stretch, int page, int limit) {
+    const int n = stretch > kSteps ? (stretch + kSteps - 1) / kSteps : 1;
+    return page + n > limit ? limit - page : n;
+}
+
+int Groove::bar_first(int track, int row, uint32_t bar, int limit, int *pages) const {
+    if (limit < 1) limit = bars(track);
+    int count = 0;
+    for (int p = 0; p < limit; count++) p += bar_pages_of(stretch_[track][row][p], p, limit);
+    uint32_t at = bar % uint32_t(count);
+    int p = 0;
+    for (; at > 0; at--) p += bar_pages_of(stretch_[track][row][p], p, limit);
+    if (pages) *pages = bar_pages_of(stretch_[track][row][p], p, limit);
+    return p;
+}
+
+int Groove::group_first(int track, int row, int page) const {
+    const int limit = page + 1 > bars(track) ? page + 1 : bars(track);
+    for (int p = 0; p < limit;) {
+        const int n = bar_pages_of(stretch_[track][row][p], p, limit);
+        if (page < p + n) return p;
+        p += n;
+    }
+    return page;
+}
+
 int Groove::step_at(int track, int row, double tick) const {
     const double bar_ticks = double(enaga::clock::sixteenth_ticks) * kSteps;
     if (tick < 0.0) tick = 0.0;
     const uint32_t whole = uint32_t(tick / bar_ticks);
-    const int b = int(whole % uint32_t(bars(track)));
-    const int s = stretch(track, row, b), n = count(track, row, b);
+    int pages = 1;
+    const int b = bar_first(track, row, whole, 0, &pages);
+    const int s = stretch(track, row, b);
     int j = int((tick - double(whole) * bar_ticks) * double(s) / bar_ticks + 0.5);
-    if (j >= s) return ((b + 1) % bars(track)) * kSteps;   // rounded up into the next bar: its first step
-    return b * kSteps + j % n;
+    if (j >= s) return bar_first(track, row, whole + 1) * kSteps;   // rounded up into the next bar: its first step
+    const int page = b + (j / kSteps) % pages, n = count(track, row, page);
+    return page * kSteps + (j % kSteps) % n;
 }
 
 void Groove::set_length(int track, int steps) {
@@ -961,24 +990,23 @@ float Groove::step_frames(int track, int row) const {
 void Groove::start_roll(int track, int row, int step, float *velocity) {
     Later &l = rolls_[track * kRows + row];
     l.frames = -1;
-    const int roll = value(track, row, kRoll, step);   // ROULE: 2 to 8 hits in the step
+    const int roll = value(track, row, kRoll, step);   // ROULE: 1 (none) to 8 hits
     if (roll <= 0 || is_voice(track)) return;
-    const int hits = 2 + roll * 7 / (kFineMax + 1);
-    const float factor = enaga::dsp::exp2(float(value(track, row, kShape, step)) * (0.6f / float(kFineMax)));   // FORME
-    float first = *velocity;
-    for (int h = 1; h < hits && factor > 1.0f; h++) first /= factor;          // a swell ends at the note's own force
-    first = first < 0.05f ? 0.05f : first;
-    *velocity = first;
+    const int hits = 1 + roll * 8 / (kFineMax + 1);
+    if (hits < 2) return;
+    // DUREE ROULEMENT: 0 = within the step; up, the roll lasts longer, to a whole bar (16 steps).
+    const int span = value(track, row, kShape, step);
+    const float steps = 1.0f + float(span < 0 ? 0 : span) * (15.0f / float(kFineMax));
     l.track = track;
     // VITESSE (SON 4 of the drums, 64: as the step shares them): up, the hits closer; down, further apart.
     const float speed = track == kDrums ? enaga::dsp::exp2(float(64 - sound_[kDrums][3]) * (1.5f / 64.0f)) : 1.0f;
-    l.every = int32_t(step_frames(track, row) / float(hits) * speed);
+    l.every = int32_t(step_frames(track, row) * steps / float(hits) * speed);
     if (l.every < 48) l.every = 48;
     l.frames = l.every;
     l.left = hits - 1;
     l.step = step;
-    l.factor = factor;
-    l.velocity = first * factor;
+    l.factor = 1.0f;
+    l.velocity = *velocity;
 }
 
 void Groove::start_arp(int track, const bool *rows, int step, float velocity) {
@@ -1767,7 +1795,8 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             for (int r = 0; r < kRows; r++) {
                 // The bar of the track this is, its stretch there: in 16ths the swung clock, else where tick *
                 // stretch crosses a step.
-                int b = int(bars_here % uint32_t(track_bars));
+                int pg = 1;
+                int b = bar_first(t, r, bars_here, track_bars, &pg);      // the page this bar starts on (stretched, it takes more)
                 const int s = stretch_[t][r][b];
                 int j;
                 uint64_t free;                             // the row's own count of steps since PLAY
@@ -1775,7 +1804,6 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
                     if (!sixteenth) continue;
                     j = int(due.count % kSteps);
                     free = due.count >= count_off ? due.count - count_off : 0;
-                    b = int((free / kSteps) % uint32_t(track_bars));
                 } else {
                     if ((in_bar * uint32_t(s)) % uint32_t(kBarTicks) >= uint32_t(s)) continue;
                     j = int(in_bar * uint32_t(s) / uint32_t(kBarTicks));
@@ -1784,7 +1812,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
                 // Fewer steps than the bar holds: the row goes round on its own (12: back to its first every 12
                 // steps), so it slides against the others from bar to bar (simon's polymetry).
                 if (s > kSteps) {                          // 17 to 32 a bar: the next bar's steps carry on (two pages, one bar)
-                    const int page = (b + j / kSteps) % track_bars, in = j % kSteps;
+                    const int page = b + (j / kSteps) % pg, in = j % kSteps;   // (more steps than pages: the pages go round)
                     const int m = count_[t][r][page] ? count_[t][r][page] : 1;
                     at_step[r] = page * kSteps + in % m;
                     at_j[r] = j;

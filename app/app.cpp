@@ -671,6 +671,7 @@ public:
         if (mode_ != kTrack) track_back_mode_ = mode_ == kOverview ? kOverview : kPlaying;   // where the same TRK again goes back to
         leave_sampling();
         drum_one_ = -1;                               // the drums: the whole kit first
+        bank_ = -1;                                   // (the pencil starts on its list)
         track_ = track;
         mode_ = kTrack;
         track_page_ = track_pages() == 3 ? 2 : 3;     // INSTRU (a voice: its groups' map)
@@ -1125,8 +1126,14 @@ public:
             const char *own = "CETTE NOTE";
             for (int i = 0; own[i]; i++) title[i] = own[i], title[i + 1] = 0;
         } else {
-            title[0] = char('A' + bank);
-            for (int i = 0; kThemes[bank][i]; i++) title[2 + i] = kThemes[bank][i], title[3 + i] = 0;
+            // On an instrument two menus: PISTE (the track's) and SYNTHESE (its sound's), named, to know which one it is.
+            const char *who = song_owner() || melodic_slot(track_) < 0 ? "" : (note_synth() || pencil_synth() || menu_synth()) ? "SYNTHESE " : "PISTE ";
+            int n = 0;
+            for (int i = 0; who[i]; i++) title[n++] = who[i];
+            title[n++] = char('A' + bank);
+            title[n++] = ' ';
+            for (int i = 0; kThemes[bank][i]; i++) title[n++] = kThemes[bank][i];
+            title[n] = 0;
         }
         canvas.rect(0, 18, 128, 10, 4);
         canvas.text(64 - 3 * text_length(title), 20, title, 15);
@@ -2096,6 +2103,10 @@ public:
                     else open_track(kTrackOrder[i]);
                 } else if (mode_ == kPlaying) {
                     track_ = kTrackOrder[i];
+                    if (melodic_slot(track_) >= 0) {   // an instrument: TRK touched = the track's menu (again: the track's menu, not the synthesis's)
+                        if (bank_ < 0 || synth_menu_ == track_) bank_ = clr_bank_ = 0;
+                        synth_menu_ = -1;
+                    }
                 } else if (mode_ == kSettings) {       // GLOBAL: a track, its own settings
                     open_track(kTrackOrder[i]);
                     trk_long_[i] = true;               // (held: nothing more)

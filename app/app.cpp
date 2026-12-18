@@ -78,7 +78,7 @@ const char *const kFxNames[kTrackCount][2] = {
     {"GRAIN", "NUAGE"}, {"ROBOT", "BEGAIE"}};
 // The sound's settings (FUNC + TRK) that only shape one of those effects: 1 kFx1's, 2 kFx2's, 0 heard always.
 constexpr int kSoundNeeds[kTrackCount][4] = {{0, 0, 1, 0}, {0, 0, 0, 0}, {0, 0, 2, 0}, {0, 0, 1, 2}, {0, 0, 1, 2},
-                                              {0, 0, 1, 2}, {0, 0, 1, 0}};
+                                              {0, 0, 1, 2}, {0, 0, 0, 0}};
 // A track's name on the screen: its instrument's, for those that have several.
 const char *track_title(const Groove &g, int track) {
     const int i = g.instrument(track);
@@ -435,7 +435,7 @@ public:
             {"ATTAQUE", "RELACHE", "VITESSE", "SENS"},    // pad
             {"BRILLANT", "RELACHE", "VITESSE", "SENS"},   // piano
             {"ATTAQUE", "RELACHE", "TAILLE", "HAUTEUR"},  // voice 2: KEY
-            {"ATTAQUE", "RELACHE", "VOIX", "RALENTI"}};    // voice 3: LOOPER; RALENTI: BEGAIE fast at first, slowing
+            {"ATTAQUE", "RELACHE", "ENVELOPPE", "RALENTI"}};    // voice 3: LOOPER; ENVELOPPE: the dip at each repeat (tremolo); RALENTI: BEGAIE fast at first, slowing
         return kSound[groove_.kind(track)][k];
     }
     int setting_value(int k) const {
@@ -852,7 +852,7 @@ public:
             {{3, 15, 8, 9}, {1, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // pad: ATTAQUE RELACHE / VAGUE VITESSE / ARPEGE SENS
             {{3, 15, 8, 9}, {1, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // piano: BRILLANT RELACHE / TREMOLO VITESSE / ARPEGE SENS
             {{3, 15, 8, 9}, {1, 5, 6, 10}, {0, 2, 4, 12}, {13, 14, 7, 11}},      // KEY: ATTAQUE RELACHE / GRAIN TAILLE / COMPRESSE / NUAGE HAUTEUR
-            {{3, 15, 8, 9}, {1, 5, 7, 11}, {0, 2, 4, 12}, {13, 14, 6, 10}}};     // LOOPER: ATTAQUE RELACHE / BEGAIE RALENTI / COMPRESSE / ROBOT VOIX
+            {{3, 15, 8, 9}, {1, 5, 7, 11}, {0, 2, 4, 12}, {13, 14, 6, 10}}};     // LOOPER: ATTAQUE RELACHE / BEGAIE RALENTI / COMPRESSE / ROBOT ENVELOPPE
         const int t = kGroups[groove_.kind(track_)][bank][k];
         return t >= 12 && !has_tones() ? -1 : t;
     }

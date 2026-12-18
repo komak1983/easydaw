@@ -1152,7 +1152,6 @@ void Groove::start_voice(int track, int row, float velocity, int step) {
         shape.loop = true;
         shape.seam = l.seam;
         shape.gate = gate;
-        shape.robot_hz = enaga::dsp::exp2(float(mine[2] - 5) * 0.3f);       // VOIX: the ROBOT's tone
         robot = l.robot;
         loop_base = velocity;
         velocity *= l.level;
@@ -1214,7 +1213,14 @@ void Groove::loop_settings(int row, int step, uint32_t length, LoopSettings *l, 
     l->robot = amount(t, row, kFx1, step);                  // ROBOT
     l->reverse = value(t, row, kReverse, step) > 0;                      // ENVERS
     l->soft = 0.0f;
-    l->seam = 0.01f;                                                    // where it goes round: 10 ms, never a click
+    // ENVELOPPE (SON 3): the dip where it goes round. 64: 10 ms as always, lower down to 3 ms, higher up to half the
+    // piece (each repeat a swell: a tremolo, with a short BEGAIE almost a ring).
+    const int env = sound_[t][2];
+    const float piece = (l->to - l->from) / (l->ratio * float(ENAGA_SAMPLE_RATE));
+    l->seam = env <= 64 ? 0.003f + 0.007f * float(env) * (1.0f / 64.0f)
+                        : enaga::dsp::clamp(0.01f + float(env - 64) * (1.0f / 63.0f) * (0.5f * piece - 0.01f), 0.01f, 0.5f);
+    if (l->seam > 0.5f * piece && piece > 0.0f) l->seam = 0.5f * piece;
+    if (l->seam < 0.001f) l->seam = 0.001f;
     const float g = float(value(t, row, kDrumGain, step)) * (1.0f / float(kDrumGainStart));   // VOLUME: 103 as recorded
     l->level = g * g;
 }

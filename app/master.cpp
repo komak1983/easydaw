@@ -60,19 +60,6 @@ void Limiter::process(float *left, float *right, uint32_t frames) {
     hold_ = hold, gain_ = gain, hold_left_ = hold_left, at_ = (at + frames) & mask;
 }
 
-namespace {
-// log2 of x > 0, near enough for a level (0.01 at worst).
-float log2_of(float x) {
-    uint32_t bits;
-    __builtin_memcpy(&bits, &x, 4);
-    const float e = float(int((bits >> 23) & 255u) - 127);
-    bits = (bits & 0x7fffffu) | 0x3f800000u;
-    float m;
-    __builtin_memcpy(&m, &bits, 4);
-    return e + (-0.34484843f * m + 2.02466578f) * m - 0.67487759f;
-}
-}  // namespace
-
 void Color::process(float *left, float *right, uint32_t frames, int vowel, int radio, int vinyl, int ring) {
     using namespace enaga::dsp;
     float *side[2] = {left, right};
@@ -156,38 +143,19 @@ void Color::process(float *left, float *right, uint32_t frames, int vowel, int r
 
 void Mastering::process(float *left, float *right, uint32_t frames, int low, int high, int comp, int limit) {
     using namespace enaga::dsp;
-    // The compressor: the level (fast up, slow down); every 16 frames, the gain it wants, glided to.
-    const float a = float(comp) * (1.0f / 127.0f);
-    const float threshold = -5.0f * a;                          // in octaves of level (6 dB each): to -30 dB
-    const float slope = 1.0f - 1.0f / (1.0f + 5.0f * a);        // ratio 1:1 to 6:1
-    const float makeup = -threshold * slope * 0.6f;
-    // Past half way it lets go faster and faster (150 ms to 20 ms): the mix breathes, it pumps.
-    const float release = comp > 64 ? 0.00014f + float(comp - 64) * (0.00086f / 63.0f) : 0.00014f;
-    if (comp > 0) {
-        float env = env_, want = want_, gain = gain_;
-        uint32_t count = count_;
-        for (uint32_t i = 0; i < frames; i++) {
-            const float l = left[i], r = right[i];
-            const float al = l < 0.0f ? -l : l, ar = r < 0.0f ? -r : r, peak = al > ar ? al : ar;
-            env += (peak > env ? 0.004f : release) * (peak - env);     // 5 ms up, 150 ms (to 20) down
-            if ((count++ & 15u) == 0) {
-                const float over = log2_of(env + 1e-6f) - threshold;
-                want = exp2((over > 0.0f ? -over * slope : 0.0f) + makeup);
-            }
-            gain += (want - gain) * 0.01f;
-            left[i] = l * gain;
-            right[i] = r * gain;
-        }
-        env_ = env, want_ = want, gain_ = gain, count_ = count;
-    } else if (gain_ != 1.0f) {                        // off: back to 1, gliding (then nothing to do)
-        float gain = gain_;
-        for (uint32_t i = 0; i < frames; i++) {
-            gain += (1.0f - gain) * 0.01f;
-            left[i] *= gain;
-            right[i] *= gain;
-        }
-        gain_ = gain > 0.9999f && gain < 1.0001f ? 1.0f : gain;
-        want_ = 1.0f;
+    // COMPRESSEUR: Enaga's compressor (feed-forward, soft knee, in dB). The amount glides to the knob (a block at a
+    // time), so the threshold and makeup never step. Past half way it lets go faster (150 ms to 20 ms): it pumps.
+    if (comp > 0 || comp_now_ > 0.0f) {
+        const float want = float(comp);
+        const float step = 4.0f;
+        comp_now_ += want > comp_now_ ? (want - comp_now_ < step ? want - comp_now_ : step)
+                                      : (comp_now_ - want < step ? want - comp_now_ : -step);
+        const float a = comp_now_ * (1.0f / 127.0f);
+        const float ratio = 1.0f + 5.0f * a, slope = 1.0f - 1.0f / ratio;
+        const float rel = comp_now_ > 64.0f ? 0.00014f + (comp_now_ - 64.0f) * (0.00086f / 63.0f) : 0.00014f;
+        comp_.set(-30.0f * a, ratio, 0.005f, 1.0f / (rel * 48000.0f), 6.0f, 18.0f * a * slope);
+        comp_.process(left, right, int(frames));
+        if (comp == 0 && comp_now_ <= 0.0f) comp_.reset();
     }
     // Always: a gentle low cut (6 dB an octave, about 60 Hz), so the deepest lows don't swell the mix.
     for (int s = 0; s < 2; s++) {

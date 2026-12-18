@@ -846,6 +846,7 @@ public:
     bool has_tones() const { return tone_slot(track_) >= 0; }
     // The pencil's INSTRU page on an instrument (TRK 2-4): a knob touched opens the synthesis groups there (no note held: the song
     // goes on, nothing sounds); the arrows bring the instrument list back.
+    bool menu_synth() const { return synth_menu_ == track_ && bank_ >= 0 && mode_ == kPlaying && melodic_slot(track_) >= 0; }
     bool pencil_synth() const { return mode_ == kTrack && track_page_ == 2 && melodic_slot(track_) >= 0; }
     bool macros_here() const { return mode_ == kPlaying || mode_ == kOverview || mode_ == kChoosePad || pencil_synth(); }
     // A STEP held (on the base screen): its own four, FORCE DUREE ROULE FORME (voices: FORCE DUREE DEBUT FIN), as a group.
@@ -862,7 +863,7 @@ public:
     int macro_target(int k) const { return song_owner() ? kSongDirect[k] : k == 0 ? 1 : 16 + k; }   // track: A ECHO, VALUE the volume (FORCE: a STEP held)
     // The group's 4 (-1: none there).
     int bank_target(int bank, int k) const {
-        if ((note_synth() || pencil_synth()) && bank != 2) {           // a note held on an instrument: how its sound is made (A COULEUR, B ESPACE, D SALE)
+        if ((note_synth() || pencil_synth() || menu_synth()) && bank != 2) {           // a note held on an instrument: how its sound is made (A COULEUR, B ESPACE, D SALE)
             // 8-11 = SON's four (as set by the engine), 30 + k the new ones (k 4-11): bass TON BRILLANCE SUB DETUNE / ATTAQUE
             // RELACHE GLISSE BALAYE / - / CLAQUE FORME DISTO RESONANCE; piano BRILLANT DURETE DETUNE TON / RELACHE ATTAQUE
             // DECLIN VITESSE / - / SENS INHARMONIE BRUIT OCTAVE; pad and the rest BRILLANT DETUNE SOUFFLE RESONANCE / ATTAQUE
@@ -994,12 +995,9 @@ public:
     // A setting turned while the note held is quiet: it plays for a moment (at most every 700 ms) to hear the change.
     void hear_setting() {
         if (enaga::clock::running() || now_ - heard_at_ < 700) return;     // (playing: the song is what is heard)
-        int r;
-        if (note_synth()) { r = pad_held_row(); if (!pad_quiet_[r]) return; }
-        else if (pencil_synth()) r = selected_[track_];                    // the pencil: the note chosen, as it is set
-        else return;
+        if (!pencil_synth() && !menu_synth()) return;
         heard_at_ = now_;
-        audition(track_, r);
+        audition(track_, selected_[track_]);                              // the note chosen, as it is set
     }
     void target_turn(int t, int delta) {
         if (t < 0) return;
@@ -2113,7 +2111,6 @@ public:
         if (row < 0) return;
         if (mode_ == kSongs && songs_page_ == 1) { if (live_pick_) live_load(kVoice3, row); return; }   // TRK7: which of its 8 pads
         pad_down_[row] = true;
-        pad_quiet_[row] = false;
         pad_since_[row] = now_;
         if (mode_ == kChoosePad) { sample_pad(row); return; }
         if (mode_ == kSampling) { recorder_.stop(); return; }
@@ -2133,6 +2130,10 @@ public:
         pad_track_[row] = track_;
         played_ = {track_, row, velocity, now_, 0};   // the last note played: a STEP tapped next keeps its touch
         groove_.hit(track_, row, velocity);
+        if (mode_ == kPlaying && melodic_slot(track_) >= 0 && step_held_ < 0 && !func_) {   // touched: its sound's groups appear and stay (as a TRK held)
+            if (bank_ < 0 || synth_menu_ != track_) bank_ = clr_bank_ = 0;
+            synth_menu_ = track_;
+        }
         held_[row].active = false;
         if (recording_ && enaga::clock::running()) {
             held_[row] = {true, track_, record(track_, row), enaga::clock::state().position};
@@ -2183,12 +2184,6 @@ public:
     // songs) have one use each, done when let go.
     static bool two_ways(int key) { return key == ENAGA_KEY_F2 || key == ENAGA_KEY_F3 || key == ENAGA_KEY_F4 || key == ENAGA_KEY_F8; }
     void long_presses() {
-        // A note held to set its sound (TRK 2-4): it would sound all the time. After half a second it goes quiet (the pad stays
-        // held for the settings); a knob turned then plays it again for a moment (see hear_setting).
-        if (note_synth()) {
-            const int r = pad_held_row();
-            if (!pad_quiet_[r] && now_ - pad_since_[r] >= 500) { pad_quiet_[r] = true; groove_.release(track_, r); }
-        }
         for (int k : {int(ENAGA_KEY_F2), int(ENAGA_KEY_F8)})
             if (key_held_[k] && !key_long_[k] && now_ - key_since_[k] >= kLongMs) {
                 key_long_[k] = true;
@@ -4195,7 +4190,7 @@ private:
     int bank_ = -1, clr_bank_ = -1;                  // the group of 4 shown (A-D pushed, until another key)
                          // F8 SON: 0 its 4 at the top, 1 the 4 below                    // F8 INSTRU: the engine the arrows are on
     bool pad_down_[kRows] = {};
-    bool pad_quiet_[kRows] = {};                   // a note held on an instrument went quiet while its sound is set
+    int synth_menu_ = -1;                          // the track whose synthesis groups a pad touch opened (they stay until another key)
     uint32_t heard_at_ = 0;                        // when a setting last played it for a moment
     int drum_one_ = -1;                       // the pencil on the drums: the drum chosen (a lower pad), or -1: all
     uint32_t calm_since_ = 0;                   // the processor guard: since when it has had room

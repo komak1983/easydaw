@@ -35,6 +35,11 @@ Groove::Groove() {
                 param_[t][r][p] = int8_t(kParamStart[t][p]);
                 for (int st = 0; st < kMaxSteps; st++) movement_[t][r][p][st] = int8_t(kNoMovement);
             }
+    for (int r = 0; r < kRows; r++) {
+        for (int k = 0; k < kExtPages; k++) ext_count_[r][k] = kSteps;
+        for (int p = 0; p < kParamCount; p++)
+            for (int st = 0; st < kExtSteps; st++) ext_move_[r][p][st] = int8_t(kNoMovement);
+    }
     for (int s = 0; s < kSoundCount; s++) drums_[s].set_sound(Sound(s));
     for (int t = 0; t < kTrackCount; t++) {
         track_volume_[t] = kTrackVolumeStart;
@@ -98,6 +103,8 @@ bool Groove::init() {
     drum_verb_fx_.set(0.8f, 0.45f);
     if (!master_fx_.init() || !blur_fx_.init()) return false;
     echo_ready_ = true;
+    ext_buf_ = new uint8_t[16 + ext_copy(nullptr, true)];
+    if (!ext_buf_) return false;
     pattern_bytes_ = pattern_copy(nullptr, true);
     mem_ = new uint8_t[16 + 5 * pattern_bytes_];            // header, 4 blocks, and an empty one to start new ones from
     if (!mem_) return false;
@@ -137,7 +144,49 @@ uint32_t Groove::pattern_copy(uint8_t *buffer, bool out) {
     move(mute_set_, sizeof mute_set_);
     move(mute_on_, sizeof mute_on_);
     move(master_movement_, sizeof master_movement_);
+    move(ext_rows_, sizeof ext_rows_);
+    move(ext_count_, sizeof ext_count_);
+    move(ext_move_, sizeof ext_move_);
     return at;
+}
+
+// Just the drums' extra pages, as bytes (as pattern_copy).
+uint32_t Groove::ext_copy(uint8_t *buffer, bool out) {
+    uint32_t at = 0;
+    auto move = [&](volatile void *p, uint32_t n) {
+        volatile uint8_t *v = static_cast<volatile uint8_t *>(p);
+        if (buffer) {
+            uint8_t *b = buffer + at;
+            if (out) for (uint32_t i = 0; i < n; i++) b[i] = v[i];
+            else for (uint32_t i = 0; i < n; i++) v[i] = b[i];
+        }
+        at += n;
+    };
+    move(ext_rows_, sizeof ext_rows_);
+    move(ext_count_, sizeof ext_count_);
+    move(ext_move_, sizeof ext_move_);
+    return at;
+}
+
+void Groove::ext_flush() {
+    if (!ext_buf_) return;
+    ext_buf_[0] = 'D', ext_buf_[1] = 'R', ext_buf_[2] = 'M', ext_buf_[3] = 'X';
+    ext_copy(ext_buf_ + 16, true);
+}
+
+bool Groove::ext_adopt() {
+    if (!ext_buf_ || ext_buf_[0] != 'D' || ext_buf_[1] != 'R' || ext_buf_[2] != 'M' || ext_buf_[3] != 'X') return false;
+    ext_copy(ext_buf_ + 16, false);
+    return true;
+}
+
+// The drums' extra pages empty (a song without any kept).
+void Groove::reset_ext() {
+    for (int r = 0; r < kRows; r++) {
+        for (int k = 0; k < kExtPages; k++) { ext_rows_[r][k] = 0; ext_count_[r][k] = kSteps; }
+        for (int p = 0; p < kParamCount; p++)
+            for (int st = 0; st < kExtSteps; st++) ext_move_[r][p][st] = int8_t(kNoMovement);
+    }
 }
 
 uint8_t *Groove::block_memory() { return mem_; }
@@ -211,21 +260,8 @@ bool Groove::adopt_blocks() {
     return true;
 }
 
-static int bar_pages_of(int stretch, int page, int limit);
-
-// The bars of the pattern now: its longest line's (a bar stretched past 16 counts once).
-int Groove::song_bars() const {
-    int most = 1;
-    for (int t = 0; t < kTrackCount; t++)
-        for (int r = 0; r < kRows; r++) {
-            if (r != settings_row(t, r)) continue;
-            const int limit = (length(t, r) + kSteps - 1) / kSteps;
-            int n = 0;
-            for (int p = 0; p < limit; n++) p += bar_pages_of(stretch_[t][r][p], p, limit);
-            if (n > most) most = n;
-        }
-    return most;
-}
+// The bars of the pattern now: its longest line's.
+int Groove::song_bars() const { return song_steps() / kSteps; }
 
 int Groove::song_steps() const {
     int bars = 1;
@@ -268,21 +304,29 @@ void Groove::set_param(int track, int row, int p, int value) {
 }
 
 void Groove::record_movement(int track, int row, int p, int step, int value) {
-    if (step >= 0 && step < kMaxSteps) movement_[track][param_row(track, row, p)][p][step] = clamp_param(p, value);
+    if (step >= kMaxSteps) {
+        if (track == kDrums && step < kStepIds) ext_move_[row][p][step - kMaxSteps] = clamp_param(p, value);
+        ext_serial_ = ext_serial_ + 1;
+    } else if (step >= 0) {
+        movement_[track][param_row(track, row, p)][p][step] = clamp_param(p, value);
+    }
 }
 
 void Groove::clear_movements(int track, int row) {
-    for (int p = 0; p < kParamCount; p++)
-        for (int st = 0; st < kMaxSteps; st++) movement_[track][param_row(track, row, p)][p][st] = int8_t(kNoMovement);
+    for (int p = 0; p < kParamCount; p++) clear_movements(track, row, p);
 }
 
 void Groove::clear_movements(int track, int row, int p) {
     for (int st = 0; st < kMaxSteps; st++) movement_[track][param_row(track, row, p)][p][st] = int8_t(kNoMovement);
+    if (track == kDrums) {
+        for (int st = 0; st < kExtSteps; st++) ext_move_[row][p][st] = int8_t(kNoMovement);
+        ext_serial_ = ext_serial_ + 1;
+    }
 }
 
 bool Groove::has_movements(int track, int row) const {
     for (int p = 0; p < kParamCount; p++)
-        for (int st = 0; st < kMaxSteps; st++)
+        for (int st = 0; st < (track == kDrums ? kStepIds : kMaxSteps); st++)
             if (movement(track, row, p, st) != kNoMovement) return true;
     return false;
 }
@@ -940,50 +984,30 @@ void Groove::set_count(int track, int row, int bar, int n) {
     count_[track][row][bar & (kBars - 1)] = uint8_t(n < 1 ? 1 : n > most ? most : n);
 }
 
+void Groove::set_count_page(int track, int row, int bar, int sub, int n) {
+    if (sub == 0 || track != kDrums) { set_count(track, row, bar, n); return; }
+    ext_count_[row][(bar & (kBars - 1)) * 3 + sub - 1] = uint8_t(n < 1 ? 1 : n > kSteps ? kSteps : n);
+    ext_serial_ = ext_serial_ + 1;
+}
+
 void Groove::set_stretch(int track, int row, int bar, int n) {
-    n = n < 1 ? 1 : n > kMaxStretch ? kMaxStretch : n;   // up to 32 a bar: 32nds (16 steps at most, going round)
+    const int cap = track == kDrums ? kMaxStretch : 2 * kSteps;   // the drums 64, the others 32 (16 steps round twice)
+    n = n < 1 ? 1 : n > cap ? cap : n;
     stretch_[track][row][bar & (kBars - 1)] = uint8_t(n);
     if (count(track, row, bar) > n) count_[track][row][bar & (kBars - 1)] = uint8_t(n);
-}
-
-// How many pages the bar starting on `page` takes (limit: the pages there are).
-static int bar_pages_of(int stretch, int page, int limit) {
-    const int n = stretch > kSteps ? (stretch + kSteps - 1) / kSteps : 1;
-    return page + n > limit ? limit - page : n;
-}
-
-int Groove::bar_first(int track, int row, uint32_t bar, int limit, int *pages) const {
-    if (limit < 1) limit = bars(track);
-    int count = 0;
-    for (int p = 0; p < limit; count++) p += bar_pages_of(stretch_[track][row][p], p, limit);
-    uint32_t at = bar % uint32_t(count);
-    int p = 0;
-    for (; at > 0; at--) p += bar_pages_of(stretch_[track][row][p], p, limit);
-    if (pages) *pages = bar_pages_of(stretch_[track][row][p], p, limit);
-    return p;
-}
-
-int Groove::group_first(int track, int row, int page) const {
-    const int limit = page + 1 > bars(track) ? page + 1 : bars(track);
-    for (int p = 0; p < limit;) {
-        const int n = bar_pages_of(stretch_[track][row][p], p, limit);
-        if (page < p + n) return p;
-        p += n;
-    }
-    return page;
 }
 
 int Groove::step_at(int track, int row, double tick) const {
     const double bar_ticks = double(enaga::clock::sixteenth_ticks) * kSteps;
     if (tick < 0.0) tick = 0.0;
     const uint32_t whole = uint32_t(tick / bar_ticks);
-    int pages = 1;
-    const int b = bar_first(track, row, whole, 0, &pages);
+    const int bars_n = bars(track);
+    const int b = int(whole % uint32_t(bars_n));
     const int s = stretch(track, row, b);
     int j = int((tick - double(whole) * bar_ticks) * double(s) / bar_ticks + 0.5);
-    if (j >= s) return bar_first(track, row, whole + 1) * kSteps;   // rounded up into the next bar: its first step
-    const int page = b + (j / kSteps) % pages, n = count(track, row, page);
-    return page * kSteps + (j % kSteps) % n;
+    if (j >= s) return int((whole + 1) % uint32_t(bars_n)) * kSteps;   // rounded up into the next bar: its first step
+    const int sub = track == kDrums ? j / kSteps : 0, n = count_page(track, row, b, sub);
+    return step_id(b, sub, (j % kSteps) % (n < 1 ? 1 : n));
 }
 
 void Groove::set_length(int track, int steps) {
@@ -1127,6 +1151,16 @@ bool Groove::duplicate(int track) {
             stretch_[track][r][b + bars_now] = stretch_[track][r][b];
             count_[track][r][b + bars_now] = count_[track][r][b];
         }
+    if (track == kDrums)                                   // the drums' extra pages of each bar go with it
+        for (int r = 0; r < kRows; r++)
+            for (int b = 0; b < bars_now && b + bars_now < kBars; b++)
+                for (int k = 0; k < 3; k++) {
+                    const int from = b * 3 + k, to = (b + bars_now) * 3 + k;
+                    ext_rows_[r][to] = ext_rows_[r][from];
+                    ext_count_[r][to] = ext_count_[r][from];
+                    for (int p = 0; p < kParamCount; p++)
+                        for (int st = 0; st < kSteps; st++) ext_move_[r][p][to * kSteps + st] = ext_move_[r][p][from * kSteps + st];
+                }
     for (int r = 0; r < kRows; r++) length_[track][r] = uint8_t(2 * length_[track][r]);   // last: the copy is there first
     return true;
 }
@@ -1143,6 +1177,7 @@ void Groove::reset_track(int track) {
             param_[track][r][p] = int8_t(kParamStart[kind(track)][p]);
             for (int st = 0; st < kMaxSteps; st++) movement_[track][r][p][st] = int8_t(kNoMovement);
         }
+    if (track == kDrums) reset_ext();
     track_volume_[track] = kTrackVolumeStart;
     track_pan_[track] = 0;
     octave_[track] = 0;
@@ -1155,6 +1190,13 @@ void Groove::reset_track(int track) {
 }
 
 void Groove::set_step(int track, int row, int step, bool on) {
+    if (step >= kMaxSteps && step < kStepIds && track == kDrums) {
+        const int page = (step - kMaxSteps) / kSteps;
+        const uint16_t bit = uint16_t(1u << (step % kSteps));
+        ext_rows_[row][page] = on ? uint16_t(ext_rows_[row][page] | bit) : uint16_t(ext_rows_[row][page] & ~bit);
+        ext_serial_ = ext_serial_ + 1;
+        return;
+    }
     if (step < 0 || step >= kMaxSteps) return;
     const int bar = step / kSteps;
     const uint16_t bit = uint16_t(1u << (step % kSteps));
@@ -1189,7 +1231,7 @@ bool Groove::skipped(int track, int row, uint32_t index) {
 void Groove::start(int track, int row, float velocity, int step) {
     if (silent(track)) return;
     velocity *= amount(track, row, kVelocity, step);
-    played_step_[track][settings_row(track, row)] = int8_t(step);
+    played_step_[track][settings_row(track, row)] = int16_t(step);
     if (track == kDrums) {
         const int kit = drum_kit_[row];
         if (drum_sound_[row] == kHatClosed && (kit == kKitElectro || kit == kKitTechno || kit == kKitBip))
@@ -1832,8 +1874,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             for (int r = 0; r < kRows; r++) {
                 // The bar of the track this is, its stretch there: in 16ths the swung clock, else where tick *
                 // stretch crosses a step.
-                int pg = 1;
-                int b = bar_first(t, r, bars_here, track_bars, &pg);      // the page this bar starts on (stretched, it takes more)
+                const int b = int(bars_here % uint32_t(track_bars));
                 const int s = stretch_[t][r][b];
                 int j;
                 uint64_t free;                             // the row's own count of steps since PLAY
@@ -1848,10 +1889,10 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
                 }
                 // Fewer steps than the bar holds: the row goes round on its own (12: back to its first every 12
                 // steps), so it slides against the others from bar to bar (simon's polymetry).
-                if (s > kSteps) {                          // 17 to 32 a bar: the next bar's steps carry on (two pages, one bar)
-                    const int page = b + (j / kSteps) % pg, in = j % kSteps;   // (more steps than pages: the pages go round)
-                    const int m = count_[t][r][page] ? count_[t][r][page] : 1;
-                    at_step[r] = page * kSteps + in % m;
+                if (s > kSteps) {                          // past 16 a bar: the drums' pages one after the other, the others go round
+                    const int sub = t == kDrums ? j / kSteps : 0, in = j % kSteps;
+                    const int m = count_page(t, r, b, sub) ? count_page(t, r, b, sub) : 1;
+                    at_step[r] = step_id(b, sub, in % m);
                     at_j[r] = j;
                     at_s[r] = s;
                     due_rows |= 1u << r;

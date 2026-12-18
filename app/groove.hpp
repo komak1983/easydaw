@@ -40,6 +40,12 @@ enum VoiceMode : int { kChop, kMelody, kLoop };
 constexpr int kSteps = 16;                 // a bar, as the 16 STEP keys show it
 constexpr int kBars = 4;                   // a track is 1 to 4 bars long (as far as its notes go)
 constexpr int kMaxSteps = kSteps * kBars;
+// The drums only: a bar can hold up to 64 steps (4 pages of 16). The first page of each bar is stored as for every
+// track (step bar * 16 + n); the other three, kept apart, have the ids after those: kMaxSteps + (bar * 3 + sub - 1) * 16 + n.
+constexpr int kExtPages = kBars * 3, kExtSteps = kExtPages * kSteps, kStepIds = kMaxSteps + kExtSteps;
+constexpr int step_id(int bar, int sub, int idx) { return sub == 0 ? bar * kSteps + idx : kMaxSteps + (bar * 3 + sub - 1) * kSteps + idx; }
+constexpr int id_bar(int id) { return id < kMaxSteps ? id / kSteps : (id - kMaxSteps) / (3 * kSteps); }
+constexpr int id_sub(int id) { return id < kMaxSteps ? 0 : 1 + ((id - kMaxSteps) / kSteps) % 3; }
 constexpr int kMinPerBar = 2, kMaxPerBar = 32;   // steps in a bar, for rows that don't go in 16ths
 constexpr int kRows = 8;                  // rows of each track's grid (drums: one per drum; bass: one per note)
 static_assert(kSoundCount == kRows, "a drum per row");
@@ -707,7 +713,15 @@ public:
     // Playing: the block shown is the one to play from the next bar (and the ones on go on from there); stopped: at once.
     void request_block(int b) { if (enaga::clock::running()) pending_ = uint8_t(b); else select_block(b); }
     bool block_requested() const { return pending_ < kBlocks; }
-    bool blocks_used() const { return used_; }                 // any block work done in this song (kept on the card then)
+    bool blocks_used() const { return used_; }
+    // The drums' extra pages in a file of their own, kept with the song (main context): the bytes to write, or read
+    // into then adopt; an empty one when none was kept.
+    uint8_t *ext_memory() { return ext_buf_; }
+    uint32_t ext_file_bytes() { return 16 + ext_copy(nullptr, true); }
+    uint32_t ext_serial() const { return ext_serial_; }
+    void ext_flush();
+    bool ext_adopt();
+    void reset_ext();                 // any block work done in this song (kept on the card then)
     void select_block(int b);                                  // main context, stopped
     bool toggle_block(int b);                                  // on / off (never the last one on); true if done
     bool copy_block(int from, int to);                         // to enabled; false if to is the one playing
@@ -755,11 +769,17 @@ public:
 
     // The patterns: per row, a 16-bit word per bar, bit n for its step n. Steps count from 0 to kMaxSteps - 1.
     bool step(int track, int row, int step) const {
-        return step >= 0 && step < kMaxSteps && ((rows_[track][row][step / kSteps] >> (step % kSteps)) & 1u);
+        if (step < 0) return false;
+        if (step < kMaxSteps) return (rows_[track][row][step / kSteps] >> (step % kSteps)) & 1u;
+        return track == kDrums && step < kStepIds && ((ext_rows_[row][(step - kMaxSteps) / kSteps] >> (step % kSteps)) & 1u);
     }
     void set_step(int track, int row, int step, bool on);   // on a bass step, takes off the other notes there
     void toggle_step(int track, int row, int step) { set_step(track, row, step, !this->step(track, row, step)); }
-    void clear_row(int track, int row) { for (int b = 0; b < kBars; b++) rows_[track][row][b] = 0; }
+    void clear_row(int track, int row) {
+        for (int b = 0; b < kBars; b++) rows_[track][row][b] = 0;
+        if (track == kDrums) for (int k = 0; k < kExtPages; k++) ext_rows_[row][k] = 0;
+        ext_serial_ = ext_serial_ + 1;
+    }
     // Lengths in steps (1 to kMaxSteps, 16 a bar): each drum has its own, the bass and the voice one each. A row
     // goes round on its own, so a 5-step hat against a 16-step kick makes the rhythm shift. Steps past the length
     // stay kept, silent. length(track) is the longest row's.
@@ -774,13 +794,14 @@ public:
     // (version 22) Each row in each bar of its track: COUNT, the steps it goes round (1 to its STRETCH: 5 is a
     // 5-step loop, again from the bar's start), and STRETCH, the steps a bar holds (16 down to 1: 12, triplets).
     // The steps stay stored at bar * 16 + step. Lengths are a track's now, 16 a bar.
+    // The drums: up to 64 (4 pages of 16, played in the one bar: OCTAVE goes from a page to the next). The others: 32 (the
+    // 16 steps go round twice).
     static constexpr int kMaxStretch = 64;
-    // A bar stretched past 16 steps (up to 64: 4 pages of 16) takes one page for each 16 and plays them all in the
-    // one bar; the next bar goes on with the page after. bar_first: the page the bar number `bar` starts on (the
-    // bars go round); group_first: the page the bar that `page` belongs to starts on; stretch_of_page: that bar's stretch.
-    int bar_first(int track, int row, uint32_t bar, int limit = 0, int *pages = nullptr) const;
-    int group_first(int track, int row, int page) const;
-    int stretch_of_page(int track, int row, int page) const { return stretch(track, row, group_first(track, row, page)); }
+    // The steps a page of a bar goes round (sub 0: the bar's first page, 1-3: the drums' pages after it).
+    int count_page(int track, int row, int bar, int sub) const {
+        return sub == 0 ? count(track, row, bar) : track == kDrums ? ext_count_[row][(bar & (kBars - 1)) * 3 + sub - 1] : 1;
+    }
+    void set_count_page(int track, int row, int bar, int sub, int n);
     int count(int track, int row, int bar) const { return count_[track][row][bar & (kBars - 1)]; }
     int stretch(int track, int row, int bar) const { return stretch_[track][row][bar & (kBars - 1)]; }
     void set_count(int track, int row, int bar, int n);
@@ -927,12 +948,16 @@ public:
     int param(int track, int row, int p) const { return param_[track][param_row(track, row, p)][p]; }
     void set_param(int track, int row, int p, int value);
     // The movement recorded on a step, or kNoMovement.
-    int movement(int track, int row, int p, int step) const { return movement_[track][param_row(track, row, p)][p][step]; }
+    int movement(int track, int row, int p, int step) const {
+        if (step >= kMaxSteps) return track == kDrums && step < kStepIds ? ext_move_[row][p][step - kMaxSteps] : kNoMovement;
+        return step < 0 ? kNoMovement : movement_[track][param_row(track, row, p)][p][step];
+    }
     void record_movement(int track, int row, int p, int step, int value);
     void clear_movements(int track, int row);
     void clear_movements(int track, int row, int p);   // that setting's only
     void clear_movement(int track, int row, int p, int step) {   // one step's
-        if (step >= 0 && step < kMaxSteps) movement_[track][param_row(track, row, p)][p][step] = int8_t(kNoMovement);
+        if (step >= kMaxSteps) { if (track == kDrums && step < kStepIds) ext_move_[row][p][step - kMaxSteps] = int8_t(kNoMovement); ext_serial_ = ext_serial_ + 1; }
+        else if (step >= 0) movement_[track][param_row(track, row, p)][p][step] = int8_t(kNoMovement);
     }
     bool has_movements(int track, int row) const;
     int value_at(int track, int row, int p, int step) const { return value(track, row, p, step); }   // the step's or the setting
@@ -1047,6 +1072,13 @@ private:
     volatile uint32_t serial_ = 0;
     uint32_t pattern_bytes_ = 0;
     volatile uint16_t rows_[kTrackCount][kRows][kBars] = {};
+    // The drums' pages past each bar's first (see step_id): their notes, their counts, their movements.
+    volatile uint16_t ext_rows_[kRows][kExtPages] = {};
+    volatile uint8_t ext_count_[kRows][kExtPages] = {};
+    volatile int8_t ext_move_[kRows][kParamCount][kExtSteps] = {};
+    volatile uint32_t ext_serial_ = 0;                 // changes with any of them
+    uint8_t *ext_buf_ = nullptr;                       // the file's bytes: a header, then those
+    uint32_t ext_copy(uint8_t *buffer, bool out);      // as pattern_copy: the three arrays, to or from a buffer
     volatile uint8_t length_[kTrackCount][kRows] = {};   // set in the constructor
     volatile uint8_t per_bar_[kTrackCount][kRows] = {};  // set in the constructor
     volatile uint32_t requests_[kTrackCount][kRows] = {};
@@ -1082,7 +1114,7 @@ private:
     bool was_running_ = false;                       // (audio context) the transport, as last seen
     volatile uint32_t skips_[kTrackCount][kRows] = {};
     volatile uint8_t skip_step_[kTrackCount][kRows] = {};
-    int8_t played_step_[kTrackCount][kRows] = {};       // the step each row played last (-1: a pad), for its sends
+    int16_t played_step_[kTrackCount][kRows] = {};       // the step each row played last (-1: a pad), for its sends
     volatile uint8_t swing_ = kSwingMin;
     volatile int8_t param_[kTrackCount][kRows][kParamCount] = {};
     volatile uint32_t sample_length_[kRows] = {};

@@ -143,6 +143,7 @@ constexpr uint32_t kPreviewMs = 600;      // how long a pad or piano note sounds
 constexpr uint32_t kDoubleMs = 400;       // two CLR presses closer than this clear the whole track
 constexpr uint32_t kKeepMs = 5000;        // how often the music is written to the card, if it changed
 constexpr const char *kSongFile = "MUSIQUE.BIN";
+constexpr const char *kDrumFile = "DRUMX.BIN";     // the drums' pages past 16 steps of each bar
 constexpr const char *kBlocksFile = "BLOCS.BIN";   // the song's blocks 1-4 (the song file holds the one playing)
 constexpr uint32_t kCountAll = 1u << 30;  // a StepClock length that never wraps: step_at gives steps since the start
 
@@ -383,8 +384,11 @@ public:
                 groove_.save_to(saved_, tempo_);       // nothing to keep until it changes
             }
         }
+        groove_.reset_ext();                             // (the drums' extra pages: the song's own, if it kept any)
         groove_.reset_blocks();                          // one block, unless the song kept more
         if (load_bytes(kBlocksFile, groove_.block_memory(), groove_.block_bytes())) groove_.adopt_blocks();
+        if (load_bytes(kDrumFile, groove_.ext_memory(), groove_.ext_file_bytes())) groove_.ext_adopt();
+        ext_serial_ = groove_.ext_serial();
         block_view_ = groove_.block();
         blocks_serial_ = groove_.blocks_serial();
         tempo_ = tempo_ < kTempoMin ? kTempoMin : tempo_ > kTempoMax ? kTempoMax : tempo_;
@@ -632,7 +636,7 @@ public:
         const int t = track_, step = groove_.master_playhead();
         if (step_held_ >= 0) {
             step_turned_ = true;
-            if (groove_.stretch(t, selected_[t], step_held_ / kSteps) != kSteps) { show_text("PAS: 16 PAR MESURE"); return; }
+            if (groove_.stretch(t, selected_[t], id_bar(step_held_)) != kSteps) { show_text("PAS: 16 PAR MESURE"); return; }
             const int m = groove_.tone_movement(t, k, step_held_);
             groove_.record_tone(t, k, step_held_, (m != kNoMovement ? m : groove_.tone(t, k)) + delta);
             show_value(kToneNames[k], groove_.tone_movement(t, k, step_held_), false);
@@ -755,7 +759,7 @@ public:
         }
         if (step_held_ >= 0) {                     // a STEP held: on that step of the song (16 steps a bar only)
             step_turned_ = true;
-            if (groove_.stretch(t, selected_[t], step_held_ / kSteps) != kSteps) { show_text("PAS: VA AU CRAYON"); return; }
+            if (groove_.stretch(t, selected_[t], id_bar(step_held_)) != kSteps) { show_text("PAS: VA AU CRAYON"); return; }
             const int m = groove_.mix_movement(t, which, step_held_);
             int v = (m != kNoMovement ? m : groove_.mix(t, which)) + delta;
             v = v < kMixMin[which] ? kMixMin[which] : v > kMixMax[which] ? kMixMax[which] : v;
@@ -1662,7 +1666,8 @@ public:
         if (i == 0) return kSongFile;
         if (i <= 3) return kVoiceFile[i - 1];
         if (i <= 3 + kRows) return kLoopFile[i - 4];
-        if (i == kCopyFiles - 1) return kBlocksFile;
+        if (i == kCopyFiles - 1) return kDrumFile;
+        if (i == kCopyFiles - 2) return kBlocksFile;
         return sound_file_name(i - 4 - kRows);
     }
     void copy_some() {
@@ -1912,8 +1917,8 @@ public:
     void delete_slot(int which) {
         static const char *const kFiles[] = {kSongFile, kVoiceFile[0], kVoiceFile[1], kVoiceFile[2], kLoopFile[0],
                                              kLoopFile[1], kLoopFile[2], kLoopFile[3], kLoopFile[4], kLoopFile[5],
-                                             kLoopFile[6], kLoopFile[7], kBlocksFile};
-        forget_slot(which, kFiles, 5 + kRows);
+                                             kLoopFile[6], kLoopFile[7], kBlocksFile, kDrumFile};
+        forget_slot(which, kFiles, 6 + kRows);
         has_song_[which] = false;
         if (which == slot()) {                // the one here: it starts again, empty
             enaga::clock::stop();
@@ -2172,7 +2177,7 @@ public:
             return;
         }
         if (track_ == kDrums && mode_ == kPlaying && (key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT)) {
-            turn_page(key == ENAGA_KEY_OCTAVE_RIGHT ? 1 : -1);   // the drums have no octave: the 16 steps before or after
+            turn_sub(key == ENAGA_KEY_OCTAVE_RIGHT ? 1 : -1);   // the drums have no octave: the 16 steps before or after, in this bar
             return;
         }
         if (key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT) {   // the black buttons: the octave
@@ -2466,9 +2471,10 @@ public:
             const int y = top + line * row_h;
             const bool chosen = row == chosen_row;
             // The bar's steps as they fall in time (its stretch); past its count, the loop again, grey.
-            const int bar = page() < track_bars() ? page() : 0, first = bar * kSteps;
-            const int per_bar = shown_per_bar(row, bar), n = groove_.count(track_, row, bar);
-            const int head = playing && groove_.playhead(track_, row) / kSteps == bar ? groove_.playhead(track_, row) - first : -1;
+            const int bar = page() < track_bars() ? page() : 0, sb = sub(), first = step_id(bar, sb, 0);
+            const int per_bar = shown_per_bar(row, bar), n = groove_.count_page(track_, row, bar, sb);
+            const int ph = playing ? groove_.playhead(track_, row) : -1;
+            const int head = ph >= 0 && id_bar(ph) == bar && id_sub(ph) == sb ? ph - first : -1;
             const bool unplayed = page() >= track_bars();   // a bar not played yet: what would play there, grey
             if (chosen) canvas.rect(0, y - 1, 128, row_h, 3);
             if (groove_.row_paused(track_, row)) for (int x = 0; x < 128; x += 6) canvas.rect(x, y + 4, 3, 1, 15);   // paused: dashed
@@ -2519,11 +2525,11 @@ public:
 
         // Under the grid, a tick under each step where the chosen drum, or the bass, has a recorded movement.
         {
-            const int bar = page() < track_bars() ? page() : 0, first = bar * kSteps;
-            const int per_bar = shown_per_bar(chosen_row, bar), n = groove_.count(track_, chosen_row, bar);
-            for (int step = 0; step < n; step++)
+            const int bar = page() < track_bars() ? page() : 0, first = step_id(bar, sub(), 0);
+            const int per_bar = shown_per_bar(chosen_row, bar), n = groove_.count_page(track_, chosen_row, bar, sub());
+            for (int step = 0; step < n && step < per_bar; step++)
                 for (int p = 0; p < kParamCount; p++)
-                    if (first + step < groove_.length(track_, chosen_row) &&
+                    if (bar * kSteps < groove_.length(track_, chosen_row) &&
                         groove_.movement(track_, chosen_row, p, first + step) != kNoMovement) {
                         const int x = step * 128 / per_bar, w = (step + 1) * 128 / per_bar - x;
                         canvas.rect(x + (w > 3 ? 1 : 0), 100, w > 3 ? w - 2 : w, 2, 12);
@@ -2641,6 +2647,10 @@ private:
         if (blocks) {                                    // the blocks too (stopped: the live one is the song file's)
             groove_.flush_block();
             if (save_bytes(kBlocksFile, groove_.block_memory(), groove_.block_bytes())) blocks_serial_ = groove_.blocks_serial();
+        }
+        if (groove_.ext_serial() != ext_serial_) {         // the drums' pages past 16 steps
+            groove_.ext_flush();
+            if (save_bytes(kDrumFile, groove_.ext_memory(), groove_.ext_file_bytes())) ext_serial_ = groove_.ext_serial();
         }
         if (same) return;
         if (save_bytes(kSongFile, &now, sizeof now)) saved_ = now;
@@ -2963,7 +2973,7 @@ private:
     void draw_help(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
         static const char *const kDrumsH[] = {"BATTERIE (TRK1)", "PAD: JOUE UN SON", "HAUT/BAS: LIGNE (SON)", "< >: PAS DE LA LIGNE",
-            "STEP: POSER UNE NOTE", "STEP TENU: CETTE NOTE", "PAD TENU+BOUTON: LE", "  VOL/PAN DE CE SON", "VALUE APPUYE: COPIE", "  LA MESURE",
+            "STEP: POSER UNE NOTE", "STEP TENU: CETTE NOTE", "PAD TENU+BOUTON: LE", "  VOL/PAN DE CE SON", "OCTAVE <>: PAS 17-64", "VALUE PUSH: COPIE",
             "CLR 1X LIGNE 2X AUTOS", nullptr};
         static const char *const kMelodicH[] = {"INSTRUMENT (BASSE...)", "PAD: JOUE UNE NOTE", "STEP: POSE LA NOTE", "  JOUEE (AVEC FORCE)",
             "OCTAVE <>: PADS", "< >: PAS DE LA LIGNE", "STEP TENU: CETTE NOTE", "SOUS ECRAN: MESURE", "VALUE APPUYE: COPIE",
@@ -3163,8 +3173,8 @@ private:
     // recorded on it, playing or not, a note there or not). CLR while held: that step's movements gone.
     bool step_at(int key, int *out) {
         const int row = selected_[track_], i = key - ENAGA_KEY_STEP1, step = row_first(row) + i;
-        const int n = groove_.count(track_, row, page());
-        if (i >= n || step >= kMaxSteps) {     // past the line's steps in this bar (< >): not a step
+        const int n = groove_.count_page(track_, row, page(), sub());
+        if (i >= n || i >= shown_per_bar(row, page()) || step >= kStepIds) {     // past the line's steps in this bar (< >): not a step
             show_value("PAS", n, false);
             return false;
         }
@@ -3194,7 +3204,7 @@ private:
         step_key_ = step_held_ = -1;
         if (turned || (mode_ != kPlaying && mode_ != kTrack)) return;   // (the pencil too: steps placed while setting a sound)
         const int row = selected_[track_];
-        if (step >= groove_.length(track_, row)) extend_to(row, step, track_ == kDrums ? kEmpty : kRepeat);   // (a new drum bar: empty)
+        if (id_bar(step) * kSteps >= groove_.length(track_, row)) extend_to(row, id_bar(step) * kSteps, track_ == kDrums ? kEmpty : kRepeat);   // (a new drum bar: empty)
         groove_.toggle_step(track_, row, step);
         if (groove_.step(track_, row, step)) {
             mark_octave(track_, row, step);
@@ -3502,13 +3512,23 @@ private:
     int page() const {
         return page_[track_] < max_pages() ? page_[track_] : max_pages() - 1;
     }
-    // The columns the grid draws for a row on a bar (page): its steps in the bar, or 16 of them when the bar is
-    // stretched past 16 (it takes a page for each 16: this page's share).
+    // The drums' bars of more than 16 steps have pages of 16 (OCTAVE goes from one to the next): the one shown, and the
+    // most the bar shown has on any line. The others: one page.
+    int bar_subs() const {
+        if (track_ != kDrums) return 1;
+        const int bar = page() < track_bars() ? page() : 0;
+        int most = 1;
+        for (int r = 0; r < kRows; r++) {
+            const int n = (groove_.stretch(track_, r, bar) + kSteps - 1) / kSteps;
+            if (n > most) most = n;
+        }
+        return most;
+    }
+    int sub() const { const int n = bar_subs(); return sub_[track_] < n ? sub_[track_] : n - 1; }
+    // The columns the grid draws for a row on a bar: its steps on the page shown (at most 16).
     int shown_per_bar(int row, int bar) const {
-        const int g = groove_.group_first(track_, row, bar), s = groove_.stretch(track_, row, g);
-        if (s <= kSteps) return s;
-        const int left = s - (bar - g) * kSteps;
-        return left < kSteps ? left : kSteps;
+        const int left = groove_.stretch(track_, row, bar) - (track_ == kDrums ? sub() * kSteps : 0);
+        return left < 0 ? 0 : left < kSteps ? left : kSteps;
     }
     int bar_playing() const {
         if (!enaga::clock::running()) return -1;
@@ -3516,7 +3536,7 @@ private:
         for (int r = 1; r < kRows; r++)
             if (row_bars(r) > row_bars(lead)) lead = r;
         const int head = groove_.playhead(track_, lead);
-        return head >= 0 ? head / groove_.steps_per_bar(track_, lead) : -1;
+        return head >= 0 ? id_bar(head) : -1;
     }
     // How many bars a track can have (4, fewer with more than 16 steps a bar): the pages the buttons under the
     // screen go through, empty ones too (a note put there makes the track that long).
@@ -3530,11 +3550,19 @@ private:
     int row_first(int row) const {
         const int per_bar = groove_.steps_per_bar(track_, row);
         const int first = page() * per_bar;
-        return first + per_bar <= kMaxSteps ? first : 0;
+        return first + per_bar <= kMaxSteps ? step_id(page(), sub(), 0) - page() * kSteps + first : 0;
+    }
+    // OCTAVE on the drums: the bar's next 16 steps (when it has more), and round again.
+    void turn_sub(int by) {
+        const int n = bar_subs();
+        if (n < 2) { show_text("MESURE DE 16 PAS"); return; }
+        sub_[track_] = uint8_t((sub() + by + n) % n);
+        show_value("PAS", sub() * kSteps + 1, false);
     }
     void turn_page(int by) {
         const int pages = max_pages();
         page_[track_] = (page() + by + pages) % pages;
+        sub_[track_] = 0;
         show_value("MESURE", page_[track_] + 1, false);
     }
     // OK on the base screen: the bar shown, on or off. A bar past the track's end: the track goes as far (each
@@ -3592,10 +3620,26 @@ private:
         what[7] = char('1' + shown);
         show_text(what);
     }
+    // The drums' pages after a bar's first: copied (from < 0: emptied).
+    void copy_drum_pages(int r, int from, int to) {
+        for (int sb = 1; sb < 4; sb++) {
+            groove_.set_count_page(kDrums, r, to, sb, from < 0 ? kSteps : groove_.count_page(kDrums, r, from, sb));
+            for (int i = 0; i < kSteps; i++) {
+                const int a = from < 0 ? -1 : step_id(from, sb, i), b = step_id(to, sb, i);
+                groove_.set_step(kDrums, r, b, a >= 0 && groove_.step(kDrums, r, a));
+                for (int p = 0; p < kParamCount; p++) {
+                    const int m = a < 0 ? kNoMovement : groove_.movement(kDrums, r, p, a);
+                    if (m == kNoMovement) groove_.clear_movement(kDrums, r, p, b);
+                    else groove_.record_movement(kDrums, r, p, b, m);
+                }
+            }
+        }
+    }
     void copy_bar(int t, int from, int to) {
         for (int r = 0; r < kRows; r++) {
             groove_.set_stretch(t, r, to, groove_.stretch(t, r, from));
             groove_.set_count(t, r, to, groove_.count(t, r, from));
+            if (t == kDrums) copy_drum_pages(r, from, to);
             for (int i = 0; i < kSteps; i++) {
                 const int a = from * kSteps + i, b = to * kSteps + i;
                 if (b >= kMaxSteps || a >= kMaxSteps) continue;
@@ -3632,6 +3676,7 @@ private:
                 const int from = how == kEmpty ? -1 : how == kCopy ? b - 1 : b % had;
                 groove_.set_stretch(track_, r, b, from < 0 ? kSteps : groove_.stretch(track_, r, from));
                 groove_.set_count(track_, r, b, from < 0 ? kSteps : groove_.count(track_, r, from));
+                if (track_ == kDrums) copy_drum_pages(r, from, b);
             }
         // The notes, and every setting's movements on them (and the track's VOLUME, PAN, EQ and SON below on
         // those steps): as the bar copied, the automations too; an empty bar, none.
@@ -3685,15 +3730,15 @@ private:
     void change_steps(int row, int by, bool stretch) {
         if (page() >= track_bars()) { show_text("MESURE PAS JOUEE"); return; }
         const int b = page();
-        if (stretch) {                             // (a bar stretched past 16 takes a page for each 16: set on its first)
-            const int g = groove_.group_first(track_, row, b);
-            groove_.set_stretch(track_, row, g, groove_.stretch(track_, row, g) + by);
-            const int s = groove_.stretch(track_, row, g), needs = g + (s + kSteps - 1) / kSteps;
-            if (track_ == kDrums && needs > track_bars() && needs <= kBars) extend_to(row, needs * kSteps - 1, kEmpty);
+        if (stretch) {                             // (the drums: up to 64, pages of 16; the others 32)
+            groove_.set_stretch(track_, row, b, groove_.stretch(track_, row, b) + by);
+            const int s = groove_.stretch(track_, row, b);
+            if (track_ == kDrums && sub() >= bar_subs()) sub_[track_] = 0;
             show_value("ETIRE", s, false);
         } else {
-            groove_.set_count(track_, row, b, groove_.count(track_, row, b) + by);
-            show_value("PAS", groove_.count(track_, row, b), false);
+            const int sb = sub();
+            groove_.set_count_page(track_, row, b, sb, groove_.count_page(track_, row, b, sb) + by);
+            show_value("PAS", groove_.count_page(track_, row, b, sb), false);
         }
     }
 
@@ -3790,7 +3835,7 @@ private:
         if (!held_length(h.track)) return;
         const int kind = groove_.kind(h.track);
         const uint32_t now = enaga::clock::state().position;
-        const float steps = float(now - h.from) * float(groove_.stretch(h.track, row, h.step / kSteps)) /
+        const float steps = float(now - h.from) * float(groove_.stretch(h.track, row, id_bar(h.step))) /
                             float(uint32_t(enaga::clock::sixteenth_ticks) * kSteps);
         const int v = length_of(kind, steps);
         groove_.record_movement(h.track, row, kLength, h.step, v);
@@ -3814,7 +3859,7 @@ private:
         if (!held_length(track_)) return;
         const uint32_t ms = played_.ms ? played_.ms : now_ - played_.from;
         const float sixteenth_ms = 15000.0f / float(tempo_);
-        const float steps = float(ms) / sixteenth_ms * float(groove_.stretch_of_page(track_, row, step / kSteps)) / float(kSteps);
+        const float steps = float(ms) / sixteenth_ms * float(groove_.stretch(track_, row, id_bar(step))) / float(kSteps);
         groove_.record_movement(track_, row, kLength, step, length_of(groove_.kind(track_), steps));
     }
 
@@ -3879,11 +3924,11 @@ private:
             return;
         }
         const int chosen = selected_[track_], first = row_first(chosen), length = groove_.length(track_, chosen);
-        const int per_bar = groove_.steps_per_bar(track_, chosen);
+        const int per_bar = shown_per_bar(chosen, page());
         const int head = playing ? groove_.playhead(track_, chosen) - first : -1;
         for (int step = 0; step < kSteps; step++) {
-            const bool past = first + step >= length;
-            if (step >= per_bar || (past && length < per_bar)) { enaga::step_led(step + 1, 0, 0); continue; }
+            const bool past = id_bar(first) * kSteps >= length || (first < kMaxSteps && first + step >= length);
+            if (step >= per_bar || (past && length < groove_.steps_per_bar(track_, chosen))) { enaga::step_led(step + 1, 0, 0); continue; }
             const bool on = !past && groove_.step(track_, selected_[track_], first + step);
             enaga::step_led(step + 1, step == head ? 10 : 0, on ? 8 : 1);
         }
@@ -3896,8 +3941,10 @@ private:
     Song saved_{};                             // the music as last kept on the card
     bool has_song_[kSlots] = {};               // the songs' screen: which songs are on the card
     uint32_t profiled_[Groove::kProfCount] = {}, profiled_at_ = 0;   // the sound's costs, the last second
+    uint8_t sub_[kTrackCount] = {};             // the drums: the 16 steps of the bar shown (0-3)
     uint32_t block_chosen_ = 0;                 // when SELECT chose a block last (the view follows the playing one after a while)
     int block_view_ = 0, block_clip_ = -1;      // GLOBAL: the block the keys are on, the one copied
+    uint32_t ext_serial_ = 0;                   // the drums' pages' serial when DRUMX.BIN was kept
     uint32_t blocks_serial_ = 0;                // the blocks' serial when BLOCS.BIN was kept
     int song_cursor_ = 0;                      // the songs' screen: the song the arrows are on (its bank is shown)
     int songs_page_ = 0;                       // 0 the bank's 16 songs, 1 the banks and the recordings
@@ -3912,7 +3959,7 @@ private:
     uint32_t kept_at_ = 0;
     Recorder recorder_;
     uint8_t *file_ = nullptr;                  // room for a sound's file, to save and load
-    static constexpr int kCopyFiles = 1 + 3 + kRows + kRows + 1;   // the music, the voices, the loops, the drums' sounds, the blocks
+    static constexpr int kCopyFiles = 1 + 3 + kRows + kRows + 2;   // the music, the voices, the loops, the drums' sounds, the blocks, the drums' pages
     int copy_to_ = 0, copy_left_ = 0, copy_asked_ = 0;
     uint32_t copy_asked_at_ = 0;
     Mode mode_ = kPlaying;

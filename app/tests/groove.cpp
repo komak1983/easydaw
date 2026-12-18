@@ -855,44 +855,61 @@ int main() {
                 std::printf("  hat hits: %d\n", int(five.fired(kDrums, kHatClosed)));
         }
 
-        {                                             // 32 a bar (32nds): 16 steps go round twice in a bar
+        {                                             // the drums, 32 a bar: two pages of 16 played in the one bar
             enaga::clock::stop();
             Groove fast;
             fast.init();
             for (int tr = 0; tr < kTrackCount; tr++) fast.clear_track(tr);
             fast.set_stretch(kDrums, kHatClosed, 0, 32);
-            fast.set_step(kDrums, kHatClosed, 0, true);
+            fast.set_step(kDrums, kHatClosed, step_id(0, 0, 0), true);
+            fast.set_step(kDrums, kHatClosed, step_id(0, 1, 0), true);
             run_clock(120.0f, 0);
-            (void)run(fast, 1.9);                         // a bar of 2 s at 120: step 0 at 0 and at 1 s
-            if (!t.check("ETIRE 32: 16 steps twice a bar", fast.stretch(kDrums, kHatClosed, 0) == 32 &&
-                                                         fast.count(kDrums, kHatClosed, 0) == 16 && fast.fired(kDrums, kHatClosed) == 2))
+            (void)run(fast, 1.9);                         // a bar of 2 s at 120: the two pages' first steps at 0 and at 1 s
+            if (!t.check("ETIRE 32: two pages in a bar", fast.stretch(kDrums, kHatClosed, 0) == 32 && fast.fired(kDrums, kHatClosed) == 2))
                 std::printf("  hat hits: %d\n", int(fast.fired(kDrums, kHatClosed)));
         }
 
-        {                                             // 64 a bar on a four-page track: all four pages play in ONE bar
+        {                                             // 64 a bar: the fourth page's first step at 1.5 s, every bar
             enaga::clock::stop();
             Groove big;
             big.init();
             for (int tr = 0; tr < kTrackCount; tr++) big.clear_track(tr);
-            big.set_length(kDrums, kHatClosed, 64);
             big.set_stretch(kDrums, kHatClosed, 0, 64);
-            big.set_step(kDrums, kHatClosed, 48, true);
+            big.set_step(kDrums, kHatClosed, step_id(0, 3, 0), true);
             run_clock(120.0f, 0);
-            (void)run(big, 3.9);                          // bars of 2 s: the page-3 step at 1.5 s, then again at 3.5 s
+            (void)run(big, 3.9);
             t.check("ETIRE 64: four pages in one bar", big.fired(kDrums, kHatClosed) == 2);
         }
 
-        {                                             // 32 a bar on a two-bar track: the second bar's steps carry on
+        {                                             // a bar stretched doesn't slow the next one: bar 2 starts at 2 s
             enaga::clock::stop();
             Groove two;
             two.init();
             for (int tr = 0; tr < kTrackCount; tr++) two.clear_track(tr);
             two.set_length(kDrums, kHatClosed, 32);
             two.set_stretch(kDrums, kHatClosed, 0, 32);
-            two.set_step(kDrums, kHatClosed, 16, true);
+            two.set_step(kDrums, kHatClosed, step_id(0, 1, 0), true);
+            two.set_step(kDrums, kHatClosed, step_id(1, 0, 0), true);
             run_clock(120.0f, 0);
             (void)run(two, 1.9);
-            t.check("ETIRE 32: the next bar's first step plays in the second half", two.fired(kDrums, kHatClosed) == 1);
+            const int before = two.fired(kDrums, kHatClosed);
+            (void)run(two, 0.3);
+            t.check("ETIRE 32: the next bar plays on time", before == 1 && two.fired(kDrums, kHatClosed) == 2);
+        }
+
+        {                                             // the extra pages' settings are kept apart and come back
+            Groove g;
+            g.init();
+            g.set_stretch(kDrums, kKick, 0, 40);
+            g.set_step(kDrums, kKick, step_id(0, 2, 3), true);
+            g.record_movement(kDrums, kKick, kRoll, step_id(0, 2, 3), 80);
+            g.ext_flush();
+            Groove h;
+            h.init();
+            for (uint32_t i = 0; i < g.ext_file_bytes(); i++) h.ext_memory()[i] = g.ext_memory()[i];
+            t.check("drums extra pages: kept in a file and back", h.ext_adopt() && h.step(kDrums, kKick, step_id(0, 2, 3)) &&
+                                                                  h.movement(kDrums, kKick, kRoll, step_id(0, 2, 3)) == 80 &&
+                                                                  !h.step(kDrums, kKick, step_id(0, 1, 3)));
         }
 
         static SongV4 v4;

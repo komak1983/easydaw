@@ -435,7 +435,7 @@ public:
     }
     const char *sound_name(int track, int k) const {
         static const char *const kSound[kTrackCount][4] = {
-            {"REV TAILLE", "REV TON", "ABIME", "PENTE"},    // drums: their own reverb's (whole kit); ABIME: CRUNCH's; PENTE: the rolls' slope of force
+            {"REV TAILLE", "REV TON", "ABIME", "-"},    // drums: their own reverb's (whole kit); ABIME: CRUNCH's
             {"TON", "GLISSE", "CLAQUE", "BALAYE"},       // bass
             {"ATTAQUE", "RELACHE", "VOIX", "HASARD"},     // voice 1: SPLIT
             {"ATTAQUE", "RELACHE", "VITESSE", "SENS"},    // pad
@@ -852,7 +852,7 @@ public:
         // what moves or repeats), C NOTE (HAUTEUR, DUREE, rhythm, FORCE), D SALE (DISTO, ECRASE, what dirties).
         // 0-7 effects (HAUTEUR ECHO DUREE FILTRE FORCE REVERB fx1 fx2), 8-11 SON, 12-15 COMPRESSE DISTO ECRASE RADIO.
         static const int8_t kGroups[kTrackCount][4][4] = {
-            {{3, 15, 7, 12}, {1, 5, 8, 9}, {0, 2, 4, 11}, {13, 14, 6, 10}},      // drums: ENVELOPPE / REVERB, its TAILLE TON / PENTE of the rolls / CRUNCH ABIME
+            {{3, 15, 7, 12}, {1, 5, 8, 9}, {0, 2, 4, 24}, {13, 14, 6, 10}},      // drums: ENVELOPPE / REVERB, its TAILLE TON / PENTE of the rolls (each drum's own) / CRUNCH ABIME
             {{3, 15, 8, 12}, {1, 5, 7, 11}, {0, 2, 4, 9}, {13, 14, 6, 10}},      // bass: TON / WAH BALAYE / GLISSE / GRAS CLAQUE
             {{3, 15, 8, 9}, {1, 5, 6, 11}, {0, 2, 4, 12}, {13, 14, 7, 10}},      // SPLIT: ATTAQUE RELACHE / BEGAIE HASARD / COMPRESSE / ROBOT VOIX
             {{3, 15, 8, 9}, {1, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // pad: ATTAQUE RELACHE / VAGUE VITESSE / ARPEGE SENS
@@ -862,8 +862,8 @@ public:
         const int t = kGroups[groove_.kind(track_)][bank][k];
         return t >= 12 && !has_tones() ? -1 : t;
     }
-    static constexpr const char *kStepNames[4] = {"ROULE", "DUREE ROUL", "DEBUT", "FIN"};
-    static constexpr int kStepParams[4] = {kRoll, kShape, kStart, kEnd};
+    static constexpr const char *kStepNames[5] = {"ROULE", "DUREE ROUL", "DEBUT", "FIN", "PENTE"};
+    static constexpr int kStepParams[5] = {kRoll, kShape, kStart, kEnd, kReverse};
     const char *target_name(int t) {
         if (t < 0) return "-";
         if (song_owner()) return kSongNames[t];
@@ -876,7 +876,7 @@ public:
     bool target_signed(int t) const {
         if (song_owner()) return song_signed(t);
         if (t < 8) return effect_param(t % 4, t >= 4) == kPitch;
-        if (t >= 20) return is_voice(track_) && t >= 22;
+        if (t >= 20) return t == 24 || (is_voice(track_) && t >= 22);
         return t > 16;
     }
     int target_value(int t) {
@@ -900,7 +900,7 @@ public:
         } else if (t < 16) {
             if (has_tones()) tone_turn(t - 12, delta);
         } else if (t >= 20) {
-            turn(kStepParams[t - 20], delta, kStepNames[t - 20], is_voice(track_) && t >= 22);
+            turn(kStepParams[t - 20], delta, kStepNames[t - 20], t == 24 || (is_voice(track_) && t >= 22));
         } else {
             mix_turn(t - 16, delta);
         }
@@ -946,7 +946,8 @@ public:
         }
         if (t < 8) { const int p = effect_param(t % 4, t >= 4); *lo = kParamMin[p], *hi = kParamMax[p]; }
         else if (t < 16) *hi = kSoundMax;
-        else if (t >= 20) *lo = t == 20 ? 0 : -kFineMax, *hi = kFineMax;
+        else if (t == 24) *lo = -kSlopeMax, *hi = kSlopeMax;
+        else if (t >= 20) *lo = is_voice(track_) && t >= 22 ? -kFineMax : 0, *hi = kFineMax;
         else *lo = kMixMin[t - 16], *hi = kMixMax[t - 16];
     }
     // What a setting shows: its value, or for the scale and the key their names.
@@ -2871,6 +2872,7 @@ private:
     // keys are on framed, the one copied dotted.
     void draw_blocks(enaga::Canvas &canvas) {
         const bool playing = enaga::clock::running();
+        if (playing && !groove_.block_requested() && now_ - block_chosen_ > 1500) block_view_ = groove_.block();   // follows the song
         for (int b = 0; b < Groove::kBlocks; b++) {
             const int x = 2 + b * 31, y = 122;
             const bool on = groove_.block_enabled(b), now = playing && groove_.block() == b;
@@ -2887,11 +2889,13 @@ private:
     // off, VALUE pushed copies it, then pastes it on another (the same again: forget the copy).
     void block_select(int by) {
         block_view_ = (block_view_ + by + Groove::kBlocks) % Groove::kBlocks;
+        block_chosen_ = now_;
         if (!enaga::clock::running()) {
             if (groove_.block() != block_view_) { groove_.select_block(block_view_); forget_history(); }
             show_value("BLOC", block_view_ + 1, false);
-        } else {
-            show_text(groove_.block() == block_view_ ? "BLOC QUI JOUE" : "ARRETE: POUR EDITER");
+        } else {                                   // playing: the block shown is the one that plays, from the next bar
+            if (groove_.block() != block_view_) groove_.request_block(block_view_);
+            show_value("BLOC", block_view_ + 1, false);
         }
     }
     void block_toggle() {
@@ -3885,6 +3889,7 @@ private:
     Song saved_{};                             // the music as last kept on the card
     bool has_song_[kSlots] = {};               // the songs' screen: which songs are on the card
     uint32_t profiled_[Groove::kProfCount] = {}, profiled_at_ = 0;   // the sound's costs, the last second
+    uint32_t block_chosen_ = 0;                 // when SELECT chose a block last (the view follows the playing one after a while)
     int block_view_ = 0, block_clip_ = -1;      // GLOBAL: the block the keys are on, the one copied
     uint32_t blocks_serial_ = 0;                // the blocks' serial when BLOCS.BIN was kept
     int song_cursor_ = 0;                      // the songs' screen: the song the arrows are on (its bank is shown)

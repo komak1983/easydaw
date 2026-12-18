@@ -80,12 +80,15 @@ constexpr int kFineMax = 127;
 // On the drums, the bass, the pad and the piano the same two settings are a note's ROULE (1 to 8 hits)
 // and its DUREE (0: within the step, 127: over a whole bar): a STEP held shows them.
 constexpr int kRoll = kStart, kShape = kEnd;
-constexpr int kParamMin[kParamCount] = {-24, 1, 0, 0, 0, 0, 0, 0, 0, 0, -16, -12, -12, -kFineMax, -kFineMax};   // velocity 0: silent
+// kReverse: the voices' ENVERS, 0 or 1; the drums' PENTE (one each, a note held on a pad): -64 each roll hit softer than
+// the one before, 0 all alike, 64 each louder (as songs kept 0 there).
+constexpr int kSlopeMax = 64;
+constexpr int kParamMin[kParamCount] = {-24, 1, 0, 0, 0, 0, 0, 0, -kSlopeMax, 0, -16, -12, -12, -kFineMax, -kFineMax};   // velocity 0: silent
 constexpr int kAmountMax = 127;            // FORCE, ECHO, REVERB / FLOU and the effects: 0 (off) to 127 (0-32 before version 26)
 // Version 19: DUREE 1 to 32 (drums and voices: 16 as made, as 5 was; the bass in quarter steps up to 16, then by
 // 3 to a whole bar at 32; the pad in steps, the piano in half steps); the drums' GAIN 0-32 (26 as made), PAN +-16.
 constexpr int kLengthMax = 32, kDrumGainMax = 127, kDrumPanMax = 64, kDrumGainStart = 103;   // (0-32, 26; +-16 before version 26)
-constexpr int kParamMax[kParamCount] = {24, kLengthMax, 100, kAmountMax, kEchoMax, kEchoMax, kAmountMax, kAmountMax, 1,
+constexpr int kParamMax[kParamCount] = {24, kLengthMax, 100, kAmountMax, kEchoMax, kEchoMax, kAmountMax, kAmountMax, kSlopeMax,
                                         kDrumGainMax, kDrumPanMax, 12, 12, kFineMax, kFineMax};
 // As the songs of version 25 and before started (0-32, pans +-16): the upgrades' own.
 constexpr int kParamStartV25[kTrackCount][kParamCount] = {
@@ -699,6 +702,11 @@ public:
     bool block_enabled(int b) const { return (mask_ >> b) & 1; }
     int blocks_enabled() const { return (mask_ & 1) + ((mask_ >> 1) & 1) + ((mask_ >> 2) & 1) + ((mask_ >> 3) & 1); }
     uint32_t blocks_serial() const { return serial_; }         // changes with every swap, on / off, copy
+    // The blocks that are on play one after the other, each its own length (its longest line's bars); one on: it goes round.
+    int song_bars() const;
+    // Playing: the block shown is the one to play from the next bar (and the ones on go on from there); stopped: at once.
+    void request_block(int b) { if (enaga::clock::running()) pending_ = uint8_t(b); else select_block(b); }
+    bool block_requested() const { return pending_ < kBlocks; }
     bool blocks_used() const { return used_; }                 // any block work done in this song (kept on the card then)
     void select_block(int b);                                  // main context, stopped
     bool toggle_block(int b);                                  // on / off (never the last one on); true if done
@@ -1028,7 +1036,8 @@ private:
     uint32_t pattern_copy(uint8_t *buffer, bool out);
     void swap_to(int block);
     uint8_t *mem_ = nullptr;
-    volatile uint8_t live_ = 0, mask_ = 1;
+    volatile uint8_t live_ = 0, mask_ = 1, pending_ = 255;
+    uint32_t block_start_ = 0;                         // the bar (since PLAY) the block playing began on
     bool used_ = false;
     volatile uint32_t serial_ = 0;
     uint32_t pattern_bytes_ = 0;

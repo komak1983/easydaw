@@ -102,7 +102,11 @@ bool Groove::init() {
     mem_ = new uint8_t[16 + 5 * pattern_bytes_];            // header, 4 blocks, and an empty one to start new ones from
     if (!mem_) return false;
     for (uint32_t i = 0; i < 16 + 4 * pattern_bytes_; i++) mem_[i] = 0;
+    // The empty one a new block starts from: the pattern with no notes (the live one parked meanwhile).
+    pattern_copy(mem_ + 16, true);
+    for (int t = 0; t < kTrackCount; t++) clear_track(t);
     pattern_copy(mem_ + 16 + 4 * pattern_bytes_, true);
+    pattern_copy(mem_ + 16, false);
     reset_blocks();
     return true;
 }
@@ -187,6 +191,7 @@ void Groove::reset_blocks() {
     if (!mem_) return;
     live_ = 0;
     mask_ = 1;
+    pending_ = 255;
     used_ = false;
     flush_block();                                   // block 0: the live arrays, as they are
     for (int b = 1; b < kBlocks; b++) {
@@ -204,6 +209,22 @@ bool Groove::adopt_blocks() {
     used_ = true;
     flush_block();
     return true;
+}
+
+static int bar_pages_of(int stretch, int page, int limit);
+
+// The bars of the pattern now: its longest line's (a bar stretched past 16 counts once).
+int Groove::song_bars() const {
+    int most = 1;
+    for (int t = 0; t < kTrackCount; t++)
+        for (int r = 0; r < kRows; r++) {
+            if (r != settings_row(t, r)) continue;
+            const int limit = (length(t, r) + kSteps - 1) / kSteps;
+            int n = 0;
+            for (int p = 0; p < limit; n++) p += bar_pages_of(stretch_[t][r][p], p, limit);
+            if (n > most) most = n;
+        }
+    return most;
 }
 
 int Groove::song_steps() const {
@@ -998,9 +1019,9 @@ void Groove::start_roll(int track, int row, int step, float *velocity) {
     const int span = value(track, row, kShape, step);
     const float steps = 1.0f + float(span < 0 ? 0 : span) * (15.0f / float(kFineMax));
     l.track = track;
-    // PENTE (SON 4 of the drums, 64: flat): down, each hit of every roll softer than the one before; up, louder.
+    // PENTE (the drum's own, 0: flat): down, each hit of every roll softer than the one before; up, louder.
     // A swell ends on the note's own force.
-    const float factor = track == kDrums ? enaga::dsp::exp2(float(sound_[kDrums][3] - 64) * (0.6f / 64.0f)) : 1.0f;
+    const float factor = track == kDrums ? enaga::dsp::exp2(float(value(track, row, kReverse, step)) * (0.6f / float(kSlopeMax))) : 1.0f;
     float first = *velocity;
     for (int h = 1; h < hits && factor > 1.0f; h++) first /= factor;
     first = first < 0.05f ? 0.05f : first;
@@ -1782,14 +1803,25 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             }
         }
         const uint32_t in_bar = uint32_t(tick % kBarTicks), bar_no = uint32_t(tick / kBarTicks);   // (once a tick)
-        // Blocks: every 4 bars the next enabled one (in order) takes the live place; bars then count from its start.
-        const int on = blocks_enabled();
-        if (tick % (kBarTicks * 4) == 0 && (on > 1 || !block_enabled(live_))) {
-            int want = int((tick / (kBarTicks * 4)) % uint64_t(on));
-            for (int b = 0; b < kBlocks; b++)
-                if (block_enabled(b) && want-- == 0) { swap_to(b); break; }
+        // Blocks: the ones that are on play one after the other, each as long as its longest line; where the one playing
+        // ends, the next one on takes the live place (one on: it goes round). PLAY: the first one on starts.
+        if (tick == 0) {
+            block_start_ = 0;
+            pending_ = 255;
+            if (!block_enabled(live_) || blocks_enabled() > 1)
+                for (int b = 0; b < kBlocks; b++)
+                    if (block_enabled(b)) { swap_to(b); break; }
+        } else if (tick % kBarTicks == 0 && (pending_ < kBlocks || (blocks_enabled() > 1 && (bar_no - block_start_) % uint32_t(song_bars()) == 0))) {
+            int next = pending_ < kBlocks ? pending_ : -1;
+            pending_ = 255;
+            for (int k = 1; k <= kBlocks && next < 0; k++)
+                if (block_enabled((live_ + k) % kBlocks)) next = (live_ + k) % kBlocks;
+            if (next >= 0 && next != live_) {
+                swap_to(next);
+                block_start_ = bar_no;
+            }
         }
-        const uint32_t bar_off = on > 1 ? bar_no / 4 * 4 : 0, bars_here = bar_no - bar_off;
+        const uint32_t bar_off = block_start_, bars_here = bar_no - bar_off;
         const uint64_t count_off = uint64_t(bar_off) * kSteps;
         if (sixteenth) master_head_ = int((due.count >= count_off ? due.count - count_off : 0) % uint32_t(song_steps()));   // the global effects' step
         bool mixed = false;

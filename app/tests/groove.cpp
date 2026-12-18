@@ -1324,7 +1324,15 @@ int main() {
         t.check("DUREE ROULEMENT: 8 hits spread over the bar", early >= 2 && early < 8 && w.fired(kDrums, kKick) == 8);
     }
 
-    // Blocks: block 0 has a kick, block 1 a snare; both on, 4 bars each: the song goes kick x4, snare x4, kick again.
+    // A new block is empty (not the starter song); blocks follow each other at their real length.
+    {
+        Groove g;
+        g.init();
+        const bool had = g.step(kDrums, kKick, 0) || g.step(kDrums, kHatClosed, 0);
+        g.select_block(1);
+        t.check("a new block is empty", had && !g.step(kDrums, kKick, 0) && !g.step(kDrums, kHatClosed, 0));
+    }
+    // Blocks: block 0 has a kick, block 1 a snare; both on, one bar each: kick, snare, kick... (real lengths).
     {
         Groove g;
         g.init();
@@ -1338,7 +1346,7 @@ int main() {
         t.check("blocks: two on, one live", g.blocks_enabled() == 2 && g.block() == 0);
         run_clock(120.0f, 0);
         (void)run(g, 16.5);
-        t.check("blocks: kick 4 bars, snare 4 bars, kick again", g.fired(kDrums, kKick) == 5 && g.fired(kDrums, kSnare) == 4);
+        t.check("blocks: one bar each, one after the other", g.fired(kDrums, kKick) == 5 && g.fired(kDrums, kSnare) == 4);
         Groove h;
         h.init();
         t.check("blocks: the last one on can't go off", h.blocks_enabled() == 1 && !h.toggle_block(0));
@@ -1354,7 +1362,7 @@ int main() {
             for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
             g.set_step(kDrums, kKick, 0, true);
             g.set_param(kDrums, kKick, kRoll, 127);
-            g.set_sound(kDrums, 3, slopes[pass]);
+            g.set_param(kDrums, kKick, kReverse, slopes[pass] - 64);
             run_clock(120.0f, 0);
             const Buffer out = channel(run(g, 0.13), 0);
             const size_t half = out.size() / 2;

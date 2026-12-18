@@ -844,7 +844,10 @@ public:
     }
     bool song_owner() const { return mode_ == kOverview; }
     bool has_tones() const { return tone_slot(track_) >= 0; }
-    bool macros_here() const { return mode_ == kPlaying || mode_ == kOverview || mode_ == kChoosePad; }
+    // The pencil's INSTRU page on an instrument (TRK 2-4): a knob touched opens the synthesis groups there (no note held: the song
+    // goes on, nothing sounds); the arrows bring the instrument list back.
+    bool pencil_synth() const { return mode_ == kTrack && track_page_ == 2 && melodic_slot(track_) >= 0; }
+    bool macros_here() const { return mode_ == kPlaying || mode_ == kOverview || mode_ == kChoosePad || pencil_synth(); }
     // A STEP held (on the base screen): its own four, FORCE DUREE ROULE FORME (voices: FORCE DUREE DEBUT FIN), as a group.
     static constexpr int kStepBank = 4;
     static constexpr int kSynthT = 26;            // a drum pad held: that drum's TIMBRE BRUIT VARIATION DISTO (26-29)
@@ -859,7 +862,7 @@ public:
     int macro_target(int k) const { return song_owner() ? kSongDirect[k] : k == 0 ? 1 : 16 + k; }   // track: A ECHO, VALUE the volume (FORCE: a STEP held)
     // The group's 4 (-1: none there).
     int bank_target(int bank, int k) const {
-        if (note_synth() && bank != 2) {           // a note held on an instrument: how its sound is made (A COULEUR, B ESPACE, D SALE)
+        if ((note_synth() || pencil_synth()) && bank != 2) {           // a note held on an instrument: how its sound is made (A COULEUR, B ESPACE, D SALE)
             // 8-11 = SON's four (as set by the engine), 30 + k the new ones (k 4-11): bass TON BRILLANCE SUB DETUNE / ATTAQUE
             // RELACHE GLISSE BALAYE / - / CLAQUE FORME DISTO RESONANCE; piano BRILLANT DURETE DETUNE TON / RELACHE ATTAQUE
             // DECLIN VITESSE / - / SENS INHARMONIE BRUIT OCTAVE; pad and the rest BRILLANT DETUNE SOUFFLE RESONANCE / ATTAQUE
@@ -990,9 +993,11 @@ public:
     }
     // A setting turned while the note held is quiet: it plays for a moment (at most every 700 ms) to hear the change.
     void hear_setting() {
-        if (!note_synth() || enaga::clock::running()) return;
-        const int r = pad_held_row();
-        if (!pad_quiet_[r] || now_ - heard_at_ < 700) return;
+        if (enaga::clock::running() || now_ - heard_at_ < 700) return;     // (playing: the song is what is heard)
+        int r;
+        if (note_synth()) { r = pad_held_row(); if (!pad_quiet_[r]) return; }
+        else if (pencil_synth()) r = selected_[track_];                    // the pencil: the note chosen, as it is set
+        else return;
         heard_at_ = now_;
         audition(track_, r);
     }
@@ -2443,6 +2448,11 @@ public:
             tempo_fast_ = spin_[encoder] > 10 ? 10 : spin_[encoder] > 6 ? 5 : spin_[encoder] > 2 ? 2 : 1;
         }
         if (mode_ == kSettings && encoder < 4) { setting_turn(encoder, delta); return; }
+        if (pencil_synth() && encoder < 4) {           // the pencil on an instrument: its synthesis, group by group
+            if (bank_ < 0) bank_ = clr_bank_ = 0;
+            target_turn(bank_target(shown_bank(), encoder), delta);
+            return;
+        }
         if (mode_ == kTrack && encoder < 4) {          // F8: the track's effects, or its sound
             if (track_page_ == 0) effect_turn(encoder, delta);
             else if (track_page_ == 1) sound_turn(encoder, delta);

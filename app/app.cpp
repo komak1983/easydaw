@@ -2009,14 +2009,25 @@ public:
         case ENAGA_KEY_PUSH_VALUE:             // VALUE pushed: copy the bar shown; on another bar: paste it there
             if (mode_ == kPlaying) copy_or_paste();
             break;
-        case ENAGA_KEY_F5:                     // PLAY
+        case ENAGA_KEY_F5:                     // PLAY (a TRK held: that track plays again; else every paused one)
             leave_sampling();
+            {
+                const int held = held_track();
+                if (held >= 0) { groove_.set_paused(held, false); trk_used_[held_index()] = true; show_text("PISTE JOUE"); }
+                else groove_.resume_all();
+            }
             if (!enaga::clock::running()) {
                 groove_.reset_playhead();
                 enaga::clock::start();
             }
             break;
-        case ENAGA_KEY_F6:                     // STOP (and the end of a WAV export)
+        case ENAGA_KEY_F6:                     // STOP (and the end of a WAV export); a TRK held while playing: that track pauses
+            if (enaga::clock::running() && held_track() >= 0) {
+                groove_.set_paused(held_track(), true);
+                trk_used_[held_index()] = true;
+                show_text("PISTE EN PAUSE");
+                break;
+            }
             stop_export();
             leave_sampling();
             enaga::clock::stop();
@@ -2626,6 +2637,7 @@ private:
             const uint8_t grey = lit ? 0 : muted ? 3 : 12;   // (no track chosen here: the whole song)
             icon(canvas, 2, y, track_icon(groove_.kind(t)), kIconSize, grey);
             if (groove_.muted_now(t)) canvas.rect(0, y + 5, 26, 1, 15);   // crossed out
+            if (groove_.paused(t)) for (int x = 0; x < 26; x += 4) canvas.rect(x, y + 5, 2, 1, 15);   // paused: dashed
             if (groove_.solo() == t) { canvas.rect(0, y - 1, 2, 13, 15); canvas.rect(24, y - 1, 2, 13, 15); }   // SOLO: framed
             const char number[2] = {char('1' + i), 0};       // as on the upper pads: TRK 1 to 7
             canvas.text(17, y + 2, number, grey);
@@ -2834,6 +2846,15 @@ private:
         }
         *out = step;
         return true;
+    }
+    // The TRK pad held, if any: its track (-1: none), and its place in the row.
+    int held_index() const {
+        for (int i = 0; i < kTrackCount; i++) if (trk_held_[i] && !trk_fx_[i]) return i;
+        return 0;
+    }
+    int held_track() const {
+        for (int i = 0; i < kTrackCount; i++) if (trk_held_[i] && !trk_fx_[i]) return kTrackOrder[i];
+        return -1;
     }
     void hold_step(int key) {
         int step;

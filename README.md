@@ -162,7 +162,7 @@ Chaque effet est suivi du réglage qui le règle (VITESSE pour VAGUE ou TREMOLO,
 
 **Batterie** : sa reverb est à elle, plus courte que celle du morceau. REVERB règle combien chaque son y part (son par son, enregistrable sur les pas : on peut l'allumer juste sur un coup) ; REV TAILLE et REV TON règlent sa durée et sa couleur, pour tout le kit. **ENVELOPPE** ferme le filtre pendant que le son s'éteint (son par son). **Pad tenu** + un groupe : ce son seul ; ce qui ne peut régler que tout le kit (COMPRESSE, DISTO, ECRASE, RADIO, ABIME, la reverb) est marqué **KIT**.
 
-**Étirer** (FUNC + ◀ ▶) va de 1 à 32 pas par mesure : au-delà de 16, ce sont des triples croches, la ligne fait ses 16 pas et recommence.
+**Étirer** (FUNC + ◀ ▶) va de 1 à 32 pas par mesure : au-delà de 16, ce sont des triples croches : **les pas de la mesure suivante prennent le relais** (32 pas sur la durée d'une mesure : les 16 de cette page, puis les 16 de la page d'après ; avec une seule mesure, la ligne recommence).
 
 **Pas par ligne** : une ligne avec moins de pas que la mesure (◀ ▶) tourne toute seule : à 12 pas, elle repart du début tous les 12 pas et se décale du reste d'une mesure à l'autre.
 
@@ -187,6 +187,10 @@ doux, toujours là, enlève l'infra-grave sous 60 Hz (le GRAVE ne fait plus satu
 Quand on joue un pad puis qu'on touche un STEP pour y poser une note, la note garde **la force du toucher** (FORCE) et,
 sur la basse, le piano et la nappe, **le temps où le pad a été tenu** (DUREE). Sans note jouée avant sur cette ligne,
 le pas prend les réglages de la piste.
+
+### Couper une piste sans la muter (jeu en direct)
+
+**Tenir un TRK puis appuyer sur STOP** : cette piste ne joue plus ses notes enregistrées, mais la lecture continue (la barre avance, les autres pistes jouent, on peut jouer sur les pads et tourner les boutons : un solo). **TRK tenu + PLAY** la remet en route ; **PLAY seul** remet en route toutes les pistes coupées. Sur GLOBAL (F7), une piste coupée est barrée en pointillés.
 
 ### Un pad de voix dans le crayon (SPLIT, KEY, LOOPER)
 

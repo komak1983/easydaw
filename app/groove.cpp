@@ -1240,6 +1240,7 @@ void Groove::play_steps(int track, uint32_t rows, int i, int j, int stretch) {
     const float accent = (j * 4) % stretch == 0 ? 1.0f : 0.85f;   // on the beat
     for (int r = 0; r < kRows; r++)
         if (rows & (1u << r)) playhead_[track][r] = i, last_stretch_[track][r] = uint8_t(stretch);
+    if (paused(track)) return;                          // (paused: the playhead goes on, nothing plays)
     auto on = [&](int r) { return (rows & (1u << r)) && !skipped(track, r, uint32_t(i)) && step(track, r, i); };
     if (track == kDrums) {
         for (int r = 0; r < kRows; r++)
@@ -1654,6 +1655,15 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
                 }
                 // Fewer steps than the bar holds: the row goes round on its own (12: back to its first every 12
                 // steps), so it slides against the others from bar to bar (simon's polymetry).
+                if (s > kSteps) {                          // 17 to 32 a bar: the next bar's steps carry on (two pages, one bar)
+                    const int page = (b + j / kSteps) % track_bars, in = j % kSteps;
+                    const int m = count_[t][r][page] ? count_[t][r][page] : 1;
+                    at_step[r] = page * kSteps + in % m;
+                    at_j[r] = j;
+                    at_s[r] = s;
+                    due_rows |= 1u << r;
+                    continue;
+                }
                 const int n = count_[t][r][b] ? count_[t][r][b] : 1;
                 at_step[r] = b * kSteps + int(free % uint64_t(n));
                 at_j[r] = j;

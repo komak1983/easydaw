@@ -869,6 +869,19 @@ int main() {
                 std::printf("  hat hits: %d\n", int(fast.fired(kDrums, kHatClosed)));
         }
 
+        {                                             // 32 a bar on a two-bar track: the second bar's steps carry on
+            enaga::clock::stop();
+            Groove two;
+            two.init();
+            for (int tr = 0; tr < kTrackCount; tr++) two.clear_track(tr);
+            two.set_length(kDrums, kHatClosed, 32);
+            two.set_stretch(kDrums, kHatClosed, 0, 32);
+            two.set_step(kDrums, kHatClosed, 16, true);
+            run_clock(120.0f, 0);
+            (void)run(two, 1.9);
+            t.check("ETIRE 32: the next bar's first step plays in the second half", two.fired(kDrums, kHatClosed) == 1);
+        }
+
         static SongV4 v4;
         v4 = SongV4{};
         v4.magic = kSongMagic;
@@ -1275,6 +1288,21 @@ int main() {
         run_clock(120.0f, 0);
         (void)run(h, 0.4);
         t.check("no ROULE: one hit", h.fired(kDrums, kKick) == 1);
+    }
+
+    // A track paused: its notes stay quiet, the playhead goes on; resumed, it plays again.
+    {
+        Groove g;
+        g.init();
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        for (int st = 0; st < 16; st++) g.set_step(kDrums, kKick, st, true);
+        g.set_paused(kDrums, true);
+        run_clock(120.0f, 0);
+        (void)run(g, 0.4);
+        t.check("a paused track plays nothing", g.fired(kDrums, kKick) == 0);
+        g.resume_all();
+        (void)run(g, 0.4);
+        t.check("and again once resumed", g.fired(kDrums, kKick) > 0);
     }
 
     // A version 25 song (0-32, pans +-16) is read as 0-127, pans +-64: the same settings, finer.

@@ -2209,12 +2209,13 @@ public:
         case ENAGA_KEY_PUSH_VALUE:             // VALUE pushed: copy the bar shown; on another bar: paste it there
             if (mode_ == kPlaying) copy_or_paste();
             break;
-        case ENAGA_KEY_F5:                     // PLAY (a TRK held: that track plays again; else every paused one)
+        case ENAGA_KEY_F5:                     // PLAY (a TRK held: that track plays again; a pad held: that note; else every paused one)
             leave_sampling();
             if (live_armed_ && export_state_ == 0) { if (mode_ == kSongs) { stop_preview(); mode_ = kPlaying; } begin_live(); }
             {
                 const int held = held_track();
                 if (held >= 0) { groove_.set_paused(held, false); trk_used_[held_index()] = true; show_text("PISTE JOUE"); }
+                else if (pad_held_row() >= 0 && mode_ == kPlaying) { groove_.set_row_paused(track_, pad_held_row(), false); show_text("NOTE JOUE"); }
                 else groove_.resume_all();
             }
             if (!enaga::clock::running()) {
@@ -2227,6 +2228,11 @@ public:
                 groove_.set_paused(held_track(), true);
                 trk_used_[held_index()] = true;
                 show_text("PISTE EN PAUSE");
+                break;
+            }
+            if (enaga::clock::running() && mode_ == kPlaying && pad_held_row() >= 0) {   // a note held: that note pauses
+                groove_.set_row_paused(track_, pad_held_row(), true);
+                show_text("NOTE EN PAUSE");
                 break;
             }
             stop_export();
@@ -2465,6 +2471,7 @@ public:
             const int head = playing && groove_.playhead(track_, row) / kSteps == bar ? groove_.playhead(track_, row) - first : -1;
             const bool unplayed = page() >= track_bars();   // a bar not played yet: what would play there, grey
             if (chosen) canvas.rect(0, y - 1, 128, row_h, 3);
+            if (groove_.row_paused(track_, row)) for (int x = 0; x < 128; x += 6) canvas.rect(x, y + 4, 3, 1, 15);   // paused: dashed
             for (int step = 0; step < per_bar; step++) {
                 const int x = step * 128 / per_bar, w = (step + 1) * 128 / per_bar - x;
                 const bool again = step >= n || unplayed;

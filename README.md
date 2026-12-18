@@ -191,7 +191,7 @@ le pas prend les réglages de la piste.
 
 ### Couper une piste sans la muter (jeu en direct)
 
-**Tenir un TRK puis appuyer sur STOP** : cette piste ne joue plus ses notes enregistrées, mais la lecture continue (la barre avance, les autres pistes jouent, on peut jouer sur les pads et tourner les boutons : un solo). **TRK tenu + PLAY** la remet en route ; **PLAY seul** remet en route toutes les pistes coupées. Sur GLOBAL (F7), une piste coupée est barrée en pointillés.
+**Tenir un TRK puis appuyer sur STOP** : cette piste ne joue plus ses notes enregistrées, mais la lecture continue (la barre avance, les autres pistes jouent, on peut jouer sur les pads et tourner les boutons : un solo). **TRK tenu + PLAY** la remet en route ; **PLAY seul** remet en route toutes les pistes coupées. **Même logique pour une note** : tenir un pad (une ligne de la batterie, une note) puis **STOP** met cette note seule en pause (pointillés sur sa ligne), **pad tenu + PLAY** la relance. Sur GLOBAL (F7), une piste coupée est barrée en pointillés.
 
 ### Un pad de voix dans le crayon (SPLIT, KEY, LOOPER)
 

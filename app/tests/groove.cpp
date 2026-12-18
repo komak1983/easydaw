@@ -1373,6 +1373,21 @@ int main() {
         t.check("PENTE: down, the roll dies away; up, it swells", energy[0] < energy[1] && energy[1] < energy[2]);
     }
 
+    // A note paused on its own: the snare stays quiet, the kick plays.
+    {
+        Groove g;
+        g.init();
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        for (int st = 0; st < 16; st++) { g.set_step(kDrums, kKick, st, true); g.set_step(kDrums, kSnare, st, true); }
+        g.set_row_paused(kDrums, kSnare, true);
+        run_clock(120.0f, 0);
+        (void)run(g, 0.4);
+        t.check("a paused note plays nothing, the others do", g.fired(kDrums, kSnare) == 0 && g.fired(kDrums, kKick) > 0);
+        g.resume_all();
+        (void)run(g, 0.4);
+        t.check("a paused note plays again once resumed", g.fired(kDrums, kSnare) > 0);
+    }
+
     // A track paused: its notes stay quiet, the playhead goes on; resumed, it plays again.
     {
         Groove g;

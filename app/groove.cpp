@@ -1414,7 +1414,7 @@ void Groove::play_steps(int track, uint32_t rows, int i, int j, int stretch) {
     for (int r = 0; r < kRows; r++)
         if (rows & (1u << r)) playhead_[track][r] = i, last_stretch_[track][r] = uint8_t(stretch);
     if (paused(track)) return;                          // (paused: the playhead goes on, nothing plays)
-    auto on = [&](int r) { return (rows & (1u << r)) && !skipped(track, r, uint32_t(i)) && step(track, r, i); };
+    auto on = [&](int r) { return (rows & (1u << r)) && !row_paused(track, r) && !skipped(track, r, uint32_t(i)) && step(track, r, i); };
     if (track == kDrums) {
         for (int r = 0; r < kRows; r++)
             if (on(r)) {

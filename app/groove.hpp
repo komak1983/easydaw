@@ -910,7 +910,12 @@ public:
     // A track paused (live: TRK held + STOP): its notes stop playing, the playhead goes on; not a mute. Never saved.
     bool paused(int track) const { return (paused_ >> track) & 1u; }
     void set_paused(int track, bool on) { paused_ = uint8_t(on ? paused_ | (1u << track) : paused_ & ~(1u << track)); }
-    void resume_all() { paused_ = 0; }
+    void resume_all() { paused_ = 0; for (int t = 0; t < kTrackCount; t++) paused_rows_[t] = 0; }
+    // One note (a line of a track) paused on its own: the pad held and STOP; held and PLAY, it plays again.
+    bool row_paused(int track, int row) const { return (paused_rows_[track] >> row) & 1u; }
+    void set_row_paused(int track, int row, bool on) {
+        paused_rows_[track] = uint8_t(on ? paused_rows_[track] | (1u << row) : paused_rows_[track] & ~(1u << row));
+    }
     int solo() const { return solo_; }
     void set_solo(int track) { solo_ = track >= 0 && track < kTrackCount ? int8_t(track) : int8_t(-1); }
     bool silent(int track) const { return muted_now(track) || (solo_ >= 0 && solo_ != track); }   // muted or not the solo
@@ -1146,7 +1151,7 @@ private:
     volatile bool muted_[kTrackCount] = {};
     volatile uint8_t mute_set_[kMaxSteps] = {}, mute_on_[kMaxSteps] = {};
     volatile int8_t solo_ = -1;
-    volatile uint8_t paused_ = 0;
+    volatile uint8_t paused_ = 0, paused_rows_[kTrackCount] = {};
     SliceVoice voices_[kVoiceTracks][kVoicePolyphony];
     int voice_row_[kVoiceTracks] = {};                // each voice's row played last, for its sends
     int8_t voice_of_row_[kVoiceTracks][kRows] = {};   // which of its players a row started last (BOUCLE's release)

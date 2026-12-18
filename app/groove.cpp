@@ -1245,9 +1245,11 @@ void Groove::start(int track, int row, float velocity, int step) {
     } else if (kind(track) == kPad || kind(track) == kPiano) {
         const int m = melodic_slot(track);
         const bool pad = kind(track) == kPad;
-        // The guard: with the processor near full, fewer notes at once (a chord keeps its first ones).
-        // Counted on this track, and on all the free tracks together (three NAPPE tracks are the heaviest).
-        if (lean_ > 0) {
+        // The budget, always (not only when the processor is already full: the guard that measures comes after the
+        // fact, a peak has clicked by then): at most kMelodicBudget notes sounding on the three free tracks together
+        // (three NAPPE tracks are the heaviest), 8 on one track. With the processor near full, fewer (lean_): a chord
+        // keeps its first ones.
+        {
             int sounding = 0, all = 0;
             for (int s = 0; s < kMelodicCount; s++)
                 for (int r = 0; r < kRows; r++) {
@@ -1256,7 +1258,8 @@ void Groove::start(int track, int row, float velocity, int step) {
                     all += on;
                     if (s == m) sounding += on;
                 }
-            if (sounding >= (lean_ == 1 ? 7 : 5) || (lean_ > 1 && all >= 12)) return;
+            const int own = lean_ == 0 ? kRows : lean_ == 1 ? 7 : 5, every = lean_ > 1 ? 12 : kMelodicBudget;
+            if (sounding >= own || all >= every) return;
         }
         const float hz = note_hz(note(track, row) + pitch(track, row, step) + arp_shift_);
         const float a = enaga::dsp::exp2(float(son(track, 0) - 5) * 0.6f), b = enaga::dsp::exp2(float(son(track, 1) - 5) * 0.5f);

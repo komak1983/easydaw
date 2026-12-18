@@ -664,6 +664,7 @@ public:
         show_text(hint);                              // e.g. "AVEC ROULE": FUNC + D on the track
     }
     void open_track(int track) {
+        if (mode_ != kTrack) track_back_mode_ = mode_ == kOverview ? kOverview : kPlaying;   // where the same TRK again goes back to
         leave_sampling();
         drum_one_ = -1;                               // the drums: the whole kit first
         track_ = track;
@@ -843,11 +844,17 @@ public:
     // A STEP held (on the base screen): its own four, FORCE DUREE ROULE FORME (voices: FORCE DUREE DEBUT FIN), as a group.
     static constexpr int kStepBank = 4;
     static constexpr int kEchoTime = 25;          // a track's group B: the echo's time (the song's, as on GLOBAL)
-    int shown_bank() const { return step_held_ >= 0 && mode_ == kPlaying ? kStepBank : bank_; }
+    // A note held on an instrument (TRK 2-4): its four are the instrument's SON (how its sound is made).
+    static constexpr int kNoteBank = 5;
+    bool note_synth() const {
+        return mode_ == kPlaying && step_held_ < 0 && track_ != kDrums && !is_voice(track_) && pad_held_row() >= 0;
+    }
+    int shown_bank() const { return step_held_ >= 0 && mode_ == kPlaying ? kStepBank : note_synth() ? kNoteBank : bank_; }
     bool bank_shown() const { return macros_here() && shown_bank() >= 0; }
     int macro_target(int k) const { return song_owner() ? kSongDirect[k] : k == 0 ? 1 : 16 + k; }   // track: A ECHO, VALUE the volume (FORCE: a STEP held)
     // The group's 4 (-1: none there).
     int bank_target(int bank, int k) const {
+        if (bank == kNoteBank) return 8 + k;
         if (bank == kStepBank) {
             static const int8_t kStepItems[2][4] = {{4, 2, 20, 21}, {4, 2, 22, 23}};   // FORCE DUREE ROULE FORME / DEBUT FIN
             return kStepItems[is_voice(track_) ? 1 : 0][k];
@@ -865,7 +872,10 @@ public:
             {{3, 15, 8, 9}, {25, 5, 6, 10}, {0, 2, 4, 12}, {13, 14, 7, 11}},      // KEY: ATTAQUE RELACHE / GRAIN TAILLE / COMPRESSE / NUAGE HAUTEUR
             {{3, 15, 8, 9}, {25, 5, 7, 11}, {0, 2, 4, 12}, {13, 14, 6, 10}}};     // LOOPER: ATTAQUE RELACHE / BEGAIE RALENTI / COMPRESSE / ROBOT ENVELOPPE
         const int t = kGroups[groove_.kind(track_)][bank][k];
-        return t >= 12 && t < 20 && !has_tones() ? -1 : t;
+        if (t >= 12 && t < 20 && !has_tones()) return -1;
+        // A drum pad held: only what is that drum's own; what belongs to the whole kit is not there (not greyed).
+        if (track_ == kDrums && one_drum() && ((t >= 8 && t < 16) || t == kEchoTime)) return -1;
+        return t;
     }
     static constexpr const char *kStepNames[5] = {"ROULE", "DUREE ROUL", "DEBUT", "FIN", "PENTE"};
     static constexpr int kStepParams[5] = {kRoll, kShape, kStart, kEnd, kReverse};
@@ -1003,8 +1013,8 @@ public:
         canvas.rect(0, 18, 128, 110, 0);
         const int bank = shown_bank();
         char title[22] = "A ";
-        if (bank == kStepBank) {
-            const char *own = "CETTE NOTE";
+        if (bank == kStepBank || bank == kNoteBank) {
+            const char *own = bank == kNoteBank ? "SON DE LA NOTE" : "CETTE NOTE";
             for (int i = 0; own[i]; i++) title[i] = own[i], title[i + 1] = 0;
         } else {
             title[0] = char('A' + bank);
@@ -1027,7 +1037,6 @@ public:
             if (t < 0) { canvas.rect(cx - 3, cy, 6, 1, 4); continue; }
             const uint8_t ink = asleep(t) ? 6 : 15;
             // A drum pad held: what can't be set for one drum (the SON's, COMPRESSE...) says it's the whole kit's.
-            if (track_ == kDrums && one_drum() && t >= 8 && t < 16) canvas.text(x0 + 40, y0 + 2, "KIT", 6);
             int lo, hi;
             target_range(t, &lo, &hi);
             int v = target_value(t);
@@ -1982,7 +1991,7 @@ public:
                     trk_long_[i] = true;               // (held: nothing more)
                 } else if (mode_ == kTrack) {
                     if (track_ == kTrackOrder[i] && (track_ == kDrums || is_voice(track_)) && drum_one_ >= 0) drum_one_ = -1;   // all the drums / pads
-                    else if (track_ == kTrackOrder[i]) mode_ = kOverview;   // the same again: back to GLOBAL
+                    else if (track_ == kTrackOrder[i]) mode_ = track_back_mode_;   // the same again: back where it came from
                     else track_ = kTrackOrder[i], drum_one_ = -1, track_page_ = track_pages() == 3 ? 2 : 3;   // another: that track's screen
                     trk_long_[i] = true;
                 }
@@ -2073,6 +2082,16 @@ public:
             bank_ = clr_bank_ = k;
             clear_bank(true);
         }
+        // < > held (the steps of a line; with FUNC, its stretch): after a moment it goes on by itself, faster and
+        // faster (1 to 64 would take a while); letting go then does nothing more.
+        for (int k : {int(ENAGA_KEY_LEFT), int(ENAGA_KEY_RIGHT)}) {
+            const uint32_t held = now_ - key_since_[k];
+            if (!key_held_[k] || mode_ != kPlaying || step_held_ >= 0 || held < 350 || now_ < repeat_at_) continue;
+            key_long_[k] = true;
+            const int speed = held > 2400 ? 8 : held > 1500 ? 4 : held > 800 ? 2 : 1;
+            change_steps(selected_[track_], k == ENAGA_KEY_RIGHT ? speed : -speed, func_);
+            repeat_at_ = now_ + 110;
+        }
         for (int i = 0; i < kTrackCount; i++)
             if (trk_held_[i] && !trk_long_[i] && now_ - trk_since_[i] >= kLongMs) {
                 trk_long_[i] = true;
@@ -2121,6 +2140,9 @@ public:
 
     void on_key(int key, bool down) override {
         splash_ = false;
+        if (down && key != ENAGA_KEY_F1)               // a key pressed while a TRK pad is held (A-D pushed...): it is for that track, not the pencil
+            for (int i = 0; i < kTrackCount; i++)
+                if (trk_held_[i] && !trk_fx_[i] && !trk_used_[i]) trk_turned_[i] = trk_used_[i] = true;
         if (key == ENAGA_KEY_F1) {                 // FUNC: held, the second use of the others; tapped alone, what it changes
             if (down) { func_ = true; func_used_ = false; func_since_ = now_; return; }
             func_ = false;
@@ -2364,6 +2386,13 @@ public:
 
     void update(uint32_t ms) override {
         now_ = ms;
+        if (ms - battery_at_ >= 3000 || battery_at_ == 0) {      // the batteries: warned at 1 of 4, before Enaga's own (0) and its switching off
+            battery_at_ = ms ? ms : 1;
+            const int level = enaga::system::battery();
+            const bool low = level >= 0 && level <= 1;
+            if (low && !battery_low_) { keep_song(); show_text("PILES FAIBLES: SAUVE"); show_until_ = ms + 5000; }
+            battery_low_ = low;
+        }
         groove_.set_metronome(enaga::clock::running() && groove_.empty());
         copy_some();   // a tick to play along, the song empty
         for (int t = 0; t < kTrackCount; t++)
@@ -2413,6 +2442,10 @@ public:
         if (!macros_here()) bank_ = -1;
         if (!(splash_ && now_ < kSplashMs) && bank_shown()) draw_bank(canvas);
         if (!(splash_ && now_ < kSplashMs)) draw_export(canvas);
+        if (battery_low_ && (now_ / 600) % 2 == 0) {      // blinking at the bottom: time to plug in or change the batteries
+            canvas.rect(0, 112, 128, 14, 15);
+            canvas.text(16, 116, "PILES FAIBLES !", 0);
+        }
     }
     void draw_screen(enaga::Canvas &canvas) {
         canvas.clear();
@@ -3949,6 +3982,9 @@ private:
     Song saved_{};                             // the music as last kept on the card
     bool has_song_[kSlots] = {};               // the songs' screen: which songs are on the card
     uint32_t profiled_[Groove::kProfCount] = {}, profiled_at_ = 0;   // the sound's costs, the last second
+    uint32_t battery_at_ = 0;                   // when the batteries were last looked at
+    bool battery_low_ = false;
+    uint32_t repeat_at_ = 0;                    // the next time a held < > goes on by itself
     uint8_t sub_[kTrackCount] = {};             // the drums: the 16 steps of the bar shown (0-3)
     uint32_t block_chosen_ = 0;                 // when SELECT chose a block last (the view follows the playing one after a while)
     int block_view_ = 0, block_clip_ = -1;      // GLOBAL: the block the keys are on, the one copied
@@ -3971,6 +4007,7 @@ private:
     int copy_to_ = 0, copy_left_ = 0, copy_asked_ = 0;
     uint32_t copy_asked_at_ = 0;
     Mode mode_ = kPlaying;
+    Mode track_back_mode_ = kPlaying;           // the screen a track's pencil was opened from
     bool restore_ = false, mic_inside_ = false;
     int sample_row_ = 0;
     int sample_voice_ = kVoice;                        // the voice track a recording goes to

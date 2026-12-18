@@ -42,6 +42,7 @@ constexpr int kBars = 4;                   // a track is 1 to 4 bars long (as fa
 constexpr int kMaxSteps = kSteps * kBars;
 // The drums only: a bar can hold up to 64 steps (4 pages of 16). The first page of each bar is stored as for every
 // track (step bar * 16 + n); the other three, kept apart, have the ids after those: kMaxSteps + (bar * 3 + sub - 1) * 16 + n.
+constexpr int kMelodicBudget = 16;         // notes sounding at once on the three free tracks together, at most (the CPU's envelope)
 constexpr int kExtPages = kBars * 3, kExtSteps = kExtPages * kSteps, kStepIds = kMaxSteps + kExtSteps;
 constexpr int step_id(int bar, int sub, int idx) { return sub == 0 ? bar * kSteps + idx : kMaxSteps + (bar * 3 + sub - 1) * kSteps + idx; }
 constexpr int id_bar(int id) { return id < kMaxSteps ? id / kSteps : (id - kMaxSteps) / (3 * kSteps); }

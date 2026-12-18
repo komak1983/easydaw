@@ -120,8 +120,8 @@ Toutes les touches d'un coup d'œil : en vert ce qui marche déjà, en orange ce
 | **REC** | allume l'enregistrement (à l'arrêt, il attend PLAY) : ce qu'on joue sur les pads s'inscrit sur les pas, avec **la force de frappe** (elle devient le réglage FORCE de ce pas, sur toutes les pistes) et la **durée** des notes tenues (basse, nappe, piano), et les boutons tournés s'enregistrent (voir plus bas) |
 | **F3** (le petit menu) | l'**AIDE** de l'écran affiché ; **FUNC tapé seul** montre ce que FUNC change |
 | **F4** (la maison) | les **MORCEAUX** (voir plus bas) |
-| **F7** (FX) | **GLOBAL** : les 7 pistes l'une sous l'autre, aucune piste choisie (aucun pad TRK n'est plus vif), et les boutons A-D règlent **le morceau entier** (voir plus bas). **C'est l'écran qui s'ouvre quand on allume ou qu'on charge un morceau** : on touche un TRK (ou OK) pour aller sur les effets de cette piste |
-| **F7 tenu** + pad **TRK** | **on / off** de la piste ; pad TRK **tenu** : **solo** (F7 tenu montre la vue GLOBAL, avec les pistes éteintes barrées) |
+| **F7** (FX) | **GLOBAL** : les 7 pistes l'une sous l'autre, aucune piste choisie (aucun pad TRK n'est plus vif), et les boutons A-D règlent **le morceau entier** (voir plus bas). **C'est l'écran qui s'ouvre quand on allume ou qu'on charge un morceau** : sur GLOBAL, un pad **TRK** coupe ou remet la piste (**tenu : solo**) et on y reste ; on en sort avec **OK** ou **F7** |
+| Sur GLOBAL, ou **F7 tenu** + pad **TRK** | **on / off** de la piste ; pad TRK **tenu** : **solo** (F7 tenu montre la vue GLOBAL, avec les pistes éteintes barrées) |
 | **F8** (crayon) | l'**INSTRUMENT** de la piste (voir plus bas) |
 | **F8 tenu** | les **SONS** enregistrés du morceau |
 | **Revenir à l'écran de base** | rappuyer sur la touche qui a ouvert le menu (OK marche aussi sur TOUT LE MORCEAU) |

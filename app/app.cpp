@@ -1757,17 +1757,17 @@ public:
                 trk_held_[i] = true;
                 trk_long_[i] = false;
                 trk_since_[i] = now_;
-                trk_fx_[i] = fx_held_;
-                trk_used_[i] = fx_held_ || func_ || mode_ == kSettings || mode_ == kTrack;   // else: its settings, if held
+                const bool mixer = fx_held_ || mode_ == kOverview;   // F7 held, or GLOBAL itself: the mixer, a tap mutes, held soloes
+                trk_fx_[i] = mixer;
+                trk_used_[i] = mixer || func_ || mode_ == kSettings || mode_ == kTrack;   // else: its settings, if held
                 trk_back_[i] = track_;
-                if (fx_held_) {                        // FX + TRK: let go, mute it or hear it again; held, SOLO
+                if (mixer) {                           // GLOBAL / FX + TRK: let go, mute it or hear it again; held, SOLO
                     fx_muted_ = true;
                 } else if (func_) {
                     if (mode_ == kTrack && track_ == kTrackOrder[i]) mode_ = kPlaying;   // again: back
                     else open_track(kTrackOrder[i]);
-                } else if (mode_ == kPlaying || mode_ == kOverview) {
+                } else if (mode_ == kPlaying) {
                     track_ = kTrackOrder[i];
-                    if (mode_ == kOverview) mode_ = kPlaying;   // from the whole song: into that track
                 } else if (mode_ == kSettings) {       // GLOBAL: a track, its own settings
                     open_track(kTrackOrder[i]);
                     trk_long_[i] = true;               // (held: nothing more)
@@ -2698,30 +2698,44 @@ private:
     // The help (F3): what the keys do on the screen it was opened from; FUNC tapped alone: what FUNC changes there.
     void draw_help(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
-        static const char *const kBase[] = {"ECRAN DE BASE", "A ECHO B PAN C-D EQ",
-            "A-D APPUYE: GROUPE", " A:COULEUR B:ESPACE", " C:NOTE D:SALE", "< >: PAS DE LA LIGNE",
-            "STEP: NOTE  TENU: FORCE", "  DUREE ROULE FORME", "SOUS ECRAN: MESURE", "VALUE APPUYE: COPIE", "CLR 1X LIGNE 2X AUTOS", nullptr};
+        static const char *const kDrumsH[] = {"BATTERIE (TRK1)", "PAD: JOUE UN SON", "HAUT/BAS: LIGNE (SON)", "< >: PAS DE LA LIGNE",
+            "STEP: POSER UNE NOTE", "STEP TENU: CETTE NOTE", "PAD TENU+BOUTON: LE", "  VOL/PAN DE CE SON", "VALUE APPUYE: COPIE", "  LA MESURE",
+            "CLR 1X LIGNE 2X AUTOS", nullptr};
+        static const char *const kMelodicH[] = {"INSTRUMENT (BASSE...)", "PAD: JOUE UNE NOTE", "STEP: POSE LA NOTE", "  JOUEE (AVEC FORCE)",
+            "OCTAVE <>: PADS", "< >: PAS DE LA LIGNE", "STEP TENU: CETTE NOTE", "SOUS ECRAN: MESURE", "VALUE APPUYE: COPIE",
+            "CLR 1X LIGNE 2X AUTOS", nullptr};
+        static const char *const kVoiceH[] = {"VOIX (TRK5-7)", "PAD: JOUE LE SON", "PAD+REC: ENREGISTRER", "  (MICRO, STOP: FINI)",
+            "STEP: POSER LE PAD", "STEP TENU: FORCE", "  DUREE DEBUT FIN", "F8: LE SON ET SES", "  REGLAGES FINS", "VALUE APPUYE: COPIE",
+            "CLR 1X LIGNE 2X AUTOS", nullptr};
+        static const char *const kGroupH[] = {"UN GROUPE A-D", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE", "  LE MOUVEMENT", "CLR 1X: AUTOMATIONS",
+            "A-D TENU: A ZERO", "AUTRE A-D: AUTRE", "MEME A-D: FERMER", nullptr};
+        static const char *const kStepH[] = {"CETTE NOTE (STEP)", "A FORCE  B DUREE", "C ROULE  D FORME", "VOIX: C DEBUT D FIN",
+            "TENU PUIS TOURNE:", "  SEULEMENT CE PAS", "CLR: EFFACE LE REGL.", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "< >: ETIRER LA LIGNE", "  (32 A 1, 12=TRIOLET)",
             "CLR: ANNULER", "OK: REFAIRE", "VALUE: SWING", nullptr};
-        static const char *const kTrackH[] = {"CRAYON", "INSTRU: L'INSTRUMENT", "HAUT/BAS: UN PAR UN", "< >: FAMILLE",
-            "OK: CHOISIR", "PAD (BATT.): SON KIT", "VOIX: CARTE A-D", "  OK: ENREGISTRER", "CRAYON TENU: SONS", "CRAYON: RETOUR", nullptr};
-        static const char *const kSettingsH[] = {"REGLAGES DU MORCEAU", "SOUS ECRAN/<>: PAGE", "EFFETS HAUT: CREATIFS",
-            "EFFETS BAS: MASTERING", "MORCEAU: TEMPO, SWING", "  VOLUME, ECHO", "GAMME: GAMME, NOTE", "BOUTON APPUYE: DEBUT",
-            "CLR 1X BLOC 2X LES 8", "TRK: CETTE PISTE", "FX: RETOUR", nullptr};
-        static const char *const kOverH[] = {"GLOBAL (FX)", "TRK: UNE PISTE",
-            "A-D: COMP SAT GRV AIG", "VALUE: VOLUME", "A-D APPUYE: GROUPE", "TRK OU OK: LA PISTE", "FX TENU+TRK: ON/OFF", "  (TRK TENU: SOLO)", "FX: RETOUR", nullptr};
-        static const char *const kSongsH[] = {"MORCEAUX", "STEP OU OK: OUVRIR", "FUNC+OK: COPIER ICI", "CLR X2: EFFACER",
+        static const char *const kTrackH[] = {"CRAYON (F8): INSTRU", "HAUT/BAS: UN PAR UN", "< >: FAMILLE", "OK: CHOISIR + ECOUTER",
+            "PAD BATT.: SON PAD", "CRAYON TENU: SONS", "CRAYON OU TRK: RETOUR", nullptr};
+        static const char *const kTrackVoiceH[] = {"CRAYON (F8): LE SON", "TOUS: LA LISTE DES 8", "PAD: SON + REGLAGES", "A-D: DEBUT FIN VOLUME",
+            "  HAUTEUR ATTAQUE...", "SPLIT: < > UNE COUPE", "REC: ENREGISTRER", "CRAYON TENU: SONS", "CRAYON OU TRK: RETOUR", nullptr};
+        static const char *const kSettingsH[] = {"REGLAGES DU MORCEAU", "TRK: CETTE PISTE", "FX: RETOUR", nullptr};
+        static const char *const kOverH[] = {"GLOBAL (F7): MORCEAU", "TRK: MUET / REMIS", "  TENU: SOLO", "VALUE: VOLUME GENERAL",
+            "A-D: COMPRESS SATUR.", "  GRAVE AIGU", "A-D APPUYE: GROUPES", "  TEMPO SWING EFFETS", "OK OU F7: RETOUR", nullptr};
+        static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+OK: COPIER ICI", "CLR X2: EFFACER",
             "REC: EXPORT WAV", "  (STOP POUR FINIR)", "MAISON: RETOUR", nullptr};
-        static const char *const kSoundsH[] = {"SONS", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",
+        static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",
             "CLR X2: EFFACER", "CRAYON: RETOUR", nullptr};
-        const char *const *lines = help_func_ ? kBaseF : kBase;
-        if (!help_func_) {
-            if (help_back_ == kTrack) lines = kTrackH;
-            else if (help_back_ == kSettings) lines = kSettingsH;
-            else if (help_back_ == kOverview) lines = kOverH;
-            else if (help_back_ == kSongs) lines = kSongsH;
-            else if (help_back_ == kSounds) lines = kSoundsH;
-        }
+        // What is on screen decides the help (the track, the group opened, a STEP held).
+        const char *const *lines = kMelodicH;
+        if (help_func_) lines = kBaseF;
+        else if (help_back_ == kTrack) lines = is_voice(track_) ? kTrackVoiceH : kTrackH;
+        else if (help_back_ == kSettings) lines = kSettingsH;
+        else if (help_back_ == kOverview) lines = kOverH;
+        else if (help_back_ == kSongs) lines = kSongsH;
+        else if (help_back_ == kSounds) lines = kSoundsH;
+        else if (step_held_ >= 0) lines = kStepH;
+        else if (bank_ >= 0) lines = kGroupH;
+        else if (track_ == kDrums) lines = kDrumsH;
+        else if (is_voice(track_)) lines = kVoiceH;
         icon(canvas, 2, 19, small_icon(help_func_ ? "@func" : "@help"), 7, 15);
         canvas.text(11, 19, lines[0], 15);
         canvas.rect(0, 28, 128, 1, 6);

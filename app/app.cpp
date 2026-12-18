@@ -3179,7 +3179,7 @@ private:
         step_key_ = step_held_ = -1;
         if (turned || (mode_ != kPlaying && mode_ != kTrack)) return;   // (the pencil too: steps placed while setting a sound)
         const int row = selected_[track_];
-        if (step >= groove_.length(track_, row)) extend_to(row, step);
+        if (step >= groove_.length(track_, row)) extend_to(row, step, track_ == kDrums ? kEmpty : kRepeat);   // (a new drum bar: empty)
         groove_.toggle_step(track_, row, step);
         if (groove_.step(track_, row, step)) {
             mark_octave(track_, row, step);

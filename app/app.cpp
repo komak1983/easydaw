@@ -988,8 +988,17 @@ public:
         if (t >= 20) { const int v = value_now(selected_[track_], kStepParams[t - 20]); return t == 20 && v < 0 ? 0 : v; }
         return groove_.mix_now(track_, t - 16);
     }
+    // A setting turned while the note held is quiet: it plays for a moment (at most every 700 ms) to hear the change.
+    void hear_setting() {
+        if (!note_synth()) return;
+        const int r = pad_held_row();
+        if (!pad_quiet_[r] || now_ - heard_at_ < 700) return;
+        heard_at_ = now_;
+        audition(track_, r);
+    }
     void target_turn(int t, int delta) {
         if (t < 0) return;
+        hear_setting();
         if (song_owner()) { song_turn(t, delta); return; }
         if (t < 8) {
             const int p = effect_param(t % 4, t >= 4);
@@ -2099,6 +2108,7 @@ public:
         if (row < 0) return;
         if (mode_ == kSongs && songs_page_ == 1) { if (live_pick_) live_load(kVoice3, row); return; }   // TRK7: which of its 8 pads
         pad_down_[row] = true;
+        pad_quiet_[row] = false;
         pad_since_[row] = now_;
         if (mode_ == kChoosePad) { sample_pad(row); return; }
         if (mode_ == kSampling) { recorder_.stop(); return; }
@@ -2168,6 +2178,12 @@ public:
     // songs) have one use each, done when let go.
     static bool two_ways(int key) { return key == ENAGA_KEY_F2 || key == ENAGA_KEY_F3 || key == ENAGA_KEY_F4 || key == ENAGA_KEY_F8; }
     void long_presses() {
+        // A note held to set its sound (TRK 2-4): it would sound all the time. After half a second it goes quiet (the pad stays
+        // held for the settings); a knob turned then plays it again for a moment (see hear_setting).
+        if (note_synth()) {
+            const int r = pad_held_row();
+            if (!pad_quiet_[r] && now_ - pad_since_[r] >= 500) { pad_quiet_[r] = true; groove_.release(track_, r); }
+        }
         for (int k : {int(ENAGA_KEY_F2), int(ENAGA_KEY_F8)})
             if (key_held_[k] && !key_long_[k] && now_ - key_since_[k] >= kLongMs) {
                 key_long_[k] = true;
@@ -4169,6 +4185,8 @@ private:
     int bank_ = -1, clr_bank_ = -1;                  // the group of 4 shown (A-D pushed, until another key)
                          // F8 SON: 0 its 4 at the top, 1 the 4 below                    // F8 INSTRU: the engine the arrows are on
     bool pad_down_[kRows] = {};
+    bool pad_quiet_[kRows] = {};                   // a note held on an instrument went quiet while its sound is set
+    uint32_t heard_at_ = 0;                        // when a setting last played it for a moment
     int drum_one_ = -1;                       // the pencil on the drums: the drum chosen (a lower pad), or -1: all
     uint32_t calm_since_ = 0;                   // the processor guard: since when it has had room
     int step_key_ = -1, step_held_ = -1;        // a STEP key held, and its step

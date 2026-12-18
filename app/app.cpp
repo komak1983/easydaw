@@ -307,7 +307,8 @@ public:
         const int last = load_last_slot();
         if (last < 0) save_last_slot(0);               // the first time: the starting beat, then never again
         open_slot(last < 0 ? 0 : last, last < 0);
-        mode_ = kOverview;                             // the song: all its tracks first
+        mode_ = kPlaying;                              // the song: TRK 1, the drums (F7 only opens when touched)
+        track_ = kDrums;
         steps_.set(enaga::clock::sixteenth_ticks, kCountAll, 0.5f);
         return true;
     }
@@ -856,15 +857,12 @@ public:
     static constexpr int kModT = 30;              // a note held on TRK 2-4: the engine's new settings, 30 + k (k 4-11; 8-11 are SON's four)
     static constexpr int kEchoTime = 25;          // a track's group B: the echo's time (the song's, as on GLOBAL)
     // A note held on an instrument (TRK 2-4): its four are the instrument's SON (how its sound is made).
-        bool note_synth() const {
-        return mode_ == kPlaying && step_held_ < 0 && track_ != kDrums && !is_voice(track_) && pad_held_row() >= 0;
-    }
-    int shown_bank() const { return step_held_ >= 0 && mode_ == kPlaying ? kStepBank : note_synth() && bank_ < 0 ? 0 : bank_; }
+        int shown_bank() const { return step_held_ >= 0 && mode_ == kPlaying ? kStepBank : bank_; }
     bool bank_shown() const { return macros_here() && shown_bank() >= 0; }
     int macro_target(int k) const { return song_owner() ? kSongDirect[k] : k == 0 ? 1 : 16 + k; }   // track: A ECHO, VALUE the volume (FORCE: a STEP held)
     // The group's 4 (-1: none there).
     int bank_target(int bank, int k) const {
-        if ((note_synth() || pencil_synth() || menu_synth()) && bank != 2) {           // a note held on an instrument: how its sound is made (A COULEUR, B ESPACE, D SALE)
+        if ((pencil_synth() || menu_synth()) && bank != 2) {           // a note held on an instrument: how its sound is made (A COULEUR, B ESPACE, D SALE)
             // 8-11 = SON's four (as set by the engine), 30 + k the new ones (k 4-11): bass TON BRILLANCE SUB DETUNE / ATTAQUE
             // RELACHE GLISSE BALAYE / - / CLAQUE FORME DISTO RESONANCE; piano BRILLANT DURETE DETUNE TON / RELACHE ATTAQUE
             // DECLIN VITESSE / - / SENS INHARMONIE BRUIT OCTAVE; pad and the rest BRILLANT DETUNE SOUFFLE RESONANCE / ATTAQUE
@@ -1127,7 +1125,7 @@ public:
             for (int i = 0; own[i]; i++) title[i] = own[i], title[i + 1] = 0;
         } else {
             // On an instrument two menus: PISTE (the track's) and SYNTHESE (its sound's), named, to know which one it is.
-            const char *who = song_owner() ? "" : track_ == kDrums && one_drum() ? "SON " : (note_synth() || pencil_synth() || menu_synth()) ? "SYNTHESE " : "PISTE ";
+            const char *who = song_owner() ? "" : track_ == kDrums && one_drum() ? "SON " : (pencil_synth() || menu_synth()) ? "SYNTHESE " : "PISTE ";
             int n = 0;
             for (int i = 0; who[i]; i++) title[n++] = who[i];
             title[n++] = char('A' + bank);
@@ -2064,7 +2062,10 @@ public:
         show_value("EFFACE", which + 1, false);
     }
     void choose_slot(int to) {
-        mode_ = kOverview;                     // a song opened: all its tracks first (TRK, OK: into one)
+        mode_ = kPlaying;                      // a song opened: on TRK 1, the drums (never on the mixer: a mute by mistake)
+        track_ = kDrums;
+        bank_ = -1;
+        synth_menu_ = -1;
         if (to != slot()) {
             enaga::clock::stop();
             keep_song();
@@ -2100,7 +2101,11 @@ public:
                     fx_muted_ = true;
                 } else if (mode_ == kPlaying) {
                     track_ = kTrackOrder[i];
-                    if (melodic_slot(track_) >= 0) track_menu();   // an instrument: TRK touched = the track's menu (again: the track's, not the synthesis's)
+                    if (melodic_slot(track_) >= 0) {   // an instrument: TRK touched = PISTE; the same again = SYNTHESE, and so on
+                        const bool again = trk_back_[i] == track_ && bank_ >= 0;
+                        if (again && synth_menu_ != track_) { synth_menu_ = track_; bank_ = clr_bank_ = 0; trk_used_[i] = true; }
+                        else track_menu(true);
+                    }
                 } else if (mode_ == kSettings) {       // GLOBAL: a track, its own settings
                     open_track(kTrackOrder[i]);
                     trk_long_[i] = true;               // (held: nothing more)
@@ -2135,10 +2140,6 @@ public:
         pad_track_[row] = track_;
         played_ = {track_, row, velocity, now_, 0};   // the last note played: a STEP tapped next keeps its touch
         groove_.hit(track_, row, velocity);
-        if (mode_ == kPlaying && melodic_slot(track_) >= 0 && step_held_ < 0 && !func_) {   // touched: its sound's groups appear and stay (as a TRK held)
-            if (bank_ < 0 || synth_menu_ != track_) bank_ = clr_bank_ = 0;
-            synth_menu_ = track_;
-        }
         held_[row].active = false;
         if (recording_ && enaga::clock::running()) {
             held_[row] = {true, track_, record(track_, row), enaga::clock::state().position};
@@ -2186,8 +2187,8 @@ public:
     static bool two_ways(int key) { return key == ENAGA_KEY_F2 || key == ENAGA_KEY_F3 || key == ENAGA_KEY_F4 || key == ENAGA_KEY_F8; }
     // The knobs' mode on the base screen: PISTE (the track's groups) or SYNTHESE (the note's sound), kept until another key; TRK touched
     // or held = PISTE, a note touched = SYNTHESE.
-    void track_menu() {
-        if (bank_ < 0 || synth_menu_ >= 0) bank_ = clr_bank_ = 0;
+    void track_menu(bool fresh = false) {
+        if (fresh || bank_ < 0 || synth_menu_ >= 0) bank_ = clr_bank_ = 0;
         synth_menu_ = -1;
     }
     void long_presses() {

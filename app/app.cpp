@@ -2132,11 +2132,7 @@ public:
         if (mode_ == kTrack && (track_ == kDrums || is_voice(track_))) drum_one_ = row;   // the pencil: this pad's settings from now
         pad_track_[row] = track_;
         played_ = {track_, row, velocity, now_, 0};   // the last note played: a STEP tapped next keeps its touch
-        // Playing (REC off), a pad of an instrument (TRK 2-4) only chooses its note, to set it: no sound (the song goes on, the
-        // bass isn't cut, no extra note). Stopped, or REC on, it plays as always.
-        const bool quiet = enaga::clock::running() && !recording_ && mode_ == kPlaying && melodic_slot(track_) >= 0;
-        pad_silent_[row] = quiet;
-        if (!quiet) groove_.hit(track_, row, velocity);
+        groove_.hit(track_, row, velocity);
         held_[row].active = false;
         if (recording_ && enaga::clock::running()) {
             held_[row] = {true, track_, record(track_, row), enaga::clock::state().position};
@@ -2160,7 +2156,7 @@ public:
         const int row = row_of_pad(pad);
         if (row < 0) return;
         pad_down_[row] = false;
-        if (!pad_silent_[row]) groove_.release(pad_track_[row], row);
+        groove_.release(pad_track_[row], row);
         record_held(row);
         if (played_.track == pad_track_[row] && played_.row == row && !played_.ms) played_.ms = now_ - played_.from + 1;
     }
@@ -2191,7 +2187,7 @@ public:
         // held for the settings); a knob turned then plays it again for a moment (see hear_setting).
         if (note_synth()) {
             const int r = pad_held_row();
-            if (!pad_quiet_[r] && now_ - pad_since_[r] >= 500) { pad_quiet_[r] = true; if (!pad_silent_[r]) groove_.release(track_, r); }
+            if (!pad_quiet_[r] && now_ - pad_since_[r] >= 500) { pad_quiet_[r] = true; groove_.release(track_, r); }
         }
         for (int k : {int(ENAGA_KEY_F2), int(ENAGA_KEY_F8)})
             if (key_held_[k] && !key_long_[k] && now_ - key_since_[k] >= kLongMs) {
@@ -4199,7 +4195,6 @@ private:
     int bank_ = -1, clr_bank_ = -1;                  // the group of 4 shown (A-D pushed, until another key)
                          // F8 SON: 0 its 4 at the top, 1 the 4 below                    // F8 INSTRU: the engine the arrows are on
     bool pad_down_[kRows] = {};
-    bool pad_silent_[kRows] = {};                  // that pad didn't sound (playing, REC off, an instrument): nothing to let go
     bool pad_quiet_[kRows] = {};                   // a note held on an instrument went quiet while its sound is set
     uint32_t heard_at_ = 0;                        // when a setting last played it for a moment
     int drum_one_ = -1;                       // the pencil on the drums: the drum chosen (a lower pad), or -1: all

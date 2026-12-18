@@ -1,0 +1,34 @@
+// The free tracks' synthesis settings that colour the whole sound of a track (TRK 2-4, whichever engine): a tone
+// tilt, a chorus, a vibrato, a breath of noise, a resonant peak, a harder wave and an octave above. Each 0 (off, the
+// sound as it was) to 1, except the tilt (-1 darker to 1 brighter). One short loop per stage, state in locals.
+// Audio context only.
+#pragma once
+
+#include <cstdint>
+
+namespace easydaw {
+
+struct ToneMix {
+    float tilt = 0.0f, chorus = 0.0f, vibrato = 0.0f, noise = 0.0f, peak = 0.0f, hard = 0.0f, octave = 0.0f;
+    bool idle() const {
+        return tilt == 0.0f && chorus == 0.0f && vibrato == 0.0f && noise == 0.0f && peak == 0.0f && hard == 0.0f && octave == 0.0f;
+    }
+};
+
+class ToneMods {
+public:
+    // The mix as it is now, over n frames (n up to the block): the settings glide there, so a step's change doesn't click.
+    void process(float *mono, uint32_t n, const ToneMix &mix);
+
+private:
+    static constexpr uint32_t kDelay = 2048;          // a power of two
+    float delay_[kDelay] = {};
+    uint32_t at_ = 0;
+    ToneMix now_;
+    float low_dark_ = 0.0f, low_bright_ = 0.0f, dc_ = 0.0f, env_ = 0.0f, noise_lp_ = 0.0f;
+    float band_ = 0.0f, band_low_ = 0.0f;
+    float vib_phase_ = 0.0f, cho_phase_ = 0.0f;
+    uint32_t seed_ = 777u;
+};
+
+}  // namespace easydaw

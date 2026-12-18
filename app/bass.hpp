@@ -19,6 +19,11 @@ public:
     void set_shape(float glide, float sweep, float snap) { glide_s_ = glide; sweep_s_ = sweep; snap_ = snap; }
     // Which bass (0 BASSE, 1 ACIDE: a squealing saw, 2 DOUCE: round sines, 3 CONTRE: a plucked synth, 4 CONTREBAS:
     // a real plucked string, 5 TUBA: a big brass, round and buzzing).
+    // Its synthesis settings, each 0 (as it was) to 1: SUB (the sine an octave down, louder), ATTAQUE and RELACHE (slower),
+    // FORME (the saw towards a square), DISTO (driven), RESONANCE (the filter squeals more).
+    void set_synth(float sub, float attack, float release, float shape, float drive, float resonance) {
+        sub_ = sub, attack_ = attack, release_ = release, shape_ = shape, disto_ = drive, reson_ = resonance;
+    }
     void set_model(int model) { model_ = model >= 0 && model < 6 ? model : 0; }
     void render_add(float *out, uint32_t frames);
     bool active() const { return stage_ != kIdle; }
@@ -35,6 +40,7 @@ private:
     float cutoff_base_ = 140.0f;              // Hz, with the envelope's sweep above it
     float drive_ = 0.0f, wah_ = 0.0f;
     float glide_s_ = 0.045f, sweep_s_ = 0.16f, snap_ = 1.0f;
+    float sub_ = 0.0f, attack_ = 0.0f, release_ = 0.0f, shape_ = 0.0f, disto_ = 0.0f, reson_ = 0.0f;
     int model_ = 0;
     // CONTREBAS: a string (a delay line as long as the note, plucked with soft noise, losing its highs), and the
     // wooden body ringing low under it.

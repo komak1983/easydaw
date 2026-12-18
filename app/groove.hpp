@@ -20,6 +20,7 @@
 #include "drums.hpp"
 #include "keys.hpp"
 #include "master.hpp"
+#include "mods.hpp"
 #include "recorder.hpp"
 #include "voice.hpp"
 
@@ -715,21 +716,91 @@ public:
     void request_block(int b) { if (enaga::clock::running()) pending_ = uint8_t(b); else select_block(b); }
     bool block_requested() const { return pending_ < kBlocks; }
     bool blocks_used() const { return used_; }
-    // Each drum's own synthesis (not on the steps, like SON): TIMBRE (0-127: the sine towards a square), BRUIT (-64..64: the
-    // noise darker or brighter), VARIATION (0-127: each hit a little different), DISTO (0-127). Kept in their own small file.
-    static constexpr int kDrumSynth = 4;
+    // The sound's own synthesis, on the song's steps like VOLUME and PAN (a value a step: the movements). Each drum's own (row
+    // 0-7): TIMBRE (0-127: the sine towards a square), BRUIT (-64..64: the noise darker or brighter), VARIATION (each hit
+    // a little different), DISTO. TRK 2-4 (any engine): k 0-3 are SON's four (kept as SON), k 4-11 the engine's own
+    // new settings, 0-127, 0 = the sound as it was: bass COULEUR BRILLANCE SUB DETUNE / ATTAQUE RELACHE FORME DISTO RESONANCE,
+    // piano DURETE DETUNE TON ATTAQUE DECLIN INHARMONIE BRUIT OCTAVE, pad and the rest BRILLANT DETUNE SOUFFLE RESONANCE
+    // VIBRATO HARMONIQUES PARTIELS OCTAVE (see mod_mix). Their values and the live block's movements: a small file.
+    static constexpr int kDrumSynth = 4, kMelodicSynth = 12, kSynthLanes = kRows * kDrumSynth + kMelodicCount * kMelodicSynth;
     static constexpr int kSynthMin[kDrumSynth] = {0, -64, 0, 0}, kSynthMax[kDrumSynth] = {127, 64, 127, 127};
-    int drum_synth(int row, int k) const { return drum_synth_[row & (kRows - 1)][k]; }
-    void set_drum_synth(int row, int k, int v) {
-        drum_synth_[row & (kRows - 1)][k] = int8_t(v < kSynthMin[k] ? kSynthMin[k] : v > kSynthMax[k] ? kSynthMax[k] : v);
+    static constexpr int synth_lane(int track, int row, int k) {
+        return track == kDrums ? (k >= 0 && k < kDrumSynth ? (row & (kRows - 1)) * kDrumSynth + k : -1)
+             : melodic_slot(track) >= 0 && k >= 0 && k < kMelodicSynth ? kRows * kDrumSynth + melodic_slot(track) * kMelodicSynth + k : -1;
+    }
+    int synth_min(int track, int k) const { return track == kDrums && k >= 0 && k < kDrumSynth ? kSynthMin[k] : 0; }
+    int synth_max(int track, int k) const { return track == kDrums && k >= 0 && k < kDrumSynth ? kSynthMax[k] : kSoundMax; }
+    // The setting, as set.
+    int synth_get(int track, int row, int k) const {
+        const int lane = synth_lane(track, row, k);
+        if (lane < 0) return 0;
+        return track != kDrums && k < kSoundSettings ? int(sound_[track][k]) : int(synth_val_[lane]);
+    }
+    void set_synth(int track, int row, int k, int v) {
+        const int lane = synth_lane(track, row, k);
+        if (lane < 0) return;
+        v = v < synth_min(track, k) ? synth_min(track, k) : v > synth_max(track, k) ? synth_max(track, k) : v;
+        if (track != kDrums && k < kSoundSettings) sound_[track][k] = int8_t(v);
+        else synth_val_[lane] = int8_t(v);
         synth_serial_ = synth_serial_ + 1;
     }
+    int synth_movement(int track, int row, int k, int step) const {
+        const int lane = synth_lane(track, row, k);
+        return lane < 0 || step < 0 || step >= kMaxSteps ? kNoMovement : int(synth_mv_[lane][step]);
+    }
+    // At a step (-1: as set), and at the song's playhead.
+    int synth_at(int track, int row, int k, int step) const {
+        const int m = synth_movement(track, row, k, step);
+        return m != kNoMovement ? m : synth_get(track, row, k);
+    }
+    int synth_now(int track, int row, int k) const { return synth_at(track, row, k, master_head_); }
+    void record_synth(int track, int row, int k, int step, int v) {
+        const int lane = synth_lane(track, row, k);
+        if (lane < 0 || step < 0 || step >= kMaxSteps) return;
+        synth_mv_[lane][step] = int8_t(v < synth_min(track, k) ? synth_min(track, k) : v > synth_max(track, k) ? synth_max(track, k) : v);
+        synth_serial_ = synth_serial_ + 1;
+    }
+    void clear_synth_movement(int track, int row, int k, int step) {
+        const int lane = synth_lane(track, row, k);
+        if (lane < 0 || step < 0 || step >= kMaxSteps || synth_mv_[lane][step] == kNoMovement) return;
+        synth_mv_[lane][step] = int8_t(kNoMovement);
+        synth_serial_ = synth_serial_ + 1;
+    }
+    void clear_synth_movements(int track, int row, int k) { for (int st = 0; st < kMaxSteps; st++) clear_synth_movement(track, row, k, st); }
+    bool synth_moving(int track, int row, int k) const {
+        for (int st = 0; st < kMaxSteps; st++) if (synth_movement(track, row, k, st) != kNoMovement) return true;
+        return false;
+    }
     int8_t *synth_memory() { return synth_buf_; }
-    static constexpr uint32_t synth_bytes() { return kRows * kDrumSynth; }
+    static constexpr uint32_t synth_bytes() { return kSynthLanes * (1 + kMaxSteps); }
     uint32_t synth_serial() const { return synth_serial_; }
-    void synth_flush() { for (int r = 0; r < kRows; r++) for (int k = 0; k < kDrumSynth; k++) synth_buf_[r * kDrumSynth + k] = drum_synth_[r][k]; }
-    void synth_adopt() { for (int r = 0; r < kRows; r++) for (int k = 0; k < kDrumSynth; k++) set_drum_synth(r, k, synth_buf_[r * kDrumSynth + k]); }
-    void reset_synth() { for (int r = 0; r < kRows; r++) for (int k = 0; k < kDrumSynth; k++) drum_synth_[r][k] = 0; synth_serial_ = synth_serial_ + 1; }
+    void synth_flush() {
+        for (int l = 0; l < kSynthLanes; l++) {
+            synth_buf_[l] = synth_val_[l];
+            for (int st = 0; st < kMaxSteps; st++) synth_buf_[kSynthLanes + l * kMaxSteps + st] = synth_mv_[l][st];
+        }
+    }
+    void synth_adopt() {
+        for (int l = 0; l < kSynthLanes; l++) {
+            synth_val_[l] = synth_buf_[l];
+            for (int st = 0; st < kMaxSteps; st++) synth_mv_[l][st] = synth_buf_[kSynthLanes + l * kMaxSteps + st];
+        }
+        for (int r = 0; r < kRows; r++)                // (the drums' ranges kept)
+            for (int k = 0; k < kDrumSynth; k++) {
+                const int l = synth_lane(kDrums, r, k);
+                const int v = synth_val_[l];
+                synth_val_[l] = int8_t(v < kSynthMin[k] ? kSynthMin[k] : v > kSynthMax[k] ? kSynthMax[k] : v);
+            }
+        for (int l = 0; l < kSynthLanes; l++) if (synth_val_[l] < 0 && l >= kRows * kDrumSynth) synth_val_[l] = 0;
+        synth_serial_ = synth_serial_ + 1;
+    }
+    void reset_synth() {
+        for (int l = 0; l < kSynthLanes; l++) {
+            synth_val_[l] = 0;
+            for (int st = 0; st < kMaxSteps; st++) synth_mv_[l][st] = int8_t(kNoMovement);
+        }
+        synth_serial_ = synth_serial_ + 1;
+    }
     // The drums' extra pages in a file of their own, kept with the song (main context): the bytes to write, or read
     // into then adopt; an empty one when none was kept.
     uint8_t *ext_memory() { return ext_buf_; }
@@ -849,7 +920,14 @@ public:
     // SON settings (0-10): the track's four (kSoundStart).
     int sound(int track, int k) const;   // out of line: GCC's array-bounds check misfires when inlined
     // A SON setting as the engine counts it: 0 to 10 (5 as made), in fractions.
-    float son(int track, int k) const { return float(sound_[track][k]) * (10.0f / float(kSoundMax)); }
+    float son(int track, int k) const { return float(sound_now(track, k)) * (10.0f / float(kSoundMax)); }
+    // A SON setting as set, or where the song's steps have it at the playhead (TRK 2-4).
+    int sound_now(int track, int k) const {
+        const int lane = synth_lane(track, 0, k);
+        if (track != kDrums && lane >= 0 && master_head_ >= 0 && master_head_ < kMaxSteps && synth_mv_[lane][master_head_] != kNoMovement)
+            return synth_mv_[lane][master_head_];
+        return sound_[track][k];
+    }
     void set_sound(int track, int k, int v);
     int tone(int track, int k) const { return tone_slot(track) < 0 ? 0 : tone_[tone_slot(track)][k]; }
     // SON's 4 below on the song's steps (as VOLUME, PAN): the value at the song's playhead, its movements.
@@ -1040,6 +1118,8 @@ private:
     bool skipped(int track, int row, uint32_t index);
     void mix(float *left, float *right, uint32_t from, uint32_t to);
     void render_bass(int track, float *mono, uint32_t n);
+    ToneMix mod_mix(int track, int step) const;         // the colour settings of a free track, as its engine takes them
+    float mod_of(int track, int i, int step) const { return float(synth_at(track, 0, kSoundSettings + i, step)) * (1.0f / float(kSoundMax)); }
     void mix_bass(int track, float *left, float *right, uint32_t from, uint32_t n);
     void start_voice(int track, int row, float velocity, int step);
     struct LoopSettings {
@@ -1092,8 +1172,10 @@ private:
     volatile uint16_t ext_rows_[kRows][kExtPages] = {};
     volatile uint8_t ext_count_[kRows][kExtPages] = {};
     volatile int8_t ext_move_[kRows][kParamCount][kExtSteps] = {};
-    volatile int8_t drum_synth_[kRows][kDrumSynth] = {};
-    int8_t synth_buf_[kRows * kDrumSynth] = {};
+    volatile int8_t synth_val_[kSynthLanes] = {};
+    volatile int8_t synth_mv_[kSynthLanes][kMaxSteps];   // set in the constructor
+    int8_t synth_buf_[kSynthLanes * (1 + kMaxSteps)] = {};
+    ToneMods post_[kMelodicCount];                      // the colour of each free track's sound (see mod_mix)
     volatile uint32_t synth_serial_ = 0;
     volatile uint32_t ext_serial_ = 0;                 // changes with any of them
     uint8_t *ext_buf_ = nullptr;                       // the file's bytes: a header, then those

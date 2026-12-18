@@ -39,11 +39,15 @@ public:
     void start(float hz, float velocity, int32_t gate, float filter, float length, float bright = 1.0f,
                int model = 0);
     void note_off();
+    // ATTAQUE (0 to 1: up to a fifth of a second to come in) and INHARMONIE (0 to 1: the partials further apart, bell-like),
+    // for the notes started after.
+    void set_touch(float onset, float inharmonic) { onset_ = onset; inharmonic_ = inharmonic; }
     void render_add(float *out, uint32_t frames);
     bool active() const { return amp_ > 1e-4f || attack_ || offset_ > 1e-4f || offset_ < -1e-4f; }
 
 private:
     int32_t gate_ = -1;
+    float onset_ = 0.0f, inharmonic_ = 0.0f, attack_step_ = 0.0f;
     bool attack_ = false, released_ = false;
     float dt_ = 0.0f, phase_ = 0.0f, mod_phase_ = 0.0f, tine_phase_ = 0.0f;
     float amp_ = 0.0f, velocity_ = 1.0f, decay_keep_ = 0.0f;

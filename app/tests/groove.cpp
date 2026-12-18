@@ -1390,6 +1390,73 @@ int main() {
         t.check("PENTE: down, the roll dies away; up, it swells", energy[0] < energy[1] && energy[1] < energy[2]);
     }
 
+    // Synthesis settings: each drum's own and TRK 2-4's, changing the sound, recorded on the steps, kept in their file.
+    {
+        auto diff = [](const Buffer &a, const Buffer &b) {
+            double d = 0;
+            for (size_t i = 0; i < a.size() && i < b.size(); i++) d += std::fabs(double(a[i]) - double(b[i]));
+            return d;
+        };
+        auto drum = [&](int k, int v, bool record) {
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_step(kDrums, kSnare, 0, true);
+            if (record) g.record_synth(kDrums, kSnare, k, 0, v); else g.set_synth(kDrums, kSnare, k, v);
+            run_clock(120.0f, 0);
+            return channel(run(g, 0.25), 0);
+        };
+        const Buffer base = drum(0, 0, false);
+        for (int k = 0; k < Groove::kDrumSynth; k++) {
+            const int v = k == 1 ? -60 : 120;
+            t.check("a drum's synthesis setting changes its sound", diff(base, drum(k, v, false)) > 1.0);
+        }
+        t.check("and recorded on the step, as much", diff(drum(2, 120, false), drum(2, 120, true)) < 1e-3 && diff(base, drum(3, 120, true)) > 1.0);
+        Groove a;
+        a.init();
+        a.set_synth(kDrums, 3, 2, 55);
+        a.set_synth(kDrums, 3, 1, -20);
+        a.record_synth(kDrums, 3, 3, 5, 99);
+        a.set_synth(kPad, 0, 6, 40);
+        a.record_synth(kPad, 0, 7, 9, 77);
+        a.synth_flush();
+        Groove b;
+        b.init();
+        for (uint32_t i = 0; i < Groove::synth_bytes(); i++) b.synth_memory()[i] = a.synth_memory()[i];
+        b.synth_adopt();
+        t.check("the synthesis settings and their steps survive their file", b.synth_get(kDrums, 3, 2) == 55 && b.synth_get(kDrums, 3, 1) == -20 &&
+                b.synth_movement(kDrums, 3, 3, 5) == 99 && b.synth_get(kPad, 0, 6) == 40 && b.synth_movement(kPad, 0, 7, 9) == 77 &&
+                b.synth_movement(kPad, 0, 7, 10) == kNoMovement);
+        // The three engines of TRK 2: each new setting changes the sound, none louder.
+        for (int engine : {kBass, kPiano, kPad}) {
+            auto note = [&](int k, int v) {
+                Groove g;
+                g.init();
+                for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+                g.set_kind(kBass, engine);
+                g.set_step(kBass, 0, 0, true);
+                if (v) g.set_synth(kBass, 0, k, v);
+                run_clock(120.0f, 0);
+                return channel(run(g, 0.5), 0);
+            };
+            const Buffer plain = note(4, 0);
+            double peak = 0;
+            for (float x : plain) peak = std::fmax(peak, std::fabs(double(x)));
+            t.check("an engine plays", peak > 0.001);
+            int changed = 0;
+            for (int k = 4; k < Groove::kMelodicSynth; k++) {
+                const Buffer b2 = note(k, 127);
+                double p2 = 0;
+                bool finite = true;
+                for (float x : b2) p2 = std::fmax(p2, std::fabs(double(x))), finite = finite && std::isfinite(x);
+                changed += diff(plain, b2) > 0.5;
+                if (!finite || p2 > 1.2 * peak + 0.2) t.check("a synthesis setting is finite and no louder", false);
+            }
+            std::printf("  engine %d: %d of 8 new settings change the sound\n", engine, changed);
+            t.check("most of an engine's new settings change its sound", changed >= 6);
+        }
+    }
+
     // A note paused on its own: the snare stays quiet, the kick plays.
     {
         Groove g;

@@ -100,7 +100,8 @@ void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, flo
     };
     const Model &m = kModels[model >= 0 && model < 6 ? model : 0];
     kind_ = m.kind;
-    ratio_ = m.ratio;
+    ratio_ = m.ratio * (1.0f + 0.35f * inharmonic_);
+    attack_step_ = 1.0f / ((0.002f + 0.2f * onset_ * onset_) * kRate);
     tine_ratio_ = m.tine_ratio;
     length *= m.length;
     index_s_ = m.index_s;
@@ -129,7 +130,7 @@ void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, flo
         for (int n = 0; n < kResonators; n++) {
             const int p = n < kPartials ? n : n - kPartials;       // its partial (the second strings: 0 and 1)
             const float k = float(p + 1);
-            const float turns = dt_ * k * sqrt(1.0f + 0.0004f * k * k) * (n < kPartials ? 1.0f : 1.0009f);   // stretch
+            const float turns = dt_ * k * sqrt(1.0f + (0.0004f + 0.006f * inharmonic_) * k * k) * (n < kPartials ? 1.0f : 1.0009f);   // stretch
             float level = exp2(-1.1f * float(p)) * (p == 0 ? 1.0f : 0.35f + 0.9f * velocity * clamp(bright, 0.1f, 3.0f));
             if (p < kStrings2) level *= 0.5f;                      // the lowest two: two strings, a hair apart (beats)
             const float r = turns < 0.45f ? keep(ring / (1.0f + 0.7f * float(p))) : 0.0f;   // above Nyquist: none
@@ -170,7 +171,7 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         }
         float *const o = amp + done;
         if (attack) {
-            const float step = 1.0f / (0.002f * kRate);
+            const float step = attack_step_;
             for (uint32_t i = 0; i < n; i++) {
                 a += step;
                 a = a < 1.0f ? a : 1.0f;

@@ -848,18 +848,29 @@ public:
     // A STEP held (on the base screen): its own four, FORCE DUREE ROULE FORME (voices: FORCE DUREE DEBUT FIN), as a group.
     static constexpr int kStepBank = 4;
     static constexpr int kSynthT = 26;            // a drum pad held: that drum's TIMBRE BRUIT VARIATION DISTO (26-29)
+    static constexpr int kModT = 30;              // a note held on TRK 2-4: the engine's new settings, 30 + k (k 4-11; 8-11 are SON's four)
     static constexpr int kEchoTime = 25;          // a track's group B: the echo's time (the song's, as on GLOBAL)
     // A note held on an instrument (TRK 2-4): its four are the instrument's SON (how its sound is made).
-    static constexpr int kNoteBank = 5;
-    bool note_synth() const {
+        bool note_synth() const {
         return mode_ == kPlaying && step_held_ < 0 && track_ != kDrums && !is_voice(track_) && pad_held_row() >= 0;
     }
-    int shown_bank() const { return step_held_ >= 0 && mode_ == kPlaying ? kStepBank : note_synth() ? kNoteBank : bank_; }
+    int shown_bank() const { return step_held_ >= 0 && mode_ == kPlaying ? kStepBank : note_synth() && bank_ < 0 ? 0 : bank_; }
     bool bank_shown() const { return macros_here() && shown_bank() >= 0; }
     int macro_target(int k) const { return song_owner() ? kSongDirect[k] : k == 0 ? 1 : 16 + k; }   // track: A ECHO, VALUE the volume (FORCE: a STEP held)
     // The group's 4 (-1: none there).
     int bank_target(int bank, int k) const {
-        if (bank == kNoteBank) return 8 + k;
+        if (note_synth() && bank != 2) {           // a note held on an instrument: how its sound is made (A COULEUR, B ESPACE, D SALE)
+            // 8-11 = SON's four (as set by the engine), 30 + k the new ones (k 4-11): bass TON BRILLANCE SUB DETUNE / ATTAQUE
+            // RELACHE GLISSE BALAYE / - / CLAQUE FORME DISTO RESONANCE; piano BRILLANT DURETE DETUNE TON / RELACHE ATTAQUE
+            // DECLIN VITESSE / - / SENS INHARMONIE BRUIT OCTAVE; pad and the rest BRILLANT DETUNE SOUFFLE RESONANCE / ATTAQUE
+            // RELACHE VITESSE VIBRATO / - / SENS HARMONIQUES PARTIELS OCTAVE.
+            static const int8_t kNote[3][4][4] = {
+                {{8, 34, 35, 36}, {37, 38, 9, 11}, {0, 0, 0, 0}, {10, 39, 40, 41}},       // bass
+                {{8, 34, 35, 36}, {9, 37, 38, 10}, {0, 0, 0, 0}, {11, 39, 40, 41}},       // piano
+                {{34, 35, 36, 37}, {8, 9, 10, 38}, {0, 0, 0, 0}, {11, 39, 40, 41}}};     // pad
+            const int e = groove_.kind(track_) == kBass ? 0 : groove_.kind(track_) == kPiano ? 1 : 2;
+            return kNote[e][bank][k];
+        }
         if (bank == kStepBank) {
             static const int8_t kStepItems[2][4] = {{4, 2, 20, 21}, {4, 2, 22, 23}};   // FORCE DUREE ROULE FORME / DEBUT FIN
             return kStepItems[is_voice(track_) ? 1 : 0][k];
@@ -888,12 +899,69 @@ public:
     }
     static constexpr const char *kStepNames[5] = {"ROULE", "DUREE ROUL", "DEBUT", "FIN", "PENTE"};
     static constexpr int kStepParams[5] = {kRoll, kShape, kStart, kEnd, kReverse};
+    // The new settings by engine (0-7): bass, piano, pad (and strings, organ, winds, choir).
+    static const char *mod_name(int kind, int i) {
+        static const char *const kNames[3][8] = {
+            {"BRILLANCE", "SUB", "DETUNE", "ATTAQUE", "RELACHE", "FORME", "DISTO", "RESONANCE"},
+            {"DURETE", "DETUNE", "TON", "ATTAQUE", "DECLIN", "INHARMONIE", "BRUIT", "OCTAVE"},
+            {"BRILLANT", "DETUNE", "SOUFFLE", "RESONANCE", "VIBRATO", "HARMONIQUES", "PARTIELS", "OCTAVE"}};
+        return kNames[kind == kBass ? 0 : kind == kPiano ? 1 : 2][i < 0 ? 0 : i > 7 ? 7 : i];
+    }
+    bool melodic_here() const { return melodic_slot(track_) >= 0; }
+    // One step's synthesis movements, copied from another step (-1: cleared).
+    void synth_copy(int t, int from, int to) {
+        const int rows = t == kDrums ? kRows : 1, ks = t == kDrums ? Groove::kDrumSynth : melodic_slot(t) >= 0 ? Groove::kMelodicSynth : 0;
+        for (int r = 0; r < rows; r++)
+            for (int k = 0; k < ks; k++) {
+                const int m = from < 0 ? kNoMovement : groove_.synth_movement(t, r, k, from);
+                if (m == kNoMovement) groove_.clear_synth_movement(t, r, k, to);
+                else groove_.record_synth(t, r, k, to, m);
+            }
+    }
+    // A synthesis setting on the song's steps (as VOLUME and PAN): STEP held, that step; REC playing, where it plays; else the
+    // setting itself (its movements gone). Track kDrums: the drum chosen.
+    void synth_turn(int track, int k, int delta, const char *name) {
+        const int row = track == kDrums ? selected_[kDrums] : 0, step = groove_.master_playhead();
+        const bool two = track == kDrums && k == 1;
+        if (step_held_ >= 0) {
+            step_turned_ = true;
+            if (groove_.stretch(track, selected_[track], id_bar(step_held_)) != kSteps) { show_text("PAS: 16 PAR MESURE"); return; }
+            const int m = groove_.synth_movement(track, row, k, step_held_);
+            groove_.record_synth(track, row, k, step_held_, (m != kNoMovement ? m : groove_.synth_get(track, row, k)) + delta);
+            show_value(name, groove_.synth_movement(track, row, k, step_held_), two);
+            return;
+        }
+        if (recording_ && enaga::clock::running() && step >= 0) {
+            groove_.record_synth(track, row, k, step, groove_.synth_now(track, row, k) + delta);
+            show_value(name, groove_.synth_now(track, row, k), two);
+            return;
+        }
+        const bool moved = groove_.synth_moving(track, row, k);
+        groove_.set_synth(track, row, k, groove_.synth_get(track, row, k) + delta);
+        if (moved) groove_.clear_synth_movements(track, row, k), show_text("AUTO EFFACEE");
+        else show_value(name, groove_.synth_get(track, row, k), two);
+    }
+    // Whether a setting of the group has movements (a small mark by it).
+    bool target_moving(int t) const {
+        if (t < 0) return false;
+        if (song_owner()) return t < kMasterAll && groove_.has_master_movements(t);
+        if (t < 8) return moving(effect_param(t % 4, t >= 4));
+        if (t < 12) return melodic_here() && groove_.synth_moving(track_, 0, t - 8);
+        if (t < 16) return has_tones() && groove_.tone_moving(track_, t - 12);
+        if (t == kEchoTime) return false;
+        if (t >= kModT) return groove_.synth_moving(track_, 0, t - kModT);
+        if (t >= kSynthT) return groove_.synth_moving(kDrums, selected_[kDrums], t - kSynthT);
+        if (t >= 20) return moving(kStepParams[t - 20]);
+        for (int st = 0; st < kMaxSteps; st++) if (groove_.mix_movement(track_, t - 16, st) != kNoMovement) return true;
+        return false;
+    }
     const char *target_name(int t) {
         if (t < 0) return "-";
         if (song_owner()) return kSongNames[t];
         if (t < 8) return effect_name(track_, t % 4, t >= 4);
         if (t < 12) return sound_name(track_, t - 8);
         if (t < 16) return has_tones() ? kToneNames[t - 12] : "-";
+        if (t >= kModT) return mod_name(groove_.kind(track_), t - kModT - 4);
         if (t >= kSynthT) { static const char *const kSynthNames[4] = {"TIMBRE", "BRUIT", "VARIATION", "DISTO"}; return kSynthNames[t - kSynthT]; }
         if (t == kEchoTime) return "TPS ECHO";
         if (t >= 20) return kStepNames[t - 20];
@@ -903,6 +971,7 @@ public:
         if (song_owner()) return song_signed(t);
         if (t < 8) return effect_param(t % 4, t >= 4) == kPitch;
         if (t == kEchoTime) return false;
+        if (t >= kModT) return false;
         if (t >= kSynthT) return t == kSynthT + 1;
         if (t >= 20) return t == 24 || (is_voice(track_) && t >= 22);
         return t > 16;
@@ -911,10 +980,11 @@ public:
         if (t < 0) return 0;
         if (song_owner()) return song_value(t);
         if (t < 8) return value_now(selected_[track_], effect_param(t % 4, t >= 4));
-        if (t < 12) return groove_.sound(track_, t - 8);
+        if (t < 12) return melodic_here() ? groove_.synth_now(track_, 0, t - 8) : groove_.sound(track_, t - 8);
         if (t < 16) return groove_.tone_now(track_, t - 12);
         if (t == kEchoTime) return song_value(kSongEcho);
-        if (t >= kSynthT) return groove_.drum_synth(selected_[kDrums], t - kSynthT);
+        if (t >= kModT) return groove_.synth_now(track_, 0, t - kModT);
+        if (t >= kSynthT) return groove_.synth_now(kDrums, selected_[kDrums], t - kSynthT);
         if (t >= 20) { const int v = value_now(selected_[track_], kStepParams[t - 20]); return t == 20 && v < 0 ? 0 : v; }
         return groove_.mix_now(track_, t - 16);
     }
@@ -925,14 +995,15 @@ public:
             const int p = effect_param(t % 4, t >= 4);
             turn(p, p == kFilter ? delta * 4 : delta, effect_name(track_, t % 4, t >= 4), p == kPitch);
         } else if (t < 12) {
+            if (melodic_here()) { synth_turn(track_, t - 8, delta * accel(kSoundMax), sound_name(track_, t - 8)); return; }
             groove_.set_sound(track_, t - 8, groove_.sound(track_, t - 8) + delta * accel(kSoundMax));
             show_value(sound_name(track_, t - 8), groove_.sound(track_, t - 8), false);
         } else if (t < 16) {
             if (has_tones()) tone_turn(t - 12, delta);
+        } else if (t >= kModT) {
+            synth_turn(track_, t - kModT, delta * accel(kSoundMax), target_name(t));
         } else if (t >= kSynthT) {
-            const int k = t - kSynthT;
-            groove_.set_drum_synth(selected_[kDrums], k, groove_.drum_synth(selected_[kDrums], k) + delta * accel(127));
-            show_value(target_name(t), groove_.drum_synth(selected_[kDrums], k), k == 1);
+            synth_turn(kDrums, t - kSynthT, delta * accel(127), target_name(t));
         } else if (t == kEchoTime) {
             song_turn(kSongEcho, delta);
         } else if (t >= 20) {
@@ -949,13 +1020,18 @@ public:
             const int p = effect_param(t % 4, t >= 4);
             if (reset) reset_param(p); else clear_moves(p);
         } else if (t < 12) {
+            if (melodic_here()) groove_.clear_synth_movements(track_, 0, t - 8);
             if (reset) groove_.set_sound(track_, t - 8, kSoundStart[groove_.kind(track_)][t - 8]);
         } else if (t < 16) {
             if (!has_tones()) return;
             groove_.clear_tone_movements(track_, t - 12);
             if (reset) groove_.set_tone(track_, t - 12, 0);
+        } else if (t >= kModT) {
+            groove_.clear_synth_movements(track_, 0, t - kModT);
+            if (reset) groove_.set_synth(track_, 0, t - kModT, 0);
         } else if (t >= kSynthT) {
-            if (reset) groove_.set_drum_synth(selected_[kDrums], t - kSynthT, 0);
+            groove_.clear_synth_movements(kDrums, selected_[kDrums], t - kSynthT);
+            if (reset) groove_.set_synth(kDrums, selected_[kDrums], t - kSynthT, 0);
         } else if (t == kEchoTime) {
             song_clear(kSongEcho, reset);
         } else if (t >= 20) {
@@ -986,6 +1062,7 @@ public:
         }
         if (t < 8) { const int p = effect_param(t % 4, t >= 4); *lo = kParamMin[p], *hi = kParamMax[p]; }
         else if (t < 16) *hi = kSoundMax;
+        else if (t >= kModT) *hi = kSoundMax;
         else if (t >= kSynthT) *lo = Groove::kSynthMin[t - kSynthT], *hi = Groove::kSynthMax[t - kSynthT];
         else if (t == kEchoTime) *lo = 1, *hi = 12;
         else if (t == 24) *lo = -kSlopeMax, *hi = kSlopeMax;
@@ -1032,8 +1109,8 @@ public:
         canvas.rect(0, 18, 128, 110, 0);
         const int bank = shown_bank();
         char title[22] = "A ";
-        if (bank == kStepBank || bank == kNoteBank) {
-            const char *own = bank == kNoteBank ? "SON DE LA NOTE" : "CETTE NOTE";
+        if (bank == kStepBank) {
+            const char *own = "CETTE NOTE";
             for (int i = 0; own[i]; i++) title[i] = own[i], title[i + 1] = 0;
         } else {
             title[0] = char('A' + bank);
@@ -1053,6 +1130,7 @@ public:
             const int cx = x0 + 15, cy = y0 + 14;
             const char letter[2] = {char('A' + k), 0};
             canvas.text(x0 + 28, y0 + 2, letter, 6);
+            if (target_moving(t)) icon(canvas, x0 + 44, y0 + 2, small_icon("@auto"), 7, 15);   // it moves on its own (recorded steps)
             if (t < 0) { canvas.rect(cx - 3, cy, 6, 1, 4); continue; }
             const uint8_t ink = asleep(t) ? 6 : 15;
             // A drum pad held: what can't be set for one drum (the SON's, COMPRESSE...) says it's the whole kit's.
@@ -3400,6 +3478,7 @@ private:
         for (int r = 0; r < kRows; r++) groove_.clear_movements(track_, r);
         for (int w = 0; w < kMixCount; w++) groove_.clear_mix_movements(track_, w);
         for (int k = 0; k < kToneSettings; k++) groove_.clear_tone_movements(track_, k);
+        for (int r = 0; r < kRows; r++) for (int k = 0; k < Groove::kMelodicSynth; k++) groove_.clear_synth_movements(track_, r, k);
         groove_.clear_mute_movements(track_);
         show_text("PISTE: AUTOS EFFACEES");
     }
@@ -3433,6 +3512,7 @@ private:
         if (groove_.steps_per_bar(track_, selected_[track_]) == kSteps)
             for (int w = 0; w < kMixCount; w++) groove_.clear_mix_movement(track_, w, step_held_);
         for (int k = 0; k < kToneSettings; k++) groove_.clear_tone_movement(track_, k, step_held_);
+        synth_copy(track_, -1, step_held_);
         step_turned_ = true;
         show_text("PAS: REGLAGES EFFACES");
     }
@@ -3720,6 +3800,7 @@ private:
                     if (m == kNoMovement) groove_.clear_mix_movement(t, w, b);
                     else groove_.record_mix(t, w, b, m);
                 }
+                synth_copy(t, a, b);
                 if (tone_slot(t) < 0) continue;
                 for (int k = 0; k < kToneSettings; k++) {
                     const int m = groove_.tone_movement(t, k, a);
@@ -3760,6 +3841,7 @@ private:
                     if (m == kNoMovement) groove_.clear_mix_movement(track_, w, st);
                     else groove_.record_mix(track_, w, st, m);
                 }
+                synth_copy(track_, from, st);
                 if (tone_slot(track_) < 0) continue;
                 for (int k = 0; k < kToneSettings; k++) {
                     const int m = from < 0 ? kNoMovement : groove_.tone_movement(track_, k, from);

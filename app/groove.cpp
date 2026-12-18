@@ -54,6 +54,8 @@ Groove::Groove() {
     for (int t = 0; t < kTrackCount; t++)
         for (int k = 0; k < kSoundSettings; k++) sound_[t][k] = int8_t(kSoundStart[t][k]);
     for (int p = 0; p < kMasterAll; p++) clear_master_movements(p);
+    for (auto &lane : synth_mv_)
+        for (volatile int8_t &m : lane) m = int8_t(kNoMovement);
     for (auto &slot : tone_moves_)
         for (auto &lane : slot)
             for (volatile int8_t &m : lane) m = int8_t(kNoMovement);
@@ -141,12 +143,17 @@ uint32_t Groove::pattern_copy(uint8_t *buffer, bool out) {
     move(pan_movement_, sizeof pan_movement_);
     move(eq_movement_, sizeof eq_movement_);
     move(tone_moves_, sizeof tone_moves_);
+    move(synth_mv_, sizeof synth_mv_);
     move(mute_set_, sizeof mute_set_);
     move(mute_on_, sizeof mute_on_);
     move(master_movement_, sizeof master_movement_);
     move(ext_rows_, sizeof ext_rows_);
     move(ext_count_, sizeof ext_count_);
     move(ext_move_, sizeof ext_move_);
+    if (!out && buffer) {                              // (the live block changed: their files are to be kept again)
+        ext_serial_ = ext_serial_ + 1;
+        synth_serial_ = synth_serial_ + 1;
+    }
     return at;
 }
 
@@ -960,6 +967,10 @@ void Groove::set_kind(int track, int k) {
             for (int st = 0; st < kMaxSteps; st++) movement_[track][r][p][st] = int8_t(kNoMovement);
         }
     for (int q = 0; q < kSoundSettings; q++) sound_[track][q] = int8_t(kSoundStart[k][q]);
+    for (int q = 0; q < kMelodicSynth; q++) {
+        if (q >= kSoundSettings) set_synth(track, 0, q, 0);
+        clear_synth_movements(track, 0, q);
+    }
     for (int q = 0; q < kToneSettings; q++) set_tone(track, q, 0), clear_tone_movements(track, q);
     set_instrument(track, 0);
 }
@@ -1178,6 +1189,11 @@ void Groove::reset_track(int track) {
             for (int st = 0; st < kMaxSteps; st++) movement_[track][r][p][st] = int8_t(kNoMovement);
         }
     if (track == kDrums) reset_ext();
+    for (int r = 0; r < (track == kDrums ? kRows : 1); r++)     // the synthesis settings and their movements
+        for (int k = 0; k < (track == kDrums ? kDrumSynth : melodic_slot(track) >= 0 ? kMelodicSynth : 0); k++) {
+            if (track == kDrums || k >= kSoundSettings) set_synth(track, r, k, 0);
+            clear_synth_movements(track, r, k);
+        }
     track_volume_[track] = kTrackVolumeStart;
     track_pan_[track] = 0;
     octave_[track] = 0;
@@ -1240,12 +1256,12 @@ void Groove::start(int track, int row, float velocity, int step) {
         drums_[row].trigger(velocity, enaga::dsp::semitones(float(pitch(kDrums, row, step))),
                             float(value(kDrums, row, kLength, step)) * 0.0625f,
                             float(value(kDrums, row, kFilter, step)) * 0.01f, amount(kDrums, row, kFx2, step),   // ENVELOPPE
-                            float(drum_synth_[row][0]) * (1.0f / 127.0f), float(drum_synth_[row][1]) * (1.0f / 64.0f),
-                            float(drum_synth_[row][2]) * (1.0f / 127.0f), float(drum_synth_[row][3]) * (1.0f / 127.0f));
+                            float(synth_at(kDrums, row, 0, step)) * (1.0f / 127.0f), float(synth_at(kDrums, row, 1, step)) * (1.0f / 64.0f),
+                            float(synth_at(kDrums, row, 2, step)) * (1.0f / 127.0f), float(synth_at(kDrums, row, 3, step)) * (1.0f / 127.0f));
     } else if (is_voice(track)) {
         start_voice(track, row, velocity, step);
     } else if (kind(track) == kPad || kind(track) == kPiano) {
-        const int m = melodic_slot(track);
+        const int m = melodic_slot(track) < 0 ? 0 : melodic_slot(track);
         const bool pad = kind(track) == kPad;
         // The budget, always (not only when the processor is already full: the guard that measures comes after the
         // fact, a peak has clicked by then): at most kMelodicBudget notes sounding on the three free tracks together
@@ -1273,7 +1289,9 @@ void Groove::start(int track, int row, float velocity, int step) {
             if (model == kPadPad) pads_[m][row].start(hz, velocity, gate, filter, 1.0f, a, b);
             else winds_[m][row].start(kPadWinds[model], hz, velocity, gate, filter, 1.0f, b, a);
         } else {
-            pianos_[m][row].start(hz, velocity, gate, filter, length * b, a, model);      // BRILLANT, RELACHE
+            pianos_[m][row].set_touch(mod_of(track, 3, step), mod_of(track, 5, step));      // ATTAQUE, INHARMONIE
+            pianos_[m][row].start(hz, velocity, gate, filter, length * b * (1.0f + 3.0f * mod_of(track, 4, step)),   // BRILLANT, RELACHE, DECLIN
+                                  a * (1.0f + 2.0f * mod_of(track, 0, step)), model);                              // DURETE
         }
     } else {
         const int m = melodic_slot(track);
@@ -1704,6 +1722,7 @@ void Groove::mix_bass(int track, float *left, float *right, uint32_t from, uint3
     const uint32_t began = cycles();
     float mono[ENAGA_BLOCK_FRAMES] = {};
     render_bass(track, mono, n);
+    post_[melodic_slot(track)].process(mono, n, mod_mix(track, master_head_));
     equalize(track, 0, mono, n);
     shape(track, 0, mono, n);
     const float send = float(value(track, 0, kEcho, played_step_[track][0])) * (1.0f / float(kEchoMax));
@@ -1716,6 +1735,24 @@ void Groove::mix_bass(int track, float *left, float *right, uint32_t from, uint3
     prof_[track] = prof_[track] + (cycles() - began);
 }
 
+// The colour settings of a free track (the 8 new ones, each 0-1), as its engine takes them: the bass COULEUR BRILLANCE (the
+// tilt) and DETUNE (the chorus); the piano TON (darker), DETUNE, BRUIT (noise) and OCTAVE; the pad and the rest BRILLANT and
+// PARTIELS (brighter), DETUNE, SOUFFLE (noise), RESONANCE (the peak), VIBRATO, HARMONIQUES (a harder wave) and OCTAVE.
+ToneMix Groove::mod_mix(int track, int step) const {
+    ToneMix x;
+    const int k = kind(track);
+    if (k == kBass) {
+        x.tilt = mod_of(track, 0, step), x.chorus = mod_of(track, 2, step);
+    } else if (k == kPiano) {
+        x.tilt = -mod_of(track, 2, step), x.chorus = mod_of(track, 1, step), x.noise = mod_of(track, 6, step), x.octave = mod_of(track, 7, step);
+    } else {
+        const float bright = mod_of(track, 0, step) + 0.5f * mod_of(track, 6, step);
+        x.tilt = bright > 1.0f ? 1.0f : bright, x.chorus = mod_of(track, 1, step), x.noise = mod_of(track, 2, step);
+        x.peak = mod_of(track, 3, step), x.vibrato = mod_of(track, 4, step), x.hard = mod_of(track, 5, step), x.octave = mod_of(track, 7, step);
+    }
+    return x;
+}
+
 // The bass for n frames, ending a step's note where its length runs out.
 void Groove::render_bass(int track, float *mono, uint32_t n) {
     const int m = melodic_slot(track) < 0 ? 0 : melodic_slot(track), at = bass_step_[m];
@@ -1726,6 +1763,8 @@ void Groove::render_bass(int track, float *mono, uint32_t n) {
                    0.16f * enaga::dsp::exp2(float(5 - son(track, 3)) * 0.4f),      // WAH: the sweep's length
                    float(son(track, 2)) * 0.2f);                                    // CLAQUE
     bass.set_wah(amount(track, 0, kFx2, at));
+    bass.set_synth(mod_of(track, 1, master_head_), mod_of(track, 3, master_head_), mod_of(track, 4, master_head_),   // SUB ATTAQUE RELACHE
+                   mod_of(track, 5, master_head_), mod_of(track, 6, master_head_), mod_of(track, 7, master_head_));  // FORME DISTO RESONANCE
     uint32_t done = 0;
     int32_t &left = bass_gate_left_[m];
     if (left >= 0 && uint32_t(left) < n) {
@@ -2048,6 +2087,7 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
             any = true;
         }
         if (!any) continue;
+        post_[m].process(mono, n, mod_mix(t, master_head_));
         equalize(t, 0, mono, n);
         shape(t, 0, mono, n);
         const float send = float(value(t, 0, kEcho, played_step_[t][0])) * (1.0f / float(kEchoMax));

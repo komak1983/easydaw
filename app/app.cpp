@@ -3515,7 +3515,7 @@ private:
             clr_second_ = clr_taps_ == 1;
             clr_held_ = track_ == kVoice3 && mode_ != kSettings;   // the LOOPER: a pad now empties its loop
             clr_used_ = false;
-            show_text(clr_bank_ >= 0 ? "1X AUTOS TENU:DEBUT" : clr_second_ ? "2X: LES AUTOS" : effects ? "1X BLOC 2X 8 TENU:0" : mode_ == kOverview ? "1:4 AUTO 2:AUTO T:TOUT" : "1:LIGNE 2:AUTO T:TOUT");
+            show_text(clr_bank_ >= 0 ? "1X AUTOS TENU:DEBUT" : clr_second_ ? "2X: LES AUTOS" : effects ? "1X BLOC 2X 8 TENU:0" : mode_ == kOverview ? "1:4 AUTOS 2:TOUTES" : "1:LIGNE 2:AUTO T:TOUT");
             show_until_ = now_ + kClrLongMs;
             return;
         }
@@ -3564,11 +3564,11 @@ private:
             if (reset) groove_.set_master(p, 0);
         }
     }
-    // GLOBAL, no group shown: once, the 4 knobs' automations; twice, all the song's; held, all back as at the start.
+    // GLOBAL, no group shown: once, the 4 knobs' automations; twice or held, all the song's (nothing else).
     void clr_song(bool all, bool reset) {
         for (int k = 0; k < 4; k++) target_clear(kSongDirect[k], reset);
         if (all) for (int b = 0; b < 4; b++) for (int k = 0; k < 4; k++) target_clear(kSongGroups[b][k], reset);
-        show_text(reset ? "MORCEAU COMME AU DEBUT" : all ? "MORCEAU: AUTOS OTEES" : "4 BOUTONS: AUTOS OTEES");
+        show_text(all ? "MORCEAU: AUTOS OTEES" : "4 BOUTONS: AUTOS OTEES");
     }
     void clr_once() {
         if (clr_bank_ >= 0) { clear_bank(false); return; }
@@ -3635,7 +3635,7 @@ private:
     }
     void clr_all() {
         if (clr_bank_ >= 0) { clear_bank(true); return; }
-        if (mode_ == kOverview) { clr_song(true, true); return; }
+        if (mode_ == kOverview) { clr_song(true, false); return; }   // never more: a song is deleted only from F4
         if (mode_ == kSettings) {
             clear_masters(true, true);
             show_text("EFFETS COMME AU DEBUT");

@@ -81,7 +81,7 @@ Même réglage = même place partout : A1 FILTRE, A2 RADIO, B1 REVERB (FLOU sur 
 | **C NOTE** (TRK 2-4 : MOUVEMENT) | HAUTEUR, DUREE, PENTE ROUL, ENVELOPPE | WAH, BALAYE, ECHO REPET, ECHO TEMPS (écho MIDI) | TREMOLO / VAGUE, VITESSE, ECHO REPET, ECHO TEMPS | HAUTEUR, DUREE, ATTAQUE, RELACHE | HAUTEUR, DUREE, ATTAQUE, RELACHE | HAUTEUR, DUREE, ATTAQUE, RELACHE |
 | **D SALE** | DISTO, ECRASE, COMPRESSE, CRUNCH | DISTO, ECRASE, COMPRESSE, GRAS | DISTO, ECRASE, COMPRESSE, LOFI | DISTO, ECRASE, COMPRESSE, CRUNCH | DISTO, ECRASE, COMPRESSE, CRUNCH | DISTO, ECRASE, COMPRESSE, CRUNCH |
 
-Pad de batterie tenu (ce son, comme une boîte à rythmes analogique) : A FILTRE, TIMBRE, ENVELOPPE, DOSE BRUIT ; B REVERB, ECHO, FLANGER, TEMPS FLANG ; C HAUTEUR, DUREE, ATTAQUE CLIC, CHUTE HAUTEUR ; D DISTO, CRUNCH, PENTE ROUL, VARIATION. PENTE ROUL : à gauche, le roulement descend (plus doux, plus grave) ; à droite, il monte (plus fort, plus aigu).
+Pad de batterie tenu (ce son, comme une boîte à rythmes analogique) : A FILTRE, TIMBRE, ENVELOPPE, DOSE BRUIT ; B REVERB, ECHO, FLANGER, TEMPS FLANG ; C HAUTEUR, DUREE, ATTAQUE CLIC, CHUTE HAUTEUR ; D DISTO, CRUNCH, PENTE ROUL, VARIATION. PENTE ROUL : à gauche, le roulement descend (plus doux, plus grave) ; à droite, il monte (plus fort, plus aigu). PENTE ROUL : à gauche, le roulement baisse (decrescendo) ; à droite, il monte (crescendo).
 
 Pistes 2 à 4 : **PISTE** = le son après l'instrument (filtres, effets, envois). **SYNTHESE** (`TRK` touché deux fois) = l'instrument et ses notes :
 

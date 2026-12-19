@@ -2499,9 +2499,23 @@ public:
         if (mode_ == kSongs && songs_page_ == 1) { live_turn(encoder, delta); return; }
         // Turned fast, a knob goes in bigger steps (on settings with a wide range): a quick spin crosses it.
         if (encoder >= 0 && encoder < 5) {
+            // The event's own time (the main loop may be late), and a quick spin that reads one detent backwards
+            // (the knob skips at speed) keeps its way instead of going back and losing its pace.
+            const uint32_t at = enaga::event_ms();
+            const bool quick = at - spun_at_[encoder] < 150;
+            // Two backwards in a row: really turned back, slow again.
+            const bool back = quick && (delta < 0) != (spun_way_[encoder] < 0);
+            if (back && spin_[encoder] > 6 && !spun_back_[encoder] && (delta == 1 || delta == -1)) {
+                spun_back_[encoder] = true;
+                delta = -delta;
+            } else {
+                if (back) spin_[encoder] = 0;
+                spun_back_[encoder] = false;
+            }
             const int by = delta < 0 ? -delta : delta;
-            spin_[encoder] = now_ - spun_at_[encoder] < 120 ? spin_[encoder] + by : by;
-            spun_at_[encoder] = now_;
+            spin_[encoder] = quick ? spin_[encoder] + by : by;
+            spun_at_[encoder] = at;
+            spun_way_[encoder] = delta;
             fast_ = spin_[encoder] > 14 ? 8 : spin_[encoder] > 6 ? 4 : spin_[encoder] > 2 ? 2 : 1;
             tempo_fast_ = spin_[encoder] > 10 ? 10 : spin_[encoder] > 6 ? 5 : spin_[encoder] > 2 ? 2 : 1;
         }
@@ -4303,7 +4317,7 @@ private:
     int tempo_ = kTempoStart, loaded_tempo_ = kTempoStart, loaded_scale_ = 0, loaded_key_ = 0;
     bool recording_ = false;
     uint32_t now_ = 0;
-    int spin_[5] = {}, fast_ = 1, tempo_fast_ = 1;            // the knobs: how fast they turn just now
+    int spin_[5] = {}, spun_way_[5] = {}, spun_back_[5] = {}, fast_ = 1, tempo_fast_ = 1;            // the knobs: how fast they turn just now
     uint32_t spun_at_[5] = {};
     uint32_t last_clear_ = 0;                   // when CLR was last pressed, for a double press
     uint32_t seen_fired_[kTrackCount][kRows] = {};

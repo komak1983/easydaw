@@ -39,9 +39,11 @@ public:
     // timbre: TIMBRE SON, 0 as made to 1 brighter (a harder body, more click, the noise's filter higher);
     // noise: DOSE BRUIT, -1 (almost none) .. 0 (as made) .. 1 (three times): the snare's "snappy";
     // variation: 0 every hit alike, 1 each hit's pitch and start a little different; drive: 0 clean to 1 saturated
-    // (never louder).
+    // (never louder); click: ATTAQUE CLIC, -1 none .. 0 as made .. 1 three times (the beater); drop: CHUTE HAUTEUR,
+    // -1 no pitch drop .. 0 as made .. 1 four times as far.
     void trigger(float velocity, float ratio = 1.0f, float length = 1.0f, float filter = 1.0f, float envelope = 0.0f,
-                 float timbre = 0.0f, float noise = 0.0f, float variation = 0.0f, float drive = 0.0f);
+                 float timbre = 0.0f, float noise = 0.0f, float variation = 0.0f, float drive = 0.0f, float click = 0.0f,
+                 float drop = 0.0f);
     void choke() { offset_ += last_; last_ = 0.0f; amp_ = 0.0f; noise_amp_ = 0.0f; click_ = 0.0f; playing_sample_ = false; }   // the open hat, when the closed one plays
     void render_add(float *out, uint32_t frames);
     bool active() const {
@@ -56,7 +58,7 @@ private:
     float lp_hz_ = 0.0f, env_amount_ = 0.0f, env_ = 0.0f;   // ENVELOPPE: the low-pass's own, its amount, how far gone
     void sweep_filter(uint32_t frames);    // ENVELOPPE: the low-pass for this block
     float lp1_ = 0.0f, lp2_ = 0.0f;        // its state (two one-poles)
-    float timbre_ = 0.0f, drive_ = 0.0f, noise_gain_ = 1.0f;   // the hit's own settings
+    float timbre_ = 0.0f, drive_ = 0.0f, noise_gain_ = 1.0f, click_gain_ = 1.0f, drop_gain_ = 1.0f;   // the hit's own settings
     // The body.
     float phase_ = 0.0f, phase2_ = 0.0f;   // its two partials, in turns
     float pitch_ = 0.0f;                   // the pitch drop above the base frequency, in Hz

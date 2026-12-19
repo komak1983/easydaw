@@ -81,16 +81,18 @@ Même réglage = même place partout : A1 FILTRE, A2 RADIO, B1 REVERB (FLOU sur 
 | **C NOTE** (TRK 2-4 : MOUVEMENT) | HAUTEUR, DUREE, PENTE ROUL | WAH, BALAYE, ECHO REPET, ECHO TEMPS (écho MIDI) | TREMOLO / VAGUE, VITESSE, ECHO REPET, ECHO TEMPS | HAUTEUR, DUREE, ATTAQUE, RELACHE | HAUTEUR, DUREE, ATTAQUE, RELACHE | HAUTEUR, DUREE, ATTAQUE, RELACHE |
 | **D SALE** | DISTO, ECRASE, COMPRESSE, CRUNCH | DISTO, ECRASE, COMPRESSE, GRAS | DISTO, ECRASE, COMPRESSE, LOFI | DISTO, ECRASE, COMPRESSE | DISTO, ECRASE, COMPRESSE | DISTO, ECRASE, COMPRESSE |
 
-Pad de batterie tenu : A FILTRE, TIMBRE, ENVELOPPE, BRUIT ; B REVERB, ECHO, FLANGER, TEMPS FLANG ; C comme la piste ; D DISTO, VARIATION, CRUNCH.
+Pad de batterie tenu (ce son, comme une boîte à rythmes analogique) : A FILTRE, TIMBRE, ENVELOPPE, DOSE BRUIT ; B REVERB, ECHO, FLANGER, TEMPS FLANG ; C HAUTEUR, DUREE, ATTAQUE CLIC, CHUTE HAUTEUR ; D DISTO, CRUNCH, PENTE ROUL, VARIATION.
 
 Pistes 2 à 4 : **PISTE** = le son après l'instrument (filtres, effets, envois). **SYNTHESE** (`TRK` touché deux fois) = l'instrument et ses notes :
 
 | Groupe | Basse | Piano | Nappe |
 |---|---|---|---|
-| **A TIMBRE** | BRILLANT, DETUNE, SUB, TON | BRILLANT, DETUNE, DURETE, TON | BRILLANT, DETUNE, DURETE, PARTIELS |
+| **A TIMBRE** | BRILLANT, DETUNE, SUB | BRILLANT, DETUNE, DURETE, TON | BRILLANT, DETUNE, DURETE, PARTIELS |
 | **B MOUVEMENT** | VIBRATO, OCTAVE, CLAQUE, GLISSE | VIBRATO, OCTAVE, DECLIN, INHARMONIE | VIBRATO, OCTAVE, SOUFFLE, RESONANCE |
 | **C NOTE** | HAUTEUR, DUREE, ATTAQUE, RELACHE | idem | idem |
-| **D JEU** (basse : ONDE) | FORME, DISTO OSC, RESONANCE | ARPEGE, SENS ARP, VIT ARP, BRUIT | ARPEGE, SENS ARP, VIT ARP |
+| **D JEU** (basse : ONDE) | FORME, DISTO OSC, RESONANCE | ARPEGE (mode), VIT ARP, BRUIT | ARPEGE (mode), VIT ARP |
+
+ARPEGE : HAUT, BAS, HAUT-BAS, BAS-HAUT ou HASARD, sur 1 à 3 octaves ; il tourne sur les notes tenues ensemble. VIT ARP à 0 = l'accord d'un coup, monté = notes plus espacées (jusqu'à 2 temps).
 
 Le temps de l'écho se règle seulement sur `GLOBAL` (groupe B). La FORCE se règle à la note (`STEP` tenu).
 

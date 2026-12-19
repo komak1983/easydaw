@@ -728,8 +728,8 @@ public:
     // new settings, 0-127, 0 = the sound as it was: bass COULEUR BRILLANCE SUB DETUNE / ATTAQUE RELACHE FORME DISTO RESONANCE,
     // piano DURETE DETUNE TON ATTAQUE DECLIN INHARMONIE BRUIT OCTAVE, pad and the rest BRILLANT DETUNE SOUFFLE RESONANCE
     // VIBRATO HARMONIQUES PARTIELS OCTAVE (see mod_mix). Their values and the live block's movements: a small file.
-    static constexpr int kDrumSynth = 4, kMelodicSynth = 12, kSynthLanes = kRows * kDrumSynth + kMelodicCount * kMelodicSynth;
-    static constexpr int kSynthMin[kDrumSynth] = {0, -64, 0, 0}, kSynthMax[kDrumSynth] = {127, 64, 127, 127};
+    static constexpr int kDrumSynth = 6, kMelodicSynth = 12, kSynthLanes = kRows * kDrumSynth + kMelodicCount * kMelodicSynth;
+    static constexpr int kSynthMin[kDrumSynth] = {0, -64, 0, 0, -64, -64}, kSynthMax[kDrumSynth] = {127, 64, 127, 127, 64, 64};   // + ATTAQUE CLIC, CHUTE HAUTEUR
     static constexpr int synth_lane(int track, int row, int k) {
         return track == kDrums ? (k >= 0 && k < kDrumSynth ? (row & (kRows - 1)) * kDrumSynth + k : -1)
              : melodic_slot(track) >= 0 && k >= 0 && k < kMelodicSynth ? kRows * kDrumSynth + melodic_slot(track) * kMelodicSynth + k : -1;

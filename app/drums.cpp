@@ -146,7 +146,7 @@ float DrumVoice::random() {
 }
 
 void DrumVoice::trigger(float velocity, float ratio, float length, float filter, float envelope, float timbre, float noise,
-                        float variation, float drive) {
+                        float variation, float drive, float click, float drop) {
     offset_ += last_;                      // (what still rings is carried on, fading, so the wave never jumps)
     last_ = 0.0f;
     playing_kit_ = kit_;
@@ -182,9 +182,13 @@ void DrumVoice::trigger(float velocity, float ratio, float length, float filter,
     // Analog: the body's oscillator starts at the top of its wave's rise (phase 0, sin 0: no jump).
     phase_ = phase2_ = variation > 0.0f ? 0.25f * variation * (random() + 1.0f) * 0.5f : 0.0f;   // ...and where the wave starts
     lfo_ = am_ = 0.0f;
-    pitch_ = r.bend * ratio;
+    click = clamp(click, -1.0f, 1.0f), drop = clamp(drop, -1.0f, 1.0f);
+    click_gain_ = click < 0.0f ? 1.0f + click : 1.0f + 2.0f * click;   // ATTAQUE CLIC
+    drop_gain_ = drop < 0.0f ? 1.0f + drop : 1.0f + 3.0f * drop;       // CHUTE HAUTEUR
+    pitch_ = r.bend * ratio * drop_gain_;
     amp_ = r.body * velocity;
-    click_ = r.click * (1.0f + 1.5f * timbre_) * velocity;   // TIMBRE: more of the beater
+    // The beater: as made, more with TIMBRE, and ATTAQUE CLIC (a sound without one gets one when turned up).
+    click_ = (r.click + (click > 0.0f ? 0.3f * click : 0.0f)) * (1.0f + 1.5f * timbre_) * click_gain_ * velocity;
     // The source: its filters (TIMBRE opens them up to an octave higher), its envelope.
     const float bright = exp2(timbre_);
     if (r.f_hz > 0.0f) src_c_ = SvfCoefficients::from_q(clamp(r.f_hz * ratio * bright, 20.0f, 20000.0f), r.q, kRate);
@@ -351,7 +355,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
         const uint32_t next = (age_ / gap + 1) * gap;
         if (next < age_ + frames && next < gap * uint32_t(r.bursts)) {
             amp_ = r.body * velocity_;
-            pitch_ = r.bend * ratio_;
+            pitch_ = r.bend * ratio_ * drop_gain_;
             if (r.attack_s > 0.0f) attack_from_ = next, noise_amp_ = 2e-4f;
             else noise_amp_ = r.noise * noise_gain_ * velocity_;
         } else {

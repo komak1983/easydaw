@@ -1377,7 +1377,8 @@ void Groove::start(int track, int row, float velocity, int step) {
                             float(value(kDrums, row, kLength, step)) * 0.0625f,
                             float(value(kDrums, row, kFilter, step)) * 0.01f, amount(kDrums, row, kFx2, step),   // ENVELOPPE
                             float(synth_at(kDrums, row, 0, step)) * (1.0f / 127.0f), float(synth_at(kDrums, row, 1, step)) * (1.0f / 64.0f),
-                            float(synth_at(kDrums, row, 2, step)) * (1.0f / 127.0f), float(synth_at(kDrums, row, 3, step)) * (1.0f / 127.0f));
+                            float(synth_at(kDrums, row, 2, step)) * (1.0f / 127.0f), float(synth_at(kDrums, row, 3, step)) * (1.0f / 127.0f),
+                            float(synth_at(kDrums, row, 4, step)) * (1.0f / 64.0f), float(synth_at(kDrums, row, 5, step)) * (1.0f / 64.0f));
     } else if (is_voice(track)) {
         start_voice(track, row, velocity, step);
     } else if (kind(track) == kPad || kind(track) == kPiano) {

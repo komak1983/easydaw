@@ -67,7 +67,7 @@ constexpr int kTrackPad[kTrackPads] = {1, 3, 5, 7, 9, 11, 13};
 
 const char *const kTrackNames[kTrackCount] = {"BATTERIE", "BASSE", "SPLIT", "NAPPE", "PIANO", "KEY", "LOOPER"};
 // Each track's instruments (OK goes from one to the next), as groove.hpp orders them; the voices have none.
-const char *const kKitNames[kKitCount] = {"BATTERIE", "TECHNO", "BIP", "CUISINE", "PERCUS", "NATURE"};
+const char *const kKitNames[kKitCount] = {"BATTERIE", "TECHNO", "BIP", "ANALOG", "PERCUS", "NATURE"};
 static_assert(kKitCount == kDrumKits, "a recipe per kit");
 const char *const kBassNames[kBassModelCount] = {"BASSE", "ACIDE", "DOUCE", "PINCEE", "CONTREBAS", "TUBA", "8B CARRE", "8B ONDE", "8B ESCALIER"};
 const char *const kPadNames[kPadModelCount] = {"NAPPE", "CORDES", "ORGUE", "CHOEUR", "FLUTE", "CLARINET", "HAUTBOIS", "SAXO"};
@@ -111,7 +111,7 @@ const char *const kDrumNames[kKitCount][kRows] = {
     {"BOUM", "TCHAK", "CLAP", "TSS", "TCHHH", "DOUM", "TOM", "TOC"},
     {"BOUM", "TCHAK", "CLAP", "TSS", "TCHHH", "SUB", "TOM", "CLOCHE"},
     {"BOUM", "TCHAK", "PIOU", "TSS", "TCHHH", "DOUM", "TOM", "BIP"},
-    {"MARMITE", "POELE", "VERRE", "CUILLERE", "COUVERCL", "BASSINE", "BOL", "TASSE"},
+    {"BOUM 808", "CAISSE", "CLAP", "TSS", "TCHHH", "TOM", "CONGA", "RIM"},
     {"DJEMBE", "SLAP", "SHAKER", "CLAVES", "TAMBOURI", "CONGA", "BONGO", "TRIANGLE"},
     {"TONNERRE", "GOUTTE", "OISEAU", "CRAC", "VAGUE", "CRAPAUD", "GRILLON", "BOIS"}};
 // Notes' names, a semitone each from DO; the scales' and keys' names (F7, GAMME).
@@ -3200,13 +3200,14 @@ private:
             canvas.text(2, y, line, groove_.profile_peak(k) * scale > 100.0f ? 15 : 12);
         };
         int y = 31;
-        for (int i = 0; i < kTrackCount; i++, y += 9) {
+        for (int i = 0; i < kTrackCount; i++, y += 8) {
             const char name[3] = {'T', char('1' + i), 0};
             put(y, name, kTrackOrder[i]);
         }
-        put(y, "FX", Groove::kProfSends), y += 9;
-        put(y, "MA", Groove::kProfMaster), y += 9;
-        put(y, "TT", Groove::kProfAll), y += 9;
+        put(y, "FX", Groove::kProfSends), y += 8;
+        put(y, "MA", Groove::kProfMaster), y += 8;
+        put(y, "SQ", Groove::kProfSeq), y += 8;        // the steps, the notes started, the rest
+        put(y, "TT", Groove::kProfAll), y += 8;
         char total[16], top[16], clicks[16], text[40];
         label(total, "", int((enaga::audio_load_max(false) + 5) / 10), false);
         label(top, "", int(groove_.profile_peak_step() + 1), false);

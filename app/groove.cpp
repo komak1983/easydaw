@@ -1253,7 +1253,7 @@ void Groove::start(int track, int row, float velocity, int step) {
     played_step_[track][settings_row(track, row)] = int16_t(step);
     if (track == kDrums) {
         const int kit = drum_kit_[row];
-        if (drum_sound_[row] == kHatClosed && (kit == kKitElectro || kit == kKitTechno || kit == kKitBip))
+        if (drum_sound_[row] == kHatClosed && (kit == kKitElectro || kit == kKitTechno || kit == kKitBip || kit == kKitAnalog))
             for (int r = 0; r < kRows; r++)
                 if (drum_sound_[r] == kHatOpen) drums_[r].choke();
         drums_[row].trigger(velocity, enaga::dsp::semitones(float(pitch(kDrums, row, step))),
@@ -2054,6 +2054,10 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
     prof_[kProfMaster] = prof_[kProfMaster] + (end - master_from);
     prof_[kProfAll] = prof_[kProfAll] + (end - render_from);
     // The costliest block of each part (a spike over 100 % hides in the average), and where the song was at the worst.
+    uint32_t parts = 0;                                // what no part measured: the sequencer, the notes started, the rest
+    for (int k = 0; k < kProfSeq; k++) parts += prof_[k] - prof_prev_[k];
+    const uint32_t all_block = prof_[kProfAll] - prof_prev_[kProfAll];
+    prof_[kProfSeq] = prof_[kProfSeq] + (all_block > parts ? all_block - parts : 0);
     const bool worst = prof_[kProfAll] - prof_prev_[kProfAll] > prof_peak_[kProfAll];
     for (int k = 0; k < kProfCount; k++) {
         const uint32_t d = prof_[k] - prof_prev_[k];

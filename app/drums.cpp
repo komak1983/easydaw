@@ -61,24 +61,24 @@ constexpr Recipe kRecipes[kDrumKits][kSoundCount] = {
         {196.0f, 90.0f, 0.06f, 0.16f, 0.40f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, true},
         {1046.0f, 0.0f, 0.01f, 0.04f, 0.30f, 0.0f, 0.0f, 0.0f, 0.0f, 2.0f, 0.6f, true},
     },
-    {   // CUISINE: pots, pans, lids and glasses: ringing metal
-        {90.0f, 40.0f, 0.02f, 0.20f, 0.70f, 0.01f, 0.30f, 0.0f, 0.0f, 2.76f, 0.5f, false},
-        {330.0f, 0.0f, 0.01f, 0.35f, 0.35f, 0.05f, 0.40f, 0.5f, 0.0f, 2.32f, 0.5f, false},
-        {1250.0f, 0.0f, 0.01f, 0.70f, 0.30f, 0.01f, 0.20f, 0.6f, 0.0f, 2.76f, 0.35f, false},
-        {3150.0f, 0.0f, 0.01f, 0.05f, 0.25f, 0.02f, 0.25f, 0.8f, 0.0f, 1.41f, 0.6f, false},
-        {2350.0f, 0.0f, 0.01f, 1.20f, 0.30f, 0.30f, 0.15f, 0.8f, 0.0f, 1.53f, 0.6f, false},
-        {175.0f, 15.0f, 0.03f, 0.50f, 0.55f, 0.01f, 0.20f, 0.0f, 0.0f, 2.01f, 0.5f, false},
-        {440.0f, 20.0f, 0.02f, 0.45f, 0.45f, 0.01f, 0.20f, 0.0f, 0.0f, 2.76f, 0.5f, false},
-        {1900.0f, 0.0f, 0.005f, 0.60f, 0.35f, 0.0f, 0.0f, 0.0f, 0.0f, 2.92f, 0.4f, false},
+    {   // ANALOG: the classic analog drum machine (in the 808 way): a long boom, a two-head snare, metal hats
+        {49.0f, 90.0f, 0.050f, 0.55f, 1.00f, 0.002f, 0.10f, 0.0f, 0.0f, 0.0f, 0.0f, false},        // kick: a long boom
+        {180.0f, 40.0f, 0.020f, 0.08f, 0.50f, 0.160f, 0.55f, 0.7f, 0.0f, 1.83f, 0.35f, false},     // snare: two heads and the wires
+        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.140f, 0.90f, 0.0f, 1100.0f, 0.0f, 0.0f, false},       // clap
+        {820.0f, 0.0f, 0.005f, 0.030f, 0.12f, 0.035f, 0.35f, 0.9f, 0.0f, 1.47f, 0.9f, true},       // closed hat: square metal and noise
+        {820.0f, 0.0f, 0.005f, 0.300f, 0.10f, 0.300f, 0.30f, 0.9f, 0.0f, 1.47f, 0.9f, true},       // open hat
+        {88.0f, 30.0f, 0.040f, 0.35f, 0.90f, 0.004f, 0.10f, 0.0f, 0.0f, 0.0f, 0.0f, false},        // low tom
+        {300.0f, 25.0f, 0.010f, 0.17f, 0.80f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false},          // conga
+        {455.0f, 0.0f, 0.004f, 0.015f, 0.60f, 0.004f, 0.30f, 0.7f, 0.0f, 3.7f, 0.8f, false},       // rimshot
     },
-    {   // PERCUS: hand drums and little percussion
-        {72.0f, 45.0f, 0.020f, 0.30f, 1.00f, 0.006f, 0.25f, 0.2f, 0.0f, 0.0f, 0.0f, false},         // djembe, low
-        {340.0f, 80.0f, 0.008f, 0.05f, 0.55f, 0.050f, 0.55f, 0.3f, 0.0f, 1.71f, 0.30f, false},      // djembe, slap
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.055f, 0.55f, 0.90f, 0.0f, 0.0f, 0.0f, false, 0.0f, 2, 0.045f},   // shaker
-        {2500.0f, 0.0f, 0.005f, 0.035f, 0.70f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false},          // claves
-        {5200.0f, 0.0f, 0.005f, 0.20f, 0.20f, 0.220f, 0.40f, 0.85f, 0.0f, 1.37f, 0.8f, false},      // tambourine
-        {190.0f, 35.0f, 0.020f, 0.22f, 0.85f, 0.008f, 0.20f, 0.3f, 0.0f, 0.0f, 0.0f, false},        // conga
-        {410.0f, 60.0f, 0.015f, 0.12f, 0.75f, 0.005f, 0.20f, 0.3f, 0.0f, 0.0f, 0.0f, false},        // bongo
+    {   // PERCUS: hand drums (a skin's partials at 1, 1.59 and 2.14, a quick drop, the slap's noise) and little percussion
+        {75.0f, 60.0f, 0.012f, 0.25f, 1.00f, 0.015f, 0.35f, 0.3f, 0.0f, 1.59f, 0.35f, false},      // djembe, low
+        {380.0f, 120.0f, 0.006f, 0.04f, 0.45f, 0.060f, 0.75f, 0.5f, 2200.0f, 2.14f, 0.40f, false}, // djembe, slap
+        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.070f, 0.55f, 0.93f, 0.0f, 0.0f, 0.0f, false, 0.0f, 2, 0.050f},   // shaker
+        {2500.0f, 0.0f, 0.005f, 0.030f, 0.70f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false},          // claves
+        {5200.0f, 0.0f, 0.005f, 0.20f, 0.20f, 0.250f, 0.45f, 0.9f, 7000.0f, 1.37f, 0.8f, false, 0.0f, 2, 0.030f},   // tambourine, shaken
+        {210.0f, 50.0f, 0.010f, 0.20f, 0.85f, 0.010f, 0.30f, 0.4f, 0.0f, 1.59f, 0.30f, false},      // conga
+        {420.0f, 90.0f, 0.008f, 0.10f, 0.75f, 0.008f, 0.30f, 0.5f, 0.0f, 1.59f, 0.30f, false},      // bongo
         {1800.0f, 0.0f, 0.005f, 1.40f, 0.28f, 0.0f, 0.0f, 0.0f, 0.0f, 2.73f, 0.45f, false},         // triangle
     },
     {   // NATURE: thunder, a drop, birds, a twig, a wave, a frog, a cricket, knocked wood

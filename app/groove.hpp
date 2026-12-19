@@ -219,7 +219,7 @@ constexpr int kScales[kScaleCount][8] = {
 // The key as semitones from C: DO to FA# up, SOL to SI down (so the notes stay near where they were).
 constexpr int key_shift(int key) { return key <= 6 ? key : key - 12; }
 // Each track's instruments, in the order OK goes through them (the voices have one: OK is CHOP / MELODY there).
-enum DrumKit : int { kKitElectro, kKitTechno, kKitBip, kKitKitchen, kKitPercussion, kKitNature, kKitCount };
+enum DrumKit : int { kKitElectro, kKitTechno, kKitBip, kKitAnalog, kKitPercussion, kKitNature, kKitCount };
 enum BassModel : int { kBassSynth, kBassAcid, kBassSoft, kBassPluck, kBassUpright, kBassTuba, kBassChip, kBassChipWave, kBassChipSaw, kBassModelCount };   // (the 8 BITS group: last in the lists)
 // The piano track (TRK 3): what is struck, a short attack; the pad track (TRK 4): what is held, a long one.
 enum PadModel : int { kPadPad, kPadStrings, kPadOrgan, kPadChoir, kPadFlute, kPadClarinet, kPadOboe, kPadSax, kPadModelCount };
@@ -962,7 +962,7 @@ public:
     // What each part of the sound costs, in the unit's processor cycles since the last reset (always 0 on a PC):
     // each track (by its number here), the sends (echo, reverbs, FLOU), the master (global effects, mastering,
     // limiter), and the whole render. Main context: read, then reset (the audio clears them at its next block).
-    enum Profile : int { kProfSends = kTrackCount, kProfMaster, kProfAll, kProfCount };
+    enum Profile : int { kProfSends = kTrackCount, kProfMaster, kProfSeq, kProfAll, kProfCount };   // kProfSeq: the rest (the steps, note starts, glue)
     uint32_t profile(int k) const { return prof_[k]; }
     void reset_profile() { prof_reset_ = prof_reset_ + 1; }
     // The costliest single block of each part since the peaks were cleared (cycles), the blocks counted in profile(),

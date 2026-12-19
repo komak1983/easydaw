@@ -1367,8 +1367,10 @@ private:
         int left, step;                               // a roll: hits to come; the step whose settings it plays with
         float velocity, factor;                       // a roll: the next hit's, and how much each is louder than the one before
         int track;
+        float climb;                                  // a drum's roll: semitones each hit from the one before (PENTE)
     };
     Later rolls_[kTrackCount * kRows] = {};
+    float roll_pitch_[kRows] = {};                    // a drum's roll: how far it has climbed (semitones)
     struct Arp {                                      // an arpeggio going: the notes held (rows), where it is
         int32_t frames = -1;                          // until the next note (-1: none)
         int32_t left = 0;                             // until it ends (the step's DUREE); -1: while the pads are held

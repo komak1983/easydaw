@@ -3172,7 +3172,7 @@ private:
         canvas.rect(0, 18, 128, 110, 0);
         static const char *const kDrumsH[] = {"BATTERIE (TRK1)", "PAD: JOUE UN SON", "HAUT/BAS: LIGNE (SON)", "< >: PAS DE LA LIGNE",
             "STEP: POSER UNE NOTE", "STEP TENU: SES REGLAGES", "PAD TENU+BOUTON: LE", "  VOL/PAN DE CE SON", "OCTAVE <>: PAS 17-64", "FUNC+HAUT/BAS: COPIE",
-            "CLR 1X LIGNE 2X AUTOS", nullptr};
+            "VALUE: BASE  CLR: EFFACE", nullptr};
         static const char *const kMelodicH[] = {"INSTRUMENT (BASSE...)", "PAD: JOUE UNE NOTE", "STEP: POSE LA NOTE", "  JOUEE (AVEC FORCE)",
             "OCTAVE <>: PADS", "< >: PAS DE LA LIGNE", "STEP TENU: CETTE NOTE", "SOUS ECRAN: MESURE", "FUNC+HAUT/BAS: COPIE",
             "CLR 1X LIGNE 2X AUTOS", nullptr};
@@ -3182,9 +3182,9 @@ private:
         static const char *const kGroupH[] = {"UN GROUPE A-D", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE", "  LE MOUVEMENT", "CLR 1X: AUTOMATIONS",
             "A-D TENU: A ZERO", "AUTRE A-D: AUTRE", "MEME A-D: FERMER", nullptr};
         static const char *const kStepH[] = {"CETTE NOTE (STEP)", "A FORCE  B DUREE", "C ROULE D DUREE ROUL", "VOIX: C DEBUT D FIN",
-            "TENU PUIS TOURNE:", "  SEULEMENT CE PAS", "CLR: EFFACE LE REGL.", nullptr};
+            "TENU PUIS TOURNE:", "  SEULEMENT CE PAS", "TENU: NE POSE PAS", "CLR: EFFACE LE REGL.", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "< >: ETIRER LA LIGNE", "  (64 A 1, 12=TRIOLET)",
-            "CLR: ANNULER", "OK: REFAIRE", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", nullptr};
+            "CLR: ANNULER", "OK: REFAIRE", "A-D: COPIE LE DERNIER", "  REGLAGE TOURNE", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", nullptr};
         static const char *const kTrackH[] = {"CRAYON (F8): INSTRU", "HAUT/BAS: UN PAR UN", "< >: FAMILLE", "OK: CHOISIR + ECOUTER",
             "PAD BATT.: SON PAD", "CRAYON TENU: SONS", "CRAYON OU TRK: RETOUR", nullptr};
         static const char *const kTrackVoiceH[] = {"CRAYON (F8): LE SON", "TOUS: LA LISTE DES 8", "PAD: SON + REGLAGES", "A-D: DEBUT FIN VOLUME",

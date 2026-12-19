@@ -6,11 +6,14 @@ Une groovebox pensée pour les enfants (et le jeu sans prise de tête) sur **Son
 
 - **7 pistes** : batterie (6 kits), trois instrument au choix avec presets réglables (basses, pianos, nappes), plus 3 pistes micro (**SPLIT**, **KEY**, **LOOPER**).
 - **Séquenceur** : 1 à 4 mesures, longueurs de pas de 1 a 64 par mesure étirables, automations pas à pas, 64 morceaux sur carte SD (4 banques de 16), annuler / refaire (12 coups). Expoptables en temps réel en .wav (FUNC + REC puis play pour demarrer, puis stop)
-- **Master & effets** : filtre, triture, bégaiement, dub, gammes.
-  
-| Batterie | GLOBAL (F7) | Piste (F8) | Groupes A-D |
-|---|---|---|---|
-| ![La grille de la batterie, la tête de lecture et le nom du son joué](docs/img/ecran-batterie.png) | ![GLOBAL : les 7 pistes et leurs pas](docs/img/ecran-home.png) | ![Menu PISTE : 4 réglages sur les boutons A-D](docs/img/ecran-piste.png) | ![Menu SYNTHESE du piano (TRK touché deux fois)](docs/img/ecran-synthese.png) |
+- **Sons** : batterie analogique façon années 80 avec résonateurs (toms, claves, triangle, bol...), basses, pianos (dont **GUITARE** en corde pincée, kalimba et marimba en résonateurs), nappes et vents, plus un groupe 8 BITS.
+- **Master & effets** : filtre, triture, dub, **pompe** (effet dance sur chaque temps), **peigne** accordé sur la note du morceau, arpégiateur, gammes.
+
+| Séquenceur : batterie | Séquenceur : piano | GLOBAL (F7) |
+|---|---|---|
+| ![La grille de la batterie en train de jouer : la force en clair ou foncé, les roulements en dents](docs/img/ecran-batterie.png) | ![Le piano : chaque note longue tire un trait jusqu'à sa fin](docs/img/ecran-piano.png) | ![GLOBAL : les 7 pistes et leurs pas, la tête de lecture](docs/img/ecran-home.png) |
+| **Effets d'une piste (groupe B)** | **GLOBAL, groupe D : la pompe** | **Choix des sons, par famille** |
+| ![Menu PISTE : REVERB, ECHO, FLANGER, LARGEUR sur les boutons A-D](docs/img/ecran-piste.png) | ![GLOBAL D : ARPEGE, TRITURE, POMPE, VIT POMPE](docs/img/ecran-global-pompe.png) | ![Un pad de batterie tenu : les caisses claires de tous les kits](docs/img/ecran-sons.png) |
 
 ![Qui fait quoi : la rangée du haut choisit la piste, celle du bas joue, et les touches principales](docs/img/commandes.svg)
 

@@ -1069,7 +1069,7 @@ public:
             out[i] = 0;
             return;
         }
-        label(out, "", t == 20 && !is_voice(track_) ? hits_of(v) : v, target_signed(t));
+        label(out, "", t == 20 && !song_owner() && !is_voice(track_) ? hits_of(v) : v, target_signed(t));
     }
     // The group shown (A-D pushed): four big knobs where the four knobs are, each turned as its setting, its value
     // under it and its name below (on two lines when long). The header says whose: GLOBAL or the track.

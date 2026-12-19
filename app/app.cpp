@@ -116,7 +116,7 @@ const char *const kDrumNames[kKitCount][kRows] = {
     {"TONNERRE", "GOUTTE", "OISEAU", "CRAC", "VAGUE", "CRAPAUD", "GRILLON", "BOIS"}};
 // Notes' names, a semitone each from DO; the scales' and keys' names (F7, GAMME).
 const char *const kPitchNames[12] = {"DO", "DO#", "RE", "MIB", "MI", "FA", "FA#", "SOL", "SOL#", "LA", "SIB", "SI"};
-const char *const kScaleNames[kScaleCount] = {"PENTA MI", "PENTA MA", "MAJEUR", "MINEUR", "BLUES", "DORIEN", "JAPON"};
+const char *const kScaleNames[kScaleCount] = {"PENTA-", "PENTA+", "MAJEUR", "MINEUR", "BLUES", "DORIEN", "JAPON"};
 // "SOL 2": a MIDI note's name and octave (C2, MIDI 36, is DO 1, as the bass's lowest).
 void note_name(int midi, char *out) {
     const char *name = kPitchNames[((midi % 12) + 12) % 12];
@@ -1840,12 +1840,15 @@ public:
     void songs_key(int key) {
         if (key == ENAGA_KEY_SELECT_LEFT || key == ENAGA_KEY_SELECT_RIGHT) {   // the 2 keys under the screen: page 1 songs, page 2 banks and recordings
             songs_page_ = 1 - songs_page_;
+            renaming_ = -1;
             stop_preview();
             live_pick_ = false;
             if (songs_page_ == 1) scan_lives();
             return;
         }
         if (songs_page_ == 1) {                            // the recordings (up, down); the banks: the arrows on page 1
+            if (rename_key(key)) return;
+            if (key == ENAGA_KEY_PUSH_VALUE) { start_rename(); return; }
             if (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN) {
                 if (live_count_ > 0) live_cursor_ = (live_cursor_ + live_count_ + (key == ENAGA_KEY_UP ? -1 : 1)) % live_count_;
                 stop_preview();
@@ -2090,7 +2093,72 @@ public:
             }
         if (live_cursor_ >= live_count_) live_cursor_ = live_count_ > 0 ? live_count_ - 1 : 0;
     }
+    static constexpr const char *kLetters = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    static bool same_file(const char *a, const char *b) { for (int i = 0; i < 4; i++) if (a[i] != b[i]) return false; return true; }
+    const char *live_label(const char *file) const {
+        for (const LiveName &n : live_names_) if (n.file[0] && same_file(n.file, file) && n.label[0]) return n.label;
+        return nullptr;
+    }
+    void set_live_label(const char *file, const char *label) {
+        int at = -1;
+        for (int i = 0; i < kLiveLabels && at < 0; i++) if (live_names_[i].file[0] && same_file(live_names_[i].file, file)) at = i;
+        for (int i = 0; i < kLiveLabels && at < 0; i++) if (!live_names_[i].file[0]) at = i;
+        if (at < 0) {                                   // full: the first whose recording is gone
+            for (int i = 0; i < kLiveLabels && at < 0; i++) {
+                bool there = false;
+                for (int j = 0; j < live_count_; j++) there = there || same_file(lives_[j].name, live_names_[i].file);
+                if (!there) at = i;
+            }
+        }
+        if (at < 0) at = 0;
+        LiveName &n = live_names_[at];
+        for (int i = 0; i < 4; i++) n.file[i] = file[i];
+        n.file[4] = 0;
+        int len = 0;
+        for (; label && label[len] && len < 8; len++) n.label[len] = label[len];
+        while (len > 0 && n.label[len - 1] == ' ') len--;      // (no spaces at the end)
+        n.label[len] = 0;
+        if (len == 0) n.file[0] = 0;
+        live_names_save(live_names_, sizeof live_names_);
+    }
+    void start_rename() {
+        if (live_count_ == 0) return;
+        stop_preview();
+        const char *now = live_label(lives_[live_cursor_].name);
+        for (int i = 0; i < 8; i++) rename_buf_[i] = now && i < text_length(now) ? now[i] : ' ';
+        rename_buf_[8] = 0;
+        renaming_ = 0;
+    }
+    void rename_turn(int delta) {                      // the letter under the cursor: up or down the letters
+        const int count = text_length(kLetters);
+        int at = 0;
+        while (at < count && kLetters[at] != rename_buf_[renaming_]) at++;
+        at = ((at + delta) % count + count) % count;
+        rename_buf_[renaming_] = kLetters[at];
+    }
+    bool rename_key(int key) {                         // true: used
+        if (renaming_ < 0) return false;
+        switch (key) {
+        case ENAGA_KEY_LEFT: renaming_ = renaming_ > 0 ? renaming_ - 1 : 0; break;
+        case ENAGA_KEY_RIGHT: renaming_ = renaming_ < 7 ? renaming_ + 1 : 7; break;
+        case ENAGA_KEY_UP: rename_turn(1); break;
+        case ENAGA_KEY_DOWN: rename_turn(-1); break;
+        case ENAGA_KEY_CLR: rename_buf_[renaming_] = ' '; break;
+        case ENAGA_KEY_OK: case ENAGA_KEY_PUSH_VALUE:
+            set_live_label(lives_[live_cursor_].name, rename_buf_);
+            renaming_ = -1;
+            show_text("NOM GARDE");
+            break;
+        default: renaming_ = -1; show_text("NOM PAS CHANGE"); break;
+        }
+        return true;
+    }
     void scan_lives() {
+        if (!live_names_read_) {
+            live_names_read_ = true;
+            if (!live_names_load(live_names_, sizeof live_names_)) for (LiveName &n : live_names_) n.file[0] = 0;
+            for (LiveName &n : live_names_) n.file[4] = 0, n.label[8] = 0;
+        }
         if (live_scanning_) return;
         live_count_ = 0;
         char folder[ENAGA_FILE_PATH_MAX + 1];
@@ -2120,7 +2188,8 @@ public:
         }
         if (preview_on_ && (preview_player_.state() == enaga::wav::StreamPlayer::ended || preview_player_.state() < 0)) stop_preview();
     }
-    void live_turn(int encoder, int delta) {              // A: where from (seconds)
+    void live_turn(int encoder, int delta) {              // A: where from (seconds); renaming: any knob, the letter
+        if (renaming_ >= 0) { rename_turn(delta > 0 ? 1 : -1); return; }
         if (encoder != 0 || live_count_ == 0) return;
         const int total = int(live_frames() / 48000u);
         const int last = total > int(kLiveWindow / 48000u) ? total - int(kLiveWindow / 48000u) : 0;
@@ -2197,6 +2266,7 @@ public:
         char path[ENAGA_FILE_PATH_MAX + 1];
         live_file(lives_[live_cursor_].name, path, sizeof path);
         enaga::files::remove(path);
+        if (live_label(lives_[live_cursor_].name)) set_live_label(lives_[live_cursor_].name, "");   // (its name goes too)
         scan_lives();
         show_text("EFFACE");
     }
@@ -3424,7 +3494,7 @@ private:
             "  GROUPES DU MORCEAU", "SOUS ECRAN: BLOC (4", "  MESURES, 4 EN TOUT)", "OK: BLOC ACTIF/COUPE", "VALUE APPUYE: COPIE",
             "  PUIS COLLE UN BLOC", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+OK: COPIER ICI", "CLR TENU: EFFACER",
-            "REC: EXPORT WAV", "  (STOP POUR FINIR)", "SOUS ECRAN: LES", "  ENREGISTREMENTS", "  (OK ECOUTE, TRK5-7", "  CHARGE, A: DEPUIS)", nullptr};
+            "REC: EXPORT WAV", "  (STOP POUR FINIR)", "SOUS ECRAN: LES", "  ENREGISTREMENTS", "  (OK ECOUTE, TRK5-7", "  CHARGE, A: DEPUIS,", "  VALUE: RENOMMER)", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",
             "CLR TENU: EFFACER", "CRAYON: RETOUR", nullptr};
         // What is on screen decides the help (the track, the group opened, a STEP held).
@@ -3504,8 +3574,12 @@ private:
                     if (i == live_cursor_) canvas.rect(2, y - 1, 124, 9, 15);
                     char t[24];
                     int n = 0;
-                    for (int c = 0; lives_[i].name[c] && lives_[i].name[c] != '.' && n < 8; c++) t[n++] = lives_[i].name[c];
+                    const char *given = i == live_cursor_ && renaming_ >= 0 ? rename_buf_ : live_label(lives_[i].name);
+                    if (given) for (int c = 0; given[c] && n < 8; c++) t[n++] = given[c];
+                    else for (int c = 0; lives_[i].name[c] && lives_[i].name[c] != '.' && n < 8; c++) t[n++] = lives_[i].name[c];
+                    while (given && n < 8) t[n++] = ' ';
                     t[n++] = ' ';
+                    if (i == live_cursor_ && renaming_ >= 0) canvas.rect(4 + 6 * renaming_, y + 7, 5, 1, 0);   // the letter changed
                     const int sec = int((lives_[i].bytes - 44) / (48000u * 4u));
                     char num[16];
                     label(num, "", sec, false);
@@ -3523,7 +3597,7 @@ private:
                 canvas.text(4, 112, f, 9);
             }
             if (now_ < show_until_) canvas.text(4, 121, shown_, 15);
-            else canvas.text(4, 121, live_pick_ ? "TAPE UN PAD" : "OK ECOUTE TRK5-7 CHARGE", 9);
+            else canvas.text(4, 121, renaming_ >= 0 ? "HAUT/BAS LETTRE OK" : live_pick_ ? "TAPE UN PAD" : "OK ECOUTE VALUE: NOM", 9);
             return;
         }
         for (int k = 0; k < kBankSlots; k++) {
@@ -4534,6 +4608,13 @@ private:
     enaga::wav::StreamPlayer preview_player_;
     uint8_t *preview_ring_ = nullptr, *live_buf_ = nullptr;
     struct Live { char name[12]; uint32_t bytes; };
+    // The names given to recordings (VALUE on F4's second page): R001 -> up to 8 letters, kept in LIVE/NOMS.BIN.
+    struct LiveName { char file[5]; char label[9]; };
+    static constexpr int kLiveLabels = 32;
+    LiveName live_names_[kLiveLabels] = {};
+    bool live_names_read_ = false;
+    int renaming_ = -1;                          // the letter being changed (-1: not renaming)
+    char rename_buf_[9] = {};
     Live lives_[24] = {};
     int live_count_ = 0, live_cursor_ = 0, live_start_ = 0, live_track_ = 0, live_row_ = 0;
     enaga::files::File live_file_;

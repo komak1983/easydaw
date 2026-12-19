@@ -5,6 +5,7 @@
 #include <cstdint>
 
 #include <enaga/dsp/dynamics.hpp>
+#include <enaga/dsp/effects.hpp>
 
 namespace easydaw {
 
@@ -97,6 +98,21 @@ private:
     };
     Side side_[2];
     float process(Side &s, float x);
+};
+
+// DUB: the whole mix through Enaga's stereo delay (its time glides: turning DUB or changing the tempo bends the
+// pitch of what repeats, as a cassette does) and Enaga's tape (wow, flutter, saturation, a high cut). Audio context,
+// but for init().
+class Dub {
+public:
+    bool init();
+    // Adds the delayed mix to left, right (dub 0 to 1; beat in seconds). Silent and free while dub is 0 and its tail is gone.
+    void process(float *left, float *right, uint32_t frames, float dub, float beat);
+
+private:
+    enaga::dsp::StereoDelay delay_;
+    enaga::dsp::Tape tape_;
+    uint32_t tail_ = 0;
 };
 
 }  // namespace easydaw

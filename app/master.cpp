@@ -382,4 +382,25 @@ void Blur::process(const float *in_l, const float *in_r, float *out_l, float *ou
     }
 }
 
+bool Dub::init() {
+    delay_.init(1.5f, kRate);
+    tape_.init(kRate);
+    return true;
+}
+
+void Dub::process(float *left, float *right, uint32_t frames, float dub, float beat) {
+    if (dub > 0.0f) tail_ = 4u * uint32_t(kRate);
+    else if (tail_ == 0) return;
+    else tail_ = tail_ > frames ? tail_ - frames : 0;
+    using namespace enaga::dsp;
+    // Longer with more DUB (a swoop as it is turned); the delay glides there by itself: that is the cassette.
+    delay_.set(clamp(0.75f * beat * (0.7f + 0.6f * dub), 0.05f, 1.4f), 0.5f + 0.42f * dub, 0.45f, false);
+    tape_.set(3.0f + 9.0f * dub, 0.3f + 0.7f * dub, 0.2f + 0.3f * dub, 6000.0f);
+    float wet_l[ENAGA_BLOCK_FRAMES] = {}, wet_r[ENAGA_BLOCK_FRAMES] = {};
+    delay_.process(left, right, wet_l, wet_r, int(frames), 0.7f * dub);
+    tape_.process(wet_l, wet_r, wet_l, wet_r, int(frames));
+    enaga_add(left, wet_l, int(frames));
+    enaga_add(right, wet_r, int(frames));
+}
+
 }  // namespace easydaw

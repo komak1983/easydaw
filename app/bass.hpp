@@ -4,6 +4,8 @@
 
 #include <cstdint>
 
+#include <enaga/dsp.hpp>
+
 namespace easydaw {
 
 class BassVoice {
@@ -24,7 +26,7 @@ public:
     void set_synth(float sub, float attack, float release, float shape, float drive, float resonance) {
         sub_ = sub, attack_ = attack, release_ = release, shape_ = shape, disto_ = drive, reson_ = resonance;
     }
-    void set_model(int model) { model_ = model >= 0 && model < 6 ? model : 0; }
+    void set_model(int model) { model_ = model >= 0 && model < 9 ? model : 0; }
     void render_add(float *out, uint32_t frames);
     bool active() const { return stage_ != kIdle; }
     bool gate() const { return stage_ == kAttack || stage_ == kHold; }
@@ -52,6 +54,8 @@ private:
     // TUBA: each note starts a little flat and rises (the lips settling).
     float scoop_ = 0.0f;
     float pluck(float dt);
+    void render_synth(float *out, uint32_t frames);   // the synthesized basses, a block at a time through Enaga's oscillators and filter
+    enaga_oscillator osc_{}, sub_osc_{};
 };
 
 }  // namespace easydaw

@@ -30,7 +30,7 @@ les pistes 2 3 et 4 contiennent n'imorte lequel des trois instruments du logicie
 | Piste | Couleur | Rôle | Particularités |
 |---|---|---|---|
 | **TRK 1 — BATTERIE** | Rouge | 8 sons / kits | micro possible par pad (PAD + REC)|
-| **TRK 2 — BASSES** | Bleu | Synthé basse | 6 sons (`BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `CONTREBAS`, `TUBA`), glide possible |
+| **TRK 2 — BASSES** | Bleu | Synthé basse | 6 sons (`BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `CONTREBAS`, `TUBA`) et 3 sons 8 bits en fin de liste (`8B CARRE`, `8B ONDE`, `8B ESCALIER`), glide possible |
 | **TRK 3 — PIANOS** | Blanc | Percussif / accords | 6 sons (`PIANO`, `RHODES`, `CLAVINET`, `CLOCHES`, `MARIMBA`, `KALIMBA`) |
 | **TRK 4 — NAPPES** | Vert | Sons tenus / accords | 8 sons (`NAPPE`, `CORDES`, `ORGUE`, `CHOEUR`, `FLUTE`, `CLARINET`, `HAUTBOIS`, `SAXO`) |
 | **TRK 5 — VOICE SPLIT** | Violet | Voix découpée | Micro (REC + PAD)(max 6 s), 8 coupes automatiques aux attaques |
@@ -46,8 +46,8 @@ En haut de l'écran, à côté du tempo, une icône rappelle la piste active (et
 - **Portée d'un réglage** : un bouton seul agit sur la piste ou le contexte actif. **Tenir une touche** (`pad`, `TRK` ou `STEP`) + tourner un bouton limite l'action à cet élément.
 - **Automations** : actives en `REC` pendant la lecture (repère `auto` sur les paramètres animés). Sans `REC`, tourner un bouton efface ses mouvements (`AUTO EFFACEE`).
 - **Effacement (`CLR`)** : 1 appui efface la ligne active ; 2 appuis rapides effacent les automations de la piste ; appui long réinitialise la piste (`1:LIGNE 2:AUTO T:TOUT`). `FUNC + CLR` annule, `FUNC + OK` refait.
-- **Mute / Solo** : dans `GLOBAL` (`F7`), toucher `TRK` mute/unmute, tenir `TRK` met en solo. Un pointillé sous le nom indique qu'une autre piste est coupée ou en solo.
-- **Jeu en direct sans mute** : `TRK` tenu + `STOP` met la piste en pause (lecture maintenue) ; `TRK` tenu + `PLAY` la relance ; `PLAY` seul relance tout. Même logique avec un pad tenu pour une note.
+- **Mute / Solo** : dans `GLOBAL` (`F7`), toucher `TRK` mute/unmute, tenir `TRK` met en solo. Cela coupe le séquenceur de la piste : les pads jouent toujours. Un pointillé sous le nom indique qu'une autre piste est coupée ou en solo.
+- **Couper une seule note** : pad tenu + `STOP` la met en pause ; pad tenu + `PLAY` la relance ; `PLAY` seul relance tout.
 
 ---
 
@@ -63,7 +63,7 @@ En haut de l'écran, à côté du tempo, une icône rappelle la piste active (et
 | **FUNC + ◀ / ▶** | Étirement de la ligne calé à la mesure (jusqu'à 32 pas, ou 64 sur batterie via `DRUMX.BIN` ; 12/24/48 = ternaire) |
 | **2 touches sous l'écran** | Changent de mesure (1 à 4) ; sur `GLOBAL`, sélectionnent l'un des 4 blocs |
 | **2 touches noires (OCTAVE)** | Changent l'octave des pads (ou pages de 16 pas sur batterie étendue) |
-| **VALUE (rotation)** | Volume de la piste (volume général sur `GLOBAL`) |
+| **VALUE (rotation)** | Volume de la piste (volume général sur `GLOBAL`) ; appuyé : réglages de base (ECHO, PAN, GRAVE, AIGU) |
 | **F3 / F4 / F7 / F8** | `F3` : aide ; `F4` : morceaux ; `F7` : `GLOBAL` ; `F8` : instrument/micro (`F8` tenu : sons enregistrés) |
 | **REC tenu + pad** | Démarre l'enregistrement micro sur la cible choisie
 

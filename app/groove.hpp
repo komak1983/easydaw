@@ -220,7 +220,7 @@ constexpr int kScales[kScaleCount][8] = {
 constexpr int key_shift(int key) { return key <= 6 ? key : key - 12; }
 // Each track's instruments, in the order OK goes through them (the voices have one: OK is CHOP / MELODY there).
 enum DrumKit : int { kKitElectro, kKitTechno, kKitBip, kKitKitchen, kKitPercussion, kKitNature, kKitCount };
-enum BassModel : int { kBassSynth, kBassAcid, kBassSoft, kBassPluck, kBassUpright, kBassTuba, kBassModelCount };
+enum BassModel : int { kBassSynth, kBassAcid, kBassSoft, kBassPluck, kBassUpright, kBassTuba, kBassChip, kBassChipWave, kBassChipSaw, kBassModelCount };   // (the 8 BITS group: last in the lists)
 // The piano track (TRK 3): what is struck, a short attack; the pad track (TRK 4): what is held, a long one.
 enum PadModel : int { kPadPad, kPadStrings, kPadOrgan, kPadChoir, kPadFlute, kPadClarinet, kPadOboe, kPadSax, kPadModelCount };
 enum PianoModel : int { kPianoAcoustic, kPianoRhodes, kPianoClavinet, kPianoBells, kPianoMarimba, kPianoKalimba, kPianoModelCount };
@@ -698,6 +698,12 @@ bool upgrade(const SongV15 &old, Song &song);   // a version 14 or 15 song
 bool upgrade(const SongV16 &old, Song &song);
 bool upgrade(const SongV17 &old, Song &song);
 
+// A source's gains into the mix and its two sends, as the last block left them (they glide to the next block's).
+struct MixGain {
+    float now[6] = {};
+    bool set = false;
+};
+
 class Groove {
 public:
     Groove();
@@ -959,6 +965,12 @@ public:
     enum Profile : int { kProfSends = kTrackCount, kProfMaster, kProfAll, kProfCount };
     uint32_t profile(int k) const { return prof_[k]; }
     void reset_profile() { prof_reset_ = prof_reset_ + 1; }
+    // The costliest single block of each part since the peaks were cleared (cycles), the blocks counted in profile(),
+    // and where the song was (its step) when the whole sound cost most.
+    uint32_t profile_peak(int k) const { return prof_peak_[k]; }
+    uint32_t profile_blocks() const { return prof_blocks_; }
+    int profile_peak_step() const { return prof_peak_step_; }
+    void clear_peaks() { prof_peak_reset_ = prof_peak_reset_ + 1; }
     int master_movement(int p, int step) const { return master_movement_[p][step]; }
     void record_master_movement(int p, int step, int v) {
         if (step >= 0 && step < kMaxSteps) master_movement_[p][step] = clamp_master(p, v);
@@ -1299,6 +1311,9 @@ private:
     volatile uint32_t prof_[kProfCount] = {};
     volatile uint32_t prof_reset_ = 0;
     uint32_t prof_reset_seen_ = 0;
+    volatile uint32_t prof_peak_[kProfCount] = {}, prof_blocks_ = 0, prof_peak_reset_ = 0;
+    volatile int prof_peak_step_ = -1;
+    uint32_t prof_prev_[kProfCount] = {}, prof_peak_seen_ = 0;
     uint32_t drum_verb_tail_ = 0, verb_tail_ = 0, echo_tail_ = 0;   // frames their tails still sound
     float dverb_l_[ENAGA_BLOCK_FRAMES] = {}, dverb_r_[ENAGA_BLOCK_FRAMES] = {};
     MasterFx master_fx_;
@@ -1306,6 +1321,8 @@ private:
     Mastering mastering_;
     Limiter limiter_;
     uint32_t blur_tail_ = 0;                          // FLOU: frames its tail still sounds
+    MixGain mix_gain_[int(kSoundCount) + 2 * int(kTrackCount)];
+    Dub dub_fx_;                                      // DUB, the tape delay
     Blur blur_fx_;                                    // FLOU, the voices'
     float blur_l_[ENAGA_BLOCK_FRAMES] = {}, blur_r_[ENAGA_BLOCK_FRAMES] = {};
     volatile int8_t sound_[kTrackCount][kSoundSettings] = {};   // set in the constructor

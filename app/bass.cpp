@@ -17,13 +17,16 @@ constexpr float kRate = float(ENAGA_SAMPLE_RATE);
 struct Model {
     float saw, sine, sub, resonance, sweep, sustain, decay;
 };
-constexpr Model kModels[6] = {
+constexpr Model kModels[9] = {
     {0.55f, 0.0f, 0.65f, 0.45f, 1.0f, 0.75f, 0.12f},    // BASSE
     {0.9f, 0.0f, 0.15f, 0.85f, 2.2f, 0.7f, 0.12f},      // ACIDE
     {0.0f, 0.85f, 0.45f, 0.1f, 0.2f, 0.9f, 0.3f},       // DOUCE
     {0.3f, 0.8f, 0.2f, 0.2f, 0.8f, 0.0f, 0.45f},        // CONTRE
     {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f},         // CONTREBAS: the string (its own way, below)
     {0.6f, 0.3f, 0.25f, 0.15f, 0.0f, 0.9f, 0.4f},       // TUBA: its filter follows its level (below)
+    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.8f, 0.25f},        // 8 BITS: CARRE, ONDE, ESCALIER (the old consoles' own way, below)
+    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.1f},
+    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.9f, 0.2f},
 };
 
 float min_f(float a, float b) { return a < b ? a : b; }
@@ -71,6 +74,7 @@ void BassVoice::note_on(float hz, float velocity) {
     offset_ = last_;
     amp_ = 0.0f;
     phase_ = sub_phase_ = 0.0f;
+    enaga_oscillator_reset(&osc_, 0.0f), enaga_oscillator_reset(&sub_osc_, 0.0f);
     ic1_ = ic2_ = 0.0f;
     tone1_ = tone2_ = 0.0f;
 }
@@ -108,8 +112,106 @@ float BassVoice::pluck(float dt) {
     return tone2_;
 }
 
+// The synthesized basses (all but CONTREBAS and the 8 BITS): a block at a time, through Enaga's band-limited
+// oscillators, state-variable filter and soft clip (prebuilt for the unit), the envelopes per sample in short loops.
+void BassVoice::render_synth(float *out, uint32_t frames) {
+    const Model &m = kModels[model_];
+    const float sustain = m.sustain;
+    const float kAttackStep = 1.0f / ((0.004f + 0.25f * attack_ * attack_) * kRate);   // 4 ms up (ATTAQUE: up to 254 ms)
+    const float decay_keep = keep(m.decay), release_keep = keep(0.05f * (1.0f + 30.0f * release_ * release_)), filter_keep = keep(clamp(sweep_s_, 0.02f, 2.0f));
+    const float k = 2.0f - 2.0f * clamp(m.resonance + 0.5f * clamp(wah_, 0.0f, 1.0f) + 0.5f * reson_, 0.0f, 0.98f);
+    const float sweep = (m.sweep + 2.5f * wah_) * snap_ * snap_;
+    const float drive_all = drive_ + disto_ > 1.0f ? 1.0f : drive_ + disto_, drive = 1.0f + 8.0f * drive_all, makeup = 1.0f / (1.0f + 1.5f * drive_all);
+    const float sub_gain = 1.0f + 2.0f * sub_, square = shape_;
+    const float glide = 1.0f - keep(clamp(glide_s_, 0.002f, 1.0f));   // 45 ms as made, to get most of the way
+    float amp[ENAGA_BLOCK_FRAMES], x[ENAGA_BLOCK_FRAMES] = {};
+    const uint32_t n = frames > ENAGA_BLOCK_FRAMES ? ENAGA_BLOCK_FRAMES : frames;
+    const bool tuba = model_ == 5;
+    float dt_now = dt_;
+    const float env_start = filter_env_;
+    for (uint32_t i = 0; i < n; i++) {                 // the level, the glide, the filter envelope
+        switch (stage_) {
+        case kAttack:
+            amp_ += kAttackStep;
+            if (amp_ >= 1.0f) { amp_ = 1.0f; stage_ = kHold; }
+            break;
+        case kHold: amp_ = sustain + (amp_ - sustain) * decay_keep; break;
+        case kRelease:
+            amp_ *= release_keep;
+            if (amp_ < 1e-4f) { amp_ = 0.0f; stage_ = kIdle; last_ = offset_ = 0.0f; }
+            break;
+        case kIdle: break;
+        }
+        dt_ += (target_dt_ - dt_) * glide;
+        if (tuba) {                                    // a quick blat (bright, a breath, a pitch kick), then round
+            if (stage_ == kAttack) amp_ -= kAttackStep * 0.5f;   // (about 8 ms up)
+            scoop_ *= 0.9975f;                          // the kick: from a little under, in about 10 ms
+            blat_ *= 0.9993f;                           // about 30 ms
+            seed_ = seed_ * 1664525u + 1013904223u;
+            x[i] = 0.35f * blat_ * float(int32_t(seed_ >> 8) - (1 << 23)) * (1.0f / float(1 << 23));
+        }
+        filter_env_ *= filter_keep;
+        amp[i] = amp_;
+    }
+    dt_now = dt_ * (tuba ? 1.0f - 0.04f * scoop_ : 1.0f);
+    const float dt = clamp(dt_now, 0.0f, 0.49f), inv_dt = dt > 1e-6f ? reciprocal(dt) : 0.0f;
+    const int count = int(n);
+    // The oscillators all start from the block's phase (a saw, a square towards it, a sine, the sub), then it moves on.
+    const enaga_oscillator start = osc_;
+    if (m.saw > 0.0f) {
+        enaga_oscillator o = start;
+        enaga_oscillator_add(&o, x, count, ENAGA_WAVE_SAW, dt, inv_dt, m.saw * (1.0f - square), 0.5f);
+        if (square > 0.0f) {
+            o = start;
+            enaga_oscillator_add(&o, x, count, ENAGA_WAVE_PULSE, dt, inv_dt, m.saw * square, 0.5f);
+        }
+    }
+    if (m.sine > 0.0f) {
+        enaga_oscillator o = start;
+        enaga_oscillator_add(&o, x, count, ENAGA_WAVE_SINE, dt, inv_dt, m.sine, 0.5f);
+    }
+    enaga_oscillator_advance(&osc_, count, dt);
+    // Very low (two octaves down), the sub would only rumble: it fades out under 30 Hz.
+    const float sub_hz = 0.5f * dt_now * kRate, sub_level = m.sub * sub_gain * clamp((sub_hz - 20.0f) * 0.1f, 0.0f, 1.0f);
+    if (sub_level > 0.0f) enaga_oscillator_add(&sub_osc_, x, count, ENAGA_WAVE_SINE, 0.5f * dt, 2.0f * inv_dt, sub_level, 0.5f);
+    else enaga_oscillator_advance(&sub_osc_, count, 0.5f * dt);
+    // The low-pass, its cutoff following the filter envelope (set once a block: 1.3 ms).
+    float cutoff = cutoff_base_ + (300.0f + 3.0f * cutoff_base_) * sweep * velocity_ * env_start * env_start;
+    cutoff *= clamp(__builtin_sqrtf(dt_now * kRate * (1.0f / 98.0f)), 0.5f, 2.0f);   // following the note a little
+    if (tuba)                                          // louder: brassier; the blat brighter still
+        cutoff = dt_now * kRate * (1.5f + 6.0f * amp_ * velocity_ + 8.0f * blat_ * velocity_) * (0.5f + cutoff_base_ * (1.0f / 400.0f));
+    const float g = tan_pi(min_f(cutoff, 18000.0f) / kRate);
+    enaga_svf_coefficients c;
+    c.a1 = 1.0f / (1.0f + g * (g + k)), c.a2 = g * c.a1, c.a3 = g * c.a2, c.k = k;
+    enaga_svf s = {ic1_, ic2_};
+    enaga_svf_process(&s, &c, ENAGA_SVF_LOW, x, x, count);
+    ic1_ = s.s1, ic2_ = s.s2;
+    if (drive_all > 0.0f) {
+        enaga_soft_clip_buffer(x, count, drive);
+        enaga_scale(x, count, makeup);
+    }
+    if (tuba) {                                        // the buzz of the lips
+        enaga_soft_clip_buffer(x, count, 1.8f);
+        enaga_scale(x, count, 0.7f);
+    }
+    float offset = offset_, last = last_;
+    for (uint32_t i = 0; i < n; i++) {
+        last = x[i] * amp[i] * velocity_ + offset;
+        offset *= 0.993f;
+        out[i] += last;
+    }
+    offset_ = offset, last_ = last;
+}
+
 void BassVoice::render_add(float *out, uint32_t frames) {
     if (stage_ == kIdle) return;
+    if (model_ != 4 && model_ < 6) {
+        for (uint32_t done = 0; done < frames; done += ENAGA_BLOCK_FRAMES) {
+            render_synth(out + done, frames - done);
+            if (stage_ == kIdle) break;
+        }
+        return;
+    }
     const Model &m = kModels[model_];
     const float sustain = m.sustain;
     const float kAttackStep = 1.0f / ((0.004f + 0.25f * attack_ * attack_) * kRate);   // 4 ms up (ATTAQUE: up to 254 ms)
@@ -142,6 +244,19 @@ void BassVoice::render_add(float *out, uint32_t frames) {
             if (stage_ == kHold) amp_ = 1.0f;
             touch_ += (1.0f - touch_) * 0.004f;        // a soft start (the finger's flesh), about 5 ms
             const float sample = y * gate * touch_ * 1.5f * velocity_ + offset_;
+            offset_ *= 0.993f;
+            last_ = sample;
+            out[i] += sample;
+            continue;
+        }
+        if (model_ >= 6) {                             // 8 BITS: no filter, no smoothing: 16 levels, as a handheld's chip
+            float wave;
+            if (model_ == 6) wave = phase_ < 0.125f + 0.375f * square ? 0.8f : -0.8f;                  // CARRE: FORME 12 % to 50 %
+            else if (model_ == 7) wave = 0.9f * (phase_ < 0.5f ? 4.0f * phase_ - 1.0f : 3.0f - 4.0f * phase_);   // ONDE: a triangle
+            else wave = 0.8f * (2.0f * phase_ - 1.0f);                                                  // ESCALIER: a saw
+            wave = float(int(wave * 7.5f + 8.0f)) * (1.0f / 7.5f) - 1.0f - (1.0f / 15.0f);               // 4 bits
+            phase_ = wrap(phase_ + dt_);
+            const float sample = wave * amp_ * velocity_ * 0.5f + offset_;
             offset_ *= 0.993f;
             last_ = sample;
             out[i] += sample;

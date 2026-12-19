@@ -31,7 +31,7 @@ les pistes 2 3 et 4 contiennent n'imorte lequel des trois instruments du logicie
 |---|---|---|---|
 | **TRK 1 — BATTERIE** | Rouge | 8 sons / kits | micro possible par pad (PAD + REC)|
 | **TRK 2 — BASSES** | Bleu | Synthé basse | 6 sons (`BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `CONTREBAS`, `TUBA`) et 3 sons 8 bits en fin de liste (`8B CARRE`, `8B ONDE`, `8B ESCALIER`), glide possible |
-| **TRK 3 — PIANOS** | Blanc | Percussif / accords | 6 sons (`PIANO`, `RHODES`, `CLAVINET`, `CLOCHES`, `MARIMBA`, `KALIMBA`) |
+| **TRK 3 — PIANOS** | Blanc | Percussif / accords | 7 sons (`PIANO`, `RHODES`, `CLAVINET`, `CLOCHES`, `MARIMBA`, `KALIMBA`, `GUITARE`) |
 | **TRK 4 — NAPPES** | Vert | Sons tenus / accords | 8 sons (`NAPPE`, `CORDES`, `ORGUE`, `CHOEUR`, `FLUTE`, `CLARINET`, `HAUTBOIS`, `SAXO`) |
 | **TRK 5 — VOICE SPLIT** | Violet | Voix découpée | Micro (REC + PAD)(max 6 s), 8 coupes automatiques aux attaques |
 | **TRK 6 — VOICE KEY** | Cyan | Voix au clavier | Micro (REC + PAD)(max 6 s)8 notes, granulaire (`GRAIN`, `NUAGE`) |

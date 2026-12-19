@@ -37,8 +37,9 @@ class PianoVoice {
 public:
     // filter: 0 dark to 1 bright. length (0.2 short to 2 long) scales how long it rings; bright: times the bark.
     // model: 0 an acoustic PIANO, 1 the RHODES, 2 a CLAVINET (driven), 3 a music box (CLOCHES), 4 a MARIMBA (wood,
-    // short), 5 a KALIMBA (a thumb piano's tine); the 8 BITS: 6 a
-    // pulse (8B PIANO), 7 a stepped triangle that starts an octave up (8B CLOCHE).
+    // short), 5 a KALIMBA (a thumb piano's tine); the 8 BITS: 7 a
+    // pulse (8B PIANO), 8 a stepped triangle that starts an octave up (8B CLOCHE). GUITARE (model 6, before the 8 BITS):
+    // a plucked string (a delay line as long as the note, losing its highs each turn) in a small wooden body.
     void start(float hz, float velocity, int32_t gate, float filter, float length, float bright = 1.0f,
                int model = 0);
     void note_off();
@@ -71,6 +72,13 @@ private:
     float index_keep_ = 0.0f, tine_keep_ = 0.0f, release_keep_ = 0.0f;
     float hammer_ = 0.0f, hammer_lp_ = 0.0f;
     uint32_t seed_ = 0x1234567u;
+    // GUITARE: the string's delay line (a power of two: the read wraps with a mask), where it writes, its length
+    // (whole and the fraction), the loss each turn, its tone (one pole), the body's resonance.
+    static constexpr int kString = 2048;
+    float string_[kString] = {};
+    int string_at_ = 0, string_len_ = 100;
+    float string_frac_ = 0.0f, string_gain_ = 0.99f, string_tone_ = 0.6f, string_lp_ = 0.0f;
+    float body_y1_ = 0.0f, body_y2_ = 0.0f, body_a1_ = 0.0f, body_a2_ = 0.0f, body_in_ = 0.0f, drive_ = 0.0f;
 };
 
 // The sustained instruments, made by synthesis, that the pad and piano tracks can choose (OK) besides their own:

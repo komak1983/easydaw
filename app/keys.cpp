@@ -103,17 +103,18 @@ void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, flo
     // Each: the modulator's ratio, the tine's, how long it rings (times), the bark (times), how fast they fade.
     // kind 1: an acoustic piano (partials, two strings, the hammer); 2: a clavinet (FM, hard, driven).
     struct Model { float ratio, tine_ratio, length, bark, index_s, floor, tine, tine_s; int kind; };
-    static constexpr Model kModels[8] = {
+    static constexpr Model kModels[9] = {
         {1.0f, 14.0f, 1.0f, 1.0f, 0.35f, 0.25f, 0.0f, 0.025f, 1},     // an acoustic piano
         {1.0f, 14.0f, 1.0f, 1.0f, 0.35f, 0.25f, 0.35f, 0.025f, 0},    // the Rhodes
         {1.0f, 3.0f, 0.55f, 3.2f, 0.18f, 0.9f, 0.25f, 0.01f, 2},      // a clavinet: biting, nasal, driven
         {3.5f, 7.1f, 1.8f, 1.0f, 0.35f, 0.25f, 0.35f, 0.025f, 0},     // a music box: inharmonic, bell-like, longer
         {4.0f, 3.93f, 0.28f, 0.5f, 0.05f, 0.0f, 0.6f, 0.05f, 0},      // a marimba: a woody knock, the 4th partial, short
         {1.0f, 5.4f, 0.8f, 0.15f, 0.2f, 0.0f, 0.5f, 0.12f, 0},        // a kalimba: nearly a sine, a buzzing tine on top
+        {1.0f, 1.0f, 1.0f, 1.0f, 0.1f, 0.0f, 0.0f, 0.01f, 5},         // a guitar: a plucked string in a wooden body
         {1.0f, 1.0f, 0.45f, 1.0f, 0.1f, 0.0f, 0.0f, 0.01f, 3},        // 8B PIANO: a quarter pulse, short
         {1.0f, 1.0f, 0.9f, 1.0f, 0.1f, 0.0f, 0.0f, 0.01f, 4},         // 8B CLOCHE: a stepped triangle, an octave up first
     };
-    const Model &m = kModels[model >= 0 && model < 8 ? model : 0];
+    const Model &m = kModels[model >= 0 && model < 9 ? model : 0];
     kind_ = m.kind;
     ratio_ = m.ratio * (1.0f + 0.35f * inharmonic_) * (1.0f + 0.414f * fm_);   // BRUIT's FM: an odd ratio
     attack_step_ = 1.0f / ((0.002f + 0.2f * onset_ * onset_) * kRate);
@@ -162,6 +163,42 @@ void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, flo
         }
         hammer_ = 0.25f * velocity;
         hammer_lp_ = 0.0f;
+    }
+    if (kind_ == 5) {                                  // the string: plucked (filtered noise), then it rings on its own
+        decay_keep_ = keep(30.0f);
+        const float b = clamp(bright, 0.1f, 4.0f);
+        // Its tone each turn (BRILLANT, DURETE): darker loses the highs sooner. The one pole delays (1-c)/c of a sample.
+        const float c = clamp(0.32f + 0.22f * b, 0.3f, 0.97f);
+        const float period = clamp(kRate / hz, 8.0f, float(kString - 4)) - (1.0f - c) / c;
+        string_len_ = int(period);
+        string_frac_ = period - float(string_len_);
+        string_tone_ = c;
+        // How long it rings (DECLIN, RELACHE): low strings longer; to a thousandth in that time.
+        const float ring = clamp(length, 0.05f, 16.0f) * 10.0f * clamp(220.0f / hz, 0.5f, 2.0f);
+        string_gain_ = exp(-6.9f * period / (ring * kRate));
+        // The pluck: noise, softer when played soft; INHARMONIE plucks nearer the bridge (twangier: the pick's
+        // place takes out the harmonics that have a node there). BRUIT's FM half: the amp driven (overdrive).
+        const float soft = clamp(0.25f + 0.6f * velocity * b, 0.1f, 1.0f);
+        const int pick = int(float(string_len_) * (0.3f - 0.24f * inharmonic_)) + 1;
+        uint32_t seed = seed_;
+        float lp = 0.0f, prev[kString / 4];
+        const int keep_back = pick < kString / 4 ? pick : kString / 4 - 1;
+        for (int j = 0; j < string_len_; j++) {
+            seed = seed * 1664525u + 1013904223u;
+            lp += soft * (float(int32_t(seed)) * (1.0f / 2147483648.0f) - lp);
+            const float back = j >= keep_back ? prev[(j - keep_back) % (kString / 4)] : 0.0f;
+            prev[j % (kString / 4)] = lp;
+            string_[(string_at_ + j) & (kString - 1)] = lp - back;
+        }
+        string_[(string_at_ - 1) & (kString - 1)] = 0.0f;
+        string_at_ = (string_at_ + string_len_) & (kString - 1);
+        seed_ = seed;
+        string_lp_ = 0.0f;
+        // The body: a wooden box ringing around 110 Hz (two poles).
+        const float r = exp(-3.14159f * 60.0f / kRate), w = 110.0f / kRate;
+        body_a1_ = 2.0f * r * cos_turns(w), body_a2_ = r * r;
+        body_in_ = 1.0f - r;
+        drive_ = fm_;
     }
 }
 
@@ -241,6 +278,37 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
             seed_ = seed, hammer_lp_ = hl, hammer_ = h;
         }
         for (uint32_t i = 0; i < frames; i++) x[i] *= 1.1f;
+    } else if (kind_ == 5) {                           // the guitar: the string turns, then its body
+        float *const d = string_;
+        constexpr int mask = kString - 1;
+        int at = string_at_;
+        const int len = string_len_;
+        const float f = string_frac_, g = string_gain_, c = string_tone_;
+        float lp = string_lp_;
+        for (uint32_t i = 0; i < frames; i++) {
+            const float a0 = d[(at - len) & mask], a1 = d[(at - len - 1) & mask];
+            lp += c * (a0 + f * (a1 - a0) - lp);
+            const float y = lp * g;
+            d[at] = y;
+            x[i] = y;
+            at = (at + 1) & mask;
+        }
+        string_at_ = at, string_lp_ = lp;
+        float heard = 0.0f;                            // rung out: the voice stops (no work for a silent string)
+        for (uint32_t i = 0; i < frames; i++) heard += x[i] * x[i];
+        if (heard < 1e-9f * float(frames) && !attack_) amp_ = 0.0f;
+        float y1 = body_y1_, y2 = body_y2_;
+        const float ba1 = body_a1_, ba2 = body_a2_, bin = body_in_;
+        for (uint32_t i = 0; i < frames; i++) {
+            const float y = bin * x[i] + ba1 * y1 - ba2 * y2;
+            y2 = y1, y1 = y;
+            x[i] = 1.4f * x[i] + 6.0f * y;
+        }
+        body_y1_ = y1, body_y2_ = y2;
+        if (drive_ > 0.0f) {                           // BRUIT's second half: the amp, driven
+            const float in = 1.0f + 10.0f * drive_, outg = 1.0f / (1.0f + 1.5f * drive_);
+            for (uint32_t i = 0; i < frames; i++) x[i] = soft_clip(x[i] * in) * outg;
+        }
     } else if (kind_ >= 3) {                           // 8 BITS: Enaga's oscillator, then 16 steps (as the old consoles)
         for (uint32_t i = 0; i < frames; i++) x[i] = 0.0f;
         const float dt = blip_ > 0 ? 2.0f * dt_ : dt_;

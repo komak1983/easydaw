@@ -3408,7 +3408,7 @@ private:
             "CLR 1X LIGNE 2X AUTOS", nullptr};
         static const char *const kVoiceH[] = {"VOIX (TRK5-7)", "PAD: JOUE LE SON", "PAD+REC: ENREGISTRER", "  (MICRO, STOP: FINI)",
             "STEP: POSER LE PAD", "STEP TENU: FORCE", "  DUREE DEBUT FIN", "F8: LE SON ET SES", "  REGLAGES FINS", "FUNC+HAUT/BAS: COPIE",
-            "CLR 1X LIGNE 2X AUTOS", nullptr};
+            "CLR 1X LIGNE 2X AUTOS", "LOOPER PAD 8: CHANSON", "  (MICRO 3 MIN, F4)", nullptr};
         static const char *const kGroupH[] = {"UN GROUPE A-D", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE", "  LE MOUVEMENT", "CLR 1X: AUTOMATIONS",
             "A-D TENU: A ZERO", "AUTRE A-D: AUTRE", "MEME A-D: FERMER", nullptr};
         static const char *const kStepH[] = {"CETTE NOTE (STEP)", "A FORCE  B DUREE", "C ROULE D DUREE ROUL", "VOIX: C DEBUT D FIN",

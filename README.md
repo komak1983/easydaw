@@ -35,7 +35,7 @@ les pistes 2 3 et 4 contiennent n'imorte lequel des trois instruments du logicie
 | **TRK 4 — NAPPES** | Vert | Sons tenus / accords | 8 sons (`NAPPE`, `CORDES`, `ORGUE`, `CHOEUR`, `FLUTE`, `CLARINET`, `HAUTBOIS`, `SAXO`) |
 | **TRK 5 — VOICE SPLIT** | Violet | Voix découpée | Micro (REC + PAD)(max 6 s), 8 coupes automatiques aux attaques |
 | **TRK 6 — VOICE KEY** | Cyan | Voix au clavier | Micro (REC + PAD)(max 6 s)8 notes, granulaire (`GRAIN`, `NUAGE`) |
-| **TRK 7 — VOICE LOOPER** | Jaune | 8 boucles micro | Micro (REC + PAD) ; états couleur : rouge (REC), jaune (joue), blanc (prêt), éteint (vide) |
+| **TRK 7 — VOICE LOOPER** | Jaune | 7 boucles micro (16 s) + pad 8 = **CHANSON** (jusqu'à 3 min, jouée en entier) | Micro (REC + PAD) ; un enregistrement de F4 se charge aussi sur un pad ; états couleur : rouge (REC), jaune (joue), blanc (prêt), éteint (vide) |
 
 En haut de l'écran, à côté du tempo, une icône rappelle la piste active (et les vues `HOME` / `F7` reprennent les icônes et numéros `TRK`).
 

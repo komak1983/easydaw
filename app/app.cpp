@@ -777,7 +777,7 @@ public:
         // (REVERB ECHO FLANGER TEMPS), C NOTE (HAUTEUR DUREE, ATTAQUE CLIC where the others' ATTAQUE is, CHUTE HAUTEUR),
         // D SALE (DISTO, CRUNCH) then PENTE ROUL and VARIATION. What belongs to the whole kit isn't there.
         if (track_ == kDrums && one_drum()) {
-            static const int8_t kOne[4][4] = {{3, 26, 7, 27}, {5, 1, 53, 54}, {0, 2, 55, 56}, {29, 6, 24, 28}};
+            static const int8_t kOne[4][4] = {{3, 26, 7, 27}, {5, 1, 53, 54}, {0, 2, 24, 56}, {29, 6, 55, 28}};
             return kOne[bank][k];
         }
         const int t = kGroups[groove_.kind(track_)][bank][k];

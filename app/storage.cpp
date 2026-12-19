@@ -68,6 +68,102 @@ void forget_slot(int slot, const char *const *names, int count) {
     }
 }
 
+bool copy_slot_file(int from, int to, const char *name, uint8_t *scratch, uint32_t max) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(from, name, path, sizeof path);
+    const int32_t got = enaga::files::read_all(path, scratch, max);
+    slot_path(to, name, path, sizeof path);
+    if (got <= 0 || uint32_t(got) >= max) {            // none (or too big to be ours): none there either
+        enaga::files::remove(path);
+        return false;
+    }
+    enaga::files::make_folder(enaga::files::data_folder());
+    if (to > 0) {
+        char folder[ENAGA_FILE_PATH_MAX + 1];
+        slot_folder(to, folder, sizeof folder);
+        enaga::files::make_folder(folder);
+    }
+    return enaga::files::save(path, scratch, uint32_t(got)) >= 0;
+}
+
+bool export_path(int slot, char *out, uint32_t max, char *shown, uint32_t shown_max) {
+    char folder[ENAGA_FILE_PATH_MAX + 1];
+    uint32_t n = slot_folder(0, folder, sizeof folder);
+    const char *sub = "/EXPORT";
+    for (int i = 0; sub[i] && n + 1 < sizeof folder; i++) folder[n++] = sub[i];
+    folder[n] = 0;
+    enaga::files::make_folder(enaga::files::data_folder());
+    enaga::files::make_folder(folder);
+    for (int k = 1; k < 100; k++) {
+        char name[16] = "/M00_00.WAV";
+        name[2] = char('0' + (slot + 1) / 10);
+        name[3] = char('0' + (slot + 1) % 10);
+        name[5] = char('0' + k / 10);
+        name[6] = char('0' + k % 10);
+        uint32_t m = 0;
+        for (; m < n && m + 1 < max; m++) out[m] = folder[m];
+        for (int i = 0; name[i] && m + 1 < max; i++) out[m++] = name[i];
+        out[m] = 0;
+        enaga::files::Info info;
+        if (enaga::files::info(out, info) >= 0) continue;   // taken
+        // shown: from the data folder's own name on (EASYDAW/EXPORT/M01_01.WAV)
+        const char *data = enaga::files::data_folder();
+        uint32_t from = 0;
+        for (uint32_t i = 0; data && data[i]; i++)
+            if (data[i] == '/' && data[i + 1]) from = i + 1;
+        uint32_t j = 0;
+        for (uint32_t i = 0; out[from + i] && j + 1 < shown_max; i++) shown[j++] = out[from + i];
+        shown[j] = 0;
+        return true;
+    }
+    return false;
+}
+
+const char *sound_file_name(int row) {
+    static char names[8][9];
+    for (int i = 0; i < 9; i++) names[row][i] = SoundName(row).text[i];
+    return names[row];
+}
+
+void live_folder(char *out, uint32_t max) {
+    uint32_t n = slot_folder(0, out, max);
+    const char *sub = "/LIVE";
+    for (int i = 0; sub[i] && n + 1 < max; i++) out[n++] = sub[i];
+    out[n] = 0;
+}
+
+void live_file(const char *name, char *out, uint32_t max) {
+    live_folder(out, max);
+    uint32_t n = 0;
+    while (out[n]) n++;
+    if (n + 1 < max) out[n++] = '/';
+    while (*name && n + 1 < max) out[n++] = *name++;
+    out[n] = 0;
+}
+
+bool live_new(char *out, uint32_t max, char *shown, uint32_t shown_max) {
+    enaga::files::make_folder(enaga::files::data_folder());
+    char folder[ENAGA_FILE_PATH_MAX + 1];
+    live_folder(folder, sizeof folder);
+    enaga::files::make_folder(folder);
+    for (int k = 1; k < 1000; k++) {
+        char name[9] = "R000.WAV";
+        name[1] = char('0' + k / 100);
+        name[2] = char('0' + k / 10 % 10);
+        name[3] = char('0' + k % 10);
+        live_file(name, out, max);
+        enaga::files::Info info;
+        if (enaga::files::info(out, info) >= 0) continue;   // taken
+        uint32_t j = 0;
+        const char *tail = "EASYDAW/LIVE/";
+        for (int i = 0; tail[i] && j + 1 < shown_max; i++) shown[j++] = tail[i];
+        for (int i = 0; name[i] && j + 1 < shown_max; i++) shown[j++] = name[i];
+        shown[j] = 0;
+        return true;
+    }
+    return false;
+}
+
 void save_last_slot(int slot) {
     char path[ENAGA_FILE_PATH_MAX + 1];
     slot_path(0, kLastSlotFile, path, sizeof path);
@@ -80,7 +176,8 @@ int load_last_slot() {
     char path[ENAGA_FILE_PATH_MAX + 1];
     slot_path(0, kLastSlotFile, path, sizeof path);
     uint8_t b = 0;
-    return enaga::files::read_all(path, &b, 1) == 1 && b < kSlots ? b : 0;
+    if (enaga::files::read_all(path, &b, 1) != 1) return -1;   // never kept: the app's first time on this card
+    return b < kSlots ? b : 0;
 }
 
 uint32_t sound_file_bytes() { return kHeader + 2u * kVoiceMaxFrames; }

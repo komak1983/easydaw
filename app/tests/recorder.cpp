@@ -112,5 +112,32 @@ int main() {
     }), 0);
     t.below("length 0: the drum again (a low kick)", frequency(slice(played, 2000, 12000)), 120);
 
+    // The LOOPER's loops: from where the sound starts, a whole number of beats, the nearest.
+    {
+        const uint32_t beat = 24000;                          // 120 BPM
+        std::vector<float> in(60000, 0.0f), out(kVoiceMaxFrames, 1.0f);
+        for (uint32_t i = 6000; i < 60000; i++) in[i] = 0.5f * float(std::sin(2.0 * M_PI * 440.0 * i / 48000.0));
+        const uint32_t n = fit_loop(in.data(), 60000, out.data(), kVoiceMaxFrames, beat);
+        t.check("a loop of 54000 frames from its start: 2 beats", n == 2 * beat);
+        t.above("it starts at once", peak(Buffer(out.begin() + 200, out.begin() + 2000)), 0.3);
+        std::vector<float> shortin(30000, 0.0f);
+        for (uint32_t i = 0; i < 8000; i++) shortin[i] = 0.5f;
+        t.check("shorter than a beat: one beat, the rest silent",
+                fit_loop(shortin.data(), 30000, out.data(), kVoiceMaxFrames, beat) == beat && out[20000] == 0.0f);
+        std::vector<float> quiet(30000, 0.0f);
+        t.check("silence: no loop", fit_loop(quiet.data(), 30000, out.data(), kVoiceMaxFrames, beat) == 0);
+    }
+
+    {   // A LOOPER loop kept in time: its silence first kept, shifted as asked, its quiet end cut.
+        static float in[48000], out[48000];
+        for (int i = 0; i < 48000; i++) in[i] = i >= 1000 && i < 2000 ? 0.5f : 0.0f;
+        uint32_t n = keep_in_time(in, 48000, out, 48000, 0);
+        t.check("in time: the silence before the sound kept", n > 2000 && n < 4000 && out[500] == 0.0f && out[1500] > 0.8f);
+        n = keep_in_time(in, 48000, out, 48000, 300);
+        t.check("in time: late, silence put first", out[1250] == 0.0f && out[1400] > 0.8f);
+        n = keep_in_time(in, 48000, out, 48000, -500);
+        t.check("in time: early, the start cut", out[400] == 0.0f && out[600] > 0.8f);
+        (void)n;
+    }
     return t.finish();
 }

@@ -12,12 +12,7 @@ using namespace enaga::dsp;
 constexpr float kRate = float(ENAGA_SAMPLE_RATE);
 
 float keep(float seconds) { return exp(-1.0f / (seconds * kRate)); }
-
-float blep(float t, float dt) {
-    if (t < dt) { t /= dt; return t + t - t * t - 1.0f; }
-    if (t > 1.0f - dt) { t = (t - 1.0f) / dt; return t * t + t + t + 1.0f; }
-    return 0.0f;
-}
+float max_of(float a, float b) { return a > b ? a : b; }
 
 }  // namespace
 
@@ -29,8 +24,8 @@ void PadVoice::start(float hz, float velocity, int32_t gate, float filter, float
     velocity_ = velocity;
     gate_ = gate;
     length = clamp(length, 0.2f, 2.0f);
-    attack_step_ = 1.0f / (0.25f * length * clamp(attack, 0.02f, 16.0f) * kRate);
-    release_keep_ = keep(0.5f * length * clamp(release, 0.1f, 16.0f));
+    attack_step_ = 1.0f / (max_of(0.25f * length * clamp(attack, 0.02f, 16.0f), 0.004f) * kRate);   // (4 ms at least: no click when played again)
+    release_keep_ = keep(max_of(0.5f * length * clamp(release, 0.1f, 16.0f), 0.008f));
     cutoff_ = 200.0f * exp2(6.0f * clamp(filter, 0.0f, 1.0f));   // 200 Hz to 12.8 kHz
     if (stage_ == kIdle) phase_a_ = 0.0f, phase_b_ = 0.37f;
     stage_ = kAttack;
@@ -40,6 +35,9 @@ void PadVoice::note_off() {
     if (stage_ != kIdle) stage_ = kRelease;
 }
 
+// Written for the unit's processor: the state in locals, no branches inside the sample loop. The two sines turn by
+// rotation (a few multiplies a sample) from where their phases are at the block's start, and the twelfth and the
+// octave come from them (double and triple angles), so no sine is worked out per sample.
 void PadVoice::render_add(float *out, uint32_t frames) {
     if (stage_ == kIdle) return;
     const float g = tan_pi(clamp(cutoff_, 20.0f, 18000.0f) / kRate), k = 2.0f - 2.0f * 0.2f;
@@ -48,80 +46,218 @@ void PadVoice::render_add(float *out, uint32_t frames) {
     lfo_ = wrap(lfo_ + float(frames) * (3.0f + 3.0f * wobble_) * wobble_rate_ / kRate);
     const float swing = wobble_ * sin_turns(lfo_), bend = 1.0f + 0.02f * swing;
     const float da = dt_ * 1.004f * bend, db = dt_ * 0.996f * bend;   // about 7 cents apart
-    const float level = 0.16f * (0.4f + 0.6f * velocity_) * (1.0f + 0.25f * swing);
-    for (uint32_t i = 0; i < frames; i++) {
-        if (gate_ > 0 && --gate_ == 0 && stage_ != kRelease) stage_ = kRelease;
-        switch (stage_) {
-        case kAttack:
-            amp_ += attack_step_;
-            if (amp_ >= 1.0f) { amp_ = 1.0f; stage_ = kHold; }
-            break;
-        case kHold: break;
-        case kRelease:
-            amp_ *= release_keep_;
-            if (amp_ < 1e-4f) { amp_ = 0.0f; stage_ = kIdle; }
-            break;
-        case kIdle: break;
+    const float level = 0.16f * velocity_ * (1.0f + 0.25f * swing);
+    const float ra = cos_turns(da), ia = sin_turns(da), rb = cos_turns(db), ib = sin_turns(db);
+    float ca = cos_turns(phase_a_), sa = sin_turns(phase_a_), cb = cos_turns(phase_b_), sb = sin_turns(phase_b_);
+    float c1 = ic1_, c2 = ic2_, amp = amp_;
+    uint32_t done = 0;
+    while (done < frames && stage_ != kIdle) {
+        uint32_t n = frames - done;
+        bool closing = false;
+        if (gate_ > 0) {                       // its time held ends in this block: up to there, then let go
+            if (uint32_t(gate_) <= n) n = uint32_t(gate_), closing = true;
+            gate_ -= int32_t(n);
         }
-        const float x = (2.0f * phase_a_ - 1.0f - blep(phase_a_, da)) + (2.0f * phase_b_ - 1.0f - blep(phase_b_, db));
-        phase_a_ = wrap(phase_a_ + da);
-        phase_b_ = wrap(phase_b_ + db);
-        const float v3 = x - ic2_, v1 = a1 * ic1_ + a2 * v3, v2 = ic2_ + a2 * ic1_ + a3 * v3;
-        ic1_ = 2.0f * v1 - ic1_;
-        ic2_ = 2.0f * v2 - ic2_;
-        out[i] += v2 * amp_ * level;
-        if (stage_ == kIdle) return;
+        // The envelope, the same all through this part: rising (to 1), held, or falling.
+        const float mul = stage_ == kRelease ? release_keep_ : 1.0f, add = stage_ == kAttack ? attack_step_ : 0.0f;
+        float *const o = out + done;
+        for (uint32_t i = 0; i < n; i++) {
+            amp = amp * mul + add;
+            amp = amp < 1.0f ? amp : 1.0f;
+            // Airy: two sines a little apart, the octave above and a soft twelfth (the strings are the saws).
+            const float x = 1.4f * (sa + sb + 1.2f * sb * cb + 0.25f * sa * (3.0f - 4.0f * sa * sa));
+            const float na = ca * ra - sa * ia, nb = cb * rb - sb * ib;
+            sa = sa * ra + ca * ia, sb = sb * rb + cb * ib;
+            ca = na, cb = nb;
+            const float v3 = x - c2, v1 = a1 * c1 + a2 * v3, v2 = c2 + a2 * c1 + a3 * v3;
+            c1 = 2.0f * v1 - c1;
+            c2 = 2.0f * v2 - c2;
+            o[i] += v2 * amp * level;
+        }
+        done += n;
+        if (stage_ == kAttack && amp >= 1.0f) stage_ = kHold;
+        if (closing && stage_ != kRelease) stage_ = kRelease;
+        if (stage_ == kRelease && amp < 1e-4f) amp = 0.0f, stage_ = kIdle;
     }
+    ic1_ = c1, ic2_ = c2, amp_ = amp;
+    phase_a_ = wrap(phase_a_ + float(done) * da);
+    phase_b_ = wrap(phase_b_ + float(done) * db);
 }
 
 // ---- piano ----
 
-void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, float length, float bright, bool bells) {
-    ratio_ = bells ? 3.5f : 1.0f;          // a music box: an inharmonic, bell-like modulator, ringing longer
-    tine_ratio_ = bells ? 7.1f : 14.0f;
-    if (bells) length *= 1.8f;
+void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, float length, float bright, int model) {
+    // Each: the modulator's ratio, the tine's, how long it rings (times), the bark (times), how fast they fade.
+    // kind 1: an acoustic piano (partials, two strings, the hammer); 2: a clavinet (FM, hard, driven).
+    struct Model { float ratio, tine_ratio, length, bark, index_s, floor, tine, tine_s; int kind; };
+    static constexpr Model kModels[6] = {
+        {1.0f, 14.0f, 1.0f, 1.0f, 0.35f, 0.25f, 0.0f, 0.025f, 1},     // an acoustic piano
+        {1.0f, 14.0f, 1.0f, 1.0f, 0.35f, 0.25f, 0.35f, 0.025f, 0},    // the Rhodes
+        {1.0f, 3.0f, 0.55f, 3.2f, 0.18f, 0.9f, 0.25f, 0.01f, 2},      // a clavinet: biting, nasal, driven
+        {3.5f, 7.1f, 1.8f, 1.0f, 0.35f, 0.25f, 0.35f, 0.025f, 0},     // a music box: inharmonic, bell-like, longer
+        {4.0f, 3.93f, 0.28f, 0.5f, 0.05f, 0.0f, 0.6f, 0.05f, 0},      // a marimba: a woody knock, the 4th partial, short
+        {1.0f, 5.4f, 0.8f, 0.15f, 0.2f, 0.0f, 0.5f, 0.12f, 0},        // a kalimba: nearly a sine, a buzzing tine on top
+    };
+    const Model &m = kModels[model >= 0 && model < 6 ? model : 0];
+    kind_ = m.kind;
+    ratio_ = m.ratio * (1.0f + 0.35f * inharmonic_);
+    attack_step_ = 1.0f / ((0.002f + 0.2f * onset_ * onset_) * kRate);
+    tine_ratio_ = m.tine_ratio;
+    length *= m.length;
+    index_s_ = m.index_s;
+    index_floor_ = m.floor;
+    tine_s_ = m.tine_s;
+    index_keep_ = keep(index_s_);
+    tine_keep_ = keep(tine_s_);
+    release_keep_ = keep(0.12f);
     dt_ = hz / kRate;
     velocity_ = velocity;
     gate_ = gate;
     released_ = false;
     attack_ = true;
+    offset_ = amp_ > 1e-4f ? last_ : 0.0f;   // still sounding: from where it was, not from a jump
+    amp_ = 0.0f;
+    lp_ = 0.0f;
     // Low notes ring longer, as on the real thing.
     decay_keep_ = keep(clamp(length, 0.2f, 2.0f) * 2.2f * clamp(220.0f / hz, 0.4f, 2.0f));
-    index_ = (0.4f + 1.6f * velocity * velocity) * clamp(bright, 0.1f, 4.0f);   // the bark
-    tine_ = 0.35f * velocity;
+    index_ = (0.4f + 1.6f * velocity * velocity) * clamp(bright, 0.1f, 4.0f) * m.bark;   // the bark
+    tine_ = m.tine * velocity;
     lp_coef_ = 1.0f - exp(-6.2831853f * 300.0f * exp2(6.0f * clamp(filter, 0.0f, 1.0f)) / kRate);
     phase_ = mod_phase_ = tine_phase_ = 0.0f;
+    if (kind_ == 1) {                                  // the partials: higher ones softer, brighter hit harder, shorter
+        const float ring = clamp(length, 0.2f, 2.0f) * 7.0f * clamp(220.0f / hz, 0.5f, 2.5f);
+        decay_keep_ = keep(30.0f);                     // the partials fade on their own
+        for (int n = 0; n < kResonators; n++) {
+            const int p = n < kPartials ? n : n - kPartials;       // its partial (the second strings: 0 and 1)
+            const float k = float(p + 1);
+            const float turns = dt_ * k * sqrt(1.0f + (0.0004f + 0.006f * inharmonic_) * k * k) * (n < kPartials ? 1.0f : 1.0009f);   // stretch
+            float level = exp2(-1.1f * float(p)) * (p == 0 ? 1.0f : 0.35f + 0.9f * velocity * clamp(bright, 0.1f, 3.0f));
+            if (p < kStrings2) level *= 0.5f;                      // the lowest two: two strings, a hair apart (beats)
+            const float r = turns < 0.45f ? keep(ring / (1.0f + 0.7f * float(p))) : 0.0f;   // above Nyquist: none
+            res_a_[n] = 2.0f * r * sin_turns(turns + 0.25f);       // 2 r cos w
+            res_b_[n] = r * r;
+            res_y2_[n] = 0.0f;                                     // y(-1)... then y(0) = level r sin w
+            res_y1_[n] = level * r * sin_turns(turns);
+            res_level_[n] = r > 0.0f ? level : 0.0f;
+            float fall = r;                                        // r to the 64th: a block's fall
+            for (int s = 0; s < 6; s++) fall *= fall;
+            res_block_[n] = fall;
+        }
+        hammer_ = 0.25f * velocity;
+        hammer_lp_ = 0.0f;
+    }
 }
 
 void PianoVoice::note_off() {
     released_ = true;
 }
 
+// Written for the unit's processor, in stages of short loops with the state in locals: the level, the sound
+// (the partials, or the FM: its modulator and tine turned by rotation, one sine a sample), then the tone.
 void PianoVoice::render_add(float *out, uint32_t frames) {
+    for (; frames > ENAGA_BLOCK_FRAMES; frames -= ENAGA_BLOCK_FRAMES, out += ENAGA_BLOCK_FRAMES)
+        render_add(out, ENAGA_BLOCK_FRAMES);           // (more than a block: a block at a time)
     if (!active()) return;
-    const float index_keep = keep(0.35f), tine_keep = keep(0.025f), release_keep = keep(0.12f);
-    const float level = 0.3f * (0.35f + 0.65f * velocity_);
-    for (uint32_t i = 0; i < frames; i++) {
-        if (gate_ > 0 && --gate_ == 0) released_ = true;
-        if (attack_) {                                    // 2 ms up
-            amp_ += 1.0f / (0.002f * kRate);
-            if (amp_ >= 1.0f) { amp_ = 1.0f; attack_ = false; }
-        } else {
-            amp_ *= released_ ? release_keep : decay_keep_;
+    float amp[ENAGA_BLOCK_FRAMES], x[ENAGA_BLOCK_FRAMES];
+    // The level: 2 ms up, then fading (faster once let go).
+    float a = amp_;
+    bool attack = attack_, released = released_;
+    for (uint32_t done = 0; done < frames;) {
+        uint32_t n = frames - done;
+        bool closing = false;
+        if (gate_ > 0) {                               // its time held ends in this block: let go from there
+            if (uint32_t(gate_) <= n) n = uint32_t(gate_) - 1, closing = true;
+            gate_ = closing ? 0 : gate_ - int32_t(n);
         }
-        const float mod = sin_turns(mod_phase_);
-        const float tine = sin_turns(tine_phase_);
-        const float x = sin_turns(wrap(phase_ + 0.16f * index_ * mod)) + tine_ * tine;
-        phase_ = wrap(phase_ + dt_);
-        mod_phase_ = wrap(mod_phase_ + ratio_ * dt_);
-        tine_phase_ = wrap(tine_phase_ + tine_ratio_ * dt_);
-        index_ = 0.25f + (index_ - 0.25f) * index_keep;
-        tine_ *= tine_keep;
-        lp_ += lp_coef_ * (x - lp_);
-        out[i] += lp_ * amp_ * level;
-        if (amp_ < 1e-4f && !attack_) { amp_ = 0.0f; return; }
+        float *const o = amp + done;
+        if (attack) {
+            const float step = attack_step_;
+            for (uint32_t i = 0; i < n; i++) {
+                a += step;
+                a = a < 1.0f ? a : 1.0f;
+                o[i] = a;
+            }
+            attack = a < 1.0f;
+        } else {
+            const float mul = released ? release_keep_ : decay_keep_;
+            for (uint32_t i = 0; i < n; i++) {
+                a *= mul;
+                o[i] = a;
+            }
+        }
+        done += n;
+        if (closing) released = true;
     }
+    amp_ = a, attack_ = attack, released_ = released;
+    if (kind_ == 1) {                                  // two strings a hair apart, and the hammer's knock
+        for (uint32_t i = 0; i < frames; i++) x[i] = 0.0f;
+        // y(n+1) = a y(n) - b y(n-1), only those still heard, two at a time (the processor works on both at once:
+        // each waits on its own last value).
+        int live[kResonators], count = 0;
+        for (int k = 0; k < kResonators; k++) {
+            if (res_level_[k] < 1e-4f) continue;
+            res_level_[k] *= res_block_[k];
+            live[count++] = k;
+        }
+        for (int j = 0; j < count; j += 2) {
+            const int k = live[j], q = j + 1 < count ? live[j + 1] : -1;
+            const float ra = res_a_[k], rb = res_b_[k], qa = q >= 0 ? res_a_[q] : 0.0f, qb = q >= 0 ? res_b_[q] : 0.0f;
+            float y1 = res_y1_[k], y2 = res_y2_[k], z1 = q >= 0 ? res_y1_[q] : 0.0f, z2 = q >= 0 ? res_y2_[q] : 0.0f;
+            for (uint32_t i = 0; i < frames; i++) {
+                const float y = ra * y1 - rb * y2, z = qa * z1 - qb * z2;
+                y2 = y1, y1 = y;
+                z2 = z1, z1 = z;
+                x[i] += y + z;
+            }
+            res_y1_[k] = y1, res_y2_[k] = y2;
+            if (q >= 0) res_y1_[q] = z1, res_y2_[q] = z2;
+        }
+        if (hammer_ > 1e-5f) {                         // (the knock gone, after a twentieth of a second: no more noise)
+            uint32_t seed = seed_;
+            float hl = hammer_lp_, h = hammer_;
+            for (uint32_t i = 0; i < frames; i++) {
+                seed = seed * 1664525u + 1013904223u;
+                hl += 0.15f * (float(int32_t(seed)) * (1.0f / 2147483648.0f) - hl);
+                x[i] += hl * h;
+                h *= 0.995f;
+            }
+            seed_ = seed, hammer_lp_ = hl, hammer_ = h;
+        }
+        for (uint32_t i = 0; i < frames; i++) x[i] *= 1.1f;
+    } else {
+        const float dt = dt_, md = ratio_ * dt, td = tine_ratio_ * dt;
+        const float mr = cos_turns(md), mq = sin_turns(md), tr = cos_turns(td), tq = sin_turns(td);
+        float ms = sin_turns(mod_phase_), mc = cos_turns(mod_phase_), ts = sin_turns(tine_phase_), tc = cos_turns(tine_phase_);
+        float p = phase_, index = 0.16f * index_, tine = tine_;
+        const float floor = 0.16f * index_floor_, ik = index_keep_, tk = tine_keep_;
+        for (uint32_t i = 0; i < frames; i++) {
+            x[i] = sin_turns(p + index * ms) + tine * ts;
+            p += dt;
+            p -= p >= 1.0f ? 1.0f : 0.0f;
+            index = floor + (index - floor) * ik;
+            tine *= tk;
+            const float nm = mc * mr - ms * mq, nt = tc * tr - ts * tq;
+            ms = ms * mr + mc * mq, ts = ts * tr + tc * tq;
+            mc = nm, tc = nt;
+        }
+        phase_ = p, index_ = index * (1.0f / 0.16f), tine_ = tine;
+        mod_phase_ = wrap(mod_phase_ + float(frames) * md);
+        tine_phase_ = wrap(tine_phase_ + float(frames) * td);
+        if (kind_ == 2)                                // the clavinet, driven
+            for (uint32_t i = 0; i < frames; i++) x[i] = soft_clip(x[i] * 2.2f) * 0.8f;
+    }
+    const float c = lp_coef_, level = 0.3f * velocity_;
+    float lp = lp_, offset = offset_, last = last_;
+    for (uint32_t i = 0; i < frames; i++) {
+        lp += c * (x[i] - lp);
+        offset *= 0.985f;                              // the note before, gone in about 3 ms
+        last = lp * amp[i] * level + offset;
+        out[i] += last;
+    }
+    lp_ = lp, offset_ = offset, last_ = last;
+    if (amp_ < 1e-4f && !attack_ && offset_ < 1e-4f && offset_ > -1e-4f) amp_ = 0.0f, last_ = 0.0f;
 }
+
 
 // ---- winds ----
 
@@ -149,94 +285,281 @@ void WindVoice::start(int model, float hz, float velocity, int32_t gate, float f
     dt_ = hz / kRate;
     velocity_ = velocity;
     gate_ = gate;
-    attack_step_ = 1.0f / (w.attack * clamp(attack, 0.05f, 16.0f) * kRate);
+    attack_step_ = 1.0f / (max_of(w.attack * clamp(attack, 0.05f, 16.0f), 0.004f) * kRate);
     const float tail = instrument_ >= kStrings ? 0.3f : instrument_ == kOrgan ? 0.03f : 0.09f;
-    release_keep_ = keep(tail * clamp(release, 0.1f, 16.0f));
+    release_keep_ = keep(max_of(tail * clamp(release, 0.1f, 16.0f), 0.008f));
     cutoff_ = clamp(hz * w.cutoff * exp2(4.0f * (clamp(filter, 0.0f, 1.0f) - 0.7f)) * clamp(bright, 0.1f, 4.0f), 200.0f,
                     16000.0f);
     if (stage_ == kIdle) {
         phase_ = 0.0f;
         lp1_ = lp2_ = hp_ = 0.0f;
+        if (bore_) {                                   // the tube empty
+            for (uint32_t i = 0; i < kBore; i++) bore_[i] = 0.0f;
+            for (uint32_t i = 0; i < kSide; i++) side_[i] = 0.0f;
+            reflect_lp_ = dc_in_ = dc_out_ = 0.0f;
+        }
     }
     age_ = 0.0f;
     stage_ = kAttack;
 }
 
-void WindVoice::render_add(float *out, uint32_t frames) {
-    if (stage_ == kIdle) return;
-    const WindShape &w = kWinds[instrument_];
-    const float g = 1.0f - exp(-6.2831853f * cutoff_ / kRate);
-    const float level = 0.2f * (0.45f + 0.55f * velocity_);
-    for (uint32_t i = 0; i < frames; i++) {
-        if (gate_ > 0 && --gate_ == 0) stage_ = kRelease;
-        switch (stage_) {
-        case kAttack:
-            amp_ += attack_step_;
-            if (amp_ >= 1.0f) { amp_ = 1.0f; stage_ = kHold; }
-            break;
-        case kHold: amp_ = 0.85f + (amp_ - 0.85f) * 0.9999f; break;
-        case kRelease:
-            amp_ *= release_keep_;
-            if (amp_ < 1e-4f) { amp_ = 0.0f; stage_ = kIdle; return; }
-            break;
-        case kIdle: return;
-        }
-        // Vibrato, coming in after a quarter second.
-        age_ += 1.0f / kRate;
-        vibrato_ = wrap(vibrato_ + w.rate / kRate);
-        const float depth = w.vibrato * clamp((age_ - 0.25f) * 2.0f, 0.0f, 1.0f);
-        const float dt = dt_ * (1.0f + depth * sin_turns(vibrato_));
-        float x;
-        switch (instrument_) {
-        case kFlute: x = sin_turns(phase_) + 0.12f * sin_turns(wrap(2.0f * phase_)); break;
-        case kClarinet: {                                      // a square: two saws half a turn apart
-            const float p2 = wrap(phase_ + 0.5f);
-            x = 0.6f * ((2.0f * phase_ - 1.0f - blep(phase_, dt)) - (2.0f * p2 - 1.0f - blep(p2, dt)));
-            break;
-        }
-        case kOboe: {                                          // a narrow pulse
-            const float p2 = wrap(phase_ + 0.82f);
-            x = 0.7f * ((2.0f * phase_ - 1.0f - blep(phase_, dt)) - (2.0f * p2 - 1.0f - blep(p2, dt)));
-            break;
-        }
-        case kOrgan:
-            x = 0.5f * (sin_turns(phase_) + 0.6f * sin_turns(wrap(2.0f * phase_)) + 0.4f * sin_turns(wrap(3.0f * phase_)) +
-                        0.25f * sin_turns(wrap(4.0f * phase_)));
-            break;
-        case kStrings: {
-            const float dt2 = dt * 1.006f;
-            x = 0.45f * ((2.0f * phase_ - 1.0f - blep(phase_, dt)) + (2.0f * phase2_ - 1.0f - blep(phase2_, dt2)));
-            phase2_ = wrap(phase2_ + dt2);
-            break;
-        }
-        case kChoir: {                                         // "ah": formants near 750 Hz and 1200 Hz
-            const float saw = 2.0f * phase_ - 1.0f - blep(phase_, dt);
-            const float f1 = 2.0f * sin_turns(0.5f * 750.0f / kRate), f2 = 2.0f * sin_turns(0.5f * 1200.0f / kRate);
-            f1_low_ += f1 * f1_band_;
-            f1_band_ += f1 * (saw - f1_low_ - 0.25f * f1_band_);
-            f2_low_ += f2 * f2_band_;
-            f2_band_ += f2 * (saw - f2_low_ - 0.3f * f2_band_);
-            x = 0.35f * (f1_band_ + 0.6f * f2_band_) + 0.15f * saw;
-            break;
-        }
-        default: x = 0.7f * (2.0f * phase_ - 1.0f - blep(phase_, dt)); break;   // the saxophone's saw
-        }
-        phase_ = wrap(phase_ + dt);
-        // Breath: noise, low-passed, following the level.
-        seed_ = seed_ * 1664525u + 1013904223u;
-        const float noise = float(int32_t(seed_ >> 8) - (1 << 23)) * (1.0f / float(1 << 23));
-        breath_lp_ += 0.2f * (noise - breath_lp_);
-        x += w.breath * breath_lp_ * 3.0f;
-        // The tone: two low-passes (the sax opens with its level), a little drive, the lows trimmed.
-        const float open = instrument_ == kSax ? 0.5f + 0.5f * amp_ * velocity_ : 1.0f;
-        const float gg = g * open;
-        lp1_ += gg * (x - lp1_);
-        lp2_ += gg * (lp1_ - lp2_);
-        float y = lp2_;
-        if (w.drive > 0.0f) y = soft_clip(y * (1.0f + 2.0f * w.drive)) / (1.0f + 0.6f * w.drive);
-        hp_ += 0.004f * (y - hp_);
-        out[i] += (y - hp_) * amp_ * level;
+bool WindVoice::init() {
+    bore_ = new float[kBore];
+    side_ = new float[kSide];
+    if (!bore_ || !side_) return false;
+    for (uint32_t i = 0; i < kBore; i++) bore_[i] = 0.0f;
+    for (uint32_t i = 0; i < kSide; i++) side_[i] = 0.0f;
+    return true;
+}
+
+// The tube's lengths for the note (vibrato included): too low a note for it plays an octave up.
+void WindVoice::tune(float dt) {
+    const float period = 1.0f / (dt > 1e-5f ? dt : 1e-5f);
+    float bore, side = 2.0f;
+    switch (instrument_) {
+    case kFlute:                                       // overblown: the bore a period and a half; the jet a third
+        bore = 1.5f * (period > 400.0f ? 0.5f * period : period);   // (a flute goes no lower than 120 Hz: an octave up)
+        while (bore > float(kBore - 2) || 0.32f * bore > float(kSide - 2)) bore *= 0.5f;
+        side = 0.32f * bore;
+        break;
+    case kClarinet:                                    // closed at the reed: half the period (odd harmonics)
+        bore = 0.5f * period - 0.75f;
+        while (bore > float(kBore - 2)) bore *= 0.5f;
+        break;
+    default: {                                         // oboe, sax: a cone, the reed partway along (all harmonics)
+        const float where = instrument_ == kOboe ? 0.4f : 0.2f, whole = period - 0.5f;
+        bore = (1.0f - where) * whole;
+        side = where * whole;
+        while (bore > float(kBore - 2) || side > float(kSide - 2)) { bore *= 0.5f; side *= 0.5f; }
+        break;
     }
+    }
+    bore_len_ = bore < 2.0f ? 2.0f : bore;
+    side_len_ = side < 2.0f ? 2.0f : side;
+}
+
+// The level, sample by sample, in parts the same all through: rising (to 1), held (settling to 0.85), falling.
+// The frames it sounds for (fewer once it has died away).
+uint32_t WindVoice::envelope(float *amp, uint32_t frames) {
+    float a = amp_;
+    uint32_t done = 0;
+    while (done < frames && stage_ != kIdle) {
+        uint32_t n = frames - done;
+        bool closing = false;
+        if (gate_ > 0) {                               // its time held ends in this block: falling from there
+            if (uint32_t(gate_) <= n) n = uint32_t(gate_) - 1, closing = true;
+            gate_ = closing ? 0 : gate_ - int32_t(n);
+        }
+        const float mul = stage_ == kRelease ? release_keep_ : stage_ == kHold ? 0.9999f : 1.0f;
+        const float add = stage_ == kAttack ? attack_step_ : stage_ == kHold ? 0.85f * 0.0001f : 0.0f;
+        float *const o = amp + done;
+        for (uint32_t i = 0; i < n; i++) {
+            a = a * mul + add;
+            a = a < 1.0f ? a : 1.0f;
+            o[i] = a;
+        }
+        done += n;
+        if (stage_ == kAttack && a >= 1.0f) stage_ = kHold;
+        if (closing) stage_ = kRelease;
+        if (stage_ == kRelease && a < 1e-4f) a = 0.0f, stage_ = kIdle;
+    }
+    amp_ = a;
+    return done;
+}
+
+// The blown tubes (after Cook's STK Flute, Clarinet, Saxofony): the breath, with its noise, goes through a jet or a
+// reed that answers the pressure coming back, so the noise is shaped by the note and melts in. The delay lines are
+// read between two frames, the same distance all the block (the vibrato moves once a block).
+void WindVoice::blow(const float *amp, float *x, uint32_t n, float dt) {
+    tune(dt);
+    float *const bore = bore_, *const side = side_;
+    constexpr uint32_t bm = kBore - 1, sm = kSide - 1;
+    const uint32_t bi = uint32_t(bore_len_), si = uint32_t(side_len_);
+    const float bf = 1.0f - (bore_len_ - float(bi)), sf = 1.0f - (side_len_ - float(si));
+    const float v = velocity_;
+    // (each needs enough to sound: a reed about 0.6, the flute's jet about 1)
+    const float push = instrument_ == kFlute ? 1.1f + 0.2f * v : instrument_ == kOboe ? 0.68f + 0.1f * v : 0.7f + 0.18f * v;
+    const float airy = (instrument_ == kFlute ? 0.15f : 0.05f) * (1.0f / float(1 << 23));
+    uint32_t seed = seed_, at = at_, sat = side_at_;
+    float refl = reflect_lp_, dci = dc_in_, dco = dc_out_;
+    switch (instrument_) {
+    case kFlute:
+        for (uint32_t i = 0; i < n; i++) {
+            seed = seed * 1664525u + 1013904223u;
+            const float e = amp[i] * (1.0f / 0.85f), env = e < 1.0f ? e : 1.0f;
+            const float breath = env * push * (1.0f + airy * float(int32_t(seed >> 8) - (1 << 23)));
+            const float b0 = bore[(at - bi - 1) & bm], b1 = bore[(at - bi) & bm], back = b0 + (b1 - b0) * bf;
+            refl = -0.3f * back + 0.7f * refl;         // the open end: inverted, the highs lost
+            dco = refl - dci + 0.995f * dco;           // no DC round the loop
+            dci = refl;
+            side[sat] = breath - 0.5f * dco;           // into the jet...
+            sat = (sat + 1) & sm;
+            const float j0 = side[(sat - si - 1) & sm], j1 = side[(sat - si) & sm];
+            float jet = j0 + (j1 - j0) * sf;           // ...which reaches the edge later
+            jet = jet * (jet * jet - 1.0f);            // and is split there
+            jet = jet < -1.0f ? -1.0f : jet > 1.0f ? 1.0f : jet;
+            bore[at] = jet + 0.5f * dco;
+            at = (at + 1) & bm;
+            x[i] = 0.6f * back;
+        }
+        break;
+    case kClarinet:
+        for (uint32_t i = 0; i < n; i++) {
+            seed = seed * 1664525u + 1013904223u;
+            const float e = amp[i] * (1.0f / 0.85f), env = e < 1.0f ? e : 1.0f;
+            const float breath = env * push * (1.0f + airy * float(int32_t(seed >> 8) - (1 << 23)));
+            const float b0 = bore[(at - bi - 1) & bm], b1 = bore[(at - bi) & bm], back = b0 + (b1 - b0) * bf;
+            const float diff = -0.95f * 0.5f * (back + refl) - breath;   // the bell: a gentle low-pass
+            refl = back;
+            float reed = 0.7f - 0.3f * diff;
+            reed = reed < -1.0f ? -1.0f : reed > 1.0f ? 1.0f : reed;
+            bore[at] = breath + diff * reed;
+            at = (at + 1) & bm;
+            x[i] = back;
+        }
+        break;
+    default:                                           // oboe, sax
+        for (uint32_t i = 0; i < n; i++) {
+            seed = seed * 1664525u + 1013904223u;
+            const float e = amp[i] * (1.0f / 0.85f), env = e < 1.0f ? e : 1.0f;
+            const float breath = env * push * (1.0f + airy * float(int32_t(seed >> 8) - (1 << 23)));
+            const float b0 = bore[(at - bi - 1) & bm], b1 = bore[(at - bi) & bm], back = b0 + (b1 - b0) * bf;
+            const float s0 = side[(sat - si - 1) & sm], s1 = side[(sat - si) & sm], short_back = s0 + (s1 - s0) * sf;
+            const float t = -0.95f * 0.5f * (back + refl);
+            refl = back;
+            const float out = t - short_back, diff = breath - out;
+            float reed = 0.7f + 0.3f * diff;
+            reed = reed < -1.0f ? -1.0f : reed > 1.0f ? 1.0f : reed;
+            side[sat] = t;
+            sat = (sat + 1) & sm;
+            bore[at] = breath - diff * reed - t;
+            at = (at + 1) & bm;
+            x[i] = out;
+        }
+        break;
+    }
+    seed_ = seed, at_ = at, side_at_ = sat;
+    reflect_lp_ = refl, dc_in_ = dci, dc_out_ = dco;
+}
+
+namespace {
+// A saw's corner smoothed (polyBLEP), without branches: t its phase, dt its step, inv 1 / dt.
+inline float blep(float t, float dt, float inv) {
+    const float a = t * inv, b = (t - 1.0f) * inv;
+    const float lo = a + a - a * a - 1.0f, hi = b * b + b + b + 1.0f;
+    return t < dt ? lo : t > 1.0f - dt ? hi : 0.0f;
+}
+}  // namespace
+
+// The others, made of oscillators: the organ (four sines, turned by rotation: no sine per sample), the strings (two
+// saws a little apart), the choir (a saw sung through "ah"), a wind without its tube (a saw).
+void WindVoice::play(float *x, uint32_t n, float dt) {
+    float p = phase_;
+    switch (instrument_) {
+    case kOrgan: {
+        const float r = cos_turns(dt), q = sin_turns(dt);
+        float s = sin_turns(p), c = cos_turns(p);
+        for (uint32_t i = 0; i < n; i++) {
+            const float s2 = 2.0f * s * c, c2 = 1.0f - 2.0f * s * s, s3 = s * (3.0f - 4.0f * s * s);
+            x[i] = 0.5f * (s + 0.6f * s2 + 0.4f * s3 + 0.25f * 2.0f * s2 * c2);
+            const float nc = c * r - s * q;
+            s = s * r + c * q;
+            c = nc;
+        }
+        p = wrap(p + float(n) * dt);
+        break;
+    }
+    case kStrings: {
+        const float dt2 = dt * 1.006f, inv = 1.0f / dt, inv2 = 1.0f / dt2;
+        float p2 = phase2_;
+        for (uint32_t i = 0; i < n; i++) {
+            x[i] = 0.45f * ((2.0f * p - 1.0f - blep(p, dt, inv)) + (2.0f * p2 - 1.0f - blep(p2, dt2, inv2)));
+            p += dt;
+            p -= p >= 1.0f ? 1.0f : 0.0f;
+            p2 += dt2;
+            p2 -= p2 >= 1.0f ? 1.0f : 0.0f;
+        }
+        phase2_ = p2;
+        break;
+    }
+    case kChoir: {                                     // formants near 750 Hz and 1200 Hz, a little breath
+        constexpr float f1 = 0.0981353f, f2 = 0.156918f;   // 2 sin(pi f / 48000)
+        const float inv = 1.0f / dt;
+        float l1 = f1_low_, b1 = f1_band_, l2 = f2_low_, b2 = f2_band_, br = breath_lp_;
+        uint32_t seed = seed_;
+        for (uint32_t i = 0; i < n; i++) {
+            const float saw = 2.0f * p - 1.0f - blep(p, dt, inv);
+            l1 += f1 * b1;
+            b1 += f1 * (saw - l1 - 0.25f * b1);
+            l2 += f2 * b2;
+            b2 += f2 * (saw - l2 - 0.3f * b2);
+            seed = seed * 1664525u + 1013904223u;
+            br += 0.2f * (float(int32_t(seed >> 8) - (1 << 23)) * (1.0f / float(1 << 23)) - br);
+            x[i] = 0.35f * (b1 + 0.6f * b2) + 0.15f * saw + 0.03f * br;
+            p += dt;
+            p -= p >= 1.0f ? 1.0f : 0.0f;
+        }
+        f1_low_ = l1, f1_band_ = b1, f2_low_ = l2, f2_band_ = b2, breath_lp_ = br, seed_ = seed;
+        break;
+    }
+    default: {
+        const float inv = 1.0f / dt;
+        for (uint32_t i = 0; i < n; i++) {
+            x[i] = 0.7f * (2.0f * p - 1.0f - blep(p, dt, inv));
+            p += dt;
+            p -= p >= 1.0f ? 1.0f : 0.0f;
+        }
+        break;
+    }
+    }
+    phase_ = p;
+}
+
+// A block: the level, the sound, then the tone (two low-passes, the sax opening with its level; a little drive; the
+// lows trimmed), each a short loop of its own.
+void WindVoice::render_add(float *out, uint32_t frames) {
+    for (; frames > ENAGA_BLOCK_FRAMES; frames -= ENAGA_BLOCK_FRAMES, out += ENAGA_BLOCK_FRAMES)
+        render_add(out, ENAGA_BLOCK_FRAMES);           // (more than a block: a block at a time)
+    if (stage_ == kIdle) return;
+    float amp[ENAGA_BLOCK_FRAMES], x[ENAGA_BLOCK_FRAMES];
+    const uint32_t n = envelope(amp, frames);
+    if (n == 0) return;
+    const WindShape &w = kWinds[instrument_];
+    // Vibrato, coming in after a quarter second (moved once a block).
+    const float depth = w.vibrato * clamp((age_ - 0.25f) * 2.0f, 0.0f, 1.0f);
+    const float dt = dt_ * (1.0f + depth * sin_turns(vibrato_));
+    age_ += float(n) * (1.0f / kRate);
+    vibrato_ = wrap(vibrato_ + float(n) * w.rate / kRate);
+    const bool blown = bore_ && instrument_ <= kSax;
+    if (blown) {
+        blow(amp, x, n, dt);
+        phase_ = wrap(phase_ + float(n) * dt);
+    } else {
+        play(x, n, dt);
+    }
+    const float g = 1.0f - exp(-6.2831853f * cutoff_ / kRate);
+    const float open0 = instrument_ == kSax ? 0.5f * g : g, open1 = instrument_ == kSax ? 0.5f * g * velocity_ : 0.0f;
+    float l1 = lp1_, l2 = lp2_;
+    for (uint32_t i = 0; i < n; i++) {
+        const float gg = open0 + open1 * amp[i];
+        l1 += gg * (x[i] - l1);
+        l2 += gg * (l1 - l2);
+        x[i] = l2;
+    }
+    lp1_ = l1, lp2_ = l2;
+    if (w.drive > 0.0f) {
+        const float drive = 1.0f + 2.0f * w.drive, back = 1.0f / (1.0f + 0.6f * w.drive);
+        for (uint32_t i = 0; i < n; i++) x[i] = soft_clip(x[i] * drive) * back;
+    }
+    // (a blown tube makes its own swell: the envelope only fades its very end)
+    const float level = 0.2f * velocity_, swell = blown ? 4.0f : 1.0f, top = blown ? 1.0f : 2.0f;
+    float hp = hp_;
+    for (uint32_t i = 0; i < n; i++) {
+        hp += 0.004f * (x[i] - hp);
+        const float a = swell * amp[i], gain = a < top ? a : top;
+        out[i] += (x[i] - hp) * gain * level;
+    }
+    hp_ = hp;
 }
 
 }  // namespace easydaw

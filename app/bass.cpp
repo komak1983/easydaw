@@ -10,7 +10,6 @@ namespace {
 using namespace enaga::dsp;
 
 constexpr float kRate = float(ENAGA_SAMPLE_RATE);
-constexpr float kAttackStep = 1.0f / (0.004f * kRate);   // 4 ms up
 
 // Each bass: its saw's, its sine's (same pitch) and its sub's (an octave down) levels, the filter's resonance
 // (0 smooth to 1 squealing) and how far its envelope opens it (times), where the level settles while held,
@@ -18,11 +17,13 @@ constexpr float kAttackStep = 1.0f / (0.004f * kRate);   // 4 ms up
 struct Model {
     float saw, sine, sub, resonance, sweep, sustain, decay;
 };
-constexpr Model kModels[4] = {
+constexpr Model kModels[6] = {
     {0.55f, 0.0f, 0.65f, 0.45f, 1.0f, 0.75f, 0.12f},    // BASSE
     {0.9f, 0.0f, 0.15f, 0.85f, 2.2f, 0.7f, 0.12f},      // ACIDE
     {0.0f, 0.85f, 0.45f, 0.1f, 0.2f, 0.9f, 0.3f},       // DOUCE
     {0.3f, 0.8f, 0.2f, 0.2f, 0.8f, 0.0f, 0.45f},        // CONTRE
+    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f},         // CONTREBAS: the string (its own way, below)
+    {0.6f, 0.3f, 0.25f, 0.15f, 0.0f, 0.9f, 0.4f},       // TUBA: its filter follows its level (below)
 };
 
 float min_f(float a, float b) { return a < b ? a : b; }
@@ -40,12 +41,38 @@ float blep(float t, float dt) {
 
 void BassVoice::note_on(float hz, float velocity) {
     target_dt_ = hz / kRate;
-    if (gate() && model_ != 3) return;             // legato: glide to it, the envelopes carry on (not plucked)
+    if (gate() && model_ != 3 && model_ != 4) return;   // legato: glide to it, the envelopes carry on (not plucked)
     dt_ = target_dt_;
     velocity_ = velocity;
     filter_env_ = 1.0f;
     stage_ = kAttack;
-    if (amp_ < 0.05f) phase_ = sub_phase_ = 0.0f;   // from silence: start clean; else keep going, with no click
+    scoop_ = 1.0f;
+    blat_ = 1.0f;
+    if (model_ == 4) {                             // plucked by a finger: the string pulled aside (a round shape, a
+        float len = 1.0f / (target_dt_ > 1e-5f ? target_dt_ : 1e-5f);   // breath of noise), softened twice
+        while (len > float(kString - 4)) len *= 0.5f;
+        const uint32_t n = uint32_t(len), at = n / 4 > 0 ? n / 4 : 1;
+        float lp1 = 0.0f, lp2 = 0.0f;
+        for (uint32_t k = 0; k < kString; k++) string_[k] *= 0.3f;   // (what still rings fades into the new pluck)
+        for (uint32_t k = 0; k < 2 * n; k++) {     // twice round, so the softening wraps
+            const uint32_t i = k % n;
+            float shape = i < at ? float(i) / float(at) : float(n - i) / float(n - at);
+            seed_ = seed_ * 1664525u + 1013904223u;
+            shape += 0.04f * float(int32_t(seed_ >> 8) - (1 << 23)) * (1.0f / float(1 << 23));
+            lp1 += 0.25f * (shape - lp1);
+            lp2 += 0.25f * (lp1 - lp2);
+            if (k >= n) string_[(string_at_ + kString - n + i) % kString] += (lp2 - 0.5f) * (0.6f + 0.4f * velocity);
+        }
+        touch_ = 0.0f;
+        damp_ = exp(-1.2f / (1.8f * (hz > 20.0f ? hz : 20.0f)));   // each pass: rings about 2 s, low or high
+    }
+    // A new note (not legato) starts from silence, cleanly; what was sounding is carried on as an offset that fades
+    // in about 3 ms, so the wave never jumps (no click).
+    offset_ = last_;
+    amp_ = 0.0f;
+    phase_ = sub_phase_ = 0.0f;
+    ic1_ = ic2_ = 0.0f;
+    tone1_ = tone2_ = 0.0f;
 }
 
 void BassVoice::set_cutoff(float amount) {
@@ -56,14 +83,43 @@ void BassVoice::note_off() {
     if (stage_ != kIdle) stage_ = kRelease;
 }
 
+// One frame of the string: a delay as long as the note (too low for it: an octave up), each pass a little darker
+// and quieter (let go: much quicker, a hand on it).
+float BassVoice::pluck(float dt) {
+    float len = 1.0f / (dt > 1e-5f ? dt : 1e-5f) - 1.5f;   // (less the loop's filter's delay)
+    while (len > float(kString - 4)) len *= 0.5f;
+    float pos = float(string_at_) - len;
+    while (pos < 0.0f) pos += float(kString);
+    const uint32_t i = uint32_t(pos);
+    const float f = pos - float(i), a = string_[i % kString], b = string_[(i + 1) % kString];
+    const float y = a + (b - a) * f;
+    const float damp = stage_ == kRelease ? 0.985f : damp_;
+    string_prev_ += 0.4f * (y - string_prev_);         // each pass darker: a gut string, a thumb (not a pick)
+    string_[string_at_] = damp * string_prev_;
+    string_at_ = string_at_ + 1 < kString ? string_at_ + 1 : 0;
+    // The body: a low, wide resonance (about 100 Hz) under the string.
+    constexpr float kBody = 2.0f * 0.0131f;            // 2 sin(pi 100 / 48000)
+    body_low_ += kBody * body_band_;
+    body_band_ += kBody * (y - body_low_ - 0.7f * body_band_);
+    // Then darker still, as much for every note (about its 6th harmonic), so it sounds the same up and down.
+    const float c = clamp(6.0f * dt * 6.2832f, 0.01f, 0.5f);
+    tone1_ += c * (y + 0.6f * body_band_ - tone1_);
+    tone2_ += c * (tone1_ - tone2_);
+    return tone2_;
+}
+
 void BassVoice::render_add(float *out, uint32_t frames) {
     if (stage_ == kIdle) return;
     const Model &m = kModels[model_];
     const float sustain = m.sustain;
-    const float decay_keep = keep(m.decay), release_keep = keep(0.05f), filter_keep = keep(clamp(sweep_s_, 0.02f, 2.0f));
-    const float k = 2.0f - 2.0f * clamp(m.resonance + 0.5f * clamp(wah_, 0.0f, 1.0f), 0.0f, 0.98f);
-    const float sweep = (m.sweep + 2.5f * wah_) * snap_ * snap_, drive = 1.0f + 8.0f * drive_, makeup = 1.0f / (1.0f + 1.5f * drive_);
+    const float kAttackStep = 1.0f / ((0.004f + 0.25f * attack_ * attack_) * kRate);   // 4 ms up (ATTAQUE: up to 254 ms)
+    const float decay_keep = keep(m.decay), release_keep = keep(0.05f * (1.0f + 30.0f * release_ * release_)), filter_keep = keep(clamp(sweep_s_, 0.02f, 2.0f));
+    const float k = 2.0f - 2.0f * clamp(m.resonance + 0.5f * clamp(wah_, 0.0f, 1.0f) + 0.5f * reson_, 0.0f, 0.98f);
+    const float sweep = (m.sweep + 2.5f * wah_) * snap_ * snap_;
+    const float drive_all = drive_ + disto_ > 1.0f ? 1.0f : drive_ + disto_, drive = 1.0f + 8.0f * drive_all, makeup = 1.0f / (1.0f + 1.5f * drive_all);
+    const float sub_gain = 1.0f + 2.0f * sub_, square = shape_;
     const float glide = 1.0f - keep(clamp(glide_s_, 0.002f, 1.0f));   // 45 ms as made, to get most of the way
+    float a1 = 1.0f, a2 = 0.0f, a3 = 0.0f;
     for (uint32_t i = 0; i < frames; i++) {
         // Level.
         switch (stage_) {
@@ -74,31 +130,70 @@ void BassVoice::render_add(float *out, uint32_t frames) {
         case kHold: amp_ = sustain + (amp_ - sustain) * decay_keep; break;
         case kRelease:
             amp_ *= release_keep;
-            if (amp_ < 1e-4f) { amp_ = 0.0f; stage_ = kIdle; }
+            if (amp_ < 1e-4f) { amp_ = 0.0f; stage_ = kIdle; last_ = offset_ = 0.0f; }
             break;
         case kIdle: break;
         }
 
         dt_ += (target_dt_ - dt_) * glide;
+        if (model_ == 4) {                             // CONTREBAS: the string rings on its own (the level: a gate)
+            const float y = pluck(dt_);
+            const float gate = stage_ == kRelease ? amp_ : 1.0f;
+            if (stage_ == kHold) amp_ = 1.0f;
+            touch_ += (1.0f - touch_) * 0.004f;        // a soft start (the finger's flesh), about 5 ms
+            const float sample = y * gate * touch_ * 1.5f * velocity_ + offset_;
+            offset_ *= 0.993f;
+            last_ = sample;
+            out[i] += sample;
+            continue;
+        }
+        float dt_now = dt_;
+        float puff = 0.0f;
+        if (model_ == 5) {                             // TUBA: a quick blat (bright, a breath, a pitch kick), then round
+            if (stage_ == kAttack) amp_ -= kAttackStep * 0.5f;   // (about 8 ms up)
+            scoop_ *= 0.9975f;                          // the kick: from a little under, in about 10 ms
+            dt_now *= 1.0f - 0.04f * scoop_;
+            blat_ *= 0.9993f;                           // about 30 ms
+            seed_ = seed_ * 1664525u + 1013904223u;
+            puff = 0.35f * blat_ * float(int32_t(seed_ >> 8) - (1 << 23)) * (1.0f / float(1 << 23));
+        }
 
         // Oscillators: a band-limited saw and a sine an octave down.
-        const float saw = 2.0f * phase_ - 1.0f - blep(phase_, dt_);
+        float saw = 2.0f * phase_ - 1.0f - blep(phase_, dt_);
+        if (square > 0.0f) {                           // FORME: the saw less the same half a turn on = a square
+            float p2 = phase_ + 0.5f;
+            p2 -= p2 >= 1.0f ? 1.0f : 0.0f;
+            saw += square * ((saw - (2.0f * p2 - 1.0f - blep(p2, dt_))) - saw);
+        }
         const float sine = m.sine > 0.0f ? sin_turns(phase_) : 0.0f;
         const float sub = sin_turns(sub_phase_);
-        phase_ = wrap(phase_ + dt_);
-        sub_phase_ = wrap(sub_phase_ + 0.5f * dt_);
-        const float x = m.saw * saw + m.sine * sine + m.sub * sub;
+        phase_ = wrap(phase_ + dt_now);
+        sub_phase_ = wrap(sub_phase_ + 0.5f * dt_now);
+        // Very low (two octaves down), the sub would only rumble: it fades out under 30 Hz.
+        const float sub_hz = 0.5f * dt_now * kRate, sub_level = m.sub * sub_gain * clamp((sub_hz - 20.0f) * 0.1f, 0.0f, 1.0f);
+        const float x = m.saw * saw + m.sine * sine + sub_level * sub + puff;
 
-        // Low-pass (a state-variable filter, trapezoidal), its cutoff following the filter envelope.
-        const float cutoff = cutoff_base_ + (300.0f + 3.0f * cutoff_base_) * sweep * velocity_ * filter_env_ * filter_env_;
+        // Low-pass (a state-variable filter, trapezoidal), its cutoff following the filter envelope (worked out
+        // every 8 frames: a sixth of a millisecond).
+        if ((i & 7u) == 0) {
+            float cutoff = cutoff_base_ + (300.0f + 3.0f * cutoff_base_) * sweep * velocity_ * filter_env_ * filter_env_;
+            cutoff *= clamp(__builtin_sqrtf(dt_now * kRate * (1.0f / 98.0f)), 0.5f, 2.0f);   // following the note a little
+            if (model_ == 5)                           // louder: brassier; the blat brighter still
+                cutoff = dt_now * kRate * (1.5f + 6.0f * amp_ * velocity_ + 8.0f * blat_ * velocity_) * (0.5f + cutoff_base_ * (1.0f / 400.0f));
+            const float g = tan_pi(min_f(cutoff, 18000.0f) / kRate);
+            a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1, a3 = g * a2;
+        }
         filter_env_ *= filter_keep;
-        const float g = tan_pi(min_f(cutoff, 18000.0f) / kRate), a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1, a3 = g * a2;
         const float v3 = x - ic2_, v1 = a1 * ic1_ + a2 * v3, v2 = ic2_ + a2 * ic1_ + a3 * v3;
         ic1_ = 2.0f * v1 - ic1_;
         ic2_ = 2.0f * v2 - ic2_;
 
-        const float y = drive_ > 0.0f ? soft_clip(v2 * drive) * makeup : v2;
-        out[i] += y * amp_ * (0.5f + 0.5f * velocity_);
+        float y = drive_all > 0.0f ? soft_clip(v2 * drive) * makeup : v2;
+        if (model_ == 5) y = soft_clip(y * 1.8f) * 0.7f;   // the buzz of the lips
+        const float sample = y * amp_ * velocity_ + offset_;
+        offset_ *= 0.993f;
+        last_ = sample;
+        out[i] += sample;
     }
 }
 

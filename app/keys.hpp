@@ -1,6 +1,6 @@
 // The PAD and PIANO tracks' sounds: one voice per row (per note), so chords play. Each note holds for `gate`
 // frames (-1: until note_off, a pad held down), then fades. Audio context only.
-//   - PadVoice: a soft string pad, two slightly detuned saws through a gentle low-pass, slow to rise and to fall.
+//   - PadVoice: an airy pad, sines a little apart with their octave, through a gentle low-pass, slow to rise and fall.
 //   - PianoVoice: an electric piano in the Rhodes way, FM: a sine bent by a sine at the same pitch (the bark, harder
 //     when hit harder, fading fast) and a short bright "tine" at the attack, ringing down over a few seconds.
 #pragma once
@@ -34,21 +34,37 @@ private:
 class PianoVoice {
 public:
     // filter: 0 dark to 1 bright. length (0.2 short to 2 long) scales how long it rings; bright: times the bark.
-    // bells: a music box (CLOCHES) instead of the Rhodes.
+    // model: 0 an acoustic PIANO, 1 the RHODES, 2 a CLAVINET (driven), 3 a music box (CLOCHES), 4 a MARIMBA (wood,
+    // short), 5 a KALIMBA (a thumb piano's tine).
     void start(float hz, float velocity, int32_t gate, float filter, float length, float bright = 1.0f,
-               bool bells = false);
+               int model = 0);
     void note_off();
+    // ATTAQUE (0 to 1: up to a fifth of a second to come in) and INHARMONIE (0 to 1: the partials further apart, bell-like),
+    // for the notes started after.
+    void set_touch(float onset, float inharmonic) { onset_ = onset; inharmonic_ = inharmonic; }
     void render_add(float *out, uint32_t frames);
-    bool active() const { return amp_ > 1e-4f || attack_; }
+    bool active() const { return amp_ > 1e-4f || attack_ || offset_ > 1e-4f || offset_ < -1e-4f; }
 
 private:
     int32_t gate_ = -1;
+    float onset_ = 0.0f, inharmonic_ = 0.0f, attack_step_ = 0.0f;
     bool attack_ = false, released_ = false;
     float dt_ = 0.0f, phase_ = 0.0f, mod_phase_ = 0.0f, tine_phase_ = 0.0f;
     float amp_ = 0.0f, velocity_ = 1.0f, decay_keep_ = 0.0f;
     float index_ = 0.0f, tine_ = 0.0f;
     float lp_coef_ = 1.0f, lp_ = 0.0f;
+    float last_ = 0.0f, offset_ = 0.0f;   // struck again while sounding: the old note's last value, faded out (no click)
     float ratio_ = 1.0f, tine_ratio_ = 14.0f;
+    float index_s_ = 0.35f, index_floor_ = 0.25f, tine_s_ = 0.025f;   // how the bark and the tine fade
+    int kind_ = 0;                                     // 0 FM, 1 an acoustic piano's partials, 2 FM driven
+    // The acoustic piano's partials, each a decaying resonator (two multiplies a sample, no sine): the 5 partials,
+    // then the second string of the lowest two. y1 the last value, y2 the one before; a = 2 r cos w, b = r * r.
+    static constexpr int kPartials = 5, kStrings2 = 2, kResonators = kPartials + kStrings2;
+    float res_y1_[kResonators] = {}, res_y2_[kResonators] = {}, res_a_[kResonators] = {}, res_b_[kResonators] = {};
+    float res_level_[kResonators] = {}, res_block_[kResonators] = {};   // its level now, and its fall in a block
+    float index_keep_ = 0.0f, tine_keep_ = 0.0f, release_keep_ = 0.0f;
+    float hammer_ = 0.0f, hammer_lp_ = 0.0f;
+    uint32_t seed_ = 0x1234567u;
 };
 
 // The sustained instruments, made by synthesis, that the pad and piano tracks can choose (OK) besides their own:
@@ -64,6 +80,9 @@ public:
     void note_off() { if (stage_ != kIdle) stage_ = kRelease; }
     void render_add(float *out, uint32_t frames);
     bool active() const { return stage_ != kIdle; }
+    // The flute, clarinet, oboe and sax are blown tubes (waveguides): their memory, from the heap (the app's init).
+    // Without it they play the simple way.
+    bool init();
 
 private:
     enum Stage { kIdle, kAttack, kHold, kRelease };
@@ -77,6 +96,17 @@ private:
     float lp1_ = 0.0f, lp2_ = 0.0f, hp_ = 0.0f, breath_lp_ = 0.0f;
     float vibrato_ = 0.0f, age_ = 0.0f;
     uint32_t seed_ = 22222u;
+    // The tube: a delay line as long as the note (bore), a second one (the flute's jet; the reeds' short side).
+    static constexpr uint32_t kBore = 2048, kSide = 512;
+    float *bore_ = nullptr, *side_ = nullptr;
+    uint32_t at_ = 0, side_at_ = 0;
+    float bore_len_ = 100.0f, side_len_ = 30.0f, reflect_lp_ = 0.0f, dc_in_ = 0.0f, dc_out_ = 0.0f;
+    void tune(float dt);                       // the tube's lengths for the note (once a block)
+    // The stages of a block, each a short loop with its state in locals (the unit's processor): the envelope, the
+    // sound (blown, or the organ, the strings, the choir), then the tone.
+    uint32_t envelope(float *amp, uint32_t frames);
+    void blow(const float *amp, float *x, uint32_t n, float dt);
+    void play(float *x, uint32_t n, float dt);
 };
 
 }  // namespace easydaw

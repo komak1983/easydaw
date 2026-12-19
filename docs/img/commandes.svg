@@ -8,12 +8,12 @@
 <rect x="145" y="92" width="105" height="56" rx="10" fill="#4a90e2" fill-opacity="0.85"/>
 <text x="197" y="115" text-anchor="middle" font-size="13" fill="#111">TRK 2</text>
 <text x="197" y="136" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">BASSE</text>
-<rect x="260" y="92" width="105" height="56" rx="10" fill="#2ecc71" fill-opacity="0.85"/>
+<rect x="260" y="92" width="105" height="56" rx="10" fill="#ecf0f1" fill-opacity="0.85"/>
 <text x="312" y="115" text-anchor="middle" font-size="13" fill="#111">TRK 3</text>
-<text x="312" y="136" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">NAPPE</text>
-<rect x="375" y="92" width="105" height="56" rx="10" fill="#ecf0f1" fill-opacity="0.85"/>
+<text x="312" y="136" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">PIANO</text>
+<rect x="375" y="92" width="105" height="56" rx="10" fill="#2ecc71" fill-opacity="0.85"/>
 <text x="427" y="115" text-anchor="middle" font-size="13" fill="#111">TRK 4</text>
-<text x="427" y="136" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">PIANO</text>
+<text x="427" y="136" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">NAPPE</text>
 <rect x="490" y="92" width="105" height="56" rx="10" fill="#9b59b6" fill-opacity="0.85"/>
 <text x="542" y="115" text-anchor="middle" font-size="13" fill="#111">TRK 5</text>
 <text x="542" y="136" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">SPLIT</text>

@@ -14,14 +14,13 @@ struct VoiceShape {
     float size = 1.0f;          // the grains' length, times
     float scatter = 1.0f;       // NUAGE: semitones of pitch scatter at its most
     float robot_hz = 1.0f;      // ROBOT: its ring's frequency, times
-    // BOUCLE: once it reaches its end, the note sweeps back and forth (in grains) over the part from loop_at (0 to 1
-    // of what it plays) to the end, while the note lasts: `gate` frames, or -1 until release(). loop_at < 0: none.
-    float loop_at = -1.0f;
+    // How long the note lasts: `gate` frames, or -1 until release(); 0: the sound plays to its end.
     int32_t gate = 0;
     // LOOPER: from..to played round and round (backwards too) while the note lasts (`gate`, or -1 until release()),
     // with a dip of `seam` seconds where it goes round (FONDU), then a short fade.
     bool loop = false;
     float seam = 0.01f;
+    float release = 0.03f;      // RELACHE: seconds of fade once the note ends (let go, or its gate run out)
 };
 
 // One playing piece of the recording.
@@ -38,8 +37,13 @@ public:
                float filter, float grain = 0.0f, float cloud = 0.0f, bool reverse = false, float robot = 0.0f,
                const VoiceShape &shape = VoiceShape());
     void render_add(float *out, uint32_t frames);
-    void release() { if (gate_ != 0) gate_ = 0, released_ = true; }   // a held note let go (BOUCLE)
+    // LOOPER: its settings changed while it goes round (heard at once, the filter and pitch glide a little).
+    void retune(float from, float to, float ratio, float filter, float robot, bool reverse, float soft, float seam);
+    void set_level(float velocity) { velocity_ = velocity; }   // the LOOPER's VOLUME, turned while it plays
+    void release() { if (gate_ != 0) gate_ = 0, released_ = true; }   // a held note let go: RELACHE (not a one-shot)
+    void choke() { gate_ = 0, released_ = true, fall_ = 1.0f / (0.01f * 48000.0f); }   // gone in 10 ms (played again)
     bool active() const { return active_; }
+    bool going() const { return active_ && !released_; }   // sounding and not let go
     uint32_t age() const { return age_; }
 
 private:
@@ -47,27 +51,28 @@ private:
     const volatile uint32_t *length_ = nullptr;
     float position_ = 0.0f, end_ = 0.0f, ratio_ = 1.0f, velocity_ = 1.0f;
     float lp_g_ = 0.0f, lp1_ = 0.0f, lp2_ = 0.0f;
+    float filter_ = 2.0f, soft_set_ = -1.0f;   // as set last (retune works them out again only when they change)
     bool active_ = false, reverse_ = false;
     uint32_t age_ = 0;
     float start_ = 0.0f;                       // reversed: where it ends
-    float robot_ = 0.0f, ring_phase_ = 0.0f, ring_step_ = 0.0f, held_ = 0.0f;
+    float robot_ = 0.0f, ring_phase_ = 0.0f, ring_step_ = 0.0f, held_ = 0.0f, robot_hz_ = 1.0f;
     int hold_ = 1, held_for_ = 0;
     float robotize(float s);
     // Grains: four, a quarter of a grain apart, so they blend softly.
     static constexpr int kGrains = 4;
     float grain_ = 0.0f, cloud_ = 0.0f, cursor_ = 0.0f, speed_ = 1.0f, grain_frames_ = 4800.0f;
     float grain_at_[kGrains] = {}, grain_from_[kGrains] = {}, grain_rate_[kGrains] = {};
-    float scatter_ = 1.0f;
+    float scatter_ = 1.0f, grain_dir_ = 1.0f;
     float fade_in_ = 1.0f, fade_step_ = 1.0f;   // the attack
     float soft_g_ = 0.0f, soft_ = 0.0f;         // DOUCEUR's low-pass
-    // BOUCLE
-    float loop_from_ = -1.0f, sweep_dir_ = 1.0f, out_fade_ = 1.0f, sweep_lo_ = 0.0f, sweep_hi_ = 0.0f;
+    float out_fade_ = 1.0f;
     int32_t gate_ = 0;
-    bool sweeping_ = false, released_ = false;
+    bool released_ = false;
     bool looping_ = false;                     // LOOPER
     float seam_ = 480.0f;
+    float fall_ = 1.0f / 1440.0f;              // the fade's step once let go (RELACHE)
     void render_loop(float *out, uint32_t frames);
-    void begin_sweep();
+    void finish(float *buf, uint32_t n, float *out);
     uint32_t seed_ = 12345u;
     float random();                            // -1 to 1
     float read(float at) const;

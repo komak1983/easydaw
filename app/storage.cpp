@@ -164,6 +164,21 @@ bool live_new(char *out, uint32_t max, char *shown, uint32_t shown_max) {
     return false;
 }
 
+bool live_names_load(void *data, uint32_t bytes) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    live_file("NOMS.BIN", path, sizeof path);
+    return enaga::files::read_all(path, data, bytes) == int32_t(bytes);
+}
+
+bool live_names_save(const void *data, uint32_t bytes) {
+    char folder[ENAGA_FILE_PATH_MAX + 1], path[ENAGA_FILE_PATH_MAX + 1];
+    enaga::files::make_folder(enaga::files::data_folder());
+    live_folder(folder, sizeof folder);
+    enaga::files::make_folder(folder);
+    live_file("NOMS.BIN", path, sizeof path);
+    return enaga::files::save(path, data, bytes) >= 0;
+}
+
 void save_last_slot(int slot) {
     char path[ENAGA_FILE_PATH_MAX + 1];
     slot_path(0, kLastSlotFile, path, sizeof path);

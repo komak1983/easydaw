@@ -1690,13 +1690,19 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n) {
     if (ca == 0.0f && da == 0.0f && e == 0 && ra == 0.0f) return;
     if (ca > 0.0f) {
         const float amount = ca, squeeze = 12.0f * amount, makeup = 1.0f + 2.5f * amount;
+        // Past half way it gets dirty: it lets go faster (pumps: 70 ms down to 12 ms) and drives a tube-like curve.
+        const float grit = amount > 0.5f ? 2.0f * amount - 1.0f : 0.0f, fall = 0.0003f + 0.0015f * grit;
         float env = st.env;
         for (uint32_t i = 0; i < n; i++) {
             const float x = mono[i], a = x < 0.0f ? -x : x;
-            env += (a > env ? 0.02f : 0.0003f) * (a - env);          // quick up (1 ms), slow down (70 ms)
+            env += (a > env ? 0.02f : fall) * (a - env);             // quick up (1 ms), slower down
             mono[i] = x * makeup * enaga::dsp::reciprocal(1.0f + squeeze * env);
         }
         st.env = env;
+        if (grit > 0.0f) {
+            const float drive = 1.0f + 3.0f * grit, back = 1.0f / (1.0f + 1.4f * grit);
+            for (uint32_t i = 0; i < n; i++) mono[i] = enaga::dsp::soft_clip(mono[i] * drive) * back;
+        }
     }
     if (da > 0.0f) {
         const float amount = da, drive = 1.0f + 14.0f * amount * amount + 2.0f * amount;

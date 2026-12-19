@@ -5,9 +5,9 @@
 Une groovebox pensée pour les enfants (et le jeu sans prise de tête) sur **Sonicware SmplTrek** avec le firmware [Enaga](https://github.com/seawaffle/enaga) (v1.0.0 ou plus récente). Pas d'arborescence profonde : des pads, des pas, **PLAY**.
 
 - **Essayer sans la machine** : version navigateur disponible dans le dépôt (carte interactive : [docs/plan-touches.html](docs/plan-touches.html)).
-- **7 pistes** : batterie (6 kits), basse (6 sons), piano (6 sons), nappe (8 sons), plus 3 pistes micro (**SPLIT**, **KEY**, **LOOPER**).
-- **Séquenceur** : 1 à 4 mesures, longueurs de pas de 1 a 64 par mesure étirables, automations pas à pas, 64 morceaux sur carte SD (4 banques de 16), annuler / refaire (12 coups).
-- **Master & effets** : filtre, triture, bégaiement, dub, gammes, export et resampling audio du master
+- **7 pistes** : batterie (6 kits), trois instrument au choix avec presets réglables (basses, pianos, nappes), plus 3 pistes micro (**SPLIT**, **KEY**, **LOOPER**).
+- **Séquenceur** : 1 à 4 mesures, longueurs de pas de 1 a 64 par mesure étirables, automations pas à pas, 64 morceaux sur carte SD (4 banques de 16), annuler / refaire (12 coups). Expoptables en temps réel en .wav (FUNC + REC puis play pour demarrer, puis stop)
+- **Master & effets** : filtre, triture, bégaiement, dub, gammes.
 - les Images de l'interface montrée ne sont pas encores a jour (j'attend de noveaux tokens :)
   
 | Batterie | GLOBAL (F7) | Piste (F8) | Groupes A-D |
@@ -28,16 +28,16 @@ Une groovebox pensée pour les enfants (et le jeu sans prise de tête) sur **Son
 ---
 
 ## Les 7 pistes
-
+les pistes 2 3 et 4 contiennent n'imorte lequel des trois instruments du logiciel
 | Piste | Couleur | Rôle | Particularités |
 |---|---|---|---|
-| **TRK 1 — BATTERIE** | Rouge | 8 sons / kits | `BATTERIE`, `TECHNO`, `BIP`, `CUISINE`, `PERCUS`, `NATURE` ; micro possible par pad |
-| **TRK 2 — BASSE** | Bleu | Synthé basse | 6 sons (`BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `CONTREBAS`, `TUBA`), glide possible |
-| **TRK 3 — PIANO** | Blanc | Percussif / accords | 6 sons (`PIANO`, `RHODES`, `CLAVINET`, `CLOCHES`, `MARIMBA`, `KALIMBA`) |
-| **TRK 4 — NAPPE** | Vert | Sons tenus / accords | 8 sons (`NAPPE`, `CORDES`, `ORGUE`, `CHOEUR`, `FLUTE`, `CLARINET`, `HAUTBOIS`, `SAXO`) |
-| **TRK 5 — SPLIT** | Violet | Voix découpée | Micro (max 6 s), 8 coupes automatiques aux attaques |
-| **TRK 6 — KEY** | Cyan | Voix au clavier | 8 notes, granulaire (`GRAIN`, `NUAGE`) |
-| **TRK 7 — LOOPER** | Jaune | 8 boucles micro | `REC` + pad pour capturer ; états couleur : rouge (REC), jaune (joue), blanc (prêt), éteint (vide) |
+| **TRK 1 — BATTERIE** | Rouge | 8 sons / kits | micro possible par pad (PAD + REC)|
+| **TRK 2 — BASSES** | Bleu | Synthé basse | 6 sons (`BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `CONTREBAS`, `TUBA`), glide possible |
+| **TRK 3 — PIANOS** | Blanc | Percussif / accords | 6 sons (`PIANO`, `RHODES`, `CLAVINET`, `CLOCHES`, `MARIMBA`, `KALIMBA`) |
+| **TRK 4 — NAPPES** | Vert | Sons tenus / accords | 8 sons (`NAPPE`, `CORDES`, `ORGUE`, `CHOEUR`, `FLUTE`, `CLARINET`, `HAUTBOIS`, `SAXO`) |
+| **TRK 5 — VOICE SPLIT** | Violet | Voix découpée | Micro (REC + PAD)(max 6 s), 8 coupes automatiques aux attaques |
+| **TRK 6 — VOICE KEY** | Cyan | Voix au clavier | Micro (REC + PAD)(max 6 s)8 notes, granulaire (`GRAIN`, `NUAGE`) |
+| **TRK 7 — VOICE LOOPER** | Jaune | 8 boucles micro | Micro (REC + PAD) ; états couleur : rouge (REC), jaune (joue), blanc (prêt), éteint (vide) |
 
 En haut de l'écran, à côté du tempo, une icône rappelle la piste active (et les vues `HOME` / `F7` reprennent les icônes et numéros `TRK`).
 
@@ -57,8 +57,8 @@ En haut de l'écran, à côté du tempo, une icône rappelle la piste active (et
 
 | Touche / geste | Action |
 |---|---|
-| **8 pads du bas** | Jouent les sons/notes et sélectionnent l'élément courant (maintenu sur piano/nappe : prolonge la note) |
-| **▲ / ▼** | Choisissent le son ou la note sans jouer |
+| **8 pads du bas** | Jouent les sons/notes de la track séléctionnée (sur la gamme choisie, pas de fausses notes) |
+| **▲ / ▼** | Choisissent le son ou la note de la track sans jouer |
 | **STEP 1–16** | Posent ou retirent le son/la note sur le pas |
 | **STEP tenu + A–D** | Règle ce pas seul (`FORCE`, `DUREE`, `ROULE`, `DUREE ROUL` ; ou `DEBUT`/`FIN` sur voix). `CLR` efface ses réglages |
 | **◀ / ▶** | Longueur de ligne (1 à 16 pas par mesure, bouclant hors mesure, pour polyrythmie) |

@@ -1689,15 +1689,7 @@ public:
                     if (groove_.loop_length(r) > 1) { groove_.hit(kVoice3, r, 110); break; }
             }
             break;
-        case ENAGA_KEY_CLR:
-            if (last_clear_ && now_ + 1 - last_clear_ < kDoubleMs) {
-                delete_sound(sound_cursor_);
-                last_clear_ = 0;
-            } else {
-                last_clear_ = now_ + 1;
-                show_text("CLR: EFFACER ?");
-            }
-            break;
+        case ENAGA_KEY_CLR: list_clr(); break;   // held: deleted (watch_list_clr)
         default: break;
         }
     }
@@ -1733,7 +1725,7 @@ public:
             canvas.text(126 - 6 * text_length(state), y, state, mine ? 15 : 6);
         }
         if (now_ < show_until_) canvas.text(2, 113, shown_, 15);
-        else canvas.text(2, 113, "OK: ECOUTE  CLR X2", 7);
+        else canvas.text(2, 113, "OK: ECOUTE  CLR TENU", 7);
     }
 
     // ---- undo and redo ----
@@ -1791,8 +1783,7 @@ public:
             } else if (key == ENAGA_KEY_OK) {             // hear it (again: stop)
                 if (preview_on_) stop_preview(); else start_preview();
             } else if (key == ENAGA_KEY_CLR) {
-                if (last_clear_ && now_ + 1 - last_clear_ < kDoubleMs) { delete_live(); last_clear_ = 0; }
-                else { last_clear_ = now_ + 1; show_text("CLR: EFFACER ?"); }
+                list_clr();
             }
             return;
         }
@@ -1806,15 +1797,7 @@ public:
             if (func_) ask_copy(song_cursor_);  // FUNC + OK: this song copied there
             else choose_slot(song_cursor_);
             break;
-        case ENAGA_KEY_CLR:
-            if (last_clear_ && now_ + 1 - last_clear_ < kDoubleMs) {
-                delete_slot(song_cursor_);
-                last_clear_ = 0;
-            } else {
-                last_clear_ = now_ + 1;
-                show_text("CLR: EFFACER ?");
-            }
-            break;
+        case ENAGA_KEY_CLR: list_clr(); break;
         default: break;
         }
     }
@@ -2376,9 +2359,13 @@ public:
             else { leave_sampling(); mode_ = kOverview; }
             return;
         }
-        if (key == ENAGA_KEY_CLR && !func_ && (clr_down_ || (down && (mode_ == kPlaying || mode_ == kTrack || mode_ == kSettings || (mode_ == kOverview && bank_shown()))))) {
+        if (key == ENAGA_KEY_CLR && !func_ && (clr_down_ || (down && (mode_ == kPlaying || mode_ == kTrack || mode_ == kSettings || mode_ == kOverview)))) {
             clr_key(down);                     // once, twice, held (the base screen, the pencil)
             return;
+        }
+        if (!down && key == ENAGA_KEY_CLR && list_clr_at_) {   // let go too soon: nothing deleted
+            list_clr_at_ = 0;
+            show_until_ = 0;
         }
         if (!down) {
             if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) let_go_step(key);
@@ -2601,6 +2588,7 @@ public:
         }
         keep_recording_touches();
         watch_clr();
+        watch_list_clr();
         if (preview_.active && int32_t(ms - preview_.until) >= 0) end_preview();
         // The processor's guard: near full, fewer notes at once, so the audio never starves the rest (which
         // would stop the app); back to all once there is room again.
@@ -3284,10 +3272,10 @@ private:
         static const char *const kOverH[] = {"GLOBAL (F7): MORCEAU", "TRK: MUET, TENU: SEUL", "(PADS JOUENT TOUJOURS)", "A-D: REGLER, APPUYE:",
             "  GROUPES DU MORCEAU", "SOUS ECRAN: BLOC (4", "  MESURES, 4 EN TOUT)", "OK: BLOC ACTIF/COUPE", "VALUE APPUYE: COPIE",
             "  PUIS COLLE UN BLOC", nullptr};
-        static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+OK: COPIER ICI", "CLR X2: EFFACER",
+        static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+OK: COPIER ICI", "CLR TENU: EFFACER",
             "REC: EXPORT WAV", "  (STOP POUR FINIR)", "SOUS ECRAN: LES", "  ENREGISTREMENTS", "  (OK ECOUTE, TRK5-7", "  CHARGE, A: DEPUIS)", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",
-            "CLR X2: EFFACER", "CRAYON: RETOUR", nullptr};
+            "CLR TENU: EFFACER", "CRAYON: RETOUR", nullptr};
         // What is on screen decides the help (the track, the group opened, a STEP held).
         const char *const *lines = kMelodicH;
         if (help_func_) lines = kBaseF;
@@ -3410,7 +3398,7 @@ private:
         } else {
             canvas.text(4, 100, "OK: OUVRIR", 9);
             canvas.text(4, 109, "FUNC+OK: COPIER ICI", 9);
-            canvas.text(4, 118, "CLR X2: EFFACER", 9);
+            canvas.text(4, 118, "CLR TENU: EFFACER", 9);
             const char bt[21] = {'B', 'A', 'N', 'Q', 'U', 'E', ' ', char('1' + bank), ' ', '(', 'F', 'L', 'E', 'C', 'H', 'E', 'S', ')', 0, 0, 0};
             canvas.text(4, 36, bt, 9);
         }
@@ -3516,7 +3504,7 @@ private:
             if (step_held_ >= 0) { clear_step_moves(); return; }
             clr_bank_ = bank_shown() ? shown_bank() : -1;    // a group shown: CLR is about its 4
             const bool effects = (mode_ == kTrack && track_page_ == 0) || mode_ == kSettings;
-            if (!effects && track_ != kVoice3 && pad_held_row() >= 0) {
+            if (!effects && pad_held_row() >= 0) {   // (the LOOPER too: its notes; CLR first then a pad: its loop)
                 groove_.clear_row(track_, pad_held_row());
                 show_text("CE SON EFFACE");
                 return;
@@ -3527,7 +3515,7 @@ private:
             clr_second_ = clr_taps_ == 1;
             clr_held_ = track_ == kVoice3 && mode_ != kSettings;   // the LOOPER: a pad now empties its loop
             clr_used_ = false;
-            show_text(clr_bank_ >= 0 ? "1X AUTOS TENU:DEBUT" : clr_second_ ? "2X: LES AUTOS" : effects ? "1X BLOC 2X 8 TENU:0" : "1:LIGNE 2:AUTO T:TOUT");
+            show_text(clr_bank_ >= 0 ? "1X AUTOS TENU:DEBUT" : clr_second_ ? "2X: LES AUTOS" : effects ? "1X BLOC 2X 8 TENU:0" : mode_ == kOverview ? "1:4 AUTO 2:AUTO T:TOUT" : "1:LIGNE 2:AUTO T:TOUT");
             show_until_ = now_ + kClrLongMs;
             return;
         }
@@ -3537,6 +3525,19 @@ private:
         if (clr_second_) { clr_taps_ = 0; clr_twice(); return; }
         clr_taps_ = 1;
         clr_tap_at_ = now_;
+    }
+    // The lists (songs, sounds, recordings): CLR held deletes the one chosen, as held clears all elsewhere.
+    void list_clr() {
+        list_clr_at_ = now_ + 1;
+        show_text("TIENS CLR: EFFACER");
+        show_until_ = now_ + kClrLongMs;
+    }
+    void watch_list_clr() {
+        if (!list_clr_at_ || now_ + 1 - list_clr_at_ < kClrLongMs) return;
+        list_clr_at_ = 0;
+        if (mode_ == kSounds) delete_sound(sound_cursor_);
+        else if (mode_ == kSongs && songs_page_ == 1) delete_live();
+        else if (mode_ == kSongs) delete_slot(song_cursor_);
     }
     void watch_clr() {
         if (clr_down_ && !clr_long_ && !clr_used_ && now_ - clr_since_ >= kClrLongMs) {
@@ -3563,8 +3564,15 @@ private:
             if (reset) groove_.set_master(p, 0);
         }
     }
+    // GLOBAL, no group shown: once, the 4 knobs' automations; twice, all the song's; held, all back as at the start.
+    void clr_song(bool all, bool reset) {
+        for (int k = 0; k < 4; k++) target_clear(kSongDirect[k], reset);
+        if (all) for (int b = 0; b < 4; b++) for (int k = 0; k < 4; k++) target_clear(kSongGroups[b][k], reset);
+        show_text(reset ? "MORCEAU COMME AU DEBUT" : all ? "MORCEAU: AUTOS OTEES" : "4 BOUTONS: AUTOS OTEES");
+    }
     void clr_once() {
         if (clr_bank_ >= 0) { clear_bank(false); return; }
+        if (mode_ == kOverview) { clr_song(false, false); return; }
         if (mode_ == kSettings) {
             clear_masters(false, false);
             show_text("BLOC: AUTOS EFFACEES");
@@ -3602,6 +3610,7 @@ private:
     }
     void clr_twice() {
         if (clr_bank_ >= 0) { clear_bank(false); return; }
+        if (mode_ == kOverview) { clr_song(true, false); return; }
         if (mode_ == kSettings) {
             clear_masters(true, false);
             show_text("8 AUTOS EFFACEES");
@@ -3626,6 +3635,7 @@ private:
     }
     void clr_all() {
         if (clr_bank_ >= 0) { clear_bank(true); return; }
+        if (mode_ == kOverview) { clr_song(true, true); return; }
         if (mode_ == kSettings) {
             clear_masters(true, true);
             show_text("EFFETS COMME AU DEBUT");
@@ -4308,7 +4318,7 @@ private:
     uint32_t now_ = 0;
     int spin_[5] = {}, spun_way_[5] = {}, spun_back_[5] = {}, fast_ = 1, tempo_fast_ = 1;            // the knobs: how fast they turn just now
     uint32_t spun_at_[5] = {};
-    uint32_t last_clear_ = 0;                   // when CLR was last pressed, for a double press
+    uint32_t list_clr_at_ = 0;                  // in a list, CLR held since (0: not)
     uint32_t seen_fired_[kTrackCount][kRows] = {};
     uint32_t flash_until_[kTrackCount][kRows] = {};
     char shown_[22] = {};

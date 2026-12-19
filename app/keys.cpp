@@ -35,51 +35,55 @@ void PadVoice::note_off() {
     if (stage_ != kIdle) stage_ = kRelease;
 }
 
-// Written for the unit's processor: the state in locals, no branches inside the sample loop. The two sines turn by
-// rotation (a few multiplies a sample) from where their phases are at the block's start, and the twelfth and the
-// octave come from them (double and triple angles), so no sine is worked out per sample.
+// A block at a time through Enaga's oscillators and filter: two sines a little apart, the octave above and a soft
+// twelfth (the strings are the saws), a low-pass, then the envelope.
 void PadVoice::render_add(float *out, uint32_t frames) {
     if (stage_ == kIdle) return;
     const float g = tan_pi(clamp(cutoff_, 20.0f, 18000.0f) / kRate), k = 2.0f - 2.0f * 0.2f;
-    const float a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1, a3 = g * a2;
+    enaga_svf_coefficients coef;
+    coef.a1 = 1.0f / (1.0f + g * (g + k)), coef.a2 = g * coef.a1, coef.a3 = g * coef.a2, coef.k = k;
     // VAGUE: both saws' pitch swing (up to a third of a semitone, 3 to 6 Hz), and the level a little with it.
     lfo_ = wrap(lfo_ + float(frames) * (3.0f + 3.0f * wobble_) * wobble_rate_ / kRate);
     const float swing = wobble_ * sin_turns(lfo_), bend = 1.0f + 0.02f * swing;
-    const float da = dt_ * 1.004f * bend, db = dt_ * 0.996f * bend;   // about 7 cents apart
+    const float da = clamp(dt_ * 1.004f * bend, 0.0f, 0.16f), db = clamp(dt_ * 0.996f * bend, 0.0f, 0.16f);   // about 7 cents apart
     const float level = 0.16f * velocity_ * (1.0f + 0.25f * swing);
-    const float ra = cos_turns(da), ia = sin_turns(da), rb = cos_turns(db), ib = sin_turns(db);
-    float ca = cos_turns(phase_a_), sa = sin_turns(phase_a_), cb = cos_turns(phase_b_), sb = sin_turns(phase_b_);
-    float c1 = ic1_, c2 = ic2_, amp = amp_;
+    enaga_svf filter = {ic1_, ic2_};
+    float amp = amp_;
     uint32_t done = 0;
     while (done < frames && stage_ != kIdle) {
         uint32_t n = frames - done;
+        if (n > ENAGA_BLOCK_FRAMES) n = ENAGA_BLOCK_FRAMES;
         bool closing = false;
         if (gate_ > 0) {                       // its time held ends in this block: up to there, then let go
             if (uint32_t(gate_) <= n) n = uint32_t(gate_), closing = true;
             gate_ -= int32_t(n);
         }
+        float x[ENAGA_BLOCK_FRAMES] = {};
+        const float pa = wrap(phase_a_ + float(done) * da), pb = wrap(phase_b_ + float(done) * db);
+        enaga_oscillator o;
+        enaga_oscillator_reset(&o, pa);
+        enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SINE, da, reciprocal(da > 1e-6f ? da : 1e-6f), 1.4f, 0.5f);
+        enaga_oscillator_reset(&o, pb);
+        enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SINE, db, reciprocal(db > 1e-6f ? db : 1e-6f), 1.4f, 0.5f);
+        enaga_oscillator_reset(&o, wrap(2.0f * pb));
+        enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SINE, 2.0f * db, reciprocal(2.0f * db > 1e-6f ? 2.0f * db : 1e-6f), 0.84f, 0.5f);
+        enaga_oscillator_reset(&o, wrap(3.0f * pa));
+        enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SINE, 3.0f * da, reciprocal(3.0f * da > 1e-6f ? 3.0f * da : 1e-6f), 0.35f, 0.5f);
+        enaga_svf_process(&filter, &coef, ENAGA_SVF_LOW, x, x, int(n));
         // The envelope, the same all through this part: rising (to 1), held, or falling.
         const float mul = stage_ == kRelease ? release_keep_ : 1.0f, add = stage_ == kAttack ? attack_step_ : 0.0f;
-        float *const o = out + done;
+        float *const o_out = out + done;
         for (uint32_t i = 0; i < n; i++) {
             amp = amp * mul + add;
             amp = amp < 1.0f ? amp : 1.0f;
-            // Airy: two sines a little apart, the octave above and a soft twelfth (the strings are the saws).
-            const float x = 1.4f * (sa + sb + 1.2f * sb * cb + 0.25f * sa * (3.0f - 4.0f * sa * sa));
-            const float na = ca * ra - sa * ia, nb = cb * rb - sb * ib;
-            sa = sa * ra + ca * ia, sb = sb * rb + cb * ib;
-            ca = na, cb = nb;
-            const float v3 = x - c2, v1 = a1 * c1 + a2 * v3, v2 = c2 + a2 * c1 + a3 * v3;
-            c1 = 2.0f * v1 - c1;
-            c2 = 2.0f * v2 - c2;
-            o[i] += v2 * amp * level;
+            o_out[i] += x[i] * amp * level;
         }
         done += n;
         if (stage_ == kAttack && amp >= 1.0f) stage_ = kHold;
         if (closing && stage_ != kRelease) stage_ = kRelease;
         if (stage_ == kRelease && amp < 1e-4f) amp = 0.0f, stage_ = kIdle;
     }
-    ic1_ = c1, ic2_ = c2, amp_ = amp;
+    ic1_ = filter.s1, ic2_ = filter.s2, amp_ = amp;
     phase_a_ = wrap(phase_a_ + float(done) * da);
     phase_b_ = wrap(phase_b_ + float(done) * db);
 }

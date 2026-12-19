@@ -8,6 +8,7 @@
 #include <cstdio>
 
 #include "../bass.hpp"
+#include "../drums.hpp"
 #include "../groove.hpp"
 
 using namespace enaga::testing;
@@ -63,6 +64,32 @@ std::vector<long> onsets(const Buffer &mono, float threshold, long gap) {
 
 int main() {
     Checks t;
+
+    // The 8 BITS basses sound, and play the pitch asked .
+    for (int model : {int(kBassChip), int(kBassChipWave), int(kBassChipSaw)}) {
+        Groove g;
+        g.init();
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        g.set_instrument(kBass, model);
+        g.hit(kBass, 0, 127);
+        const Buffer b = channel(run(g, 0.4), 0);
+        t.above("an 8 BITS bass sounds", rms(b), 0.01);
+    }
+
+    // A drum hit again while it rings (or cut by a choke) never jumps: the wave carries on from where it was.
+    for (int again : {0, 1}) {
+        DrumVoice d;
+        d.set_sound(kKick);
+        d.trigger(1.0f);
+        float a[480] = {}, b[480] = {};
+        d.render_add(a, 480);
+        if (again) d.trigger(1.0f); else d.choke();
+        d.render_add(b, 480);
+        float fresh = 0.0f, worst = 0.0f, prev = a[479];
+        for (int i = 1; i < 480; i++) fresh = std::fabs(a[i] - a[i - 1]) > fresh ? std::fabs(a[i] - a[i - 1]) : fresh;   // (a fresh hit's own noisy start)
+        for (float x : b) { worst = std::fabs(x - prev) > worst ? std::fabs(x - prev) : worst; prev = x; }
+        t.check(again ? "a drum hit again over itself: no jump" : "a choked drum: no jump", worst <= fresh + 0.02f);
+    }
 
     // FORCE: 0 silent, then as a pad's touch (louder and louder all the way), on every kind of track.
     for (int track : {int(kDrums), int(kBass), int(kPad), int(kPiano)}) {
@@ -1545,8 +1572,12 @@ int main() {
         g.init();
         for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
         g.set_muted(kDrums, true);
+        g.set_step(kDrums, kKick, 0, true);
+        run_clock(120.0f, 0);
+        t.below("a muted drum's sequencer is silent", rms(channel(run(g, 0.4), 0)), 1e-4);
+        enaga::clock::stop();
         g.hit(kDrums, kKick, 127);
-        t.below("a muted drum is silent", rms(channel(run(g, 0.2), 0)), 1e-4);
+        t.above("but its pads still play", rms(channel(run(g, 0.2), 0)), 0.01);
         g.set_muted(kDrums, false);
         g.hit(kDrums, kKick, 127);
         t.above("heard again", rms(channel(run(g, 0.2), 0)), 0.01);

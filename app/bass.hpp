@@ -24,7 +24,7 @@ public:
     void set_synth(float sub, float attack, float release, float shape, float drive, float resonance) {
         sub_ = sub, attack_ = attack, release_ = release, shape_ = shape, disto_ = drive, reson_ = resonance;
     }
-    void set_model(int model) { model_ = model >= 0 && model < 6 ? model : 0; }
+    void set_model(int model) { model_ = model >= 0 && model < 9 ? model : 0; }
     void render_add(float *out, uint32_t frames);
     bool active() const { return stage_ != kIdle; }
     bool gate() const { return stage_ == kAttack || stage_ == kHold; }

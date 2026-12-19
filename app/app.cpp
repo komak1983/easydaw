@@ -69,7 +69,7 @@ const char *const kTrackNames[kTrackCount] = {"BATTERIE", "BASSE", "SPLIT", "NAP
 // Each track's instruments (OK goes from one to the next), as groove.hpp orders them; the voices have none.
 const char *const kKitNames[kKitCount] = {"BATTERIE", "TECHNO", "BIP", "CUISINE", "PERCUS", "NATURE"};
 static_assert(kKitCount == kDrumKits, "a recipe per kit");
-const char *const kBassNames[kBassModelCount] = {"BASSE", "ACIDE", "DOUCE", "PINCEE", "CONTREBAS", "TUBA"};
+const char *const kBassNames[kBassModelCount] = {"BASSE", "ACIDE", "DOUCE", "PINCEE", "CONTREBAS", "TUBA", "8B CARRE", "8B ONDE", "8B ESCALIER"};
 const char *const kPadNames[kPadModelCount] = {"NAPPE", "CORDES", "ORGUE", "CHOEUR", "FLUTE", "CLARINET", "HAUTBOIS", "SAXO"};
 const char *const kPianoNames[kPianoModelCount] = {"PIANO", "RHODES", "CLAVINET", "CLOCHES", "MARIMBA", "KALIMBA"};
 // Each track's own effects (FUNC + C / D: kFx1, kFx2).
@@ -1182,17 +1182,20 @@ public:
     // TRK 2-4: one list of every instrument of the three engines, basses first, then pianos, then pads.
     static constexpr int kEngines[3] = {kBass, kPiano, kPad};
     static constexpr int kAllInstruments = int(kBassModelCount) + int(kPianoModelCount) + int(kPadModelCount);
+    static constexpr int kChips = 3, kBassMain = int(kBassModelCount) - kChips;   // the 8 BITS basses come last
     static void instru_entry(int i, int *kind, int *instrument) {
+        if (i >= kAllInstruments - kChips) { *kind = kBass, *instrument = kBassMain + i - (kAllInstruments - kChips); return; }
         for (int e = 0; e < 3; e++) {
-            const int n = kInstrumentCount[kEngines[e]];
+            const int n = kInstrumentCount[kEngines[e]] - (kEngines[e] == kBass ? kChips : 0);
             if (i < n) { *kind = kEngines[e]; *instrument = i; return; }
             i -= n;
         }
         *kind = kBass, *instrument = 0;
     }
     static int instru_of(int kind, int instrument) {
+        if (kind == kBass && instrument >= kBassMain) return kAllInstruments - kChips + instrument - kBassMain;
         int i = 0;
-        for (int e = 0; e < 3 && kEngines[e] != kind; e++) i += kInstrumentCount[kEngines[e]];
+        for (int e = 0; e < 3 && kEngines[e] != kind; e++) i += kInstrumentCount[kEngines[e]] - (kEngines[e] == kBass ? kChips : 0);
         return i + instrument;
     }
     static const char *instru_name(int i) {
@@ -2373,13 +2376,11 @@ public:
         case ENAGA_KEY_PUSH_VALUE:             // VALUE pushed: copy the bar shown; on another bar: paste it there
             if (mode_ == kPlaying) copy_or_paste();
             break;
-        case ENAGA_KEY_F5:                     // PLAY (a TRK held: that track plays again; a pad held: that note; else every paused one)
+        case ENAGA_KEY_F5:                     // PLAY (a pad held: that note plays again; else every paused one)
             leave_sampling();
             if (live_armed_ && export_state_ == 0) { if (mode_ == kSongs) { stop_preview(); mode_ = kPlaying; } begin_live(); }
             {
-                const int held = held_track();
-                if (held >= 0) { groove_.set_paused(held, false); trk_used_[held_index()] = true; show_text("PISTE JOUE"); }
-                else if (pad_held_row() >= 0 && mode_ == kPlaying) { groove_.set_row_paused(track_, pad_held_row(), false); show_text("NOTE JOUE"); }
+                if (pad_held_row() >= 0 && mode_ == kPlaying) { groove_.set_row_paused(track_, pad_held_row(), false); show_text("NOTE JOUE"); }
                 else groove_.resume_all();
             }
             if (!enaga::clock::running()) {
@@ -2387,13 +2388,7 @@ public:
                 enaga::clock::start();
             }
             break;
-        case ENAGA_KEY_F6:                     // STOP (and the end of a WAV export); a TRK held while playing: that track pauses
-            if (enaga::clock::running() && held_track() >= 0) {
-                groove_.set_paused(held_track(), true);
-                trk_used_[held_index()] = true;
-                show_text("PISTE EN PAUSE");
-                break;
-            }
+        case ENAGA_KEY_F6:                     // STOP (and the end of a WAV export); a pad held while playing: that note pauses
             if (enaga::clock::running() && mode_ == kPlaying && pad_held_row() >= 0) {   // a note held: that note pauses
                 groove_.set_row_paused(track_, pad_held_row(), true);
                 show_text("NOTE EN PAUSE");
@@ -3170,7 +3165,7 @@ private:
         static const char *const kTrackVoiceH[] = {"CRAYON (F8): LE SON", "TOUS: LA LISTE DES 8", "PAD: SON + REGLAGES", "A-D: DEBUT FIN VOLUME",
             "  HAUTEUR ATTAQUE...", "SPLIT: < > UNE COUPE", "REC: ENREGISTRER", "CRAYON TENU: SONS", "CRAYON OU TRK: RETOUR", nullptr};
         static const char *const kSettingsH[] = {"REGLAGES DU MORCEAU", "TRK: CETTE PISTE", "FX: RETOUR", nullptr};
-        static const char *const kOverH[] = {"GLOBAL (F7): MORCEAU", "TRK: MUET, TENU: SOLO", "VALUE: VOLUME GENERAL", "A-D: REGLER, APPUYE:",
+        static const char *const kOverH[] = {"GLOBAL (F7): MORCEAU", "TRK: MUET, TENU: SOLO", "(PADS JOUENT TOUJOURS)", "A-D: REGLER, APPUYE:",
             "  GROUPES DU MORCEAU", "SOUS ECRAN: BLOC (4", "  MESURES, 4 EN TOUT)", "OK: BLOC ACTIF/COUPE", "VALUE APPUYE: COPIE",
             "  PUIS COLLE UN BLOC", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+OK: COPIER ICI", "CLR X2: EFFACER",
@@ -4112,7 +4107,14 @@ private:
             const bool past = id_bar(first) * kSteps >= length || (first < kMaxSteps && first + step >= length);
             if (step >= per_bar || (past && length < groove_.steps_per_bar(track_, chosen))) { enaga::step_led(step + 1, 0, 0); continue; }
             const bool on = !past && groove_.step(track_, selected_[track_], first + step);
-            enaga::step_led(step + 1, step == head ? 10 : 0, on ? 8 : 1);
+            // A note's LED shows its force: dim for a soft note, bright for a strong one.
+            int green = 1;
+            if (on) {
+                const int mv = groove_.movement(track_, chosen, kVelocity, first + step);
+                const int f = mv != kNoMovement ? mv : groove_.param(track_, chosen, kVelocity);
+                green = 2 + (6 * (f < 0 ? 0 : f > kAmountMax ? kAmountMax : f)) / kAmountMax;   // 2 (soft) to 8 (strong)
+            }
+            enaga::step_led(step + 1, step == head ? 10 : 0, green);
         }
         play_led(playing);
         enaga::button_led(ENAGA_KEY_F6, playing ? 2 : 6, 0);

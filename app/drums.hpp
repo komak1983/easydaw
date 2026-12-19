@@ -37,9 +37,9 @@ public:
     // to 1 saturated (never louder).
     void trigger(float velocity, float ratio = 1.0f, float length = 1.0f, float filter = 1.0f, float envelope = 0.0f,
                  float timbre = 0.0f, float color = 0.0f, float variation = 0.0f, float drive = 0.0f);
-    void choke() { amp_ = 0.0f; noise_amp_ = 0.0f; playing_sample_ = false; }   // the open hat, when the closed one plays
+    void choke() { offset_ = last_; amp_ = 0.0f; noise_amp_ = 0.0f; playing_sample_ = false; }   // the open hat, when the closed one plays
     void render_add(float *out, uint32_t frames);
-    bool active() const { return playing_sample_ || amp_ > 1e-4f || noise_amp_ > 1e-4f; }
+    bool active() const { return playing_sample_ || amp_ > 1e-4f || noise_amp_ > 1e-4f || offset_ > 1e-4f || offset_ < -1e-4f; }
 
 private:
     float noise();
@@ -54,6 +54,7 @@ private:
     float timbre_ = 0.0f, color_ = 0.0f, drive_ = 0.0f, dark_ = 0.0f;   // the sound's own settings; the dark noise's low-pass state
     float phase_ = 0.0f, phase2_ = 0.0f;   // oscillators, in turns
     float pitch_ = 0.0f;                   // the pitch sweep above the base frequency, in Hz
+    float last_ = 0.0f, offset_ = 0.0f;    // the last output, and what a cut or a new hit leaves of it (fades in ~3 ms: no click)
     float amp_ = 0.0f, noise_amp_ = 0.0f;  // the tone's and the noise's envelopes
     uint32_t age_ = 0;                     // frames since the hit
     float hp_x_ = 0.0f, hp_y_ = 0.0f;      // a one-pole high-pass for the noise

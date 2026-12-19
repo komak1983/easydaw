@@ -17,13 +17,16 @@ constexpr float kRate = float(ENAGA_SAMPLE_RATE);
 struct Model {
     float saw, sine, sub, resonance, sweep, sustain, decay;
 };
-constexpr Model kModels[6] = {
+constexpr Model kModels[9] = {
     {0.55f, 0.0f, 0.65f, 0.45f, 1.0f, 0.75f, 0.12f},    // BASSE
     {0.9f, 0.0f, 0.15f, 0.85f, 2.2f, 0.7f, 0.12f},      // ACIDE
     {0.0f, 0.85f, 0.45f, 0.1f, 0.2f, 0.9f, 0.3f},       // DOUCE
     {0.3f, 0.8f, 0.2f, 0.2f, 0.8f, 0.0f, 0.45f},        // CONTRE
     {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f},         // CONTREBAS: the string (its own way, below)
     {0.6f, 0.3f, 0.25f, 0.15f, 0.0f, 0.9f, 0.4f},       // TUBA: its filter follows its level (below)
+    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.8f, 0.25f},        // 8 BITS: CARRE, ONDE, ESCALIER (the old consoles' own way, below)
+    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.1f},
+    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.9f, 0.2f},
 };
 
 float min_f(float a, float b) { return a < b ? a : b; }
@@ -142,6 +145,19 @@ void BassVoice::render_add(float *out, uint32_t frames) {
             if (stage_ == kHold) amp_ = 1.0f;
             touch_ += (1.0f - touch_) * 0.004f;        // a soft start (the finger's flesh), about 5 ms
             const float sample = y * gate * touch_ * 1.5f * velocity_ + offset_;
+            offset_ *= 0.993f;
+            last_ = sample;
+            out[i] += sample;
+            continue;
+        }
+        if (model_ >= 6) {                             // 8 BITS: no filter, no smoothing: 16 levels, as a handheld's chip
+            float wave;
+            if (model_ == 6) wave = phase_ < 0.125f + 0.375f * square ? 0.8f : -0.8f;                  // CARRE: FORME 12 % to 50 %
+            else if (model_ == 7) wave = 0.9f * (phase_ < 0.5f ? 4.0f * phase_ - 1.0f : 3.0f - 4.0f * phase_);   // ONDE: a triangle
+            else wave = 0.8f * (2.0f * phase_ - 1.0f);                                                  // ESCALIER: a saw
+            wave = float(int(wave * 7.5f + 8.0f)) * (1.0f / 7.5f) - 1.0f - (1.0f / 15.0f);               // 4 bits
+            phase_ = wrap(phase_ + dt_);
+            const float sample = wave * amp_ * velocity_ * 0.5f + offset_;
             offset_ *= 0.993f;
             last_ = sample;
             out[i] += sample;

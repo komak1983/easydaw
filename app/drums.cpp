@@ -110,6 +110,7 @@ float DrumVoice::noise() {
 
 void DrumVoice::trigger(float velocity, float ratio, float length, float filter, float envelope, float timbre, float color,
                         float variation, float drive) {
+    offset_ += last_;                      // (what still rings is carried on, fading, so the wave never jumps)
     playing_kit_ = kit_;
     const Recipe &r = kRecipes[kit_][sound_];
     velocity_ = velocity;
@@ -175,6 +176,9 @@ void DrumVoice::render_sample(float *out, uint32_t frames) {
             lp2_ += lp_g_ * (lp1_ - lp2_);
             s = lp2_;
         }
+        last_ = s;
+        s += offset_;
+        offset_ *= 0.993f;
         out[i] += s;
     }
 }
@@ -209,7 +213,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
     const bool second = r.level2 > 0.0f, driven = playing_kit_ == 1, low = lp_g_ > 0.0f;
     const float hz2 = r.ratio2 * inv_rate, level2 = r.level2, lp_g = lp_g_;
     float amp = amp_, noise_amp = noise_amp_, pitch = pitch_, phase = phase_, phase2 = phase2_;
-    float dark = dark_;
+    float dark = dark_, last = last_, offset = offset_;
     float lp1 = lp1_, lp2 = lp2_, hp_y = hp_y_, hp_x = hp_x_, nlp1 = nlp1_, nlp2 = nlp2_, bp_low = bp_low_, bp_band = bp_band_;
     uint32_t age = age_;
     for (uint32_t i = 0; i < frames; i++) {
@@ -273,10 +277,13 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
             lp2 += lp_g * (lp1 - lp2);
             s = lp2;
         }
+        last = s;
+        s += offset;
+        offset *= 0.993f;
         out[i] += s;
         age++;
     }
-    dark_ = dark;
+    dark_ = dark, last_ = last, offset_ = offset < 1e-5f && offset > -1e-5f ? 0.0f : offset;
     amp_ = amp, noise_amp_ = noise_amp, pitch_ = pitch, phase_ = phase, phase2_ = phase2;
     lp1_ = lp1, lp2_ = lp2, hp_y_ = hp_y, hp_x_ = hp_x, nlp1_ = nlp1, nlp2_ = nlp2, bp_low_ = bp_low, bp_band_ = bp_band;
     age_ = age;

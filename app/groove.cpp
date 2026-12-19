@@ -1245,7 +1245,7 @@ bool Groove::skipped(int track, int row, uint32_t index) {
 }
 
 void Groove::start(int track, int row, float velocity, int step) {
-    if (silent(track)) return;
+    if (step >= 0 && silent(track)) return;   // MUET / SOLO: the sequencer only (the pads still play)
     velocity *= amount(track, row, kVelocity, step);
     played_step_[track][settings_row(track, row)] = int16_t(step);
     if (track == kDrums) {
@@ -1859,9 +1859,6 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             for (int v = 0; v < kVoicePolyphony; v++)
                 if (loop_row_[v] == r) voices_[voice_slot(kVoice3)][v].release();
         }
-    for (int v = 0; v < kVoiceTracks; v++)              // a voice muted: its loops end now
-        if (silent(kVoiceTrack[v]))
-            for (SliceVoice &p : voices_[v]) p.release();
     run_later(frames);                                 // (a roll or arpeggio under way finishes, even stopped)
 
     // The swing, if it changed.

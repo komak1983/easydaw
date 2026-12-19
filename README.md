@@ -7,15 +7,15 @@ Une groovebox très simple pour enfants, sur le **Sonicware SmplTrek** avec le f
 
 **Ce qu'elle sait faire**
 
-- **7 pistes** : une batterie (6 kits : BATTERIE, TECHNO, BIP, CUISINE, PERCUS, NATURE), une basse (6 sons), un piano (4 sons qui
-  partent tout de suite : Rhodes, cloches, marimba, kalimba), une nappe (8 sons tenus : nappe, cordes, orgue, chœur,
+- **7 pistes** : une batterie (6 kits : BATTERIE, TECHNO, BIP, CUISINE, PERCUS, NATURE), une basse (6 sons), un piano (6 sons qui
+  partent tout de suite : piano, Rhodes, clavinet, cloches, marimba, kalimba), une nappe (8 sons tenus : nappe, cordes, orgue, chœur,
   flûte, clarinette, hautbois, saxo), et
   **3 voix** à enregistrer soi-même au micro : SPLIT (coupée en 8 morceaux), KEY (jouée comme un clavier, en
   granulaire) et LOOPER (8 boucles : on tient un pad, on appuie sur REC, on parle ; les pas la relancent).
 - **Un séquenceur à pas** : 1 à 4 mesures, des longueurs différentes par son, des triolets.
 - **Tout s'enregistre pas à pas** : chaque bouton tourné pendant REC devient un mouvement qui rejoue.
 - **Des effets pour tout le morceau** (filtre, son écrasé, bégaiement, dub) et des gammes (pentatonique, blues, japonaise…).
-- **16 morceaux** gardés sur la carte SD, chacun avec ses propres sons enregistrés. Annuler / refaire.
+- **64 morceaux** (4 banques de 16) gardés sur la carte SD, chacun avec ses propres sons enregistrés. Annuler / refaire.
 - De **petites images** à l'écran pour s'y retrouver sans savoir lire.
 
 | La batterie qui joue | GLOBAL (F7) | Les réglages d'une piste (F8) | Un groupe A-D ouvert |
@@ -48,7 +48,7 @@ jusqu'au tour suivant) : on peut jouer les coupures en live. Hors REC, toucher l
 enregistrés de la piste. Le solo, lui, ne s'enregistre pas et n'est pas gardé : il sert à écouter une piste seule. Partout,
 l'en-tête dit MUET ou SOLO pour la piste choisie, **un pointillé sous son nom** dit qu'une autre piste est éteinte
 ou en solo, et le pad TRK d'une piste éteinte est presque noir. Le muet est gardé avec le morceau. Ailleurs, un pad
-TRK ne fait que choisir la piste (tenu : ses réglages).
+TRK choisit la piste (tenu : les boutons A-D passent en mode PISTE).
 
 **Tenir une touche et tourner un bouton : le réglage ne vaut que pour elle.** C'est la même règle partout :
 - **un pad de batterie tenu** + A B C D sur l'écran de base : le VOLUME, le PAN, le GRAVE et l'AIGU **de ce son
@@ -57,17 +57,13 @@ TRK ne fait que choisir la piste (tenu : ses réglages).
 - **un pad TRK tenu** : les boutons A-D passent en mode **PISTE** (les groupes de la piste), sans ouvrir le crayon, et y restent au lâcher ;
   (le crayon, c'est F8 seulement)
 - **un pas tenu** (STEP) + un bouton : le réglage de ce pas seul.
-Sur basse, piano, nappe et voix, une note tenue ne se règle pas encore seule (le moteur a un seul jeu de réglages
-par piste) : le pas tenu sert à ça.
+Sur basse, piano et nappe, le son de l'instrument se règle par la touche TRK (mode SYNTHESE, voir plus bas) ; le pas tenu règle un pas seul.
 
 **Piles faibles** : à 1 barre sur 4, l'écran clignote « PILES FAIBLES ! » et le morceau est sauvé aussitôt, pour avoir le temps de brancher ou de changer les piles. **Le processeur** : au plus 16 notes de nappe/piano à la fois sur les trois pistes libres ensemble, toujours (pas seulement quand il est déjà plein). **La charge du processeur** se lit en bas de l'aide (F3) : CPU (maintenant), MAX (le plus haut depuis l'allumage), CLIC (les blocs de son qui ont manqué de temps, chacun s'entend comme un clic ; 0 : aucun). Au-dessus de 75 %, l'app joue moins de notes à la fois pour ne jamais s'arrêter. Toutes les 2 secondes, la même ligne montre à tour de rôle ce que coûte chaque piste (T1 à T7), les envois (FX : écho, reverbs, FLOU) et le master (M), en % du processeur : on voit tout de suite qui le mange.
 
 **La touche du menu ouvert est allumée** (F3, maison, F7, F8 ; FUNC aussi quand on le tient).
 
-**F8 (le crayon)** ouvre **les réglages de la piste**, en deux pages (les boutons sous
-l'écran) : **EFFETS** (les 8 effets) et **SON** (les 4 réglages de son, boutons **A B C D**, appuyer : comme au
-début ; en bas, ses instruments : **les flèches en choisissent un**, et on l'entend tout de suite ; les 8 pads du bas
-jouent toujours les notes, et les **STEP posent les notes** comme sur l'écran de base). Pour SPLIT et KEY : **OK** enregistre, et le son est dessiné (SPLIT : où il est coupé ;
+**F8 (le crayon)** ouvre **l'instrument de la piste** (les effets et le son sont dans les groupes A-D, plus bas). Sur la batterie et les instruments, ▲ ▼ ◀ ▶ choisissent le son (on l'entend tout de suite) ; les 8 pads du bas jouent toujours les notes, et les **STEP posent les notes** comme sur l'écran de base. Pour SPLIT et KEY : **OK** enregistre, et le son est dessiné (SPLIT : où il est coupé ;
 KEY : un trait montre DEBUT). Pour LOOPER : les 8 sons, pleines ou vides. Sur SON, **CLR** marche comme sur l'écran de base. Pour effacer un son enregistré : crayon tenu (F8), ou CLR + pad sur
 LOOPER. **FORCE** (A des 4 du bas, sur EFFETS), c'est la force de chaque note, comme taper plus ou moins fort (les pads
 sont sensibles : une caresse joue très doucement) ; **VOLUME** (A sur l'écran de base), c'est le bouton de toute la
@@ -120,7 +116,7 @@ Toutes les touches d'un coup d'œil : en vert ce qui marche déjà, en orange ce
 | **REC** | allume l'enregistrement (à l'arrêt, il attend PLAY) : ce qu'on joue sur les pads s'inscrit sur les pas, avec **la force de frappe** (elle devient le réglage FORCE de ce pas, sur toutes les pistes) et la **durée** des notes tenues (basse, nappe, piano), et les boutons tournés s'enregistrent (voir plus bas) |
 | **F3** (le petit menu) | l'**AIDE** de l'écran affiché ; **FUNC tapé seul** montre ce que FUNC change |
 | **F4** (la maison) | les **MORCEAUX** (voir plus bas) |
-| **F7** (FX) | **GLOBAL** : les 7 pistes l'une sous l'autre, aucune piste choisie (aucun pad TRK n'est plus vif), et les boutons A-D règlent **le morceau entier** (voir plus bas). **C'est l'écran qui s'ouvre quand on allume ou qu'on charge un morceau** : sur GLOBAL, un pad **TRK** coupe ou remet la piste (**tenu : solo**) et on y reste ; on en sort avec **OK** ou **F7** |
+| **F7** (FX) | **GLOBAL** : les 7 pistes l'une sous l'autre, aucune piste choisie (aucun pad TRK n'est plus vif), et les boutons A-D règlent **le morceau entier** (voir plus bas). **Il ne s'ouvre jamais tout seul** (au démarrage ou en ouvrant un morceau, on arrive sur la piste 1, la batterie, pour ne pas couper une piste par erreur) : sur GLOBAL, un pad **TRK** coupe ou remet la piste (**tenu : solo**) et on y reste ; on en sort avec **OK** ou **F7** |
 | Sur GLOBAL, les 2 touches sous l'écran | choisissent un des **4 blocs** (la bande en bas de l'écran : plein = actif, creux = coupé, clair = celui qui joue, cadre = celui qu'on touche). **On édite toujours le bloc choisi** : à l'arrêt c'est celui des STEP ; en lecture il se joue à la mesure suivante. Un bloc neuf est **vide**. **OK** active / coupe le bloc, **VALUE appuyé** le copie puis le colle sur un autre. Comme pour les mesures une par une : seuls les blocs actifs se jouent, **à la suite, chacun sur sa vraie longueur** (un bloc d'une mesure ne dure qu'une mesure), puis on recommence au premier. Un seul actif : il tourne en boucle. Les réglages (sons, effets...) sont les mêmes partout : seules les notes et les mouvements changent d'un bloc à l'autre |
 | Sur GLOBAL, ou **F7 tenu** + pad **TRK** | **on / off** de la piste ; pad TRK **tenu** : **solo** (F7 tenu montre la vue GLOBAL, avec les pistes éteintes barrées) |
 | **F8** (crayon) | l'**INSTRUMENT** de la piste (voir plus bas) |
@@ -153,12 +149,21 @@ chaque piste, les groupes sont rangés **par thème, toujours au même endroit**
 | **C NOTE** | HAUTEUR DUREE FORCE **PENTE** (des roulements : 0 = tous les coups égaux, négatif = chaque coup plus doux que le précédent, positif = plus fort ; **un pad de batterie tenu** : la pente de ce son seul, sinon tout le kit) | HAUTEUR DUREE FORCE GLISSE | HAUTEUR DUREE ARPEGE SENS | HAUTEUR DUREE FORCE COMPRESSE | HAUTEUR DUREE FORCE COMPRESSE | HAUTEUR DUREE FORCE COMPRESSE |
 | **D SALE** | DISTO ECRASE CRUNCH ABIME | DISTO ECRASE GRAS CLAQUE | DISTO ECRASE COMPRESSE FORCE | DISTO ECRASE ROBOT VOIX | DISTO ECRASE NUAGE HAUTEUR | DISTO ECRASE ROBOT **ENVELOPPE** (le creux à chaque répétition de la boucle : 64 comme avant ; plus haut, chaque répétition gonfle puis retombe, un trémolo qui devient un robot avec BEGAIE) |
 
-**TPS ECHO** (groupe B de chaque piste) règle le temps de l'écho, façon dub : c'est le même que sur GLOBAL, partagé par tout le morceau ; la quantité d'écho de la piste reste sur le bouton **A** direct. FUNC + A-D n'existe plus à l'écran de base. **Tenir une note** : à la batterie, A-D poussés montrent seulement ce qui est à ce son (ce qui concerne tout le kit n'y est pas) ; sur un instrument (TRK 2-4), A-D poussés ouvrent les groupes du **son de l'instrument**, qui change selon le moteur (**A COULEUR**, subtil ; **B ESPACE**, le temps : attaque, relâche, mouvement ; **C NOTE**, comme sur la piste ; **D SALE**, ce qui change beaucoup le son) :
+**TPS ECHO** (groupe B de chaque piste) règle le temps de l'écho, façon dub : c'est le même que sur GLOBAL, partagé par tout le morceau ; la quantité d'écho de la piste reste sur le bouton **A** direct. FUNC + A-D n'existe plus à l'écran de base.
+
+**Les menus des boutons, par niveau.** Les boutons A-D ont un **mode**, affiché dans le titre de l'écran, qui reste jusqu'à une autre touche :
+- **PISTE** : toucher ou **tenir un pad TRK** (le crayon ne s'ouvre pas). Ce sont les groupes de la piste (tableau plus haut).
+- **SYNTHESE** (basse, piano, nappe) : **retoucher la même piste** passe en SYNTHESE, et on alterne. Ce sont les groupes du **son de l'instrument**, qui change selon le moteur (**A COULEUR**, subtil ; **B ESPACE**, le temps : attaque, relâche, mouvement ; **C NOTE**, comme sur la piste ; **D SALE**, ce qui change beaucoup le son) :
   - **basse** : A TON BRILLANCE SUB DETUNE ; B ATTAQUE RELACHE GLISSE BALAYE ; D CLAQUE FORME DISTO RESONANCE ;
   - **piano** : A BRILLANT DURETE DETUNE TON ; B RELACHE ATTAQUE DECLIN VITESSE ; D SENS INHARMONIE BRUIT OCTAVE ;
   - **nappe, cordes, orgue, chœur, vents** : A BRILLANT DETUNE SOUFFLE RESONANCE ; B ATTAQUE RELACHE VITESSE VIBRATO ; D SENS HARMONIQUES PARTIELS OCTAVE.
+  Le **crayon (F8, INSTRU)** d'un instrument ouvre aussi ces groupes dès qu'on touche un bouton, sans note. À l'arrêt, la note choisie rejoue un instant à chaque réglage ; à 0, chaque nouveau réglage laisse le son comme avant.
+- **Une note de batterie tenue** (pad du bas) : A-D poussés montrent seulement ce qui est à ce son (ce qui concerne tout le kit n'y est pas) : **A** FILTRE TIMBRE (le sinus vers le carré) ENVELOPPE BRUIT (bruit plus sombre ou plus clair), **B** ECHO REVERB VARIATION (chaque coup un peu différent), **C** comme la piste, **D** DISTO.
+- **Un pas tenu** (STEP) : « CETTE NOTE », les réglages de ce pas seul.
 
-  À la batterie, un son tenu a aussi les siens : **A** FILTRE TIMBRE (le sinus vers le carré) ENVELOPPE BRUIT (bruit plus sombre ou plus clair), **B** ECHO REVERB VARIATION (chaque coup un peu différent), **D** DISTO. **Tous ces réglages s'enregistrent pas à pas** (comme VOLUME et PAN : STEP tenu + bouton, ou REC en lecture ; CLR efface leurs automations), et un petit repère **auto** s'affiche à côté d'un réglage qui a des pas enregistrés. Sur une basse, un piano ou une nappe, **deux menus pour les boutons**, comme deux pages du menu de la piste : toucher la **piste** (TRK, ou la tenir) affiche **PISTE** (les groupes A-D de la piste) ; **retoucher la même piste** affiche **SYNTHESE** (les groupes du son de l'instrument), et on alterne en retouchant. Le titre en haut dit lequel on voit. Le menu reste affiché au relâchement ; A-D poussés changent de groupe, une autre touche le ferme. **Toucher ou jouer une note n'ouvre aucun menu** : les pads jouent en direct, la séquence n'est jamais coupée. Même chose sur le **crayon (F8, INSTRU)** : toucher un bouton ouvre ces groupes, sans note. À l'arrêt, la note choisie rejoue un instant à chaque réglage. Aucun n'est plus fort qu'avant à 0 : chaque réglage à 0 laisse le son comme il était. **Tenir une piste** puis appuyer sur A-D n'ouvre plus le crayon au relâchement, et dans le crayon, rappuyer sur la piste revient d'où l'on vient. Chaque effet est suivi du réglage qui le règle (VITESSE pour VAGUE ou TREMOLO, SENS pour ARPEGE) : à l'écran, les 4 sont rangés comme les boutons (A en haut à gauche, B en haut à droite, C en bas à gauche, D en bas à droite) et **deux réglages qui vont ensemble sont entourés d'un même cadre**. Un réglage gris attend son effet (il ne fait rien tant que l'effet est à 0).
+**Jouer ou toucher une note n'ouvre aucun menu** sur les instruments : les pads jouent toujours en direct et la séquence n'est jamais coupée. **Tous les réglages de son (synthés et batterie) s'enregistrent pas à pas**, comme VOLUME et PAN (STEP tenu + bouton, ou REC en lecture ; CLR efface leurs automations), et un petit repère **auto** s'affiche à côté d'un réglage qui a des pas enregistrés. Seuls **F7** et **F8** ouvrent leurs écrans (rien d'autre n'ouvre le crayon).
+
+Chaque effet est suivi du réglage qui le règle (VITESSE pour VAGUE ou TREMOLO, SENS pour ARPEGE) : à l'écran, les 4 sont rangés comme les boutons (A en haut à gauche, B en haut à droite, C en bas à gauche, D en bas à droite) et **deux réglages qui vont ensemble sont entourés d'un même cadre**. Un réglage gris attend son effet (il ne fait rien tant que l'effet est à 0).
 
 **ARPEGE** joue les notes l'une après l'autre, toujours à la même vitesse (une demi-case) ; plus on le monte, plus il va loin : 1-8 l'accord une fois, puis avec son octave, puis sur deux octaves, puis il monte et redescend, et tout en haut il le fait deux fois.
 
@@ -285,7 +290,7 @@ Tout (pas, réglages, mouvements, longueurs, swing, tempo) est gardé sur la car
 l'app et toutes les 5 secondes si ça a changé ; on le retrouve en rallumant. Les sons enregistrés aussi. Une
 musique gardée par une version plus ancienne d'EasyDAW est relue.
 
-### Les 16 morceaux
+### Les 64 morceaux
 
 | Touche | Ce qu'elle fait |
 |---|---|
@@ -305,7 +310,7 @@ versions d'avant : rien n'est perdu. En rallumant, on retrouve le dernier morcea
 ### F7 (FX)
 
 **F7 tapé** ouvre GLOBAL, où sont tous les réglages du morceau (voir « Les boutons A B C D
-et leurs groupes ») ; un TRK y ouvre les effets de cette piste, F7 encore revient à la piste. **F7 tenu + pad TRK** : on / off de la piste (TRK tenu : solo). Le son
+et leurs groupes ») ; un pad TRK y coupe ou remet la piste (tenu : solo), F7 encore revient à la piste. **F7 tenu + pad TRK** : on / off de la piste (TRK tenu : solo). Le son
 ne sature jamais : un limiteur garde la sortie juste sous le maximum.
 
 ### Les sons du morceau (F8 tenu, le crayon)
@@ -348,15 +353,12 @@ pas fait pour l'instant.
 ### 1. Télécharger le zip
 
 1. Aller sur la page du dépôt : <https://github.com/komak1983/easydaw> (être connecté à son compte GitHub).
-2. Cliquer sur l'onglet **Actions**, en haut de la page.
-3. Dans la liste, cliquer sur la ligne du haut qui a une **coche verte** ✅ (la compilation la plus récente qui a
-   réussi).
-4. Descendre en bas de la page, jusqu'à **Artifacts**, et cliquer sur **carte-sd**. Le Mac télécharge
-   `carte-sd.zip`.
+2. À droite de la page, cliquer sur **Releases**, puis sur **Dernière version** : le fichier
+   **`easydaw-carte-sd.zip`** est dans la liste **Assets**. Cliquer dessus : le Mac le télécharge. GitHub le remet à jour
+   tout seul à chaque modification du code (le lien du même nom est donc toujours la version la plus récente).
 
-(La page d'accueil du dépôt ne montre que le README tant que le code n'est pas fusionné sur la branche principale :
-c'est normal. Une fois fusionné, le même zip est aussi dans **Releases**, à droite de la page du dépôt, sous
-« Dernière version » : `easydaw-carte-sd.zip`.)
+(Autre chemin, pour une version qui n'est pas encore fusionnée : onglet **Actions**, la ligne du haut avec une coche
+verte ✅, puis tout en bas **Artifacts** > **carte-sd**.)
 
 ### 2. Le copier sur la carte SD
 

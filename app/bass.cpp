@@ -175,16 +175,23 @@ void BassVoice::render_synth(float *out, uint32_t frames) {
     const float sub_hz = 0.5f * dt_now * kRate, sub_level = m.sub * sub_gain * clamp((sub_hz - 20.0f) * 0.1f, 0.0f, 1.0f);
     if (sub_level > 0.0f) enaga_oscillator_add(&sub_osc_, x, count, ENAGA_WAVE_SINE, 0.5f * dt, 2.0f * inv_dt, sub_level, 0.5f);
     else enaga_oscillator_advance(&sub_osc_, count, 0.5f * dt);
-    // The low-pass, its cutoff following the filter envelope (set once a block: 1.3 ms).
-    float cutoff = cutoff_base_ + (300.0f + 3.0f * cutoff_base_) * sweep * velocity_ * env_start * env_start;
-    cutoff *= clamp(__builtin_sqrtf(dt_now * kRate * (1.0f / 98.0f)), 0.5f, 2.0f);   // following the note a little
-    if (tuba)                                          // louder: brassier; the blat brighter still
-        cutoff = dt_now * kRate * (1.5f + 6.0f * amp_ * velocity_ + 8.0f * blat_ * velocity_) * (0.5f + cutoff_base_ * (1.0f / 400.0f));
-    const float g = tan_pi(min_f(cutoff, 18000.0f) / kRate);
-    enaga_svf_coefficients c;
-    c.a1 = 1.0f / (1.0f + g * (g + k)), c.a2 = g * c.a1, c.a3 = g * c.a2, c.k = k;
+    // The low-pass, its cutoff following the filter envelope: new coefficients every 8 frames (a sixth of a
+    // millisecond), so a resonant sweep never steps (a coarser stair clicks at the note's start).
+    const float follow = clamp(__builtin_sqrtf(dt_now * kRate * (1.0f / 98.0f)), 0.5f, 2.0f);   // following the note a little
+    const float keep8 = filter_keep * filter_keep * filter_keep * filter_keep, keep_8 = keep8 * keep8;
     enaga_svf s = {ic1_, ic2_};
-    enaga_svf_process(&s, &c, ENAGA_SVF_LOW, x, x, count);
+    float env = env_start;
+    for (uint32_t at = 0; at < n; at += 8) {
+        const uint32_t m = n - at < 8 ? n - at : 8;
+        float cutoff = (cutoff_base_ + (300.0f + 3.0f * cutoff_base_) * sweep * velocity_ * env * env) * follow;
+        if (tuba)                                      // louder: brassier; the blat brighter still
+            cutoff = dt_now * kRate * (1.5f + 6.0f * amp[at] * velocity_ + 8.0f * blat_ * velocity_) * (0.5f + cutoff_base_ * (1.0f / 400.0f));
+        const float g = tan_pi(min_f(cutoff, 18000.0f) / kRate);
+        enaga_svf_coefficients c;
+        c.a1 = 1.0f / (1.0f + g * (g + k)), c.a2 = g * c.a1, c.a3 = g * c.a2, c.k = k;
+        enaga_svf_process(&s, &c, ENAGA_SVF_LOW, x + at, x + at, int(m));
+        env *= keep_8;
+    }
     ic1_ = s.s1, ic2_ = s.s2;
     if (drive_all > 0.0f) {
         enaga_soft_clip_buffer(x, count, drive);

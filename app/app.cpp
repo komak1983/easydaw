@@ -3160,9 +3160,16 @@ private:
     // FX held + a TRK pad: tapped, its track off or on again; held, SOLO (again: no more). Nowhere else.
     void mute_track(int i, bool held) {
         const int t = kTrackOrder[i];
-        if (held) {
-            groove_.set_solo(groove_.solo() == t ? -1 : t);
-            show_text(groove_.solo() == t ? "SOLO" : "PLUS DE SOLO");
+        if (held) {                            // held: this one heard, all the others muted (each unmuted again by a tap)
+            groove_.set_solo(-1);
+            const int step = groove_.master_playhead();
+            const bool rec = recording_ && enaga::clock::running() && step >= 0;
+            for (int o = 0; o < kTrackCount; o++) {
+                const bool off = o != t;
+                if (rec) groove_.record_mute(o, step, off);
+                else { groove_.set_muted(o, off); groove_.clear_mute_movements(o); }
+            }
+            show_text("LES AUTRES MUETS");
             return;
         }
         // ON / OFF: recorded on the song's steps while REC plays (from this step on, until the next time or the
@@ -3257,7 +3264,7 @@ private:
         static const char *const kTrackVoiceH[] = {"CRAYON (F8): LE SON", "TOUS: LA LISTE DES 8", "PAD: SON + REGLAGES", "A-D: DEBUT FIN VOLUME",
             "  HAUTEUR ATTAQUE...", "SPLIT: < > UNE COUPE", "REC: ENREGISTRER", "CRAYON TENU: SONS", "CRAYON OU TRK: RETOUR", nullptr};
         static const char *const kSettingsH[] = {"REGLAGES DU MORCEAU", "TRK: CETTE PISTE", "FX: RETOUR", nullptr};
-        static const char *const kOverH[] = {"GLOBAL (F7): MORCEAU", "TRK: MUET, TENU: SOLO", "(PADS JOUENT TOUJOURS)", "A-D: REGLER, APPUYE:",
+        static const char *const kOverH[] = {"GLOBAL (F7): MORCEAU", "TRK: MUET, TENU: SEUL", "(PADS JOUENT TOUJOURS)", "A-D: REGLER, APPUYE:",
             "  GROUPES DU MORCEAU", "SOUS ECRAN: BLOC (4", "  MESURES, 4 EN TOUT)", "OK: BLOC ACTIF/COUPE", "VALUE APPUYE: COPIE",
             "  PUIS COLLE UN BLOC", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+OK: COPIER ICI", "CLR X2: EFFACER",
@@ -4155,7 +4162,8 @@ private:
             bool lit = false;
             for (int r = 0; r < kRows; r++) lit = lit || now_ < flash_until_[t][r];
             const bool global = mode_ == kOverview || mode_ == kSettings || fx_held_;   // GLOBAL: no track chosen
-            const unsigned div = groove_.silent(t) ? 40 : t == track_ && !global ? 1 : lit ? 2 : 6;
+            if (groove_.silent(t)) { enaga::pad_led(kTrackPad[i], 4, 1, 0); continue; }   // muted: one fixed colour (orange) for all
+            const unsigned div = t == track_ && !global ? 1 : lit ? 2 : 6;
             enaga::pad_led(kTrackPad[i], kTrackColour[groove_.kind(t)][0] / div, kTrackColour[groove_.kind(t)][1] / div, kTrackColour[groove_.kind(t)][2] / div);
         }
         // The lower row: the chosen track's colour; the chosen sound brighter, a sound playing full.

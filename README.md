@@ -46,7 +46,7 @@ En haut de l'écran, à côté du tempo, une icône rappelle la piste active (et
 - **Portée d'un réglage** : un bouton seul agit sur la piste ou le contexte actif. **Tenir une touche** (`pad`, `TRK` ou `STEP`) + tourner un bouton limite l'action à cet élément.
 - **Automations** : actives en `REC` pendant la lecture (repère `auto` sur les paramètres animés). Sans `REC`, tourner un bouton efface ses mouvements (`AUTO EFFACEE`).
 - **Effacement (`CLR`)** : 1 appui efface la ligne active ; 2 appuis rapides effacent les automations de la piste ; appui long réinitialise la piste (`1:LIGNE 2:AUTO T:TOUT`). `FUNC + CLR` annule, `FUNC + OK` refait.
-- **Mute / Solo** : dans `GLOBAL` (`F7`), toucher `TRK` mute/unmute, tenir `TRK` met en solo. Cela coupe le séquenceur de la piste : les pads jouent toujours. Un pointillé sous le nom indique qu'une autre piste est coupée ou en solo.
+- **Mute / Solo** : dans `GLOBAL` (`F7`), toucher `TRK` mute/unmute, tenir `TRK` mute toutes les autres (on les remet une par une). Cela coupe le séquenceur de la piste : les pads jouent toujours. Une piste muette est orange. Un pointillé sous le nom indique qu'une autre piste est coupée ou en solo.
 - **Couper une seule note** : pad tenu + `STOP` la met en pause ; pad tenu + `PLAY` la relance ; `PLAY` seul relance tout.
 
 ---

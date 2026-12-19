@@ -1042,7 +1042,11 @@ public:
     uint32_t profile_blocks() const { return prof_blocks_; }
     int profile_peak_step() const { return prof_peak_step_; }
     void clear_peaks() { prof_peak_reset_ = prof_peak_reset_ + 1; }
-    int master_movement(int p, int step) const { return master_movement_[p][step]; }
+    // ARPEGE's mode from its setting (0-127): 0 off, then kArpModes (HAUT, BAS, HAUT-BAS, BAS-HAUT, HASARD, then
+    // the same over 2 octaves, HAUT over 3).
+    static constexpr int kArpModes = 10;
+    static int arp_mode(int v) { return v <= 0 ? 0 : 1 + (v - 1) * kArpModes / kAmountMax; }
+    int master_movement(int p, int step) const { return step >= 0 && step < kMaxSteps ? master_movement_[p][step] : kNoMovement; }
     void record_master_movement(int p, int step, int v) {
         if (step >= 0 && step < kMaxSteps) master_movement_[p][step] = clamp_master(p, v);
     }
@@ -1361,15 +1365,20 @@ private:
         int track;
     };
     Later rolls_[kTrackCount * kRows] = {};
-    struct Arp {                                      // an arpeggio going: its notes (rows), where it is
-        int32_t frames = -1, every = 0;               // until the next note (-1: none); between notes
+    struct Arp {                                      // an arpeggio going: the notes held (rows), where it is
+        int32_t frames = -1;                          // until the next note (-1: none)
+        int32_t left = 0;                             // until it ends (the step's DUREE); -1: while the pads are held
         int8_t rows[kRows] = {};
-        int count = 0, top = 0, at = 0, total = 0, step = 0;
-        bool bounce = false, down = false;
+        int count = 0, at = 0, mode = 0, step = 0;
+        uint32_t held = 0;                            // the pads held (bits: rows)
+        uint32_t seed = 0x1234567u;                   // HASARD
         float velocity = 0.0f;
     };
     Arp arp_seq_[kMelodicCount];                      // each free track's (a pad's, a piano's)
     int arp_shift_ = 0;                               // the arpeggio's note: its octaves up (semitones)
+    int32_t arp_gate_ = 0;                            // the arpeggio's note: its length (frames; 0: the step's)
+    int32_t arp_every(int track, int step) const;     // VIT ARP: frames between notes (0: all at once)
+    void arp_hold(int track, int row, bool down, float velocity);   // a pad pressed or let go, ARPEGE on
     void run_arp(int track, Arp &a);
     float crush_held_[kSoundCount] = {};             // CRUNCH: the sample held, and for how long yet
     int crush_count_[kSoundCount] = {};

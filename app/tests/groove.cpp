@@ -1184,32 +1184,42 @@ int main() {
         a.init();
         for (int tr = 0; tr < kTrackCount; tr++) a.clear_track(tr);
         for (int r : {0, 3}) a.set_step(kPiano, r, 0, true);
-        a.set_param(kPiano, 0, kFx2, 1);                     // ARPEGE, lowest: the chord once, half a step apart
+        a.set_param(kPiano, 0, kFx2, 1);                     // ARPEGE HAUT
+        a.set_param(kPiano, 0, kLength, 16);                 // held 8 steps (piano: half steps), 2 s at 60 BPM
+        a.set_strip(kPiano, Groove::kArpSpeed, 32);          // VIT ARP: about half a step apart
         run_clock(60.0f, 0);
         (void)channel(run(a, 0.08), 0);
         t.check("ARPEGE: the low note at once, the high one not yet", a.fired(kPiano, 0) == 1 && a.fired(kPiano, 3) == 0);
         (void)channel(run(a, 0.1), 0);
-        t.check("then the high one, half a step later", a.fired(kPiano, 3) == 1);
-        (void)channel(run(a, 0.3), 0);
-        if (!t.check("ARPEGE low: once only", a.fired(kPiano, 0) == 1 && a.fired(kPiano, 3) == 1))
+        t.check("then the high one", a.fired(kPiano, 3) == 1);
+        (void)channel(run(a, 0.5), 0);
+        if (!t.check("ARPEGE: round and round while held", a.fired(kPiano, 0) >= 2 && a.fired(kPiano, 3) >= 2))
             std::printf("  fired %d %d\n", int(a.fired(kPiano, 0)), int(a.fired(kPiano, 3)));
 
-        // A single note arpeggiated: it and the two above it in the scale; turned up, more notes (octaves, back down).
-        auto notes = [&](int amount) {
+        // VIT ARP 0: the chord all at once; a single note held repeats.
+        {
+            enaga::clock::stop();
+            Groove c;
+            c.init();
+            for (int tr = 0; tr < kTrackCount; tr++) c.clear_track(tr);
+            for (int r : {0, 3}) c.set_step(kPiano, r, 0, true);
+            c.set_param(kPiano, 0, kFx2, 1);
+            run_clock(60.0f, 0);
+            (void)channel(run(c, 0.05), 0);
+            t.check("VIT ARP 0: the chord at once", c.fired(kPiano, 0) == 1 && c.fired(kPiano, 3) == 1);
             enaga::clock::stop();
             Groove one;
             one.init();
             for (int tr = 0; tr < kTrackCount; tr++) one.clear_track(tr);
-            one.set_param(kPad, 0, kFx2, amount);
-            one.hit(kPad, 1, 100);
-            (void)channel(run(one, 3.0), 0);
-            const bool three = one.fired(kPad, 1) >= 1 && one.fired(kPad, 3) >= 1 && one.fired(kPad, 5) >= 1;
-            return three ? one.fired(kPad, 1) + one.fired(kPad, 3) + one.fired(kPad, 5) : 0;
-        };
-        const int low = notes(12), mid = notes(64), high = notes(127);
-        t.check("ARPEGE: one note plays three", low == 3);
-        if (!t.check("ARPEGE turned up: more notes", mid > low && high > mid))
-            std::printf("  notes: %d %d %d\n", low, mid, high);
+            one.set_step(kPad, 1, 0, true);
+            one.set_param(kPad, 0, kFx2, 70);                 // HAUT over 2 octaves
+            one.set_param(kPad, 0, kLength, 8);
+            one.set_strip(kPad, Groove::kArpSpeed, 40);
+            run_clock(60.0f, 0);
+            (void)channel(run(one, 1.5), 0);
+            if (!t.check("ARPEGE: a single note repeats", one.fired(kPad, 1) >= 3))
+                std::printf("  fired %d\n", int(one.fired(kPad, 1)));
+        }
 
         // FORCE 0: silent.
         Groove quiet;

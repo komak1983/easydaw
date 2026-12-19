@@ -108,11 +108,11 @@ constexpr uint8_t kTrackColour[kTrackCount][3] = {
 // Names to read aloud, in the 5 x 7 font (capitals, no accents).
 // Each kit's 8 sounds, by row.
 const char *const kDrumNames[kKitCount][kRows] = {
-    {"BOUM", "TCHAK", "CLAP", "TSS", "TCHHH", "DOUM", "TOM", "TOC"},
+    {"BOUM", "TCHAK", "DOIGTS", "TSS", "TCHHH", "DOUM", "TOM", "TOC"},
     {"BOUM", "TCHAK", "CLAP", "TSS", "TCHHH", "SUB", "TOM", "RIDE"},
     {"BOUM", "TCHAK", "PCHH", "TSS", "TCHHH", "DOUM", "TOM", "BIP"},
     {"BOUM 808", "CAISSE", "CLAP", "TSS", "TCHHH", "TOM", "CLOCHE", "RIM"},
-    {"DJEMBE", "SLAP", "SHAKER", "CLAVES", "TAMBOURI", "CONGA", "BONGO", "TRIANGLE"},
+    {"DJEMBE", "DJEM MAIN", "SHAKER", "CLAVES", "TAMBOURI", "CONGA", "BONGO", "TRIANGLE"},
     {"TONNERRE", "GOUTTE", "OISEAU", "CRAC", "VAGUE", "CRAPAUD", "GRILLON", "BOIS"}};
 // Each kit's sound's family, so a drum pad's list offers its own kind first: 0 GROSSE CAISSE, 1 CAISSE CLAIRE, 2 CLAP,
 // 3 CHARLEY, 4 CYMBALE, 5 TOM, 6 PERCUS, 7 BRUITAGE. A pad's own kind: its row's in BATTERIE.
@@ -473,9 +473,9 @@ public:
         if (kMasterMax[p] - kMasterMin[p] > 20) delta *= accel(kMasterMax[p] - kMasterMin[p]);   // wide ranges: faster when turned fast
         const int step = groove_.master_playhead();
         if (recording_ && enaga::clock::running() && step >= 0) {
-            const int v = master_now(p) + delta;
-            groove_.record_master_movement(p, step, v);
             const Touch &was = master_touch_[p];
+            const int v = (was.active ? was.value : master_now(p)) + delta;   // the hand first, not what plays
+            groove_.record_master_movement(p, step, v);
             master_touch_[p] = {true, -1, 0, groove_.master_movement(p, step), step, kSteps, was.active ? was.first_step : step, false};
         } else {
             groove_.set_master(p, groove_.master(p) + delta);
@@ -547,8 +547,10 @@ public:
             return;
         }
         if (recording_ && enaga::clock::running() && step >= 0) {
-            groove_.record_tone(t, k, step, groove_.tone_now(t, k) + delta);
-            show_value(kToneNames[k], groove_.tone_now(t, k), false);
+            Lane &l = lane_touch(kLaneTone, t, 0, k, groove_.tone_now(t, k), step);
+            groove_.record_tone(t, k, step, l.value + delta);
+            l.value = groove_.tone_movement(t, k, step);
+            show_value(kToneNames[k], l.value, false);
             return;
         }
         const bool moved = groove_.tone_moving(t, k);
@@ -674,10 +676,10 @@ public:
             return;
         }
         if (recording_ && enaga::clock::running() && step >= 0) {
-            int v = groove_.mix_now(t, which) + delta;
+            const Touch &was = mix_touch_[which];
+            int v = (was.active && was.track == t ? was.value : groove_.mix_now(t, which)) + delta;   // the hand first
             v = v < kMixMin[which] ? kMixMin[which] : v > kMixMax[which] ? kMixMax[which] : v;
             groove_.record_mix(t, which, step, v);
-            const Touch &was = mix_touch_[which];
             mix_touch_[which] = {true, t, 0, v, step, kSteps, was.active && was.track == t ? was.first_step : step, false};
             show_value(which == kMixVolume ? "VOLUME PISTE" : kMixNames[which], v, which != kMixVolume);
             return;
@@ -729,6 +731,7 @@ public:
         else if (t == kSongSwing) groove_.set_swing(groove_.swing() + delta);
         else groove_.set_echo_time(groove_.echo_time() + delta);
         if (t == kMasterScale || t == kMasterKey) { show_text(t == kMasterScale ? kScaleNames[song_value(t)] : kPitchNames[song_value(t)]); return; }
+        if (t == kMasterArp) { show_text(arp_long(song_value(t))); return; }
         show_value(kSongNames[t], song_value(t), song_signed(t));
     }
     void song_clear(int t, bool reset) {
@@ -786,9 +789,9 @@ public:
         // 0 HAUTEUR 2 DUREE 4 FORCE 7 kFx2 (pad/piano ARPEGE), 8-11 SON, 30 + k the engine's (34-41: mod_name 0-7).
         if (pencil_synth() || menu_synth()) {
             static const int8_t kSynth[3][4][4] = {
-                {{34, 36, 35, 8}, {50, 51, 10, 9}, {0, 2, 37, 38}, {39, 40, 41, -1}},   // bass: BRILLANT DETUNE SUB TON / VIBRATO OCTAVE CLAQUE GLISSE / HAUTEUR DUREE ATTAQUE RELACHE / FORME DISTO OSC RESONANCE
-                {{8, 35, 34, 36}, {50, 41, 38, 39}, {0, 2, 37, 9}, {7, 11, 49, 40}},    // piano: BRILLANT DETUNE DURETE TON / VIBRATO OCTAVE DECLIN INHARMONIE / HAUTEUR DUREE ATTAQUE RELACHE / ARPEGE SENS ARP VIT ARP BRUIT
-                {{34, 35, 39, 40}, {38, 41, 36, 37}, {0, 2, 8, 9}, {7, 11, 49, -1}}};    // pad: BRILLANT DETUNE HARMONIQUES PARTIELS / VIBRATO OCTAVE SOUFFLE RESONANCE / HAUTEUR DUREE ATTAQUE RELACHE / ARPEGE SENS ARP VIT ARP
+                {{34, 36, 35, -1}, {50, 51, 10, 9}, {0, 2, 37, 38}, {39, 40, 41, -1}},   // bass: BRILLANT DETUNE SUB (TON: removed, it was HAUTEUR again) / VIBRATO OCTAVE CLAQUE GLISSE / HAUTEUR DUREE ATTAQUE RELACHE / FORME DISTO OSC RESONANCE
+                {{8, 35, 34, 36}, {50, 41, 38, 39}, {0, 2, 37, 9}, {7, 49, 40, -1}},    // piano: BRILLANT DETUNE DURETE TON / VIBRATO OCTAVE DECLIN INHARMONIE / HAUTEUR DUREE ATTAQUE RELACHE / ARPEGE (its mode) VIT ARP BRUIT
+                {{34, 35, 39, 40}, {38, 41, 36, 37}, {0, 2, 8, 9}, {7, 49, -1, -1}}};    // pad: BRILLANT DETUNE HARMONIQUES PARTIELS / VIBRATO OCTAVE SOUFFLE RESONANCE / HAUTEUR DUREE ATTAQUE RELACHE / ARPEGE (its mode) VIT ARP
             const int e = groove_.kind(track_) == kBass ? 0 : groove_.kind(track_) == kPiano ? 1 : 2;
             return kSynth[e][bank][k];
         }
@@ -870,8 +873,10 @@ public:
             return;
         }
         if (recording_ && enaga::clock::running() && step >= 0) {
-            groove_.record_synth(track, row, k, step, groove_.synth_now(track, row, k) + delta);
-            show_value(name, groove_.synth_now(track, row, k), two);
+            Lane &l = lane_touch(kLaneSynth, track, row, k, groove_.synth_now(track, row, k), step);
+            groove_.record_synth(track, row, k, step, l.value + delta);
+            l.value = groove_.synth_movement(track, row, k, step);
+            show_value(name, l.value, two);
             return;
         }
         const bool moved = groove_.synth_moving(track, row, k);
@@ -890,8 +895,10 @@ public:
             return;
         }
         if (recording_ && enaga::clock::running() && step >= 0) {
-            groove_.record_strip(track_, k, step, groove_.strip_now(track_, k) + delta);
-            show_value(name, groove_.strip_now(track_, k), false);
+            Lane &l = lane_touch(kLaneStrip, track_, 0, k, groove_.strip_now(track_, k), step);
+            groove_.record_strip(track_, k, step, l.value + delta);
+            l.value = groove_.strip_movement(track_, k, step);
+            show_value(name, l.value, false);
             return;
         }
         const bool moved = groove_.strip_moving(track_, k);
@@ -927,7 +934,7 @@ public:
             return kStripNames[t - kStripT];
         }
         if (t >= kModT) return mod_name(groove_.kind(track_), t - kModT - 4);
-        if (t >= kSynthT) { static const char *const kSynthNames[4] = {"TIMBRE SON", "BRUIT SON", "VARIATION", "DISTO SON"}; return kSynthNames[t - kSynthT]; }
+        if (t >= kSynthT) { static const char *const kSynthNames[4] = {"TIMBRE SON", "DOSE BRUIT", "VARIATION", "DISTO SON"}; return kSynthNames[t - kSynthT]; }
         if (t == kEchoTime) return "TPS ECHO";
         if (t >= 20) return kStepNames[t - 20];
         return kMixNames[t - 16];
@@ -969,12 +976,13 @@ public:
         if (t < 8) {
             const int p = effect_param(t % 4, t >= 4);
             turn(p, p == kFilter ? delta * 4 : delta, effect_name(track_, t % 4, t >= 4), p == kPitch);
+            if (is_arp(t)) show_text(arp_long(target_value(t)));
         } else if (t < 12) {
             if (melodic_here()) { synth_turn(track_, t - 8, delta * accel(kSoundMax), sound_name(track_, t - 8)); return; }
             groove_.set_sound(track_, t - 8, groove_.sound(track_, t - 8) + delta * accel(kSoundMax));
             show_value(sound_name(track_, t - 8), groove_.sound(track_, t - 8), false);
         } else if (t < 16) {
-            if (has_tones()) tone_turn(t - 12, delta);
+            if (has_tones()) tone_turn(t - 12, delta * accel(127));
         } else if (t >= kStripT) {
             strip_turn(strip_k(t), delta * accel(kSoundMax), target_name(t));
         } else if (t >= kModT) {
@@ -1049,9 +1057,30 @@ public:
         else if (t >= 20) *lo = is_voice(track_) && t >= 22 ? -kFineMax : 0, *hi = kFineMax;
         else *lo = kMixMin[t - 16], *hi = kMixMax[t - 16];
     }
+    bool arp_track() const { return groove_.kind(track_) == kPad || groove_.kind(track_) == kPiano; }
+    // ARPEGE's modes: short (6 letters, the knob view) and whole (turned).
+    static const char *arp_short(int v) {
+        static const char *const k[Groove::kArpModes + 1] = {"NON", "HAUT", "BAS", "HT-BAS", "BAS-HT", "HASARD",
+                                                            "HAUT 2", "BAS 2", "HTBAS2", "HASRD2", "HAUT 3"};
+        return k[Groove::arp_mode(v)];
+    }
+    static const char *arp_long(int v) {
+        static const char *const k[Groove::kArpModes + 1] = {"ARPEGE: NON", "ARPEGE: HAUT", "ARPEGE: BAS", "ARPEGE: HAUT-BAS",
+            "ARPEGE: BAS-HAUT", "ARPEGE: HASARD", "ARP: HAUT 2 OCT", "ARP: BAS 2 OCT", "ARP: HAUT-BAS 2OCT",
+            "ARP: HASARD 2 OCT", "ARP: HAUT 3 OCT"};
+        return k[Groove::arp_mode(v)];
+    }
+    bool is_arp(int t) const { return song_owner() ? t == kMasterArp : t == 7 && arp_track(); }
     // What a setting shows: its value, or for the scale and the key their names.
     void target_text(char *out, int t) {
         const int v = target_value(t);
+        if (is_arp(t)) {
+            const char *n = arp_short(v);
+            int i = 0;
+            for (; n[i] && i < 15; i++) out[i] = n[i];
+            out[i] = 0;
+            return;
+        }
         if (song_owner() && (t == kMasterScale || t == kMasterKey)) {
             const char *n = t == kMasterScale ? kScaleNames[v] : kPitchNames[v];
             int i = 0;
@@ -1069,6 +1098,8 @@ public:
         auto both = [&](int x, int y) { return (a == x && b == y) || (a == y && b == x); };
         if (song_owner()) return both(kMasterDub, kSongEcho) || both(kMasterVerbSize, kMasterVerbTone);
         if (track_ == kDrums && both(8, 9)) return true;   // the drums' reverb: TAILLE and TON
+        if (arp_track() && both(7, kStripT + Groove::kArpSpeed)) return true;   // ARPEGE and its VIT ARP
+        if (arp_track() && (a == 7 || b == 7)) return false;   // (no longer with SENS: MODE has the ways)
         auto pair = [&](int fx, int son) {
             return fx >= 6 && fx < 8 && son >= 8 && son < 12 && kSoundNeeds[groove_.kind(track_)][son - 8] == fx - 5;
         };
@@ -2583,7 +2614,7 @@ public:
             // The event's own time (the main loop may be late), and a quick spin that reads one detent backwards
             // (the knob skips at speed) keeps its way instead of going back and losing its pace.
             const uint32_t at = enaga::event_ms();
-            const bool quick = at - spun_at_[encoder] < 150;
+            const bool quick = at - spun_at_[encoder] < 220;   // (B-D can report a little later than A)
             // Two backwards in a row: really turned back, slow again.
             const bool back = quick && (delta < 0) != (spun_way_[encoder] < 0);
             if (back && spin_[encoder] > 6 && !spun_back_[encoder] && (delta == 1 || delta == -1)) {
@@ -3001,6 +3032,26 @@ private:
         int track, row, value, last_step, steps_left, first_step;
         bool all;                               // the drums: the whole kit
     };
+    // A knob being recorded on a lane of the song's steps (synthesis, strip, colours): the hand goes on from its own
+    // value (not from what plays), and keeps it on the next steps for a bar, as touch_ does for the settings.
+    enum LaneKind { kLaneSynth, kLaneStrip, kLaneTone };
+    struct Lane {
+        bool active;
+        int kind, track, row, k, value, last_step, steps_left, first_step;
+    };
+    Lane &lane_touch(int kind, int track, int row, int k, int playing, int step) {
+        Lane *free = nullptr;
+        for (Lane &l : lanes_) {
+            if (l.active && l.kind == kind && l.track == track && l.row == row && l.k == k) {
+                l.last_step = step, l.steps_left = kSteps;
+                return l;
+            }
+            if (!l.active && !free) free = &l;
+        }
+        if (!free) free = &lanes_[0];
+        *free = {true, kind, track, row, k, playing, step, kSteps, step};
+        return *free;
+    }
     void keep_recording_touches() {
         for (int p = 0; p < kParamCount; p++) {
             Touch &t = touch_[p];
@@ -3033,6 +3084,17 @@ private:
             t.last_step = step;
             if (step == t.first_step) { t.active = false; continue; }
             groove_.record_mute(tr, step, t.value != 0);
+        }
+        for (Lane &l : lanes_) {                         // the synthesis, the strip, the colours, on the song's steps
+            if (!l.active) continue;
+            const int step = groove_.master_playhead();
+            if (!recording_ || !enaga::clock::running()) { l.active = false; continue; }
+            if (step < 0 || step == l.last_step) continue;
+            l.last_step = step;
+            if (--l.steps_left <= 0 || step == l.first_step) { l.active = false; continue; }
+            if (l.kind == kLaneSynth) groove_.record_synth(l.track, l.row, l.k, step, l.value);
+            else if (l.kind == kLaneStrip) groove_.record_strip(l.track, l.k, step, l.value);
+            else groove_.record_tone(l.track, l.k, step, l.value);
         }
         for (int p = 0; p < kMasterAll; p++) {           // the global effects, on the song's steps
             Touch &t = master_touch_[p];
@@ -3854,16 +3916,17 @@ private:
         }
         const bool all = track_ == kDrums && !one_drum();
         if (recording_ && enaga::clock::running() && step >= 0) {
+            const Touch &was = touch_[p];
+            const bool going_on = was.active && was.track == track_ && was.row == row && was.all == all;
             const int m = groove_.movement(track_, row, p, step);
-            int v = (m != kNoMovement ? m : last_turned_[track_][param_row(track_, row, p)][p]) + delta;
+            // The hand first: a knob being turned goes on from its own value, not from what the song plays.
+            int v = (going_on ? was.value : m != kNoMovement ? m : last_turned_[track_][param_row(track_, row, p)][p]) + delta;
             v = v < param_floor(p) ? param_floor(p) : v > kParamMax[p] ? kParamMax[p] : v;
             for (int r = 0; r < kRows; r++) {
                 if (!turns_row(r, p)) continue;
                 groove_.record_movement(track_, r, p, groove_.playhead(track_, r), v);
                 last_turned_[track_][param_row(track_, r, p)][p] = v;
             }
-            const Touch &was = touch_[p];
-            const bool going_on = was.active && was.track == track_ && was.row == row && was.all == all;
             touch_[p] = {true, track_, row, v, step, kSteps, going_on ? was.first_step : step, all};   // and on the next steps
             show_value(name, roll_count(p) ? hits_of(v) : v, sign);
         } else {                                 // not recording: the setting, and its movements are gone
@@ -4438,6 +4501,7 @@ private:
     Touch touch_[kParamCount] = {};                           // per setting: a knob being recorded
     Touch master_touch_[kMasterAll] = {};                   // per global effect
     Touch mix_touch_[kMixCount] = {};
+    Lane lanes_[6] = {};                                      // synthesis / strip / colour knobs being recorded
     Touch mute_touch_[kTrackCount] = {};                      // a track's ON / OFF being recorded                         // a track's volume, pan, GRAVE, AIGU
     int track_page_ = 0;
     int instru_cursor_ = 0;

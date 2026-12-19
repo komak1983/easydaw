@@ -166,6 +166,7 @@ void copy_bytes(void *to, const void *from, uint32_t bytes) {
     }
 }
 constexpr const char *kSongFile = "MUSIQUE.BIN";
+constexpr const char *kStripFile = "STRIP.BIN";    // PISTE of TRK 2-4: ECHO MIDI, COUPE BAS, LARGEUR, LOFI
 constexpr const char *kSynthFile = "DRUMSYN.BIN";   // each drum's own TIMBRE BRUIT VARIATION DISTO
 constexpr const char *kDrumFile = "DRUMX.BIN";     // the drums' pages past 16 steps of each bar
 constexpr const char *kBlocksFile = "BLOCS.BIN";   // the song's blocks 1-4 (the song file holds the one playing)
@@ -412,9 +413,13 @@ public:
         groove_.reset_synth();
         if (load_bytes(kSynthFile, groove_.synth_memory(), Groove::synth_bytes())) groove_.synth_adopt();
         synth_serial_ = groove_.synth_serial();
+        groove_.reset_strip();
+        if (load_bytes(kStripFile, groove_.strip_memory(), Groove::strip_bytes())) groove_.strip_adopt();
+        strip_serial_ = groove_.strip_serial();
         groove_.reset_ext();                             // (the drums' extra pages: the song's own, if it kept any)
         groove_.reset_blocks();                          // one block, unless the song kept more
         if (load_bytes(kBlocksFile, groove_.block_memory(), groove_.block_bytes())) groove_.adopt_blocks();
+        else if (load_bytes(kBlocksFile, groove_.block_memory(), groove_.old_block_bytes())) groove_.widen_blocks(), groove_.adopt_blocks();
         if (load_bytes(kDrumFile, groove_.ext_memory(), groove_.ext_file_bytes())) groove_.ext_adopt();
         ext_serial_ = groove_.ext_serial();
         block_view_ = groove_.block();
@@ -877,6 +882,7 @@ public:
     // A STEP held (on the base screen): its own four, FORCE DUREE ROULE FORME (voices: FORCE DUREE DEBUT FIN), as a group.
     static constexpr int kStepBank = 4, kBaseBank = 5;   // (VALUE pushed: the base settings, ECHO PAN GRAVE AIGU, whatever A-D hold)
     static constexpr int kSynthT = 26;            // a drum pad held: that drum's TIMBRE BRUIT VARIATION DISTO (26-29)
+    static constexpr int kStripT = 42;            // PISTE of TRK 2-4: Groove's strip settings, 42 + k
     static constexpr int kModT = 30;              // a note held on TRK 2-4: the engine's new settings, 30 + k (k 4-11; 8-11 are SON's four)
     static constexpr int kEchoTime = 25;          // a track's group B: the echo's time (the song's, as on GLOBAL)
     // A note held on an instrument (TRK 2-4): its four are the instrument's SON (how its sound is made).
@@ -915,9 +921,10 @@ public:
         }
         if (melodic_here() && bank != kStepBank) {   // PISTE of TRK 2-4: audio only
             static const int8_t kStrip[3][4][4] = {
-                {{3, 15, -1, -1}, {5, -1, -1, -1}, {7, -1, -1, -1}, {12, 13, 14, 6}},    // bass: FILTRE RADIO / REVERB / WAH / COMPRESSE DISTO ECRASE GRAS
-                {{3, 15, -1, -1}, {5, -1, -1, -1}, {6, 10, -1, -1}, {12, 13, 14, -1}},   // piano: .. / TREMOLO VITESSE / ..
-                {{3, 15, -1, -1}, {5, -1, -1, -1}, {6, 10, -1, -1}, {12, 13, 14, -1}}};  // pad: .. / VAGUE VITESSE / ..
+                // A FILTRE RADIO COUPE BAS RESO COUPE / B REVERB, ECHO MIDI (REPET TEMPS BAISSE) / C the moving effect, LARGEUR / D dirt, LOFI
+                {{3, 15, 45, 46}, {5, 42, 43, 44}, {7, 47, -1, -1}, {12, 13, 14, 6}},    // bass: WAH / .. GRAS (full: no LOFI)
+                {{3, 15, 45, 46}, {5, 42, 43, 44}, {6, 10, 47, -1}, {12, 13, 14, 48}},   // piano: TREMOLO VITESSE / ..
+                {{3, 15, 45, 46}, {5, 42, 43, 44}, {6, 10, 47, -1}, {12, 13, 14, 48}}};  // pad: VAGUE VITESSE / ..
             const int e = groove_.kind(track_) == kBass ? 0 : groove_.kind(track_) == kPiano ? 1 : 2;
             const int t = kStrip[e][bank][k];
             return t >= 12 && t < 16 && !has_tones() ? -1 : t;
@@ -968,6 +975,11 @@ public:
                 if (m == kNoMovement) groove_.clear_synth_movement(t, r, k, to);
                 else groove_.record_synth(t, r, k, to, m);
             }
+        for (int k = 0; k < Groove::kStripSettings && melodic_slot(t) >= 0; k++) {   // (PISTE of TRK 2-4 too)
+            const int m = from < 0 ? kNoMovement : groove_.strip_movement(t, k, from);
+            if (m == kNoMovement) groove_.clear_strip_movement(t, k, to);
+            else groove_.record_strip(t, k, to, m);
+        }
     }
     // A synthesis setting on the song's steps (as VOLUME and PAN): STEP held, that step; REC playing, where it plays; else the
     // setting itself (its movements gone). Track kDrums: the drum chosen.
@@ -992,6 +1004,26 @@ public:
         if (moved) groove_.clear_synth_movements(track, row, k), show_text("AUTO EFFACEE");
         else show_value(name, groove_.synth_get(track, row, k), two);
     }
+    // A PISTE setting of TRK 2-4, as synth_turn: STEP held, that step; REC playing, where it plays; else the setting.
+    void strip_turn(int k, int delta, const char *name) {
+        const int step = groove_.master_playhead();
+        if (step_held_ >= 0) {
+            step_turned_ = true;
+            const int m = groove_.strip_movement(track_, k, step_held_);
+            groove_.record_strip(track_, k, step_held_, (m != kNoMovement ? m : groove_.strip_get(track_, k)) + delta);
+            show_value(name, groove_.strip_movement(track_, k, step_held_), false);
+            return;
+        }
+        if (recording_ && enaga::clock::running() && step >= 0) {
+            groove_.record_strip(track_, k, step, groove_.strip_now(track_, k) + delta);
+            show_value(name, groove_.strip_now(track_, k), false);
+            return;
+        }
+        const bool moved = groove_.strip_moving(track_, k);
+        groove_.set_strip(track_, k, groove_.strip_get(track_, k) + delta);
+        if (moved) groove_.clear_strip_movements(track_, k), show_text("AUTO EFFACEE");
+        else show_value(name, groove_.strip_get(track_, k), false);
+    }
     // Whether a setting of the group has movements (a small mark by it).
     bool target_moving(int t) const {
         if (t < 0) return false;
@@ -1000,6 +1032,7 @@ public:
         if (t < 12) return melodic_here() && groove_.synth_moving(track_, 0, t - 8);
         if (t < 16) return has_tones() && groove_.tone_moving(track_, t - 12);
         if (t == kEchoTime) return false;
+        if (t >= kStripT) return groove_.strip_moving(track_, t - kStripT);
         if (t >= kModT) return groove_.synth_moving(track_, 0, t - kModT);
         if (t >= kSynthT) return groove_.synth_moving(kDrums, selected_[kDrums], t - kSynthT);
         if (t >= 20) return moving(kStepParams[t - 20]);
@@ -1012,6 +1045,10 @@ public:
         if (t < 8) return effect_name(track_, t % 4, t >= 4);
         if (t < 12) return sound_name(track_, t - 8);
         if (t < 16) return has_tones() ? kToneNames[t - 12] : "-";
+        if (t >= kStripT) {
+            static const char *const kStripNames[Groove::kStripSettings] = {"ECHO REPET", "ECHO TEMPS", "ECHO BAISSE", "COUPE BAS", "RESO COUPE", "LARGEUR", "LOFI"};
+            return kStripNames[t - kStripT];
+        }
         if (t >= kModT) return mod_name(groove_.kind(track_), t - kModT - 4);
         if (t >= kSynthT) { static const char *const kSynthNames[4] = {"TIMBRE SON", "BRUIT SON", "VARIATION", "DISTO SON"}; return kSynthNames[t - kSynthT]; }
         if (t == kEchoTime) return "TPS ECHO";
@@ -1034,6 +1071,7 @@ public:
         if (t < 12) return melodic_here() ? groove_.synth_now(track_, 0, t - 8) : groove_.sound(track_, t - 8);
         if (t < 16) return groove_.tone_now(track_, t - 12);
         if (t == kEchoTime) return song_value(kSongEcho);
+        if (t >= kStripT) return groove_.strip_now(track_, t - kStripT);
         if (t >= kModT) return groove_.synth_now(track_, 0, t - kModT);
         if (t >= kSynthT) return groove_.synth_now(kDrums, selected_[kDrums], t - kSynthT);
         if (t >= 20) { const int v = value_now(selected_[track_], kStepParams[t - 20]); return t == 20 && v < 0 ? 0 : v; }
@@ -1060,6 +1098,8 @@ public:
             show_value(sound_name(track_, t - 8), groove_.sound(track_, t - 8), false);
         } else if (t < 16) {
             if (has_tones()) tone_turn(t - 12, delta);
+        } else if (t >= kStripT) {
+            strip_turn(t - kStripT, delta * accel(kSoundMax), target_name(t));
         } else if (t >= kModT) {
             synth_turn(track_, t - kModT, delta * accel(kSoundMax), target_name(t));
         } else if (t >= kSynthT) {
@@ -1086,6 +1126,9 @@ public:
             if (!has_tones()) return;
             groove_.clear_tone_movements(track_, t - 12);
             if (reset) groove_.set_tone(track_, t - 12, 0);
+        } else if (t >= kStripT) {
+            groove_.clear_strip_movements(track_, t - kStripT);
+            if (reset) groove_.set_strip(track_, t - kStripT, 0);
         } else if (t >= kModT) {
             groove_.clear_synth_movements(track_, 0, t - kModT);
             if (reset) groove_.set_synth(track_, 0, t - kModT, 0);
@@ -1122,7 +1165,7 @@ public:
         }
         if (t < 8) { const int p = effect_param(t % 4, t >= 4); *lo = kParamMin[p], *hi = kParamMax[p]; }
         else if (t < 16) *hi = kSoundMax;
-        else if (t >= kModT) *hi = kSoundMax;
+        else if (t >= kModT) *hi = kSoundMax;   // (PISTE strip ones too, 0-127)
         else if (t >= kSynthT) *lo = Groove::kSynthMin[t - kSynthT], *hi = Groove::kSynthMax[t - kSynthT];
         else if (t == kEchoTime) *lo = 1, *hi = 12;
         else if (t == 24) *lo = -kSlopeMax, *hi = kSlopeMax;
@@ -1831,6 +1874,7 @@ public:
         if (i <= 3) return kVoiceFile[i - 1];
         if (i <= 3 + kRows) return kLoopFile[i - 4];
         if (i == kCopyFiles - 1) return kSynthFile;
+        if (i == kCopyFiles - 4) return kStripFile;
         if (i == kCopyFiles - 2) return kDrumFile;
         if (i == kCopyFiles - 3) return kBlocksFile;
         return sound_file_name(i - 4 - kRows);
@@ -2082,8 +2126,8 @@ public:
     void delete_slot(int which) {
         static const char *const kFiles[] = {kSongFile, kVoiceFile[0], kVoiceFile[1], kVoiceFile[2], kLoopFile[0],
                                              kLoopFile[1], kLoopFile[2], kLoopFile[3], kLoopFile[4], kLoopFile[5],
-                                             kLoopFile[6], kLoopFile[7], kBlocksFile, kDrumFile, kSynthFile};
-        forget_slot(which, kFiles, 7 + kRows);
+                                             kLoopFile[6], kLoopFile[7], kBlocksFile, kDrumFile, kSynthFile, kStripFile};
+        forget_slot(which, kFiles, 8 + kRows);
         has_song_[which] = false;
         if (which == slot()) {                // the one here: it starts again, empty
             enaga::clock::stop();
@@ -2886,6 +2930,10 @@ private:
             groove_.flush_block();
             if (save_bytes(kBlocksFile, groove_.block_memory(), groove_.block_bytes())) blocks_serial_ = groove_.blocks_serial();
         }
+        if (groove_.strip_serial() != strip_serial_) {      // PISTE of TRK 2-4
+            groove_.strip_flush();
+            if (save_bytes(kStripFile, groove_.strip_memory(), Groove::strip_bytes())) strip_serial_ = groove_.strip_serial();
+        }
         if (groove_.synth_serial() != synth_serial_) {      // each drum's own synthesis
             groove_.synth_flush();
             if (save_bytes(kSynthFile, groove_.synth_memory(), Groove::synth_bytes())) synth_serial_ = groove_.synth_serial();
@@ -3661,6 +3709,7 @@ private:
         for (int w = 0; w < kMixCount; w++) groove_.clear_mix_movements(track_, w);
         for (int k = 0; k < kToneSettings; k++) groove_.clear_tone_movements(track_, k);
         for (int r = 0; r < kRows; r++) for (int k = 0; k < Groove::kMelodicSynth; k++) groove_.clear_synth_movements(track_, r, k);
+        for (int k = 0; k < Groove::kStripSettings; k++) groove_.clear_strip_movements(track_, k);
         groove_.clear_mute_movements(track_);
         show_text("PISTE: AUTOS EFFACEES");
     }
@@ -4297,7 +4346,7 @@ private:
     uint8_t sub_[kTrackCount] = {};             // the drums: the 16 steps of the bar shown (0-3)
     uint32_t block_chosen_ = 0;                 // when SELECT chose a block last (the view follows the playing one after a while)
     int block_view_ = 0, block_clip_ = -1;      // GLOBAL: the block the keys are on, the one copied
-    uint32_t synth_serial_ = 0;
+    uint32_t synth_serial_ = 0, strip_serial_ = 0;
     uint32_t ext_serial_ = 0;                   // the drums' pages' serial when DRUMX.BIN was kept
     uint32_t blocks_serial_ = 0;                // the blocks' serial when BLOCS.BIN was kept
     int song_cursor_ = 0;                      // the songs' screen: the song the arrows are on (its bank is shown)
@@ -4313,7 +4362,7 @@ private:
     uint32_t kept_at_ = 0;
     Recorder recorder_;
     uint8_t *file_ = nullptr;                  // room for a sound's file, to save and load
-    static constexpr int kCopyFiles = 1 + 3 + kRows + kRows + 3;   // the music, the voices, the loops, the drums' sounds, the blocks, the drums' pages
+    static constexpr int kCopyFiles = 1 + 3 + kRows + kRows + 4;   // the music, the voices, the loops, the drums' sounds, the blocks, the drums' pages
     int copy_to_ = 0, copy_left_ = 0, copy_asked_ = 0;
     uint32_t copy_asked_at_ = 0;
     Mode mode_ = kPlaying;

@@ -915,7 +915,7 @@ public:
     void apply_cuts();   // SPLIT's slices: those found, or where moved by hand
     uint32_t slice_start(int row, int slot = 0) const { return slices_[slot][row]; }
     // A voice's mode: its track's (the mode kept in songs of before is left aside).
-    // The LOOPER's 8 loops, one per lower pad (row), each kVoiceMaxFrames at most, as the voices' recordings.
+    // The LOOPER's 8 loops, one per lower pad (row), each kLoopMaxFrames at most (16 s), as the voices' recordings.
     float *loop_frames(int row) { return loops_[row]; }
     uint32_t loop_length(int row) const { return loop_length_[row]; }
     bool loop_playing(int row) const;

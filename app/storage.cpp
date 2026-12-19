@@ -180,7 +180,7 @@ int load_last_slot() {
     return b < kSlots ? b : 0;
 }
 
-uint32_t sound_file_bytes() { return kHeader + 2u * kVoiceMaxFrames; }
+uint32_t sound_file_bytes() { return kHeader + 2u * kLoopMaxFrames; }   // (the longest: a LOOPER loop)
 
 bool save_sound(int row, const float *frames, uint32_t count, uint8_t *scratch) {
     return save_wav(SoundName(row).text, frames, count, scratch);

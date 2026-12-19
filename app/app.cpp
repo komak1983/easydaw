@@ -356,7 +356,7 @@ public:
         }
         for (int r = 0; r < kRows; r++) {
             groove_.set_loop_length(r, 0);
-            uint32_t n = load_wav(kLoopFile[r], groove_.loop_frames(r), kVoiceMaxFrames, file_);
+            uint32_t n = load_wav(kLoopFile[r], groove_.loop_frames(r), kLoopMaxFrames, file_);
             if (r == 0 && n == 0) n = load_wav(kVoiceFile[2], groove_.loop_frames(r), kVoiceMaxFrames, file_);
             groove_.set_loop_length(r, n);
         }
@@ -3045,7 +3045,7 @@ private:
         sample_voice_ = is_voice(track_) ? track_ : kVoice;
         sampling_since_ = now_;
         // Recording from now (the pad, or FUNC + REC for a voice), until the sound has come and gone.
-        if (row < 0) recorder_.arm(kVoiceMaxFrames, 72000, true);   // a voice: up to 6 s, pauses up to 1.5 s
+        if (row < 0) recorder_.arm(sample_voice_ == kVoice3 ? kLoopMaxFrames : kVoiceMaxFrames, 72000, true);   // a voice: up to 6 s (LOOPER 16), pauses up to 1.5 s
         else recorder_.arm(kRecordMaxFrames, 24000, true);
         mode_ = kSampling;
     }
@@ -3099,11 +3099,11 @@ private:
             const int bars = was / per_bar < 1 ? 1 : was / per_bar;
             step = int(uint64_t(bar) % uint64_t(bars)) * per_bar;
         }
-        uint32_t n = keep_in_time(recorder_.data(), recorder_.length(), groove_.loop_frames(row), kVoiceMaxFrames, shift);
+        uint32_t n = keep_in_time(recorder_.data(), recorder_.length(), groove_.loop_frames(row), kLoopMaxFrames, shift);
         if (n > 0) {                           // whole bars (silence to the end of the last), as far as there is room
             const uint32_t whole = uint32_t(up(double(n) / bar_frames) * bar_frames);
-            for (uint32_t i = n; i < whole && i < kVoiceMaxFrames; i++) groove_.loop_frames(row)[i] = 0.0f;
-            n = whole < kVoiceMaxFrames ? whole : kVoiceMaxFrames;
+            for (uint32_t i = n; i < whole && i < kLoopMaxFrames; i++) groove_.loop_frames(row)[i] = 0.0f;
+            n = whole < kLoopMaxFrames ? whole : kLoopMaxFrames;
         }
         groove_.set_loop_length(row, n);
         wave_key_[0] = 0xffffffffu;

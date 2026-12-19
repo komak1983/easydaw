@@ -98,7 +98,7 @@ bool Groove::init() {
         for (WindVoice &w : slot)
             if (!w.init()) return false;
     for (float *&l : loops_) {
-        l = new float[kVoiceMaxFrames];
+        l = new float[kLoopMaxFrames];
         if (!l) return false;
     }
     echo_fx_.init(1.0f, float(ENAGA_SAMPLE_RATE));

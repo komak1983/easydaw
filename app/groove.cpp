@@ -1125,7 +1125,9 @@ void Groove::start_arp(int track, const bool *rows, int step, float velocity) {
     a.down = son(track, 3) < 5.0f;                 // SENS: below 5, downwards
     a.step = step < 0 ? kPadArpStep : step;        // a pad pressed: its notes end after their length, as a step's
     a.velocity = velocity;
-    a.every = int32_t(step_frames(track, 0) * 0.5f);
+    // VIT ARP: 0 half a step as always, up to 8 times quicker.
+    a.every = int32_t(step_frames(track, 0) * 0.5f * enaga::dsp::exp2(-float(strip_at(track, kArpSpeed, step < 0 ? master_head_ : step)) * (3.0f / float(kSoundMax))));
+    if (a.every < 64) a.every = 64;
     a.frames = 0;
     run_arp(track, a);
 }
@@ -1846,7 +1848,8 @@ void Groove::widen(int track, const float *mono, uint32_t n, float gl, float gr,
     if (m < 0) return;
     StripState &s = strip_state_[m];
     float late[ENAGA_BLOCK_FRAMES];
-    enaga_delay_read(&s.late, 528, late, int(n));
+    const uint32_t lag = 240u + uint32_t(strip_now(track, kWidthTime)) * 6u;   // TEMPS LARG: 5 to 21 ms
+    enaga_delay_read(&s.late, lag, late, int(n));
     enaga_delay_write_block(&s.late, mono, int(n));
     const float w = float(strip_now(track, kWidth)) * (0.8f / float(kSoundMax)), tl = gl * w, tr = -gr * w;
     if (tl == 0.0f && s.side_l == 0.0f && s.side_r == 0.0f) return;
@@ -1884,6 +1887,8 @@ ToneMix Groove::mod_mix(int track, int step) const {
     const int k = kind(track);
     if (k == kBass) {
         x.tilt = mod_of(track, 0, step), x.chorus = mod_of(track, 2, step);
+        x.vibrato = float(strip_at(track, kBassVibrato, step)) * (1.0f / float(kSoundMax));
+        x.octave = float(strip_at(track, kBassOctave, step)) * (1.0f / float(kSoundMax));
     } else if (k == kPiano) {
         x.tilt = -mod_of(track, 2, step), x.chorus = mod_of(track, 1, step), x.noise = mod_of(track, 6, step), x.octave = mod_of(track, 7, step);
     } else {

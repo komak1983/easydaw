@@ -801,9 +801,10 @@ public:
         synth_serial_ = synth_serial_ + 1;
     }
     // PISTE of TRK 2-4, settings 0-127 (0: off), on the song's steps too, kept in a file of their own (STRIP.BIN):
-    // the MIDI echo (REPETITIONS, TEMPS in steps, BAISSE of force each time), COUPE BAS and its RESO, LARGEUR, LOFI.
-    static constexpr int kStripSettings = 7, kStripLanes = kMelodicCount * kStripSettings;
-    enum StripSetting : int { kEchoRepeats, kEchoSteps, kEchoFall, kLowCut, kLowReso, kWidth, kLofi };
+    // the MIDI echo (REPETITIONS, TEMPS in steps, BAISSE of force each time), COUPE BAS and its RESO, LARGEUR, LOFI;
+    // and (SYNTHESE) VIT ARP, the bass's VIBRATO and OCTAVE, LARGEUR's TEMPS.
+    static constexpr int kStripSettings = 11, kStripLanes = kMelodicCount * kStripSettings;
+    enum StripSetting : int { kEchoRepeats, kEchoSteps, kEchoFall, kLowCut, kLowReso, kWidth, kLofi, kArpSpeed, kBassVibrato, kBassOctave, kWidthTime };
     static constexpr int strip_lane(int track, int k) {
         return melodic_slot(track) >= 0 && k >= 0 && k < kStripSettings ? melodic_slot(track) * kStripSettings + k : -1;
     }

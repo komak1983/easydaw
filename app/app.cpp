@@ -913,18 +913,18 @@ public:
         // 0 HAUTEUR 2 DUREE 4 FORCE 7 kFx2 (pad/piano ARPEGE), 8-11 SON, 30 + k the engine's (34-41: mod_name 0-7).
         if (pencil_synth() || menu_synth()) {
             static const int8_t kSynth[3][4][4] = {
-                {{8, 34, 35, 36}, {37, 38, 10, 39}, {0, 2, 4, 9}, {40, 41, 11, -1}},    // bass: TON BRILLANCE SUB DETUNE / ATTAQUE RELACHE CLAQUE FORME / HAUTEUR DUREE FORCE GLISSE / DISTO OSC RESONANCE BALAYE
-                {{8, 34, 36, 35}, {37, 38, 9, 39}, {0, 2, 4, 41}, {7, 11, 40, -1}},     // piano: BRILLANT DURETE TON DETUNE / ATTAQUE DECLIN RELACHE INHARMONIE / .. OCTAVE / ARPEGE SENS ARP BRUIT
-                {{34, 39, 40, 36}, {8, 9, 38, 35}, {0, 2, 4, 41}, {7, 11, 37, -1}}};    // pad: BRILLANT HARMONIQUES PARTIELS SOUFFLE / ATTAQUE RELACHE VIBRATO DETUNE / .. OCTAVE / ARPEGE SENS ARP RESONANCE
+                {{8, 34, 35, 36}, {37, 38, 10, 39}, {0, 2, 4, 9}, {40, 41, 50, 51}},    // bass: TON BRILLANCE SUB DETUNE / ATTAQUE RELACHE CLAQUE FORME / HAUTEUR DUREE FORCE GLISSE / DISTO OSC RESONANCE BALAYE
+                {{8, 34, 36, 35}, {37, 38, 9, 39}, {0, 2, 4, 41}, {7, 11, 49, 40}},     // piano: BRILLANT DURETE TON DETUNE / ATTAQUE DECLIN RELACHE INHARMONIE / .. OCTAVE / ARPEGE SENS ARP BRUIT
+                {{34, 39, 40, 36}, {8, 9, 38, 35}, {0, 2, 4, 41}, {7, 11, 49, 37}}};    // pad: BRILLANT HARMONIQUES PARTIELS SOUFFLE / ATTAQUE RELACHE VIBRATO DETUNE / .. OCTAVE / ARPEGE SENS ARP RESONANCE
             const int e = groove_.kind(track_) == kBass ? 0 : groove_.kind(track_) == kPiano ? 1 : 2;
             return kSynth[e][bank][k];
         }
         if (melodic_here() && bank != kStepBank) {   // PISTE of TRK 2-4: audio only
             static const int8_t kStrip[3][4][4] = {
                 // A FILTRE RADIO COUPE BAS RESO COUPE / B REVERB, ECHO MIDI (REPET TEMPS BAISSE) / C the moving effect, LARGEUR / D dirt, LOFI
-                {{3, 15, 45, 46}, {5, 42, 43, 44}, {7, 47, -1, -1}, {12, 13, 14, 6}},    // bass: WAH / .. GRAS (full: no LOFI)
-                {{3, 15, 45, 46}, {5, 42, 43, 44}, {6, 10, 47, -1}, {12, 13, 14, 48}},   // piano: TREMOLO VITESSE / ..
-                {{3, 15, 45, 46}, {5, 42, 43, 44}, {6, 10, 47, -1}, {12, 13, 14, 48}}};  // pad: VAGUE VITESSE / ..
+                {{3, 15, 45, 46}, {5, 42, 43, 44}, {7, 11, 47, 52}, {12, 13, 14, 6}},    // bass: WAH / .. GRAS (full: no LOFI)
+                {{3, 15, 45, 46}, {5, 42, 43, 44}, {6, 10, 47, 52}, {12, 13, 14, 48}},   // piano: TREMOLO VITESSE / ..
+                {{3, 15, 45, 46}, {5, 42, 43, 44}, {6, 10, 47, 52}, {12, 13, 14, 48}}};  // pad: VAGUE VITESSE / ..
             const int e = groove_.kind(track_) == kBass ? 0 : groove_.kind(track_) == kPiano ? 1 : 2;
             const int t = kStrip[e][bank][k];
             return t >= 12 && t < 16 && !has_tones() ? -1 : t;
@@ -938,13 +938,13 @@ public:
         // what moves or repeats), C NOTE (HAUTEUR, DUREE, rhythm, FORCE), D SALE (DISTO, ECRASE, what dirties).
         // 0-7 effects (HAUTEUR ECHO DUREE FILTRE FORCE REVERB fx1 fx2), 8-11 SON, 12-15 COMPRESSE DISTO ECRASE RADIO.
         static const int8_t kGroups[kTrackCount][4][4] = {
-            {{3, 15, 7, 12}, {-1, 5, 8, 9}, {0, 2, 4, 24}, {13, 14, 6, 10}},      // drums: ENVELOPPE / REVERB, its TAILLE TON / PENTE of the rolls (each drum's own) / CRUNCH ABIME
-            {{3, 15, 8, 12}, {-1, 5, 7, 11}, {0, 2, 4, 9}, {13, 14, 6, 10}},      // bass: TON / WAH BALAYE / GLISSE / GRAS CLAQUE
-            {{3, 15, 8, 9}, {-1, 5, 6, 11}, {0, 2, 4, 12}, {13, 14, 7, 10}},      // SPLIT: ATTAQUE RELACHE / BEGAIE HASARD / COMPRESSE / ROBOT VOIX
-            {{3, 15, 8, 9}, {-1, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // pad: ATTAQUE RELACHE / VAGUE VITESSE / ARPEGE SENS
-            {{3, 15, 8, 9}, {-1, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // piano: BRILLANT RELACHE / TREMOLO VITESSE / ARPEGE SENS
-            {{3, 15, 8, 9}, {-1, 5, 6, 10}, {0, 2, 4, 12}, {13, 14, 7, 11}},      // KEY: ATTAQUE RELACHE / GRAIN TAILLE / COMPRESSE / NUAGE HAUTEUR
-            {{3, 15, 8, 9}, {-1, 5, 7, 11}, {0, 2, 4, 12}, {13, 14, 6, 10}}};     // LOOPER: ATTAQUE RELACHE / BEGAIE RALENTI / COMPRESSE / ROBOT ENVELOPPE
+            {{3, 15, 7, 12}, {1, 5, 8, 9}, {0, 2, 4, 24}, {13, 14, 6, 10}},      // drums: ENVELOPPE / REVERB, its TAILLE TON / PENTE of the rolls (each drum's own) / CRUNCH ABIME
+            {{3, 15, 8, 12}, {1, 5, 7, 11}, {0, 2, 4, 9}, {13, 14, 6, 10}},      // bass: TON / WAH BALAYE / GLISSE / GRAS CLAQUE
+            {{3, 15, 8, 9}, {1, 5, 6, 11}, {0, 2, 4, 12}, {13, 14, 7, 10}},      // SPLIT: ATTAQUE RELACHE / BEGAIE HASARD / COMPRESSE / ROBOT VOIX
+            {{3, 15, 8, 9}, {1, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // pad: ATTAQUE RELACHE / VAGUE VITESSE / ARPEGE SENS
+            {{3, 15, 8, 9}, {1, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // piano: BRILLANT RELACHE / TREMOLO VITESSE / ARPEGE SENS
+            {{3, 15, 8, 9}, {1, 5, 6, 10}, {0, 2, 4, 12}, {13, 14, 7, 11}},      // KEY: ATTAQUE RELACHE / GRAIN TAILLE / COMPRESSE / NUAGE HAUTEUR
+            {{3, 15, 8, 9}, {1, 5, 7, 11}, {0, 2, 4, 12}, {13, 14, 6, 10}}};     // LOOPER: ATTAQUE RELACHE / BEGAIE RALENTI / COMPRESSE / ROBOT ENVELOPPE
         // A drum pad held: that drum's own, A COULEUR (FILTRE TIMBRE ENVELOPPE BRUIT), B ESPACE (ECHO REVERB VARIATION: the
         // sends of this sound), C NOTE as always, D SALE (DISTO, CRUNCH). What belongs to the whole kit isn't there.
         if (track_ == kDrums && one_drum()) {
@@ -1046,7 +1046,8 @@ public:
         if (t < 12) return sound_name(track_, t - 8);
         if (t < 16) return has_tones() ? kToneNames[t - 12] : "-";
         if (t >= kStripT) {
-            static const char *const kStripNames[Groove::kStripSettings] = {"ECHO REPET", "ECHO TEMPS", "ECHO BAISSE", "COUPE BAS", "RESO COUPE", "LARGEUR", "LOFI"};
+            static const char *const kStripNames[Groove::kStripSettings] = {"ECHO REPET", "ECHO TEMPS", "ECHO BAISSE", "COUPE BAS", "RESO COUPE", "LARGEUR", "LOFI",
+                                                                                 "VIT ARP", "VIBRATO", "OCTAVE", "TEMPS LARG"};
             return kStripNames[t - kStripT];
         }
         if (t >= kModT) return mod_name(groove_.kind(track_), t - kModT - 4);

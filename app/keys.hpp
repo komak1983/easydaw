@@ -44,13 +44,14 @@ public:
     void note_off();
     // ATTAQUE (0 to 1: up to a fifth of a second to come in) and INHARMONIE (0 to 1: the partials further apart, bell-like),
     // for the notes started after.
-    void set_touch(float onset, float inharmonic) { onset_ = onset; inharmonic_ = inharmonic; }
+    // fm: BRUIT past half way, 0 to 1: frequency modulation at an odd ratio, harder and harder (clangs, growls).
+    void set_touch(float onset, float inharmonic, float fm = 0.0f) { onset_ = onset; inharmonic_ = inharmonic; fm_ = fm; }
     void render_add(float *out, uint32_t frames);
     bool active() const { return amp_ > 1e-4f || attack_ || offset_ > 1e-4f || offset_ < -1e-4f; }
 
 private:
     int32_t gate_ = -1;
-    float onset_ = 0.0f, inharmonic_ = 0.0f, attack_step_ = 0.0f;
+    float onset_ = 0.0f, inharmonic_ = 0.0f, fm_ = 0.0f, attack_step_ = 0.0f;
     bool attack_ = false, released_ = false;
     float dt_ = 0.0f, phase_ = 0.0f, mod_phase_ = 0.0f, tine_phase_ = 0.0f;
     float amp_ = 0.0f, velocity_ = 1.0f, decay_keep_ = 0.0f;
@@ -58,6 +59,7 @@ private:
     float lp_coef_ = 1.0f, lp_ = 0.0f;
     float last_ = 0.0f, offset_ = 0.0f;   // struck again while sounding: the old note's last value, faded out (no click)
     float ratio_ = 1.0f, tine_ratio_ = 14.0f;
+    float chip_bright_ = 1.0f, phase2_chip_ = 0.0f;   // 8 BITS: BRILLANT's width, INHARMONIE's second voice
     float index_s_ = 0.35f, index_floor_ = 0.25f, tine_s_ = 0.025f;   // how the bark and the tine fade
     int kind_ = 0;                                     // 0 FM, 1 an acoustic piano's partials, 2 FM driven, 3 pulse, 4 triangle (8 BITS)
     uint32_t blip_ = 0;                                // 8B CLOCHE: frames left an octave up

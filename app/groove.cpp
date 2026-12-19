@@ -1409,12 +1409,14 @@ void Groove::start(int track, int row, float velocity, int step) {
             if (model == kPadPad || model == kPadChip) pads_[m][row].start(hz, velocity, gate, filter, 1.0f, a, b, model == kPadChip);
             else winds_[m][row].start(kPadWinds[model], hz, velocity, gate, filter, 1.0f, b, a);
         } else {
-            pianos_[m][row].set_touch(mod_of(track, 3, step), mod_of(track, 5, step));      // ATTAQUE, INHARMONIE
+            pianos_[m][row].set_touch(mod_of(track, 3, step), mod_of(track, 5, step),       // ATTAQUE, INHARMONIE,
+                                      mod_of(track, 6, step) > 0.5f ? 2.0f * mod_of(track, 6, step) - 1.0f : 0.0f);   // BRUIT's FM
             pianos_[m][row].start(hz, velocity, gate, filter, length * b * (1.0f + 3.0f * mod_of(track, 4, step)),   // BRILLANT, RELACHE, DECLIN
                                   a * (1.0f + 2.0f * mod_of(track, 0, step)), model);                              // DURETE
         }
     } else {
         const int m = melodic_slot(track);
+        bass_settings(track);
         bass_[m].note_on(note_hz(note(track, row) + pitch(track, row, step)), velocity);   // (the old TON, a transpose, is gone: HAUTEUR does it)
         bass_row_[m] = row;
         bass_gate_left_[m] = -1;
@@ -1972,7 +1974,9 @@ ToneMix Groove::mod_mix(int track, int step) const {
         x.vibrato = float(strip_at(track, kBassVibrato, step)) * (1.0f / float(kSoundMax));
         x.octave = float(strip_at(track, kBassOctave, step)) * (1.0f / float(kSoundMax));
     } else if (k == kPiano) {
-        x.tilt = -mod_of(track, 2, step), x.chorus = mod_of(track, 1, step), x.noise = mod_of(track, 6, step), x.octave = mod_of(track, 7, step);
+        x.tilt = -mod_of(track, 2, step), x.chorus = mod_of(track, 1, step), x.octave = mod_of(track, 7, step);
+        const float n = mod_of(track, 6, step);       // BRUIT: the noise up to half way, then it gives way to FM (in the voice)
+        x.noise = n < 0.5f ? 2.0f * n : 1.0f - 0.8f * (n - 0.5f);
         x.vibrato = float(strip_at(track, kBassVibrato, step)) * (1.0f / float(kSoundMax));   // (the bass's lane: the piano has its own)
     } else {
         const float bright = mod_of(track, 0, step) + 0.5f * mod_of(track, 6, step);
@@ -1982,8 +1986,8 @@ ToneMix Groove::mod_mix(int track, int step) const {
     return x;
 }
 
-// The bass for n frames, ending a step's note where its length runs out.
-void Groove::render_bass(int track, float *mono, uint32_t n) {
+// The bass's settings, from its step (or as set): before each block, and before a note starts (CLAQUE, FORME: at the pluck).
+void Groove::bass_settings(int track) {
     const int m = melodic_slot(track) < 0 ? 0 : melodic_slot(track), at = bass_step_[m];
     BassVoice &bass = bass_[m];
     bass.set_cutoff(float(value(track, 0, kFilter, at)) * 0.01f);
@@ -1994,6 +1998,13 @@ void Groove::render_bass(int track, float *mono, uint32_t n) {
     bass.set_wah(amount(track, 0, kFx2, at));
     bass.set_synth(mod_of(track, 1, master_head_), mod_of(track, 3, master_head_), mod_of(track, 4, master_head_),   // SUB ATTAQUE RELACHE
                    mod_of(track, 5, master_head_), mod_of(track, 6, master_head_), mod_of(track, 7, master_head_));  // FORME DISTO RESONANCE
+}
+
+// The bass for n frames, ending a step's note where its length runs out.
+void Groove::render_bass(int track, float *mono, uint32_t n) {
+    const int m = melodic_slot(track) < 0 ? 0 : melodic_slot(track);
+    BassVoice &bass = bass_[m];
+    bass_settings(track);
     uint32_t done = 0;
     int32_t &left = bass_gate_left_[m];
     if (left >= 0 && uint32_t(left) < n) {

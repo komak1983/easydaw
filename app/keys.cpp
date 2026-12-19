@@ -115,12 +115,12 @@ void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, flo
     };
     const Model &m = kModels[model >= 0 && model < 8 ? model : 0];
     kind_ = m.kind;
-    ratio_ = m.ratio * (1.0f + 0.35f * inharmonic_);
+    ratio_ = m.ratio * (1.0f + 0.35f * inharmonic_) * (1.0f + 0.414f * fm_);   // BRUIT's FM: an odd ratio
     attack_step_ = 1.0f / ((0.002f + 0.2f * onset_ * onset_) * kRate);
     tine_ratio_ = m.tine_ratio;
-    length *= m.length;
+    length = clamp(length, 0.2f, 8.0f) * m.length;   // (DECLIN reaches every model: the clamp before the model's own)
     index_s_ = m.index_s;
-    index_floor_ = m.floor;
+    index_floor_ = m.floor + 2.5f * fm_;              // BRUIT's FM: it stays, not only in the hit
     tine_s_ = m.tine_s;
     index_keep_ = keep(index_s_);
     tine_keep_ = keep(tine_s_);
@@ -134,19 +134,20 @@ void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, flo
     amp_ = 0.0f;
     lp_ = 0.0f;
     // Low notes ring longer, as on the real thing.
-    decay_keep_ = keep(clamp(length, 0.2f, 2.0f) * 2.2f * clamp(220.0f / hz, 0.4f, 2.0f));
-    index_ = (0.4f + 1.6f * velocity * velocity) * clamp(bright, 0.1f, 4.0f) * m.bark;   // the bark
+    decay_keep_ = keep(clamp(length, 0.05f, 16.0f) * 2.2f * clamp(220.0f / hz, 0.4f, 2.0f));
+    index_ = (0.4f + 1.6f * velocity * velocity) * clamp(bright, 0.1f, 4.0f) * m.bark + 6.0f * fm_;   // the bark (and BRUIT's FM)
     tine_ = m.tine * velocity;
     lp_coef_ = 1.0f - exp(-6.2831853f * 300.0f * exp2(6.0f * clamp(filter, 0.0f, 1.0f)) / kRate);
     phase_ = mod_phase_ = tine_phase_ = 0.0f;
     blip_ = kind_ == 4 ? uint32_t(0.035f * kRate) : 0;
+    chip_bright_ = clamp(bright, 0.1f, 4.0f);
     if (kind_ == 1) {                                  // the partials: higher ones softer, brighter hit harder, shorter
-        const float ring = clamp(length, 0.2f, 2.0f) * 7.0f * clamp(220.0f / hz, 0.5f, 2.5f);
+        const float ring = clamp(length, 0.05f, 16.0f) * 7.0f * clamp(220.0f / hz, 0.5f, 2.5f);
         decay_keep_ = keep(30.0f);                     // the partials fade on their own
         for (int n = 0; n < kResonators; n++) {
             const int p = n < kPartials ? n : n - kPartials;       // its partial (the second strings: 0 and 1)
             const float k = float(p + 1);
-            const float turns = dt_ * k * sqrt(1.0f + (0.0004f + 0.006f * inharmonic_) * k * k) * (n < kPartials ? 1.0f : 1.0009f);   // stretch
+            const float turns = dt_ * k * sqrt(1.0f + (0.0004f + 0.006f * inharmonic_ + 0.04f * fm_) * k * k) * (n < kPartials ? 1.0f : 1.0009f);   // stretch
             float level = exp2(-1.1f * float(p)) * (p == 0 ? 1.0f : 0.35f + 0.9f * velocity * clamp(bright, 0.1f, 3.0f));
             if (p < kStrings2) level *= 0.5f;                      // the lowest two: two strings, a hair apart (beats)
             const float r = turns < 0.45f ? keep(ring / (1.0f + 0.7f * float(p))) : 0.0f;   // above Nyquist: none
@@ -246,8 +247,26 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         blip_ = blip_ > frames ? blip_ - frames : 0;
         enaga_oscillator o;
         enaga_oscillator_reset(&o, phase_);
-        enaga_oscillator_add(&o, x, int(frames), kind_ == 3 ? ENAGA_WAVE_PULSE : ENAGA_WAVE_TRIANGLE, dt,
-                             reciprocal(dt > 1e-6f ? dt : 1e-6f), 0.9f, 0.25f);
+        // BRILLANT, DURETE: the pulse thinner (8B PIANO), the triangle towards a square (8B CLOCHE).
+        const float b = chip_bright_, inv = reciprocal(dt > 1e-6f ? dt : 1e-6f);
+        if (kind_ == 3) {
+            enaga_oscillator_add(&o, x, int(frames), ENAGA_WAVE_PULSE, dt, inv, 0.9f, clamp(0.25f / sqrt(b), 0.06f, 0.5f));
+        } else {
+            const float sq = clamp((b - 1.0f) * 0.3f, 0.0f, 0.7f);
+            enaga_oscillator_add(&o, x, int(frames), ENAGA_WAVE_TRIANGLE, dt, inv, 0.9f * (1.0f - sq), 0.5f);
+            if (sq > 0.0f) {
+                enaga_oscillator_reset(&o, phase_);
+                enaga_oscillator_add(&o, x, int(frames), ENAGA_WAVE_PULSE, dt, inv, 0.6f * sq, 0.5f);
+            }
+        }
+        const float odd = inharmonic_ + fm_;
+        if (odd > 0.0f) {                              // INHARMONIE (and BRUIT's FM): a second chip voice, an odd partial above
+            const float d2 = clamp(dt * (2.0f + 0.8f * inharmonic_ + 0.41f * fm_), 0.0f, 0.45f);
+            enaga_oscillator o2;
+            enaga_oscillator_reset(&o2, phase2_chip_);
+            enaga_oscillator_add(&o2, x, int(frames), ENAGA_WAVE_PULSE, d2, reciprocal(d2 > 1e-6f ? d2 : 1e-6f), 0.4f * (odd > 1.0f ? 1.0f : odd), 0.5f);
+            phase2_chip_ = wrap(phase2_chip_ + float(frames) * d2);
+        }
         phase_ = wrap(phase_ + float(frames) * dt);
         for (uint32_t i = 0; i < frames; i++) x[i] = float(int(x[i] * 8.0f)) * 0.125f;
     } else {

@@ -42,6 +42,7 @@ private:
     float cutoff_base_ = 140.0f;              // Hz, with the envelope's sweep above it
     float drive_ = 0.0f, wah_ = 0.0f;
     float glide_s_ = 0.045f, sweep_s_ = 0.16f, snap_ = 1.0f;
+    uint32_t blip_ = 0;                       // 8 BITS: CLAQUE's octave up, frames left
     float sub_ = 0.0f, attack_ = 0.0f, release_ = 0.0f, shape_ = 0.0f, disto_ = 0.0f, reson_ = 0.0f;
     int model_ = 0;
     // CONTREBAS: a string (a delay line as long as the note, plucked with soft noise, losing its highs), and the

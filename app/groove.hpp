@@ -1380,6 +1380,7 @@ private:
     int32_t arp_every(int track, int step) const;     // VIT ARP: frames between notes (0: all at once)
     void arp_hold(int track, int row, bool down, float velocity);   // a pad pressed or let go, ARPEGE on
     void run_arp(int track, Arp &a);
+    void bass_settings(int track);                    // the bass voice's settings now
     float crush_held_[kSoundCount] = {};             // CRUNCH: the sample held, and for how long yet
     int crush_count_[kSoundCount] = {};
     float tremolo_[kMelodicCount] = {};              // each piano's TREMOLO, in turns

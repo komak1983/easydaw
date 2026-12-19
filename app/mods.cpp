@@ -29,11 +29,13 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix) {
     if (now_.tilt != 0.0f) {
         const float dark = now_.tilt < 0.0f ? -now_.tilt : 0.0f, bright = now_.tilt > 0.0f ? now_.tilt : 0.0f;
         float ld = low_dark_, lb = low_bright_;
+        // Darker: the low-pass goes down too as it's turned (1.2 kHz to about 80 Hz: a muffled, felt hammer).
+        const float cd = 0.14f * exp2(-4.0f * dark), wet = dark * 1.5f > 1.0f ? 1.0f : dark * 1.5f;
         for (uint32_t i = 0; i < n; i++) {
             const float x = mono[i];
-            ld += 0.14f * (x - ld);
+            ld += cd * (x - ld);
             lb += 0.18f * (x - lb);
-            mono[i] = x + dark * (ld - x) + 1.4f * bright * (x - lb);
+            mono[i] = x + wet * (ld - x) + 1.4f * bright * (x - lb);
         }
         low_dark_ = ld, low_bright_ = lb;
     }
@@ -63,7 +65,8 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix) {
     }
     // A harder wave: driven into the soft clip and brought back (never louder), blended in.
     if (now_.hard > 0.0f) {
-        const float h = now_.hard, g = 1.0f + 6.0f * h, back = 1.0f / g;
+        // (driven harder, brought back to the level a usual note has: the change is heard on soft sounds too)
+        const float h = now_.hard, g = 1.0f + 30.0f * h, back = 0.2f / soft_clip(0.2f * g);
         for (uint32_t i = 0; i < n; i++) {
             const float x = mono[i], y = soft_clip(x * g) * back;
             mono[i] = x + h * (y - x);

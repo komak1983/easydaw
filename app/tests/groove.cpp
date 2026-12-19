@@ -90,6 +90,41 @@ int main() {
         t.below("DUB: never runs away", peak(b), 1.5);
     }
 
+    // Every synthesis setting of every instrument (TRK 2-4) does something: its lowest against its highest.
+    {
+        int dead = 0;
+        // The settings shown (SYNTHESE groups): bass, pad, piano. GLISSE (bass 1) needs two notes: left out.
+        static const bool kShown[3][12] = {{0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1},
+                                           {1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1},
+                                           {1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1}};
+        for (int track : {int(kBass), int(kPad), int(kPiano)})
+            for (int model = 0; model < kInstrumentCount[track]; model++)
+                for (int k = 0; k < 12; k++) {
+                    if (!kShown[track == kBass ? 0 : track == kPad ? 1 : 2][k]) continue;
+                    double level[2] = {}, diff = 0.0;
+                    Buffer out[2];
+                    for (int hi = 0; hi < 2; hi++) {
+                        enaga::clock::stop();
+                        Groove g;
+                        g.init();
+                        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+                        g.set_instrument(track, model);
+                        g.set_synth(track, 0, k, hi ? 127 : -127);
+                        g.hit(track, 2, 100);
+                        Buffer held = channel(run(g, 0.4), 0);
+                        g.release(track, 2);
+                        const Buffer after = channel(run(g, 0.8), 0);
+                        held.insert(held.end(), after.begin(), after.end());
+                        out[hi] = held;
+                        level[hi] = rms(out[hi]);
+                    }
+                    for (size_t i = 0; i < out[0].size(); i++) diff += (out[0][i] - out[1][i]) * (out[0][i] - out[1][i]);
+                    diff = std::sqrt(diff / double(out[0].size())) / (level[0] + level[1] + 1e-9);
+                    if (diff < 0.03) { dead++; std::printf("  no effect: track %d model %d setting %d (%.4f)\n", track, model, k, diff); }
+                }
+        t.check("every synthesis setting changes the sound", dead == 0);
+    }
+
     // Every kit's every sound: heard, never too loud (prints each one's peak).
     for (int kit = 0; kit < kDrumKits; kit++)
         for (int s = 0; s < kSoundCount; s++) {

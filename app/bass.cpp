@@ -50,11 +50,14 @@ void BassVoice::note_on(float hz, float velocity) {
     filter_env_ = 1.0f;
     stage_ = kAttack;
     scoop_ = 1.0f;
-    blat_ = 1.0f;
+    blat_ = model_ == 5 ? snap_ : 1.0f;            // TUBA: CLAQUE, its blat (0 none, 1 as made, 2 more)
+    blip_ = model_ >= 6 ? uint32_t(0.02f * snap_ * kRate) : 0;   // 8 BITS: CLAQUE, an octave up at first (up to 40 ms)
     if (model_ == 4) {                             // plucked by a finger: the string pulled aside (a round shape, a
         float len = 1.0f / (target_dt_ > 1e-5f ? target_dt_ : 1e-5f);   // breath of noise), softened twice
         while (len > float(kString - 4)) len *= 0.5f;
-        const uint32_t n = uint32_t(len), at = n / 4 > 0 ? n / 4 : 1;
+        // FORME: plucked nearer the bridge (nasal); CLAQUE: a harder finger (brighter).
+        const uint32_t n = uint32_t(len), at0 = uint32_t(float(n) * (0.25f - 0.2f * clamp(shape_, 0.0f, 1.0f))), at = at0 > 0 ? at0 : 1;
+        const float soft = clamp(0.15f + 0.2f * snap_, 0.1f, 0.6f);
         float lp1 = 0.0f, lp2 = 0.0f;
         for (uint32_t k = 0; k < kString; k++) string_[k] *= 0.3f;   // (what still rings fades into the new pluck)
         static_assert((kString & (kString - 1)) == 0, "kString: a power of two (masks, no division)");
@@ -62,8 +65,8 @@ void BassVoice::note_on(float hz, float velocity) {
             float shape = i < at ? float(i) / float(at) : float(n - i) / float(n - at);
             seed_ = seed_ * 1664525u + 1013904223u;
             shape += 0.04f * float(int32_t(seed_ >> 8) - (1 << 23)) * (1.0f / float(1 << 23));
-            lp1 += 0.25f * (shape - lp1);
-            lp2 += 0.25f * (lp1 - lp2);
+            lp1 += soft * (shape - lp1);
+            lp2 += soft * (lp1 - lp2);
             if (k >= n) string_[(string_at_ + kString - n + i) & (kString - 1)] += (lp2 - 0.5f) * (0.6f + 0.4f * velocity);
         }
         touch_ = 0.0f;
@@ -107,7 +110,7 @@ float BassVoice::pluck(float dt) {
     body_band_ += kBody * (y - body_low_ - 0.7f * body_band_);
     // Then darker still, as much for every note (about its 6th harmonic), so it sounds the same up and down.
     const float c = clamp(6.0f * dt * 6.2832f, 0.01f, 0.5f);
-    tone1_ += c * (y + 0.6f * body_band_ - tone1_);
+    tone1_ += c * (y + (0.6f + 3.0f * reson_) * body_band_ - tone1_);   // RESONANCE: more of the body
     tone2_ += c * (tone1_ - tone2_);
     return tone2_;
 }
@@ -166,9 +169,13 @@ void BassVoice::render_synth(float *out, uint32_t frames) {
             enaga_oscillator_add(&o, x, count, ENAGA_WAVE_PULSE, dt, inv_dt, m.saw * square, 0.5f);
         }
     }
-    if (m.sine > 0.0f) {
+    if (m.sine > 0.0f) {                               // (FORME: the sine towards a square too)
         enaga_oscillator o = start;
-        enaga_oscillator_add(&o, x, count, ENAGA_WAVE_SINE, dt, inv_dt, m.sine, 0.5f);
+        enaga_oscillator_add(&o, x, count, ENAGA_WAVE_SINE, dt, inv_dt, m.sine * (1.0f - square), 0.5f);
+        if (square > 0.0f) {
+            o = start;
+            enaga_oscillator_add(&o, x, count, ENAGA_WAVE_PULSE, dt, inv_dt, 0.7f * m.sine * square, 0.5f);
+        }
     }
     enaga_oscillator_advance(&osc_, count, dt);
     // Very low (two octaves down), the sub would only rumble: it fades out under 30 Hz.
@@ -229,6 +236,7 @@ void BassVoice::render_add(float *out, uint32_t frames) {
     const float sub_gain = 1.0f + 2.0f * sub_, square = shape_;
     const float glide = 1.0f - keep(clamp(glide_s_, 0.002f, 1.0f));   // 45 ms as made, to get most of the way
     float a1 = 1.0f, a2 = 0.0f, a3 = 0.0f;
+    const float touch_rate = 0.004f / (1.0f + 40.0f * attack_ * attack_);
     for (uint32_t i = 0; i < frames; i++) {
         // Level.
         switch (stage_) {
@@ -249,8 +257,14 @@ void BassVoice::render_add(float *out, uint32_t frames) {
             const float y = pluck(dt_);
             const float gate = stage_ == kRelease ? amp_ : 1.0f;
             if (stage_ == kHold) amp_ = 1.0f;
-            touch_ += (1.0f - touch_) * 0.004f;        // a soft start (the finger's flesh), about 5 ms
-            const float sample = y * gate * touch_ * 1.5f * velocity_ + offset_;
+            touch_ += (1.0f - touch_) * touch_rate;    // a soft start (the finger's flesh), about 5 ms (ATTAQUE: slower)
+            float z = y;
+            if (sub_ > 0.0f) {                         // SUB: a sine an octave down, following the string
+                z += 0.5f * sub_ * sin_turns(sub_phase_);
+                sub_phase_ = wrap(sub_phase_ + 0.5f * dt_);
+            }
+            if (disto_ > 0.0f) z = soft_clip(z * (1.0f + 8.0f * disto_)) * (1.0f / (1.0f + 1.5f * disto_));
+            const float sample = z * gate * touch_ * 1.5f * velocity_ + offset_;
             offset_ *= 0.993f;
             last_ = sample;
             out[i] += sample;
@@ -258,11 +272,20 @@ void BassVoice::render_add(float *out, uint32_t frames) {
         }
         if (model_ >= 6) {                             // 8 BITS: no filter, no smoothing: 16 levels, as a handheld's chip
             float wave;
+            const float sq = phase_ < 0.5f ? 0.8f : -0.8f;
             if (model_ == 6) wave = phase_ < 0.125f + 0.375f * square ? 0.8f : -0.8f;                  // CARRE: FORME 12 % to 50 %
             else if (model_ == 7) wave = 0.9f * (phase_ < 0.5f ? 4.0f * phase_ - 1.0f : 3.0f - 4.0f * phase_);   // ONDE: a triangle
             else wave = 0.8f * (2.0f * phase_ - 1.0f);                                                  // ESCALIER: a saw
-            wave = float(int(wave * 7.5f + 8.0f)) * (1.0f / 7.5f) - 1.0f - (1.0f / 15.0f);               // 4 bits
-            phase_ = wrap(phase_ + dt_);
+            if (model_ != 6) wave += (sq - wave) * square;                                              // FORME: towards a square
+            if (sub_ > 0.0f) wave += 0.5f * sub_ * (sub_phase_ < 0.5f ? 0.8f : -0.8f);                 // SUB: a square an octave down
+            if (reson_ > 0.0f) wave += 0.5f * reson_ * (wrap(2.0f * phase_) < 0.25f ? 0.8f : -0.8f);   // RESONANCE: a thin ring an octave up
+            wave = clamp(wave, -1.0f, 1.0f);
+            const float steps = 7.5f * (1.0f - 0.85f * disto_);                                       // DISTO OSC: fewer bits (down to 2)
+            wave = float(int(wave * steps + steps + 0.5f)) * (1.0f / steps) - 1.0f;                     // 4 bits
+            const float step_dt = blip_ > 0 ? 2.0f * dt_ : dt_;                                         // CLAQUE: an octave up at first
+            if (blip_ > 0) blip_--;
+            phase_ = wrap(phase_ + step_dt);
+            sub_phase_ = wrap(sub_phase_ + 0.5f * step_dt);
             const float sample = wave * amp_ * velocity_ * 0.5f + offset_;
             offset_ *= 0.993f;
             last_ = sample;

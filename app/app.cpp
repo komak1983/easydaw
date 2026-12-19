@@ -114,6 +114,13 @@ const char *const kDrumNames[kKitCount][kRows] = {
     {"BOUM 808", "CAISSE", "CLAP", "TSS", "TCHHH", "TOM", "CLOCHE", "RIM"},
     {"DJEMBE", "SLAP", "SHAKER", "CLAVES", "TAMBOURI", "CONGA", "BONGO", "TRIANGLE"},
     {"TONNERRE", "GOUTTE", "OISEAU", "CRAC", "VAGUE", "CRAPAUD", "GRILLON", "BOIS"}};
+// Each kit's sound's family, so a drum pad's list offers its own kind first: 0 GROSSE CAISSE, 1 CAISSE CLAIRE, 2 CLAP,
+// 3 CHARLEY, 4 CYMBALE, 5 TOM, 6 PERCUS, 7 BRUITAGE. A pad's own kind: its row's in BATTERIE.
+constexpr int kDrumFamilies = 8;
+const char *const kFamilyNames[kDrumFamilies] = {"GROSSE CAISSE", "CAISSE CLAIRE", "CLAP", "CHARLEY", "CYMBALE", "TOM", "PERCUS", "BRUITAGE"};
+constexpr int8_t kDrumFamily[kKitCount][kRows] = {
+    {0, 1, 2, 3, 4, 5, 5, 6}, {0, 1, 2, 3, 4, 0, 5, 4}, {0, 1, 2, 3, 4, 5, 5, 6},
+    {0, 1, 2, 3, 4, 5, 6, 6}, {0, 1, 3, 6, 3, 5, 5, 6}, {7, 7, 7, 7, 7, 7, 7, 7}};
 // Notes' names, a semitone each from DO; the scales' and keys' names (F7, GAMME).
 const char *const kPitchNames[12] = {"DO", "DO#", "RE", "MIB", "MI", "FA", "FA#", "SOL", "SOL#", "LA", "SIB", "SI"};
 const char *const kScaleNames[kScaleCount] = {"PENTA-", "PENTA+", "MAJEUR", "MINEUR", "BLUES", "DORIEN", "JAPON"};
@@ -1196,10 +1203,17 @@ public:
                 return true;
             }
             const int row = selected_[kDrums], all = int(kKitCount) * int(kSoundCount);
-            int i = groove_.drum_kit(row) * kSoundCount + groove_.drum_sound(row);
-            if (key == ENAGA_KEY_LEFT || key == ENAGA_KEY_RIGHT) i += d * kSoundCount;   // the next kit, same drum
-            else i += d;
-            i = (i % all + all) % all;
+            int order[int(kKitCount) * int(kSoundCount)];
+            drum_order(row, order);
+            int at = drum_place(row, order);
+            if (key == ENAGA_KEY_LEFT || key == ENAGA_KEY_RIGHT) {   // the next family's first
+                const int f = family_of(order[at]);
+                do at = (at + d + all) % all; while (family_of(order[at]) == f);
+                if (d < 0) while (family_of(order[(at + all - 1) % all]) == family_of(order[at])) at = (at + all - 1) % all;
+            } else {
+                at = (at + d + all) % all;
+            }
+            const int i = order[at];
             groove_.set_drum(row, i / kSoundCount, i % kSoundCount);
             groove_.hit(kDrums, row, 100);               // hear it
             groove_.release(kDrums, row);
@@ -1229,11 +1243,27 @@ public:
         }
         return key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D;
     }
+    // A drum pad's list: every kit's sounds, its own family first (as its row in BATTERIE), then the next ones.
+    static int family_of(int i) { return kDrumFamily[i / kSoundCount][i % kSoundCount]; }
+    static void drum_order(int row, int *order) {
+        int n = 0;
+        const int own = kDrumFamily[0][row < 0 ? 0 : row % kRows];
+        for (int f = 0; f < kDrumFamilies; f++)
+            for (int i = 0; i < int(kKitCount) * int(kSoundCount); i++)
+                if (family_of(i) == (own + f) % kDrumFamilies) order[n++] = i;
+    }
+    int drum_place(int row, const int *order) const {
+        const int now = groove_.drum_kit(row) * kSoundCount + groove_.drum_sound(row);
+        for (int k = 0; k < int(kKitCount) * int(kSoundCount); k++) if (order[k] == now) return k;
+        return 0;
+    }
     void draw_instru(enaga::Canvas &canvas) {
         if (track_ == kDrums) {                          // a list, as the instruments': kits, or every kit's drums
             const bool whole = !one_drum();
             const int row = selected_[kDrums], all = whole ? int(kKitCount) : int(kKitCount) * int(kSoundCount);
-            const int cursor = whole ? groove_.instrument(kDrums) : groove_.drum_kit(row) * kSoundCount + groove_.drum_sound(row);
+            int order[int(kKitCount) * int(kSoundCount)];
+            drum_order(row, order);
+            const int cursor = whole ? groove_.instrument(kDrums) : drum_place(row, order);
             const int first = all <= 8 ? 0 : cursor < 4 ? 0 : cursor > all - 5 ? all - 8 : cursor - 3;
             for (int line = 0; line < 8 && first + line < all; line++) {
                 const int i = first + line, y = 32 + line * 10;
@@ -1243,12 +1273,18 @@ public:
                 if (whole) {
                     named(canvas, 16, y, kKitNames[i], at ? 0 : 9);
                 } else {
-                    canvas.text(16, y, kKitNames[i / kSoundCount], at ? 0 : 6);
-                    canvas.text(70, y, kDrumNames[i / kSoundCount][i % kSoundCount], at ? 0 : 11);
+                    const int o = order[i];
+                    canvas.text(16, y, kKitNames[o / kSoundCount], at ? 0 : 6);
+                    canvas.text(70, y, kDrumNames[o / kSoundCount][o % kSoundCount], at ? 0 : 11);
                 }
             }
-            char hint[22] = "PAD 1: <> KIT";
-            hint[4] = char('1' + row);
+            char hint[22] = {};
+            if (!whole) {                                  // the family shown: < > the next one
+                const char *f = kFamilyNames[family_of(order[cursor])];
+                int n = 0;
+                for (; f[n] && n < 17; n++) hint[n] = f[n];
+                hint[n++] = ' ', hint[n++] = '<', hint[n++] = '>';
+            }
             if (now_ < show_until_) canvas.text(2, 117, shown_, 15);
             else canvas.text(2, 117, whole ? "TOUCHE UN PAD: SON" : hint, 7);
             return;

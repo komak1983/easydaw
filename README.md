@@ -4,7 +4,6 @@
 
 Une groovebox pensée pour les enfants (et le jeu sans prise de tête) sur **Sonicware SmplTrek** avec le firmware [Enaga](https://github.com/seawaffle/enaga) (v1.0.0 ou plus récente). Pas d'arborescence profonde : des pads, des pas, **PLAY**.
 
-- **Essayer sans la machine** : version navigateur disponible dans le dépôt (carte interactive : [docs/plan-touches.html](docs/plan-touches.html)).
 - **7 pistes** : batterie (6 kits), trois instrument au choix avec presets réglables (basses, pianos, nappes), plus 3 pistes micro (**SPLIT**, **KEY**, **LOOPER**).
 - **Séquenceur** : 1 à 4 mesures, longueurs de pas de 1 a 64 par mesure étirables, automations pas à pas, 64 morceaux sur carte SD (4 banques de 16), annuler / refaire (12 coups). Expoptables en temps réel en .wav (FUNC + REC puis play pour demarrer, puis stop)
 - **Master & effets** : filtre, triture, bégaiement, dub, gammes.

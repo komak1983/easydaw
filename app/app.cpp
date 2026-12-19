@@ -883,6 +883,8 @@ public:
     static constexpr int kStepBank = 4, kBaseBank = 5;   // (VALUE pushed: the base settings, ECHO PAN GRAVE AIGU, whatever A-D hold)
     static constexpr int kSynthT = 26;            // a drum pad held: that drum's TIMBRE BRUIT VARIATION DISTO (26-29)
     static constexpr int kStripT = 42;            // PISTE of TRK 2-4: Groove's strip settings, 42 + k
+    static constexpr int kFlangeT = 53;           // a drum's FLANGER, TEMPS FLANG (the drum chosen)
+    int strip_k(int t) const { return t >= kFlangeT ? selected_[kDrums] * 2 + (t - kFlangeT) : t - kStripT; }
     static constexpr int kModT = 30;              // a note held on TRK 2-4: the engine's new settings, 30 + k (k 4-11; 8-11 are SON's four)
     static constexpr int kEchoTime = 25;          // a track's group B: the echo's time (the song's, as on GLOBAL)
     // A note held on an instrument (TRK 2-4): its four are the instrument's SON (how its sound is made).
@@ -948,7 +950,7 @@ public:
         // A drum pad held: that drum's own, A COULEUR (FILTRE TIMBRE ENVELOPPE BRUIT), B ESPACE (ECHO REVERB VARIATION: the
         // sends of this sound), C NOTE as always, D SALE (DISTO, CRUNCH). What belongs to the whole kit isn't there.
         if (track_ == kDrums && one_drum()) {
-            static const int8_t kOne[4][4] = {{3, 26, 7, 27}, {1, 5, 28, -1}, {0, 2, 4, 24}, {29, -1, 6, -1}};
+            static const int8_t kOne[4][4] = {{3, 26, 7, 27}, {1, 5, 28, -1}, {0, 2, 4, 24}, {29, 53, 6, 54}};   // D: .. FLANGER .. its TEMPS
             return kOne[bank][k];
         }
         const int t = kGroups[groove_.kind(track_)][bank][k];
@@ -975,7 +977,7 @@ public:
                 if (m == kNoMovement) groove_.clear_synth_movement(t, r, k, to);
                 else groove_.record_synth(t, r, k, to, m);
             }
-        for (int k = 0; k < Groove::kStripSettings && melodic_slot(t) >= 0; k++) {   // (PISTE of TRK 2-4 too)
+        for (int k = 0; k < Groove::strip_count(t); k++) {   // (PISTE of TRK 2-4, the drums' FLANGER, too)
             const int m = from < 0 ? kNoMovement : groove_.strip_movement(t, k, from);
             if (m == kNoMovement) groove_.clear_strip_movement(t, k, to);
             else groove_.record_strip(t, k, to, m);
@@ -1032,7 +1034,7 @@ public:
         if (t < 12) return melodic_here() && groove_.synth_moving(track_, 0, t - 8);
         if (t < 16) return has_tones() && groove_.tone_moving(track_, t - 12);
         if (t == kEchoTime) return false;
-        if (t >= kStripT) return groove_.strip_moving(track_, t - kStripT);
+        if (t >= kStripT) return groove_.strip_moving(track_, strip_k(t));
         if (t >= kModT) return groove_.synth_moving(track_, 0, t - kModT);
         if (t >= kSynthT) return groove_.synth_moving(kDrums, selected_[kDrums], t - kSynthT);
         if (t >= 20) return moving(kStepParams[t - 20]);
@@ -1045,6 +1047,7 @@ public:
         if (t < 8) return effect_name(track_, t % 4, t >= 4);
         if (t < 12) return sound_name(track_, t - 8);
         if (t < 16) return has_tones() ? kToneNames[t - 12] : "-";
+        if (t >= kFlangeT) return t == kFlangeT ? "FLANGER" : "TEMPS FLANG";
         if (t >= kStripT) {
             static const char *const kStripNames[Groove::kStripSettings] = {"ECHO REPET", "ECHO TEMPS", "ECHO BAISSE", "COUPE BAS", "RESO COUPE", "LARGEUR", "LOFI",
                                                                                  "VIT ARP", "VIBRATO", "OCTAVE", "TEMPS LARG"};
@@ -1072,7 +1075,7 @@ public:
         if (t < 12) return melodic_here() ? groove_.synth_now(track_, 0, t - 8) : groove_.sound(track_, t - 8);
         if (t < 16) return groove_.tone_now(track_, t - 12);
         if (t == kEchoTime) return song_value(kSongEcho);
-        if (t >= kStripT) return groove_.strip_now(track_, t - kStripT);
+        if (t >= kStripT) return groove_.strip_now(track_, strip_k(t));
         if (t >= kModT) return groove_.synth_now(track_, 0, t - kModT);
         if (t >= kSynthT) return groove_.synth_now(kDrums, selected_[kDrums], t - kSynthT);
         if (t >= 20) { const int v = value_now(selected_[track_], kStepParams[t - 20]); return t == 20 && v < 0 ? 0 : v; }
@@ -1100,7 +1103,7 @@ public:
         } else if (t < 16) {
             if (has_tones()) tone_turn(t - 12, delta);
         } else if (t >= kStripT) {
-            strip_turn(t - kStripT, delta * accel(kSoundMax), target_name(t));
+            strip_turn(strip_k(t), delta * accel(kSoundMax), target_name(t));
         } else if (t >= kModT) {
             synth_turn(track_, t - kModT, delta * accel(kSoundMax), target_name(t));
         } else if (t >= kSynthT) {
@@ -1128,8 +1131,8 @@ public:
             groove_.clear_tone_movements(track_, t - 12);
             if (reset) groove_.set_tone(track_, t - 12, 0);
         } else if (t >= kStripT) {
-            groove_.clear_strip_movements(track_, t - kStripT);
-            if (reset) groove_.set_strip(track_, t - kStripT, 0);
+            groove_.clear_strip_movements(track_, strip_k(t));
+            if (reset) groove_.set_strip(track_, strip_k(t), 0);
         } else if (t >= kModT) {
             groove_.clear_synth_movements(track_, 0, t - kModT);
             if (reset) groove_.set_synth(track_, 0, t - kModT, 0);
@@ -3710,7 +3713,7 @@ private:
         for (int w = 0; w < kMixCount; w++) groove_.clear_mix_movements(track_, w);
         for (int k = 0; k < kToneSettings; k++) groove_.clear_tone_movements(track_, k);
         for (int r = 0; r < kRows; r++) for (int k = 0; k < Groove::kMelodicSynth; k++) groove_.clear_synth_movements(track_, r, k);
-        for (int k = 0; k < Groove::kStripSettings; k++) groove_.clear_strip_movements(track_, k);
+        for (int k = 0; k < Groove::strip_count(track_); k++) groove_.clear_strip_movements(track_, k);
         groove_.clear_mute_movements(track_);
         show_text("PISTE: AUTOS EFFACEES");
     }

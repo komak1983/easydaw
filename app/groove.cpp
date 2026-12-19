@@ -1260,7 +1260,7 @@ void Groove::reset_track(int track) {
     for (int k = 0; k < kToneSettings; k++) set_tone(track, k, 0), clear_tone_movements(track, k);
     for (int w = 0; w < kMixCount; w++) clear_mix_movements(track, w);
     clear_mute_movements(track);
-    for (int k = 0; k < kStripSettings; k++) set_strip(track, k, 0), clear_strip_movements(track, k);
+    for (int k = 0; k < strip_count(track); k++) set_strip(track, k, 0), clear_strip_movements(track, k);
 }
 
 // The track's settings as made (the knobs), its notes and every movement kept; its instrument stays.
@@ -1277,7 +1277,7 @@ void Groove::reset_settings(int track) {
     eq_[1][track] = 0;
     for (int k = 0; k < kSoundSettings; k++) sound_[track][k] = int8_t(kSoundStart[kind(track)][k]);
     for (int k = 0; k < kToneSettings; k++) set_tone(track, k, 0);
-    for (int k = 0; k < kStripSettings; k++) set_strip(track, k, 0);
+    for (int k = 0; k < strip_count(track); k++) set_strip(track, k, 0);
 }
 
 void Groove::set_step(int track, int row, int step, bool on) {
@@ -1790,6 +1790,7 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
             }
             crush_count_[s] = count, crush_held_[s] = held;
         }
+        flanger(s, mono, n);
         equalize(kDrums, s, mono, n);
         shape(kDrums, s, mono, n);
         float gl, gr;
@@ -1809,6 +1810,33 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
     mix_keys(left, right, from, n);
     for (int t : kMelodic)
         if (kind(t) == kBass) mix_bass(t, left, right, from, n);
+}
+
+// A drum's FLANGER (pad held, D SALE): its sound fed back after 0.3 to 10 ms (TEMPS FLANG), the more the closer to
+// ringing; time and feedback glide, so turning it sweeps like a flanger. Off at 0 (nothing done once it has died out).
+void Groove::flanger(int s, float *mono, uint32_t n) {
+    Flange &f = flange_[s];
+    const int step = played_step_[kDrums][s];
+    const float feed = float(strip_at(kDrums, s * 2, step)) * (0.93f / float(kSoundMax));
+    const float time = 16.0f + float(strip_at(kDrums, s * 2 + 1, step)) * (464.0f / float(kSoundMax));
+    if (feed == 0.0f && f.feed < 0.001f) { f.feed = 0.0f, f.time = time; return; }
+    if (f.time == 0.0f) f.time = time;
+    const float df = (feed - f.feed) / float(n), dt = (time - f.time) * 0.3f / float(n);
+    float fb = f.feed, t = f.time;
+    float *const buf = flange_buf_[s];
+    uint32_t at = f.at;
+    for (uint32_t i = 0; i < n; i++) {
+        const float back = float(at) - t + 512.0f;
+        const uint32_t whole = uint32_t(back);
+        const float frac = back - float(whole);
+        const float a = buf[whole & 511], b = buf[(whole + 1) & 511];
+        const float y = mono[i] + fb * (a + frac * (b - a));
+        at = (at + 1) & 511;
+        buf[at] = y;
+        mono[i] = y * (1.0f - 0.45f * fb);
+        fb += df, t += dt;
+    }
+    f.feed = fb, f.time = t, f.at = at;
 }
 
 // PISTE: LOFI, then COUPE BAS: a high-pass, 20 Hz to 2 kHz, RESO COUPE its peak; gliding to the setting at each block.

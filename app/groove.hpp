@@ -803,10 +803,13 @@ public:
     // PISTE of TRK 2-4, settings 0-127 (0: off), on the song's steps too, kept in a file of their own (STRIP.BIN):
     // the MIDI echo (REPETITIONS, TEMPS in steps, BAISSE of force each time), COUPE BAS and its RESO, LARGEUR, LOFI;
     // and (SYNTHESE) VIT ARP, the bass's VIBRATO and OCTAVE, LARGEUR's TEMPS.
-    static constexpr int kStripSettings = 11, kStripLanes = kMelodicCount * kStripSettings;
+    // The drums: each drum's FLANGER and TEMPS FLANG (k = row * 2 + 0 or 1).
+    static constexpr int kStripSettings = 11, kDrumStrip = kRows * 2, kStripLanes = kMelodicCount * kStripSettings + kDrumStrip;
+    static constexpr int strip_count(int track) { return track == kDrums ? kDrumStrip : melodic_slot(track) >= 0 ? kStripSettings : 0; }
     enum StripSetting : int { kEchoRepeats, kEchoSteps, kEchoFall, kLowCut, kLowReso, kWidth, kLofi, kArpSpeed, kBassVibrato, kBassOctave, kWidthTime };
     static constexpr int strip_lane(int track, int k) {
-        return melodic_slot(track) >= 0 && k >= 0 && k < kStripSettings ? melodic_slot(track) * kStripSettings + k : -1;
+        return track == kDrums ? (k >= 0 && k < kDrumStrip ? kMelodicCount * kStripSettings + k : -1)
+             : melodic_slot(track) >= 0 && k >= 0 && k < kStripSettings ? melodic_slot(track) * kStripSettings + k : -1;
     }
     int strip_get(int track, int k) const { const int l = strip_lane(track, k); return l < 0 ? 0 : int(strip_val_[l]); }
     void set_strip(int track, int k, int v) {
@@ -1266,6 +1269,10 @@ private:
     StripState strip_state_[kMelodicCount];
     enaga::dsp::Tape lofi_[kMelodicCount];           // LOFI: Enaga's tape
     float strip_late_[kMelodicCount][1024] = {};
+    struct Flange { float time = 0.0f, feed = 0.0f; uint32_t at = 0; };   // a drum's FLANGER: gliding, where it writes
+    Flange flange_[kSoundCount];
+    float flange_buf_[kSoundCount][512] = {};
+    void flanger(int s, float *mono, uint32_t n);
     struct Echo {                                     // ECHO MIDI: a step's notes again, later and softer
         int32_t frames = -1, every = 0, gate = -1;
         int left = 0, step = 0;

@@ -53,6 +53,7 @@ private:
     float lp1_ = 0.0f, lp2_ = 0.0f;        // its state (two one-poles)
     float timbre_ = 0.0f, color_ = 0.0f, drive_ = 0.0f, dark_ = 0.0f;   // the sound's own settings; the dark noise's low-pass state
     float phase_ = 0.0f, phase2_ = 0.0f;   // oscillators, in turns
+    float metal_[6] = {};                  // the metal's six squares (hats, cymbals), in turns
     float pitch_ = 0.0f;                   // the pitch sweep above the base frequency, in Hz
     float last_ = 0.0f, offset_ = 0.0f;    // the last output, and what a cut or a new hit leaves of it (fades in ~3 ms: no click)
     float amp_ = 0.0f, noise_amp_ = 0.0f;  // the tone's and the noise's envelopes

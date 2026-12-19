@@ -27,19 +27,25 @@ struct Recipe {
     float noise_lp_hz = 0.0f;
     int bursts = 0;
     float gap_s = 0.0f;
+    // Optional (0: none): metal in place of the noise, six square waves at the classic analog machine's odd ratios
+    // from this pitch (its hats, cymbals), then through the same filters as the noise.
+    float metal_hz = 0.0f;
 };
 
+// The six squares' ratios (the analog machine's 205, 304, 370, 523, 540 and 800 Hz).
+constexpr float kMetal[6] = {1.0f, 1.4827f, 1.8003f, 2.5460f, 2.6303f, 3.8967f};
+
 constexpr Recipe kRecipes[kDrumKits][kSoundCount] = {
-    {   // BATTERIE: an electronic kit
+    {   // BATTERIE: a real kit, played (skins with their partials, the beater, the snare's wires, cymbals' hiss)
         // base   sweep  sweep_s  tone_s  tone   noise_s noise  hp     band     ratio2 level2 square
-        {48.0f, 160.0f, 0.035f, 0.32f, 1.00f, 0.004f, 0.25f, 0.0f, 0.0f, 0.0f, 0.0f, false},        // kick
-        {185.0f, 60.0f, 0.020f, 0.07f, 0.45f, 0.120f, 0.60f, 0.5f, 0.0f, 0.0f, 0.0f, false},        // snare
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.110f, 0.90f, 0.0f, 1150.0f, 0.0f, 0.0f, false},        // clap
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.030f, 0.40f, 0.85f, 0.0f, 0.0f, 0.0f, false},         // closed hat
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.280f, 0.32f, 0.85f, 0.0f, 0.0f, 0.0f, false},         // open hat
-        {95.0f, 60.0f, 0.050f, 0.28f, 0.80f, 0.010f, 0.10f, 0.0f, 0.0f, 0.0f, 0.0f, false},        // low tom
-        {150.0f, 80.0f, 0.050f, 0.22f, 0.75f, 0.010f, 0.10f, 0.0f, 0.0f, 0.0f, 0.0f, false},       // high tom
-        {480.0f, 120.0f, 0.004f, 0.022f, 0.44f, 0.006f, 0.45f, 0.7f, 0.0f, 3.48f, 1.09f, false},   // rimshot
+        {58.0f, 95.0f, 0.018f, 0.26f, 1.00f, 0.006f, 0.50f, 0.85f, 0.0f, 1.59f, 0.15f, false},     // kick: the skin and the beater's knock
+        {195.0f, 45.0f, 0.012f, 0.09f, 0.50f, 0.130f, 0.60f, 0.5f, 0.0f, 1.59f, 0.15f, false},  // snare: the wires ring on
+        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.060f, 0.95f, 0.0f, 1700.0f, 0.0f, 0.0f, false},       // clap: dry hands
+        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.026f, 0.75f, 0.88f, 0.0f, 0.0f, 0.0f, false},       // closed hat
+        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.420f, 0.30f, 0.9f, 7500.0f, 0.0f, 0.0f, false},       // open hat: a cymbal's hiss
+        {98.0f, 35.0f, 0.030f, 0.38f, 0.85f, 0.020f, 0.15f, 0.4f, 0.0f, 1.59f, 0.25f, false},      // floor tom
+        {165.0f, 45.0f, 0.030f, 0.28f, 0.80f, 0.015f, 0.15f, 0.4f, 0.0f, 1.59f, 0.25f, false},     // high tom
+        {560.0f, 140.0f, 0.003f, 0.035f, 0.50f, 0.010f, 0.35f, 0.6f, 0.0f, 2.40f, 0.60f, false},   // a stick on the rim (TOC)
     },
     {   // TECHNO: a drum machine of the dance floor, dry and punchy, driven
         {50.0f, 280.0f, 0.022f, 0.42f, 1.00f, 0.002f, 0.55f, 0.6f, 0.0f, 0.0f, 0.0f, false},       // kick: a click, a thump
@@ -49,12 +55,12 @@ constexpr Recipe kRecipes[kDrumKits][kSoundCount] = {
         {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.420f, 0.42f, 0.93f, 0.0f, 0.0f, 0.0f, false},         // open hat: long
         {44.0f, 70.0f, 0.040f, 1.10f, 1.00f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false},           // a long sub boom
         {180.0f, 110.0f, 0.030f, 0.20f, 0.80f, 0.006f, 0.15f, 0.3f, 0.0f, 0.0f, 0.0f, false},      // tom
-        {540.0f, 0.0f, 0.005f, 0.09f, 0.40f, 0.0f, 0.0f, 0.0f, 0.0f, 1.48f, 0.85f, true},          // cowbell
+        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.900f, 0.40f, 0.8f, 6000.0f, 0.0f, 0.0f, false, 0.0f, 0, 0.0f, 410.0f},   // ride: metal
     },
     {   // BIP: an old video game's, in square waves and crunchy noise
         {60.0f, 240.0f, 0.03f, 0.18f, 0.45f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, true},
         {220.0f, 110.0f, 0.02f, 0.05f, 0.30f, 0.09f, 0.55f, 0.0f, 0.0f, 0.0f, 0.0f, true},
-        {660.0f, 0.0f, 0.01f, 0.07f, 0.25f, 0.05f, 0.40f, 0.3f, 0.0f, 1.5f, 0.8f, true},
+        {0.0f, 0.0f, 0.01f, 0.00f, 0.00f, 0.04f, 0.60f, 0.0f, 0.0f, 0.0f, 0.0f, false, 3000.0f, 2, 0.030f},   // a chip's noise, twice
         {0.0f, 0.0f, 0.01f, 0.00f, 0.00f, 0.02f, 0.45f, 0.95f, 0.0f, 0.0f, 0.0f, false},
         {0.0f, 0.0f, 0.01f, 0.00f, 0.00f, 0.15f, 0.40f, 0.95f, 0.0f, 0.0f, 0.0f, false},
         {131.0f, 60.0f, 0.06f, 0.20f, 0.40f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, true},
@@ -64,11 +70,11 @@ constexpr Recipe kRecipes[kDrumKits][kSoundCount] = {
     {   // ANALOG: the classic analog drum machine (in the 808 way): a long boom, a two-head snare, metal hats
         {49.0f, 90.0f, 0.050f, 0.55f, 1.00f, 0.002f, 0.10f, 0.0f, 0.0f, 0.0f, 0.0f, false},        // kick: a long boom
         {180.0f, 40.0f, 0.020f, 0.08f, 0.50f, 0.160f, 0.55f, 0.7f, 0.0f, 1.83f, 0.35f, false},     // snare: two heads and the wires
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.140f, 0.90f, 0.0f, 1100.0f, 0.0f, 0.0f, false},       // clap
-        {820.0f, 0.0f, 0.005f, 0.030f, 0.12f, 0.035f, 0.35f, 0.9f, 0.0f, 1.47f, 0.9f, true},       // closed hat: square metal and noise
-        {820.0f, 0.0f, 0.005f, 0.300f, 0.10f, 0.300f, 0.30f, 0.9f, 0.0f, 1.47f, 0.9f, true},       // open hat
-        {88.0f, 30.0f, 0.040f, 0.35f, 0.90f, 0.004f, 0.10f, 0.0f, 0.0f, 0.0f, 0.0f, false},        // low tom
-        {300.0f, 25.0f, 0.010f, 0.17f, 0.80f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false},          // conga
+        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.240f, 0.85f, 0.0f, 1000.0f, 0.0f, 0.0f, false},       // clap: a long tail
+        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.040f, 0.60f, 0.9f, 7800.0f, 0.0f, 0.0f, false, 0.0f, 0, 0.0f, 205.0f},   // closed hat: six squares
+        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.380f, 0.50f, 0.9f, 7800.0f, 0.0f, 0.0f, false, 0.0f, 0, 0.0f, 205.0f},   // open hat
+        {80.0f, 25.0f, 0.050f, 0.45f, 0.90f, 0.004f, 0.10f, 0.0f, 0.0f, 0.0f, 0.0f, false},        // low tom: round, long
+        {540.0f, 0.0f, 0.004f, 0.10f, 0.40f, 0.0f, 0.0f, 0.0f, 0.0f, 1.4815f, 0.9f, true},         // cowbell: two squares
         {455.0f, 0.0f, 0.004f, 0.015f, 0.60f, 0.004f, 0.30f, 0.7f, 0.0f, 3.7f, 0.8f, false},       // rimshot
     },
     {   // PERCUS: hand drums (a skin's partials at 1, 1.59 and 2.14, a quick drop, the slap's noise) and little percussion
@@ -215,7 +221,9 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
     const uint32_t clap_until = clap_gap * (kClapBursts - 1), burst_until = burst_gap * uint32_t(r.bursts > 1 ? r.bursts - 1 : 0);
     uint32_t clap_at = clap_gap > 0 ? clap_gap - 1 - age_ % clap_gap : ~0u;
     uint32_t burst_at = burst_gap > 0 ? burst_gap - 1 - age_ % burst_gap : ~0u;
-    const bool second = r.level2 > 0.0f, driven = playing_kit_ == 1, low = lp_g_ > 0.0f;
+    const bool second = r.level2 > 0.0f, driven = playing_kit_ == 1, low = lp_g_ > 0.0f, metal = r.metal_hz > 0.0f;
+    float metal_inc[6], metal_ph[6];
+    for (int k = 0; k < 6; k++) metal_inc[k] = r.metal_hz * kMetal[k] * ratio_ * inv_rate, metal_ph[k] = metal_[k];
     const float hz2 = r.ratio2 * inv_rate, level2 = r.level2, lp_g = lp_g_;
     float amp = amp_, noise_amp = noise_amp_, pitch = pitch_, phase = phase_, phase2 = phase2_;
     float dark = dark_, last = last_, offset = offset_;
@@ -242,7 +250,16 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
 
         // The noise.
         if (noise_amp > 1e-5f) {
-            float n = noise();
+            float n;
+            if (metal) {                   // six squares, a little each
+                n = 0.0f;
+                for (int k = 0; k < 6; k++) {
+                    metal_ph[k] = wrap(metal_ph[k] + metal_inc[k]);
+                    n += metal_ph[k] < 0.5f ? 0.3f : -0.3f;
+                }
+            } else {
+                n = noise();
+            }
             if (hp > 0.0f) {               // one-pole high-pass
                 hp_y = hp * (hp_y + n - hp_x);
                 hp_x = n;
@@ -296,6 +313,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
     amp_ = amp, noise_amp_ = noise_amp, pitch_ = pitch, phase_ = phase, phase2_ = phase2;
     lp1_ = lp1, lp2_ = lp2, hp_y_ = hp_y, hp_x_ = hp_x, nlp1_ = nlp1, nlp2_ = nlp2, bp_low_ = bp_low, bp_band_ = bp_band;
     age_ = age;
+    for (int k = 0; k < 6; k++) metal_[k] = metal_ph[k];
 }
 
 }  // namespace easydaw

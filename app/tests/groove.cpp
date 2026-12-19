@@ -89,6 +89,23 @@ int main() {
         t.below("DUB: never runs away", peak(b), 1.5);
     }
 
+    // Every kit's every sound: heard, never too loud (prints each one's peak).
+    for (int kit = 0; kit < kDrumKits; kit++)
+        for (int s = 0; s < kSoundCount; s++) {
+            DrumVoice d;
+            d.set_kit(kit);
+            d.set_sound(Sound(s));
+            d.trigger(1.0f);
+            static float buf[48000];
+            for (float &x : buf) x = 0.0f;
+            d.render_add(buf, 48000);
+            float top = 0.0f, sum = 0.0f;
+            for (float x : buf) { top = std::fabs(x) > top ? std::fabs(x) : top; sum += x * x; }
+            std::printf("drum %d/%d peak %.2f energy %.1f\n", kit, s, top, sum);
+            t.above("a drum is heard", top, 0.05);
+            t.below("a drum is never too loud", top, 2.0);
+        }
+
     // A drum hit again while it rings (or cut by a choke) never jumps: the wave carries on from where it was.
     for (int again : {0, 1}) {
         DrumVoice d;

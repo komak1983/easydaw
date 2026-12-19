@@ -1050,7 +1050,7 @@ public:
         if (t >= kFlangeT) return t == kFlangeT ? "FLANGER" : "TEMPS FLANG";
         if (t >= kStripT) {
             static const char *const kStripNames[Groove::kStripSettings] = {"ECHO REPET", "ECHO TEMPS", "ECHO BAISSE", "COUPE BAS", "RESO COUPE", "LARGEUR", "LOFI",
-                                                                                 "VIT ARP", "VIBRATO", "OCTAVE", "TEMPS LARG"};
+                                                                                 "VIT ARP", "VIBRATO", "OCTAVE", "FLANGER"};
             return kStripNames[t - kStripT];
         }
         if (t >= kModT) return mod_name(groove_.kind(track_), t - kModT - 4);

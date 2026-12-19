@@ -1815,25 +1815,29 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
 // A drum's FLANGER (pad held, D SALE): its sound fed back after 0.3 to 10 ms (TEMPS FLANG), the more the closer to
 // ringing; time and feedback glide, so turning it sweeps like a flanger. Off at 0 (nothing done once it has died out).
 void Groove::flanger(int s, float *mono, uint32_t n) {
-    Flange &f = flange_[s];
     const int step = played_step_[kDrums][s];
-    const float feed = float(strip_at(kDrums, s * 2, step)) * (0.93f / float(kSoundMax));
-    const float time = 16.0f + float(strip_at(kDrums, s * 2 + 1, step)) * (464.0f / float(kSoundMax));
+    flange(s, float(strip_at(kDrums, s * 2, step)) * (0.93f / float(kSoundMax)),
+           16.0f + float(strip_at(kDrums, s * 2 + 1, step)) * (464.0f / float(kSoundMax)), mono, n);
+}
+
+// The feedback itself (i: a drum, or kSoundCount + a free track's slot).
+void Groove::flange(int i, float feed, float time, float *mono, uint32_t n) {
+    Flange &f = flange_[i];
     if (feed == 0.0f && f.feed < 0.001f) { f.feed = 0.0f, f.time = time; return; }
     if (f.time == 0.0f) f.time = time;
     const float df = (feed - f.feed) / float(n), dt = (time - f.time) * 0.3f / float(n);
     float fb = f.feed, t = f.time;
-    float *const buf = flange_buf_[s];
+    float *const buf = flange_buf_[i];
     uint32_t at = f.at;
-    for (uint32_t i = 0; i < n; i++) {
+    for (uint32_t k = 0; k < n; k++) {
         const float back = float(at) - t + 512.0f;
         const uint32_t whole = uint32_t(back);
         const float frac = back - float(whole);
         const float a = buf[whole & 511], b = buf[(whole + 1) & 511];
-        const float y = mono[i] + fb * (a + frac * (b - a));
+        const float y = mono[k] + fb * (a + frac * (b - a));
         at = (at + 1) & 511;
         buf[at] = y;
-        mono[i] = y * (1.0f - 0.45f * fb);
+        mono[k] = y * (1.0f - 0.45f * fb);
         fb += df, t += dt;
     }
     f.feed = fb, f.time = t, f.at = at;
@@ -1862,6 +1866,9 @@ void Groove::strip_sound(int track, float *mono, uint32_t n) {
             mono[i] += mix * (wet[i] - mono[i]);
         }
     }
+    // FLANGER: one knob; up, the feedback stronger and the delay shorter (10 ms to 0.3), so turning it sweeps.
+    const int fl = strip_now(track, kFlanger);
+    flange(kSoundCount + m, float(fl) * (0.9f / float(kSoundMax)), 480.0f - float(fl) * (464.0f / float(kSoundMax)), mono, n);
     if (s.cut < 0.002f) { s.hp = {0.0f, 0.0f}; return; }
     const float x = 3.14159265f * 20.0f * enaga::dsp::exp2(s.cut * 6.6f) / float(ENAGA_SAMPLE_RATE);
     const float g = x * (1.0f + x * x * (1.0f / 3.0f)), k = 2.0f - 1.85f * s.reso;   // tan(x), near enough so low
@@ -1876,8 +1883,7 @@ void Groove::widen(int track, const float *mono, uint32_t n, float gl, float gr,
     if (m < 0) return;
     StripState &s = strip_state_[m];
     float late[ENAGA_BLOCK_FRAMES];
-    const uint32_t lag = 240u + uint32_t(strip_now(track, kWidthTime)) * 6u;   // TEMPS LARG: 5 to 21 ms
-    enaga_delay_read(&s.late, lag, late, int(n));
+    enaga_delay_read(&s.late, 528, late, int(n));
     enaga_delay_write_block(&s.late, mono, int(n));
     const float w = float(strip_now(track, kWidth)) * (0.8f / float(kSoundMax)), tl = gl * w, tr = -gr * w;
     if (tl == 0.0f && s.side_l == 0.0f && s.side_r == 0.0f) return;

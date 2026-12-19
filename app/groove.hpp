@@ -802,11 +802,11 @@ public:
     }
     // PISTE of TRK 2-4, settings 0-127 (0: off), on the song's steps too, kept in a file of their own (STRIP.BIN):
     // the MIDI echo (REPETITIONS, TEMPS in steps, BAISSE of force each time), COUPE BAS and its RESO, LARGEUR, LOFI;
-    // and (SYNTHESE) VIT ARP, the bass's VIBRATO and OCTAVE, LARGEUR's TEMPS.
+    // and (SYNTHESE) VIT ARP, the bass's VIBRATO and OCTAVE; FLANGER (one knob: turned, it sweeps).
     // The drums: each drum's FLANGER and TEMPS FLANG (k = row * 2 + 0 or 1).
     static constexpr int kStripSettings = 11, kDrumStrip = kRows * 2, kStripLanes = kMelodicCount * kStripSettings + kDrumStrip;
     static constexpr int strip_count(int track) { return track == kDrums ? kDrumStrip : melodic_slot(track) >= 0 ? kStripSettings : 0; }
-    enum StripSetting : int { kEchoRepeats, kEchoSteps, kEchoFall, kLowCut, kLowReso, kWidth, kLofi, kArpSpeed, kBassVibrato, kBassOctave, kWidthTime };
+    enum StripSetting : int { kEchoRepeats, kEchoSteps, kEchoFall, kLowCut, kLowReso, kWidth, kLofi, kArpSpeed, kBassVibrato, kBassOctave, kFlanger };
     static constexpr int strip_lane(int track, int k) {
         return track == kDrums ? (k >= 0 && k < kDrumStrip ? kMelodicCount * kStripSettings + k : -1)
              : melodic_slot(track) >= 0 && k >= 0 && k < kStripSettings ? melodic_slot(track) * kStripSettings + k : -1;
@@ -1270,9 +1270,10 @@ private:
     enaga::dsp::Tape lofi_[kMelodicCount];           // LOFI: Enaga's tape
     float strip_late_[kMelodicCount][1024] = {};
     struct Flange { float time = 0.0f, feed = 0.0f; uint32_t at = 0; };   // a drum's FLANGER: gliding, where it writes
-    Flange flange_[kSoundCount];
-    float flange_buf_[kSoundCount][512] = {};
+    Flange flange_[kSoundCount + kMelodicCount];       // the 8 drums, then TRK 2-4
+    float flange_buf_[kSoundCount + kMelodicCount][512] = {};
     void flanger(int s, float *mono, uint32_t n);
+    void flange(int i, float feed, float time, float *mono, uint32_t n);
     struct Echo {                                     // ECHO MIDI: a step's notes again, later and softer
         int32_t frames = -1, every = 0, gate = -1;
         int left = 0, step = 0;

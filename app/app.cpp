@@ -2296,6 +2296,7 @@ public:
 
     void on_key(int key, bool down) override {
         splash_ = false;
+        if (asking_ != kAskNone && down) { answer(key == ENAGA_KEY_OK); return; }   // a question on screen: OK yes, else no
         if (down && key != ENAGA_KEY_F1)               // a key pressed while a TRK pad is held (A-D pushed...): it is for that track, not the pencil
             for (int i = 0; i < kTrackCount; i++)
                 if (trk_held_[i] && !trk_fx_[i] && !trk_used_[i]) trk_turned_[i] = trk_used_[i] = true;
@@ -2623,6 +2624,7 @@ public:
         if (!macros_here()) bank_ = -1;
         if (!(splash_ && now_ < kSplashMs) && bank_shown()) draw_bank(canvas);
         if (!(splash_ && now_ < kSplashMs)) draw_export(canvas);
+        if (asking_ != kAskNone) draw_ask(canvas);
         if (battery_low_ && (now_ / 600) % 2 == 0) {      // blinking at the bottom: time to plug in or change the batteries
             canvas.rect(0, 112, 128, 14, 15);
             canvas.text(16, 116, "PILES FAIBLES !", 0);
@@ -3535,9 +3537,28 @@ private:
     void watch_list_clr() {
         if (!list_clr_at_ || now_ + 1 - list_clr_at_ < kClrLongMs) return;
         list_clr_at_ = 0;
-        if (mode_ == kSounds) delete_sound(sound_cursor_);
-        else if (mode_ == kSongs && songs_page_ == 1) delete_live();
-        else if (mode_ == kSongs) delete_slot(song_cursor_);
+        ask(mode_ == kSounds ? kAskSound : songs_page_ == 1 ? kAskLive : kAskSlot);
+    }
+    // Asked first: what would clear a lot at once. The question stays on screen; OK does it, any other key not.
+    enum Ask : int { kAskNone, kAskTrack, kAskSong, kAskSlot, kAskSound, kAskLive };
+    void ask(int what) { asking_ = what; }
+    void answer(bool yes) {
+        const int what = asking_;
+        asking_ = kAskNone;
+        if (!yes) { show_text("RIEN EFFACE"); return; }
+        if (what == kAskTrack || what == kAskSong) clr_all_now();
+        else if (what == kAskSound && mode_ == kSounds) delete_sound(sound_cursor_);
+        else if (what == kAskLive && mode_ == kSongs) delete_live();
+        else if (what == kAskSlot && mode_ == kSongs) delete_slot(song_cursor_);
+    }
+    void draw_ask(enaga::Canvas &canvas) {
+        static const char *const kQ[] = {"", "PISTE A ZERO ?", "REGLAGES A ZERO ?", "EFFACER LE MORCEAU ?", "SUPPRIMER CE SON ?",
+                                         "SUPPRIMER L'ENREG. ?"};
+        canvas.rect(0, 44, 128, 42, 15);
+        canvas.rect(1, 45, 126, 40, 0);
+        canvas.text(4, 52, kQ[asking_], 15);
+        if (asking_ == kAskSong) canvas.text(4, 61, "(LES NOTES RESTENT)", 9);
+        canvas.text(4, 70, "OK: OUI  AUTRE: NON", 12);
     }
     void watch_clr() {
         if (clr_down_ && !clr_long_ && !clr_used_ && now_ - clr_since_ >= kClrLongMs) {
@@ -3568,7 +3589,7 @@ private:
     void clr_song(bool all, bool reset) {
         for (int k = 0; k < 4; k++) target_clear(kSongDirect[k], reset);
         if (all) for (int b = 0; b < 4; b++) for (int k = 0; k < 4; k++) target_clear(kSongGroups[b][k], reset);
-        show_text(all ? "MORCEAU: AUTOS OTEES" : "4 BOUTONS: AUTOS OTEES");
+        show_text(reset ? "REGLAGES DU MORCEAU A 0" : all ? "MORCEAU: AUTOS OTEES" : "4 BOUTONS: AUTOS OTEES");
     }
     void clr_once() {
         if (clr_bank_ >= 0) { clear_bank(false); return; }
@@ -3633,9 +3654,16 @@ private:
         groove_.clear_mute_movements(track_);
         show_text("PISTE: AUTOS EFFACEES");
     }
+    // CLR held: a group's 4 at once; anything bigger asks first (OK yes, any other key no).
     void clr_all() {
         if (clr_bank_ >= 0) { clear_bank(true); return; }
-        if (mode_ == kOverview) { clr_song(true, false); return; }   // never more: a song is deleted only from F4
+        if (mode_ == kOverview) { ask(kAskSong); return; }
+        const bool small = mode_ == kSettings || (mode_ == kTrack && (track_page_ == 0 || (track_page_ == 1 && tones_shown())));
+        if (!small) { ask(kAskTrack); return; }   // the whole track
+        clr_all_now();
+    }
+    void clr_all_now() {
+        if (mode_ == kOverview) { clr_song(true, true); return; }   // the song's settings (its notes stay)
         if (mode_ == kSettings) {
             clear_masters(true, true);
             show_text("EFFETS COMME AU DEBUT");
@@ -4318,6 +4346,7 @@ private:
     uint32_t now_ = 0;
     int spin_[5] = {}, spun_way_[5] = {}, spun_back_[5] = {}, fast_ = 1, tempo_fast_ = 1;            // the knobs: how fast they turn just now
     uint32_t spun_at_[5] = {};
+    int asking_ = 0;                            // a question on screen (Ask), 0: none
     uint32_t list_clr_at_ = 0;                  // in a list, CLR held since (0: not)
     uint32_t seen_fired_[kTrackCount][kRows] = {};
     uint32_t flash_until_[kTrackCount][kRows] = {};

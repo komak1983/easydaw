@@ -9,6 +9,7 @@
 
 #include "../bass.hpp"
 #include "../drums.hpp"
+#include "../keys.hpp"
 #include "../groove.hpp"
 
 using namespace enaga::testing;
@@ -87,6 +88,37 @@ int main() {
         Buffer later(b.begin() + frames(1.5), b.end());
         t.above("DUB: it repeats after the hit", rms(later), 0.001);
         t.below("DUB: never runs away", peak(b), 1.5);
+    }
+
+    // Every kit's every sound: heard, never too loud (prints each one's peak).
+    for (int kit = 0; kit < kDrumKits; kit++)
+        for (int s = 0; s < kSoundCount; s++) {
+            DrumVoice d;
+            d.set_kit(kit);
+            d.set_sound(Sound(s));
+            d.trigger(1.0f);
+            static float buf[48000];
+            for (float &x : buf) x = 0.0f;
+            d.render_add(buf, 48000);
+            float top = 0.0f, sum = 0.0f;
+            for (float x : buf) { top = std::fabs(x) > top ? std::fabs(x) : top; sum += x * x; }
+            std::printf("drum %d/%d peak %.2f energy %.1f\n", kit, s, top, sum);
+            t.above("a drum is heard", top, 0.05);
+            t.below("a drum is never too loud", top, 2.0);
+        }
+
+    // The 8 BITS piano, bell and pad: heard, in range.
+    for (int k = 0; k < 3; k++) {
+        static float buf[24000];
+        for (float &x : buf) x = 0.0f;
+        PianoVoice p;
+        PadVoice q;
+        if (k < 2) p.start(440.0f, 1.0f, 12000, 1.0f, 1.0f, 1.0f, kPianoChip + k), p.render_add(buf, 24000);
+        else q.start(440.0f, 1.0f, 12000, 1.0f, 1.0f, 1.0f, 1.0f, true), q.render_add(buf, 24000);
+        float top = 0.0f;
+        for (float x : buf) top = std::fabs(x) > top ? std::fabs(x) : top;
+        t.above("an 8 BITS sound is heard", top, 0.05);
+        t.below("an 8 BITS sound stays in range", top, 1.0);
     }
 
     // A drum hit again while it rings (or cut by a choke) never jumps: the wave carries on from where it was.
@@ -1252,8 +1284,8 @@ int main() {
         k.set_volume(4);
         k.save_to(song, 100);
         Groove back;
-        t.check("SON, effects' movements and volume kept", back.load_from(song, nullptr) && back.sound(kBass, 1) == 9 &&
-                                                          back.master_movement(kMasterStutter, 3) == 7 && back.volume() == 4);
+        t.check("SON, effects' movements kept, volume back to its start (the unit's knob)", back.load_from(song, nullptr) && back.sound(kBass, 1) == 9 &&
+                                                          back.master_movement(kMasterStutter, 3) == 7 && back.volume() == kVolumeStart);
     }
 
     // GAMME and NOTE: the rows follow the scale and key; a step's movement changes them (a chord change).
@@ -1336,7 +1368,7 @@ int main() {
         Groove h;
         int tempo = 0;
         t.check("a version 11 song is read", upgrade(v11, song) && h.load_from(song, &tempo) && tempo == 101);
-        t.check("its effects kept, in PENTA MINEUR, DO", h.master(kMasterDub) == scale26(10) && h.volume() == scale26(19) &&
+        t.check("its effects kept, in PENTA MINEUR, DO", h.master(kMasterDub) == scale26(10) && h.volume() == kVolumeStart &&
                                                         h.echo_time() == 4 && h.master(kMasterScale) == 0 &&
                                                         h.master(kMasterKey) == 0);
     }

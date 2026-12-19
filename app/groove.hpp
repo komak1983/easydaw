@@ -219,11 +219,11 @@ constexpr int kScales[kScaleCount][8] = {
 // The key as semitones from C: DO to FA# up, SOL to SI down (so the notes stay near where they were).
 constexpr int key_shift(int key) { return key <= 6 ? key : key - 12; }
 // Each track's instruments, in the order OK goes through them (the voices have one: OK is CHOP / MELODY there).
-enum DrumKit : int { kKitElectro, kKitTechno, kKitBip, kKitKitchen, kKitPercussion, kKitNature, kKitCount };
+enum DrumKit : int { kKitElectro, kKitTechno, kKitBip, kKitAnalog, kKitPercussion, kKitNature, kKitCount };
 enum BassModel : int { kBassSynth, kBassAcid, kBassSoft, kBassPluck, kBassUpright, kBassTuba, kBassChip, kBassChipWave, kBassChipSaw, kBassModelCount };   // (the 8 BITS group: last in the lists)
 // The piano track (TRK 3): what is struck, a short attack; the pad track (TRK 4): what is held, a long one.
-enum PadModel : int { kPadPad, kPadStrings, kPadOrgan, kPadChoir, kPadFlute, kPadClarinet, kPadOboe, kPadSax, kPadModelCount };
-enum PianoModel : int { kPianoAcoustic, kPianoRhodes, kPianoClavinet, kPianoBells, kPianoMarimba, kPianoKalimba, kPianoModelCount };
+enum PadModel : int { kPadPad, kPadStrings, kPadOrgan, kPadChoir, kPadFlute, kPadClarinet, kPadOboe, kPadSax, kPadChip, kPadModelCount };   // (8 BITS last)
+enum PianoModel : int { kPianoAcoustic, kPianoRhodes, kPianoClavinet, kPianoBells, kPianoMarimba, kPianoKalimba, kPianoChip, kPianoChipBell, kPianoModelCount };   // (8 BITS last)
 // Before version 14 the piano's were RHODES, CLOCHES, MARIMBA, KALIMBA: where they are now.
 constexpr int kPianoBefore14[4] = {kPianoRhodes, kPianoBells, kPianoMarimba, kPianoKalimba};
 constexpr int kInstrumentCount[kTrackCount] = {kKitCount, kBassModelCount, 1, kPadModelCount, kPianoModelCount, 1, 1};
@@ -800,6 +800,76 @@ public:
         for (int l = 0; l < kSynthLanes; l++) if (synth_val_[l] < 0 && l >= kRows * kDrumSynth) synth_val_[l] = 0;
         synth_serial_ = synth_serial_ + 1;
     }
+    // PISTE of TRK 2-4, settings 0-127 (0: off), on the song's steps too, kept in a file of their own (STRIP.BIN):
+    // the MIDI echo (REPETITIONS, TEMPS in steps, BAISSE of force each time), COUPE BAS and its RESO, LARGEUR, LOFI;
+    // and (SYNTHESE) VIT ARP, the bass's VIBRATO and OCTAVE; FLANGER (one knob: turned, it sweeps).
+    // The drums: each drum's FLANGER and TEMPS FLANG (k = row * 2 + 0 or 1).
+    static constexpr int kStripSettings = 11, kDrumStrip = kRows * 2, kStripLanes = kMelodicCount * kStripSettings + kDrumStrip;
+    static constexpr int strip_count(int track) { return track == kDrums ? kDrumStrip : melodic_slot(track) >= 0 ? kStripSettings : 0; }
+    enum StripSetting : int { kEchoRepeats, kEchoSteps, kEchoFall, kLowCut, kLowReso, kWidth, kLofi, kArpSpeed, kBassVibrato, kBassOctave, kFlanger };
+    static constexpr int strip_lane(int track, int k) {
+        return track == kDrums ? (k >= 0 && k < kDrumStrip ? kMelodicCount * kStripSettings + k : -1)
+             : melodic_slot(track) >= 0 && k >= 0 && k < kStripSettings ? melodic_slot(track) * kStripSettings + k : -1;
+    }
+    int strip_get(int track, int k) const { const int l = strip_lane(track, k); return l < 0 ? 0 : int(strip_val_[l]); }
+    void set_strip(int track, int k, int v) {
+        const int l = strip_lane(track, k);
+        if (l < 0) return;
+        strip_val_[l] = int8_t(v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
+        strip_serial_ = strip_serial_ + 1;
+    }
+    int strip_movement(int track, int k, int step) const {
+        const int l = strip_lane(track, k);
+        return l < 0 || step < 0 || step >= kMaxSteps ? kNoMovement : int(strip_mv_[l][step]);
+    }
+    int strip_at(int track, int k, int step) const {
+        const int m = strip_movement(track, k, step);
+        return m != kNoMovement ? m : strip_get(track, k);
+    }
+    int strip_now(int track, int k) const { return strip_at(track, k, master_head_); }
+    void record_strip(int track, int k, int step, int v) {
+        const int l = strip_lane(track, k);
+        if (l < 0 || step < 0 || step >= kMaxSteps) return;
+        strip_mv_[l][step] = int8_t(v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
+        strip_serial_ = strip_serial_ + 1;
+    }
+    void clear_strip_movement(int track, int k, int step) {
+        const int l = strip_lane(track, k);
+        if (l < 0 || step < 0 || step >= kMaxSteps || strip_mv_[l][step] == kNoMovement) return;
+        strip_mv_[l][step] = int8_t(kNoMovement);
+        strip_serial_ = strip_serial_ + 1;
+    }
+    void clear_strip_movements(int track, int k) { for (int st = 0; st < kMaxSteps; st++) clear_strip_movement(track, k, st); }
+    bool strip_moving(int track, int k) const {
+        for (int st = 0; st < kMaxSteps; st++) if (strip_movement(track, k, st) != kNoMovement) return true;
+        return false;
+    }
+    int8_t *strip_memory() { return strip_buf_; }
+    static constexpr uint32_t strip_bytes() { return kStripLanes * (1 + kMaxSteps); }
+    uint32_t strip_serial() const { return strip_serial_; }
+    void strip_flush() {
+        for (int l = 0; l < kStripLanes; l++) {
+            strip_buf_[l] = strip_val_[l];
+            for (int st = 0; st < kMaxSteps; st++) strip_buf_[kStripLanes + l * kMaxSteps + st] = strip_mv_[l][st];
+        }
+    }
+    void strip_adopt() {
+        for (int l = 0; l < kStripLanes; l++) {
+            strip_val_[l] = int8_t(strip_buf_[l] < 0 ? 0 : strip_buf_[l]);
+            for (int st = 0; st < kMaxSteps; st++) strip_mv_[l][st] = strip_buf_[kStripLanes + l * kMaxSteps + st];
+        }
+        strip_serial_ = strip_serial_ + 1;
+    }
+    void reset_strip() {
+        for (int l = 0; l < kStripLanes; l++) {
+            strip_val_[l] = 0;
+            for (int st = 0; st < kMaxSteps; st++) strip_mv_[l][st] = int8_t(kNoMovement);
+        }
+        strip_serial_ = strip_serial_ + 1;
+    }
+    // A BLOCS.BIN kept before the PISTE settings: its size, and its blocks moved to their places now (no movements).
+    uint32_t old_block_bytes() const { return block_bytes() - 4 * uint32_t(sizeof strip_mv_); }
+    void widen_blocks();
     void reset_synth() {
         for (int l = 0; l < kSynthLanes; l++) {
             synth_val_[l] = 0;
@@ -845,7 +915,7 @@ public:
     void apply_cuts();   // SPLIT's slices: those found, or where moved by hand
     uint32_t slice_start(int row, int slot = 0) const { return slices_[slot][row]; }
     // A voice's mode: its track's (the mode kept in songs of before is left aside).
-    // The LOOPER's 8 loops, one per lower pad (row), each kVoiceMaxFrames at most, as the voices' recordings.
+    // The LOOPER's 8 loops, one per lower pad (row), each kLoopMaxFrames at most (16 s), as the voices' recordings.
     float *loop_frames(int row) { return loops_[row]; }
     uint32_t loop_length(int row) const { return loop_length_[row]; }
     bool loop_playing(int row) const;
@@ -913,6 +983,7 @@ public:
     // The whole track back to its start: no notes, no movements, the knobs and the echo and reverb as new.
     // Recorded sounds stay.
     void reset_track(int track);
+    void reset_settings(int track);   // the knobs as made; notes and movements kept
     void load_default_beat();
 
     // Echo and reverb (0-10): the settings kEcho and kReverb. And the swing (50-75 %).
@@ -962,7 +1033,7 @@ public:
     // What each part of the sound costs, in the unit's processor cycles since the last reset (always 0 on a PC):
     // each track (by its number here), the sends (echo, reverbs, FLOU), the master (global effects, mastering,
     // limiter), and the whole render. Main context: read, then reset (the audio clears them at its next block).
-    enum Profile : int { kProfSends = kTrackCount, kProfMaster, kProfAll, kProfCount };
+    enum Profile : int { kProfSends = kTrackCount, kProfMaster, kProfSeq, kProfAll, kProfCount };   // kProfSeq: the rest (the steps, note starts, glue)
     uint32_t profile(int k) const { return prof_[k]; }
     void reset_profile() { prof_reset_ = prof_reset_ + 1; }
     // The costliest single block of each part since the peaks were cleared (cycles), the blocks counted in profile(),
@@ -1186,6 +1257,34 @@ private:
     volatile int8_t ext_move_[kRows][kParamCount][kExtSteps] = {};
     volatile int8_t synth_val_[kSynthLanes] = {};
     volatile int8_t synth_mv_[kSynthLanes][kMaxSteps];   // set in the constructor
+    volatile int8_t strip_val_[kStripLanes] = {};
+    volatile int8_t strip_mv_[kStripLanes][kMaxSteps];   // set in the constructor
+    int8_t strip_buf_[kStripLanes * (1 + kMaxSteps)] = {};
+    volatile uint32_t strip_serial_ = 0;
+    struct StripState {                               // COUPE BAS (gliding) and LARGEUR's late copy, a free track's
+        enaga_svf hp = {0.0f, 0.0f};
+        float cut = 0.0f, reso = 0.0f, side_l = 0.0f, side_r = 0.0f, lofi = 0.0f;
+        enaga_delay_line late = {nullptr, 0, 0};
+    };
+    StripState strip_state_[kMelodicCount];
+    enaga::dsp::Tape lofi_[kMelodicCount];           // LOFI: Enaga's tape
+    float strip_late_[kMelodicCount][1024] = {};
+    struct Flange { float time = 0.0f, feed = 0.0f; uint32_t at = 0; };   // a drum's FLANGER: gliding, where it writes
+    Flange flange_[kSoundCount + kMelodicCount];       // the 8 drums, then TRK 2-4
+    float flange_buf_[kSoundCount + kMelodicCount][512] = {};
+    void flanger(int s, float *mono, uint32_t n);
+    void flange(int i, float feed, float time, float *mono, uint32_t n);
+    struct Echo {                                     // ECHO MIDI: a step's notes again, later and softer
+        int32_t frames = -1, every = 0, gate = -1;
+        int left = 0, step = 0;
+        uint32_t rows = 0;
+        float velocity = 0.0f, factor = 0.0f;
+    };
+    Echo echoes_[kMelodicCount][4];
+    uint8_t echo_next_[kMelodicCount] = {};
+    void start_echo(int track, uint32_t rows, int step, float velocity, int32_t gate);
+    void strip_sound(int track, float *mono, uint32_t n);
+    void widen(int track, const float *mono, uint32_t n, float gl, float gr, float *ol, float *orr);
     int8_t synth_buf_[kSynthLanes * (1 + kMaxSteps)] = {};
     ToneMods post_[kMelodicCount];                      // the colour of each free track's sound (see mod_mix)
     volatile uint32_t synth_serial_ = 0;
@@ -1207,11 +1306,11 @@ private:
     volatile int8_t *mix_moves(int t, int w) { return w == kMixVolume ? volume_movement_[t] : w == kMixPan ? pan_movement_[t] : eq_movement_[w - kMixLow][t]; }
     const volatile int8_t *mix_moves(int t, int w) const { return const_cast<Groove *>(this)->mix_moves(t, w); }
     // GRAVE and AIGU: a low and a high shelf on each track's sound (on the drums, on each drum's).
-    struct Eq { float low = 0.0f, high = 0.0f; };
+    struct Eq { float low = 0.0f, high = 0.0f, gl = 0.0f, gh = 0.0f; };   // gl, gh: the gains as the last block left them (they glide)
     Eq eq_state_[kTrackCount][kSoundCount];
     void equalize(int t, int sub, float *mono, uint32_t n);
     // SON's second block, after GRAVE/AIGU: each track's (each drum's) own state.
-    struct ToneState { float env = 0.0f, held = 0.0f, low = 0.0f; int count = 0; };
+    struct ToneState { float env = 0.0f, held = 0.0f, low = 0.0f, top = 0.0f, comp = 0.0f, drive = 0.0f, radio = 0.0f; int count = 0; };   // comp, drive, radio: the amounts, gliding
     ToneState tone_state_[kToneSlots][kSoundCount];
     void shape(int t, int sub, float *mono, uint32_t n);
     volatile int8_t tone_[kToneSlots][kToneSettings] = {};

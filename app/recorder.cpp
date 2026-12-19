@@ -13,7 +13,7 @@ float magnitude(float x) { return x < 0.0f ? -x : x; }
 }  // namespace
 
 bool Recorder::init() {
-    buffer_ = new float[kVoiceMaxFrames];
+    buffer_ = new float[kLoopMaxFrames];
     return buffer_ != nullptr;
 }
 

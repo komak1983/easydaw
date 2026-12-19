@@ -24,7 +24,7 @@ constexpr int kDrumKits = 6;
 class DrumVoice {
 public:
     void set_sound(Sound sound) { sound_ = sound; }
-    // The kit its synthesized sound comes from (0 BATTERIE, 1 TECHNO, 2 BIP, 3 CUISINE, 4 PERCUS, 5 NATURE; kDrumKits of them).
+    // The kit its synthesized sound comes from (0 BATTERIE, 1 TECHNO, 2 BIP, 3 ANALOG, 4 PERCUS, 5 NATURE; kDrumKits of them).
     void set_kit(int kit) { kit_ = kit >= 0 && kit < kDrumKits ? kit : 0; }
     // A recorded sound to play instead of the synthesized one, while *length is above 0 (the main context sets it
     // to 0 before changing the frames, and back after).
@@ -53,6 +53,7 @@ private:
     float lp1_ = 0.0f, lp2_ = 0.0f;        // its state (two one-poles)
     float timbre_ = 0.0f, color_ = 0.0f, drive_ = 0.0f, dark_ = 0.0f;   // the sound's own settings; the dark noise's low-pass state
     float phase_ = 0.0f, phase2_ = 0.0f;   // oscillators, in turns
+    float metal_[6] = {};                  // the metal's six squares (hats, cymbals), in turns
     float pitch_ = 0.0f;                   // the pitch sweep above the base frequency, in Hz
     float last_ = 0.0f, offset_ = 0.0f;    // the last output, and what a cut or a new hit leaves of it (fades in ~3 ms: no click)
     float amp_ = 0.0f, noise_amp_ = 0.0f;  // the tone's and the noise's envelopes

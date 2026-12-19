@@ -155,6 +155,11 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
         const float rel = comp_now_ > 64.0f ? 0.00014f + (comp_now_ - 64.0f) * (0.00086f / 63.0f) : 0.00014f;
         comp_.set(-30.0f * a, ratio, 0.005f, 1.0f / (rel * 48000.0f), 6.0f, 18.0f * a * slope);
         comp_.process(left, right, int(frames));
+        if (comp_now_ > 64.0f) {                       // past half way, grain too: a tube's warm drive, up to x3.5
+            const float g = (comp_now_ - 64.0f) * (1.0f / 63.0f), drive = 1.0f + 2.5f * g, back = 1.0f / (1.0f + 1.2f * g);
+            for (uint32_t i = 0; i < frames; i++) left[i] = soft_clip(left[i] * drive) * back;
+            for (uint32_t i = 0; i < frames; i++) right[i] = soft_clip(right[i] * drive) * back;
+        }
         if (comp == 0 && comp_now_ <= 0.0f) comp_.reset();
     }
     // Always: a gentle low cut (6 dB an octave, about 60 Hz), so the deepest lows don't swell the mix.

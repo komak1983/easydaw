@@ -67,11 +67,11 @@ constexpr int kTrackPad[kTrackPads] = {1, 3, 5, 7, 9, 11, 13};
 
 const char *const kTrackNames[kTrackCount] = {"BATTERIE", "BASSE", "SPLIT", "NAPPE", "PIANO", "KEY", "LOOPER"};
 // Each track's instruments (OK goes from one to the next), as groove.hpp orders them; the voices have none.
-const char *const kKitNames[kKitCount] = {"BATTERIE", "TECHNO", "BIP", "CUISINE", "PERCUS", "NATURE"};
+const char *const kKitNames[kKitCount] = {"BATTERIE", "TECHNO", "BIP", "ANALOG", "PERCUS", "NATURE"};
 static_assert(kKitCount == kDrumKits, "a recipe per kit");
 const char *const kBassNames[kBassModelCount] = {"BASSE", "ACIDE", "DOUCE", "PINCEE", "CONTREBAS", "TUBA", "8B CARRE", "8B ONDE", "8B ESCALIER"};
-const char *const kPadNames[kPadModelCount] = {"NAPPE", "CORDES", "ORGUE", "CHOEUR", "FLUTE", "CLARINET", "HAUTBOIS", "SAXO"};
-const char *const kPianoNames[kPianoModelCount] = {"PIANO", "RHODES", "CLAVINET", "CLOCHES", "MARIMBA", "KALIMBA"};
+const char *const kPadNames[kPadModelCount] = {"NAPPE", "CORDES", "ORGUE", "CHOEUR", "FLUTE", "CLARINET", "HAUTBOIS", "SAXO", "8B NAPPE"};
+const char *const kPianoNames[kPianoModelCount] = {"PIANO", "RHODES", "CLAVINET", "CLOCHES", "MARIMBA", "KALIMBA", "8B PIANO", "8B CLOCHE"};
 // Each track's own effects (FUNC + C / D: kFx1, kFx2).
 const char *const kFxNames[kTrackCount][2] = {
     {"CRUNCH", "ENVELOPPE"}, {"GRAS", "WAH"}, {"BEGAIE", "ROBOT"}, {"VAGUE", "ARPEGE"}, {"TREMOLO", "ARPEGE"},
@@ -109,9 +109,9 @@ constexpr uint8_t kTrackColour[kTrackCount][3] = {
 // Each kit's 8 sounds, by row.
 const char *const kDrumNames[kKitCount][kRows] = {
     {"BOUM", "TCHAK", "CLAP", "TSS", "TCHHH", "DOUM", "TOM", "TOC"},
-    {"BOUM", "TCHAK", "CLAP", "TSS", "TCHHH", "SUB", "TOM", "CLOCHE"},
-    {"BOUM", "TCHAK", "PIOU", "TSS", "TCHHH", "DOUM", "TOM", "BIP"},
-    {"MARMITE", "POELE", "VERRE", "CUILLERE", "COUVERCL", "BASSINE", "BOL", "TASSE"},
+    {"BOUM", "TCHAK", "CLAP", "TSS", "TCHHH", "SUB", "TOM", "RIDE"},
+    {"BOUM", "TCHAK", "PCHH", "TSS", "TCHHH", "DOUM", "TOM", "BIP"},
+    {"BOUM 808", "CAISSE", "CLAP", "TSS", "TCHHH", "TOM", "CLOCHE", "RIM"},
     {"DJEMBE", "SLAP", "SHAKER", "CLAVES", "TAMBOURI", "CONGA", "BONGO", "TRIANGLE"},
     {"TONNERRE", "GOUTTE", "OISEAU", "CRAC", "VAGUE", "CRAPAUD", "GRILLON", "BOIS"}};
 // Notes' names, a semitone each from DO; the scales' and keys' names (F7, GAMME).
@@ -142,7 +142,32 @@ constexpr uint32_t kWaitMs = 8000;        // waiting this long for a sound to re
 constexpr uint32_t kPreviewMs = 600;      // how long a pad or piano note sounds when put on a step, stopped
 constexpr uint32_t kDoubleMs = 400;       // two CLR presses closer than this clear the whole track
 constexpr uint32_t kKeepMs = 5000;        // how often the music is written to the card, if it changed
+// Long loops in the main context, cut into short pieces with a call between them. On the unit's processor an
+// interrupt can't come in a branch's delay slots, and a tight loop (a byte compare, a big copy) can sit in them the
+// whole time: the audio's interrupt then waits and its block is late, a click with the processor far from full.
+__attribute__((noinline)) void breathe() { __asm__ __volatile__("" ::: "memory"); }
+bool same_bytes(const void *a, const void *b, uint32_t bytes) {
+    const uint8_t *x = static_cast<const uint8_t *>(a), *y = static_cast<const uint8_t *>(b);
+    for (uint32_t at = 0; at < bytes; at += 512) {
+        const uint32_t n = bytes - at < 512 ? bytes - at : 512;
+        bool same = true;
+        for (uint32_t i = 0; i < n; i++) same &= x[at + i] == y[at + i];
+        if (!same) return false;
+        breathe();
+    }
+    return true;
+}
+void copy_bytes(void *to, const void *from, uint32_t bytes) {
+    uint8_t *d = static_cast<uint8_t *>(to);
+    const uint8_t *s = static_cast<const uint8_t *>(from);
+    for (uint32_t at = 0; at < bytes; at += 1024) {
+        __builtin_memcpy(d + at, s + at, bytes - at < 1024 ? bytes - at : 1024);
+        breathe();
+    }
+}
 constexpr const char *kSongFile = "MUSIQUE.BIN";
+constexpr const char *kChansonFile = "CHANSON.TXT";   // the LOOPER pad 8: which recording (LIVE folder) is its song
+constexpr const char *kStripFile = "STRIP.BIN";    // PISTE of TRK 2-4: ECHO MIDI, COUPE BAS, LARGEUR, LOFI
 constexpr const char *kSynthFile = "DRUMSYN.BIN";   // each drum's own TIMBRE BRUIT VARIATION DISTO
 constexpr const char *kDrumFile = "DRUMX.BIN";     // the drums' pages past 16 steps of each bar
 constexpr const char *kBlocksFile = "BLOCS.BIN";   // the song's blocks 1-4 (the song file holds the one playing)
@@ -332,7 +357,7 @@ public:
         }
         for (int r = 0; r < kRows; r++) {
             groove_.set_loop_length(r, 0);
-            uint32_t n = load_wav(kLoopFile[r], groove_.loop_frames(r), kVoiceMaxFrames, file_);
+            uint32_t n = load_wav(kLoopFile[r], groove_.loop_frames(r), kLoopMaxFrames, file_);
             if (r == 0 && n == 0) n = load_wav(kVoiceFile[2], groove_.loop_frames(r), kVoiceMaxFrames, file_);
             groove_.set_loop_length(r, n);
         }
@@ -389,12 +414,20 @@ public:
         groove_.reset_synth();
         if (load_bytes(kSynthFile, groove_.synth_memory(), Groove::synth_bytes())) groove_.synth_adopt();
         synth_serial_ = groove_.synth_serial();
+        groove_.reset_strip();
+        if (load_bytes(kStripFile, groove_.strip_memory(), Groove::strip_bytes())) groove_.strip_adopt();
+        strip_serial_ = groove_.strip_serial();
         groove_.reset_ext();                             // (the drums' extra pages: the song's own, if it kept any)
         groove_.reset_blocks();                          // one block, unless the song kept more
         if (load_bytes(kBlocksFile, groove_.block_memory(), groove_.block_bytes())) groove_.adopt_blocks();
+        else if (load_bytes(kBlocksFile, groove_.block_memory(), groove_.old_block_bytes())) groove_.widen_blocks(), groove_.adopt_blocks();
         if (load_bytes(kDrumFile, groove_.ext_memory(), groove_.ext_file_bytes())) groove_.ext_adopt();
         ext_serial_ = groove_.ext_serial();
         block_view_ = groove_.block();
+        for (char &c : chanson_) c = 0;                // the LOOPER's pad 8: its song, if it has one
+        if (!load_bytes(kChansonFile, chanson_, sizeof chanson_)) chanson_[0] = 0;
+        chanson_[sizeof chanson_ - 1] = 0;
+        open_chanson();
         blocks_serial_ = groove_.blocks_serial();
         tempo_ = tempo_ < kTempoMin ? kTempoMin : tempo_ > kTempoMax ? kTempoMax : tempo_;
         for (int t = 0; t < kTrackCount; t++)
@@ -447,9 +480,9 @@ public:
             {"REV TAILLE", "REV TON", "ABIME", "-"},    // drums: their own reverb's (whole kit); ABIME: CRUNCH's
             {"TON", "GLISSE", "CLAQUE", "BALAYE"},       // bass
             {"ATTAQUE", "RELACHE", "VOIX", "HASARD"},     // voice 1: SPLIT
-            {"ATTAQUE", "RELACHE", "VITESSE", "SENS"},    // pad
-            {"BRILLANT", "RELACHE", "VITESSE", "SENS"},   // piano
-            {"ATTAQUE", "RELACHE", "TAILLE", "HAUTEUR"},  // voice 2: KEY
+            {"ATTAQUE", "RELACHE", "VIT VAGUE", "SENS ARP"},    // pad
+            {"BRILLANT", "RELACHE", "VIT TREMOLO", "SENS ARP"},   // piano
+            {"ATTAQUE", "RELACHE", "TAILLE", "HAUT NUAGE"},  // voice 2: KEY
             {"ATTAQUE", "RELACHE", "ENVELOPPE", "RALENTI"}};    // voice 3: LOOPER; ENVELOPPE: the dip at each repeat (tremolo); RALENTI: BEGAIE fast at first, slowing
         return kSound[groove_.kind(track)][k];
     }
@@ -854,6 +887,9 @@ public:
     // A STEP held (on the base screen): its own four, FORCE DUREE ROULE FORME (voices: FORCE DUREE DEBUT FIN), as a group.
     static constexpr int kStepBank = 4, kBaseBank = 5;   // (VALUE pushed: the base settings, ECHO PAN GRAVE AIGU, whatever A-D hold)
     static constexpr int kSynthT = 26;            // a drum pad held: that drum's TIMBRE BRUIT VARIATION DISTO (26-29)
+    static constexpr int kStripT = 42;            // PISTE of TRK 2-4: Groove's strip settings, 42 + k
+    static constexpr int kFlangeT = 53;           // a drum's FLANGER, TEMPS FLANG (the drum chosen)
+    int strip_k(int t) const { return t >= kFlangeT ? selected_[kDrums] * 2 + (t - kFlangeT) : t - kStripT; }
     static constexpr int kModT = 30;              // a note held on TRK 2-4: the engine's new settings, 30 + k (k 4-11; 8-11 are SON's four)
     static constexpr int kEchoTime = 25;          // a track's group B: the echo's time (the song's, as on GLOBAL)
     // A note held on an instrument (TRK 2-4): its four are the instrument's SON (how its sound is made).
@@ -879,17 +915,28 @@ public:
     // The group's 4 (-1: none there).
     int bank_target(int bank, int k) const {
         if (bank == kBaseBank) return song_owner() ? kSongDirect[k] : k == 0 ? 1 : 16 + k;
-        if ((pencil_synth() || menu_synth()) && bank != 2) {           // a note held on an instrument: how its sound is made (A COULEUR, B ESPACE, D SALE)
-            // 8-11 = SON's four (as set by the engine), 30 + k the new ones (k 4-11): bass TON BRILLANCE SUB DETUNE / ATTAQUE
-            // RELACHE GLISSE BALAYE / - / CLAQUE FORME DISTO RESONANCE; piano BRILLANT DURETE DETUNE TON / RELACHE ATTAQUE
-            // DECLIN VITESSE / - / SENS INHARMONIE BRUIT OCTAVE; pad and the rest BRILLANT DETUNE SOUFFLE RESONANCE / ATTAQUE
-            // RELACHE VITESSE VIBRATO / - / SENS HARMONIQUES PARTIELS OCTAVE.
-            static const int8_t kNote[3][4][4] = {
-                {{8, 34, 35, 36}, {37, 38, 9, 11}, {0, 0, 0, 0}, {10, 39, 40, 41}},       // bass
-                {{8, 34, 35, 36}, {9, 37, 38, 10}, {0, 0, 0, 0}, {11, 39, 40, 41}},       // piano
-                {{34, 35, 36, 37}, {8, 9, 10, 38}, {0, 0, 0, 0}, {11, 39, 40, 41}}};     // pad
+        // By stage, nothing twice. TRK 2-4 have two menus: SYNTHESE, how the note is made and played (MIDI: the engine,
+        // HAUTEUR DUREE FORCE, ARPEGE), and PISTE, what the track's audio goes through (filters, effects, sends).
+        // 0 HAUTEUR 2 DUREE 4 FORCE 7 kFx2 (pad/piano ARPEGE), 8-11 SON, 30 + k the engine's (34-41: mod_name 0-7).
+        if (pencil_synth() || menu_synth()) {
+            static const int8_t kSynth[3][4][4] = {
+                {{34, 36, 35, 8}, {50, 51, 10, 9}, {0, 2, 37, 38}, {39, 40, 41, -1}},   // bass: BRILLANT DETUNE SUB TON / VIBRATO OCTAVE CLAQUE GLISSE / HAUTEUR DUREE ATTAQUE RELACHE / FORME DISTO OSC RESONANCE
+                {{8, 35, 34, 36}, {50, 41, 38, 39}, {0, 2, 37, 9}, {7, 11, 49, 40}},    // piano: BRILLANT DETUNE DURETE TON / VIBRATO OCTAVE DECLIN INHARMONIE / HAUTEUR DUREE ATTAQUE RELACHE / ARPEGE SENS ARP VIT ARP BRUIT
+                {{34, 35, 39, 40}, {38, 41, 36, 37}, {0, 2, 8, 9}, {7, 11, 49, -1}}};    // pad: BRILLANT DETUNE HARMONIQUES PARTIELS / VIBRATO OCTAVE SOUFFLE RESONANCE / HAUTEUR DUREE ATTAQUE RELACHE / ARPEGE SENS ARP VIT ARP
             const int e = groove_.kind(track_) == kBass ? 0 : groove_.kind(track_) == kPiano ? 1 : 2;
-            return kNote[e][bank][k];
+            return kSynth[e][bank][k];
+        }
+        if (melodic_here() && bank != kStepBank) {   // PISTE of TRK 2-4: audio only
+            static const int8_t kStrip[3][4][4] = {
+                // The same place everywhere: A1 FILTRE A2 RADIO, B1 REVERB B2 ECHO B3 FLANGER, D1 DISTO D2 ECRASE; a setting
+                // and its finer one side by side. A .. COUPE BAS RESO COUPE / B .. LARGEUR / C the moving effect and its speed,
+                // ECHO MIDI (REPET TEMPS) / D .. COMPRESSE, LOFI
+                {{3, 15, 45, 46}, {5, 1, 52, 47}, {7, 11, 42, 43}, {13, 14, 12, 6}},    // bass: WAH / .. GRAS (full: no LOFI)
+                {{3, 15, 45, 46}, {5, 1, 52, 47}, {6, 10, 42, 43}, {13, 14, 12, 48}},   // piano: TREMOLO VITESSE / ..
+                {{3, 15, 45, 46}, {5, 1, 52, 47}, {6, 10, 42, 43}, {13, 14, 12, 48}}};  // pad: VAGUE VITESSE / ..
+            const int e = groove_.kind(track_) == kBass ? 0 : groove_.kind(track_) == kPiano ? 1 : 2;
+            const int t = kStrip[e][bank][k];
+            return t >= 12 && t < 16 && !has_tones() ? -1 : t;
         }
         if (bank == kStepBank) {
             static const int8_t kStepItems[2][4] = {{4, 2, 20, 21}, {4, 2, 22, 23}};   // FORCE DUREE ROULE FORME / DEBUT FIN
@@ -900,17 +947,17 @@ public:
         // what moves or repeats), C NOTE (HAUTEUR, DUREE, rhythm, FORCE), D SALE (DISTO, ECRASE, what dirties).
         // 0-7 effects (HAUTEUR ECHO DUREE FILTRE FORCE REVERB fx1 fx2), 8-11 SON, 12-15 COMPRESSE DISTO ECRASE RADIO.
         static const int8_t kGroups[kTrackCount][4][4] = {
-            {{3, 15, 7, 12}, {25, 5, 8, 9}, {0, 2, 4, 24}, {13, 14, 6, 10}},      // drums: ENVELOPPE / REVERB, its TAILLE TON / PENTE of the rolls (each drum's own) / CRUNCH ABIME
-            {{3, 15, 8, 12}, {25, 5, 7, 11}, {0, 2, 4, 9}, {13, 14, 6, 10}},      // bass: TON / WAH BALAYE / GLISSE / GRAS CLAQUE
-            {{3, 15, 8, 9}, {25, 5, 6, 11}, {0, 2, 4, 12}, {13, 14, 7, 10}},      // SPLIT: ATTAQUE RELACHE / BEGAIE HASARD / COMPRESSE / ROBOT VOIX
-            {{3, 15, 8, 9}, {25, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // pad: ATTAQUE RELACHE / VAGUE VITESSE / ARPEGE SENS
-            {{3, 15, 8, 9}, {25, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // piano: BRILLANT RELACHE / TREMOLO VITESSE / ARPEGE SENS
-            {{3, 15, 8, 9}, {25, 5, 6, 10}, {0, 2, 4, 12}, {13, 14, 7, 11}},      // KEY: ATTAQUE RELACHE / GRAIN TAILLE / COMPRESSE / NUAGE HAUTEUR
-            {{3, 15, 8, 9}, {25, 5, 7, 11}, {0, 2, 4, 12}, {13, 14, 6, 10}}};     // LOOPER: ATTAQUE RELACHE / BEGAIE RALENTI / COMPRESSE / ROBOT ENVELOPPE
+            {{3, 15, 7, -1}, {5, 1, 8, 9}, {0, 2, 24, -1}, {13, 14, 12, 6}},      // drums: ENVELOPPE / REVERB, its TAILLE TON / PENTE of the rolls (each drum's own) / COMPRESSE CRUNCH (FORCE: per note only)
+            {{3, 15, 8, 12}, {5, 1, 7, 11}, {0, 2, 4, 9}, {13, 14, 6, 10}},      // bass: TON / WAH BALAYE / GLISSE / GRAS CLAQUE
+            {{3, 15, 7, 10}, {5, 1, 6, 11}, {0, 2, 8, 9}, {13, 14, 12, -1}},      // SPLIT: ROBOT VOIX / BEGAIE HASARD / ATTAQUE RELACHE / COMPRESSE
+            {{3, 15, 8, 9}, {5, 1, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // pad: ATTAQUE RELACHE / VAGUE VITESSE / ARPEGE SENS
+            {{3, 15, 8, 9}, {5, 1, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // piano: BRILLANT RELACHE / TREMOLO VITESSE / ARPEGE SENS
+            {{3, 15, 7, 11}, {5, 1, 6, 10}, {0, 2, 8, 9}, {13, 14, 12, -1}},      // KEY: NUAGE HAUT NUAGE / GRAIN TAILLE / ATTAQUE RELACHE / COMPRESSE
+            {{3, 15, 6, 10}, {5, 1, 7, 11}, {0, 2, 8, 9}, {13, 14, 12, -1}}};     // LOOPER: ROBOT ENVELOPPE / BEGAIE RALENTI / ATTAQUE RELACHE / COMPRESSE
         // A drum pad held: that drum's own, A COULEUR (FILTRE TIMBRE ENVELOPPE BRUIT), B ESPACE (ECHO REVERB VARIATION: the
         // sends of this sound), C NOTE as always, D SALE (DISTO, CRUNCH). What belongs to the whole kit isn't there.
         if (track_ == kDrums && one_drum()) {
-            static const int8_t kOne[4][4] = {{3, 26, 7, 27}, {1, 5, 28, -1}, {0, 2, 4, 24}, {29, -1, 6, -1}};
+            static const int8_t kOne[4][4] = {{3, 26, 7, 27}, {5, 1, 53, 54}, {0, 2, 24, 28}, {29, 6, -1, -1}};   // B: .. FLANGER, its TEMPS; D: .. VARIATION
             return kOne[bank][k];
         }
         const int t = kGroups[groove_.kind(track_)][bank][k];
@@ -922,7 +969,7 @@ public:
     // The new settings by engine (0-7): bass, piano, pad (and strings, organ, winds, choir).
     static const char *mod_name(int kind, int i) {
         static const char *const kNames[3][8] = {
-            {"BRILLANCE", "SUB", "DETUNE", "ATTAQUE", "RELACHE", "FORME", "DISTO", "RESONANCE"},
+            {"BRILLANT", "SUB", "DETUNE", "ATTAQUE", "RELACHE", "FORME", "DISTO OSC", "RESONANCE"},
             {"DURETE", "DETUNE", "TON", "ATTAQUE", "DECLIN", "INHARMONIE", "BRUIT", "OCTAVE"},
             {"BRILLANT", "DETUNE", "SOUFFLE", "RESONANCE", "VIBRATO", "HARMONIQUES", "PARTIELS", "OCTAVE"}};
         return kNames[kind == kBass ? 0 : kind == kPiano ? 1 : 2][i < 0 ? 0 : i > 7 ? 7 : i];
@@ -937,6 +984,11 @@ public:
                 if (m == kNoMovement) groove_.clear_synth_movement(t, r, k, to);
                 else groove_.record_synth(t, r, k, to, m);
             }
+        for (int k = 0; k < Groove::strip_count(t); k++) {   // (PISTE of TRK 2-4, the drums' FLANGER, too)
+            const int m = from < 0 ? kNoMovement : groove_.strip_movement(t, k, from);
+            if (m == kNoMovement) groove_.clear_strip_movement(t, k, to);
+            else groove_.record_strip(t, k, to, m);
+        }
     }
     // A synthesis setting on the song's steps (as VOLUME and PAN): STEP held, that step; REC playing, where it plays; else the
     // setting itself (its movements gone). Track kDrums: the drum chosen.
@@ -961,6 +1013,26 @@ public:
         if (moved) groove_.clear_synth_movements(track, row, k), show_text("AUTO EFFACEE");
         else show_value(name, groove_.synth_get(track, row, k), two);
     }
+    // A PISTE setting of TRK 2-4, as synth_turn: STEP held, that step; REC playing, where it plays; else the setting.
+    void strip_turn(int k, int delta, const char *name) {
+        const int step = groove_.master_playhead();
+        if (step_held_ >= 0) {
+            step_turned_ = true;
+            const int m = groove_.strip_movement(track_, k, step_held_);
+            groove_.record_strip(track_, k, step_held_, (m != kNoMovement ? m : groove_.strip_get(track_, k)) + delta);
+            show_value(name, groove_.strip_movement(track_, k, step_held_), false);
+            return;
+        }
+        if (recording_ && enaga::clock::running() && step >= 0) {
+            groove_.record_strip(track_, k, step, groove_.strip_now(track_, k) + delta);
+            show_value(name, groove_.strip_now(track_, k), false);
+            return;
+        }
+        const bool moved = groove_.strip_moving(track_, k);
+        groove_.set_strip(track_, k, groove_.strip_get(track_, k) + delta);
+        if (moved) groove_.clear_strip_movements(track_, k), show_text("AUTO EFFACEE");
+        else show_value(name, groove_.strip_get(track_, k), false);
+    }
     // Whether a setting of the group has movements (a small mark by it).
     bool target_moving(int t) const {
         if (t < 0) return false;
@@ -969,6 +1041,7 @@ public:
         if (t < 12) return melodic_here() && groove_.synth_moving(track_, 0, t - 8);
         if (t < 16) return has_tones() && groove_.tone_moving(track_, t - 12);
         if (t == kEchoTime) return false;
+        if (t >= kStripT) return groove_.strip_moving(track_, strip_k(t));
         if (t >= kModT) return groove_.synth_moving(track_, 0, t - kModT);
         if (t >= kSynthT) return groove_.synth_moving(kDrums, selected_[kDrums], t - kSynthT);
         if (t >= 20) return moving(kStepParams[t - 20]);
@@ -981,6 +1054,12 @@ public:
         if (t < 8) return effect_name(track_, t % 4, t >= 4);
         if (t < 12) return sound_name(track_, t - 8);
         if (t < 16) return has_tones() ? kToneNames[t - 12] : "-";
+        if (t >= kFlangeT) return t == kFlangeT ? "FLANGER" : "TEMPS FLANG";
+        if (t >= kStripT) {
+            static const char *const kStripNames[Groove::kStripSettings] = {"ECHO REPET", "ECHO TEMPS", "ECHO BAISSE", "COUPE BAS", "RESO COUPE", "LARGEUR", "LOFI",
+                                                                                 "VIT ARP", "VIBRATO", "OCTAVE", "FLANGER"};
+            return kStripNames[t - kStripT];
+        }
         if (t >= kModT) return mod_name(groove_.kind(track_), t - kModT - 4);
         if (t >= kSynthT) { static const char *const kSynthNames[4] = {"TIMBRE SON", "BRUIT SON", "VARIATION", "DISTO SON"}; return kSynthNames[t - kSynthT]; }
         if (t == kEchoTime) return "TPS ECHO";
@@ -1003,6 +1082,7 @@ public:
         if (t < 12) return melodic_here() ? groove_.synth_now(track_, 0, t - 8) : groove_.sound(track_, t - 8);
         if (t < 16) return groove_.tone_now(track_, t - 12);
         if (t == kEchoTime) return song_value(kSongEcho);
+        if (t >= kStripT) return groove_.strip_now(track_, strip_k(t));
         if (t >= kModT) return groove_.synth_now(track_, 0, t - kModT);
         if (t >= kSynthT) return groove_.synth_now(kDrums, selected_[kDrums], t - kSynthT);
         if (t >= 20) { const int v = value_now(selected_[track_], kStepParams[t - 20]); return t == 20 && v < 0 ? 0 : v; }
@@ -1029,6 +1109,8 @@ public:
             show_value(sound_name(track_, t - 8), groove_.sound(track_, t - 8), false);
         } else if (t < 16) {
             if (has_tones()) tone_turn(t - 12, delta);
+        } else if (t >= kStripT) {
+            strip_turn(strip_k(t), delta * accel(kSoundMax), target_name(t));
         } else if (t >= kModT) {
             synth_turn(track_, t - kModT, delta * accel(kSoundMax), target_name(t));
         } else if (t >= kSynthT) {
@@ -1055,6 +1137,9 @@ public:
             if (!has_tones()) return;
             groove_.clear_tone_movements(track_, t - 12);
             if (reset) groove_.set_tone(track_, t - 12, 0);
+        } else if (t >= kStripT) {
+            groove_.clear_strip_movements(track_, strip_k(t));
+            if (reset) groove_.set_strip(track_, strip_k(t), 0);
         } else if (t >= kModT) {
             groove_.clear_synth_movements(track_, 0, t - kModT);
             if (reset) groove_.set_synth(track_, 0, t - kModT, 0);
@@ -1091,7 +1176,7 @@ public:
         }
         if (t < 8) { const int p = effect_param(t % 4, t >= 4); *lo = kParamMin[p], *hi = kParamMax[p]; }
         else if (t < 16) *hi = kSoundMax;
-        else if (t >= kModT) *hi = kSoundMax;
+        else if (t >= kModT) *hi = kSoundMax;   // (PISTE strip ones too, 0-127)
         else if (t >= kSynthT) *lo = Groove::kSynthMin[t - kSynthT], *hi = Groove::kSynthMax[t - kSynthT];
         else if (t == kEchoTime) *lo = 1, *hi = 12;
         else if (t == 24) *lo = -kSlopeMax, *hi = kSlopeMax;
@@ -1151,7 +1236,9 @@ public:
             for (int i = 0; who[i]; i++) title[n++] = who[i];
             title[n++] = char('A' + bank);
             title[n++] = ' ';
-            for (int i = 0; kThemes[bank][i]; i++) title[n++] = kThemes[bank][i];
+            static const char *const kSynthThemes[4] = {"TIMBRE", "ENVELOPPE", "NOTE", "JEU"};
+            const char *theme = (pencil_synth() || menu_synth()) ? kSynthThemes[bank] : melodic_here() && bank == 2 ? "MOUVEMENT" : kThemes[bank];
+            for (int i = 0; theme[i]; i++) title[n++] = theme[i];
             title[n] = 0;
         }
         canvas.rect(0, 18, 128, 10, 4);
@@ -1203,21 +1290,27 @@ public:
     // TRK 2-4: one list of every instrument of the three engines, basses first, then pianos, then pads.
     static constexpr int kEngines[3] = {kBass, kPiano, kPad};
     static constexpr int kAllInstruments = int(kBassModelCount) + int(kPianoModelCount) + int(kPadModelCount);
-    static constexpr int kChips = 3, kBassMain = int(kBassModelCount) - kChips;   // the 8 BITS basses come last
+    // The 8 BITS of each engine come last, together, after all the others.
+    static constexpr int chips_of(int kind) { return kind == kBass ? 3 : kind == kPiano ? 2 : 1; }
+    static constexpr int kChipsAll = 3 + 2 + 1;
     static void instru_entry(int i, int *kind, int *instrument) {
-        if (i >= kAllInstruments - kChips) { *kind = kBass, *instrument = kBassMain + i - (kAllInstruments - kChips); return; }
+        const bool chip = i >= kAllInstruments - kChipsAll;
+        if (chip) i -= kAllInstruments - kChipsAll;
         for (int e = 0; e < 3; e++) {
-            const int n = kInstrumentCount[kEngines[e]] - (kEngines[e] == kBass ? kChips : 0);
-            if (i < n) { *kind = kEngines[e]; *instrument = i; return; }
+            const int all = kInstrumentCount[kEngines[e]], n = chip ? chips_of(kEngines[e]) : all - chips_of(kEngines[e]);
+            if (i < n) { *kind = kEngines[e]; *instrument = chip ? all - n + i : i; return; }
             i -= n;
         }
         *kind = kBass, *instrument = 0;
     }
     static int instru_of(int kind, int instrument) {
-        if (kind == kBass && instrument >= kBassMain) return kAllInstruments - kChips + instrument - kBassMain;
-        int i = 0;
-        for (int e = 0; e < 3 && kEngines[e] != kind; e++) i += kInstrumentCount[kEngines[e]] - (kEngines[e] == kBass ? kChips : 0);
-        return i + instrument;
+        int e = 0;
+        while (e < 3 && kEngines[e] != kind) e++;
+        if (e == 3) return 0;
+        const int main = kInstrumentCount[kind] - chips_of(kind);
+        int i = instrument >= main ? kAllInstruments - kChipsAll : 0;
+        for (int k = 0; k < e; k++) i += instrument >= main ? chips_of(kEngines[k]) : kInstrumentCount[kEngines[k]] - chips_of(kEngines[k]);
+        return i + (instrument >= main ? instrument - main : instrument);
     }
     static const char *instru_name(int i) {
         int k, n;
@@ -1666,15 +1759,7 @@ public:
                     if (groove_.loop_length(r) > 1) { groove_.hit(kVoice3, r, 110); break; }
             }
             break;
-        case ENAGA_KEY_CLR:
-            if (last_clear_ && now_ + 1 - last_clear_ < kDoubleMs) {
-                delete_sound(sound_cursor_);
-                last_clear_ = 0;
-            } else {
-                last_clear_ = now_ + 1;
-                show_text("CLR: EFFACER ?");
-            }
-            break;
+        case ENAGA_KEY_CLR: list_clr(); break;   // held: deleted (watch_list_clr)
         default: break;
         }
     }
@@ -1710,12 +1795,13 @@ public:
             canvas.text(126 - 6 * text_length(state), y, state, mine ? 15 : 6);
         }
         if (now_ < show_until_) canvas.text(2, 113, shown_, 15);
-        else canvas.text(2, 113, "OK: ECOUTE  CLR X2", 7);
+        else canvas.text(2, 113, "OK: ECOUTE  CLR TENU", 7);
     }
 
     // ---- undo and redo ----
     void forget_history() {
         if (!history_) return;
+        history_first_ = 0;
         groove_.save_to(history_[0], tempo_);
         history_count_ = 1;
         history_at_ = 0;
@@ -1728,19 +1814,13 @@ public:
         if (recording_ && enaga::clock::running()) return;
         Song &now = now_song_;
         groove_.save_to(now, tempo_);
-        const uint8_t *a = reinterpret_cast<const uint8_t *>(&now), *b = reinterpret_cast<const uint8_t *>(&history_[history_at_]);
-        for (uint32_t i = 0; i < sizeof now; i++)
-            if (a[i] != b[i]) {
-                if (history_at_ + 1 >= kUndo) {
-                    for (int k = 1; k < kUndo; k++) history_[k - 1] = history_[k];
-                } else {
-                    history_at_++;
-                }
-                history_[history_at_] = now;
-                history_count_ = history_at_ + 1;
-                return;
-            }
+        if (same_bytes(&now, &history_[slot_of(history_at_)], sizeof now)) return;
+        if (history_at_ + 1 >= kUndo) history_first_ = (history_first_ + 1) % kUndo;   // full: the oldest goes (a ring, no copying round)
+        else history_at_++;
+        copy_bytes(&history_[slot_of(history_at_)], &now, sizeof now);
+        history_count_ = history_at_ + 1;
     }
+    int slot_of(int at) const { return (history_first_ + at) % kUndo; }
     void undo(int by) {
         if (!history_) return;
         check_history(true);                   // what was just done is on the list first
@@ -1748,7 +1828,7 @@ public:
         if (to < 0 || to >= history_count_) { show_text(by < 0 ? "RIEN A ANNULER" : "RIEN A REFAIRE"); return; }
         history_at_ = to;
         int tempo = tempo_;
-        groove_.load_from(history_[to], &tempo);
+        groove_.load_from(history_[slot_of(to)], &tempo);
         set_tempo(tempo);
         for (int t = 0; t < kTrackCount; t++)
             for (int r = 0; r < kRows; r++)
@@ -1765,19 +1845,15 @@ public:
             if (songs_page_ == 1) scan_lives();
             return;
         }
-        if (songs_page_ == 1) {                            // banks (left, right) and the recordings (up, down)
-            const int bank = song_cursor_ / kBankSlots, at = song_cursor_ % kBankSlots;
-            if (key == ENAGA_KEY_LEFT) song_cursor_ = ((bank + kBanks - 1) % kBanks) * kBankSlots + at;
-            else if (key == ENAGA_KEY_RIGHT) song_cursor_ = ((bank + 1) % kBanks) * kBankSlots + at;
-            else if (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN) {
+        if (songs_page_ == 1) {                            // the recordings (up, down); the banks: the arrows on page 1
+            if (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN) {
                 if (live_count_ > 0) live_cursor_ = (live_cursor_ + live_count_ + (key == ENAGA_KEY_UP ? -1 : 1)) % live_count_;
                 stop_preview();
                 live_start_ = 0;
             } else if (key == ENAGA_KEY_OK) {             // hear it (again: stop)
                 if (preview_on_) stop_preview(); else start_preview();
             } else if (key == ENAGA_KEY_CLR) {
-                if (last_clear_ && now_ + 1 - last_clear_ < kDoubleMs) { delete_live(); last_clear_ = 0; }
-                else { last_clear_ = now_ + 1; show_text("CLR: EFFACER ?"); }
+                list_clr();
             }
             return;
         }
@@ -1791,15 +1867,7 @@ public:
             if (func_) ask_copy(song_cursor_);  // FUNC + OK: this song copied there
             else choose_slot(song_cursor_);
             break;
-        case ENAGA_KEY_CLR:
-            if (last_clear_ && now_ + 1 - last_clear_ < kDoubleMs) {
-                delete_slot(song_cursor_);
-                last_clear_ = 0;
-            } else {
-                last_clear_ = now_ + 1;
-                show_text("CLR: EFFACER ?");
-            }
-            break;
+        case ENAGA_KEY_CLR: list_clr(); break;
         default: break;
         }
     }
@@ -1823,6 +1891,8 @@ public:
         if (i <= 3) return kVoiceFile[i - 1];
         if (i <= 3 + kRows) return kLoopFile[i - 4];
         if (i == kCopyFiles - 1) return kSynthFile;
+        if (i == kCopyFiles - 4) return kStripFile;
+        if (i == kCopyFiles - 5) return kChansonFile;
         if (i == kCopyFiles - 2) return kDrumFile;
         if (i == kCopyFiles - 3) return kBlocksFile;
         return sound_file_name(i - 4 - kRows);
@@ -1880,6 +1950,12 @@ public:
         export_done_until_ = now_ + 8000;
         export_ok_ = ok;
         if (live_export_) scan_lives();                  // a new recording for F4's list
+        if (chanson_rec_) {                               // the LOOPER's song: this recording
+            chanson_rec_ = false;
+            int cut = 0;
+            for (int i = 0; export_name_[i]; i++) if (export_name_[i] == '/') cut = i + 1;
+            if (ok) { set_chanson(export_name_ + cut); show_text("CHANSON GARDEE"); }
+        }
     }
     void draw_export(enaga::Canvas &canvas) {
         if (live_armed_ && export_state_ == 0) {          // REC armed (FUNC + REC): PLAY records what comes out
@@ -1927,6 +2003,54 @@ public:
         if (export_state_ != 0) return;
         live_armed_ = !live_armed_;
         show_text(live_armed_ ? "PLAY: ENREGISTRE" : "ENREGISTREMENT NON");
+    }
+    // ---- The LOOPER's pad 8: CHANSON, a whole song (up to 3 min) recorded from the microphone onto the card (a
+    // recording of the LIVE list, as F4 shows them) and played from there, start to end, when its step comes.
+    static constexpr int kChansonRow = 7;
+    void begin_chanson() {
+        if (export_state_ != 0) { show_text("DEJA EN COURS"); return; }
+        if (!export_ring_) export_ring_ = new uint8_t[kExportRing];
+        char path[ENAGA_FILE_PATH_MAX + 1];
+        if (!export_ring_ || !live_new(path, sizeof path, export_name_, sizeof export_name_)) { show_text("PAS DE PLACE"); return; }
+        if (export_.create(path, 44, export_ring_, kExportRing) < 0) { show_text("PAS DE CARTE"); return; }
+        open_mic();
+        stop_preview();
+        export_bytes_ = 0;
+        export_dropped_ = 0;
+        export_max_ = kLiveMaxBytes;
+        live_export_ = true;
+        chanson_rec_ = true;
+        export_state_ = 1;
+        show_text("CHANSON: REC = FIN");
+    }
+    void set_chanson(const char *name) {
+        int i = 0;
+        for (; name[i] && i < int(sizeof chanson_) - 1; i++) chanson_[i] = name[i];
+        chanson_[i] = 0;
+        save_bytes(kChansonFile, chanson_, sizeof chanson_);
+        open_chanson();
+    }
+    void open_chanson() {
+        chanson_on_ = false;
+        chanson_player_.close();
+        chanson_ready_ = false;
+        if (!chanson_[0]) return;
+        if (!chanson_ring_) chanson_ring_ = new uint8_t[1u << 18];
+        if (!chanson_ring_) return;
+        char path[ENAGA_FILE_PATH_MAX + 1];
+        live_file(chanson_, path, sizeof path);
+        chanson_ready_ = chanson_player_.open(path, chanson_ring_, 1u << 18) >= 0;
+        chanson_fired_ = groove_.fired(kVoice3, kChansonRow);
+    }
+    void watch_chanson() {                           // (main context) ended or stopped: back to its start, ready
+        if (!chanson_ready_) return;
+        const int32_t st = chanson_player_.state();
+        if (st < 0) { chanson_ready_ = false; chanson_on_ = false; return; }
+        if ((chanson_on_ && st == enaga::wav::StreamPlayer::ended) || chanson_rewind_) {
+            chanson_on_ = false;
+            chanson_rewind_ = false;
+            chanson_player_.seek(0);
+        }
     }
     void begin_live() {
         live_armed_ = false;
@@ -2014,11 +2138,17 @@ public:
     void live_load(int track, int row) {
         live_pick_ = false;
         if (live_busy_ || live_count_ == 0) return;
-        if (!live_buf_) live_buf_ = new uint8_t[kLiveWindow * 4];
+        if (track == kVoice3 && row == kChansonRow) {     // pad 8: the whole recording, as the LOOPER's song
+            set_chanson(lives_[live_cursor_].name);
+            show_text(chanson_ready_ ? "CHANSON: TRK7 PAD 8" : "PAS DE CARTE");
+            return;
+        }
+        if (!live_buf_) live_buf_ = new uint8_t[kLoopMaxFrames * 4];   // (the LOOPER's pads take up to 16 s)
         if (!live_buf_) { show_text("PAS DE PLACE"); return; }
         const uint32_t total = live_frames(), at = uint32_t(live_start_) * 48000u;
         if (at >= total) { show_text("PAS DE SON LA"); return; }
-        const uint32_t want = (total - at < kLiveWindow ? total - at : kLiveWindow) * 4;
+        const uint32_t window = track == kVoice3 ? kLoopMaxFrames : kLiveWindow;
+        const uint32_t want = (total - at < window ? total - at : window) * 4;
         char path[ENAGA_FILE_PATH_MAX + 1];
         live_file(lives_[live_cursor_].name, path, sizeof path);
         if (live_file_.open(path, ENAGA_FILE_READ) < 0 || live_file_.seek(44 + at * 4) < 0 ||
@@ -2074,8 +2204,8 @@ public:
     void delete_slot(int which) {
         static const char *const kFiles[] = {kSongFile, kVoiceFile[0], kVoiceFile[1], kVoiceFile[2], kLoopFile[0],
                                              kLoopFile[1], kLoopFile[2], kLoopFile[3], kLoopFile[4], kLoopFile[5],
-                                             kLoopFile[6], kLoopFile[7], kBlocksFile, kDrumFile, kSynthFile};
-        forget_slot(which, kFiles, 7 + kRows);
+                                             kLoopFile[6], kLoopFile[7], kBlocksFile, kDrumFile, kSynthFile, kStripFile, kChansonFile};
+        forget_slot(which, kFiles, 9 + kRows);
         has_song_[which] = false;
         if (which == slot()) {                // the one here: it starts again, empty
             enaga::clock::stop();
@@ -2298,6 +2428,7 @@ public:
 
     void on_key(int key, bool down) override {
         splash_ = false;
+        if (asking_ != kAskNone && down) { answer(key == ENAGA_KEY_OK); return; }   // a question on screen: OK yes, else no
         if (down && key != ENAGA_KEY_F1)               // a key pressed while a TRK pad is held (A-D pushed...): it is for that track, not the pencil
             for (int i = 0; i < kTrackCount; i++)
                 if (trk_held_[i] && !trk_fx_[i] && !trk_used_[i]) trk_turned_[i] = trk_used_[i] = true;
@@ -2320,6 +2451,7 @@ public:
             key_held_[key] = down;
             if (down) { key_since_[key] = now_; key_long_[key] = false; }
         }
+        if (key == ENAGA_KEY_F2 && down && chanson_rec_ && export_state_ == 1) { key_long_[key] = true; stop_export(); return; }   // the song's end
         if (key == ENAGA_KEY_F2 && down && !func_ && is_voice(track_) && pad_held_row() >= 0 &&
             (mode_ == kPlaying || mode_ == kTrack)) {   // a voice: a pad held + REC records (again; LOOPER: its loop)
             key_long_[key] = true;                 // (not REC held as well)
@@ -2361,9 +2493,13 @@ public:
             else { leave_sampling(); mode_ = kOverview; }
             return;
         }
-        if (key == ENAGA_KEY_CLR && !func_ && (clr_down_ || (down && (mode_ == kPlaying || mode_ == kTrack || mode_ == kSettings || (mode_ == kOverview && bank_shown()))))) {
+        if (key == ENAGA_KEY_CLR && !func_ && (clr_down_ || (down && (mode_ == kPlaying || mode_ == kTrack || mode_ == kSettings || mode_ == kOverview)))) {
             clr_key(down);                     // once, twice, held (the base screen, the pencil)
             return;
+        }
+        if (!down && key == ENAGA_KEY_CLR && list_clr_at_) {   // let go too soon: nothing deleted
+            list_clr_at_ = 0;
+            show_until_ = 0;
         }
         if (!down) {
             if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) let_go_step(key);
@@ -2481,9 +2617,23 @@ public:
         if (mode_ == kSongs && songs_page_ == 1) { live_turn(encoder, delta); return; }
         // Turned fast, a knob goes in bigger steps (on settings with a wide range): a quick spin crosses it.
         if (encoder >= 0 && encoder < 5) {
+            // The event's own time (the main loop may be late), and a quick spin that reads one detent backwards
+            // (the knob skips at speed) keeps its way instead of going back and losing its pace.
+            const uint32_t at = enaga::event_ms();
+            const bool quick = at - spun_at_[encoder] < 150;
+            // Two backwards in a row: really turned back, slow again.
+            const bool back = quick && (delta < 0) != (spun_way_[encoder] < 0);
+            if (back && spin_[encoder] > 6 && !spun_back_[encoder] && (delta == 1 || delta == -1)) {
+                spun_back_[encoder] = true;
+                delta = -delta;
+            } else {
+                if (back) spin_[encoder] = 0;
+                spun_back_[encoder] = false;
+            }
             const int by = delta < 0 ? -delta : delta;
-            spin_[encoder] = now_ - spun_at_[encoder] < 120 ? spin_[encoder] + by : by;
-            spun_at_[encoder] = now_;
+            spin_[encoder] = quick ? spin_[encoder] + by : by;
+            spun_at_[encoder] = at;
+            spun_way_[encoder] = delta;
             fast_ = spin_[encoder] > 14 ? 8 : spin_[encoder] > 6 ? 4 : spin_[encoder] > 2 ? 2 : 1;
             tempo_fast_ = spin_[encoder] > 10 ? 10 : spin_[encoder] > 6 ? 5 : spin_[encoder] > 2 ? 2 : 1;
         }
@@ -2510,9 +2660,7 @@ public:
         }
         switch (encoder) {
         case 4:                                // VALUE: the track's volume (the swing: GLOBAL, group C)
-            if (mode_ == kOverview) {           // the house: the song's volume
-                groove_.set_volume(groove_.volume() + delta * accel(kVolumeMax));
-                show_value("VOLUME GLOBAL", groove_.volume(), false);
+            if (mode_ == kOverview) {           // the house: free (the unit's own VOLUME knob is the global volume)
             } else {
                 mix_turn(kMixVolume, delta);
             }
@@ -2546,7 +2694,10 @@ public:
     }
 
     void on_transport(int what, uint32_t) override {
-        if (what == ENAGA_TRANSPORT_STOP) groove_.reset_playhead();
+        if (what == ENAGA_TRANSPORT_STOP) {
+            groove_.reset_playhead();
+            if (chanson_on_) { chanson_on_ = false; chanson_rewind_ = true; }   // the song stops too, back to its start
+        }
     }
 
     void update(uint32_t ms) override {
@@ -2574,6 +2725,7 @@ public:
         }
         keep_recording_touches();
         watch_clr();
+        watch_list_clr();
         if (preview_.active && int32_t(ms - preview_.until) >= 0) end_preview();
         // The processor's guard: near full, fewer notes at once, so the audio never starves the rest (which
         // would stop the app); back to all once there is room again.
@@ -2599,6 +2751,7 @@ public:
         long_presses();
         watch_export();
         live_update();
+        watch_chanson();
         check_history();
         lights();
     }
@@ -2608,6 +2761,7 @@ public:
         if (!macros_here()) bank_ = -1;
         if (!(splash_ && now_ < kSplashMs) && bank_shown()) draw_bank(canvas);
         if (!(splash_ && now_ < kSplashMs)) draw_export(canvas);
+        if (asking_ != kAskNone) draw_ask(canvas);
         if (battery_low_ && (now_ / 600) % 2 == 0) {      // blinking at the bottom: time to plug in or change the batteries
             canvas.rect(0, 112, 128, 14, 15);
             canvas.text(16, 116, "PILES FAIBLES !", 0);
@@ -2654,6 +2808,12 @@ public:
         canvas.rect(74, 1, 54, 15, hushed ? 4 : 15);
         canvas.text(76 + (8 - text_length(title)) * 3, 5, title, 0);
         if (hushed) icon(canvas, 78, 5, small_icon("@muted"), 7, 0);
+        if (!global) {   // VALUE: the track's volume, always beside the name, whatever the screen
+            const int v = groove_.mix_now(track_, kMixVolume), top = kTrackVolumeMax;
+            const int h = (v < 0 ? 0 : v > top ? top : v) * 12 / top;
+            canvas.rect(125, 2, 2, 12, hushed ? 15 : 8);
+            canvas.rect(125, 14 - h, 2, h, 0);
+        }
         // Another track off, or a SOLO: a mark under the name, on every screen (FX held shows them all).
         bool others = groove_.solo() >= 0;
         for (int t = 0; t < kTrackCount; t++) others = others || (t != track_ && groove_.muted_now(t));
@@ -2781,6 +2941,12 @@ public:
             loop_rec_taken_ = true;
         }
         groove_.render(ticks, n, left, right, frames);
+        const uint32_t fired = groove_.fired(kVoice3, kChansonRow);   // the LOOPER's pad 8 played (step or pad): its song
+        if (fired != chanson_fired_) {
+            chanson_fired_ = fired;
+            if (chanson_ready_ && chanson_player_.ready() && !chanson_rec_) chanson_on_ = true;
+        }
+        if (chanson_on_) chanson_player_.render_add(left, right, int(frames), chanson_player_.rate_for(0.0f), 0.8f, 0.8f);
         if (preview_on_) preview_player_.render_add(left, right, int(frames), preview_player_.rate_for(0.0f), 0.7f, 0.7f);   // F4: a recording heard
         for (uint32_t i = 0; i < frames; i++) {
             out[2 * i] = enaga::dsp::soft_clip(left[i]);
@@ -2789,8 +2955,9 @@ public:
         if (export_state_ == 1) {                    // the WAV export: what comes out, as 16-bit
             int16_t pcm[2 * ENAGA_BLOCK_FRAMES];
             const uint32_t n = frames < ENAGA_BLOCK_FRAMES ? frames : ENAGA_BLOCK_FRAMES;
+            const float *src = chanson_rec_ ? in : out;   // the LOOPER's song: the microphone; else what comes out
             for (uint32_t i = 0; i < 2 * n; i++) {
-                const float x = out[i] * 32767.0f;
+                const float x = src[i] * 32767.0f;
                 pcm[i] = int16_t(x > 32767.0f ? 32767.0f : x < -32768.0f ? -32768.0f : x);
             }
             const uint32_t taken = export_.write(pcm, n * 4);
@@ -2847,13 +3014,15 @@ private:
     void keep_song() {
         Song &now = now_song_;
         groove_.save_to(now, tempo_);
-        const uint8_t *a = reinterpret_cast<const uint8_t *>(&now), *b = reinterpret_cast<const uint8_t *>(&saved_);
-        bool same = true;
-        for (uint32_t i = 0; i < sizeof now && same; i++) same = a[i] == b[i];
+        const bool same = same_bytes(&now, &saved_, sizeof now);
         const bool blocks = groove_.blocks_used() && !enaga::clock::running() && (!same || groove_.blocks_serial() != blocks_serial_);
         if (blocks) {                                    // the blocks too (stopped: the live one is the song file's)
             groove_.flush_block();
             if (save_bytes(kBlocksFile, groove_.block_memory(), groove_.block_bytes())) blocks_serial_ = groove_.blocks_serial();
+        }
+        if (groove_.strip_serial() != strip_serial_) {      // PISTE of TRK 2-4
+            groove_.strip_flush();
+            if (save_bytes(kStripFile, groove_.strip_memory(), Groove::strip_bytes())) strip_serial_ = groove_.strip_serial();
         }
         if (groove_.synth_serial() != synth_serial_) {      // each drum's own synthesis
             groove_.synth_flush();
@@ -2864,7 +3033,7 @@ private:
             if (save_bytes(kDrumFile, groove_.ext_memory(), groove_.ext_file_bytes())) ext_serial_ = groove_.ext_serial();
         }
         if (same) return;
-        if (save_bytes(kSongFile, &now, sizeof now)) saved_ = now;
+        if (save_bytes(kSongFile, &now, sizeof now)) copy_bytes(&saved_, &now, sizeof now);
 #ifdef __EMSCRIPTEN__
         if (slot() == 0) {
             g_web_song = now;
@@ -2935,6 +3104,7 @@ private:
     // The chosen voice track's own sound, recorded at once (each voice has its own; the others stay as they are).
     void record_voice() {
         if (!is_voice(track_)) { show_text("VOIX: TRK 5 6 7"); return; }
+        if (track_ == kVoice3 && selected_[kVoice3] == kChansonRow) { begin_chanson(); return; }
         if (track_ == kVoice3) note_loop_start();
         enter_sampling();
         sample_pad(-1);
@@ -2960,7 +3130,7 @@ private:
         sample_voice_ = is_voice(track_) ? track_ : kVoice;
         sampling_since_ = now_;
         // Recording from now (the pad, or FUNC + REC for a voice), until the sound has come and gone.
-        if (row < 0) recorder_.arm(kVoiceMaxFrames, 72000, true);   // a voice: up to 6 s, pauses up to 1.5 s
+        if (row < 0) recorder_.arm(sample_voice_ == kVoice3 ? kLoopMaxFrames : kVoiceMaxFrames, 72000, true);   // a voice: up to 6 s (LOOPER 16), pauses up to 1.5 s
         else recorder_.arm(kRecordMaxFrames, 24000, true);
         mode_ = kSampling;
     }
@@ -3014,11 +3184,11 @@ private:
             const int bars = was / per_bar < 1 ? 1 : was / per_bar;
             step = int(uint64_t(bar) % uint64_t(bars)) * per_bar;
         }
-        uint32_t n = keep_in_time(recorder_.data(), recorder_.length(), groove_.loop_frames(row), kVoiceMaxFrames, shift);
+        uint32_t n = keep_in_time(recorder_.data(), recorder_.length(), groove_.loop_frames(row), kLoopMaxFrames, shift);
         if (n > 0) {                           // whole bars (silence to the end of the last), as far as there is room
             const uint32_t whole = uint32_t(up(double(n) / bar_frames) * bar_frames);
-            for (uint32_t i = n; i < whole && i < kVoiceMaxFrames; i++) groove_.loop_frames(row)[i] = 0.0f;
-            n = whole < kVoiceMaxFrames ? whole : kVoiceMaxFrames;
+            for (uint32_t i = n; i < whole && i < kLoopMaxFrames; i++) groove_.loop_frames(row)[i] = 0.0f;
+            n = whole < kLoopMaxFrames ? whole : kLoopMaxFrames;
         }
         groove_.set_loop_length(row, n);
         wave_key_[0] = 0xffffffffu;
@@ -3144,9 +3314,18 @@ private:
     // FX held + a TRK pad: tapped, its track off or on again; held, SOLO (again: no more). Nowhere else.
     void mute_track(int i, bool held) {
         const int t = kTrackOrder[i];
-        if (held) {
-            groove_.set_solo(groove_.solo() == t ? -1 : t);
-            show_text(groove_.solo() == t ? "SOLO" : "PLUS DE SOLO");
+        if (held) {                            // held: this one heard, all the others muted (each unmuted again by a tap)
+            groove_.set_solo(-1);
+            const int step = groove_.master_playhead();
+            const bool rec = recording_ && enaga::clock::running() && step >= 0;
+            bool alone = !groove_.muted_now(t);        // held again on the one heard alone: everybody back
+            for (int o = 0; o < kTrackCount && alone; o++) if (o != t && !groove_.muted_now(o)) alone = false;
+            for (int o = 0; o < kTrackCount; o++) {
+                const bool off = !alone && o != t;
+                if (rec) groove_.record_mute(o, step, off);
+                else { groove_.set_muted(o, off); groove_.clear_mute_movements(o); }
+            }
+            show_text(alone ? "TOUT LE MONDE" : "LES AUTRES MUETS");
             return;
         }
         // ON / OFF: recorded on the song's steps while REC plays (from this step on, until the next time or the
@@ -3200,13 +3379,14 @@ private:
             canvas.text(2, y, line, groove_.profile_peak(k) * scale > 100.0f ? 15 : 12);
         };
         int y = 31;
-        for (int i = 0; i < kTrackCount; i++, y += 9) {
+        for (int i = 0; i < kTrackCount; i++, y += 8) {
             const char name[3] = {'T', char('1' + i), 0};
             put(y, name, kTrackOrder[i]);
         }
-        put(y, "FX", Groove::kProfSends), y += 9;
-        put(y, "MA", Groove::kProfMaster), y += 9;
-        put(y, "TT", Groove::kProfAll), y += 9;
+        put(y, "FX", Groove::kProfSends), y += 8;
+        put(y, "MA", Groove::kProfMaster), y += 8;
+        put(y, "SQ", Groove::kProfSeq), y += 8;        // the steps, the notes started, the rest
+        put(y, "TT", Groove::kProfAll), y += 8;
         char total[16], top[16], clicks[16], text[40];
         label(total, "", int((enaga::audio_load_max(false) + 5) / 10), false);
         label(top, "", int(groove_.profile_peak_step() + 1), false);
@@ -3228,7 +3408,7 @@ private:
             "CLR 1X LIGNE 2X AUTOS", nullptr};
         static const char *const kVoiceH[] = {"VOIX (TRK5-7)", "PAD: JOUE LE SON", "PAD+REC: ENREGISTRER", "  (MICRO, STOP: FINI)",
             "STEP: POSER LE PAD", "STEP TENU: FORCE", "  DUREE DEBUT FIN", "F8: LE SON ET SES", "  REGLAGES FINS", "FUNC+HAUT/BAS: COPIE",
-            "CLR 1X LIGNE 2X AUTOS", nullptr};
+            "CLR 1X LIGNE 2X AUTOS", "LOOPER PAD 8: CHANSON", "  (MICRO 3 MIN, F4)", nullptr};
         static const char *const kGroupH[] = {"UN GROUPE A-D", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE", "  LE MOUVEMENT", "CLR 1X: AUTOMATIONS",
             "A-D TENU: A ZERO", "AUTRE A-D: AUTRE", "MEME A-D: FERMER", nullptr};
         static const char *const kStepH[] = {"CETTE NOTE (STEP)", "A FORCE  B DUREE", "C ROULE D DUREE ROUL", "VOIX: C DEBUT D FIN",
@@ -3240,13 +3420,13 @@ private:
         static const char *const kTrackVoiceH[] = {"CRAYON (F8): LE SON", "TOUS: LA LISTE DES 8", "PAD: SON + REGLAGES", "A-D: DEBUT FIN VOLUME",
             "  HAUTEUR ATTAQUE...", "SPLIT: < > UNE COUPE", "REC: ENREGISTRER", "CRAYON TENU: SONS", "CRAYON OU TRK: RETOUR", nullptr};
         static const char *const kSettingsH[] = {"REGLAGES DU MORCEAU", "TRK: CETTE PISTE", "FX: RETOUR", nullptr};
-        static const char *const kOverH[] = {"GLOBAL (F7): MORCEAU", "TRK: MUET, TENU: SOLO", "(PADS JOUENT TOUJOURS)", "A-D: REGLER, APPUYE:",
+        static const char *const kOverH[] = {"GLOBAL (F7): MORCEAU", "TRK: MUET, TENU: SEUL", "(PADS JOUENT TOUJOURS)", "A-D: REGLER, APPUYE:",
             "  GROUPES DU MORCEAU", "SOUS ECRAN: BLOC (4", "  MESURES, 4 EN TOUT)", "OK: BLOC ACTIF/COUPE", "VALUE APPUYE: COPIE",
             "  PUIS COLLE UN BLOC", nullptr};
-        static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+OK: COPIER ICI", "CLR X2: EFFACER",
-            "REC: EXPORT WAV", "  (STOP POUR FINIR)", "SOUS ECRAN: BANQUES", "  ET ENREGISTREMENTS", "  (OK ECOUTE, TRK5-7", "  CHARGE, A: DEPUIS)", nullptr};
+        static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+OK: COPIER ICI", "CLR TENU: EFFACER",
+            "REC: EXPORT WAV", "  (STOP POUR FINIR)", "SOUS ECRAN: LES", "  ENREGISTREMENTS", "  (OK ECOUTE, TRK5-7", "  CHARGE, A: DEPUIS)", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",
-            "CLR X2: EFFACER", "CRAYON: RETOUR", nullptr};
+            "CLR TENU: EFFACER", "CRAYON: RETOUR", nullptr};
         // What is on screen decides the help (the track, the group opened, a STEP held).
         const char *const *lines = kMelodicH;
         if (help_func_) lines = kBaseF;
@@ -3306,27 +3486,21 @@ private:
     }
 
     // The songs (F4), page 1: the 16 of the bank, as the STEP keys lie (two rows of 8). A song kept on the card
-    // filled, the one here framed. Page 2 (the two keys under the screen): the 4 banks, and the live recordings.
+    // filled, the one here framed; the arrows go through all 64 (the bank follows). Page 2 (the keys under the screen):
+    // the live recordings.
     void draw_songs(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
         const int bank = song_cursor_ / kBankSlots;
         big_text(canvas, 4, 22, "MORCEAUX", 15, 2);
         icon(canvas, 106, 22, small_icon("@folder"), 7, 15, 2);
         if (songs_page_ == 1) {
-            for (int b = 0; b < kBanks; b++) {            // the banks, on top
-                const int x = 2 + b * 31;
-                canvas.rect(x, 44, 29, 12, b == bank ? 15 : 5);
-                canvas.rect(x + 1, 45, 27, 10, b == bank ? 15 : 0);
-                const char n[4] = {'B', char('1' + b), 0, 0};
-                canvas.text(x + 10, 47, n, b == bank ? 0 : 12);
-            }
-            canvas.text(4, 62, "ENREGISTREMENTS (FUNC+REC)", 15);
+            canvas.text(4, 46, "ENREGISTREMENTS (FUNC+REC)", 15);
             if (live_count_ == 0) {
-                canvas.text(4, 76, live_scanning_ ? "..." : "AUCUN: FUNC+REC PUIS PLAY", 9);
+                canvas.text(4, 60, live_scanning_ ? "..." : "AUCUN: FUNC+REC PUIS PLAY", 9);
             } else {
                 const int first = live_cursor_ < 3 ? 0 : live_cursor_ - 2;
                 for (int k = 0; k < 4 && first + k < live_count_; k++) {
-                    const int i = first + k, y = 72 + k * 9;
+                    const int i = first + k, y = 58 + k * 9;
                     if (i == live_cursor_) canvas.rect(2, y - 1, 124, 9, 15);
                     char t[24];
                     int n = 0;
@@ -3375,8 +3549,8 @@ private:
         } else {
             canvas.text(4, 100, "OK: OUVRIR", 9);
             canvas.text(4, 109, "FUNC+OK: COPIER ICI", 9);
-            canvas.text(4, 118, "CLR X2: EFFACER", 9);
-            const char bt[21] = {'B', 'A', 'N', 'Q', 'U', 'E', ' ', char('1' + bank), ' ', ' ', 'S', 'O', 'U', 'S', ' ', 'E', 'C', 'R', 'A', 'N', 0};
+            canvas.text(4, 118, "CLR TENU: EFFACER", 9);
+            const char bt[21] = {'B', 'A', 'N', 'Q', 'U', 'E', ' ', char('1' + bank), ' ', '(', 'F', 'L', 'E', 'C', 'H', 'E', 'S', ')', 0, 0, 0};
             canvas.text(4, 36, bt, 9);
         }
     }
@@ -3473,7 +3647,7 @@ private:
     }
     // ---- CLR, the same everywhere it clears: once, what is chosen; twice, the automations; held, everything.
     //   - The base screen (and SON): once, the chosen line's notes (bar shown if several); twice, the track's
-    //     automations; held, all its notes (one bar again; settings and automations stay).
+    //     automations; held, its settings as made (asked first; notes and automations stay).
     //   - EFFETS: once, the automations of the 4 chosen; twice, of all 8; held, the 8 back as made.
     // First: a STEP held, its settings; a lower pad held, its notes. The same with REC on.
     void clr_key(bool down) {
@@ -3481,7 +3655,7 @@ private:
             if (step_held_ >= 0) { clear_step_moves(); return; }
             clr_bank_ = bank_shown() ? shown_bank() : -1;    // a group shown: CLR is about its 4
             const bool effects = (mode_ == kTrack && track_page_ == 0) || mode_ == kSettings;
-            if (!effects && track_ != kVoice3 && pad_held_row() >= 0) {
+            if (!effects && pad_held_row() >= 0) {   // (the LOOPER too: its notes; CLR first then a pad: its loop)
                 groove_.clear_row(track_, pad_held_row());
                 show_text("CE SON EFFACE");
                 return;
@@ -3492,7 +3666,7 @@ private:
             clr_second_ = clr_taps_ == 1;
             clr_held_ = track_ == kVoice3 && mode_ != kSettings;   // the LOOPER: a pad now empties its loop
             clr_used_ = false;
-            show_text(clr_bank_ >= 0 ? "1X AUTOS TENU:DEBUT" : clr_second_ ? "2X: LES AUTOS" : effects ? "1X BLOC 2X 8 TENU:0" : "1:LIGNE 2:AUTO T:TOUT");
+            show_text(clr_bank_ >= 0 ? "1X AUTOS TENU:DEBUT" : clr_second_ ? "2X: LES AUTOS" : effects ? "1X BLOC 2X 8 TENU:0" : mode_ == kOverview ? "1:4 AUTOS 2:TOUTES" : "1:LIGNE 2:AUTO T:REGL");
             show_until_ = now_ + kClrLongMs;
             return;
         }
@@ -3502,6 +3676,38 @@ private:
         if (clr_second_) { clr_taps_ = 0; clr_twice(); return; }
         clr_taps_ = 1;
         clr_tap_at_ = now_;
+    }
+    // The lists (songs, sounds, recordings): CLR held deletes the one chosen, as held clears all elsewhere.
+    void list_clr() {
+        list_clr_at_ = now_ + 1;
+        show_text("TIENS CLR: EFFACER");
+        show_until_ = now_ + kClrLongMs;
+    }
+    void watch_list_clr() {
+        if (!list_clr_at_ || now_ + 1 - list_clr_at_ < kClrLongMs) return;
+        list_clr_at_ = 0;
+        ask(mode_ == kSounds ? kAskSound : songs_page_ == 1 ? kAskLive : kAskSlot);
+    }
+    // Asked first: what would clear a lot at once. The question stays on screen; OK does it, any other key not.
+    enum Ask : int { kAskNone, kAskTrack, kAskSong, kAskSlot, kAskSound, kAskLive };
+    void ask(int what) { asking_ = what; }
+    void answer(bool yes) {
+        const int what = asking_;
+        asking_ = kAskNone;
+        if (!yes) { show_text("RIEN EFFACE"); return; }
+        if (what == kAskTrack || what == kAskSong) clr_all_now();
+        else if (what == kAskSound && mode_ == kSounds) delete_sound(sound_cursor_);
+        else if (what == kAskLive && mode_ == kSongs) delete_live();
+        else if (what == kAskSlot && mode_ == kSongs) delete_slot(song_cursor_);
+    }
+    void draw_ask(enaga::Canvas &canvas) {
+        static const char *const kQ[] = {"", "REGLAGES PISTE A 0 ?", "REGLAGES A ZERO ?", "EFFACER LE MORCEAU ?", "SUPPRIMER CE SON ?",
+                                         "SUPPRIMER L'ENREG. ?"};
+        canvas.rect(0, 44, 128, 42, 15);
+        canvas.rect(1, 45, 126, 40, 0);
+        canvas.text(4, 52, kQ[asking_], 15);
+        if (asking_ == kAskSong || asking_ == kAskTrack) canvas.text(4, 61, "(LES NOTES RESTENT)", 9);
+        canvas.text(4, 70, "OK: OUI  AUTRE: NON", 12);
     }
     void watch_clr() {
         if (clr_down_ && !clr_long_ && !clr_used_ && now_ - clr_since_ >= kClrLongMs) {
@@ -3528,8 +3734,15 @@ private:
             if (reset) groove_.set_master(p, 0);
         }
     }
+    // GLOBAL, no group shown: once, the 4 knobs' automations; twice or held, all the song's (nothing else).
+    void clr_song(bool all, bool reset) {
+        for (int k = 0; k < 4; k++) target_clear(kSongDirect[k], reset);
+        if (all) for (int b = 0; b < 4; b++) for (int k = 0; k < 4; k++) target_clear(kSongGroups[b][k], reset);
+        show_text(reset ? "REGLAGES DU MORCEAU A 0" : all ? "MORCEAU: AUTOS OTEES" : "4 BOUTONS: AUTOS OTEES");
+    }
     void clr_once() {
         if (clr_bank_ >= 0) { clear_bank(false); return; }
+        if (mode_ == kOverview) { clr_song(false, false); return; }
         if (mode_ == kSettings) {
             clear_masters(false, false);
             show_text("BLOC: AUTOS EFFACEES");
@@ -3567,6 +3780,7 @@ private:
     }
     void clr_twice() {
         if (clr_bank_ >= 0) { clear_bank(false); return; }
+        if (mode_ == kOverview) { clr_song(true, false); return; }
         if (mode_ == kSettings) {
             clear_masters(true, false);
             show_text("8 AUTOS EFFACEES");
@@ -3586,11 +3800,20 @@ private:
         for (int w = 0; w < kMixCount; w++) groove_.clear_mix_movements(track_, w);
         for (int k = 0; k < kToneSettings; k++) groove_.clear_tone_movements(track_, k);
         for (int r = 0; r < kRows; r++) for (int k = 0; k < Groove::kMelodicSynth; k++) groove_.clear_synth_movements(track_, r, k);
+        for (int k = 0; k < Groove::strip_count(track_); k++) groove_.clear_strip_movements(track_, k);
         groove_.clear_mute_movements(track_);
         show_text("PISTE: AUTOS EFFACEES");
     }
+    // CLR held: a group's 4 at once; anything bigger asks first (OK yes, any other key no).
     void clr_all() {
         if (clr_bank_ >= 0) { clear_bank(true); return; }
+        if (mode_ == kOverview) { ask(kAskSong); return; }
+        const bool small = mode_ == kSettings || (mode_ == kTrack && (track_page_ == 0 || (track_page_ == 1 && tones_shown())));
+        if (!small) { ask(kAskTrack); return; }   // the whole track
+        clr_all_now();
+    }
+    void clr_all_now() {
+        if (mode_ == kOverview) { clr_song(true, true); return; }   // the song's settings (its notes stay)
         if (mode_ == kSettings) {
             clear_masters(true, true);
             show_text("EFFETS COMME AU DEBUT");
@@ -3606,10 +3829,10 @@ private:
             show_text("BLOC A ZERO");
             return;
         }
-        groove_.reset_track(track_);             // the whole track as new: notes, automations, every setting
-        for (int r = 0; r < kRows; r++)          // (its instrument and recorded sounds stay)
+        groove_.reset_settings(track_);          // the knobs as made (notes, automations, instrument and sounds stay)
+        for (int r = 0; r < kRows; r++)
             for (int p = 0; p < kParamCount; p++) last_turned_[track_][r][p] = groove_.param(track_, r, p);
-        show_text("PISTE REMISE A ZERO");
+        show_text("REGLAGES A ZERO");
     }
 
     void clear_step_moves() {
@@ -4138,7 +4361,8 @@ private:
             bool lit = false;
             for (int r = 0; r < kRows; r++) lit = lit || now_ < flash_until_[t][r];
             const bool global = mode_ == kOverview || mode_ == kSettings || fx_held_;   // GLOBAL: no track chosen
-            const unsigned div = groove_.silent(t) ? 40 : t == track_ && !global ? 1 : lit ? 2 : 6;
+            if (groove_.silent(t)) { enaga::pad_led(kTrackPad[i], 4, 1, 0); continue; }   // muted: one fixed colour (orange) for all
+            const unsigned div = t == track_ && !global ? 1 : lit ? 2 : 6;
             enaga::pad_led(kTrackPad[i], kTrackColour[groove_.kind(t)][0] / div, kTrackColour[groove_.kind(t)][1] / div, kTrackColour[groove_.kind(t)][2] / div);
         }
         // The lower row: the chosen track's colour; the chosen sound brighter, a sound playing full.
@@ -4213,7 +4437,7 @@ private:
     uint8_t sub_[kTrackCount] = {};             // the drums: the 16 steps of the bar shown (0-3)
     uint32_t block_chosen_ = 0;                 // when SELECT chose a block last (the view follows the playing one after a while)
     int block_view_ = 0, block_clip_ = -1;      // GLOBAL: the block the keys are on, the one copied
-    uint32_t synth_serial_ = 0;
+    uint32_t synth_serial_ = 0, strip_serial_ = 0;
     uint32_t ext_serial_ = 0;                   // the drums' pages' serial when DRUMX.BIN was kept
     uint32_t blocks_serial_ = 0;                // the blocks' serial when BLOCS.BIN was kept
     int song_cursor_ = 0;                      // the songs' screen: the song the arrows are on (its bank is shown)
@@ -4229,7 +4453,7 @@ private:
     uint32_t kept_at_ = 0;
     Recorder recorder_;
     uint8_t *file_ = nullptr;                  // room for a sound's file, to save and load
-    static constexpr int kCopyFiles = 1 + 3 + kRows + kRows + 3;   // the music, the voices, the loops, the drums' sounds, the blocks, the drums' pages
+    static constexpr int kCopyFiles = 1 + 3 + kRows + kRows + 5;   // the music, the voices, the loops, the drums' sounds, the blocks, the drums' pages
     int copy_to_ = 0, copy_left_ = 0, copy_asked_ = 0;
     uint32_t copy_asked_at_ = 0;
     Mode mode_ = kPlaying;
@@ -4270,9 +4494,15 @@ private:
     int tempo_ = kTempoStart, loaded_tempo_ = kTempoStart, loaded_scale_ = 0, loaded_key_ = 0;
     bool recording_ = false;
     uint32_t now_ = 0;
-    int spin_[5] = {}, fast_ = 1, tempo_fast_ = 1;            // the knobs: how fast they turn just now
+    int spin_[5] = {}, spun_way_[5] = {}, spun_back_[5] = {}, fast_ = 1, tempo_fast_ = 1;            // the knobs: how fast they turn just now
     uint32_t spun_at_[5] = {};
-    uint32_t last_clear_ = 0;                   // when CLR was last pressed, for a double press
+    char chanson_[12] = {};                     // the LOOPER's pad 8: its recording's name (R001.WAV), none: empty
+    enaga::wav::StreamPlayer chanson_player_;
+    uint8_t *chanson_ring_ = nullptr;
+    volatile bool chanson_on_ = false, chanson_ready_ = false, chanson_rewind_ = false, chanson_rec_ = false;
+    uint32_t chanson_fired_ = 0;
+    int asking_ = 0;                            // a question on screen (Ask), 0: none
+    uint32_t list_clr_at_ = 0;                  // in a list, CLR held since (0: not)
     uint32_t seen_fired_[kTrackCount][kRows] = {};
     uint32_t flash_until_[kTrackCount][kRows] = {};
     char shown_[22] = {};
@@ -4328,7 +4558,7 @@ private:
     // Undo (FUNC + CLR) and redo (FUNC + OK): the music as it was, the last kUndo times it changed.
     static constexpr int kUndo = 12;
     Song *history_ = nullptr;
-    int history_count_ = 0, history_at_ = 0;
+    int history_count_ = 0, history_at_ = 0, history_first_ = 0;
     uint32_t history_checked_ = 0;
     bool func_ = false;                                       // F1 (FUNC) held
     uint32_t show_until_ = 0;

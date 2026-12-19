@@ -11,6 +11,7 @@ namespace easydaw {
 
 constexpr uint32_t kRecordMaxFrames = 2u * 48000u + 24000u;   // a drum's sound: 2.5 s at 48 kHz
 constexpr uint32_t kVoiceMaxFrames = 6u * 48000u;              // the voice track's: 6 s
+constexpr uint32_t kLoopMaxFrames = 16u * 48000u;              // a LOOPER loop: 4 bars at the slowest tempo (60), 16 s
 
 class Recorder {
 public:
@@ -19,11 +20,11 @@ public:
     bool init();                          // the buffer, from the heap: call from the app's init()
 
     // ---- main context ----
-    // Wait for a sound, then record it: at most `limit` frames (kVoiceMaxFrames at most), ending once it has been
+    // Wait for a sound, then record it: at most `limit` frames (kLoopMaxFrames at most), ending once it has been
     // quiet for `quiet_end` frames. at_once: recording from now (the pad touched), ending once a sound has come and
     // gone quiet (or at the limit).
     void arm(uint32_t limit = kRecordMaxFrames, uint32_t quiet_end = 24000, bool at_once = false) {
-        limit_ = limit < kVoiceMaxFrames ? limit : kVoiceMaxFrames;
+        limit_ = limit < kLoopMaxFrames ? limit : kLoopMaxFrames;
         quiet_end_ = quiet_end;
         at_once_ = at_once;
         arms_ = arms_ + 1;                // written last: audio sees the limits with it

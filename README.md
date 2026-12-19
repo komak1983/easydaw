@@ -7,7 +7,6 @@ Une groovebox pensée pour les enfants (et le jeu sans prise de tête) sur **Son
 - **7 pistes** : batterie (6 kits), trois instrument au choix avec presets réglables (basses, pianos, nappes), plus 3 pistes micro (**SPLIT**, **KEY**, **LOOPER**).
 - **Séquenceur** : 1 à 4 mesures, longueurs de pas de 1 a 64 par mesure étirables, automations pas à pas, 64 morceaux sur carte SD (4 banques de 16), annuler / refaire (12 coups). Expoptables en temps réel en .wav (FUNC + REC puis play pour demarrer, puis stop)
 - **Master & effets** : filtre, triture, bégaiement, dub, gammes.
-- les Images de l'interface montrée ne sont pas encores a jour (j'attend de noveaux tokens :)
   
 | Batterie | GLOBAL (F7) | Piste (F8) | Groupes A-D |
 |---|---|---|---|

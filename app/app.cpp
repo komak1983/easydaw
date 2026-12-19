@@ -1783,11 +1783,8 @@ public:
             if (songs_page_ == 1) scan_lives();
             return;
         }
-        if (songs_page_ == 1) {                            // banks (left, right) and the recordings (up, down)
-            const int bank = song_cursor_ / kBankSlots, at = song_cursor_ % kBankSlots;
-            if (key == ENAGA_KEY_LEFT) song_cursor_ = ((bank + kBanks - 1) % kBanks) * kBankSlots + at;
-            else if (key == ENAGA_KEY_RIGHT) song_cursor_ = ((bank + 1) % kBanks) * kBankSlots + at;
-            else if (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN) {
+        if (songs_page_ == 1) {                            // the recordings (up, down); the banks: the arrows on page 1
+            if (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN) {
                 if (live_count_ > 0) live_cursor_ = (live_cursor_ + live_count_ + (key == ENAGA_KEY_UP ? -1 : 1)) % live_count_;
                 stop_preview();
                 live_start_ = 0;
@@ -3288,7 +3285,7 @@ private:
             "  GROUPES DU MORCEAU", "SOUS ECRAN: BLOC (4", "  MESURES, 4 EN TOUT)", "OK: BLOC ACTIF/COUPE", "VALUE APPUYE: COPIE",
             "  PUIS COLLE UN BLOC", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+OK: COPIER ICI", "CLR X2: EFFACER",
-            "REC: EXPORT WAV", "  (STOP POUR FINIR)", "SOUS ECRAN: BANQUES", "  ET ENREGISTREMENTS", "  (OK ECOUTE, TRK5-7", "  CHARGE, A: DEPUIS)", nullptr};
+            "REC: EXPORT WAV", "  (STOP POUR FINIR)", "SOUS ECRAN: LES", "  ENREGISTREMENTS", "  (OK ECOUTE, TRK5-7", "  CHARGE, A: DEPUIS)", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",
             "CLR X2: EFFACER", "CRAYON: RETOUR", nullptr};
         // What is on screen decides the help (the track, the group opened, a STEP held).
@@ -3350,27 +3347,21 @@ private:
     }
 
     // The songs (F4), page 1: the 16 of the bank, as the STEP keys lie (two rows of 8). A song kept on the card
-    // filled, the one here framed. Page 2 (the two keys under the screen): the 4 banks, and the live recordings.
+    // filled, the one here framed; the arrows go through all 64 (the bank follows). Page 2 (the keys under the screen):
+    // the live recordings.
     void draw_songs(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
         const int bank = song_cursor_ / kBankSlots;
         big_text(canvas, 4, 22, "MORCEAUX", 15, 2);
         icon(canvas, 106, 22, small_icon("@folder"), 7, 15, 2);
         if (songs_page_ == 1) {
-            for (int b = 0; b < kBanks; b++) {            // the banks, on top
-                const int x = 2 + b * 31;
-                canvas.rect(x, 44, 29, 12, b == bank ? 15 : 5);
-                canvas.rect(x + 1, 45, 27, 10, b == bank ? 15 : 0);
-                const char n[4] = {'B', char('1' + b), 0, 0};
-                canvas.text(x + 10, 47, n, b == bank ? 0 : 12);
-            }
-            canvas.text(4, 62, "ENREGISTREMENTS (FUNC+REC)", 15);
+            canvas.text(4, 46, "ENREGISTREMENTS (FUNC+REC)", 15);
             if (live_count_ == 0) {
-                canvas.text(4, 76, live_scanning_ ? "..." : "AUCUN: FUNC+REC PUIS PLAY", 9);
+                canvas.text(4, 60, live_scanning_ ? "..." : "AUCUN: FUNC+REC PUIS PLAY", 9);
             } else {
                 const int first = live_cursor_ < 3 ? 0 : live_cursor_ - 2;
                 for (int k = 0; k < 4 && first + k < live_count_; k++) {
-                    const int i = first + k, y = 72 + k * 9;
+                    const int i = first + k, y = 58 + k * 9;
                     if (i == live_cursor_) canvas.rect(2, y - 1, 124, 9, 15);
                     char t[24];
                     int n = 0;
@@ -3420,7 +3411,7 @@ private:
             canvas.text(4, 100, "OK: OUVRIR", 9);
             canvas.text(4, 109, "FUNC+OK: COPIER ICI", 9);
             canvas.text(4, 118, "CLR X2: EFFACER", 9);
-            const char bt[21] = {'B', 'A', 'N', 'Q', 'U', 'E', ' ', char('1' + bank), ' ', ' ', 'S', 'O', 'U', 'S', ' ', 'E', 'C', 'R', 'A', 'N', 0};
+            const char bt[21] = {'B', 'A', 'N', 'Q', 'U', 'E', ' ', char('1' + bank), ' ', '(', 'F', 'L', 'E', 'C', 'H', 'E', 'S', ')', 0, 0, 0};
             canvas.text(4, 36, bt, 9);
         }
     }

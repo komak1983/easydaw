@@ -339,7 +339,15 @@ bool Groove::has_movements(int track, int row) const {
 }
 
 int Groove::value(int track, int row, int p, int step) const {
-    if (p == kLength) return song_length(own_value(track, row, p, step));
+    if (p == kLength) {
+        int v = own_value(track, row, p, step);
+        // The track's DUREE is a multiplier over the notes' own, as FORCE (a note set apart keeps its own, scaled: 1 as made).
+        if (step >= 0 && step < kMaxSteps && movement(track, row, p, step) != kNoMovement) {
+            v = v * param(track, row, p) / kParamStart[track][kLength];
+            v = v < 1 ? 1 : v > kParamMax[kLength] ? kParamMax[kLength] : v;
+        }
+        return song_length(v);
+    }
     return own_value(track, row, p, step);
 }
 
@@ -1577,15 +1585,21 @@ void Groove::equalize(int t, int sub, float *mono, uint32_t n) {
         lo = lo < -kEqMax ? -kEqMax : lo > kEqMax ? kEqMax : lo;
         hi = hi < -kEqMax ? -kEqMax : hi > kEqMax ? kEqMax : hi;
     }
-    if (lo == 0 && hi == 0) { e.low = e.high = 0.0f; return; }
-    const float gl = enaga::dsp::exp2(float(lo) * (1.0f / 6.02f)) - 1.0f, gh = enaga::dsp::exp2(float(hi) * (1.0f / 6.02f)) - 1.0f;
+    // The gains glide across the block from where the last one left them: a recorded GRAVE or AIGU never jumps.
+    const float to_l = lo == 0 ? 0.0f : enaga::dsp::exp2(float(lo) * (1.0f / 6.02f)) - 1.0f;
+    const float to_h = hi == 0 ? 0.0f : enaga::dsp::exp2(float(hi) * (1.0f / 6.02f)) - 1.0f;
+    if (to_l == 0.0f && to_h == 0.0f && e.gl == 0.0f && e.gh == 0.0f) { e.low = e.high = 0.0f; return; }
+    const float inv = 1.0f / float(n), sl = (to_l - e.gl) * inv, sh = (to_h - e.gh) * inv;
+    float gl = e.gl, gh = e.gh, low = e.low, high = e.high;
     constexpr float kLowG = 0.0322f, kHighG = 0.279f;   // 1 - e^(-2 pi f / 48000), f = 250 Hz and 2.5 kHz
     for (uint32_t i = 0; i < n; i++) {
         const float x = mono[i];
-        e.low += kLowG * (x - e.low);
-        e.high += kHighG * (x - e.high);
-        mono[i] = x + gl * e.low + gh * (x - e.high);
+        gl += sl, gh += sh;
+        low += kLowG * (x - low);
+        high += kHighG * (x - high);
+        mono[i] = x + gl * low + gh * (x - high);
     }
+    e.low = low, e.high = high, e.gl = to_l, e.gh = to_h;
 }
 
 // SON's second block: COMPRESSE (louder quiet parts, punch), DISTO (driven), ECRASE (fewer samples and steps: an old
@@ -1594,10 +1608,18 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n) {
     const int slot = tone_slot(t);
     if (slot < 0) return;
     const int c = tone_now(t, kToneComp), d = tone_now(t, kToneDrive), e = tone_now(t, kToneCrush), r = tone_now(t, kToneRadio);
-    if ((c | d | e | r) == 0) return;
     ToneState &st = tone_state_[slot][sub];
-    if (c > 0) {
-        const float amount = float(c) * (1.0f / float(kSoundMax)), squeeze = 12.0f * amount, makeup = 1.0f + 2.5f * amount;
+    // COMPRESSE, DISTO and RADIO glide to a new amount over a few blocks (about 5 ms): a recorded one never jumps.
+    auto glide = [](float &now, int to) {
+        const float want = float(to) * (1.0f / float(kSoundMax));
+        now += 0.35f * (want - now);
+        if (to == 0 && now < 0.002f) now = 0.0f;
+        return now;
+    };
+    const float ca = glide(st.comp, c), da = glide(st.drive, d), ra = glide(st.radio, r);
+    if (ca == 0.0f && da == 0.0f && e == 0 && ra == 0.0f) return;
+    if (ca > 0.0f) {
+        const float amount = ca, squeeze = 12.0f * amount, makeup = 1.0f + 2.5f * amount;
         float env = st.env;
         for (uint32_t i = 0; i < n; i++) {
             const float x = mono[i], a = x < 0.0f ? -x : x;
@@ -1606,8 +1628,8 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n) {
         }
         st.env = env;
     }
-    if (d > 0) {
-        const float amount = float(d) * (1.0f / float(kSoundMax)), drive = 1.0f + 14.0f * amount * amount + 2.0f * amount;
+    if (da > 0.0f) {
+        const float amount = da, drive = 1.0f + 14.0f * amount * amount + 2.0f * amount;
         const float back = 1.0f / (1.0f + 1.5f * amount);
         for (uint32_t i = 0; i < n; i++) mono[i] = enaga::dsp::soft_clip(mono[i] * drive) * back;
     }
@@ -1623,8 +1645,8 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n) {
         }
         st.held = held, st.count = count;
     }
-    if (r > 0) {
-        const float amount = float(r) * (1.0f / float(kSoundMax));
+    if (ra > 0.0f) {
+        const float amount = ra;
         const float g = 1.0f - enaga::dsp::exp(-6.2831853f * 40.0f * enaga::dsp::exp2(5.6f * amount) / float(ENAGA_SAMPLE_RATE));
         float low = st.low;
         for (uint32_t i = 0; i < n; i++) {
@@ -1912,7 +1934,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
         }
         const uint32_t bar_off = block_start_, bars_here = bar_no - bar_off;
         const uint64_t count_off = uint64_t(bar_off) * kSteps;
-        if (sixteenth) master_head_ = int((due.count >= count_off ? due.count - count_off : 0) % uint32_t(song_steps()));   // the global effects' step
+        if (sixteenth) master_head_ = int(uint32_t(due.count >= count_off ? due.count - count_off : 0) % uint32_t(song_steps()));   // the global effects' step
         bool mixed = false;
         for (int t = 0; t < kTrackCount; t++) {
             const int track_bars = bars(t);
@@ -1946,7 +1968,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
                     continue;
                 }
                 const int n = count_[t][r][b] ? count_[t][r][b] : 1;
-                at_step[r] = b * kSteps + int(free % uint64_t(n));
+                at_step[r] = b * kSteps + int(uint32_t(free) % uint32_t(n));   // (32 bits: a 64-bit division is slow here)
                 at_j[r] = j;
                 at_s[r] = s;
                 due_rows |= 1u << r;

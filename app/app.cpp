@@ -142,6 +142,29 @@ constexpr uint32_t kWaitMs = 8000;        // waiting this long for a sound to re
 constexpr uint32_t kPreviewMs = 600;      // how long a pad or piano note sounds when put on a step, stopped
 constexpr uint32_t kDoubleMs = 400;       // two CLR presses closer than this clear the whole track
 constexpr uint32_t kKeepMs = 5000;        // how often the music is written to the card, if it changed
+// Long loops in the main context, cut into short pieces with a call between them. On the unit's processor an
+// interrupt can't come in a branch's delay slots, and a tight loop (a byte compare, a big copy) can sit in them the
+// whole time: the audio's interrupt then waits and its block is late, a click with the processor far from full.
+__attribute__((noinline)) void breathe() { __asm__ __volatile__("" ::: "memory"); }
+bool same_bytes(const void *a, const void *b, uint32_t bytes) {
+    const uint8_t *x = static_cast<const uint8_t *>(a), *y = static_cast<const uint8_t *>(b);
+    for (uint32_t at = 0; at < bytes; at += 512) {
+        const uint32_t n = bytes - at < 512 ? bytes - at : 512;
+        bool same = true;
+        for (uint32_t i = 0; i < n; i++) same &= x[at + i] == y[at + i];
+        if (!same) return false;
+        breathe();
+    }
+    return true;
+}
+void copy_bytes(void *to, const void *from, uint32_t bytes) {
+    uint8_t *d = static_cast<uint8_t *>(to);
+    const uint8_t *s = static_cast<const uint8_t *>(from);
+    for (uint32_t at = 0; at < bytes; at += 1024) {
+        __builtin_memcpy(d + at, s + at, bytes - at < 1024 ? bytes - at : 1024);
+        breathe();
+    }
+}
 constexpr const char *kSongFile = "MUSIQUE.BIN";
 constexpr const char *kSynthFile = "DRUMSYN.BIN";   // each drum's own TIMBRE BRUIT VARIATION DISTO
 constexpr const char *kDrumFile = "DRUMX.BIN";     // the drums' pages past 16 steps of each bar
@@ -1716,6 +1739,7 @@ public:
     // ---- undo and redo ----
     void forget_history() {
         if (!history_) return;
+        history_first_ = 0;
         groove_.save_to(history_[0], tempo_);
         history_count_ = 1;
         history_at_ = 0;
@@ -1728,19 +1752,13 @@ public:
         if (recording_ && enaga::clock::running()) return;
         Song &now = now_song_;
         groove_.save_to(now, tempo_);
-        const uint8_t *a = reinterpret_cast<const uint8_t *>(&now), *b = reinterpret_cast<const uint8_t *>(&history_[history_at_]);
-        for (uint32_t i = 0; i < sizeof now; i++)
-            if (a[i] != b[i]) {
-                if (history_at_ + 1 >= kUndo) {
-                    for (int k = 1; k < kUndo; k++) history_[k - 1] = history_[k];
-                } else {
-                    history_at_++;
-                }
-                history_[history_at_] = now;
-                history_count_ = history_at_ + 1;
-                return;
-            }
+        if (same_bytes(&now, &history_[slot_of(history_at_)], sizeof now)) return;
+        if (history_at_ + 1 >= kUndo) history_first_ = (history_first_ + 1) % kUndo;   // full: the oldest goes (a ring, no copying round)
+        else history_at_++;
+        copy_bytes(&history_[slot_of(history_at_)], &now, sizeof now);
+        history_count_ = history_at_ + 1;
     }
+    int slot_of(int at) const { return (history_first_ + at) % kUndo; }
     void undo(int by) {
         if (!history_) return;
         check_history(true);                   // what was just done is on the list first
@@ -1748,7 +1766,7 @@ public:
         if (to < 0 || to >= history_count_) { show_text(by < 0 ? "RIEN A ANNULER" : "RIEN A REFAIRE"); return; }
         history_at_ = to;
         int tempo = tempo_;
-        groove_.load_from(history_[to], &tempo);
+        groove_.load_from(history_[slot_of(to)], &tempo);
         set_tempo(tempo);
         for (int t = 0; t < kTrackCount; t++)
             for (int r = 0; r < kRows; r++)
@@ -2847,9 +2865,7 @@ private:
     void keep_song() {
         Song &now = now_song_;
         groove_.save_to(now, tempo_);
-        const uint8_t *a = reinterpret_cast<const uint8_t *>(&now), *b = reinterpret_cast<const uint8_t *>(&saved_);
-        bool same = true;
-        for (uint32_t i = 0; i < sizeof now && same; i++) same = a[i] == b[i];
+        const bool same = same_bytes(&now, &saved_, sizeof now);
         const bool blocks = groove_.blocks_used() && !enaga::clock::running() && (!same || groove_.blocks_serial() != blocks_serial_);
         if (blocks) {                                    // the blocks too (stopped: the live one is the song file's)
             groove_.flush_block();
@@ -2864,7 +2880,7 @@ private:
             if (save_bytes(kDrumFile, groove_.ext_memory(), groove_.ext_file_bytes())) ext_serial_ = groove_.ext_serial();
         }
         if (same) return;
-        if (save_bytes(kSongFile, &now, sizeof now)) saved_ = now;
+        if (save_bytes(kSongFile, &now, sizeof now)) copy_bytes(&saved_, &now, sizeof now);
 #ifdef __EMSCRIPTEN__
         if (slot() == 0) {
             g_web_song = now;
@@ -4329,7 +4345,7 @@ private:
     // Undo (FUNC + CLR) and redo (FUNC + OK): the music as it was, the last kUndo times it changed.
     static constexpr int kUndo = 12;
     Song *history_ = nullptr;
-    int history_count_ = 0, history_at_ = 0;
+    int history_count_ = 0, history_at_ = 0, history_first_ = 0;
     uint32_t history_checked_ = 0;
     bool func_ = false;                                       // F1 (FUNC) held
     uint32_t show_until_ = 0;

@@ -1207,11 +1207,11 @@ private:
     volatile int8_t *mix_moves(int t, int w) { return w == kMixVolume ? volume_movement_[t] : w == kMixPan ? pan_movement_[t] : eq_movement_[w - kMixLow][t]; }
     const volatile int8_t *mix_moves(int t, int w) const { return const_cast<Groove *>(this)->mix_moves(t, w); }
     // GRAVE and AIGU: a low and a high shelf on each track's sound (on the drums, on each drum's).
-    struct Eq { float low = 0.0f, high = 0.0f; };
+    struct Eq { float low = 0.0f, high = 0.0f, gl = 0.0f, gh = 0.0f; };   // gl, gh: the gains as the last block left them (they glide)
     Eq eq_state_[kTrackCount][kSoundCount];
     void equalize(int t, int sub, float *mono, uint32_t n);
     // SON's second block, after GRAVE/AIGU: each track's (each drum's) own state.
-    struct ToneState { float env = 0.0f, held = 0.0f, low = 0.0f; int count = 0; };
+    struct ToneState { float env = 0.0f, held = 0.0f, low = 0.0f, comp = 0.0f, drive = 0.0f, radio = 0.0f; int count = 0; };   // comp, drive, radio: the amounts, gliding
     ToneState tone_state_[kToneSlots][kSoundCount];
     void shape(int t, int sub, float *mono, uint32_t n);
     volatile int8_t tone_[kToneSlots][kToneSettings] = {};

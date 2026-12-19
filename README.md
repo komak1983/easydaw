@@ -64,7 +64,7 @@ En haut de l'écran, à côté du tempo, une icône rappelle la piste active (et
 | **FUNC + ◀ / ▶** | Étirement de la ligne calé à la mesure (jusqu'à 32 pas, ou 64 sur batterie via `DRUMX.BIN` ; 12/24/48 = ternaire) |
 | **2 touches sous l'écran** | Changent de mesure (1 à 4) ; sur `GLOBAL`, sélectionnent l'un des 4 blocs |
 | **2 touches noires (OCTAVE)** | Changent l'octave des pads (ou pages de 16 pas sur batterie étendue) |
-| **VALUE (rotation)** | Volume de la piste (volume général sur `GLOBAL`) |
+| **VALUE (rotation)** | Volume de la piste (volume général sur `GLOBAL`) ; appuyé : réglages de base (ECHO, PAN, GRAVE, AIGU) |
 | **F3 / F4 / F7 / F8** | `F3` : aide ; `F4` : morceaux ; `F7` : `GLOBAL` ; `F8` : instrument/micro (`F8` tenu : sons enregistrés) |
 | **REC tenu + pad** | Démarre l'enregistrement micro sur la cible choisie
 

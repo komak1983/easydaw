@@ -852,7 +852,7 @@ public:
     bool pencil_synth() const { return mode_ == kTrack && track_page_ == 2 && melodic_slot(track_) >= 0; }
     bool macros_here() const { return mode_ == kPlaying || mode_ == kOverview || mode_ == kChoosePad || pencil_synth(); }
     // A STEP held (on the base screen): its own four, FORCE DUREE ROULE FORME (voices: FORCE DUREE DEBUT FIN), as a group.
-    static constexpr int kStepBank = 4;
+    static constexpr int kStepBank = 4, kBaseBank = 5;   // (VALUE pushed: the base settings, ECHO PAN GRAVE AIGU, whatever A-D hold)
     static constexpr int kSynthT = 26;            // a drum pad held: that drum's TIMBRE BRUIT VARIATION DISTO (26-29)
     static constexpr int kModT = 30;              // a note held on TRK 2-4: the engine's new settings, 30 + k (k 4-11; 8-11 are SON's four)
     static constexpr int kEchoTime = 25;          // a track's group B: the echo's time (the song's, as on GLOBAL)
@@ -878,6 +878,7 @@ public:
     }   // track: A ECHO, VALUE the volume (FORCE: a STEP held)
     // The group's 4 (-1: none there).
     int bank_target(int bank, int k) const {
+        if (bank == kBaseBank) return song_owner() ? kSongDirect[k] : k == 0 ? 1 : 16 + k;
         if ((pencil_synth() || menu_synth()) && bank != 2) {           // a note held on an instrument: how its sound is made (A COULEUR, B ESPACE, D SALE)
             // 8-11 = SON's four (as set by the engine), 30 + k the new ones (k 4-11): bass TON BRILLANCE SUB DETUNE / ATTAQUE
             // RELACHE GLISSE BALAYE / - / CLAQUE FORME DISTO RESONANCE; piano BRILLANT DURETE DETUNE TON / RELACHE ATTAQUE
@@ -1137,7 +1138,10 @@ public:
         canvas.rect(0, 18, 128, 110, 0);
         const int bank = shown_bank();
         char title[22] = "A ";
-        if (bank == kStepBank) {
+        if (bank == kBaseBank) {
+            const char *own = "BASE";
+            for (int i = 0; own[i]; i++) title[i] = own[i], title[i + 1] = 0;
+        } else if (bank == kStepBank) {
             const char *own = "CETTE NOTE";
             for (int i = 0; own[i]; i++) title[i] = own[i], title[i + 1] = 0;
         } else {
@@ -2372,6 +2376,11 @@ public:
         }
         if (func_ && key == ENAGA_KEY_CLR && (mode_ == kPlaying || mode_ == kOverview)) { undo(-1); return; }
         if (func_ && key == ENAGA_KEY_OK && (mode_ == kPlaying || mode_ == kOverview)) { undo(1); return; }
+        if (func_ && mode_ == kPlaying && step_held_ < 0 && (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN)) {   // FUNC + UP: copy the bar shown; FUNC + DOWN: paste it
+            func_used_ = true;
+            copy_or_paste(key == ENAGA_KEY_DOWN);
+            return;
+        }
         if (mode_ == kSettings && settings_key(key)) return;
         if (mode_ == kTrack && track_key(key)) return;
         if (mode_ == kSounds && key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6) {
@@ -2392,8 +2401,8 @@ public:
             return;
         }
         switch (key) {
-        case ENAGA_KEY_PUSH_VALUE:             // VALUE pushed: copy the bar shown; on another bar: paste it there
-            if (mode_ == kPlaying) copy_or_paste();
+        case ENAGA_KEY_PUSH_VALUE:             // VALUE pushed: the base settings (ECHO PAN GRAVE AIGU); again: back
+            if (mode_ == kPlaying) { bank_ = bank_ == kBaseBank ? -1 : kBaseBank; clr_bank_ = bank_; bank_since_ = now_; }
             break;
         case ENAGA_KEY_F5:                     // PLAY (a pad held: that note plays again; else every paused one)
             leave_sampling();
@@ -2488,11 +2497,8 @@ public:
             return;
         }
         switch (encoder) {
-        case 4:                                // VALUE: the track's volume; with FUNC, the swing
-            if (func_) {
-                groove_.set_swing(groove_.swing() + delta);
-                show_value("SWING", groove_.swing(), false);
-            } else if (mode_ == kOverview) {           // the house: the song's volume
+        case 4:                                // VALUE: the track's volume (the swing: GLOBAL, group C)
+            if (mode_ == kOverview) {           // the house: the song's volume
                 groove_.set_volume(groove_.volume() + delta * accel(kVolumeMax));
                 show_value("VOLUME GLOBAL", groove_.volume(), false);
             } else {
@@ -3165,20 +3171,20 @@ private:
     void draw_help(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
         static const char *const kDrumsH[] = {"BATTERIE (TRK1)", "PAD: JOUE UN SON", "HAUT/BAS: LIGNE (SON)", "< >: PAS DE LA LIGNE",
-            "STEP: POSER UNE NOTE", "STEP TENU: SES REGLAGES", "PAD TENU+BOUTON: LE", "  VOL/PAN DE CE SON", "OCTAVE <>: PAS 17-64", "VALUE PUSH: COPIE",
+            "STEP: POSER UNE NOTE", "STEP TENU: SES REGLAGES", "PAD TENU+BOUTON: LE", "  VOL/PAN DE CE SON", "OCTAVE <>: PAS 17-64", "FUNC+HAUT/BAS: COPIE",
             "CLR 1X LIGNE 2X AUTOS", nullptr};
         static const char *const kMelodicH[] = {"INSTRUMENT (BASSE...)", "PAD: JOUE UNE NOTE", "STEP: POSE LA NOTE", "  JOUEE (AVEC FORCE)",
-            "OCTAVE <>: PADS", "< >: PAS DE LA LIGNE", "STEP TENU: CETTE NOTE", "SOUS ECRAN: MESURE", "VALUE APPUYE: COPIE",
+            "OCTAVE <>: PADS", "< >: PAS DE LA LIGNE", "STEP TENU: CETTE NOTE", "SOUS ECRAN: MESURE", "FUNC+HAUT/BAS: COPIE",
             "CLR 1X LIGNE 2X AUTOS", nullptr};
         static const char *const kVoiceH[] = {"VOIX (TRK5-7)", "PAD: JOUE LE SON", "PAD+REC: ENREGISTRER", "  (MICRO, STOP: FINI)",
-            "STEP: POSER LE PAD", "STEP TENU: FORCE", "  DUREE DEBUT FIN", "F8: LE SON ET SES", "  REGLAGES FINS", "VALUE APPUYE: COPIE",
+            "STEP: POSER LE PAD", "STEP TENU: FORCE", "  DUREE DEBUT FIN", "F8: LE SON ET SES", "  REGLAGES FINS", "FUNC+HAUT/BAS: COPIE",
             "CLR 1X LIGNE 2X AUTOS", nullptr};
         static const char *const kGroupH[] = {"UN GROUPE A-D", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE", "  LE MOUVEMENT", "CLR 1X: AUTOMATIONS",
             "A-D TENU: A ZERO", "AUTRE A-D: AUTRE", "MEME A-D: FERMER", nullptr};
         static const char *const kStepH[] = {"CETTE NOTE (STEP)", "A FORCE  B DUREE", "C ROULE D DUREE ROUL", "VOIX: C DEBUT D FIN",
             "TENU PUIS TOURNE:", "  SEULEMENT CE PAS", "CLR: EFFACE LE REGL.", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "< >: ETIRER LA LIGNE", "  (64 A 1, 12=TRIOLET)",
-            "CLR: ANNULER", "OK: REFAIRE", "VALUE: SWING", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", nullptr};
+            "CLR: ANNULER", "OK: REFAIRE", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", nullptr};
         static const char *const kTrackH[] = {"CRAYON (F8): INSTRU", "HAUT/BAS: UN PAR UN", "< >: FAMILLE", "OK: CHOISIR + ECOUTER",
             "PAD BATT.: SON PAD", "CRAYON TENU: SONS", "CRAYON OU TRK: RETOUR", nullptr};
         static const char *const kTrackVoiceH[] = {"CRAYON (F8): LE SON", "TOUS: LA LISTE DES 8", "PAD: SON + REGLAGES", "A-D: DEBUT FIN VOLUME",
@@ -3800,13 +3806,17 @@ private:
     // VALUE pushed on the base screen: the first time, the bar shown is copied; then, on another bar of the track
     // (one past the end too), pushed again: pasted there, all of it (notes, FORCE, every setting on its steps, the
     // steps of each line); FUNC + CLR takes it back. The same bar again: copied again.
-    void copy_or_paste() {
+    void copy_or_paste(bool paste) {
         const int shown = page();
-        if (clip_bar_ < 0 || clip_track_ != track_ || clip_bar_ == shown || clip_bar_ >= track_bars()) {
+        if (!paste) {
             clip_bar_ = shown, clip_track_ = track_;
             char what[22] = "MESURE 1 COPIEE";
             what[7] = char('1' + shown);
             show_text(what);
+            return;
+        }
+        if (clip_bar_ < 0 || clip_track_ != track_ || clip_bar_ == shown || clip_bar_ >= track_bars()) {
+            show_text(clip_bar_ < 0 ? "RIEN A COLLER" : "AUTRE MESURE");
             return;
         }
         if (shown >= track_bars()) toggle_page();     // past the end: a new bar first

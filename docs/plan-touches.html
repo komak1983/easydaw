@@ -65,7 +65,7 @@ td:first-child{font-weight:600;white-space:nowrap}
   <table class="stack"><thead><tr><th>Écran</th><th>A</th><th>B</th><th>C</th><th>D</th><th>FUNC + A-D (caché)</th></tr></thead><tbody id="knobs"></tbody></table>
   <p class="note">Presque tous les réglages vont de 0 (coupé) à 127 (de -64 à 64 pour pan, filtre, hauteur des voix) et s'enregistrent par pas avec REC. Tourner vite fait de grands pas. Appuyer sur un bouton le remet comme au début ; sur une voix, appuyer sur C fait ENVERS.</p>
   <h2>Ce qui reste à deux touches</h2>
-  <p class="note">VALUE appuyé : copie la mesure affichée, puis colle sur une autre (même pleine). Tenir une touche puis tourner un bouton règle ce qu'on tient : un pad TRK (A-D = la piste, ils y restent), un pad de batterie sur l'écran de base (ce son), un STEP (ce pas). F7 tenu + TRK : on / off (tenu : solo). Pad tenu + CLR : efface ce son ; CLR tenu + pad du LOOPER : vide la boucle. Raccourcis FUNC qui n'ont pas encore d'équivalent à un doigt : annuler (FUNC + CLR), refaire (FUNC + OK), étirer une ligne (FUNC + ◀ ▶ ; batterie jusqu'à 64 pas, OCTAVE ◀ ▶ = pas 17-64), copier un morceau (FUNC + OK sur MORCEAUX). Le swing est aussi sur GLOBAL, groupe C.</p>
+  <p class="note">FUNC + ▲ copie la mesure affichée, FUNC + ▼ la colle sur une autre (même pleine) ; VALUE appuyé (écran de base) : les réglages de base ECHO, PAN, GRAVE, AIGU. Tenir une touche puis tourner un bouton règle ce qu'on tient : un pad TRK (A-D = la piste, ils y restent), un pad de batterie sur l'écran de base (ce son), un STEP (ce pas). F7 tenu + TRK : on / off (tenu : solo). Pad tenu + CLR : efface ce son ; CLR tenu + pad du LOOPER : vide la boucle. Raccourcis FUNC qui n'ont pas encore d'équivalent à un doigt : annuler (FUNC + CLR), refaire (FUNC + OK), étirer une ligne (FUNC + ◀ ▶ ; batterie jusqu'à 64 pas, OCTAVE ◀ ▶ = pas 17-64), copier un morceau (FUNC + OK sur MORCEAUX). Le swing est aussi sur GLOBAL, groupe C.</p>
 </main>
 
 <script>
@@ -85,7 +85,7 @@ const rows = [
   ["Flèches ▲ ▼", [["son choisi (ligne)","d"],["F7 : ▲ les 4 du haut, ▼ les 4 du bas ; crayon INSTRU : instrument","d"]], [], [["libre","f"]]],
   ["OK", [["écran de base : sur une mesure pas jouée, une mesure vide en plus ; sur la dernière, l'enlever","d"],["voix : enregistrer ; morceaux : ouvrir","d"]], [["libre","f"]], [["mesure pas jouée : la copie de celle d'avant ; sinon refaire ; morceaux : copier ici","d"]]],
   ["CLR", [["1 fois : la sélection (base : la ligne choisie à l'écran, sur la mesure affichée ; groupe A-D ouvert ou F7 : les automations des 4)","d"],["2 fois : toutes les automations (de la piste ; des 8 effets)","d"],["pad tenu + CLR : ce son ; + pad LOOPER : vide la boucle","d"]], [["tenu (0,8 s) : base : toute la piste à zéro (notes, automations, réglages) ; groupe ouvert : ses 4 comme au début ; F7 : les 8 effets","d"]], [["annuler","d"]]],
-  ["VALUE", [["volume de la piste","d"]], [["appui : libre","f"]], [["swing","d"]]],
+  ["VALUE", [["volume de la piste (rotation) ; appui : réglages de base ECHO PAN GRAVE AIGU","d"]], [["libre","f"]], [["libre (le swing est sur GLOBAL, groupe C)","f"]]],
   ["STEP 1 à 16", [["poser / ôter une note, avec sa force en luminosité (aussi dans le crayon) ; morceaux : choisir","d"]], [["tenu : « cette note », sans la poser ni l'ôter : A FORCE B DUREE C ROULE D DUREE ROUL (voix : DEBUT FIN) ; + bouton : réglage de ce pas seul ; + CLR : l'effacer","d"]], [["libre","f"]]],
   ["Boutons noirs (octave)", [["octave des pads (les notes posées gardent la leur), ±2","d"]], [], [["libre","f"]]],
   ["Pads TRK 1 à 7", [["choisir la piste","d"],["dans F7 (GLOBAL) : on / off de la piste (tenu : solo)","d"],["F7 tenu : on / off (s'enregistre en REC)","d"]], [["tenu : les boutons A-D en mode PISTE (sans crayon), ils y restent ; un pad du bas touché : mode SYNTHESE","d"],["F7 tenu : solo","d"]], [["libre","f"]]],
@@ -93,7 +93,7 @@ const rows = [
   ["MORCEAUX + REC", [["exporter le morceau en WAV sur la carte","d"]], [], []],
 ];
 const knobs = [
-  ["Écran de base (VALUE : volume de la piste)", ["ECHO","PAN","GRAVE","AIGU"], "libre", "d"],
+  ["Écran de base (VALUE : volume de la piste ; appuyé : ECHO PAN GRAVE AIGU)", ["A-D : réglage assigné (FUNC + A-D copie le dernier tourné)"], "libre", "d"],
   ["A-D appuyé : groupe, ouvert jusqu'à une autre touche (piste, par thème)", ["A COULEUR : FILTRE RADIO, le timbre","B ESPACE : TPS ECHO REVERB, ce qui bouge ou se répète","C NOTE : HAUTEUR DUREE, rythme, force","D SALE : DISTO ECRASE, ce qui salit","FUNC + A-D : le réglage qu'on vient de tourner est copié sur ce bouton (écran de base, un seul réglage par bouton)"], "", "d"],
   ["GLOBAL (F7) : direct COMPRESS SATURATION GRAVE AIGU, VALUE volume ; groupes (A-D tenu : comme au début)", ["A COULEUR : FILTRE DUREE HAUTEUR ARPEGE","B ESPACE : DUB TPS ECHO, REV TAILLE REV TON","C NOTE : TEMPO SWING GAMME NOTE","D SALE : TRITURE BEGAIE ROBOT"], "", "d"],
   ["F8 page INSTRU (batterie, TRK 2-4)", ["TRK 2-4 : tous les instruments (OK)","batterie : kit et son de chaque pad","",""], "▲ ▼ un par un, ◀ ▶ famille", "d"],

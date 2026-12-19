@@ -332,7 +332,7 @@ struct SongV22 {
     // (version 22) Each row, in each bar: how many steps it goes round (1-16) and how many a bar holds (1-16: 12,
     // triplets). 0: an older song, worked out from lengths and steps_per_bar on loading.
     uint8_t counts[kTrackCount][kRows][kBars], stretches[kTrackCount][kRows][kBars];
-    int8_t macros[kTrackCount + 1][4];             // the knobs' shortcuts, each track's then the song's (+1, 0: as made)
+    int8_t macros[kTrackCount + 1][4];             // unused (the old shortcuts): kept so the file keeps its layout
 };
 // Version 21: each row's steps by its length and steps per bar (no counts per bar), no macros.
 struct SongV21 {
@@ -1157,11 +1157,7 @@ public:
     void set_track_volume(int t, int v) { track_volume_[t] = int8_t(v < 0 ? 0 : v > kTrackVolumeMax ? kTrackVolumeMax : v); }
     void set_track_pan(int t, int v) { track_pan_[t] = int8_t(v < -kPanMax ? -kPanMax : v > kPanMax ? kPanMax : v); }
     int volume_movement(int t, int step) const { return volume_movement_[t][step]; }
-    int pan_movement(int t, int step) const { return pan_movement_[t][step]; }
     void record_volume(int t, int step, int v) { if (step >= 0 && step < kMaxSteps) volume_movement_[t][step] = int8_t(v); }
-    void record_pan(int t, int step, int v) { if (step >= 0 && step < kMaxSteps) pan_movement_[t][step] = int8_t(v); }
-    void clear_volume_movements(int t) { for (int s = 0; s < kMaxSteps; s++) volume_movement_[t][s] = int8_t(kNoMovement); }
-    void clear_pan_movements(int t) { for (int s = 0; s < kMaxSteps; s++) pan_movement_[t][s] = int8_t(kNoMovement); }
     int track_volume_now(int t) const;
     int track_pan_now(int t) const;
     // The track's mix (the knobs of the base screen), all four alike: the setting, the step's movement or the
@@ -1235,10 +1231,6 @@ private:
     // An amount (FORCE, the sends, the effects) as 0 to 1; or as 0 to 10, as the effects counted before (1 at least
     // if on): ROULE's hits, ARPEGE's speed, BEGAIE's cuts.
     float amount(int track, int row, int p, int step) const { return float(value(track, row, p, step)) * (1.0f / float(kAmountMax)); }
-    int master_tenth(int p) const {                  // a global setting now, 0 to 10
-        const int v = master_value(p), t = (v * 10 + kAmountMax / 2) / kAmountMax;
-        return v <= 0 ? 0 : t < 1 ? 1 : t;
-    }
     int tenth(int track, int row, int p, int step) const {
         const int v = value(track, row, p, step), t = (v * 10 + kAmountMax / 2) / kAmountMax;
         return v <= 0 ? 0 : t < 1 ? 1 : t;

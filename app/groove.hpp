@@ -177,7 +177,7 @@ constexpr int kSoundMax = 127;
 constexpr int kSoundStartV25[kTrackCount][kSoundSettings] = {
     {16, 16, 16, 16}, {16, 16, 16, 16}, {0, 4, 16, 0}, {16, 16, 16, 16}, {16, 16, 16, 16}, {0, 8, 16, 16}, {0, 4, 16, 0}};
 constexpr int kSoundStart[kTrackCount][kSoundSettings] = {
-    {64, 64, 64, 64}, {64, 64, 64, 64}, {0, 16, 64, 0}, {64, 64, 64, 0}, {64, 64, 64, 0}, {0, 32, 64, 64}, {0, 16, 64, 0}};   // (pad, piano: SON 4 = OCTAVE ARP, 0 = 1 octave)
+    {64, 64, 64, 64}, {0, 64, 64, 64}, {0, 16, 64, 0}, {64, 64, 64, 0}, {64, 64, 64, 0}, {0, 32, 64, 64}, {0, 16, 64, 0}};   // (pad, piano: SON 4 = OCTAVE ARP, 0 = 1 octave)
 constexpr int kSoundStartV18[kTrackCount][kSoundSettings] = {
     {5, 5, 5, 5}, {5, 5, 5, 5}, {5, 5, 5, 0}, {5, 5, 5, 5}, {5, 5, 5, 5}, {0, 0, 5, 5}, {0, 10, 3, 3}};
 
@@ -805,13 +805,13 @@ public:
     // and (SYNTHESE) VIT ARP, the bass's VIBRATO and OCTAVE; FLANGER (one knob: turned, it sweeps).
     // The drums: each drum's FLANGER and TEMPS FLANG (k = row * 2 + 0 or 1), then the kit's COUPE BAS and RESO COUPE
     // (k = kDrumCut, kDrumCut + 1). The voices (SPLIT, KEY, LOOPER): their CRUNCH (k = 0).
-    static constexpr int kStripSettings = 12, kDrumCut = kRows * 2, kDrumStrip = kDrumCut + 2, kVoiceStrip = 1;
+    static constexpr int kStripSettings = 13, kDrumCut = kRows * 2, kDrumStrip = kDrumCut + 2, kVoiceStrip = 1;
     static constexpr int kStripLanes = kMelodicCount * kStripSettings + kDrumStrip + kVoiceTracks * kVoiceStrip;
     static constexpr int strip_count(int track) {
         return track == kDrums ? kDrumStrip : melodic_slot(track) >= 0 ? kStripSettings : is_voice(track) ? kVoiceStrip : 0;
     }
     enum StripSetting : int { kEchoRepeats, kEchoSteps, kEchoFall, kLowCut, kLowReso, kWidth, kLofi, kArpSpeed, kBassVibrato, kBassOctave, kFlanger,
-                              kVibDelay };   // RETARD VIB (pad, winds): the vibrato comes in later, on the notes held
+                              kVibDelay, kBassWidth };   // (kBassWidth: LARGEUR ONDE, the bass's)   // RETARD VIB (pad, winds): the vibrato comes in later, on the notes held
     static constexpr int strip_lane(int track, int k) {
         return track == kDrums ? (k >= 0 && k < kDrumStrip ? kMelodicCount * kStripSettings + k : -1)
              : is_voice(track) ? (k >= 0 && k < kVoiceStrip ? kMelodicCount * kStripSettings + kDrumStrip + voice_slot(track) * kVoiceStrip + k : -1)

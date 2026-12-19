@@ -2018,6 +2018,8 @@ void Groove::bass_settings(int track) {
     bass.set_wah(amount(track, 0, kFx2, at));
     bass.set_synth(mod_of(track, 1, master_head_), mod_of(track, 3, master_head_), mod_of(track, 4, master_head_),   // SUB ATTAQUE RELACHE
                    mod_of(track, 5, master_head_), mod_of(track, 6, master_head_), mod_of(track, 7, master_head_));  // FORME DISTO RESONANCE
+    bass.set_wave(float(synth_at(track, 0, 0, master_head_)) * (1.0f / float(kSoundMax)),                          // SYNC (SON 1)
+                  float(strip_now(track, kBassWidth)) * (1.0f / float(kSoundMax)));                               // LARGEUR ONDE
 }
 
 // The bass for n frames, ending a step's note where its length runs out.

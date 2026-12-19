@@ -446,7 +446,7 @@ public:
     const char *sound_name(int track, int k) const {
         static const char *const kSound[kTrackCount][4] = {
             {"REV TAILLE", "REV TON", "ABIME", "-"},    // drums: their own reverb's (whole kit); ABIME: CRUNCH's
-            {"TON", "GLISSE", "CLAQUE", "BALAYE"},       // bass
+            {"SYNC", "GLISSE", "CLAQUE", "BALAYE"},      // bass (SYNC: the old TON's place)
             {"ATTAQUE", "RELACHE", "VOIX ROBOT", "HASARD"},     // voice 1: SPLIT
             {"ATTAQUE", "RELACHE", "VIT VAGUE", "OCTAVE ARP"},    // pad
             {"BRILLANT", "RELACHE", "VIT TREMOLO", "OCTAVE ARP"},   // piano
@@ -701,8 +701,9 @@ public:
     // A drum's own synthesis setting (0-5) from a target; -1 for others.
     static int drum_k(int t) { return t >= 26 && t < 30 ? t - 26 : t >= kSynthT2 && t < kSynthT2 + 2 ? t - kSynthT2 + 4 : -1; }
     static constexpr int kDrumCutT = 57;          // the kit's COUPE BAS, RESO COUPE (57-58); a voice's CRUNCH (59)
-    static constexpr int kVoiceCrunchT = 59, kVibDelayT = 60;   // 60: RETARD VIB (pad)
+    static constexpr int kVoiceCrunchT = 59, kVibDelayT = 60, kBassWidthT = 61;   // 60: RETARD VIB (pad), 61: LARGEUR ONDE (bass)
     int strip_k(int t) const {
+        if (t == kBassWidthT) return Groove::kBassWidth;
         if (t == kVibDelayT) return Groove::kVibDelay;
         if (t == kVoiceCrunchT) return 0;
         if (t >= kDrumCutT) return Groove::kDrumCut + (t - kDrumCutT);
@@ -738,7 +739,7 @@ public:
         // 0 HAUTEUR 2 DUREE 4 FORCE 7 kFx2 (pad/piano ARPEGE), 8-11 SON, 30 + k the engine's (34-41: mod_name 0-7).
         if (pencil_synth() || menu_synth()) {
             static const int8_t kSynth[3][4][4] = {
-                {{34, 36, 35, -1}, {50, 51, 10, 9}, {0, 2, 37, 38}, {39, 40, 41, -1}},   // bass: BRILLANT DETUNE SUB (TON: removed, it was HAUTEUR again) / VIBRATO OCTAVE CLAQUE GLISSE / HAUTEUR DUREE ATTAQUE RELACHE / FORME DISTO OSC RESONANCE
+                {{34, 36, 35, 8}, {50, 51, 10, 9}, {0, 2, 37, 38}, {39, 40, 41, 61}},   // bass: BRILLANT DETUNE SUB (TON: removed, it was HAUTEUR again) / VIBRATO OCTAVE CLAQUE GLISSE / HAUTEUR DUREE ATTAQUE RELACHE / FORME DISTO OSC RESONANCE
                 {{8, 35, 34, 36}, {50, 41, 38, 39}, {0, 2, 37, 9}, {7, 11, 49, 40}},    // piano: BRILLANT DETUNE DURETE TON / VIBRATO OCTAVE DECLIN INHARMONIE / HAUTEUR DUREE ATTAQUE RELACHE / ARPEGE (mode) OCTAVE ARP VIT ARP BRUIT
                 {{34, 35, 39, 40}, {38, 41, 60, 37}, {0, 2, 8, 9}, {7, 11, 49, 36}}};    // pad: BRILLANT DETUNE HARMONIQUES PARTIELS / VIBRATO OCTAVE RESONANCE / HAUTEUR DUREE ATTAQUE RELACHE / ARPEGE (mode) OCTAVE ARP VIT ARP BRUIT (as the piano's)
             const int e = groove_.kind(track_) == kBass ? 0 : groove_.kind(track_) == kPiano ? 1 : 2;
@@ -883,6 +884,7 @@ public:
             return kDrumSynthNames[drum_k(t)];
         }
         if (t == kVibDelayT) return "RETARD VIB";
+        if (t == kBassWidthT) return "LARGEUR ONDE";
         if (t == kVoiceCrunchT) return "CRUNCH";
         if (t >= kDrumCutT) return t == kDrumCutT ? "COUPE BAS" : "RESO COUPE";
         if (t >= kFlangeT) return t == kFlangeT ? "FLANGER" : "TEMPS FLANG";

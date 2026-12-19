@@ -87,10 +87,10 @@ Pistes 2 à 4 : **PISTE** = le son après l'instrument (filtres, effets, envois)
 
 | Groupe | Basse | Piano | Nappe |
 |---|---|---|---|
-| **A TIMBRE** | BRILLANT, DETUNE, SUB | BRILLANT, DETUNE, DURETE, TON | BRILLANT, DETUNE, DURETE, PARTIELS |
+| **A TIMBRE** | BRILLANT, DETUNE, SUB, SYNC | BRILLANT, DETUNE, DURETE, TON | BRILLANT, DETUNE, DURETE, PARTIELS |
 | **B MOUVEMENT** | VIBRATO, OCTAVE, CLAQUE, GLISSE | VIBRATO, OCTAVE, DECLIN, INHARMONIE | VIBRATO, OCTAVE, RETARD VIB, RESONANCE |
 | **C NOTE** | HAUTEUR, DUREE, ATTAQUE, RELACHE | idem | idem |
-| **D JEU** (basse : ONDE) | FORME, DISTO OSC, RESONANCE | ARPEGE, OCTAVE ARP, VIT ARP, BRUIT | ARPEGE, OCTAVE ARP, VIT ARP, BRUIT |
+| **D JEU** (basse : ONDE) | FORME, DISTO OSC, RESONANCE, LARGEUR ONDE | ARPEGE, OCTAVE ARP, VIT ARP, BRUIT | ARPEGE, OCTAVE ARP, VIT ARP, BRUIT |
 
 ARPEGE : HAUT, BAS, HAUT-BAS, BAS-HAUT ou HASARD ; il tourne sur les notes tenues ensemble. OCTAVE ARP : 1 à 3 octaves. VIT ARP à 0 = l'accord d'un coup, monté = notes plus espacées (jusqu'à 2 temps). BRUIT : du souffle jusqu'au milieu, puis de la FM. RETARD VIB : le vibrato n'arrive que sur les notes tenues.
 

@@ -161,13 +161,26 @@ void BassVoice::render_synth(float *out, uint32_t frames) {
     const int count = int(n);
     // The oscillators all start from the block's phase (a saw, a square towards it, a sine, the sub), then it moves on.
     const enaga_oscillator start = osc_;
+    // LARGEUR ONDE: the square brought in and thinner, swaying about 0.7 Hz.
+    pwm_ = wrap(pwm_ + 0.7f * float(n) / kRate);
+    const float sq = square + (1.0f - square) * 0.6f * width_;
+    const float pw = clamp(0.5f - 0.4f * width_ + 0.06f * width_ * sin_turns(pwm_), 0.06f, 0.5f);
+    // SYNC: the saw (DOUCE: a sine laid over) from a second oscillator restarted at each turn of the first.
+    const float sdt = clamp(dt * (1.0f + 3.0f * sync_), 0.0f, 0.45f), sinv = sdt > 1e-6f ? reciprocal(sdt) : 0.0f;
     if (m.saw > 0.0f) {
         enaga_oscillator o = start;
-        enaga_oscillator_add(&o, x, count, ENAGA_WAVE_SAW, dt, inv_dt, m.saw * (1.0f - square), 0.5f);
-        if (square > 0.0f) {
+        if (sync_ > 0.0f) enaga_oscillator_sync_add(&sync_osc_, &sync_carry_, &start, dt, inv_dt, x, count, ENAGA_WAVE_SAW, sdt, sinv, m.saw * (1.0f - sq), 0.5f);
+        else enaga_oscillator_add(&o, x, count, ENAGA_WAVE_SAW, dt, inv_dt, m.saw * (1.0f - sq), 0.5f);
+        if (sq > 0.0f) {
             o = start;
-            enaga_oscillator_add(&o, x, count, ENAGA_WAVE_PULSE, dt, inv_dt, m.saw * square, 0.5f);
+            enaga_oscillator_add(&o, x, count, ENAGA_WAVE_PULSE, dt, inv_dt, m.saw * sq, pw);
         }
+    } else if (sync_ > 0.0f) {
+        enaga_oscillator_sync_add(&sync_osc_, &sync_carry_, &start, dt, inv_dt, x, count, ENAGA_WAVE_SAW, sdt, sinv, 0.5f * m.sine * sync_, 0.5f);
+    }
+    if (m.saw == 0.0f && width_ > 0.0f && m.sine > 0.0f) {   // DOUCE: LARGEUR ONDE brings a thin pulse in
+        enaga_oscillator o = start;
+        enaga_oscillator_add(&o, x, count, ENAGA_WAVE_PULSE, dt, inv_dt, 0.4f * m.sine * width_, pw);
     }
     if (m.sine > 0.0f) {                               // (FORME: the sine towards a square too)
         enaga_oscillator o = start;
@@ -263,6 +276,13 @@ void BassVoice::render_add(float *out, uint32_t frames) {
                 z += 0.5f * sub_ * sin_turns(sub_phase_);
                 sub_phase_ = wrap(sub_phase_ + 0.5f * dt_);
             }
+            if (sync_ > 0.0f || width_ > 0.0f) {       // SYNC, LARGEUR ONDE: a synth's wave over the string, fading with it
+                phase_ += dt_;
+                sync_phase_ = phase_ >= 1.0f ? 0.0f : wrap(sync_phase_ + dt_ * (1.0f + 3.0f * sync_));
+                phase_ -= phase_ >= 1.0f ? 1.0f : 0.0f;
+                const float sw = sync_ * (2.0f * sync_phase_ - 1.0f) + width_ * (phase_ < 0.5f - 0.4f * width_ ? 0.5f : -0.5f);
+                z += 0.25f * sw * (y < 0.0f ? -y : y) * 4.0f;
+            }
             if (disto_ > 0.0f) z = soft_clip(z * (1.0f + 8.0f * disto_)) * (1.0f / (1.0f + 1.5f * disto_));
             const float sample = z * gate * touch_ * 1.5f * velocity_ + offset_;
             offset_ *= 0.993f;
@@ -272,11 +292,12 @@ void BassVoice::render_add(float *out, uint32_t frames) {
         }
         if (model_ >= 6) {                             // 8 BITS: no filter, no smoothing: 16 levels, as a handheld's chip
             float wave;
-            const float sq = phase_ < 0.5f ? 0.8f : -0.8f;
-            if (model_ == 6) wave = phase_ < 0.125f + 0.375f * square ? 0.8f : -0.8f;                  // CARRE: FORME 12 % to 50 %
+            const float duty = clamp(0.125f + 0.375f * square - 0.1f * width_, 0.06f, 0.5f);           // (LARGEUR ONDE: thinner)
+            if (model_ == 6) wave = phase_ < duty ? 0.8f : -0.8f;                                        // CARRE: FORME 12 % to 50 %
             else if (model_ == 7) wave = 0.9f * (phase_ < 0.5f ? 4.0f * phase_ - 1.0f : 3.0f - 4.0f * phase_);   // ONDE: a triangle
             else wave = 0.8f * (2.0f * phase_ - 1.0f);                                                  // ESCALIER: a saw
-            if (model_ != 6) wave += (sq - wave) * square;                                              // FORME: towards a square
+            if (model_ != 6) wave += ((phase_ < duty ? 0.8f : -0.8f) - wave) * (square > width_ ? square : width_);   // FORME, LARGEUR ONDE
+            if (sync_ > 0.0f) wave += 0.6f * sync_ * (0.8f * (2.0f * sync_phase_ - 1.0f) - wave);       // SYNC: a saw restarted each turn
             if (sub_ > 0.0f) wave += 0.5f * sub_ * (sub_phase_ < 0.5f ? 0.8f : -0.8f);                 // SUB: a square an octave down
             if (reson_ > 0.0f) wave += 0.5f * reson_ * (wrap(2.0f * phase_) < 0.25f ? 0.8f : -0.8f);   // RESONANCE: a thin ring an octave up
             wave = clamp(wave, -1.0f, 1.0f);
@@ -284,7 +305,9 @@ void BassVoice::render_add(float *out, uint32_t frames) {
             wave = float(int(wave * steps + steps + 0.5f)) * (1.0f / steps) - 1.0f;                     // 4 bits
             const float step_dt = blip_ > 0 ? 2.0f * dt_ : dt_;                                         // CLAQUE: an octave up at first
             if (blip_ > 0) blip_--;
-            phase_ = wrap(phase_ + step_dt);
+            phase_ += step_dt;
+            sync_phase_ = phase_ >= 1.0f ? 0.0f : wrap(sync_phase_ + step_dt * (1.0f + 3.0f * sync_));
+            phase_ -= phase_ >= 1.0f ? 1.0f : 0.0f;
             sub_phase_ = wrap(sub_phase_ + 0.5f * step_dt);
             const float sample = wave * amp_ * velocity_ * 0.5f + offset_;
             offset_ *= 0.993f;

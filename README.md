@@ -11,7 +11,7 @@ Une groovebox pensée pour les enfants (et le jeu sans prise de tête) sur **Son
   
 | Batterie | GLOBAL (F7) | Piste (F8) | Groupes A-D |
 |---|---|---|---|
-| ![La grille de la batterie, la tête de lecture et le nom du son joué](docs/img/ecran-batterie.png) | ![Les 7 pistes l'une sous l'autre, avec leurs images et leurs pas](docs/img/ecran-home.png) | ![Les 4 réglages de son et les 4 kits de la batterie](docs/img/ecran-piste.png) | ![Les quatre effets FILTRE, TRITURE, BEGAIE, DUB](docs/img/ecran-effets.png) |
+| ![La grille de la batterie, la tête de lecture et le nom du son joué](docs/img/ecran-batterie.png) | ![GLOBAL : les 7 pistes et leurs pas](docs/img/ecran-home.png) | ![Menu PISTE : 4 réglages sur les boutons A-D](docs/img/ecran-piste.png) | ![Menu SYNTHESE du piano (TRK touché deux fois)](docs/img/ecran-synthese.png) |
 
 ![Qui fait quoi : la rangée du haut choisit la piste, celle du bas joue, et les touches principales](docs/img/commandes.svg)
 

@@ -482,7 +482,7 @@ public:
             {"ATTAQUE", "RELACHE", "VOIX", "HASARD"},     // voice 1: SPLIT
             {"ATTAQUE", "RELACHE", "VIT VAGUE", "SENS ARP"},    // pad
             {"BRILLANT", "RELACHE", "VIT TREMOLO", "SENS ARP"},   // piano
-            {"ATTAQUE", "RELACHE", "TAILLE", "HAUTEUR"},  // voice 2: KEY
+            {"ATTAQUE", "RELACHE", "TAILLE", "HAUT NUAGE"},  // voice 2: KEY
             {"ATTAQUE", "RELACHE", "ENVELOPPE", "RALENTI"}};    // voice 3: LOOPER; ENVELOPPE: the dip at each repeat (tremolo); RALENTI: BEGAIE fast at first, slowing
         return kSound[groove_.kind(track)][k];
     }
@@ -920,9 +920,9 @@ public:
         // 0 HAUTEUR 2 DUREE 4 FORCE 7 kFx2 (pad/piano ARPEGE), 8-11 SON, 30 + k the engine's (34-41: mod_name 0-7).
         if (pencil_synth() || menu_synth()) {
             static const int8_t kSynth[3][4][4] = {
-                {{8, 34, 35, 36}, {37, 38, 10, 39}, {0, 2, 4, 9}, {40, 41, 50, 51}},    // bass: TON BRILLANCE SUB DETUNE / ATTAQUE RELACHE CLAQUE FORME / HAUTEUR DUREE FORCE GLISSE / DISTO OSC RESONANCE BALAYE
-                {{8, 34, 36, 35}, {37, 38, 9, 39}, {0, 2, 4, 41}, {7, 11, 49, 40}},     // piano: BRILLANT DURETE TON DETUNE / ATTAQUE DECLIN RELACHE INHARMONIE / .. OCTAVE / ARPEGE SENS ARP BRUIT
-                {{34, 39, 40, 36}, {8, 9, 38, 35}, {0, 2, 4, 41}, {7, 11, 49, 37}}};    // pad: BRILLANT HARMONIQUES PARTIELS SOUFFLE / ATTAQUE RELACHE VIBRATO DETUNE / .. OCTAVE / ARPEGE SENS ARP RESONANCE
+                {{34, 36, 35, 8}, {50, 51, 10, 9}, {0, 2, 37, 38}, {39, 40, 41, -1}},   // bass: BRILLANT DETUNE SUB TON / VIBRATO OCTAVE CLAQUE GLISSE / HAUTEUR DUREE ATTAQUE RELACHE / FORME DISTO OSC RESONANCE
+                {{8, 35, 34, 36}, {-1, 41, 38, 39}, {0, 2, 37, 9}, {7, 11, 49, 40}},    // piano: BRILLANT DETUNE DURETE TON / - OCTAVE DECLIN INHARMONIE / HAUTEUR DUREE ATTAQUE RELACHE / ARPEGE SENS ARP VIT ARP BRUIT
+                {{34, 35, 39, 40}, {38, 41, 36, 37}, {0, 2, 8, 9}, {7, 11, 49, -1}}};    // pad: BRILLANT DETUNE HARMONIQUES PARTIELS / VIBRATO OCTAVE SOUFFLE RESONANCE / HAUTEUR DUREE ATTAQUE RELACHE / ARPEGE SENS ARP VIT ARP
             const int e = groove_.kind(track_) == kBass ? 0 : groove_.kind(track_) == kPiano ? 1 : 2;
             return kSynth[e][bank][k];
         }
@@ -947,17 +947,17 @@ public:
         // what moves or repeats), C NOTE (HAUTEUR, DUREE, rhythm, FORCE), D SALE (DISTO, ECRASE, what dirties).
         // 0-7 effects (HAUTEUR ECHO DUREE FILTRE FORCE REVERB fx1 fx2), 8-11 SON, 12-15 COMPRESSE DISTO ECRASE RADIO.
         static const int8_t kGroups[kTrackCount][4][4] = {
-            {{3, 15, 6, 10}, {5, 1, 8, 9}, {0, 2, 4, 24}, {13, 14, 12, 7}},      // drums: CRUNCH ABIME / REVERB, its TAILLE TON / PENTE of the rolls (each drum's own) / COMPRESSE ENVELOPPE
+            {{3, 15, 7, -1}, {5, 1, 8, 9}, {0, 2, 24, -1}, {13, 14, 12, 6}},      // drums: ENVELOPPE / REVERB, its TAILLE TON / PENTE of the rolls (each drum's own) / COMPRESSE CRUNCH (FORCE: per note only)
             {{3, 15, 8, 12}, {5, 1, 7, 11}, {0, 2, 4, 9}, {13, 14, 6, 10}},      // bass: TON / WAH BALAYE / GLISSE / GRAS CLAQUE
-            {{3, 15, 7, 10}, {5, 1, 6, 11}, {0, 2, 4, 8}, {13, 14, 12, 9}},      // SPLIT: ROBOT VOIX / BEGAIE HASARD / ATTAQUE / COMPRESSE RELACHE
+            {{3, 15, 7, 10}, {5, 1, 6, 11}, {0, 2, 8, 9}, {13, 14, 12, -1}},      // SPLIT: ROBOT VOIX / BEGAIE HASARD / ATTAQUE RELACHE / COMPRESSE
             {{3, 15, 8, 9}, {5, 1, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // pad: ATTAQUE RELACHE / VAGUE VITESSE / ARPEGE SENS
             {{3, 15, 8, 9}, {5, 1, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // piano: BRILLANT RELACHE / TREMOLO VITESSE / ARPEGE SENS
-            {{3, 15, 7, 11}, {5, 1, 6, 10}, {0, 2, 4, 8}, {13, 14, 12, 9}},      // KEY: NUAGE HAUTEUR / GRAIN TAILLE / ATTAQUE / COMPRESSE RELACHE
-            {{3, 15, 6, 10}, {5, 1, 7, 11}, {0, 2, 4, 8}, {13, 14, 12, 9}}};     // LOOPER: ROBOT ENVELOPPE / BEGAIE RALENTI / ATTAQUE / COMPRESSE RELACHE
+            {{3, 15, 7, 11}, {5, 1, 6, 10}, {0, 2, 8, 9}, {13, 14, 12, -1}},      // KEY: NUAGE HAUT NUAGE / GRAIN TAILLE / ATTAQUE RELACHE / COMPRESSE
+            {{3, 15, 6, 10}, {5, 1, 7, 11}, {0, 2, 8, 9}, {13, 14, 12, -1}}};     // LOOPER: ROBOT ENVELOPPE / BEGAIE RALENTI / ATTAQUE RELACHE / COMPRESSE
         // A drum pad held: that drum's own, A COULEUR (FILTRE TIMBRE ENVELOPPE BRUIT), B ESPACE (ECHO REVERB VARIATION: the
         // sends of this sound), C NOTE as always, D SALE (DISTO, CRUNCH). What belongs to the whole kit isn't there.
         if (track_ == kDrums && one_drum()) {
-            static const int8_t kOne[4][4] = {{3, 26, 7, 27}, {5, 1, 53, 54}, {0, 2, 4, 24}, {29, 28, 6, -1}};   // B: .. FLANGER, its TEMPS; D: .. VARIATION
+            static const int8_t kOne[4][4] = {{3, 26, 7, 27}, {5, 1, 53, 54}, {0, 2, 24, 28}, {29, 6, -1, -1}};   // B: .. FLANGER, its TEMPS; D: .. VARIATION
             return kOne[bank][k];
         }
         const int t = kGroups[groove_.kind(track_)][bank][k];
@@ -969,7 +969,7 @@ public:
     // The new settings by engine (0-7): bass, piano, pad (and strings, organ, winds, choir).
     static const char *mod_name(int kind, int i) {
         static const char *const kNames[3][8] = {
-            {"BRILLANCE", "SUB", "DETUNE", "ATTAQUE", "RELACHE", "FORME", "DISTO OSC", "RESONANCE"},
+            {"BRILLANT", "SUB", "DETUNE", "ATTAQUE", "RELACHE", "FORME", "DISTO OSC", "RESONANCE"},
             {"DURETE", "DETUNE", "TON", "ATTAQUE", "DECLIN", "INHARMONIE", "BRUIT", "OCTAVE"},
             {"BRILLANT", "DETUNE", "SOUFFLE", "RESONANCE", "VIBRATO", "HARMONIQUES", "PARTIELS", "OCTAVE"}};
         return kNames[kind == kBass ? 0 : kind == kPiano ? 1 : 2][i < 0 ? 0 : i > 7 ? 7 : i];

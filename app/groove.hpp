@@ -698,6 +698,12 @@ bool upgrade(const SongV15 &old, Song &song);   // a version 14 or 15 song
 bool upgrade(const SongV16 &old, Song &song);
 bool upgrade(const SongV17 &old, Song &song);
 
+// A source's gains into the mix and its two sends, as the last block left them (they glide to the next block's).
+struct MixGain {
+    float now[6] = {};
+    bool set = false;
+};
+
 class Groove {
 public:
     Groove();
@@ -1306,6 +1312,7 @@ private:
     Mastering mastering_;
     Limiter limiter_;
     uint32_t blur_tail_ = 0;                          // FLOU: frames its tail still sounds
+    MixGain mix_gain_[int(kSoundCount) + 2 * int(kTrackCount)];
     Dub dub_fx_;                                      // DUB, the tape delay
     Blur blur_fx_;                                    // FLOU, the voices'
     float blur_l_[ENAGA_BLOCK_FRAMES] = {}, blur_r_[ENAGA_BLOCK_FRAMES] = {};

@@ -1647,27 +1647,24 @@ static inline uint32_t cycles() {
 }
 
 // A track's sound (mono) into the mix at l, r (ol null: not there), and into two sends (each skipped when not sent).
-static void add_mix(const float *mono, uint32_t n, float l, float r, float *ol, float *orr, float send, float *sl,
-                    float *sr, float verb, float *vl, float *vr) {
-    if (ol)
-        for (uint32_t i = 0; i < n; i++) {
-            ol[i] += mono[i] * l;
-            orr[i] += mono[i] * r;
-        }
-    if (send > 0.0f) {
-        const float a = l * send, b = r * send;
-        for (uint32_t i = 0; i < n; i++) {
-            sl[i] += mono[i] * a;
-            sr[i] += mono[i] * b;
-        }
+// The gains glide from where they were to the new ones across the block (Enaga's ramped add, prebuilt for the unit):
+// a step's new VOLUME, PAN or send never jumps, whatever the block.
+static void add_mix(MixGain &g, const float *mono, uint32_t n, float l, float r, float *ol, float *orr, float send,
+                    float *sl, float *sr, float verb, float *vl, float *vr) {
+    const float target[6] = {l, r, l * send, r * send, l * verb, r * verb};
+    if (!g.set) {
+        for (int k = 0; k < 6; k++) g.now[k] = target[k];
+        g.set = true;
     }
-    if (verb > 0.0f) {
-        const float a = l * verb, b = r * verb;
-        for (uint32_t i = 0; i < n; i++) {
-            vl[i] += mono[i] * a;
-            vr[i] += mono[i] * b;
-        }
-    }
+    const float inv = 1.0f / float(n);
+    float step[6];
+    for (int k = 0; k < 6; k++) step[k] = (target[k] - g.now[k]) * inv;
+    if (ol) enaga_ramp_stereo_add(mono, ol, orr, int(n), &g.now[0], &g.now[1], step[0], step[1]);
+    else g.now[0] = target[0], g.now[1] = target[1];
+    if (send > 0.0f || g.now[2] != 0.0f || g.now[3] != 0.0f) enaga_ramp_stereo_add(mono, sl, sr, int(n), &g.now[2], &g.now[3], step[2], step[3]);
+    else g.now[2] = target[2], g.now[3] = target[3];
+    if (verb > 0.0f || g.now[4] != 0.0f || g.now[5] != 0.0f) enaga_ramp_stereo_add(mono, vl, vr, int(n), &g.now[4], &g.now[5], step[4], step[5]);
+    else g.now[4] = target[4], g.now[5] = target[5];
 }
 
 void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
@@ -1708,7 +1705,7 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
         const float l = kLevel[s] * (1.0f - at) * 1.4f * gl * gain, r = kLevel[s] * at * 1.4f * gr * gain;
         const float send = float(value(kDrums, s, kEcho, played_step_[kDrums][s])) * (1.0f / float(kEchoMax));
         const float verb = float(value(kDrums, s, kReverb, played_step_[kDrums][s])) * (1.0f / float(kEchoMax));
-        add_mix(mono, n, l, r, left + from, right + from, send, send_l_ + from, send_r_ + from,
+        add_mix(mix_gain_[s], mono, n, l, r, left + from, right + from, send, send_l_ + from, send_r_ + from,
                 verb, dverb_l_ + from, dverb_r_ + from);   // (the drums' own reverb)
     }
     prof_[kDrums] = prof_[kDrums] + (cycles() - drums_from);
@@ -1733,7 +1730,7 @@ void Groove::mix_bass(int track, float *left, float *right, uint32_t from, uint3
     float gl, gr;
     track_gains(track, &gl, &gr);
     const float bl = kBassLevel * gl, br = kBassLevel * gr;
-    add_mix(mono, n, bl, br, left + from, right + from, send, send_l_ + from, send_r_ + from, verb, verb_l_ + from,
+    add_mix(mix_gain_[int(kSoundCount) + track], mono, n, bl, br, left + from, right + from, send, send_l_ + from, send_r_ + from, verb, verb_l_ + from,
             verb_r_ + from);
     prof_[track] = prof_[track] + (cycles() - began);
 }
@@ -1798,7 +1795,7 @@ void Groove::mix_voice(int track, float *left, float *right, uint32_t from, uint
     const float verb = float(value(track, 0, kReverb, played_step_[track][0])) * (1.0f / float(kEchoMax));
     float gl, gr;
     track_gains(track, &gl, &gr);
-    add_mix(mono, n, kVoiceLevel * gl, kVoiceLevel * gr, left + from, right + from, send, send_l_ + from,
+    add_mix(mix_gain_[int(kSoundCount) + track], mono, n, kVoiceLevel * gl, kVoiceLevel * gr, left + from, right + from, send, send_l_ + from,
             send_r_ + from, verb, blur_l_ + from, blur_r_ + from);   // (FLOU: kReverb, on the voices)
     prof_[track] = prof_[track] + (cycles() - began);
 }
@@ -2111,7 +2108,7 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
             ol[i] += mono[i] * wl[i];
             orr[i] += mono[i] * wr[i];
         }
-        add_mix(mono, n, l, r, nullptr, nullptr, send, send_l_ + from, send_r_ + from, verb, verb_l_ + from,
+        add_mix(mix_gain_[int(kSoundCount) + int(kTrackCount) + t], mono, n, l, r, nullptr, nullptr, send, send_l_ + from, send_r_ + from, verb, verb_l_ + from,
                 verb_r_ + from);
         prof_[t] = prof_[t] + (cycles() - began);
     }

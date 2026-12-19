@@ -1082,6 +1082,11 @@ int Groove::step_hits(int track, int row, int step) const {
     return roll <= 0 ? 1 : 1 + roll * 8 / (kFineMax + 1);
 }
 
+float Groove::step_roll_steps(int track, int row, int step) const {
+    const int span = value(track, row, kShape, step);   // (as start_roll)
+    return 1.0f + float(span < 0 ? 0 : span) * (15.0f / float(kFineMax));
+}
+
 void Groove::start_roll(int track, int row, int step, float *velocity) {
     Later &l = rolls_[track * kRows + row];
     l.frames = -1;

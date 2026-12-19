@@ -107,9 +107,9 @@ void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, flo
         {1.0f, 14.0f, 1.0f, 1.0f, 0.35f, 0.25f, 0.0f, 0.025f, 1},     // an acoustic piano
         {1.0f, 14.0f, 1.0f, 1.0f, 0.35f, 0.25f, 0.35f, 0.025f, 0},    // the Rhodes
         {1.0f, 3.0f, 0.55f, 3.2f, 0.18f, 0.9f, 0.25f, 0.01f, 2},      // a clavinet: biting, nasal, driven
-        {3.5f, 7.1f, 1.8f, 1.0f, 0.35f, 0.25f, 0.35f, 0.025f, 0},     // a music box: inharmonic, bell-like, longer
-        {4.0f, 3.93f, 0.28f, 0.5f, 0.05f, 0.0f, 0.6f, 0.05f, 0},      // a marimba: a woody knock, the 4th partial, short
-        {1.0f, 5.4f, 0.8f, 0.15f, 0.2f, 0.0f, 0.5f, 0.12f, 0},        // a kalimba: nearly a sine, a buzzing tine on top
+        {1.0f, 1.0f, 1.8f, 1.0f, 0.35f, 0.25f, 0.0f, 0.025f, 6},      // bells: struck modes (resonators), long
+        {1.0f, 1.0f, 0.5f, 0.5f, 0.05f, 0.0f, 0.0f, 0.05f, 6},        // a marimba: a wooden bar's modes, short
+        {1.0f, 1.0f, 0.9f, 0.15f, 0.2f, 0.0f, 0.0f, 0.12f, 6},        // a kalimba: a steel tine's modes
         {1.0f, 1.0f, 1.0f, 1.0f, 0.1f, 0.0f, 0.0f, 0.01f, 5},         // a guitar: a plucked string in a wooden body
         {1.0f, 1.0f, 0.45f, 1.0f, 0.1f, 0.0f, 0.0f, 0.01f, 3},        // 8B PIANO: a quarter pulse, short
         {1.0f, 1.0f, 0.9f, 1.0f, 0.1f, 0.0f, 0.0f, 0.01f, 4},         // 8B CLOCHE: a stepped triangle, an octave up first
@@ -162,6 +162,36 @@ void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, flo
             res_block_[n] = fall;
         }
         hammer_ = 0.25f * velocity;
+        hammer_lp_ = 0.0f;
+    }
+    if (kind_ == 6) {                                  // struck modes (a bar, a tine, a bell): the piano's resonators
+        // Each model's modes (times the note) and levels; INHARMONIE: wood (the upper ones die at once) to metal (they
+        // ring, a little further apart); BRUIT's FM: further still (a clang). The mallet: a short knock (BRILLANT).
+        static constexpr float kModes[3][kPartials] = {{1.0f, 2.0f, 2.4f, 3.0f, 4.1f}, {1.0f, 3.93f, 9.2f, 0.0f, 0.0f},
+                                                      {1.0f, 5.4f, 13.0f, 0.0f, 0.0f}};
+        static constexpr float kLevels[3][kPartials] = {{1.0f, 0.6f, 0.45f, 0.3f, 0.2f}, {1.0f, 0.35f, 0.12f, 0.0f, 0.0f},
+                                                       {1.0f, 0.25f, 0.08f, 0.0f, 0.0f}};
+        const int w = model == 3 ? 0 : model == 4 ? 1 : 2;
+        const float b = clamp(bright, 0.1f, 3.0f);
+        const float ring = clamp(length, 0.05f, 16.0f) * 2.5f * clamp(220.0f / hz, 0.5f, 2.0f);
+        const float damp = 0.3f + 3.0f * (1.0f - inharmonic_);
+        decay_keep_ = keep(30.0f);
+        for (int n = 0; n < kResonators; n++) {
+            const float ratio = n < kPartials ? kModes[w][n] : 0.0f;
+            const float spread = 1.0f + (0.04f * inharmonic_ + 0.25f * fm_) * float(n);
+            const float turns = dt_ * ratio * spread;
+            const float level = n < kPartials ? kLevels[w][n] * (n ? 0.5f + 0.6f * velocity * b : 1.0f) : 0.0f;
+            const float r = ratio > 0.0f && turns < 0.45f ? keep(ring / (1.0f + damp * float(n))) : 0.0f;
+            res_a_[n] = 2.0f * r * sin_turns(turns + 0.25f);
+            res_b_[n] = r * r;
+            res_y2_[n] = 0.0f;
+            res_y1_[n] = level * r * sin_turns(turns);
+            res_level_[n] = r > 0.0f ? level : 0.0f;
+            float fall = r;
+            for (int q = 0; q < 6; q++) fall *= fall;
+            res_block_[n] = fall;
+        }
+        hammer_ = 0.12f * velocity * b * m.bark;
         hammer_lp_ = 0.0f;
     }
     if (kind_ == 5) {                                  // the string: plucked (filtered noise), then it rings on its own
@@ -243,7 +273,7 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         if (closing) released = true;
     }
     amp_ = a, attack_ = attack, released_ = released;
-    if (kind_ == 1) {                                  // two strings a hair apart, and the hammer's knock
+    if (kind_ == 1 || kind_ == 6) {                    // two strings a hair apart (or a bar's modes), and the hammer's knock
         for (uint32_t i = 0; i < frames; i++) x[i] = 0.0f;
         // y(n+1) = a y(n) - b y(n-1), only those still heard, two at a time (the processor works on both at once:
         // each waits on its own last value).

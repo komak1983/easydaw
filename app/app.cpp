@@ -2721,9 +2721,14 @@ public:
                     const int bx = x + (w > 3 ? 1 : 0), bh = row_h - 2 - cut;
                     canvas.rect(bx, y + top, bw, bh, lit);
                     const int hits = groove_.step_hits(track_, row, id);
-                    if (hits > 1) {   // a roll: the note cut in its hits (as many as fit), like a comb
-                        const int shown = hits > bw / 2 ? bw / 2 : hits;
-                        for (int h = 1; h < shown; h++) canvas.rect(bx + h * bw / shown, y + top + 2, 1, bh - 2, 0);
+                    if (hits > 1) {   // a roll: a notch per hit where it falls (in the note, or ticks after it: DUREE ROUL)
+                        const float every = groove_.step_roll_steps(track_, row, id) * 128.0f / float(per_bar * hits);
+                        for (int h = 1; h < hits; h++) {
+                            const int px = bx + int(float(h) * every);
+                            if (px > 127) break;
+                            if (px < bx + bw) canvas.rect(px, y + top + 2, 1, bh - 2, 0);
+                            else canvas.rect(px, y + 2, 1, 4, lit);
+                        }
                     }
                 } else if (!(step < 64 && (tail >> step) & 1)) {
                     canvas.rect(x + w / 2 - 1, y + 3, 2, 2, step >= n ? 2 : (step * 4) % per_bar == 0 ? 7 : 4);

@@ -62,7 +62,7 @@ private:
     float ratio_ = 1.0f, tine_ratio_ = 14.0f;
     float chip_bright_ = 1.0f, phase2_chip_ = 0.0f;   // 8 BITS: BRILLANT's width, INHARMONIE's second voice
     float index_s_ = 0.35f, index_floor_ = 0.25f, tine_s_ = 0.025f;   // how the bark and the tine fade
-    int kind_ = 0;                                     // 0 FM, 1 an acoustic piano's partials, 2 FM driven, 3 pulse, 4 triangle (8 BITS)
+    int kind_ = 0;                                     // 0 FM, 1 an acoustic piano's partials, 2 FM driven, 3 pulse, 4 triangle (8 BITS), 5 a string, 6 struck modes
     uint32_t blip_ = 0;                                // 8B CLOCHE: frames left an octave up
     // The acoustic piano's partials, each a decaying resonator (two multiplies a sample, no sine): the 5 partials,
     // then the second string of the lowest two. y1 the last value, y2 the one before; a = 2 r cos w, b = r * r.

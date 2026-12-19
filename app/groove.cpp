@@ -1155,9 +1155,8 @@ void Groove::arp_hold(int track, int row, bool down, float velocity) {
 
 // The next note: its place on the ladder of the notes held (each octave up: 12 semitones more), by the mode.
 void Groove::run_arp(int track, Arp &a) {
-    const int n = a.count > 0 ? a.count : 1, m = a.mode;
-    const int octaves = m == 10 ? 3 : m >= 6 ? 2 : 1;
-    const int kind = m >= 6 && m <= 9 ? m - 5 : m == 10 ? 1 : m;   // 1 HAUT 2 BAS 3 HAUT-BAS 4 BAS-HAUT 5 HASARD
+    const int n = a.count > 0 ? a.count : 1, kind = a.mode;   // 1 HAUT 2 BAS 3 HAUT-BAS 4 BAS-HAUT 5 HASARD
+    const int octaves = arp_octaves(synth_at(track, 0, 3, a.step));   // OCTAVE ARP (its movement on the step too)
     const int ladder = n * octaves;
     int j;
     if (kind == 5) {
@@ -1401,6 +1400,7 @@ void Groove::start(int track, int row, float velocity, int step) {
             if (sounding >= own || all >= every) return;
         }
         const float hz = note_hz(note(track, row) + pitch(track, row, step) + arp_shift_);
+        note_age_[m] = 0;                               // (RETARD VIB counts from here)
         const float a = enaga::dsp::exp2(float(son(track, 0) - 5) * 0.6f), b = enaga::dsp::exp2(float(son(track, 1) - 5) * 0.5f);
         const int32_t gate = arp_gate_ > 0 ? arp_gate_ : step == -1 ? -1 : gate_frames(track, step, row);   // a pad held: until it's let go
         const float filter = float(value(track, row, kFilter, step)) * 0.01f;
@@ -1818,30 +1818,26 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
     const uint32_t n = to - from;
     smooth_gains(n);
     const uint32_t drums_from = cycles();
+    // The kit's COUPE BAS (20 Hz to 2 kHz) and RESO COUPE, gliding to the setting at each block: one filter a drum.
+    drum_cut_ += (float(strip_now(kDrums, kDrumCut)) * (1.0f / float(kSoundMax)) - drum_cut_) * 0.35f;
+    drum_reso_ += (float(strip_now(kDrums, kDrumCut + 1)) * (1.0f / float(kSoundMax)) - drum_reso_) * 0.35f;
+    const bool cut_on = drum_cut_ >= 0.002f;
+    enaga_svf_coefficients cut_c = {};
+    if (cut_on) {
+        const float x = 3.14159265f * 20.0f * enaga::dsp::exp2(drum_cut_ * 6.6f) / float(ENAGA_SAMPLE_RATE);
+        const float g = x * (1.0f + x * x * (1.0f / 3.0f)), k = 2.0f - 1.85f * drum_reso_;
+        cut_c.a1 = 1.0f / (1.0f + g * (g + k)), cut_c.a2 = g * cut_c.a1, cut_c.a3 = g * cut_c.a2, cut_c.k = k;
+    } else {
+        for (enaga_svf &h : drum_hp_) h = {0.0f, 0.0f};
+    }
     for (int s = 0; s < kSoundCount; s++) {
         if (!drums_[s].active()) continue;
         float mono[ENAGA_BLOCK_FRAMES] = {};
         drums_[s].render_add(mono, n);
-        const float crunch = amount(kDrums, s, kFx1, played_step_[kDrums][s]);   // CRUNCH: fewer samples, fewer steps, driven
-        if (crunch > 0.0f) {
-            const float c = crunch, drive = 1.0f + 5.0f * c, makeup = 1.0f / (1.0f + 1.2f * c);
-            // ABIME: how broken it gets, from a little grit (0) to an old toy's (10): fewer samples, fewer steps.
-            const float worn = float(son(kDrums, 2)) * 0.1f;
-            const int hold = 1 + int(c * (1.0f + 24.0f * worn * worn));
-            const float steps = enaga::dsp::exp2(9.0f - c * (3.0f + 5.0f * worn));
-            const float back = makeup / steps;
-            int count = crush_count_[s];
-            float held = crush_held_[s];
-            for (uint32_t i = 0; i < n; i++) {
-                if (++count >= hold) {
-                    count = 0;
-                    held = float(int(enaga::dsp::soft_clip(mono[i] * drive) * steps)) * back;
-                }
-                mono[i] = held;
-            }
-            crush_count_[s] = count, crush_held_[s] = held;
-        }
+        // CRUNCH: fewer samples, fewer steps, driven; ABIME (the kit's SON 3): how worn.
+        crunch(mono, n, amount(kDrums, s, kFx1, played_step_[kDrums][s]), float(son(kDrums, 2)) * 0.1f, &crush_count_[s], &crush_held_[s]);
         flanger(s, mono, n);
+        if (cut_on) enaga_svf_process(&drum_hp_[s], &cut_c, ENAGA_SVF_HIGH, mono, mono, int(n));   // the kit's COUPE BAS
         equalize(kDrums, s, mono, n);
         shape(kDrums, s, mono, n);
         float gl, gr;
@@ -1892,6 +1888,26 @@ void Groove::flange(int i, float feed, float time, float *mono, uint32_t n) {
         fb += df, t += dt;
     }
     f.feed = fb, f.time = t, f.at = at;
+}
+
+// CRUNCH (drums, voices): the sound held every few samples and on fewer steps, driven, at the same level; worn 0
+// (a little grit) to 1 (an old toy's).
+void Groove::crunch(float *mono, uint32_t n, float c, float worn, int *count_io, float *held_io) {
+    if (c <= 0.0f) return;
+    const float drive = 1.0f + 5.0f * c, makeup = 1.0f / (1.0f + 1.2f * c);
+    const int hold = 1 + int(c * (1.0f + 24.0f * worn * worn));
+    const float steps = enaga::dsp::exp2(9.0f - c * (3.0f + 5.0f * worn));
+    const float back = makeup / steps;
+    int count = *count_io;
+    float held = *held_io;
+    for (uint32_t i = 0; i < n; i++) {
+        if (++count >= hold) {
+            count = 0;
+            held = float(int(enaga::dsp::soft_clip(mono[i] * drive) * steps)) * back;
+        }
+        mono[i] = held;
+    }
+    *count_io = count, *held_io = held;
 }
 
 // PISTE: LOFI, then COUPE BAS: a high-pass, 20 Hz to 2 kHz, RESO COUPE its peak; gliding to the setting at each block.
@@ -1966,7 +1982,7 @@ void Groove::mix_bass(int track, float *left, float *right, uint32_t from, uint3
 
 // The colour settings of a free track (the 8 new ones, each 0-1), as its engine takes them: the bass COULEUR BRILLANCE (the
 // tilt) and DETUNE (the chorus); the piano TON (darker), DETUNE, BRUIT (noise) and OCTAVE; the pad and the rest BRILLANT and
-// PARTIELS (brighter), DETUNE, SOUFFLE (noise), RESONANCE (the peak), VIBRATO, HARMONIQUES (a harder wave) and OCTAVE.
+// PARTIELS (brighter), DETUNE, BRUIT (noise, then FM), RESONANCE (the peak), VIBRATO, HARMONIQUES (a harder wave) and OCTAVE.
 ToneMix Groove::mod_mix(int track, int step) const {
     ToneMix x;
     const int k = kind(track);
@@ -1981,7 +1997,10 @@ ToneMix Groove::mod_mix(int track, int step) const {
         x.vibrato = float(strip_at(track, kBassVibrato, step)) * (1.0f / float(kSoundMax));   // (the bass's lane: the piano has its own)
     } else {
         const float bright = mod_of(track, 0, step) + 0.5f * mod_of(track, 6, step);
-        x.tilt = bright > 1.0f ? 1.0f : bright, x.chorus = mod_of(track, 1, step), x.noise = mod_of(track, 2, step);
+        x.tilt = bright > 1.0f ? 1.0f : bright, x.chorus = mod_of(track, 1, step);
+        const float n = mod_of(track, 2, step);       // BRUIT: the breath up to half way, then FM over it
+        x.noise = n < 0.5f ? 2.0f * n : 1.0f - 0.8f * (n - 0.5f);
+        x.fm = n > 0.5f ? 2.0f * n - 1.0f : 0.0f;
         x.peak = mod_of(track, 3, step), x.vibrato = mod_of(track, 4, step), x.hard = mod_of(track, 5, step), x.octave = mod_of(track, 7, step);
     }
     return x;
@@ -2032,6 +2051,8 @@ void Groove::mix_voice(int track, float *left, float *right, uint32_t from, uint
     if (!any) return;
     equalize(track, 0, mono, n);
     shape(track, 0, mono, n);                          // COMPRESSE, DISTO, ECRASE, RADIO (version 24)
+    const int vs = voice_slot(track);                  // CRUNCH (D4): as the drums', a little worn
+    crunch(mono, n, float(strip_now(track, 0)) * (1.0f / float(kSoundMax)), 0.3f, &voice_crush_count_[vs], &voice_crush_held_[vs]);
     const float send = float(value(track, 0, kEcho, played_step_[track][0])) * (1.0f / float(kEchoMax));
     const float verb = float(value(track, 0, kReverb, played_step_[track][0])) * (1.0f / float(kEchoMax));
     float gl, gr;
@@ -2341,7 +2362,14 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
             any = true;
         }
         if (!any) continue;
-        post_[m].process(mono, n, mod_mix(t, master_head_));
+        ToneMix mx = mod_mix(t, master_head_);
+        if (pad && mx.vibrato > 0.0f) {                // RETARD VIB: no vibrato yet, then it swells in over 0.3 s
+            const float wait = float(strip_now(t, kVibDelay)) * (1.5f * float(ENAGA_SAMPLE_RATE) / float(kSoundMax));
+            const float in = (float(note_age_[m]) - wait) * (1.0f / (0.3f * float(ENAGA_SAMPLE_RATE)));
+            mx.vibrato *= wait <= 0.0f ? 1.0f : in < 0.0f ? 0.0f : in > 1.0f ? 1.0f : in;
+        }
+        note_age_[m] = note_age_[m] + n < 0x7fffffffu ? note_age_[m] + n : note_age_[m];
+        post_[m].process(mono, n, mx);
         equalize(t, 0, mono, n);
         shape(t, 0, mono, n);
         strip_sound(t, mono, n);

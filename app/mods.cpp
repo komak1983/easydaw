@@ -12,7 +12,7 @@ float glide(float now, float to) { return now + (to - now) * 0.25f; }
 }  // namespace
 
 void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix) {
-    if (mix.idle() && now_.idle()) return;
+    if (mix.idle() && now_.idle() && fm_now_ == 0.0f) return;
     now_.tilt = glide(now_.tilt, mix.tilt);
     now_.chorus = glide(now_.chorus, mix.chorus);
     now_.vibrato = glide(now_.vibrato, mix.vibrato);
@@ -71,6 +71,26 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix) {
             const float x = mono[i], y = soft_clip(x * g) * back;
             mono[i] = x + h * (y - x);
         }
+    }
+    // FM: the sound read back from a tiny delay whose length swings at an odd, fast rate (about 173 Hz): its phase
+    // modulated at audio rate, sidebands that clash (BRUIT past half way).
+    fm_now_ = glide(fm_now_, mix.fm);
+    if (fm_now_ < 0.002f && mix.fm == 0.0f) fm_now_ = 0.0f;
+    if (fm_now_ > 0.0f) {
+        const float depth = 14.0f * fm_now_, step = 173.3f / kRate;
+        uint32_t at = fm_at_;
+        float ph = fm_phase_;
+        for (uint32_t i = 0; i < n; i++) {
+            fm_buf_[at] = mono[i];
+            const float r = float(at) + float(kFm) - (20.0f + depth * sin_turns(ph));
+            const uint32_t k = uint32_t(int32_t(r));
+            const float f = r - float(int32_t(r)), a = fm_buf_[k & (kFm - 1)], b = fm_buf_[(k + 1) & (kFm - 1)];
+            mono[i] = a + (b - a) * f;
+            ph += step;
+            ph -= ph >= 1.0f ? 1.0f : 0.0f;
+            at = (at + 1) & (kFm - 1);
+        }
+        fm_at_ = at, fm_phase_ = ph;
     }
     // A breath of noise, following the sound's own level (no hiss in silence).
     if (now_.noise > 0.0f) {

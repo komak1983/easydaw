@@ -177,7 +177,7 @@ constexpr int kSoundMax = 127;
 constexpr int kSoundStartV25[kTrackCount][kSoundSettings] = {
     {16, 16, 16, 16}, {16, 16, 16, 16}, {0, 4, 16, 0}, {16, 16, 16, 16}, {16, 16, 16, 16}, {0, 8, 16, 16}, {0, 4, 16, 0}};
 constexpr int kSoundStart[kTrackCount][kSoundSettings] = {
-    {64, 64, 64, 64}, {64, 64, 64, 64}, {0, 16, 64, 0}, {64, 64, 64, 64}, {64, 64, 64, 64}, {0, 32, 64, 64}, {0, 16, 64, 0}};
+    {64, 64, 64, 64}, {64, 64, 64, 64}, {0, 16, 64, 0}, {64, 64, 64, 0}, {64, 64, 64, 0}, {0, 32, 64, 64}, {0, 16, 64, 0}};   // (pad, piano: SON 4 = OCTAVE ARP, 0 = 1 octave)
 constexpr int kSoundStartV18[kTrackCount][kSoundSettings] = {
     {5, 5, 5, 5}, {5, 5, 5, 5}, {5, 5, 5, 0}, {5, 5, 5, 5}, {5, 5, 5, 5}, {0, 0, 5, 5}, {0, 10, 3, 3}};
 
@@ -726,7 +726,7 @@ public:
     // 0-7): TIMBRE (0-127: the sine towards a square), BRUIT (-64..64: the noise darker or brighter), VARIATION (each hit
     // a little different), DISTO. TRK 2-4 (any engine): k 0-3 are SON's four (kept as SON), k 4-11 the engine's own
     // new settings, 0-127, 0 = the sound as it was: bass COULEUR BRILLANCE SUB DETUNE / ATTAQUE RELACHE FORME DISTO RESONANCE,
-    // piano DURETE DETUNE TON ATTAQUE DECLIN INHARMONIE BRUIT OCTAVE, pad and the rest BRILLANT DETUNE SOUFFLE RESONANCE
+    // piano DURETE DETUNE TON ATTAQUE DECLIN INHARMONIE BRUIT OCTAVE, pad and the rest BRILLANT DETUNE BRUIT RESONANCE
     // VIBRATO HARMONIQUES PARTIELS OCTAVE (see mod_mix). Their values and the live block's movements: a small file.
     static constexpr int kDrumSynth = 6, kMelodicSynth = 12, kSynthLanes = kRows * kDrumSynth + kMelodicCount * kMelodicSynth;
     static constexpr int kSynthMin[kDrumSynth] = {0, -64, 0, 0, -64, -64}, kSynthMax[kDrumSynth] = {127, 64, 127, 127, 64, 64};   // + ATTAQUE CLIC, CHUTE HAUTEUR
@@ -803,12 +803,18 @@ public:
     // PISTE of TRK 2-4, settings 0-127 (0: off), on the song's steps too, kept in a file of their own (STRIP.BIN):
     // the MIDI echo (REPETITIONS, TEMPS in steps, BAISSE of force each time), COUPE BAS and its RESO, LARGEUR, LOFI;
     // and (SYNTHESE) VIT ARP, the bass's VIBRATO and OCTAVE; FLANGER (one knob: turned, it sweeps).
-    // The drums: each drum's FLANGER and TEMPS FLANG (k = row * 2 + 0 or 1).
-    static constexpr int kStripSettings = 11, kDrumStrip = kRows * 2, kStripLanes = kMelodicCount * kStripSettings + kDrumStrip;
-    static constexpr int strip_count(int track) { return track == kDrums ? kDrumStrip : melodic_slot(track) >= 0 ? kStripSettings : 0; }
-    enum StripSetting : int { kEchoRepeats, kEchoSteps, kEchoFall, kLowCut, kLowReso, kWidth, kLofi, kArpSpeed, kBassVibrato, kBassOctave, kFlanger };
+    // The drums: each drum's FLANGER and TEMPS FLANG (k = row * 2 + 0 or 1), then the kit's COUPE BAS and RESO COUPE
+    // (k = kDrumCut, kDrumCut + 1). The voices (SPLIT, KEY, LOOPER): their CRUNCH (k = 0).
+    static constexpr int kStripSettings = 12, kDrumCut = kRows * 2, kDrumStrip = kDrumCut + 2, kVoiceStrip = 1;
+    static constexpr int kStripLanes = kMelodicCount * kStripSettings + kDrumStrip + kVoiceTracks * kVoiceStrip;
+    static constexpr int strip_count(int track) {
+        return track == kDrums ? kDrumStrip : melodic_slot(track) >= 0 ? kStripSettings : is_voice(track) ? kVoiceStrip : 0;
+    }
+    enum StripSetting : int { kEchoRepeats, kEchoSteps, kEchoFall, kLowCut, kLowReso, kWidth, kLofi, kArpSpeed, kBassVibrato, kBassOctave, kFlanger,
+                              kVibDelay };   // RETARD VIB (pad, winds): the vibrato comes in later, on the notes held
     static constexpr int strip_lane(int track, int k) {
         return track == kDrums ? (k >= 0 && k < kDrumStrip ? kMelodicCount * kStripSettings + k : -1)
+             : is_voice(track) ? (k >= 0 && k < kVoiceStrip ? kMelodicCount * kStripSettings + kDrumStrip + voice_slot(track) * kVoiceStrip + k : -1)
              : melodic_slot(track) >= 0 && k >= 0 && k < kStripSettings ? melodic_slot(track) * kStripSettings + k : -1;
     }
     int strip_get(int track, int k) const { const int l = strip_lane(track, k); return l < 0 ? 0 : int(strip_val_[l]); }
@@ -1042,9 +1048,10 @@ public:
     uint32_t profile_blocks() const { return prof_blocks_; }
     int profile_peak_step() const { return prof_peak_step_; }
     void clear_peaks() { prof_peak_reset_ = prof_peak_reset_ + 1; }
-    // ARPEGE's mode from its setting (0-127): 0 off, then kArpModes (HAUT, BAS, HAUT-BAS, BAS-HAUT, HASARD, then
-    // the same over 2 octaves, HAUT over 3).
-    static constexpr int kArpModes = 10;
+    // ARPEGE's mode from its setting (0-127): 0 off, then kArpModes: HAUT, BAS, HAUT-BAS, BAS-HAUT, HASARD.
+    // How many octaves: OCTAVE ARP (pad, piano: SON 4), 1 to 3.
+    static constexpr int kArpModes = 5;
+    static int arp_octaves(int v) { return 1 + (v < 0 ? 0 : v > 127 ? 127 : v) * 3 / 128; }
     static int arp_mode(int v) { return v <= 0 ? 0 : 1 + (v - 1) * kArpModes / kAmountMax; }
     int master_movement(int p, int step) const { return step >= 0 && step < kMaxSteps ? master_movement_[p][step] : kNoMovement; }
     void record_master_movement(int p, int step, int v) {
@@ -1373,6 +1380,12 @@ private:
     void arp_hold(int track, int row, bool down, float velocity);   // a pad pressed or let go, ARPEGE on
     void run_arp(int track, Arp &a);
     void bass_settings(int track);                    // the bass voice's settings now
+    void crunch(float *mono, uint32_t n, float amount, float worn, int *count, float *held);
+    int voice_crush_count_[kVoiceTracks] = {};       // the voices' CRUNCH
+    float voice_crush_held_[kVoiceTracks] = {};
+    enaga_svf drum_hp_[kSoundCount] = {};             // the kit's COUPE BAS, a drum each
+    float drum_cut_ = 0.0f, drum_reso_ = 0.0f;
+    uint32_t note_age_[kMelodicCount] = {};          // frames since the free track's last note started (RETARD VIB)
     float crush_held_[kSoundCount] = {};             // CRUNCH: the sample held, and for how long yet
     int crush_count_[kSoundCount] = {};
     float tremolo_[kMelodicCount] = {};              // each piano's TREMOLO, in turns

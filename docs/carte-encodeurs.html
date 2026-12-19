@@ -30,7 +30,7 @@ h2+p{margin:0 0 10px;color:var(--free)}
 .key i{display:inline-block;width:12px;height:12px;border-radius:3px;outline:2px solid #2bb673;margin-right:4px;vertical-align:-1px}
 </style></head><body>
 <header><div><h1>Les encodeurs, menu par menu</h1>
-<p>Chaque carte montre les 4 groupes (A à D) et leurs 4 réglages. Les cases en pointillé sont libres. Rangement par familles (19 décembre, 23 h 40), PR 6, pas encore essayé sur la machine.</p></div></header>
+<p>Chaque carte montre les 4 groupes (A à D) et leurs 4 réglages. Les cases en pointillé sont libres. État du 20 décembre, 0 h 30 (PR 8), pas encore essayé sur la machine.</p></div></header>
 <main id="m"></main>
 <script>
 {
@@ -45,18 +45,18 @@ const sections=[
   ['STEP tenu, voix (TRK5-7)',[['','FORCE','DUREE','DEBUT','FIN']]]]],
  ['TRK 2-4 : SYNTHESE','TRK touché deux fois. L\'instrument et ses notes (étage MIDI).',[
   ['Basse',[['A','BRILLANT','DETUNE','SUB',F],['B','VIBRATO','OCTAVE','CLAQUE','GLISSE'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','FORME','DISTO OSC','RESONANCE',F]]],
-  ['Piano',[['A','BRILLANT','DETUNE','DURETE','TON'],['B','VIBRATO','OCTAVE','DECLIN','INHARMONIE'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','ARPEGE','VIT ARP','BRUIT',F]]],
-  ['Nappe (et cordes, vents...)',[['A','BRILLANT','DETUNE','DURETE','PARTIELS'],['B','VIBRATO','OCTAVE','SOUFFLE','RESONANCE'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','ARPEGE','VIT ARP',F,F]]]]],
+  ['Piano',[['A','BRILLANT','DETUNE','DURETE','TON'],['B','VIBRATO','OCTAVE','DECLIN','INHARMONIE'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','ARPEGE','OCTAVE ARP','VIT ARP','BRUIT']]],
+  ['Nappe (et cordes, vents...)',[['A','BRILLANT','DETUNE','DURETE','PARTIELS'],['B','VIBRATO','OCTAVE','RETARD VIB','RESONANCE'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','ARPEGE','OCTAVE ARP','VIT ARP','BRUIT']]]]],
  ['TRK 2-4 : PISTE','Le son après l\'instrument (étage audio). C = MOUVEMENT ici (la note est dans SYNTHESE).',[
   ['Basse',[['A','FILTRE','RADIO','COUPE BAS','RESO COUPE'],['B','REVERB','ECHO','FLANGER','LARGEUR'],['C','WAH','BALAYE','ECHO REPET','ECHO TEMPS'],['D','DISTO','ECRASE','COMPRESSE','GRAS']]],
   ['Piano',[['A','FILTRE','RADIO','COUPE BAS','RESO COUPE'],['B','REVERB','ECHO','FLANGER','LARGEUR'],['C','TREMOLO','VIT TREMOLO','ECHO REPET','ECHO TEMPS'],['D','DISTO','ECRASE','COMPRESSE','LOFI']]],
   ['Nappe',[['A','FILTRE','RADIO','COUPE BAS','RESO COUPE'],['B','REVERB','ECHO','FLANGER','LARGEUR'],['C','VAGUE','VIT VAGUE','ECHO REPET','ECHO TEMPS'],['D','DISTO','ECRASE','COMPRESSE','LOFI']]]]],
  ['Batterie et voix','Un seul menu PISTE. Pad de batterie tenu = ce son.',[
-  ['Batterie (kit)',[['A','FILTRE','RADIO','ENVELOPPE',F],['B','REVERB','ECHO','REV TAILLE','REV TON'],['C','HAUTEUR','DUREE','PENTE ROUL',F],['D','DISTO','ECRASE','COMPRESSE','CRUNCH']]],
+  ['Batterie (kit)',[['A','FILTRE','RADIO','COUPE BAS','RESO COUPE'],['B','REVERB','ECHO','REV TAILLE','REV TON'],['C','HAUTEUR','DUREE','PENTE ROUL','ENVELOPPE'],['D','DISTO','ECRASE','COMPRESSE','CRUNCH']]],
   ['Batterie, pad tenu (ce son)',[['A','FILTRE','TIMBRE SON','ENVELOPPE','DOSE BRUIT'],['B','REVERB','ECHO','FLANGER','TEMPS FLANG'],['C','HAUTEUR','DUREE','ATTAQUE CLIC','CHUTE HAUTEUR'],['D','DISTO SON','CRUNCH','PENTE ROUL','VARIATION']]],
-  ['SPLIT (TRK5)',[['A','FILTRE','RADIO','ROBOT','VOIX ROBOT'],['B','FLOU','ECHO','BEGAIE','HASARD'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','DISTO','ECRASE','COMPRESSE',F]]],
-  ['KEY (TRK6)',[['A','FILTRE','RADIO','NUAGE SON','HAUT NUAGE'],['B','FLOU','ECHO','GRAIN SON','TAILLE GRAIN'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','DISTO','ECRASE','COMPRESSE',F]]],
-  ['LOOPER (TRK7)',[['A','FILTRE','RADIO','ROBOT','ENVEL BEGAIE'],['B','FLOU','ECHO','BEGAIE','RALENTI'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','DISTO','ECRASE','COMPRESSE',F]]]]],
+  ['SPLIT (TRK5)',[['A','FILTRE','RADIO','ROBOT','VOIX ROBOT'],['B','FLOU','ECHO','BEGAIE','HASARD'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','DISTO','ECRASE','COMPRESSE','CRUNCH']]],
+  ['KEY (TRK6)',[['A','FILTRE','RADIO','NUAGE SON','HAUT NUAGE'],['B','FLOU','ECHO','GRAIN SON','TAILLE GRAIN'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','DISTO','ECRASE','COMPRESSE','CRUNCH']]],
+  ['LOOPER (TRK7)',[['A','FILTRE','RADIO','ROBOT','ENVEL BEGAIE'],['B','FLOU','ECHO','BEGAIE','RALENTI'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','DISTO','ECRASE','COMPRESSE','CRUNCH']]]]],
  ['GLOBAL (F7)','Le morceau entier. VALUE : libre.',[
   ['Direct',[['','COMPRESS','SATURATION','GRAVE','AIGU']]],
   ['Groupes',[['A','FILTRE','DUREE','HAUTEUR','ARPEGE'],['B','DUB','TPS ECHO','REV TAILLE','REV TON'],['C','TEMPO','SWING','GAMME','NOTE'],['D','TRITURE','BEGAIE','ROBOT','TON ROBOT']]]]]];

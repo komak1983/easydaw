@@ -448,8 +448,8 @@ public:
             {"REV TAILLE", "REV TON", "ABIME", "-"},    // drums: their own reverb's (whole kit); ABIME: CRUNCH's
             {"TON", "GLISSE", "CLAQUE", "BALAYE"},       // bass
             {"ATTAQUE", "RELACHE", "VOIX ROBOT", "HASARD"},     // voice 1: SPLIT
-            {"ATTAQUE", "RELACHE", "VIT VAGUE", "SENS ARP"},    // pad
-            {"BRILLANT", "RELACHE", "VIT TREMOLO", "SENS ARP"},   // piano
+            {"ATTAQUE", "RELACHE", "VIT VAGUE", "OCTAVE ARP"},    // pad
+            {"BRILLANT", "RELACHE", "VIT TREMOLO", "OCTAVE ARP"},   // piano
             {"ATTAQUE", "RELACHE", "TAILLE GRAIN", "HAUT NUAGE"},  // voice 2: KEY
             {"ATTAQUE", "RELACHE", "ENVEL BEGAIE", "RALENTI"}};    // voice 3: LOOPER; ENVELOPPE: the dip at each repeat (tremolo); RALENTI: BEGAIE fast at first, slowing
         return kSound[groove_.kind(track)][k];
@@ -700,7 +700,14 @@ public:
     static constexpr int kSynthT2 = 55;           // a drum pad held: its CLIC and CHUTE (55-56: synth 4-5)
     // A drum's own synthesis setting (0-5) from a target; -1 for others.
     static int drum_k(int t) { return t >= 26 && t < 30 ? t - 26 : t >= kSynthT2 && t < kSynthT2 + 2 ? t - kSynthT2 + 4 : -1; }
-    int strip_k(int t) const { return t >= kFlangeT ? selected_[kDrums] * 2 + (t - kFlangeT) : t - kStripT; }
+    static constexpr int kDrumCutT = 57;          // the kit's COUPE BAS, RESO COUPE (57-58); a voice's CRUNCH (59)
+    static constexpr int kVoiceCrunchT = 59, kVibDelayT = 60;   // 60: RETARD VIB (pad)
+    int strip_k(int t) const {
+        if (t == kVibDelayT) return Groove::kVibDelay;
+        if (t == kVoiceCrunchT) return 0;
+        if (t >= kDrumCutT) return Groove::kDrumCut + (t - kDrumCutT);
+        return t >= kFlangeT ? selected_[kDrums] * 2 + (t - kFlangeT) : t - kStripT;
+    }
     static constexpr int kModT = 30;              // a note held on TRK 2-4: the engine's new settings, 30 + k (k 4-11; 8-11 are SON's four)
     static constexpr int kEchoTime = 25;          // a track's group B: the echo's time (the song's, as on GLOBAL)
     // A note held on an instrument (TRK 2-4): its four are the instrument's SON (how its sound is made).
@@ -732,8 +739,8 @@ public:
         if (pencil_synth() || menu_synth()) {
             static const int8_t kSynth[3][4][4] = {
                 {{34, 36, 35, -1}, {50, 51, 10, 9}, {0, 2, 37, 38}, {39, 40, 41, -1}},   // bass: BRILLANT DETUNE SUB (TON: removed, it was HAUTEUR again) / VIBRATO OCTAVE CLAQUE GLISSE / HAUTEUR DUREE ATTAQUE RELACHE / FORME DISTO OSC RESONANCE
-                {{8, 35, 34, 36}, {50, 41, 38, 39}, {0, 2, 37, 9}, {7, 49, 40, -1}},    // piano: BRILLANT DETUNE DURETE TON / VIBRATO OCTAVE DECLIN INHARMONIE / HAUTEUR DUREE ATTAQUE RELACHE / ARPEGE (its mode) VIT ARP BRUIT
-                {{34, 35, 39, 40}, {38, 41, 36, 37}, {0, 2, 8, 9}, {7, 49, -1, -1}}};    // pad: BRILLANT DETUNE HARMONIQUES PARTIELS / VIBRATO OCTAVE SOUFFLE RESONANCE / HAUTEUR DUREE ATTAQUE RELACHE / ARPEGE (its mode) VIT ARP
+                {{8, 35, 34, 36}, {50, 41, 38, 39}, {0, 2, 37, 9}, {7, 11, 49, 40}},    // piano: BRILLANT DETUNE DURETE TON / VIBRATO OCTAVE DECLIN INHARMONIE / HAUTEUR DUREE ATTAQUE RELACHE / ARPEGE (mode) OCTAVE ARP VIT ARP BRUIT
+                {{34, 35, 39, 40}, {38, 41, 60, 37}, {0, 2, 8, 9}, {7, 11, 49, 36}}};    // pad: BRILLANT DETUNE HARMONIQUES PARTIELS / VIBRATO OCTAVE RESONANCE / HAUTEUR DUREE ATTAQUE RELACHE / ARPEGE (mode) OCTAVE ARP VIT ARP BRUIT (as the piano's)
             const int e = groove_.kind(track_) == kBass ? 0 : groove_.kind(track_) == kPiano ? 1 : 2;
             return kSynth[e][bank][k];
         }
@@ -758,13 +765,13 @@ public:
         // what moves or repeats), C NOTE (HAUTEUR, DUREE, rhythm, FORCE), D SALE (DISTO, ECRASE, what dirties).
         // 0-7 effects (HAUTEUR ECHO DUREE FILTRE FORCE REVERB fx1 fx2), 8-11 SON, 12-15 COMPRESSE DISTO ECRASE RADIO.
         static const int8_t kGroups[kTrackCount][4][4] = {
-            {{3, 15, 7, -1}, {5, 1, 8, 9}, {0, 2, 24, -1}, {13, 14, 12, 6}},      // drums: ENVELOPPE / REVERB, its TAILLE TON / PENTE of the rolls (each drum's own) / COMPRESSE CRUNCH (FORCE: per note only)
+            {{3, 15, 57, 58}, {5, 1, 8, 9}, {0, 2, 24, 7}, {13, 14, 12, 6}},      // drums: FILTRE RADIO COUPE BAS RESO COUPE / REVERB ECHO, its TAILLE TON / HAUTEUR DUREE PENTE ROUL ENVELOPPE / DISTO ECRASE COMPRESSE CRUNCH
             {{3, 15, 8, 12}, {5, 1, 7, 11}, {0, 2, 4, 9}, {13, 14, 6, 10}},      // bass: TON / WAH BALAYE / GLISSE / GRAS CLAQUE
-            {{3, 15, 7, 10}, {5, 1, 6, 11}, {0, 2, 8, 9}, {13, 14, 12, -1}},      // SPLIT: ROBOT VOIX / BEGAIE HASARD / ATTAQUE RELACHE / COMPRESSE
+            {{3, 15, 7, 10}, {5, 1, 6, 11}, {0, 2, 8, 9}, {13, 14, 12, 59}},      // SPLIT: ROBOT VOIX / BEGAIE HASARD / ATTAQUE RELACHE / DISTO ECRASE COMPRESSE CRUNCH
             {{3, 15, 8, 9}, {5, 1, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // pad: ATTAQUE RELACHE / VAGUE VITESSE / ARPEGE SENS
             {{3, 15, 8, 9}, {5, 1, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // piano: BRILLANT RELACHE / TREMOLO VITESSE / ARPEGE SENS
-            {{3, 15, 7, 11}, {5, 1, 6, 10}, {0, 2, 8, 9}, {13, 14, 12, -1}},      // KEY: NUAGE HAUT NUAGE / GRAIN TAILLE / ATTAQUE RELACHE / COMPRESSE
-            {{3, 15, 6, 10}, {5, 1, 7, 11}, {0, 2, 8, 9}, {13, 14, 12, -1}}};     // LOOPER: ROBOT ENVELOPPE / BEGAIE RALENTI / ATTAQUE RELACHE / COMPRESSE
+            {{3, 15, 7, 11}, {5, 1, 6, 10}, {0, 2, 8, 9}, {13, 14, 12, 59}},      // KEY: NUAGE HAUT NUAGE / GRAIN TAILLE / ATTAQUE RELACHE / DISTO ECRASE COMPRESSE CRUNCH
+            {{3, 15, 6, 10}, {5, 1, 7, 11}, {0, 2, 8, 9}, {13, 14, 12, 59}}};     // LOOPER: ROBOT ENVELOPPE / BEGAIE RALENTI / ATTAQUE RELACHE / DISTO ECRASE COMPRESSE CRUNCH
         // A drum pad held: that drum's own, as an analog machine's: A COULEUR (FILTRE TIMBRE ENVELOPPE DOSE BRUIT), B ESPACE
         // (REVERB ECHO FLANGER TEMPS), C NOTE (HAUTEUR DUREE, ATTAQUE CLIC where the others' ATTAQUE is, CHUTE HAUTEUR),
         // D SALE (DISTO, CRUNCH) then PENTE ROUL and VARIATION. What belongs to the whole kit isn't there.
@@ -783,7 +790,7 @@ public:
         static const char *const kNames[3][8] = {
             {"BRILLANT", "SUB", "DETUNE", "ATTAQUE", "RELACHE", "FORME", "DISTO OSC", "RESONANCE"},
             {"DURETE", "DETUNE", "TON", "ATTAQUE", "DECLIN", "INHARMONIE", "BRUIT", "OCTAVE"},
-            {"BRILLANT", "DETUNE", "SOUFFLE", "RESONANCE", "VIBRATO", "DURETE", "PARTIELS", "OCTAVE"}};
+            {"BRILLANT", "DETUNE", "BRUIT", "RESONANCE", "VIBRATO", "DURETE", "PARTIELS", "OCTAVE"}};
         return kNames[kind == kBass ? 0 : kind == kPiano ? 1 : 2][i < 0 ? 0 : i > 7 ? 7 : i];
     }
     bool melodic_here() const { return melodic_slot(track_) >= 0; }
@@ -875,6 +882,9 @@ public:
             static const char *const kDrumSynthNames[6] = {"TIMBRE SON", "DOSE BRUIT", "VARIATION", "DISTO SON", "ATTAQUE CLIC", "CHUTE HAUTEUR"};
             return kDrumSynthNames[drum_k(t)];
         }
+        if (t == kVibDelayT) return "RETARD VIB";
+        if (t == kVoiceCrunchT) return "CRUNCH";
+        if (t >= kDrumCutT) return t == kDrumCutT ? "COUPE BAS" : "RESO COUPE";
         if (t >= kFlangeT) return t == kFlangeT ? "FLANGER" : "TEMPS FLANG";
         if (t >= kStripT) {
             static const char *const kStripNames[Groove::kStripSettings] = {"ECHO REPET", "ECHO TEMPS", "ECHO BAISSE", "COUPE BAS", "RESO COUPE", "LARGEUR", "LOFI",
@@ -926,7 +936,14 @@ public:
             turn(p, p == kFilter ? delta * 4 : delta, effect_name(track_, t % 4, t >= 4), p == kPitch);
             if (is_arp(t)) show_text(arp_long(target_value(t)));
         } else if (t < 12) {
-            if (melodic_here()) { synth_turn(track_, t - 8, delta * accel(kSoundMax), sound_name(track_, t - 8)); return; }
+            if (melodic_here()) {
+                synth_turn(track_, t - 8, delta * accel(kSoundMax), sound_name(track_, t - 8));
+                if (t == 11 && arp_track()) {                // OCTAVE ARP: in octaves
+                    static const char *const kOct[3] = {"OCTAVE ARP: 1", "OCTAVE ARP: 2", "OCTAVE ARP: 3"};
+                    show_text(kOct[Groove::arp_octaves(target_value(t)) - 1]);
+                }
+                return;
+            }
             groove_.set_sound(track_, t - 8, groove_.sound(track_, t - 8) + delta * accel(kSoundMax));
             show_value(sound_name(track_, t - 8), groove_.sound(track_, t - 8), false);
         } else if (t < 16) {
@@ -1014,20 +1031,26 @@ public:
     bool arp_track() const { return groove_.kind(track_) == kPad || groove_.kind(track_) == kPiano; }
     // ARPEGE's modes: short (6 letters, the knob view) and whole (turned).
     static const char *arp_short(int v) {
-        static const char *const k[Groove::kArpModes + 1] = {"NON", "HAUT", "BAS", "HT-BAS", "BAS-HT", "HASARD",
-                                                            "HAUT 2", "BAS 2", "HTBAS2", "HASRD2", "HAUT 3"};
+        static const char *const k[Groove::kArpModes + 1] = {"NON", "HAUT", "BAS", "HT-BAS", "BAS-HT", "HASARD"};
         return k[Groove::arp_mode(v)];
     }
     static const char *arp_long(int v) {
         static const char *const k[Groove::kArpModes + 1] = {"ARPEGE: NON", "ARPEGE: HAUT", "ARPEGE: BAS", "ARPEGE: HAUT-BAS",
-            "ARPEGE: BAS-HAUT", "ARPEGE: HASARD", "ARP: HAUT 2 OCT", "ARP: BAS 2 OCT", "ARP: HAUT-BAS 2OCT",
-            "ARP: HASARD 2 OCT", "ARP: HAUT 3 OCT"};
+            "ARPEGE: BAS-HAUT", "ARPEGE: HASARD"};
         return k[Groove::arp_mode(v)];
     }
     bool is_arp(int t) const { return song_owner() ? t == kMasterArp : t == 7 && arp_track(); }
     // What a setting shows: its value, or for the scale and the key their names.
     void target_text(char *out, int t) {
         const int v = target_value(t);
+        if (!song_owner() && t == 11 && arp_track()) {   // OCTAVE ARP: 1 to 3 octaves
+            const char *const kOct[3] = {"1 OCT", "2 OCT", "3 OCT"};
+            const char *n = kOct[Groove::arp_octaves(v) - 1];
+            int i = 0;
+            for (; n[i]; i++) out[i] = n[i];
+            out[i] = 0;
+            return;
+        }
         if (is_arp(t)) {
             const char *n = arp_short(v);
             int i = 0;
@@ -1052,8 +1075,7 @@ public:
         auto both = [&](int x, int y) { return (a == x && b == y) || (a == y && b == x); };
         if (song_owner()) return both(kMasterDub, kSongEcho) || both(kMasterVerbSize, kMasterVerbTone);
         if (track_ == kDrums && both(8, 9)) return true;   // the drums' reverb: TAILLE and TON
-        if (arp_track() && both(7, kStripT + Groove::kArpSpeed)) return true;   // ARPEGE and its VIT ARP
-        if (arp_track() && (a == 7 || b == 7)) return false;   // (no longer with SENS: MODE has the ways)
+        if (arp_track() && both(11, kStripT + Groove::kArpSpeed)) return false;   // (OCTAVE ARP framed with ARPEGE)
         auto pair = [&](int fx, int son) {
             return fx >= 6 && fx < 8 && son >= 8 && son < 12 && kSoundNeeds[groove_.kind(track_)][son - 8] == fx - 5;
         };

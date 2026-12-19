@@ -166,6 +166,7 @@ void copy_bytes(void *to, const void *from, uint32_t bytes) {
     }
 }
 constexpr const char *kSongFile = "MUSIQUE.BIN";
+constexpr const char *kChansonFile = "CHANSON.TXT";   // the LOOPER pad 8: which recording (LIVE folder) is its song
 constexpr const char *kStripFile = "STRIP.BIN";    // PISTE of TRK 2-4: ECHO MIDI, COUPE BAS, LARGEUR, LOFI
 constexpr const char *kSynthFile = "DRUMSYN.BIN";   // each drum's own TIMBRE BRUIT VARIATION DISTO
 constexpr const char *kDrumFile = "DRUMX.BIN";     // the drums' pages past 16 steps of each bar
@@ -423,6 +424,10 @@ public:
         if (load_bytes(kDrumFile, groove_.ext_memory(), groove_.ext_file_bytes())) groove_.ext_adopt();
         ext_serial_ = groove_.ext_serial();
         block_view_ = groove_.block();
+        for (char &c : chanson_) c = 0;                // the LOOPER's pad 8: its song, if it has one
+        if (!load_bytes(kChansonFile, chanson_, sizeof chanson_)) chanson_[0] = 0;
+        chanson_[sizeof chanson_ - 1] = 0;
+        open_chanson();
         blocks_serial_ = groove_.blocks_serial();
         tempo_ = tempo_ < kTempoMin ? kTempoMin : tempo_ > kTempoMax ? kTempoMax : tempo_;
         for (int t = 0; t < kTrackCount; t++)
@@ -1881,6 +1886,7 @@ public:
         if (i <= 3 + kRows) return kLoopFile[i - 4];
         if (i == kCopyFiles - 1) return kSynthFile;
         if (i == kCopyFiles - 4) return kStripFile;
+        if (i == kCopyFiles - 5) return kChansonFile;
         if (i == kCopyFiles - 2) return kDrumFile;
         if (i == kCopyFiles - 3) return kBlocksFile;
         return sound_file_name(i - 4 - kRows);
@@ -1938,6 +1944,12 @@ public:
         export_done_until_ = now_ + 8000;
         export_ok_ = ok;
         if (live_export_) scan_lives();                  // a new recording for F4's list
+        if (chanson_rec_) {                               // the LOOPER's song: this recording
+            chanson_rec_ = false;
+            int cut = 0;
+            for (int i = 0; export_name_[i]; i++) if (export_name_[i] == '/') cut = i + 1;
+            if (ok) { set_chanson(export_name_ + cut); show_text("CHANSON GARDEE"); }
+        }
     }
     void draw_export(enaga::Canvas &canvas) {
         if (live_armed_ && export_state_ == 0) {          // REC armed (FUNC + REC): PLAY records what comes out
@@ -1985,6 +1997,54 @@ public:
         if (export_state_ != 0) return;
         live_armed_ = !live_armed_;
         show_text(live_armed_ ? "PLAY: ENREGISTRE" : "ENREGISTREMENT NON");
+    }
+    // ---- The LOOPER's pad 8: CHANSON, a whole song (up to 3 min) recorded from the microphone onto the card (a
+    // recording of the LIVE list, as F4 shows them) and played from there, start to end, when its step comes.
+    static constexpr int kChansonRow = 7;
+    void begin_chanson() {
+        if (export_state_ != 0) { show_text("DEJA EN COURS"); return; }
+        if (!export_ring_) export_ring_ = new uint8_t[kExportRing];
+        char path[ENAGA_FILE_PATH_MAX + 1];
+        if (!export_ring_ || !live_new(path, sizeof path, export_name_, sizeof export_name_)) { show_text("PAS DE PLACE"); return; }
+        if (export_.create(path, 44, export_ring_, kExportRing) < 0) { show_text("PAS DE CARTE"); return; }
+        open_mic();
+        stop_preview();
+        export_bytes_ = 0;
+        export_dropped_ = 0;
+        export_max_ = kLiveMaxBytes;
+        live_export_ = true;
+        chanson_rec_ = true;
+        export_state_ = 1;
+        show_text("CHANSON: REC = FIN");
+    }
+    void set_chanson(const char *name) {
+        int i = 0;
+        for (; name[i] && i < int(sizeof chanson_) - 1; i++) chanson_[i] = name[i];
+        chanson_[i] = 0;
+        save_bytes(kChansonFile, chanson_, sizeof chanson_);
+        open_chanson();
+    }
+    void open_chanson() {
+        chanson_on_ = false;
+        chanson_player_.close();
+        chanson_ready_ = false;
+        if (!chanson_[0]) return;
+        if (!chanson_ring_) chanson_ring_ = new uint8_t[1u << 18];
+        if (!chanson_ring_) return;
+        char path[ENAGA_FILE_PATH_MAX + 1];
+        live_file(chanson_, path, sizeof path);
+        chanson_ready_ = chanson_player_.open(path, chanson_ring_, 1u << 18) >= 0;
+        chanson_fired_ = groove_.fired(kVoice3, kChansonRow);
+    }
+    void watch_chanson() {                           // (main context) ended or stopped: back to its start, ready
+        if (!chanson_ready_) return;
+        const int32_t st = chanson_player_.state();
+        if (st < 0) { chanson_ready_ = false; chanson_on_ = false; return; }
+        if ((chanson_on_ && st == enaga::wav::StreamPlayer::ended) || chanson_rewind_) {
+            chanson_on_ = false;
+            chanson_rewind_ = false;
+            chanson_player_.seek(0);
+        }
     }
     void begin_live() {
         live_armed_ = false;
@@ -2072,11 +2132,17 @@ public:
     void live_load(int track, int row) {
         live_pick_ = false;
         if (live_busy_ || live_count_ == 0) return;
-        if (!live_buf_) live_buf_ = new uint8_t[kLiveWindow * 4];
+        if (track == kVoice3 && row == kChansonRow) {     // pad 8: the whole recording, as the LOOPER's song
+            set_chanson(lives_[live_cursor_].name);
+            show_text(chanson_ready_ ? "CHANSON: TRK7 PAD 8" : "PAS DE CARTE");
+            return;
+        }
+        if (!live_buf_) live_buf_ = new uint8_t[kLoopMaxFrames * 4];   // (the LOOPER's pads take up to 16 s)
         if (!live_buf_) { show_text("PAS DE PLACE"); return; }
         const uint32_t total = live_frames(), at = uint32_t(live_start_) * 48000u;
         if (at >= total) { show_text("PAS DE SON LA"); return; }
-        const uint32_t want = (total - at < kLiveWindow ? total - at : kLiveWindow) * 4;
+        const uint32_t window = track == kVoice3 ? kLoopMaxFrames : kLiveWindow;
+        const uint32_t want = (total - at < window ? total - at : window) * 4;
         char path[ENAGA_FILE_PATH_MAX + 1];
         live_file(lives_[live_cursor_].name, path, sizeof path);
         if (live_file_.open(path, ENAGA_FILE_READ) < 0 || live_file_.seek(44 + at * 4) < 0 ||
@@ -2132,8 +2198,8 @@ public:
     void delete_slot(int which) {
         static const char *const kFiles[] = {kSongFile, kVoiceFile[0], kVoiceFile[1], kVoiceFile[2], kLoopFile[0],
                                              kLoopFile[1], kLoopFile[2], kLoopFile[3], kLoopFile[4], kLoopFile[5],
-                                             kLoopFile[6], kLoopFile[7], kBlocksFile, kDrumFile, kSynthFile, kStripFile};
-        forget_slot(which, kFiles, 8 + kRows);
+                                             kLoopFile[6], kLoopFile[7], kBlocksFile, kDrumFile, kSynthFile, kStripFile, kChansonFile};
+        forget_slot(which, kFiles, 9 + kRows);
         has_song_[which] = false;
         if (which == slot()) {                // the one here: it starts again, empty
             enaga::clock::stop();
@@ -2379,6 +2445,7 @@ public:
             key_held_[key] = down;
             if (down) { key_since_[key] = now_; key_long_[key] = false; }
         }
+        if (key == ENAGA_KEY_F2 && down && chanson_rec_ && export_state_ == 1) { key_long_[key] = true; stop_export(); return; }   // the song's end
         if (key == ENAGA_KEY_F2 && down && !func_ && is_voice(track_) && pad_held_row() >= 0 &&
             (mode_ == kPlaying || mode_ == kTrack)) {   // a voice: a pad held + REC records (again; LOOPER: its loop)
             key_long_[key] = true;                 // (not REC held as well)
@@ -2621,7 +2688,10 @@ public:
     }
 
     void on_transport(int what, uint32_t) override {
-        if (what == ENAGA_TRANSPORT_STOP) groove_.reset_playhead();
+        if (what == ENAGA_TRANSPORT_STOP) {
+            groove_.reset_playhead();
+            if (chanson_on_) { chanson_on_ = false; chanson_rewind_ = true; }   // the song stops too, back to its start
+        }
     }
 
     void update(uint32_t ms) override {
@@ -2675,6 +2745,7 @@ public:
         long_presses();
         watch_export();
         live_update();
+        watch_chanson();
         check_history();
         lights();
     }
@@ -2864,6 +2935,12 @@ public:
             loop_rec_taken_ = true;
         }
         groove_.render(ticks, n, left, right, frames);
+        const uint32_t fired = groove_.fired(kVoice3, kChansonRow);   // the LOOPER's pad 8 played (step or pad): its song
+        if (fired != chanson_fired_) {
+            chanson_fired_ = fired;
+            if (chanson_ready_ && chanson_player_.ready() && !chanson_rec_) chanson_on_ = true;
+        }
+        if (chanson_on_) chanson_player_.render_add(left, right, int(frames), chanson_player_.rate_for(0.0f), 0.8f, 0.8f);
         if (preview_on_) preview_player_.render_add(left, right, int(frames), preview_player_.rate_for(0.0f), 0.7f, 0.7f);   // F4: a recording heard
         for (uint32_t i = 0; i < frames; i++) {
             out[2 * i] = enaga::dsp::soft_clip(left[i]);
@@ -2872,8 +2949,9 @@ public:
         if (export_state_ == 1) {                    // the WAV export: what comes out, as 16-bit
             int16_t pcm[2 * ENAGA_BLOCK_FRAMES];
             const uint32_t n = frames < ENAGA_BLOCK_FRAMES ? frames : ENAGA_BLOCK_FRAMES;
+            const float *src = chanson_rec_ ? in : out;   // the LOOPER's song: the microphone; else what comes out
             for (uint32_t i = 0; i < 2 * n; i++) {
-                const float x = out[i] * 32767.0f;
+                const float x = src[i] * 32767.0f;
                 pcm[i] = int16_t(x > 32767.0f ? 32767.0f : x < -32768.0f ? -32768.0f : x);
             }
             const uint32_t taken = export_.write(pcm, n * 4);
@@ -3020,6 +3098,7 @@ private:
     // The chosen voice track's own sound, recorded at once (each voice has its own; the others stay as they are).
     void record_voice() {
         if (!is_voice(track_)) { show_text("VOIX: TRK 5 6 7"); return; }
+        if (track_ == kVoice3 && selected_[kVoice3] == kChansonRow) { begin_chanson(); return; }
         if (track_ == kVoice3) note_loop_start();
         enter_sampling();
         sample_pad(-1);
@@ -4368,7 +4447,7 @@ private:
     uint32_t kept_at_ = 0;
     Recorder recorder_;
     uint8_t *file_ = nullptr;                  // room for a sound's file, to save and load
-    static constexpr int kCopyFiles = 1 + 3 + kRows + kRows + 4;   // the music, the voices, the loops, the drums' sounds, the blocks, the drums' pages
+    static constexpr int kCopyFiles = 1 + 3 + kRows + kRows + 5;   // the music, the voices, the loops, the drums' sounds, the blocks, the drums' pages
     int copy_to_ = 0, copy_left_ = 0, copy_asked_ = 0;
     uint32_t copy_asked_at_ = 0;
     Mode mode_ = kPlaying;
@@ -4411,6 +4490,11 @@ private:
     uint32_t now_ = 0;
     int spin_[5] = {}, spun_way_[5] = {}, spun_back_[5] = {}, fast_ = 1, tempo_fast_ = 1;            // the knobs: how fast they turn just now
     uint32_t spun_at_[5] = {};
+    char chanson_[12] = {};                     // the LOOPER's pad 8: its recording's name (R001.WAV), none: empty
+    enaga::wav::StreamPlayer chanson_player_;
+    uint8_t *chanson_ring_ = nullptr;
+    volatile bool chanson_on_ = false, chanson_ready_ = false, chanson_rewind_ = false, chanson_rec_ = false;
+    uint32_t chanson_fired_ = 0;
     int asking_ = 0;                            // a question on screen (Ask), 0: none
     uint32_t list_clr_at_ = 0;                  // in a list, CLR held since (0: not)
     uint32_t seen_fired_[kTrackCount][kRows] = {};

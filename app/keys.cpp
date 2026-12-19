@@ -19,7 +19,8 @@ float max_of(float a, float b) { return a > b ? a : b; }
 // ---- pad ----
 
 void PadVoice::start(float hz, float velocity, int32_t gate, float filter, float length, float attack,
-                     float release) {
+                     float release, bool chip) {
+    chip_ = chip;
     dt_ = hz / kRate;
     velocity_ = velocity;
     gate_ = gate;
@@ -61,6 +62,13 @@ void PadVoice::render_add(float *out, uint32_t frames) {
         float x[ENAGA_BLOCK_FRAMES] = {};
         const float pa = wrap(phase_a_ + float(done) * da), pb = wrap(phase_b_ + float(done) * db);
         enaga_oscillator o;
+        if (chip_) {                           // 8 BITS: a quarter pulse and an eighth one, a little apart, in 16 steps
+            enaga_oscillator_reset(&o, pa);
+            enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_PULSE, da, reciprocal(da > 1e-6f ? da : 1e-6f), 0.9f, 0.25f);
+            enaga_oscillator_reset(&o, pb);
+            enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_PULSE, db, reciprocal(db > 1e-6f ? db : 1e-6f), 0.6f, 0.125f);
+            for (uint32_t i = 0; i < n; i++) x[i] = float(int(x[i] * 8.0f)) * 0.125f;
+        } else {
         enaga_oscillator_reset(&o, pa);
         enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SINE, da, reciprocal(da > 1e-6f ? da : 1e-6f), 1.4f, 0.5f);
         enaga_oscillator_reset(&o, pb);
@@ -69,6 +77,7 @@ void PadVoice::render_add(float *out, uint32_t frames) {
         enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SINE, 2.0f * db, reciprocal(2.0f * db > 1e-6f ? 2.0f * db : 1e-6f), 0.84f, 0.5f);
         enaga_oscillator_reset(&o, wrap(3.0f * pa));
         enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SINE, 3.0f * da, reciprocal(3.0f * da > 1e-6f ? 3.0f * da : 1e-6f), 0.35f, 0.5f);
+        }
         enaga_svf_process(&filter, &coef, ENAGA_SVF_LOW, x, x, int(n));
         // The envelope, the same all through this part: rising (to 1), held, or falling.
         const float mul = stage_ == kRelease ? release_keep_ : 1.0f, add = stage_ == kAttack ? attack_step_ : 0.0f;
@@ -94,15 +103,17 @@ void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, flo
     // Each: the modulator's ratio, the tine's, how long it rings (times), the bark (times), how fast they fade.
     // kind 1: an acoustic piano (partials, two strings, the hammer); 2: a clavinet (FM, hard, driven).
     struct Model { float ratio, tine_ratio, length, bark, index_s, floor, tine, tine_s; int kind; };
-    static constexpr Model kModels[6] = {
+    static constexpr Model kModels[8] = {
         {1.0f, 14.0f, 1.0f, 1.0f, 0.35f, 0.25f, 0.0f, 0.025f, 1},     // an acoustic piano
         {1.0f, 14.0f, 1.0f, 1.0f, 0.35f, 0.25f, 0.35f, 0.025f, 0},    // the Rhodes
         {1.0f, 3.0f, 0.55f, 3.2f, 0.18f, 0.9f, 0.25f, 0.01f, 2},      // a clavinet: biting, nasal, driven
         {3.5f, 7.1f, 1.8f, 1.0f, 0.35f, 0.25f, 0.35f, 0.025f, 0},     // a music box: inharmonic, bell-like, longer
         {4.0f, 3.93f, 0.28f, 0.5f, 0.05f, 0.0f, 0.6f, 0.05f, 0},      // a marimba: a woody knock, the 4th partial, short
         {1.0f, 5.4f, 0.8f, 0.15f, 0.2f, 0.0f, 0.5f, 0.12f, 0},        // a kalimba: nearly a sine, a buzzing tine on top
+        {1.0f, 1.0f, 0.45f, 1.0f, 0.1f, 0.0f, 0.0f, 0.01f, 3},        // 8B PIANO: a quarter pulse, short
+        {1.0f, 1.0f, 0.9f, 1.0f, 0.1f, 0.0f, 0.0f, 0.01f, 4},         // 8B CLOCHE: a stepped triangle, an octave up first
     };
-    const Model &m = kModels[model >= 0 && model < 6 ? model : 0];
+    const Model &m = kModels[model >= 0 && model < 8 ? model : 0];
     kind_ = m.kind;
     ratio_ = m.ratio * (1.0f + 0.35f * inharmonic_);
     attack_step_ = 1.0f / ((0.002f + 0.2f * onset_ * onset_) * kRate);
@@ -128,6 +139,7 @@ void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, flo
     tine_ = m.tine * velocity;
     lp_coef_ = 1.0f - exp(-6.2831853f * 300.0f * exp2(6.0f * clamp(filter, 0.0f, 1.0f)) / kRate);
     phase_ = mod_phase_ = tine_phase_ = 0.0f;
+    blip_ = kind_ == 4 ? uint32_t(0.035f * kRate) : 0;
     if (kind_ == 1) {                                  // the partials: higher ones softer, brighter hit harder, shorter
         const float ring = clamp(length, 0.2f, 2.0f) * 7.0f * clamp(220.0f / hz, 0.5f, 2.5f);
         decay_keep_ = keep(30.0f);                     // the partials fade on their own
@@ -228,6 +240,16 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
             seed_ = seed, hammer_lp_ = hl, hammer_ = h;
         }
         for (uint32_t i = 0; i < frames; i++) x[i] *= 1.1f;
+    } else if (kind_ >= 3) {                           // 8 BITS: Enaga's oscillator, then 16 steps (as the old consoles)
+        for (uint32_t i = 0; i < frames; i++) x[i] = 0.0f;
+        const float dt = blip_ > 0 ? 2.0f * dt_ : dt_;
+        blip_ = blip_ > frames ? blip_ - frames : 0;
+        enaga_oscillator o;
+        enaga_oscillator_reset(&o, phase_);
+        enaga_oscillator_add(&o, x, int(frames), kind_ == 3 ? ENAGA_WAVE_PULSE : ENAGA_WAVE_TRIANGLE, dt,
+                             reciprocal(dt > 1e-6f ? dt : 1e-6f), 0.9f, 0.25f);
+        phase_ = wrap(phase_ + float(frames) * dt);
+        for (uint32_t i = 0; i < frames; i++) x[i] = float(int(x[i] * 8.0f)) * 0.125f;
     } else {
         const float dt = dt_, md = ratio_ * dt, td = tine_ratio_ * dt;
         const float mr = cos_turns(md), mq = sin_turns(md), tr = cos_turns(td), tq = sin_turns(td);

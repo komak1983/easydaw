@@ -9,6 +9,7 @@
 
 #include "../bass.hpp"
 #include "../drums.hpp"
+#include "../keys.hpp"
 #include "../groove.hpp"
 
 using namespace enaga::testing;
@@ -105,6 +106,20 @@ int main() {
             t.above("a drum is heard", top, 0.05);
             t.below("a drum is never too loud", top, 2.0);
         }
+
+    // The 8 BITS piano, bell and pad: heard, in range.
+    for (int k = 0; k < 3; k++) {
+        static float buf[24000];
+        for (float &x : buf) x = 0.0f;
+        PianoVoice p;
+        PadVoice q;
+        if (k < 2) p.start(440.0f, 1.0f, 12000, 1.0f, 1.0f, 1.0f, kPianoChip + k), p.render_add(buf, 24000);
+        else q.start(440.0f, 1.0f, 12000, 1.0f, 1.0f, 1.0f, 1.0f, true), q.render_add(buf, 24000);
+        float top = 0.0f;
+        for (float x : buf) top = std::fabs(x) > top ? std::fabs(x) : top;
+        t.above("an 8 BITS sound is heard", top, 0.05);
+        t.below("an 8 BITS sound stays in range", top, 1.0);
+    }
 
     // A drum hit again while it rings (or cut by a choke) never jumps: the wave carries on from where it was.
     for (int again : {0, 1}) {

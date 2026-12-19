@@ -70,8 +70,8 @@ const char *const kTrackNames[kTrackCount] = {"BATTERIE", "BASSE", "SPLIT", "NAP
 const char *const kKitNames[kKitCount] = {"BATTERIE", "TECHNO", "BIP", "ANALOG", "PERCUS", "NATURE"};
 static_assert(kKitCount == kDrumKits, "a recipe per kit");
 const char *const kBassNames[kBassModelCount] = {"BASSE", "ACIDE", "DOUCE", "PINCEE", "CONTREBAS", "TUBA", "8B CARRE", "8B ONDE", "8B ESCALIER"};
-const char *const kPadNames[kPadModelCount] = {"NAPPE", "CORDES", "ORGUE", "CHOEUR", "FLUTE", "CLARINET", "HAUTBOIS", "SAXO"};
-const char *const kPianoNames[kPianoModelCount] = {"PIANO", "RHODES", "CLAVINET", "CLOCHES", "MARIMBA", "KALIMBA"};
+const char *const kPadNames[kPadModelCount] = {"NAPPE", "CORDES", "ORGUE", "CHOEUR", "FLUTE", "CLARINET", "HAUTBOIS", "SAXO", "8B NAPPE"};
+const char *const kPianoNames[kPianoModelCount] = {"PIANO", "RHODES", "CLAVINET", "CLOCHES", "MARIMBA", "KALIMBA", "8B PIANO", "8B CLOCHE"};
 // Each track's own effects (FUNC + C / D: kFx1, kFx2).
 const char *const kFxNames[kTrackCount][2] = {
     {"CRUNCH", "ENVELOPPE"}, {"GRAS", "WAH"}, {"BEGAIE", "ROBOT"}, {"VAGUE", "ARPEGE"}, {"TREMOLO", "ARPEGE"},
@@ -1290,21 +1290,27 @@ public:
     // TRK 2-4: one list of every instrument of the three engines, basses first, then pianos, then pads.
     static constexpr int kEngines[3] = {kBass, kPiano, kPad};
     static constexpr int kAllInstruments = int(kBassModelCount) + int(kPianoModelCount) + int(kPadModelCount);
-    static constexpr int kChips = 3, kBassMain = int(kBassModelCount) - kChips;   // the 8 BITS basses come last
+    // The 8 BITS of each engine come last, together, after all the others.
+    static constexpr int chips_of(int kind) { return kind == kBass ? 3 : kind == kPiano ? 2 : 1; }
+    static constexpr int kChipsAll = 3 + 2 + 1;
     static void instru_entry(int i, int *kind, int *instrument) {
-        if (i >= kAllInstruments - kChips) { *kind = kBass, *instrument = kBassMain + i - (kAllInstruments - kChips); return; }
+        const bool chip = i >= kAllInstruments - kChipsAll;
+        if (chip) i -= kAllInstruments - kChipsAll;
         for (int e = 0; e < 3; e++) {
-            const int n = kInstrumentCount[kEngines[e]] - (kEngines[e] == kBass ? kChips : 0);
-            if (i < n) { *kind = kEngines[e]; *instrument = i; return; }
+            const int all = kInstrumentCount[kEngines[e]], n = chip ? chips_of(kEngines[e]) : all - chips_of(kEngines[e]);
+            if (i < n) { *kind = kEngines[e]; *instrument = chip ? all - n + i : i; return; }
             i -= n;
         }
         *kind = kBass, *instrument = 0;
     }
     static int instru_of(int kind, int instrument) {
-        if (kind == kBass && instrument >= kBassMain) return kAllInstruments - kChips + instrument - kBassMain;
-        int i = 0;
-        for (int e = 0; e < 3 && kEngines[e] != kind; e++) i += kInstrumentCount[kEngines[e]] - (kEngines[e] == kBass ? kChips : 0);
-        return i + instrument;
+        int e = 0;
+        while (e < 3 && kEngines[e] != kind) e++;
+        if (e == 3) return 0;
+        const int main = kInstrumentCount[kind] - chips_of(kind);
+        int i = instrument >= main ? kAllInstruments - kChipsAll : 0;
+        for (int k = 0; k < e; k++) i += instrument >= main ? chips_of(kEngines[k]) : kInstrumentCount[kEngines[k]] - chips_of(kEngines[k]);
+        return i + (instrument >= main ? instrument - main : instrument);
     }
     static const char *instru_name(int i) {
         int k, n;

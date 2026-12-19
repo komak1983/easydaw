@@ -913,7 +913,7 @@ bool Groove::load_from(Song &song, int *tempo) {
             master_movement_[p][st] = m == kNoMovement ? int8_t(kNoMovement) : clamp_master(p, m);
         }
     }
-    set_volume(song.volume);
+    set_volume(kVolumeStart);                        // the unit's VOLUME knob is the global volume
     set_echo_time(song.echo_time ? song.echo_time : kEchoTimeStart);
     for (int t = 0; t < kTrackCount; t++) {           // each free track's engine first (its own if not said)
         const int k = song.kinds[t] ? int(song.kinds[t]) - 1 : t;

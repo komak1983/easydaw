@@ -1252,8 +1252,8 @@ int main() {
         k.set_volume(4);
         k.save_to(song, 100);
         Groove back;
-        t.check("SON, effects' movements and volume kept", back.load_from(song, nullptr) && back.sound(kBass, 1) == 9 &&
-                                                          back.master_movement(kMasterStutter, 3) == 7 && back.volume() == 4);
+        t.check("SON, effects' movements kept, volume back to its start (the unit's knob)", back.load_from(song, nullptr) && back.sound(kBass, 1) == 9 &&
+                                                          back.master_movement(kMasterStutter, 3) == 7 && back.volume() == kVolumeStart);
     }
 
     // GAMME and NOTE: the rows follow the scale and key; a step's movement changes them (a chord change).
@@ -1336,7 +1336,7 @@ int main() {
         Groove h;
         int tempo = 0;
         t.check("a version 11 song is read", upgrade(v11, song) && h.load_from(song, &tempo) && tempo == 101);
-        t.check("its effects kept, in PENTA MINEUR, DO", h.master(kMasterDub) == scale26(10) && h.volume() == scale26(19) &&
+        t.check("its effects kept, in PENTA MINEUR, DO", h.master(kMasterDub) == scale26(10) && h.volume() == kVolumeStart &&
                                                         h.echo_time() == 4 && h.master(kMasterScale) == 0 &&
                                                         h.master(kMasterKey) == 0);
     }

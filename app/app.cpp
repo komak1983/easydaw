@@ -3170,12 +3170,14 @@ private:
             groove_.set_solo(-1);
             const int step = groove_.master_playhead();
             const bool rec = recording_ && enaga::clock::running() && step >= 0;
+            bool alone = !groove_.muted_now(t);        // held again on the one heard alone: everybody back
+            for (int o = 0; o < kTrackCount && alone; o++) if (o != t && !groove_.muted_now(o)) alone = false;
             for (int o = 0; o < kTrackCount; o++) {
-                const bool off = o != t;
+                const bool off = !alone && o != t;
                 if (rec) groove_.record_mute(o, step, off);
                 else { groove_.set_muted(o, off); groove_.clear_mute_movements(o); }
             }
-            show_text("LES AUTRES MUETS");
+            show_text(alone ? "TOUT LE MONDE" : "LES AUTRES MUETS");
             return;
         }
         // ON / OFF: recorded on the song's steps while REC plays (from this step on, until the next time or the

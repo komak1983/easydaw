@@ -1090,7 +1090,6 @@ float Groove::step_roll_steps(int track, int row, int step) const {
 void Groove::start_roll(int track, int row, int step, float *velocity) {
     Later &l = rolls_[track * kRows + row];
     l.frames = -1;
-    if (track == kDrums) roll_pitch_[row] = 0.0f;      // (a new hit: from the drum's own pitch)
     const int roll = value(track, row, kRoll, step);   // ROULE: 1 (none) to 8 hits
     if (roll <= 0 || is_voice(track)) return;
     const int hits = 1 + roll * 8 / (kFineMax + 1);
@@ -1113,8 +1112,6 @@ void Groove::start_roll(int track, int row, int step, float *velocity) {
     l.step = step;
     l.factor = factor;
     l.velocity = first * factor;
-    // PENTE also climbs (up) or falls (down): each hit up to a semitone from the one before.
-    l.climb = track == kDrums ? float(value(track, row, kReverse, step)) * (1.0f / float(kSlopeMax)) : 0.0f;
 }
 
 // ARPEGE (MODE) and VIT ARP: the notes held together (a step's chord, the pads held) played one after the other,
@@ -1247,13 +1244,11 @@ void Groove::run_later(uint32_t frames) {
         if (l.frames < 0) continue;
         l.frames -= int32_t(frames);
         if (l.frames > 0) continue;
-        if (l.track == kDrums) roll_pitch_[i % kRows] += l.climb;
         start(l.track, i % kRows, l.velocity, l.step);
-        // PENTE: each hit of the roll softer, the same, or louder (and lower, or higher).
+        // FORME: each hit of the roll softer, the same, or louder.
         l.velocity *= l.factor;
         if (l.velocity > 1.3f) l.velocity = 1.3f;
         l.frames = --l.left > 0 ? l.frames + l.every : -1;
-        if (l.frames < 0 && l.track == kDrums) roll_pitch_[i % kRows] = 0.0f;
     }
     for (int k = 0; k < kMelodicCount; k++) {
         Arp &a = arp_seq_[k];
@@ -1397,7 +1392,7 @@ void Groove::start(int track, int row, float velocity, int step) {
         if (drum_sound_[row] == kHatClosed && (kit == kKitElectro || kit == kKitTechno || kit == kKitBip || kit == kKitAnalog))
             for (int r = 0; r < kRows; r++)
                 if (drum_sound_[r] == kHatOpen) drums_[r].choke();
-        drums_[row].trigger(velocity, enaga::dsp::semitones(float(pitch(kDrums, row, step)) + roll_pitch_[row]),   // (a roll's climb)
+        drums_[row].trigger(velocity, enaga::dsp::semitones(float(pitch(kDrums, row, step))),
                             float(value(kDrums, row, kLength, step)) * 0.0625f,
                             float(value(kDrums, row, kFilter, step)) * 0.01f, amount(kDrums, row, kFx2, step),   // ENVELOPPE
                             float(synth_at(kDrums, row, 0, step)) * (1.0f / 127.0f), float(synth_at(kDrums, row, 1, step)) * (1.0f / 64.0f),

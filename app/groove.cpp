@@ -1931,6 +1931,7 @@ ToneMix Groove::mod_mix(int track, int step) const {
         x.octave = float(strip_at(track, kBassOctave, step)) * (1.0f / float(kSoundMax));
     } else if (k == kPiano) {
         x.tilt = -mod_of(track, 2, step), x.chorus = mod_of(track, 1, step), x.noise = mod_of(track, 6, step), x.octave = mod_of(track, 7, step);
+        x.vibrato = float(strip_at(track, kBassVibrato, step)) * (1.0f / float(kSoundMax));   // (the bass's lane: the piano has its own)
     } else {
         const float bright = mod_of(track, 0, step) + 0.5f * mod_of(track, 6, step);
         x.tilt = bright > 1.0f ? 1.0f : bright, x.chorus = mod_of(track, 1, step), x.noise = mod_of(track, 2, step);

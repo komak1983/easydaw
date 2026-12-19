@@ -921,7 +921,7 @@ public:
         if (pencil_synth() || menu_synth()) {
             static const int8_t kSynth[3][4][4] = {
                 {{34, 36, 35, 8}, {50, 51, 10, 9}, {0, 2, 37, 38}, {39, 40, 41, -1}},   // bass: BRILLANT DETUNE SUB TON / VIBRATO OCTAVE CLAQUE GLISSE / HAUTEUR DUREE ATTAQUE RELACHE / FORME DISTO OSC RESONANCE
-                {{8, 35, 34, 36}, {-1, 41, 38, 39}, {0, 2, 37, 9}, {7, 11, 49, 40}},    // piano: BRILLANT DETUNE DURETE TON / - OCTAVE DECLIN INHARMONIE / HAUTEUR DUREE ATTAQUE RELACHE / ARPEGE SENS ARP VIT ARP BRUIT
+                {{8, 35, 34, 36}, {50, 41, 38, 39}, {0, 2, 37, 9}, {7, 11, 49, 40}},    // piano: BRILLANT DETUNE DURETE TON / VIBRATO OCTAVE DECLIN INHARMONIE / HAUTEUR DUREE ATTAQUE RELACHE / ARPEGE SENS ARP VIT ARP BRUIT
                 {{34, 35, 39, 40}, {38, 41, 36, 37}, {0, 2, 8, 9}, {7, 11, 49, -1}}};    // pad: BRILLANT DETUNE HARMONIQUES PARTIELS / VIBRATO OCTAVE SOUFFLE RESONANCE / HAUTEUR DUREE ATTAQUE RELACHE / ARPEGE SENS ARP VIT ARP
             const int e = groove_.kind(track_) == kBass ? 0 : groove_.kind(track_) == kPiano ? 1 : 2;
             return kSynth[e][bank][k];

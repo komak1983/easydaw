@@ -9,6 +9,7 @@ tests on the device; replies to them are short and in simple French.
 - `app/groove.hpp/.cpp`: the engine (sequencer, params, movements, mix, render) and the `Song` file format with its
   upgrades (`SongVxx`, `upgrade()`, `to_v19()`). Audio context except setters. Bump `kSongVersion` on any layout or
   range change and add an upgrade path.
+- `app/mods.*`: the colour stage of TRK 2-4 (tilt, chorus, vibrato, noise, peak, hard wave, octave); the synthesis lanes (`synth_*`) live in `groove.hpp`, kept in `SYNTH.BIN`.
 - `app/master.*`: global effects (`MasterFx`), `Mastering`, `Limiter`, `Blur`. `drums/bass/keys/voice.*`: instruments.
   `recorder.*`: mic recording, slicing, loop fitting. `storage.*`: SD files.
 - `app/tests/groove.cpp`, `app/tests/recorder.cpp`: host tests (engine only; app.cpp is checked by the device build).

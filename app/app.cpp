@@ -1031,11 +1031,11 @@ public:
     bool arp_track() const { return groove_.kind(track_) == kPad || groove_.kind(track_) == kPiano; }
     // ARPEGE's modes: short (6 letters, the knob view) and whole (turned).
     static const char *arp_short(int v) {
-        static const char *const k[Groove::kArpModes + 1] = {"NON", "HAUT", "BAS", "HT-BAS", "BAS-HT", "HASARD"};
+        static const char *const k[Groove::kArpModes + 1] = {"OFF", "HAUT", "BAS", "HT-BAS", "BAS-HT", "HASARD"};
         return k[Groove::arp_mode(v)];
     }
     static const char *arp_long(int v) {
-        static const char *const k[Groove::kArpModes + 1] = {"ARPEGE: NON", "ARPEGE: HAUT", "ARPEGE: BAS", "ARPEGE: HAUT-BAS",
+        static const char *const k[Groove::kArpModes + 1] = {"ARPEGE: OFF", "ARPEGE: HAUT", "ARPEGE: BAS", "ARPEGE: HAUT-BAS",
             "ARPEGE: BAS-HAUT", "ARPEGE: HASARD"};
         return k[Groove::arp_mode(v)];
     }

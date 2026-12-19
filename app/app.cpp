@@ -123,6 +123,7 @@ constexpr int8_t kDrumFamily[kKitCount][kRows] = {
     {0, 1, 2, 3, 4, 5, 6, 6}, {0, 1, 3, 6, 3, 5, 5, 6}, {7, 7, 7, 7, 7, 7, 7, 7}};
 // Notes' names, a semitone each from DO; the scales' and keys' names (F7, GAMME).
 const char *const kPitchNames[12] = {"DO", "DO#", "RE", "MIB", "MI", "FA", "FA#", "SOL", "SOL#", "LA", "SIB", "SI"};
+const char *const kPumpNames[4] = {"VIT POMPE: BLANCHE", "VIT POMPE: NOIRE", "VIT POMPE: CROCHE", "VIT POMPE: DOUBLE"};   // (+11: the note alone)
 const char *const kScaleNames[kScaleCount] = {"PENTA-", "PENTA+", "MAJEUR", "MINEUR", "BLUES", "DORIEN", "JAPON"};
 // "SOL 2": a MIDI note's name and octave (C2, MIDI 36, is DO 1, as the bass's lowest).
 void note_name(int midi, char *out) {
@@ -653,13 +654,13 @@ public:
     // groups by theme too.
     static constexpr int kSongTempo = kMasterAll, kSongSwing = kMasterAll + 1, kSongEcho = kMasterAll + 2;
     static constexpr int kSongDirect[4] = {kMasterComp, kMasterLimit, kMasterLow, kMasterHigh};
-    static constexpr int8_t kSongGroups[4][4] = {{kMasterFilter, kMasterScale, kMasterKey, kMasterStutter},     // COULEUR (the song's notes), BEGAIE
+    static constexpr int8_t kSongGroups[4][4] = {{kMasterFilter, kMasterScale, kMasterKey, kMasterStutter},     // COULEUR (the song's notes), PEIGNE (tuned to NOTE, beside it)
                                                  {kMasterDub, kSongEcho, kMasterVerbSize, kMasterVerbTone},    // ESPACE: DUB, its time; the reverb
                                                  {kMasterTranspose, kMasterLength, kSongTempo, kSongSwing},    // NOTE: HAUTEUR DUREE as everywhere, the time
-                                                 {kMasterArp, kMasterCrush, kMasterRing, kMasterRingTone}};      // ARPEGE D1 as on TRK 2-4, TRITURE where ECRASE is
+                                                 {kMasterArp, kMasterCrush, kMasterRing, kMasterRingTone}};      // ARPEGE D1 as on TRK 2-4, TRITURE where ECRASE is, POMPE where COMPRESSE is, VIT POMPE
     static constexpr const char *kSongNames[kMasterAll + 3] = {
-        "FILTRE", "TRITURE", "BEGAIE", "DUB", "GAMME", "NOTE", "COMPRESS", "SATURATION", "GRAVE", "AIGU", "ARPEGE",
-        "DUREE", "VOYELLE", "HAUTEUR", "RADIO", "VINYLE", "ROBOT", "REV TAILLE", "REV TON", "TON ROBOT", "TEMPO", "SWING", "TPS ECHO"};
+        "FILTRE", "TRITURE", "PEIGNE", "DUB", "GAMME", "NOTE", "COMPRESS", "SATURATION", "GRAVE", "AIGU", "ARPEGE",
+        "DUREE", "VOYELLE", "HAUTEUR", "RADIO", "VINYLE", "POMPE", "REV TAILLE", "REV TON", "VIT POMPE", "TEMPO", "SWING", "TPS ECHO"};
     static bool song_signed(int t) { return t == kMasterFilter || t == kMasterLow || t == kMasterHigh || t == kMasterTranspose || t == kMasterRingTone; }
     int song_value(int t) const {
         return t < kMasterAll ? master_now(t) : t == kSongTempo ? tempo_ : t == kSongSwing ? groove_.swing() : groove_.echo_time();
@@ -671,6 +672,7 @@ public:
         else groove_.set_echo_time(groove_.echo_time() + delta);
         if (t == kMasterScale || t == kMasterKey) { show_text(t == kMasterScale ? kScaleNames[song_value(t)] : kPitchNames[song_value(t)]); return; }
         if (t == kMasterArp) { show_text(arp_long(song_value(t))); return; }
+        if (t == kMasterRingTone) { show_text(kPumpNames[pump_division(song_value(t))]); return; }
         show_value(kSongNames[t], song_value(t), song_signed(t));
     }
     void song_clear(int t, bool reset) {
@@ -1060,8 +1062,8 @@ public:
             out[i] = 0;
             return;
         }
-        if (song_owner() && (t == kMasterScale || t == kMasterKey)) {
-            const char *n = t == kMasterScale ? kScaleNames[v] : kPitchNames[v];
+        if (song_owner() && (t == kMasterScale || t == kMasterKey || t == kMasterRingTone)) {
+            const char *n = t == kMasterScale ? kScaleNames[v] : t == kMasterKey ? kPitchNames[v] : kPumpNames[pump_division(v)] + 11;
             int i = 0;
             for (; n[i] && i < 15; i++) out[i] = n[i];
             out[i] = 0;

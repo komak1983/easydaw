@@ -102,7 +102,7 @@ En direct sur `GLOBAL` : `A` COMPRESS, `B` SATURATION, `C` GRAVE, `D` AIGU (coup
 
 | Groupe | Réglages |
 |---|---|
-| **A COULEUR** | FILTRE, GAMME, NOTE, BEGAIE |
+| **A COULEUR** | FILTRE, GAMME, NOTE, PEIGNE (filtre en peigne accordé sur NOTE) |
 | **B ESPACE** | DUB, TPS ECHO, REV TAILLE, REV TON |
 | **C NOTE** | HAUTEUR, DUREE, TEMPO, SWING |
-| **D SALE** | ARPEGE, TRITURE, ROBOT, TON ROBOT |
+| **D SALE** | ARPEGE, TRITURE, POMPE (tout baisse à chaque temps puis remonte), VIT POMPE (blanche, noire, croche, double) |

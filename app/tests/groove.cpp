@@ -2092,5 +2092,27 @@ int main() {
                                                 b.instrument(kDrums) == kKitBip && b.instrument(kVoice) == 0);
     }
 
+    // GLOBAL PEIGNE and POMPE (simon's new master effects): each changes the mix while the beat plays.
+    {
+        auto take = [](int which, int v) {
+            Groove g;
+            g.init();
+            g.load_default_beat();
+            if (which >= 0) g.set_master(which, v);
+            run_clock(120.0f, 0);
+            const Buffer out = channel(run(g, 2.0), 0);
+            enaga::clock::stop();
+            return out;
+        };
+        const Buffer plain = take(-1, 0);
+        for (int which : {int(kMasterStutter), int(kMasterRing)}) {
+            const Buffer fx = take(which, 110);
+            double diff = 0;
+            for (size_t i = 0; i < plain.size(); i++) diff += std::fabs(double(fx[i] - plain[i]));
+            t.above(which == kMasterRing ? "POMPE changes the mix" : "PEIGNE changes the mix", diff / double(plain.size()), 0.003);
+            t.below(which == kMasterRing ? "POMPE never clips" : "PEIGNE never clips", peak(fx), 1.0);
+        }
+    }
+
     return t.finish();
 }

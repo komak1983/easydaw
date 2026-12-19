@@ -31,6 +31,33 @@ private:
     int hold_count_ = 0;
 };
 
+// PEIGNE: a comb filter, the mix fed back through a delay as long as one wave of the song's NOTE (an octave
+// below middle C upwards): it rings in the song's key, metallic, like a tuned string over everything. amount 0 off to
+// 127 (more feedback, more of it). Audio context.
+class Comb {
+public:
+    void process(float *left, float *right, uint32_t frames, int amount, float hz);
+
+private:
+    static constexpr int kLine = 1024;                   // (2^n: wraps with a mask; 47 Hz at the longest)
+    float line_[2][kLine] = {};
+    int at_ = 0;
+    float wet_ = 0.0f;                                   // glides to the knob (no click)
+};
+
+// POMPE: the whole mix ducked on each beat and coming back (a sidechain's pumping, as on the dance floor).
+// hit(): a beat now (at that frame of the block). amount 0 off to 127 (down to silence at the beat); length:
+// the beat's length in frames (it comes back within it). Audio context.
+class Pump {
+public:
+    void hit(uint32_t frame) { hit_at_ = int32_t(frame); }
+    void process(float *left, float *right, uint32_t frames, int amount, float length);
+
+private:
+    int32_t hit_at_ = -1;
+    float age_ = 1e9f;                                   // frames since the last beat
+};
+
 // The mastering (F7, EFFETS, the 4 below): GRAVE and AIGU (shelves, -12 to 12 dB), COMPRESSEUR (0 off to 32: the
 // loud parts brought down to the soft ones, then all louder) and LIMITEUR (0 to 32: up to 12 dB pushed into the
 // limiter after, so louder still, never clipping). Audio context.

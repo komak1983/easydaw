@@ -195,10 +195,12 @@ enum Master : int { kMasterFilter, kMasterCrush, kMasterStutter, kMasterDub, kMa
                     kMasterArp = kMasterCount, kMasterLength,
                     // Version 24: VOYELLE (a talking filter, A E I O U), HAUTEUR (every note, -12 to 12 semitones),
                     // RADIO (the mix through a small speaker), VINYLE (crackles and hiss), ROBOT (a ring modulator).
-                    kMasterVowel, kMasterTranspose, kMasterRadio, kMasterVinyl, kMasterRing, kMasterVerbSize, kMasterVerbTone,
+                    kMasterVowel, kMasterTranspose, kMasterRadio, kMasterVinyl, kMasterRing, kMasterVerbSize, kMasterVerbTone,   // (kMasterStutter is PEIGNE now, kMasterRing POMPE, kMasterRingTone VIT POMPE)
                     // Version 26+: TON ROBOT, the ring modulator's pitch apart from its amount (-64 to 64 around 0: as it was).
                     kMasterRingTone,
                     kMasterAll };
+// POMPE's beat (VIT POMPE, -64..64): 0 a half note, 1 a beat (around 0), 2 an eighth, 3 a sixteenth.
+constexpr int pump_division(int v) { return v < -21 ? 0 : v <= 21 ? 1 : v <= 42 ? 2 : 3; }
 constexpr int kMoreMasters = 16;          // room kept in the song for the settings after kMasterCount
 constexpr int kMasterLengthStart = 16;
 constexpr int kOldMasters = 4;            // version 11: no scale or key
@@ -1436,6 +1438,8 @@ private:
     uint32_t drum_verb_tail_ = 0, verb_tail_ = 0, echo_tail_ = 0;   // frames their tails still sound
     float dverb_l_[ENAGA_BLOCK_FRAMES] = {}, dverb_r_[ENAGA_BLOCK_FRAMES] = {};
     MasterFx master_fx_;
+    Comb comb_;                                       // GLOBAL PEIGNE (the old BEGAIE's place in the song)
+    Pump pump_;                                       // GLOBAL POMPE and VIT POMPE (the old ROBOT's)
     Color color_;
     Mastering mastering_;
     Limiter limiter_;

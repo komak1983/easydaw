@@ -408,4 +408,53 @@ void Dub::process(float *left, float *right, uint32_t frames, float dub, float b
     enaga_add(right, wet_r, int(frames));
 }
 
+void Comb::process(float *left, float *right, uint32_t frames, int amount, float hz) {
+    using namespace enaga::dsp;
+    const float target = float(amount) * (1.0f / 127.0f);
+    if (target <= 0.0f && wet_ <= 0.0f) return;
+    const float period = clamp(float(ENAGA_SAMPLE_RATE) / (hz > 1.0f ? hz : 130.8f), 8.0f, float(kLine - 4));
+    const int whole = int(period);
+    const float frac = period - float(whole), from = wet_, step = (target - from) / float(frames);
+    float *const side[2] = {left, right};
+    constexpr int mask = kLine - 1;
+    for (int c = 0; c < 2; c++) {
+        float *const d = line_[c], *const x = side[c];
+        int at = at_;
+        float w = from;
+        for (uint32_t i = 0; i < frames; i++) {
+            const float a0 = d[(at - whole) & mask], a1 = d[(at - whole - 1) & mask];
+            const float back = a0 + frac * (a1 - a0);
+            const float g = 0.55f + 0.4f * w;        // the ring: longer as it turns up
+            const float y = x[i] + g * back;
+            d[at] = soft_clip(y);                    // (never runs away)
+            x[i] = x[i] + w * (y * (1.0f - g) * 1.6f - x[i]);   // towards the comb, level kept about the same
+            at = (at + 1) & mask;
+            w += step;
+        }
+        if (c == 1) at_ = at, wet_ = w;
+    }
+}
+
+void Pump::process(float *left, float *right, uint32_t frames, int amount, float length) {
+    const int32_t hit = hit_at_;
+    hit_at_ = -1;
+    if (amount <= 0) {
+        age_ = 1e9f;
+        return;
+    }
+    const float depth = float(amount) * (1.0f / 127.0f), back = 1.0f / (0.6f * (length > 100.0f ? length : 100.0f));
+    float age = age_;
+    for (uint32_t i = 0; i < frames; i++) {
+        if (int32_t(i) == hit) age = 0.0f;
+        // Down at once (in 2 ms: no click), then back up in a curve over 60 % of the beat.
+        const float up = age * back, t = up < 1.0f ? up : 1.0f, attack = age < 96.0f ? age * (1.0f / 96.0f) : 1.0f;
+        const float g = 1.0f - depth * attack * (1.0f - t) * (1.0f - t);
+        left[i] *= g;
+        right[i] *= g;
+        age += 1.0f;
+    }
+    age_ = age > 1e9f ? 1e9f : age;
+}
+
 }  // namespace easydaw
+

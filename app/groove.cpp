@@ -2169,6 +2169,10 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
         enaga::seq::Step due = {};
         const bool sixteenth = steps_.steps(&ticks[k], 1, &due, 1) == 1;
         const uint64_t tick = ticks[k].tick;
+        {   // POMPE's beat
+            static constexpr uint64_t kPumpTicks[4] = {enaga::clock::ppqn * 2u, enaga::clock::ppqn, enaga::clock::ppqn / 2u, enaga::clock::ppqn / 4u};
+            if (tick % kPumpTicks[pump_division(master_value(kMasterRingTone))] == 0) pump_.hit(ticks[k].frame < frames ? ticks[k].frame : frames - 1);
+        }
         if (tick % (uint64_t(enaga::clock::sixteenth_ticks) * 4) == 0) {   // a beat: the LOOPER's loops waiting for it
             if (metronome_ && click_left_ <= 0) {        // the song empty: a soft tick (higher on the bar)
                 click_from_ = ticks[k].frame < frames ? ticks[k].frame : frames - 1;
@@ -2316,7 +2320,13 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
     prof_[kProfSends] = prof_[kProfSends] + (master_from - sends_from);
     // The global effects, then the volume.
     master_fx_.process(left, right, frames, master_value(kMasterFilter), master_value(kMasterCrush),
-                       master_value(kMasterStutter), 0.25f * beat * float(ENAGA_SAMPLE_RATE));
+                       0, 0.25f * beat * float(ENAGA_SAMPLE_RATE));   // (BEGAIE: gone from GLOBAL, simon)
+    comb_.process(left, right, frames, master_value(kMasterStutter), 130.81f * enaga::dsp::exp2(float(master_value(kMasterKey)) * (1.0f / 12.0f)));   // PEIGNE, on the song's NOTE
+    {   // POMPE: ducked on each of its beats, back within it
+        static constexpr float kPumpBeats[4] = {2.0f, 1.0f, 0.5f, 0.25f};
+        pump_.process(left, right, frames, master_value(kMasterRing),
+                      kPumpBeats[pump_division(master_value(kMasterRingTone))] * beat * float(ENAGA_SAMPLE_RATE));
+    }
     const float v = float(volume_) * (1.0f / float(kVolumeStart)), gain = v * v;
     if (gain != 1.0f) {
         enaga_scale(left, int(frames), gain);
@@ -2332,7 +2342,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
     }
     click_from_ = 0;
     color_.process(left, right, frames, master_value(kMasterVowel), master_value(kMasterRadio), master_value(kMasterVinyl),
-                   master_value(kMasterRing), master_value(kMasterRingTone));
+                   0, 0);   // (ROBOT: gone from GLOBAL, simon)
     mastering_.process(left, right, frames, master_value(kMasterLow), master_value(kMasterHigh),
                        master_value(kMasterComp), master_value(kMasterLimit));
     limiter_.process(left, right, frames);   // last: never clips

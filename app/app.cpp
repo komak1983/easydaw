@@ -2672,6 +2672,12 @@ public:
         canvas.rect(74, 1, 54, 15, hushed ? 4 : 15);
         canvas.text(76 + (8 - text_length(title)) * 3, 5, title, 0);
         if (hushed) icon(canvas, 78, 5, small_icon("@muted"), 7, 0);
+        {   // VALUE: the track's volume (the song's on GLOBAL), always beside the name, whatever the screen
+            const int v = global ? groove_.volume() : groove_.mix_now(track_, kMixVolume), top = global ? kVolumeMax : kTrackVolumeMax;
+            const int h = (v < 0 ? 0 : v > top ? top : v) * 12 / top;
+            canvas.rect(125, 2, 2, 12, hushed ? 15 : 8);
+            canvas.rect(125, 14 - h, 2, h, 0);
+        }
         // Another track off, or a SOLO: a mark under the name, on every screen (FX held shows them all).
         bool others = groove_.solo() >= 0;
         for (int t = 0; t < kTrackCount; t++) others = others || (t != track_ && groove_.muted_now(t));

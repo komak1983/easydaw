@@ -61,11 +61,11 @@ En haut de l'écran, à côté du tempo, une icône rappelle la piste active (et
 | **▲ / ▼** | Choisissent le son ou la note sans jouer |
 | **STEP 1–16** | Posent ou retirent le son/la note sur le pas |
 | **STEP tenu + A–D** | Règle ce pas seul (`FORCE`, `DUREE`, `ROULE`, `DUREE ROUL` ; ou `DEBUT`/`FIN` sur voix). `CLR` efface ses réglages |
-| **◀ / ▶** | Longueur de ligne (1 à 16 pas par mesure) |
-| **FUNC + ◀ / ▶** | Étirement de la ligne (jusqu'à 32 pas, ou 64 sur batterie via `DRUMX.BIN` ; 12/24/48 = ternaire) |
+| **◀ / ▶** | Longueur de ligne (1 à 16 pas par mesure, bouclant hors mesure, pour polyrythmie) |
+| **FUNC + ◀ / ▶** | Étirement de la ligne calé à la mesure (jusqu'à 32 pas, ou 64 sur batterie via `DRUMX.BIN` ; 12/24/48 = ternaire) |
 | **2 touches sous l'écran** | Changent de mesure (1 à 4) ; sur `GLOBAL`, sélectionnent l'un des 4 blocs |
-| **2 touches noires (OCTAVE)** | Changent l'octave des pads (ou pages 16 pas sur batterie étendue) |
-| **VALUE (rotation)** | Volume de la piste (volume général sur `GLOBAL` ; tempo sur `GLOBAL` groupe C) |
+| **2 touches noires (OCTAVE)** | Changent l'octave des pads (ou pages de 16 pas sur batterie étendue) |
+| **VALUE (rotation)** | Volume de la piste (volume général sur `GLOBAL`) |
 | **F3 / F4 / F7 / F8** | `F3` : aide ; `F4` : morceaux ; `F7` : `GLOBAL` ; `F8` : instrument/micro (`F8` tenu : sons enregistrés) |
 | **REC tenu + pad** | Démarre l'enregistrement micro sur la cible choisie
 

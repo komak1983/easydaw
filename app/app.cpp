@@ -75,7 +75,7 @@ const char *const kPianoNames[kPianoModelCount] = {"PIANO", "RHODES", "CLAVINET"
 // Each track's own effects (FUNC + C / D: kFx1, kFx2).
 const char *const kFxNames[kTrackCount][2] = {
     {"CRUNCH", "ENVELOPPE"}, {"GRAS", "WAH"}, {"BEGAIE", "ROBOT"}, {"VAGUE", "ARPEGE"}, {"TREMOLO", "ARPEGE"},
-    {"GRAIN", "NUAGE"}, {"ROBOT", "BEGAIE"}};
+    {"GRAIN SON", "NUAGE SON"}, {"ROBOT", "BEGAIE"}};
 // The sound's settings (FUNC + TRK) that only shape one of those effects: 1 kFx1's, 2 kFx2's, 0 heard always.
 constexpr int kSoundNeeds[kTrackCount][4] = {{0, 0, 1, 0}, {0, 0, 0, 0}, {0, 0, 2, 0}, {0, 0, 1, 2}, {0, 0, 1, 2},
                                               {0, 0, 1, 2}, {0, 0, 0, 0}};
@@ -917,7 +917,7 @@ public:
         if (t >= 12 && t < 20 && !has_tones()) return -1;
         return t;
     }
-    static constexpr const char *kStepNames[5] = {"ROULE", "DUREE ROUL", "DEBUT", "FIN", "PENTE"};
+    static constexpr const char *kStepNames[5] = {"ROULEMENT", "DUREE ROUL", "DEBUT", "FIN", "PENTE ROUL"};
     static constexpr int kStepParams[5] = {kRoll, kShape, kStart, kEnd, kReverse};
     // The new settings by engine (0-7): bass, piano, pad (and strings, organ, winds, choir).
     static const char *mod_name(int kind, int i) {
@@ -982,7 +982,7 @@ public:
         if (t < 12) return sound_name(track_, t - 8);
         if (t < 16) return has_tones() ? kToneNames[t - 12] : "-";
         if (t >= kModT) return mod_name(groove_.kind(track_), t - kModT - 4);
-        if (t >= kSynthT) { static const char *const kSynthNames[4] = {"TIMBRE", "BRUIT", "VARIATION", "DISTO"}; return kSynthNames[t - kSynthT]; }
+        if (t >= kSynthT) { static const char *const kSynthNames[4] = {"TIMBRE SON", "BRUIT SON", "VARIATION", "DISTO SON"}; return kSynthNames[t - kSynthT]; }
         if (t == kEchoTime) return "TPS ECHO";
         if (t >= 20) return kStepNames[t - 20];
         return kMixNames[t - 16];

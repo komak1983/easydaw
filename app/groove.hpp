@@ -1136,6 +1136,10 @@ public:
     int param(int track, int row, int p) const { return param_[track][param_row(track, row, p)][p]; }
     void set_param(int track, int row, int p, int value);
     // The movement recorded on a step, or kNoMovement.
+    // What the screen shows on a step: its FORCE (0-127), its length in steps (0: not shown) and ROULE's hits (1: none).
+    int step_force(int track, int row, int step) const { return value(track, row, kVelocity, step); }
+    float step_span(int track, int row, int step) const;
+    int step_hits(int track, int row, int step) const;
     int movement(int track, int row, int p, int step) const {
         if (step >= kMaxSteps) return track == kDrums && step < kStepIds ? ext_move_[row][p][step - kMaxSteps] : kNoMovement;
         return step < 0 ? kNoMovement : movement_[track][param_row(track, row, p)][p][step];

@@ -1067,6 +1067,21 @@ float Groove::step_frames(int track, int row) const {
     return bar / float(last_stretch_[track][row & (kRows - 1)]);
 }
 
+float Groove::step_span(int track, int row, int step) const {
+    const int v = value(track, row, kLength, step), k = kind(track);
+    if (k == kBass) return float(bass_quarters(v)) * 0.25f;
+    if (k == kPiano) return float(v) * 0.5f;
+    if (k == kPad) return float(v);
+    if (track == kVoice2 || track == kVoice3) return float(note_steps(v));
+    return 0.0f;   // drums, SPLIT: the sound's own length
+}
+
+int Groove::step_hits(int track, int row, int step) const {
+    if (is_voice(track)) return 1;
+    const int roll = value(track, row, kRoll, step);
+    return roll <= 0 ? 1 : 1 + roll * 8 / (kFineMax + 1);
+}
+
 void Groove::start_roll(int track, int row, int step, float *velocity) {
     Later &l = rolls_[track * kRows + row];
     l.frames = -1;

@@ -2689,6 +2689,16 @@ public:
             const bool unplayed = page() >= track_bars();   // a bar not played yet: what would play there, grey
             if (chosen) canvas.rect(0, y - 1, 128, row_h, 3);
             if (groove_.row_paused(track_, row)) for (int x = 0; x < 128; x += 6) canvas.rect(x, y + 4, 3, 1, 15);   // paused: dashed
+            // First the held notes' tails (DUREE): a thin line from the note on, as long as it sounds.
+            uint64_t tail = 0;   // the empty steps a tail crosses (no dot there)
+            for (int step = 0; step < per_bar && !unplayed; step++) {
+                if (step >= n || !groove_.step(track_, row, first + step)) continue;
+                const float span = groove_.step_span(track_, row, first + step);
+                if (span <= 1.0f) continue;
+                const int x = step * 128 / per_bar, end = int(float(x) + span * 128.0f / float(per_bar));
+                canvas.rect(x + 1, y + 3, (end > 128 ? 128 : end) - x - 2, 2, chosen ? 7 : 4);
+                for (int s = step + 1; s < per_bar && s < 64 && s * 128 / per_bar + 4 < end; s++) tail |= uint64_t(1) << s;
+            }
             for (int step = 0; step < per_bar; step++) {
                 const int x = step * 128 / per_bar, w = (step + 1) * 128 / per_bar - x;
                 const bool again = step >= n || unplayed;
@@ -2702,8 +2712,20 @@ public:
                     int o = m != kNoMovement && m % 12 == 0 ? m / 12 : 0;
                     o = o < -2 ? -2 : o > 2 ? 2 : o;
                     const int cut = (o < 0 ? -o : o) * (row_h > 9 ? 2 : 1), top = o < 0 ? cut : 0;
-                    canvas.rect(x + (w > 3 ? 1 : 0), y + top, w > 3 ? w - 2 : w, row_h - 2 - cut, chosen ? 15 : 9);
-                } else {
+                    // FORCE = brightness; a note shorter than its step, narrower; ROULE = the note cut in its hits.
+                    const int id = first + step % n, f = groove_.step_force(track_, row, id);
+                    const uint8_t lit = uint8_t(chosen ? 5 + f * 10 / 127 : 3 + f * 6 / 127);
+                    const float span = groove_.step_span(track_, row, id);
+                    int bw = w > 3 ? w - 2 : w;
+                    if (span > 0.0f && span < 1.0f) bw = int(float(bw) * span + 0.5f) < 2 ? 2 : int(float(bw) * span + 0.5f);
+                    const int bx = x + (w > 3 ? 1 : 0), bh = row_h - 2 - cut;
+                    canvas.rect(bx, y + top, bw, bh, lit);
+                    const int hits = groove_.step_hits(track_, row, id);
+                    if (hits > 1) {   // a roll: the note cut in its hits (as many as fit), like a comb
+                        const int shown = hits > bw / 2 ? bw / 2 : hits;
+                        for (int h = 1; h < shown; h++) canvas.rect(bx + h * bw / shown, y + top + 2, 1, bh - 2, 0);
+                    }
+                } else if (!(step < 64 && (tail >> step) & 1)) {
                     canvas.rect(x + w / 2 - 1, y + 3, 2, 2, step >= n ? 2 : (step * 4) % per_bar == 0 ? 7 : 4);
                 }
             }

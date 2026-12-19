@@ -76,6 +76,19 @@ int main() {
         t.above("an 8 BITS bass sounds", rms(b), 0.01);
     }
 
+    // DUB: a tape delay that repeats the mix after the hit, and never runs away.
+    {
+        Groove g;
+        g.init();
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        g.set_master(kMasterDub, 127);
+        g.hit(kDrums, kKick, 127);
+        const Buffer b = channel(run(g, 3.0), 0);
+        Buffer later(b.begin() + frames(1.5), b.end());
+        t.above("DUB: it repeats after the hit", rms(later), 0.001);
+        t.below("DUB: never runs away", peak(b), 1.5);
+    }
+
     // A drum hit again while it rings (or cut by a choke) never jumps: the wave carries on from where it was.
     for (int again : {0, 1}) {
         DrumVoice d;

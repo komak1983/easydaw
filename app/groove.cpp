@@ -103,7 +103,7 @@ bool Groove::init() {
     reverb_fx_.set(2.2f, 0.45f);
     drum_verb_fx_.init(float(ENAGA_SAMPLE_RATE));
     drum_verb_fx_.set(0.8f, 0.45f);
-    if (!master_fx_.init() || !blur_fx_.init()) return false;
+    if (!master_fx_.init() || !blur_fx_.init() || !dub_fx_.init()) return false;
     echo_ready_ = true;
     ext_buf_ = new uint8_t[16 + ext_copy(nullptr, true)];
     if (!ext_buf_) return false;
@@ -1247,6 +1247,9 @@ bool Groove::skipped(int track, int row, uint32_t index) {
 void Groove::start(int track, int row, float velocity, int step) {
     if (step >= 0 && silent(track)) return;   // MUET / SOLO: the sequencer only (the pads still play)
     velocity *= amount(track, row, kVelocity, step);
+    // The track's FORCE is a multiplier over the notes' own (a note set apart keeps its own, scaled by it: 1 as made).
+    if (step >= 0 && movement(track, row, kVelocity, step) != kNoMovement)
+        velocity *= float(param(track, row, kVelocity)) / float(kParamStart[track][kVelocity]);
     played_step_[track][settings_row(track, row)] = int16_t(step);
     if (track == kDrums) {
         const int kit = drum_kit_[row];
@@ -1965,20 +1968,16 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
     }
     mix(left, right, done, frames);
 
-    // The echo: echo_time sixteenths at the tempo (a dotted eighth as made), ping-pong between the sides. DUB sends
-    // the whole mix into it, and makes it repeat longer.
+    // The echo: echo_time sixteenths at the tempo (a dotted eighth as made), ping-pong between the sides. DUB has its own
+    // tape delay (below), its time gliding.
     const float beat = 60.0f / enaga::dsp::clamp(enaga::clock::tempo(), 40.0f, 300.0f);
     const uint32_t sends_from = cycles();
     if (echo_ready_) {
         const float dub = float(master_value(kMasterDub)) * (1.0f / 127.0f);
-        if (dub > 0.0f)
-            for (uint32_t i = 0; i < frames; i++) {
-                send_l_[i] += left[i] * dub * 0.7f;
-                send_r_[i] += right[i] * dub * 0.7f;
-            }
+        dub_fx_.process(left, right, frames, dub, beat);   // DUB: its own tape delay (time glides)
         // Each only while something goes into it, and its tail after (it costs nothing the rest of the time).
-        const float echo_s = enaga::dsp::clamp(0.25f * float(echo_time_) * beat, 0.05f, 0.95f), feedback = 0.45f + 0.4f * dub;
-        bool echo_fed = dub > 0.0f;
+        const float echo_s = enaga::dsp::clamp(0.25f * float(echo_time_) * beat, 0.05f, 0.95f), feedback = 0.45f;
+        bool echo_fed = false;
         for (uint32_t i = 0; i < frames && !echo_fed; i++) echo_fed = send_l_[i] != 0.0f || send_r_[i] != 0.0f;
         if (echo_fed)                                  // its repeats, until 80 dB down
             echo_tail_ = uint32_t((1.0f + echo_s * (-9.2f / enaga::dsp::log(feedback))) * float(ENAGA_SAMPLE_RATE));

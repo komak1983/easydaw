@@ -382,4 +382,44 @@ void Blur::process(const float *in_l, const float *in_r, float *out_l, float *ou
     }
 }
 
+bool Dub::init() {
+    for (int c = 0; c < 2; c++) {
+        line_[c] = new float[kSize];
+        if (!line_[c]) return false;
+        for (uint32_t i = 0; i < kSize; i++) line_[c][i] = 0.0f;
+    }
+    return true;
+}
+
+void Dub::process(float *left, float *right, uint32_t frames, float dub, float beat) {
+    if (!line_[0]) return;
+    if (dub > 0.0f) tail_ = 4u * uint32_t(kRate);
+    else if (tail_ == 0) return;
+    else tail_ = tail_ > frames ? tail_ - frames : 0;
+    using namespace enaga::dsp;
+    // Longer with more DUB (a swoop as it is turned), glided to slowly: that is the cassette.
+    const float target = clamp(0.75f * beat * (0.7f + 0.6f * dub), 0.05f, 1.4f) * kRate;
+    const float feedback = 0.5f + 0.42f * dub, send = 0.7f * dub, wow = 6.0f * (0.3f + dub), lfo_step = 0.7f / kRate;
+    float *a = line_[0], *b = line_[1];
+    uint32_t at = at_;
+    float time = time_ > 0.0f ? time_ : target, lfo = lfo_, low0 = low_[0], low1 = low_[1];
+    for (uint32_t i = 0; i < frames; i++) {
+        time += (target - time) * 0.00008f;       // about a quarter of a second to get there
+        lfo = lfo + lfo_step > 1.0f ? lfo + lfo_step - 1.0f : lfo + lfo_step;
+        float pos = float(at) - (time + wow * sin_turns(lfo));
+        while (pos < 0.0f) pos += float(kSize);
+        const uint32_t k = uint32_t(pos), k2 = k + 1 < kSize ? k + 1 : 0;
+        const float f = pos - float(k);
+        const float yl = a[k] + (a[k2] - a[k]) * f, yr = b[k] + (b[k2] - b[k]) * f;
+        low0 += 0.45f * (yl - low0);              // each pass darker
+        low1 += 0.45f * (yr - low1);
+        a[at] = soft_clip((left[i] * send + low0 * feedback) * 1.3f) * 0.77f;     // and driven: grain, never runaway
+        b[at] = soft_clip((right[i] * send + low1 * feedback) * 1.3f) * 0.77f;
+        left[i] += yl;
+        right[i] += yr;
+        at = at + 1 < kSize ? at + 1 : 0;
+    }
+    at_ = at, time_ = time, lfo_ = lfo, low_[0] = low0, low_[1] = low1;
+}
+
 }  // namespace easydaw

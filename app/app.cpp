@@ -859,7 +859,23 @@ public:
     // A note held on an instrument (TRK 2-4): its four are the instrument's SON (how its sound is made).
         int shown_bank() const { return step_held_ >= 0 && mode_ == kPlaying ? kStepBank : bank_; }
     bool bank_shown() const { return macros_here() && shown_bank() >= 0; }
-    int macro_target(int k) const { return song_owner() ? kSongDirect[k] : k == 0 ? 1 : 16 + k; }   // track: A ECHO, VALUE the volume (FORCE: a STEP held)
+    // The root's A-D: as made, or what FUNC + A-D pushed assigned (a copy of the setting just turned; one for each slot).
+    int macro_target(int k) const {
+        const int a = assigned_[assign_owner()][k];
+        if (a > 0 && !(song_owner() && a - 1 >= kSongTargets)) return a - 1;
+        return song_owner() ? kSongDirect[k] : k == 0 ? 1 : 16 + k;
+    }
+    static constexpr int kSongTargets = 64;
+    int assign_owner() const { return song_owner() ? kTrackCount : track_; }
+    void assign_knob(int k) {
+        if (step_held_ >= 0 || last_target_ < 0 || last_owner_ != assign_owner()) { show_text("TOURNE UN REGLAGE"); return; }
+        int8_t *slots = assigned_[last_owner_];
+        for (int j = 0; j < 4; j++) if (slots[j] == last_target_ + 1) slots[j] = 0;   // one place for it
+        slots[k] = int8_t(last_target_ + 1);
+        char text[22] = "ASSIGNE A ";
+        text[10] = char('A' + k), text[11] = 0;
+        show_text(text);
+    }   // track: A ECHO, VALUE the volume (FORCE: a STEP held)
     // The group's 4 (-1: none there).
     int bank_target(int bank, int k) const {
         if ((pencil_synth() || menu_synth()) && bank != 2) {           // a note held on an instrument: how its sound is made (A COULEUR, B ESPACE, D SALE)
@@ -1000,6 +1016,7 @@ public:
     }
     void target_turn(int t, int delta) {
         if (t < 0) return;
+        if (step_held_ < 0) last_target_ = t, last_owner_ = assign_owner();
         hear_setting();
         if (song_owner()) { song_turn(t, delta); return; }
         if (t < 8) {
@@ -2208,7 +2225,7 @@ public:
             }
         for (int k = 0; k < 4; k++) {                  // A-D held: that group as made (its automations gone too)
             const int key = ENAGA_KEY_PUSH_A + k;
-            if (!key_held_[key] || key_long_[key] || now_ - key_since_[key] < kLongMs || !macros_here()) continue;
+            if (!key_held_[key] || key_long_[key] || now_ - key_since_[key] < kLongMs || !macros_here() || func_) continue;
             key_long_[key] = true;
             bank_ = clr_bank_ = k;
             clear_bank(true);
@@ -2334,8 +2351,10 @@ public:
         }
         if (!down) {
             if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) let_go_step(key);
-            if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D && !key_long_[key] && macros_here())
-                push_knob(key - ENAGA_KEY_PUSH_A);   // its group of 4 (again: gone)
+            if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D && !key_long_[key] && macros_here()) {
+                if (func_) { func_used_ = true; assign_knob(key - ENAGA_KEY_PUSH_A); }   // FUNC + A-D: the setting just turned goes there
+                else push_knob(key - ENAGA_KEY_PUSH_A);   // its group of 4 (again: gone)
+            }
             return;
         }
         if (track_ == kDrums && mode_ == kPlaying && (key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT)) {
@@ -3146,7 +3165,7 @@ private:
     void draw_help(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
         static const char *const kDrumsH[] = {"BATTERIE (TRK1)", "PAD: JOUE UN SON", "HAUT/BAS: LIGNE (SON)", "< >: PAS DE LA LIGNE",
-            "STEP: POSER UNE NOTE", "STEP TENU: CETTE NOTE", "PAD TENU+BOUTON: LE", "  VOL/PAN DE CE SON", "OCTAVE <>: PAS 17-64", "VALUE PUSH: COPIE",
+            "STEP: POSER UNE NOTE", "STEP TENU: SES REGLAGES", "PAD TENU+BOUTON: LE", "  VOL/PAN DE CE SON", "OCTAVE <>: PAS 17-64", "VALUE PUSH: COPIE",
             "CLR 1X LIGNE 2X AUTOS", nullptr};
         static const char *const kMelodicH[] = {"INSTRUMENT (BASSE...)", "PAD: JOUE UNE NOTE", "STEP: POSE LA NOTE", "  JOUEE (AVEC FORCE)",
             "OCTAVE <>: PADS", "< >: PAS DE LA LIGNE", "STEP TENU: CETTE NOTE", "SOUS ECRAN: MESURE", "VALUE APPUYE: COPIE",
@@ -3369,13 +3388,15 @@ private:
         step_key_ = key;
         step_held_ = step;
         step_turned_ = false;
+        step_since_ = now_;
     }
     void let_go_step(int key) {
         if (key != step_key_) return;
         const bool turned = step_turned_;
         const int step = step_held_;
         step_key_ = step_held_ = -1;
-        if (turned || (mode_ != kPlaying && mode_ != kTrack)) return;   // (the pencil too: steps placed while setting a sound)
+        if (turned || now_ - step_since_ >= kLongMs) return;   // (held long: its settings only, the note stays as it was)
+        if ((mode_ != kPlaying && mode_ != kTrack)) return;   // (the pencil too: steps placed while setting a sound)
         const int row = selected_[track_];
         if (id_bar(step) * kSteps >= groove_.length(track_, row)) extend_to(row, id_bar(step) * kSteps, track_ == kDrums ? kEmpty : kRepeat);   // (a new drum bar: empty)
         groove_.toggle_step(track_, row, step);
@@ -4210,6 +4231,9 @@ private:
     uint32_t heard_at_ = 0;                        // when a setting last played it for a moment
     int drum_one_ = -1;                       // the pencil on the drums: the drum chosen (a lower pad), or -1: all
     uint32_t calm_since_ = 0;                   // the processor guard: since when it has had room
+    int8_t assigned_[kTrackCount + 1][4] = {};   // the root's A-D assigned by FUNC + A-D (target + 1; 0 as made), not saved
+    int last_target_ = -1, last_owner_ = -1;     // the setting turned last, and whose it is
+    uint32_t step_since_ = 0;
     int step_key_ = -1, step_held_ = -1;        // a STEP key held, and its step
     bool step_turned_ = false;                  // a knob turned while it was (then no note on or off)                // the lower pads held now
     int settings_block_ = 0;                   // F7 EFFETS: the 4 the knobs turn (0 creative, 1 mastering)

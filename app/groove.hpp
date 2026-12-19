@@ -1306,6 +1306,7 @@ private:
     Mastering mastering_;
     Limiter limiter_;
     uint32_t blur_tail_ = 0;                          // FLOU: frames its tail still sounds
+    Dub dub_fx_;                                      // DUB, the tape delay
     Blur blur_fx_;                                    // FLOU, the voices'
     float blur_l_[ENAGA_BLOCK_FRAMES] = {}, blur_r_[ENAGA_BLOCK_FRAMES] = {};
     volatile int8_t sound_[kTrackCount][kSoundSettings] = {};   // set in the constructor

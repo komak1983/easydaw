@@ -1213,6 +1213,22 @@ void Groove::reset_track(int track) {
     clear_mute_movements(track);
 }
 
+// The track's settings as made (the knobs), its notes and every movement kept; its instrument stays.
+void Groove::reset_settings(int track) {
+    if (track < 0 || track >= kTrackCount) return;
+    for (int r = 0; r < kRows; r++)
+        for (int p = 0; p < kParamCount; p++) param_[track][r][p] = int8_t(kParamStart[kind(track)][p]);
+    for (int r = 0; r < (track == kDrums ? kRows : 1); r++)
+        for (int k = 0; k < (track == kDrums ? kDrumSynth : melodic_slot(track) >= 0 ? kMelodicSynth : 0); k++)
+            if (track == kDrums || k >= kSoundSettings) set_synth(track, r, k, 0);
+    track_volume_[track] = kTrackVolumeStart;
+    track_pan_[track] = 0;
+    eq_[0][track] = 0;
+    eq_[1][track] = 0;
+    for (int k = 0; k < kSoundSettings; k++) sound_[track][k] = int8_t(kSoundStart[kind(track)][k]);
+    for (int k = 0; k < kToneSettings; k++) set_tone(track, k, 0);
+}
+
 void Groove::set_step(int track, int row, int step, bool on) {
     if (step >= kMaxSteps && step < kStepIds && track == kDrums) {
         const int page = (step - kMaxSteps) / kSteps;

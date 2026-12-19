@@ -470,8 +470,8 @@ public:
             {"REV TAILLE", "REV TON", "ABIME", "-"},    // drums: their own reverb's (whole kit); ABIME: CRUNCH's
             {"TON", "GLISSE", "CLAQUE", "BALAYE"},       // bass
             {"ATTAQUE", "RELACHE", "VOIX", "HASARD"},     // voice 1: SPLIT
-            {"ATTAQUE", "RELACHE", "VITESSE", "SENS"},    // pad
-            {"BRILLANT", "RELACHE", "VITESSE", "SENS"},   // piano
+            {"ATTAQUE", "RELACHE", "VIT VAGUE", "SENS ARP"},    // pad
+            {"BRILLANT", "RELACHE", "VIT TREMOLO", "SENS ARP"},   // piano
             {"ATTAQUE", "RELACHE", "TAILLE", "HAUTEUR"},  // voice 2: KEY
             {"ATTAQUE", "RELACHE", "ENVELOPPE", "RALENTI"}};    // voice 3: LOOPER; ENVELOPPE: the dip at each repeat (tremolo); RALENTI: BEGAIE fast at first, slowing
         return kSound[groove_.kind(track)][k];
@@ -902,17 +902,25 @@ public:
     // The group's 4 (-1: none there).
     int bank_target(int bank, int k) const {
         if (bank == kBaseBank) return song_owner() ? kSongDirect[k] : k == 0 ? 1 : 16 + k;
-        if ((pencil_synth() || menu_synth()) && bank != 2) {           // a note held on an instrument: how its sound is made (A COULEUR, B ESPACE, D SALE)
-            // 8-11 = SON's four (as set by the engine), 30 + k the new ones (k 4-11): bass TON BRILLANCE SUB DETUNE / ATTAQUE
-            // RELACHE GLISSE BALAYE / - / CLAQUE FORME DISTO RESONANCE; piano BRILLANT DURETE DETUNE TON / RELACHE ATTAQUE
-            // DECLIN VITESSE / - / SENS INHARMONIE BRUIT OCTAVE; pad and the rest BRILLANT DETUNE SOUFFLE RESONANCE / ATTAQUE
-            // RELACHE VITESSE VIBRATO / - / SENS HARMONIQUES PARTIELS OCTAVE.
-            static const int8_t kNote[3][4][4] = {
-                {{8, 34, 35, 36}, {37, 38, 9, 11}, {0, 0, 0, 0}, {10, 39, 40, 41}},       // bass
-                {{8, 34, 35, 36}, {9, 37, 38, 10}, {0, 0, 0, 0}, {11, 39, 40, 41}},       // piano
-                {{34, 35, 36, 37}, {8, 9, 10, 38}, {0, 0, 0, 0}, {11, 39, 40, 41}}};     // pad
+        // By stage, nothing twice. TRK 2-4 have two menus: SYNTHESE, how the note is made and played (MIDI: the engine,
+        // HAUTEUR DUREE FORCE, ARPEGE), and PISTE, what the track's audio goes through (filters, effects, sends).
+        // 0 HAUTEUR 2 DUREE 4 FORCE 7 kFx2 (pad/piano ARPEGE), 8-11 SON, 30 + k the engine's (34-41: mod_name 0-7).
+        if (pencil_synth() || menu_synth()) {
+            static const int8_t kSynth[3][4][4] = {
+                {{8, 34, 35, 36}, {37, 38, 10, 39}, {0, 2, 4, 9}, {40, 41, 11, -1}},    // bass: TON BRILLANCE SUB DETUNE / ATTAQUE RELACHE CLAQUE FORME / HAUTEUR DUREE FORCE GLISSE / DISTO OSC RESONANCE BALAYE
+                {{8, 34, 36, 35}, {37, 38, 9, 39}, {0, 2, 4, 41}, {7, 11, 40, -1}},     // piano: BRILLANT DURETE TON DETUNE / ATTAQUE DECLIN RELACHE INHARMONIE / .. OCTAVE / ARPEGE SENS ARP BRUIT
+                {{34, 39, 40, 36}, {8, 9, 38, 35}, {0, 2, 4, 41}, {7, 11, 37, -1}}};    // pad: BRILLANT HARMONIQUES PARTIELS SOUFFLE / ATTAQUE RELACHE VIBRATO DETUNE / .. OCTAVE / ARPEGE SENS ARP RESONANCE
             const int e = groove_.kind(track_) == kBass ? 0 : groove_.kind(track_) == kPiano ? 1 : 2;
-            return kNote[e][bank][k];
+            return kSynth[e][bank][k];
+        }
+        if (melodic_here() && bank != kStepBank) {   // PISTE of TRK 2-4: audio only
+            static const int8_t kStrip[3][4][4] = {
+                {{3, 15, -1, -1}, {5, -1, -1, -1}, {7, -1, -1, -1}, {12, 13, 14, 6}},    // bass: FILTRE RADIO / REVERB / WAH / COMPRESSE DISTO ECRASE GRAS
+                {{3, 15, -1, -1}, {5, -1, -1, -1}, {6, 10, -1, -1}, {12, 13, 14, -1}},   // piano: .. / TREMOLO VITESSE / ..
+                {{3, 15, -1, -1}, {5, -1, -1, -1}, {6, 10, -1, -1}, {12, 13, 14, -1}}};  // pad: .. / VAGUE VITESSE / ..
+            const int e = groove_.kind(track_) == kBass ? 0 : groove_.kind(track_) == kPiano ? 1 : 2;
+            const int t = kStrip[e][bank][k];
+            return t >= 12 && t < 16 && !has_tones() ? -1 : t;
         }
         if (bank == kStepBank) {
             static const int8_t kStepItems[2][4] = {{4, 2, 20, 21}, {4, 2, 22, 23}};   // FORCE DUREE ROULE FORME / DEBUT FIN
@@ -923,13 +931,13 @@ public:
         // what moves or repeats), C NOTE (HAUTEUR, DUREE, rhythm, FORCE), D SALE (DISTO, ECRASE, what dirties).
         // 0-7 effects (HAUTEUR ECHO DUREE FILTRE FORCE REVERB fx1 fx2), 8-11 SON, 12-15 COMPRESSE DISTO ECRASE RADIO.
         static const int8_t kGroups[kTrackCount][4][4] = {
-            {{3, 15, 7, 12}, {25, 5, 8, 9}, {0, 2, 4, 24}, {13, 14, 6, 10}},      // drums: ENVELOPPE / REVERB, its TAILLE TON / PENTE of the rolls (each drum's own) / CRUNCH ABIME
-            {{3, 15, 8, 12}, {25, 5, 7, 11}, {0, 2, 4, 9}, {13, 14, 6, 10}},      // bass: TON / WAH BALAYE / GLISSE / GRAS CLAQUE
-            {{3, 15, 8, 9}, {25, 5, 6, 11}, {0, 2, 4, 12}, {13, 14, 7, 10}},      // SPLIT: ATTAQUE RELACHE / BEGAIE HASARD / COMPRESSE / ROBOT VOIX
-            {{3, 15, 8, 9}, {25, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // pad: ATTAQUE RELACHE / VAGUE VITESSE / ARPEGE SENS
-            {{3, 15, 8, 9}, {25, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // piano: BRILLANT RELACHE / TREMOLO VITESSE / ARPEGE SENS
-            {{3, 15, 8, 9}, {25, 5, 6, 10}, {0, 2, 4, 12}, {13, 14, 7, 11}},      // KEY: ATTAQUE RELACHE / GRAIN TAILLE / COMPRESSE / NUAGE HAUTEUR
-            {{3, 15, 8, 9}, {25, 5, 7, 11}, {0, 2, 4, 12}, {13, 14, 6, 10}}};     // LOOPER: ATTAQUE RELACHE / BEGAIE RALENTI / COMPRESSE / ROBOT ENVELOPPE
+            {{3, 15, 7, 12}, {-1, 5, 8, 9}, {0, 2, 4, 24}, {13, 14, 6, 10}},      // drums: ENVELOPPE / REVERB, its TAILLE TON / PENTE of the rolls (each drum's own) / CRUNCH ABIME
+            {{3, 15, 8, 12}, {-1, 5, 7, 11}, {0, 2, 4, 9}, {13, 14, 6, 10}},      // bass: TON / WAH BALAYE / GLISSE / GRAS CLAQUE
+            {{3, 15, 8, 9}, {-1, 5, 6, 11}, {0, 2, 4, 12}, {13, 14, 7, 10}},      // SPLIT: ATTAQUE RELACHE / BEGAIE HASARD / COMPRESSE / ROBOT VOIX
+            {{3, 15, 8, 9}, {-1, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // pad: ATTAQUE RELACHE / VAGUE VITESSE / ARPEGE SENS
+            {{3, 15, 8, 9}, {-1, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // piano: BRILLANT RELACHE / TREMOLO VITESSE / ARPEGE SENS
+            {{3, 15, 8, 9}, {-1, 5, 6, 10}, {0, 2, 4, 12}, {13, 14, 7, 11}},      // KEY: ATTAQUE RELACHE / GRAIN TAILLE / COMPRESSE / NUAGE HAUTEUR
+            {{3, 15, 8, 9}, {-1, 5, 7, 11}, {0, 2, 4, 12}, {13, 14, 6, 10}}};     // LOOPER: ATTAQUE RELACHE / BEGAIE RALENTI / COMPRESSE / ROBOT ENVELOPPE
         // A drum pad held: that drum's own, A COULEUR (FILTRE TIMBRE ENVELOPPE BRUIT), B ESPACE (ECHO REVERB VARIATION: the
         // sends of this sound), C NOTE as always, D SALE (DISTO, CRUNCH). What belongs to the whole kit isn't there.
         if (track_ == kDrums && one_drum()) {
@@ -945,7 +953,7 @@ public:
     // The new settings by engine (0-7): bass, piano, pad (and strings, organ, winds, choir).
     static const char *mod_name(int kind, int i) {
         static const char *const kNames[3][8] = {
-            {"BRILLANCE", "SUB", "DETUNE", "ATTAQUE", "RELACHE", "FORME", "DISTO", "RESONANCE"},
+            {"BRILLANCE", "SUB", "DETUNE", "ATTAQUE", "RELACHE", "FORME", "DISTO OSC", "RESONANCE"},
             {"DURETE", "DETUNE", "TON", "ATTAQUE", "DECLIN", "INHARMONIE", "BRUIT", "OCTAVE"},
             {"BRILLANT", "DETUNE", "SOUFFLE", "RESONANCE", "VIBRATO", "HARMONIQUES", "PARTIELS", "OCTAVE"}};
         return kNames[kind == kBass ? 0 : kind == kPiano ? 1 : 2][i < 0 ? 0 : i > 7 ? 7 : i];
@@ -1174,7 +1182,9 @@ public:
             for (int i = 0; who[i]; i++) title[n++] = who[i];
             title[n++] = char('A' + bank);
             title[n++] = ' ';
-            for (int i = 0; kThemes[bank][i]; i++) title[n++] = kThemes[bank][i];
+            static const char *const kSynthThemes[4] = {"TIMBRE", "ENVELOPPE", "NOTE", "JEU"};
+            const char *theme = (pencil_synth() || menu_synth()) ? kSynthThemes[bank] : melodic_here() && bank == 2 ? "MOUVEMENT" : kThemes[bank];
+            for (int i = 0; theme[i]; i++) title[n++] = theme[i];
             title[n] = 0;
         }
         canvas.rect(0, 18, 128, 10, 4);
@@ -3498,7 +3508,7 @@ private:
     }
     // ---- CLR, the same everywhere it clears: once, what is chosen; twice, the automations; held, everything.
     //   - The base screen (and SON): once, the chosen line's notes (bar shown if several); twice, the track's
-    //     automations; held, all its notes (one bar again; settings and automations stay).
+    //     automations; held, its settings as made (asked first; notes and automations stay).
     //   - EFFETS: once, the automations of the 4 chosen; twice, of all 8; held, the 8 back as made.
     // First: a STEP held, its settings; a lower pad held, its notes. The same with REC on.
     void clr_key(bool down) {
@@ -3517,7 +3527,7 @@ private:
             clr_second_ = clr_taps_ == 1;
             clr_held_ = track_ == kVoice3 && mode_ != kSettings;   // the LOOPER: a pad now empties its loop
             clr_used_ = false;
-            show_text(clr_bank_ >= 0 ? "1X AUTOS TENU:DEBUT" : clr_second_ ? "2X: LES AUTOS" : effects ? "1X BLOC 2X 8 TENU:0" : mode_ == kOverview ? "1:4 AUTOS 2:TOUTES" : "1:LIGNE 2:AUTO T:TOUT");
+            show_text(clr_bank_ >= 0 ? "1X AUTOS TENU:DEBUT" : clr_second_ ? "2X: LES AUTOS" : effects ? "1X BLOC 2X 8 TENU:0" : mode_ == kOverview ? "1:4 AUTOS 2:TOUTES" : "1:LIGNE 2:AUTO T:REGL");
             show_until_ = now_ + kClrLongMs;
             return;
         }
@@ -3552,12 +3562,12 @@ private:
         else if (what == kAskSlot && mode_ == kSongs) delete_slot(song_cursor_);
     }
     void draw_ask(enaga::Canvas &canvas) {
-        static const char *const kQ[] = {"", "PISTE A ZERO ?", "REGLAGES A ZERO ?", "EFFACER LE MORCEAU ?", "SUPPRIMER CE SON ?",
+        static const char *const kQ[] = {"", "REGLAGES PISTE A 0 ?", "REGLAGES A ZERO ?", "EFFACER LE MORCEAU ?", "SUPPRIMER CE SON ?",
                                          "SUPPRIMER L'ENREG. ?"};
         canvas.rect(0, 44, 128, 42, 15);
         canvas.rect(1, 45, 126, 40, 0);
         canvas.text(4, 52, kQ[asking_], 15);
-        if (asking_ == kAskSong) canvas.text(4, 61, "(LES NOTES RESTENT)", 9);
+        if (asking_ == kAskSong || asking_ == kAskTrack) canvas.text(4, 61, "(LES NOTES RESTENT)", 9);
         canvas.text(4, 70, "OK: OUI  AUTRE: NON", 12);
     }
     void watch_clr() {
@@ -3679,10 +3689,10 @@ private:
             show_text("BLOC A ZERO");
             return;
         }
-        groove_.reset_track(track_);             // the whole track as new: notes, automations, every setting
-        for (int r = 0; r < kRows; r++)          // (its instrument and recorded sounds stay)
+        groove_.reset_settings(track_);          // the knobs as made (notes, automations, instrument and sounds stay)
+        for (int r = 0; r < kRows; r++)
             for (int p = 0; p < kParamCount; p++) last_turned_[track_][r][p] = groove_.param(track_, r, p);
-        show_text("PISTE REMISE A ZERO");
+        show_text("REGLAGES A ZERO");
     }
 
     void clear_step_moves() {

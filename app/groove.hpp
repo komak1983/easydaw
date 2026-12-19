@@ -913,6 +913,7 @@ public:
     // The whole track back to its start: no notes, no movements, the knobs and the echo and reverb as new.
     // Recorded sounds stay.
     void reset_track(int track);
+    void reset_settings(int track);   // the knobs as made; notes and movements kept
     void load_default_beat();
 
     // Echo and reverb (0-10): the settings kEcho and kReverb. And the swing (50-75 %).

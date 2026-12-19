@@ -2032,11 +2032,10 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
     master_fx_.process(left, right, frames, master_value(kMasterFilter), master_value(kMasterCrush),
                        master_value(kMasterStutter), 0.25f * beat * float(ENAGA_SAMPLE_RATE));
     const float v = float(volume_) * (1.0f / float(kVolumeStart)), gain = v * v;
-    if (gain != 1.0f)
-        for (uint32_t i = 0; i < frames; i++) {
-            left[i] *= gain;
-            right[i] *= gain;
-        }
+    if (gain != 1.0f) {
+        enaga_scale(left, int(frames), gain);
+        enaga_scale(right, int(frames), gain);
+    }
     for (uint32_t i = click_from_; i < frames && click_left_ > 0; i++, click_left_--) {   // the metronome's tick
         const float env = float(click_left_) * (1.0f / float(kClickFrames));
         const float x = 0.06f * env * env * enaga::dsp::sin_turns(click_phase_);

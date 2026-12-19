@@ -34,6 +34,9 @@ struct Recipe {
     // The whole hit again, `bursts` times gap_s apart (a bird's tweets, a cricket, a shaker's two shakes).
     int bursts = 0;
     float gap_s = 0.0f;
+    // RESONATOR: up to three modes (a bar, a skin, a bell: res_hz, x r2, x r3) struck at the hit and left to ring
+    // (res_s to fall, higher modes sooner). Two multiplies a frame each, stopped once quiet.
+    float res_hz = 0.0f, res_r2 = 0.0f, res_r3 = 0.0f, res_s = 0.0f, res = 0.0f;
 
     constexpr Recipe partial(float r, float l) const { Recipe x = *this; x.ratio2 = r; x.level2 = l; return x; }
     constexpr Recipe shape(int w) const { Recipe x = *this; x.wave = w; return x; }
@@ -55,6 +58,9 @@ struct Recipe {
     }
     constexpr Recipe ring(float tail_s_, float tail_) const { Recipe x = *this; x.tail_s = tail_s_; x.tail = tail_; return x; }
     constexpr Recipe again(int n, float gap) const { Recipe x = *this; x.bursts = n; x.gap_s = gap; return x; }
+    constexpr Recipe modes(float hz_, float r2, float r3, float s, float l) const {
+        Recipe x = *this; x.res_hz = hz_; x.res_r2 = r2; x.res_r3 = r3; x.res_s = s; x.res = l; return x;
+    }
 };
 
 // A body: base pitch, the drop above it (Hz) and how fast it falls, decay, level.
@@ -77,8 +83,10 @@ const Recipe kRecipes[kDrumKits][kSoundCount] = {
         body(1700, 0, 0.01f, 0.012f, 0.3f).knock(0.4f).noise_(0.025f, 0.9f).filter(B, 2600, 2.5f).high(1200),            // DOIGTS: a finger snap
         none().noise_(0.026f, 0.9f).filter(H, 6000),                                                                      // TSS
         none().noise_(0.3f, 0.45f).filter(B, 8000, 0.6f).high(5000),                                                     // TCHHH
-        body(98, 35, 0.03f, 0.24f, 0.85f).partial(1.59f, 0.2f).knock(0.15f).noise_(0.02f, 0.12f).filter(L, 2000),       // DOUM
-        body(165, 45, 0.03f, 0.18f, 0.8f).partial(1.59f, 0.2f).knock(0.15f).noise_(0.015f, 0.12f).filter(L, 3000),      // TOM
+        body(98, 35, 0.03f, 0.24f, 0.85f).partial(1.59f, 0.2f).knock(0.15f).noise_(0.02f, 0.12f).filter(L, 2000)
+            .modes(156, 1.35f, 1.67f, 0.12f, 0.22f),                                                                     // DOUM: the skin's modes
+        body(165, 45, 0.03f, 0.18f, 0.8f).partial(1.59f, 0.2f).knock(0.15f).noise_(0.015f, 0.12f).filter(L, 3000)
+            .modes(262, 1.35f, 1.67f, 0.1f, 0.2f),                                                                       // TOM: the skin's modes
         body(560, 140, 0.003f, 0.035f, 0.5f).partial(2.4f, 0.6f).noise_(0.01f, 0.35f).filter(B, 3000, 1.0f),            // TOC
     },
     {   // TECHNO: the dance floor's machine, dry and punchy, driven
@@ -115,11 +123,13 @@ const Recipe kRecipes[kDrumKits][kSoundCount] = {
         body(75, 60, 0.012f, 0.25f, 1.0f).partial(1.59f, 0.35f).noise_(0.015f, 0.35f).filter(L, 2500),                    // DJEMBE: low
         body(290, 90, 0.006f, 0.09f, 0.7f).partial(1.59f, 0.4f).knock(0.3f).noise_(0.03f, 0.5f).filter(B, 2500, 1.2f),  // DJEM MAIN: slapped by hand
         none().noise_(0.05f, 0.55f).filter(H, 6000).swell(0.025f).again(2, 0.11f),                                       // SHAKER: shaken, not hit
-        body(1700, 0, 0.005f, 0.03f, 0.7f).knock(0.1f),                                                                   // CLAVES: lower
+        body(2500, 300, 0.002f, 0.006f, 0.15f).knock(0.25f).modes(2500, 2.76f, 5.4f, 0.07f, 0.75f),                     // CLAVES: a wooden bar
         body(300, 60, 0.01f, 0.03f, 0.35f).knock(0.3f).metal(2900, 0.15f, 0.15f, 0.55f).filter(B, 7500, 1.5f).high(4000),  // TAMBOURI: jingles
-        body(150, 40, 0.01f, 0.22f, 0.85f).partial(1.59f, 0.3f).noise_(0.01f, 0.3f).filter(B, 1500, 1.0f),               // CONGA: lower
-        body(300, 70, 0.008f, 0.12f, 0.75f).partial(1.59f, 0.3f).noise_(0.008f, 0.3f).filter(B, 2500, 1.0f),             // BONGO: lower
-        body(1800, 0, 0.005f, 0.5f, 0.28f).partial(2.73f, 0.45f).knock(0.05f),                                           // TRIANGLE: shorter
+        body(150, 40, 0.01f, 0.22f, 0.85f).partial(1.59f, 0.3f).noise_(0.01f, 0.3f).filter(B, 1500, 1.0f)
+            .modes(240, 1.35f, 1.67f, 0.1f, 0.2f),                                                                       // CONGA: lower
+        body(300, 70, 0.008f, 0.12f, 0.75f).partial(1.59f, 0.3f).noise_(0.008f, 0.3f).filter(B, 2500, 1.0f)
+            .modes(480, 1.35f, 1.67f, 0.07f, 0.2f),                                                                      // BONGO: lower
+        body(2600, 200, 0.002f, 0.004f, 0.1f).knock(0.08f).modes(1250, 2.76f, 5.4f, 1.4f, 0.3f),                        // TRIANGLE: a steel bar, ringing
     },
     {   // NATURE
         body(42, 30, 0.1f, 0.5f, 0.6f).noise_(0.5f, 1.6f).filter(L, 260).swell(0.03f),                                    // TONNERRE: shorter
@@ -127,9 +137,11 @@ const Recipe kRecipes[kDrumKits][kSoundCount] = {
         body(2600, 2400, 0.025f, 0.06f, 0.45f).trill(28, 0.06f).again(3, 0.1f),                                         // OISEAU: falling tweets, trilled
         none().noise_(0.01f, 1.0f).filter(L, 4000).high(600).again(3, 0.022f),                                           // CRAC
         none().noise_(0.45f, 1.8f).filter(L, 700).swell(0.12f),                                                          // VAGUE: shorter, it rolls in
-        none().squares(120, 2.01f, 0.12f, 0.9f).filter(B, 800, 3.0f).swell(0.02f).pulse(25, 0.9f).again(2, 0.22f),        // CRAPAUD: a ratchety croak
+        body(520, 60, 0.004f, 0.01f, 0.15f).knock(0.06f).noise_(0.004f, 0.1f).filter(B, 3000)
+            .modes(520, 2.71f, 5.15f, 2.2f, 0.35f),                                                                      // BOL: a singing bowl struck
         body(4600, 0, 0.005f, 0.012f, 0.35f).partial(1.02f, 0.8f).again(4, 0.032f),                                     // GRILLON
-        body(720, 90, 0.006f, 0.045f, 0.7f).partial(2.31f, 0.4f).noise_(0.004f, 0.3f).filter(H, 1500),                   // BOIS
+        body(720, 90, 0.006f, 0.02f, 0.2f).knock(0.3f).noise_(0.004f, 0.2f).filter(H, 1500)
+            .modes(720, 2.4f, 4.4f, 0.06f, 0.8f),                                                                        // BOIS: a wood block
     },
 };
 
@@ -202,6 +214,20 @@ void DrumVoice::trigger(float velocity, float ratio, float length, float filter,
     tail_amp_ = r.tail > 0.0f && claps_left_ == 0 ? r.tail * noise_gain_ * velocity : 0.0f;
     attack_from_ = 0;
     age_ = 0;
+    // The resonator's modes: each starts on its sine (no jump); TIMBRE brings the upper ones up.
+    for (int k = 0; k < kModes; k++) {
+        const float m = k == 0 ? 1.0f : k == 1 ? r.res_r2 : r.res_r3;
+        const float turns = r.res_hz * m * ratio / kRate;
+        const float time = r.res_s * length / (ratio * (1.0f + (1.6f - 1.5f * timbre_) * float(k)));   // TIMBRE: wood (upper modes damped) to metal (they ring)
+        res_level_[k] = 0.0f, res_y1_[k] = res_y2_[k] = 0.0f;
+        if (r.res <= 0.0f || m <= 0.0f || turns >= 0.45f || time <= 0.0f) continue;
+        const float rr = decay(time), level = r.res * velocity * (k == 0 ? 1.0f : (0.45f + 0.55f * timbre_) / float(k));
+        res_a_[k] = 2.0f * rr * sin_turns(turns + 0.25f);
+        res_b_[k] = rr * rr;
+        res_y1_[k] = level * sin_turns(turns);
+        res_level_[k] = level;
+        res_ln_[k] = -1.0f / (time * kRate);
+    }
 }
 
 void DrumVoice::sweep_filter(uint32_t frames) {
@@ -337,6 +363,20 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
         noise_amp = 0.0f, tail_amp = 0.0f;
     }
     noise_amp_ = noise_amp, tail_amp_ = tail_amp;
+
+    // The resonator: each mode still heard, y(n+1) = a y(n) - b y(n-1).
+    for (int k = 0; k < kModes; k++) {
+        if (res_level_[k] < 1e-4f) continue;
+        res_level_[k] *= exp(float(n) * res_ln_[k]);
+        const float a = res_a_[k], b = res_b_[k];
+        float y1 = res_y1_[k], y2 = res_y2_[k];
+        for (int i = 0; i < n; i++) {
+            const float y = a * y1 - b * y2;
+            y2 = y1, y1 = y;
+            body[i] += y;
+        }
+        res_y1_[k] = y1, res_y2_[k] = y2;
+    }
 
     // The pulse of a croak (per frame: it's quick).
     if (r.am_depth > 0.0f) {

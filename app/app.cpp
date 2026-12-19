@@ -113,7 +113,7 @@ const char *const kDrumNames[kKitCount][kRows] = {
     {"BOUM", "TCHAK", "PCHH", "TSS", "TCHHH", "DOUM", "TOM", "BIP"},
     {"BOUM 808", "CAISSE", "CLAP", "TSS", "TCHHH", "TOM", "CLOCHE", "RIM"},
     {"DJEMBE", "DJEM MAIN", "SHAKER", "CLAVES", "TAMBOURI", "CONGA", "BONGO", "TRIANGLE"},
-    {"TONNERRE", "GOUTTE", "OISEAU", "CRAC", "VAGUE", "CRAPAUD", "GRILLON", "BOIS"}};
+    {"TONNERRE", "GOUTTE", "OISEAU", "CRAC", "VAGUE", "BOL", "GRILLON", "BOIS"}};
 // Each kit's sound's family, so a drum pad's list offers its own kind first: 0 GROSSE CAISSE, 1 CAISSE CLAIRE, 2 CLAP,
 // 3 CHARLEY, 4 CYMBALE, 5 TOM, 6 PERCUS, 7 BRUITAGE. A pad's own kind: its row's in BATTERIE.
 constexpr int kDrumFamilies = 8;

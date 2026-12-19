@@ -1,6 +1,6 @@
 // The drum track's sounds, built as the analog drum machines of the 80s were: a BODY (a sine, or harder, whose pitch
 // drops after the hit: the skin), a SOURCE of noise or metal (six squares) through a filter and its own envelope (the
-// snare's wires, hats, cymbals, the clap's hands), and a CLICK (the beater). Each sound has one voice; hitting it
+// snare's wires, hats, cymbals, the clap's hands), a CLICK (the beater) and a RESONATOR (a bar's, a bell's modes). Each sound has one voice; hitting it
 // again starts it over. Audio context only.
 #pragma once
 
@@ -44,10 +44,10 @@ public:
     void trigger(float velocity, float ratio = 1.0f, float length = 1.0f, float filter = 1.0f, float envelope = 0.0f,
                  float timbre = 0.0f, float noise = 0.0f, float variation = 0.0f, float drive = 0.0f, float click = 0.0f,
                  float drop = 0.0f);
-    void choke() { offset_ += last_; last_ = 0.0f; amp_ = 0.0f; noise_amp_ = 0.0f; click_ = 0.0f; playing_sample_ = false; }   // the open hat, when the closed one plays
+    void choke() { offset_ += last_; last_ = 0.0f; amp_ = 0.0f; res_level_[0] = res_level_[1] = res_level_[2] = 0.0f; noise_amp_ = 0.0f; click_ = 0.0f; playing_sample_ = false; }   // the open hat, when the closed one plays
     void render_add(float *out, uint32_t frames);
     bool active() const {
-        return playing_sample_ || amp_ > 1e-4f || noise_amp_ > 1e-4f || tail_amp_ > 1e-4f || click_ > 1e-4f || offset_ > 1e-4f || offset_ < -1e-4f;
+        return playing_sample_ || res_level_[0] > 1e-4f || res_level_[1] > 1e-4f || res_level_[2] > 1e-4f || amp_ > 1e-4f || noise_amp_ > 1e-4f || tail_amp_ > 1e-4f || click_ > 1e-4f || offset_ > 1e-4f || offset_ < -1e-4f;
     }
 
 private:
@@ -75,6 +75,10 @@ private:
     float click_last_ = 0.0f;
     float last_ = 0.0f, offset_ = 0.0f;    // the last output, and what a cut or a new hit leaves of it (fades in ~3 ms: no click)
     uint32_t age_ = 0;                     // frames since the hit
+    // The resonator's modes (two-pole, as the piano's partials): coefficients, state, level now, its fall (log).
+    static constexpr int kModes = 3;
+    float res_a_[kModes] = {}, res_b_[kModes] = {}, res_y1_[kModes] = {}, res_y2_[kModes] = {};
+    float res_level_[kModes] = {}, res_ln_[kModes] = {};
     float random();                        // -1..1
     const float *sample_ = nullptr;        // a recorded sound, when there is one
     const volatile uint32_t *sample_length_ = nullptr;

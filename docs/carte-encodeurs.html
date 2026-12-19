@@ -30,7 +30,7 @@ h2+p{margin:0 0 10px;color:var(--free)}
 .key i{display:inline-block;width:12px;height:12px;border-radius:3px;outline:2px solid #2bb673;margin-right:4px;vertical-align:-1px}
 </style></head><body>
 <header><div><h1>Les encodeurs, menu par menu</h1>
-<p>Chaque carte montre les 4 groupes (A à D) et leurs 4 réglages. Les cases en pointillé sont libres. État du 20 décembre, 1 h (PR 8), pas encore essayé sur la machine.</p></div></header>
+<p>Chaque carte montre les 4 groupes (A à D) et leurs 4 réglages. Les cases en pointillé sont libres. État du 20 décembre, 1 h (PR 8, vérifiée case par case), pas encore essayé sur la machine.</p></div></header>
 <main id="m"></main>
 <script>
 {
@@ -44,7 +44,7 @@ const sections=[
   ['STEP tenu (cette note)',[['','FORCE','DUREE','ROULEMENT','DUREE ROUL']]],
   ['STEP tenu, voix (TRK5-7)',[['','FORCE','DUREE','DEBUT','FIN']]]]],
  ['TRK 2-4 : SYNTHESE','TRK touché deux fois. L\'instrument et ses notes (étage MIDI).',[
-  ['Basse',[['A','BRILLANT','DETUNE','SUB','SYNC'],['B','VIBRATO','OCTAVE','CLAQUE','GLISSE'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','FORME','DISTO OSC','RESONANCE','LARGEUR ONDE']]],
+  ['Basse',[['A','BRILLANT','DETUNE','SUB','SYNC'],['B','VIBRATO','OCTAVE','CLAQUE','RESONANCE'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','FORME','DISTO OSC','GLISSE','LARGEUR ONDE']]],
   ['Piano',[['A','BRILLANT','DETUNE','DURETE','TON'],['B','VIBRATO','OCTAVE','DECLIN','INHARMONIE'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','ARPEGE','OCTAVE ARP','VIT ARP','BRUIT']]],
   ['Nappe (et cordes, vents...)',[['A','BRILLANT','DETUNE','DURETE','PARTIELS'],['B','VIBRATO','OCTAVE','RETARD VIB','RESONANCE'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','ARPEGE','OCTAVE ARP','VIT ARP','BRUIT']]]]],
  ['TRK 2-4 : PISTE','Le son après l\'instrument (étage audio). C = MOUVEMENT ici (la note est dans SYNTHESE).',[
@@ -53,13 +53,13 @@ const sections=[
   ['Nappe',[['A','FILTRE','RADIO','COUPE BAS','RESO COUPE'],['B','REVERB','ECHO','FLANGER','LARGEUR'],['C','VAGUE','VIT VAGUE','ECHO REPET','ECHO TEMPS'],['D','DISTO','ECRASE','COMPRESSE','LOFI']]]]],
  ['Batterie et voix','Un seul menu PISTE. Pad de batterie tenu = ce son.',[
   ['Batterie (kit)',[['A','FILTRE','RADIO','COUPE BAS','RESO COUPE'],['B','REVERB','ECHO','REV TAILLE','REV TON'],['C','HAUTEUR','DUREE','PENTE ROUL','ENVELOPPE'],['D','DISTO','ECRASE','COMPRESSE','CRUNCH']]],
-  ['Batterie, pad tenu (ce son)',[['A','FILTRE','TIMBRE SON','ENVELOPPE','DOSE BRUIT'],['B','REVERB','ECHO','FLANGER','TEMPS FLANG'],['C','HAUTEUR','DUREE','PENTE ROUL','CHUTE HAUTEUR'],['D','DISTO SON','CRUNCH','ATTAQUE CLIC','VARIATION']]],
+  ['Batterie, pad tenu (ce son)',[['A','FILTRE','TIMBRE SON','CHUTE HAUTEUR','DOSE BRUIT'],['B','REVERB','ECHO','FLANGER','TEMPS FLANG'],['C','HAUTEUR','DUREE','PENTE ROUL','ENVELOPPE'],['D','DISTO SON','VARIATION','ATTAQUE CLIC','CRUNCH']]],
   ['SPLIT (TRK5)',[['A','FILTRE','RADIO','ROBOT','VOIX ROBOT'],['B','FLOU','ECHO','BEGAIE','HASARD'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','DISTO','ECRASE','COMPRESSE','CRUNCH']]],
   ['KEY (TRK6)',[['A','FILTRE','RADIO','NUAGE SON','HAUT NUAGE'],['B','FLOU','ECHO','GRAIN SON','TAILLE GRAIN'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','DISTO','ECRASE','COMPRESSE','CRUNCH']]],
   ['LOOPER (TRK7)',[['A','FILTRE','RADIO','ROBOT','ENVEL BEGAIE'],['B','FLOU','ECHO','BEGAIE','RALENTI'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','DISTO','ECRASE','COMPRESSE','CRUNCH']]]]],
  ['GLOBAL (F7)','Le morceau entier. VALUE : libre.',[
   ['Direct',[['','COMPRESS','SATURATION','GRAVE','AIGU']]],
-  ['Groupes',[['A','FILTRE','DUREE','HAUTEUR','ARPEGE'],['B','DUB','TPS ECHO','REV TAILLE','REV TON'],['C','TEMPO','SWING','GAMME','NOTE'],['D','TRITURE','BEGAIE','ROBOT','TON ROBOT']]]]]];
+  ['Groupes',[['A','FILTRE','GAMME','NOTE','BEGAIE'],['B','DUB','TPS ECHO','REV TAILLE','REV TON'],['C','HAUTEUR','DUREE','TEMPO','SWING'],['D','ARPEGE','TRITURE','ROBOT','TON ROBOT']]]]]];
 const cell=v=>v===F?'<span class="f">libre</span>':v.startsWith('!')?`<span class="p">${v.slice(1)}</span>`:v.startsWith('*')?`<span class="n">${v.slice(1)}</span>`:`<span>${v}</span>`;
 document.getElementById('m').innerHTML='<p class="key">Cases en pointillé : libres (à remplir plus tard, même famille). Sortis : FORCE de piste, ABIME. ECHO dans les groupes = le même envoi que VALUE appuyé.</p>'+sections.map(([t,d,cards])=>`<h2>${t}</h2><p>${d}</p><div class="tracks">${cards.map(([n,rows])=>`<div class="card"><h3>${n}</h3><div class="g">${rows.map(r=>`<b>${r[0]}</b>`+r.slice(1).map(cell).join('')).join('')}</div></div>`).join('')}</div>`).join('');
 }

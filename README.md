@@ -81,16 +81,16 @@ Même réglage = même place partout : A1 FILTRE, A2 RADIO, B1 REVERB (FLOU sur 
 | **C NOTE** (TRK 2-4 : MOUVEMENT) | HAUTEUR, DUREE, PENTE ROUL, ENVELOPPE | WAH, BALAYE, ECHO REPET, ECHO TEMPS (écho MIDI) | TREMOLO / VAGUE, VITESSE, ECHO REPET, ECHO TEMPS | HAUTEUR, DUREE, ATTAQUE, RELACHE | HAUTEUR, DUREE, ATTAQUE, RELACHE | HAUTEUR, DUREE, ATTAQUE, RELACHE |
 | **D SALE** | DISTO, ECRASE, COMPRESSE, CRUNCH | DISTO, ECRASE, COMPRESSE, GRAS | DISTO, ECRASE, COMPRESSE, LOFI | DISTO, ECRASE, COMPRESSE, CRUNCH | DISTO, ECRASE, COMPRESSE, CRUNCH | DISTO, ECRASE, COMPRESSE, CRUNCH |
 
-Pad de batterie tenu (ce son, comme une boîte à rythmes analogique) : A FILTRE, TIMBRE, ENVELOPPE, DOSE BRUIT ; B REVERB, ECHO, FLANGER, TEMPS FLANG ; C HAUTEUR, DUREE, PENTE ROUL, CHUTE HAUTEUR ; D DISTO, CRUNCH, ATTAQUE CLIC, VARIATION. PENTE ROUL : à gauche, le roulement baisse (decrescendo) ; à droite, il monte (crescendo).
+Pad de batterie tenu (ce son, comme une boîte à rythmes analogique) : A FILTRE, TIMBRE, CHUTE HAUTEUR, DOSE BRUIT ; B REVERB, ECHO, FLANGER, TEMPS FLANG ; C HAUTEUR, DUREE, PENTE ROUL, ENVELOPPE ; D DISTO, VARIATION, ATTAQUE CLIC, CRUNCH. PENTE ROUL : à gauche, le roulement baisse (decrescendo) ; à droite, il monte (crescendo).
 
 Pistes 2 à 4 : **PISTE** = le son après l'instrument (filtres, effets, envois). **SYNTHESE** (`TRK` touché deux fois) = l'instrument et ses notes :
 
 | Groupe | Basse | Piano | Nappe |
 |---|---|---|---|
 | **A TIMBRE** | BRILLANT, DETUNE, SUB, SYNC | BRILLANT, DETUNE, DURETE, TON | BRILLANT, DETUNE, DURETE, PARTIELS |
-| **B MOUVEMENT** | VIBRATO, OCTAVE, CLAQUE, GLISSE | VIBRATO, OCTAVE, DECLIN, INHARMONIE | VIBRATO, OCTAVE, RETARD VIB, RESONANCE |
+| **B MOUVEMENT** | VIBRATO, OCTAVE, CLAQUE, RESONANCE | VIBRATO, OCTAVE, DECLIN, INHARMONIE | VIBRATO, OCTAVE, RETARD VIB, RESONANCE |
 | **C NOTE** | HAUTEUR, DUREE, ATTAQUE, RELACHE | idem | idem |
-| **D JEU** (basse : ONDE) | FORME, DISTO OSC, RESONANCE, LARGEUR ONDE | ARPEGE, OCTAVE ARP, VIT ARP, BRUIT | ARPEGE, OCTAVE ARP, VIT ARP, BRUIT |
+| **D JEU** (basse : ONDE) | FORME, DISTO OSC, GLISSE, LARGEUR ONDE | ARPEGE, OCTAVE ARP, VIT ARP, BRUIT | ARPEGE, OCTAVE ARP, VIT ARP, BRUIT |
 
 ARPEGE : HAUT, BAS, HAUT-BAS, BAS-HAUT ou HASARD ; il tourne sur les notes tenues ensemble. OCTAVE ARP : 1 à 3 octaves. VIT ARP à 0 = l'accord d'un coup, monté = notes plus espacées (jusqu'à 2 temps). BRUIT : du souffle jusqu'au milieu, puis de la FM. RETARD VIB : le vibrato n'arrive que sur les notes tenues.
 
@@ -102,7 +102,7 @@ En direct sur `GLOBAL` : `A` COMPRESS, `B` SATURATION, `C` GRAVE, `D` AIGU (coup
 
 | Groupe | Réglages |
 |---|---|
-| **A COULEUR** | FILTRE, DUREE, HAUTEUR, ARPEGE |
+| **A COULEUR** | FILTRE, GAMME, NOTE, BEGAIE |
 | **B ESPACE** | DUB, TPS ECHO, REV TAILLE, REV TON |
-| **C NOTE** | TEMPO, SWING, GAMME, NOTE |
-| **D SALE** | TRITURE, BEGAIE, ROBOT, TON ROBOT |
+| **C NOTE** | HAUTEUR, DUREE, TEMPO, SWING |
+| **D SALE** | ARPEGE, TRITURE, ROBOT, TON ROBOT |

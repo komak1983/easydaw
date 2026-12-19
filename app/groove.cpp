@@ -1146,7 +1146,7 @@ void Groove::run_arp(int track, Arp &a) {
 }
 
 // ECHO MIDI (PISTE, TRK 2-4): the step's notes again REPETITIONS times (1-8), every TEMPS steps (1-16), each one
-// BAISSE softer. Four at once a track, the oldest taken again: echoes go on over the next notes.
+// softer (the last at about an eighth). Four at once a track, the oldest taken again: echoes go on over the next notes.
 void Groove::start_echo(int track, uint32_t rows, int step, float velocity, int32_t gate) {
     const int m = melodic_slot(track);
     if (m < 0 || rows == 0) return;
@@ -1155,10 +1155,10 @@ void Groove::start_echo(int track, uint32_t rows, int step, float velocity, int3
     Echo &e = echoes_[m][echo_next_[m]];
     echo_next_[m] = uint8_t((echo_next_[m] + 1) & 3);
     const int steps = 1 + strip_at(track, kEchoSteps, step) * 16 / (kSoundMax + 1);
-    e.factor = 0.85f - 0.75f * float(strip_at(track, kEchoFall, step)) * (1.0f / float(kSoundMax));
     e.every = int32_t(step_frames(track, 0) * float(steps));
     e.frames = e.every;
     e.left = 1 + repeats * 8 / (kSoundMax + 1);
+    e.factor = enaga::dsp::exp2(-3.0f / float(e.left));   // softer each time, the last at about an eighth
     e.step = step;
     e.rows = rows;
     e.velocity = velocity * e.factor;

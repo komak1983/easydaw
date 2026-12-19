@@ -923,10 +923,12 @@ public:
         }
         if (melodic_here() && bank != kStepBank) {   // PISTE of TRK 2-4: audio only
             static const int8_t kStrip[3][4][4] = {
-                // A FILTRE RADIO COUPE BAS RESO COUPE / B REVERB, ECHO MIDI (REPET TEMPS BAISSE) / C the moving effect, LARGEUR / D dirt, LOFI
-                {{3, 15, 45, 46}, {5, 42, 43, 44}, {7, 11, 47, 52}, {12, 13, 14, 6}},    // bass: WAH / .. GRAS (full: no LOFI)
-                {{3, 15, 45, 46}, {5, 42, 43, 44}, {6, 10, 47, 52}, {12, 13, 14, 48}},   // piano: TREMOLO VITESSE / ..
-                {{3, 15, 45, 46}, {5, 42, 43, 44}, {6, 10, 47, 52}, {12, 13, 14, 48}}};  // pad: VAGUE VITESSE / ..
+                // The same place everywhere: A1 FILTRE A2 RADIO, B1 REVERB B2 ECHO B3 FLANGER, D1 DISTO D2 ECRASE; a setting
+                // and its finer one side by side. A .. COUPE BAS RESO COUPE / B .. LARGEUR / C the moving effect and its speed,
+                // ECHO MIDI (REPET TEMPS) / D .. COMPRESSE, LOFI
+                {{3, 15, 45, 46}, {5, 1, 52, 47}, {7, 11, 42, 43}, {13, 14, 12, 6}},    // bass: WAH / .. GRAS (full: no LOFI)
+                {{3, 15, 45, 46}, {5, 1, 52, 47}, {6, 10, 42, 43}, {13, 14, 12, 48}},   // piano: TREMOLO VITESSE / ..
+                {{3, 15, 45, 46}, {5, 1, 52, 47}, {6, 10, 42, 43}, {13, 14, 12, 48}}};  // pad: VAGUE VITESSE / ..
             const int e = groove_.kind(track_) == kBass ? 0 : groove_.kind(track_) == kPiano ? 1 : 2;
             const int t = kStrip[e][bank][k];
             return t >= 12 && t < 16 && !has_tones() ? -1 : t;
@@ -940,17 +942,17 @@ public:
         // what moves or repeats), C NOTE (HAUTEUR, DUREE, rhythm, FORCE), D SALE (DISTO, ECRASE, what dirties).
         // 0-7 effects (HAUTEUR ECHO DUREE FILTRE FORCE REVERB fx1 fx2), 8-11 SON, 12-15 COMPRESSE DISTO ECRASE RADIO.
         static const int8_t kGroups[kTrackCount][4][4] = {
-            {{3, 15, 7, 12}, {1, 5, 8, 9}, {0, 2, 4, 24}, {13, 14, 6, 10}},      // drums: ENVELOPPE / REVERB, its TAILLE TON / PENTE of the rolls (each drum's own) / CRUNCH ABIME
-            {{3, 15, 8, 12}, {1, 5, 7, 11}, {0, 2, 4, 9}, {13, 14, 6, 10}},      // bass: TON / WAH BALAYE / GLISSE / GRAS CLAQUE
-            {{3, 15, 8, 9}, {1, 5, 6, 11}, {0, 2, 4, 12}, {13, 14, 7, 10}},      // SPLIT: ATTAQUE RELACHE / BEGAIE HASARD / COMPRESSE / ROBOT VOIX
-            {{3, 15, 8, 9}, {1, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // pad: ATTAQUE RELACHE / VAGUE VITESSE / ARPEGE SENS
-            {{3, 15, 8, 9}, {1, 5, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // piano: BRILLANT RELACHE / TREMOLO VITESSE / ARPEGE SENS
-            {{3, 15, 8, 9}, {1, 5, 6, 10}, {0, 2, 4, 12}, {13, 14, 7, 11}},      // KEY: ATTAQUE RELACHE / GRAIN TAILLE / COMPRESSE / NUAGE HAUTEUR
-            {{3, 15, 8, 9}, {1, 5, 7, 11}, {0, 2, 4, 12}, {13, 14, 6, 10}}};     // LOOPER: ATTAQUE RELACHE / BEGAIE RALENTI / COMPRESSE / ROBOT ENVELOPPE
+            {{3, 15, 7, 12}, {5, 1, 8, 9}, {0, 2, 4, 24}, {13, 14, 6, 10}},      // drums: ENVELOPPE / REVERB, its TAILLE TON / PENTE of the rolls (each drum's own) / CRUNCH ABIME
+            {{3, 15, 8, 12}, {5, 1, 7, 11}, {0, 2, 4, 9}, {13, 14, 6, 10}},      // bass: TON / WAH BALAYE / GLISSE / GRAS CLAQUE
+            {{3, 15, 8, 9}, {5, 1, 6, 11}, {0, 2, 4, 12}, {13, 14, 7, 10}},      // SPLIT: ATTAQUE RELACHE / BEGAIE HASARD / COMPRESSE / ROBOT VOIX
+            {{3, 15, 8, 9}, {5, 1, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // pad: ATTAQUE RELACHE / VAGUE VITESSE / ARPEGE SENS
+            {{3, 15, 8, 9}, {5, 1, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // piano: BRILLANT RELACHE / TREMOLO VITESSE / ARPEGE SENS
+            {{3, 15, 8, 9}, {5, 1, 6, 10}, {0, 2, 4, 12}, {13, 14, 7, 11}},      // KEY: ATTAQUE RELACHE / GRAIN TAILLE / COMPRESSE / NUAGE HAUTEUR
+            {{3, 15, 8, 9}, {5, 1, 7, 11}, {0, 2, 4, 12}, {13, 14, 6, 10}}};     // LOOPER: ATTAQUE RELACHE / BEGAIE RALENTI / COMPRESSE / ROBOT ENVELOPPE
         // A drum pad held: that drum's own, A COULEUR (FILTRE TIMBRE ENVELOPPE BRUIT), B ESPACE (ECHO REVERB VARIATION: the
         // sends of this sound), C NOTE as always, D SALE (DISTO, CRUNCH). What belongs to the whole kit isn't there.
         if (track_ == kDrums && one_drum()) {
-            static const int8_t kOne[4][4] = {{3, 26, 7, 27}, {1, 5, 28, -1}, {0, 2, 4, 24}, {29, 53, 6, 54}};   // D: .. FLANGER .. its TEMPS
+            static const int8_t kOne[4][4] = {{3, 26, 7, 27}, {5, 1, 53, 54}, {0, 2, 4, 24}, {29, 28, 6, -1}};   // B: .. FLANGER, its TEMPS; D: .. VARIATION
             return kOne[bank][k];
         }
         const int t = kGroups[groove_.kind(track_)][bank][k];

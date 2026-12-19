@@ -2222,7 +2222,7 @@ public:
                 track_ = kTrackOrder[i];
                 track_menu();
             }
-        for (int k : {int(ENAGA_KEY_F2), int(ENAGA_KEY_F8)})
+        for (int k : {int(ENAGA_KEY_F2), int(ENAGA_KEY_F3), int(ENAGA_KEY_F8)})
             if (key_held_[k] && !key_long_[k] && now_ - key_since_[k] >= kLongMs) {
                 key_long_[k] = true;
                 long_press(k);
@@ -2261,8 +2261,8 @@ public:
             recording_ = !recording_;
             break;
         case ENAGA_KEY_F3:                     // the help of the screen shown; again: back
-            if (mode_ == kHelp) mode_ = help_back_;
-            else { leave_sampling(); help_back_ = mode_ == kSongs ? kPlaying : mode_; help_func_ = false; mode_ = kHelp; }
+            if (mode_ == kHelp) mode_ = help_back_, help_profile_ = false;
+            else { leave_sampling(); help_profile_ = false; help_back_ = mode_ == kSongs ? kPlaying : mode_; help_func_ = false; mode_ = kHelp; }
             break;
         case ENAGA_KEY_F4:                     // HOUSE: the songs; again: back
             if (mode_ == kSongs) { stop_preview(); mode_ = kPlaying; }
@@ -2277,6 +2277,12 @@ public:
     }
     void long_press(int key) {
         switch (key) {
+        case ENAGA_KEY_F3:                     // F3 held: the processor's load, everything at once (CLR: the worst blocks cleared)
+            if (mode_ != kHelp) help_back_ = mode_ == kSongs ? kPlaying : mode_;
+            help_func_ = false, help_profile_ = true, mode_ = kHelp;
+            groove_.clear_peaks();
+            enaga::audio_load_max(true);
+            break;
         case ENAGA_KEY_F2:                     // REC held: a sound, from the microphone
             if (track_ == kDrums) enter_sampling();
             else if (is_voice(track_)) record_voice();
@@ -2328,8 +2334,14 @@ public:
             if (!down && !key_long_[key]) short_press(key);
             return;
         }
+        if (mode_ == kHelp && down && help_profile_ && key == ENAGA_KEY_CLR) {   // the profile: CLR clears the worst blocks, it stays
+            groove_.clear_peaks();
+            enaga::audio_load_max(true);
+            return;
+        }
         if (mode_ == kHelp && down && key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6) {   // any key: the help goes
             mode_ = help_back_;
+            help_profile_ = false;
             if (key == ENAGA_KEY_OK || key == ENAGA_KEY_CLR) return;
         }
         if (key == ENAGA_KEY_F7) {   // FX tapped: the song's settings (again: back); held: ON / OFF, while held
@@ -2576,6 +2588,7 @@ public:
         if (ms - profiled_at_ >= 1000) {       // each second: what each part of the sound cost (F3's bottom line)
             profiled_at_ = ms;
             for (int k = 0; k < Groove::kProfCount; k++) profiled_[k] = groove_.profile(k);
+            profiled_blocks_ = groove_.profile_blocks();
             groove_.reset_profile();
         }
         if (ms - kept_at_ > kKeepMs) {         // now and then, the music onto the card if it changed
@@ -3168,8 +3181,45 @@ private:
     }
 
     // The help (F3): what the keys do on the screen it was opened from; FUNC tapped alone: what FUNC changes there.
+    // F3 held: the load on one screen that stays still. Each part: its cost now and its worst block since CLR (in %
+    // of what the processor may take; over 100 a click is heard), and where in the song the whole sound cost most.
+    void draw_profile(enaga::Canvas &canvas) {
+        canvas.text(2, 19, "CPU  PIC  (CLR: A 0)", 15);
+        canvas.rect(0, 28, 128, 1, 6);
+        const uint32_t all = profiled_[Groove::kProfAll], blocks = profiled_blocks_;
+        const float avg = float(enaga::audio_load_average()) * 0.1f;
+        const float scale = all > 0 && blocks > 0 ? avg * float(blocks) / float(all) : 0.0f;   // % per cycle of one block
+        char v[3][8], line[24];
+        auto put = [&](int y, const char *name, int k) {
+            label(v[0], "", int(float(profiled_[k]) / float(blocks > 0 ? blocks : 1) * scale + 0.5f), false);
+            label(v[1], "", int(float(groove_.profile_peak(k)) * scale + 0.5f), false);
+            int n = 0;
+            for (const char *part : {name, " ", (const char *)v[0], "% PIC ", (const char *)v[1], "%"})
+                for (int j = 0; part[j] && n < 23; j++) line[n++] = part[j];
+            line[n] = 0;
+            canvas.text(2, y, line, groove_.profile_peak(k) * scale > 100.0f ? 15 : 12);
+        };
+        int y = 31;
+        for (int i = 0; i < kTrackCount; i++, y += 9) {
+            const char name[3] = {'T', char('1' + i), 0};
+            put(y, name, kTrackOrder[i]);
+        }
+        put(y, "FX", Groove::kProfSends), y += 9;
+        put(y, "MA", Groove::kProfMaster), y += 9;
+        put(y, "TT", Groove::kProfAll), y += 9;
+        char total[16], top[16], clicks[16], text[40];
+        label(total, "", int((enaga::audio_load_max(false) + 5) / 10), false);
+        label(top, "", int(groove_.profile_peak_step() + 1), false);
+        label(clicks, "", int(enaga::audio_overruns() > 9999 ? 9999 : enaga::audio_overruns()), false);
+        int n = 0;
+        for (const char *part : {"MAX ", (const char *)total, "% PAS ", groove_.profile_peak_step() >= 0 ? (const char *)top : "-", " CLIC ", (const char *)clicks})
+            for (int j = 0; part[j] && n < 39; j++) text[n++] = part[j];
+        text[n] = 0;
+        canvas.text(2, y + 2, text, 15);
+    }
     void draw_help(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
+        if (help_profile_) { draw_profile(canvas); return; }
         static const char *const kDrumsH[] = {"BATTERIE (TRK1)", "PAD: JOUE UN SON", "HAUT/BAS: LIGNE (SON)", "< >: PAS DE LA LIGNE",
             "STEP: POSER UNE NOTE", "STEP TENU: SES REGLAGES", "PAD TENU+BOUTON: LE", "  VOL/PAN DE CE SON", "OCTAVE <>: PAS 17-64", "FUNC+HAUT/BAS: COPIE",
             "VALUE: BASE  CLR: EFFACE", nullptr};
@@ -4155,7 +4205,8 @@ private:
     Groove groove_;
     Song saved_{};                             // the music as last kept on the card
     bool has_song_[kSlots] = {};               // the songs' screen: which songs are on the card
-    uint32_t profiled_[Groove::kProfCount] = {}, profiled_at_ = 0;   // the sound's costs, the last second
+    uint32_t profiled_[Groove::kProfCount] = {}, profiled_blocks_ = 0, profiled_at_ = 0;
+    bool help_profile_ = false;                 // F3 held: the processor's costs on one screen, with the worst block of each   // the sound's costs, the last second
     uint32_t battery_at_ = 0;                   // when the batteries were last looked at
     bool battery_low_ = false;
     uint32_t repeat_at_ = 0;                    // the next time a held < > goes on by itself

@@ -965,6 +965,12 @@ public:
     enum Profile : int { kProfSends = kTrackCount, kProfMaster, kProfAll, kProfCount };
     uint32_t profile(int k) const { return prof_[k]; }
     void reset_profile() { prof_reset_ = prof_reset_ + 1; }
+    // The costliest single block of each part since the peaks were cleared (cycles), the blocks counted in profile(),
+    // and where the song was (its step) when the whole sound cost most.
+    uint32_t profile_peak(int k) const { return prof_peak_[k]; }
+    uint32_t profile_blocks() const { return prof_blocks_; }
+    int profile_peak_step() const { return prof_peak_step_; }
+    void clear_peaks() { prof_peak_reset_ = prof_peak_reset_ + 1; }
     int master_movement(int p, int step) const { return master_movement_[p][step]; }
     void record_master_movement(int p, int step, int v) {
         if (step >= 0 && step < kMaxSteps) master_movement_[p][step] = clamp_master(p, v);
@@ -1305,6 +1311,9 @@ private:
     volatile uint32_t prof_[kProfCount] = {};
     volatile uint32_t prof_reset_ = 0;
     uint32_t prof_reset_seen_ = 0;
+    volatile uint32_t prof_peak_[kProfCount] = {}, prof_blocks_ = 0, prof_peak_reset_ = 0;
+    volatile int prof_peak_step_ = -1;
+    uint32_t prof_prev_[kProfCount] = {}, prof_peak_seen_ = 0;
     uint32_t drum_verb_tail_ = 0, verb_tail_ = 0, echo_tail_ = 0;   // frames their tails still sound
     float dverb_l_[ENAGA_BLOCK_FRAMES] = {}, dverb_r_[ENAGA_BLOCK_FRAMES] = {};
     MasterFx master_fx_;

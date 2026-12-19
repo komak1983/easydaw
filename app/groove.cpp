@@ -1804,7 +1804,13 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
                     uint32_t frames) {
     if (prof_reset_ != prof_reset_seen_) {             // the costs read: from 0 again
         prof_reset_seen_ = prof_reset_;
-        for (int k = 0; k < kProfCount; k++) prof_[k] = 0;
+        for (int k = 0; k < kProfCount; k++) prof_[k] = 0, prof_prev_[k] = 0;
+        prof_blocks_ = 0;
+    }
+    if (prof_peak_reset_ != prof_peak_seen_) {         // the peaks cleared
+        prof_peak_seen_ = prof_peak_reset_;
+        for (int k = 0; k < kProfCount; k++) prof_peak_[k] = 0;
+        prof_peak_step_ = -1;
     }
     const uint32_t render_from = cycles();
     // The transport. STOP: the LOOPER's loops end (PLAY: its steps start them again).
@@ -2048,6 +2054,15 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
     const uint32_t end = cycles();
     prof_[kProfMaster] = prof_[kProfMaster] + (end - master_from);
     prof_[kProfAll] = prof_[kProfAll] + (end - render_from);
+    // The costliest block of each part (a spike over 100 % hides in the average), and where the song was at the worst.
+    const bool worst = prof_[kProfAll] - prof_prev_[kProfAll] > prof_peak_[kProfAll];
+    for (int k = 0; k < kProfCount; k++) {
+        const uint32_t d = prof_[k] - prof_prev_[k];
+        if (d > prof_peak_[k]) prof_peak_[k] = d;
+        prof_prev_[k] = prof_[k];
+    }
+    if (worst) prof_peak_step_ = master_head_;
+    prof_blocks_ = prof_blocks_ + 1;
 }
 
 bool Groove::empty() const {

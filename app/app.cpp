@@ -1680,7 +1680,6 @@ public:
     // compares three songs' worth of memory, which empties the processor's cache under the audio. Every quarter
     // second, as it was, cost the sound a peak each time with nothing to find.
     void touched() {
-        touches_++;
         if (history_due_ == 0) history_due_since_ = now_;
         history_due_ = 2;
         history_touched_ = now_;
@@ -1738,6 +1737,7 @@ public:
         else history_at_++;
         if (look_into_ == &now_song_) copy_bytes(&history_[slot_of(history_at_)], &now_song_, sizeof now_song_);
         history_count_ = history_at_ + 1;
+        changes_++;
     }
     int slot_of(int at) const { return (history_first_ + at) % kUndo; }
     void undo(int by) {
@@ -1746,6 +1746,7 @@ public:
         const int to = history_at_ + by;
         if (to < 0 || to >= history_count_) { show_text(by < 0 ? "RIEN A ANNULER" : "RIEN A REFAIRE"); return; }
         history_at_ = to;
+        changes_++;                            // (the song kept on the card follows)
         int tempo = tempo_;
         groove_.load_from(history_[slot_of(to)], &tempo);
         set_tempo(tempo);
@@ -3006,13 +3007,14 @@ private:
     }
 
     // Writes the music to the card, if it changed since it was last kept.
-    // idle (the 5 s keep): nothing touched since the last look, the song isn't read again (save_to and the compare
-    // read 180 KB, a peak in the sound), only the other files' serials; once a minute all the same.
+    // idle (the 5 s keep): the song is read again only if the undo list took a change since the last look (save_to
+    // and the compare read 180 KB, a peak in the sound: pads played are touches, not changes), or while recording;
+    // once a minute all the same. Else only the other files' serials.
     void keep_song(bool idle = false) {
         Song &now = now_song_;
-        const bool look = !idle || touches_ != kept_touches_ || (recording_ && enaga::clock::running()) || now_ - kept_look_ms_ > 60000;
+        const bool look = !idle || !history_ || changes_ != kept_changes_ || (recording_ && enaga::clock::running()) || now_ - kept_look_ms_ > 60000;
         if (look) {
-            kept_touches_ = touches_, kept_look_ms_ = now_;
+            kept_changes_ = changes_, kept_look_ms_ = now_;
             groove_.save_to(now, tempo_);
             if (look_part_ >= 0 && look_into_ == &now_song_) begin_look();   // (the undo list's look was using it: from its start)
         }
@@ -4540,7 +4542,7 @@ private:
     bool look_differs_ = false;
     Song *look_into_ = nullptr;
     uint32_t look_ms_ = 0;
-    uint32_t touches_ = 0, kept_touches_ = 0, kept_look_ms_ = 0;   // touches counted: the 5 s keep looks only after one
+    uint32_t changes_ = 0, kept_changes_ = 0, kept_look_ms_ = 0;   // changes the undo list took: the 5 s keep looks only after one
     uint32_t history_touched_ = 0, history_due_since_ = 0;   // the last touch, and the first one not looked at yet
     int history_due_ = 2;                              // looks still owed (2: after the touch; 1: the late one)
     uint32_t swept_at_ = 0;                            // update's last full pass

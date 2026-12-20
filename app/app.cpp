@@ -2445,6 +2445,10 @@ public:
             log_pad('M', pad, velocity);
             return;
         }
+        // A pad can also come back alone well after a hit (simon's log: v3, half a second after a v19, a single tap):
+        // within a second of its hit, a press both tiny (under 8) and under a quarter of that hit is that hit's echo.
+        // Played softly on purpose, even a ghost note, a press is firmer than that: it plays.
+        if (at - pad_hit_at_[row] < 1000 && velocity < 8 && velocity * 4 < pad_hit_vel_[row]) { pad_down_[row] = true; log_pad('X', pad, velocity); return; }
         if (at - pad_up_at_[row] < 40 && at - pad_hit_at_[row] < 120 && velocity * 10 < pad_hit_vel_[row] * 6) { pad_down_[row] = true; log_pad('X', pad, velocity); return; }
         pad_hit_vel_[row] = velocity;
         pad_hit_at_[row] = at;

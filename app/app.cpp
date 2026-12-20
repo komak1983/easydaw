@@ -2327,12 +2327,11 @@ public:
         if (func_) func_used_ = true;
         for (int i = 0; i < kTrackCount; i++)          // the upper row: the track; with FUNC, its own screen
             if (kTrackPad[i] == pad) {
-                // A brush, or the pad's neighbour hit hard (the rows interleave: TRK 7 sits between the last two note
-                // pads, and a strong hit there pressed it too, simon): a track pad barely touched, or within 60 ms of
-                // a note pad, is not a press.
+                // The pad's neighbour hit hard (the rows interleave: TRK 7 sits between the last two note pads, and a
+                // strong hit there pressed it too, simon): a track pad within 60 ms of a note pad is not a press.
                 bool near = false;
                 for (int r = 0; r < kRows; r++) near = near || (pad_down_[r] && now_ - pad_since_[r] < 60);
-                if (velocity < 12 || near) return;
+                if (near) return;
                 if (mode_ == kSongs && songs_page_ == 1) { live_assign(kTrackOrder[i]); return; }   // F4's recordings: load it here
                 // (the other way round, the track pad's press first: undone if a note pad follows within 60 ms)
                 trk_undo_ = {true, i, now_, track_, bank_, clr_bank_, synth_menu_, drum_one_, track_page_, mode_};
@@ -2369,10 +2368,11 @@ public:
             drum_one_ = u.drum_one, track_page_ = u.track_page, mode_ = u.mode;
         }
         trk_undo_.valid = false;
-        // A pad hit hard can bounce: its reading dips under the release level and back (simon: the kick played twice,
-        // a tiny roll). Pressed again within 25 ms of letting go, 80 ms after it was hit: the same hit, still held.
+        // A pad hit hard can bounce: its reading dips under the release level and back at once. Only that is the same
+        // hit: pressed again within 6 ms of letting go and 30 ms of the hit, quicker than any finger (25/80 ms skipped
+        // real fast notes, simon).
         const uint32_t at = enaga::event_ms();
-        if (at - pad_up_at_[row] < 25 && at - pad_hit_at_[row] < 80) { pad_down_[row] = true; return; }
+        if (at - pad_up_at_[row] < 6 && at - pad_hit_at_[row] < 30) { pad_down_[row] = true; return; }
         pad_hit_at_[row] = at;
         if (mode_ == kSongs && songs_page_ == 1) { if (live_pick_) live_load(kVoice3, row); return; }   // TRK7: which of its 8 pads
         pad_down_[row] = true;

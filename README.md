@@ -1,5 +1,9 @@
 # EasyDAW
 
+> **Développeurs d'apps SmplTrek / Enaga, lisez ceci d'abord :** [docs/DEVELOPERS.md](docs/DEVELOPERS.md). Sur cette machine, c'est le cache du processeur (256 Ko pour le code et les données) qui limite, pas le calcul. Ce qu'on a appris en supprimant les clics d'EasyDAW, avec la méthode de mesure dans l'émulateur.
+>
+> **SmplTrek / Enaga app developers, read this first:** [docs/DEVELOPERS.md](docs/DEVELOPERS.md). On this unit the processor's cache (256 KB for code and data) is the limit, not the arithmetic: what we learned removing EasyDAW's clicks, and how to measure it in the emulator.
+
 <p align="center"><img src="docs/img/ecran-ouverture.png" width="256" alt="L'écran d'ouverture d'EasyDAW : une petite groovebox dessinée, et le nom EASYDAW"></p>
 
 Une groovebox pensée pour les enfants (et le jeu sans prise de tête) sur **Sonicware SmplTrek** avec le firmware [Enaga](https://github.com/seawaffle/enaga) (v1.0.0 ou plus récente). Pas d'arborescence profonde : des pads, des pas, **PLAY**.

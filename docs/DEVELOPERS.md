@@ -1,0 +1,87 @@
+# Notes for developers: making an app fast on the SmplTrek (Enaga)
+
+Written after EasyDAW clicked on the unit with its processor "at 70 %". They hold for any Enaga app, not only this
+one. Everything here was measured (December 2026, Enaga 1.0.0, GCC tic6x 13.3); the figures are EasyDAW's.
+
+## The one thing to know: the cache is the bottleneck, not the arithmetic
+
+The SmplTrek's processor (a C6748) has 32 KB of cache for code (L1P), 32 KB for data (L1D) and **256 KB of second
+level cache (L2) shared by code and data**, in 128-byte lines, 4 lines to choose from for any address. An audio
+block is 64 frames, 1.33 ms, 496,000 cycles. A line fetched from memory costs 135 to 300 cycles.
+
+What your audio block touches (code it runs, tables it reads, delay lines it walks) plus what the main loop touches
+between two blocks has to fit in those 256 KB. When it does not, lines push each other out and are fetched again in
+every block. EasyDAW's block ran 114 KB of code and read 61 KB of data, scattered: 600 lines fetched again per
+block, **29 points of load that no profiler of arithmetic shows**, and a step (new notes: more code, more data)
+tipped the whole cache over: that one block fetched nearly all its code again, 60 points at once, over 100 %, a
+click. The fix was not faster maths. It was touching less.
+
+Signs you are there: the load reads far higher on the unit than in the emulator; peaks on steps, on the first
+notes, on a screen change; a compiler flag or an unrelated edit moves the load by several points (code moved, other
+lines collide: "layout noise").
+
+## What worked, in order of gain (EasyDAW: mean 65 -> 57 %, worst block 113 -> 74 %, estimated unit load)
+
+1. **Do not start everything in one block.** A step's notes are spread over the next blocks: drums in the step's
+   block, the other tracks 1 to 3 blocks later (`Groove::play_steps_spread`). 4 ms at most, not heard.
+2. **Keep the main loop out of the cache.** Enaga calls `update()` on every turn of its main loop, about once per
+   audio block. A full pass every 4 ms is plenty (`kSweepMs`). And nothing periodic that reads a lot of memory:
+   EasyDAW compared three 61 KB copies of the song every 250 ms for undo, which emptied L2 four times a second. It
+   now does it after a touch only.
+3. **Compile by temperature, not one flag for all** (`enaga-app.json`, `"build"`):
+   per-sample loops `-O3`; the engine's glue `-O2 -fno-unroll-loops`; the screens and files `-Os`; and a function
+   that runs once a note or a step `-Os` whatever its file (`EASYDAW_STEP_CODE`, `app/temp.hpp`). `-O3` with
+   `-funroll-loops` made `PianoVoice::start` 13 KB; it is 5 KB and nobody hears the difference. The image went
+   from 1.15 MB to 0.6 MB.
+4. **Do not look at what is idle.** A loop over 24 voices that reads each one's `active` flag reads 24 lines of
+   memory per block. Keep a bitmask of what may sound next to the loop (`keys_live_`, `voice_live_`,
+   `rolls_any_`).
+5. **Link the audio code together and warm the step code** (`tools/build.py`, `tools/hot_text.txt`,
+   `Groove::warm_steps`): the code only a step runs sits in one piece, and the blocks before a 16th read one word
+   of each of its lines, so the step finds it in L2 (read as data a line costs half what a missed fetch does, and
+   in blocks that have time). Grouping alone changed nothing here; it is what makes warming possible.
+
+Tried and not kept: one flag for everything (`-Os`: the misses fall, the arithmetic rises as much; `-O2`: noise),
+grouping whole hot functions without shrinking them, `-fno-unroll-loops` on the instruments' loops.
+
+Not done yet, and where the next points are: the per-step tables are `[lane][step]`, so reading one step's column
+touches a line per lane (122 lines a block here); a dense copy of the current column would cut that. Big functions
+are 30 to 40 % hot: the cold branches (other models, rare modes) could move out of line.
+
+## Loops: GCC on this chip does not pipeline
+
+- Enaga's DSP library (`enaga_*`) is compiled by TI's cl6x and pipelined; your own loops are GCC's and cost about
+  the sum of their float latencies (4 cycles a multiply or add), 50 to 450 cycles a sample. Use the library's block
+  functions wherever one fits (`enaga_one_pole_process`, `enaga_oscillator_add`, `enaga_mix_product`,
+  `enaga_ramp_stereo_add`, `enaga_scale`...).
+- In a hand loop: copy members into locals first (a store to `float *out` may alias them, so each sample reloads
+  and stores them), no branch, no `floor`, no divide or modulo per sample, short loops one stage each.
+- No `double` in audio code. (The toolchain's GCC carries the fix for the float-to-double scheduling bug found by
+  the Hako project, `gcc-13.3.0-tic6x-dp2-cost.patch`; build your own GCC without it and that code is wrong, not
+  just slow.)
+- Device gotchas: no `<cstring>` or `<cstddef>` (`__builtin_memcpy`), `-Werror`, a tight main-loop loop can hold
+  the audio interrupt off (`breathe()` in `app.cpp`).
+
+## Measuring: the emulator reproduces the unit
+
+The unit's F3 screen (here) or `enaga::audio_load_average()` / `audio_load_max()` tell you there is a problem. To
+find it, run the app in the SmplTrek emulator ([smpltrek-re](https://github.com/seawaffle/smpltrek-re),
+`emulator/`), driven by Enaga's `tools/emulate.py` (Enaga's repository at your SDK's tag, with the SDK's
+`runtime/prebuilt` copied in so the DSP library is the real one):
+
+- `emu.cache_start()` turns on its cache model; `emu.cpu.cache_model_stats()` gives the misses by code address and
+  by interrupt (8 is the audio); `cache_report.estimate()` prices them in cycles as measured on a unit. **Unit load
+  = emulator cycles + that estimate.** Sample it block by block (run 496,000 cycles at a time): the average hides
+  the block that clicks.
+- Skip the first blocks after `cache_start()` (empty caches), and start after any splash screen.
+- For the data side, the same engine built for the PC under `valgrind --tool=lackey --trace-mem=yes`, a marker
+  written at each block: count the distinct 128-byte lines a block touches and which tables they belong to.
+- Make the app start a busy song by itself for these runs (a scratch copy, not committed).
+
+### Refreshing `tools/hot_text.txt`
+
+After moving or adding audio functions, the list may name sections that no longer exist (harmless) or miss new
+ones (they work, from farther away). To refresh: build, run the busy song in the emulator, take every app code
+address the audio interrupt touched, map it to its section with `app/build/app.map`; sections seen in most blocks
+go to `[hot]`, the others to `[step]` between `easydaw_step_first` and `easydaw_step_last`, plus every note-start
+function of instruments the song does not play.

@@ -1,4 +1,5 @@
 #include "voice.hpp"
+#include "temp.hpp"
 
 #include <enaga/abi.h>
 #include <enaga/dsp.hpp>
@@ -16,7 +17,7 @@ float magnitude(float x) { return x < 0.0f ? -x : x; }
 
 }  // namespace
 
-void SliceVoice::start(const float *data, const volatile uint32_t *length, float from, float to, float ratio,
+EASYDAW_STEP_CODE void SliceVoice::start(const float *data, const volatile uint32_t *length, float from, float to, float ratio,
                        float velocity, float filter, float grain, float cloud, bool reverse, float robot,
                        const VoiceShape &shape) {
     data_ = data;

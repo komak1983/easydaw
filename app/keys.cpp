@@ -1,4 +1,5 @@
 #include "keys.hpp"
+#include "temp.hpp"
 
 #include "fast.hpp"
 
@@ -20,7 +21,7 @@ float max_of(float a, float b) { return a > b ? a : b; }
 
 // ---- pad ----
 
-void PadVoice::start(float hz, float velocity, int32_t gate, float filter, float length, float attack,
+EASYDAW_STEP_CODE void PadVoice::start(float hz, float velocity, int32_t gate, float filter, float length, float attack,
                      float release, bool chip) {
     chip_ = chip;
     dt_ = hz / kRate;
@@ -104,7 +105,7 @@ void PadVoice::render_add(float *out, uint32_t frames) {
 
 // ---- piano ----
 
-void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, float length, float bright, int model) {
+EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, float length, float bright, int model) {
     // Each: the modulator's ratio, the tine's, how long it rings (times), the bark (times), how fast they fade.
     // kind 1: an acoustic piano (partials, two strings, the hammer); 2: a clavinet (FM, hard, driven).
     struct Model { float ratio, tine_ratio, length, bark, index_s, floor, tine, tine_s; int kind; };
@@ -463,7 +464,7 @@ constexpr WindShape kWinds[kModelCount] = {
 };
 }  // namespace
 
-void WindVoice::start(int model, float hz, float velocity, int32_t gate, float filter, float bright, float release,
+EASYDAW_STEP_CODE void WindVoice::start(int model, float hz, float velocity, int32_t gate, float filter, float bright, float release,
                       float attack) {
     instrument_ = model >= 0 && model < kModelCount ? model : kFlute;
     const WindShape &w = kWinds[instrument_];

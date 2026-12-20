@@ -12,6 +12,7 @@ tests on the device; replies to them are short and in simple French.
 - `app/mods.*`: the colour stage of TRK 2-4 (tilt, chorus, vibrato, noise, peak, hard wave, octave); the synthesis lanes (`synth_*`) live in `groove.hpp`, kept in `SYNTH.BIN`.
 - `app/master.*`: global effects (`MasterFx`), `Mastering`, `Limiter`, `Blur`. `drums/bass/keys/voice.*`: instruments.
   `recorder.*`: mic recording, slicing, loop fitting. `storage.*`: SD files.
+- `tools/build.py`, `tools/hot_text.txt`: the device build and its link order. `docs/DEVELOPERS.md`: speed notes for any Enaga app.
 - `app/tests/groove.cpp`, `app/tests/recorder.cpp`: host tests (engine only; app.cpp is checked by the device build).
 - `docs/plan-touches.html`: key map (also an artifact); `web/index.html`: browser try page; `README.md`: user guide (French).
 
@@ -22,11 +23,20 @@ tests on the device; replies to them are short and in simple French.
 
 ## Commands (from the repo root)
 - Tests: `timeout 290 python3 -B $SDK/tools/host_test.py app` (SDK: /home/user/sdk/enaga-sdk-v1.0.0).
-- Device build (also compiles app.cpp): `python3 -B $SDK/tools/build_app.py app --name EasyDAW` -> `app/build/APP.ENA` (without --name the menu says "app").
+- Device build (also compiles app.cpp): `SDK=... python3 -B tools/build.py app --name EasyDAW` -> `app/build/APP.ENA` (without --name the menu says "app"). It runs Enaga's `build_app.py` with the audio code linked together (`tools/hot_text.txt`); CI and releases use it too.
 - Device gotchas: no `<cstring>`/`<cstddef>` (use `__builtin_memcpy`), `-Werror`, `show_text` max 21 chars.
 - Audio loops on the unit (GCC tic6x): copy member state into locals before a per-sample loop (writes to `float *out`
   alias members, so each sample reloads/stores them), avoid branches inside, split stages into short loops. The LOOPER's
   read went from ~300 to ~45 cycles a sample this way (check with `tic6x-elf-g++ -S`).
+
+## The cache is the bottleneck (read `docs/DEVELOPERS.md` before touching the audio path)
+- L2 is 256 KB for code and data; a block that touches more refetches it every block (misses were 29 points of load, 60 on a step).
+  Touch less: no scan of idle voices (`keys_live_`, `voice_live_`, `rolls_any_`), nothing periodic in `update()` that reads much memory,
+  `update()`'s full pass every `kSweepMs`.
+- Flags by temperature in `enaga-app.json`: loops `-O3`, `groove.cpp` `-O2 -fno-unroll-loops`, `app.cpp` `-Os`; a function run once a
+  note or step: `EASYDAW_STEP_CODE` (`app/temp.hpp`) and its name in `tools/hot_text.txt` `[step]` (warmed before each 16th, `Groove::warm_steps`).
+- A step's notes start spread over 4 blocks (`kStepBlocksLate`); drums on time.
+- Measure in the emulator, block by block (scripts in the project files, `easydaw/tools/emu`; never commit them).
 
 ## Working cheaply
 - Read only the functions involved (grep first, then `sed -n` a range); don't reread whole files.

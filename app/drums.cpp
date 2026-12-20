@@ -1,4 +1,5 @@
 #include "drums.hpp"
+#include "temp.hpp"
 
 #include "fast.hpp"
 
@@ -159,7 +160,7 @@ float DrumVoice::random() {
     return float(int32_t(seed_)) * (1.0f / 2147483648.0f);
 }
 
-void DrumVoice::trigger(float velocity, float ratio, float length, float filter, float envelope, float timbre, float noise,
+EASYDAW_STEP_CODE void DrumVoice::trigger(float velocity, float ratio, float length, float filter, float envelope, float timbre, float noise,
                         float variation, float drive, float click, float drop) {
     offset_ += last_;                      // (what still rings is carried on, fading, so the wave never jumps)
     last_ = 0.0f;

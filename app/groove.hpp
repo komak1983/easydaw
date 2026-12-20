@@ -1283,6 +1283,7 @@ private:
     bool used_ = false;
     volatile uint32_t serial_ = 0;
     uint32_t pattern_bytes_ = 0;
+    uint8_t keys_live_[kMelodicCount] = {};          // a bit per row whose pad, piano or wind voice may sound (start sets it, mix_keys clears it)
     float poly_gain_[kMelodicCount] = {1.0f, 1.0f, 1.0f};   // a free track's level with many notes at once (mix_keys)
     // The pattern: what differs from block to block, in the order the block store keeps it (BLOCS.BIN: no padding,
     // every part an even size). The live one is one of the store's blocks (pat_), so a block change is a pointer
@@ -1371,6 +1372,23 @@ private:
     uint8_t last_stretch_[kTrackCount][kRows];
           // (audio context) the stretch each row played with last
     void play_steps(int track, uint32_t rows, int i, int j, int stretch);
+    // A step's notes spread over the blocks that follow it: the drums in the step's own block, the other tracks one
+    // to three blocks later (1.3 ms a block), so no block starts every track's notes at once (that block ran every
+    // track's note-starting code cold and peaked: a click). Too short a shift to hear; the drums stay on time.
+    static constexpr int kLateSteps = 32;
+    static constexpr uint8_t kStepBlocksLate[kTrackCount] = {0, 2, 2, 3, 1, 3, 1};   // by track: drums, bass, voice, pad, piano, voice 2, looper
+    struct LateStep {
+        int8_t blocks = -1;                            // blocks to wait still (-1: free)
+        uint8_t track = 0, j = 0, stretch = 0;
+        uint16_t step = 0;
+        uint32_t rows = 0;
+    };
+    LateStep late_steps_[kLateSteps];
+    int late_waiting_ = 0;                             // how many of them wait
+    void play_steps_spread(int track, uint32_t rows, int i, int j, int stretch);
+    void warm_steps(const enaga::clock::Tick *ticks, uint32_t tick_count);
+    uint32_t warm_at_ = 0xffffffffu, warm_sum_ = 0;    // the warming pass: its next line (past the end: none under way)
+    void run_late_steps();
     uint32_t loop_stops_heard_[kRows] = {};          // (audio context)
     float loop_velocity_[kVoicePolyphony] = {};      // (audio context) each LOOPER player: its velocity (VOLUME aside)
     int8_t loop_step_[kVoicePolyphony] = {};         // (audio context) the step it started on (-1: a pad)
@@ -1416,6 +1434,8 @@ private:
         int track;
     };
     Later rolls_[kTrackCount * kRows] = {};
+    bool rolls_any_ = false;                          // a roll may be under way (run_later reads the table only then)
+    uint8_t voice_live_[kVoiceTracks] = {};           // a bit per voice of each sampler track that may sound
     struct Arp {                                      // an arpeggio going: the notes held (rows), where it is
         int32_t frames = -1;                          // until the next note (-1: none)
         int32_t left = 0;                             // until it ends (the step's DUREE); -1: while the pads are held

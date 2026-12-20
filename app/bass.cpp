@@ -1,4 +1,5 @@
 #include "bass.hpp"
+#include "temp.hpp"
 
 #include "fast.hpp"
 
@@ -37,7 +38,7 @@ float keep(float seconds) { return exp(-1.0f / (seconds * kRate)); }
 
 }  // namespace
 
-void BassVoice::note_on(float hz, float velocity) {
+EASYDAW_STEP_CODE void BassVoice::note_on(float hz, float velocity) {
     target_dt_ = hz / kRate;
     const bool legato = gate();
     if (legato && model_ != 3 && model_ != 4) return;   // legato: glide to it, the envelopes carry on (not plucked)

@@ -12,6 +12,19 @@
         "gcc": {
           "*": [
             "-O3"
+          ],
+          "app.cpp": [
+            "-Os"
+          ],
+          "storage.cpp": [
+            "-Os"
+          ],
+          "recorder.cpp": [
+            "-Os"
+          ],
+          "groove.cpp": [
+            "-O2",
+            "-fno-unroll-loops"
           ]
         }
       }

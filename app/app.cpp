@@ -149,6 +149,7 @@ constexpr uint32_t kFlashMs = 90, kShowMs = 1500;
 constexpr uint32_t kWaitMs = 8000;        // waiting this long for a sound to record: give up
 constexpr uint32_t kPreviewMs = 600;      // how long a pad or piano note sounds when put on a step, stopped
 constexpr uint32_t kDoubleMs = 400;       // two CLR presses closer than this clear the whole track
+constexpr uint32_t kSweepMs = 4;         // update's full passes: this far apart
 constexpr uint32_t kKeepMs = 5000;        // how often the music is written to the card, if it changed
 // Long loops in the main context, cut into short pieces with a call between them. On the unit's processor an
 // interrupt can't come in a branch's delay slots, and a tight loop (a byte compare, a big copy) can sit in them the
@@ -1673,10 +1674,25 @@ public:
     }
     // Every quarter second: if the music changed (not while a recording goes on: that is kept as one change), the
     // new state goes on the list, the oldest dropped past kUndo; anything undone before is gone.
+    // Only after something was touched (a pad, a key, a knob, the transport), once the hands rest (0.15 s, or 1.5 s
+    // into a run of touches), and once more a second later (a key held does its thing late): the check reads and
+    // compares three songs' worth of memory, which empties the processor's cache under the audio. Every quarter
+    // second, as it was, cost the sound a peak each time with nothing to find.
+    void touched() {
+        if (history_due_ == 0) history_due_since_ = now_;
+        history_due_ = 2;
+        history_touched_ = now_;
+    }
     void check_history(bool at_once = false) {
-        if (!history_ || (!at_once && now_ - history_checked_ < 250)) return;
+        if (!history_) return;
+        if (!at_once) {
+            if (history_due_ == 0 || now_ - history_checked_ < 250) return;
+            if (history_due_ == 2 && now_ - history_touched_ < 150 && now_ - history_due_since_ < 1500) return;
+            if (history_due_ == 1 && now_ - history_touched_ < 1150) return;
+        }
         history_checked_ = now_;
-        if (recording_ && enaga::clock::running()) return;
+        if (recording_ && enaga::clock::running()) return;   // (still due: looked at again once the recording ends)
+        if (!at_once) { history_due_--; history_due_since_ = now_; }
         Song &now = now_song_;
         groove_.save_to(now, tempo_);
         if (same_bytes(&now, &history_[slot_of(history_at_)], sizeof now)) return;
@@ -2174,6 +2190,7 @@ public:
     // ---- main context: the panel ----
 
     void on_pad_press(int pad, int velocity) override {
+        touched();
         splash_ = false;
         if (func_) func_used_ = true;
         for (int i = 0; i < kTrackCount; i++)          // the upper row: the track; with FUNC, its own screen
@@ -2235,6 +2252,7 @@ public:
     }
 
     void on_pad_release(int pad) override {
+        touched();
         for (int i = 0; i < kTrackCount; i++)
             if (kTrackPad[i] == pad) {
                 if (trk_held_[i] && !trk_long_[i] && trk_fx_[i]) mute_track(i, false);
@@ -2359,6 +2377,7 @@ public:
     }
 
     void on_key(int key, bool down) override {
+        touched();
         splash_ = false;
         if (asking_ != kAskNone && down) { answer(key == ENAGA_KEY_OK); return; }   // a question on screen: OK yes, else no
         if (down && key != ENAGA_KEY_F1)               // a key pressed while a TRK pad is held (A-D pushed...): it is for that track, not the pencil
@@ -2541,6 +2560,7 @@ public:
     }
 
     void on_encoder(int encoder, int delta) override {
+        touched();
         if (func_) func_used_ = true;
         for (int i = 0; i < kTrackCount; i++)          // a TRK pad held: the knob sets that track (it is chosen)
             if (trk_held_[i] && !trk_fx_[i] && !trk_used_[i]) trk_turned_[i] = trk_used_[i] = true;
@@ -2614,6 +2634,7 @@ public:
     }
 
     void on_transport(int what, uint32_t) override {
+        touched();
         if (what == ENAGA_TRANSPORT_STOP) {
             groove_.reset_playhead();
             if (chanson_on_) { chanson_on_ = false; chanson_rewind_ = true; }   // the song stops too, back to its start
@@ -2622,6 +2643,11 @@ public:
 
     void update(uint32_t ms) override {
         now_ = ms;
+        // Enaga calls this on every turn of its main loop, about once an audio block. A full pass every 4 ms is
+        // plenty for the lights and the held keys, and the turns between leave the processor's cache to the audio
+        // (each pass's code and memory pushed some of the sound's out: 5 points of its load).
+        if (ms - swept_at_ < kSweepMs && swept_at_ != 0) return;
+        swept_at_ = ms ? ms : 1;
         if (ms - battery_at_ >= 3000 || battery_at_ == 0) {      // the batteries: warned at 1 of 4, before Enaga's own (0) and its switching off
             battery_at_ = ms ? ms : 1;
             const int level = enaga::system::battery();
@@ -4463,6 +4489,9 @@ private:
     Song *history_ = nullptr;
     int history_count_ = 0, history_at_ = 0, history_first_ = 0;
     uint32_t history_checked_ = 0;
+    uint32_t history_touched_ = 0, history_due_since_ = 0;   // the last touch, and the first one not looked at yet
+    int history_due_ = 2;                              // looks still owed (2: after the touch; 1: the late one)
+    uint32_t swept_at_ = 0;                            // update's last full pass
     bool func_ = false;                                       // F1 (FUNC) held
     uint32_t show_until_ = 0;
 };

@@ -50,7 +50,11 @@ void PadVoice::render_add(float *out, uint32_t frames) {
     lfo_ = wrap(lfo_ + float(frames) * (3.0f + 3.0f * wobble_) * wobble_rate_ / kRate);
     const float swing = wobble_ * sin_turns(lfo_), bend = 1.0f + 0.02f * swing;
     const float da = clamp(dt_ * 1.004f * bend, 0.0f, 0.16f), db = clamp(dt_ * 0.996f * bend, 0.0f, 0.16f);   // about 7 cents apart
+    // The level glides across the block to this one: played again harder or softer while it sounds (played fast),
+    // or VAGUE's swing, it jumped at the block's start, a click each time (simon: NAPPE played fast).
     const float level = 0.16f * velocity_ * (1.0f + 0.25f * swing);
+    float lv = level_ >= 0.0f ? level_ : level;
+    const float dl = (level - lv) / float(frames);
     enaga_svf filter = {ic1_, ic2_};
     float amp = amp_;
     uint32_t done = 0;
@@ -89,7 +93,8 @@ void PadVoice::render_add(float *out, uint32_t frames) {
         for (uint32_t i = 0; i < n; i++) {
             amp = amp * mul + add;
             amp = amp < 1.0f ? amp : 1.0f;
-            x[i] *= amp * level;
+            lv += dl;
+            x[i] *= amp * lv;
         }
         if (chip_) dac_.run(x, n);             // 8 BITS: the voice through its own 8-bit converter (volume included)
         enaga_add(o_out, x, int(n));
@@ -99,6 +104,7 @@ void PadVoice::render_add(float *out, uint32_t frames) {
         if (stage_ == kRelease && amp < 1e-4f) amp = 0.0f, stage_ = kIdle;
     }
     ic1_ = filter.s1, ic2_ = filter.s2, amp_ = amp;
+    level_ = stage_ == kIdle ? -1.0f : lv;
     phase_a_ = wrap(phase_a_ + float(done) * da);
     phase_b_ = wrap(phase_b_ + float(done) * db);
 }
@@ -800,14 +806,19 @@ void WindVoice::render_add(float *out, uint32_t frames) {
         enaga_scale(x, int(n), 1.0f / (1.0f + 0.6f * w.drive));
     }
     // (a blown tube makes its own swell: the envelope only fades its very end)
+    // (the level glides across the block: played again at another force while it sounds, it jumped: a click)
     const float level = 0.2f * velocity_ * (1.0f + 0.25f * swing), swell = blown ? 4.0f : 1.0f, top = blown ? 1.0f : 2.0f;
+    float lv = level_ >= 0.0f ? level_ : level;
+    const float dl = (level - lv) / float(n > 0 ? n : 1);
     float hp = hp_;
     for (uint32_t i = 0; i < n; i++) {
         hp += 0.004f * (x[i] - hp);
         const float a = swell * amp[i], gain = a < top ? a : top;
-        out[i] += (x[i] - hp) * gain * level;
+        lv += dl;
+        out[i] += (x[i] - hp) * gain * lv;
     }
     hp_ = hp;
+    level_ = stage_ == kIdle ? -1.0f : lv;
 }
 
 }  // namespace easydaw

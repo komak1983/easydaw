@@ -1812,6 +1812,29 @@ int main() {
                     t.below(what, peak(b), Limiter::kCeiling + 1e-4);
                 }
         }
+        // NAPPE (and CORDES) played very fast, each note at its own force: no click (simon). A note played again
+        // while it sounds changed its level at once, and the many-notes gain stepped at each block: 26 clicks here.
+        for (int model : {int(kPadPad), int(kPadStrings)}) {
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_instrument(kPad, model);
+            Buffer all;
+            unsigned seed = 1;
+            for (int k = 0; k < 120; k++) {
+                seed = seed * 1103515245u + 12345u;
+                const int r = int((seed >> 16) % 8), v = 40 + int((seed >> 8) % 87);
+                g.hit(kPad, r, v);
+                const Buffer b = channel(run(g, 0.045), 0);
+                all.insert(all.end(), b.begin(), b.end());
+                g.release(kPad, r);
+            }
+            double worst = 0;
+            for (size_t i = 2; i < all.size(); i++) worst = std::fmax(worst, std::fabs(double(all[i]) - 2.0 * all[i - 1] + all[i - 2]));
+            char what[64];
+            std::snprintf(what, sizeof what, "pad model %d played fast: no click", model);
+            t.below(what, worst, 0.01);
+        }
         // A struck note held (CLOCHES, MARIMBA, KALIMBA): it fades and ends on its own, never comes back (simon heard
         // KALIMBA go round), and its pad is lit while it sounds, not after.
         for (int model : {kPianoBells, kPianoMarimba, kPianoKalimba}) {

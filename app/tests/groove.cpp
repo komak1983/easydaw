@@ -543,7 +543,7 @@ int main() {
             groove.init();
             for (int tr = 0; tr < kTrackCount; tr++) groove.clear_track(tr);
             groove.set_step(kBass, 0, 0, true);
-            groove.set_param(kBass, 0, kLength, lengths[k]);
+            groove.record_movement(kBass, 0, kLength, 0, lengths[k]);   // (the note's own)
             run_clock(120.0f, 0);
             const Buffer out = channel(run(groove, 0.5), 0);
             level[k] = rms(slice(out, 4000, 5900));    // after a quarter step (1,500 frames), before the next step
@@ -554,7 +554,7 @@ int main() {
             groove.init();
             for (int tr = 0; tr < kTrackCount; tr++) groove.clear_track(tr);
             groove.set_step(kBass, 0, 0, true);
-            groove.set_param(kBass, 0, kLength, 8);
+            groove.record_movement(kBass, 0, kLength, 0, 8);
             groove.set_master(kMasterLength, 0);
             run_clock(120.0f, 0);
             const Buffer out = channel(run(groove, 0.5), 0);
@@ -574,7 +574,7 @@ int main() {
             for (int tr = 0; tr < kTrackCount; tr++) groove.clear_track(tr);
             groove.set_step(kBass, 0, 0, true);
             groove.set_param(kBass, 0, kFilter, 0);
-            groove.set_param(kBass, 0, kLength, 8);
+            groove.record_movement(kBass, 0, kLength, 0, 8);
             if (k == 1) groove.record_movement(kBass, 0, kFilter, 0, 100);
             run_clock(120.0f, 0);
             const Buffer out = channel(run(groove, 0.25), 0);
@@ -601,7 +601,7 @@ int main() {
             for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
             g.set_step(kBass, 0, 0, true);                // C2, then C3 on the next step
             g.set_step(kBass, 5, 1, true);
-            g.set_param(kBass, 0, kLength, lengths[k]);
+            for (int st : {0, 1}) g.record_movement(kBass, 0, kLength, st, lengths[k]);
             g.set_param(kBass, 0, kFilter, 0);
             run_clock(120.0f, 0);
             const Buffer out = channel(run(g, 0.4), 0);
@@ -620,7 +620,7 @@ int main() {
         Groove plain, low, short_tom;
         for (Groove *g : {&plain, &low, &short_tom}) g->init();
         low.set_param(kDrums, kTomLow, kFilter, 0);
-        short_tom.set_param(kDrums, kTomLow, kLength, 1);
+        short_tom.set_param(kDrums, kTomLow, kLength, -32);   // DUREE: a 16th of the sound
         for (Groove *g : {&plain, &low, &short_tom}) g->hit(kDrums, kTomLow, 127);
         const Buffer p = channel(run(plain, 0.6), 0), l = channel(run(low, 0.6), 0), s = channel(run(short_tom, 0.6), 0);
         t.below("the closed filter is quieter", rms(slice(l, 0, 4800)), 0.8 * rms(slice(p, 0, 4800)));
@@ -705,7 +705,7 @@ int main() {
         for (uint32_t i = 0; i < n; i++) g.voice_frames()[i] = sound[i];
         g.set_voice_length(n);
         g.set_slices(starts);
-        g.set_param(kVoice, 0, kLength, 5);
+        g.set_param(kVoice, 0, kLength, -13);   // DUREE: about 5/16 of the slice
         int row = 0;
         for (int r = 0; r < kRows; r++) if (starts[r] + 480 >= onsets[1] && starts[r] <= onsets[1] + 480) row = r;
         g.hit(kVoice, row, 127);
@@ -906,7 +906,7 @@ int main() {
         t.check("a version 9 song is read", upgrade(v9, song) && h.load_from(song, &tempo) && tempo == 97);
         t.check("its piano is kept", h.step(kPiano, 2, 8) && h.param(kPiano, 0, kFx1) == scale26(19));   // 6 of 10: 19 of 32
         bool empty = true;
-        for (int r = 0; r < kRows; r++) empty = empty && !h.step(kVoice2, r, 0) && h.param(kVoice2, r, kLength) == 8;
+        for (int r = 0; r < kRows; r++) empty = empty && !h.step(kVoice2, r, 0) && h.param(kVoice2, r, kLength) == 0;
         t.check("voice 2 starts empty", empty);
     }
 
@@ -942,7 +942,7 @@ int main() {
         Groove h;
         h.init();
         t.check("a version 2 song is read", upgrade(old, song) && h.load_from(song, &tempo) && tempo == 110);
-        t.check("with its pitch and movements", h.param(kBass, 0, kPitch) == 5 && h.movement(kBass, 0, kPitch, 2) == 7);
+        t.check("with its pitch and movements", h.param(kBass, 0, kPitch) == 5 && h.movement(kBass, 0, kPitch, 2) == 2 && h.step_value(kBass, 0, kPitch, 2) == 7);   // (a note's pitch over HAUTEUR)
         t.check("and full velocity", h.param(kBass, 0, kVelocity) == kAmountMax && h.movement(kBass, 0, kVelocity, 2) == kNoMovement);
     }
 
@@ -1053,7 +1053,7 @@ int main() {
         t.above("an echo after step 9", peak(slice(out, 48000 + 17800, 48000 + 19000)), 0.02);
         for (int p = 0; p < kParamCount; p++) g.record_movement(kBass, 0, p, 5, kParamMin[p]);
         bool all = true;
-        for (int p = 0; p < kParamCount; p++) all = all && g.movement(kBass, 0, p, 5) == kParamMin[p];
+        for (int p = 0; p < kParamCount; p++) all = all && g.movement(kBass, 0, p, 5) == (p == kLength ? 1 : kParamMin[p]);   // (a note lasts 1 at least)
         t.check("each setting takes movements", all && kParamCount == 15);
 
         static SongV3 v3;
@@ -1289,7 +1289,7 @@ int main() {
         h.init();
         t.check("a version 7 song is read", upgrade(v7, song) && h.load_from(song, &tempo) && tempo == 111);
         t.check("with its voice and triplets", h.step(kVoice, 2, 4) && h.stretch(kDrums, kHatClosed, 0) == 12);
-        t.check("the pad and piano empty, as new", !h.step(kPad, 0, 0) && h.param(kPad, 0, kLength) == kParamStartV25[kPad][kLength]);
+        t.check("the pad and piano empty, as new", !h.step(kPad, 0, 0) && h.param(kPad, 0, kLength) == 0);
         delete &song;
     }
 
@@ -1308,7 +1308,7 @@ int main() {
             for (uint32_t i = 0; i < n; i++) g->voice_frames(1)[i] = tone[i];
             g->set_voice_length(n, 1);
             g->set_slices(starts, 1);
-            g->set_param(kVoice2, 0, kLength, 1);         // a fifth of it: 0.1 s
+            g->set_param(kVoice2, 0, kLength, -24);       // DUREE: 1 step of 8, a fifth of it: 0.1 s
         }
         grainy.set_param(kVoice2, 0, kFx1, 10);
         grainy.set_param(kVoice2, 0, kFx2, 3);
@@ -1391,7 +1391,7 @@ int main() {
         for (int tr = 0; tr < kTrackCount; tr++) a.clear_track(tr);
         for (int r : {0, 3}) a.set_step(kPiano, r, 0, true);
         a.set_param(kPiano, 0, kFx2, 1);                     // ARPEGE HAUT
-        a.set_param(kPiano, 0, kLength, 16);                 // held 8 steps (piano: half steps), 2 s at 60 BPM
+        a.record_movement(kPiano, 0, kLength, 0, 16);        // held 8 steps (piano: half steps), 2 s at 60 BPM
         a.set_strip(kPiano, Groove::kArpSpeed, 95);          // VIT ARP: about half a step apart (fast at the top)
         run_clock(60.0f, 0);
         (void)channel(run(a, 0.08), 0);
@@ -1412,7 +1412,7 @@ int main() {
             b.set_step(kPiano, 0, 0, true);
             b.set_step(kPiano, 3, 2, true);
             b.set_param(kPiano, 0, kFx2, 1);                 // ARPEGE HAUT
-            b.set_param(kPiano, 0, kLength, 16);             // held 8 steps
+            for (int st : {0, 2}) b.record_movement(kPiano, 0, kLength, st, 16);   // held 8 steps
             b.set_strip(kPiano, Groove::kArpSpeed, 95);
             run_clock(60.0f, 0);
             (void)channel(run(b, 0.6), 0);                   // past step 2 (0.25 s a step at 60 BPM)
@@ -1438,7 +1438,7 @@ int main() {
             for (int tr = 0; tr < kTrackCount; tr++) one.clear_track(tr);
             one.set_step(kPad, 1, 0, true);
             one.set_param(kPad, 0, kFx2, 70);                 // HAUT over 2 octaves
-            one.set_param(kPad, 0, kLength, 8);
+            one.record_movement(kPad, 0, kLength, 0, 8);
             one.set_strip(kPad, Groove::kArpSpeed, 87);
             run_clock(60.0f, 0);
             (void)channel(run(one, 1.5), 0);
@@ -1908,6 +1908,38 @@ int main() {
             const int before = g.step_value(kBass, 0, kPitch, 3);
             g.set_param(kBass, 0, kPitch, g.param(kBass, 0, kPitch) + 2);
             t.check("an octave mark follows HAUTEUR", g.step_value(kBass, 0, kPitch, 3) == before + 2 && g.octave_mark(kBass, 0, 3) == 1);
+        }
+        // Notes, track apart (simon, version 29): a note keeps its own length and pitch; the track's DUREE multiplies
+        // the lengths (0 as they are), its HAUTEUR transposes; a step without a length lasts as made, never the knob.
+        {
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_step(kBass, 0, 0, true);
+            g.set_step(kBass, 0, 1, true);
+            g.record_movement(kBass, 0, kLength, 0, 4);
+            const bool own = g.length_units(kBass, 0, 0) == 4.0f && g.length_units(kBass, 0, 1) == float(kNoteLengthStart[kBass]);
+            g.set_param(kBass, 0, kLength, -8);
+            const bool half = g.length_units(kBass, 0, 0) == 2.0f && g.length_units(kBass, 0, 1) == 1.5f;
+            g.set_param(kBass, 0, kLength, 8);
+            const bool twice = g.length_units(kBass, 0, 0) == 8.0f && g.movement(kBass, 0, kLength, 0) == 4;
+            t.check("DUREE multiplies the notes' own lengths", own && half && twice);
+            g.record_movement(kBass, 0, kPitch, 3, 7);
+            g.set_param(kBass, 0, kPitch, 2);
+            t.check("HAUTEUR transposes a note's own pitch", g.step_value(kBass, 0, kPitch, 3) == 9 && g.step_value(kBass, 0, kPitch, 4) == 2);
+            static Song song;
+            g.set_param(kBass, 0, kPitch, 5);
+            g.save_to(song, 120);
+            song.version = kSongVersionV28;
+            song.params[kBass][0][kLength] = 6;                  // the old DUREE, twice as made (3)
+            song.movements[kBass][0][kLength][0] = 4;
+            song.movements[kBass][0][kPitch][2] = int8_t(kOctaveMarkV28 + 1);
+            song.movements[kBass][0][kPitch][3] = 7;             // an old automation, HAUTEUR 5
+            Groove h;
+            h.init();
+            t.check("a version 28 song keeps what it played", h.load_from(song, nullptr) && h.param(kBass, 0, kLength) == 0 &&
+                    h.movement(kBass, 0, kLength, 0) == 8 && h.movement(kBass, 0, kLength, 1) == 6 && h.movement(kBass, 0, kLength, 2) == kNoMovement &&
+                    h.step_value(kBass, 0, kPitch, 2) == 17 && h.step_value(kBass, 0, kPitch, 3) == 7);
         }
         // PEIGNE: past 80 the mix's lows come back (simon): a 60 Hz tone keeps more of itself at 127 than at 80.
         {
@@ -2446,7 +2478,7 @@ int main() {
             Groove h18;
             t.check("a version 18 song: every setting now 0-32",
                     upgrade(v18, now) && h18.load_from(now, nullptr) && h18.volume() == kVolumeStart && h18.sound(kBass, 1) == scale26(16) &&
-                    h18.param(kDrums, kKick, kLength) == 16 && h18.param(kBass, 0, kLength) == 7 &&
+                    h18.param(kDrums, kKick, kLength) == 0 && h18.param(kBass, 0, kLength) == 0 &&
                     h18.master(kMasterFilter) == -64 && h18.track_volume(kPad) == kTrackVolumeMax && h18.track_pan(kBass) == -64 &&
                     h18.master(kMasterComp) == 0 && h18.master(kMasterLow) == 0);
         }

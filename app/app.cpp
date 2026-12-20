@@ -763,8 +763,8 @@ public:
         if (pencil_synth() || menu_synth()) {
             static const int8_t kSynth[3][4][4] = {
                 {{34, 36, 35, 8}, {50, 51, 10, 41}, {0, 2, 37, 38}, {39, 40, 9, 61}},   // bass: BRILLANT DETUNE SUB SYNC / VIBRATO OCTAVE CLAQUE RESONANCE (B4 as the pad's) / HAUTEUR DUREE ATTAQUE RELACHE / FORME DISTO OSC GLISSE LARGEUR ONDE
-                {{8, 35, 34, 36}, {50, 41, 38, 39}, {0, 2, 37, 9}, {7, 11, 49, 40}},    // piano: BRILLANT DETUNE DURETE TON / VIBRATO OCTAVE DECLIN INHARMONIE / HAUTEUR DUREE ATTAQUE RELACHE / ARPEGE (mode) OCTAVE ARP VIT ARP BRUIT
-                {{34, 35, 39, 40}, {38, 41, 60, 37}, {0, 2, 8, 9}, {7, 11, 49, 36}}};    // pad: BRILLANT DETUNE HARMONIQUES PARTIELS / VIBRATO OCTAVE RESONANCE / HAUTEUR DUREE ATTAQUE RELACHE / ARPEGE (mode) OCTAVE ARP VIT ARP BRUIT (as the piano's)
+                {{8, 35, 40, 36}, {50, 41, 38, 39}, {0, 2, 37, 9}, {7, 11, 49, 34}},    // piano: BRILLANT DETUNE SUB TON / VIBRATO OCTAVE DECLIN INHARMONIE / HAUTEUR DUREE ATTAQUE RELACHE / ARPEGE (mode) OCTAVE ARP VIT ARP DURETE
+                {{34, 35, 36, 40}, {38, 41, 60, 37}, {0, 2, 8, 9}, {7, 11, 49, 39}}};    // pad: BRILLANT DETUNE SUB PARTIELS / VIBRATO OCTAVE RESONANCE / HAUTEUR DUREE ATTAQUE RELACHE / ARPEGE (mode) OCTAVE ARP VIT ARP DURETE (SUB A3 as the bass's: simon)
             const int e = groove_.kind(track_) == kBass ? 0 : groove_.kind(track_) == kPiano ? 1 : 2;
             return kSynth[e][bank][k];
         }
@@ -812,8 +812,8 @@ public:
     static const char *mod_name(int kind, int i) {
         static const char *const kNames[3][8] = {
             {"BRILLANT", "SUB", "DETUNE", "ATTAQUE", "RELACHE", "FORME", "DISTO OSC", "RESONANCE"},
-            {"DURETE", "DETUNE", "TON", "ATTAQUE", "DECLIN", "INHARMONIE", "BRUIT", "OCTAVE"},
-            {"BRILLANT", "DETUNE", "BRUIT", "RESONANCE", "VIBRATO", "DURETE", "PARTIELS", "OCTAVE"}};
+            {"DURETE", "DETUNE", "TON", "ATTAQUE", "DECLIN", "INHARMONIE", "SUB", "OCTAVE"},
+            {"BRILLANT", "DETUNE", "SUB", "RESONANCE", "VIBRATO", "DURETE", "PARTIELS", "OCTAVE"}};
         return kNames[kind == kBass ? 0 : kind == kPiano ? 1 : 2][i < 0 ? 0 : i > 7 ? 7 : i];
     }
     bool melodic_here() const { return !song_owner() && melodic_slot(track_) >= 0; }   // (GLOBAL: the song's, never the last track's)
@@ -1066,7 +1066,7 @@ public:
         if (song_owner()) { song_turn(t, delta); return; }
         if (t < 8) {
             const int p = effect_param(t % 4, t >= 4);
-            turn(p, delta, effect_name(track_, t % 4, t >= 4), p == kPitch);
+            turn(p, delta, effect_name(track_, t % 4, t >= 4), p == kPitch || p == kLength);
             if (is_arp(t)) show_text(arp_long(target_value(t)));
         } else if (t < 12) {
             if (melodic_here()) {
@@ -1596,7 +1596,7 @@ public:
             e = (row + 1 < kRows ? float(groove_.slice_start(row + 1, 0)) : whole) + float(b) * unit;
             f = f < 0.0f ? 0.0f : f > whole ? whole : f;
             e = e > whole ? whole : e < f ? f : e;
-            float keep = float(groove_.value_at(track, row, kLength, step)) * 0.0625f;
+            float keep = groove_.length_units(track, row, step) * 0.0625f;
             keep = keep > 1.0f ? 1.0f : keep < 0.0f ? 0.0f : keep;
             e = f + (e - f) * keep;
         } else {
@@ -2969,7 +2969,7 @@ public:
                 } else if (on) {
                     // An octave on the note (the black keys): an octave down, its top cut; up, its bottom; two, more.
                     const int m = groove_.movement(track_, row, kPitch, first + step % n);
-                    int o = is_octave_mark(m) ? m - kOctaveMark : m != kNoMovement && m % 12 == 0 ? m / 12 : 0;
+                    int o = m != kNoMovement && m % 12 == 0 ? m / 12 : 0;
                     o = o < -2 ? -2 : o > 2 ? 2 : o;
                     const int cut = (o < 0 ? -o : o) * (row_h > 9 ? 2 : 1), top = o < 0 ? cut : 0;
                     // FORCE = brightness; a note shorter than its step, narrower; ROULE = the note cut in its hits.
@@ -3882,7 +3882,9 @@ private:
     void clr_twice() {
         if (clr_bank_ >= 0) { clear_bank(false); return; }
         if (mode_ == kOverview) { clr_song(true, false); return; }
-        for (int r = 0; r < kRows; r++) groove_.clear_movements(track_, r);
+        for (int r = 0; r < kRows; r++)          // the automations; the notes keep their pitch, length and force
+            for (int p = 0; p < kParamCount; p++)
+                if (!note_param(p)) groove_.clear_movements(track_, r, p);
         for (int w = 0; w < kMixCount; w++) groove_.clear_mix_movements(track_, w);
         for (int k = 0; k < kToneSettings; k++) groove_.clear_tone_movements(track_, k);
         for (int r = 0; r < kRows; r++) for (int k = 0; k < Groove::kMelodicSynth; k++) groove_.clear_synth_movements(track_, r, k);
@@ -3940,10 +3942,13 @@ private:
     bool all_pads() const { return mode_ == kTrack && track_page_ == 3 && is_voice(track_) && drum_one_ < 0 && pad_held_row() < 0; }
     // A setting's value now: its movement on the step playing (while it plays), else the setting.
     int value_now(int row, int p) const {
-        if (step_held_ >= 0) {                   // a STEP held: that step's
+        if (step_held_ >= 0) {                   // a STEP held: that step's (a note's own pitch: over HAUTEUR)
             const int m = groove_.movement(track_, row, p, step_held_);
+            if (p == kPitch) return m != kNoMovement ? m : 0;
+            if (p == kLength) return groove_.step_value(track_, row, p, step_held_);
             return m != kNoMovement ? m : groove_.param(track_, row, p);
         }
+        if (note_param(p)) return groove_.param(track_, row, p);   // (the track's knob over the notes': no automation)
         const int step = groove_.playhead(track_, row);
         if (enaga::clock::running() && step >= 0 && step < kMaxSteps) {
             const int m = groove_.movement(track_, row, p, step);
@@ -3957,7 +3962,7 @@ private:
             if (!turns_row(r, p)) continue;
             for (int st = 0; st < kMaxSteps; st++) {
                 const int m = groove_.movement(track_, r, p, st);
-                if (m != kNoMovement && !(p == kPitch && is_octave_mark(m))) return true;   // (a note's octave: not an automation)
+                if (m != kNoMovement && !note_param(p)) return true;   // (a note's pitch, length, force: not an automation)
             }
         }
         return false;
@@ -3965,9 +3970,7 @@ private:
     void clear_moves(int p) {
         for (int r = 0; r < kRows; r++) {
             if (!turns_row(r, p)) continue;
-            if (p != kPitch) { groove_.clear_movements(track_, r, p); continue; }
-            for (int st = 0; st < kMaxSteps; st++)   // HAUTEUR: its automation, not the octaves the notes were played in
-                if (!is_octave_mark(groove_.movement(track_, r, kPitch, st))) groove_.clear_movement(track_, r, kPitch, st);
+            if (!note_param(p)) groove_.clear_movements(track_, r, p);   // (HAUTEUR, DUREE, FORCE: the notes' own stay)
         }
     }
     void reset_param(int p) {
@@ -3999,8 +4002,11 @@ private:
         const int row = selected_[track_], step = groove_.playhead(track_, row);
         if (step_held_ >= 0) {                   // a STEP held: that step's setting, as a movement on it
             const int m = groove_.movement(track_, row, p, step_held_) == kNoMovement ? kNoMovement : groove_.step_value(track_, row, p, step_held_);
-            int v = (m != kNoMovement ? m : groove_.param(track_, row, p)) + delta;
-            v = v < param_floor(p) ? param_floor(p) : v > kParamMax[p] ? kParamMax[p] : v;
+            int v = (p == kPitch ? value_now(row, p) : p == kLength ? groove_.step_value(track_, row, p, step_held_)
+                     : m != kNoMovement ? m : groove_.param(track_, row, p)) + delta;   // (HAUTEUR: the note's own, over the track's)
+            const int lowest = p == kLength ? 1 : param_floor(p);
+            v = v < lowest ? lowest : v > kParamMax[p] ? kParamMax[p] : v;
+            if (p == kLength) sign = false;      // (a note's length; the track's DUREE is the signed multiplier)
             for (int r = 0; r < kRows; r++)
                 if (turns_row(r, p)) groove_.record_movement(track_, r, p, step_held_, v);
             step_turned_ = true;
@@ -4010,7 +4016,7 @@ private:
         const bool all = track_ == kDrums && !one_drum();
         // FORCE and DUREE turned (no STEP held): the track's multiplier over every note's own (each note keeps the force
         // and length it was played with, simon), never written on the steps nor erasing them, REC or not.
-        const bool over_notes = p == kVelocity || p == kLength;
+        const bool over_notes = note_param(p);   // (HAUTEUR too: it transposes the notes, each keeps its own pitch)
         if (recording_ && enaga::clock::running() && step >= 0 && !over_notes) {
             const Touch &was = touch_[p];
             const bool going_on = was.active && was.track == track_ && was.row == row && was.all == all;
@@ -4373,10 +4379,10 @@ private:
     // step's octave mark goes.
     void mark_octave(int track, int row, int step) {
         if (step < 0) return;
-        const int o = groove_.octave(track), base = groove_.param(track, row, kPitch);
+        const int o = groove_.octave(track);
         const int m = groove_.movement(track, row, kPitch, step);
-        if (o != 0) groove_.mark_octave(track, row, step, o);   // (relative to HAUTEUR: turning it moves the note too)
-        else if (is_octave_mark(m) || (m != kNoMovement && m != base && (m - base) % 12 == 0)) groove_.clear_movement(track, row, kPitch, step);
+        if (o != 0) groove_.mark_octave(track, row, step, o);   // (over HAUTEUR: turning it moves the note too)
+        else if (m != kNoMovement && m % 12 == 0) groove_.clear_movement(track, row, kPitch, step);
     }
     // How hard a pad was hit while recording: FORCE 1 (softly) to 10 (hard) on its step, as a knob movement.
     void record_force(int track, int row, int step, int velocity) {
@@ -4410,7 +4416,7 @@ private:
         const float per_unit = kind == kBass ? 4.0f : kind == kPiano ? 2.0f : 1.0f;
         int v = int(steps * per_unit + 0.5f);
         if (kind == kBass) v = bass_length_of(v);   // (quarter steps to 16, then by 3: a whole bar at most)
-        return v < kParamMin[kLength] ? kParamMin[kLength] : v > kParamMax[kLength] ? kParamMax[kLength] : v;
+        return v < 1 ? 1 : v > kParamMax[kLength] ? kParamMax[kLength] : v;
     }
     // A note put on a STEP just after playing one on that line: how hard it was hit (FORCE) and, on the bass, piano
     // and pad, how long it was held (DUREE; still held: until now) go on the step. No note played before: as made.

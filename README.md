@@ -82,7 +82,8 @@ En haut de l'écran, à côté du tempo, une icône rappelle la piste active.
 | **8 pads du bas** | Jouent les sons/notes de la piste choisie (sur la gamme choisie, pas de fausses notes). Un pad s'allume fort au début de la note et reste allumé tant qu'elle sonne. « ARP » en bas de l'écran : l'arpège est allumé, une note tenue se répète |
 | **▲ / ▼** | Choisissent la ligne (le son ou la note) sans jouer |
 | **STEP 1–16** | Posent ou retirent le son/la note sur le pas |
-| **STEP tenu + A–D** | Règle ce pas seul (`FORCE`, `DUREE`, `ROULE`, `DUREE ROUL` ; ou `DEBUT`/`FIN` sur voix). `CLR` efface ses réglages |
+| **STEP tenu + A–D** | Règle ce pas seul (`FORCE`, `DUREE`, `HAUTEUR`, `ROULE`, `DUREE ROUL` ; ou `DEBUT`/`FIN` sur voix). `CLR` efface ses réglages |
+| **HAUTEUR / DUREE / FORCE de piste** | Agissent sur toutes les notes sans les effacer : chaque note garde sa hauteur, sa durée et sa force (enregistrées avec elle). `HAUTEUR` transpose, `DUREE` multiplie les durées (0 = telles quelles, -8 = moitié, +8 = double), `FORCE` règle le niveau. Ces trois boutons ne s'enregistrent pas en automation |
 | **◀ / ▶** | Nombre de pas de la ligne dans la mesure (1 à 16 ; une ligne plus courte tourne en boucle : polyrythmie) |
 | **FUNC + ◀ / ▶** | Étirement de la ligne calé à la mesure (jusqu'à 32 pas, 64 sur la batterie ; 12 = ternaire) |
 | **FUNC + ▲ / FUNC + ▼** | Copier / coller : `FUNC + ▲` copie la mesure affichée, `FUNC + ▼` la colle sur une autre mesure de la piste. Sur `GLOBAL`, pareil avec les blocs |
@@ -121,12 +122,12 @@ Pistes 2 à 4 : **PISTE** = le son après l'instrument (filtres, effets, envois)
 
 | Groupe | Basse | Piano | Nappe |
 |---|---|---|---|
-| **A TIMBRE** | BRILLANT, DETUNE, SUB, SYNC | BRILLANT, DETUNE, DURETE, TON | BRILLANT, DETUNE, DURETE, PARTIELS |
+| **A TIMBRE** | BRILLANT, DETUNE, SUB, SYNC | BRILLANT, DETUNE, SUB, TON | BRILLANT, DETUNE, SUB, PARTIELS |
 | **B MOUVEMENT** | VIBRATO, OCTAVE, CLAQUE, RESONANCE | VIBRATO, OCTAVE, DECLIN, INHARMONIE | VIBRATO, OCTAVE, RETARD VIB, RESONANCE |
 | **C NOTE** | HAUTEUR, DUREE, ATTAQUE, RELACHE | idem | idem |
-| **D JEU** (basse : ONDE) | FORME, DISTO OSC, GLISSE, LARGEUR ONDE | ARPEGE, OCTAVE ARP, VIT ARP, BRUIT | ARPEGE, OCTAVE ARP, VIT ARP, BRUIT |
+| **D JEU** (basse : ONDE) | FORME, DISTO OSC, GLISSE, LARGEUR ONDE | ARPEGE, OCTAVE ARP, VIT ARP, DURETE | ARPEGE, OCTAVE ARP, VIT ARP, DURETE |
 
-ARPEGE : OFF (tout en bas = pas d'arpège), HAUT, BAS, HAUT-BAS, BAS-HAUT ou HASARD ; il tourne sur toutes les notes allumées (pads tenus et notes des pas encore en cours). OCTAVE ARP : 1 à 3 octaves. Ces deux boutons sautent d'un choix à l'autre à chaque cran. VIT ARP à 0 = pas d'arpège non plus, les notes sonnent ensemble (l'accord d'un coup) ; juste au-dessus = lent (2 temps entre les notes), plus on monte, plus c'est rapide. BRUIT : le souffle monte jusqu'au milieu, puis redescend pendant que la FM arrive. RETARD VIB : le vibrato n'arrive que sur les notes tenues.
+ARPEGE : OFF (tout en bas = pas d'arpège), HAUT, BAS, HAUT-BAS, BAS-HAUT ou HASARD ; il tourne sur toutes les notes allumées (pads tenus et notes des pas encore en cours). OCTAVE ARP : 1 à 3 octaves. Ces deux boutons sautent d'un choix à l'autre à chaque cran. VIT ARP à 0 = pas d'arpège non plus, les notes sonnent ensemble (l'accord d'un coup) ; juste au-dessus = lent (2 temps entre les notes), plus on monte, plus c'est rapide. SUB (comme sur la basse, même place) : ajoute sous chaque note la même note une octave plus bas (son plus épais ; OCTAVE, lui, monte d'une octave avec du grain). RETARD VIB : le vibrato n'arrive que sur les notes tenues.
 
 Le temps du DELAI (`TPS DELAI`) se règle seulement sur `GLOBAL` (groupe B). La FORCE se règle à la note (`STEP` tenu).
 

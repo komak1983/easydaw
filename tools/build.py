@@ -71,6 +71,46 @@ def script(app_ld, found):
     return app_ld.replace(ANCHOR, text + ANCHOR)
 
 
+def twice_bumped(objdump, elf):
+    """Stop the build where GCC 13 for the unit has bumped an address twice: `add 4,A0,A0` and, the cycle after,
+    a load or store at `*+A0(4)`. It means to leave A0 + 4 in another register beside an access at *+A0(4); when
+    that register comes out as A0 itself the access lands one cell on (a soft kick at every step, December 2026:
+    Groove::play_steps wrote the playhead one row late, the last row into the table after it). Which build has it is the
+    register allocator's luck, so every link is looked at. Found: write that access another way (a pointer taken
+    before the loop, say) and build again."""
+    import re
+    import subprocess
+    if not Path(objdump).exists() or not Path(elf).exists():
+        return
+    listing = subprocess.run([str(objdump), "-d", str(elf)], capture_output=True, text=True, check=True).stdout
+    cycles, function, found = [], "", []
+    for line in listing.splitlines():
+        label = re.match(r"[0-9a-f]+ <(.+)>:", line)
+        if label:
+            function = label.group(1)
+            continue
+        row = re.match(r"([0-9a-f]+):\t[0-9a-f]+ \t(\|\| )?(.*)$", line)
+        if not row:
+            continue
+        if row.group(2) and cycles:     # in the same cycle as the one before
+            cycles[-1][2].append(row.group(3))
+        else:
+            cycles.append((row.group(1), function, [row.group(3)]))
+    for first, second in zip(cycles, cycles[1:]):
+        for ins in first[2]:
+            add = re.match(r"(?:\[!?\w+\] )?add\w* \.\w+ (\w+),(\w+),(\w+)$", ins)
+            if not add:
+                continue
+            a, b, to = add.groups()
+            by = a if a.lstrip("-").isdigit() else b if b.lstrip("-").isdigit() else None
+            if by is None or to not in (a, b):
+                continue
+            found += [f"  {first[0]} {first[1]}: {ins}  then  {use}" for use in second[2] if f"*+{to}({by})" in use]
+    if found:
+        sys.exit("tools/build.py: an address bumped twice (a GCC fault, see twice_bumped in tools/build.py):\n"
+                 + "\n".join(found))
+
+
 def wrap(build_app, hot_text=HOT_TEXT):
     """build_app.run with the link's -T app.ld swapped for script()'s copy, written beside the objects
     (app.hot.ld). Every other command runs as it is."""
@@ -89,7 +129,10 @@ def wrap(build_app, hot_text=HOT_TEXT):
                 ordered = Path(cwd) / "app.hot.ld"
                 ordered.write_text(text)
                 args[at] = ordered
-        return real(args, cwd)
+        linking = bool(args) and str(args[0]) == str(build_app.LD) and "-o" in args[:-1]
+        real(args, cwd)
+        if linking:
+            twice_bumped(Path(build_app.LD).with_name("tic6x-elf-objdump"), Path(cwd) / args[args.index("-o") + 1])
 
     run.easydaw = True
     build_app.run = run

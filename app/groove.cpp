@@ -1784,8 +1784,13 @@ EASYDAW_STEP_CODE void Groove::play_steps(int track, uint32_t rows, int i, int j
     // A note with its own FORCE (played and recorded, or put on a step after playing) sounds as it was played:
     // the accent off the beat is only for the steps left as made.
     auto accent_of = [&](int r) { return movement(track, r, kVelocity, i) != kNoMovement ? 1.0f : beat; };
+    // (The two tables through pointers taken before the loop: written as playhead_[track][r] = i, GCC 13 for the
+    // unit bumped the address twice here in one build of three, the step number landing one row on, and track 7's
+    // last row is the next table: a pad "pressed" on the kick at every step. tools/build.py now looks for it.)
+    volatile int *const heads = playhead_[track];
+    uint8_t *const stretches = last_stretch_[track];
     for (int r = 0; r < kRows; r++)
-        if (rows & (1u << r)) playhead_[track][r] = i, last_stretch_[track][r] = uint8_t(stretch);
+        if (rows & (1u << r)) heads[r] = i, stretches[r] = uint8_t(stretch);
     if (paused(track)) return;                          // (paused: the playhead goes on, nothing plays)
     auto on = [&](int r) { return (rows & (1u << r)) && !row_paused(track, r) && !skipped(track, r, uint32_t(i)) && step(track, r, i); };
     if (track == kDrums) {

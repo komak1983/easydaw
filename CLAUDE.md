@@ -44,6 +44,9 @@ tests on the device; replies to them are short and in simple French.
 - Settings code that runs every block is kept small: `EASYDAW_SMALL_CODE` (`mod_mix`, `bass_settings`), one out-of-line reader (`mod_now`)
   instead of a dozen inlined copies (8 KB less in the cache: 3 points on the worst block). `Groove::render` crashes GCC at `-Os`: leave it.
 - Sounds are read by `enaga_sample_player_*` (`read_run`, the grains) away from a loop's seam and a sound's end; the hand loops only there.
+- `tools/build.py` stops on a GCC fault it finds in the linked code (an address bumped twice, `twice_bumped`; `docs/DEVELOPERS.md`): rewrite the
+  access it names (a pointer taken before the loop), never silence it. A sound nobody asked for that the host tests don't show: think compiler,
+  run the real app in the emulator (breakpoints, `cpu.read`).
 - Measure in the emulator, block by block (scripts in the project files, `easydaw/tools/emu`; never commit them).
 
 ## Working cheaply

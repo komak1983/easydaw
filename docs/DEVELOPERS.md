@@ -62,6 +62,21 @@ are 30 to 40 % hot: the cold branches (other models, rare modes) could move out 
 - Device gotchas: no `<cstring>` or `<cstddef>` (`__builtin_memcpy`), `-Werror`, a tight main-loop loop can hold
   the audio interrupt off (`breathe()` in `app.cpp`).
 
+## A compiler fault to look for: an address bumped twice
+
+GCC 13 for this chip (Enaga 1.0's toolchain) sometimes writes a store to `table[i]`, where the table sits at an
+offset of 4 past a round address, as "leave `A0 + 4` in another register, store at `*+A0(4)`". When the allocator
+gives that other register the name `A0` too, the add runs first and the store lands one cell on:
+
+    add .D1 a0,4,a0
+    stw .D1T1 a17,*+a0(4)      ; meant *+a0(4) of the a0 before the add
+
+Nothing in the source is wrong and the same file compiles right or wrong from one build to the next (any change
+that moves the registers about). In EasyDAW it wrote each row's playhead one row late, the last one into the next
+table, which the audio read as "a pad was pressed": a soft kick at every step, on the unit and in the emulator,
+never in the host tests. `tools/build.py` disassembles every link and stops on that pair (`twice_bumped`); copy it.
+The cure at the place it names: write the access another way (a pointer to the row taken before the loop).
+
 ## Measuring: the emulator reproduces the unit
 
 The unit's F3 screen (here) or `enaga::audio_load_average()` / `audio_load_max()` tell you there is a problem. To

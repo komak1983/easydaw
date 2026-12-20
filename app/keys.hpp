@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include "chip.hpp"
+#include "lift.hpp"
 
 namespace easydaw {
 
@@ -18,17 +19,19 @@ public:
     void start(float hz, float velocity, int32_t gate, float filter, float length, float attack = 1.0f,
                float release = 1.0f, bool chip = false);
     void note_off();
-    void lift(float k) { velocity_ *= k; }   // the same note, firmer (a pad's second press merged into it)
+    void lift(float k) { velocity_ *= k, lift_.start(k); }   // the same note, firmer (a pad's second press merged into it): glides
     void hurry();                                     // let go, gone in about 10 ms (its place wanted for a new note)
     // VAGUE: 0 still to 1, a slow, wide vibrato; rate: times as fast.
     void set_wobble(float amount, float rate = 1.0f) { wobble_ = amount; wobble_rate_ = rate; }
     // SOUFFLE (SYNTHESE D1, 0 to 1, 0 as made): air in the sound, through its own filter, for the notes started after.
     void set_breath(float amount) { breath_next_ = amount < 0.0f ? 0.0f : amount > 1.0f ? 1.0f : amount; }
-    void render_add(float *out, uint32_t frames);
+    void render_add(float *out, uint32_t frames) { lift_.render(out, frames, [this](float *o, uint32_t f) { render_body(o, f); }); }
+    void render_body(float *out, uint32_t frames);
     bool active() const { return stage_ != kIdle; }
     bool held() const { return stage_ == kAttack || stage_ == kHold; }   // sounding, not let go (the pad's LED)
 
 private:
+    Lift lift_;
     enum Stage { kIdle, kAttack, kHold, kRelease };
     Stage stage_ = kIdle;
     float breath_next_ = 0.0f, breath_ = 0.0f, air_lp_ = 0.0f;
@@ -112,13 +115,14 @@ public:
     void start(int model, float hz, float velocity, int32_t gate, float filter, float bright, float release,
                float attack = 1.0f);
     void note_off() { if (stage_ != kIdle) stage_ = kRelease; }
-    void lift(float k) { velocity_ *= k; }
+    void lift(float k) { velocity_ *= k, lift_.start(k); }
     void hurry();                                     // let go, gone in about 10 ms (its place wanted for a new note)
     // VAGUE, as the pad's: 0 still to 1, a slow, wide swing of the pitch (and a little of the level); rate: times as fast.
     void set_wobble(float amount, float rate = 1.0f) { wobble_ = amount; wobble_rate_ = rate; }
     // SOUFFLE (SYNTHESE D1, 0 to 1, 0 as made): more breath (the tubes' own noise; the others a breath added).
     void set_breath(float amount) { breath_next_ = amount < 0.0f ? 0.0f : amount > 1.0f ? 1.0f : amount; }
-    void render_add(float *out, uint32_t frames);
+    void render_add(float *out, uint32_t frames) { lift_.render(out, frames, [this](float *o, uint32_t f) { render_body(o, f); }); }
+    void render_body(float *out, uint32_t frames);
     bool active() const { return stage_ != kIdle; }
     bool held() const { return stage_ == kAttack || stage_ == kHold; }   // sounding, not let go (the pad's LED)
     // The flute, clarinet, oboe and sax are blown tubes (waveguides): their memory, from the heap (the app's init).
@@ -126,6 +130,7 @@ public:
     bool init();
 
 private:
+    Lift lift_;
     enum Stage { kIdle, kAttack, kHold, kRelease };
     Stage stage_ = kIdle;
     int instrument_ = kFlute;

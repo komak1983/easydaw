@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstdint>
+#include "lift.hpp"
 
 namespace easydaw {
 
@@ -45,11 +46,12 @@ public:
     void start(const float *data, const volatile uint32_t *length, float from, float to, float ratio, float velocity,
                float filter, float grain = 0.0f, float cloud = 0.0f, bool reverse = false, float robot = 0.0f,
                const VoiceShape &shape = VoiceShape());
-    void render_add(float *out, uint32_t frames);
+    void render_add(float *out, uint32_t frames) { lift_.render(out, frames, [this](float *o, uint32_t f) { render_body(o, f); }); }
+    void render_body(float *out, uint32_t frames);
     // LOOPER: its settings changed while it goes round (heard at once, the filter and pitch glide a little).
     void retune(float from, float to, float ratio, float filter, float robot, bool reverse, float soft, float seam);
-    void set_level(float velocity) { velocity_ = velocity; }
-    void lift(float k) { velocity_ *= k; }   // the same note, firmer (a pad's second press merged into it)   // the LOOPER's VOLUME, turned while it plays
+    void set_level(float velocity) { velocity_ = velocity; }   // the LOOPER's VOLUME, turned while it plays
+    void lift(float k) { velocity_ *= k, lift_.start(k); }   // the same note, firmer (a pad's second press merged into it): glides
     void release() { if (gate_ != 0) gate_ = 0, released_ = true; }   // a held note let go: RELACHE (not a one-shot)
     void choke() { gate_ = 0, released_ = true, fall_ = 1.0f / (0.01f * 48000.0f); }   // gone in 10 ms (played again)
     bool active() const { return active_; }
@@ -57,6 +59,7 @@ public:
     uint32_t age() const { return age_; }
 
 private:
+    Lift lift_;
     const float *data_ = nullptr;
     const volatile uint32_t *length_ = nullptr;
     float position_ = 0.0f, end_ = 0.0f, ratio_ = 1.0f, velocity_ = 1.0f;

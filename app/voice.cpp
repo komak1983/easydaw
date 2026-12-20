@@ -286,7 +286,7 @@ void SliceVoice::render_grains(float *out, uint32_t frames) {
     age_ += frames;
 }
 
-void SliceVoice::render_add(float *out, uint32_t frames) {
+void SliceVoice::render_body(float *out, uint32_t frames) {
     if (!active_) return;
     if (gate_ > 0) {
         gate_ -= int32_t(frames);

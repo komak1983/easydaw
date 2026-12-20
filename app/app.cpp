@@ -1310,9 +1310,9 @@ public:
             const char *own = "CETTE NOTE";
             for (int i = 0; own[i]; i++) title[i] = own[i], title[i + 1] = 0;
         } else {
-            // Three menus, named, to know which one it is: PISTE (a drum held: SON, that drum's), SYNTHESE, MIDI.
+            // Three menus, named, to know which one it is: PISTE (a drum held: CE SON, that drum's), SYNTHESE, MIDI.
             const bool synth = pencil_synth() || menu_synth(), midi = !synth && menu_midi();
-            const char *who = song_owner() ? "" : synth ? "SYNTHESE " : midi ? "MIDI " : track_ == kDrums && one_drum() ? "SON " : "PISTE ";
+            const char *who = song_owner() ? "" : synth ? "SYNTHESE " : midi ? "MIDI " : track_ == kDrums && one_drum() ? "CE SON " : "PISTE ";
             int n = 0;
             for (int i = 0; who[i]; i++) title[n++] = who[i];
             title[n++] = char('A' + bank);

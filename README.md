@@ -20,7 +20,7 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 |---|---|---|
 | ![La grille de la batterie en train de jouer : la force en clair ou foncé, les roulements en dents](docs/img/ecran-batterie.png) | ![Le piano : chaque note longue tire un trait jusqu'à sa fin](docs/img/ecran-piano.png) | ![GLOBAL : les 7 pistes et leurs pas, la tête de lecture](docs/img/ecran-home.png) |
 | **Effets d'une piste (groupe B)** | **GLOBAL, groupe D : la pompe** | **Choix des sons, par famille** |
-| ![Menu PISTE : REVERB, DELAI, FLANGER, LARGEUR sur les boutons A-D](docs/img/ecran-piste.png) | ![GLOBAL D : REPETE, TRITURE, POMPE, VIT POMPE](docs/img/ecran-global-pompe.png) | ![Un pad de batterie tenu : les caisses claires de tous les kits](docs/img/ecran-sons.png) |
+| ![Menu PISTE : > REVERB, > DELAI, FLANGER, LARGEUR sur les boutons A-D](docs/img/ecran-piste.png) | ![GLOBAL D : REPETE, TRITURE, POMPE, VIT POMPE](docs/img/ecran-global-pompe.png) | ![Un pad de batterie tenu : les caisses claires de tous les kits](docs/img/ecran-sons.png) |
 
 ![Qui fait quoi : la rangée du haut choisit la piste, celle du bas joue, et les touches principales](docs/img/commandes.svg)
 
@@ -114,13 +114,13 @@ Chaque piste a **3 menus**, rangés par ce qu'ils touchent. Toucher le `TRK` de 
 | Groupe | Batterie (un son) | Basse | Piano | Nappe | SPLIT | KEY | LOOPER |
 |---|---|---|---|---|---|---|---|
 | **A COULEUR** | COUPE BAS, RESO COUPE, RADIO | FILTRE, ENVELOPPE, TYPE, RESO | FILTRE, ENVELOPPE, TYPE, RESO | FILTRE, ENVELOPPE, TYPE, RESO | FILTRE, RADIO | FILTRE, RADIO | FILTRE, RADIO |
-| **B ESPACE** | REVERB, DELAI, REV TAILLE, REV TON | REVERB, DELAI, FLANGER, LARGEUR | REVERB, DELAI, FLANGER, LARGEUR | REVERB, DELAI, FLANGER, LARGEUR | FLOU, DELAI | FLOU, DELAI | FLOU, DELAI |
+| **B ESPACE** | REVERB, > DELAI, REV TAILLE, REV TON | > REVERB, > DELAI, FLANGER, LARGEUR | > REVERB, > DELAI, FLANGER, LARGEUR | > REVERB, > DELAI, FLANGER, LARGEUR | FLOU, > DELAI | FLOU, > DELAI | FLOU, > DELAI |
 | **C LIBRE** | — | — | — | — | — | — | — |
 | **D SALE** | DISTO, ECRASE, COMPRESSE, CRUNCH | DISTO, ECRASE, COMPRESSE, GRAS | DISTO, ECRASE, COMPRESSE, LOFI | DISTO, ECRASE, COMPRESSE, LOFI | DISTO, ECRASE, COMPRESSE, CRUNCH | DISTO, ECRASE, COMPRESSE, CRUNCH | DISTO, ECRASE, COMPRESSE, CRUNCH |
 
 Batterie, aucun pad tenu : ces boutons règlent **tout le kit par-dessus** les réglages de chaque son (affiché `+3`, `-5`) ; rien n'est effacé, chaque son garde les siens. Pad tenu : ce son seul.
 
-Groupe A des pistes 2 à 4 = `FILTRE` : un vrai filtre analogique après l'instrument. `FILTRE` = où il coupe, `ENVELOPPE` = curseur au centre : à droite chaque note ouvre le filtre puis il se referme, à gauche l'inverse, `TYPE` = LP, BP ou HP en 12 ou 24 dB, `RESO` = le pic qui chante (au-dessus de 100 il sature et chante tout seul, sans devenir plus fort). `DELAI` envoie le son dans le délai du morceau (son temps : `GLOBAL`, `TPS DELAI`).
+Groupe A des pistes 2 à 4 = `FILTRE` : un vrai filtre analogique après l'instrument. `FILTRE` = où il coupe, `ENVELOPPE` = curseur au centre : à droite chaque note ouvre le filtre puis il se referme, à gauche l'inverse, `TYPE` = LP, BP ou HP en 12 ou 24 dB, `RESO` = le pic qui chante (au-dessus de 100 il sature et chante tout seul, sans devenir plus fort). `> REVERB` et `> DELAI` sont des **envois** : ils règlent combien de son part vers la réverbe et le délai du morceau, qui se règlent dans `GLOBAL` (groupe B : `TPS DELAI`, `REV TAILLE`, `REV TON`). La batterie a sa propre `REVERB`, et les voix leur `FLOU`, réglés sur place.
 
 ### SYNTHESE
 

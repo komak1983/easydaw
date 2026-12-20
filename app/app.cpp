@@ -2813,10 +2813,11 @@ public:
     const char *effect_name(int track, int k, bool second) const {
         if (second) {
             if (k == 0) return "FORCE";
-            if (k == 1) return is_voice(track) ? "FLOU" : "REVERB";
+            // ("> ": a send to the song's effect, set in GLOBAL, simon; the drums' REVERB and the voices' FLOU are their own)
+            if (k == 1) return is_voice(track) ? "FLOU" : groove_.kind(track) == kDrums ? "REVERB" : "> REVERB";
             return kFxNames[groove_.kind(track)][k - 2];
         }
-        static const char *const kFirst[4] = {"HAUTEUR", "DELAI", "DUREE", "FILTRE"};   // (DELAI: the sound sent to the song's delay; ECHO is the notes played again, ECHO MIDI)
+        static const char *const kFirst[4] = {"HAUTEUR", "> DELAI", "DUREE", "FILTRE"};   // (DELAI: the sound sent to the song's delay; ECHO is the notes played again, ECHO MIDI)
         return kFirst[k];
     }
     static int effect_param(int k, bool second) {

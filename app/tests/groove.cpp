@@ -163,6 +163,45 @@ int main() {
         t.below("DUB: never runs away", peak(b), 1.5);
     }
 
+    // Every drum of every kit answers each of its six synthesis settings (TIMBRE SON, DOSE BRUIT, VARIATION, DISTO SON,
+    // ATTAQUE CLIC, CHUTE HAUTEUR): lowest against highest. (Left out: PERCUS 8, a bar's modes, has no pitch to drop;
+    // TECHNO's kick, driven, hardly shows its noise.) And VAGUE moves the strings, as it does the pad.
+    {
+        int dead = 0;
+        auto differ = [&](int track, int model, int row, auto low, auto high) {
+            Buffer out[2];
+            double level[2] = {}, diff = 0.0;
+            for (int hi = 0; hi < 2; hi++) {
+                enaga::clock::stop();
+                Groove g;
+                g.init();
+                for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+                g.set_instrument(track, model);
+                if (hi) high(g); else low(g);
+                g.hit(track, row, 100);
+                out[hi] = channel(run(g, 0.6), 0);
+                level[hi] = rms(out[hi]);
+            }
+            for (size_t i = 0; i < out[0].size(); i++) diff += (out[0][i] - out[1][i]) * (out[0][i] - out[1][i]);
+            return std::sqrt(diff / double(out[0].size())) / (level[0] + level[1] + 1e-9);
+        };
+        for (int kit = 0; kit < kKitCount; kit++)
+            for (int drum = 0; drum < kRows; drum++)
+                for (int k = 0; k < Groove::kDrumSynth; k++) {
+                    if ((kit == kKitPercussion && drum == 7 && k == 5) || (kit == kKitTechno && drum == 0 && k == 1)) continue;
+                    const double d = differ(kDrums, kit, drum, [&](Groove &g) { g.set_synth(kDrums, drum, k, Groove::kSynthMin[k]); },
+                                            [&](Groove &g) { g.set_synth(kDrums, drum, k, Groove::kSynthMax[k]); });
+                    if (d < 0.01) { dead++; std::printf("  no effect: kit %d drum %d setting %d (%.4f)\n", kit, drum, k, d); }
+                }
+        t.check("every drum answers its six synthesis settings", dead == 0);
+        for (int model : {int(kPadStrings), int(kPadOrgan), int(kPadChoir), int(kPadFlute)})
+            t.above("VAGUE moves the winds, strings, organ, choir too",
+                    differ(kPad, model, 2, [&](Groove &g) { g.set_param(kPad, 2, kFx1, 0); }, [&](Groove &g) { g.set_param(kPad, 2, kFx1, kAmountMax); }), 0.05);
+        for (int model : {int(kBassUpright), int(kBassChip)})
+            t.above("GRAS drives the upright and the 8 BITS basses too",
+                    differ(kBass, model, 2, [&](Groove &g) { g.set_param(kBass, 2, kFx1, 0); }, [&](Groove &g) { g.set_param(kBass, 2, kFx1, kAmountMax); }), 0.05);
+    }
+
     // Every synthesis setting of every instrument (TRK 2-4) does something: its lowest against its highest.
     {
         int dead = 0;
@@ -355,6 +394,41 @@ int main() {
         groove.release(kBass, 0);
         const Buffer after = channel(run(groove, 1.0), 0);
         t.below("and stops once let go", peak(slice(after, 24000, 48000)), 0.001);
+    }
+
+    // The upright bass (CONTREBAS) fades out and stays out: no burst when its release ends.
+    {
+        enaga::clock::stop();
+        Groove groove;
+        groove.init();
+        for (int tr = 0; tr < kTrackCount; tr++) groove.clear_track(tr);
+        groove.set_instrument(kBass, kBassUpright);
+        groove.hit(kBass, 2, 110);
+        run(groove, 0.3);
+        groove.release(kBass, 2);
+        const Buffer after = channel(run(groove, 1.5), 0);
+        t.below("CONTREBAS: silent once let go (no burst at the end of its fade)", peak(slice(after, frames(0.15), frames(1.5))), 0.02);
+    }
+
+    // ECHO MIDI on a pad played by hand, as on a step: the note comes back after it is let go, then ends.
+    for (int track : {int(kBass), int(kPiano), int(kPad)}) {
+        double level[2] = {};
+        for (int on = 0; on < 2; on++) {
+            enaga::clock::stop();
+            Groove groove;
+            groove.init();
+            for (int tr = 0; tr < kTrackCount; tr++) groove.clear_track(tr);
+            groove.set_param(track, 2, kEcho, 0), groove.set_param(track, 2, kReverb, 0);
+            groove.set_strip(track, Groove::kEchoRepeats, on ? 64 : 0);
+            groove.set_strip(track, Groove::kEchoSteps, 40);
+            groove.hit(track, 2, 100);
+            run(groove, 0.1);
+            groove.release(track, 2);
+            const Buffer after = channel(run(groove, 14.0), 0);
+            level[on] = rms(slice(after, frames(0.5), frames(2.5)));
+            if (on) t.below("ECHO MIDI on a pad: its repeats end", peak(slice(after, frames(13.0), frames(14.0))), 0.01);
+        }
+        t.above("ECHO MIDI on a pad played by hand: it repeats", level[1], 4.0 * level[0] + 0.003);
     }
 
     // One bass note on a step: putting another there takes the first off.
@@ -2252,6 +2326,31 @@ int main() {
         Groove b;
         t.check("the instruments are kept", b.load_from(song, nullptr) && b.instrument(kPiano) == kPianoKalimba &&
                                                 b.instrument(kDrums) == kKitBip && b.instrument(kVoice) == 0);
+    }
+
+    // Played as sequenced (simon): a pad hit and the same hit recorded on a step off the beat sound as loud.
+    for (int track : {int(kDrums), int(kBass), int(kPad), int(kPiano)}) {
+        double level[2] = {};
+        for (int i = 0; i < 2; i++) {
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            for (int r = 0; r < kRows; r++) g.set_param(track, r, kEcho, 0), g.set_param(track, r, kReverb, 0);
+            if (i == 0) {
+                g.hit(track, 2, 90);
+                level[i] = peak(channel(run(g, 0.4), 0));
+            } else {
+                g.set_step(track, 2, 1, true);
+                g.record_movement(track, 2, kVelocity, 1, int(pad_level(90) * float(kAmountMax) + 0.5f));
+                run_clock(120.0f, 0);
+                level[i] = peak(slice(channel(run(g, 0.5), 0), frames(0.12), frames(0.5)));
+                enaga::clock::stop();
+            }
+        }
+        char what[64];
+        std::snprintf(what, sizeof what, "track %d: a recorded hit sounds as played", track);
+        t.above(what, level[0], 0.005);
+        t.below(what, std::fabs(level[1] - level[0]) / (level[0] + 1e-9), 0.06);
     }
 
     // GLOBAL PEIGNE and POMPE (simon's new master effects): each changes the mix while the beat plays.

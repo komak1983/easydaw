@@ -60,7 +60,7 @@ private:
     // TUBA: each note starts a little flat and rises (the lips settling).
     float scoop_ = 0.0f;
     ChipDac dac_;                             // 8 BITS: its own 8-bit converter
-    float pluck(float dt);
+    void render_string(float *out, uint32_t frames);   // CONTREBAS
     void render_synth(float *out, uint32_t frames);   // the synthesized basses, a block at a time through Enaga's oscillators and filter
     enaga_oscillator osc_{}, sub_osc_{}, sync_osc_{};
     float sync_ = 0.0f, width_ = 0.0f, sync_carry_ = 0.0f, pwm_ = 0.0f, sync_phase_ = 0.0f;

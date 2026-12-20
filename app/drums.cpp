@@ -1,5 +1,7 @@
 #include "drums.hpp"
 
+#include "fast.hpp"
+
 #include <enaga/abi.h>
 #include <enaga/dsp.hpp>
 
@@ -198,9 +200,18 @@ void DrumVoice::trigger(float velocity, float ratio, float length, float filter,
     click_gain_ = click < 0.0f ? 1.0f + click : 1.0f + 2.0f * click;   // ATTAQUE CLIC
     drop_gain_ = drop < 0.0f ? 1.0f + drop : 1.0f + 3.0f * drop;       // CHUTE HAUTEUR
     pitch_ = r.bend * ratio * drop_gain_;
+    // CHUTE HAUTEUR where the body has no drop of its own: it gets one (half its pitch at most, up or down), and a
+    // sound made of noise or metal has its source and filter fall (or rise) instead. Every drum answers the knob.
+    if (r.bend == 0.0f && r.body > 0.0f) pitch_ = 0.5f * r.hz * ratio * drop;
+    src_drop_ = (r.bend == 0.0f || r.body <= 0.0f) && r.source > 0 ? drop : 0.0f;
+    // DOSE BRUIT where there is no noise: turned up it adds a breath under the body; down, it softens the click.
+    const bool tone_only = r.source == 0 || r.noise < 0.25f;   // (or hardly any)
+    grit_ = tone_only && noise > 0.0f ? noise : 0.0f;
+    grit_lp_ = 0.0f;
     amp_ = r.body * velocity;
     // The beater: as made, more with TIMBRE, and ATTAQUE CLIC (a sound without one gets one when turned up).
     click_ = (r.click + (click > 0.0f ? 0.3f * click : 0.0f)) * (1.0f + 1.5f * timbre_) * click_gain_ * velocity;
+    if (tone_only && noise < 0.0f) click_ *= noise_gain_;
     // The source: its filters (TIMBRE opens them up to an octave higher), its envelope.
     const float bright = exp2(timbre_);
     if (r.f_hz > 0.0f) src_c_ = SvfCoefficients::from_q(clamp(r.f_hz * ratio * bright, 20.0f, 20000.0f), r.q, kRate);
@@ -262,6 +273,50 @@ void DrumVoice::render_sample(float *out, uint32_t frames) {
     }
 }
 
+// The body's loop: its state and the block's values. Per frame the pitch is base + pitch x bend turns.
+struct BodyState {
+    float pitch, phase, phase2, amp;
+    float base, bend, hard, ratio2, level2, bend_keep, body_keep;
+    bool triangle;
+    float width;                           // a square's (TIMBRE: thinner, brighter)
+};
+enum BodyWave : int { kBodySine, kBodyHard, kBodySquare, kBodyTriangle, kBodyAny };
+// One loop per wave and with or without the second partial: no branch inside, the phases wrapped by a compare.
+// kBodyAny: any wave, and a pitch that could pass the rate (the wrap by floor).
+template <int kWave, bool kSecond>
+static void body_loop(float *out, int n, BodyState &s) {
+    float pitch = s.pitch, phase = s.phase, phase2 = s.phase2, amp = s.amp;
+    const float base = s.base, bend = s.bend, hard = s.hard, ratio2 = s.ratio2, level2 = s.level2;
+    const float bend_keep = s.bend_keep, body_keep = s.body_keep, width = s.width;
+    for (int i = 0; i < n; i++) {
+        const float hz = base + pitch * bend, inc = hz < 0.0f ? -hz : hz;
+        float tone;
+        if (kWave == kBodyTriangle || (kWave == kBodyAny && s.triangle)) {
+            tone = 4.0f * (phase < 0.5f ? phase : 1.0f - phase) - 1.0f;
+        } else if (kWave == kBodySquare) {
+            tone = ((phase < width ? 1.0f : 0.0f) - width) * 1.4f;   // (no DC, whatever the width; 0.7 at a half)
+        } else if (kWave == kBodySine) {
+            tone = sin01(phase);
+        } else {
+            const float sine = sin01(phase), sq = phase < 0.5f ? 0.7f : -0.7f;
+            tone = sine + (sq - sine) * hard;
+        }
+        if (kSecond) {
+            tone += level2 * sin01(phase2);
+            phase2 += inc * ratio2;
+            if (kWave == kBodyAny) phase2 = wrap(phase2);
+            else phase2 = phase2 >= 1.0f ? phase2 - 1.0f : phase2;
+        }
+        phase += inc;
+        if (kWave == kBodyAny) phase = wrap(phase);
+        else phase = phase >= 1.0f ? phase - 1.0f : phase;
+        pitch *= bend_keep;
+        out[i] = tone * amp;
+        amp *= body_keep;
+    }
+    s.pitch = pitch, s.phase = phase, s.phase2 = phase2, s.amp = amp;
+}
+
 void DrumVoice::render_add(float *out, uint32_t frames) {
     if (frames > ENAGA_BLOCK_FRAMES) {                 // (a block at a time)
         for (uint32_t done = 0; done < frames; done += ENAGA_BLOCK_FRAMES)
@@ -278,87 +333,123 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
     const float inv_rate = 1.0f / kRate;
     float body[ENAGA_BLOCK_FRAMES], src[ENAGA_BLOCK_FRAMES];
 
-    // The body: its own loop, members in locals (see CLAUDE.md).
-    for (int i = 0; i < n; i++) body[i] = 0.0f;
+    // The body: a loop for each kind of wave, with no branch inside and members in locals (see CLAUDE.md), then
+    // the click's own (short: it is gone after a few ms; its noise runs on, so each hit's stays what it was).
     float amp = amp_, click = click_;
     if (amp > 1e-5f || click > 1e-5f) {
         const float bend_keep = decay(r.bend_s * shorter), body_keep = decay(r.body_s * longer);
         const float click_keep = decay(0.0012f);       // the beater: about a millisecond
         const float wobble = r.lfo_depth > 0.0f ? 1.0f + r.lfo_depth * sin_turns(lfo_) : 1.0f;   // (a block at a time)
         lfo_ = wrap(lfo_ + r.lfo_hz * float(n) * inv_rate);
-        const float base = r.hz * ratio_ * wobble, hard = r.wave == 2 ? 1.0f : timbre_ * 0.7f;   // TIMBRE: towards square
-        const bool tri = r.wave == 1, second = r.level2 > 0.0f;
-        const float ratio2 = r.ratio2, level2 = r.level2;
-        float pitch = pitch_, phase = phase_, phase2 = phase2_, cl = click_last_;
+        const float hard = r.wave == 2 ? 1.0f : timbre_ * 0.7f;   // TIMBRE: towards square
+        BodyState b = {pitch_, phase_, phase2_, amp, r.hz * ratio_ * wobble * inv_rate, wobble * inv_rate, hard,
+                       r.ratio2, r.level2, bend_keep, body_keep, r.wave == 1, 0.5f - 0.4f * timbre_};
+        const bool second = r.level2 > 0.0f;
+        const float top = b.base + (pitch_ < 0.0f ? -pitch_ : pitch_) * b.bend;   // the fastest it turns, a frame
+        if (!(b.base >= 0.0f && top < 1.0f && (!second || top * r.ratio2 < 1.0f)))   // (past the rate: never, but right)
+            second ? body_loop<kBodyAny, true>(body, n, b) : body_loop<kBodyAny, false>(body, n, b);
+        else if (r.wave == 1) second ? body_loop<kBodyTriangle, true>(body, n, b) : body_loop<kBodyTriangle, false>(body, n, b);
+        else if (hard == 0.0f) second ? body_loop<kBodySine, true>(body, n, b) : body_loop<kBodySine, false>(body, n, b);
+        else if (hard == 1.0f) second ? body_loop<kBodySquare, true>(body, n, b) : body_loop<kBodySquare, false>(body, n, b);
+        else second ? body_loop<kBodyHard, true>(body, n, b) : body_loop<kBodyHard, false>(body, n, b);
+        pitch_ = b.pitch, phase_ = b.phase, phase2_ = b.phase2, amp = b.amp;
+        float cl = click_last_;
         uint32_t cs = click_seed_;
-        for (int i = 0; i < n; i++) {
-            const float hz = (base + pitch * wobble) * inv_rate;
-            const float sine = sin_turns(phase);
-            const float sq = phase < 0.5f ? 0.7f : -0.7f;
-            float tone = tri ? 4.0f * (phase < 0.5f ? phase : 1.0f - phase) - 1.0f : sine + (sq - sine) * hard;
-            if (second) {
-                tone += level2 * sin_turns(phase2);
-                phase2 = wrap(phase2 + (hz < 0.0f ? -hz : hz) * ratio2);
+        if (click > 1e-7f) {
+            for (int i = 0; i < n; i++) {
+                cs ^= cs << 13, cs ^= cs >> 17, cs ^= cs << 5;
+                const float white = float(int32_t(cs)) * (1.0f / 2147483648.0f);
+                body[i] += (white - cl) * click;       // differentiated noise, bright and short
+                cl = white;
+                click *= click_keep;
             }
-            phase = wrap(phase + (hz < 0.0f ? -hz : hz));
-            pitch *= bend_keep;
-            cs ^= cs << 13, cs ^= cs >> 17, cs ^= cs << 5;
-            const float white = float(int32_t(cs)) * (1.0f / 2147483648.0f);
-            body[i] = tone * amp + (white - cl) * click;   // the click: differentiated noise, bright and short
-            cl = white;
-            amp *= body_keep;
-            click *= click_keep;
+        } else {
+            for (int i = 0; i < n; i++) cs ^= cs << 13, cs ^= cs >> 17, cs ^= cs << 5;
+            cl = float(int32_t(cs)) * (1.0f / 2147483648.0f);
         }
-        pitch_ = pitch, phase_ = phase, phase2_ = phase2, click_last_ = cl, click_seed_ = cs;
+        click_last_ = cl, click_seed_ = cs;
+    } else {
+        enaga_clear(body, n);
+    }
+    // DOSE BRUIT on a drum with no noise of its own: a breath (softened, about 5 kHz) under the body's level.
+    if (grit_ > 0.0f && amp_ + res_level_[0] > 1e-4f) {
+        enaga_clear(src, n);
+        enaga_noise_add(&seed_, src, n, 0.3f * grit_ * (amp_ + res_level_[0]));
+        enaga_one_pole p = {grit_lp_};
+        enaga_one_pole_process(&p, 0.48f, src, src, n);
+        grit_lp_ = p.y;
+        enaga_add(body, src, n);
     }
 
     // The source: noise or metal into src, its filters (Enaga's block functions), its envelope.
     float noise_amp = noise_amp_, tail_amp = tail_amp_;
     const bool sounding = r.source > 0 && (noise_amp > 1e-5f || tail_amp > 1e-5f);
     if (sounding) {
-        for (int i = 0; i < n; i++) src[i] = 0.0f;
+        // CHUTE HAUTEUR on the source (see trigger): up to two octaves off at the hit, back in about 40 ms.
+        float fall = 1.0f;
+        if (src_drop_ != 0.0f) {
+            fall = exp2(2.0f * src_drop_);
+            src_drop_ *= exp(-float(n) / (0.04f * kRate));
+            if (src_drop_ < 0.004f && src_drop_ > -0.004f) src_drop_ = 0.0f, fall = 1.0f;
+            if (r.f_hz > 0.0f) src_c_ = SvfCoefficients::from_q(clamp(r.f_hz * ratio_ * exp2(timbre_) * fall, 20.0f, 20000.0f), r.q, kRate);
+        }
+        enaga_clear(src, n);
         if (r.source == 1) {
             enaga_noise_add(&seed_, src, n, 1.0f);
         } else if (r.source == 2) {                    // six squares, a little each, and maybe some noise over them
             for (int k = 0; k < 6; k++) {
-                const float dt = clamp(r.src_hz * kMetal[k] * ratio_ * inv_rate, 0.0f, 0.45f);
+                const float dt = clamp(r.src_hz * kMetal[k] * ratio_ * fall * inv_rate, 0.0f, 0.45f);
                 enaga_oscillator_add(&metal_[k], src, n, ENAGA_WAVE_SQUARE, dt, dt > 0.0f ? 1.0f / dt : 0.0f, 0.3f, 0.5f);
             }
             if (r.wash > 0.0f) enaga_noise_add(&seed_, src, n, r.wash);
         } else {                                       // two squares (band-limited)
             for (int k = 0; k < 2; k++) {
-                const float dt = clamp(r.src_hz * (k ? r.src_ratio : 1.0f) * ratio_ * inv_rate, 0.0f, 0.45f);
+                const float dt = clamp(r.src_hz * (k ? r.src_ratio : 1.0f) * ratio_ * fall * inv_rate, 0.0f, 0.45f);
                 enaga_oscillator_add(&metal_[k], src, n, ENAGA_WAVE_PULSE, dt, dt > 0.0f ? 1.0f / dt : 0.0f, 0.5f, 0.5f);
             }
         }
         if (r.f_hz > 0.0f) enaga_svf_process(&svf_, &src_c_, r.mode, src, src, n);
         if (r.hp_hz > 0.0f) enaga_svf_process(&svf_hp_, &hp_c_, ENAGA_SVF_HIGH, src, src, n);
-        // The envelope: a straight attack (a shaker swung), a decay, the clap's bursts and then its tail.
+        // The envelope: a straight attack (a shaker swung), a decay, the clap's bursts and then its tail. In runs,
+        // each a plain loop: up to where the attack starts or ends, or the next burst of hands.
         const float level = r.noise * noise_gain_ * velocity_;
         const float keep = decay(r.noise_s * (r.claps > 1 && claps_left_ > 0 ? shorter : longer));
         const float tail_keep = decay(r.tail_s * longer);
         const uint32_t attack = r.attack_s > 0.0f ? uint32_t(r.attack_s * kRate * shorter) + 1 : 0;
         const uint32_t clap_gap = r.claps > 1 ? uint32_t(r.clap_gap_s * kRate * shorter) + 1 : 0;
+        const float per_attack = attack ? 1.0f / float(attack) : 0.0f;
         uint32_t age = age_;
         const uint32_t from = attack_from_;
-        for (int i = 0; i < n; i++) {
-            float e;
-            if (age - from < attack) {
-                e = level * float(age - from) / float(attack);
+        for (uint32_t i = 0; i < uint32_t(n);) {
+            uint32_t run = uint32_t(n) - i;
+            const bool rising = age - from < attack;
+            if (rising && attack - (age - from) < run) run = attack - (age - from);
+            if (!rising && attack && from > age && from - age < run) run = from - age;
+            const bool hands = clap_gap && claps_left_ > 0;
+            if (hands && clap_gap - age % clap_gap < run) run = clap_gap - age % clap_gap;
+            float *const x = src + i;
+            if (rising) {
+                float at = float(age - from);
+                for (uint32_t j = 0; j < run; j++) {
+                    x[j] *= level * at * per_attack + tail_amp;
+                    at += 1.0f;
+                    tail_amp *= tail_keep;
+                }
                 noise_amp = level;
             } else {
-                e = noise_amp;
-                noise_amp *= keep;
+                for (uint32_t j = 0; j < run; j++) {
+                    x[j] *= noise_amp + tail_amp;
+                    noise_amp *= keep;
+                    tail_amp *= tail_keep;
+                }
             }
-            src[i] *= e + tail_amp;
-            tail_amp *= tail_keep;
-            age++;
-            if (clap_gap && claps_left_ > 0 && age % clap_gap == 0) {   // the next burst of hands
+            i += run, age += run;
+            if (hands && age % clap_gap == 0) {        // the next burst of hands
                 noise_amp = level;
                 if (--claps_left_ == 0) tail_amp = r.tail * noise_gain_ * velocity_;
             }
         }
-        for (int i = 0; i < n; i++) body[i] += src[i];
+        enaga_add(body, src, n);
     } else {
         noise_amp = 0.0f, tail_amp = 0.0f;
     }
@@ -383,8 +474,9 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
         const float inc = r.am_hz * shorter * inv_rate, depth = r.am_depth;
         float am = am_;
         for (int i = 0; i < n; i++) {
-            body[i] *= 1.0f - depth * (0.5f + 0.5f * sin_turns(am));
-            am = wrap(am + inc);
+            body[i] *= 1.0f - depth * (0.5f + 0.5f * sin01(am));
+            am += inc;
+            am = am >= 1.0f ? am - 1.0f : am;
         }
         am_ = am;
     }
@@ -417,9 +509,13 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
         lp1_ = p1.y, lp2_ = p2.y;
     }
     float offset = offset_;
-    for (int i = 0; i < n; i++) {
-        out[i] += body[i] + offset;
-        offset *= 0.993f;
+    if (offset == 0.0f) {
+        enaga_add(out, body, n);
+    } else {
+        for (int i = 0; i < n; i++) {
+            out[i] += body[i] + offset;
+            offset *= 0.993f;
+        }
     }
     last_ = body[n - 1];
     offset_ = offset < 1e-5f && offset > -1e-5f ? 0.0f : offset;

@@ -19,7 +19,8 @@ struct ToneMix {
 
 class ToneMods {
 public:
-    // The mix as it is now, over n frames (n up to the block): the settings glide there, so a step's change doesn't click.
+    // The mix as it is now, over n frames (n up to the block): the settings glide there, sample by sample, so a step's
+    // change doesn't click; the delays are filled before they are heard.
     void process(float *mono, uint32_t n, const ToneMix &mix);
 
 private:
@@ -35,6 +36,7 @@ private:
     float fm_buf_[kFm] = {};
     uint32_t fm_at_ = 0;
     float fm_phase_ = 0.0f, fm_now_ = 0.0f;
+    uint32_t warm_v_ = 0, warm_f_ = 0;               // frames written in the vibrato's and the FM's delay since they started (heard once full)
 };
 
 }  // namespace easydaw

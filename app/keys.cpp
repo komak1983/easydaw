@@ -39,6 +39,14 @@ void PadVoice::note_off() {
     if (stage_ != kIdle) stage_ = kRelease;
 }
 
+void PadVoice::hurry() {
+    if (stage_ != kIdle) stage_ = kRelease, release_keep_ = keep(0.003f);
+}
+
+void WindVoice::hurry() {
+    if (stage_ != kIdle) stage_ = kRelease, release_keep_ = keep(0.003f);
+}
+
 // A block at a time through Enaga's oscillators and filter: two sines a little apart, the octave above and a soft
 // twelfth (the strings are the saws), a low-pass, then the envelope.
 void PadVoice::render_add(float *out, uint32_t frames) {
@@ -248,6 +256,11 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
 
 void PianoVoice::note_off() {
     released_ = true;
+}
+
+void PianoVoice::hurry() {
+    released_ = true;
+    release_keep_ = keep(0.003f);
 }
 
 // Written for the unit's processor, in stages of short loops with the state in locals: the level, the sound

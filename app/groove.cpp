@@ -1509,8 +1509,9 @@ EASYDAW_STEP_CODE void Groove::start(int track, int row, float velocity, int ste
         const bool pad = kind(track) == kPad;
         // The budget, always (not only when the processor is already full: the guard that measures comes after the
         // fact, a peak has clicked by then): at most kMelodicBudget notes sounding on the three free tracks together
-        // (three NAPPE tracks are the heaviest), 8 on one track. With the processor near full, fewer (lean_): a chord
-        // keeps its first ones.
+        // (three NAPPE tracks are the heaviest), 8 on one track. With the processor near full, fewer (lean_). Over it,
+        // notes already let go and fading make room (gone in a few ms): a note played is never left out for a tail
+        // (simon: notes skipped). Only when every one is still held does a chord keep its first ones.
         {
             int sounding = 0, all = 0;
             for (int s = 0; s < kMelodicCount; s++)
@@ -1521,7 +1522,23 @@ EASYDAW_STEP_CODE void Groove::start(int track, int row, float velocity, int ste
                     if (s == m) sounding += on;
                 }
             const int own = lean_ == 0 ? kRows : lean_ == 1 ? 7 : 5, every = lean_ > 1 ? 12 : kMelodicBudget;
-            if ((sounding >= own || all >= every) && arp_gate_ == 0) return;   // (an arpeggio's note: one at a time, the last let go: never left out)
+            int over = sounding + 1 - own, over_all = all + 1 - every;
+            for (int pass = 0; pass < 2 && (over > 0 || over_all > 0); pass++)   // (this track's tails first, then the others')
+                for (int s = 0; s < kMelodicCount; s++) {
+                    if ((pass == 0) != (s == m) || (pass == 1 && over_all <= 0)) continue;
+                    for (int r = 0; r < kRows && (over > 0 || over_all > 0); r++) {
+                        if (s == m && r == row) continue;
+                        const bool wt = winds_[s][r].active() && !winds_[s][r].held(), pt = pads_[s][r].active() && !pads_[s][r].held();
+                        const bool kt = pianos_[s][r].active() && !pianos_[s][r].held();
+                        if (!wt && !pt && !kt) continue;
+                        if (wt) winds_[s][r].hurry();
+                        if (pt) pads_[s][r].hurry();
+                        if (kt) pianos_[s][r].hurry();
+                        if (s == m) over--;
+                        over_all--;
+                    }
+                }
+            if ((over > 0 || over_all > 0) && arp_gate_ == 0) return;   // (an arpeggio's note: one at a time, the last let go: never left out)
         }
         const float hz = note_hz(note(track, row) + pitch(track, row, step) + arp_shift_);
         note_age_[m] = 0;                               // (RETARD VIB counts from here)
@@ -2230,7 +2247,11 @@ void Groove::strip_sound(int track, float *mono, uint32_t n) {
     const float env_oct = float(strip_now(track, kFilterEnv)) * (4.0f / 64.0f) * s.env;
     if (!s.rising) s.env *= enaga::dsp::exp2(-float(n) * (1.0f / (0.12f * float(ENAGA_SAMPLE_RATE))));
     // Wide open as a low-pass without its peak and no envelope: nothing to do (as the instrument was).
-    if (type == 0 && s.freq > 0.985f && s.reso < 0.01f && s.wl > 0.99f && s.steep == 0.0f && strip_now(track, kFilterEnv) == 0) { s.s1 = s.s2 = 0.0f; s.g_was = -1.0f; return; }
+    // Coming in or going out, it fades over a block (its drive made it louder at once: a click on the pads, simon).
+    const bool open = type == 0 && s.freq > 0.985f && s.reso < 0.01f && s.wl > 0.99f && s.steep == 0.0f && strip_now(track, kFilterEnv) == 0;
+    const float on_was = s.on, on = open ? 0.0f : 1.0f;
+    if (open && on_was == 0.0f) { s.s1 = s.s2 = 0.0f; s.g_was = -1.0f; return; }
+    s.on = on;
     // The filter follows the note a little (half: an octave higher, half an octave more open), from middle C.
     const float follow = note_hz_[m] > 20.0f ? 0.5f * enaga::dsp::log2(note_hz_[m] * (1.0f / 261.6f)) : 0.0f;
     float hz = 30.0f * enaga::dsp::exp2(s.freq * 9.2f + follow + env_oct);      // 30 Hz .. 18 kHz
@@ -2249,41 +2270,50 @@ void Groove::strip_sound(int track, float *mono, uint32_t n) {
     const float drive = 1.2f * (1.0f + 2.0f * over), back = 1.0f / ((1.0f + 0.6f * usual) * (1.0f + 0.5f * over));
     const float sat = 0.03f - 0.026f * over;                                    // (the band state rounds off less: it can ring)
     const float wl = s.wl, wb = s.wb * k, wh = s.wh;                            // (the band-pass at 1 on its centre)
-    // The coefficients glide from the last block's to these across the block (the envelope and the knob move by
-    // blocks: a step in the cutoff of a singing filter is a click).
-    float gi = s.g_was >= 0.0f ? s.g_was : g, ai = s.g_was >= 0.0f ? s.a_was : a;
-    const float dg = (g - gi) / float(n), da = (a - ai) / float(n);
-    s.g_was = g, s.a_was = a;
+    // Everything glides from the last block's values to these across the block (the envelope and the knobs move by
+    // blocks: a step in the cutoff, the peak or the mix of a singing filter is a click).
+    const bool fresh = s.g_was < 0.0f;
+    float gi = fresh ? g : s.g_was, ai = fresh ? a : s.a_was, ki = fresh ? k : s.k_was, bi = fresh ? back : s.back_was;
+    float li = fresh ? wl : s.wl_was, pi = fresh ? wb : s.wb_was, hi = fresh ? wh : s.wh_was, oi = on_was;
+    const float inv = 1.0f / float(n);
+    const float dg = (g - gi) * inv, da = (a - ai) * inv, dk = (k - ki) * inv, db = (back - bi) * inv;
+    const float dl = (wl - li) * inv, dp = (wb - pi) * inv, dh = (wh - hi) * inv, don = (on - oi) * inv;
+    const float l0 = li, h0 = hi;                                               // (the 24 dB stage glides the same)
+    s.g_was = g, s.a_was = a, s.k_was = k, s.back_was = back, s.wl_was = wl, s.wb_was = wb, s.wh_was = wh;
     float s1 = s.s1, s2 = s.s2;
     for (uint32_t i = 0; i < n; i++) {
-        gi += dg, ai += da;
-        const float in = enaga::dsp::soft_clip(mono[i] * drive);
-        const float hp = (in - (k + gi) * s1 - s2) * ai;
+        gi += dg, ai += da, ki += dk, bi += db, li += dl, pi += dp, hi += dh, oi += don;
+        const float dry = mono[i];
+        const float in = enaga::dsp::soft_clip(dry * drive);
+        const float hp = (in - (ki + gi) * s1 - s2) * ai;
         float bp = gi * hp + s1;
         s1 = gi * hp + bp;
         s1 = s1 / (1.0f + sat * (s1 < 0.0f ? -s1 : s1));                          // the band state saturating only when it rings loud: round, analog
         const float lp = gi * bp + s2;
         s2 = gi * bp + lp;
-        mono[i] = (wl * lp + wb * bp + wh * hp) * back;
+        mono[i] = dry + oi * ((li * lp + pi * bp + hi * hp) * bi - dry);
     }
     s.s1 = s1, s.s2 = s2;
     if (over > 0.0f)                                                            // past 100: never louder than 0.7
         for (uint32_t i = 0; i < n; i++) mono[i] += over * (0.7f * enaga::dsp::soft_clip(mono[i] * (1.0f / 0.7f)) - mono[i]);
     // 24 dB (LP24 BP24 HP24): a second stage, same kind, no peak of its own, mixed in as it glides.
     if (s.steep > 0.0f) {
-        const float k2 = 1.414f, a2 = 1.0f / (1.0f + g * (g + k2)), wb2 = s.wb * k2, st = s.steep;
-        float s3 = s.s3, s4 = s.s4;
+        const float k2 = 1.414f, a2 = 1.0f / (1.0f + g * (g + k2)), wb2 = s.wb * k2, dst = (s.steep - s.steep_was) * inv;
+        float s3 = s.s3, s4 = s.s4, st = s.steep_was, l2 = l0, b2 = s.wb2_was, h2 = h0;
+        const float dl2 = (wl - l0) * inv, db2 = (wb2 - b2) * inv, dh2 = (wh - h0) * inv;
+        s.steep_was = s.steep, s.wb2_was = wb2;
         for (uint32_t i = 0; i < n; i++) {
+            st += dst, l2 += dl2, b2 += db2, h2 += dh2;
             const float in = mono[i];
             const float hp = (in - (k2 + g) * s3 - s4) * a2;
             const float bp = g * hp + s3, lp = g * bp + s4;
             s3 = g * hp + bp;
             s4 = g * bp + lp;
-            mono[i] = in + st * (wl * lp + wb2 * bp + wh * hp - in);
+            mono[i] = in + st * (l2 * lp + b2 * bp + h2 * hp - in);
         }
         s.s3 = s3, s.s4 = s4;
     } else {
-        s.s3 = s.s4 = 0.0f;
+        s.s3 = s.s4 = 0.0f, s.steep_was = 0.0f, s.wb2_was = s.wb * 1.414f;
     }
 }
 

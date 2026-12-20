@@ -720,7 +720,7 @@ public:
     bool pencil_synth() const { return mode_ == kTrack && track_page_ == 2 && melodic_slot(track_) >= 0; }
     bool macros_here() const { return mode_ == kPlaying || mode_ == kOverview || mode_ == kChoosePad || pencil_synth(); }
     // A STEP held (on the base screen): its own four, FORCE DUREE ROULE FORME (voices: FORCE DUREE DEBUT FIN), as a group.
-    static constexpr int kStepBank = 4, kBaseBank = 5, kRollBank = 1;   // (the drums' MIDI B: ROULEMENT DUREE ROUL PENTE ROUL)   // (VALUE pushed: the track's MIX, VOLUME PAN GRAVE AIGU; GLOBAL: its base)
+    static constexpr int kStepBank = 4, kBaseBank = 5;   // (VALUE pushed: the track's MIX, VOLUME PAN GRAVE AIGU; GLOBAL: its base)
     static constexpr int kSynthT = 26;            // a drum pad held: that drum's TIMBRE BRUIT VARIATION DISTO (26-29)
     static constexpr int kStripT = 42;            // PISTE of TRK 2-4: Groove's strip settings, 42 + k
     static constexpr int kFlangeT = 53;           // a drum's FLANGER, TEMPS FLANG (the drum chosen)
@@ -746,11 +746,10 @@ public:
     static constexpr int kModT2 = 63;             // and its last three (SYNTHESE D1-D3: piano MARTEAU CORPS AMORTI, pad SOUFFLE VOYELLE EVOLUTION): k 12-14
     static constexpr int kEchoTime = 25;          // a track's group B: the echo's time (the song's, as on GLOBAL)
     // A note held on an instrument (TRK 2-4): its four are the instrument's SON (how its sound is made).
-    // A STEP held: that step's four; the drums' MIDI B (ROULEMENT) shown: the same four, that step's (same knobs, one note).
-    int shown_bank() const {
-        if (step_held_ < 0 || mode_ != kPlaying) return bank_;
-        return menu_midi() && bank_ == kRollBank && track_ == kDrums ? bank_ : kStepBank;
-    }
+    int shown_bank() const { return step_held_ >= 0 && mode_ == kPlaying ? kStepBank : bank_; }
+    // The note editor (a STEP held): page NOTE (HAUTEUR DUREE FORCE, as MIDI A), B pushed: the drums' ROULEMENT, the
+    // voices' DEBUT FIN (simon). The note of the line chosen only, never the chord's others.
+    bool step_page2_here() const { return track_ == kDrums || is_voice(track_); }
     bool bank_shown() const { return macros_here() && shown_bank() >= 0; }
     // The root's A-D: as made, or what FUNC + A-D pushed assigned (a copy of the setting just turned; one for each slot).
     int macro_target(int k) const {
@@ -775,8 +774,8 @@ public:
         if (bank == kBaseBank) return song_owner() ? kSongDirect[k] : 16 + k;   // VALUE pushed: the track's MIX, everywhere (simon)
         if (song_owner()) return bank >= 0 && bank < 4 ? kSongGroups[bank][k] : -1;   // GLOBAL: the song's, whatever track was last
         if (bank == kStepBank) {
-            static const int8_t kStepItems[2][4] = {{4, 2, 20, 21}, {4, 2, 22, 23}};   // FORCE DUREE ROULE FORME / DEBUT FIN
-            return kStepItems[is_voice(track_) ? 1 : 0][k];
+            static const int8_t kStepItems[3][4] = {{0, 2, 4, -1}, {20, 21, 24, -1}, {22, 23, -1, -1}};   // NOTE / ROULEMENT / DEBUT FIN
+            return kStepItems[!step_page_ ? 0 : is_voice(track_) ? 2 : 1][k];
         }
         if (bank < 0 || bank > 3) return -1;
         // Three menus on every track, by what a setting touches (simon): MIDI (the notes, before any sound), SYNTHESE (the
@@ -786,9 +785,9 @@ public:
         // (mod_name 0-7), 42 + k the strip (kStripT), 53-54 a drum's FLANGER, 57 BAISSE 58 HACHE 59 CRUNCH, 66 AUTOPAN 67 FREQUENCE,
         // 60 RETARD VIB, 61 LARGEUR ONDE, 62 ENV FILTRE.
         const int kind = groove_.kind(track_);
-        if (menu_midi()) {   // A NOTES (the track's knobs over its notes) B ARPEGE (the drums: ROULEMENT, in its place, simon) C ECHO MIDI
+        if (menu_midi()) {   // A NOTES (the track's knobs over its notes) B ARPEGE C ECHO MIDI (a note's own: a STEP held)
             static const int8_t kMidi[kTrackCount][4][4] = {
-                {{0, 2, 4, -1}, {20, 21, 24, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}},     // drums: B ROULEMENT DUREE ROUL PENTE ROUL (the drum chosen)
+                {{0, 2, 4, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}},     // drums
                 {{0, 2, 4, -1}, {-1, -1, -1, -1}, {42, 43, 44, -1}, {-1, -1, -1, -1}},     // bass
                 {{0, 2, 4, -1}, {11, -1, -1, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}},     // SPLIT: HASARD (which slice a pad plays)
                 {{0, 2, 4, -1}, {7, 11, 49, -1}, {42, 43, 44, -1}, {-1, -1, -1, -1}},      // pad: ARPEGE OCTAVE ARP VIT ARP
@@ -1134,8 +1133,6 @@ public:
         } else if (t == kEchoTime) {
             song_turn(kSongEcho, delta);
         } else if (t >= 20) {
-            // The drums' roll is a note's own (simon): its three turn only with a STEP held.
-            if (track_ == kDrums && step_held_ < 0 && (t <= 21 || t == 24)) { show_text("TIENS UN STEP"); return; }
             turn(kStepParams[t - 20], delta, kStepNames[t - 20], t == 24 || (is_voice(track_) && t >= 22));
         } else {
             mix_turn(t - 16, delta);
@@ -1314,7 +1311,7 @@ public:
             const char *own = song_owner() ? "BASE" : track_ == kDrums && one_drum() ? "MIX DE CE SON" : "MIX DE LA PISTE";
             for (int i = 0; own[i]; i++) title[i] = own[i], title[i + 1] = 0;
         } else if (bank == kStepBank) {
-            const char *own = "CETTE NOTE";
+            const char *own = !step_page_ ? "CETTE NOTE" : is_voice(track_) ? "CETTE NOTE: SON" : "CETTE NOTE: ROULEMENT";
             for (int i = 0; own[i]; i++) title[i] = own[i], title[i + 1] = 0;
         } else {
             // Three menus, named, to know which one it is: PISTE (a drum held: CE SON, that drum's), SYNTHESE, MIDI.
@@ -1326,7 +1323,7 @@ public:
             title[n++] = ':';                          // (the knob's letter apart from the word: "A" is a word in French)
             title[n++] = ' ';
             static const char *const kSynthThemes[4] = {"TIMBRE", "MOUVEMENT", "ENVELOPPE", "ONDE"};
-            static const char *const kMidiThemes[4] = {"NOTES", track_ == kDrums ? "ROULEMENT" : "ARPEGE", "ECHO MIDI", "-"};
+            static const char *const kMidiThemes[4] = {"NOTES", "ARPEGE", "ECHO MIDI", "-"};
             static const char *const kPisteThemes[4] = {"FILTRE", "ESPACE", "DYNAMIQUE", "SALE"};
             const char *theme = song_owner() ? kThemes[bank] : synth ? kSynthThemes[bank] : midi ? kMidiThemes[bank]
                               : melodic_here() && bank == 0 ? "FILTRE" : kPisteThemes[bank];
@@ -2709,6 +2706,13 @@ public:
         }
         if (!down) {
             if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) let_go_step(key);
+            if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D && step_held_ >= 0 && mode_ == kPlaying) {
+                // A STEP held: B turns the note editor's page (the drums' roll, the voices' DEBUT FIN), A back to NOTE.
+                if (key == ENAGA_KEY_PUSH_B && step_page2_here()) step_page_ = !step_page_;
+                else if (key == ENAGA_KEY_PUSH_A) step_page_ = false;
+                step_turned_ = true;                  // (the note stays as it is when the STEP is let go)
+                return;
+            }
             if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D && !key_long_[key] && macros_here()) {
                 if (func_) { func_used_ = true; assign_knob(key - ENAGA_KEY_PUSH_A); }   // FUNC + A-D: the setting just turned goes there
                 else push_knob(key - ENAGA_KEY_PUSH_A);   // its group of 4 (again: gone)
@@ -3663,7 +3667,7 @@ private:
             "VALUE: MIX DE PISTE", "LOOPER PAD 8: CHANSON", nullptr};
         static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: PISTE >", "  SYNTHESE > MIDI", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
             "  LE MOUVEMENT", "CLR 1X: AUTOMATIONS", "A-D TENU: AU DEBUT", "MEME A-D: FERMER", nullptr};
-        static const char *const kStepH[] = {"CETTE NOTE (STEP)", "A FORCE  B DUREE", "C ROULE D DUREE ROUL", "VOIX: C DEBUT D FIN", "BATT. MIDI B OUVERT:", "  ROULEMENT DU PAS", "  (SANS STEP: RIEN)",
+        static const char *const kStepH[] = {"CETTE NOTE (STEP)", "A HAUTEUR B DUREE", "C FORCE", "APPUIE B: ROULEMENT", "  (VOIX: DEBUT FIN)", "APPUIE A: RETOUR", "ACCORD: LA NOTE DE", "  LA LIGNE CHOISIE",
             "TENU PUIS TOURNE:", "  SEULEMENT CE PAS", "TENU: NE POSE PAS", "CLR: EFFACE LE REGL.", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "< >: ETIRER LA LIGNE", "HAUT: COPIE MESURE", "BAS: COLLE MESURE",
             "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER", "  REGLAGE TOURNE", "A-D TENU: LE LIBERE", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", nullptr};
@@ -3869,6 +3873,7 @@ private:
         step_key_ = key;
         step_held_ = step;
         step_turned_ = false;
+        step_page_ = false;                           // (the note editor opens on NOTE)
         step_since_ = now_;
     }
     void let_go_step(int key) {
@@ -4764,6 +4769,7 @@ private:
     int free_knob_ = -1;                         // a free A-D just turned: its hint until free_until_
     uint32_t free_until_ = 0;  // (turned on one drum; an assigned knob turning one drum's)
     uint32_t step_since_ = 0;
+    bool step_page_ = false;                    // the note editor's second page (B pushed, a STEP held)
     int step_key_ = -1, step_held_ = -1;        // a STEP key held, and its step
     bool step_turned_ = false;                  // a knob turned while it was (then no note on or off)
     bool live_armed_ = false, live_export_ = false, live_pick_ = false, live_busy_ = false, live_scanning_ = false, live_seek_ = false;

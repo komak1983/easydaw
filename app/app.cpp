@@ -680,6 +680,17 @@ public:
         if (t == kMasterScale || t == kMasterKey) { show_text(t == kMasterScale ? kScaleNames[song_value(t)] : kPitchNames[song_value(t)]); return; }
         if (t == kMasterArp) { show_text(arp_long(song_value(t))); return; }
         if (t == kMasterRingTone) { show_text(kPumpNames[pump_division(song_value(t))]); return; }
+        if (t == kSongEcho) {                          // TPS DELAI: in steps (sixteenths), as ECHO TEMPS (simon)
+            char text[22] = "TPS DELAI: ";
+            int i = 11;
+            const int n = song_value(t);
+            if (n >= 10) text[i++] = char('0' + n / 10);
+            text[i++] = char('0' + n % 10);
+            for (const char *u = " PAS"; *u; u++) text[i++] = *u;
+            text[i] = 0;
+            show_text(text);
+            return;
+        }
         show_value(kSongNames[t], song_value(t), song_signed(t));
     }
     void song_clear(int t, bool reset) {
@@ -1141,6 +1152,14 @@ public:
             return;
         }
         if (!song_owner() && t >= kStripT && t < kStripT + Groove::kStripSettings && echo_words(out, t - kStripT, v)) return;   // ECHO REPET / TEMPS: in words
+        if ((song_owner() && t == kSongEcho) || (!song_owner() && t == kEchoTime)) {   // TPS DELAI: in steps
+            int i = 0;
+            if (v >= 10) out[i++] = char('0' + v / 10);
+            out[i++] = char('0' + v % 10);
+            for (const char *u = " PAS"; *u; u++) out[i++] = *u;
+            out[i] = 0;
+            return;
+        }
         if (!song_owner() && t == 11 && arp_track()) {   // OCTAVE ARP: 1 to 3 octaves
             const char *const kOct[3] = {"1 OCT", "2 OCT", "3 OCT"};
             const char *n = kOct[Groove::arp_octaves(v) - 1];

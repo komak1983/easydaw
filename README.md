@@ -25,7 +25,7 @@ Une groovebox pensée pour les enfants (et le jeu sans prise de tête) sur **Son
 2. **Jouer** : les 8 pads du bas jouent les sons (batterie) ou les notes (instruments, toujours dans la gamme).
 3. **Poser des notes** : `▲ / ▼` choisit la ligne (le son ou la note), puis `STEP 1-16` pose ou enlève la note sur ce pas.
 4. **Écouter** : `PLAY` lance, `STOP` arrête.
-5. **Changer de son** : `F8` (crayon) ouvre la liste des sons de la piste ; `▲ / ▼` pour choisir, `OK` pour garder.
+5. **Changer de son** : `F8` (crayon) ouvre la liste des sons de la piste ; `▲ / ▼` pour choisir, `OK` pour garder. Un nouvel instrument arrive avec ses propres réglages (menu `SYNTHESE`) ; les notes et les effets de la piste restent.
 6. **Enregistrer ce qu'on joue** : `REC` puis `PLAY` ; les pads et les boutons tournés sont gardés dans le morceau.
 7. **Tout le morceau** : `F7` ouvre `GLOBAL` (les 7 pistes, couper une piste, effets du morceau). `F3` montre l'aide de l'écran où l'on est.
 

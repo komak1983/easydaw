@@ -960,6 +960,23 @@ bool Groove::load_from(Song &song, int *tempo) {
     return true;
 }
 
+// Another instrument of the same engine (F8): its SYNTHESE settings as made, as another engine's would be; the notes, their
+// FORCE / DUREE and the PISTE effects stay.
+void Groove::reset_instrument(int track) {
+    const int m = melodic_slot(track);
+    if (m < 0) return;
+    for (int q = 0; q < kSoundSettings; q++) sound_[track][q] = int8_t(kSoundStart[kind(track)][q]);
+    for (int q = 0; q < kMelodicSynth; q++) {
+        if (q >= kSoundSettings) set_synth(track, 0, q, 0);
+        clear_synth_movements(track, 0, q);
+    }
+    for (int k : {int(kArpSpeed), int(kBassVibrato), int(kBassOctave), int(kVibDelay), int(kBassWidth)}) {
+        set_strip(track, k, 0);
+        clear_strip_movements(track, k);
+    }
+    bass_[m].note_off();
+}
+
 void Groove::set_instrument(int track, int i) {
     if (track < 0 || track >= kTrackCount) return;
     instrument_[track] = uint8_t(i >= 0 && i < kInstrumentCount[kind(track)] ? i : 0);

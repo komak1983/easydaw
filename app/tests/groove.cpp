@@ -504,6 +504,14 @@ int main() {
                                              g.echo(kDrums, kSnare) == 0 && g.reverb(kDrums, kKick) == 0);
         t.check("no drum movements", !g.has_movements(kDrums, kSnare));
         t.check("the bass kept", g.param(kBass, 0, kLength) == 9 && g.step(kBass, 0, 0));
+        g.set_sound(kBass, 1, 100);                    // GLISSE up, then another bass: as made again
+        g.set_synth(kBass, 0, 6, 90);
+        g.set_strip(kBass, Groove::kBassWidth, 80);
+        g.set_param(kBass, 0, kLength, 11);
+        g.reset_instrument(kBass);
+        t.check("another instrument: its SYNTHESE as made", g.sound(kBass, 1) == kSoundStart[kBass][1] &&
+                g.synth_get(kBass, 0, 6) == 0 && g.strip_get(kBass, Groove::kBassWidth) == 0);
+        t.check("another instrument: the notes' DUREE kept", g.param(kBass, 0, kLength) == 11);
     }
 
     // The voice: slices cut where the sound starts; CHOP plays a slice, MELODY the whole sound at a note.

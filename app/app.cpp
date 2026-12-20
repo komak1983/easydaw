@@ -1248,6 +1248,8 @@ public:
                 groove_.set_kind(track_, k);
                 for (int r = 0; r < kRows; r++)
                     for (int p = 0; p < kParamCount; p++) last_turned_[track_][r][p] = groove_.param(track_, r, p);
+            } else if (n != groove_.instrument(track_)) {
+                groove_.reset_instrument(track_);        // another of the same engine: its SYNTHESE as made too (simon)
             }
             choose(n);                                   // and hear it
             return true;

@@ -59,7 +59,7 @@ void BassVoice::note_on(float hz, float velocity) {
         const uint32_t n = uint32_t(len), at0 = uint32_t(float(n) * (0.25f - 0.2f * clamp(shape_, 0.0f, 1.0f))), at = at0 > 0 ? at0 : 1;
         const float soft = clamp(0.15f + 0.2f * snap_, 0.1f, 0.6f);
         float lp1 = 0.0f, lp2 = 0.0f;
-        for (uint32_t k = 0; k < kString; k++) string_[k] *= 0.3f;   // (what still rings fades into the new pluck)
+        for (uint32_t k = 0; k < kString; k++) string_[k] *= 0.15f;   // (what still rings fades into the new pluck)
         static_assert((kString & (kString - 1)) == 0, "kString: a power of two (masks, no division)");
         for (uint32_t k = 0, i = 0; k < 2 * n; k++, i = i + 1 < n ? i + 1 : 0) {     // twice round, so the softening wraps
             float shape = i < at ? float(i) / float(at) : float(n - i) / float(n - at);
@@ -284,7 +284,7 @@ void BassVoice::render_add(float *out, uint32_t frames) {
                 z += 0.25f * sw * (y < 0.0f ? -y : y) * 4.0f;
             }
             if (disto_ > 0.0f) z = soft_clip(z * (1.0f + 8.0f * disto_)) * (1.0f / (1.0f + 1.5f * disto_));
-            const float sample = z * gate * touch_ * 1.5f * velocity_ + offset_;
+            const float sample = z * gate * touch_ * 1.1f * velocity_ + offset_;   // (1.5 clipped: peaks to 1.3)
             offset_ *= 0.993f;
             last_ = sample;
             out[i] += sample;

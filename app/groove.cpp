@@ -1607,36 +1607,53 @@ EASYDAW_STEP_CODE void Groove::start(int track, int row, float velocity, int ste
         const bool pad = kind(track) == kPad;
         // The budget, always (not only when the processor is already full: the guard that measures comes after the
         // fact, a peak has clicked by then): at most kMelodicBudget notes sounding on the three free tracks together
-        // (three NAPPE tracks are the heaviest), 8 on one track. With the processor near full, fewer (lean_). Over it,
-        // notes already let go and fading make room (gone in a few ms): a note played is never left out for a tail
-        // (simon: notes skipped). Only when every one is still held does a chord keep its first ones.
+        // (three NAPPE tracks are the heaviest), and each track its own cap. With the processor near full, fewer (lean_).
         {
+            // simon (20 Dec): rather fewer notes than clicks. A pad track (NAPPE, winds) plays at most kPadVoices notes
+            // at once, a piano kPianoVoices, tails of RELACHE included: over it, the oldest tail goes (in 3 ms, no
+            // click), then if all are held the oldest held note. A voice hurried away no longer counts.
+            const auto on = [&](int s, int r) {
+                return !(hurried_[s] & (1u << r)) && (winds_[s][r].active() || pads_[s][r].active() || pianos_[s][r].active());
+            };
+            const auto held = [&](int s, int r) { return winds_[s][r].held() || pads_[s][r].held() || pianos_[s][r].held(); };
+            const auto away = [&](int s, int r) {
+                if (winds_[s][r].active()) winds_[s][r].hurry();
+                if (pads_[s][r].active()) pads_[s][r].hurry();
+                if (pianos_[s][r].active()) pianos_[s][r].hurry();
+                hurried_[s] = uint8_t(hurried_[s] | (1u << r));
+            };
             int sounding = 0, all = 0;
             for (int s = 0; s < kMelodicCount; s++)
                 for (int r = 0; r < kRows; r++) {
                     if (s == m && r == row) continue;
-                    const bool on = winds_[s][r].active() || pads_[s][r].active() || pianos_[s][r].active();
-                    all += on;
-                    if (s == m) sounding += on;
+                    const bool o = on(s, r);
+                    all += o;
+                    if (s == m) sounding += o;
                 }
-            const int own = lean_ == 0 ? kRows : lean_ == 1 ? 7 : 5, every = lean_ > 1 ? 12 : kMelodicBudget;
+            const int cap = pad ? kPadVoices : kPianoVoices, lean = lean_ == 0 ? kRows : lean_ == 1 ? 7 : 5;
+            const int own = cap < lean ? cap : lean, every = lean_ > 1 ? 12 : kMelodicBudget;
             int over = sounding + 1 - own, over_all = all + 1 - every;
-            for (int pass = 0; pass < 2 && (over > 0 || over_all > 0); pass++)   // (this track's tails first, then the others')
-                for (int s = 0; s < kMelodicCount; s++) {
-                    if ((pass == 0) != (s == m) || (pass == 1 && over_all <= 0)) continue;
-                    for (int r = 0; r < kRows && (over > 0 || over_all > 0); r++) {
-                        if (s == m && r == row) continue;
-                        const bool wt = winds_[s][r].active() && !winds_[s][r].held(), pt = pads_[s][r].active() && !pads_[s][r].held();
-                        const bool kt = pianos_[s][r].active() && !pianos_[s][r].held();
-                        if (!wt && !pt && !kt) continue;
-                        if (wt) winds_[s][r].hurry();
-                        if (pt) pads_[s][r].hurry();
-                        if (kt) pianos_[s][r].hurry();
-                        if (s == m) over--;
-                        over_all--;
-                    }
+            // This track's oldest first: its tails, then (its own cap only) its held notes; the sequencer's before
+            // the notes played live on the pads (simon: the live ones come first).
+            // A sequencer's note never takes a live one still held: with the cap full of those, it isn't played (simon).
+            for (int pass = 0; pass < (step == -1 ? 4 : 3) && over > 0; pass++)
+                while (over > 0) {
+                    const bool live_ok = pass & 1, held_ok = pass >= 2;
+                    int pick = -1;
+                    for (int r = 0; r < kRows; r++)
+                        if (r != row && on(m, r) && (held_ok || !held(m, r)) && (live_ok || !(live_keys_[m] & (1u << r))) &&
+                            (pick < 0 || int32_t(key_order_[m][r] - key_order_[m][pick]) < 0)) pick = r;
+                    if (pick < 0) break;
+                    away(m, pick);
+                    over--, over_all--;
                 }
-            if ((over > 0 || over_all > 0) && arp_gate_ == 0) return;   // (an arpeggio's note: one at a time, the last let go: never left out)
+            for (int s = 0; s < kMelodicCount && over_all > 0; s++)   // then the other tracks' tails (all three together)
+                for (int r = 0; r < kRows && over_all > 0; r++)
+                    if (s != m && on(s, r) && !held(s, r)) away(s, r), over_all--;
+            if ((over_all > 0 && arp_gate_ == 0) || over > 0) return;   // (an arpeggio's note: one at a time, the last let go: never left out)
+            hurried_[m] = uint8_t(hurried_[m] & ~(1u << row));
+            live_keys_[m] = uint8_t(step == -1 ? live_keys_[m] | (1u << row) : live_keys_[m] & ~(1u << row));
+            key_order_[m][row] = ++key_clock_;
         }
         const float hz = note_hz(note(track, row) + pitch(track, row, step) + arp_shift_);
         note_age_[m] = 0;                               // (RETARD VIB counts from here)
@@ -2169,16 +2186,27 @@ static inline uint32_t cycles() {
 // A safety (simon: a sound running away, then one ear silent for good): what is not a number (NaN, infinite) becomes
 // silence and the rest is held within +-8, before anything with a memory (the echo, the reverbs, the master's
 // filters) can keep it forever. True when something had to be cleaned.
+// (Ten buffers a block: it was 15 % of the unit's time with fminf/fmaxf, which GCC makes calls on the unit, and a
+// branch per sample. Now on the float's bits, masks only (GCC kept branches for float selects), four samples a turn:
+// the same result.)
+static inline uint32_t clean_one(uint32_t u, uint32_t &bad) {
+    const uint32_t a = u & 0x7fffffffu;
+    const uint32_t over = 0u - uint32_t(a > 0x41000000u);          // beyond +-8 (infinities, NaN too)
+    const uint32_t lost = 0u - uint32_t(a >= 0x7f800000u);         // NaN, infinities: silence
+    bad |= over;
+    return ((u & ~over) | (((u & 0x80000000u) | 0x41000000u) & over)) & ~lost;
+}
+typedef uint32_t __attribute__((may_alias)) float_bits;   // (a float read as its bits, legally)
 static bool clean(float *x, uint32_t n) {
-    bool bad = false;
-    for (uint32_t i = 0; i < n; i++) {
-        float v = x[i];
-        const bool ok = v - v == 0.0f;                  // (false for NaN and infinities)
-        bad = bad || !ok || v > 8.0f || v < -8.0f;
-        v = ok ? v : 0.0f;
-        x[i] = __builtin_fminf(__builtin_fmaxf(v, -8.0f), 8.0f);
+    float_bits *const w = reinterpret_cast<float_bits *>(x);
+    uint32_t bad = 0, i = 0;
+    for (; i + 4 <= n; i += 4) {
+        const uint32_t a = clean_one(w[i], bad), b = clean_one(w[i + 1], bad);
+        const uint32_t c = clean_one(w[i + 2], bad), d = clean_one(w[i + 3], bad);
+        w[i] = a, w[i + 1] = b, w[i + 2] = c, w[i + 3] = d;
     }
-    return bad;
+    for (; i < n; i++) w[i] = clean_one(w[i], bad);
+    return bad != 0;
 }
 
 // A track's sound (mono) into the mix at l, r (ol null: not there), and into two sends (each skipped when not sent).
@@ -2257,6 +2285,9 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
     float monos[kSoundCount][ENAGA_BLOCK_FRAMES];
     float gains[kSoundCount];
     uint32_t sounding = 0;
+    bool ducking = false;                              // (a track's BAISSE on: the drums' lows followed for it)
+    for (int t = 1; t < kTrackCount && !ducking; t++) ducking = strip_now(t, kDuck) > 0;
+    ducking = ducking || strip_now(kDrums, kDuck) > 0;
     for (int s = 0; s < kSoundCount; s++) {
         if (!drums_[s].active()) continue;
         sounding |= 1u << s;
@@ -2271,16 +2302,18 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
         // The drum's own GAIN (8 as made, squared as a fader).
         const float g = float(value(kDrums, s, kDrumGain, played_step_[kDrums][s])) * (1.0f / float(kDrumGainStart));
         gains[s] = g * g;
-        const float to_lows = kLevel[s] * gains[s];
-        for (uint32_t i = 0; i < n; i++) lows[i] += to_lows * mono[i];
+        if (ducking) enaga_mix(lows, mono, int(n), kLevel[s] * gains[s]);   // (BAISSE's ears: only when a track uses it)
     }
     // BAISSE's ears: the drums' lows (under about 120 Hz), followed (up in about 5 ms, down in 60 % of a beat), 0 to 1.
-    {
+    // (Nobody listening: nothing done, it starts again from silence when a BAISSE is turned up.)
+    if (!ducking) {
+        kick_lp_ = kick_env_ = 0.0f;
+    } else {
         float lp = kick_lp_, env = kick_env_;
         const float back = beat_step_ * (1.0f / 0.6f);
         for (uint32_t i = 0; i < n; i++) {
             lp += 0.0156f * (lows[i] - lp);
-            const float a = lp < 0.0f ? -lp : lp;
+            const float a = enaga::dsp::abs(lp);
             env += (a > env ? 0.0042f : back) * (a - env);   // (in about 5 ms, back in 60 % of a beat: simon)
             const float d = env * (1.0f / 0.8f);
             duck_[i] = d < 1.0f ? d : 1.0f;
@@ -2305,11 +2338,15 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
         drums_tail_ = sounding ? uint32_t(ENAGA_SAMPLE_RATE) : drums_tail_ > n ? drums_tail_ - n : 0;
         strip_sound(kDrums, kit_l, n, kDrums);
         strip_sound(kDrums, kit_r, n, kTrackCount);
-        float cut[ENAGA_BLOCK_FRAMES];                  // HACHE: the same cut on both sides
-        for (uint32_t i = 0; i < n; i++) cut[i] = 1.0f;
-        track_time(kDrums, cut, n, false, false);
+        if (chop_choice(strip_now(kDrums, kHache)) != 0 || chop_gain_[kDrums] != 0.0f) {   // HACHE: the same cut on both sides
+            float cut[ENAGA_BLOCK_FRAMES];
+            for (uint32_t i = 0; i < n; i++) cut[i] = 1.0f;
+            track_time(kDrums, cut, n, false, false);
+            enaga_multiply(kit_l, cut, int(n));
+            enaga_multiply(kit_r, cut, int(n));
+        }
         float mid[ENAGA_BLOCK_FRAMES];
-        for (uint32_t i = 0; i < n; i++) kit_l[i] *= cut[i], kit_r[i] *= cut[i], mid[i] = 0.5f * (kit_l[i] + kit_r[i]);
+        for (uint32_t i = 0; i < n; i++) mid[i] = 0.5f * (kit_l[i] + kit_r[i]);
         enaga_add(left + from, kit_l, int(n));
         enaga_add(right + from, kit_r, int(n));
         widen(kDrums, mid, n, 1.0f, 1.0f, left + from, right + from);

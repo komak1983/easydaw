@@ -43,6 +43,8 @@ constexpr int kBars = 4;                   // a track is 1 to 4 bars long (as fa
 constexpr int kMaxSteps = kSteps * kBars;
 // The drums only: a bar can hold up to 64 steps (4 pages of 16). The first page of each bar is stored as for every
 // track (step bar * 16 + n); the other three, kept apart, have the ids after those: kMaxSteps + (bar * 3 + sub - 1) * 16 + n.
+constexpr int kPadVoices = 4;              // notes at once on a pad track (NAPPE, winds...), tails included (simon)
+constexpr int kPianoVoices = 6;            // on a piano track
 constexpr int kMelodicBudget = 16;         // notes sounding at once on the three free tracks together, at most (the CPU's envelope)
 constexpr int kExtPages = kBars * 3, kExtSteps = kExtPages * kSteps, kStepIds = kMaxSteps + kExtSteps;
 constexpr int step_id(int bar, int sub, int idx) { return sub == 0 ? bar * kSteps + idx : kMaxSteps + (bar * 3 + sub - 1) * kSteps + idx; }
@@ -1361,6 +1363,10 @@ private:
     bool used_ = false;
     volatile uint32_t serial_ = 0;
     uint32_t pattern_bytes_ = 0;
+    uint8_t hurried_[kMelodicCount] = {};            // a bit per row whose voice was sent away for a newer note (fading)
+    uint8_t live_keys_[kMelodicCount] = {};          // a bit per row whose note was played live on a pad (kept before the sequencer's)
+    uint32_t key_order_[kMelodicCount][kRows] = {};   // when each row's note began (the oldest goes first)
+    uint32_t key_clock_ = 0;
     uint8_t keys_live_[kMelodicCount] = {};          // a bit per row whose pad, piano or wind voice may sound (start sets it, mix_keys clears it)
     float poly_gain_[kMelodicCount] = {1.0f, 1.0f, 1.0f};   // a free track's level with many notes at once (mix_keys)
     // The pattern: what differs from block to block, in the order the block store keeps it (BLOCS.BIN: no padding,

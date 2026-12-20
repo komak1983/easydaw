@@ -59,17 +59,25 @@ EASYDAW_STEP_CODE void BassVoice::note_on(float hz, float velocity) {
         const uint32_t n = uint32_t(len), at0 = uint32_t(float(n) * (0.25f - 0.2f * clamp(shape_, 0.0f, 1.0f))), at = at0 > 0 ? at0 : 1;
         const float soft = clamp(0.15f + 0.2f * snap_, 0.1f, 0.6f);
         float lp1 = 0.0f, lp2 = 0.0f;
-        for (uint32_t k = 0; k < kString; k++) string_[k] *= 0.15f;   // (what still rings fades into the new pluck)
+        enaga_scale(string_, int(kString), 0.15f);     // (what still rings fades into the new pluck)
         static_assert((kString & (kString - 1)) == 0, "kString: a power of two (masks, no division)");
-        for (uint32_t k = 0, i = 0; k < 2 * n; k++, i = i + 1 < n ? i + 1 : 0) {     // twice round, so the softening wraps
-            float shape = i < at ? float(i) / float(at) : float(n - i) / float(n - at);
-            seed_ = seed_ * 1664525u + 1013904223u;
-            shape += 0.04f * float(int32_t(seed_ >> 8) - (1 << 23)) * (1.0f / float(1 << 23));
+        // One pass (the shape starts and ends at 0: nothing to wrap), slopes by multiplication: it took twice round with a
+        // division a sample, up to 3,200 turns at the note's start (a CPU spike on every note, simon).
+        const float bowed = snap_ > 1.2f ? (snap_ > 2.0f ? 1.0f : (snap_ - 1.2f) * 1.25f) : 0.0f;   // (bowed: a softer start)
+        const float up = 1.0f / float(at), down = 1.0f / float(n - at), gain = (0.6f + 0.4f * velocity) * (1.0f - 0.8f * bowed);
+        const uint32_t from = string_at_ + kString - n;
+        uint32_t seed = seed_;
+        for (uint32_t i = 0; i < n; i++) {
+            float shape = i < at ? float(i) * up : float(n - i) * down;
+            seed = seed * 1664525u + 1013904223u;
+            shape += 0.04f * float(int32_t(seed >> 8) - (1 << 23)) * (1.0f / float(1 << 23));
             lp1 += soft * (shape - lp1);
             lp2 += soft * (lp1 - lp2);
-            if (k >= n) string_[(string_at_ + kString - n + i) & (kString - 1)] += (lp2 - 0.5f) * (0.6f + 0.4f * velocity);
+            string_[(from + i) & (kString - 1)] += (lp2 - 0.5f) * gain;
         }
+        seed_ = seed;
         touch_ = 0.0f;
+        bow_phase_ = 0.0f;
         damp_ = exp(-1.2f / (1.8f * (hz > 20.0f ? hz : 20.0f)));   // each pass: rings about 2 s, low or high
     }
     // A new note (not legato) starts from silence, cleanly; what was sounding is carried on as an offset that fades
@@ -221,6 +229,13 @@ void BassVoice::render_synth(float *out, uint32_t frames) {
 // One frame of the string: a delay as long as the note (too low for it: an octave up), each pass a little darker
 // and quieter (let go: much quicker, a hand on it).
 void BassVoice::render_string(float *out, uint32_t frames) {
+    if (frames > ENAGA_BLOCK_FRAMES) {                 // (more than a block: a block at a time)
+        render_string(out, ENAGA_BLOCK_FRAMES);
+        if (stage_ != kIdle) render_string(out + ENAGA_BLOCK_FRAMES, frames - ENAGA_BLOCK_FRAMES);
+        return;
+    }
+    // In stages, each a short loop with its state in locals (simon: it cost twice the other basses): the level, the
+    // string, then what is added only when asked (SUB, the wave, DISTO). The pitch glides by blocks.
     const float kAttackStep = 1.0f / ((0.004f + 0.25f * attack_ * attack_) * kRate);   // 4 ms up (ATTAQUE: up to 254 ms)
     const float release_keep = keep(0.05f * (1.0f + 30.0f * release_ * release_));
     const float glide = 1.0f - keep(clamp(glide_s_, 0.002f, 1.0f));   // 45 ms as made, to get most of the way
@@ -228,77 +243,110 @@ void BassVoice::render_string(float *out, uint32_t frames) {
     constexpr float kBody = 2.0f * 0.0131f;            // 2 sin(pi 100 / 48000): a low, wide resonance under the string
     constexpr uint32_t mask = kString - 1;
     static_assert((kString & mask) == 0, "kString: a power of two");
-    // Members in locals (see CLAUDE.md), written back after the loop.
     float *const string = string_;
-    const float target = target_dt_, damp_held = damp_, more_body = 0.6f + 3.0f * reson_;
+    const float target = target_dt_, more_body = 0.6f + 3.0f * reson_;
     const float sub_amount = sub_, sync = sync_, width = width_, level = 1.1f * velocity_;
     const float disto = drive_ + disto_ > 1.0f ? 1.0f : drive_ + disto_;   // DISTO OSC and the track's GRAS, as the other basses
-    const float disto_in = 1.0f + 8.0f * disto, disto_back = 1.0f / (1.0f + 1.5f * disto);
-    const bool wave = sync > 0.0f || width > 0.0f;
-    float amp = amp_, dt = dt_, prev = string_prev_, body_low = body_low_, body_band = body_band_;
-    float tone1 = tone1_, tone2 = tone2_, touch = touch_, sub_phase = sub_phase_, phase = phase_, sync_phase = sync_phase_;
-    float offset = offset_, last = last_;
-    uint32_t at = string_at_;
+    // The level, sample by sample (and where it ends, faded out).
+    float amp = amp_, gate[ENAGA_BLOCK_FRAMES];
     int stage = stage_;
-    float dt_seen = -1.0f, len = 0.0f, c = 0.0f;       // the string's length and its tone: again only when the pitch moves
-    for (uint32_t i = 0; i < frames; i++) {
+    const bool released = stage == kRelease;
+    uint32_t n = 0;
+    for (; n < frames; n++) {
         if (stage == kAttack) {
             amp += kAttackStep;
             if (amp >= 1.0f) amp = 1.0f, stage = kHold;
         } else if (stage == kRelease) {
             amp *= release_keep;
-            if (amp < 1e-4f) {                         // faded out: it stops here (the string itself still rings: not heard)
-                amp = 0.0f, stage = kIdle, last = offset = 0.0f;
-                break;
-            }
+            if (amp < 1e-4f) { amp = 0.0f, stage = kIdle; break; }   // (the string itself still rings: not heard)
         }
-        dt += (target - dt) * glide;
-        if (dt != dt_seen) {
-            dt_seen = dt;
-            len = 1.0f / (dt > 1e-5f ? dt : 1e-5f) - 1.5f;   // (less the loop's filter's delay)
-            while (len > float(kString - 4)) len *= 0.5f;
-            c = clamp(6.0f * dt * 6.2832f, 0.01f, 0.5f);
+        gate[n] = stage == kRelease ? amp : 1.0f;
+    }
+    // The pitch: where the glide is at the middle of the block, the string's length and tone for it.
+    float dt = dt_;
+    const float stay = enaga::dsp::exp2(float(frames) * enaga::dsp::log2(1.0f - glide));
+    const float mid = target + (dt - target) * enaga::dsp::sqrt(stay);
+    dt = target + (dt - target) * stay;
+    float len = 1.0f / (mid > 1e-5f ? mid : 1e-5f) - 1.5f;   // (less the loop's filter's delay)
+    while (len > float(kString - 4)) len *= 0.5f;
+    len = len < 2.0f ? 2.0f : len;
+    const uint32_t whole = uint32_t(len);
+    const float f = 1.0f - (len - float(whole));       // between whole + 1 and whole frames back
+    const float c = clamp(6.0f * mid * 6.2832f, 0.01f, 0.5f);
+    const float damp = released ? 0.985f : damp_;
+    // CLAQUE past 0.6 of its way (simon: from pizzicato to the bow, as the GUITARE's MARTEAU): while held a bow keeps
+    // pushing a sawtooth (a bowed string's own shape) into the string, coming in over about a tenth of a second.
+    const float bow_to = released || stage == kIdle ? 0.0f : snap_ > 1.2f ? (snap_ > 2.0f ? 1.0f : (snap_ - 1.2f) * 1.25f) : 0.0f;
+    const float bow_from = bow_now_, bow_step = (bow_to - bow_from) * 0.05f / float(frames > 0 ? frames : 1);
+    bow_now_ = bow_from + (bow_to - bow_from) * 0.05f;
+    if (bow_now_ < 1e-4f && bow_to == 0.0f) bow_now_ = 0.0f;
+    // The string: read a turn back, each pass darker (a gut string, a thumb) and quieter (let go: much quicker); a low
+    // body under it; then darker still, as much for every note (about its 6th harmonic); the finger's soft start.
+    float prev = string_prev_, body_low = body_low_, body_band = body_band_, tone1 = tone1_, tone2 = tone2_, touch = touch_;
+    uint32_t at = string_at_;
+    float z[ENAGA_BLOCK_FRAMES], push[ENAGA_BLOCK_FRAMES];
+    if (bow_from > 0.0f || bow_to > 0.0f) {           // (the bow's saw first, its own short loop)
+        float bw = bow_from, bp = bow_phase_;
+        for (uint32_t i = 0; i < n; i++) {
+            bp += mid;
+            bp -= bp >= 1.0f ? 1.0f : 0.0f;
+            bw += bow_step;
+            push[i] = kBowPush * bw * (2.0f * bp - 1.0f);
         }
-        // The string: read a turn back, each pass darker (a gut string, a thumb) and quieter (let go: much quicker).
-        float pos = float(at) - len;
-        pos = pos < 0.0f ? pos + float(kString) : pos;
-        const uint32_t k = uint32_t(pos);
-        const float f = pos - float(k), a = string[k & mask], b = string[(k + 1) & mask];
+        bow_phase_ = bp;
+    } else {
+        for (uint32_t i = 0; i < n; i++) push[i] = 0.0f;
+    }
+    for (uint32_t i = 0; i < n; i++) {
+        const float a = string[(at - whole - 1) & mask], b = string[(at - whole) & mask];
         const float y = a + (b - a) * f;
         prev += 0.4f * (y - prev);
-        string[at] = (stage == kRelease ? 0.985f : damp_held) * prev;
+        string[at] = damp * prev + push[i];
         at = (at + 1) & mask;
         body_low += kBody * body_band;
         body_band += kBody * (y - body_low - 0.7f * body_band);
-        // Then darker still, as much for every note (about its 6th harmonic), so it sounds the same up and down.
         tone1 += c * (y + more_body * body_band - tone1);   // RESONANCE: more of the body
         tone2 += c * (tone1 - tone2);
-        // The string rings on its own (the level: a gate), with a soft start (the finger's flesh; ATTAQUE: slower).
-        const float gate = stage == kRelease ? amp : 1.0f;
-        if (stage == kHold) amp = 1.0f;
         touch += (1.0f - touch) * touch_rate;
-        float z = tone2;
-        if (sub_amount > 0.0f) {                       // SUB: a sine an octave down, following the string
-            z += 0.5f * sub_amount * sin01(sub_phase);
-            sub_phase += 0.5f * dt;
-            sub_phase = sub_phase >= 1.0f ? sub_phase - 1.0f : sub_phase;
+        z[i] = tone2 * touch;
+    }
+    string_prev_ = prev, body_low_ = body_low, body_band_ = body_band, tone1_ = tone1, tone2_ = tone2, touch_ = touch;
+    string_at_ = at;
+    if (sub_amount > 0.0f) {                           // SUB: a sine an octave down, following the string
+        float p = sub_phase_;
+        const float k = 0.5f * sub_amount, step = 0.5f * mid;
+        for (uint32_t i = 0; i < n; i++) {
+            z[i] += k * sin01(p);
+            p += step;
+            p -= p >= 1.0f ? 1.0f : 0.0f;
         }
-        if (wave) {                                    // SYNC, LARGEUR ONDE: a synth's wave over the string, fading with it
-            phase += dt;
-            sync_phase = phase >= 1.0f ? 0.0f : wrap(sync_phase + dt * (1.0f + 3.0f * sync));
+        sub_phase_ = p;
+    }
+    if (sync > 0.0f || width > 0.0f) {                 // SYNC, LARGEUR ONDE: a synth's wave over the string, fading with it
+        float phase = phase_, sync_phase = sync_phase_;
+        for (uint32_t i = 0; i < n; i++) {
+            phase += mid;
+            sync_phase = phase >= 1.0f ? 0.0f : wrap(sync_phase + mid * (1.0f + 3.0f * sync));
             phase -= phase >= 1.0f ? 1.0f : 0.0f;
             const float sw = sync * (2.0f * sync_phase - 1.0f) + width * (phase < 0.5f - 0.4f * width ? 0.5f : -0.5f);
-            z += 0.25f * sw * (tone2 < 0.0f ? -tone2 : tone2) * 4.0f;
+            z[i] += sw * enaga::dsp::abs(z[i]);
         }
-        if (disto > 0.0f) z = soft_clip(z * disto_in) * disto_back;
-        last = z * gate * touch * level + offset;      // (1.5 clipped: peaks to 1.3)
+        phase_ = phase, sync_phase_ = sync_phase;
+    }
+    if (disto > 0.0f) {
+        enaga_soft_clip_buffer(z, int(n), 1.0f + 8.0f * disto);
+        enaga_scale(z, int(n), 1.0f / (1.0f + 1.5f * disto));
+    }
+    // Out, with the gate and the level; the old note's last value fading (no click).
+    float offset = offset_, last = last_;
+    for (uint32_t i = 0; i < n; i++) {
+        last = z[i] * gate[i] * level + offset;
         offset *= 0.993f;
         out[i] += last;
     }
-    amp_ = amp, dt_ = dt, string_prev_ = prev, body_low_ = body_low, body_band_ = body_band;
-    tone1_ = tone1, tone2_ = tone2, touch_ = touch, sub_phase_ = sub_phase, phase_ = phase, sync_phase_ = sync_phase;
+    if (stage == kIdle) last = offset = 0.0f;
+    amp_ = amp, dt_ = dt, stage_ = Stage(stage);
     offset_ = offset < 1e-6f && offset > -1e-6f ? 0.0f : offset, last_ = last;
-    string_at_ = at, stage_ = Stage(stage);
 }
 
 void BassVoice::render_add(float *out, uint32_t frames) {
@@ -318,45 +366,68 @@ void BassVoice::render_add(float *out, uint32_t frames) {
     const float decay_keep = keep(m.decay), release_keep = keep(0.05f * (1.0f + 30.0f * release_ * release_));
     const float square = shape_;
     const float glide = 1.0f - keep(clamp(glide_s_, 0.002f, 1.0f));   // 45 ms as made, to get most of the way
-    for (uint32_t i = 0; i < frames; i++) {
-        // Level.
-        switch (stage_) {
-        case kAttack:
-            amp_ += kAttackStep;
-            if (amp_ >= 1.0f) { amp_ = 1.0f; stage_ = kHold; }
-            break;
-        case kHold: amp_ = sustain + (amp_ - sustain) * decay_keep; break;
-        case kRelease:
-            amp_ *= release_keep;
-            if (amp_ < 1e-4f) { amp_ = 0.0f; stage_ = kIdle; last_ = offset_ = 0.0f; }
-            break;
-        case kIdle: break;
-        }
-        dt_ += (target_dt_ - dt_) * glide;
-        float wave;
-        const float duty = clamp(0.125f + 0.375f * square - 0.1f * width_, 0.06f, 0.5f);           // (LARGEUR ONDE: thinner)
-        if (model_ == 6) wave = phase_ < duty ? 0.8f : -0.8f;                                        // CARRE: FORME 12 % to 50 %
-        else if (model_ == 7) wave = 0.9f * (phase_ < 0.5f ? 4.0f * phase_ - 1.0f : 3.0f - 4.0f * phase_);   // ONDE: a triangle
-        else wave = 0.8f * (2.0f * phase_ - 1.0f);                                                  // ESCALIER: a saw
-        if (model_ != 6) wave += ((phase_ < duty ? 0.8f : -0.8f) - wave) * (square > width_ ? square : width_);   // FORME, LARGEUR ONDE
-        if (sync_ > 0.0f) wave += 0.6f * sync_ * (0.8f * (2.0f * sync_phase_ - 1.0f) - wave);       // SYNC: a saw restarted each turn
-        if (sub_ > 0.0f) wave += 0.5f * sub_ * (sub_phase_ < 0.5f ? 0.8f : -0.8f);                 // SUB: a square an octave down
-        if (reson_ > 0.0f) wave += 0.5f * reson_ * (wrap(2.0f * phase_) < 0.25f ? 0.8f : -0.8f);   // RESONANCE: a thin ring an octave up
-        wave = clamp(wave, -1.0f, 1.0f);
-        const float steps = 7.5f * (1.0f - 0.85f * disto_);                                       // DISTO OSC: fewer bits (down to 2)
-        wave = float(int(wave * steps + steps + 0.5f)) * (1.0f / steps) - 1.0f;                     // 4 bits
-        const float sweep = blip_ > 0 ? float(blip_) / float(blip_len_) : 0.0f;                        // CLAQUE: from 2 octaves up,
-        const float step_dt = dt_ * (1.0f + 3.0f * sweep * sweep);                                   // sliding down to the note
-        if (blip_ > 0) blip_--;
-        phase_ += step_dt;
-        sync_phase_ = phase_ >= 1.0f ? 0.0f : wrap(sync_phase_ + step_dt * (1.0f + 3.0f * sync_));
-        phase_ -= phase_ >= 1.0f ? 1.0f : 0.0f;
-        sub_phase_ = wrap(sub_phase_ + 0.5f * step_dt);
-        const float sample = dac_.step(wave * amp_ * velocity_ * 0.5f * (1.0f + 2.0f * drive_)) + offset_;   // (its own 8-bit converter; GRAS: pushed into it, fat and flat-topped, never past its top)
-        offset_ *= 0.993f;
-        last_ = sample;
-        out[i] += sample;
+    // (In stages, the state in locals: it read and wrote a dozen members a sample, ~350 cycles on the unit. The same
+    // sums in the same order: the same sound.)
+    if (frames > ENAGA_BLOCK_FRAMES) {                // (more than a block: a block at a time)
+        render_add(out, ENAGA_BLOCK_FRAMES);
+        render_add(out + ENAGA_BLOCK_FRAMES, frames - ENAGA_BLOCK_FRAMES);
+        return;
     }
+    const uint32_t n = frames;
+    const int model = model_;
+    const float duty = clamp(0.125f + 0.375f * square - 0.1f * width_, 0.06f, 0.5f);           // (LARGEUR ONDE: thinner)
+    const float form = square > width_ ? square : width_, sync = sync_, sub = sub_, reson = reson_;
+    const float steps = 7.5f * (1.0f - 0.85f * disto_);                                       // DISTO OSC: fewer bits (down to 2)
+    const float target = target_dt_;
+    const uint32_t blip_len = blip_len_;
+    float amp = amp_, dt = dt_, phase = phase_, sync_phase = sync_phase_, sub_phase = sub_phase_, offset = offset_;
+    int stage = stage_;
+    uint32_t blip = blip_;
+    float x[ENAGA_BLOCK_FRAMES], off[ENAGA_BLOCK_FRAMES];
+    for (uint32_t i = 0; i < n; i++) {
+        // Level.
+        switch (stage) {
+        case kAttack:
+            amp += kAttackStep;
+            if (amp >= 1.0f) { amp = 1.0f; stage = kHold; }
+            break;
+        case kHold: amp = sustain + (amp - sustain) * decay_keep; break;
+        case kRelease:
+            amp *= release_keep;
+            if (amp < 1e-4f) { amp = 0.0f; stage = kIdle; offset = 0.0f; }
+            break;
+        default: break;
+        }
+        dt += (target - dt) * glide;
+        float wave;
+        if (model == 6) wave = phase < duty ? 0.8f : -0.8f;                                        // CARRE: FORME 12 % to 50 %
+        else if (model == 7) wave = 0.9f * (phase < 0.5f ? 4.0f * phase - 1.0f : 3.0f - 4.0f * phase);   // ONDE: a triangle
+        else wave = 0.8f * (2.0f * phase - 1.0f);                                                  // ESCALIER: a saw
+        if (model != 6) wave += ((phase < duty ? 0.8f : -0.8f) - wave) * form;                   // FORME, LARGEUR ONDE
+        if (sync > 0.0f) wave += 0.6f * sync * (0.8f * (2.0f * sync_phase - 1.0f) - wave);       // SYNC: a saw restarted each turn
+        if (sub > 0.0f) wave += 0.5f * sub * (sub_phase < 0.5f ? 0.8f : -0.8f);                 // SUB: a square an octave down
+        if (reson > 0.0f) wave += 0.5f * reson * (wrap(2.0f * phase) < 0.25f ? 0.8f : -0.8f);   // RESONANCE: a thin ring an octave up
+        wave = clamp(wave, -1.0f, 1.0f);
+        wave = float(int(wave * steps + steps + 0.5f)) * (1.0f / steps) - 1.0f;                     // 4 bits
+        const float sweep = blip > 0 ? float(blip) / float(blip_len) : 0.0f;                        // CLAQUE: from 2 octaves up,
+        const float step_dt = dt * (1.0f + 3.0f * sweep * sweep);                                   // sliding down to the note
+        if (blip > 0) blip--;
+        phase += step_dt;
+        sync_phase = phase >= 1.0f ? 0.0f : wrap(sync_phase + step_dt * (1.0f + 3.0f * sync));
+        phase -= phase >= 1.0f ? 1.0f : 0.0f;
+        sub_phase = wrap(sub_phase + 0.5f * step_dt);
+        x[i] = wave * amp * velocity_ * 0.5f * (1.0f + 2.0f * drive_);   // (its own 8-bit converter, next; GRAS: pushed into it)
+        off[i] = offset;
+        offset *= 0.993f;
+    }
+    dac_.run(x, n);                                    // (never past its top: fat and flat-topped)
+    float last = last_;
+    for (uint32_t i = 0; i < n; i++) {
+        last = x[i] + off[i];
+        out[i] += last;
+    }
+    amp_ = amp, dt_ = dt, phase_ = phase, sync_phase_ = sync_phase, sub_phase_ = sub_phase, offset_ = offset;
+    stage_ = Stage(stage), blip_ = blip, last_ = last;
 }
 
 }  // namespace easydaw

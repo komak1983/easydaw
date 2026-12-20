@@ -1308,6 +1308,9 @@ public:
     // Adds every track to left and right (frames <= ENAGA_BLOCK_FRAMES), starting the steps that fall in `ticks`
     // (from enaga::clock::ticks) on their own frame.
     void render(const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right, uint32_t frames);
+    // The clock as it was when the block was filed (app/ahead.hpp: the sound is computed a little later), for
+    // render() to read instead of the clock now; null: the clock now.
+    void set_clock_view(const enaga::clock::State *clock) { clock_view_ = clock; }
 
 private:
     // A row's next step is due (count: its steps since the start). Drums: row r; the bass and the voice: all their
@@ -1523,6 +1526,7 @@ private:
     int8_t loop_step_[kVoicePolyphony] = {};         // (audio context) the step it started on (-1: a pad)
     bool loop_held_[kVoicePolyphony] = {};           // (audio context) started by a pad held: ends when let go
     bool was_running_ = false;                       // (audio context) the transport, as last seen
+    const enaga::clock::State *clock_view_ = nullptr;   // set_clock_view
     volatile uint32_t skips_[kTrackCount][kRows] = {};
     volatile uint8_t skip_step_[kTrackCount][kRows] = {};
     int16_t played_step_[kTrackCount][kRows] = {};       // the step each row played last (-1: a pad), for its sends

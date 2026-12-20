@@ -49,6 +49,20 @@ Not done yet, and where the next points are: the per-step tables are `[lane][ste
 touches a line per lane (122 lines a block here); a dense copy of the current column would cut that. Big functions
 are 30 to 40 % hot: the cold branches (other models, rare modes) could move out of line.
 
+## Absorbing the peaks left: compute the sound a little ahead (`app/ahead.hpp`)
+
+Enaga plays two buffers of 64 frames in turn (`firmware/kernel/audio.c`): `audio()` always has exactly one block
+(1.33 ms), there is no setting for more, and a block that takes longer is a click however light its neighbours are.
+EasyDAW's `audio()` now only files each block's input (`clock::ticks`, `clock::state`, the microphone) in a small
+ring and plays the block filed 2 blocks earlier; the main context computes the filed blocks first thing in `update()`
+and `draw()` (one pass of the main loop follows every audio interrupt). A heavy block can then take up to 2 blocks'
+time. When the main context is busy elsewhere as a block falls due (a frame, the card, Enaga's menu), `audio()`
+computes it itself, as before, so nothing is ever worse than without the ring. The cost: everything 2.7 ms later,
+by the same amount (the steps keep their timing; Enaga's MIDI and SYNC clock out are now 2.7 ms ahead of the sound).
+`audio_load()` then measures only the copy: the app keeps its own figures (`Ahead::load_average`, `clicks`).
+Emulator check: the same samples as before, 2 blocks later; with 1.3 blocks of work added to every 16th
+(about 1.7 blocks in all), 48 clicks in 2 s without the ring, none with it.
+
 ## Loops: GCC on this chip does not pipeline
 
 - Enaga's DSP library (`enaga_*`) is compiled by TI's cl6x and pipelined; your own loops are GCC's and cost about

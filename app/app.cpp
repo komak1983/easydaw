@@ -44,6 +44,7 @@
 #include <enaga/wav.hpp>
 #include <enaga/sequencer.hpp>
 
+#include "ahead.hpp"
 #include "groove.hpp"
 #include "recorder.hpp"
 #include "storage.hpp"
@@ -2625,7 +2626,7 @@ public:
             if (mode_ != kHelp) help_back_ = mode_ == kSongs ? kPlaying : mode_;
             help_func_ = false, help_profile_ = true, mode_ = kHelp;
             groove_.clear_peaks();
-            enaga::audio_load_max(true);
+            ahead_.load_max(true);
             break;
         case ENAGA_KEY_F2:                     // REC held: a sound, from the microphone
             if (track_ == kDrums) enter_sampling();
@@ -2683,7 +2684,7 @@ public:
         }
         if (mode_ == kHelp && down && help_profile_ && key == ENAGA_KEY_CLR) {   // the profile: CLR clears the worst blocks, it stays
             groove_.clear_peaks();
-            enaga::audio_load_max(true);
+            ahead_.load_max(true);
             return;
         }
         if (mode_ == kHelp && down && key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6) {   // any key: the help goes
@@ -2929,6 +2930,7 @@ public:
     }
 
     void update(uint32_t ms) override {
+        render_pending();                      // the sound first: what audio() filed since (app/ahead.hpp)
         for (int r = 0; r < kRows; r++)        // a short press's release, kept back in case the pad landed again
             if (up_held_[r] && enaga::ms() - pad_hit_at_[r] >= kMergeMs) pad_up(r);
         now_ = ms;
@@ -2964,13 +2966,14 @@ public:
         if (preview_.active && int32_t(ms - preview_.until) >= 0) end_preview();
         // The processor's guard: near full, fewer notes at once, so the audio never starves the rest (which
         // would stop the app); back to all once there is room again.
-        // It watches the average and, since the last look, the highest block: a block past its time is a click.
-        const uint32_t load = enaga::audio_load_average(), top = enaga::audio_load_max(true);
+        // It watches the average and, since the last look, the highest block: a block past its time is a click
+        // (computed ahead, app/ahead.hpp: a block may take up to kAheadBlocks blocks' time, 2000).
+        const uint32_t load = ahead_.load_average(), top = ahead_.load_max(true);
         const int lean = groove_.lean();
         // Only when really near full (simon, twice: it cut too many notes; the sound is lighter now): a block close to its time, or a high average.
-        if ((load > 900 || top > 1100) && lean < 2) { groove_.set_lean(2); calm_since_ = ms; }
-        else if ((load > 820 || top > 1000) && lean < 1) { groove_.set_lean(1); calm_since_ = ms; }
-        else if (load > 750 || top > 950) calm_since_ = ms;
+        if ((load > 900 || top > 1900) && lean < 2) { groove_.set_lean(2); calm_since_ = ms; }
+        else if ((load > 820 || top > 1700) && lean < 1) { groove_.set_lean(1); calm_since_ = ms; }
+        else if (load > 750 || top > 1500) calm_since_ = ms;
         else if (lean > 0 && ms - calm_since_ > 2000) { groove_.set_lean(lean - 1); calm_since_ = ms; }   // 2 s calm
         if (ms - profiled_at_ >= 1000) {       // each second: what each part of the sound cost (F3's bottom line)
             profiled_at_ = ms;
@@ -2992,6 +2995,7 @@ public:
     }
 
     void draw(enaga::Canvas &canvas) override {
+        render_pending();                      // (a frame takes about a block: the sound before it)
         draw_screen(canvas);
         if (!macros_here()) bank_ = -1;
         if (!(splash_ && now_ < kSplashMs) && bank_shown()) draw_bank(canvas);
@@ -3211,18 +3215,54 @@ public:
 
     // ---- audio context ----
 
+    // The block is filed with its ticks and input, and the one filed kAheadBlocks blocks ago plays (app/ahead.hpp).
     void audio(const float *in, float *out, uint32_t frames) override {
-        enaga::clock::Tick ticks[32];
-        const uint32_t n = enaga::clock::ticks(ticks, 32);
+        if (AheadJob *job = ahead_.fill()) {
+            job->tick_count = enaga::clock::ticks(job->ticks, kAheadTicks);
+            job->clock = enaga::clock::state();
+            __builtin_memcpy(job->in, in, sizeof(float) * 2 * ENAGA_BLOCK_FRAMES);
+            ahead_.publish();
+        }
+        while (ahead_.must_render()) render_next();   // the main context busy elsewhere: computed here, as before
+        ahead_.play(out);
+        (void)frames;
+    }
+
+    // Main context (or audio(), see Ahead): the jobs filed, computed in order.
+    void render_pending() {
+        if (!ahead_.begin()) return;
+        while (ahead_.pending()) render_next();
+        ahead_.end();
+    }
+    void render_next() {
+        const uint32_t from = cycles_now();
+        AheadJob &job = ahead_.next();
+        render_job(job.in, job.ticks, job.tick_count, job.clock, job.out, ENAGA_BLOCK_FRAMES);
+        ahead_.done(cycles_now() - from);
+    }
+    static uint32_t cycles_now() {
+#ifdef __TMS320C6X__
+        uint32_t c;
+        __asm__ __volatile__("mvc .s2 TSCL, %0" : "=b"(c));
+        return c;
+#else
+        return 0;
+#endif
+    }
+
+    // One block's sound, from what audio() filed (what audio() itself did before the sound was computed ahead).
+    void render_job(const float *in, const enaga::clock::Tick *ticks, uint32_t n, const enaga::clock::State &clock,
+                    float *out, uint32_t frames) {
         float left[ENAGA_BLOCK_FRAMES] = {}, right[ENAGA_BLOCK_FRAMES] = {};
-        const enaga::clock::State clock = enaga::clock::state();   // (where a recording begins: the LOOPER's timing)
         recorder_.process(in, frames);
         if (!loop_rec_taken_ && recorder_.state() == Recorder::kRecording) {
             loop_rec_at_ = double(clock.position) + double(clock.fraction);
             loop_rec_running_ = clock.running != 0;
             loop_rec_taken_ = true;
         }
+        groove_.set_clock_view(&clock);
         groove_.render(ticks, n, left, right, frames);
+        groove_.set_clock_view(nullptr);
         const uint32_t fired = groove_.fired(kVoice3, kChansonRow);   // the LOOPER's pad 8 played (step or pad): its song
         if (fired != chanson_fired_) {
             chanson_fired_ = fired;
@@ -3639,12 +3679,12 @@ private:
 
     // The help (F3): what the keys do on the screen it was opened from; FUNC tapped alone: what FUNC changes there.
     // F3 held: the load on one screen that stays still. Each part: its cost now and its worst block since CLR (in %
-    // of what the processor may take; over 100 a click is heard), and where in the song the whole sound cost most.
+    // of what one block may take; computed 2 blocks ahead, over 200 a click is heard), and where in the song the whole sound cost most.
     void draw_profile(enaga::Canvas &canvas) {
         canvas.text(2, 19, "CPU  PIC  (CLR: A 0)", 15);
         canvas.rect(0, 28, 128, 1, 6);
         const uint32_t all = profiled_[Groove::kProfAll], blocks = profiled_blocks_;
-        const float avg = float(enaga::audio_load_average()) * 0.1f;
+        const float avg = float(ahead_.load_average()) * 0.1f;
         const float scale = all > 0 && blocks > 0 ? avg * float(blocks) / float(all) : 0.0f;   // % per cycle of one block
         char v[3][8], line[24];
         auto put = [&](int y, const char *name, int k) {
@@ -3654,7 +3694,7 @@ private:
             for (const char *part : {name, " ", (const char *)v[0], "% PIC ", (const char *)v[1], "%"})
                 for (int j = 0; part[j] && n < 23; j++) line[n++] = part[j];
             line[n] = 0;
-            canvas.text(2, y, line, groove_.profile_peak(k) * scale > 100.0f ? 15 : 12);
+            canvas.text(2, y, line, groove_.profile_peak(k) * scale > 200.0f ? 15 : 12);   // (computed ahead: 2 blocks)
         };
         int y = 31;
         for (int i = 0; i < kTrackCount; i++, y += 8) {
@@ -3666,9 +3706,9 @@ private:
         put(y, "SQ", Groove::kProfSeq), y += 8;        // the steps, the notes started, the rest
         put(y, "TT", Groove::kProfAll), y += 8;
         char total[16], top[16], clicks[16], text[40];
-        label(total, "", int((enaga::audio_load_max(false) + 5) / 10), false);
+        label(total, "", int((ahead_.load_max(false) + 5) / 10), false);
         label(top, "", int(groove_.profile_peak_step() + 1), false);
-        label(clicks, "", int(enaga::audio_overruns() > 9999 ? 9999 : enaga::audio_overruns()), false);
+        label(clicks, "", int(ahead_.clicks() > 9999 ? 9999 : ahead_.clicks()), false);
         int n = 0;
         for (const char *part : {"MAX ", (const char *)total, "% PAS ", groove_.profile_peak_step() >= 0 ? (const char *)top : "-", " CLIC ", (const char *)clicks})
             for (int j = 0; part[j] && n < 39; j++) text[n++] = part[j];
@@ -3728,9 +3768,9 @@ private:
         // app started, in % of what it may take, and the clicks heard because it ran out of time (0: none).
         // (20 letters at most: the screen holds 21)
         char now[16], top[16], clicks[16], line[40];
-        label(now, "", int((enaga::audio_load_average() + 5) / 10), false);
-        label(top, "", int((enaga::audio_load_peak() + 5) / 10), false);
-        label(clicks, "", int(enaga::audio_overruns() > 9999 ? 9999 : enaga::audio_overruns()), false);
+        label(now, "", int((ahead_.load_average() + 5) / 10), false);
+        label(top, "", int((ahead_.load_peak() + 5) / 10), false);
+        label(clicks, "", int(ahead_.clicks() > 9999 ? 9999 : ahead_.clicks()), false);
         int n = 0;
         for (const char *part : {"CPU", (const char *)now, "% MAX", (const char *)top, "% CLIC", (const char *)clicks})
             for (int k = 0; part[k] && n < 39; k++) line[n++] = part[k];
@@ -3739,7 +3779,7 @@ private:
         // of what the processor may take (measured on the unit only).
         const int page = int(now_ / 2000) % 3;
         if (page > 0 && profiled_[Groove::kProfAll] > 0) {
-            const float load = float(enaga::audio_load_average()) * 0.1f / float(profiled_[Groove::kProfAll]);
+            const float load = float(ahead_.load_average()) * 0.1f / float(profiled_[Groove::kProfAll]);
             n = 0;
             auto add = [&](const char *name, int k) {
                 char v[8];
@@ -4761,6 +4801,7 @@ private:
     int spin_[5] = {}, spun_way_[5] = {}, spun_back_[5] = {}, fast_ = 1, tempo_fast_ = 1;            // the knobs: how fast they turn just now
     uint32_t spun_at_[5] = {};
     char chanson_[12] = {};                     // the LOOPER's pad 8: its recording's name (R001.WAV), none: empty
+    Ahead ahead_;                             // the sound computed ahead (audio() files, the main context computes)
     enaga::wav::StreamPlayer chanson_player_;
     uint8_t *chanson_ring_ = nullptr;
     volatile bool chanson_on_ = false, chanson_ready_ = false, chanson_rewind_ = false, chanson_rec_ = false;

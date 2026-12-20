@@ -43,6 +43,9 @@ tests on the device; replies to them are short and in simple French.
   (`sin_flat`, `sin01_flat` in `fast.hpp`; the piano's strings two samples a turn). Values that only change at a hit are kept (`DrumVoice::keeps_`).
 - Settings code that runs every block is kept small: `EASYDAW_SMALL_CODE` (`mod_mix`, `bass_settings`), one out-of-line reader (`mod_now`)
   instead of a dozen inlined copies (8 KB less in the cache: 3 points on the worst block). `Groove::render` crashes GCC at `-Os`: leave it.
+- The sound is computed 2 blocks ahead (`app/ahead.hpp`): `audio()` files ticks, clock state and input and plays the job
+  filed 2 blocks earlier; `render_pending()` (top of `update()` and `draw()`) computes the jobs, `audio()` only when the
+  main context is busy elsewhere. Code run per block goes in `render_job`, never in `audio()`; F3's figures are `ahead_`'s.
 - Sounds are read by `enaga_sample_player_*` (`read_run`, the grains) away from a loop's seam and a sound's end; the hand loops only there.
 - `tools/build.py` stops on a GCC fault it finds in the linked code (an address bumped twice, `twice_bumped`; `docs/DEVELOPERS.md`): rewrite the
   access it names (a pointer taken before the loop), never silence it. A sound nobody asked for that the host tests don't show: think compiler,

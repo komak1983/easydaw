@@ -2710,10 +2710,11 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
     }
     const uint32_t render_from = cycles();
     // The transport. STOP: the LOOPER's loops end (PLAY: its steps start them again).
-    const bool running = enaga::clock::running();
+    const enaga::clock::State clock = clock_view_ ? *clock_view_ : enaga::clock::state();
+    const bool running = clock.running != 0;
     // The beat (HACHE, AUTOPAN): the song's while it plays, else on at the tempo.
-    beat_step_ = enaga::clock::tempo() * (1.0f / (60.0f * float(ENAGA_SAMPLE_RATE)));
-    if (running) beat_block_ = float(enaga::clock::position() % (ENAGA_CLOCK_PPQN * 64u)) * (1.0f / float(ENAGA_CLOCK_PPQN));
+    beat_step_ = clock.tempo * (1.0f / (60.0f * float(ENAGA_SAMPLE_RATE)));
+    if (running) beat_block_ = float(clock.position % (ENAGA_CLOCK_PPQN * 64u)) * (1.0f / float(ENAGA_CLOCK_PPQN));
     else beat_block_ += float(frames) * beat_step_, beat_block_ -= beat_block_ >= 64.0f ? 64.0f : 0.0f;
     if (running != was_running_) {
         was_running_ = running;

@@ -119,7 +119,7 @@ void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, flo
     };
     const Model &m = kModels[model >= 0 && model < 9 ? model : 0];
     kind_ = m.kind;
-    ratio_ = m.ratio * (1.0f + 0.35f * inharmonic_) * (1.0f + 0.414f * fm_);   // BRUIT's FM: an odd ratio
+    ratio_ = m.ratio * (1.0f + 0.35f * inharmonic_);   // (BRUIT's FM: deeper, on the note's own ratio: harmonic)
     attack_step_ = 1.0f / ((0.002f + 0.2f * onset_ * onset_) * kRate);
     tine_ratio_ = m.tine_ratio;
     length = clamp(length, 0.2f, 8.0f) * m.length;   // (DECLIN reaches every model: the clamp before the model's own)

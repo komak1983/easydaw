@@ -1580,6 +1580,33 @@ int main() {
                         t.check(what, false);
                     }
                 }
+        // FILTRE of TRK 2-4 (1.1.1): an analog filter after the instrument; each type and its peak change the sound, safely.
+        for (int engine : {kBass, kPiano, kPad}) {
+            auto play = [&](int freq, int type, int reso) {
+                Groove g;
+                g.init();
+                for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+                g.set_kind(kBass, engine);
+                g.set_step(kBass, 0, 0, true);
+                g.set_param(kBass, 0, kFilter, freq);
+                g.set_strip(kBass, Groove::kLowCut, type);
+                g.set_strip(kBass, Groove::kLowReso, reso);
+                run_clock(120.0f, 0);
+                return channel(run(g, 0.5), 0);
+            };
+            const Buffer open = play(100, 0, 0);
+            for (int type : {0, 64, 127})
+                for (int reso : {0, 127}) {
+                    const Buffer b = play(35, type, reso);
+                    bool finite = true;
+                    for (float x : b) finite = finite && std::isfinite(x);
+                    char what[96];
+                    std::snprintf(what, sizeof what, "engine %d FILTRE type %d reso %d: changes the sound, finite", engine, type, reso);
+                    t.check(what, finite && diff(open, b) > 0.3);
+                    std::snprintf(what, sizeof what, "engine %d FILTRE type %d reso %d: never clips", engine, type, reso);
+                    t.below(what, peak(b), Limiter::kCeiling + 1e-4);
+                }
+        }
         // The three engines of TRK 2: each new setting changes the sound, none louder.
         for (int engine : {kBass, kPiano, kPad}) {
             auto note = [&](int k, int v) {

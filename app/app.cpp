@@ -838,6 +838,15 @@ public:
     }
     // A PISTE setting of TRK 2-4, as synth_turn: STEP held, that step; REC playing, where it plays; else the setting.
     void strip_turn(int k, int delta, const char *name) {
+        if (k != Groove::kLowCut) { strip_value_turn(k, delta, name); return; }
+        strip_value_turn(k, delta * 21, name);           // TYPE FILTRE: 3 choices, 2 notches each, shown by name
+        const int step = groove_.master_playhead();
+        const int m = step_held_ >= 0 ? groove_.strip_movement(track_, k, step_held_) : kNoMovement;
+        const char *const kTypes[3] = {"FILTRE: COUPE HAUT", "FILTRE: BANDE", "FILTRE: COUPE BAS"};
+        if (!(shown_[0] == 'A' && shown_[1] == 'U'))     // (AUTO EFFACEE stays)
+            show_text(kTypes[filter_type(m != kNoMovement ? m : step >= 0 && recording_ ? groove_.strip_now(track_, k) : groove_.strip_get(track_, k))]);
+    }
+    void strip_value_turn(int k, int delta, const char *name) {
         const int step = groove_.master_playhead();
         if (step_held_ >= 0) {
             step_turned_ = true;
@@ -890,7 +899,7 @@ public:
         if (t >= kDrumCutT) return t == kDrumCutT ? "COUPE BAS" : "RESO COUPE";
         if (t >= kFlangeT) return t == kFlangeT ? "FLANGER" : "TEMPS FLANG";
         if (t >= kStripT) {
-            static const char *const kStripNames[Groove::kStripSettings] = {"ECHO REPET", "ECHO TEMPS", "ECHO BAISSE", "COUPE BAS", "RESO COUPE", "LARGEUR", "LOFI",
+            static const char *const kStripNames[Groove::kStripSettings] = {"ECHO REPET", "ECHO TEMPS", "ECHO BAISSE", "TYPE FILTRE", "RESO FILTRE", "LARGEUR", "LOFI",
                                                                                  "VIT ARP", "VIBRATO", "OCTAVE", "FLANGER"};
             return kStripNames[t - kStripT];
         }
@@ -1047,6 +1056,14 @@ public:
     // What a setting shows: its value, or for the scale and the key their names.
     void target_text(char *out, int t) {
         const int v = target_value(t);
+        if (!song_owner() && t == kStripT + Groove::kLowCut && melodic_slot(track_) >= 0) {   // TYPE FILTRE: its name
+            const char *const kTypes[3] = {"COUPE HAUT", "BANDE", "COUPE BAS"};
+            const char *n = kTypes[filter_type(v)];
+            int i = 0;
+            for (; n[i]; i++) out[i] = n[i];
+            out[i] = 0;
+            return;
+        }
         if (!song_owner() && t == 11 && arp_track()) {   // OCTAVE ARP: 1 to 3 octaves
             const char *const kOct[3] = {"1 OCT", "2 OCT", "3 OCT"};
             const char *n = kOct[Groove::arp_octaves(v) - 1];

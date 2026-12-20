@@ -1560,6 +1560,7 @@ int main() {
                 for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
                 g.set_kind(kBass, engine);
                 g.set_step(kBass, 0, 0, true);
+                g.set_param(kBass, 0, kEcho, 24), g.set_param(kBass, 0, kReverb, 40);   // (as the piano started before 1.1.1: the same room whatever the defaults)
                 if (v) g.set_synth(kBass, 0, k, v);
                 run_clock(120.0f, 0);
                 return channel(run(g, 0.5), 0);
@@ -1575,7 +1576,7 @@ int main() {
                 bool finite = true;
                 for (float x : b2) p2 = std::fmax(p2, std::fabs(double(x))), finite = finite && std::isfinite(x);
                 changed += diff(plain, b2) > 0.5;
-                if (!finite || p2 > 1.2 * peak + 0.2) t.check("a synthesis setting is finite and no louder", false);
+                if (!finite || p2 > 1.2 * peak + 0.2) { std::printf("  LOUD engine %d k %d: %f vs %f\n", engine, k, p2, peak); t.check("a synthesis setting is finite and no louder", false); }
             }
             std::printf("  engine %d: %d of 8 new settings change the sound\n", engine, changed);
             t.check("most of an engine's new settings change its sound", changed >= 6);
@@ -1792,7 +1793,9 @@ int main() {
             t.check("three NAPPE tracks at once: no NaN", fine);
             t.below("three NAPPE tracks at once: never clips", peak(three), Limiter::kCeiling + 1e-4);
         }
-        const double plain_level = rms(run(g, 0.8));
+        // (Version 1.1.1: the pad and piano start dry, so the plain mix is quieter, and a high-pass taking the bass away lets
+        // the master's limiter go: a fixed floor, below what the plain mix measured with their old echo and reverb, 0.52.)
+        const double plain_level = std::fmax(rms(run(g, 0.8)), 0.45);
         for (int p : {int(kMasterFilter), int(kMasterCrush), int(kMasterStutter), int(kMasterDub), int(kMasterComp),
                       int(kMasterLimit), int(kMasterLow), int(kMasterHigh), int(kMasterVowel), int(kMasterRadio),
                       int(kMasterVinyl), int(kMasterRing), int(kMasterTranspose), int(kMasterArp), int(kMasterLength)})

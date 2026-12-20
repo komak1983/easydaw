@@ -51,7 +51,8 @@ void BassVoice::note_on(float hz, float velocity) {
     stage_ = kAttack;
     scoop_ = 1.0f;
     blat_ = model_ == 5 ? snap_ : 1.0f;            // TUBA: CLAQUE, its blat (0 none, 1 as made, 2 more)
-    blip_ = model_ >= 6 ? uint32_t(0.02f * snap_ * kRate) : 0;   // 8 BITS: CLAQUE, an octave up at first (up to 40 ms)
+    blip_ = model_ >= 6 ? uint32_t(0.02f * snap_ * kRate) : 0;
+    dac_ = ChipDac();                              // (8 BITS: the converter starts afresh with the note, the old one carried by offset_)   // 8 BITS: CLAQUE, an octave up at first (up to 40 ms)
     if (model_ == 4) {                             // plucked by a finger: the string pulled aside (a round shape, a
         float len = 1.0f / (target_dt_ > 1e-5f ? target_dt_ : 1e-5f);   // breath of noise), softened twice
         while (len > float(kString - 4)) len *= 0.5f;
@@ -309,7 +310,7 @@ void BassVoice::render_add(float *out, uint32_t frames) {
             sync_phase_ = phase_ >= 1.0f ? 0.0f : wrap(sync_phase_ + step_dt * (1.0f + 3.0f * sync_));
             phase_ -= phase_ >= 1.0f ? 1.0f : 0.0f;
             sub_phase_ = wrap(sub_phase_ + 0.5f * step_dt);
-            const float sample = wave * amp_ * velocity_ * 0.5f + offset_;
+            const float sample = dac_.step(wave * amp_ * velocity_ * 0.5f) + offset_;   // (its own 8-bit converter)
             offset_ *= 0.993f;
             last_ = sample;
             out[i] += sample;

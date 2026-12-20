@@ -106,7 +106,7 @@ constexpr int kParamStartV25[kTrackCount][kParamCount] = {
 constexpr int kParamStart[kTrackCount][kParamCount] = {
     {0, 16, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, 0, 0}, {0, 3, 40, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, 0, 0},
     {0, 16, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, 0, 0},
-    {0, 8, 55, 103, 24, 64, 0, 0, 0, 103, 0, 0, 0, 0, 0}, {0, 2, 70, 115, 24, 40, 0, 0, 0, 103, 0, 0, 0, 0, 0},     // pad (length in steps), piano
+    {0, 8, 55, 103, 0, 32, 0, 0, 0, 103, 0, 0, 0, 0, 0}, {0, 2, 70, 115, 0, 20, 0, 0, 0, 103, 0, 0, 0, 0, 0},     // pad (length in steps), piano (no echo, a little reverb: simon)
     {0, 8, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, -kFineMax, kFineMax}, {0, 16, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, -kFineMax, kFineMax}};  // KEY, LOOPER: steps
 // KEY's and the LOOPER's DUREE (version 25): the note's steps, 1 to 16, then 3 more each, to 64 (4 bars) at 32.
 constexpr int note_steps(int v) { return v <= 16 ? (v < 1 ? 1 : v) : 16 + (v - 16) * 3; }

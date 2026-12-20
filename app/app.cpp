@@ -574,7 +574,7 @@ public:
         show_text(choice_name(track_, i));
         if (enaga::clock::running()) return;
         if (preview_.active) end_preview();   // hear it
-        groove_.hit(track_, selected_[track_], 100);
+        groove_.hit(track_, selected_[track_], 75);
         if (track_ == kDrums) return;
         preview_ = {true, track_, selected_[track_], now_ + kPreviewMs};
     }
@@ -1205,7 +1205,7 @@ public:
         const bool back = key == ENAGA_KEY_UP || key == ENAGA_KEY_LEFT, on = key == ENAGA_KEY_DOWN || key == ENAGA_KEY_RIGHT;
         if (track_ == kDrums) {                          // a list, as the instruments': UP/DOWN one by one, < > the kit
             if (!back && !on) {
-                if (key == ENAGA_KEY_OK) { groove_.hit(kDrums, selected_[kDrums], 100); groove_.release(kDrums, selected_[kDrums]); }
+                if (key == ENAGA_KEY_OK) { groove_.hit(kDrums, selected_[kDrums], 75); groove_.release(kDrums, selected_[kDrums]); }
                 return key == ENAGA_KEY_OK;
             }
             const int d = on ? 1 : -1;
@@ -1226,7 +1226,7 @@ public:
             }
             const int i = order[at];
             groove_.set_drum(row, i / kSoundCount, i % kSoundCount);
-            groove_.hit(kDrums, row, 100);               // hear it
+            groove_.hit(kDrums, row, 75);               // hear it
             groove_.release(kDrums, row);
             return true;
         }
@@ -1251,6 +1251,8 @@ public:
             } else if (n != groove_.instrument(track_)) {
                 groove_.reset_instrument(track_);        // another of the same engine: its SYNTHESE as made too (simon)
             }
+            if (n >= kInstrumentCount[k] - chips_of(k))  // 8 BITS: dry, no echo nor reverb to start with (simon)
+                for (int r = 0; r < kRows; r++) groove_.set_param(track_, r, kEcho, 0), groove_.set_param(track_, r, kReverb, 0);
             choose(n);                                   // and hear it
             return true;
         }
@@ -1545,11 +1547,11 @@ public:
         case ENAGA_KEY_UP: case ENAGA_KEY_LEFT: sound_cursor_ = (sound_cursor_ + kSoundCountAll - 1) % kSoundCountAll; break;
         case ENAGA_KEY_DOWN: case ENAGA_KEY_RIGHT: sound_cursor_ = (sound_cursor_ + 1) % kSoundCountAll; break;
         case ENAGA_KEY_OK:
-            if (sound_cursor_ < kRows) groove_.hit(kDrums, sound_cursor_, 110);
+            if (sound_cursor_ < kRows) groove_.hit(kDrums, sound_cursor_, 80);
             else if (sound_cursor_ - kRows < 2) audition(kVoiceTrack[sound_cursor_ - kRows], 5);
             else {                                     // the LOOPER: its first loop, on or off
                 for (int r = 0; r < kRows; r++)
-                    if (groove_.loop_length(r) > 1) { groove_.hit(kVoice3, r, 110); break; }
+                    if (groove_.loop_length(r) > 1) { groove_.hit(kVoice3, r, 80); break; }
             }
             break;
         case ENAGA_KEY_CLR: list_clr(); break;   // held: deleted (watch_list_clr)
@@ -3013,7 +3015,7 @@ private:
             forget_sound(row);
             mode_ = kPlaying;
             show_text("SON D'ORIGINE");
-            groove_.hit(kDrums, row, 100);
+            groove_.hit(kDrums, row, 75);
             return;
         }
         sample_row_ = row;
@@ -3047,7 +3049,7 @@ private:
         mode_ = kPlaying;
         if (n == 0) { show_text("PAS DE SON"); return; }
         show_text(save_sound(row, groove_.sample_frames(row), n, file_) ? "GARDE !" : "PAS DE CARTE");
-        groove_.hit(kDrums, row, 110);         // hear it
+        groove_.hit(kDrums, row, 80);         // hear it
     }
     // The LOOPER's new loop: trimmed (the steps set it in time), played whole (DEBUT, FIN as made), kept on the card.
     // The LOOPER's new loop, in time as it was played: playing, it starts on the first beat of the bar after REC
@@ -3525,7 +3527,7 @@ private:
         }
         fit_bars(row, step);
         if (groove_.step(track_, row, step) && !enaga::clock::running()) {
-            groove_.hit(track_, row, 100);
+            groove_.hit(track_, row, 75);
             if (groove_.kind(track_) != kBass && track_ != kDrums) {   // held a moment, to hear it
                 if (preview_.active) end_preview();
                 preview_ = {true, track_, row, now_ + kPreviewMs};

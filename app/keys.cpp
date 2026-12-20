@@ -62,12 +62,13 @@ void PadVoice::render_add(float *out, uint32_t frames) {
         float x[ENAGA_BLOCK_FRAMES] = {};
         const float pa = wrap(phase_a_ + float(done) * da), pb = wrap(phase_b_ + float(done) * db);
         enaga_oscillator o;
-        if (chip_) {                           // 8 BITS: a quarter pulse and an eighth one, a little apart, in 16 steps
-            enaga_oscillator_reset(&o, pa);
-            enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_PULSE, da, reciprocal(da > 1e-6f ? da : 1e-6f), 0.9f, 0.25f);
-            enaga_oscillator_reset(&o, pb);
-            enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_PULSE, db, reciprocal(db > 1e-6f ? db : 1e-6f), 0.6f, 0.125f);
-            for (uint32_t i = 0; i < n; i++) x[i] = float(int(x[i] * 8.0f)) * 0.125f;
+        if (chip_) {                           // 8 BITS: a quarter pulse and an eighth one, a little apart, plain (no band
+            float qa = pa, qb = pb;            // limiting), in 16 steps; no filter after: the converter below is the sound
+            for (uint32_t i = 0; i < n; i++) {
+                x[i] = chip_step16(0.55f * chip_pulse(qa, 0.25f) + 0.4f * chip_pulse(qb, 0.125f));
+                qa += da, qa -= qa >= 1.0f ? 1.0f : 0.0f;
+                qb += db, qb -= qb >= 1.0f ? 1.0f : 0.0f;
+            }
         } else {
         enaga_oscillator_reset(&o, pa);
         enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SINE, da, reciprocal(da > 1e-6f ? da : 1e-6f), 1.4f, 0.5f);
@@ -78,15 +79,17 @@ void PadVoice::render_add(float *out, uint32_t frames) {
         enaga_oscillator_reset(&o, wrap(3.0f * pa));
         enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SINE, 3.0f * da, reciprocal(3.0f * da > 1e-6f ? 3.0f * da : 1e-6f), 0.35f, 0.5f);
         }
-        enaga_svf_process(&filter, &coef, ENAGA_SVF_LOW, x, x, int(n));
+        if (!chip_) enaga_svf_process(&filter, &coef, ENAGA_SVF_LOW, x, x, int(n));
         // The envelope, the same all through this part: rising (to 1), held, or falling.
         const float mul = stage_ == kRelease ? release_keep_ : 1.0f, add = stage_ == kAttack ? attack_step_ : 0.0f;
         float *const o_out = out + done;
         for (uint32_t i = 0; i < n; i++) {
             amp = amp * mul + add;
             amp = amp < 1.0f ? amp : 1.0f;
-            o_out[i] += x[i] * amp * level;
+            x[i] *= amp * level;
         }
+        if (chip_) dac_.run(x, n);             // 8 BITS: the voice through its own 8-bit converter (volume included)
+        for (uint32_t i = 0; i < n; i++) o_out[i] += x[i];
         done += n;
         if (stage_ == kAttack && amp >= 1.0f) stage_ = kHold;
         if (closing && stage_ != kRelease) stage_ = kRelease;
@@ -132,6 +135,7 @@ void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, flo
     released_ = false;
     attack_ = true;
     offset_ = amp_ > 1e-4f ? last_ : 0.0f;   // still sounding: from where it was, not from a jump
+    dac_ = ChipDac();                        // (8 BITS: the converter afresh, the old sound carried by offset_)
     amp_ = 0.0f;
     lp_ = 0.0f;
     // Low notes ring longer, as on the real thing.
@@ -339,34 +343,24 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
             const float in = 1.0f + 10.0f * drive_, outg = 1.0f / (1.0f + 1.5f * drive_);
             for (uint32_t i = 0; i < frames; i++) x[i] = soft_clip(x[i] * in) * outg;
         }
-    } else if (kind_ >= 3) {                           // 8 BITS: Enaga's oscillator, then 16 steps (as the old consoles)
-        for (uint32_t i = 0; i < frames; i++) x[i] = 0.0f;
+    } else if (kind_ >= 3) {                           // 8 BITS: plain waves in 16 steps (kinds 3, 4; 5 and 6 above)
         const float dt = blip_ > 0 ? 2.0f * dt_ : dt_;
         blip_ = blip_ > frames ? blip_ - frames : 0;
-        enaga_oscillator o;
-        enaga_oscillator_reset(&o, phase_);
-        // BRILLANT, DURETE: the pulse thinner (8B PIANO), the triangle towards a square (8B CLOCHE).
-        const float b = chip_bright_, inv = reciprocal(dt > 1e-6f ? dt : 1e-6f);
-        if (kind_ == 3) {
-            enaga_oscillator_add(&o, x, int(frames), ENAGA_WAVE_PULSE, dt, inv, 0.9f, clamp(0.25f / sqrt(b), 0.06f, 0.5f));
-        } else {
-            const float sq = clamp((b - 1.0f) * 0.3f, 0.0f, 0.7f);
-            enaga_oscillator_add(&o, x, int(frames), ENAGA_WAVE_TRIANGLE, dt, inv, 0.9f * (1.0f - sq), 0.5f);
-            if (sq > 0.0f) {
-                enaga_oscillator_reset(&o, phase_);
-                enaga_oscillator_add(&o, x, int(frames), ENAGA_WAVE_PULSE, dt, inv, 0.6f * sq, 0.5f);
-            }
+        // Plain waves (no band limiting), in 16 steps. BRILLANT, DURETE: the pulse thinner (8B PIANO), the triangle
+        // towards a square (8B CLOCHE). INHARMONIE (and BRUIT's FM): a second chip voice, an odd partial above.
+        const float b = chip_bright_, width = clamp(0.25f / sqrt(b), 0.06f, 0.5f), sq = clamp((b - 1.0f) * 0.3f, 0.0f, 0.7f);
+        const float odd = inharmonic_ + fm_, odd_g = 0.4f * (odd > 1.0f ? 1.0f : odd);
+        const float d2 = clamp(dt * (2.0f + 0.8f * inharmonic_ + 0.41f * fm_), 0.0f, 0.45f);
+        float p = phase_, p2 = phase2_chip_;
+        for (uint32_t i = 0; i < frames; i++) {
+            const float w = kind_ == 3 ? 0.9f * chip_pulse(p, width)
+                                       : 0.9f * ((1.0f - sq) * chip_triangle(p) + sq * chip_pulse(p, 0.5f));
+            x[i] = chip_step16(w + odd_g * chip_pulse(p2, 0.5f));
+            p += dt, p -= p >= 1.0f ? 1.0f : 0.0f;
+            p2 += d2, p2 -= p2 >= 1.0f ? 1.0f : 0.0f;
         }
-        const float odd = inharmonic_ + fm_;
-        if (odd > 0.0f) {                              // INHARMONIE (and BRUIT's FM): a second chip voice, an odd partial above
-            const float d2 = clamp(dt * (2.0f + 0.8f * inharmonic_ + 0.41f * fm_), 0.0f, 0.45f);
-            enaga_oscillator o2;
-            enaga_oscillator_reset(&o2, phase2_chip_);
-            enaga_oscillator_add(&o2, x, int(frames), ENAGA_WAVE_PULSE, d2, reciprocal(d2 > 1e-6f ? d2 : 1e-6f), 0.4f * (odd > 1.0f ? 1.0f : odd), 0.5f);
-            phase2_chip_ = wrap(phase2_chip_ + float(frames) * d2);
-        }
-        phase_ = wrap(phase_ + float(frames) * dt);
-        for (uint32_t i = 0; i < frames; i++) x[i] = float(int(x[i] * 8.0f)) * 0.125f;
+        phase_ = p;
+        if (odd > 0.0f) phase2_chip_ = p2;
     } else {
         const float dt = dt_, md = ratio_ * dt, td = tine_ratio_ * dt;
         const float mr = cos_turns(md), mq = sin_turns(md), tr = cos_turns(td), tq = sin_turns(td);
@@ -389,8 +383,21 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         if (kind_ == 2)                                // the clavinet, driven
             for (uint32_t i = 0; i < frames; i++) x[i] = soft_clip(x[i] * 2.2f) * 0.8f;
     }
-    const float c = lp_coef_, level = 0.3f * velocity_;
+    const bool chip = kind_ == 3 || kind_ == 4;
+    const float c = chip ? 1.0f : lp_coef_, level = 0.3f * velocity_;   // (8 BITS: no low-pass)
     float lp = lp_, offset = offset_, last = last_;
+    if (chip) {                                  // 8 BITS: the volume, then the voice's own 8-bit converter
+        for (uint32_t i = 0; i < frames; i++) x[i] *= amp[i] * level;
+        dac_.run(x, frames);
+        for (uint32_t i = 0; i < frames; i++) {
+            offset *= 0.985f;
+            last = x[i] + offset;
+            out[i] += last;
+        }
+        lp_ = 0.0f, offset_ = offset, last_ = last;
+        if (amp_ < 1e-4f && !attack_ && offset_ < 1e-4f && offset_ > -1e-4f) amp_ = 0.0f, last_ = 0.0f;
+        return;
+    }
     for (uint32_t i = 0; i < frames; i++) {
         lp += c * (x[i] - lp);
         offset *= 0.985f;                              // the note before, gone in about 3 ms

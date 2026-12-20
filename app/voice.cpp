@@ -26,10 +26,10 @@ void SliceVoice::start(const float *data, const volatile uint32_t *length, float
     start_ = from;
     reverse_ = reverse && grain <= 0.0f;
     if (reverse_) position_ = to;
-    robot_ = enaga::dsp::clamp(robot, 0.0f, 1.0f);
     ring_phase_ = 0.0f;
     robot_hz_ = shape.robot_hz;
-    ring_step_ = (30.0f + 120.0f * robot_) * robot_hz_ / kRate;   // 30 Hz (a growl) to 150 Hz (a robot)
+    robot_ = -1.0f;
+    set_robot(robot);
     fade_in_ = 0.0f;
     fade_step_ = 1.0f / (enaga::dsp::clamp(shape.attack, 0.004f, 2.0f) * kRate);   // (never a click: 4 ms at least)
     fall_ = 1.0f / (enaga::dsp::clamp(shape.release, 0.005f, 4.0f) * kRate);
@@ -43,9 +43,6 @@ void SliceVoice::start(const float *data, const volatile uint32_t *length, float
     out_fade_ = 1.0f;
     looping_ = shape.loop && grain <= 0.0f;
     seam_ = enaga::dsp::clamp(shape.seam, 0.001f, 0.5f) * kRate;
-    hold_ = 1 + int(robot_ * 6.0f);                                 // and coarser, up to 7 samples held
-    held_for_ = 0;
-    held_ = 0.0f;
     ratio_ = ratio;
     velocity_ = velocity;
     filter_ = filter;
@@ -87,14 +84,43 @@ float SliceVoice::robotize(float s) {
         s = soft_;
     }
     if (robot_ <= 0.0f) return s;
-    if (held_for_ <= 0) { held_ = s; held_for_ = hold_; }
-    held_for_--;
-    const float ring = enaga::dsp::sin_turns(ring_phase_);
-    ring_phase_ += ring_step_;
-    if (ring_phase_ >= 1.0f) ring_phase_ -= 1.0f;
-    const float wet = held_ * ring * 1.6f;
-    const float mix = robot_ < 0.5f ? robot_ * 2.0f : 1.0f;
-    return s + (wet - s) * mix;
+    robot_block(&s, 1);
+    return s;
+}
+
+// ROBOT (0 off to 1): the voice through a comb tuned to a pitch (VOIX ROBOT: about 40 to 300 Hz), its echoes
+// ringing longer as it goes up, and a gentle wobble of its level at half that pitch: a robot that sings, smooth
+// (no more held samples: they chopped it).
+void SliceVoice::set_robot(float robot) {
+    robot = enaga::dsp::clamp(robot, 0.0f, 1.0f);
+    if (robot == robot_) return;
+    if (robot_ <= 0.0f && robot > 0.0f) {      // (turned on: the comb starts empty)
+        for (float &x : comb_) x = 0.0f;
+        comb_at_ = 0;
+    }
+    robot_ = robot;
+    const float hz = 110.0f * robot_hz_;
+    const float d = kRate / (hz > 20.0f ? hz : 20.0f);
+    comb_d_ = uint32_t(d < 16.0f ? 16.0f : d > float(kComb - 2) ? float(kComb - 2) : d);
+    comb_fb_ = 0.55f + 0.4f * robot_;
+    ring_step_ = 0.5f * hz / kRate;
+}
+
+void SliceVoice::robot_block(float *buf, uint32_t n) {
+    const float fb = comb_fb_, gain = (1.0f - fb) * 1.6f, mix = robot_ < 0.5f ? robot_ * 2.0f : 1.0f, rs = ring_step_;
+    const uint32_t d = comb_d_;
+    uint32_t at = comb_at_;
+    float ph = ring_phase_;
+    for (uint32_t i = 0; i < n; i++) {
+        const float y = buf[i] + fb * comb_[(at - d) & (kComb - 1)];
+        comb_[at] = y;
+        at = (at + 1) & (kComb - 1);
+        const float wet = (0.6f * buf[i] + gain * y) * (0.75f + 0.25f * enaga::dsp::sin_turns(ph));   // (the voice kept under its ringing)
+        ph += rs;
+        ph = ph >= 1.0f ? ph - 1.0f : ph;
+        buf[i] += (wet - buf[i]) * mix;
+    }
+    comb_at_ = at, ring_phase_ = ph;
 }
 
 float SliceVoice::random() {
@@ -241,12 +267,7 @@ void SliceVoice::retune(float from, float to, float ratio, float filter, float r
         soft_g_ = soft <= 0.0f ? 0.0f
                 : 1.0f - enaga::dsp::exp(-2.0f * enaga::dsp::pi * (16000.0f * enaga::dsp::exp2(-3.0f * soft)) / kRate);
     }
-    robot = enaga::dsp::clamp(robot, 0.0f, 1.0f);
-    if (robot != robot_) {
-        robot_ = robot;
-        hold_ = 1 + int(robot_ * 6.0f);
-        ring_step_ = (30.0f + 120.0f * robot_) * robot_hz_ / kRate;
-    }
+    set_robot(robot);
 }
 
 // What every piece goes through once read, a block (at most ENAGA_BLOCK_FRAMES) at a time, then added to out:
@@ -277,20 +298,7 @@ void SliceVoice::finish(float *buf, uint32_t n, float *out) {
         for (uint32_t i = 0; i < n; i++) buf[i] = y += g * (buf[i] - y);
         soft_ = y;
     }
-    if (robot_ > 0.0f) {                   // ROBOT: held samples through a ring modulator
-        const float rs = ring_step_, mix = robot_ < 0.5f ? robot_ * 2.0f : 1.0f;
-        float ph = ring_phase_, held = held_;
-        int left = held_for_;
-        for (uint32_t i = 0; i < n; i++) {
-            if (left <= 0) held = buf[i], left = hold_;
-            left--;
-            const float wet = held * enaga::dsp::sin_turns(ph) * 1.6f;
-            ph += rs;
-            ph = ph >= 1.0f ? ph - 1.0f : ph;
-            buf[i] += (wet - buf[i]) * mix;
-        }
-        ring_phase_ = ph, held_ = held, held_for_ = left;
-    }
+    if (robot_ > 0.0f) robot_block(buf, n);   // ROBOT: a singing comb
     for (uint32_t i = 0; i < n; i++) out[i] += buf[i];
 }
 

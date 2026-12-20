@@ -31,8 +31,8 @@ public:
     // grain (0 off to 1): played as overlapping grains (Hann windows) from a cursor that moves slower the higher it
     // is, so the sound stretches into a texture; the grains get shorter too. cloud (0 to 1): each grain starts a
     // little before or after the cursor and a little off pitch, at random.
-    // reverse: played backwards, from `to` down to `from` (not with grains). robot (0 off to 1): a ring modulator
-    // and a coarser sound, a robot's or a monster's voice.
+    // reverse: played backwards, from `to` down to `from` (not with grains). robot (0 off to 1): a comb tuned to a pitch
+    // (VOIX ROBOT), ringing longer as it goes up: a robot that sings.
     void start(const float *data, const volatile uint32_t *length, float from, float to, float ratio, float velocity,
                float filter, float grain = 0.0f, float cloud = 0.0f, bool reverse = false, float robot = 0.0f,
                const VoiceShape &shape = VoiceShape());
@@ -55,9 +55,13 @@ private:
     bool active_ = false, reverse_ = false;
     uint32_t age_ = 0;
     float start_ = 0.0f;                       // reversed: where it ends
-    float robot_ = 0.0f, ring_phase_ = 0.0f, ring_step_ = 0.0f, held_ = 0.0f, robot_hz_ = 1.0f;
-    int hold_ = 1, held_for_ = 0;
+    float robot_ = 0.0f, ring_phase_ = 0.0f, ring_step_ = 0.0f, robot_hz_ = 1.0f;
+    static constexpr uint32_t kComb = 1024;    // ROBOT's comb: down to about 47 Hz
+    float comb_[kComb] = {}, comb_fb_ = 0.0f;
+    uint32_t comb_at_ = 0, comb_d_ = 400;
     float robotize(float s);
+    void set_robot(float robot);
+    void robot_block(float *buf, uint32_t n);
     // Grains: four, a quarter of a grain apart, so they blend softly.
     static constexpr int kGrains = 4;
     float grain_ = 0.0f, cloud_ = 0.0f, cursor_ = 0.0f, speed_ = 1.0f, grain_frames_ = 4800.0f;

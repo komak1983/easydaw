@@ -11,6 +11,7 @@
 #include "../drums.hpp"
 #include "../keys.hpp"
 #include "../groove.hpp"
+#include "../voice.hpp"
 
 using namespace enaga::testing;
 using namespace easydaw;
@@ -97,6 +98,36 @@ int main() {
         t.above("WAH: heard on every bass", d, 0.15);
         t.below("WAH: not much louder", rms(out[1]), 2.0 * rms(out[0]) + 0.01);
         t.above("WAH: not much quieter", rms(out[1]), 0.4 * rms(out[0]));
+    }
+
+    // ROBOT (sample tracks): heard, smooth (no jump much bigger than the dry voice's own), never too loud.
+    {
+        static float wave[24000];
+        static volatile uint32_t len = 24000;
+        uint32_t seed = 1;
+        for (int i = 0; i < 24000; i++) {   // a voice-like sound: a buzz at 140 Hz with a little breath
+            seed = seed * 1664525u + 1013904223u;
+            wave[i] = 0.4f * std::sin(2.0f * 3.14159f * 140.0f * float(i) / 48000.0f) * (1.0f + 0.5f * std::sin(float(i) * 0.0007f))
+                      + 0.05f * (float(int32_t(seed >> 8) - (1 << 23)) / float(1 << 23));
+        }
+        float out[2][20000] = {};
+        for (int on = 0; on < 2; on++) {
+            SliceVoice v;
+            v.start(wave, &len, 0.0f, 23000.0f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, false, on ? 1.0f : 0.0f);
+            v.render_add(out[on], 20000);
+        }
+        double d = 0.0, a = 0.0, b = 0.0;
+        float jump[2] = {}, top = 0.0f;
+        for (int i = 1; i < 20000; i++) {
+            d += (out[0][i] - out[1][i]) * (out[0][i] - out[1][i]), a += out[0][i] * out[0][i], b += out[1][i] * out[1][i];
+            for (int k = 0; k < 2; k++) jump[k] = std::fabs(out[k][i] - out[k][i - 1]) > jump[k] ? std::fabs(out[k][i] - out[k][i - 1]) : jump[k];
+            top = std::fabs(out[1][i]) > top ? std::fabs(out[1][i]) : top;
+        }
+        std::printf("  ROBOT: diff %.3f level %.3f -> %.3f, jump %.3f -> %.3f, peak %.3f\n", std::sqrt(d / a), std::sqrt(a / 2e4), std::sqrt(b / 2e4), jump[0], jump[1], top);
+        t.above("ROBOT: heard", std::sqrt(d / a), 0.3);
+        t.below("ROBOT: smooth", jump[1], 2.5f * jump[0]);
+        t.below("ROBOT: never too loud", top, 1.2);
+        t.above("ROBOT: not much quieter", std::sqrt(b / a), 0.4);
     }
 
     // DUB: a tape delay that repeats the mix after the hit, and never runs away.

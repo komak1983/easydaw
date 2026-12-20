@@ -46,6 +46,11 @@ public:
                  float drop = 0.0f);
     void choke() { offset_ += last_; last_ = 0.0f; amp_ = 0.0f; res_level_[0] = res_level_[1] = res_level_[2] = 0.0f; noise_amp_ = 0.0f; click_ = 0.0f; playing_sample_ = false; }   // the open hat, when the closed one plays
     void render_add(float *out, uint32_t frames);
+    // Still heard (the pad's LED): louder than about -50 dB; active() keeps going down to -80 dB, for the sound.
+    bool audible() const {
+        const float e = 3e-3f;
+        return playing_sample_ || res_level_[0] > e || res_level_[1] > e || res_level_[2] > e || amp_ > e || noise_amp_ > e || tail_amp_ > e;
+    }
     bool active() const {
         return playing_sample_ || res_level_[0] > 1e-4f || res_level_[1] > 1e-4f || res_level_[2] > 1e-4f || amp_ > 1e-4f || noise_amp_ > 1e-4f || tail_amp_ > 1e-4f || click_ > 1e-4f || offset_ > 1e-4f || offset_ < -1e-4f;
     }

@@ -17,7 +17,7 @@ Une groovebox pensée pour les enfants (et le jeu sans prise de tête) sur **Son
 |---|---|---|
 | ![La grille de la batterie en train de jouer : la force en clair ou foncé, les roulements en dents](docs/img/ecran-batterie.png) | ![Le piano : chaque note longue tire un trait jusqu'à sa fin](docs/img/ecran-piano.png) | ![GLOBAL : les 7 pistes et leurs pas, la tête de lecture](docs/img/ecran-home.png) |
 | **Effets d'une piste (groupe B)** | **GLOBAL, groupe D : la pompe** | **Choix des sons, par famille** |
-| ![Menu PISTE : REVERB, DELAI, FLANGER, LARGEUR sur les boutons A-D](docs/img/ecran-piste.png) | ![GLOBAL D : ARPEGE, TRITURE, POMPE, VIT POMPE](docs/img/ecran-global-pompe.png) | ![Un pad de batterie tenu : les caisses claires de tous les kits](docs/img/ecran-sons.png) |
+| ![Menu PISTE : REVERB, DELAI, FLANGER, LARGEUR sur les boutons A-D](docs/img/ecran-piste.png) | ![GLOBAL D : REPETE, TRITURE, POMPE, VIT POMPE](docs/img/ecran-global-pompe.png) | ![Un pad de batterie tenu : les caisses claires de tous les kits](docs/img/ecran-sons.png) |
 
 ![Qui fait quoi : la rangée du haut choisit la piste, celle du bas joue, et les touches principales](docs/img/commandes.svg)
 
@@ -97,11 +97,11 @@ En haut de l'écran, à côté du tempo, une icône rappelle la piste active.
 ## Groupes A, B, C, D
 
 **Hors menu** (aucun groupe ouvert), les 4 boutons règlent la piste en direct : `A` écho, `B` pan, `C` grave, `D` aigu (sur `GLOBAL` : COMPRESS, SATURATION, GRAVE, AIGU).
-Ces 4 boutons sont **assignables** : tourne n'importe quel réglage (dans un groupe, par exemple), referme le groupe, puis appuie sur **FUNC + A** (ou B, C, D). Ce bouton règle maintenant ce réglage-là, pour cette piste. Pratique pour garder sous la main le filtre ou l'effet qu'on joue le plus.
+Ces 4 boutons sont **assignables** : tourne n'importe quel réglage (dans un groupe, par exemple), referme le groupe, puis appuie sur **FUNC + A** (ou B, C, D). Ce bouton règle maintenant ce réglage-là, pour cette piste. Pratique pour garder sous la main le filtre ou l'effet qu'on joue le plus. Pour remettre le bouton comme avant : **FUNC + ce bouton tenu** (A, B, C ou D).
 
 **Appuyer** sur A, B, C ou D ouvre son groupe de 4 réglages (le titre dit lequel, par exemple `PISTE A: COULEUR`) ; rappuyer le referme. Tenir le bouton remet le groupe comme au début. Sur TRK 2-4, toucher la piste une fois de plus passe de `PISTE` (le son de la piste) à `SYNTHESE` (l'instrument).
 
-Même réglage = même place partout : A1 FILTRE, A2 RADIO (pistes 2-4 : ENVELOPPE du filtre), B1 REVERB (FLOU sur les voix), B2 DELAI, D1 DISTO, D2 ECRASE. `DELAI` envoie le son de la piste dans le délai du morceau (son temps : GLOBAL, `TPS DELAI`, de 1 à 12 PAS ; un pas = une double croche). `ECHO REPET` et `ECHO TEMPS` (pistes 2 à 4) rejouent les notes elles-mêmes : combien de fois (1 à 8 FOIS, OFF) et tous les combien (1 à 16 PAS).
+Même réglage = même place partout : A1 FILTRE, A2 RADIO (pistes 2-4 : ENVELOPPE du filtre), B1 REVERB (FLOU sur les voix), B2 DELAI, D1 DISTO, D2 ECRASE. `DELAI` envoie le son de la piste dans le délai du morceau (son temps : GLOBAL, `TPS DELAI`, de 1 à 12 PAS ; un pas = une double croche). `ECHO REPET` et `ECHO TEMPS` (pistes 2 à 4) rejouent les notes elles-mêmes : combien de fois (1 à 8 FOIS, OFF) et tous les combien (1 à 16 PAS). Ces réglages à quelques choix (ECHO REPET, ECHO TEMPS, TYPE, ARPEGE, OCTAVE ARP, REPETE, VIT POMPE) avancent d'un choix à chaque cran.
 
 Pistes 2 à 4, groupe A = `FILTRE` : un vrai filtre analogique, rond et chaud, après l'instrument. `FREQUENCE` = où il coupe (il suit aussi un peu la note), `ENVELOPPE` = curseur au centre : à droite chaque note ouvre le filtre puis il se referme, à gauche l'inverse, `TYPE` = LP (coupe les aigus), BP (garde le milieu) ou HP (coupe les graves), chacun en 12 dB (doux) ou 24 dB (raide), `RESO` = le pic qui chante à la fréquence (de 0 à 100 ; au-dessus de 100 il sature et chante tout seul, sans devenir plus fort). Basse, groupe C : `WAH` = chaque note ouvre un filtre qui chante puis il descend (`BALAYE` = en combien de temps), sur toutes les basses, 8 bits compris.
 
@@ -133,10 +133,10 @@ En direct sur `GLOBAL` : `A` COMPRESS, `B` SATURATION, `C` GRAVE, `D` AIGU (coup
 
 | Groupe | Réglages |
 |---|---|
-| **A COULEUR** | FILTRE, GAMME, NOTE, PEIGNE (filtre en peigne accordé sur NOTE) |
-| **B ESPACE** | DUB, TPS DELAI, REV TAILLE, REV TON |
+| **A COULEUR** | FILTRE, GAMME, NOTE, PEIGNE (filtre en peigne accordé sur NOTE ; à fond vers 80, au-delà les basses du morceau reviennent, toutes à 127) |
+| **B ESPACE** | DUB (un écho de cassette sur tout le morceau, à part : plus on monte, plus il est long et répète), TPS DELAI (le temps du DELAI des pistes, de 1 à 12 pas), REV TAILLE, REV TON (la réverbe des pistes) |
 | **C NOTE** | HAUTEUR, DUREE, TEMPO, SWING |
-| **D SALE** | ARPEGE, TRITURE, POMPE (tout baisse à chaque temps puis remonte), VIT POMPE (blanche, noire, croche, double) |
+| **D SALE** | REPETE (à chaque temps, le début du son est rejoué en boucle : OFF, blanche, noire, croche, double, puis 1/32 et 1/64 pour un effet glitch), TRITURE, POMPE (tout baisse à chaque temps puis remonte), VIT POMPE (blanche, noire, croche, double) |
 
 ---
 ## Carte détaillée des touches

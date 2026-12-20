@@ -762,9 +762,9 @@ int main() {
             w.release(kVoice3, 2);
             (void)run(w, 0.1);
             w.set_param(kVoice3, 2, kStart, -kFineMax);
-            w.set_param(kVoice3, 2, kDrumPan, 48);    // its own HAUTEUR: an octave up
+            w.set_param(kVoice3, 2, kDrumPan, 64);    // its own HAUTEUR: a semitone up (a correction, +-1)
             w.hit(kVoice3, 2, 127);
-            t.near("LOOPER: its own HAUTEUR", frequency(slice(channel(run(w, 0.2), 0), 2400, 7200)), 660.0, 15);
+            t.near("LOOPER: its own HAUTEUR", frequency(slice(channel(run(w, 0.2), 0), 2400, 7200)), 349.6, 6);
             w.release(kVoice3, 2);
             (void)run(w, 0.1);
             w.set_param(kVoice3, 2, kDrumPan, 0);
@@ -1835,6 +1835,70 @@ int main() {
             std::snprintf(what, sizeof what, "pad model %d played fast: no click", model);
             t.below(what, worst, 0.01);
         }
+        // PEIGNE: past 80 the mix's lows come back (simon): a 60 Hz tone keeps more of itself at 127 than at 80.
+        {
+            auto low_left = [](int amount) {
+                Comb c;
+                double e = 0;
+                for (int b = 0; b < 400; b++) {
+                    float l[64], r[64];
+                    for (int i = 0; i < 64; i++) l[i] = r[i] = 0.3f * float(std::sin(6.2831853 * 60.0 * double(b * 64 + i) / 48000.0));
+                    c.process(l, r, 64, amount, 220.0f);
+                    if (b > 200) for (int i = 0; i < 64; i++) e += double(l[i]) * l[i];
+                }
+                return e;
+            };
+            const double full = low_left(80), back = low_left(127), dry = low_left(0);
+            t.check("PEIGNE 127: the lows back", std::fabs(back - dry) < std::fabs(full - dry) * 0.5);
+        }
+        // REPETE (GLOBAL): each beat, its first sixteenth caught and played again over the rest of the beat (DOUBLE).
+        {
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            for (int s2 = 0; s2 < kSteps; s2++) g.set_step(kDrums, 2, s2, true);   // the hat on every 16th...
+            for (int s2 = 0; s2 < kSteps; s2 += 4) g.set_step(kDrums, 0, s2, true); // ...the kick on the beat
+            enaga::clock::set_tempo(120.0f);
+            enaga::clock::start();
+            const Buffer dry = channel(run(g, 2.0), 0);
+            g.set_master(kMasterArp, Repeat::middle(4));
+            const Buffer wet = channel(run(g, 2.0), 0);
+            enaga::clock::stop();
+            // In each beat (24000 frames at 120), the second sixteenth sounds as the first.
+            double same = 0, apart = 0;
+            for (long b = 24000; b + 24000 <= long(wet.size()); b += 24000)
+                for (long i = 600; i < 5400; i++) {
+                    same += std::fabs(double(wet[b + i]) - double(wet[b + 6000 + i]));
+                    apart += std::fabs(double(dry[b + i]) - double(dry[b + 6000 + i]));
+                }
+            t.check("REPETE DOUBLE: each beat's first 16th played again", same < 0.3 * apart && apart > 0.0);
+        }
+        // A voice pad's HAUTEUR and a drum's PAN go as far down as up (simon: HAUTEUR stopped at -4).
+        {
+            Groove g;
+            g.init();
+            g.set_param(kVoice, 0, kDrumPan, -64);
+            g.set_param(kDrums, 0, kDrumPan, -64);
+            t.check("HAUTEUR and PAN down to -64", g.param(kVoice, 0, kDrumPan) == -64 && g.param(kDrums, 0, kDrumPan) == -64);
+        }
+        // A drum's pad goes dark soon after its sound can't be heard any more (simon: a pad still lit says a note plays).
+        {
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            for (int r = 0; r < kRows; r++) g.hit(kDrums, r, 100);
+            double lit = 0, heard = 0;
+            for (int k = 0; k < 200; k++) {
+                const Buffer b = run(g, 0.02);
+                double m = 0;
+                for (float x : b) m = std::fmax(m, std::fabs(double(x)));
+                bool any = false;
+                for (int r = 0; r < kRows; r++) any = any || g.row_sounding(kDrums, r);
+                if (any) lit = 0.02 * (k + 1);
+                if (m > 0.003) heard = 0.02 * (k + 1);
+            }
+            t.check("drum pads dark at most 0.5 s after the sound", heard > 0.1 && lit < heard + 0.5);
+        }
         // A struck note held (CLOCHES, MARIMBA, KALIMBA): it fades and ends on its own, never comes back (simon heard
         // KALIMBA go round), and its pad is lit while it sounds, not after.
         for (int model : {kPianoBells, kPianoMarimba, kPianoKalimba}) {
@@ -1962,7 +2026,7 @@ int main() {
         b.init();
         t.check("a version 25 song is read", b.load_from(v25, nullptr));
         t.check("volumes 0-127", b.volume() == 103 && b.track_volume(kBass) == 64 && b.param(kDrums, kSnare, kDrumGain) == 103);
-        t.check("pans and HAUTEUR +-64", b.track_pan(kBass) == -64 && b.param(kVoice3, 2, kDrumPan) == 32);
+        t.check("pans and HAUTEUR +-64", b.track_pan(kBass) == -64 && b.param(kVoice3, 2, kDrumPan) == 64);   // (8 semitones: now as far as a correction goes)
         t.check("amounts and movements", b.param(kBass, 0, kEcho) == 127 && b.movement(kBass, 0, kEcho, 4) == 64 && b.sound(kPad, 1) == 32);
         t.check("global effects", b.master(kMasterFilter) == -64 && b.master(kMasterCrush) == 64 && b.master(kMasterVerbSize) == 64);
     }

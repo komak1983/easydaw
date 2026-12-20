@@ -292,28 +292,131 @@ bool Blur::init() {
     return true;
 }
 
-float Blur::process(Side &s, float x) {
-    // The tail coming round, darkened, with the new sound: then smeared by the all-passes.
-    const float back = s.tail[s.tail_at];
-    s.low += 0.22f * (back - s.low);
-    float v = x + 0.6f * s.low;
-    for (int k = 0; k < kStages; k++) {
-        const float d = s.line[k][s.at[k]];
-        const float w = v + 0.62f * d;
-        s.line[k][s.at[k]] = w;
-        v = d - 0.62f * w;
-        if (++s.at[k] >= s.size[k]) s.at[k] = 0;
+// One side, a block at a time: the tail read ahead (it is longer than a block, so nothing read is written before), the
+// darkening in a first loop (its recurrence), then each all-pass over the block with no branch inside (a line is
+// longer than a block, so the samples of one pass never meet), split only where the line wraps.
+namespace {
+inline void blur_pass(float *__restrict line, uint32_t at, float *__restrict v, uint32_t n) {
+    uint32_t i = 0;
+    for (; i + 4 <= n; i += 4) {                     // four side by side (GCC overlaps nothing across turns)
+        float *const l = line + at + i;
+        const float d0 = l[0], d1 = l[1], d2 = l[2], d3 = l[3];
+        const float w0 = v[i] + 0.62f * d0, w1 = v[i + 1] + 0.62f * d1, w2 = v[i + 2] + 0.62f * d2, w3 = v[i + 3] + 0.62f * d3;
+        l[0] = w0, l[1] = w1, l[2] = w2, l[3] = w3;
+        v[i] = d0 - 0.62f * w0, v[i + 1] = d1 - 0.62f * w1, v[i + 2] = d2 - 0.62f * w2, v[i + 3] = d3 - 0.62f * w3;
     }
-    s.tail[s.tail_at] = v;
-    if (++s.tail_at >= s.tail_size) s.tail_at = 0;
-    return v;
+    for (; i < n; i++) {
+        const float d = line[at + i];
+        const float w = v[i] + 0.62f * d;
+        line[at + i] = w;
+        v[i] = d - 0.62f * w;
+    }
+}
+}  // namespace
+
+void Blur::process(Side &s, const float *in, float *out, uint32_t frames) {
+    float v[ENAGA_BLOCK_FRAMES];
+    const uint32_t ta = s.tail_at, first = s.tail_size - ta < frames ? s.tail_size - ta : frames;
+    for (uint32_t i = 0; i < first; i++) v[i] = s.tail[ta + i];
+    for (uint32_t i = first; i < frames; i++) v[i] = s.tail[i - first];
+    float low = s.low;
+    for (uint32_t i = 0; i < frames; i++) {
+        low += 0.22f * (v[i] - low);
+        v[i] = in[i] + 0.6f * low;
+    }
+    s.low = low;
+    for (int k = 0; k < kStages; k++) {
+        const uint32_t at = s.at[k], size = s.size[k], part = size - at < frames ? size - at : frames;
+        blur_pass(s.line[k], at, v, part);
+        if (part < frames) blur_pass(s.line[k], 0, v + part, frames - part);
+        s.at[k] = at + frames >= size ? at + frames - size : at + frames;
+    }
+    for (uint32_t i = 0; i < first; i++) s.tail[ta + i] = v[i];
+    for (uint32_t i = first; i < frames; i++) s.tail[i - first] = v[i];
+    s.tail_at = ta + frames >= s.tail_size ? ta + frames - s.tail_size : ta + frames;
+    for (uint32_t i = 0; i < frames; i++) out[i] += 0.7f * v[i];
 }
 
 void Blur::process(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t frames) {
-    for (uint32_t i = 0; i < frames; i++) {
-        out_l[i] += 0.7f * process(side_[0], in_l[i]);
-        out_r[i] += 0.7f * process(side_[1], in_r[i]);
+    for (; frames > ENAGA_BLOCK_FRAMES; frames -= ENAGA_BLOCK_FRAMES, in_l += ENAGA_BLOCK_FRAMES, in_r += ENAGA_BLOCK_FRAMES,
+         out_l += ENAGA_BLOCK_FRAMES, out_r += ENAGA_BLOCK_FRAMES)
+        process(in_l, in_r, out_l, out_r, ENAGA_BLOCK_FRAMES);   // (more than a block: a block at a time)
+    process(side_[0], in_l, out_l, frames);
+    process(side_[1], in_r, out_r, frames);
+}
+
+bool Repeat::init() {
+    l_ = new int16_t[kFrames];
+    r_ = new int16_t[kFrames];
+    return l_ && r_;
+}
+
+namespace {
+inline int16_t repeat_short(float x) {                 // (rounded by an offset; saturated with no branch on the unit)
+    const int32_t v = int32_t(x * 16384.0f + 65536.5f) - 65536;
+#ifdef __TMS320C6X__
+    return int16_t(__builtin_c6x_sshl(v, 16) >> 16);
+#else
+    return int16_t(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+#endif
+}
+}  // namespace
+
+void Repeat::process(float *left, float *right, uint32_t frames, bool on) {
+    const float target = on ? 1.0f : 0.0f;
+    if (!on && mix_ == 0.0f) {                         // off: only where the round is kept
+        if (start_ >= 0) pos_ = frames - uint32_t(start_), len_ = next_len_, caught_ = false, ready_ = false;
+        else pos_ += frames;
+        start_ = -1;
+        return;
     }
+    const float step = (target - mix_) / float(frames);
+    float mix = mix_;
+    for (uint32_t i = 0; i < frames; i++) {
+        mix += step;
+        if (int32_t(i) == start_) {                    // a new round: catch again
+            pos_ = 0, len_ = next_len_ < kFrames ? next_len_ : kFrames, k_ = 0;
+            caught_ = on, ready_ = false;
+        }
+        const float x = left[i], y = right[i];
+        if (pos_ < len_) {
+            if (caught_) l_[pos_] = repeat_short(x), r_[pos_] = repeat_short(y);
+            if (pos_ + 1 == len_) ready_ = caught_;
+        } else if (ready_ && len_ > 8) {
+            const uint32_t fade = len_ / 4 < 96 ? len_ / 4 : 96, rest = len_ - k_;
+            float g = float((k_ < rest ? k_ : rest)) / float(fade);
+            g = (g > 1.0f ? 1.0f : g) * mix;
+            left[i] = x + g * (float(l_[k_]) * (1.0f / 16384.0f) - x);
+            right[i] = y + g * (float(r_[k_]) * (1.0f / 16384.0f) - y);
+            if (++k_ >= len_) k_ = 0;
+        }
+        pos_++;
+    }
+    mix_ = target == 0.0f && mix < 0.002f ? 0.0f : target == 1.0f && mix > 0.998f ? 1.0f : mix;
+    start_ = -1;
+}
+
+void HalfReverb::process(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t frames, float wet) {
+    for (; frames > ENAGA_BLOCK_FRAMES; frames -= ENAGA_BLOCK_FRAMES, in_l += ENAGA_BLOCK_FRAMES, in_r += ENAGA_BLOCK_FRAMES,
+         out_l += ENAGA_BLOCK_FRAMES, out_r += ENAGA_BLOCK_FRAMES)
+        process(in_l, in_r, out_l, out_r, ENAGA_BLOCK_FRAMES, wet);
+    const uint32_t half = frames / 2;
+    if (half == 0) return;
+    float dl[ENAGA_BLOCK_FRAMES / 2], dr[ENAGA_BLOCK_FRAMES / 2], wl[ENAGA_BLOCK_FRAMES / 2] = {}, wr[ENAGA_BLOCK_FRAMES / 2] = {};
+    for (uint32_t i = 0; i < half; i++) {
+        dl[i] = 0.5f * (in_l[2 * i] + in_l[2 * i + 1]);
+        dr[i] = 0.5f * (in_r[2 * i] + in_r[2 * i + 1]);
+    }
+    reverb_.process(dl, dr, wl, wr, int(half), wet);
+    float pl = was_l_, pr = was_r_;
+    for (uint32_t i = 0; i < half; i++) {            // each new sample, and halfway from the one before
+        out_l[2 * i] += 0.5f * (pl + wl[i]);
+        out_r[2 * i] += 0.5f * (pr + wr[i]);
+        out_l[2 * i + 1] += wl[i];
+        out_r[2 * i + 1] += wr[i];
+        pl = wl[i], pr = wr[i];
+    }
+    was_l_ = pl, was_r_ = pr;
 }
 
 bool Dub::init() {
@@ -337,30 +440,41 @@ void Dub::process(float *left, float *right, uint32_t frames, float dub, float b
     enaga_add(right, wet_r, int(frames));
 }
 
+// PEIGNE (simon): full at 80 of 127 (it took the whole knob); past it, the lows (under about 250 Hz) of the mix
+// as it was come back in, all of them at 127, so the comb rings over a bass that stays.
 void Comb::process(float *left, float *right, uint32_t frames, int amount, float hz) {
     using namespace enaga::dsp;
-    const float target = float(amount) * (1.0f / 127.0f);
-    if (target <= 0.0f && wet_ <= 0.0f) return;
+    constexpr float kFull = 80.0f, kLow = 0.0322f;       // (a one-pole at about 250 Hz)
+    const float target = clamp(float(amount) * (1.0f / kFull), 0.0f, 1.0f);
+    const float bass_target = clamp((float(amount) - kFull) * (1.0f / (127.0f - kFull)), 0.0f, 1.0f);
+    if (target <= 0.0f && wet_ <= 0.0f) { bass_ = 0.0f; return; }
     const float period = clamp(float(ENAGA_SAMPLE_RATE) / (hz > 1.0f ? hz : 130.8f), 8.0f, float(kLine - 4));
     const int whole = int(period);
     const float frac = period - float(whole), from = wet_, step = (target - from) / float(frames);
+    const float bass_from = bass_, bass_step = (bass_target - bass_from) / float(frames);
     float *const side[2] = {left, right};
     constexpr int mask = kLine - 1;
     for (int c = 0; c < 2; c++) {
         float *const d = line_[c], *const x = side[c];
         int at = at_;
-        float w = from;
+        float w = from, b = bass_from, ld = low_dry_[c], lw = low_wet_[c];
         for (uint32_t i = 0; i < frames; i++) {
             const float a0 = d[(at - whole) & mask], a1 = d[(at - whole - 1) & mask];
             const float back = a0 + frac * (a1 - a0);
             const float g = 0.55f + 0.4f * w;        // the ring: longer as it turns up
-            const float y = x[i] + g * back;
+            const float dry = x[i];
+            const float y = dry + g * back;
             d[at] = soft_clip(y);                    // (never runs away)
-            x[i] = x[i] + w * (y * (1.0f - g) * 1.6f - x[i]);   // towards the comb, level kept about the same
+            const float out = dry + w * (y * (1.0f - g) * 1.6f - dry);   // towards the comb, level kept about the same
+            ld += kLow * (dry - ld);
+            lw += kLow * (out - lw);
+            x[i] = out + b * (ld - lw);              // the comb's lows swapped for the mix's
             at = (at + 1) & mask;
             w += step;
+            b += bass_step;
         }
-        if (c == 1) at_ = at, wet_ = w;
+        low_dry_[c] = ld, low_wet_[c] = lw;
+        if (c == 1) at_ = at, wet_ = w, bass_ = b;
     }
 }
 

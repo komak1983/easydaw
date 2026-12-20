@@ -82,11 +82,12 @@ En haut de l'écran, à côté du tempo, une icône rappelle la piste active.
 | **STEP tenu + A–D** | Règle ce pas seul (`FORCE`, `DUREE`, `ROULE`, `DUREE ROUL` ; ou `DEBUT`/`FIN` sur voix). `CLR` efface ses réglages |
 | **◀ / ▶** | Nombre de pas de la ligne dans la mesure (1 à 16 ; une ligne plus courte tourne en boucle : polyrythmie) |
 | **FUNC + ◀ / ▶** | Étirement de la ligne calé à la mesure (jusqu'à 32 pas, 64 sur la batterie ; 12 = ternaire) |
+| **FUNC + ▲ / FUNC + ▼** | Copier / coller : `FUNC + ▲` copie la mesure affichée, `FUNC + ▼` la colle sur une autre mesure de la piste. Sur `GLOBAL`, pareil avec les blocs |
 | **2 touches sous l'écran** | Changent de mesure (1 à 4) ; sur `GLOBAL`, choisissent l'un des 4 blocs |
 | **OK** | Sur la page vide après la dernière mesure : ajoute une mesure ; sur la dernière : l'enlève |
 | **TRK** | Choisit la piste ; sur TRK 2-4, la toucher encore passe du menu `PISTE` au menu `SYNTHESE` |
 | **2 touches noires (OCTAVE)** | Changent l'octave des pads ; batterie : les pas 17 à 64 d'une ligne étirée |
-| **VALUE (rotation)** | Volume de la piste (le volume général = bouton VOLUME de la machine) ; appuyé : réglages de base (DELAI, PAN, GRAVE, AIGU) |
+| **VALUE (rotation)** | Volume de la piste (le volume général = bouton VOLUME de la machine ; sur `GLOBAL`, VALUE ne fait rien) ; appuyé : réglages de base (DELAI, PAN, GRAVE, AIGU) |
 | **F3 / F4 / F7 / F8** | `F3` : aide de l'écran ; `F4` : morceaux ; `F7` : `GLOBAL` ; `F8` : le son de la piste (`F8` tenu : sons enregistrés) |
 | **FUNC (F1)** | Tenu : raccourcis cachés ; touché seul : leur aide à l'écran |
 | **REC** | Enregistre les pads et boutons ; tenu : micro (batterie : puis toucher le pad ; voix : pad tenu + `REC`) |

@@ -1,4 +1,5 @@
 #include "keys.hpp"
+#include "temp.hpp"
 
 #include "fast.hpp"
 
@@ -20,7 +21,7 @@ float max_of(float a, float b) { return a > b ? a : b; }
 
 // ---- pad ----
 
-void PadVoice::start(float hz, float velocity, int32_t gate, float filter, float length, float attack,
+EASYDAW_STEP_CODE void PadVoice::start(float hz, float velocity, int32_t gate, float filter, float length, float attack,
                      float release, bool chip) {
     chip_ = chip;
     dt_ = hz / kRate;
@@ -104,7 +105,7 @@ void PadVoice::render_add(float *out, uint32_t frames) {
 
 // ---- piano ----
 
-void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, float length, float bright, int model) {
+EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, float length, float bright, int model) {
     // Each: the modulator's ratio, the tine's, how long it rings (times), the bark (times), how fast they fade.
     // kind 1: an acoustic piano (partials, two strings, the hammer); 2: a clavinet (FM, hard, driven).
     struct Model { float ratio, tine_ratio, length, bark, index_s, floor, tine, tine_s; int kind; };
@@ -294,17 +295,32 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
             count++;
         }
         for (int k = kResonators; k < 8; k++) ra[k] = rb[k] = y1[k] = y2[k] = 0.0f;
+        // Two samples a turn, both from the two before (y(n+2) = (a a - b) y(n+1) - a b y(n)): half the wait on the
+        // unit, whose multiplier takes these one after the other. What is heard is the two samples already there
+        // (summed while the next are worked out): the same sound, 0.04 ms later.
         if (count > 4) {
             float a1 = y1[0], a2 = y2[0], b1 = y1[1], b2 = y2[1], c1 = y1[2], c2 = y2[2], d1 = y1[3], d2 = y2[3];
             float e1 = y1[4], e2 = y2[4], f1 = y1[5], f2 = y2[5], g1 = y1[6], g2 = y2[6], h1 = y1[7], h2 = y2[7];
             const float aa = ra[0], ab = rb[0], ba = ra[1], bb = rb[1], ca = ra[2], cb = rb[2], da = ra[3], db = rb[3];
             const float ea = ra[4], eb = rb[4], fa = ra[5], fb = rb[5], ga = ra[6], gb = rb[6], ha = ra[7], hb = rb[7];
-            for (uint32_t i = 0; i < frames; i++) {
+            const float aA = aa * aa - ab, aB = aa * ab, bA = ba * ba - bb, bB = ba * bb, cA = ca * ca - cb, cB = ca * cb, dA = da * da - db, dB = da * db;
+            const float eA = ea * ea - eb, eB = ea * eb, fA = fa * fa - fb, fB = fa * fb, gA = ga * ga - gb, gB = ga * gb, hA = ha * ha - hb, hB = ha * hb;
+            uint32_t i = 0;
+            for (; i + 1 < frames; i += 2) {
+                x[i] += ((a2 + b2) + (c2 + d2)) + ((e2 + f2) + (g2 + h2));
+                x[i + 1] += ((a1 + b1) + (c1 + d1)) + ((e1 + f1) + (g1 + h1));
+                const float a = aa * a1 - ab * a2, b = ba * b1 - bb * b2, c = ca * c1 - cb * c2, d = da * d1 - db * d2;
+                const float e = ea * e1 - eb * e2, f = fa * f1 - fb * f2, g = ga * g1 - gb * g2, h = ha * h1 - hb * h2;
+                a1 = aA * a1 - aB * a2, b1 = bA * b1 - bB * b2, c1 = cA * c1 - cB * c2, d1 = dA * d1 - dB * d2;
+                e1 = eA * e1 - eB * e2, f1 = fA * f1 - fB * f2, g1 = gA * g1 - gB * g2, h1 = hA * h1 - hB * h2;
+                a2 = a, b2 = b, c2 = c, d2 = d, e2 = e, f2 = f, g2 = g, h2 = h;
+            }
+            if (i < frames) {                          // (an odd one left)
+                x[i] += ((a2 + b2) + (c2 + d2)) + ((e2 + f2) + (g2 + h2));
                 const float a = aa * a1 - ab * a2, b = ba * b1 - bb * b2, c = ca * c1 - cb * c2, d = da * d1 - db * d2;
                 const float e = ea * e1 - eb * e2, f = fa * f1 - fb * f2, g = ga * g1 - gb * g2, h = ha * h1 - hb * h2;
                 a2 = a1, a1 = a, b2 = b1, b1 = b, c2 = c1, c1 = c, d2 = d1, d1 = d;
                 e2 = e1, e1 = e, f2 = f1, f1 = f, g2 = g1, g1 = g, h2 = h1, h1 = h;
-                x[i] += ((a + b) + (c + d)) + ((e + f) + (g + h));
             }
             y1[0] = a1, y2[0] = a2, y1[1] = b1, y2[1] = b2, y1[2] = c1, y2[2] = c2, y1[3] = d1, y2[3] = d2;
             y1[4] = e1, y2[4] = e2, y1[5] = f1, y2[5] = f2, y1[6] = g1, y2[6] = g2, y1[7] = h1, y2[7] = h2;
@@ -315,15 +331,27 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
             const int p = live[0], q = live[1], r = live[2], t = live[3];
             float a1 = y1[p], a2 = y2[p], b1 = y1[q], b2 = y2[q], c1 = y1[r], c2 = y2[r], d1 = y1[t], d2 = y2[t];
             const float aa = ra[p], ab = rb[p], ba = ra[q], bb = rb[q], ca = ra[r], cb = rb[r], da = ra[t], db = rb[t];
-            for (uint32_t i = 0; i < frames; i++) {
+            const float aA = aa * aa - ab, aB = aa * ab, bA = ba * ba - bb, bB = ba * bb, cA = ca * ca - cb, cB = ca * cb, dA = da * da - db, dB = da * db;
+            uint32_t i = 0;
+            for (; i + 1 < frames; i += 2) {
+                x[i] += (a2 + b2) + (c2 + d2);
+                x[i + 1] += (a1 + b1) + (c1 + d1);
+                const float a = aa * a1 - ab * a2, b = ba * b1 - bb * b2, c = ca * c1 - cb * c2, d = da * d1 - db * d2;
+                a1 = aA * a1 - aB * a2, b1 = bA * b1 - bB * b2, c1 = cA * c1 - cB * c2, d1 = dA * d1 - dB * d2;
+                a2 = a, b2 = b, c2 = c, d2 = d;
+            }
+            if (i < frames) {
+                x[i] += (a2 + b2) + (c2 + d2);
                 const float a = aa * a1 - ab * a2, b = ba * b1 - bb * b2, c = ca * c1 - cb * c2, d = da * d1 - db * d2;
                 a2 = a1, a1 = a, b2 = b1, b1 = b, c2 = c1, c1 = c, d2 = d1, d1 = d;
-                x[i] += (a + b) + (c + d);
             }
             y1[p] = a1, y2[p] = a2, y1[q] = b1, y2[q] = b2, y1[r] = c1, y2[r] = c2, y1[t] = d1, y2[t] = d2;
         }
         for (int k = 0; k < kResonators; k++)
             if (res_level_[k] >= 1e-4f) res_y1_[k] = y1[k], res_y2_[k] = y2[k];
+        // Every partial rung out and the knock gone: the note is over, even held (a struck note doesn't sustain: no
+        // silent voice left working, and its pad's light goes out with the sound).
+        if (count == 0 && hammer_ <= 1e-5f && !attack_) amp_ = 0.0f;
         if (hammer_ > 1e-5f) {                         // (the knock gone, after a twentieth of a second: no more noise)
             uint32_t seed = seed_;
             float hl = hammer_lp_, h = hammer_;
@@ -388,20 +416,50 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         if (odd > 0.0f) phase2_chip_ = p2;
     } else {
         const float dt = dt_, md = ratio_ * dt, td = tine_ratio_ * dt;
-        const float mr = cos_turns(md), mq = sin_turns(md), tr = cos_turns(td), tq = sin_turns(td);
-        float ms = sin_turns(mod_phase_), mc = cos_turns(mod_phase_), ts = sin_turns(tine_phase_), tc = cos_turns(tine_phase_);
         float p = phase_, index = 0.16f * index_, tine = tine_;
         const float floor = 0.16f * index_floor_, ik = index_keep_, tk = tine_keep_;
-        for (uint32_t i = 0; i < frames; i++) {
-            x[i] = sin_near(p + index * ms) + tine * ts;
-            p += dt;
-            p -= p >= 1.0f ? 1.0f : 0.0f;
-            index = floor + (index - floor) * ik;
-            tine *= tk;
-            const float nm = mc * mr - ms * mq, nt = tc * tr - ts * tq;
-            ms = ms * mr + mc * mq, ts = ts * tr + tc * tq;
-            mc = nm, tc = nt;
+        // In stages: the modulator's and the tine's sines by Enaga's oscillator; then what each sample takes from the
+        // one before (phase, levels: short sums); then the carrier's sines, four side by side, which wait on nothing
+        // (all in one loop with its own sines: 76 cycles a sample on the unit).
+        float turn[ENAGA_BLOCK_FRAMES];
+        if (md > 0.0f && md < 0.49f && td > 0.0f && td < 0.49f) {
+            enaga_oscillator mo, to;
+            enaga_oscillator_reset(&mo, mod_phase_);
+            enaga_oscillator_reset(&to, tine_phase_);
+            enaga_clear(turn, int(frames));
+            enaga_clear(x, int(frames));
+            enaga_oscillator_add(&mo, turn, int(frames), ENAGA_WAVE_SINE, md, 1.0f / md, 1.0f, 0.5f);
+            enaga_oscillator_add(&to, x, int(frames), ENAGA_WAVE_SINE, td, 1.0f / td, 1.0f, 0.5f);
+            for (uint32_t i = 0; i < frames; i++) {
+                turn[i] = p + index * turn[i];
+                x[i] *= tine;
+                p += dt;
+                p -= p >= 1.0f ? 1.0f : 0.0f;
+                index = floor + (index - floor) * ik;
+                tine *= tk;
+            }
+        } else {                                       // (a partial past half the sample rate: as it was)
+            const float mr = cos_turns(md), mq = sin_turns(md), tr = cos_turns(td), tq = sin_turns(td);
+            float ms = sin_turns(mod_phase_), mc = cos_turns(mod_phase_), ts = sin_turns(tine_phase_), tc = cos_turns(tine_phase_);
+            for (uint32_t i = 0; i < frames; i++) {
+                turn[i] = p + index * ms;
+                x[i] = tine * ts;
+                p += dt;
+                p -= p >= 1.0f ? 1.0f : 0.0f;
+                index = floor + (index - floor) * ik;
+                tine *= tk;
+                const float nm = mc * mr - ms * mq, nt = tc * tr - ts * tq;
+                ms = ms * mr + mc * mq, ts = ts * tr + tc * tq;
+                mc = nm, tc = nt;
+            }
         }
+        uint32_t i = 0;
+        for (; i + 3 < frames; i += 4) {
+            const float t0 = turn[i], t1 = turn[i + 1], t2 = turn[i + 2], t3 = turn[i + 3];
+            const float s0 = sin_flat(t0), s1 = sin_flat(t1), s2 = sin_flat(t2), s3 = sin_flat(t3);
+            x[i] += s0, x[i + 1] += s1, x[i + 2] += s2, x[i + 3] += s3;
+        }
+        for (; i < frames; i++) x[i] += sin_flat(turn[i]);
         phase_ = p, index_ = index * (1.0f / 0.16f), tine_ = tine;
         mod_phase_ = wrap(mod_phase_ + float(frames) * md);
         tine_phase_ = wrap(tine_phase_ + float(frames) * td);
@@ -463,7 +521,7 @@ constexpr WindShape kWinds[kModelCount] = {
 };
 }  // namespace
 
-void WindVoice::start(int model, float hz, float velocity, int32_t gate, float filter, float bright, float release,
+EASYDAW_STEP_CODE void WindVoice::start(int model, float hz, float velocity, int32_t gate, float filter, float bright, float release,
                       float attack) {
     instrument_ = model >= 0 && model < kModelCount ? model : kFlute;
     const WindShape &w = kWinds[instrument_];

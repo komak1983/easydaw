@@ -149,6 +149,7 @@ constexpr uint32_t kFlashMs = 90, kShowMs = 1500;
 constexpr uint32_t kWaitMs = 8000;        // waiting this long for a sound to record: give up
 constexpr uint32_t kPreviewMs = 600;      // how long a pad or piano note sounds when put on a step, stopped
 constexpr uint32_t kDoubleMs = 400;       // two CLR presses closer than this clear the whole track
+constexpr uint32_t kSweepMs = 4;         // update's full passes: this far apart
 constexpr uint32_t kKeepMs = 5000;        // how often the music is written to the card, if it changed
 // Long loops in the main context, cut into short pieces with a call between them. On the unit's processor an
 // interrupt can't come in a branch's delay slots, and a tight loop (a byte compare, a big copy) can sit in them the
@@ -989,7 +990,7 @@ public:
         if (song_owner()) { song_turn(t, delta); return; }
         if (t < 8) {
             const int p = effect_param(t % 4, t >= 4);
-            turn(p, p == kFilter ? delta * 4 : delta, effect_name(track_, t % 4, t >= 4), p == kPitch);
+            turn(p, delta, effect_name(track_, t % 4, t >= 4), p == kPitch);
             if (is_arp(t)) show_text(arp_long(target_value(t)));
         } else if (t < 12) {
             if (melodic_here()) {
@@ -1666,6 +1667,7 @@ public:
     // ---- undo and redo ----
     void forget_history() {
         if (!history_) return;
+        look_part_ = -1;
         history_first_ = 0;
         groove_.save_to(history_[0], tempo_);
         history_count_ = 1;
@@ -1673,17 +1675,69 @@ public:
     }
     // Every quarter second: if the music changed (not while a recording goes on: that is kept as one change), the
     // new state goes on the list, the oldest dropped past kUndo; anything undone before is gone.
+    // Only after something was touched (a pad, a key, a knob, the transport), once the hands rest (0.15 s, or 1.5 s
+    // into a run of touches), and once more a second later (a key held does its thing late): the check reads and
+    // compares three songs' worth of memory, which empties the processor's cache under the audio. Every quarter
+    // second, as it was, cost the sound a peak each time with nothing to find.
+    void touched() {
+        if (history_due_ == 0) history_due_since_ = now_;
+        history_due_ = 2;
+        history_touched_ = now_;
+    }
     void check_history(bool at_once = false) {
-        if (!history_ || (!at_once && now_ - history_checked_ < 250)) return;
+        if (!history_) return;
+        if (at_once) {                         // (undo: now, whole)
+            look_part_ = -1;
+            begin_look();
+            while (look_part_ >= 0) look_some();
+            return;
+        }
+        if (look_part_ >= 0) {                 // a look under way: its next piece, a few ms after the last
+            if (now_ - look_ms_ >= kSweepMs) look_some();
+            return;
+        }
+        if (history_due_ == 0 || now_ - history_checked_ < 250) return;
+        if (history_due_ == 2 && now_ - history_touched_ < 150 && now_ - history_due_since_ < 1500) return;
+        if (history_due_ == 1 && now_ - history_touched_ < 1150) return;
         history_checked_ = now_;
-        if (recording_ && enaga::clock::running()) return;
-        Song &now = now_song_;
-        groove_.save_to(now, tempo_);
-        if (same_bytes(&now, &history_[slot_of(history_at_)], sizeof now)) return;
-        if (history_at_ + 1 >= kUndo) history_first_ = (history_first_ + 1) % kUndo;   // full: the oldest goes (a ring, no copying round)
+        if (recording_ && enaga::clock::running()) return;   // (still due: looked at again once the recording ends)
+        history_due_--;
+        history_due_since_ = now_;
+        begin_look();
+        look_some();
+    }
+    // The look in pieces, a few ms apart: all but the movements, then each track's movements (7.7 KB each), each
+    // compared with the last state on the list. Whole, it read and compared 180 KB at once: the processor's cache
+    // emptied under the audio, a peak a little after each touch. Written straight into the list's next place (no
+    // copy), unless there is something to redo there (then into now_song_, copied if it differs).
+    void begin_look() {
+        look_into_ = history_count_ > history_at_ + 1 ? &now_song_ : &history_[slot_of(history_at_ + 1)];
+        look_part_ = 0;
+        look_differs_ = false;
+    }
+    void look_some() {
+        Song &into = *look_into_;
+        const Song &last = history_[slot_of(history_at_)];
+        look_ms_ = now_;
+        if (look_part_ == 0) {
+            groove_.save_head(into, tempo_);
+            constexpr uint32_t from = __builtin_offsetof(Song, movements), to = from + sizeof(Song::movements);
+            const uint8_t *a = reinterpret_cast<const uint8_t *>(&into), *b = reinterpret_cast<const uint8_t *>(&last);
+            look_differs_ = !same_bytes(a, b, from) || !same_bytes(a + to, b + to, sizeof(Song) - to);
+        } else {
+            const int t = look_part_ - 1;
+            groove_.save_movements(into, t);
+            if (!look_differs_) look_differs_ = !same_bytes(into.movements[t], last.movements[t], sizeof into.movements[t]);
+        }
+        if (++look_part_ <= kTrackCount) return;
+        look_part_ = -1;
+        if (!look_differs_) return;
+        // A change: on the list (full: the oldest goes, a ring with one place kept free for the next look).
+        if (history_at_ + 1 >= kUndo - 1) history_first_ = (history_first_ + 1) % kUndo;
         else history_at_++;
-        copy_bytes(&history_[slot_of(history_at_)], &now, sizeof now);
+        if (look_into_ == &now_song_) copy_bytes(&history_[slot_of(history_at_)], &now_song_, sizeof now_song_);
         history_count_ = history_at_ + 1;
+        changes_++;
     }
     int slot_of(int at) const { return (history_first_ + at) % kUndo; }
     void undo(int by) {
@@ -1692,6 +1746,7 @@ public:
         const int to = history_at_ + by;
         if (to < 0 || to >= history_count_) { show_text(by < 0 ? "RIEN A ANNULER" : "RIEN A REFAIRE"); return; }
         history_at_ = to;
+        changes_++;                            // (the song kept on the card follows)
         int tempo = tempo_;
         groove_.load_from(history_[slot_of(to)], &tempo);
         set_tempo(tempo);
@@ -2174,6 +2229,7 @@ public:
     // ---- main context: the panel ----
 
     void on_pad_press(int pad, int velocity) override {
+        touched();
         splash_ = false;
         if (func_) func_used_ = true;
         for (int i = 0; i < kTrackCount; i++)          // the upper row: the track; with FUNC, its own screen
@@ -2235,6 +2291,7 @@ public:
     }
 
     void on_pad_release(int pad) override {
+        touched();
         for (int i = 0; i < kTrackCount; i++)
             if (kTrackPad[i] == pad) {
                 if (trk_held_[i] && !trk_long_[i] && trk_fx_[i]) mute_track(i, false);
@@ -2359,6 +2416,7 @@ public:
     }
 
     void on_key(int key, bool down) override {
+        touched();
         splash_ = false;
         if (asking_ != kAskNone && down) { answer(key == ENAGA_KEY_OK); return; }   // a question on screen: OK yes, else no
         if (down && key != ENAGA_KEY_F1)               // a key pressed while a TRK pad is held (A-D pushed...): it is for that track, not the pencil
@@ -2541,6 +2599,7 @@ public:
     }
 
     void on_encoder(int encoder, int delta) override {
+        touched();
         if (func_) func_used_ = true;
         for (int i = 0; i < kTrackCount; i++)          // a TRK pad held: the knob sets that track (it is chosen)
             if (trk_held_[i] && !trk_fx_[i] && !trk_used_[i]) trk_turned_[i] = trk_used_[i] = true;
@@ -2614,6 +2673,7 @@ public:
     }
 
     void on_transport(int what, uint32_t) override {
+        touched();
         if (what == ENAGA_TRANSPORT_STOP) {
             groove_.reset_playhead();
             if (chanson_on_) { chanson_on_ = false; chanson_rewind_ = true; }   // the song stops too, back to its start
@@ -2622,6 +2682,11 @@ public:
 
     void update(uint32_t ms) override {
         now_ = ms;
+        // Enaga calls this on every turn of its main loop, about once an audio block. A full pass every 4 ms is
+        // plenty for the lights and the held keys, and the turns between leave the processor's cache to the audio
+        // (each pass's code and memory pushed some of the sound's out: 5 points of its load).
+        if (ms - swept_at_ < kSweepMs && swept_at_ != 0) return;
+        swept_at_ = ms ? ms : 1;
         if (ms - battery_at_ >= 3000 || battery_at_ == 0) {      // the batteries: warned at 1 of 4, before Enaga's own (0) and its switching off
             battery_at_ = ms ? ms : 1;
             const int level = enaga::system::battery();
@@ -2665,7 +2730,7 @@ public:
         }
         if (ms - kept_at_ > kKeepMs) {         // now and then, the music onto the card if it changed
             kept_at_ = ms;
-            keep_song();
+            keep_song(true);
         }
         watch_sampling();
         long_presses();
@@ -2864,6 +2929,15 @@ public:
             } else if (track_ != kVoice3 && is_voice(track_) && groove_.voice_length(voice_slot(track_)) == 0) {
                 canvas.text(2, 106, "VIDE: TIENS REC", 15);   // how to fill it
                 canvas.text(2, 116, "PUIS PARLE", 15);
+            } else if (groove_.arp_on(track_)) {           // ARPEGE on: a held note repeats, said beside its name (simon)
+                char shown[17];
+                int n = 0;
+                while (name[n] && n < 16) shown[n] = name[n], n++;
+                shown[n] = 0;
+                if (n <= 7) big_text(canvas, 2, 104, shown, grey, 2);
+                else canvas.text(2, 110, shown, grey);
+                canvas.rect(104, 107, 23, 11, 15);
+                canvas.text(107, 109, "ARP", 0);
             } else {
                 bottom_text(canvas, name, grey);
             }
@@ -2942,10 +3016,18 @@ private:
     }
 
     // Writes the music to the card, if it changed since it was last kept.
-    void keep_song() {
+    // idle (the 5 s keep): the song is read again only if the undo list took a change since the last look (save_to
+    // and the compare read 180 KB, a peak in the sound: pads played are touches, not changes), or while recording;
+    // once a minute all the same. Else only the other files' serials.
+    void keep_song(bool idle = false) {
         Song &now = now_song_;
-        groove_.save_to(now, tempo_);
-        const bool same = same_bytes(&now, &saved_, sizeof now);
+        const bool look = !idle || !history_ || changes_ != kept_changes_ || (recording_ && enaga::clock::running()) || now_ - kept_look_ms_ > 60000;
+        if (look) {
+            kept_changes_ = changes_, kept_look_ms_ = now_;
+            groove_.save_to(now, tempo_);
+            if (look_part_ >= 0 && look_into_ == &now_song_) begin_look();   // (the undo list's look was using it: from its start)
+        }
+        const bool same = !look || same_bytes(&now, &saved_, sizeof now);
         const bool blocks = groove_.blocks_used() && !enaga::clock::running() && (!same || groove_.blocks_serial() != blocks_serial_);
         if (blocks) {                                    // the blocks too (stopped: the live one is the song file's)
             groove_.flush_block();
@@ -4275,9 +4357,11 @@ private:
                 else enaga::pad_led(kPadOfRow[r], 0, 0, 0);
                 continue;
             }
+            // Full at the note's start (a flash), then bright for as long as it sounds (held, or ringing for a drum),
+            // dim when it's over (the chosen sound a little brighter).
             const bool lit = now_ < flash_until_[track_][r];
-            const unsigned div = lit ? 1 : (r == selected_[track_] ? 2 : 6);
-            enaga::pad_led(kPadOfRow[r], colour[0] / div, colour[1] / div, colour[2] / div);
+            const unsigned on = lit ? 10 : groove_.row_sounding(track_, r) ? 6 : r == selected_[track_] ? 3 : 1;
+            enaga::pad_led(kPadOfRow[r], colour[0] * on / 10, colour[1] * on / 10, colour[2] * on / 10);
         }
         // The menu keys: the one whose screen this is, lit.
         // Each menu key lit while its screen shows: the menu key the help, the house the songs, FX the whole song
@@ -4463,6 +4547,14 @@ private:
     Song *history_ = nullptr;
     int history_count_ = 0, history_at_ = 0, history_first_ = 0;
     uint32_t history_checked_ = 0;
+    int look_part_ = -1;                               // the undo list's look in pieces: the next piece (-1: none going)
+    bool look_differs_ = false;
+    Song *look_into_ = nullptr;
+    uint32_t look_ms_ = 0;
+    uint32_t changes_ = 0, kept_changes_ = 0, kept_look_ms_ = 0;   // changes the undo list took: the 5 s keep looks only after one
+    uint32_t history_touched_ = 0, history_due_since_ = 0;   // the last touch, and the first one not looked at yet
+    int history_due_ = 2;                              // looks still owed (2: after the touch; 1: the late one)
+    uint32_t swept_at_ = 0;                            // update's last full pass
     bool func_ = false;                                       // F1 (FUNC) held
     uint32_t show_until_ = 0;
 };

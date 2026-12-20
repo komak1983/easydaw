@@ -12,6 +12,7 @@ tests on the device; replies to them are short and in simple French.
 - `app/mods.*`: the colour stage of TRK 2-4 (tilt, chorus, vibrato, noise, peak, hard wave, octave); the synthesis lanes (`synth_*`) live in `groove.hpp`, kept in `SYNTH.BIN`.
 - `app/master.*`: global effects (`MasterFx`), `Mastering`, `Limiter`, `Blur`. `drums/bass/keys/voice.*`: instruments.
   `recorder.*`: mic recording, slicing, loop fitting. `storage.*`: SD files.
+- `tools/build.py`, `tools/hot_text.txt`: the device build and its link order. `docs/DEVELOPERS.md`: speed notes for any Enaga app.
 - `app/tests/groove.cpp`, `app/tests/recorder.cpp`: host tests (engine only; app.cpp is checked by the device build).
 - `docs/plan-touches.html`: key map (also an artifact); `web/index.html`: browser try page; `README.md`: user guide (French).
 
@@ -22,11 +23,31 @@ tests on the device; replies to them are short and in simple French.
 
 ## Commands (from the repo root)
 - Tests: `timeout 290 python3 -B $SDK/tools/host_test.py app` (SDK: /home/user/sdk/enaga-sdk-v1.0.0).
-- Device build (also compiles app.cpp): `python3 -B $SDK/tools/build_app.py app --name EasyDAW` -> `app/build/APP.ENA` (without --name the menu says "app").
+- Device build (also compiles app.cpp): `SDK=... python3 -B tools/build.py app --name EasyDAW` -> `app/build/APP.ENA` (without --name the menu says "app"). It runs Enaga's `build_app.py` with the audio code linked together (`tools/hot_text.txt`); CI and releases use it too.
 - Device gotchas: no `<cstring>`/`<cstddef>` (use `__builtin_memcpy`), `-Werror`, `show_text` max 21 chars.
 - Audio loops on the unit (GCC tic6x): copy member state into locals before a per-sample loop (writes to `float *out`
   alias members, so each sample reloads/stores them), avoid branches inside, split stages into short loops. The LOOPER's
   read went from ~300 to ~45 cycles a sample this way (check with `tic6x-elf-g++ -S`).
+
+## The cache is the bottleneck (read `docs/DEVELOPERS.md` before touching the audio path)
+- L2 is 256 KB for code and data; a block that touches more refetches it every block (misses were 29 points of load, 60 on a step).
+  Touch less: no scan of idle voices (`keys_live_`, `voice_live_`, `rolls_any_`), nothing periodic in `update()` that reads much memory,
+  `update()`'s full pass every `kSweepMs`. The undo check reads the song in pieces (`look_some`, `Groove::save_head`/`save_movements`).
+- Flags by temperature in `enaga-app.json`: loops `-O3`, `groove.cpp` `-O2 -fno-unroll-loops`, `app.cpp` `-Os`; a function run once a
+  note or step: `EASYDAW_STEP_CODE` (`app/temp.hpp`) and its name in `tools/hot_text.txt` `[step]` (warmed before each 16th, `Groove::warm_steps`).
+- A step's notes start spread over 4 blocks (`kStepBlocksLate`); drums on time.
+- The movements under the playhead are kept side by side (`Groove::col_`, `sync_column`): the audio reads `moved_now(lane)`, never the
+  pattern's tables. A new movement table joins `kCol*` (its writer goes through `set_moved`/`col_put`); code that changes tables
+  wholesale calls `col_changed()`.
+- GCC overlaps work only inside a branch-free loop body: recurrences in a first loop, then the heavy maths four samples side by side
+  (`sin_flat`, `sin01_flat` in `fast.hpp`; the piano's strings two samples a turn). Values that only change at a hit are kept (`DrumVoice::keeps_`).
+- Settings code that runs every block is kept small: `EASYDAW_SMALL_CODE` (`mod_mix`, `bass_settings`), one out-of-line reader (`mod_now`)
+  instead of a dozen inlined copies (8 KB less in the cache: 3 points on the worst block). `Groove::render` crashes GCC at `-Os`: leave it.
+- Sounds are read by `enaga_sample_player_*` (`read_run`, the grains) away from a loop's seam and a sound's end; the hand loops only there.
+- `tools/build.py` stops on a GCC fault it finds in the linked code (an address bumped twice, `twice_bumped`; `docs/DEVELOPERS.md`): rewrite the
+  access it names (a pointer taken before the loop), never silence it. A sound nobody asked for that the host tests don't show: think compiler,
+  run the real app in the emulator (breakpoints, `cpu.read`).
+- Measure in the emulator, block by block (scripts in the project files, `easydaw/tools/emu`; never commit them).
 
 ## Working cheaply
 - Read only the functions involved (grep first, then `sed -n` a range); don't reread whole files.

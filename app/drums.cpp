@@ -1,4 +1,5 @@
 #include "drums.hpp"
+#include "temp.hpp"
 
 #include "fast.hpp"
 
@@ -159,7 +160,7 @@ float DrumVoice::random() {
     return float(int32_t(seed_)) * (1.0f / 2147483648.0f);
 }
 
-void DrumVoice::trigger(float velocity, float ratio, float length, float filter, float envelope, float timbre, float noise,
+EASYDAW_STEP_CODE void DrumVoice::trigger(float velocity, float ratio, float length, float filter, float envelope, float timbre, float noise,
                         float variation, float drive, float click, float drop) {
     offset_ += last_;                      // (what still rings is carried on, fading, so the wave never jumps)
     last_ = 0.0f;
@@ -238,6 +239,7 @@ void DrumVoice::trigger(float velocity, float ratio, float length, float filter,
         res_y1_[k] = level * sin_turns(turns);
         res_level_[k] = level;
         res_ln_[k] = -1.0f / (time * kRate);
+        res_block_[k] = exp(float(ENAGA_BLOCK_FRAMES) * res_ln_[k]);
     }
 }
 
@@ -317,6 +319,54 @@ static void body_loop(float *out, int n, BodyState &s) {
     s.pitch = pitch, s.phase = phase, s.phase2 = phase2, s.amp = amp;
 }
 
+// The sine bodies (TIMBRE at 0) in two stages: what each sample takes from the one before (pitch, phases, level:
+// short sums), then the sines, four side by side, which wait on nothing. One loop with its sines inside took about
+// 130 cycles a sample on the unit with the second partial; n: a block at most.
+template <bool kSecond>
+static void body_sines(float *out, int n, BodyState &s) {
+    float turn[ENAGA_BLOCK_FRAMES], turn2[ENAGA_BLOCK_FRAMES], level[ENAGA_BLOCK_FRAMES];
+    float pitch = s.pitch, phase = s.phase, phase2 = s.phase2, amp = s.amp;
+    const float base = s.base, bend = s.bend, ratio2 = s.ratio2, level2 = s.level2;
+    const float bend_keep = s.bend_keep, body_keep = s.body_keep;
+    for (int i = 0; i < n; i++) {
+        const float hz = base + pitch * bend, inc = hz < 0.0f ? -hz : hz;
+        turn[i] = phase;
+        level[i] = amp;
+        if (kSecond) {
+            turn2[i] = phase2;
+            phase2 += inc * ratio2;
+            phase2 = phase2 >= 1.0f ? phase2 - 1.0f : phase2;
+        }
+        phase += inc;
+        phase = phase >= 1.0f ? phase - 1.0f : phase;
+        pitch *= bend_keep;
+        amp *= body_keep;
+    }
+    s.pitch = pitch, s.phase = phase, s.phase2 = phase2, s.amp = amp;
+    int i = 0;
+    for (; i + 3 < n; i += 4) {
+        float a = sin01_flat(turn[i]), b = sin01_flat(turn[i + 1]), c = sin01_flat(turn[i + 2]), d = sin01_flat(turn[i + 3]);
+        if (kSecond) {
+            a += level2 * sin01_flat(turn2[i]), b += level2 * sin01_flat(turn2[i + 1]);
+            c += level2 * sin01_flat(turn2[i + 2]), d += level2 * sin01_flat(turn2[i + 3]);
+        }
+        out[i] = a * level[i], out[i + 1] = b * level[i + 1], out[i + 2] = c * level[i + 2], out[i + 3] = d * level[i + 3];
+    }
+    for (; i < n; i++) out[i] = (sin01_flat(turn[i]) + (kSecond ? level2 * sin01_flat(turn2[i]) : 0.0f)) * level[i];
+}
+
+// The fades of the drum as it plays now (see keeps_): out of line, run once a hit at most.
+EASYDAW_STEP_CODE __attribute__((noinline)) void DrumVoice::set_keeps() {
+    const Recipe &r = kRecipes[playing_kit_][sound_];
+    const float shorter = 1.0f / ratio_, longer = length_ * shorter;
+    keeps_.recipe = &r, keeps_.ratio = ratio_, keeps_.length = length_;
+    keeps_.shorter = shorter;
+    keeps_.bend = decay(r.bend_s * shorter), keeps_.body = decay(r.body_s * longer);
+    keeps_.click = decay(0.0012f);                     // the beater: about a millisecond
+    keeps_.hands = decay(r.noise_s * shorter), keeps_.noise = decay(r.noise_s * longer);
+    keeps_.tail = decay(r.tail_s * longer);
+}
+
 void DrumVoice::render_add(float *out, uint32_t frames) {
     if (frames > ENAGA_BLOCK_FRAMES) {                 // (a block at a time)
         for (uint32_t done = 0; done < frames; done += ENAGA_BLOCK_FRAMES)
@@ -329,7 +379,8 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
     const Recipe &r = kRecipes[playing_kit_][sound_];
     const int n = int(frames);
     // A higher pitch plays faster, as a sample would: frequencies up, times shorter. DUREE: longer.
-    const float shorter = 1.0f / ratio_, longer = length_ * shorter;
+    if (keeps_.recipe != &r || keeps_.ratio != ratio_ || keeps_.length != length_) set_keeps();
+    const float shorter = keeps_.shorter;
     const float inv_rate = 1.0f / kRate;
     float body[ENAGA_BLOCK_FRAMES], src[ENAGA_BLOCK_FRAMES];
 
@@ -337,8 +388,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
     // the click's own (short: it is gone after a few ms; its noise runs on, so each hit's stays what it was).
     float amp = amp_, click = click_;
     if (amp > 1e-5f || click > 1e-5f) {
-        const float bend_keep = decay(r.bend_s * shorter), body_keep = decay(r.body_s * longer);
-        const float click_keep = decay(0.0012f);       // the beater: about a millisecond
+        const float bend_keep = keeps_.bend, body_keep = keeps_.body, click_keep = keeps_.click;
         const float wobble = r.lfo_depth > 0.0f ? 1.0f + r.lfo_depth * sin_turns(lfo_) : 1.0f;   // (a block at a time)
         lfo_ = wrap(lfo_ + r.lfo_hz * float(n) * inv_rate);
         const float hard = r.wave == 2 ? 1.0f : timbre_ * 0.7f;   // TIMBRE: towards square
@@ -370,7 +420,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
         } else if (!(b.base >= 0.0f && top < 1.0f && (!second || top * r.ratio2 < 1.0f)))   // (past the rate: never, but right)
             second ? body_loop<kBodyAny, true>(body, n, b) : body_loop<kBodyAny, false>(body, n, b);
         else if (r.wave == 1) second ? body_loop<kBodyTriangle, true>(body, n, b) : body_loop<kBodyTriangle, false>(body, n, b);
-        else if (hard == 0.0f) second ? body_loop<kBodySine, true>(body, n, b) : body_loop<kBodySine, false>(body, n, b);
+        else if (hard == 0.0f) second ? body_sines<true>(body, n, b) : body_sines<false>(body, n, b);
         else if (hard == 1.0f) second ? body_loop<kBodySquare, true>(body, n, b) : body_loop<kBodySquare, false>(body, n, b);
         else second ? body_loop<kBodyHard, true>(body, n, b) : body_loop<kBodyHard, false>(body, n, b);
         pitch_ = b.pitch, phase_ = b.phase, phase2_ = b.phase2, amp = b.amp;
@@ -434,8 +484,8 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
         // The envelope: a straight attack (a shaker swung), a decay, the clap's bursts and then its tail. In runs,
         // each a plain loop: up to where the attack starts or ends, or the next burst of hands.
         const float level = r.noise * noise_gain_ * velocity_;
-        const float keep = decay(r.noise_s * (r.claps > 1 && claps_left_ > 0 ? shorter : longer));
-        const float tail_keep = decay(r.tail_s * longer);
+        const float keep = r.claps > 1 && claps_left_ > 0 ? keeps_.hands : keeps_.noise;
+        const float tail_keep = keeps_.tail;
         const uint32_t attack = r.attack_s > 0.0f ? uint32_t(r.attack_s * kRate * shorter) + 1 : 0;
         const uint32_t clap_gap = r.claps > 1 ? uint32_t(r.clap_gap_s * kRate * shorter) + 1 : 0;
         const float per_attack = attack ? 1.0f / float(attack) : 0.0f;
@@ -485,7 +535,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
         bool on[kModes];
         for (int k = 0; k < kModes; k++) {
             on[k] = res_level_[k] >= 1e-4f;
-            if (on[k]) res_level_[k] *= exp(float(n) * res_ln_[k]);
+            if (on[k]) res_level_[k] *= n == ENAGA_BLOCK_FRAMES ? res_block_[k] : exp(float(n) * res_ln_[k]);
             ra[k] = on[k] ? res_a_[k] : 0.0f, rb[k] = on[k] ? res_b_[k] : 0.0f;
             y1[k] = on[k] ? res_y1_[k] : 0.0f, y2[k] = on[k] ? res_y2_[k] : 0.0f;
         }

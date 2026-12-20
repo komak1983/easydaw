@@ -1378,7 +1378,7 @@ int main() {
         for (int r : {0, 3}) a.set_step(kPiano, r, 0, true);
         a.set_param(kPiano, 0, kFx2, 1);                     // ARPEGE HAUT
         a.set_param(kPiano, 0, kLength, 16);                 // held 8 steps (piano: half steps), 2 s at 60 BPM
-        a.set_strip(kPiano, Groove::kArpSpeed, 32);          // VIT ARP: about half a step apart
+        a.set_strip(kPiano, Groove::kArpSpeed, 95);          // VIT ARP: about half a step apart (fast at the top)
         run_clock(60.0f, 0);
         (void)channel(run(a, 0.08), 0);
         t.check("ARPEGE: the low note at once, the high one not yet", a.fired(kPiano, 0) == 1 && a.fired(kPiano, 3) == 0);
@@ -1388,6 +1388,25 @@ int main() {
         if (!t.check("ARPEGE: round and round while held", a.fired(kPiano, 0) >= 2 && a.fired(kPiano, 3) >= 2))
             std::printf("  fired %d %d\n", int(a.fired(kPiano, 0)), int(a.fired(kPiano, 3)));
 
+        // Every note on joins the round: one on step 0 held long, another on step 2: both go round after (simon:
+        // some were left out, the second step's notes reset the round).
+        {
+            enaga::clock::stop();
+            Groove b;
+            b.init();
+            for (int tr = 0; tr < kTrackCount; tr++) b.clear_track(tr);
+            b.set_step(kPiano, 0, 0, true);
+            b.set_step(kPiano, 3, 2, true);
+            b.set_param(kPiano, 0, kFx2, 1);                 // ARPEGE HAUT
+            b.set_param(kPiano, 0, kLength, 16);             // held 8 steps
+            b.set_strip(kPiano, Groove::kArpSpeed, 95);
+            run_clock(60.0f, 0);
+            (void)channel(run(b, 0.6), 0);                   // past step 2 (0.25 s a step at 60 BPM)
+            const uint32_t low = b.fired(kPiano, 0), high = b.fired(kPiano, 3);
+            (void)channel(run(b, 0.6), 0);
+            if (!t.check("ARPEGE: notes of different steps all go round", b.fired(kPiano, 0) >= low + 2 && b.fired(kPiano, 3) >= high + 2))
+                std::printf("  fired %d->%d %d->%d\n", int(low), int(b.fired(kPiano, 0)), int(high), int(b.fired(kPiano, 3)));
+        }
         // VIT ARP 0: the chord all at once; a single note held repeats.
         {
             enaga::clock::stop();
@@ -1406,7 +1425,7 @@ int main() {
             one.set_step(kPad, 1, 0, true);
             one.set_param(kPad, 0, kFx2, 70);                 // HAUT over 2 octaves
             one.set_param(kPad, 0, kLength, 8);
-            one.set_strip(kPad, Groove::kArpSpeed, 40);
+            one.set_strip(kPad, Groove::kArpSpeed, 87);
             run_clock(60.0f, 0);
             (void)channel(run(one, 1.5), 0);
             if (!t.check("ARPEGE: a single note repeats", one.fired(kPad, 1) >= 3))
@@ -1793,6 +1812,30 @@ int main() {
                     t.below(what, peak(b), Limiter::kCeiling + 1e-4);
                 }
         }
+        // A struck note held (CLOCHES, MARIMBA, KALIMBA): it fades and ends on its own, never comes back (simon heard
+        // KALIMBA go round), and its pad is lit while it sounds, not after.
+        for (int model : {kPianoBells, kPianoMarimba, kPianoKalimba}) {
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_kind(kPiano, kPiano);
+            g.set_instrument(kPiano, model);
+            g.hit(kPiano, 3, 100);
+            const Buffer b = channel(run(g, 1.0), 0);
+            char what[80];
+            std::snprintf(what, sizeof what, "struck model %d: its pad lit while it sounds", model);
+            t.check(what, rms(b) > 0.001 && g.row_sounding(kPiano, 3));
+            double before = 1e9;
+            bool falls = true;
+            for (int k = 0; k < 12; k++) {             // held 12 s: always softer (no new strike)
+                const double now = rms(channel(run(g, 1.0), 0));
+                falls = falls && (now <= before * 1.05 + 1e-6);
+                before = now;
+            }
+            std::snprintf(what, sizeof what, "struck model %d held: only fades, then ends (pad dark)", model);
+            t.check(what, falls && before < 1e-4 && !g.row_sounding(kPiano, 3));
+            g.release(kPiano, 3);
+        }
         // DURETE on the struck modes (CLOCHES, MARIMBA, KALIMBA): clearly heard, not a trace (simon: nothing on KALIMBA).
         for (int model : {kPianoBells, kPianoMarimba, kPianoKalimba}) {
             auto note = [&](int v) {
@@ -1923,6 +1966,18 @@ int main() {
             if (v == 1) t.above(what, level, 0.01);
             else t.below(what, level, 1e-4);
         }
+        // A pad held while its row plays again (a step of the song on the same row): letting the pad go ends both
+        // voices. The pad's own used to stay held for ever, silent at the sound's end and costing its grains.
+        g.set_param(kVoice2, 0, kFx1, 100);              // GRAIN
+        g.hit(kVoice2, 5, 110);
+        (void)run(g, 0.05);
+        g.hit(kVoice2, 5, 110);                          // the row again, the pad still down
+        (void)run(g, 0.05);
+        t.check("a pad held, its row played again: two voices", g.voices_sounding(1) == 2);
+        g.release(kVoice2, 5);
+        (void)run(g, 6.0);
+        t.check("the pad let go: no voice left going", g.voices_sounding(1) == 0);
+        g.set_param(kVoice2, 0, kFx1, 0);
     }
 
     // A muted track plays nothing; kept with the song.
@@ -2419,6 +2474,38 @@ int main() {
             t.above(which == kMasterRing ? "POMPE changes the mix" : "PEIGNE changes the mix", diff / double(plain.size()), 0.003);
             t.below(which == kMasterRing ? "POMPE never clips" : "PEIGNE never clips", peak(fx), 1.0);
         }
+    }
+
+    // The movements under the playhead are kept side by side for the audio (Groove's col_): one written, cleared
+    // or changed wholesale while the song plays is what plays at once; a step ahead comes with its own.
+    {
+        enaga::clock::stop();
+        Groove g;
+        g.init();
+        run_clock(120.0f, 0);
+        (void)run(g, 0.3);
+        const int head = g.master_playhead(), later = (head + 2) % g.song_steps();
+        t.check("the song runs", head >= 0);
+        g.record_mix(kBass, kMixPan, head, 20);
+        g.record_tone(kPad, 1, head, 77);
+        g.record_mute(kPiano, head, true);
+        g.record_strip(kBass, 0, later, 3);
+        t.check("a movement written under the playhead: read at once",
+                g.mix_now(kBass, kMixPan) == 20 && g.tone_now(kPad, 1) == 77 && g.muted_now(kPiano));
+        g.clear_mix_movement(kBass, kMixPan, head);
+        t.check("and cleared: the setting again", g.mix_now(kBass, kMixPan) == g.mix(kBass, kMixPan));
+        g.clear_mute_movements(kPiano);
+        (void)run(g, 0.005);
+        t.check("all of a track's cleared: gone within a block", !g.muted_now(kPiano) && g.tone_now(kPad, 1) == 77);
+        while (g.master_playhead() != later) (void)run(g, 0.01);
+        t.check("two steps on: that step's own", g.strip_now(kBass, 0) == 3 && g.tone_now(kPad, 1) == g.tone(kPad, 1));
+        (void)run(g, 0.2);
+        t.check("and past it: the setting", g.strip_now(kBass, 0) == g.strip_get(kBass, 0));
+        enaga::clock::stop();
+        g.reset_playhead();
+        g.record_tone(kPad, 1, 0, 50);
+        (void)run(g, 0.005);
+        t.check("stopped: the settings", g.tone_now(kPad, 1) == g.tone(kPad, 1));
     }
 
     return t.finish();

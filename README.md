@@ -15,7 +15,9 @@ Une groovebox pensée pour les enfants (et le jeu sans prise de tête) sur **Son
 | **Effets d'une piste (groupe B)** | **GLOBAL, groupe D : la pompe** | **Choix des sons, par famille** |
 | ![Menu PISTE : REVERB, ECHO, FLANGER, LARGEUR sur les boutons A-D](docs/img/ecran-piste.png) | ![GLOBAL D : ARPEGE, TRITURE, POMPE, VIT POMPE](docs/img/ecran-global-pompe.png) | ![Un pad de batterie tenu : les caisses claires de tous les kits](docs/img/ecran-sons.png) |
 
-![Qui fait quoi : la rangée du haut choisit la piste, celle du bas joue, et les touches principales](docs/img/commandes.svg)
+![La carte des touches : le dessin de la SmplTrek et ce que fait chaque touche (appui court, long, avec FUNC)](docs/img/commandes.png)
+
+La même carte en page web : [docs/plan-touches.html](docs/plan-touches.html). Les boutons A-D écran par écran : [docs/carte-encodeurs.html](docs/carte-encodeurs.html).
 
 ---
 

@@ -366,11 +366,22 @@ int Groove::own_value(int track, int row, int p, int step) const {
     if (step >= 0 && step < kMaxSteps) {
         const int m = movement(track, row, p, step);
         if (p == kPitch && m != kNoMovement)        // (a note's own pitch, over HAUTEUR; an older block's octave mark read as one)
-            return param(track, row, p) + (is_octave_mark_v28(m) ? 12 * (m - kOctaveMarkV28) : m);
+            return drum_param(track, row, p) + (is_octave_mark_v28(m) ? 12 * (m - kOctaveMarkV28) : m);
+        if (m != kNoMovement && track == kDrums && p != kLength && kit_[p] != 0) {   // a drum's movement, the kit's knob over it
+            const int v = m + kit_[p];
+            return v < kParamMin[p] ? kParamMin[p] : v > kParamMax[p] ? kParamMax[p] : v;
+        }
         if (m != kNoMovement) return m;
     }
     if (p == kLength) return kNoteLengthStart[kind(track)];   // (the track's DUREE is a multiplier, not a length)
-    return param(track, row, p);
+    return drum_param(track, row, p);
+}
+
+int Groove::drum_param(int track, int row, int p) const {
+    const int own = param(track, row, p);
+    if (track != kDrums || kit_[p] == 0) return own;
+    const int v = own + kit_[p];
+    return v < kParamMin[p] ? kParamMin[p] : v > kParamMax[p] ? kParamMax[p] : v;
 }
 
 // The song's DUREE on a note's: 16 as written, 0 an eighth of it, 32 twice as long.
@@ -388,7 +399,7 @@ float Groove::length_units(int track, int row, int step) const {
     const int v = own_value(track, row, kLength, step);
     const float own = k == kBass ? float(bass_quarters(v)) : (k == kVoice2 || k == kVoice3) ? float(note_steps(v)) : float(v);
     const float most = k == kBass ? 128.0f : (k == kVoice2 || k == kVoice3) ? 128.0f : (k == kDrums || k == kVoice) ? 32.0f : 64.0f;
-    const float u = song_length(own * enaga::dsp::exp2(float(param(track, row, kLength)) * 0.125f));
+    const float u = song_length(own * enaga::dsp::exp2(float(drum_param(track, row, kLength)) * 0.125f));
     return u < 0.25f ? 0.25f : u > most ? most : u;
 }
 
@@ -435,6 +446,7 @@ void Groove::save_head(Song &song, int tempo) const {
             song.voice_tones[t - kToneTracks][k] = tone_[t][k];
             for (int st = 0; st < kMaxSteps; st++) song.voice_tone_movements[t - kToneTracks][k][st] = pat_->tone_moves_[t][k][st];
         }
+    for (int p = 0; p < kParamCount; p++) song.drum_kit[p] = kit_[p];
     for (int t = 0; t < kToneTracks; t++)
         for (int k = 0; k < kToneSettings; k++) {
             song.tones[t][k] = tone_[t][k];
@@ -950,6 +962,12 @@ void to_v29(Song &song) {
                 m = int8_t(v == 0 ? kNoMovement : v);
             }
         }
+    song.version = kSongVersionV29;
+}
+
+// Version 30: the drum kit's knobs over each drum's own (none: 0).
+void to_v30(Song &song) {
+    for (int p = 0; p < kParamCount; p++) song.drum_kit[p] = 0;
     song.version = kSongVersion;
 }
 
@@ -960,6 +978,7 @@ bool Groove::load_from(Song &song, int *tempo) {
     if (song.magic == kSongMagic && song.version == kSongVersionV26) to_v27(song);
     if (song.magic == kSongMagic && song.version == kSongVersionV27) to_v28(song);
     if (song.magic == kSongMagic && song.version == kSongVersionV28) to_v29(song);
+    if (song.magic == kSongMagic && song.version == kSongVersionV29) to_v30(song);
     if (song.magic != kSongMagic || song.version != kSongVersion) return false;
     fit_steps(song);
     for (int t = 0; t < kTrackCount; t++) {
@@ -989,6 +1008,7 @@ bool Groove::load_from(Song &song, int *tempo) {
     for (int v = 1; v < kVoiceTracks; v++) set_voice_mode(song.voice_modes[v - 1], v);
     for (int t = 0; t < kTrackCount; t++)
         for (int k = 0; k < kSoundSettings; k++) set_sound(t, k, song.sounds[t][k]);
+    for (int p = 0; p < kParamCount; p++) set_kit(p, song.drum_kit[p]);
     for (int t = 0; t < kToneSlots; t++)
         for (int k = 0; k < kToneSettings; k++) {
             const bool voice = t >= kToneTracks;
@@ -1446,6 +1466,7 @@ void Groove::reset_track(int track) {
         set_steps_per_bar_only(track, r, kSteps);
         for (int b = 0; b < kBars; b++) { pat_->count_[track][r][b] = kSteps; pat_->stretch_[track][r][b] = kSteps; }   // 16 again
     }
+    if (track == kDrums) for (int p = 0; p < kParamCount; p++) kit_[p] = 0;
     for (int r = 0; r < kRows; r++)
         for (int p = 0; p < kParamCount; p++) {
             param_[track][r][p] = int8_t(kParamStart[kind(track)][p]);
@@ -1474,6 +1495,7 @@ void Groove::reset_settings(int track) {
     if (track < 0 || track >= kTrackCount) return;
     for (int r = 0; r < kRows; r++)
         for (int p = 0; p < kParamCount; p++) param_[track][r][p] = int8_t(kParamStart[kind(track)][p]);
+    if (track == kDrums) for (int p = 0; p < kParamCount; p++) kit_[p] = 0;   // (the kit's knobs too)
     for (int r = 0; r < (track == kDrums ? kRows : 1); r++)
         for (int k = 0; k < (track == kDrums ? kDrumSynth : melodic_slot(track) >= 0 ? kMelodicSynth : 0); k++)
             if (track == kDrums || k >= kSoundSettings) set_synth(track, r, k, 0);
@@ -1529,10 +1551,10 @@ EASYDAW_STEP_CODE void Groove::start(int track, int row, float velocity, int ste
     if (uint32_t(track) >= uint32_t(kTrackCount) || uint32_t(row) >= uint32_t(kRows)) return;
     if (step >= 0 && silent(track)) return;   // MUET / SOLO: the sequencer only (the pads still play)
     // A pad played by hand sounds as its note will once recorded: the hit, times the track's FORCE as a multiplier.
-    velocity *= step < 0 ? float(param(track, row, kVelocity)) / float(kParamStart[kind(track)][kVelocity]) : amount(track, row, kVelocity, step);
+    velocity *= step < 0 ? float(drum_param(track, row, kVelocity)) / float(kParamStart[kind(track)][kVelocity]) : amount(track, row, kVelocity, step);
     // The track's FORCE is a multiplier over the notes' own (a note set apart keeps its own, scaled by it: 1 as made).
     if (step >= 0 && movement(track, row, kVelocity, step) != kNoMovement)
-        velocity *= float(param(track, row, kVelocity)) / float(kParamStart[kind(track)][kVelocity]);
+        velocity *= float(drum_param(track, row, kVelocity)) / float(kParamStart[kind(track)][kVelocity]);
     played_step_[track][settings_row(track, row)] = int16_t(step);
     if (track == kDrums) {
         const int kit = drum_kit_[row];
@@ -1591,7 +1613,7 @@ EASYDAW_STEP_CODE void Groove::start(int track, int row, float velocity, int ste
         const float a = enaga::dsp::exp2(float(son(track, 0) - 5) * 0.6f), b = enaga::dsp::exp2(float(son(track, 1) - 5) * 0.5f);
         const int32_t gate = arp_gate_ > 0 ? arp_gate_ : step == -1 ? -1 : gate_frames(track, step, row);   // a pad held: until it's let go
         const float filter = kMadeFilter[kind(track)];   // (FILTRE: the track's analog filter, after the instrument)
-        const float units = length_units(track, row, step), length = (units > 10.0f ? 10.0f : units) * 0.2f;   // (RELACHE)
+        const float length = 0.4f;   // how long it rings: RELACHE's alone (a note's DUREE only says when it's let go, simon)
         const int model = instrument_[track];
         keys_live_[m] |= uint8_t(1u << row);                                        // (mix_keys looks only at the rows that may sound)
         if (pad) {                                                                  // its length is the gate

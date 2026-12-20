@@ -1926,6 +1926,11 @@ int main() {
             t.check("DUREE multiplies the notes' own lengths", own && half && twice);
             g.record_movement(kBass, 0, kPitch, 3, 7);
             g.set_param(kBass, 0, kPitch, 2);
+            g.set_param(kDrums, kSnare, kReverb, 50);
+            g.set_kit(kReverb, 10);
+            const bool over = g.value_at(kDrums, kSnare, kReverb, -1) == 60 && g.param(kDrums, kSnare, kReverb) == 50;
+            g.set_kit(kReverb, 0);
+            t.check("the kit's knob goes over a drum's own, never erasing it", over && g.value_at(kDrums, kSnare, kReverb, -1) == 50);
             t.check("HAUTEUR transposes a note's own pitch", g.step_value(kBass, 0, kPitch, 3) == 9 && g.step_value(kBass, 0, kPitch, 4) == 2);
             static Song song;
             g.set_param(kBass, 0, kPitch, 5);

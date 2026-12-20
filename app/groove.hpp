@@ -293,6 +293,8 @@ struct Song {
     // (version 24) COMPRESSE, DISTO, ECRASE, RADIO on the three voices, as on the other tracks
     int8_t voice_tones[kTrackCount - kToneTracks][kToneSettings];
     int8_t voice_tone_movements[kTrackCount - kToneTracks][kToneSettings][kMaxSteps];
+    // (version 30) the kit's knobs (no drum held): over each drum's own setting (added; DUREE: its multiplier's), never erasing it
+    int8_t drum_kit[kParamCount];
 };
 // Version 23: the song's ARPEGE and DUREE only after kMasterCount, no COMPRESSE... on the voices.
 struct SongV23 {
@@ -533,7 +535,8 @@ struct SongV15 {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 29;   // 29: DUREE a multiplier over the notes' (to_v29)
+constexpr uint32_t kSongVersion = 30;   // 30: the drum kit's knobs over each drum's (to_v30)
+constexpr uint32_t kSongVersionV29 = 29;   // 29: DUREE a multiplier over the notes' (to_v29)
 constexpr uint32_t kSongVersionV28 = 28;   // 28: a voice pad's HAUTEUR +-1 semitone, fine; GLOBAL ARPEGE -> REPETE (to_v28)
 constexpr uint32_t kSongVersionV27 = 27;   // 27: TRK 2-4 FILTRE is the track's analog filter (open at 100: to_v27)
 constexpr uint32_t kSongVersionV26 = 26;   // 26: most settings 0-127, pans and HAUTEUR -64..64 (to_v26); 25: the voices' DEBUT, FIN fine, DUREE in steps (KEY, LOOPER), SON A-B envelope
@@ -1189,6 +1192,9 @@ public:
 
     // A drum's or the bass's settings (any of the bass's rows gives its one set), and the steps' movements.
     int param(int track, int row, int p) const { return param_[track][param_row(track, row, p)][p]; }
+    // The drum kit's knob (no drum held, simon): added over every drum's own setting, which stays as it was.
+    int kit(int p) const { return kit_[p]; }
+    void set_kit(int p, int v) { kit_[p] = int8_t(v < -127 ? -127 : v > 127 ? 127 : v); }
     void set_param(int track, int row, int p, int value);
     // The movement recorded on a step, or kNoMovement.
     // What the screen shows on a step: its FORCE (0-127), its length in steps (0: not shown) and ROULE's hits (1: none).
@@ -1495,6 +1501,8 @@ private:
     int16_t played_step_[kTrackCount][kRows] = {};       // the step each row played last (-1: a pad), for its sends
     volatile uint8_t swing_ = kSwingMin;
     volatile int8_t param_[kTrackCount][kRows][kParamCount] = {};
+    volatile int8_t kit_[kParamCount] = {};          // the drum kit's knobs, over each drum's own (Song.drum_kit)
+    int drum_param(int track, int row, int p) const;  // a setting, the kit's over a drum's
     volatile uint32_t sample_length_[kRows] = {};
     float *samples_[kRows] = {};
     float *voice_[kVoiceTracks] = {};

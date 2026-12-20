@@ -1,26 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="860" height="430" viewBox="0 0 860 430" font-family="Helvetica, Arial, sans-serif">
 <rect x="0" y="0" width="860" height="430" rx="24" fill="#24242c"/>
 <text x="30" y="40" fill="#fff" font-size="20" font-weight="bold">EasyDAW sur la SmplTrek : qui fait quoi</text>
-<text x="30" y="80" fill="#bbb" font-size="14">Rangée du haut (TRK 1 à 7) : choisir la piste</text>
+<text x="30" y="80" fill="#bbb" font-size="14">Rangée du haut (TRK 1 à 7) : choisir la piste (aux couleurs de l'arc-en-ciel ; une piste muette est blanche)</text>
 <rect x="30" y="92" width="105" height="56" rx="10" fill="#e74c3c" fill-opacity="0.85"/>
 <text x="82" y="115" text-anchor="middle" font-size="13" fill="#111">TRK 1</text>
 <text x="82" y="136" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">BATTERIE</text>
-<rect x="145" y="92" width="105" height="56" rx="10" fill="#4a90e2" fill-opacity="0.85"/>
+<rect x="145" y="92" width="105" height="56" rx="10" fill="#ff8c1a" fill-opacity="0.85"/>
 <text x="197" y="115" text-anchor="middle" font-size="13" fill="#111">TRK 2</text>
 <text x="197" y="136" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">BASSE</text>
-<rect x="260" y="92" width="105" height="56" rx="10" fill="#ecf0f1" fill-opacity="0.85"/>
+<rect x="260" y="92" width="105" height="56" rx="10" fill="#f1c40f" fill-opacity="0.85"/>
 <text x="312" y="115" text-anchor="middle" font-size="13" fill="#111">TRK 3</text>
 <text x="312" y="136" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">PIANO</text>
 <rect x="375" y="92" width="105" height="56" rx="10" fill="#2ecc71" fill-opacity="0.85"/>
 <text x="427" y="115" text-anchor="middle" font-size="13" fill="#111">TRK 4</text>
 <text x="427" y="136" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">NAPPE</text>
-<rect x="490" y="92" width="105" height="56" rx="10" fill="#9b59b6" fill-opacity="0.85"/>
+<rect x="490" y="92" width="105" height="56" rx="10" fill="#5dade2" fill-opacity="0.85"/>
 <text x="542" y="115" text-anchor="middle" font-size="13" fill="#111">TRK 5</text>
 <text x="542" y="136" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">SPLIT</text>
-<rect x="605" y="92" width="105" height="56" rx="10" fill="#1abc9c" fill-opacity="0.85"/>
-<text x="657" y="115" text-anchor="middle" font-size="13" fill="#111">TRK 6</text>
-<text x="657" y="136" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">KEY</text>
-<rect x="720" y="92" width="105" height="56" rx="10" fill="#f1c40f" fill-opacity="0.85"/>
+<rect x="605" y="92" width="105" height="56" rx="10" fill="#2f5fe0" fill-opacity="0.85"/>
+<text x="657" y="115" text-anchor="middle" font-size="13" fill="#fff">TRK 6</text>
+<text x="657" y="136" text-anchor="middle" font-size="14" font-weight="bold" fill="#fff">KEY</text>
+<rect x="720" y="92" width="105" height="56" rx="10" fill="#9b59b6" fill-opacity="0.85"/>
 <text x="772" y="115" text-anchor="middle" font-size="13" fill="#111">TRK 7</text>
 <text x="772" y="136" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">LOOPER</text>
 <text x="30" y="180" fill="#bbb" font-size="14">Rangée du bas (8 pads) : jouer les 8 sons ou les 8 notes de la piste</text>
@@ -51,13 +51,13 @@
 <text x="180" y="318" font-size="13" fill="#ddd">poser les notes ; tenu : régler la note</text>
 <rect x="445" y="301" width="140" height="24" rx="6" fill="#3d3d4a"/>
 <text x="515" y="318" text-anchor="middle" font-size="13" font-weight="bold" fill="#fff">A B C D</text>
-<text x="595" y="318" font-size="13" fill="#ddd">tournés : 4 réglages ; appuyés : groupes</text>
+<text x="595" y="318" font-size="13" fill="#ddd">4 réglages ; hors menu : libres</text>
 <rect x="30" y="332" width="140" height="24" rx="6" fill="#3d3d4a"/>
 <text x="100" y="349" text-anchor="middle" font-size="13" font-weight="bold" fill="#fff">VALUE</text>
-<text x="180" y="349" font-size="13" fill="#ddd">volume de la piste</text>
+<text x="180" y="349" font-size="13" fill="#ddd">volume ; appuyé : mix de la piste</text>
 <rect x="445" y="332" width="140" height="24" rx="6" fill="#3d3d4a"/>
 <text x="515" y="349" text-anchor="middle" font-size="13" font-weight="bold" fill="#fff">TRK encore</text>
-<text x="595" y="349" font-size="13" fill="#ddd">menus PISTE puis SYNTHESE</text>
+<text x="595" y="349" font-size="13" fill="#ddd">menus PISTE, SYNTHESE, MIDI</text>
 <rect x="30" y="363" width="140" height="24" rx="6" fill="#3d3d4a"/>
 <text x="100" y="380" text-anchor="middle" font-size="13" font-weight="bold" fill="#fff">FUNC + A B C D</text>
 <text x="180" y="380" font-size="13" fill="#ddd">y ranger le dernier réglage tourné</text>

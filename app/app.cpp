@@ -763,8 +763,8 @@ public:
         if (pencil_synth() || menu_synth()) {
             static const int8_t kSynth[3][4][4] = {
                 {{34, 36, 35, 8}, {50, 51, 10, 41}, {0, 2, 37, 38}, {39, 40, 9, 61}},   // bass: BRILLANT DETUNE SUB SYNC / VIBRATO OCTAVE CLAQUE RESONANCE (B4 as the pad's) / HAUTEUR DUREE ATTAQUE RELACHE / FORME DISTO OSC GLISSE LARGEUR ONDE
-                {{8, 35, 40, 36}, {50, 41, 38, 39}, {0, 2, 37, 9}, {7, 11, 49, 34}},    // piano: BRILLANT DETUNE SUB TON / VIBRATO OCTAVE DECLIN INHARMONIE / HAUTEUR DUREE ATTAQUE RELACHE / ARPEGE (mode) OCTAVE ARP VIT ARP DURETE
-                {{34, 35, 36, 40}, {38, 41, 60, 37}, {0, 2, 8, 9}, {7, 11, 49, 39}}};    // pad: BRILLANT DETUNE SUB PARTIELS / VIBRATO OCTAVE RESONANCE / HAUTEUR DUREE ATTAQUE RELACHE / ARPEGE (mode) OCTAVE ARP VIT ARP DURETE (SUB A3 as the bass's: simon)
+                {{8, 35, 34, 36}, {50, 41, 38, 39}, {0, 2, 37, 9}, {7, 11, 49, 40}},    // piano: BRILLANT DETUNE DURETE TON / VIBRATO OCTAVE DECLIN INHARMONIE / HAUTEUR DUREE ATTAQUE RELACHE / ARPEGE (mode) OCTAVE ARP VIT ARP SUB
+                {{34, 35, 39, 40}, {38, 41, 60, 37}, {0, 2, 8, 9}, {7, 11, 49, 36}}};    // pad: BRILLANT DETUNE DURETE PARTIELS / VIBRATO OCTAVE RESONANCE / HAUTEUR DUREE ATTAQUE RELACHE / ARPEGE (mode) OCTAVE ARP VIT ARP SUB (where BRUIT was: nothing moved, simon)
             const int e = groove_.kind(track_) == kBass ? 0 : groove_.kind(track_) == kPiano ? 1 : 2;
             return kSynth[e][bank][k];
         }

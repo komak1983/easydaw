@@ -667,7 +667,7 @@ public:
                                                  {kMasterArp, kMasterCrush, kMasterRing, kMasterRingTone}};      // ARPEGE D1 as on TRK 2-4, TRITURE where ECRASE is, POMPE where COMPRESSE is, VIT POMPE
     static constexpr const char *kSongNames[kMasterAll + 3] = {
         "FILTRE", "TRITURE", "PEIGNE", "DUB", "GAMME", "NOTE", "COMPRESS", "SATURATION", "GRAVE", "AIGU", "ARPEGE",
-        "DUREE", "VOYELLE", "HAUTEUR", "RADIO", "VINYLE", "POMPE", "REV TAILLE", "REV TON", "VIT POMPE", "TEMPO", "SWING", "TPS ECHO"};
+        "DUREE", "VOYELLE", "HAUTEUR", "RADIO", "VINYLE", "POMPE", "REV TAILLE", "REV TON", "VIT POMPE", "TEMPO", "SWING", "TPS DELAI"};
     static bool song_signed(int t) { return t == kMasterFilter || t == kMasterLow || t == kMasterHigh || t == kMasterTranspose || t == kMasterRingTone; }
     int song_value(int t) const {
         return t < kMasterAll ? master_now(t) : t == kSongTempo ? tempo_ : t == kSongSwing ? groove_.swing() : groove_.echo_time();
@@ -680,6 +680,17 @@ public:
         if (t == kMasterScale || t == kMasterKey) { show_text(t == kMasterScale ? kScaleNames[song_value(t)] : kPitchNames[song_value(t)]); return; }
         if (t == kMasterArp) { show_text(arp_long(song_value(t))); return; }
         if (t == kMasterRingTone) { show_text(kPumpNames[pump_division(song_value(t))]); return; }
+        if (t == kSongEcho) {                          // TPS DELAI: in steps (sixteenths), as ECHO TEMPS (simon)
+            char text[22] = "TPS DELAI: ";
+            int i = 11;
+            const int n = song_value(t);
+            if (n >= 10) text[i++] = char('0' + n / 10);
+            text[i++] = char('0' + n % 10);
+            for (const char *u = " PAS"; *u; u++) text[i++] = *u;
+            text[i] = 0;
+            show_text(text);
+            return;
+        }
         show_value(kSongNames[t], song_value(t), song_signed(t));
     }
     void song_clear(int t, bool reset) {
@@ -702,7 +713,7 @@ public:
     bool pencil_synth() const { return mode_ == kTrack && track_page_ == 2 && melodic_slot(track_) >= 0; }
     bool macros_here() const { return mode_ == kPlaying || mode_ == kOverview || mode_ == kChoosePad || pencil_synth(); }
     // A STEP held (on the base screen): its own four, FORCE DUREE ROULE FORME (voices: FORCE DUREE DEBUT FIN), as a group.
-    static constexpr int kStepBank = 4, kBaseBank = 5;   // (VALUE pushed: the base settings, ECHO PAN GRAVE AIGU, whatever A-D hold)
+    static constexpr int kStepBank = 4, kBaseBank = 5;   // (VALUE pushed: the base settings, DELAI PAN GRAVE AIGU, whatever A-D hold)
     static constexpr int kSynthT = 26;            // a drum pad held: that drum's TIMBRE BRUIT VARIATION DISTO (26-29)
     static constexpr int kStripT = 42;            // PISTE of TRK 2-4: Groove's strip settings, 42 + k
     static constexpr int kFlangeT = 53;           // a drum's FLANGER, TEMPS FLANG (the drum chosen)
@@ -740,7 +751,7 @@ public:
         char text[22] = "ASSIGNE A ";
         text[10] = char('A' + k), text[11] = 0;
         show_text(text);
-    }   // track: A ECHO, VALUE the volume (FORCE: a STEP held)
+    }   // track: A DELAI, VALUE the volume (FORCE: a STEP held)
     // The group's 4 (-1: none there).
     int bank_target(int bank, int k) const {
         if (bank == kBaseBank) return song_owner() ? kSongDirect[k] : k == 0 ? 1 : 16 + k;
@@ -776,7 +787,7 @@ public:
         // what moves or repeats), C NOTE (HAUTEUR, DUREE, rhythm, FORCE), D SALE (DISTO, ECRASE, what dirties).
         // 0-7 effects (HAUTEUR ECHO DUREE FILTRE FORCE REVERB fx1 fx2), 8-11 SON, 12-15 COMPRESSE DISTO ECRASE RADIO.
         static const int8_t kGroups[kTrackCount][4][4] = {
-            {{3, 15, 57, 58}, {5, 1, 8, 9}, {0, 2, 24, 7}, {13, 14, 12, 6}},      // drums: FILTRE RADIO COUPE BAS RESO COUPE / REVERB ECHO, its TAILLE TON / HAUTEUR DUREE PENTE ROUL ENVELOPPE / DISTO ECRASE COMPRESSE CRUNCH
+            {{3, 15, 57, 58}, {5, 1, 8, 9}, {0, 2, 24, 7}, {13, 14, 12, 6}},      // drums: FILTRE RADIO COUPE BAS RESO COUPE / REVERB DELAI, its TAILLE TON / HAUTEUR DUREE PENTE ROUL ENVELOPPE / DISTO ECRASE COMPRESSE CRUNCH
             {{3, 15, 8, 12}, {5, 1, 7, 11}, {0, 2, 4, 9}, {13, 14, 6, 10}},      // bass: TON / WAH BALAYE / GLISSE / GRAS CLAQUE
             {{3, 15, 7, 10}, {5, 1, 6, 11}, {0, 2, 8, 9}, {13, 14, 12, 59}},      // SPLIT: ROBOT VOIX / BEGAIE HASARD / ATTAQUE RELACHE / DISTO ECRASE COMPRESSE CRUNCH
             {{3, 15, 8, 9}, {5, 1, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // pad: ATTAQUE RELACHE / VAGUE VITESSE / ARPEGE SENS
@@ -861,26 +872,57 @@ public:
         if (!(shown_[0] == 'A' && shown_[1] == 'U'))     // (AUTO EFFACEE stays)
             show_text(kTypes[filter_type(now())]);
     }
+    // ECHO REPET and ECHO TEMPS (the MIDI echo) in words, not numbers (simon): how many times, how many steps apart.
+    // As Groove::start_echo counts them. False for the other settings.
+    static bool echo_words(char *out, int k, int v) {
+        int n = 0;
+        const char *unit;
+        if (k == Groove::kEchoRepeats) {
+            if (v <= 0) { out[0] = 'O', out[1] = 'F', out[2] = 'F', out[3] = 0; return true; }
+            n = 1 + v * 8 / (kSoundMax + 1), unit = " FOIS";
+        } else if (k == Groove::kEchoSteps) {
+            n = 1 + v * 16 / (kSoundMax + 1), unit = " PAS";
+        } else {
+            return false;
+        }
+        int i = 0;
+        if (n >= 10) out[i++] = char('0' + n / 10);
+        out[i++] = char('0' + n % 10);
+        for (; *unit; unit++) out[i++] = *unit;
+        out[i] = 0;
+        return true;
+    }
+    void strip_show(const char *name, int k, int v) {
+        char words[8];
+        if (!echo_words(words, k, v)) { show_value(name, v, k == Groove::kFilterEnv); return; }
+        char text[22];
+        int i = 0;
+        for (; name[i] && i < 11; i++) text[i] = name[i];
+        text[i++] = ':', text[i++] = ' ';
+        for (int j = 0; words[j] && i < 21; j++) text[i++] = words[j];
+        text[i] = 0;
+        show_text(text);
+    }
     void strip_value_turn(int k, int delta, const char *name) {
         const int step = groove_.master_playhead();
         if (step_held_ >= 0) {
             step_turned_ = true;
             const int m = groove_.strip_movement(track_, k, step_held_);
             groove_.record_strip(track_, k, step_held_, (m != kNoMovement ? m : groove_.strip_get(track_, k)) + delta);
-            show_value(name, groove_.strip_movement(track_, k, step_held_), k == Groove::kFilterEnv);
+            strip_show(name, k, groove_.strip_movement(track_, k, step_held_));
             return;
         }
         if (recording_ && enaga::clock::running() && step >= 0) {
             Lane &l = lane_touch(kLaneStrip, track_, 0, k, groove_.strip_now(track_, k), step);
             groove_.record_strip(track_, k, step, l.value + delta);
             l.value = groove_.strip_movement(track_, k, step);
-            show_value(name, l.value, k == Groove::kFilterEnv);
+            strip_show(name, k, l.value);
             return;
         }
         const bool moved = groove_.strip_moving(track_, k);
         groove_.set_strip(track_, k, groove_.strip_get(track_, k) + delta);
         if (moved) groove_.clear_strip_movements(track_, k), show_text("AUTO EFFACEE");
-        else show_value(name, groove_.strip_get(track_, k), k == Groove::kFilterEnv);
+        else strip_show(name, k, groove_.strip_get(track_, k));
     }
     // Whether a setting of the group has movements (a small mark by it).
     bool target_moving(int t) const {
@@ -922,7 +964,7 @@ public:
         }
         if (t >= kModT) return mod_name(groove_.kind(track_), t - kModT - 4);
         if (t >= kSynthT) { static const char *const kSynthNames[4] = {"TIMBRE SON", "DOSE BRUIT", "VARIATION", "DISTO SON"}; return kSynthNames[t - kSynthT]; }
-        if (t == kEchoTime) return "TPS ECHO";
+        if (t == kEchoTime) return "TPS DELAI";
         if (t >= 20) return kStepNames[t - 20];
         return kMixNames[t - 16];
     }
@@ -1106,6 +1148,15 @@ public:
             const char *n = kTypes[filter_type(v)];
             int i = 0;
             for (; n[i]; i++) out[i] = n[i];
+            out[i] = 0;
+            return;
+        }
+        if (!song_owner() && t >= kStripT && t < kStripT + Groove::kStripSettings && echo_words(out, t - kStripT, v)) return;   // ECHO REPET / TEMPS: in words
+        if ((song_owner() && t == kSongEcho) || (!song_owner() && t == kEchoTime)) {   // TPS DELAI: in steps
+            int i = 0;
+            if (v >= 10) out[i++] = char('0' + v / 10);
+            out[i++] = char('0' + v % 10);
+            for (const char *u = " PAS"; *u; u++) out[i++] = *u;
             out[i] = 0;
             return;
         }
@@ -2234,7 +2285,15 @@ public:
         if (func_) func_used_ = true;
         for (int i = 0; i < kTrackCount; i++)          // the upper row: the track; with FUNC, its own screen
             if (kTrackPad[i] == pad) {
+                // A brush, or the pad's neighbour hit hard (the rows interleave: TRK 7 sits between the last two note
+                // pads, and a strong hit there pressed it too, simon): a track pad barely touched, or within 60 ms of
+                // a note pad, is not a press.
+                bool near = false;
+                for (int r = 0; r < kRows; r++) near = near || (pad_down_[r] && now_ - pad_since_[r] < 60);
+                if (velocity < 12 || near) return;
                 if (mode_ == kSongs && songs_page_ == 1) { live_assign(kTrackOrder[i]); return; }   // F4's recordings: load it here
+                // (the other way round, the track pad's press first: undone if a note pad follows within 60 ms)
+                trk_undo_ = {true, i, now_, track_, bank_, clr_bank_, synth_menu_, drum_one_, track_page_, mode_};
                 trk_held_[i] = true;
                 trk_long_[i] = false;
                 trk_since_[i] = now_;
@@ -2261,6 +2320,13 @@ public:
             }
         const int row = row_of_pad(pad);
         if (row < 0) return;
+        if (trk_undo_.valid && now_ - trk_undo_.at < 60) {   // a track pad pressed just before: the bleed of this hit, undone
+            const TrkUndo &u = trk_undo_;
+            trk_held_[u.i] = trk_fx_[u.i] = false;
+            track_ = u.track, bank_ = u.bank, clr_bank_ = u.clr_bank, synth_menu_ = u.synth_menu;
+            drum_one_ = u.drum_one, track_page_ = u.track_page, mode_ = u.mode;
+        }
+        trk_undo_.valid = false;
         if (mode_ == kSongs && songs_page_ == 1) { if (live_pick_) live_load(kVoice3, row); return; }   // TRK7: which of its 8 pads
         pad_down_[row] = true;
         pad_since_[row] = now_;
@@ -2538,7 +2604,7 @@ public:
             return;
         }
         switch (key) {
-        case ENAGA_KEY_PUSH_VALUE:             // VALUE pushed: the base settings (ECHO PAN GRAVE AIGU); again: back
+        case ENAGA_KEY_PUSH_VALUE:             // VALUE pushed: the base settings (DELAI PAN GRAVE AIGU); again: back
             if (mode_ == kPlaying) { bank_ = bank_ == kBaseBank ? -1 : kBaseBank; clr_bank_ = bank_; bank_since_ = now_; }
             break;
         case ENAGA_KEY_F5:                     // PLAY (a pad held: that note plays again; else every paused one)
@@ -2664,7 +2730,7 @@ public:
             if (k == 1) return is_voice(track) ? "FLOU" : "REVERB";
             return kFxNames[groove_.kind(track)][k - 2];
         }
-        static const char *const kFirst[4] = {"HAUTEUR", "ECHO", "DUREE", "FILTRE"};
+        static const char *const kFirst[4] = {"HAUTEUR", "DELAI", "DUREE", "FILTRE"};   // (DELAI: the sound sent to the song's delay; ECHO is the notes played again, ECHO MIDI)
         return kFirst[k];
     }
     static int effect_param(int k, bool second) {
@@ -3106,16 +3172,6 @@ private:
             if (--t.steps_left <= 0 || step == t.first_step) { t.active = false; continue; }
             groove_.record_mix(t.track, w, step, t.value);
         }
-        for (int tr = 0; tr < kTrackCount; tr++) {       // ON / OFF, on the song's steps
-            Touch &t = mute_touch_[tr];
-            if (!t.active) continue;
-            const int step = groove_.master_playhead();
-            if (!recording_ || !enaga::clock::running()) { t.active = false; continue; }
-            if (step < 0 || step == t.last_step) continue;
-            t.last_step = step;
-            if (step == t.first_step) { t.active = false; continue; }
-            groove_.record_mute(tr, step, t.value != 0);
-        }
         for (Lane &l : lanes_) {                         // the synthesis, the strip, the colours, on the song's steps
             if (!l.active) continue;
             const int step = groove_.master_playhead();
@@ -3355,40 +3411,21 @@ private:
         show_text("BLOC COLLE");
     }
 
-    // FX held + a TRK pad: tapped, its track off or on again; held, SOLO (again: no more). Nowhere else.
+    // FX held + a TRK pad: held, SOLO, always (only this track heard, whatever is muted; held again on it: the solo
+    // ends); tapped, its track off or on again (a tap during a solo first ends the solo). Live only: never recorded
+    // (simon). Nowhere else.
     void mute_track(int i, bool held) {
         const int t = kTrackOrder[i];
-        if (held) {                            // held: this one heard, all the others muted (each unmuted again by a tap)
-            groove_.set_solo(-1);
-            const int step = groove_.master_playhead();
-            const bool rec = recording_ && enaga::clock::running() && step >= 0;
-            bool alone = !groove_.muted_now(t);        // held again on the one heard alone: everybody back
-            for (int o = 0; o < kTrackCount && alone; o++) if (o != t && !groove_.muted_now(o)) alone = false;
-            for (int o = 0; o < kTrackCount; o++) {
-                const bool off = !alone && o != t;
-                if (rec) groove_.record_mute(o, step, off);
-                else { groove_.set_muted(o, off); groove_.clear_mute_movements(o); }
-            }
-            show_text(alone ? "TOUT LE MONDE" : "LES AUTRES MUETS");
+        if (held) {
+            const bool again = groove_.solo() == t;
+            groove_.set_solo(again ? -1 : t);
+            show_text(again ? "FIN DU SOLO" : "SOLO");
             return;
         }
-        // ON / OFF: recorded on the song's steps while REC plays (from this step on, until the next time or the
-        // song comes round); else the track's own, its recorded ON / OFF gone.
-        const bool off = !groove_.muted_now(t);
-        const int step = groove_.master_playhead();
-        if (recording_ && enaga::clock::running() && step >= 0) {
-            groove_.record_mute(t, step, off);
-            mute_touch_[t] = {true, t, 0, off ? 1 : 0, step, kMaxSteps, step, false};
-            show_text(off ? "MUET (REC)" : "ON ENTEND (REC)");
-            return;
-        }
+        if (groove_.solo() >= 0) { groove_.set_solo(-1); show_text("FIN DU SOLO"); return; }
+        const bool off = !groove_.muted(t);
         groove_.set_muted(t, off);
-        if (groove_.has_mute_movements(t)) {
-            groove_.clear_mute_movements(t);
-            show_text(off ? "MUET, AUTO EFFACEE" : "ON, AUTO EFFACEE");
-        } else {
-            show_text(off ? "MUET" : "ON ENTEND");
-        }
+        show_text(off ? "MUET" : "ON ENTEND");
     }
     // The whole song (FX): no track chosen; a TRK pad goes into one, OK back into the last one.
     bool overview_key(int key) {
@@ -4400,7 +4437,10 @@ private:
             if (on) {
                 const int mv = groove_.movement(track_, chosen, kVelocity, first + step);
                 const int f = mv != kNoMovement ? mv : groove_.param(track_, chosen, kVelocity);
-                green = 2 + (6 * (f < 0 ? 0 : f > kAmountMax ? kAmountMax : f)) / kAmountMax;   // 2 (soft) to 8 (strong)
+                // 2 (soft) to 10 (strong), on a cube: pads mostly give strong forces (the pad curve), and the LED's
+                // top levels look alike; a linear 2-8 showed every note the same (simon).
+                const float x = float(f < 0 ? 0 : f > kAmountMax ? kAmountMax : f) / float(kAmountMax);
+                green = 2 + int(8.0f * x * x * x + 0.5f);
             }
             enaga::step_led(step + 1, step == head ? 10 : 0, green);
         }
@@ -4495,7 +4535,6 @@ private:
     Touch master_touch_[kMasterAll] = {};                   // per global effect
     Touch mix_touch_[kMixCount] = {};
     Lane lanes_[6] = {};                                      // synthesis / strip / colour knobs being recorded
-    Touch mute_touch_[kTrackCount] = {};                      // a track's ON / OFF being recorded                         // a track's volume, pan, GRAVE, AIGU
     int track_page_ = 2;                          // F8: 2 INSTRU, 3 a voice's sound
     int instru_cursor_ = 0;
     int bank_ = -1, clr_bank_ = -1;                  // the group of 4 shown (A-D pushed, until another key)
@@ -4503,6 +4542,8 @@ private:
     int synth_menu_ = -1;                          // the track whose synthesis groups a pad touch opened (they stay until another key)
     uint32_t heard_at_ = 0;                        // when a setting last played it for a moment
     int drum_one_ = -1;                       // the pencil on the drums: the drum chosen (a lower pad), or -1: all
+    struct TrkUndo { bool valid; int i; uint32_t at; int track, bank, clr_bank, synth_menu, drum_one, track_page; Mode mode; };
+    TrkUndo trk_undo_ = {false, 0, 0, 0, -1, -1, -1, -1, 2, kPlaying};   // a track pad's press, undone if a note pad's hit follows at once
     uint32_t calm_since_ = 0;                   // the processor guard: since when it has had room
     int8_t assigned_[kTrackCount + 1][4] = {};   // the root's A-D assigned by FUNC + A-D (target + 1; 0 as made), not saved
     int last_target_ = -1, last_owner_ = -1;     // the setting turned last, and whose it is

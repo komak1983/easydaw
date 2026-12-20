@@ -32,6 +32,7 @@ private:
     float amp_ = 0.0f, velocity_ = 1.0f, attack_step_ = 0.0f, release_keep_ = 0.0f;
     float cutoff_ = 2000.0f, ic1_ = 0.0f, ic2_ = 0.0f;
     float wobble_ = 0.0f, lfo_ = 0.0f, wobble_rate_ = 1.0f;
+    float level_ = -1.0f;                     // the level the last block ended on (-1: none yet, idle)
     bool chip_ = false;
     ChipDac dac_;                             // 8 BITS: its own 8-bit converter
 };
@@ -118,6 +119,7 @@ private:
     float lp1_ = 0.0f, lp2_ = 0.0f, hp_ = 0.0f, breath_lp_ = 0.0f;
     float vibrato_ = 0.0f, age_ = 0.0f;
     float wobble_ = 0.0f, wobble_rate_ = 1.0f, wobble_lfo_ = 0.0f;
+    float level_ = -1.0f;                      // the level the last block ended on (-1: none yet, idle)
     uint32_t seed_ = 22222u;
     // The tube: a delay line as long as the note (bore), a second one (the flute's jet; the reeds' short side).
     static constexpr uint32_t kBore = 2048, kSide = 512;

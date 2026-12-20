@@ -2744,8 +2744,15 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
                 sounding += (live & (1u << r)) && (winds_[m][r].active() || (pad ? pads_[m][r].active() : pianos_[m][r].active())) ? 1 : 0;
             const float want = sounding <= 3 ? 1.0f : enaga::dsp::sqrt(3.0f / float(sounding));
             float &g = poly_gain_[m];
+            const float was = g;
             g += (want - g) * (want < g ? 0.25f : 0.05f);   // (down at once, back up slowly)
-            if (g < 0.999f) enaga_scale(mono, int(n), g);
+            // Glided across the block, not set at its start: a step in the gain of a loud chord was a click at
+            // each note played fast (simon: NAPPE).
+            if (g < 0.999f || was < 0.999f) {
+                const float step = (g - was) / float(n);
+                float k = was;
+                for (uint32_t i = 0; i < n; i++) k += step, mono[i] *= k;
+            }
         }
         ToneMix mx = mod_mix(t);
         if (pad && mx.vibrato > 0.0f) {                // RETARD VIB: no vibrato yet, then it swells in over 0.3 s

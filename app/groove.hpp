@@ -1131,10 +1131,9 @@ public:
     // what the step says; muted_now: as it plays now.
     bool muted(int track) const { return muted_[track]; }
     void set_muted(int track, bool on) { if (track >= 0 && track < kTrackCount) muted_[track] = on; }
-    bool muted_now(int track) const {
-        if ((uint32_t(uint8_t(col_[kColMuteSet])) >> track) & 1u) return (uint32_t(uint8_t(col_[kColMuteOn])) >> track) & 1u;
-        return muted_[track];
-    }
+    // Mute and solo are played live only (simon: no automation for them, the one exception to "everything is
+    // recordable"): ON / OFF recorded on older songs' steps (mute_set / mute_on) is left in the file and never read.
+    bool muted_now(int track) const { return muted_[track]; }
     void record_mute(int track, int step, bool on) {
         if (step < 0 || step >= kMaxSteps) return;
         pat_->mute_set_[step] = uint8_t(pat_->mute_set_[step] | (1u << track));
@@ -1165,7 +1164,7 @@ public:
     }
     int solo() const { return solo_; }
     void set_solo(int track) { solo_ = track >= 0 && track < kTrackCount ? int8_t(track) : int8_t(-1); }
-    bool silent(int track) const { return muted_now(track) || (solo_ >= 0 && solo_ != track); }   // muted or not the solo
+    bool silent(int track) const { return solo_ >= 0 ? solo_ != track : muted_now(track); }   // a solo: only it, whatever is muted; else the mutes
     void set_instrument(int track, int i);
     int echo_time() const { return echo_time_; }
     void set_echo_time(int v) { echo_time_ = uint8_t(v < 1 ? 1 : v > 12 ? 12 : v); }

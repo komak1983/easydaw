@@ -2513,8 +2513,14 @@ int main() {
         g.record_tone(kPad, 1, head, 77);
         g.record_mute(kPiano, head, true);
         g.record_strip(kBass, 0, later, 3);
-        t.check("a movement written under the playhead: read at once",
-                g.mix_now(kBass, kMixPan) == 20 && g.tone_now(kPad, 1) == 77 && g.muted_now(kPiano));
+        t.check("a movement written under the playhead: read at once (a recorded mute: never, mutes are live only)",
+                g.mix_now(kBass, kMixPan) == 20 && g.tone_now(kPad, 1) == 77 && !g.muted_now(kPiano));
+        g.set_muted(kPiano, true);
+        g.set_solo(kPiano);
+        t.check("SOLO: heard even muted, the others silent", !g.silent(kPiano) && g.silent(kBass));
+        g.set_solo(-1);
+        t.check("solo over: the mutes as before", g.silent(kPiano) && !g.silent(kBass));
+        g.set_muted(kPiano, false);
         g.clear_mix_movement(kBass, kMixPan, head);
         t.check("and cleared: the setting again", g.mix_now(kBass, kMixPan) == g.mix(kBass, kMixPan));
         g.clear_mute_movements(kPiano);

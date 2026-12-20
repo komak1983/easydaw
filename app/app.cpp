@@ -3172,16 +3172,6 @@ private:
             if (--t.steps_left <= 0 || step == t.first_step) { t.active = false; continue; }
             groove_.record_mix(t.track, w, step, t.value);
         }
-        for (int tr = 0; tr < kTrackCount; tr++) {       // ON / OFF, on the song's steps
-            Touch &t = mute_touch_[tr];
-            if (!t.active) continue;
-            const int step = groove_.master_playhead();
-            if (!recording_ || !enaga::clock::running()) { t.active = false; continue; }
-            if (step < 0 || step == t.last_step) continue;
-            t.last_step = step;
-            if (step == t.first_step) { t.active = false; continue; }
-            groove_.record_mute(tr, step, t.value != 0);
-        }
         for (Lane &l : lanes_) {                         // the synthesis, the strip, the colours, on the song's steps
             if (!l.active) continue;
             const int step = groove_.master_playhead();
@@ -3421,40 +3411,21 @@ private:
         show_text("BLOC COLLE");
     }
 
-    // FX held + a TRK pad: tapped, its track off or on again; held, SOLO (again: no more). Nowhere else.
+    // FX held + a TRK pad: held, SOLO, always (only this track heard, whatever is muted; held again on it: the solo
+    // ends); tapped, its track off or on again (a tap during a solo first ends the solo). Live only: never recorded
+    // (simon). Nowhere else.
     void mute_track(int i, bool held) {
         const int t = kTrackOrder[i];
-        if (held) {                            // held: this one heard, all the others muted (each unmuted again by a tap)
-            groove_.set_solo(-1);
-            const int step = groove_.master_playhead();
-            const bool rec = recording_ && enaga::clock::running() && step >= 0;
-            bool alone = !groove_.muted_now(t);        // held again on the one heard alone: everybody back
-            for (int o = 0; o < kTrackCount && alone; o++) if (o != t && !groove_.muted_now(o)) alone = false;
-            for (int o = 0; o < kTrackCount; o++) {
-                const bool off = !alone && o != t;
-                if (rec) groove_.record_mute(o, step, off);
-                else { groove_.set_muted(o, off); groove_.clear_mute_movements(o); }
-            }
-            show_text(alone ? "TOUT LE MONDE" : "LES AUTRES MUETS");
+        if (held) {
+            const bool again = groove_.solo() == t;
+            groove_.set_solo(again ? -1 : t);
+            show_text(again ? "FIN DU SOLO" : "SOLO");
             return;
         }
-        // ON / OFF: recorded on the song's steps while REC plays (from this step on, until the next time or the
-        // song comes round); else the track's own, its recorded ON / OFF gone.
-        const bool off = !groove_.muted_now(t);
-        const int step = groove_.master_playhead();
-        if (recording_ && enaga::clock::running() && step >= 0) {
-            groove_.record_mute(t, step, off);
-            mute_touch_[t] = {true, t, 0, off ? 1 : 0, step, kMaxSteps, step, false};
-            show_text(off ? "MUET (REC)" : "ON ENTEND (REC)");
-            return;
-        }
+        if (groove_.solo() >= 0) { groove_.set_solo(-1); show_text("FIN DU SOLO"); return; }
+        const bool off = !groove_.muted(t);
         groove_.set_muted(t, off);
-        if (groove_.has_mute_movements(t)) {
-            groove_.clear_mute_movements(t);
-            show_text(off ? "MUET, AUTO EFFACEE" : "ON, AUTO EFFACEE");
-        } else {
-            show_text(off ? "MUET" : "ON ENTEND");
-        }
+        show_text(off ? "MUET" : "ON ENTEND");
     }
     // The whole song (FX): no track chosen; a TRK pad goes into one, OK back into the last one.
     bool overview_key(int key) {
@@ -4564,7 +4535,6 @@ private:
     Touch master_touch_[kMasterAll] = {};                   // per global effect
     Touch mix_touch_[kMixCount] = {};
     Lane lanes_[6] = {};                                      // synthesis / strip / colour knobs being recorded
-    Touch mute_touch_[kTrackCount] = {};                      // a track's ON / OFF being recorded                         // a track's volume, pan, GRAVE, AIGU
     int track_page_ = 2;                          // F8: 2 INSTRU, 3 a voice's sound
     int instru_cursor_ = 0;
     int bank_ = -1, clr_bank_ = -1;                  // the group of 4 shown (A-D pushed, until another key)

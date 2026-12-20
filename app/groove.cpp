@@ -1529,6 +1529,11 @@ void Groove::hit(int track, int row, int velocity) {
     requests_[track][row] = requests_[track][row] + 1;   // written last: audio sees the velocity with it
 }
 
+void Groove::lift(int track, int row, int velocity) {
+    lift_velocity_[track][row] = uint8_t(velocity);
+    lifts_[track][row] = lifts_[track][row] + 1;
+}
+
 void Groove::release(int track, int row) {
     if (track != kDrums) releases_[track][row] = releases_[track][row] + 1;
 }
@@ -2651,6 +2656,8 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             const uint32_t asked = requests_[t][r];
             if (asked == heard_[t][r]) continue;
             heard_[t][r] = asked;
+            hit_velocity_[t][r] = request_velocity_[t][r];
+            lifts_heard_[t][r] = lifts_[t][r];             // (a lift asked before this hit is for it: nothing to lift)
             const float velocity = pad_level(request_velocity_[t][r]);
             if ((kind(t) == kPad || kind(t) == kPiano) && value(t, 0, kFx2, -1) > 0
                 && arp_every(t, -1) > 0) {              // ARPEGE on a pad too: the pads held are the chord
@@ -2669,6 +2676,20 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
                 bass_from_pad_[melodic_slot(t)] = true;
                 bass_step_[melodic_slot(t)] = -1;       // a pad plays with the settings, not a step's movements
             }
+        }
+    for (int t = 0; t < kTrackCount; t++)            // a pad's second press merged into its hit: that note, firmer
+        for (int r = 0; r < kRows; r++) {
+            const uint32_t asked = lifts_[t][r];
+            if (asked == lifts_heard_[t][r]) continue;
+            lifts_heard_[t][r] = asked;
+            const float was = pad_level(hit_velocity_[t][r]), now = pad_level(lift_velocity_[t][r]);
+            hit_velocity_[t][r] = lift_velocity_[t][r];
+            if (was <= 0.0f || now <= was) continue;
+            const float k = now / was > 8.0f ? 8.0f : now / was;
+            const int m = melodic_slot(t);
+            if (t == kDrums) drums_[r].lift(k);
+            else if (m >= 0 && kind(t) == kBass) { if (bass_row_[m] == r) bass_[m].lift(k); }
+            else if (m >= 0) pads_[m][r].lift(k), pianos_[m][r].lift(k), winds_[m][r].lift(k);
         }
     for (int t = 0; t < kTrackCount; t++)
         for (int r = 0; r < kRows; r++) {

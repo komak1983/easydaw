@@ -18,6 +18,7 @@ public:
     void start(float hz, float velocity, int32_t gate, float filter, float length, float attack = 1.0f,
                float release = 1.0f, bool chip = false);
     void note_off();
+    void lift(float k) { velocity_ *= k; }   // the same note, firmer (a pad's second press merged into it)
     void hurry();                                     // let go, gone in about 10 ms (its place wanted for a new note)
     // VAGUE: 0 still to 1, a slow, wide vibrato; rate: times as fast.
     void set_wobble(float amount, float rate = 1.0f) { wobble_ = amount; wobble_rate_ = rate; }
@@ -52,6 +53,7 @@ public:
     void start(float hz, float velocity, int32_t gate, float filter, float length, float bright = 1.0f,
                int model = 0);
     void note_off();
+    void lift(float k) { velocity_ *= k; }   // the same note, firmer (a pad's second press merged into it)
     void hurry();                                     // let go, gone in about 10 ms (its place wanted for a new note)
     // ATTAQUE (0 to 1: up to a fifth of a second to come in) and INHARMONIE (0 to 1: the partials further apart, bell-like),
     // for the notes started after.
@@ -110,6 +112,7 @@ public:
     void start(int model, float hz, float velocity, int32_t gate, float filter, float bright, float release,
                float attack = 1.0f);
     void note_off() { if (stage_ != kIdle) stage_ = kRelease; }
+    void lift(float k) { velocity_ *= k; }
     void hurry();                                     // let go, gone in about 10 ms (its place wanted for a new note)
     // VAGUE, as the pad's: 0 still to 1, a slow, wide swing of the pitch (and a little of the level); rate: times as fast.
     void set_wobble(float amount, float rate = 1.0f) { wobble_ = amount; wobble_rate_ = rate; }

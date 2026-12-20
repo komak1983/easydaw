@@ -44,6 +44,11 @@ public:
     void trigger(float velocity, float ratio = 1.0f, float length = 1.0f, float filter = 1.0f, float envelope = 0.0f,
                  float timbre = 0.0f, float noise = 0.0f, float variation = 0.0f, float drive = 0.0f, float click = 0.0f,
                  float drop = 0.0f);
+    // The same hit, firmer: a pad that touched lightly and then landed (its second press merged into the first).
+    void lift(float k) {
+        velocity_ *= k, amp_ *= k, noise_amp_ *= k, tail_amp_ *= k, click_ *= k;
+        for (int m = 0; m < kModes; m++) res_level_[m] *= k, res_y1_[m] *= k, res_y2_[m] *= k;
+    }
     void choke() { offset_ += last_; last_ = 0.0f; amp_ = 0.0f; res_level_[0] = res_level_[1] = res_level_[2] = 0.0f; noise_amp_ = 0.0f; click_ = 0.0f; playing_sample_ = false; }   // the open hat, when the closed one plays
     void render_add(float *out, uint32_t frames);
     // Still heard (the pad's LED): louder than about -50 dB; active() keeps going down to -80 dB, for the sound.

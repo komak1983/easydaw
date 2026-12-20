@@ -1245,6 +1245,8 @@ public:
     // Plays a row now (a pad), velocity 1-127; release() ends a held bass note. render() does it at its next block.
     void hit(int track, int row, int velocity);
     void release(int track, int row);
+    // A pad pressed again at once (a light touch, then the landing): the note it started, as firm as `velocity` (no new note).
+    void lift(int track, int row, int velocity);
     int voices_sounding(int slot) const {              // a sampler track's voices still going (tests)
         int n = 0;
         for (const SliceVoice &v : voices_[slot]) n += v.active() ? 1 : 0;
@@ -1425,6 +1427,10 @@ private:
     uint32_t ext_copy(uint8_t *buffer, bool out);      // as pattern_copy: the three arrays, to or from a buffer
     volatile uint32_t requests_[kTrackCount][kRows] = {};
     volatile uint8_t request_velocity_[kTrackCount][kRows] = {};
+    volatile uint32_t lifts_[kTrackCount][kRows] = {};
+    volatile uint8_t lift_velocity_[kTrackCount][kRows] = {};
+    uint32_t lifts_heard_[kTrackCount][kRows] = {};   // (audio context)
+    uint8_t hit_velocity_[kTrackCount][kRows] = {};   // (audio context) the velocity of the row's last pad hit
     volatile uint32_t releases_[kTrackCount][kRows] = {};
     volatile uint32_t loop_stops_[kRows] = {};
     volatile uint8_t lean_ = 0;

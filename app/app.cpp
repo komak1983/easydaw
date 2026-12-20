@@ -702,7 +702,7 @@ public:
     bool pencil_synth() const { return mode_ == kTrack && track_page_ == 2 && melodic_slot(track_) >= 0; }
     bool macros_here() const { return mode_ == kPlaying || mode_ == kOverview || mode_ == kChoosePad || pencil_synth(); }
     // A STEP held (on the base screen): its own four, FORCE DUREE ROULE FORME (voices: FORCE DUREE DEBUT FIN), as a group.
-    static constexpr int kStepBank = 4, kBaseBank = 5;   // (VALUE pushed: the base settings, ECHO PAN GRAVE AIGU, whatever A-D hold)
+    static constexpr int kStepBank = 4, kBaseBank = 5;   // (VALUE pushed: the base settings, DELAI PAN GRAVE AIGU, whatever A-D hold)
     static constexpr int kSynthT = 26;            // a drum pad held: that drum's TIMBRE BRUIT VARIATION DISTO (26-29)
     static constexpr int kStripT = 42;            // PISTE of TRK 2-4: Groove's strip settings, 42 + k
     static constexpr int kFlangeT = 53;           // a drum's FLANGER, TEMPS FLANG (the drum chosen)
@@ -740,7 +740,7 @@ public:
         char text[22] = "ASSIGNE A ";
         text[10] = char('A' + k), text[11] = 0;
         show_text(text);
-    }   // track: A ECHO, VALUE the volume (FORCE: a STEP held)
+    }   // track: A DELAI, VALUE the volume (FORCE: a STEP held)
     // The group's 4 (-1: none there).
     int bank_target(int bank, int k) const {
         if (bank == kBaseBank) return song_owner() ? kSongDirect[k] : k == 0 ? 1 : 16 + k;
@@ -776,7 +776,7 @@ public:
         // what moves or repeats), C NOTE (HAUTEUR, DUREE, rhythm, FORCE), D SALE (DISTO, ECRASE, what dirties).
         // 0-7 effects (HAUTEUR ECHO DUREE FILTRE FORCE REVERB fx1 fx2), 8-11 SON, 12-15 COMPRESSE DISTO ECRASE RADIO.
         static const int8_t kGroups[kTrackCount][4][4] = {
-            {{3, 15, 57, 58}, {5, 1, 8, 9}, {0, 2, 24, 7}, {13, 14, 12, 6}},      // drums: FILTRE RADIO COUPE BAS RESO COUPE / REVERB ECHO, its TAILLE TON / HAUTEUR DUREE PENTE ROUL ENVELOPPE / DISTO ECRASE COMPRESSE CRUNCH
+            {{3, 15, 57, 58}, {5, 1, 8, 9}, {0, 2, 24, 7}, {13, 14, 12, 6}},      // drums: FILTRE RADIO COUPE BAS RESO COUPE / REVERB DELAI, its TAILLE TON / HAUTEUR DUREE PENTE ROUL ENVELOPPE / DISTO ECRASE COMPRESSE CRUNCH
             {{3, 15, 8, 12}, {5, 1, 7, 11}, {0, 2, 4, 9}, {13, 14, 6, 10}},      // bass: TON / WAH BALAYE / GLISSE / GRAS CLAQUE
             {{3, 15, 7, 10}, {5, 1, 6, 11}, {0, 2, 8, 9}, {13, 14, 12, 59}},      // SPLIT: ROBOT VOIX / BEGAIE HASARD / ATTAQUE RELACHE / DISTO ECRASE COMPRESSE CRUNCH
             {{3, 15, 8, 9}, {5, 1, 6, 10}, {0, 2, 7, 11}, {13, 14, 12, 4}},      // pad: ATTAQUE RELACHE / VAGUE VITESSE / ARPEGE SENS
@@ -2266,7 +2266,15 @@ public:
         if (func_) func_used_ = true;
         for (int i = 0; i < kTrackCount; i++)          // the upper row: the track; with FUNC, its own screen
             if (kTrackPad[i] == pad) {
+                // A brush, or the pad's neighbour hit hard (the rows interleave: TRK 7 sits between the last two note
+                // pads, and a strong hit there pressed it too, simon): a track pad barely touched, or within 60 ms of
+                // a note pad, is not a press.
+                bool near = false;
+                for (int r = 0; r < kRows; r++) near = near || (pad_down_[r] && now_ - pad_since_[r] < 60);
+                if (velocity < 12 || near) return;
                 if (mode_ == kSongs && songs_page_ == 1) { live_assign(kTrackOrder[i]); return; }   // F4's recordings: load it here
+                // (the other way round, the track pad's press first: undone if a note pad follows within 60 ms)
+                trk_undo_ = {true, i, now_, track_, bank_, clr_bank_, synth_menu_, drum_one_, track_page_, mode_};
                 trk_held_[i] = true;
                 trk_long_[i] = false;
                 trk_since_[i] = now_;
@@ -2293,6 +2301,13 @@ public:
             }
         const int row = row_of_pad(pad);
         if (row < 0) return;
+        if (trk_undo_.valid && now_ - trk_undo_.at < 60) {   // a track pad pressed just before: the bleed of this hit, undone
+            const TrkUndo &u = trk_undo_;
+            trk_held_[u.i] = trk_fx_[u.i] = false;
+            track_ = u.track, bank_ = u.bank, clr_bank_ = u.clr_bank, synth_menu_ = u.synth_menu;
+            drum_one_ = u.drum_one, track_page_ = u.track_page, mode_ = u.mode;
+        }
+        trk_undo_.valid = false;
         if (mode_ == kSongs && songs_page_ == 1) { if (live_pick_) live_load(kVoice3, row); return; }   // TRK7: which of its 8 pads
         pad_down_[row] = true;
         pad_since_[row] = now_;
@@ -2570,7 +2585,7 @@ public:
             return;
         }
         switch (key) {
-        case ENAGA_KEY_PUSH_VALUE:             // VALUE pushed: the base settings (ECHO PAN GRAVE AIGU); again: back
+        case ENAGA_KEY_PUSH_VALUE:             // VALUE pushed: the base settings (DELAI PAN GRAVE AIGU); again: back
             if (mode_ == kPlaying) { bank_ = bank_ == kBaseBank ? -1 : kBaseBank; clr_bank_ = bank_; bank_since_ = now_; }
             break;
         case ENAGA_KEY_F5:                     // PLAY (a pad held: that note plays again; else every paused one)
@@ -4432,7 +4447,10 @@ private:
             if (on) {
                 const int mv = groove_.movement(track_, chosen, kVelocity, first + step);
                 const int f = mv != kNoMovement ? mv : groove_.param(track_, chosen, kVelocity);
-                green = 2 + (6 * (f < 0 ? 0 : f > kAmountMax ? kAmountMax : f)) / kAmountMax;   // 2 (soft) to 8 (strong)
+                // 2 (soft) to 10 (strong), on a cube: pads mostly give strong forces (the pad curve), and the LED's
+                // top levels look alike; a linear 2-8 showed every note the same (simon).
+                const float x = float(f < 0 ? 0 : f > kAmountMax ? kAmountMax : f) / float(kAmountMax);
+                green = 2 + int(8.0f * x * x * x + 0.5f);
             }
             enaga::step_led(step + 1, step == head ? 10 : 0, green);
         }
@@ -4535,6 +4553,8 @@ private:
     int synth_menu_ = -1;                          // the track whose synthesis groups a pad touch opened (they stay until another key)
     uint32_t heard_at_ = 0;                        // when a setting last played it for a moment
     int drum_one_ = -1;                       // the pencil on the drums: the drum chosen (a lower pad), or -1: all
+    struct TrkUndo { bool valid; int i; uint32_t at; int track, bank, clr_bank, synth_menu, drum_one, track_page; Mode mode; };
+    TrkUndo trk_undo_ = {false, 0, 0, 0, -1, -1, -1, -1, 2, kPlaying};   // a track pad's press, undone if a note pad's hit follows at once
     uint32_t calm_since_ = 0;                   // the processor guard: since when it has had room
     int8_t assigned_[kTrackCount + 1][4] = {};   // the root's A-D assigned by FUNC + A-D (target + 1; 0 as made), not saved
     int last_target_ = -1, last_owner_ = -1;     // the setting turned last, and whose it is

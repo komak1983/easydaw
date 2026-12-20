@@ -662,7 +662,7 @@ public:
     static constexpr int kSongTempo = kMasterAll, kSongSwing = kMasterAll + 1, kSongEcho = kMasterAll + 2;
     static constexpr int kSongDirect[4] = {kMasterComp, kMasterLimit, kMasterLow, kMasterHigh};
     static constexpr int8_t kSongGroups[4][4] = {{kMasterFilter, kMasterScale, kMasterKey, kMasterStutter},     // COULEUR (the song's notes), PEIGNE (tuned to NOTE, beside it)
-                                                 {kMasterDub, kSongEcho, kMasterVerbSize, kMasterVerbTone},    // ESPACE: DUB, its time; the reverb
+                                                 {kMasterDub, kSongEcho, kMasterVerbSize, kMasterVerbTone},    // ESPACE: DUB (its own tape echo), TPS DELAI (the tracks' DELAI); the reverb
                                                  {kMasterTranspose, kMasterLength, kSongTempo, kSongSwing},    // NOTE: HAUTEUR DUREE as everywhere, the time
                                                  {kMasterArp, kMasterCrush, kMasterRing, kMasterRingTone}};      // REPETE D1 (kMasterArp's place), TRITURE where ECRASE is, POMPE where COMPRESSE is, VIT POMPE
     static constexpr const char *kSongNames[kMasterAll + 3] = {
@@ -1233,7 +1233,9 @@ public:
     bool linked(int a, int b) const {
         if (a < 0 || b < 0) return false;
         auto both = [&](int x, int y) { return (a == x && b == y) || (a == y && b == x); };
-        if (song_owner()) return both(kMasterDub, kSongEcho) || both(kMasterVerbSize, kMasterVerbTone);
+        // (DUB is its own tape echo on the whole mix, its time set by DUB itself: not framed with TPS DELAI, the
+        // tracks' DELAI, which made them look like one effect, simon)
+        if (song_owner()) return both(kMasterVerbSize, kMasterVerbTone);
         if (track_ == kDrums && both(8, 9)) return true;   // the drums' reverb: TAILLE and TON
         if (arp_track() && both(11, kStripT + Groove::kArpSpeed)) return false;   // (OCTAVE ARP framed with ARPEGE)
         auto pair = [&](int fx, int son) {

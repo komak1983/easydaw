@@ -2343,7 +2343,7 @@ public:
                 if (mixer) {                           // GLOBAL / FX + TRK: let go, mute it or hear it again; held, SOLO
                     fx_muted_ = true;
                 } else if (mode_ == kPlaying) {
-                    const bool was_synth = synth_menu_ >= 0 && synth_menu_ == track_;
+                    const bool was_synth = synth_menu_ >= 0;   // (SYNTHESE kept across the drums and voices too)
                     track_ = kTrackOrder[i];
                     if (melodic_slot(track_) >= 0) {   // an instrument: TRK touched = PISTE; the same again = SYNTHESE, and so on
                         const bool again = trk_back_[i] == track_ && bank_ >= 0;
@@ -2352,9 +2352,7 @@ public:
                             synth_menu_ = was_synth ? track_ : -1;
                             clr_bank_ = bank_;
                         } else track_menu(true);
-                    } else {
-                        synth_menu_ = -1;              // (drums, voices: their own groups, the same letter kept)
-                    }
+                    }                                  // (drums, voices: their own groups, the same letter kept)
                 } else if (mode_ == kTrack) {
                     if (track_ == kTrackOrder[i] && (track_ == kDrums || is_voice(track_)) && drum_one_ >= 0) drum_one_ = -1;   // all the drums / pads
                     else if (track_ == kTrackOrder[i]) mode_ = track_back_mode_;   // the same again: back where it came from

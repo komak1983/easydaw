@@ -2929,6 +2929,15 @@ public:
             } else if (track_ != kVoice3 && is_voice(track_) && groove_.voice_length(voice_slot(track_)) == 0) {
                 canvas.text(2, 106, "VIDE: TIENS REC", 15);   // how to fill it
                 canvas.text(2, 116, "PUIS PARLE", 15);
+            } else if (groove_.arp_on(track_)) {           // ARPEGE on: a held note repeats, said beside its name (simon)
+                char shown[17];
+                int n = 0;
+                while (name[n] && n < 16) shown[n] = name[n], n++;
+                shown[n] = 0;
+                if (n <= 7) big_text(canvas, 2, 104, shown, grey, 2);
+                else canvas.text(2, 110, shown, grey);
+                canvas.rect(104, 107, 23, 11, 15);
+                canvas.text(107, 109, "ARP", 0);
             } else {
                 bottom_text(canvas, name, grey);
             }

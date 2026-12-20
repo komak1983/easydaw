@@ -1025,6 +1025,11 @@ void Groove::set_drum(int row, int kit, int sound) {
     drums_[row].set_sound(Sound(drum_sound_[row]));
 }
 
+bool Groove::arp_on(int track) const {
+    if (track < 0 || track >= kTrackCount || (kind(track) != kPad && kind(track) != kPiano)) return false;
+    return (value(track, 0, kFx2, -1) > 0 || master_value(kMasterArp) > 0) && arp_every(track, -1) > 0;
+}
+
 bool Groove::row_sounding(int track, int row) const {
     if (track < 0 || track >= kTrackCount || row < 0 || row >= kRows) return false;
     if (track == kDrums) return drums_[row].active();

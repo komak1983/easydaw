@@ -1240,6 +1240,8 @@ public:
     // A row's note still sounding and not let go (its pad lit from the note's start to its end). Main context, read
     // as it goes (only the LEDs): a drum until it has rung out, a held note until let go (or rung out, struck ones).
     bool row_sounding(int track, int row) const;
+    // ARPEGE going on this track's notes (its own or the song's, with VIT ARP up): a pad held repeats (the screen says ARP).
+    bool arp_on(int track) const;
     // The step a row played last (0 to its length - 1), or -1 before the first after a start.
     int playhead(int track = kDrums, int row = 0) const { return playhead_[track][row]; }
     void reset_playhead() {

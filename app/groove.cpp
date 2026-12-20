@@ -365,7 +365,8 @@ int Groove::value(int track, int row, int p, int step) const {
 int Groove::own_value(int track, int row, int p, int step) const {
     if (step >= 0 && step < kMaxSteps) {
         const int m = movement(track, row, p, step);
-        if (p == kPitch && m != kNoMovement) return param(track, row, p) + m;   // (a note's own pitch, over HAUTEUR)
+        if (p == kPitch && m != kNoMovement)        // (a note's own pitch, over HAUTEUR; an older block's octave mark read as one)
+            return param(track, row, p) + (is_octave_mark_v28(m) ? 12 * (m - kOctaveMarkV28) : m);
         if (m != kNoMovement) return m;
     }
     if (p == kLength) return kNoteLengthStart[kind(track)];   // (the track's DUREE is a multiplier, not a length)

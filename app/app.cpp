@@ -2973,7 +2973,7 @@ public:
                 } else if (on) {
                     // An octave on the note (the black keys): an octave down, its top cut; up, its bottom; two, more.
                     const int m = groove_.movement(track_, row, kPitch, first + step % n);
-                    int o = m != kNoMovement && m % 12 == 0 ? m / 12 : 0;
+                    int o = is_octave_mark_v28(m) ? m - kOctaveMarkV28 : m != kNoMovement && m % 12 == 0 ? m / 12 : 0;
                     o = o < -2 ? -2 : o > 2 ? 2 : o;
                     const int cut = (o < 0 ? -o : o) * (row_h > 9 ? 2 : 1), top = o < 0 ? cut : 0;
                     // FORCE = brightness; a note shorter than its step, narrower; ROULE = the note cut in its hits.

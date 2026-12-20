@@ -75,7 +75,7 @@ const char *const kPadNames[kPadModelCount] = {"NAPPE", "CORDES", "ORGUE", "CHOE
 const char *const kPianoNames[kPianoModelCount] = {"PIANO", "RHODES", "CLAVINET", "CLOCHES", "MARIMBA", "KALIMBA", "GUITARE", "8B PIANO", "8B CLOCHE"};
 // Each track's own effects (FUNC + C / D: kFx1, kFx2).
 const char *const kFxNames[kTrackCount][2] = {
-    {"CRUNCH", "ENVELOPPE"}, {"GRAS", "WAH"}, {"BEGAIE", "ROBOT"}, {"VAGUE", "ARPEGE"}, {"TREMOLO", "ARPEGE"},
+    {"CRUNCH SON", "ENVELOPPE"}, {"GRAS", "WAH"}, {"BEGAIE", "ROBOT"}, {"VAGUE", "ARPEGE"}, {"TREMOLO", "ARPEGE"},
     {"GRAIN SON", "NUAGE SON"}, {"ROBOT", "BEGAIE"}};
 // The sound's settings (FUNC + TRK) that only shape one of those effects: 1 kFx1's, 2 kFx2's, 0 heard always.
 constexpr int kSoundNeeds[kTrackCount][4] = {{0, 0, 1, 0}, {0, 0, 0, 0}, {0, 0, 2, 0}, {0, 0, 1, 2}, {0, 0, 1, 2},
@@ -96,15 +96,17 @@ constexpr int kTrackOrder[kTrackCount] = {kDrums, kBass, kPiano, kPad, kVoice, k
 static_assert(kTrackCount == kTrackPads, "a track per upper pad");
 // Each track's colour, red, green, blue (0-10), on its upper pad and on the lower row while it is chosen. Single
 // LED colours or plain mixes, so every pad shows them alike.
+// The tracks' colours, TRK 1 to 7, as a rainbow (simon); a muted track is white (kMutedColour), whatever it is.
 constexpr uint8_t kTrackColour[kTrackCount][3] = {
-    {10, 0, 0},     // drums: red
-    {0, 0, 10},     // bass: blue
-    {10, 0, 10},    // voice: violet
-    {0, 10, 0},     // pad: green
-    {10, 10, 10},   // piano: white
-    {0, 10, 10},    // voice 2: cyan
-    {10, 10, 0},    // voice 3: yellow
+    {10, 0, 0},     // TRK 1: red
+    {10, 3, 0},     // TRK 2: orange
+    {10, 10, 0},    // TRK 3: yellow
+    {0, 10, 0},     // TRK 4: green
+    {0, 8, 10},     // TRK 5: sky blue
+    {0, 0, 10},     // TRK 6: blue
+    {8, 0, 10},     // TRK 7: violet
 };
+constexpr uint8_t kMutedColour[3] = {4, 4, 4};
 
 // Names to read aloud, in the 5 x 7 font (capitals, no accents).
 // Each kit's 8 sounds, by row.
@@ -724,15 +726,20 @@ public:
     static constexpr int kSynthT2 = 55;           // a drum pad held: its CLIC and CHUTE (55-56: synth 4-5)
     // A drum's own synthesis setting (0-5) from a target; -1 for others.
     static int drum_k(int t) { return t >= 26 && t < 30 ? t - 26 : t >= kSynthT2 && t < kSynthT2 + 2 ? t - kSynthT2 + 4 : -1; }
-    static constexpr int kDrumCutT = 57;          // the kit's COUPE BAS, RESO COUPE (57-58); a voice's CRUNCH (59)
-    static constexpr int kVoiceCrunchT = 59, kVibDelayT = 60, kBassWidthT = 61, kFilterEnvT = 62;   // 62: ENV FILTRE (TRK 2-4)   // 60: RETARD VIB (pad), 61: LARGEUR ONDE (bass)
+    static constexpr int kDuckT = 57, kChopT = 58;   // PISTE C: BAISSE, HACHE (every track)
+    static constexpr int kCrunchT = 59, kVibDelayT = 60, kBassWidthT = 61, kFilterEnvT = 62;   // 59: CRUNCH (PISTE D4) 60: RETARD VIB (pad), 61: LARGEUR ONDE (bass), 62: ENVELOPPE (the filter's)
+    static constexpr int kAutoPanT = 66, kFreqT = 67;  // PISTE C4 AUTOPAN; A1 FREQUENCE (the drums' and voices' filter: TRK 2-4 keep FILTRE, 3)
+    static bool mod2_target(int t) { return t >= kModT2 && t < kModT2 + 3; }
     int strip_k(int t) const {
         if (t == kBassWidthT) return Groove::kBassWidth;
         if (t == kFilterEnvT) return Groove::kFilterEnv;
         if (t == kVibDelayT) return Groove::kVibDelay;
-        if (t == kVoiceCrunchT) return 0;
-        if (t >= kDrumCutT) return Groove::kDrumCut + (t - kDrumCutT);
-        return t >= kFlangeT ? selected_[kDrums] * 2 + (t - kFlangeT) : t - kStripT;
+        if (t == kCrunchT) return Groove::kCrunch;
+        if (t == kDuckT) return Groove::kDuck;
+        if (t == kChopT) return Groove::kHache;
+        if (t == kAutoPanT) return Groove::kAutoPan;
+        if (t == kFreqT) return Groove::kFreq;
+        return t >= kFlangeT ? Groove::kDrumFlange + selected_[kDrums] * 2 + (t - kFlangeT) : t - kStripT;
     }
     static constexpr int kModT = 30;              // a note held on TRK 2-4: the engine's new settings, 30 + k (k 4-11; 8-11 are SON's four)
     static constexpr int kModT2 = 63;             // and its last three (SYNTHESE D1-D3: piano MARTEAU CORPS AMORTI, pad SOUFFLE VOYELLE EVOLUTION): k 12-14
@@ -787,7 +794,7 @@ public:
         }
         if (pencil_synth() || menu_synth()) {   // A TIMBRE B MOUVEMENT C ENVELOPPE D ONDE
             static const int8_t kSynth[kTrackCount][4][4] = {
-                {{26, 27, 28, 3}, {kFlangeT, kFlangeT + 1, -1, -1}, {55, 56, 7, -1}, {29, -1, -1, -1}},   // the drum chosen: TIMBRE SON DOSE BRUIT VARIATION FILTRE / FLANGER TEMPS / ATTAQUE CLIC CHUTE ENVELOPPE / DISTO SON
+                {{26, 27, 28, 3}, {kFlangeT, kFlangeT + 1, -1, -1}, {55, 56, 7, -1}, {29, 6, 10, -1}},   // the drum chosen: TIMBRE SON DOSE BRUIT VARIATION FILTRE / FLANGER TEMPS / ATTAQUE CLIC CHUTE ENVELOPPE / DISTO SON
                 {{34, 36, 35, 8}, {50, 51, 7, 11}, {37, 38, 10, 9}, {39, 40, kBassWidthT, 41}},           // bass: BRILLANT DETUNE SUB SYNC / VIBRATO OCTAVE WAH BALAYE / ATTAQUE RELACHE CLAQUE GLISSE / FORME DISTO OSC LARGEUR RESONANCE
                 {{7, 10, 22, 23}, {6, -1, -1, -1}, {8, 9, -1, -1}, {-1, -1, -1, -1}},                    // SPLIT: ROBOT VOIX ROBOT DEBUT FIN / BEGAIE / ATTAQUE RELACHE
                 {{34, 35, 36, 40}, {38, 41, 6, 10}, {8, 9, kVibDelayT, 39}, {kModT2, kModT2 + 1, kModT2 + 2, 37}},   // pad: BRILLANT DETUNE SUB PARTIELS / VIBRATO OCTAVE VAGUE VITESSE / ATTAQUE RELACHE RETARD VIB DURETE / RESONANCE
@@ -797,15 +804,12 @@ public:
             return kSynth[kind][bank][k];
         }
         // PISTE: A COULEUR (TRK 2-4: FILTRE) B ESPACE C free (the mix is VALUE's, everywhere, simon) D SALE
-        static const int8_t kPiste[kTrackCount][4][4] = {
-            {{57, 58, 15, -1}, {5, 1, 8, 9}, {-1, -1, -1, -1}, {13, 14, 12, 6}},                      // drums: COUPE BAS RESO RADIO / REVERB DELAI REV TAILLE REV TON / MIX / DISTO ECRASE COMPRESSE CRUNCH
-            {{3, kFilterEnvT, 45, 46}, {5, 1, 52, 47}, {-1, -1, -1, -1}, {13, 14, 12, 6}},             // bass: FREQUENCE ENVELOPPE TYPE RESO / REVERB DELAI FLANGER LARGEUR / MIX / .. GRAS
-            {{3, 15, -1, -1}, {5, 1, -1, -1}, {-1, -1, -1, -1}, {13, 14, 12, kVoiceCrunchT}},         // SPLIT: FILTRE RADIO / FLOU DELAI / MIX / .. CRUNCH
-            {{3, kFilterEnvT, 45, 46}, {5, 1, 52, 47}, {-1, -1, -1, -1}, {13, 14, 12, 48}},            // pad: .. LOFI
-            {{3, kFilterEnvT, 45, 46}, {5, 1, 52, 47}, {-1, -1, -1, -1}, {13, 14, 12, 48}},            // piano
-            {{3, 15, -1, -1}, {5, 1, -1, -1}, {-1, -1, -1, -1}, {13, 14, 12, kVoiceCrunchT}},         // KEY
-            {{3, 15, -1, -1}, {5, 1, -1, -1}, {-1, -1, -1, -1}, {13, 14, 12, kVoiceCrunchT}}};        // LOOPER
-        const int t = kPiste[kind][bank][k];
+        // The same on every track (simon): A FILTRE (TRK 2-4: their FILTRE; the others FREQUENCE, same place) B ESPACE
+        // (> REVERB and > DELAI: sends to the song's, set in GLOBAL; the voices: their FLOU) C DYNAMIQUE (COMPRESSE, BAISSE
+        // under the kick, HACHE, AUTOPAN) D SALE (DISTO ECRASE LOFI CRUNCH).
+        static const int8_t kPiste[4][4] = {{kFreqT, kFilterEnvT, 45, 46}, {5, 1, 52, 47}, {12, kDuckT, kChopT, kAutoPanT}, {13, 14, 48, kCrunchT}};
+        const int t = kPiste[bank][k];
+        if (t == kFreqT && melodic_slot(track_) >= 0) return 3;
         if (t >= 12 && t < 16 && !has_tones()) return -1;
         return t;
     }
@@ -862,6 +866,13 @@ public:
     }
     // A PISTE setting of TRK 2-4, as synth_turn: STEP held, that step; REC playing, where it plays; else the setting.
     void strip_turn(int k, int delta, const char *name) {
+        if (k == Groove::kHache) {                     // HACHE: OFF and 5 lengths, one notch each
+            const int m = step_held_ >= 0 ? groove_.strip_movement(track_, k, step_held_) : kNoMovement;
+            const int was = m != kNoMovement ? m : groove_.master_playhead() >= 0 && recording_ ? groove_.strip_now(track_, k) : groove_.strip_get(track_, k);
+            const int c = Groove::chop_choice(was) + (delta > 0 ? 1 : delta < 0 ? -1 : 0);
+            strip_value_turn(k, Groove::chop_middle(c < 0 ? 0 : c >= Groove::kChopChoices ? Groove::kChopChoices - 1 : c) - was, name);
+            return;
+        }
         if (k == Groove::kEchoRepeats || k == Groove::kEchoSteps) {   // a few choices: one notch each (simon), not the whole knob
             const int step = groove_.master_playhead();
             const int m = step_held_ >= 0 ? groove_.strip_movement(track_, k, step_held_) : kNoMovement;
@@ -902,6 +913,13 @@ public:
             n = 1 + v * 8 / (kSoundMax + 1), unit = " FOIS";
         } else if (k == Groove::kEchoSteps) {
             n = 1 + v * 16 / (kSoundMax + 1), unit = " PAS";
+        } else if (k == Groove::kHache) {               // HACHE: OFF, then its lengths
+            static const char *const kChops[Groove::kChopChoices] = {"OFF", "BLANCHE", "NOIRE", "CROCHE", "DOUBLE", "1/32"};
+            const char *w = kChops[Groove::chop_choice(v)];
+            int i = 0;
+            for (; w[i]; i++) out[i] = w[i];
+            out[i] = 0;
+            return true;
         } else {
             return false;
         }
@@ -953,7 +971,7 @@ public:
         if (t < 16) return has_tones() && groove_.tone_moving(track_, t - 12);
         if (t == kEchoTime) return false;
         if (drum_k(t) >= 4) return groove_.synth_moving(kDrums, selected_[kDrums], drum_k(t));
-        if (t >= kModT2) return groove_.synth_moving(track_, 0, t - kModT2 + 12);
+        if (mod2_target(t)) return groove_.synth_moving(track_, 0, t - kModT2 + 12);
         if (t >= kStripT) return groove_.strip_moving(track_, strip_k(t));
         if (t >= kModT) return groove_.synth_moving(track_, 0, t - kModT);
         if (t >= kSynthT) return groove_.synth_moving(kDrums, selected_[kDrums], t - kSynthT);
@@ -975,9 +993,12 @@ public:
         if (t == kVibDelayT) return "RETARD VIB";
         if (t == kBassWidthT) return "LARGEUR ONDE";
         if (t == kFilterEnvT) return "ENVELOPPE";
-        if (t == kVoiceCrunchT) return "CRUNCH";
-        if (t >= kModT2) return mod_name(groove_.kind(track_), t - kModT2 + 8);
-        if (t >= kDrumCutT) return t == kDrumCutT ? "COUPE BAS" : "RESO COUPE";
+        if (t == kCrunchT) return "CRUNCH";
+        if (t == kDuckT) return "BAISSE";
+        if (t == kChopT) return "HACHE";
+        if (t == kAutoPanT) return "AUTOPAN";
+        if (t == kFreqT) return "FILTRE";
+        if (mod2_target(t)) return mod_name(groove_.kind(track_), t - kModT2 + 8);
         if (t >= kFlangeT) return t == kFlangeT ? "FLANGER" : "TEMPS FLANG";
         if (t >= kStripT) {
             static const char *const kStripNames[Groove::kStripSettings] = {"ECHO REPET", "ECHO TEMPS", "ECHO BAISSE", "TYPE", "RESO", "LARGEUR", "LOFI",
@@ -1002,7 +1023,7 @@ public:
         if (t == kEchoTime) return false;
         if (drum_k(t) >= 0) return Groove::kSynthMin[drum_k(t)] < 0;
         if (t == kFilterEnvT) return true;
-        if (t >= kModT2) return false;
+        if (mod2_target(t)) return false;
         if (t >= kModT) return false;
         if (t >= 20) return t == 24 || (is_voice(track_) && t >= 22);
         return t > 16;
@@ -1016,7 +1037,7 @@ public:
         if (t < 16) return groove_.tone_now(track_, t - 12);
         if (t == kEchoTime) return song_value(kSongEcho);
         if (drum_k(t) >= 0) return groove_.synth_now(kDrums, selected_[kDrums], drum_k(t));
-        if (t >= kModT2) return groove_.synth_now(track_, 0, t - kModT2 + 12);
+        if (mod2_target(t)) return groove_.synth_now(track_, 0, t - kModT2 + 12);
         if (t >= kStripT) return groove_.strip_now(track_, strip_k(t));
         if (t >= kModT) return groove_.synth_now(track_, 0, t - kModT);
         if (t >= 20) { const int v = value_now(selected_[track_], kStepParams[t - 20]); return t == 20 && v < 0 ? 0 : v; }
@@ -1097,7 +1118,7 @@ public:
             if (has_tones()) tone_turn(t - 12, delta * accel(127));
         } else if (drum_k(t) >= 0) {
             synth_turn(kDrums, drum_k(t), delta * accel(127), target_name(t));
-        } else if (t >= kModT2) {
+        } else if (mod2_target(t)) {
             synth_turn(track_, t - kModT2 + 12, delta * accel(kSoundMax), target_name(t));
         } else if (t >= kStripT) {
             strip_turn(strip_k(t), delta * accel(kSoundMax), target_name(t));
@@ -1130,12 +1151,12 @@ public:
         } else if (drum_k(t) >= 0) {
             groove_.clear_synth_movements(kDrums, selected_[kDrums], drum_k(t));
             if (reset) groove_.set_synth(kDrums, selected_[kDrums], drum_k(t), 0);
-        } else if (t >= kModT2) {
+        } else if (mod2_target(t)) {
             groove_.clear_synth_movements(track_, 0, t - kModT2 + 12);
             if (reset) groove_.set_synth(track_, 0, t - kModT2 + 12, 0);
         } else if (t >= kStripT) {
             groove_.clear_strip_movements(track_, strip_k(t));
-            if (reset) groove_.set_strip(track_, strip_k(t), 0);
+            if (reset) groove_.set_strip(track_, strip_k(t), Groove::strip_start_k(strip_k(t)));
         } else if (t >= kModT) {
             groove_.clear_synth_movements(track_, 0, t - kModT);
             if (reset) groove_.set_synth(track_, 0, t - kModT, 0);
@@ -1175,7 +1196,7 @@ public:
         else if (t < 16) *hi = kSoundMax;
         else if (drum_k(t) >= 0) *lo = Groove::kSynthMin[drum_k(t)], *hi = Groove::kSynthMax[drum_k(t)];
         else if (t == kFilterEnvT) *lo = -64, *hi = 64;   // ENVELOPPE (FILTRE): two-way, centred
-        else if (t >= kModT2) *hi = kSoundMax;
+        else if (mod2_target(t)) *hi = kSoundMax;
         else if (t >= kModT) *hi = kSoundMax;   // (PISTE strip ones too, 0-127)
         else if (t >= kSynthT) *lo = Groove::kSynthMin[t - kSynthT], *hi = Groove::kSynthMax[t - kSynthT];
         else if (t == kEchoTime) *lo = 1, *hi = 12;
@@ -1217,7 +1238,7 @@ public:
             out[i] = 0;
             return;
         }
-        if (!song_owner() && t >= kStripT && t < kStripT + Groove::kStripSettings && echo_words(out, t - kStripT, v)) return;   // ECHO REPET / TEMPS: in words
+        if (!song_owner() && t >= kStripT && !mod2_target(t) && echo_words(out, strip_k(t), v)) return;   // ECHO REPET / TEMPS: in words
         if ((song_owner() && t == kSongEcho) || (!song_owner() && t == kEchoTime)) {   // TPS DELAI: in steps
             int i = 0;
             if (v >= 10) out[i++] = char('0' + v / 10);
@@ -1298,7 +1319,7 @@ public:
             title[n++] = ' ';
             static const char *const kSynthThemes[4] = {"TIMBRE", "MOUVEMENT", "ENVELOPPE", "ONDE"};
             static const char *const kMidiThemes[4] = {"NOTES", "ARPEGE", "ECHO MIDI", "-"};
-            static const char *const kPisteThemes[4] = {"COULEUR", "ESPACE", "LIBRE", "SALE"};
+            static const char *const kPisteThemes[4] = {"FILTRE", "ESPACE", "DYNAMIQUE", "SALE"};
             const char *theme = song_owner() ? kThemes[bank] : synth ? kSynthThemes[bank] : midi ? kMidiThemes[bank]
                               : melodic_here() && bank == 0 ? "FILTRE" : kPisteThemes[bank];
             for (int i = 0; theme[i]; i++) title[n++] = theme[i];
@@ -2813,8 +2834,8 @@ public:
     const char *effect_name(int track, int k, bool second) const {
         if (second) {
             if (k == 0) return "FORCE";
-            // ("> ": a send to the song's effect, set in GLOBAL, simon; the drums' REVERB and the voices' FLOU are their own)
-            if (k == 1) return is_voice(track) ? "FLOU" : groove_.kind(track) == kDrums ? "REVERB" : "> REVERB";
+            // ("> ": a send to the song's effect, set in GLOBAL, simon; the voices' FLOU is their own)
+            if (k == 1) return is_voice(track) ? "FLOU" : "> REVERB";
             return kFxNames[groove_.kind(track)][k - 2];
         }
         static const char *const kFirst[4] = {"HAUTEUR", "> DELAI", "DUREE", "FILTRE"};   // (DELAI: the sound sent to the song's delay; ECHO is the notes played again, ECHO MIDI)
@@ -4493,12 +4514,14 @@ private:
             bool lit = false;
             for (int r = 0; r < kRows; r++) lit = lit || now_ < flash_until_[t][r];
             const bool global = mode_ == kOverview || fx_held_;   // GLOBAL: no track chosen
-            if (groove_.silent(t)) { enaga::pad_led(kTrackPad[i], 4, 1, 0); continue; }   // muted: one fixed colour (orange) for all
+            if (groove_.silent(t)) { enaga::pad_led(kTrackPad[i], kMutedColour[0], kMutedColour[1], kMutedColour[2]); continue; }   // muted: white, for all
             const unsigned div = t == track_ && !global ? 1 : lit ? 2 : 6;
-            enaga::pad_led(kTrackPad[i], kTrackColour[groove_.kind(t)][0] / div, kTrackColour[groove_.kind(t)][1] / div, kTrackColour[groove_.kind(t)][2] / div);
+            enaga::pad_led(kTrackPad[i], kTrackColour[i][0] / div, kTrackColour[i][1] / div, kTrackColour[i][2] / div);
         }
         // The lower row: the chosen track's colour; the chosen sound brighter, a sound playing full.
-        const uint8_t *colour = kTrackColour[groove_.kind(track_)];
+        int place = 0;
+        for (int i = 0; i < kTrackCount; i++) if (kTrackOrder[i] == track_) place = i;
+        const uint8_t *colour = kTrackColour[place];
         for (int r = 0; r < kRows; r++) {
             if (track_ == kVoice3) {               // LOOPER: red recording, yellow going round, white kept, off empty
                 const bool rec = mode_ == kSampling && sample_voice_ == kVoice3 && r == selected_[kVoice3];

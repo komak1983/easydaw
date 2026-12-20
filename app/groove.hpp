@@ -837,25 +837,30 @@ public:
         for (int l = 0; l < kSynthLanes; l++) if (synth_val_[l] < 0 && l >= kRows * kDrumSynth) synth_val_[l] = 0;
         synth_serial_ = synth_serial_ + 1;
     }
-    // PISTE of TRK 2-4, settings 0-127 (0: off), on the song's steps too, kept in a file of their own (STRIP.BIN):
-    // the MIDI echo (REPETITIONS, TEMPS in steps, BAISSE of force each time), COUPE BAS and its RESO, LARGEUR, LOFI;
-    // and (SYNTHESE) VIT ARP, the bass's VIBRATO and OCTAVE; FLANGER (one knob: turned, it sweeps).
-    // The drums: each drum's FLANGER and TEMPS FLANG (k = row * 2 + 0 or 1), then the kit's COUPE BAS and RESO COUPE
-    // (k = kDrumCut, kDrumCut + 1). The voices (SPLIT, KEY, LOOPER): their CRUNCH (k = 0).
-    static constexpr int kStripSettings = 14, kDrumCut = kRows * 2, kDrumStrip = kDrumCut + 2, kVoiceStrip = 1;
-    static constexpr int kStripLanes = kMelodicCount * kStripSettings + kDrumStrip + kVoiceTracks * kVoiceStrip;
-    static constexpr int strip_count(int track) {
-        return track == kDrums ? kDrumStrip : melodic_slot(track) >= 0 ? kStripSettings : is_voice(track) ? kVoiceStrip : 0;
-    }
+    // The strip: every track's settings 0-127 (0: off), on the song's steps too, kept in a file of their own (STRIP.BIN),
+    // the same on the 7 tracks (PISTE is the same everywhere, simon): the MIDI echo (REPETITIONS, TEMPS in steps, BAISSE
+    // of force each time), TYPE and RESO of the filter, LARGEUR, LOFI; (SYNTHESE) VIT ARP, the bass's VIBRATO and OCTAVE;
+    // FLANGER (one knob: turned, it sweeps); RETARD VIB; LARGEUR ONDE; ENV FILTRE; CRUNCH; BAISSE (under the kick), HACHE
+    // (cut in time), AUTOPAN; FREQUENCE (the drums' and voices' filter: TRK 2-4 keep their FILTRE param).
+    // The drums then have each drum's FLANGER and TEMPS FLANG (k = kDrumFlange + row * 2 + 0 or 1).
     enum StripSetting : int { kEchoRepeats, kEchoSteps, kEchoFall, kLowCut, kLowReso, kWidth, kLofi, kArpSpeed, kBassVibrato, kBassOctave, kFlanger,
-                              kVibDelay, kBassWidth, kFilterEnv };   // (kBassWidth: LARGEUR ONDE, the bass's)   // RETARD VIB (pad, winds): the vibrato comes in later, on the notes held
+                              kVibDelay, kBassWidth, kFilterEnv, kCrunch, kDuck, kHache, kAutoPan, kFreq };   // (kBassWidth: LARGEUR ONDE, the bass's)   // RETARD VIB (pad, winds): the vibrato comes in later, on the notes held
+    static constexpr int kStripSettings = 19, kDrumFlange = kStripSettings, kDrumStrip = kDrumFlange + kRows * 2;
+    static constexpr int kStripLanes = kTrackCount * kStripSettings + kRows * 2;
+    static constexpr int strip_count(int track) { return track == kDrums ? kDrumStrip : track >= 0 && track < kTrackCount ? kStripSettings : 0; }
     static constexpr int strip_lane(int track, int k) {
-        return track == kDrums ? (k >= 0 && k < kDrumStrip ? kMelodicCount * kStripSettings + k : -1)
-             : is_voice(track) ? (k >= 0 && k < kVoiceStrip ? kMelodicCount * kStripSettings + kDrumStrip + voice_slot(track) * kVoiceStrip + k : -1)
-             : melodic_slot(track) >= 0 && k >= 0 && k < kStripSettings ? melodic_slot(track) * kStripSettings + k : -1;
+        return track < 0 || track >= kTrackCount || k < 0 ? -1 : k < kStripSettings ? track * kStripSettings + k
+             : track == kDrums && k < kDrumStrip ? kTrackCount * kStripSettings + (k - kDrumFlange) : -1;
     }
-    // ENV FILTRE (TRK 2-4) is two-way, -64 (each note closes the filter) to 64 (opens it); the others 0-127.
-    static constexpr bool strip_two_way(int l) { return l < kMelodicCount * kStripSettings && l % kStripSettings == kFilterEnv; }
+    // As made: 0 (off), FREQUENCE 127 (wide open).
+    static constexpr int strip_start(int l) { return l < kTrackCount * kStripSettings && l % kStripSettings == kFreq ? kSoundMax : 0; }
+    static constexpr int strip_start_k(int k) { return k == kFreq ? kSoundMax : 0; }
+    // HACHE: OFF and 5 lengths (one notch each): BLANCHE NOIRE CROCHE DOUBLE 1/32.
+    static constexpr int kChopChoices = 6;
+    static constexpr int chop_choice(int v) { return v <= 0 ? 0 : 1 + (v - 1) * (kChopChoices - 1) / kSoundMax; }
+    static constexpr int chop_middle(int c) { return c <= 0 ? 0 : 1 + ((c - 1) * kSoundMax + kSoundMax / 2) / (kChopChoices - 1); }
+    // ENV FILTRE is two-way, -64 (each note closes the filter) to 64 (opens it); the others 0-127.
+    static constexpr bool strip_two_way(int l) { return l < kTrackCount * kStripSettings && l % kStripSettings == kFilterEnv; }
     static constexpr int strip_clamp(int l, int v) {
         return strip_two_way(l) ? (v < -64 ? -64 : v > 64 ? 64 : v) : (v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
     }
@@ -917,7 +922,7 @@ public:
     }
     void reset_strip() {
         for (int l = 0; l < kStripLanes; l++) {
-            strip_val_[l] = 0;
+            strip_val_[l] = int8_t(strip_start(l));
             { for (int st = 0; st < kMaxSteps; st++) pat_->strip_mv_[l][st] = int8_t(kNoMovement); col_changed(); }
         }
         strip_serial_ = strip_serial_ + 1;
@@ -1389,13 +1394,14 @@ private:
         float wah = 0.0f, wah_env = 0.0f, w1 = 0.0f, w2 = 0.0f;   // the bass's WAH: its mix, its sweep (1 as a note starts), its band-pass
         uint32_t wah_seen = 0;
         enaga_delay_line late = {nullptr, 0, 0};
+        bool late_cold = true;                         // (LARGEUR off: its late copy not kept)
     };
-    StripState strip_state_[kMelodicCount];
-    enaga::dsp::Tape lofi_[kMelodicCount];           // LOFI: Enaga's tape
-    float strip_late_[kMelodicCount][1024] = {};
+    StripState strip_state_[kTrackCount + 1];        // a track each (the drums: their left; the last: their right)
+    enaga::dsp::Tape lofi_[kTrackCount + 1];         // LOFI: Enaga's tape
+    float strip_late_[kTrackCount][1024] = {};
     struct Flange { float time = 0.0f, feed = 0.0f; uint32_t at = 0; };   // a drum's FLANGER: gliding, where it writes
-    Flange flange_[kSoundCount + kMelodicCount];       // the 8 drums, then TRK 2-4
-    float flange_buf_[kSoundCount + kMelodicCount][512] = {};
+    Flange flange_[int(kSoundCount) + int(kTrackCount) + 1];       // the 8 drums, then a track each (+ the drums' right)
+    float flange_buf_[int(kSoundCount) + int(kTrackCount) + 1][512] = {};
     void flanger(int s, float *mono, uint32_t n);
     void flange(int i, float feed, float time, float *mono, uint32_t n);
     struct Echo {                                     // ECHO MIDI: a step's notes again, later and softer
@@ -1407,7 +1413,9 @@ private:
     Echo echoes_[kMelodicCount][4];
     uint8_t echo_next_[kMelodicCount] = {};
     void start_echo(int track, uint32_t rows, int step, float velocity, int32_t gate);
-    void strip_sound(int track, float *mono, uint32_t n);
+    void strip_sound(int track, float *mono, uint32_t n, int si = -1);
+    void track_time(int track, float *mono, uint32_t n, bool duck, bool duck_only = false);   // BAISSE and HACHE (C DYNAMIQUE)
+    float autopan(int track) const;                                    // AUTOPAN: -1 left .. 1 right, now
     void widen(int track, const float *mono, uint32_t n, float gl, float gr, float *ol, float *orr);
     int8_t synth_buf_[kSynthLanes * (1 + kMaxSteps)] = {};
     ToneMods post_[kMelodicCount];                      // the colour of each free track's sound (see mod_mix)
@@ -1559,10 +1567,13 @@ private:
     void run_arp(int track, Arp &a);
     void bass_settings(int track);                    // the bass voice's settings now
     void crunch(float *mono, uint32_t n, float amount, float worn, int *count, float *held);
-    int voice_crush_count_[kVoiceTracks] = {};       // the voices' CRUNCH
-    float voice_crush_held_[kVoiceTracks] = {};
-    enaga_svf drum_hp_[kSoundCount] = {};             // the kit's COUPE BAS, a drum each
-    float drum_cut_ = 0.0f, drum_reso_ = 0.0f;
+    int track_crush_count_[kTrackCount + 1] = {};    // PISTE's CRUNCH, a track each (+ the drums' right)
+    float track_crush_held_[kTrackCount + 1] = {};
+    float kick_lp_ = 0.0f, kick_env_ = 0.0f;          // BAISSE: the drums' lows, followed
+    float duck_[ENAGA_BLOCK_FRAMES] = {};             // (how much under the kick, this block: 0 to 1)
+    float chop_gain_[kTrackCount] = {};               // HACHE: how shut at the end of the last block (0 open)
+    float beat_block_ = 0.0f, beat_now_ = 0.0f, beat_step_ = 0.0f;   // the song's beat at the block's start, at this part's, a frame's worth
+    uint32_t track_hits_[kTrackCount] = {};           // notes started on the drums and voices (ENV FILTRE)
     float note_hz_[kMelodicCount] = {};
     // SUB (pad, piano; as the bass's): under each note, a sine an octave down following that note's level (mix_keys).
     float sub_was_[kMelodicCount] = {};   // SUB's amount the last block ended on (glided across each block)
@@ -1603,16 +1614,15 @@ private:
     enaga::dsp::StereoDelay echo_fx_;
     bool echo_ready_ = false;
     float send_l_[ENAGA_BLOCK_FRAMES] = {}, send_r_[ENAGA_BLOCK_FRAMES] = {};
-    HalfReverb reverb_fx_, drum_verb_fx_;            // (at 24 kHz: master.hpp)   // the song's; the drums' own (TAILLE, TON on their SON)
-    int verb_set_ = -1, drum_verb_set_ = -1;          // the settings they were set to last
+    HalfReverb reverb_fx_;            // (at 24 kHz: master.hpp)   // the song's; the drums' own (TAILLE, TON on their SON)
+    int verb_set_ = -1;          // the settings they were set to last
     volatile uint32_t prof_[kProfCount] = {};
     volatile uint32_t prof_reset_ = 0;
     uint32_t prof_reset_seen_ = 0;
     volatile uint32_t prof_peak_[kProfCount] = {}, prof_blocks_ = 0, prof_peak_reset_ = 0;
     volatile int prof_peak_step_ = -1;
     uint32_t prof_prev_[kProfCount] = {}, prof_peak_seen_ = 0;
-    uint32_t drum_verb_tail_ = 0, verb_tail_ = 0, echo_tail_ = 0;   // frames their tails still sound
-    float dverb_l_[ENAGA_BLOCK_FRAMES] = {}, dverb_r_[ENAGA_BLOCK_FRAMES] = {};
+    uint32_t drums_tail_ = 0, verb_tail_ = 0, echo_tail_ = 0;   // frames their tails still sound
     MasterFx master_fx_;
     Comb comb_;                                       // GLOBAL PEIGNE (the old BEGAIE's place in the song)
     Pump pump_;                                       // GLOBAL POMPE and VIT POMPE (the old ROBOT's)

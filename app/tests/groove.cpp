@@ -1024,10 +1024,12 @@ int main() {
         plain.init();
         plain.hit(kBass, 0, 110);
         const Buffer dry = channel(run(plain, 0.3), 0);
-        for (int q = 0; q < kToneSettings; q++) {
+        for (int q = 0; q < kToneSettings + 1; q++) {   // (RADIO: LOFI's second half now, PISTE D3)
             Groove w;
             w.init();
-            w.set_tone(kBass, q, 32);
+            if (q == kToneRadio) continue;
+            if (q == kToneSettings) w.set_strip(kBass, Groove::kLofi, 110);
+            else w.set_tone(kBass, q, 32);
             w.hit(kBass, 0, 110);
             const Buffer wet = channel(run(w, 0.3), 0);
             double diff = 0.0;
@@ -1899,6 +1901,62 @@ int main() {
             char what[64];
             std::snprintf(what, sizeof what, "NAPPE setting %d moving: no click", lane);
             t.below(what, click_ratio(all), 25.0);
+        }
+        // PISTE is the same on every track (simon): each of its settings changes the drums, the bass, the pad and a
+        // voice, stays finite, never much louder.
+        {
+            auto play = [](int track, int k, int v) {
+                Groove g;
+                g.init();
+                for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+                if (track == kDrums) for (int st : {0, 4, 8, 12}) g.set_step(kDrums, kKick, st, true), g.set_step(kDrums, kHatClosed, st + 2, true);
+                else g.set_step(track, 0, 0, true), g.record_movement(track, 0, kLength, 0, 127);
+                if (k >= 0) g.set_strip(track, k, v);
+                enaga::clock::set_tempo(120.0f);
+                enaga::clock::start();
+                const Buffer b = channel(run(g, 2.0), 0);
+                enaga::clock::stop();
+                return b;
+            };
+            const int ks[] = {Groove::kFreq, Groove::kLowReso, Groove::kFlanger, Groove::kLofi, Groove::kCrunch, Groove::kHache, Groove::kAutoPan};
+            const int vs[] = {40, 120, 90, 110, 100, 60, 127};
+            for (int track : {int(kDrums), int(kBass), int(kPad)}) {
+                const Buffer dry = play(track, -1, 0);
+                double top = 0;
+                for (float x : dry) top = std::fmax(top, std::fabs(double(x)));
+                int changed = 0;
+                for (int i = 0; i < 7; i++) {
+                    if (ks[i] == Groove::kFreq && track != kDrums) continue;   // (TRK 2-4: their FILTRE)
+                    const Buffer wet = play(track, ks[i], vs[i]);
+                    double d = 0, p = 0;
+                    bool fine = true;
+                    for (size_t j = 0; j < wet.size() && j < dry.size(); j++) d += std::fabs(double(wet[j] - dry[j])), p = std::fmax(p, std::fabs(double(wet[j]))), fine = fine && std::isfinite(wet[j]);
+                    if (d > 1.0) changed++;
+                    else std::printf("  PISTE track %d setting %d: no change (%f)\n", track, ks[i], d);
+                    if (!fine || p > 1.5 * top + 0.1) { std::printf("  PISTE track %d setting %d: %f vs %f\n", track, ks[i], p, top); t.check("PISTE: finite, no louder", false); }
+                }
+                t.check("PISTE: every setting changes every track", changed >= (track == kDrums ? 7 : 6));
+            }
+            // BAISSE: the bass lower under the kick (the drums' lows followed), the same with it at 0.
+            auto ducked = [](int amount) {
+                Groove g;
+                g.init();
+                for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+                for (int st : {0, 4, 8, 12}) g.set_step(kDrums, kKick, st, true);
+                g.set_track_volume(kDrums, 0);
+                g.set_step(kPad, 0, 0, true), g.record_movement(kPad, 0, kLength, 0, 127);
+                g.set_strip(kPad, Groove::kDuck, amount);
+                enaga::clock::set_tempo(120.0f);
+                enaga::clock::start();
+                const Buffer b = channel(run(g, 2.0), 0);
+                enaga::clock::stop();
+                double e = 0;
+                for (float x : b) e += double(x) * x;
+                return e;
+            };
+            const double plain = ducked(0), under = ducked(127);
+            std::printf("  BAISSE: %f -> %f\n", plain, under);
+            t.check("BAISSE: the pad lower under the kick", under < 0.8 * plain && under > 0.05 * plain);
         }
         // GUITARE's MARTEAU past 0.6: a bow, the string kept going while held (simon: a violin); plucked, it dies away.
         {

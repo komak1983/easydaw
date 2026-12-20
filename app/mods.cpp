@@ -52,16 +52,19 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix) {
         }
         band_low_ = low, band_ = band;
     }
-    // Octave above: the wave made positive (a full-wave rectifier) with its mean taken off, added.
+    // Octave above: the wave made positive (a full-wave rectifier) with its mean taken off, added. Rectified half
+    // plain, half softened (about 600 Hz): a square's (8 BITS) size never changes, so plain it would give nothing.
     if (now_.octave > 0.0f) {
         const float add = 1.2f * now_.octave;
-        float dc = dc_;
+        float dc = dc_, lp = oct_lp_;
         for (uint32_t i = 0; i < n; i++) {
-            const float x = mono[i], r = x < 0.0f ? -x : x;
+            const float x = mono[i];
+            lp += 0.08f * (x - lp);
+            const float y = 0.5f * x + lp, r = y < 0.0f ? -y : y;
             dc += 0.002f * (r - dc);
             mono[i] = x + add * (r - dc);
         }
-        dc_ = dc;
+        dc_ = dc, oct_lp_ = lp;
     }
     // A harder wave: driven into the soft clip and brought back (never louder), blended in.
     if (now_.hard > 0.0f) {

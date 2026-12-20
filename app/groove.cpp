@@ -1969,7 +1969,9 @@ void Groove::strip_sound(int track, float *mono, uint32_t n) {
     const int m = melodic_slot(track);
     if (m < 0) return;
     StripState &s = strip_state_[m];
-    const int type = filter_type(strip_now(track, kLowCut));
+    const int type = filter_family(strip_now(track, kLowCut));
+    s.steep += ((filter_steep(strip_now(track, kLowCut)) ? 1.0f : 0.0f) - s.steep) * 0.35f;
+    if (s.steep < 0.002f) s.steep = 0.0f;
     s.freq += (float(value(track, 0, kFilter, played_step_[track][0])) * 0.01f - s.freq) * 0.35f;
     s.reso += (float(strip_now(track, kLowReso)) * (1.0f / float(kSoundMax)) - s.reso) * 0.35f;
     s.wl += ((type == 0 ? 1.0f : 0.0f) - s.wl) * 0.35f;
@@ -1994,12 +1996,38 @@ void Groove::strip_sound(int track, float *mono, uint32_t n) {
     // FLANGER: one knob; up, the feedback stronger and the delay shorter (10 ms to 0.3), so turning it sweeps.
     const int fl = strip_now(track, kFlanger);
     flange(kSoundCount + m, float(fl) * (0.9f / float(kSoundMax)), 480.0f - float(fl) * (464.0f / float(kSoundMax)), mono, n);
+    // WAH (the bass's, PISTE C1): a singing filter (low-pass + its band) that each note opens high and sweeps down (BALAYE: how long),
+    // after the instrument, so every bass has it (the 8 BITS too: they have no filter of their own).
+    if (kind(track) == kBass) {
+        const float wah = amount(track, 0, kFx2, played_step_[track][0]);
+        s.wah += (wah - s.wah) * 0.35f;
+        if (wah == 0.0f && s.wah < 0.002f) s.wah = 0.0f;
+        if (note_starts_[m] != s.wah_seen) s.wah_seen = note_starts_[m], s.wah_env = 1.0f;
+        if (s.wah > 0.0f) {
+            const float hz = 300.0f * enaga::dsp::exp2(3.6f * s.wah_env);       // 3.6 kHz down to 300 Hz
+            const float g = enaga::dsp::tan_pi(hz / float(ENAGA_SAMPLE_RATE)), k = 0.2f, a = 1.0f / (1.0f + g * (g + k));
+            const float mix = s.wah, peak = 2.5f * k;                             // (the low-pass keeps the body, the band its voice)
+            float w1 = s.w1, w2 = s.w2;
+            for (uint32_t i = 0; i < n; i++) {
+                const float hp = (mono[i] - (k + g) * w1 - w2) * a;
+                const float bp = g * hp + w1, lp = g * bp + w2;
+                w1 = g * hp + bp;
+                w2 = g * bp + lp;
+                mono[i] += mix * (0.6f * lp + peak * bp - mono[i]);
+            }
+            s.w1 = w1, s.w2 = w2;
+        } else {
+            s.w1 = s.w2 = 0.0f;
+        }
+        const float sweep_s = 0.16f * enaga::dsp::exp2(float(5 - son(track, 3)) * 0.4f);   // BALAYE: about 70 ms .. 0.6 s
+        s.wah_env *= enaga::dsp::exp2(-float(n) / (sweep_s * float(ENAGA_SAMPLE_RATE)));
+    }
     // ENV FILTRE: each note moves the filter, up to 4 octaves up (or down), then it comes back in about a third of a second.
     if (note_starts_[m] != s.seen) s.seen = note_starts_[m], s.env = 1.0f;
     const float env_oct = float(strip_now(track, kFilterEnv)) * (4.0f / 64.0f) * s.env;
     s.env *= enaga::dsp::exp2(-float(n) * (1.0f / (0.12f * float(ENAGA_SAMPLE_RATE))));
     // Wide open as a low-pass without its peak and no envelope: nothing to do (as the instrument was).
-    if (type == 0 && s.freq > 0.985f && s.reso < 0.01f && s.wl > 0.99f && strip_now(track, kFilterEnv) == 0) { s.s1 = s.s2 = 0.0f; return; }
+    if (type == 0 && s.freq > 0.985f && s.reso < 0.01f && s.wl > 0.99f && s.steep == 0.0f && strip_now(track, kFilterEnv) == 0) { s.s1 = s.s2 = 0.0f; return; }
     // The filter follows the note a little (half: an octave higher, half an octave more open), from middle C.
     const float follow = note_hz_[m] > 20.0f ? 0.5f * enaga::dsp::log2(note_hz_[m] * (1.0f / 261.6f)) : 0.0f;
     float hz = 30.0f * enaga::dsp::exp2(s.freq * 9.2f + follow + env_oct);      // 30 Hz .. 18 kHz
@@ -2021,6 +2049,22 @@ void Groove::strip_sound(int track, float *mono, uint32_t n) {
         mono[i] = (wl * lp + wb * bp + wh * hp) * back;
     }
     s.s1 = s1, s.s2 = s2;
+    // 24 dB (LP24 BP24 HP24): a second stage, same kind, no peak of its own, mixed in as it glides.
+    if (s.steep > 0.0f) {
+        const float k2 = 1.414f, a2 = 1.0f / (1.0f + g * (g + k2)), wb2 = s.wb * k2, st = s.steep;
+        float s3 = s.s3, s4 = s.s4;
+        for (uint32_t i = 0; i < n; i++) {
+            const float in = mono[i];
+            const float hp = (in - (k2 + g) * s3 - s4) * a2;
+            const float bp = g * hp + s3, lp = g * bp + s4;
+            s3 = g * hp + bp;
+            s4 = g * bp + lp;
+            mono[i] = in + st * (wl * lp + wb2 * bp + wh * hp - in);
+        }
+        s.s3 = s3, s.s4 = s4;
+    } else {
+        s.s3 = s.s4 = 0.0f;
+    }
 }
 
 // PISTE's LARGEUR: the sound 11 ms later, added on one side and taken off the other (heard in mono: as it was).
@@ -2095,7 +2139,7 @@ void Groove::bass_settings(int track) {
     bass.set_shape(0.045f * enaga::dsp::exp2(float(son(track, 1) - 5) * 0.6f),     // GLISSE
                    0.16f * enaga::dsp::exp2(float(5 - son(track, 3)) * 0.4f),      // WAH: the sweep's length
                    float(son(track, 2)) * 0.2f);                                    // CLAQUE
-    bass.set_wah(amount(track, 0, kFx2, at));
+    bass.set_wah(0.0f);                               // (WAH: in the track's stage now, strip_sound, heard on every bass)
     bass.set_synth(mod_of(track, 1, master_head_), mod_of(track, 3, master_head_), mod_of(track, 4, master_head_),   // SUB ATTAQUE RELACHE
                    mod_of(track, 5, master_head_), mod_of(track, 6, master_head_), mod_of(track, 7, master_head_));  // FORME DISTO RESONANCE
     bass.set_wave(float(synth_at(track, 0, 0, master_head_)) * (1.0f / float(kSoundMax)),                          // SYNC (SON 1)

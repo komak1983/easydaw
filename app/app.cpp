@@ -843,12 +843,18 @@ public:
     // A PISTE setting of TRK 2-4, as synth_turn: STEP held, that step; REC playing, where it plays; else the setting.
     void strip_turn(int k, int delta, const char *name) {
         if (k != Groove::kLowCut) { strip_value_turn(k, delta, name); return; }
-        strip_value_turn(k, delta * 21, name);           // TYPE FILTRE: 3 choices, 2 notches each, shown by name
+        // TYPE FILTRE: 6 choices, one notch each, shown by name (each choice set at 0 25 50 75 100 125).
         const int step = groove_.master_playhead();
-        const int m = step_held_ >= 0 ? groove_.strip_movement(track_, k, step_held_) : kNoMovement;
-        const char *const kTypes[3] = {"FILTRE: COUPE HAUT", "FILTRE: BANDE", "FILTRE: COUPE BAS"};
+        auto now = [&]() {
+            const int m = step_held_ >= 0 ? groove_.strip_movement(track_, k, step_held_) : kNoMovement;
+            return m != kNoMovement ? m : step >= 0 && recording_ ? groove_.strip_now(track_, k) : groove_.strip_get(track_, k);
+        };
+        const int was = now(), pick = filter_type(was) + (delta > 0 ? 1 : delta < 0 ? -1 : 0), want = (pick < 0 ? 0 : pick > 5 ? 5 : pick) * 25;
+        strip_value_turn(k, want - was, name);
+        const char *const kTypes[6] = {"TYPE: LP12 COUPE HAUT", "TYPE: LP24 COUPE HAUT", "TYPE: BP12 BANDE", "TYPE: BP24 BANDE",
+                                       "TYPE: HP12 COUPE BAS", "TYPE: HP24 COUPE BAS"};
         if (!(shown_[0] == 'A' && shown_[1] == 'U'))     // (AUTO EFFACEE stays)
-            show_text(kTypes[filter_type(m != kNoMovement ? m : step >= 0 && recording_ ? groove_.strip_now(track_, k) : groove_.strip_get(track_, k))]);
+            show_text(kTypes[filter_type(now())]);
     }
     void strip_value_turn(int k, int delta, const char *name) {
         const int step = groove_.master_playhead();
@@ -890,6 +896,7 @@ public:
     const char *target_name(int t) {
         if (t < 0) return "-";
         if (song_owner()) return kSongNames[t];
+        if (t == 3 && melodic_here()) return "FREQUENCE";   // (TRK 2-4: PISTE A is titled FILTRE, its settings need not say it)
         if (t < 8) return effect_name(track_, t % 4, t >= 4);
         if (t < 12) return sound_name(track_, t - 8);
         if (t < 16) return has_tones() ? kToneNames[t - 12] : "-";
@@ -899,12 +906,12 @@ public:
         }
         if (t == kVibDelayT) return "RETARD VIB";
         if (t == kBassWidthT) return "LARGEUR ONDE";
-        if (t == kFilterEnvT) return "ENV FILTRE";
+        if (t == kFilterEnvT) return "ENVELOPPE";
         if (t == kVoiceCrunchT) return "CRUNCH";
         if (t >= kDrumCutT) return t == kDrumCutT ? "COUPE BAS" : "RESO COUPE";
         if (t >= kFlangeT) return t == kFlangeT ? "FLANGER" : "TEMPS FLANG";
         if (t >= kStripT) {
-            static const char *const kStripNames[Groove::kStripSettings] = {"ECHO REPET", "ECHO TEMPS", "ECHO BAISSE", "TYPE FILTRE", "RESO FILTRE", "LARGEUR", "LOFI",
+            static const char *const kStripNames[Groove::kStripSettings] = {"ECHO REPET", "ECHO TEMPS", "ECHO BAISSE", "TYPE", "RESO", "LARGEUR", "LOFI",
                                                                                  "VIT ARP", "VIBRATO", "OCTAVE", "FLANGER"};
             return kStripNames[t - kStripT];
         }
@@ -1040,6 +1047,7 @@ public:
         if (t < 8) { const int p = effect_param(t % 4, t >= 4); *lo = kParamMin[p], *hi = kParamMax[p]; }
         else if (t < 16) *hi = kSoundMax;
         else if (drum_k(t) >= 0) *lo = Groove::kSynthMin[drum_k(t)], *hi = Groove::kSynthMax[drum_k(t)];
+        else if (t == kFilterEnvT) *lo = -64, *hi = 64;   // ENVELOPPE (FILTRE): two-way, centred
         else if (t >= kModT) *hi = kSoundMax;   // (PISTE strip ones too, 0-127)
         else if (t >= kSynthT) *lo = Groove::kSynthMin[t - kSynthT], *hi = Groove::kSynthMax[t - kSynthT];
         else if (t == kEchoTime) *lo = 1, *hi = 12;
@@ -1063,7 +1071,7 @@ public:
     void target_text(char *out, int t) {
         const int v = target_value(t);
         if (!song_owner() && t == kStripT + Groove::kLowCut && melodic_slot(track_) >= 0) {   // TYPE FILTRE: its name
-            const char *const kTypes[3] = {"HAUT", "BANDE", "BAS"};   // (COUPE HAUT, BANDE, COUPE BAS: the knob's room)
+            const char *const kTypes[6] = {"LP12", "LP24", "BP12", "BP24", "HP12", "HP24"};   // (low/band/high-pass, 12 or 24 dB: simon)
             const char *n = kTypes[filter_type(v)];
             int i = 0;
             for (; n[i]; i++) out[i] = n[i];
@@ -1140,7 +1148,7 @@ public:
             static const char *const kSynthThemes[4] = {"TIMBRE", "MOUVEMENT", "NOTE", "JEU"};
             const bool synth = pencil_synth() || menu_synth();
             const char *theme = synth ? (bank == 3 && groove_.kind(track_) == kBass ? "ONDE" : kSynthThemes[bank])
-                                      : !song_owner() && melodic_here() && bank == 2 ? "MOUVEMENT" : kThemes[bank];
+                                      : !song_owner() && melodic_here() && bank == 2 ? "MOUVEMENT" : !song_owner() && melodic_here() && bank == 0 ? "FILTRE" : kThemes[bank];
             for (int i = 0; theme[i]; i++) title[n++] = theme[i];
             title[n] = 0;
         }

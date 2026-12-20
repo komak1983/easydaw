@@ -8,13 +8,15 @@ namespace easydaw {
 
 struct ChipDac {
     static constexpr uint32_t kHold = 3;           // 48 kHz / 3 = 16 kHz
-    float held = 0.0f;
+    float held = 0.0f, steps = 127.0f, inv = 1.0f / 127.0f;
     uint32_t tick = 0;
+    // Fewer levels than 8 bits (DISTO OSC): down to a handful, the volume's fade in stairs.
+    void set_steps(float s) { steps = s < 2.0f ? 2.0f : s > 127.0f ? 127.0f : s; inv = 1.0f / steps; }
     // 8 bits: -128..127 (round to the nearest level).
-    static float level(float x) {
+    float level(float x) const {
         x = x > 1.0f ? 1.0f : x < -1.0f ? -1.0f : x;
-        const float q = x * 127.0f;
-        return float(int(q + (q >= 0.0f ? 0.5f : -0.5f))) * (1.0f / 127.0f);
+        const float q = x * steps;
+        return float(int(q + (q >= 0.0f ? 0.5f : -0.5f))) * inv;
     }
     // One sample in, the converter's out.
     float step(float x) {

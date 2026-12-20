@@ -77,6 +77,28 @@ int main() {
         t.above("an 8 BITS bass sounds", rms(b), 0.01);
     }
 
+    // WAH (bass PISTE C1): heard on every bass, the 8 BITS too (they have no filter of their own); never louder than 2x.
+    for (int model = 0; model < kBassModelCount; model++) {
+        Buffer out[2];
+        for (int on = 0; on < 2; on++) {
+            enaga::clock::stop();
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_instrument(kBass, model);
+            g.set_param(kBass, 0, kFx2, on ? 127 : 0);
+            g.hit(kBass, 2, 100);
+            out[on] = channel(run(g, 0.5), 0);
+        }
+        double d = 0.0;
+        for (size_t i = 0; i < out[0].size(); i++) d += (out[0][i] - out[1][i]) * (out[0][i] - out[1][i]);
+        d = std::sqrt(d / double(out[0].size())) / (rms(out[0]) + rms(out[1]) + 1e-9);
+        std::printf("  WAH bass %d: %.3f (level %.3f -> %.3f)\n", model, d, rms(out[0]), rms(out[1]));
+        t.above("WAH: heard on every bass", d, 0.15);
+        t.below("WAH: not much louder", rms(out[1]), 2.0 * rms(out[0]) + 0.01);
+        t.above("WAH: not much quieter", rms(out[1]), 0.4 * rms(out[0]));
+    }
+
     // DUB: a tape delay that repeats the mix after the hit, and never runs away.
     {
         Groove g;
@@ -1602,7 +1624,13 @@ int main() {
                 t.check("ENV FILTRE down: each note closes it", diff(play(70, 0, 0), down) > 0.3);
                 t.below("ENV FILTRE: never clips", peak(up), Limiter::kCeiling + 1e-4);
             }
-            for (int type : {0, 64, 127})
+            for (int type : {0, 25, 50, 75, 100, 125}) {   // LP12 LP24 BP12 BP24 HP12 HP24: every choice its own sound
+                const Buffer b = play(45, type, 0), c = play(45, type == 125 ? 0 : type + 25, 0);
+                char what[80];
+                std::snprintf(what, sizeof what, "engine %d TYPE FILTRE %d: not the same as the next", engine, type);
+                t.check(what, diff(b, c) > 0.1);
+            }
+            for (int type : {0, 25, 64, 75, 127})
                 for (int reso : {0, 127}) {
                     const Buffer b = play(35, type, reso);
                     bool finite = true;

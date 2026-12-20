@@ -24,6 +24,17 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix) {
     const bool fm_on = mix.fm > 0.0f || fm_was != 0.0f;
     if (!fm_on) warm_f_ = 0;
     const float fm_to = warm_f_ < 300 ? 0.0f : mix.fm;
+    // EVOLUTION: a slow swing (about 7 s round) of the brightness and the vowel, while it sounds.
+    if (mix.evolve > 0.0f) {
+        evo_phase_ += float(n) * (0.14f / kRate);
+        evo_phase_ -= evo_phase_ >= 1.0f ? 1.0f : 0.0f;
+        const float s = sin_turns(evo_phase_);
+        to.tilt = clamp(to.tilt + 0.7f * mix.evolve * s, -1.0f, 1.0f);
+        to.vowel = clamp(to.vowel + 0.35f * mix.evolve * (s + 1.0f), 0.0f, 1.0f);
+    }
+    now_.vowel = glide(now_.vowel, to.vowel);
+    if (to.vowel == 0.0f && now_.vowel < 0.002f) now_.vowel = 0.0f;
+    now_.evolve = mix.evolve;
     now_.tilt = glide(now_.tilt, to.tilt);
     now_.chorus = glide(now_.chorus, to.chorus);
     now_.vibrato = glide(now_.vibrato, to.vibrato);
@@ -54,6 +65,26 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix) {
             mono[i] = x + wet * (ld - x) + br * (x - lb);
         }
         low_dark_ = ld, low_bright_ = lb;
+    }
+    // VOYELLE: the sound through a voice's two formants, A (800 Hz, 1.2 kHz) to O (400, 800 Hz), blended in.
+    if (now_.vowel > 0.0f || was.vowel > 0.0f) {
+        const float v0 = was.vowel, v1 = now_.vowel, q = 0.18f;
+        float v = v0, f1 = 6.2831853f * (800.0f - 400.0f * v0) / kRate, f2 = 6.2831853f * (1200.0f - 400.0f * v0) / kRate;
+        const float dv = (v1 - v0) * inv, df1 = (6.2831853f * (800.0f - 400.0f * v1) / kRate - f1) * inv,
+                    df2 = (6.2831853f * (1200.0f - 400.0f * v1) / kRate - f2) * inv;
+        float l1 = f1_low_, b1 = f1_band_, l2 = f2_low_, b2 = f2_band_;
+        for (uint32_t i = 0; i < n; i++) {
+            v += dv, f1 += df1, f2 += df2;
+            const float x = mono[i];
+            l1 += f1 * b1;
+            b1 += f1 * (x - l1 - q * b1);
+            l2 += f2 * b2;
+            b2 += f2 * (x - l2 - q * b2);
+            const float formants = 2.2f * q * b1 + 1.5f * q * b2;
+            mono[i] = x + v * (formants - 0.6f * x);
+        }
+        const bool ok = l1 - l1 == 0.0f && b1 - b1 == 0.0f && l2 - l2 == 0.0f && b2 - b2 == 0.0f;
+        f1_low_ = ok ? l1 : 0.0f, f1_band_ = ok ? b1 : 0.0f, f2_low_ = ok ? l2 : 0.0f, f2_band_ = ok ? b2 : 0.0f;
     }
     // A resonant peak (about 1.2 kHz), added.
     if (now_.peak > 0.0f || was.peak > 0.0f) {

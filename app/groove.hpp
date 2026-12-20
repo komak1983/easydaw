@@ -91,7 +91,7 @@ constexpr int kRoll = kStart, kShape = kEnd;
 // kReverse: the voices' ENVERS, 0 or 1; the drums' PENTE (one each, a note held on a pad): -64 each roll hit softer than
 // the one before, 0 all alike, 64 each louder (as songs kept 0 there).
 constexpr int kSlopeMax = 64;
-constexpr int kParamMin[kParamCount] = {-24, 1, 0, 0, 0, 0, 0, 0, -kSlopeMax, 0, -64, -12, -12, -kFineMax, -kFineMax};   // velocity 0: silent; PAN / HAUTEUR -64 (= -kDrumPanMax)
+constexpr int kParamMin[kParamCount] = {-24, -32, 0, 0, 0, 0, 0, 0, -kSlopeMax, 0, -64, -12, -12, -kFineMax, -kFineMax};   // velocity 0: silent; PAN / HAUTEUR -64 (= -kDrumPanMax)
 constexpr int kAmountMax = 127;            // FORCE, ECHO, REVERB / FLOU and the effects: 0 (off) to 127 (0-32 before version 26)
 // Version 19: DUREE 1 to 32 (drums and voices: 16 as made, as 5 was; the bass in quarter steps up to 16, then by
 // 3 to a whole bar at 32; the pad in steps, the piano in half steps); the drums' GAIN 0-32 (26 as made), PAN +-16.
@@ -104,11 +104,18 @@ constexpr int kParamStartV25[kTrackCount][kParamCount] = {
     {0, 16, 100, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0, 0, 0}, {0, 3, 40, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0, 0, 0}, {0, 16, 100, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0, 0, 0},
     {0, 8, 55, 26, 6, 16, 0, 0, 0, 26, 0, 0, 0, 0, 0}, {0, 2, 70, 29, 6, 10, 0, 0, 0, 26, 0, 0, 0, 0, 0},     // pad (length in steps), piano
     {0, 8, 100, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0, -kFineMax, kFineMax}, {0, 16, 100, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0, -kFineMax, kFineMax}};  // KEY, LOOPER: steps
+// Version 29: the track's DUREE is a multiplier over the notes' own lengths (simon): 0 as they are, -8 half, +8
+// twice, -32 a 16th, +32 sixteen times (as far as a note goes); never recorded. A note's length is a kLength movement on its step (1-32); a
+// step without one lasts as made (kNoteLengthStart).
 constexpr int kParamStart[kTrackCount][kParamCount] = {
-    {0, 16, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, 0, 0}, {0, 3, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, 0, 0},
-    {0, 16, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, 0, 0},
-    {0, 8, 100, 103, 0, 32, 0, 0, 0, 103, 0, 0, 0, 0, 0}, {0, 2, 100, 115, 0, 20, 0, 0, 0, 103, 0, 0, 0, 0, 0},     // pad (length in steps), piano (no echo, a little reverb: simon)
-    {0, 8, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, -kFineMax, kFineMax}, {0, 16, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, -kFineMax, kFineMax}};  // KEY, LOOPER: steps
+    {0, 0, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, 0, 0}, {0, 0, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, 0, 0},
+    {0, 0, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, 0, 0},
+    {0, 0, 100, 103, 0, 32, 0, 0, 0, 103, 0, 0, 0, 0, 0}, {0, 0, 100, 115, 0, 20, 0, 0, 0, 103, 0, 0, 0, 0, 0},     // pad, piano (no echo, a little reverb: simon)
+    {0, 0, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, -kFineMax, kFineMax}, {0, 0, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, -kFineMax, kFineMax}};
+// A note's length as made (the old DUREE start): drums 16 (the whole sound), bass 3 quarter steps, pad 8 steps,
+// piano 2 half steps, KEY 8 steps, LOOPER 16 steps.
+constexpr int kNoteLengthStart[kTrackCount] = {16, 3, 16, 8, 2, 8, 16};
+constexpr int kLengthMultMax = 32;   // the DUREE multiplier, -32..32 (kParamMin/kParamMax of kLength)
 // TRK 2-4 (1.1.1): FILTRE is the track's analog filter (PISTE A, with TYPE FILTRE and RESO FILTRE), after the
 // instrument; the instruments' own filters stay as they were made, at these (bass, pad, piano).
 constexpr float kMadeFilter[kTrackCount] = {1.0f, 0.40f, 1.0f, 0.55f, 0.70f, 1.0f, 1.0f};
@@ -139,10 +146,13 @@ constexpr int kParamStartV14[kTrackCount][kParamsV13] = {
     {0, 5, 100, 10, 0, 0, 0, 0, 0}, {0, 10, 100, 10, 0, 0, 0, 0, 0}};
 constexpr bool is_amount(int p) { return p == 3 || p == 4 || p == 5 || p == 6 || p == 7; }   // those
 constexpr int kNoMovement = -128;
-// A note played in another octave (OCTAVE keys) keeps it on its step as a mark, relative to the track's HAUTEUR (so
-// HAUTEUR turned moves it too, and never wipes it, simon): kOctaveMark + octaves (-3 to 3) in the pitch's movements.
-constexpr int kOctaveMark = 100;
-constexpr bool is_octave_mark(int m) { return m >= kOctaveMark - 3 && m <= kOctaveMark + 3; }
+// Version 29 (simon: notes, track, master apart): what a note carries is on its step, the track's knob acts over it.
+// HAUTEUR: a note's own pitch, in semitones over the track's HAUTEUR (an octave played: 12 a notch), never an
+// automation; the track's HAUTEUR transposes every note. (Version 28 kept octaves as marks, kOctaveMarkV28 + octaves.)
+constexpr int kOctaveMarkV28 = 100;
+constexpr bool is_octave_mark_v28(int m) { return m >= kOctaveMarkV28 - 3 && m <= kOctaveMarkV28 + 3; }
+// What a note carries on its step (its pitch over HAUTEUR, length, force): never an automation, the track's knob acts over it.
+constexpr bool note_param(int p) { return p == 0 || p == 1 || p == 3; }   // kPitch, kLength, kVelocity
 // How loud a pad hit sounds, from its velocity (1 to 127): a wide curve, so a soft touch is really soft (6 %) and
 // a hard one full; FORCE 10 on its step is the same as a hit at 127.
 inline float pad_level(int velocity) {
@@ -283,6 +293,8 @@ struct Song {
     // (version 24) COMPRESSE, DISTO, ECRASE, RADIO on the three voices, as on the other tracks
     int8_t voice_tones[kTrackCount - kToneTracks][kToneSettings];
     int8_t voice_tone_movements[kTrackCount - kToneTracks][kToneSettings][kMaxSteps];
+    // (version 30) the kit's knobs (no drum held): over each drum's own setting (added; DUREE: its multiplier's), never erasing it
+    int8_t drum_kit[kParamCount];
 };
 // Version 23: the song's ARPEGE and DUREE only after kMasterCount, no COMPRESSE... on the voices.
 struct SongV23 {
@@ -523,7 +535,9 @@ struct SongV15 {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 28;   // 28: a voice pad's HAUTEUR +-1 semitone, fine; GLOBAL ARPEGE -> REPETE (to_v28)
+constexpr uint32_t kSongVersion = 30;   // 30: the drum kit's knobs over each drum's (to_v30)
+constexpr uint32_t kSongVersionV29 = 29;   // 29: DUREE a multiplier over the notes' (to_v29)
+constexpr uint32_t kSongVersionV28 = 28;   // 28: a voice pad's HAUTEUR +-1 semitone, fine; GLOBAL ARPEGE -> REPETE (to_v28)
 constexpr uint32_t kSongVersionV27 = 27;   // 27: TRK 2-4 FILTRE is the track's analog filter (open at 100: to_v27)
 constexpr uint32_t kSongVersionV26 = 26;   // 26: most settings 0-127, pans and HAUTEUR -64..64 (to_v26); 25: the voices' DEBUT, FIN fine, DUREE in steps (KEY, LOOPER), SON A-B envelope
 constexpr uint32_t kSongVersionV25 = 25;   // what to_v25() gives, made 26 by to_v26()
@@ -746,7 +760,7 @@ public:
     // new settings, 0-127, 0 = the sound as it was: bass COULEUR BRILLANCE SUB DETUNE / ATTAQUE RELACHE FORME DISTO RESONANCE,
     // piano DURETE DETUNE TON ATTAQUE DECLIN INHARMONIE BRUIT OCTAVE, pad and the rest BRILLANT DETUNE BRUIT RESONANCE
     // VIBRATO HARMONIQUES PARTIELS OCTAVE (see mod_mix). Their values and the live block's movements: a small file.
-    static constexpr int kDrumSynth = 6, kMelodicSynth = 12, kSynthLanes = kRows * kDrumSynth + kMelodicCount * kMelodicSynth;
+    static constexpr int kDrumSynth = 6, kMelodicSynth = 15, kSynthLanes = kRows * kDrumSynth + kMelodicCount * kMelodicSynth;
     static constexpr int kSynthMin[kDrumSynth] = {0, -64, 0, 0, -64, -64}, kSynthMax[kDrumSynth] = {127, 64, 127, 127, 64, 64};   // + ATTAQUE CLIC, CHUTE HAUTEUR
     static constexpr int synth_lane(int track, int row, int k) {
         return track == kDrums ? (k >= 0 && k < kDrumSynth ? (row & (kRows - 1)) * kDrumSynth + k : -1)
@@ -823,25 +837,30 @@ public:
         for (int l = 0; l < kSynthLanes; l++) if (synth_val_[l] < 0 && l >= kRows * kDrumSynth) synth_val_[l] = 0;
         synth_serial_ = synth_serial_ + 1;
     }
-    // PISTE of TRK 2-4, settings 0-127 (0: off), on the song's steps too, kept in a file of their own (STRIP.BIN):
-    // the MIDI echo (REPETITIONS, TEMPS in steps, BAISSE of force each time), COUPE BAS and its RESO, LARGEUR, LOFI;
-    // and (SYNTHESE) VIT ARP, the bass's VIBRATO and OCTAVE; FLANGER (one knob: turned, it sweeps).
-    // The drums: each drum's FLANGER and TEMPS FLANG (k = row * 2 + 0 or 1), then the kit's COUPE BAS and RESO COUPE
-    // (k = kDrumCut, kDrumCut + 1). The voices (SPLIT, KEY, LOOPER): their CRUNCH (k = 0).
-    static constexpr int kStripSettings = 14, kDrumCut = kRows * 2, kDrumStrip = kDrumCut + 2, kVoiceStrip = 1;
-    static constexpr int kStripLanes = kMelodicCount * kStripSettings + kDrumStrip + kVoiceTracks * kVoiceStrip;
-    static constexpr int strip_count(int track) {
-        return track == kDrums ? kDrumStrip : melodic_slot(track) >= 0 ? kStripSettings : is_voice(track) ? kVoiceStrip : 0;
-    }
+    // The strip: every track's settings 0-127 (0: off), on the song's steps too, kept in a file of their own (STRIP.BIN),
+    // the same on the 7 tracks (PISTE is the same everywhere, simon): the MIDI echo (REPETITIONS, TEMPS in steps, BAISSE
+    // of force each time), TYPE and RESO of the filter, LARGEUR, LOFI; (SYNTHESE) VIT ARP, the bass's VIBRATO and OCTAVE;
+    // FLANGER (one knob: turned, it sweeps); RETARD VIB; LARGEUR ONDE; ENV FILTRE; CRUNCH; BAISSE (under the kick), HACHE
+    // (cut in time), AUTOPAN; FREQUENCE (the drums' and voices' filter: TRK 2-4 keep their FILTRE param).
+    // The drums then have each drum's FLANGER and TEMPS FLANG (k = kDrumFlange + row * 2 + 0 or 1).
     enum StripSetting : int { kEchoRepeats, kEchoSteps, kEchoFall, kLowCut, kLowReso, kWidth, kLofi, kArpSpeed, kBassVibrato, kBassOctave, kFlanger,
-                              kVibDelay, kBassWidth, kFilterEnv };   // (kBassWidth: LARGEUR ONDE, the bass's)   // RETARD VIB (pad, winds): the vibrato comes in later, on the notes held
+                              kVibDelay, kBassWidth, kFilterEnv, kCrunch, kDuck, kHache, kAutoPan, kFreq };   // (kBassWidth: LARGEUR ONDE, the bass's)   // RETARD VIB (pad, winds): the vibrato comes in later, on the notes held
+    static constexpr int kStripSettings = 19, kDrumFlange = kStripSettings, kDrumStrip = kDrumFlange + kRows * 2;
+    static constexpr int kStripLanes = kTrackCount * kStripSettings + kRows * 2;
+    static constexpr int strip_count(int track) { return track == kDrums ? kDrumStrip : track >= 0 && track < kTrackCount ? kStripSettings : 0; }
     static constexpr int strip_lane(int track, int k) {
-        return track == kDrums ? (k >= 0 && k < kDrumStrip ? kMelodicCount * kStripSettings + k : -1)
-             : is_voice(track) ? (k >= 0 && k < kVoiceStrip ? kMelodicCount * kStripSettings + kDrumStrip + voice_slot(track) * kVoiceStrip + k : -1)
-             : melodic_slot(track) >= 0 && k >= 0 && k < kStripSettings ? melodic_slot(track) * kStripSettings + k : -1;
+        return track < 0 || track >= kTrackCount || k < 0 ? -1 : k < kStripSettings ? track * kStripSettings + k
+             : track == kDrums && k < kDrumStrip ? kTrackCount * kStripSettings + (k - kDrumFlange) : -1;
     }
-    // ENV FILTRE (TRK 2-4) is two-way, -64 (each note closes the filter) to 64 (opens it); the others 0-127.
-    static constexpr bool strip_two_way(int l) { return l < kMelodicCount * kStripSettings && l % kStripSettings == kFilterEnv; }
+    // As made: 0 (off), FREQUENCE 127 (wide open).
+    static constexpr int strip_start(int l) { return l < kTrackCount * kStripSettings && l % kStripSettings == kFreq ? kSoundMax : 0; }
+    static constexpr int strip_start_k(int k) { return k == kFreq ? kSoundMax : 0; }
+    // HACHE: OFF and 5 lengths (one notch each): BLANCHE NOIRE CROCHE DOUBLE 1/32.
+    static constexpr int kChopChoices = 6;
+    static constexpr int chop_choice(int v) { return v <= 0 ? 0 : 1 + (v - 1) * (kChopChoices - 1) / kSoundMax; }
+    static constexpr int chop_middle(int c) { return c <= 0 ? 0 : 1 + ((c - 1) * kSoundMax + kSoundMax / 2) / (kChopChoices - 1); }
+    // ENV FILTRE is two-way, -64 (each note closes the filter) to 64 (opens it); the others 0-127.
+    static constexpr bool strip_two_way(int l) { return l < kTrackCount * kStripSettings && l % kStripSettings == kFilterEnv; }
     static constexpr int strip_clamp(int l, int v) {
         return strip_two_way(l) ? (v < -64 ? -64 : v > 64 ? 64 : v) : (v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
     }
@@ -903,7 +922,7 @@ public:
     }
     void reset_strip() {
         for (int l = 0; l < kStripLanes; l++) {
-            strip_val_[l] = 0;
+            strip_val_[l] = int8_t(strip_start(l));
             { for (int st = 0; st < kMaxSteps; st++) pat_->strip_mv_[l][st] = int8_t(kNoMovement); col_changed(); }
         }
         strip_serial_ = strip_serial_ + 1;
@@ -1178,6 +1197,9 @@ public:
 
     // A drum's or the bass's settings (any of the bass's rows gives its one set), and the steps' movements.
     int param(int track, int row, int p) const { return param_[track][param_row(track, row, p)][p]; }
+    // The drum kit's knob (no drum held, simon): added over every drum's own setting, which stays as it was.
+    int kit(int p) const { return kit_[p]; }
+    void set_kit(int p, int v) { kit_[p] = int8_t(v < -127 ? -127 : v > 127 ? 127 : v); }
     void set_param(int track, int row, int p, int value);
     // The movement recorded on a step, or kNoMovement.
     // What the screen shows on a step: its FORCE (0-127), its length in steps (0: not shown) and ROULE's hits (1: none).
@@ -1192,23 +1214,26 @@ public:
     void record_movement(int track, int row, int p, int step, int value);
     void clear_movements(int track, int row);
     void clear_movements(int track, int row, int p);   // that setting's only
-    // An octave on a note's step (0: none), relative to HAUTEUR (kOctaveMark).
+    // An octave on a note's step (0: none), over HAUTEUR.
     void mark_octave(int track, int row, int step, int octaves) {
         if (step < 0 || step >= kMaxSteps) return;
         pat_->movement_[track][param_row(track, row, kPitch)][kPitch][step] =
-            int8_t(octaves == 0 ? kNoMovement : kOctaveMark + (octaves < -3 ? -3 : octaves > 3 ? 3 : octaves));
+            int8_t(octaves == 0 ? kNoMovement : 12 * (octaves < -2 ? -2 : octaves > 2 ? 2 : octaves));
     }
-    int step_value(int track, int row, int p, int step) const { return own_value(track, row, p, step); }   // a step's own setting (an octave mark read over HAUTEUR)
+    int step_value(int track, int row, int p, int step) const { return own_value(track, row, p, step); }   // a step's own setting (its pitch over HAUTEUR)
     int octave_mark(int track, int row, int step) const {   // a note's octave on its step (marked, or an old song's whole octaves)
         const int m = step >= 0 && step < kMaxSteps ? movement(track, row, kPitch, step) : kNoMovement;
-        return is_octave_mark(m) ? m - kOctaveMark : 0;
+        return m != kNoMovement && m % 12 == 0 ? m / 12 : 0;
     }
     void clear_movement(int track, int row, int p, int step) {   // one step's
         if (step >= kMaxSteps) { if (track == kDrums && step < kStepIds) pat_->ext_move_[row][p][step - kMaxSteps] = int8_t(kNoMovement); ext_serial_ = ext_serial_ + 1; }
         else if (step >= 0) pat_->movement_[track][param_row(track, row, p)][p][step] = int8_t(kNoMovement);
     }
     bool has_movements(int track, int row) const;
-    int value_at(int track, int row, int p, int step) const { return value(track, row, p, step); }   // the step's or the setting
+    int value_at(int track, int row, int p, int step) const { return value(track, row, p, step); }
+    // A note's length in the track's own units (drums and SPLIT 16 = the whole sound, bass quarter steps, pad and
+    // KEY/LOOPER steps, piano half steps): the note's own, times the track's DUREE and the song's.
+    float length_units(int track, int row, int step) const;   // the step's or the setting
 
     // The whole groove, to keep on the card and bring back (main context). load_from is false for a Song it can't
     // read (another version), and then changes nothing.
@@ -1299,6 +1324,7 @@ private:
     bool gains_set_ = false;
     void mix_voice(int track, float *left, float *right, uint32_t from, uint32_t n);
     void mix_keys(float *left, float *right, uint32_t from, uint32_t n);
+    void add_under(const float *one, float *mono, uint32_t n, int m, int row, float from, float to);   // SUB
     int32_t gate_frames(int track, int step, int row = 0) const;   // a step's note length, in frames
     float step_frames(int track, int row) const;      // a row's step, in frames
     void run_later(uint32_t frames);                  // the rolls' and the arpeggios' notes due in this block
@@ -1306,7 +1332,7 @@ private:
     // ARPEGE: the rows to play (a single note: with two above it), one after the other; false when it is off.
     void start_arp(int track, const bool *rows, int step, float velocity);
     int value(int track, int row, int p, int step) const;
-    int song_length(int v) const;
+    float song_length(float v) const;
     int own_value(int track, int row, int p, int step) const;   // without the song's DUREE
     // An amount (FORCE, the sends, the effects) as 0 to 1; or as 0 to 10, as the effects counted before (1 at least
     // if on): ROULE's hits, ARPEGE's speed, BEGAIE's cuts.
@@ -1368,13 +1394,14 @@ private:
         float wah = 0.0f, wah_env = 0.0f, w1 = 0.0f, w2 = 0.0f;   // the bass's WAH: its mix, its sweep (1 as a note starts), its band-pass
         uint32_t wah_seen = 0;
         enaga_delay_line late = {nullptr, 0, 0};
+        bool late_cold = true;                         // (LARGEUR off: its late copy not kept)
     };
-    StripState strip_state_[kMelodicCount];
-    enaga::dsp::Tape lofi_[kMelodicCount];           // LOFI: Enaga's tape
-    float strip_late_[kMelodicCount][1024] = {};
+    StripState strip_state_[kTrackCount + 1];        // a track each (the drums: their left; the last: their right)
+    enaga::dsp::Tape lofi_[kTrackCount + 1];         // LOFI: Enaga's tape
+    float strip_late_[kTrackCount][1024] = {};
     struct Flange { float time = 0.0f, feed = 0.0f; uint32_t at = 0; };   // a drum's FLANGER: gliding, where it writes
-    Flange flange_[kSoundCount + kMelodicCount];       // the 8 drums, then TRK 2-4
-    float flange_buf_[kSoundCount + kMelodicCount][512] = {};
+    Flange flange_[int(kSoundCount) + int(kTrackCount) + 1];       // the 8 drums, then a track each (+ the drums' right)
+    float flange_buf_[int(kSoundCount) + int(kTrackCount) + 1][512] = {};
     void flanger(int s, float *mono, uint32_t n);
     void flange(int i, float feed, float time, float *mono, uint32_t n);
     struct Echo {                                     // ECHO MIDI: a step's notes again, later and softer
@@ -1386,7 +1413,9 @@ private:
     Echo echoes_[kMelodicCount][4];
     uint8_t echo_next_[kMelodicCount] = {};
     void start_echo(int track, uint32_t rows, int step, float velocity, int32_t gate);
-    void strip_sound(int track, float *mono, uint32_t n);
+    void strip_sound(int track, float *mono, uint32_t n, int si = -1);
+    void track_time(int track, float *mono, uint32_t n, bool duck, bool duck_only = false);   // BAISSE and HACHE (C DYNAMIQUE)
+    float autopan(int track) const;                                    // AUTOPAN: -1 left .. 1 right, now
     void widen(int track, const float *mono, uint32_t n, float gl, float gr, float *ol, float *orr);
     int8_t synth_buf_[kSynthLanes * (1 + kMaxSteps)] = {};
     ToneMods post_[kMelodicCount];                      // the colour of each free track's sound (see mod_mix)
@@ -1480,6 +1509,8 @@ private:
     int16_t played_step_[kTrackCount][kRows] = {};       // the step each row played last (-1: a pad), for its sends
     volatile uint8_t swing_ = kSwingMin;
     volatile int8_t param_[kTrackCount][kRows][kParamCount] = {};
+    volatile int8_t kit_[kParamCount] = {};          // the drum kit's knobs, over each drum's own (Song.drum_kit)
+    int drum_param(int track, int row, int p) const;  // a setting, the kit's over a drum's
     volatile uint32_t sample_length_[kRows] = {};
     float *samples_[kRows] = {};
     float *voice_[kVoiceTracks] = {};
@@ -1536,11 +1567,18 @@ private:
     void run_arp(int track, Arp &a);
     void bass_settings(int track);                    // the bass voice's settings now
     void crunch(float *mono, uint32_t n, float amount, float worn, int *count, float *held);
-    int voice_crush_count_[kVoiceTracks] = {};       // the voices' CRUNCH
-    float voice_crush_held_[kVoiceTracks] = {};
-    enaga_svf drum_hp_[kSoundCount] = {};             // the kit's COUPE BAS, a drum each
-    float drum_cut_ = 0.0f, drum_reso_ = 0.0f;
+    int track_crush_count_[kTrackCount + 1] = {};    // PISTE's CRUNCH, a track each (+ the drums' right)
+    float track_crush_held_[kTrackCount + 1] = {};
+    float kick_lp_ = 0.0f, kick_env_ = 0.0f;          // BAISSE: the drums' lows, followed
+    float duck_[ENAGA_BLOCK_FRAMES] = {};             // (how much under the kick, this block: 0 to 1)
+    float chop_gain_[kTrackCount] = {}, chop_ph_[kTrackCount] = {};   // HACHE: how shut at the end of the last block (0 open), where in its length
+    bool chop_rise_[kTrackCount] = {};               // (rising: a length just began)
+    float beat_block_ = 0.0f, beat_now_ = 0.0f, beat_step_ = 0.0f;   // the song's beat at the block's start, at this part's, a frame's worth
+    uint32_t track_hits_[kTrackCount] = {};           // notes started on the drums and voices (ENV FILTRE)
     float note_hz_[kMelodicCount] = {};
+    // SUB (pad, piano; as the bass's): under each note, a sine an octave down following that note's level (mix_keys).
+    float sub_was_[kMelodicCount] = {};   // SUB's amount the last block ended on (glided across each block)
+    float sub_dt_[kMelodicCount][kRows] = {}, sub_phase_[kMelodicCount][kRows] = {}, sub_env_[kMelodicCount][kRows] = {};
     uint32_t note_starts_[kMelodicCount] = {};      // notes started on the free track (ENV FILTRE starts again with each)             // the free track's last note (BRUIT's FM follows it)
     uint32_t note_age_[kMelodicCount] = {};          // frames since the free track's last note started (RETARD VIB)
     float crush_held_[kSoundCount] = {};             // CRUNCH: the sample held, and for how long yet
@@ -1577,16 +1615,15 @@ private:
     enaga::dsp::StereoDelay echo_fx_;
     bool echo_ready_ = false;
     float send_l_[ENAGA_BLOCK_FRAMES] = {}, send_r_[ENAGA_BLOCK_FRAMES] = {};
-    HalfReverb reverb_fx_, drum_verb_fx_;            // (at 24 kHz: master.hpp)   // the song's; the drums' own (TAILLE, TON on their SON)
-    int verb_set_ = -1, drum_verb_set_ = -1;          // the settings they were set to last
+    HalfReverb reverb_fx_;            // (at 24 kHz: master.hpp)   // the song's; the drums' own (TAILLE, TON on their SON)
+    int verb_set_ = -1;          // the settings they were set to last
     volatile uint32_t prof_[kProfCount] = {};
     volatile uint32_t prof_reset_ = 0;
     uint32_t prof_reset_seen_ = 0;
     volatile uint32_t prof_peak_[kProfCount] = {}, prof_blocks_ = 0, prof_peak_reset_ = 0;
     volatile int prof_peak_step_ = -1;
     uint32_t prof_prev_[kProfCount] = {}, prof_peak_seen_ = 0;
-    uint32_t drum_verb_tail_ = 0, verb_tail_ = 0, echo_tail_ = 0;   // frames their tails still sound
-    float dverb_l_[ENAGA_BLOCK_FRAMES] = {}, dverb_r_[ENAGA_BLOCK_FRAMES] = {};
+    uint32_t drums_tail_ = 0, verb_tail_ = 0, echo_tail_ = 0;   // frames their tails still sound
     MasterFx master_fx_;
     Comb comb_;                                       // GLOBAL PEIGNE (the old BEGAIE's place in the song)
     Pump pump_;                                       // GLOBAL POMPE and VIT POMPE (the old ROBOT's)

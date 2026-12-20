@@ -1476,6 +1476,7 @@ int main() {
         auto loud = [](Groove &g) {
             g.init();
             for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            run(g, 0.05);                                  // (the settings glide there first)
             g.hit(kDrums, kSnare, 127);
             return rms(channel(run(g, 0.2), 0));
         };
@@ -1486,7 +1487,21 @@ int main() {
         dark.set_master(kMasterFilter, -64);
         t.below("FILTRE -10 takes most of a snare away", loud(dark), base * 0.5);
         crushed.set_master(kMasterCrush, 127);
-        t.check("TRITURE changes the sound", std::abs(loud(crushed) - base) > base * 0.05);
+        {   // TRITURE: another sound (brought back to the same level: never louder)
+            auto sound = [](Groove &g) {
+                g.init();
+                for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+                run(g, 0.05);
+                g.hit(kDrums, kSnare, 127);
+                return channel(run(g, 0.2), 0);
+            };
+            Groove plain2;
+            const Buffer a = sound(plain2), b = sound(crushed);
+            double d = 0;
+            for (size_t i = 0; i < a.size() && i < b.size(); i++) d += (double(a[i]) - b[i]) * (double(a[i]) - b[i]);
+            t.check("TRITURE changes the sound", std::sqrt(d / double(a.size())) > base * 0.2);
+            t.below("TRITURE: never louder", rms(b), base * 1.05);
+        }
 
         // A version 10 song comes back with the SON settings, effects and volume as made.
         static SongV10 v10;
@@ -1883,6 +1898,16 @@ int main() {
             char what[64];
             std::snprintf(what, sizeof what, "NAPPE setting %d moving: no click", lane);
             t.below(what, click_ratio(all), 25.0);
+        }
+        // A note played an octave up keeps it over HAUTEUR: HAUTEUR turned moves it too (simon).
+        {
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.mark_octave(kBass, 0, 3, 1);
+            const int before = g.step_value(kBass, 0, kPitch, 3);
+            g.set_param(kBass, 0, kPitch, g.param(kBass, 0, kPitch) + 2);
+            t.check("an octave mark follows HAUTEUR", g.step_value(kBass, 0, kPitch, 3) == before + 2 && g.octave_mark(kBass, 0, 3) == 1);
         }
         // PEIGNE: past 80 the mix's lows come back (simon): a 60 Hz tone keeps more of itself at 127 than at 80.
         {

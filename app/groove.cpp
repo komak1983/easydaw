@@ -373,6 +373,7 @@ int Groove::value(int track, int row, int p, int step) const {
 int Groove::own_value(int track, int row, int p, int step) const {
     if (step >= 0 && step < kMaxSteps) {
         const int m = movement(track, row, p, step);
+        if (p == kPitch && is_octave_mark(m)) return param(track, row, p) + 12 * (m - kOctaveMark);   // (a note's octave, over HAUTEUR)
         if (m != kNoMovement) return m;
     }
     return param(track, row, p);
@@ -2060,6 +2061,21 @@ static inline uint32_t cycles() {
 #endif
 }
 
+// A safety (simon: a sound running away, then one ear silent for good): what is not a number (NaN, infinite) becomes
+// silence and the rest is held within +-8, before anything with a memory (the echo, the reverbs, the master's
+// filters) can keep it forever. True when something had to be cleaned.
+static bool clean(float *x, uint32_t n) {
+    bool bad = false;
+    for (uint32_t i = 0; i < n; i++) {
+        float v = x[i];
+        const bool ok = v - v == 0.0f;                  // (false for NaN and infinities)
+        bad = bad || !ok || v > 8.0f || v < -8.0f;
+        v = ok ? v : 0.0f;
+        x[i] = __builtin_fminf(__builtin_fmaxf(v, -8.0f), 8.0f);
+    }
+    return bad;
+}
+
 // A track's sound (mono) into the mix at l, r (ol null: not there), and into two sends (each skipped when not sent).
 // The gains glide from where they were to the new ones across the block (Enaga's ramped add, prebuilt for the unit):
 // a step's new VOLUME, PAN or send never jumps, whatever the block.
@@ -2070,14 +2086,15 @@ static void add_mix(MixGain &g, const float *mono, uint32_t n, float l, float r,
         for (int k = 0; k < 6; k++) g.now[k] = target[k];
         g.set = true;
     }
-    const float inv = 1.0f / float(n);
+    // (Glided too, about 5 ms: a step's VOLUME, PAN or send moved in one block still clicked, simon.)
+    const float inv = 1.0f / float(n), k5 = float(n) * (1.0f / 240.0f) < 1.0f ? float(n) * (1.0f / 240.0f) : 1.0f;
     float step[6];
-    for (int k = 0; k < 6; k++) step[k] = (target[k] - g.now[k]) * inv;
+    for (int k = 0; k < 6; k++) step[k] = (target[k] - g.now[k]) * k5 * inv;
     if (ol) enaga_ramp_stereo_add(mono, ol, orr, int(n), &g.now[0], &g.now[1], step[0], step[1]);
     else g.now[0] = target[0], g.now[1] = target[1];
-    if (send > 0.0f || g.now[2] != 0.0f || g.now[3] != 0.0f) enaga_ramp_stereo_add(mono, sl, sr, int(n), &g.now[2], &g.now[3], step[2], step[3]);
+    if (send > 0.0f || g.now[2] > 1e-5f || g.now[3] > 1e-5f) enaga_ramp_stereo_add(mono, sl, sr, int(n), &g.now[2], &g.now[3], step[2], step[3]);
     else g.now[2] = target[2], g.now[3] = target[3];
-    if (verb > 0.0f || g.now[4] != 0.0f || g.now[5] != 0.0f) enaga_ramp_stereo_add(mono, vl, vr, int(n), &g.now[4], &g.now[5], step[4], step[5]);
+    if (verb > 0.0f || g.now[4] > 1e-5f || g.now[5] > 1e-5f) enaga_ramp_stereo_add(mono, vl, vr, int(n), &g.now[4], &g.now[5], step[4], step[5]);
     else g.now[4] = target[4], g.now[5] = target[5];
 }
 
@@ -2194,7 +2211,7 @@ void Groove::strip_sound(int track, float *mono, uint32_t n) {
     s.wh += ((type == 2 ? 1.0f : 0.0f) - s.wh) * 0.35f;
     // LOFI (PISTE, D SALE): through Enaga's tape, wobbling, duller, a little hiss; mixed in as it glides.
     const float lofi = float(strip_now(track, kLofi)) * (1.0f / float(kSoundMax)), was = s.lofi;
-    s.lofi += (lofi - s.lofi) * 0.35f;
+    s.lofi += (lofi - s.lofi) * 0.12f;             // (slowly: the tape's settings move by blocks)
     if (lofi == 0.0f && s.lofi < 0.002f) s.lofi = 0.0f;
     if (s.lofi > 0.0f || was > 0.0f) {
         float wet[ENAGA_BLOCK_FRAMES], spare[ENAGA_BLOCK_FRAMES];
@@ -2249,7 +2266,9 @@ void Groove::strip_sound(int track, float *mono, uint32_t n) {
     // Wide open as a low-pass without its peak and no envelope: nothing to do (as the instrument was).
     // Coming in or going out, it fades over a block (its drive made it louder at once: a click on the pads, simon).
     const bool open = type == 0 && s.freq > 0.985f && s.reso < 0.01f && s.wl > 0.99f && s.steep == 0.0f && strip_now(track, kFilterEnv) == 0;
-    const float on_was = s.on, on = open ? 0.0f : 1.0f;
+    const float on_was = s.on;
+    float on = on_was + ((open ? 0.0f : 1.0f) - on_was) * 0.25f;   // (over a few blocks)
+    on = open && on < 0.002f ? 0.0f : !open && on > 0.998f ? 1.0f : on;
     if (open && on_was == 0.0f) { s.s1 = s.s2 = 0.0f; s.g_was = -1.0f; return; }
     s.on = on;
     // The filter follows the note a little (half: an octave higher, half an octave more open), from middle C.
@@ -2267,7 +2286,7 @@ void Groove::strip_sound(int track, float *mono, uint32_t n) {
     const float top = -0.0026f / (g > 0.0052f ? g : 0.0052f);                   // (at most -0.5)
     const float k = 2.0f * enaga::dsp::exp2(-5.6f * usual) * (1.0f - over) + top * over;
     const float a = 1.0f / (1.0f + g * (g + k));
-    const float drive = 1.2f * (1.0f + 2.0f * over), back = 1.0f / ((1.0f + 0.6f * usual) * (1.0f + 0.5f * over));
+    const float drive = 1.2f * (1.0f + 2.0f * over), back = 1.0f / (1.2f * (1.0f + 0.6f * usual) * (1.0f + 0.5f * over));   // (1.2: as loud as left out, no jump as it comes in)
     const float sat = 0.03f - 0.026f * over;                                    // (the band state rounds off less: it can ring)
     const float wl = s.wl, wb = s.wb * k, wh = s.wh;                            // (the band-pass at 1 on its centre)
     // Everything glides from the last block's values to these across the block (the envelope and the knobs move by
@@ -2294,6 +2313,7 @@ void Groove::strip_sound(int track, float *mono, uint32_t n) {
         mono[i] = dry + oi * ((li * lp + pi * bp + hi * hp) * bi - dry);
     }
     s.s1 = s1, s.s2 = s2;
+    if (!(s1 - s1 == 0.0f && s2 - s2 == 0.0f)) s.s1 = s.s2 = s.s3 = s.s4 = 0.0f, s.g_was = -1.0f;   // (the safety: never stuck)
     if (over > 0.0f)                                                            // past 100: never louder than 0.7
         for (uint32_t i = 0; i < n; i++) mono[i] += over * (0.7f * enaga::dsp::soft_clip(mono[i] * (1.0f / 0.7f)) - mono[i]);
     // 24 dB (LP24 BP24 HP24): a second stage, same kind, no peak of its own, mixed in as it glides.
@@ -2560,8 +2580,8 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
         {   // REPETE's rounds: a bar (BLANCHE), two beats (NOIRE), else each beat (it catches that beat again, simon)
             const int c = Repeat::choice(master_value(kMasterArp));
             static constexpr uint64_t kRoundTicks[Repeat::kChoices] = {enaga::clock::ppqn, enaga::clock::ppqn * 4u, enaga::clock::ppqn * 2u,
-                enaga::clock::ppqn, enaga::clock::ppqn, enaga::clock::ppqn, enaga::clock::ppqn};
-            static constexpr float kLengthBeats[Repeat::kChoices] = {1.0f, 2.0f, 1.0f, 0.5f, 0.25f, 0.125f, 0.0625f};
+                enaga::clock::ppqn, enaga::clock::ppqn, enaga::clock::ppqn, enaga::clock::ppqn, enaga::clock::ppqn, enaga::clock::ppqn};
+            static constexpr float kLengthBeats[Repeat::kChoices] = {1.0f, 2.0f, 1.0f, 0.5f, 0.25f, 0.125f, 0.0625f, 0.03125f, 0.015625f};
             if (tick % kRoundTicks[c] == 0)
                 repeat_.round(ticks[k].frame < frames ? ticks[k].frame : frames - 1,
                               uint32_t(kLengthBeats[c] * 60.0f / enaga::dsp::clamp(enaga::clock::tempo(), 20.0f, 300.0f) * float(ENAGA_SAMPLE_RATE)));
@@ -2648,6 +2668,10 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
     }
     sync_column();                                     // the playhead's movements, side by side
     mix(left, right, 0, frames);
+    {   // (the safety: the mix and every send, before the effects that remember)
+        float *const all[10] = {left, right, send_l_, send_r_, verb_l_, verb_r_, blur_l_, blur_r_, dverb_l_, dverb_r_};
+        for (float *x : all) clean(x, frames);
+    }
 
     // The echo: echo_time sixteenths at the tempo (a dotted eighth as made), ping-pong between the sides. DUB has its own
     // tape delay (below), its time gliding.
@@ -2734,6 +2758,10 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
     mastering_.process(left, right, frames, master_value(kMasterLow), master_value(kMasterHigh),
                        master_value(kMasterComp), master_value(kMasterLimit));
     limiter_.process(left, right, frames);   // last: never clips
+    if (clean(left, frames) | clean(right, frames)) {  // something in the master ran away: its effects start again, silent
+        for (uint32_t i = 0; i < frames; i++) left[i] = right[i] = 0.0f;
+        master_fx_ = MasterFx(), comb_ = Comb(), pump_ = Pump(), color_ = Color(), mastering_ = Mastering(), limiter_ = Limiter();
+    }
     const uint32_t end = cycles();
     prof_[kProfMaster] = prof_[kProfMaster] + (end - master_from);
     prof_[kProfAll] = prof_[kProfAll] + (end - render_from);
@@ -2839,15 +2867,14 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
             tremolo_[m] = p;
         }
         float *const ol = left + from, *const orr = right + from;
-        if (!pad && fx1 > 0.0f) {
+        const bool trem = !pad && fx1 > 0.0f;
+        if (trem) {
             enaga_mix_product(ol, mono, wl, int(n), 1.0f);
             enaga_mix_product(orr, mono, wr, int(n), 1.0f);
-        } else {                                       // (steady gains: Enaga's stereo add, no step)
-            float a = l, b = r;
-            enaga_ramp_stereo_add(mono, ol, orr, int(n), &a, &b, 0.0f, 0.0f);
         }
-        add_mix(mix_gain_[int(kSoundCount) + int(kTrackCount) + t], mono, n, l, r, nullptr, nullptr, send, send_l_ + from, send_r_ + from, verb, verb_l_ + from,
-                verb_r_ + from);
+        // (no TREMOLO: the gains ramp across the block with the sends, as every track's: VOLUME and PAN stepped here)
+        add_mix(mix_gain_[int(kSoundCount) + int(kTrackCount) + t], mono, n, l, r, trem ? nullptr : ol, trem ? nullptr : orr, send, send_l_ + from,
+                send_r_ + from, verb, verb_l_ + from, verb_r_ + from);
         widen(t, mono, n, l, r, ol, orr);
         prof_[t] = prof_[t] + (cycles() - began);
     }

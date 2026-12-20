@@ -60,40 +60,57 @@ void Limiter::process(float *left, float *right, uint32_t frames) {
 void Color::process(float *left, float *right, uint32_t frames, int vowel, int radio, int vinyl, int ring, int ring_tone) {
     using namespace enaga::dsp;
     float *side[2] = {left, right};
-    if (vowel > 0) {
+    const float inv = 1.0f / float(frames ? frames : 1);
+    // (Every amount glides from the last block's to this one's, sample by sample: an automation's or a knob's step
+    // clicked; turned on or off, it fades in or out over a few blocks.)
+    const float mix_was = vowel_mix_;
+    vowel_mix_ += ((vowel > 0 ? 1.0f : 0.0f) - vowel_mix_) * 0.3f;
+    if (vowel == 0 && vowel_mix_ < 0.002f) vowel_mix_ = 0.0f;
+    if (vowel_mix_ > 0.0f || mix_was > 0.0f) {
         // A E I O U (and back to A), their first two formants; between two, both glide.
         static const float kF1[6] = {730, 530, 270, 570, 300, 730}, kF2[6] = {1090, 1840, 2290, 840, 870, 1090};
-        const float at = float(vowel - 1) * (5.0f / 126.0f);
+        const float at = float((vowel > 0 ? vowel : 1) - 1) * (5.0f / 126.0f);
         int i = int(at);
         i = i > 4 ? 4 : i;
         const float t = at - float(i);
-        const float g1 = 6.2831853f * (kF1[i] + t * (kF1[i + 1] - kF1[i])) / kRate;
-        const float g2 = 6.2831853f * (kF2[i] + t * (kF2[i + 1] - kF2[i])) / kRate;
+        float g1 = 6.2831853f * (kF1[i] + t * (kF1[i + 1] - kF1[i])) / kRate;
+        float g2 = 6.2831853f * (kF2[i] + t * (kF2[i + 1] - kF2[i])) / kRate;
+        if (vowel == 0) g1 = g1_, g2 = g2_;             // (fading out: where it was)
+        const float g1_from = mix_was > 0.0f ? g1_ : g1, g2_from = mix_was > 0.0f ? g2_ : g2;
+        g1_ = g1, g2_ = g2;
         constexpr float kDamp = 0.18f;                  // resonant: it talks
-        const float wet = 0.85f, dry = 1.0f - wet;
         for (int s = 0; s < 2; s++) {
             float *x = side[s];
             float l1 = f1_[s][0], b1 = f1_[s][1], l2 = f2_[s][0], b2 = f2_[s][1];
+            float a1 = g1_from, a2 = g2_from, w = 0.85f * mix_was;
+            const float d1 = (g1 - a1) * inv, d2 = (g2 - a2) * inv, dw = (0.85f * vowel_mix_ - w) * inv;
             for (uint32_t n = 0; n < frames; n++) {
+                a1 += d1, a2 += d2, w += dw;
                 const float in = x[n];
-                l1 += g1 * b1;
+                l1 += a1 * b1;
                 const float h1 = in - l1 - kDamp * b1;
-                b1 += g1 * h1;
-                l2 += g2 * b2;
+                b1 += a1 * h1;
+                l2 += a2 * b2;
                 const float h2 = in - l2 - kDamp * b2;
-                b2 += g2 * h2;
-                x[n] = in * dry + (b1 + 0.7f * b2) * (wet * kDamp * 1.2f);
+                b2 += a2 * h2;
+                x[n] = in + w * ((b1 + 0.7f * b2) * (kDamp * 1.2f) - in);
             }
             f1_[s][0] = l1, f1_[s][1] = b1, f2_[s][0] = l2, f2_[s][1] = b2;
         }
+    } else {
+        f1_[0][0] = f1_[0][1] = f1_[1][0] = f1_[1][1] = f2_[0][0] = f2_[0][1] = f2_[1][0] = f2_[1][1] = 0.0f;
     }
-    if (radio > 0) {                                    // 400 Hz to 2.5 kHz, a little more pinched as it turns
-        const float a = float(radio) * (1.0f / 127.0f);
-        const float gl = 0.051f, gh = 0.28f - 0.12f * a;
+    const float radio_was = radio_;
+    radio_ = float(radio) * (1.0f / 127.0f);
+    if (radio_ > 0.0f || radio_was > 0.0f) {            // 400 Hz to 2.5 kHz, a little more pinched as it turns
+        const float gl = 0.051f;
         for (int s = 0; s < 2; s++) {
             float *x = side[s];
-            float lo = rlow_[s], hi = rhigh_[s];
+            float lo = rlow_[s], hi = rhigh_[s], a = radio_was;
+            const float da = (radio_ - a) * inv;
             for (uint32_t n = 0; n < frames; n++) {
+                a += da;
+                const float gh = 0.28f - 0.12f * a;
                 const float in = x[n];
                 hi += gh * (in - hi);                   // the highs gone
                 lo += gl * (hi - lo);                   // the lows gone
@@ -103,12 +120,16 @@ void Color::process(float *left, float *right, uint32_t frames, int vowel, int r
             rlow_[s] = lo, rhigh_[s] = hi;
         }
     }
-    if (vinyl > 0) {                                    // a quiet hiss and rare crackles, the same on both sides
-        const float a = float(vinyl) * (1.0f / 127.0f);
-        const float hiss = 0.006f * a, every = 0.00012f * a;   // crackles: about 6 a second at full
+    const float vinyl_was = vinyl_;
+    vinyl_ = float(vinyl) * (1.0f / 127.0f);
+    if (vinyl_ > 0.0f || vinyl_was > 0.0f) {            // a quiet hiss and rare crackles, the same on both sides
+        float a = vinyl_was;
+        const float da = (vinyl_ - a) * inv, every = 0.00012f * vinyl_;   // crackles: about 6 a second at full
         uint32_t seed = seed_;
         float lo0 = vlow_[0], pop = crackle_;
         for (uint32_t n = 0; n < frames; n++) {
+            a += da;
+            const float hiss = 0.006f * a;
             seed = seed * 1664525u + 1013904223u;
             const float r = float(int32_t(seed)) * (1.0f / 2147483648.0f);   // -1 to 1
             lo0 += 0.25f * (r - lo0);
@@ -144,19 +165,30 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
     // time), so the threshold and makeup never step. Past half way it lets go faster (150 ms to 20 ms): it pumps.
     if (comp > 0 || comp_now_ > 0.0f) {
         const float want = float(comp);
-        const float step = 4.0f;
+        const float step = 1.0f;                       // (a notch a block: the threshold and makeup in steps too small to hear)
         comp_now_ += want > comp_now_ ? (want - comp_now_ < step ? want - comp_now_ : step)
                                       : (comp_now_ - want < step ? want - comp_now_ : -step);
         const float a = comp_now_ * (1.0f / 127.0f);
         const float ratio = 1.0f + 5.0f * a, slope = 1.0f - 1.0f / ratio;
         const float rel = comp_now_ > 64.0f ? 0.00014f + (comp_now_ - 64.0f) * (0.00086f / 63.0f) : 0.00014f;
-        comp_.set(-30.0f * a, ratio, 0.005f, 1.0f / (rel * 48000.0f), 6.0f, 18.0f * a * slope);
+        comp_.set(-30.0f * a, ratio, 0.005f, 1.0f / (rel * 48000.0f), 6.0f, 0.0f);
         comp_.process(left, right, int(frames));
-        if (comp_now_ > 64.0f) {                       // past half way, grain too: a tube's warm drive, up to x3.5
-            const float g = (comp_now_ - 64.0f) * (1.0f / 63.0f), drive = 1.0f + 2.5f * g, back = 1.0f / (1.0f + 1.2f * g);
-            for (uint32_t i = 0; i < frames; i++) left[i] = soft_clip(left[i] * drive) * back;
-            for (uint32_t i = 0; i < frames; i++) right[i] = soft_clip(right[i] * drive) * back;
+        {   // its makeup ramped across the block (set in the compressor, it stepped each block)
+            const float makeup = exp2(18.0f * a * slope * (1.0f / 6.02f)), inv = 1.0f / float(frames ? frames : 1), dm = (makeup - makeup_) * inv;
+            float m = makeup_;
+            for (uint32_t i = 0; i < frames; i++) { m += dm; left[i] *= m; right[i] *= m; }
+            makeup_ = makeup;
         }
+        const float g = comp_now_ > 64.0f ? (comp_now_ - 64.0f) * (1.0f / 63.0f) : 0.0f;   // past half way, grain too: a tube's warm drive, up to x3.5
+        const float drive = 1.0f + 2.5f * g, back = 1.0f / (1.0f + 1.2f * g);
+        if (g > 0.0f || drive_ > 1.0f) {
+            const float inv = 1.0f / float(frames ? frames : 1), dd = (drive - drive_) * inv, db = (back - back_) * inv;
+            float d = drive_, b = back_;
+            for (uint32_t i = 0; i < frames; i++) { d += dd, b += db; left[i] = soft_clip(left[i] * d) * b; }
+            d = drive_, b = back_;
+            for (uint32_t i = 0; i < frames; i++) { d += dd, b += db; right[i] = soft_clip(right[i] * d) * b; }
+        }
+        drive_ = drive, back_ = back;
         if (comp == 0 && comp_now_ <= 0.0f) comp_.reset();
     }
     // Always: a gentle low cut (6 dB an octave, about 60 Hz), so the deepest lows don't swell the mix.
@@ -205,14 +237,16 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
         sat_in_ = sat_out_ = 0.0f;
         sat_gain_ = 0.5f;
     }
-    if (low != 0 || high != 0) {
-        const float gl = exp2(float(low) * (1.0f / 6.02f)) - 1.0f, gh = exp2(float(high) * (1.0f / 6.02f)) - 1.0f;
+    const float gl = exp2(float(low) * (1.0f / 6.02f)) - 1.0f, gh = exp2(float(high) * (1.0f / 6.02f)) - 1.0f;
+    if (low != 0 || high != 0 || gl_ != 0.0f || gh_ != 0.0f) {   // (GRAVE and AIGU glide across the block: a dB step clicked)
         constexpr float kLowG = 0.0322f, kHighG = 0.279f;   // 250 Hz and 2.5 kHz, as the tracks'
         float *side[2] = {left, right};
+        const float inv = 1.0f / float(frames ? frames : 1), dl = (gl - gl_) * inv, dh = (gh - gh_) * inv;
         for (int s = 0; s < 2; s++) {
             float *const o = side[s];
-            float lo = low_[s], hi = high_[s];
+            float lo = low_[s], hi = high_[s], gl = gl_, gh = gh_;
             for (uint32_t i = 0; i < frames; i++) {
+                gl += dl, gh += dh;
                 const float x = o[i];
                 lo += kLowG * (x - lo);
                 hi += kHighG * (x - hi);
@@ -220,6 +254,7 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
             }
             low_[s] = lo, high_[s] = hi;
         }
+        gl_ = gl, gh_ = gh;
     } else {
         low_[0] = low_[1] = high_[0] = high_[1] = 0.0f;
     }
@@ -233,31 +268,53 @@ void MasterFx::process(float *left, float *right, uint32_t frames, int filter, i
         const int hold = 1 + int(c * c * 12.0f);
         const float steps = exp2(10.0f - 7.0f * c), back = makeup / steps;
         int count = hold_count_;
-        float hl = held_[0], hr = held_[1];
+        float hl = held_[0], hr = held_[1], in = 0.0f, out = 0.0f;
         for (uint32_t i = 0; i < frames; i++) {
+            const float l = left[i], r = right[i];
+            in += (l < 0.0f ? -l : l) + (r < 0.0f ? -r : r);
             if (++count >= hold) {
                 count = 0;
-                hl = float(int(soft_clip(left[i] * drive) * steps)) * back;
-                hr = float(int(soft_clip(right[i] * drive) * steps)) * back;
+                hl = float(int(soft_clip(l * drive) * steps)) * back;
+                hr = float(int(soft_clip(r * drive) * steps)) * back;
             }
+            out += (hl < 0.0f ? -hl : hl) + (hr < 0.0f ? -hr : hr);
             left[i] = hl;
             right[i] = hr;
         }
         hold_count_ = count, held_[0] = hl, held_[1] = hr;
+        // Driven, it came out louder than it went in (simon: it saturated and ran away): brought back, never above.
+        crush_in_ += 0.15f * (in - crush_in_), crush_out_ += 0.15f * (out - crush_out_);
+        float want = crush_out_ > 1e-6f ? crush_in_ / crush_out_ : 1.0f;
+        want = want > 1.0f ? 1.0f : want;
+        const float step = (want - crush_gain_) / float(frames ? frames : 1);
+        float g = crush_gain_;
+        for (uint32_t i = 0; i < frames; i++) { g += step; left[i] *= g; right[i] *= g; }
+        crush_gain_ = want;
+    } else {
+        crush_in_ = crush_out_ = 0.0f, crush_gain_ = 1.0f;
     }
     // FILTRE: below 0 a low-pass coming down to about 100 Hz, above 0 a high-pass going up to about 7 kHz.
-    if (filter != 0) {
-        const bool low = filter < 0;
-        const float amount = float(low ? -filter : filter) * (1.0f / 64.0f);
+    // Its coefficients glide from the last block's across this one (an automation's step in the cutoff clicked).
+    filter_ += (float(filter) - filter_) * 0.25f;        // (a jump across the knob, low-pass to high-pass, glided over a few blocks)
+    if (filter == 0 && filter_ < 0.05f && filter_ > -0.05f) filter_ = 0.0f;
+    if (filter_ != 0.0f) {
+        const bool low = filter_ < 0.0f;
+        const float amount = (low ? -filter_ : filter_) * (1.0f / 64.0f);
         const float hz = low ? 18000.0f * exp2(-7.5f * amount) : 30.0f * exp2(7.8f * amount);
         const float g = tan_pi(clamp(hz, 20.0f, 18000.0f) / kRate), k = 2.0f - 2.0f * 0.35f;
         const float a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1, a3 = g * a2;
         float *side[2] = {left, right};
-        const float lp = low ? 1.0f : 0.0f, hp = 1.0f - lp;
+        const float lp = low ? 1.0f : 0.0f;
+        const bool fresh = a_[0] < 0.0f;
+        const float f1 = fresh ? a1 : a_[0], f2 = fresh ? a2 : a_[1], f3 = fresh ? a3 : a_[2], fl = fresh ? lp : lp_;
+        const float inv = 1.0f / float(frames ? frames : 1), d1 = (a1 - f1) * inv, d2 = (a2 - f2) * inv, d3 = (a3 - f3) * inv, dl = (lp - fl) * inv;
+        a_[0] = a1, a_[1] = a2, a_[2] = a3, lp_ = lp;
         for (int s = 0; s < 2; s++) {
             float *const o = side[s];
-            float c1 = ic1_[s], c2 = ic2_[s];
+            float c1 = ic1_[s], c2 = ic2_[s], a1 = f1, a2 = f2, a3 = f3, lp = fl;
             for (uint32_t i = 0; i < frames; i++) {
+                a1 += d1, a2 += d2, a3 += d3, lp += dl;
+                const float hp = 1.0f - lp;
                 const float v0 = o[i];
                 const float v3 = v0 - c2;
                 const float v1 = a1 * c1 + a2 * v3;
@@ -270,6 +327,7 @@ void MasterFx::process(float *left, float *right, uint32_t frames, int filter, i
         }
     } else {
         ic1_[0] = ic1_[1] = ic2_[0] = ic2_[1] = 0.0f;
+        a_[0] = -1.0f;
     }
 }
 
@@ -364,6 +422,11 @@ inline int16_t repeat_short(float x) {                 // (rounded by an offset;
 
 void Repeat::process(float *left, float *right, uint32_t frames, bool on) {
     const float target = on ? 1.0f : 0.0f;
+    {   // the mix's level, as it comes (the repeats are brought to it, never above)
+        float e = 0.0f;
+        for (uint32_t i = 0; i < frames; i++) e += left[i] * left[i] + right[i] * right[i];
+        dry_ += (e * (1.0f / float(frames ? frames : 1)) - dry_) * 0.007f * float(frames) * (1.0f / 64.0f);
+    }
     if (!on && mix_ == 0.0f) {                         // off: only where the round is kept
         if (start_ >= 0) pos_ = frames - uint32_t(start_), len_ = next_len_, caught_ = false, ready_ = false;
         else pos_ += frames;
@@ -376,18 +439,23 @@ void Repeat::process(float *left, float *right, uint32_t frames, bool on) {
         mix += step;
         if (int32_t(i) == start_) {                    // a new round: catch again
             pos_ = 0, len_ = next_len_ < kFrames ? next_len_ : kFrames, k_ = 0;
-            caught_ = on, ready_ = false;
+            caught_ = on, ready_ = false, caught_sum_ = 0.0f;
         }
         const float x = left[i], y = right[i];
         if (pos_ < len_) {
-            if (caught_) l_[pos_] = repeat_short(x), r_[pos_] = repeat_short(y);
-            if (pos_ + 1 == len_) ready_ = caught_;
+            if (caught_) l_[pos_] = repeat_short(x), r_[pos_] = repeat_short(y), caught_sum_ += x * x + y * y;
+            if (pos_ + 1 == len_) {
+                ready_ = caught_;
+                const float c = caught_sum_ / float(len_ ? len_ : 1);
+                level_ = c > dry_ && c > 1e-9f ? enaga::dsp::clamp(__builtin_sqrtf(dry_ / c), 0.25f, 1.0f) : 1.0f;
+            }
         } else if (ready_ && len_ > 8) {
             const uint32_t fade = len_ / 4 < 96 ? len_ / 4 : 96, rest = len_ - k_;
             float g = float((k_ < rest ? k_ : rest)) / float(fade);
             g = (g > 1.0f ? 1.0f : g) * mix;
-            left[i] = x + g * (float(l_[k_]) * (1.0f / 16384.0f) - x);
-            right[i] = y + g * (float(r_[k_]) * (1.0f / 16384.0f) - y);
+            const float lv = level_ * (1.0f / 16384.0f);
+            left[i] = x + g * (float(l_[k_]) * lv - x);
+            right[i] = y + g * (float(r_[k_]) * lv - y);
             if (++k_ >= len_) k_ = 0;
         }
         pos_++;
@@ -426,6 +494,9 @@ bool Dub::init() {
 }
 
 void Dub::process(float *left, float *right, uint32_t frames, float dub, float beat) {
+    dub_ += (dub - dub_) * 0.2f;                         // (the knob's or an automation's step, glided)
+    if (dub == 0.0f && dub_ < 0.002f) dub_ = 0.0f;
+    dub = dub_;
     if (dub > 0.0f) tail_ = 4u * uint32_t(kRate);
     else if (tail_ == 0) return;
     else tail_ = tail_ > frames ? tail_ - frames : 0;

@@ -139,6 +139,10 @@ constexpr int kParamStartV14[kTrackCount][kParamsV13] = {
     {0, 5, 100, 10, 0, 0, 0, 0, 0}, {0, 10, 100, 10, 0, 0, 0, 0, 0}};
 constexpr bool is_amount(int p) { return p == 3 || p == 4 || p == 5 || p == 6 || p == 7; }   // those
 constexpr int kNoMovement = -128;
+// A note played in another octave (OCTAVE keys) keeps it on its step as a mark, relative to the track's HAUTEUR (so
+// HAUTEUR turned moves it too, and never wipes it, simon): kOctaveMark + octaves (-3 to 3) in the pitch's movements.
+constexpr int kOctaveMark = 100;
+constexpr bool is_octave_mark(int m) { return m >= kOctaveMark - 3 && m <= kOctaveMark + 3; }
 // How loud a pad hit sounds, from its velocity (1 to 127): a wide curve, so a soft touch is really soft (6 %) and
 // a hard one full; FORCE 10 on its step is the same as a hit at 127.
 inline float pad_level(int velocity) {
@@ -1188,6 +1192,17 @@ public:
     void record_movement(int track, int row, int p, int step, int value);
     void clear_movements(int track, int row);
     void clear_movements(int track, int row, int p);   // that setting's only
+    // An octave on a note's step (0: none), relative to HAUTEUR (kOctaveMark).
+    void mark_octave(int track, int row, int step, int octaves) {
+        if (step < 0 || step >= kMaxSteps) return;
+        pat_->movement_[track][param_row(track, row, kPitch)][kPitch][step] =
+            int8_t(octaves == 0 ? kNoMovement : kOctaveMark + (octaves < -3 ? -3 : octaves > 3 ? 3 : octaves));
+    }
+    int step_value(int track, int row, int p, int step) const { return own_value(track, row, p, step); }   // a step's own setting (an octave mark read over HAUTEUR)
+    int octave_mark(int track, int row, int step) const {   // a note's octave on its step (marked, or an old song's whole octaves)
+        const int m = step >= 0 && step < kMaxSteps ? movement(track, row, kPitch, step) : kNoMovement;
+        return is_octave_mark(m) ? m - kOctaveMark : 0;
+    }
     void clear_movement(int track, int row, int p, int step) {   // one step's
         if (step >= kMaxSteps) { if (track == kDrums && step < kStepIds) pat_->ext_move_[row][p][step - kMaxSteps] = int8_t(kNoMovement); ext_serial_ = ext_serial_ + 1; }
         else if (step >= 0) pat_->movement_[track][param_row(track, row, p)][p][step] = int8_t(kNoMovement);

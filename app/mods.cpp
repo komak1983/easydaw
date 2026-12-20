@@ -175,6 +175,8 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix) {
         vib_phase_ = pv, cho_phase_ = pc;
         warm_v_ += n;
     }
+    const float last = mono[n ? n - 1 : 0];
+    if (!(last - last == 0.0f)) *this = ToneMods();   // (the safety: a sound gone wrong starts again from silence)
 }
 
 }  // namespace easydaw

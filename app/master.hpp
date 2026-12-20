@@ -18,8 +18,10 @@ public:
 private:
     // FILTRE: a state-variable filter per side
     float ic1_[2] = {}, ic2_[2] = {};
+    float a_[3] = {-1.0f, 0.0f, 0.0f}, lp_ = 1.0f, filter_ = 0.0f;   // (filter_: FILTRE gliding to the knob)      // FILTRE's coefficients and mix as the last block ended (-1: none), glided across the next
     // TRITURE
     float held_[2] = {};
+    float crush_in_ = 0.0f, crush_out_ = 0.0f, crush_gain_ = 1.0f;   // TRITURE brought back to the level that came in (never louder, simon)
     int hold_count_ = 0;
 };
 
@@ -64,6 +66,7 @@ public:
 private:
     float f1_[2][2] = {}, f2_[2][2] = {};               // VOYELLE: each side's two filters (low, band)
     float rlow_[2] = {}, rhigh_[2] = {};                 // RADIO
+    float vowel_mix_ = 0.0f, g1_ = 0.0f, g2_ = 0.0f, radio_ = 0.0f, vinyl_ = 0.0f;   // (the amounts the last block ended on: glided across the next)
     float vlow_[2] = {};                                 // VINYLE: the noise made warm
     uint32_t seed_ = 12345u;
     float crackle_ = 0.0f;
@@ -76,6 +79,7 @@ public:
 
 private:
     float low_[2] = {}, high_[2] = {};                  // the shelves' one-pole filters
+    float gl_ = 0.0f, gh_ = 0.0f, drive_ = 1.0f, back_ = 1.0f, makeup_ = 1.0f;   // (GRAVE, AIGU, the tube drive: as the last block ended, glided across the next)
     enaga::dsp::Compressor comp_;                       // COMPRESSEUR: Enaga's (cl6x), set block by block
     float comp_now_ = 0.0f;                             // the amount it is set to now, gliding to the knob (no step in the gain)
     float cut_[2] = {};                                 // the low cut's lows, taken away
@@ -126,7 +130,7 @@ private:
 // on. Each repeat fades in and out over 2 ms (no click at the seams); turned off, it glides back to the mix.
 class Repeat {
 public:
-    static constexpr int kChoices = 7;                   // OFF and the six lengths
+    static constexpr int kChoices = 9;                   // OFF and the eight lengths (down to 1/256: simon, more glitch)
     static int choice(int v) { return v <= 0 ? 0 : 1 + (v - 1) * (kChoices - 1) / 127; }   // (0-127)
     static int middle(int c) { return c <= 0 ? 0 : 1 + ((2 * (c - 1) + 1) * 127) / (2 * (kChoices - 1)); }
     bool init();
@@ -141,6 +145,7 @@ private:
     uint32_t pos_ = 0, len_ = 0, next_len_ = 0, k_ = 0;
     bool ready_ = false, caught_ = false;
     float mix_ = 0.0f;
+    float dry_ = 0.0f, caught_sum_ = 0.0f, level_ = 1.0f;   // the mix's level (about 0.2 s), the round caught's, the gain that matches them (a beat's loud start played over and over saturated, simon)
 };
 
 // A reverb at half the rate (24 kHz): Enaga's, fed every other sample's pair averaged, its output drawn back up
@@ -171,6 +176,7 @@ private:
     enaga::dsp::StereoDelay delay_;
     enaga::dsp::Tape tape_;
     uint32_t tail_ = 0;
+    float dub_ = 0.0f;                                  // DUB gliding to the knob (a step in the send clicked)
 };
 
 }  // namespace easydaw

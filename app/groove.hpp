@@ -1357,6 +1357,7 @@ private:
     volatile uint32_t serial_ = 0;
     uint32_t pattern_bytes_ = 0;
     uint8_t hurried_[kMelodicCount] = {};            // a bit per row whose voice was sent away for a newer note (fading)
+    uint8_t live_keys_[kMelodicCount] = {};          // a bit per row whose note was played live on a pad (kept before the sequencer's)
     uint32_t key_order_[kMelodicCount][kRows] = {};   // when each row's note began (the oldest goes first)
     uint32_t key_clock_ = 0;
     uint8_t keys_live_[kMelodicCount] = {};          // a bit per row whose pad, piano or wind voice may sound (start sets it, mix_keys clears it)

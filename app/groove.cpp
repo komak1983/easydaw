@@ -1605,12 +1605,15 @@ EASYDAW_STEP_CODE void Groove::start(int track, int row, float velocity, int ste
             const int cap = pad ? kPadVoices : kPianoVoices, lean = lean_ == 0 ? kRows : lean_ == 1 ? 7 : 5;
             const int own = cap < lean ? cap : lean, every = lean_ > 1 ? 12 : kMelodicBudget;
             int over = sounding + 1 - own, over_all = all + 1 - every;
-            // This track's oldest first: its tails, then (its own cap only) its held notes.
-            for (int pass = 0; pass < 2 && over > 0; pass++)
+            // This track's oldest first: its tails, then (its own cap only) its held notes; the sequencer's before
+            // the notes played live on the pads (simon: the live ones come first).
+            // A sequencer's note never takes a live one still held: with the cap full of those, it isn't played (simon).
+            for (int pass = 0; pass < (step == -1 ? 4 : 3) && over > 0; pass++)
                 while (over > 0) {
+                    const bool live_ok = pass & 1, held_ok = pass >= 2;
                     int pick = -1;
                     for (int r = 0; r < kRows; r++)
-                        if (r != row && on(m, r) && (pass == 1 || !held(m, r)) &&
+                        if (r != row && on(m, r) && (held_ok || !held(m, r)) && (live_ok || !(live_keys_[m] & (1u << r))) &&
                             (pick < 0 || int32_t(key_order_[m][r] - key_order_[m][pick]) < 0)) pick = r;
                     if (pick < 0) break;
                     away(m, pick);
@@ -1619,8 +1622,9 @@ EASYDAW_STEP_CODE void Groove::start(int track, int row, float velocity, int ste
             for (int s = 0; s < kMelodicCount && over_all > 0; s++)   // then the other tracks' tails (all three together)
                 for (int r = 0; r < kRows && over_all > 0; r++)
                     if (s != m && on(s, r) && !held(s, r)) away(s, r), over_all--;
-            if (over_all > 0 && arp_gate_ == 0) return;   // (an arpeggio's note: one at a time, the last let go: never left out)
+            if ((over_all > 0 && arp_gate_ == 0) || over > 0) return;   // (an arpeggio's note: one at a time, the last let go: never left out)
             hurried_[m] = uint8_t(hurried_[m] & ~(1u << row));
+            live_keys_[m] = uint8_t(step == -1 ? live_keys_[m] | (1u << row) : live_keys_[m] & ~(1u << row));
             key_order_[m][row] = ++key_clock_;
         }
         const float hz = note_hz(note(track, row) + pitch(track, row, step) + arp_shift_);

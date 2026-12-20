@@ -2887,5 +2887,36 @@ int main() {
         t.below("CONTREBAS bowed: never louder than plucked", std::fmax(be, bl), pe * 1.3);
     }
 
+
+    // Over the cap, the sequencer's notes go before the ones played live on the pads (simon: the live ones first).
+    {
+        enaga::clock::stop();
+        static Groove g;
+        g.init();
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        g.hit(kPad, 0, 100);
+        g.hit(kPad, 1, 100);
+        (void)run(g, 0.05);
+        for (int r = 2; r < kRows; r++) g.set_step(kPad, r, 0, true);
+        run_clock(120.0f, 0);
+        (void)run(g, 0.1);
+        enaga::clock::stop();
+        int on = 0;
+        for (int r = 0; r < kRows; r++) on += g.row_sounding(kPad, r);
+        t.check("pad cap: the two live notes kept over 6 sequenced", g.row_sounding(kPad, 0) && g.row_sounding(kPad, 1) && on == kPadVoices);
+        // The cap full of live notes: a sequenced one isn't played at all.
+        g.hit(kPad, 2, 100), g.hit(kPad, 3, 100);
+        (void)run(g, 0.05);
+        g.reset_playhead();
+        for (int r = 0; r < kRows; r++) g.set_step(kPad, r, 0, r == 6);
+        run_clock(120.0f, 0);
+        (void)run(g, 0.1);
+        enaga::clock::stop();
+        on = 0;
+        for (int r = 0; r < 4; r++) on += g.row_sounding(kPad, r);
+        t.check("pad cap full of live notes: the sequencer's note left out", on == 4 && !g.row_sounding(kPad, 6));
+        for (int r = 0; r < 4; r++) g.release(kPad, r);
+    }
+
     return t.finish();
 }

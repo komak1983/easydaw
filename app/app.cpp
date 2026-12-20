@@ -2379,6 +2379,7 @@ public:
         *o++ = what; o = log_num(o, uint32_t(pad));
         if (what != 'R') { *o++ = ' '; *o++ = 'v'; o = log_num(o, uint32_t(velocity)); *o++ = ' '; *o++ = 'h'; o = log_num(o, at - log_hit_[pad] > 99999 ? 99999 : at - log_hit_[pad]); }
         *o++ = ' '; *o++ = 'u'; o = log_num(o, at - log_up_[pad] > 99999 ? 99999 : at - log_up_[pad]);
+        *o++ = ' '; *o++ = 't'; o = log_num(o, at % 100000u);   // (the time, to see one pad's press next to another's)
         *o = 0;
         if (what == 'R') log_up_[pad] = at; else if (what == 'P') log_hit_[pad] = at;
         enaga::log(line);

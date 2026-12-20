@@ -1582,6 +1582,7 @@ EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, i
                        velocity, float(value(track, row, kFilter, step)) * 0.01f, grain, cloud, reverse, robot, shape);
     voice_row_[slot] = row;
     voice_of_row_[slot][row] = int8_t(pick);
+    voice_pad_row_[slot][pick] = int8_t(step < 0 && mode != kLoop ? row : -1);   // held by a pad: let go with it (render)
     if (mode == kLoop) {
         loop_row_[pick] = int8_t(row);
         loop_step_[pick] = int8_t(step);
@@ -2344,7 +2345,13 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
                 for (int v = 0; v < kVoicePolyphony; v++)
                     if (loop_row_[v] == r && loop_held_[v]) voices_[voice_slot(kVoice3)][v].release();
             } else if (is_voice(t)) {                   // BOUCLE, GRAIN
-                voices_[voice_slot(t)][voice_of_row_[voice_slot(t)][r]].release();
+                // Every voice this pad started, not only the row's last one: a step of the song on the same row
+                // (or a fifth pad) took the row's place while the pad was held, and the pad's own voice was then
+                // never let go. A grain voice waits at the sound's end while held: silent, and it cost its 4
+                // grains for ever (the granular track read 30 % with nothing playing, simon).
+                const int vs = voice_slot(t);
+                for (int v = 0; v < kVoicePolyphony; v++)
+                    if (voice_pad_row_[vs][v] == r) { voices_[vs][v].release(); voice_pad_row_[vs][v] = -1; }
             }
             if (m >= 0 && kind(t) == kBass && bass_from_pad_[m] && bass_row_[m] == r) {
                 bass_[m].note_off();

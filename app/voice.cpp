@@ -231,13 +231,29 @@ void SliceVoice::render_grains(float *out, uint32_t frames) {
                 const float from = grain_from_[g], rate = grain_rate_[g], room = gf - at;
                 uint32_t m = n - i;
                 if (room < float(m)) m = uint32_t(room) + 1;
-                for (uint32_t j = 0; j < m; j++, at += 1.0f) {
-                    float p = from + at * rate;
-                    p = p < 0.0f ? 0.0f : p > top ? top : p;
-                    const uint32_t k = uint32_t(p);
-                    const float t = p - float(k), a = d[k];
-                    const float wi = at * to_table;
-                    buf[i + j] += hann_table[uint32_t(wi < float(kHannSize) ? wi : float(kHannSize))] * (a + (d[k + 1] - a) * t);
+                const float p0 = from + at * rate, p1 = from + (at + float(m - 1)) * rate;
+                if (p0 >= 0.0f && p0 <= top && p1 >= 0.0f && p1 <= top) {
+                    // The whole stretch inside the sound (nearly always): no clamp and no test in the loop, the place
+                    // and the window stepped along (GCC on the unit runs a loop's float steps one after the other).
+                    float p = p0, wi = at * to_table;
+                    float *const o = buf + i;
+                    for (uint32_t j = 0; j < m; j++) {
+                        const uint32_t k = uint32_t(p);
+                        const float t = p - float(k), a = d[k];
+                        o[j] += hann_table[uint32_t(wi)] * (a + (d[k + 1] - a) * t);
+                        p += rate;
+                        wi += to_table;
+                    }
+                    at += float(m);
+                } else {
+                    for (uint32_t j = 0; j < m; j++, at += 1.0f) {
+                        float p = from + at * rate;
+                        p = p < 0.0f ? 0.0f : p > top ? top : p;
+                        const uint32_t k = uint32_t(p);
+                        const float t = p - float(k), a = d[k];
+                        const float wi = at * to_table;
+                        buf[i + j] += hann_table[uint32_t(wi < float(kHannSize) ? wi : float(kHannSize))] * (a + (d[k + 1] - a) * t);
+                    }
                 }
                 grain_at_[g] = at;
                 i += m;

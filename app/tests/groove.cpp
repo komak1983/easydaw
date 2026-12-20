@@ -1923,6 +1923,18 @@ int main() {
             if (v == 1) t.above(what, level, 0.01);
             else t.below(what, level, 1e-4);
         }
+        // A pad held while its row plays again (a step of the song on the same row): letting the pad go ends both
+        // voices. The pad's own used to stay held for ever, silent at the sound's end and costing its grains.
+        g.set_param(kVoice2, 0, kFx1, 100);              // GRAIN
+        g.hit(kVoice2, 5, 110);
+        (void)run(g, 0.05);
+        g.hit(kVoice2, 5, 110);                          // the row again, the pad still down
+        (void)run(g, 0.05);
+        t.check("a pad held, its row played again: two voices", g.voices_sounding(1) == 2);
+        g.release(kVoice2, 5);
+        (void)run(g, 6.0);
+        t.check("the pad let go: no voice left going", g.voices_sounding(1) == 0);
+        g.set_param(kVoice2, 0, kFx1, 0);
     }
 
     // A muted track plays nothing; kept with the song.

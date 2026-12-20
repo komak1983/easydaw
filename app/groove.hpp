@@ -1188,6 +1188,11 @@ public:
     // Plays a row now (a pad), velocity 1-127; release() ends a held bass note. render() does it at its next block.
     void hit(int track, int row, int velocity);
     void release(int track, int row);
+    int voices_sounding(int slot) const {              // a sampler track's voices still going (tests)
+        int n = 0;
+        for (const SliceVoice &v : voices_[slot]) n += v.active() ? 1 : 0;
+        return n;
+    }
     // Each track's VOLUME and PAN (main context), and their movements on the song's steps (as the master's).
     int track_volume(int t) const { return track_volume_[t]; }
     int track_pan(int t) const { return track_pan_[t]; }
@@ -1435,6 +1440,7 @@ private:
     };
     Later rolls_[kTrackCount * kRows] = {};
     bool rolls_any_ = false;                          // a roll may be under way (run_later reads the table only then)
+    int8_t voice_pad_row_[kVoiceTracks][kVoicePolyphony] = {{-1, -1, -1, -1, -1, -1, -1, -1}, {-1, -1, -1, -1, -1, -1, -1, -1}, {-1, -1, -1, -1, -1, -1, -1, -1}};   // the pad (row) holding each voice, -1: none
     uint8_t voice_live_[kVoiceTracks] = {};           // a bit per voice of each sampler track that may sound
     struct Arp {                                      // an arpeggio going: the notes held (rows), where it is
         int32_t frames = -1;                          // until the next note (-1: none)

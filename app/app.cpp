@@ -926,6 +926,7 @@ public:
     void hear_setting() {
         if (enaga::clock::running() || now_ - heard_at_ < 700) return;     // (playing: the song is what is heard)
         if (!pencil_synth() && !menu_synth()) return;
+        for (int r = 0; r < kRows; r++) if (pad_down_[r]) return;         // a note held: that one is heard, not cut by another
         heard_at_ = now_;
         audition(track_, selected_[track_]);                              // the note chosen, as it is set
     }

@@ -1552,6 +1552,34 @@ int main() {
         t.check("the synthesis settings and their steps survive their file", b.synth_get(kDrums, 3, 2) == 55 && b.synth_get(kDrums, 3, 1) == -20 &&
                 b.synth_movement(kDrums, 3, 3, 5) == 99 && b.synth_get(kPad, 0, 6) == 40 && b.synth_movement(kPad, 0, 7, 9) == 77 &&
                 b.synth_movement(kPad, 0, 7, 10) == kNoMovement);
+        // A note held on a pad while each SYNTHESE knob turns all the way (simon, on the oboe), every instrument of the
+        // three engines: it never cuts out (no 30 ms with under a fifth of the one before, nor silent).
+        for (int engine : {kBass, kPiano, kPad})
+            for (int model = 0; model < kInstrumentCount[engine]; model++)
+                for (int k = 0; k < Groove::kMelodicSynth; k++) {
+                    Groove g;
+                    g.init();
+                    for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+                    g.set_kind(kPad, engine);
+                    g.set_instrument(kPad, model);
+                    g.hit(kPad, 2, 100);                   // held (no release)
+                    run_clock(120.0f, 0);
+                    (void)run(g, 0.1);                     // its attack over
+                    double before = rms(run(g, 0.03));
+                    bool cut = before < 0.002;
+                    int worst = -1;
+                    for (int v = 0; v <= 127 && !cut; v += 8) {
+                        if (k < kSoundSettings) g.set_sound(kPad, k, v); else g.set_synth(kPad, 0, k, v);
+                        const double l = rms(run(g, 0.03));
+                        if (l < 0.2 * before || l < 0.0005) cut = true, worst = v;
+                        before = l;
+                    }
+                    if (cut) {
+                        char what[112];
+                        std::snprintf(what, sizeof what, "engine %d model %d held, setting %d turned: no cut (at %d)", engine, model, k, worst);
+                        t.check(what, false);
+                    }
+                }
         // The three engines of TRK 2: each new setting changes the sound, none louder.
         for (int engine : {kBass, kPiano, kPad}) {
             auto note = [&](int k, int v) {

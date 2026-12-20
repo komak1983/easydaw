@@ -3150,6 +3150,16 @@ public:
                     }
         }
 
+        // The song's 4 blocks, a thin line along the bottom (as the bars at the top, simon): the one on the steps (edited,
+        // and playing) bright, the others on grey, off dotted; asked for while playing (from the next bar): blinking.
+        for (int b = 0; b < Groove::kBlocks; b++) {
+            const int x = b * 32 + 1;
+            const bool live = groove_.block() == b, asked = playing && groove_.block_requested() && b == block_view_;
+            if (live || (asked && (now_ / 120) % 2)) canvas.rect(x, 126, 30, 2, 15);
+            else if (groove_.block_enabled(b)) canvas.rect(x, 126, 30, 2, 5);
+            else for (int px = x; px < x + 30; px += 3) canvas.pixel(px, 127, 4);
+        }
+
         // Bottom: a knob just turned, or the chosen sound's name, flashing when it plays.
         if (now_ < free_until_ && free_knob_ >= 0) {   // a free knob turned: how to fill it
             char one[22] = "A LIBRE. DANS UN MENU", two[22] = "TOURNE, PUIS FUNC+A";

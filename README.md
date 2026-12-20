@@ -88,6 +88,7 @@ En haut de l'écran, à côté du tempo, une icône rappelle la piste active.
 | **FUNC + ◀ / ▶** | Étirement de la ligne calé à la mesure (jusqu'à 32 pas, 64 sur la batterie ; 12 = ternaire) |
 | **FUNC + ▲ / FUNC + ▼** | Copier / coller : `FUNC + ▲` copie la mesure affichée, `FUNC + ▼` la colle sur une autre mesure de la piste. Sur `GLOBAL`, pareil avec les blocs |
 | **2 touches sous l'écran** | Changent de mesure (1 à 4) ; sur `GLOBAL`, choisissent l'un des 4 blocs |
+| **Ligne tout en bas** | Les 4 blocs du morceau : allumé = le bloc qu'on édite (c'est aussi celui qui joue), gris = bloc actif, pointillé = bloc coupé. Un bloc demandé pendant la lecture clignote jusqu'à ce qu'il démarre |
 | **OK** | Sur la page vide après la dernière mesure : ajoute une mesure ; sur la dernière : l'enlève |
 | **TRK** | Choisit la piste ; la toucher encore passe d'un menu à l'autre : `PISTE` → `SYNTHESE` → `MIDI` |
 | **2 touches noires (OCTAVE)** | Changent l'octave des pads ; batterie : les pas 17 à 64 d'une ligne étirée |

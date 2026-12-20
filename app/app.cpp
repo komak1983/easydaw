@@ -3486,10 +3486,10 @@ private:
         if (help_profile_) { draw_profile(canvas); return; }
         static const char *const kDrumsH[] = {"BATTERIE (TRK1)", "PAD: JOUE UN SON", "HAUT/BAS: LIGNE (SON)", "< >: PAS DE LA LIGNE",
             "STEP: POSER UNE NOTE", "STEP TENU: CETTE NOTE", "PAD TENU: CE SON SEUL", "OCTAVE <>: PAS 17-64", "CLR TENU: LA MESURE",
-            "VALUE APPUYE: BASE", nullptr};
+            "VALUE APPUYE: BASE", "FUNC+HAUT/BAS: COPIE", nullptr};
         static const char *const kMelodicH[] = {"INSTRUMENT (TRK2-4)", "PAD: JOUE UNE NOTE", "STEP: POSE LA NOTE", "STEP TENU: CETTE NOTE",
             "OCTAVE <>: PADS", "< >: PAS DE LA LIGNE", "TRK 2X: SYNTHESE", "F8: BASSE/PIANO/NAPPE",
-            "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE", nullptr};
+            "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE", "FUNC+HAUT/BAS: COPIE", nullptr};
         static const char *const kVoiceH[] = {"VOIX (TRK5-7)", "PAD: JOUE LE SON", "PAD+REC: ENREGISTRER", "STEP: POSER LE PAD",
             "STEP TENU: CETTE NOTE", "F8: LE SON EN DETAIL", "FUNC+HAUT/BAS: COPIE", "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE",
             "LOOPER PAD 8: CHANSON", nullptr};

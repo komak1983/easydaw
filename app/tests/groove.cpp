@@ -2951,5 +2951,49 @@ int main() {
         for (int r = 0; r < 4; r++) g.release(kPad, r);
     }
 
+
+    // GUITARE as loud as the other pianos, whatever MARTEAU (finger, pick, bow) and CORPS (simon: it clipped hard).
+    {
+        auto peak = [](int model, float hard, float body) {
+            static PianoVoice v;
+            v = PianoVoice();
+            v.set_shape(hard, body, 0.0f);
+            v.start(130.8f, 1.0f, 48000, 0.7f, 0.4f, 1.0f, model);
+            double pk = 0;
+            for (int b = 0; b < 750; b++) { float x[64] = {}; v.render_add(x, 64); for (float s : x) pk = std::fmax(pk, std::fabs(double(s))); }
+            return pk;
+        };
+        const double piano = peak(kPianoAcoustic, 0.0f, 0.0f);
+        double lo = 1e9, hi = 0;
+        for (float h : {0.0f, 0.3f, 0.6f, 0.8f, 1.0f})
+            for (float bd : {0.0f, 1.0f}) { const double p = peak(kPianoGuitar, h, bd); lo = std::fmin(lo, p), hi = std::fmax(hi, p); }
+        t.check("GUITARE: never much louder than the PIANO", hi < piano * 1.3);
+        t.check("GUITARE: never much softer than the PIANO", lo > piano * 0.5);
+    }
+
+
+    // PUNCH (the drums' PISTE C): up, the body after each hit down, the hits kept; down, the hits softened; never louder.
+    {
+        auto kit = [&](int punch, double *peak, double *body) {
+            enaga::clock::stop();
+            static Groove g;
+            static bool ready = false;
+            if (!ready) { g.init(); for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr); ready = true; }
+            g.set_strip(kDrums, Groove::kDuck, punch);
+            (void)run(g, 0.3);
+            g.hit(kDrums, kSnare, 110);
+            const Buffer b = channel(run(g, 0.25), 0);
+            double pk = 0, late = 0;
+            for (size_t i = 0; i < b.size(); i++) { pk = std::fmax(pk, std::fabs(double(b[i]))); if (i > 2400) late += double(b[i]) * b[i]; }
+            *peak = pk, *body = std::sqrt(late / double(b.size() - 2400));
+        };
+        double p0, b0, pu, bu, pd, bd;
+        kit(0, &p0, &b0); kit(64, &pu, &bu); kit(-64, &pd, &bd);
+        std::printf("  PUNCH 0: peak %.3f body %.4f; +64: %.3f %.4f; -64: %.3f %.4f\n", p0, b0, pu, bu, pd, bd);
+        t.check("PUNCH up: the body much softer, the hit kept", bu < 0.5 * b0 && pu > 0.6 * p0);
+        t.check("PUNCH down: the hit softer", pd < 0.8 * p0);
+        t.check("PUNCH never louder", pu <= p0 * 1.02 && pd <= p0 * 1.02);
+    }
+
     return t.finish();
 }

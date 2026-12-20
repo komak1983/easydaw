@@ -439,10 +439,14 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         if (heard < 1e-9f * float(frames) && !attack_ && bow_now_ < 1e-3f) amp_ = 0.0f;
         float y1 = body_y1_, y2 = body_y2_;
         const float ba1 = body_a1_, ba2 = body_a2_, bin = body_in_, bm = 6.0f * (1.0f + 2.0f * body_mix_);   // CORPS: the box louder
+        // As loud as the other pianos whatever MARTEAU and CORPS (simon: it clipped hard): it came out about 4 times
+        // louder as made, up to 40 times with the body and the bow.
+        const float level = 0.22f / ((1.0f + 2.0f * body_mix_) * (1.0f + 2.2f * bow_));
+        const float dry = 1.4f * level, box = bm * level;
         for (uint32_t i = 0; i < frames; i++) {
             const float y = bin * x[i] + ba1 * y1 - ba2 * y2;
             y2 = y1, y1 = y;
-            x[i] = 1.4f * x[i] + bm * y;
+            x[i] = dry * x[i] + box * y;
         }
         body_y1_ = y1, body_y2_ = y2;
         if (drive_ > 0.0f) {                           // BRUIT's second half: the amp, driven

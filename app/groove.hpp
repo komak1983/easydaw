@@ -869,7 +869,9 @@ public:
     static constexpr int chop_choice(int v) { return v <= 0 ? 0 : 1 + (v - 1) * (kChopChoices - 1) / kSoundMax; }
     static constexpr int chop_middle(int c) { return c <= 0 ? 0 : 1 + ((c - 1) * kSoundMax + kSoundMax / 2) / (kChopChoices - 1); }
     // ENV FILTRE is two-way, -64 (each note closes the filter) to 64 (opens it); the others 0-127.
-    static constexpr bool strip_two_way(int l) { return l < kTrackCount * kStripSettings && l % kStripSettings == kFilterEnv; }
+    static constexpr bool strip_two_way(int l) {   // (and the drums' PUNCH, on their POMPE's lane)
+        return l < kTrackCount * kStripSettings && (l % kStripSettings == kFilterEnv || l == kDrums * kStripSettings + kDuck);
+    }
     static constexpr int strip_clamp(int l, int v) {
         return strip_two_way(l) ? (v < -64 ? -64 : v > 64 ? 64 : v) : (v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
     }
@@ -1589,6 +1591,8 @@ private:
     int track_crush_count_[kTrackCount + 1] = {};    // PISTE's CRUNCH, a track each (+ the drums' right)
     float track_crush_held_[kTrackCount + 1] = {};
     float kick_lp_ = 0.0f, kick_env_ = 0.0f;          // BAISSE: the drums' lows, followed
+    float punch_ = 0.0f, punch_fast_ = 0.0f, punch_slow_ = 0.0f;   // PUNCH (the drums' PISTE C): its amount, its two followers
+    void punch(float *left, float *right, uint32_t n);
     float duck_[ENAGA_BLOCK_FRAMES] = {};             // (how much under the kick, this block: 0 to 1)
     float chop_gain_[kTrackCount] = {}, chop_ph_[kTrackCount] = {};   // HACHE: how shut at the end of the last block (0 open), where in its length
     bool chop_rise_[kTrackCount] = {};               // (rising: a length just began)

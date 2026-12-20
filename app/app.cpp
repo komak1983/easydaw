@@ -1010,7 +1010,7 @@ public:
         if (t == kBassWidthT) return "LARGEUR ONDE";
         if (t == kFilterEnvT) return "ENVELOPPE";
         if (t == kCrunchT) return "CRUNCH";
-        if (t == kDuckT) return "POMPE";
+        if (t == kDuckT) return track_ == kDrums ? "PUNCH" : "POMPE";   // (the drums: their attacks; the others: under the kick)
         if (t == kChopT) return "HACHE";
         if (t == kAutoPanT) return "AUTOPAN";
         if (t == kFreqT) return "FILTRE";
@@ -1038,7 +1038,7 @@ public:
         if (t < 8) return effect_param(t % 4, t >= 4) == kPitch;
         if (t == kEchoTime) return false;
         if (drum_k(t) >= 0) return Groove::kSynthMin[drum_k(t)] < 0;
-        if (t == kFilterEnvT) return true;
+        if (t == kFilterEnvT || (t == kDuckT && track_ == kDrums)) return true;
         if (mod2_target(t)) return false;
         if (t >= kModT) return false;
         if (t >= 20) return t == 24 || (is_voice(track_) && t >= 22);
@@ -1201,7 +1201,7 @@ public:
         if (t < 8) { const int p = effect_param(t % 4, t >= 4); *lo = kParamMin[p], *hi = kParamMax[p]; }
         else if (t < 16) *hi = kSoundMax;
         else if (drum_k(t) >= 0) *lo = Groove::kSynthMin[drum_k(t)], *hi = Groove::kSynthMax[drum_k(t)];
-        else if (t == kFilterEnvT) *lo = -64, *hi = 64;   // ENVELOPPE (FILTRE): two-way, centred
+        else if (t == kFilterEnvT || (t == kDuckT && track_ == kDrums)) *lo = -64, *hi = 64;   // ENVELOPPE (FILTRE), PUNCH: two-way, centred
         else if (mod2_target(t)) *hi = kSoundMax;
         else if (t >= kModT) *hi = kSoundMax;   // (PISTE strip ones too, 0-127)
         else if (t >= kSynthT) *lo = Groove::kSynthMin[t - kSynthT], *hi = Groove::kSynthMax[t - kSynthT];

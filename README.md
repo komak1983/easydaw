@@ -9,10 +9,10 @@
 Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware SmplTrek** avec le firmware [Enaga](https://github.com/seawaffle/enaga) (v1.0.0 ou plus récente).
 
 - **Simple à démarrer** : des pads, des pas, **PLAY**. Un rythme tourne en quelques secondes, sans menu à fouiller.
-- **Profonde à explorer** : chaque son est de la synthèse en direct (batterie analogique, basses, pianos, nappes, voix enregistrées au micro), et chaque réglage se modèle à fond et s'enregistre pas à pas. De quoi composer de vrais morceaux.
+- **Profonde à explorer** : chaque son est de la synthèse en direct (batterie analogique, basses, pianos, nappes, voix enregistrées au micro), et chaque réglage se module à fond et s'enregistre pas à pas. De quoi composer de vrais morceaux.
 
 - **7 pistes** : batterie (6 kits), trois pistes d'instruments interchangeables avec presets réglables (basses, pianos, nappes), plus 3 pistes micro (**SPLIT**, **KEY**, **LOOPER**).
-- **Séquenceur** : 1 à 4 mesures, de 1 à 64 pas par mesure, automations pas à pas, 64 morceaux sur carte SD (4 banques de 16), annuler / refaire (12 coups). Export en temps réel en .wav (`FUNC + REC`, puis `PLAY` pour démarrer, `STOP` pour finir).
+- **Séquenceur** : jusqu'à 4 bloc de 1 à 4 mesures, de 1 à 64 pas par mesure, automations pas à pas, 64 morceaux sur carte SD (4 banques de 16), annuler / refaire (12 coups). Export en temps réel en .wav (`FUNC + REC`, puis `PLAY` pour démarrer, `STOP` pour finir).
 - **Sons** : batterie analogique façon années 80 avec résonateurs (toms, claves, triangle, bol...), basses, pianos (dont **GUITARE** en corde pincée, kalimba et marimba en résonateurs), nappes et vents, plus un groupe 8 BITS.
 - **Master & effets** : filtre, triture, dub, **pompe** (effet dance sur chaque temps), **peigne** accordé sur la note du morceau, **répète** (rejoue un bout du son à la blanche, la noire… jusqu'au glitch), gammes.
 
@@ -118,12 +118,12 @@ Le même menu sur les 7 pistes :
 |---|---|---|---|---|
 | **A FILTRE** | FILTRE | ENVELOPPE | TYPE | RESO |
 | **B ESPACE** | > REVERB (voix : FLOU) | > DELAI | FLANGER | LARGEUR |
-| **C DYNAMIQUE** | COMPRESSE | POMPE | HACHE | AUTOPAN |
+| **C DYNAMIQUE** | COMPRESSE | POMPE (batterie : PUNCH) | HACHE | AUTOPAN |
 | **D SALE** | DISTO | ECRASE | LOFI | CRUNCH |
 
 - **FILTRE** : un vrai filtre analogique, après l'instrument. `FILTRE` = où il coupe ; `ENVELOPPE` = curseur au centre : à droite chaque note ouvre le filtre puis il se referme, à gauche l'inverse ; `TYPE` = LP (coupe les aigus), BP (garde le milieu) ou HP (coupe les graves), en 12 ou 24 dB ; `RESO` = le pic qui chante (au-dessus de 100 il sature et chante tout seul, sans devenir plus fort).
 - **ESPACE** : `> REVERB` et `> DELAI` sont des **envois** : combien de son part vers la réverbe et le délai du morceau, qui se règlent dans `GLOBAL` (groupe B : `TPS DELAI`, `REV TAILLE`, `REV TON`). `FLOU` est l'effet propre des voix. `FLANGER` : un seul bouton, tourner fait le balayage. `LARGEUR` : de mono à large.
-- **DYNAMIQUE** : `POMPE` = la piste baisse à chaque coup de grosse caisse puis remonte (le « pompage ») ; elle écoute le grave de la batterie, donc ça marche aussi en jouant le kick à la main. `HACHE` = le son repart en rythme : à chaque blanche, noire, croche, double ou 1/32 (un choix par cran), il monte en 5 ms puis redescend jusqu'au silence avant le coup suivant ; `POMPE` aussi descend en 5 ms et remonte au rythme du tempo. `AUTOPAN` = le son va et vient de gauche à droite, une fois par mesure.
+- **DYNAMIQUE** : `POMPE` = la piste baisse à chaque coup de grosse caisse puis remonte (le « pompage ») ; elle écoute le grave de la batterie, donc ça marche aussi en jouant le kick à la main. `HACHE` = le son repart en rythme : à chaque blanche, noire, croche, double ou 1/32 (un choix par cran), il monte en 5 ms puis redescend jusqu'au silence avant le coup suivant ; `POMPE` aussi descend en 5 ms et remonte au rythme du tempo. `AUTOPAN` = le son va et vient de gauche à droite, une fois par mesure. Sur la batterie, `POMPE` devient `PUNCH` : au milieu rien ne change ; vers la droite, le corps de chaque coup est baissé et les attaques claquent (tout à droite : très sec) ; vers la gauche, les attaques sont adoucies, comme jouées aux balais. Jamais plus fort.
 - **SALE** : `LOFI` = jusqu'au milieu, une cassette (le son ondule, s'assourdit, un peu de souffle) ; au-delà, il se resserre jusqu'à une petite radio. `CRUNCH` = moins d'échantillons, moins de pas, un peu usé.
 
 Batterie, aucun pad tenu : `> REVERB` et `> DELAI` règlent **tout le kit par-dessus** les envois de chaque son (affiché `+3`, `-5`) ; rien n'est effacé. Pad tenu : ce son seul.

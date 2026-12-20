@@ -2585,6 +2585,11 @@ public:
             copy_or_paste(key == ENAGA_KEY_DOWN);
             return;
         }
+        if (func_ && mode_ == kOverview && (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN)) {   // the same in GLOBAL: the block shown
+            func_used_ = true;
+            block_copy_paste(key == ENAGA_KEY_DOWN);
+            return;
+        }
         if (mode_ == kTrack && track_key(key)) return;
         if (mode_ == kSounds && key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6) {
             sounds_key(key);
@@ -2985,10 +2990,10 @@ public:
             const char *name = row_name(chosen_row);
             const uint8_t grey = now_ < flash_until_[track_][chosen_row] ? 15 : 11;
             if (page() >= track_bars()) {                  // a bar not played yet: how to have it
-                char hint[22] = "MESURE 1 PAS JOUEE";
+                char hint[22] = "MESURE 1 - OK: VIDE";
                 hint[7] = char('1' + page());
                 canvas.text(2, 106, hint, 15);
-                canvas.text(2, 116, "OK:VIDE VALUE:COLLER", 15);
+                canvas.text(2, 116, "FUNC+BAS: COLLER", 15);
             } else if (track_ == kVoice3 && groove_.loop_length(chosen_row) <= 1) {
                 canvas.text(2, 106, "VIDE: PAD + REC", 15);   // how to fill it
                 canvas.text(2, 116, "PUIS PARLE", 15);
@@ -3400,12 +3405,11 @@ private:
         if (!groove_.toggle_block(block_view_)) { show_text("IL EN FAUT UN"); return; }
         show_text(groove_.block_enabled(block_view_) ? "BLOC ACTIF" : "BLOC COUPE");
     }
-    void block_copy_paste() {
-        if (block_clip_ < 0 || block_clip_ == block_view_) {
-            block_clip_ = block_clip_ < 0 ? block_view_ : -1;
-            show_text(block_clip_ >= 0 ? "BLOC COPIE" : "COPIE OUBLIEE");
-            return;
-        }
+    // GLOBAL, FUNC + UP: the block shown copied; FUNC + DOWN: pasted on the block shown (as the bars on the base screen).
+    void block_copy_paste(bool paste) {
+        if (!paste) { block_clip_ = block_view_; show_text("BLOC COPIE"); return; }
+        if (block_clip_ < 0) { show_text("RIEN A COLLER"); return; }
+        if (block_clip_ == block_view_) { show_text("AUTRE BLOC"); return; }
         if (!groove_.copy_block(block_clip_, block_view_)) { show_text("BLOC QUI JOUE"); return; }
         if (!enaga::clock::running() && groove_.block() == block_view_) forget_history();
         show_text("BLOC COLLE");
@@ -3435,7 +3439,6 @@ private:
         case ENAGA_KEY_SELECT_LEFT: block_select(-1); return true;
         case ENAGA_KEY_SELECT_RIGHT: block_select(1); return true;
         case ENAGA_KEY_OK: block_toggle(); return true;
-        case ENAGA_KEY_PUSH_VALUE: block_copy_paste(); return true;
         default: return false;
         }
     }
@@ -3483,10 +3486,10 @@ private:
         if (help_profile_) { draw_profile(canvas); return; }
         static const char *const kDrumsH[] = {"BATTERIE (TRK1)", "PAD: JOUE UN SON", "HAUT/BAS: LIGNE (SON)", "< >: PAS DE LA LIGNE",
             "STEP: POSER UNE NOTE", "STEP TENU: CETTE NOTE", "PAD TENU: CE SON SEUL", "OCTAVE <>: PAS 17-64", "CLR TENU: LA MESURE",
-            "VALUE APPUYE: BASE", nullptr};
+            "VALUE APPUYE: BASE", "FUNC+HAUT/BAS: COPIE", nullptr};
         static const char *const kMelodicH[] = {"INSTRUMENT (TRK2-4)", "PAD: JOUE UNE NOTE", "STEP: POSE LA NOTE", "STEP TENU: CETTE NOTE",
             "OCTAVE <>: PADS", "< >: PAS DE LA LIGNE", "TRK 2X: SYNTHESE", "F8: BASSE/PIANO/NAPPE",
-            "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE", nullptr};
+            "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE", "FUNC+HAUT/BAS: COPIE", nullptr};
         static const char *const kVoiceH[] = {"VOIX (TRK5-7)", "PAD: JOUE LE SON", "PAD+REC: ENREGISTRER", "STEP: POSER LE PAD",
             "STEP TENU: CETTE NOTE", "F8: LE SON EN DETAIL", "FUNC+HAUT/BAS: COPIE", "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE",
             "LOOPER PAD 8: CHANSON", nullptr};
@@ -3501,13 +3504,13 @@ private:
         static const char *const kTrackVoiceH[] = {"CRAYON (F8): LE SON", "TOUS: LA LISTE DES 8", "PAD: SON + REGLAGES", "A VOLUME  B DEBUT",
             "C FIN  D HAUTEUR", "SPLIT: < > UNE COUPE", "REC: ENREGISTRER", "CRAYON TENU: SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kOverH[] = {"GLOBAL (F7)", "TRK: MUET, TENU: SEUL", "(LES PADS JOUENT)", "A-D: REGLER, APPUYE:",
-            "  GROUPES DU MORCEAU", "SOUS ECRAN: BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "VALUE APPUYE: COPIE",
-            "  PUIS COLLE UN BLOC", nullptr};
+            "  GROUPES DU MORCEAU", "SOUS ECRAN: BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
+            "FUNC+BAS: COLLE BLOC", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+OK: COPIER ICI", "CLR TENU: EFFACER",
             "REC: EXPORT WAV", "SOUS ECRAN: ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: RENOMMER", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",
             "CLR TENU: EFFACER", "CRAYON: RETOUR", nullptr};
-        static const char *const kOverF[] = {"FUNC (GLOBAL)", "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER",
+        static const char *const kOverF[] = {"FUNC (GLOBAL)", "HAUT: COPIE BLOC", "BAS: COLLE BLOC", "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER",
             "  REGLAGE TOURNE", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", nullptr};
         static const char *const kSongsF[] = {"FUNC (MORCEAUX)", "OK: COPIE LE MORCEAU", "  OUVERT, ICI", nullptr};
         static const char *const kTrackF[] = {"FUNC (CRAYON)", "TRK2-4, A-D: Y MET", "  LE DERNIER REGLAGE", "  TOURNE",
@@ -4101,9 +4104,9 @@ private:
     }
     // A step put past the track's end (on an empty page): the track as many bars long as that, its notes going on
     // in the new bars as they were heard (the grey ones on the screen).
-    // VALUE pushed on the base screen: the first time, the bar shown is copied; then, on another bar of the track
-    // (one past the end too), pushed again: pasted there, all of it (notes, FORCE, every setting on its steps, the
-    // steps of each line); FUNC + CLR takes it back. The same bar again: copied again.
+    // FUNC + UP on the base screen: the bar shown is copied; FUNC + DOWN on another bar of the track
+    // (one past the end too): pasted there, all of it (notes, FORCE, every setting on its steps, the
+    // steps of each line); FUNC + CLR takes it back.
     void copy_or_paste(bool paste) {
         const int shown = page();
         if (!paste) {

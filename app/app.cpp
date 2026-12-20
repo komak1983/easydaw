@@ -1154,8 +1154,16 @@ public:
         }
         canvas.rect(0, 18, 128, 10, 4);
         canvas.text(64 - 3 * text_length(title), 20, title, 15);
+        // ARPEGE, OCTAVE ARP, VIT ARP (A B C): one frame round the three, an L.
+        const bool arp3 = !song_owner() && arp_track() && bank_target(bank, 0) == 7 && bank_target(bank, 1) == 11
+                          && bank_target(bank, 2) == kStripT + Groove::kArpSpeed;
+        if (arp3) {
+            canvas.rect(0, 30, 128, 1, 8), canvas.rect(127, 30, 1, 47, 8), canvas.rect(64, 76, 64, 1, 8);
+            canvas.rect(63, 76, 1, 50, 8), canvas.rect(0, 125, 64, 1, 8), canvas.rect(0, 30, 1, 96, 8);
+            canvas.rect(60, 42, 8, 1, 8), canvas.rect(15, 72, 1, 8, 8);           // links: A-B, A down to C
+        }
         for (int row = 0; row < 2; row++) {                                   // a pair: one frame round both
-            if (!linked(bank_target(bank, 2 * row), bank_target(bank, 2 * row + 1))) continue;
+            if (arp3 || !linked(bank_target(bank, 2 * row), bank_target(bank, 2 * row + 1))) continue;
             const int y = 30 + 49 * row;
             canvas.rect(0, y, 128, 1, 8), canvas.rect(0, y + 46, 128, 1, 8);
             canvas.rect(0, y, 1, 47, 8), canvas.rect(127, y, 1, 47, 8);

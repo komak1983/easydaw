@@ -1499,6 +1499,8 @@ void Groove::start_voice(int track, int row, float velocity, int step) {
     float mine[kSoundSettings];
     for (int k = 0; k < kSoundSettings; k++) mine[k] = son(track, k);
     VoiceShape shape;
+    shape.pitch = mode == kLoop ? loop_pitch_[row] : voice_pitch_[slot];           // ROBOT: the sound's own pitch
+    shape.pitch_count = mode == kLoop ? kLoopPitches : kVoicePitches;
     shape.attack = voice_attack(float(sound_[track][0]) * (1.0f / float(kSoundMax)));                                       // ATTAQUE
     shape.release = voice_release(float(sound_[track][1]) * (1.0f / float(kSoundMax)));                                     // RELACHE
     shape.soft = 0.0f;
@@ -1513,7 +1515,7 @@ void Groove::start_voice(int track, int row, float velocity, int step) {
         to = (piece + 1 < kRows ? float(slices_[slot][piece + 1]) : whole) + float(value(track, piece, kEnd, step)) * unit;
         from = from < 0.0f ? 0.0f : from > whole - 240.0f ? whole - 240.0f : from;
         to = to > whole ? whole : to < from + 240.0f ? from + 240.0f : to;
-        shape.robot_hz = enaga::dsp::exp2(float(mine[2] - 5) * 0.3f);       // VOIX: the ROBOT's tone
+        shape.robot_hz = enaga::dsp::exp2(float(mine[2] - 5) * 0.3f);       // VOIX ROBOT: above or below the sound's pitch
         robot = fx2;                                                        // ROBOT
         if (fx1 > 0.0f) {                       // BEGAIE: its start over and over, as long as the slice lasts
             const float keep = enaga::dsp::clamp(float(value(track, row, kLength, step)) * 0.0625f, 0.0f, 1.0f);

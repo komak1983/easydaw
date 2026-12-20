@@ -926,7 +926,11 @@ public:
     // starts (kRows, ascending, from find_slices), and its mode. slot: 0 to kVoiceTracks - 1 (voice_slot()).
     float *voice_frames(int slot = 0) { return voice_[slot]; }
     uint32_t voice_length(int slot = 0) const { return voice_length_[slot]; }
-    void set_voice_length(uint32_t frames, int slot = 0) { voice_length_[slot] = frames; if (slot == 0) apply_cuts(); }
+    void set_voice_length(uint32_t frames, int slot = 0) {
+        voice_length_[slot] = frames;
+        if (frames > 1) find_pitch(voice_[slot], frames, voice_pitch_[slot], kVoicePitches);   // (ROBOT follows it)
+        if (slot == 0) apply_cuts();
+    }
     void set_slices(const uint32_t *starts, int slot = 0) {
         for (int r = 0; r < kRows; r++) slices_[slot][r] = starts[r];
         if (slot == 0) { for (int r = 0; r < kRows; r++) found_[r] = starts[r]; apply_cuts(); }
@@ -941,7 +945,10 @@ public:
     float *loop_frames(int row) { return loops_[row]; }
     uint32_t loop_length(int row) const { return loop_length_[row]; }
     bool loop_playing(int row) const;
-    void set_loop_length(int row, uint32_t frames) { loop_length_[row] = frames; }
+    void set_loop_length(int row, uint32_t frames) {
+        loop_length_[row] = frames;
+        if (frames > 1) find_pitch(loops_[row], frames, loop_pitch_[row], kLoopPitches);
+    }
     bool any_loop() const {
         for (int r = 0; r < kRows; r++)
             if (loop_length_[r] > 1) return true;
@@ -1365,6 +1372,10 @@ private:
     volatile uint32_t voice_length_[kVoiceTracks] = {};
     float *loops_[kRows] = {};
     volatile uint32_t loop_length_[kRows] = {};
+    // Each recording's pitch every 20 ms (find_pitch, as it is recorded or loaded): ROBOT sings at it.
+    static constexpr uint32_t kVoicePitches = 6u * 48000u / kPitchHop, kLoopPitches = 16u * 48000u / kPitchHop;
+    uint16_t voice_pitch_[kVoiceTracks][kVoicePitches] = {};
+    uint16_t loop_pitch_[kRows][kLoopPitches] = {};
     volatile uint32_t slices_[kVoiceTracks][kRows] = {};
     uint8_t split_cuts_[kRows] = {};
     uint32_t found_[kRows] = {};                      // SPLIT's slices as found in its recording

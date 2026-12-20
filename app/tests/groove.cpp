@@ -100,6 +100,26 @@ int main() {
         t.above("WAH: not much quieter", rms(out[1]), 0.4 * rms(out[0]));
     }
 
+    // ROBOT follows the sound's pitch: find_pitch on a buzz at 110, 220, 330 Hz, and nothing on noise.
+    for (float hz : {110.0f, 220.0f, 330.0f}) {
+        static float x[48000];
+        for (int i = 0; i < 48000; i++) { const float ph = std::fmod(hz * float(i) / 48000.0f, 1.0f); x[i] = 0.5f * (2.0f * ph - 1.0f) + 0.2f * std::sin(6.2832f * 2.0f * hz * float(i) / 48000.0f); }
+        uint16_t out[50];
+        find_pitch(x, 48000, out, 50);
+        const float found = 4.0f * 48000.0f / float(out[10] > 0 ? out[10] : 1);
+        std::printf("  pitch %.0f Hz found %.1f Hz\n", hz, found);
+        t.check("find_pitch: the buzz's pitch, within 2 %", std::fabs(found - hz) < 0.02f * hz);
+    }
+    {
+        static float x[48000];
+        uint32_t seed = 3;
+        for (float &v : x) { seed = seed * 1664525u + 1013904223u; v = 0.3f * float(int32_t(seed)) / 2147483648.0f; }
+        uint16_t out[50];
+        find_pitch(x, 48000, out, 50);
+        int some = 0;
+        for (uint16_t o : out) some += o > 0;
+        t.below("find_pitch: noise has (almost) none", some, 5);
+    }
     // ROBOT (sample tracks): heard, smooth (no jump much bigger than the dry voice's own), never too loud.
     {
         static float wave[24000];

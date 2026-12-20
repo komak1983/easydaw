@@ -28,8 +28,7 @@ void SliceVoice::start(const float *data, const volatile uint32_t *length, float
     if (reverse_) position_ = to;
     ring_phase_ = 0.0f;
     robot_hz_ = shape.robot_hz;
-    robot_ = -1.0f;
-    set_robot(robot);
+    pitch_ = shape.pitch, pitch_count_ = shape.pitch_count, pitch_last_ = 0.0f;
     fade_in_ = 0.0f;
     fade_step_ = 1.0f / (enaga::dsp::clamp(shape.attack, 0.004f, 2.0f) * kRate);   // (never a click: 4 ms at least)
     fall_ = 1.0f / (enaga::dsp::clamp(shape.release, 0.005f, 4.0f) * kRate);
@@ -44,6 +43,9 @@ void SliceVoice::start(const float *data, const volatile uint32_t *length, float
     looping_ = shape.loop && grain <= 0.0f;
     seam_ = enaga::dsp::clamp(shape.seam, 0.001f, 0.5f) * kRate;
     ratio_ = ratio;
+    robot_ = -1.0f;                    // (ROBOT: once the pitch and where it starts are known)
+    set_robot(robot);
+    comb_d_ = comb_target_;
     velocity_ = velocity;
     filter_ = filter;
     soft_set_ = soft;
@@ -99,28 +101,79 @@ void SliceVoice::set_robot(float robot) {
         comb_at_ = 0;
     }
     robot_ = robot;
-    const float hz = 110.0f * robot_hz_;
-    const float d = kRate / (hz > 20.0f ? hz : 20.0f);
-    comb_d_ = uint32_t(d < 16.0f ? 16.0f : d > float(kComb - 2) ? float(kComb - 2) : d);
     comb_fb_ = 0.55f + 0.4f * robot_;
+    robot_pitch();
+}
+
+// The comb's length: the sound's own pitch where it is playing (as played: HAUTEUR), or 110 Hz; times VOIX ROBOT.
+void SliceVoice::robot_pitch() {
+    float hz = 110.0f;
+    if (pitch_ != nullptr && pitch_count_ > 0) {
+        const float at = grain_ > 0.0f ? cursor_ : position_;
+        uint32_t i = uint32_t((at > 0.0f ? at : 0.0f) * (1.0f / float(kPitchHop)));
+        i = i < pitch_count_ ? i : pitch_count_ - 1;
+        if (pitch_[i] > 0) pitch_last_ = float(pitch_[i]);
+        if (pitch_last_ > 0.0f) hz = 4.0f * kRate / pitch_last_ * (ratio_ > 0.01f ? ratio_ : 0.01f);
+    }
+    hz *= robot_hz_;
+    const float d = kRate / (hz > 20.0f ? hz : 20.0f);
+    comb_target_ = d < 16.0f ? 16.0f : d > float(kComb - 4) ? float(kComb - 4) : d;
     ring_step_ = 0.5f * hz / kRate;
 }
 
 void SliceVoice::robot_block(float *buf, uint32_t n) {
+    if (n > 1) robot_pitch();                  // (each block; robotize()'s one sample at a time: as it was)
     const float fb = comb_fb_, gain = (1.0f - fb) * 1.6f, mix = robot_ < 0.5f ? robot_ * 2.0f : 1.0f, rs = ring_step_;
-    const uint32_t d = comb_d_;
+    const float d0 = comb_d_, d1 = d0 + (comb_target_ - d0) * 0.3f, dd = (d1 - d0) / float(n);   // the length glides
     uint32_t at = comb_at_;
-    float ph = ring_phase_;
+    float ph = ring_phase_, d = d0;
     for (uint32_t i = 0; i < n; i++) {
-        const float y = buf[i] + fb * comb_[(at - d) & (kComb - 1)];
+        const float r = float(at + kComb) - d;
+        const uint32_t k = uint32_t(r);
+        const float f = r - float(k), a = comb_[k & (kComb - 1)], b = comb_[(k + 1) & (kComb - 1)];
+        const float y = buf[i] + fb * (a + (b - a) * f);
         comb_[at] = y;
         at = (at + 1) & (kComb - 1);
+        d += dd;
         const float wet = (0.6f * buf[i] + gain * y) * (0.75f + 0.25f * enaga::dsp::sin_turns(ph));   // (the voice kept under its ringing)
         ph += rs;
         ph = ph >= 1.0f ? ph - 1.0f : ph;
         buf[i] += (wet - buf[i]) * mix;
     }
-    comb_at_ = at, ring_phase_ = ph;
+    comb_d_ = d1, comb_at_ = at, ring_phase_ = ph;
+}
+
+// YIN, light: the sound a quarter as fast (four frames averaged), a 16 ms window, periods 1.3 to 16 ms (60 to 750 Hz).
+void find_pitch(const float *x, uint32_t n, uint16_t *out, uint32_t count) {
+    constexpr uint32_t kWin = 192, kMin = 16, kMax = 200;   // (in quarter-rate frames: 12 kHz)
+    float lo[kWin + kMax + 1], diff[kMax + 1];
+    for (uint32_t h = 0; h < count; h++) {
+        out[h] = 0;
+        const uint32_t start = h * kPitchHop;
+        if (start + 4 * (kWin + kMax + 1) >= n) continue;
+        float energy = 0.0f;
+        for (uint32_t j = 0; j < kWin + kMax + 1; j++) {
+            const float *p = x + start + 4 * j;
+            lo[j] = 0.25f * (p[0] + p[1] + p[2] + p[3]);
+            energy += j < kWin ? lo[j] * lo[j] : 0.0f;
+        }
+        if (energy < float(kWin) * 1e-5f) continue;          // silence: no pitch
+        float sum = 0.0f;
+        uint32_t best = 0;
+        for (uint32_t tau = 1; tau <= kMax; tau++) {
+            float d = 0.0f;
+            for (uint32_t j = 0; j < kWin; j++) { const float e = lo[j] - lo[j + tau]; d += e * e; }
+            sum += d;
+            diff[tau] = sum > 0.0f ? d * float(tau) / sum : 1.0f;   // the cumulative mean normalised difference
+            if (tau > kMin + 1 && best == 0 && diff[tau - 1] < 0.2f && diff[tau - 1] <= diff[tau] && diff[tau - 1] <= diff[tau - 2])
+                best = tau - 1;
+        }
+        if (best == 0) continue;                              // a breath, a noise: none
+        const float a = diff[best - 1], b = diff[best], c = diff[best + 1], den = a - 2.0f * b + c;
+        const float exact = float(best) + (den > 1e-6f ? 0.5f * (a - c) / den : 0.0f);   // between two lags
+        const float quarter = exact * 16.0f;                  // quarter-rate frames to quarters of a frame (x4, x4)
+        out[h] = uint16_t(quarter > 65535.0f ? 65535.0f : quarter);
+    }
 }
 
 float SliceVoice::random() {

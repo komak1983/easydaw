@@ -15,9 +15,7 @@ Une groovebox pensée pour les enfants (et le jeu sans prise de tête) sur **Son
 | **Effets d'une piste (groupe B)** | **GLOBAL, groupe D : la pompe** | **Choix des sons, par famille** |
 | ![Menu PISTE : REVERB, ECHO, FLANGER, LARGEUR sur les boutons A-D](docs/img/ecran-piste.png) | ![GLOBAL D : ARPEGE, TRITURE, POMPE, VIT POMPE](docs/img/ecran-global-pompe.png) | ![Un pad de batterie tenu : les caisses claires de tous les kits](docs/img/ecran-sons.png) |
 
-![La carte des touches : le dessin de la SmplTrek et ce que fait chaque touche (appui court, long, avec FUNC)](docs/img/commandes.png)
-
-La même carte en page web : [docs/plan-touches.html](docs/plan-touches.html). Les boutons A-D écran par écran : [docs/carte-encodeurs.html](docs/carte-encodeurs.html).
+![Qui fait quoi : la rangée du haut choisit la piste, celle du bas joue, et les touches principales](docs/img/commandes.svg)
 
 ---
 
@@ -75,7 +73,10 @@ En haut de l'écran, à côté du tempo, une icône rappelle la piste active (et
 ---
 ## Groupes A, B, C, D
 
-Sur l'écran de base, les 4 boutons règlent la piste en direct (`A` écho, `B` pan, `C` grave, `D` aigu). Un appui ouvre le groupe thématique correspondant ; un appui long réinitialise le groupe.
+**Hors menu** (aucun groupe ouvert), les 4 boutons règlent la piste en direct : `A` écho, `B` pan, `C` grave, `D` aigu (sur `GLOBAL` : COMPRESS, SATURATION, GRAVE, AIGU).
+Ces 4 boutons sont **assignables** : tourne n'importe quel réglage (dans un groupe, par exemple), referme le groupe, puis appuie sur **FUNC + A** (ou B, C, D). Ce bouton règle maintenant ce réglage-là, pour cette piste. Pratique pour garder sous la main le filtre ou l'effet qu'on joue le plus.
+
+**Appuyer** sur A, B, C ou D ouvre son groupe de 4 réglages (le titre dit lequel, par exemple `PISTE A: COULEUR`) ; rappuyer le referme. Tenir le bouton remet le groupe comme au début. Sur TRK 2-4, toucher la piste une fois de plus passe de `PISTE` (le son de la piste) à `SYNTHESE` (l'instrument).
 
 Même réglage = même place partout : A1 FILTRE, A2 RADIO, B1 REVERB (FLOU sur les voix), B2 ECHO, D1 DISTO, D2 ECRASE.
 
@@ -111,3 +112,10 @@ En direct sur `GLOBAL` : `A` COMPRESS, `B` SATURATION, `C` GRAVE, `D` AIGU (coup
 | **B ESPACE** | DUB, TPS ECHO, REV TAILLE, REV TON |
 | **C NOTE** | HAUTEUR, DUREE, TEMPO, SWING |
 | **D SALE** | ARPEGE, TRITURE, POMPE (tout baisse à chaque temps puis remonte), VIT POMPE (blanche, noire, croche, double) |
+
+---
+## Carte détaillée des touches
+
+Pour aller plus loin : chaque touche, en appui court, long et avec FUNC. Les boutons A-D écran par écran sont sur [la carte des encodeurs](docs/carte-encodeurs.html).
+
+![Chaque touche : appui court, appui long, avec FUNC](docs/img/commandes-detail.png)

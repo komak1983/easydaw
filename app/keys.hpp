@@ -95,6 +95,8 @@ public:
     void start(int model, float hz, float velocity, int32_t gate, float filter, float bright, float release,
                float attack = 1.0f);
     void note_off() { if (stage_ != kIdle) stage_ = kRelease; }
+    // VAGUE, as the pad's: 0 still to 1, a slow, wide swing of the pitch (and a little of the level); rate: times as fast.
+    void set_wobble(float amount, float rate = 1.0f) { wobble_ = amount; wobble_rate_ = rate; }
     void render_add(float *out, uint32_t frames);
     bool active() const { return stage_ != kIdle; }
     // The flute, clarinet, oboe and sax are blown tubes (waveguides): their memory, from the heap (the app's init).
@@ -112,6 +114,7 @@ private:
     float attack_step_ = 0.0f, release_keep_ = 0.0f, cutoff_ = 2000.0f;
     float lp1_ = 0.0f, lp2_ = 0.0f, hp_ = 0.0f, breath_lp_ = 0.0f;
     float vibrato_ = 0.0f, age_ = 0.0f;
+    float wobble_ = 0.0f, wobble_rate_ = 1.0f, wobble_lfo_ = 0.0f;
     uint32_t seed_ = 22222u;
     // The tube: a delay line as long as the note (bore), a second one (the flute's jet; the reeds' short side).
     static constexpr uint32_t kBore = 2048, kSide = 512;

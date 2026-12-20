@@ -69,6 +69,8 @@ private:
     enaga_svf svf_ = {}, svf_hp_ = {};
     enaga_svf_coefficients src_c_ = {}, hp_c_ = {};
     float noise_amp_ = 0.0f, tail_amp_ = 0.0f;   // its envelope; its tail's (the clap's room, the cowbell's ring)
+    float src_drop_ = 0.0f;                // CHUTE HAUTEUR on a drum whose body has no drop: the source's pitch and filter fall (or rise), in octaves / 2
+    float grit_ = 0.0f, grit_lp_ = 0.0f;   // DOSE BRUIT on a drum with no noise of its own: some, under the body's level
     uint32_t attack_from_ = 0;             // where the source's attack starts (a shaker's second shake)
     int claps_left_ = 0;                   // the clap's bursts still to come
     uint32_t seed_ = 0x2545F491u, click_seed_ = 0x9E3779B9u;

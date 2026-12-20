@@ -200,9 +200,18 @@ void DrumVoice::trigger(float velocity, float ratio, float length, float filter,
     click_gain_ = click < 0.0f ? 1.0f + click : 1.0f + 2.0f * click;   // ATTAQUE CLIC
     drop_gain_ = drop < 0.0f ? 1.0f + drop : 1.0f + 3.0f * drop;       // CHUTE HAUTEUR
     pitch_ = r.bend * ratio * drop_gain_;
+    // CHUTE HAUTEUR where the body has no drop of its own: it gets one (half its pitch at most, up or down), and a
+    // sound made of noise or metal has its source and filter fall (or rise) instead. Every drum answers the knob.
+    if (r.bend == 0.0f && r.body > 0.0f) pitch_ = 0.5f * r.hz * ratio * drop;
+    src_drop_ = (r.bend == 0.0f || r.body <= 0.0f) && r.source > 0 ? drop : 0.0f;
+    // DOSE BRUIT where there is no noise: turned up it adds a breath under the body; down, it softens the click.
+    const bool tone_only = r.source == 0 || r.noise < 0.25f;   // (or hardly any)
+    grit_ = tone_only && noise > 0.0f ? noise : 0.0f;
+    grit_lp_ = 0.0f;
     amp_ = r.body * velocity;
     // The beater: as made, more with TIMBRE, and ATTAQUE CLIC (a sound without one gets one when turned up).
     click_ = (r.click + (click > 0.0f ? 0.3f * click : 0.0f)) * (1.0f + 1.5f * timbre_) * click_gain_ * velocity;
+    if (tone_only && noise < 0.0f) click_ *= noise_gain_;
     // The source: its filters (TIMBRE opens them up to an octave higher), its envelope.
     const float bright = exp2(timbre_);
     if (r.f_hz > 0.0f) src_c_ = SvfCoefficients::from_q(clamp(r.f_hz * ratio * bright, 20.0f, 20000.0f), r.q, kRate);
@@ -269,6 +278,7 @@ struct BodyState {
     float pitch, phase, phase2, amp;
     float base, bend, hard, ratio2, level2, bend_keep, body_keep;
     bool triangle;
+    float width;                           // a square's (TIMBRE: thinner, brighter)
 };
 enum BodyWave : int { kBodySine, kBodyHard, kBodySquare, kBodyTriangle, kBodyAny };
 // One loop per wave and with or without the second partial: no branch inside, the phases wrapped by a compare.
@@ -277,14 +287,14 @@ template <int kWave, bool kSecond>
 static void body_loop(float *out, int n, BodyState &s) {
     float pitch = s.pitch, phase = s.phase, phase2 = s.phase2, amp = s.amp;
     const float base = s.base, bend = s.bend, hard = s.hard, ratio2 = s.ratio2, level2 = s.level2;
-    const float bend_keep = s.bend_keep, body_keep = s.body_keep;
+    const float bend_keep = s.bend_keep, body_keep = s.body_keep, width = s.width;
     for (int i = 0; i < n; i++) {
         const float hz = base + pitch * bend, inc = hz < 0.0f ? -hz : hz;
         float tone;
         if (kWave == kBodyTriangle || (kWave == kBodyAny && s.triangle)) {
             tone = 4.0f * (phase < 0.5f ? phase : 1.0f - phase) - 1.0f;
         } else if (kWave == kBodySquare) {
-            tone = phase < 0.5f ? 0.7f : -0.7f;
+            tone = ((phase < width ? 1.0f : 0.0f) - width) * 1.4f;   // (no DC, whatever the width; 0.7 at a half)
         } else if (kWave == kBodySine) {
             tone = sin01(phase);
         } else {
@@ -333,7 +343,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
         lfo_ = wrap(lfo_ + r.lfo_hz * float(n) * inv_rate);
         const float hard = r.wave == 2 ? 1.0f : timbre_ * 0.7f;   // TIMBRE: towards square
         BodyState b = {pitch_, phase_, phase2_, amp, r.hz * ratio_ * wobble * inv_rate, wobble * inv_rate, hard,
-                       r.ratio2, r.level2, bend_keep, body_keep, r.wave == 1};
+                       r.ratio2, r.level2, bend_keep, body_keep, r.wave == 1, 0.5f - 0.4f * timbre_};
         const bool second = r.level2 > 0.0f;
         const float top = b.base + (pitch_ < 0.0f ? -pitch_ : pitch_) * b.bend;   // the fastest it turns, a frame
         if (!(b.base >= 0.0f && top < 1.0f && (!second || top * r.ratio2 < 1.0f)))   // (past the rate: never, but right)
@@ -361,23 +371,40 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
     } else {
         enaga_clear(body, n);
     }
+    // DOSE BRUIT on a drum with no noise of its own: a breath (softened, about 5 kHz) under the body's level.
+    if (grit_ > 0.0f && amp_ + res_level_[0] > 1e-4f) {
+        enaga_clear(src, n);
+        enaga_noise_add(&seed_, src, n, 0.3f * grit_ * (amp_ + res_level_[0]));
+        enaga_one_pole p = {grit_lp_};
+        enaga_one_pole_process(&p, 0.48f, src, src, n);
+        grit_lp_ = p.y;
+        enaga_add(body, src, n);
+    }
 
     // The source: noise or metal into src, its filters (Enaga's block functions), its envelope.
     float noise_amp = noise_amp_, tail_amp = tail_amp_;
     const bool sounding = r.source > 0 && (noise_amp > 1e-5f || tail_amp > 1e-5f);
     if (sounding) {
+        // CHUTE HAUTEUR on the source (see trigger): up to two octaves off at the hit, back in about 40 ms.
+        float fall = 1.0f;
+        if (src_drop_ != 0.0f) {
+            fall = exp2(2.0f * src_drop_);
+            src_drop_ *= exp(-float(n) / (0.04f * kRate));
+            if (src_drop_ < 0.004f && src_drop_ > -0.004f) src_drop_ = 0.0f, fall = 1.0f;
+            if (r.f_hz > 0.0f) src_c_ = SvfCoefficients::from_q(clamp(r.f_hz * ratio_ * exp2(timbre_) * fall, 20.0f, 20000.0f), r.q, kRate);
+        }
         enaga_clear(src, n);
         if (r.source == 1) {
             enaga_noise_add(&seed_, src, n, 1.0f);
         } else if (r.source == 2) {                    // six squares, a little each, and maybe some noise over them
             for (int k = 0; k < 6; k++) {
-                const float dt = clamp(r.src_hz * kMetal[k] * ratio_ * inv_rate, 0.0f, 0.45f);
+                const float dt = clamp(r.src_hz * kMetal[k] * ratio_ * fall * inv_rate, 0.0f, 0.45f);
                 enaga_oscillator_add(&metal_[k], src, n, ENAGA_WAVE_SQUARE, dt, dt > 0.0f ? 1.0f / dt : 0.0f, 0.3f, 0.5f);
             }
             if (r.wash > 0.0f) enaga_noise_add(&seed_, src, n, r.wash);
         } else {                                       // two squares (band-limited)
             for (int k = 0; k < 2; k++) {
-                const float dt = clamp(r.src_hz * (k ? r.src_ratio : 1.0f) * ratio_ * inv_rate, 0.0f, 0.45f);
+                const float dt = clamp(r.src_hz * (k ? r.src_ratio : 1.0f) * ratio_ * fall * inv_rate, 0.0f, 0.45f);
                 enaga_oscillator_add(&metal_[k], src, n, ENAGA_WAVE_PULSE, dt, dt > 0.0f ? 1.0f / dt : 0.0f, 0.5f, 0.5f);
             }
         }

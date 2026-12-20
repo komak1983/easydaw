@@ -39,8 +39,11 @@ float keep(float seconds) { return exp(-1.0f / (seconds * kRate)); }
 
 void BassVoice::note_on(float hz, float velocity) {
     target_dt_ = hz / kRate;
-    if (gate() && model_ != 3 && model_ != 4) return;   // legato: glide to it, the envelopes carry on (not plucked)
-    dt_ = target_dt_;
+    const bool legato = gate();
+    if (legato && model_ != 3 && model_ != 4) return;   // legato: glide to it, the envelopes carry on (not plucked)
+    // Plucked (CONTRE, CONTREBAS): plucked again, and with GLISSE turned up past its start the pitch slides there
+    // from the note still held (as made and below: straight to it, as before).
+    if (!(legato && glide_s_ > 0.05f)) dt_ = target_dt_;
     velocity_ = velocity;
     filter_env_ = 1.0f;
     stage_ = kAttack;
@@ -227,7 +230,8 @@ void BassVoice::render_string(float *out, uint32_t frames) {
     // Members in locals (see CLAUDE.md), written back after the loop.
     float *const string = string_;
     const float target = target_dt_, damp_held = damp_, more_body = 0.6f + 3.0f * reson_;
-    const float sub_amount = sub_, sync = sync_, width = width_, disto = disto_, level = 1.1f * velocity_;
+    const float sub_amount = sub_, sync = sync_, width = width_, level = 1.1f * velocity_;
+    const float disto = drive_ + disto_ > 1.0f ? 1.0f : drive_ + disto_;   // DISTO OSC and the track's GRAS, as the other basses
     const float disto_in = 1.0f + 8.0f * disto, disto_back = 1.0f / (1.0f + 1.5f * disto);
     const bool wave = sync > 0.0f || width > 0.0f;
     float amp = amp_, dt = dt_, prev = string_prev_, body_low = body_low_, body_band = body_band_;
@@ -347,7 +351,7 @@ void BassVoice::render_add(float *out, uint32_t frames) {
         sync_phase_ = phase_ >= 1.0f ? 0.0f : wrap(sync_phase_ + step_dt * (1.0f + 3.0f * sync_));
         phase_ -= phase_ >= 1.0f ? 1.0f : 0.0f;
         sub_phase_ = wrap(sub_phase_ + 0.5f * step_dt);
-        const float sample = dac_.step(wave * amp_ * velocity_ * 0.5f) + offset_;   // (its own 8-bit converter)
+        const float sample = dac_.step(wave * amp_ * velocity_ * 0.5f * (1.0f + 2.0f * drive_)) + offset_;   // (its own 8-bit converter; GRAS: pushed into it, fat and flat-topped, never past its top)
         offset_ *= 0.993f;
         last_ = sample;
         out[i] += sample;

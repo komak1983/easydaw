@@ -2489,6 +2489,7 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
         const float fx1 = amount(t, 0, kFx1, played_step_[t][0]);   // VAGUE / TREMOLO
         for (int r = 0; r < kRows; r++) {
             if (winds_[m][r].active()) {               // a wind, an organ, strings, a choir
+                if (pad) winds_[m][r].set_wobble(fx1, enaga::dsp::exp2(float(son(t, 2) - 5) * 0.4f));   // VAGUE, VITESSE: as the pad's
                 winds_[m][r].render_add(mono, n);
                 any = true;
             }

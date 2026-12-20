@@ -683,7 +683,12 @@ void WindVoice::render_add(float *out, uint32_t frames) {
     const WindShape &w = kWinds[instrument_];
     // Vibrato, coming in after a quarter second (moved once a block).
     const float depth = w.vibrato * clamp((age_ - 0.25f) * 2.0f, 0.0f, 1.0f);
-    const float dt = dt_ * (1.0f + depth * sin_turns(vibrato_));
+    float swing = 0.0f;                                // VAGUE: as the pad's (3 to 6 Hz, up to a third of a semitone)
+    if (wobble_ > 0.0f) {
+        wobble_lfo_ = wrap(wobble_lfo_ + float(n) * (3.0f + 3.0f * wobble_) * wobble_rate_ / kRate);
+        swing = wobble_ * sin_turns(wobble_lfo_);
+    }
+    const float dt = dt_ * (1.0f + depth * sin_turns(vibrato_)) * (1.0f + 0.02f * swing);
     age_ += float(n) * (1.0f / kRate);
     vibrato_ = wrap(vibrato_ + float(n) * w.rate / kRate);
     const bool blown = bore_ && instrument_ <= kSax;
@@ -715,7 +720,7 @@ void WindVoice::render_add(float *out, uint32_t frames) {
         enaga_scale(x, int(n), 1.0f / (1.0f + 0.6f * w.drive));
     }
     // (a blown tube makes its own swell: the envelope only fades its very end)
-    const float level = 0.2f * velocity_, swell = blown ? 4.0f : 1.0f, top = blown ? 1.0f : 2.0f;
+    const float level = 0.2f * velocity_ * (1.0f + 0.25f * swing), swell = blown ? 4.0f : 1.0f, top = blown ? 1.0f : 2.0f;
     float hp = hp_;
     for (uint32_t i = 0; i < n; i++) {
         hp += 0.004f * (x[i] - hp);

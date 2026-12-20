@@ -90,7 +90,9 @@ constexpr int kFineMax = 127;
 // On the drums, the bass, the pad and the piano the same two settings are a note's ROULE (1 to 8 hits)
 // and its DUREE (0: within the step, 127: over a whole bar): a STEP held shows them.
 constexpr int kRoll = kStart, kShape = kEnd;
-// kReverse: the voices' ENVERS, 0 or 1; the drums' PENTE (one each, a note held on a pad): -64 each roll hit softer than
+// DUREE ROUL in whole steps (simon): 1 (within the step) to 16 (a bar).
+constexpr int roll_steps(int span) { return 1 + ((span < 0 ? 0 : span) * 15 + kFineMax / 2) / kFineMax; }
+// kReverse: the voices' ENVERS, 0 or 1; the drums' PENTE (each drum its own): -64 each roll hit softer than
 // the one before, 0 all alike, 64 each louder (as songs kept 0 there).
 constexpr int kSlopeMax = 64;
 constexpr int kParamMin[kParamCount] = {-24, -32, 0, 0, 0, 0, 0, 0, -kSlopeMax, 0, -64, -12, -12, -kFineMax, -kFineMax};   // velocity 0: silent; PAN / HAUTEUR -64 (= -kDrumPanMax)
@@ -175,6 +177,9 @@ constexpr int melodic_slot(int t) { return t == kBass ? 0 : t == kPad ? 1 : t ==
 // in 64ths, on top of the track's). A setting's row: the drum's, the pad's for those, else row 0.
 constexpr bool loop_own(int p) { return p == kDrumGain || p == kDrumPan || p == kReverse || p == kStart || p == kEnd; }
 constexpr int param_row(int track, int row, int p) { return track == kDrums || (is_voice(track) && loop_own(p)) ? row : 0; }
+// Where a step's movement is kept (version 31): a note's own HAUTEUR, DUREE, FORCE on its line on every track, so each
+// note of a chord keeps its own (simon); the other settings as param_row.
+constexpr int move_row(int track, int row, int p) { return note_param(p) ? row : param_row(track, row, p); }
 
 // The voice's notes in MELODY mode, in semitones from the recording's own pitch (row 5): the bass's scale.
 constexpr int kVoiceNotes[kRows] = {-12, -9, -7, -5, -2, 0, 3, 5};
@@ -215,24 +220,24 @@ constexpr int kSoundStartV18[kTrackCount][kSoundSettings] = {
 // LIMITEUR (0 to 32: pushed harder into the limiter, louder still), GRAVE and AIGU (-12 to 12 dB, shelves).
 enum Master : int { kMasterFilter, kMasterCrush, kMasterStutter, kMasterDub, kMasterScale, kMasterKey,
                     kMasterComp, kMasterLimit, kMasterLow, kMasterHigh, kMasterCount,
-                    // Version 23 (kept apart in the song): ARPEGE (since 28: REPETE, the beat repeat, Repeat in
-                    // master.hpp; the name kMasterArp kept); DUREE, every note's length
+                    // Version 23 (kept apart in the song): ARPEGE (28-31: REPETE; free since 32, the name kMasterArp
+                    // kept); DUREE, every note's length
                     // (16 as written, 0 very short, 32 twice as long).
                     kMasterArp = kMasterCount, kMasterLength,
                     // Version 24: VOYELLE (a talking filter, A E I O U), HAUTEUR (every note, -12 to 12 semitones),
                     // RADIO (the mix through a small speaker), VINYLE (crackles and hiss), ROBOT (a ring modulator).
-                    kMasterVowel, kMasterTranspose, kMasterRadio, kMasterVinyl, kMasterRing, kMasterVerbSize, kMasterVerbTone,   // (kMasterStutter is PEIGNE now, kMasterRing POMPE, kMasterRingTone VIT POMPE)
-                    // Version 26+: TON ROBOT, the ring modulator's pitch apart from its amount (-64 to 64 around 0: as it was).
-                    kMasterRingTone,
+                    kMasterVowel, kMasterTranspose, kMasterRadio, kMasterVinyl, kMasterCombNote, kMasterVerbSize, kMasterVerbTone,   // (kMasterStutter is PEIGNE; version 32: NOTE PEIGNE, POMPE's old place)
+                    // (VIT POMPE's old place: free since version 32)
+                    kMasterSpare,
                     kMasterAll };
-// POMPE's beat (VIT POMPE, -64..64): 0 a half note, 1 a beat (around 0), 2 an eighth, 3 a sixteenth.
-constexpr int pump_division(int v) { return v < -21 ? 0 : v <= 21 ? 1 : v <= 42 ? 2 : 3; }
+// NOTE PEIGNE: the degree of the song's GAMME the comb rings on, 0 (its NOTE) to 7, as the pads' 8 lines.
+constexpr int kCombNotes = 8;
 constexpr int kMoreMasters = 16;          // room kept in the song for the settings after kMasterCount
 constexpr int kMasterLengthStart = 16;
 constexpr int kOldMasters = 4;            // version 11: no scale or key
 constexpr int kMastersV18 = 6;            // versions 12 to 18: no mastering
-constexpr int kMasterMin[kMasterAll] = {-64, 0, 0, 0, 0, 0, 0, 0, -12, -12, 0, 0, 0, -12, 0, 0, 0, 0, 0, -64};   // (before version 19: -10 to 10, 0 to 10)
-constexpr int kMasterMax[kMasterAll] = {64, 127, 127, 127, 6, 11, 127, 127, 12, 12, 127, 32, 127, 12, 127, 127, 127, 127, 127, 64};   // (0-32, FILTRE +-16 before version 26; DUREE still 32)
+constexpr int kMasterMin[kMasterAll] = {-64, 0, 0, 0, 0, 0, 0, 0, -12, -12, 0, 0, 0, -12, 0, 0, 0, 0, 0, 0};   // (before version 19: -10 to 10, 0 to 10)
+constexpr int kMasterMax[kMasterAll] = {64, 127, 127, 127, 6, 11, 127, 127, 12, 12, 127, 32, 127, 12, 127, 127, kCombNotes - 1, 127, 127, 0};   // (0-32, FILTRE +-16 before version 26; DUREE still 32)
 // The master settings that went 0-32 (FILTRE +-16) before version 26, and now go further.
 constexpr bool master_scaled(int p) { return p != kMasterScale && p != kMasterKey && p != kMasterLow && p != kMasterHigh && p != kMasterLength && p != kMasterTranspose; }
 // A song setting as a new song has it (the song's reverb: its TAILLE and TON half way).
@@ -537,7 +542,9 @@ struct SongV15 {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 30;   // 30: the drum kit's knobs over each drum's (to_v30)
+constexpr uint32_t kSongVersion = 32;   // 32: POMPE and REPETE gone, NOTE PEIGNE in POMPE's place (to_v32)
+constexpr uint32_t kSongVersionV31 = 31;   // 31: a note's HAUTEUR DUREE FORCE on its own line, each note of a chord its own (to_v31)
+constexpr uint32_t kSongVersionV30 = 30;   // 30: the drum kit's knobs over each drum's (to_v30)
 constexpr uint32_t kSongVersionV29 = 29;   // 29: DUREE a multiplier over the notes' (to_v29)
 constexpr uint32_t kSongVersionV28 = 28;   // 28: a voice pad's HAUTEUR +-1 semitone, fine; GLOBAL ARPEGE -> REPETE (to_v28)
 constexpr uint32_t kSongVersionV27 = 27;   // 27: TRK 2-4 FILTRE is the track's analog filter (open at 100: to_v27)
@@ -1211,7 +1218,7 @@ public:
     float step_roll_steps(int track, int row, int step) const;   // DUREE ROUL: how many steps the roll covers (1: its own)
     int movement(int track, int row, int p, int step) const {
         if (step >= kMaxSteps) return track == kDrums && step < kStepIds ? pat_->ext_move_[row][p][step - kMaxSteps] : kNoMovement;
-        return step < 0 ? kNoMovement : pat_->movement_[track][param_row(track, row, p)][p][step];
+        return step < 0 ? kNoMovement : pat_->movement_[track][move_row(track, row, p)][p][step];
     }
     void record_movement(int track, int row, int p, int step, int value);
     void clear_movements(int track, int row);
@@ -1219,7 +1226,7 @@ public:
     // An octave on a note's step (0: none), over HAUTEUR.
     void mark_octave(int track, int row, int step, int octaves) {
         if (step < 0 || step >= kMaxSteps) return;
-        pat_->movement_[track][param_row(track, row, kPitch)][kPitch][step] =
+        pat_->movement_[track][move_row(track, row, kPitch)][kPitch][step] =
             int8_t(octaves == 0 ? kNoMovement : 12 * (octaves < -2 ? -2 : octaves > 2 ? 2 : octaves));
     }
     int step_value(int track, int row, int p, int step) const { return own_value(track, row, p, step); }   // a step's own setting (its pitch over HAUTEUR)
@@ -1229,7 +1236,7 @@ public:
     }
     void clear_movement(int track, int row, int p, int step) {   // one step's
         if (step >= kMaxSteps) { if (track == kDrums && step < kStepIds) pat_->ext_move_[row][p][step - kMaxSteps] = int8_t(kNoMovement); ext_serial_ = ext_serial_ + 1; }
-        else if (step >= 0) pat_->movement_[track][param_row(track, row, p)][p][step] = int8_t(kNoMovement);
+        else if (step >= 0) pat_->movement_[track][move_row(track, row, p)][p][step] = int8_t(kNoMovement);
     }
     bool has_movements(int track, int row) const;
     int value_at(int track, int row, int p, int step) const { return value(track, row, p, step); }
@@ -1638,8 +1645,6 @@ private:
     uint32_t drums_tail_ = 0, verb_tail_ = 0, echo_tail_ = 0;   // frames their tails still sound
     MasterFx master_fx_;
     Comb comb_;                                       // GLOBAL PEIGNE (the old BEGAIE's place in the song)
-    Pump pump_;                                       // GLOBAL POMPE and VIT POMPE (the old ROBOT's)
-    Repeat repeat_;                                   // GLOBAL REPETE (kMasterArp's place, master.hpp)
     Color color_;
     Mastering mastering_;
     Limiter limiter_;

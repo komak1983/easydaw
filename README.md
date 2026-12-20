@@ -118,7 +118,7 @@ Pistes 2 à 4 : **PISTE** = le son après l'instrument (filtres, effets, envois)
 | **C NOTE** | HAUTEUR, DUREE, ATTAQUE, RELACHE | idem | idem |
 | **D JEU** (basse : ONDE) | FORME, DISTO OSC, GLISSE, LARGEUR ONDE | ARPEGE, OCTAVE ARP, VIT ARP, BRUIT | ARPEGE, OCTAVE ARP, VIT ARP, BRUIT |
 
-ARPEGE : HAUT, BAS, HAUT-BAS, BAS-HAUT ou HASARD ; il tourne sur les notes tenues ensemble. OCTAVE ARP : 1 à 3 octaves. VIT ARP à 0 = l'accord d'un coup, monté = notes plus espacées (jusqu'à 2 temps). BRUIT : du souffle jusqu'au milieu, puis de la FM. RETARD VIB : le vibrato n'arrive que sur les notes tenues.
+ARPEGE : HAUT, BAS, HAUT-BAS, BAS-HAUT ou HASARD ; il tourne sur les notes tenues ensemble. OCTAVE ARP : 1 à 3 octaves. Ces deux boutons sautent d'un choix à l'autre à chaque cran. VIT ARP à 0 = l'accord d'un coup, monté = notes plus espacées (jusqu'à 2 temps). BRUIT : le souffle monte jusqu'au milieu, puis redescend pendant que la FM arrive. RETARD VIB : le vibrato n'arrive que sur les notes tenues.
 
 Le temps de l'écho se règle seulement sur `GLOBAL` (groupe B). La FORCE se règle à la note (`STEP` tenu).
 

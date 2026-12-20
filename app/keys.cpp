@@ -186,7 +186,8 @@ void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, flo
             const float ratio = n < kPartials ? kModes[w][n] : 0.0f;
             const float spread = 1.0f + (0.04f * inharmonic_ + 0.25f * fm_) * float(n);
             const float turns = dt_ * ratio * spread;
-            const float level = n < kPartials ? kLevels[w][n] * (n ? 0.5f + 0.6f * velocity * b : 1.0f) : 0.0f;
+            // DURETE (the mallet): soft, the upper modes hardly there; hard, they ring out as loud as the first (KALIMBA too).
+            const float level = n < kPartials ? kLevels[w][n] * (n ? 0.15f + 1.3f * velocity * b : 1.0f) : 0.0f;
             const float r = ratio > 0.0f && turns < 0.45f ? keep(ring / (1.0f + damp * float(n))) : 0.0f;
             res_a_[n] = 2.0f * r * sin_turns(turns + 0.25f);
             res_b_[n] = r * r;
@@ -197,7 +198,7 @@ void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, flo
             for (int q = 0; q < 6; q++) fall *= fall;
             res_block_[n] = fall;
         }
-        hammer_ = 0.12f * velocity * b * m.bark;
+        hammer_ = 0.12f * velocity * b * (m.bark > 0.6f ? m.bark : 0.6f);   // (a hard mallet's knock heard on each)
         hammer_lp_ = 0.0f;
     }
     if (kind_ == 5) {                                  // the string: plucked (filtered noise), then it rings on its own
@@ -281,27 +282,48 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
     amp_ = a, attack_ = attack, released_ = released;
     if (kind_ == 1 || kind_ == 6) {                    // two strings a hair apart (or a bar's modes), and the hammer's knock
         enaga_clear(x, int(frames));
-        // y(n+1) = a y(n) - b y(n-1), only those still heard, two at a time (the processor works on both at once:
-        // each waits on its own last value).
-        int live[kResonators], count = 0;
+        // y(n+1) = a y(n) - b y(n-1), only those still heard, all in one loop (the processor works on them at once:
+        // each waits only on its own last value; the missing ones ring at 0).
+        static_assert(kResonators <= 8, "one pass of eight");
+        float ra[8], rb[8], y1[8], y2[8];
+        int count = 0;
         for (int k = 0; k < kResonators; k++) {
-            if (res_level_[k] < 1e-4f) continue;
+            if (res_level_[k] < 1e-4f) { ra[k] = rb[k] = y1[k] = y2[k] = 0.0f; continue; }
             res_level_[k] *= res_block_[k];
-            live[count++] = k;
+            ra[k] = res_a_[k], rb[k] = res_b_[k], y1[k] = res_y1_[k], y2[k] = res_y2_[k];
+            count++;
         }
-        for (int j = 0; j < count; j += 2) {
-            const int k = live[j], q = j + 1 < count ? live[j + 1] : -1;
-            const float ra = res_a_[k], rb = res_b_[k], qa = q >= 0 ? res_a_[q] : 0.0f, qb = q >= 0 ? res_b_[q] : 0.0f;
-            float y1 = res_y1_[k], y2 = res_y2_[k], z1 = q >= 0 ? res_y1_[q] : 0.0f, z2 = q >= 0 ? res_y2_[q] : 0.0f;
+        for (int k = kResonators; k < 8; k++) ra[k] = rb[k] = y1[k] = y2[k] = 0.0f;
+        if (count > 4) {
+            float a1 = y1[0], a2 = y2[0], b1 = y1[1], b2 = y2[1], c1 = y1[2], c2 = y2[2], d1 = y1[3], d2 = y2[3];
+            float e1 = y1[4], e2 = y2[4], f1 = y1[5], f2 = y2[5], g1 = y1[6], g2 = y2[6], h1 = y1[7], h2 = y2[7];
+            const float aa = ra[0], ab = rb[0], ba = ra[1], bb = rb[1], ca = ra[2], cb = rb[2], da = ra[3], db = rb[3];
+            const float ea = ra[4], eb = rb[4], fa = ra[5], fb = rb[5], ga = ra[6], gb = rb[6], ha = ra[7], hb = rb[7];
             for (uint32_t i = 0; i < frames; i++) {
-                const float y = ra * y1 - rb * y2, z = qa * z1 - qb * z2;
-                y2 = y1, y1 = y;
-                z2 = z1, z1 = z;
-                x[i] += y + z;
+                const float a = aa * a1 - ab * a2, b = ba * b1 - bb * b2, c = ca * c1 - cb * c2, d = da * d1 - db * d2;
+                const float e = ea * e1 - eb * e2, f = fa * f1 - fb * f2, g = ga * g1 - gb * g2, h = ha * h1 - hb * h2;
+                a2 = a1, a1 = a, b2 = b1, b1 = b, c2 = c1, c1 = c, d2 = d1, d1 = d;
+                e2 = e1, e1 = e, f2 = f1, f1 = f, g2 = g1, g1 = g, h2 = h1, h1 = h;
+                x[i] += ((a + b) + (c + d)) + ((e + f) + (g + h));
             }
-            res_y1_[k] = y1, res_y2_[k] = y2;
-            if (q >= 0) res_y1_[q] = z1, res_y2_[q] = z2;
+            y1[0] = a1, y2[0] = a2, y1[1] = b1, y2[1] = b2, y1[2] = c1, y2[2] = c2, y1[3] = d1, y2[3] = d2;
+            y1[4] = e1, y2[4] = e2, y1[5] = f1, y2[5] = f2, y1[6] = g1, y2[6] = g2, y1[7] = h1, y2[7] = h2;
+        } else if (count > 0) {                        // (four or fewer: those packed into one loop of four)
+            int live[4], m = 0;
+            for (int k = 0; k < kResonators && m < 4; k++) if (res_level_[k] >= 1e-4f || ra[k] != 0.0f) live[m++] = k;
+            for (int q = m; q < 4; q++) live[q] = 7;   // (a zero one)
+            const int p = live[0], q = live[1], r = live[2], t = live[3];
+            float a1 = y1[p], a2 = y2[p], b1 = y1[q], b2 = y2[q], c1 = y1[r], c2 = y2[r], d1 = y1[t], d2 = y2[t];
+            const float aa = ra[p], ab = rb[p], ba = ra[q], bb = rb[q], ca = ra[r], cb = rb[r], da = ra[t], db = rb[t];
+            for (uint32_t i = 0; i < frames; i++) {
+                const float a = aa * a1 - ab * a2, b = ba * b1 - bb * b2, c = ca * c1 - cb * c2, d = da * d1 - db * d2;
+                a2 = a1, a1 = a, b2 = b1, b1 = b, c2 = c1, c1 = c, d2 = d1, d1 = d;
+                x[i] += (a + b) + (c + d);
+            }
+            y1[p] = a1, y2[p] = a2, y1[q] = b1, y2[q] = b2, y1[r] = c1, y2[r] = c2, y1[t] = d1, y2[t] = d2;
         }
+        for (int k = 0; k < kResonators; k++)
+            if (res_level_[k] >= 1e-4f) res_y1_[k] = y1[k], res_y2_[k] = y2[k];
         if (hammer_ > 1e-5f) {                         // (the knock gone, after a twentieth of a second: no more noise)
             uint32_t seed = seed_;
             float hl = hammer_lp_, h = hammer_;

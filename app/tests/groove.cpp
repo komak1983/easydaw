@@ -4,6 +4,8 @@
 // groove.wav (in app/build/host-test/) is there to listen to.
 #include <enaga/testing.hpp>
 
+#include <vector>
+
 #include <cmath>
 #include <cstdio>
 
@@ -1640,6 +1642,30 @@ int main() {
         h.init();
         t.check("blocks: the last one on can't go off", h.blocks_enabled() == 1 && !h.toggle_block(0));
     }
+    // The block store kept and read back (BLOCS.BIN): the live block is the song's, the others the file's.
+    {
+        Groove g;
+        g.init();
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        g.set_step(kDrums, kKick, 0, true);
+        g.copy_block(0, 1);
+        g.select_block(1);
+        g.set_step(kDrums, kKick, 0, false);
+        g.set_step(kDrums, kSnare, 3, true);
+        g.select_block(0);
+        g.flush_block();
+        std::vector<uint8_t> kept(g.block_memory(), g.block_memory() + g.block_bytes());
+        g.set_step(kDrums, kHatClosed, 5, true);       // the song file's live block: one more note than the store's
+        g.reset_blocks();
+        __builtin_memcpy(g.park_blocks(), kept.data(), kept.size());
+        const bool adopted = g.adopt_blocks();
+        const bool live_ok = g.block() == 0 && g.step(kDrums, kKick, 0) && g.step(kDrums, kHatClosed, 5);
+        g.select_block(1);
+        t.check("blocks: kept and read back", adopted && live_ok && g.step(kDrums, kSnare, 3) && !g.step(kDrums, kKick, 0)
+                && g.blocks_enabled() == 2);
+        g.select_block(0);
+        t.check("blocks: the live one kept its notes across a change", g.step(kDrums, kHatClosed, 5));
+    }
 
     // PENTE of the rolls (SON 4 of the drums): down, each hit softer; 64, all alike. The hits' loudness: kick energy.
     {
@@ -1766,6 +1792,26 @@ int main() {
                     std::snprintf(what, sizeof what, "engine %d FILTRE type %d reso %d: never clips", engine, type, reso);
                     t.below(what, peak(b), Limiter::kCeiling + 1e-4);
                 }
+        }
+        // DURETE on the struck modes (CLOCHES, MARIMBA, KALIMBA): clearly heard, not a trace (simon: nothing on KALIMBA).
+        for (int model : {kPianoBells, kPianoMarimba, kPianoKalimba}) {
+            auto note = [&](int v) {
+                Groove g;
+                g.init();
+                for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+                g.set_kind(kBass, kPiano);
+                g.set_instrument(kBass, model);
+                g.set_step(kBass, 0, 0, true);
+                g.set_synth(kBass, 0, 4, v);                   // DURETE
+                run_clock(120.0f, 0);
+                return channel(run(g, 0.5), 0);
+            };
+            const Buffer soft = note(0), hard = note(127);
+            double sum = 0;
+            for (float x : soft) sum += std::fabs(double(x));
+            char what[64];
+            std::snprintf(what, sizeof what, "DURETE heard on struck model %d", model);
+            t.check(what, sum > 0.0 && diff(soft, hard) / sum > 0.25);
         }
         // The three engines of TRK 2: each new setting changes the sound, none louder.
         for (int engine : {kBass, kPiano, kPad}) {

@@ -27,7 +27,7 @@ private:
     float delay_[kDelay] = {};
     uint32_t at_ = 0;
     ToneMix now_;
-    float low_dark_ = 0.0f, low_bright_ = 0.0f, dc_ = 0.0f, env_ = 0.0f, noise_lp_ = 0.0f;
+    float low_dark_ = 0.0f, low_bright_ = 0.0f, dc_ = 0.0f, oct_lp_ = 0.0f, env_ = 0.0f, noise_lp_ = 0.0f;
     float band_ = 0.0f, band_low_ = 0.0f;
     float vib_phase_ = 0.0f, cho_phase_ = 0.0f;
     uint32_t seed_ = 777u;

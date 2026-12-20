@@ -11,6 +11,7 @@
 #include "../drums.hpp"
 #include "../keys.hpp"
 #include "../groove.hpp"
+#include "../voice.hpp"
 
 using namespace enaga::testing;
 using namespace easydaw;
@@ -75,6 +76,78 @@ int main() {
         g.hit(kBass, 0, 127);
         const Buffer b = channel(run(g, 0.4), 0);
         t.above("an 8 BITS bass sounds", rms(b), 0.01);
+    }
+
+    // WAH (bass PISTE C1): heard on every bass, the 8 BITS too (they have no filter of their own); never louder than 2x.
+    for (int model = 0; model < kBassModelCount; model++) {
+        Buffer out[2];
+        for (int on = 0; on < 2; on++) {
+            enaga::clock::stop();
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_instrument(kBass, model);
+            g.set_param(kBass, 0, kFx2, on ? 127 : 0);
+            g.hit(kBass, 2, 100);
+            out[on] = channel(run(g, 0.5), 0);
+        }
+        double d = 0.0;
+        for (size_t i = 0; i < out[0].size(); i++) d += (out[0][i] - out[1][i]) * (out[0][i] - out[1][i]);
+        d = std::sqrt(d / double(out[0].size())) / (rms(out[0]) + rms(out[1]) + 1e-9);
+        std::printf("  WAH bass %d: %.3f (level %.3f -> %.3f)\n", model, d, rms(out[0]), rms(out[1]));
+        t.above("WAH: heard on every bass", d, 0.15);
+        t.below("WAH: not much louder", rms(out[1]), 2.0 * rms(out[0]) + 0.01);
+        t.above("WAH: not much quieter", rms(out[1]), 0.4 * rms(out[0]));
+    }
+
+    // ROBOT follows the sound's pitch: find_pitch on a buzz at 110, 220, 330 Hz, and nothing on noise.
+    for (float hz : {110.0f, 220.0f, 330.0f}) {
+        static float x[48000];
+        for (int i = 0; i < 48000; i++) { const float ph = std::fmod(hz * float(i) / 48000.0f, 1.0f); x[i] = 0.5f * (2.0f * ph - 1.0f) + 0.2f * std::sin(6.2832f * 2.0f * hz * float(i) / 48000.0f); }
+        uint16_t out[50];
+        find_pitch(x, 48000, out, 50);
+        const float found = 4.0f * 48000.0f / float(out[10] > 0 ? out[10] : 1);
+        std::printf("  pitch %.0f Hz found %.1f Hz\n", hz, found);
+        t.check("find_pitch: the buzz's pitch, within 2 %", std::fabs(found - hz) < 0.02f * hz);
+    }
+    {
+        static float x[48000];
+        uint32_t seed = 3;
+        for (float &v : x) { seed = seed * 1664525u + 1013904223u; v = 0.3f * float(int32_t(seed)) / 2147483648.0f; }
+        uint16_t out[50];
+        find_pitch(x, 48000, out, 50);
+        int some = 0;
+        for (uint16_t o : out) some += o > 0;
+        t.below("find_pitch: noise has (almost) none", some, 5);
+    }
+    // ROBOT (sample tracks): heard, smooth (no jump much bigger than the dry voice's own), never too loud.
+    {
+        static float wave[24000];
+        static volatile uint32_t len = 24000;
+        uint32_t seed = 1;
+        for (int i = 0; i < 24000; i++) {   // a voice-like sound: a buzz at 140 Hz with a little breath
+            seed = seed * 1664525u + 1013904223u;
+            wave[i] = 0.4f * std::sin(2.0f * 3.14159f * 140.0f * float(i) / 48000.0f) * (1.0f + 0.5f * std::sin(float(i) * 0.0007f))
+                      + 0.05f * (float(int32_t(seed >> 8) - (1 << 23)) / float(1 << 23));
+        }
+        float out[2][20000] = {};
+        for (int on = 0; on < 2; on++) {
+            SliceVoice v;
+            v.start(wave, &len, 0.0f, 23000.0f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, false, on ? 1.0f : 0.0f);
+            v.render_add(out[on], 20000);
+        }
+        double d = 0.0, a = 0.0, b = 0.0;
+        float jump[2] = {}, top = 0.0f;
+        for (int i = 1; i < 20000; i++) {
+            d += (out[0][i] - out[1][i]) * (out[0][i] - out[1][i]), a += out[0][i] * out[0][i], b += out[1][i] * out[1][i];
+            for (int k = 0; k < 2; k++) jump[k] = std::fabs(out[k][i] - out[k][i - 1]) > jump[k] ? std::fabs(out[k][i] - out[k][i - 1]) : jump[k];
+            top = std::fabs(out[1][i]) > top ? std::fabs(out[1][i]) : top;
+        }
+        std::printf("  ROBOT: diff %.3f level %.3f -> %.3f, jump %.3f -> %.3f, peak %.3f\n", std::sqrt(d / a), std::sqrt(a / 2e4), std::sqrt(b / 2e4), jump[0], jump[1], top);
+        t.above("ROBOT: heard", std::sqrt(d / a), 0.3);
+        t.below("ROBOT: smooth", jump[1], 2.5f * jump[0]);
+        t.below("ROBOT: never too loud", top, 1.2);
+        t.above("ROBOT: not much quieter", std::sqrt(b / a), 0.4);
     }
 
     // DUB: a tape delay that repeats the mix after the hit, and never runs away.
@@ -1602,7 +1675,13 @@ int main() {
                 t.check("ENV FILTRE down: each note closes it", diff(play(70, 0, 0), down) > 0.3);
                 t.below("ENV FILTRE: never clips", peak(up), Limiter::kCeiling + 1e-4);
             }
-            for (int type : {0, 64, 127})
+            for (int type : {0, 25, 50, 75, 100, 125}) {   // LP12 LP24 BP12 BP24 HP12 HP24: every choice its own sound
+                const Buffer b = play(45, type, 0), c = play(45, type == 125 ? 0 : type + 25, 0);
+                char what[80];
+                std::snprintf(what, sizeof what, "engine %d TYPE FILTRE %d: not the same as the next", engine, type);
+                t.check(what, diff(b, c) > 0.1);
+            }
+            for (int type : {0, 25, 64, 75, 127})
                 for (int reso : {0, 127}) {
                     const Buffer b = play(35, type, reso);
                     bool finite = true;
@@ -1991,6 +2070,16 @@ int main() {
         t.check("a version 17 song: its ON / OFF kept, the drum mix as made",
                 upgrade(v17, up) && up.version == kSongVersionV24 && h.load_from(up, nullptr) && h.has_mute_movements(kBass) &&
                 h.param(kDrums, kKick, kDrumGain) == kDrumGainStart && h.param(kDrums, kKick, kDrumPan) == 0);
+        {                                             // version 27: TRK 2-4's FILTRE, now the track's analog filter, opens
+            static Song old;
+            blank(old);                               // (a version 24 song, made 26 then 27 on loading)
+            old.params[kBass][0][kFilter] = 40;
+            old.movements[kBass][0][kFilter][3] = 20;
+            Groove k;
+            k.init();
+            t.check("version 27: the bass's FILTRE wide open, its old movements gone",
+                    k.load_from(old, nullptr) && k.param(kBass, 0, kFilter) == 100 && k.movement(kBass, 0, kFilter, 3) == kNoMovement);
+        }
         {                                             // version 18: the same shape, its settings to 0-32
             static SongV18 v18;
             static Song made;

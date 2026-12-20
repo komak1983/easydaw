@@ -112,7 +112,10 @@ constexpr int kParamStart[kTrackCount][kParamCount] = {
 // instrument; the instruments' own filters stay as they were made, at these (bass, pad, piano).
 constexpr float kMadeFilter[kTrackCount] = {1.0f, 0.40f, 1.0f, 0.55f, 0.70f, 1.0f, 1.0f};
 // TYPE FILTRE (the strip's 0-127): COUPE HAUT (a low-pass), BANDE (a band-pass), COUPE BAS (a high-pass).
-constexpr int filter_type(int v) { return v < 43 ? 0 : v < 85 ? 1 : 2; }
+// TYPE FILTRE (TRK 2-4, strip kLowCut 0..127): 6 choices, LP12 LP24 BP12 BP24 HP12 HP24 (old songs keep their family).
+constexpr int filter_type(int v) { return v <= 0 ? 0 : v >= 127 ? 5 : v * 6 / 128; }
+constexpr int filter_family(int v) { return filter_type(v) / 2; }     // 0 low-pass, 1 band-pass, 2 high-pass
+constexpr bool filter_steep(int v) { return filter_type(v) % 2 == 1; }   // 24 dB (two stages)
 // KEY's and the LOOPER's DUREE (version 25): the note's steps, 1 to 16, then 3 more each, to 64 (4 bars) at 32.
 constexpr int note_steps(int v) { return v <= 16 ? (v < 1 ? 1 : v) : 16 + (v - 16) * 3; }
 constexpr int note_length_of(int steps) { return steps <= 16 ? (steps < 1 ? 1 : steps) : 16 + (steps - 16 + 2) / 3 > 32 ? 32 : 16 + (steps - 16 + 2) / 3; }
@@ -514,7 +517,8 @@ struct SongV15 {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 26;   // 26: most settings 0-127, pans and HAUTEUR -64..64 (to_v26); 25: the voices' DEBUT, FIN fine, DUREE in steps (KEY, LOOPER), SON A-B envelope
+constexpr uint32_t kSongVersion = 27;   // 27: TRK 2-4 FILTRE is the track's analog filter (open at 100: to_v27)
+constexpr uint32_t kSongVersionV26 = 26;   // 26: most settings 0-127, pans and HAUTEUR -64..64 (to_v26); 25: the voices' DEBUT, FIN fine, DUREE in steps (KEY, LOOPER), SON A-B envelope
 constexpr uint32_t kSongVersionV25 = 25;   // what to_v25() gives, made 26 by to_v26()
 constexpr uint32_t kSongVersionV24 = 24;   // what the older songs' upgrades give, made version 25 by to_v25()   // 15: amounts 0-32; 16: GRAVE, AIGU; 17: ON / OFF on the steps; 18: drum mix;
                                         // 19: every setting 0-32 (pans +-16); 20: the LOOPER's DEBUT, FIN
@@ -922,7 +926,11 @@ public:
     // starts (kRows, ascending, from find_slices), and its mode. slot: 0 to kVoiceTracks - 1 (voice_slot()).
     float *voice_frames(int slot = 0) { return voice_[slot]; }
     uint32_t voice_length(int slot = 0) const { return voice_length_[slot]; }
-    void set_voice_length(uint32_t frames, int slot = 0) { voice_length_[slot] = frames; if (slot == 0) apply_cuts(); }
+    void set_voice_length(uint32_t frames, int slot = 0) {
+        voice_length_[slot] = frames;
+        if (frames > 1) find_pitch(voice_[slot], frames, voice_pitch_[slot], kVoicePitches);   // (ROBOT follows it)
+        if (slot == 0) apply_cuts();
+    }
     void set_slices(const uint32_t *starts, int slot = 0) {
         for (int r = 0; r < kRows; r++) slices_[slot][r] = starts[r];
         if (slot == 0) { for (int r = 0; r < kRows; r++) found_[r] = starts[r]; apply_cuts(); }
@@ -937,7 +945,10 @@ public:
     float *loop_frames(int row) { return loops_[row]; }
     uint32_t loop_length(int row) const { return loop_length_[row]; }
     bool loop_playing(int row) const;
-    void set_loop_length(int row, uint32_t frames) { loop_length_[row] = frames; }
+    void set_loop_length(int row, uint32_t frames) {
+        loop_length_[row] = frames;
+        if (frames > 1) find_pitch(loops_[row], frames, loop_pitch_[row], kLoopPitches);
+    }
     bool any_loop() const {
         for (int r = 0; r < kRows; r++)
             if (loop_length_[r] > 1) return true;
@@ -1287,6 +1298,9 @@ private:
         float env = 0.0f;                             // ENV FILTRE: 1 as a note starts, falling
         uint32_t seen = 0;                            // (the notes it has started for)
         float freq = 1.0f, reso = 0.0f, wl = 1.0f, wb = 0.0f, wh = 0.0f, side_l = 0.0f, side_r = 0.0f, lofi = 0.0f;
+        float s3 = 0.0f, s4 = 0.0f, steep = 0.0f;     // the 24 dB second stage, its share (gliding)
+        float wah = 0.0f, wah_env = 0.0f, w1 = 0.0f, w2 = 0.0f;   // the bass's WAH: its mix, its sweep (1 as a note starts), its band-pass
+        uint32_t wah_seen = 0;
         enaga_delay_line late = {nullptr, 0, 0};
     };
     StripState strip_state_[kMelodicCount];
@@ -1358,6 +1372,10 @@ private:
     volatile uint32_t voice_length_[kVoiceTracks] = {};
     float *loops_[kRows] = {};
     volatile uint32_t loop_length_[kRows] = {};
+    // Each recording's pitch every 20 ms (find_pitch, as it is recorded or loaded): ROBOT sings at it.
+    static constexpr uint32_t kVoicePitches = 6u * 48000u / kPitchHop, kLoopPitches = 16u * 48000u / kPitchHop;
+    uint16_t voice_pitch_[kVoiceTracks][kVoicePitches] = {};
+    uint16_t loop_pitch_[kRows][kLoopPitches] = {};
     volatile uint32_t slices_[kVoiceTracks][kRows] = {};
     uint8_t split_cuts_[kRows] = {};
     uint32_t found_[kRows] = {};                      // SPLIT's slices as found in its recording

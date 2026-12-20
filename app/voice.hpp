@@ -8,12 +8,21 @@
 namespace easydaw {
 
 // A voice track's SON settings (F7), as the voice uses them.
+// The pitch of a recording, once (as it is recorded or loaded): every kPitchHop frames, its period in quarter frames
+// (0: no clear pitch, a breath or silence). For ROBOT, which sings at the sound's own pitch.
+constexpr uint32_t kPitchHop = 960;    // 20 ms
+void find_pitch(const float *x, uint32_t n, uint16_t *out, uint32_t count);
+
 struct VoiceShape {
     float attack = 0.002f;      // seconds of fade in
     float soft = 0.5f;          // 0 to 1: a gentler sound (a low-pass), and the grains' smoothness
     float size = 1.0f;          // the grains' length, times
     float scatter = 1.0f;       // NUAGE: semitones of pitch scatter at its most
-    float robot_hz = 1.0f;      // ROBOT: its ring's frequency, times
+    float robot_hz = 1.0f;      // ROBOT: its pitch, times (VOIX ROBOT)
+    // ROBOT following the sound's own pitch: its period every kPitchHop frames of the recording (quarter frames, 0 no
+    // pitch there), from find_pitch; nullptr: a fixed pitch (110 Hz times robot_hz).
+    const uint16_t *pitch = nullptr;
+    uint32_t pitch_count = 0;
     // How long the note lasts: `gate` frames, or -1 until release(); 0: the sound plays to its end.
     int32_t gate = 0;
     // LOOPER: from..to played round and round (backwards too) while the note lasts (`gate`, or -1 until release()),
@@ -31,8 +40,8 @@ public:
     // grain (0 off to 1): played as overlapping grains (Hann windows) from a cursor that moves slower the higher it
     // is, so the sound stretches into a texture; the grains get shorter too. cloud (0 to 1): each grain starts a
     // little before or after the cursor and a little off pitch, at random.
-    // reverse: played backwards, from `to` down to `from` (not with grains). robot (0 off to 1): a ring modulator
-    // and a coarser sound, a robot's or a monster's voice.
+    // reverse: played backwards, from `to` down to `from` (not with grains). robot (0 off to 1): a comb tuned to a pitch
+    // (VOIX ROBOT), ringing longer as it goes up: a robot that sings.
     void start(const float *data, const volatile uint32_t *length, float from, float to, float ratio, float velocity,
                float filter, float grain = 0.0f, float cloud = 0.0f, bool reverse = false, float robot = 0.0f,
                const VoiceShape &shape = VoiceShape());
@@ -55,9 +64,17 @@ private:
     bool active_ = false, reverse_ = false;
     uint32_t age_ = 0;
     float start_ = 0.0f;                       // reversed: where it ends
-    float robot_ = 0.0f, ring_phase_ = 0.0f, ring_step_ = 0.0f, held_ = 0.0f, robot_hz_ = 1.0f;
-    int hold_ = 1, held_for_ = 0;
+    float robot_ = 0.0f, ring_phase_ = 0.0f, ring_step_ = 0.0f, robot_hz_ = 1.0f;
+    static constexpr uint32_t kComb = 1024;    // ROBOT's comb: down to about 47 Hz
+    float comb_[kComb] = {}, comb_fb_ = 0.0f, comb_d_ = 400.0f, comb_target_ = 400.0f;
+    uint32_t comb_at_ = 0;
+    const uint16_t *pitch_ = nullptr;          // the recording's pitch curve (VoiceShape)
+    uint32_t pitch_count_ = 0;
+    float pitch_last_ = 0.0f;                  // the last period found (quarter frames), held where none is
     float robotize(float s);
+    void set_robot(float robot);
+    void robot_pitch();
+    void robot_block(float *buf, uint32_t n);
     // Grains: four, a quarter of a grain apart, so they blend softly.
     static constexpr int kGrains = 4;
     float grain_ = 0.0f, cloud_ = 0.0f, cursor_ = 0.0f, speed_ = 1.0f, grain_frames_ = 4800.0f;
@@ -72,6 +89,7 @@ private:
     float seam_ = 480.0f;
     float fall_ = 1.0f / 1440.0f;              // the fade's step once let go (RELACHE)
     void render_loop(float *out, uint32_t frames);
+    void render_grains(float *out, uint32_t frames);
     void finish(float *buf, uint32_t n, float *out);
     uint32_t seed_ = 12345u;
     float random();                            // -1 to 1

@@ -51,8 +51,8 @@ void BassVoice::note_on(float hz, float velocity) {
     stage_ = kAttack;
     scoop_ = 1.0f;
     blat_ = model_ == 5 ? snap_ : 1.0f;            // TUBA: CLAQUE, its blat (0 none, 1 as made, 2 more)
-    blip_ = model_ >= 6 ? uint32_t(0.02f * snap_ * kRate) : 0;
-    dac_ = ChipDac();                              // (8 BITS: the converter starts afresh with the note, the old one carried by offset_)   // 8 BITS: CLAQUE, an octave up at first (up to 40 ms)
+    blip_ = blip_len_ = model_ >= 6 ? uint32_t(0.03f * snap_ * kRate) : 0;   // 8 BITS: CLAQUE, a chip's "pew" (up to 60 ms)
+    { const float steps = dac_.steps; dac_ = ChipDac(); dac_.set_steps(steps); }   // (8 BITS: the converter afresh, its levels kept; the old sound carried by offset_)
     if (model_ == 4) {                             // plucked by a finger: the string pulled aside (a round shape, a
         float len = 1.0f / (target_dt_ > 1e-5f ? target_dt_ : 1e-5f);   // breath of noise), softened twice
         while (len > float(kString - 4)) len *= 0.5f;
@@ -304,7 +304,8 @@ void BassVoice::render_add(float *out, uint32_t frames) {
             wave = clamp(wave, -1.0f, 1.0f);
             const float steps = 7.5f * (1.0f - 0.85f * disto_);                                       // DISTO OSC: fewer bits (down to 2)
             wave = float(int(wave * steps + steps + 0.5f)) * (1.0f / steps) - 1.0f;                     // 4 bits
-            const float step_dt = blip_ > 0 ? 2.0f * dt_ : dt_;                                         // CLAQUE: an octave up at first
+            const float sweep = blip_ > 0 ? float(blip_) / float(blip_len_) : 0.0f;                        // CLAQUE: from 2 octaves up,
+            const float step_dt = dt_ * (1.0f + 3.0f * sweep * sweep);                                   // sliding down to the note
             if (blip_ > 0) blip_--;
             phase_ += step_dt;
             sync_phase_ = phase_ >= 1.0f ? 0.0f : wrap(sync_phase_ + step_dt * (1.0f + 3.0f * sync_));

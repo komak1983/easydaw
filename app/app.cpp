@@ -63,7 +63,7 @@ namespace {
 // notes (the low notes on the left); the upper row chooses the track.
 constexpr int kPadOfRow[kRows] = {0, 2, 4, 6, 8, 10, 12, 14};
 constexpr int kTrackPads = 7;
-constexpr int kTrackPadFloor = 32;    // the upper row: a press under this velocity (1-127) is a brush, not a track chosen
+constexpr int kTrackPadFloor = 12;    // the upper row: a press under this velocity (1-127) is a brush, not a track chosen
 constexpr int kTrackPad[kTrackPads] = {1, 3, 5, 7, 9, 11, 13};
 
 const char *const kTrackNames[kTrackCount] = {"BATTERIE", "BASSE", "SPLIT", "NAPPE", "PIANO", "KEY", "LOOPER"};

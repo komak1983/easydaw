@@ -41,6 +41,20 @@ double pitch(const Buffer &b) {
     return double(rate) / (double(best) + (d != 0 ? 0.5 * (a - c) / d : 0.0));
 }
 
+// The worst click: a jump in the slope far above the slope around it (a step in a setting, not the wave's own corners).
+double click_ratio(const Buffer &x) {
+    std::vector<float> d(x.size(), 0.0f);
+    for (size_t i = 2; i < x.size(); i++) d[i] = std::fabs(x[i] - 2 * x[i - 1] + x[i - 2]);
+    double worst = 0;
+    for (size_t i = 300; i + 300 < x.size(); i++) {
+        if (d[i] < 0.004f) continue;
+        double sum = 0;
+        for (int k = -256; k <= 256; k++) if (k < -3 || k > 3) sum += d[i + k];
+        worst = std::fmax(worst, d[i] / (sum / 506.0 + 1e-4));
+    }
+    return worst;
+}
+
 Buffer run(Groove &groove, double seconds) {
     return render(frames(seconds), [&](float *left, float *right, int n) {
         enaga::clock::Tick ticks[32];
@@ -959,12 +973,12 @@ int main() {
         g.set_kind(kPad, kBass);
         t.check("a free track takes another engine", g.kind(kPad) == kBass && g.kind(kBass) == kBass &&
                 g.param(kPad, 0, kLength) == kParamStart[kBass][kLength]);
-        g.hit(kPad, 5, 110);
+        g.hit(kPad, 5, 70);
         const Buffer one = channel(run(g, 0.4), 0);
         t.above("TRK 4 as a bass sounds", rms(slice(one, 2400, 9600)), 0.01);
         const double f = pitch(slice(one, 4800, 12000));
         t.near("at the bass's note (or its octave down)", f < 98 ? 2 * f : f, 130.8, 130.8 * 0.03);
-        g.hit(kBass, 3, 110);   // (a little up: the master cuts below 60 Hz)
+        g.hit(kBass, 3, 70);   // (a little up: the master cuts below 60 Hz)
         const Buffer two = channel(run(g, 0.3), 0);
         t.above("and the bass with it: both", rms(slice(two, 2400, 9600)), rms(slice(one, 2400, 9600)) * 1.02);
         g.release(kPad, 5);
@@ -1834,6 +1848,41 @@ int main() {
             char what[64];
             std::snprintf(what, sizeof what, "pad model %d played fast: no click", model);
             t.below(what, worst, 0.01);
+        }
+        // NAPPE automations (simon: clicks): a held chord, VIBRATO / BRUIT / FILTRE moving at every step, and a knob
+        // turned on it (RESO, ENV FILTRE, TYPE): every setting glides sample by sample, the delays filled before heard.
+        for (int lane = 0; lane < 6; lane++) {
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_instrument(kPad, kPadPad);
+            Buffer all;
+            if (lane < 3) {
+                for (int r : {0, 2, 4}) { g.set_step(kPad, r, 0, true); g.record_movement(kPad, r, kLength, 0, 127); }
+                for (int st = 0; st < 16; st++) {
+                    const int v = (st * 53) % 128;
+                    if (lane == 0) g.record_movement(kPad, 0, kFilter, st, v - 64);
+                    else g.record_synth(kPad, 0, lane == 1 ? 6 : 8, st, v);
+                }
+                enaga::clock::set_tempo(120.0f);
+                enaga::clock::start();
+                all = channel(run(g, 2.0), 0);
+                enaga::clock::stop();
+            } else {
+                for (int r = 0; r < 4; r++) g.hit(kPad, r * 2, 110);
+                all = channel(run(g, 0.5), 0);
+                for (int k = 0; k < 128; k++) {
+                    const int v = k < 64 ? k * 2 : 254 - k * 2;
+                    if (lane == 3) g.set_strip(kPad, Groove::kLowReso, v);
+                    else if (lane == 4) g.set_strip(kPad, Groove::kFilterEnv, v - 64);
+                    else g.set_strip(kPad, Groove::kLowCut, v);
+                    const Buffer b = channel(run(g, 0.02), 0);
+                    all.insert(all.end(), b.begin(), b.end());
+                }
+            }
+            char what[64];
+            std::snprintf(what, sizeof what, "NAPPE setting %d moving: no click", lane);
+            t.below(what, click_ratio(all), 25.0);
         }
         // PEIGNE: past 80 the mix's lows come back (simon): a 60 Hz tone keeps more of itself at 127 than at 80.
         {

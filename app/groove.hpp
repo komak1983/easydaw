@@ -142,8 +142,9 @@ constexpr int kNoMovement = -128;
 // How loud a pad hit sounds, from its velocity (1 to 127): a wide curve, so a soft touch is really soft (6 %) and
 // a hard one full; FORCE 10 on its step is the same as a hit at 127.
 inline float pad_level(int velocity) {
-    const float x = float(velocity < 0 ? 0 : velocity > 127 ? 127 : velocity) * (1.0f / 127.0f);
-    return 0.06f + 0.94f * x * __builtin_sqrtf(x);
+    // Full force from a firm hit already (velocity 96), straight up from a light touch (simon: had to hit hard).
+    const float x = float(velocity < 0 ? 0 : velocity > 96 ? 96 : velocity) * (1.0f / 96.0f);
+    return 0.1f + 0.9f * x;
 }
 
 // The bass and the voice have one set of settings each, kept on row 0; each drum has its own.
@@ -1345,6 +1346,8 @@ private:
         uint32_t seen = 0;                            // (the notes it has started for)
         bool rising = false;                          // ENV FILTRE's attack (a few ms, not a jump: a jump clicked on BP, simon)
         float g_was = -1.0f, a_was = 0.0f;            // the filter's coefficients at the end of the last block (glided across the next)
+        float k_was = 0.0f, back_was = 1.0f, wl_was = 1.0f, wb_was = 0.0f, wh_was = 0.0f;   // (the same for its peak, level, mix)
+        float on = 0.0f, steep_was = 0.0f, wb2_was = 0.0f;            // the filter heard (1) or left out, wide open (0): faded over a block
         float freq = 1.0f, reso = 0.0f, wl = 1.0f, wb = 0.0f, wh = 0.0f, side_l = 0.0f, side_r = 0.0f, lofi = 0.0f;
         float s3 = 0.0f, s4 = 0.0f, steep = 0.0f;     // the 24 dB second stage, its share (gliding)
         float wah = 0.0f, wah_env = 0.0f, w1 = 0.0f, w2 = 0.0f;   // the bass's WAH: its mix, its sweep (1 as a note starts), its band-pass

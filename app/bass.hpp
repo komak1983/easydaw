@@ -53,8 +53,10 @@ private:
     int model_ = 0;
     // CONTREBAS: a string (a delay line as long as the note, plucked with soft noise, losing its highs), and the
     // wooden body ringing low under it.
-    static constexpr uint32_t kString = 4096;
+    static constexpr uint32_t kString = 2048;   // (down to 23 Hz; lower: an octave up)
     float string_[kString] = {};
+    float bow_now_ = 0.0f, bow_phase_ = 0.0f;   // CONTREBAS: the bow (CLAQUE past 0.6), how hard now, its saw
+    static constexpr float kBowPush = 0.003f;
     uint32_t string_at_ = 0;
     float string_prev_ = 0.0f, body_low_ = 0.0f, body_band_ = 0.0f, tone1_ = 0.0f, tone2_ = 0.0f, damp_ = 0.999f, last_ = 0.0f, offset_ = 0.0f, touch_ = 0.0f, blat_ = 0.0f;
     uint32_t seed_ = 12345u;

@@ -2858,5 +2858,34 @@ int main() {
             for (int r = 0; r < kRows; r++) g.release(tk, r);
         }
 
+
+    // CONTREBAS: CLAQUE past 0.6 bows the string (simon): held, it keeps sounding, never louder than plucked.
+    {
+        auto held = [&](int claque, double *early, double *late) {
+            enaga::clock::stop();
+            static Groove g;
+            static bool ready = false;
+            if (!ready) {
+                g.init();
+                for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+                g.set_instrument(kBass, kBassUpright);
+                ready = true;
+            }
+            g.set_sound(kBass, 2, claque);
+            g.hit(kBass, 0, 100);
+            *early = rms(channel(run(g, 0.5), 0));
+            (void)run(g, 1.5);
+            *late = rms(channel(run(g, 0.5), 0));
+            g.release(kBass, 0);
+            (void)run(g, 1.0);
+        };
+        double pe, pl, be, bl;
+        held(kSoundMax / 2, &pe, &pl);
+        held(kSoundMax, &be, &bl);
+        std::printf("  contrebas plucked %.4f -> %.4f, bowed %.4f -> %.4f\n", pe, pl, be, bl);
+        t.check("CONTREBAS bowed: still sounding after 2 s", bl > 0.5 * be && bl > pl * 1.5);
+        t.below("CONTREBAS bowed: never louder than plucked", std::fmax(be, bl), pe * 1.3);
+    }
+
     return t.finish();
 }

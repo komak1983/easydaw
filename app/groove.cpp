@@ -108,7 +108,7 @@ bool Groove::init() {
     echo_fx_.init(1.0f, float(ENAGA_SAMPLE_RATE));
     reverb_fx_.init();
     reverb_fx_.set(2.2f, 0.45f);
-    for (enaga::dsp::Tape &t : lofi_) t.init(float(ENAGA_SAMPLE_RATE));
+    for (enaga::dsp::Tape &t : lofi_) t.init(0.5f * float(ENAGA_SAMPLE_RATE));   // LOFI's tape at 24 kHz (half the work)
     if (!blur_fx_.init() || !dub_fx_.init()) return false;
     echo_ready_ = true;
     ext_buf_ = new uint8_t[16 + ext_copy(nullptr, true)];
@@ -2498,10 +2498,20 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, int si) {
     s.lofi += (lofi - s.lofi) * 0.12f;             // (slowly: the tape's settings move by blocks)
     if (lofi == 0.0f && s.lofi < 0.002f) s.lofi = 0.0f;
     if (s.lofi > 0.0f || was > 0.0f) {
-        float wet[ENAGA_BLOCK_FRAMES], spare[ENAGA_BLOCK_FRAMES];
+        // At half rate (simon: a lo-fi tape needs no 48 kHz): pairs averaged in, linear interpolation out, as HalfReverb.
+        float half[ENAGA_BLOCK_FRAMES / 2], tape[ENAGA_BLOCK_FRAMES / 2], spare[ENAGA_BLOCK_FRAMES / 2], wet[ENAGA_BLOCK_FRAMES];
         const float a = s.lofi > lofi ? s.lofi : lofi;
+        const uint32_t h = n / 2;
+        for (uint32_t i = 0; i < h; i++) half[i] = 0.5f * (mono[2 * i] + mono[2 * i + 1]);
         lofi_[si].set(2.0f * a, 0.25f + 0.75f * a, 0.15f + 0.5f * a, 9000.0f - 6500.0f * a, -66.0f + 24.0f * a);
-        lofi_[si].process(mono, mono, wet, spare, int(n));
+        lofi_[si].process(half, half, tape, spare, int(h));
+        float before = s.lofi_was;
+        for (uint32_t i = 0; i < h; i++) {
+            wet[2 * i] = 0.5f * (before + tape[i]);
+            wet[2 * i + 1] = tape[i];
+            before = tape[i];
+        }
+        s.lofi_was = before;
         const float step = (s.lofi - was) / float(n);
         float mix = was;
         for (uint32_t i = 0; i < n; i++) {

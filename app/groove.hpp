@@ -1406,7 +1406,7 @@ private:
         float g_was = -1.0f, a_was = 0.0f;            // the filter's coefficients at the end of the last block (glided across the next)
         float k_was = 0.0f, back_was = 1.0f, wl_was = 1.0f, wb_was = 0.0f, wh_was = 0.0f;   // (the same for its peak, level, mix)
         float on = 0.0f, steep_was = 0.0f, wb2_was = 0.0f;            // the filter heard (1) or left out, wide open (0): faded over a block
-        float freq = 1.0f, reso = 0.0f, wl = 1.0f, wb = 0.0f, wh = 0.0f, side_l = 0.0f, side_r = 0.0f, lofi = 0.0f;
+        float freq = 1.0f, reso = 0.0f, wl = 1.0f, wb = 0.0f, wh = 0.0f, side_l = 0.0f, side_r = 0.0f, lofi = 0.0f, lofi_was = 0.0f;
         float s3 = 0.0f, s4 = 0.0f, steep = 0.0f;     // the 24 dB second stage, its share (gliding)
         float wah = 0.0f, wah_env = 0.0f, w1 = 0.0f, w2 = 0.0f;   // the bass's WAH: its mix, its sweep (1 as a note starts), its band-pass
         uint32_t wah_seen = 0;

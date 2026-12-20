@@ -144,6 +144,77 @@ void SliceVoice::new_grain(int g) {
     grain_rate_[g] = grain_dir_ * ratio_ * enaga::dsp::semitones(cloud_ * scatter_ * random());   // up to `scatter` semitones off
 }
 
+// Hann window, 512 steps (a grain's rise and fall), filled once.
+static constexpr int kHannSize = 512;
+static float hann_table[kHannSize + 1];
+static bool hann_ready = false;
+
+// Grains (NUAGE): a block at a time, each grain its own short loop with its state in locals (no window computed per
+// sample: a table; the sound's length read once a block), then the cursor, the release, and finish() as the others.
+// Was the heaviest part of KEY (about a third of the unit's time with a few notes): per sample, per grain, a cosine,
+// a guarded read through a volatile length, and the members reloaded around each write to out.
+void SliceVoice::render_grains(float *out, uint32_t frames) {
+    if (!hann_ready) {
+        for (int i = 0; i <= kHannSize; i++) hann_table[i] = 0.5f - 0.5f * enaga::dsp::cos_turns(float(i) / float(kHannSize));
+        hann_ready = true;
+    }
+    const uint32_t length = *length_;
+    if (length < 2) { active_ = false; return; }
+    const float top = float(length) - 2.0f, end = end_ < float(length) - 1.0f ? end_ : float(length) - 1.0f;
+    const float gf = grain_frames_, to_table = float(kHannSize) / gf;
+    const bool held = gate_ != 0 || released_;           // a gate: it lasts as the note does, the cursor waiting
+    const float reach = gf * ratio_;                     // a grain's span of the sound
+    const float *const d = data_;
+    uint32_t done = 0;
+    while (done < frames && active_) {
+        const uint32_t n = frames - done < ENAGA_BLOCK_FRAMES ? frames - done : ENAGA_BLOCK_FRAMES;
+        float buf[ENAGA_BLOCK_FRAMES] = {};
+        for (int g = 0; g < kGrains; g++) {
+            uint32_t i = 0;
+            while (i < n) {
+                if (grain_at_[g] >= gf) new_grain(g);
+                float at = grain_at_[g];
+                const float from = grain_from_[g], rate = grain_rate_[g], room = gf - at;
+                uint32_t m = n - i;
+                if (room < float(m)) m = uint32_t(room) + 1;
+                for (uint32_t j = 0; j < m; j++, at += 1.0f) {
+                    float p = from + at * rate;
+                    p = p < 0.0f ? 0.0f : p > top ? top : p;
+                    const uint32_t k = uint32_t(p);
+                    const float t = p - float(k), a = d[k];
+                    const float wi = at * to_table;
+                    buf[i + j] += hann_table[uint32_t(wi < float(kHannSize) ? wi : float(kHannSize))] * (a + (d[k + 1] - a) * t);
+                }
+                grain_at_[g] = at;
+                i += m;
+            }
+        }
+        // The cursor: on through the sound (it waits near the end while the note is held).
+        if (grain_dir_ > 0.0f) {
+            const float last = held ? (end - reach > start_ ? end - reach : start_) : end;
+            if (cursor_ < last) cursor_ += speed_ * float(n);
+            else if (!held) active_ = false;
+        } else {
+            const float first = held ? (start_ + reach < end ? start_ + reach : end) : start_;
+            if (cursor_ > first) cursor_ -= speed_ * float(n);
+            else if (!held) active_ = false;
+        }
+        // The level (the four windows sum to 2) and the release.
+        const float level = 0.5f * velocity_;
+        float f = out_fade_;
+        const float fall = released_ ? fall_ : 0.0f;
+        for (uint32_t i = 0; i < n; i++) {
+            f -= fall;
+            buf[i] *= level * (f > 0.0f ? f : 0.0f);
+        }
+        out_fade_ = f;
+        if (f <= 0.0f) active_ = false;
+        finish(buf, n, out + done);
+        done += n;
+    }
+    age_ += frames;
+}
+
 void SliceVoice::render_add(float *out, uint32_t frames) {
     if (!active_) return;
     if (gate_ > 0) {
@@ -151,44 +222,7 @@ void SliceVoice::render_add(float *out, uint32_t frames) {
         if (gate_ <= 0) { gate_ = 0; released_ = true; }
     }
     if (looping_) { render_loop(out, frames); return; }
-    if (grain_ > 0.0f) {
-        const float top = float(*length_) - 1.0f, end = end_ < top ? end_ : top;
-        const float inv = 1.0f / grain_frames_;
-        const bool held = gate_ != 0 || released_;       // a gate: it lasts as the note does, the cursor waiting
-        const float reach = grain_frames_ * ratio_;      // a grain's span of the sound
-        for (uint32_t i = 0; i < frames; i++) {
-            if (released_) {
-                out_fade_ -= fall_;
-                if (out_fade_ <= 0.0f) { active_ = false; return; }
-            }
-            float s = 0.0f;
-            for (int g = 0; g < kGrains; g++) {
-                if (grain_at_[g] >= grain_frames_) new_grain(g);
-                const float w = 0.5f - 0.5f * enaga::dsp::cos_turns(grain_at_[g] * inv);   // Hann: the four sum to 2
-                s += w * read(grain_from_[g] + grain_at_[g] * grain_rate_[g]);
-                grain_at_[g] += 1.0f;
-            }
-            s *= 0.5f * out_fade_;
-            if (grain_dir_ > 0.0f) {
-                const float last = held ? (end - reach > start_ ? end - reach : start_) : end;
-                if (cursor_ < last) cursor_ += speed_;
-                else if (!held) { active_ = false; return; }
-            } else {
-                const float first = held ? (start_ + reach < end ? start_ + reach : end) : start_;
-                if (cursor_ > first) cursor_ -= speed_;
-                else if (!held) { active_ = false; return; }
-            }
-            s *= velocity_;
-            if (lp_g_ > 0.0f) {
-                lp1_ += lp_g_ * (s - lp1_);
-                lp2_ += lp_g_ * (lp1_ - lp2_);
-                s = lp2_;
-            }
-            out[i] += robotize(s);
-        }
-        age_ += frames;
-        return;
-    }
+    if (grain_ > 0.0f) { render_grains(out, frames); return; }
     if (reverse_) {                        // backwards: from the end down to the start
         const float fade = 480.0f * ratio_;
         for (uint32_t i = 0; i < frames; i++) {

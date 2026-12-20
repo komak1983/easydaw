@@ -76,6 +76,7 @@ private:
     float seam_ = 480.0f;
     float fall_ = 1.0f / 1440.0f;              // the fade's step once let go (RELACHE)
     void render_loop(float *out, uint32_t frames);
+    void render_grains(float *out, uint32_t frames);
     void finish(float *buf, uint32_t n, float *out);
     uint32_t seed_ = 12345u;
     float random();                            // -1 to 1

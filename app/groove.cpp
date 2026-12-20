@@ -1032,7 +1032,7 @@ bool Groove::arp_on(int track) const {
 
 bool Groove::row_sounding(int track, int row) const {
     if (track < 0 || track >= kTrackCount || row < 0 || row >= kRows) return false;
-    if (track == kDrums) return drums_[row].active();
+    if (track == kDrums) return drums_[row].audible();
     if (is_voice(track)) {
         const int vs = voice_slot(track), v = voice_of_row_[vs][row];
         return v >= 0 && v < kVoicePolyphony && row_of_voice_[vs][v] == row && voices_[vs][v].going();

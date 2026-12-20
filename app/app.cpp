@@ -4397,10 +4397,10 @@ private:
                 else enaga::pad_led(kPadOfRow[r], 0, 0, 0);
                 continue;
             }
-            // Full at the note's start (a flash), then bright for as long as it sounds (held, or ringing for a drum),
-            // dim when it's over (the chosen sound a little brighter).
+            // Full at the note's start (a flash), then bright for as long as it is heard (held, or ringing for a drum),
+            // dim when it's over, the chosen sound too (simon: a pad still lit says a note is playing; the screen shows the line).
             const bool lit = now_ < flash_until_[track_][r];
-            const unsigned on = lit ? 10 : groove_.row_sounding(track_, r) ? 6 : r == selected_[track_] ? 3 : 1;
+            const unsigned on = lit ? 10 : groove_.row_sounding(track_, r) ? 6 : 1;
             enaga::pad_led(kPadOfRow[r], colour[0] * on / 10, colour[1] * on / 10, colour[2] * on / 10);
         }
         // The menu keys: the one whose screen this is, lit.

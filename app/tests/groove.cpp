@@ -1835,6 +1835,24 @@ int main() {
             std::snprintf(what, sizeof what, "pad model %d played fast: no click", model);
             t.below(what, worst, 0.01);
         }
+        // A drum's pad goes dark soon after its sound can't be heard any more (simon: a pad still lit says a note plays).
+        {
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            for (int r = 0; r < kRows; r++) g.hit(kDrums, r, 100);
+            double lit = 0, heard = 0;
+            for (int k = 0; k < 200; k++) {
+                const Buffer b = run(g, 0.02);
+                double m = 0;
+                for (float x : b) m = std::fmax(m, std::fabs(double(x)));
+                bool any = false;
+                for (int r = 0; r < kRows; r++) any = any || g.row_sounding(kDrums, r);
+                if (any) lit = 0.02 * (k + 1);
+                if (m > 0.003) heard = 0.02 * (k + 1);
+            }
+            t.check("drum pads dark at most 0.5 s after the sound", heard > 0.1 && lit < heard + 0.5);
+        }
         // A struck note held (CLOCHES, MARIMBA, KALIMBA): it fades and ends on its own, never comes back (simon heard
         // KALIMBA go round), and its pad is lit while it sounds, not after.
         for (int model : {kPianoBells, kPianoMarimba, kPianoKalimba}) {

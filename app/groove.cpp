@@ -387,7 +387,25 @@ __attribute__((noinline)) int Groove::song_length(int v) const {
 }
 
 void Groove::save_to(Song &song, int tempo) const {
-    song = Song{};
+    save_head(song, tempo);
+    for (int t = 0; t < kTrackCount; t++) save_movements(song, t);
+}
+
+// One track's movements (most of a Song: 7.7 KB a track), for a look in pieces (the undo list: a whole Song read and
+// compared at once empties the processor's cache under the audio, docs/DEVELOPERS.md).
+void Groove::save_movements(Song &song, int t) const {
+    if (t < 0 || t >= kTrackCount) return;
+    __builtin_memcpy(song.movements[t], const_cast<const int8_t *>(&pat_->movement_[t][0][0][0]), sizeof song.movements[t]);
+}
+
+// All but the movements (those left as they are in `song`).
+void Groove::save_head(Song &song, int tempo) const {
+    {
+        uint8_t *const bytes = reinterpret_cast<uint8_t *>(&song);
+        constexpr uint32_t from = __builtin_offsetof(Song, movements), to = from + sizeof(Song::movements);
+        __builtin_memset(bytes, 0, from);
+        __builtin_memset(bytes + to, 0, sizeof(Song) - to);
+    }
     song.magic = kSongMagic;
     song.version = kSongVersion;
     for (int t = 0; t < kTrackCount; t++) {
@@ -397,10 +415,7 @@ void Groove::save_to(Song &song, int tempo) const {
         }
         for (int r = 0; r < kRows; r++) {
             for (int b = 0; b < kBars; b++) song.rows[t][r][b] = pat_->rows_[t][r][b];
-            for (int p = 0; p < kParamCount; p++) {
-                song.params[t][r][p] = param_[t][r][p];
-                for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][p][st] = pat_->movement_[t][r][p][st];
-            }
+            for (int p = 0; p < kParamCount; p++) song.params[t][r][p] = param_[t][r][p];
         }
     }
     song.swing = swing_;
@@ -1010,6 +1025,19 @@ void Groove::set_drum(int row, int kit, int sound) {
     drums_[row].set_sound(Sound(drum_sound_[row]));
 }
 
+bool Groove::row_sounding(int track, int row) const {
+    if (track < 0 || track >= kTrackCount || row < 0 || row >= kRows) return false;
+    if (track == kDrums) return drums_[row].active();
+    if (is_voice(track)) {
+        const int vs = voice_slot(track), v = voice_of_row_[vs][row];
+        return v >= 0 && v < kVoicePolyphony && row_of_voice_[vs][v] == row && voices_[vs][v].going();
+    }
+    const int m = melodic_slot(track);
+    if (m < 0) return false;
+    if (kind(track) == kBass) return bass_row_[m] == row && bass_[m].gate();
+    return pianos_[m][row].held() || pads_[m][row].held() || winds_[m][row].held();
+}
+
 void Groove::set_kind(int track, int k) {
     const int m = melodic_slot(track);
     if (m < 0 || melodic_slot(k) < 0) return;
@@ -1589,6 +1617,7 @@ EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, i
                        velocity, float(value(track, row, kFilter, step)) * 0.01f, grain, cloud, reverse, robot, shape);
     voice_row_[slot] = row;
     voice_of_row_[slot][row] = int8_t(pick);
+    row_of_voice_[slot][pick] = int8_t(row);
     voice_pad_row_[slot][pick] = int8_t(step < 0 && mode != kLoop ? row : -1);   // held by a pad: let go with it (render)
     if (mode == kLoop) {
         loop_row_[pick] = int8_t(row);
@@ -2173,9 +2202,11 @@ void Groove::strip_sound(int track, float *mono, uint32_t n) {
     float hz = 30.0f * enaga::dsp::exp2(s.freq * 9.2f + follow + env_oct);      // 30 Hz .. 18 kHz
     hz = hz > 20.0f ? hz : 20.0f;
     const float g = enaga::dsp::tan_pi((hz < 18000.0f ? hz : 18000.0f) / float(ENAGA_SAMPLE_RATE));
-    const float k = 2.0f - 1.9f * s.reso;                                       // 2 (none) .. 0.1 (singing)
+    // RESO FILTRE: the damping by octaves, so the knob's second half is where it sings (2: none; half: Q 3.5; top: Q 24,
+    // ringing on every note). The input pushed the same whatever the peak: pushed harder with it, the peak only squashed (simon).
+    const float k = 2.0f * enaga::dsp::exp2(-5.6f * s.reso);
     const float a = 1.0f / (1.0f + g * (g + k));
-    const float drive = 1.2f + 1.3f * s.reso, back = 1.0f / (1.0f + 0.45f * s.reso);   // warm: pushed in, a little more with the peak
+    const float drive = 1.2f, back = 1.0f / (1.0f + 0.6f * s.reso);           // warm: pushed in a little; the peak's level held back
     const float wl = s.wl, wb = s.wb * k, wh = s.wh;                            // (the band-pass at 1 on its centre)
     // The coefficients glide from the last block's to these across the block (the envelope and the knob move by
     // blocks: a step in the cutoff of a singing filter is a click).
@@ -2189,7 +2220,7 @@ void Groove::strip_sound(int track, float *mono, uint32_t n) {
         const float hp = (in - (k + gi) * s1 - s2) * ai;
         float bp = gi * hp + s1;
         s1 = gi * hp + bp;
-        s1 = s1 / (1.0f + 0.15f * (s1 < 0.0f ? -s1 : s1));                         // the band state saturating: round, analog
+        s1 = s1 / (1.0f + 0.03f * (s1 < 0.0f ? -s1 : s1));                         // the band state saturating only when it rings loud: round, analog
         const float lp = gi * bp + s2;
         s2 = gi * bp + lp;
         mono[i] = (wl * lp + wb * bp + wh * hp) * back;

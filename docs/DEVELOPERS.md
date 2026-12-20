@@ -27,7 +27,8 @@ lines collide: "layout noise").
 2. **Keep the main loop out of the cache.** Enaga calls `update()` on every turn of its main loop, about once per
    audio block. A full pass every 4 ms is plenty (`kSweepMs`). And nothing periodic that reads a lot of memory:
    EasyDAW compared three 61 KB copies of the song every 250 ms for undo, which emptied L2 four times a second. It
-   now does it after a touch only.
+   now does it after a touch only, and in pieces a few ms apart (the song's head, then one track's movements at a
+   time, written straight into the undo list's next place). The 5 s autosave reads the song only after a touch.
 3. **Compile by temperature, not one flag for all** (`enaga-app.json`, `"build"`):
    per-sample loops `-O3`; the engine's glue `-O2 -fno-unroll-loops`; the screens and files `-Os`; and a function
    that runs once a note or a step `-Os` whatever its file (`EASYDAW_STEP_CODE`, `app/temp.hpp`). `-O3` with

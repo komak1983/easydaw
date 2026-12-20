@@ -1793,6 +1793,30 @@ int main() {
                     t.below(what, peak(b), Limiter::kCeiling + 1e-4);
                 }
         }
+        // A struck note held (CLOCHES, MARIMBA, KALIMBA): it fades and ends on its own, never comes back (simon heard
+        // KALIMBA go round), and its pad is lit while it sounds, not after.
+        for (int model : {kPianoBells, kPianoMarimba, kPianoKalimba}) {
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_kind(kPiano, kPiano);
+            g.set_instrument(kPiano, model);
+            g.hit(kPiano, 3, 100);
+            const Buffer b = channel(run(g, 1.0), 0);
+            char what[80];
+            std::snprintf(what, sizeof what, "struck model %d: its pad lit while it sounds", model);
+            t.check(what, rms(b) > 0.001 && g.row_sounding(kPiano, 3));
+            double before = 1e9;
+            bool falls = true;
+            for (int k = 0; k < 12; k++) {             // held 12 s: always softer (no new strike)
+                const double now = rms(channel(run(g, 1.0), 0));
+                falls = falls && (now <= before * 1.05 + 1e-6);
+                before = now;
+            }
+            std::snprintf(what, sizeof what, "struck model %d held: only fades, then ends (pad dark)", model);
+            t.check(what, falls && before < 1e-4 && !g.row_sounding(kPiano, 3));
+            g.release(kPiano, 3);
+        }
         // DURETE on the struck modes (CLOCHES, MARIMBA, KALIMBA): clearly heard, not a trace (simon: nothing on KALIMBA).
         for (int model : {kPianoBells, kPianoMarimba, kPianoKalimba}) {
             auto note = [&](int v) {

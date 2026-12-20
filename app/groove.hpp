@@ -1196,6 +1196,8 @@ public:
     // The whole groove, to keep on the card and bring back (main context). load_from is false for a Song it can't
     // read (another version), and then changes nothing.
     void save_to(Song &song, int tempo) const;
+    void save_head(Song &song, int tempo) const;       // save_to in pieces: all but the movements,
+    void save_movements(Song &song, int track) const;  // then each track's movements
     bool load_from(Song &song, int *tempo);   // an older song's steps are fitted to version 22 in it first
 
     // Plays a row now (a pad), velocity 1-127; release() ends a held bass note. render() does it at its next block.
@@ -1235,6 +1237,9 @@ public:
 
     // Times each row has played (pad or sequencer), for the screen and LEDs to flash.
     uint32_t fired(int track, int row) const { return fired_[track][row]; }
+    // A row's note still sounding and not let go (its pad lit from the note's start to its end). Main context, read
+    // as it goes (only the LEDs): a drum until it has rung out, a held note until let go (or rung out, struck ones).
+    bool row_sounding(int track, int row) const;
     // The step a row played last (0 to its length - 1), or -1 before the first after a start.
     int playhead(int track = kDrums, int row = 0) const { return playhead_[track][row]; }
     void reset_playhead() {
@@ -1543,6 +1548,7 @@ private:
     SliceVoice voices_[kVoiceTracks][kVoicePolyphony];
     int voice_row_[kVoiceTracks] = {};                // each voice's row played last, for its sends
     int8_t voice_of_row_[kVoiceTracks][kRows] = {};   // which of its players a row started last (BOUCLE's release)
+    int8_t row_of_voice_[kVoiceTracks][kVoicePolyphony] = {};   // and the row each player plays (a pad's LED)
     int8_t loop_row_[kVoicePolyphony] = {};           // the LOOPER: the loop (row) each of its players plays
     enaga::seq::StepClock steps_;
     int steps_swing_ = kSwingMin;                     // the swing steps_ was set for

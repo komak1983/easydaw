@@ -76,7 +76,7 @@ En haut de l'écran, à côté du tempo, une icône rappelle la piste active.
 
 | Touche / geste | Action |
 |---|---|
-| **8 pads du bas** | Jouent les sons/notes de la piste choisie (sur la gamme choisie, pas de fausses notes) |
+| **8 pads du bas** | Jouent les sons/notes de la piste choisie (sur la gamme choisie, pas de fausses notes). Un pad s'allume fort au début de la note et reste allumé tant qu'elle sonne |
 | **▲ / ▼** | Choisissent la ligne (le son ou la note) sans jouer |
 | **STEP 1–16** | Posent ou retirent le son/la note sur le pas |
 | **STEP tenu + A–D** | Règle ce pas seul (`FORCE`, `DUREE`, `ROULE`, `DUREE ROUL` ; ou `DEBUT`/`FIN` sur voix). `CLR` efface ses réglages |

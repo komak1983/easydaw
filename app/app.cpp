@@ -1667,6 +1667,7 @@ public:
     // ---- undo and redo ----
     void forget_history() {
         if (!history_) return;
+        look_part_ = -1;
         history_first_ = 0;
         groove_.save_to(history_[0], tempo_);
         history_count_ = 1;
@@ -1679,26 +1680,63 @@ public:
     // compares three songs' worth of memory, which empties the processor's cache under the audio. Every quarter
     // second, as it was, cost the sound a peak each time with nothing to find.
     void touched() {
+        touches_++;
         if (history_due_ == 0) history_due_since_ = now_;
         history_due_ = 2;
         history_touched_ = now_;
     }
     void check_history(bool at_once = false) {
         if (!history_) return;
-        if (!at_once) {
-            if (history_due_ == 0 || now_ - history_checked_ < 250) return;
-            if (history_due_ == 2 && now_ - history_touched_ < 150 && now_ - history_due_since_ < 1500) return;
-            if (history_due_ == 1 && now_ - history_touched_ < 1150) return;
+        if (at_once) {                         // (undo: now, whole)
+            look_part_ = -1;
+            begin_look();
+            while (look_part_ >= 0) look_some();
+            return;
         }
+        if (look_part_ >= 0) {                 // a look under way: its next piece, a few ms after the last
+            if (now_ - look_ms_ >= kSweepMs) look_some();
+            return;
+        }
+        if (history_due_ == 0 || now_ - history_checked_ < 250) return;
+        if (history_due_ == 2 && now_ - history_touched_ < 150 && now_ - history_due_since_ < 1500) return;
+        if (history_due_ == 1 && now_ - history_touched_ < 1150) return;
         history_checked_ = now_;
         if (recording_ && enaga::clock::running()) return;   // (still due: looked at again once the recording ends)
-        if (!at_once) { history_due_--; history_due_since_ = now_; }
-        Song &now = now_song_;
-        groove_.save_to(now, tempo_);
-        if (same_bytes(&now, &history_[slot_of(history_at_)], sizeof now)) return;
-        if (history_at_ + 1 >= kUndo) history_first_ = (history_first_ + 1) % kUndo;   // full: the oldest goes (a ring, no copying round)
+        history_due_--;
+        history_due_since_ = now_;
+        begin_look();
+        look_some();
+    }
+    // The look in pieces, a few ms apart: all but the movements, then each track's movements (7.7 KB each), each
+    // compared with the last state on the list. Whole, it read and compared 180 KB at once: the processor's cache
+    // emptied under the audio, a peak a little after each touch. Written straight into the list's next place (no
+    // copy), unless there is something to redo there (then into now_song_, copied if it differs).
+    void begin_look() {
+        look_into_ = history_count_ > history_at_ + 1 ? &now_song_ : &history_[slot_of(history_at_ + 1)];
+        look_part_ = 0;
+        look_differs_ = false;
+    }
+    void look_some() {
+        Song &into = *look_into_;
+        const Song &last = history_[slot_of(history_at_)];
+        look_ms_ = now_;
+        if (look_part_ == 0) {
+            groove_.save_head(into, tempo_);
+            constexpr uint32_t from = __builtin_offsetof(Song, movements), to = from + sizeof(Song::movements);
+            const uint8_t *a = reinterpret_cast<const uint8_t *>(&into), *b = reinterpret_cast<const uint8_t *>(&last);
+            look_differs_ = !same_bytes(a, b, from) || !same_bytes(a + to, b + to, sizeof(Song) - to);
+        } else {
+            const int t = look_part_ - 1;
+            groove_.save_movements(into, t);
+            if (!look_differs_) look_differs_ = !same_bytes(into.movements[t], last.movements[t], sizeof into.movements[t]);
+        }
+        if (++look_part_ <= kTrackCount) return;
+        look_part_ = -1;
+        if (!look_differs_) return;
+        // A change: on the list (full: the oldest goes, a ring with one place kept free for the next look).
+        if (history_at_ + 1 >= kUndo - 1) history_first_ = (history_first_ + 1) % kUndo;
         else history_at_++;
-        copy_bytes(&history_[slot_of(history_at_)], &now, sizeof now);
+        if (look_into_ == &now_song_) copy_bytes(&history_[slot_of(history_at_)], &now_song_, sizeof now_song_);
         history_count_ = history_at_ + 1;
     }
     int slot_of(int at) const { return (history_first_ + at) % kUndo; }
@@ -2691,7 +2729,7 @@ public:
         }
         if (ms - kept_at_ > kKeepMs) {         // now and then, the music onto the card if it changed
             kept_at_ = ms;
-            keep_song();
+            keep_song(true);
         }
         watch_sampling();
         long_presses();
@@ -2968,10 +3006,17 @@ private:
     }
 
     // Writes the music to the card, if it changed since it was last kept.
-    void keep_song() {
+    // idle (the 5 s keep): nothing touched since the last look, the song isn't read again (save_to and the compare
+    // read 180 KB, a peak in the sound), only the other files' serials; once a minute all the same.
+    void keep_song(bool idle = false) {
         Song &now = now_song_;
-        groove_.save_to(now, tempo_);
-        const bool same = same_bytes(&now, &saved_, sizeof now);
+        const bool look = !idle || touches_ != kept_touches_ || (recording_ && enaga::clock::running()) || now_ - kept_look_ms_ > 60000;
+        if (look) {
+            kept_touches_ = touches_, kept_look_ms_ = now_;
+            groove_.save_to(now, tempo_);
+            if (look_part_ >= 0 && look_into_ == &now_song_) begin_look();   // (the undo list's look was using it: from its start)
+        }
+        const bool same = !look || same_bytes(&now, &saved_, sizeof now);
         const bool blocks = groove_.blocks_used() && !enaga::clock::running() && (!same || groove_.blocks_serial() != blocks_serial_);
         if (blocks) {                                    // the blocks too (stopped: the live one is the song file's)
             groove_.flush_block();
@@ -4301,9 +4346,11 @@ private:
                 else enaga::pad_led(kPadOfRow[r], 0, 0, 0);
                 continue;
             }
+            // Full at the note's start (a flash), then bright for as long as it sounds (held, or ringing for a drum),
+            // dim when it's over (the chosen sound a little brighter).
             const bool lit = now_ < flash_until_[track_][r];
-            const unsigned div = lit ? 1 : (r == selected_[track_] ? 2 : 6);
-            enaga::pad_led(kPadOfRow[r], colour[0] / div, colour[1] / div, colour[2] / div);
+            const unsigned on = lit ? 10 : groove_.row_sounding(track_, r) ? 6 : r == selected_[track_] ? 3 : 1;
+            enaga::pad_led(kPadOfRow[r], colour[0] * on / 10, colour[1] * on / 10, colour[2] * on / 10);
         }
         // The menu keys: the one whose screen this is, lit.
         // Each menu key lit while its screen shows: the menu key the help, the house the songs, FX the whole song
@@ -4489,6 +4536,11 @@ private:
     Song *history_ = nullptr;
     int history_count_ = 0, history_at_ = 0, history_first_ = 0;
     uint32_t history_checked_ = 0;
+    int look_part_ = -1;                               // the undo list's look in pieces: the next piece (-1: none going)
+    bool look_differs_ = false;
+    Song *look_into_ = nullptr;
+    uint32_t look_ms_ = 0;
+    uint32_t touches_ = 0, kept_touches_ = 0, kept_look_ms_ = 0;   // touches counted: the 5 s keep looks only after one
     uint32_t history_touched_ = 0, history_due_since_ = 0;   // the last touch, and the first one not looked at yet
     int history_due_ = 2;                              // looks still owed (2: after the touch; 1: the late one)
     uint32_t swept_at_ = 0;                            // update's last full pass

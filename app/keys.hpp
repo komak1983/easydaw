@@ -22,6 +22,7 @@ public:
     void set_wobble(float amount, float rate = 1.0f) { wobble_ = amount; wobble_rate_ = rate; }
     void render_add(float *out, uint32_t frames);
     bool active() const { return stage_ != kIdle; }
+    bool held() const { return stage_ == kAttack || stage_ == kHold; }   // sounding, not let go (the pad's LED)
 
 private:
     enum Stage { kIdle, kAttack, kHold, kRelease };
@@ -51,6 +52,7 @@ public:
     void set_touch(float onset, float inharmonic, float fm = 0.0f) { onset_ = onset; inharmonic_ = inharmonic; fm_ = fm; }
     void render_add(float *out, uint32_t frames);
     bool active() const { return amp_ > 1e-4f || attack_ || offset_ > 1e-4f || offset_ < -1e-4f; }
+    bool held() const { return !released_ && (amp_ > 1e-4f || attack_); }   // sounding, not let go (the pad's LED)
 
 private:
     int32_t gate_ = -1;
@@ -99,6 +101,7 @@ public:
     void set_wobble(float amount, float rate = 1.0f) { wobble_ = amount; wobble_rate_ = rate; }
     void render_add(float *out, uint32_t frames);
     bool active() const { return stage_ != kIdle; }
+    bool held() const { return stage_ == kAttack || stage_ == kHold; }   // sounding, not let go (the pad's LED)
     // The flute, clarinet, oboe and sax are blown tubes (waveguides): their memory, from the heap (the app's init).
     // Without it they play the simple way.
     bool init();

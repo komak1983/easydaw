@@ -349,6 +349,9 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         }
         for (int k = 0; k < kResonators; k++)
             if (res_level_[k] >= 1e-4f) res_y1_[k] = y1[k], res_y2_[k] = y2[k];
+        // Every partial rung out and the knock gone: the note is over, even held (a struck note doesn't sustain: no
+        // silent voice left working, and its pad's light goes out with the sound).
+        if (count == 0 && hammer_ <= 1e-5f && !attack_) amp_ = 0.0f;
         if (hammer_ > 1e-5f) {                         // (the knock gone, after a twentieth of a second: no more noise)
             uint32_t seed = seed_;
             float hl = hammer_lp_, h = hammer_;

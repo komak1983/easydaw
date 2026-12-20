@@ -358,7 +358,7 @@ int Groove::value(int track, int row, int p, int step) const {
         int v = own_value(track, row, p, step);
         // The track's DUREE is a multiplier over the notes' own, as FORCE (a note set apart keeps its own, scaled: 1 as made).
         if (step >= 0 && step < kMaxSteps && movement(track, row, p, step) != kNoMovement) {
-            v = v * param(track, row, p) / kParamStart[track][kLength];
+            v = v * param(track, row, p) / kParamStart[kind(track)][kLength];
             v = v < 1 ? 1 : v > kParamMax[kLength] ? kParamMax[kLength] : v;
         }
         return song_length(v);
@@ -1413,10 +1413,11 @@ bool Groove::skipped(int track, int row, uint32_t index) {
 
 void Groove::start(int track, int row, float velocity, int step) {
     if (step >= 0 && silent(track)) return;   // MUET / SOLO: the sequencer only (the pads still play)
-    velocity *= amount(track, row, kVelocity, step);
+    // A pad played by hand sounds as its note will once recorded: the hit, times the track's FORCE as a multiplier.
+    velocity *= step < 0 ? float(param(track, row, kVelocity)) / float(kParamStart[kind(track)][kVelocity]) : amount(track, row, kVelocity, step);
     // The track's FORCE is a multiplier over the notes' own (a note set apart keeps its own, scaled by it: 1 as made).
     if (step >= 0 && movement(track, row, kVelocity, step) != kNoMovement)
-        velocity *= float(param(track, row, kVelocity)) / float(kParamStart[track][kVelocity]);
+        velocity *= float(param(track, row, kVelocity)) / float(kParamStart[kind(track)][kVelocity]);
     played_step_[track][settings_row(track, row)] = int16_t(step);
     if (track == kDrums) {
         const int kit = drum_kit_[row];
@@ -1655,7 +1656,10 @@ bool Groove::loop_playing(int row) const {
 
 // The rows of a track that play step i now (bit r for row r), the j-th of `stretch` in their bar.
 void Groove::play_steps(int track, uint32_t rows, int i, int j, int stretch) {
-    const float accent = (j * 4) % stretch == 0 ? 1.0f : 0.85f;   // on the beat
+    const float beat = (j * 4) % stretch == 0 ? 1.0f : 0.85f;   // on the beat
+    // A note with its own FORCE (played and recorded, or put on a step after playing) sounds as it was played:
+    // the accent off the beat is only for the steps left as made.
+    auto accent_of = [&](int r) { return movement(track, r, kVelocity, i) != kNoMovement ? 1.0f : beat; };
     for (int r = 0; r < kRows; r++)
         if (rows & (1u << r)) playhead_[track][r] = i, last_stretch_[track][r] = uint8_t(stretch);
     if (paused(track)) return;                          // (paused: the playhead goes on, nothing plays)
@@ -1663,7 +1667,7 @@ void Groove::play_steps(int track, uint32_t rows, int i, int j, int stretch) {
     if (track == kDrums) {
         for (int r = 0; r < kRows; r++)
             if (on(r)) {
-                float velocity = accent;
+                float velocity = accent_of(r);
                 start_roll(kDrums, r, i, &velocity);
                 start(kDrums, r, velocity, i);
             }
@@ -1671,13 +1675,14 @@ void Groove::play_steps(int track, uint32_t rows, int i, int j, int stretch) {
     }
     if (is_voice(track)) {
         for (int r = 0; r < kRows; r++)
-            if (on(r)) start(track, r, accent, i);
+            if (on(r)) start(track, r, accent_of(r), i);
         return;
     }
     if (kind(track) == kPad || kind(track) == kPiano) {   // chords, or ARPEGE
         bool chord[kRows] = {};
         uint32_t mask = 0;
         for (int r = 0; r < kRows; r++) chord[r] = on(r), mask |= chord[r] ? 1u << r : 0u;
+        const float accent = accent_of(0);
         start_arp(track, chord, i, accent);
         start_echo(track, mask, i, accent, -1);
         return;
@@ -1692,7 +1697,7 @@ void Groove::play_steps(int track, uint32_t rows, int i, int j, int stretch) {
     bass_step_[m] = i;                                  // this step's movements, for the note sounding now
     if (bass_from_pad_[m]) return;
     if (note_row >= 0) {
-        float velocity = accent;
+        float velocity = accent_of(note_row);
         start_roll(track, note_row, i, &velocity);
         start(track, note_row, velocity, i);
         // Its length, in quarter steps, at the tempo (swing aside).

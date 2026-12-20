@@ -2328,6 +2328,31 @@ int main() {
                                                 b.instrument(kDrums) == kKitBip && b.instrument(kVoice) == 0);
     }
 
+    // Played as sequenced (simon): a pad hit and the same hit recorded on a step off the beat sound as loud.
+    for (int track : {int(kDrums), int(kBass), int(kPad), int(kPiano)}) {
+        double level[2] = {};
+        for (int i = 0; i < 2; i++) {
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            for (int r = 0; r < kRows; r++) g.set_param(track, r, kEcho, 0), g.set_param(track, r, kReverb, 0);
+            if (i == 0) {
+                g.hit(track, 2, 90);
+                level[i] = peak(channel(run(g, 0.4), 0));
+            } else {
+                g.set_step(track, 2, 1, true);
+                g.record_movement(track, 2, kVelocity, 1, int(pad_level(90) * float(kAmountMax) + 0.5f));
+                run_clock(120.0f, 0);
+                level[i] = peak(slice(channel(run(g, 0.5), 0), frames(0.12), frames(0.5)));
+                enaga::clock::stop();
+            }
+        }
+        char what[64];
+        std::snprintf(what, sizeof what, "track %d: a recorded hit sounds as played", track);
+        t.above(what, level[0], 0.005);
+        t.below(what, std::fabs(level[1] - level[0]) / (level[0] + 1e-9), 0.06);
+    }
+
     // GLOBAL PEIGNE and POMPE (simon's new master effects): each changes the mix while the beat plays.
     {
         auto take = [](int which, int v) {

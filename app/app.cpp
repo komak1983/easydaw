@@ -2251,7 +2251,7 @@ public:
             break;
         case ENAGA_KEY_F3:                     // the help of the screen shown; again: back
             if (mode_ == kHelp) mode_ = help_back_, help_profile_ = false;
-            else { leave_sampling(); help_profile_ = false; help_back_ = mode_ == kSongs ? kPlaying : mode_; help_func_ = false; mode_ = kHelp; }
+            else { if (mode_ == kSampling || mode_ == kChoosePad) leave_sampling(); help_profile_ = false; help_back_ = mode_; help_func_ = false; mode_ = kHelp; }
             break;
         case ENAGA_KEY_F4:                     // HOUSE: the songs; again: back
             if (mode_ == kSongs) { stop_preview(); mode_ = kPlaying; }
@@ -3293,30 +3293,37 @@ private:
             "STEP: POSER UNE NOTE", "STEP TENU: CETTE NOTE", "PAD TENU: CE SON SEUL", "OCTAVE <>: PAS 17-64", "FUNC+HAUT/BAS: COPIE",
             "VALUE APPUYE: BASE", nullptr};
         static const char *const kMelodicH[] = {"INSTRUMENT (TRK2-4)", "PAD: JOUE UNE NOTE", "STEP: POSE LA NOTE", "STEP TENU: CETTE NOTE",
-            "OCTAVE <>: PADS", "< >: PAS DE LA LIGNE", "TRK: PISTE, ENCORE:", "  SYNTHESE", "FUNC+HAUT/BAS: COPIE",
+            "OCTAVE <>: PADS", "< >: PAS DE LA LIGNE", "TRK: PISTE, ENCORE:", "  SYNTHESE", "F8: BASSE/PIANO/NAPPE",
             "CLR 1X LIGNE 2X AUTOS", nullptr};
         static const char *const kVoiceH[] = {"VOIX (TRK5-7)", "PAD: JOUE LE SON", "PAD+REC: ENREGISTRER", "STEP: POSER LE PAD",
             "STEP TENU: CETTE NOTE", "F8: LE SON EN DETAIL", "FUNC+HAUT/BAS: COPIE", "CLR 1X LIGNE 2X AUTOS", "LOOPER PAD 8: CHANSON",
             "  (MICRO 3 MIN, F4)", nullptr};
         static const char *const kGroupH[] = {"UN GROUPE A-D", "A COULEUR B ESPACE", "C NOTE   D SALE", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
-            "  LE MOUVEMENT", "CLR 1X: AUTOMATIONS", "A-D TENU: A ZERO", "MEME A-D: FERMER", nullptr};
+            "  LE MOUVEMENT", "CLR 1X: AUTOMATIONS", "A-D TENU: AU DEBUT", "MEME A-D: FERMER", nullptr};
         static const char *const kStepH[] = {"CETTE NOTE (STEP)", "A FORCE  B DUREE", "C ROULE D DUREE ROUL", "VOIX: C DEBUT D FIN",
             "TENU PUIS TOURNE:", "  SEULEMENT CE PAS", "TENU: NE POSE PAS", "CLR: EFFACE LE REGL.", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "< >: ETIRER LA LIGNE", "HAUT: COPIE MESURE", "BAS: COLLE MESURE",
-            "CLR: ANNULER", "OK: REFAIRE", "A-D: COPIE LE DERNIER", "  REGLAGE TOURNE", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", nullptr};
-        static const char *const kTrackH[] = {"CRAYON (F8): INSTRU", "HAUT/BAS: UN PAR UN", "< >: FAMILLE", "OK: CHOISIR + ECOUTER",
+            "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER", "  REGLAGE TOURNE", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", nullptr};
+        static const char *const kTrackH[] = {"CRAYON (F8): INSTRU", "TRK2-4: TOUS LES SONS", "HAUT/BAS: UN PAR UN", "< >: FAMILLE", "OK: CHOISIR + ECOUTER",
             "PAD BATT.: SON PAD", "CRAYON TENU: SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kTrackVoiceH[] = {"CRAYON (F8): LE SON", "TOUS: LA LISTE DES 8", "PAD: SON + REGLAGES", "A VOLUME  B DEBUT",
             "C FIN  D HAUTEUR", "SPLIT: < > UNE COUPE", "REC: ENREGISTRER", "CRAYON TENU: SONS", "CRAYON: RETOUR", nullptr};
-        static const char *const kOverH[] = {"GLOBAL (F7): MORCEAU", "TRK: MUET, TENU: SEUL", "(LES PADS JOUENT)", "A-D: REGLER, APPUYE:",
+        static const char *const kOverH[] = {"GLOBAL (F7)", "TRK: MUET, TENU: SEUL", "(LES PADS JOUENT)", "A-D: REGLER, APPUYE:",
             "  GROUPES DU MORCEAU", "SOUS ECRAN: BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "VALUE APPUYE: COPIE",
             "  PUIS COLLE UN BLOC", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+OK: COPIER ICI", "CLR TENU: EFFACER",
-            "REC: EXPORT WAV", "SOUS ECRAN: ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEPUIS (S)", "  VALUE: RENOMMER", nullptr};
+            "REC: EXPORT WAV", "SOUS ECRAN: ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: RENOMMER", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",
             "CLR TENU: EFFACER", "CRAYON: RETOUR", nullptr};
+        static const char *const kOverF[] = {"FUNC (GLOBAL)", "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER",
+            "  REGLAGE TOURNE", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", nullptr};
+        static const char *const kSongsF[] = {"FUNC (MORCEAUX)", "OK: COPIE LE MORCEAU", "  OUVERT, ICI", nullptr};
+        static const char *const kTrackF[] = {"FUNC (CRAYON)", "TRK2-4, A-D: Y MET", "  LE DERNIER REGLAGE", "  TOURNE",
+            "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", nullptr};
+        static const char *const kNoF[] = {"FUNC", "PAS DE RACCOURCI", "  SUR CET ECRAN", nullptr};
         const char *const *lines = kMelodicH;
-        if (help_func_) lines = kBaseF;
+        if (help_func_) lines = help_back_ == kOverview ? kOverF : help_back_ == kSongs ? kSongsF : help_back_ == kTrack ? kTrackF
+            : help_back_ == kSounds ? kNoF : kBaseF;
         else if (help_back_ == kTrack) lines = is_voice(track_) ? kTrackVoiceH : kTrackH;
         else if (help_back_ == kOverview) lines = kOverH;
         else if (help_back_ == kSongs) lines = kSongsH;

@@ -19,13 +19,23 @@ Une groovebox pensée pour les enfants (et le jeu sans prise de tête) sur **Son
 
 ---
 
+## Installer
+
+1. Sur la page [Releases](https://github.com/komak1983/easydaw/releases), télécharger **easydaw-carte-sd.zip** (dans « Assets »), puis le dézipper.
+2. Copier le dossier `ENAGA` à la racine de la carte SD de la SmplTrek (s'il existe déjà, accepter de fusionner).
+3. Sur la machine (avec Enaga 1.0 ou plus récent), choisir **EASYDAW** dans le menu.
+
+(Le fichier `EASYDAW.ENA` seul sert à la page Apps d'Enaga ; à la main, il doit s'appeler `APP.ENA` dans `ENAGA/APPS/EASYDAW/`.)
+
+---
+
 ## Démarrage rapide
 
 1. **Choisir une piste** : les 7 pads du haut (`TRK 1` à `TRK 7`). TRK 1 = batterie, TRK 2 à 4 = instruments, TRK 5 à 7 = micro.
 2. **Jouer** : les 8 pads du bas jouent les sons (batterie) ou les notes (instruments, toujours dans la gamme).
 3. **Poser des notes** : `▲ / ▼` choisit la ligne (le son ou la note), puis `STEP 1-16` pose ou enlève la note sur ce pas.
 4. **Écouter** : `PLAY` lance, `STOP` arrête.
-5. **Changer de son** : `F8` (crayon) ouvre la liste des sons de la piste ; `▲ / ▼` pour choisir, `OK` pour garder.
+5. **Changer de son** : `F8` (crayon) ouvre la liste des sons de la piste ; `▲ / ▼` pour choisir, `OK` pour garder. Un nouvel instrument arrive avec ses propres réglages (menu `SYNTHESE`) ; les notes et les effets de la piste restent.
 6. **Enregistrer ce qu'on joue** : `REC` puis `PLAY` ; les pads et les boutons tournés sont gardés dans le morceau.
 7. **Tout le morceau** : `F7` ouvre `GLOBAL` (les 7 pistes, couper une piste, effets du morceau). `F3` montre l'aide de l'écran où l'on est.
 
@@ -86,11 +96,13 @@ Ces 4 boutons sont **assignables** : tourne n'importe quel réglage (dans un gro
 
 **Appuyer** sur A, B, C ou D ouvre son groupe de 4 réglages (le titre dit lequel, par exemple `PISTE A: COULEUR`) ; rappuyer le referme. Tenir le bouton remet le groupe comme au début. Sur TRK 2-4, toucher la piste une fois de plus passe de `PISTE` (le son de la piste) à `SYNTHESE` (l'instrument).
 
-Même réglage = même place partout : A1 FILTRE, A2 RADIO, B1 REVERB (FLOU sur les voix), B2 ECHO, D1 DISTO, D2 ECRASE.
+Même réglage = même place partout : A1 FILTRE, A2 RADIO (pistes 2-4 : ENV FILTRE), B1 REVERB (FLOU sur les voix), B2 ECHO, D1 DISTO, D2 ECRASE.
+
+Pistes 2 à 4, groupe A : un vrai filtre analogique, rond et chaud, après l'instrument. `FILTRE` = sa fréquence (il suit aussi un peu la note), `ENV FILTRE` = curseur au centre : à droite chaque note ouvre le filtre puis il se referme, à gauche l'inverse, `TYPE FILTRE` = COUPE HAUT (enlève les aigus), BANDE (garde le milieu) ou COUPE BAS (enlève les graves), `RESO FILTRE` = le pic qui chante à la fréquence.
 
 | Groupe | Batterie | Basse (PISTE) | Piano / Nappe (PISTE) | SPLIT | KEY | LOOPER |
 |---|---|---|---|---|---|---|
-| **A COULEUR** | FILTRE, RADIO, COUPE BAS, RESO COUPE | FILTRE, RADIO, COUPE BAS, RESO COUPE | idem basse | FILTRE, RADIO, ROBOT, VOIX ROBOT | FILTRE, RADIO, NUAGE, HAUT NUAGE | FILTRE, RADIO, ROBOT, ENVEL BEGAIE |
+| **A COULEUR** | FILTRE, RADIO, COUPE BAS, RESO COUPE | FILTRE, ENV FILTRE, TYPE FILTRE, RESO FILTRE | idem basse | FILTRE, RADIO, ROBOT, VOIX ROBOT | FILTRE, RADIO, NUAGE, HAUT NUAGE | FILTRE, RADIO, ROBOT, ENVEL BEGAIE |
 | **B ESPACE** | REVERB, ECHO, REV TAILLE, REV TON | REVERB, ECHO, FLANGER, LARGEUR | idem basse | FLOU, ECHO, BEGAIE, HASARD | FLOU, ECHO, GRAIN, TAILLE GRAIN | FLOU, ECHO, BEGAIE, RALENTI |
 | **C NOTE** (TRK 2-4 : MOUVEMENT) | HAUTEUR, DUREE, PENTE ROUL, ENVELOPPE | WAH, BALAYE, ECHO REPET, ECHO TEMPS (écho MIDI) | TREMOLO / VAGUE, VITESSE, ECHO REPET, ECHO TEMPS | HAUTEUR, DUREE, ATTAQUE, RELACHE | HAUTEUR, DUREE, ATTAQUE, RELACHE | HAUTEUR, DUREE, ATTAQUE, RELACHE |
 | **D SALE** | DISTO, ECRASE, COMPRESSE, CRUNCH | DISTO, ECRASE, COMPRESSE, GRAS | DISTO, ECRASE, COMPRESSE, LOFI | DISTO, ECRASE, COMPRESSE, CRUNCH | DISTO, ECRASE, COMPRESSE, CRUNCH | DISTO, ECRASE, COMPRESSE, CRUNCH |

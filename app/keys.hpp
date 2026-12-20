@@ -6,6 +6,7 @@
 #pragma once
 
 #include <cstdint>
+#include "chip.hpp"
 
 namespace easydaw {
 
@@ -31,6 +32,7 @@ private:
     float cutoff_ = 2000.0f, ic1_ = 0.0f, ic2_ = 0.0f;
     float wobble_ = 0.0f, lfo_ = 0.0f, wobble_rate_ = 1.0f;
     bool chip_ = false;
+    ChipDac dac_;                             // 8 BITS: its own 8-bit converter
 };
 
 class PianoVoice {
@@ -60,6 +62,7 @@ private:
     float lp_coef_ = 1.0f, lp_ = 0.0f;
     float last_ = 0.0f, offset_ = 0.0f;   // struck again while sounding: the old note's last value, faded out (no click)
     float ratio_ = 1.0f, tine_ratio_ = 14.0f;
+    ChipDac dac_;                                      // 8 BITS: its own 8-bit converter
     float chip_bright_ = 1.0f, phase2_chip_ = 0.0f;   // 8 BITS: BRILLANT's width, INHARMONIE's second voice
     float index_s_ = 0.35f, index_floor_ = 0.25f, tine_s_ = 0.025f;   // how the bark and the tine fade
     int kind_ = 0;                                     // 0 FM, 1 an acoustic piano's partials, 2 FM driven, 3 pulse, 4 triangle (8 BITS), 5 a string, 6 struck modes

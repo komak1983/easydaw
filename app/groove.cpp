@@ -960,6 +960,23 @@ bool Groove::load_from(Song &song, int *tempo) {
     return true;
 }
 
+// Another instrument of the same engine (F8): its SYNTHESE settings as made, as another engine's would be; the notes, their
+// FORCE / DUREE and the PISTE effects stay.
+void Groove::reset_instrument(int track) {
+    const int m = melodic_slot(track);
+    if (m < 0) return;
+    for (int q = 0; q < kSoundSettings; q++) sound_[track][q] = int8_t(kSoundStart[kind(track)][q]);
+    for (int q = 0; q < kMelodicSynth; q++) {
+        if (q >= kSoundSettings) set_synth(track, 0, q, 0);
+        clear_synth_movements(track, 0, q);
+    }
+    for (int k : {int(kArpSpeed), int(kBassVibrato), int(kBassOctave), int(kVibDelay), int(kBassWidth)}) {
+        set_strip(track, k, 0);
+        clear_strip_movements(track, k);
+    }
+    bass_[m].note_off();
+}
+
 void Groove::set_instrument(int track, int i) {
     if (track < 0 || track >= kTrackCount) return;
     instrument_[track] = uint8_t(i >= 0 && i < kInstrumentCount[kind(track)] ? i : 0);
@@ -1421,9 +1438,11 @@ void Groove::start(int track, int row, float velocity, int step) {
         }
         const float hz = note_hz(note(track, row) + pitch(track, row, step) + arp_shift_);
         note_age_[m] = 0;                               // (RETARD VIB counts from here)
+        note_hz_[m] = hz;
+        note_starts_[m] = note_starts_[m] + 1;
         const float a = enaga::dsp::exp2(float(son(track, 0) - 5) * 0.6f), b = enaga::dsp::exp2(float(son(track, 1) - 5) * 0.5f);
         const int32_t gate = arp_gate_ > 0 ? arp_gate_ : step == -1 ? -1 : gate_frames(track, step, row);   // a pad held: until it's let go
-        const float filter = float(value(track, row, kFilter, step)) * 0.01f;
+        const float filter = kMadeFilter[kind(track)];   // (FILTRE: the track's analog filter, after the instrument)
         const float length = float(value(track, row, kLength, step) > 10 ? 10 : value(track, row, kLength, step)) * 0.2f;   // (RELACHE)
         const int model = instrument_[track];
         if (pad) {                                                                  // its length is the gate
@@ -1439,6 +1458,8 @@ void Groove::start(int track, int row, float velocity, int step) {
         const int m = melodic_slot(track);
         bass_settings(track);
         bass_[m].note_on(note_hz(note(track, row) + pitch(track, row, step)), velocity);   // (the old TON, a transpose, is gone: HAUTEUR does it)
+        note_hz_[m] = note_hz(note(track, row) + pitch(track, row, step));
+        note_starts_[m] = note_starts_[m] + 1;
         bass_row_[m] = row;
         bass_gate_left_[m] = -1;
     }
@@ -1930,13 +1951,18 @@ void Groove::crunch(float *mono, uint32_t n, float c, float worn, int *count_io,
     *count_io = count, *held_io = held;
 }
 
-// PISTE: LOFI, then COUPE BAS: a high-pass, 20 Hz to 2 kHz, RESO COUPE its peak; gliding to the setting at each block.
+// PISTE: LOFI, FLANGER, then the analog FILTRE: FILTRE its frequency (30 Hz to 18 kHz), TYPE FILTRE low-pass, band-pass or
+// high-pass, RESO FILTRE its peak; warm (driven, its band state saturating); gliding to the settings at each block.
 void Groove::strip_sound(int track, float *mono, uint32_t n) {
     const int m = melodic_slot(track);
     if (m < 0) return;
     StripState &s = strip_state_[m];
-    s.cut += (float(strip_now(track, kLowCut)) * (1.0f / float(kSoundMax)) - s.cut) * 0.35f;
+    const int type = filter_type(strip_now(track, kLowCut));
+    s.freq += (float(value(track, 0, kFilter, played_step_[track][0])) * 0.01f - s.freq) * 0.35f;
     s.reso += (float(strip_now(track, kLowReso)) * (1.0f / float(kSoundMax)) - s.reso) * 0.35f;
+    s.wl += ((type == 0 ? 1.0f : 0.0f) - s.wl) * 0.35f;
+    s.wb += ((type == 1 ? 1.0f : 0.0f) - s.wb) * 0.35f;
+    s.wh += ((type == 2 ? 1.0f : 0.0f) - s.wh) * 0.35f;
     // LOFI (PISTE, D SALE): through Enaga's tape, wobbling, duller, a little hiss; mixed in as it glides.
     const float lofi = float(strip_now(track, kLofi)) * (1.0f / float(kSoundMax)), was = s.lofi;
     s.lofi += (lofi - s.lofi) * 0.35f;
@@ -1956,12 +1982,33 @@ void Groove::strip_sound(int track, float *mono, uint32_t n) {
     // FLANGER: one knob; up, the feedback stronger and the delay shorter (10 ms to 0.3), so turning it sweeps.
     const int fl = strip_now(track, kFlanger);
     flange(kSoundCount + m, float(fl) * (0.9f / float(kSoundMax)), 480.0f - float(fl) * (464.0f / float(kSoundMax)), mono, n);
-    if (s.cut < 0.002f) { s.hp = {0.0f, 0.0f}; return; }
-    const float x = 3.14159265f * 20.0f * enaga::dsp::exp2(s.cut * 6.6f) / float(ENAGA_SAMPLE_RATE);
-    const float g = x * (1.0f + x * x * (1.0f / 3.0f)), k = 2.0f - 1.85f * s.reso;   // tan(x), near enough so low
-    enaga_svf_coefficients c;
-    c.a1 = 1.0f / (1.0f + g * (g + k)), c.a2 = g * c.a1, c.a3 = g * c.a2, c.k = k;
-    enaga_svf_process(&s.hp, &c, ENAGA_SVF_HIGH, mono, mono, int(n));
+    // ENV FILTRE: each note moves the filter, up to 4 octaves up (or down), then it comes back in about a third of a second.
+    if (note_starts_[m] != s.seen) s.seen = note_starts_[m], s.env = 1.0f;
+    const float env_oct = float(strip_now(track, kFilterEnv)) * (4.0f / 64.0f) * s.env;
+    s.env *= enaga::dsp::exp2(-float(n) * (1.0f / (0.12f * float(ENAGA_SAMPLE_RATE))));
+    // Wide open as a low-pass without its peak and no envelope: nothing to do (as the instrument was).
+    if (type == 0 && s.freq > 0.985f && s.reso < 0.01f && s.wl > 0.99f && strip_now(track, kFilterEnv) == 0) { s.s1 = s.s2 = 0.0f; return; }
+    // The filter follows the note a little (half: an octave higher, half an octave more open), from middle C.
+    const float follow = note_hz_[m] > 20.0f ? 0.5f * enaga::dsp::log2(note_hz_[m] * (1.0f / 261.6f)) : 0.0f;
+    float hz = 30.0f * enaga::dsp::exp2(s.freq * 9.2f + follow + env_oct);      // 30 Hz .. 18 kHz
+    hz = hz > 20.0f ? hz : 20.0f;
+    const float g = enaga::dsp::tan_pi((hz < 18000.0f ? hz : 18000.0f) / float(ENAGA_SAMPLE_RATE));
+    const float k = 2.0f - 1.9f * s.reso;                                       // 2 (none) .. 0.1 (singing)
+    const float a = 1.0f / (1.0f + g * (g + k));
+    const float drive = 1.2f + 1.3f * s.reso, back = 1.0f / (1.0f + 0.45f * s.reso);   // warm: pushed in, a little more with the peak
+    const float wl = s.wl, wb = s.wb * k, wh = s.wh;                            // (the band-pass at 1 on its centre)
+    float s1 = s.s1, s2 = s.s2;
+    for (uint32_t i = 0; i < n; i++) {
+        const float in = enaga::dsp::soft_clip(mono[i] * drive);
+        const float hp = (in - (k + g) * s1 - s2) * a;
+        float bp = g * hp + s1;
+        s1 = g * hp + bp;
+        s1 = s1 / (1.0f + 0.15f * (s1 < 0.0f ? -s1 : s1));                         // the band state saturating: round, analog
+        const float lp = g * bp + s2;
+        s2 = g * bp + lp;
+        mono[i] = (wl * lp + wb * bp + wh * hp) * back;
+    }
+    s.s1 = s1, s.s2 = s2;
 }
 
 // PISTE's LARGEUR: the sound 11 ms later, added on one side and taken off the other (heard in mono: as it was).
@@ -2021,6 +2068,7 @@ ToneMix Groove::mod_mix(int track, int step) const {
         const float n = mod_of(track, 2, step);       // BRUIT: the breath up to half way, then FM over it
         x.noise = n < 0.5f ? 2.0f * n : 1.0f - 0.8f * (n - 0.5f);
         x.fm = n > 0.5f ? 2.0f * n - 1.0f : 0.0f;
+        { const int m = melodic_slot(track); x.fm_hz = m >= 0 ? note_hz_[m] : 0.0f; }
         x.peak = mod_of(track, 3, step), x.vibrato = mod_of(track, 4, step), x.hard = mod_of(track, 5, step), x.octave = mod_of(track, 7, step);
     }
     return x;
@@ -2030,7 +2078,7 @@ ToneMix Groove::mod_mix(int track, int step) const {
 void Groove::bass_settings(int track) {
     const int m = melodic_slot(track) < 0 ? 0 : melodic_slot(track), at = bass_step_[m];
     BassVoice &bass = bass_[m];
-    bass.set_cutoff(float(value(track, 0, kFilter, at)) * 0.01f);
+    bass.set_cutoff(kMadeFilter[kBass]);              // (FILTRE: the track's analog filter, after the bass)
     bass.set_drive(amount(track, 0, kFx1, at));
     bass.set_shape(0.045f * enaga::dsp::exp2(float(son(track, 1) - 5) * 0.6f),     // GLISSE
                    0.16f * enaga::dsp::exp2(float(5 - son(track, 3)) * 0.4f),      // WAH: the sweep's length

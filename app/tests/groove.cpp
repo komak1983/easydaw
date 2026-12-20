@@ -504,6 +504,14 @@ int main() {
                                              g.echo(kDrums, kSnare) == 0 && g.reverb(kDrums, kKick) == 0);
         t.check("no drum movements", !g.has_movements(kDrums, kSnare));
         t.check("the bass kept", g.param(kBass, 0, kLength) == 9 && g.step(kBass, 0, 0));
+        g.set_sound(kBass, 1, 100);                    // GLISSE up, then another bass: as made again
+        g.set_synth(kBass, 0, 6, 90);
+        g.set_strip(kBass, Groove::kBassWidth, 80);
+        g.set_param(kBass, 0, kLength, 11);
+        g.reset_instrument(kBass);
+        t.check("another instrument: its SYNTHESE as made", g.sound(kBass, 1) == kSoundStart[kBass][1] &&
+                g.synth_get(kBass, 0, 6) == 0 && g.strip_get(kBass, Groove::kBassWidth) == 0);
+        t.check("another instrument: the notes' DUREE kept", g.param(kBass, 0, kLength) == 11);
     }
 
     // The voice: slices cut where the sound starts; CHOP plays a slice, MELODY the whole sound at a note.
@@ -1544,6 +1552,68 @@ int main() {
         t.check("the synthesis settings and their steps survive their file", b.synth_get(kDrums, 3, 2) == 55 && b.synth_get(kDrums, 3, 1) == -20 &&
                 b.synth_movement(kDrums, 3, 3, 5) == 99 && b.synth_get(kPad, 0, 6) == 40 && b.synth_movement(kPad, 0, 7, 9) == 77 &&
                 b.synth_movement(kPad, 0, 7, 10) == kNoMovement);
+        // A note held on a pad while each SYNTHESE knob turns all the way (simon, on the oboe), every instrument of the
+        // three engines: it never cuts out (no 30 ms with under a fifth of the one before, nor silent).
+        for (int engine : {kBass, kPiano, kPad})
+            for (int model = 0; model < kInstrumentCount[engine]; model++)
+                for (int k = 0; k < Groove::kMelodicSynth; k++) {
+                    Groove g;
+                    g.init();
+                    for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+                    g.set_kind(kPad, engine);
+                    g.set_instrument(kPad, model);
+                    g.hit(kPad, 2, 100);                   // held (no release)
+                    run_clock(120.0f, 0);
+                    (void)run(g, 0.1);                     // its attack over
+                    double before = rms(run(g, 0.03));
+                    bool cut = before < 0.002;
+                    int worst = -1;
+                    for (int v = 0; v <= 127 && !cut; v += 8) {
+                        if (k < kSoundSettings) g.set_sound(kPad, k, v); else g.set_synth(kPad, 0, k, v);
+                        const double l = rms(run(g, 0.03));
+                        if (l < 0.2 * before || l < 0.0005) cut = true, worst = v;
+                        before = l;
+                    }
+                    if (cut) {
+                        char what[112];
+                        std::snprintf(what, sizeof what, "engine %d model %d held, setting %d turned: no cut (at %d)", engine, model, k, worst);
+                        t.check(what, false);
+                    }
+                }
+        // FILTRE of TRK 2-4 (1.1.1): an analog filter after the instrument; each type and its peak change the sound, safely.
+        for (int engine : {kBass, kPiano, kPad}) {
+            auto play = [&](int freq, int type, int reso, int env = 0) {
+                Groove g;
+                g.init();
+                for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+                g.set_kind(kBass, engine);
+                g.set_step(kBass, 0, 0, true);
+                g.set_param(kBass, 0, kFilter, freq);
+                g.set_strip(kBass, Groove::kLowCut, type);
+                g.set_strip(kBass, Groove::kLowReso, reso);
+                g.set_strip(kBass, Groove::kFilterEnv, env);
+                run_clock(120.0f, 0);
+                return channel(run(g, 0.5), 0);
+            };
+            const Buffer open = play(100, 0, 0);
+            {
+                const Buffer still = play(40, 0, 0), up = play(40, 0, 0, 64), down = play(70, 0, 0, -64);
+                t.check("ENV FILTRE up: each note opens the filter", diff(still, up) > 0.3);
+                t.check("ENV FILTRE down: each note closes it", diff(play(70, 0, 0), down) > 0.3);
+                t.below("ENV FILTRE: never clips", peak(up), Limiter::kCeiling + 1e-4);
+            }
+            for (int type : {0, 64, 127})
+                for (int reso : {0, 127}) {
+                    const Buffer b = play(35, type, reso);
+                    bool finite = true;
+                    for (float x : b) finite = finite && std::isfinite(x);
+                    char what[96];
+                    std::snprintf(what, sizeof what, "engine %d FILTRE type %d reso %d: changes the sound, finite", engine, type, reso);
+                    t.check(what, finite && diff(open, b) > 0.3);
+                    std::snprintf(what, sizeof what, "engine %d FILTRE type %d reso %d: never clips", engine, type, reso);
+                    t.below(what, peak(b), Limiter::kCeiling + 1e-4);
+                }
+        }
         // The three engines of TRK 2: each new setting changes the sound, none louder.
         for (int engine : {kBass, kPiano, kPad}) {
             auto note = [&](int k, int v) {
@@ -1552,6 +1622,7 @@ int main() {
                 for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
                 g.set_kind(kBass, engine);
                 g.set_step(kBass, 0, 0, true);
+                g.set_param(kBass, 0, kEcho, 24), g.set_param(kBass, 0, kReverb, 40);   // (as the piano started before 1.1.1: the same room whatever the defaults)
                 if (v) g.set_synth(kBass, 0, k, v);
                 run_clock(120.0f, 0);
                 return channel(run(g, 0.5), 0);
@@ -1567,7 +1638,7 @@ int main() {
                 bool finite = true;
                 for (float x : b2) p2 = std::fmax(p2, std::fabs(double(x))), finite = finite && std::isfinite(x);
                 changed += diff(plain, b2) > 0.5;
-                if (!finite || p2 > 1.2 * peak + 0.2) t.check("a synthesis setting is finite and no louder", false);
+                if (!finite || p2 > 1.2 * peak + 0.2) { std::printf("  LOUD engine %d k %d: %f vs %f\n", engine, k, p2, peak); t.check("a synthesis setting is finite and no louder", false); }
             }
             std::printf("  engine %d: %d of 8 new settings change the sound\n", engine, changed);
             t.check("most of an engine's new settings change its sound", changed >= 6);
@@ -1784,7 +1855,9 @@ int main() {
             t.check("three NAPPE tracks at once: no NaN", fine);
             t.below("three NAPPE tracks at once: never clips", peak(three), Limiter::kCeiling + 1e-4);
         }
-        const double plain_level = rms(run(g, 0.8));
+        // (Version 1.1.1: the pad and piano start dry, so the plain mix is quieter, and a high-pass taking the bass away lets
+        // the master's limiter go: a fixed floor, below what the plain mix measured with their old echo and reverb, 0.52.)
+        const double plain_level = std::fmax(rms(run(g, 0.8)), 0.45);
         for (int p : {int(kMasterFilter), int(kMasterCrush), int(kMasterStutter), int(kMasterDub), int(kMasterComp),
                       int(kMasterLimit), int(kMasterLow), int(kMasterHigh), int(kMasterVowel), int(kMasterRadio),
                       int(kMasterVinyl), int(kMasterRing), int(kMasterTranspose), int(kMasterArp), int(kMasterLength)})

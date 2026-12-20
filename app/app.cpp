@@ -574,7 +574,7 @@ public:
         show_text(choice_name(track_, i));
         if (enaga::clock::running()) return;
         if (preview_.active) end_preview();   // hear it
-        groove_.hit(track_, selected_[track_], 100);
+        groove_.hit(track_, selected_[track_], 75);
         if (track_ == kDrums) return;
         preview_ = {true, track_, selected_[track_], now_ + kPreviewMs};
     }
@@ -702,9 +702,10 @@ public:
     // A drum's own synthesis setting (0-5) from a target; -1 for others.
     static int drum_k(int t) { return t >= 26 && t < 30 ? t - 26 : t >= kSynthT2 && t < kSynthT2 + 2 ? t - kSynthT2 + 4 : -1; }
     static constexpr int kDrumCutT = 57;          // the kit's COUPE BAS, RESO COUPE (57-58); a voice's CRUNCH (59)
-    static constexpr int kVoiceCrunchT = 59, kVibDelayT = 60, kBassWidthT = 61;   // 60: RETARD VIB (pad), 61: LARGEUR ONDE (bass)
+    static constexpr int kVoiceCrunchT = 59, kVibDelayT = 60, kBassWidthT = 61, kFilterEnvT = 62;   // 62: ENV FILTRE (TRK 2-4)   // 60: RETARD VIB (pad), 61: LARGEUR ONDE (bass)
     int strip_k(int t) const {
         if (t == kBassWidthT) return Groove::kBassWidth;
+        if (t == kFilterEnvT) return Groove::kFilterEnv;
         if (t == kVibDelayT) return Groove::kVibDelay;
         if (t == kVoiceCrunchT) return 0;
         if (t >= kDrumCutT) return Groove::kDrumCut + (t - kDrumCutT);
@@ -751,9 +752,9 @@ public:
                 // The same place everywhere: A1 FILTRE A2 RADIO, B1 REVERB B2 ECHO B3 FLANGER, D1 DISTO D2 ECRASE; a setting
                 // and its finer one side by side. A .. COUPE BAS RESO COUPE / B .. LARGEUR / C the moving effect and its speed,
                 // ECHO MIDI (REPET TEMPS) / D .. COMPRESSE, LOFI
-                {{3, 15, 45, 46}, {5, 1, 52, 47}, {7, 11, 42, 43}, {13, 14, 12, 6}},    // bass: WAH / .. GRAS (full: no LOFI)
-                {{3, 15, 45, 46}, {5, 1, 52, 47}, {6, 10, 42, 43}, {13, 14, 12, 48}},   // piano: TREMOLO VITESSE / ..
-                {{3, 15, 45, 46}, {5, 1, 52, 47}, {6, 10, 42, 43}, {13, 14, 12, 48}}};  // pad: VAGUE VITESSE / ..
+                {{3, kFilterEnvT, 45, 46}, {5, 1, 52, 47}, {7, 11, 42, 43}, {13, 14, 12, 6}},    // bass: WAH / .. GRAS (full: no LOFI)
+                {{3, kFilterEnvT, 45, 46}, {5, 1, 52, 47}, {6, 10, 42, 43}, {13, 14, 12, 48}},   // piano: TREMOLO VITESSE / ..
+                {{3, kFilterEnvT, 45, 46}, {5, 1, 52, 47}, {6, 10, 42, 43}, {13, 14, 12, 48}}};  // pad: VAGUE VITESSE / ..
             const int e = groove_.kind(track_) == kBass ? 0 : groove_.kind(track_) == kPiano ? 1 : 2;
             const int t = kStrip[e][bank][k];
             return t >= 12 && t < 16 && !has_tones() ? -1 : t;
@@ -838,25 +839,34 @@ public:
     }
     // A PISTE setting of TRK 2-4, as synth_turn: STEP held, that step; REC playing, where it plays; else the setting.
     void strip_turn(int k, int delta, const char *name) {
+        if (k != Groove::kLowCut) { strip_value_turn(k, delta, name); return; }
+        strip_value_turn(k, delta * 21, name);           // TYPE FILTRE: 3 choices, 2 notches each, shown by name
+        const int step = groove_.master_playhead();
+        const int m = step_held_ >= 0 ? groove_.strip_movement(track_, k, step_held_) : kNoMovement;
+        const char *const kTypes[3] = {"FILTRE: COUPE HAUT", "FILTRE: BANDE", "FILTRE: COUPE BAS"};
+        if (!(shown_[0] == 'A' && shown_[1] == 'U'))     // (AUTO EFFACEE stays)
+            show_text(kTypes[filter_type(m != kNoMovement ? m : step >= 0 && recording_ ? groove_.strip_now(track_, k) : groove_.strip_get(track_, k))]);
+    }
+    void strip_value_turn(int k, int delta, const char *name) {
         const int step = groove_.master_playhead();
         if (step_held_ >= 0) {
             step_turned_ = true;
             const int m = groove_.strip_movement(track_, k, step_held_);
             groove_.record_strip(track_, k, step_held_, (m != kNoMovement ? m : groove_.strip_get(track_, k)) + delta);
-            show_value(name, groove_.strip_movement(track_, k, step_held_), false);
+            show_value(name, groove_.strip_movement(track_, k, step_held_), k == Groove::kFilterEnv);
             return;
         }
         if (recording_ && enaga::clock::running() && step >= 0) {
             Lane &l = lane_touch(kLaneStrip, track_, 0, k, groove_.strip_now(track_, k), step);
             groove_.record_strip(track_, k, step, l.value + delta);
             l.value = groove_.strip_movement(track_, k, step);
-            show_value(name, l.value, false);
+            show_value(name, l.value, k == Groove::kFilterEnv);
             return;
         }
         const bool moved = groove_.strip_moving(track_, k);
         groove_.set_strip(track_, k, groove_.strip_get(track_, k) + delta);
         if (moved) groove_.clear_strip_movements(track_, k), show_text("AUTO EFFACEE");
-        else show_value(name, groove_.strip_get(track_, k), false);
+        else show_value(name, groove_.strip_get(track_, k), k == Groove::kFilterEnv);
     }
     // Whether a setting of the group has movements (a small mark by it).
     bool target_moving(int t) const {
@@ -886,11 +896,12 @@ public:
         }
         if (t == kVibDelayT) return "RETARD VIB";
         if (t == kBassWidthT) return "LARGEUR ONDE";
+        if (t == kFilterEnvT) return "ENV FILTRE";
         if (t == kVoiceCrunchT) return "CRUNCH";
         if (t >= kDrumCutT) return t == kDrumCutT ? "COUPE BAS" : "RESO COUPE";
         if (t >= kFlangeT) return t == kFlangeT ? "FLANGER" : "TEMPS FLANG";
         if (t >= kStripT) {
-            static const char *const kStripNames[Groove::kStripSettings] = {"ECHO REPET", "ECHO TEMPS", "ECHO BAISSE", "COUPE BAS", "RESO COUPE", "LARGEUR", "LOFI",
+            static const char *const kStripNames[Groove::kStripSettings] = {"ECHO REPET", "ECHO TEMPS", "ECHO BAISSE", "TYPE FILTRE", "RESO FILTRE", "LARGEUR", "LOFI",
                                                                                  "VIT ARP", "VIBRATO", "OCTAVE", "FLANGER"};
             return kStripNames[t - kStripT];
         }
@@ -905,6 +916,7 @@ public:
         if (t < 8) return effect_param(t % 4, t >= 4) == kPitch;
         if (t == kEchoTime) return false;
         if (drum_k(t) >= 0) return Groove::kSynthMin[drum_k(t)] < 0;
+        if (t == kFilterEnvT) return true;
         if (t >= kModT) return false;
         if (t >= 20) return t == 24 || (is_voice(track_) && t >= 22);
         return t > 16;
@@ -926,6 +938,7 @@ public:
     void hear_setting() {
         if (enaga::clock::running() || now_ - heard_at_ < 700) return;     // (playing: the song is what is heard)
         if (!pencil_synth() && !menu_synth()) return;
+        for (int r = 0; r < kRows; r++) if (pad_down_[r]) return;         // a note held: that one is heard, not cut by another
         heard_at_ = now_;
         audition(track_, selected_[track_]);                              // the note chosen, as it is set
     }
@@ -1046,6 +1059,14 @@ public:
     // What a setting shows: its value, or for the scale and the key their names.
     void target_text(char *out, int t) {
         const int v = target_value(t);
+        if (!song_owner() && t == kStripT + Groove::kLowCut && melodic_slot(track_) >= 0) {   // TYPE FILTRE: its name
+            const char *const kTypes[3] = {"COUPE HAUT", "BANDE", "COUPE BAS"};
+            const char *n = kTypes[filter_type(v)];
+            int i = 0;
+            for (; n[i]; i++) out[i] = n[i];
+            out[i] = 0;
+            return;
+        }
         if (!song_owner() && t == 11 && arp_track()) {   // OCTAVE ARP: 1 to 3 octaves
             const char *const kOct[3] = {"1 OCT", "2 OCT", "3 OCT"};
             const char *n = kOct[Groove::arp_octaves(v) - 1];
@@ -1205,7 +1226,7 @@ public:
         const bool back = key == ENAGA_KEY_UP || key == ENAGA_KEY_LEFT, on = key == ENAGA_KEY_DOWN || key == ENAGA_KEY_RIGHT;
         if (track_ == kDrums) {                          // a list, as the instruments': UP/DOWN one by one, < > the kit
             if (!back && !on) {
-                if (key == ENAGA_KEY_OK) { groove_.hit(kDrums, selected_[kDrums], 100); groove_.release(kDrums, selected_[kDrums]); }
+                if (key == ENAGA_KEY_OK) { groove_.hit(kDrums, selected_[kDrums], 75); groove_.release(kDrums, selected_[kDrums]); }
                 return key == ENAGA_KEY_OK;
             }
             const int d = on ? 1 : -1;
@@ -1226,7 +1247,7 @@ public:
             }
             const int i = order[at];
             groove_.set_drum(row, i / kSoundCount, i % kSoundCount);
-            groove_.hit(kDrums, row, 100);               // hear it
+            groove_.hit(kDrums, row, 75);               // hear it
             groove_.release(kDrums, row);
             return true;
         }
@@ -1248,7 +1269,11 @@ public:
                 groove_.set_kind(track_, k);
                 for (int r = 0; r < kRows; r++)
                     for (int p = 0; p < kParamCount; p++) last_turned_[track_][r][p] = groove_.param(track_, r, p);
+            } else if (n != groove_.instrument(track_)) {
+                groove_.reset_instrument(track_);        // another of the same engine: its SYNTHESE as made too (simon)
             }
+            if (n >= kInstrumentCount[k] - chips_of(k))  // 8 BITS: dry, no echo nor reverb to start with (simon)
+                for (int r = 0; r < kRows; r++) groove_.set_param(track_, r, kEcho, 0), groove_.set_param(track_, r, kReverb, 0);
             choose(n);                                   // and hear it
             return true;
         }
@@ -1543,11 +1568,11 @@ public:
         case ENAGA_KEY_UP: case ENAGA_KEY_LEFT: sound_cursor_ = (sound_cursor_ + kSoundCountAll - 1) % kSoundCountAll; break;
         case ENAGA_KEY_DOWN: case ENAGA_KEY_RIGHT: sound_cursor_ = (sound_cursor_ + 1) % kSoundCountAll; break;
         case ENAGA_KEY_OK:
-            if (sound_cursor_ < kRows) groove_.hit(kDrums, sound_cursor_, 110);
+            if (sound_cursor_ < kRows) groove_.hit(kDrums, sound_cursor_, 80);
             else if (sound_cursor_ - kRows < 2) audition(kVoiceTrack[sound_cursor_ - kRows], 5);
             else {                                     // the LOOPER: its first loop, on or off
                 for (int r = 0; r < kRows; r++)
-                    if (groove_.loop_length(r) > 1) { groove_.hit(kVoice3, r, 110); break; }
+                    if (groove_.loop_length(r) > 1) { groove_.hit(kVoice3, r, 80); break; }
             }
             break;
         case ENAGA_KEY_CLR: list_clr(); break;   // held: deleted (watch_list_clr)
@@ -3011,7 +3036,7 @@ private:
             forget_sound(row);
             mode_ = kPlaying;
             show_text("SON D'ORIGINE");
-            groove_.hit(kDrums, row, 100);
+            groove_.hit(kDrums, row, 75);
             return;
         }
         sample_row_ = row;
@@ -3045,7 +3070,7 @@ private:
         mode_ = kPlaying;
         if (n == 0) { show_text("PAS DE SON"); return; }
         show_text(save_sound(row, groove_.sample_frames(row), n, file_) ? "GARDE !" : "PAS DE CARTE");
-        groove_.hit(kDrums, row, 110);         // hear it
+        groove_.hit(kDrums, row, 80);         // hear it
     }
     // The LOOPER's new loop: trimmed (the steps set it in time), played whole (DEBUT, FIN as made), kept on the card.
     // The LOOPER's new loop, in time as it was played: playing, it starts on the first beat of the bar after REC
@@ -3523,7 +3548,7 @@ private:
         }
         fit_bars(row, step);
         if (groove_.step(track_, row, step) && !enaga::clock::running()) {
-            groove_.hit(track_, row, 100);
+            groove_.hit(track_, row, 75);
             if (groove_.kind(track_) != kBass && track_ != kDrums) {   // held a moment, to hear it
                 if (preview_.active) end_preview();
                 preview_ = {true, track_, row, now_ + kPreviewMs};

@@ -33,6 +33,13 @@ jobs:
       - name: Build
         run: python3 "$SDK/tools/release_app.py" -o dist
 
+      # Ready to copy: the card's folders with the app in place (ENAGA/APPS/EASYDAW/APP.ENA), for people installing by hand.
+      - name: SD card zip
+        run: |
+          mkdir -p sd/ENAGA/APPS/EASYDAW
+          cp dist/EASYDAW.ENA sd/ENAGA/APPS/EASYDAW/APP.ENA
+          (cd sd && zip -qr ../dist/easydaw-carte-sd.zip ENAGA)
+
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -40,5 +47,6 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" dist/* --clobber
           else
-            gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes
+            gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes \
+              --notes "Installer : télécharger easydaw-carte-sd.zip, le dézipper, copier le dossier ENAGA à la racine de la carte SD (fusionner s'il existe déjà). Puis choisir EASYDAW dans le menu Enaga."
           fi

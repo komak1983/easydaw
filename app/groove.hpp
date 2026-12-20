@@ -104,10 +104,15 @@ constexpr int kParamStartV25[kTrackCount][kParamCount] = {
     {0, 8, 55, 26, 6, 16, 0, 0, 0, 26, 0, 0, 0, 0, 0}, {0, 2, 70, 29, 6, 10, 0, 0, 0, 26, 0, 0, 0, 0, 0},     // pad (length in steps), piano
     {0, 8, 100, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0, -kFineMax, kFineMax}, {0, 16, 100, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0, -kFineMax, kFineMax}};  // KEY, LOOPER: steps
 constexpr int kParamStart[kTrackCount][kParamCount] = {
-    {0, 16, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, 0, 0}, {0, 3, 40, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, 0, 0},
+    {0, 16, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, 0, 0}, {0, 3, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, 0, 0},
     {0, 16, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, 0, 0},
-    {0, 8, 55, 103, 24, 64, 0, 0, 0, 103, 0, 0, 0, 0, 0}, {0, 2, 70, 115, 24, 40, 0, 0, 0, 103, 0, 0, 0, 0, 0},     // pad (length in steps), piano
+    {0, 8, 100, 103, 0, 32, 0, 0, 0, 103, 0, 0, 0, 0, 0}, {0, 2, 100, 115, 0, 20, 0, 0, 0, 103, 0, 0, 0, 0, 0},     // pad (length in steps), piano (no echo, a little reverb: simon)
     {0, 8, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, -kFineMax, kFineMax}, {0, 16, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, -kFineMax, kFineMax}};  // KEY, LOOPER: steps
+// TRK 2-4 (1.1.1): FILTRE is the track's analog filter (PISTE A, with TYPE FILTRE and RESO FILTRE), after the
+// instrument; the instruments' own filters stay as they were made, at these (bass, pad, piano).
+constexpr float kMadeFilter[kTrackCount] = {1.0f, 0.40f, 1.0f, 0.55f, 0.70f, 1.0f, 1.0f};
+// TYPE FILTRE (the strip's 0-127): COUPE HAUT (a low-pass), BANDE (a band-pass), COUPE BAS (a high-pass).
+constexpr int filter_type(int v) { return v < 43 ? 0 : v < 85 ? 1 : 2; }
 // KEY's and the LOOPER's DUREE (version 25): the note's steps, 1 to 16, then 3 more each, to 64 (4 bars) at 32.
 constexpr int note_steps(int v) { return v <= 16 ? (v < 1 ? 1 : v) : 16 + (v - 16) * 3; }
 constexpr int note_length_of(int steps) { return steps <= 16 ? (steps < 1 ? 1 : steps) : 16 + (steps - 16 + 2) / 3 > 32 ? 32 : 16 + (steps - 16 + 2) / 3; }
@@ -807,23 +812,28 @@ public:
     // and (SYNTHESE) VIT ARP, the bass's VIBRATO and OCTAVE; FLANGER (one knob: turned, it sweeps).
     // The drums: each drum's FLANGER and TEMPS FLANG (k = row * 2 + 0 or 1), then the kit's COUPE BAS and RESO COUPE
     // (k = kDrumCut, kDrumCut + 1). The voices (SPLIT, KEY, LOOPER): their CRUNCH (k = 0).
-    static constexpr int kStripSettings = 13, kDrumCut = kRows * 2, kDrumStrip = kDrumCut + 2, kVoiceStrip = 1;
+    static constexpr int kStripSettings = 14, kDrumCut = kRows * 2, kDrumStrip = kDrumCut + 2, kVoiceStrip = 1;
     static constexpr int kStripLanes = kMelodicCount * kStripSettings + kDrumStrip + kVoiceTracks * kVoiceStrip;
     static constexpr int strip_count(int track) {
         return track == kDrums ? kDrumStrip : melodic_slot(track) >= 0 ? kStripSettings : is_voice(track) ? kVoiceStrip : 0;
     }
     enum StripSetting : int { kEchoRepeats, kEchoSteps, kEchoFall, kLowCut, kLowReso, kWidth, kLofi, kArpSpeed, kBassVibrato, kBassOctave, kFlanger,
-                              kVibDelay, kBassWidth };   // (kBassWidth: LARGEUR ONDE, the bass's)   // RETARD VIB (pad, winds): the vibrato comes in later, on the notes held
+                              kVibDelay, kBassWidth, kFilterEnv };   // (kBassWidth: LARGEUR ONDE, the bass's)   // RETARD VIB (pad, winds): the vibrato comes in later, on the notes held
     static constexpr int strip_lane(int track, int k) {
         return track == kDrums ? (k >= 0 && k < kDrumStrip ? kMelodicCount * kStripSettings + k : -1)
              : is_voice(track) ? (k >= 0 && k < kVoiceStrip ? kMelodicCount * kStripSettings + kDrumStrip + voice_slot(track) * kVoiceStrip + k : -1)
              : melodic_slot(track) >= 0 && k >= 0 && k < kStripSettings ? melodic_slot(track) * kStripSettings + k : -1;
     }
+    // ENV FILTRE (TRK 2-4) is two-way, -64 (each note closes the filter) to 64 (opens it); the others 0-127.
+    static constexpr bool strip_two_way(int l) { return l < kMelodicCount * kStripSettings && l % kStripSettings == kFilterEnv; }
+    static constexpr int strip_clamp(int l, int v) {
+        return strip_two_way(l) ? (v < -64 ? -64 : v > 64 ? 64 : v) : (v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
+    }
     int strip_get(int track, int k) const { const int l = strip_lane(track, k); return l < 0 ? 0 : int(strip_val_[l]); }
     void set_strip(int track, int k, int v) {
         const int l = strip_lane(track, k);
         if (l < 0) return;
-        strip_val_[l] = int8_t(v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
+        strip_val_[l] = int8_t(strip_clamp(l, v));
         strip_serial_ = strip_serial_ + 1;
     }
     int strip_movement(int track, int k, int step) const {
@@ -838,7 +848,7 @@ public:
     void record_strip(int track, int k, int step, int v) {
         const int l = strip_lane(track, k);
         if (l < 0 || step < 0 || step >= kMaxSteps) return;
-        strip_mv_[l][step] = int8_t(v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
+        strip_mv_[l][step] = int8_t(strip_clamp(l, v));
         strip_serial_ = strip_serial_ + 1;
     }
     void clear_strip_movement(int track, int k, int step) {
@@ -863,7 +873,7 @@ public:
     }
     void strip_adopt() {
         for (int l = 0; l < kStripLanes; l++) {
-            strip_val_[l] = int8_t(strip_buf_[l] < 0 ? 0 : strip_buf_[l]);
+            strip_val_[l] = int8_t(strip_clamp(l, strip_buf_[l]));
             for (int st = 0; st < kMaxSteps; st++) strip_mv_[l][st] = strip_buf_[kStripLanes + l * kMaxSteps + st];
         }
         strip_serial_ = strip_serial_ + 1;
@@ -991,6 +1001,7 @@ public:
     // The whole track back to its start: no notes, no movements, the knobs and the echo and reverb as new.
     // Recorded sounds stay.
     void reset_track(int track);
+    void reset_instrument(int track);   // F8, another instrument of the same engine: its SYNTHESE as made
     void reset_settings(int track);   // the knobs as made; notes and movements kept
     void load_default_beat();
 
@@ -1272,8 +1283,10 @@ private:
     int8_t strip_buf_[kStripLanes * (1 + kMaxSteps)] = {};
     volatile uint32_t strip_serial_ = 0;
     struct StripState {                               // COUPE BAS (gliding) and LARGEUR's late copy, a free track's
-        enaga_svf hp = {0.0f, 0.0f};
-        float cut = 0.0f, reso = 0.0f, side_l = 0.0f, side_r = 0.0f, lofi = 0.0f;
+        float s1 = 0.0f, s2 = 0.0f;                   // the analog FILTRE's two states
+        float env = 0.0f;                             // ENV FILTRE: 1 as a note starts, falling
+        uint32_t seen = 0;                            // (the notes it has started for)
+        float freq = 1.0f, reso = 0.0f, wl = 1.0f, wb = 0.0f, wh = 0.0f, side_l = 0.0f, side_r = 0.0f, lofi = 0.0f;
         enaga_delay_line late = {nullptr, 0, 0};
     };
     StripState strip_state_[kMelodicCount];
@@ -1392,6 +1405,8 @@ private:
     float voice_crush_held_[kVoiceTracks] = {};
     enaga_svf drum_hp_[kSoundCount] = {};             // the kit's COUPE BAS, a drum each
     float drum_cut_ = 0.0f, drum_reso_ = 0.0f;
+    float note_hz_[kMelodicCount] = {};
+    uint32_t note_starts_[kMelodicCount] = {};      // notes started on the free track (ENV FILTRE starts again with each)             // the free track's last note (BRUIT's FM follows it)
     uint32_t note_age_[kMelodicCount] = {};          // frames since the free track's last note started (RETARD VIB)
     float crush_held_[kSoundCount] = {};             // CRUNCH: the sample held, and for how long yet
     int crush_count_[kSoundCount] = {};

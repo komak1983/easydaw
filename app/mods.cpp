@@ -72,17 +72,20 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix) {
             mono[i] = x + h * (y - x);
         }
     }
-    // FM: the sound read back from a tiny delay whose length swings at an odd, fast rate (about 173 Hz): its phase
-    // modulated at audio rate, sidebands that clash (BRUIT past half way).
+    // FM: the sound read back from a tiny delay whose length swings at the note's own frequency: its phase modulated at
+    // audio rate, sidebands on the note's harmonics (BRUIT past half way; simon: not a ring modulator's clash).
     fm_now_ = glide(fm_now_, mix.fm);
     if (fm_now_ < 0.002f && mix.fm == 0.0f) fm_now_ = 0.0f;
     if (fm_now_ > 0.0f) {
-        const float depth = 14.0f * fm_now_, step = 173.3f / kRate;
+        const float hz = mix.fm_hz > 20.0f ? mix.fm_hz : 110.0f;
+        float depth = (0.3f * kRate / hz) * fm_now_;    // (an index about 2 at full, whatever the note)
+        depth = depth < 250.0f ? depth : 250.0f;
+        const float step = hz / kRate;
         uint32_t at = fm_at_;
         float ph = fm_phase_;
         for (uint32_t i = 0; i < n; i++) {
             fm_buf_[at] = mono[i];
-            const float r = float(at) + float(kFm) - (20.0f + depth * sin_turns(ph));
+            const float r = float(at) + float(kFm) - (2.0f + depth * (1.0f + sin_turns(ph)));
             const uint32_t k = uint32_t(int32_t(r));
             const float f = r - float(int32_t(r)), a = fm_buf_[k & (kFm - 1)], b = fm_buf_[(k + 1) & (kFm - 1)];
             mono[i] = a + (b - a) * f;

@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include "chip.hpp"
 
 #include <enaga/dsp.hpp>
 
@@ -57,6 +58,7 @@ private:
     uint32_t seed_ = 12345u;
     // TUBA: each note starts a little flat and rises (the lips settling).
     float scoop_ = 0.0f;
+    ChipDac dac_;                             // 8 BITS: its own 8-bit converter
     float pluck(float dt);
     void render_synth(float *out, uint32_t frames);   // the synthesized basses, a block at a time through Enaga's oscillators and filter
     enaga_oscillator osc_{}, sub_osc_{}, sync_osc_{};

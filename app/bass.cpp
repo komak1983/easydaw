@@ -51,7 +51,8 @@ void BassVoice::note_on(float hz, float velocity) {
     stage_ = kAttack;
     scoop_ = 1.0f;
     blat_ = model_ == 5 ? snap_ : 1.0f;            // TUBA: CLAQUE, its blat (0 none, 1 as made, 2 more)
-    blip_ = model_ >= 6 ? uint32_t(0.02f * snap_ * kRate) : 0;   // 8 BITS: CLAQUE, an octave up at first (up to 40 ms)
+    blip_ = model_ >= 6 ? uint32_t(0.02f * snap_ * kRate) : 0;
+    dac_ = ChipDac();                              // (8 BITS: the converter starts afresh with the note, the old one carried by offset_)   // 8 BITS: CLAQUE, an octave up at first (up to 40 ms)
     if (model_ == 4) {                             // plucked by a finger: the string pulled aside (a round shape, a
         float len = 1.0f / (target_dt_ > 1e-5f ? target_dt_ : 1e-5f);   // breath of noise), softened twice
         while (len > float(kString - 4)) len *= 0.5f;
@@ -59,7 +60,7 @@ void BassVoice::note_on(float hz, float velocity) {
         const uint32_t n = uint32_t(len), at0 = uint32_t(float(n) * (0.25f - 0.2f * clamp(shape_, 0.0f, 1.0f))), at = at0 > 0 ? at0 : 1;
         const float soft = clamp(0.15f + 0.2f * snap_, 0.1f, 0.6f);
         float lp1 = 0.0f, lp2 = 0.0f;
-        for (uint32_t k = 0; k < kString; k++) string_[k] *= 0.3f;   // (what still rings fades into the new pluck)
+        for (uint32_t k = 0; k < kString; k++) string_[k] *= 0.15f;   // (what still rings fades into the new pluck)
         static_assert((kString & (kString - 1)) == 0, "kString: a power of two (masks, no division)");
         for (uint32_t k = 0, i = 0; k < 2 * n; k++, i = i + 1 < n ? i + 1 : 0) {     // twice round, so the softening wraps
             float shape = i < at ? float(i) / float(at) : float(n - i) / float(n - at);
@@ -284,7 +285,7 @@ void BassVoice::render_add(float *out, uint32_t frames) {
                 z += 0.25f * sw * (y < 0.0f ? -y : y) * 4.0f;
             }
             if (disto_ > 0.0f) z = soft_clip(z * (1.0f + 8.0f * disto_)) * (1.0f / (1.0f + 1.5f * disto_));
-            const float sample = z * gate * touch_ * 1.5f * velocity_ + offset_;
+            const float sample = z * gate * touch_ * 1.1f * velocity_ + offset_;   // (1.5 clipped: peaks to 1.3)
             offset_ *= 0.993f;
             last_ = sample;
             out[i] += sample;
@@ -309,7 +310,7 @@ void BassVoice::render_add(float *out, uint32_t frames) {
             sync_phase_ = phase_ >= 1.0f ? 0.0f : wrap(sync_phase_ + step_dt * (1.0f + 3.0f * sync_));
             phase_ -= phase_ >= 1.0f ? 1.0f : 0.0f;
             sub_phase_ = wrap(sub_phase_ + 0.5f * step_dt);
-            const float sample = wave * amp_ * velocity_ * 0.5f + offset_;
+            const float sample = dac_.step(wave * amp_ * velocity_ * 0.5f) + offset_;   // (its own 8-bit converter)
             offset_ *= 0.993f;
             last_ = sample;
             out[i] += sample;

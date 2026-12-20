@@ -48,7 +48,8 @@ public:
     void render_add(float *out, uint32_t frames);
     // LOOPER: its settings changed while it goes round (heard at once, the filter and pitch glide a little).
     void retune(float from, float to, float ratio, float filter, float robot, bool reverse, float soft, float seam);
-    void set_level(float velocity) { velocity_ = velocity; }   // the LOOPER's VOLUME, turned while it plays
+    void set_level(float velocity) { velocity_ = velocity; }
+    void lift(float k) { velocity_ *= k; }   // the same note, firmer (a pad's second press merged into it)   // the LOOPER's VOLUME, turned while it plays
     void release() { if (gate_ != 0) gate_ = 0, released_ = true; }   // a held note let go: RELACHE (not a one-shot)
     void choke() { gate_ = 0, released_ = true, fall_ = 1.0f / (0.01f * 48000.0f); }   // gone in 10 ms (played again)
     bool active() const { return active_; }

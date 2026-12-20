@@ -2690,6 +2690,9 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             if (t == kDrums) drums_[r].lift(k);
             else if (m >= 0 && kind(t) == kBass) { if (bass_row_[m] == r) bass_[m].lift(k); }
             else if (m >= 0) pads_[m][r].lift(k), pianos_[m][r].lift(k), winds_[m][r].lift(k);
+            else if (is_voice(t))
+                for (int v = 0; v < kVoicePolyphony; v++)
+                    if (voice_pad_row_[voice_slot(t)][v] == r) voices_[voice_slot(t)][v].lift(k);
         }
     for (int t = 0; t < kTrackCount; t++)
         for (int r = 0; r < kRows; r++) {

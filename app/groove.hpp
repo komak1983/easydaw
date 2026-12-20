@@ -1501,7 +1501,7 @@ private:
     uint8_t voice_live_[kVoiceTracks] = {};           // a bit per voice of each sampler track that may sound
     struct Arp {                                      // an arpeggio going: the notes held (rows), where it is
         int32_t frames = -1;                          // until the next note (-1: none)
-        int32_t left = 0;                             // until it ends (the step's DUREE); -1: while the pads are held
+        int32_t row_left[kRows] = {};                 // each note in the round: frames left (its step's DUREE), -1 a pad held, 0 out
         int8_t rows[kRows] = {};
         int count = 0, at = 0, mode = 0, step = 0;
         uint32_t held = 0;                            // the pads held (bits: rows)
@@ -1512,6 +1512,7 @@ private:
     int arp_shift_ = 0;                               // the arpeggio's note: its octaves up (semitones)
     int32_t arp_gate_ = 0;                            // the arpeggio's note: its length (frames; 0: the step's)
     int32_t arp_every(int track, int step) const;     // VIT ARP: frames between notes (0: all at once)
+    static void arp_rows(Arp &a);                     // the round: the rows still in (row_left), low to high
     void arp_hold(int track, int row, bool down, float velocity);   // a pad pressed or let go, ARPEGE on
     void run_arp(int track, Arp &a);
     void bass_settings(int track);                    // the bass voice's settings now

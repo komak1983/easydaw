@@ -990,7 +990,7 @@ public:
         if (song_owner()) { song_turn(t, delta); return; }
         if (t < 8) {
             const int p = effect_param(t % 4, t >= 4);
-            turn(p, p == kFilter ? delta * 4 : delta, effect_name(track_, t % 4, t >= 4), p == kPitch);
+            turn(p, delta, effect_name(track_, t % 4, t >= 4), p == kPitch);
             if (is_arp(t)) show_text(arp_long(target_value(t)));
         } else if (t < 12) {
             if (melodic_here()) {

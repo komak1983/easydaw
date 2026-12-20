@@ -1050,6 +1050,8 @@ void Groove::set_kind(int track, int k) {
     for (int r = 0; r < kRows; r++) pads_[m][r].note_off(), pianos_[m][r].note_off(), winds_[m][r].note_off();
     arp_seq_[m].frames = -1;
     arp_seq_[m].held = 0;
+    for (int r = 0; r < kRows; r++) arp_seq_[m].row_left[r] = 0;
+    arp_seq_[m].count = 0;
     bass_from_pad_[m] = false;
     kind_[track] = uint8_t(k);
     for (int r = 0; r < kRows; r++)                    // that engine's settings as made; the notes stay
@@ -1184,14 +1186,22 @@ void Groove::start_roll(int track, int row, int step, float *velocity) {
 
 // ARPEGE (MODE) and VIT ARP: the notes held together (a step's chord, the pads held) played one after the other,
 // round and round while they're held (a step: for its DUREE), each with its own release. VIT ARP 0: all at once (no
-// arpeggio); turned up, the notes further apart, up to two beats. A single note repeats (and climbs its octaves).
+// arpeggio); just above, two beats apart; turned up, faster, to a strum at the top. A single note repeats (and climbs its octaves).
 int32_t Groove::arp_every(int track, int step) const {
     const float v = float(strip_at(track, kArpSpeed, step < 0 ? master_head_ : step)) * (1.0f / float(kSoundMax));
     if (v <= 0.0f) return 0;
-    const int32_t every = int32_t(8.0f * v * v * step_frames(track, 0));   // two beats (8 steps) at the top
+    const float slow = 1.0f - v;                       // (simon: slow at the bottom, faster turned up)
+    const int32_t every = int32_t(8.0f * slow * slow * step_frames(track, 0));   // two beats (8 steps) just above 0
     return every < 240 ? 240 : every;                 // (5 ms at least: a strum)
 }
 
+void Groove::arp_rows(Arp &a) {
+    a.count = 0;
+    for (int r = 0; r < kRows; r++) if (a.row_left[r] != 0) a.rows[a.count++] = int8_t(r);
+}
+
+// Every note on joins the round (simon: it left some out): a step's notes stay in for their DUREE, a pad's while held,
+// whichever started it, so notes on different steps or rows of different lengths, and pads with steps, all play.
 void Groove::start_arp(int track, const bool *rows, int step, float velocity) {
     const int own = value(track, 0, kFx2, step), all = master_value(kMasterArp);
     const int mode = arp_mode(own > 0 ? own : all);  // the track's own, or the song's
@@ -1204,14 +1214,22 @@ void Groove::start_arp(int track, const bool *rows, int step, float velocity) {
         return;
     }
     Arp &a = arp_seq_[melodic_slot(track)];
-    a.count = 0;
-    for (int r = 0; r < kRows; r++) if (rows[r]) a.rows[a.count++] = int8_t(r);
+    const bool going = a.frames >= 0 && a.count > 0;
+    if (!going) for (int r = 0; r < kRows; r++) a.row_left[r] = 0;
+    for (int r = 0; r < kRows; r++) {
+        if (!rows[r]) continue;
+        if (step < 0) { a.row_left[r] = -1; continue; }
+        if (a.row_left[r] < 0) continue;            // (a pad holds it: until let go)
+        const int32_t gate = gate_frames(track, step, r);
+        a.row_left[r] = gate > 0 ? gate : 1;
+    }
+    arp_rows(a);
     a.mode = mode;
-    a.at = 0;
-    a.step = step < 0 ? kPadArpStep : step;
     a.velocity = velocity;
-    a.left = step < 0 ? -1 : gate_frames(track, step);
-    if (a.left == 0) a.left = 1;
+    if (step >= 0) a.step = step;
+    else if (!going) a.step = kPadArpStep;
+    if (going) return;                              // in the round from its next note
+    a.at = 0;
     a.frames = 0;
     run_arp(track, a);
 }
@@ -1221,24 +1239,15 @@ void Groove::arp_hold(int track, int row, bool down, float velocity) {
     Arp &a = arp_seq_[melodic_slot(track)];
     if (!down) {
         a.held &= ~(1u << row);
-        if (a.held == 0 && a.left < 0) a.frames = -1;   // the last let go: it stops (the notes ring out)
-        if (a.held != 0) {
-            a.count = 0;
-            for (int r = 0; r < kRows; r++) if (a.held & (1u << r)) a.rows[a.count++] = int8_t(r);
-        }
+        if (a.row_left[row] < 0) a.row_left[row] = 0;
+        arp_rows(a);
+        if (a.count == 0) a.frames = -1;            // the last let go: it stops (the notes ring out)
         return;
     }
-    const bool going = a.frames >= 0 && a.left < 0 && a.held != 0;
     a.held |= 1u << row;
-    if (!going) {
-        bool rows[kRows] = {};
-        rows[row] = true;
-        a.held = 1u << row;
-        start_arp(track, rows, -1, velocity);
-        return;
-    }
-    a.count = 0;                                     // another pad joins the chord held: in the round from now on
-    for (int r = 0; r < kRows; r++) if (a.held & (1u << r)) a.rows[a.count++] = int8_t(r);
+    bool rows[kRows] = {};
+    rows[row] = true;
+    start_arp(track, rows, -1, velocity);
 }
 
 // The next note: its place on the ladder of the notes held (each octave up: 12 semitones more), by the mode.
@@ -1266,12 +1275,7 @@ void Groove::run_arp(int track, Arp &a) {
     arp_shift_ = 0;
     arp_gate_ = 0;
     a.at++;
-    if (a.left >= 0) {
-        a.left -= gap;
-        a.frames = a.left > 0 ? gap : -1;
-    } else {
-        a.frames = a.held != 0 ? gap : -1;
-    }
+    a.frames = a.count > 0 ? gap : -1;
 }
 
 // ECHO MIDI (PISTE, TRK 2-4): the step's notes again REPETITIONS times (1-8), every TEMPS steps (1-16), each one
@@ -1326,6 +1330,16 @@ void Groove::run_later(uint32_t frames) {
     for (int k = 0; k < kMelodicCount; k++) {
         Arp &a = arp_seq_[k];
         if (a.frames < 0) continue;
+        bool out = false;                              // a step's note over (its DUREE): out of the round
+        for (int r = 0; r < kRows; r++)
+            if (a.row_left[r] > 0) {
+                a.row_left[r] -= int32_t(frames);
+                if (a.row_left[r] <= 0) a.row_left[r] = 0, out = true;
+            }
+        if (out) {
+            arp_rows(a);
+            if (a.count == 0) { a.frames = -1; continue; }
+        }
         a.frames -= int32_t(frames);
         if (a.frames <= 0) run_arp(kMelodic[k], a);
     }
@@ -1492,7 +1506,7 @@ EASYDAW_STEP_CODE void Groove::start(int track, int row, float velocity, int ste
                     if (s == m) sounding += on;
                 }
             const int own = lean_ == 0 ? kRows : lean_ == 1 ? 7 : 5, every = lean_ > 1 ? 12 : kMelodicBudget;
-            if (sounding >= own || all >= every) return;
+            if ((sounding >= own || all >= every) && arp_gate_ == 0) return;   // (an arpeggio's note: one at a time, the last let go: never left out)
         }
         const float hz = note_hz(note(track, row) + pitch(track, row, step) + arp_shift_);
         note_age_[m] = 0;                               // (RETARD VIB counts from here)
@@ -2142,7 +2156,7 @@ void Groove::strip_sound(int track, float *mono, uint32_t n) {
     s.steep += ((filter_steep(strip_now(track, kLowCut)) ? 1.0f : 0.0f) - s.steep) * 0.35f;
     if (s.steep < 0.002f) s.steep = 0.0f;
     s.freq += (float(value(track, 0, kFilter, played_step_[track][0])) * 0.01f - s.freq) * 0.35f;
-    s.reso += (float(strip_now(track, kLowReso)) * (1.0f / float(kSoundMax)) - s.reso) * 0.35f;
+    s.reso += (float(strip_now(track, kLowReso)) * (1.0f / 127.0f) - s.reso) * 0.35f;
     s.wl += ((type == 0 ? 1.0f : 0.0f) - s.wl) * 0.35f;
     s.wb += ((type == 1 ? 1.0f : 0.0f) - s.wb) * 0.35f;
     s.wh += ((type == 2 ? 1.0f : 0.0f) - s.wh) * 0.35f;
@@ -2207,11 +2221,18 @@ void Groove::strip_sound(int track, float *mono, uint32_t n) {
     float hz = 30.0f * enaga::dsp::exp2(s.freq * 9.2f + follow + env_oct);      // 30 Hz .. 18 kHz
     hz = hz > 20.0f ? hz : 20.0f;
     const float g = enaga::dsp::tan_pi((hz < 18000.0f ? hz : 18000.0f) / float(ENAGA_SAMPLE_RATE));
-    // RESO FILTRE: the damping by octaves, so the knob's second half is where it sings (2: none; half: Q 3.5; top: Q 24,
-    // ringing on every note). The input pushed the same whatever the peak: pushed harder with it, the peak only squashed (simon).
-    const float k = 2.0f * enaga::dsp::exp2(-5.6f * s.reso);
+    // RESO FILTRE (simon): 0-100 the usual peak, the damping by octaves (100: Q 10); past 100 it saturates (pushed in
+    // harder) and the damping goes below 0: it sings on its own (self-oscillating), held by the band state's
+    // saturation, at about the same level whatever the cutoff (the top's pull scaled by 1/g). The input pushed the same
+    // whatever the peak below 100 (pushed harder with it, the peak only squashed). Never louder: past 100 the output
+    // is rounded off at 0.7, as a loud peak at 100.
+    const float over = s.reso > (100.0f / 127.0f) ? (s.reso - 100.0f / 127.0f) * (127.0f / 27.0f) : 0.0f;   // 0 .. 1 past 100
+    const float usual = s.reso < (100.0f / 127.0f) ? s.reso : 100.0f / 127.0f;
+    const float top = -0.0026f / (g > 0.0052f ? g : 0.0052f);                   // (at most -0.5)
+    const float k = 2.0f * enaga::dsp::exp2(-5.6f * usual) * (1.0f - over) + top * over;
     const float a = 1.0f / (1.0f + g * (g + k));
-    const float drive = 1.2f, back = 1.0f / (1.0f + 0.6f * s.reso);           // warm: pushed in a little; the peak's level held back
+    const float drive = 1.2f * (1.0f + 2.0f * over), back = 1.0f / ((1.0f + 0.6f * usual) * (1.0f + 0.5f * over));
+    const float sat = 0.03f - 0.026f * over;                                    // (the band state rounds off less: it can ring)
     const float wl = s.wl, wb = s.wb * k, wh = s.wh;                            // (the band-pass at 1 on its centre)
     // The coefficients glide from the last block's to these across the block (the envelope and the knob move by
     // blocks: a step in the cutoff of a singing filter is a click).
@@ -2225,12 +2246,14 @@ void Groove::strip_sound(int track, float *mono, uint32_t n) {
         const float hp = (in - (k + gi) * s1 - s2) * ai;
         float bp = gi * hp + s1;
         s1 = gi * hp + bp;
-        s1 = s1 / (1.0f + 0.03f * (s1 < 0.0f ? -s1 : s1));                         // the band state saturating only when it rings loud: round, analog
+        s1 = s1 / (1.0f + sat * (s1 < 0.0f ? -s1 : s1));                          // the band state saturating only when it rings loud: round, analog
         const float lp = gi * bp + s2;
         s2 = gi * bp + lp;
         mono[i] = (wl * lp + wb * bp + wh * hp) * back;
     }
     s.s1 = s1, s.s2 = s2;
+    if (over > 0.0f)                                                            // past 100: never louder than 0.7
+        for (uint32_t i = 0; i < n; i++) mono[i] += over * (0.7f * enaga::dsp::soft_clip(mono[i] * (1.0f / 0.7f)) - mono[i]);
     // 24 dB (LP24 BP24 HP24): a second stage, same kind, no peak of its own, mixed in as it glides.
     if (s.steep > 0.0f) {
         const float k2 = 1.414f, a2 = 1.0f / (1.0f + g * (g + k2)), wb2 = s.wb * k2, st = s.steep;

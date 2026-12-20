@@ -102,7 +102,7 @@ Ces 4 boutons sont **assignables** : tourne n'importe quel réglage (dans un gro
 
 Même réglage = même place partout : A1 FILTRE, A2 RADIO (pistes 2-4 : ENVELOPPE du filtre), B1 REVERB (FLOU sur les voix), B2 ECHO, D1 DISTO, D2 ECRASE.
 
-Pistes 2 à 4, groupe A = `FILTRE` : un vrai filtre analogique, rond et chaud, après l'instrument. `FREQUENCE` = où il coupe (il suit aussi un peu la note), `ENVELOPPE` = curseur au centre : à droite chaque note ouvre le filtre puis il se referme, à gauche l'inverse, `TYPE` = LP (coupe les aigus), BP (garde le milieu) ou HP (coupe les graves), chacun en 12 dB (doux) ou 24 dB (raide), `RESO` = le pic qui chante à la fréquence. Basse, groupe C : `WAH` = chaque note ouvre un filtre qui chante puis il descend (`BALAYE` = en combien de temps), sur toutes les basses, 8 bits compris.
+Pistes 2 à 4, groupe A = `FILTRE` : un vrai filtre analogique, rond et chaud, après l'instrument. `FREQUENCE` = où il coupe (il suit aussi un peu la note), `ENVELOPPE` = curseur au centre : à droite chaque note ouvre le filtre puis il se referme, à gauche l'inverse, `TYPE` = LP (coupe les aigus), BP (garde le milieu) ou HP (coupe les graves), chacun en 12 dB (doux) ou 24 dB (raide), `RESO` = le pic qui chante à la fréquence (de 0 à 100 ; au-dessus de 100 il sature et chante tout seul, sans devenir plus fort). Basse, groupe C : `WAH` = chaque note ouvre un filtre qui chante puis il descend (`BALAYE` = en combien de temps), sur toutes les basses, 8 bits compris.
 
 | Groupe | Batterie | Basse (PISTE) | Piano / Nappe (PISTE) | SPLIT | KEY | LOOPER |
 |---|---|---|---|---|---|---|
@@ -122,7 +122,7 @@ Pistes 2 à 4 : **PISTE** = le son après l'instrument (filtres, effets, envois)
 | **C NOTE** | HAUTEUR, DUREE, ATTAQUE, RELACHE | idem | idem |
 | **D JEU** (basse : ONDE) | FORME, DISTO OSC, GLISSE, LARGEUR ONDE | ARPEGE, OCTAVE ARP, VIT ARP, BRUIT | ARPEGE, OCTAVE ARP, VIT ARP, BRUIT |
 
-ARPEGE : HAUT, BAS, HAUT-BAS, BAS-HAUT ou HASARD ; il tourne sur les notes tenues ensemble. OCTAVE ARP : 1 à 3 octaves. Ces deux boutons sautent d'un choix à l'autre à chaque cran. VIT ARP à 0 = l'accord d'un coup, monté = notes plus espacées (jusqu'à 2 temps). BRUIT : le souffle monte jusqu'au milieu, puis redescend pendant que la FM arrive. RETARD VIB : le vibrato n'arrive que sur les notes tenues.
+ARPEGE : HAUT, BAS, HAUT-BAS, BAS-HAUT ou HASARD ; il tourne sur toutes les notes allumées (pads tenus et notes des pas encore en cours). OCTAVE ARP : 1 à 3 octaves. Ces deux boutons sautent d'un choix à l'autre à chaque cran. VIT ARP à 0 = l'accord d'un coup ; juste au-dessus = lent (2 temps entre les notes), plus on monte, plus c'est rapide. BRUIT : le souffle monte jusqu'au milieu, puis redescend pendant que la FM arrive. RETARD VIB : le vibrato n'arrive que sur les notes tenues.
 
 Le temps de l'écho se règle seulement sur `GLOBAL` (groupe B). La FORCE se règle à la note (`STEP` tenu).
 

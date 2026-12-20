@@ -1378,7 +1378,7 @@ int main() {
         for (int r : {0, 3}) a.set_step(kPiano, r, 0, true);
         a.set_param(kPiano, 0, kFx2, 1);                     // ARPEGE HAUT
         a.set_param(kPiano, 0, kLength, 16);                 // held 8 steps (piano: half steps), 2 s at 60 BPM
-        a.set_strip(kPiano, Groove::kArpSpeed, 32);          // VIT ARP: about half a step apart
+        a.set_strip(kPiano, Groove::kArpSpeed, 95);          // VIT ARP: about half a step apart (fast at the top)
         run_clock(60.0f, 0);
         (void)channel(run(a, 0.08), 0);
         t.check("ARPEGE: the low note at once, the high one not yet", a.fired(kPiano, 0) == 1 && a.fired(kPiano, 3) == 0);
@@ -1388,6 +1388,25 @@ int main() {
         if (!t.check("ARPEGE: round and round while held", a.fired(kPiano, 0) >= 2 && a.fired(kPiano, 3) >= 2))
             std::printf("  fired %d %d\n", int(a.fired(kPiano, 0)), int(a.fired(kPiano, 3)));
 
+        // Every note on joins the round: one on step 0 held long, another on step 2: both go round after (simon:
+        // some were left out, the second step's notes reset the round).
+        {
+            enaga::clock::stop();
+            Groove b;
+            b.init();
+            for (int tr = 0; tr < kTrackCount; tr++) b.clear_track(tr);
+            b.set_step(kPiano, 0, 0, true);
+            b.set_step(kPiano, 3, 2, true);
+            b.set_param(kPiano, 0, kFx2, 1);                 // ARPEGE HAUT
+            b.set_param(kPiano, 0, kLength, 16);             // held 8 steps
+            b.set_strip(kPiano, Groove::kArpSpeed, 95);
+            run_clock(60.0f, 0);
+            (void)channel(run(b, 0.6), 0);                   // past step 2 (0.25 s a step at 60 BPM)
+            const uint32_t low = b.fired(kPiano, 0), high = b.fired(kPiano, 3);
+            (void)channel(run(b, 0.6), 0);
+            if (!t.check("ARPEGE: notes of different steps all go round", b.fired(kPiano, 0) >= low + 2 && b.fired(kPiano, 3) >= high + 2))
+                std::printf("  fired %d->%d %d->%d\n", int(low), int(b.fired(kPiano, 0)), int(high), int(b.fired(kPiano, 3)));
+        }
         // VIT ARP 0: the chord all at once; a single note held repeats.
         {
             enaga::clock::stop();
@@ -1406,7 +1425,7 @@ int main() {
             one.set_step(kPad, 1, 0, true);
             one.set_param(kPad, 0, kFx2, 70);                 // HAUT over 2 octaves
             one.set_param(kPad, 0, kLength, 8);
-            one.set_strip(kPad, Groove::kArpSpeed, 40);
+            one.set_strip(kPad, Groove::kArpSpeed, 87);
             run_clock(60.0f, 0);
             (void)channel(run(one, 1.5), 0);
             if (!t.check("ARPEGE: a single note repeats", one.fired(kPad, 1) >= 3))

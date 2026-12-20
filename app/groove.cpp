@@ -864,12 +864,24 @@ void to_v26(Song &song) {
         four(song.track_pan[t]);
         for (int st = 0; st < kMaxSteps; st++) up(song.volume_movements[t][st]), four(song.pan_movements[t][st]);
     }
+    song.version = kSongVersionV26;
+}
+
+// Version 27: TRK 2-4's FILTRE moved from inside the instrument to the track's analog filter after it. What was set
+// there was the instrument's own (made dark on purpose: the bass at 40); the new one starts wide open.
+void to_v27(Song &song) {
+    for (int t : {int(kBass), int(kPad), int(kPiano)})
+        for (int r = 0; r < kRows; r++) {
+            song.params[t][r][kFilter] = int8_t(kParamStart[t][kFilter]);
+            for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][kFilter][st] = int8_t(kNoMovement);
+        }
     song.version = kSongVersion;
 }
 
 bool Groove::load_from(Song &song, int *tempo) {
     if (song.magic == kSongMagic && song.version == kSongVersionV24) to_v25(song);
     if (song.magic == kSongMagic && song.version == kSongVersionV25) to_v26(song);
+    if (song.magic == kSongMagic && song.version == kSongVersionV26) to_v27(song);
     if (song.magic != kSongMagic || song.version != kSongVersion) return false;
     fit_steps(song);
     for (int t = 0; t < kTrackCount; t++) {

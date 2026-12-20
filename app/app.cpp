@@ -405,6 +405,9 @@ public:
             } else {                                   // a new or deleted song: empty (the very first too: simon's choice)
                 blank(song);
                 groove_.load_from(song, &tempo_);
+                for (int t = 0; t < kTrackCount; t++)          // a new song: every setting as made now (blank() is an old song's)
+                    for (int r = 0; r < kRows; r++)
+                        for (int p = 0; p < kParamCount; p++) groove_.set_param(t, r, p, kParamStart[t][p]);
                 groove_.save_to(saved_, tempo_);       // nothing to keep until it changes
             }
         }
@@ -736,6 +739,7 @@ public:
     // The group's 4 (-1: none there).
     int bank_target(int bank, int k) const {
         if (bank == kBaseBank) return song_owner() ? kSongDirect[k] : k == 0 ? 1 : 16 + k;
+        if (song_owner()) return bank >= 0 && bank < 4 ? kSongGroups[bank][k] : -1;   // GLOBAL: the song's, whatever track was last
         // By stage, nothing twice. TRK 2-4 have two menus: SYNTHESE, how the note is made and played (MIDI: the engine,
         // HAUTEUR DUREE FORCE, ARPEGE), and PISTE, what the track's audio goes through (filters, effects, sends).
         // 0 HAUTEUR 2 DUREE 4 FORCE 7 kFx2 (pad/piano ARPEGE), 8-11 SON, 30 + k the engine's (34-41: mod_name 0-7).
@@ -763,7 +767,6 @@ public:
             static const int8_t kStepItems[2][4] = {{4, 2, 20, 21}, {4, 2, 22, 23}};   // FORCE DUREE ROULE FORME / DEBUT FIN
             return kStepItems[is_voice(track_) ? 1 : 0][k];
         }
-        if (song_owner()) return kSongGroups[bank][k];
         // By theme, the same place on every track: A COULEUR (FILTRE, RADIO, the timbre), B ESPACE (ECHO, REVERB,
         // what moves or repeats), C NOTE (HAUTEUR, DUREE, rhythm, FORCE), D SALE (DISTO, ECRASE, what dirties).
         // 0-7 effects (HAUTEUR ECHO DUREE FILTRE FORCE REVERB fx1 fx2), 8-11 SON, 12-15 COMPRESSE DISTO ECRASE RADIO.
@@ -796,7 +799,7 @@ public:
             {"BRILLANT", "DETUNE", "BRUIT", "RESONANCE", "VIBRATO", "DURETE", "PARTIELS", "OCTAVE"}};
         return kNames[kind == kBass ? 0 : kind == kPiano ? 1 : 2][i < 0 ? 0 : i > 7 ? 7 : i];
     }
-    bool melodic_here() const { return melodic_slot(track_) >= 0; }
+    bool melodic_here() const { return !song_owner() && melodic_slot(track_) >= 0; }   // (GLOBAL: the song's, never the last track's)
     // One step's synthesis movements, copied from another step (-1: cleared).
     void synth_copy(int t, int from, int to) {
         const int rows = t == kDrums ? kRows : 1, ks = t == kDrums ? Groove::kDrumSynth : melodic_slot(t) >= 0 ? Groove::kMelodicSynth : 0;
@@ -1060,7 +1063,7 @@ public:
     void target_text(char *out, int t) {
         const int v = target_value(t);
         if (!song_owner() && t == kStripT + Groove::kLowCut && melodic_slot(track_) >= 0) {   // TYPE FILTRE: its name
-            const char *const kTypes[3] = {"COUPE HAUT", "BANDE", "COUPE BAS"};
+            const char *const kTypes[3] = {"HAUT", "BANDE", "BAS"};   // (COUPE HAUT, BANDE, COUPE BAS: the knob's room)
             const char *n = kTypes[filter_type(v)];
             int i = 0;
             for (; n[i]; i++) out[i] = n[i];
@@ -1137,7 +1140,7 @@ public:
             static const char *const kSynthThemes[4] = {"TIMBRE", "MOUVEMENT", "NOTE", "JEU"};
             const bool synth = pencil_synth() || menu_synth();
             const char *theme = synth ? (bank == 3 && groove_.kind(track_) == kBass ? "ONDE" : kSynthThemes[bank])
-                                      : melodic_here() && bank == 2 ? "MOUVEMENT" : kThemes[bank];
+                                      : !song_owner() && melodic_here() && bank == 2 ? "MOUVEMENT" : kThemes[bank];
             for (int i = 0; theme[i]; i++) title[n++] = theme[i];
             title[n] = 0;
         }

@@ -1991,6 +1991,16 @@ int main() {
         t.check("a version 17 song: its ON / OFF kept, the drum mix as made",
                 upgrade(v17, up) && up.version == kSongVersionV24 && h.load_from(up, nullptr) && h.has_mute_movements(kBass) &&
                 h.param(kDrums, kKick, kDrumGain) == kDrumGainStart && h.param(kDrums, kKick, kDrumPan) == 0);
+        {                                             // version 27: TRK 2-4's FILTRE, now the track's analog filter, opens
+            static Song old;
+            blank(old);                               // (a version 24 song, made 26 then 27 on loading)
+            old.params[kBass][0][kFilter] = 40;
+            old.movements[kBass][0][kFilter][3] = 20;
+            Groove k;
+            k.init();
+            t.check("version 27: the bass's FILTRE wide open, its old movements gone",
+                    k.load_from(old, nullptr) && k.param(kBass, 0, kFilter) == 100 && k.movement(kBass, 0, kFilter, 3) == kNoMovement);
+        }
         {                                             // version 18: the same shape, its settings to 0-32
             static SongV18 v18;
             static Song made;

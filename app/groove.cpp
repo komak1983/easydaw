@@ -2184,17 +2184,24 @@ void Groove::track_time(int track, float *mono, uint32_t n, bool duck, bool duck
     }
     float shut = chop_gain_[track];
     if (duck_only || (c == 0 && shut == 0.0f)) return;
+    // Each length a swell (simon: musical, not a square): up in 20 ms at its start, then down slowly (300 ms to a third),
+    // cut short by the next one. OFF: back up to full in 20 ms.
     static const float kLength[kChopChoices] = {1.0f, 2.0f, 1.0f, 0.5f, 0.25f, 0.125f};   // beats (BLANCHE .. 1/32)
     const float per = 1.0f / kLength[c], step = beat_step_ * per;
     float ph = beat_now_ * per;
     ph -= float(int32_t(ph));
+    bool rise = chop_rise_[track] || ph < chop_ph_[track] || c == 0;   // (a new length began since the last block)
+    constexpr float kUp = 1.0f / (0.02f * float(ENAGA_SAMPLE_RATE)), kDown = 0.99993055f;   // (exp(-1 / (0.3 s * 48000)))
+    float g = 1.0f - shut;
     for (uint32_t i = 0; i < n; i++) {
-        const float want = c > 0 && ph >= 0.5f ? 1.0f : 0.0f;
-        shut += (want - shut) * 0.02f;           // (about 1 ms)
-        mono[i] *= 1.0f - shut;
+        if (rise) { g += kUp; if (g >= 1.0f) g = 1.0f, rise = c == 0; }
+        else g *= kDown;
+        mono[i] *= g;
         ph += step;
-        ph -= ph >= 1.0f ? 1.0f : 0.0f;
+        if (ph >= 1.0f) ph -= 1.0f, rise = true;
     }
+    chop_rise_[track] = rise, chop_ph_[track] = ph;
+    shut = 1.0f - g;
     chop_gain_[track] = c == 0 && shut < 1e-4f ? 0.0f : shut;
 }
 
@@ -2227,14 +2234,14 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
         const float to_lows = kLevel[s] * gains[s];
         for (uint32_t i = 0; i < n; i++) lows[i] += to_lows * mono[i];
     }
-    // BAISSE's ears: the drums' lows (under about 120 Hz), followed (quick up, about 80 ms down), 0 to 1.
+    // BAISSE's ears: the drums' lows (under about 120 Hz), followed (up in about 20 ms, down in 300 ms), 0 to 1.
     {
         float lp = kick_lp_, env = kick_env_;
         for (uint32_t i = 0; i < n; i++) {
             lp += 0.0156f * (lows[i] - lp);
             const float a = lp < 0.0f ? -lp : lp;
-            env += (a > env ? 0.3f : 0.00026f) * (a - env);
-            const float d = env * (1.0f / 0.4f);
+            env += (a > env ? 0.01f : 0.0000694f) * (a - env);   // (in about 20 ms, back in 300 ms: simon)
+            const float d = env * (1.0f / 0.8f);
             duck_[i] = d < 1.0f ? d : 1.0f;
         }
         kick_lp_ = lp - lp == 0.0f ? lp : 0.0f, kick_env_ = env - env == 0.0f ? env : 0.0f;

@@ -63,6 +63,7 @@ namespace {
 // notes (the low notes on the left); the upper row chooses the track.
 constexpr int kPadOfRow[kRows] = {0, 2, 4, 6, 8, 10, 12, 14};
 constexpr int kTrackPads = 7;
+constexpr int kTrackPadFloor = 32;    // the upper row: a press under this velocity (1-127) is a brush, not a track chosen
 constexpr int kTrackPad[kTrackPads] = {1, 3, 5, 7, 9, 11, 13};
 
 const char *const kTrackNames[kTrackCount] = {"BATTERIE", "BASSE", "SPLIT", "NAPPE", "PIANO", "KEY", "LOOPER"};
@@ -2327,14 +2328,10 @@ public:
         if (func_) func_used_ = true;
         for (int i = 0; i < kTrackCount; i++)          // the upper row: the track; with FUNC, its own screen
             if (kTrackPad[i] == pad) {
-                // The pad's neighbour hit hard (the rows interleave: TRK 7 sits between the last two note pads, and a
-                // strong hit there pressed it too, simon): a track pad within 60 ms of a note pad is not a press.
-                bool near = false;
-                for (int r = 0; r < kRows; r++) near = near || (pad_down_[r] && now_ - pad_since_[r] < 60);
-                if (near) return;
+                // The upper row asks a firmer touch than the notes (a track chosen by a brush or a neighbour's hit,
+                // simon): no time window, so no note is ever skipped.
+                if (velocity < kTrackPadFloor) return;
                 if (mode_ == kSongs && songs_page_ == 1) { live_assign(kTrackOrder[i]); return; }   // F4's recordings: load it here
-                // (the other way round, the track pad's press first: undone if a note pad follows within 60 ms)
-                trk_undo_ = {true, i, now_, track_, bank_, clr_bank_, synth_menu_, drum_one_, track_page_, mode_};
                 trk_held_[i] = true;
                 trk_long_[i] = false;
                 trk_since_[i] = now_;
@@ -2361,13 +2358,6 @@ public:
             }
         const int row = row_of_pad(pad);
         if (row < 0) return;
-        if (trk_undo_.valid && now_ - trk_undo_.at < 60) {   // a track pad pressed just before: the bleed of this hit, undone
-            const TrkUndo &u = trk_undo_;
-            trk_held_[u.i] = trk_fx_[u.i] = false;
-            track_ = u.track, bank_ = u.bank, clr_bank_ = u.clr_bank, synth_menu_ = u.synth_menu;
-            drum_one_ = u.drum_one, track_page_ = u.track_page, mode_ = u.mode;
-        }
-        trk_undo_.valid = false;
         // A pad hit hard can bounce: its reading dips under the release level and back at once. Only that is the same
         // hit: pressed again within 6 ms of letting go and 30 ms of the hit, quicker than any finger (25/80 ms skipped
         // real fast notes, simon).
@@ -4602,8 +4592,6 @@ private:
     int synth_menu_ = -1;                          // the track whose synthesis groups a pad touch opened (they stay until another key)
     uint32_t heard_at_ = 0;                        // when a setting last played it for a moment
     int drum_one_ = -1;                       // the pencil on the drums: the drum chosen (a lower pad), or -1: all
-    struct TrkUndo { bool valid; int i; uint32_t at; int track, bank, clr_bank, synth_menu, drum_one, track_page; Mode mode; };
-    TrkUndo trk_undo_ = {false, 0, 0, 0, -1, -1, -1, -1, 2, kPlaying};   // a track pad's press, undone if a note pad's hit follows at once
     uint32_t calm_since_ = 0;                   // the processor guard: since when it has had room
     int8_t assigned_[kTrackCount + 1][4] = {};   // the root's A-D assigned by FUNC + A-D (target + 1; 0 as made), not saved
     int last_target_ = -1, last_owner_ = -1;     // the setting turned last, and whose it is

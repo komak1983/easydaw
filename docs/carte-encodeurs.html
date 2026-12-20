@@ -59,7 +59,7 @@ const sections=[
   ['LOOPER (TRK7)',[['A','FILTRE','RADIO','ROBOT','ENVEL BEGAIE'],['B','FLOU','ECHO','BEGAIE','RALENTI'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','DISTO','ECRASE','COMPRESSE','CRUNCH']]]]],
  ['GLOBAL (F7)','Le morceau entier. VALUE : libre.',[
   ['Direct',[['','COMPRESS','SATURATION','GRAVE','AIGU']]],
-  ['Groupes',[['A','FILTRE','GAMME','NOTE','PEIGNE'],['B','DUB','TPS ECHO','REV TAILLE','REV TON'],['C','HAUTEUR','DUREE','TEMPO','SWING'],['D','ARPEGE','TRITURE','POMPE','VIT POMPE']]]]]];
+  ['Groupes',[['A','FILTRE','GAMME','NOTE','PEIGNE'],['B','DUB','TPS ECHO','REV TAILLE','REV TON'],['C','HAUTEUR','DUREE','TEMPO','SWING'],['D','REPETE','TRITURE','POMPE','VIT POMPE']]]]]];
 const cell=v=>v===F?'<span class="f">libre</span>':v.startsWith('!')?`<span class="p">${v.slice(1)}</span>`:v.startsWith('*')?`<span class="n">${v.slice(1)}</span>`:`<span>${v}</span>`;
 document.getElementById('m').innerHTML='<p class="key">Cases en pointillé : libres (à remplir plus tard, même famille). Sortis : FORCE de piste, ABIME. ECHO dans les groupes = le même envoi que VALUE appuyé.</p>'+sections.map(([t,d,cards])=>`<h2>${t}</h2><p>${d}</p><div class="tracks">${cards.map(([n,rows])=>`<div class="card"><h3>${n}</h3><div class="g">${rows.map(r=>`<b>${r[0]}</b>`+r.slice(1).map(cell).join('')).join('')}</div></div>`).join('')}</div>`).join('');
 }

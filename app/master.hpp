@@ -119,6 +119,29 @@ private:
     void process(Side &s, const float *in, float *out, uint32_t frames);
 };
 
+// REPETE (GLOBAL D1, simon): the mix caught at the start of each round and played again over the rest of it, on the
+// tempo: BLANCHE (a half note, once a bar), NOIRE (a quarter, every two beats), CROCHE, DOUBLE, then two glitches
+// (a 32nd, a 64th), each round a beat. Its memory in 16 bits (2 s: a half note down to 60 BPM), touched only while
+// on. Each repeat fades in and out over 2 ms (no click at the seams); turned off, it glides back to the mix.
+class Repeat {
+public:
+    static constexpr int kChoices = 7;                   // OFF and the six lengths
+    static int choice(int v) { return v <= 0 ? 0 : 1 + (v - 1) * (kChoices - 1) / 127; }   // (0-127)
+    static int middle(int c) { return c <= 0 ? 0 : 1 + ((2 * (c - 1) + 1) * 127) / (2 * (kChoices - 1)); }
+    bool init();
+    // A round starts at frame (in this block), each repeat len frames long.
+    void round(uint32_t frame, uint32_t len) { start_ = int32_t(frame); next_len_ = len; }
+    void process(float *left, float *right, uint32_t frames, bool on);
+
+private:
+    static constexpr uint32_t kFrames = 2 * ENAGA_SAMPLE_RATE;
+    int16_t *l_ = nullptr, *r_ = nullptr;
+    int32_t start_ = -1;
+    uint32_t pos_ = 0, len_ = 0, next_len_ = 0, k_ = 0;
+    bool ready_ = false, caught_ = false;
+    float mix_ = 0.0f;
+};
+
 // A reverb at half the rate (24 kHz): Enaga's, fed every other sample's pair averaged, its output drawn back up
 // between its samples. Half the work and half the memory going round (the cache: on a step it was the reverbs' lines
 // that had to come back, docs/DEVELOPERS.md), and above 12 kHz nothing a reverb tail misses (its damping is lower).

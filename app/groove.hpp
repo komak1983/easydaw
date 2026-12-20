@@ -198,8 +198,8 @@ constexpr int kSoundStartV18[kTrackCount][kSoundSettings] = {
 // LIMITEUR (0 to 32: pushed harder into the limiter, louder still), GRAVE and AIGU (-12 to 12 dB, shelves).
 enum Master : int { kMasterFilter, kMasterCrush, kMasterStutter, kMasterDub, kMasterScale, kMasterKey,
                     kMasterComp, kMasterLimit, kMasterLow, kMasterHigh, kMasterCount,
-                    // Version 23 (kept apart in the song): ARPEGE, every pad and piano note played as a rising
-                    // arpeggio (0 off to 32 fast; a single note gets the two above it); DUREE, every note's length
+                    // Version 23 (kept apart in the song): ARPEGE (since 28: REPETE, the beat repeat, Repeat in
+                    // master.hpp; the name kMasterArp kept); DUREE, every note's length
                     // (16 as written, 0 very short, 32 twice as long).
                     kMasterArp = kMasterCount, kMasterLength,
                     // Version 24: VOYELLE (a talking filter, A E I O U), HAUTEUR (every note, -12 to 12 semitones),
@@ -518,7 +518,7 @@ struct SongV15 {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 28;   // 28: a voice pad's HAUTEUR +-1 semitone, fine (to_v28)
+constexpr uint32_t kSongVersion = 28;   // 28: a voice pad's HAUTEUR +-1 semitone, fine; GLOBAL ARPEGE -> REPETE (to_v28)
 constexpr uint32_t kSongVersionV27 = 27;   // 27: TRK 2-4 FILTRE is the track's analog filter (open at 100: to_v27)
 constexpr uint32_t kSongVersionV26 = 26;   // 26: most settings 0-127, pans and HAUTEUR -64..64 (to_v26); 25: the voices' DEBUT, FIN fine, DUREE in steps (KEY, LOOPER), SON A-B envelope
 constexpr uint32_t kSongVersionV25 = 25;   // what to_v25() gives, made 26 by to_v26()
@@ -1572,6 +1572,7 @@ private:
     MasterFx master_fx_;
     Comb comb_;                                       // GLOBAL PEIGNE (the old BEGAIE's place in the song)
     Pump pump_;                                       // GLOBAL POMPE and VIT POMPE (the old ROBOT's)
+    Repeat repeat_;                                   // GLOBAL REPETE (kMasterArp's place, master.hpp)
     Color color_;
     Mastering mastering_;
     Limiter limiter_;

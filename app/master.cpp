@@ -345,6 +345,57 @@ void Blur::process(const float *in_l, const float *in_r, float *out_l, float *ou
     process(side_[1], in_r, out_r, frames);
 }
 
+bool Repeat::init() {
+    l_ = new int16_t[kFrames];
+    r_ = new int16_t[kFrames];
+    return l_ && r_;
+}
+
+namespace {
+inline int16_t repeat_short(float x) {                 // (rounded by an offset; saturated with no branch on the unit)
+    const int32_t v = int32_t(x * 16384.0f + 65536.5f) - 65536;
+#ifdef __TMS320C6X__
+    return int16_t(__builtin_c6x_sshl(v, 16) >> 16);
+#else
+    return int16_t(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+#endif
+}
+}  // namespace
+
+void Repeat::process(float *left, float *right, uint32_t frames, bool on) {
+    const float target = on ? 1.0f : 0.0f;
+    if (!on && mix_ == 0.0f) {                         // off: only where the round is kept
+        if (start_ >= 0) pos_ = frames - uint32_t(start_), len_ = next_len_, caught_ = false, ready_ = false;
+        else pos_ += frames;
+        start_ = -1;
+        return;
+    }
+    const float step = (target - mix_) / float(frames);
+    float mix = mix_;
+    for (uint32_t i = 0; i < frames; i++) {
+        mix += step;
+        if (int32_t(i) == start_) {                    // a new round: catch again
+            pos_ = 0, len_ = next_len_ < kFrames ? next_len_ : kFrames, k_ = 0;
+            caught_ = on, ready_ = false;
+        }
+        const float x = left[i], y = right[i];
+        if (pos_ < len_) {
+            if (caught_) l_[pos_] = repeat_short(x), r_[pos_] = repeat_short(y);
+            if (pos_ + 1 == len_) ready_ = caught_;
+        } else if (ready_ && len_ > 8) {
+            const uint32_t fade = len_ / 4 < 96 ? len_ / 4 : 96, rest = len_ - k_;
+            float g = float((k_ < rest ? k_ : rest)) / float(fade);
+            g = (g > 1.0f ? 1.0f : g) * mix;
+            left[i] = x + g * (float(l_[k_]) * (1.0f / 16384.0f) - x);
+            right[i] = y + g * (float(r_[k_]) * (1.0f / 16384.0f) - y);
+            if (++k_ >= len_) k_ = 0;
+        }
+        pos_++;
+    }
+    mix_ = target == 0.0f && mix < 0.002f ? 0.0f : target == 1.0f && mix > 0.998f ? 1.0f : mix;
+    start_ = -1;
+}
+
 void HalfReverb::process(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t frames, float wet) {
     for (; frames > ENAGA_BLOCK_FRAMES; frames -= ENAGA_BLOCK_FRAMES, in_l += ENAGA_BLOCK_FRAMES, in_r += ENAGA_BLOCK_FRAMES,
          out_l += ENAGA_BLOCK_FRAMES, out_r += ENAGA_BLOCK_FRAMES)

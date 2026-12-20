@@ -109,7 +109,7 @@ bool Groove::init() {
     drum_verb_fx_.init();
     drum_verb_fx_.set(0.8f, 0.45f);
     for (enaga::dsp::Tape &t : lofi_) t.init(float(ENAGA_SAMPLE_RATE));
-    if (!blur_fx_.init() || !dub_fx_.init()) return false;
+    if (!blur_fx_.init() || !dub_fx_.init() || !repeat_.init()) return false;
     echo_ready_ = true;
     ext_buf_ = new uint8_t[16 + ext_copy(nullptr, true)];
     if (!ext_buf_) return false;
@@ -906,6 +906,9 @@ void to_v28(Song &song) {
             fine(song.params[t][r][kDrumPan]);
             for (int st = 0; st < kMaxSteps; st++) fine(song.movements[t][r][kDrumPan][st]);
         }
+    // GLOBAL's ARPEGE became REPETE (a beat repeat, simon): off, not what the arpeggio was set to.
+    song.more_master[kMasterArp - kMasterCount] = 0;
+    for (int st = 0; st < kMaxSteps; st++) song.more_master_movements[kMasterArp - kMasterCount][st] = int8_t(kNoMovement);
     song.version = kSongVersion;
 }
 
@@ -1040,7 +1043,7 @@ void Groove::set_drum(int row, int kit, int sound) {
 
 bool Groove::arp_on(int track) const {
     if (track < 0 || track >= kTrackCount || (kind(track) != kPad && kind(track) != kPiano)) return false;
-    return (value(track, 0, kFx2, -1) > 0 || master_value(kMasterArp) > 0) && arp_every(track, -1) > 0;
+    return value(track, 0, kFx2, -1) > 0 && arp_every(track, -1) > 0;
 }
 
 bool Groove::row_sounding(int track, int row) const {
@@ -1216,8 +1219,7 @@ void Groove::arp_rows(Arp &a) {
 // Every note on joins the round (simon: it left some out): a step's notes stay in for their DUREE, a pad's while held,
 // whichever started it, so notes on different steps or rows of different lengths, and pads with steps, all play.
 void Groove::start_arp(int track, const bool *rows, int step, float velocity) {
-    const int own = value(track, 0, kFx2, step), all = master_value(kMasterArp);
-    const int mode = arp_mode(own > 0 ? own : all);  // the track's own, or the song's
+    const int mode = arp_mode(value(track, 0, kFx2, step));   // (GLOBAL's ARPEGE is gone: REPETE in its place)
     int count = 0;
     for (int r = 0; r < kRows; r++) count += rows[r] ? 1 : 0;
     if (count == 0) return;                         // no note on this step: an arpeggio going goes on
@@ -2449,7 +2451,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             if (asked == heard_[t][r]) continue;
             heard_[t][r] = asked;
             const float velocity = pad_level(request_velocity_[t][r]);
-            if ((kind(t) == kPad || kind(t) == kPiano) && (value(t, 0, kFx2, -1) > 0 || master_value(kMasterArp) > 0)
+            if ((kind(t) == kPad || kind(t) == kPiano) && value(t, 0, kFx2, -1) > 0
                 && arp_every(t, -1) > 0) {              // ARPEGE on a pad too: the pads held are the chord
                 arp_hold(t, r, true, velocity);
             } else {
@@ -2524,6 +2526,15 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
         {   // POMPE's beat
             static constexpr uint64_t kPumpTicks[4] = {enaga::clock::ppqn * 2u, enaga::clock::ppqn, enaga::clock::ppqn / 2u, enaga::clock::ppqn / 4u};
             if (tick % kPumpTicks[pump_division(master_value(kMasterRingTone))] == 0) pump_.hit(ticks[k].frame < frames ? ticks[k].frame : frames - 1);
+        }
+        {   // REPETE's rounds: a bar (BLANCHE), two beats (NOIRE), else each beat (it catches that beat again, simon)
+            const int c = Repeat::choice(master_value(kMasterArp));
+            static constexpr uint64_t kRoundTicks[Repeat::kChoices] = {enaga::clock::ppqn, enaga::clock::ppqn * 4u, enaga::clock::ppqn * 2u,
+                enaga::clock::ppqn, enaga::clock::ppqn, enaga::clock::ppqn, enaga::clock::ppqn};
+            static constexpr float kLengthBeats[Repeat::kChoices] = {1.0f, 2.0f, 1.0f, 0.5f, 0.25f, 0.125f, 0.0625f};
+            if (tick % kRoundTicks[c] == 0)
+                repeat_.round(ticks[k].frame < frames ? ticks[k].frame : frames - 1,
+                              uint32_t(kLengthBeats[c] * 60.0f / enaga::dsp::clamp(enaga::clock::tempo(), 20.0f, 300.0f) * float(ENAGA_SAMPLE_RATE)));
         }
         if (tick % (uint64_t(enaga::clock::sixteenth_ticks) * 4) == 0) {   // a beat: the LOOPER's loops waiting for it
             if (metronome_ && click_left_ <= 0) {        // the song empty: a soft tick (higher on the bar)
@@ -2665,7 +2676,8 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
     }
     const uint32_t master_from = cycles();
     prof_[kProfSends] = prof_[kProfSends] + (master_from - sends_from);
-    // The global effects, then the volume.
+    // REPETE, the global effects, then the volume.
+    repeat_.process(left, right, frames, master_value(kMasterArp) > 0);
     master_fx_.process(left, right, frames, master_value(kMasterFilter), master_value(kMasterCrush));
     comb_.process(left, right, frames, master_value(kMasterStutter), 130.81f * enaga::dsp::exp2(float(master_value(kMasterKey)) * (1.0f / 12.0f)));   // PEIGNE, on the song's NOTE
     {   // POMPE: ducked on each of its beats, back within it

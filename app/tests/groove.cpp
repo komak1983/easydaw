@@ -1835,6 +1835,28 @@ int main() {
             std::snprintf(what, sizeof what, "pad model %d played fast: no click", model);
             t.below(what, worst, 0.01);
         }
+        // REPETE (GLOBAL): each beat, its first sixteenth caught and played again over the rest of the beat (DOUBLE).
+        {
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            for (int s2 = 0; s2 < kSteps; s2++) g.set_step(kDrums, 2, s2, true);   // the hat on every 16th...
+            for (int s2 = 0; s2 < kSteps; s2 += 4) g.set_step(kDrums, 0, s2, true); // ...the kick on the beat
+            enaga::clock::set_tempo(120.0f);
+            enaga::clock::start();
+            const Buffer dry = channel(run(g, 2.0), 0);
+            g.set_master(kMasterArp, Repeat::middle(4));
+            const Buffer wet = channel(run(g, 2.0), 0);
+            enaga::clock::stop();
+            // In each beat (24000 frames at 120), the second sixteenth sounds as the first.
+            double same = 0, apart = 0;
+            for (long b = 24000; b + 24000 <= long(wet.size()); b += 24000)
+                for (long i = 600; i < 5400; i++) {
+                    same += std::fabs(double(wet[b + i]) - double(wet[b + 6000 + i]));
+                    apart += std::fabs(double(dry[b + i]) - double(dry[b + 6000 + i]));
+                }
+            t.check("REPETE DOUBLE: each beat's first 16th played again", same < 0.3 * apart && apart > 0.0);
+        }
         // A voice pad's HAUTEUR and a drum's PAN go as far down as up (simon: HAUTEUR stopped at -4).
         {
             Groove g;

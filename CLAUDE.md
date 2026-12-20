@@ -36,6 +36,11 @@ tests on the device; replies to them are short and in simple French.
 - Flags by temperature in `enaga-app.json`: loops `-O3`, `groove.cpp` `-O2 -fno-unroll-loops`, `app.cpp` `-Os`; a function run once a
   note or step: `EASYDAW_STEP_CODE` (`app/temp.hpp`) and its name in `tools/hot_text.txt` `[step]` (warmed before each 16th, `Groove::warm_steps`).
 - A step's notes start spread over 4 blocks (`kStepBlocksLate`); drums on time.
+- The movements under the playhead are kept side by side (`Groove::col_`, `sync_column`): the audio reads `moved_now(lane)`, never the
+  pattern's tables. A new movement table joins `kCol*` (its writer goes through `set_moved`/`col_put`); code that changes tables
+  wholesale calls `col_changed()`.
+- GCC overlaps work only inside a branch-free loop body: recurrences in a first loop, then the heavy maths four samples side by side
+  (`sin_flat`, `sin01_flat` in `fast.hpp`; the piano's strings two samples a turn). Values that only change at a hit are kept (`DrumVoice::keeps_`).
 - Measure in the emulator, block by block (scripts in the project files, `easydaw/tools/emu`; never commit them).
 
 ## Working cheaply

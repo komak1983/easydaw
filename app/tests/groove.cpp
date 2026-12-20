@@ -2433,5 +2433,37 @@ int main() {
         }
     }
 
+    // The movements under the playhead are kept side by side for the audio (Groove's col_): one written, cleared
+    // or changed wholesale while the song plays is what plays at once; a step ahead comes with its own.
+    {
+        enaga::clock::stop();
+        Groove g;
+        g.init();
+        run_clock(120.0f, 0);
+        (void)run(g, 0.3);
+        const int head = g.master_playhead(), later = (head + 2) % g.song_steps();
+        t.check("the song runs", head >= 0);
+        g.record_mix(kBass, kMixPan, head, 20);
+        g.record_tone(kPad, 1, head, 77);
+        g.record_mute(kPiano, head, true);
+        g.record_strip(kBass, 0, later, 3);
+        t.check("a movement written under the playhead: read at once",
+                g.mix_now(kBass, kMixPan) == 20 && g.tone_now(kPad, 1) == 77 && g.muted_now(kPiano));
+        g.clear_mix_movement(kBass, kMixPan, head);
+        t.check("and cleared: the setting again", g.mix_now(kBass, kMixPan) == g.mix(kBass, kMixPan));
+        g.clear_mute_movements(kPiano);
+        (void)run(g, 0.005);
+        t.check("all of a track's cleared: gone within a block", !g.muted_now(kPiano) && g.tone_now(kPad, 1) == 77);
+        while (g.master_playhead() != later) (void)run(g, 0.01);
+        t.check("two steps on: that step's own", g.strip_now(kBass, 0) == 3 && g.tone_now(kPad, 1) == g.tone(kPad, 1));
+        (void)run(g, 0.2);
+        t.check("and past it: the setting", g.strip_now(kBass, 0) == g.strip_get(kBass, 0));
+        enaga::clock::stop();
+        g.reset_playhead();
+        g.record_tone(kPad, 1, 0, 50);
+        (void)run(g, 0.005);
+        t.check("stopped: the settings", g.tone_now(kPad, 1) == g.tone(kPad, 1));
+    }
+
     return t.finish();
 }

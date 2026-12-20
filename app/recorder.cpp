@@ -61,17 +61,47 @@ void Recorder::process(const float *in, uint32_t frames) {
     level_ = peak;
 }
 
+// Where the sound to keep begins: past the click of the key that started the recording. The recording runs from the
+// press, and the microphone hears the key: a burst of a few ms in the first 0.4 s with nothing for 135 ms after it.
+// Such a burst is left out when a sound follows it (the level is then judged on what follows: a loud click no
+// longer hides a soft voice); alone, it is the sound (a tap recorded on purpose). Returns the frame the search
+// starts from (0: all of it).
+static uint32_t past_key_click(const float *in, uint32_t frames) {
+    constexpr uint32_t kEarly = 19200, kBurst = 720, kAfter = 7200;   // 0.4 s; 15 ms; 150 ms
+    uint32_t from = 0;
+    for (int tries = 0; tries < 4; tries++) {
+        float peak = 0.0f;
+        for (uint32_t i = from; i < frames; i++)
+            if (magnitude(in[i]) > peak) peak = magnitude(in[i]);
+        if (peak < kSilent) break;
+        const float gate = peak * (1.0f / 16.0f);
+        uint32_t first = from;
+        while (first < frames && magnitude(in[first]) < gate) first++;
+        if (first >= kEarly || first + kAfter >= frames) break;
+        bool alone = true;                             // nothing between 15 and 150 ms after it
+        for (uint32_t i = first + kBurst; i < first + kAfter && alone; i++) alone = magnitude(in[i]) < gate;
+        if (!alone) break;
+        float later = 0.0f;                            // and a sound after it (else the burst is all there is)
+        for (uint32_t i = first + kAfter; i < frames; i++)
+            if (magnitude(in[i]) > later) later = magnitude(in[i]);
+        if (later < kSilent || later < peak * (1.0f / 32.0f)) break;
+        from = first + kBurst;
+    }
+    return from;
+}
+
 uint32_t trim(const float *in, uint32_t frames, float *out, uint32_t max) {
+    const uint32_t from = past_key_click(in, frames);
     float peak = 0.0f;
-    for (uint32_t i = 0; i < frames; i++)
+    for (uint32_t i = from; i < frames; i++)
         if (magnitude(in[i]) > peak) peak = magnitude(in[i]);
     if (peak < kSilent) return 0;
 
     const float gate = peak * (1.0f / 16.0f);
-    uint32_t first = 0, last = frames - 1;
+    uint32_t first = from, last = frames - 1;
     while (first < frames && magnitude(in[first]) < gate) first++;
     while (last > first && magnitude(in[last]) < gate) last--;
-    first = first > 96 ? first - 96 : 0;                              // 2 ms before
+    first = first > from + 96 ? first - 96 : from;                    // 2 ms before
     last = last + 1440 < frames ? last + 1440 : frames - 1;          // 30 ms after
     uint32_t n = last - first + 1;
     if (n > max) n = max;

@@ -1,6 +1,9 @@
 // The recorder and the trimming on a PC: python3 -B <sdk>/tools/host_test.py app recorder
 #include <enaga/testing.hpp>
 
+#include <cmath>
+#include <vector>
+
 #include "../groove.hpp"
 #include "../recorder.hpp"
 
@@ -48,6 +51,21 @@ int main() {
     for (uint32_t i = 0; i < n; i++) peak_out = std::max(peak_out, std::abs(out[i]));
     t.near("at a 0.9 peak", peak_out, 0.9, 0.01);
     t.check("starting and ending at silence", std::abs(out[0]) < 1e-3f && std::abs(out[n - 1]) < 1e-3f);
+    {   // The record key's click (3 ms, loud, 50 ms in), half a second of nothing, then a soft voice: the voice is kept.
+        std::vector<float> take(48000 * 2, 0.0f);
+        for (int i = 0; i < 144; i++) take[2400 + i] = (i % 2 ? 0.8f : -0.8f);
+        for (int i = 0; i < 24000; i++) take[28800 + i] = 0.2f * std::sin(6.2831853f * 220.0f * float(i) / 48000.0f);
+        std::vector<float> kept(kVoiceMaxFrames);
+        const uint32_t m = trim(take.data(), uint32_t(take.size()), kept.data(), kVoiceMaxFrames);
+        t.check("the key's click is left out: the sound starts with the voice", m > 24000 && m < 24000 + 2400);
+        float top = 0.0f;
+        for (uint32_t i = 0; i < m; i++) top = std::fabs(kept[i]) > top ? std::fabs(kept[i]) : top;
+        t.check("the voice is evened, not the click", top > 0.85f && top < 0.95f);
+        // A tap alone, recorded on purpose: it is the sound.
+        std::vector<float> tap(48000, 0.0f);
+        for (int i = 0; i < 144; i++) tap[2400 + i] = (i % 2 ? 0.8f : -0.8f);
+        t.check("a tap alone is kept", trim(tap.data(), uint32_t(tap.size()), kept.data(), kVoiceMaxFrames) > 100);
+    }
     t.check("silence trims to nothing", trim(silence(1000).data(), 1000, out.data(), kRecordMaxFrames) == 0);
 
     // Stop while waiting gives up; stop while recording ends it there.

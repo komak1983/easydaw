@@ -207,6 +207,12 @@ static bool hann_ready = false;
 // sample: a table; the sound's length read once a block), then the cursor, the release, and finish() as the others.
 // Was the heaviest part of KEY (about a third of the unit's time with a few notes): per sample, per grain, a cosine,
 // a guarded read through a volatile length, and the members reloaded around each write to out.
+// A place in a sound, in frames, as the sample player counts it (32.32 fixed point); never negative here.
+static inline int64_t fixed_frames(float p) {
+    const uint32_t whole = uint32_t(p);
+    return (int64_t(whole) << 32) | int64_t(uint32_t((p - float(whole)) * 4294967296.0f));
+}
+
 void SliceVoice::render_grains(float *out, uint32_t frames) {
     if (!hann_ready) {
         for (int i = 0; i <= kHannSize; i++) hann_table[i] = 0.5f - 0.5f * enaga::dsp::cos_turns(float(i) / float(kHannSize));
@@ -218,7 +224,8 @@ void SliceVoice::render_grains(float *out, uint32_t frames) {
     const float gf = grain_frames_, to_table = float(kHannSize) / gf;
     const bool held = gate_ != 0 || released_;           // a gate: it lasts as the note does, the cursor waiting
     const float reach = gf * ratio_;                     // a grain's span of the sound
-    const float *const d = data_;
+    enaga_sample sound = {const_cast<float *>(data_), length, 1, uint32_t(ENAGA_SAMPLE_RATE), nullptr};
+    enaga_sample hann = {hann_table, uint32_t(kHannSize + 1), 1, uint32_t(ENAGA_SAMPLE_RATE), nullptr};
     uint32_t done = 0;
     while (done < frames && active_) {
         const uint32_t n = frames - done < ENAGA_BLOCK_FRAMES ? frames - done : ENAGA_BLOCK_FRAMES;
@@ -231,30 +238,21 @@ void SliceVoice::render_grains(float *out, uint32_t frames) {
                 const float from = grain_from_[g], rate = grain_rate_[g], room = gf - at;
                 uint32_t m = n - i;
                 if (room < float(m)) m = uint32_t(room) + 1;
-                const float p0 = from + at * rate, p1 = from + (at + float(m - 1)) * rate;
-                if (p0 >= 0.0f && p0 <= top && p1 >= 0.0f && p1 <= top) {
-                    // The whole stretch inside the sound (nearly always): no clamp and no test in the loop, the place
-                    // and the window stepped along (GCC on the unit runs a loop's float steps one after the other).
-                    float p = p0, wi = at * to_table;
-                    float *const o = buf + i;
-                    for (uint32_t j = 0; j < m; j++) {
-                        const uint32_t k = uint32_t(p);
-                        const float t = p - float(k), a = d[k];
-                        o[j] += hann_table[uint32_t(wi)] * (a + (d[k + 1] - a) * t);
-                        p += rate;
-                        wi += to_table;
-                    }
-                    at += float(m);
-                } else {
-                    for (uint32_t j = 0; j < m; j++, at += 1.0f) {
-                        float p = from + at * rate;
-                        p = p < 0.0f ? 0.0f : p > top ? top : p;
-                        const uint32_t k = uint32_t(p);
-                        const float t = p - float(k), a = d[k];
-                        const float wi = at * to_table;
-                        buf[i + j] += hann_table[uint32_t(wi < float(kHannSize) ? wi : float(kHannSize))] * (a + (d[k + 1] - a) * t);
-                    }
-                }
+                // A stretch of one grain: the sound read at the grain's rate and its window read from the Hann table,
+                // both by Enaga's sample player (pipelined on the unit: a loop of ours cost 55 cycles a frame, four
+                // grains a voice), then their product added. Past either end of the sound a grain reads silence.
+                float p0 = from + at * rate;
+                p0 = p0 < 0.0f ? 0.0f : p0 > top ? top : p0;
+                float piece[ENAGA_BLOCK_FRAMES], window[ENAGA_BLOCK_FRAMES];
+                enaga_sample_player reader, fader;
+                enaga_sample_player_start(&reader, &sound, 0, 0, rate < 0.0f);
+                reader.position = fixed_frames(p0);
+                enaga_sample_player_render(&reader, piece, nullptr, int(m), rate < 0.0f ? -rate : rate);
+                enaga_sample_player_start(&fader, &hann, 0, 0, 0);
+                fader.position = fixed_frames(at * to_table);
+                enaga_sample_player_render(&fader, window, nullptr, int(m), to_table);
+                enaga_mix_product(buf + i, piece, window, int(m), 1.0f);
+                at += float(m);
                 grain_at_[g] = at;
                 i += m;
             }

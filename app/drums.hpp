@@ -81,6 +81,15 @@ private:
     static constexpr int kModes = 3;
     float res_a_[kModes] = {}, res_b_[kModes] = {}, res_y1_[kModes] = {}, res_y2_[kModes] = {};
     float res_level_[kModes] = {}, res_ln_[kModes] = {};
+    float res_block_[kModes] = {};                     // a whole block's fade (worked out once a hit, not once a block)
+    // The fades of a sample's time, kept while what they come from stays (an exp and a division each: five of
+    // them a block and a drum otherwise).
+    struct Keeps {
+        const void *recipe = nullptr;
+        float ratio = 0.0f, length = 0.0f, shorter = 1.0f;
+        float bend = 0.0f, body = 0.0f, click = 0.0f, hands = 0.0f, noise = 0.0f, tail = 0.0f;
+    } keeps_;
+    void set_keeps();
     float random();                        // -1..1
     const float *sample_ = nullptr;        // a recorded sound, when there is one
     const volatile uint32_t *sample_length_ = nullptr;

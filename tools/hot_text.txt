@@ -77,6 +77,8 @@ sqrt_d
 sqrtf
 libgcc.a:_push_rts.o
 libgcc.a:_pop_rts.o
+_ZN7easydaw6Groove8col_turnEi
+_ZN7easydaw6Groove11sync_columnEv
 [step]
 easydaw_step_first
 _ZN5enaga5clock5startEv.isra.0
@@ -128,4 +130,6 @@ libgcc.a:_umodsi3.o
 libgcc.a:_modsi3.o
 libgcc.a:_udivmodsi4.o
 libgcc.a:_strasgi_64plus.o
+memcpy
+_ZN7easydaw9DrumVoice9set_keepsEv
 easydaw_step_last

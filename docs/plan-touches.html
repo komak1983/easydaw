@@ -57,32 +57,32 @@ td:first-child{font-weight:600;white-space:nowrap}
 
   <h2>Touche par touche</h2>
   <table class="stack"><thead><tr><th>Commande</th><th>Appui court</th><th>Appui long</th><th>Avec FUNC</th></tr></thead><tbody id="rows"></tbody></table>
-  <p class="note">CLR partout : 1 fois = la sélection, 2 fois = les automations, tenu = tout (demande OUI / NON ; les notes restent).</p>
+  <p class="note">CLR partout : 1 fois = la sélection, 2 fois = les automations, tenu = les réglages remis au départ (demande OUI / NON ; les notes et les automations restent). Dans les listes, tenu = supprimer.</p>
 </main>
 
 <script>
 {
 // status: d done, p planned, f free
 const rows = [
-  ["F1 FUNC", [["tenu : raccourcis cachés","d"]], [], []],
-  ["F2 REC", [["enregistrer notes et boutons","d"],["morceaux : exporter en WAV","d"]], [["son au micro (batterie, voix) ; LOOPER pad 8 tenu : CHANSON (REC = fin)","d"]], [["prêt à enregistrer la sortie (PLAY lance, STOP finit)","d"]]],
+  ["F1 FUNC", [["touché seul : l'aide des raccourcis","d"]], [["tenu + une touche : raccourci caché","d"]], []],
+  ["F2 REC", [["enregistrer notes et boutons","d"],["morceaux : exporter en WAV","d"]], [["micro : batterie, puis toucher le pad ; voix : le pad choisi (ou pad tenu + REC) ; LOOPER pad 8 : CHANSON (REC = fin)","d"]], [["prêt à enregistrer la sortie (PLAY lance, STOP finit)","d"]]],
   ["F3", [["aide de l'écran","d"]], [["charge du processeur","d"]], [["libre","f"]]],
-  ["F4", [["morceaux (64) ; sous l'écran : enregistrements","d"]], [["libre","f"]], [["libre","f"]]],
+  ["F4", [["morceaux (64) ; puis les touches sous l'écran : enregistrements","d"]], [["libre","f"]], [["libre","f"]]],
   ["F5 PLAY", [["lecture ; pad tenu : cette note revient","d"]], [["libre","f"]], [["libre","f"]]],
   ["F6 STOP", [["arrêt ; pad tenu en lecture : cette note en pause","d"]], [["libre","f"]], [["libre","f"]]],
-  ["F7", [["GLOBAL : le morceau ; TRK = muet / remis, tenu = solo ; sous l'écran : blocs, OK on / off, VALUE copie / colle","d"]], [["+ TRK : muet / solo","d"]], [["libre","f"]]],
-  ["F8", [["le son de la piste (kits, instruments, découpes, boucles)","d"]], [["sons enregistrés","d"]], [["libre","f"]]],
-  ["Sous l'écran", [["mesure ; dans un menu : page","d"]], [["libre","f"]], [["libre","f"]]],
+  ["F7", [["GLOBAL : le morceau ; TRK = muet / remis, tenu = elle seule ; sous l'écran : blocs, OK on / off, VALUE copie / colle","d"]], [["+ TRK : muet / solo","d"]], [["libre","f"]]],
+  ["F8", [["le son de la piste : kits ; TRK 2-4 : toutes les basses, pianos, nappes ; voix : découpes, boucles","d"]], [["sons enregistrés","d"]], [["libre","f"]]],
+  ["Sous l'écran", [["mesure (1 à 4) ; GLOBAL : bloc ; F4 : enregistrements","d"]], [["libre","f"]], [["libre","f"]]],
   ["◀ ▶", [["nombre de pas de la ligne dans la mesure","d"]], [], [["étirer la ligne (batterie : jusqu'à 64 pas)","d"]]],
   ["▲ ▼", [["la ligne (le son)","d"]], [], [["▲ copier la mesure, ▼ la coller","d"]]],
-  ["OK", [["mesure en plus / en moins","d"]], [["libre","f"]], [["refaire","d"]]],
-  ["CLR", [["effacer (voir plus bas)","d"]], [["tout (OUI / NON)","d"]], [["annuler","d"]]],
+  ["OK", [["page vide après la dernière mesure : l'ajouter ; dernière : l'enlever","d"]], [["libre","f"]], [["refaire","d"]]],
+  ["CLR", [["effacer (voir plus bas)","d"]], [["réglages de la piste au départ (OUI / NON)","d"]], [["annuler","d"]]],
   ["VALUE", [["tourné : volume de la piste ; appuyé : ECHO PAN GRAVE AIGU","d"]], [["libre","f"]], [["libre","f"]]],
-  ["A-D", [["tournés : réglages directs ; appuyés : groupe A, B, C ou D","d"]], [["tenu : le groupe comme au début","d"]], [["copier ici le dernier réglage tourné","d"]]],
+  ["A-D", [["tournés : réglages directs ; appuyés : groupe A, B, C ou D","d"]], [["tenu : le groupe comme au début","d"]], [["y mettre le dernier réglage tourné","d"]]],
   ["STEP 1-16", [["poser / ôter une note","d"]], [["réglages de cette note (FORCE DUREE ROULEMENT...) sans l'ôter","d"]], [["libre","f"]]],
   ["Octave − +", [["octave des pads ; batterie : pas 17-64","d"]], [], [["libre","f"]]],
   ["TRK 1-7", [["choisir la piste ; encore : PISTE puis SYNTHESE (TRK 2-4)","d"]], [["menu PISTE","d"]], [["libre","f"]]],
-  ["8 pads", [["jouer (sensibles à la force)","d"]], [["+ A-D : ce son seul ; + STOP : cette note en pause ; + CLR : l'effacer","d"]], []],
+  ["8 pads", [["jouer (sensibles à la force)","d"]], [["batterie + A-D : ce son seul ; + STOP / PLAY : pause / reprise ; + CLR : ses notes ; voix + REC : enregistrer","d"]], []],
 ];
 const free = ["F3 + FUNC","F4 long","F4 + FUNC","PLAY long","STOP long","F7 + FUNC","F8 + FUNC","OK long","VALUE long","STEP + FUNC","Octave + FUNC","Sous l'écran : long","TRK + FUNC"];
 const tag = ([t,s]) => `<span class="t ${s}">${t}</span>`;

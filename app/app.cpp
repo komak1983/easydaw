@@ -1134,6 +1134,8 @@ public:
         } else if (t == kEchoTime) {
             song_turn(kSongEcho, delta);
         } else if (t >= 20) {
+            // The drums' roll is a note's own (simon): its three turn only with a STEP held.
+            if (track_ == kDrums && step_held_ < 0 && (t <= 21 || t == 24)) { show_text("TIENS UN STEP"); return; }
             turn(kStepParams[t - 20], delta, kStepNames[t - 20], t == 24 || (is_voice(track_) && t >= 22));
         } else {
             mix_turn(t - 16, delta);
@@ -3661,7 +3663,7 @@ private:
             "VALUE: MIX DE PISTE", "LOOPER PAD 8: CHANSON", nullptr};
         static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: PISTE >", "  SYNTHESE > MIDI", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
             "  LE MOUVEMENT", "CLR 1X: AUTOMATIONS", "A-D TENU: AU DEBUT", "MEME A-D: FERMER", nullptr};
-        static const char *const kStepH[] = {"CETTE NOTE (STEP)", "A FORCE  B DUREE", "C ROULE D DUREE ROUL", "VOIX: C DEBUT D FIN", "BATT. MIDI B OUVERT:", "  ROULEMENT DU PAS",
+        static const char *const kStepH[] = {"CETTE NOTE (STEP)", "A FORCE  B DUREE", "C ROULE D DUREE ROUL", "VOIX: C DEBUT D FIN", "BATT. MIDI B OUVERT:", "  ROULEMENT DU PAS", "  (SANS STEP: RIEN)",
             "TENU PUIS TOURNE:", "  SEULEMENT CE PAS", "TENU: NE POSE PAS", "CLR: EFFACE LE REGL.", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "< >: ETIRER LA LIGNE", "HAUT: COPIE MESURE", "BAS: COLLE MESURE",
             "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER", "  REGLAGE TOURNE", "A-D TENU: LE LIBERE", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", nullptr};

@@ -151,7 +151,7 @@ Piano, groupe D : `MARTEAU` = la frappe, plus dure (sur la `GUITARE` : le doigt,
 
 `HAUTEUR`, `DUREE`, `FORCE` agissent sur toutes les notes sans les effacer : chaque note garde les siennes (enregistrées avec elle). `HAUTEUR` transpose, `DUREE` multiplie les durées (0 = telles quelles, -8 = moitié, +8 = double), `FORCE` règle le niveau. Ces trois-là ne s'enregistrent pas en automation.
 
-Batterie, groupe B : le roulement du son choisi. `ROULEMENT` = combien de coups (1 = pas de roulement, jusqu'à 8), `DUREE ROUL` = sur combien de pas ils s'étalent (1 à 16), `PENTE ROUL` = les coups baissent (à gauche) ou montent (à droite). Sans `STEP` : toutes les notes du son ; `STEP` tenu : cette note seule, avec les mêmes boutons.
+Batterie, groupe B : le roulement du son choisi. `ROULEMENT` = combien de coups (1 = pas de roulement, jusqu'à 8), `DUREE ROUL` = sur combien de pas ils s'étalent (1 à 16), `PENTE ROUL` = les coups baissent (à gauche) ou montent (à droite). Le roulement est propre à chaque note : ces boutons ne marchent qu'avec un `STEP` tenu (sinon l'écran dit « TIENS UN STEP »).
 
 ARPEGE : OFF, HAUT, BAS, HAUT-BAS, BAS-HAUT ou HASARD, sur toutes les notes allumées. `OCTAVE ARP` : 1 à 3 octaves. `VIT ARP` à 0 = l'accord d'un coup ; plus on monte, plus c'est rapide. `ECHO REPET` et `ECHO TEMPS` rejouent les notes elles-mêmes : combien de fois et tous les combien de pas ; `ECHO BAISSE` : chaque répétition plus douce. Les réglages à quelques choix avancent d'un choix à chaque cran.
 

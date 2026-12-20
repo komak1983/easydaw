@@ -1977,9 +1977,27 @@ int main() {
                     t.below(what, click_ratio(b), 25.0);
                 }
             }
+            {   // HACHE NOIRE: silent before the next beat (simon: too much went through between)
+                Groove g;
+                g.init();
+                for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+                for (int r : {0, 2, 4}) g.set_step(kPad, r, 0, true), g.record_movement(kPad, r, kLength, 0, 127);
+                g.set_strip(kPad, Groove::kHache, Groove::chop_middle(2));
+                g.set_param(kPad, 0, kReverb, 0);            // (the dry track: its reverb send is not cut)
+                run_clock(120.0f, 0);
+                const Buffer b = channel(run(g, 2.0), 0);
+                enaga::clock::stop();
+                double head = 0, tail = 0;
+                for (long beat = 24000; beat + 24000 <= long(b.size()); beat += 24000)
+                    for (long i = 0; i < 4800; i++) {
+                        head += double(b[beat + 480 + i]) * b[beat + 480 + i];
+                        tail += double(b[beat + 18000 + i]) * b[beat + 18000 + i];
+                    }
+                t.below("HACHE: the end of each beat near silence", tail / (head + 1e-12), 0.003);
+            }
             const double plain = ducked(0), under = ducked(127);
-            std::printf("  BAISSE: %f -> %f\n", plain, under);
-            t.check("BAISSE: the pad lower under the kick", under < 0.8 * plain && under > 0.05 * plain);
+            std::printf("  POMPE: %f -> %f\n", plain, under);
+            t.check("POMPE: the pad lower under the kick", under < 0.8 * plain && under > 0.05 * plain);
         }
         // GUITARE's MARTEAU past 0.6: a bow, the string kept going while held (simon: a violin); plucked, it dies away.
         {
@@ -2062,28 +2080,6 @@ int main() {
             };
             const double full = low_left(80), back = low_left(127), dry = low_left(0);
             t.check("PEIGNE 127: the lows back", std::fabs(back - dry) < std::fabs(full - dry) * 0.5);
-        }
-        // REPETE (GLOBAL): each beat, its first sixteenth caught and played again over the rest of the beat (DOUBLE).
-        {
-            Groove g;
-            g.init();
-            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
-            for (int s2 = 0; s2 < kSteps; s2++) g.set_step(kDrums, 2, s2, true);   // the hat on every 16th...
-            for (int s2 = 0; s2 < kSteps; s2 += 4) g.set_step(kDrums, 0, s2, true); // ...the kick on the beat
-            enaga::clock::set_tempo(120.0f);
-            enaga::clock::start();
-            const Buffer dry = channel(run(g, 2.0), 0);
-            g.set_master(kMasterArp, Repeat::middle(4));
-            const Buffer wet = channel(run(g, 2.0), 0);
-            enaga::clock::stop();
-            // In each beat (24000 frames at 120), the second sixteenth sounds as the first.
-            double same = 0, apart = 0;
-            for (long b = 24000; b + 24000 <= long(wet.size()); b += 24000)
-                for (long i = 600; i < 5400; i++) {
-                    same += std::fabs(double(wet[b + i]) - double(wet[b + 6000 + i]));
-                    apart += std::fabs(double(dry[b + i]) - double(dry[b + 6000 + i]));
-                }
-            t.check("REPETE DOUBLE: each beat's first 16th played again", same < 0.3 * apart && apart > 0.0);
         }
         // A voice pad's HAUTEUR and a drum's PAN go as far down as up (simon: HAUTEUR stopped at -4).
         {
@@ -2413,7 +2409,7 @@ int main() {
         const double plain_level = std::fmax(rms(run(g, 0.8)), 0.45);
         for (int p : {int(kMasterFilter), int(kMasterCrush), int(kMasterStutter), int(kMasterDub), int(kMasterComp),
                       int(kMasterLimit), int(kMasterLow), int(kMasterHigh), int(kMasterVowel), int(kMasterRadio),
-                      int(kMasterVinyl), int(kMasterRing), int(kMasterTranspose), int(kMasterArp), int(kMasterLength)})
+                      int(kMasterVinyl), int(kMasterCombNote), int(kMasterTranspose), int(kMasterLength)})
             for (int v : {kMasterMin[p], kMasterMax[p], 4, 16, 28}) {   // each global effect, all the way, and changing
                 g.set_master(kMasterCrush, 0);
                 g.set_master(kMasterStutter, 0);
@@ -2766,13 +2762,43 @@ int main() {
             return out;
         };
         const Buffer plain = take(-1, 0);
-        for (int which : {int(kMasterStutter), int(kMasterRing)}) {
-            const Buffer fx = take(which, 110);
-            double diff = 0;
-            for (size_t i = 0; i < plain.size(); i++) diff += std::fabs(double(fx[i] - plain[i]));
-            t.above(which == kMasterRing ? "POMPE changes the mix" : "PEIGNE changes the mix", diff / double(plain.size()), 0.003);
-            t.below(which == kMasterRing ? "POMPE never clips" : "PEIGNE never clips", peak(fx), 1.0);
-        }
+        const Buffer fx = take(int(kMasterStutter), 110);
+        double diff = 0;
+        for (size_t i = 0; i < plain.size(); i++) diff += std::fabs(double(fx[i] - plain[i]));
+        t.above("PEIGNE changes the mix", diff / double(plain.size()), 0.003);
+        t.below("PEIGNE never clips", peak(fx), 1.0);
+        // NOTE PEIGNE: another note of the GAMME, another comb.
+        auto comb_on = [&](int degree) {
+            Groove g;
+            g.init();
+            g.load_default_beat();
+            g.set_master(kMasterStutter, 110);
+            g.set_master(kMasterCombNote, degree);
+            run_clock(120.0f, 0);
+            const Buffer out = channel(run(g, 1.0), 0);
+            enaga::clock::stop();
+            return out;
+        };
+        const Buffer c0 = comb_on(0), c4 = comb_on(4);
+        double moved = 0;
+        for (size_t i = 0; i < c0.size(); i++) moved += std::fabs(double(c4[i] - c0[i]));
+        t.above("NOTE PEIGNE moves the comb's note", moved / double(c0.size()), 0.002);
+    }
+    // DUB: its repeats without the lows (simon): a 50 Hz tone echoes far less than a 1 kHz one.
+    {
+        auto echo_of = [](float hz) {
+            Dub d;
+            d.init();
+            double tail = 0;
+            for (int b = 0; b < 48000 / 64; b++) {
+                float l[64], r[64];
+                for (int i = 0; i < 64; i++) l[i] = r[i] = b < 75 ? 0.3f * std::sin(6.2831853f * hz * float(b * 64 + i) / 48000.0f) : 0.0f;
+                d.process(l, r, 64, 0.8f, 0.5f);
+                if (b >= 300) for (int i = 0; i < 64; i++) tail += double(l[i]) * l[i];
+            }
+            return tail;
+        };
+        t.below("DUB: the bass hardly echoes", echo_of(50.0f) / echo_of(1000.0f), 0.2);
     }
 
     // The movements under the playhead are kept side by side for the audio (Groove's col_): one written, cleared

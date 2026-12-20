@@ -218,24 +218,24 @@ constexpr int kSoundStartV18[kTrackCount][kSoundSettings] = {
 // LIMITEUR (0 to 32: pushed harder into the limiter, louder still), GRAVE and AIGU (-12 to 12 dB, shelves).
 enum Master : int { kMasterFilter, kMasterCrush, kMasterStutter, kMasterDub, kMasterScale, kMasterKey,
                     kMasterComp, kMasterLimit, kMasterLow, kMasterHigh, kMasterCount,
-                    // Version 23 (kept apart in the song): ARPEGE (since 28: REPETE, the beat repeat, Repeat in
-                    // master.hpp; the name kMasterArp kept); DUREE, every note's length
+                    // Version 23 (kept apart in the song): ARPEGE (28-31: REPETE; free since 32, the name kMasterArp
+                    // kept); DUREE, every note's length
                     // (16 as written, 0 very short, 32 twice as long).
                     kMasterArp = kMasterCount, kMasterLength,
                     // Version 24: VOYELLE (a talking filter, A E I O U), HAUTEUR (every note, -12 to 12 semitones),
                     // RADIO (the mix through a small speaker), VINYLE (crackles and hiss), ROBOT (a ring modulator).
-                    kMasterVowel, kMasterTranspose, kMasterRadio, kMasterVinyl, kMasterRing, kMasterVerbSize, kMasterVerbTone,   // (kMasterStutter is PEIGNE now, kMasterRing POMPE, kMasterRingTone VIT POMPE)
-                    // Version 26+: TON ROBOT, the ring modulator's pitch apart from its amount (-64 to 64 around 0: as it was).
-                    kMasterRingTone,
+                    kMasterVowel, kMasterTranspose, kMasterRadio, kMasterVinyl, kMasterCombNote, kMasterVerbSize, kMasterVerbTone,   // (kMasterStutter is PEIGNE; version 32: NOTE PEIGNE, POMPE's old place)
+                    // (VIT POMPE's old place: free since version 32)
+                    kMasterSpare,
                     kMasterAll };
-// POMPE's beat (VIT POMPE, -64..64): 0 a half note, 1 a beat (around 0), 2 an eighth, 3 a sixteenth.
-constexpr int pump_division(int v) { return v < -21 ? 0 : v <= 21 ? 1 : v <= 42 ? 2 : 3; }
+// NOTE PEIGNE: the degree of the song's GAMME the comb rings on, 0 (its NOTE) to 7, as the pads' 8 lines.
+constexpr int kCombNotes = 8;
 constexpr int kMoreMasters = 16;          // room kept in the song for the settings after kMasterCount
 constexpr int kMasterLengthStart = 16;
 constexpr int kOldMasters = 4;            // version 11: no scale or key
 constexpr int kMastersV18 = 6;            // versions 12 to 18: no mastering
-constexpr int kMasterMin[kMasterAll] = {-64, 0, 0, 0, 0, 0, 0, 0, -12, -12, 0, 0, 0, -12, 0, 0, 0, 0, 0, -64};   // (before version 19: -10 to 10, 0 to 10)
-constexpr int kMasterMax[kMasterAll] = {64, 127, 127, 127, 6, 11, 127, 127, 12, 12, 127, 32, 127, 12, 127, 127, 127, 127, 127, 64};   // (0-32, FILTRE +-16 before version 26; DUREE still 32)
+constexpr int kMasterMin[kMasterAll] = {-64, 0, 0, 0, 0, 0, 0, 0, -12, -12, 0, 0, 0, -12, 0, 0, 0, 0, 0, 0};   // (before version 19: -10 to 10, 0 to 10)
+constexpr int kMasterMax[kMasterAll] = {64, 127, 127, 127, 6, 11, 127, 127, 12, 12, 127, 32, 127, 12, 127, 127, kCombNotes - 1, 127, 127, 0};   // (0-32, FILTRE +-16 before version 26; DUREE still 32)
 // The master settings that went 0-32 (FILTRE +-16) before version 26, and now go further.
 constexpr bool master_scaled(int p) { return p != kMasterScale && p != kMasterKey && p != kMasterLow && p != kMasterHigh && p != kMasterLength && p != kMasterTranspose; }
 // A song setting as a new song has it (the song's reverb: its TAILLE and TON half way).
@@ -540,7 +540,8 @@ struct SongV15 {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 31;   // 31: a note's HAUTEUR DUREE FORCE on its own line, each note of a chord its own (to_v31)
+constexpr uint32_t kSongVersion = 32;   // 32: POMPE and REPETE gone, NOTE PEIGNE in POMPE's place (to_v32)
+constexpr uint32_t kSongVersionV31 = 31;   // 31: a note's HAUTEUR DUREE FORCE on its own line, each note of a chord its own (to_v31)
 constexpr uint32_t kSongVersionV30 = 30;   // 30: the drum kit's knobs over each drum's (to_v30)
 constexpr uint32_t kSongVersionV29 = 29;   // 29: DUREE a multiplier over the notes' (to_v29)
 constexpr uint32_t kSongVersionV28 = 28;   // 28: a voice pad's HAUTEUR +-1 semitone, fine; GLOBAL ARPEGE -> REPETE (to_v28)
@@ -1638,8 +1639,6 @@ private:
     uint32_t drums_tail_ = 0, verb_tail_ = 0, echo_tail_ = 0;   // frames their tails still sound
     MasterFx master_fx_;
     Comb comb_;                                       // GLOBAL PEIGNE (the old BEGAIE's place in the song)
-    Pump pump_;                                       // GLOBAL POMPE and VIT POMPE (the old ROBOT's)
-    Repeat repeat_;                                   // GLOBAL REPETE (kMasterArp's place, master.hpp)
     Color color_;
     Mastering mastering_;
     Limiter limiter_;

@@ -20,7 +20,7 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 |---|---|---|
 | ![La grille de la batterie en train de jouer : la force en clair ou foncé, les roulements en dents](docs/img/ecran-batterie.png) | ![Le piano : chaque note longue tire un trait jusqu'à sa fin](docs/img/ecran-piano.png) | ![GLOBAL : les 7 pistes et leurs pas, la tête de lecture](docs/img/ecran-home.png) |
 | **Le menu PISTE, groupe C (le même sur toutes les pistes)** | **GLOBAL, groupe D : la pompe** | **Choix des sons, par famille** |
-| ![Menu PISTE C : COMPRESSE, BAISSE, HACHE, AUTOPAN sur les boutons A-D](docs/img/ecran-piste.png) | ![GLOBAL D : REPETE, TRITURE, POMPE, VIT POMPE](docs/img/ecran-global-pompe.png) | ![Un pad de batterie tenu : les caisses claires de tous les kits](docs/img/ecran-sons.png) |
+| ![Menu PISTE C : COMPRESSE, POMPE, HACHE, AUTOPAN sur les boutons A-D](docs/img/ecran-piste.png) | ![GLOBAL A : GAMME, NOTE, PEIGNE, NOTE PEIGNE](docs/img/ecran-global-couleur.png) | ![Un pad de batterie tenu : les caisses claires de tous les kits](docs/img/ecran-sons.png) |
 
 ![Qui fait quoi : la rangée du haut choisit la piste, celle du bas joue, et les touches principales](docs/img/commandes.svg)
 
@@ -118,12 +118,12 @@ Le même menu sur les 7 pistes :
 |---|---|---|---|---|
 | **A FILTRE** | FILTRE | ENVELOPPE | TYPE | RESO |
 | **B ESPACE** | > REVERB (voix : FLOU) | > DELAI | FLANGER | LARGEUR |
-| **C DYNAMIQUE** | COMPRESSE | BAISSE | HACHE | AUTOPAN |
+| **C DYNAMIQUE** | COMPRESSE | POMPE | HACHE | AUTOPAN |
 | **D SALE** | DISTO | ECRASE | LOFI | CRUNCH |
 
 - **FILTRE** : un vrai filtre analogique, après l'instrument. `FILTRE` = où il coupe ; `ENVELOPPE` = curseur au centre : à droite chaque note ouvre le filtre puis il se referme, à gauche l'inverse ; `TYPE` = LP (coupe les aigus), BP (garde le milieu) ou HP (coupe les graves), en 12 ou 24 dB ; `RESO` = le pic qui chante (au-dessus de 100 il sature et chante tout seul, sans devenir plus fort).
 - **ESPACE** : `> REVERB` et `> DELAI` sont des **envois** : combien de son part vers la réverbe et le délai du morceau, qui se règlent dans `GLOBAL` (groupe B : `TPS DELAI`, `REV TAILLE`, `REV TON`). `FLOU` est l'effet propre des voix. `FLANGER` : un seul bouton, tourner fait le balayage. `LARGEUR` : de mono à large.
-- **DYNAMIQUE** : `BAISSE` = la piste baisse à chaque coup de grosse caisse puis remonte (le « pompage ») ; elle écoute le grave de la batterie, donc ça marche aussi en jouant le kick à la main. `HACHE` = le son repart en rythme : à chaque blanche, noire, croche, double ou 1/32 (un choix par cran), il monte en 5 ms puis redescend doucement, au rythme du tempo (à la noire : environ 0,3 s) ; `BAISSE` aussi descend en 5 ms et remonte au rythme du tempo. `AUTOPAN` = le son va et vient de gauche à droite, une fois par mesure.
+- **DYNAMIQUE** : `POMPE` = la piste baisse à chaque coup de grosse caisse puis remonte (le « pompage ») ; elle écoute le grave de la batterie, donc ça marche aussi en jouant le kick à la main. `HACHE` = le son repart en rythme : à chaque blanche, noire, croche, double ou 1/32 (un choix par cran), il monte en 5 ms puis redescend jusqu'au silence avant le coup suivant ; `POMPE` aussi descend en 5 ms et remonte au rythme du tempo. `AUTOPAN` = le son va et vient de gauche à droite, une fois par mesure.
 - **SALE** : `LOFI` = jusqu'au milieu, une cassette (le son ondule, s'assourdit, un peu de souffle) ; au-delà, il se resserre jusqu'à une petite radio. `CRUNCH` = moins d'échantillons, moins de pas, un peu usé.
 
 Batterie, aucun pad tenu : `> REVERB` et `> DELAI` règlent **tout le kit par-dessus** les envois de chaque son (affiché `+3`, `-5`) ; rien n'est effacé. Pad tenu : ce son seul.
@@ -156,14 +156,14 @@ ARPEGE : OFF, HAUT, BAS, HAUT-BAS, BAS-HAUT ou HASARD, sur toutes les notes allu
 
 ### GLOBAL (`F7`) — Groupes master
 
-En direct sur `GLOBAL` : `A` COMPRESS, `B` SATURATION, `C` GRAVE, `D` AIGU (coupe-bas doux sous 60 Hz actif en permanence).
+Sur `GLOBAL`, les boutons A-D hors menu sont libres, comme sur les pistes : rien de caché (un coupe-bas doux sous 60 Hz reste actif en permanence).
 
 | Groupe | Réglages |
 |---|---|
-| **A COULEUR** | FILTRE, GAMME, NOTE, PEIGNE (filtre en peigne accordé sur NOTE ; à fond vers 80, au-delà les basses du morceau reviennent, toutes à 127) |
-| **B ESPACE** | DUB (un écho de cassette sur tout le morceau, à part : plus on monte, plus il est long et répète), TPS DELAI (le temps du DELAI des pistes, de 1 à 12 pas), REV TAILLE, REV TON (la réverbe des pistes) |
+| **A COULEUR** | GAMME, NOTE, PEIGNE (un filtre en peigne qui fait chanter le morceau sur une note ; à fond vers 80, au-delà les basses du morceau reviennent, toutes à 127), NOTE PEIGNE (la note du peigne : les 8 notes de la GAMME, un cran chacune) |
+| **B ESPACE** | DUB (un écho de cassette sur tout le morceau, à part : plus on monte, plus il est long et répète ; les basses n'y entrent pas, pour ne pas gonfler le grave), TPS DELAI (le temps du DELAI des pistes, de 1 à 12 pas), REV TAILLE, REV TON (la réverbe des pistes) |
 | **C NOTE** | HAUTEUR, DUREE, TEMPO, SWING |
-| **D SALE** | REPETE (à chaque temps, le début du son est rejoué en boucle : OFF, blanche, noire, croche, double, puis 1/32 et 1/64 pour un effet glitch), TRITURE, POMPE (tout baisse à chaque temps puis remonte), VIT POMPE (blanche, noire, croche, double) |
+| **D SALE** | FILTRE (un filtre de DJ sur tout le morceau : à gauche les aigus partent, à droite les graves), TRITURE, COMPRESS (le fort et le doux rapprochés, plus fort), SATURATION (poussé dans le limiteur, plus fort encore) |
 
 ---
 ## Carte détaillée des touches

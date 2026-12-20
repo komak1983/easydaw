@@ -403,66 +403,6 @@ void Blur::process(const float *in_l, const float *in_r, float *out_l, float *ou
     process(side_[1], in_r, out_r, frames);
 }
 
-bool Repeat::init() {
-    l_ = new int16_t[kFrames];
-    r_ = new int16_t[kFrames];
-    return l_ && r_;
-}
-
-namespace {
-inline int16_t repeat_short(float x) {                 // (rounded by an offset; saturated with no branch on the unit)
-    const int32_t v = int32_t(x * 16384.0f + 65536.5f) - 65536;
-#ifdef __TMS320C6X__
-    return int16_t(__builtin_c6x_sshl(v, 16) >> 16);
-#else
-    return int16_t(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
-#endif
-}
-}  // namespace
-
-void Repeat::process(float *left, float *right, uint32_t frames, bool on) {
-    const float target = on ? 1.0f : 0.0f;
-    {   // the mix's level, as it comes (the repeats are brought to it, never above)
-        float e = 0.0f;
-        for (uint32_t i = 0; i < frames; i++) e += left[i] * left[i] + right[i] * right[i];
-        dry_ += (e * (1.0f / float(frames ? frames : 1)) - dry_) * 0.007f * float(frames) * (1.0f / 64.0f);
-    }
-    if (!on && mix_ == 0.0f) {                         // off: only where the round is kept
-        if (start_ >= 0) pos_ = frames - uint32_t(start_), len_ = next_len_, caught_ = false, ready_ = false;
-        else pos_ += frames;
-        start_ = -1;
-        return;
-    }
-    const float step = (target - mix_) / float(frames);
-    float mix = mix_;
-    for (uint32_t i = 0; i < frames; i++) {
-        mix += step;
-        if (int32_t(i) == start_) {                    // a new round: catch again
-            pos_ = 0, len_ = next_len_ < kFrames ? next_len_ : kFrames, k_ = 0;
-            caught_ = on, ready_ = false, caught_sum_ = 0.0f;
-        }
-        const float x = left[i], y = right[i];
-        if (pos_ < len_) {
-            if (caught_) l_[pos_] = repeat_short(x), r_[pos_] = repeat_short(y), caught_sum_ += x * x + y * y;
-            if (pos_ + 1 == len_) {
-                ready_ = caught_;
-                const float c = caught_sum_ / float(len_ ? len_ : 1);
-                level_ = c > dry_ && c > 1e-9f ? enaga::dsp::clamp(__builtin_sqrtf(dry_ / c), 0.25f, 1.0f) : 1.0f;
-            }
-        } else if (ready_ && len_ > 8) {
-            const uint32_t fade = len_ / 4 < 96 ? len_ / 4 : 96, rest = len_ - k_;
-            float g = float((k_ < rest ? k_ : rest)) / float(fade);
-            g = (g > 1.0f ? 1.0f : g) * mix;
-            const float lv = level_ * (1.0f / 16384.0f);
-            left[i] = x + g * (float(l_[k_]) * lv - x);
-            right[i] = y + g * (float(r_[k_]) * lv - y);
-            if (++k_ >= len_) k_ = 0;
-        }
-        pos_++;
-    }
-    mix_ = target == 0.0f && mix < 0.002f ? 0.0f : target == 1.0f && mix > 0.998f ? 1.0f : mix;
-    start_ = -1;
-}
 
 void HalfReverb::process(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t frames, float wet) {
     for (; frames > ENAGA_BLOCK_FRAMES; frames -= ENAGA_BLOCK_FRAMES, in_l += ENAGA_BLOCK_FRAMES, in_r += ENAGA_BLOCK_FRAMES,
@@ -504,8 +444,26 @@ void Dub::process(float *left, float *right, uint32_t frames, float dub, float b
     // Longer with more DUB (a swoop as it is turned); the delay glides there by itself: that is the cassette.
     delay_.set(clamp(0.75f * beat * (0.7f + 0.6f * dub), 0.05f, 1.4f), 0.5f + 0.42f * dub, 0.45f, false);
     tape_.set(3.0f + 9.0f * dub, 0.3f + 0.7f * dub, 0.2f + 0.3f * dub, 6000.0f);
+    // What goes into the echo without its lows (12 dB an octave under about 180 Hz, simon: a big echo on the bass is
+    // only mud); every repeat comes from it, so none brings them back.
+    float send_l[ENAGA_BLOCK_FRAMES], send_r[ENAGA_BLOCK_FRAMES];
+    constexpr float kCut = 0.0233f;                      // (1 - e^(-2 pi 180 / 48000))
+    const float *const in[2] = {left, right};
+    float *const send[2] = {send_l, send_r};
+    for (int c = 0; c < 2; c++) {
+        const float *const x = in[c];
+        float *const y = send[c];
+        float a = low_[c][0], b = low_[c][1];
+        for (uint32_t i = 0; i < frames; i++) {
+            a += kCut * (x[i] - a);
+            const float h = x[i] - a;
+            b += kCut * (h - b);
+            y[i] = h - b;
+        }
+        low_[c][0] = a, low_[c][1] = b;
+    }
     float wet_l[ENAGA_BLOCK_FRAMES] = {}, wet_r[ENAGA_BLOCK_FRAMES] = {};
-    delay_.process(left, right, wet_l, wet_r, int(frames), 0.7f * dub);
+    delay_.process(send_l, send_r, wet_l, wet_r, int(frames), 0.7f * dub);
     tape_.process(wet_l, wet_r, wet_l, wet_r, int(frames));
     enaga_add(left, wet_l, int(frames));
     enaga_add(right, wet_r, int(frames));
@@ -547,27 +505,6 @@ void Comb::process(float *left, float *right, uint32_t frames, int amount, float
         low_dry_[c] = ld, low_wet_[c] = lw;
         if (c == 1) at_ = at, wet_ = w, bass_ = b;
     }
-}
-
-void Pump::process(float *left, float *right, uint32_t frames, int amount, float length) {
-    const int32_t hit = hit_at_;
-    hit_at_ = -1;
-    if (amount <= 0) {
-        age_ = 1e9f;
-        return;
-    }
-    const float depth = float(amount) * (1.0f / 127.0f), back = 1.0f / (0.6f * (length > 100.0f ? length : 100.0f));
-    float age = age_;
-    for (uint32_t i = 0; i < frames; i++) {
-        if (int32_t(i) == hit) age = 0.0f;
-        // Down at once (in 2 ms: no click), then back up in a curve over 60 % of the beat.
-        const float up = age * back, t = up < 1.0f ? up : 1.0f, attack = age < 96.0f ? age * (1.0f / 96.0f) : 1.0f;
-        const float g = 1.0f - depth * attack * (1.0f - t) * (1.0f - t);
-        left[i] *= g;
-        right[i] *= g;
-        age += 1.0f;
-    }
-    age_ = age > 1e9f ? 1e9f : age;
 }
 
 }  // namespace easydaw

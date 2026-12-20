@@ -40,19 +40,6 @@ private:
     float bass_ = 0.0f, low_dry_[2] = {}, low_wet_[2] = {};   // past full: the lows let through again (simon)
 };
 
-// POMPE: the whole mix ducked on each beat and coming back (a sidechain's pumping, as on the dance floor).
-// hit(): a beat now (at that frame of the block). amount 0 off to 127 (down to silence at the beat); length:
-// the beat's length in frames (it comes back within it). Audio context.
-class Pump {
-public:
-    void hit(uint32_t frame) { hit_at_ = int32_t(frame); }
-    void process(float *left, float *right, uint32_t frames, int amount, float length);
-
-private:
-    int32_t hit_at_ = -1;
-    float age_ = 1e9f;                                   // frames since the last beat
-};
-
 // The mastering (F7, EFFETS, the 4 below): GRAVE and AIGU (shelves, -12 to 12 dB), COMPRESSEUR (0 off to 32: the
 // loud parts brought down to the soft ones, then all louder) and LIMITEUR (0 to 32: up to 12 dB pushed into the
 // limiter after, so louder still, never clipping). Audio context.
@@ -124,30 +111,6 @@ private:
     void process(Side &s, const float *in, float *out, uint32_t frames);
 };
 
-// REPETE (GLOBAL D1, simon): the mix caught at the start of each round and played again over the rest of it, on the
-// tempo: BLANCHE (a half note, once a bar), NOIRE (a quarter, every two beats), CROCHE, DOUBLE, then two glitches
-// (a 32nd, a 64th), each round a beat. Its memory in 16 bits (2 s: a half note down to 60 BPM), touched only while
-// on. Each repeat fades in and out over 2 ms (no click at the seams); turned off, it glides back to the mix.
-class Repeat {
-public:
-    static constexpr int kChoices = 9;                   // OFF and the eight lengths (down to 1/256: simon, more glitch)
-    static int choice(int v) { return v <= 0 ? 0 : 1 + (v - 1) * (kChoices - 1) / 127; }   // (0-127)
-    static int middle(int c) { return c <= 0 ? 0 : 1 + ((2 * (c - 1) + 1) * 127) / (2 * (kChoices - 1)); }
-    bool init();
-    // A round starts at frame (in this block), each repeat len frames long.
-    void round(uint32_t frame, uint32_t len) { start_ = int32_t(frame); next_len_ = len; }
-    void process(float *left, float *right, uint32_t frames, bool on);
-
-private:
-    static constexpr uint32_t kFrames = 2 * ENAGA_SAMPLE_RATE;
-    int16_t *l_ = nullptr, *r_ = nullptr;
-    int32_t start_ = -1;
-    uint32_t pos_ = 0, len_ = 0, next_len_ = 0, k_ = 0;
-    bool ready_ = false, caught_ = false;
-    float mix_ = 0.0f;
-    float dry_ = 0.0f, caught_sum_ = 0.0f, level_ = 1.0f;   // the mix's level (about 0.2 s), the round caught's, the gain that matches them (a beat's loud start played over and over saturated, simon)
-};
-
 // A reverb at half the rate (24 kHz): Enaga's, fed every other sample's pair averaged, its output drawn back up
 // between its samples. Half the work and half the memory going round (the cache: on a step it was the reverbs' lines
 // that had to come back, docs/DEVELOPERS.md), and above 12 kHz nothing a reverb tail misses (its damping is lower).
@@ -177,6 +140,7 @@ private:
     enaga::dsp::Tape tape_;
     uint32_t tail_ = 0;
     float dub_ = 0.0f;                                  // DUB gliding to the knob (a step in the send clicked)
+    float low_[2][2] = {};                              // the send's lows (two one-poles a side): cut, so no repeat swells the bass
 };
 
 }  // namespace easydaw

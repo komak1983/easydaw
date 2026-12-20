@@ -127,7 +127,6 @@ constexpr int8_t kDrumFamily[kKitCount][kRows] = {
     {0, 1, 2, 3, 4, 5, 6, 6}, {0, 1, 3, 6, 3, 5, 5, 6}, {7, 7, 7, 7, 7, 7, 7, 7}};
 // Notes' names, a semitone each from DO; the scales' and keys' names (F7, GAMME).
 const char *const kPitchNames[12] = {"DO", "DO#", "RE", "MIB", "MI", "FA", "FA#", "SOL", "SOL#", "LA", "SIB", "SI"};
-const char *const kPumpNames[4] = {"VIT POMPE: BLANCHE", "VIT POMPE: NOIRE", "VIT POMPE: CROCHE", "VIT POMPE: DOUBLE"};   // (+11: the note alone)
 const char *const kScaleNames[kScaleCount] = {"PENTA-", "PENTA+", "MAJEUR", "MINEUR", "BLUES", "DORIEN", "JAPON"};
 // "SOL 2": a MIDI note's name and octave (C2, MIDI 36, is DO 1, as the bass's lowest).
 void note_name(int midi, char *out) {
@@ -664,15 +663,15 @@ public:
     // then TEMPO, SWING, the echo's time. Its knobs: COMPRESS, SATURATION, GRAVE, AIGU (VALUE: the volume); its
     // groups by theme too.
     static constexpr int kSongTempo = kMasterAll, kSongSwing = kMasterAll + 1, kSongEcho = kMasterAll + 2;
-    static constexpr int kSongDirect[4] = {kMasterComp, kMasterLimit, kMasterLow, kMasterHigh};
-    static constexpr int8_t kSongGroups[4][4] = {{kMasterFilter, kMasterScale, kMasterKey, kMasterStutter},     // COULEUR (the song's notes), PEIGNE (tuned to NOTE, beside it)
+    static constexpr int kSongDirect[4] = {-1, -1, -1, -1};   // GLOBAL's A-D off the groups: free as a track's (simon: nothing hidden there)
+    static constexpr int8_t kSongGroups[4][4] = {{kMasterScale, kMasterKey, kMasterStutter, kMasterCombNote},   // COULEUR: what is tuned: GAMME, NOTE, PEIGNE and its note (simon)
                                                  {kMasterDub, kSongEcho, kMasterVerbSize, kMasterVerbTone},    // ESPACE: DUB (its own tape echo), TPS DELAI (the tracks' DELAI); the reverb
                                                  {kMasterTranspose, kMasterLength, kSongTempo, kSongSwing},    // NOTE: HAUTEUR DUREE as everywhere, the time
-                                                 {kMasterArp, kMasterCrush, kMasterRing, kMasterRingTone}};      // REPETE D1 (kMasterArp's place), TRITURE where ECRASE is, POMPE where COMPRESSE is, VIT POMPE
+                                                 {kMasterFilter, kMasterCrush, kMasterComp, kMasterLimit}};      // SALE: the DJ FILTRE, TRITURE, COMPRESS, SATURATION (simon; GRAVE AIGU gone)
     static constexpr const char *kSongNames[kMasterAll + 3] = {
-        "FILTRE", "TRITURE", "PEIGNE", "DUB", "GAMME", "NOTE", "COMPRESS", "SATURATION", "GRAVE", "AIGU", "REPETE",
-        "DUREE", "VOYELLE", "HAUTEUR", "RADIO", "VINYLE", "POMPE", "REV TAILLE", "REV TON", "VIT POMPE", "TEMPO", "SWING", "TPS DELAI"};
-    static bool song_signed(int t) { return t == kMasterFilter || t == kMasterLow || t == kMasterHigh || t == kMasterTranspose || t == kMasterRingTone; }
+        "FILTRE", "TRITURE", "PEIGNE", "DUB", "GAMME", "NOTE", "COMPRESS", "SATURATION", "GRAVE", "AIGU", "-",
+        "DUREE", "VOYELLE", "HAUTEUR", "RADIO", "VINYLE", "NOTE PEIGNE", "REV TAILLE", "REV TON", "-", "TEMPO", "SWING", "TPS DELAI"};
+    static bool song_signed(int t) { return t == kMasterFilter || t == kMasterLow || t == kMasterHigh || t == kMasterTranspose; }
     int song_value(int t) const {
         return t < kMasterAll ? master_now(t) : t == kSongTempo ? tempo_ : t == kSongSwing ? groove_.swing() : groove_.echo_time();
     }
@@ -682,8 +681,15 @@ public:
         else if (t == kSongSwing) groove_.set_swing(groove_.swing() + delta);
         else groove_.set_echo_time(groove_.echo_time() + delta);
         if (t == kMasterScale || t == kMasterKey) { show_text(t == kMasterScale ? kScaleNames[song_value(t)] : kPitchNames[song_value(t)]); return; }
-        if (t == kMasterArp) { show_text(repeat_long(song_value(t))); return; }
-        if (t == kMasterRingTone) { show_text(kPumpNames[pump_division(song_value(t))]); return; }
+        if (t == kMasterCombNote) {                    // NOTE PEIGNE: the note it rings on, by name
+            char text[22] = "NOTE PEIGNE: ";
+            const char *n = comb_note_name();
+            int i = 13;
+            for (int j = 0; n[j]; j++) text[i++] = n[j];
+            text[i] = 0;
+            show_text(text);
+            return;
+        }
         if (t == kSongEcho) {                          // TPS DELAI: in steps (sixteenths), as ECHO TEMPS (simon)
             char text[22] = "TPS DELAI: ";
             int i = 11;
@@ -696,6 +702,11 @@ public:
             return;
         }
         show_value(kSongNames[t], song_value(t), song_signed(t));
+    }
+    // The note NOTE PEIGNE rings on: the song's NOTE plus its GAMME's degree.
+    const char *comb_note_name() const {
+        const int d = song_value(kMasterCombNote);
+        return kPitchNames[(song_value(kMasterKey) + kScales[song_value(kMasterScale)][d < 0 ? 0 : d > 7 ? 7 : d]) % 12];
     }
     void song_clear(int t, bool reset) {
         if (t < kMasterAll) {
@@ -727,7 +738,7 @@ public:
     static constexpr int kSynthT2 = 55;           // a drum pad held: its CLIC and CHUTE (55-56: synth 4-5)
     // A drum's own synthesis setting (0-5) from a target; -1 for others.
     static int drum_k(int t) { return t >= 26 && t < 30 ? t - 26 : t >= kSynthT2 && t < kSynthT2 + 2 ? t - kSynthT2 + 4 : -1; }
-    static constexpr int kDuckT = 57, kChopT = 58;   // PISTE C: BAISSE, HACHE (every track)
+    static constexpr int kDuckT = 57, kChopT = 58;   // PISTE C: POMPE (was BAISSE), HACHE (every track)
     static constexpr int kCrunchT = 59, kVibDelayT = 60, kBassWidthT = 61, kFilterEnvT = 62;   // 59: CRUNCH (PISTE D4) 60: RETARD VIB (pad), 61: LARGEUR ONDE (bass), 62: ENVELOPPE (the filter's)
     static constexpr int kAutoPanT = 66, kFreqT = 67;  // PISTE C4 AUTOPAN; A1 FREQUENCE (the drums' and voices' filter: TRK 2-4 keep FILTRE, 3)
     static bool mod2_target(int t) { return t >= kModT2 && t < kModT2 + 3; }
@@ -782,7 +793,7 @@ public:
         // instrument), PISTE (the track's sound). The same letter means the same thing on every track; nothing twice.
         // Targets: 0 HAUTEUR 1 DELAI 2 DUREE 3 FILTRE 4 FORCE 5 REVERB/FLOU 6 kFx1 7 kFx2, 8-11 SON, 12-15 COMPRESSE DISTO
         // ECRASE RADIO, 16-19 VOLUME PAN GRAVE AIGU, 20-24 the step's, 26-29 + 55-56 a drum's synthesis, 34-41 the engine's
-        // (mod_name 0-7), 42 + k the strip (kStripT), 53-54 a drum's FLANGER, 57 BAISSE 58 HACHE 59 CRUNCH, 66 AUTOPAN 67 FREQUENCE,
+        // (mod_name 0-7), 42 + k the strip (kStripT), 53-54 a drum's FLANGER, 57 POMPE 58 HACHE 59 CRUNCH, 66 AUTOPAN 67 FREQUENCE,
         // 60 RETARD VIB, 61 LARGEUR ONDE, 62 ENV FILTRE.
         const int kind = groove_.kind(track_);
         if (menu_midi()) {   // A NOTES (the track's knobs over its notes) B ARPEGE C ECHO MIDI (a note's own: a STEP held)
@@ -809,7 +820,7 @@ public:
         }
         // PISTE (the mix is VALUE's, everywhere, simon)
         // The same on every track (simon): A FILTRE (TRK 2-4: their FILTRE; the others FREQUENCE, same place) B ESPACE
-        // (> REVERB and > DELAI: sends to the song's, set in GLOBAL; the voices: their FLOU) C DYNAMIQUE (COMPRESSE, BAISSE
+        // (> REVERB and > DELAI: sends to the song's, set in GLOBAL; the voices: their FLOU) C DYNAMIQUE (COMPRESSE, POMPE
         // under the kick, HACHE, AUTOPAN) D SALE (DISTO ECRASE LOFI CRUNCH).
         static const int8_t kPiste[4][4] = {{kFreqT, kFilterEnvT, 45, 46}, {5, 1, 52, 47}, {12, kDuckT, kChopT, kAutoPanT}, {13, 14, 48, kCrunchT}};
         const int t = kPiste[bank][k];
@@ -998,7 +1009,7 @@ public:
         if (t == kBassWidthT) return "LARGEUR ONDE";
         if (t == kFilterEnvT) return "ENVELOPPE";
         if (t == kCrunchT) return "CRUNCH";
-        if (t == kDuckT) return "BAISSE";
+        if (t == kDuckT) return "POMPE";
         if (t == kChopT) return "HACHE";
         if (t == kAutoPanT) return "AUTOPAN";
         if (t == kFreqT) return "FILTRE";
@@ -1059,20 +1070,10 @@ public:
         if (t < 0) return;
         if (step_held_ < 0) last_target_ = t, last_owner_ = assign_owner(), last_one_ = one_drum();
         hear_setting();
-        // REPETE (GLOBAL, OFF and 6 lengths): one notch each.
-        if (song_owner() && t == kMasterArp) {
-            const int c = Repeat::choice(song_value(t)) + (delta > 0 ? 1 : delta < 0 ? -1 : 0);
+        // NOTE PEIGNE (GLOBAL, the GAMME's 8 notes): one notch each.
+        if (song_owner() && t == kMasterCombNote) {
             exact_turn_ = true;
-            song_turn(t, Repeat::middle(c < 0 ? 0 : c >= Repeat::kChoices ? Repeat::kChoices - 1 : c) - song_value(t));
-            exact_turn_ = false;
-            return;
-        }
-        // VIT POMPE (GLOBAL, 4 note values): one notch each (simon: not the whole knob for 4 choices).
-        if (song_owner() && t == kMasterRingTone) {
-            static constexpr int kMiddles[4] = {-43, 0, 32, 53};   // (pump_division's four parts)
-            const int c = pump_division(song_value(t)) + (delta > 0 ? 1 : delta < 0 ? -1 : 0);
-            exact_turn_ = true;
-            song_turn(t, kMiddles[c < 0 ? 0 : c > 3 ? 3 : c] - song_value(t));
+            song_turn(t, delta > 0 ? 1 : delta < 0 ? -1 : 0);
             exact_turn_ = false;
             return;
         }
@@ -1220,17 +1221,7 @@ public:
         return k[Groove::arp_mode(v)];
     }
     bool is_arp(int t) const { return !song_owner() && t == 7 && arp_track(); }
-    // GLOBAL's REPETE: short (the knob view) and whole (turned).
-    static const char *repeat_short(int v) {
-        static const char *const k[Repeat::kChoices] = {"OFF", "BLANCH", "NOIRE", "CROCHE", "DOUBLE", "1/32", "1/64", "1/128", "1/256"};
-        return k[Repeat::choice(v)];
-    }
-    static const char *repeat_long(int v) {
-        static const char *const k[Repeat::kChoices] = {"REPETE: OFF", "REPETE: BLANCHE", "REPETE: NOIRE", "REPETE: CROCHE",
-            "REPETE: DOUBLE", "REPETE: 1/32 GLITCH", "REPETE: 1/64 GLITCH",
-            "REPETE: 1/128", "REPETE: 1/256"};
-        return k[Repeat::choice(v)];
-    }
+
     // What a setting shows: its value, or for the scale and the key their names.
     void target_text(char *out, int t) {
         const int v = target_value(t);
@@ -1259,15 +1250,15 @@ public:
             out[i] = 0;
             return;
         }
-        if (is_arp(t) || (song_owner() && t == kMasterArp)) {
-            const char *n = is_arp(t) ? arp_short(v) : repeat_short(v);
+        if (is_arp(t)) {
+            const char *n = arp_short(v);
             int i = 0;
             for (; n[i] && i < 15; i++) out[i] = n[i];
             out[i] = 0;
             return;
         }
-        if (song_owner() && (t == kMasterScale || t == kMasterKey || t == kMasterRingTone)) {
-            const char *n = t == kMasterScale ? kScaleNames[v] : t == kMasterKey ? kPitchNames[v] : kPumpNames[pump_division(v)] + 11;
+        if (song_owner() && (t == kMasterScale || t == kMasterKey || t == kMasterCombNote)) {
+            const char *n = t == kMasterScale ? kScaleNames[v] : t == kMasterKey ? kPitchNames[v] : comb_note_name();
             int i = 0;
             for (; n[i] && i < 15; i++) out[i] = n[i];
             out[i] = 0;
@@ -1332,6 +1323,27 @@ public:
         }
         canvas.rect(0, 18, 128, 10, 4);
         canvas.text(64 - 3 * text_length(title), 20, title, 15);
+        // A group with nothing in it: why, in a line or two (simon: no arpeggio on the bass, say so).
+        if (bank_target(bank, 0) < 0 && bank_target(bank, 1) < 0 && bank_target(bank, 2) < 0 && bank_target(bank, 3) < 0) {
+            const char *one = "RIEN ICI", *two = "POUR CETTE PISTE";
+            const int kind = groove_.kind(track_);
+            const bool voice = is_voice(track_);
+            if (song_owner() && bank == kBaseBank) one = "VALUE: LIBRE", two = "";
+            else if (bank == kBaseBank || bank == kStepBank) one = "RIEN A REGLER", two = "";
+            else if (song_owner()) one = "PLACES LIBRES", two = "";
+            else if (menu_midi() && bank == 1) {
+                one = kind == kBass ? "PAS D'ARPEGE" : kind == kDrums ? "PAS D'ARPEGE SUR" : "PAS D'ARPEGE SUR";
+                two = kind == kBass ? "SUR LA BASSE" : kind == kDrums ? "LA BATTERIE" : "LES VOIX";
+            } else if (menu_midi() && bank == 2) {
+                one = "PAS D'ECHO MIDI", two = kind == kDrums ? "SUR LA BATTERIE" : voice ? "SUR LES VOIX" : "ICI";
+            } else if (menu_midi() || menu_synth() || pencil_synth()) {
+                one = "GROUPE LIBRE", two = "RIEN A REGLER ICI";
+            }
+            canvas.text(64 - 3 * text_length(one), 60, one, 15);
+            if (two[0]) canvas.text(64 - 3 * text_length(two), 72, two, 15);
+            if (track_ == kDrums && menu_midi() && bank == 1) canvas.text(64 - 3 * text_length("ROULEMENT: STEP TENU"), 92, "ROULEMENT: STEP TENU", 9);
+            return;
+        }
         // ARPEGE, OCTAVE ARP, VIT ARP (A B C): one frame round the three, an L.
         const bool arp3 = !song_owner() && arp_track() && bank_target(bank, 0) == 7 && bank_target(bank, 1) == 11
                           && bank_target(bank, 2) == kStripT + Groove::kArpSpeed;
@@ -3685,8 +3697,7 @@ private:
             "PAD BATT.: SON PAD", "CRAYON TENU: SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kTrackVoiceH[] = {"CRAYON (F8): LE SON", "TOUS: LA LISTE DES 8", "PAD: SON + REGLAGES", "A VOLUME  B DEBUT",
             "C FIN  D HAUTEUR", "SPLIT: < > UNE COUPE", "REC: ENREGISTRER", "CRAYON TENU: SONS", "CRAYON: RETOUR", nullptr};
-        static const char *const kOverH[] = {"GLOBAL (F7)", "TRK: MUET, TENU: SEUL", "(LES PADS JOUENT)", "A-D: REGLER, APPUYE:",
-            "  GROUPES DU MORCEAU", "SOUS ECRAN: BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
+        static const char *const kOverH[] = {"GLOBAL (F7)", "TRK: MUET, TENU: SEUL", "(LES PADS JOUENT)", "A-D APPUYE: GROUPES", "  DU MORCEAU", "A-D SEULS: LIBRES", "SOUS ECRAN: BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
             "FUNC+BAS: COLLE BLOC", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+OK: COPIER ICI", "CLR TENU: EFFACER",
             "REC: EXPORT WAV", "SOUS ECRAN: ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: RENOMMER", nullptr};

@@ -63,7 +63,8 @@ namespace {
 // notes (the low notes on the left); the upper row chooses the track.
 constexpr int kPadOfRow[kRows] = {0, 2, 4, 6, 8, 10, 12, 14};
 constexpr int kTrackPads = 7;
-constexpr int kTrackPadFloor = 12;    // the upper row: a press under this velocity (1-127) is a brush, not a track chosen
+constexpr int kTrackPadFloor = 12;
+constexpr uint32_t kMergeMs = 30;      // a pad pressed again this soon after its press: the same hit landing (simon's logs)    // the upper row: a press under this velocity (1-127) is a brush, not a track chosen
 constexpr int kTrackPad[kTrackPads] = {1, 3, 5, 7, 9, 11, 13};
 
 const char *const kTrackNames[kTrackCount] = {"BATTERIE", "BASSE", "SPLIT", "NAPPE", "PIANO", "KEY", "LOOPER"};
@@ -1309,9 +1310,9 @@ public:
             const char *own = "CETTE NOTE";
             for (int i = 0; own[i]; i++) title[i] = own[i], title[i + 1] = 0;
         } else {
-            // Three menus, named, to know which one it is: PISTE (a drum held: SON, that drum's), SYNTHESE, MIDI.
+            // Three menus, named, to know which one it is: PISTE (a drum held: CE SON, that drum's), SYNTHESE, MIDI.
             const bool synth = pencil_synth() || menu_synth(), midi = !synth && menu_midi();
-            const char *who = song_owner() ? "" : synth ? "SYNTHESE " : midi ? "MIDI " : track_ == kDrums && one_drum() ? "SON " : "PISTE ";
+            const char *who = song_owner() ? "" : synth ? "SYNTHESE " : midi ? "MIDI " : track_ == kDrums && one_drum() ? "CE SON " : "PISTE ";
             int n = 0;
             for (int i = 0; who[i]; i++) title[n++] = who[i];
             title[n++] = char('A' + bank);
@@ -2367,8 +2368,26 @@ public:
 
     // ---- main context: the panel ----
 
+    // Diagnostic (simon's doubled hits): every pad press and release on Enaga's log (menu, STATUS page):
+    // "P4 v87 h312 u40" = pad 4, velocity 87, 312 ms since its last press, 40 ms since its last release.
+    uint32_t log_hit_[15] = {}, log_up_[15] = {};
+    static char *log_num(char *o, uint32_t v) { char t[12]; int n = 0; do { t[n++] = char('0' + v % 10); v /= 10; } while (v && n < 11); while (n) *o++ = t[--n]; return o; }
+    void log_pad(char what, int pad, int velocity) {
+        if (pad < 0 || pad >= 15) return;
+        const uint32_t at = enaga::event_ms();
+        char line[40], *o = line;
+        *o++ = what; o = log_num(o, uint32_t(pad));
+        if (what != 'R') { *o++ = ' '; *o++ = 'v'; o = log_num(o, uint32_t(velocity)); *o++ = ' '; *o++ = 'h'; o = log_num(o, at - log_hit_[pad] > 99999 ? 99999 : at - log_hit_[pad]); }
+        *o++ = ' '; *o++ = 'u'; o = log_num(o, at - log_up_[pad] > 99999 ? 99999 : at - log_up_[pad]);
+        *o++ = ' '; *o++ = 't'; o = log_num(o, at % 100000u);   // (the time, to see one pad's press next to another's)
+        *o = 0;
+        if (what == 'R') log_up_[pad] = at; else if (what == 'P') log_hit_[pad] = at;
+        enaga::log(line);
+    }
+
     void on_pad_press(int pad, int velocity) override {
         touched();
+        log_pad('P', pad, velocity);
         splash_ = false;
         if (func_) func_used_ = true;
         for (int i = 0; i < kTrackCount; i++)          // the upper row: the track; with FUNC, its own screen
@@ -2376,6 +2395,11 @@ public:
                 // The upper row asks a firmer touch than the notes (a track chosen by a brush or a neighbour's hit,
                 // simon): no time window, so no note is ever skipped.
                 if (velocity < kTrackPadFloor) return;
+                {   // pressed again within kMergeMs of its last press: the same touch (a pad lands in two goes)
+                    const uint32_t at = enaga::event_ms();
+                    if (at - trk_hit_at_[i] < kMergeMs) return;
+                    trk_hit_at_[i] = at;
+                }
                 if (mode_ == kSongs && songs_page_ == 1) { live_assign(kTrackOrder[i]); return; }   // F4's recordings: load it here
                 trk_held_[i] = true;
                 trk_long_[i] = false;
@@ -2407,7 +2431,26 @@ public:
         // simon; louder since light touches count more). Pressed again soon after letting go (40 ms) and after the hit
         // (120 ms), much softer than that hit: the same hit, still held. A real quick note again is as firm: it plays.
         const uint32_t at = enaga::event_ms();
-        if (at - pad_up_at_[row] < 40 && at - pad_hit_at_[row] < 120 && velocity * 10 < pad_hit_vel_[row] * 6) { pad_down_[row] = true; return; }
+        // A pad often lands in two goes (simon's logs: a press, let go 4-11 ms later, pressed again 15-19 ms after the
+        // first, as firm or firmer): pressed again within kMergeMs of its last press, it is the same hit. Its release
+        // was kept back (pad_up_due_), the note goes on, as firm as the firmer press. No one plays a pad twice in 30 ms.
+        if (up_held_[row] && at - pad_hit_at_[row] < kMergeMs) {
+            up_held_[row] = false;
+            pad_down_[row] = true;
+            if (velocity > pad_hit_vel_[row] && played_.track == pad_track_[row] && played_.row == row && !played_.ms) {
+                groove_.lift(pad_track_[row], row, velocity);   // (the note this pad played, still going)
+                if (held_[row].active) record_force(held_[row].track, row, held_[row].step, velocity);
+                played_.velocity = velocity;
+            }
+            if (velocity > pad_hit_vel_[row]) pad_hit_vel_[row] = velocity;
+            log_pad('M', pad, velocity);
+            return;
+        }
+        // A pad can also come back alone well after a hit (simon's log: v3, half a second after a v19, a single tap):
+        // within a second of its hit, a press both tiny (under 8) and under a quarter of that hit is that hit's echo.
+        // Played softly on purpose, even a ghost note, a press is firmer than that: it plays.
+        if (at - pad_hit_at_[row] < 1000 && velocity < 8 && velocity * 4 < pad_hit_vel_[row]) { pad_down_[row] = true; log_pad('X', pad, velocity); return; }
+        if (at - pad_up_at_[row] < 40 && at - pad_hit_at_[row] < 120 && velocity * 10 < pad_hit_vel_[row] * 6) { pad_down_[row] = true; log_pad('X', pad, velocity); return; }
         pad_hit_vel_[row] = velocity;
         pad_hit_at_[row] = at;
         if (mode_ == kSongs && songs_page_ == 1) { if (live_pick_) live_load(kVoice3, row); return; }   // TRK7: which of its 8 pads
@@ -2441,6 +2484,7 @@ public:
 
     void on_pad_release(int pad) override {
         touched();
+        log_pad('R', pad, 0);
         for (int i = 0; i < kTrackCount; i++)
             if (kTrackPad[i] == pad) {
                 if (trk_held_[i] && !trk_long_[i] && trk_fx_[i]) mute_track(i, false);
@@ -2451,6 +2495,13 @@ public:
         const int row = row_of_pad(pad);
         if (row < 0) return;
         pad_up_at_[row] = enaga::event_ms();
+        if (pad_up_at_[row] - pad_hit_at_[row] < kMergeMs) { up_held_[row] = true; return; }   // (kept back: it may land again)
+        pad_up(row);
+    }
+
+    // A lower pad let go (on_pad_release, or kMergeMs after its press when it was let go sooner).
+    void pad_up(int row) {
+        up_held_[row] = false;
         pad_down_[row] = false;
         groove_.release(pad_track_[row], row);
         record_held(row);
@@ -2855,6 +2906,8 @@ public:
     }
 
     void update(uint32_t ms) override {
+        for (int r = 0; r < kRows; r++)        // a short press's release, kept back in case the pad landed again
+            if (up_held_[r] && enaga::ms() - pad_hit_at_[r] >= kMergeMs) pad_up(r);
         now_ = ms;
         // Enaga calls this on every turn of its main loop, about once an audio block. A full pass every 4 ms is
         // plenty for the lights and the held keys, and the turns between leave the processor's cache to the audio
@@ -4638,7 +4691,9 @@ private:
     volatile double loop_rec_at_ = 0.0;        // the LOOPER's recording: the transport's position (ticks) as it began
     volatile bool loop_rec_running_ = false, loop_rec_taken_ = true;   // (written by audio once armed)
     uint32_t pad_since_[kRows] = {};           // when each lower pad was pressed
-    uint32_t pad_hit_at_[kRows] = {}, pad_up_at_[kRows] = {};   // (event times) its last hit, its last release: a bounce
+    uint32_t pad_hit_at_[kRows] = {}, pad_up_at_[kRows] = {};
+    bool up_held_[kRows] = {};                 // let go within kMergeMs of its press: the release waits (pad_up)
+    uint32_t trk_hit_at_[kTrackCount] = {};    // an upper pad's last press   // (event times) its last hit, its last release: a bounce
     int pad_hit_vel_[kRows] = {};              // its last hit's velocity (a bounce is much softer)
     bool clr_held_ = false, clr_used_ = false;   // CLR held: a LOOPER pad empties its loop (used: no CLR then)
     bool clr_down_ = false, clr_long_ = false, clr_second_ = false;

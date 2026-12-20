@@ -2806,5 +2806,26 @@ int main() {
         t.check("stopped: the settings", g.tone_now(kPad, 1) == g.tone(kPad, 1));
     }
 
+    // A pad pressed again at once (it lands in two goes): the same note, firmer, never a second one.
+    for (int tk : {int(kDrums), int(kBass), int(kPad), int(kPiano)}) {
+        enaga::clock::stop();
+        static Groove soft, lifted, fresh;
+        for (Groove *g : {&soft, &lifted, &fresh}) { g->init(); for (int tr = 0; tr < kTrackCount; tr++) g->clear_track(tr); run(*g, 0.05); }
+        soft.hit(tk, 0, 40); lifted.hit(tk, 0, 40); fresh.hit(tk, 0, 110);
+        run(soft, 0.015); run(fresh, 0.015);
+        Buffer b = channel(run(lifted, 0.015), 0);     // (from before the lift: its moment is in what is checked)
+        lifted.lift(tk, 0, 110);
+        const Buffer a = channel(run(soft, 0.3), 0), b2 = channel(run(lifted, 0.3), 0), c = channel(run(fresh, 0.3), 0);
+        b.insert(b.end(), b2.begin(), b2.end());
+        if (tk == kPad || tk == kPiano) {             // (their notes: no click; how loud is the engines' own business)
+            t.below(tk == kPad ? "a NAPPE note lifted: no click" : "a piano note lifted: no click", click_ratio(b), 25.0);
+            continue;
+        }
+        t.check(tk == kDrums ? "a kick lifted: louder" : "a bass note lifted: louder", rms(b) > rms(a) * 1.8);
+        t.below(tk == kDrums ? "a kick lifted: no louder than a firm hit" : "a bass note lifted: no louder than a firm one", rms(b), rms(c) * 1.1);
+        // (no click: no worse than the firm note's own shape, which a bass at 110 reads about 26)
+        t.below(tk == kDrums ? "a kick lifted: no click" : "a bass note lifted: no click", click_ratio(b), std::fmax(25.0, 1.3 * click_ratio(c)));
+    }
+
     return t.finish();
 }

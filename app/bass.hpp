@@ -13,7 +13,8 @@ class BassVoice {
 public:
     // Starts a note. If the one before is still held (legato), it glides there instead, without starting over.
     void note_on(float hz, float velocity);
-    void note_off();                          // lets it fade out
+    void note_off();
+    void lift(float k) { offset_ += (last_ - offset_) * (1.0f - k), velocity_ *= k; }   // (the step fades in ~3 ms: no click)    // the same note, firmer (a pad's second press merged into it)                          // lets it fade out
     void set_cutoff(float amount);            // the filter, 0 (dark, round) to 1 (bright)
     void set_drive(float amount) { drive_ = amount; }       // GRAS: 0 clean to 1 saturated
     void set_wah(float amount) { wah_ = amount; }           // WAH: 0 to 1, more resonance and sweep

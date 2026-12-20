@@ -50,7 +50,7 @@ void WindVoice::hurry() {
 
 // A block at a time through Enaga's oscillators and filter: two sines a little apart, the octave above and a soft
 // twelfth (the strings are the saws), a low-pass, then the envelope.
-void PadVoice::render_add(float *out, uint32_t frames) {
+void PadVoice::render_body(float *out, uint32_t frames) {
     if (stage_ == kIdle) return;
     const float g = tan_pi(clamp(cutoff_, 20.0f, 18000.0f) / kRate), k = 2.0f - 2.0f * 0.2f;
     enaga_svf_coefficients coef;
@@ -818,7 +818,7 @@ void WindVoice::play(float *x, uint32_t n, float dt) {
 
 // A block: the level, the sound, then the tone (two low-passes, the sax opening with its level; a little drive; the
 // lows trimmed), each a short loop of its own.
-void WindVoice::render_add(float *out, uint32_t frames) {
+void WindVoice::render_body(float *out, uint32_t frames) {
     for (; frames > ENAGA_BLOCK_FRAMES; frames -= ENAGA_BLOCK_FRAMES, out += ENAGA_BLOCK_FRAMES)
         render_add(out, ENAGA_BLOCK_FRAMES);           // (more than a block: a block at a time)
     if (stage_ == kIdle) return;

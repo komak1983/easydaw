@@ -175,6 +175,9 @@ constexpr int melodic_slot(int t) { return t == kBass ? 0 : t == kPad ? 1 : t ==
 // in 64ths, on top of the track's). A setting's row: the drum's, the pad's for those, else row 0.
 constexpr bool loop_own(int p) { return p == kDrumGain || p == kDrumPan || p == kReverse || p == kStart || p == kEnd; }
 constexpr int param_row(int track, int row, int p) { return track == kDrums || (is_voice(track) && loop_own(p)) ? row : 0; }
+// Where a step's movement is kept (version 31): a note's own HAUTEUR, DUREE, FORCE on its line on every track, so each
+// note of a chord keeps its own (simon); the other settings as param_row.
+constexpr int move_row(int track, int row, int p) { return note_param(p) ? row : param_row(track, row, p); }
 
 // The voice's notes in MELODY mode, in semitones from the recording's own pitch (row 5): the bass's scale.
 constexpr int kVoiceNotes[kRows] = {-12, -9, -7, -5, -2, 0, 3, 5};
@@ -537,7 +540,8 @@ struct SongV15 {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 30;   // 30: the drum kit's knobs over each drum's (to_v30)
+constexpr uint32_t kSongVersion = 31;   // 31: a note's HAUTEUR DUREE FORCE on its own line, each note of a chord its own (to_v31)
+constexpr uint32_t kSongVersionV30 = 30;   // 30: the drum kit's knobs over each drum's (to_v30)
 constexpr uint32_t kSongVersionV29 = 29;   // 29: DUREE a multiplier over the notes' (to_v29)
 constexpr uint32_t kSongVersionV28 = 28;   // 28: a voice pad's HAUTEUR +-1 semitone, fine; GLOBAL ARPEGE -> REPETE (to_v28)
 constexpr uint32_t kSongVersionV27 = 27;   // 27: TRK 2-4 FILTRE is the track's analog filter (open at 100: to_v27)
@@ -1211,7 +1215,7 @@ public:
     float step_roll_steps(int track, int row, int step) const;   // DUREE ROUL: how many steps the roll covers (1: its own)
     int movement(int track, int row, int p, int step) const {
         if (step >= kMaxSteps) return track == kDrums && step < kStepIds ? pat_->ext_move_[row][p][step - kMaxSteps] : kNoMovement;
-        return step < 0 ? kNoMovement : pat_->movement_[track][param_row(track, row, p)][p][step];
+        return step < 0 ? kNoMovement : pat_->movement_[track][move_row(track, row, p)][p][step];
     }
     void record_movement(int track, int row, int p, int step, int value);
     void clear_movements(int track, int row);
@@ -1219,7 +1223,7 @@ public:
     // An octave on a note's step (0: none), over HAUTEUR.
     void mark_octave(int track, int row, int step, int octaves) {
         if (step < 0 || step >= kMaxSteps) return;
-        pat_->movement_[track][param_row(track, row, kPitch)][kPitch][step] =
+        pat_->movement_[track][move_row(track, row, kPitch)][kPitch][step] =
             int8_t(octaves == 0 ? kNoMovement : 12 * (octaves < -2 ? -2 : octaves > 2 ? 2 : octaves));
     }
     int step_value(int track, int row, int p, int step) const { return own_value(track, row, p, step); }   // a step's own setting (its pitch over HAUTEUR)
@@ -1229,7 +1233,7 @@ public:
     }
     void clear_movement(int track, int row, int p, int step) {   // one step's
         if (step >= kMaxSteps) { if (track == kDrums && step < kStepIds) pat_->ext_move_[row][p][step - kMaxSteps] = int8_t(kNoMovement); ext_serial_ = ext_serial_ + 1; }
-        else if (step >= 0) pat_->movement_[track][param_row(track, row, p)][p][step] = int8_t(kNoMovement);
+        else if (step >= 0) pat_->movement_[track][move_row(track, row, p)][p][step] = int8_t(kNoMovement);
     }
     bool has_movements(int track, int row) const;
     int value_at(int track, int row, int p, int step) const { return value(track, row, p, step); }

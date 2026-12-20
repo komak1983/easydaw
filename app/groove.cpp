@@ -334,7 +334,7 @@ void Groove::record_movement(int track, int row, int p, int step, int value) {
         if (track == kDrums && step < kStepIds) pat_->ext_move_[row][p][step - kMaxSteps] = clamp_param(p, p == kLength && value < 1 ? 1 : value);
         ext_serial_ = ext_serial_ + 1;
     } else if (step >= 0) {
-        pat_->movement_[track][param_row(track, row, p)][p][step] = clamp_param(p, p == kLength && value < 1 ? 1 : value);   // (a note lasts 1 at least)
+        pat_->movement_[track][move_row(track, row, p)][p][step] = clamp_param(p, p == kLength && value < 1 ? 1 : value);   // (a note lasts 1 at least)
     }
 }
 
@@ -343,7 +343,7 @@ void Groove::clear_movements(int track, int row) {
 }
 
 void Groove::clear_movements(int track, int row, int p) {
-    for (int st = 0; st < kMaxSteps; st++) pat_->movement_[track][param_row(track, row, p)][p][st] = int8_t(kNoMovement);
+    for (int st = 0; st < kMaxSteps; st++) pat_->movement_[track][move_row(track, row, p)][p][st] = int8_t(kNoMovement);
     if (track == kDrums) {
         for (int st = 0; st < kExtSteps; st++) pat_->ext_move_[row][p][st] = int8_t(kNoMovement);
         ext_serial_ = ext_serial_ + 1;
@@ -967,6 +967,21 @@ void to_v29(Song &song) {
 // Version 30: the drum kit's knobs over each drum's own (none: 0).
 void to_v30(Song &song) {
     for (int p = 0; p < kParamCount; p++) song.drum_kit[p] = 0;
+    song.version = kSongVersionV30;
+}
+
+// Version 31: a note's HAUTEUR, DUREE, FORCE kept on its own line (the bass, pad, piano and voices kept one for the
+// step, on line 0): each note on the step takes the step's.
+void to_v31(Song &song) {
+    for (int t = 0; t < kTrackCount; t++)
+        for (int p = 0; p < kParamCount; p++) {
+            if (!note_param(p) || param_row(t, 1, p) == 1) continue;
+            for (int st = 0; st < kMaxSteps; st++) {
+                const int8_t m = song.movements[t][0][p][st];
+                for (int r = 1; r < kRows; r++)
+                    song.movements[t][r][p][st] = (song.rows[t][r][st / kSteps] >> (st % kSteps) & 1u) ? m : int8_t(kNoMovement);
+            }
+        }
     song.version = kSongVersion;
 }
 
@@ -978,6 +993,7 @@ bool Groove::load_from(Song &song, int *tempo) {
     if (song.magic == kSongMagic && song.version == kSongVersionV27) to_v28(song);
     if (song.magic == kSongMagic && song.version == kSongVersionV28) to_v29(song);
     if (song.magic == kSongMagic && song.version == kSongVersionV29) to_v30(song);
+    if (song.magic == kSongMagic && song.version == kSongVersionV30) to_v31(song);
     if (song.magic != kSongMagic || song.version != kSongVersion) return false;
     fit_steps(song);
     for (int t = 0; t < kTrackCount; t++) {
@@ -1421,7 +1437,7 @@ void Groove::run_later(uint32_t frames) {
 }
 
 int32_t Groove::gate_frames(int track, int step, int row) const {
-    const float steps = length_units(track, 0, step) * (kind(track) == kPiano ? 0.5f : 1.0f);   // piano: half steps
+    const float steps = length_units(track, row, step) * (kind(track) == kPiano ? 0.5f : 1.0f);   // piano: half steps (the note's own)
     return int32_t(steps * step_frames(track, row));
 }
 
@@ -1432,7 +1448,7 @@ bool Groove::duplicate(int track) {
         const int n = length(track, r);
         for (int st = 0; st < n; st++) set_step(track, r, n + st, step(track, r, st));
         for (int p = 0; p < kParamCount; p++) {         // the bass's and the voice's movements are on row 0
-            if (r != param_row(track, r, p)) continue;
+            if (r != move_row(track, r, p)) continue;
             for (int st = 0; st < n; st++) pat_->movement_[track][r][p][n + st] = pat_->movement_[track][r][p][st];
         }
     }
@@ -1961,8 +1977,12 @@ EASYDAW_STEP_CODE void Groove::play_steps(int track, uint32_t rows, int i, int j
     if (kind(track) == kPad || kind(track) == kPiano) {   // chords, or ARPEGE
         bool chord[kRows] = {};
         uint32_t mask = 0;
-        for (int r = 0; r < kRows; r++) chord[r] = on(r), mask |= chord[r] ? 1u << r : 0u;
-        const float accent = accent_of(0);
+        int first = -1;
+        for (int r = 0; r < kRows; r++) {
+            chord[r] = on(r), mask |= chord[r] ? 1u << r : 0u;
+            if (chord[r] && first < 0) first = r;
+        }
+        const float accent = accent_of(first < 0 ? 0 : first);   // (each note's own FORCE: start() reads it on its line)
         start_arp(track, chord, i, accent);
         start_echo(track, mask, i, accent, -1);
         return;
@@ -1982,7 +2002,7 @@ EASYDAW_STEP_CODE void Groove::play_steps(int track, uint32_t rows, int i, int j
         start(track, note_row, velocity, i);
         // Its length, in quarter steps, at the tempo (swing aside).
         const float bar = 240.0f * float(ENAGA_SAMPLE_RATE) / enaga::dsp::clamp(enaga::clock::tempo(), 20.0f, 300.0f);
-        bass_gate_left_[m] = int32_t(length_units(track, 0, i) * 0.25f * bar / float(stretch));
+        bass_gate_left_[m] = int32_t(length_units(track, note_row, i) * 0.25f * bar / float(stretch));
         start_echo(track, 1u << note_row, i, velocity, bass_gate_left_[m]);
     }
 }

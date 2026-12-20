@@ -1394,7 +1394,13 @@ int main() {
         for (int tr = 0; tr < kTrackCount; tr++) a.clear_track(tr);
         for (int r : {0, 3}) a.set_step(kPiano, r, 0, true);
         a.set_param(kPiano, 0, kFx2, 1);                     // ARPEGE HAUT
-        a.record_movement(kPiano, 0, kLength, 0, 16);        // held 8 steps (piano: half steps), 2 s at 60 BPM
+        for (int r : {0, 3}) a.record_movement(kPiano, r, kLength, 0, 16);   // each note held 8 steps (piano: half steps), 2 s at 60 BPM
+        t.check("a chord's notes: each its own DUREE and FORCE (version 31)", [&] {
+            a.record_movement(kPiano, 3, kVelocity, 0, 40);
+            const bool own = a.movement(kPiano, 0, kVelocity, 0) == kNoMovement && a.movement(kPiano, 3, kVelocity, 0) == 40;
+            a.clear_movements(kPiano, 3, kVelocity);
+            return own;
+        }());
         a.set_strip(kPiano, Groove::kArpSpeed, 95);          // VIT ARP: about half a step apart (fast at the top)
         run_clock(60.0f, 0);
         (void)channel(run(a, 0.08), 0);
@@ -1415,7 +1421,8 @@ int main() {
             b.set_step(kPiano, 0, 0, true);
             b.set_step(kPiano, 3, 2, true);
             b.set_param(kPiano, 0, kFx2, 1);                 // ARPEGE HAUT
-            for (int st : {0, 2}) b.record_movement(kPiano, 0, kLength, st, 16);   // held 8 steps
+            b.record_movement(kPiano, 0, kLength, 0, 16);   // each held 8 steps (on its own line)
+            b.record_movement(kPiano, 3, kLength, 2, 16);
             b.set_strip(kPiano, Groove::kArpSpeed, 95);
             run_clock(60.0f, 0);
             (void)channel(run(b, 0.6), 0);                   // past step 2 (0.25 s a step at 60 BPM)

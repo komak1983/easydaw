@@ -133,7 +133,7 @@ En direct sur `GLOBAL` : `A` COMPRESS, `B` SATURATION, `C` GRAVE, `D` AIGU (coup
 
 | Groupe | Réglages |
 |---|---|
-| **A COULEUR** | FILTRE, GAMME, NOTE, PEIGNE (filtre en peigne accordé sur NOTE) |
+| **A COULEUR** | FILTRE, GAMME, NOTE, PEIGNE (filtre en peigne accordé sur NOTE ; à fond vers 80, au-delà les basses du morceau reviennent, toutes à 127) |
 | **B ESPACE** | DUB (un écho de cassette sur tout le morceau, à part : plus on monte, plus il est long et répète), TPS DELAI (le temps du DELAI des pistes, de 1 à 12 pas), REV TAILLE, REV TON (la réverbe des pistes) |
 | **C NOTE** | HAUTEUR, DUREE, TEMPO, SWING |
 | **D SALE** | REPETE (à chaque temps, le début du son est rejoué en boucle : OFF, blanche, noire, croche, double, puis 1/32 et 1/64 pour un effet glitch), TRITURE, POMPE (tout baisse à chaque temps puis remonte), VIT POMPE (blanche, noire, croche, double) |

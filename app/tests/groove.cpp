@@ -1835,6 +1835,22 @@ int main() {
             std::snprintf(what, sizeof what, "pad model %d played fast: no click", model);
             t.below(what, worst, 0.01);
         }
+        // PEIGNE: past 80 the mix's lows come back (simon): a 60 Hz tone keeps more of itself at 127 than at 80.
+        {
+            auto low_left = [](int amount) {
+                Comb c;
+                double e = 0;
+                for (int b = 0; b < 400; b++) {
+                    float l[64], r[64];
+                    for (int i = 0; i < 64; i++) l[i] = r[i] = 0.3f * float(std::sin(6.2831853 * 60.0 * double(b * 64 + i) / 48000.0));
+                    c.process(l, r, 64, amount, 220.0f);
+                    if (b > 200) for (int i = 0; i < 64; i++) e += double(l[i]) * l[i];
+                }
+                return e;
+            };
+            const double full = low_left(80), back = low_left(127), dry = low_left(0);
+            t.check("PEIGNE 127: the lows back", std::fabs(back - dry) < std::fabs(full - dry) * 0.5);
+        }
         // REPETE (GLOBAL): each beat, its first sixteenth caught and played again over the rest of the beat (DOUBLE).
         {
             Groove g;

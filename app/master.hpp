@@ -35,6 +35,7 @@ private:
     float line_[2][kLine] = {};
     int at_ = 0;
     float wet_ = 0.0f;                                   // glides to the knob (no click)
+    float bass_ = 0.0f, low_dry_[2] = {}, low_wet_[2] = {};   // past full: the lows let through again (simon)
 };
 
 // POMPE: the whole mix ducked on each beat and coming back (a sidechain's pumping, as on the dance floor).

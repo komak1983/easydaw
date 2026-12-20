@@ -440,30 +440,41 @@ void Dub::process(float *left, float *right, uint32_t frames, float dub, float b
     enaga_add(right, wet_r, int(frames));
 }
 
+// PEIGNE (simon): full at 80 of 127 (it took the whole knob); past it, the lows (under about 250 Hz) of the mix
+// as it was come back in, all of them at 127, so the comb rings over a bass that stays.
 void Comb::process(float *left, float *right, uint32_t frames, int amount, float hz) {
     using namespace enaga::dsp;
-    const float target = float(amount) * (1.0f / 127.0f);
-    if (target <= 0.0f && wet_ <= 0.0f) return;
+    constexpr float kFull = 80.0f, kLow = 0.0322f;       // (a one-pole at about 250 Hz)
+    const float target = clamp(float(amount) * (1.0f / kFull), 0.0f, 1.0f);
+    const float bass_target = clamp((float(amount) - kFull) * (1.0f / (127.0f - kFull)), 0.0f, 1.0f);
+    if (target <= 0.0f && wet_ <= 0.0f) { bass_ = 0.0f; return; }
     const float period = clamp(float(ENAGA_SAMPLE_RATE) / (hz > 1.0f ? hz : 130.8f), 8.0f, float(kLine - 4));
     const int whole = int(period);
     const float frac = period - float(whole), from = wet_, step = (target - from) / float(frames);
+    const float bass_from = bass_, bass_step = (bass_target - bass_from) / float(frames);
     float *const side[2] = {left, right};
     constexpr int mask = kLine - 1;
     for (int c = 0; c < 2; c++) {
         float *const d = line_[c], *const x = side[c];
         int at = at_;
-        float w = from;
+        float w = from, b = bass_from, ld = low_dry_[c], lw = low_wet_[c];
         for (uint32_t i = 0; i < frames; i++) {
             const float a0 = d[(at - whole) & mask], a1 = d[(at - whole - 1) & mask];
             const float back = a0 + frac * (a1 - a0);
             const float g = 0.55f + 0.4f * w;        // the ring: longer as it turns up
-            const float y = x[i] + g * back;
+            const float dry = x[i];
+            const float y = dry + g * back;
             d[at] = soft_clip(y);                    // (never runs away)
-            x[i] = x[i] + w * (y * (1.0f - g) * 1.6f - x[i]);   // towards the comb, level kept about the same
+            const float out = dry + w * (y * (1.0f - g) * 1.6f - dry);   // towards the comb, level kept about the same
+            ld += kLow * (dry - ld);
+            lw += kLow * (out - lw);
+            x[i] = out + b * (ld - lw);              // the comb's lows swapped for the mix's
             at = (at + 1) & mask;
             w += step;
+            b += bass_step;
         }
-        if (c == 1) at_ = at, wet_ = w;
+        low_dry_[c] = ld, low_wet_[c] = lw;
+        if (c == 1) at_ = at, wet_ = w, bass_ = b;
     }
 }
 

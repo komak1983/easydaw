@@ -1176,12 +1176,13 @@ public:
     bool is_arp(int t) const { return !song_owner() && t == 7 && arp_track(); }
     // GLOBAL's REPETE: short (the knob view) and whole (turned).
     static const char *repeat_short(int v) {
-        static const char *const k[Repeat::kChoices] = {"OFF", "BLANCH", "NOIRE", "CROCHE", "DOUBLE", "1/32", "1/64"};
+        static const char *const k[Repeat::kChoices] = {"OFF", "BLANCH", "NOIRE", "CROCHE", "DOUBLE", "1/32", "1/64", "1/128", "1/256"};
         return k[Repeat::choice(v)];
     }
     static const char *repeat_long(int v) {
         static const char *const k[Repeat::kChoices] = {"REPETE: OFF", "REPETE: BLANCHE", "REPETE: NOIRE", "REPETE: CROCHE",
-            "REPETE: DOUBLE", "REPETE: 1/32 GLITCH", "REPETE: 1/64 GLITCH"};
+            "REPETE: DOUBLE", "REPETE: 1/32 GLITCH", "REPETE: 1/64 GLITCH",
+            "REPETE: 1/128", "REPETE: 1/256"};
         return k[Repeat::choice(v)];
     }
     // What a setting shows: its value, or for the scale and the key their names.
@@ -2967,7 +2968,7 @@ public:
                 } else if (on) {
                     // An octave on the note (the black keys): an octave down, its top cut; up, its bottom; two, more.
                     const int m = groove_.movement(track_, row, kPitch, first + step % n);
-                    int o = m != kNoMovement && m % 12 == 0 ? m / 12 : 0;
+                    int o = is_octave_mark(m) ? m - kOctaveMark : m != kNoMovement && m % 12 == 0 ? m / 12 : 0;
                     o = o < -2 ? -2 : o > 2 ? 2 : o;
                     const int cut = (o < 0 ? -o : o) * (row_h > 9 ? 2 : 1), top = o < 0 ? cut : 0;
                     // FORCE = brightness; a note shorter than its step, narrower; ROULE = the note cut in its hits.
@@ -3953,12 +3954,20 @@ private:
     bool moving(int p) const {
         for (int r = 0; r < kRows; r++) {
             if (!turns_row(r, p)) continue;
-            for (int st = 0; st < kMaxSteps; st++) if (groove_.movement(track_, r, p, st) != kNoMovement) return true;
+            for (int st = 0; st < kMaxSteps; st++) {
+                const int m = groove_.movement(track_, r, p, st);
+                if (m != kNoMovement && !(p == kPitch && is_octave_mark(m))) return true;   // (a note's octave: not an automation)
+            }
         }
         return false;
     }
     void clear_moves(int p) {
-        for (int r = 0; r < kRows; r++) if (turns_row(r, p)) groove_.clear_movements(track_, r, p);
+        for (int r = 0; r < kRows; r++) {
+            if (!turns_row(r, p)) continue;
+            if (p != kPitch) { groove_.clear_movements(track_, r, p); continue; }
+            for (int st = 0; st < kMaxSteps; st++)   // HAUTEUR: its automation, not the octaves the notes were played in
+                if (!is_octave_mark(groove_.movement(track_, r, kPitch, st))) groove_.clear_movement(track_, r, kPitch, st);
+        }
     }
     void reset_param(int p) {
         for (int r = 0; r < kRows; r++)
@@ -3988,7 +3997,7 @@ private:
         } else if (kParamMax[p] - kParamMin[p] > 20 && !exact_turn_) delta *= accel(kParamMax[p] - kParamMin[p]);   // wide ranges: faster when turned fast
         const int row = selected_[track_], step = groove_.playhead(track_, row);
         if (step_held_ >= 0) {                   // a STEP held: that step's setting, as a movement on it
-            const int m = groove_.movement(track_, row, p, step_held_);
+            const int m = groove_.movement(track_, row, p, step_held_) == kNoMovement ? kNoMovement : groove_.step_value(track_, row, p, step_held_);
             int v = (m != kNoMovement ? m : groove_.param(track_, row, p)) + delta;
             v = v < param_floor(p) ? param_floor(p) : v > kParamMax[p] ? kParamMax[p] : v;
             for (int r = 0; r < kRows; r++)
@@ -3998,10 +4007,13 @@ private:
             return;
         }
         const bool all = track_ == kDrums && !one_drum();
-        if (recording_ && enaga::clock::running() && step >= 0) {
+        // FORCE and DUREE turned (no STEP held): the track's multiplier over every note's own (each note keeps the force
+        // and length it was played with, simon), never written on the steps nor erasing them, REC or not.
+        const bool over_notes = p == kVelocity || p == kLength;
+        if (recording_ && enaga::clock::running() && step >= 0 && !over_notes) {
             const Touch &was = touch_[p];
             const bool going_on = was.active && was.track == track_ && was.row == row && was.all == all;
-            const int m = groove_.movement(track_, row, p, step);
+            const int m = groove_.movement(track_, row, p, step) == kNoMovement ? kNoMovement : groove_.step_value(track_, row, p, step);
             // The hand first: a knob being turned goes on from its own value, not from what the song plays.
             int v = (going_on ? was.value : m != kNoMovement ? m : last_turned_[track_][param_row(track_, row, p)][p]) + delta;
             v = v < param_floor(p) ? param_floor(p) : v > kParamMax[p] ? kParamMax[p] : v;
@@ -4020,8 +4032,8 @@ private:
                 groove_.set_param(track_, r, p, v);
                 last_turned_[track_][param_row(track_, r, p)][p] = groove_.param(track_, r, p);
             }
-            if (moving(p)) {
-                clear_moves(p);
+            if (!over_notes && moving(p)) {
+                clear_moves(p);                  // (HAUTEUR: the notes' octaves stay, clear_moves keeps them)
                 show_text("AUTO EFFACEE");
             } else {
                 show_value(name, roll_count(p) ? hits_of(groove_.param(track_, row, p)) : groove_.param(track_, row, p), sign);
@@ -4362,8 +4374,8 @@ private:
         if (step < 0) return;
         const int o = groove_.octave(track), base = groove_.param(track, row, kPitch);
         const int m = groove_.movement(track, row, kPitch, step);
-        if (o != 0) groove_.record_movement(track, row, kPitch, step, base + 12 * o);
-        else if (m != kNoMovement && m != base && (m - base) % 12 == 0) groove_.clear_movement(track, row, kPitch, step);
+        if (o != 0) groove_.mark_octave(track, row, step, o);   // (relative to HAUTEUR: turning it moves the note too)
+        else if (is_octave_mark(m) || (m != kNoMovement && m != base && (m - base) % 12 == 0)) groove_.clear_movement(track, row, kPitch, step);
     }
     // How hard a pad was hit while recording: FORCE 1 (softly) to 10 (hard) on its step, as a knob movement.
     void record_force(int track, int row, int step, int velocity) {

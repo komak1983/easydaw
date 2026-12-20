@@ -2359,11 +2359,12 @@ public:
             }
         const int row = row_of_pad(pad);
         if (row < 0) return;
-        // A pad hit hard can bounce: its reading dips under the release level and back at once. Only that is the same
-        // hit: pressed again within 6 ms of letting go and 30 ms of the hit, quicker than any finger (25/80 ms skipped
-        // real fast notes, simon).
+        // A pad hit hard bounces: its reading dips under the release level and comes back, a softer hit (ghost notes,
+        // simon; louder since light touches count more). Pressed again soon after letting go (40 ms) and after the hit
+        // (120 ms), much softer than that hit: the same hit, still held. A real quick note again is as firm: it plays.
         const uint32_t at = enaga::event_ms();
-        if (at - pad_up_at_[row] < 6 && at - pad_hit_at_[row] < 30) { pad_down_[row] = true; return; }
+        if (at - pad_up_at_[row] < 40 && at - pad_hit_at_[row] < 120 && velocity * 10 < pad_hit_vel_[row] * 6) { pad_down_[row] = true; return; }
+        pad_hit_vel_[row] = velocity;
         pad_hit_at_[row] = at;
         if (mode_ == kSongs && songs_page_ == 1) { if (live_pick_) live_load(kVoice3, row); return; }   // TRK7: which of its 8 pads
         pad_down_[row] = true;
@@ -4563,6 +4564,7 @@ private:
     volatile bool loop_rec_running_ = false, loop_rec_taken_ = true;   // (written by audio once armed)
     uint32_t pad_since_[kRows] = {};           // when each lower pad was pressed
     uint32_t pad_hit_at_[kRows] = {}, pad_up_at_[kRows] = {};   // (event times) its last hit, its last release: a bounce
+    int pad_hit_vel_[kRows] = {};              // its last hit's velocity (a bounce is much softer)
     bool clr_held_ = false, clr_used_ = false;   // CLR held: a LOOPER pad empties its loop (used: no CLR then)
     bool clr_down_ = false, clr_long_ = false, clr_second_ = false;
     int clr_taps_ = 0;

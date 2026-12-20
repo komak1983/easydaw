@@ -17,7 +17,7 @@ Une groovebox pensée pour les enfants (et le jeu sans prise de tête) sur **Son
 |---|---|---|
 | ![La grille de la batterie en train de jouer : la force en clair ou foncé, les roulements en dents](docs/img/ecran-batterie.png) | ![Le piano : chaque note longue tire un trait jusqu'à sa fin](docs/img/ecran-piano.png) | ![GLOBAL : les 7 pistes et leurs pas, la tête de lecture](docs/img/ecran-home.png) |
 | **Effets d'une piste (groupe B)** | **GLOBAL, groupe D : la pompe** | **Choix des sons, par famille** |
-| ![Menu PISTE : REVERB, ECHO, FLANGER, LARGEUR sur les boutons A-D](docs/img/ecran-piste.png) | ![GLOBAL D : ARPEGE, TRITURE, POMPE, VIT POMPE](docs/img/ecran-global-pompe.png) | ![Un pad de batterie tenu : les caisses claires de tous les kits](docs/img/ecran-sons.png) |
+| ![Menu PISTE : REVERB, DELAI, FLANGER, LARGEUR sur les boutons A-D](docs/img/ecran-piste.png) | ![GLOBAL D : ARPEGE, TRITURE, POMPE, VIT POMPE](docs/img/ecran-global-pompe.png) | ![Un pad de batterie tenu : les caisses claires de tous les kits](docs/img/ecran-sons.png) |
 
 ![Qui fait quoi : la rangée du haut choisit la piste, celle du bas joue, et les touches principales](docs/img/commandes.svg)
 
@@ -86,7 +86,7 @@ En haut de l'écran, à côté du tempo, une icône rappelle la piste active.
 | **OK** | Sur la page vide après la dernière mesure : ajoute une mesure ; sur la dernière : l'enlève |
 | **TRK** | Choisit la piste ; sur TRK 2-4, la toucher encore passe du menu `PISTE` au menu `SYNTHESE` |
 | **2 touches noires (OCTAVE)** | Changent l'octave des pads ; batterie : les pas 17 à 64 d'une ligne étirée |
-| **VALUE (rotation)** | Volume de la piste (le volume général = bouton VOLUME de la machine) ; appuyé : réglages de base (ECHO, PAN, GRAVE, AIGU) |
+| **VALUE (rotation)** | Volume de la piste (le volume général = bouton VOLUME de la machine) ; appuyé : réglages de base (DELAI, PAN, GRAVE, AIGU) |
 | **F3 / F4 / F7 / F8** | `F3` : aide de l'écran ; `F4` : morceaux ; `F7` : `GLOBAL` ; `F8` : le son de la piste (`F8` tenu : sons enregistrés) |
 | **FUNC (F1)** | Tenu : raccourcis cachés ; touché seul : leur aide à l'écran |
 | **REC** | Enregistre les pads et boutons ; tenu : micro (batterie : puis toucher le pad ; voix : pad tenu + `REC`) |
@@ -100,18 +100,18 @@ Ces 4 boutons sont **assignables** : tourne n'importe quel réglage (dans un gro
 
 **Appuyer** sur A, B, C ou D ouvre son groupe de 4 réglages (le titre dit lequel, par exemple `PISTE A: COULEUR`) ; rappuyer le referme. Tenir le bouton remet le groupe comme au début. Sur TRK 2-4, toucher la piste une fois de plus passe de `PISTE` (le son de la piste) à `SYNTHESE` (l'instrument).
 
-Même réglage = même place partout : A1 FILTRE, A2 RADIO (pistes 2-4 : ENVELOPPE du filtre), B1 REVERB (FLOU sur les voix), B2 ECHO, D1 DISTO, D2 ECRASE.
+Même réglage = même place partout : A1 FILTRE, A2 RADIO (pistes 2-4 : ENVELOPPE du filtre), B1 REVERB (FLOU sur les voix), B2 DELAI, D1 DISTO, D2 ECRASE. `DELAI` envoie le son de la piste dans le délai du morceau (son temps : GLOBAL, `TPS DELAI`). `ECHO REPET` et `ECHO TEMPS` (pistes 2 à 4) rejouent les notes elles-mêmes : combien de fois (1 à 8 FOIS, OFF) et tous les combien (1 à 16 PAS).
 
 Pistes 2 à 4, groupe A = `FILTRE` : un vrai filtre analogique, rond et chaud, après l'instrument. `FREQUENCE` = où il coupe (il suit aussi un peu la note), `ENVELOPPE` = curseur au centre : à droite chaque note ouvre le filtre puis il se referme, à gauche l'inverse, `TYPE` = LP (coupe les aigus), BP (garde le milieu) ou HP (coupe les graves), chacun en 12 dB (doux) ou 24 dB (raide), `RESO` = le pic qui chante à la fréquence (de 0 à 100 ; au-dessus de 100 il sature et chante tout seul, sans devenir plus fort). Basse, groupe C : `WAH` = chaque note ouvre un filtre qui chante puis il descend (`BALAYE` = en combien de temps), sur toutes les basses, 8 bits compris.
 
 | Groupe | Batterie | Basse (PISTE) | Piano / Nappe (PISTE) | SPLIT | KEY | LOOPER |
 |---|---|---|---|---|---|---|
 | **A COULEUR** | FILTRE, RADIO, COUPE BAS, RESO COUPE | (titre FILTRE) FREQUENCE, ENVELOPPE, TYPE, RESO | idem basse | FILTRE, RADIO, ROBOT, VOIX ROBOT | FILTRE, RADIO, NUAGE, HAUT NUAGE | FILTRE, RADIO, ROBOT, ENVEL BEGAIE |
-| **B ESPACE** | REVERB, ECHO, REV TAILLE, REV TON | REVERB, ECHO, FLANGER, LARGEUR | idem basse | FLOU, ECHO, BEGAIE, HASARD | FLOU, ECHO, GRAIN, TAILLE GRAIN | FLOU, ECHO, BEGAIE, RALENTI |
+| **B ESPACE** | REVERB, DELAI, REV TAILLE, REV TON | REVERB, DELAI, FLANGER, LARGEUR | idem basse | FLOU, DELAI, BEGAIE, HASARD | FLOU, DELAI, GRAIN, TAILLE GRAIN | FLOU, DELAI, BEGAIE, RALENTI |
 | **C NOTE** (TRK 2-4 : MOUVEMENT) | HAUTEUR, DUREE, PENTE ROUL, ENVELOPPE | WAH, BALAYE, ECHO REPET, ECHO TEMPS (écho MIDI) | TREMOLO / VAGUE, VITESSE, ECHO REPET, ECHO TEMPS | HAUTEUR, DUREE, ATTAQUE, RELACHE | HAUTEUR, DUREE, ATTAQUE, RELACHE | HAUTEUR, DUREE, ATTAQUE, RELACHE |
 | **D SALE** | DISTO, ECRASE, COMPRESSE, CRUNCH | DISTO, ECRASE, COMPRESSE, GRAS | DISTO, ECRASE, COMPRESSE, LOFI | DISTO, ECRASE, COMPRESSE, CRUNCH | DISTO, ECRASE, COMPRESSE, CRUNCH | DISTO, ECRASE, COMPRESSE, CRUNCH |
 
-Pad de batterie tenu (ce son, comme une boîte à rythmes analogique) : A FILTRE, TIMBRE, CHUTE HAUTEUR, DOSE BRUIT ; B REVERB, ECHO, FLANGER, TEMPS FLANG ; C HAUTEUR, DUREE, PENTE ROUL, ENVELOPPE ; D DISTO, VARIATION, ATTAQUE CLIC, CRUNCH. PENTE ROUL : à gauche, le roulement baisse (decrescendo) ; à droite, il monte (crescendo).
+Pad de batterie tenu (ce son, comme une boîte à rythmes analogique) : A FILTRE, TIMBRE, CHUTE HAUTEUR, DOSE BRUIT ; B REVERB, DELAI, FLANGER, TEMPS FLANG ; C HAUTEUR, DUREE, PENTE ROUL, ENVELOPPE ; D DISTO, VARIATION, ATTAQUE CLIC, CRUNCH. PENTE ROUL : à gauche, le roulement baisse (decrescendo) ; à droite, il monte (crescendo).
 
 Pistes 2 à 4 : **PISTE** = le son après l'instrument (filtres, effets, envois). **SYNTHESE** (`TRK` touché deux fois) = l'instrument et ses notes :
 
@@ -133,7 +133,7 @@ En direct sur `GLOBAL` : `A` COMPRESS, `B` SATURATION, `C` GRAVE, `D` AIGU (coup
 | Groupe | Réglages |
 |---|---|
 | **A COULEUR** | FILTRE, GAMME, NOTE, PEIGNE (filtre en peigne accordé sur NOTE) |
-| **B ESPACE** | DUB, TPS ECHO, REV TAILLE, REV TON |
+| **B ESPACE** | DUB, TPS DELAI, REV TAILLE, REV TON |
 | **C NOTE** | HAUTEUR, DUREE, TEMPO, SWING |
 | **D SALE** | ARPEGE, TRITURE, POMPE (tout baisse à chaque temps puis remonte), VIT POMPE (blanche, noire, croche, double) |
 

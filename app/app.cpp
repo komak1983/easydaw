@@ -667,7 +667,7 @@ public:
                                                  {kMasterArp, kMasterCrush, kMasterRing, kMasterRingTone}};      // ARPEGE D1 as on TRK 2-4, TRITURE where ECRASE is, POMPE where COMPRESSE is, VIT POMPE
     static constexpr const char *kSongNames[kMasterAll + 3] = {
         "FILTRE", "TRITURE", "PEIGNE", "DUB", "GAMME", "NOTE", "COMPRESS", "SATURATION", "GRAVE", "AIGU", "ARPEGE",
-        "DUREE", "VOYELLE", "HAUTEUR", "RADIO", "VINYLE", "POMPE", "REV TAILLE", "REV TON", "VIT POMPE", "TEMPO", "SWING", "TPS ECHO"};
+        "DUREE", "VOYELLE", "HAUTEUR", "RADIO", "VINYLE", "POMPE", "REV TAILLE", "REV TON", "VIT POMPE", "TEMPO", "SWING", "TPS DELAI"};
     static bool song_signed(int t) { return t == kMasterFilter || t == kMasterLow || t == kMasterHigh || t == kMasterTranspose || t == kMasterRingTone; }
     int song_value(int t) const {
         return t < kMasterAll ? master_now(t) : t == kSongTempo ? tempo_ : t == kSongSwing ? groove_.swing() : groove_.echo_time();
@@ -861,26 +861,57 @@ public:
         if (!(shown_[0] == 'A' && shown_[1] == 'U'))     // (AUTO EFFACEE stays)
             show_text(kTypes[filter_type(now())]);
     }
+    // ECHO REPET and ECHO TEMPS (the MIDI echo) in words, not numbers (simon): how many times, how many steps apart.
+    // As Groove::start_echo counts them. False for the other settings.
+    static bool echo_words(char *out, int k, int v) {
+        int n = 0;
+        const char *unit;
+        if (k == Groove::kEchoRepeats) {
+            if (v <= 0) { out[0] = 'O', out[1] = 'F', out[2] = 'F', out[3] = 0; return true; }
+            n = 1 + v * 8 / (kSoundMax + 1), unit = " FOIS";
+        } else if (k == Groove::kEchoSteps) {
+            n = 1 + v * 16 / (kSoundMax + 1), unit = " PAS";
+        } else {
+            return false;
+        }
+        int i = 0;
+        if (n >= 10) out[i++] = char('0' + n / 10);
+        out[i++] = char('0' + n % 10);
+        for (; *unit; unit++) out[i++] = *unit;
+        out[i] = 0;
+        return true;
+    }
+    void strip_show(const char *name, int k, int v) {
+        char words[8];
+        if (!echo_words(words, k, v)) { show_value(name, v, k == Groove::kFilterEnv); return; }
+        char text[22];
+        int i = 0;
+        for (; name[i] && i < 11; i++) text[i] = name[i];
+        text[i++] = ':', text[i++] = ' ';
+        for (int j = 0; words[j] && i < 21; j++) text[i++] = words[j];
+        text[i] = 0;
+        show_text(text);
+    }
     void strip_value_turn(int k, int delta, const char *name) {
         const int step = groove_.master_playhead();
         if (step_held_ >= 0) {
             step_turned_ = true;
             const int m = groove_.strip_movement(track_, k, step_held_);
             groove_.record_strip(track_, k, step_held_, (m != kNoMovement ? m : groove_.strip_get(track_, k)) + delta);
-            show_value(name, groove_.strip_movement(track_, k, step_held_), k == Groove::kFilterEnv);
+            strip_show(name, k, groove_.strip_movement(track_, k, step_held_));
             return;
         }
         if (recording_ && enaga::clock::running() && step >= 0) {
             Lane &l = lane_touch(kLaneStrip, track_, 0, k, groove_.strip_now(track_, k), step);
             groove_.record_strip(track_, k, step, l.value + delta);
             l.value = groove_.strip_movement(track_, k, step);
-            show_value(name, l.value, k == Groove::kFilterEnv);
+            strip_show(name, k, l.value);
             return;
         }
         const bool moved = groove_.strip_moving(track_, k);
         groove_.set_strip(track_, k, groove_.strip_get(track_, k) + delta);
         if (moved) groove_.clear_strip_movements(track_, k), show_text("AUTO EFFACEE");
-        else show_value(name, groove_.strip_get(track_, k), k == Groove::kFilterEnv);
+        else strip_show(name, k, groove_.strip_get(track_, k));
     }
     // Whether a setting of the group has movements (a small mark by it).
     bool target_moving(int t) const {
@@ -922,7 +953,7 @@ public:
         }
         if (t >= kModT) return mod_name(groove_.kind(track_), t - kModT - 4);
         if (t >= kSynthT) { static const char *const kSynthNames[4] = {"TIMBRE SON", "DOSE BRUIT", "VARIATION", "DISTO SON"}; return kSynthNames[t - kSynthT]; }
-        if (t == kEchoTime) return "TPS ECHO";
+        if (t == kEchoTime) return "TPS DELAI";
         if (t >= 20) return kStepNames[t - 20];
         return kMixNames[t - 16];
     }
@@ -1109,6 +1140,7 @@ public:
             out[i] = 0;
             return;
         }
+        if (!song_owner() && t >= kStripT && t < kStripT + Groove::kStripSettings && echo_words(out, t - kStripT, v)) return;   // ECHO REPET / TEMPS: in words
         if (!song_owner() && t == 11 && arp_track()) {   // OCTAVE ARP: 1 to 3 octaves
             const char *const kOct[3] = {"1 OCT", "2 OCT", "3 OCT"};
             const char *n = kOct[Groove::arp_octaves(v) - 1];
@@ -2664,7 +2696,7 @@ public:
             if (k == 1) return is_voice(track) ? "FLOU" : "REVERB";
             return kFxNames[groove_.kind(track)][k - 2];
         }
-        static const char *const kFirst[4] = {"HAUTEUR", "ECHO", "DUREE", "FILTRE"};
+        static const char *const kFirst[4] = {"HAUTEUR", "DELAI", "DUREE", "FILTRE"};   // (DELAI: the sound sent to the song's delay; ECHO is the notes played again, ECHO MIDI)
         return kFirst[k];
     }
     static int effect_param(int k, bool second) {

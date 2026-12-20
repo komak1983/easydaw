@@ -12,7 +12,7 @@ float glide(float now, float to) { return now + (to - now) * 0.25f; }
 }  // namespace
 
 void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix) {
-    if (mix.idle() && now_.idle()) return;
+    if (mix.idle() && now_.idle() && fm_now_ == 0.0f) return;
     now_.tilt = glide(now_.tilt, mix.tilt);
     now_.chorus = glide(now_.chorus, mix.chorus);
     now_.vibrato = glide(now_.vibrato, mix.vibrato);
@@ -29,11 +29,13 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix) {
     if (now_.tilt != 0.0f) {
         const float dark = now_.tilt < 0.0f ? -now_.tilt : 0.0f, bright = now_.tilt > 0.0f ? now_.tilt : 0.0f;
         float ld = low_dark_, lb = low_bright_;
+        // Darker: the low-pass goes down too as it's turned (1.2 kHz to about 80 Hz: a muffled, felt hammer).
+        const float cd = 0.14f * exp2(-4.0f * dark), wet = dark * 1.5f > 1.0f ? 1.0f : dark * 1.5f;
         for (uint32_t i = 0; i < n; i++) {
             const float x = mono[i];
-            ld += 0.14f * (x - ld);
+            ld += cd * (x - ld);
             lb += 0.18f * (x - lb);
-            mono[i] = x + dark * (ld - x) + 1.4f * bright * (x - lb);
+            mono[i] = x + wet * (ld - x) + 1.4f * bright * (x - lb);
         }
         low_dark_ = ld, low_bright_ = lb;
     }
@@ -63,11 +65,32 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix) {
     }
     // A harder wave: driven into the soft clip and brought back (never louder), blended in.
     if (now_.hard > 0.0f) {
-        const float h = now_.hard, g = 1.0f + 6.0f * h, back = 1.0f / g;
+        // (driven harder, brought back to the level a usual note has: the change is heard on soft sounds too)
+        const float h = now_.hard, g = 1.0f + 30.0f * h, back = 0.2f / soft_clip(0.2f * g);
         for (uint32_t i = 0; i < n; i++) {
             const float x = mono[i], y = soft_clip(x * g) * back;
             mono[i] = x + h * (y - x);
         }
+    }
+    // FM: the sound read back from a tiny delay whose length swings at an odd, fast rate (about 173 Hz): its phase
+    // modulated at audio rate, sidebands that clash (BRUIT past half way).
+    fm_now_ = glide(fm_now_, mix.fm);
+    if (fm_now_ < 0.002f && mix.fm == 0.0f) fm_now_ = 0.0f;
+    if (fm_now_ > 0.0f) {
+        const float depth = 14.0f * fm_now_, step = 173.3f / kRate;
+        uint32_t at = fm_at_;
+        float ph = fm_phase_;
+        for (uint32_t i = 0; i < n; i++) {
+            fm_buf_[at] = mono[i];
+            const float r = float(at) + float(kFm) - (20.0f + depth * sin_turns(ph));
+            const uint32_t k = uint32_t(int32_t(r));
+            const float f = r - float(int32_t(r)), a = fm_buf_[k & (kFm - 1)], b = fm_buf_[(k + 1) & (kFm - 1)];
+            mono[i] = a + (b - a) * f;
+            ph += step;
+            ph -= ph >= 1.0f ? 1.0f : 0.0f;
+            at = (at + 1) & (kFm - 1);
+        }
+        fm_at_ = at, fm_phase_ = ph;
     }
     // A breath of noise, following the sound's own level (no hiss in silence).
     if (now_.noise > 0.0f) {

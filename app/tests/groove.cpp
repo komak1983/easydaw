@@ -90,6 +90,41 @@ int main() {
         t.below("DUB: never runs away", peak(b), 1.5);
     }
 
+    // Every synthesis setting of every instrument (TRK 2-4) does something: its lowest against its highest.
+    {
+        int dead = 0;
+        // The settings shown (SYNTHESE groups): bass, pad, piano. GLISSE (bass 1) needs two notes: left out.
+        static const bool kShown[3][12] = {{0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1},
+                                           {1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1},
+                                           {1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1}};
+        for (int track : {int(kBass), int(kPad), int(kPiano)})
+            for (int model = 0; model < kInstrumentCount[track]; model++)
+                for (int k = 0; k < 12; k++) {
+                    if (!kShown[track == kBass ? 0 : track == kPad ? 1 : 2][k]) continue;
+                    double level[2] = {}, diff = 0.0;
+                    Buffer out[2];
+                    for (int hi = 0; hi < 2; hi++) {
+                        enaga::clock::stop();
+                        Groove g;
+                        g.init();
+                        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+                        g.set_instrument(track, model);
+                        g.set_synth(track, 0, k, hi ? 127 : -127);
+                        g.hit(track, 2, 100);
+                        Buffer held = channel(run(g, 0.4), 0);
+                        g.release(track, 2);
+                        const Buffer after = channel(run(g, 0.8), 0);
+                        held.insert(held.end(), after.begin(), after.end());
+                        out[hi] = held;
+                        level[hi] = rms(out[hi]);
+                    }
+                    for (size_t i = 0; i < out[0].size(); i++) diff += (out[0][i] - out[1][i]) * (out[0][i] - out[1][i]);
+                    diff = std::sqrt(diff / double(out[0].size())) / (level[0] + level[1] + 1e-9);
+                    if (diff < 0.03) { dead++; std::printf("  no effect: track %d model %d setting %d (%.4f)\n", track, model, k, diff); }
+                }
+        t.check("every synthesis setting changes the sound", dead == 0);
+    }
+
     // Every kit's every sound: heard, never too loud (prints each one's peak).
     for (int kit = 0; kit < kDrumKits; kit++)
         for (int s = 0; s < kSoundCount; s++) {
@@ -1184,32 +1219,42 @@ int main() {
         a.init();
         for (int tr = 0; tr < kTrackCount; tr++) a.clear_track(tr);
         for (int r : {0, 3}) a.set_step(kPiano, r, 0, true);
-        a.set_param(kPiano, 0, kFx2, 1);                     // ARPEGE, lowest: the chord once, half a step apart
+        a.set_param(kPiano, 0, kFx2, 1);                     // ARPEGE HAUT
+        a.set_param(kPiano, 0, kLength, 16);                 // held 8 steps (piano: half steps), 2 s at 60 BPM
+        a.set_strip(kPiano, Groove::kArpSpeed, 32);          // VIT ARP: about half a step apart
         run_clock(60.0f, 0);
         (void)channel(run(a, 0.08), 0);
         t.check("ARPEGE: the low note at once, the high one not yet", a.fired(kPiano, 0) == 1 && a.fired(kPiano, 3) == 0);
         (void)channel(run(a, 0.1), 0);
-        t.check("then the high one, half a step later", a.fired(kPiano, 3) == 1);
-        (void)channel(run(a, 0.3), 0);
-        if (!t.check("ARPEGE low: once only", a.fired(kPiano, 0) == 1 && a.fired(kPiano, 3) == 1))
+        t.check("then the high one", a.fired(kPiano, 3) == 1);
+        (void)channel(run(a, 0.5), 0);
+        if (!t.check("ARPEGE: round and round while held", a.fired(kPiano, 0) >= 2 && a.fired(kPiano, 3) >= 2))
             std::printf("  fired %d %d\n", int(a.fired(kPiano, 0)), int(a.fired(kPiano, 3)));
 
-        // A single note arpeggiated: it and the two above it in the scale; turned up, more notes (octaves, back down).
-        auto notes = [&](int amount) {
+        // VIT ARP 0: the chord all at once; a single note held repeats.
+        {
+            enaga::clock::stop();
+            Groove c;
+            c.init();
+            for (int tr = 0; tr < kTrackCount; tr++) c.clear_track(tr);
+            for (int r : {0, 3}) c.set_step(kPiano, r, 0, true);
+            c.set_param(kPiano, 0, kFx2, 1);
+            run_clock(60.0f, 0);
+            (void)channel(run(c, 0.05), 0);
+            t.check("VIT ARP 0: the chord at once", c.fired(kPiano, 0) == 1 && c.fired(kPiano, 3) == 1);
             enaga::clock::stop();
             Groove one;
             one.init();
             for (int tr = 0; tr < kTrackCount; tr++) one.clear_track(tr);
-            one.set_param(kPad, 0, kFx2, amount);
-            one.hit(kPad, 1, 100);
-            (void)channel(run(one, 3.0), 0);
-            const bool three = one.fired(kPad, 1) >= 1 && one.fired(kPad, 3) >= 1 && one.fired(kPad, 5) >= 1;
-            return three ? one.fired(kPad, 1) + one.fired(kPad, 3) + one.fired(kPad, 5) : 0;
-        };
-        const int low = notes(12), mid = notes(64), high = notes(127);
-        t.check("ARPEGE: one note plays three", low == 3);
-        if (!t.check("ARPEGE turned up: more notes", mid > low && high > mid))
-            std::printf("  notes: %d %d %d\n", low, mid, high);
+            one.set_step(kPad, 1, 0, true);
+            one.set_param(kPad, 0, kFx2, 70);                 // HAUT over 2 octaves
+            one.set_param(kPad, 0, kLength, 8);
+            one.set_strip(kPad, Groove::kArpSpeed, 40);
+            run_clock(60.0f, 0);
+            (void)channel(run(one, 1.5), 0);
+            if (!t.check("ARPEGE: a single note repeats", one.fired(kPad, 1) >= 3))
+                std::printf("  fired %d\n", int(one.fired(kPad, 1)));
+        }
 
         // FORCE 0: silent.
         Groove quiet;
@@ -1641,6 +1686,7 @@ int main() {
             {kPiano, kPianoAcoustic, "acoustic piano", 0}, {kPiano, kPianoRhodes, "rhodes", 523.3},
             {kPiano, kPianoClavinet, "clavinet", -1}, {kPiano, kPianoBells, "bells", 0},
             {kPiano, kPianoMarimba, "marimba", -1}, {kPiano, kPianoKalimba, "kalimba", 523.3},
+            {kPiano, kPianoGuitar, "guitar", 523.3},
             {kPad, kPadPad, "pad", 0}, {kPad, kPadStrings, "strings", 0}, {kPad, kPadOrgan, "organ", 261.6},
             {kPad, kPadChoir, "choir", 0}, {kPad, kPadFlute, "flute", 261.6}, {kPad, kPadClarinet, "clarinet", 261.6},
             {kPad, kPadOboe, "oboe", 261.6}, {kPad, kPadSax, "sax", 261.6},
@@ -2044,6 +2090,28 @@ int main() {
         Groove b;
         t.check("the instruments are kept", b.load_from(song, nullptr) && b.instrument(kPiano) == kPianoKalimba &&
                                                 b.instrument(kDrums) == kKitBip && b.instrument(kVoice) == 0);
+    }
+
+    // GLOBAL PEIGNE and POMPE (simon's new master effects): each changes the mix while the beat plays.
+    {
+        auto take = [](int which, int v) {
+            Groove g;
+            g.init();
+            g.load_default_beat();
+            if (which >= 0) g.set_master(which, v);
+            run_clock(120.0f, 0);
+            const Buffer out = channel(run(g, 2.0), 0);
+            enaga::clock::stop();
+            return out;
+        };
+        const Buffer plain = take(-1, 0);
+        for (int which : {int(kMasterStutter), int(kMasterRing)}) {
+            const Buffer fx = take(which, 110);
+            double diff = 0;
+            for (size_t i = 0; i < plain.size(); i++) diff += std::fabs(double(fx[i] - plain[i]));
+            t.above(which == kMasterRing ? "POMPE changes the mix" : "PEIGNE changes the mix", diff / double(plain.size()), 0.003);
+            t.below(which == kMasterRing ? "POMPE never clips" : "PEIGNE never clips", peak(fx), 1.0);
+        }
     }
 
     return t.finish();

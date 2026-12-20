@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EasyDAW : carte des encodeurs</title>
+<meta name="claude:search" content="Carte de tous les réglages des boutons A, B, C, D et VALUE d'EasyDAW, une groovebox pour la SmplTrek. Une grille par menu (base, groupes de piste, synthèse, GLOBAL) avec les places libres marquées. Aide-mémoire visuel des encodeurs.">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c0c0c);--ink:light-dark(#111,#eee);--mint:light-dark(#b8f5d0,#1f5a3a);--soft:light-dark(#f2f2f2,#1b1b1b);--free:light-dark(#999,#666)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--mint);padding:28px 16px 22px}
+header div,main{max-width:1240px;margin:0 auto}
+h1{font:700 clamp(28px,5vw,44px)/1.05 "Space Grotesk",sans-serif;margin:0 0 8px}
+header p{margin:0;max-width:70ch}
+main{padding:12px 16px 40px}
+h2{font:700 22px/1.1 "Space Grotesk",sans-serif;margin:30px 0 4px}
+h2+p{margin:0 0 10px;color:var(--free)}
+.tracks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:14px}
+.card{background:var(--soft);border-radius:10px;padding:12px}
+.card h3{margin:0 0 8px;font:600 15px Inter,sans-serif}
+.g{display:grid;grid-template-columns:2.2em repeat(4,minmax(0,1fr));gap:3px;font-size:13px}
+.g b{font:700 13px "Space Grotesk",sans-serif;align-self:center}
+.g span{background:var(--bg);border-radius:4px;padding:5px 4px;text-align:center;overflow-wrap:anywhere}
+.g span.f{color:var(--free);font-style:italic;background:transparent;border:1px dashed var(--free)}
+.g span.n{outline:2px solid #2bb673}
+.key{font-size:13px;margin:10px 0 0}
+.g span.p{background:#ffb347;color:#111;font-weight:600}
+.prob{background:#fff3e0;color:#111;border-left:4px solid #ff8c00;padding:8px 12px;border-radius:6px;margin:12px 0}
+.prob li{margin:2px 0}
+.key i{display:inline-block;width:12px;height:12px;border-radius:3px;outline:2px solid #2bb673;margin-right:4px;vertical-align:-1px}
+</style></head><body>
+<header><div><h1>Les encodeurs, menu par menu</h1>
+<p>Chaque carte montre les 4 groupes (A à D) et leurs 4 réglages. Les cases en pointillé sont libres. État du 20 décembre, 1 h (PR 8, vérifiée case par case), pas encore essayé sur la machine.</p></div></header>
+<main id="m"></main>
+<script>
+{
+const F='libre';
+const sections=[
+ ['La règle, partout','Cases blanches : fixes partout. Cases vertes : l\'effet propre de la piste, de la famille du groupe (A couleur, B espace, C note, D sale). FORCE : seulement à la note (STEP tenu).',[
+  ['PISTE (toutes les pistes)',[['A','FILTRE','RADIO','*couleur','*couleur'],['B','REVERB','ECHO','*espace','*espace'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','DISTO','ECRASE','COMPRESSE','*sale']]],
+  ['SYNTHESE (TRK 2-4)',[['A','BRILLANT','DETUNE','*timbre','*timbre'],['B','VIBRATO','OCTAVE','*mouvement','*mouvement'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','*jeu','*jeu','*jeu','*jeu']]]]],
+ ['Écran de base','VALUE tourné = volume de la piste. VALUE appuyé = réglages de base. STEP tenu = cette note.',[
+  ['Base (VALUE appuyé)',[['','ECHO','PAN','GRAVE','AIGU']]],
+  ['STEP tenu (cette note)',[['','FORCE','DUREE','ROULEMENT','DUREE ROUL']]],
+  ['STEP tenu, voix (TRK5-7)',[['','FORCE','DUREE','DEBUT','FIN']]]]],
+ ['TRK 2-4 : SYNTHESE','TRK touché deux fois. L\'instrument et ses notes (étage MIDI).',[
+  ['Basse',[['A','BRILLANT','DETUNE','SUB','SYNC'],['B','VIBRATO','OCTAVE','CLAQUE','RESONANCE'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','FORME','DISTO OSC','GLISSE','LARGEUR ONDE']]],
+  ['Piano',[['A','BRILLANT','DETUNE','DURETE','TON'],['B','VIBRATO','OCTAVE','DECLIN','INHARMONIE'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','ARPEGE','OCTAVE ARP','VIT ARP','BRUIT']]],
+  ['Nappe (et cordes, vents...)',[['A','BRILLANT','DETUNE','DURETE','PARTIELS'],['B','VIBRATO','OCTAVE','RETARD VIB','RESONANCE'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','ARPEGE','OCTAVE ARP','VIT ARP','BRUIT']]]]],
+ ['TRK 2-4 : PISTE','Le son après l\'instrument (étage audio). C = MOUVEMENT ici (la note est dans SYNTHESE).',[
+  ['Basse',[['A','FILTRE','RADIO','COUPE BAS','RESO COUPE'],['B','REVERB','ECHO','FLANGER','LARGEUR'],['C','WAH','BALAYE','ECHO REPET','ECHO TEMPS'],['D','DISTO','ECRASE','COMPRESSE','GRAS']]],
+  ['Piano',[['A','FILTRE','RADIO','COUPE BAS','RESO COUPE'],['B','REVERB','ECHO','FLANGER','LARGEUR'],['C','TREMOLO','VIT TREMOLO','ECHO REPET','ECHO TEMPS'],['D','DISTO','ECRASE','COMPRESSE','LOFI']]],
+  ['Nappe',[['A','FILTRE','RADIO','COUPE BAS','RESO COUPE'],['B','REVERB','ECHO','FLANGER','LARGEUR'],['C','VAGUE','VIT VAGUE','ECHO REPET','ECHO TEMPS'],['D','DISTO','ECRASE','COMPRESSE','LOFI']]]]],
+ ['Batterie et voix','Un seul menu PISTE. Pad de batterie tenu = ce son.',[
+  ['Batterie (kit)',[['A','FILTRE','RADIO','COUPE BAS','RESO COUPE'],['B','REVERB','ECHO','REV TAILLE','REV TON'],['C','HAUTEUR','DUREE','PENTE ROUL','ENVELOPPE'],['D','DISTO','ECRASE','COMPRESSE','CRUNCH']]],
+  ['Batterie, pad tenu (ce son)',[['A','FILTRE','TIMBRE SON','CHUTE HAUTEUR','DOSE BRUIT'],['B','REVERB','ECHO','FLANGER','TEMPS FLANG'],['C','HAUTEUR','DUREE','PENTE ROUL','ENVELOPPE'],['D','DISTO SON','VARIATION','ATTAQUE CLIC','CRUNCH']]],
+  ['SPLIT (TRK5)',[['A','FILTRE','RADIO','ROBOT','VOIX ROBOT'],['B','FLOU','ECHO','BEGAIE','HASARD'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','DISTO','ECRASE','COMPRESSE','CRUNCH']]],
+  ['KEY (TRK6)',[['A','FILTRE','RADIO','NUAGE SON','HAUT NUAGE'],['B','FLOU','ECHO','GRAIN SON','TAILLE GRAIN'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','DISTO','ECRASE','COMPRESSE','CRUNCH']]],
+  ['LOOPER (TRK7)',[['A','FILTRE','RADIO','ROBOT','ENVEL BEGAIE'],['B','FLOU','ECHO','BEGAIE','RALENTI'],['C','HAUTEUR','DUREE','ATTAQUE','RELACHE'],['D','DISTO','ECRASE','COMPRESSE','CRUNCH']]]]],
+ ['GLOBAL (F7)','Le morceau entier. VALUE : libre.',[
+  ['Direct',[['','COMPRESS','SATURATION','GRAVE','AIGU']]],
+  ['Groupes',[['A','FILTRE','GAMME','NOTE','PEIGNE'],['B','DUB','TPS ECHO','REV TAILLE','REV TON'],['C','HAUTEUR','DUREE','TEMPO','SWING'],['D','ARPEGE','TRITURE','POMPE','VIT POMPE']]]]]];
+const cell=v=>v===F?'<span class="f">libre</span>':v.startsWith('!')?`<span class="p">${v.slice(1)}</span>`:v.startsWith('*')?`<span class="n">${v.slice(1)}</span>`:`<span>${v}</span>`;
+document.getElementById('m').innerHTML='<p class="key">Cases en pointillé : libres (à remplir plus tard, même famille). Sortis : FORCE de piste, ABIME. ECHO dans les groupes = le même envoi que VALUE appuyé.</p>'+sections.map(([t,d,cards])=>`<h2>${t}</h2><p>${d}</p><div class="tracks">${cards.map(([n,rows])=>`<div class="card"><h3>${n}</h3><div class="g">${rows.map(r=>`<b>${r[0]}</b>`+r.slice(1).map(cell).join('')).join('')}</div></div>`).join('')}</div>`).join('');
+}
+</script></body></html>

@@ -6,13 +6,18 @@ Une groovebox pensée pour les enfants (et le jeu sans prise de tête) sur **Son
 
 - **7 pistes** : batterie (6 kits), trois instrument au choix avec presets réglables (basses, pianos, nappes), plus 3 pistes micro (**SPLIT**, **KEY**, **LOOPER**).
 - **Séquenceur** : 1 à 4 mesures, longueurs de pas de 1 a 64 par mesure étirables, automations pas à pas, 64 morceaux sur carte SD (4 banques de 16), annuler / refaire (12 coups). Expoptables en temps réel en .wav (FUNC + REC puis play pour demarrer, puis stop)
-- **Master & effets** : filtre, triture, bégaiement, dub, gammes.
-  
-| Batterie | GLOBAL (F7) | Piste (F8) | Groupes A-D |
-|---|---|---|---|
-| ![La grille de la batterie, la tête de lecture et le nom du son joué](docs/img/ecran-batterie.png) | ![GLOBAL : les 7 pistes et leurs pas](docs/img/ecran-home.png) | ![Menu PISTE : 4 réglages sur les boutons A-D](docs/img/ecran-piste.png) | ![Menu SYNTHESE du piano (TRK touché deux fois)](docs/img/ecran-synthese.png) |
+- **Sons** : batterie analogique façon années 80 avec résonateurs (toms, claves, triangle, bol...), basses, pianos (dont **GUITARE** en corde pincée, kalimba et marimba en résonateurs), nappes et vents, plus un groupe 8 BITS.
+- **Master & effets** : filtre, triture, dub, **pompe** (effet dance sur chaque temps), **peigne** accordé sur la note du morceau, arpégiateur, gammes.
 
-![Qui fait quoi : la rangée du haut choisit la piste, celle du bas joue, et les touches principales](docs/img/commandes.svg)
+| Séquenceur : batterie | Séquenceur : piano | GLOBAL (F7) |
+|---|---|---|
+| ![La grille de la batterie en train de jouer : la force en clair ou foncé, les roulements en dents](docs/img/ecran-batterie.png) | ![Le piano : chaque note longue tire un trait jusqu'à sa fin](docs/img/ecran-piano.png) | ![GLOBAL : les 7 pistes et leurs pas, la tête de lecture](docs/img/ecran-home.png) |
+| **Effets d'une piste (groupe B)** | **GLOBAL, groupe D : la pompe** | **Choix des sons, par famille** |
+| ![Menu PISTE : REVERB, ECHO, FLANGER, LARGEUR sur les boutons A-D](docs/img/ecran-piste.png) | ![GLOBAL D : ARPEGE, TRITURE, POMPE, VIT POMPE](docs/img/ecran-global-pompe.png) | ![Un pad de batterie tenu : les caisses claires de tous les kits](docs/img/ecran-sons.png) |
+
+![La carte des touches : le dessin de la SmplTrek et ce que fait chaque touche (appui court, long, avec FUNC)](docs/img/commandes.png)
+
+La même carte en page web : [docs/plan-touches.html](docs/plan-touches.html). Les boutons A-D écran par écran : [docs/carte-encodeurs.html](docs/carte-encodeurs.html).
 
 ---
 
@@ -31,7 +36,7 @@ les pistes 2 3 et 4 contiennent n'imorte lequel des trois instruments du logicie
 |---|---|---|---|
 | **TRK 1 — BATTERIE** | Rouge | 8 sons / kits | micro possible par pad (PAD + REC)|
 | **TRK 2 — BASSES** | Bleu | Synthé basse | 6 sons (`BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `CONTREBAS`, `TUBA`) et 3 sons 8 bits en fin de liste (`8B CARRE`, `8B ONDE`, `8B ESCALIER`), glide possible |
-| **TRK 3 — PIANOS** | Blanc | Percussif / accords | 6 sons (`PIANO`, `RHODES`, `CLAVINET`, `CLOCHES`, `MARIMBA`, `KALIMBA`) |
+| **TRK 3 — PIANOS** | Blanc | Percussif / accords | 7 sons (`PIANO`, `RHODES`, `CLAVINET`, `CLOCHES`, `MARIMBA`, `KALIMBA`, `GUITARE`) |
 | **TRK 4 — NAPPES** | Vert | Sons tenus / accords | 8 sons (`NAPPE`, `CORDES`, `ORGUE`, `CHOEUR`, `FLUTE`, `CLARINET`, `HAUTBOIS`, `SAXO`) |
 | **TRK 5 — VOICE SPLIT** | Violet | Voix découpée | Micro (REC + PAD)(max 6 s), 8 coupes automatiques aux attaques |
 | **TRK 6 — VOICE KEY** | Cyan | Voix au clavier | Micro (REC + PAD)(max 6 s)8 notes, granulaire (`GRAIN`, `NUAGE`) |
@@ -76,21 +81,23 @@ Même réglage = même place partout : A1 FILTRE, A2 RADIO, B1 REVERB (FLOU sur 
 
 | Groupe | Batterie | Basse (PISTE) | Piano / Nappe (PISTE) | SPLIT | KEY | LOOPER |
 |---|---|---|---|---|---|---|
-| **A COULEUR** | FILTRE, RADIO, ENVELOPPE | FILTRE, RADIO, COUPE BAS, RESO COUPE | idem basse | FILTRE, RADIO, ROBOT, VOIX ROBOT | FILTRE, RADIO, NUAGE, HAUT NUAGE | FILTRE, RADIO, ROBOT, ENVEL BEGAIE |
+| **A COULEUR** | FILTRE, RADIO, COUPE BAS, RESO COUPE | FILTRE, RADIO, COUPE BAS, RESO COUPE | idem basse | FILTRE, RADIO, ROBOT, VOIX ROBOT | FILTRE, RADIO, NUAGE, HAUT NUAGE | FILTRE, RADIO, ROBOT, ENVEL BEGAIE |
 | **B ESPACE** | REVERB, ECHO, REV TAILLE, REV TON | REVERB, ECHO, FLANGER, LARGEUR | idem basse | FLOU, ECHO, BEGAIE, HASARD | FLOU, ECHO, GRAIN, TAILLE GRAIN | FLOU, ECHO, BEGAIE, RALENTI |
-| **C NOTE** (TRK 2-4 : MOUVEMENT) | HAUTEUR, DUREE, PENTE ROUL | WAH, BALAYE, ECHO REPET, ECHO TEMPS (écho MIDI) | TREMOLO / VAGUE, VITESSE, ECHO REPET, ECHO TEMPS | HAUTEUR, DUREE, ATTAQUE, RELACHE | HAUTEUR, DUREE, ATTAQUE, RELACHE | HAUTEUR, DUREE, ATTAQUE, RELACHE |
-| **D SALE** | DISTO, ECRASE, COMPRESSE, CRUNCH | DISTO, ECRASE, COMPRESSE, GRAS | DISTO, ECRASE, COMPRESSE, LOFI | DISTO, ECRASE, COMPRESSE | DISTO, ECRASE, COMPRESSE | DISTO, ECRASE, COMPRESSE |
+| **C NOTE** (TRK 2-4 : MOUVEMENT) | HAUTEUR, DUREE, PENTE ROUL, ENVELOPPE | WAH, BALAYE, ECHO REPET, ECHO TEMPS (écho MIDI) | TREMOLO / VAGUE, VITESSE, ECHO REPET, ECHO TEMPS | HAUTEUR, DUREE, ATTAQUE, RELACHE | HAUTEUR, DUREE, ATTAQUE, RELACHE | HAUTEUR, DUREE, ATTAQUE, RELACHE |
+| **D SALE** | DISTO, ECRASE, COMPRESSE, CRUNCH | DISTO, ECRASE, COMPRESSE, GRAS | DISTO, ECRASE, COMPRESSE, LOFI | DISTO, ECRASE, COMPRESSE, CRUNCH | DISTO, ECRASE, COMPRESSE, CRUNCH | DISTO, ECRASE, COMPRESSE, CRUNCH |
 
-Pad de batterie tenu : A FILTRE, TIMBRE, ENVELOPPE, BRUIT ; B REVERB, ECHO, FLANGER, TEMPS FLANG ; C comme la piste ; D DISTO, VARIATION, CRUNCH.
+Pad de batterie tenu (ce son, comme une boîte à rythmes analogique) : A FILTRE, TIMBRE, CHUTE HAUTEUR, DOSE BRUIT ; B REVERB, ECHO, FLANGER, TEMPS FLANG ; C HAUTEUR, DUREE, PENTE ROUL, ENVELOPPE ; D DISTO, VARIATION, ATTAQUE CLIC, CRUNCH. PENTE ROUL : à gauche, le roulement baisse (decrescendo) ; à droite, il monte (crescendo).
 
 Pistes 2 à 4 : **PISTE** = le son après l'instrument (filtres, effets, envois). **SYNTHESE** (`TRK` touché deux fois) = l'instrument et ses notes :
 
 | Groupe | Basse | Piano | Nappe |
 |---|---|---|---|
-| **A TIMBRE** | BRILLANT, DETUNE, SUB, TON | BRILLANT, DETUNE, DURETE, TON | BRILLANT, DETUNE, DURETE, PARTIELS |
-| **B MOUVEMENT** | VIBRATO, OCTAVE, CLAQUE, GLISSE | VIBRATO, OCTAVE, DECLIN, INHARMONIE | VIBRATO, OCTAVE, SOUFFLE, RESONANCE |
+| **A TIMBRE** | BRILLANT, DETUNE, SUB, SYNC | BRILLANT, DETUNE, DURETE, TON | BRILLANT, DETUNE, DURETE, PARTIELS |
+| **B MOUVEMENT** | VIBRATO, OCTAVE, CLAQUE, RESONANCE | VIBRATO, OCTAVE, DECLIN, INHARMONIE | VIBRATO, OCTAVE, RETARD VIB, RESONANCE |
 | **C NOTE** | HAUTEUR, DUREE, ATTAQUE, RELACHE | idem | idem |
-| **D JEU** (basse : ONDE) | FORME, DISTO OSC, RESONANCE | ARPEGE, SENS ARP, VIT ARP, BRUIT | ARPEGE, SENS ARP, VIT ARP |
+| **D JEU** (basse : ONDE) | FORME, DISTO OSC, GLISSE, LARGEUR ONDE | ARPEGE, OCTAVE ARP, VIT ARP, BRUIT | ARPEGE, OCTAVE ARP, VIT ARP, BRUIT |
+
+ARPEGE : HAUT, BAS, HAUT-BAS, BAS-HAUT ou HASARD ; il tourne sur les notes tenues ensemble. OCTAVE ARP : 1 à 3 octaves. VIT ARP à 0 = l'accord d'un coup, monté = notes plus espacées (jusqu'à 2 temps). BRUIT : du souffle jusqu'au milieu, puis de la FM. RETARD VIB : le vibrato n'arrive que sur les notes tenues.
 
 Le temps de l'écho se règle seulement sur `GLOBAL` (groupe B). La FORCE se règle à la note (`STEP` tenu).
 
@@ -100,7 +107,7 @@ En direct sur `GLOBAL` : `A` COMPRESS, `B` SATURATION, `C` GRAVE, `D` AIGU (coup
 
 | Groupe | Réglages |
 |---|---|
-| **A COULEUR** | FILTRE, DUREE, HAUTEUR, ARPEGE |
+| **A COULEUR** | FILTRE, GAMME, NOTE, PEIGNE (filtre en peigne accordé sur NOTE) |
 | **B ESPACE** | DUB, TPS ECHO, REV TAILLE, REV TON |
-| **C NOTE** | TEMPO, SWING, GAMME, NOTE |
-| **D SALE** | TRITURE, BEGAIE, ROBOT, TON ROBOT |
+| **C NOTE** | HAUTEUR, DUREE, TEMPO, SWING |
+| **D SALE** | ARPEGE, TRITURE, POMPE (tout baisse à chaque temps puis remonte), VIT POMPE (blanche, noire, croche, double) |

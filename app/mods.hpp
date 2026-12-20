@@ -10,8 +10,9 @@ namespace easydaw {
 
 struct ToneMix {
     float tilt = 0.0f, chorus = 0.0f, vibrato = 0.0f, noise = 0.0f, peak = 0.0f, hard = 0.0f, octave = 0.0f;
+    float fm = 0.0f;                                   // BRUIT past half way (pad, winds): the sound's phase shaken fast (FM)
     bool idle() const {
-        return tilt == 0.0f && chorus == 0.0f && vibrato == 0.0f && noise == 0.0f && peak == 0.0f && hard == 0.0f && octave == 0.0f;
+        return tilt == 0.0f && chorus == 0.0f && vibrato == 0.0f && noise == 0.0f && peak == 0.0f && hard == 0.0f && octave == 0.0f && fm == 0.0f;
     }
 };
 
@@ -29,6 +30,10 @@ private:
     float band_ = 0.0f, band_low_ = 0.0f;
     float vib_phase_ = 0.0f, cho_phase_ = 0.0f;
     uint32_t seed_ = 777u;
+    static constexpr uint32_t kFm = 64;               // a power of two
+    float fm_buf_[kFm] = {};
+    uint32_t fm_at_ = 0;
+    float fm_phase_ = 0.0f, fm_now_ = 0.0f;
 };
 
 }  // namespace easydaw

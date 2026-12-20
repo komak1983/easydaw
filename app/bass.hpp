@@ -26,6 +26,9 @@ public:
     void set_synth(float sub, float attack, float release, float shape, float drive, float resonance) {
         sub_ = sub, attack_ = attack, release_ = release, shape_ = shape, disto_ = drive, reson_ = resonance;
     }
+    // SYNC (0 off to 1): a second oscillator restarted by the first, tuned up to 3 times higher (it grinds and sings);
+    // LARGEUR ONDE (0 to 1): the square thinner, swaying slowly (PWM), and brought in over the saw.
+    void set_wave(float sync, float width) { sync_ = sync, width_ = width; }
     void set_model(int model) { model_ = model >= 0 && model < 9 ? model : 0; }
     void render_add(float *out, uint32_t frames);
     bool active() const { return stage_ != kIdle; }
@@ -42,6 +45,7 @@ private:
     float cutoff_base_ = 140.0f;              // Hz, with the envelope's sweep above it
     float drive_ = 0.0f, wah_ = 0.0f;
     float glide_s_ = 0.045f, sweep_s_ = 0.16f, snap_ = 1.0f;
+    uint32_t blip_ = 0;                       // 8 BITS: CLAQUE's octave up, frames left
     float sub_ = 0.0f, attack_ = 0.0f, release_ = 0.0f, shape_ = 0.0f, disto_ = 0.0f, reson_ = 0.0f;
     int model_ = 0;
     // CONTREBAS: a string (a delay line as long as the note, plucked with soft noise, losing its highs), and the
@@ -55,7 +59,8 @@ private:
     float scoop_ = 0.0f;
     float pluck(float dt);
     void render_synth(float *out, uint32_t frames);   // the synthesized basses, a block at a time through Enaga's oscillators and filter
-    enaga_oscillator osc_{}, sub_osc_{};
+    enaga_oscillator osc_{}, sub_osc_{}, sync_osc_{};
+    float sync_ = 0.0f, width_ = 0.0f, sync_carry_ = 0.0f, pwm_ = 0.0f, sync_phase_ = 0.0f;
 };
 
 }  // namespace easydaw

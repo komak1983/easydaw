@@ -177,7 +177,7 @@ constexpr int kSoundMax = 127;
 constexpr int kSoundStartV25[kTrackCount][kSoundSettings] = {
     {16, 16, 16, 16}, {16, 16, 16, 16}, {0, 4, 16, 0}, {16, 16, 16, 16}, {16, 16, 16, 16}, {0, 8, 16, 16}, {0, 4, 16, 0}};
 constexpr int kSoundStart[kTrackCount][kSoundSettings] = {
-    {64, 64, 64, 64}, {64, 64, 64, 64}, {0, 16, 64, 0}, {64, 64, 64, 64}, {64, 64, 64, 64}, {0, 32, 64, 64}, {0, 16, 64, 0}};
+    {64, 64, 64, 64}, {0, 64, 64, 64}, {0, 16, 64, 0}, {64, 64, 64, 0}, {64, 64, 64, 0}, {0, 32, 64, 64}, {0, 16, 64, 0}};   // (pad, piano: SON 4 = OCTAVE ARP, 0 = 1 octave)
 constexpr int kSoundStartV18[kTrackCount][kSoundSettings] = {
     {5, 5, 5, 5}, {5, 5, 5, 5}, {5, 5, 5, 0}, {5, 5, 5, 5}, {5, 5, 5, 5}, {0, 0, 5, 5}, {0, 10, 3, 3}};
 
@@ -195,10 +195,12 @@ enum Master : int { kMasterFilter, kMasterCrush, kMasterStutter, kMasterDub, kMa
                     kMasterArp = kMasterCount, kMasterLength,
                     // Version 24: VOYELLE (a talking filter, A E I O U), HAUTEUR (every note, -12 to 12 semitones),
                     // RADIO (the mix through a small speaker), VINYLE (crackles and hiss), ROBOT (a ring modulator).
-                    kMasterVowel, kMasterTranspose, kMasterRadio, kMasterVinyl, kMasterRing, kMasterVerbSize, kMasterVerbTone,
+                    kMasterVowel, kMasterTranspose, kMasterRadio, kMasterVinyl, kMasterRing, kMasterVerbSize, kMasterVerbTone,   // (kMasterStutter is PEIGNE now, kMasterRing POMPE, kMasterRingTone VIT POMPE)
                     // Version 26+: TON ROBOT, the ring modulator's pitch apart from its amount (-64 to 64 around 0: as it was).
                     kMasterRingTone,
                     kMasterAll };
+// POMPE's beat (VIT POMPE, -64..64): 0 a half note, 1 a beat (around 0), 2 an eighth, 3 a sixteenth.
+constexpr int pump_division(int v) { return v < -21 ? 0 : v <= 21 ? 1 : v <= 42 ? 2 : 3; }
 constexpr int kMoreMasters = 16;          // room kept in the song for the settings after kMasterCount
 constexpr int kMasterLengthStart = 16;
 constexpr int kOldMasters = 4;            // version 11: no scale or key
@@ -223,7 +225,7 @@ enum DrumKit : int { kKitElectro, kKitTechno, kKitBip, kKitAnalog, kKitPercussio
 enum BassModel : int { kBassSynth, kBassAcid, kBassSoft, kBassPluck, kBassUpright, kBassTuba, kBassChip, kBassChipWave, kBassChipSaw, kBassModelCount };   // (the 8 BITS group: last in the lists)
 // The piano track (TRK 3): what is struck, a short attack; the pad track (TRK 4): what is held, a long one.
 enum PadModel : int { kPadPad, kPadStrings, kPadOrgan, kPadChoir, kPadFlute, kPadClarinet, kPadOboe, kPadSax, kPadChip, kPadModelCount };   // (8 BITS last)
-enum PianoModel : int { kPianoAcoustic, kPianoRhodes, kPianoClavinet, kPianoBells, kPianoMarimba, kPianoKalimba, kPianoChip, kPianoChipBell, kPianoModelCount };   // (8 BITS last)
+enum PianoModel : int { kPianoAcoustic, kPianoRhodes, kPianoClavinet, kPianoBells, kPianoMarimba, kPianoKalimba, kPianoGuitar, kPianoChip, kPianoChipBell, kPianoModelCount };   // (8 BITS last)
 // Before version 14 the piano's were RHODES, CLOCHES, MARIMBA, KALIMBA: where they are now.
 constexpr int kPianoBefore14[4] = {kPianoRhodes, kPianoBells, kPianoMarimba, kPianoKalimba};
 constexpr int kInstrumentCount[kTrackCount] = {kKitCount, kBassModelCount, 1, kPadModelCount, kPianoModelCount, 1, 1};
@@ -332,7 +334,7 @@ struct SongV22 {
     // (version 22) Each row, in each bar: how many steps it goes round (1-16) and how many a bar holds (1-16: 12,
     // triplets). 0: an older song, worked out from lengths and steps_per_bar on loading.
     uint8_t counts[kTrackCount][kRows][kBars], stretches[kTrackCount][kRows][kBars];
-    int8_t macros[kTrackCount + 1][4];             // the knobs' shortcuts, each track's then the song's (+1, 0: as made)
+    int8_t macros[kTrackCount + 1][4];             // unused (the old shortcuts): kept so the file keeps its layout
 };
 // Version 21: each row's steps by its length and steps per bar (no counts per bar), no macros.
 struct SongV21 {
@@ -726,10 +728,10 @@ public:
     // 0-7): TIMBRE (0-127: the sine towards a square), BRUIT (-64..64: the noise darker or brighter), VARIATION (each hit
     // a little different), DISTO. TRK 2-4 (any engine): k 0-3 are SON's four (kept as SON), k 4-11 the engine's own
     // new settings, 0-127, 0 = the sound as it was: bass COULEUR BRILLANCE SUB DETUNE / ATTAQUE RELACHE FORME DISTO RESONANCE,
-    // piano DURETE DETUNE TON ATTAQUE DECLIN INHARMONIE BRUIT OCTAVE, pad and the rest BRILLANT DETUNE SOUFFLE RESONANCE
+    // piano DURETE DETUNE TON ATTAQUE DECLIN INHARMONIE BRUIT OCTAVE, pad and the rest BRILLANT DETUNE BRUIT RESONANCE
     // VIBRATO HARMONIQUES PARTIELS OCTAVE (see mod_mix). Their values and the live block's movements: a small file.
-    static constexpr int kDrumSynth = 4, kMelodicSynth = 12, kSynthLanes = kRows * kDrumSynth + kMelodicCount * kMelodicSynth;
-    static constexpr int kSynthMin[kDrumSynth] = {0, -64, 0, 0}, kSynthMax[kDrumSynth] = {127, 64, 127, 127};
+    static constexpr int kDrumSynth = 6, kMelodicSynth = 12, kSynthLanes = kRows * kDrumSynth + kMelodicCount * kMelodicSynth;
+    static constexpr int kSynthMin[kDrumSynth] = {0, -64, 0, 0, -64, -64}, kSynthMax[kDrumSynth] = {127, 64, 127, 127, 64, 64};   // + ATTAQUE CLIC, CHUTE HAUTEUR
     static constexpr int synth_lane(int track, int row, int k) {
         return track == kDrums ? (k >= 0 && k < kDrumSynth ? (row & (kRows - 1)) * kDrumSynth + k : -1)
              : melodic_slot(track) >= 0 && k >= 0 && k < kMelodicSynth ? kRows * kDrumSynth + melodic_slot(track) * kMelodicSynth + k : -1;
@@ -803,12 +805,18 @@ public:
     // PISTE of TRK 2-4, settings 0-127 (0: off), on the song's steps too, kept in a file of their own (STRIP.BIN):
     // the MIDI echo (REPETITIONS, TEMPS in steps, BAISSE of force each time), COUPE BAS and its RESO, LARGEUR, LOFI;
     // and (SYNTHESE) VIT ARP, the bass's VIBRATO and OCTAVE; FLANGER (one knob: turned, it sweeps).
-    // The drums: each drum's FLANGER and TEMPS FLANG (k = row * 2 + 0 or 1).
-    static constexpr int kStripSettings = 11, kDrumStrip = kRows * 2, kStripLanes = kMelodicCount * kStripSettings + kDrumStrip;
-    static constexpr int strip_count(int track) { return track == kDrums ? kDrumStrip : melodic_slot(track) >= 0 ? kStripSettings : 0; }
-    enum StripSetting : int { kEchoRepeats, kEchoSteps, kEchoFall, kLowCut, kLowReso, kWidth, kLofi, kArpSpeed, kBassVibrato, kBassOctave, kFlanger };
+    // The drums: each drum's FLANGER and TEMPS FLANG (k = row * 2 + 0 or 1), then the kit's COUPE BAS and RESO COUPE
+    // (k = kDrumCut, kDrumCut + 1). The voices (SPLIT, KEY, LOOPER): their CRUNCH (k = 0).
+    static constexpr int kStripSettings = 13, kDrumCut = kRows * 2, kDrumStrip = kDrumCut + 2, kVoiceStrip = 1;
+    static constexpr int kStripLanes = kMelodicCount * kStripSettings + kDrumStrip + kVoiceTracks * kVoiceStrip;
+    static constexpr int strip_count(int track) {
+        return track == kDrums ? kDrumStrip : melodic_slot(track) >= 0 ? kStripSettings : is_voice(track) ? kVoiceStrip : 0;
+    }
+    enum StripSetting : int { kEchoRepeats, kEchoSteps, kEchoFall, kLowCut, kLowReso, kWidth, kLofi, kArpSpeed, kBassVibrato, kBassOctave, kFlanger,
+                              kVibDelay, kBassWidth };   // (kBassWidth: LARGEUR ONDE, the bass's)   // RETARD VIB (pad, winds): the vibrato comes in later, on the notes held
     static constexpr int strip_lane(int track, int k) {
         return track == kDrums ? (k >= 0 && k < kDrumStrip ? kMelodicCount * kStripSettings + k : -1)
+             : is_voice(track) ? (k >= 0 && k < kVoiceStrip ? kMelodicCount * kStripSettings + kDrumStrip + voice_slot(track) * kVoiceStrip + k : -1)
              : melodic_slot(track) >= 0 && k >= 0 && k < kStripSettings ? melodic_slot(track) * kStripSettings + k : -1;
     }
     int strip_get(int track, int k) const { const int l = strip_lane(track, k); return l < 0 ? 0 : int(strip_val_[l]); }
@@ -1042,7 +1050,12 @@ public:
     uint32_t profile_blocks() const { return prof_blocks_; }
     int profile_peak_step() const { return prof_peak_step_; }
     void clear_peaks() { prof_peak_reset_ = prof_peak_reset_ + 1; }
-    int master_movement(int p, int step) const { return master_movement_[p][step]; }
+    // ARPEGE's mode from its setting (0-127): 0 off, then kArpModes: HAUT, BAS, HAUT-BAS, BAS-HAUT, HASARD.
+    // How many octaves: OCTAVE ARP (pad, piano: SON 4), 1 to 3.
+    static constexpr int kArpModes = 5;
+    static int arp_octaves(int v) { return 1 + (v < 0 ? 0 : v > 127 ? 127 : v) * 3 / 128; }
+    static int arp_mode(int v) { return v <= 0 ? 0 : 1 + (v - 1) * kArpModes / kAmountMax; }
+    int master_movement(int p, int step) const { return step >= 0 && step < kMaxSteps ? master_movement_[p][step] : kNoMovement; }
     void record_master_movement(int p, int step, int v) {
         if (step >= 0 && step < kMaxSteps) master_movement_[p][step] = clamp_master(p, v);
     }
@@ -1125,6 +1138,11 @@ public:
     int param(int track, int row, int p) const { return param_[track][param_row(track, row, p)][p]; }
     void set_param(int track, int row, int p, int value);
     // The movement recorded on a step, or kNoMovement.
+    // What the screen shows on a step: its FORCE (0-127), its length in steps (0: not shown) and ROULE's hits (1: none).
+    int step_force(int track, int row, int step) const { return value(track, row, kVelocity, step); }
+    float step_span(int track, int row, int step) const;
+    int step_hits(int track, int row, int step) const;
+    float step_roll_steps(int track, int row, int step) const;   // DUREE ROUL: how many steps the roll covers (1: its own)
     int movement(int track, int row, int p, int step) const {
         if (step >= kMaxSteps) return track == kDrums && step < kStepIds ? ext_move_[row][p][step - kMaxSteps] : kNoMovement;
         return step < 0 ? kNoMovement : movement_[track][param_row(track, row, p)][p][step];
@@ -1153,11 +1171,7 @@ public:
     void set_track_volume(int t, int v) { track_volume_[t] = int8_t(v < 0 ? 0 : v > kTrackVolumeMax ? kTrackVolumeMax : v); }
     void set_track_pan(int t, int v) { track_pan_[t] = int8_t(v < -kPanMax ? -kPanMax : v > kPanMax ? kPanMax : v); }
     int volume_movement(int t, int step) const { return volume_movement_[t][step]; }
-    int pan_movement(int t, int step) const { return pan_movement_[t][step]; }
     void record_volume(int t, int step, int v) { if (step >= 0 && step < kMaxSteps) volume_movement_[t][step] = int8_t(v); }
-    void record_pan(int t, int step, int v) { if (step >= 0 && step < kMaxSteps) pan_movement_[t][step] = int8_t(v); }
-    void clear_volume_movements(int t) { for (int s = 0; s < kMaxSteps; s++) volume_movement_[t][s] = int8_t(kNoMovement); }
-    void clear_pan_movements(int t) { for (int s = 0; s < kMaxSteps; s++) pan_movement_[t][s] = int8_t(kNoMovement); }
     int track_volume_now(int t) const;
     int track_pan_now(int t) const;
     // The track's mix (the knobs of the base screen), all four alike: the setting, the step's movement or the
@@ -1231,10 +1245,6 @@ private:
     // An amount (FORCE, the sends, the effects) as 0 to 1; or as 0 to 10, as the effects counted before (1 at least
     // if on): ROULE's hits, ARPEGE's speed, BEGAIE's cuts.
     float amount(int track, int row, int p, int step) const { return float(value(track, row, p, step)) * (1.0f / float(kAmountMax)); }
-    int master_tenth(int p) const {                  // a global setting now, 0 to 10
-        const int v = master_value(p), t = (v * 10 + kAmountMax / 2) / kAmountMax;
-        return v <= 0 ? 0 : t < 1 ? 1 : t;
-    }
     int tenth(int track, int row, int p, int step) const {
         const int v = value(track, row, p, step), t = (v * 10 + kAmountMax / 2) / kAmountMax;
         return v <= 0 ? 0 : t < 1 ? 1 : t;
@@ -1361,16 +1371,28 @@ private:
         int track;
     };
     Later rolls_[kTrackCount * kRows] = {};
-    struct Arp {                                      // an arpeggio going: its notes (rows), where it is
-        int32_t frames = -1, every = 0;               // until the next note (-1: none); between notes
+    struct Arp {                                      // an arpeggio going: the notes held (rows), where it is
+        int32_t frames = -1;                          // until the next note (-1: none)
+        int32_t left = 0;                             // until it ends (the step's DUREE); -1: while the pads are held
         int8_t rows[kRows] = {};
-        int count = 0, top = 0, at = 0, total = 0, step = 0;
-        bool bounce = false, down = false;
+        int count = 0, at = 0, mode = 0, step = 0;
+        uint32_t held = 0;                            // the pads held (bits: rows)
+        uint32_t seed = 0x1234567u;                   // HASARD
         float velocity = 0.0f;
     };
     Arp arp_seq_[kMelodicCount];                      // each free track's (a pad's, a piano's)
     int arp_shift_ = 0;                               // the arpeggio's note: its octaves up (semitones)
+    int32_t arp_gate_ = 0;                            // the arpeggio's note: its length (frames; 0: the step's)
+    int32_t arp_every(int track, int step) const;     // VIT ARP: frames between notes (0: all at once)
+    void arp_hold(int track, int row, bool down, float velocity);   // a pad pressed or let go, ARPEGE on
     void run_arp(int track, Arp &a);
+    void bass_settings(int track);                    // the bass voice's settings now
+    void crunch(float *mono, uint32_t n, float amount, float worn, int *count, float *held);
+    int voice_crush_count_[kVoiceTracks] = {};       // the voices' CRUNCH
+    float voice_crush_held_[kVoiceTracks] = {};
+    enaga_svf drum_hp_[kSoundCount] = {};             // the kit's COUPE BAS, a drum each
+    float drum_cut_ = 0.0f, drum_reso_ = 0.0f;
+    uint32_t note_age_[kMelodicCount] = {};          // frames since the free track's last note started (RETARD VIB)
     float crush_held_[kSoundCount] = {};             // CRUNCH: the sample held, and for how long yet
     int crush_count_[kSoundCount] = {};
     float tremolo_[kMelodicCount] = {};              // each piano's TREMOLO, in turns
@@ -1416,6 +1438,8 @@ private:
     uint32_t drum_verb_tail_ = 0, verb_tail_ = 0, echo_tail_ = 0;   // frames their tails still sound
     float dverb_l_[ENAGA_BLOCK_FRAMES] = {}, dverb_r_[ENAGA_BLOCK_FRAMES] = {};
     MasterFx master_fx_;
+    Comb comb_;                                       // GLOBAL PEIGNE (the old BEGAIE's place in the song)
+    Pump pump_;                                       // GLOBAL POMPE and VIT POMPE (the old ROBOT's)
     Color color_;
     Mastering mastering_;
     Limiter limiter_;

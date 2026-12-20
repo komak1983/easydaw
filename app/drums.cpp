@@ -11,120 +11,164 @@ using namespace enaga::dsp;
 
 constexpr float kRate = float(ENAGA_SAMPLE_RATE);
 
-// Each drum: a tone whose pitch goes from base + sweep to base (a negative sweep rises), with maybe a second,
-// inharmonic partial (ratio2 times its pitch: metal, glass), and a burst of noise, each with its own decay.
-// Times are seconds to fall to 1/e. square: the tone is a square wave (8-bit), not a sine.
+// A drum, as an analog machine's circuits: times are seconds to fall to 1/e, levels about 0-1.
 struct Recipe {
-    float base_hz, sweep_hz, sweep_s;   // the tone's pitch
-    float tone_s, tone_level;           // the tone's decay and level
-    float noise_s, noise_level;         // the noise's decay and level
-    float noise_hp;                     // the noise's high-pass: 0 (none) to nearly 1 (only the highest)
-    float band_hz;                      // a band-pass on the noise (the clap); 0 for none
-    float ratio2, level2;               // the second partial; level2 0 for none
-    bool square;
-    // Optional (0: none): a low-pass on the noise (Hz: rumble, wind, waves); hits repeated `bursts` times,
-    // gap_s apart, tone and noise again (a bird's tweets, a cricket, a frog).
-    float noise_lp_hz = 0.0f;
+    // BODY: a sine (or triangle, square) from hz + bend down to hz (a negative bend rises: a drop), with a second
+    // partial at ratio2 x its pitch (a skin's 1.59, a second head), a click at the hit, a pitch wobble (lfo, a trill)
+    // and a pulsing level (am, a croak).
+    float hz = 0.0f, bend = 0.0f, bend_s = 0.01f, body_s = 0.0f, body = 0.0f;
+    int wave = 0;                          // 0 sine, 1 triangle, 2 square
+    float ratio2 = 0.0f, level2 = 0.0f, click = 0.0f;
+    float lfo_hz = 0.0f, lfo_depth = 0.0f, am_hz = 0.0f, am_depth = 0.0f;
+    // SOURCE: white noise, metal (six squares at the analog hats' odd ratios from src_hz, with some noise: wash) or
+    // two squares (a cowbell: src_hz and src_hz x ratio), through a filter (LOW, BAND or HIGH at f_hz, Q) and maybe
+    // a high-pass, then its envelope: an attack, a decay, a tail (the clap's room, a cowbell's ring) after `claps`
+    // quick bursts.
+    int source = 0;                        // 0 none, 1 noise, 2 metal, 3 two squares
+    float src_hz = 0.0f, src_ratio = 1.0f, wash = 0.0f;
+    int mode = ENAGA_SVF_LOW;
+    float f_hz = 0.0f, q = 0.7f, hp_hz = 0.0f;
+    float attack_s = 0.0f, noise_s = 0.0f, noise = 0.0f;
+    int claps = 0;
+    float clap_gap_s = 0.0f, tail_s = 0.0f, tail = 0.0f;
+    // The whole hit again, `bursts` times gap_s apart (a bird's tweets, a cricket, a shaker's two shakes).
     int bursts = 0;
     float gap_s = 0.0f;
-    // Optional (0: none): metal in place of the noise, six square waves at the classic analog machine's odd ratios
-    // from this pitch (its hats, cymbals), then through the same filters as the noise.
-    float metal_hz = 0.0f;
+    // RESONATOR: up to three modes (a bar, a skin, a bell: res_hz, x r2, x r3) struck at the hit and left to ring
+    // (res_s to fall, higher modes sooner). Two multiplies a frame each, stopped once quiet.
+    float res_hz = 0.0f, res_r2 = 0.0f, res_r3 = 0.0f, res_s = 0.0f, res = 0.0f;
+
+    constexpr Recipe partial(float r, float l) const { Recipe x = *this; x.ratio2 = r; x.level2 = l; return x; }
+    constexpr Recipe shape(int w) const { Recipe x = *this; x.wave = w; return x; }
+    constexpr Recipe knock(float c) const { Recipe x = *this; x.click = c; return x; }
+    constexpr Recipe trill(float hz_, float d) const { Recipe x = *this; x.lfo_hz = hz_; x.lfo_depth = d; return x; }
+    constexpr Recipe pulse(float hz_, float d) const { Recipe x = *this; x.am_hz = hz_; x.am_depth = d; return x; }
+    constexpr Recipe noise_(float s, float l) const { Recipe x = *this; x.source = 1; x.noise_s = s; x.noise = l; return x; }
+    constexpr Recipe metal(float hz_, float w, float s, float l) const {
+        Recipe x = *this; x.source = 2; x.src_hz = hz_; x.wash = w; x.noise_s = s; x.noise = l; return x;
+    }
+    constexpr Recipe squares(float hz_, float r, float s, float l) const {
+        Recipe x = *this; x.source = 3; x.src_hz = hz_; x.src_ratio = r; x.noise_s = s; x.noise = l; return x;
+    }
+    constexpr Recipe filter(int m, float hz_, float q_ = 0.7f) const { Recipe x = *this; x.mode = m; x.f_hz = hz_; x.q = q_; return x; }
+    constexpr Recipe high(float hz_) const { Recipe x = *this; x.hp_hz = hz_; return x; }
+    constexpr Recipe swell(float s) const { Recipe x = *this; x.attack_s = s; return x; }
+    constexpr Recipe clap(int n, float gap, float tail_s_, float tail_) const {
+        Recipe x = *this; x.claps = n; x.clap_gap_s = gap; x.tail_s = tail_s_; x.tail = tail_; return x;
+    }
+    constexpr Recipe ring(float tail_s_, float tail_) const { Recipe x = *this; x.tail_s = tail_s_; x.tail = tail_; return x; }
+    constexpr Recipe again(int n, float gap) const { Recipe x = *this; x.bursts = n; x.gap_s = gap; return x; }
+    constexpr Recipe modes(float hz_, float r2, float r3, float s, float l) const {
+        Recipe x = *this; x.res_hz = hz_; x.res_r2 = r2; x.res_r3 = r3; x.res_s = s; x.res = l; return x;
+    }
 };
+
+// A body: base pitch, the drop above it (Hz) and how fast it falls, decay, level.
+constexpr Recipe body(float hz, float bend, float bend_s, float decay_s, float level) {
+    Recipe r;
+    r.hz = hz, r.bend = bend, r.bend_s = bend_s, r.body_s = decay_s, r.body = level;
+    return r;
+}
+constexpr Recipe none() { return Recipe(); }
 
 // The six squares' ratios (the analog machine's 205, 304, 370, 523, 540 and 800 Hz).
 constexpr float kMetal[6] = {1.0f, 1.4827f, 1.8003f, 2.5460f, 2.6303f, 3.8967f};
+constexpr int L = ENAGA_SVF_LOW, B = ENAGA_SVF_BAND, H = ENAGA_SVF_HIGH;
 
-constexpr Recipe kRecipes[kDrumKits][kSoundCount] = {
+const Recipe kRecipes[kDrumKits][kSoundCount] = {
     {   // BATTERIE: a real kit, played (skins with their partials, the beater, the snare's wires, cymbals' hiss)
-        // base   sweep  sweep_s  tone_s  tone   noise_s noise  hp     band     ratio2 level2 square
-        {58.0f, 95.0f, 0.018f, 0.26f, 1.00f, 0.006f, 0.50f, 0.85f, 0.0f, 1.59f, 0.15f, false},     // kick: the skin and the beater's knock
-        {195.0f, 45.0f, 0.012f, 0.09f, 0.50f, 0.130f, 0.60f, 0.5f, 0.0f, 1.59f, 0.15f, false},  // snare: the wires ring on
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.060f, 0.95f, 0.0f, 1700.0f, 0.0f, 0.0f, false},       // clap: dry hands
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.026f, 0.75f, 0.88f, 0.0f, 0.0f, 0.0f, false},       // closed hat
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.420f, 0.30f, 0.9f, 7500.0f, 0.0f, 0.0f, false},       // open hat: a cymbal's hiss
-        {98.0f, 35.0f, 0.030f, 0.38f, 0.85f, 0.020f, 0.15f, 0.4f, 0.0f, 1.59f, 0.25f, false},      // floor tom
-        {165.0f, 45.0f, 0.030f, 0.28f, 0.80f, 0.015f, 0.15f, 0.4f, 0.0f, 1.59f, 0.25f, false},     // high tom
-        {560.0f, 140.0f, 0.003f, 0.035f, 0.50f, 0.010f, 0.35f, 0.6f, 0.0f, 2.40f, 0.60f, false},   // a stick on the rim (TOC)
+        body(58, 95, 0.018f, 0.26f, 1.0f).partial(1.59f, 0.12f).knock(0.35f).noise_(0.006f, 0.25f).filter(L, 3000),      // BOUM
+        body(185, 40, 0.012f, 0.075f, 0.55f).partial(1.6f, 0.3f).knock(0.2f)
+            .noise_(0.11f, 0.6f).filter(B, 4200, 0.8f).high(900),                                                         // TCHAK: skin and wires together
+        body(1700, 0, 0.01f, 0.012f, 0.3f).knock(0.4f).noise_(0.025f, 0.9f).filter(B, 2600, 2.5f).high(1200),            // DOIGTS: a finger snap
+        none().noise_(0.026f, 0.9f).filter(H, 6000),                                                                      // TSS
+        none().noise_(0.3f, 0.45f).filter(B, 8000, 0.6f).high(5000),                                                     // TCHHH
+        body(98, 35, 0.03f, 0.24f, 0.85f).partial(1.59f, 0.2f).knock(0.15f).noise_(0.02f, 0.12f).filter(L, 2000)
+            .modes(156, 1.35f, 1.67f, 0.12f, 0.22f),                                                                     // DOUM: the skin's modes
+        body(165, 45, 0.03f, 0.18f, 0.8f).partial(1.59f, 0.2f).knock(0.15f).noise_(0.015f, 0.12f).filter(L, 3000)
+            .modes(262, 1.35f, 1.67f, 0.1f, 0.2f),                                                                       // TOM: the skin's modes
+        body(560, 140, 0.003f, 0.035f, 0.5f).partial(2.4f, 0.6f).noise_(0.01f, 0.35f).filter(B, 3000, 1.0f),            // TOC
     },
-    {   // TECHNO: a drum machine of the dance floor, dry and punchy, driven
-        {50.0f, 280.0f, 0.022f, 0.42f, 1.00f, 0.002f, 0.55f, 0.6f, 0.0f, 0.0f, 0.0f, false},       // kick: a click, a thump
-        {205.0f, 90.0f, 0.015f, 0.09f, 0.50f, 0.170f, 0.85f, 0.4f, 0.0f, 1.62f, 0.25f, false},     // snare: bright, noisy
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.160f, 1.00f, 0.0f, 1400.0f, 0.0f, 0.0f, false},       // clap: wide
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.022f, 0.55f, 0.93f, 0.0f, 0.0f, 0.0f, false},         // closed hat: tight
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.420f, 0.42f, 0.93f, 0.0f, 0.0f, 0.0f, false},         // open hat: long
-        {44.0f, 70.0f, 0.040f, 1.10f, 1.00f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false},           // a long sub boom
-        {180.0f, 110.0f, 0.030f, 0.20f, 0.80f, 0.006f, 0.15f, 0.3f, 0.0f, 0.0f, 0.0f, false},      // tom
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.900f, 0.40f, 0.8f, 6000.0f, 0.0f, 0.0f, false, 0.0f, 0, 0.0f, 410.0f},   // ride: metal
+    {   // TECHNO: the dance floor's machine, dry and punchy, driven
+        body(50, 280, 0.022f, 0.42f, 1.0f).knock(0.6f).noise_(0.002f, 0.4f).filter(L, 6000),                             // BOUM
+        body(205, 90, 0.015f, 0.09f, 0.5f).partial(1.62f, 0.25f).noise_(0.17f, 0.75f).filter(H, 1200),                   // TCHAK
+        none().noise_(0.008f, 1.0f).filter(B, 1400, 1.2f).clap(4, 0.010f, 0.08f, 0.7f),                                 // CLAP: shorter
+        none().noise_(0.022f, 0.55f).filter(H, 8500, 0.8f),                                                               // TSS
+        none().noise_(0.22f, 0.42f).filter(H, 8000, 0.8f),                                                                // TCHHH: shorter
+        body(44, 70, 0.04f, 1.1f, 1.0f),                                                                                  // SUB
+        body(118, 70, 0.03f, 0.2f, 0.8f).noise_(0.006f, 0.15f).filter(L, 3000),                                          // TOM: lower
+        none().metal(410, 0.2f, 0.42f, 0.45f).filter(B, 6000, 0.8f).high(4000),                                          // RIDE: shorter
     },
     {   // BIP: an old video game's, in square waves and crunchy noise
-        {60.0f, 240.0f, 0.03f, 0.18f, 0.45f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, true},
-        {220.0f, 110.0f, 0.02f, 0.05f, 0.30f, 0.09f, 0.55f, 0.0f, 0.0f, 0.0f, 0.0f, true},
-        {0.0f, 0.0f, 0.01f, 0.00f, 0.00f, 0.04f, 0.60f, 0.0f, 0.0f, 0.0f, 0.0f, false, 3000.0f, 2, 0.030f},   // a chip's noise, twice
-        {0.0f, 0.0f, 0.01f, 0.00f, 0.00f, 0.02f, 0.45f, 0.95f, 0.0f, 0.0f, 0.0f, false},
-        {0.0f, 0.0f, 0.01f, 0.00f, 0.00f, 0.15f, 0.40f, 0.95f, 0.0f, 0.0f, 0.0f, false},
-        {131.0f, 60.0f, 0.06f, 0.20f, 0.40f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, true},
-        {196.0f, 90.0f, 0.06f, 0.16f, 0.40f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, true},
-        {1046.0f, 0.0f, 0.01f, 0.04f, 0.30f, 0.0f, 0.0f, 0.0f, 0.0f, 2.0f, 0.6f, true},
+        body(60, 240, 0.03f, 0.18f, 0.45f).shape(2),
+        body(220, 110, 0.02f, 0.05f, 0.3f).shape(2).noise_(0.09f, 0.55f),
+        none().noise_(0.04f, 0.6f).filter(L, 3000).again(2, 0.03f),
+        none().noise_(0.02f, 0.45f).filter(H, 9000),
+        none().noise_(0.15f, 0.4f).filter(H, 9000),
+        body(131, 60, 0.06f, 0.2f, 0.4f).shape(2),
+        body(196, 90, 0.06f, 0.16f, 0.4f).shape(2),
+        body(1046, 0, 0.01f, 0.04f, 0.3f).shape(2).partial(2.0f, 0.6f),
     },
-    {   // ANALOG: the classic analog drum machine (in the 808 way): a long boom, a two-head snare, metal hats
-        {49.0f, 90.0f, 0.050f, 0.55f, 1.00f, 0.002f, 0.10f, 0.0f, 0.0f, 0.0f, 0.0f, false},        // kick: a long boom
-        {180.0f, 40.0f, 0.020f, 0.08f, 0.50f, 0.160f, 0.55f, 0.7f, 0.0f, 1.83f, 0.35f, false},     // snare: two heads and the wires
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.240f, 0.85f, 0.0f, 1000.0f, 0.0f, 0.0f, false},       // clap: a long tail
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.040f, 0.60f, 0.9f, 7800.0f, 0.0f, 0.0f, false, 0.0f, 0, 0.0f, 205.0f},   // closed hat: six squares
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.380f, 0.50f, 0.9f, 7800.0f, 0.0f, 0.0f, false, 0.0f, 0, 0.0f, 205.0f},   // open hat
-        {80.0f, 25.0f, 0.050f, 0.45f, 0.90f, 0.004f, 0.10f, 0.0f, 0.0f, 0.0f, 0.0f, false},        // low tom: round, long
-        {540.0f, 0.0f, 0.004f, 0.10f, 0.40f, 0.0f, 0.0f, 0.0f, 0.0f, 1.4815f, 0.9f, true},         // cowbell: two squares
-        {455.0f, 0.0f, 0.004f, 0.015f, 0.60f, 0.004f, 0.30f, 0.7f, 0.0f, 3.7f, 0.8f, false},       // rimshot
+    {   // ANALOG: the classic analog machine's (the 808 way)
+        body(49, 90, 0.05f, 0.55f, 1.0f).noise_(0.002f, 0.1f),                                                            // BOUM 808
+        body(180, 40, 0.02f, 0.08f, 0.6f).partial(1.83f, 0.4f).noise_(0.14f, 0.5f).filter(L, 6000).high(1500),            // CAISSE: darker wires
+        none().noise_(0.006f, 1.0f).filter(B, 1200, 1.8f).high(600).clap(4, 0.011f, 0.11f, 0.55f),                       // CLAP: hands, a short room
+        none().metal(205, 0.6f, 0.035f, 0.5f).filter(H, 8000, 0.6f),                                                     // TSS: less ring
+        none().metal(205, 0.7f, 0.3f, 0.45f).filter(H, 7500, 0.6f),                                                      // TCHHH
+        body(80, 25, 0.05f, 0.45f, 0.9f).noise_(0.004f, 0.1f),                                                           // TOM
+        none().squares(540, 1.4815f, 0.012f, 0.7f).filter(B, 900, 0.9f).ring(0.13f, 0.3f),                              // CLOCHE: a quick drop, then it rings
+        body(455, 0, 0.004f, 0.015f, 0.6f).partial(3.7f, 0.8f).noise_(0.004f, 0.3f).filter(H, 2000),                     // RIM
     },
-    {   // PERCUS: hand drums (a skin's partials at 1, 1.59 and 2.14, a quick drop, the slap's noise) and little percussion
-        {75.0f, 60.0f, 0.012f, 0.25f, 1.00f, 0.015f, 0.35f, 0.3f, 0.0f, 1.59f, 0.35f, false},      // djembe, low
-        {380.0f, 120.0f, 0.006f, 0.04f, 0.45f, 0.060f, 0.75f, 0.5f, 2200.0f, 2.14f, 0.40f, false}, // djembe, slap
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.070f, 0.55f, 0.93f, 0.0f, 0.0f, 0.0f, false, 0.0f, 2, 0.050f},   // shaker
-        {2500.0f, 0.0f, 0.005f, 0.030f, 0.70f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false},          // claves
-        {5200.0f, 0.0f, 0.005f, 0.20f, 0.20f, 0.250f, 0.45f, 0.9f, 7000.0f, 1.37f, 0.8f, false, 0.0f, 2, 0.030f},   // tambourine, shaken
-        {210.0f, 50.0f, 0.010f, 0.20f, 0.85f, 0.010f, 0.30f, 0.4f, 0.0f, 1.59f, 0.30f, false},      // conga
-        {420.0f, 90.0f, 0.008f, 0.10f, 0.75f, 0.008f, 0.30f, 0.5f, 0.0f, 1.59f, 0.30f, false},      // bongo
-        {1800.0f, 0.0f, 0.005f, 1.40f, 0.28f, 0.0f, 0.0f, 0.0f, 0.0f, 2.73f, 0.45f, false},         // triangle
+    {   // PERCUS: hand drums (a skin's partials, a quick drop, the slap) and little percussion
+        body(75, 60, 0.012f, 0.25f, 1.0f).partial(1.59f, 0.35f).noise_(0.015f, 0.35f).filter(L, 2500),                    // DJEMBE: low
+        body(290, 90, 0.006f, 0.09f, 0.7f).partial(1.59f, 0.4f).knock(0.3f).noise_(0.03f, 0.5f).filter(B, 2500, 1.2f),  // DJEM MAIN: slapped by hand
+        none().noise_(0.05f, 0.55f).filter(H, 6000).swell(0.025f).again(2, 0.11f),                                       // SHAKER: shaken, not hit
+        body(2500, 300, 0.002f, 0.006f, 0.15f).knock(0.25f).modes(2500, 2.76f, 5.4f, 0.07f, 0.75f),                     // CLAVES: a wooden bar
+        body(300, 60, 0.01f, 0.03f, 0.35f).knock(0.3f).metal(2900, 0.15f, 0.15f, 0.55f).filter(B, 7500, 1.5f).high(4000),  // TAMBOURI: jingles
+        body(150, 40, 0.01f, 0.22f, 0.85f).partial(1.59f, 0.3f).noise_(0.01f, 0.3f).filter(B, 1500, 1.0f)
+            .modes(240, 1.35f, 1.67f, 0.1f, 0.2f),                                                                       // CONGA: lower
+        body(300, 70, 0.008f, 0.12f, 0.75f).partial(1.59f, 0.3f).noise_(0.008f, 0.3f).filter(B, 2500, 1.0f)
+            .modes(480, 1.35f, 1.67f, 0.07f, 0.2f),                                                                      // BONGO: lower
+        body(2600, 200, 0.002f, 0.004f, 0.1f).knock(0.08f).modes(1250, 2.76f, 5.4f, 1.4f, 0.3f),                        // TRIANGLE: a steel bar, ringing
     },
-    {   // NATURE: thunder, a drop, birds, a twig, a wave, a frog, a cricket, knocked wood
-        {42.0f, 30.0f, 0.100f, 0.70f, 0.70f, 0.900f, 1.40f, 0.0f, 0.0f, 0.0f, 0.0f, false, 260.0f},             // thunder
-        {1500.0f, -1000.0f, 0.012f, 0.05f, 0.75f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false},                    // a drop: plop
-        {3300.0f, -1600.0f, 0.030f, 0.05f, 0.45f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false, 0.0f, 3, 0.085f},   // a bird
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 0.010f, 1.00f, 0.3f, 0.0f, 0.0f, 0.0f, false, 4000.0f, 3, 0.022f},    // a twig
-        {0.0f, 0.0f, 0.010f, 0.00f, 0.00f, 1.100f, 0.80f, 0.0f, 0.0f, 0.0f, 0.0f, false, 900.0f},                // a wave
-        {170.0f, -50.0f, 0.020f, 0.05f, 0.40f, 0.0f, 0.0f, 0.0f, 0.0f, 1.5f, 0.5f, true, 0.0f, 2, 0.11f},        // a frog
-        {4600.0f, 0.0f, 0.005f, 0.012f, 0.35f, 0.0f, 0.0f, 0.0f, 0.0f, 1.02f, 0.8f, false, 0.0f, 4, 0.032f},     // a cricket
-        {720.0f, 90.0f, 0.006f, 0.045f, 0.70f, 0.004f, 0.30f, 0.4f, 0.0f, 2.31f, 0.4f, false},                   // wood
+    {   // NATURE
+        body(42, 30, 0.1f, 0.5f, 0.6f).noise_(0.5f, 1.6f).filter(L, 260).swell(0.03f),                                    // TONNERRE: shorter
+        body(2200, -1600, 0.02f, 0.06f, 0.75f),                                                                           // GOUTTE: a bubble's rising bloop
+        body(2600, 2400, 0.025f, 0.06f, 0.45f).trill(28, 0.06f).again(3, 0.1f),                                         // OISEAU: falling tweets, trilled
+        none().noise_(0.01f, 1.0f).filter(L, 4000).high(600).again(3, 0.022f),                                           // CRAC
+        none().noise_(0.45f, 1.8f).filter(L, 700).swell(0.12f),                                                          // VAGUE: shorter, it rolls in
+        body(520, 60, 0.004f, 0.01f, 0.15f).knock(0.06f).noise_(0.004f, 0.1f).filter(B, 3000)
+            .modes(520, 2.71f, 5.15f, 2.2f, 0.35f),                                                                      // BOL: a singing bowl struck
+        body(4600, 0, 0.005f, 0.012f, 0.35f).partial(1.02f, 0.8f).again(4, 0.032f),                                     // GRILLON
+        body(720, 90, 0.006f, 0.02f, 0.2f).knock(0.3f).noise_(0.004f, 0.2f).filter(H, 1500)
+            .modes(720, 2.4f, 4.4f, 0.06f, 0.8f),                                                                        // BOIS: a wood block
     },
 };
 
 // How much an envelope keeps each frame to fall to 1/e in `seconds`.
 float decay(float seconds) { return seconds > 0.0f ? exp(-1.0f / (seconds * kRate)) : 0.0f; }
 
-constexpr uint32_t kClapGap = 480;      // the clap's three quick bursts, 10 ms apart
-constexpr int kClapBursts = 3;
-
 }  // namespace
 
-float DrumVoice::noise() {
+float DrumVoice::random() {
     seed_ ^= seed_ << 13;
     seed_ ^= seed_ >> 17;
     seed_ ^= seed_ << 5;
     return float(int32_t(seed_)) * (1.0f / 2147483648.0f);
 }
 
-void DrumVoice::trigger(float velocity, float ratio, float length, float filter, float envelope, float timbre, float color,
-                        float variation, float drive) {
+void DrumVoice::trigger(float velocity, float ratio, float length, float filter, float envelope, float timbre, float noise,
+                        float variation, float drive, float click, float drop) {
     offset_ += last_;                      // (what still rings is carried on, fading, so the wave never jumps)
+    last_ = 0.0f;
     playing_kit_ = kit_;
     const Recipe &r = kRecipes[kit_][sound_];
     velocity_ = velocity;
     timbre_ = clamp(timbre, 0.0f, 1.0f);
-    color_ = clamp(color, -1.0f, 1.0f);
     drive_ = clamp(drive, 0.0f, 1.0f);
-    dark_ = 0.0f;
-    if (variation > 0.0f) ratio *= 1.0f + 0.06f * variation * noise();   // each hit a little off: pitch (up to about a semitone)...
+    noise = clamp(noise, -1.0f, 1.0f);
+    noise_gain_ = noise < 0.0f ? 1.0f + 0.9f * noise : 1.0f + 2.0f * noise;   // DOSE BRUIT: 0.1 .. 1 .. 3
+    if (variation > 0.0f) ratio *= 1.0f + 0.06f * variation * random();   // each hit a little off: pitch (up to about a semitone)...
     ratio_ = ratio;
     length_ = length;
     // The low-pass: open at 1; down to about 150 Hz at 0. Two one-poles, 12 dB an octave.
@@ -144,17 +188,46 @@ void DrumVoice::trigger(float velocity, float ratio, float length, float filter,
     if (playing_sample_) {
         position_ = 0.0f;
         end_ = float(frames - 1) * clamp(length, 0.0f, 1.0f);
-        amp_ = noise_amp_ = 0.0f;
+        amp_ = noise_amp_ = tail_amp_ = click_ = 0.0f;
         return;
     }
-    phase_ = phase2_ = variation > 0.0f ? 0.5f * variation * (noise() + 1.0f) * 0.5f : 0.0f;   // ...and where the wave starts
-    pitch_ = r.sweep_hz * ratio;
-    amp_ = r.tone_level * velocity;
-    noise_amp_ = r.noise_level * velocity;
+    // Analog: the body's oscillator starts at the top of its wave's rise (phase 0, sin 0: no jump).
+    phase_ = phase2_ = variation > 0.0f ? 0.25f * variation * (random() + 1.0f) * 0.5f : 0.0f;   // ...and where the wave starts
+    lfo_ = am_ = 0.0f;
+    click = clamp(click, -1.0f, 1.0f), drop = clamp(drop, -1.0f, 1.0f);
+    click_gain_ = click < 0.0f ? 1.0f + click : 1.0f + 2.0f * click;   // ATTAQUE CLIC
+    drop_gain_ = drop < 0.0f ? 1.0f + drop : 1.0f + 3.0f * drop;       // CHUTE HAUTEUR
+    pitch_ = r.bend * ratio * drop_gain_;
+    amp_ = r.body * velocity;
+    // The beater: as made, more with TIMBRE, and ATTAQUE CLIC (a sound without one gets one when turned up).
+    click_ = (r.click + (click > 0.0f ? 0.3f * click : 0.0f)) * (1.0f + 1.5f * timbre_) * click_gain_ * velocity;
+    // The source: its filters (TIMBRE opens them up to an octave higher), its envelope.
+    const float bright = exp2(timbre_);
+    if (r.f_hz > 0.0f) src_c_ = SvfCoefficients::from_q(clamp(r.f_hz * ratio * bright, 20.0f, 20000.0f), r.q, kRate);
+    if (r.hp_hz > 0.0f) hp_c_ = SvfCoefficients::from_q(clamp(r.hp_hz * ratio, 20.0f, 20000.0f), 0.7f, kRate);
+    svf_ = enaga_svf{0.0f, 0.0f};
+    svf_hp_ = enaga_svf{0.0f, 0.0f};
+    for (int k = 0; k < 6; k++) enaga_oscillator_reset(&metal_[k], 0.0f);
+    const float level = r.noise * noise_gain_ * velocity;
+    noise_amp_ = r.attack_s > 0.0f ? 2e-4f : level;   // (with an attack: a trace, so the voice counts as playing)
+    claps_left_ = r.claps > 1 ? r.claps - 1 : 0;
+    tail_amp_ = r.tail > 0.0f && claps_left_ == 0 ? r.tail * noise_gain_ * velocity : 0.0f;
+    attack_from_ = 0;
     age_ = 0;
-    hp_x_ = hp_y_ = 0.0f;
-    bp_low_ = bp_band_ = 0.0f;
-    nlp1_ = nlp2_ = 0.0f;
+    // The resonator's modes: each starts on its sine (no jump); TIMBRE brings the upper ones up.
+    for (int k = 0; k < kModes; k++) {
+        const float m = k == 0 ? 1.0f : k == 1 ? r.res_r2 : r.res_r3;
+        const float turns = r.res_hz * m * ratio / kRate;
+        const float time = r.res_s * length / (ratio * (1.0f + (1.6f - 1.5f * timbre_) * float(k)));   // TIMBRE: wood (upper modes damped) to metal (they ring)
+        res_level_[k] = 0.0f, res_y1_[k] = res_y2_[k] = 0.0f;
+        if (r.res <= 0.0f || m <= 0.0f || turns >= 0.45f || time <= 0.0f) continue;
+        const float rr = decay(time), level = r.res * velocity * (k == 0 ? 1.0f : (0.45f + 0.55f * timbre_) / float(k));
+        res_a_[k] = 2.0f * rr * sin_turns(turns + 0.25f);
+        res_b_[k] = rr * rr;
+        res_y1_[k] = level * sin_turns(turns);
+        res_level_[k] = level;
+        res_ln_[k] = -1.0f / (time * kRate);
+    }
 }
 
 void DrumVoice::sweep_filter(uint32_t frames) {
@@ -199,121 +272,157 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
     if (!active()) return;
     sweep_filter(frames);
     const Recipe &r = kRecipes[playing_kit_][sound_];
-    // A higher pitch plays faster, as a sample would: frequencies up, times shorter.
+    const int n = int(frames);
+    // A higher pitch plays faster, as a sample would: frequencies up, times shorter. DUREE: longer.
     const float shorter = 1.0f / ratio_, longer = length_ * shorter;
-    const float sweep_keep = decay(r.sweep_s * shorter), tone_keep = decay(r.tone_s * longer);
-    const float noise_keep = decay(r.noise_s * longer);
-    // The noise's color: brighter, a high-pass (or a higher one); darker, a low-pass over it.
-    const float hp = color_ > 0.0f ? (r.noise_hp > 0.0f ? r.noise_hp * (1.0f - 0.5f * color_) : 0.85f * color_) : r.noise_hp;
-    const float dark_g = color_ < 0.0f ? 0.04f + 0.9f * (1.0f + color_) : 1.0f;   // 1: open
-    const float mix = r.square ? 1.0f : timbre_, drive = drive_, gain = 1.0f + 4.0f * drive_, back = 1.0f / (1.0f + 1.5f * drive_);
-    const float base_hz = r.base_hz * ratio_;
-    const float band_hz = clamp(r.band_hz * ratio_, 0.0f, 12000.0f);
-    const float band_f = band_hz > 0.0f ? 2.0f * sin_turns(0.5f * band_hz / kRate) : 0.0f;
-    const float band_q = 0.35f;            // damping: lower rings more
     const float inv_rate = 1.0f / kRate;
-    const float noise_lp = r.noise_lp_hz > 0.0f ? 1.0f - exp(-2.0f * pi * r.noise_lp_hz * ratio_ / kRate) : 0.0f;
-    const uint32_t burst_gap = r.bursts > 1 ? uint32_t(r.gap_s * kRate * shorter) : 0;
+    float body[ENAGA_BLOCK_FRAMES], src[ENAGA_BLOCK_FRAMES];
 
-    // The next frames (in this block) where a clap's next burst comes, and a tweet's next repeat: worked out once a
-    // block (no division per frame).
-    const uint32_t clap_gap = sound_ == kClap && r.band_hz > 0.0f ? uint32_t(float(kClapGap) * shorter) : 0;
-    const uint32_t clap_until = clap_gap * (kClapBursts - 1), burst_until = burst_gap * uint32_t(r.bursts > 1 ? r.bursts - 1 : 0);
-    uint32_t clap_at = clap_gap > 0 ? clap_gap - 1 - age_ % clap_gap : ~0u;
-    uint32_t burst_at = burst_gap > 0 ? burst_gap - 1 - age_ % burst_gap : ~0u;
-    const bool second = r.level2 > 0.0f, driven = playing_kit_ == 1, low = lp_g_ > 0.0f, metal = r.metal_hz > 0.0f;
-    float metal_inc[6], metal_ph[6];
-    for (int k = 0; k < 6; k++) metal_inc[k] = r.metal_hz * kMetal[k] * ratio_ * inv_rate, metal_ph[k] = metal_[k];
-    const float hz2 = r.ratio2 * inv_rate, level2 = r.level2, lp_g = lp_g_;
-    float amp = amp_, noise_amp = noise_amp_, pitch = pitch_, phase = phase_, phase2 = phase2_;
-    float dark = dark_, last = last_, offset = offset_;
-    float lp1 = lp1_, lp2 = lp2_, hp_y = hp_y_, hp_x = hp_x_, nlp1 = nlp1_, nlp2 = nlp2_, bp_low = bp_low_, bp_band = bp_band_;
-    uint32_t age = age_;
-    float mixed[ENAGA_BLOCK_FRAMES];
-    for (uint32_t i = 0; i < frames; i++) {
-        float s = 0.0f;
-
-        // The tone.
-        if (amp > 1e-5f) {
-            const float hz = base_hz + pitch;
-            float tone = mix >= 1.0f ? (phase < 0.5f ? 0.6f : -0.6f) : sin_turns(phase);
-            if (mix > 0.0f && mix < 1.0f) tone += ((phase < 0.5f ? 0.6f : -0.6f) - tone) * mix;   // sine towards square
-            if (second) {                  // a second partial (the rim's crack, metal's ring), following the first
-                phase2 = wrap(phase2 + hz * hz2);
-                tone += level2 * (mix >= 1.0f ? (phase2 < 0.5f ? 0.6f : -0.6f) : sin_turns(phase2));
+    // The body: its own loop, members in locals (see CLAUDE.md).
+    for (int i = 0; i < n; i++) body[i] = 0.0f;
+    float amp = amp_, click = click_;
+    if (amp > 1e-5f || click > 1e-5f) {
+        const float bend_keep = decay(r.bend_s * shorter), body_keep = decay(r.body_s * longer);
+        const float click_keep = decay(0.0012f);       // the beater: about a millisecond
+        const float wobble = r.lfo_depth > 0.0f ? 1.0f + r.lfo_depth * sin_turns(lfo_) : 1.0f;   // (a block at a time)
+        lfo_ = wrap(lfo_ + r.lfo_hz * float(n) * inv_rate);
+        const float base = r.hz * ratio_ * wobble, hard = r.wave == 2 ? 1.0f : timbre_ * 0.7f;   // TIMBRE: towards square
+        const bool tri = r.wave == 1, second = r.level2 > 0.0f;
+        const float ratio2 = r.ratio2, level2 = r.level2;
+        float pitch = pitch_, phase = phase_, phase2 = phase2_, cl = click_last_;
+        uint32_t cs = click_seed_;
+        for (int i = 0; i < n; i++) {
+            const float hz = (base + pitch * wobble) * inv_rate;
+            const float sine = sin_turns(phase);
+            const float sq = phase < 0.5f ? 0.7f : -0.7f;
+            float tone = tri ? 4.0f * (phase < 0.5f ? phase : 1.0f - phase) - 1.0f : sine + (sq - sine) * hard;
+            if (second) {
+                tone += level2 * sin_turns(phase2);
+                phase2 = wrap(phase2 + (hz < 0.0f ? -hz : hz) * ratio2);
             }
-            phase = wrap(phase + (hz < 0.0f ? -hz : hz) * inv_rate);
-            pitch *= sweep_keep;
-            s += tone * amp;
-            amp *= tone_keep;
+            phase = wrap(phase + (hz < 0.0f ? -hz : hz));
+            pitch *= bend_keep;
+            cs ^= cs << 13, cs ^= cs >> 17, cs ^= cs << 5;
+            const float white = float(int32_t(cs)) * (1.0f / 2147483648.0f);
+            body[i] = tone * amp + (white - cl) * click;   // the click: differentiated noise, bright and short
+            cl = white;
+            amp *= body_keep;
+            click *= click_keep;
         }
+        pitch_ = pitch, phase_ = phase, phase2_ = phase2, click_last_ = cl, click_seed_ = cs;
+    }
 
-        // The noise.
-        if (noise_amp > 1e-5f) {
-            float n;
-            if (metal) {                   // six squares, a little each
-                n = 0.0f;
-                for (int k = 0; k < 6; k++) {
-                    metal_ph[k] = wrap(metal_ph[k] + metal_inc[k]);
-                    n += metal_ph[k] < 0.5f ? 0.3f : -0.3f;
-                }
+    // The source: noise or metal into src, its filters (Enaga's block functions), its envelope.
+    float noise_amp = noise_amp_, tail_amp = tail_amp_;
+    const bool sounding = r.source > 0 && (noise_amp > 1e-5f || tail_amp > 1e-5f);
+    if (sounding) {
+        for (int i = 0; i < n; i++) src[i] = 0.0f;
+        if (r.source == 1) {
+            enaga_noise_add(&seed_, src, n, 1.0f);
+        } else if (r.source == 2) {                    // six squares, a little each, and maybe some noise over them
+            for (int k = 0; k < 6; k++) {
+                const float dt = clamp(r.src_hz * kMetal[k] * ratio_ * inv_rate, 0.0f, 0.45f);
+                enaga_oscillator_add(&metal_[k], src, n, ENAGA_WAVE_SQUARE, dt, dt > 0.0f ? 1.0f / dt : 0.0f, 0.3f, 0.5f);
+            }
+            if (r.wash > 0.0f) enaga_noise_add(&seed_, src, n, r.wash);
+        } else {                                       // two squares (band-limited)
+            for (int k = 0; k < 2; k++) {
+                const float dt = clamp(r.src_hz * (k ? r.src_ratio : 1.0f) * ratio_ * inv_rate, 0.0f, 0.45f);
+                enaga_oscillator_add(&metal_[k], src, n, ENAGA_WAVE_PULSE, dt, dt > 0.0f ? 1.0f / dt : 0.0f, 0.5f, 0.5f);
+            }
+        }
+        if (r.f_hz > 0.0f) enaga_svf_process(&svf_, &src_c_, r.mode, src, src, n);
+        if (r.hp_hz > 0.0f) enaga_svf_process(&svf_hp_, &hp_c_, ENAGA_SVF_HIGH, src, src, n);
+        // The envelope: a straight attack (a shaker swung), a decay, the clap's bursts and then its tail.
+        const float level = r.noise * noise_gain_ * velocity_;
+        const float keep = decay(r.noise_s * (r.claps > 1 && claps_left_ > 0 ? shorter : longer));
+        const float tail_keep = decay(r.tail_s * longer);
+        const uint32_t attack = r.attack_s > 0.0f ? uint32_t(r.attack_s * kRate * shorter) + 1 : 0;
+        const uint32_t clap_gap = r.claps > 1 ? uint32_t(r.clap_gap_s * kRate * shorter) + 1 : 0;
+        uint32_t age = age_;
+        const uint32_t from = attack_from_;
+        for (int i = 0; i < n; i++) {
+            float e;
+            if (age - from < attack) {
+                e = level * float(age - from) / float(attack);
+                noise_amp = level;
             } else {
-                n = noise();
+                e = noise_amp;
+                noise_amp *= keep;
             }
-            if (hp > 0.0f) {               // one-pole high-pass
-                hp_y = hp * (hp_y + n - hp_x);
-                hp_x = n;
-                n = hp_y;
+            src[i] *= e + tail_amp;
+            tail_amp *= tail_keep;
+            age++;
+            if (clap_gap && claps_left_ > 0 && age % clap_gap == 0) {   // the next burst of hands
+                noise_amp = level;
+                if (--claps_left_ == 0) tail_amp = r.tail * noise_gain_ * velocity_;
             }
-            if (noise_lp > 0.0f) {         // one-pole low-pass, twice: rumble, waves
-                nlp1 += noise_lp * (n - nlp1);
-                nlp2 += noise_lp * (nlp1 - nlp2);
-                n = nlp2 * 2.5f;
-            }
-            if (band_f > 0.0f) {
-                bp_low += band_f * bp_band;
-                const float high = n - bp_low - band_q * bp_band;
-                bp_band += band_f * high;
-                n = bp_band;
-            }
-            if (dark_g < 1.0f) { dark += dark_g * (n - dark); n = dark; }   // darker noise
-            s += n * noise_amp;
-            noise_amp *= noise_keep;
         }
-        if (i == clap_at) {
-            if (age < clap_until) noise_amp = r.noise_level * velocity_;   // the next burst
-            clap_at += clap_gap;
-        }
-        if (i == burst_at) {
-            if (age < burst_until) {       // the same again: the next tweet, chirp, rattle
-                amp = r.tone_level * velocity_;
-                noise_amp = r.noise_level * velocity_;
-                pitch = r.sweep_hz * ratio_;
-            }
-            burst_at += burst_gap;
-        }
+        for (int i = 0; i < n; i++) body[i] += src[i];
+    } else {
+        noise_amp = 0.0f, tail_amp = 0.0f;
+    }
+    noise_amp_ = noise_amp, tail_amp_ = tail_amp;
 
-        if (driven) s = soft_clip(s * 1.7f) * 0.8f;   // TECHNO: driven, for punch
-        if (drive > 0.0f) s = soft_clip(s * gain) * back;   // DISTO: its own, level kept
-        mixed[i] = s;
-        age++;
+    // The resonator: each mode still heard, y(n+1) = a y(n) - b y(n-1).
+    for (int k = 0; k < kModes; k++) {
+        if (res_level_[k] < 1e-4f) continue;
+        res_level_[k] *= exp(float(n) * res_ln_[k]);
+        const float a = res_a_[k], b = res_b_[k];
+        float y1 = res_y1_[k], y2 = res_y2_[k];
+        for (int i = 0; i < n; i++) {
+            const float y = a * y1 - b * y2;
+            y2 = y1, y1 = y;
+            body[i] += y;
+        }
+        res_y1_[k] = y1, res_y2_[k] = y2;
     }
-    if (low) {                                         // the low-pass (two one-poles, 12 dB an octave): Enaga's block function
-        enaga_one_pole p1 = {lp1}, p2 = {lp2};
-        enaga_one_pole_process(&p1, lp_g, mixed, mixed, int(frames));
-        enaga_one_pole_process(&p2, lp_g, mixed, mixed, int(frames));
-        lp1 = p1.y, lp2 = p2.y;
+
+    // The pulse of a croak (per frame: it's quick).
+    if (r.am_depth > 0.0f) {
+        const float inc = r.am_hz * shorter * inv_rate, depth = r.am_depth;
+        float am = am_;
+        for (int i = 0; i < n; i++) {
+            body[i] *= 1.0f - depth * (0.5f + 0.5f * sin_turns(am));
+            am = wrap(am + inc);
+        }
+        am_ = am;
     }
-    for (uint32_t i = 0; i < frames; i++) {
-        last = mixed[i];
-        out[i] += mixed[i] + offset;
+
+    // The whole hit again: the next tweet, chirp, shake.
+    if (r.bursts > 1) {
+        const uint32_t gap = uint32_t(r.gap_s * kRate * shorter) + 1;
+        const uint32_t next = (age_ / gap + 1) * gap;
+        if (next < age_ + frames && next < gap * uint32_t(r.bursts)) {
+            amp_ = r.body * velocity_;
+            pitch_ = r.bend * ratio_ * drop_gain_;
+            if (r.attack_s > 0.0f) attack_from_ = next, noise_amp_ = 2e-4f;
+            else noise_amp_ = r.noise * noise_gain_ * velocity_;
+        } else {
+            amp_ = amp;
+        }
+    } else {
+        amp_ = amp;
+    }
+    click_ = click;
+    age_ += frames;
+
+    // Driven (TECHNO), DISTO (never louder), the low-pass (FILTRE, ENVELOPPE), and the fade of what was cut.
+    if (playing_kit_ == 1) { enaga_soft_clip_buffer(body, n, 1.7f); enaga_scale(body, n, 0.8f); }
+    if (drive_ > 0.0f) { enaga_soft_clip_buffer(body, n, 1.0f + 4.0f * drive_); enaga_scale(body, n, 1.0f / (1.0f + 1.5f * drive_)); }
+    if (lp_g_ > 0.0f) {
+        enaga_one_pole p1 = {lp1_}, p2 = {lp2_};
+        enaga_one_pole_process(&p1, lp_g_, body, body, n);
+        enaga_one_pole_process(&p2, lp_g_, body, body, n);
+        lp1_ = p1.y, lp2_ = p2.y;
+    }
+    float offset = offset_;
+    for (int i = 0; i < n; i++) {
+        out[i] += body[i] + offset;
         offset *= 0.993f;
     }
-    dark_ = dark, last_ = last, offset_ = offset < 1e-5f && offset > -1e-5f ? 0.0f : offset;
-    amp_ = amp, noise_amp_ = noise_amp, pitch_ = pitch, phase_ = phase, phase2_ = phase2;
-    lp1_ = lp1, lp2_ = lp2, hp_y_ = hp_y, hp_x_ = hp_x, nlp1_ = nlp1, nlp2_ = nlp2, bp_low_ = bp_low, bp_band_ = bp_band;
-    age_ = age;
-    for (int k = 0; k < 6; k++) metal_[k] = metal_ph[k];
+    last_ = body[n - 1];
+    offset_ = offset < 1e-5f && offset > -1e-5f ? 0.0f : offset;
 }
 
 }  // namespace easydaw

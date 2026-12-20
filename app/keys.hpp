@@ -37,20 +37,22 @@ class PianoVoice {
 public:
     // filter: 0 dark to 1 bright. length (0.2 short to 2 long) scales how long it rings; bright: times the bark.
     // model: 0 an acoustic PIANO, 1 the RHODES, 2 a CLAVINET (driven), 3 a music box (CLOCHES), 4 a MARIMBA (wood,
-    // short), 5 a KALIMBA (a thumb piano's tine); the 8 BITS: 6 a
-    // pulse (8B PIANO), 7 a stepped triangle that starts an octave up (8B CLOCHE).
+    // short), 5 a KALIMBA (a thumb piano's tine); the 8 BITS: 7 a
+    // pulse (8B PIANO), 8 a stepped triangle that starts an octave up (8B CLOCHE). GUITARE (model 6, before the 8 BITS):
+    // a plucked string (a delay line as long as the note, losing its highs each turn) in a small wooden body.
     void start(float hz, float velocity, int32_t gate, float filter, float length, float bright = 1.0f,
                int model = 0);
     void note_off();
     // ATTAQUE (0 to 1: up to a fifth of a second to come in) and INHARMONIE (0 to 1: the partials further apart, bell-like),
     // for the notes started after.
-    void set_touch(float onset, float inharmonic) { onset_ = onset; inharmonic_ = inharmonic; }
+    // fm: BRUIT past half way, 0 to 1: frequency modulation at an odd ratio, harder and harder (clangs, growls).
+    void set_touch(float onset, float inharmonic, float fm = 0.0f) { onset_ = onset; inharmonic_ = inharmonic; fm_ = fm; }
     void render_add(float *out, uint32_t frames);
     bool active() const { return amp_ > 1e-4f || attack_ || offset_ > 1e-4f || offset_ < -1e-4f; }
 
 private:
     int32_t gate_ = -1;
-    float onset_ = 0.0f, inharmonic_ = 0.0f, attack_step_ = 0.0f;
+    float onset_ = 0.0f, inharmonic_ = 0.0f, fm_ = 0.0f, attack_step_ = 0.0f;
     bool attack_ = false, released_ = false;
     float dt_ = 0.0f, phase_ = 0.0f, mod_phase_ = 0.0f, tine_phase_ = 0.0f;
     float amp_ = 0.0f, velocity_ = 1.0f, decay_keep_ = 0.0f;
@@ -58,8 +60,9 @@ private:
     float lp_coef_ = 1.0f, lp_ = 0.0f;
     float last_ = 0.0f, offset_ = 0.0f;   // struck again while sounding: the old note's last value, faded out (no click)
     float ratio_ = 1.0f, tine_ratio_ = 14.0f;
+    float chip_bright_ = 1.0f, phase2_chip_ = 0.0f;   // 8 BITS: BRILLANT's width, INHARMONIE's second voice
     float index_s_ = 0.35f, index_floor_ = 0.25f, tine_s_ = 0.025f;   // how the bark and the tine fade
-    int kind_ = 0;                                     // 0 FM, 1 an acoustic piano's partials, 2 FM driven, 3 pulse, 4 triangle (8 BITS)
+    int kind_ = 0;                                     // 0 FM, 1 an acoustic piano's partials, 2 FM driven, 3 pulse, 4 triangle (8 BITS), 5 a string, 6 struck modes
     uint32_t blip_ = 0;                                // 8B CLOCHE: frames left an octave up
     // The acoustic piano's partials, each a decaying resonator (two multiplies a sample, no sine): the 5 partials,
     // then the second string of the lowest two. y1 the last value, y2 the one before; a = 2 r cos w, b = r * r.
@@ -69,6 +72,13 @@ private:
     float index_keep_ = 0.0f, tine_keep_ = 0.0f, release_keep_ = 0.0f;
     float hammer_ = 0.0f, hammer_lp_ = 0.0f;
     uint32_t seed_ = 0x1234567u;
+    // GUITARE: the string's delay line (a power of two: the read wraps with a mask), where it writes, its length
+    // (whole and the fraction), the loss each turn, its tone (one pole), the body's resonance.
+    static constexpr int kString = 2048;
+    float string_[kString] = {};
+    int string_at_ = 0, string_len_ = 100;
+    float string_frac_ = 0.0f, string_gain_ = 0.99f, string_tone_ = 0.6f, string_lp_ = 0.0f;
+    float body_y1_ = 0.0f, body_y2_ = 0.0f, body_a1_ = 0.0f, body_a2_ = 0.0f, body_in_ = 0.0f, drive_ = 0.0f;
 };
 
 // The sustained instruments, made by synthesis, that the pad and piano tracks can choose (OK) besides their own:

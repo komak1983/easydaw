@@ -179,7 +179,7 @@ void copy_bytes(void *to, const void *from, uint32_t bytes) {
 }
 constexpr const char *kSongFile = "MUSIQUE.BIN";
 constexpr const char *kChansonFile = "CHANSON.TXT";   // the LOOPER pad 8: which recording (LIVE folder) is its song
-constexpr const char *kStripFile = "STRIP.BIN";    // PISTE of TRK 2-4: ECHO MIDI, COUPE BAS, LARGEUR, LOFI
+constexpr const char *kStripFile = "STRIP.BIN";    // every track's strip: ECHO MIDI, PISTE, ...
 constexpr const char *kSynthFile = "DRUMSYN.BIN";   // each drum's own TIMBRE BRUIT VARIATION DISTO CLIC CHUTE, the instruments' synthesis
 constexpr const char *kDrumFile = "DRUMX.BIN";     // the drums' pages past 16 steps of each bar
 constexpr const char *kBlocksFile = "BLOCS.BIN";   // the song's blocks 1-4 (the song file holds the one playing)
@@ -778,7 +778,7 @@ public:
         // instrument), PISTE (the track's sound). The same letter means the same thing on every track; nothing twice.
         // Targets: 0 HAUTEUR 1 DELAI 2 DUREE 3 FILTRE 4 FORCE 5 REVERB/FLOU 6 kFx1 7 kFx2, 8-11 SON, 12-15 COMPRESSE DISTO
         // ECRASE RADIO, 16-19 VOLUME PAN GRAVE AIGU, 20-24 the step's, 26-29 + 55-56 a drum's synthesis, 34-41 the engine's
-        // (mod_name 0-7), 42 + k the strip (kStripT), 53-54 a drum's FLANGER, 57-58 COUPE BAS, 59 a voice's CRUNCH,
+        // (mod_name 0-7), 42 + k the strip (kStripT), 53-54 a drum's FLANGER, 57 BAISSE 58 HACHE 59 CRUNCH, 66 AUTOPAN 67 FREQUENCE,
         // 60 RETARD VIB, 61 LARGEUR ONDE, 62 ENV FILTRE.
         const int kind = groove_.kind(track_);
         if (menu_midi()) {   // A NOTES (the track's knobs over its notes) B ARPEGE C ECHO MIDI
@@ -803,7 +803,7 @@ public:
                 {{6, -1, 22, 23}, {7, 11, 10, -1}, {8, 9, -1, -1}, {-1, -1, -1, -1}}};                   // LOOPER: ROBOT DEBUT FIN / BEGAIE RALENTI ENVELOPPE / ATTAQUE RELACHE
             return kSynth[kind][bank][k];
         }
-        // PISTE: A COULEUR (TRK 2-4: FILTRE) B ESPACE C free (the mix is VALUE's, everywhere, simon) D SALE
+        // PISTE (the mix is VALUE's, everywhere, simon)
         // The same on every track (simon): A FILTRE (TRK 2-4: their FILTRE; the others FREQUENCE, same place) B ESPACE
         // (> REVERB and > DELAI: sends to the song's, set in GLOBAL; the voices: their FLOU) C DYNAMIQUE (COMPRESSE, BAISSE
         // under the kick, HACHE, AUTOPAN) D SALE (DISTO ECRASE LOFI CRUNCH).
@@ -3594,19 +3594,19 @@ private:
         if (help_profile_) { draw_profile(canvas); return; }
         static const char *const kDrumsH[] = {"BATTERIE (TRK1)", "PAD: JOUE UN SON", "HAUT/BAS: LIGNE (SON)", "< >: PAS DE LA LIGNE",
             "STEP: POSER UNE NOTE", "STEP TENU: CETTE NOTE", "PAD TENU: CE SON SEUL", "OCTAVE <>: PAS 17-64", "CLR TENU: LA MESURE",
-            "VALUE APPUYE: MIX", "FUNC+HAUT/BAS: COPIE", nullptr};
+            "VALUE: MIX DE PISTE", "TRK ENCORE: MENU", nullptr};
         static const char *const kMelodicH[] = {"INSTRUMENT (TRK2-4)", "PAD: JOUE UNE NOTE", "STEP: POSE LA NOTE", "STEP TENU: CETTE NOTE",
             "OCTAVE <>: PADS", "< >: PAS DE LA LIGNE", "TRK ENCORE: MENU", "F8: BASSE/PIANO/NAPPE",
-            "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE", "FUNC+HAUT/BAS: COPIE", nullptr};
+            "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE", "VALUE: MIX DE PISTE", nullptr};
         static const char *const kVoiceH[] = {"VOIX (TRK5-7)", "PAD: JOUE LE SON", "PAD+REC: ENREGISTRER", "STEP: POSER LE PAD",
-            "STEP TENU: CETTE NOTE", "F8: LE SON EN DETAIL", "FUNC+HAUT/BAS: COPIE", "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE",
-            "LOOPER PAD 8: CHANSON", nullptr};
+            "STEP TENU: CETTE NOTE", "F8: LE SON EN DETAIL", "TRK ENCORE: MENU", "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE",
+            "VALUE: MIX DE PISTE", "LOOPER PAD 8: CHANSON", nullptr};
         static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: PISTE >", "  SYNTHESE > MIDI", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
             "  LE MOUVEMENT", "CLR 1X: AUTOMATIONS", "A-D TENU: AU DEBUT", "MEME A-D: FERMER", nullptr};
         static const char *const kStepH[] = {"CETTE NOTE (STEP)", "A FORCE  B DUREE", "C ROULE D DUREE ROUL", "VOIX: C DEBUT D FIN",
             "TENU PUIS TOURNE:", "  SEULEMENT CE PAS", "TENU: NE POSE PAS", "CLR: EFFACE LE REGL.", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "< >: ETIRER LA LIGNE", "HAUT: COPIE MESURE", "BAS: COLLE MESURE",
-            "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER", "  REGLAGE TOURNE", "A-D TENU: COMME AVANT", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", nullptr};
+            "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER", "  REGLAGE TOURNE", "A-D TENU: LE LIBERE", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", nullptr};
         static const char *const kTrackH[] = {"CRAYON (F8): INSTRU", "TRK2-4: TOUS LES SONS", "HAUT/BAS: UN PAR UN", "< >: FAMILLE", "OK: CHOISIR + ECOUTER",
             "PAD BATT.: SON PAD", "CRAYON TENU: SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kTrackVoiceH[] = {"CRAYON (F8): LE SON", "TOUS: LA LISTE DES 8", "PAD: SON + REGLAGES", "A VOLUME  B DEBUT",

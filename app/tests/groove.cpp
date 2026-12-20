@@ -1954,6 +1954,22 @@ int main() {
                 for (float x : b) e += double(x) * x;
                 return e;
             };
+            {   // HACHE on a held pad chord, every length: swells, never a click
+                for (int c = 1; c < Groove::kChopChoices; c++) {
+                    Groove g;
+                    g.init();
+                    for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+                    for (int r : {0, 2, 4}) g.set_step(kPad, r, 0, true), g.record_movement(kPad, r, kLength, 0, 127);
+                    g.set_strip(kPad, Groove::kHache, Groove::chop_middle(c));
+                    enaga::clock::set_tempo(120.0f);
+                    enaga::clock::start();
+                    const Buffer b = channel(run(g, 2.0), 0);
+                    enaga::clock::stop();
+                    char what[48];
+                    std::snprintf(what, sizeof what, "HACHE %d: no click", c);
+                    t.below(what, click_ratio(b), 25.0);
+                }
+            }
             const double plain = ducked(0), under = ducked(127);
             std::printf("  BAISSE: %f -> %f\n", plain, under);
             t.check("BAISSE: the pad lower under the kick", under < 0.8 * plain && under > 0.05 * plain);

@@ -88,7 +88,9 @@ constexpr int kFineMax = 127;
 // On the drums, the bass, the pad and the piano the same two settings are a note's ROULE (1 to 8 hits)
 // and its DUREE (0: within the step, 127: over a whole bar): a STEP held shows them.
 constexpr int kRoll = kStart, kShape = kEnd;
-// kReverse: the voices' ENVERS, 0 or 1; the drums' PENTE (one each, a note held on a pad): -64 each roll hit softer than
+// DUREE ROUL in whole steps (simon): 1 (within the step) to 16 (a bar).
+constexpr int roll_steps(int span) { return 1 + ((span < 0 ? 0 : span) * 15 + kFineMax / 2) / kFineMax; }
+// kReverse: the voices' ENVERS, 0 or 1; the drums' PENTE (each drum its own): -64 each roll hit softer than
 // the one before, 0 all alike, 64 each louder (as songs kept 0 there).
 constexpr int kSlopeMax = 64;
 constexpr int kParamMin[kParamCount] = {-24, -32, 0, 0, 0, 0, 0, 0, -kSlopeMax, 0, -64, -12, -12, -kFineMax, -kFineMax};   // velocity 0: silent; PAN / HAUTEUR -64 (= -kDrumPanMax)

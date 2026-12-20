@@ -720,7 +720,7 @@ public:
     bool pencil_synth() const { return mode_ == kTrack && track_page_ == 2 && melodic_slot(track_) >= 0; }
     bool macros_here() const { return mode_ == kPlaying || mode_ == kOverview || mode_ == kChoosePad || pencil_synth(); }
     // A STEP held (on the base screen): its own four, FORCE DUREE ROULE FORME (voices: FORCE DUREE DEBUT FIN), as a group.
-    static constexpr int kStepBank = 4, kBaseBank = 5;   // (VALUE pushed: the track's MIX, VOLUME PAN GRAVE AIGU; GLOBAL: its base)
+    static constexpr int kStepBank = 4, kBaseBank = 5, kRollBank = 1;   // (the drums' MIDI B: ROULEMENT DUREE ROUL PENTE ROUL)   // (VALUE pushed: the track's MIX, VOLUME PAN GRAVE AIGU; GLOBAL: its base)
     static constexpr int kSynthT = 26;            // a drum pad held: that drum's TIMBRE BRUIT VARIATION DISTO (26-29)
     static constexpr int kStripT = 42;            // PISTE of TRK 2-4: Groove's strip settings, 42 + k
     static constexpr int kFlangeT = 53;           // a drum's FLANGER, TEMPS FLANG (the drum chosen)
@@ -746,7 +746,11 @@ public:
     static constexpr int kModT2 = 63;             // and its last three (SYNTHESE D1-D3: piano MARTEAU CORPS AMORTI, pad SOUFFLE VOYELLE EVOLUTION): k 12-14
     static constexpr int kEchoTime = 25;          // a track's group B: the echo's time (the song's, as on GLOBAL)
     // A note held on an instrument (TRK 2-4): its four are the instrument's SON (how its sound is made).
-        int shown_bank() const { return step_held_ >= 0 && mode_ == kPlaying ? kStepBank : bank_; }
+    // A STEP held: that step's four; the drums' MIDI B (ROULEMENT) shown: the same four, that step's (same knobs, one note).
+    int shown_bank() const {
+        if (step_held_ < 0 || mode_ != kPlaying) return bank_;
+        return menu_midi() && bank_ == kRollBank && track_ == kDrums ? bank_ : kStepBank;
+    }
     bool bank_shown() const { return macros_here() && shown_bank() >= 0; }
     // The root's A-D: as made, or what FUNC + A-D pushed assigned (a copy of the setting just turned; one for each slot).
     int macro_target(int k) const {
@@ -782,13 +786,13 @@ public:
         // (mod_name 0-7), 42 + k the strip (kStripT), 53-54 a drum's FLANGER, 57 BAISSE 58 HACHE 59 CRUNCH, 66 AUTOPAN 67 FREQUENCE,
         // 60 RETARD VIB, 61 LARGEUR ONDE, 62 ENV FILTRE.
         const int kind = groove_.kind(track_);
-        if (menu_midi()) {   // A NOTES (the track's knobs over its notes) B ARPEGE C ECHO MIDI
+        if (menu_midi()) {   // A NOTES (the track's knobs over its notes) B ARPEGE (the drums: ROULEMENT, in its place, simon) C ECHO MIDI
             static const int8_t kMidi[kTrackCount][4][4] = {
-                {{0, 2, 4, 24}, {-1, -1, -1, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}},     // drums
-                {{0, 2, 4, 24}, {-1, -1, -1, -1}, {42, 43, 44, -1}, {-1, -1, -1, -1}},     // bass
+                {{0, 2, 4, -1}, {20, 21, 24, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}},     // drums: B ROULEMENT DUREE ROUL PENTE ROUL (the drum chosen)
+                {{0, 2, 4, -1}, {-1, -1, -1, -1}, {42, 43, 44, -1}, {-1, -1, -1, -1}},     // bass
                 {{0, 2, 4, -1}, {11, -1, -1, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}},     // SPLIT: HASARD (which slice a pad plays)
-                {{0, 2, 4, 24}, {7, 11, 49, -1}, {42, 43, 44, -1}, {-1, -1, -1, -1}},      // pad: ARPEGE OCTAVE ARP VIT ARP
-                {{0, 2, 4, 24}, {7, 11, 49, -1}, {42, 43, 44, -1}, {-1, -1, -1, -1}},      // piano
+                {{0, 2, 4, -1}, {7, 11, 49, -1}, {42, 43, 44, -1}, {-1, -1, -1, -1}},      // pad: ARPEGE OCTAVE ARP VIT ARP
+                {{0, 2, 4, -1}, {7, 11, 49, -1}, {42, 43, 44, -1}, {-1, -1, -1, -1}},      // piano
                 {{0, 2, 4, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}},     // KEY
                 {{0, 2, 4, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}}};    // LOOPER
             return kMidi[kind][bank][k];
@@ -1270,7 +1274,8 @@ public:
             out[i] = 0;
             return;
         }
-        label(out, "", t == 20 && !song_owner() && !is_voice(track_) ? hits_of(v) : v, target_signed(t));
+        const bool roll = !song_owner() && !is_voice(track_);   // ROULEMENT in hits, DUREE ROUL in steps
+        label(out, "", roll && t == 20 ? hits_of(v) : roll && t == 21 ? steps_of(v) : v, target_signed(t));
     }
     // The group shown (A-D pushed): four big knobs where the four knobs are, each turned as its setting, its value
     // under it and its name below (on two lines when long). The header says whose: GLOBAL or the track.
@@ -1319,7 +1324,7 @@ public:
             title[n++] = ':';                          // (the knob's letter apart from the word: "A" is a word in French)
             title[n++] = ' ';
             static const char *const kSynthThemes[4] = {"TIMBRE", "MOUVEMENT", "ENVELOPPE", "ONDE"};
-            static const char *const kMidiThemes[4] = {"NOTES", "ARPEGE", "ECHO MIDI", "-"};
+            static const char *const kMidiThemes[4] = {"NOTES", track_ == kDrums ? "ROULEMENT" : "ARPEGE", "ECHO MIDI", "-"};
             static const char *const kPisteThemes[4] = {"FILTRE", "ESPACE", "DYNAMIQUE", "SALE"};
             const char *theme = song_owner() ? kThemes[bank] : synth ? kSynthThemes[bank] : midi ? kMidiThemes[bank]
                               : melodic_here() && bank == 0 ? "FILTRE" : kPisteThemes[bank];
@@ -3656,7 +3661,7 @@ private:
             "VALUE: MIX DE PISTE", "LOOPER PAD 8: CHANSON", nullptr};
         static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: PISTE >", "  SYNTHESE > MIDI", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
             "  LE MOUVEMENT", "CLR 1X: AUTOMATIONS", "A-D TENU: AU DEBUT", "MEME A-D: FERMER", nullptr};
-        static const char *const kStepH[] = {"CETTE NOTE (STEP)", "A FORCE  B DUREE", "C ROULE D DUREE ROUL", "VOIX: C DEBUT D FIN",
+        static const char *const kStepH[] = {"CETTE NOTE (STEP)", "A FORCE  B DUREE", "C ROULE D DUREE ROUL", "VOIX: C DEBUT D FIN", "BATT. MIDI B OUVERT:", "  ROULEMENT DU PAS",
             "TENU PUIS TOURNE:", "  SEULEMENT CE PAS", "TENU: NE POSE PAS", "CLR: EFFACE LE REGL.", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "< >: ETIRER LA LIGNE", "HAUT: COPIE MESURE", "BAS: COLLE MESURE",
             "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER", "  REGLAGE TOURNE", "A-D TENU: LE LIBERE", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", nullptr};
@@ -4046,7 +4051,9 @@ private:
         for (int r = 0; r < kRows; r++) if (pad_down_[r]) return true;
         return false;
     }
-    bool turns_row(int row, int p) const { return (p == kRoll || p == kShape) && !is_voice(track_) ? row == selected_[track_] : turns_row(row); }
+    // A roll's three (ROULEMENT, DUREE ROUL, PENTE ROUL): a line's own, never the whole kit at once (the drum chosen).
+    bool roll_param(int p) const { return (p == kRoll || p == kShape || p == kReverse) && !is_voice(track_); }
+    bool turns_row(int row, int p) const { return roll_param(p) ? row == selected_[track_] : turns_row(row); }
     bool turns_row(int row) const {
         if (all_pads()) return true;
         if (step_held_ >= 0 && mode_ == kPlaying) return row == selected_[track_];   // a STEP held: that line's note only
@@ -4088,7 +4095,7 @@ private:
         }
     }
     void reset_param(int p) {
-        if (track_ == kDrums && !one_drum()) { groove_.set_kit(p, 0); return; }   // the kit's knob back to nothing over the drums (theirs stay)
+        if (track_ == kDrums && !one_drum() && !roll_param(p)) { groove_.set_kit(p, 0); return; }   // the kit's knob back to nothing over the drums (theirs stay)
         for (int r = 0; r < kRows; r++)
             if (turns_row(r, p)) {
                 groove_.set_param(track_, r, p, kParamStart[groove_.kind(track_)][p]);
@@ -4105,6 +4112,11 @@ private:
     // ROULE shows as a number of hits, 1 (none) to 8: 16 steps of the setting each.
     bool roll_count(int p) const { return p == kRoll && !is_voice(track_); }
     static int hits_of(int v) { return v < 0 ? 1 : 1 + v * 8 / (kFineMax + 1); }
+    // DUREE ROUL shows as a number of steps, 1 (within the step) to 16 (a bar), as the engine rounds it (roll_steps).
+    bool steps_count(int p) const { return p == kShape && !is_voice(track_); }
+    static int steps_of(int v) { return roll_steps(v); }
+    static int steps_value(int s) { return ((s - 1) * kFineMax + 7) / 15; }
+    int shown(int p, int v) const { return roll_count(p) ? hits_of(v) : steps_count(p) ? steps_of(v) : v; }
     void turn(int p, int delta, const char *name, bool sign) {
         if (roll_count(p)) {          // by one hit
             const int m = groove_.movement(track_, selected_[track_], p, step_held_ >= 0 ? step_held_ : 0);
@@ -4113,6 +4125,12 @@ private:
             h = h < 1 ? 1 : h > 8 ? 8 : h;
             delta = (h - 1) * 16 - (cur < 0 ? 0 : cur);
             if (delta == 0) delta = 0;
+        } else if (steps_count(p)) {  // by one step
+            const int m = groove_.movement(track_, selected_[track_], p, step_held_ >= 0 ? step_held_ : 0);
+            const int cur = step_held_ >= 0 && m != kNoMovement ? m : groove_.param(track_, selected_[track_], p);
+            int s = steps_of(cur) + (delta > 0 ? 1 : -1);
+            s = s < 1 ? 1 : s > 16 ? 16 : s;
+            delta = steps_value(s) - (cur < 0 ? 0 : cur);
         } else if (kParamMax[p] - kParamMin[p] > 20 && !exact_turn_) delta *= accel(kParamMax[p] - kParamMin[p]);   // wide ranges: faster when turned fast
         const int row = selected_[track_], step = groove_.playhead(track_, row);
         if (step_held_ >= 0) {                   // a STEP held: that step's setting, as a movement on it
@@ -4125,10 +4143,10 @@ private:
             for (int r = 0; r < kRows; r++)
                 if (turns_row(r, p)) groove_.record_movement(track_, r, p, step_held_, v);
             step_turned_ = true;
-            show_value(name, roll_count(p) ? hits_of(v) : v, sign);
+            show_value(name, shown(p, v), sign);
             return;
         }
-        const bool all = track_ == kDrums && !one_drum();
+        const bool all = track_ == kDrums && !one_drum() && !roll_param(p);
         if (all) {                               // the kit (no drum held): over each drum's own, never erasing it (simon)
             groove_.set_kit(p, groove_.kit(p) + delta);
             show_value(name, groove_.kit(p), true);
@@ -4150,7 +4168,7 @@ private:
                 last_turned_[track_][param_row(track_, r, p)][p] = v;
             }
             touch_[p] = {true, track_, row, v, step, kSteps, going_on ? was.first_step : step, all};   // and on the next steps
-            show_value(name, roll_count(p) ? hits_of(v) : v, sign);
+            show_value(name, shown(p, v), sign);
         } else {                                 // not recording: the setting, and its movements are gone
             int v = groove_.param(track_, row, p) + delta;
             v = v < param_floor(p) ? param_floor(p) : v;
@@ -4163,7 +4181,7 @@ private:
                 clear_moves(p);                  // (HAUTEUR: the notes' octaves stay, clear_moves keeps them)
                 show_text("AUTO EFFACEE");
             } else {
-                show_value(name, roll_count(p) ? hits_of(groove_.param(track_, row, p)) : groove_.param(track_, row, p), sign);
+                show_value(name, shown(p, groove_.param(track_, row, p)), sign);
             }
         }
     }

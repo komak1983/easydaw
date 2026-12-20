@@ -82,7 +82,7 @@ En haut de l'écran, à côté du tempo, une icône rappelle la piste active.
 | **8 pads du bas** | Jouent les sons/notes de la piste choisie (sur la gamme choisie, pas de fausses notes). Un pad s'allume fort au début de la note et reste allumé tant qu'elle sonne. Un pad qui touche en deux fois (un effleurement puis le vrai coup, à moins de 30 ms) ne joue qu'une note : elle monte en 3 ms à la force la plus forte, sans clic. Un écho minuscule du même pad juste après un coup est ignoré « ARP » en bas de l'écran : l'arpège est allumé, une note tenue se répète |
 | **▲ / ▼** | Choisissent la ligne (le son ou la note) sans jouer |
 | **STEP 1–16** | Posent ou retirent le son/la note sur le pas |
-| **STEP tenu + A–D** | Règle ce pas seul (`FORCE`, `DUREE`, `HAUTEUR`, `ROULE`, `DUREE ROUL` ; ou `DEBUT`/`FIN` sur voix). `CLR` efface ses réglages |
+| **STEP tenu + A–D** | Règle ce pas seul (`FORCE`, `DUREE`, `ROULE`, `DUREE ROUL` ; ou `DEBUT`/`FIN` sur voix). Batterie avec le menu `MIDI` B ouvert : `ROULEMENT`, `DUREE ROUL`, `PENTE ROUL` de cette note. `CLR` efface ses réglages |
 | **HAUTEUR / DUREE / FORCE de piste** (menu `MIDI`, A) | Agissent sur toutes les notes sans les effacer : chaque note garde sa hauteur, sa durée et sa force (enregistrées avec elle). `HAUTEUR` transpose, `DUREE` multiplie les durées (0 = telles quelles, -8 = moitié, +8 = double), `FORCE` règle le niveau. Ces trois boutons ne s'enregistrent pas en automation |
 | **◀ / ▶** | Nombre de pas de la ligne dans la mesure (1 à 16 ; une ligne plus courte tourne en boucle : polyrythmie) |
 | **FUNC + ◀ / ▶** | Étirement de la ligne calé à la mesure (jusqu'à 32 pas, 64 sur la batterie ; 12 = ternaire) |
@@ -144,12 +144,14 @@ Piano, groupe D : `MARTEAU` = la frappe, plus dure (sur la `GUITARE` : le doigt,
 
 | Groupe | Batterie (un son) | Basse | Piano | Nappe | SPLIT | KEY | LOOPER |
 |---|---|---|---|---|---|---|---|
-| **A NOTES** | HAUTEUR, DUREE, FORCE, PENTE ROUL | HAUTEUR, DUREE, FORCE, PENTE ROUL | HAUTEUR, DUREE, FORCE, PENTE ROUL | HAUTEUR, DUREE, FORCE, PENTE ROUL | HAUTEUR, DUREE, FORCE | HAUTEUR, DUREE, FORCE | HAUTEUR, DUREE, FORCE |
-| **B ARPEGE** | — | — | ARPEGE, OCTAVE ARP, VIT ARP | ARPEGE, OCTAVE ARP, VIT ARP | HASARD | — | — |
+| **A NOTES** | HAUTEUR, DUREE, FORCE | HAUTEUR, DUREE, FORCE | HAUTEUR, DUREE, FORCE | HAUTEUR, DUREE, FORCE | HAUTEUR, DUREE, FORCE | HAUTEUR, DUREE, FORCE | HAUTEUR, DUREE, FORCE |
+| **B ARPEGE** (batterie : **ROULEMENT**) | ROULEMENT, DUREE ROUL, PENTE ROUL | — | ARPEGE, OCTAVE ARP, VIT ARP | ARPEGE, OCTAVE ARP, VIT ARP | HASARD | — | — |
 | **C ECHO MIDI** | — | ECHO REPET, ECHO TEMPS, ECHO BAISSE | ECHO REPET, ECHO TEMPS, ECHO BAISSE | ECHO REPET, ECHO TEMPS, ECHO BAISSE | — | — | — |
 | **D -** | — | — | — | — | — | — | — |
 
-`HAUTEUR`, `DUREE`, `FORCE` agissent sur toutes les notes sans les effacer : chaque note garde les siennes (enregistrées avec elle). `HAUTEUR` transpose, `DUREE` multiplie les durées (0 = telles quelles, -8 = moitié, +8 = double), `FORCE` règle le niveau. Ces trois-là ne s'enregistrent pas en automation. `PENTE ROUL` : le roulement baisse (à gauche) ou monte (à droite).
+`HAUTEUR`, `DUREE`, `FORCE` agissent sur toutes les notes sans les effacer : chaque note garde les siennes (enregistrées avec elle). `HAUTEUR` transpose, `DUREE` multiplie les durées (0 = telles quelles, -8 = moitié, +8 = double), `FORCE` règle le niveau. Ces trois-là ne s'enregistrent pas en automation.
+
+Batterie, groupe B : le roulement du son choisi. `ROULEMENT` = combien de coups (1 = pas de roulement, jusqu'à 8), `DUREE ROUL` = sur combien de pas ils s'étalent (1 à 16), `PENTE ROUL` = les coups baissent (à gauche) ou montent (à droite). Sans `STEP` : toutes les notes du son ; `STEP` tenu : cette note seule, avec les mêmes boutons.
 
 ARPEGE : OFF, HAUT, BAS, HAUT-BAS, BAS-HAUT ou HASARD, sur toutes les notes allumées. `OCTAVE ARP` : 1 à 3 octaves. `VIT ARP` à 0 = l'accord d'un coup ; plus on monte, plus c'est rapide. `ECHO REPET` et `ECHO TEMPS` rejouent les notes elles-mêmes : combien de fois et tous les combien de pas ; `ECHO BAISSE` : chaque répétition plus douce. Les réglages à quelques choix avancent d'un choix à chaque cran.
 

@@ -1230,8 +1230,7 @@ int Groove::step_hits(int track, int row, int step) const {
 }
 
 float Groove::step_roll_steps(int track, int row, int step) const {
-    const int span = value(track, row, kShape, step);   // (as start_roll)
-    return 1.0f + float(span < 0 ? 0 : span) * (15.0f / float(kFineMax));
+    return float(roll_steps(value(track, row, kShape, step)));   // (as start_roll)
 }
 
 void Groove::start_roll(int track, int row, int step, float *velocity) {
@@ -1242,12 +1241,11 @@ void Groove::start_roll(int track, int row, int step, float *velocity) {
     const int hits = 1 + roll * 8 / (kFineMax + 1);
     if (hits < 2) return;
     // DUREE ROULEMENT: 0 = within the step; up, the roll lasts longer, to a whole bar (16 steps).
-    const int span = value(track, row, kShape, step);
-    const float steps = 1.0f + float(span < 0 ? 0 : span) * (15.0f / float(kFineMax));
+    const float steps = float(roll_steps(value(track, row, kShape, step)));   // in whole steps
     l.track = track;
     // PENTE (the drum's own, 0: flat): down, each hit of every roll softer than the one before; up, louder.
     // A swell ends on the note's own force.
-    const float factor = track == kDrums ? enaga::dsp::exp2(float(value(track, row, kReverse, step)) * (0.6f / float(kSlopeMax))) : 1.0f;
+    const float factor = track != kDrums ? 1.0f : enaga::dsp::exp2(float(value(track, row, kReverse, step)) * (0.6f / float(kSlopeMax)));
     float first = *velocity;
     for (int h = 1; h < hits && factor > 1.0f; h++) first /= factor;
     first = first < 0.05f ? 0.05f : first;

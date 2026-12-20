@@ -9,10 +9,6 @@ namespace {
 constexpr float kRate = float(ENAGA_SAMPLE_RATE);
 }
 
-uint32_t MasterFx::piece(float sixteenth, int size) {
-    return uint32_t(enaga::dsp::clamp(sixteenth * 2.0f / float(1 << size), 480.0f, float(kMemory / 2)));
-}
-
 // The last stage: never above kCeiling. A loud peak turns the sound down at once, which comes back up over about a
 // quarter of a second. Below the ceiling, the sound is untouched.
 void Limiter::process(float *left, float *right, uint32_t frames) {
@@ -38,6 +34,7 @@ void Limiter::process(float *left, float *right, uint32_t frames) {
     }
     float hold = hold_, gain = gain_;
     uint32_t hold_left = hold_left_;
+    float seen = hold, want = hold > kCeiling ? kCeiling * enaga::dsp::reciprocal(hold) : 1.0f;   // the gain the held peak needs
     for (uint32_t i = 0; i < frames; i++) {
         const float l = left[i], r = right[i];
         const float al = l < 0.0f ? -l : l, ar = r < 0.0f ? -r : r, peak = al > ar ? al : ar;
@@ -45,7 +42,7 @@ void Limiter::process(float *left, float *right, uint32_t frames) {
         const bool up = peak >= hold, down = !up && hold_left > 0;
         hold_left = up ? kLook : hold_left - (down ? 1u : 0u);
         hold = up || (down && hold_left == 0) ? peak : hold;
-        const float want = hold > kCeiling ? kCeiling * enaga::dsp::reciprocal(hold) : 1.0f;
+        if (hold != seen) seen = hold, want = hold > kCeiling ? kCeiling * enaga::dsp::reciprocal(hold) : 1.0f;   // (only when it moves)
         gain += (want - gain) * (want < gain ? kAttack : kRelease);
         const uint32_t k = (at + i) & mask;
         const float dl = delay_l_[k], dr = delay_r_[k];
@@ -163,14 +160,16 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
         if (comp == 0 && comp_now_ <= 0.0f) comp_.reset();
     }
     // Always: a gentle low cut (6 dB an octave, about 60 Hz), so the deepest lows don't swell the mix.
-    for (int s = 0; s < 2; s++) {
+    for (int s = 0; s < 2; s++) {                      // (Enaga's one-pole, block by block, taken off the sound)
         float *x = s ? right : left;
-        float lp = cut_[s];
-        for (uint32_t i = 0; i < frames; i++) {
-            lp += kCutG * (x[i] - lp);
-            x[i] -= lp;
+        enaga_one_pole p = {cut_[s]};
+        float lows[ENAGA_BLOCK_FRAMES];
+        for (uint32_t done = 0; done < frames; done += ENAGA_BLOCK_FRAMES) {
+            const int n = int(frames - done < ENAGA_BLOCK_FRAMES ? frames - done : ENAGA_BLOCK_FRAMES);
+            enaga_one_pole_process(&p, kCutG, x + done, lows, n);
+            enaga_mix(x + done, lows, n, -1.0f);
         }
-        cut_[s] = lp;
+        cut_[s] = p.y;
     }
     // SATURATION (the old LIMITEUR), before GRAVE and AIGU (so they don't drive it): its own gain, x6 at 1 to x127
     // at 32 (+42 dB), into a tape-like curve (u - 4/27 u^3, flat past 1.5: gritty when pushed); then brought back to
@@ -226,78 +225,8 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
     }
 }
 
-bool MasterFx::init() {
-    memory_l_ = new float[kMemory];
-    memory_r_ = new float[kMemory];
-    if (!memory_l_ || !memory_r_) return false;
-    for (uint32_t i = 0; i < kMemory; i++) memory_l_[i] = memory_r_[i] = 0.0f;
-    return true;
-}
-
-void MasterFx::process(float *left, float *right, uint32_t frames, int filter, int crush, int stutter,
-                       float sixteenth) {
+void MasterFx::process(float *left, float *right, uint32_t frames, int filter, int crush) {
     using namespace enaga::dsp;
-    // BEGAIE: the mix goes on being kept; when it starts (or its size changes), the last piece is repeated: an
-    // eighth note (1-32), a 16th (33-64), a 32nd (65-96), a 64th (97-127). Every change is faded (2 ms), so it never clicks:
-    // in and out of it, from one size to the next (the old piece fades out, then the new one in), at the piece's
-    // ends. A repeated piece is a little softer, as it piles up loud bits.
-    if (memory_l_ && stutter == 0 && wet_ <= 0.0f) {   // off: the mix only kept (in two parts round the end)
-        uint32_t w = write_;
-        for (uint32_t done = 0; done < frames;) {
-            uint32_t n = frames - done;
-            n = n < kMemory - w ? n : kMemory - w;
-            float *const ml = memory_l_ + w, *const mr = memory_r_ + w;
-            const float *const l = left + done, *const r = right + done;
-            for (uint32_t i = 0; i < n; i++) ml[i] = l[i], mr[i] = r[i];
-            done += n;
-            w = w + n < kMemory ? w + n : 0;
-        }
-        write_ = w;
-        loop_length_ = 0;
-        stutter_was_ = 0;
-    } else if (memory_l_) {
-        constexpr uint32_t edge = 96;
-        if (stutter > 0) {
-            const int size = (stutter - 1) / 32;
-            if (stutter_was_ == 0 || loop_length_ == 0) {          // starts: this piece
-                loop_size_ = size;
-                loop_length_ = piece(sixteenth, size);
-                loop_start_ = (write_ + kMemory - loop_length_) % kMemory;
-                loop_at_ = 0;
-                swap_left_ = 0;
-            } else if (size != loop_size_ && swap_left_ == 0) {
-                swap_left_ = edge;                                  // the old piece fades out first
-                swap_size_ = size;
-            }
-        }
-        stutter_was_ = stutter;
-        const float target = stutter > 0 ? 1.0f : 0.0f, step = 1.0f / float(edge);
-        for (uint32_t i = 0; i < frames; i++) {
-            memory_l_[write_] = left[i];
-            memory_r_[write_] = right[i];
-            write_ = (write_ + 1) % kMemory;
-            wet_ = wet_ < target ? (wet_ + step > target ? target : wet_ + step) : (wet_ - step < target ? target : wet_ - step);
-            if (wet_ <= 0.0f) { if (stutter == 0) loop_length_ = 0; continue; }
-            if (loop_length_ == 0) continue;
-            const uint32_t at = (loop_start_ + loop_at_) % kMemory;
-            const uint32_t left_to_go = loop_length_ - loop_at_;
-            float g = 0.85f;
-            if (loop_at_ < edge) g *= float(loop_at_) / float(edge);
-            if (left_to_go < edge) g *= float(left_to_go) / float(edge);
-            if (swap_left_ > 0) {
-                g *= float(swap_left_) / float(edge);
-                if (--swap_left_ == 0) {                            // faded out: the new piece, from now
-                    loop_size_ = swap_size_;
-                    loop_length_ = piece(sixteenth, loop_size_);
-                    loop_start_ = (write_ + kMemory - loop_length_) % kMemory;
-                    loop_at_ = 0;
-                }
-            }
-            left[i] = left[i] * (1.0f - wet_) + memory_l_[at] * g * wet_;
-            right[i] = right[i] * (1.0f - wet_) + memory_r_[at] * g * wet_;
-            loop_at_ = (loop_at_ + 1) % loop_length_;
-        }
-    }
     // TRITURE: driven, fewer samples (held), fewer steps.
     if (crush > 0) {
         const float c = float(crush) * (1.0f / 127.0f), drive = 1.0f + 4.0f * c, makeup = 1.0f / (1.0f + 0.8f * c);

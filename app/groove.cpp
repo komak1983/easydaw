@@ -107,7 +107,7 @@ bool Groove::init() {
     drum_verb_fx_.init(float(ENAGA_SAMPLE_RATE));
     drum_verb_fx_.set(0.8f, 0.45f);
     for (enaga::dsp::Tape &t : lofi_) t.init(float(ENAGA_SAMPLE_RATE));
-    if (!master_fx_.init() || !blur_fx_.init() || !dub_fx_.init()) return false;
+    if (!blur_fx_.init() || !dub_fx_.init()) return false;
     echo_ready_ = true;
     ext_buf_ = new uint8_t[16 + ext_copy(nullptr, true)];
     if (!ext_buf_) return false;
@@ -2425,8 +2425,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
     const uint32_t master_from = cycles();
     prof_[kProfSends] = prof_[kProfSends] + (master_from - sends_from);
     // The global effects, then the volume.
-    master_fx_.process(left, right, frames, master_value(kMasterFilter), master_value(kMasterCrush),
-                       0, 0.25f * beat * float(ENAGA_SAMPLE_RATE));   // (BEGAIE: gone from GLOBAL, simon)
+    master_fx_.process(left, right, frames, master_value(kMasterFilter), master_value(kMasterCrush));
     comb_.process(left, right, frames, master_value(kMasterStutter), 130.81f * enaga::dsp::exp2(float(master_value(kMasterKey)) * (1.0f / 12.0f)));   // PEIGNE, on the song's NOTE
     {   // POMPE: ducked on each of its beats, back within it
         static constexpr float kPumpBeats[4] = {2.0f, 1.0f, 0.5f, 0.25f};
@@ -2528,13 +2527,14 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
                 p -= p >= 1.0f ? 1.0f : 0.0f;
             }
             tremolo_[m] = p;
-        } else {
-            for (uint32_t i = 0; i < n; i++) wl[i] = l, wr[i] = r;
         }
         float *const ol = left + from, *const orr = right + from;
-        for (uint32_t i = 0; i < n; i++) {
-            ol[i] += mono[i] * wl[i];
-            orr[i] += mono[i] * wr[i];
+        if (!pad && fx1 > 0.0f) {
+            enaga_mix_product(ol, mono, wl, int(n), 1.0f);
+            enaga_mix_product(orr, mono, wr, int(n), 1.0f);
+        } else {                                       // (steady gains: Enaga's stereo add, no step)
+            float a = l, b = r;
+            enaga_ramp_stereo_add(mono, ol, orr, int(n), &a, &b, 0.0f, 0.0f);
         }
         add_mix(mix_gain_[int(kSoundCount) + int(kTrackCount) + t], mono, n, l, r, nullptr, nullptr, send, send_l_ + from, send_r_ + from, verb, verb_l_ + from,
                 verb_r_ + from);

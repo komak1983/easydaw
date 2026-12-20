@@ -361,14 +361,10 @@ void SliceVoice::retune(float from, float to, float ratio, float filter, float r
 // FILTRE, the attack, DOUCEUR, ROBOT. Each its own short loop, its state in locals (cheap on the unit).
 void SliceVoice::finish(float *buf, uint32_t n, float *out) {
     if (lp_g_ > 0.0f) {                    // FILTRE
-        const float g = lp_g_;
-        float l1 = lp1_, l2 = lp2_;
-        for (uint32_t i = 0; i < n; i++) {
-            l1 += g * (buf[i] - l1);
-            l2 += g * (l1 - l2);
-            buf[i] = l2;
-        }
-        lp1_ = l1, lp2_ = l2;
+        enaga_one_pole p1 = {lp1_}, p2 = {lp2_};   // (two one-poles, by Enaga's block function)
+        enaga_one_pole_process(&p1, lp_g_, buf, buf, int(n));
+        enaga_one_pole_process(&p2, lp_g_, buf, buf, int(n));
+        lp1_ = p1.y, lp2_ = p2.y;
     }
     if (fade_in_ < 1.0f) {                 // the attack
         float f = fade_in_;
@@ -380,13 +376,12 @@ void SliceVoice::finish(float *buf, uint32_t n, float *out) {
         fade_in_ = f < 1.0f ? f : 1.0f;
     }
     if (soft_g_ > 0.0f) {                  // DOUCEUR
-        const float g = soft_g_;
-        float y = soft_;
-        for (uint32_t i = 0; i < n; i++) buf[i] = y += g * (buf[i] - y);
-        soft_ = y;
+        enaga_one_pole p = {soft_};
+        enaga_one_pole_process(&p, soft_g_, buf, buf, int(n));
+        soft_ = p.y;
     }
     if (robot_ > 0.0f) robot_block(buf, n);   // ROBOT: a singing comb
-    for (uint32_t i = 0; i < n; i++) out[i] += buf[i];
+    enaga_add(out, buf, int(n));
 }
 
 // LOOPER: round and round from start_ to end_ (backwards when reversed) until let go, then a 30 ms fade.

@@ -1,5 +1,7 @@
 #include "keys.hpp"
 
+#include "fast.hpp"
+
 #include <enaga/abi.h>
 #include <enaga/dsp.hpp>
 
@@ -89,7 +91,7 @@ void PadVoice::render_add(float *out, uint32_t frames) {
             x[i] *= amp * level;
         }
         if (chip_) dac_.run(x, n);             // 8 BITS: the voice through its own 8-bit converter (volume included)
-        for (uint32_t i = 0; i < n; i++) o_out[i] += x[i];
+        enaga_add(o_out, x, int(n));
         done += n;
         if (stage_ == kAttack && amp >= 1.0f) stage_ = kHold;
         if (closing && stage_ != kRelease) stage_ = kRelease;
@@ -278,7 +280,7 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
     }
     amp_ = a, attack_ = attack, released_ = released;
     if (kind_ == 1 || kind_ == 6) {                    // two strings a hair apart (or a bar's modes), and the hammer's knock
-        for (uint32_t i = 0; i < frames; i++) x[i] = 0.0f;
+        enaga_clear(x, int(frames));
         // y(n+1) = a y(n) - b y(n-1), only those still heard, two at a time (the processor works on both at once:
         // each waits on its own last value).
         int live[kResonators], count = 0;
@@ -311,7 +313,7 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
             }
             seed_ = seed, hammer_lp_ = hl, hammer_ = h;
         }
-        for (uint32_t i = 0; i < frames; i++) x[i] *= 1.1f;
+        enaga_scale(x, int(frames), 1.1f);
     } else if (kind_ == 5) {                           // the guitar: the string turns, then its body
         float *const d = string_;
         constexpr int mask = kString - 1;
@@ -341,7 +343,8 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         body_y1_ = y1, body_y2_ = y2;
         if (drive_ > 0.0f) {                           // BRUIT's second half: the amp, driven
             const float in = 1.0f + 10.0f * drive_, outg = 1.0f / (1.0f + 1.5f * drive_);
-            for (uint32_t i = 0; i < frames; i++) x[i] = soft_clip(x[i] * in) * outg;
+            enaga_soft_clip_buffer(x, int(frames), in);
+            enaga_scale(x, int(frames), outg);
         }
     } else if (kind_ >= 3) {                           // 8 BITS: plain waves in 16 steps (kinds 3, 4; 5 and 6 above)
         const float dt = blip_ > 0 ? 2.0f * dt_ : dt_;
@@ -368,7 +371,7 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         float p = phase_, index = 0.16f * index_, tine = tine_;
         const float floor = 0.16f * index_floor_, ik = index_keep_, tk = tine_keep_;
         for (uint32_t i = 0; i < frames; i++) {
-            x[i] = sin_turns(p + index * ms) + tine * ts;
+            x[i] = sin_near(p + index * ms) + tine * ts;
             p += dt;
             p -= p >= 1.0f ? 1.0f : 0.0f;
             index = floor + (index - floor) * ik;
@@ -380,8 +383,10 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         phase_ = p, index_ = index * (1.0f / 0.16f), tine_ = tine;
         mod_phase_ = wrap(mod_phase_ + float(frames) * md);
         tine_phase_ = wrap(tine_phase_ + float(frames) * td);
-        if (kind_ == 2)                                // the clavinet, driven
-            for (uint32_t i = 0; i < frames; i++) x[i] = soft_clip(x[i] * 2.2f) * 0.8f;
+        if (kind_ == 2) {                              // the clavinet, driven
+            enaga_soft_clip_buffer(x, int(frames), 2.2f);
+            enaga_scale(x, int(frames), 0.8f);
+        }
     }
     const bool chip = kind_ == 3 || kind_ == 4;
     const float c = chip ? 1.0f : lp_coef_, level = 0.3f * velocity_;   // (8 BITS: no low-pass)
@@ -398,11 +403,19 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         if (amp_ < 1e-4f && !attack_ && offset_ < 1e-4f && offset_ > -1e-4f) amp_ = 0.0f, last_ = 0.0f;
         return;
     }
-    for (uint32_t i = 0; i < frames; i++) {
-        lp += c * (x[i] - lp);
-        offset *= 0.985f;                              // the note before, gone in about 3 ms
-        last = lp * amp[i] * level + offset;
-        out[i] += last;
+    if (offset == 0.0f && frames > 0) {                // (as below, by Enaga's block functions: quicker on the unit)
+        enaga_one_pole p = {lp};
+        enaga_one_pole_process(&p, c, x, x, int(frames));
+        enaga_mix_product(out, x, amp, int(frames), level);
+        lp = p.y, last = x[frames - 1] * amp[frames - 1] * level;
+    } else {
+        for (uint32_t i = 0; i < frames; i++) {
+            lp += c * (x[i] - lp);
+            offset *= 0.985f;                          // the note before, gone in about 3 ms
+            last = lp * amp[i] * level + offset;
+            out[i] += last;
+        }
+        if (offset < 1e-6f && offset > -1e-6f) offset = 0.0f;
     }
     lp_ = lp, offset_ = offset, last_ = last;
     if (amp_ < 1e-4f && !attack_ && offset_ < 1e-4f && offset_ > -1e-4f) amp_ = 0.0f, last_ = 0.0f;
@@ -592,15 +605,6 @@ void WindVoice::blow(const float *amp, float *x, uint32_t n, float dt) {
     reflect_lp_ = refl, dc_in_ = dci, dc_out_ = dco;
 }
 
-namespace {
-// A saw's corner smoothed (polyBLEP), without branches: t its phase, dt its step, inv 1 / dt.
-inline float blep(float t, float dt, float inv) {
-    const float a = t * inv, b = (t - 1.0f) * inv;
-    const float lo = a + a - a * a - 1.0f, hi = b * b + b + b + 1.0f;
-    return t < dt ? lo : t > 1.0f - dt ? hi : 0.0f;
-}
-}  // namespace
-
 // The others, made of oscillators: the organ (four sines, turned by rotation: no sine per sample), the strings (two
 // saws a little apart), the choir (a saw sung through "ah"), a wind without its tube (a saw).
 void WindVoice::play(float *x, uint32_t n, float dt) {
@@ -619,26 +623,30 @@ void WindVoice::play(float *x, uint32_t n, float dt) {
         p = wrap(p + float(n) * dt);
         break;
     }
-    case kStrings: {
-        const float dt2 = dt * 1.006f, inv = 1.0f / dt, inv2 = 1.0f / dt2;
-        float p2 = phase2_;
-        for (uint32_t i = 0; i < n; i++) {
-            x[i] = 0.45f * ((2.0f * p - 1.0f - blep(p, dt, inv)) + (2.0f * p2 - 1.0f - blep(p2, dt2, inv2)));
-            p += dt;
-            p -= p >= 1.0f ? 1.0f : 0.0f;
-            p2 += dt2;
-            p2 -= p2 >= 1.0f ? 1.0f : 0.0f;
-        }
-        phase2_ = p2;
+    case kStrings: {                                   // (Enaga's band-limited saws: the same wave, quicker on the unit)
+        const float d1 = clamp(dt, 1e-6f, 0.45f), d2 = clamp(dt * 1.006f, 1e-6f, 0.45f);
+        enaga_oscillator o;
+        enaga_clear(x, int(n));
+        enaga_oscillator_reset(&o, p);
+        enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SAW, d1, 1.0f / d1, 0.45f, 0.5f);
+        enaga_oscillator_reset(&o, phase2_);
+        enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SAW, d2, 1.0f / d2, 0.45f, 0.5f);
+        p = wrap(p + float(n) * d1);
+        phase2_ = wrap(phase2_ + float(n) * d2);
         break;
     }
     case kChoir: {                                     // formants near 750 Hz and 1200 Hz, a little breath
         constexpr float f1 = 0.0981353f, f2 = 0.156918f;   // 2 sin(pi f / 48000)
-        const float inv = 1.0f / dt;
+        const float d1 = clamp(dt, 1e-6f, 0.45f);
+        enaga_oscillator o;
+        enaga_clear(x, int(n));
+        enaga_oscillator_reset(&o, p);
+        enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SAW, d1, 1.0f / d1, 1.0f, 0.5f);
+        p = wrap(p + float(n) * d1);
         float l1 = f1_low_, b1 = f1_band_, l2 = f2_low_, b2 = f2_band_, br = breath_lp_;
         uint32_t seed = seed_;
         for (uint32_t i = 0; i < n; i++) {
-            const float saw = 2.0f * p - 1.0f - blep(p, dt, inv);
+            const float saw = x[i];
             l1 += f1 * b1;
             b1 += f1 * (saw - l1 - 0.25f * b1);
             l2 += f2 * b2;
@@ -646,19 +654,17 @@ void WindVoice::play(float *x, uint32_t n, float dt) {
             seed = seed * 1664525u + 1013904223u;
             br += 0.2f * (float(int32_t(seed >> 8) - (1 << 23)) * (1.0f / float(1 << 23)) - br);
             x[i] = 0.35f * (b1 + 0.6f * b2) + 0.15f * saw + 0.03f * br;
-            p += dt;
-            p -= p >= 1.0f ? 1.0f : 0.0f;
         }
         f1_low_ = l1, f1_band_ = b1, f2_low_ = l2, f2_band_ = b2, breath_lp_ = br, seed_ = seed;
         break;
     }
     default: {
-        const float inv = 1.0f / dt;
-        for (uint32_t i = 0; i < n; i++) {
-            x[i] = 0.7f * (2.0f * p - 1.0f - blep(p, dt, inv));
-            p += dt;
-            p -= p >= 1.0f ? 1.0f : 0.0f;
-        }
+        const float d1 = clamp(dt, 1e-6f, 0.45f);
+        enaga_oscillator o;
+        enaga_clear(x, int(n));
+        enaga_oscillator_reset(&o, p);
+        enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SAW, d1, 1.0f / d1, 0.7f, 0.5f);
+        p = wrap(p + float(n) * d1);
         break;
     }
     }
@@ -689,17 +695,24 @@ void WindVoice::render_add(float *out, uint32_t frames) {
     }
     const float g = 1.0f - exp(-6.2831853f * cutoff_ / kRate);
     const float open0 = instrument_ == kSax ? 0.5f * g : g, open1 = instrument_ == kSax ? 0.5f * g * velocity_ : 0.0f;
-    float l1 = lp1_, l2 = lp2_;
-    for (uint32_t i = 0; i < n; i++) {
-        const float gg = open0 + open1 * amp[i];
-        l1 += gg * (x[i] - l1);
-        l2 += gg * (l1 - l2);
-        x[i] = l2;
+    if (open1 == 0.0f) {                               // (the same two low-passes, by Enaga's block function)
+        enaga_one_pole p1 = {lp1_}, p2 = {lp2_};
+        enaga_one_pole_process(&p1, open0, x, x, int(n));
+        enaga_one_pole_process(&p2, open0, x, x, int(n));
+        lp1_ = p1.y, lp2_ = p2.y;
+    } else {
+        float l1 = lp1_, l2 = lp2_;
+        for (uint32_t i = 0; i < n; i++) {
+            const float gg = open0 + open1 * amp[i];
+            l1 += gg * (x[i] - l1);
+            l2 += gg * (l1 - l2);
+            x[i] = l2;
+        }
+        lp1_ = l1, lp2_ = l2;
     }
-    lp1_ = l1, lp2_ = l2;
     if (w.drive > 0.0f) {
-        const float drive = 1.0f + 2.0f * w.drive, back = 1.0f / (1.0f + 0.6f * w.drive);
-        for (uint32_t i = 0; i < n; i++) x[i] = soft_clip(x[i] * drive) * back;
+        enaga_soft_clip_buffer(x, int(n), 1.0f + 2.0f * w.drive);
+        enaga_scale(x, int(n), 1.0f / (1.0f + 0.6f * w.drive));
     }
     // (a blown tube makes its own swell: the envelope only fades its very end)
     const float level = 0.2f * velocity_, swell = blown ? 4.0f : 1.0f, top = blown ? 1.0f : 2.0f;

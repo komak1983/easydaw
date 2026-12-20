@@ -702,9 +702,10 @@ public:
     // A drum's own synthesis setting (0-5) from a target; -1 for others.
     static int drum_k(int t) { return t >= 26 && t < 30 ? t - 26 : t >= kSynthT2 && t < kSynthT2 + 2 ? t - kSynthT2 + 4 : -1; }
     static constexpr int kDrumCutT = 57;          // the kit's COUPE BAS, RESO COUPE (57-58); a voice's CRUNCH (59)
-    static constexpr int kVoiceCrunchT = 59, kVibDelayT = 60, kBassWidthT = 61;   // 60: RETARD VIB (pad), 61: LARGEUR ONDE (bass)
+    static constexpr int kVoiceCrunchT = 59, kVibDelayT = 60, kBassWidthT = 61, kFilterEnvT = 62;   // 62: ENV FILTRE (TRK 2-4)   // 60: RETARD VIB (pad), 61: LARGEUR ONDE (bass)
     int strip_k(int t) const {
         if (t == kBassWidthT) return Groove::kBassWidth;
+        if (t == kFilterEnvT) return Groove::kFilterEnv;
         if (t == kVibDelayT) return Groove::kVibDelay;
         if (t == kVoiceCrunchT) return 0;
         if (t >= kDrumCutT) return Groove::kDrumCut + (t - kDrumCutT);
@@ -751,9 +752,9 @@ public:
                 // The same place everywhere: A1 FILTRE A2 RADIO, B1 REVERB B2 ECHO B3 FLANGER, D1 DISTO D2 ECRASE; a setting
                 // and its finer one side by side. A .. COUPE BAS RESO COUPE / B .. LARGEUR / C the moving effect and its speed,
                 // ECHO MIDI (REPET TEMPS) / D .. COMPRESSE, LOFI
-                {{3, 15, 45, 46}, {5, 1, 52, 47}, {7, 11, 42, 43}, {13, 14, 12, 6}},    // bass: WAH / .. GRAS (full: no LOFI)
-                {{3, 15, 45, 46}, {5, 1, 52, 47}, {6, 10, 42, 43}, {13, 14, 12, 48}},   // piano: TREMOLO VITESSE / ..
-                {{3, 15, 45, 46}, {5, 1, 52, 47}, {6, 10, 42, 43}, {13, 14, 12, 48}}};  // pad: VAGUE VITESSE / ..
+                {{3, kFilterEnvT, 45, 46}, {5, 1, 52, 47}, {7, 11, 42, 43}, {13, 14, 12, 6}},    // bass: WAH / .. GRAS (full: no LOFI)
+                {{3, kFilterEnvT, 45, 46}, {5, 1, 52, 47}, {6, 10, 42, 43}, {13, 14, 12, 48}},   // piano: TREMOLO VITESSE / ..
+                {{3, kFilterEnvT, 45, 46}, {5, 1, 52, 47}, {6, 10, 42, 43}, {13, 14, 12, 48}}};  // pad: VAGUE VITESSE / ..
             const int e = groove_.kind(track_) == kBass ? 0 : groove_.kind(track_) == kPiano ? 1 : 2;
             const int t = kStrip[e][bank][k];
             return t >= 12 && t < 16 && !has_tones() ? -1 : t;
@@ -852,20 +853,20 @@ public:
             step_turned_ = true;
             const int m = groove_.strip_movement(track_, k, step_held_);
             groove_.record_strip(track_, k, step_held_, (m != kNoMovement ? m : groove_.strip_get(track_, k)) + delta);
-            show_value(name, groove_.strip_movement(track_, k, step_held_), false);
+            show_value(name, groove_.strip_movement(track_, k, step_held_), k == Groove::kFilterEnv);
             return;
         }
         if (recording_ && enaga::clock::running() && step >= 0) {
             Lane &l = lane_touch(kLaneStrip, track_, 0, k, groove_.strip_now(track_, k), step);
             groove_.record_strip(track_, k, step, l.value + delta);
             l.value = groove_.strip_movement(track_, k, step);
-            show_value(name, l.value, false);
+            show_value(name, l.value, k == Groove::kFilterEnv);
             return;
         }
         const bool moved = groove_.strip_moving(track_, k);
         groove_.set_strip(track_, k, groove_.strip_get(track_, k) + delta);
         if (moved) groove_.clear_strip_movements(track_, k), show_text("AUTO EFFACEE");
-        else show_value(name, groove_.strip_get(track_, k), false);
+        else show_value(name, groove_.strip_get(track_, k), k == Groove::kFilterEnv);
     }
     // Whether a setting of the group has movements (a small mark by it).
     bool target_moving(int t) const {
@@ -895,6 +896,7 @@ public:
         }
         if (t == kVibDelayT) return "RETARD VIB";
         if (t == kBassWidthT) return "LARGEUR ONDE";
+        if (t == kFilterEnvT) return "ENV FILTRE";
         if (t == kVoiceCrunchT) return "CRUNCH";
         if (t >= kDrumCutT) return t == kDrumCutT ? "COUPE BAS" : "RESO COUPE";
         if (t >= kFlangeT) return t == kFlangeT ? "FLANGER" : "TEMPS FLANG";
@@ -914,6 +916,7 @@ public:
         if (t < 8) return effect_param(t % 4, t >= 4) == kPitch;
         if (t == kEchoTime) return false;
         if (drum_k(t) >= 0) return Groove::kSynthMin[drum_k(t)] < 0;
+        if (t == kFilterEnvT) return true;
         if (t >= kModT) return false;
         if (t >= 20) return t == 24 || (is_voice(track_) && t >= 22);
         return t > 16;

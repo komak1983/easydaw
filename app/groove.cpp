@@ -1439,6 +1439,7 @@ void Groove::start(int track, int row, float velocity, int step) {
         const float hz = note_hz(note(track, row) + pitch(track, row, step) + arp_shift_);
         note_age_[m] = 0;                               // (RETARD VIB counts from here)
         note_hz_[m] = hz;
+        note_starts_[m] = note_starts_[m] + 1;
         const float a = enaga::dsp::exp2(float(son(track, 0) - 5) * 0.6f), b = enaga::dsp::exp2(float(son(track, 1) - 5) * 0.5f);
         const int32_t gate = arp_gate_ > 0 ? arp_gate_ : step == -1 ? -1 : gate_frames(track, step, row);   // a pad held: until it's let go
         const float filter = kMadeFilter[kind(track)];   // (FILTRE: the track's analog filter, after the instrument)
@@ -1457,6 +1458,8 @@ void Groove::start(int track, int row, float velocity, int step) {
         const int m = melodic_slot(track);
         bass_settings(track);
         bass_[m].note_on(note_hz(note(track, row) + pitch(track, row, step)), velocity);   // (the old TON, a transpose, is gone: HAUTEUR does it)
+        note_hz_[m] = note_hz(note(track, row) + pitch(track, row, step));
+        note_starts_[m] = note_starts_[m] + 1;
         bass_row_[m] = row;
         bass_gate_left_[m] = -1;
     }
@@ -1979,9 +1982,16 @@ void Groove::strip_sound(int track, float *mono, uint32_t n) {
     // FLANGER: one knob; up, the feedback stronger and the delay shorter (10 ms to 0.3), so turning it sweeps.
     const int fl = strip_now(track, kFlanger);
     flange(kSoundCount + m, float(fl) * (0.9f / float(kSoundMax)), 480.0f - float(fl) * (464.0f / float(kSoundMax)), mono, n);
-    // Wide open as a low-pass without its peak: nothing to do (as the instrument was).
-    if (type == 0 && s.freq > 0.985f && s.reso < 0.01f && s.wl > 0.99f) { s.s1 = s.s2 = 0.0f; return; }
-    const float hz = 30.0f * enaga::dsp::exp2(s.freq * 9.2f);                 // 30 Hz .. 18 kHz
+    // ENV FILTRE: each note moves the filter, up to 4 octaves up (or down), then it comes back in about a third of a second.
+    if (note_starts_[m] != s.seen) s.seen = note_starts_[m], s.env = 1.0f;
+    const float env_oct = float(strip_now(track, kFilterEnv)) * (4.0f / 64.0f) * s.env;
+    s.env *= enaga::dsp::exp2(-float(n) * (1.0f / (0.12f * float(ENAGA_SAMPLE_RATE))));
+    // Wide open as a low-pass without its peak and no envelope: nothing to do (as the instrument was).
+    if (type == 0 && s.freq > 0.985f && s.reso < 0.01f && s.wl > 0.99f && strip_now(track, kFilterEnv) == 0) { s.s1 = s.s2 = 0.0f; return; }
+    // The filter follows the note a little (half: an octave higher, half an octave more open), from middle C.
+    const float follow = note_hz_[m] > 20.0f ? 0.5f * enaga::dsp::log2(note_hz_[m] * (1.0f / 261.6f)) : 0.0f;
+    float hz = 30.0f * enaga::dsp::exp2(s.freq * 9.2f + follow + env_oct);      // 30 Hz .. 18 kHz
+    hz = hz > 20.0f ? hz : 20.0f;
     const float g = enaga::dsp::tan_pi((hz < 18000.0f ? hz : 18000.0f) / float(ENAGA_SAMPLE_RATE));
     const float k = 2.0f - 1.9f * s.reso;                                       // 2 (none) .. 0.1 (singing)
     const float a = 1.0f / (1.0f + g * (g + k));

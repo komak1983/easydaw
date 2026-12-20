@@ -1582,7 +1582,7 @@ int main() {
                 }
         // FILTRE of TRK 2-4 (1.1.1): an analog filter after the instrument; each type and its peak change the sound, safely.
         for (int engine : {kBass, kPiano, kPad}) {
-            auto play = [&](int freq, int type, int reso) {
+            auto play = [&](int freq, int type, int reso, int env = 0) {
                 Groove g;
                 g.init();
                 for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
@@ -1591,10 +1591,17 @@ int main() {
                 g.set_param(kBass, 0, kFilter, freq);
                 g.set_strip(kBass, Groove::kLowCut, type);
                 g.set_strip(kBass, Groove::kLowReso, reso);
+                g.set_strip(kBass, Groove::kFilterEnv, env);
                 run_clock(120.0f, 0);
                 return channel(run(g, 0.5), 0);
             };
             const Buffer open = play(100, 0, 0);
+            {
+                const Buffer still = play(40, 0, 0), up = play(40, 0, 0, 64), down = play(70, 0, 0, -64);
+                t.check("ENV FILTRE up: each note opens the filter", diff(still, up) > 0.3);
+                t.check("ENV FILTRE down: each note closes it", diff(play(70, 0, 0), down) > 0.3);
+                t.below("ENV FILTRE: never clips", peak(up), Limiter::kCeiling + 1e-4);
+            }
             for (int type : {0, 64, 127})
                 for (int reso : {0, 127}) {
                     const Buffer b = play(35, type, reso);

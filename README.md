@@ -4,14 +4,17 @@
 >
 > **SmplTrek / Enaga app developers, read this first:** [docs/DEVELOPERS.md](docs/DEVELOPERS.md). On this unit the processor's cache (256 KB for code and data) is the limit, not the arithmetic: what we learned removing EasyDAW's clicks, and how to measure it in the emulator.
 
-<p align="center"><img src="docs/img/ecran-ouverture.png" width="256" alt="L'écran d'ouverture d'EasyDAW : une petite groovebox dessinée, et le nom EASYDAW"></p>
+<p align="center"><img src="docs/img/ecran-ouverture.png" width="256" alt="L'écran d'ouverture d'EasyDAW : une groovebox dessinée, et le nom EASYDAW"></p>
 
-Une groovebox pensée pour les enfants (et le jeu sans prise de tête) sur **Sonicware SmplTrek** avec le firmware [Enaga](https://github.com/seawaffle/enaga) (v1.0.0 ou plus récente). Pas d'arborescence profonde : des pads, des pas, **PLAY**.
+Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware SmplTrek** avec le firmware [Enaga](https://github.com/seawaffle/enaga) (v1.0.0 ou plus récente).
+
+- **Simple à démarrer** : des pads, des pas, **PLAY**. Un rythme tourne en quelques secondes, sans menu à fouiller.
+- **Profonde à explorer** : chaque son est de la synthèse en direct (batterie analogique, basses, pianos, nappes, voix enregistrées au micro), et chaque réglage se modèle à fond et s'enregistre pas à pas. De quoi composer de vrais morceaux.
 
 - **7 pistes** : batterie (6 kits), trois pistes d'instruments interchangeables avec presets réglables (basses, pianos, nappes), plus 3 pistes micro (**SPLIT**, **KEY**, **LOOPER**).
 - **Séquenceur** : 1 à 4 mesures, de 1 à 64 pas par mesure, automations pas à pas, 64 morceaux sur carte SD (4 banques de 16), annuler / refaire (12 coups). Export en temps réel en .wav (`FUNC + REC`, puis `PLAY` pour démarrer, `STOP` pour finir).
 - **Sons** : batterie analogique façon années 80 avec résonateurs (toms, claves, triangle, bol...), basses, pianos (dont **GUITARE** en corde pincée, kalimba et marimba en résonateurs), nappes et vents, plus un groupe 8 BITS.
-- **Master & effets** : filtre, triture, dub, **pompe** (effet dance sur chaque temps), **peigne** accordé sur la note du morceau, arpégiateur, gammes.
+- **Master & effets** : filtre, triture, dub, **pompe** (effet dance sur chaque temps), **peigne** accordé sur la note du morceau, **répète** (rejoue un bout du son à la blanche, la noire… jusqu'au glitch), gammes.
 
 | Séquenceur : batterie | Séquenceur : piano | GLOBAL (F7) |
 |---|---|---|
@@ -96,7 +99,7 @@ En haut de l'écran, à côté du tempo, une icône rappelle la piste active.
 ---
 ## Groupes A, B, C, D
 
-**Hors menu** (aucun groupe ouvert), les 4 boutons règlent la piste en direct : `A` écho, `B` pan, `C` grave, `D` aigu (sur `GLOBAL` : COMPRESS, SATURATION, GRAVE, AIGU).
+**Hors menu** (aucun groupe ouvert), les 4 boutons règlent la piste en direct : `A` DELAI, `B` pan, `C` grave, `D` aigu (sur `GLOBAL` : COMPRESS, SATURATION, GRAVE, AIGU).
 Ces 4 boutons sont **assignables** : tourne n'importe quel réglage (dans un groupe, par exemple), referme le groupe, puis appuie sur **FUNC + A** (ou B, C, D). Ce bouton règle maintenant ce réglage-là, pour cette piste. Pratique pour garder sous la main le filtre ou l'effet qu'on joue le plus. Pour remettre le bouton comme avant : **FUNC + ce bouton tenu** (A, B, C ou D).
 
 **Appuyer** sur A, B, C ou D ouvre son groupe de 4 réglages (le titre dit lequel, par exemple `PISTE A: COULEUR`) ; rappuyer le referme. Tenir le bouton remet le groupe comme au début. Sur TRK 2-4, toucher la piste une fois de plus passe de `PISTE` (le son de la piste) à `SYNTHESE` (l'instrument).
@@ -125,7 +128,7 @@ Pistes 2 à 4 : **PISTE** = le son après l'instrument (filtres, effets, envois)
 
 ARPEGE : OFF (tout en bas = pas d'arpège), HAUT, BAS, HAUT-BAS, BAS-HAUT ou HASARD ; il tourne sur toutes les notes allumées (pads tenus et notes des pas encore en cours). OCTAVE ARP : 1 à 3 octaves. Ces deux boutons sautent d'un choix à l'autre à chaque cran. VIT ARP à 0 = pas d'arpège non plus, les notes sonnent ensemble (l'accord d'un coup) ; juste au-dessus = lent (2 temps entre les notes), plus on monte, plus c'est rapide. BRUIT : le souffle monte jusqu'au milieu, puis redescend pendant que la FM arrive. RETARD VIB : le vibrato n'arrive que sur les notes tenues.
 
-Le temps de l'écho se règle seulement sur `GLOBAL` (groupe B). La FORCE se règle à la note (`STEP` tenu).
+Le temps du DELAI (`TPS DELAI`) se règle seulement sur `GLOBAL` (groupe B). La FORCE se règle à la note (`STEP` tenu).
 
 ### GLOBAL (`F7`) — Groupes master
 

@@ -1,6 +1,6 @@
 # EasyDAW: notes for Claude
 
-A kids' groovebox for the Sonicware SmplTrek running Enaga 1.0 (C++, no libc on the device). The owner writes in French and
+A groovebox (simple to start, deep to explore; not a kids' toy any more, owner 20 Dec) for the Sonicware SmplTrek running Enaga 1.0 (C++, no libc on the device). The owner writes in French and
 tests on the device; replies to them are short and in simple French.
 
 ## Where things are

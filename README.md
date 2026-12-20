@@ -79,7 +79,7 @@ En haut de l'écran, à côté du tempo, une icône rappelle la piste active.
 
 | Touche / geste | Action |
 |---|---|
-| **8 pads du bas** | Jouent les sons/notes de la piste choisie (sur la gamme choisie, pas de fausses notes). Un pad s'allume fort au début de la note et reste allumé tant qu'elle sonne. « ARP » en bas de l'écran : l'arpège est allumé, une note tenue se répète |
+| **8 pads du bas** | Jouent les sons/notes de la piste choisie (sur la gamme choisie, pas de fausses notes). Un pad s'allume fort au début de la note et reste allumé tant qu'elle sonne. Un pad qui touche en deux fois (un effleurement puis le vrai coup, à moins de 30 ms) ne joue qu'une note : elle monte en 3 ms à la force la plus forte, sans clic. Un écho minuscule du même pad juste après un coup est ignoré « ARP » en bas de l'écran : l'arpège est allumé, une note tenue se répète |
 | **▲ / ▼** | Choisissent la ligne (le son ou la note) sans jouer |
 | **STEP 1–16** | Posent ou retirent le son/la note sur le pas |
 | **STEP tenu + A–D** | Règle ce pas seul (`FORCE`, `DUREE`, `HAUTEUR`, `ROULE`, `DUREE ROUL` ; ou `DEBUT`/`FIN` sur voix). `CLR` efface ses réglages |

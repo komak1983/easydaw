@@ -4,6 +4,7 @@
 // groove.wav (in app/build/host-test/) is there to listen to.
 #include <enaga/testing.hpp>
 
+#include <utility>
 #include <vector>
 
 #include <cmath>
@@ -1866,18 +1867,18 @@ int main() {
         }
         // NAPPE automations (simon: clicks): a held chord, VIBRATO / BRUIT / FILTRE moving at every step, and a knob
         // turned on it (RESO, ENV FILTRE, TYPE): every setting glides sample by sample, the delays filled before heard.
-        for (int lane = 0; lane < 6; lane++) {
+        for (int lane = 0; lane < 8; lane++) {   // (6, 7: VOYELLE, EVOLUTION)
             Groove g;
             g.init();
             for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
             g.set_instrument(kPad, kPadPad);
             Buffer all;
-            if (lane < 3) {
+            if (lane < 3 || lane >= 6) {
                 for (int r : {0, 2, 4}) { g.set_step(kPad, r, 0, true); g.record_movement(kPad, r, kLength, 0, 127); }
                 for (int st = 0; st < 16; st++) {
                     const int v = (st * 53) % 128;
                     if (lane == 0) g.record_movement(kPad, 0, kFilter, st, v - 64);
-                    else g.record_synth(kPad, 0, lane == 1 ? 6 : 8, st, v);
+                    else g.record_synth(kPad, 0, lane == 1 ? 6 : lane == 2 ? 8 : lane + 7, st, v);
                 }
                 enaga::clock::set_tempo(120.0f);
                 enaga::clock::start();
@@ -1898,6 +1899,25 @@ int main() {
             char what[64];
             std::snprintf(what, sizeof what, "NAPPE setting %d moving: no click", lane);
             t.below(what, click_ratio(all), 25.0);
+        }
+        // GUITARE's MARTEAU past 0.6: a bow, the string kept going while held (simon: a violin); plucked, it dies away.
+        {
+            auto tail = [](float hammer) {
+                PianoVoice v;
+                v.set_shape(hammer, 0.0f, 0.0f);
+                v.start(220.0f, 0.8f, -1, 0.7f, 0.4f, 1.0f, 6);
+                std::vector<float> b(48000 * 3, 0.0f);
+                for (size_t at = 0; at < b.size(); at += 128) v.render_add(b.data() + at, 128);
+                double e = 0, top = 0;
+                for (size_t i = b.size() - 4800; i < b.size(); i++) e += double(b[i]) * b[i];
+                for (float x : b) top = std::fmax(top, std::fabs(double(x)));
+                return std::pair<double, double>(e, top);
+            };
+            const auto plucked = tail(0.0f), bowed = tail(1.0f);
+            std::printf("  GUITARE after 3 s: plucked %.6f (peak %.3f), bowed %.6f (peak %.3f)\n", plucked.first,
+                        plucked.second, bowed.first, bowed.second);
+            t.check("GUITARE bowed keeps sounding while held", bowed.first > 4.0 * plucked.first);
+            t.check("GUITARE bowed no louder than plucked", bowed.second < 1.1 * plucked.second);
         }
         // A note played an octave up keeps it over HAUTEUR: HAUTEUR turned moves it too (simon).
         {
@@ -2080,7 +2100,7 @@ int main() {
                 changed += diff(plain, b2) > 0.5;
                 if (!finite || p2 > 1.2 * peak + 0.2) { std::printf("  LOUD engine %d k %d: %f vs %f\n", engine, k, p2, peak); t.check("a synthesis setting is finite and no louder", false); }
             }
-            std::printf("  engine %d: %d of 8 new settings change the sound\n", engine, changed);
+            std::printf("  engine %d: %d of %d new settings change the sound\n", engine, changed, Groove::kMelodicSynth - 4);
             t.check("most of an engine's new settings change its sound", changed >= 6);
         }
     }

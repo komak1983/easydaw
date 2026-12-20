@@ -21,6 +21,8 @@ public:
     void hurry();                                     // let go, gone in about 10 ms (its place wanted for a new note)
     // VAGUE: 0 still to 1, a slow, wide vibrato; rate: times as fast.
     void set_wobble(float amount, float rate = 1.0f) { wobble_ = amount; wobble_rate_ = rate; }
+    // SOUFFLE (SYNTHESE D1, 0 to 1, 0 as made): air in the sound, through its own filter, for the notes started after.
+    void set_breath(float amount) { breath_next_ = amount < 0.0f ? 0.0f : amount > 1.0f ? 1.0f : amount; }
     void render_add(float *out, uint32_t frames);
     bool active() const { return stage_ != kIdle; }
     bool held() const { return stage_ == kAttack || stage_ == kHold; }   // sounding, not let go (the pad's LED)
@@ -28,6 +30,8 @@ public:
 private:
     enum Stage { kIdle, kAttack, kHold, kRelease };
     Stage stage_ = kIdle;
+    float breath_next_ = 0.0f, breath_ = 0.0f, air_lp_ = 0.0f;
+    uint32_t air_seed_ = 31337u;
     int32_t gate_ = -1;
     float dt_ = 0.0f, phase_a_ = 0.0f, phase_b_ = 0.37f;
     float amp_ = 0.0f, velocity_ = 1.0f, attack_step_ = 0.0f, release_keep_ = 0.0f;
@@ -53,6 +57,10 @@ public:
     // for the notes started after.
     // fm: BRUIT past half way, 0 to 1: frequency modulation at an odd ratio, harder and harder (clangs, growls).
     void set_touch(float onset, float inharmonic, float fm = 0.0f) { onset_ = onset; inharmonic_ = inharmonic; fm_ = fm; }
+    // SYNTHESE D1-D3 (0 to 1, 0 as made), for the notes started after. MARTEAU: a harder strike (the hammer, the FM's bark,
+    // the mallet; GUITARE: the finger, then a pick, past 0.6 a bow that keeps the string going while held); CORPS: a
+    // wooden body ringing under it; AMORTI: the highs die sooner than the lows.
+    void set_shape(float hammer, float body, float damp) { hard_ = hammer; body_ = body; damp_ = damp; }
     void render_add(float *out, uint32_t frames);
     bool active() const { return amp_ > 1e-4f || attack_ || offset_ > 1e-4f || offset_ < -1e-4f; }
     bool held() const { return !released_ && (amp_ > 1e-4f || attack_); }   // sounding, not let go (the pad's LED)
@@ -60,6 +68,8 @@ public:
 private:
     int32_t gate_ = -1;
     float onset_ = 0.0f, inharmonic_ = 0.0f, fm_ = 0.0f, attack_step_ = 0.0f;
+    float hard_ = 0.0f, body_ = 0.0f, damp_ = 0.0f;   // MARTEAU CORPS AMORTI
+    float bow_ = 0.0f, bow_now_ = 0.0f, bow_phase_ = 0.0f, body_mix_ = 0.0f;   // GUITARE's bow; CORPS heard
     bool attack_ = false, released_ = false;
     float dt_ = 0.0f, phase_ = 0.0f, mod_phase_ = 0.0f, tine_phase_ = 0.0f;
     float amp_ = 0.0f, velocity_ = 1.0f, decay_keep_ = 0.0f;
@@ -103,6 +113,8 @@ public:
     void hurry();                                     // let go, gone in about 10 ms (its place wanted for a new note)
     // VAGUE, as the pad's: 0 still to 1, a slow, wide swing of the pitch (and a little of the level); rate: times as fast.
     void set_wobble(float amount, float rate = 1.0f) { wobble_ = amount; wobble_rate_ = rate; }
+    // SOUFFLE (SYNTHESE D1, 0 to 1, 0 as made): more breath (the tubes' own noise; the others a breath added).
+    void set_breath(float amount) { breath_next_ = amount < 0.0f ? 0.0f : amount > 1.0f ? 1.0f : amount; }
     void render_add(float *out, uint32_t frames);
     bool active() const { return stage_ != kIdle; }
     bool held() const { return stage_ == kAttack || stage_ == kHold; }   // sounding, not let go (the pad's LED)
@@ -114,6 +126,7 @@ private:
     enum Stage { kIdle, kAttack, kHold, kRelease };
     Stage stage_ = kIdle;
     int instrument_ = kFlute;
+    float breath_next_ = 0.0f, breath_ = 0.0f, air_lp_ = 0.0f;
     float phase2_ = 0.37f;                     // the strings' second saw
     float f1_low_ = 0.0f, f1_band_ = 0.0f, f2_low_ = 0.0f, f2_band_ = 0.0f;   // the choir's two formants
     int32_t gate_ = -1;

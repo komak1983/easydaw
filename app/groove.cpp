@@ -1617,10 +1617,12 @@ EASYDAW_STEP_CODE void Groove::start(int track, int row, float velocity, int ste
         const int model = instrument_[track];
         keys_live_[m] |= uint8_t(1u << row);                                        // (mix_keys looks only at the rows that may sound)
         if (pad) {                                                                  // its length is the gate
+            pads_[m][row].set_breath(mod_of(track, 8, step)), winds_[m][row].set_breath(mod_of(track, 8, step));
             if (model == kPadPad || model == kPadChip) pads_[m][row].start(hz, velocity, gate, filter, 1.0f, a, b, model == kPadChip);
             else winds_[m][row].start(kPadWinds[model], hz, velocity, gate, filter, 1.0f, b, a);
         } else {
             pianos_[m][row].set_touch(mod_of(track, 3, step), mod_of(track, 5, step));      // ATTAQUE, INHARMONIE
+            pianos_[m][row].set_shape(mod_of(track, 8, step), mod_of(track, 9, step), mod_of(track, 10, step));   // MARTEAU CORPS AMORTI
             pianos_[m][row].start(hz, velocity, gate, filter, length * b * (1.0f + 3.0f * mod_of(track, 4, step)),   // BRILLANT, RELACHE, DECLIN
                                   a * (1.0f + 2.0f * mod_of(track, 0, step)), model);                              // DURETE
         }
@@ -2461,6 +2463,7 @@ EASYDAW_SMALL_CODE ToneMix Groove::mod_mix(int track) const {
         x.tilt = bright > 1.0f ? 1.0f : bright, x.chorus = mod_now(track, 1);
         // (2: SUB, mix_keys; BRUIT was there: simon found it no use on notes)
         x.peak = mod_now(track, 3), x.vibrato = mod_now(track, 4), x.hard = mod_now(track, 5), x.octave = mod_now(track, 7);
+        x.vowel = mod_now(track, 9), x.evolve = mod_now(track, 10);   // VOYELLE, EVOLUTION (SOUFFLE, 8: at each note's start)
     }
     return x;
 }

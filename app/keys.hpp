@@ -53,7 +53,7 @@ public:
     void start(float hz, float velocity, int32_t gate, float filter, float length, float bright = 1.0f,
                int model = 0);
     void note_off();
-    void lift(float k) { velocity_ *= k; }   // the same note, firmer (a pad's second press merged into it)
+    void lift(float k) { offset_ += (last_ - offset_) * (1.0f - k), velocity_ *= k; }   // the same note, firmer (a pad's second press merged into it)
     void hurry();                                     // let go, gone in about 10 ms (its place wanted for a new note)
     // ATTAQUE (0 to 1: up to a fifth of a second to come in) and INHARMONIE (0 to 1: the partials further apart, bell-like),
     // for the notes started after.

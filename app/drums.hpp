@@ -46,6 +46,7 @@ public:
                  float drop = 0.0f);
     // The same hit, firmer: a pad that touched lightly and then landed (its second press merged into the first).
     void lift(float k) {
+        offset_ += last_ * (1.0f - k);         // (the wave goes on from where it is, the step fades in ~3 ms: no click)
         velocity_ *= k, amp_ *= k, noise_amp_ *= k, tail_amp_ *= k, click_ *= k;
         for (int m = 0; m < kModes; m++) res_level_[m] *= k, res_y1_[m] *= k, res_y2_[m] *= k;
     }

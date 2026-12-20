@@ -419,8 +419,12 @@ public:
         strip_serial_ = groove_.strip_serial();
         groove_.reset_ext();                             // (the drums' extra pages: the song's own, if it kept any)
         groove_.reset_blocks();                          // one block, unless the song kept more
-        if (load_bytes(kBlocksFile, groove_.block_memory(), groove_.block_bytes())) groove_.adopt_blocks();
-        else if (load_bytes(kBlocksFile, groove_.block_memory(), groove_.old_block_bytes())) groove_.widen_blocks(), groove_.adopt_blocks();
+        {   // (read into the store with the live pattern set aside; nothing usable: one block, as reset)
+            bool kept = false;
+            if (load_bytes(kBlocksFile, groove_.park_blocks(), groove_.block_bytes())) kept = groove_.adopt_blocks();
+            else if (load_bytes(kBlocksFile, groove_.park_blocks(), groove_.old_block_bytes())) groove_.widen_blocks(), kept = groove_.adopt_blocks();
+            if (!kept) groove_.reset_blocks();
+        }
         if (load_bytes(kDrumFile, groove_.ext_memory(), groove_.ext_file_bytes())) groove_.ext_adopt();
         ext_serial_ = groove_.ext_serial();
         block_view_ = groove_.block();
@@ -473,7 +477,7 @@ public:
         return m != kNoMovement ? m : groove_.master(p);
     }
     void master_turn(int p, int delta) {
-        if (kMasterMax[p] - kMasterMin[p] > 20) delta *= accel(kMasterMax[p] - kMasterMin[p]);   // wide ranges: faster when turned fast
+        if (kMasterMax[p] - kMasterMin[p] > 20 && !exact_turn_) delta *= accel(kMasterMax[p] - kMasterMin[p]);   // wide ranges: faster when turned fast
         const int step = groove_.master_playhead();
         if (recording_ && enaga::clock::running() && step >= 0) {
             const Touch &was = master_touch_[p];
@@ -956,6 +960,32 @@ public:
         if (t < 0) return;
         if (step_held_ < 0) last_target_ = t, last_owner_ = assign_owner();
         hear_setting();
+        // ARPEGE (6 choices) and OCTAVE ARP (3): one notch each, a detent to the next (simon), not the whole knob.
+        if (is_arp(t) || (t == 11 && arp_track() && melodic_here())) {
+            const int was = target_value(t), dir = delta > 0 ? 1 : delta < 0 ? -1 : 0;
+            int want;
+            if (t == 11 && !song_owner()) {
+                const int o = Groove::arp_octaves(was) - 1 + dir;
+                want = (o < 0 ? 0 : o > 2 ? 2 : o) * 43 + 21;                  // 21 64 107: the middle of each
+            } else {
+                const int m = Groove::arp_mode(was) + dir, c = m < 0 ? 0 : m > Groove::kArpModes ? Groove::kArpModes : m;
+                want = c == 0 ? 0 : 1 + ((2 * (c - 1) + 1) * kAmountMax) / (2 * Groove::kArpModes);   // the middle of each
+            }
+            delta = want - was;
+            exact_turn_ = true;
+            if (song_owner()) song_turn(t, delta);
+            else if (t < 8) {
+                const int p = effect_param(t % 4, t >= 4);
+                turn(p, delta, effect_name(track_, t % 4, t >= 4), false);
+                show_text(arp_long(target_value(t)));
+            } else {
+                synth_turn(track_, t - 8, delta, sound_name(track_, t - 8));
+                static const char *const kOct[3] = {"OCTAVE ARP: 1", "OCTAVE ARP: 2", "OCTAVE ARP: 3"};
+                show_text(kOct[Groove::arp_octaves(target_value(t)) - 1]);
+            }
+            exact_turn_ = false;
+            return;
+        }
         if (song_owner()) { song_turn(t, delta); return; }
         if (t < 8) {
             const int p = effect_param(t % 4, t >= 4);
@@ -3787,7 +3817,7 @@ private:
             h = h < 1 ? 1 : h > 8 ? 8 : h;
             delta = (h - 1) * 16 - (cur < 0 ? 0 : cur);
             if (delta == 0) delta = 0;
-        } else if (kParamMax[p] - kParamMin[p] > 20) delta *= accel(kParamMax[p] - kParamMin[p]);   // wide ranges: faster when turned fast
+        } else if (kParamMax[p] - kParamMin[p] > 20 && !exact_turn_) delta *= accel(kParamMax[p] - kParamMin[p]);   // wide ranges: faster when turned fast
         const int row = selected_[track_], step = groove_.playhead(track_, row);
         if (step_held_ >= 0) {                   // a STEP held: that step's setting, as a movement on it
             const int m = groove_.movement(track_, row, p, step_held_);
@@ -4299,7 +4329,8 @@ private:
     Song saved_{};                             // the music as last kept on the card
     bool has_song_[kSlots] = {};               // the songs' screen: which songs are on the card
     uint32_t profiled_[Groove::kProfCount] = {}, profiled_blocks_ = 0, profiled_at_ = 0;
-    bool help_profile_ = false;                 // F3 held: the processor's costs on one screen, with the worst block of each   // the sound's costs, the last second
+    bool help_profile_ = false;
+    bool exact_turn_ = false;                   // a turn by an exact amount (a notch's), no faster for a fast spin                 // F3 held: the processor's costs on one screen, with the worst block of each   // the sound's costs, the last second
     uint32_t battery_at_ = 0;                   // when the batteries were last looked at
     bool battery_low_ = false;
     uint32_t repeat_at_ = 0;                    // the next time a held < > goes on by itself

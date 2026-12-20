@@ -345,8 +345,29 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
         BodyState b = {pitch_, phase_, phase2_, amp, r.hz * ratio_ * wobble * inv_rate, wobble * inv_rate, hard,
                        r.ratio2, r.level2, bend_keep, body_keep, r.wave == 1, 0.5f - 0.4f * timbre_};
         const bool second = r.level2 > 0.0f;
-        const float top = b.base + (pitch_ < 0.0f ? -pitch_ : pitch_) * b.bend;   // the fastest it turns, a frame
-        if (!(b.base >= 0.0f && top < 1.0f && (!second || top * r.ratio2 < 1.0f)))   // (past the rate: never, but right)
+        const float bent = (pitch_ < 0.0f ? -pitch_ : pitch_) * b.bend, top = b.base + bent;   // the fastest it turns, a frame
+        if (hard == 0.0f && r.wave != 1 && r.wave != 2 && b.base > 1e-6f && bent < 0.001f * b.base
+            && b.base * (second && r.ratio2 > 1.0f ? r.ratio2 : 1.0f) < 0.45f) {
+            // A sine whose fall is over (under a tenth of a percent left, about 2 cents: from here on it stays put):
+            // Enaga's oscillator for the waves, then the decay, two short loops instead of the sine computed here.
+            enaga_clear(body, n);
+            enaga_oscillator o;
+            enaga_oscillator_reset(&o, b.phase);
+            enaga_oscillator_add(&o, body, n, ENAGA_WAVE_SINE, b.base, 1.0f / b.base, 1.0f, 0.5f);
+            b.phase = enaga_oscillator_phase(&o);
+            if (second) {
+                enaga_oscillator_reset(&o, b.phase2);
+                enaga_oscillator_add(&o, body, n, ENAGA_WAVE_SINE, b.base * r.ratio2, 1.0f / (b.base * r.ratio2), r.level2, 0.5f);
+                b.phase2 = enaga_oscillator_phase(&o);
+            }
+            float a = b.amp;
+            for (int i = 0; i < n; i++) {
+                body[i] *= a;
+                a *= body_keep;
+            }
+            b.amp = a;
+            b.pitch = 0.0f;
+        } else if (!(b.base >= 0.0f && top < 1.0f && (!second || top * r.ratio2 < 1.0f)))   // (past the rate: never, but right)
             second ? body_loop<kBodyAny, true>(body, n, b) : body_loop<kBodyAny, false>(body, n, b);
         else if (r.wave == 1) second ? body_loop<kBodyTriangle, true>(body, n, b) : body_loop<kBodyTriangle, false>(body, n, b);
         else if (hard == 0.0f) second ? body_loop<kBodySine, true>(body, n, b) : body_loop<kBodySine, false>(body, n, b);
@@ -456,17 +477,28 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
     noise_amp_ = noise_amp, tail_amp_ = tail_amp;
 
     // The resonator: each mode still heard, y(n+1) = a y(n) - b y(n-1).
-    for (int k = 0; k < kModes; k++) {
-        if (res_level_[k] < 1e-4f) continue;
-        res_level_[k] *= exp(float(n) * res_ln_[k]);
-        const float a = res_a_[k], b = res_b_[k];
-        float y1 = res_y1_[k], y2 = res_y2_[k];
-        for (int i = 0; i < n; i++) {
-            const float y = a * y1 - b * y2;
-            y2 = y1, y1 = y;
-            body[i] += y;
+    // All three in one loop (each waits only on its own last value, so the processor works on them at once); one
+    // no longer heard rings at 0.
+    static_assert(kModes == 3, "the loop below has three");
+    if (res_level_[0] >= 1e-4f || res_level_[1] >= 1e-4f || res_level_[2] >= 1e-4f) {
+        float ra[kModes], rb[kModes], y1[kModes], y2[kModes];
+        bool on[kModes];
+        for (int k = 0; k < kModes; k++) {
+            on[k] = res_level_[k] >= 1e-4f;
+            if (on[k]) res_level_[k] *= exp(float(n) * res_ln_[k]);
+            ra[k] = on[k] ? res_a_[k] : 0.0f, rb[k] = on[k] ? res_b_[k] : 0.0f;
+            y1[k] = on[k] ? res_y1_[k] : 0.0f, y2[k] = on[k] ? res_y2_[k] : 0.0f;
         }
-        res_y1_[k] = y1, res_y2_[k] = y2;
+        float p1 = y1[0], p2 = y2[0], q1 = y1[1], q2 = y2[1], s1 = y1[2], s2 = y2[2];
+        const float pa = ra[0], pb = rb[0], qa = ra[1], qb = rb[1], sa = ra[2], sb = rb[2];
+        for (int i = 0; i < n; i++) {
+            const float y = pa * p1 - pb * p2, z = qa * q1 - qb * q2, w = sa * s1 - sb * s2;
+            p2 = p1, p1 = y, q2 = q1, q1 = z, s2 = s1, s1 = w;
+            body[i] += (y + z) + w;
+        }
+        y1[0] = p1, y2[0] = p2, y1[1] = q1, y2[1] = q2, y1[2] = s1, y2[2] = s2;
+        for (int k = 0; k < kModes; k++)
+            if (on[k]) res_y1_[k] = y1[k], res_y2_[k] = y2[k];
     }
 
     // The pulse of a croak (per frame: it's quick).

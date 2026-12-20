@@ -763,7 +763,7 @@ public:
     }
     int synth_movement(int track, int row, int k, int step) const {
         const int lane = synth_lane(track, row, k);
-        return lane < 0 || step < 0 || step >= kMaxSteps ? kNoMovement : int(synth_mv_[lane][step]);
+        return lane < 0 || step < 0 || step >= kMaxSteps ? kNoMovement : int(pat_->synth_mv_[lane][step]);
     }
     // At a step (-1: as set), and at the song's playhead.
     int synth_at(int track, int row, int k, int step) const {
@@ -774,13 +774,13 @@ public:
     void record_synth(int track, int row, int k, int step, int v) {
         const int lane = synth_lane(track, row, k);
         if (lane < 0 || step < 0 || step >= kMaxSteps) return;
-        synth_mv_[lane][step] = int8_t(v < synth_min(track, k) ? synth_min(track, k) : v > synth_max(track, k) ? synth_max(track, k) : v);
+        pat_->synth_mv_[lane][step] = int8_t(v < synth_min(track, k) ? synth_min(track, k) : v > synth_max(track, k) ? synth_max(track, k) : v);
         synth_serial_ = synth_serial_ + 1;
     }
     void clear_synth_movement(int track, int row, int k, int step) {
         const int lane = synth_lane(track, row, k);
-        if (lane < 0 || step < 0 || step >= kMaxSteps || synth_mv_[lane][step] == kNoMovement) return;
-        synth_mv_[lane][step] = int8_t(kNoMovement);
+        if (lane < 0 || step < 0 || step >= kMaxSteps || pat_->synth_mv_[lane][step] == kNoMovement) return;
+        pat_->synth_mv_[lane][step] = int8_t(kNoMovement);
         synth_serial_ = synth_serial_ + 1;
     }
     void clear_synth_movements(int track, int row, int k) { for (int st = 0; st < kMaxSteps; st++) clear_synth_movement(track, row, k, st); }
@@ -794,13 +794,13 @@ public:
     void synth_flush() {
         for (int l = 0; l < kSynthLanes; l++) {
             synth_buf_[l] = synth_val_[l];
-            for (int st = 0; st < kMaxSteps; st++) synth_buf_[kSynthLanes + l * kMaxSteps + st] = synth_mv_[l][st];
+            for (int st = 0; st < kMaxSteps; st++) synth_buf_[kSynthLanes + l * kMaxSteps + st] = pat_->synth_mv_[l][st];
         }
     }
     void synth_adopt() {
         for (int l = 0; l < kSynthLanes; l++) {
             synth_val_[l] = synth_buf_[l];
-            for (int st = 0; st < kMaxSteps; st++) synth_mv_[l][st] = synth_buf_[kSynthLanes + l * kMaxSteps + st];
+            for (int st = 0; st < kMaxSteps; st++) pat_->synth_mv_[l][st] = synth_buf_[kSynthLanes + l * kMaxSteps + st];
         }
         for (int r = 0; r < kRows; r++)                // (the drums' ranges kept)
             for (int k = 0; k < kDrumSynth; k++) {
@@ -842,7 +842,7 @@ public:
     }
     int strip_movement(int track, int k, int step) const {
         const int l = strip_lane(track, k);
-        return l < 0 || step < 0 || step >= kMaxSteps ? kNoMovement : int(strip_mv_[l][step]);
+        return l < 0 || step < 0 || step >= kMaxSteps ? kNoMovement : int(pat_->strip_mv_[l][step]);
     }
     int strip_at(int track, int k, int step) const {
         const int m = strip_movement(track, k, step);
@@ -852,13 +852,13 @@ public:
     void record_strip(int track, int k, int step, int v) {
         const int l = strip_lane(track, k);
         if (l < 0 || step < 0 || step >= kMaxSteps) return;
-        strip_mv_[l][step] = int8_t(strip_clamp(l, v));
+        pat_->strip_mv_[l][step] = int8_t(strip_clamp(l, v));
         strip_serial_ = strip_serial_ + 1;
     }
     void clear_strip_movement(int track, int k, int step) {
         const int l = strip_lane(track, k);
-        if (l < 0 || step < 0 || step >= kMaxSteps || strip_mv_[l][step] == kNoMovement) return;
-        strip_mv_[l][step] = int8_t(kNoMovement);
+        if (l < 0 || step < 0 || step >= kMaxSteps || pat_->strip_mv_[l][step] == kNoMovement) return;
+        pat_->strip_mv_[l][step] = int8_t(kNoMovement);
         strip_serial_ = strip_serial_ + 1;
     }
     void clear_strip_movements(int track, int k) { for (int st = 0; st < kMaxSteps; st++) clear_strip_movement(track, k, st); }
@@ -872,30 +872,30 @@ public:
     void strip_flush() {
         for (int l = 0; l < kStripLanes; l++) {
             strip_buf_[l] = strip_val_[l];
-            for (int st = 0; st < kMaxSteps; st++) strip_buf_[kStripLanes + l * kMaxSteps + st] = strip_mv_[l][st];
+            for (int st = 0; st < kMaxSteps; st++) strip_buf_[kStripLanes + l * kMaxSteps + st] = pat_->strip_mv_[l][st];
         }
     }
     void strip_adopt() {
         for (int l = 0; l < kStripLanes; l++) {
             strip_val_[l] = int8_t(strip_clamp(l, strip_buf_[l]));
-            for (int st = 0; st < kMaxSteps; st++) strip_mv_[l][st] = strip_buf_[kStripLanes + l * kMaxSteps + st];
+            for (int st = 0; st < kMaxSteps; st++) pat_->strip_mv_[l][st] = strip_buf_[kStripLanes + l * kMaxSteps + st];
         }
         strip_serial_ = strip_serial_ + 1;
     }
     void reset_strip() {
         for (int l = 0; l < kStripLanes; l++) {
             strip_val_[l] = 0;
-            for (int st = 0; st < kMaxSteps; st++) strip_mv_[l][st] = int8_t(kNoMovement);
+            for (int st = 0; st < kMaxSteps; st++) pat_->strip_mv_[l][st] = int8_t(kNoMovement);
         }
         strip_serial_ = strip_serial_ + 1;
     }
     // A BLOCS.BIN kept before the PISTE settings: its size, and its blocks moved to their places now (no movements).
-    uint32_t old_block_bytes() const { return block_bytes() - 4 * uint32_t(sizeof strip_mv_); }
+    uint32_t old_block_bytes() const { return block_bytes() - 4 * uint32_t(sizeof pat_->strip_mv_); }
     void widen_blocks();
     void reset_synth() {
         for (int l = 0; l < kSynthLanes; l++) {
             synth_val_[l] = 0;
-            for (int st = 0; st < kMaxSteps; st++) synth_mv_[l][st] = int8_t(kNoMovement);
+            for (int st = 0; st < kMaxSteps; st++) pat_->synth_mv_[l][st] = int8_t(kNoMovement);
         }
         synth_serial_ = synth_serial_ + 1;
     }
@@ -914,6 +914,7 @@ public:
     uint32_t block_bytes() const;
     void flush_block();                                        // the live block into the store (before keeping)
     bool adopt_blocks();                                       // the memory just read from the card: use it
+    uint8_t *park_blocks();                                    // the store to read the card's into (the live pattern set aside)
     void reset_blocks();                                       // a song with one block
 
     // Recorded sounds, one per drum, kRecordMaxFrames long at most. Main context: set the length to 0, change the
@@ -962,27 +963,27 @@ public:
     // The patterns: per row, a 16-bit word per bar, bit n for its step n. Steps count from 0 to kMaxSteps - 1.
     bool step(int track, int row, int step) const {
         if (step < 0) return false;
-        if (step < kMaxSteps) return (rows_[track][row][step / kSteps] >> (step % kSteps)) & 1u;
-        return track == kDrums && step < kStepIds && ((ext_rows_[row][(step - kMaxSteps) / kSteps] >> (step % kSteps)) & 1u);
+        if (step < kMaxSteps) return (pat_->rows_[track][row][step / kSteps] >> (step % kSteps)) & 1u;
+        return track == kDrums && step < kStepIds && ((pat_->ext_rows_[row][(step - kMaxSteps) / kSteps] >> (step % kSteps)) & 1u);
     }
     void set_step(int track, int row, int step, bool on);   // on a bass step, takes off the other notes there
     void toggle_step(int track, int row, int step) { set_step(track, row, step, !this->step(track, row, step)); }
     void clear_row(int track, int row) {
-        for (int b = 0; b < kBars; b++) rows_[track][row][b] = 0;
-        if (track == kDrums) for (int k = 0; k < kExtPages; k++) ext_rows_[row][k] = 0;
+        for (int b = 0; b < kBars; b++) pat_->rows_[track][row][b] = 0;
+        if (track == kDrums) for (int k = 0; k < kExtPages; k++) pat_->ext_rows_[row][k] = 0;
         ext_serial_ = ext_serial_ + 1;
     }
     // Lengths in steps (1 to kMaxSteps, 16 a bar): each drum has its own, the bass and the voice one each. A row
     // goes round on its own, so a 5-step hat against a 16-step kick makes the rhythm shift. Steps past the length
     // stay kept, silent. length(track) is the longest row's.
-    int length(int track, int row) const { return length_[track][settings_row(track, row)]; }
+    int length(int track, int row) const { return pat_->length_[track][settings_row(track, row)]; }
     int length(int track) const;
     void set_length(int track, int row, int steps);
     void set_length(int track, int steps);   // every row
     // How many steps a row has in a bar (kMinPerBar to kMaxPerBar, 16 as the STEP keys): 12 plays it in triplets,
     // 24 twice as fast in triplets, 5 in fives... Each drum has its own; the bass and the voice one each. Only 16
     // swings.
-    int steps_per_bar(int track, int row) const { return per_bar_[track][settings_row(track, row)]; }
+    int steps_per_bar(int track, int row) const { return pat_->per_bar_[track][settings_row(track, row)]; }
     // (version 22) Each row in each bar of its track: COUNT, the steps it goes round (1 to its STRETCH: 5 is a
     // 5-step loop, again from the bar's start), and STRETCH, the steps a bar holds (16 down to 1: 12, triplets).
     // The steps stay stored at bar * 16 + step. Lengths are a track's now, 16 a bar.
@@ -991,11 +992,11 @@ public:
     static constexpr int kMaxStretch = 64;
     // The steps a page of a bar goes round (sub 0: the bar's first page, 1-3: the drums' pages after it).
     int count_page(int track, int row, int bar, int sub) const {
-        return sub == 0 ? count(track, row, bar) : track == kDrums ? ext_count_[row][(bar & (kBars - 1)) * 3 + sub - 1] : 1;
+        return sub == 0 ? count(track, row, bar) : track == kDrums ? pat_->ext_count_[row][(bar & (kBars - 1)) * 3 + sub - 1] : 1;
     }
     void set_count_page(int track, int row, int bar, int sub, int n);
-    int count(int track, int row, int bar) const { return count_[track][row][bar & (kBars - 1)]; }
-    int stretch(int track, int row, int bar) const { return stretch_[track][row][bar & (kBars - 1)]; }
+    int count(int track, int row, int bar) const { return pat_->count_[track][row][bar & (kBars - 1)]; }
+    int stretch(int track, int row, int bar) const { return pat_->stretch_[track][row][bar & (kBars - 1)]; }
     void set_count(int track, int row, int bar, int n);
     void set_stretch(int track, int row, int bar, int n);   // the count at most as much
     int bars(int track) const { const int b = (length(track) + kSteps - 1) / kSteps; return b < 1 ? 1 : b > kBars ? kBars : b; }
@@ -1031,8 +1032,8 @@ public:
     // A SON setting as set, or where the song's steps have it at the playhead (TRK 2-4).
     int sound_now(int track, int k) const {
         const int lane = synth_lane(track, 0, k);
-        if (track != kDrums && lane >= 0 && master_head_ >= 0 && master_head_ < kMaxSteps && synth_mv_[lane][master_head_] != kNoMovement)
-            return synth_mv_[lane][master_head_];
+        if (track != kDrums && lane >= 0 && master_head_ >= 0 && master_head_ < kMaxSteps && pat_->synth_mv_[lane][master_head_] != kNoMovement)
+            return pat_->synth_mv_[lane][master_head_];
         return sound_[track][k];
     }
     void set_sound(int track, int k, int v);
@@ -1040,14 +1041,14 @@ public:
     // SON's 4 below on the song's steps (as VOLUME, PAN): the value at the song's playhead, its movements.
     int tone_now(int track, int k) const;
     int tone_movement(int track, int k, int step) const {
-        return tone_slot(track) < 0 || step < 0 || step >= kMaxSteps ? kNoMovement : tone_moves_[tone_slot(track)][k][step];
+        return tone_slot(track) < 0 || step < 0 || step >= kMaxSteps ? kNoMovement : pat_->tone_moves_[tone_slot(track)][k][step];
     }
     void record_tone(int track, int k, int step, int v) {
         if (tone_slot(track) >= 0 && step >= 0 && step < kMaxSteps)
-            tone_moves_[tone_slot(track)][k][step] = int8_t(v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
+            pat_->tone_moves_[tone_slot(track)][k][step] = int8_t(v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
     }
     void clear_tone_movement(int track, int k, int step) {
-        if (tone_slot(track) >= 0 && step >= 0 && step < kMaxSteps) tone_moves_[tone_slot(track)][k][step] = int8_t(kNoMovement);
+        if (tone_slot(track) >= 0 && step >= 0 && step < kMaxSteps) pat_->tone_moves_[tone_slot(track)][k][step] = int8_t(kNoMovement);
     }
     void clear_tone_movements(int track, int k) { for (int st = 0; st < kMaxSteps; st++) clear_tone_movement(track, k, st); }
     bool tone_moving(int track, int k) const {
@@ -1077,13 +1078,13 @@ public:
     static constexpr int kArpModes = 5;
     static int arp_octaves(int v) { return 1 + (v < 0 ? 0 : v > 127 ? 127 : v) * 3 / 128; }
     static int arp_mode(int v) { return v <= 0 ? 0 : 1 + (v - 1) * kArpModes / kAmountMax; }
-    int master_movement(int p, int step) const { return step >= 0 && step < kMaxSteps ? master_movement_[p][step] : kNoMovement; }
+    int master_movement(int p, int step) const { return step >= 0 && step < kMaxSteps ? pat_->master_movement_[p][step] : kNoMovement; }
     void record_master_movement(int p, int step, int v) {
-        if (step >= 0 && step < kMaxSteps) master_movement_[p][step] = clamp_master(p, v);
+        if (step >= 0 && step < kMaxSteps) pat_->master_movement_[p][step] = clamp_master(p, v);
     }
-    void clear_master_movements(int p) { for (int st = 0; st < kMaxSteps; st++) master_movement_[p][st] = int8_t(kNoMovement); }
+    void clear_master_movements(int p) { for (int st = 0; st < kMaxSteps; st++) pat_->master_movement_[p][st] = int8_t(kNoMovement); }
     bool has_master_movements(int p) const {
-        for (int st = 0; st < kMaxSteps; st++) if (master_movement_[p][st] != kNoMovement) return true;
+        for (int st = 0; st < kMaxSteps; st++) if (pat_->master_movement_[p][st] != kNoMovement) return true;
         return false;
     }
     int master_playhead() const { return master_head_; }   // -1 stopped
@@ -1121,22 +1122,22 @@ public:
     void set_muted(int track, bool on) { if (track >= 0 && track < kTrackCount) muted_[track] = on; }
     bool muted_now(int track) const {
         const int head = master_head_;
-        if (head >= 0 && head < kMaxSteps && (mute_set_[head] >> track) & 1u) return (mute_on_[head] >> track) & 1u;
+        if (head >= 0 && head < kMaxSteps && (pat_->mute_set_[head] >> track) & 1u) return (pat_->mute_on_[head] >> track) & 1u;
         return muted_[track];
     }
     void record_mute(int track, int step, bool on) {
         if (step < 0 || step >= kMaxSteps) return;
-        mute_set_[step] = uint8_t(mute_set_[step] | (1u << track));
-        mute_on_[step] = uint8_t(on ? mute_on_[step] | (1u << track) : mute_on_[step] & ~(1u << track));
+        pat_->mute_set_[step] = uint8_t(pat_->mute_set_[step] | (1u << track));
+        pat_->mute_on_[step] = uint8_t(on ? pat_->mute_on_[step] | (1u << track) : pat_->mute_on_[step] & ~(1u << track));
     }
     bool has_mute_movements(int track) const {
-        for (int s = 0; s < kMaxSteps; s++) if ((mute_set_[s] >> track) & 1u) return true;
+        for (int s = 0; s < kMaxSteps; s++) if ((pat_->mute_set_[s] >> track) & 1u) return true;
         return false;
     }
     void clear_mute_movements(int track) {
         for (int s = 0; s < kMaxSteps; s++) {
-            mute_set_[s] = uint8_t(mute_set_[s] & ~(1u << track));
-            mute_on_[s] = uint8_t(mute_on_[s] & ~(1u << track));
+            pat_->mute_set_[s] = uint8_t(pat_->mute_set_[s] & ~(1u << track));
+            pat_->mute_on_[s] = uint8_t(pat_->mute_on_[s] & ~(1u << track));
         }
     }
     // SOLO: only that track heard (-1: none). Not kept with the song.
@@ -1166,15 +1167,15 @@ public:
     int step_hits(int track, int row, int step) const;
     float step_roll_steps(int track, int row, int step) const;   // DUREE ROUL: how many steps the roll covers (1: its own)
     int movement(int track, int row, int p, int step) const {
-        if (step >= kMaxSteps) return track == kDrums && step < kStepIds ? ext_move_[row][p][step - kMaxSteps] : kNoMovement;
-        return step < 0 ? kNoMovement : movement_[track][param_row(track, row, p)][p][step];
+        if (step >= kMaxSteps) return track == kDrums && step < kStepIds ? pat_->ext_move_[row][p][step - kMaxSteps] : kNoMovement;
+        return step < 0 ? kNoMovement : pat_->movement_[track][param_row(track, row, p)][p][step];
     }
     void record_movement(int track, int row, int p, int step, int value);
     void clear_movements(int track, int row);
     void clear_movements(int track, int row, int p);   // that setting's only
     void clear_movement(int track, int row, int p, int step) {   // one step's
-        if (step >= kMaxSteps) { if (track == kDrums && step < kStepIds) ext_move_[row][p][step - kMaxSteps] = int8_t(kNoMovement); ext_serial_ = ext_serial_ + 1; }
-        else if (step >= 0) movement_[track][param_row(track, row, p)][p][step] = int8_t(kNoMovement);
+        if (step >= kMaxSteps) { if (track == kDrums && step < kStepIds) pat_->ext_move_[row][p][step - kMaxSteps] = int8_t(kNoMovement); ext_serial_ = ext_serial_ + 1; }
+        else if (step >= 0) pat_->movement_[track][param_row(track, row, p)][p][step] = int8_t(kNoMovement);
     }
     bool has_movements(int track, int row) const;
     int value_at(int track, int row, int p, int step) const { return value(track, row, p, step); }   // the step's or the setting
@@ -1192,8 +1193,8 @@ public:
     int track_pan(int t) const { return track_pan_[t]; }
     void set_track_volume(int t, int v) { track_volume_[t] = int8_t(v < 0 ? 0 : v > kTrackVolumeMax ? kTrackVolumeMax : v); }
     void set_track_pan(int t, int v) { track_pan_[t] = int8_t(v < -kPanMax ? -kPanMax : v > kPanMax ? kPanMax : v); }
-    int volume_movement(int t, int step) const { return volume_movement_[t][step]; }
-    void record_volume(int t, int step, int v) { if (step >= 0 && step < kMaxSteps) volume_movement_[t][step] = int8_t(v); }
+    int volume_movement(int t, int step) const { return pat_->volume_movement_[t][step]; }
+    void record_volume(int t, int step, int v) { if (step >= 0 && step < kMaxSteps) pat_->volume_movement_[t][step] = int8_t(v); }
     int track_volume_now(int t) const;
     int track_pan_now(int t) const;
     // The track's mix (the knobs of the base screen), all four alike: the setting, the step's movement or the
@@ -1282,21 +1283,40 @@ private:
     bool used_ = false;
     volatile uint32_t serial_ = 0;
     uint32_t pattern_bytes_ = 0;
-    volatile uint16_t rows_[kTrackCount][kRows][kBars] = {};
+    float poly_gain_[kMelodicCount] = {1.0f, 1.0f, 1.0f};   // a free track's level with many notes at once (mix_keys)
+    // The pattern: what differs from block to block, in the order the block store keeps it (BLOCS.BIN: no padding,
+    // every part an even size). The live one is one of the store's blocks (pat_), so a block change is a pointer
+    // (version 1.3: no 90 KB copied in the audio block at the bar, which clicked).
+    struct Pattern {
+        volatile uint16_t rows_[kTrackCount][kRows][kBars];
+        volatile uint8_t length_[kTrackCount][kRows], per_bar_[kTrackCount][kRows];
+        volatile uint8_t count_[kTrackCount][kRows][kBars], stretch_[kTrackCount][kRows][kBars];
+        volatile int8_t movement_[kTrackCount][kRows][kParamCount][kMaxSteps];
+        volatile int8_t volume_movement_[kTrackCount][kMaxSteps], pan_movement_[kTrackCount][kMaxSteps];
+        volatile int8_t eq_movement_[2][kTrackCount][kMaxSteps];
+        volatile int8_t tone_moves_[kToneSlots][kToneSettings][kMaxSteps];
+        volatile int8_t synth_mv_[kSynthLanes][kMaxSteps];
+        volatile uint8_t mute_set_[kMaxSteps], mute_on_[kMaxSteps];
+        volatile int8_t master_movement_[kMasterAll][kMaxSteps];
+        volatile uint16_t ext_rows_[kRows][kExtPages];
+        volatile uint8_t ext_count_[kRows][kExtPages];
+        volatile int8_t ext_move_[kRows][kParamCount][kExtSteps];
+        volatile int8_t strip_mv_[kStripLanes][kMaxSteps];
+    };
+    Pattern base_ = {};                         // the live pattern until init() makes the store (and while a file loads)
+    Pattern *pat_ = &base_;                     // (not volatile: read at every step and note, a reload each time cost 2 points)
+    Pattern *slot(int b) { return reinterpret_cast<Pattern *>(mem_ + 16 + uint32_t(b) * pattern_bytes_); }
     // The drums' pages past each bar's first (see step_id): their notes, their counts, their movements.
-    volatile uint16_t ext_rows_[kRows][kExtPages] = {};
-    volatile uint8_t ext_count_[kRows][kExtPages] = {};
-    volatile int8_t ext_move_[kRows][kParamCount][kExtSteps] = {};
     volatile int8_t synth_val_[kSynthLanes] = {};
-    volatile int8_t synth_mv_[kSynthLanes][kMaxSteps];   // set in the constructor
     volatile int8_t strip_val_[kStripLanes] = {};
-    volatile int8_t strip_mv_[kStripLanes][kMaxSteps];   // set in the constructor
     int8_t strip_buf_[kStripLanes * (1 + kMaxSteps)] = {};
     volatile uint32_t strip_serial_ = 0;
     struct StripState {                               // COUPE BAS (gliding) and LARGEUR's late copy, a free track's
         float s1 = 0.0f, s2 = 0.0f;                   // the analog FILTRE's two states
         float env = 0.0f;                             // ENV FILTRE: 1 as a note starts, falling
         uint32_t seen = 0;                            // (the notes it has started for)
+        bool rising = false;                          // ENV FILTRE's attack (a few ms, not a jump: a jump clicked on BP, simon)
+        float g_was = -1.0f, a_was = 0.0f;            // the filter's coefficients at the end of the last block (glided across the next)
         float freq = 1.0f, reso = 0.0f, wl = 1.0f, wb = 0.0f, wh = 0.0f, side_l = 0.0f, side_r = 0.0f, lofi = 0.0f;
         float s3 = 0.0f, s4 = 0.0f, steep = 0.0f;     // the 24 dB second stage, its share (gliding)
         float wah = 0.0f, wah_env = 0.0f, w1 = 0.0f, w2 = 0.0f;   // the bass's WAH: its mix, its sweep (1 as a note starts), its band-pass
@@ -1328,19 +1348,16 @@ private:
     volatile uint32_t ext_serial_ = 0;                 // changes with any of them
     uint8_t *ext_buf_ = nullptr;                       // the file's bytes: a header, then those
     uint32_t ext_copy(uint8_t *buffer, bool out);      // as pattern_copy: the three arrays, to or from a buffer
-    volatile uint8_t length_[kTrackCount][kRows] = {};   // set in the constructor
-    volatile uint8_t per_bar_[kTrackCount][kRows] = {};  // set in the constructor
     volatile uint32_t requests_[kTrackCount][kRows] = {};
     volatile uint8_t request_velocity_[kTrackCount][kRows] = {};
     volatile uint32_t releases_[kTrackCount][kRows] = {};
     volatile uint32_t loop_stops_[kRows] = {};
     volatile uint8_t lean_ = 0;
     volatile int8_t track_volume_[kTrackCount] = {}, track_pan_[kTrackCount] = {};   // set in the constructor
-    volatile int8_t volume_movement_[kTrackCount][kMaxSteps] = {}, pan_movement_[kTrackCount][kMaxSteps] = {};
-    volatile int8_t eq_[2][kTrackCount] = {}, eq_movement_[2][kTrackCount][kMaxSteps] = {};
+    volatile int8_t eq_[2][kTrackCount] = {};
     volatile int8_t *mix_setting(int t, int w) { return w == kMixVolume ? &track_volume_[t] : w == kMixPan ? &track_pan_[t] : &eq_[w - kMixLow][t]; }
     const volatile int8_t *mix_setting(int t, int w) const { return const_cast<Groove *>(this)->mix_setting(t, w); }
-    volatile int8_t *mix_moves(int t, int w) { return w == kMixVolume ? volume_movement_[t] : w == kMixPan ? pan_movement_[t] : eq_movement_[w - kMixLow][t]; }
+    volatile int8_t *mix_moves(int t, int w) { return w == kMixVolume ? pat_->volume_movement_[t] : w == kMixPan ? pat_->pan_movement_[t] : pat_->eq_movement_[w - kMixLow][t]; }
     const volatile int8_t *mix_moves(int t, int w) const { return const_cast<Groove *>(this)->mix_moves(t, w); }
     // GRAVE and AIGU: a low and a high shelf on each track's sound (on the drums, on each drum's).
     struct Eq { float low = 0.0f, high = 0.0f, gl = 0.0f, gh = 0.0f; };   // gl, gh: the gains as the last block left them (they glide)
@@ -1351,8 +1368,6 @@ private:
     ToneState tone_state_[kToneSlots][kSoundCount];
     void shape(int t, int sub, float *mono, uint32_t n);
     volatile int8_t tone_[kToneSlots][kToneSettings] = {};
-    volatile int8_t tone_moves_[kToneSlots][kToneSettings][kMaxSteps];   // set in the constructor
-    volatile uint8_t count_[kTrackCount][kRows][kBars], stretch_[kTrackCount][kRows][kBars];   // set in the constructor
     uint8_t last_stretch_[kTrackCount][kRows];
           // (audio context) the stretch each row played with last
     void play_steps(int track, uint32_t rows, int i, int j, int stretch);
@@ -1381,7 +1396,6 @@ private:
     uint32_t found_[kRows] = {};                      // SPLIT's slices as found in its recording
     volatile uint8_t voice_mode_[kVoiceTracks] = {};   // as kept in songs (unused now)
     uint32_t dice_ = 22u;                              // HASARD's
-    volatile int8_t movement_[kTrackCount][kRows][kParamCount][kMaxSteps] = {};
     // Audio context writes:
     volatile uint32_t fired_[kTrackCount][kRows] = {};
     volatile int playhead_[kTrackCount][kRows] = {};   // set in the constructor
@@ -1448,7 +1462,6 @@ private:
         return value(track, row, kPitch, step) + (step < 0 ? 12 * octave_[track] : 0);
     }
     volatile bool muted_[kTrackCount] = {};
-    volatile uint8_t mute_set_[kMaxSteps] = {}, mute_on_[kMaxSteps] = {};
     volatile int8_t solo_ = -1;
     volatile uint8_t paused_ = 0, paused_rows_[kTrackCount] = {};
     SliceVoice voices_[kVoiceTracks][kVoicePolyphony];
@@ -1483,7 +1496,6 @@ private:
     float blur_l_[ENAGA_BLOCK_FRAMES] = {}, blur_r_[ENAGA_BLOCK_FRAMES] = {};
     volatile int8_t sound_[kTrackCount][kSoundSettings] = {};   // set in the constructor
     volatile int8_t master_[kMasterAll] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, kMasterLengthStart, 0, 0, 0, 0, 0, 16, 16, 0};
-    volatile int8_t master_movement_[kMasterAll][kMaxSteps] = {};
     volatile int master_head_ = -1;
     volatile uint8_t volume_ = kVolumeStart, echo_time_ = kEchoTimeStart;
     static int8_t clamp_master(int p, int v) {

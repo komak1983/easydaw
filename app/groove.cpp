@@ -1262,8 +1262,10 @@ void Groove::run_later(uint32_t frames) {
             e.frames -= int32_t(frames);
             if (e.frames > 0) continue;
             const int track = kMelodic[m];
+            if (e.step < 0 && kind(track) != kBass && e.gate > 0) arp_gate_ = e.gate;   // a pad's echo: a note of its own length
             for (int r = 0; r < kRows; r++)
                 if (e.rows & (1u << r)) start(track, r, e.velocity, e.step);
+            arp_gate_ = 0;
             if (kind(track) == kBass) bass_gate_left_[m] = e.gate;
             e.velocity *= e.factor;
             e.frames = --e.left > 0 && e.velocity > 0.02f ? e.frames + e.every : -1;
@@ -2223,6 +2225,13 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
                 arp_hold(t, r, true, velocity);
             } else {
                 start(t, r, velocity, -1);                  // (the LOOPER: its loop, round and round while held)
+                // ECHO MIDI on a pad too, as on a step: its repeats as long as DUREE says (played as sequenced).
+                if (kind(t) == kBass) {
+                    const float bar = 240.0f * float(ENAGA_SAMPLE_RATE) / enaga::dsp::clamp(enaga::clock::tempo(), 20.0f, 300.0f);
+                    start_echo(t, 1u << r, -1, velocity, int32_t(float(bass_quarters(value(t, 0, kLength, -1))) * 0.25f * bar));
+                } else if (melodic_slot(t) >= 0) {
+                    start_echo(t, 1u << r, -1, velocity, gate_frames(t, -1, r));
+                }
             }
             if (kind(t) == kBass) {
                 bass_from_pad_[melodic_slot(t)] = true;

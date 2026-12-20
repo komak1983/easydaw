@@ -410,6 +410,27 @@ int main() {
         t.below("CONTREBAS: silent once let go (no burst at the end of its fade)", peak(slice(after, frames(0.15), frames(1.5))), 0.02);
     }
 
+    // ECHO MIDI on a pad played by hand, as on a step: the note comes back after it is let go, then ends.
+    for (int track : {int(kBass), int(kPiano), int(kPad)}) {
+        double level[2] = {};
+        for (int on = 0; on < 2; on++) {
+            enaga::clock::stop();
+            Groove groove;
+            groove.init();
+            for (int tr = 0; tr < kTrackCount; tr++) groove.clear_track(tr);
+            groove.set_param(track, 2, kEcho, 0), groove.set_param(track, 2, kReverb, 0);
+            groove.set_strip(track, Groove::kEchoRepeats, on ? 64 : 0);
+            groove.set_strip(track, Groove::kEchoSteps, 40);
+            groove.hit(track, 2, 100);
+            run(groove, 0.1);
+            groove.release(track, 2);
+            const Buffer after = channel(run(groove, 14.0), 0);
+            level[on] = rms(slice(after, frames(0.5), frames(2.5)));
+            if (on) t.below("ECHO MIDI on a pad: its repeats end", peak(slice(after, frames(13.0), frames(14.0))), 0.01);
+        }
+        t.above("ECHO MIDI on a pad played by hand: it repeats", level[1], 4.0 * level[0] + 0.003);
+    }
+
     // One bass note on a step: putting another there takes the first off.
     {
         Groove groove;

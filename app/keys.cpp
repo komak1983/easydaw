@@ -675,6 +675,18 @@ uint32_t WindVoice::envelope(float *amp, uint32_t frames) {
     return done;
 }
 
+// The tubes' limits on the float's bits (GCC turned float selects into a branch per sample): within_one(v) is v held
+// within -1..1, below_one(v) is v held under 1 (v not negative, as a level).
+union FloatBits { float f; uint32_t u; };
+inline float within_one(float v) {
+    FloatBits b{v};
+    uint32_t over = 0u - uint32_t((b.u & 0x7fffffffu) > 0x3f800000u);
+    __asm__("" : "+r"(over));                          // (else GCC sees a choice and makes it a branch again)
+    b.u = (b.u & ~over) | (((b.u & 0x80000000u) | 0x3f800000u) & over);
+    return b.f;
+}
+inline float below_one(float v) { return within_one(v); }
+
 // The blown tubes (after Cook's STK Flute, Clarinet, Saxofony): the breath, with its noise, goes through a jet or a
 // reed that answers the pressure coming back, so the noise is shaped by the note and melts in. The delay lines are
 // read between two frames, the same distance all the block (the vibrato moves once a block).
@@ -691,10 +703,42 @@ void WindVoice::blow(const float *amp, float *x, uint32_t n, float dt) {
     uint32_t seed = seed_, at = at_, sat = side_at_;
     float refl = reflect_lp_, dci = dc_in_, dco = dc_out_;
     switch (instrument_) {
-    case kFlute:
-        for (uint32_t i = 0; i < n; i++) {
+    case kFlute: {
+        // Four samples a turn when the tube and the jet are long enough (more than 4 and 5 samples: every note but the
+        // very highest): each sample then reads only what was written before the turn, so the reads, the noise and
+        // the jet's curve of the four overlap (GCC overlaps nothing across turns: ~3 x quicker on the unit). Only the
+        // open end's filter stays one after the other. The same sums in the same order: the same sound, bit for bit.
+        uint32_t i = 0;
+        if (bi >= 4 && si >= 5) {
+            for (; i + 4 <= n; i += 4) {
+                float br[4], bk[4], jr[4], d[4];
+                for (uint32_t k = 0; k < 4; k++) {
+                    seed = seed * 1664525u + 1013904223u;
+                    const float env = below_one(amp[i + k] * (1.0f / 0.85f));
+                    br[k] = env * push * (1.0f + airy * float(int32_t(seed >> 8) - (1 << 23)));
+                    const float b0 = bore[(at + k - bi - 1) & bm], b1 = bore[(at + k - bi) & bm];
+                    bk[k] = b0 + (b1 - b0) * bf;
+                    const float j0 = side[(sat + k - si) & sm], j1 = side[(sat + k + 1 - si) & sm];
+                    jr[k] = j0 + (j1 - j0) * sf;
+                }
+                for (uint32_t k = 0; k < 4; k++) {
+                    refl = -0.3f * bk[k] + 0.7f * refl;
+                    dco = refl - dci + 0.995f * dco;
+                    dci = refl;
+                    d[k] = dco;
+                }
+                for (uint32_t k = 0; k < 4; k++) {
+                    side[(sat + k) & sm] = br[k] - 0.5f * d[k];
+                    bore[(at + k) & bm] = within_one(jr[k] * (jr[k] * jr[k] - 1.0f)) + 0.5f * d[k];
+                    x[i + k] = 0.6f * bk[k];
+                }
+                at = (at + 4) & bm;
+                sat = (sat + 4) & sm;
+            }
+        }
+        for (; i < n; i++) {
             seed = seed * 1664525u + 1013904223u;
-            const float e = amp[i] * (1.0f / 0.85f), env = e < 1.0f ? e : 1.0f;
+            const float env = below_one(amp[i] * (1.0f / 0.85f));
             const float breath = env * push * (1.0f + airy * float(int32_t(seed >> 8) - (1 << 23)));
             const float b0 = bore[(at - bi - 1) & bm], b1 = bore[(at - bi) & bm], back = b0 + (b1 - b0) * bf;
             refl = -0.3f * back + 0.7f * refl;         // the open end: inverted, the highs lost
@@ -703,14 +747,13 @@ void WindVoice::blow(const float *amp, float *x, uint32_t n, float dt) {
             side[sat] = breath - 0.5f * dco;           // into the jet...
             sat = (sat + 1) & sm;
             const float j0 = side[(sat - si - 1) & sm], j1 = side[(sat - si) & sm];
-            float jet = j0 + (j1 - j0) * sf;           // ...which reaches the edge later
-            jet = jet * (jet * jet - 1.0f);            // and is split there
-            jet = jet < -1.0f ? -1.0f : jet > 1.0f ? 1.0f : jet;
-            bore[at] = jet + 0.5f * dco;
+            const float jet = j0 + (j1 - j0) * sf;     // ...which reaches the edge later
+            bore[at] = within_one(jet * (jet * jet - 1.0f)) + 0.5f * dco;   // and is split there
             at = (at + 1) & bm;
             x[i] = 0.6f * back;
         }
         break;
+    }
     case kClarinet:
         for (uint32_t i = 0; i < n; i++) {
             seed = seed * 1664525u + 1013904223u;

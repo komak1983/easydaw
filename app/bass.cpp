@@ -318,45 +318,68 @@ void BassVoice::render_add(float *out, uint32_t frames) {
     const float decay_keep = keep(m.decay), release_keep = keep(0.05f * (1.0f + 30.0f * release_ * release_));
     const float square = shape_;
     const float glide = 1.0f - keep(clamp(glide_s_, 0.002f, 1.0f));   // 45 ms as made, to get most of the way
-    for (uint32_t i = 0; i < frames; i++) {
-        // Level.
-        switch (stage_) {
-        case kAttack:
-            amp_ += kAttackStep;
-            if (amp_ >= 1.0f) { amp_ = 1.0f; stage_ = kHold; }
-            break;
-        case kHold: amp_ = sustain + (amp_ - sustain) * decay_keep; break;
-        case kRelease:
-            amp_ *= release_keep;
-            if (amp_ < 1e-4f) { amp_ = 0.0f; stage_ = kIdle; last_ = offset_ = 0.0f; }
-            break;
-        case kIdle: break;
-        }
-        dt_ += (target_dt_ - dt_) * glide;
-        float wave;
-        const float duty = clamp(0.125f + 0.375f * square - 0.1f * width_, 0.06f, 0.5f);           // (LARGEUR ONDE: thinner)
-        if (model_ == 6) wave = phase_ < duty ? 0.8f : -0.8f;                                        // CARRE: FORME 12 % to 50 %
-        else if (model_ == 7) wave = 0.9f * (phase_ < 0.5f ? 4.0f * phase_ - 1.0f : 3.0f - 4.0f * phase_);   // ONDE: a triangle
-        else wave = 0.8f * (2.0f * phase_ - 1.0f);                                                  // ESCALIER: a saw
-        if (model_ != 6) wave += ((phase_ < duty ? 0.8f : -0.8f) - wave) * (square > width_ ? square : width_);   // FORME, LARGEUR ONDE
-        if (sync_ > 0.0f) wave += 0.6f * sync_ * (0.8f * (2.0f * sync_phase_ - 1.0f) - wave);       // SYNC: a saw restarted each turn
-        if (sub_ > 0.0f) wave += 0.5f * sub_ * (sub_phase_ < 0.5f ? 0.8f : -0.8f);                 // SUB: a square an octave down
-        if (reson_ > 0.0f) wave += 0.5f * reson_ * (wrap(2.0f * phase_) < 0.25f ? 0.8f : -0.8f);   // RESONANCE: a thin ring an octave up
-        wave = clamp(wave, -1.0f, 1.0f);
-        const float steps = 7.5f * (1.0f - 0.85f * disto_);                                       // DISTO OSC: fewer bits (down to 2)
-        wave = float(int(wave * steps + steps + 0.5f)) * (1.0f / steps) - 1.0f;                     // 4 bits
-        const float sweep = blip_ > 0 ? float(blip_) / float(blip_len_) : 0.0f;                        // CLAQUE: from 2 octaves up,
-        const float step_dt = dt_ * (1.0f + 3.0f * sweep * sweep);                                   // sliding down to the note
-        if (blip_ > 0) blip_--;
-        phase_ += step_dt;
-        sync_phase_ = phase_ >= 1.0f ? 0.0f : wrap(sync_phase_ + step_dt * (1.0f + 3.0f * sync_));
-        phase_ -= phase_ >= 1.0f ? 1.0f : 0.0f;
-        sub_phase_ = wrap(sub_phase_ + 0.5f * step_dt);
-        const float sample = dac_.step(wave * amp_ * velocity_ * 0.5f * (1.0f + 2.0f * drive_)) + offset_;   // (its own 8-bit converter; GRAS: pushed into it, fat and flat-topped, never past its top)
-        offset_ *= 0.993f;
-        last_ = sample;
-        out[i] += sample;
+    // (In stages, the state in locals: it read and wrote a dozen members a sample, ~350 cycles on the unit. The same
+    // sums in the same order: the same sound.)
+    if (frames > ENAGA_BLOCK_FRAMES) {                // (more than a block: a block at a time)
+        render_add(out, ENAGA_BLOCK_FRAMES);
+        render_add(out + ENAGA_BLOCK_FRAMES, frames - ENAGA_BLOCK_FRAMES);
+        return;
     }
+    const uint32_t n = frames;
+    const int model = model_;
+    const float duty = clamp(0.125f + 0.375f * square - 0.1f * width_, 0.06f, 0.5f);           // (LARGEUR ONDE: thinner)
+    const float form = square > width_ ? square : width_, sync = sync_, sub = sub_, reson = reson_;
+    const float steps = 7.5f * (1.0f - 0.85f * disto_);                                       // DISTO OSC: fewer bits (down to 2)
+    const float target = target_dt_;
+    const uint32_t blip_len = blip_len_;
+    float amp = amp_, dt = dt_, phase = phase_, sync_phase = sync_phase_, sub_phase = sub_phase_, offset = offset_;
+    int stage = stage_;
+    uint32_t blip = blip_;
+    float x[ENAGA_BLOCK_FRAMES], off[ENAGA_BLOCK_FRAMES];
+    for (uint32_t i = 0; i < n; i++) {
+        // Level.
+        switch (stage) {
+        case kAttack:
+            amp += kAttackStep;
+            if (amp >= 1.0f) { amp = 1.0f; stage = kHold; }
+            break;
+        case kHold: amp = sustain + (amp - sustain) * decay_keep; break;
+        case kRelease:
+            amp *= release_keep;
+            if (amp < 1e-4f) { amp = 0.0f; stage = kIdle; offset = 0.0f; }
+            break;
+        default: break;
+        }
+        dt += (target - dt) * glide;
+        float wave;
+        if (model == 6) wave = phase < duty ? 0.8f : -0.8f;                                        // CARRE: FORME 12 % to 50 %
+        else if (model == 7) wave = 0.9f * (phase < 0.5f ? 4.0f * phase - 1.0f : 3.0f - 4.0f * phase);   // ONDE: a triangle
+        else wave = 0.8f * (2.0f * phase - 1.0f);                                                  // ESCALIER: a saw
+        if (model != 6) wave += ((phase < duty ? 0.8f : -0.8f) - wave) * form;                   // FORME, LARGEUR ONDE
+        if (sync > 0.0f) wave += 0.6f * sync * (0.8f * (2.0f * sync_phase - 1.0f) - wave);       // SYNC: a saw restarted each turn
+        if (sub > 0.0f) wave += 0.5f * sub * (sub_phase < 0.5f ? 0.8f : -0.8f);                 // SUB: a square an octave down
+        if (reson > 0.0f) wave += 0.5f * reson * (wrap(2.0f * phase) < 0.25f ? 0.8f : -0.8f);   // RESONANCE: a thin ring an octave up
+        wave = clamp(wave, -1.0f, 1.0f);
+        wave = float(int(wave * steps + steps + 0.5f)) * (1.0f / steps) - 1.0f;                     // 4 bits
+        const float sweep = blip > 0 ? float(blip) / float(blip_len) : 0.0f;                        // CLAQUE: from 2 octaves up,
+        const float step_dt = dt * (1.0f + 3.0f * sweep * sweep);                                   // sliding down to the note
+        if (blip > 0) blip--;
+        phase += step_dt;
+        sync_phase = phase >= 1.0f ? 0.0f : wrap(sync_phase + step_dt * (1.0f + 3.0f * sync));
+        phase -= phase >= 1.0f ? 1.0f : 0.0f;
+        sub_phase = wrap(sub_phase + 0.5f * step_dt);
+        x[i] = wave * amp * velocity_ * 0.5f * (1.0f + 2.0f * drive_);   // (its own 8-bit converter, next; GRAS: pushed into it)
+        off[i] = offset;
+        offset *= 0.993f;
+    }
+    dac_.run(x, n);                                    // (never past its top: fat and flat-topped)
+    float last = last_;
+    for (uint32_t i = 0; i < n; i++) {
+        last = x[i] + off[i];
+        out[i] += last;
+    }
+    amp_ = amp, dt_ = dt, phase_ = phase, sync_phase_ = sync_phase, sub_phase_ = sub_phase, offset_ = offset;
+    stage_ = Stage(stage), blip_ = blip, last_ = last;
 }
 
 }  // namespace easydaw

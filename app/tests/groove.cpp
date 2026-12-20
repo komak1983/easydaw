@@ -2827,5 +2827,36 @@ int main() {
         t.below(tk == kDrums ? "a kick lifted: no click" : "a bass note lifted: no click", click_ratio(b), std::fmax(25.0, 1.3 * click_ratio(c)));
     }
 
+
+    // simon (20 Dec): rather fewer notes than clicks. A pad track (NAPPE, winds) at most 4 notes at once, a piano 6, the
+    // oldest going first, without a click.
+    for (int tk : {int(kPad), int(kPiano)})
+        for (int model : {0, 4}) {
+            enaga::clock::stop();
+            static Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_instrument(tk, tk == kPad ? model : 0);
+            Buffer b;
+            for (int r = 0; r < kRows; r++) {
+                g.hit(tk, r, 100);
+                const Buffer one = channel(run(g, 0.15), 0);
+                b.insert(b.end(), one.begin(), one.end());
+            }
+            const int cap = tk == kPad ? kPadVoices : kPianoVoices;
+            int on = 0;
+            bool newest = true;
+            for (int r = 0; r < kRows; r++) {
+                on += g.row_sounding(tk, r);
+                if (r >= kRows - cap) newest = newest && g.row_sounding(tk, r);
+            }
+            char what[96];
+            std::snprintf(what, sizeof what, "%s model %d: 8 notes held, the newest %d sound, no more", tk == kPad ? "pad" : "piano", model, cap);
+            t.check(what, on == cap && newest);
+            std::snprintf(what, sizeof what, "%s model %d: the oldest note sent away without a click", tk == kPad ? "pad" : "piano", model);
+            t.below(what, click_ratio(b), 25.0);
+            for (int r = 0; r < kRows; r++) g.release(tk, r);
+        }
+
     return t.finish();
 }

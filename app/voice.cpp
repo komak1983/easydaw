@@ -1,4 +1,5 @@
 #include "voice.hpp"
+#include "fast.hpp"
 #include "temp.hpp"
 
 #include <enaga/abi.h>
@@ -77,6 +78,23 @@ EASYDAW_STEP_CODE void SliceVoice::start(const float *data, const volatile uint3
     }
 }
 
+// A place in a sound, in frames, as the sample player counts it (32.32 fixed point); never negative here.
+static inline int64_t fixed_frames(float p) {
+    const uint32_t whole = uint32_t(p);
+    return (int64_t(whole) << 32) | int64_t(uint32_t((p - float(whole)) * 4294967296.0f));
+}
+
+// n frames of a sound from `pos` on, `step` frames apart (below 0: backwards), read by Enaga's sample player
+// (pipelined on the unit; a loop of ours with its guards cost about 45 cycles a frame). Every frame it reads must
+// lie inside the sound: the callers take this way only away from the ends and from where a loop goes round.
+static void read_run(const float *data, uint32_t length, float pos, float step, float *buf, uint32_t n) {
+    enaga_sample sound = {const_cast<float *>(data), length, 1, uint32_t(ENAGA_SAMPLE_RATE), nullptr};
+    enaga_sample_player reader;
+    enaga_sample_player_start(&reader, &sound, 0, 0, step < 0.0f);
+    reader.position = fixed_frames(pos);
+    enaga_sample_player_render(&reader, buf, nullptr, int(n), step < 0.0f ? -step : step);
+}
+
 float SliceVoice::robotize(float s) {
     if (fade_in_ < 1.0f) {                     // the attack
         s *= fade_in_;
@@ -136,7 +154,7 @@ void SliceVoice::robot_block(float *buf, uint32_t n) {
         comb_[at] = y;
         at = (at + 1) & (kComb - 1);
         d += dd;
-        const float wet = (0.6f * buf[i] + gain * y) * (0.75f + 0.25f * enaga::dsp::sin_turns(ph));   // (the voice kept under its ringing)
+        const float wet = (0.6f * buf[i] + gain * y) * (0.75f + 0.25f * sin01_flat(ph));   // (the voice kept under its ringing)
         ph += rs;
         ph = ph >= 1.0f ? ph - 1.0f : ph;
         buf[i] += (wet - buf[i]) * mix;
@@ -198,38 +216,22 @@ void SliceVoice::new_grain(int g) {
     grain_rate_[g] = grain_dir_ * ratio_ * enaga::dsp::semitones(cloud_ * scatter_ * random());   // up to `scatter` semitones off
 }
 
-// Hann window, 512 steps (a grain's rise and fall), filled once.
-static constexpr int kHannSize = 512;
-static float hann_table[kHannSize + 1];
-static bool hann_ready = false;
-
 // Grains (NUAGE): a block at a time, each grain its own short loop with its state in locals (no window computed per
-// sample: a table; the sound's length read once a block), then the cursor, the release, and finish() as the others.
+// sample: straight pieces of it; the sound's length read once a block), then the cursor, the release, and finish() as the others.
 // Was the heaviest part of KEY (about a third of the unit's time with a few notes): per sample, per grain, a cosine,
 // a guarded read through a volatile length, and the members reloaded around each write to out.
-// A place in a sound, in frames, as the sample player counts it (32.32 fixed point); never negative here.
-static inline int64_t fixed_frames(float p) {
-    const uint32_t whole = uint32_t(p);
-    return (int64_t(whole) << 32) | int64_t(uint32_t((p - float(whole)) * 4294967296.0f));
-}
-
 void SliceVoice::render_grains(float *out, uint32_t frames) {
-    if (!hann_ready) {
-        for (int i = 0; i <= kHannSize; i++) hann_table[i] = 0.5f - 0.5f * enaga::dsp::cos_turns(float(i) / float(kHannSize));
-        hann_ready = true;
-    }
     const uint32_t length = *length_;
     if (length < 2) { active_ = false; return; }
     const float top = float(length) - 2.0f, end = end_ < float(length) - 1.0f ? end_ : float(length) - 1.0f;
-    const float gf = grain_frames_, to_table = float(kHannSize) / gf;
+    const float gf = grain_frames_, inv_gf = 1.0f / gf;
     const bool held = gate_ != 0 || released_;           // a gate: it lasts as the note does, the cursor waiting
     const float reach = gf * ratio_;                     // a grain's span of the sound
     enaga_sample sound = {const_cast<float *>(data_), length, 1, uint32_t(ENAGA_SAMPLE_RATE), nullptr};
-    enaga_sample hann = {hann_table, uint32_t(kHannSize + 1), 1, uint32_t(ENAGA_SAMPLE_RATE), nullptr};
     uint32_t done = 0;
     while (done < frames && active_) {
         const uint32_t n = frames - done < ENAGA_BLOCK_FRAMES ? frames - done : ENAGA_BLOCK_FRAMES;
-        float buf[ENAGA_BLOCK_FRAMES] = {};
+        float buf[ENAGA_BLOCK_FRAMES] = {}, spare[ENAGA_BLOCK_FRAMES];   // (spare: the player's other side, unused)
         for (int g = 0; g < kGrains; g++) {
             uint32_t i = 0;
             while (i < n) {
@@ -238,20 +240,21 @@ void SliceVoice::render_grains(float *out, uint32_t frames) {
                 const float from = grain_from_[g], rate = grain_rate_[g], room = gf - at;
                 uint32_t m = n - i;
                 if (room < float(m)) m = uint32_t(room) + 1;
-                // A stretch of one grain: the sound read at the grain's rate and its window read from the Hann table,
-                // both by Enaga's sample player (pipelined on the unit: a loop of ours cost 55 cycles a frame, four
-                // grains a voice), then their product added. Past either end of the sound a grain reads silence.
+                // A stretch of one grain, in one call of Enaga's sample player (pipelined on the unit: a loop of ours
+                // cost 55 cycles a frame, four grains a voice): the sound read at the grain's rate and added with its
+                // level going in a straight line from the window's height here to its height at the stretch's end
+                // (a block at most: the Hann window in 15 straight pieces or more). Past either end of the sound a
+                // grain reads its last frame.
                 float p0 = from + at * rate;
                 p0 = p0 < 0.0f ? 0.0f : p0 > top ? top : p0;
-                float piece[ENAGA_BLOCK_FRAMES], window[ENAGA_BLOCK_FRAMES];
-                enaga_sample_player reader, fader;
+                const float x0 = at * inv_gf, x1 = (at + float(m)) * inv_gf;
+                const float s0 = sin01_flat(0.5f * (x0 < 1.0f ? x0 : 1.0f)), s1 = sin01_flat(0.5f * (x1 < 1.0f ? x1 : 1.0f));
+                enaga_sample_player reader;
                 enaga_sample_player_start(&reader, &sound, 0, 0, rate < 0.0f);
                 reader.position = fixed_frames(p0);
-                enaga_sample_player_render(&reader, piece, nullptr, int(m), rate < 0.0f ? -rate : rate);
-                enaga_sample_player_start(&fader, &hann, 0, 0, 0);
-                fader.position = fixed_frames(at * to_table);
-                enaga_sample_player_render(&fader, window, nullptr, int(m), to_table);
-                enaga_mix_product(buf + i, piece, window, int(m), 1.0f);
+                reader.fresh = 0;
+                reader.gain_l = reader.gain_r = s0 * s0;
+                enaga_sample_player_render_add(&reader, buf + i, spare + i, int(m), rate < 0.0f ? -rate : rate, s1 * s1, s1 * s1);
                 at += float(m);
                 grain_at_[g] = at;
                 i += m;
@@ -293,6 +296,16 @@ void SliceVoice::render_add(float *out, uint32_t frames) {
     if (grain_ > 0.0f) { render_grains(out, frames); return; }
     if (reverse_) {                        // backwards: from the end down to the start
         const float fade = 480.0f * ratio_;
+        const float top_now = float(*length_) - 2.0f, low = position_ - ratio_ * float(frames);
+        if (frames <= ENAGA_BLOCK_FRAMES && position_ < top_now && low > start_ + fade && low > 2.0f) {
+            float buf[ENAGA_BLOCK_FRAMES];             // (away from both ends: a block at once)
+            read_run(data_, *length_, position_, -ratio_, buf, frames);
+            enaga_scale(buf, int(frames), velocity_);
+            position_ = low;
+            finish(buf, frames, out);
+            age_ += frames;
+            return;
+        }
         for (uint32_t i = 0; i < frames; i++) {
             const float top = float(*length_) - 2.0f;
             if (position_ <= start_ || top < 1.0f) {
@@ -332,6 +345,14 @@ void SliceVoice::render_add(float *out, uint32_t frames) {
         const float room = (end - pos) / step;
         uint32_t n = frames - done < ENAGA_BLOCK_FRAMES ? frames - done : ENAGA_BLOCK_FRAMES;
         if (room < float(n)) n = uint32_t(room) + 1;
+        if (pos >= 2.0f && pos + step * float(n) < end - fade - 2.0f) {   // away from the end: the read at once
+            read_run(d, length, pos, step, buf, n);
+            enaga_scale(buf, int(n), level);
+            pos += step * float(n);
+            finish(buf, n, out + done);
+            done += n;
+            continue;
+        }
         for (uint32_t i = 0; i < n; i++) {
             const float at = pos < end - 1.0f ? pos : end - 1.0f, gone = end - pos;   // past the end: silent
             const uint32_t k = uint32_t(at > 0.0f ? at : 0.0f);
@@ -407,7 +428,7 @@ void SliceVoice::render_loop(float *out, uint32_t frames) {
     const float top = float(length) - 2.0f, lo = start_, hi = end_ < top ? end_ : top, span = hi - lo;
     if (length < 2 || span < 64.0f) { active_ = false; return; }
     const float seam = seam_ < 0.5f * span ? seam_ : 0.5f * span, inv_seam = 1.0f / (seam > 1.0f ? seam : 1.0f);
-    const float step = reverse_ ? -ratio_ : ratio_;
+    const float step = reverse_ ? -ratio_ : ratio_, clear = seam > 1.0f ? seam : 1.0f;
     float pos = position_;
     if (reverse_) {                            // backwards: from the end, round to it again past the start
         while (pos < lo) pos += span;
@@ -423,6 +444,26 @@ void SliceVoice::render_loop(float *out, uint32_t frames) {
     uint32_t done = 0;
     while (done < frames) {
         const uint32_t n = frames - done < ENAGA_BLOCK_FRAMES ? frames - done : ENAGA_BLOCK_FRAMES;
+        pos = pos >= hi ? pos - span : pos;
+        pos = pos < lo ? pos + span : pos;
+        const float last = pos + step * float(n), first_at = step > 0.0f ? pos : last, last_at = step > 0.0f ? last : pos;
+        if (first_at - lo >= clear && hi - last_at >= clear + 2.0f && first_at >= 2.0f) {
+            // Away from where it goes round (no dip there, no turn): the read at once, then the level.
+            read_run(d, length, pos, step, buf, n);
+            pos = last;
+            if (fall == 0.0f) {
+                enaga_scale(buf, int(n), fade * level);
+            } else {
+                for (uint32_t i = 0; i < n; i++) {
+                    fade -= fall;
+                    fade = fade > 0.0f ? fade : 0.0f;
+                    buf[i] *= fade * level;
+                }
+            }
+            finish(buf, n, out + done);
+            done += n;
+            continue;
+        }
         for (uint32_t i = 0; i < n; i++) {
             pos = pos >= hi ? pos - span : pos;    // round (a step is always shorter than the loop)
             pos = pos < lo ? pos + span : pos;

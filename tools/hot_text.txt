@@ -28,7 +28,8 @@ _ZN7easydaw6Groove7flangerEiPfm
 _ZN7easydaw6Groove6crunchEPfmffPiS1_
 _ZN7easydaw6Groove11strip_soundEiPfm
 _ZN7easydaw6Groove5widenEiPKfmffPfS3_
-_ZNK7easydaw6Groove7mod_mixEii
+_ZNK7easydaw6Groove7mod_mixEi
+_ZNK7easydaw6Groove7mod_nowEii
 _ZN7easydaw6Groove13bass_settingsEi
 _ZN7easydaw6Groove9run_laterEm
 _ZN7easydaw6Groove11render_bassEiPfm
@@ -79,6 +80,12 @@ libgcc.a:_push_rts.o
 libgcc.a:_pop_rts.o
 _ZN7easydaw6Groove8col_turnEi
 _ZN7easydaw6Groove11sync_columnEv
+enaga_sample_player_start
+player_run
+player_run_mono
+enaga_sample_player_render
+libgcc.a:_ashldi3.o
+libgcc.a:_fixunssfsi.o
 [step]
 easydaw_step_first
 _ZN5enaga5clock5startEv.isra.0
@@ -131,5 +138,6 @@ libgcc.a:_modsi3.o
 libgcc.a:_udivmodsi4.o
 libgcc.a:_strasgi_64plus.o
 memcpy
+_ZN7easydaw12_GLOBAL__N_15decayEf
 _ZN7easydaw9DrumVoice9set_keepsEv
 easydaw_step_last

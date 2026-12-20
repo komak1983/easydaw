@@ -2229,7 +2229,7 @@ void Groove::mix_bass(int track, float *left, float *right, uint32_t from, uint3
     const uint32_t began = cycles();
     float mono[ENAGA_BLOCK_FRAMES] = {};
     render_bass(track, mono, n);
-    post_[melodic_slot(track)].process(mono, n, mod_mix(track, master_head_));
+    post_[melodic_slot(track)].process(mono, n, mod_mix(track));
     equalize(track, 0, mono, n);
     shape(track, 0, mono, n);
     strip_sound(track, mono, n);
@@ -2254,32 +2254,37 @@ static float bruit_noise(float n) {
     return n < 0.5f ? 2.0f * kTop * n : 2.0f * kTop * (1.0f - n);
 }
 
-ToneMix Groove::mod_mix(int track, int step) const {
+// (Out of line: read a dozen times a track and a block; inlined, each copy was half a kilobyte of the cache.)
+__attribute__((noinline)) float Groove::mod_now(int track, int i) const {
+    return float(synth_now(track, 0, kSoundSettings + i)) * (1.0f / float(kSoundMax));
+}
+
+EASYDAW_SMALL_CODE ToneMix Groove::mod_mix(int track) const {
     ToneMix x;
     const int k = kind(track);
     if (k == kBass) {
-        x.tilt = mod_of(track, 0, step), x.chorus = mod_of(track, 2, step);
-        x.vibrato = float(strip_at(track, kBassVibrato, step)) * (1.0f / float(kSoundMax));
-        x.octave = float(strip_at(track, kBassOctave, step)) * (1.0f / float(kSoundMax));
+        x.tilt = mod_now(track, 0), x.chorus = mod_now(track, 2);
+        x.vibrato = float(strip_now(track, kBassVibrato)) * (1.0f / float(kSoundMax));
+        x.octave = float(strip_now(track, kBassOctave)) * (1.0f / float(kSoundMax));
     } else if (k == kPiano) {
-        x.tilt = -mod_of(track, 2, step), x.chorus = mod_of(track, 1, step), x.octave = mod_of(track, 7, step);
-        const float n = mod_of(track, 6, step);       // BRUIT: the noise up to half way, then it gives way to FM (in the voice)
+        x.tilt = -mod_now(track, 2), x.chorus = mod_now(track, 1), x.octave = mod_now(track, 7);
+        const float n = mod_now(track, 6);       // BRUIT: the noise up to half way, then it gives way to FM (in the voice)
         x.noise = bruit_noise(n);
-        x.vibrato = float(strip_at(track, kBassVibrato, step)) * (1.0f / float(kSoundMax));   // (the bass's lane: the piano has its own)
+        x.vibrato = float(strip_now(track, kBassVibrato)) * (1.0f / float(kSoundMax));   // (the bass's lane: the piano has its own)
     } else {
-        const float bright = mod_of(track, 0, step) + 0.5f * mod_of(track, 6, step);
-        x.tilt = bright > 1.0f ? 1.0f : bright, x.chorus = mod_of(track, 1, step);
-        const float n = mod_of(track, 2, step);       // BRUIT: the breath up to half way, then FM in its place
+        const float bright = mod_now(track, 0) + 0.5f * mod_now(track, 6);
+        x.tilt = bright > 1.0f ? 1.0f : bright, x.chorus = mod_now(track, 1);
+        const float n = mod_now(track, 2);       // BRUIT: the breath up to half way, then FM in its place
         x.noise = bruit_noise(n);
         x.fm = n > 0.5f ? 2.0f * n - 1.0f : 0.0f;
         { const int m = melodic_slot(track); x.fm_hz = m >= 0 ? note_hz_[m] : 0.0f; }
-        x.peak = mod_of(track, 3, step), x.vibrato = mod_of(track, 4, step), x.hard = mod_of(track, 5, step), x.octave = mod_of(track, 7, step);
+        x.peak = mod_now(track, 3), x.vibrato = mod_now(track, 4), x.hard = mod_now(track, 5), x.octave = mod_now(track, 7);
     }
     return x;
 }
 
 // The bass's settings, from its step (or as set): before each block, and before a note starts (CLAQUE, FORME: at the pluck).
-void Groove::bass_settings(int track) {
+EASYDAW_SMALL_CODE void Groove::bass_settings(int track) {
     const int m = melodic_slot(track) < 0 ? 0 : melodic_slot(track), at = bass_step_[m];
     BassVoice &bass = bass_[m];
     bass.set_cutoff(kMadeFilter[kBass]);              // (FILTRE: the track's analog filter, after the bass)
@@ -2288,9 +2293,9 @@ void Groove::bass_settings(int track) {
                    0.16f * enaga::dsp::exp2(float(5 - son(track, 3)) * 0.4f),      // WAH: the sweep's length
                    float(son(track, 2)) * 0.2f);                                    // CLAQUE
     bass.set_wah(0.0f);                               // (WAH: in the track's stage now, strip_sound, heard on every bass)
-    bass.set_synth(mod_of(track, 1, master_head_), mod_of(track, 3, master_head_), mod_of(track, 4, master_head_),   // SUB ATTAQUE RELACHE
-                   mod_of(track, 5, master_head_), mod_of(track, 6, master_head_), mod_of(track, 7, master_head_));  // FORME DISTO RESONANCE
-    bass.set_wave(float(synth_at(track, 0, 0, master_head_)) * (1.0f / float(kSoundMax)),                          // SYNC (SON 1)
+    bass.set_synth(mod_now(track, 1), mod_now(track, 3), mod_now(track, 4),   // SUB ATTAQUE RELACHE
+                   mod_now(track, 5), mod_now(track, 6), mod_now(track, 7));  // FORME DISTO RESONANCE
+    bass.set_wave(float(synth_now(track, 0, 0)) * (1.0f / float(kSoundMax)),                          // SYNC (SON 1)
                   float(strip_now(track, kBassWidth)) * (1.0f / float(kSoundMax)));                               // LARGEUR ONDE
 }
 
@@ -2678,7 +2683,7 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
             g += (want - g) * (want < g ? 0.25f : 0.05f);   // (down at once, back up slowly)
             if (g < 0.999f) enaga_scale(mono, int(n), g);
         }
-        ToneMix mx = mod_mix(t, master_head_);
+        ToneMix mx = mod_mix(t);
         if (pad && mx.vibrato > 0.0f) {                // RETARD VIB: no vibrato yet, then it swells in over 0.3 s
             const float wait = float(strip_now(t, kVibDelay)) * (1.5f * float(ENAGA_SAMPLE_RATE) / float(kSoundMax));
             const float in = (float(note_age_[m]) - wait) * (1.0f / (0.3f * float(ENAGA_SAMPLE_RATE)));

@@ -11,3 +11,6 @@
 #else
 #define EASYDAW_STEP_CODE
 #endif
+// The same for code that runs every block but only reads settings (no loop over samples): small beats fast there too,
+// the room it leaves in the cache is worth more than its few cycles.
+#define EASYDAW_SMALL_CODE EASYDAW_STEP_CODE

@@ -41,6 +41,9 @@ tests on the device; replies to them are short and in simple French.
   wholesale calls `col_changed()`.
 - GCC overlaps work only inside a branch-free loop body: recurrences in a first loop, then the heavy maths four samples side by side
   (`sin_flat`, `sin01_flat` in `fast.hpp`; the piano's strings two samples a turn). Values that only change at a hit are kept (`DrumVoice::keeps_`).
+- Settings code that runs every block is kept small: `EASYDAW_SMALL_CODE` (`mod_mix`, `bass_settings`), one out-of-line reader (`mod_now`)
+  instead of a dozen inlined copies (8 KB less in the cache: 3 points on the worst block). `Groove::render` crashes GCC at `-Os`: leave it.
+- Sounds are read by `enaga_sample_player_*` (`read_run`, the grains) away from a loop's seam and a sound's end; the hand loops only there.
 - Measure in the emulator, block by block (scripts in the project files, `easydaw/tools/emu`; never commit them).
 
 ## Working cheaply

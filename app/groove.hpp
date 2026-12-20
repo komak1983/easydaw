@@ -770,7 +770,10 @@ public:
         const int m = synth_movement(track, row, k, step);
         return m != kNoMovement ? m : synth_get(track, row, k);
     }
-    int synth_now(int track, int row, int k) const { return synth_at(track, row, k, master_head_); }
+    int synth_now(int track, int row, int k) const {
+        const int lane = synth_lane(track, row, k), m = lane < 0 ? kNoMovement : moved_now(kColSynth + lane);
+        return m != kNoMovement ? m : synth_get(track, row, k);
+    }
     void record_synth(int track, int row, int k, int step, int v) {
         const int lane = synth_lane(track, row, k);
         if (lane < 0 || step < 0 || step >= kMaxSteps) return;
@@ -850,7 +853,12 @@ public:
         const int m = strip_movement(track, k, step);
         return m != kNoMovement ? m : strip_get(track, k);
     }
-    int strip_now(int track, int k) const { return strip_at(track, k, master_head_); }
+    int strip_now(int track, int k) const {
+        const int l = strip_lane(track, k);
+        if (l < 0) return 0;
+        const int m = moved_now(kColStrip + l);
+        return m != kNoMovement ? m : int(strip_val_[l]);
+    }
     void record_strip(int track, int k, int step, int v) {
         const int l = strip_lane(track, k);
         if (l < 0 || step < 0 || step >= kMaxSteps) return;
@@ -1248,7 +1256,8 @@ private:
     bool skipped(int track, int row, uint32_t index);
     void mix(float *left, float *right, uint32_t from, uint32_t to);
     void render_bass(int track, float *mono, uint32_t n);
-    ToneMix mod_mix(int track, int step) const;         // the colour settings of a free track, as its engine takes them
+    ToneMix mod_mix(int track) const;                   // the colour settings of a free track at the playhead, as its engine takes them
+    float mod_now(int track, int i) const;              // one of them (0 to 1), at the playhead
     float mod_of(int track, int i, int step) const { return float(synth_at(track, 0, kSoundSettings + i, step)) * (1.0f / float(kSoundMax)); }
     void mix_bass(int track, float *left, float *right, uint32_t from, uint32_t n);
     void start_voice(int track, int row, float velocity, int step);

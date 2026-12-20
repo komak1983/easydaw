@@ -91,11 +91,12 @@ constexpr int kRoll = kStart, kShape = kEnd;
 // kReverse: the voices' ENVERS, 0 or 1; the drums' PENTE (one each, a note held on a pad): -64 each roll hit softer than
 // the one before, 0 all alike, 64 each louder (as songs kept 0 there).
 constexpr int kSlopeMax = 64;
-constexpr int kParamMin[kParamCount] = {-24, 1, 0, 0, 0, 0, 0, 0, -kSlopeMax, 0, -16, -12, -12, -kFineMax, -kFineMax};   // velocity 0: silent
+constexpr int kParamMin[kParamCount] = {-24, 1, 0, 0, 0, 0, 0, 0, -kSlopeMax, 0, -64, -12, -12, -kFineMax, -kFineMax};   // velocity 0: silent; PAN / HAUTEUR -64 (= -kDrumPanMax)
 constexpr int kAmountMax = 127;            // FORCE, ECHO, REVERB / FLOU and the effects: 0 (off) to 127 (0-32 before version 26)
 // Version 19: DUREE 1 to 32 (drums and voices: 16 as made, as 5 was; the bass in quarter steps up to 16, then by
 // 3 to a whole bar at 32; the pad in steps, the piano in half steps); the drums' GAIN 0-32 (26 as made), PAN +-16.
 constexpr int kLengthMax = 32, kDrumGainMax = 127, kDrumPanMax = 64, kDrumGainStart = 103;   // (0-32, 26; +-16 before version 26)
+static_assert(kParamMin[kDrumPan] == -kDrumPanMax, "two-way: as far left as right");
 constexpr int kParamMax[kParamCount] = {24, kLengthMax, 100, kAmountMax, kEchoMax, kEchoMax, kAmountMax, kAmountMax, kSlopeMax,
                                         kDrumGainMax, kDrumPanMax, 12, 12, kFineMax, kFineMax};
 // As the songs of version 25 and before started (0-32, pans +-16): the upgrades' own.
@@ -153,8 +154,8 @@ constexpr int kMelodicCount = 3;
 constexpr int kMelodic[kMelodicCount] = {kBass, kPad, kPiano};
 constexpr int melodic_slot(int t) { return t == kBass ? 0 : t == kPad ? 1 : t == kPiano ? 2 : -1; }
 // The voices' pads share the track's settings but for these, each pad its own: VOLUME (kDrumGain), DEBUT, FIN (of
-// what it plays: SPLIT its slice, KEY the sound, LOOPER its loop), ENVERS, HAUTEUR (kDrumPan: semitones +-16, on
-// top of the track's). A setting's row: the drum's, the pad's for those, else row 0.
+// what it plays: SPLIT its slice, KEY the sound, LOOPER its loop), ENVERS, HAUTEUR (kDrumPan: a correction, +-1 semitone
+// in 64ths, on top of the track's). A setting's row: the drum's, the pad's for those, else row 0.
 constexpr bool loop_own(int p) { return p == kDrumGain || p == kDrumPan || p == kReverse || p == kStart || p == kEnd; }
 constexpr int param_row(int track, int row, int p) { return track == kDrums || (is_voice(track) && loop_own(p)) ? row : 0; }
 
@@ -517,7 +518,8 @@ struct SongV15 {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 27;   // 27: TRK 2-4 FILTRE is the track's analog filter (open at 100: to_v27)
+constexpr uint32_t kSongVersion = 28;   // 28: a voice pad's HAUTEUR +-1 semitone, fine (to_v28)
+constexpr uint32_t kSongVersionV27 = 27;   // 27: TRK 2-4 FILTRE is the track's analog filter (open at 100: to_v27)
 constexpr uint32_t kSongVersionV26 = 26;   // 26: most settings 0-127, pans and HAUTEUR -64..64 (to_v26); 25: the voices' DEBUT, FIN fine, DUREE in steps (KEY, LOOPER), SON A-B envelope
 constexpr uint32_t kSongVersionV25 = 25;   // what to_v25() gives, made 26 by to_v26()
 constexpr uint32_t kSongVersionV24 = 24;   // what the older songs' upgrades give, made version 25 by to_v25()   // 15: amounts 0-32; 16: GRAVE, AIGU; 17: ON / OFF on the steps; 18: drum mix;
@@ -1557,7 +1559,7 @@ private:
     enaga::dsp::StereoDelay echo_fx_;
     bool echo_ready_ = false;
     float send_l_[ENAGA_BLOCK_FRAMES] = {}, send_r_[ENAGA_BLOCK_FRAMES] = {};
-    enaga::dsp::Reverb reverb_fx_, drum_verb_fx_;   // the song's; the drums' own (TAILLE, TON on their SON)
+    HalfReverb reverb_fx_, drum_verb_fx_;            // (at 24 kHz: master.hpp)   // the song's; the drums' own (TAILLE, TON on their SON)
     int verb_set_ = -1, drum_verb_set_ = -1;          // the settings they were set to last
     volatile uint32_t prof_[kProfCount] = {};
     volatile uint32_t prof_reset_ = 0;

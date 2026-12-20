@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <enaga/abi.h>
 
 #include <enaga/dsp/dynamics.hpp>
 #include <enaga/dsp/effects.hpp>
@@ -115,7 +116,22 @@ private:
         float low = 0.0f, drift = 0.0f;
     };
     Side side_[2];
-    float process(Side &s, float x);
+    void process(Side &s, const float *in, float *out, uint32_t frames);
+};
+
+// A reverb at half the rate (24 kHz): Enaga's, fed every other sample's pair averaged, its output drawn back up
+// between its samples. Half the work and half the memory going round (the cache: on a step it was the reverbs' lines
+// that had to come back, docs/DEVELOPERS.md), and above 12 kHz nothing a reverb tail misses (its damping is lower).
+class HalfReverb {
+public:
+    void init() { reverb_.init(0.5f * float(ENAGA_SAMPLE_RATE)); }
+    void set(float decay_s, float damping) { reverb_.set(decay_s, damping); }
+    // Adds wet x the reverb of in_l + in_r to out_l, out_r (frames even, up to a block).
+    void process(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t frames, float wet);
+
+private:
+    enaga::dsp::Reverb reverb_;
+    float was_l_ = 0.0f, was_r_ = 0.0f;
 };
 
 // DUB: the whole mix through Enaga's stereo delay (its time glides: turning DUB or changing the tempo bends the

@@ -292,28 +292,80 @@ bool Blur::init() {
     return true;
 }
 
-float Blur::process(Side &s, float x) {
-    // The tail coming round, darkened, with the new sound: then smeared by the all-passes.
-    const float back = s.tail[s.tail_at];
-    s.low += 0.22f * (back - s.low);
-    float v = x + 0.6f * s.low;
-    for (int k = 0; k < kStages; k++) {
-        const float d = s.line[k][s.at[k]];
-        const float w = v + 0.62f * d;
-        s.line[k][s.at[k]] = w;
-        v = d - 0.62f * w;
-        if (++s.at[k] >= s.size[k]) s.at[k] = 0;
+// One side, a block at a time: the tail read ahead (it is longer than a block, so nothing read is written before), the
+// darkening in a first loop (its recurrence), then each all-pass over the block with no branch inside (a line is
+// longer than a block, so the samples of one pass never meet), split only where the line wraps.
+namespace {
+inline void blur_pass(float *__restrict line, uint32_t at, float *__restrict v, uint32_t n) {
+    uint32_t i = 0;
+    for (; i + 4 <= n; i += 4) {                     // four side by side (GCC overlaps nothing across turns)
+        float *const l = line + at + i;
+        const float d0 = l[0], d1 = l[1], d2 = l[2], d3 = l[3];
+        const float w0 = v[i] + 0.62f * d0, w1 = v[i + 1] + 0.62f * d1, w2 = v[i + 2] + 0.62f * d2, w3 = v[i + 3] + 0.62f * d3;
+        l[0] = w0, l[1] = w1, l[2] = w2, l[3] = w3;
+        v[i] = d0 - 0.62f * w0, v[i + 1] = d1 - 0.62f * w1, v[i + 2] = d2 - 0.62f * w2, v[i + 3] = d3 - 0.62f * w3;
     }
-    s.tail[s.tail_at] = v;
-    if (++s.tail_at >= s.tail_size) s.tail_at = 0;
-    return v;
+    for (; i < n; i++) {
+        const float d = line[at + i];
+        const float w = v[i] + 0.62f * d;
+        line[at + i] = w;
+        v[i] = d - 0.62f * w;
+    }
+}
+}  // namespace
+
+void Blur::process(Side &s, const float *in, float *out, uint32_t frames) {
+    float v[ENAGA_BLOCK_FRAMES];
+    const uint32_t ta = s.tail_at, first = s.tail_size - ta < frames ? s.tail_size - ta : frames;
+    for (uint32_t i = 0; i < first; i++) v[i] = s.tail[ta + i];
+    for (uint32_t i = first; i < frames; i++) v[i] = s.tail[i - first];
+    float low = s.low;
+    for (uint32_t i = 0; i < frames; i++) {
+        low += 0.22f * (v[i] - low);
+        v[i] = in[i] + 0.6f * low;
+    }
+    s.low = low;
+    for (int k = 0; k < kStages; k++) {
+        const uint32_t at = s.at[k], size = s.size[k], part = size - at < frames ? size - at : frames;
+        blur_pass(s.line[k], at, v, part);
+        if (part < frames) blur_pass(s.line[k], 0, v + part, frames - part);
+        s.at[k] = at + frames >= size ? at + frames - size : at + frames;
+    }
+    for (uint32_t i = 0; i < first; i++) s.tail[ta + i] = v[i];
+    for (uint32_t i = first; i < frames; i++) s.tail[i - first] = v[i];
+    s.tail_at = ta + frames >= s.tail_size ? ta + frames - s.tail_size : ta + frames;
+    for (uint32_t i = 0; i < frames; i++) out[i] += 0.7f * v[i];
 }
 
 void Blur::process(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t frames) {
-    for (uint32_t i = 0; i < frames; i++) {
-        out_l[i] += 0.7f * process(side_[0], in_l[i]);
-        out_r[i] += 0.7f * process(side_[1], in_r[i]);
+    for (; frames > ENAGA_BLOCK_FRAMES; frames -= ENAGA_BLOCK_FRAMES, in_l += ENAGA_BLOCK_FRAMES, in_r += ENAGA_BLOCK_FRAMES,
+         out_l += ENAGA_BLOCK_FRAMES, out_r += ENAGA_BLOCK_FRAMES)
+        process(in_l, in_r, out_l, out_r, ENAGA_BLOCK_FRAMES);   // (more than a block: a block at a time)
+    process(side_[0], in_l, out_l, frames);
+    process(side_[1], in_r, out_r, frames);
+}
+
+void HalfReverb::process(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t frames, float wet) {
+    for (; frames > ENAGA_BLOCK_FRAMES; frames -= ENAGA_BLOCK_FRAMES, in_l += ENAGA_BLOCK_FRAMES, in_r += ENAGA_BLOCK_FRAMES,
+         out_l += ENAGA_BLOCK_FRAMES, out_r += ENAGA_BLOCK_FRAMES)
+        process(in_l, in_r, out_l, out_r, ENAGA_BLOCK_FRAMES, wet);
+    const uint32_t half = frames / 2;
+    if (half == 0) return;
+    float dl[ENAGA_BLOCK_FRAMES / 2], dr[ENAGA_BLOCK_FRAMES / 2], wl[ENAGA_BLOCK_FRAMES / 2] = {}, wr[ENAGA_BLOCK_FRAMES / 2] = {};
+    for (uint32_t i = 0; i < half; i++) {
+        dl[i] = 0.5f * (in_l[2 * i] + in_l[2 * i + 1]);
+        dr[i] = 0.5f * (in_r[2 * i] + in_r[2 * i + 1]);
     }
+    reverb_.process(dl, dr, wl, wr, int(half), wet);
+    float pl = was_l_, pr = was_r_;
+    for (uint32_t i = 0; i < half; i++) {            // each new sample, and halfway from the one before
+        out_l[2 * i] += 0.5f * (pl + wl[i]);
+        out_r[2 * i] += 0.5f * (pr + wr[i]);
+        out_l[2 * i + 1] += wl[i];
+        out_r[2 * i + 1] += wr[i];
+        pl = wl[i], pr = wr[i];
+    }
+    was_l_ = pl, was_r_ = pr;
 }
 
 bool Dub::init() {

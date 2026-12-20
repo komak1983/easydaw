@@ -104,9 +104,9 @@ bool Groove::init() {
         if (!l) return false;
     }
     echo_fx_.init(1.0f, float(ENAGA_SAMPLE_RATE));
-    reverb_fx_.init(float(ENAGA_SAMPLE_RATE));
+    reverb_fx_.init();
     reverb_fx_.set(2.2f, 0.45f);
-    drum_verb_fx_.init(float(ENAGA_SAMPLE_RATE));
+    drum_verb_fx_.init();
     drum_verb_fx_.set(0.8f, 0.45f);
     for (enaga::dsp::Tape &t : lofi_) t.init(float(ENAGA_SAMPLE_RATE));
     if (!blur_fx_.init() || !dub_fx_.init()) return false;
@@ -894,6 +894,18 @@ void to_v27(Song &song) {
             song.params[t][r][kFilter] = int8_t(kParamStart[t][kFilter]);
             for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][kFilter][st] = int8_t(kNoMovement);
         }
+    song.version = kSongVersionV27;
+}
+
+// Version 28: a voice pad's HAUTEUR is a fine correction, 1/64 semitone a notch (+-1 semitone; was quarter tones,
+// +-16 semitones): kept as near as it goes (the track's HAUTEUR transposes).
+void to_v28(Song &song) {
+    const auto fine = [](int8_t &v) { if (v != kNoMovement) v = int8_t(v * 16 > 64 ? 64 : v * 16 < -64 ? -64 : v * 16); };
+    for (int t : {int(kVoice), int(kVoice2), int(kVoice3)})
+        for (int r = 0; r < kRows; r++) {
+            fine(song.params[t][r][kDrumPan]);
+            for (int st = 0; st < kMaxSteps; st++) fine(song.movements[t][r][kDrumPan][st]);
+        }
     song.version = kSongVersion;
 }
 
@@ -902,6 +914,7 @@ bool Groove::load_from(Song &song, int *tempo) {
     if (song.magic == kSongMagic && song.version == kSongVersionV24) to_v25(song);
     if (song.magic == kSongMagic && song.version == kSongVersionV25) to_v26(song);
     if (song.magic == kSongMagic && song.version == kSongVersionV26) to_v27(song);
+    if (song.magic == kSongMagic && song.version == kSongVersionV27) to_v28(song);
     if (song.magic != kSongMagic || song.version != kSongVersion) return false;
     fit_steps(song);
     for (int t = 0; t < kTrackCount; t++) {
@@ -1554,7 +1567,7 @@ EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, i
     const uint32_t length = *length_of;
     if (length < 2) return;
     float from = 0.0f, to = float(length - 1);
-    float semitones = float(pitch(track, row, step)) + 0.25f * float(value(track, row, kDrumPan, step));   // the pad's own HAUTEUR too (quarter tones)
+    float semitones = float(pitch(track, row, step)) + (1.0f / 64.0f) * float(value(track, row, kDrumPan, step));   // the pad's own HAUTEUR too (a correction: +-1 semitone)
     const float fx1 = amount(track, row, kFx1, step), fx2 = amount(track, row, kFx2, step);
     const bool reverse = value(track, row, kReverse, step) > 0;                 // ENVERS
     float mine[kSoundSettings];
@@ -1674,7 +1687,7 @@ void Groove::loop_settings(int row, int step, uint32_t length, LoopSettings *l, 
         if (span < 480.0f) span = 480.0f;
         l->to = l->from + span < float(length - 1) ? l->from + span : float(length - 1);
     }
-    l->ratio = enaga::dsp::semitones(float(pitch(t, row, step)) + 0.25f * float(value(t, row, kDrumPan, step)));   // + its HAUTEUR (quarter tones)
+    l->ratio = enaga::dsp::semitones(float(pitch(t, row, step)) + (1.0f / 64.0f) * float(value(t, row, kDrumPan, step)));   // + its HAUTEUR (+-1 semitone)
     l->filter = float(value(t, row, kFilter, step)) * 0.01f;
     l->robot = amount(t, row, kFx1, step);                  // ROBOT
     l->reverse = value(t, row, kReverse, step) > 0;                      // ENVERS
@@ -2626,7 +2639,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
         for (uint32_t i = 0; i < frames && !verb_fed; i++) verb_fed = verb_l_[i] != 0.0f || verb_r_[i] != 0.0f;
         if (verb_fed) verb_tail_ = uint32_t((1.5f + 2.2f * enaga::dsp::exp2(float(vs - 64) * 0.025f)) * float(ENAGA_SAMPLE_RATE));
         if (verb_tail_ > 0) {
-            reverb_fx_.process(verb_l_, verb_r_, left, right, int(frames), 0.6f);
+            reverb_fx_.process(verb_l_, verb_r_, left, right, frames, 0.6f);
             verb_tail_ = verb_tail_ > frames ? verb_tail_ - frames : 0;
         }
         const int ds = sound_[kDrums][0], dt = sound_[kDrums][1];
@@ -2638,7 +2651,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
         for (uint32_t i = 0; i < frames && !drums_fed; i++) drums_fed = dverb_l_[i] != 0.0f || dverb_r_[i] != 0.0f;
         if (drums_fed) drum_verb_tail_ = 3u * uint32_t(ENAGA_SAMPLE_RATE);
         if (drum_verb_tail_ > 0) {
-            drum_verb_fx_.process(dverb_l_, dverb_r_, left, right, int(frames), 0.6f);
+            drum_verb_fx_.process(dverb_l_, dverb_r_, left, right, frames, 0.6f);
             drum_verb_tail_ = drum_verb_tail_ > frames ? drum_verb_tail_ - frames : 0;
         }
         // FLOU: only while something goes into it, and its tail (4 s) after: nothing to do the rest of the time.

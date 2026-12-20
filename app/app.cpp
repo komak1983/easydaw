@@ -1560,19 +1560,16 @@ public:
         *from = uint32_t(f);
         *to = uint32_t(e);
     }
-    // A voice's HAUTEUR (-64 to 64: quarter tones) in semitones: "+3.25", "-12", "+0.5".
+    // A voice's HAUTEUR (-64 to 64: one semitone either way, a correction) in semitones, to the hundredth: "+0.50", "-1.00".
     static void quarters(char *out, int v) {
         int k = 0;
         if (v < 0) out[k++] = '-', v = -v;
         else if (v > 0) out[k++] = '+';
-        const int whole = v / 4, part = v % 4;
-        if (whole >= 10) out[k++] = char('0' + whole / 10);
-        out[k++] = char('0' + whole % 10);
-        if (part) {
-            out[k++] = '.';
-            out[k++] = part == 2 ? '5' : part == 1 ? '2' : '7';
-            if (part != 2) out[k++] = '5';
-        }
+        const int cents = (v * 100 + 32) / 64;
+        out[k++] = char('0' + cents / 100);
+        out[k++] = '.';
+        out[k++] = char('0' + cents / 10 % 10);
+        out[k++] = char('0' + cents % 10);
         out[k] = 0;
     }
     // A DEBUT or FIN in seconds (SPLIT: how far it moves the cut, + or -), e.g. "1.25S".
@@ -2327,6 +2324,11 @@ public:
             drum_one_ = u.drum_one, track_page_ = u.track_page, mode_ = u.mode;
         }
         trk_undo_.valid = false;
+        // A pad hit hard can bounce: its reading dips under the release level and back (simon: the kick played twice,
+        // a tiny roll). Pressed again within 25 ms of letting go, 80 ms after it was hit: the same hit, still held.
+        const uint32_t at = enaga::event_ms();
+        if (at - pad_up_at_[row] < 25 && at - pad_hit_at_[row] < 80) { pad_down_[row] = true; return; }
+        pad_hit_at_[row] = at;
         if (mode_ == kSongs && songs_page_ == 1) { if (live_pick_) live_load(kVoice3, row); return; }   // TRK7: which of its 8 pads
         pad_down_[row] = true;
         pad_since_[row] = now_;
@@ -2367,6 +2369,7 @@ public:
             }
         const int row = row_of_pad(pad);
         if (row < 0) return;
+        pad_up_at_[row] = enaga::event_ms();
         pad_down_[row] = false;
         groove_.release(pad_track_[row], row);
         record_held(row);
@@ -4504,6 +4507,7 @@ private:
     volatile double loop_rec_at_ = 0.0;        // the LOOPER's recording: the transport's position (ticks) as it began
     volatile bool loop_rec_running_ = false, loop_rec_taken_ = true;   // (written by audio once armed)
     uint32_t pad_since_[kRows] = {};           // when each lower pad was pressed
+    uint32_t pad_hit_at_[kRows] = {}, pad_up_at_[kRows] = {};   // (event times) its last hit, its last release: a bounce
     bool clr_held_ = false, clr_used_ = false;   // CLR held: a LOOPER pad empties its loop (used: no CLR then)
     bool clr_down_ = false, clr_long_ = false, clr_second_ = false;
     int clr_taps_ = 0;

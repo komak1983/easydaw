@@ -762,9 +762,9 @@ int main() {
             w.release(kVoice3, 2);
             (void)run(w, 0.1);
             w.set_param(kVoice3, 2, kStart, -kFineMax);
-            w.set_param(kVoice3, 2, kDrumPan, 48);    // its own HAUTEUR: an octave up
+            w.set_param(kVoice3, 2, kDrumPan, 64);    // its own HAUTEUR: a semitone up (a correction, +-1)
             w.hit(kVoice3, 2, 127);
-            t.near("LOOPER: its own HAUTEUR", frequency(slice(channel(run(w, 0.2), 0), 2400, 7200)), 660.0, 15);
+            t.near("LOOPER: its own HAUTEUR", frequency(slice(channel(run(w, 0.2), 0), 2400, 7200)), 349.6, 6);
             w.release(kVoice3, 2);
             (void)run(w, 0.1);
             w.set_param(kVoice3, 2, kDrumPan, 0);
@@ -1835,6 +1835,14 @@ int main() {
             std::snprintf(what, sizeof what, "pad model %d played fast: no click", model);
             t.below(what, worst, 0.01);
         }
+        // A voice pad's HAUTEUR and a drum's PAN go as far down as up (simon: HAUTEUR stopped at -4).
+        {
+            Groove g;
+            g.init();
+            g.set_param(kVoice, 0, kDrumPan, -64);
+            g.set_param(kDrums, 0, kDrumPan, -64);
+            t.check("HAUTEUR and PAN down to -64", g.param(kVoice, 0, kDrumPan) == -64 && g.param(kDrums, 0, kDrumPan) == -64);
+        }
         // A drum's pad goes dark soon after its sound can't be heard any more (simon: a pad still lit says a note plays).
         {
             Groove g;
@@ -1980,7 +1988,7 @@ int main() {
         b.init();
         t.check("a version 25 song is read", b.load_from(v25, nullptr));
         t.check("volumes 0-127", b.volume() == 103 && b.track_volume(kBass) == 64 && b.param(kDrums, kSnare, kDrumGain) == 103);
-        t.check("pans and HAUTEUR +-64", b.track_pan(kBass) == -64 && b.param(kVoice3, 2, kDrumPan) == 32);
+        t.check("pans and HAUTEUR +-64", b.track_pan(kBass) == -64 && b.param(kVoice3, 2, kDrumPan) == 64);   // (8 semitones: now as far as a correction goes)
         t.check("amounts and movements", b.param(kBass, 0, kEcho) == 127 && b.movement(kBass, 0, kEcho, 4) == 64 && b.sound(kPad, 1) == 32);
         t.check("global effects", b.master(kMasterFilter) == -64 && b.master(kMasterCrush) == 64 && b.master(kMasterVerbSize) == 64);
     }

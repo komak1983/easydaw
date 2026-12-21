@@ -18,6 +18,11 @@ void Limiter::process(float *left, float *right, uint32_t frames) {
     const uint32_t at = at_;
     const float block_peak = easydaw_peak2(left, right, frames);   // the loudest of the block (loops.ti.c, as below)
     if (block_peak > 1.0f) overs_ = overs_ + 1;     // (over 0 dB: it would have clipped)
+    if (watch_) {                                   // (the menus' vu-meter, left and right)
+        const float l = easydaw_peak2(left, left, frames), r = easydaw_peak2(right, right, frames);
+        if (l > peak_l_) peak_l_ = l;
+        if (r > peak_r_) peak_r_ = r;
+    }
     if (gain_ >= 1.0f && hold_ <= kCeiling && block_peak <= kCeiling) {   // nothing to do: only late
         easydaw_late2(left, right, frames, delay_l_, delay_r_, at, mask);
         at_ = (at + frames) & mask;

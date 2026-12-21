@@ -1735,13 +1735,16 @@ EASYDAW_STEP_CODE void Groove::start(int track, int row, float velocity, int ste
         const float filter = kMadeFilter[kind(track)];   // (FILTRE: the track's analog filter, after the instrument)
         const float length = 0.4f;   // how long it rings: RELACHE's alone (a note's DUREE only says when it's let go, simon)
         const int model = instrument_[track];
+        if (chip(track)) chip_settings(track);         // (8 BITS: the knobs at this step)
         const auto play = [&](int r, float f) {
             keys_live_[m] |= uint8_t(1u << r);                                      // (mix_keys looks only at the rows that may sound)
             if (pad) {                                                              // its length is the gate
                 pads_[m][r].set_breath(mod_of(track, 8, step)), winds_[m][r].set_breath(mod_of(track, 8, step));
-                if (model == kPadPad || model == kPadChip) pads_[m][r].start(f, velocity, gate, filter, 1.0f, a, b, model == kPadChip);
+                if (model == kPadChip) pads_[m][r].start_chip(&chip_set_[m], f, velocity, gate);   // 8B NAPPE (chip.hpp)
+                else if (model == kPadPad) pads_[m][r].start(f, velocity, gate, filter, 1.0f, a, b);
                 else winds_[m][r].start(kPadWinds[model], f, velocity, gate, filter, 1.0f, b, a);
             } else {
+                pianos_[m][r].set_chip(&chip_set_[m]);                                  // (8B PIANO: its own knobs, chip.hpp)
                 pianos_[m][r].set_touch(mod_of(track, 3, step), mod_of(track, 5, step));      // ATTAQUE, INHARMONIE
                 pianos_[m][r].set_shape(mod_of(track, 8, step), mod_of(track, 9, step), mod_of(track, 10, step));   // MARTEAU CORPS AMORTI
                 pianos_[m][r].start(f, velocity, gate, filter, length * b * (1.0f + 3.0f * mod_of(track, 4, step)),   // BRILLANT, RELACHE, DECLIN
@@ -2369,15 +2372,16 @@ static void add_mix(MixGain &g, const float *mono, uint32_t n, float l, float r,
 }
 
 // GLOBAL's vu-meters (only while it is shown): each track's loudest, kept until the screen reads it.
-void Groove::meter(int track, const float *x, uint32_t n, float g) {
+void Groove::meter(int track, const float *x, uint32_t n, float gl, float gr) {
     if (!meter_on_) return;
     float m0 = 0.0f, m1 = 0.0f;
     for (uint32_t i = 0; i + 1 < n; i += 2) {
         const float a = x[i] < 0.0f ? -x[i] : x[i], b = x[i + 1] < 0.0f ? -x[i + 1] : x[i + 1];
         m0 = a > m0 ? a : m0, m1 = b > m1 ? b : m1;
     }
-    const float m = (m0 > m1 ? m0 : m1) * g;
-    if (m > meter_[track]) meter_[track] = m;
+    const float m = m0 > m1 ? m0 : m1;
+    if (m * gl > meter_[track]) meter_[track] = m * gl;
+    if (m * gr > meter_r_[track]) meter_r_[track] = m * gr;   // (left and right by the track's pan)
 }
 
 // PITCH (MIDI A D, simon: a pitch bend): -64..64 = -2..+2 semitones, the notes playing bent; it glides a little each
@@ -2516,7 +2520,7 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
         const float verb = float(drum_now(s)[kNowVerb]) * (1.0f / float(kEchoMax));
         add_mix(mix_gain_[s], mono, n, l, r, kit_l, kit_r, send, send_l_ + from, send_r_ + from,
                 verb, verb_l_ + from, verb_r_ + from);   // (> REVERB: the song's, as every track)
-        meter(kDrums, mono, n, 0.5f * (l + r));
+        meter(kDrums, mono, n, l, r);
     }
     if (sounding || drums_tail_ > 0) {                  // the kit's PISTE (and its effects' tails, a second after)
         drums_tail_ = sounding ? uint32_t(ENAGA_SAMPLE_RATE) : drums_tail_ > n ? drums_tail_ - n : 0;
@@ -2802,7 +2806,7 @@ void Groove::mix_bass(int track, float *left, float *right, uint32_t from, uint3
     const float bl = kBassLevel * gl, br = kBassLevel * gr;
     add_mix(mix_gain_[int(kSoundCount) + track], mono, n, bl, br, left + from, right + from, send, send_l_ + from, send_r_ + from, verb, verb_l_ + from,
             verb_r_ + from);
-    meter(track, mono, n, 0.5f * (bl + br));
+    meter(track, mono, n, bl, br);
     widen(track, mono, n, bl, br, left + from, right + from);
     prof_[track] = prof_[track] + (cycles() - began);
 }
@@ -2818,7 +2822,10 @@ __attribute__((noinline)) float Groove::mod_now(int track, int i) const {
 EASYDAW_SMALL_CODE ToneMix Groove::mod_mix(int track) const {
     ToneMix x;
     const int k = kind(track);
-    if (k == kBass) {
+    if (chip(track)) {                                 // 8 BITS: VIBRATO and OCTAVE only (its other knobs are its own)
+        x.vibrato = float(strip_now(track, kBassVibrato)) * (1.0f / float(kSoundMax));
+        x.octave = float(strip_now(track, kBassOctave)) * (1.0f / float(kSoundMax));
+    } else if (k == kBass) {
         x.tilt = mod_now(track, 0), x.chorus = mod_now(track, 2);
         x.vibrato = float(strip_now(track, kBassVibrato)) * (1.0f / float(kSoundMax));
         x.octave = float(strip_now(track, kBassOctave)) * (1.0f / float(kSoundMax));
@@ -2835,10 +2842,66 @@ EASYDAW_SMALL_CODE ToneMix Groove::mod_mix(int track) const {
     return x;
 }
 
+// The 8 BITS knobs by synthesis slot (chip.hpp): 0 ATTAQUE, 1 RELACHE, 2 TENUE, (3: the pad's and piano's OCTAVE ARP,
+// MIDI's), 4 FORME, 5 LARGEUR, 6 BITS, 7 ECHANT, 8 BLIP, 9 ARP CONSOLE, 10 LOGIQUE, 11 RAPPORT, 12 RESONANCE, 13 SUB SALE,
+// 14 BALAYAGE. Worked out once a block for the track's voices.
+EASYDAW_SMALL_CODE void Groove::chip_settings(int track) {
+    const int m = melodic_slot(track);
+    if (m < 0) return;
+    ChipSet &c = chip_set_[m];
+    float v[15];
+    for (int k = 0; k < 15; k++) v[k] = float(synth_now(track, 0, k)) * (1.0f / float(kSoundMax));
+    const float rate = ChipVoice::kRate / float(ChipVoice::kPiece);   // pieces a second
+    const auto keep = [rate](float s) { return enaga::dsp::exp(-1.0f / (s * rate)); };
+    const float forme = v[4], logic = v[10];
+    const int k0 = kind(track);
+    c.wt = forme < 1.0f / 3.0f ? 1.0f - 3.0f * forme : 0.0f;          // FORME: triangle, square, then noise
+    c.wn = forme > 2.0f / 3.0f ? 3.0f * forme - 2.0f : 0.0f;
+    c.wp = 1.0f - c.wt - c.wn;
+    c.width = uint32_t((0.5f - 0.47f * v[5]) * 4294967296.0f);         // LARGEUR: half to 3 %, the triangle a saw
+    c.lean = 0.5f - 0.47f * v[5];
+    const float clean = (1.0f - v[6]) * (k0 == kBass ? 1.0f - 0.7f * amount(track, 0, kFx1, bass_step_[m]) : 1.0f);   // (the bass's GRAS too)
+    c.levels = float(1 + int(254.0f * clean * clean * clean * clean));  // BITS: 8 bits down to 1 (after the low-pass)
+    c.steps = float(3 + int(12.0f * clean));                           // (and the volume's 16 steps down to 4)
+    c.rate = enaga::dsp::exp2(-5.6f * v[7]);                            // ECHANT: 24 kHz down to 500 Hz
+    c.blip = 3.0f * v[8], c.blip_keep = keep(0.012f + 0.05f * v[8]);    // BLIP: up to 3 octaves, falling in 12-60 ms
+    c.arp = v[9] <= 0.0f ? 0 : 1 + int(v[9] * 3.999f);                 // ARP CONSOLE: octave, major, minor, fifths
+    c.attack = 1.0f / ((0.0005f * enaga::dsp::exp2(11.0f * v[0])) * rate);   // ATTAQUE: 0.5 ms to 1 s
+    c.release_keep = keep(0.004f * enaga::dsp::exp2(7.0f * v[1]));     // RELACHE
+    c.sustain = v[2];                                                   // TENUE
+    const int k = kind(track);
+    c.decay_keep = keep(k == kPad ? 1.5f : k == kPiano ? 0.3f : 0.35f);   // (down to TENUE: the family's pace)
+    c.mixb = 0.5f * (logic < 0.5f ? 2.0f * logic : 1.0f);              // LOGIQUE: the second oscillator in, then
+    c.xr = logic > 0.5f ? 2.0f * logic - 1.0f : 0.0f;                  // crossed bit by bit
+    float ratio = enaga::dsp::exp2(3.0f * v[11]);                       // RAPPORT: 1 to 8, held a moment on the
+    static const float kNear[8] = {1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 8.0f};   // musical ones
+    for (float n : kNear) if (ratio > 0.96f * n && ratio < 1.04f * n) ratio = n;
+    c.ratio = ratio == 1.0f ? 1.003f : ratio;                           // (unison: a hair apart, it beats)
+    c.reso = v[12];
+    c.sub = 1.2f * v[13];                                               // SUB SALE
+    c.sweep = 6.0f * v[14], c.sweep_keep = keep(0.2f);                  // BALAYAGE: down 6 octaves at most (to the note)
+    c.filter = v[14] > 0.0f || v[12] > 0.0f;
+    c.level = k == kPad ? 0.22f : 0.3f;
+}
+
+void Groove::chip_defaults(int track) {
+    const int k = kind(track);
+    if (!chip(track)) return;
+    //                                ATT  REL TENUE  -  FORME LARG BITS ECH BLIP ARP LOGI RAPP RESO SUB  BAL
+    static const int8_t kStart[3][15] = {{0, 30, 110, -1, 0, 0, 0, 40, 0, 0, 0, 0, 50, 0, 60},       // 8B BASSE
+                                         {0, 45, 0, -1, 50, 60, 0, 20, 0, 0, 0, 0, 70, 0, 85},      // 8B PIANO
+                                         {70, 75, 110, -1, 40, 90, 0, 15, 0, 0, 45, 0, 0, 0, 0}};   // 8B NAPPE
+    const int8_t *s = kStart[k == kBass ? 0 : k == kPiano ? 1 : 2];
+    for (int q = 0; q < 15; q++)
+        if (s[q] >= 0) set_synth(track, 0, q, s[q]), clear_synth_movements(track, 0, q);
+    chip_settings(track);
+}
+
 // The bass's settings, from its step (or as set): before each block, and before a note starts (CLAQUE, FORME: at the pluck).
 EASYDAW_SMALL_CODE void Groove::bass_settings(int track) {
     const int m = melodic_slot(track) < 0 ? 0 : melodic_slot(track), at = bass_step_[m];
     BassVoice &bass = bass_[m];
+    if (chip(track)) { bass.set_chip(&chip_set_[m]), chip_settings(track); return; }   // 8B BASSE: its own knobs
     bass.set_cutoff(kMadeFilter[kBass]);              // (FILTRE: the track's analog filter, after the bass)
     bass.set_drive(amount(track, 0, kFx1, at));
     bass.set_shape(0.045f * enaga::dsp::exp2(float(son(track, 1) - 5) * 0.6f),     // GLISSE
@@ -2951,7 +3014,7 @@ void Groove::mix_voice(int track, float *left, float *right, uint32_t from, uint
     add_mix(mix_gain_[int(kSoundCount) + track], mono, n, kVoiceLevel * gl, kVoiceLevel * gr, left + from, right + from, send, send_l_ + from,
             send_r_ + from, verb, blur_l_ + from, blur_r_ + from);   // (FLOU: kReverb, on the voices)
     widen(track, mono, n, kVoiceLevel * gl, kVoiceLevel * gr, left + from, right + from);
-    meter(track, mono, n, 0.5f * kVoiceLevel * (gl + gr));
+    meter(track, mono, n, kVoiceLevel * gl, kVoiceLevel * gr);
     prof_[track] = prof_[track] + (cycles() - began);
 }
 
@@ -3315,7 +3378,9 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
         // lines of memory a block for nothing (the cache is the unit's bottleneck, docs/DEVELOPERS.md).
         uint32_t live = keys_live_[m];
         const float bent = bend(t);                    // PITCH
-        const float under_to = mod_now(t, pad ? 2 : 6) * 1.2f, under_from = sub_was_[m];   // SUB
+        const bool chips = chip(t);                    // 8 BITS: its own SUB SALE, no CORPS
+        if (chips) chip_settings(t);
+        const float under_to = chips ? 0.0f : mod_now(t, pad ? 2 : 6) * 1.2f, under_from = sub_was_[m];   // SUB
         const bool under = under_to > 0.0f || under_from > 0.0f;
         sub_was_[m] = under_to;
         for (int r = 0; r < kRows; r++) {
@@ -3365,7 +3430,7 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
             mx.vibrato *= wait <= 0.0f ? 1.0f : in < 0.0f ? 0.0f : in > 1.0f ? 1.0f : in;
         }
         note_age_[m] = note_age_[m] + n < 0x7fffffffu ? note_age_[m] + n : note_age_[m];
-        if (!pad) {                                    // CORPS: one soundboard for the track's notes (each note's own cost
+        if (!pad && !chips) {                          // CORPS: one soundboard for the track's notes (each note's own cost
             const float body = mod_now(t, 9);          // 8 times as much: simon's RHODES at 30 %), ringing around 180 Hz
             float *bs = piano_body_[m];
             const int model = instrument_[t];
@@ -3401,7 +3466,7 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
         // (no TREMOLO: the gains ramp across the block with the sends, as every track's: VOLUME and PAN stepped here)
         add_mix(mix_gain_[int(kSoundCount) + int(kTrackCount) + t], mono, n, l, r, trem ? nullptr : ol, trem ? nullptr : orr, send, send_l_ + from,
                 send_r_ + from, verb, verb_l_ + from, verb_r_ + from);
-        meter(t, mono, n, 0.5f * (l + r));
+        meter(t, mono, n, l, r);
         widen(t, mono, n, l, r, ol, orr);
         prof_[t] = prof_[t] + (cycles() - began);
     }

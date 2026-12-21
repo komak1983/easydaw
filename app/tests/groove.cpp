@@ -228,8 +228,9 @@ int main() {
                                            {1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1}};
         for (int track : {int(kBass), int(kPad), int(kPiano)})
             for (int model = 0; model < kInstrumentCount[track]; model++)
-                for (int k = 0; k < 12; k++) {
-                    if (!kShown[track == kBass ? 0 : track == kPad ? 1 : 2][k]) continue;
+                for (int k = 0; k < 15; k++) {
+                    const bool chip = model == kInstrumentCount[track] - 1;   // 8 BITS: its own knobs (chip.hpp), all but 3
+                    if (chip ? k == 3 : k >= 12 || !kShown[track == kBass ? 0 : track == kPad ? 1 : 2][k]) continue;
                     double level[2] = {}, diff = 0.0;
                     Buffer out[2];
                     for (int hi = 0; hi < 2; hi++) {
@@ -238,6 +239,8 @@ int main() {
                         g.init();
                         for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
                         g.set_instrument(track, model);
+                        if (chip) g.chip_defaults(track);
+                        if (chip && k == 11) g.set_synth(track, 0, 10, 64);   // (RAPPORT: the second oscillator's, heard with LOGIQUE)
                         g.set_synth(track, 0, k, hi ? 127 : -127);
                         g.hit(track, 2, 100);
                         Buffer held = channel(run(g, 0.4), 0);
@@ -277,8 +280,10 @@ int main() {
         for (float &x : buf) x = 0.0f;
         PianoVoice p;
         PadVoice q;
+        static const ChipSet set;
+        p.set_chip(&set);
         if (k < 2) p.start(440.0f, 1.0f, 12000, 1.0f, 1.0f, 1.0f, kPianoChip), p.render_add(buf, 24000);
-        else q.start(440.0f, 1.0f, 12000, 1.0f, 1.0f, 1.0f, 1.0f, true), q.render_add(buf, 24000);
+        else q.start_chip(&set, 440.0f, 1.0f, 12000), q.render_add(buf, 24000);
         float top = 0.0f;
         for (float x : buf) top = std::fabs(x) > top ? std::fabs(x) : top;
         t.above("an 8 BITS sound is heard", top, 0.05);

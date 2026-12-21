@@ -83,8 +83,13 @@ public:
     // arrives (an instant drop clicked on hard hits).
     static constexpr uint32_t kLook = 64;
     uint32_t overs() const { return overs_; }       // blocks that would have clipped (VALUE's red flash)
+    // The loudest left and right since the last look (the menus' vu-meter), measured while watched.
+    void take_peaks(float *l, float *r) { *l = peak_l_, *r = peak_r_; peak_l_ = 0.0f; peak_r_ = 0.0f; }
+    void watch(bool on) { watch_ = on; }
 
 private:
+    volatile float peak_l_ = 0.0f, peak_r_ = 0.0f;
+    volatile bool watch_ = false;
     static constexpr float kRelease = 1.0f / 12000.0f, kAttack = 1.0f / 16.0f;
     float gain_ = 1.0f, hold_ = 0.0f;
     volatile uint32_t overs_ = 0;

@@ -1185,6 +1185,7 @@ public:
     int song_steps() const;                                 // the song's own length, in 16ths
     // The whole mix's volume (0 silent to 10; 8 as made) and the echo's time (1-12 sixteenths).
     int volume() const { return volume_; }
+    void take_master(float *l, float *r) { limiter_.take_peaks(l, r); }   // the mix's loudest since the last look
     uint32_t overs() const { return limiter_.overs(); }   // the end of the mix held down (would have clipped)
     void set_volume(int v) { volume_ = uint8_t(v < 0 ? 0 : v > kVolumeMax ? kVolumeMax : v); }
     // A track's instrument (OK on that track goes to the next): a drum kit, a bass, a pad, a piano or a wind.
@@ -1247,6 +1248,10 @@ public:
     int solo() const { return solo_; }
     void set_solo(int track) { solo_ = track >= 0 && track < kTrackCount ? int8_t(track) : int8_t(-1); }
     bool silent(int track) const { return solo_ >= 0 ? solo_ != track : muted_now(track); }   // a solo: only it, whatever is muted; else the mutes
+    // An 8 BITS instrument on this free track (the last of its engine's list: 8B BASSE, 8B PIANO, 8B NAPPE).
+    bool chip(int track) const { return melodic_slot(track) >= 0 && instrument_[track] == kInstrumentCount[kind(track)] - 1; }
+    // Its sixteen knobs where its family starts them (chosen in F8's list): the 8 BITS settings by slot (chip.hpp).
+    void chip_defaults(int track);
     void set_instrument(int track, int i);
     int echo_time() const { return echo_time_; }
     void set_echo_time(int v) { echo_time_ = uint8_t(v < 1 ? 1 : v > 12 ? 12 : v); }
@@ -1395,8 +1400,10 @@ private:
     float mod_now(int track, int i) const;              // one of them (0 to 1), at the playhead
   public:
     // GLOBAL's vu-meters: on while it is shown; a track's loudest since the last read (then 0).
-    void set_meters(bool on) { meter_on_ = on; }
-    float take_meter(int track) { const float m = meter_[track]; meter_[track] = 0.0f; return m; }
+    void set_meters(bool on) { meter_on_ = on; limiter_.watch(on); }
+    float take_meter(int track) { const float m = meter_[track] > meter_r_[track] ? meter_[track] : meter_r_[track]; meter_[track] = 0.0f; meter_r_[track] = 0.0f; return m; }
+    // Left and right, the loudest since the last look (the menus' vu-meter).
+    void take_meters(int track, float *l, float *r) { *l = meter_[track], *r = meter_r_[track]; meter_[track] = 0.0f; meter_r_[track] = 0.0f; }
   private:
     float mod_of(int track, int i, int step) const { return float(synth_at(track, 0, kSoundSettings + i, step)) * (1.0f / float(kSoundMax)); }
     void mix_bass(int track, float *left, float *right, uint32_t from, uint32_t n);
@@ -1693,6 +1700,8 @@ private:
     void arp_hold(int track, int row, bool down, float velocity);   // a pad pressed or let go, ARPEGE on
     void run_arp(int track, Arp &a);
     void bass_settings(int track);                    // the bass voice's settings now
+    void chip_settings(int track);                    // an 8 BITS track's settings now (chip_set_)
+    ChipSet chip_set_[kMelodicCount];
     void crunch(float *mono, uint32_t n, float amount, float worn, int *count, float *held, float *right = nullptr, float *held_r = nullptr, bool half = false);
     int track_crush_count_[kTrackCount + 1] = {};    // PISTE's CRUNCH, a track each (+ the drums' right)
     float track_crush_held_[kTrackCount + 1] = {};
@@ -1748,9 +1757,9 @@ private:
     uint32_t trem_seed_ = 22222u;
     void voice_motion(int track, int slot, float *half, uint32_t m);
     float piano_body_[kMelodicCount][2] = {};
-    volatile float meter_[kTrackCount] = {};          // GLOBAL's vu-meters: the loudest since read (meter())
+    volatile float meter_[kTrackCount] = {}, meter_r_[kTrackCount] = {};          // GLOBAL's vu-meters: the loudest since read (meter())
     volatile bool meter_on_ = false;
-    void meter(int track, const float *x, uint32_t n, float g);        // CORPS of a piano track, its two poles (mix_keys)
+    void meter(int track, const float *x, uint32_t n, float gl, float gr);        // CORPS of a piano track, its two poles (mix_keys)
     float voice_last_[kVoiceTracks] = {};             // (a voice track's last frame at 24 kHz: mix_voice)
     uint32_t voice_owed_ = 0;                         // (a bit a voice track: that frame still to give)
     int voice_row_[kVoiceTracks] = {};                // each voice's row played last, for its sends

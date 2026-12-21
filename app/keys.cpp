@@ -38,10 +38,12 @@ EASYDAW_STEP_CODE void PadVoice::start(float hz, float velocity, int32_t gate, f
 }
 
 void PadVoice::note_off() {
+    if (chip_) chip_v_.note_off();
     if (stage_ != kIdle) stage_ = kRelease;
 }
 
 void PadVoice::hurry() {
+    if (chip_) chip_v_.hurry();
     if (stage_ != kIdle) stage_ = kRelease, release_keep_ = keep(0.003f);
 }
 
@@ -128,6 +130,13 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
         {1.0f, 1.0f, 1.0f, 1.0f, 0.1f, 0.0f, 0.0f, 0.01f, 5},         // a guitar: a plucked string in a wooden body
         {1.0f, 1.0f, 0.45f, 1.0f, 0.1f, 0.0f, 0.0f, 0.01f, 3},        // 8B PIANO: a pulse, short, through a resonant sweep
     };
+    if (model == 7 && chip_set_ != nullptr) {          // 8B PIANO: the 8 BITS voice (chip.hpp)
+        if (kind_ != 7) amp_ = 0.0f, attack_ = false, offset_ = last_ = 0.0f, half_ = half_owed_ = false, half_last_ = 0.0f;
+        kind_ = 7, released_ = false;
+        chip_v_.start(chip_set_, hz, velocity, gate);
+        return;
+    }
+    if (kind_ == 7) chip_v_.hurry();
     const Model &m = kModels[model >= 0 && model < 8 ? model : 0];
     kind_ = m.kind;
     ratio_ = m.ratio * (1.0f + 0.35f * inharmonic_);   // (BRUIT's FM: deeper, on the note's own ratio: harmonic)
@@ -275,10 +284,12 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
 
 void PianoVoice::note_off() {
     released_ = true;
+    if (kind_ == 7) chip_v_.note_off();
 }
 
 void PianoVoice::hurry() {
     released_ = true;
+    if (kind_ == 7) chip_v_.hurry();
     release_keep_ = keep(0.003f);
     if (half_) release_keep_ *= release_keep_;
 }
@@ -286,6 +297,7 @@ void PianoVoice::hurry() {
 // The FM kinds at 24 kHz: their frames worked out in h, each then followed by the half way to the next (groove.cpp's
 // up2); a range ending between the two owes its last frame to the next one.
 void PianoVoice::render_add(float *out, uint32_t frames) {
+    if (kind_ == 7) { chip_v_.render48(out, frames, pitch_); return; }
     if (!half_) { render_core(out, frames); return; }
     if (!active() && half_last_ == 0.0f && !half_owed_) return;
     for (; frames > ENAGA_BLOCK_FRAMES; frames -= ENAGA_BLOCK_FRAMES, out += ENAGA_BLOCK_FRAMES)

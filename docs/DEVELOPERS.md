@@ -3,6 +3,10 @@
 Written after EasyDAW clicked on the unit with its processor "at 70 %". They hold for any Enaga app, not only this
 one. Everything here was measured (December 2026, Enaga 1.0.0, GCC tic6x 13.3); the figures are EasyDAW's.
 
+Two levers did most: keep what an audio block touches small (the cache, just below), and build the hot loops with
+TI's own compiler instead of GCC ([Loops: give the hot ones to TI's compiler](#loops-give-the-hot-ones-to-tis-compiler):
+half the processor on the unit, and Enaga's build and GitHub Actions already support it).
+
 ## The one thing to know: the cache is the bottleneck, not the arithmetic
 
 The SmplTrek's processor (a C6748) has 32 KB of cache for code (L1P), 32 KB for data (L1D) and **256 KB of second
@@ -73,10 +77,19 @@ their state copied in and out. CI installs cl6x on its own (`.github/workflows/b
 `dr-download.ti.com` address, checked by SHA-256, kept in the Actions cache; `software-dl.ti.com` answers 403 to
 scripts). `build.py --loops` prints each loop's initiation interval (cycles a sample).
 
-What it gave (emulator, busy song, share of a block): 30.6 % mean / 37.8 % peak with GCC, 24.8 % / 30.7 % with
-these loops in cl6x. Per loop: PISTE filter 193 -> 42 cycles a sample (stereo: two channels for the same 42),
+What it gave: on the unit (EasyDAW 1.7.0, F3), the same kind of song (4 tracks, many effects turned up) took **half
+the processor** it took with GCC, its first 4 tracks 10-15 % at most. In the emulator, on a busy song with few
+effects: 30.6 % mean / 37.8 % peak with GCC, 24.8 % / 30.7 % with these loops in cl6x. Per loop: PISTE filter 193 -> 42 cycles a sample (stereo: two channels for the same 42),
 limiter 14, mix safety 3, the piano's 8 resonators 9, a sine drum 10 (12 with its second partial), NAPPE's four
 sines 19 (four library calls before).
+
+How to do it in your own app:
+1. Install cl6x on your PC from TI's page (free; Linux, macOS, Windows) into `~/ti`, or point `ENAGA_TI_CGT` at it.
+2. Move a hot loop into a `*.ti.c` file: a C function taking plain pointers and floats; the C++ class copies its
+   state in before the call and back after. Keep it C that GCC compiles too.
+3. Build with `build_app.py --loops`: each loop says `pipelined, ii N` (N cycles a sample) or why it was not.
+4. In CI, download the installer from `dr-download.ti.com` (see `.github/workflows/build.yml`), check its SHA-256,
+   run it with `--mode unattended --prefix ~/ti`, and cache `~/ti`. Releases need the same step, or they ship GCC's loops.
 
 - A loop pipelines only without branches (`a ? b : c`), calls or divides inside; `restrict` on every pointer.
 - Feedback (filters, resonators) bounds the interval: write the recurrence with the shortest path from one sample's

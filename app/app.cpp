@@ -3226,8 +3226,11 @@ public:
             __builtin_memcpy(job->in, in, sizeof(float) * 2 * ENAGA_BLOCK_FRAMES);
             ahead_.publish();
         }
-        if (!ahead_.starving())
-            while (ahead_.must_render()) render_next();   // the main context busy elsewhere: computed here, as before
+        if (!ahead_.starving() && ahead_.must_render() && ahead_.inline_fits()) {
+            render_next();                         // the main context busy elsewhere: computed here, as before; more
+            while (ahead_.must_render() && cycles_now() - began + ahead_.last_cost() < kBlockCycles - kBlockCycles / 7)
+                render_next();                     // only while they fit (a backlog is the main context's)
+        }
         ahead_.play(out);
         ahead_.audio_took(cycles_now() - began);
         (void)frames;

@@ -74,7 +74,8 @@ public:
     // start over the blocks after it, kStepBlocksLate: costly jobs come together).
     bool may_start(uint32_t now) const {
         if (!pending()) return false;
-        if (int32_t(rendered_ - played_) > 0) return true;     // due a block later or more
+        if (int32_t(rendered_ - played_) != 0) return true;    // due a block later or more, or already past (played
+                                                                // silent: computed all the same, for what follows)
         const int32_t left = int32_t(kBlockCycles) - int32_t(now - audio_at_);   // until the next audio()
         if (left < int32_t(kBlockCycles / 2)) return false;
         const uint32_t last = last_[0] > last_[1] ? last_[0] : last_[1];
@@ -101,20 +102,45 @@ public:
         return stale_ > 16 && last_audio_ > kBlockCycles - kBlockCycles / 7;
     }
 
-    // audio(): out gets the job due (silence while the first blocks are filed, or when the job isn't ready).
+    // audio(): may it compute the due job itself? Only if the last jobs leave room in its block: an audio() past its
+    // block makes Enaga play its last buffer again, and overloaded block after block that is a fast, shrill loop
+    // (simon, 21 Dec). Then the block fades out to silence instead (play). One heavy job alone is tried, as before.
+    // With no main loop running (Enaga's menu) it tries again after 8 blocks refused: nothing else would.
+    bool inline_fits() {
+        const uint32_t light = last_[0] < last_[1] ? last_[0] : last_[1];   // both last jobs heavy: overloaded for long
+        if (light < kBlockCycles - kBlockCycles / 10) { refused_ = 0; return true; }
+        if (refused_ >= 8 && stale_ > 16) { refused_ = 0; return true; }      // (no main loop to compute any: Enaga's menu)
+        refused_++;
+        return false;
+    }
+    uint32_t last_cost() const { return last_[0]; }
+
+    // audio(): out gets the job due (silence while the first blocks are filed, or when the job isn't ready). Into a
+    // silence and out of it, a fade across the block (from the last sample played, then in from 0): a soft gap, not a
+    // step.
     void play(float *out) {
-        if (!due()) {
-            for (uint32_t i = 0; i < 2 * ENAGA_BLOCK_FRAMES; i++) out[i] = 0.0f;
-            return;
-        }
-        if (ready()) {
+        constexpr uint32_t n = ENAGA_BLOCK_FRAMES;
+        if (due() && ready()) {
             const float *from = jobs_[played_ & (kAheadSlots - 1)].out;
-            __builtin_memcpy(out, from, sizeof(float) * 2 * ENAGA_BLOCK_FRAMES);
+            __builtin_memcpy(out, from, sizeof(float) * 2 * n);
+            if (silent_)                                            // back from a silence: in from 0
+                for (uint32_t i = 0; i < n; i++) {
+                    const float g = float(i) * (1.0f / float(n));
+                    out[2 * i] *= g, out[2 * i + 1] *= g;
+                }
+            silent_ = false;
         } else {
-            for (uint32_t i = 0; i < 2 * ENAGA_BLOCK_FRAMES; i++) out[i] = 0.0f;
-            late_ = late_ + 1;
+            float l = tail_l_, r = tail_r_;
+            const float step = 1.0f / float(n);
+            for (uint32_t i = 0; i < n; i++) {                      // the last sample played, down to 0
+                const float g = 1.0f - float(i + 1) * step;
+                out[2 * i] = l * g, out[2 * i + 1] = r * g;
+            }
+            silent_ = true;
+            if (due()) late_ = late_ + 1;
         }
-        played_ = played_ + 1;
+        tail_l_ = out[2 * n - 2], tail_r_ = out[2 * n - 1];
+        if (due()) played_ = played_ + 1;
     }
 
     // The costs of computing a job, as Enaga's own for audio() (per mille of a block; over 1000 is no click now,
@@ -150,7 +176,9 @@ private:
     volatile uint32_t audio_at_ = 0, audio_spent_ = 0;
     uint32_t last_[2] = {0, 0};
     volatile uint32_t main_passes_ = 0;
-    uint32_t seen_passes_ = 0, stale_ = 0, last_audio_ = 0;   // (audio() only)               // the last two jobs' costs (the one computing)
+    uint32_t seen_passes_ = 0, stale_ = 0, last_audio_ = 0, refused_ = 0;   // (audio() only)
+    float tail_l_ = 0.0f, tail_r_ = 0.0f;     // play: the last sample played
+    bool silent_ = true;               // the last two jobs' costs (the one computing)
     volatile uint32_t late_ = 0, dropped_ = 0;
     uint32_t clicks_base_ = 0;
     volatile uint32_t smooth_ = 0, max_ = 0, peak_ = 0, max_reset_ = 0, max_seen_ = 0;

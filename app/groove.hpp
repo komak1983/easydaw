@@ -1573,7 +1573,12 @@ private:
     Echo echoes_[kMelodicCount][4];
     uint8_t echo_next_[kMelodicCount] = {};
     void start_echo(int track, uint32_t rows, int step, float velocity, int32_t gate);
-    void strip_sound(int track, float *mono, uint32_t n, float *right = nullptr);   // right: the drums' kit, its right side
+    // The track's effects in parts, so they can be ordered (simon, proposition 3): kFxCrunch, kFxCrush (ECRASE),
+    // kFxMove (FLANGER, the bass's WAH), kFxFilter, kFxDrive (DISTO), kFxRadio, kFxLofi, kFxComp. track_fx: the order.
+    enum : int { kFxCrunch = 1, kFxCrush = 2, kFxMove = 4, kFxFilter = 8, kFxDrive = 16, kFxRadio = 32, kFxLofi = 64,
+                 kFxComp = 128, kFxAll = 255 };
+    void strip_sound(int track, float *mono, uint32_t n, float *right = nullptr, int parts = kFxAll);   // right: the drums' kit, its right side
+    void track_fx(int t, float *mono, uint32_t n);
     void track_time(int track, float *mono, uint32_t n, bool duck, bool duck_only = false);   // BAISSE and HACHE (C DYNAMIQUE)
     float autopan(int track) const;                                    // AUTOPAN: -1 left .. 1 right, now
     void widen(int track, const float *mono, uint32_t n, float gl, float gr, float *ol, float *orr);
@@ -1665,7 +1670,7 @@ private:
     // SON's second block, after GRAVE/AIGU: each track's (each drum's) own state.
     struct ToneState { float env = 0.0f, held = 0.0f, low = 0.0f, top = 0.0f, comp = 0.0f, drive = 0.0f, radio = 0.0f, d_in = 0.0f, d_out = 0.0f, d_gain = 0.5f, lvl = 0.0f; int count = 0; };   // lvl: the level heard (DISTO, ECRASE as marked on a soft sound)   // d_*: DISTO's levels in and out, its gain back   // comp, drive, radio: the amounts, gliding
     ToneState tone_state_[kToneSlots][kSoundCount];
-    void shape(int t, int sub, float *mono, uint32_t n, bool half = false, const TrackTone *tt = nullptr);
+    void shape(int t, int sub, float *mono, uint32_t n, bool half = false, const TrackTone *tt = nullptr, int parts = kFxAll);
     volatile int8_t tone_[kToneSlots][kToneSettings] = {};
     uint8_t last_stretch_[kTrackCount][kRows];
           // (audio context) the stretch each row played with last
@@ -1852,12 +1857,13 @@ private:
     Comb comb_;                                       // GLOBAL PEIGNE (the old BEGAIE's place in the song)
     Color color_;
     Mastering mastering_;
+    SafetyCut safety_;
     Limiter limiter_;
-    uint32_t blur_tail_ = 0;                          // FLOU: frames its tail still sounds
     MixGain mix_gain_[int(kSoundCount) + 2 * int(kTrackCount)];
     Dub dub_fx_;                                      // DUB, the tape delay
-    Blur blur_fx_;                                    // FLOU, the voices'
-    float blur_l_[ENAGA_BLOCK_FRAMES] = {}, blur_r_[ENAGA_BLOCK_FRAMES] = {};
+    Blur voice_blur_[3];                              // FLOU, each voice track's own, right after the voice
+    uint32_t voice_blur_tail_[3] = {};                // (frames its tail still sounds)
+    float voice_blur_amt_[3] = {};                    // (its amount, gliding)
     volatile int8_t sound_[kTrackCount][kSoundSettings] = {};   // set in the constructor
     volatile int8_t master_[kMasterAll] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, kMasterLengthStart, 0, 0, 0, 0, 0, 16, 16, 0};
     volatile int master_head_ = -1;

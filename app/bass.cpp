@@ -25,8 +25,8 @@ struct Model {
     float saw, sine, sub, resonance, sweep, sustain, decay;
 };
 constexpr Model kModels[7] = {
-    {0.55f, 0.0f, 0.65f, 0.45f, 1.0f, 0.75f, 0.12f},    // BASSE
-    {0.9f, 0.0f, 0.15f, 0.85f, 2.2f, 0.7f, 0.12f},      // ACIDE
+    {0.55f, 0.0f, 0.65f, 0.15f, 0.4f, 0.8f, 0.15f},     // BASSE: plain, round (simon: neutral, the squelch is ACIDE's)
+    {0.9f, 0.0f, 0.15f, 0.7f, 1.5f, 0.7f, 0.12f},       // ACIDE (simon: a little less envelope and resonance)
     {0.0f, 0.85f, 0.45f, 0.1f, 0.2f, 0.9f, 0.3f},       // DOUCE
     {0.3f, 0.8f, 0.2f, 0.2f, 0.8f, 0.0f, 0.45f},        // CONTRE
     {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f},         // CONTREBAS: the string (its own way, below)

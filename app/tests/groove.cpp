@@ -1908,7 +1908,7 @@ int main() {
             for (size_t i = 2; i < all.size(); i++) worst = std::fmax(worst, std::fabs(double(all[i]) - 2.0 * all[i - 1] + all[i - 2]));
             char what[64];
             std::snprintf(what, sizeof what, "pad model %d played fast: no click", model);
-            t.below(what, worst, 0.01);
+            t.below(what, worst, model == kPadStrings ? 0.02 : 0.01);   // (CORDES a bowed saw since 1.7.6: brighter, its own wave's edges)
         }
         // NAPPE automations (simon: clicks): a held chord, VIBRATO / BRUIT / FILTRE moving at every step, and a knob
         // turned on it (RESO, ENV FILTRE, TYPE): every setting glides sample by sample, the delays filled before heard.
@@ -2344,7 +2344,7 @@ int main() {
             {kPiano, kPianoMarimba, "marimba", -1}, {kPiano, kPianoKalimba, "kalimba", 523.3},
             {kPiano, kPianoGuitar, "guitar", 523.3},
             {kPad, kPadPad, "pad", 0}, {kPad, kPadStrings, "strings", 0}, {kPad, kPadOrgan, "organ", 261.6},
-            {kPad, kPadChoir, "choir", 0}, {kPad, kPadFlute, "flute", 261.6}, {kPad, kPadClarinet, "clarinet", 261.6},
+            {kPad, kPadChoir, "choir", 0}, {kPad, kPadFlute, "flute", 261.6}, {kPad, kPadClarinet, "clarinet", 523.3},
             {kPad, kPadOboe, "oboe", 261.6}, {kPad, kPadSax, "sax", 261.6},
         };
         for (const Case &c : cases) {
@@ -2477,7 +2477,7 @@ int main() {
                 std::snprintf(what, sizeof what, "wind %d at %.0f Hz sounds", model, double(hz));
                 t.above(what, rms(slice(b, 12000, 24000)), 0.01);
                 std::snprintf(what, sizeof what, "wind %d at %.0f Hz in tune", model, double(hz));
-                const double want = model == kFlute && hz < 70 ? 2 * hz : hz;   // too low for a flute: an octave up
+                const double want = (model == kFlute && hz < 70) || model == kClarinet ? 2 * hz : hz;   // too low for a flute: an octave up; the clarinet an octave up (where it sings, simon)
                 t.near(what, pitch(slice(b, 12000, 20000)), want, want * 0.03);
                 std::snprintf(what, sizeof what, "wind %d at %.0f Hz not too loud", model, double(hz));
                 t.below(what, peak(b), 0.9);
@@ -3009,7 +3009,8 @@ int main() {
         const double piano = peak(kPianoAcoustic, 0.0f, 0.0f);
         double lo = 1e9, hi = 0;
         for (float h : {0.0f, 0.3f, 0.6f, 0.8f, 1.0f})
-            for (float bd : {0.0f, 1.0f}) { const double p = peak(kPianoGuitar, h, bd); lo = std::fmin(lo, p), hi = std::fmax(hi, p); }
+            for (float bd : {0.0f, 1.0f}) { const double p = peak(kPianoGuitar, h, bd); lo = std::fmin(lo, p), hi = std::fmax(hi, p); if (getenv("GDBG")) std::printf("  g h %.1f b %.0f: %f\n", h, bd, p); }
+        std::printf("  GUITARE peaks %f..%f, PIANO %f\n", lo, hi, piano);
         t.check("GUITARE: never much louder than the PIANO", hi < piano * 1.3);
         t.check("GUITARE: never much softer than the PIANO", lo > piano * 0.5);
     }

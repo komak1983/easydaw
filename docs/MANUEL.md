@@ -23,7 +23,7 @@ Le [README](../README.md) suffit pour commencer. Ici, tout le détail, rangé co
  une piste         une piste                   une piste                       F7                            F4
 ```
 
-- Chaque piste a **3 menus**, un par étage : **MIDI**, **SYNTHESE**, **PISTE**. Toucher le `TRK` de la piste où l'on est ouvre ses menus ; le toucher encore passe de l'un à l'autre (PISTE, puis SYNTHESE, puis MIDI). **Tenir** un `TRK` referme les menus et montre la séquence de cette piste.
+- Chaque piste a **3 menus**, un par étage : **MIDI**, **SYNTHESE**, **PISTE**. Toucher le `TRK` de la piste où l'on est ouvre ses menus ; le toucher encore passe de l'un à l'autre (MIDI, puis SYNTHESE, puis PISTE : du plus sombre au plus clair). **Tenir** un `TRK` referme les menus et montre la séquence de cette piste.
 - **GLOBAL** (`F7`) règle tout le morceau ; **MORCEAUX** (`F4`) range les morceaux sur la carte.
 - Dans chaque menu, les réglages vont **par 4**, sur les 4 boutons A, B, C, D :
   - **appuyer** sur A, B, C ou D ouvre ce groupe (le titre dit lequel, par exemple `DYNAMIQUE`, et la lettre de ce bouton est dans un carré blanc) ; rappuyer le referme ;
@@ -244,7 +244,7 @@ Et : pad tenu + `CLR` = toutes les notes de ce son ; `STEP` tenu + `CLR` = les r
 
 ### Appuyer encore : revenir
 
-- `TRK` de la piste où l'on est : ouvre ses menus, puis passe de PISTE à SYNTHESE à MIDI.
+- `TRK` de la piste où l'on est : ouvre ses menus, puis passe de MIDI à SYNTHESE à PISTE.
 - `A`, `B`, `C`, `D` : ouvre le groupe ; encore : le referme. `VALUE` : le mix ; encore : retour.
 - `F3` (aide), `F4` (morceaux), `F7` (GLOBAL), `F8` (son) : encore = retour.
 

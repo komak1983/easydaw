@@ -104,6 +104,8 @@ private:
     ChipDac dac_;                                      // 8 BITS: its own 8-bit converter
     float chip_bright_ = 1.0f, phase2_chip_ = 0.0f;   // 8 BITS: BRILLANT's width, INHARMONIE's second voice
     float index_s_ = 0.35f, index_floor_ = 0.25f, tine_s_ = 0.025f;   // how the bark and the tine fade
+    bool clav_ = false;                                // CLAVINET: the string, bright, plucked near the bridge, dry
+    float gain_ = 1.0f;                                // each model's level (simon: GUITARE up, KALIMBA MARIMBA down)
     int kind_ = 0;                                     // 0 FM, 1 an acoustic piano's partials, 2 FM driven, 3 pulse, 4 triangle (8 BITS), 5 a string, 6 struck modes
     uint32_t blip_ = 0;                                // (kind 4: frames left an octave up)
     float chip_s1_ = 0.0f, chip_s2_ = 0.0f, chip_env_ = 0.0f, chip_cut_ = 1000.0f;   // 8B PIANO: its resonant low-pass, its sweep
@@ -161,7 +163,7 @@ private:
     Stage stage_ = kIdle;
     int instrument_ = kFlute;
     float breath_next_ = 0.0f, breath_ = 0.0f, air_lp_ = 0.0f;
-    float phase2_ = 0.37f;                     // the strings' second saw
+    float phase2_ = 0.37f, phase3_ = 0.71f;    // the choir's second and third voices
     float f1_low_ = 0.0f, f1_band_ = 0.0f, f2_low_ = 0.0f, f2_band_ = 0.0f;   // the choir's two formants
     int32_t gate_ = -1;
     float dt_ = 0.0f, phase_ = 0.0f, amp_ = 0.0f, velocity_ = 1.0f;

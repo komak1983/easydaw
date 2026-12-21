@@ -748,7 +748,7 @@ public:
     bool has_tones() const { return tone_slot(track_) >= 0; }
     // The pencil's INSTRU page on an instrument (TRK 2-4): a knob touched opens the synthesis groups there (no note held: the song
     // goes on, nothing sounds); the arrows bring the instrument list back.
-    // The base screen's three menus (TRK touched again: PISTE, SYNTHESE, MIDI), kept from track to track (simon).
+    // The base screen's three menus (TRK touched again: MIDI, SYNTHESE, PISTE), kept from track to track (simon).
     static constexpr int kMenuPiste = 0, kMenuSynth = 1, kMenuMidi = 2;
     bool menu_synth() const { return menu_ == kMenuSynth && bank_ >= 0 && mode_ == kPlaying; }
     bool menu_midi() const { return menu_ == kMenuMidi && bank_ >= 0 && mode_ == kPlaying; }
@@ -2659,7 +2659,7 @@ public:
                 if (mixer) {                           // GLOBAL + TRK: let go, mute it or hear it again; held, SOLO
                 } else if (mode_ == kPlaying) {
                     // TRK touched: that track's steps (no menu opened, simon). The same again, let go: its menus, then
-                    // PISTE, SYNTHESE, MIDI in turn (on release, so a hold never flashes one). Another track while a menu
+                    // MIDI, SYNTHESE, PISTE in turn (on release, so a hold never flashes one). Another track while a menu
                     // is open: the same menu and group on it. Held: the menus close, back to its steps (long_presses).
                     trk_again_[i] = trk_back_[i] == kTrackOrder[i];
                     track_ = kTrackOrder[i];
@@ -2791,7 +2791,7 @@ public:
                 if (trk_held_[i] && !trk_long_[i] && trk_fx_[i]) mute_track(i, false);
                 // The track already chosen, touched again (not held, no key or knob meanwhile): its menus; open, the next.
                 if (trk_held_[i] && !trk_long_[i] && !trk_used_[i] && trk_again_[i] && mode_ == kPlaying && track_ == kTrackOrder[i]) {
-                    if (bank_ >= 0 && bank_ < 4) { menu_ = (menu_ + 1) % 3; clr_bank_ = bank_; }
+                    if (bank_ >= 0 && bank_ < 4) { menu_ = (menu_ + 2) % 3; clr_bank_ = bank_; }   // MIDI > SYNTHESE > PISTE (dark to light)
                     else track_menu(true);
                 }
                 trk_held_[i] = trk_fx_[i] = trk_turned_[i] = trk_again_[i] = false;
@@ -2835,7 +2835,7 @@ public:
     // or held = PISTE, a note touched = SYNTHESE.
     void track_menu(bool fresh = false) {
         if (fresh || bank_ < 0 || bank_ > 3) bank_ = clr_bank_ = 0;
-        menu_ = kMenuPiste;
+        menu_ = kMenuMidi;                             // (first MIDI, then SYNTHESE, PISTE: towards the light, simon)
     }
     void long_presses() {
         for (int i = 0; i < kTrackCount; i++)           // a TRK held: out of the menus, back to that track's steps
@@ -3190,8 +3190,12 @@ public:
             // speed (Enaga sends the detents counted since the last event, several at once, sometimes the wrong
             // way): kept going the spin's way, all of it (simon: past a speed, a fast spin stopped the value). A hand
             // turning back stops first: slower than that.
-            if (back && spin_[encoder] > 6 && at - spun_at_[encoder] < 80) delta = spun_way_[encoder] < 0 ? -(delta < 0 ? -delta : delta) : (delta < 0 ? -delta : delta);
+            // (simon, still skipping: from a slower spin, up to 150 ms; a second reading backwards in a row is the
+            // hand really turning back, taken as it is)
+            const bool skip = back && !flipped_[encoder] && spin_[encoder] > 3 && at - spun_at_[encoder] < 150;
+            if (skip) delta = spun_way_[encoder] < 0 ? -(delta < 0 ? -delta : delta) : (delta < 0 ? -delta : delta);
             else if (back) spin_[encoder] = 0;
+            flipped_[encoder] = skip;
             const int by = delta < 0 ? -delta : delta;
             spin_[encoder] = quick ? spin_[encoder] + by : by;
             spun_at_[encoder] = at;
@@ -4234,7 +4238,7 @@ private:
         static const char *const kVoiceH[] = {"VOIX (TRK5-7)", "PAD: JOUE LE SON", "PAD+REC: ENREGISTRER", "STEP: POSER LE PAD",
             "STEP TENU: EDITION", "PAD+HAUT/BAS: 1/2 TON", "F8: LE SON EN DETAIL", "TRK ENCORE: MENU", "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE",
             "VALUE: MIX DE PISTE", "LOOPER PAD 8: CHANSON", nullptr};
-        static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: PISTE >", "  SYNTHESE > MIDI", "BOUTONS: SOMBRES MIDI", "  GRIS SYNTHESE", "  BLANCS PISTE", "A DROITE: VU-METRE", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
+        static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: MIDI >", "  SYNTHESE > PISTE", "BOUTONS: SOMBRES MIDI", "  GRIS SYNTHESE", "  BLANCS PISTE", "A DROITE: VU-METRE", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
             "  LE MOUVEMENT", "CLR 1X: AUTOMATIONS", "A-D TENU: AU DEBUT", "MEME A-D: FERMER", "TRK TENU: SEQUENCE", nullptr};
         static const char *const kStepH[] = {"EDITION (STEP TENU)", "HAUT/BAS: FORCE", "< >: DUREE", "OCTAVE <>: + OCTAVE", "APPUIE UNE LETTRE:", "A NOTE: HAUTEUR", "  DECALE GAMME TON", "  (VOIX: DEBUT FIN)",
             "B REPETE: ROULEMENT", "C LIGNE: PAS ETIRE", "  DECALE MIROIR", "D MESURE: TRANSPOSE", "  HAUT/BAS DECALE", "  MIROIR (C D: LIGNE)", "DECALE: LA FIN", "  REVIENT AU DEBUT", "LACHE LE STEP: FINI",
@@ -5651,6 +5655,7 @@ private:
     bool recording_ = false;
     uint32_t now_ = 0;
     uint32_t overs_seen_ = 0, clip_until_ = 0;       // VALUE's red flash (the end of the mix held down)
+    bool flipped_[5] = {};                         // the knob's last reading was taken the spin's way
     int spin_[5] = {}, spun_way_[5] = {}, fast_ = 1, tempo_fast_ = 1;            // the knobs: how fast they turn just now
     uint32_t spun_at_[5] = {};
     char chanson_[12] = {};                     // the LOOPER's pad 8: its recording's name (R001.WAV), none: empty

@@ -2275,6 +2275,14 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const Tra
     };
     const float ca = glide(st.comp, c), da = glide(st.drive, d), ra = glide(st.radio, r);
     if (ca == 0.0f && da == 0.0f && e == 0 && ra == 0.0f) return;
+    // DISTO and ECRASE measured against the sound's own level (simon: on the softer tracks, the Rhodes, the basses, they
+    // were hardly heard): a soft sound driven harder and cut in fewer steps, up to 6 times; a loud one as before.
+    float lift = 1.0f;
+    if (da > 0.0f || e > 0) {
+        st.lvl += 0.05f * (enaga::dsp::sqrt(easydaw_energy(mono, n) / float(n ? n : 1)) - st.lvl);
+        lift = st.lvl > 0.3f / 6.0f ? 0.3f / st.lvl : 6.0f;
+        lift = lift < 1.0f ? 1.0f : lift;
+    }
     if (ca > 0.0f) {
         const float amount = ca, squeeze = 12.0f * amount, makeup = 1.0f + 2.5f * amount;
         // Past half way it gets dirty: it lets go faster (pumps: 70 ms down to 12 ms) and drives a tube-like curve.
@@ -2289,7 +2297,7 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const Tra
         }
     }
     if (da > 0.0f) {
-        const float amount = da, drive = 1.0f + 14.0f * amount * amount + 2.0f * amount;
+        const float amount = da, drive = (1.0f + 14.0f * amount * amount + 2.0f * amount) * lift;   // (its level brought back below: in over out)
         // Brought back to the level that came in (simon: it got much louder), a little under it as it drives (denser
         // sounds louder: -3.5 dB at the top), as the master's SATURATION. The gain glides across the block.
         float sums[2] = {0.0f, 0.0f};
@@ -2307,7 +2315,7 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const Tra
     if (e > 0) {
         const float amount = float(e) * (1.0f / float(kSoundMax));
         const int hold_48 = 1 + int(amount * amount * 24.0f), hold = half ? (hold_48 + 1) / 2 : hold_48;
-        const float steps = enaga::dsp::exp2(11.0f - 8.0f * amount), inv = 1.0f / steps;
+        const float steps = enaga::dsp::exp2(11.0f - 8.0f * amount) / lift, inv = 1.0f / steps;
         int32_t count = st.count;                      // (a new value every hold samples, held between)
         st.held = easydaw_crush(mono, n, st.held, &count, hold, steps, inv);
         st.count = count;
@@ -2580,9 +2588,16 @@ void Groove::flange(int i, float feed, float time, float *mono, uint32_t n, int 
 // CRUNCH (drums, voices): the sound held every few samples and on fewer steps, driven, at the same level; worn 0
 // (a little grit) to 1 (an old toy's). right: a second side cut the same (the drums' kit), its own held value, in the
 // same loop (one count for both: a new value on both sides together).
-void Groove::crunch(float *mono, uint32_t n, float c, float worn, int *count_io, float *held_io, float *right, float *held_r, bool half) {
+void Groove::crunch(float *mono, uint32_t n, float c, float worn, int *count_io, float *held_io, float *right, float *held_r, bool half,
+                    float *lvl) {
     if (c <= 0.0f) return;
-    const float drive = 1.0f + 5.0f * c, makeup = 1.0f / (1.0f + 1.2f * c);
+    float lift = 1.0f;                                 // (a track's: as marked on a soft sound, its level back after, as shape's)
+    if (lvl) {
+        *lvl += 0.05f * (enaga::dsp::sqrt(easydaw_energy(mono, n) / float(n ? n : 1)) - *lvl);
+        lift = *lvl > 0.3f / 6.0f ? 0.3f / *lvl : 6.0f;
+        lift = lift < 1.0f ? 1.0f : lift;
+    }
+    const float drive = (1.0f + 5.0f * c) * lift, makeup = 1.0f / ((1.0f + 1.2f * c) * lift);
     const int hold_48 = 1 + int(c * (1.0f + 24.0f * worn * worn)), hold = half ? (hold_48 + 1) / 2 : hold_48;   // (half: at 24 kHz)
     const float steps = enaga::dsp::exp2(9.0f - c * (3.0f + 5.0f * worn));
     const float back = makeup / steps;
@@ -2593,7 +2608,7 @@ void Groove::crunch(float *mono, uint32_t n, float c, float worn, int *count_io,
     if (right) *held_r = held[1];
 }
 
-// PISTE: LOFI, FLANGER, then the analog FILTRE: FILTRE its frequency (30 Hz to 18 kHz), TYPE FILTRE low-pass, band-pass or
+// PISTE: LOFI, FLANGER, then the analog FILTRE: FILTRE its frequency (30 Hz to 11 kHz, then open), TYPE FILTRE low-pass, band-pass or
 // high-pass, RESO FILTRE its peak; warm (driven, its band state saturating); gliding to the settings at each block.
 // The same on every track (PISTE is the same everywhere, simon). right: the drums' kit, its right side, through the same
 // settings in the same loops (its own memories in strip_state_[kTrackCount]): the work that is the same for both done once.
@@ -2608,7 +2623,7 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right) {
     const int cr = strip_now(track, kCrunch);
     if (cr > 0 || track_crush_count_[si] > 0)
         crunch(mono, n, float(cr) * (1.0f / float(kSoundMax)), 0.3f, &track_crush_count_[si], &track_crush_held_[si], right,
-               &track_crush_held_[kTrackCount]);
+               &track_crush_held_[kTrackCount], false, &track_crush_lvl_[si]);
     const int type = filter_family(strip_now(track, kLowCut));
     s.steep += ((filter_steep(strip_now(track, kLowCut)) ? 1.0f : 0.0f) - s.steep) * 0.35f;
     if (s.steep < 0.002f) s.steep = 0.0f;
@@ -2634,9 +2649,11 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right) {
         const uint32_t h = n / 2;
         easydaw_halve(half, mono, h);
         if (right) easydaw_halve(half_r, right, h);
+        // (the tracks made at 24 kHz hold little above 10 kHz: their tape duller still, simon heard it hardly there)
+        const bool made_half = track == kDrums || is_voice(track) || kind(track) == kBass || (kind(track) == kPiano && instrument_[track] == kPianoRhodes);
         if (a != s.lofi_set) {                         // (once it has glided there: not worked out again each block)
             s.lofi_set = a;
-            lofi_[si].set(1.5f * a, 0.25f + 0.75f * a, 0.15f + 0.5f * a, 9000.0f - 6000.0f * a, -84.0f + 18.0f * a);   // (hiss -66 dB at most, was -42: on a held flute it was all one heard, simon)
+            lofi_[si].set(1.5f * a, 0.25f + 0.75f * a, 0.15f + 0.5f * a, made_half ? 6000.0f - 4600.0f * a : 9000.0f - 6000.0f * a, -84.0f + 18.0f * a);   // (hiss -66 dB at most, was -42: on a held flute it was all one heard, simon)
         }
         lofi_[si].process(half, right ? half_r : half, tape, tape_r, int(h));
         const float step = (s.lofi - was) / float(n);
@@ -2690,7 +2707,9 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right) {
     s.on = on;
     // The filter follows the note a little (half: an octave higher, half an octave more open), from middle C.
     const float follow = m >= 0 && note_hz_[m] > 20.0f ? 0.5f * enaga::dsp::log2(note_hz_[m] * (1.0f / 261.6f)) : 0.0f;
-    float hz = 30.0f * enaga::dsp::exp2(s.freq * 9.2f + follow + env_oct);      // 30 Hz .. 18 kHz
+    // 30 Hz .. 11 kHz (simon: from 60 up it did nothing on the tracks made at 24 kHz, nothing above 12 kHz to take
+    // away; the whole course now heard on every track, all the way open past it)
+    float hz = 30.0f * enaga::dsp::exp2(s.freq * 8.5f + follow + env_oct);
     hz = hz > 20.0f ? hz : 20.0f;
     const float g = enaga::dsp::tan_pi((hz < 18000.0f ? hz : 18000.0f) / float(ENAGA_SAMPLE_RATE));
     // RESO FILTRE (simon): 0-100 the usual peak, the damping by octaves (100: Q 10); past 100 it saturates (pushed in
@@ -2881,7 +2900,7 @@ EASYDAW_SMALL_CODE void Groove::chip_settings(int track) {
     c.sub = 1.2f * v[13];                                               // SUB SALE
     c.sweep = 6.0f * v[14], c.sweep_keep = keep(0.2f);                  // BALAYAGE: down 6 octaves at most (to the note)
     c.filter = v[14] > 0.0f || v[12] > 0.0f;
-    c.level = k == kPad ? 0.22f : 0.3f;
+    c.level = k == kPad ? 0.11f : k == kPiano ? 0.17f : 0.3f;   // (simon: 8B PIANO and NAPPE much softer, their aliasing is bright)
 }
 
 void Groove::chip_defaults(int track) {
@@ -2889,8 +2908,8 @@ void Groove::chip_defaults(int track) {
     if (!chip(track)) return;
     //                                ATT  REL TENUE  -  FORME LARG BITS ECH BLIP ARP LOGI RAPP RESO SUB  BAL
     static const int8_t kStart[3][15] = {{0, 30, 110, -1, 0, 0, 0, 40, 0, 0, 0, 0, 50, 0, 60},       // 8B BASSE
-                                         {0, 45, 0, -1, 50, 60, 0, 20, 0, 0, 0, 0, 70, 0, 85},      // 8B PIANO
-                                         {70, 75, 110, -1, 40, 90, 0, 15, 0, 0, 45, 0, 0, 0, 0}};   // 8B NAPPE
+                                         {0, 45, 0, -1, 50, 60, 0, 6, 0, 0, 0, 0, 70, 0, 85},       // 8B PIANO
+                                         {70, 75, 110, -1, 40, 90, 0, 4, 0, 0, 45, 0, 0, 0, 40}};    // 8B NAPPE
     const int8_t *s = kStart[k == kBass ? 0 : k == kPiano ? 1 : 2];
     for (int q = 0; q < 15; q++)
         if (s[q] >= 0) set_synth(track, 0, q, s[q]), clear_synth_movements(track, 0, q);

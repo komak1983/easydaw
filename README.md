@@ -42,7 +42,7 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 2. **Jouer** : les 8 pads du bas jouent les sons (batterie) ou les notes (instruments, toujours dans la gamme).
 3. **Poser des notes** : `▲ / ▼` choisit la ligne (le son ou la note), puis `STEP 1-16` pose ou enlève la note sur ce pas.
 4. **Écouter** : `PLAY` lance, `STOP` arrête.
-5. **Changer de son** : `F8` (crayon) ouvre la liste des sons de la piste ; `▲ / ▼` pour choisir, `OK` pour garder. Un nouvel instrument arrive avec ses propres réglages (menu `SYNTHESE`) ; les notes et les effets de la piste restent. Toucher encore le `TRK` de la piste passe d'un menu à l'autre : `PISTE`, `SYNTHESE`, `MIDI`.
+5. **Changer de son** : `F8` (crayon) ouvre la liste des sons de la piste ; `▲ / ▼` pour choisir, `OK` pour garder. Un nouvel instrument arrive avec ses propres réglages (menu `SYNTHESE`) ; les notes et les effets de la piste restent. Toucher un `TRK` montre la séquence de cette piste ; le toucher encore ouvre ses menus et passe de l'un à l'autre : `PISTE`, `SYNTHESE`, `MIDI`. `TRK` tenu referme les menus et revient à la séquence.
 6. **Enregistrer ce qu'on joue** : `REC` puis `PLAY` ; les pads et les boutons tournés sont gardés dans le morceau.
 7. **Tout le morceau** : `F7` ouvre `GLOBAL` (les 7 pistes, couper une piste, effets du morceau). `F3` montre l'aide de l'écran où l'on est.
 
@@ -90,7 +90,7 @@ En haut de l'écran, à côté du tempo, une icône rappelle la piste active.
 | **2 touches sous l'écran** | Changent de mesure (1 à 4) ; sur `GLOBAL`, choisissent l'un des 4 blocs |
 | **Ligne tout en bas** | Les 4 blocs du morceau : allumé = le bloc qu'on édite (c'est aussi celui qui joue), gris = bloc actif, pointillé = bloc coupé. Un bloc demandé pendant la lecture clignote jusqu'à ce qu'il démarre |
 | **OK** | Sur la page vide après la dernière mesure : ajoute une mesure ; sur la dernière : l'enlève |
-| **TRK** | Choisit la piste ; la toucher encore passe d'un menu à l'autre : `PISTE` → `SYNTHESE` → `MIDI` |
+| **TRK** | Choisit la piste et montre sa séquence ; la toucher encore ouvre ses menus, puis passe de l'un à l'autre : `PISTE` → `SYNTHESE` → `MIDI` ; tenue : referme les menus |
 | **2 touches noires (OCTAVE)** | Changent l'octave des pads ; batterie : les pas 17 à 64 d'une ligne étirée |
 | **VALUE** | Le mix de la piste : tourné, le volume (le volume général = bouton VOLUME de la machine ; sur `GLOBAL`, VALUE ne fait rien) ; appuyé : VOLUME, PAN, GRAVE, AIGU sur A-D |
 | **A–D hors menu** | Libres : tourne un réglage dans un menu, puis `FUNC + A` (B, C, D) le met sur ce bouton |
@@ -106,7 +106,7 @@ En haut de l'écran, à côté du tempo, une icône rappelle la piste active.
 
 **VALUE** = le mix de la piste, partout : tourné, le volume ; appuyé, `VOLUME`, `PAN`, `GRAVE`, `AIGU` sur A-D (sur la batterie, un pad tenu : ceux de ce son).
 
-Chaque piste a **3 menus**, rangés par ce qu'ils touchent. Toucher le `TRK` de la piste où l'on est passe de l'un à l'autre : **PISTE** (le son de la piste, après l'instrument) → **SYNTHESE** (l'instrument lui-même) → **MIDI** (les notes, avant tout son). Changer de piste garde le menu et le groupe ouverts.
+Chaque piste a **3 menus**, rangés par ce qu'ils touchent. Toucher le `TRK` de la piste où l'on est les ouvre, puis passe de l'un à l'autre : **PISTE** (le son de la piste, après l'instrument) → **SYNTHESE** (l'instrument lui-même) → **MIDI** (les notes, avant tout son). Changer de piste garde le menu et le groupe ouverts. Tenir un `TRK` referme les menus et montre la séquence de cette piste.
 
 **Appuyer** sur A, B, C ou D ouvre le groupe de 4 réglages du menu (le titre dit lequel, par exemple `PISTE C: DYNAMIQUE`) ; rappuyer le referme. Tenir le bouton remet le groupe comme au début. Même réglage = même place partout.
 

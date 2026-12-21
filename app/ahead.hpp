@@ -63,6 +63,20 @@ public:
         rendering_ = 0;
         return false;
     }
+    // The main context, before each job: may it start the next one now? Not the job the next audio() plays when
+    // that audio() is near (a frame or the card kept the main context away): begun now, it would still be under way
+    // when it falls due and that block would play silent (simon's first try: 420 clicks). audio() computes it then,
+    // with its whole block, as before. Right after an audio() (which may have computed one itself), still yes: that
+    // is how the main context takes the lead back. now: the cycle counter (0 on a PC: always yes).
+    bool may_start(uint32_t now) const {
+        if (!pending()) return false;
+        if (int32_t(rendered_ - played_) > 0) return true;     // due a block later or more
+        return now - audio_at_ < kBlockCycles / 2;             // the next audio() is still over half a block away
+    }
+    // audio(): when it began (may_start), and the time it took (taken out of a job the main context was computing).
+    void audio_began(uint32_t now) { audio_at_ = now; }
+    void audio_took(uint32_t cycles) { audio_spent_ = audio_spent_ + cycles; }
+    uint32_t audio_spent() const { return audio_spent_; }
     void end() { fence(); rendering_ = 0; }
 
     // audio(): the job due now is still to compute and the main context isn't computing: audio() does it.
@@ -112,6 +126,7 @@ private:
     AheadJob jobs_[kAheadSlots];
     volatile uint32_t queued_ = 0, rendered_ = 0, played_ = 0;
     volatile int rendering_ = 0;
+    volatile uint32_t audio_at_ = 0, audio_spent_ = 0;
     volatile uint32_t late_ = 0, dropped_ = 0;
     volatile uint32_t smooth_ = 0, max_ = 0, peak_ = 0, max_reset_ = 0, max_seen_ = 0;
 };

@@ -3217,6 +3217,8 @@ public:
 
     // The block is filed with its ticks and input, and the one filed kAheadBlocks blocks ago plays (app/ahead.hpp).
     void audio(const float *in, float *out, uint32_t frames) override {
+        const uint32_t began = cycles_now();
+        ahead_.audio_began(began);
         if (AheadJob *job = ahead_.fill()) {
             job->tick_count = enaga::clock::ticks(job->ticks, kAheadTicks);
             job->clock = enaga::clock::state();
@@ -3225,20 +3227,22 @@ public:
         }
         while (ahead_.must_render()) render_next();   // the main context busy elsewhere: computed here, as before
         ahead_.play(out);
+        ahead_.audio_took(cycles_now() - began);
         (void)frames;
     }
 
     // Main context (or audio(), see Ahead): the jobs filed, computed in order.
     void render_pending() {
         if (!ahead_.begin()) return;
-        while (ahead_.pending()) render_next();
+        while (ahead_.may_start(cycles_now())) render_next();
         ahead_.end();
     }
     void render_next() {
-        const uint32_t from = cycles_now();
+        const uint32_t from = cycles_now(), audio_from = ahead_.audio_spent();
         AheadJob &job = ahead_.next();
         render_job(job.in, job.ticks, job.tick_count, job.clock, job.out, ENAGA_BLOCK_FRAMES);
-        ahead_.done(cycles_now() - from);
+        // its cost: without the audio() calls that came meanwhile (in the main context; none inside audio())
+        ahead_.done(cycles_now() - from - (ahead_.audio_spent() - audio_from));
     }
     static uint32_t cycles_now() {
 #ifdef __TMS320C6X__

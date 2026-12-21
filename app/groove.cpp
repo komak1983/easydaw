@@ -2486,7 +2486,6 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
             crunch(half, m, float(drum_now(s)[kNowFx1]) * (1.0f / float(kAmountMax)), worn, &crush_count_[s], &crush_held_[s], nullptr, nullptr, true);
             flanger(s, half, m, true);
             equalize(kDrums, s, half, m, true, &kit);
-            shape(kDrums, s, half, m, true, &kit);
         }
         drum_owed_ = up2(half, mono, n, &drum_last_[s], owed) ? drum_owed_ | (1u << s) : drum_owed_ & ~(1u << s);
         // The drum's own GAIN (8 as made, squared as a fader).
@@ -2521,6 +2520,10 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
     }
     if (sounding || drums_tail_ > 0) {                  // the kit's PISTE (and its effects' tails, a second after)
         drums_tail_ = sounding ? uint32_t(ENAGA_SAMPLE_RATE) : drums_tail_ > n ? drums_tail_ - n : 0;
+        // SON's second block (COMPRESSE DISTO ECRASE RADIO, the track's): once on the whole kit, not on each drum (up to 8
+        // times: simon, CPU); COMPRESSE so a group's, the kit glued. Its left and right each their own state (0, 1).
+        shape(kDrums, 0, kit_l, n, false, &kit);
+        shape(kDrums, 1, kit_r, n, false, &kit);
         strip_sound(kDrums, kit_l, n, kit_r);          // (left and right together: see strip_sound)
         if (chop_choice(strip_now(kDrums, kHache)) != 0 || chopping(kDrums)) {   // HACHE: the same cut on both sides
             float cut[ENAGA_BLOCK_FRAMES];

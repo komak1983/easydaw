@@ -2369,10 +2369,21 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const Tra
     if (e > 0) {
         const float amount = float(e) * (1.0f / float(kSoundMax));
         const int hold_48 = 1 + int(amount * amount * 24.0f), hold = half ? (hold_48 + 1) / 2 : hold_48;
-        const float steps = enaga::dsp::exp2(11.0f - 8.0f * amount) / lift, inv = 1.0f / steps;
+        // Only above about 150 Hz (simon: on the bass it reacted to the lows, strangely): the lows taken apart, kept
+        // clean, given back after; the level that makes a soft sound crushed harder is the highs' own.
+        float lows[ENAGA_BLOCK_FRAMES];
+        enaga_one_pole lp = {st.c_low};
+        enaga_one_pole_process(&lp, half ? 0.0385f : 0.0194f, mono, lows, int(n));
+        st.c_low = lp.y - lp.y == 0.0f ? lp.y : 0.0f;
+        enaga_mix(mono, lows, int(n), -1.0f);
+        st.c_lvl += 0.05f * (enaga::dsp::sqrt(easydaw_energy(mono, n) / float(n ? n : 1)) - st.c_lvl);
+        float c_lift = st.c_lvl > 0.2f / 6.0f ? 0.2f / st.c_lvl : 6.0f;
+        c_lift = c_lift < 1.0f ? 1.0f : c_lift;
+        const float steps = enaga::dsp::exp2(11.0f - 8.0f * amount) / c_lift, inv = 1.0f / steps;
         int32_t count = st.count;                      // (a new value every hold samples, held between)
         st.held = easydaw_crush(mono, n, st.held, &count, hold, steps, inv);
         st.count = count;
+        enaga_mix(mono, lows, int(n), 1.0f);
     }
     if (ra > 0.0f) {
         const float amount = ra;

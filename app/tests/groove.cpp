@@ -1798,6 +1798,32 @@ int main() {
         g.select_block(0);
         t.check("blocks: the live one kept its notes across a change", g.step(kDrums, kHatClosed, 5));
     }
+    // Each block its own GAMME and TONALITE: a copied block takes its source's, then changes alone; kept in the store.
+    {
+        Groove g;
+        g.init();
+        g.set_master(kMasterScale, 2), g.set_master(kMasterKey, 5);
+        g.copy_block(0, 1);
+        g.select_block(1);
+        const bool copied = g.master(kMasterScale) == 2 && g.master(kMasterKey) == 5;
+        g.set_master(kMasterScale, 4), g.set_master(kMasterKey, 7);
+        g.select_block(0);
+        const bool back = g.master(kMasterScale) == 2 && g.master(kMasterKey) == 5;
+        g.select_block(1);
+        const bool own = g.master(kMasterScale) == 4 && g.master(kMasterKey) == 7;
+        g.toggle_block(2);                             // a new block: the live one's
+        g.select_block(2);
+        const bool made = g.master(kMasterScale) == 4 && g.master(kMasterKey) == 7;
+        g.select_block(0);
+        g.flush_block();
+        std::vector<uint8_t> kept(g.block_memory(), g.block_memory() + g.block_bytes());
+        g.reset_blocks();
+        g.set_master(kMasterScale, 2), g.set_master(kMasterKey, 5);   // (the song file's: the live block's)
+        __builtin_memcpy(g.park_blocks(), kept.data(), kept.size());
+        g.adopt_blocks();
+        g.select_block(1);
+        t.check("blocks: each its own GAMME and TONALITE", copied && back && own && made && g.master(kMasterScale) == 4 && g.master(kMasterKey) == 7);
+    }
 
     // PENTE of the rolls (SON 4 of the drums): down, each hit softer; 64, all alike. The hits' loudness: kick energy.
     {

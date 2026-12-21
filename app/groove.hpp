@@ -1507,6 +1507,11 @@ private:
     void swap_to(int block);
     uint8_t *mem_ = nullptr;
     volatile uint8_t live_ = 0, mask_ = 1, pending_ = 255;
+    // Each block's GAMME and TONALITE (simon 21 Dec): the live block's are master_'s; the others wait here, swapped in
+    // with their block. A block made (on, copied) takes the one it comes from. Kept in the blocks file's header.
+    int8_t block_tone_[kBlocks][2] = {};
+    uint8_t tone_set_ = 1;                               // the blocks whose tone_ is their own
+    void tone_into(int b, int from);                     // block b's tone: block from's
     uint32_t block_start_ = 0;                         // the bar (since PLAY) the block playing began on
     bool used_ = false;
     volatile uint32_t serial_ = 0;

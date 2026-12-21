@@ -211,6 +211,18 @@ void say_right(enaga::Canvas &canvas, int right, int y, const char *s, uint8_t g
     s = tr(s);
     canvas.text(right - 6 * text_length(s), y, s, grey);
 }
+// A number in small digits (3 by 5 pixels, a pixel apart), ending at right: the track's volume by its name.
+void tiny_number(enaga::Canvas &canvas, int right, int y, int v, uint8_t grey) {
+    static const uint16_t kGlyph[10] = {0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF};
+    int x = right - 3;
+    do {
+        const uint16_t g = kGlyph[v % 10];
+        for (int row = 0; row < 5; row++)
+            for (int col = 0; col < 3; col++)
+                if (g & (1u << (14 - row * 3 - col))) canvas.pixel(x + col, y + row, grey);
+        x -= 4, v /= 10;
+    } while (v > 0);
+}
 
 // Text at twice or more the font's size. Enaga draws text only on the screen's own canvas, so the small text is
 // drawn on its bottom 8 rows (kept aside and put back), read back, and copied in blocks.
@@ -660,7 +672,7 @@ public:
             v = v < kMixMin[which] ? kMixMin[which] : v > kMixMax[which] ? kMixMax[which] : v;
             groove_.record_mix(t, which, step, v);
             mix_touch_[which] = {true, t, 0, v, step, kSteps, was.active && was.track == t ? was.first_step : step, false};
-            show_value(which == kMixVolume ? "VOLUME PISTE" : kMixNames[which], v, which != kMixVolume);
+            mix_turn_value(t, which, v);   // VALUE: the number by the name turns (simon), shown at the bottom for the others
             return;
         }
         bool moved = false;
@@ -668,7 +680,10 @@ public:
         groove_.set_mix(t, which, groove_.mix(t, which) + delta);
         if (moved) groove_.clear_mix_movements(t, which);
         if (moved) show_text("AUTO EFFACEE");
-        else show_value(which == kMixVolume ? "VOLUME PISTE" : kMixNames[which], groove_.mix(t, which), which != kMixVolume);
+        else mix_turn_value(t, which, groove_.mix(t, which));
+    }
+    void mix_turn_value(int, int which, int v) {
+        if (which != kMixVolume || mode_ == kOverview) show_value(which == kMixVolume ? "VOLUME PISTE" : kMixNames[which], v, which != kMixVolume);
     }
     void reset_mix(int which) {
         if (track_ == kDrums && one_drum()) {      // a drum pad held: that drum's own, as made
@@ -3561,7 +3576,7 @@ public:
         label(bpm, "", tempo_, false);
         big_text(canvas, 14, 1, bpm, 15, 2);
         icon(canvas, 53, 3, track_icon(groove_.kind(track_)), kIconSize, 15);
-        if (recording_ && (now_ / 250) % 2) canvas.rect(66, 5, 7, 7, 15);
+        if (recording_ && (now_ / 250) % 2) canvas.rect(53, 3, kIconSize, kIconSize, 15);   // REC: the icon blinks
         const bool global = mode_ == kOverview;   // the song's settings: no track, GLOBAL
         const bool hushed = !global && groove_.silent(track_);
         const char *title = global ? "GLOBAL" : groove_.solo() == track_ ? "SOLO" : hushed ? "MUET" : track_title(groove_, track_);
@@ -3575,19 +3590,26 @@ public:
             title = drum;
         }
         if (global) canvas.rect(53, 3, kIconSize, kIconSize, 0);
-        canvas.rect(74, 1, 54, 15, hushed ? 4 : 15);
-        say_mid(canvas, 100, 5, title, 0);
-        if (hushed) icon(canvas, 78, 5, small_icon("@muted"), 7, 0);
-        if (!global) {   // VALUE: the track's volume, always beside the name, whatever the screen
-            const int v = groove_.mix_now(track_, kMixVolume), top = kTrackVolumeMax;
-            const int h = (v < 0 ? 0 : v > top ? top : v) * 12 / top;
-            canvas.rect(125, 2, 2, 12, hushed ? 15 : 8);
-            canvas.rect(125, 14 - h, 2, h, 0);
+        canvas.rect(65, 1, 63, 15, hushed ? 4 : 15);
+        if (global) say_mid(canvas, 97, 5, title, 0);
+        else {   // VALUE: the track's volume as a number, always beside the name (simon: the vu-meter is on the right now)
+            const char *shown = tr(title);
+            const int len = text_length(shown), pitch = len > 8 ? 5 : 6;   // (9 letters: a pixel closer, to fit)
+            const int mid_x = (hushed ? 92 : 90) - pitch * len / 2, right_x = 115 - pitch * len;
+            int x = mid_x < right_x ? mid_x : right_x < 67 ? 67 : right_x;
+            for (int i = 0; i < len; i++, x += pitch) {
+                const char one[2] = {shown[i], 0};
+                canvas.text(x, 5, one, 0);
+            }
+            const int v = groove_.mix_now(track_, kMixVolume);
+            canvas.rect(115, 2, 13, 13, hushed ? 4 : 15);
+            tiny_number(canvas, 127, 6, v < 0 ? 0 : v > kTrackVolumeMax ? kTrackVolumeMax : v, 0);
         }
+        if (hushed) icon(canvas, 69, 5, small_icon("@muted"), 7, 0);
         // Another track off, or a SOLO: a mark under the name, on every screen.
         bool others = groove_.solo() >= 0;
         for (int t = 0; t < kTrackCount; t++) others = others || (t != track_ && groove_.muted_now(t));
-        if (others && !hushed) for (int x = 76; x < 126; x += 4) canvas.rect(x, 13, 2, 2, 0);
+        if (others && !hushed) for (int x = 68; x < (global ? 126 : 112); x += 4) canvas.rect(x, 13, 2, 2, 0);
         if (mode_ == kOverview) {
             draw_overview(canvas);
             return;
@@ -5750,18 +5772,18 @@ private:
     // whole to DEBUG.TXT once the music is stopped (never while it plays: a card write could cost a click), at most
     // every 5 s. E: a knob's reading; C: the load (each part's % and peak); S: a track's settings.
     static constexpr uint32_t kLogBytes = 24576;
-    char log_[kLogBytes] = {}, log_line_[160] = {};
+    char log_[kLogBytes] = {}, log_line_[400] = {};
     uint32_t log_at_ = 0, log_saved_at_ = 0, log_cpu_at_ = 0, log_cfg_at_ = 0;
     int log_n_ = 0;
     bool log_full_ = false, log_new_ = false;
-    void lg(const char *t) { while (*t && log_n_ < 158) log_line_[log_n_++] = *t++; }
+    void lg(const char *t) { while (*t && log_n_ < 398) log_line_[log_n_++] = *t++; }
     void lg(int v) {
         char d[12];
         int k = 0;
         uint32_t a = v < 0 ? uint32_t(-v) : uint32_t(v);
         do d[k++] = char('0' + a % 10), a /= 10; while (a && k < 11);
-        if (v < 0 && log_n_ < 158) log_line_[log_n_++] = '-';
-        while (k && log_n_ < 158) log_line_[log_n_++] = d[--k];
+        if (v < 0 && log_n_ < 398) log_line_[log_n_++] = '-';
+        while (k && log_n_ < 398) log_line_[log_n_++] = d[--k];
     }
     void lg(const char *t, int v) { lg(t), lg(v); }
     void lg_end() {

@@ -1468,6 +1468,23 @@ int main() {
         if (!t.check("ARPEGE: round and round while held", a.fired(kPiano, 0) >= 2 && a.fired(kPiano, 3) >= 2))
             std::printf("  fired %d %d\n", int(a.fired(kPiano, 0)), int(a.fired(kPiano, 3)));
 
+        // MUET (simon): the sequencer only. A pad held on a muted arpeggio track goes round, a step never joins it.
+        {
+            enaga::clock::stop();
+            static Groove m;
+            m.init();
+            for (int tr = 0; tr < kTrackCount; tr++) m.clear_track(tr);
+            for (int st = 0; st < 16; st += 2) m.set_step(kPiano, 5, st, true);
+            m.set_param(kPiano, 0, kFx2, 1);
+            m.set_strip(kPiano, Groove::kArpSpeed, 95);
+            m.set_muted(kPiano, true);
+            run_clock(60.0f, 0);
+            m.hit(kPiano, 0, 100);
+            (void)channel(run(m, 1.0), 0);
+            if (!t.check("MUET: a pad's arpeggio goes on over the muted steps", m.fired(kPiano, 0) >= 3 && m.fired(kPiano, 5) == 0))
+                std::printf("  fired %d %d\n", int(m.fired(kPiano, 0)), int(m.fired(kPiano, 5)));
+            enaga::clock::stop();
+        }
         // Every note on joins the round: one on step 0 held long, another on step 2: both go round after (simon:
         // some were left out, the second step's notes reset the round).
         {
@@ -2693,7 +2710,7 @@ int main() {
         v13.tempo = 88;
         static Song up;
         t.check("a version 13 song is read, volumes as made", upgrade(v13, up) && h.load_from(up, &tempo) && tempo == 88 &&
-                                                               h.track_volume(kPiano) == kTrackVolumeStart);
+                                                               h.track_volume(kPiano) == 103);   // (the old as made; 80 since 1.8)
     }
 
     // Every kit's every sound: heard, not too loud, and a sound of its own (not the same as its neighbour's).

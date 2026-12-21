@@ -99,7 +99,7 @@ Lâcher le `STEP` : fini. `CLR` pendant qu'on le tient efface les réglages du p
 
 - `HAUTEURS`, `DUREES`, `FORCES` agissent sur toutes les notes sans les effacer : `HAUTEURS` transpose, `DUREES` multiplie les durées (0 = telles quelles, -8 = moitié, +8 = double), `FORCES` règle le niveau. Ces trois-là ne s'enregistrent pas. Pour une seule note : tenir son `STEP`.
 - `PITCH` : comme la molette d'un clavier, les notes qui jouent montent ou descendent (jusqu'à 2 demi-tons) ; lâché, il revient à 0 tout seul. Avec `REC`, le geste s'enregistre. Le piano acoustique, le marimba, la kalimba et les cloches ne se plient pas (comme les vrais).
-- `ARPEGE` : OFF, HAUT, BAS, HAUT-BAS, BAS-HAUT ou HASARD. `OCTAVE ARP` : 1 à 3 octaves. `VIT ARP` à 0 = l'accord d'un coup ; plus haut, plus rapide.
+- `ARPEGE` : OFF, HAUT, BAS, HAUT-BAS, BAS-HAUT ou HASARD. `OCTAVE ARP` : 1 à 3 octaves, réparties autour de l'accord (des notes plus basses et plus hautes). `VIT ARP` à 0 = l'accord d'un coup ; plus haut, plus rapide.
 - `ECHO REPET` et `ECHO TEMPS` rejouent les notes elles-mêmes : combien de fois, tous les combien de pas ; `ECHO BAISSE` : chaque répétition plus douce.
 - `CANAL OUT` (OFF, 1-16) : chaque note de la piste (séquence, pads, arpège, écho) part aussi en MIDI, par la prise MIDI et l'USB. `CANAL IN` (OFF, 1-16) : un clavier MIDI sur ce canal joue la piste comme ses pads, et s'enregistre avec `REC`. Batterie, SPLIT et LOOPER : les notes 36 à 43 (DO 1 à SOL 1) = les 8 pads ; les autres pistes jouent la note exacte reçue.
 

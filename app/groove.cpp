@@ -1392,6 +1392,9 @@ void Groove::arp_rows(Arp &a) {
 // Every note on joins the round (simon: it left some out): a step's notes stay in for their DUREE, a pad's while held,
 // whichever started it, so notes on different steps or rows of different lengths, and pads with steps, all play.
 void Groove::start_arp(int track, const bool *rows, int step, float velocity) {
+    // MUET / SOLO: the sequencer's notes stay out of the round (simon: a muted track still plays by hand, its pads'
+    // arpeggio too; a step joining it made the whole round the step's, silent).
+    if (step >= 0 && silent(track)) return;
     const int mode = arp_mode(value(track, 0, kFx2, step));   // (GLOBAL's ARPEGE is gone: REPETE in its place)
     int count = 0;
     for (int r = 0; r < kRows; r++) count += rows[r] ? 1 : 0;
@@ -1457,9 +1460,12 @@ void Groove::run_arp(int track, Arp &a) {
     }
     const int32_t every = arp_every(track, a.step == kPadArpStep ? -1 : a.step);
     const int32_t gap = every > 0 ? every : 240;
-    arp_shift_ = 12 * (j / n);
+    // The ladder centred on the chord (simon: it only went up): as much below as above, not by whole octaves (3 notes,
+    // OCTAVE ARP 2: the top note an octave down, the chord, its two lowest an octave up).
+    const int jj = j - (ladder - n) / 2, up = jj >= 0 ? jj / n : -((n - 1 - jj) / n);
+    arp_shift_ = 12 * up;
     arp_gate_ = gap;                                  // each note as long as the gap (its release after)
-    start(track, a.rows[j % n], a.velocity, a.step);
+    start(track, a.rows[jj - up * n], a.velocity, a.step);
     arp_shift_ = 0;
     arp_gate_ = 0;
     a.at++;
@@ -2261,7 +2267,7 @@ void Groove::smooth_gains(uint32_t frames) {
     }
 }
 void Groove::target_gains(int t, float *left, float *right) const {
-    const float v = float(track_volume_now(t)) * (1.0f / float(kTrackVolumeStart)), g = v * v;
+    const float v = float(track_volume_now(t)) * (1.0f / float(kTrackVolumeStart)), g = v * v;   // (80 as made, simon 21 Dec: up to +8 dB of room above it at 127)
     const float p = enaga::dsp::clamp(float(track_pan_now(t)) * (1.0f / float(kPanMax)) + autopan(t), -1.0f, 1.0f);   // (+ AUTOPAN)
     *left = g * (p > 0.0f ? 1.0f - p : 1.0f);
     *right = g * (p < 0.0f ? 1.0f + p : 1.0f);
@@ -2381,9 +2387,7 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const Tra
         st.d_in += 0.3f * (sums[0] - st.d_in), st.d_out += 0.3f * (sums[1] - st.d_out);
         float want = st.d_out > 1e-6f ? st.d_in / st.d_out : 1.0f / drive;
         want = (want > 1.0f ? 1.0f : want) * (1.0f / (1.0f + 0.5f * amount));
-        const float from = st.d_gain, dg = (want - from) / float(n ? n : 1);
-        float g = from;
-        for (uint32_t i = 0; i < n; i++) g += dg, mono[i] *= g;
+        easydaw_ramp(mono, n, st.d_gain, (want - st.d_gain) / float(n ? n : 1));   // (loops.ti.c: TI's cl6x)
         st.d_gain = want;
     } else if (parts & kFxDrive) {
         st.d_in = st.d_out = 0.0f, st.d_gain = 0.5f;
@@ -2530,8 +2534,7 @@ void Groove::track_time(int track, float *mono, uint32_t n, bool duck, bool duck
     // Cut, the track is quieter on the whole (simon: HACHE is great but too soft): brought up 4 dB while on, gliding
     // across the block (on or off: no step).
     const float boost = c == 0 ? 1.0f : 1.58f, from = chop_boost_[track], db = (boost - from) / float(n ? n : 1);
-    float b = from;
-    for (uint32_t i = 0; i < n; i++) b += db, mono[i] *= b;
+    easydaw_ramp(mono, n, from, db);                    // (loops.ti.c)
     chop_boost_[track] = boost;
 }
 

@@ -565,7 +565,7 @@ constexpr uint32_t kSongVersionV25 = 25;   // what to_v25() gives, made 26 by to
 constexpr uint32_t kSongVersionV24 = 24;   // what the older songs' upgrades give, made version 25 by to_v25()   // 15: amounts 0-32; 16: GRAVE, AIGU; 17: ON / OFF on the steps; 18: drum mix;
                                         // 19: every setting 0-32 (pans +-16); 20: the LOOPER's DEBUT, FIN
 // Each track's VOLUME (0-32, 26 as made) and PAN (-16 left to 16 right), on the song's steps as the global effects.
-constexpr int kTrackVolumeStart = 103, kTrackVolumeMax = 127, kTrackVolumeStartV25 = 26, kPanMax = 64;
+constexpr int kTrackVolumeStart = 80, kTrackVolumeMax = 127, kTrackVolumeStartV25 = 26, kPanMax = 64;
 constexpr int kTrackVolumeStartV18 = 8;   // (0-10 and +-5 before version 19)
 // The base screen's knobs: VOLUME, PAN, GRAVE and AIGU (decibels of a low and a high shelf).
 enum Mix : int { kMixVolume, kMixPan, kMixLow, kMixHigh, kMixCount };

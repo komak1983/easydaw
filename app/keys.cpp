@@ -257,7 +257,7 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
         const int pick = int(float(string_len_) * (clav_ ? 0.1f - 0.06f * inharmonic_ - 0.03f * pick_h : 0.3f - 0.24f * inharmonic_ - 0.04f * pick_h)) + 1;   // (CLAVINET: the hammer near the bridge, nasal)
         bow_now_ = 0.0f;
         uint32_t seed = seed_;
-        float lp = 0.0f, prev[kString / 4];
+        float lp = 0.0f, prev[kString / 4], mean = 0.0f;
         const int keep_back = pick < kString / 4 ? pick : kString / 4 - 1;
         for (int j = 0; j < string_len_; j++) {
             seed = seed * 1664525u + 1013904223u;
@@ -265,7 +265,12 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
             const float back = j >= keep_back ? prev[(j - keep_back) % (kString / 4)] : 0.0f;
             prev[j % (kString / 4)] = lp;
             string_[(string_at_ + j) & (kString - 1)] = lp - back;
+            mean += lp - back;
         }
+        // Its mean taken away (a pluck that pushes the string to one side, kept forever by the loop: a silent offset the
+        // box made into a boom under 100 Hz; the guitar seemed drowned by the bass, simon).
+        mean /= float(string_len_ > 0 ? string_len_ : 1);
+        for (int j = 0; j < string_len_; j++) string_[(string_at_ + j) & (kString - 1)] -= mean;
         string_[(string_at_ - 1) & (kString - 1)] = 0.0f;
         string_at_ = (string_at_ + string_len_) & (kString - 1);
         seed_ = seed;
@@ -421,9 +426,11 @@ void PianoVoice::render_core(float *out, uint32_t frames) {
         float bs[2] = {y1, y2};
         easydaw_body(x, frames, bs, bin, ba1, ba2, dry, box);
         body_y1_ = bs[0], body_y2_ = bs[1];
-        if (!clav_ && bow_ == 0.0f) {                  // GUITARE plucked: the pluck's spike rounded off (about 3 dB), so its
-            enaga_soft_clip_buffer(x, int(frames), 0.7f);   // ringing can come up as loud as the others' (simon: far softer)
-            enaga_scale(x, int(frames), 1.0f / 0.7f);  // under the same peak; the ringing itself untouched
+        if (!clav_ && bow_ == 0.0f) {
+            // GUITARE plucked: the pluck's spike rounded off, so its ringing can come up as loud as the others' under the
+            // same peak (simon: far softer, twice)
+            enaga_soft_clip_buffer(x, int(frames), 3.0f);
+            enaga_scale(x, int(frames), 1.0f / 0.7f);
         }
         if (drive_ > 0.0f) {                           // BRUIT's second half: the amp, driven
             const float in = 1.0f + 10.0f * drive_, outg = 1.0f / (1.0f + 1.5f * drive_);

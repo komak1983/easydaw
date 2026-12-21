@@ -545,7 +545,7 @@ public:
             const Touch &was = master_touch_[p];
             const int v = (was.active ? was.value : master_now(p)) + delta;   // the hand first, not what plays
             groove_.record_master_movement(p, step, v);
-            master_touch_[p] = {true, -1, 0, groove_.master_movement(p, step), step, kSteps, was.active ? was.first_step : step, false};
+            master_touch_[p] = {true, -1, 0, groove_.master_movement(p, step), step, kSteps, was.active ? was.first_step : step, false, false};
             groove_.set_master_hand(p, master_touch_[p].value);   // (the hand first, until let go)
         } else {
             groove_.set_master(p, groove_.master(p) + delta);
@@ -689,7 +689,7 @@ public:
             int v = (was.active && was.track == t ? was.value : groove_.mix_now(t, which)) + delta;   // the hand first
             v = v < kMixMin[which] ? kMixMin[which] : v > kMixMax[which] ? kMixMax[which] : v;
             groove_.record_mix(t, which, step, v);
-            mix_touch_[which] = {true, t, 0, v, step, kSteps, was.active && was.track == t ? was.first_step : step, false};
+            mix_touch_[which] = {true, t, 0, v, step, kSteps, was.active && was.track == t ? was.first_step : step, false, false};
             mix_turn_value(t, which, v);   // VALUE: the number by the name turns (simon), shown at the bottom for the others
             return;
         }
@@ -5073,7 +5073,7 @@ private:
                 groove_.record_movement(track_, r, p, groove_.playhead(track_, r), v);
                 last_turned_[track_][param_row(track_, r, p)][p] = v;
             }
-            touch_[p] = {true, track_, row, v, step, kSteps, going_on ? was.first_step : step, all};   // and on the next steps
+            touch_[p] = {true, track_, row, v, step, kSteps, going_on ? was.first_step : step, all, false};   // and on the next steps
             show_value(name, shown(p, v), sign);
         } else {                                 // not recording: the setting, and its movements are gone
             int v = groove_.param(track_, row, p) + delta;

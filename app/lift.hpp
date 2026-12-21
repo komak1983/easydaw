@@ -8,13 +8,14 @@
 
 namespace easydaw {
 
-inline void copy_sound(float *to, const float *from, uint32_t n) {
+__attribute__((noinline)) inline void copy_sound(float *to, const float *from, uint32_t n) {
     for (uint32_t i = 0; i < n; i++) to[i] = from[i];
 }
 
+// (Both out of line: a few calls while a knob moves, not a copy in each place that would fill the fast memory.)
 // An effect coming in or going out while it sounds: over one block, x (with it) from or back to dry (without it;
 // used up). At once, the difference between the two was a step in the sound, so a click.
-inline void cross_in(float *x, float *dry, uint32_t n, bool in) {
+__attribute__((noinline)) inline void cross_in(float *x, float *dry, uint32_t n, bool in) {
     const float step = 1.0f / float(n ? n : 1);
     easydaw_ramp(x, n, in ? 0.0f : 1.0f, in ? step : -step);
     easydaw_ramp(dry, n, in ? 1.0f : 0.0f, in ? -step : step);

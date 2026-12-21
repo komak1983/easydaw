@@ -2386,6 +2386,22 @@ Groove::TrackTone Groove::track_tone(int t) const {
     return x;
 }
 
+// COMPRESSE at an amount, a block; returns the level it follows.
+static __attribute__((noinline)) float squeezed(float *x, uint32_t n, float amount, float env, bool half) {
+    const float squeeze = 12.0f * amount, makeup = 1.0f + 2.5f * amount;
+    // Past half way it gets dirty: it lets go faster (pumps: 70 ms down to 12 ms) and drives a tube-like curve.
+    const float grit = amount > 0.5f ? 2.0f * amount - 1.0f : 0.0f, fall_48 = 0.0003f + 0.0015f * grit;
+    const float fall = half ? fall_48 * (2.0f - fall_48) : fall_48;   // (half: at 24 kHz, two frames' worth)
+    const float up = half ? 0.0396f : 0.02f;           // quick up (1 ms), slower down (loops.ti.c)
+    env = easydaw_compress(x, n, env, up, fall, squeeze, makeup);
+    if (grit > 0.0f) {
+        const float drive = 1.0f + 3.0f * grit, back = 1.0f / (1.0f + 1.4f * grit);
+        enaga_soft_clip_buffer(x, int(n), drive);      // (Enaga's, prebuilt for the unit: the same curve)
+        enaga_scale(x, int(n), back);
+    }
+    return env;
+}
+
 void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const TrackTone *tt, int parts) {
     const int slot = tone_slot(t);
     if (slot < 0) return;
@@ -2419,28 +2435,14 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const Tra
         lift = lift < 1.0f ? 1.0f : lift;
     }
     if (ca > 0.0f) {
-        auto squeezed = [&](float *x, float amount, float env) {
-            const float squeeze = 12.0f * amount, makeup = 1.0f + 2.5f * amount;
-            // Past half way it gets dirty: it lets go faster (pumps: 70 ms down to 12 ms) and drives a tube-like curve.
-            const float grit = amount > 0.5f ? 2.0f * amount - 1.0f : 0.0f, fall_48 = 0.0003f + 0.0015f * grit;
-            const float fall = half ? fall_48 * (2.0f - fall_48) : fall_48;   // (half: at 24 kHz, two frames' worth)
-            const float up = half ? 0.0396f : 0.02f;   // quick up (1 ms), slower down (loops.ti.c)
-            env = easydaw_compress(x, n, env, up, fall, squeeze, makeup);
-            if (grit > 0.0f) {
-                const float drive = 1.0f + 3.0f * grit, back = 1.0f / (1.0f + 1.4f * grit);
-                enaga_soft_clip_buffer(x, int(n), drive);   // (Enaga's, prebuilt for the unit: the same curve)
-                enaga_scale(x, int(n), back);
-            }
-            return env;
-        };
         const float moved = ca - comp_was;
         const bool moving = moved > 0.0005f || moved < -0.0005f;   // (the knob moves: faded from the last amount to this one)
         float before[ENAGA_BLOCK_FRAMES];
         if (moving) {
             copy_sound(before, mono, n);
-            if (comp_was > 0.0f) squeezed(before, comp_was, st.env);
+            if (comp_was > 0.0f) squeezed(before, n, comp_was, st.env, half);
         }
-        st.env = squeezed(mono, ca, st.env);
+        st.env = squeezed(mono, n, ca, st.env, half);
         if (moving) cross_in(mono, before, n, true);
     }
     if (da > 0.0f) {
@@ -2783,6 +2785,27 @@ void Groove::crunch(float *mono, uint32_t n, float c, float worn, int *count_io,
     if (right) *held_r = held[1];
 }
 
+// The analog FILTRE's block when its cutoff jumps far (ENV FILTRE's note, up to 4 octaves in a block): g and a glided
+// straight, each on its own, no longer went together half way and the filter ran away (a burst of noise at full level).
+// So in 4 or 8 pieces, the cutoff by octaves, a worked out at each end. An ordinary move never comes here.
+static __attribute__((noinline)) void filter_jump(float *mono, float *right, uint32_t n, float *st, float *glide, float g, float a,
+                                                  float k, float drive, float sat) {
+    const float jump = g / glide[0];
+    const uint32_t cuts = jump < 4.0f && jump > 0.25f ? 4u : 8u, len = n / cuts;
+    const float ratio = enaga::dsp::exp2(enaga::dsp::log2(jump) / float(cuts));
+    for (uint32_t c = 0; c < cuts; c++) {
+        const bool last = c + 1 == cuts;
+        const uint32_t at = c * len, some = last ? n - at : len;
+        if (some == 0) continue;                       // (a block cut short by a step: fewer frames than pieces)
+        const float to = last ? g : glide[0] * ratio, kt = last ? k : glide[2] + glide[10] * float(some);
+        const float at_to = last ? a : 1.0f / (1.0f + to * (to + kt)), one = 1.0f / float(some);
+        glide[8] = (to - glide[0]) * one, glide[9] = (at_to - glide[1]) * one;
+        if (right) easydaw_filter_stereo(mono + at, right + at, some, st, glide, drive, sat);   // (loops.ti.c: TI's cl6x)
+        else easydaw_filter_mono(mono + at, some, st, glide, drive, sat);
+        for (int q = 0; q < 8; q++) glide[q] += glide[8 + q] * float(some);
+    }
+}
+
 // PISTE: LOFI, FLANGER, then the analog FILTRE: FILTRE its frequency (30 Hz to 11 kHz, then open), TYPE FILTRE low-pass, band-pass or
 // high-pass, RESO FILTRE its peak; warm (driven, its band state saturating); gliding to the settings at each block.
 // The same on every track (PISTE is the same everywhere, simon). right: the drums' kit, its right side, through the same
@@ -2927,32 +2950,21 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right, int p
     const float l0 = li, h0 = hi;                                               // (the 24 dB stage glides the same)
     s.g_was = g, s.a_was = a, s.k_was = k, s.back_was = back, s.wl_was = wl, s.wb_was = wb, s.wh_was = wh;
     float glide[16] = {gi, ai, ki, bi, li, pi, hi, oi, dg, da, dk, db, dl, dp, dh, don};
-    // A far jump of the cutoff (ENV FILTRE's note, up to 4 octaves in a block): g and a glided straight, each on its own,
-    // no longer went together half way and the filter ran away (a burst of noise at full level). Cut in short pieces,
-    // the cutoff by octaves, a worked out at each end. An ordinary move: one piece, as it was.
-    const float jump = g > gi ? g / gi : gi / g;
-    const uint32_t cuts = jump < 1.5f ? 1u : jump < 4.0f ? 4u : 8u, len = n / cuts;
-    const float ratio = cuts > 1 ? enaga::dsp::exp2(enaga::dsp::log2(g / gi) / float(cuts)) : 1.0f;
-    float s1 = s.s1, s2 = s.s2;
-    for (uint32_t c = 0; c < cuts; c++) {
-        const uint32_t at = c * len, some = c + 1 < cuts ? len : n - at;
-        if (cuts > 1) {
-            const bool last = c + 1 == cuts;
-            const float to = last ? g : glide[0] * ratio, kt = last ? k : glide[2] + dk * float(some);
-            const float at_to = last ? a : 1.0f / (1.0f + to * (to + kt)), one = 1.0f / float(some);
-            glide[8] = (to - glide[0]) * one, glide[9] = (at_to - glide[1]) * one;
-        }
-        if (right) {                                   // both sides in one loop: the glides once, two filters side by side
-            float st[4] = {s1, s2, r.s1, r.s2};
-            easydaw_filter_stereo(mono + at, right + at, some, st, glide, drive, sat);   // (loops.ti.c: TI's cl6x)
-            s1 = st[0], s2 = st[1], r.s1 = st[2], r.s2 = st[3];
-        } else {
-            float st[2] = {s1, s2};
-            easydaw_filter_mono(mono + at, some, st, glide, drive, sat);
-            s1 = st[0], s2 = st[1];
-        }
-        if (cuts > 1)
-            for (int q = 0; q < 8; q++) glide[q] += glide[8 + q] * float(some);
+    float s1, s2;
+    if (g > 1.5f * gi || gi > 1.5f * g) {              // (a far jump of the cutoff: in short pieces, filter_jump)
+        float st[4] = {s.s1, s.s2, r.s1, r.s2};
+        filter_jump(mono, right, n, st, glide, g, a, k, drive, sat);
+        s1 = st[0], s2 = st[1];
+        if (right) r.s1 = st[2], r.s2 = st[3];
+    } else if (right) {                                // both sides in one loop: the glides once, two filters side by side
+        float st[4] = {s.s1, s.s2, r.s1, r.s2};
+        easydaw_filter_stereo(mono, right, n, st, glide, drive, sat);   // (loops.ti.c: TI's cl6x)
+        s1 = st[0], s2 = st[1];
+        r.s1 = st[2], r.s2 = st[3];
+    } else {
+        float st[2] = {s.s1, s.s2};
+        easydaw_filter_mono(mono, n, st, glide, drive, sat);
+        s1 = st[0], s2 = st[1];
     }
     if (right && !(r.s1 - r.s1 == 0.0f && r.s2 - r.s2 == 0.0f)) r.s1 = r.s2 = r.s3 = r.s4 = 0.0f;   // (the safety: never stuck)
     s.s1 = s1, s.s2 = s2;

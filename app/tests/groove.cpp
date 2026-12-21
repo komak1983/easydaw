@@ -3158,5 +3158,30 @@ int main() {
         t.check("PUNCH never louder", pu <= p0 * 1.02 && pd <= p0 * 1.02);
     }
 
+    // ENV FILTRE: a note opening the filter by octaves is a sweep, never a burst (the filter ran away: full level,
+    // from one frame to the next the other way).
+    {
+        auto step_of = [&](int env, int freq) {
+            enaga::clock::stop();
+            Groove *g = new Groove;
+            g->init();
+            for (int tr = 0; tr < kTrackCount; tr++) g->clear_track(tr);
+            g->set_param(kBass, 2, kFilter, freq);
+            g->set_strip(kBass, Groove::kFilterEnv, env);
+            (void)run(*g, 0.1);
+            g->hit(kBass, 2, 100);
+            const Buffer b = channel(run(*g, 0.3), 0);
+            double worst = 0;
+            for (size_t i = 1; i < b.size(); i++) worst = std::fmax(worst, std::fabs(double(b[i]) - b[i - 1]));
+            delete g;
+            return worst;
+        };
+        double worst = 0;
+        for (int env : {-64, 16, 32, 64})
+            for (int freq : {40, 60, 75, 90}) worst = std::fmax(worst, step_of(env, freq));
+        std::printf("  ENV FILTRE: the largest step %.3f\n", worst);
+        t.check("ENV FILTRE never makes the filter run away", worst < 0.3);
+    }
+
     return t.finish();
 }

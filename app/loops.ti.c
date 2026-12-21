@@ -3,6 +3,7 @@
 // `build_app.py --loops` (CI's build does it) says whether each loop was pipelined and at what interval.
 #include "loops.h"
 #include <enaga/dsp/math.h>
+#include <enaga/abi.h>
 
 // 1 / x to about 1.5e-5 for a saturation: the chip's own guess and one Newton step (shorter than enaga_reciprocal,
 // whose three steps were most of the filter's feedback path: ii 78 -> 42).
@@ -297,4 +298,1339 @@ void easydaw_pad_sines(float *restrict x, uint32_t n, float pa, float pb, float 
         x[i] += (1.4f * sin01(pa) + 1.4f * sin01(pb)) + (0.84f * sin01(p2) + 0.35f * sin01(p3));
         pa = fold(pa + da), pb = fold(pb + db);
     }
+}
+
+void easydaw_bass8(float *restrict x, float *restrict off, uint32_t n, easydaw_bass8_state *restrict state,
+                   const easydaw_bass8_set *restrict set) {
+    float amp = state->amp, dt = state->dt, phase = state->phase, sync_phase = state->sync_phase;
+    float sub_phase = state->sub_phase, offset = state->offset;
+    int32_t stage = state->stage;
+    uint32_t blip = state->blip;
+    const float attack_step = set->attack_step, sustain = set->sustain, decay_keep = set->decay_keep;
+    const float release_keep = set->release_keep, target = set->target, glide = set->glide, duty = set->duty;
+    const float sync = set->sync, sub = set->sub, reson = set->reson, steps = set->steps, gain = set->gain;
+    const float inv_steps = 1.0f / steps, inv_blip = set->blip_len ? 1.0f / (float)set->blip_len : 0.0f;
+    const int32_t model = set->model;
+    const float form = model == 6 ? 0.0f : set->form, sync_rate = 1.0f + 3.0f * sync;
+    for (uint32_t i = 0; i < n; i++) {
+        // Level: the stage's step, all three worked out, one kept (no branch).
+        const float up = amp + attack_step, held = sustain + (amp - sustain) * decay_keep, down = amp * release_keep;
+        const int topped = stage == 1 && up >= 1.0f, ended = stage == 3 && down < 1e-4f;
+        const float up1 = up < 1.0f ? up : 1.0f, down0 = ended ? 0.0f : down;
+        float next = stage == 1 ? up1 : amp;
+        next = stage == 2 ? held : next;
+        amp = stage == 3 ? down0 : next;
+        stage = topped ? 2 : stage;
+        stage = ended ? 0 : stage;
+        offset = ended ? 0.0f : offset;
+        dt += (target - dt) * glide;
+        const float square = phase < duty ? 0.8f : -0.8f;
+        const float tri = 0.9f * (phase < 0.5f ? 4.0f * phase - 1.0f : 3.0f - 4.0f * phase), saw = 0.8f * (2.0f * phase - 1.0f);
+        float wave = model == 7 ? tri : saw;
+        wave = model == 6 ? square : wave;                              // CARRE, ONDE, ESCALIER
+        wave += (square - wave) * form;                                // FORME, LARGEUR ONDE
+        wave += 0.6f * sync * (0.8f * (2.0f * sync_phase - 1.0f) - wave);   // SYNC
+        wave += 0.5f * sub * (sub_phase < 0.5f ? 0.8f : -0.8f);              // SUB
+        const float twice = phase + phase - (phase >= 0.5f ? 1.0f : 0.0f);
+        wave += 0.5f * reson * (twice < 0.25f ? 0.8f : -0.8f);               // RESONANCE
+        wave = wave < -1.0f ? -1.0f : wave > 1.0f ? 1.0f : wave;
+        wave = (float)(int32_t)(wave * steps + steps + 0.5f) * inv_steps - 1.0f;   // 4 bits
+        const float sweep = (float)blip * inv_blip;                   // CLAQUE: from 2 octaves up, sliding down
+        const float step_dt = dt * (1.0f + 3.0f * sweep * sweep);
+        blip -= blip > 0 ? 1u : 0u;
+        phase += step_dt;
+        const int turned = phase >= 1.0f;
+        const float sp = sync_phase + step_dt * sync_rate;
+        const float spw = sp - (float)(int32_t)sp;                     // (>= 0: the integer part off)
+        sync_phase = turned ? 0.0f : spw;
+        phase -= turned ? 1.0f : 0.0f;
+        const float bp = sub_phase + 0.5f * step_dt;
+        sub_phase = bp - (float)(int32_t)bp;
+        x[i] = wave * amp * gain;
+        off[i] = offset;
+        offset *= 0.993f * 0.993f;
+    }
+    state->amp = amp, state->dt = dt, state->phase = phase, state->sync_phase = sync_phase;
+    state->sub_phase = sub_phase, state->offset = offset, state->stage = stage, state->blip = blip;
+}
+
+float easydaw_rise(float *restrict o, uint32_t n, float a, float step) {
+    for (uint32_t i = 0; i < n; i++) {
+        a += step;
+        a = a < 1.0f ? a : 1.0f;
+        o[i] = a;
+    }
+    return a;
+}
+
+float easydaw_fall(float *restrict o, uint32_t n, float a, float mul) {
+    for (uint32_t i = 0; i < n; i++) {
+        a *= mul;
+        o[i] = a;
+    }
+    return a;
+}
+
+void easydaw_dac(float *restrict x, uint32_t n, float *restrict held, uint32_t *restrict tick, float steps, float inv) {
+    float h = *held;
+    uint32_t t = *tick;
+    for (uint32_t i = 0; i < n; i++) {
+        float v = x[i];
+        v = v > 1.0f ? 1.0f : v < -1.0f ? -1.0f : v;
+        const float q = v * steps;
+        const float level = (float)(int32_t)(q + (q >= 0.0f ? 0.5f : -0.5f)) * inv;
+        h = t == 0 ? level : h;
+        t = t + 1 < 3 ? t + 1 : 0;
+        x[i] = h;
+    }
+    *held = h, *tick = t;
+}
+
+void easydaw_body(float *restrict x, uint32_t n, float *restrict state, float in, float a1, float a2, float dry, float box) {
+    float y1 = state[0], y2 = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        const float y = in * x[i] + a1 * y1 - a2 * y2;
+        y2 = y1, y1 = y;
+        x[i] = dry * x[i] + box * y;
+    }
+    state[0] = y1, state[1] = y2;
+}
+
+void easydaw_hammer(float *restrict x, uint32_t n, float *restrict state, uint32_t *restrict seed_io) {
+    float hl = state[0], h = state[1];
+    uint32_t seed = *seed_io;
+    for (uint32_t i = 0; i < n; i++) {
+        seed = seed * 1664525u + 1013904223u;
+        hl += 0.15f * ((float)(int32_t)seed * (1.0f / 2147483648.0f) - hl);
+        x[i] += hl * h;
+        h *= 0.995f;
+    }
+    state[0] = hl, state[1] = h, *seed_io = seed;
+}
+
+float easydaw_energy(const float *restrict x, uint32_t n) {
+    float e = 0.0f;
+    for (uint32_t i = 0; i < n; i++) e += x[i] * x[i];
+    return e;
+}
+
+void easydaw_string(float *restrict x, uint32_t n, float *restrict d, uint32_t mask, int32_t *restrict at_io, int32_t len,
+                    float f, float c, float g, float bow_dt, float bow_step, float *restrict state) {
+    float lp = state[0], bp = state[1], bw = state[2];
+    int32_t at = *at_io;
+    const int32_t m = (int32_t)mask;
+    for (uint32_t i = 0; i < n; i++) {
+        const float a0 = d[(at - len) & m], a1 = d[(at - len - 1) & m];
+        lp += c * (a0 + f * (a1 - a0) - lp);
+        bp += bow_dt;
+        bp -= (float)(int32_t)bp;
+        bw += bow_step;
+        const float y = lp * g + 0.003f * bw * (2.0f * bp - 1.0f);
+        d[at] = y;
+        x[i] = y;
+        at = (at + 1) & m;
+    }
+    state[0] = lp, state[1] = bp, state[2] = bw, *at_io = at;
+}
+
+static inline float step16(float w) { return ((float)(int32_t)(w * 7.5f + 8.0f) - 7.5f) * (1.0f / 7.5f); }
+static inline float pulse(float p, float width) { return p < width ? 1.0f : -1.0f; }
+
+void easydaw_chip_keys(float *restrict x, uint32_t n, float *restrict state, float dt, float d2, int32_t is_pulse,
+                       float width, float sq, float odd_g) {
+    float p = state[0], p2 = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        const float tri = p < 0.5f ? 4.0f * p - 1.0f : 3.0f - 4.0f * p;
+        const float w = is_pulse ? 0.9f * pulse(p, width) : 0.9f * ((1.0f - sq) * tri + sq * pulse(p, 0.5f));
+        x[i] = step16(w + odd_g * pulse(p2, 0.5f));
+        p += dt, p -= p >= 1.0f ? 1.0f : 0.0f;
+        p2 += d2, p2 -= p2 >= 1.0f ? 1.0f : 0.0f;
+    }
+    state[0] = p, state[1] = p2;
+}
+
+void easydaw_chip_pad(float *restrict x, uint32_t n, float *restrict state, float da, float db) {
+    float qa = state[0], qb = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        x[i] = step16(0.55f * pulse(qa, 0.25f) + 0.4f * pulse(qb, 0.125f));
+        qa += da, qa -= qa >= 1.0f ? 1.0f : 0.0f;
+        qb += db, qb -= qb >= 1.0f ? 1.0f : 0.0f;
+    }
+    state[0] = qa, state[1] = qb;
+}
+
+// sin(2 pi t) for any t, no branch (fast.hpp's sin_flat).
+static inline float sin_any(float t) {
+    const float v = t - (float)((int32_t)(t + 1000.5f) - 1000);
+    const float f = enaga_abs(v + 0.25f) - enaga_abs(v - 0.25f) - v;
+    const float t2 = f * f, t4 = t2 * t2;
+    return f * ((6.28318531f + t2 * -41.3417022f) + t4 * ((81.6052493f + t2 * -76.7058597f) + t4 * 42.0586939f));
+}
+
+void easydaw_fm_keys(float *restrict x, float *restrict turn, uint32_t n, float *restrict state, float dt, float floor,
+                     float ik, float tk) {
+    float p = state[0], index = state[1], tine = state[2];
+    for (uint32_t i = 0; i < n; i++) {
+        turn[i] = p + index * turn[i];
+        x[i] *= tine;
+        p += dt;
+        p -= p >= 1.0f ? 1.0f : 0.0f;
+        index = floor + (index - floor) * ik;
+        tine *= tk;
+    }
+    for (uint32_t i = 0; i < n; i++) x[i] += sin_any(turn[i]);
+    state[0] = p, state[1] = index, state[2] = tine;
+}
+
+void easydaw_keys_out(float *restrict out, const float *restrict x, const float *restrict amp, uint32_t n,
+                      float *restrict state, float c, float level) {
+    float lp = state[0], offset = state[1], last = state[2];
+    for (uint32_t i = 0; i < n; i++) {
+        lp += c * (x[i] - lp);
+        offset *= 0.985f;                              // the note before, gone in about 3 ms
+        last = lp * amp[i] * level + offset;
+        out[i] += last;
+    }
+    state[0] = lp, state[1] = offset, state[2] = last;
+}
+
+void easydaw_offset_add(float *restrict out, const float *restrict x, uint32_t n, float *restrict state) {
+    float offset = state[0], last = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        offset *= 0.985f;
+        last = x[i] + offset;
+        out[i] += last;
+    }
+    state[0] = offset, state[1] = last;
+}
+
+void easydaw_breath(float *restrict x, uint32_t n, float *restrict lp_io, uint32_t *restrict seed_io, float air) {
+    uint32_t seed = *seed_io;
+    float lp = *lp_io;
+    for (uint32_t i = 0; i < n; i++) {
+        seed = seed * 1664525u + 1013904223u;
+        const float w = air * (float)((int32_t)(seed >> 8) - (1 << 23));
+        lp += 0.05f * (w - lp);
+        x[i] += w - lp;
+    }
+    *seed_io = seed, *lp_io = lp;
+}
+
+void easydaw_times(float *restrict x, const float *restrict g, uint32_t n, float level) {
+    for (uint32_t i = 0; i < n; i++) x[i] *= g[i] * level;
+}
+
+void easydaw_gain_out(float *restrict out, const float *restrict x, const float *restrict g, uint32_t n, float level, float fade,
+                      float *restrict state) {
+    float offset = state[0], last = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        last = x[i] * g[i] * level + offset;
+        offset *= fade;
+        out[i] += last;
+    }
+    state[0] = offset, state[1] = last;
+}
+
+int easydaw_bass_env(float *restrict amp_out, float *restrict x, uint32_t n, float *restrict state, int32_t *restrict stage_io,
+                     uint32_t *restrict seed_io, const easydaw_bass_env_set *restrict set) {
+    float amp = state[0], dt = state[1], env = state[2], scoop = state[3], blat = state[4];
+    int32_t stage = *stage_io, ended = 0;
+    uint32_t seed = *seed_io;
+    const float step = set->attack_step, sustain = set->sustain, decay_keep = set->decay_keep, release_keep = set->release_keep;
+    const float target = set->target, glide = set->glide, filter_keep = set->filter_keep;
+    const int32_t tuba = set->tuba;
+    const float scoop_keep = tuba ? set->scoop_keep : 1.0f, blat_keep = tuba ? set->blat_keep : 1.0f;
+    const float tuba_step = tuba ? step * 0.5f : 0.0f, noise = tuba ? 0.35f * (1.0f / (float)(1 << 23)) : 0.0f;
+    for (uint32_t i = 0; i < n; i++) {
+        const float up = amp + step, held = sustain + (amp - sustain) * decay_keep, down = amp * release_keep;
+        const int topped = stage == 1 && up >= 1.0f, gone = stage == 3 && down < 1e-4f;
+        float next = stage == 1 ? (topped ? 1.0f : up) : amp;
+        next = stage == 2 ? held : next;
+        next = stage == 3 ? (gone ? 0.0f : down) : next;
+        stage = topped ? 2 : stage;
+        stage = gone ? 0 : stage;
+        const int rising = stage == 1;                 // (still rising after this sample's step)
+        ended |= gone;
+        dt += (target - dt) * glide;
+        amp = next - (rising ? tuba_step : 0.0f);      // (the tuba: about 8 ms up)
+        scoop *= scoop_keep;
+        blat *= blat_keep;
+        seed = seed * 1664525u + 1013904223u;
+        x[i] = noise * blat * (float)((int32_t)(seed >> 8) - (1 << 23));
+        env *= filter_keep;
+        amp_out[i] = amp;
+    }
+    state[0] = amp, state[1] = dt, state[2] = env, state[3] = scoop, state[4] = blat;
+    *stage_io = stage;
+    if (tuba) *seed_io = seed;
+    return ended;
+}
+
+void easydaw_upright(float *restrict z, const float *restrict push, uint32_t n, float *restrict string, uint32_t mask,
+                     uint32_t *restrict at_io, uint32_t whole, float f, float loop, float damp, float body, float c,
+                     float more_body, float touch_rate, float *restrict state) {
+    float prev = state[0], body_low = state[1], body_band = state[2], tone1 = state[3], tone2 = state[4], touch = state[5];
+    uint32_t at = *at_io;
+    for (uint32_t i = 0; i < n; i++) {
+        const float a = string[(at - whole - 1) & mask], b = string[(at - whole) & mask];
+        const float y = a + (b - a) * f;
+        prev += loop * (y - prev);
+        string[at] = damp * prev + push[i];
+        at = (at + 1) & mask;
+        body_low += body * body_band;
+        body_band += body * (y - body_low - 0.7f * body_band);
+        tone1 += c * (y + more_body * body_band - tone1);   // RESONANCE: more of the body
+        tone2 += c * (tone1 - tone2);
+        touch += (1.0f - touch) * touch_rate;
+        z[i] = tone2 * touch;
+    }
+    state[0] = prev, state[1] = body_low, state[2] = body_band, state[3] = tone1, state[4] = tone2, state[5] = touch;
+    *at_io = at;
+}
+
+void easydaw_bow(float *restrict push, uint32_t n, float *restrict state, float dt, float step, float k) {
+    float bw = state[0], bp = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        bp += dt;
+        bp -= bp >= 1.0f ? 1.0f : 0.0f;
+        bw += step;
+        push[i] = k * bw * (2.0f * bp - 1.0f);
+    }
+    state[0] = bw, state[1] = bp;
+}
+
+float easydaw_sine_add(float *restrict x, uint32_t n, float p, float step, float k) {
+    for (uint32_t i = 0; i < n; i++) {
+        x[i] += k * sin01(p);
+        p += step;
+        p -= p >= 1.0f ? 1.0f : 0.0f;
+    }
+    return p;
+}
+
+void easydaw_string_wave(float *restrict z, uint32_t n, float *restrict state, float dt, float sync, float width) {
+    float phase = state[0], sync_phase = state[1];
+    const float rate = dt * (1.0f + 3.0f * sync), edge = 0.5f - 0.4f * width;
+    for (uint32_t i = 0; i < n; i++) {
+        phase += dt;
+        const float sp = sync_phase + rate;
+        sync_phase = phase >= 1.0f ? 0.0f : sp - (float)(int32_t)sp;
+        phase -= phase >= 1.0f ? 1.0f : 0.0f;
+        const float sw = sync * (2.0f * sync_phase - 1.0f) + width * (phase < edge ? 0.5f : -0.5f);
+        z[i] += sw * enaga_abs(z[i]);
+    }
+    state[0] = phase, state[1] = sync_phase;
+}
+
+static inline float within1(float v) { return v > 1.0f ? 1.0f : v < -1.0f ? -1.0f : v; }
+
+#define TUBE_IN                                                                                                         \
+    float *restrict const bore = t->bore, *restrict const side = t->side;                                               \
+    uint32_t at = t->at, sat = t->side_at, seed = t->seed;                                                              \
+    const uint32_t bi = t->bi, si = t->si, bm = 2047u, sm = 511u;                                                       \
+    const float bf = t->bf, sf = t->sf, push = t->push, airy = t->airy;                                                 \
+    float refl = t->refl, dci = t->dc_in, dco = t->dc_out;
+// The same rings read through other names, said not to overlap the writes: true as long as what is read was written
+// more samples back than cl6x overlaps iterations (the callers check bi and si: FAR_ENOUGH).
+#define TUBE_READS const float *restrict const rbore = bore, *restrict const rside = side;
+#define FAR_ENOUGH 12u
+#define TUBE_OUT t->at = at, t->side_at = sat, t->seed = seed, t->refl = refl, t->dc_in = dci, t->dc_out = dco;
+
+static void flute_far(const float *restrict amp, float *restrict x, uint32_t n, easydaw_tube *restrict t) {
+    TUBE_IN
+    TUBE_READS
+    for (uint32_t i = 0; i < n; i++) {
+        seed = seed * 1664525u + 1013904223u;
+        const float env = within1(amp[i] * (1.0f / 0.85f));
+        const float breath = env * push * (1.0f + airy * (float)((int32_t)(seed >> 8) - (1 << 23)));
+        const float b0 = rbore[(at - bi - 1) & bm], b1 = rbore[(at - bi) & bm], back = b0 + (b1 - b0) * bf;
+        refl = -0.3f * back + 0.7f * refl;             // the open end: inverted, the highs lost
+        dco = refl - dci + 0.995f * dco;               // no DC round the loop
+        dci = refl;
+        side[sat] = breath - 0.5f * dco;               // into the jet...
+        sat = (sat + 1) & sm;
+        const float j0 = rside[(sat - si - 1) & sm], j1 = rside[(sat - si) & sm];
+        const float jet = j0 + (j1 - j0) * sf;         // ...which reaches the edge later
+        bore[at] = within1(jet * (jet * jet - 1.0f)) + 0.5f * dco;   // and is split there
+        at = (at + 1) & bm;
+        x[i] = 0.6f * back;
+    }
+    TUBE_OUT
+}
+
+static void flute_near(const float *restrict amp, float *restrict x, uint32_t n, easydaw_tube *restrict t) {
+    TUBE_IN
+    for (uint32_t i = 0; i < n; i++) {
+        seed = seed * 1664525u + 1013904223u;
+        const float env = within1(amp[i] * (1.0f / 0.85f));
+        const float breath = env * push * (1.0f + airy * (float)((int32_t)(seed >> 8) - (1 << 23)));
+        const float b0 = bore[(at - bi - 1) & bm], b1 = bore[(at - bi) & bm], back = b0 + (b1 - b0) * bf;
+        refl = -0.3f * back + 0.7f * refl;             // the open end: inverted, the highs lost
+        dco = refl - dci + 0.995f * dco;               // no DC round the loop
+        dci = refl;
+        side[sat] = breath - 0.5f * dco;               // into the jet...
+        sat = (sat + 1) & sm;
+        const float j0 = side[(sat - si - 1) & sm], j1 = side[(sat - si) & sm];
+        const float jet = j0 + (j1 - j0) * sf;         // ...which reaches the edge later
+        bore[at] = within1(jet * (jet * jet - 1.0f)) + 0.5f * dco;   // and is split there
+        at = (at + 1) & bm;
+        x[i] = 0.6f * back;
+    }
+    TUBE_OUT
+}
+
+void easydaw_flute(const float *restrict amp, float *restrict x, uint32_t n, easydaw_tube *restrict t) {
+    if (t->bi >= FAR_ENOUGH && t->si >= FAR_ENOUGH) flute_far(amp, x, n, t);
+    else flute_near(amp, x, n, t);
+}
+
+static void clarinet_far(const float *restrict amp, float *restrict x, uint32_t n, easydaw_tube *restrict t) {
+    TUBE_IN
+    TUBE_READS
+    (void)rside;
+    (void)side, (void)sat, (void)si, (void)sm, (void)sf, (void)dci, (void)dco;
+    for (uint32_t i = 0; i < n; i++) {
+        seed = seed * 1664525u + 1013904223u;
+        const float e = amp[i] * (1.0f / 0.85f), env = e < 1.0f ? e : 1.0f;
+        const float breath = env * push * (1.0f + airy * (float)((int32_t)(seed >> 8) - (1 << 23)));
+        const float b0 = rbore[(at - bi - 1) & bm], b1 = rbore[(at - bi) & bm], back = b0 + (b1 - b0) * bf;
+        const float diff = -0.95f * 0.5f * (back + refl) - breath;   // the bell: a gentle low-pass
+        refl = back;
+        const float reed = within1(0.7f - 0.3f * diff);
+        bore[at] = breath + diff * reed;
+        at = (at + 1) & bm;
+        x[i] = back;
+    }
+    TUBE_OUT
+}
+
+static void clarinet_near(const float *restrict amp, float *restrict x, uint32_t n, easydaw_tube *restrict t) {
+    TUBE_IN
+    (void)side, (void)sat, (void)si, (void)sm, (void)sf, (void)dci, (void)dco;
+    for (uint32_t i = 0; i < n; i++) {
+        seed = seed * 1664525u + 1013904223u;
+        const float e = amp[i] * (1.0f / 0.85f), env = e < 1.0f ? e : 1.0f;
+        const float breath = env * push * (1.0f + airy * (float)((int32_t)(seed >> 8) - (1 << 23)));
+        const float b0 = bore[(at - bi - 1) & bm], b1 = bore[(at - bi) & bm], back = b0 + (b1 - b0) * bf;
+        const float diff = -0.95f * 0.5f * (back + refl) - breath;   // the bell: a gentle low-pass
+        refl = back;
+        const float reed = within1(0.7f - 0.3f * diff);
+        bore[at] = breath + diff * reed;
+        at = (at + 1) & bm;
+        x[i] = back;
+    }
+    TUBE_OUT
+}
+
+void easydaw_clarinet(const float *restrict amp, float *restrict x, uint32_t n, easydaw_tube *restrict t) {
+    if (t->bi >= FAR_ENOUGH) clarinet_far(amp, x, n, t);
+    else clarinet_near(amp, x, n, t);
+}
+
+static void reed_far(const float *restrict amp, float *restrict x, uint32_t n, easydaw_tube *restrict t) {
+    TUBE_IN
+    TUBE_READS
+    (void)dci, (void)dco;
+    for (uint32_t i = 0; i < n; i++) {
+        seed = seed * 1664525u + 1013904223u;
+        const float e = amp[i] * (1.0f / 0.85f), env = e < 1.0f ? e : 1.0f;
+        const float breath = env * push * (1.0f + airy * (float)((int32_t)(seed >> 8) - (1 << 23)));
+        const float b0 = rbore[(at - bi - 1) & bm], b1 = rbore[(at - bi) & bm], back = b0 + (b1 - b0) * bf;
+        const float s0 = rside[(sat - si - 1) & sm], s1 = rside[(sat - si) & sm], short_back = s0 + (s1 - s0) * sf;
+        const float tt = -0.95f * 0.5f * (back + refl);
+        refl = back;
+        const float out = tt - short_back, diff = breath - out;
+        const float reed = within1(0.7f + 0.3f * diff);
+        side[sat] = tt;
+        sat = (sat + 1) & sm;
+        bore[at] = breath - diff * reed - tt;
+        at = (at + 1) & bm;
+        x[i] = out;
+    }
+    TUBE_OUT
+}
+
+static void reed_near(const float *restrict amp, float *restrict x, uint32_t n, easydaw_tube *restrict t) {
+    TUBE_IN
+    (void)dci, (void)dco;
+    for (uint32_t i = 0; i < n; i++) {
+        seed = seed * 1664525u + 1013904223u;
+        const float e = amp[i] * (1.0f / 0.85f), env = e < 1.0f ? e : 1.0f;
+        const float breath = env * push * (1.0f + airy * (float)((int32_t)(seed >> 8) - (1 << 23)));
+        const float b0 = bore[(at - bi - 1) & bm], b1 = bore[(at - bi) & bm], back = b0 + (b1 - b0) * bf;
+        const float s0 = side[(sat - si - 1) & sm], s1 = side[(sat - si) & sm], short_back = s0 + (s1 - s0) * sf;
+        const float tt = -0.95f * 0.5f * (back + refl);
+        refl = back;
+        const float out = tt - short_back, diff = breath - out;
+        const float reed = within1(0.7f + 0.3f * diff);
+        side[sat] = tt;
+        sat = (sat + 1) & sm;
+        bore[at] = breath - diff * reed - tt;
+        at = (at + 1) & bm;
+        x[i] = out;
+    }
+    TUBE_OUT
+}
+
+void easydaw_reed(const float *restrict amp, float *restrict x, uint32_t n, easydaw_tube *restrict t) {
+    if (t->bi >= FAR_ENOUGH && t->si >= FAR_ENOUGH) reed_far(amp, x, n, t);
+    else reed_near(amp, x, n, t);
+}
+
+float easydaw_env_curve(float *restrict o, uint32_t n, float a, float mul, float add) {
+    for (uint32_t i = 0; i < n; i++) {
+        a = a * mul + add;
+        a = a < 1.0f ? a : 1.0f;
+        o[i] = a;
+    }
+    return a;
+}
+
+void easydaw_organ(float *restrict x, uint32_t n, float *restrict state, float r, float q) {
+    float s = state[0], c = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        const float s2 = 2.0f * s * c, c2 = 1.0f - 2.0f * s * s, s3 = s * (3.0f - 4.0f * s * s);
+        x[i] = 0.5f * (s + 0.6f * s2 + 0.4f * s3 + 0.25f * 2.0f * s2 * c2);
+        const float nc = c * r - s * q;
+        s = s * r + c * q;
+        c = nc;
+    }
+    state[0] = s, state[1] = c;
+}
+
+void easydaw_choir(float *restrict x, uint32_t n, float *restrict state, uint32_t *restrict seed_io, float f1, float f2) {
+    float l1 = state[0], b1 = state[1], l2 = state[2], b2 = state[3], br = state[4];
+    uint32_t seed = *seed_io;
+    for (uint32_t i = 0; i < n; i++) {
+        const float saw = x[i];
+        l1 += f1 * b1;
+        b1 += f1 * (saw - l1 - 0.25f * b1);
+        l2 += f2 * b2;
+        b2 += f2 * (saw - l2 - 0.3f * b2);
+        seed = seed * 1664525u + 1013904223u;
+        br += 0.2f * ((float)((int32_t)(seed >> 8) - (1 << 23)) * (1.0f / (float)(1 << 23)) - br);
+        x[i] = 0.35f * (b1 + 0.6f * b2) + 0.15f * saw + 0.03f * br;
+    }
+    state[0] = l1, state[1] = b1, state[2] = l2, state[3] = b2, state[4] = br, *seed_io = seed;
+}
+
+void easydaw_wind_breath(float *restrict x, const float *restrict amp, uint32_t n, float *restrict lp_io,
+                         uint32_t *restrict seed_io, float air) {
+    uint32_t seed = *seed_io;
+    float lp = *lp_io;
+    for (uint32_t i = 0; i < n; i++) {
+        seed = seed * 1664525u + 1013904223u;
+        const float wn = air * (float)((int32_t)(seed >> 8) - (1 << 23));
+        lp += 0.05f * (wn - lp);
+        x[i] += (wn - lp) * (amp[i] < 1.0f ? amp[i] : 1.0f);
+    }
+    *seed_io = seed, *lp_io = lp;
+}
+
+void easydaw_open_lp(float *restrict x, const float *restrict amp, uint32_t n, float *restrict state, float open0, float open1) {
+    float l1 = state[0], l2 = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        const float gg = open0 + open1 * amp[i];
+        l1 += gg * (x[i] - l1);
+        l2 += gg * (l1 - l2);
+        x[i] = l2;
+    }
+    state[0] = l1, state[1] = l2;
+}
+
+void easydaw_wind_out(float *restrict out, const float *restrict x, const float *restrict amp, uint32_t n,
+                      float *restrict state, float swell, float top, float dl) {
+    float hp = state[0], lv = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        hp += 0.004f * (x[i] - hp);
+        const float a = swell * amp[i], gain = a < top ? a : top;
+        lv += dl;
+        out[i] += (x[i] - hp) * gain * lv;
+    }
+    state[0] = hp, state[1] = lv;
+}
+
+void easydaw_tilt(float *restrict x, uint32_t n, float *restrict state, float cd, float dcd, float wet, float dwet, float br,
+                  float dbr) {
+    float ld = state[0], lb = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        cd += dcd, wet += dwet, br += dbr;
+        const float v = x[i];
+        ld += cd * (v - ld);
+        lb += 0.18f * (v - lb);
+        x[i] = v + wet * (ld - v) + br * (v - lb);
+    }
+    state[0] = ld, state[1] = lb;
+}
+
+void easydaw_vowel(float *restrict x, uint32_t n, float *restrict state, float v, float dv, float f1, float df1, float f2,
+                   float df2, float q) {
+    float l1 = state[0], b1 = state[1], l2 = state[2], b2 = state[3];
+    for (uint32_t i = 0; i < n; i++) {
+        v += dv, f1 += df1, f2 += df2;
+        const float s = x[i];
+        l1 += f1 * b1;
+        b1 += f1 * (s - l1 - q * b1);
+        l2 += f2 * b2;
+        b2 += f2 * (s - l2 - q * b2);
+        const float formants = 2.2f * q * b1 + 1.5f * q * b2;
+        x[i] = s + v * (formants - 0.6f * s);
+    }
+    state[0] = l1, state[1] = b1, state[2] = l2, state[3] = b2;
+}
+
+void easydaw_peak(float *restrict x, uint32_t n, float *restrict state, float add, float dadd) {
+    const float q = 0.25f, f1 = 0.157f;
+    float low = state[0], band = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        add += dadd;
+        const float v = x[i];
+        low += f1 * band;
+        const float high = v - low - q * band;
+        band += f1 * high;
+        x[i] = v + add * band;
+    }
+    state[0] = low, state[1] = band;
+}
+
+void easydaw_octave(float *restrict x, uint32_t n, float *restrict state, float add, float dadd) {
+    float dc = state[0], lp = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        add += dadd;
+        const float v = x[i];
+        lp += 0.08f * (v - lp);
+        const float r = enaga_abs(0.5f * v + lp);
+        dc += 0.002f * (r - dc);
+        x[i] = v + add * (r - dc);
+    }
+    state[0] = dc, state[1] = lp;
+}
+
+void easydaw_hard(float *restrict x, uint32_t n, float h, float dh, float g, float dg, float back, float dback) {
+    for (uint32_t i = 0; i < n; i++) {
+        h += dh, g += dg, back += dback;
+        const float v = x[i], y = enaga_soft_clip(v * g) * back;
+        x[i] = v + h * (y - v);
+    }
+}
+
+void easydaw_fm_delay(float *restrict x, uint32_t n, float *ring, uint32_t mask, uint32_t *restrict at_io, float *restrict state,
+                      float ddepth, float dmixed, float step) {
+    float depth = state[0], mixed = state[1], ph = state[2];
+    uint32_t at = *at_io;
+    const float size = (float)(mask + 1);
+    for (uint32_t i = 0; i < n; i++) {
+        depth += ddepth, mixed += dmixed;
+        const float v = x[i];
+        ring[at] = v;
+        const float r = (float)at + size - (2.0f + depth * (1.0f + enaga_sin_turns(ph)));
+        const uint32_t k = (uint32_t)(int32_t)r;
+        const float f = r - (float)(int32_t)r, a = ring[k & mask], b = ring[(k + 1) & mask];
+        x[i] = v + mixed * (a + (b - a) * f - v);
+        ph += step;
+        ph -= ph >= 1.0f ? 1.0f : 0.0f;
+        at = (at + 1) & mask;
+    }
+    state[0] = depth, state[1] = mixed, state[2] = ph, *at_io = at;
+}
+
+void easydaw_tone_noise(float *restrict x, uint32_t n, float *restrict state, uint32_t *restrict seed_io, float damount) {
+    float amount = state[0], env = state[1], lp = state[2];
+    uint32_t seed = *seed_io;
+    for (uint32_t i = 0; i < n; i++) {
+        amount += damount;
+        const float v = x[i], a = enaga_abs(v);
+        env += (a > env ? 0.05f : 0.0004f) * (a - env);
+        seed = seed * 1664525u + 1013904223u;
+        lp += 0.5f * ((float)(int32_t)seed * (1.0f / 2147483648.0f) - lp);
+        x[i] = v + amount * env * lp;
+    }
+    state[0] = amount, state[1] = env, state[2] = lp, *seed_io = seed;
+}
+
+// (The reads are 270 samples back at least: the ring read through another name, said not to overlap the writes.)
+void easydaw_vibrato(float *restrict x, uint32_t n, float *ring, uint32_t mask, uint32_t *restrict at_io, float *restrict state,
+                     const float *restrict steps) {
+    float *restrict const w = ring;
+    const float *restrict const r = ring;
+    float vib_mix = state[0], depth_v = state[1], cho = state[2], depth_c = state[3], pv = state[4], pc = state[5];
+    const float dvm = steps[0], ddv = steps[1], dcho = steps[2], ddc = steps[3], step_v = steps[4], step_c = steps[5];
+    const float size = (float)(mask + 1);
+    uint32_t at = *at_io;
+    for (uint32_t i = 0; i < n; i++) {
+        vib_mix += dvm, depth_v += ddv, cho += dcho, depth_c += ddc;
+        const float v = x[i];
+        w[at] = v;
+        const float dv = 300.0f + depth_v * enaga_sin_turns(pv), dc = 500.0f + depth_c * enaga_sin_turns(pc);
+        pv += step_v, pc += step_c;
+        pv -= pv >= 1.0f ? 1.0f : 0.0f, pc -= pc >= 1.0f ? 1.0f : 0.0f;
+        const float rv = (float)at - dv + size, rc = (float)at - dc + size;
+        const int32_t jv = (int32_t)rv, jc = (int32_t)rc;
+        const uint32_t iv = (uint32_t)jv & mask, ic = (uint32_t)jc & mask;
+        const float fv = rv - (float)jv, fc = rc - (float)jc;
+        const float tv = r[iv] + (r[(iv + 1) & mask] - r[iv]) * fv;
+        const float tc = r[ic] + (r[(ic + 1) & mask] - r[ic]) * fc;
+        const float y = v + vib_mix * (tv - v);
+        x[i] = y + 0.5f * cho * (tc - y);
+        at = (at + 1) & mask;
+    }
+    state[0] = vib_mix, state[1] = depth_v, state[2] = cho, state[3] = depth_c, state[4] = pv, state[5] = pc;
+    *at_io = at;
+}
+
+void easydaw_drum_wave(float *restrict out, uint32_t n, float *restrict state, int32_t wave, float base, float bend,
+                       float bend_keep, float body_keep, float ratio2, float level2, float hard, float width) {
+    float pitch = state[0], phase = state[1], phase2 = state[2], amp = state[3];
+    for (uint32_t i = 0; i < n; i++) {
+        const float inc = enaga_abs(base + pitch * bend);
+        const float tri = 4.0f * (phase < 0.5f ? phase : 1.0f - phase) - 1.0f;
+        const float square = ((phase < width ? 1.0f : 0.0f) - width) * 1.4f;   // (no DC, whatever the width)
+        const float sine = sin01(phase), hardened = sine + ((phase < 0.5f ? 0.7f : -0.7f) - sine) * hard;
+        float tone = wave == 1 ? tri : hardened;
+        tone = wave == 2 ? square : tone;
+        tone += level2 * sin01(phase2);
+        phase2 += inc * ratio2;
+        phase2 = phase2 >= 1.0f ? phase2 - 1.0f : phase2;
+        phase += inc;
+        phase = phase >= 1.0f ? phase - 1.0f : phase;
+        pitch *= bend_keep;
+        out[i] = tone * amp;
+        amp *= body_keep;
+    }
+    state[0] = pitch, state[1] = phase, state[2] = phase2, state[3] = amp;
+}
+
+float easydaw_croak(float *restrict x, uint32_t n, float am, float inc, float depth) {
+    for (uint32_t i = 0; i < n; i++) {
+        x[i] *= 1.0f - depth * (0.5f + 0.5f * sin01(am));
+        am += inc;
+        am = am >= 1.0f ? am - 1.0f : am;
+    }
+    return am;
+}
+
+void easydaw_attack(float *restrict x, uint32_t n, float *restrict state, float level, float per_attack, float tail_keep) {
+    float at = state[0], tail = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        x[i] *= level * at * per_attack + tail;
+        at += 1.0f;
+        tail *= tail_keep;
+    }
+    state[0] = at, state[1] = tail;
+}
+
+float easydaw_add_offset(float *restrict out, const float *restrict x, uint32_t n, float offset, float keep) {
+    for (uint32_t i = 0; i < n; i++) {
+        out[i] += x[i] + offset;
+        offset *= keep;
+    }
+    return offset;
+}
+
+// ---- Voices (SPLIT, KEY, LOOPER) ----
+
+// ROBOT: a comb read at least 16 frames back (more than the iterations in flight: the read goes through its own
+// restrict alias), a ringing sine under it. state = {length, ring phase}; the length glides by dd a sample.
+void easydaw_robot(float *restrict x, uint32_t n, float *ring, uint32_t mask, uint32_t *restrict at_io,
+                   float *restrict state, float dd, float fb, float gain, float mix, float rs) {
+    float *restrict const w = ring;
+    const float *restrict const r = ring;
+    const float size = (float)(mask + 1);
+    uint32_t at = *at_io;
+    float d = state[0], ph = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        const float v = x[i];
+        const float rr = (float)at + size - d;
+        const uint32_t k = (uint32_t)(int32_t)rr;
+        const float f = rr - (float)k, a = r[k & mask], b = r[(k + 1) & mask];
+        const float y = v + fb * (a + (b - a) * f);
+        w[at] = y;
+        at = (at + 1) & mask;
+        d += dd;
+        const float wet = (0.6f * v + gain * y) * (0.75f + 0.25f * sin01(ph));
+        ph += rs;
+        ph -= ph >= 1.0f ? 1.0f : 0.0f;
+        x[i] = v + (wet - v) * mix;
+    }
+    state[0] = d, state[1] = ph;
+    *at_io = at;
+}
+
+// A release: the fade falls by fall a sample (never below 0), times level. Returns the fade.
+float easydaw_fade_out(float *restrict x, uint32_t n, float fade, float fall, float level) {
+    for (uint32_t i = 0; i < n; i++) {
+        fade -= fall;
+        fade = fade > 0.0f ? fade : 0.0f;
+        x[i] *= fade * level;
+    }
+    return fade;
+}
+
+// An attack: up by rise a sample, held at 1. Returns where it got (may pass 1).
+float easydaw_fade_in(float *restrict x, uint32_t n, float f, float rise) {
+    for (uint32_t i = 0; i < n; i++) {
+        x[i] *= f < 1.0f ? f : 1.0f;
+        f += rise;
+    }
+    return f;
+}
+
+// LOOPER near where it goes round: read with a dip at both ends. state = {position, fade}.
+void easydaw_loop_seam(float *restrict out, const float *restrict d, uint32_t n, float *restrict state, float lo,
+                       float hi, float step, float inv_seam, float fall, float level) {
+    const float span = hi - lo;
+    float pos = state[0], fade = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        pos -= pos >= hi ? span : 0.0f;
+        pos += pos < lo ? span : 0.0f;
+        const uint32_t k = (uint32_t)(int32_t)pos;
+        const float t = pos - (float)k, a = d[k], s = a + (d[k + 1] - a) * t;
+        const float e1 = pos - lo, e2 = hi - pos, edge = e1 < e2 ? e1 : e2, dip = edge * inv_seam;
+        pos += step;
+        fade -= fall;
+        fade = fade > 0.0f ? fade : 0.0f;
+        out[i] = s * (dip < 1.0f ? dip : 1.0f) * fade * level;
+    }
+    state[0] = pos, state[1] = fade;
+}
+
+// A read near a sound's end, fading out over its last frames (past the end: silent).
+float easydaw_end_read(float *restrict out, const float *restrict d, uint32_t n, float pos, float step, float end,
+                       float inv_fade, float level) {
+    for (uint32_t i = 0; i < n; i++) {
+        const float at0 = pos < end - 1.0f ? pos : end - 1.0f, gone = end - pos;
+        const float at = at0 > 0.0f ? at0 : 0.0f;   // (clamped first, as the C++ read: the same frame)
+        const uint32_t k = (uint32_t)(int32_t)at;
+        const float t = at - (float)k, a = d[k], left = (gone > 0.0f ? gone : 0.0f) * inv_fade;
+        out[i] = (a + (d[k + 1] - a) * t) * (left < 1.0f ? left : 1.0f) * level;
+        pos += step;
+    }
+    return pos;
+}
+
+
+// ---- Track effects (groove.cpp) ----
+
+// GRAVE / AIGU: two one-poles, their gains gliding. state = {gain low, gain high, low, high}.
+void easydaw_eq(float *restrict x, uint32_t n, float *restrict state, float sl, float sh, float lg, float hg) {
+    float gl = state[0], gh = state[1], low = state[2], high = state[3];
+    for (uint32_t i = 0; i < n; i++) {
+        const float v = x[i];
+        gl += sl, gh += sh;
+        low += lg * (v - low);
+        high += hg * (v - high);
+        x[i] = v + gl * low + gh * (v - high);
+    }
+    state[0] = gl, state[1] = gh, state[2] = low, state[3] = high;
+}
+
+// ECRASE: a new value (on fewer steps) every hold samples, held between. state = {held}; count kept by the caller.
+float easydaw_crush(float *restrict x, uint32_t n, float held, int32_t *restrict count_io, int32_t hold, float steps,
+                    float inv) {
+    int32_t count = *count_io;
+    for (uint32_t i = 0; i < n; i++) {
+        const int32_t fresh = count >= hold - 1;
+        count = fresh ? 0 : count + 1;
+        const float q = (float)(int32_t)(x[i] * steps) * inv;
+        held = fresh ? q : held;
+        x[i] = held;
+    }
+    *count_io = count;
+    return held;
+}
+
+// CRUNCH: driven, held every hold samples on fewer steps. right may be 0 (then hr unused).
+void easydaw_crunch(float *restrict x, float *restrict y, uint32_t n, float *restrict held_io, int32_t *restrict count_io,
+                    int32_t hold, float drive, float steps, float back) {
+    int32_t count = *count_io;
+    float held = held_io[0], hr = held_io[1];
+    if (y) {
+        for (uint32_t i = 0; i < n; i++) {
+            count += 1;
+            const int32_t fresh = count >= hold;
+            count = fresh ? 0 : count;
+            const float q = (float)(int32_t)(enaga_soft_clip(x[i] * drive) * steps) * back;
+            const float qr = (float)(int32_t)(enaga_soft_clip(y[i] * drive) * steps) * back;
+            held = fresh ? q : held;
+            hr = fresh ? qr : hr;
+            x[i] = held, y[i] = hr;
+        }
+    } else {
+        for (uint32_t i = 0; i < n; i++) {
+            count += 1;
+            const int32_t fresh = count >= hold;
+            count = fresh ? 0 : count;
+            const float q = (float)(int32_t)(enaga_soft_clip(x[i] * drive) * steps) * back;
+            held = fresh ? q : held;
+            x[i] = held;
+        }
+    }
+    held_io[0] = held, held_io[1] = hr;
+    *count_io = count;
+}
+
+// RADIO's band: (tops - lows) * k.
+void easydaw_band(float *restrict x, const float *restrict tops, const float *restrict lows, uint32_t n, float k) {
+    for (uint32_t i = 0; i < n; i++) x[i] = (tops[i] - lows[i]) * k;
+}
+
+// BAISSE: lower under the kick.
+void easydaw_duck(float *restrict x, const float *restrict duck, uint32_t n, float a) {
+    for (uint32_t i = 0; i < n; i++) x[i] *= 1.0f - a * duck[i];
+}
+
+// The kick followed (its lows): duck[] 0..1. state = {lp, env}.
+void easydaw_kick_follow(float *restrict duck, const float *restrict lows, uint32_t n, float *restrict state, float back) {
+    float lp = state[0], env = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        lp += 0.0156f * (lows[i] - lp);
+        const float a = enaga_abs(lp);
+        env += (a > env ? 0.0042f : back) * (a - env);
+        const float d = env * (1.0f / 0.8f);
+        duck[i] = d < 1.0f ? d : 1.0f;
+    }
+    state[0] = lp, state[1] = env;
+}
+
+// HACHE: up by up a sample at each length's start (held at 1, rising again only when off), else down by down.
+// state = {gain, phase}; rise kept by the caller.
+void easydaw_chop(float *restrict x, uint32_t n, float *restrict state, int32_t *restrict rise_io, int32_t off, float up,
+                  float down, float step) {
+    float g = state[0], ph = state[1];
+    int32_t rise = *rise_io;
+    for (uint32_t i = 0; i < n; i++) {
+        const float u = g + up;
+        const int32_t full = u >= 1.0f;
+        const float gu = full ? 1.0f : u;
+        g = rise ? gu : g * down;
+        rise = rise & (full ? off : 1);
+        x[i] *= g;
+        ph += step;
+        const int32_t wrap = ph >= 1.0f;
+        ph -= wrap ? 1.0f : 0.0f;
+        rise |= wrap;
+    }
+    state[0] = g, state[1] = ph;
+    *rise_io = rise;
+}
+
+// PUNCH: two followers of the kit's level; tr[] the gain (never above 1). state = {fast, slow}; p glides by dp.
+void easydaw_punch(float *restrict tr, const float *restrict l, const float *restrict r, uint32_t n, float *restrict state,
+                   float p, float dp) {
+    float fast = state[0], slow = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        const float a = enaga_abs(l[i]) + enaga_abs(r[i]);
+        fast += (a > fast ? 0.3f : 0.006f) * (a - fast);
+        slow += (a > slow ? 0.003f : 0.0006f) * (a - slow);
+        tr[i] = (fast - slow) * enaga_reciprocal(fast + 1e-5f);
+    }
+    state[0] = fast, state[1] = slow;
+    for (uint32_t i = 0; i < n; i++) {
+        p += dp;
+        const float v = tr[i], t = v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v;
+        const float up = p > 0.0f ? p : 0.0f, down = p < 0.0f ? -p : 0.0f;
+        tr[i] = enaga_reciprocal(1.0f + 6.0f * (up * (1.0f - t) + down * t));
+    }
+}
+
+// FLANGER: fed back through a 512-frame memory read t frames back. state = {feed, time}; t glides by dt, feed by df.
+// Read far enough back (more than the iterations in flight) through its own restrict alias; else the plain loop.
+#define FLANGE_FAR(TWO)                                                                                            \
+    for (uint32_t k = 0; k < n; k++) {                                                                             \
+        const float back = (float)at - t + 512.0f;                                                                 \
+        const uint32_t whole = (uint32_t)(int32_t)back;                                                                    \
+        const float frac = back - (float)whole;                                                                    \
+        const uint32_t w0 = whole & 511u, w1 = (whole + 1u) & 511u;                                                \
+        const float a = r1[w0], b = r1[w1];                                                                        \
+        const float yy = x[k] + fb * (a + frac * (b - a));                                                         \
+        at = (at + 1u) & 511u;                                                                                     \
+        w1p[at] = yy;                                                                                              \
+        const float out = 1.0f - 0.45f * fb;                                                                       \
+        x[k] = yy * out;                                                                                           \
+        if (TWO) {                                                                                                 \
+            const float a2 = r2[w0], b2 = r2[w1];                                                                  \
+            const float y2 = y[k] + fb * (a2 + frac * (b2 - a2));                                                  \
+            w2p[at] = y2;                                                                                          \
+            y[k] = y2 * out;                                                                                       \
+        }                                                                                                          \
+        fb += df, t += dt;                                                                                         \
+    }
+static void flange_far1(float *restrict x, uint32_t n, float *restrict w1p, const float *restrict r1, uint32_t *at_io,
+                        float *fb_io, float *t_io, float df, float dt) {
+    uint32_t at = *at_io;
+    float fb = *fb_io, t = *t_io;
+    float *y = 0, *w2p = 0;
+    const float *r2 = 0;
+    (void)y, (void)w2p, (void)r2;
+    FLANGE_FAR(0)
+    *at_io = at, *fb_io = fb, *t_io = t;
+}
+static void flange_far2(float *restrict x, float *restrict y, uint32_t n, float *restrict w1p, const float *restrict r1,
+                        float *restrict w2p, const float *restrict r2, uint32_t *at_io, float *fb_io, float *t_io,
+                        float df, float dt) {
+    uint32_t at = *at_io;
+    float fb = *fb_io, t = *t_io;
+    FLANGE_FAR(1)
+    *at_io = at, *fb_io = fb, *t_io = t;
+}
+static void flange_near(float *restrict x, float *restrict y, uint32_t n, float *b1, float *b2, uint32_t *at_io,
+                        float *fb_io, float *t_io, float df, float dt) {
+    uint32_t at = *at_io;
+    float fb = *fb_io, t = *t_io;
+    float *const w1p = b1, *const w2p = b2;
+    const float *const r1 = b1, *const r2 = b2;
+    if (y) {
+        FLANGE_FAR(1)
+    } else {
+        FLANGE_FAR(0)
+    }
+    *at_io = at, *fb_io = fb, *t_io = t;
+}
+void easydaw_flange(float *x, float *y, uint32_t n, float *buf, float *buf2, uint32_t *at, float *state, float df,
+                    float dt) {
+    float fb = state[0], t = state[1];
+    const float t_end = t + dt * (float)n, least = t < t_end ? t : t_end;
+    if (least >= (float)FAR_ENOUGH + 2.0f) {
+        if (y) flange_far2(x, y, n, buf, buf, buf2, buf2, at, &fb, &t, df, dt);
+        else flange_far1(x, n, buf, buf, at, &fb, &t, df, dt);
+    } else {
+        flange_near(x, y, n, buf, buf2, at, &fb, &t, df, dt);
+    }
+    state[0] = fb, state[1] = t;
+}
+
+// LOFI: the tape (at half rate) brought back to full rate (a frame, then half way to the next) and mixed in as it
+// glides. *before: the last tape frame.
+void easydaw_lofi_mix(float *restrict x, const float *restrict tape, uint32_t h, float *restrict before_io, float mix,
+                      float step) {
+    float before = *before_io;
+    for (uint32_t i = 0; i < h; i++) {
+        const float t = tape[i], w0 = 0.5f * (before + t);
+        const float m0 = mix + step, m1 = mix + 2.0f * step;
+        mix = m1;
+        x[2 * i] += m0 * (w0 - x[2 * i]);
+        x[2 * i + 1] += m1 * (t - x[2 * i + 1]);
+        before = t;
+    }
+    *before_io = before;
+}
+
+// Pairs averaged: half rate.
+void easydaw_halve(float *restrict half, const float *restrict x, uint32_t h) {
+    for (uint32_t i = 0; i < h; i++) half[i] = 0.5f * (x[2 * i] + x[2 * i + 1]);
+}
+
+// WAH: a singing low-pass + its band, mixed in. state = {w1, w2}.
+void easydaw_wah(float *restrict x, uint32_t n, float *restrict state, float g, float k, float a, float mix, float peak) {
+    float w1 = state[0], w2 = state[1];
+    const float ka = (k + g) * a, g2 = 2.0f * g;
+    for (uint32_t i = 0; i < n; i++) {
+        const float v = x[i];
+        const float hp = (v * a - a * w2) - ka * w1;
+        const float bp = g * hp + w1, lp = g * bp + w2;
+        w1 += g2 * hp;                         // (= g hp + bp, w2 = g bp + lp: the shortest path)
+        w2 += g2 * bp;
+        x[i] = v + mix * (0.6f * lp + peak * bp - v);
+    }
+    state[0] = w1, state[1] = w2;
+}
+
+// RESO past 100: rounded off at 0.7.
+void easydaw_round_off(float *restrict x, uint32_t n, float over) {
+    for (uint32_t i = 0; i < n; i++) {
+        const float v = x[i];
+        x[i] = v + over * (0.7f * enaga_soft_clip(v * (1.0f / 0.7f)) - v);
+    }
+}
+
+// SUB: the note's level followed, then a sine an octave down under it. Returns the follower.
+float easydaw_sub(float *restrict mono, const float *restrict one, uint32_t n, float e, float *restrict ph_io, float dt,
+                  float gain, float step) {
+    float level[ENAGA_BLOCK_FRAMES];
+    for (uint32_t i = 0; i < n; i++) {
+        const float a = enaga_abs(one[i]);
+        e += (a - e) * (a > e ? 0.02f : 0.002f);
+        level[i] = e;
+    }
+    float ph = *ph_io;
+    for (uint32_t i = 0; i < n; i++) {
+        ph += dt;
+        ph -= (float)(int32_t)ph;
+        gain += step;
+        mono[i] += one[i] + gain * level[i] * sin01(ph);
+    }
+    *ph_io = ph;
+    return e;
+}
+
+// A gain gliding across the block.
+void easydaw_ramp(float *restrict x, uint32_t n, float k, float step) {
+    for (uint32_t i = 0; i < n; i++) {
+        k += step;
+        x[i] *= k;
+    }
+}
+
+// TREMOLO: the two sides' gains. Returns the phase.
+float easydaw_tremolo(float *restrict wl, float *restrict wr, uint32_t n, float p, float step, float fx, float l,
+                      float r) {
+    const float base = 1.0f - 0.5f * fx, half = 0.5f * fx;
+    for (uint32_t i = 0; i < n; i++) {
+        const float w = enaga_sin_turns(p) * half;
+        wl[i] = l * (base + w);
+        wr[i] = r * (base - w);
+        p += step;
+        p -= p >= 1.0f ? 1.0f : 0.0f;
+    }
+    return p;
+}
+
+// ---- Master (master.cpp) ----
+
+// VOYELLE: two resonant formant filters, gliding. state = {l1, b1, l2, b2}; glide = {a1, a2, w, d1, d2, dw}.
+void easydaw_talk(float *restrict x, uint32_t n, float *restrict state, const float *restrict glide) {
+    const float damp = 0.18f;
+    float l1 = state[0], b1 = state[1], l2 = state[2], b2 = state[3];
+    float a1 = glide[0], a2 = glide[1], w = glide[2];
+    const float d1 = glide[3], d2 = glide[4], dw = glide[5];
+    for (uint32_t i = 0; i < n; i++) {
+        a1 += d1, a2 += d2, w += dw;
+        const float in = x[i];
+        l1 += a1 * b1;
+        const float h1 = in - l1 - damp * b1;
+        b1 += a1 * h1;
+        l2 += a2 * b2;
+        const float h2 = in - l2 - damp * b2;
+        b2 += a2 * h2;
+        x[i] = in + w * ((b1 + 0.7f * b2) * (damp * 1.2f) - in);
+    }
+    state[0] = l1, state[1] = b1, state[2] = l2, state[3] = b2;
+}
+
+// RADIO (master): 400 Hz to 2.5 kHz. state = {low, high}; a glides by da.
+void easydaw_radio(float *restrict x, uint32_t n, float *restrict state, float a, float da) {
+    float lo = state[0], hi = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        a += da;
+        const float gh = 0.28f - 0.12f * a, in = x[i];
+        hi += gh * (in - hi);
+        lo += 0.051f * (hi - lo);
+        x[i] = in + a * ((hi - lo) * 1.6f - in);
+    }
+    state[0] = lo, state[1] = hi;
+}
+
+// VINYLE: a quiet hiss and rare crackles, the same on both sides. state = {low, pop}.
+void easydaw_vinyl(float *restrict l, float *restrict r, uint32_t n, float *restrict state, uint32_t *restrict seed_io,
+                   float a, float da, float every) {
+    uint32_t seed = *seed_io;
+    float lo0 = state[0], pop = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        a += da;
+        seed = seed * 1664525u + 1013904223u;
+        const float v = (float)(int32_t)seed * (1.0f / 2147483648.0f);
+        lo0 += 0.25f * (v - lo0);
+        const float chance = (float)(int32_t)(seed >> 8) * (1.0f / 16777216.0f);
+        const float hit = 0.12f * a * (v < 0.0f ? -1.0f : 1.0f);
+        pop = chance < every ? hit : pop * 0.6f;
+        const float add = lo0 * 0.006f * a + pop, keep = 1.0f - 0.1f * a;
+        l[i] = l[i] * keep + add;
+        r[i] = r[i] * keep + add;
+    }
+    state[0] = lo0, state[1] = pop;
+    *seed_io = seed;
+}
+
+// ROBOT (master): the mix times a sine (turned by a rotation). state = {re, im}.
+void easydaw_ring(float *restrict l, float *restrict r, uint32_t n, float *restrict state, float c, float s, float dry,
+                  float wet) {
+    float re = state[0], im = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        const float r2 = re * c - im * s;
+        im = re * s + im * c;
+        re = r2;
+        const float g = dry + wet * re;
+        l[i] *= g;
+        r[i] *= g;
+    }
+    state[0] = re, state[1] = im;
+}
+
+// A gain gliding across the block, both sides.
+void easydaw_ramp2(float *restrict l, float *restrict r, uint32_t n, float k, float step) {
+    for (uint32_t i = 0; i < n; i++) {
+        k += step;
+        l[i] *= k;
+        r[i] *= k;
+    }
+}
+
+// Driven into a soft clip and brought back, both gliding.
+void easydaw_drive(float *restrict x, uint32_t n, float d, float dd, float b, float db) {
+    for (uint32_t i = 0; i < n; i++) {
+        d += dd, b += db;
+        x[i] = enaga_soft_clip(x[i] * d) * b;
+    }
+}
+
+// SATURATION: driven into the tape curve; sums[0] += |in|, sums[1] += |out|.
+void easydaw_saturate(float *restrict x, uint32_t n, float drive, float *restrict sums) {
+    float in = 0.0f, out = 0.0f;
+    for (uint32_t i = 0; i < n; i++) {
+        const float v = x[i], y = enaga_soft_clip(v * drive);
+        in += enaga_abs(v);
+        out += enaga_abs(y);
+        x[i] = y;
+    }
+    sums[0] += in, sums[1] += out;
+}
+
+// TRITURE: driven, held, fewer steps, both sides; sums as above. held = {left, right}.
+void easydaw_triture(float *restrict l, float *restrict r, uint32_t n, float *restrict held, int32_t *restrict count_io,
+                     int32_t hold, float drive, float steps, float back, float *restrict sums) {
+    int32_t count = *count_io;
+    float hl = held[0], hr = held[1], in = 0.0f, out = 0.0f;
+    for (uint32_t i = 0; i < n; i++) {
+        const float a = l[i], b = r[i];
+        in += enaga_abs(a) + enaga_abs(b);
+        count += 1;
+        const int32_t fresh = count >= hold;
+        count = fresh ? 0 : count;
+        const float ql = (float)(int32_t)(enaga_soft_clip(a * drive) * steps) * back;
+        const float qr = (float)(int32_t)(enaga_soft_clip(b * drive) * steps) * back;
+        hl = fresh ? ql : hl;
+        hr = fresh ? qr : hr;
+        out += enaga_abs(hl) + enaga_abs(hr);
+        l[i] = hl, r[i] = hr;
+    }
+    held[0] = hl, held[1] = hr, sums[0] = in, sums[1] = out;
+    *count_io = count;
+}
+
+// FILTRE (master): a state-variable filter, low-pass or high-pass by lp, its coefficients gliding.
+// state = {c1, c2}; glide = {a1, a2, a3, lp, d1, d2, d3, dl}.
+void easydaw_svf(float *restrict x, uint32_t n, float *restrict state, const float *restrict glide, float k) {
+    float c1 = state[0], c2 = state[1];
+    float a1 = glide[0], a2 = glide[1], a3 = glide[2], lp = glide[3];
+    const float d1 = glide[4], d2 = glide[5], d3 = glide[6], dl = glide[7];
+    for (uint32_t i = 0; i < n; i++) {
+        a1 += d1, a2 += d2, a3 += d3, lp += dl;
+        const float v0 = x[i], v3 = v0 - c2;
+        const float v1 = a1 * c1 + a2 * v3;
+        const float v2 = c2 + a2 * c1 + a3 * v3;
+        c1 = 2.0f * v1 - c1;
+        c2 = 2.0f * v2 - c2;
+        x[i] = lp * v2 + (1.0f - lp) * (v0 - k * v1 - v2);
+    }
+    state[0] = c1, state[1] = c2;
+}
+
+// FLOU: the darkening (v from the tail, in added), then an all-pass over a line longer than the block (each sample
+// read and written once: no two iterations meet).
+float easydaw_blur_dark(float *restrict v, const float *restrict in, uint32_t n, float low) {
+    for (uint32_t i = 0; i < n; i++) {
+        low += 0.22f * (v[i] - low);
+        v[i] = in[i] + 0.6f * low;
+    }
+    return low;
+}
+void easydaw_blur_pass(float *line, float *restrict v, uint32_t n) {
+    float *restrict const w = line;
+    const float *restrict const r = line;
+    for (uint32_t i = 0; i < n; i++) {
+        const float d = r[i], y = v[i] + 0.62f * d;
+        w[i] = y;
+        v[i] = d - 0.62f * y;
+    }
+}
+
+// Half rate back to full rate (a frame, then half way from the one before), added. was = {left, right}.
+void easydaw_up2_add(float *restrict ol, float *restrict orr, const float *restrict wl, const float *restrict wr,
+                     uint32_t h, float *restrict was) {
+    float pl = was[0], pr = was[1];
+    for (uint32_t i = 0; i < h; i++) {
+        const float a = wl[i], b = wr[i];
+        ol[2 * i] += 0.5f * (pl + a);
+        orr[2 * i] += 0.5f * (pr + b);
+        ol[2 * i + 1] += a;
+        orr[2 * i + 1] += b;
+        pl = a, pr = b;
+    }
+    was[0] = pl, was[1] = pr;
+}
+
+// DUB's send: two one-poles taken off (12 dB an octave under about 180 Hz). state = {a, b}.
+void easydaw_low_cut(float *restrict y, const float *restrict x, uint32_t n, float *restrict state, float g) {
+    float a = state[0], b = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        const float v = x[i];
+        a += g * (v - a);
+        const float h = v - a;
+        b += g * (h - b);
+        y[i] = h - b;
+    }
+    state[0] = a, state[1] = b;
+}
+
+// PEIGNE: a comb read whole (+1) frames back, its lows swapped for the mix's. state = {w, b, low dry, low wet}.
+#define COMB_LOOP                                                                                                  \
+    for (uint32_t i = 0; i < n; i++) {                                                                             \
+        const float a0 = rd[(at - whole) & mask], a1 = rd[(at - whole - 1) & mask];                                \
+        const float back = a0 + frac * (a1 - a0);                                                                  \
+        const float g = 0.55f + 0.4f * w;                                                                          \
+        const float dry = x[i], y = dry + g * back;                                                                \
+        wr[at] = enaga_soft_clip(y);                                                                               \
+        const float out = dry + w * (y * (1.0f - g) * 1.6f - dry);                                                 \
+        ld += 0.0322f * (dry - ld);                                                                                \
+        lw += 0.0322f * (out - lw);                                                                                \
+        x[i] = out + b * (ld - lw);                                                                                \
+        at = (at + 1u) & mask;                                                                                     \
+        w += step;                                                                                                 \
+        b += bstep;                                                                                                \
+    }
+static uint32_t comb_far(float *restrict x, uint32_t n, float *restrict wr, const float *restrict rd, uint32_t mask,
+                         uint32_t at, uint32_t whole, float frac, float *restrict state, float step, float bstep) {
+    float w = state[0], b = state[1], ld = state[2], lw = state[3];
+    COMB_LOOP
+    state[0] = w, state[1] = b, state[2] = ld, state[3] = lw;
+    return at;
+}
+static uint32_t comb_near(float *restrict x, uint32_t n, float *line, uint32_t mask, uint32_t at, uint32_t whole,
+                          float frac, float *restrict state, float step, float bstep) {
+    float *const wr = line;
+    const float *const rd = line;
+    float w = state[0], b = state[1], ld = state[2], lw = state[3];
+    COMB_LOOP
+    state[0] = w, state[1] = b, state[2] = ld, state[3] = lw;
+    return at;
+}
+uint32_t easydaw_comb(float *x, uint32_t n, float *line, uint32_t mask, uint32_t at, uint32_t whole, float frac,
+                      float *state, float step, float bstep) {
+    return whole >= FAR_ENOUGH ? comb_far(x, n, line, line, mask, at, whole, frac, state, step, bstep)
+                               : comb_near(x, n, line, mask, at, whole, frac, state, step, bstep);
+}
+
+// A drum pad's own sound (SON1-8), added: read, faded over its last frames, its filter, the offset. Stops (adds
+// nothing, moves nothing) at the end. state = {position, lp1, lp2, offset, last}. Returns 1 while it plays.
+int easydaw_drum_sample(float *restrict out, const float *restrict d, uint32_t n, float *restrict state, float step,
+                        float end, float inv_fade, float fade, float velocity, float g, float keep) {
+    float pos = state[0], lp1 = state[1], lp2 = state[2], offset = state[3], last = state[4];
+    const float use_lp = g > 0.0f ? 1.0f : 0.0f;
+    for (uint32_t i = 0; i < n; i++) {
+        const float on = pos < end ? 1.0f : 0.0f;
+        const uint32_t at = (uint32_t)(int32_t)pos;
+        const float t = pos - (float)at, a = d[at];
+        const float left = end - pos, f = left < fade ? left * inv_fade : 1.0f;
+        const float s = (a + (d[at + 1] - a) * t) * f * velocity;
+        const float n1 = lp1 + g * (s - lp1), n2 = lp2 + g * (n1 - lp2);
+        lp1 += on * (n1 - lp1);
+        lp2 += on * (n2 - lp2);
+        const float y = s + use_lp * (lp2 - s);
+        last = on > 0.0f ? y : last;
+        out[i] += on * (y + offset);
+        offset *= on > 0.0f ? keep : 1.0f;
+        pos += on * step;
+    }
+    state[0] = pos, state[1] = lp1, state[2] = lp2, state[3] = offset, state[4] = last;
+    return pos < end;
 }

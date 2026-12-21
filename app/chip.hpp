@@ -3,6 +3,7 @@
 // the waves are drawn plain (no band limiting), so the steps and the folded highs are the sound.
 #pragma once
 #include <stdint.h>
+#include "loops.h"
 
 namespace easydaw {
 
@@ -25,16 +26,7 @@ struct ChipDac {
         return held;
     }
     // A block, in place.
-    void run(float *x, uint32_t n) {
-        float h = held;
-        uint32_t t = tick;
-        for (uint32_t i = 0; i < n; i++) {
-            if (t == 0) h = level(x[i]);
-            t = t + 1 < kHold ? t + 1 : 0;
-            x[i] = h;
-        }
-        held = h, tick = t;
-    }
+    void run(float *x, uint32_t n) { easydaw_dac(x, n, &held, &tick, steps, inv); }   // (loops.ti.c; kHold 3 there)
 };
 
 // Plain waves for the chips (phase in turns, 0..1): a pulse of the given width, a triangle, in 16 steps (4 bits).

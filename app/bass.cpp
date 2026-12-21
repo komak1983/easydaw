@@ -1,4 +1,5 @@
 #include "bass.hpp"
+#include "loops.h"
 #include "temp.hpp"
 
 #include "fast.hpp"
@@ -118,35 +119,14 @@ void BassVoice::render_synth(float *out, uint32_t frames) {
     const bool tuba = model_ == 5;
     float dt_now = dt_;
     const float env_start = filter_env_;
-    {   // The level, the glide, the filter envelope: members in locals (see CLAUDE.md), written back after.
-        float amp_now = amp_, dt_live = dt_, env_live = filter_env_, scoop = scoop_, blat = blat_;
-        const float target = target_dt_;
+    {   // The level, the glide, the filter envelope (loops.ti.c: no branch, TI's cl6x).
         constexpr float scoop_keep = 0.9975f * 0.9975f, blat_keep = 0.9993f * 0.9993f;   // (0.9975 and 0.9993 a frame at 48 kHz)
-        uint32_t seed = seed_;
-        int stage = stage_;
-        bool ended = false;
-        for (uint32_t i = 0; i < n; i++) {
-            if (stage == kAttack) {
-                amp_now += kAttackStep;
-                if (amp_now >= 1.0f) amp_now = 1.0f, stage = kHold;
-            } else if (stage == kHold) {
-                amp_now = sustain + (amp_now - sustain) * decay_keep;
-            } else if (stage == kRelease) {
-                amp_now *= release_keep;
-                if (amp_now < 1e-4f) amp_now = 0.0f, stage = kIdle, ended = true;
-            }
-            dt_live += (target - dt_live) * glide;
-            if (tuba) {                                // a quick blat (bright, a breath, a pitch kick), then round
-                if (stage == kAttack) amp_now -= kAttackStep * 0.5f;   // (about 8 ms up)
-                scoop *= scoop_keep;                   // the kick: from a little under, in about 10 ms
-                blat *= blat_keep;                     // about 30 ms
-                seed = seed * 1664525u + 1013904223u;
-                x[i] = 0.35f * blat * float(int32_t(seed >> 8) - (1 << 23)) * (1.0f / float(1 << 23));
-            }
-            env_live *= filter_keep;
-            amp[i] = amp_now;
-        }
-        amp_ = amp_now, dt_ = dt_live, filter_env_ = env_live, scoop_ = scoop, blat_ = blat, seed_ = seed;
+        float st[5] = {amp_, dt_, filter_env_, scoop_, blat_};
+        int32_t stage = stage_;
+        const easydaw_bass_env_set set = {kAttackStep, sustain, decay_keep, release_keep, target_dt_, glide, filter_keep,
+                                          scoop_keep, blat_keep, tuba};
+        const bool ended = easydaw_bass_env(amp, x, n, st, &stage, &seed_, &set) != 0;
+        amp_ = st[0], dt_ = st[1], filter_env_ = st[2], scoop_ = st[3], blat_ = st[4];
         stage_ = Stage(stage);
         if (ended) last_ = offset_ = 0.0f;
     }
@@ -220,12 +200,9 @@ void BassVoice::render_synth(float *out, uint32_t frames) {
         enaga_mix_product(out, x, amp, count, velocity_);
         last = x[n - 1] * amp[n - 1] * velocity_;
     } else {
-        constexpr float fade = 0.993f * 0.993f;        // (0.993 a frame at 48 kHz)
-        for (uint32_t i = 0; i < n; i++) {
-            last = x[i] * amp[i] * velocity_ + offset;
-            offset *= fade;
-            out[i] += last;
-        }
+        float os[2] = {offset, last};
+        easydaw_gain_out(out, x, amp, n, velocity_, 0.993f * 0.993f, os);   // (0.993 a frame at 48 kHz)
+        offset = os[0], last = os[1];
         if (offset < 1e-6f && offset > -1e-6f) offset = 0.0f;
     }
     offset_ = offset, last_ = last;
@@ -292,52 +269,23 @@ void BassVoice::render_string(float *out, uint32_t frames) {
     uint32_t at = string_at_;
     float z[ENAGA_BLOCK_FRAMES], push[ENAGA_BLOCK_FRAMES];
     if (bow_from > 0.0f || bow_to > 0.0f) {           // (the bow's saw first, its own short loop)
-        float bw = bow_from, bp = bow_phase_;
-        for (uint32_t i = 0; i < n; i++) {
-            bp += mid;
-            bp -= bp >= 1.0f ? 1.0f : 0.0f;
-            bw += bow_step;
-            push[i] = kBowPush * bw * (2.0f * bp - 1.0f);
-        }
-        bow_phase_ = bp;
+        float bs[2] = {bow_from, bow_phase_};
+        easydaw_bow(push, n, bs, mid, bow_step, kBowPush);   // (loops.ti.c)
+        bow_phase_ = bs[1];
     } else {
         for (uint32_t i = 0; i < n; i++) push[i] = 0.0f;
     }
-    for (uint32_t i = 0; i < n; i++) {
-        const float a = string[(at - whole - 1) & mask], b = string[(at - whole) & mask];
-        const float y = a + (b - a) * f;
-        prev += kLoop * (y - prev);
-        string[at] = damp * prev + push[i];
-        at = (at + 1) & mask;
-        body_low += kBody * body_band;
-        body_band += kBody * (y - body_low - 0.7f * body_band);
-        tone1 += c * (y + more_body * body_band - tone1);   // RESONANCE: more of the body
-        tone2 += c * (tone1 - tone2);
-        touch += (1.0f - touch) * touch_rate;
-        z[i] = tone2 * touch;
-    }
-    string_prev_ = prev, body_low_ = body_low, body_band_ = body_band, tone1_ = tone1, tone2_ = tone2, touch_ = touch;
+    float us[6] = {prev, body_low, body_band, tone1, tone2, touch};
+    easydaw_upright(z, push, n, string, mask, &at, whole, f, kLoop, damp, kBody, c, more_body, touch_rate, us);   // (loops.ti.c)
+    string_prev_ = us[0], body_low_ = us[1], body_band_ = us[2], tone1_ = us[3], tone2_ = us[4], touch_ = us[5];
     string_at_ = at;
     if (sub_amount > 0.0f) {                           // SUB: a sine an octave down, following the string
-        float p = sub_phase_;
-        const float k = 0.5f * sub_amount, step = 0.5f * mid;
-        for (uint32_t i = 0; i < n; i++) {
-            z[i] += k * sin01(p);
-            p += step;
-            p -= p >= 1.0f ? 1.0f : 0.0f;
-        }
-        sub_phase_ = p;
+        sub_phase_ = easydaw_sine_add(z, n, sub_phase_, 0.5f * mid, 0.5f * sub_amount);   // (loops.ti.c)
     }
     if (sync > 0.0f || width > 0.0f) {                 // SYNC, LARGEUR ONDE: a synth's wave over the string, fading with it
-        float phase = phase_, sync_phase = sync_phase_;
-        for (uint32_t i = 0; i < n; i++) {
-            phase += mid;
-            sync_phase = phase >= 1.0f ? 0.0f : wrap(sync_phase + mid * (1.0f + 3.0f * sync));
-            phase -= phase >= 1.0f ? 1.0f : 0.0f;
-            const float sw = sync * (2.0f * sync_phase - 1.0f) + width * (phase < 0.5f - 0.4f * width ? 0.5f : -0.5f);
-            z[i] += sw * enaga::dsp::abs(z[i]);
-        }
-        phase_ = phase, sync_phase_ = sync_phase;
+        float ws[2] = {phase_, sync_phase_};
+        easydaw_string_wave(z, n, ws, mid, sync, width);   // (loops.ti.c)
+        phase_ = ws[0], sync_phase_ = ws[1];
     }
     if (disto > 0.0f) {
         enaga_soft_clip_buffer(z, int(n), 1.0f + 8.0f * disto);
@@ -345,11 +293,9 @@ void BassVoice::render_string(float *out, uint32_t frames) {
     }
     // Out, with the gate and the level; the old note's last value fading (no click).
     float offset = offset_, last = last_;
-    for (uint32_t i = 0; i < n; i++) {
-        last = z[i] * gate[i] * level + offset;
-        offset *= 0.993f * 0.993f;                     // (0.993 a frame at 48 kHz)
-        out[i] += last;
-    }
+    float os[2] = {offset, last};
+    easydaw_gain_out(out, z, gate, n, level, 0.993f * 0.993f, os);   // (0.993 a frame at 48 kHz; loops.ti.c)
+    offset = os[0], last = os[1];
     if (stage == kIdle) last = offset = 0.0f;
     amp_ = amp, dt_ = dt, stage_ = Stage(stage);
     offset_ = offset < 1e-6f && offset > -1e-6f ? 0.0f : offset, last_ = last;
@@ -380,52 +326,18 @@ void BassVoice::render_add(float *out, uint32_t frames) {
         return;
     }
     const uint32_t n = frames;
-    const int model = model_;
-    const float duty = clamp(0.125f + 0.375f * square - 0.1f * width_, 0.06f, 0.5f);           // (LARGEUR ONDE: thinner)
-    const float form = square > width_ ? square : width_, sync = sync_, sub = sub_, reson = reson_;
-    const float steps = 7.5f * (1.0f - 0.85f * disto_);                                       // DISTO OSC: fewer bits (down to 2)
-    const float target = target_dt_;
-    const uint32_t blip_len = blip_len_;
-    float amp = amp_, dt = dt_, phase = phase_, sync_phase = sync_phase_, sub_phase = sub_phase_, offset = offset_;
-    int stage = stage_;
-    uint32_t blip = blip_;
+    const float form = square > width_ ? square : width_;
     float x[ENAGA_BLOCK_FRAMES], off[ENAGA_BLOCK_FRAMES];
-    for (uint32_t i = 0; i < n; i++) {
-        // Level.
-        switch (stage) {
-        case kAttack:
-            amp += kAttackStep;
-            if (amp >= 1.0f) { amp = 1.0f; stage = kHold; }
-            break;
-        case kHold: amp = sustain + (amp - sustain) * decay_keep; break;
-        case kRelease:
-            amp *= release_keep;
-            if (amp < 1e-4f) { amp = 0.0f; stage = kIdle; offset = 0.0f; }
-            break;
-        default: break;
-        }
-        dt += (target - dt) * glide;
-        float wave;
-        if (model == 6) wave = phase < duty ? 0.8f : -0.8f;                                        // CARRE: FORME 12 % to 50 %
-        else if (model == 7) wave = 0.9f * (phase < 0.5f ? 4.0f * phase - 1.0f : 3.0f - 4.0f * phase);   // ONDE: a triangle
-        else wave = 0.8f * (2.0f * phase - 1.0f);                                                  // ESCALIER: a saw
-        if (model != 6) wave += ((phase < duty ? 0.8f : -0.8f) - wave) * form;                   // FORME, LARGEUR ONDE
-        if (sync > 0.0f) wave += 0.6f * sync * (0.8f * (2.0f * sync_phase - 1.0f) - wave);       // SYNC: a saw restarted each turn
-        if (sub > 0.0f) wave += 0.5f * sub * (sub_phase < 0.5f ? 0.8f : -0.8f);                 // SUB: a square an octave down
-        if (reson > 0.0f) wave += 0.5f * reson * (wrap(2.0f * phase) < 0.25f ? 0.8f : -0.8f);   // RESONANCE: a thin ring an octave up
-        wave = clamp(wave, -1.0f, 1.0f);
-        wave = float(int(wave * steps + steps + 0.5f)) * (1.0f / steps) - 1.0f;                     // 4 bits
-        const float sweep = blip > 0 ? float(blip) / float(blip_len) : 0.0f;                        // CLAQUE: from 2 octaves up,
-        const float step_dt = dt * (1.0f + 3.0f * sweep * sweep);                                   // sliding down to the note
-        if (blip > 0) blip--;
-        phase += step_dt;
-        sync_phase = phase >= 1.0f ? 0.0f : wrap(sync_phase + step_dt * (1.0f + 3.0f * sync));
-        phase -= phase >= 1.0f ? 1.0f : 0.0f;
-        sub_phase = wrap(sub_phase + 0.5f * step_dt);
-        x[i] = wave * amp * velocity_ * 0.5f * (1.0f + 2.0f * drive_);   // (its own 8-bit converter, next; GRAS: pushed into it)
-        off[i] = offset;
-        offset *= 0.993f * 0.993f;                     // (0.993 a frame at 48 kHz; the 8 BITS at 24)
-    }
+    easydaw_bass8_state st = {amp_, dt_, phase_, sync_phase_, sub_phase_, offset_, int32_t(stage_), blip_};
+    const easydaw_bass8_set set = {kAttackStep, sustain, decay_keep, release_keep, target_dt_, glide,
+                                   clamp(0.125f + 0.375f * square - 0.1f * width_, 0.06f, 0.5f),   // (LARGEUR ONDE: thinner)
+                                   form, sync_, sub_, reson_, 7.5f * (1.0f - 0.85f * disto_),        // DISTO OSC: fewer bits
+                                   velocity_ * 0.5f * (1.0f + 2.0f * drive_),   // (its own 8-bit converter next; GRAS: pushed into it)
+                                   blip_len_, model_};
+    easydaw_bass8(x, off, n, &st, &set);               // (loops.ti.c: no branch, TI's cl6x)
+    const float amp = st.amp, dt = st.dt, phase = st.phase, sync_phase = st.sync_phase, sub_phase = st.sub_phase, offset = st.offset;
+    const int stage = st.stage;
+    const uint32_t blip = st.blip;
     dac_.run(x, n);                                    // (never past its top: fat and flat-topped)
     float last = last_;
     for (uint32_t i = 0; i < n; i++) {

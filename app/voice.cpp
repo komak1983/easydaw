@@ -1,6 +1,7 @@
 #include "voice.hpp"
 #include "fast.hpp"
 #include "temp.hpp"
+#include "loops.h"
 
 #include <enaga/abi.h>
 #include <enaga/dsp.hpp>
@@ -149,21 +150,9 @@ void SliceVoice::robot_block(float *buf, uint32_t n) {
     const float fb = comb_fb_, gain = (1.0f - fb) * 1.6f, mix = robot_ < 0.5f ? robot_ * 2.0f : 1.0f, rs = ring_step_;
     const float d0 = comb_d_, d1 = d0 + (comb_target_ - d0) * 0.3f, dd = (d1 - d0) / float(n);   // the length glides
     uint32_t at = comb_at_;
-    float ph = ring_phase_, d = d0;
-    for (uint32_t i = 0; i < n; i++) {
-        const float r = float(at + kComb) - d;
-        const uint32_t k = uint32_t(r);
-        const float f = r - float(k), a = comb_[k & (kComb - 1)], b = comb_[(k + 1) & (kComb - 1)];
-        const float y = buf[i] + fb * (a + (b - a) * f);
-        comb_[at] = y;
-        at = (at + 1) & (kComb - 1);
-        d += dd;
-        const float wet = (0.6f * buf[i] + gain * y) * (0.75f + 0.25f * sin01_flat(ph));   // (the voice kept under its ringing)
-        ph += rs;
-        ph = ph >= 1.0f ? ph - 1.0f : ph;
-        buf[i] += (wet - buf[i]) * mix;
-    }
-    comb_d_ = d1, comb_at_ = at, ring_phase_ = ph;
+    float state[2] = {d0, ring_phase_};        // (the voice kept under its ringing; reads >= 16 back: loops.ti.c)
+    easydaw_robot(buf, n, comb_, kComb - 1, &at, state, dd, fb, gain, mix, rs);
+    comb_d_ = d1, comb_at_ = at, ring_phase_ = state[1];
 }
 
 // YIN, light: the sound a quarter as fast (four frames averaged), a 16 ms window, periods 1.3 to 16 ms (60 to 750 Hz).
@@ -276,12 +265,7 @@ void SliceVoice::render_grains(float *out, uint32_t frames) {
         }
         // The level (the four windows sum to 2) and the release.
         const float level = 0.5f * velocity_;
-        float f = out_fade_;
-        const float fall = released_ ? fall_ : 0.0f;
-        for (uint32_t i = 0; i < n; i++) {
-            f -= fall;
-            buf[i] *= level * (f > 0.0f ? f : 0.0f);
-        }
+        const float f = easydaw_fade_out(buf, n, out_fade_, released_ ? fall_ : 0.0f, level);
         out_fade_ = f;
         if (f <= 0.0f) active_ = false;
         finish(buf, n, out + done);
@@ -357,13 +341,7 @@ void SliceVoice::render_body(float *out, uint32_t frames) {
             done += n;
             continue;
         }
-        for (uint32_t i = 0; i < n; i++) {
-            const float at = pos < end - 1.0f ? pos : end - 1.0f, gone = end - pos;   // past the end: silent
-            const uint32_t k = uint32_t(at > 0.0f ? at : 0.0f);
-            const float t = at - float(k), a = d[k], left = (gone > 0.0f ? gone : 0.0f) * inv_fade;
-            buf[i] = (a + (d[k + 1] - a) * t) * (left < 1.0f ? left : 1.0f) * level;
-            pos += step;
-        }
+        pos = easydaw_end_read(buf, d, n, pos, step, end, inv_fade, level);   // past the end: silent
         finish(buf, n, out + done);
         done += n;
     }
@@ -407,12 +385,7 @@ void SliceVoice::finish(float *buf, uint32_t n, float *out) {
         lp1_ = p1.y, lp2_ = p2.y;
     }
     if (fade_in_ < 1.0f) {                 // the attack
-        float f = fade_in_;
-        const float rise = fade_step_;
-        for (uint32_t i = 0; i < n; i++) {
-            buf[i] *= f < 1.0f ? f : 1.0f;
-            f += rise;
-        }
+        const float f = easydaw_fade_in(buf, n, fade_in_, fade_step_);
         fade_in_ = f < 1.0f ? f : 1.0f;
     }
     if (soft_g_ > 0.0f) {                  // DOUCEUR
@@ -458,27 +431,15 @@ void SliceVoice::render_loop(float *out, uint32_t frames) {
             if (fall == 0.0f) {
                 enaga_scale(buf, int(n), fade * level);
             } else {
-                for (uint32_t i = 0; i < n; i++) {
-                    fade -= fall;
-                    fade = fade > 0.0f ? fade : 0.0f;
-                    buf[i] *= fade * level;
-                }
+                fade = easydaw_fade_out(buf, n, fade, fall, level);
             }
             finish(buf, n, out + done);
             done += n;
             continue;
         }
-        for (uint32_t i = 0; i < n; i++) {
-            pos = pos >= hi ? pos - span : pos;    // round (a step is always shorter than the loop)
-            pos = pos < lo ? pos + span : pos;
-            const uint32_t k = uint32_t(pos);
-            const float t = pos - float(k), a = d[k], s = a + (d[k + 1] - a) * t;
-            const float e1 = pos - lo, e2 = hi - pos, edge = e1 < e2 ? e1 : e2, dip = edge * inv_seam;
-            pos += step;
-            fade -= fall;
-            fade = fade > 0.0f ? fade : 0.0f;
-            buf[i] = s * (dip < 1.0f ? dip : 1.0f) * fade * level;   // a dip where it goes round: never a click
-        }
+        float state[2] = {pos, fade};          // round (a step is always shorter than the loop), a dip there: never a click
+        easydaw_loop_seam(buf, d, n, state, lo, hi, step, inv_seam, fall, level);
+        pos = state[0], fade = state[1];
         finish(buf, n, out + done);
         done += n;
     }

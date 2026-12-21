@@ -5694,7 +5694,7 @@ private:
             const bool global = mode_ == kOverview;   // GLOBAL: no track chosen
             if (groove_.silent(t)) { enaga::pad_led(kTrackPad[i], kMutedColour[0], kMutedColour[1], kMutedColour[2]); continue; }   // muted: white, for all
             if (!(t == track_ && !global) && !lit) { enaga::pad_led(kTrackPad[i], kTrackRest[i][0], kTrackRest[i][1], kTrackRest[i][2]); continue; }
-            const unsigned div = t == track_ && !global ? 1 : 2;
+            const unsigned div = 1;                    // chosen or playing: full (simon: playing must stand out from the rest)
             unsigned c[3];
             dim_colour(kTrackColour[i], 1, div, c);
             enaga::pad_led(kTrackPad[i], c[0], c[1], c[2]);

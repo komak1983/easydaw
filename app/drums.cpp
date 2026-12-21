@@ -262,24 +262,11 @@ void DrumVoice::render_sample(float *out, uint32_t frames) {
     const float end = end_ < float(length) - 1.0f ? end_ : float(length) - 1.0f;   // shorter if it was changed
     const float fade = 960.0f * ratio_;   // 20 ms of output before the end (in the sound's frames)
     const float step = ratio_ * (float(ENAGA_SAMPLE_RATE) / kRate);   // (the sound at 48 kHz, played at kRate)
-    for (uint32_t i = 0; i < frames; i++) {
-        if (position_ >= end) { playing_sample_ = false; return; }
-        const uint32_t at = uint32_t(position_);
-        const float t = position_ - float(at);
-        float s = sample_[at] + (sample_[at + 1] - sample_[at]) * t;
-        if (end - position_ < fade) s *= (end - position_) / fade;
-        position_ += step;
-        s *= velocity_;
-        if (lp_g_ > 0.0f) {
-            lp1_ += lp_g_ * (s - lp1_);
-            lp2_ += lp_g_ * (lp1_ - lp2_);
-            s = lp2_;
-        }
-        last_ = s;
-        s += offset_;
-        offset_ *= kOffsetKeep;
-        out[i] += s;
-    }
+    if (position_ >= end) { playing_sample_ = false; return; }
+    float st[5] = {position_, lp1_, lp2_, offset_, last_};   // (loops.ti.c; it stops at the end)
+    playing_sample_ = easydaw_drum_sample(out, sample_, frames, st, step, end, 1.0f / (fade > 1e-6f ? fade : 1e-6f), fade,
+                                          velocity_, lp_g_, kOffsetKeep) != 0;
+    position_ = st[0], lp1_ = st[1], lp2_ = st[2], offset_ = st[3], last_ = st[4];
 }
 
 // The body's loop: its state and the block's values. Per frame the pitch is base + pitch x bend turns.
@@ -401,10 +388,13 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
             b.pitch = 0.0f;
         } else if (!(b.base >= 0.0f && top < 1.0f && (!second || top * r.ratio2 < 1.0f)))   // (past the rate: never, but right)
             second ? body_loop<kBodyAny, true>(body, n, b) : body_loop<kBodyAny, false>(body, n, b);
-        else if (r.wave == 1) second ? body_loop<kBodyTriangle, true>(body, n, b) : body_loop<kBodyTriangle, false>(body, n, b);
-        else if (hard == 0.0f) second ? body_sines<true>(body, n, b) : body_sines<false>(body, n, b);
-        else if (hard == 1.0f) second ? body_loop<kBodySquare, true>(body, n, b) : body_loop<kBodySquare, false>(body, n, b);
-        else second ? body_loop<kBodyHard, true>(body, n, b) : body_loop<kBodyHard, false>(body, n, b);
+        else if (r.wave != 1 && hard == 0.0f) second ? body_sines<true>(body, n, b) : body_sines<false>(body, n, b);
+        else {                                         // triangle, square, a sine towards a square (loops.ti.c)
+            float st[4] = {b.pitch, b.phase, b.phase2, b.amp};
+            easydaw_drum_wave(body, uint32_t(n), st, r.wave == 1 ? 1 : hard == 1.0f ? 2 : 3, b.base, b.bend, b.bend_keep,
+                              b.body_keep, b.ratio2, second ? b.level2 : 0.0f, b.hard, b.width);
+            b.pitch = st[0], b.phase = st[1], b.phase2 = st[2], b.amp = st[3];
+        }
         pitch_ = b.pitch, phase_ = b.phase, phase2_ = b.phase2, amp = b.amp;
         float cl = click_last_;
         uint32_t cs = click_seed_;
@@ -476,12 +466,9 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
             if (hands && clap_gap - age % clap_gap < run) run = clap_gap - age % clap_gap;
             float *const x = src + i;
             if (rising) {
-                float at = float(age - from);
-                for (uint32_t j = 0; j < run; j++) {
-                    x[j] *= level * at * per_attack + tail_amp;
-                    at += 1.0f;
-                    tail_amp *= tail_keep;
-                }
+                float st[2] = {float(age - from), tail_amp};
+                easydaw_attack(x, run, st, level, per_attack, tail_keep);   // (loops.ti.c)
+                tail_amp = st[1];
                 noise_amp = level;
             } else {
                 float st[2] = {noise_amp, tail_amp};
@@ -521,13 +508,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
     // The pulse of a croak (per frame: it's quick).
     if (r.am_depth > 0.0f) {
         const float inc = r.am_hz * shorter * inv_rate, depth = r.am_depth;
-        float am = am_;
-        for (int i = 0; i < n; i++) {
-            body[i] *= 1.0f - depth * (0.5f + 0.5f * sin01(am));
-            am += inc;
-            am = am >= 1.0f ? am - 1.0f : am;
-        }
-        am_ = am;
+        am_ = easydaw_croak(body, uint32_t(n), am_, inc, depth);   // (loops.ti.c)
     }
 
     // The whole hit again: the next tweet, chirp, shake.
@@ -561,10 +542,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
     if (offset == 0.0f) {
         enaga_add(out, body, n);
     } else {
-        for (int i = 0; i < n; i++) {
-            out[i] += body[i] + offset;
-            offset *= kOffsetKeep;
-        }
+        offset = easydaw_add_offset(out, body, uint32_t(n), offset, kOffsetKeep);   // (loops.ti.c)
     }
     last_ = body[n - 1];
     offset_ = offset < 1e-5f && offset > -1e-5f ? 0.0f : offset;

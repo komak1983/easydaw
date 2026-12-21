@@ -2865,7 +2865,7 @@ int main() {
     }
 
 
-    // simon (20 Dec): rather fewer notes than clicks. A pad track (NAPPE, winds) at most 4 notes at once, a piano 6, the
+    // simon (20 Dec): rather fewer notes than clicks. A pad track (NAPPE, winds) at most 6 notes at once, a piano 8 (TI compiler: +2, simon 21 Dec), the
     // oldest going first, without a click.
     for (int tk : {int(kPad), int(kPiano)})
         for (int model : {0, 4}) {
@@ -2889,10 +2889,12 @@ int main() {
             }
             char what[96];
             std::snprintf(what, sizeof what, "%s model %d: 8 notes held, the newest %d sound, no more", tk == kPad ? "pad" : "piano", model, cap);
+            if (!(on == cap && newest)) { std::printf("  %s model %d: %d sounding:", tk == kPad ? "pad" : "piano", model, on); for (int r = 0; r < kRows; r++) std::printf(" %d", int(g.row_sounding(tk, r))); std::printf("\n"); }
             t.check(what, on == cap && newest);
             std::snprintf(what, sizeof what, "%s model %d: the oldest note sent away without a click", tk == kPad ? "pad" : "piano", model);
             t.below(what, click_ratio(b), 25.0);
             for (int r = 0; r < kRows; r++) g.release(tk, r);
+            (void)run(g, 3.0);                         // (the tails gone before the next model)
         }
 
 
@@ -2942,16 +2944,16 @@ int main() {
         for (int r = 0; r < kRows; r++) on += g.row_sounding(kPad, r);
         t.check("pad cap: the two live notes kept over 6 sequenced", g.row_sounding(kPad, 0) && g.row_sounding(kPad, 1) && on == kPadVoices);
         // The cap full of live notes: a sequenced one isn't played at all.
-        g.hit(kPad, 2, 100), g.hit(kPad, 3, 100);
+        for (int r = 2; r < kPadVoices; r++) g.hit(kPad, r, 100);
         (void)run(g, 0.05);
         g.reset_playhead();
-        for (int r = 0; r < kRows; r++) g.set_step(kPad, r, 0, r == 6);
+        for (int r = 0; r < kRows; r++) g.set_step(kPad, r, 0, r == kRows - 1);
         run_clock(120.0f, 0);
         (void)run(g, 0.1);
         enaga::clock::stop();
         on = 0;
-        for (int r = 0; r < 4; r++) on += g.row_sounding(kPad, r);
-        t.check("pad cap full of live notes: the sequencer's note left out", on == 4 && !g.row_sounding(kPad, 6));
+        for (int r = 0; r < kPadVoices; r++) on += g.row_sounding(kPad, r);
+        t.check("pad cap full of live notes: the sequencer's note left out", on == kPadVoices && !g.row_sounding(kPad, kRows - 1));
         for (int r = 0; r < 4; r++) g.release(kPad, r);
     }
 

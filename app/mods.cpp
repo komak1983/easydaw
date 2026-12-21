@@ -1,4 +1,5 @@
 #include "mods.hpp"
+#include "loops.h"
 
 #include <enaga/abi.h>
 #include <enaga/dsp.hpp>
@@ -56,15 +57,9 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix) {
         float cd = 0.14f * exp2(-4.0f * d0), wet = d0 * 1.5f > 1.0f ? 1.0f : d0 * 1.5f, br = 1.4f * b0;
         const float dcd = (0.14f * exp2(-4.0f * d1) - cd) * inv, dwet = ((d1 * 1.5f > 1.0f ? 1.0f : d1 * 1.5f) - wet) * inv;
         const float dbr = (1.4f * b1 - br) * inv;
-        float ld = low_dark_, lb = low_bright_;
-        for (uint32_t i = 0; i < n; i++) {
-            cd += dcd, wet += dwet, br += dbr;
-            const float x = mono[i];
-            ld += cd * (x - ld);
-            lb += 0.18f * (x - lb);
-            mono[i] = x + wet * (ld - x) + br * (x - lb);
-        }
-        low_dark_ = ld, low_bright_ = lb;
+        float st[2] = {low_dark_, low_bright_};
+        easydaw_tilt(mono, n, st, cd, dcd, wet, dwet, br, dbr);   // (loops.ti.c, as each below)
+        low_dark_ = st[0], low_bright_ = st[1];
     }
     // VOYELLE: the sound through a voice's two formants, A (800 Hz, 1.2 kHz) to O (400, 800 Hz), blended in.
     if (now_.vowel > 0.0f || was.vowel > 0.0f) {
@@ -72,63 +67,33 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix) {
         float v = v0, f1 = 6.2831853f * (800.0f - 400.0f * v0) / kRate, f2 = 6.2831853f * (1200.0f - 400.0f * v0) / kRate;
         const float dv = (v1 - v0) * inv, df1 = (6.2831853f * (800.0f - 400.0f * v1) / kRate - f1) * inv,
                     df2 = (6.2831853f * (1200.0f - 400.0f * v1) / kRate - f2) * inv;
-        float l1 = f1_low_, b1 = f1_band_, l2 = f2_low_, b2 = f2_band_;
-        for (uint32_t i = 0; i < n; i++) {
-            v += dv, f1 += df1, f2 += df2;
-            const float x = mono[i];
-            l1 += f1 * b1;
-            b1 += f1 * (x - l1 - q * b1);
-            l2 += f2 * b2;
-            b2 += f2 * (x - l2 - q * b2);
-            const float formants = 2.2f * q * b1 + 1.5f * q * b2;
-            mono[i] = x + v * (formants - 0.6f * x);
-        }
+        float st[4] = {f1_low_, f1_band_, f2_low_, f2_band_};
+        easydaw_vowel(mono, n, st, v, dv, f1, df1, f2, df2, q);
+        const float l1 = st[0], b1 = st[1], l2 = st[2], b2 = st[3];
         const bool ok = l1 - l1 == 0.0f && b1 - b1 == 0.0f && l2 - l2 == 0.0f && b2 - b2 == 0.0f;
         f1_low_ = ok ? l1 : 0.0f, f1_band_ = ok ? b1 : 0.0f, f2_low_ = ok ? l2 : 0.0f, f2_band_ = ok ? b2 : 0.0f;
     }
     // A resonant peak (about 1.2 kHz), added.
     if (now_.peak > 0.0f || was.peak > 0.0f) {
-        const float q = 0.25f, f1 = 0.157f;
-        float add = 0.75f * was.peak;
-        const float dadd = (0.75f * now_.peak - add) * inv;
-        float low = band_low_, band = band_;
-        for (uint32_t i = 0; i < n; i++) {
-            add += dadd;
-            const float x = mono[i];
-            low += f1 * band;
-            const float high = x - low - q * band;
-            band += f1 * high;
-            mono[i] = x + add * band;
-        }
-        band_low_ = low, band_ = band;
+        const float add = 0.75f * was.peak, dadd = (0.75f * now_.peak - add) * inv;   // (q 0.25, f1 0.157)
+        float st[2] = {band_low_, band_};
+        easydaw_peak(mono, n, st, add, dadd);
+        band_low_ = st[0], band_ = st[1];
     }
     // Octave above: the wave made positive (a full-wave rectifier) with its mean taken off, added. Rectified half
     // plain, half softened (about 600 Hz): a square's (8 BITS) size never changes, so plain it would give nothing.
     if (now_.octave > 0.0f || was.octave > 0.0f) {
-        float add = 1.2f * was.octave;
-        const float dadd = (1.2f * now_.octave - add) * inv;
-        float dc = dc_, lp = oct_lp_;
-        for (uint32_t i = 0; i < n; i++) {
-            add += dadd;
-            const float x = mono[i];
-            lp += 0.08f * (x - lp);
-            const float y = 0.5f * x + lp, r = y < 0.0f ? -y : y;
-            dc += 0.002f * (r - dc);
-            mono[i] = x + add * (r - dc);
-        }
-        dc_ = dc, oct_lp_ = lp;
+        const float add = 1.2f * was.octave, dadd = (1.2f * now_.octave - add) * inv;
+        float st[2] = {dc_, oct_lp_};
+        easydaw_octave(mono, n, st, add, dadd);
+        dc_ = st[0], oct_lp_ = st[1];
     }
     // A harder wave: driven into the soft clip and brought back (never louder), blended in.
     if (now_.hard > 0.0f || was.hard > 0.0f) {
         // (driven harder, brought back to the level a usual note has: the change is heard on soft sounds too)
         const float g1 = 1.0f + 30.0f * now_.hard, back1 = 0.2f / soft_clip(0.2f * g1);
-        float h = was.hard, g = 1.0f + 30.0f * h, back = 0.2f / soft_clip(0.2f * g);
-        const float dh = (now_.hard - h) * inv, dg = (g1 - g) * inv, dback = (back1 - back) * inv;
-        for (uint32_t i = 0; i < n; i++) {
-            h += dh, g += dg, back += dback;
-            const float x = mono[i], y = soft_clip(x * g) * back;
-            mono[i] = x + h * (y - x);
-        }
+        const float h = was.hard, g = 1.0f + 30.0f * h, back = 0.2f / soft_clip(0.2f * g);
+        easydaw_hard(mono, n, h, (now_.hard - h) * inv, g, (g1 - g) * inv, back, (back1 - back) * inv);
     }
     // FM: the sound read back from a tiny delay whose length swings at the note's own frequency: its phase modulated at
     // audio rate, sidebands on the note's harmonics (BRUIT past half way; simon: not a ring modulator's clash).
@@ -142,39 +107,17 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix) {
         const float ddepth = (depth1 - depth) * inv, step = hz / kRate;
         float mixed = fm_was > 0.0f ? 1.0f : 0.0f;       // (the dry sound while it fills, then the delay's)
         const float dmixed = ((fm_now_ > 0.0f ? 1.0f : 0.0f) - mixed) * inv;
-        uint32_t at = fm_at_;
-        float ph = fm_phase_;
-        for (uint32_t i = 0; i < n; i++) {
-            depth += ddepth, mixed += dmixed;
-            const float x = mono[i];
-            fm_buf_[at] = x;
-            const float r = float(at) + float(kFm) - (2.0f + depth * (1.0f + sin_turns(ph)));
-            const uint32_t k = uint32_t(int32_t(r));
-            const float f = r - float(int32_t(r)), a = fm_buf_[k & (kFm - 1)], b = fm_buf_[(k + 1) & (kFm - 1)];
-            mono[i] = x + mixed * (a + (b - a) * f - x);
-            ph += step;
-            ph -= ph >= 1.0f ? 1.0f : 0.0f;
-            at = (at + 1) & (kFm - 1);
-        }
-        fm_at_ = at, fm_phase_ = ph;
+        float st[3] = {depth, mixed, fm_phase_};
+        easydaw_fm_delay(mono, n, fm_buf_, kFm - 1, &fm_at_, st, ddepth, dmixed, step);
+        fm_phase_ = st[2];
         warm_f_ += n;
     }
     // A breath of noise, following the sound's own level (no hiss in silence).
     if (now_.noise > 0.0f || was.noise > 0.0f) {
-        float amount = 0.3f * was.noise;
-        const float damount = (0.3f * now_.noise - amount) * inv;
-        float env = env_, lp = noise_lp_;
-        uint32_t seed = seed_;
-        for (uint32_t i = 0; i < n; i++) {
-            amount += damount;
-            const float x = mono[i], a = x < 0.0f ? -x : x;
-            env += (a > env ? 0.05f : 0.0004f) * (a - env);
-            seed = seed * 1664525u + 1013904223u;
-            lp += 0.5f * (float(int32_t(seed)) * (1.0f / 2147483648.0f) - lp);
-            mono[i] = x + amount * env * lp;
-        }
-        env_ = env, noise_lp_ = lp;
-        seed_ = seed;
+        const float amount = 0.3f * was.noise;
+        float st[3] = {amount, env_, noise_lp_};
+        easydaw_tone_noise(mono, n, st, &seed_, (0.3f * now_.noise - amount) * inv);
+        env_ = st[1], noise_lp_ = st[2];
     }
     // Vibrato (the pitch swinging about 5.5 Hz, up to a quarter of a tone) and chorus (a second copy a hair apart),
     // from a delay that is mixed in with the sound as it is.
@@ -184,26 +127,10 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix) {
         const float dvm = (vmix(now_.vibrato) - vib_mix) * inv, ddv = (30.0f * now_.vibrato - depth_v) * inv;
         const float dcho = (now_.chorus - cho) * inv, ddc = (40.0f * now_.chorus - depth_c) * inv;
         const float step_v = 5.5f / kRate, step_c = 0.7f / kRate;
-        uint32_t at = at_;
-        float pv = vib_phase_, pc = cho_phase_;
-        for (uint32_t i = 0; i < n; i++) {
-            vib_mix += dvm, depth_v += ddv, cho += dcho, depth_c += ddc;
-            const float x = mono[i];
-            delay_[at] = x;
-            const float dv = 300.0f + depth_v * sin_turns(pv), dc = 500.0f + depth_c * sin_turns(pc);
-            pv += step_v, pc += step_c;
-            pv -= pv >= 1.0f ? 1.0f : 0.0f, pc -= pc >= 1.0f ? 1.0f : 0.0f;
-            const float rv = float(at) - dv, rc = float(at) - dc;
-            const uint32_t iv = uint32_t(int32_t(rv + float(kDelay))) & (kDelay - 1), ic = uint32_t(int32_t(rc + float(kDelay))) & (kDelay - 1);
-            const float fv = rv + float(kDelay) - float(int32_t(rv + float(kDelay))), fc = rc + float(kDelay) - float(int32_t(rc + float(kDelay)));
-            const float tv = delay_[iv] + (delay_[(iv + 1) & (kDelay - 1)] - delay_[iv]) * fv;
-            const float tc = delay_[ic] + (delay_[(ic + 1) & (kDelay - 1)] - delay_[ic]) * fc;
-            const float y = x + vib_mix * (tv - x);
-            mono[i] = y + 0.5f * cho * (tc - y);
-            at = (at + 1) & (kDelay - 1);
-        }
-        at_ = at;
-        vib_phase_ = pv, cho_phase_ = pc;
+        float st[6] = {vib_mix, depth_v, cho, depth_c, vib_phase_, cho_phase_};
+        const float steps[6] = {dvm, ddv, dcho, ddc, step_v, step_c};
+        easydaw_vibrato(mono, n, delay_, kDelay - 1, &at_, st, steps);
+        vib_phase_ = st[4], cho_phase_ = st[5];
         warm_v_ += n;
     }
     const float last = mono[n ? n - 1 : 0];

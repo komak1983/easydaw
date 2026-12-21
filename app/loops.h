@@ -151,6 +151,27 @@ void easydaw_open_lp(float *x, const float *amp, uint32_t n, float *state, float
 void easydaw_wind_out(float *out, const float *x, const float *amp, uint32_t n, float *state, float swell, float top,
                       float dl);
 
+// The colour stage of TRK 2-4 (mods.cpp ToneMods::process), a loop per effect, amounts gliding by their steps.
+// Tilt: darker (a low-pass at cd, mixed in by wet) or brighter (above 0.18's low-pass, br). state: ld lb.
+void easydaw_tilt(float *x, uint32_t n, float *state, float cd, float dcd, float wet, float dwet, float br, float dbr);
+// VOYELLE: two formants (f1 f2 gliding) at q, blended by v. state: l1 b1 l2 b2.
+void easydaw_vowel(float *x, uint32_t n, float *state, float v, float dv, float f1, float df1, float f2, float df2, float q);
+// A resonant peak (f1 0.157, q 0.25) added by add. state: low band.
+void easydaw_peak(float *x, uint32_t n, float *state, float add, float dadd);
+// Octave above: rectified (half softened) less its mean, added. state: dc lp.
+void easydaw_octave(float *x, uint32_t n, float *state, float add, float dadd);
+// A harder wave: soft-clipped at g, brought back, blended by h.
+void easydaw_hard(float *x, uint32_t n, float h, float dh, float g, float dg, float back, float dback);
+// FM: x read back from a ring (size mask + 1) by 2 + depth (1 + sin(2 pi ph)), mixed by mixed. state: depth mixed ph;
+// at.
+void easydaw_fm_delay(float *x, uint32_t n, float *ring, uint32_t mask, uint32_t *at, float *state, float ddepth,
+                      float dmixed, float step);
+// A breath of noise following the level. state: amount env lp; seed.
+void easydaw_tone_noise(float *x, uint32_t n, float *state, uint32_t *seed, float damount);
+// Vibrato (300 + depth_v sin) and chorus (500 + depth_c sin) from one ring (size mask + 1). state: vib_mix depth_v
+// cho depth_c pv pc; at. steps: dvm ddv dcho ddc step_v step_c.
+void easydaw_vibrato(float *x, uint32_t n, float *ring, uint32_t mask, uint32_t *at, float *state, const float *steps);
+
 #ifdef __cplusplus
 }
 #endif

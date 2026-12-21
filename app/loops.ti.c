@@ -848,3 +848,131 @@ void easydaw_wind_out(float *restrict out, const float *restrict x, const float 
     }
     state[0] = hp, state[1] = lv;
 }
+
+void easydaw_tilt(float *restrict x, uint32_t n, float *restrict state, float cd, float dcd, float wet, float dwet, float br,
+                  float dbr) {
+    float ld = state[0], lb = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        cd += dcd, wet += dwet, br += dbr;
+        const float v = x[i];
+        ld += cd * (v - ld);
+        lb += 0.18f * (v - lb);
+        x[i] = v + wet * (ld - v) + br * (v - lb);
+    }
+    state[0] = ld, state[1] = lb;
+}
+
+void easydaw_vowel(float *restrict x, uint32_t n, float *restrict state, float v, float dv, float f1, float df1, float f2,
+                   float df2, float q) {
+    float l1 = state[0], b1 = state[1], l2 = state[2], b2 = state[3];
+    for (uint32_t i = 0; i < n; i++) {
+        v += dv, f1 += df1, f2 += df2;
+        const float s = x[i];
+        l1 += f1 * b1;
+        b1 += f1 * (s - l1 - q * b1);
+        l2 += f2 * b2;
+        b2 += f2 * (s - l2 - q * b2);
+        const float formants = 2.2f * q * b1 + 1.5f * q * b2;
+        x[i] = s + v * (formants - 0.6f * s);
+    }
+    state[0] = l1, state[1] = b1, state[2] = l2, state[3] = b2;
+}
+
+void easydaw_peak(float *restrict x, uint32_t n, float *restrict state, float add, float dadd) {
+    const float q = 0.25f, f1 = 0.157f;
+    float low = state[0], band = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        add += dadd;
+        const float v = x[i];
+        low += f1 * band;
+        const float high = v - low - q * band;
+        band += f1 * high;
+        x[i] = v + add * band;
+    }
+    state[0] = low, state[1] = band;
+}
+
+void easydaw_octave(float *restrict x, uint32_t n, float *restrict state, float add, float dadd) {
+    float dc = state[0], lp = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        add += dadd;
+        const float v = x[i];
+        lp += 0.08f * (v - lp);
+        const float r = enaga_abs(0.5f * v + lp);
+        dc += 0.002f * (r - dc);
+        x[i] = v + add * (r - dc);
+    }
+    state[0] = dc, state[1] = lp;
+}
+
+void easydaw_hard(float *restrict x, uint32_t n, float h, float dh, float g, float dg, float back, float dback) {
+    for (uint32_t i = 0; i < n; i++) {
+        h += dh, g += dg, back += dback;
+        const float v = x[i], y = enaga_soft_clip(v * g) * back;
+        x[i] = v + h * (y - v);
+    }
+}
+
+void easydaw_fm_delay(float *restrict x, uint32_t n, float *ring, uint32_t mask, uint32_t *restrict at_io, float *restrict state,
+                      float ddepth, float dmixed, float step) {
+    float depth = state[0], mixed = state[1], ph = state[2];
+    uint32_t at = *at_io;
+    const float size = (float)(mask + 1);
+    for (uint32_t i = 0; i < n; i++) {
+        depth += ddepth, mixed += dmixed;
+        const float v = x[i];
+        ring[at] = v;
+        const float r = (float)at + size - (2.0f + depth * (1.0f + enaga_sin_turns(ph)));
+        const uint32_t k = (uint32_t)(int32_t)r;
+        const float f = r - (float)(int32_t)r, a = ring[k & mask], b = ring[(k + 1) & mask];
+        x[i] = v + mixed * (a + (b - a) * f - v);
+        ph += step;
+        ph -= ph >= 1.0f ? 1.0f : 0.0f;
+        at = (at + 1) & mask;
+    }
+    state[0] = depth, state[1] = mixed, state[2] = ph, *at_io = at;
+}
+
+void easydaw_tone_noise(float *restrict x, uint32_t n, float *restrict state, uint32_t *restrict seed_io, float damount) {
+    float amount = state[0], env = state[1], lp = state[2];
+    uint32_t seed = *seed_io;
+    for (uint32_t i = 0; i < n; i++) {
+        amount += damount;
+        const float v = x[i], a = enaga_abs(v);
+        env += (a > env ? 0.05f : 0.0004f) * (a - env);
+        seed = seed * 1664525u + 1013904223u;
+        lp += 0.5f * ((float)(int32_t)seed * (1.0f / 2147483648.0f) - lp);
+        x[i] = v + amount * env * lp;
+    }
+    state[0] = amount, state[1] = env, state[2] = lp, *seed_io = seed;
+}
+
+// (The reads are 270 samples back at least: the ring read through another name, said not to overlap the writes.)
+void easydaw_vibrato(float *restrict x, uint32_t n, float *ring, uint32_t mask, uint32_t *restrict at_io, float *restrict state,
+                     const float *restrict steps) {
+    float *restrict const w = ring;
+    const float *restrict const r = ring;
+    float vib_mix = state[0], depth_v = state[1], cho = state[2], depth_c = state[3], pv = state[4], pc = state[5];
+    const float dvm = steps[0], ddv = steps[1], dcho = steps[2], ddc = steps[3], step_v = steps[4], step_c = steps[5];
+    const float size = (float)(mask + 1);
+    uint32_t at = *at_io;
+    for (uint32_t i = 0; i < n; i++) {
+        vib_mix += dvm, depth_v += ddv, cho += dcho, depth_c += ddc;
+        const float v = x[i];
+        w[at] = v;
+        const float dv = 300.0f + depth_v * enaga_sin_turns(pv), dc = 500.0f + depth_c * enaga_sin_turns(pc);
+        pv += step_v, pc += step_c;
+        pv -= pv >= 1.0f ? 1.0f : 0.0f, pc -= pc >= 1.0f ? 1.0f : 0.0f;
+        const float rv = (float)at - dv + size, rc = (float)at - dc + size;
+        const int32_t jv = (int32_t)rv, jc = (int32_t)rc;
+        const uint32_t iv = (uint32_t)jv & mask, ic = (uint32_t)jc & mask;
+        const float fv = rv - (float)jv, fc = rc - (float)jc;
+        const float tv = r[iv] + (r[(iv + 1) & mask] - r[iv]) * fv;
+        const float tc = r[ic] + (r[(ic + 1) & mask] - r[ic]) * fc;
+        const float y = v + vib_mix * (tv - v);
+        x[i] = y + 0.5f * cho * (tc - y);
+        at = (at + 1) & mask;
+    }
+    state[0] = vib_mix, state[1] = depth_v, state[2] = cho, state[3] = depth_c, state[4] = pv, state[5] = pc;
+    *at_io = at;
+}

@@ -62,6 +62,49 @@ float easydaw_compress(float *x, uint32_t n, float env, float up, float fall, fl
 // second's octave (0.84) and the first's twelfth (0.35), added to x.
 void easydaw_pad_sines(float *x, uint32_t n, float pa, float pb, float da, float db);
 
+// The 8 BITS basses' wave and level (bass.cpp render_add, models 6-8): stages as BassVoice::Stage (0 idle, 1 attack,
+// 2 hold, 3 release). x = the wave times the level (before the voice's converter); off = the note before's offset.
+typedef struct { float amp, dt, phase, sync_phase, sub_phase, offset; int32_t stage; uint32_t blip; } easydaw_bass8_state;
+typedef struct {
+    float attack_step, sustain, decay_keep, release_keep, target, glide, duty, form, sync, sub, reson, steps, gain;
+    uint32_t blip_len;
+    int32_t model;
+} easydaw_bass8_set;
+void easydaw_bass8(float *x, float *off, uint32_t n, easydaw_bass8_state *state, const easydaw_bass8_set *set);
+
+// Envelope pieces: a rise to 1 (a += step, at most 1) or a fall (a *= mul), the levels written to o. The new a.
+float easydaw_rise(float *o, uint32_t n, float a, float step);
+float easydaw_fall(float *o, uint32_t n, float a, float mul);
+// The 8-bit converter (chip.hpp ChipDac::run): a level of 2..127 steps held 3 samples, in place. state: held; tick.
+void easydaw_dac(float *x, uint32_t n, float *held, uint32_t *tick, float steps, float inv);
+// A resonant body (y = in x + a1 y1 - a2 y2), x = dry x + box y. state: y1 y2.
+void easydaw_body(float *x, uint32_t n, float *state, float in, float a1, float a2, float dry, float box);
+// The piano's hammer: an LCG's noise low-passed (0.15), fading (0.995 a sample), added. state: lp level; seed.
+void easydaw_hammer(float *x, uint32_t n, float *state, uint32_t *seed);
+// The sum of x squared.
+float easydaw_energy(const float *x, uint32_t n);
+// The guitar's string (keys.cpp, kind 5): read len (+ frac) behind at through a low-pass c, the bow's saw added,
+// written back at at. ring: mask + 1 floats. state: lp bow_phase bow; at. g: the string's gain.
+void easydaw_string(float *x, uint32_t n, float *ring, uint32_t mask, int32_t *at, int32_t len, float frac, float c,
+                    float g, float bow_dt, float bow_step, float *state);
+// 8 BITS piano (kinds 3, 4): pulse or triangle-square in 16 steps, an odd partial above. state: p p2.
+void easydaw_chip_keys(float *x, uint32_t n, float *state, float dt, float d2, int32_t pulse, float width, float sq,
+                       float odd_g);
+// 8 BITS pad: a quarter pulse and an eighth, 16 steps. state: qa qb.
+void easydaw_chip_pad(float *x, uint32_t n, float *state, float da, float db);
+// Rhodes FM: phase + index x modulator into turn (the modulator in turn on entry), x *= tine level; then
+// x += sin(2 pi turn). state: phase index tine.
+void easydaw_fm_keys(float *x, float *turn, uint32_t n, float *state, float dt, float floor, float ik, float tk);
+// The voice's end: a one-pole (c) on x, times amp and level, with a fading offset (0.985), added to out. state: lp
+// offset last.
+void easydaw_keys_out(float *out, const float *x, const float *amp, uint32_t n, float *state, float c, float level);
+// x *= g level.
+void easydaw_times(float *x, const float *g, uint32_t n, float level);
+// out += x + a fading offset (0.985). state: offset last.
+void easydaw_offset_add(float *out, const float *x, uint32_t n, float *state);
+// SOUFFLE: an LCG's noise less its lows (0.05), added. state: lp; seed.
+void easydaw_breath(float *x, uint32_t n, float *lp, uint32_t *seed, float air);
+
 #ifdef __cplusplus
 }
 #endif

@@ -298,3 +298,223 @@ void easydaw_pad_sines(float *restrict x, uint32_t n, float pa, float pb, float 
         pa = fold(pa + da), pb = fold(pb + db);
     }
 }
+
+void easydaw_bass8(float *restrict x, float *restrict off, uint32_t n, easydaw_bass8_state *restrict state,
+                   const easydaw_bass8_set *restrict set) {
+    float amp = state->amp, dt = state->dt, phase = state->phase, sync_phase = state->sync_phase;
+    float sub_phase = state->sub_phase, offset = state->offset;
+    int32_t stage = state->stage;
+    uint32_t blip = state->blip;
+    const float attack_step = set->attack_step, sustain = set->sustain, decay_keep = set->decay_keep;
+    const float release_keep = set->release_keep, target = set->target, glide = set->glide, duty = set->duty;
+    const float sync = set->sync, sub = set->sub, reson = set->reson, steps = set->steps, gain = set->gain;
+    const float inv_steps = 1.0f / steps, inv_blip = set->blip_len ? 1.0f / (float)set->blip_len : 0.0f;
+    const int32_t model = set->model;
+    const float form = model == 6 ? 0.0f : set->form, sync_rate = 1.0f + 3.0f * sync;
+    for (uint32_t i = 0; i < n; i++) {
+        // Level: the stage's step, all three worked out, one kept (no branch).
+        const float up = amp + attack_step, held = sustain + (amp - sustain) * decay_keep, down = amp * release_keep;
+        const int topped = stage == 1 && up >= 1.0f, ended = stage == 3 && down < 1e-4f;
+        const float up1 = up < 1.0f ? up : 1.0f, down0 = ended ? 0.0f : down;
+        float next = stage == 1 ? up1 : amp;
+        next = stage == 2 ? held : next;
+        amp = stage == 3 ? down0 : next;
+        stage = topped ? 2 : stage;
+        stage = ended ? 0 : stage;
+        offset = ended ? 0.0f : offset;
+        dt += (target - dt) * glide;
+        const float square = phase < duty ? 0.8f : -0.8f;
+        const float tri = 0.9f * (phase < 0.5f ? 4.0f * phase - 1.0f : 3.0f - 4.0f * phase), saw = 0.8f * (2.0f * phase - 1.0f);
+        float wave = model == 7 ? tri : saw;
+        wave = model == 6 ? square : wave;                              // CARRE, ONDE, ESCALIER
+        wave += (square - wave) * form;                                // FORME, LARGEUR ONDE
+        wave += 0.6f * sync * (0.8f * (2.0f * sync_phase - 1.0f) - wave);   // SYNC
+        wave += 0.5f * sub * (sub_phase < 0.5f ? 0.8f : -0.8f);              // SUB
+        const float twice = phase + phase - (phase >= 0.5f ? 1.0f : 0.0f);
+        wave += 0.5f * reson * (twice < 0.25f ? 0.8f : -0.8f);               // RESONANCE
+        wave = wave < -1.0f ? -1.0f : wave > 1.0f ? 1.0f : wave;
+        wave = (float)(int32_t)(wave * steps + steps + 0.5f) * inv_steps - 1.0f;   // 4 bits
+        const float sweep = (float)blip * inv_blip;                   // CLAQUE: from 2 octaves up, sliding down
+        const float step_dt = dt * (1.0f + 3.0f * sweep * sweep);
+        blip -= blip > 0 ? 1u : 0u;
+        phase += step_dt;
+        const int turned = phase >= 1.0f;
+        const float sp = sync_phase + step_dt * sync_rate;
+        const float spw = sp - (float)(int32_t)sp;                     // (>= 0: the integer part off)
+        sync_phase = turned ? 0.0f : spw;
+        phase -= turned ? 1.0f : 0.0f;
+        const float bp = sub_phase + 0.5f * step_dt;
+        sub_phase = bp - (float)(int32_t)bp;
+        x[i] = wave * amp * gain;
+        off[i] = offset;
+        offset *= 0.993f * 0.993f;
+    }
+    state->amp = amp, state->dt = dt, state->phase = phase, state->sync_phase = sync_phase;
+    state->sub_phase = sub_phase, state->offset = offset, state->stage = stage, state->blip = blip;
+}
+
+float easydaw_rise(float *restrict o, uint32_t n, float a, float step) {
+    for (uint32_t i = 0; i < n; i++) {
+        a += step;
+        a = a < 1.0f ? a : 1.0f;
+        o[i] = a;
+    }
+    return a;
+}
+
+float easydaw_fall(float *restrict o, uint32_t n, float a, float mul) {
+    for (uint32_t i = 0; i < n; i++) {
+        a *= mul;
+        o[i] = a;
+    }
+    return a;
+}
+
+void easydaw_dac(float *restrict x, uint32_t n, float *restrict held, uint32_t *restrict tick, float steps, float inv) {
+    float h = *held;
+    uint32_t t = *tick;
+    for (uint32_t i = 0; i < n; i++) {
+        float v = x[i];
+        v = v > 1.0f ? 1.0f : v < -1.0f ? -1.0f : v;
+        const float q = v * steps;
+        const float level = (float)(int32_t)(q + (q >= 0.0f ? 0.5f : -0.5f)) * inv;
+        h = t == 0 ? level : h;
+        t = t + 1 < 3 ? t + 1 : 0;
+        x[i] = h;
+    }
+    *held = h, *tick = t;
+}
+
+void easydaw_body(float *restrict x, uint32_t n, float *restrict state, float in, float a1, float a2, float dry, float box) {
+    float y1 = state[0], y2 = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        const float y = in * x[i] + a1 * y1 - a2 * y2;
+        y2 = y1, y1 = y;
+        x[i] = dry * x[i] + box * y;
+    }
+    state[0] = y1, state[1] = y2;
+}
+
+void easydaw_hammer(float *restrict x, uint32_t n, float *restrict state, uint32_t *restrict seed_io) {
+    float hl = state[0], h = state[1];
+    uint32_t seed = *seed_io;
+    for (uint32_t i = 0; i < n; i++) {
+        seed = seed * 1664525u + 1013904223u;
+        hl += 0.15f * ((float)(int32_t)seed * (1.0f / 2147483648.0f) - hl);
+        x[i] += hl * h;
+        h *= 0.995f;
+    }
+    state[0] = hl, state[1] = h, *seed_io = seed;
+}
+
+float easydaw_energy(const float *restrict x, uint32_t n) {
+    float e = 0.0f;
+    for (uint32_t i = 0; i < n; i++) e += x[i] * x[i];
+    return e;
+}
+
+void easydaw_string(float *restrict x, uint32_t n, float *restrict d, uint32_t mask, int32_t *restrict at_io, int32_t len,
+                    float f, float c, float g, float bow_dt, float bow_step, float *restrict state) {
+    float lp = state[0], bp = state[1], bw = state[2];
+    int32_t at = *at_io;
+    const int32_t m = (int32_t)mask;
+    for (uint32_t i = 0; i < n; i++) {
+        const float a0 = d[(at - len) & m], a1 = d[(at - len - 1) & m];
+        lp += c * (a0 + f * (a1 - a0) - lp);
+        bp += bow_dt;
+        bp -= (float)(int32_t)bp;
+        bw += bow_step;
+        const float y = lp * g + 0.003f * bw * (2.0f * bp - 1.0f);
+        d[at] = y;
+        x[i] = y;
+        at = (at + 1) & m;
+    }
+    state[0] = lp, state[1] = bp, state[2] = bw, *at_io = at;
+}
+
+static inline float step16(float w) { return ((float)(int32_t)(w * 7.5f + 8.0f) - 7.5f) * (1.0f / 7.5f); }
+static inline float pulse(float p, float width) { return p < width ? 1.0f : -1.0f; }
+
+void easydaw_chip_keys(float *restrict x, uint32_t n, float *restrict state, float dt, float d2, int32_t is_pulse,
+                       float width, float sq, float odd_g) {
+    float p = state[0], p2 = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        const float tri = p < 0.5f ? 4.0f * p - 1.0f : 3.0f - 4.0f * p;
+        const float w = is_pulse ? 0.9f * pulse(p, width) : 0.9f * ((1.0f - sq) * tri + sq * pulse(p, 0.5f));
+        x[i] = step16(w + odd_g * pulse(p2, 0.5f));
+        p += dt, p -= p >= 1.0f ? 1.0f : 0.0f;
+        p2 += d2, p2 -= p2 >= 1.0f ? 1.0f : 0.0f;
+    }
+    state[0] = p, state[1] = p2;
+}
+
+void easydaw_chip_pad(float *restrict x, uint32_t n, float *restrict state, float da, float db) {
+    float qa = state[0], qb = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        x[i] = step16(0.55f * pulse(qa, 0.25f) + 0.4f * pulse(qb, 0.125f));
+        qa += da, qa -= qa >= 1.0f ? 1.0f : 0.0f;
+        qb += db, qb -= qb >= 1.0f ? 1.0f : 0.0f;
+    }
+    state[0] = qa, state[1] = qb;
+}
+
+// sin(2 pi t) for any t, no branch (fast.hpp's sin_flat).
+static inline float sin_any(float t) {
+    const float v = t - (float)((int32_t)(t + 1000.5f) - 1000);
+    const float f = enaga_abs(v + 0.25f) - enaga_abs(v - 0.25f) - v;
+    const float t2 = f * f, t4 = t2 * t2;
+    return f * ((6.28318531f + t2 * -41.3417022f) + t4 * ((81.6052493f + t2 * -76.7058597f) + t4 * 42.0586939f));
+}
+
+void easydaw_fm_keys(float *restrict x, float *restrict turn, uint32_t n, float *restrict state, float dt, float floor,
+                     float ik, float tk) {
+    float p = state[0], index = state[1], tine = state[2];
+    for (uint32_t i = 0; i < n; i++) {
+        turn[i] = p + index * turn[i];
+        x[i] *= tine;
+        p += dt;
+        p -= p >= 1.0f ? 1.0f : 0.0f;
+        index = floor + (index - floor) * ik;
+        tine *= tk;
+    }
+    for (uint32_t i = 0; i < n; i++) x[i] += sin_any(turn[i]);
+    state[0] = p, state[1] = index, state[2] = tine;
+}
+
+void easydaw_keys_out(float *restrict out, const float *restrict x, const float *restrict amp, uint32_t n,
+                      float *restrict state, float c, float level) {
+    float lp = state[0], offset = state[1], last = state[2];
+    for (uint32_t i = 0; i < n; i++) {
+        lp += c * (x[i] - lp);
+        offset *= 0.985f;                              // the note before, gone in about 3 ms
+        last = lp * amp[i] * level + offset;
+        out[i] += last;
+    }
+    state[0] = lp, state[1] = offset, state[2] = last;
+}
+
+void easydaw_offset_add(float *restrict out, const float *restrict x, uint32_t n, float *restrict state) {
+    float offset = state[0], last = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        offset *= 0.985f;
+        last = x[i] + offset;
+        out[i] += last;
+    }
+    state[0] = offset, state[1] = last;
+}
+
+void easydaw_breath(float *restrict x, uint32_t n, float *restrict lp_io, uint32_t *restrict seed_io, float air) {
+    uint32_t seed = *seed_io;
+    float lp = *lp_io;
+    for (uint32_t i = 0; i < n; i++) {
+        seed = seed * 1664525u + 1013904223u;
+        const float w = air * (float)((int32_t)(seed >> 8) - (1 << 23));
+        lp += 0.05f * (w - lp);
+        x[i] += w - lp;
+    }
+    *seed_io = seed, *lp_io = lp;
+}
+
+void easydaw_times(float *restrict x, const float *restrict g, uint32_t n, float level) {
+    for (uint32_t i = 0; i < n; i++) x[i] *= g[i] * level;
+}

@@ -79,26 +79,14 @@ void PadVoice::render_body(float *out, uint32_t frames) {
         float x[ENAGA_BLOCK_FRAMES] = {};
         const float pa = wrap(phase_a_ + float(done) * da), pb = wrap(phase_b_ + float(done) * db);
         if (chip_) {                           // 8 BITS: a quarter pulse and an eighth one, a little apart, plain (no band
-            float qa = pa, qb = pb;            // limiting), in 16 steps; no filter after: the converter below is the sound
-            for (uint32_t i = 0; i < n; i++) {
-                x[i] = chip_step16(0.55f * chip_pulse(qa, 0.25f) + 0.4f * chip_pulse(qb, 0.125f));
-                qa += da, qa -= qa >= 1.0f ? 1.0f : 0.0f;
-                qb += db, qb -= qb >= 1.0f ? 1.0f : 0.0f;
-            }
+            float q[2] = {pa, pb};             // limiting), in 16 steps; no filter after: the converter below is the sound
+            easydaw_chip_pad(x, n, q, da, db); // (loops.ti.c)
         } else {
         easydaw_pad_sines(x, n, pa, pb, da, db);   // (loops.ti.c: the four sines in one loop)
         }
         if (breath_ > 0.0f) {                  // SOUFFLE: air (noise less its lows), shaped by the filter below
             const float air = 0.45f * breath_ * (1.0f / float(1 << 23));
-            uint32_t seed = air_seed_;
-            float lp = air_lp_;
-            for (uint32_t i = 0; i < n; i++) {
-                seed = seed * 1664525u + 1013904223u;
-                const float w = air * float(int32_t(seed >> 8) - (1 << 23));
-                lp += 0.05f * (w - lp);
-                x[i] += w - lp;
-            }
-            air_seed_ = seed, air_lp_ = lp;
+            easydaw_breath(x, n, &air_lp_, &air_seed_, air);   // (loops.ti.c)
         }
         if (!chip_) enaga_svf_process(&filter, &coef, ENAGA_SVF_LOW, x, x, int(n));
         // The envelope, the same all through this part: rising (to 1), held, or falling.
@@ -296,19 +284,10 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         }
         float *const o = amp + done;
         if (attack) {
-            const float step = attack_step_;
-            for (uint32_t i = 0; i < n; i++) {
-                a += step;
-                a = a < 1.0f ? a : 1.0f;
-                o[i] = a;
-            }
+            a = easydaw_rise(o, n, a, attack_step_);   // (loops.ti.c)
             attack = a < 1.0f;
         } else {
-            const float mul = released ? release_keep_ : decay_keep_;
-            for (uint32_t i = 0; i < n; i++) {
-                a *= mul;
-                o[i] = a;
-            }
+            a = easydaw_fall(o, n, a, released ? release_keep_ : decay_keep_);
         }
         done += n;
         if (closing) released = true;
@@ -347,15 +326,9 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         // silent voice left working, and its pad's light goes out with the sound).
         if (count == 0 && hammer_ <= 1e-5f && !attack_) amp_ = 0.0f;
         if (hammer_ > 1e-5f) {                         // (the knock gone, after a twentieth of a second: no more noise)
-            uint32_t seed = seed_;
-            float hl = hammer_lp_, h = hammer_;
-            for (uint32_t i = 0; i < frames; i++) {
-                seed = seed * 1664525u + 1013904223u;
-                hl += 0.15f * (float(int32_t(seed)) * (1.0f / 2147483648.0f) - hl);
-                x[i] += hl * h;
-                h *= 0.995f;
-            }
-            seed_ = seed, hammer_lp_ = hl, hammer_ = h;
+            float hs[2] = {hammer_lp_, hammer_};
+            easydaw_hammer(x, frames, hs, &seed_);
+            hammer_lp_ = hs[0], hammer_ = hs[1];
         }
         enaga_scale(x, int(frames), 1.1f);
     } else if (kind_ == 5) {                           // the guitar: the string turns, then its body
@@ -371,22 +344,11 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         const float bow_from = bow_now_, bow_step = (bow_to - bow_from) * 0.2f / float(frames);
         bow_now_ = bow_from + (bow_to - bow_from) * 0.2f;
         const float g = bow_from > 0.0f || bow_to > 0.0f ? string_gain_ + (0.995f - string_gain_) * (bow_to > 0.0f && string_gain_ < 0.995f ? 1.0f : 0.0f) : string_gain_;
-        float bw = bow_from, bp = bow_phase_;
-        const float bdt = dt_;
-        for (uint32_t i = 0; i < frames; i++) {
-            const float a0 = d[(at - len) & mask], a1 = d[(at - len - 1) & mask];
-            lp += c * (a0 + f * (a1 - a0) - lp);
-            bp += bdt;
-            bp -= float(int(bp));
-            bw += bow_step;
-            const float y = lp * g + 0.003f * bw * (2.0f * bp - 1.0f);
-            d[at] = y;
-            x[i] = y;
-            at = (at + 1) & mask;
-        }
-        string_at_ = at, string_lp_ = lp, bow_phase_ = bp;
-        float heard = 0.0f;                            // rung out: the voice stops (no work for a silent string)
-        for (uint32_t i = 0; i < frames; i++) heard += x[i] * x[i];
+        float ss[3] = {lp, bow_phase_, bow_from};
+        int32_t at32 = at;
+        easydaw_string(x, frames, d, uint32_t(mask), &at32, len, f, c, g, dt_, bow_step, ss);   // (loops.ti.c)
+        string_at_ = at32, string_lp_ = ss[0], bow_phase_ = ss[1];
+        const float heard = easydaw_energy(x, frames);   // rung out: the voice stops (no work for a silent string)
         if (heard < 1e-9f * float(frames) && !attack_ && bow_now_ < 1e-3f) amp_ = 0.0f;
         float y1 = body_y1_, y2 = body_y2_;
         const float ba1 = body_a1_, ba2 = body_a2_, bin = body_in_, bm = 6.0f * (1.0f + 2.0f * body_mix_);   // CORPS: the box louder
@@ -394,12 +356,9 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         // louder as made, up to 40 times with the body and the bow.
         const float level = 0.22f / ((1.0f + 2.0f * body_mix_) * (1.0f + 2.2f * bow_));
         const float dry = 1.4f * level, box = bm * level;
-        for (uint32_t i = 0; i < frames; i++) {
-            const float y = bin * x[i] + ba1 * y1 - ba2 * y2;
-            y2 = y1, y1 = y;
-            x[i] = dry * x[i] + box * y;
-        }
-        body_y1_ = y1, body_y2_ = y2;
+        float bs[2] = {y1, y2};
+        easydaw_body(x, frames, bs, bin, ba1, ba2, dry, box);
+        body_y1_ = bs[0], body_y2_ = bs[1];
         if (drive_ > 0.0f) {                           // BRUIT's second half: the amp, driven
             const float in = 1.0f + 10.0f * drive_, outg = 1.0f / (1.0f + 1.5f * drive_);
             enaga_soft_clip_buffer(x, int(frames), in);
@@ -413,16 +372,10 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         const float b = chip_bright_, width = clamp(0.25f / sqrt(b), 0.06f, 0.5f), sq = clamp((b - 1.0f) * 0.3f, 0.0f, 0.7f);
         const float odd = inharmonic_ + fm_, odd_g = 0.4f * (odd > 1.0f ? 1.0f : odd);
         const float d2 = clamp(dt * (2.0f + 0.8f * inharmonic_ + 0.41f * fm_), 0.0f, 0.45f);
-        float p = phase_, p2 = phase2_chip_;
-        for (uint32_t i = 0; i < frames; i++) {
-            const float w = kind_ == 3 ? 0.9f * chip_pulse(p, width)
-                                       : 0.9f * ((1.0f - sq) * chip_triangle(p) + sq * chip_pulse(p, 0.5f));
-            x[i] = chip_step16(w + odd_g * chip_pulse(p2, 0.5f));
-            p += dt, p -= p >= 1.0f ? 1.0f : 0.0f;
-            p2 += d2, p2 -= p2 >= 1.0f ? 1.0f : 0.0f;
-        }
-        phase_ = p;
-        if (odd > 0.0f) phase2_chip_ = p2;
+        float cs[2] = {phase_, phase2_chip_};
+        easydaw_chip_keys(x, frames, cs, dt, d2, kind_ == 3, width, sq, odd_g);   // (loops.ti.c)
+        phase_ = cs[0];
+        if (odd > 0.0f) phase2_chip_ = cs[1];
     } else {
         const float dt = dt_, md = ratio_ * dt, td = tine_ratio_ * dt;
         float p = phase_, index = 0.16f * index_, tine = tine_;
@@ -439,14 +392,9 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
             enaga_clear(x, int(frames));
             enaga_oscillator_add(&mo, turn, int(frames), ENAGA_WAVE_SINE, md, 1.0f / md, 1.0f, 0.5f);
             enaga_oscillator_add(&to, x, int(frames), ENAGA_WAVE_SINE, td, 1.0f / td, 1.0f, 0.5f);
-            for (uint32_t i = 0; i < frames; i++) {
-                turn[i] = p + index * turn[i];
-                x[i] *= tine;
-                p += dt;
-                p -= p >= 1.0f ? 1.0f : 0.0f;
-                index = floor + (index - floor) * ik;
-                tine *= tk;
-            }
+            float fs[3] = {p, index, tine};
+            easydaw_fm_keys(x, turn, frames, fs, dt, floor, ik, tk);   // (loops.ti.c: and the carrier's sines)
+            p = fs[0], index = fs[1], tine = fs[2];
         } else {                                       // (a partial past half the sample rate: as it was)
             const float mr = cos_turns(md), mq = sin_turns(md), tr = cos_turns(td), tq = sin_turns(td);
             float ms = sin_turns(mod_phase_), mc = cos_turns(mod_phase_), ts = sin_turns(tine_phase_), tc = cos_turns(tine_phase_);
@@ -461,14 +409,8 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
                 ms = ms * mr + mc * mq, ts = ts * tr + tc * tq;
                 mc = nm, tc = nt;
             }
+            for (uint32_t i = 0; i < frames; i++) x[i] += sin_flat(turn[i]);
         }
-        uint32_t i = 0;
-        for (; i + 3 < frames; i += 4) {
-            const float t0 = turn[i], t1 = turn[i + 1], t2 = turn[i + 2], t3 = turn[i + 3];
-            const float s0 = sin_flat(t0), s1 = sin_flat(t1), s2 = sin_flat(t2), s3 = sin_flat(t3);
-            x[i] += s0, x[i + 1] += s1, x[i + 2] += s2, x[i + 3] += s3;
-        }
-        for (; i < frames; i++) x[i] += sin_flat(turn[i]);
         phase_ = p, index_ = index * (1.0f / 0.16f), tine_ = tine;
         mod_phase_ = wrap(mod_phase_ + float(frames) * md);
         tine_phase_ = wrap(tine_phase_ + float(frames) * td);
@@ -478,26 +420,20 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         }
     }
     if (body_mix_ > 0.0f && kind_ != 5) {              // CORPS: a soundboard ringing under it (the guitar has its own box)
-        float y1 = body_y1_, y2 = body_y2_;
-        const float ba1 = body_a1_, ba2 = body_a2_, bin = body_in_, bm = 8.0f * body_mix_;
-        for (uint32_t i = 0; i < frames; i++) {
-            const float y = bin * x[i] + ba1 * y1 - ba2 * y2;
-            y2 = y1, y1 = y;
-            x[i] += bm * y;
-        }
+        float bs[2] = {body_y1_, body_y2_};
+        easydaw_body(x, frames, bs, body_in_, body_a1_, body_a2_, 1.0f, 8.0f * body_mix_);   // (loops.ti.c)
+        const float y1 = bs[0], y2 = bs[1];
         body_y1_ = y1 - y1 == 0.0f ? y1 : 0.0f, body_y2_ = y2 - y2 == 0.0f ? y2 : 0.0f;
     }
     const bool chip = kind_ == 3 || kind_ == 4;
     const float c = chip ? 1.0f : lp_coef_, level = 0.3f * velocity_;   // (8 BITS: no low-pass)
     float lp = lp_, offset = offset_, last = last_;
     if (chip) {                                  // 8 BITS: the volume, then the voice's own 8-bit converter
-        for (uint32_t i = 0; i < frames; i++) x[i] *= amp[i] * level;
+        easydaw_times(x, amp, frames, level);         // the volume (loops.ti.c)
         dac_.run(x, frames);
-        for (uint32_t i = 0; i < frames; i++) {
-            offset *= 0.985f;
-            last = x[i] + offset;
-            out[i] += last;
-        }
+        float os[2] = {offset, last};
+        easydaw_offset_add(out, x, frames, os);
+        offset = os[0], last = os[1];
         lp_ = 0.0f, offset_ = offset, last_ = last;
         if (amp_ < 1e-4f && !attack_ && offset_ < 1e-4f && offset_ > -1e-4f) amp_ = 0.0f, last_ = 0.0f;
         return;
@@ -508,12 +444,9 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         enaga_mix_product(out, x, amp, int(frames), level);
         lp = p.y, last = x[frames - 1] * amp[frames - 1] * level;
     } else {
-        for (uint32_t i = 0; i < frames; i++) {
-            lp += c * (x[i] - lp);
-            offset *= 0.985f;                          // the note before, gone in about 3 ms
-            last = lp * amp[i] * level + offset;
-            out[i] += last;
-        }
+        float ks[3] = {lp, offset, last};
+        easydaw_keys_out(out, x, amp, frames, ks, c, level);   // the note before, gone in about 3 ms (loops.ti.c)
+        lp = ks[0], offset = ks[1], last = ks[2];
         if (offset < 1e-6f && offset > -1e-6f) offset = 0.0f;
     }
     lp_ = lp, offset_ = offset, last_ = last;

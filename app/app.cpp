@@ -1467,27 +1467,23 @@ public:
     // TRK 2-4: one list of every instrument of the three engines, basses first, then pianos, then pads.
     static constexpr int kEngines[3] = {kBass, kPiano, kPad};
     static constexpr int kAllInstruments = int(kBassModelCount) + int(kPianoModelCount) + int(kPadModelCount);
-    // The 8 BITS of each engine come last, together, after all the others.
-    static constexpr int chips_of(int) { return 1; }   // (one 8 bits each: 8B BASSE, 8B PIANO, 8B NAPPE)
-    static constexpr int kChipsAll = 3 + 2 + 1;
+    // Each engine's instruments in their order (its 8 bits last), the engines one after the other (simon).
+    static constexpr bool is_chip(int kind, int instrument) { return instrument == kInstrumentCount[kind] - 1; }
     static void instru_entry(int i, int *kind, int *instrument) {
-        const bool chip = i >= kAllInstruments - kChipsAll;
-        if (chip) i -= kAllInstruments - kChipsAll;
         for (int e = 0; e < 3; e++) {
-            const int all = kInstrumentCount[kEngines[e]], n = chip ? chips_of(kEngines[e]) : all - chips_of(kEngines[e]);
-            if (i < n) { *kind = kEngines[e]; *instrument = chip ? all - n + i : i; return; }
+            const int n = kInstrumentCount[kEngines[e]];
+            if (i < n) { *kind = kEngines[e]; *instrument = i; return; }
             i -= n;
         }
         *kind = kBass, *instrument = 0;
     }
     static int instru_of(int kind, int instrument) {
-        int e = 0;
-        while (e < 3 && kEngines[e] != kind) e++;
-        if (e == 3) return 0;
-        const int main = kInstrumentCount[kind] - chips_of(kind);
-        int i = instrument >= main ? kAllInstruments - kChipsAll : 0;
-        for (int k = 0; k < e; k++) i += instrument >= main ? chips_of(kEngines[k]) : kInstrumentCount[kEngines[k]] - chips_of(kEngines[k]);
-        return i + (instrument >= main ? instrument - main : instrument);
+        int i = 0;
+        for (int e = 0; e < 3; e++) {
+            if (kEngines[e] == kind) return i + instrument;
+            i += kInstrumentCount[kEngines[e]];
+        }
+        return 0;
     }
     static const char *instru_name(int i) {
         int k, n;
@@ -1549,7 +1545,7 @@ public:
             } else if (n != groove_.instrument(track_)) {
                 groove_.reset_instrument(track_);        // another of the same engine: its SYNTHESE as made too (simon)
             }
-            if (n >= kInstrumentCount[k] - chips_of(k))  // 8 BITS: dry, no echo nor reverb to start with (simon)
+            if (is_chip(k, n))                          // 8 BITS: dry, no echo nor reverb to start with (simon)
                 for (int r = 0; r < kRows; r++) groove_.set_param(track_, r, kEcho, 0), groove_.set_param(track_, r, kReverb, 0);
             choose(n);                                   // and hear it
             return true;

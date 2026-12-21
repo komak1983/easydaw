@@ -2100,12 +2100,6 @@ static bool up2(const float *__restrict in, float *__restrict out, uint32_t n, f
     return odd;
 }
 
-static inline float pick(uint32_t mask, float a, float b) {
-    union { float f; uint32_t u; } x{a}, y{b}, r;
-    r.u = (x.u & mask) | (y.u & ~mask);
-    return r.f;
-}
-
 void Groove::equalize(int t, int sub, float *mono, uint32_t n, bool half, const TrackTone *tt) {
     Eq &e = eq_state_[t][sub];
     int lo = tt ? tt->low : mix_now(t, kMixLow), hi = tt ? tt->high : mix_now(t, kMixHigh);
@@ -2120,17 +2114,11 @@ void Groove::equalize(int t, int sub, float *mono, uint32_t n, bool half, const 
     const float to_h = hi == 0 ? 0.0f : enaga::dsp::exp2(float(hi) * (1.0f / 6.02f)) - 1.0f;
     if (to_l == 0.0f && to_h == 0.0f && e.gl == 0.0f && e.gh == 0.0f) { e.low = e.high = 0.0f; return; }
     const float inv = 1.0f / float(n), sl = (to_l - e.gl) * inv, sh = (to_h - e.gh) * inv;
-    float gl = e.gl, gh = e.gh, low = e.low, high = e.high;
+    float st[4] = {e.gl, e.gh, e.low, e.high};
     // 1 - e^(-2 pi f / rate), f = 250 Hz and 2.5 kHz, at 48 kHz (or 24: half)
     const float kLowG = half ? 0.06335f : 0.0322f, kHighG = half ? 0.4803f : 0.279f;
-    for (uint32_t i = 0; i < n; i++) {
-        const float x = mono[i];
-        gl += sl, gh += sh;
-        low += kLowG * (x - low);
-        high += kHighG * (x - high);
-        mono[i] = x + gl * low + gh * (x - high);
-    }
-    e.low = low, e.high = high, e.gl = to_l, e.gh = to_h;
+    easydaw_eq(mono, n, st, sl, sh, kLowG, kHighG);   // (loops.ti.c)
+    e.low = st[2], e.high = st[3], e.gl = to_l, e.gh = to_h;
 }
 
 // SON's second block: COMPRESSE (louder quiet parts, punch), DISTO (driven), ECRASE (fewer samples and steps: an old
@@ -2180,20 +2168,9 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const Tra
         const float amount = float(e) * (1.0f / float(kSoundMax));
         const int hold_48 = 1 + int(amount * amount * 24.0f), hold = half ? (hold_48 + 1) / 2 : hold_48;
         const float steps = enaga::dsp::exp2(11.0f - 8.0f * amount), inv = 1.0f / steps;
-        float held = st.held;
-        int count = st.count;
-        for (uint32_t i = 0; i < n;) {                 // (a new value every hold samples; the ones between filled: no test a sample)
-            const int left = hold - 1 - count;
-            if (left <= 0) {
-                count = 0, held = float(int(mono[i] * steps)) * inv;
-                mono[i++] = held;
-                continue;
-            }
-            const uint32_t m = uint32_t(left) < n - i ? uint32_t(left) : n - i;
-            for (uint32_t k = 0; k < m; k++) mono[i + k] = held;
-            count += int(m), i += m;
-        }
-        st.held = held, st.count = count;
+        int32_t count = st.count;                      // (a new value every hold samples, held between)
+        st.held = easydaw_crush(mono, n, st.held, &count, hold, steps, inv);
+        st.count = count;
     }
     if (ra > 0.0f) {
         const float amount = ra;
@@ -2206,7 +2183,7 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const Tra
         enaga_one_pole_process(&pt, h, mono, tops, int(n));
         enaga_one_pole_process(&pl, g, tops, lows, int(n));
         const float k = 1.0f + amount;
-        for (uint32_t i = 0; i < n; i++) mono[i] = (tops[i] - lows[i]) * k;
+        easydaw_band(mono, tops, lows, n, k);
         st.low = pl.y, st.top = pt.y;
     }
 }
@@ -2268,7 +2245,7 @@ void Groove::track_time(int track, float *mono, uint32_t n, bool duck, bool duck
     const int d = track == kDrums ? 0 : strip_now(track, kDuck), c = chop_choice(strip_now(track, kHache));   // (the drums': PUNCH)
     if (duck && d > 0) {
         const float a = 0.85f * float(d) * (1.0f / float(kSoundMax));
-        for (uint32_t i = 0; i < n; i++) mono[i] *= 1.0f - a * duck_[i];
+        easydaw_duck(mono, duck_, n, a);
     }
     float shut = chop_gain_[track];
     if (duck_only || (c == 0 && shut == 0.0f)) return;
@@ -2283,15 +2260,12 @@ void Groove::track_time(int track, float *mono, uint32_t n, bool duck, bool duck
     bool rise = chop_rise_[track] || ph + 0.5f < chop_ph_[track] || c == 0;
     constexpr float kUp = 1.0f / (0.005f * float(ENAGA_SAMPLE_RATE));
     const float kDown = enaga::dsp::exp2(-1.442695f * beat_step_ / (0.2f * kLength[c]));
-    float g = 1.0f - shut;
-    for (uint32_t i = 0; i < n; i++) {
-        if (rise) { g += kUp; if (g >= 1.0f) g = 1.0f, rise = c == 0; }
-        else g *= kDown;
-        mono[i] *= g;
-        ph += step;
-        if (ph >= 1.0f) ph -= 1.0f, rise = true;
-    }
-    chop_rise_[track] = rise, chop_ph_[track] = ph;
+    float st[2] = {1.0f - shut, ph};
+    int32_t up = rise ? 1 : 0;
+    easydaw_chop(mono, n, st, &up, c == 0 ? 1 : 0, kUp, kDown, step);   // (loops.ti.c)
+    const float g = st[0];
+    ph = st[1];
+    chop_rise_[track] = up != 0, chop_ph_[track] = ph;
     shut = 1.0f - g;
     chop_gain_[track] = c == 0 && shut < 1e-4f ? 0.0f : shut;
 }
@@ -2306,24 +2280,11 @@ void Groove::punch(float *left, float *right, uint32_t n) {
     punch_ += (want - punch_) * 0.35f;                 // (gliding: a move never jumps)
     if (want == 0.0f && punch_ * punch_ < 4e-6f) punch_ = 0.0f;
     if (punch_ == 0.0f && was == 0.0f) { punch_fast_ = punch_slow_ = 0.0f; return; }
-    float fast = punch_fast_, slow = punch_slow_, tr[ENAGA_BLOCK_FRAMES];
-    for (uint32_t i = 0; i < n; i++) {
-        const float a = enaga::dsp::abs(left[i]) + enaga::dsp::abs(right[i]);
-        uint32_t up_f = 0u - uint32_t(a > fast), up_s = 0u - uint32_t(a > slow);
-        __asm__("" : "+r"(up_f), "+r"(up_s));         // (else GCC makes the choices branches)
-        fast += pick(up_f, 0.3f, 0.006f) * (a - fast);   // up at once, down in ~4 ms
-        slow += pick(up_s, 0.003f, 0.0006f) * (a - slow);   // up in ~7 ms, down in ~35 ms
-        tr[i] = (fast - slow) * enaga::dsp::reciprocal(fast + 1e-5f);
-    }
+    // Fast: up at once, down in ~4 ms; slow: up in ~7 ms, down in ~35 ms (loops.ti.c).
+    float tr[ENAGA_BLOCK_FRAMES], st[2] = {punch_fast_, punch_slow_};
+    easydaw_punch(tr, left, right, n, st, was, (punch_ - was) / float(n));
+    const float fast = st[0], slow = st[1];
     punch_fast_ = fast - fast == 0.0f ? fast : 0.0f, punch_slow_ = slow - slow == 0.0f ? slow : 0.0f;
-    float p = was;
-    const float dp = (punch_ - was) / float(n);
-    for (uint32_t i = 0; i < n; i++) {
-        p += dp;
-        const float t = enaga::dsp::clamp(tr[i], 0.0f, 1.0f);
-        const float up = p > 0.0f ? p : 0.0f, down = p < 0.0f ? -p : 0.0f;
-        tr[i] = enaga::dsp::reciprocal(1.0f + 6.0f * (up * (1.0f - t) + down * t));
-    }
     enaga_multiply(left, tr, int(n));                  // (the same gain on both sides, by Enaga's block function)
     enaga_multiply(right, tr, int(n));
 }
@@ -2371,15 +2332,9 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
     if (!ducking) {
         kick_lp_ = kick_env_ = 0.0f;
     } else {
-        float lp = kick_lp_, env = kick_env_;
-        const float back = beat_step_ * (1.0f / 0.6f);
-        for (uint32_t i = 0; i < n; i++) {
-            lp += 0.0156f * (lows[i] - lp);
-            const float a = enaga::dsp::abs(lp);
-            env += (a > env ? 0.0042f : back) * (a - env);   // (in about 5 ms, back in 60 % of a beat: simon)
-            const float d = env * (1.0f / 0.8f);
-            duck_[i] = d < 1.0f ? d : 1.0f;
-        }
+        float st[2] = {kick_lp_, kick_env_};          // (in about 5 ms, back in 60 % of a beat: simon)
+        easydaw_kick_follow(duck_, lows, n, st, beat_step_ * (1.0f / 0.6f));
+        const float lp = st[0], env = st[1];
         kick_lp_ = lp - lp == 0.0f ? lp : 0.0f, kick_env_ = env - env == 0.0f ? env : 0.0f;
     }
     float gl, gr;
@@ -2439,38 +2394,10 @@ void Groove::flange(int i, float feed, float time, float *mono, uint32_t n, int 
     }
     if (f.time == 0.0f) f.time = time;
     const float df = (feed - f.feed) / float(n), dt = (time - f.time) * 0.3f / float(n);
-    float fb = f.feed, t = f.time;
-    float *const buf = flange_buf_[i];
+    float st[2] = {f.feed, f.time};
     uint32_t at = f.at;
-    if (right) {
-        float *const buf2 = flange_buf_[i2];
-        for (uint32_t k = 0; k < n; k++) {
-            const float back = float(at) - t + 512.0f;
-            const uint32_t whole = uint32_t(back);
-            const float frac = back - float(whole);
-            const uint32_t w0 = whole & 511, w1 = (whole + 1) & 511;
-            const float a = buf[w0], b = buf[w1], a2 = buf2[w0], b2 = buf2[w1];
-            const float y = mono[k] + fb * (a + frac * (b - a)), y2 = right[k] + fb * (a2 + frac * (b2 - a2));
-            at = (at + 1) & 511;
-            buf[at] = y, buf2[at] = y2;
-            const float out = 1.0f - 0.45f * fb;
-            mono[k] = y * out, right[k] = y2 * out;
-            fb += df, t += dt;
-        }
-    } else {
-        for (uint32_t k = 0; k < n; k++) {
-            const float back = float(at) - t + 512.0f;
-            const uint32_t whole = uint32_t(back);
-            const float frac = back - float(whole);
-            const float a = buf[whole & 511], b = buf[(whole + 1) & 511];
-            const float y = mono[k] + fb * (a + frac * (b - a));
-            at = (at + 1) & 511;
-            buf[at] = y;
-            mono[k] = y * (1.0f - 0.45f * fb);
-            fb += df, t += dt;
-        }
-    }
-    f.feed = fb, f.time = t, f.at = at;
+    easydaw_flange(mono, right, n, flange_buf_[i], right ? flange_buf_[i2] : nullptr, &at, st, df, dt);   // (loops.ti.c)
+    f.feed = st[0], f.time = st[1], f.at = at;
     if (right) flange_[i2] = f;
 }
 
@@ -2483,29 +2410,11 @@ void Groove::crunch(float *mono, uint32_t n, float c, float worn, int *count_io,
     const int hold_48 = 1 + int(c * (1.0f + 24.0f * worn * worn)), hold = half ? (hold_48 + 1) / 2 : hold_48;   // (half: at 24 kHz)
     const float steps = enaga::dsp::exp2(9.0f - c * (3.0f + 5.0f * worn));
     const float back = makeup / steps;
-    int count = *count_io;
-    float held = *held_io;
-    if (right) {
-        float hr = *held_r;
-        for (uint32_t i = 0; i < n; i++) {
-            if (++count >= hold) {
-                count = 0;
-                held = float(int(enaga::dsp::soft_clip(mono[i] * drive) * steps)) * back;
-                hr = float(int(enaga::dsp::soft_clip(right[i] * drive) * steps)) * back;
-            }
-            mono[i] = held, right[i] = hr;
-        }
-        *held_r = hr;
-    } else {
-        for (uint32_t i = 0; i < n; i++) {
-            if (++count >= hold) {
-                count = 0;
-                held = float(int(enaga::dsp::soft_clip(mono[i] * drive) * steps)) * back;
-            }
-            mono[i] = held;
-        }
-    }
-    *count_io = count, *held_io = held;
+    int32_t count = *count_io;
+    float held[2] = {*held_io, right ? *held_r : 0.0f};
+    easydaw_crunch(mono, right, n, held, &count, hold, drive, steps, back);   // (loops.ti.c)
+    *count_io = count, *held_io = held[0];
+    if (right) *held_r = held[1];
 }
 
 // PISTE: LOFI, FLANGER, then the analog FILTRE: FILTRE its frequency (30 Hz to 18 kHz), TYPE FILTRE low-pass, band-pass or
@@ -2547,33 +2456,16 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right) {
         float half[ENAGA_BLOCK_FRAMES / 2], tape[ENAGA_BLOCK_FRAMES / 2], half_r[ENAGA_BLOCK_FRAMES / 2], tape_r[ENAGA_BLOCK_FRAMES / 2];
         const float a = s.lofi > lofi ? s.lofi : lofi;
         const uint32_t h = n / 2;
-        for (uint32_t i = 0; i < h; i++) half[i] = 0.5f * (mono[2 * i] + mono[2 * i + 1]);
-        if (right)
-            for (uint32_t i = 0; i < h; i++) half_r[i] = 0.5f * (right[2 * i] + right[2 * i + 1]);
+        easydaw_halve(half, mono, h);
+        if (right) easydaw_halve(half_r, right, h);
         if (a != s.lofi_set) {                         // (once it has glided there: not worked out again each block)
             s.lofi_set = a;
             lofi_[si].set(2.0f * a, 0.25f + 0.75f * a, 0.15f + 0.5f * a, 9000.0f - 6500.0f * a, -66.0f + 24.0f * a);
         }
         lofi_[si].process(half, right ? half_r : half, tape, tape_r, int(h));
         const float step = (s.lofi - was) / float(n);
-        float wet[ENAGA_BLOCK_FRAMES];
-        for (int side = 0; side < (right ? 2 : 1); side++) {
-            float *const x = side ? right : mono;
-            const float *const t = side ? tape_r : tape;
-            StripState &w = side ? r : s;
-            float before = w.lofi_was;
-            for (uint32_t i = 0; i < h; i++) {
-                wet[2 * i] = 0.5f * (before + t[i]);
-                wet[2 * i + 1] = t[i];
-                before = t[i];
-            }
-            w.lofi_was = before;
-            float mix = was;
-            for (uint32_t i = 0; i < n; i++) {
-                mix += step;
-                x[i] += mix * (wet[i] - x[i]);
-            }
-        }
+        for (int side = 0; side < (right ? 2 : 1); side++)   // (a frame, then half way to the next: loops.ti.c)
+            easydaw_lofi_mix(side ? right : mono, side ? tape_r : tape, h, side ? &r.lofi_was : &s.lofi_was, was, step);
     }
     // FLANGER: one knob; up, the feedback stronger and the delay shorter (10 ms to 0.3), so turning it sweeps.
     const int fl = strip_now(track, kFlanger);
@@ -2590,15 +2482,9 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right) {
             const float hz = 300.0f * enaga::dsp::exp2(3.6f * s.wah_env);       // 3.6 kHz down to 300 Hz
             const float g = enaga::dsp::tan_pi(hz / float(ENAGA_SAMPLE_RATE)), k = 0.2f, a = 1.0f / (1.0f + g * (g + k));
             const float mix = s.wah, peak = 2.5f * k;                             // (the low-pass keeps the body, the band its voice)
-            float w1 = s.w1, w2 = s.w2;
-            for (uint32_t i = 0; i < n; i++) {
-                const float hp = (mono[i] - (k + g) * w1 - w2) * a;
-                const float bp = g * hp + w1, lp = g * bp + w2;
-                w1 = g * hp + bp;
-                w2 = g * bp + lp;
-                mono[i] += mix * (0.6f * lp + peak * bp - mono[i]);
-            }
-            s.w1 = w1, s.w2 = w2;
+            float w[2] = {s.w1, s.w2};
+            easydaw_wah(mono, n, w, g, k, a, mix, peak);   // (loops.ti.c)
+            s.w1 = w[0], s.w2 = w[1];
         } else {
             s.w1 = s.w2 = 0.0f;
         }
@@ -2671,10 +2557,7 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right) {
     s.s1 = s1, s.s2 = s2;
     if (!(s1 - s1 == 0.0f && s2 - s2 == 0.0f)) s.s1 = s.s2 = s.s3 = s.s4 = 0.0f, s.g_was = -1.0f;   // (the safety: never stuck)
     if (over > 0.0f)                                                            // past 100: never louder than 0.7
-        for (int side = 0; side < (right ? 2 : 1); side++) {
-            float *const x = side ? right : mono;
-            for (uint32_t i = 0; i < n; i++) x[i] += over * (0.7f * enaga::dsp::soft_clip(x[i] * (1.0f / 0.7f)) - x[i]);
-        }
+        for (int side = 0; side < (right ? 2 : 1); side++) easydaw_round_off(side ? right : mono, n, over);
     // 24 dB (LP24 HP24): a second stage, same kind, no peak of its own, mixed in as it glides.
     if (s.steep > 0.0f) {
         const float k2 = 1.414f, a2 = 1.0f / (1.0f + g * (g + k2)), wb2 = s.wb * k2, dst = (s.steep * on - s.steep_was * on_was) * inv;
@@ -3163,22 +3046,10 @@ bool Groove::empty() const {
 // quick up, slower down), its amount gliding from..to across the block (a step's change doesn't click). The
 // level's recurrence first, then the sines (no branch in either loop).
 void Groove::add_under(const float *one, float *mono, uint32_t n, int m, int row, float from, float to) {
-    float level[ENAGA_BLOCK_FRAMES];
-    float e = sub_env_[m][row];
-    for (uint32_t i = 0; i < n; i++) {
-        const float a = __builtin_fabsf(one[i]), up = a > e ? 1.0f : 0.0f;
-        e += (a - e) * (0.002f + 0.018f * up);
-        level[i] = e;
-    }
+    const float step = (to - from) * 1.57f / float(n);   // (a sine's mean is 0.64 of its peak)
+    float ph = sub_phase_[m][row];
+    const float e = easydaw_sub(mono, one, n, sub_env_[m][row], &ph, sub_dt_[m][row], from * 1.57f, step);   // (loops.ti.c)
     sub_env_[m][row] = e - e == 0.0f ? e : 0.0f;
-    const float dt = sub_dt_[m][row], step = (to - from) * 1.57f / float(n);   // (a sine's mean is 0.64 of its peak)
-    float ph = sub_phase_[m][row], gain = from * 1.57f;
-    for (uint32_t i = 0; i < n; i++) {
-        ph += dt;
-        ph -= float(int(ph));
-        gain += step;
-        mono[i] += one[i] + gain * level[i] * sin01_flat(ph);
-    }
     sub_phase_[m][row] = ph;
 }
 
@@ -3233,9 +3104,7 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
             // Glided across the block, not set at its start: a step in the gain of a loud chord was a click at
             // each note played fast (simon: NAPPE).
             if (g < 0.999f || was < 0.999f) {
-                const float step = (g - was) / float(n);
-                float k = was;
-                for (uint32_t i = 0; i < n; i++) k += step, mono[i] *= k;
+                easydaw_ramp(mono, n, was, (g - was) / float(n));
             }
         }
         ToneMix mx = mod_mix(t);
@@ -3258,15 +3127,7 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
         float wl[ENAGA_BLOCK_FRAMES], wr[ENAGA_BLOCK_FRAMES];   // TREMOLO: from side to side, 4 to 7 Hz
         if (!pad && fx1 > 0.0f) {
             const float step = (4.0f + 3.0f * fx1) * enaga::dsp::exp2(float(son(t, 2) - 5) * 0.4f) / float(ENAGA_SAMPLE_RATE);
-            float p = tremolo_[m];
-            for (uint32_t i = 0; i < n; i++) {
-                const float w = enaga::dsp::sin_turns(p) * fx1;
-                wl[i] = l * (1.0f - 0.5f * fx1 + 0.5f * w);
-                wr[i] = r * (1.0f - 0.5f * fx1 - 0.5f * w);
-                p += step;
-                p -= p >= 1.0f ? 1.0f : 0.0f;
-            }
-            tremolo_[m] = p;
+            tremolo_[m] = easydaw_tremolo(wl, wr, n, tremolo_[m], step, fx1, l, r);   // (loops.ti.c)
         }
         float *const ol = left + from, *const orr = right + from;
         const bool trem = !pad && fx1 > 0.0f;

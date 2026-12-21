@@ -262,24 +262,11 @@ void DrumVoice::render_sample(float *out, uint32_t frames) {
     const float end = end_ < float(length) - 1.0f ? end_ : float(length) - 1.0f;   // shorter if it was changed
     const float fade = 960.0f * ratio_;   // 20 ms of output before the end (in the sound's frames)
     const float step = ratio_ * (float(ENAGA_SAMPLE_RATE) / kRate);   // (the sound at 48 kHz, played at kRate)
-    for (uint32_t i = 0; i < frames; i++) {
-        if (position_ >= end) { playing_sample_ = false; return; }
-        const uint32_t at = uint32_t(position_);
-        const float t = position_ - float(at);
-        float s = sample_[at] + (sample_[at + 1] - sample_[at]) * t;
-        if (end - position_ < fade) s *= (end - position_) / fade;
-        position_ += step;
-        s *= velocity_;
-        if (lp_g_ > 0.0f) {
-            lp1_ += lp_g_ * (s - lp1_);
-            lp2_ += lp_g_ * (lp1_ - lp2_);
-            s = lp2_;
-        }
-        last_ = s;
-        s += offset_;
-        offset_ *= kOffsetKeep;
-        out[i] += s;
-    }
+    if (position_ >= end) { playing_sample_ = false; return; }
+    float st[5] = {position_, lp1_, lp2_, offset_, last_};   // (loops.ti.c; it stops at the end)
+    playing_sample_ = easydaw_drum_sample(out, sample_, frames, st, step, end, 1.0f / (fade > 1e-6f ? fade : 1e-6f), fade,
+                                          velocity_, lp_g_, kOffsetKeep) != 0;
+    position_ = st[0], lp1_ = st[1], lp2_ = st[2], offset_ = st[3], last_ = st[4];
 }
 
 // The body's loop: its state and the block's values. Per frame the pitch is base + pitch x bend turns.

@@ -183,6 +183,57 @@ void easydaw_attack(float *x, uint32_t n, float *state, float level, float per_a
 // out += x + offset, offset *= keep. The new offset.
 float easydaw_add_offset(float *out, const float *x, uint32_t n, float offset, float keep);
 
+// Voices.
+void easydaw_robot(float *x, uint32_t n, float *ring, uint32_t mask, uint32_t *at, float *state, float dd, float fb,
+                   float gain, float mix, float rs);
+float easydaw_fade_out(float *x, uint32_t n, float fade, float fall, float level);
+float easydaw_fade_in(float *x, uint32_t n, float f, float rise);
+void easydaw_loop_seam(float *out, const float *d, uint32_t n, float *state, float lo, float hi, float step,
+                       float inv_seam, float fall, float level);
+float easydaw_end_read(float *out, const float *d, uint32_t n, float pos, float step, float end, float inv_fade,
+                       float level);
+
+// Track effects.
+void easydaw_eq(float *x, uint32_t n, float *state, float sl, float sh, float lg, float hg);
+float easydaw_crush(float *x, uint32_t n, float held, int32_t *count, int32_t hold, float steps, float inv);
+void easydaw_crunch(float *x, float *y, uint32_t n, float *held, int32_t *count, int32_t hold, float drive, float steps,
+                    float back);   // y may be 0; held = {left, right}
+void easydaw_band(float *x, const float *tops, const float *lows, uint32_t n, float k);
+void easydaw_duck(float *x, const float *duck, uint32_t n, float a);
+void easydaw_kick_follow(float *duck, const float *lows, uint32_t n, float *state, float back);
+void easydaw_chop(float *x, uint32_t n, float *state, int32_t *rise, int32_t off, float up, float down, float step);
+void easydaw_punch(float *tr, const float *l, const float *r, uint32_t n, float *state, float p, float dp);
+void easydaw_flange(float *x, float *y, uint32_t n, float *buf, float *buf2, uint32_t *at, float *state, float df,
+                    float dt);   // y, buf2 may be 0
+void easydaw_lofi_mix(float *x, const float *tape, uint32_t h, float *before, float mix, float step);
+void easydaw_halve(float *half, const float *x, uint32_t h);
+void easydaw_wah(float *x, uint32_t n, float *state, float g, float k, float a, float mix, float peak);
+void easydaw_round_off(float *x, uint32_t n, float over);
+float easydaw_sub(float *mono, const float *one, uint32_t n, float e, float *ph, float dt, float gain, float step);
+void easydaw_ramp(float *x, uint32_t n, float k, float step);
+float easydaw_tremolo(float *wl, float *wr, uint32_t n, float p, float step, float fx, float l, float r);
+
+// Master.
+void easydaw_talk(float *x, uint32_t n, float *state, const float *glide);
+void easydaw_radio(float *x, uint32_t n, float *state, float a, float da);
+void easydaw_vinyl(float *l, float *r, uint32_t n, float *state, uint32_t *seed, float a, float da, float every);
+void easydaw_ring(float *l, float *r, uint32_t n, float *state, float c, float s, float dry, float wet);
+void easydaw_ramp2(float *l, float *r, uint32_t n, float k, float step);
+void easydaw_drive(float *x, uint32_t n, float d, float dd, float b, float db);
+void easydaw_saturate(float *x, uint32_t n, float drive, float *sums);
+void easydaw_triture(float *l, float *r, uint32_t n, float *held, int32_t *count, int32_t hold, float drive, float steps,
+                     float back, float *sums);
+void easydaw_svf(float *x, uint32_t n, float *state, const float *glide, float k);
+float easydaw_blur_dark(float *v, const float *in, uint32_t n, float low);
+void easydaw_blur_pass(float *line, float *v, uint32_t n);
+void easydaw_up2_add(float *ol, float *orr, const float *wl, const float *wr, uint32_t h, float *was);
+void easydaw_low_cut(float *y, const float *x, uint32_t n, float *state, float g);
+uint32_t easydaw_comb(float *x, uint32_t n, float *line, uint32_t mask, uint32_t at, uint32_t whole, float frac,
+                      float *state, float step, float bstep);
+
+int easydaw_drum_sample(float *out, const float *d, uint32_t n, float *state, float step, float end, float inv_fade,
+                        float fade, float velocity, float g, float keep);
+
 #ifdef __cplusplus
 }
 #endif

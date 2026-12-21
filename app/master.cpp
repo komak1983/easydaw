@@ -50,24 +50,13 @@ void Color::process(float *left, float *right, uint32_t frames, int vowel, int r
         if (vowel == 0) g1 = g1_, g2 = g2_;             // (fading out: where it was)
         const float g1_from = mix_was > 0.0f ? g1_ : g1, g2_from = mix_was > 0.0f ? g2_ : g2;
         g1_ = g1, g2_ = g2;
-        constexpr float kDamp = 0.18f;                  // resonant: it talks
+        // Resonant (damping 0.18): it talks (loops.ti.c).
+        const float glide[6] = {g1_from, g2_from, 0.85f * mix_was, (g1 - g1_from) * inv, (g2 - g2_from) * inv,
+                                (0.85f * vowel_mix_ - 0.85f * mix_was) * inv};
         for (int s = 0; s < 2; s++) {
-            float *x = side[s];
-            float l1 = f1_[s][0], b1 = f1_[s][1], l2 = f2_[s][0], b2 = f2_[s][1];
-            float a1 = g1_from, a2 = g2_from, w = 0.85f * mix_was;
-            const float d1 = (g1 - a1) * inv, d2 = (g2 - a2) * inv, dw = (0.85f * vowel_mix_ - w) * inv;
-            for (uint32_t n = 0; n < frames; n++) {
-                a1 += d1, a2 += d2, w += dw;
-                const float in = x[n];
-                l1 += a1 * b1;
-                const float h1 = in - l1 - kDamp * b1;
-                b1 += a1 * h1;
-                l2 += a2 * b2;
-                const float h2 = in - l2 - kDamp * b2;
-                b2 += a2 * h2;
-                x[n] = in + w * ((b1 + 0.7f * b2) * (kDamp * 1.2f) - in);
-            }
-            f1_[s][0] = l1, f1_[s][1] = b1, f2_[s][0] = l2, f2_[s][1] = b2;
+            float st[4] = {f1_[s][0], f1_[s][1], f2_[s][0], f2_[s][1]};
+            easydaw_talk(side[s], frames, st, glide);
+            f1_[s][0] = st[0], f1_[s][1] = st[1], f2_[s][0] = st[2], f2_[s][1] = st[3];
         }
     } else {
         f1_[0][0] = f1_[0][1] = f1_[1][0] = f1_[1][1] = f2_[0][0] = f2_[0][1] = f2_[1][0] = f2_[1][1] = 0.0f;
@@ -75,56 +64,26 @@ void Color::process(float *left, float *right, uint32_t frames, int vowel, int r
     const float radio_was = radio_;
     radio_ = float(radio) * (1.0f / 127.0f);
     if (radio_ > 0.0f || radio_was > 0.0f) {            // 400 Hz to 2.5 kHz, a little more pinched as it turns
-        const float gl = 0.051f;
-        for (int s = 0; s < 2; s++) {
-            float *x = side[s];
-            float lo = rlow_[s], hi = rhigh_[s], a = radio_was;
-            const float da = (radio_ - a) * inv;
-            for (uint32_t n = 0; n < frames; n++) {
-                a += da;
-                const float gh = 0.28f - 0.12f * a;
-                const float in = x[n];
-                hi += gh * (in - hi);                   // the highs gone
-                lo += gl * (hi - lo);                   // the lows gone
-                const float band = (hi - lo) * 1.6f;
-                x[n] = in + a * (band - in);
-            }
-            rlow_[s] = lo, rhigh_[s] = hi;
+        for (int s = 0; s < 2; s++) {                   // the highs gone, then the lows (loops.ti.c)
+            float st[2] = {rlow_[s], rhigh_[s]};
+            easydaw_radio(side[s], frames, st, radio_was, (radio_ - radio_was) * inv);
+            rlow_[s] = st[0], rhigh_[s] = st[1];
         }
     }
     const float vinyl_was = vinyl_;
     vinyl_ = float(vinyl) * (1.0f / 127.0f);
     if (vinyl_ > 0.0f || vinyl_was > 0.0f) {            // a quiet hiss and rare crackles, the same on both sides
-        float a = vinyl_was;
-        const float da = (vinyl_ - a) * inv, every = 0.00012f * vinyl_;   // crackles: about 6 a second at full
-        uint32_t seed = seed_;
-        float lo0 = vlow_[0], pop = crackle_;
-        for (uint32_t n = 0; n < frames; n++) {
-            a += da;
-            const float hiss = 0.006f * a;
-            seed = seed * 1664525u + 1013904223u;
-            const float r = float(int32_t(seed)) * (1.0f / 2147483648.0f);   // -1 to 1
-            lo0 += 0.25f * (r - lo0);
-            const float chance = float(seed >> 8) * (1.0f / 16777216.0f);
-            pop = chance < every ? 0.12f * a * (r < 0.0f ? -1.0f : 1.0f) : pop * 0.6f;
-            const float add = lo0 * hiss + pop;
-            left[n] = left[n] * (1.0f - 0.1f * a) + add;
-            right[n] = right[n] * (1.0f - 0.1f * a) + add;
-        }
-        seed_ = seed, vlow_[0] = lo0, crackle_ = pop;
+        float st[2] = {vlow_[0], crackle_};             // crackles: about 6 a second at full (loops.ti.c)
+        easydaw_vinyl(left, right, frames, st, &seed_, vinyl_was, (vinyl_ - vinyl_was) * inv, 0.00012f * vinyl_);
+        vlow_[0] = st[0], crackle_ = st[1];
     }
     if (ring > 0) {                                     // ROBOT: the mix times a sine, 30 to 600 Hz
         const float a = float(ring) * (1.0f / 127.0f);
         const float w = 6.2831853f * 30.0f * exp2(4.3f * a + float(ring_tone) * (1.5f / 64.0f)) / kRate, c = 1.0f - 0.5f * w * w, sn = w;
         const float wet = 0.4f + 0.6f * a, dry = 1.0f - wet;
-        float re = re_, im = im_;
-        for (uint32_t n = 0; n < frames; n++) {
-            const float r2 = re * c - im * sn;
-            im = re * sn + im * c;
-            re = r2;
-            left[n] = left[n] * (dry + wet * re);
-            right[n] = right[n] * (dry + wet * re);
-        }
+        float st[2] = {re_, im_};
+        easydaw_ring(left, right, frames, st, c, sn, dry, wet);   // (loops.ti.c)
+        const float re = st[0], im = st[1];
         const float m = re * re + im * im;              // kept on the circle
         const float k = 1.5f - 0.5f * m;
         re_ = re * k, im_ = im * k;
@@ -147,18 +106,15 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
         comp_.process(left, right, int(frames));
         {   // its makeup ramped across the block (set in the compressor, it stepped each block)
             const float makeup = exp2(18.0f * a * slope * (1.0f / 6.02f)), inv = 1.0f / float(frames ? frames : 1), dm = (makeup - makeup_) * inv;
-            float m = makeup_;
-            for (uint32_t i = 0; i < frames; i++) { m += dm; left[i] *= m; right[i] *= m; }
+            easydaw_ramp2(left, right, frames, makeup_, dm);
             makeup_ = makeup;
         }
         const float g = comp_now_ > 64.0f ? (comp_now_ - 64.0f) * (1.0f / 63.0f) : 0.0f;   // past half way, grain too: a tube's warm drive, up to x3.5
         const float drive = 1.0f + 2.5f * g, back = 1.0f / (1.0f + 1.2f * g);
         if (g > 0.0f || drive_ > 1.0f) {
             const float inv = 1.0f / float(frames ? frames : 1), dd = (drive - drive_) * inv, db = (back - back_) * inv;
-            float d = drive_, b = back_;
-            for (uint32_t i = 0; i < frames; i++) { d += dd, b += db; left[i] = soft_clip(left[i] * d) * b; }
-            d = drive_, b = back_;
-            for (uint32_t i = 0; i < frames; i++) { d += dd, b += db; right[i] = soft_clip(right[i] * d) * b; }
+            easydaw_drive(left, frames, drive_, dd, back_, db);
+            easydaw_drive(right, frames, drive_, dd, back_, db);
         }
         drive_ = drive, back_ = back;
         if (comp == 0 && comp_now_ <= 0.0f) comp_.reset();
@@ -181,29 +137,16 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
     // with headphones). At 0, nothing.
     if (limit > 0) {
         const float drive = 6.0f * exp2(float(limit - 1) * (4.4f / 126.0f));
-        float in = 0.0f, out = 0.0f;
-        for (int s = 0; s < 2; s++) {
-            float *x = s ? right : left;
-            for (uint32_t i = 0; i < frames; i++) {
-                const float v = x[i];
-                float u = v * drive;
-                u = u > 1.5f ? 1.5f : u < -1.5f ? -1.5f : u;
-                const float y = u - (4.0f / 27.0f) * u * u * u;
-                in += v < 0.0f ? -v : v;
-                out += y < 0.0f ? -y : y;
-                x[i] = y;
-            }
-        }
+        float sums[2] = {0.0f, 0.0f};                  // (the curve: Enaga's soft clip, loops.ti.c)
+        easydaw_saturate(left, frames, drive, sums);
+        easydaw_saturate(right, frames, drive, sums);
+        const float in = sums[0], out = sums[1];
         sat_in_ += 0.15f * (in - sat_in_);                    // about 20 ms, block by block
         sat_out_ += 0.15f * (out - sat_out_);
         float want = sat_out_ > 1e-6f ? sat_in_ / sat_out_ : 1.0f / drive;
         want = want > 1.0f ? 1.0f : want;
         const float from = sat_gain_, step = (want - from) / float(frames ? frames : 1);
-        for (int s = 0; s < 2; s++) {
-            float *x = s ? right : left;
-            float g = from;
-            for (uint32_t i = 0; i < frames; i++) { g += step; x[i] *= g; }
-        }
+        easydaw_ramp2(left, right, frames, from, step);
         sat_gain_ = want;
     } else {
         sat_in_ = sat_out_ = 0.0f;
@@ -215,16 +158,9 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
         float *side[2] = {left, right};
         const float inv = 1.0f / float(frames ? frames : 1), dl = (gl - gl_) * inv, dh = (gh - gh_) * inv;
         for (int s = 0; s < 2; s++) {
-            float *const o = side[s];
-            float lo = low_[s], hi = high_[s], gl = gl_, gh = gh_;
-            for (uint32_t i = 0; i < frames; i++) {
-                gl += dl, gh += dh;
-                const float x = o[i];
-                lo += kLowG * (x - lo);
-                hi += kHighG * (x - hi);
-                o[i] = x + gl * lo + gh * (x - hi);
-            }
-            low_[s] = lo, high_[s] = hi;
+            float st[4] = {gl_, gh_, low_[s], high_[s]};
+            easydaw_eq(side[s], frames, st, dl, dh, kLowG, kHighG);   // (loops.ti.c, as the tracks')
+            low_[s] = st[2], high_[s] = st[3];
         }
         gl_ = gl, gh_ = gh;
     } else {
@@ -239,28 +175,17 @@ void MasterFx::process(float *left, float *right, uint32_t frames, int filter, i
         const float c = float(crush) * (1.0f / 127.0f), drive = 1.0f + 4.0f * c, makeup = 1.0f / (1.0f + 0.8f * c);
         const int hold = 1 + int(c * c * 12.0f);
         const float steps = exp2(10.0f - 7.0f * c), back = makeup / steps;
-        int count = hold_count_;
-        float hl = held_[0], hr = held_[1], in = 0.0f, out = 0.0f;
-        for (uint32_t i = 0; i < frames; i++) {
-            const float l = left[i], r = right[i];
-            in += (l < 0.0f ? -l : l) + (r < 0.0f ? -r : r);
-            if (++count >= hold) {
-                count = 0;
-                hl = float(int(soft_clip(l * drive) * steps)) * back;
-                hr = float(int(soft_clip(r * drive) * steps)) * back;
-            }
-            out += (hl < 0.0f ? -hl : hl) + (hr < 0.0f ? -hr : hr);
-            left[i] = hl;
-            right[i] = hr;
-        }
-        hold_count_ = count, held_[0] = hl, held_[1] = hr;
+        int32_t count = hold_count_;
+        float sums[2];
+        easydaw_triture(left, right, frames, held_, &count, hold, drive, steps, back, sums);   // (loops.ti.c)
+        hold_count_ = count;
+        const float in = sums[0], out = sums[1];
         // Driven, it came out louder than it went in (simon: it saturated and ran away): brought back, never above.
         crush_in_ += 0.15f * (in - crush_in_), crush_out_ += 0.15f * (out - crush_out_);
         float want = crush_out_ > 1e-6f ? crush_in_ / crush_out_ : 1.0f;
         want = want > 1.0f ? 1.0f : want;
         const float step = (want - crush_gain_) / float(frames ? frames : 1);
-        float g = crush_gain_;
-        for (uint32_t i = 0; i < frames; i++) { g += step; left[i] *= g; right[i] *= g; }
+        easydaw_ramp2(left, right, frames, crush_gain_, step);
         crush_gain_ = want;
     } else {
         crush_in_ = crush_out_ = 0.0f, crush_gain_ = 1.0f;
@@ -281,21 +206,11 @@ void MasterFx::process(float *left, float *right, uint32_t frames, int filter, i
         const float f1 = fresh ? a1 : a_[0], f2 = fresh ? a2 : a_[1], f3 = fresh ? a3 : a_[2], fl = fresh ? lp : lp_;
         const float inv = 1.0f / float(frames ? frames : 1), d1 = (a1 - f1) * inv, d2 = (a2 - f2) * inv, d3 = (a3 - f3) * inv, dl = (lp - fl) * inv;
         a_[0] = a1, a_[1] = a2, a_[2] = a3, lp_ = lp;
+        const float glide[8] = {f1, f2, f3, fl, d1, d2, d3, dl};
         for (int s = 0; s < 2; s++) {
-            float *const o = side[s];
-            float c1 = ic1_[s], c2 = ic2_[s], a1 = f1, a2 = f2, a3 = f3, lp = fl;
-            for (uint32_t i = 0; i < frames; i++) {
-                a1 += d1, a2 += d2, a3 += d3, lp += dl;
-                const float hp = 1.0f - lp;
-                const float v0 = o[i];
-                const float v3 = v0 - c2;
-                const float v1 = a1 * c1 + a2 * v3;
-                const float v2 = c2 + a2 * c1 + a3 * v3;
-                c1 = 2.0f * v1 - c1;
-                c2 = 2.0f * v2 - c2;
-                o[i] = lp * v2 + hp * (v0 - k * v1 - v2);
-            }
-            ic1_[s] = c1, ic2_[s] = c2;
+            float st[2] = {ic1_[s], ic2_[s]};
+            easydaw_svf(side[s], frames, st, glide, k);   // (loops.ti.c)
+            ic1_[s] = st[0], ic2_[s] = st[1];
         }
     } else {
         ic1_[0] = ic1_[1] = ic2_[0] = ic2_[1] = 0.0f;
@@ -323,48 +238,25 @@ bool Blur::init() {
 }
 
 // One side, a block at a time: the tail read ahead (it is longer than a block, so nothing read is written before), the
-// darkening in a first loop (its recurrence), then each all-pass over the block with no branch inside (a line is
-// longer than a block, so the samples of one pass never meet), split only where the line wraps.
-namespace {
-inline void blur_pass(float *__restrict line, uint32_t at, float *__restrict v, uint32_t n) {
-    uint32_t i = 0;
-    for (; i + 4 <= n; i += 4) {                     // four side by side (GCC overlaps nothing across turns)
-        float *const l = line + at + i;
-        const float d0 = l[0], d1 = l[1], d2 = l[2], d3 = l[3];
-        const float w0 = v[i] + 0.62f * d0, w1 = v[i + 1] + 0.62f * d1, w2 = v[i + 2] + 0.62f * d2, w3 = v[i + 3] + 0.62f * d3;
-        l[0] = w0, l[1] = w1, l[2] = w2, l[3] = w3;
-        v[i] = d0 - 0.62f * w0, v[i + 1] = d1 - 0.62f * w1, v[i + 2] = d2 - 0.62f * w2, v[i + 3] = d3 - 0.62f * w3;
-    }
-    for (; i < n; i++) {
-        const float d = line[at + i];
-        const float w = v[i] + 0.62f * d;
-        line[at + i] = w;
-        v[i] = d - 0.62f * w;
-    }
-}
-}  // namespace
+// darkening in a first loop (its recurrence), then each all-pass over the block (a line is longer than a block, so the
+// samples of one pass never meet), split only where the line wraps (loops.ti.c).
 
 void Blur::process(Side &s, const float *in, float *out, uint32_t frames) {
     float v[ENAGA_BLOCK_FRAMES];
     const uint32_t ta = s.tail_at, first = s.tail_size - ta < frames ? s.tail_size - ta : frames;
     for (uint32_t i = 0; i < first; i++) v[i] = s.tail[ta + i];
     for (uint32_t i = first; i < frames; i++) v[i] = s.tail[i - first];
-    float low = s.low;
-    for (uint32_t i = 0; i < frames; i++) {
-        low += 0.22f * (v[i] - low);
-        v[i] = in[i] + 0.6f * low;
-    }
-    s.low = low;
+    s.low = easydaw_blur_dark(v, in, frames, s.low);
     for (int k = 0; k < kStages; k++) {
         const uint32_t at = s.at[k], size = s.size[k], part = size - at < frames ? size - at : frames;
-        blur_pass(s.line[k], at, v, part);
-        if (part < frames) blur_pass(s.line[k], 0, v + part, frames - part);
+        easydaw_blur_pass(s.line[k] + at, v, part);
+        if (part < frames) easydaw_blur_pass(s.line[k], v + part, frames - part);
         s.at[k] = at + frames >= size ? at + frames - size : at + frames;
     }
     for (uint32_t i = 0; i < first; i++) s.tail[ta + i] = v[i];
     for (uint32_t i = first; i < frames; i++) s.tail[i - first] = v[i];
     s.tail_at = ta + frames >= s.tail_size ? ta + frames - s.tail_size : ta + frames;
-    for (uint32_t i = 0; i < frames; i++) out[i] += 0.7f * v[i];
+    enaga_mix(out, v, int(frames), 0.7f);
 }
 
 void Blur::process(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t frames) {
@@ -383,20 +275,12 @@ void HalfReverb::process(const float *in_l, const float *in_r, float *out_l, flo
     const uint32_t half = frames / 2;
     if (half == 0) return;
     float dl[ENAGA_BLOCK_FRAMES / 2], dr[ENAGA_BLOCK_FRAMES / 2], wl[ENAGA_BLOCK_FRAMES / 2] = {}, wr[ENAGA_BLOCK_FRAMES / 2] = {};
-    for (uint32_t i = 0; i < half; i++) {
-        dl[i] = 0.5f * (in_l[2 * i] + in_l[2 * i + 1]);
-        dr[i] = 0.5f * (in_r[2 * i] + in_r[2 * i + 1]);
-    }
+    easydaw_halve(dl, in_l, half);
+    easydaw_halve(dr, in_r, half);
     reverb_.process(dl, dr, wl, wr, int(half), wet);
-    float pl = was_l_, pr = was_r_;
-    for (uint32_t i = 0; i < half; i++) {            // each new sample, and halfway from the one before
-        out_l[2 * i] += 0.5f * (pl + wl[i]);
-        out_r[2 * i] += 0.5f * (pr + wr[i]);
-        out_l[2 * i + 1] += wl[i];
-        out_r[2 * i + 1] += wr[i];
-        pl = wl[i], pr = wr[i];
-    }
-    was_l_ = pl, was_r_ = pr;
+    float was[2] = {was_l_, was_r_};                  // each new sample, and halfway from the one before
+    easydaw_up2_add(out_l, out_r, wl, wr, half, was);
+    was_l_ = was[0], was_r_ = was[1];
 }
 
 bool Dub::init() {
@@ -425,14 +309,7 @@ void Dub::process(float *left, float *right, uint32_t frames, float dub, float b
     for (int c = 0; c < 2; c++) {
         const float *const x = in[c];
         float *const y = send[c];
-        float a = low_[c][0], b = low_[c][1];
-        for (uint32_t i = 0; i < frames; i++) {
-            a += kCut * (x[i] - a);
-            const float h = x[i] - a;
-            b += kCut * (h - b);
-            y[i] = h - b;
-        }
-        low_[c][0] = a, low_[c][1] = b;
+        easydaw_low_cut(y, x, frames, low_[c], kCut);   // (loops.ti.c)
     }
     float wet_l[ENAGA_BLOCK_FRAMES] = {}, wet_r[ENAGA_BLOCK_FRAMES] = {};
     delay_.process(send_l, send_r, wet_l, wet_r, int(frames), 0.7f * dub);
@@ -445,7 +322,7 @@ void Dub::process(float *left, float *right, uint32_t frames, float dub, float b
 // as it was come back in, all of them at 127, so the comb rings over a bass that stays.
 void Comb::process(float *left, float *right, uint32_t frames, int amount, float hz) {
     using namespace enaga::dsp;
-    constexpr float kFull = 80.0f, kLow = 0.0322f;       // (a one-pole at about 250 Hz)
+    constexpr float kFull = 80.0f;
     const float target = clamp(float(amount) * (1.0f / kFull), 0.0f, 1.0f);
     const float bass_target = clamp((float(amount) - kFull) * (1.0f / (127.0f - kFull)), 0.0f, 1.0f);
     if (target <= 0.0f && wet_ <= 0.0f) { bass_ = 0.0f; return; }
@@ -455,27 +332,14 @@ void Comb::process(float *left, float *right, uint32_t frames, int amount, float
     const float bass_from = bass_, bass_step = (bass_target - bass_from) / float(frames);
     float *const side[2] = {left, right};
     constexpr int mask = kLine - 1;
+    // The ring longer as it turns up, kept from running away (soft clip), the level about the same, the comb's lows
+    // swapped for the mix's (loops.ti.c).
     for (int c = 0; c < 2; c++) {
-        float *const d = line_[c], *const x = side[c];
-        int at = at_;
-        float w = from, b = bass_from, ld = low_dry_[c], lw = low_wet_[c];
-        for (uint32_t i = 0; i < frames; i++) {
-            const float a0 = d[(at - whole) & mask], a1 = d[(at - whole - 1) & mask];
-            const float back = a0 + frac * (a1 - a0);
-            const float g = 0.55f + 0.4f * w;        // the ring: longer as it turns up
-            const float dry = x[i];
-            const float y = dry + g * back;
-            d[at] = soft_clip(y);                    // (never runs away)
-            const float out = dry + w * (y * (1.0f - g) * 1.6f - dry);   // towards the comb, level kept about the same
-            ld += kLow * (dry - ld);
-            lw += kLow * (out - lw);
-            x[i] = out + b * (ld - lw);              // the comb's lows swapped for the mix's
-            at = (at + 1) & mask;
-            w += step;
-            b += bass_step;
-        }
-        low_dry_[c] = ld, low_wet_[c] = lw;
-        if (c == 1) at_ = at, wet_ = w, bass_ = b;
+        float st[4] = {from, bass_from, low_dry_[c], low_wet_[c]};
+        const uint32_t at = easydaw_comb(side[c], frames, line_[c], uint32_t(mask), uint32_t(at_), uint32_t(whole), frac, st, step,
+                                         bass_step);
+        low_dry_[c] = st[2], low_wet_[c] = st[3];
+        if (c == 1) at_ = int(at), wet_ = st[0], bass_ = st[1];
     }
 }
 

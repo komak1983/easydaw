@@ -2013,9 +2013,12 @@ void Groove::run_late_steps() {
 
 EASYDAW_STEP_CODE void Groove::play_steps(int track, uint32_t rows, int i, int j, int stretch) {
     const float beat = (j * 4) % stretch == 0 ? 1.0f : 0.85f;   // on the beat
+    // Swung, the late 16ths softer (up to a fifth at the most swing), as a drummer plays them: every note, its own
+    // FORCE too (the feel of the swing, simon: more human).
+    const float swung = stretch == kSteps && (j & 1) ? 1.0f - 0.2f * float(steps_swing_ - kSwingMin) / float(kSwingMax - kSwingMin) : 1.0f;
     // A note with its own FORCE (played and recorded, or put on a step after playing) sounds as it was played:
     // the accent off the beat is only for the steps left as made.
-    auto accent_of = [&](int r) { return movement(track, r, kVelocity, i) != kNoMovement ? 1.0f : beat; };
+    auto accent_of = [&](int r) { return (movement(track, r, kVelocity, i) != kNoMovement ? 1.0f : beat) * swung; };
     // (The two tables through pointers taken before the loop: written as playhead_[track][r] = i, GCC 13 for the
     // unit bumped the address twice here in one build of three, the step number landing one row on, and track 7's
     // last row is the next table: a pad "pressed" on the kick at every step. tools/build.py now looks for it.)
@@ -2892,10 +2895,21 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
     run_late_steps();                                  // the steps' notes of a block or three ago
     run_later(frames);                                 // (a roll or arpeggio under way finishes, even stopped)
 
-    // The swing, if it changed.
+    // The swing, if it changed. Swung (simon: more human, one knob): each pair of 16ths its late one placed again, a
+    // tick (about 5 ms at 120) early or late one time in four each way, so no two are quite the same; the late ones
+    // softer too (play_steps). Straight (50): exactly on the grid.
     if (swing_ != steps_swing_) {
         steps_swing_ = swing_;
         steps_.set(enaga::clock::sixteenth_ticks, kSteps, float(steps_swing_) * 0.01f);
+    }
+    bool pair_starts = false;
+    for (uint32_t k = 0; k < tick_count; k++) pair_starts |= ticks[k].tick % (2u * enaga::clock::sixteenth_ticks) == 0;
+    if (steps_swing_ > kSwingMin && pair_starts) {
+        swing_seed_ = swing_seed_ * 1664525u + 1013904223u;
+        const uint32_t roll = swing_seed_ >> 30;     // 0-3: one early, two on, one late
+        const float pair = 2.0f * float(enaga::clock::sixteenth_ticks);
+        const float off = roll == 0 ? -1.0f : roll == 3 ? 1.0f : 0.0f;
+        steps_.set(enaga::clock::sixteenth_ticks, kSteps, (float(steps_swing_) * 0.01f * pair + off) / pair);
     }
     for (uint32_t i = 0; i < frames; i++) send_l_[i] = send_r_[i] = verb_l_[i] = verb_r_[i] = blur_l_[i] = blur_r_[i] = 0.0f;
 

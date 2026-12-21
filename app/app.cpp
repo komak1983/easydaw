@@ -3100,12 +3100,18 @@ public:
     // PITCH (MIDI A D) let go: back to 0 as a pitch bend wheel springs back, a quarter of the way each pass (about
     // 60 ms), from 60 ms after the last turn. While recording, the way back is recorded too.
     void bend_spring() {
-        if (bend_track_ < 0 || now_ - bend_at_ < 60) return;
+        // Held where it is while the knob turns (a pause of 0.4 s between detents keeps it: simon, it came back too
+        // soon to pull it aside), then back to 0 in about 0.3 s, whatever the screen's rate.
+        if (bend_track_ < 0 || now_ - bend_at_ < 400) { bend_back_at_ = now_; return; }
+        const uint32_t ms = now_ - bend_back_at_;
+        if (ms < 15) return;
+        bend_back_at_ = now_;
         const int t = bend_track_, step = groove_.master_playhead();
         const bool rec = recording_ && enaga::clock::running() && step >= 0;
         const int v = rec ? groove_.strip_now(t, Groove::kBend) : groove_.strip_get(t, Groove::kBend);
         if (v == 0) { bend_track_ = -1; return; }
-        const int back = v / 4 != 0 ? v / 4 : v > 0 ? 1 : -1;
+        const int part = int(float(v) * float(ms < 100 ? ms : 100) * (1.0f / 100.0f));
+        const int back = part != 0 ? part : v > 0 ? 1 : -1;
         if (rec) groove_.record_strip(t, Groove::kBend, step, v - back);
         else groove_.set_strip(t, Groove::kBend, v - back);
     }
@@ -5239,7 +5245,7 @@ private:
     uint32_t step_since_ = 0;
     int8_t midi_row_[kTrackCount][128] = {};    // MIDI IN: the row each note on plays (+1; 0: none)
     int bend_track_ = -1;                       // PITCH turned last on this track: springing back (bend_spring)
-    uint32_t bend_at_ = 0;
+    uint32_t bend_at_ = 0, bend_back_at_ = 0;
     int step_page_ = -1;                        // the step editor's page (a STEP held): -1 the 4 to choose, 0 NOTE 1 REPETE 2 LIGNE 3 MESURE
     uint32_t arrow_at_ = 0;                     // an arrow pressed (a STEP held): FORCE or DUREE shown a moment in the title
     char arrow_text_[16] = {};

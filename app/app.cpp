@@ -2222,25 +2222,11 @@ public:
         }
     }
     void draw_export(enaga::Canvas &canvas) {
-        if (live_armed_ && export_state_ == 0) {          // REC armed (FUNC + REC): PLAY records what comes out
-            canvas.rect(0, 100, 128, 28, 0);
-            canvas.rect(0, 100, 128, 1, 15);
-            if ((now_ / 400) % 2) canvas.rect(2, 104, 7, 7, 15);
-            say(canvas, 12, 104, "ENREGISTREMENT PRET", 15);
-            say(canvas, 2, 115, "PLAY:GO FUNC+REC:NON", 11);
-            return;
-        }
-        if (export_state_ == 0 && now_ >= export_done_until_) return;
+        // While recording (or armed) only the dot at the top left says so (draw_screen): the bottom stays visible.
+        if (export_state_ != 0 || now_ >= export_done_until_) return;
         canvas.rect(0, 100, 128, 28, 0);
         canvas.rect(0, 100, 128, 1, 15);
-        if (export_state_ != 0) {
-            if ((now_ / 400) % 2) canvas.rect(2, 104, 7, 7, 15);
-            char t[16];
-            const uint32_t sec = export_bytes_ / (48000u * 4u);
-            label(t, live_export_ ? "ENREGISTRE" : "EXPORT WAV", int(sec), false);
-            say(canvas, 12, 104, t, 15);
-            say(canvas, 2, 115, "STOP POUR FINIR", 11);
-        } else {
+        {
             if (!export_ok_) {
                 say(canvas, 2, 104, live_export_ ? "ENREGISTREMENT RATE" : "EXPORT RATE", 15);
                 say(canvas, 2, 115, "CARTE PLEINE ?", 11);
@@ -3409,7 +3395,13 @@ public:
         const int chosen_row = selected_[track_];
 
         // Top: play or stop, the tempo, REC, the track.
-        if (playing) {
+        if (export_state_ != 0 || live_armed_) {           // recording: a blinking dot; armed (FUNC + REC): a ring
+            static const uint8_t kDisc[11] = {3, 7, 9, 11, 11, 11, 11, 11, 9, 7, 3}, kHole[7] = {3, 5, 7, 7, 7, 5, 3};
+            if (export_state_ == 0 || (now_ / 400) % 2)
+                for (int y = 0; y < 11; y++) canvas.rect(2 + (11 - kDisc[y]) / 2, 3 + y, kDisc[y], 1, 15);
+            if (export_state_ == 0)
+                for (int y = 0; y < 7; y++) canvas.rect(2 + (11 - kHole[y]) / 2, 5 + y, kHole[y], 1, 0);
+        } else if (playing) {
             for (int i = 0; i < 7; i++) canvas.rect(2 + i, 2 + i, 1, 13 - 2 * i, 15);   // a triangle
         } else {
             canvas.rect(2, 3, 11, 11, 15);                                              // a square
@@ -5456,7 +5448,7 @@ private:
             for (int i = 0; i < kSteps; i++) enaga::step_led(i + 1, 0, 0);
             play_led(playing);
             stop_led(playing);
-            enaga::button_led(ENAGA_KEY_F2, live_armed_ ? ((now_ / 300) % 2 ? 10 : 1) : recording_ ? 10 : 1, 0);
+            enaga::button_led(ENAGA_KEY_F2, live_armed_ || export_state_ != 0 ? ((now_ / 300) % 2 ? 10 : 1) : recording_ ? 10 : 1, 0);
             return;
         }
         if (mode_ == kSongs) {                    // the songs: kept ones lit, this one bright
@@ -5466,7 +5458,7 @@ private:
             }
             play_led(playing);
             stop_led(playing);
-            enaga::button_led(ENAGA_KEY_F2, live_armed_ ? ((now_ / 300) % 2 ? 10 : 1) : recording_ ? 10 : 1, 0);
+            enaga::button_led(ENAGA_KEY_F2, live_armed_ || export_state_ != 0 ? ((now_ / 300) % 2 ? 10 : 1) : recording_ ? 10 : 1, 0);
             return;
         }
         const int chosen = selected_[track_], first = row_first(chosen), length = groove_.length(track_, chosen);
@@ -5492,7 +5484,7 @@ private:
         }
         play_led(playing);
         stop_led(playing);
-        enaga::button_led(ENAGA_KEY_F2, live_armed_ ? ((now_ / 300) % 2 ? 10 : 1) : recording_ ? 10 : 1, 0);
+        enaga::button_led(ENAGA_KEY_F2, live_armed_ || export_state_ != 0 ? ((now_ / 300) % 2 ? 10 : 1) : recording_ ? 10 : 1, 0);
     }
 
     Groove groove_;

@@ -2285,6 +2285,30 @@ int main() {
         }
     }
 
+    // The CHOEUR's VOYELLE is a formant filter: recorded per step it moves the sound, no louder, no click, and at 0 it is as made.
+    {
+        auto sung = [&](int still, bool moving) {
+            enaga::clock::stop();
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_instrument(kPad, kPadChoir);
+            const int k = kSoundSettings + 9;
+            g.set_synth(kPad, 0, k, still);
+            if (moving) for (int st = 0; st < 16; st++) g.record_synth(kPad, 0, k, st, st % 2 ? 127 : 0);
+            run_clock(120.0f, 0);
+            for (int r : {0, 2, 4}) g.hit(kPad, r, 110);
+            return channel(run(g, 2.0), 0);
+        };
+        const Buffer plain = sung(0, false), moved = sung(0, true);
+        double apart = 0;
+        for (size_t i = 0; i < plain.size(); i++) apart += std::fabs(double(plain[i]) - double(moved[i]));
+        t.above("CHOEUR: VOYELLE recorded per step moves the sound", apart, 1.0);
+        t.below("CHOEUR: VOYELLE never much louder", peak(moved), 1.3 * peak(plain) + 0.05);
+        t.below("CHOEUR: VOYELLE automated doesn't click", click_ratio(moved), 1.5 * click_ratio(plain) + 1.0);
+        for (int v : {32, 64, 95, 127}) t.below("CHOEUR: each vowel about as loud", rms(sung(v, false)), 1.5 * rms(plain));
+    }
+
     // A note paused on its own: the snare stays quiet, the kick plays.
     {
         Groove g;

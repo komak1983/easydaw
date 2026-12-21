@@ -773,11 +773,14 @@ void WindVoice::play(float *x, uint32_t n, float dt) {
         const Vowel &u = kVowels[i], &w = kVowels[i + 1];
         const auto mix = [t](float a, float b) { return a + t * (b - a); };
         const auto coef = [](float hz) { return 2.0f * sin_turns(0.5f * hz / kRate); };   // (2 sin(pi f / rate))
-        constexpr float d1 = 0.5f, d2 = 0.3f, d3 = 0.25f;  // (soft hills: Q 2 to 4; before, Q 4 and 3.3 and 15 % raw saw)
+        // Soft hills at A (Q 2 to 4); VOYELLE up, they sharpen into a formant filter (simon: automated, it talks), Q 7 to 12,
+        // the upper ones raised to be heard, about as loud all along.
+        const float talk = clamp(vowel_now_ * 6.0f, 0.0f, 1.0f), up = 1.0f + 0.35f * talk, upper = up * (1.0f + 0.9f * talk);
+        const float d1 = 0.5f - 0.36f * talk, d2 = 0.3f - 0.21f * talk, d3 = 0.25f - 0.17f * talk;
         // The throat: the saws softened (a glottis falls 12 dB an octave, a saw 6), a little breath in it, so it is sung too.
         const float glot = 1.0f - exp(-6.2831853f * clamp(dt * kRate * 3.0f, 400.0f, 1500.0f) / kRate);
         const float k[11] = {glot, 0.04f * (1.0f / float(1 << 23)), coef(mix(u.f1, w.f1)), coef(mix(u.f2, w.f2)),
-                             coef(mix(u.f3, w.f3)), d1, d2, d3, d1 * mix(u.a1, w.a1), d2 * mix(u.a2, w.a2), d3 * mix(u.a3, w.a3)};
+                             coef(mix(u.f3, w.f3)), d1, d2, d3, up * d1 * mix(u.a1, w.a1), upper * d2 * mix(u.a2, w.a2), upper * d3 * mix(u.a3, w.a3)};
         easydaw_sing(x, n, sing_, &seed_, k);          // (loops.ti.c)
         bool ok = true;
         for (int j = 0; j < 7; j++) ok = ok && sing_[j] - sing_[j] == 0.0f;

@@ -81,7 +81,7 @@ Tenir un `STEP` : la séquence reste à l'écran, le pas tenu est encadré et le
 | **A NOTE** | `HAUTEUR` | `DECAL` (la note part jusqu'à un demi-pas avant ou après) | `GAM` : la `GAMME` de `GLOBAL` (raccourci, tout le morceau) ; voix : `DEBUT` (où elle lit dans son son) | `TON` : la `TONALITE` de `GLOBAL` ; voix : `FIN` |
 | **B REPETE** (pas sur les voix) | `ROULE` (nombre de coups) | `DUREE` (sur combien de pas) | `PENTE` (les coups baissent ou montent) | |
 | **C LIGNE** (la ligne, dans la mesure) | `PAS` (une ligne plus courte tourne en boucle : polyrythmie) | `ETIRE` (la ligne calée sur la mesure, jusqu'à 32 pas, 64 sur la batterie ; 12 = ternaire) | `DECALE` (un pas par cran ; ce qui sort revient de l'autre côté) | `MIROIR` (le dernier pas devient le premier) |
-| **D MESURE** (toutes les lignes) | `DECALE` | `TRANSPOSE` (d'une note de la gamme ; batterie et voix : les sons changent de ligne) | `MIROIR` (dans le temps) | `HAUT/BAS` (la note la plus haute devient la plus basse) |
+| **D MESURE** (toutes les lignes) | `TRANSPOSE` (d'une note de la gamme ; batterie et voix : les sons changent de ligne) | `HAUT/BAS` (la note la plus haute devient la plus basse) | `DECALE` (comme sur LIGNE) | `MIROIR` (dans le temps, comme sur LIGNE) |
 
 Lâcher le `STEP` : fini. `CLR` pendant qu'on le tient efface les réglages du pas. Dans un accord, seule la note de la ligne choisie change.
 

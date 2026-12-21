@@ -1,0 +1,295 @@
+# EasyDAW : le manuel
+
+Le [README](../README.md) suffit pour commencer. Ici, tout le détail, rangé comme le son voyage dans la machine : d'abord les **notes**, puis l'**instrument** qui les joue, puis les **effets de la piste**, puis **tout le morceau**, et enfin les **morceaux** sur la carte. À la fin, tous les raccourcis, triés par geste.
+
+**Sommaire**
+
+1. [Comment c'est rangé : les étages](#1-comment-cest-rangé--les-étages)
+2. [Les 7 pistes](#2-les-7-pistes)
+3. [MIDI : les notes](#3-midi--les-notes)
+4. [SYNTHESE : l'instrument](#4-synthese--linstrument)
+5. [PISTE : les effets de la piste](#5-piste--les-effets-de-la-piste)
+6. [GLOBAL : tout le morceau](#6-global--tout-le-morceau)
+7. [MORCEAUX : la carte SD](#7-morceaux--la-carte-sd)
+8. [Les raccourcis, triés](#8-les-raccourcis-triés)
+9. [Carte détaillée des touches](#9-carte-détaillée-des-touches)
+
+---
+
+## 1. Comment c'est rangé : les étages
+
+```
+ NOTES (MIDI)  ->  INSTRUMENT (SYNTHESE)  ->  EFFETS DE LA PISTE (PISTE)  ->  TOUT LE MORCEAU (GLOBAL)  ->  CARTE SD (MORCEAUX)
+ une piste         une piste                   une piste                       F7                            F4
+```
+
+- Chaque piste a **3 menus**, un par étage : **MIDI**, **SYNTHESE**, **PISTE**. Toucher le `TRK` de la piste où l'on est ouvre ses menus ; le toucher encore passe de l'un à l'autre (PISTE, puis SYNTHESE, puis MIDI). **Tenir** un `TRK` referme les menus et montre la séquence de cette piste.
+- **GLOBAL** (`F7`) règle tout le morceau ; **MORCEAUX** (`F4`) range les morceaux sur la carte.
+- Dans chaque menu, les réglages vont **par 4**, sur les 4 boutons A, B, C, D :
+  - **appuyer** sur A, B, C ou D ouvre ce groupe (le titre dit lequel, par exemple `PISTE C: DYNAMIQUE`) ; rappuyer le referme ;
+  - **tenir** A, B, C ou D remet ce groupe comme au début ;
+  - le même réglage est **à la même place** sur toutes les pistes.
+- Un réglage n'agit qu'à son étage : rien de caché qui touche un autre étage.
+- **Tout s'enregistre** pas à pas (voir [Enregistrer les mouvements](#enregistrer-les-mouvements)), sauf ce qui est dit.
+
+Changer de piste garde le menu et le groupe ouverts. Les réglages à quelques choix (TYPE, HACHE, ARPEGE...) avancent d'un choix par cran.
+
+---
+
+## 2. Les 7 pistes
+
+| Piste | Couleur | Ce qu'elle joue |
+|---|---|---|
+| **TRK 1 BATTERIE** | Rouge | 8 sons de batterie, 6 kits ; chaque pad peut prendre un autre son de n'importe quel kit, ou un son enregistré au micro |
+| **TRK 2** | Orange | Au départ une basse |
+| **TRK 3** | Jaune | Au départ un piano |
+| **TRK 4** | Vert | Au départ une nappe |
+| **TRK 5 SPLIT** | Bleu ciel | Une voix (6 s) coupée toute seule en 8 morceaux, un par pad |
+| **TRK 6 KEY** | Bleu | Une voix (6 s) jouée comme un clavier, en grains |
+| **TRK 7 LOOPER** | Violet | 7 boucles (16 s) + le pad 8 = **CHANSON** (un long enregistrement, jusqu'à 3 min, joué en entier) |
+
+Les pistes ont les couleurs de l'arc-en-ciel ; une piste muette est blanche. En haut de l'écran, à côté du tempo, une icône rappelle la piste choisie.
+
+---
+
+## 3. MIDI : les notes
+
+Le premier étage : quelles notes, quand, à quelle force. Rien ici ne change le son lui-même.
+
+### Jouer et poser des notes
+
+- **Les 8 pads du bas** jouent la piste choisie, sensibles à la force (instruments : toujours dans la gamme, pas de fausse note). Un pad s'allume fort au début de la note et reste allumé tant qu'elle sonne. Les touches noires `OCTAVE − / +` changent l'octave des pads (sur la batterie : voir les pas 17 à 64 d'une ligne étirée).
+- **`▲ / ▼`** choisissent la ligne (un son, ou une note) sans jouer. Toucher un pad choisit aussi sa ligne. **`STEP 1-16`** posent ou enlèvent la note de la ligne sur ce pas.
+- **Un pad tenu + `▲ / ▼`** monte ou descend toutes ses notes d'un demi-ton (batterie : ce son).
+- **Les 2 touches sous l'écran** changent de mesure (16 pas par mesure, 1 à 4 mesures). Sur la page vide après la dernière mesure, **`OK`** ajoute une mesure ; sur la dernière, `OK` l'enlève.
+- **Copier / coller / doubler** : `FUNC + ▲` copie la mesure affichée, `FUNC + ▼` la colle sur une autre mesure de la piste. `FUNC + ▶` double la mesure affichée sur la suivante (la piste s'allonge si besoin) et l'affiche : rappuyer continue ; `FUNC + ◀` la double sur la précédente.
+- **Arrêter une seule note** : pad tenu + `STOP` la met en pause ; pad tenu + `PLAY` la relance ; `PLAY` seul relance tout.
+- **ARP** en bas de l'écran : l'arpège de la piste est allumé, une note tenue se répète.
+
+### `STEP` tenu : chaque note à part
+
+![STEP tenu, page LIGNE : PAS, ETIRE, DECALE, MIROIR](img/ecran-edition-ligne.png)
+
+Tenir un `STEP` : la séquence reste à l'écran, le pas tenu est encadré et le titre dit `EDITION`. Tout de suite :
+
+- **`▲ / ▼` = `FORCE`** de la note (par 10 ; tenu, ça défile) ; **`◀ / ▶` = `DUREE`** (un pas par appui). On voit la note s'éclaircir ou s'allonger. `VALUE` tourné règle aussi la `FORCE`.
+- **`OCTAVE ▶` = l'octave au-dessus en plus**, **`OCTAVE ◀` = celle du dessous** (piano, nappe ; encore = l'enlève) : la note sonne doublée, un trait au-dessus ou en dessous du pas le montre. En enregistrant, rejouer le même pad dans une autre octave sur le même pas fait pareil.
+- **Appuyer sur une lettre** ouvre sa page (son nom s'affiche dans le titre), puis les boutons A-D la règlent :
+
+| Page | A | B | C | D |
+|---|---|---|---|---|
+| **A NOTE** | `HAUTEUR` | `DECAL` (la note part jusqu'à un demi-pas avant ou après) | `GAM` : la `GAMME` de `GLOBAL` (raccourci, tout le morceau) ; voix : `DEBUT` (où elle lit dans son son) | `TON` : la `TONALITE` de `GLOBAL` ; voix : `FIN` |
+| **B REPETE** (pas sur les voix) | `ROULE` (nombre de coups) | `DUREE` (sur combien de pas) | `PENTE` (les coups baissent ou montent) | |
+| **C LIGNE** (la ligne, dans la mesure) | `PAS` (une ligne plus courte tourne en boucle : polyrythmie) | `ETIRE` (la ligne calée sur la mesure, jusqu'à 32 pas, 64 sur la batterie ; 12 = ternaire) | `DECALE` (un pas par cran ; ce qui sort revient de l'autre côté) | `MIROIR` (le dernier pas devient le premier) |
+| **D MESURE** (toutes les lignes) | `DECALE` | `TRANSPOSE` (d'une note de la gamme ; batterie et voix : les sons changent de ligne) | `MIROIR` (dans le temps) | `HAUT/BAS` (la note la plus haute devient la plus basse) |
+
+Lâcher le `STEP` : fini. `CLR` pendant qu'on le tient efface les réglages du pas. Dans un accord, seule la note de la ligne choisie change.
+
+### Le menu MIDI
+
+| Groupe | Batterie | KEY, LOOPER | Basse | Piano, Nappe | SPLIT |
+|---|---|---|---|---|---|
+| **A NOTES** | HAUTEURS, DUREES, FORCES | HAUTEURS, DUREES, FORCES, PITCH | HAUTEURS, DUREES, FORCES, PITCH | HAUTEURS, DUREES, FORCES, PITCH | HAUTEURS, DUREES, FORCES, PITCH |
+| **B ARPEGE** | | | | ARPEGE, OCTAVE ARP, VIT ARP | HASARD (quel morceau joue un pad) |
+| **C ECHO MIDI** | | | ECHO REPET, ECHO TEMPS, ECHO BAISSE | ECHO REPET, ECHO TEMPS, ECHO BAISSE | |
+| **D CANAUX** | CANAL OUT, CANAL IN | CANAL OUT, CANAL IN | CANAL OUT, CANAL IN | CANAL OUT, CANAL IN | CANAL OUT, CANAL IN |
+
+- `HAUTEURS`, `DUREES`, `FORCES` agissent sur toutes les notes sans les effacer : `HAUTEURS` transpose, `DUREES` multiplie les durées (0 = telles quelles, -8 = moitié, +8 = double), `FORCES` règle le niveau. Ces trois-là ne s'enregistrent pas. Pour une seule note : tenir son `STEP`.
+- `PITCH` : comme la molette d'un clavier, les notes qui jouent montent ou descendent (jusqu'à 2 demi-tons) ; lâché, il revient à 0 tout seul. Avec `REC`, le geste s'enregistre. Le piano acoustique, le marimba, la kalimba et les cloches ne se plient pas (comme les vrais).
+- `ARPEGE` : OFF, HAUT, BAS, HAUT-BAS, BAS-HAUT ou HASARD. `OCTAVE ARP` : 1 à 3 octaves. `VIT ARP` à 0 = l'accord d'un coup ; plus haut, plus rapide.
+- `ECHO REPET` et `ECHO TEMPS` rejouent les notes elles-mêmes : combien de fois, tous les combien de pas ; `ECHO BAISSE` : chaque répétition plus douce.
+- `CANAL OUT` (OFF, 1-16) : chaque note de la piste (séquence, pads, arpège, écho) part aussi en MIDI, par la prise MIDI et l'USB. `CANAL IN` (OFF, 1-16) : un clavier MIDI sur ce canal joue la piste comme ses pads, et s'enregistre avec `REC`. Batterie, SPLIT et LOOPER : les notes 36 à 43 (DO 1 à SOL 1) = les 8 pads ; les autres pistes jouent la note exacte reçue.
+
+### Enregistrer les mouvements
+
+`REC` (allumé) puis `PLAY` : les pads joués et les boutons tournés s'enregistrent sur les pas (une petite icône près d'un réglage qui bouge tout seul). Sans `REC`, tourner un bouton qui bouge efface ses mouvements (`AUTO EFFACEE`). Tous les réglages s'enregistrent, sauf le mute / solo, les canaux MIDI et `HAUTEURS`, `DUREES`, `FORCES` du menu MIDI.
+
+---
+
+## 4. SYNTHESE : l'instrument
+
+Le deuxième étage : le son qui joue les notes.
+
+### Choisir le son (`F8`, le crayon)
+
+- **Batterie** : `▲ / ▼` change tout le kit. Toucher un pad : la liste de tous les sons de ce pad dans tous les kits, `◀ / ▶` d'une famille à l'autre ; le son change tout de suite.
+- **TRK 2-4** : la liste de tous les instruments ; `▲ / ▼` un par un, `◀ / ▶` d'une famille à l'autre, `OK` choisit. Les boutons A-D y règlent la `SYNTHESE`.
+- **Voix** : toucher un pad montre son son : A `VOLUME`, B `DEBUT`, C `FIN`, D `HAUTEUR` ; SPLIT : `◀ / ▶` choisit une coupe.
+- **`F8` tenu** : les sons enregistrés du morceau : `▲ / ▼` choisir, `OK` écouter, `CLR` tenu supprimer.
+
+**Les pistes 2, 3 et 4 sont interchangeables** : chacune peut prendre n'importe quel instrument. Changer d'instrument garde les notes et les effets de la piste ; les réglages de l'instrument (menu `SYNTHESE`) repartent comme il est fait.
+
+- **Basses** (une note à la fois) : `BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `CONTREBAS` (`CLAQUE` au-delà de 60 % = archet), `TUBA`.
+- **Pianos** (8 notes à la fois) : `PIANO`, `RHODES`, `CLAVINET`, `CLOCHES`, `MARIMBA`, `KALIMBA`, `GUITARE`.
+- **Nappes** (6 notes à la fois) : `NAPPE`, `CORDES`, `ORGUE`, `CHOEUR`, `FLUTE`, `CLARINET`, `HAUTBOIS`, `SAXO`.
+- **8 bits**, en fin de liste : `8B CARRE`, `8B ONDE`, `8B ESCALIER` (basses), `8B PIANO`, `8B CLOCHE` (pianos), `8B NAPPE`.
+
+### Le menu SYNTHESE
+
+Sur la batterie, il règle le son choisi (le dernier pad touché).
+
+| Groupe | Batterie (le son choisi) | Basse | Piano | Nappe | SPLIT | KEY | LOOPER |
+|---|---|---|---|---|---|---|---|
+| **A TIMBRE** | TIMBRE SON, DOSE BRUIT, VARIATION, FILTRE | BRILLANT, DETUNE, SUB, SYNC | BRILLANT, DETUNE, SUB, TON | BRILLANT, DETUNE, SUB, PARTIELS | ROBOT, VOIX ROBOT, DEBUT, FIN | UNISSON, ECART, DEBUT, FIN | ROBOT, VOIX ROBOT, DEBUT, FIN |
+| **B MOUVEMENT** | FLANGER, TEMPS FLANG | VIBRATO, OCTAVE, WAH, BALAYE | VIBRATO, OCTAVE, TREMOLO, VIT TREMOLO | VIBRATO, OCTAVE, VAGUE, VIT VAGUE | BEGAIE | GRAIN SON, TAILLE GRAIN, NUAGE SON, HAUT NUAGE | BEGAIE, RALENTI, ENVEL BEGAIE |
+| **C ENVELOPPE** | ATTAQUE CLIC, CHUTE HAUTEUR, ENVELOPPE | ATTAQUE, RELACHE, CLAQUE, GLISSE | ATTAQUE, RELACHE, DECLIN, DURETE | ATTAQUE, RELACHE, RETARD VIB, DURETE | ATTAQUE, RELACHE, TREMOLO, VIT TREMOLO | ATTAQUE, RELACHE, TREMOLO, VIT TREMOLO | ATTAQUE, RELACHE, TREMOLO, VIT TREMOLO |
+| **D ONDE** | DISTO SON, CRUNCH SON, ABIME | FORME, DISTO OSC, LARGEUR ONDE, RESONANCE | MARTEAU, CORPS, AMORTI, INHARMONIE | SOUFFLE, VOYELLE, EVOLUTION, RESONANCE | | | |
+
+- `SUB` ajoute la même note une octave plus bas ; `OCTAVE` ajoute l'octave du dessus, avec du grain. `RETARD VIB` : le vibrato n'arrive que sur les notes tenues.
+- Piano : `MARTEAU` = la frappe (sur la `GUITARE` : le doigt, puis un médiator, puis un **archet** qui fait tenir la corde) ; `CORPS` = une caisse en bois qui résonne ; `AMORTI` = les aigus s'éteignent plus vite.
+- Nappe : `SOUFFLE` = de l'air dans le son ; `VOYELLE` = le son « parle » (a, o, ou) ; `EVOLUTION` = le son change lentement tout seul.
+- Voix : `TREMOLO` = le volume qui ondule ; `VIT TREMOLO` tout à gauche = une lente dérive au hasard, puis un vrai trémolo, jusqu'à un grésillement (40 fois par seconde). KEY : `UNISSON` = la même voix doublée, un peu décalée et désaccordée (un chœur, une nappe) ; `ECART` = de combien. `VOIX ROBOT` : la hauteur du robot.
+
+### Enregistrer un son au micro
+
+Le micro intégré ne marche qu'avec un casque branché ; sinon, un micro sur l'entrée INPUT R.
+
+- **Batterie** : `REC` tenu, puis toucher le pad qui prendra le son (2,5 s). Sur cet écran, `CLR` = remettre le son d'origine du pad.
+- **SPLIT, KEY** : pad tenu + `REC` (ou `REC` tenu) enregistre la voix (6 s).
+- **LOOPER** : pad tenu + `REC` enregistre sa boucle. `REC` allumé, toucher un pad vide l'enregistre à la mesure suivante. `CLR` + pad vide sa boucle. Pad 8 = **CHANSON** : pad 8 + `REC`, et `REC` encore pour finir.
+
+---
+
+## 5. PISTE : les effets de la piste
+
+Le troisième étage : ce qui arrive au son après l'instrument. Le menu est **le même sur les 7 pistes**.
+
+| Groupe | A | B | C | D |
+|---|---|---|---|---|
+| **A FILTRE** | FILTRE (instruments : FREQUENCE) | ENVELOPPE | TYPE | RESO |
+| **B ESPACE** | > REVERB (voix : FLOU) | > DELAI | FLANGER | LARGEUR |
+| **C DYNAMIQUE** | COMPRESSE | POMPE (batterie : PUNCH) | HACHE | AUTOPAN |
+| **D SALE** | DISTO | ECRASE | LOFI | CRUNCH |
+
+- **FILTRE** : un vrai filtre analogique. `ENVELOPPE` au centre = rien ; à droite chaque note ouvre le filtre puis il se referme, à gauche l'inverse. `TYPE` = LP24 (coupe les aigus), BP12 (garde le milieu), HP24 (coupe les graves). `RESO` = le pic qui chante (au-dessus de 100 il chante tout seul).
+- **ESPACE** : `> REVERB` et `> DELAI` envoient le son vers la réverbe et le délai du morceau (réglés dans `GLOBAL`, groupe B). `FLOU` est l'effet propre des voix. Batterie sans pad tenu : ces deux-là règlent tout le kit par-dessus chaque son (affiché `+3`, `-5`).
+- **DYNAMIQUE** : `POMPE` = la piste baisse à chaque grosse caisse puis remonte. `PUNCH` (batterie) : à droite les attaques claquent, à gauche elles s'adoucissent (balais). `HACHE` = le son repart en rythme (blanche, noire, croche, double, 1/32). `AUTOPAN` = le son va et vient de gauche à droite.
+- **SALE** : `LOFI` = jusqu'au milieu une cassette, au-delà une petite radio. `CRUNCH` = moins d'échantillons, un son usé.
+- **Batterie** : par défaut les réglages valent pour tout le kit ; **pad tenu** + bouton tourné = ce son seulement.
+
+### Le mix de la piste (`VALUE`)
+
+`VALUE` tourné = le volume de la piste ; appuyé, `VOLUME`, `PAN`, `GRAVE`, `AIGU` sur A-D (appuyé encore : retour). Le volume général est le bouton VOLUME de la machine.
+
+### Les boutons A-D libres
+
+Hors menu, les 4 boutons sont **libres** : tourner un réglage dans un menu, puis `FUNC + A` (ou B, C, D) le met sur ce bouton, pour cette piste. Un cadre dit ce qui a été mis sur quel bouton. `FUNC + ce bouton tenu` le libère. Sur la batterie, un réglage pris sur un seul son reste à ce son.
+
+---
+
+## 6. GLOBAL : tout le morceau
+
+![GLOBAL, groupe A : GAMME, NOTE, PEIGNE, NOTE PEIGNE](img/ecran-global-couleur.png)
+
+`F7` montre les 7 pistes et leurs pas (plus clair = joué plus fort), à gauche le niveau de chaque piste, à droite sa mesure qui joue et un point si elle a des automations ; `F7` encore revient à la piste.
+
+### Couper une piste
+
+- Sur `GLOBAL`, toucher un `TRK` la rend muette (ou la remet) ; tenir un `TRK` = **SOLO**, on n'entend plus qu'elle (la tenir encore, ou toucher un `TRK`, arrête le solo).
+- **De n'importe quel écran** : tenir un `TRK` + `STOP` coupe cette piste, `TRK` + `PLAY` la remet (on reste où l'on est).
+- `PLAY` seul pendant la lecture remet tout : les pistes coupées et les notes en pause (le solo reste, il sert à éditer).
+- Mute et solo se jouent en direct, ils ne s'enregistrent pas ; les pads jouent toujours.
+
+### Les 4 blocs
+
+Les 2 touches sous l'écran choisissent un bloc, `OK` l'allume ou le coupe, `FUNC + ▲ / ▼` copie / colle un bloc, `FUNC + ▶ / ◀` le double sur le suivant / le précédent. En bas de l'écran de la piste, une ligne montre les 4 blocs : allumé = celui qui joue, gris = actif, pointillé = coupé ; un bloc demandé pendant la lecture clignote jusqu'à ce qu'il démarre.
+
+### Les réglages du morceau
+
+A-D appuyés ouvrent ses 4 groupes. Hors groupe, les boutons A-D sont libres comme sur les pistes ; VALUE ne fait rien (le volume général = bouton VOLUME de la machine).
+
+| Groupe | A | B | C | D |
+|---|---|---|---|---|
+| **A COULEUR** | GAMME | NOTE | PEIGNE | NOTE PEIGNE |
+| **B ESPACE** | DUB | TPS DELAI | REV TAILLE | REV TON |
+| **C NOTE** | HAUTEUR | DUREE | TEMPO | SWING |
+| **D SALE** | FILTRE | TRITURE | COMPRESS | SATURATION |
+
+- `GAMME` et `NOTE` : les notes que jouent les pads. `PEIGNE` fait chanter tout le morceau sur une note (`NOTE PEIGNE`, une des notes de la gamme).
+- `DUB` : un écho de cassette sur tout le morceau. `TPS DELAI` : le temps du délai des pistes (1 à 12 pas). `REV TAILLE`, `REV TON` : la réverbe des pistes.
+- `FILTRE` : un filtre de DJ (à gauche les aigus partent, à droite les graves). `COMPRESS` rapproche le fort et le doux ; `SATURATION` pousse encore, sans jamais dépasser.
+
+---
+
+## 7. MORCEAUX : la carte SD
+
+- **`F4` : les morceaux** (en bas, la barre des 2 pages : morceaux / enregistrements, les touches sous l'écran) : 64 places (4 banques de 16, comme les `STEP`). `STEP` ou `OK` ouvre un morceau (celui en cours est gardé), les flèches parcourent les banques.
+- **Copier** : `FUNC + ▲` copie le morceau choisi, `FUNC + ▼` le colle à la place choisie en demandant quoi : `◀` les **NOTES**, `▶` les **REGLAGES** (sons, effets, mix), `OK` **TOUT** (une place déjà prise demande d'appuyer encore). `FUNC + ◀ / ▶` double le morceau sur la place d'à côté.
+- **Exporter** : `REC` exporte le morceau en WAV : il repart du début, `STOP` finit (dans le dossier `EXPORT` de la carte).
+- **Ce qui sort, en direct** : `FUNC + REC` (de l'écran de la piste), puis `PLAY` lance l'enregistrement, `STOP` le finit. Les fichiers se retrouvent dans `F4`, page 2.
+- **`F4`, puis une touche sous l'écran : les enregistrements** (WAV) : `▲ / ▼` choisir, `OK` écouter, le bouton A = à partir de quelle seconde, VALUE appuyé = renommer, un `TRK 5-7` = le charger sur cette piste (LOOPER : puis toucher un pad).
+- **Annuler / refaire** : `FUNC + CLR` annule, `FUNC + OK` refait (12 fois).
+- Dans les listes (morceaux, sons, enregistrements), **`CLR` tenu** supprime, après une question.
+
+---
+
+## 8. Les raccourcis, triés
+
+### `CLR` : effacer
+
+| Où | Une fois | Deux fois | Tenu |
+|---|---|---|---|
+| **Écran de la piste** | la ligne choisie (mesure affichée) | les automations de la piste (les notes gardent hauteur, durée, force) | toutes les notes de la mesure affichée, après une question (`OK` = oui) |
+| **Un groupe A-D ouvert** | les automations de ces 4 réglages | | ces 4 réglages comme au début |
+| **`GLOBAL`** | les automations des 4 boutons | toutes celles du morceau | les réglages du morceau à zéro (les notes restent) |
+| **Listes** (morceaux, sons, enregistrements) | | | supprime, après une question |
+
+Et : pad tenu + `CLR` = toutes les notes de ce son ; `STEP` tenu + `CLR` = les réglages de ce pas ; `FUNC + CLR` = annuler.
+
+### Appuyer encore : revenir
+
+- `TRK` de la piste où l'on est : ouvre ses menus, puis passe de PISTE à SYNTHESE à MIDI.
+- `A`, `B`, `C`, `D` : ouvre le groupe ; encore : le referme. `VALUE` : le mix ; encore : retour.
+- `F3` (aide), `F4` (morceaux), `F7` (GLOBAL), `F8` (son) : encore = retour.
+
+### Tenir une touche
+
+| Touche tenue | Ce que ça fait |
+|---|---|
+| `TRK` | referme les menus, montre la séquence de cette piste (sur `GLOBAL` : solo) |
+| `A`-`D` | ce groupe comme au début |
+| `STEP` | l'édition de ce pas ([voir plus haut](#step-tenu--chaque-note-à-part)) |
+| `REC` | un son au micro (batterie : puis toucher un pad ; voix : la voix) |
+| `F8` | les sons enregistrés du morceau |
+| `F3` | la charge du processeur, piste par piste (`CLR` remet les pics à zéro) |
+| `CLR` | voir le tableau `CLR` |
+
+### Tenir une touche et en toucher une autre
+
+| Tenu | + | Ce que ça fait |
+|---|---|---|
+| un pad | `▲ / ▼` | toutes ses notes un demi-ton plus haut / bas |
+| un pad | `STOP` / `PLAY` | met sa note en pause / la relance |
+| un pad | `CLR` | toutes les notes de ce son |
+| un pad | `REC` | voix : enregistre ce pad (LOOPER : sa boucle) |
+| un pad | un bouton tourné | batterie : ce son seulement |
+| un `TRK` | `STOP` / `PLAY` | coupe cette piste / la remet, de n'importe quel écran |
+| un `STEP` | `▲ / ▼`, `◀ / ▶` | `FORCE`, `DUREE` de la note |
+| un `STEP` | `OCTAVE ◀ / ▶` | l'octave en dessous / au-dessus en plus |
+| un `STEP` | `A`-`D` | les pages NOTE, REPETE, LIGNE, MESURE |
+| `CLR` | un pad (LOOPER) | vide sa boucle |
+
+### Avec `FUNC`
+
+`FUNC` touché seul montre les raccourcis `FUNC` de l'écran où l'on est (dans l'aide).
+
+| Avec `FUNC` | Écran de la piste | `GLOBAL` | Morceaux (`F4`) |
+|---|---|---|---|
+| `▲` | copier la mesure | copier le bloc | copier le morceau |
+| `▼` | coller la mesure | coller le bloc | coller (NOTES / REGLAGES / TOUT) |
+| `▶` / `◀` | doubler la mesure sur la suivante / précédente | doubler le bloc | doubler le morceau à côté |
+| `CLR` / `OK` | annuler / refaire | annuler / refaire | |
+| `A`-`D` | mettre le dernier réglage tourné sur ce bouton (tenu : le libérer) | pareil | |
+| `REC` | enregistrer ce qui sort en WAV (`PLAY` lance, `STOP` finit) | | |
+
+### L'aide
+
+`F3` montre l'aide de l'écran où l'on est, avec ses raccourcis `FUNC` et ceux de partout ; `▲ / ▼` la font défiler, `F3` encore la ferme. Dans l'aide, `VALUE` change la langue (français / anglais).
+
+---
+
+## 9. Carte détaillée des touches
+
+Chaque touche, en appui court, long et avec FUNC. Les boutons A-D écran par écran sont sur [la carte des encodeurs](carte-encodeurs.html).
+
+![Chaque touche : appui court, appui long, avec FUNC](img/commandes-detail.png)

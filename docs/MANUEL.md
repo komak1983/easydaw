@@ -48,7 +48,7 @@ Changer de piste garde le menu et le groupe ouverts. Les réglages à quelques c
 | **TRK 6 KEY** | Bleu | Une voix (6 s) jouée comme un clavier, en grains |
 | **TRK 7 LOOPER** | Violet | 7 boucles (16 s) + le pad 8 = **CHANSON** (un long enregistrement, jusqu'à 3 min, joué en entier) |
 
-Les pistes ont les couleurs de l'arc-en-ciel ; une piste muette est blanche. En haut de l'écran, à côté du tempo, une icône rappelle la piste choisie.
+Les pistes ont les couleurs de l'arc-en-ciel ; une piste muette est blanche. L'anneau du bouton **VALUE** prend la couleur de la piste choisie, d'autant plus lumineux que son volume est fort (blanc si elle est muette ; dans GLOBAL, blanc selon le volume du morceau). Il clignote en **rouge** quand la sortie sature. En haut de l'écran, à côté du tempo, une icône rappelle la piste choisie.
 
 ---
 

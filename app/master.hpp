@@ -82,10 +82,12 @@ public:
     // It looks 1.3 ms ahead: the sound comes out that late, so the gain has come down smoothly before a loud note
     // arrives (an instant drop clicked on hard hits).
     static constexpr uint32_t kLook = 64;
+    uint32_t overs() const { return overs_; }       // blocks that would have clipped (VALUE's red flash)
 
 private:
     static constexpr float kRelease = 1.0f / 12000.0f, kAttack = 1.0f / 16.0f;
     float gain_ = 1.0f, hold_ = 0.0f;
+    volatile uint32_t overs_ = 0;
     uint32_t hold_left_ = 0, at_ = 0;
     float delay_l_[kLook] = {}, delay_r_[kLook] = {};
 };

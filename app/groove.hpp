@@ -1185,6 +1185,7 @@ public:
     int song_steps() const;                                 // the song's own length, in 16ths
     // The whole mix's volume (0 silent to 10; 8 as made) and the echo's time (1-12 sixteenths).
     int volume() const { return volume_; }
+    uint32_t overs() const { return limiter_.overs(); }   // the end of the mix held down (would have clipped)
     void set_volume(int v) { volume_ = uint8_t(v < 0 ? 0 : v > kVolumeMax ? kVolumeMax : v); }
     // A track's instrument (OK on that track goes to the next): a drum kit, a bass, a pad, a piano or a wind.
     int instrument(int track) const { return instrument_[track]; }
@@ -1626,6 +1627,13 @@ private:
     volatile uint32_t skips_[kTrackCount][kRows] = {};
     volatile uint8_t skip_step_[kTrackCount][kRows] = {};
     int16_t played_step_[kTrackCount][kRows] = {};       // the step each row played last (-1: a pad), for its sends
+    // (audio context) a drum's settings at the step it played, read again when that step changes and every 8 blocks (a
+    // knob turned is heard within 11 ms): the 7 read for each drum, each block, were 80 lines of the song's tables a block.
+    enum { kNowFx1, kNowLow, kNowHigh, kNowGain, kNowPan, kNowEcho, kNowVerb, kNowCount };
+    struct DrumNow { int16_t step = -32768; int16_t v[kNowCount] = {}; };
+    DrumNow drum_now_[kSoundCount];
+    uint32_t drum_stale_ = 0, drum_now_blocks_ = 0;
+    const int16_t *drum_now(int s);
     volatile uint8_t swing_ = kSwingMin;
     volatile int8_t param_[kTrackCount][kRows][kParamCount] = {};
     volatile int8_t kit_[kParamCount] = {};          // the drum kit's knobs, over each drum's own (Song.drum_kit)

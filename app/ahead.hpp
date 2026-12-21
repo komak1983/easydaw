@@ -1,0 +1,159 @@
+// EasyDAW: the sound computed a little ahead (simon, 21 Dec: "absorb the peaks with a light buffer").
+//
+// Enaga plays two buffers of 64 frames (1.33 ms) in turn, and audio() has one block to fill the next. A heavy block
+// (a step's notes, the cache refilled) that takes longer is a click, even when the blocks around it are light.
+// So audio() no longer computes the sound: it files each block's input (the clock's ticks, the microphone) as a job
+// and plays the job filed kAheadBlocks blocks earlier. The main context computes the jobs as soon as they are
+// filed (EasyDaw::render_pending, at the start of update() and draw()), so one job can take up to kAheadBlocks
+// blocks as long as the ones after it are lighter. The price: the sound comes out kAheadBlocks x 1.33 ms later
+// (2.7 ms), everything by the same amount, so the steps keep their timing.
+//
+// If the main context is busy elsewhere when a job falls due (a frame drawn, the card, a song loaded), audio()
+// computes it itself, as before. The one case left for a click: the main context is in the middle of a job when it
+// falls due (that job took longer than kAheadBlocks blocks), then that block plays silent.
+//
+// Who writes what: audio() writes queued_ and played_, the one computing (main, or audio() while the main context is
+// not computing) writes rendered_ and the costs. rendering_ (main only) says the main context is computing; audio()
+// interrupts the main context, never the reverse, so a job is never computed by both.
+#pragma once
+
+#include <stdint.h>
+
+#include <enaga/app.hpp>
+#include <enaga/clock.hpp>
+
+namespace easydaw {
+
+constexpr uint32_t kAheadBlocks = 2;          // the blocks of delay (simon: 2, +2.7 ms)
+constexpr uint32_t kAheadSlots = 8;           // a power of two, more than kAheadBlocks + 1
+constexpr uint32_t kAheadTicks = 32;          // a block's ticks at most (a catch-up gives several)
+constexpr uint32_t kBlockCycles = 496000;     // a block's time in the unit's cycles (372 MHz)
+
+struct AheadJob {
+    float in[2 * ENAGA_BLOCK_FRAMES];         // the input, as audio() got it
+    float out[2 * ENAGA_BLOCK_FRAMES];        // the sound computed
+    enaga::clock::Tick ticks[kAheadTicks];
+    uint32_t tick_count;
+    enaga::clock::State clock;                // the clock when the block was filed
+};
+
+class Ahead {
+public:
+    // audio(): the slot to fill, or null when the ring is full (the main context stuck in one job for 8 blocks).
+    AheadJob *fill() {
+        if (queued_ - rendered_ >= kAheadSlots) { dropped_ = dropped_ + 1; return nullptr; }
+        return &jobs_[queued_ & (kAheadSlots - 1)];
+    }
+    void publish() { fence(); queued_ = queued_ + 1; }
+
+    // The one computing: the next job to compute, while there is one.
+    bool pending() const { return rendered_ != queued_; }
+    uint32_t queued() const { return queued_; }
+    uint32_t rendered() const { return rendered_; }
+    AheadJob &next() { return jobs_[rendered_ & (kAheadSlots - 1)]; }
+    void done(uint32_t cycles) {
+        account(cycles);
+        fence();
+        rendered_ = rendered_ + 1;
+    }
+
+    // The main context: computing from here to end() (false: nothing to compute, nothing begun).
+    bool begin() {
+        rendering_ = 1;
+        fence();
+        if (pending()) return true;
+        rendering_ = 0;
+        return false;
+    }
+    // The main context, before each job: may it start the next one now? Not the job the next audio() plays when
+    // that audio() is near (a frame or the card kept the main context away): begun now, it would still be under way
+    // when it falls due and that block would play silent (simon's first try: 420 clicks). audio() computes it then,
+    // with its whole block, as before. now: the cycle counter (0 on a PC).
+    // Right after an audio() it may (that is how the main context takes the lead back after audio() computed one),
+    // with half the block left at least and room for half again the costliest of the last two jobs (a step's notes
+    // start over the blocks after it, kStepBlocksLate: costly jobs come together).
+    bool may_start(uint32_t now) const {
+        if (!pending()) return false;
+        if (int32_t(rendered_ - played_) > 0) return true;     // due a block later or more
+        const int32_t left = int32_t(kBlockCycles) - int32_t(now - audio_at_);   // until the next audio()
+        if (left < int32_t(kBlockCycles / 2)) return false;
+        const uint32_t last = last_[0] > last_[1] ? last_[0] : last_[1];
+        return left > int32_t(last + last / 2 + kBlockCycles / 10);
+    }
+    // audio(): when it began (may_start), and the time it took (taken out of a job the main context was computing).
+    void audio_began(uint32_t now) { audio_at_ = now; }
+    void audio_took(uint32_t cycles) { audio_spent_ = audio_spent_ + cycles; last_audio_ = cycles; }
+    uint32_t audio_spent() const { return audio_spent_; }
+    void end() { fence(); rendering_ = 0; }
+
+    // audio(): the job due now is still to compute and the main context isn't computing: audio() does it.
+    bool must_render() const { return due() && !ready() && !rendering_; }
+
+    // Overloaded for long (every track, every effect: simon's crash), audio() computing each block takes longer than
+    // the block, the main loop never runs and Enaga drops the app after a second. So audio() leaves a block silent
+    // when the main loop hasn't run for 16 blocks and the last audio() took most of its block: the main loop goes on
+    // (and its guard lightens the sound), clicks but never a crash. Enaga's menu (no update(), a light audio()) is
+    // not taken for that.
+    void main_alive() { main_passes_ = main_passes_ + 1; }   // main: each update()
+    bool starving() {                                         // audio()
+        if (main_passes_ != seen_passes_) { seen_passes_ = main_passes_; stale_ = 0; return false; }
+        if (stale_ < 1000) stale_++;
+        return stale_ > 16 && last_audio_ > kBlockCycles - kBlockCycles / 7;
+    }
+
+    // audio(): out gets the job due (silence while the first blocks are filed, or when the job isn't ready).
+    void play(float *out) {
+        if (!due()) {
+            for (uint32_t i = 0; i < 2 * ENAGA_BLOCK_FRAMES; i++) out[i] = 0.0f;
+            return;
+        }
+        if (ready()) {
+            const float *from = jobs_[played_ & (kAheadSlots - 1)].out;
+            __builtin_memcpy(out, from, sizeof(float) * 2 * ENAGA_BLOCK_FRAMES);
+        } else {
+            for (uint32_t i = 0; i < 2 * ENAGA_BLOCK_FRAMES; i++) out[i] = 0.0f;
+            late_ = late_ + 1;
+        }
+        played_ = played_ + 1;
+    }
+
+    // The costs of computing a job, as Enaga's own for audio() (per mille of a block; over 1000 is no click now,
+    // only a job past kAheadBlocks blocks is).
+    uint32_t load_average() const { return per_mille(smooth_ >> 8); }
+    uint32_t load_peak() const { return per_mille(peak_); }
+    uint32_t load_max(bool reset) {           // the highest since the last reset
+        const uint32_t m = max_seen_ == max_reset_ ? max_ : 0;
+        if (reset) max_reset_ = max_reset_ + 1;
+        return per_mille(m);
+    }
+    // The blocks heard silent or lost: this ring's, plus audio()'s own past its time (Enaga's count).
+    uint32_t clicks() const { return late_ + dropped_ + enaga::audio_overruns() - clicks_base_; }
+    void clear_clicks() { clicks_base_ = late_ + dropped_ + enaga::audio_overruns(); }   // main: from 0 again (F3's CLR)
+
+private:
+    static void fence() { __asm__ __volatile__("" ::: "memory"); }
+    bool due() const { return int32_t(queued_ - played_) > int32_t(kAheadBlocks); }
+    bool ready() const { return int32_t(rendered_ - played_) > 0; }
+    static uint32_t per_mille(uint32_t cycles) { return uint32_t(uint64_t(cycles) * 1000u / kBlockCycles); }
+    void account(uint32_t cycles) {
+        last_[1] = last_[0], last_[0] = cycles;
+        const uint32_t capped = cycles < 4u * kBlockCycles ? cycles : 4u * kBlockCycles;
+        smooth_ = smooth_ + capped - (smooth_ >> 8);
+        if (max_seen_ != max_reset_) { max_seen_ = max_reset_; max_ = 0; }
+        if (cycles > max_) max_ = cycles;
+        if (cycles > peak_) peak_ = cycles;
+    }
+
+    AheadJob jobs_[kAheadSlots];
+    volatile uint32_t queued_ = 0, rendered_ = 0, played_ = 0;
+    volatile int rendering_ = 0;
+    volatile uint32_t audio_at_ = 0, audio_spent_ = 0;
+    uint32_t last_[2] = {0, 0};
+    volatile uint32_t main_passes_ = 0;
+    uint32_t seen_passes_ = 0, stale_ = 0, last_audio_ = 0;   // (audio() only)               // the last two jobs' costs (the one computing)
+    volatile uint32_t late_ = 0, dropped_ = 0;
+    uint32_t clicks_base_ = 0;
+    volatile uint32_t smooth_ = 0, max_ = 0, peak_ = 0, max_reset_ = 0, max_seen_ = 0;
+};
+
+}  // namespace easydaw

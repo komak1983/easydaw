@@ -124,10 +124,10 @@ constexpr int kLengthMultMax = 32;   // the DUREE multiplier, -32..32 (kParamMin
 // instrument; the instruments' own filters stay as they were made, at these (bass, pad, piano).
 constexpr float kMadeFilter[kTrackCount] = {1.0f, 0.40f, 1.0f, 0.55f, 0.70f, 1.0f, 1.0f};
 // TYPE FILTRE (the strip's 0-127): COUPE HAUT (a low-pass), BANDE (a band-pass), COUPE BAS (a high-pass).
-// TYPE FILTRE (TRK 2-4, strip kLowCut 0..127): 6 choices, LP12 LP24 BP12 BP24 HP12 HP24 (old songs keep their family).
-constexpr int filter_type(int v) { return v <= 0 ? 0 : v >= 127 ? 5 : v * 6 / 128; }
-constexpr int filter_family(int v) { return filter_type(v) / 2; }     // 0 low-pass, 1 band-pass, 2 high-pass
-constexpr bool filter_steep(int v) { return filter_type(v) % 2 == 1; }   // 24 dB (two stages)
+// TYPE FILTRE (PISTE A, strip kLowCut 0..127): 3 choices (simon, 21 Dec): LP24 BP12 HP24, set at 0 64 127.
+constexpr int filter_type(int v) { return v <= 0 ? 0 : v >= 127 ? 2 : v * 3 / 128; }
+constexpr int filter_family(int v) { return filter_type(v); }        // 0 low-pass, 1 band-pass, 2 high-pass
+constexpr bool filter_steep(int v) { return filter_type(v) != 1; }    // 24 dB (two stages): the low and high-pass
 // KEY's and the LOOPER's DUREE (version 25): the note's steps, 1 to 16, then 3 more each, to 64 (4 bars) at 32.
 constexpr int note_steps(int v) { return v <= 16 ? (v < 1 ? 1 : v) : 16 + (v - 16) * 3; }
 constexpr int note_length_of(int steps) { return steps <= 16 ? (steps < 1 ? 1 : steps) : 16 + (steps - 16 + 2) / 3 > 32 ? 32 : 16 + (steps - 16 + 2) / 3; }
@@ -1310,6 +1310,9 @@ public:
     // Adds every track to left and right (frames <= ENAGA_BLOCK_FRAMES), starting the steps that fall in `ticks`
     // (from enaga::clock::ticks) on their own frame.
     void render(const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right, uint32_t frames);
+    // The clock as it was when the block was filed (app/ahead.hpp: the sound is computed a little later), for
+    // render() to read instead of the clock now; null: the clock now.
+    void set_clock_view(const enaga::clock::State *clock) { clock_view_ = clock; }
 
 private:
     // A row's next step is due (count: its steps since the start). Drums: row r; the bass and the voice: all their
@@ -1525,6 +1528,7 @@ private:
     int8_t loop_step_[kVoicePolyphony] = {};         // (audio context) the step it started on (-1: a pad)
     bool loop_held_[kVoicePolyphony] = {};           // (audio context) started by a pad held: ends when let go
     bool was_running_ = false;                       // (audio context) the transport, as last seen
+    const enaga::clock::State *clock_view_ = nullptr;   // set_clock_view
     volatile uint32_t skips_[kTrackCount][kRows] = {};
     volatile uint8_t skip_step_[kTrackCount][kRows] = {};
     int16_t played_step_[kTrackCount][kRows] = {};       // the step each row played last (-1: a pad), for its sends

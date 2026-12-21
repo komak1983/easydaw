@@ -1236,6 +1236,7 @@ public:
     // A track paused (live: TRK held + STOP): its notes stop playing, the playhead goes on; not a mute. Never saved.
     bool paused(int track) const { return (paused_ >> track) & 1u; }
     void set_paused(int track, bool on) { paused_ = uint8_t(on ? paused_ | (1u << track) : paused_ & ~(1u << track)); }
+    bool any_paused() const { if (paused_) return true; for (int t = 0; t < kTrackCount; t++) if (paused_rows_[t]) return true; return false; }
     void resume_all() { paused_ = 0; for (int t = 0; t < kTrackCount; t++) paused_rows_[t] = 0; }
     // One note (a line of a track) paused on its own: the pad held and STOP; held and PLAY, it plays again.
     bool row_paused(int track, int row) const { return (paused_rows_[track] >> row) & 1u; }

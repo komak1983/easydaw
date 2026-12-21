@@ -5382,12 +5382,24 @@ private:
     }
 
     // PLAY: dim stopped; playing, on, brighter on each beat and red too (bright yellow) on the bar's first.
+    // The LEDs' colours, the same meaning everywhere (simon): green = notes and playing, red = the playhead, STOP and
+    // REC, orange = what the hand holds (a STEP edited; STOP ready to mute what is held), yellow = something to bring
+    // back (PLAY while a track is muted or a note paused) and a note's doubled octave; white pads = muted or paused.
     void play_led(bool playing) {
         if (!playing) { enaga::button_led(ENAGA_KEY_F5, 0, 2); return; }
         const uint64_t beat = uint64_t(enaga::clock::sixteenth_ticks) * 4, at = enaga::clock::state().position;
         const bool on_beat = at % beat < uint64_t(enaga::clock::sixteenth_ticks);
         const bool first = at % (beat * 4) < uint64_t(enaga::clock::sixteenth_ticks);
+        bool back = groove_.any_paused();               // something PLAY brings back: yellow
+        for (int t = 0; t < kTrackCount && !back; t++) back = groove_.muted(t);
+        if (back) { enaga::button_led(ENAGA_KEY_F5, on_beat ? 10 : 5, on_beat ? 10 : 5); return; }
         enaga::button_led(ENAGA_KEY_F5, first ? 10 : 0, on_beat ? 10 : 4);
+    }
+    void stop_led(bool playing) {                      // a pad or a TRK held while playing: STOP would mute it (orange)
+        bool held = playing && pad_held_row() >= 0;
+        for (int i = 0; i < kTrackCount && !held; i++) held = trk_held_[i];
+        if (held) enaga::button_led(ENAGA_KEY_F6, 10, 5);
+        else enaga::button_led(ENAGA_KEY_F6, playing ? 2 : 6, 0);
     }
     void lights() {
         const bool playing = enaga::clock::running();
@@ -5437,7 +5449,7 @@ private:
         if (mode_ == kOverview) {                 // all the tracks: the steps unused
             for (int i = 0; i < kSteps; i++) enaga::step_led(i + 1, 0, 0);
             play_led(playing);
-            enaga::button_led(ENAGA_KEY_F6, playing ? 2 : 6, 0);
+            stop_led(playing);
             enaga::button_led(ENAGA_KEY_F2, live_armed_ ? ((now_ / 300) % 2 ? 10 : 1) : recording_ ? 10 : 1, 0);
             return;
         }
@@ -5447,7 +5459,7 @@ private:
                 enaga::step_led(k + 1, i == slot() ? 10 : 0, i == slot() ? 10 : has_song_[i] ? 5 : 0);
             }
             play_led(playing);
-            enaga::button_led(ENAGA_KEY_F6, playing ? 2 : 6, 0);
+            stop_led(playing);
             enaga::button_led(ENAGA_KEY_F2, live_armed_ ? ((now_ / 300) % 2 ? 10 : 1) : recording_ ? 10 : 1, 0);
             return;
         }
@@ -5468,10 +5480,12 @@ private:
                 const float x = float(f < 0 ? 0 : f > kAmountMax ? kAmountMax : f) / float(kAmountMax);
                 green = 2 + int(8.0f * x * x * x + 0.5f);
             }
-            enaga::step_led(step + 1, step == head ? 10 : 0, green);
+            if (step_held_ >= 0 && first + step == step_held_) { enaga::step_led(step + 1, 10, 5); continue; }   // the STEP edited: orange
+            const bool doubled = on && groove_.octave_bits(track_, chosen, first + step) != 0;   // its octave doubled: yellow
+            enaga::step_led(step + 1, step == head ? 10 : doubled ? green : 0, green);
         }
         play_led(playing);
-        enaga::button_led(ENAGA_KEY_F6, playing ? 2 : 6, 0);
+        stop_led(playing);
         enaga::button_led(ENAGA_KEY_F2, live_armed_ ? ((now_ / 300) % 2 ? 10 : 1) : recording_ ? 10 : 1, 0);
     }
 

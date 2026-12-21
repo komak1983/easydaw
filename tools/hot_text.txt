@@ -212,6 +212,7 @@ _ZN7easydaw6Groove5punchEPfS1_m
 enaga_pcm_to_float
 flange_near
 easydaw_choir
+easydaw_sing
 enaga_sample_player_render_add
 _ZN7easydaw10SliceVoice11robot_blockEPfm
 flute_near

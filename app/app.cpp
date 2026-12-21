@@ -3339,9 +3339,11 @@ public:
             const int pace = pace_[encoder];
             // (the first detent always 1: a careful touch never jumps; simon: tiny knobs, 0-127 in a quick half turn)
             // One smooth curve (simon: slow, medium and fast; detent by detent stays 1, a snap of the fingers = a lot):
-            // ~80 ms between detents = x1, 40 = x2, 20 = x4, 10 = x8, growing a little more while the turn lasts.
+            // 25 ms or more between detents = x1, 15 = x2, 10 = x4, 5 = x8, growing a little more while the turn lasts.
+            // (simon's journal 21 Dec 23:26: an ordinary turn of these knobs is 8-20 ms a detent; the old curve, 80 ms
+            // = x1, gave x8-x10 there: half the range in a quarter turn, the value jumping. The first two detents x1.)
             const int ramp = 10 + (spin_[encoder] < 6 ? spin_[encoder] : 6);
-            const int by = spin_[encoder] < 2 || pace >= 100 ? 1 : 80 * ramp / ((pace < 1 ? 1 : pace) * 10);
+            const int by = spin_[encoder] < 3 || pace >= 25 ? 1 : 40 * ramp / ((pace < 1 ? 1 : pace) * 10);
             fast_ = by < 1 ? 1 : by > 16 ? 16 : by;
             lg("E", int(at)), lg(" m", int(mode_)), lg(" ", encoder), lg(" ", raw), lg(">", delta), lg(" ", int(gap > 99999 ? 99999 : gap)), lg(" x", fast_), lg_end();
             tempo_fast_ = fast_ >= 12 ? 10 : fast_ >= 8 ? 5 : fast_ >= 2 ? 2 : 1;

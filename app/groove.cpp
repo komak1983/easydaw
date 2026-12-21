@@ -3020,7 +3020,8 @@ EASYDAW_SMALL_CODE ToneMix Groove::mod_mix(int track) const {
         x.tilt = bright > 1.0f ? 1.0f : bright, x.chorus = mod_now(track, 1);
         // (2: SUB, mix_keys; BRUIT was there: simon found it no use on notes)
         x.peak = mod_now(track, 3), x.vibrato = mod_now(track, 4), x.hard = mod_now(track, 5), x.octave = mod_now(track, 7);
-        x.vowel = mod_now(track, 9), x.evolve = mod_now(track, 10);   // VOYELLE, EVOLUTION (SOUFFLE, 8: at each note's start)
+        // VOYELLE, EVOLUTION (SOUFFLE, 8: at each note's start); the CHOEUR's VOYELLE moves its own formants (mix_keys)
+        x.vowel = instrument_[track] == kPadChoir ? 0.0f : mod_now(track, 9), x.evolve = mod_now(track, 10);
     }
     return x;
 }
@@ -3564,6 +3565,7 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
         // lines of memory a block for nothing (the cache is the unit's bottleneck, docs/DEVELOPERS.md).
         uint32_t live = keys_live_[m];
         const float bent = bend(t);                    // PITCH
+        const float vowel = pad && instrument_[t] == kPadChoir ? mod_now(t, 9) : 0.0f;   // VOYELLE: the CHOEUR's formants
         const bool chips = chip(t);                    // 8 BITS: its own SUB SALE, no CORPS
         if (chips) chip_settings(t);
         const float under_to = chips ? 0.0f : mod_now(t, pad ? 2 : 6) * 1.2f, under_from = sub_was_[m];   // SUB
@@ -3580,7 +3582,7 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
             float *const to = under ? one : mono;
             if (under) for (uint32_t i = 0; i < n; i++) one[i] = 0.0f;
             if (winds_[m][r].active()) {               // a wind, an organ, strings, a choir
-                if (pad) winds_[m][r].set_wobble(fx1, enaga::dsp::exp2(float(son(t, 2) - 5) * 0.4f));   // VAGUE, VITESSE: as the pad's
+                if (pad) winds_[m][r].set_wobble(fx1, enaga::dsp::exp2(float(son(t, 2) - 5) * 0.4f)), winds_[m][r].set_vowel(vowel);   // VAGUE, VITESSE: as the pad's; VOYELLE
                 winds_[m][r].set_pitch(bent);
                 winds_[m][r].render_add(to, n);
                 any = true;

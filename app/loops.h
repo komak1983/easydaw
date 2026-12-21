@@ -146,6 +146,10 @@ float easydaw_env_curve(float *o, uint32_t n, float a, float mul, float add);
 void easydaw_organ(float *x, uint32_t n, float *state, float r, float q);
 // The choir: two formants (f1, f2) on the saw in x, a little breath. state: l1 b1 l2 b2 breath; seed.
 void easydaw_choir(float *x, uint32_t n, float *state, uint32_t *seed, float f1, float f2);
+// The CHOEUR: the voices' saws in x softened into a throat's sound (one low-pass) with a little breath, sung through
+// three formants. state: g l1 b1 l2 b2 l3 b3; seed. k: glot, air, f1 f2 f3 (2 sin(pi f / rate)), d1 d2 d3 (damping),
+// a1 a2 a3 (each formant's level, its damping included: its peak at that level).
+void easydaw_sing(float *x, uint32_t n, float *state, uint32_t *seed, const float *k);
 // SOUFFLE on the winds: breath less its lows, following the level (amp, at most 1). state: lp; seed.
 void easydaw_wind_breath(float *x, const float *amp, uint32_t n, float *lp, uint32_t *seed, float air);
 // The sax: two low-passes opening with its level (open0 + open1 amp). state: l1 l2.

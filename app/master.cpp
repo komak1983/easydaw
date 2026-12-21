@@ -1,4 +1,5 @@
 #include "master.hpp"
+#include "loops.h"
 
 #include <enaga/abi.h>
 #include <enaga/dsp.hpp>
@@ -14,47 +15,18 @@ constexpr float kRate = float(ENAGA_SAMPLE_RATE);
 void Limiter::process(float *left, float *right, uint32_t frames) {
     constexpr uint32_t mask = kLook - 1;
     static_assert((kLook & mask) == 0, "kLook: a power of two");
-    uint32_t at = at_;
-    float block_peak = 0.0f;                           // the loudest of the block
-    for (uint32_t i = 0; i < frames; i++) {
-        const float l = left[i], r = right[i];
-        const float al = l < 0.0f ? -l : l, ar = r < 0.0f ? -r : r, peak = al > ar ? al : ar;
-        block_peak = peak > block_peak ? peak : block_peak;
-    }
+    const uint32_t at = at_;
+    const float block_peak = easydaw_peak2(left, right, frames);   // the loudest of the block (loops.ti.c, as below)
     if (gain_ >= 1.0f && hold_ <= kCeiling && block_peak <= kCeiling) {   // nothing to do: only late
-        for (uint32_t i = 0; i < frames; i++) {
-            const uint32_t k = (at + i) & mask;
-            const float dl = delay_l_[k], dr = delay_r_[k];
-            delay_l_[k] = left[i], delay_r_[k] = right[i];
-            left[i] = dl, right[i] = dr;
-        }
+        easydaw_late2(left, right, frames, delay_l_, delay_r_, at, mask);
         at_ = (at + frames) & mask;
         hold_ = 0.0f, hold_left_ = 0;
         return;
     }
-    float hold = hold_, gain = gain_;
-    uint32_t hold_left = hold_left_;
-    float seen = hold, want = hold > kCeiling ? kCeiling * enaga::dsp::reciprocal(hold) : 1.0f;   // the gain the held peak needs
-    for (uint32_t i = 0; i < frames; i++) {
-        const float l = left[i], r = right[i];
-        const float al = l < 0.0f ? -l : l, ar = r < 0.0f ? -r : r, peak = al > ar ? al : ar;
-        // The loudest of the next kLook frames (held that long), and the gain it needs, glided to.
-        const bool up = peak >= hold, down = !up && hold_left > 0;
-        hold_left = up ? kLook : hold_left - (down ? 1u : 0u);
-        hold = up || (down && hold_left == 0) ? peak : hold;
-        if (hold != seen) seen = hold, want = hold > kCeiling ? kCeiling * enaga::dsp::reciprocal(hold) : 1.0f;   // (only when it moves)
-        gain += (want - gain) * (want < gain ? kAttack : kRelease);
-        const uint32_t k = (at + i) & mask;
-        const float dl = delay_l_[k], dr = delay_r_[k];
-        delay_l_[k] = l, delay_r_[k] = r;
-        float ol = dl * gain, or_ = dr * gain;
-        ol = ol > kCeiling ? kCeiling : ol < -kCeiling ? -kCeiling : ol;   // (a safety: never past it)
-        or_ = or_ > kCeiling ? kCeiling : or_ < -kCeiling ? -kCeiling : or_;
-        left[i] = ol;
-        right[i] = or_;
-    }
-    if (hold <= kCeiling && gain > 0.9999f) gain = 1.0f;   // back up: the quick way again
-    hold_ = hold, gain_ = gain, hold_left_ = hold_left, at_ = (at + frames) & mask;
+    float state[2] = {hold_, gain_};
+    easydaw_limit(left, right, frames, delay_l_, delay_r_, at, mask, state, &hold_left_, kCeiling, kAttack, kRelease);
+    hold_ = state[0], gain_ = state[1], at_ = (at + frames) & mask;
+    if (hold_ <= kCeiling && gain_ > 0.9999f) gain_ = 1.0f;   // back up: the quick way again
 }
 
 void Color::process(float *left, float *right, uint32_t frames, int vowel, int radio, int vinyl, int ring, int ring_tone) {

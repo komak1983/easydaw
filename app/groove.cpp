@@ -1,4 +1,5 @@
 #include "groove.hpp"
+#include "loops.h"
 #include "temp.hpp"
 #include "fast.hpp"
 
@@ -2091,9 +2092,7 @@ static bool up2(const float *__restrict in, float *__restrict out, uint32_t n, f
     if (owed && n > 0) out[i++] = last;
     const uint32_t pairs = (n - i) / 2;
     if (pairs > 0) {
-        out[i] = 0.5f * (last + in[0]), out[i + 1] = in[0];
-        for (uint32_t k = 1; k < pairs; k++) out[i + 2 * k] = 0.5f * (in[k - 1] + in[k]), out[i + 2 * k + 1] = in[k];
-        last = in[pairs - 1];
+        last = easydaw_up2_pairs(in, out + i, pairs, last);   // (loops.ti.c)
     }
     const bool odd = ((n - i) & 1u) != 0;
     if (odd) out[n - 1] = 0.5f * (last + in[pairs]), last = in[pairs];
@@ -2164,25 +2163,8 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const Tra
         // Past half way it gets dirty: it lets go faster (pumps: 70 ms down to 12 ms) and drives a tube-like curve.
         const float grit = amount > 0.5f ? 2.0f * amount - 1.0f : 0.0f, fall_48 = 0.0003f + 0.0015f * grit;
         const float fall = half ? fall_48 * (2.0f - fall_48) : fall_48;   // (half: at 24 kHz, two frames' worth)
-        // (In two loops, no branch: the follower one after the other, then the gain four at a time. Same sums.)
-        float env = st.env, envs[ENAGA_BLOCK_FRAMES];
-        const float up = half ? 0.0396f : 0.02f;
-        for (uint32_t i = 0; i < n; i++) {
-            const float a = enaga::dsp::abs(mono[i]);
-            uint32_t rising = 0u - uint32_t(a > env);
-            __asm__("" : "+r"(rising));                // (else GCC makes the choice a branch)
-            env += pick(rising, up, fall) * (a - env);   // quick up (1 ms), slower down
-            envs[i] = env;
-        }
-        st.env = env;
-        uint32_t i = 0;
-        for (; i + 4 <= n; i += 4) {
-            const float g0 = enaga::dsp::reciprocal(1.0f + squeeze * envs[i]), g1 = enaga::dsp::reciprocal(1.0f + squeeze * envs[i + 1]);
-            const float g2 = enaga::dsp::reciprocal(1.0f + squeeze * envs[i + 2]), g3 = enaga::dsp::reciprocal(1.0f + squeeze * envs[i + 3]);
-            mono[i] = mono[i] * makeup * g0, mono[i + 1] = mono[i + 1] * makeup * g1;
-            mono[i + 2] = mono[i + 2] * makeup * g2, mono[i + 3] = mono[i + 3] * makeup * g3;
-        }
-        for (; i < n; i++) mono[i] = mono[i] * makeup * enaga::dsp::reciprocal(1.0f + squeeze * envs[i]);
+        const float up = half ? 0.0396f : 0.02f;   // quick up (1 ms), slower down (loops.ti.c)
+        st.env = easydaw_compress(mono, n, st.env, up, fall, squeeze, makeup);
         if (grit > 0.0f) {
             const float drive = 1.0f + 3.0f * grit, back = 1.0f / (1.0f + 1.4f * grit);
             enaga_soft_clip_buffer(mono, int(n), drive);   // (Enaga's, prebuilt for the unit: the same curve)
@@ -2244,26 +2226,10 @@ static inline uint32_t cycles() {
 // silence and the rest is held within +-8, before anything with a memory (the echo, the reverbs, the master's
 // filters) can keep it forever. True when something had to be cleaned.
 // (Ten buffers a block: it was 15 % of the unit's time with fminf/fmaxf, which GCC makes calls on the unit, and a
-// branch per sample. Now on the float's bits, masks only (GCC kept branches for float selects), four samples a turn:
-// the same result.)
-static inline uint32_t clean_one(uint32_t u, uint32_t &bad) {
-    const uint32_t a = u & 0x7fffffffu;
-    const uint32_t over = 0u - uint32_t(a > 0x41000000u);          // beyond +-8 (infinities, NaN too)
-    const uint32_t lost = 0u - uint32_t(a >= 0x7f800000u);         // NaN, infinities: silence
-    bad |= over;
-    return ((u & ~over) | (((u & 0x80000000u) | 0x41000000u) & over)) & ~lost;
-}
+// branch per sample. Now on the float's bits, masks only, in loops.ti.c for TI's cl6x: the same result.)
 typedef uint32_t __attribute__((may_alias)) float_bits;   // (a float read as its bits, legally)
 static bool clean(float *x, uint32_t n) {
-    float_bits *const w = reinterpret_cast<float_bits *>(x);
-    uint32_t bad = 0, i = 0;
-    for (; i + 4 <= n; i += 4) {
-        const uint32_t a = clean_one(w[i], bad), b = clean_one(w[i + 1], bad);
-        const uint32_t c = clean_one(w[i + 2], bad), d = clean_one(w[i + 3], bad);
-        w[i] = a, w[i + 1] = b, w[i + 2] = c, w[i + 3] = d;
-    }
-    for (; i < n; i++) w[i] = clean_one(w[i], bad);
-    return bad != 0;
+    return easydaw_clean(reinterpret_cast<float_bits *>(x), n) != 0;   // (loops.ti.c)
 }
 
 // A track's sound (mono) into the mix at l, r (ol null: not there), and into two sends (each skipped when not sent).
@@ -2688,38 +2654,19 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right) {
     const float dl = (wl - li) * inv, dp = (wb - pi) * inv, dh = (wh - hi) * inv, don = (on - oi) * inv;
     const float l0 = li, h0 = hi;                                               // (the 24 dB stage glides the same)
     s.g_was = g, s.a_was = a, s.k_was = k, s.back_was = back, s.wl_was = wl, s.wb_was = wb, s.wh_was = wh;
-    float s1 = s.s1, s2 = s.s2;
+    const float glide[16] = {gi, ai, ki, bi, li, pi, hi, oi, dg, da, dk, db, dl, dp, dh, don};
+    float s1, s2;
     if (right) {                                       // both sides in one loop: the glides once, two filters side by side
-        float r1 = r.s1, r2 = r.s2;
-        for (uint32_t i = 0; i < n; i++) {
-            gi += dg, ai += da, ki += dk, bi += db, li += dl, pi += dp, hi += dh, oi += don;
-            const float dry = mono[i], dry_r = right[i];
-            const float in = enaga::dsp::soft_clip(dry * drive), in_r = enaga::dsp::soft_clip(dry_r * drive);
-            const float hp = (in - (ki + gi) * s1 - s2) * ai, hp_r = (in_r - (ki + gi) * r1 - r2) * ai;
-            const float bp = gi * hp + s1, bp_r = gi * hp_r + r1;
-            s1 = gi * hp + bp, r1 = gi * hp_r + bp_r;
-            s1 = s1 / (1.0f + sat * (s1 < 0.0f ? -s1 : s1));
-            r1 = r1 / (1.0f + sat * (r1 < 0.0f ? -r1 : r1));
-            const float lp = gi * bp + s2, lp_r = gi * bp_r + r2;
-            s2 = gi * bp + lp, r2 = gi * bp_r + lp_r;
-            mono[i] = dry + oi * ((li * lp + pi * bp + hi * hp) * bi - dry);
-            right[i] = dry_r + oi * ((li * lp_r + pi * bp_r + hi * hp_r) * bi - dry_r);
-        }
+        float st[4] = {s.s1, s.s2, r.s1, r.s2};
+        easydaw_filter_stereo(mono, right, n, st, glide, drive, sat);   // (loops.ti.c: TI's cl6x)
+        s1 = st[0], s2 = st[1];
+        const float r1 = st[2], r2 = st[3];
         r.s1 = r1, r.s2 = r2;
         if (!(r1 - r1 == 0.0f && r2 - r2 == 0.0f)) r.s1 = r.s2 = r.s3 = r.s4 = 0.0f;   // (the safety: never stuck)
     } else {
-        for (uint32_t i = 0; i < n; i++) {
-            gi += dg, ai += da, ki += dk, bi += db, li += dl, pi += dp, hi += dh, oi += don;
-            const float dry = mono[i];
-            const float in = enaga::dsp::soft_clip(dry * drive);
-            const float hp = (in - (ki + gi) * s1 - s2) * ai;
-            float bp = gi * hp + s1;
-            s1 = gi * hp + bp;
-            s1 = s1 / (1.0f + sat * (s1 < 0.0f ? -s1 : s1));                      // the band state saturating only when it rings loud: round, analog
-            const float lp = gi * bp + s2;
-            s2 = gi * bp + lp;
-            mono[i] = dry + oi * ((li * lp + pi * bp + hi * hp) * bi - dry);
-        }
+        float st[2] = {s.s1, s.s2};
+        easydaw_filter_mono(mono, n, st, glide, drive, sat);
+        s1 = st[0], s2 = st[1];
     }
     s.s1 = s1, s.s2 = s2;
     if (!(s1 - s1 == 0.0f && s2 - s2 == 0.0f)) s.s1 = s.s2 = s.s3 = s.s4 = 0.0f, s.g_was = -1.0f;   // (the safety: never stuck)
@@ -2731,34 +2678,18 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right) {
     // 24 dB (LP24 HP24): a second stage, same kind, no peak of its own, mixed in as it glides.
     if (s.steep > 0.0f) {
         const float k2 = 1.414f, a2 = 1.0f / (1.0f + g * (g + k2)), wb2 = s.wb * k2, dst = (s.steep * on - s.steep_was * on_was) * inv;
-        float s3 = s.s3, s4 = s.s4, st = s.steep_was * on_was, l2 = l0, b2 = s.wb2_was, h2 = h0;   // (st: with the filter's own fade, on)
-        const float dl2 = (wl - l0) * inv, db2 = (wb2 - b2) * inv, dh2 = (wh - h0) * inv;
+        const float st = s.steep_was * on_was, b2 = s.wb2_was;   // (st: with the filter's own fade, on)
+        const float glide2[8] = {st, l0, b2, h0, dst, (wl - l0) * inv, (wb2 - b2) * inv, (wh - h0) * inv};
         s.steep_was = s.steep, s.wb2_was = wb2;
         if (right) {
-            float r3 = r.s3, r4 = r.s4;
-            for (uint32_t i = 0; i < n; i++) {
-                st += dst, l2 += dl2, b2 += db2, h2 += dh2;
-                const float in = mono[i], in_r = right[i];
-                const float hp = (in - (k2 + g) * s3 - s4) * a2, hp_r = (in_r - (k2 + g) * r3 - r4) * a2;
-                const float bp = g * hp + s3, lp = g * bp + s4, bp_r = g * hp_r + r3, lp_r = g * bp_r + r4;
-                s3 = g * hp + bp, r3 = g * hp_r + bp_r;
-                s4 = g * bp + lp, r4 = g * bp_r + lp_r;
-                mono[i] = in + st * (l2 * lp + b2 * bp + h2 * hp - in);
-                right[i] = in_r + st * (l2 * lp_r + b2 * bp_r + h2 * hp_r - in_r);
-            }
-            r.s3 = r3, r.s4 = r4;
+            float t[4] = {s.s3, s.s4, r.s3, r.s4};
+            easydaw_filter2_stereo(mono, right, n, t, g, a2, k2, glide2);   // (loops.ti.c)
+            s.s3 = t[0], s.s4 = t[1], r.s3 = t[2], r.s4 = t[3];
         } else {
-            for (uint32_t i = 0; i < n; i++) {
-                st += dst, l2 += dl2, b2 += db2, h2 += dh2;
-                const float in = mono[i];
-                const float hp = (in - (k2 + g) * s3 - s4) * a2;
-                const float bp = g * hp + s3, lp = g * bp + s4;
-                s3 = g * hp + bp;
-                s4 = g * bp + lp;
-                mono[i] = in + st * (l2 * lp + b2 * bp + h2 * hp - in);
-            }
+            float t[2] = {s.s3, s.s4};
+            easydaw_filter2_mono(mono, n, t, g, a2, k2, glide2);
+            s.s3 = t[0], s.s4 = t[1];
         }
-        s.s3 = s3, s.s4 = s4;
     } else {
         s.s3 = s.s4 = 0.0f, s.steep_was = 0.0f, s.wb2_was = s.wb * 1.414f;
         if (right) r.s3 = r.s4 = 0.0f;

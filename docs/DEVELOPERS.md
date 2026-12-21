@@ -63,6 +63,27 @@ by the same amount (the steps keep their timing; Enaga's MIDI and SYNC clock out
 Emulator check: the same samples as before, 2 blocks later; with 1.3 blocks of work added to every 16th
 (about 1.7 blocks in all), 48 clicks in 2 s without the ring, none with it.
 
+## Loops: give the hot ones to TI's compiler
+
+TI's C6000 compiler (cl6x, free: https://www.ti.com/tool/C6000-CGT) software-pipelines loops; GCC for this chip
+does not. Enaga's build already uses it for files named `*.ti.c` when it finds it in `~/ti/ti-cgt-c6000_*` (GCC
+builds the same files otherwise, so host tests and builds without it still work). EasyDAW keeps its hottest loops
+in `app/loops.ti.c` (declared in `app/loops.h`): plain C functions on floats, called from the C++ classes with
+their state copied in and out. CI installs cl6x on its own (`.github/workflows/build.yml`: TI's official
+`dr-download.ti.com` address, checked by SHA-256, kept in the Actions cache; `software-dl.ti.com` answers 403 to
+scripts). `build.py --loops` prints each loop's initiation interval (cycles a sample).
+
+What it gave (emulator, busy song, share of a block): 30.6 % mean / 37.8 % peak with GCC, 24.8 % / 30.7 % with
+these loops in cl6x. Per loop: PISTE filter 193 -> 42 cycles a sample (stereo: two channels for the same 42),
+limiter 14, mix safety 3, the piano's 8 resonators 9, a sine drum 10 (12 with its second partial), NAPPE's four
+sines 19 (four library calls before).
+
+- A loop pipelines only without branches (`a ? b : c`), calls or divides inside; `restrict` on every pointer.
+- Feedback (filters, resonators) bounds the interval: write the recurrence with the shortest path from one sample's
+  state to the next (products of gliding values off it), and process two channels in one loop when you can (free).
+- A reciprocal in a feedback path: `_rcpsp` and one Newton step on cl6x (loops.ti.c `rough_reciprocal`) instead of
+  `enaga_reciprocal`'s three (ii 78 -> 42 for the filter).
+
 ## Loops: GCC on this chip does not pipeline
 
 - Enaga's DSP library (`enaga_*`) is compiled by TI's cl6x and pipelined; your own loops are GCC's and cost about

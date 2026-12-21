@@ -12,6 +12,8 @@ tests on the device; replies to them are short and in simple French.
 - `app/mods.*`: the colour stage of TRK 2-4 (tilt, chorus, vibrato, noise, peak, hard wave, octave); the synthesis lanes (`synth_*`) live in `groove.hpp`, kept in `SYNTH.BIN`.
 - `app/master.*`: global effects (`MasterFx`), `Mastering`, `Limiter`, `Blur`. `drums/bass/keys/voice.*`: instruments.
   `recorder.*`: mic recording, slicing, loop fitting. `storage.*`: SD files.
+- `app/loops.ti.c` (`loops.h`): the hottest inner loops in plain C, built by TI's cl6x (software-pipelined, 2-5x GCC;
+  CI installs it; GCC builds them without it). A new hot loop goes there (no branch/call/divide inside), its name in `[hot]`.
 - `tools/build.py`, `tools/hot_text.txt`: the device build and its link order. `docs/DEVELOPERS.md`: speed notes for any Enaga app.
 - `app/tests/groove.cpp`, `app/tests/recorder.cpp`: host tests (engine only; app.cpp is checked by the device build).
 - `docs/plan-touches.html`: key map (also an artifact); `web/index.html`: browser try page; `README.md`: user guide (French).
@@ -23,6 +25,8 @@ tests on the device; replies to them are short and in simple French.
 
 ## Commands (from the repo root)
 - Tests: `timeout 290 python3 -B $SDK/tools/host_test.py app` (SDK: /home/user/sdk/enaga-sdk-v1.0.0).
+- TI's compiler here: install the Linux installer from `dr-download.ti.com` (URL in `.github/workflows/build.yml`) with
+  `--mode unattended --prefix ~/ti` (if that host is blocked, ask simon for the file). `--loops` prints the loops' intervals.
 - Device build (also compiles app.cpp): `SDK=... python3 -B tools/build.py app --name EasyDAW` -> `app/build/APP.ENA` (without --name the menu says "app"). It runs Enaga's `build_app.py` with the audio code linked together (`tools/hot_text.txt`); CI and releases use it too.
 - Device gotchas: no `<cstring>`/`<cstddef>` (use `__builtin_memcpy`), `-Werror`, `show_text` max 21 chars.
 - Audio loops on the unit (GCC tic6x): copy member state into locals before a per-sample loop (writes to `float *out`

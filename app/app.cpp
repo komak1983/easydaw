@@ -110,9 +110,7 @@ constexpr uint8_t kTrackColour[kTrackCount][3] = {
     {8, 0, 10},     // TRK 7: violet
 };
 constexpr uint8_t kMutedColour[3] = {4, 4, 4};
-// A track's pad at rest (not chosen, not playing), dimmed by hand: on the unit level 1 is off, so 2 is the dimmest
-// light, and orange needs its 2:1 kept (2, 1 looked red, as the drums'; simon's try 21 Dec).
-constexpr uint8_t kTrackRest[kTrackCount][3] = {{2, 0, 0}, {4, 2, 0}, {2, 2, 0}, {0, 2, 0}, {0, 2, 2}, {0, 0, 2}, {2, 0, 2}};
+// On the unit a pad's level 1 is off, 2 the dimmest light (simon's try 21 Dec).
 // A colour dimmed to num/den. Bright levels (a note, a flash): rounded, a lit part never put out (the integer cut turned
 // orange {5, 1, 0} = red). The darkest level (a pad at rest) keeps the plain cut: rounded up, every pad stayed lit (simon).
 inline void dim_colour(const uint8_t *c, unsigned num, unsigned den, unsigned out[3]) {
@@ -5693,7 +5691,7 @@ private:
             for (int r = 0; r < kRows; r++) lit = lit || now_ < flash_until_[t][r];
             const bool global = mode_ == kOverview;   // GLOBAL: no track chosen
             if (groove_.silent(t)) { enaga::pad_led(kTrackPad[i], kMutedColour[0], kMutedColour[1], kMutedColour[2]); continue; }   // muted: white, for all
-            if (!(t == track_ && !global) && !lit) { enaga::pad_led(kTrackPad[i], kTrackRest[i][0], kTrackRest[i][1], kTrackRest[i][2]); continue; }
+            if (!(t == track_ && !global) && !lit) { enaga::pad_led(kTrackPad[i], 0, 0, 0); continue; }   // at rest: off (simon: no background colour)
             const unsigned on = t == track_ && !global ? 10 : 6;   // chosen: full; playing: 6/10 (simon's card)
             unsigned c[3];
             dim_colour(kTrackColour[i], on, 10, c);

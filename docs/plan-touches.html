@@ -106,7 +106,7 @@ const fk = [[98,174,"F1","FUNC","d"],[135,174,"F2","REC","d"],[172,174,"F3","aid
 for (const [x,yy,f,u,st] of fk) s += key(x, yy, 30, 12, st, f, u);
 s += key(132,153,22,7,"d","◀","") + key(166,153,22,7,"d","▶","") + lab(149, y(163), "mesure / page", 4.4, "#c9d3df");
 for (const [x,yy,f] of [[50,169,"▲"],[31,187,"◀"],[69,187,"▶"],[50,205,"▼"]]) s += key(x, yy, 16, 13, "d", f, "");
-s += lab(50, y(190), "STEP tenu : FORCE / DUREE", 4.2, "#c9d3df") + lab(50, y(218), "ligne ▲▼", 4.2, "#c9d3df");
+s += lab(50, y(218), "ligne ▲▼", 4.2, "#c9d3df");
 s += `<circle cx="248" cy="${y(192)}" r="10" fill="${C.d}"/>` + lab(248, y(194), "CLR", 5.4, "#fff") + lab(248, y(208), "effacer", 4.4, "#c9d3df");
 s += `<circle cx="278" cy="${y(178)}" r="10" fill="${C.d}"/>` + lab(278, y(180), "OK", 5.4, "#fff") + lab(278, y(194), "valider", 4.4, "#c9d3df");
 for (const [n,x,yy,u] of [["A",214,98,"filtre"],["B",245,98,"espace"],["C",214,137,"dynamique"],["D",245,137,"sale"]]) {

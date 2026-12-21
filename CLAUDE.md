@@ -10,6 +10,7 @@ tests on the device; replies to them are short and in simple French.
   upgrades (`SongVxx`, `upgrade()`, `to_v19()`). Audio context except setters. Bump `kSongVersion` on any layout or
   range change and add an upgrade path.
 - `app/mods.*`: the colour stage of TRK 2-4 (tilt, chorus, vibrato, noise, peak, hard wave, octave); the synthesis lanes (`synth_*`) live in `groove.hpp`, kept in `SYNTH.BIN`.
+- `app/lang.*`, `app/lang_en.inc`: FR/EN. Texts stay French in app.cpp; every screen text goes through `say`/`say_mid`/`say_right`/`tr` (never `canvas.text` directly), and its English goes in `lang_en.inc` (`host_test.py app lang` checks lengths and that English read again stays the same). Language in `LANGUE.BIN`, asked on the first opening, VALUE in F3 help.
 - `app/master.*`: global effects (`MasterFx`), `Mastering`, `Limiter`, `Blur`. `drums/bass/keys/voice.*`: instruments.
   `recorder.*`: mic recording, slicing, loop fitting. `storage.*`: SD files.
 - `app/loops.ti.c` (`loops.h`): the hottest inner loops in plain C, built by TI's cl6x (software-pipelined, 2-5x GCC;

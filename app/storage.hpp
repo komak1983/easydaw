@@ -50,6 +50,9 @@ bool live_names_save(const void *data, uint32_t bytes);
 // The song chosen last, kept in the data folder itself (0 if none).
 void save_last_slot(int slot);
 int load_last_slot();   // -1 if none was ever kept (the first time on this card)
+// The language on the screen (0 French, 1 English), kept beside it for every song: -1 if never chosen.
+void save_language(int language);
+int load_language();
 
 // The groove (steps, settings, movements), as MUSIQUE.BIN in the same folder. true if saved, or read whole.
 bool save_bytes(const char *name, const void *data, uint32_t bytes);

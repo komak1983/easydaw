@@ -35,6 +35,7 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 1. Sur la page [Releases](https://github.com/komak1983/easydaw/releases), télécharger **easydaw-carte-sd.zip** (dans « Assets »), puis le dézipper.
 2. Copier le dossier `ENAGA` à la racine de la carte SD de la SmplTrek (s'il existe déjà, accepter de fusionner).
 3. Sur la machine (avec Enaga 1.0 ou plus récent), choisir **EASYDAW** dans le menu.
+4. Au tout premier démarrage, choisir la langue : `◀` **FRANCAIS** ou `▶` **ENGLISH**. C'est gardé sur la carte ; pour changer plus tard, tourner `VALUE` dans l'aide (`F3`).
 
 (Le fichier `EASYDAW.ENA` seul sert à la page Apps d'Enaga ; à la main, il doit s'appeler `APP.ENA` dans `ENAGA/APPS/EASYDAW/`.)
 
@@ -49,7 +50,7 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 5. **Changer de son** : `F8` (le crayon) ouvre la liste des sons de la piste.
 6. **Régler** : toucher encore le `TRK` de la piste ouvre ses menus, puis `A`, `B`, `C` ou `D` (appuyés) montrent 4 réglages sur les 4 boutons.
 7. **Enregistrer ce qu'on joue** : `REC` puis `PLAY` ; les pads joués et les boutons tournés sont gardés dans le morceau.
-8. **Perdu ?** `F3` montre l'aide de l'écran où l'on est. `FUNC` touché seul montre les raccourcis de cet écran.
+8. **Perdu ?** `F3` montre l'aide de l'écran où l'on est. `FUNC` touché seul montre les raccourcis de cet écran. Dans l'aide, `VALUE` change la langue (français / anglais).
 
 ---
 

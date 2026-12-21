@@ -37,6 +37,7 @@ void slot_path(int slot, const char *name, char *out, uint32_t max) {
 void data_path(const char *name, char *out, uint32_t max) { slot_path(g_slot, name, out, max); }
 
 constexpr const char *kLastSlotFile = "MORCEAU.BIN";
+constexpr const char *kLanguageFile = "LANGUE.BIN";
 
 // "SON<row + 1>.WAV"
 struct SoundName {
@@ -193,6 +194,22 @@ int load_last_slot() {
     uint8_t b = 0;
     if (enaga::files::read_all(path, &b, 1) != 1) return -1;   // never kept: the app's first time on this card
     return b < kSlots ? b : 0;
+}
+
+void save_language(int language) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, kLanguageFile, path, sizeof path);
+    const uint8_t b = uint8_t(language);
+    enaga::files::make_folder(enaga::files::data_folder());
+    enaga::files::save(path, &b, 1);
+}
+
+int load_language() {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, kLanguageFile, path, sizeof path);
+    uint8_t b = 0;
+    if (enaga::files::read_all(path, &b, 1) != 1) return -1;
+    return b == 1 ? 1 : 0;
 }
 
 uint32_t sound_file_bytes() { return kHeader + 2u * kLoopMaxFrames; }   // (the longest: a LOOPER loop)

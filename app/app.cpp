@@ -3447,7 +3447,13 @@ public:
             if (low && !battery_low_) { keep_song(); show_text("PILES FAIBLES: SAUVE"); show_until_ = ms + 5000; }
             battery_low_ = low;
         }
-        groove_.set_metronome(enaga::clock::running() && groove_.empty());
+        {   // the tick while the song is empty, and a bar more once the first note is in (simon: time to finish recording it)
+            const bool running = enaga::clock::running(), empty = groove_.empty();
+            if (running && !empty && metro_was_empty_) metro_until_ = ms + uint32_t(4 * 60000 / (tempo_ > 0 ? tempo_ : kTempoStart)) + 1;
+            if (!running) metro_until_ = ms;
+            metro_was_empty_ = running && empty;
+            groove_.set_metronome(running && (empty || int32_t(metro_until_ - ms) > 0));
+        }
         copy_some();   // a tick to play along, the song empty
         for (int t = 0; t < kTrackCount; t++)
             for (int r = 0; r < kRows; r++) {
@@ -5931,6 +5937,8 @@ private:
     bool exact_turn_ = false;                   // a turn by an exact amount (a notch's), no faster for a fast spin                 // F3 held: the processor's costs on one screen, with the worst block of each   // the sound's costs, the last second
     uint32_t battery_at_ = 0;                   // when the batteries were last looked at
     bool battery_low_ = false;
+    uint32_t metro_until_ = 0;
+    bool metro_was_empty_ = false;   // the metronome kept until then, once the song stopped being empty
     uint32_t repeat_at_ = 0;                    // the next time a held < > goes on by itself
     uint8_t sub_[kTrackCount] = {};             // the drums: the 16 steps of the bar shown (0-3)
     uint32_t block_chosen_ = 0;                 // when SELECT chose a block last (the view follows the playing one after a while)

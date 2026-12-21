@@ -43,6 +43,7 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 
 ## Les premières minutes
 
+0. **La langue** : au tout premier démarrage, `◀` **FRANCAIS** ou `▶` **ENGLISH**. Pour changer plus tard : `F3` (l'aide), puis tourner `VALUE`.
 1. **Choisir une piste** : la rangée de pads du haut (`TRK 1` à `TRK 7`). TRK 1 = batterie, TRK 2 à 4 = instruments, TRK 5 à 7 = voix.
 2. **Jouer** : les 8 pads du bas jouent la piste. Sur un instrument, ils restent toujours dans la gamme : pas de fausse note.
 3. **Poser des notes** : `▲ / ▼` choisit la ligne (un son, une note), puis les touches `STEP 1-16` posent ou enlèvent la note sur chaque pas.

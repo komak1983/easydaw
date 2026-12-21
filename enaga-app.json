@@ -25,6 +25,9 @@
           "groove.cpp": [
             "-O2",
             "-fno-unroll-loops"
+          ],
+          "lang.cpp": [
+            "-Os"
           ]
         }
       }

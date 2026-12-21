@@ -7,6 +7,23 @@ Two levers did most: keep what an audio block touches small (the cache, just bel
 TI's own compiler instead of GCC ([Loops: give the hot ones to TI's compiler](#loops-give-the-hot-ones-to-tis-compiler):
 half the processor on the unit, and Enaga's build and GitHub Actions already support it).
 
+*En français : toutes nos trouvailles sur la SmplTrek et Enaga, réunies sur cette page (en anglais, pour tous les
+développeurs). Servez-vous : tout est libre, copiez ce qui vous aide.*
+
+**Contents**
+
+- Speed: [the cache is the bottleneck](#the-one-thing-to-know-the-cache-is-the-bottleneck-not-the-arithmetic),
+  [what worked](#what-worked-in-order-of-gain-easydaw-mean-65---57--worst-block-113---74--estimated-unit-load),
+  [keep the sound's code in the fast block](#keep-the-sounds-code-in-the-fast-block-check-it-after-every-change),
+  [compute the sound a little ahead](#absorbing-the-peaks-left-compute-the-sound-a-little-ahead-appaheadhpp),
+  [half the rate where the ear allows (24 kHz)](#half-the-rate-where-the-ear-allows-24-khz)
+- Compilers: [TI's cl6x for the hot loops](#loops-give-the-hot-ones-to-tis-compiler),
+  [GCC does not pipeline](#loops-gcc-on-this-chip-does-not-pipeline),
+  [a GCC fault to guard against](#a-compiler-fault-to-look-for-an-address-bumped-twice)
+- The hand: [encoders, what Enaga sends and an acceleration that feels right](#encoders-one-detent-an-event-accelerate-by-the-time-between-detents)
+- Finding problems: [a journal on the card](#a-journal-on-the-card-instead-of-photos),
+  [the emulator reproduces the unit](#measuring-the-emulator-reproduces-the-unit)
+
 ## The one thing to know: the cache is the bottleneck, not the arithmetic
 
 The SmplTrek's processor (a C6748) has 32 KB of cache for code (L1P), 32 KB for data (L1D) and **256 KB of second
@@ -53,6 +70,16 @@ Not done yet, and where the next points are: the per-step tables are `[lane][ste
 touches a line per lane (122 lines a block here); a dense copy of the current column would cut that. Big functions
 are 30 to 40 % hot: the cold branches (other models, rare modes) could move out of line.
 
+## Keep the sound's code in the fast block: check it after every change
+
+The gains above hold only while every function the sound runs stays inside the block linked first
+(`tools/hot_text.txt`: `[hot]` for what runs every audio block, `[step]` for what runs once a note or a step). New code
+lands wherever the linker puts it, and nobody notices: EasyDAW 1.7.1 had quietly let ~110 KB of the sound's code fall
+outside, and the load crept back up. So after any change to audio code (a new function, a changed signature), build,
+then run `tools/hot_check.py`: it disassembles the built app, follows every call from the audio entry points
+(`render_job`, `audio`), and lists the functions that lie outside the block, the largest first, with the name to add.
+Add them and build again until it says ~0 KB. The script is short and app-agnostic apart from the two entry names: copy it.
+
 ## Absorbing the peaks left: compute the sound a little ahead (`app/ahead.hpp`)
 
 Enaga plays two buffers of 64 frames in turn (`firmware/kernel/audio.c`): `audio()` always has exactly one block
@@ -66,6 +93,16 @@ by the same amount (the steps keep their timing; Enaga's MIDI and SYNC clock out
 `audio_load()` then measures only the copy: the app keeps its own figures (`Ahead::load_average`, `clicks`).
 Emulator check: the same samples as before, 2 blocks later; with 1.3 blocks of work added to every 16th
 (about 1.7 blocks in all), 48 clicks in 2 s without the ring, none with it.
+
+## Half the rate where the ear allows: 24 kHz
+
+Drums, recorded voices and basses are computed at 24 kHz and brought to 48 kHz once per track (`up2` in
+`groove.cpp`, its loop in `loops.ti.c`): half the samples for everything inside (oscillators, envelopes, the track's
+own effects). Drums and voices together went from 54 to 49 % mean in the emulator, and the basses followed. What is
+lost is above 12 kHz, which a kick, a bass or a voice barely has, and the dirty effects after it (distortion,
+bit crushing) put highs back anyway. Pianos and pads stay at 48 kHz: their top end is heard. Keep each time and
+pitch constant in terms of the rate the voice runs at (`kRate` in `drums.cpp`, `voice.cpp`, `BassVoice::rate()`), so
+a voice can move between rates without retuning.
 
 ## Loops: give the hot ones to TI's compiler
 
@@ -125,6 +162,33 @@ that moves the registers about). In EasyDAW it wrote each row's playhead one row
 table, which the audio read as "a pad was pressed": a soft kick at every step, on the unit and in the emulator,
 never in the host tests. `tools/build.py` disassembles every link and stops on that pair (`twice_bumped`); copy it.
 The cure at the place it names: write the access another way (a pointer to the row taken before the loop).
+
+## Encoders: one detent an event, accelerate by the time between detents
+
+What Enaga sends (measured on the unit with EasyDAW's journal, December 2026): `on_encoder(encoder, delta)` comes
+with `delta` = +1 or -1, **one event per detent**, even on a fast spin; a careful turn leaves 60-200 ms between
+detents, a flick 4-12 ms. So the speed of the hand is the time between events (`enaga::event_ms()`), not the size of
+`delta`. EasyDAW's method (`app/app.cpp`: `on_encoder`, `turn_now`, `turn_knob`, `accel`):
+
+- **The first detent of a turn always moves by 1.** A careful touch never jumps.
+- **The step follows the pace**, the time between detents smoothed over the last few (`pace = (2 * pace + gap) / 3`):
+  about 80 ms between detents = x1, 40 = x2, 20 = x4, 10 = x8, up to x16, growing a little while the turn lasts.
+  Slow stays 1 by 1; medium 2-8; a flick of the fingers crosses 0-127 in about half a turn.
+- **Small ranges accelerate less**: the step is capped at a range's eighth (16 for anything over 64), so a setting
+  with 8 choices never skips one.
+- **A reversed reading in the middle of a fast spin is held**, not applied (about 1 in 100 readings on a quick spin
+  comes in backwards). The next reading decides: the spin's way again = the knob skipped, dropped; the same reversed
+  way = the hand really turned back, both applied. Nothing within 45 ms: applied.
+
+## A journal on the card instead of photos
+
+Asking a tester for photos of a screen is slow and loses what happened just before. EasyDAW keeps a small text
+journal in RAM (24 KB ring, about 5 minutes: each encoder reading with its gap and step, the load of each track and
+effect every 2 s with its peak and the clicks, each track's settings not at their default) and writes it whole to
+`DEBUG.TXT` in the app's folder on the SD card, **only while the music is stopped** (a card write during play could
+cost a click) and at most every 5 s. The tester plays, stops, and hands over the card; the file tells you what the
+hand did and what the processor felt. Cost: a few integer-to-text copies per event, nothing in the audio path. See
+`lg`, `log_save`, `log_load` in `app/app.cpp` and `save_debug` in `app/storage.cpp`.
 
 ## Measuring: the emulator reproduces the unit
 

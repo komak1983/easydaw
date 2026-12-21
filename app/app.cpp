@@ -1002,6 +1002,8 @@ public:
     const char *target_name(int t) {
         if (t < 0) return "-";
         if (song_owner()) return kSongNames[t];
+        if (menu_midi() && bank_ == 0 && step_held_ < 0 && (t == 0 || t == 2 || t == 4))   // MIDI A NOTES: over all the notes (simon)
+            return t == 0 ? "HAUTEURS" : t == 2 ? "DUREES" : "FORCES";
         if (t == 3 && melodic_here()) return "FREQUENCE";   // (TRK 2-4: PISTE A is titled FILTRE, its settings need not say it)
         if (t < 8) return effect_name(track_, t % 4, t >= 4);
         if (t < 12) return sound_name(track_, t - 8);

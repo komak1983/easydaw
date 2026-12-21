@@ -807,6 +807,22 @@ public:
         char text[22] = "ASSIGNE A ";
         text[10] = char('A' + k), text[11] = 0;
         show_text(text);
+        assigned_key_ = k, assigned_target_ = last_target_, assigned_until_ = now_ + 2000;   // (over a menu too: drawn last)
+    }
+    int assigned_key_ = 0, assigned_target_ = -1;
+    uint32_t assigned_until_ = 0;
+    // FUNC + A-D done: a box over everything, what went where (simon: a menu shown hid the line at the bottom).
+    void draw_assigned(enaga::Canvas &canvas) {
+        if (now_ >= assigned_until_ || assigned_target_ < 0) return;
+        canvas.rect(4, 44, 120, 34, 15);
+        canvas.rect(5, 45, 118, 32, 0);
+        char head[22];
+        const char *w = tr("ASSIGNE SUR");
+        int n = 0;
+        while (w[n] && n < 18) head[n] = w[n], n++;
+        head[n++] = ' ', head[n++] = char('A' + assigned_key_), head[n] = 0;
+        say_mid(canvas, 64, 49, head, 11);
+        say_mid(canvas, 64, 62, target_name(assigned_target_), 15);
     }   // track: A-D free until assigned, VALUE the volume (FORCE: a STEP held)
     // The group's 4 (-1: none there).
     int bank_target(int bank, int k) const {
@@ -2661,8 +2677,14 @@ public:
         held_[row].active = false;
         if (recording_ && enaga::clock::running()) {
             held_[row] = {true, track_, record(track_, row), enaga::clock::state().position};
-            record_force(track_, row, held_[row].step, velocity);
-            mark_octave(track_, row, held_[row].step);
+            const int now_o = groove_.octave(track_), st = held_[row].step;
+            if (record_had_ && record_had_octave_ != now_o && (groove_.kind(track_) == kPad || groove_.kind(track_) == kPiano)) {
+                // the same pad again on its step, in another octave: the note doubled (its first force and octave stay)
+                groove_.set_octave_bits(track_, row, st, groove_.octave_bits(track_, row, st) | (now_o > record_had_octave_ ? 1 : 2));
+            } else {
+                record_force(track_, row, st, velocity);
+                mark_octave(track_, row, st);
+            }
         }
     }
 
@@ -2706,8 +2728,7 @@ public:
                 record_force(t, row, held_[row].step, velocity);
                 if (t != kDrums && t != kVoice && t != kVoice3) {   // its exact note on the step
                     const int m = groove_.midi_pitch(t, row, n);
-                    if (m == 0) groove_.clear_movement(t, row, kPitch, held_[row].step);
-                    else groove_.record_movement(t, row, kPitch, held_[row].step, m);
+                    groove_.record_pitch(t, row, held_[row].step, m == 0 ? kNoMovement : m);
                 } else {
                     mark_octave(t, row, held_[row].step);
                 }
@@ -2959,6 +2980,17 @@ public:
                 if (func_) { func_used_ = true; assign_knob(key - ENAGA_KEY_PUSH_A); }   // FUNC + A-D: the setting just turned goes there
                 else push_knob(key - ENAGA_KEY_PUSH_A);   // its group of 4 (again: gone)
             }
+            return;
+        }
+        if (step_held_ >= 0 && mode_ == kPlaying && (key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT) &&
+            (groove_.kind(track_) == kPad || groove_.kind(track_) == kPiano)) {   // a STEP held: its note's octave above/below too, or not
+            const int row = selected_[track_];
+            step_turned_ = true;                       // (let go: the note stays)
+            if (!groove_.step(track_, row, step_held_)) { show_text("PAS DE NOTE ICI"); return; }
+            const int bit = key == ENAGA_KEY_OCTAVE_RIGHT ? 1 : 2, bits = groove_.octave_bits(track_, row, step_held_) ^ bit;
+            groove_.set_octave_bits(track_, row, step_held_, bits);
+            step_said_until_ = now_ + 1200;
+            show_text(bit == 1 ? (bits & 1 ? "+ OCTAVE AU-DESSUS" : "- OCTAVE AU-DESSUS") : (bits & 2 ? "+ OCTAVE EN DESSOUS" : "- OCTAVE EN DESSOUS"));
             return;
         }
         if (track_ == kDrums && mode_ == kPlaying && (key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT)) {
@@ -3262,6 +3294,7 @@ public:
         render_pending();
         if (!macros_here()) bank_ = -1;
         if (!opening() && bank_shown() && shown_bank() != kStepBank) draw_bank(canvas);   // (a STEP held: the grid stays, draw_step_editor)
+        if (!opening()) draw_assigned(canvas);
         if (!opening()) draw_export(canvas);
         if (asking_ != kAskNone) draw_ask(canvas);
         if (battery_low_ && (now_ / 600) % 2 == 0) {      // blinking at the bottom: time to plug in or change the batteries
@@ -3326,7 +3359,12 @@ public:
             value[step_page_ == 0 && k >= 2 && melodic_slot(track_) >= 0 ? 6 : 4] = 0;   // (4 letters at most after the name; GAMME 6)
             if (value[0]) say_right(canvas, x + 61, y, value, 15);
         }
+        if (now_ < step_said_until_) {                 // (OCTAVE: what it did, over the 4 a moment)
+            canvas.rect(0, 103, 128, 22, 0);
+            say(canvas, 2, 110, shown_, 15);
+        }
     }
+    uint32_t step_said_until_ = 0;
     void draw_screen(enaga::Canvas &canvas) {
         canvas.clear();
         if (opening()) {                             // the opening screen: the icon, big, and the name
@@ -3432,7 +3470,8 @@ public:
                     canvas.rect(x + (w > 3 ? 1 : 0), y + 2, w > 3 ? w - 2 : w, row_h - 6, 5);
                 } else if (on) {
                     // An octave on the note (the black keys): an octave down, its top cut; up, its bottom; two, more.
-                    const int m = groove_.movement(track_, row, kPitch, first + step % n);
+                    const int raw = groove_.movement(track_, row, kPitch, first + step % n), m = pitch_plain(raw);
+                    const int doubled = track_ == kDrums ? 0 : pitch_bits(raw);
                     int o = is_octave_mark_v28(m) ? m - kOctaveMarkV28 : m != kNoMovement && m % 12 == 0 ? m / 12 : 0;
                     o = o < -2 ? -2 : o > 2 ? 2 : o;
                     const int cut = (o < 0 ? -o : o) * (row_h > 9 ? 2 : 1), top = o < 0 ? cut : 0;
@@ -3443,7 +3482,12 @@ public:
                     int bw = w > 3 ? w - 2 : w;
                     if (span > 0.0f && span < 1.0f) bw = int(float(bw) * span + 0.5f) < 2 ? 2 : int(float(bw) * span + 0.5f);
                     const int bx = x + (w > 3 ? 1 : 0) + groove_.nudge(track_, row, id) * w / 128, bh = row_h - 2 - cut;   // (DECALE: moved as much)
-                    canvas.rect(bx, y + top, bw, bh, lit);
+                    {   // its octave doubled: a line over it (above), under it (below), a dark gap between
+                        const int up = doubled & 1 && bh > 5 ? 2 : 0, down = doubled & 2 && bh - up > 5 ? 2 : 0;
+                        canvas.rect(bx, y + top + up, bw, bh - up - down, lit);
+                        if (up) canvas.rect(bx, y + top, bw, 1, 15);
+                        if (down) canvas.rect(bx, y + top + bh - 1, bw, 1, 15);
+                    }
                     const int hits = groove_.step_hits(track_, row, id);
                     if (hits > 1) {   // a roll: a notch per hit where it falls (in the note, or ticks after it: DUREE ROUL)
                         const float every = groove_.step_roll_steps(track_, row, id) * 128.0f / float(per_bar * hits);
@@ -4119,7 +4163,7 @@ private:
             "VALUE: MIX DE PISTE", "LOOPER PAD 8: CHANSON", nullptr};
         static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: PISTE >", "  SYNTHESE > MIDI", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
             "  LE MOUVEMENT", "CLR 1X: AUTOMATIONS", "A-D TENU: AU DEBUT", "MEME A-D: FERMER", "TRK TENU: SEQUENCE", nullptr};
-        static const char *const kStepH[] = {"EDITION (STEP TENU)", "HAUT/BAS: FORCE", "< >: DUREE", "APPUIE UNE LETTRE:", "A NOTE: HAUTEUR", "  DECALE GAMME TON", "  (VOIX: DEBUT FIN)",
+        static const char *const kStepH[] = {"EDITION (STEP TENU)", "HAUT/BAS: FORCE", "< >: DUREE", "OCTAVE <>: + OCTAVE", "APPUIE UNE LETTRE:", "A NOTE: HAUTEUR", "  DECALE GAMME TON", "  (VOIX: DEBUT FIN)",
             "B REPETE: ROULEMENT", "C LIGNE: PAS ETIRE", "  DECALE MIROIR", "D MESURE: DECALE", "  TRANSPOSE MIROIRS", "DECALE: LA FIN", "  REVIENT AU DEBUT", "LACHE LE STEP: FINI",
             "CLR: EFFACE LE REGL.", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "HAUT: COPIE MESURE", "BAS: COLLE MESURE", "< >: DOUBLE MESURE",
@@ -4558,7 +4602,7 @@ private:
     int value_now(int row, int p) const {
         if (step_held_ >= 0) {                   // a STEP held: that step's (a note's own pitch: over HAUTEUR)
             const int m = groove_.movement(track_, row, p, step_held_);
-            if (p == kPitch) return m != kNoMovement ? m : 0;
+            if (p == kPitch) return m != kNoMovement ? pitch_plain(m) : 0;
             if (p == kLength) return groove_.step_value(track_, row, p, step_held_);
             return m != kNoMovement ? m : groove_.param(track_, row, p);
         }
@@ -4634,7 +4678,10 @@ private:
             v = v < lowest ? lowest : v > kParamMax[p] ? kParamMax[p] : v;
             if (p == kLength) sign = false;      // (a note's length; the track's DUREE is the signed multiplier)
             for (int r = 0; r < kRows; r++)
-                if (turns_row(r, p)) groove_.record_movement(track_, r, p, step_held_, v);
+                if (turns_row(r, p)) {
+                    if (p == kPitch) groove_.record_pitch(track_, r, step_held_, v);   // (its doubled octaves stay)
+                    else groove_.record_movement(track_, r, p, step_held_, v);
+                }
             step_turned_ = true;
             show_value(name, shown(p, v), sign);
             return;
@@ -5065,9 +5112,12 @@ private:
                     if (pass == 1) on[1][d][i] = true;
                     for (int l = 0; l < kLanes; l++) {
                         int v = mv[0][r][l][i];
-                        if (l == kPitch && melodic && (flip || octave)) {
-                            if (flip) v = v == kNoMovement ? v : -v;
+                        if (l == kPitch && melodic && (flip || octave)) {   // (its doubled octaves: turned round too)
+                            int bits = pitch_bits(v);
+                            v = pitch_plain(v);
+                            if (flip) v = v == kNoMovement ? v : -v, bits = (bits & 1) << 1 | (bits & 2) >> 1;
                             else { v = (v == kNoMovement ? 0 : v) + octave; v = v < kParamMin[kPitch] ? kParamMin[kPitch] : v > kParamMax[kPitch] ? kParamMax[kPitch] : v; }
+                            v = pitch_join(v, bits);
                         }
                         mv[1][d][l][i] = int16_t(v);
                     }
@@ -5216,6 +5266,8 @@ private:
             now_step = groove_.step_at(track, row, double(st.position) - half);
             step = groove_.step_at(track, row, double(st.position));
         }
+        record_had_ = groove_.step(track, row, step);   // (a note there already: in which octave)
+        record_had_octave_ = record_had_ ? groove_.octave_mark(track, row, step) : 0;
         groove_.set_step(track, row, step, true);
         if (step != now_step) groove_.skip_next(track, row, step);
         return step;
@@ -5232,9 +5284,9 @@ private:
         } else {
             for (int st = 0; st < kMaxSteps; st++) {
                 if (!groove_.step(t, row, st)) continue;
-                const int m = groove_.movement(t, row, kPitch, st);
+                const int m = groove_.pitch_movement(t, row, st);
                 const int own = m == kNoMovement ? 0 : is_octave_mark_v28(m) ? 12 * (m - kOctaveMarkV28) : m;
-                groove_.record_movement(t, row, kPitch, st, own + by);
+                groove_.record_pitch(t, row, st, own + by);
             }
         }
         pad_shift_sum_ += by;
@@ -5243,6 +5295,8 @@ private:
         show_text(text);
     }
     int pad_shift_row_ = -1, pad_shift_sum_ = 0;
+    bool record_had_ = false;
+    int record_had_octave_ = 0;
     uint32_t pad_shift_at_ = 0;
     int pad_held_row() const {
         const int r = selected_[track_];
@@ -5254,9 +5308,9 @@ private:
     void mark_octave(int track, int row, int step) {
         if (step < 0) return;
         const int o = groove_.octave(track);
-        const int m = groove_.movement(track, row, kPitch, step);
+        const int m = groove_.pitch_movement(track, row, step);
         if (o != 0) groove_.mark_octave(track, row, step, o);   // (over HAUTEUR: turning it moves the note too)
-        else if (m != kNoMovement && m % 12 == 0) groove_.clear_movement(track, row, kPitch, step);
+        else if (m != kNoMovement && m % 12 == 0) groove_.record_pitch(track, row, step, kNoMovement);   // (its doubled octaves stay)
     }
     // How hard a pad was hit while recording: FORCE 1 (softly) to 10 (hard) on its step, as a knob movement.
     void record_force(int track, int row, int step, int velocity) {

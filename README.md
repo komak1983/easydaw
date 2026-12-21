@@ -93,6 +93,7 @@ Les pistes ont les couleurs de l'arc-en-ciel ; une piste muette est blanche. En 
 Tenir un `STEP` : la séquence reste à l'écran, le pas tenu est encadré et le titre dit `EDITION`. Tout de suite :
 
 - **`▲ / ▼` = `FORCE`** de la note (par 10 ; tenu, ça défile) ; **`◀ / ▶` = `DUREE`** (un pas par appui). On voit la note s'éclaircir ou s'allonger.
+- **`OCTAVE ▶` = l'octave au-dessus en plus**, **`OCTAVE ◀` = celle du dessous** (piano, nappe ; encore = l'enlève) : la note sonne doublée, un trait au-dessus ou en dessous du pas le montre. En enregistrant, rejouer le même pad dans une autre octave sur le même pas fait pareil.
 - **Appuyer sur une lettre** ouvre sa page (son nom s'affiche dans le titre), puis les boutons A-D la règlent :
 
 | Page | A | B | C | D |
@@ -112,7 +113,7 @@ Toucher le `TRK` de la piste où l'on est ouvre ses menus, puis passe de l'un à
 
 - **Appuyer** sur A, B, C ou D ouvre ce groupe de 4 réglages (le titre dit lequel, par exemple `PISTE C: DYNAMIQUE`) ; rappuyer le referme. Le même réglage est à la même place sur toutes les pistes.
 - **Tenir** A, B, C ou D remet ce groupe comme au début.
-- **Hors menu**, les 4 boutons sont **libres** : tourner un réglage dans un menu, puis `FUNC + A` (ou B, C, D) le met sur ce bouton, pour cette piste. `FUNC + ce bouton tenu` le libère. Sur la batterie, un réglage pris sur un seul son reste à ce son.
+- **Hors menu**, les 4 boutons sont **libres** : tourner un réglage dans un menu, puis `FUNC + A` (ou B, C, D) le met sur ce bouton, pour cette piste. Un cadre dit ce qui a été mis sur quel bouton. `FUNC + ce bouton tenu` le libère. Sur la batterie, un réglage pris sur un seul son reste à ce son.
 - **VALUE** = le mix de la piste : tourné, son volume ; appuyé, `VOLUME`, `PAN`, `GRAVE`, `AIGU` sur A-D. Le volume général est le bouton VOLUME de la machine.
 - **Batterie** : par défaut les réglages valent pour tout le kit ; **pad tenu** + bouton tourné = ce son seulement.
 - Les réglages à quelques choix (TYPE, HACHE, ARPEGE...) avancent d'un choix par cran.

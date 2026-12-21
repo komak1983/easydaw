@@ -155,6 +155,17 @@ constexpr int kNoMovement = -128;
 // automation; the track's HAUTEUR transposes every note. (Version 28 kept octaves as marks, kOctaveMarkV28 + octaves.)
 constexpr int kOctaveMarkV28 = 100;
 constexpr bool is_octave_mark_v28(int m) { return m >= kOctaveMarkV28 - 3 && m <= kOctaveMarkV28 + 3; }
+// A note's octave doubled (simon 21 Dec): in its HAUTEUR movement, outside +-24 (no new table, it goes wherever the
+// note goes): its pitch + 50 = the octave above too, - 50 the octave below, - 100 both. Bits: 1 above, 2 below.
+constexpr int pitch_bits(int m) {
+    return m >= 26 && m <= 74 ? 1 : m <= -26 && m >= -74 ? 2 : m <= -76 && m >= -124 ? 3 : 0;
+}
+constexpr int pitch_plain(int m) {   // its pitch (kNoMovement stays)
+    return pitch_bits(m) == 1 ? m - 50 : pitch_bits(m) == 2 ? m + 50 : pitch_bits(m) == 3 ? m + 100 : m;
+}
+constexpr int pitch_join(int v, int bits) {   // a pitch (-24..24 or kNoMovement) and its doubled octaves
+    return bits == 0 ? v : (v == kNoMovement ? 0 : v) + (bits == 1 ? 50 : bits == 2 ? -50 : -100);
+}
 // What a note carries on its step (its pitch over HAUTEUR, length, force): never an automation, the track's knob acts over it.
 constexpr bool note_param(int p) { return p == 0 || p == 1 || p == 3; }   // kPitch, kLength, kVelocity
 // How loud a pad hit sounds, from its velocity (1 to 127): a wide curve, so a soft touch is really soft (6 %) and
@@ -1260,12 +1271,28 @@ public:
     // An octave on a note's step (0: none), over HAUTEUR.
     void mark_octave(int track, int row, int step, int octaves) {
         if (step < 0 || step >= kMaxSteps) return;
-        pat_->movement_[track][move_row(track, row, kPitch)][kPitch][step] =
-            int8_t(octaves == 0 ? kNoMovement : 12 * (octaves < -2 ? -2 : octaves > 2 ? 2 : octaves));
+        volatile int8_t &m = pat_->movement_[track][move_row(track, row, kPitch)][kPitch][step];
+        m = int8_t(pitch_join(octaves == 0 ? kNoMovement : 12 * (octaves < -2 ? -2 : octaves > 2 ? 2 : octaves), pitch_bits(m)));
+    }
+    // A note's own pitch without its doubled octaves (kNoMovement: none), and those (1 above, 2 below, 3 both).
+    int pitch_movement(int track, int row, int step) const { return pitch_plain(movement(track, row, kPitch, step)); }
+    int octave_bits(int track, int row, int step) const { return track == kDrums ? 0 : pitch_bits(movement(track, row, kPitch, step)); }
+    void record_pitch(int track, int row, int step, int v) {   // its pitch, its doubled octaves kept
+        if (step < 0 || step >= kMaxSteps) { if (v == kNoMovement) clear_movement(track, row, kPitch, step); else record_movement(track, row, kPitch, step, v); return; }
+        volatile int8_t &m = pat_->movement_[track][move_row(track, row, kPitch)][kPitch][step];
+        const int b = pitch_bits(m);
+        v = v == kNoMovement ? v : v < -24 ? -24 : v > 24 ? 24 : v;
+        m = int8_t(pitch_join(v, b));
+    }
+    void set_octave_bits(int track, int row, int step, int bits) {
+        if (step < 0 || step >= kMaxSteps || track == kDrums) return;
+        volatile int8_t &m = pat_->movement_[track][move_row(track, row, kPitch)][kPitch][step];
+        const int v = pitch_plain(m);
+        m = int8_t(bits == 0 && v == 0 ? kNoMovement : pitch_join(v, bits & 3));
     }
     int step_value(int track, int row, int p, int step) const { return own_value(track, row, p, step); }   // a step's own setting (its pitch over HAUTEUR)
     int octave_mark(int track, int row, int step) const {   // a note's octave on its step (marked, or an old song's whole octaves)
-        const int m = step >= 0 && step < kMaxSteps ? movement(track, row, kPitch, step) : kNoMovement;
+        const int m = step >= 0 && step < kMaxSteps ? pitch_plain(movement(track, row, kPitch, step)) : kNoMovement;
         return m != kNoMovement && m % 12 == 0 ? m / 12 : 0;
     }
     void clear_movement(int track, int row, int p, int step) {   // one step's

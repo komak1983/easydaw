@@ -169,7 +169,7 @@ Le troisième étage : ce qui arrive au son après l'instrument. Le menu est **l
 | **D SALE** | DISTO | ECRASE | LOFI | CRUNCH |
 
 - **FILTRE** : un vrai filtre analogique. `ENVELOPPE` au centre = rien ; à droite chaque note ouvre le filtre puis il se referme, à gauche l'inverse. `TYPE` = LP24 (coupe les aigus), BP12 (garde le milieu), HP24 (coupe les graves). `RESO` = le pic qui chante (au-dessus de 100 il chante tout seul).
-- **ESPACE** : `> REVERB` et `> DELAI` envoient le son vers la réverbe et le délai du morceau (réglés dans `GLOBAL`, groupe B). `FLOU` est l'effet propre des voix. Batterie sans pad tenu : ces deux-là règlent tout le kit par-dessus chaque son (affiché `+3`, `-5`).
+- **ESPACE** : `> REVERB` et `> DELAI` envoient le son vers la réverbe et le délai du morceau (réglés dans `GLOBAL`, groupe B). `FLOU` est l'effet propre des voix : un nuage juste après la voix, dans la piste (il passe dans ses effets). Batterie sans pad tenu : ces deux-là règlent tout le kit par-dessus chaque son (affiché `+3`, `-5`).
 - **DYNAMIQUE** : `POMPE` = la piste baisse à chaque grosse caisse puis remonte. `PUNCH` (batterie) : à droite les attaques claquent, à gauche elles s'adoucissent (balais). `HACHE` = le son repart en rythme (blanche, noire, croche, double, 1/32). `AUTOPAN` = le son va et vient de gauche à droite.
 - **SALE** : `LOFI` = jusqu'au milieu une cassette, au-delà une petite radio. `CRUNCH` = moins d'échantillons, un son usé.
 - **Batterie** : par défaut les réglages valent pour tout le kit ; **pad tenu** + bouton tourné = ce son seulement.
@@ -178,9 +178,9 @@ Le troisième étage : ce qui arrive au son après l'instrument. Le menu est **l
 
 L'ordre dans lequel les effets s'enchaînent change beaucoup le son : une disto avant un filtre n'a pas la même couleur qu'après. Beaucoup de logiciels laissent le choisir ; EasyDAW le fige, pour rester simple. Voici le chemin du son, de haut en bas :
 
-![L'ordre des effets : instrument, égaliseur, saleté, mouvement, filtre, rythme, mix, envois, puis les effets du morceau et le master](img/ordre-des-effets.png)
+![L'ordre des effets : instrument, grain fort, mouvement, filtre, saturation, rythme, égaliseur, grain fin, compression, mix, envois, puis les effets du morceau et le master](img/ordre-des-effets.png)
 
-En bref : d'abord le son, puis on le salit, puis le filtre l'adoucit, puis le rythme et le mix. Les envois (REVERB, DELAI) partent après le volume de la piste. Le master finit toujours par le limiteur : le son ne craque jamais à la sortie.
+En bref : le grain fort (CRUNCH, ECRASE) et le FLANGER passent avant le filtre, qui les adoucit ; DISTO et RADIO après, pour salir le filtre. Puis le rythme, l'égaliseur pour corriger, le LOFI gardé tel quel (jamais refiltré) et COMPRESSE en dernier, juste avant le mix. Les envois (REVERB, DELAI) partent après le volume de la piste. Sur les voix, le FLOU vient juste après la voix : son nuage passe dans tous les effets de la piste. Sur la batterie, GRAVE et AIGU restent sur chaque son. Le master commence par un coupe-bas de sécurité (20 Hz, pente raide) et finit toujours par le limiteur : le son ne craque jamais à la sortie.
 
 ### Le mix de la piste (`VALUE`)
 

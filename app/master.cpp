@@ -229,26 +229,34 @@ void MasterFx::process(float *left, float *right, uint32_t frames, int filter, i
     }
 }
 
-bool Blur::init() {
-    static constexpr uint32_t kSizes[2][kStages] = {{1123, 1949, 2851, 4013}, {1291, 2083, 3119, 4441}};
-    static constexpr uint32_t kTails[2] = {6007, 6553};
-    for (int c = 0; c < 2; c++) {
-        Side &s = side_[c];
-        for (int k = 0; k < kStages; k++) {
-            s.size[k] = kSizes[c][k];
-            s.line[k] = new float[s.size[k]];
-            if (!s.line[k]) return false;
-            for (uint32_t i = 0; i < s.size[k]; i++) s.line[k][i] = 0.0f;
-        }
-        s.tail_size = kTails[c];
-        s.tail = new float[s.tail_size];
-        if (!s.tail) return false;
-        for (uint32_t i = 0; i < s.tail_size; i++) s.tail[i] = 0.0f;
+void SafetyCut::process(float *left, float *right, uint32_t frames) {
+    if (!set_) {
+        enaga_biquad_design(&c1_, ENAGA_BIQUAD_HIGH_PASS, 20.0f, 0.5412f, 0.0f, float(ENAGA_SAMPLE_RATE));
+        enaga_biquad_design(&c2_, ENAGA_BIQUAD_HIGH_PASS, 20.0f, 1.3066f, 0.0f, float(ENAGA_SAMPLE_RATE));
+        set_ = true;
     }
+    enaga_biquad_cascade(&l1_, &c1_, &l2_, &c2_, left, left, int(frames));
+    enaga_biquad_cascade(&r1_, &c1_, &r2_, &c2_, right, right, int(frames));
+}
+
+bool Blur::init() {
+    // (the lines as long in time as at 48 kHz: half as many samples)
+    static constexpr uint32_t kSizes[kStages] = {563, 977, 1427, 2011};
+    Side &s = side_;
+    for (int k = 0; k < kStages; k++) {
+        s.size[k] = kSizes[k];
+        s.line[k] = new float[s.size[k]];
+        if (!s.line[k]) return false;
+        for (uint32_t i = 0; i < s.size[k]; i++) s.line[k][i] = 0.0f;
+    }
+    s.tail_size = 3001;
+    s.tail = new float[s.tail_size];
+    if (!s.tail) return false;
+    for (uint32_t i = 0; i < s.tail_size; i++) s.tail[i] = 0.0f;
     return true;
 }
 
-// One side, a block at a time: the tail read ahead (it is longer than a block, so nothing read is written before), the
+// A block at a time: the tail read ahead (it is longer than a block, so nothing read is written before), the
 // darkening in a first loop (its recurrence), then each all-pass over the block (a line is longer than a block, so the
 // samples of one pass never meet), split only where the line wraps (loops.ti.c).
 
@@ -269,15 +277,6 @@ void Blur::process(Side &s, const float *in, float *out, uint32_t frames) {
     s.tail_at = ta + frames >= s.tail_size ? ta + frames - s.tail_size : ta + frames;
     enaga_mix(out, v, int(frames), 0.7f);
 }
-
-void Blur::process(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t frames) {
-    for (; frames > ENAGA_BLOCK_FRAMES; frames -= ENAGA_BLOCK_FRAMES, in_l += ENAGA_BLOCK_FRAMES, in_r += ENAGA_BLOCK_FRAMES,
-         out_l += ENAGA_BLOCK_FRAMES, out_r += ENAGA_BLOCK_FRAMES)
-        process(in_l, in_r, out_l, out_r, ENAGA_BLOCK_FRAMES);   // (more than a block: a block at a time)
-    process(side_[0], in_l, out_l, frames);
-    process(side_[1], in_r, out_r, frames);
-}
-
 
 void HalfReverb::process(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t frames, float wet) {
     for (; frames > ENAGA_BLOCK_FRAMES; frames -= ENAGA_BLOCK_FRAMES, in_l += ENAGA_BLOCK_FRAMES, in_r += ENAGA_BLOCK_FRAMES,

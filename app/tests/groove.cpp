@@ -582,7 +582,8 @@ int main() {
             groove.record_movement(kBass, 0, kLength, 0, lengths[k]);   // (the note's own)
             run_clock(120.0f, 0);
             const Buffer out = channel(run(groove, 0.5), 0);
-            level[k] = rms(slice(out, 4000, 5900));    // after a quarter step (1,500 frames), before the next step
+            level[k] = rms(slice(out, 4500, 5900));    // after a quarter step (1,500 frames), before the next step (from 4500: the master's
+            // safety low cut delays the sub's lows a little, 15 ms at 33 Hz)
         }
         t.below("a short note is over before a long one", level[0], 0.3 * level[1]);
         {   // the song's DUREE: the long note made short, as the short one
@@ -594,7 +595,7 @@ int main() {
             groove.set_master(kMasterLength, 0);
             run_clock(120.0f, 0);
             const Buffer out = channel(run(groove, 0.5), 0);
-            t.below("the song's DUREE at 0 shortens every note", rms(slice(out, 4000, 5900)), 0.3 * level[1]);
+            t.below("the song's DUREE at 0 shortens every note", rms(slice(out, 4500, 5900)), 0.3 * level[1]);
         }
         Groove g;
         g.set_param(kBass, 5, kLength, 50);
@@ -746,7 +747,8 @@ int main() {
         for (int r = 0; r < kRows; r++) if (starts[r] + 480 >= onsets[1] && starts[r] <= onsets[1] + 480) row = r;
         g.hit(kVoice, row, 127);
         const Buffer chop = channel(run(g, 0.3), 0);
-        t.near("CHOP plays its slice", frequency(slice(chop, 600, 6000)), 440.0, 15);
+        t.near("CHOP plays its slice", frequency(slice(chop, 600, 3800)), 440.0, 15);   // (while it plays: DUREE ends it near 3900, the
+        // safety low cut's last ripple after it, far down, would be counted)
 
         Groove m;
         m.init();
@@ -2211,7 +2213,8 @@ int main() {
                 bool finite = true;
                 for (float x : b2) p2 = std::fmax(p2, std::fabs(double(x))), finite = finite && std::isfinite(x);
                 changed += diff(plain, b2) > 0.5;
-                if (!finite || p2 > 1.2 * peak + 0.2) { std::printf("  LOUD engine %d k %d: %f vs %f\n", engine, k, p2, peak); t.check("a synthesis setting is finite and no louder", false); }
+                if (!finite || p2 > 1.2 * peak + 0.25) {   // (0.25: the safety low cut takes a little off the plain note's first peak)
+                    std::printf("  LOUD engine %d k %d: %f vs %f\n", engine, k, p2, peak); t.check("a synthesis setting is finite and no louder", false); }
             }
             std::printf("  engine %d: %d of %d new settings change the sound\n", engine, changed, Groove::kMelodicSynth - 4);
             t.check("most of an engine's new settings change its sound", changed >= 6);

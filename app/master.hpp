@@ -70,8 +70,20 @@ private:
     enaga::dsp::Compressor comp_;                       // COMPRESSEUR: Enaga's (cl6x), set block by block
     float comp_now_ = 0.0f;                             // the amount it is set to now, gliding to the knob (no step in the gain)
     float cut_[2] = {};                                 // the low cut's lows, taken away
-    float sat_in_ = 0.0f, sat_out_ = 0.0f, sat_gain_ = 0.5f;   // SATURATION: the levels in and out, its gain back
     static constexpr float kCutG = 0.0078f;             // one pole at about 60 Hz (48 kHz)
+    float sat_in_ = 0.0f, sat_out_ = 0.0f, sat_gain_ = 0.5f;   // SATURATION: the levels in and out, its gain back
+};
+
+// The master's input: a steep safety low cut (24 dB an octave, 20 Hz: the basses' subs kept), always there (simon: no parametric EQ on the
+// master; this only keeps the deepest rumble from swelling the mix). Two Butterworth halves, Enaga's cascade.
+class SafetyCut {
+public:
+    void process(float *left, float *right, uint32_t frames);
+
+private:
+    enaga_biquad_coefficients c1_ = {}, c2_ = {};
+    enaga_biquad l1_ = {}, l2_ = {}, r1_ = {}, r2_ = {};
+    bool set_ = false;
 };
 
 // The very end of the mix: a peak limiter, so that nothing clips (many tracks, the effects all the way up).
@@ -97,13 +109,14 @@ private:
     float delay_l_[kLook] = {}, delay_r_[kLook] = {};
 };
 
-// FLOU, the voices' blur: what is sent smeared by long all-passes into a dark, washing tail, as through frosted
-// glass. Audio context, but for init().
+// FLOU, a voice track's blur: its sound smeared by long all-passes into a dark, washing tail, as through frosted
+// glass. Mono, at 24 kHz (the voices' rate), right after the voice: the track's effects then shape the cloud too
+// (simon: FLOU is part of the voice, not a send). Audio context, but for init().
 class Blur {
 public:
     bool init();                 // its memory, from the heap: from the app's init()
-    // Adds the blur of in (the sends) to out.
-    void process(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t frames);
+    // Adds the blur of in to out (at most a block at 24 kHz).
+    void process(const float *in, float *out, uint32_t frames) { process(side_, in, out, frames); }
 
 private:
     static constexpr int kStages = 4;
@@ -114,7 +127,7 @@ private:
         uint32_t tail_size = 0, tail_at = 0;
         float low = 0.0f, drift = 0.0f;
     };
-    Side side_[2];
+    Side side_;
     void process(Side &s, const float *in, float *out, uint32_t frames);
 };
 

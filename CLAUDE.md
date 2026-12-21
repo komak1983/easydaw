@@ -20,6 +20,7 @@ tests on the device; replies to them are short and in simple French.
 - `docs/plan-touches.html`: key map (also an artifact); `web/index.html`: browser try page; `README.md`: user guide (French).
 
 ## Rules from the owner
+- Robert Taylor's credit for the English translation (README "Merci", top of `lang_en.inc`) stays forever.
 - Every parameter is recordable per step. Most settings range 0-127 (Song v26; two-way ones such as pans, FILTRE and the voices' HAUTEUR -64..64; DUREE, tempo, swing, EQ dB keep their own range). Lower 8 pads always play notes.
 - Two fingers at most; FUNC only for hidden shortcuts. Menus in blocks of 4 (UP/DOWN block, LEFT/RIGHT page).
   CLR: once = selection, twice = automations, held = all. Help screens show the main shortcut.

@@ -36,6 +36,7 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 2. Copier le dossier `ENAGA` à la racine de la carte SD de la SmplTrek (s'il existe déjà, accepter de fusionner).
 3. Sur la machine (avec Enaga 1.0 ou plus récent), choisir **EASYDAW** dans le menu.
 4. Au tout premier démarrage, choisir la langue : `◀` **FRANCAIS** ou `▶` **ENGLISH**. C'est gardé sur la carte ; pour changer plus tard, tourner `VALUE` dans l'aide (`F3`).
+   L'anglais est traduit par **Robert Taylor** ([son fork](https://github.com/robthecunninglinguist-web/easydaw-en)). Merci à lui !
 
 (Le fichier `EASYDAW.ENA` seul sert à la page Apps d'Enaga ; à la main, il doit s'appeler `APP.ENA` dans `ENAGA/APPS/EASYDAW/`.)
 
@@ -226,3 +227,7 @@ Toucher le `TRK` de la piste où l'on est ouvre ses menus, puis passe de l'un à
 Chaque touche, en appui court, long et avec FUNC. Les boutons A-D écran par écran sont sur [la carte des encodeurs](docs/carte-encodeurs.html).
 
 ![Chaque touche : appui court, appui long, avec FUNC](docs/img/commandes-detail.png)
+
+## Merci
+
+- **Robert Taylor** : la traduction anglaise d'EasyDAW ([son fork easydaw-en](https://github.com/robthecunninglinguist-web/easydaw-en)). / *English translation by Robert Taylor.*

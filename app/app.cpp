@@ -3353,7 +3353,7 @@ public:
                     for (; v[i] && i < 9; i++) value[i] = v[i];
                     value[i] = 0;
                 }
-                else if (t >= 0) { name = k == 0 ? "HAUT" : k == 2 ? "DEBUT" : "FIN"; target_text(value, t); }
+                else if (t >= 0) { name = k == 0 ? (english() ? tr("HAUTEUR") : "HAUT") : k == 2 ? "DEBUT" : "FIN"; target_text(value, t); }   // ("HAUT" alone: the arp's UP)
                 break;
             case 1:
                 if (t >= 0) { name = k == 0 ? "ROULE" : k == 1 ? "DUREE" : "PENTE"; target_text(value, t); }
@@ -5014,6 +5014,12 @@ private:
         if (text_length(arrow_text_) > 8)                // (8 letters: FORCE127, the space left out)
             for (int i = 0; arrow_text_[i]; i++)
                 if (arrow_text_[i] == ' ') { for (int j = i; arrow_text_[j]; j++) arrow_text_[j] = arrow_text_[j + 1]; break; }
+        while (text_length(arrow_text_) > 9) {           // (a long English name: shortened before its number)
+            int d = 0;
+            while (arrow_text_[d] && !(arrow_text_[d] >= '0' && arrow_text_[d] <= '9')) d++;
+            if (d < 2) break;
+            for (int j = d - 1; arrow_text_[j]; j++) arrow_text_[j] = arrow_text_[j + 1];
+        }
         arrow_at_ = now_ ? now_ : 1;
     }
     // The bar shown, the lines in `rows` (a bit each): their steps turned by `by` (later: right), or mirrored (the last

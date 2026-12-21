@@ -77,7 +77,7 @@ public:
         render_add(out, frames);
         dt_ = was, pitch_ = 1.0f;
     }
-    bool active() const { return amp_ > 1e-4f || attack_ || offset_ > 1e-4f || offset_ < -1e-4f; }
+    bool active() const { return amp_ > 1e-4f || attack_ || offset_ > 1e-4f || offset_ < -1e-4f || last_ > 1e-4f || last_ < -1e-4f; }
     bool held() const { return !released_ && (amp_ > 1e-4f || attack_); }   // sounding, not let go (the pad's LED)
 
 private:

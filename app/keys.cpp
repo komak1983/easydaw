@@ -499,7 +499,8 @@ void PianoVoice::render_core(float *out, uint32_t frames) {
         offset = os[0], last = os[1];
         lp_ = 0.0f, offset_ = offset, last_ = last;
         // Under half the converter's smallest level it only gives 0: over (it rang 40 % longer for nothing).
-        if (amp_ * level < 0.5f * dac_.inv && !attack_ && offset_ < 1e-4f && offset_ > -1e-4f) amp_ = 0.0f, last_ = 0.0f;
+        if (amp_ * level < 0.5f * dac_.inv && !attack_ && offset_ < 1e-4f && offset_ > -1e-4f
+            && last_ < 1e-4f && last_ > -1e-4f) amp_ = 0.0f, last_ = 0.0f;   // (and the 8B PIANO's resonant filter rung out)
         return;
     }
     if (offset == 0.0f && frames > 0) {                // (as below, by Enaga's block functions: quicker on the unit)

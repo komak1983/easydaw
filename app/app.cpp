@@ -5436,17 +5436,21 @@ private:
             const unsigned on = lit ? 10 : groove_.row_sounding(track_, r) ? 6 : 1;
             enaga::pad_led(kPadOfRow[r], colour[0] * on / 10, colour[1] * on / 10, colour[2] * on / 10);
         }
-        // VALUE's ring (simon): the chosen track's colour, as bright as its volume; white when it is muted; GLOBAL: white,
-        // the song's volume. A red flash when the end of the mix is held down (it would have clipped).
+        // VALUE's ring (simon): the chosen track's colour, as bright as its volume; white when it is muted; GLOBAL: the
+        // tracks' colours in turn, as bright as the song's volume. A red flash when the end of the mix is held down (it would have clipped).
         {
             const uint32_t overs = groove_.overs();
             if (overs != overs_seen_) overs_seen_ = overs, clip_until_ = now_ + 150;
             const auto level = [](int v, int max) { return v <= 0 ? 0u : 1u + unsigned(9 * v / max); };
             if (now_ < clip_until_) {
                 enaga::value_led(10, 0, 0);
-            } else if (mode_ == kOverview) {
+            } else if (mode_ == kOverview) {           // GLOBAL: all the tracks' colours in turn, slowly (white is a muted track's)
                 const unsigned l = level(groove_.volume(), kVolumeMax);
-                enaga::value_led(l, l, l);
+                const uint32_t at = now_ % 7000u, i = at / 1000u, f = at % 1000u;   // a second a colour, gliding to the next
+                const uint8_t *c0 = kTrackColour[i], *c1 = kTrackColour[(i + 1) % kTrackCount];
+                unsigned rgb[3];
+                for (int k = 0; k < 3; k++) rgb[k] = ((unsigned(c0[k]) * (1000u - f) + unsigned(c1[k]) * f) / 1000u * l + 5u) / 10u;
+                enaga::value_led(rgb[0], rgb[1], rgb[2]);
             } else if (groove_.silent(track_)) {
                 enaga::value_led(kMutedColour[0], kMutedColour[1], kMutedColour[2]);
             } else {

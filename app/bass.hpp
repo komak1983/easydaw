@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include "chip.hpp"
+#include <enaga/abi.h>
 
 #include <enaga/dsp.hpp>
 
@@ -33,6 +34,8 @@ public:
     // LARGEUR ONDE (0 to 1): the square thinner, swaying slowly (PWM), and brought in over the saw.
     void set_wave(float sync, float width) { sync_ = sync, width_ = width; }
     void set_model(int model) { model_ = model >= 0 && model < 9 ? model : 0; }
+    // Worked out at 24 kHz (simon: optimised to the most), its frames half the mix's (Groove::mix_bass).
+    static constexpr float rate() { return 0.5f * float(ENAGA_SAMPLE_RATE); }
     void render_add(float *out, uint32_t frames);
     bool active() const { return stage_ != kIdle; }
     bool gate() const { return stage_ == kAttack || stage_ == kHold; }
@@ -56,7 +59,7 @@ private:
     static constexpr uint32_t kString = 2048;   // (down to 23 Hz; lower: an octave up)
     float string_[kString] = {};
     float bow_now_ = 0.0f, bow_phase_ = 0.0f;   // CONTREBAS: the bow (CLAQUE past 0.6), how hard now, its saw
-    static constexpr float kBowPush = 0.003f;
+    static constexpr float kBowPush = 0.006f;         // (0.003 a frame at 48 kHz)
     uint32_t string_at_ = 0;
     float string_prev_ = 0.0f, body_low_ = 0.0f, body_band_ = 0.0f, tone1_ = 0.0f, tone2_ = 0.0f, damp_ = 0.999f, last_ = 0.0f, offset_ = 0.0f, touch_ = 0.0f, blat_ = 0.0f;
     uint32_t seed_ = 12345u;

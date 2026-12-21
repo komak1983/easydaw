@@ -1320,7 +1320,9 @@ private:
     void start(int track, int row, float velocity, int step);   // step: whose movements, or -1
     bool skipped(int track, int row, uint32_t index);
     void mix(float *left, float *right, uint32_t from, uint32_t to);
-    void render_bass(int track, float *mono, uint32_t n);
+    void render_bass(int track, float *mono, uint32_t n, uint32_t frames48);
+    float bass_last_[kMelodicCount] = {};             // (a bass's last frame at 24 kHz: mix_bass)
+    uint32_t bass_owed_ = 0;                          // (a bit a bass: that frame still to give)
     ToneMix mod_mix(int track) const;                   // the colour settings of a free track at the playhead, as its engine takes them
     float mod_now(int track, int i) const;              // one of them (0 to 1), at the playhead
     float mod_of(int track, int i, int step) const { return float(synth_at(track, 0, kSoundSettings + i, step)) * (1.0f / float(kSoundMax)); }

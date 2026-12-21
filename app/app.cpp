@@ -906,16 +906,15 @@ public:
             return;
         }
         if (k != Groove::kLowCut) { strip_value_turn(k, delta, name); return; }
-        // TYPE FILTRE: 6 choices, one notch each, shown by name (each choice set at 0 25 50 75 100 125).
+        // TYPE FILTRE: 3 choices, one notch each, shown by name (each choice set at 0 64 127).
         const int step = groove_.master_playhead();
         auto now = [&]() {
             const int m = step_held_ >= 0 ? groove_.strip_movement(track_, k, step_held_) : kNoMovement;
             return m != kNoMovement ? m : step >= 0 && recording_ ? groove_.strip_now(track_, k) : groove_.strip_get(track_, k);
         };
-        const int was = now(), pick = filter_type(was) + (delta > 0 ? 1 : delta < 0 ? -1 : 0), want = (pick < 0 ? 0 : pick > 5 ? 5 : pick) * 25;
+        const int was = now(), pick = filter_type(was) + (delta > 0 ? 1 : delta < 0 ? -1 : 0), want = pick <= 0 ? 0 : pick == 1 ? 64 : 127;
         strip_value_turn(k, want - was, name);
-        const char *const kTypes[6] = {"TYPE: LP12 COUPE HAUT", "TYPE: LP24 COUPE HAUT", "TYPE: BP12 BANDE", "TYPE: BP24 BANDE",
-                                       "TYPE: HP12 COUPE BAS", "TYPE: HP24 COUPE BAS"};
+        const char *const kTypes[3] = {"TYPE: LP24 COUPE HAUT", "TYPE: BP12 BANDE", "TYPE: HP24 COUPE BAS"};
         if (!(shown_[0] == 'A' && shown_[1] == 'U'))     // (AUTO EFFACEE stays)
             show_text(kTypes[filter_type(now())]);
     }
@@ -1226,8 +1225,8 @@ public:
     // What a setting shows: its value, or for the scale and the key their names.
     void target_text(char *out, int t) {
         const int v = target_value(t);
-        if (!song_owner() && t == kStripT + Groove::kLowCut && melodic_slot(track_) >= 0) {   // TYPE FILTRE: its name
-            const char *const kTypes[6] = {"LP12", "LP24", "BP12", "BP24", "HP12", "HP24"};   // (low/band/high-pass, 12 or 24 dB: simon)
+        if (!song_owner() && t == kStripT + Groove::kLowCut) {   // TYPE FILTRE: its name, on every track
+            const char *const kTypes[3] = {"LP24", "BP12", "HP24"};   // (low-pass 24 dB, band-pass 12, high-pass 24: simon)
             const char *n = kTypes[filter_type(v)];
             int i = 0;
             for (; n[i]; i++) out[i] = n[i];
@@ -2681,9 +2680,10 @@ public:
             if (!down && !key_long_[key]) short_press(key);
             return;
         }
-        if (mode_ == kHelp && down && help_profile_ && key == ENAGA_KEY_CLR) {   // the profile: CLR clears the worst blocks, it stays
+        if (mode_ == kHelp && down && help_profile_ && key == ENAGA_KEY_CLR) {   // the profile: CLR clears the worst blocks and the clicks, it stays
             groove_.clear_peaks();
             ahead_.load_max(true);
+            ahead_.clear_clicks();
             return;
         }
         if (mode_ == kHelp && down && key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6) {   // any key: the help goes
@@ -2929,6 +2929,7 @@ public:
     }
 
     void update(uint32_t ms) override {
+        ahead_.main_alive();
         render_pending();                      // the sound first: what audio() filed since (app/ahead.hpp)
         for (int r = 0; r < kRows; r++)        // a short press's release, kept back in case the pad landed again
             if (up_held_[r] && enaga::ms() - pad_hit_at_[r] >= kMergeMs) pad_up(r);
@@ -2994,8 +2995,9 @@ public:
     }
 
     void draw(enaga::Canvas &canvas) override {
-        render_pending();                      // (a frame takes about a block: the sound before it)
+        render_pending();                      // (a frame takes about a block: the sound before it, and after the screen)
         draw_screen(canvas);
+        render_pending();
         if (!macros_here()) bank_ = -1;
         if (!(splash_ && now_ < kSplashMs) && bank_shown()) draw_bank(canvas);
         if (!(splash_ && now_ < kSplashMs)) draw_export(canvas);
@@ -3224,7 +3226,8 @@ public:
             __builtin_memcpy(job->in, in, sizeof(float) * 2 * ENAGA_BLOCK_FRAMES);
             ahead_.publish();
         }
-        while (ahead_.must_render()) render_next();   // the main context busy elsewhere: computed here, as before
+        if (!ahead_.starving())
+            while (ahead_.must_render()) render_next();   // the main context busy elsewhere: computed here, as before
         ahead_.play(out);
         ahead_.audio_took(cycles_now() - began);
         (void)frames;
@@ -3232,8 +3235,12 @@ public:
 
     // Main context (or audio(), see Ahead): the jobs filed, computed in order.
     void render_pending() {
+        // Only the jobs filed so far, then back to the main loop: overloaded for long (the processor past 100 %), the
+        // main context would compute forever, its loop would stop and Enaga would drop the app (simon's crash with
+        // every track on). This way the loop goes on and audio() computes what's due: clicks, never a crash.
         if (!ahead_.begin()) return;
-        while (ahead_.may_start(cycles_now())) render_next();
+        const uint32_t until = ahead_.queued();
+        while (ahead_.rendered() != until && ahead_.may_start(cycles_now())) render_next();
         ahead_.end();
     }
     void render_next() {
@@ -3709,11 +3716,11 @@ private:
         put(y, "SQ", Groove::kProfSeq), y += 8;        // the steps, the notes started, the rest
         put(y, "TT", Groove::kProfAll), y += 8;
         char total[16], top[16], clicks[16], text[40];
-        label(total, "", int((ahead_.load_max(false) + 5) / 10), false);
+        label(total, "", int((ahead_.load_max(false) > 9985 ? 9985 : ahead_.load_max(false)) + 5) / 10, false);
         label(top, "", int(groove_.profile_peak_step() + 1), false);
-        label(clicks, "", int(ahead_.clicks() > 9999 ? 9999 : ahead_.clicks()), false);
-        int n = 0;
-        for (const char *part : {"MAX ", (const char *)total, "% PAS ", groove_.profile_peak_step() >= 0 ? (const char *)top : "-", " CLIC ", (const char *)clicks})
+        label(clicks, "", int(ahead_.clicks() > 999 ? 999 : ahead_.clicks()), false);
+        int n = 0;   // (21 letters at most, the worst being "MAX400 PAS16 CLIC999": every digit seen, simon)
+        for (const char *part : {"MAX", (const char *)total, " PAS", groove_.profile_peak_step() >= 0 ? (const char *)top : "-", " CLIC", (const char *)clicks})
             for (int j = 0; part[j] && n < 39; j++) text[n++] = part[j];
         text[n] = 0;
         canvas.text(2, y + 2, text, 15);
@@ -3771,11 +3778,11 @@ private:
         // app started, in % of what it may take, and the clicks heard because it ran out of time (0: none).
         // (20 letters at most: the screen holds 21)
         char now[16], top[16], clicks[16], line[40];
-        label(now, "", int((ahead_.load_average() + 5) / 10), false);
-        label(top, "", int((ahead_.load_peak() + 5) / 10), false);
-        label(clicks, "", int(ahead_.clicks() > 9999 ? 9999 : ahead_.clicks()), false);
-        int n = 0;
-        for (const char *part : {"CPU", (const char *)now, "% MAX", (const char *)top, "% CLIC", (const char *)clicks})
+        label(now, "", int((ahead_.load_average() > 9985 ? 9985 : ahead_.load_average()) + 5) / 10, false);
+        label(top, "", int((ahead_.load_peak() > 9985 ? 9985 : ahead_.load_peak()) + 5) / 10, false);
+        label(clicks, "", int(ahead_.clicks() > 999 ? 999 : ahead_.clicks()), false);
+        int n = 0;   // ("CPU100 MAX400 CLIC999" at worst: 21)
+        for (const char *part : {"CPU", (const char *)now, " MAX", (const char *)top, " CLIC", (const char *)clicks})
             for (int k = 0; part[k] && n < 39; k++) line[n++] = part[k];
         line[n] = 0;
         // Every 2 s in turn: that, then what the tracks cost (TRK 1-4, then 5-7, the sends FX and the master M), in %

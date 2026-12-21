@@ -48,6 +48,8 @@ public:
 
     // The one computing: the next job to compute, while there is one.
     bool pending() const { return rendered_ != queued_; }
+    uint32_t queued() const { return queued_; }
+    uint32_t rendered() const { return rendered_; }
     AheadJob &next() { return jobs_[rendered_ & (kAheadSlots - 1)]; }
     void done(uint32_t cycles) {
         account(cycles);
@@ -66,21 +68,38 @@ public:
     // The main context, before each job: may it start the next one now? Not the job the next audio() plays when
     // that audio() is near (a frame or the card kept the main context away): begun now, it would still be under way
     // when it falls due and that block would play silent (simon's first try: 420 clicks). audio() computes it then,
-    // with its whole block, as before. Right after an audio() (which may have computed one itself), still yes: that
-    // is how the main context takes the lead back. now: the cycle counter (0 on a PC: always yes).
+    // with its whole block, as before. now: the cycle counter (0 on a PC).
+    // Right after an audio() it may (that is how the main context takes the lead back after audio() computed one),
+    // with half the block left at least and room for half again the costliest of the last two jobs (a step's notes
+    // start over the blocks after it, kStepBlocksLate: costly jobs come together).
     bool may_start(uint32_t now) const {
         if (!pending()) return false;
         if (int32_t(rendered_ - played_) > 0) return true;     // due a block later or more
-        return now - audio_at_ < kBlockCycles / 2;             // the next audio() is still over half a block away
+        const int32_t left = int32_t(kBlockCycles) - int32_t(now - audio_at_);   // until the next audio()
+        if (left < int32_t(kBlockCycles / 2)) return false;
+        const uint32_t last = last_[0] > last_[1] ? last_[0] : last_[1];
+        return left > int32_t(last + last / 2 + kBlockCycles / 10);
     }
     // audio(): when it began (may_start), and the time it took (taken out of a job the main context was computing).
     void audio_began(uint32_t now) { audio_at_ = now; }
-    void audio_took(uint32_t cycles) { audio_spent_ = audio_spent_ + cycles; }
+    void audio_took(uint32_t cycles) { audio_spent_ = audio_spent_ + cycles; last_audio_ = cycles; }
     uint32_t audio_spent() const { return audio_spent_; }
     void end() { fence(); rendering_ = 0; }
 
     // audio(): the job due now is still to compute and the main context isn't computing: audio() does it.
     bool must_render() const { return due() && !ready() && !rendering_; }
+
+    // Overloaded for long (every track, every effect: simon's crash), audio() computing each block takes longer than
+    // the block, the main loop never runs and Enaga drops the app after a second. So audio() leaves a block silent
+    // when the main loop hasn't run for 16 blocks and the last audio() took most of its block: the main loop goes on
+    // (and its guard lightens the sound), clicks but never a crash. Enaga's menu (no update(), a light audio()) is
+    // not taken for that.
+    void main_alive() { main_passes_ = main_passes_ + 1; }   // main: each update()
+    bool starving() {                                         // audio()
+        if (main_passes_ != seen_passes_) { seen_passes_ = main_passes_; stale_ = 0; return false; }
+        if (stale_ < 1000) stale_++;
+        return stale_ > 16 && last_audio_ > kBlockCycles - kBlockCycles / 7;
+    }
 
     // audio(): out gets the job due (silence while the first blocks are filed, or when the job isn't ready).
     void play(float *out) {
@@ -108,7 +127,8 @@ public:
         return per_mille(m);
     }
     // The blocks heard silent or lost: this ring's, plus audio()'s own past its time (Enaga's count).
-    uint32_t clicks() const { return late_ + dropped_ + enaga::audio_overruns(); }
+    uint32_t clicks() const { return late_ + dropped_ + enaga::audio_overruns() - clicks_base_; }
+    void clear_clicks() { clicks_base_ = late_ + dropped_ + enaga::audio_overruns(); }   // main: from 0 again (F3's CLR)
 
 private:
     static void fence() { __asm__ __volatile__("" ::: "memory"); }
@@ -116,6 +136,7 @@ private:
     bool ready() const { return int32_t(rendered_ - played_) > 0; }
     static uint32_t per_mille(uint32_t cycles) { return uint32_t(uint64_t(cycles) * 1000u / kBlockCycles); }
     void account(uint32_t cycles) {
+        last_[1] = last_[0], last_[0] = cycles;
         const uint32_t capped = cycles < 4u * kBlockCycles ? cycles : 4u * kBlockCycles;
         smooth_ = smooth_ + capped - (smooth_ >> 8);
         if (max_seen_ != max_reset_) { max_seen_ = max_reset_; max_ = 0; }
@@ -127,7 +148,11 @@ private:
     volatile uint32_t queued_ = 0, rendered_ = 0, played_ = 0;
     volatile int rendering_ = 0;
     volatile uint32_t audio_at_ = 0, audio_spent_ = 0;
+    uint32_t last_[2] = {0, 0};
+    volatile uint32_t main_passes_ = 0;
+    uint32_t seen_passes_ = 0, stale_ = 0, last_audio_ = 0;   // (audio() only)               // the last two jobs' costs (the one computing)
     volatile uint32_t late_ = 0, dropped_ = 0;
+    uint32_t clicks_base_ = 0;
     volatile uint32_t smooth_ = 0, max_ = 0, peak_ = 0, max_reset_ = 0, max_seen_ = 0;
 };
 

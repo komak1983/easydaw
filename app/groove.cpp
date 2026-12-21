@@ -2559,11 +2559,11 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, int si) {
     if (!s.rising) s.env *= enaga::dsp::exp2(-float(n) * (1.0f / (0.12f * float(ENAGA_SAMPLE_RATE))));
     // Wide open as a low-pass without its peak and no envelope: nothing to do (as the instrument was).
     // Coming in or going out, it fades over a block (its drive made it louder at once: a click on the pads, simon).
-    const bool open = type == 0 && s.freq > 0.985f && s.reso < 0.01f && s.wl > 0.99f && s.steep == 0.0f && strip_now(track, kFilterEnv) == 0;
+    const bool open = type == 0 && s.freq > 0.985f && s.reso < 0.01f && s.wl > 0.99f && strip_now(track, kFilterEnv) == 0;   // (LP24 too: its second stage fades with it)
     const float on_was = s.on;
     float on = on_was + ((open ? 0.0f : 1.0f) - on_was) * 0.25f;   // (over a few blocks)
     on = open && on < 0.002f ? 0.0f : !open && on > 0.998f ? 1.0f : on;
-    if (open && on_was == 0.0f) { s.s1 = s.s2 = 0.0f; s.g_was = -1.0f; return; }
+    if (open && on_was == 0.0f) { s.s1 = s.s2 = s.s3 = s.s4 = 0.0f; s.g_was = -1.0f; return; }
     s.on = on;
     // The filter follows the note a little (half: an octave higher, half an octave more open), from middle C.
     const float follow = m >= 0 && note_hz_[m] > 20.0f ? 0.5f * enaga::dsp::log2(note_hz_[m] * (1.0f / 261.6f)) : 0.0f;
@@ -2610,10 +2610,10 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, int si) {
     if (!(s1 - s1 == 0.0f && s2 - s2 == 0.0f)) s.s1 = s.s2 = s.s3 = s.s4 = 0.0f, s.g_was = -1.0f;   // (the safety: never stuck)
     if (over > 0.0f)                                                            // past 100: never louder than 0.7
         for (uint32_t i = 0; i < n; i++) mono[i] += over * (0.7f * enaga::dsp::soft_clip(mono[i] * (1.0f / 0.7f)) - mono[i]);
-    // 24 dB (LP24 BP24 HP24): a second stage, same kind, no peak of its own, mixed in as it glides.
+    // 24 dB (LP24 HP24): a second stage, same kind, no peak of its own, mixed in as it glides.
     if (s.steep > 0.0f) {
-        const float k2 = 1.414f, a2 = 1.0f / (1.0f + g * (g + k2)), wb2 = s.wb * k2, dst = (s.steep - s.steep_was) * inv;
-        float s3 = s.s3, s4 = s.s4, st = s.steep_was, l2 = l0, b2 = s.wb2_was, h2 = h0;
+        const float k2 = 1.414f, a2 = 1.0f / (1.0f + g * (g + k2)), wb2 = s.wb * k2, dst = (s.steep * on - s.steep_was * on_was) * inv;
+        float s3 = s.s3, s4 = s.s4, st = s.steep_was * on_was, l2 = l0, b2 = s.wb2_was, h2 = h0;   // (st: with the filter's own fade, on)
         const float dl2 = (wl - l0) * inv, db2 = (wb2 - b2) * inv, dh2 = (wh - h0) * inv;
         s.steep_was = s.steep, s.wb2_was = wb2;
         for (uint32_t i = 0; i < n; i++) {

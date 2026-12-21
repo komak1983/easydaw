@@ -1833,13 +1833,13 @@ int main() {
                 t.check("ENV FILTRE down: each note closes it", diff(play(70, 0, 0), down) > 0.3);
                 t.below("ENV FILTRE: never clips", peak(up), Limiter::kCeiling + 1e-4);
             }
-            for (int type : {0, 25, 50, 75, 100, 125}) {   // LP12 LP24 BP12 BP24 HP12 HP24: every choice its own sound
-                const Buffer b = play(45, type, 0), c = play(45, type == 125 ? 0 : type + 25, 0);
+            for (int type : {0, 64, 127}) {   // LP24 BP12 HP24: every choice its own sound
+                const Buffer b = play(45, type, 0), c = play(45, type == 127 ? 0 : type == 0 ? 64 : 127, 0);
                 char what[80];
                 std::snprintf(what, sizeof what, "engine %d TYPE FILTRE %d: not the same as the next", engine, type);
                 t.check(what, diff(b, c) > 0.1);
             }
-            for (int type : {0, 25, 64, 75, 127})
+            for (int type : {0, 64, 127})
                 for (int reso : {0, 127}) {
                     const Buffer b = play(35, type, reso);
                     bool finite = true;

@@ -3515,10 +3515,16 @@ public:
         bend_back_at_ = now_;
         const int t = bend_track_, step = groove_.master_playhead();
         const bool rec = recording_ && enaga::clock::running() && step >= 0;
-        const int v = rec ? groove_.strip_now(t, Groove::kBend) : groove_.strip_get(t, Groove::kBend);
+        // While recording, the hand's own lane comes back, and is what is kept on the next steps: the two each wrote
+        // their value (the one held, the one coming back) and the pitch jumped up again at every step.
+        Lane *hand = nullptr;
+        for (Lane &l : lanes_)
+            if (rec && l.active && l.kind == kLaneStrip && l.track == t && l.k == Groove::kBend) hand = &l;
+        const int v = hand ? hand->value : rec ? groove_.strip_now(t, Groove::kBend) : groove_.strip_get(t, Groove::kBend);
         if (v == 0) { bend_track_ = -1; return; }
         const int part = int(float(v) * float(ms < 100 ? ms : 100) * (1.0f / 100.0f));
         const int back = part != 0 ? part : v > 0 ? 1 : -1;
+        if (hand) hand->value = v - back, hand->ahead = false;
         if (rec) groove_.record_strip(t, Groove::kBend, step, v - back);
         else groove_.set_strip(t, Groove::kBend, v - back);
     }
@@ -3961,6 +3967,14 @@ private:
     // once a minute all the same. Else only the other files' serials.
     // Never on its own while the music plays (simon's clicks, 21 Dec: a card write holds the processor for a while,
     // bursts of clicks after a PISTE knob or the volume; none with the card out): kept within 5 s of STOP instead.
+    // A save that failed (card out, full, worn) said on the screen, every half minute at most: nothing told before, the
+    // song lost at power off.
+    bool kept(bool done) {
+        if (done || (card_told_ != 0 && now_ - card_told_ < 30000)) return done;
+        card_told_ = now_ ? now_ : 1;
+        show_text("PAS DE CARTE");
+        return false;
+    }
     void keep_song(bool idle = false) {
         if (idle && enaga::clock::running()) return;
         if (copy_left_ != 0 && copy_to_ == slot()) return;   // (a paste onto it under way: its files are being replaced)
@@ -3975,7 +3989,7 @@ private:
         const bool blocks = groove_.blocks_used() && !enaga::clock::running() && (!same || groove_.blocks_serial() != blocks_serial_);
         if (blocks) {                                    // the blocks too (stopped: the live one is the song file's)
             groove_.flush_block();
-            if (save_bytes(kBlocksFile, groove_.block_memory(), groove_.block_bytes())) blocks_serial_ = groove_.blocks_serial();
+            if (kept(save_bytes(kBlocksFile, groove_.block_memory(), groove_.block_bytes()))) blocks_serial_ = groove_.blocks_serial();
         }
         if (groove_.strip_serial() != strip_serial_) {      // PISTE of TRK 2-4
             groove_.strip_flush();
@@ -3996,7 +4010,7 @@ private:
             if (save_bytes(kDrumFile, groove_.ext_memory(), groove_.ext_file_bytes())) ext_serial_ = groove_.ext_serial();
         }
         if (same) return;
-        if (save_bytes(kSongFile, &now, sizeof now)) copy_bytes(&saved_, &now, sizeof now);
+        if (kept(save_bytes(kSongFile, &now, sizeof now))) copy_bytes(&saved_, &now, sizeof now);
 #ifdef __EMSCRIPTEN__
         if (slot() == 0) {
             g_web_song = now;
@@ -4012,6 +4026,7 @@ private:
         bool active;
         int track, row, value, last_step, steps_left, first_step;
         bool all;                               // the drums: the whole kit
+        bool ahead;                             // written on the next step too (keep_ahead)
     };
     // A knob being recorded on a lane of the song's steps (synthesis, strip, colours): the hand goes on from its own
     // value (not from what plays), and keeps it on the next steps for a bar, as touch_ does for the settings.
@@ -4019,21 +4034,60 @@ private:
     struct Lane {
         bool active;
         int kind, track, row, k, value, last_step, steps_left, first_step;
+        bool ahead;                             // (as Touch's)
     };
     Lane &lane_touch(int kind, int track, int row, int k, int playing, int step) {
         Lane *free = nullptr;
         for (Lane &l : lanes_) {
             if (l.active && l.kind == kind && l.track == track && l.row == row && l.k == k) {
-                l.last_step = step, l.steps_left = kSteps;
+                l.last_step = step, l.steps_left = kSteps, l.ahead = false;
                 return l;
             }
             if (!l.active && !free) free = &l;
         }
         if (!free) free = &lanes_[0];
-        *free = {true, kind, track, row, k, playing, step, kSteps, step};
+        *free = {true, kind, track, row, k, playing, step, kSteps, step, false};
         return *free;
     }
+    // The hand's value on the step to come as well, before it is reached: written only once there, the automation being
+    // recorded over was heard again for a block or two at each step (a jump back each time, simon: one thing at a time).
+    // Not where the go at the knob began: that step keeps what was turned there.
+    void keep_ahead() {
+        if (!recording_ || !enaga::clock::running()) return;
+        const int head = groove_.master_playhead(), next = head + 1 < groove_.song_steps() ? head + 1 : 0;
+        for (int p = 0; p < kParamCount; p++) {
+            Touch &t = touch_[p];
+            if (!t.active || t.ahead || t.steps_left <= 1) continue;
+            t.ahead = true;
+            for (int r = 0; r < kRows; r++) {
+                if (t.all || r != t.row) continue;   // (the whole kit: each drum on its own step, as it comes)
+                const int at = groove_.playhead(t.track, r), to = at + 1 < groove_.length(t.track, r) ? at + 1 : 0;
+                if (at >= 0 && to != t.first_step) groove_.record_movement(t.track, r, p, to, t.value);
+            }
+        }
+        if (head < 0) return;
+        for (int w = 0; w < kMixCount; w++) {
+            Touch &t = mix_touch_[w];
+            if (!t.active || t.ahead || t.steps_left <= 1) continue;
+            t.ahead = true;
+            if (next != t.first_step) groove_.record_mix(t.track, w, next, t.value);
+        }
+        for (Lane &l : lanes_) {
+            if (!l.active || l.ahead || l.steps_left <= 1) continue;
+            l.ahead = true;
+            if (next != l.first_step) record_lane(l, next);
+        }
+    }
+    void record_lane(const Lane &l, int step) {
+        if (l.kind == kLaneSynth) groove_.record_synth(l.track, l.row, l.k, step, l.value);
+        else if (l.kind == kLaneStrip) groove_.record_strip(l.track, l.k, step, l.value);
+        else groove_.record_tone(l.track, l.k, step, l.value);
+    }
     void keep_recording_touches() {
+        hold_recording_touches();
+        keep_ahead();
+    }
+    void hold_recording_touches() {
         for (int p = 0; p < kParamCount; p++) {
             Touch &t = touch_[p];
             if (!t.active) continue;
@@ -4042,6 +4096,7 @@ private:
             if (step < 0 || step == t.last_step) continue;
             t.last_step = step;
             if (--t.steps_left <= 0 || step == t.first_step) { t.active = false; continue; }
+            t.ahead = false;
             if (!t.all) { groove_.record_movement(t.track, t.row, p, step, t.value); continue; }
             for (int r = 0; r < kRows; r++)            // the whole kit: each drum on its own step
                 groove_.record_movement(t.track, r, p, groove_.playhead(t.track, r), t.value);
@@ -4054,6 +4109,7 @@ private:
             if (step < 0 || step == t.last_step) continue;
             t.last_step = step;
             if (--t.steps_left <= 0 || step == t.first_step) { t.active = false; continue; }
+            t.ahead = false;
             groove_.record_mix(t.track, w, step, t.value);
         }
         for (Lane &l : lanes_) {                         // the synthesis, the strip, the colours, on the song's steps
@@ -4063,9 +4119,8 @@ private:
             if (step < 0 || step == l.last_step) continue;
             l.last_step = step;
             if (--l.steps_left <= 0 || step == l.first_step) { l.active = false; continue; }
-            if (l.kind == kLaneSynth) groove_.record_synth(l.track, l.row, l.k, step, l.value);
-            else if (l.kind == kLaneStrip) groove_.record_strip(l.track, l.k, step, l.value);
-            else groove_.record_tone(l.track, l.k, step, l.value);
+            l.ahead = false;
+            record_lane(l, step);
         }
         for (int p = 0; p < kMasterAll; p++) {           // the global effects, on the song's steps
             Touch &t = master_touch_[p];
@@ -6066,6 +6121,7 @@ private:
     int8_t midi_row_[kTrackCount][128] = {};    // MIDI IN: the row each note on plays (+1; 0: none)
     int bend_track_ = -1;                       // PITCH turned last on this track: springing back (bend_spring)
     uint32_t bend_at_ = 0, bend_back_at_ = 0;
+    uint32_t card_told_ = 0;                    // when a failed save was last said (kept)
     int step_page_ = -1;                        // the step editor's page (a STEP held): -1 the 4 to choose, 0 NOTE 1 REPETE 2 LIGNE 3 MESURE
     uint32_t arrow_at_ = 0;                     // an arrow pressed (a STEP held): FORCE or DUREE shown a moment in the title
     char arrow_text_[16] = {};

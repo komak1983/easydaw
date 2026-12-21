@@ -45,12 +45,12 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 
 1. **Choisir une piste** : les 7 pads du haut (`TRK 1` à `TRK 7`). TRK 1 = batterie, TRK 2 à 4 = instruments, TRK 5 à 7 = voix.
 2. **Jouer** : les 8 pads du bas jouent les sons (batterie) ou les notes (instruments, toujours dans la gamme : pas de fausse note).
-3. **Poser des notes** : `▲ / ▼` choisit la ligne (un son, ou une note), puis `STEP 1-16` pose ou enlève la note sur ce pas. Toucher un pad choisit aussi sa ligne.
+3. **Poser des notes** : `▲ / ▼` choisit la ligne (un son, ou une note), puis `STEP 1-16` pose ou enlève la note sur ce pas. Toucher un pad choisit aussi sa ligne. Un pad tenu + `▲ / ▼` monte ou descend toutes ses notes d'un demi-ton (batterie : ce son).
 4. **Écouter** : `PLAY` lance, `STOP` arrête.
 5. **Changer de son** : `F8` (le crayon) ouvre la liste des sons de la piste.
 6. **Régler** : toucher encore le `TRK` de la piste ouvre ses menus, puis `A`, `B`, `C` ou `D` (appuyés) montrent 4 réglages sur les 4 boutons.
 7. **Enregistrer ce qu'on joue** : `REC` puis `PLAY` ; les pads joués et les boutons tournés sont gardés dans le morceau.
-8. **Perdu ?** `F3` montre l'aide de l'écran où l'on est. `FUNC` touché seul montre les raccourcis de cet écran. Dans l'aide, `VALUE` change la langue (français / anglais).
+8. **Perdu ?** `F3` montre l'aide de l'écran où l'on est, avec ses raccourcis `FUNC` et ceux de partout ; `▲ / ▼` la font défiler, `F3` encore la ferme. `FUNC` touché seul montre les raccourcis de cet écran. Dans l'aide, `VALUE` change la langue (français / anglais).
 
 ---
 
@@ -166,7 +166,7 @@ Toucher le `TRK` de la piste où l'on est ouvre ses menus, puis passe de l'un à
 
 ![GLOBAL, groupe A : GAMME, NOTE, PEIGNE, NOTE PEIGNE](docs/img/ecran-global-couleur.png)
 
-`F7` montre les 7 pistes et leurs pas ; `F7` encore revient à la piste.
+`F7` montre les 7 pistes et leurs pas (plus clair = joué plus fort), à gauche le niveau de chaque piste, à droite sa mesure qui joue et un point si elle a des automations ; `F7` encore revient à la piste.
 
 - **Couper une piste** : sur `GLOBAL`, toucher un `TRK` la rend muette (ou la remet) ; tenir un `TRK` = **SOLO**, on n'entend plus qu'elle (la tenir encore, ou toucher un `TRK`, arrête le solo). Mute et solo se jouent en direct, ils ne s'enregistrent pas ; les pads jouent toujours.
 - **Les 4 blocs** : les 2 touches sous l'écran choisissent un bloc, `OK` l'allume ou le coupe, `FUNC + ▲ / ▼` copie / colle un bloc, `FUNC + ▶ / ◀` le double sur le suivant / le précédent. En bas de l'écran de la piste, une ligne montre les 4 blocs : allumé = celui qui joue, gris = actif, pointillé = coupé ; un bloc demandé pendant la lecture clignote jusqu'à ce qu'il démarre.
@@ -209,7 +209,7 @@ Toucher le `TRK` de la piste où l'on est ouvre ses menus, puis passe de l'un à
 
 ## Morceaux (`F4`) et sons (`F8`)
 
-- **`F4` : les morceaux** (en bas, la barre des 2 pages : morceaux / enregistrements, les touches sous l'écran) : 64 places (4 banques de 16, comme les `STEP`). `STEP` ou `OK` ouvre un morceau (celui en cours est gardé), les flèches parcourent les banques, `FUNC + OK` copie le morceau ouvert à la place choisie. `REC` exporte le morceau en WAV : il repart du début, `STOP` finit (dans le dossier `EXPORT` de la carte).
+- **`F4` : les morceaux** (en bas, la barre des 2 pages : morceaux / enregistrements, les touches sous l'écran) : 64 places (4 banques de 16, comme les `STEP`). `STEP` ou `OK` ouvre un morceau (celui en cours est gardé), les flèches parcourent les banques, `FUNC + ▲` copie le morceau choisi, `FUNC + ▼` le colle à la place choisie en demandant quoi : `◀` les **NOTES**, `▶` les **REGLAGES** (sons, effets, mix), `OK` **TOUT** (une place déjà prise demande d'appuyer encore). `FUNC + ◀ / ▶` double le morceau sur la place d'à côté. `REC` exporte le morceau en WAV : il repart du début, `STOP` finit (dans le dossier `EXPORT` de la carte).
 - **`F4`, puis une touche sous l'écran : les enregistrements** (WAV) : `▲ / ▼` choisir, `OK` écouter, le bouton A = à partir de quelle seconde, VALUE appuyé = renommer, un `TRK 5-7` = le charger sur cette piste (LOOPER : puis toucher un pad).
 - **`F8` : le son de la piste** :
   - **Batterie** : `▲ / ▼` change tout le kit. Toucher un pad : la liste de tous les sons de ce pad dans tous les kits, `◀ / ▶` d'une famille à l'autre ; le son change tout de suite.

@@ -87,6 +87,7 @@
 
 // Settings
 {"HAUTEUR", "PITCH"},
+{"PAD+HAUT/BAS: 1/2 TON", "PAD+UP/DOWN: SEMITONE"},
 {"HAUTEURS", "PITCHES"},
 {"REV TAILLE", "REV SIZE"},
 {"REV TON", "REV TONE"},

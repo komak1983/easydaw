@@ -2327,6 +2327,18 @@ static void add_mix(MixGain &g, const float *mono, uint32_t n, float l, float r,
     else g.now[4] = target[4], g.now[5] = target[5];
 }
 
+// GLOBAL's vu-meters (only while it is shown): each track's loudest, kept until the screen reads it.
+void Groove::meter(int track, const float *x, uint32_t n, float g) {
+    if (!meter_on_) return;
+    float m0 = 0.0f, m1 = 0.0f;
+    for (uint32_t i = 0; i + 1 < n; i += 2) {
+        const float a = x[i] < 0.0f ? -x[i] : x[i], b = x[i + 1] < 0.0f ? -x[i + 1] : x[i + 1];
+        m0 = a > m0 ? a : m0, m1 = b > m1 ? b : m1;
+    }
+    const float m = (m0 > m1 ? m0 : m1) * g;
+    if (m > meter_[track]) meter_[track] = m;
+}
+
 // PITCH (MIDI A D, simon: a pitch bend): -64..64 = -2..+2 semitones, the notes playing bent; it glides a little each
 // block (no step heard), back to 1 as the knob springs back (app.cpp).
 float Groove::bend(int track) {
@@ -2464,6 +2476,7 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
         const float verb = float(value(kDrums, s, kReverb, played_step_[kDrums][s])) * (1.0f / float(kEchoMax));
         add_mix(mix_gain_[s], mono, n, l, r, kit_l, kit_r, send, send_l_ + from, send_r_ + from,
                 verb, verb_l_ + from, verb_r_ + from);   // (> REVERB: the song's, as every track)
+        meter(kDrums, mono, n, 0.5f * (l + r));
     }
     if (sounding || drums_tail_ > 0) {                  // the kit's PISTE (and its effects' tails, a second after)
         drums_tail_ = sounding ? uint32_t(ENAGA_SAMPLE_RATE) : drums_tail_ > n ? drums_tail_ - n : 0;
@@ -2698,7 +2711,9 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right) {
 void Groove::widen(int track, const float *mono, uint32_t n, float gl, float gr, float *ol, float *orr) {
     if (track < 0 || track >= kTrackCount) return;
     StripState &s = strip_state_[track];
-    const float w = float(strip_now(track, kWidth)) * (0.8f / float(kSoundMax)), tl = gl * w, tr = -gr * w;
+    int wide = strip_now(track, kWidth);
+    if (is_voice(track)) { const int uni = strip_now(track, kUnison) * 3 / 4; wide = uni > wide ? uni : wide; }   // UNISSON: its copies apart too
+    const float w = float(wide) * (0.8f / float(kSoundMax)), tl = gl * w, tr = -gr * w;
     if (tl == 0.0f && tr == 0.0f && s.side_l == 0.0f && s.side_r == 0.0f) {   // off: its memory left alone (the cache)
         s.late_cold = true;
         return;
@@ -2740,6 +2755,7 @@ void Groove::mix_bass(int track, float *left, float *right, uint32_t from, uint3
     const float bl = kBassLevel * gl, br = kBassLevel * gr;
     add_mix(mix_gain_[int(kSoundCount) + track], mono, n, bl, br, left + from, right + from, send, send_l_ + from, send_r_ + from, verb, verb_l_ + from,
             verb_r_ + from);
+    meter(track, mono, n, 0.5f * (bl + br));
     widen(track, mono, n, bl, br, left + from, right + from);
     prof_[track] = prof_[track] + (cycles() - began);
 }
@@ -2818,7 +2834,7 @@ void Groove::voice_motion(int track, int slot, float *half, uint32_t m) {
     float *st = unison_state_[slot];
     if (uni > 0 || st[0] > 0.0005f) {
         const float gap = float(strip_now(track, kUnisonGap)) * (1.0f / float(kSoundMax));
-        const float mix = float(uni) * (1.0f / float(kSoundMax)), base = 120.0f + 360.0f * gap, depth = 8.0f + 50.0f * gap;
+        const float mix = float(uni) * (1.0f / float(kSoundMax)), base = 100.0f + 160.0f * gap, depth = 24.0f + 136.0f * gap;   // (copies 4 to 40 cents off)
         if (!unison_used_[slot]) st[1] = base, st[2] = depth;
         unison_used_[slot] = true;
         const float steps[3] = {(mix - st[0]) * inv, (base - st[1]) * inv, (depth - st[2]) * inv};
@@ -2888,6 +2904,7 @@ void Groove::mix_voice(int track, float *left, float *right, uint32_t from, uint
     add_mix(mix_gain_[int(kSoundCount) + track], mono, n, kVoiceLevel * gl, kVoiceLevel * gr, left + from, right + from, send, send_l_ + from,
             send_r_ + from, verb, blur_l_ + from, blur_r_ + from);   // (FLOU: kReverb, on the voices)
     widen(track, mono, n, kVoiceLevel * gl, kVoiceLevel * gr, left + from, right + from);
+    meter(track, mono, n, 0.5f * kVoiceLevel * (gl + gr));
     prof_[track] = prof_[track] + (cycles() - began);
 }
 
@@ -3336,6 +3353,7 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
         // (no TREMOLO: the gains ramp across the block with the sends, as every track's: VOLUME and PAN stepped here)
         add_mix(mix_gain_[int(kSoundCount) + int(kTrackCount) + t], mono, n, l, r, trem ? nullptr : ol, trem ? nullptr : orr, send, send_l_ + from,
                 send_r_ + from, verb, verb_l_ + from, verb_r_ + from);
+        meter(t, mono, n, 0.5f * (l + r));
         widen(t, mono, n, l, r, ol, orr);
         prof_[t] = prof_[t] + (cycles() - began);
     }

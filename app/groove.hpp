@@ -1364,6 +1364,11 @@ private:
     uint32_t bass_owed_ = 0;                          // (a bit a bass: that frame still to give)
     ToneMix mod_mix(int track) const;                   // the colour settings of a free track at the playhead, as its engine takes them
     float mod_now(int track, int i) const;              // one of them (0 to 1), at the playhead
+  public:
+    // GLOBAL's vu-meters: on while it is shown; a track's loudest since the last read (then 0).
+    void set_meters(bool on) { meter_on_ = on; }
+    float take_meter(int track) { const float m = meter_[track]; meter_[track] = 0.0f; return m; }
+  private:
     float mod_of(int track, int i, int step) const { return float(synth_at(track, 0, kSoundSettings + i, step)) * (1.0f / float(kSoundMax)); }
     void mix_bass(int track, float *left, float *right, uint32_t from, uint32_t n);
     void start_voice(int track, int row, float velocity, int step);
@@ -1706,7 +1711,10 @@ private:
     float trem_level_[kVoiceTracks] = {1.0f, 1.0f, 1.0f}, trem_goal_[kVoiceTracks] = {}, trem_clock_[kVoiceTracks] = {}, trem_turn_[kVoiceTracks] = {};
     uint32_t trem_seed_ = 22222u;
     void voice_motion(int track, int slot, float *half, uint32_t m);
-    float piano_body_[kMelodicCount][2] = {};        // CORPS of a piano track, its two poles (mix_keys)
+    float piano_body_[kMelodicCount][2] = {};
+    volatile float meter_[kTrackCount] = {};          // GLOBAL's vu-meters: the loudest since read (meter())
+    volatile bool meter_on_ = false;
+    void meter(int track, const float *x, uint32_t n, float g);        // CORPS of a piano track, its two poles (mix_keys)
     float voice_last_[kVoiceTracks] = {};             // (a voice track's last frame at 24 kHz: mix_voice)
     uint32_t voice_owed_ = 0;                         // (a bit a voice track: that frame still to give)
     int voice_row_[kVoiceTracks] = {};                // each voice's row played last, for its sends

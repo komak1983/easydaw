@@ -2915,8 +2915,7 @@ public:
                 trk_long_[held] = trk_used_[held] = true;   // (let go: nothing more)
                 mode_ = was_mode_, track_ = was_track_, drum_one_ = was_drum_, track_page_ = was_page_, bank_ = was_bank_;   // where it was
                 const int t = kTrackOrder[held];
-                if (groove_.solo() >= 0) groove_.set_solo(-1);
-                groove_.set_muted(t, key == ENAGA_KEY_F6);
+                groove_.set_muted(t, key == ENAGA_KEY_F6);   // (the solo stays: it is for editing, simon)
                 show_text(key == ENAGA_KEY_F6 ? "MUET" : "ON ENTEND");
                 return;
             }
@@ -3066,11 +3065,10 @@ public:
             if (live_armed_ && export_state_ == 0) { if (mode_ == kSongs) { stop_preview(); mode_ = kPlaying; } begin_live(); }
             {
                 if (pad_held_row() >= 0 && mode_ == kPlaying) { groove_.set_row_paused(track_, pad_held_row(), false); show_text("NOTE JOUE"); }
-                else {                             // PLAY alone: every paused note and every track heard again (simon: one logic)
-                    const bool any = groove_.solo() >= 0 || [&] { for (int t = 0; t < kTrackCount; t++) if (groove_.muted(t)) return true; return false; }();
+                else {                             // PLAY alone: every paused note and every track heard again (simon: one logic; the solo stays)
+                    const bool any = [&] { for (int t = 0; t < kTrackCount; t++) if (groove_.muted(t)) return true; return false; }();
                     groove_.resume_all();
                     if (enaga::clock::running() && any) {
-                        groove_.set_solo(-1);
                         for (int t = 0; t < kTrackCount; t++) groove_.set_muted(t, false);
                         show_text("TOUT SE JOUE");
                     }

@@ -2911,7 +2911,7 @@ public:
         switch (key) {
         case ENAGA_KEY_F3:                     // F3 held: the processor's load, everything at once (CLR: the worst blocks cleared)
             if (mode_ != kHelp) help_back_ = mode_ == kSongs ? kPlaying : mode_;
-            help_func_ = false, help_profile_ = true, mode_ = kHelp;
+            help_func_ = false, help_profile_ = true, help_enc_ = false, mode_ = kHelp;
             groove_.clear_peaks();
             ahead_.load_max(true);
             break;
@@ -3187,10 +3187,12 @@ public:
             if (trk_held_[i] && !trk_fx_[i] && !trk_used_[i]) trk_turned_[i] = trk_used_[i] = true;
         // The help: A-D turned = the knobs' test (simon: what the unit sends when turned fast, for a better
         // acceleration), all 5 knobs then logged; VALUE otherwise the language.
-        const bool knob_test = mode_ == kHelp && !help_profile_ && (encoder < 4 || help_enc_);
+        // (simon: it went back on the unit: the processor's screen, F3 held a little long, left at a turn. Now A-D turned
+        // there opens the test too; the help is never left by a knob.)
+        const bool knob_test = mode_ == kHelp && (encoder < 4 || help_enc_);
+        if (knob_test && help_profile_) help_profile_ = false;
         if (mode_ == kHelp && encoder == 4 && !help_profile_ && !knob_test) { set_language(!english()); return; }
-        if (mode_ == kHelp && !help_profile_ && !knob_test) return;
-        if (mode_ == kHelp && !knob_test) mode_ = help_back_;
+        if (mode_ == kHelp && !knob_test) return;
         const int raw = delta;
         uint32_t gap = 0;
         if (mode_ == kSongs && songs_page_ == 1) { live_turn(encoder, delta); return; }
@@ -3218,7 +3220,7 @@ public:
             spun_at_[encoder] = at;
             spun_way_[encoder] = delta;
             fast_ = spin_[encoder] > 20 ? 4 : spin_[encoder] > 8 ? 2 : 1;   // (gentler: it went 8 at a time, the value jumped)
-            lg("E", int(at)), lg(" ", encoder), lg(" ", raw), lg(">", delta), lg(" ", int(gap > 99999 ? 99999 : gap)), lg(" x", fast_), lg_end();
+            lg("E", int(at)), lg(" m", int(mode_)), lg(" ", encoder), lg(" ", raw), lg(">", delta), lg(" ", int(gap > 99999 ? 99999 : gap)), lg(" x", fast_), lg_end();
             tempo_fast_ = spin_[encoder] > 10 ? 10 : spin_[encoder] > 6 ? 5 : spin_[encoder] > 2 ? 2 : 1;
         }
         if (knob_test) {                               // logged: the newest first

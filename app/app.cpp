@@ -3029,7 +3029,10 @@ public:
             const char *name = t == 0 ? "HAUT" : t == 2 ? "DUREE" : t == 4 ? "FORCE" : t == 20 ? "ROUL" : t == 21 ? "D.ROU"
                              : t == 24 ? "PENTE" : t == 22 ? "DEBUT" : t == 23 ? "FIN" : t == -2 ? "DECAL" : "-";
             const char letter[2] = {char('A' + k), 0};
-            canvas.text(x, y, letter, 15);
+            // A letter in white: pushed, it opens a page (A the note, B the roll or the voice's sound, D the bar).
+            const bool opens = (k == 0 && step_page_) || (k == 1 && step_page2_here() && !step_page_) || k == 3;
+            if (opens) canvas.rect(x - 1, y - 1, 7, 9, 15);
+            canvas.text(x, y, letter, opens ? 0 : 15);
             canvas.text(x + 7, y, name, 9);
             if (t == -1) continue;
             char value[22];
@@ -3070,6 +3073,8 @@ public:
         const bool global = mode_ == kOverview || fx_held_;   // the song's settings: no track, GLOBAL
         const bool hushed = !global && groove_.silent(track_);
         const char *title = global ? "GLOBAL" : groove_.solo() == track_ ? "SOLO" : hushed ? "MUET" : track_title(groove_, track_);
+        if (!global && step_held_ >= 0 && mode_ == kPlaying)   // the note editor: its page, where the track's name was
+            title = !step_page_ ? "NOTE" : is_voice(track_) ? "SON" : "ROULE";
         char drum[10] = {};
         if (!global && !hushed && mode_ == kTrack && one_drum()) {   // the pencil on one drum: its name
             const char *d = drum_name(selected_[kDrums]);

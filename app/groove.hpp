@@ -1841,7 +1841,7 @@ private:
     float bend(int track);                           // its ratio for this block (moves bend_now_)
     uint32_t swing_seed_ = 12345u;                   // the swing's small differences (render)
     int steps_swing_ = kSwingMin;                     // the swing steps_ was set for
-    enaga::dsp::StereoDelay echo_fx_;
+    WideEcho echo_fx_;                                // the song's DELAI: from the middle, wider each repeat
     bool echo_ready_ = false;
     float send_l_[ENAGA_BLOCK_FRAMES] = {}, send_r_[ENAGA_BLOCK_FRAMES] = {};
     HalfReverb reverb_fx_;            // (at 24 kHz: master.hpp)   // the song's; the drums' own (TAILLE, TON on their SON)

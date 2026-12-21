@@ -234,6 +234,11 @@ void easydaw_triture(float *l, float *r, uint32_t n, float *held, int32_t *count
 void easydaw_svf(float *x, uint32_t n, float *state, const float *glide, float k);
 float easydaw_blur_dark(float *v, const float *in, uint32_t n, float low);
 void easydaw_blur_pass(float *line, float *v, uint32_t n);
+// The song's DELAI (WideEcho): a ping-pong that starts in the middle and widens at each repeat. Its mid and side
+// lines (mask + 1 long), at: where it writes, d: the delay in frames (gliding by dstep), st: the darkenings in the
+// loop (2), k: feedback, side growth, side seed, tone, wet. Returns where it writes next.
+uint32_t easydaw_wide_echo(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t n, float *m,
+                           float *s, uint32_t mask, uint32_t at, float d, float dstep, float *st, const float *k);
 void easydaw_up2_add(float *ol, float *orr, const float *wl, const float *wr, uint32_t h, float *was);
 void easydaw_low_cut(float *y, const float *x, uint32_t n, float *state, float g);
 uint32_t easydaw_comb(float *x, uint32_t n, float *line, uint32_t mask, uint32_t at, uint32_t whole, float frac,

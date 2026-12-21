@@ -2103,21 +2103,23 @@ int main() {
                     h.movement(kBass, 0, kLength, 0) == 8 && h.movement(kBass, 0, kLength, 1) == 6 && h.movement(kBass, 0, kLength, 2) == kNoMovement &&
                     h.step_value(kBass, 0, kPitch, 2) == 17 && h.step_value(kBass, 0, kPitch, 3) == 7);
         }
-        // PEIGNE: past 80 the mix's lows come back (simon): a 60 Hz tone keeps more of itself at 127 than at 80.
+        // PEIGNE: the mix's lows always kept (simon): a 60 Hz tone hardly changed even at 127, a 1 kHz one combed.
         {
-            auto low_left = [](int amount) {
+            auto low_left = [](int amount, double hz = 60.0) {
                 Comb c;
                 double e = 0;
                 for (int b = 0; b < 400; b++) {
                     float l[64], r[64];
-                    for (int i = 0; i < 64; i++) l[i] = r[i] = 0.3f * float(std::sin(6.2831853 * 60.0 * double(b * 64 + i) / 48000.0));
+                    for (int i = 0; i < 64; i++) l[i] = r[i] = 0.3f * float(std::sin(6.2831853 * hz * double(b * 64 + i) / 48000.0));
                     c.process(l, r, 64, amount, 220.0f);
                     if (b > 200) for (int i = 0; i < 64; i++) e += double(l[i]) * l[i];
                 }
                 return e;
             };
-            const double full = low_left(80), back = low_left(127), dry = low_left(0);
-            t.check("PEIGNE 127: the lows back", std::fabs(back - dry) < std::fabs(full - dry) * 0.5);
+            const double dry = low_left(0), full = low_left(127), hi_dry = low_left(0, 1050.0), hi_full = low_left(127, 1050.0);
+            std::printf("  PEIGNE 127: 60 Hz %.3f of dry, 1050 Hz %.3f\n", full / dry, hi_full / hi_dry);
+            t.check("PEIGNE 127: the lows kept", std::fabs(full - dry) < 0.15 * dry);
+            t.check("PEIGNE 127: the mids combed", std::fabs(hi_full - hi_dry) > 0.3 * hi_dry);
         }
         // A voice pad's HAUTEUR and a drum's PAN go as far down as up (simon: HAUTEUR stopped at -4).
         {
@@ -2553,7 +2555,9 @@ int main() {
             };
             t.above("SATURATION pushed: grain (harmonics)", edge(127), 1.5 * edge(0));
             t.near("SATURATION at 0: clean", edge(0), 0.0025, 0.0003);
-            t.above("SATURATION half way: heard on a soft sound too", edge(64, 0.1), 1.5 * edge(0, 0.1));
+            // (gentle at first since simon found it too brutal: half way only rounds the loud parts; at the top a soft
+            // sound gets its grain too)
+            t.above("SATURATION at the top: heard on a soft sound too", edge(127, 0.1), 1.5 * edge(0, 0.1));
         }
         std::printf("  everything at once: 4 s of audio in %.3f s on this PC\n", seconds);
     }

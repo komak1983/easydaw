@@ -107,7 +107,7 @@ bool Groove::init() {
         l = new float[kLoopMaxFrames];
         if (!l) return false;
     }
-    echo_fx_.init(1.0f, float(ENAGA_SAMPLE_RATE));
+    if (!echo_fx_.init()) return false;
     reverb_fx_.init();
     reverb_fx_.set(2.2f, 0.45f);
     for (enaga::dsp::Tape &t : lofi_) t.init(0.5f * float(ENAGA_SAMPLE_RATE));   // LOFI's tape at 24 kHz (half the work)
@@ -3382,8 +3382,8 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
         if (echo_fed)                                  // its repeats, until 80 dB down
             echo_tail_ = uint32_t((1.0f + echo_s * (-9.2f / enaga::dsp::log(feedback))) * float(ENAGA_SAMPLE_RATE));
         if (echo_tail_ > 0) {
-            echo_fx_.set(echo_s, feedback, 0.55f, true);
-            echo_fx_.process(send_l_, send_r_, left, right, int(frames), 1.0f);
+            echo_fx_.set(echo_s);                      // (feedback 0.45 as before: WideEcho)
+            echo_fx_.process(send_l_, send_r_, left, right, frames);
             echo_tail_ = echo_tail_ > frames ? echo_tail_ - frames : 0;
         }
         // The reverbs: TAILLE 0.7 s to 6.7 s (16: 2.2 s, as before), TON 0 dark to 32 bright. The drums': 0.15 to 2.4 s

@@ -1472,7 +1472,10 @@ public:
             const int t = bank_target(bank, k), x0 = 64 * (k & 1), y0 = 30 + 49 * (k >> 1);
             const int cx = x0 + 15, cy = y0 + 14;
             const char letter[2] = {char('A' + k), 0};
-            if (style == 3) canvas.rect(x0 + 1, y0 + 28, 62, 19, 0), canvas.rect(x0 + 27, y0 + 1, 36, 19, 0);   // (GLOBAL: the words on black)
+            if (style == 3) {   // (GLOBAL: the words on black, stopping short of the vu-meter at the right, simon)
+                const int right = x0 ? 121 : x0 + 63;
+                canvas.rect(x0 + 1, y0 + 28, right - x0 - 1, 19, 0), canvas.rect(x0 + 27, y0 + 1, right - x0 - 27, 19, 0);
+            }
             const bool mine = bank == k && bank != kBaseBank && bank != kStepBank;   // the knob whose push opened this menu
             if (mine) canvas.rect(x0 + 27, y0 + 1, 7, 9, 15);   // (boxed, as in the step editor)
             say(canvas, x0 + 28, y0 + 2, letter, mine ? 0 : 6);

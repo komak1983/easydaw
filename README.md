@@ -1,8 +1,8 @@
 # EasyDAW
 
-> **Développeurs d'apps SmplTrek / Enaga, lisez ceci d'abord :** [docs/DEVELOPERS.md](docs/DEVELOPERS.md). Sur cette machine, c'est le cache du processeur (256 Ko pour le code et les données) qui limite, pas le calcul. Ce qu'on a appris en supprimant les clics d'EasyDAW, avec la méthode de mesure dans l'émulateur.
+> **Développeurs d'apps SmplTrek / Enaga, lisez ceci d'abord :** [docs/DEVELOPERS.md](docs/DEVELOPERS.md). Sur cette machine, c'est le cache du processeur (256 Ko pour le code et les données) qui limite, pas le calcul. Ce qu'on a appris en supprimant les clics d'EasyDAW, avec la méthode de mesure dans l'émulateur. Et une astuce qui a divisé par deux le processeur : compiler les boucles audio avec le compilateur gratuit de TI (cl6x), que GitHub télécharge tout seul ([comment faire](docs/DEVELOPERS.md#loops-give-the-hot-ones-to-tis-compiler)).
 >
-> **SmplTrek / Enaga app developers, read this first:** [docs/DEVELOPERS.md](docs/DEVELOPERS.md). On this unit the processor's cache (256 KB for code and data) is the limit, not the arithmetic: what we learned removing EasyDAW's clicks, and how to measure it in the emulator.
+> **SmplTrek / Enaga app developers, read this first:** [docs/DEVELOPERS.md](docs/DEVELOPERS.md). On this unit the processor's cache (256 KB for code and data) is the limit, not the arithmetic: what we learned removing EasyDAW's clicks, and how to measure it in the emulator. And the trick that halved the processor load: build your audio loops with TI's free compiler (cl6x), which GitHub Actions can download on its own ([how](docs/DEVELOPERS.md#loops-give-the-hot-ones-to-tis-compiler)).
 
 <p align="center"><img src="docs/img/ecran-ouverture.png" width="256" alt="L'écran d'ouverture d'EasyDAW : une groovebox dessinée, et le nom EASYDAW"></p>
 
@@ -14,6 +14,7 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 - **7 pistes** : batterie (6 kits), trois pistes d'instruments interchangeables avec presets réglables (basses, pianos, nappes), plus 3 pistes micro (**SPLIT**, **KEY**, **LOOPER**).
 - **Séquenceur** : jusqu'à 4 bloc de 1 à 4 mesures, de 1 à 64 pas par mesure, automations pas à pas, 64 morceaux sur carte SD (4 banques de 16), annuler / refaire (12 coups). Export en temps réel en .wav (`FUNC + REC`, puis `PLAY` pour démarrer, `STOP` pour finir).
 - **Sons** : batterie analogique façon années 80 avec résonateurs (toms, claves, triangle, bol...), basses, pianos (dont **GUITARE** en corde pincée, kalimba et marimba en résonateurs), nappes et vents, plus un groupe 8 BITS.
+- **Léger** : depuis la 1.7.0, les calculs du son les plus lourds passent par le compilateur de Texas Instruments, le fabricant du processeur. Sur l'appareil, le même genre de morceau (4 pistes et beaucoup d'effets à fond) prend **deux fois moins de processeur** : les 4 premières pistes tournent entre 10 et 15 %.
 - **Master & effets** : filtre, triture, dub, **pompe** (effet dance sur chaque temps), **peigne** accordé sur la note du morceau, **répète** (rejoue un bout du son à la blanche, la noire… jusqu'au glitch), gammes.
 
 | Séquenceur : batterie | Séquenceur : piano | GLOBAL (F7) |

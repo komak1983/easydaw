@@ -111,16 +111,6 @@ constexpr uint8_t kTrackColour[kTrackCount][3] = {
 };
 constexpr uint8_t kMutedColour[3] = {4, 4, 4};
 // On the unit a pad's level 1 is off, 2 the dimmest light (simon's try 21 Dec).
-// A colour dimmed to num/den. Bright levels (a note, a flash): rounded, a lit part never put out (the integer cut turned
-// orange {5, 1, 0} = red). The darkest level (a pad at rest) keeps the plain cut: rounded up, every pad stayed lit (simon).
-inline void dim_colour(const uint8_t *c, unsigned num, unsigned den, unsigned out[3]) {
-    const bool rest = num * 5 < den;
-    for (int k = 0; k < 3; k++) {
-        if (rest) { out[k] = unsigned(c[k]) * num / den; continue; }
-        const unsigned v = (unsigned(c[k]) * num + den / 2) / den;
-        out[k] = c[k] && !v ? 1u : v;
-    }
-}
 
 // Names to read aloud, in the 5 x 7 font (capitals, no accents).
 // Each kit's 8 sounds, by row.
@@ -162,7 +152,6 @@ constexpr uint32_t kLoopHoldMs = 450;     // a LOOPER pad with a loop, held this
 
 constexpr int kTempoMin = 60, kTempoMax = 180, kTempoStart = 100;
 constexpr uint32_t kFlashMs = 90, kShowMs = 1500;
-constexpr uint32_t kTrackLitMs = 250;     // a TRK pad stays lit this long after its track's last note (no fast blinking)
 constexpr uint32_t kWaitMs = 8000;        // waiting this long for a sound to record: give up
 constexpr uint32_t kPreviewMs = 600;      // how long a pad or piano note sounds when put on a step, stopped
 constexpr uint32_t kDoubleMs = 400;       // two CLR presses closer than this clear the whole track
@@ -2128,8 +2117,8 @@ public:
             }
             return;
         }
-        if (paste_ask_) {                                  // FUNC + DOWN asked: < NOTES, OK TOUT, > REGLAGES; another key: no
-            const int mode = key == ENAGA_KEY_LEFT ? kPasteNotes : key == ENAGA_KEY_RIGHT ? kPasteSettings : key == ENAGA_KEY_OK ? kPasteAll : -1;
+        if (paste_ask_) {                                  // FUNC + DOWN asked: < NOTES, > REGLAGES, DOWN TOUT; another key: no
+            const int mode = key == ENAGA_KEY_LEFT ? kPasteNotes : key == ENAGA_KEY_RIGHT ? kPasteSettings : key == ENAGA_KEY_DOWN ? kPasteAll : -1;   // (simon: DOWN, as it was asked)
             if (mode < 0) { paste_ask_ = false; copy_asked_ = 0; show_text("ANNULE"); return; }
             if (ask_copy(clip_song_, song_cursor_, mode)) paste_ask_ = false;
             return;
@@ -4621,10 +4610,18 @@ private:
             else if (kept) icon(canvas, x + 4, y + 10, small_icon("NOTE"), 7, 0);   // a song is there
         }
         draw_pages(canvas, 2, 0);
-        if (paste_ask_) {                     // FUNC + DOWN: which part
-            say(canvas, 4, 92, "COLLER ICI:", 15);
-            say(canvas, 4, 101, "< NOTES   > REGLAGES", 15);
-            say(canvas, 4, 110, now_ < show_until_ ? shown_ : "OK: TOUT", now_ < show_until_ ? 15 : 9);
+        if (paste_ask_) {                     // FUNC + DOWN: which part, a window over the grid, each key drawn as a key (simon)
+            canvas.rect(2, 52, 124, 74, 15);
+            canvas.rect(3, 53, 122, 72, 0);
+            say(canvas, 8, 56, now_ < show_until_ ? shown_ : "COLLER ICI:", 15);
+            static const char *const kKeys[3] = {"@kleft", "@kright", "@kdown"};
+            static const char *const kWhat[3] = {"NOTES SEULES", "REGLAGES SEULS", "TOUT"};
+            for (int k = 0; k < 3; k++) {
+                const int y = 68 + k * 18;
+                canvas.rect(8, y, 22, 13, 15);
+                icon(canvas, 16, y + 3, small_icon(kKeys[k]), 7, 0);
+                say(canvas, 36, y + 3, kWhat[k], 15);
+            }
         } else if (now_ < show_until_) {      // what was just done, or asked
             say(canvas, 4, 101, shown_, 15);
         } else {
@@ -5720,15 +5717,23 @@ private:
             if (i >= kTrackCount) { enaga::pad_led(kTrackPad[i], 0, 0, 0); continue; }
             const int t = kTrackOrder[i];
             bool lit = false;
-            for (int r = 0; r < kRows; r++) lit = lit || now_ < flash_until_[t][r] + kTrackLitMs;   // (held a while: no strobe, simon)
+            for (int r = 0; r < kRows; r++) lit = lit || now_ < flash_until_[t][r];
             const bool global = mode_ == kOverview;   // GLOBAL: no track chosen
             if (groove_.silent(t)) { enaga::pad_led(kTrackPad[i], kMutedColour[0], kMutedColour[1], kMutedColour[2]); continue; }   // muted: white, for all
-            if (!(t == track_ && !global) && !lit) { enaga::pad_led(kTrackPad[i], 0, 0, 0); continue; }   // at rest: off (simon: no background colour)
-            const unsigned on = t == track_ && !global ? 10 : 5;   // chosen: full; playing: half, as in 1.8.0 (rounded: orange stays orange)
-            unsigned c[3];
-            dim_colour(kTrackColour[i], on, 10, c);
-            enaga::pad_led(kTrackPad[i], c[0], c[1], c[2]);
+            if (t == track_ && !global) { enaga::pad_led(kTrackPad[i], kTrackColour[i][0], kTrackColour[i][1], kTrackColour[i][2]); continue; }
+            // A playing track breathes (simon): each note's start lifts it a little (up to half), then it sinks slowly;
+            // below 3 tenths it is out (dimmer, the colours go wrong: orange red). Neither always on nor blinking.
+            uint32_t last = 0;
+            for (int r = 0; r < kRows; r++) last = flash_until_[t][r] > last ? flash_until_[t][r] : last;
+            float &g = glow_[t];
+            g -= float(now_ - glow_at_) * kGlowFall;
+            if (g < 0.0f) g = 0.0f;
+            if (last != glow_seen_[t]) { glow_seen_[t] = last; g = g < 3.0f ? 3.5f : g + 1.0f; if (g > 5.0f) g = 5.0f; }
+            const unsigned on = g >= 3.0f ? unsigned(g + 0.5f) : 0u;
+            enaga::pad_led(kTrackPad[i], (kTrackColour[i][0] * on + 5) / 10, (kTrackColour[i][1] * on + 5) / 10, (kTrackColour[i][2] * on + 5) / 10);
+            (void)lit;
         }
+        glow_at_ = now_;
         // The lower row: the chosen track's colour; the chosen sound brighter, a sound playing full.
         int place = 0;
         for (int i = 0; i < kTrackCount; i++) if (kTrackOrder[i] == track_) place = i;
@@ -5750,11 +5755,8 @@ private:
                 continue;
             }
             const bool lit = now_ < flash_until_[track_][r];
-            const unsigned on = lit ? 10 : groove_.row_sounding(track_, r) ? 6 : 0;
-            if (on == 0) { enaga::pad_led(kPadOfRow[r], 0, 0, 0); continue; }   // at rest: off (simon: the rainbow is the TRK pads')
-            unsigned c[3];
-            dim_colour(colour, on, 10, c);
-            enaga::pad_led(kPadOfRow[r], c[0], c[1], c[2]);
+            const unsigned on = lit ? 10 : groove_.row_sounding(track_, r) ? 6 : 1;
+            enaga::pad_led(kPadOfRow[r], colour[0] * on / 10, colour[1] * on / 10, colour[2] * on / 10);
         }
         // VALUE's ring (simon): the chosen track's colour, whole (the ring shows no brightness, only colour: dimmed by
         // the volume, orange read red), off at volume 0; white when it is muted; GLOBAL: the tracks' colours in turn. A red flash when the end of the mix is held down (it would have clipped).
@@ -5936,7 +5938,7 @@ private:
     uint8_t *file_ = nullptr;                  // room for a sound's file, to save and load
     static constexpr int kCopyFiles = 1 + 3 + kRows + kRows + 7;   // the music, the voices, the loops, the drums' sounds, the blocks, the drums' pages
     int copy_to_ = 0, copy_left_ = 0, copy_asked_ = 0, copy_from_ = 0, copy_mode_ = 0, copy_asked_mode_ = 0, clip_song_ = -1;
-    bool paste_ask_ = false;                    // F4: FUNC + DOWN asked which part (< NOTES, OK TOUT, > REGLAGES)
+    bool paste_ask_ = false;                    // F4: FUNC + DOWN asked which part (< NOTES, > REGLAGES, DOWN TOUT)
     uint32_t copy_asked_at_ = 0;
     Mode mode_ = kPlaying;
     Mode track_back_mode_ = kPlaying;           // the screen a track's pencil was opened from
@@ -6006,6 +6008,9 @@ private:
     uint32_t list_clr_at_ = 0;                  // in a list, CLR held since (0: not)
     uint32_t seen_fired_[kTrackCount][kRows] = {};
     uint32_t flash_until_[kTrackCount][kRows] = {};
+    float glow_[kTrackCount] = {};                 // a playing track's TRK pad: its light now (tenths), lifted by each note, sinking
+    uint32_t glow_seen_[kTrackCount] = {}, glow_at_ = 0;
+    static constexpr float kGlowFall = 0.004f;      // tenths a ms: from 5 to out (3) in half a second
     char shown_[22] = {};
     int last_turned_[kTrackCount][kRows][kParamCount] = {};   // each setting's last value, for the next movement
     Touch touch_[kParamCount] = {};                           // per setting: a knob being recorded

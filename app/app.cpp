@@ -5417,6 +5417,11 @@ private:
             }
             // Full at the note's start (a flash), then bright for as long as it is heard (held, or ringing for a drum),
             // dim when it's over, the chosen sound too (simon: a pad still lit says a note is playing; the screen shows the line).
+            if (groove_.row_paused(track_, r)) { enaga::pad_led(kPadOfRow[r], kMutedColour[0], kMutedColour[1], kMutedColour[2]); continue; }   // paused: white, as a muted track
+            if (pad_down_[r]) {                    // touched by hand: the colour turned round (simon), the sequencer's in its own
+                enaga::pad_led(kPadOfRow[r], uint8_t(10 - colour[0]), uint8_t(10 - colour[1]), uint8_t(10 - colour[2]));
+                continue;
+            }
             const bool lit = now_ < flash_until_[track_][r];
             const unsigned on = lit ? 10 : groove_.row_sounding(track_, r) ? 6 : 1;
             enaga::pad_led(kPadOfRow[r], colour[0] * on / 10, colour[1] * on / 10, colour[2] * on / 10);

@@ -581,104 +581,20 @@ inline float below_one(float v) { return within_one(v); }
 void WindVoice::blow(const float *amp, float *x, uint32_t n, float dt) {
     tune(dt);
     float *const bore = bore_, *const side = side_;
-    constexpr uint32_t bm = kBore - 1, sm = kSide - 1;
     const uint32_t bi = uint32_t(bore_len_), si = uint32_t(side_len_);
     const float bf = 1.0f - (bore_len_ - float(bi)), sf = 1.0f - (side_len_ - float(si));
     const float v = velocity_;
     // (each needs enough to sound: a reed about 0.6, the flute's jet about 1)
     const float push = instrument_ == kFlute ? 1.1f + 0.2f * v : instrument_ == kOboe ? 0.68f + 0.1f * v : 0.7f + 0.18f * v;
     const float airy = (instrument_ == kFlute ? 0.15f : 0.05f) * (1.0f + 4.0f * breath_) * (1.0f / float(1 << 23));
-    uint32_t seed = seed_, at = at_, sat = side_at_;
-    float refl = reflect_lp_, dci = dc_in_, dco = dc_out_;
-    switch (instrument_) {
-    case kFlute: {
-        // Four samples a turn when the tube and the jet are long enough (more than 4 and 5 samples: every note but the
-        // very highest): each sample then reads only what was written before the turn, so the reads, the noise and
-        // the jet's curve of the four overlap (GCC overlaps nothing across turns: ~3 x quicker on the unit). Only the
-        // open end's filter stays one after the other. The same sums in the same order: the same sound, bit for bit.
-        uint32_t i = 0;
-        if (bi >= 4 && si >= 5) {
-            for (; i + 4 <= n; i += 4) {
-                float br[4], bk[4], jr[4], d[4];
-                for (uint32_t k = 0; k < 4; k++) {
-                    seed = seed * 1664525u + 1013904223u;
-                    const float env = below_one(amp[i + k] * (1.0f / 0.85f));
-                    br[k] = env * push * (1.0f + airy * float(int32_t(seed >> 8) - (1 << 23)));
-                    const float b0 = bore[(at + k - bi - 1) & bm], b1 = bore[(at + k - bi) & bm];
-                    bk[k] = b0 + (b1 - b0) * bf;
-                    const float j0 = side[(sat + k - si) & sm], j1 = side[(sat + k + 1 - si) & sm];
-                    jr[k] = j0 + (j1 - j0) * sf;
-                }
-                for (uint32_t k = 0; k < 4; k++) {
-                    refl = -0.3f * bk[k] + 0.7f * refl;
-                    dco = refl - dci + 0.995f * dco;
-                    dci = refl;
-                    d[k] = dco;
-                }
-                for (uint32_t k = 0; k < 4; k++) {
-                    side[(sat + k) & sm] = br[k] - 0.5f * d[k];
-                    bore[(at + k) & bm] = within_one(jr[k] * (jr[k] * jr[k] - 1.0f)) + 0.5f * d[k];
-                    x[i + k] = 0.6f * bk[k];
-                }
-                at = (at + 4) & bm;
-                sat = (sat + 4) & sm;
-            }
-        }
-        for (; i < n; i++) {
-            seed = seed * 1664525u + 1013904223u;
-            const float env = below_one(amp[i] * (1.0f / 0.85f));
-            const float breath = env * push * (1.0f + airy * float(int32_t(seed >> 8) - (1 << 23)));
-            const float b0 = bore[(at - bi - 1) & bm], b1 = bore[(at - bi) & bm], back = b0 + (b1 - b0) * bf;
-            refl = -0.3f * back + 0.7f * refl;         // the open end: inverted, the highs lost
-            dco = refl - dci + 0.995f * dco;           // no DC round the loop
-            dci = refl;
-            side[sat] = breath - 0.5f * dco;           // into the jet...
-            sat = (sat + 1) & sm;
-            const float j0 = side[(sat - si - 1) & sm], j1 = side[(sat - si) & sm];
-            const float jet = j0 + (j1 - j0) * sf;     // ...which reaches the edge later
-            bore[at] = within_one(jet * (jet * jet - 1.0f)) + 0.5f * dco;   // and is split there
-            at = (at + 1) & bm;
-            x[i] = 0.6f * back;
-        }
-        break;
-    }
-    case kClarinet:
-        for (uint32_t i = 0; i < n; i++) {
-            seed = seed * 1664525u + 1013904223u;
-            const float e = amp[i] * (1.0f / 0.85f), env = e < 1.0f ? e : 1.0f;
-            const float breath = env * push * (1.0f + airy * float(int32_t(seed >> 8) - (1 << 23)));
-            const float b0 = bore[(at - bi - 1) & bm], b1 = bore[(at - bi) & bm], back = b0 + (b1 - b0) * bf;
-            const float diff = -0.95f * 0.5f * (back + refl) - breath;   // the bell: a gentle low-pass
-            refl = back;
-            float reed = 0.7f - 0.3f * diff;
-            reed = reed < -1.0f ? -1.0f : reed > 1.0f ? 1.0f : reed;
-            bore[at] = breath + diff * reed;
-            at = (at + 1) & bm;
-            x[i] = back;
-        }
-        break;
-    default:                                           // oboe, sax
-        for (uint32_t i = 0; i < n; i++) {
-            seed = seed * 1664525u + 1013904223u;
-            const float e = amp[i] * (1.0f / 0.85f), env = e < 1.0f ? e : 1.0f;
-            const float breath = env * push * (1.0f + airy * float(int32_t(seed >> 8) - (1 << 23)));
-            const float b0 = bore[(at - bi - 1) & bm], b1 = bore[(at - bi) & bm], back = b0 + (b1 - b0) * bf;
-            const float s0 = side[(sat - si - 1) & sm], s1 = side[(sat - si) & sm], short_back = s0 + (s1 - s0) * sf;
-            const float t = -0.95f * 0.5f * (back + refl);
-            refl = back;
-            const float out = t - short_back, diff = breath - out;
-            float reed = 0.7f + 0.3f * diff;
-            reed = reed < -1.0f ? -1.0f : reed > 1.0f ? 1.0f : reed;
-            side[sat] = t;
-            sat = (sat + 1) & sm;
-            bore[at] = breath - diff * reed - t;
-            at = (at + 1) & bm;
-            x[i] = out;
-        }
-        break;
-    }
-    seed_ = seed, at_ = at, side_at_ = sat;
-    reflect_lp_ = refl, dc_in_ = dci, dc_out_ = dco;
+    static_assert(kBore == 2048 && kSide == 512, "loops.ti.c's tubes");
+    easydaw_tube t = {bore, side, at_, side_at_, seed_, bi, si, bf, sf, push, airy, reflect_lp_, dc_in_, dc_out_};
+    // (loops.ti.c, TI's cl6x: one sample after the other, the reads of the rings overlapped by its pipelining)
+    if (instrument_ == kFlute) easydaw_flute(amp, x, n, &t);
+    else if (instrument_ == kClarinet) easydaw_clarinet(amp, x, n, &t);
+    else easydaw_reed(amp, x, n, &t);
+    seed_ = t.seed, at_ = t.at, side_at_ = t.side_at;
+    reflect_lp_ = t.refl, dc_in_ = t.dc_in, dc_out_ = t.dc_out;
 }
 
 // The others, made of oscillators: the organ (four sines, turned by rotation: no sine per sample), the strings (two

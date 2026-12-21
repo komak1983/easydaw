@@ -127,6 +127,16 @@ float easydaw_sine_add(float *x, uint32_t n, float p, float step, float k);
 // CONTREBAS' SYNC and LARGEUR ONDE: a saw restarted each turn and a pulse, times |z|, added. state: phase sync_phase.
 void easydaw_string_wave(float *z, uint32_t n, float *state, float dt, float sync, float width);
 
+// The blown tubes (keys.cpp WindVoice::blow): bore (2048) and side (512) rings read bi/si (+ fractions) back.
+typedef struct {
+    float *bore, *side;
+    uint32_t at, side_at, seed, bi, si;
+    float bf, sf, push, airy, refl, dc_in, dc_out;
+} easydaw_tube;
+void easydaw_flute(const float *amp, float *x, uint32_t n, easydaw_tube *t);
+void easydaw_clarinet(const float *amp, float *x, uint32_t n, easydaw_tube *t);
+void easydaw_reed(const float *amp, float *x, uint32_t n, easydaw_tube *t);   // oboe, sax
+
 #ifdef __cplusplus
 }
 #endif

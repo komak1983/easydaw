@@ -367,6 +367,19 @@ int main() {
         t.check("step off", !groove.step(kDrums, kSnare, 3));
     }
 
+    // DECALE: a snare on step 4 (18,000 frames at 120 BPM, a step 6,000) a quarter step late (+32), then a quarter
+    // step early (-32: started from the step before).
+    for (int v : {32, -32}) {
+        Groove groove;
+        for (int t = 0; t < kTrackCount; t++) groove.clear_track(t);
+        groove.toggle_step(kDrums, kSnare, 3);
+        groove.set_nudge(kDrums, kSnare, 3, v);
+        run_clock(120.0f, 0);
+        const Buffer out = channel(run(groove, 1.0), 0);
+        t.near(v > 0 ? "DECALE +32: a quarter step late" : "DECALE -32: a quarter step early", double(first_above(out, 0.01)),
+               18000.0 + double(v) * 6000.0 / 128.0, 96);
+    }
+
     // A skip leaves out the next step's hit once (live recording, where the pad already played it).
     {
         Groove groove;

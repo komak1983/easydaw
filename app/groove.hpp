@@ -823,6 +823,33 @@ public:
         for (int st = 0; st < kMaxSteps; st++) if (synth_movement(track, row, k, st) != kNoMovement) return true;
         return false;
     }
+    // DECALE (simon): a note's own moment, -64 (half a step early) to 64 (half a step late), 0 on time; each block its
+    // own (kept in their own file, not the song's). The drums' pages past 16 steps: on time.
+    static constexpr int kNudgeMax = 64;
+    int nudge(int track, int row, int step) const {
+        return step >= 0 && step < kMaxSteps ? nudge_store_[live_][track][row & (kRows - 1)][step] : 0;
+    }
+    void set_nudge(int track, int row, int step, int v) {
+        if (step < 0 || step >= kMaxSteps || track < 0 || track >= kTrackCount) return;
+        v = v < -kNudgeMax ? -kNudgeMax : v > kNudgeMax ? kNudgeMax : v;
+        nudge_store_[live_][track][row & (kRows - 1)][step] = int8_t(v);
+        if (v) nudges_any_ = true;
+        nudge_serial_ = nudge_serial_ + 1;
+    }
+    int8_t *nudge_memory() { return &nudge_store_[0][0][0][0]; }
+    static constexpr uint32_t nudge_bytes() { return uint32_t(kBlocks * kTrackCount * kRows * kMaxSteps); }
+    uint32_t nudge_serial() const { return nudge_serial_; }
+    void reset_nudges() {
+        __builtin_memset(&nudge_store_[0][0][0][0], 0, nudge_bytes());
+        nudges_any_ = false;
+        nudge_serial_ = nudge_serial_ + 1;
+    }
+    void nudge_adopt() {                               // (read from the card: any at all?)
+        const int8_t *n = &nudge_store_[0][0][0][0];
+        bool any = false;
+        for (uint32_t i = 0; i < nudge_bytes(); i++) any = any || n[i] != 0;
+        nudges_any_ = any;
+    }
     int8_t *synth_memory() { return synth_buf_; }
     static constexpr uint32_t synth_bytes() { return kSynthLanes * (1 + kMaxSteps); }
     uint32_t synth_serial() const { return synth_serial_; }
@@ -1301,7 +1328,7 @@ public:
     int playhead(int track = kDrums, int row = 0) const { return playhead_[track][row]; }
     void reset_playhead() {
         for (int t = 0; t < kTrackCount; t++)
-            for (int r = 0; r < kRows; r++) playhead_[t][r] = -1;
+            for (int r = 0; r < kRows; r++) playhead_[t][r] = -1, prefired_[t][r] = 0;
         master_head_ = -1;
     }
 
@@ -1445,6 +1472,10 @@ private:
     int8_t synth_buf_[kSynthLanes * (1 + kMaxSteps)] = {};
     ToneMods post_[kMelodicCount];                      // the colour of each free track's sound (see mod_mix)
     volatile uint32_t synth_serial_ = 0;
+    int8_t nudge_store_[kBlocks][kTrackCount][kRows][kMaxSteps] = {};   // DECALE, each block's (nudge())
+    volatile bool nudges_any_ = false;                 // (none anywhere: the steps don't look)
+    volatile uint32_t nudge_serial_ = 0;
+    int prefired_[kTrackCount][kRows] = {};            // a step played early (DECALE < 0) at the step before: its id + 1
     volatile uint32_t ext_serial_ = 0;                 // changes with any of them
     uint8_t *ext_buf_ = nullptr;                       // the file's bytes: a header, then those
     uint32_t ext_copy(uint8_t *buffer, bool out);      // as pattern_copy: the three arrays, to or from a buffer
@@ -1519,7 +1550,7 @@ private:
     static constexpr int kLateSteps = 32;
     static constexpr uint8_t kStepBlocksLate[kTrackCount] = {0, 2, 2, 3, 1, 3, 1};   // by track: drums, bass, voice, pad, piano, voice 2, looper
     struct LateStep {
-        int8_t blocks = -1;                            // blocks to wait still (-1: free)
+        int16_t blocks = -1;                           // blocks to wait still (-1: free)
         uint8_t track = 0, j = 0, stretch = 0;
         uint16_t step = 0;
         uint32_t rows = 0;
@@ -1527,6 +1558,8 @@ private:
     LateStep late_steps_[kLateSteps];
     int late_waiting_ = 0;                             // how many of them wait
     void play_steps_spread(int track, uint32_t rows, int i, int j, int stretch);
+    bool file_late(int track, uint32_t rows, int i, int j, int stretch, int blocks);   // false: no room (or no wait)
+    void prefire(int track, int row, int next, int j);  // DECALE < 0: a row's next step started ahead
     void warm_steps(const enaga::clock::Tick *ticks, uint32_t tick_count);
     uint32_t warm_at_ = 0xffffffffu, warm_sum_ = 0;    // the warming pass: its next line (past the end: none under way)
     void run_late_steps();

@@ -237,6 +237,8 @@ bool Groove::copy_block(int from, int to) {
     if (to == live_ && enaga::clock::running()) return false;
     flush_block();
     __builtin_memcpy(static_cast<void *>(slot(to)), static_cast<const void *>(slot(from)), pattern_bytes_);
+    __builtin_memcpy(nudge_store_[to], nudge_store_[from], sizeof nudge_store_[0]);   // (DECALE too)
+    nudge_serial_ = nudge_serial_ + 1;
     if (to == live_) {
         ext_serial_ = ext_serial_ + 1;
         synth_serial_ = synth_serial_ + 1;
@@ -252,6 +254,9 @@ bool Groove::copy_block(int from, int to) {
 void Groove::reset_blocks() {
     col_changed();
     if (!mem_) return;
+    if (live_ != 0) __builtin_memcpy(nudge_store_[0], nudge_store_[live_], sizeof nudge_store_[0]);   // (DECALE: the live one's)
+    for (int b = 1; b < kBlocks; b++) __builtin_memset(nudge_store_[b], 0, sizeof nudge_store_[b]);
+    nudge_serial_ = nudge_serial_ + 1;
     live_ = 0;
     mask_ = 1;
     pending_ = 255;
@@ -1276,7 +1281,7 @@ void Groove::start_roll(int track, int row, int step, float *velocity) {
     l.track = track;
     // PENTE (the drum's own, 0: flat): down, each hit of every roll softer than the one before; up, louder.
     // A swell ends on the note's own force.
-    const float factor = track != kDrums ? 1.0f : enaga::dsp::exp2(float(value(track, row, kReverse, step)) * (0.6f / float(kSlopeMax)));
+    const float factor = is_voice(track) ? 1.0f : enaga::dsp::exp2(float(value(track, row, kReverse, step)) * (0.6f / float(kSlopeMax)));
     float first = *velocity;
     for (int h = 1; h < hits && factor > 1.0f; h++) first /= factor;
     first = first < 0.05f ? 0.05f : first;
@@ -1907,15 +1912,42 @@ void Groove::warm_steps(const enaga::clock::Tick *ticks, uint32_t tick_count) {
 
 void Groove::play_steps_spread(int track, uint32_t rows, int i, int j, int stretch) {
     const int late = kStepBlocksLate[track];
-    if (late > 0)
-        for (LateStep &l : late_steps_)
-            if (l.blocks < 0) {
-                l.blocks = int8_t(late), l.track = uint8_t(track), l.j = uint8_t(j), l.stretch = uint8_t(stretch);
-                l.step = uint16_t(i), l.rows = rows;
-                late_waiting_++;
-                return;
-            }
+    if (nudges_any_ && i < kMaxSteps) {                // DECALE: a note late waits its moment; one early played already
+        const int8_t (*const n)[kMaxSteps] = nudge_store_[live_][track];
+        volatile int *const heads = playhead_[track];
+        int *const fired = prefired_[track];
+        for (int r = 0; r < kRows; r++) {
+            const uint32_t bit = 1u << r;
+            const int v = (rows & bit) ? n[r][i] : 0;
+            if (v < 0 && fired[r] == i + 1) { rows &= ~bit; fired[r] = 0; heads[r] = i; continue; }
+            if (v <= 0) continue;
+            const int wait = int(step_frames(track, r) * float(v) * (1.0f / (128.0f * float(ENAGA_BLOCK_FRAMES))) + 0.5f);
+            if (file_late(track, bit, i, j, stretch, late + wait)) rows &= ~bit;
+        }
+        if (!rows) return;
+    }
+    if (file_late(track, rows, i, j, stretch, late)) return;
     play_steps(track, rows, i, j, stretch);            // the drums, or no room left: now
+}
+bool Groove::file_late(int track, uint32_t rows, int i, int j, int stretch, int blocks) {
+    if (blocks <= 0) return false;
+    for (LateStep &l : late_steps_)
+        if (l.blocks < 0) {
+            l.blocks = int16_t(blocks > 30000 ? 30000 : blocks), l.track = uint8_t(track), l.j = uint8_t(j), l.stretch = uint8_t(stretch);
+            l.step = uint16_t(i), l.rows = rows;
+            late_waiting_++;
+            return true;
+        }
+    return false;
+}
+// A row's next step with its note early (DECALE < 0): started from this step, as far ahead of the next as it says.
+void Groove::prefire(int track, int row, int next, int j) {
+    if (next < 0 || next >= kMaxSteps) return;
+    const int v = nudge_store_[live_][track][row][next];
+    if (v >= 0 || prefired_[track][row] == next + 1 || !step(track, row, next)) return;
+    const float frames = step_frames(track, row) * (1.0f + float(v) * (1.0f / 128.0f));
+    const int blocks = kStepBlocksLate[track] + int(frames * (1.0f / float(ENAGA_BLOCK_FRAMES)) + 0.5f);
+    if (file_late(track, 1u << row, next, j, kSteps, blocks)) prefired_[track][row] = next + 1;
 }
 
 // The movements under the playhead, kept side by side (see col_). The playhead on a step (or stopped, or the tables
@@ -2918,6 +2950,11 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
                 }
                 const int n = pat_->count_[t][r][b] ? pat_->count_[t][r][b] : 1;
                 at_step[r] = b * kSteps + int(uint32_t(free) % uint32_t(n));   // (32 bits: a 64-bit division is slow here)
+                if (nudges_any_ && s == kSteps) {          // DECALE < 0 on the row's next step: its note starts from here
+                    const int b2 = j == kSteps - 1 ? int((bars_here + 1) % uint32_t(track_bars)) : b;
+                    const int n2 = pat_->count_[t][r][b2] ? pat_->count_[t][r][b2] : 1;
+                    prefire(t, r, b2 * kSteps + int(uint32_t(free + 1) % uint32_t(n2)), (j + 1) % kSteps);
+                }
                 at_j[r] = j;
                 at_s[r] = s;
                 due_rows |= 1u << r;

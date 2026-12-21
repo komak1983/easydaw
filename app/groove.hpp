@@ -248,7 +248,7 @@ constexpr int kMasterLengthStart = 16;
 constexpr int kOldMasters = 4;            // version 11: no scale or key
 constexpr int kMastersV18 = 6;            // versions 12 to 18: no mastering
 constexpr int kMasterMin[kMasterAll] = {-64, 0, 0, 0, 0, 0, 0, 0, -12, -12, 0, 0, 0, -12, 0, 0, 0, 0, 0, 0};   // (before version 19: -10 to 10, 0 to 10)
-constexpr int kMasterMax[kMasterAll] = {64, 127, 127, 127, 6, 11, 127, 127, 12, 12, 127, 32, 127, 12, 127, 127, kCombNotes - 1, 127, 127, 0};   // (0-32, FILTRE +-16 before version 26; DUREE still 32)
+constexpr int kMasterMax[kMasterAll] = {64, 127, 127, 6, 6, 11, 127, 127, 12, 12, 127, 32, 127, 12, 127, 127, kCombNotes - 1, 127, 127, 0};   // (0-32, FILTRE +-16 before version 26; DUREE still 32)
 // The master settings that went 0-32 (FILTRE +-16) before version 26, and now go further.
 constexpr bool master_scaled(int p) { return p != kMasterScale && p != kMasterKey && p != kMasterLow && p != kMasterHigh && p != kMasterLength && p != kMasterTranspose; }
 // A song setting as a new song has it (the song's reverb: its TAILLE and TON half way).
@@ -553,7 +553,8 @@ struct SongV15 {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 32;   // 32: POMPE and REPETE gone, NOTE PEIGNE in POMPE's place (to_v32)
+constexpr uint32_t kSongVersion = 33;   // 33: DUB a time in steps, 0-6 (to_v33)
+constexpr uint32_t kSongVersionV32 = 32;   // 32: POMPE and REPETE gone, NOTE PEIGNE in POMPE's place (to_v32)
 constexpr uint32_t kSongVersionV31 = 31;   // 31: a note's HAUTEUR DUREE FORCE on its own line, each note of a chord its own (to_v31)
 constexpr uint32_t kSongVersionV30 = 30;   // 30: the drum kit's knobs over each drum's (to_v30)
 constexpr uint32_t kSongVersionV29 = 29;   // 29: DUREE a multiplier over the notes' (to_v29)
@@ -1578,8 +1579,12 @@ private:
     // kFxMove (FLANGER, the bass's WAH), kFxFilter, kFxDrive (DISTO), kFxRadio, kFxLofi, kFxComp. track_fx: the order.
     enum : int { kFxCrunch = 1, kFxCrush = 2, kFxMove = 4, kFxFilter = 8, kFxDrive = 16, kFxRadio = 32, kFxLofi = 64,
                  kFxComp = 128, kFxAll = 255 };
-    void strip_sound(int track, float *mono, uint32_t n, float *right = nullptr, int parts = kFxAll);   // right: the drums' kit, its right side
+    void strip_sound(int track, float *mono, uint32_t n, float *right = nullptr, int parts = kFxAll, bool half = false);   // right: the drums' kit, its right side
     void track_fx(int t, float *mono, uint32_t n);
+    // track_fx in two: the first effects (CRUNCH ECRASE FLANGER/WAH FILTRE: half = at 24 kHz, on a track made there,
+    // before it is brought to 48), then the rest at 48 (DISTO RADIO POMPE/HACHE GRAVE/AIGU LOFI COMPRESSE).
+    void track_fx_early(int t, float *mono, uint32_t n, bool half);
+    void track_fx_late(int t, float *mono, uint32_t n);
     void track_time(int track, float *mono, uint32_t n, bool duck, bool duck_only = false);   // BAISSE and HACHE (C DYNAMIQUE)
     float autopan(int track) const;                                    // AUTOPAN: -1 left .. 1 right, now
     void widen(int track, const float *mono, uint32_t n, float gl, float gr, float *ol, float *orr);

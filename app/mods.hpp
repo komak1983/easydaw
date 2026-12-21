@@ -23,7 +23,7 @@ class ToneMods {
 public:
     // The mix as it is now, over n frames (n up to the block): the settings glide there, sample by sample, so a step's
     // change doesn't click; the delays are filled before they are heard.
-    void process(float *mono, uint32_t n, const ToneMix &mix);
+    void process(float *mono, uint32_t n, const ToneMix &mix, bool half = false);   // (half: at 24 kHz)
 
 private:
     static constexpr uint32_t kDelay = 2048;          // a power of two

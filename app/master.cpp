@@ -336,17 +336,36 @@ bool Dub::init() {
     return true;
 }
 
-void Dub::process(float *left, float *right, uint32_t frames, float dub, float beat) {
-    dub_ += (dub - dub_) * 0.2f;                         // (the knob's or an automation's step, glided)
-    if (dub == 0.0f && dub_ < 0.002f) dub_ = 0.0f;
-    dub = dub_;
-    if (dub > 0.0f) tail_ = 4u * uint32_t(kRate);
-    else if (tail_ == 0) return;
-    else tail_ = tail_ > frames ? tail_ - frames : 0;
+void Dub::process(float *left, float *right, uint32_t frames, int choice, float beat) {
+    static constexpr int kSteps[kChoices] = {0, 1, 2, 3, 4, 6, 8};   // its time, in 16ths
+    choice = choice < 0 ? 0 : choice >= kChoices ? kChoices - 1 : choice;
+    if (choice != choice_) {                             // turned (or a recorded turn): awake, from now
+        if (choice_ >= 0 && choice > 0) since_ = 0, awake_ = true;
+        if (choice > 0) steps_ = kSteps[choice];
+        choice_ = choice;
+    }
     using namespace enaga::dsp;
-    // Longer with more DUB (a swoop as it is turned); the delay glides there by itself: that is the cassette.
-    delay_.set(clamp(0.75f * beat * (0.7f + 0.6f * dub), 0.05f, 1.4f), 0.5f + 0.42f * dub, 0.45f, false);
-    tape_.set(3.0f + 9.0f * dub, 0.3f + 0.7f * dub, 0.2f + 0.3f * dub, 6000.0f);
+    // Played: sent at half for a beat after the last turn, then less over a beat; the repeats nearly endless for that
+    // beat, then shorter and shorter over a bar until none (simon). Turned to 0: nothing more goes in.
+    const float t = float(since_) * (1.0f / kRate), b = beat > 0.05f ? beat : 0.05f;
+    const float send_to = choice_ == 0 ? 0.0f : t < b ? 0.5f : t < 2.0f * b ? 0.5f * (2.0f - t / b) : 0.0f;
+    const float feedback = t < b ? 0.95f : t < 5.0f * b ? 0.95f * (1.0f - (t - b) / (4.0f * b)) : 0.0f;
+    if (awake_) {
+        tail_ = 3u * uint32_t(kRate);                    // (after: the last repeats, through the tape)
+        since_ = since_ < 0x40000000u ? since_ + frames : since_;
+        awake_ = t < 5.0f * b;
+    } else if (tail_ == 0) {
+        dub_ = 0.0f;
+        return;
+    } else {
+        tail_ = tail_ > frames ? tail_ - frames : 0;
+    }
+    const float from = dub_;
+    dub_ += (send_to - dub_) * 0.2f;                     // (the send glided: no step)
+    if (send_to == 0.0f && dub_ < 0.002f) dub_ = 0.0f;
+    // The time in steps at the tempo; the delay glides there by itself: that is the cassette.
+    delay_.set(clamp(0.25f * float(steps_) * beat, 0.05f, 1.4f), awake_ ? feedback : 0.0f, 0.45f, false);
+    tape_.set(8.0f, 0.7f, 0.35f, 6000.0f);
     // What goes into the echo without its lows (12 dB an octave under about 180 Hz, simon: a big echo on the bass is
     // only mud); every repeat comes from it, so none brings them back.
     float send_l[ENAGA_BLOCK_FRAMES], send_r[ENAGA_BLOCK_FRAMES];
@@ -359,7 +378,12 @@ void Dub::process(float *left, float *right, uint32_t frames, float dub, float b
         easydaw_low_cut(y, x, frames, low_[c], kCut);   // (loops.ti.c)
     }
     float wet_l[ENAGA_BLOCK_FRAMES] = {}, wet_r[ENAGA_BLOCK_FRAMES] = {};
-    delay_.process(send_l, send_r, wet_l, wet_r, int(frames), 0.7f * dub);
+    const float step = (dub_ - from) / float(frames ? frames : 1);
+    for (int c = 0; c < 2; c++) {                        // (the send's amount, gliding across the block)
+        float g = from, *const y = send[c];
+        for (uint32_t i = 0; i < frames; i++) g += step, y[i] *= g;
+    }
+    delay_.process(send_l, send_r, wet_l, wet_r, int(frames), 0.9f);
     tape_.process(wet_l, wet_r, wet_l, wet_r, int(frames));
     enaga_add(left, wet_l, int(frames));
     enaga_add(right, wet_r, int(frames));

@@ -883,13 +883,13 @@ void easydaw_wind_out(float *restrict out, const float *restrict x, const float 
 }
 
 void easydaw_tilt(float *restrict x, uint32_t n, float *restrict state, float cd, float dcd, float wet, float dwet, float br,
-                  float dbr) {
+                  float dbr, float kb) {
     float ld = state[0], lb = state[1];
     for (uint32_t i = 0; i < n; i++) {
         cd += dcd, wet += dwet, br += dbr;
         const float v = x[i];
         ld += cd * (v - ld);
-        lb += 0.18f * (v - lb);
+        lb += kb * (v - lb);
         x[i] = v + wet * (ld - v) + br * (v - lb);
     }
     state[0] = ld, state[1] = lb;
@@ -911,8 +911,8 @@ void easydaw_vowel(float *restrict x, uint32_t n, float *restrict state, float v
     state[0] = l1, state[1] = b1, state[2] = l2, state[3] = b2;
 }
 
-void easydaw_peak(float *restrict x, uint32_t n, float *restrict state, float add, float dadd) {
-    const float q = 0.25f, f1 = 0.157f;
+void easydaw_peak(float *restrict x, uint32_t n, float *restrict state, float add, float dadd, float f1) {
+    const float q = 0.25f;
     float low = state[0], band = state[1];
     for (uint32_t i = 0; i < n; i++) {
         add += dadd;
@@ -925,14 +925,14 @@ void easydaw_peak(float *restrict x, uint32_t n, float *restrict state, float ad
     state[0] = low, state[1] = band;
 }
 
-void easydaw_octave(float *restrict x, uint32_t n, float *restrict state, float add, float dadd) {
+void easydaw_octave(float *restrict x, uint32_t n, float *restrict state, float add, float dadd, float kl, float kd) {
     float dc = state[0], lp = state[1];
     for (uint32_t i = 0; i < n; i++) {
         add += dadd;
         const float v = x[i];
-        lp += 0.08f * (v - lp);
+        lp += kl * (v - lp);
         const float r = enaga_abs(0.5f * v + lp);
-        dc += 0.002f * (r - dc);
+        dc += kd * (r - dc);
         x[i] = v + add * (r - dc);
     }
     state[0] = dc, state[1] = lp;
@@ -966,15 +966,16 @@ void easydaw_fm_delay(float *restrict x, uint32_t n, float *ring, uint32_t mask,
     state[0] = depth, state[1] = mixed, state[2] = ph, *at_io = at;
 }
 
-void easydaw_tone_noise(float *restrict x, uint32_t n, float *restrict state, uint32_t *restrict seed_io, float damount) {
+void easydaw_tone_noise(float *restrict x, uint32_t n, float *restrict state, uint32_t *restrict seed_io, float damount, const float *restrict k) {
+    const float ku = k[0], kd = k[1], kl = k[2];
     float amount = state[0], env = state[1], lp = state[2];
     uint32_t seed = *seed_io;
     for (uint32_t i = 0; i < n; i++) {
         amount += damount;
         const float v = x[i], a = enaga_abs(v);
-        env += (a > env ? 0.05f : 0.0004f) * (a - env);
+        env += (a > env ? ku : kd) * (a - env);
         seed = seed * 1664525u + 1013904223u;
-        lp += 0.5f * ((float)(int32_t)seed * (1.0f / 2147483648.0f) - lp);
+        lp += kl * ((float)(int32_t)seed * (1.0f / 2147483648.0f) - lp);
         x[i] = v + amount * env * lp;
     }
     state[0] = amount, state[1] = env, state[2] = lp, *seed_io = seed;
@@ -987,13 +988,14 @@ void easydaw_vibrato(float *restrict x, uint32_t n, float *ring, uint32_t mask, 
     const float *restrict const r = ring;
     float vib_mix = state[0], depth_v = state[1], cho = state[2], depth_c = state[3], pv = state[4], pc = state[5];
     const float dvm = steps[0], ddv = steps[1], dcho = steps[2], ddc = steps[3], step_v = steps[4], step_c = steps[5];
+    const float base_v = steps[6], base_c = steps[7];
     const float size = (float)(mask + 1);
     uint32_t at = *at_io;
     for (uint32_t i = 0; i < n; i++) {
         vib_mix += dvm, depth_v += ddv, cho += dcho, depth_c += ddc;
         const float v = x[i];
         w[at] = v;
-        const float dv = 300.0f + depth_v * enaga_sin_turns(pv), dc = 500.0f + depth_c * enaga_sin_turns(pc);
+        const float dv = base_v + depth_v * enaga_sin_turns(pv), dc = base_c + depth_c * enaga_sin_turns(pc);
         pv += step_v, pc += step_c;
         pv -= pv >= 1.0f ? 1.0f : 0.0f, pc -= pc >= 1.0f ? 1.0f : 0.0f;
         const float rv = (float)at - dv + size, rc = (float)at - dc + size;

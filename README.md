@@ -57,10 +57,10 @@ C'est tout ce qu'il faut pour faire tourner un premier rythme.
 
 ## Les gestes à connaître
 
-- **Les menus de la piste** : toucher encore le `TRK` de la piste ouvre ses menus ; le toucher encore passe au suivant. **Tenir** un `TRK` revient aux notes.
+- **Les menus de la piste** : toucher encore le `TRK` de la piste ouvre ses menus, dans l'ordre **MIDI > SYNTHESE > PISTE** ; le toucher encore passe au suivant, et ils se rouvrent là où on les a laissés. **Tenir** un `TRK` revient aux notes.
 - **Les boutons A, B, C, D** : la plupart du temps, **appuyer** sur un bouton ouvre un sous-menu de 4 réglages, qu'on tourne sur les 4 boutons ; rappuyer le referme. **Tenir** le bouton remet ces 4 réglages comme au début.
 - **`VALUE`** : tourné, le volume de la piste ; appuyé, son mix.
-- **`STEP` tenu** : on règle cette note seule (force, durée, hauteur...).
+- **`STEP` tenu** : on règle cette note seule (force, durée, hauteur...). En tournant `A-D` sans appuyer, le réglage mis sur ce bouton monte ou descend pour cette note seulement.
 - **`CLR`** : une fois = la ligne choisie, deux fois = les mouvements enregistrés, tenu = toute la mesure (après une question). **`FUNC + CLR`** annule, **`FUNC + OK`** refait.
 - **`FUNC`** sert aux raccourcis : `FUNC + ▲` copie, `FUNC + ▼` colle, partout.
 - **`F7`** montre tout le morceau (`GLOBAL`), **`F4`** les morceaux de la carte.

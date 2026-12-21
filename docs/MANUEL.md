@@ -174,6 +174,14 @@ Le troisième étage : ce qui arrive au son après l'instrument. Le menu est **l
 - **SALE** : `LOFI` = jusqu'au milieu une cassette, au-delà une petite radio. `CRUNCH` = moins d'échantillons, un son usé.
 - **Batterie** : par défaut les réglages valent pour tout le kit ; **pad tenu** + bouton tourné = ce son seulement.
 
+### L'ordre des effets
+
+L'ordre dans lequel les effets s'enchaînent change beaucoup le son : une disto avant un filtre n'a pas la même couleur qu'après. Beaucoup de logiciels laissent le choisir ; EasyDAW le fige, pour rester simple. Voici le chemin du son, de haut en bas :
+
+![L'ordre des effets : instrument, couleur, égaliseur, saleté, mouvement, filtre, rythme, mix, envois, puis les effets du morceau et le master](img/ordre-des-effets.png)
+
+En bref : d'abord le son, puis on le salit, puis le filtre l'adoucit, puis le rythme et le mix. Les envois (REVERB, DELAI) partent après le volume de la piste. Le master finit toujours par le limiteur : le son ne craque jamais à la sortie.
+
 ### Le mix de la piste (`VALUE`)
 
 `VALUE` tourné = le volume de la piste ; appuyé, `VOLUME`, `PAN`, `GRAVE`, `AIGU` sur A-D (appuyé encore : retour). Le volume général est le bouton VOLUME de la machine.

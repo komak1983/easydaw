@@ -516,6 +516,7 @@ public:
             const int v = (was.active ? was.value : master_now(p)) + delta;   // the hand first, not what plays
             groove_.record_master_movement(p, step, v);
             master_touch_[p] = {true, -1, 0, groove_.master_movement(p, step), step, kSteps, was.active ? was.first_step : step, false};
+            groove_.set_master_hand(p, master_touch_[p].value);   // (the hand first, until let go)
         } else {
             groove_.set_master(p, groove_.master(p) + delta);
             if (groove_.has_master_movements(p)) {
@@ -3983,10 +3984,10 @@ private:
             Touch &t = master_touch_[p];
             if (!t.active) continue;
             const int step = groove_.master_playhead();
-            if (!recording_ || !enaga::clock::running()) { t.active = false; continue; }
+            if (!recording_ || !enaga::clock::running()) { t.active = false, groove_.free_master_hand(p); continue; }
             if (step < 0 || step == t.last_step) continue;
             t.last_step = step;
-            if (--t.steps_left <= 0 || step == t.first_step) { t.active = false; continue; }
+            if (--t.steps_left <= 0 || step == t.first_step) { t.active = false, groove_.free_master_hand(p); continue; }
             groove_.record_master_movement(p, step, t.value);
         }
     }

@@ -1209,6 +1209,10 @@ public:
     // The global effects, and their movements (on the song's own steps: 16 a bar, as long as its longest track).
     int master(int p) const { return master_[p]; }
     void set_master(int p, int v) { master_[p] = clamp_master(p, v); }
+    // A global effect's knob turned while recording (simon: the hand first, as on the tracks): what it is set to wins
+    // over the steps it passes until the hand is let go (the touch over), so no recorded step pulls it back.
+    void set_master_hand(int p, int v) { master_hand_[p] = clamp_master(p, v), master_hand_on_ |= 1u << p; }
+    void free_master_hand(int p) { master_hand_on_ &= ~(1u << p); }
     // What each part of the sound costs, in the unit's processor cycles since the last reset (always 0 on a PC):
     // each track (by its number here), the sends (echo, reverbs, FLOU), the master (global effects, mastering,
     // limiter), and the whole render. Main context: read, then reset (the audio clears them at its next block).
@@ -1867,6 +1871,8 @@ private:
     Limiter limiter_;
     MixGain mix_gain_[int(kSoundCount) + 2 * int(kTrackCount)];
     Dub dub_fx_;                                      // DUB, the tape delay
+    int8_t master_hand_[kMasterAll] = {};            // set_master_hand: the knob's value while it is being recorded
+    uint32_t master_hand_on_ = 0;
     Blur voice_blur_[3];                              // FLOU, each voice track's own, right after the voice
     uint32_t voice_blur_tail_[3] = {};                // (frames its tail still sounds)
     float voice_blur_amt_[3] = {};                    // (its amount, gliding)
@@ -1877,7 +1883,7 @@ private:
     static int8_t clamp_master(int p, int v) {
         return int8_t(v < kMasterMin[p] ? kMasterMin[p] : v > kMasterMax[p] ? kMasterMax[p] : v);
     }
-    int master_value(int p) const;   // the step's movement, or the setting
+    int master_value(int p) const;   // the hand's, else the step's movement, else the setting
     float verb_l_[ENAGA_BLOCK_FRAMES] = {}, verb_r_[ENAGA_BLOCK_FRAMES] = {};
 };
 

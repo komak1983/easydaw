@@ -320,6 +320,7 @@ int Groove::note(int track, int row) const {
 }
 
 int Groove::master_value(int p) const {
+    if ((master_hand_on_ >> p) & 1u) return master_hand_[p];
     const int m = moved_now(kColMaster + p);
     return m != kNoMovement ? m : master_[p];
 }
@@ -1067,6 +1068,7 @@ void to_v33(Song &song) {
 
 bool Groove::load_from(Song &song, int *tempo) {
     col_changed();
+    master_hand_on_ = 0;
     if (song.magic == kSongMagic && song.version == kSongVersionV24) to_v25(song);
     if (song.magic == kSongMagic && song.version == kSongVersionV25) to_v26(song);
     if (song.magic == kSongMagic && song.version == kSongVersionV26) to_v27(song);

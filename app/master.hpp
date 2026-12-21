@@ -23,6 +23,7 @@ private:
     float held_[2] = {};
     float crush_in_ = 0.0f, crush_out_ = 0.0f, crush_gain_ = 1.0f;   // TRITURE brought back to the level that came in (never louder, simon)
     int hold_count_ = 0;
+    float crush_now_ = 0.0f;                           // TRITURE gliding to the knob (an automation's step clicked)
 };
 
 // PEIGNE: a comb filter, the mix fed back through a delay as long as one wave of the song's NOTE (an octave
@@ -37,6 +38,7 @@ private:
     float line_[2][kLine] = {};
     int at_ = 0;
     float wet_ = 0.0f;                                   // glides to the knob (no click)
+    float period_ = 0.0f;                                // the NOTE's wave length, glided
     float bass_ = 0.0f, low_dry_[2][2] = {}, low_wet_[2][2] = {};   // the lows (under ~350 Hz) always the mix's own (simon)
 };
 
@@ -73,6 +75,7 @@ private:
     static constexpr float kCutG = 0.0078f;             // one pole at about 60 Hz (48 kHz)
     float sat_in_ = 0.0f, sat_out_ = 0.0f, sat_gain_ = 0.5f;   // SATURATION: the levels in and out, its gain back
     float sat_low_[2] = {};                             // SATURATION: the lows kept out of it (a one-pole a side)
+    float limit_now_ = 0.0f;                            // SATURATION gliding to the knob (an automation's step clicked)
 };
 
 // The song's DELAI (the sends' echo): a ping-pong that starts in the middle and widens at each repeat, a little
@@ -169,7 +172,7 @@ private:
 // 32nd to a half, the beat's times on the way (a 16th, an 8th, a dotted 8th, a quarter, a dotted quarter, a half:
 // named on the screen when passed, never held there). Each turn, by hand or recorded, wakes it: the whole mix
 // sent in at half, the repeats almost endless while it is played; left alone, the sending stops within a beat and the
-// repeats die away within a bar. A new time glides the tape there (the pitch bends: a scratch). Through Enaga's
+// repeats die away over a bar and a half. A new time glides the tape there (the pitch bends: a scratch). Through Enaga's
 // stereo delay and tape (wow, flutter, saturation, a high cut). Audio context, but for init().
 class Dub {
 public:

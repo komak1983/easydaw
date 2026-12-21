@@ -36,6 +36,7 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 2. Copier le dossier `ENAGA` à la racine de la carte SD de la SmplTrek (s'il existe déjà, accepter de fusionner).
 3. Sur la machine (avec Enaga 1.0 ou plus récent), choisir **EASYDAW** dans le menu.
 4. Au tout premier démarrage, choisir la langue : `◀` **FRANCAIS** ou `▶` **ENGLISH**. C'est gardé sur la carte ; pour changer plus tard, tourner `VALUE` dans l'aide (`F3`).
+   L'anglais est traduit par **Robert Taylor** ([son fork](https://github.com/robthecunninglinguist-web/easydaw-en)). Merci à lui !
 
 (Le fichier `EASYDAW.ENA` seul sert à la page Apps d'Enaga ; à la main, il doit s'appeler `APP.ENA` dans `ENAGA/APPS/EASYDAW/`.)
 
@@ -45,12 +46,12 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 
 1. **Choisir une piste** : les 7 pads du haut (`TRK 1` à `TRK 7`). TRK 1 = batterie, TRK 2 à 4 = instruments, TRK 5 à 7 = voix.
 2. **Jouer** : les 8 pads du bas jouent les sons (batterie) ou les notes (instruments, toujours dans la gamme : pas de fausse note).
-3. **Poser des notes** : `▲ / ▼` choisit la ligne (un son, ou une note), puis `STEP 1-16` pose ou enlève la note sur ce pas. Toucher un pad choisit aussi sa ligne.
+3. **Poser des notes** : `▲ / ▼` choisit la ligne (un son, ou une note), puis `STEP 1-16` pose ou enlève la note sur ce pas. Toucher un pad choisit aussi sa ligne. Un pad tenu + `▲ / ▼` monte ou descend toutes ses notes d'un demi-ton (batterie : ce son).
 4. **Écouter** : `PLAY` lance, `STOP` arrête.
 5. **Changer de son** : `F8` (le crayon) ouvre la liste des sons de la piste.
 6. **Régler** : toucher encore le `TRK` de la piste ouvre ses menus, puis `A`, `B`, `C` ou `D` (appuyés) montrent 4 réglages sur les 4 boutons.
 7. **Enregistrer ce qu'on joue** : `REC` puis `PLAY` ; les pads joués et les boutons tournés sont gardés dans le morceau.
-8. **Perdu ?** `F3` montre l'aide de l'écran où l'on est. `FUNC` touché seul montre les raccourcis de cet écran. Dans l'aide, `VALUE` change la langue (français / anglais).
+8. **Perdu ?** `F3` montre l'aide de l'écran où l'on est, avec ses raccourcis `FUNC` et ceux de partout ; `▲ / ▼` la font défiler, `F3` encore la ferme. `FUNC` touché seul montre les raccourcis de cet écran. Dans l'aide, `VALUE` change la langue (français / anglais).
 
 ---
 
@@ -93,6 +94,7 @@ Les pistes ont les couleurs de l'arc-en-ciel ; une piste muette est blanche. En 
 Tenir un `STEP` : la séquence reste à l'écran, le pas tenu est encadré et le titre dit `EDITION`. Tout de suite :
 
 - **`▲ / ▼` = `FORCE`** de la note (par 10 ; tenu, ça défile) ; **`◀ / ▶` = `DUREE`** (un pas par appui). On voit la note s'éclaircir ou s'allonger.
+- **`OCTAVE ▶` = l'octave au-dessus en plus**, **`OCTAVE ◀` = celle du dessous** (piano, nappe ; encore = l'enlève) : la note sonne doublée, un trait au-dessus ou en dessous du pas le montre. En enregistrant, rejouer le même pad dans une autre octave sur le même pas fait pareil.
 - **Appuyer sur une lettre** ouvre sa page (son nom s'affiche dans le titre), puis les boutons A-D la règlent :
 
 | Page | A | B | C | D |
@@ -112,7 +114,7 @@ Toucher le `TRK` de la piste où l'on est ouvre ses menus, puis passe de l'un à
 
 - **Appuyer** sur A, B, C ou D ouvre ce groupe de 4 réglages (le titre dit lequel, par exemple `PISTE C: DYNAMIQUE`) ; rappuyer le referme. Le même réglage est à la même place sur toutes les pistes.
 - **Tenir** A, B, C ou D remet ce groupe comme au début.
-- **Hors menu**, les 4 boutons sont **libres** : tourner un réglage dans un menu, puis `FUNC + A` (ou B, C, D) le met sur ce bouton, pour cette piste. `FUNC + ce bouton tenu` le libère. Sur la batterie, un réglage pris sur un seul son reste à ce son.
+- **Hors menu**, les 4 boutons sont **libres** : tourner un réglage dans un menu, puis `FUNC + A` (ou B, C, D) le met sur ce bouton, pour cette piste. Un cadre dit ce qui a été mis sur quel bouton. `FUNC + ce bouton tenu` le libère. Sur la batterie, un réglage pris sur un seul son reste à ce son.
 - **VALUE** = le mix de la piste : tourné, son volume ; appuyé, `VOLUME`, `PAN`, `GRAVE`, `AIGU` sur A-D. Le volume général est le bouton VOLUME de la machine.
 - **Batterie** : par défaut les réglages valent pour tout le kit ; **pad tenu** + bouton tourné = ce son seulement.
 - Les réglages à quelques choix (TYPE, HACHE, ARPEGE...) avancent d'un choix par cran.
@@ -166,9 +168,9 @@ Toucher le `TRK` de la piste où l'on est ouvre ses menus, puis passe de l'un à
 
 ![GLOBAL, groupe A : GAMME, NOTE, PEIGNE, NOTE PEIGNE](docs/img/ecran-global-couleur.png)
 
-`F7` montre les 7 pistes et leurs pas ; `F7` encore revient à la piste.
+`F7` montre les 7 pistes et leurs pas (plus clair = joué plus fort), à gauche le niveau de chaque piste, à droite sa mesure qui joue et un point si elle a des automations ; `F7` encore revient à la piste.
 
-- **Couper une piste** : sur `GLOBAL`, toucher un `TRK` la rend muette (ou la remet) ; tenir un `TRK` = **SOLO**, on n'entend plus qu'elle (la tenir encore, ou toucher un `TRK`, arrête le solo). Mute et solo se jouent en direct, ils ne s'enregistrent pas ; les pads jouent toujours.
+- **Couper une piste** : sur `GLOBAL`, toucher un `TRK` la rend muette (ou la remet) ; tenir un `TRK` = **SOLO**, on n'entend plus qu'elle (la tenir encore, ou toucher un `TRK`, arrête le solo). Mute et solo se jouent en direct, ils ne s'enregistrent pas ; les pads jouent toujours. **De n'importe quel écran** : tenir un `TRK` + `STOP` coupe cette piste, `TRK` + `PLAY` la remet (on reste où l'on est). `PLAY` seul pendant la lecture remet tout : les pistes coupées et les notes en pause (le solo reste, il sert à éditer).
 - **Les 4 blocs** : les 2 touches sous l'écran choisissent un bloc, `OK` l'allume ou le coupe, `FUNC + ▲ / ▼` copie / colle un bloc, `FUNC + ▶ / ◀` le double sur le suivant / le précédent. En bas de l'écran de la piste, une ligne montre les 4 blocs : allumé = celui qui joue, gris = actif, pointillé = coupé ; un bloc demandé pendant la lecture clignote jusqu'à ce qu'il démarre.
 - **Les réglages du morceau** : A-D appuyés ouvrent ses 4 groupes. Hors groupe, les boutons A-D sont libres comme sur les pistes ; VALUE ne fait rien (le volume général = bouton VOLUME de la machine).
 
@@ -209,7 +211,7 @@ Toucher le `TRK` de la piste où l'on est ouvre ses menus, puis passe de l'un à
 
 ## Morceaux (`F4`) et sons (`F8`)
 
-- **`F4` : les morceaux** (en bas, la barre des 2 pages : morceaux / enregistrements, les touches sous l'écran) : 64 places (4 banques de 16, comme les `STEP`). `STEP` ou `OK` ouvre un morceau (celui en cours est gardé), les flèches parcourent les banques, `FUNC + OK` copie le morceau ouvert à la place choisie. `REC` exporte le morceau en WAV : il repart du début, `STOP` finit (dans le dossier `EXPORT` de la carte).
+- **`F4` : les morceaux** (en bas, la barre des 2 pages : morceaux / enregistrements, les touches sous l'écran) : 64 places (4 banques de 16, comme les `STEP`). `STEP` ou `OK` ouvre un morceau (celui en cours est gardé), les flèches parcourent les banques, `FUNC + ▲` copie le morceau choisi, `FUNC + ▼` le colle à la place choisie en demandant quoi : `◀` les **NOTES**, `▶` les **REGLAGES** (sons, effets, mix), `OK` **TOUT** (une place déjà prise demande d'appuyer encore). `FUNC + ◀ / ▶` double le morceau sur la place d'à côté. `REC` exporte le morceau en WAV : il repart du début, `STOP` finit (dans le dossier `EXPORT` de la carte).
 - **`F4`, puis une touche sous l'écran : les enregistrements** (WAV) : `▲ / ▼` choisir, `OK` écouter, le bouton A = à partir de quelle seconde, VALUE appuyé = renommer, un `TRK 5-7` = le charger sur cette piste (LOOPER : puis toucher un pad).
 - **`F8` : le son de la piste** :
   - **Batterie** : `▲ / ▼` change tout le kit. Toucher un pad : la liste de tous les sons de ce pad dans tous les kits, `◀ / ▶` d'une famille à l'autre ; le son change tout de suite.
@@ -225,3 +227,7 @@ Toucher le `TRK` de la piste où l'on est ouvre ses menus, puis passe de l'un à
 Chaque touche, en appui court, long et avec FUNC. Les boutons A-D écran par écran sont sur [la carte des encodeurs](docs/carte-encodeurs.html).
 
 ![Chaque touche : appui court, appui long, avec FUNC](docs/img/commandes-detail.png)
+
+## Merci
+
+- **Robert Taylor** : la traduction anglaise d'EasyDAW ([son fork easydaw-en](https://github.com/robthecunninglinguist-web/easydaw-en)). / *English translation by Robert Taylor.*

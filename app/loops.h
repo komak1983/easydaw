@@ -213,7 +213,8 @@ void easydaw_lofi_mix(float *x, const float *tape, uint32_t h, float *before, fl
 void easydaw_halve(float *half, const float *x, uint32_t h);
 void easydaw_wah(float *x, uint32_t n, float *state, float g, float k, float a, float mix, float peak);
 void easydaw_round_off(float *x, uint32_t n, float over);
-float easydaw_sub(float *mono, const float *one, uint32_t n, float e, float *ph, float dt, float gain, float step);
+float easydaw_sub(float *mono, const float *one, uint32_t n, float e, float *ph_io, float dt, float gain, float step, float up,
+                  float down);
 void easydaw_ramp(float *x, uint32_t n, float k, float step);
 float easydaw_tremolo(float *wl, float *wr, uint32_t n, float p, float step, float fx, float l, float r);
 

@@ -380,6 +380,22 @@ int main() {
                18000.0 + double(v) * 6000.0 / 128.0, 96);
     }
 
+    // A note's octave doubled (STEP held + OCTAVE): a second note an octave up plays with it, on a silent line.
+    {
+        double energy[2] = {0.0, 0.0};
+        for (int doubled = 0; doubled < 2; doubled++) {
+            Groove groove;
+            for (int tr = 0; tr < kTrackCount; tr++) groove.clear_track(tr);
+            groove.set_step(kPiano, 0, 0, true);
+            if (doubled) groove.set_octave_bits(kPiano, 0, 0, 1);
+            run_clock(120.0f, 0);
+            const Buffer out = channel(run(groove, 0.5), 0);
+            for (float x : out) energy[doubled] += double(x) * double(x);
+            if (doubled) t.check("the doubled octave is kept on its step", groove.octave_bits(kPiano, 0, 0) == 1 && groove.pitch_movement(kPiano, 0, 0) == 0);
+        }
+        t.above("a doubled note sounds fuller", energy[1], energy[0] * 1.2);
+    }
+
     // A skip leaves out the next step's hit once (live recording, where the pad already played it).
     {
         Groove groove;

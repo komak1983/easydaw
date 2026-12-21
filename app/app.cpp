@@ -1406,13 +1406,13 @@ public:
             for (int y = 28; y < 128; y++)
                 for (int x = 0; x < 128; x++)
                     if (((x + y) & 3) == 0 || ((x - y) & 3) == 0) canvas.pixel(x, y, ((x >> 1) + (y >> 1)) & 1 ? 6 : 4);
-        {   // On the right edge, up into the name's box: the vu-meter of the track (GLOBAL: of the mix), up at once, down
+        {   // On the right edge: the vu-meter of the track (GLOBAL: of the mix), up at once, down
             // slowly; its volume marked across it (simon).
             float m[2];
             if (song_owner()) groove_.take_master(&m[0], &m[1]);
             else groove_.take_meters(track_, &m[0], &m[1]);
-            canvas.rect(122, 0, 6, 128, 0);
-            const int top = 1, h = 126 - top;
+            canvas.rect(122, 18, 6, 110, 0);
+            const int top = 19, h = 126 - top;   // (from the title down: the name above stays whole)
             for (int c = 0; c < 2; c++) {                // left, right
                 menu_level_[c] = m[c] > menu_level_[c] ? m[c] : menu_level_[c] * 0.85f;
                 const float db = menu_level_[c] > 1e-4f ? 20.0f * enaga::dsp::log10(menu_level_[c]) : -80.0f;   // -48 dB to 0
@@ -4234,7 +4234,7 @@ private:
         static const char *const kVoiceH[] = {"VOIX (TRK5-7)", "PAD: JOUE LE SON", "PAD+REC: ENREGISTRER", "STEP: POSER LE PAD",
             "STEP TENU: EDITION", "PAD+HAUT/BAS: 1/2 TON", "F8: LE SON EN DETAIL", "TRK ENCORE: MENU", "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE",
             "VALUE: MIX DE PISTE", "LOOPER PAD 8: CHANSON", nullptr};
-        static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: PISTE >", "  SYNTHESE > MIDI", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
+        static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: PISTE >", "  SYNTHESE > MIDI", "BOUTONS: SOMBRES MIDI", "  GRIS SYNTHESE", "  BLANCS PISTE", "A DROITE: VU-METRE", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
             "  LE MOUVEMENT", "CLR 1X: AUTOMATIONS", "A-D TENU: AU DEBUT", "MEME A-D: FERMER", "TRK TENU: SEQUENCE", nullptr};
         static const char *const kStepH[] = {"EDITION (STEP TENU)", "HAUT/BAS: FORCE", "< >: DUREE", "OCTAVE <>: + OCTAVE", "APPUIE UNE LETTRE:", "A NOTE: HAUTEUR", "  DECALE GAMME TON", "  (VOIX: DEBUT FIN)",
             "B REPETE: ROULEMENT", "C LIGNE: PAS ETIRE", "  DECALE MIROIR", "D MESURE: TRANSPOSE", "  HAUT/BAS DECALE", "  MIROIR (C D: LIGNE)", "DECALE: LA FIN", "  REVIENT AU DEBUT", "LACHE LE STEP: FINI",

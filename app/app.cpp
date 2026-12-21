@@ -3366,7 +3366,7 @@ public:
                 break;
             }
             default: {
-                static const char *const kBar[4] = {"DECALE", "TRANSPOSE", "MIROIR", "HAUT/BAS"};
+                static const char *const kBar[4] = {"TRANSPOSE", "HAUT/BAS", "DECALE", "MIROIR"};   // (C D as on LIGNE, simon)
                 name = kBar[k];
                 break;
             }
@@ -4185,7 +4185,7 @@ private:
         static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: PISTE >", "  SYNTHESE > MIDI", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
             "  LE MOUVEMENT", "CLR 1X: AUTOMATIONS", "A-D TENU: AU DEBUT", "MEME A-D: FERMER", "TRK TENU: SEQUENCE", nullptr};
         static const char *const kStepH[] = {"EDITION (STEP TENU)", "HAUT/BAS: FORCE", "< >: DUREE", "OCTAVE <>: + OCTAVE", "APPUIE UNE LETTRE:", "A NOTE: HAUTEUR", "  DECALE GAMME TON", "  (VOIX: DEBUT FIN)",
-            "B REPETE: ROULEMENT", "C LIGNE: PAS ETIRE", "  DECALE MIROIR", "D MESURE: DECALE", "  TRANSPOSE MIROIRS", "DECALE: LA FIN", "  REVIENT AU DEBUT", "LACHE LE STEP: FINI",
+            "B REPETE: ROULEMENT", "C LIGNE: PAS ETIRE", "  DECALE MIROIR", "D MESURE: TRANSPOSE", "  HAUT/BAS DECALE", "  MIROIR (C D: LIGNE)", "DECALE: LA FIN", "  REVIENT AU DEBUT", "LACHE LE STEP: FINI",
             "CLR: EFFACE LE REGL.", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "HAUT: COPIE MESURE", "BAS: COLLE MESURE", "< >: DOUBLE MESURE",
             "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER", "  REGLAGE TOURNE", "A-D TENU: LE LIBERE", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", nullptr};
@@ -4985,10 +4985,10 @@ private:
             else bar_time(1u << row, 0, true);
             return;
         }
-        if (k == 0) bar_time(0xFFu, way, false);
-        else if (k == 1) bar_rows(way, false);
-        else if (k == 2) bar_time(0xFFu, 0, true);
-        else bar_rows(0, true);
+        if (k == 0) bar_rows(way, false);              // TRANSPOSE, HAUT/BAS, then DECALE MIROIR where LIGNE has them
+        else if (k == 1) bar_rows(0, true);
+        else if (k == 2) bar_time(0xFFu, way, false);
+        else bar_time(0xFFu, 0, true);
     }
     // DECALE: the note of the line chosen (each note of a chord its own), half a step before to half a step after.
     void nudge_turn(int delta) {

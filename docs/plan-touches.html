@@ -70,10 +70,10 @@ const rows = [
   ["F4", [["morceaux (64) ; puis les touches sous l'écran : enregistrements","d"]], [["libre","f"]], [["libre","f"]]],
   ["F5 PLAY", [["lecture ; pad tenu : cette note revient","d"]], [["libre","f"]], [["libre","f"]]],
   ["F6 STOP", [["arrêt ; pad tenu en lecture : cette note en pause","d"]], [["libre","f"]], [["libre","f"]]],
-  ["F7", [["GLOBAL : le morceau ; TRK = muet / remis, tenu = elle seule ; sous l'écran : blocs, OK on / off, FUNC + ▲ / ▼ copie / colle un bloc","d"]], [["+ TRK : muet / solo","d"]], [["libre","f"]]],
+  ["F7", [["GLOBAL : le morceau ; TRK = muet / remis, tenu = elle seule ; sous l'écran : blocs, OK on / off, FUNC + ▲ / ▼ copie / colle un bloc","d"]], [["libre","f"]], [["libre","f"]]],
   ["F8", [["le son de la piste : kits ; TRK 2-4 : toutes les basses, pianos, nappes ; voix : découpes, boucles","d"]], [["sons enregistrés","d"]], [["libre","f"]]],
   ["Sous l'écran", [["mesure (1 à 4) ; GLOBAL : bloc ; F4 : enregistrements","d"]], [["libre","f"]], [["libre","f"]]],
-  ["◀ ▶", [["libres ; STEP tenu : DUREE de la note","d"]], [], [["libre","f"]]],
+  ["◀ ▶", [["libres ; STEP tenu : DUREE de la note","d"]], [], [["▶ doubler la mesure sur la suivante, ◀ sur la précédente (GLOBAL : le bloc)","d"]]],
   ["▲ ▼", [["la ligne (le son) ; STEP tenu : FORCE de la note","d"]], [], [["▲ copier la mesure (GLOBAL : le bloc), ▼ la coller","d"]]],
   ["OK", [["page vide après la dernière mesure : l'ajouter ; dernière : l'enlever","d"]], [["libre","f"]], [["refaire","d"]]],
   ["CLR", [["effacer (voir plus bas)","d"]], [["toutes les notes de la mesure (OUI / NON)","d"]], [["annuler","d"]]],
@@ -84,7 +84,7 @@ const rows = [
   ["TRK 1-7", [["choisir la piste, voir sa séquence (couleurs de l'arc-en-ciel ; muette : blanche) ; encore : ses menus PISTE, SYNTHESE, MIDI","d"]], [["ferme les menus : la séquence","d"]], [["libre","f"]]],
   ["8 pads", [["jouer (sensibles à la force)","d"]], [["batterie + A-D : ce son seul ; + STOP / PLAY : pause / reprise ; + CLR : ses notes ; voix + REC : enregistrer","d"]], []],
 ];
-const free = ["F3 + FUNC","F4 long","F4 + FUNC","PLAY long","STOP long","F7 + FUNC","F8 + FUNC","OK long","VALUE long","STEP + FUNC","Octave + FUNC","Sous l'écran : long","TRK + FUNC"];
+const free = ["F3 + FUNC","F7 long","F4 long","F4 + FUNC","PLAY long","STOP long","F7 + FUNC","F8 + FUNC","OK long","VALUE long","STEP + FUNC","Octave + FUNC","Sous l'écran : long","TRK + FUNC"];
 const tag = ([t,s]) => `<span class="t ${s}">${t}</span>`;
 const cell = a => a.length ? a.map(tag).join("<br>") : "";
 document.getElementById("rows").innerHTML = rows.map(([n,a,b,c]) => `<tr><td>${n}</td><td>${cell(a)}</td><td>${cell(b)}</td><td>${cell(c)}</td></tr>`).join("");
@@ -101,7 +101,7 @@ const key = (x, yy, w, h, st, face, under, r=3) => {
   return `<rect x="${x-w/2}" y="${y(yy)-h/2}" width="${w}" height="${h}" rx="${r}" fill="${free?"#3a404a":C[st]}" ${free?'stroke="#9aa6b6" stroke-dasharray="2 1.5" stroke-width="0.8"':''}/>` +
     lab(x, y(yy)+1.8, face, 5.4, "#fff") + (under ? lab(x, y(yy)+h/2+5.5, under, 4.4, "#c9d3df") : "");
 };
-const fk = [[98,174,"F1","FUNC","d"],[135,174,"F2","REC","d"],[172,174,"F3","aide · CPU","d"],[209,174,"F4","morceaux","d"],
+const fk = [[98,174,"F1","FUNC","d"],[135,174,"F2","REC","d"],[172,174,"F3","aide (long : CPU)","d"],[209,174,"F4","morceaux","d"],
             [98,200,"F5","PLAY","d"],[135,200,"F6","STOP","d"],[172,200,"F7","global · on/off","d"],[209,200,"F8","instru · sons","d"]];
 for (const [x,yy,f,u,st] of fk) s += key(x, yy, 30, 12, st, f, u);
 s += key(132,153,22,7,"d","◀","") + key(166,153,22,7,"d","▶","") + lab(149, y(163), "mesure / page", 4.4, "#c9d3df");

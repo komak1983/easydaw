@@ -978,6 +978,34 @@ void easydaw_vibrato(float *restrict x, uint32_t n, float *ring, uint32_t mask, 
     *at_io = at;
 }
 
+void easydaw_unison(float *restrict x, uint32_t n, float *ring, uint32_t mask, uint32_t *restrict at_io, float *restrict state,
+                    const float *restrict steps) {
+    float *restrict const w = ring;
+    const float *restrict const r = ring;
+    float mix = state[0], base = state[1], depth = state[2], p1 = state[3], p2 = state[4];
+    const float dmix = steps[0], dbase = steps[1], ddepth = steps[2];
+    const float size = (float)(mask + 1);
+    uint32_t at = *at_io;
+    for (uint32_t i = 0; i < n; i++) {
+        mix += dmix, base += dbase, depth += ddepth;
+        const float v = x[i];
+        w[at] = v;
+        const float d1 = base + depth * (1.0f + enaga_sin_turns(p1)), d2 = 1.7f * base + depth * (1.0f + enaga_sin_turns(p2));
+        p1 += 1.55e-5f, p2 += 2.2e-5f;                 // (0.37 and 0.53 Hz at 24 kHz)
+        p1 -= p1 >= 1.0f ? 1.0f : 0.0f, p2 -= p2 >= 1.0f ? 1.0f : 0.0f;
+        const float r1 = (float)at - d1 + size, r2 = (float)at - d2 + size;
+        const int32_t j1 = (int32_t)r1, j2 = (int32_t)r2;
+        const uint32_t i1 = (uint32_t)j1 & mask, i2 = (uint32_t)j2 & mask;
+        const float f1 = r1 - (float)j1, f2 = r2 - (float)j2;
+        const float t1 = r[i1] + (r[(i1 + 1) & mask] - r[i1]) * f1;
+        const float t2 = r[i2] + (r[(i2 + 1) & mask] - r[i2]) * f2;
+        x[i] = (v + 0.5f * mix * (t1 + t2)) * (1.0f - 0.2f * mix);
+        at = (at + 1) & mask;
+    }
+    state[0] = mix, state[1] = base, state[2] = depth, state[3] = p1, state[4] = p2;
+    *at_io = at;
+}
+
 void easydaw_drum_wave(float *restrict out, uint32_t n, float *restrict state, int32_t wave, float base, float bend,
                        float bend_keep, float body_keep, float ratio2, float level2, float hard, float width) {
     float pitch = state[0], phase = state[1], phase2 = state[2], amp = state[3];
@@ -1186,7 +1214,7 @@ void easydaw_kick_follow(float *restrict duck, const float *restrict lows, uint3
         lp += 0.0156f * (lows[i] - lp);
         const float a = enaga_abs(lp);
         env += (a > env ? 0.0042f : back) * (a - env);
-        const float d = env * (1.0f / 0.8f);
+        const float d = env * (1.0f / 0.5f);   // (a kick at its usual level: all the way down; was 0.8, barely heard)
         duck[i] = d < 1.0f ? d : 1.0f;
     }
     state[0] = lp, state[1] = env;
@@ -1214,23 +1242,34 @@ void easydaw_chop(float *restrict x, uint32_t n, float *restrict state, int32_t 
     *rise_io = rise;
 }
 
-// PUNCH: two followers of the kit's level; tr[] the gain (never above 1). state = {fast, slow}; p glides by dp.
+// PUNCH: two followers of the kit's level; tr[] the gain (never above 1). state = {fast, hold, slow, gain}; p glides by dp.
+// The quick one holds its peak 12 ms before letting go (a kick's slow wave never makes it ripple: no grain), the slow one
+// follows the quick one; the gain then glides down (about 1 ms), so it never moves at the wave's own pace.
 void easydaw_punch(float *restrict tr, const float *restrict l, const float *restrict r, uint32_t n, float *restrict state,
                    float p, float dp) {
-    float fast = state[0], slow = state[1];
+    float fast = state[0], hold = state[1], slow = state[2], g = state[3];
     for (uint32_t i = 0; i < n; i++) {
         const float a = enaga_abs(l[i]) + enaga_abs(r[i]);
-        fast += (a > fast ? 0.3f : 0.006f) * (a - fast);
-        slow += (a > slow ? 0.003f : 0.0006f) * (a - slow);
+        const int32_t above = a > fast;
+        const int32_t held = hold > 0.0f;
+        fast = above ? a : held ? fast : fast * 0.9985f;
+        hold = above ? 576.0f : hold - 1.0f;
+        slow += (fast > slow ? 0.0004f : 0.00015f) * (fast - slow);
         tr[i] = (fast - slow) * enaga_reciprocal(fast + 1e-5f);
     }
-    state[0] = fast, state[1] = slow;
+    state[0] = fast, state[1] = hold, state[2] = slow;
     for (uint32_t i = 0; i < n; i++) {
         p += dp;
         const float v = tr[i], t = v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v;
         const float up = p > 0.0f ? p : 0.0f, down = p < 0.0f ? -p : 0.0f;
         tr[i] = enaga_reciprocal(1.0f + 6.0f * (up * (1.0f - t) + down * t));
     }
+    for (uint32_t i = 0; i < n; i++) {
+        const float to = tr[i];
+        g += (to > g ? 0.25f : 0.03f) * (to - g);   // (up at once: a hit kept whole; down in about 1 ms)
+        tr[i] = g;
+    }
+    state[3] = g;
 }
 
 // FLANGER: fed back through a 512-frame memory read t frames back. state = {feed, time}; t glides by dt, feed by df.

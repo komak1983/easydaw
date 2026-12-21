@@ -880,8 +880,10 @@ public:
     // (cut in time), AUTOPAN; FREQUENCE (the drums' and voices' filter: TRK 2-4 keep their FILTRE param).
     // The drums then have each drum's FLANGER and TEMPS FLANG (k = kDrumFlange + row * 2 + 0 or 1).
     enum StripSetting : int { kEchoRepeats, kEchoSteps, kEchoFall, kLowCut, kLowReso, kWidth, kLofi, kArpSpeed, kBassVibrato, kBassOctave, kFlanger,
-                              kVibDelay, kBassWidth, kFilterEnv, kCrunch, kDuck, kHache, kAutoPan, kFreq };   // (kBassWidth: LARGEUR ONDE, the bass's)   // RETARD VIB (pad, winds): the vibrato comes in later, on the notes held
-    static constexpr int kStripSettings = 19, kDrumFlange = kStripSettings, kDrumStrip = kDrumFlange + kRows * 2;
+                              kVibDelay, kBassWidth, kFilterEnv, kCrunch, kDuck, kHache, kAutoPan, kFreq, kBend, kMidiOut, kMidiIn,
+                              kTremolo, kTremRate, kUnison, kUnisonGap, kRobotVoice };   // the voices' SYNTHESE: TREMOLO VIT TREMOLO (C3-C4), UNISSON ECART (KEY A1-A2), VOIX ROBOT (LOOPER A2, -64..64)
+                                 // kMidiOut / kMidiIn: CANAL OUT / IN (MIDI D), 0 off or 1-16   // kBend: PITCH (MIDI A D), -64..64 = -2..+2 semitones   // (kBassWidth: LARGEUR ONDE, the bass's)   // RETARD VIB (pad, winds): the vibrato comes in later, on the notes held
+    static constexpr int kStripSettings = 27, kDrumFlange = kStripSettings, kDrumStrip = kDrumFlange + kRows * 2;
     static constexpr int kStripLanes = kTrackCount * kStripSettings + kRows * 2;
     static constexpr int strip_count(int track) { return track == kDrums ? kDrumStrip : track >= 0 && track < kTrackCount ? kStripSettings : 0; }
     static constexpr int strip_lane(int track, int k) {
@@ -897,10 +899,13 @@ public:
     static constexpr int chop_middle(int c) { return c <= 0 ? 0 : 1 + ((c - 1) * kSoundMax + kSoundMax / 2) / (kChopChoices - 1); }
     // ENV FILTRE is two-way, -64 (each note closes the filter) to 64 (opens it); the others 0-127.
     static constexpr bool strip_two_way(int l) {   // (and the drums' PUNCH, on their POMPE's lane)
-        return l < kTrackCount * kStripSettings && (l % kStripSettings == kFilterEnv || l == kDrums * kStripSettings + kDuck);
+        return l < kTrackCount * kStripSettings && (l % kStripSettings == kFilterEnv || l % kStripSettings == kBend || l % kStripSettings == kRobotVoice || l == kDrums * kStripSettings + kDuck);
+    }
+    static constexpr bool strip_channel(int l) {
+        return l < kTrackCount * kStripSettings && (l % kStripSettings == kMidiOut || l % kStripSettings == kMidiIn);
     }
     static constexpr int strip_clamp(int l, int v) {
-        return strip_two_way(l) ? (v < -64 ? -64 : v > 64 ? 64 : v) : (v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
+        return strip_channel(l) ? (v < 0 ? 0 : v > 16 ? 16 : v) : strip_two_way(l) ? (v < -64 ? -64 : v > 64 ? 64 : v) : (v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
     }
     int strip_get(int track, int k) const { const int l = strip_lane(track, k); return l < 0 ? 0 : int(strip_val_[l]); }
     void set_strip(int track, int k, int v) {
@@ -1282,6 +1287,13 @@ public:
 
     // Plays a row now (a pad), velocity 1-127; release() ends a held bass note. render() does it at its next block.
     void hit(int track, int row, int velocity);
+    // A note from MIDI IN: the row's note moved `shift` semitones (live, as the pads' OCTAVE), so any note plays exact.
+    void hit_shifted(int track, int row, int velocity, int shift);
+    // The pitch movement a note `incoming` (MIDI) needs on this row's step: what a recorded step then plays exactly.
+    int midi_pitch(int track, int row, int incoming) const { return incoming - note(track, row) - value(track, row, kPitch, -1); }
+    // MIDI OUT (CANAL OUT, MIDI D): each note started (steps, pads, arpeggio, echo) sent on, and off when it ends.
+    // Drums and the SPLIT and LOOPER pads: 36 + the row (C1 to G1); the others their note. Audio context.
+    void midi_all_off();
     void release(int track, int row);
     // A pad pressed again at once (a light touch, then the landing): the note it started, as firm as `velocity` (no new note).
     void lift(int track, int row, int velocity);
@@ -1481,6 +1493,15 @@ private:
     uint32_t ext_copy(uint8_t *buffer, bool out);      // as pattern_copy: the three arrays, to or from a buffer
     volatile uint32_t requests_[kTrackCount][kRows] = {};
     volatile uint8_t request_velocity_[kTrackCount][kRows] = {};
+    volatile int8_t request_shift_[kTrackCount][kRows] = {};   // MIDI IN: the hit's shift (hit_shifted)
+    int8_t live_shift_[kTrackCount][kRows] = {};               // and as the audio took it (pitch, step -1)
+    int8_t midi_note_[kTrackCount][kRows];                     // MIDI OUT: the note sent on each row (-1 none), its channel,
+    uint8_t midi_chan_[kTrackCount][kRows] = {};               // the frames left (-1: until let go)
+    int32_t midi_left_[kTrackCount][kRows] = {};
+    uint8_t midi_live_[kTrackCount] = {};                      // (a bit a row with a note on: nothing looked at otherwise)
+    void midi_on(int track, int row, int step, float velocity);
+    void midi_off(int track, int row);
+    void midi_tick(uint32_t frames);
     volatile uint32_t lifts_[kTrackCount][kRows] = {};
     volatile uint8_t lift_velocity_[kTrackCount][kRows] = {};
     uint32_t lifts_heard_[kTrackCount][kRows] = {};   // (audio context)
@@ -1537,7 +1558,7 @@ private:
     TrackTone track_tone(int t) const;
     void equalize(int t, int sub, float *mono, uint32_t n, bool half = false, const TrackTone *tt = nullptr);   // (half: at 24 kHz)
     // SON's second block, after GRAVE/AIGU: each track's (each drum's) own state.
-    struct ToneState { float env = 0.0f, held = 0.0f, low = 0.0f, top = 0.0f, comp = 0.0f, drive = 0.0f, radio = 0.0f; int count = 0; };   // comp, drive, radio: the amounts, gliding
+    struct ToneState { float env = 0.0f, held = 0.0f, low = 0.0f, top = 0.0f, comp = 0.0f, drive = 0.0f, radio = 0.0f, d_in = 0.0f, d_out = 0.0f, d_gain = 0.5f; int count = 0; };   // d_*: DISTO's levels in and out, its gain back   // comp, drive, radio: the amounts, gliding
     ToneState tone_state_[kToneSlots][kSoundCount];
     void shape(int t, int sub, float *mono, uint32_t n, bool half = false, const TrackTone *tt = nullptr);
     volatile int8_t tone_[kToneSlots][kToneSettings] = {};
@@ -1635,10 +1656,12 @@ private:
     int track_crush_count_[kTrackCount + 1] = {};    // PISTE's CRUNCH, a track each (+ the drums' right)
     float track_crush_held_[kTrackCount + 1] = {};
     float kick_lp_ = 0.0f, kick_env_ = 0.0f;          // BAISSE: the drums' lows, followed
-    float punch_ = 0.0f, punch_fast_ = 0.0f, punch_slow_ = 0.0f;   // PUNCH (the drums' PISTE C): its amount, its two followers
+    float punch_ = 0.0f, punch_fast_ = 0.0f, punch_slow_ = 0.0f, punch_hold_ = 0.0f, punch_gain_ = 1.0f;   // PUNCH (the drums' PISTE C): its amount, its followers, its gain
     void punch(float *left, float *right, uint32_t n);
     float duck_[ENAGA_BLOCK_FRAMES] = {};             // (how much under the kick, this block: 0 to 1)
     float chop_gain_[kTrackCount] = {}, chop_ph_[kTrackCount] = {};   // HACHE: how shut at the end of the last block (0 open), where in its length
+    float chop_boost_[kTrackCount] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};   // HACHE: its level brought back up (1: none)
+    bool chopping(int track) const { return chop_gain_[track] != 0.0f || chop_boost_[track] != 1.0f; }
     bool chop_rise_[kTrackCount] = {};               // (rising: a length just began)
     float beat_block_ = 0.0f, beat_now_ = 0.0f, beat_step_ = 0.0f;   // the song's beat at the block's start, at this part's, a frame's worth
     uint32_t track_hits_[kTrackCount] = {};           // notes started on the drums and voices (ENV FILTRE)
@@ -1667,12 +1690,22 @@ private:
     // A note's pitch: on a step, as the step has it (the octave it was put in is a HAUTEUR movement there); played
     // on a pad (step -1), in the octave the black buttons chose.
     int pitch(int track, int row, int step) const {
-        return value(track, row, kPitch, step) + (step < 0 ? 12 * octave_[track] : 0);
+        return value(track, row, kPitch, step) + (step < 0 ? 12 * octave_[track] + live_shift_[track][row] : 0);
     }
     volatile bool muted_[kTrackCount] = {};
     volatile int8_t solo_ = -1;
     volatile uint8_t paused_ = 0, paused_rows_[kTrackCount] = {};
     SliceVoice voices_[kVoiceTracks][kVoicePolyphony];
+    // TREMOLO and UNISSON of each voice track (mix_voice, at 24 kHz): the unison's ring and its state (mix base depth
+    // p1 p2), the tremolo's level now, its drift's target and clock, its sine's turn.
+    static constexpr uint32_t kUnisonRing = 1024;
+    float unison_ring_[kVoiceTracks][kUnisonRing] = {};
+    float unison_state_[kVoiceTracks][5] = {};
+    uint32_t unison_at_[kVoiceTracks] = {};
+    bool unison_used_[kVoiceTracks] = {};
+    float trem_level_[kVoiceTracks] = {1.0f, 1.0f, 1.0f}, trem_goal_[kVoiceTracks] = {}, trem_clock_[kVoiceTracks] = {}, trem_turn_[kVoiceTracks] = {};
+    uint32_t trem_seed_ = 22222u;
+    void voice_motion(int track, int slot, float *half, uint32_t m);
     float voice_last_[kVoiceTracks] = {};             // (a voice track's last frame at 24 kHz: mix_voice)
     uint32_t voice_owed_ = 0;                         // (a bit a voice track: that frame still to give)
     int voice_row_[kVoiceTracks] = {};                // each voice's row played last, for its sends
@@ -1680,6 +1713,9 @@ private:
     int8_t row_of_voice_[kVoiceTracks][kVoicePolyphony] = {};   // and the row each player plays (a pad's LED)
     int8_t loop_row_[kVoicePolyphony] = {};           // the LOOPER: the loop (row) each of its players plays
     enaga::seq::StepClock steps_;
+    float bend_now_[kTrackCount] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};   // PITCH: each track's ratio now, gliding (render)
+    float bend(int track);                           // its ratio for this block (moves bend_now_)
+    uint32_t swing_seed_ = 12345u;                   // the swing's small differences (render)
     int steps_swing_ = kSwingMin;                     // the swing steps_ was set for
     enaga::dsp::StereoDelay echo_fx_;
     bool echo_ready_ = false;

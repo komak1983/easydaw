@@ -92,6 +92,7 @@ easydaw_hard
 easydaw_fm_delay
 easydaw_tone_noise
 easydaw_vibrato
+easydaw_unison
 easydaw_robot
 easydaw_fade_in
 easydaw_fade_out

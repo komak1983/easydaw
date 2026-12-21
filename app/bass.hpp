@@ -37,6 +37,14 @@ public:
     // Worked out at 24 kHz (simon: optimised to the most), its frames half the mix's (Groove::mix_bass).
     static constexpr float rate() { return 0.5f * float(ENAGA_SAMPLE_RATE); }
     void render_add(float *out, uint32_t frames);
+    // PITCH (MIDI A D): the note bent, times as high (1: as played); its glide target too, so legato still glides.
+    void render_bent(float *out, uint32_t frames, float ratio) {
+        if (ratio == 1.0f) { render_add(out, frames); return; }
+        const float target = target_dt_;
+        dt_ *= ratio, target_dt_ *= ratio;
+        render_add(out, frames);
+        dt_ /= ratio, target_dt_ = target;
+    }
     bool active() const { return stage_ != kIdle; }
     bool gate() const { return stage_ == kAttack || stage_ == kHold; }
 

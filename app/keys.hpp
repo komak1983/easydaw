@@ -23,6 +23,7 @@ public:
     void hurry();                                     // let go, gone in about 10 ms (its place wanted for a new note)
     // VAGUE: 0 still to 1, a slow, wide vibrato; rate: times as fast.
     void set_wobble(float amount, float rate = 1.0f) { wobble_ = amount; wobble_rate_ = rate; }
+    void set_pitch(float ratio) { pitch_ = ratio; }   // PITCH (MIDI A D): the note bent, times as high (1: as played)
     // SOUFFLE (SYNTHESE D1, 0 to 1, 0 as made): air in the sound, through its own filter, for the notes started after.
     void set_breath(float amount) { breath_next_ = amount < 0.0f ? 0.0f : amount > 1.0f ? 1.0f : amount; }
     void render_add(float *out, uint32_t frames) { lift_.render(out, frames, [this](float *o, uint32_t f) { render_body(o, f); }); }
@@ -40,7 +41,7 @@ private:
     float dt_ = 0.0f, phase_a_ = 0.0f, phase_b_ = 0.37f;
     float amp_ = 0.0f, velocity_ = 1.0f, attack_step_ = 0.0f, release_keep_ = 0.0f;
     float cutoff_ = 2000.0f, ic1_ = 0.0f, ic2_ = 0.0f;
-    float wobble_ = 0.0f, lfo_ = 0.0f, wobble_rate_ = 1.0f;
+    float wobble_ = 0.0f, lfo_ = 0.0f, wobble_rate_ = 1.0f, pitch_ = 1.0f;
     float level_ = -1.0f;                     // the level the last block ended on (-1: none yet, idle)
     bool chip_ = false;
     ChipDac dac_;                             // 8 BITS: its own 8-bit converter
@@ -67,6 +68,15 @@ public:
     // wooden body ringing under it; AMORTI: the highs die sooner than the lows.
     void set_shape(float hammer, float body, float damp) { hard_ = hammer; body_ = body; damp_ = damp; }
     void render_add(float *out, uint32_t frames);
+    // PITCH (MIDI A D): the note bent, times as high. The FM, 8 BITS and GUITARE kinds follow; the struck partials
+    // (PIANO, MARIMBA, KALIMBA, CLOCHES' modes) are set at the strike and don't, as the real ones.
+    void render_bent(float *out, uint32_t frames, float ratio) {
+        if (ratio == 1.0f) { render_add(out, frames); return; }
+        const float was = dt_;
+        dt_ *= ratio, pitch_ = ratio;
+        render_add(out, frames);
+        dt_ = was, pitch_ = 1.0f;
+    }
     bool active() const { return amp_ > 1e-4f || attack_ || offset_ > 1e-4f || offset_ < -1e-4f; }
     bool held() const { return !released_ && (amp_ > 1e-4f || attack_); }   // sounding, not let go (the pad's LED)
 
@@ -81,7 +91,7 @@ private:
     float index_ = 0.0f, tine_ = 0.0f;
     float lp_coef_ = 1.0f, lp_ = 0.0f;
     float last_ = 0.0f, offset_ = 0.0f;   // struck again while sounding: the old note's last value, faded out (no click)
-    float ratio_ = 1.0f, tine_ratio_ = 14.0f;
+    float ratio_ = 1.0f, tine_ratio_ = 14.0f, pitch_ = 1.0f;
     ChipDac dac_;                                      // 8 BITS: its own 8-bit converter
     float chip_bright_ = 1.0f, phase2_chip_ = 0.0f;   // 8 BITS: BRILLANT's width, INHARMONIE's second voice
     float index_s_ = 0.35f, index_floor_ = 0.25f, tine_s_ = 0.025f;   // how the bark and the tine fade
@@ -119,6 +129,7 @@ public:
     void hurry();                                     // let go, gone in about 10 ms (its place wanted for a new note)
     // VAGUE, as the pad's: 0 still to 1, a slow, wide swing of the pitch (and a little of the level); rate: times as fast.
     void set_wobble(float amount, float rate = 1.0f) { wobble_ = amount; wobble_rate_ = rate; }
+    void set_pitch(float ratio) { pitch_ = ratio; }   // PITCH (MIDI A D): the note bent, times as high (1: as played)
     // SOUFFLE (SYNTHESE D1, 0 to 1, 0 as made): more breath (the tubes' own noise; the others a breath added).
     void set_breath(float amount) { breath_next_ = amount < 0.0f ? 0.0f : amount > 1.0f ? 1.0f : amount; }
     void render_add(float *out, uint32_t frames) { lift_.render(out, frames, [this](float *o, uint32_t f) { render_body(o, f); }); }
@@ -142,7 +153,7 @@ private:
     float attack_step_ = 0.0f, release_keep_ = 0.0f, cutoff_ = 2000.0f;
     float lp1_ = 0.0f, lp2_ = 0.0f, hp_ = 0.0f, breath_lp_ = 0.0f;
     float vibrato_ = 0.0f, age_ = 0.0f;
-    float wobble_ = 0.0f, wobble_rate_ = 1.0f, wobble_lfo_ = 0.0f;
+    float wobble_ = 0.0f, wobble_rate_ = 1.0f, wobble_lfo_ = 0.0f, pitch_ = 1.0f;
     float level_ = -1.0f;                      // the level the last block ended on (-1: none yet, idle)
     uint32_t seed_ = 22222u;
     // The tube: a delay line as long as the note (bore), a second one (the flute's jet; the reeds' short side).

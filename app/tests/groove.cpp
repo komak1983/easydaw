@@ -545,7 +545,8 @@ int main() {
         run_clock(120.0f, 0);
         const Buffer out = channel(run(groove, 0.5), 0);
         // 120 BPM: a pair of 16ths is 12,000 frames; 66 % of it is about 7,920 (to the nearest tick, 7,875).
-        t.near("the swung step (frame)", double(first_above(out, 0.01)), 7875.0 + Limiter::kLook, 130);
+        // (a tick either way one time in four each: the human swing, 250 frames at 120)
+        t.near("the swung step (frame)", double(first_above(out, 0.01)), 7875.0 + Limiter::kLook, 130 + 250);
     }
 
     // The bass's note length: a quarter step against two steps, the same note on step 0 at 120 BPM.

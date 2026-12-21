@@ -1264,9 +1264,12 @@ void easydaw_punch(float *restrict tr, const float *restrict l, const float *res
         const float up = p > 0.0f ? p : 0.0f, down = p < 0.0f ? -p : 0.0f;
         tr[i] = enaga_reciprocal(1.0f + 6.0f * (up * (1.0f - t) + down * t));
     }
+    // PUNCH up: the gain back up at once (a hit kept whole), down in about 1 ms. Down (softer attacks): down at once
+    // (a hit's first millisecond let through, then cut, sounded twice: simon), back up in about 5 ms.
+    const float rise = p < 0.0f ? 0.004f : 0.25f, fall = p < 0.0f ? 1.0f : 0.03f;
     for (uint32_t i = 0; i < n; i++) {
         const float to = tr[i];
-        g += (to > g ? 0.25f : 0.03f) * (to - g);   // (up at once: a hit kept whole; down in about 1 ms)
+        g += (to > g ? rise : fall) * (to - g);
         tr[i] = g;
     }
     state[3] = g;

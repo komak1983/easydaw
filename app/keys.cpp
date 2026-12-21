@@ -58,7 +58,7 @@ void PadVoice::render_body(float *out, uint32_t frames) {
     coef.a1 = 1.0f / (1.0f + g * (g + k)), coef.a2 = g * coef.a1, coef.a3 = g * coef.a2, coef.k = k;
     // VAGUE: both saws' pitch swing (up to a third of a semitone, 3 to 6 Hz), and the level a little with it.
     lfo_ = wrap(lfo_ + float(frames) * (3.0f + 3.0f * wobble_) * wobble_rate_ / kRate);
-    const float swing = wobble_ * sin_turns(lfo_), bend = 1.0f + 0.02f * swing;
+    const float swing = wobble_ * sin_turns(lfo_), bend = (1.0f + 0.02f * swing) * pitch_;   // (and PITCH)
     const float da = clamp(dt_ * 1.004f * bend, 0.0f, 0.16f), db = clamp(dt_ * 0.996f * bend, 0.0f, 0.16f);   // about 7 cents apart
     // The level glides across the block to this one: played again harder or softer while it sounds (played fast),
     // or VAGUE's swing, it jumped at the block's start, a click each time (simon: NAPPE played fast).
@@ -335,8 +335,10 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         float *const d = string_;
         constexpr int mask = kString - 1;
         int at = string_at_;
-        const int len = string_len_;
-        const float f = string_frac_, c = string_tone_;
+        // (PITCH: the string shorter or longer as bent)
+        const float whole = pitch_ == 1.0f ? 0.0f : (float(string_len_) + string_frac_) / pitch_;
+        const int len = pitch_ == 1.0f ? string_len_ : whole > float(kString - 2) ? kString - 2 : int(whole);
+        const float f = pitch_ == 1.0f ? string_frac_ : whole - float(len), c = string_tone_;
         float lp = string_lp_;
         // MARTEAU past 0.6: a bow. While held it keeps pushing a sawtooth (a bowed string's own shape) into the string,
         // coming in over about a tenth of a second; the string loses little meanwhile (as loud as plucked, never louder).
@@ -659,7 +661,7 @@ void WindVoice::render_body(float *out, uint32_t frames) {
         wobble_lfo_ = wrap(wobble_lfo_ + float(n) * (3.0f + 3.0f * wobble_) * wobble_rate_ / kRate);
         swing = wobble_ * sin_turns(wobble_lfo_);
     }
-    const float dt = dt_ * (1.0f + depth * sin_turns(vibrato_)) * (1.0f + 0.02f * swing);
+    const float dt = dt_ * (1.0f + depth * sin_turns(vibrato_)) * (1.0f + 0.02f * swing) * pitch_;   // (and PITCH)
     age_ += float(n) * (1.0f / kRate);
     vibrato_ = wrap(vibrato_ + float(n) * w.rate / kRate);
     const bool blown = bore_ && instrument_ <= kSax;

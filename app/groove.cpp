@@ -6,6 +6,7 @@
 #include <initializer_list>
 
 #include <enaga/dsp.hpp>
+#include <enaga/midi.hpp>
 
 namespace easydaw {
 
@@ -1560,8 +1561,54 @@ void Groove::set_step(int track, int row, int step, bool on) {
 }
 
 void Groove::hit(int track, int row, int velocity) {
+    request_shift_[track][row] = 0;
     request_velocity_[track][row] = uint8_t(velocity);
     requests_[track][row] = requests_[track][row] + 1;   // written last: audio sees the velocity with it
+}
+
+void Groove::hit_shifted(int track, int row, int velocity, int shift) {
+    request_shift_[track][row] = int8_t(shift < -60 ? -60 : shift > 60 ? 60 : shift);
+    request_velocity_[track][row] = uint8_t(velocity);
+    requests_[track][row] = requests_[track][row] + 1;
+}
+
+// MIDI OUT: the note on (the row's last one off first), and how long it lasts: a step's note its DUREE, a drum
+// 50 ms, a pad played until let go (the arpeggio's notes their own gate).
+void Groove::midi_on(int track, int row, int step, float velocity) {
+    const int ch = strip_now(track, kMidiOut);
+    if (ch <= 0) return;
+    midi_off(track, row);
+    const bool pads = track == kDrums || track == kVoice || track == kVoice3;
+    const int n = pads ? 36 + row : note(track, row) + pitch(track, row, step) + (kind(track) == kPad || kind(track) == kPiano ? arp_shift_ : 0);
+    if (n < 0 || n > 127) return;
+    const int v = int(velocity * 127.0f + 0.5f);
+    enaga::midi::note_on(ch - 1, n, v < 1 ? 1 : v > 127 ? 127 : v);
+    midi_note_[track][row] = int8_t(n), midi_chan_[track][row] = uint8_t(ch - 1);
+    midi_left_[track][row] = track == kDrums ? int32_t(ENAGA_SAMPLE_RATE / 20) : arp_gate_ > 0 ? arp_gate_
+                           : step < 0 ? -1 : gate_frames(track, step, row);
+    midi_live_[track] = uint8_t(midi_live_[track] | (1u << row));
+}
+
+void Groove::midi_off(int track, int row) {
+    if (!(midi_live_[track] & (1u << row))) return;
+    enaga::midi::note_off(midi_chan_[track][row], midi_note_[track][row]);
+    midi_live_[track] = uint8_t(midi_live_[track] & ~(1u << row));
+}
+
+void Groove::midi_tick(uint32_t frames) {
+    for (int t = 0; t < kTrackCount; t++) {
+        if (!midi_live_[t]) continue;
+        for (int r = 0; r < kRows; r++) {
+            if (!(midi_live_[t] & (1u << r)) || midi_left_[t][r] < 0) continue;
+            midi_left_[t][r] -= int32_t(frames);
+            if (midi_left_[t][r] <= 0) midi_off(t, r);
+        }
+    }
+}
+
+void Groove::midi_all_off() {
+    for (int t = 0; t < kTrackCount; t++)
+        for (int r = 0; r < kRows; r++) midi_off(t, r);
 }
 
 void Groove::lift(int track, int row, int velocity) {
@@ -1692,6 +1739,7 @@ EASYDAW_STEP_CODE void Groove::start(int track, int row, float velocity, int ste
         bass_row_[m] = row;
         bass_gate_left_[m] = -1;
     }
+    midi_on(track, row, step, velocity);               // (CANAL OUT: off, nothing)
     fired_[track][row] = fired_[track][row] + 1;
 }
 
@@ -2278,6 +2326,16 @@ static void add_mix(MixGain &g, const float *mono, uint32_t n, float l, float r,
     else g.now[4] = target[4], g.now[5] = target[5];
 }
 
+// PITCH (MIDI A D, simon: a pitch bend): -64..64 = -2..+2 semitones, the notes playing bent; it glides a little each
+// block (no step heard), back to 1 as the knob springs back (app.cpp).
+float Groove::bend(int track) {
+    const float want = enaga::dsp::exp2(float(strip_now(track, kBend)) * (2.0f / 12.0f / 64.0f));
+    float &b = bend_now_[track];
+    b += (want - b) * 0.5f;
+    if ((b - want) * (b - want) < 1e-10f) b = want;
+    return b;
+}
+
 // AUTOPAN (PISTE C4): from side to side, once a bar, as wide as turned (follows the song, or the tempo when stopped).
 float Groove::autopan(int t) const {
     const int a = strip_now(t, kAutoPan);
@@ -2734,19 +2792,20 @@ EASYDAW_SMALL_CODE void Groove::bass_settings(int track) {
 // Its gate counts the mix's frames.
 void Groove::render_bass(int track, float *mono, uint32_t n, uint32_t frames48) {
     const int m = melodic_slot(track) < 0 ? 0 : melodic_slot(track);
+    bend(track);                                       // (PITCH: bend_now_ for this block)
     BassVoice &bass = bass_[m];
     uint32_t done = 0;
     int32_t &left = bass_gate_left_[m];
     if (left >= 0 && uint32_t(left) < frames48) {
         const uint32_t at = (uint32_t(left) + 1) / 2 < n ? (uint32_t(left) + 1) / 2 : n;
-        bass.render_add(mono, at);
+        bass.render_bent(mono, at, bend_now_[track]);
         done = at;
         bass.note_off();
         left = -1;
     } else if (left >= 0) {
         left -= int32_t(frames48);
     }
-    bass.render_add(mono + done, n - done);
+    bass.render_bent(mono + done, n - done, bend_now_[track]);
 }
 
 // The voice's pieces, with its sends (taken from the row played last).
@@ -2759,11 +2818,12 @@ void Groove::mix_voice(int track, float *left, float *right, uint32_t from, uint
     // The voices at 24 kHz (SliceVoice), together brought to 48 kHz as the drums are (up2): a frame, then the
     // next half way from it. A range ending between the two owes the second to the next one.
     const uint32_t bit = 1u << live_slot, owed = voice_owed_ & bit ? 1u : 0u, m = (n - owed + 1) / 2;
+    const float bent = bend(track);                    // PITCH
     for (int k = 0; k < kVoicePolyphony; k++) {        // only the voices started and not over yet (as mix_keys)
         if (!(voice_live_[live_slot] & (1u << k))) continue;
         SliceVoice &v = voices_[live_slot][k];
         if (!v.active()) { voice_live_[live_slot] &= uint8_t(~(1u << k)); continue; }
-        v.render_add(half, m);
+        v.render_bent(half, m, bent);
         any = true;
     }
     if (!any) {
@@ -2807,8 +2867,10 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
     beat_step_ = clock.tempo * (1.0f / (60.0f * float(ENAGA_SAMPLE_RATE)));
     if (running) beat_block_ = float(clock.position % (ENAGA_CLOCK_PPQN * 64u)) * (1.0f / float(ENAGA_CLOCK_PPQN));
     else beat_block_ += float(frames) * beat_step_, beat_block_ -= beat_block_ >= 64.0f ? 64.0f : 0.0f;
+    midi_tick(frames);                                 // MIDI OUT: the notes that end in this block, off
     if (running != was_running_) {
         was_running_ = running;
+        if (!running) midi_all_off();                  // (stopped: no note left hanging on the other machine)
         if (!running)
             for (int v = 0; v < kVoicePolyphony; v++)
                 if (loop_row_[v] >= 0) voices_[voice_slot(kVoice3)][v].release();
@@ -2820,6 +2882,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             if (asked == heard_[t][r]) continue;
             heard_[t][r] = asked;
             hit_velocity_[t][r] = request_velocity_[t][r];
+            live_shift_[t][r] = request_shift_[t][r];  // (MIDI IN: its note exact; a pad: 0)
             lifts_heard_[t][r] = lifts_[t][r];             // (a lift asked before this hit is for it: nothing to lift)
             const float velocity = pad_level(request_velocity_[t][r]);
             if ((kind(t) == kPad || kind(t) == kPiano) && value(t, 0, kFx2, -1) > 0
@@ -2862,6 +2925,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             const uint32_t released = releases_[t][r];
             if (released == released_heard_[t][r]) continue;
             released_heard_[t][r] = released;
+            if (midi_left_[t][r] < 0) midi_off(t, r);   // MIDI OUT: a pad's note, let go
             const int m = melodic_slot(t);
             if (m >= 0 && kind(t) != kBass) {
                 pads_[m][r].note_off(), pianos_[m][r].note_off(), winds_[m][r].note_off();
@@ -3137,6 +3201,7 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
         // Only the rows a note was started on and that still sound: looking at all 24 voices of the 3 kinds read 36
         // lines of memory a block for nothing (the cache is the unit's bottleneck, docs/DEVELOPERS.md).
         uint32_t live = keys_live_[m];
+        const float bent = bend(t);                    // PITCH
         const float under_to = mod_now(t, pad ? 2 : 6) * 1.2f, under_from = sub_was_[m];   // SUB
         const bool under = under_to > 0.0f || under_from > 0.0f;
         sub_was_[m] = under_to;
@@ -3152,13 +3217,14 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
             if (under) for (uint32_t i = 0; i < n; i++) one[i] = 0.0f;
             if (winds_[m][r].active()) {               // a wind, an organ, strings, a choir
                 if (pad) winds_[m][r].set_wobble(fx1, enaga::dsp::exp2(float(son(t, 2) - 5) * 0.4f));   // VAGUE, VITESSE: as the pad's
+                winds_[m][r].set_pitch(bent);
                 winds_[m][r].render_add(to, n);
                 any = true;
             }
             if (pad ? pads_[m][r].active() : pianos_[m][r].active()) {
-                if (pad) pads_[m][r].set_wobble(fx1, enaga::dsp::exp2(float(son(t, 2) - 5) * 0.4f));
+                if (pad) pads_[m][r].set_wobble(fx1, enaga::dsp::exp2(float(son(t, 2) - 5) * 0.4f)), pads_[m][r].set_pitch(bent);
                 if (pad) pads_[m][r].render_add(to, n);
-                else pianos_[m][r].render_add(to, n);
+                else pianos_[m][r].render_bent(to, n, bent);
                 any = true;
             }
             if (under) add_under(one, mono, n, m, r, under_from, under_to);

@@ -48,6 +48,14 @@ public:
                const VoiceShape &shape = VoiceShape());
     void render_add(float *out, uint32_t frames) { lift_.render(out, frames, [this](float *o, uint32_t f) { render_body(o, f); }); }
     void render_body(float *out, uint32_t frames);
+    // PITCH (MIDI A D): read faster or slower, times as high (1: as played).
+    void render_bent(float *out, uint32_t frames, float ratio) {
+        if (ratio == 1.0f) { render_add(out, frames); return; }
+        const float was = ratio_;
+        ratio_ *= ratio;
+        render_add(out, frames);
+        ratio_ = was;
+    }
     // LOOPER: its settings changed while it goes round (heard at once, the filter and pitch glide a little).
     void retune(float from, float to, float ratio, float filter, float robot, bool reverse, float soft, float seam);
     void set_level(float velocity) { velocity_ = velocity; }   // the LOOPER's VOLUME, turned while it plays

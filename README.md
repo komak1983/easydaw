@@ -17,14 +17,17 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 - **Séquenceur** : 16 pas par mesure, 1 à 4 mesures, 4 blocs par morceau. Chaque ligne peut avoir son propre nombre de pas (polyrythmies) et être étirée (ternaire). Chaque note garde sa hauteur, sa durée, sa force, son roulement et un léger décalage.
 - **Sons** : batterie analogique façon années 80 (avec toms, claves, triangle, bol...), 6 basses, 7 pianos (dont **GUITARE**, kalimba, marimba), 8 nappes et vents, et 6 sons 8 bits.
 - **Effets** : sur chaque piste un filtre analogique, réverbe, délai, compresseur, pompe, hache, distorsion, cassette ; sur tout le morceau un peigne accordé, un écho dub, un filtre de DJ, un compresseur.
+- **MIDI** : chaque piste a son canal de sortie et d'entrée (prise MIDI et USB). Un clavier joue et enregistre la piste, et les notes (séquence, pads, arpège, écho) partent vers d'autres machines.
 - **Morceaux** : 64 sur la carte SD, annuler / refaire (12 fois), export en WAV.
 - **Léger** : les calculs du son passent par le compilateur de Texas Instruments (le fabricant du processeur) : 4 pistes chargées tournent autour de 10 à 15 % du processeur.
 
-| La batterie | Le piano : les notes longues | GLOBAL (`F7`) : tout le morceau |
+| La batterie : forces, durées, roulements | Un instrument : le piano | GLOBAL (`F7`) : tout le morceau, les blocs |
 |---|---|---|
-| ![La grille de la batterie en train de jouer : la force en clair ou foncé](docs/img/ecran-batterie.png) | ![Le piano : chaque note longue tire un trait jusqu'à sa fin](docs/img/ecran-piano.png) | ![GLOBAL : les 7 pistes et leurs pas, la tête de lecture](docs/img/ecran-home.png) |
-| **`STEP` tenu : l'édition des pas** | **Le menu PISTE, groupe C** | **Choisir un son de batterie** |
-| ![STEP tenu : le pas encadré, en bas les 4 pages NOTE, REPETE, LIGNE, MESURE](docs/img/ecran-edition.png) | ![PISTE C : COMPRESSE, POMPE, HACHE, AUTOPAN sur les boutons A-D](docs/img/ecran-piste.png) | ![Un pad de batterie choisi : les caisses claires de tous les kits](docs/img/ecran-sons.png) |
+| ![La grille de la batterie en train de jouer : la force en clair ou foncé, des roulements découpés en coups](docs/img/ecran-batterie.png) | ![Le piano : chaque note longue tire un trait jusqu'à sa fin](docs/img/ecran-piano.png) | ![GLOBAL : les 7 pistes, leurs pas plus ou moins forts, un vumètre par piste, la mesure qui joue, les 4 blocs en bas](docs/img/ecran-home.png) |
+| **Choisir un son : 27 instruments** | **SYNTHESE : régler l'instrument** | **PISTE : les effets de la piste** |
+| ![F8 sur une piste d'instrument : basses, pianos, CLAVINET, CLOCHES, MARIMBA, KALIMBA, GUITARE...](docs/img/ecran-instruments.png) | ![SYNTHESE A : BRILLANT, DETUNE, SUB, TON sur les boutons A-D](docs/img/ecran-synthese.png) | ![PISTE C : COMPRESSE, POMPE, HACHE, AUTOPAN sur les boutons A-D](docs/img/ecran-piste.png) |
+| **`STEP` tenu : chaque note à part** | **MIDI : entrée et sortie par piste** | **Les morceaux (`F4`)** |
+| ![STEP tenu, page NOTE : HAUTEUR, DECALAGE, GAMME, TONALITE de la note](docs/img/ecran-edition.png) | ![MIDI D : CANAL OUT et CANAL IN de la piste](docs/img/ecran-midi.png) | ![Les 64 morceaux en 4 banques de 16 : ouvrir, copier, coller, effacer](docs/img/ecran-morceaux.png) |
 
 ![Qui fait quoi : la rangée du haut choisit la piste, celle du bas joue, et les touches principales](docs/img/commandes.svg)
 

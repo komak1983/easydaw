@@ -2117,8 +2117,8 @@ public:
             }
             return;
         }
-        if (paste_ask_) {                                  // FUNC + DOWN asked: < NOTES, OK TOUT, > REGLAGES; another key: no
-            const int mode = key == ENAGA_KEY_LEFT ? kPasteNotes : key == ENAGA_KEY_RIGHT ? kPasteSettings : key == ENAGA_KEY_OK ? kPasteAll : -1;
+        if (paste_ask_) {                                  // FUNC + DOWN asked: < NOTES, > REGLAGES, DOWN TOUT; another key: no
+            const int mode = key == ENAGA_KEY_LEFT ? kPasteNotes : key == ENAGA_KEY_RIGHT ? kPasteSettings : key == ENAGA_KEY_DOWN ? kPasteAll : -1;   // (simon: DOWN, as it was asked)
             if (mode < 0) { paste_ask_ = false; copy_asked_ = 0; show_text("ANNULE"); return; }
             if (ask_copy(clip_song_, song_cursor_, mode)) paste_ask_ = false;
             return;
@@ -4610,10 +4610,18 @@ private:
             else if (kept) icon(canvas, x + 4, y + 10, small_icon("NOTE"), 7, 0);   // a song is there
         }
         draw_pages(canvas, 2, 0);
-        if (paste_ask_) {                     // FUNC + DOWN: which part
-            say(canvas, 4, 92, "COLLER ICI:", 15);
-            say(canvas, 4, 101, "< NOTES   > REGLAGES", 15);
-            say(canvas, 4, 110, now_ < show_until_ ? shown_ : "OK: TOUT", now_ < show_until_ ? 15 : 9);
+        if (paste_ask_) {                     // FUNC + DOWN: which part, a window over the grid, each key drawn as a key (simon)
+            canvas.rect(2, 52, 124, 74, 15);
+            canvas.rect(3, 53, 122, 72, 0);
+            say(canvas, 8, 56, now_ < show_until_ ? shown_ : "COLLER ICI:", 15);
+            static const char *const kKeys[3] = {"@kleft", "@kright", "@kdown"};
+            static const char *const kWhat[3] = {"NOTES SEULES", "REGLAGES SEULS", "TOUT"};
+            for (int k = 0; k < 3; k++) {
+                const int y = 68 + k * 18;
+                canvas.rect(8, y, 22, 13, 15);
+                icon(canvas, 16, y + 3, small_icon(kKeys[k]), 7, 0);
+                say(canvas, 36, y + 3, kWhat[k], 15);
+            }
         } else if (now_ < show_until_) {      // what was just done, or asked
             say(canvas, 4, 101, shown_, 15);
         } else {
@@ -5930,7 +5938,7 @@ private:
     uint8_t *file_ = nullptr;                  // room for a sound's file, to save and load
     static constexpr int kCopyFiles = 1 + 3 + kRows + kRows + 7;   // the music, the voices, the loops, the drums' sounds, the blocks, the drums' pages
     int copy_to_ = 0, copy_left_ = 0, copy_asked_ = 0, copy_from_ = 0, copy_mode_ = 0, copy_asked_mode_ = 0, clip_song_ = -1;
-    bool paste_ask_ = false;                    // F4: FUNC + DOWN asked which part (< NOTES, OK TOUT, > REGLAGES)
+    bool paste_ask_ = false;                    // F4: FUNC + DOWN asked which part (< NOTES, > REGLAGES, DOWN TOUT)
     uint32_t copy_asked_at_ = 0;
     Mode mode_ = kPlaying;
     Mode track_back_mode_ = kPlaying;           // the screen a track's pencil was opened from

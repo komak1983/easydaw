@@ -259,6 +259,18 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
         body_in_ = 1.0f - r;
         drive_ = fm_;
     }
+    // RHODES and CLAVINET (the FM kinds) worked out at 24 kHz, as the basses (half the work; they hold little above
+    // 12 kHz), brought to 48 by render_add: their steps and fades made for one frame in two.
+    const bool half = kind_ == 0 || kind_ == 2;
+    if (half != half_) half_last_ = 0.0f, half_owed_ = false;
+    half_ = half;
+    if (half) {
+        attack_step_ *= 2.0f, dt_ *= 2.0f;
+        index_keep_ *= index_keep_, tine_keep_ *= tine_keep_, release_keep_ *= release_keep_, decay_keep_ *= decay_keep_;
+        lp_coef_ = 1.0f - (1.0f - lp_coef_) * (1.0f - lp_coef_);
+        if (gate_ > 0) gate_ = (gate_ + 1) / 2;
+        if (tine_ratio_ * dt_ >= 0.45f) tine_ = 0.0f;  // (the tine past 12 kHz on the highest notes: left out, not folded back)
+    }
 }
 
 void PianoVoice::note_off() {
@@ -268,13 +280,36 @@ void PianoVoice::note_off() {
 void PianoVoice::hurry() {
     released_ = true;
     release_keep_ = keep(0.003f);
+    if (half_) release_keep_ *= release_keep_;
+}
+
+// The FM kinds at 24 kHz: their frames worked out in h, each then followed by the half way to the next (groove.cpp's
+// up2); a range ending between the two owes its last frame to the next one.
+void PianoVoice::render_add(float *out, uint32_t frames) {
+    if (!half_) { render_core(out, frames); return; }
+    if (!active() && half_last_ == 0.0f && !half_owed_) return;
+    for (; frames > ENAGA_BLOCK_FRAMES; frames -= ENAGA_BLOCK_FRAMES, out += ENAGA_BLOCK_FRAMES)
+        render_add(out, ENAGA_BLOCK_FRAMES);
+    if (frames == 0) return;
+    uint32_t i = 0;
+    float last = half_last_;
+    if (half_owed_) out[0] += last, i = 1, half_owed_ = false;
+    const uint32_t rest = frames - i, m = (rest + 1) / 2, pairs = rest / 2;
+    float h[ENAGA_BLOCK_FRAMES / 2 + 1] = {}, w[ENAGA_BLOCK_FRAMES];
+    if (m > 0) render_core(h, m);
+    if (pairs > 0) {
+        last = easydaw_up2_pairs(h, w, pairs, last);   // (loops.ti.c)
+        enaga_add(out + i, w, int(2 * pairs));
+    }
+    if (rest & 1u) out[frames - 1] += 0.5f * (last + h[pairs]), last = h[pairs], half_owed_ = true;
+    half_last_ = last - last == 0.0f ? last : 0.0f;
 }
 
 // Written for the unit's processor, in stages of short loops with the state in locals: the level, the sound
 // (the partials, or the FM: its modulator and tine turned by rotation, one sine a sample), then the tone.
-void PianoVoice::render_add(float *out, uint32_t frames) {
+void PianoVoice::render_core(float *out, uint32_t frames) {
     for (; frames > ENAGA_BLOCK_FRAMES; frames -= ENAGA_BLOCK_FRAMES, out += ENAGA_BLOCK_FRAMES)
-        render_add(out, ENAGA_BLOCK_FRAMES);           // (more than a block: a block at a time)
+        render_core(out, ENAGA_BLOCK_FRAMES);           // (more than a block: a block at a time)
     if (!active()) return;
     float amp[ENAGA_BLOCK_FRAMES], x[ENAGA_BLOCK_FRAMES];
     // The level: 2 ms up, then fading (faster once let go).

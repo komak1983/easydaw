@@ -98,6 +98,9 @@ private:
     int kind_ = 0;                                     // 0 FM, 1 an acoustic piano's partials, 2 FM driven, 3 pulse, 4 triangle (8 BITS), 5 a string, 6 struck modes
     uint32_t blip_ = 0;                                // (kind 4: frames left an octave up)
     float chip_s1_ = 0.0f, chip_s2_ = 0.0f, chip_env_ = 0.0f, chip_cut_ = 1000.0f;   // 8B PIANO: its resonant low-pass, its sweep
+    bool half_ = false, half_owed_ = false;            // RHODES, CLAVINET: at 24 kHz (render_add brings them to 48)
+    float half_last_ = 0.0f;
+    void render_core(float *out, uint32_t frames);     // at the voice's own rate
     // The acoustic piano's partials, each a decaying resonator (two multiplies a sample, no sine): the 5 partials,
     // then the second string of the lowest two. y1 the last value, y2 the one before; a = 2 r cos w, b = r * r.
     static constexpr int kPartials = 5, kStrings2 = 2, kResonators = kPartials + kStrings2;

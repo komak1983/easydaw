@@ -3122,8 +3122,11 @@ public:
             const bool quick = at - spun_at_[encoder] < 220;   // (B-D can report a little later than A)
             // Two backwards in a row: really turned back, slow again.
             const bool back = quick && (delta < 0) != (spun_way_[encoder] < 0);
-            if (back && spin_[encoder] > 6 && !spun_back_[encoder] && (delta == 1 || delta == -1)) {
-                spun_back_[encoder] = true;
+            // (simon: a fast spin made the value jump: a detent read backwards less than 60 ms after the last, while
+            // spinning, is always the knob skipping, not a hand turning back, which takes longer)
+            const bool skipped = back && spin_[encoder] > 6 && (delta == 1 || delta == -1) && at - spun_at_[encoder] < 60;
+            if (skipped || (back && spin_[encoder] > 6 && !spun_back_[encoder] && (delta == 1 || delta == -1))) {
+                spun_back_[encoder] = !skipped;
                 delta = -delta;
             } else {
                 if (back) spin_[encoder] = 0;
@@ -3133,7 +3136,7 @@ public:
             spin_[encoder] = quick ? spin_[encoder] + by : by;
             spun_at_[encoder] = at;
             spun_way_[encoder] = delta;
-            fast_ = spin_[encoder] > 14 ? 8 : spin_[encoder] > 6 ? 4 : spin_[encoder] > 2 ? 2 : 1;
+            fast_ = spin_[encoder] > 20 ? 4 : spin_[encoder] > 8 ? 2 : 1;   // (gentler: it went 8 at a time, the value jumped)
             tempo_fast_ = spin_[encoder] > 10 ? 10 : spin_[encoder] > 6 ? 5 : spin_[encoder] > 2 ? 2 : 1;
         }
         if (pencil_synth() && encoder < 4) {           // the pencil on an instrument: its synthesis, group by group

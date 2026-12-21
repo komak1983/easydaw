@@ -88,7 +88,8 @@ EASYDAW_STEP_CODE void BassVoice::note_on(float hz, float velocity) {
     amp_ = 0.0f;
     phase_ = sub_phase_ = 0.0f;
     enaga_oscillator_reset(&osc_, 0.0f), enaga_oscillator_reset(&sub_osc_, 0.0f);
-    ic1_ = ic2_ = 0.0f;
+    if (model_ == 6) offset_ = 0.0f, rise_ = 0.0f;   // 8B BASSE: its filter goes on through the new note (no jump), the sweep comes in
+    else ic1_ = ic2_ = 0.0f;
     tone1_ = tone2_ = 0.0f;
 }
 
@@ -300,7 +301,7 @@ void BassVoice::render_string(float *out, uint32_t frames) {
 }
 
 void BassVoice::render_add(float *out, uint32_t frames) {
-    if (stage_ == kIdle) return;
+    if (!active()) return;
     if (model_ == 4) { render_string(out, frames); return; }   // CONTREBAS
     if (model_ < 6) {
         for (uint32_t done = 0; done < frames; done += ENAGA_BLOCK_FRAMES) {
@@ -343,18 +344,21 @@ void BassVoice::render_add(float *out, uint32_t frames) {
         const float keep8 = filter_keep * filter_keep * filter_keep * filter_keep, keep_8 = keep8 * keep8;
         const float follow = clamp(__builtin_sqrtf(dt * rate() * (1.0f / 98.0f)), 0.5f, 2.0f);
         enaga_svf sv = {ic1_, ic2_};
-        float env = filter_env_;
+        float env = filter_env_, rise = rise_;
         for (uint32_t at = 0; at < n; at += 8) {
             const uint32_t c = n - at < 8 ? n - at : 8;
-            const float cutoff = (cutoff_base_ + (300.0f + 3.0f * cutoff_base_) * sweep * velocity_ * env * env) * follow;
+            rise += (1.0f - rise) * 0.12f;                 // (the sweep in over about 3 ms: a resonant jump clicked)
+            const float open = env * rise;
+            const float cutoff = (cutoff_base_ + (300.0f + 3.0f * cutoff_base_) * sweep * velocity_ * open * open) * follow;
             const float g = tan_pi(min_f(cutoff, 5000.0f) / rate());   // (at most 5 kHz: the converter's stairs rounded)
             enaga_svf_coefficients co;
             co.a1 = 1.0f / (1.0f + g * (g + k)), co.a2 = g * co.a1, co.a3 = g * co.a2, co.k = k;
             enaga_svf_process(&sv, &co, ENAGA_SVF_LOW, x + at, x + at, int(c));
             env *= keep_8;
         }
-        ic1_ = sv.s1, ic2_ = sv.s2, filter_env_ = env;
+        ic1_ = sv.s1, ic2_ = sv.s2, filter_env_ = env, rise_ = rise;
         if (!(ic1_ - ic1_ == 0.0f && ic2_ - ic2_ == 0.0f)) ic1_ = ic2_ = 0.0f;   // (the safety: never stuck)
+        if (st.stage == 0 && ic1_ < 1e-5f && ic1_ > -1e-5f && ic2_ < 1e-5f && ic2_ > -1e-5f) ic1_ = ic2_ = 0.0f;   // rung out: over
     }
     float last = last_;
     for (uint32_t i = 0; i < n; i++) {

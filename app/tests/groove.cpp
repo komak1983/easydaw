@@ -2498,7 +2498,8 @@ int main() {
             for (int i = 9790 / k; i < 10100 / k; i++) jump = std::fmax(jump, std::fabs(buf[i] - buf[i - 1]));
             char what[64];
             std::snprintf(what, sizeof what, "bass %d played again: no click", model);
-            // (8B BASSE: its resonant sweep opens bright at each note, smooth swings up to 0.034 a frame, no step)
+            // (8B BASSE: its resonant sweep opens bright at each note, smooth swings to 0.031 a frame; its filter goes on
+            // through the new note and rings out after the last one: no step, see the second differences)
             t.below(what, jump, std::fmax(steady * 1.6, (model == kBassChip ? 0.02 : 0.012) * k));
             b.note_off();
             for (int i = 0; i < 24000 / k; i += blk) b.render_add(buf, blk);

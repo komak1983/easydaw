@@ -45,7 +45,7 @@ public:
         render_add(out, frames);
         dt_ /= ratio, target_dt_ = target;
     }
-    bool active() const { return stage_ != kIdle; }
+    bool active() const { return stage_ != kIdle || (model_ == 6 && (ic1_ != 0.0f || ic2_ != 0.0f)); }   // (8B BASSE: its filter rings out)
     bool gate() const { return stage_ == kAttack || stage_ == kHold; }
 
 private:
@@ -72,7 +72,7 @@ private:
     float string_prev_ = 0.0f, body_low_ = 0.0f, body_band_ = 0.0f, tone1_ = 0.0f, tone2_ = 0.0f, damp_ = 0.999f, last_ = 0.0f, offset_ = 0.0f, touch_ = 0.0f, blat_ = 0.0f;
     uint32_t seed_ = 12345u;
     // TUBA: each note starts a little flat and rises (the lips settling).
-    float scoop_ = 0.0f;
+    float scoop_ = 0.0f, rise_ = 1.0f;          // rise_: 8B BASSE, its sweep coming in (no jump of the resonant filter)
     ChipDac dac_;                             // 8 BITS: its own 8-bit converter
     void render_string(float *out, uint32_t frames);   // CONTREBAS
     void render_synth(float *out, uint32_t frames);   // the synthesized basses, a block at a time through Enaga's oscillators and filter

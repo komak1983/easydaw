@@ -9,7 +9,11 @@ namespace easydaw {
 
 namespace {
 
-constexpr float kRate = float(ENAGA_SAMPLE_RATE);
+// The voices are worked out at half the rate (24 kHz, simon: optimised to the most; brought to 48 kHz by Groove::mix_voice).
+// kRate: the voice's own frames (times, filters, the comb); the recordings stay at 48 kHz (kSoundRate: places in them).
+constexpr float kRate = 0.5f * float(ENAGA_SAMPLE_RATE);
+constexpr float kSoundRate = float(ENAGA_SAMPLE_RATE);
+constexpr float kSoundPerFrame = kSoundRate / kRate;   // (a ratio of 1, the sound as recorded: 2 of its frames a voice's frame)
 constexpr uint32_t kHop = 240;             // the level is measured every 5 ms
 constexpr uint32_t kMaxHops = 6u * 48000u / kHop + 1;
 constexpr uint32_t kMinGap = 20;           // slices at least 100 ms apart
@@ -39,12 +43,12 @@ EASYDAW_STEP_CODE void SliceVoice::start(const float *data, const volatile uint3
     soft_g_ = soft <= 0.0f ? 0.0f : 1.0f - enaga::dsp::exp(-2.0f * enaga::dsp::pi * (16000.0f * enaga::dsp::exp2(-3.0f * soft)) / kRate);
     soft_ = 0.0f;
     scatter_ = shape.scatter;
-    gate_ = shape.gate;
+    gate_ = shape.gate > 0 ? (shape.gate + 1) / 2 : shape.gate;   // (given at 48 kHz)
     released_ = false;
     out_fade_ = 1.0f;
     looping_ = shape.loop && grain <= 0.0f;
-    seam_ = enaga::dsp::clamp(shape.seam, 0.001f, 0.5f) * kRate;
-    ratio_ = ratio;
+    seam_ = enaga::dsp::clamp(shape.seam, 0.001f, 0.5f) * kSoundRate;   // (in the sound's frames)
+    ratio_ = ratio * kSoundPerFrame;
     robot_ = -1.0f;                    // (ROBOT: once the pitch and where it starts are known)
     set_robot(robot);
     comb_d_ = comb_target_;
@@ -68,7 +72,7 @@ EASYDAW_STEP_CODE void SliceVoice::start(const float *data, const volatile uint3
         // 10: the cloud stays on that spot. It waits at the end until the note is let go.
         grain_dir_ = reverse ? -1.0f : 1.0f;
         const float still = 1.0f - grain_;
-        speed_ = ratio * 0.5f * still * still;
+        speed_ = ratio_ * 0.5f * still * still;
         cursor_ = reverse ? to : from;
         grain_frames_ = kRate * (0.2f - 0.12f * grain_) * enaga::dsp::clamp(shape.size, 0.25f, 4.0f);   // 200 to 80 ms
         for (int g = 0; g < kGrains; g++) {
@@ -212,7 +216,7 @@ float SliceVoice::read(float at) const {
 
 void SliceVoice::new_grain(int g) {
     grain_at_[g] = 0.0f;
-    grain_from_[g] = cursor_ + cloud_ * 0.12f * kRate * random();   // up to 120 ms either way
+    grain_from_[g] = cursor_ + cloud_ * 0.12f * kSoundRate * random();   // up to 120 ms either way
     grain_rate_[g] = grain_dir_ * ratio_ * enaga::dsp::semitones(cloud_ * scatter_ * random());   // up to `scatter` semitones off
 }
 
@@ -295,7 +299,7 @@ void SliceVoice::render_body(float *out, uint32_t frames) {
     if (looping_) { render_loop(out, frames); return; }
     if (grain_ > 0.0f) { render_grains(out, frames); return; }
     if (reverse_) {                        // backwards: from the end down to the start
-        const float fade = 480.0f * ratio_;
+        const float fade = 240.0f * ratio_;   // (10 ms, in the sound's frames)
         const float top_now = float(*length_) - 2.0f, low = position_ - ratio_ * float(frames);
         if (frames <= ENAGA_BLOCK_FRAMES && position_ < top_now && low > start_ + fade && low > 2.0f) {
             float buf[ENAGA_BLOCK_FRAMES];             // (away from both ends: a block at once)
@@ -331,7 +335,7 @@ void SliceVoice::render_body(float *out, uint32_t frames) {
     }
     const uint32_t length = *length_;
     const float end = end_ < float(length) - 1.0f ? end_ : float(length) - 1.0f;
-    const float fade = 480.0f * ratio_, inv_fade = 1.0f / fade;   // 10 ms of output before the end
+    const float fade = 240.0f * ratio_, inv_fade = 1.0f / fade;   // 10 ms of output before the end (in the sound's frames)
     const float *const d = data_;
     const float step = ratio_, level = velocity_;
     float pos = position_, buf[ENAGA_BLOCK_FRAMES];
@@ -372,9 +376,9 @@ void SliceVoice::retune(float from, float to, float ratio, float filter, float r
     if (!looping_) return;
     start_ = from;
     end_ = to;
-    ratio_ = ratio;
+    ratio_ = ratio * kSoundPerFrame;
     reverse_ = reverse;
-    seam_ = enaga::dsp::clamp(seam, 0.001f, 0.5f) * kRate;
+    seam_ = enaga::dsp::clamp(seam, 0.001f, 0.5f) * kSoundRate;
     if (filter != filter_) {
         filter_ = filter;
         if (filter >= 0.999f) {

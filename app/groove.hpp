@@ -1413,17 +1413,20 @@ private:
         float s3 = 0.0f, s4 = 0.0f, steep = 0.0f;     // the 24 dB second stage, its share (gliding)
         float wah = 0.0f, wah_env = 0.0f, w1 = 0.0f, w2 = 0.0f;   // the bass's WAH: its mix, its sweep (1 as a note starts), its band-pass
         uint32_t wah_seen = 0;
+        float lofi_set = -1.0f;                       // (the tape as set last: LOFI's amount)
         enaga_delay_line late = {nullptr, 0, 0};
         bool late_cold = true;                         // (LARGEUR off: its late copy not kept)
     };
     StripState strip_state_[kTrackCount + 1];        // a track each (the drums: their left; the last: their right)
-    enaga::dsp::Tape lofi_[kTrackCount + 1];         // LOFI: Enaga's tape
+    enaga::dsp::Tape lofi_[kTrackCount];             // LOFI: Enaga's tape (stereo: the drums' kit both sides in one)
     float strip_late_[kTrackCount][1024] = {};
     struct Flange { float time = 0.0f, feed = 0.0f; uint32_t at = 0; };   // a drum's FLANGER: gliding, where it writes
     Flange flange_[int(kSoundCount) + int(kTrackCount) + 1];       // the 8 drums, then a track each (+ the drums' right)
     float flange_buf_[int(kSoundCount) + int(kTrackCount) + 1][512] = {};
-    void flanger(int s, float *mono, uint32_t n);
-    void flange(int i, float feed, float time, float *mono, uint32_t n);
+    void flanger(int s, float *mono, uint32_t n, bool half = false);   // (half: at 24 kHz)
+    float drum_last_[kSoundCount] = {};               // (its last frame at 24 kHz)
+    uint32_t drum_owed_ = 0;                          // (a bit a drum: its last frame still to give, first of the next range)
+    void flange(int i, float feed, float time, float *mono, uint32_t n, int i2 = -1, float *right = nullptr);
     struct Echo {                                     // ECHO MIDI: a step's notes again, later and softer
         int32_t frames = -1, every = 0, gate = -1;
         int left = 0, step = 0;
@@ -1433,7 +1436,7 @@ private:
     Echo echoes_[kMelodicCount][4];
     uint8_t echo_next_[kMelodicCount] = {};
     void start_echo(int track, uint32_t rows, int step, float velocity, int32_t gate);
-    void strip_sound(int track, float *mono, uint32_t n, int si = -1);
+    void strip_sound(int track, float *mono, uint32_t n, float *right = nullptr);   // right: the drums' kit, its right side
     void track_time(int track, float *mono, uint32_t n, bool duck, bool duck_only = false);   // BAISSE and HACHE (C DYNAMIQUE)
     float autopan(int track) const;                                    // AUTOPAN: -1 left .. 1 right, now
     void widen(int track, const float *mono, uint32_t n, float gl, float gr, float *ol, float *orr);
@@ -1497,11 +1500,13 @@ private:
     // GRAVE and AIGU: a low and a high shelf on each track's sound (on the drums, on each drum's).
     struct Eq { float low = 0.0f, high = 0.0f, gl = 0.0f, gh = 0.0f; };   // gl, gh: the gains as the last block left them (they glide)
     Eq eq_state_[kTrackCount][kSoundCount];
-    void equalize(int t, int sub, float *mono, uint32_t n);
+    struct TrackTone { int low, high, lofi, comp, drive, crush; };   // what equalize() and shape() read of the track
+    TrackTone track_tone(int t) const;
+    void equalize(int t, int sub, float *mono, uint32_t n, bool half = false, const TrackTone *tt = nullptr);   // (half: at 24 kHz)
     // SON's second block, after GRAVE/AIGU: each track's (each drum's) own state.
     struct ToneState { float env = 0.0f, held = 0.0f, low = 0.0f, top = 0.0f, comp = 0.0f, drive = 0.0f, radio = 0.0f; int count = 0; };   // comp, drive, radio: the amounts, gliding
     ToneState tone_state_[kToneSlots][kSoundCount];
-    void shape(int t, int sub, float *mono, uint32_t n);
+    void shape(int t, int sub, float *mono, uint32_t n, bool half = false, const TrackTone *tt = nullptr);
     volatile int8_t tone_[kToneSlots][kToneSettings] = {};
     uint8_t last_stretch_[kTrackCount][kRows];
           // (audio context) the stretch each row played with last
@@ -1591,7 +1596,7 @@ private:
     void arp_hold(int track, int row, bool down, float velocity);   // a pad pressed or let go, ARPEGE on
     void run_arp(int track, Arp &a);
     void bass_settings(int track);                    // the bass voice's settings now
-    void crunch(float *mono, uint32_t n, float amount, float worn, int *count, float *held);
+    void crunch(float *mono, uint32_t n, float amount, float worn, int *count, float *held, float *right = nullptr, float *held_r = nullptr, bool half = false);
     int track_crush_count_[kTrackCount + 1] = {};    // PISTE's CRUNCH, a track each (+ the drums' right)
     float track_crush_held_[kTrackCount + 1] = {};
     float kick_lp_ = 0.0f, kick_env_ = 0.0f;          // BAISSE: the drums' lows, followed
@@ -1633,6 +1638,8 @@ private:
     volatile int8_t solo_ = -1;
     volatile uint8_t paused_ = 0, paused_rows_[kTrackCount] = {};
     SliceVoice voices_[kVoiceTracks][kVoicePolyphony];
+    float voice_last_[kVoiceTracks] = {};             // (a voice track's last frame at 24 kHz: mix_voice)
+    uint32_t voice_owed_ = 0;                         // (a bit a voice track: that frame still to give)
     int voice_row_[kVoiceTracks] = {};                // each voice's row played last, for its sends
     int8_t voice_of_row_[kVoiceTracks][kRows] = {};   // which of its players a row started last (BOUCLE's release)
     int8_t row_of_voice_[kVoiceTracks][kVoicePolyphony] = {};   // and the row each player plays (a pad's LED)

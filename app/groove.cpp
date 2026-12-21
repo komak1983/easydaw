@@ -2082,15 +2082,34 @@ int Groove::mix_now(int t, int w) const {
 
 // GRAVE and AIGU: the sound split at 250 Hz and 2.5 kHz (one-pole low-passes), each side made louder or softer.
 // a where mask is all ones, b where it is zero (a float chosen without a branch: the mask hidden from GCC by the caller).
+// 24 kHz frames brought to 48 kHz (the drums, the voices): each frame followed by the half way from the one before
+// (as HalfReverb: a gentle cut of what lies above, no hard edge). n frames out from (n - owed + 1) / 2 in; owed: the last
+// frame of the range before still to give (a range ended between the two), given first. True when this range owes one.
+static bool up2(const float *__restrict in, float *__restrict out, uint32_t n, float *last_io, bool owed) {
+    float last = *last_io;
+    uint32_t i = 0;
+    if (owed && n > 0) out[i++] = last;
+    const uint32_t pairs = (n - i) / 2;
+    if (pairs > 0) {
+        out[i] = 0.5f * (last + in[0]), out[i + 1] = in[0];
+        for (uint32_t k = 1; k < pairs; k++) out[i + 2 * k] = 0.5f * (in[k - 1] + in[k]), out[i + 2 * k + 1] = in[k];
+        last = in[pairs - 1];
+    }
+    const bool odd = ((n - i) & 1u) != 0;
+    if (odd) out[n - 1] = 0.5f * (last + in[pairs]), last = in[pairs];
+    *last_io = last;
+    return odd;
+}
+
 static inline float pick(uint32_t mask, float a, float b) {
     union { float f; uint32_t u; } x{a}, y{b}, r;
     r.u = (x.u & mask) | (y.u & ~mask);
     return r.f;
 }
 
-void Groove::equalize(int t, int sub, float *mono, uint32_t n) {
+void Groove::equalize(int t, int sub, float *mono, uint32_t n, bool half, const TrackTone *tt) {
     Eq &e = eq_state_[t][sub];
-    int lo = mix_now(t, kMixLow), hi = mix_now(t, kMixHigh);
+    int lo = tt ? tt->low : mix_now(t, kMixLow), hi = tt ? tt->high : mix_now(t, kMixHigh);
     if (t == kDrums) {                                  // and the drum's own
         lo += value(kDrums, sub, kDrumLow, played_step_[kDrums][sub]);
         hi += value(kDrums, sub, kDrumHigh, played_step_[kDrums][sub]);
@@ -2103,7 +2122,8 @@ void Groove::equalize(int t, int sub, float *mono, uint32_t n) {
     if (to_l == 0.0f && to_h == 0.0f && e.gl == 0.0f && e.gh == 0.0f) { e.low = e.high = 0.0f; return; }
     const float inv = 1.0f / float(n), sl = (to_l - e.gl) * inv, sh = (to_h - e.gh) * inv;
     float gl = e.gl, gh = e.gh, low = e.low, high = e.high;
-    constexpr float kLowG = 0.0322f, kHighG = 0.279f;   // 1 - e^(-2 pi f / 48000), f = 250 Hz and 2.5 kHz
+    // 1 - e^(-2 pi f / rate), f = 250 Hz and 2.5 kHz, at 48 kHz (or 24: half)
+    const float kLowG = half ? 0.06335f : 0.0322f, kHighG = half ? 0.4803f : 0.279f;
     for (uint32_t i = 0; i < n; i++) {
         const float x = mono[i];
         gl += sl, gh += sh;
@@ -2116,11 +2136,19 @@ void Groove::equalize(int t, int sub, float *mono, uint32_t n) {
 
 // SON's second block: COMPRESSE (louder quiet parts, punch), DISTO (driven), ECRASE (fewer samples and steps: an old
 // toy's), RADIO (the lows and the highs cut away: a small radio). Each off at 0, a short loop of its own when on.
-void Groove::shape(int t, int sub, float *mono, uint32_t n) {
+// The track's settings equalize() and shape() read: once for the 8 drums (they were read for each, a block).
+Groove::TrackTone Groove::track_tone(int t) const {
+    TrackTone x;
+    x.low = mix_now(t, kMixLow), x.high = mix_now(t, kMixHigh), x.lofi = strip_now(t, kLofi);
+    x.comp = tone_now(t, kToneComp), x.drive = tone_now(t, kToneDrive), x.crush = tone_now(t, kToneCrush);
+    return x;
+}
+
+void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const TrackTone *tt) {
     const int slot = tone_slot(t);
     if (slot < 0) return;
-    const int lofi = strip_now(t, kLofi), r = lofi > 64 ? (lofi - 64) * kSoundMax / 63 : 0;   // RADIO: LOFI's second half
-    const int c = tone_now(t, kToneComp), d = tone_now(t, kToneDrive), e = tone_now(t, kToneCrush);
+    const int lofi = tt ? tt->lofi : strip_now(t, kLofi), r = lofi > 64 ? (lofi - 64) * kSoundMax / 63 : 0;   // RADIO: LOFI's second half
+    const int c = tt ? tt->comp : tone_now(t, kToneComp), d = tt ? tt->drive : tone_now(t, kToneDrive), e = tt ? tt->crush : tone_now(t, kToneCrush);
     ToneState &st = tone_state_[slot][sub];
     // COMPRESSE, DISTO and RADIO glide to a new amount over a few blocks (about 5 ms): a recorded one never jumps.
     auto glide = [](float &now, int to) {
@@ -2134,10 +2162,11 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n) {
     if (ca > 0.0f) {
         const float amount = ca, squeeze = 12.0f * amount, makeup = 1.0f + 2.5f * amount;
         // Past half way it gets dirty: it lets go faster (pumps: 70 ms down to 12 ms) and drives a tube-like curve.
-        const float grit = amount > 0.5f ? 2.0f * amount - 1.0f : 0.0f, fall = 0.0003f + 0.0015f * grit;
+        const float grit = amount > 0.5f ? 2.0f * amount - 1.0f : 0.0f, fall_48 = 0.0003f + 0.0015f * grit;
+        const float fall = half ? fall_48 * (2.0f - fall_48) : fall_48;   // (half: at 24 kHz, two frames' worth)
         // (In two loops, no branch: the follower one after the other, then the gain four at a time. Same sums.)
         float env = st.env, envs[ENAGA_BLOCK_FRAMES];
-        const float up = 0.02f;
+        const float up = half ? 0.0396f : 0.02f;
         for (uint32_t i = 0; i < n; i++) {
             const float a = enaga::dsp::abs(mono[i]);
             uint32_t rising = 0u - uint32_t(a > env);
@@ -2167,7 +2196,7 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n) {
     }
     if (e > 0) {
         const float amount = float(e) * (1.0f / float(kSoundMax));
-        const int hold = 1 + int(amount * amount * 24.0f);
+        const int hold_48 = 1 + int(amount * amount * 24.0f), hold = half ? (hold_48 + 1) / 2 : hold_48;
         const float steps = enaga::dsp::exp2(11.0f - 8.0f * amount), inv = 1.0f / steps;
         float held = st.held;
         int count = st.count;
@@ -2186,9 +2215,10 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n) {
     }
     if (ra > 0.0f) {
         const float amount = ra;
-        const float g = 1.0f - enaga::dsp::exp(-6.2831853f * 40.0f * enaga::dsp::exp2(5.6f * amount) / float(ENAGA_SAMPLE_RATE));
+        const float rate = float(ENAGA_SAMPLE_RATE) * (half ? 0.5f : 1.0f);
+        const float g = 1.0f - enaga::dsp::exp(-6.2831853f * 40.0f * enaga::dsp::exp2(5.6f * amount) / rate);
         // and the highs too (12 kHz down to 2.5 kHz): a narrow band, as a small loudspeaker
-        const float h = 1.0f - enaga::dsp::exp(-6.2831853f * 12000.0f * enaga::dsp::exp2(-2.3f * amount) / float(ENAGA_SAMPLE_RATE));
+        const float h = 1.0f - enaga::dsp::exp(-6.2831853f * 12000.0f * enaga::dsp::exp2(-2.3f * amount) / rate);
         float tops[ENAGA_BLOCK_FRAMES], lows[ENAGA_BLOCK_FRAMES];   // (the two one-poles by Enaga's block function)
         enaga_one_pole pt = {st.top}, pl = {st.low};
         enaga_one_pole_process(&pt, h, mono, tops, int(n));
@@ -2346,17 +2376,25 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
     uint32_t sounding = 0;
     bool ducking = false;                              // (a track's BAISSE on: the drums' lows followed for it)
     for (int t = 1; t < kTrackCount && !ducking; t++) ducking = strip_now(t, kDuck) > 0;   // (the drums' own lane: PUNCH)
+    const TrackTone kit = track_tone(kDrums);
+    const float worn = float(son(kDrums, 2)) * 0.1f;
     for (int s = 0; s < kSoundCount; s++) {
         if (!drums_[s].active()) continue;
         sounding |= 1u << s;
         float *const mono = monos[s];
-        for (uint32_t i = 0; i < n; i++) mono[i] = 0.0f;
-        drums_[s].render_add(mono, n);
-        // CRUNCH (the drum's own, SYNTHESE): fewer samples, fewer steps, driven; ABIME (the kit's SON 3): how worn.
-        crunch(mono, n, amount(kDrums, s, kFx1, played_step_[kDrums][s]), float(son(kDrums, 2)) * 0.1f, &crush_count_[s], &crush_held_[s]);
-        flanger(s, mono, n);
-        equalize(kDrums, s, mono, n);
-        shape(kDrums, s, mono, n);
+        // The drum and its own effects at 24 kHz (simon: optimised to the most), then at 48 (up2) for the kit.
+        float half[ENAGA_BLOCK_FRAMES / 2 + 1] = {};
+        const bool owed = (drum_owed_ & (1u << s)) != 0;
+        const uint32_t m = (n - (owed ? 1u : 0u) + 1) / 2;
+        if (m > 0) {
+            drums_[s].render_add(half, m);
+            // CRUNCH (the drum's own, SYNTHESE): fewer samples, fewer steps, driven; ABIME (the kit's SON 3): how worn.
+            crunch(half, m, amount(kDrums, s, kFx1, played_step_[kDrums][s]), worn, &crush_count_[s], &crush_held_[s], nullptr, nullptr, true);
+            flanger(s, half, m, true);
+            equalize(kDrums, s, half, m, true, &kit);
+            shape(kDrums, s, half, m, true, &kit);
+        }
+        drum_owed_ = up2(half, mono, n, &drum_last_[s], owed) ? drum_owed_ | (1u << s) : drum_owed_ & ~(1u << s);
         // The drum's own GAIN (8 as made, squared as a fader).
         const float g = float(value(kDrums, s, kDrumGain, played_step_[kDrums][s])) * (1.0f / float(kDrumGainStart));
         gains[s] = g * g;
@@ -2393,8 +2431,7 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
     }
     if (sounding || drums_tail_ > 0) {                  // the kit's PISTE (and its effects' tails, a second after)
         drums_tail_ = sounding ? uint32_t(ENAGA_SAMPLE_RATE) : drums_tail_ > n ? drums_tail_ - n : 0;
-        strip_sound(kDrums, kit_l, n, kDrums);
-        strip_sound(kDrums, kit_r, n, kTrackCount);
+        strip_sound(kDrums, kit_l, n, kit_r);          // (left and right together: see strip_sound)
         if (chop_choice(strip_now(kDrums, kHache)) != 0 || chop_gain_[kDrums] != 0.0f) {   // HACHE: the same cut on both sides
             float cut[ENAGA_BLOCK_FRAMES];
             for (uint32_t i = 0; i < n; i++) cut[i] = 1.0f;
@@ -2419,68 +2456,108 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
 
 // A drum's FLANGER (pad held, D SALE): its sound fed back after 0.3 to 10 ms (TEMPS FLANG), the more the closer to
 // ringing; time and feedback glide, so turning it sweeps like a flanger. Off at 0 (nothing done once it has died out).
-void Groove::flanger(int s, float *mono, uint32_t n) {
+void Groove::flanger(int s, float *mono, uint32_t n, bool half) {
     const int step = played_step_[kDrums][s];
     flange(s, float(strip_at(kDrums, s * 2, step)) * (0.93f / float(kSoundMax)),
-           16.0f + float(strip_at(kDrums, s * 2 + 1, step)) * (464.0f / float(kSoundMax)), mono, n);
+           (16.0f + float(strip_at(kDrums, s * 2 + 1, step)) * (464.0f / float(kSoundMax))) * (half ? 0.5f : 1.0f), mono, n);
 }
 
-// The feedback itself (i: a drum, or kSoundCount + a free track's slot).
-void Groove::flange(int i, float feed, float time, float *mono, uint32_t n) {
+// The feedback itself (i: a drum, or kSoundCount + a free track's slot). i2, right: a second side fed back the same
+// (the drums' kit: its right, its own memory), in the same loop: where to read is worked out once for both.
+void Groove::flange(int i, float feed, float time, float *mono, uint32_t n, int i2, float *right) {
     Flange &f = flange_[i];
-    if (feed == 0.0f && f.feed < 0.001f) { f.feed = 0.0f, f.time = time; return; }
+    if (feed == 0.0f && f.feed < 0.001f) {
+        f.feed = 0.0f, f.time = time;
+        if (right) flange_[i2] = f;
+        return;
+    }
     if (f.time == 0.0f) f.time = time;
     const float df = (feed - f.feed) / float(n), dt = (time - f.time) * 0.3f / float(n);
     float fb = f.feed, t = f.time;
     float *const buf = flange_buf_[i];
     uint32_t at = f.at;
-    for (uint32_t k = 0; k < n; k++) {
-        const float back = float(at) - t + 512.0f;
-        const uint32_t whole = uint32_t(back);
-        const float frac = back - float(whole);
-        const float a = buf[whole & 511], b = buf[(whole + 1) & 511];
-        const float y = mono[k] + fb * (a + frac * (b - a));
-        at = (at + 1) & 511;
-        buf[at] = y;
-        mono[k] = y * (1.0f - 0.45f * fb);
-        fb += df, t += dt;
+    if (right) {
+        float *const buf2 = flange_buf_[i2];
+        for (uint32_t k = 0; k < n; k++) {
+            const float back = float(at) - t + 512.0f;
+            const uint32_t whole = uint32_t(back);
+            const float frac = back - float(whole);
+            const uint32_t w0 = whole & 511, w1 = (whole + 1) & 511;
+            const float a = buf[w0], b = buf[w1], a2 = buf2[w0], b2 = buf2[w1];
+            const float y = mono[k] + fb * (a + frac * (b - a)), y2 = right[k] + fb * (a2 + frac * (b2 - a2));
+            at = (at + 1) & 511;
+            buf[at] = y, buf2[at] = y2;
+            const float out = 1.0f - 0.45f * fb;
+            mono[k] = y * out, right[k] = y2 * out;
+            fb += df, t += dt;
+        }
+    } else {
+        for (uint32_t k = 0; k < n; k++) {
+            const float back = float(at) - t + 512.0f;
+            const uint32_t whole = uint32_t(back);
+            const float frac = back - float(whole);
+            const float a = buf[whole & 511], b = buf[(whole + 1) & 511];
+            const float y = mono[k] + fb * (a + frac * (b - a));
+            at = (at + 1) & 511;
+            buf[at] = y;
+            mono[k] = y * (1.0f - 0.45f * fb);
+            fb += df, t += dt;
+        }
     }
     f.feed = fb, f.time = t, f.at = at;
+    if (right) flange_[i2] = f;
 }
 
 // CRUNCH (drums, voices): the sound held every few samples and on fewer steps, driven, at the same level; worn 0
-// (a little grit) to 1 (an old toy's).
-void Groove::crunch(float *mono, uint32_t n, float c, float worn, int *count_io, float *held_io) {
+// (a little grit) to 1 (an old toy's). right: a second side cut the same (the drums' kit), its own held value, in the
+// same loop (one count for both: a new value on both sides together).
+void Groove::crunch(float *mono, uint32_t n, float c, float worn, int *count_io, float *held_io, float *right, float *held_r, bool half) {
     if (c <= 0.0f) return;
     const float drive = 1.0f + 5.0f * c, makeup = 1.0f / (1.0f + 1.2f * c);
-    const int hold = 1 + int(c * (1.0f + 24.0f * worn * worn));
+    const int hold_48 = 1 + int(c * (1.0f + 24.0f * worn * worn)), hold = half ? (hold_48 + 1) / 2 : hold_48;   // (half: at 24 kHz)
     const float steps = enaga::dsp::exp2(9.0f - c * (3.0f + 5.0f * worn));
     const float back = makeup / steps;
     int count = *count_io;
     float held = *held_io;
-    for (uint32_t i = 0; i < n; i++) {
-        if (++count >= hold) {
-            count = 0;
-            held = float(int(enaga::dsp::soft_clip(mono[i] * drive) * steps)) * back;
+    if (right) {
+        float hr = *held_r;
+        for (uint32_t i = 0; i < n; i++) {
+            if (++count >= hold) {
+                count = 0;
+                held = float(int(enaga::dsp::soft_clip(mono[i] * drive) * steps)) * back;
+                hr = float(int(enaga::dsp::soft_clip(right[i] * drive) * steps)) * back;
+            }
+            mono[i] = held, right[i] = hr;
         }
-        mono[i] = held;
+        *held_r = hr;
+    } else {
+        for (uint32_t i = 0; i < n; i++) {
+            if (++count >= hold) {
+                count = 0;
+                held = float(int(enaga::dsp::soft_clip(mono[i] * drive) * steps)) * back;
+            }
+            mono[i] = held;
+        }
     }
     *count_io = count, *held_io = held;
 }
 
 // PISTE: LOFI, FLANGER, then the analog FILTRE: FILTRE its frequency (30 Hz to 18 kHz), TYPE FILTRE low-pass, band-pass or
 // high-pass, RESO FILTRE its peak; warm (driven, its band state saturating); gliding to the settings at each block.
-// The same on every track (PISTE is the same everywhere, simon): si = the state (the track; the drums' right: kTrackCount).
-void Groove::strip_sound(int track, float *mono, uint32_t n, int si) {
+// The same on every track (PISTE is the same everywhere, simon). right: the drums' kit, its right side, through the same
+// settings in the same loops (its own memories in strip_state_[kTrackCount]): the work that is the same for both done once.
+void Groove::strip_sound(int track, float *mono, uint32_t n, float *right) {
     if (track < 0 || track >= kTrackCount) return;
-    if (si < 0) si = track;
+    const int si = track;
     const int m = melodic_slot(track);
     StripState &s = strip_state_[si];
+    StripState &r = strip_state_[kTrackCount];          // (the right's memories: used only when right is given)
     const uint32_t starts = m >= 0 ? note_starts_[m] : track_hits_[track];   // (ENV FILTRE: each note)
     // CRUNCH (D4): fewer samples, fewer steps, driven, a little worn (as a drum's own).
     const int cr = strip_now(track, kCrunch);
     if (cr > 0 || track_crush_count_[si] > 0)
-        crunch(mono, n, float(cr) * (1.0f / float(kSoundMax)), 0.3f, &track_crush_count_[si], &track_crush_held_[si]);
+        crunch(mono, n, float(cr) * (1.0f / float(kSoundMax)), 0.3f, &track_crush_count_[si], &track_crush_held_[si], right,
+               &track_crush_held_[kTrackCount]);
     const int type = filter_family(strip_now(track, kLowCut));
     s.steep += ((filter_steep(strip_now(track, kLowCut)) ? 1.0f : 0.0f) - s.steep) * 0.35f;
     if (s.steep < 0.002f) s.steep = 0.0f;
@@ -2499,29 +2576,43 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, int si) {
     if (lofi == 0.0f && s.lofi < 0.002f) s.lofi = 0.0f;
     if (s.lofi > 0.0f || was > 0.0f) {
         // At half rate (simon: a lo-fi tape needs no 48 kHz): pairs averaged in, linear interpolation out, as HalfReverb.
-        float half[ENAGA_BLOCK_FRAMES / 2], tape[ENAGA_BLOCK_FRAMES / 2], spare[ENAGA_BLOCK_FRAMES / 2], wet[ENAGA_BLOCK_FRAMES];
+        // The tape is stereo: a mono track through its left (the right given the same, as Enaga's tape wants both), the
+        // drums' kit left and right through one tape (its wobble the same on both, as it was; its hiss now apart).
+        float half[ENAGA_BLOCK_FRAMES / 2], tape[ENAGA_BLOCK_FRAMES / 2], half_r[ENAGA_BLOCK_FRAMES / 2], tape_r[ENAGA_BLOCK_FRAMES / 2];
         const float a = s.lofi > lofi ? s.lofi : lofi;
         const uint32_t h = n / 2;
         for (uint32_t i = 0; i < h; i++) half[i] = 0.5f * (mono[2 * i] + mono[2 * i + 1]);
-        lofi_[si].set(2.0f * a, 0.25f + 0.75f * a, 0.15f + 0.5f * a, 9000.0f - 6500.0f * a, -66.0f + 24.0f * a);
-        lofi_[si].process(half, half, tape, spare, int(h));
-        float before = s.lofi_was;
-        for (uint32_t i = 0; i < h; i++) {
-            wet[2 * i] = 0.5f * (before + tape[i]);
-            wet[2 * i + 1] = tape[i];
-            before = tape[i];
+        if (right)
+            for (uint32_t i = 0; i < h; i++) half_r[i] = 0.5f * (right[2 * i] + right[2 * i + 1]);
+        if (a != s.lofi_set) {                         // (once it has glided there: not worked out again each block)
+            s.lofi_set = a;
+            lofi_[si].set(2.0f * a, 0.25f + 0.75f * a, 0.15f + 0.5f * a, 9000.0f - 6500.0f * a, -66.0f + 24.0f * a);
         }
-        s.lofi_was = before;
+        lofi_[si].process(half, right ? half_r : half, tape, tape_r, int(h));
         const float step = (s.lofi - was) / float(n);
-        float mix = was;
-        for (uint32_t i = 0; i < n; i++) {
-            mix += step;
-            mono[i] += mix * (wet[i] - mono[i]);
+        float wet[ENAGA_BLOCK_FRAMES];
+        for (int side = 0; side < (right ? 2 : 1); side++) {
+            float *const x = side ? right : mono;
+            const float *const t = side ? tape_r : tape;
+            StripState &w = side ? r : s;
+            float before = w.lofi_was;
+            for (uint32_t i = 0; i < h; i++) {
+                wet[2 * i] = 0.5f * (before + t[i]);
+                wet[2 * i + 1] = t[i];
+                before = t[i];
+            }
+            w.lofi_was = before;
+            float mix = was;
+            for (uint32_t i = 0; i < n; i++) {
+                mix += step;
+                x[i] += mix * (wet[i] - x[i]);
+            }
         }
     }
     // FLANGER: one knob; up, the feedback stronger and the delay shorter (10 ms to 0.3), so turning it sweeps.
     const int fl = strip_now(track, kFlanger);
-    flange(kSoundCount + si, float(fl) * (0.9f / float(kSoundMax)), 480.0f - float(fl) * (464.0f / float(kSoundMax)), mono, n);
+    flange(kSoundCount + si, float(fl) * (0.9f / float(kSoundMax)), 480.0f - float(fl) * (464.0f / float(kSoundMax)), mono, n,
+           int(kSoundCount) + int(kTrackCount), right);
     // WAH (the bass's, PISTE C1): a singing filter (low-pass + its band) that each note opens high and sweeps down (BALAYE: how long),
     // after the instrument, so every bass has it (the 8 BITS too: they have no filter of their own).
     if (kind(track) == kBass) {
@@ -2563,7 +2654,11 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, int si) {
     const float on_was = s.on;
     float on = on_was + ((open ? 0.0f : 1.0f) - on_was) * 0.25f;   // (over a few blocks)
     on = open && on < 0.002f ? 0.0f : !open && on > 0.998f ? 1.0f : on;
-    if (open && on_was == 0.0f) { s.s1 = s.s2 = s.s3 = s.s4 = 0.0f; s.g_was = -1.0f; return; }
+    if (open && on_was == 0.0f) {
+        s.s1 = s.s2 = s.s3 = s.s4 = 0.0f; s.g_was = -1.0f;
+        if (right) r.s1 = r.s2 = r.s3 = r.s4 = 0.0f;
+        return;
+    }
     s.on = on;
     // The filter follows the note a little (half: an octave higher, half an octave more open), from middle C.
     const float follow = m >= 0 && note_hz_[m] > 20.0f ? 0.5f * enaga::dsp::log2(note_hz_[m] * (1.0f / 261.6f)) : 0.0f;
@@ -2594,40 +2689,79 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, int si) {
     const float l0 = li, h0 = hi;                                               // (the 24 dB stage glides the same)
     s.g_was = g, s.a_was = a, s.k_was = k, s.back_was = back, s.wl_was = wl, s.wb_was = wb, s.wh_was = wh;
     float s1 = s.s1, s2 = s.s2;
-    for (uint32_t i = 0; i < n; i++) {
-        gi += dg, ai += da, ki += dk, bi += db, li += dl, pi += dp, hi += dh, oi += don;
-        const float dry = mono[i];
-        const float in = enaga::dsp::soft_clip(dry * drive);
-        const float hp = (in - (ki + gi) * s1 - s2) * ai;
-        float bp = gi * hp + s1;
-        s1 = gi * hp + bp;
-        s1 = s1 / (1.0f + sat * (s1 < 0.0f ? -s1 : s1));                          // the band state saturating only when it rings loud: round, analog
-        const float lp = gi * bp + s2;
-        s2 = gi * bp + lp;
-        mono[i] = dry + oi * ((li * lp + pi * bp + hi * hp) * bi - dry);
+    if (right) {                                       // both sides in one loop: the glides once, two filters side by side
+        float r1 = r.s1, r2 = r.s2;
+        for (uint32_t i = 0; i < n; i++) {
+            gi += dg, ai += da, ki += dk, bi += db, li += dl, pi += dp, hi += dh, oi += don;
+            const float dry = mono[i], dry_r = right[i];
+            const float in = enaga::dsp::soft_clip(dry * drive), in_r = enaga::dsp::soft_clip(dry_r * drive);
+            const float hp = (in - (ki + gi) * s1 - s2) * ai, hp_r = (in_r - (ki + gi) * r1 - r2) * ai;
+            const float bp = gi * hp + s1, bp_r = gi * hp_r + r1;
+            s1 = gi * hp + bp, r1 = gi * hp_r + bp_r;
+            s1 = s1 / (1.0f + sat * (s1 < 0.0f ? -s1 : s1));
+            r1 = r1 / (1.0f + sat * (r1 < 0.0f ? -r1 : r1));
+            const float lp = gi * bp + s2, lp_r = gi * bp_r + r2;
+            s2 = gi * bp + lp, r2 = gi * bp_r + lp_r;
+            mono[i] = dry + oi * ((li * lp + pi * bp + hi * hp) * bi - dry);
+            right[i] = dry_r + oi * ((li * lp_r + pi * bp_r + hi * hp_r) * bi - dry_r);
+        }
+        r.s1 = r1, r.s2 = r2;
+        if (!(r1 - r1 == 0.0f && r2 - r2 == 0.0f)) r.s1 = r.s2 = r.s3 = r.s4 = 0.0f;   // (the safety: never stuck)
+    } else {
+        for (uint32_t i = 0; i < n; i++) {
+            gi += dg, ai += da, ki += dk, bi += db, li += dl, pi += dp, hi += dh, oi += don;
+            const float dry = mono[i];
+            const float in = enaga::dsp::soft_clip(dry * drive);
+            const float hp = (in - (ki + gi) * s1 - s2) * ai;
+            float bp = gi * hp + s1;
+            s1 = gi * hp + bp;
+            s1 = s1 / (1.0f + sat * (s1 < 0.0f ? -s1 : s1));                      // the band state saturating only when it rings loud: round, analog
+            const float lp = gi * bp + s2;
+            s2 = gi * bp + lp;
+            mono[i] = dry + oi * ((li * lp + pi * bp + hi * hp) * bi - dry);
+        }
     }
     s.s1 = s1, s.s2 = s2;
     if (!(s1 - s1 == 0.0f && s2 - s2 == 0.0f)) s.s1 = s.s2 = s.s3 = s.s4 = 0.0f, s.g_was = -1.0f;   // (the safety: never stuck)
     if (over > 0.0f)                                                            // past 100: never louder than 0.7
-        for (uint32_t i = 0; i < n; i++) mono[i] += over * (0.7f * enaga::dsp::soft_clip(mono[i] * (1.0f / 0.7f)) - mono[i]);
+        for (int side = 0; side < (right ? 2 : 1); side++) {
+            float *const x = side ? right : mono;
+            for (uint32_t i = 0; i < n; i++) x[i] += over * (0.7f * enaga::dsp::soft_clip(x[i] * (1.0f / 0.7f)) - x[i]);
+        }
     // 24 dB (LP24 HP24): a second stage, same kind, no peak of its own, mixed in as it glides.
     if (s.steep > 0.0f) {
         const float k2 = 1.414f, a2 = 1.0f / (1.0f + g * (g + k2)), wb2 = s.wb * k2, dst = (s.steep * on - s.steep_was * on_was) * inv;
         float s3 = s.s3, s4 = s.s4, st = s.steep_was * on_was, l2 = l0, b2 = s.wb2_was, h2 = h0;   // (st: with the filter's own fade, on)
         const float dl2 = (wl - l0) * inv, db2 = (wb2 - b2) * inv, dh2 = (wh - h0) * inv;
         s.steep_was = s.steep, s.wb2_was = wb2;
-        for (uint32_t i = 0; i < n; i++) {
-            st += dst, l2 += dl2, b2 += db2, h2 += dh2;
-            const float in = mono[i];
-            const float hp = (in - (k2 + g) * s3 - s4) * a2;
-            const float bp = g * hp + s3, lp = g * bp + s4;
-            s3 = g * hp + bp;
-            s4 = g * bp + lp;
-            mono[i] = in + st * (l2 * lp + b2 * bp + h2 * hp - in);
+        if (right) {
+            float r3 = r.s3, r4 = r.s4;
+            for (uint32_t i = 0; i < n; i++) {
+                st += dst, l2 += dl2, b2 += db2, h2 += dh2;
+                const float in = mono[i], in_r = right[i];
+                const float hp = (in - (k2 + g) * s3 - s4) * a2, hp_r = (in_r - (k2 + g) * r3 - r4) * a2;
+                const float bp = g * hp + s3, lp = g * bp + s4, bp_r = g * hp_r + r3, lp_r = g * bp_r + r4;
+                s3 = g * hp + bp, r3 = g * hp_r + bp_r;
+                s4 = g * bp + lp, r4 = g * bp_r + lp_r;
+                mono[i] = in + st * (l2 * lp + b2 * bp + h2 * hp - in);
+                right[i] = in_r + st * (l2 * lp_r + b2 * bp_r + h2 * hp_r - in_r);
+            }
+            r.s3 = r3, r.s4 = r4;
+        } else {
+            for (uint32_t i = 0; i < n; i++) {
+                st += dst, l2 += dl2, b2 += db2, h2 += dh2;
+                const float in = mono[i];
+                const float hp = (in - (k2 + g) * s3 - s4) * a2;
+                const float bp = g * hp + s3, lp = g * bp + s4;
+                s3 = g * hp + bp;
+                s4 = g * bp + lp;
+                mono[i] = in + st * (l2 * lp + b2 * bp + h2 * hp - in);
+            }
         }
         s.s3 = s3, s.s4 = s4;
     } else {
         s.s3 = s.s4 = 0.0f, s.steep_was = 0.0f, s.wb2_was = s.wb * 1.414f;
+        if (right) r.s3 = r.s4 = 0.0f;
     }
 }
 
@@ -2739,19 +2873,29 @@ void Groove::render_bass(int track, float *mono, uint32_t n) {
 // The voice's pieces, with its sends (taken from the row played last).
 void Groove::mix_voice(int track, float *left, float *right, uint32_t from, uint32_t n) {
     const uint32_t began = cycles();
-    float mono[ENAGA_BLOCK_FRAMES] = {};
+    float mono[ENAGA_BLOCK_FRAMES];
+    float half[ENAGA_BLOCK_FRAMES / 2 + 1] = {};
     bool any = false;
     const int live_slot = voice_slot(track);
+    // The voices at 24 kHz (SliceVoice), together brought to 48 kHz as the drums are (up2): a frame, then the
+    // next half way from it. A range ending between the two owes the second to the next one.
+    const uint32_t bit = 1u << live_slot, owed = voice_owed_ & bit ? 1u : 0u, m = (n - owed + 1) / 2;
     for (int k = 0; k < kVoicePolyphony; k++) {        // only the voices started and not over yet (as mix_keys)
         if (!(voice_live_[live_slot] & (1u << k))) continue;
         SliceVoice &v = voices_[live_slot][k];
         if (!v.active()) { voice_live_[live_slot] &= uint8_t(~(1u << k)); continue; }
-        v.render_add(mono, n);
+        v.render_add(half, m);
         any = true;
     }
-    if (!any) return;
-    equalize(track, 0, mono, n);
-    shape(track, 0, mono, n);                          // COMPRESSE, DISTO, ECRASE, RADIO (version 24)
+    if (!any) {
+        voice_owed_ &= ~bit, voice_last_[live_slot] = 0.0f;
+        return;
+    }
+    if (m > 0) {                                       // GRAVE/AIGU and SON at 24 kHz too, then at 48 for PISTE
+        equalize(track, 0, half, m, true);
+        shape(track, 0, half, m, true);                // COMPRESSE, DISTO, ECRASE, RADIO (version 24)
+    }
+    voice_owed_ = up2(half, mono, n, &voice_last_[live_slot], owed != 0) ? voice_owed_ | bit : voice_owed_ & ~bit;
     strip_sound(track, mono, n);                       // PISTE, as every track's
     track_time(track, mono, n, true);
     const float send = float(value(track, 0, kEcho, played_step_[track][0])) * (1.0f / float(kEchoMax));

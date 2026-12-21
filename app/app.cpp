@@ -5712,9 +5712,20 @@ private:
             for (int r = 0; r < kRows; r++) lit = lit || now_ < flash_until_[t][r];
             const bool global = mode_ == kOverview;   // GLOBAL: no track chosen
             if (groove_.silent(t)) { enaga::pad_led(kTrackPad[i], kMutedColour[0], kMutedColour[1], kMutedColour[2]); continue; }   // muted: white, for all
-            const unsigned div = t == track_ && !global ? 1 : lit ? 2 : 6;   // (as 1.8.0, simon)
-            enaga::pad_led(kTrackPad[i], kTrackColour[i][0] / div, kTrackColour[i][1] / div, kTrackColour[i][2] / div);
+            if (t == track_ && !global) { enaga::pad_led(kTrackPad[i], kTrackColour[i][0], kTrackColour[i][1], kTrackColour[i][2]); continue; }
+            // A playing track breathes (simon): each note's start lifts it a little (up to half), then it sinks slowly;
+            // below 3 tenths it is out (dimmer, the colours go wrong: orange red). Neither always on nor blinking.
+            uint32_t last = 0;
+            for (int r = 0; r < kRows; r++) last = flash_until_[t][r] > last ? flash_until_[t][r] : last;
+            float &g = glow_[t];
+            g -= float(now_ - glow_at_) * kGlowFall;
+            if (g < 0.0f) g = 0.0f;
+            if (last != glow_seen_[t]) { glow_seen_[t] = last; g = g < 3.0f ? 3.5f : g + 1.0f; if (g > 5.0f) g = 5.0f; }
+            const unsigned on = g >= 3.0f ? unsigned(g + 0.5f) : 0u;
+            enaga::pad_led(kTrackPad[i], (kTrackColour[i][0] * on + 5) / 10, (kTrackColour[i][1] * on + 5) / 10, (kTrackColour[i][2] * on + 5) / 10);
+            (void)lit;
         }
+        glow_at_ = now_;
         // The lower row: the chosen track's colour; the chosen sound brighter, a sound playing full.
         int place = 0;
         for (int i = 0; i < kTrackCount; i++) if (kTrackOrder[i] == track_) place = i;
@@ -5989,6 +6000,9 @@ private:
     uint32_t list_clr_at_ = 0;                  // in a list, CLR held since (0: not)
     uint32_t seen_fired_[kTrackCount][kRows] = {};
     uint32_t flash_until_[kTrackCount][kRows] = {};
+    float glow_[kTrackCount] = {};                 // a playing track's TRK pad: its light now (tenths), lifted by each note, sinking
+    uint32_t glow_seen_[kTrackCount] = {}, glow_at_ = 0;
+    static constexpr float kGlowFall = 0.004f;      // tenths a ms: from 5 to out (3) in half a second
     char shown_[22] = {};
     int last_turned_[kTrackCount][kRows][kParamCount] = {};   // each setting's last value, for the next movement
     Touch touch_[kParamCount] = {};                           // per setting: a knob being recorded

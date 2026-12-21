@@ -512,6 +512,21 @@ public:
     int tempo_fast() const { return tempo_fast_; }
     // How much a detent is worth: on the wide ranges (0-127) a fast spin goes up to x8, on the others x4 at most.
     int accel(int range) const { const int most = range > 64 ? 16 : range / 8 > 1 ? range / 8 : 1; return fast_ > most ? most : fast_; }
+    // TAP TEMPO (FUNC held + PLAY tapped in time): from the second tap, the mean of the last gaps (up to 4); a pause
+    // over 2 s starts again. Every screen, playing or not.
+    uint32_t taps_[5] = {};
+    int tap_count_ = 0;
+    void tap_tempo() {
+        const uint32_t at = enaga::event_ms();
+        if (tap_count_ > 0 && at - taps_[tap_count_ - 1] > 2000) tap_count_ = 0;
+        if (tap_count_ == 5) { for (int i = 0; i < 4; i++) taps_[i] = taps_[i + 1]; tap_count_ = 4; }
+        taps_[tap_count_++] = at;
+        if (tap_count_ < 2) { show_text("TAP TEMPO"); return; }
+        const uint32_t span = taps_[tap_count_ - 1] - taps_[0];
+        if (span == 0) return;
+        set_tempo(int(60000.0f * float(tap_count_ - 1) / float(span) + 0.5f));
+        show_value("TEMPO", tempo_, false);
+    }
     void set_tempo(int t) {
         t = t < kTempoMin ? kTempoMin : t > kTempoMax ? kTempoMax : t;
         if (t == tempo_) return;
@@ -3187,6 +3202,7 @@ public:
             if (mode_ == kPlaying) { bank_ = bank_ == kBaseBank ? -1 : kBaseBank; clr_bank_ = bank_; bank_since_ = now_; }
             break;
         case ENAGA_KEY_F5:                     // PLAY (a pad held: that note plays again; else every paused one)
+            if (func_) { func_used_ = true; tap_tempo(); break; }   // FUNC + PLAY tapped: the tempo (simon), nothing started
             leave_sampling();
             if (live_armed_ && export_state_ == 0) { if (mode_ == kSongs) { stop_preview(); mode_ = kPlaying; } begin_live(); }
             {
@@ -4400,7 +4416,7 @@ private:
             "B REPETE: ROULEMENT", "C LIGNE: PAS ETIRE", "  DECALE MIROIR", "D MESURE: TRANSPOSE", "  HAUT/BAS DECALE", "  MIROIR (C D: LIGNE)", "DECALE: LA FIN", "  REVIENT AU DEBUT", "LACHE LE STEP: FINI",
             "CLR: EFFACE LE REGL.", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "HAUT: COPIE MESURE", "BAS: COLLE MESURE", "< >: DOUBLE MESURE",
-            "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER", "  REGLAGE TOURNE", "A-D TENU: LE LIBERE", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", nullptr};
+            "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER", "  REGLAGE TOURNE", "A-D TENU: LE LIBERE", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", "PLAY TAPE: TAP TEMPO", nullptr};
         static const char *const kTrackH[] = {"CRAYON (F8): INSTRU", "TRK2-4: TOUS LES SONS", "HAUT/BAS: UN PAR UN", "< >: FAMILLE", "OK: CHOISIR + ECOUTER",
             "PAD BATT.: SON PAD", "CRAYON TENU: SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kTrackVoiceH[] = {"CRAYON (F8): LE SON", "TOUS: LA LISTE DES 8", "PAD: SON + REGLAGES", "A VOLUME  B DEBUT",
@@ -4412,10 +4428,10 @@ private:
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",
             "CLR TENU: EFFACER", "CRAYON: RETOUR", nullptr};
         static const char *const kOverF[] = {"FUNC (GLOBAL)", "HAUT: COPIE BLOC", "BAS: COLLE BLOC", "< >: DOUBLE LE BLOC", "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER",
-            "  REGLAGE TOURNE", "A-D TENU: COMME AVANT", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", nullptr};
-        static const char *const kSongsF[] = {"FUNC (MORCEAUX)", "HAUT: COPIE MORCEAU", "BAS: COLLE, AU CHOIX", "  NOTES TOUT REGLAGES", "< >: DOUBLE A COTE", nullptr};
+            "  REGLAGE TOURNE", "A-D TENU: COMME AVANT", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", "PLAY TAPE: TAP TEMPO", nullptr};
+        static const char *const kSongsF[] = {"FUNC (MORCEAUX)", "HAUT: COPIE MORCEAU", "BAS: COLLE, AU CHOIX", "  NOTES TOUT REGLAGES", "< >: DOUBLE A COTE", "PLAY TAPE: TAP TEMPO", nullptr};
         static const char *const kTrackF[] = {"FUNC (CRAYON)", "TRK2-4, A-D: Y MET", "  LE DERNIER REGLAGE", "  TOURNE",
-            "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", nullptr};
+            "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", "PLAY TAPE: TAP TEMPO", nullptr};
         const char *const *lines = kMelodicH;
         const char *const *func = kBaseF;
         if (help_back_ == kOverview) func = kOverF;

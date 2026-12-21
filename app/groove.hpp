@@ -553,7 +553,8 @@ struct SongV15 {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 32;   // 32: POMPE and REPETE gone, NOTE PEIGNE in POMPE's place (to_v32)
+constexpr uint32_t kSongVersion = 33;   // 33: DUB a time (0 off, the beat's times named on the way: to_v33)
+constexpr uint32_t kSongVersionV32 = 32;   // 32: POMPE and REPETE gone, NOTE PEIGNE in POMPE's place (to_v32)
 constexpr uint32_t kSongVersionV31 = 31;   // 31: a note's HAUTEUR DUREE FORCE on its own line, each note of a chord its own (to_v31)
 constexpr uint32_t kSongVersionV30 = 30;   // 30: the drum kit's knobs over each drum's (to_v30)
 constexpr uint32_t kSongVersionV29 = 29;   // 29: DUREE a multiplier over the notes' (to_v29)
@@ -564,7 +565,7 @@ constexpr uint32_t kSongVersionV25 = 25;   // what to_v25() gives, made 26 by to
 constexpr uint32_t kSongVersionV24 = 24;   // what the older songs' upgrades give, made version 25 by to_v25()   // 15: amounts 0-32; 16: GRAVE, AIGU; 17: ON / OFF on the steps; 18: drum mix;
                                         // 19: every setting 0-32 (pans +-16); 20: the LOOPER's DEBUT, FIN
 // Each track's VOLUME (0-32, 26 as made) and PAN (-16 left to 16 right), on the song's steps as the global effects.
-constexpr int kTrackVolumeStart = 103, kTrackVolumeMax = 127, kTrackVolumeStartV25 = 26, kPanMax = 64;
+constexpr int kTrackVolumeStart = 80, kTrackVolumeMax = 127, kTrackVolumeStartV25 = 26, kPanMax = 64;
 constexpr int kTrackVolumeStartV18 = 8;   // (0-10 and +-5 before version 19)
 // The base screen's knobs: VOLUME, PAN, GRAVE and AIGU (decibels of a low and a high shelf).
 enum Mix : int { kMixVolume, kMixPan, kMixLow, kMixHigh, kMixCount };
@@ -1208,6 +1209,10 @@ public:
     // The global effects, and their movements (on the song's own steps: 16 a bar, as long as its longest track).
     int master(int p) const { return master_[p]; }
     void set_master(int p, int v) { master_[p] = clamp_master(p, v); }
+    // A global effect's knob turned while recording (simon: the hand first, as on the tracks): what it is set to wins
+    // over the steps it passes until the hand is let go (the touch over), so no recorded step pulls it back.
+    void set_master_hand(int p, int v) { master_hand_[p] = clamp_master(p, v), master_hand_on_ |= 1u << p; }
+    void free_master_hand(int p) { master_hand_on_ &= ~(1u << p); }
     // What each part of the sound costs, in the unit's processor cycles since the last reset (always 0 on a PC):
     // each track (by its number here), the sends (echo, reverbs, FLOU), the master (global effects, mastering,
     // limiter), and the whole render. Main context: read, then reset (the audio clears them at its next block).
@@ -1578,8 +1583,12 @@ private:
     // kFxMove (FLANGER, the bass's WAH), kFxFilter, kFxDrive (DISTO), kFxRadio, kFxLofi, kFxComp. track_fx: the order.
     enum : int { kFxCrunch = 1, kFxCrush = 2, kFxMove = 4, kFxFilter = 8, kFxDrive = 16, kFxRadio = 32, kFxLofi = 64,
                  kFxComp = 128, kFxAll = 255 };
-    void strip_sound(int track, float *mono, uint32_t n, float *right = nullptr, int parts = kFxAll);   // right: the drums' kit, its right side
+    void strip_sound(int track, float *mono, uint32_t n, float *right = nullptr, int parts = kFxAll, bool half = false);   // right: the drums' kit, its right side
     void track_fx(int t, float *mono, uint32_t n);
+    // track_fx in two: the first effects (CRUNCH ECRASE FLANGER/WAH FILTRE: half = at 24 kHz, on a track made there,
+    // before it is brought to 48), then the rest at 48 (DISTO RADIO POMPE/HACHE GRAVE/AIGU LOFI COMPRESSE).
+    void track_fx_early(int t, float *mono, uint32_t n, bool half);
+    void track_fx_late(int t, float *mono, uint32_t n);
     void track_time(int track, float *mono, uint32_t n, bool duck, bool duck_only = false);   // BAISSE and HACHE (C DYNAMIQUE)
     float autopan(int track) const;                                    // AUTOPAN: -1 left .. 1 right, now
     void widen(int track, const float *mono, uint32_t n, float gl, float gr, float *ol, float *orr);
@@ -1862,6 +1871,8 @@ private:
     Limiter limiter_;
     MixGain mix_gain_[int(kSoundCount) + 2 * int(kTrackCount)];
     Dub dub_fx_;                                      // DUB, the tape delay
+    int8_t master_hand_[kMasterAll] = {};            // set_master_hand: the knob's value while it is being recorded
+    uint32_t master_hand_on_ = 0;
     Blur voice_blur_[3];                              // FLOU, each voice track's own, right after the voice
     uint32_t voice_blur_tail_[3] = {};                // (frames its tail still sounds)
     float voice_blur_amt_[3] = {};                    // (its amount, gliding)
@@ -1872,7 +1883,7 @@ private:
     static int8_t clamp_master(int p, int v) {
         return int8_t(v < kMasterMin[p] ? kMasterMin[p] : v > kMasterMax[p] ? kMasterMax[p] : v);
     }
-    int master_value(int p) const;   // the step's movement, or the setting
+    int master_value(int p) const;   // the hand's, else the step's movement, else the setting
     float verb_l_[ENAGA_BLOCK_FRAMES] = {}, verb_r_[ENAGA_BLOCK_FRAMES] = {};
 };
 

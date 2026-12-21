@@ -102,20 +102,37 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
     // into a tape-like curve (u - 4/27 u^3, flat past 1.5: gritty when pushed); then brought back to
     // the level that came in (the average heard, measured on both sides), never above it: never louder (a child,
     // with headphones). At 0, nothing.
-    if (limit > 0) {
-        // Gentle first (simon: far too brutal, it began at x6): x1 at 0, x1.2 at a quarter, x2.4 half way, x7 at three
-        // quarters, x32 at the top (+30 dB): the knob's course in octaves of drive, squared.
-        const float x = float(limit) * (1.0f / 127.0f), drive = exp2(5.0f * x * x);
+    limit_now_ += (float(limit) - limit_now_) * 0.2f;   // (glided over a few blocks: a recorded step never jumps)
+    if (limit == 0 && limit_now_ < 0.05f) limit_now_ = 0.0f;
+    if (limit_now_ > 0.0f) {
+        // Gentle first (simon: far too brutal, it began at x6; then still too quick): x1 at 0, x1.2 at a quarter, x2 half
+        // way, x4.8 at three quarters, x16 at the top (+24 dB): the knob's course in octaves of drive, squared.
+        const float x = limit_now_ * (1.0f / 127.0f), drive = exp2(4.0f * x * x);
+        // The lows (under about 120 Hz) mostly kept out of it (simon: it saturated at once on the bass): 70 % of them
+        // taken off before the curve and given back after, clean.
+        constexpr float kSatLowG = 0.0156f, kSatLowKept = 0.7f;   // (1 - e^(-2 pi 120 / 48000))
+        float lows[2][ENAGA_BLOCK_FRAMES];
+        const uint32_t m = frames <= ENAGA_BLOCK_FRAMES ? frames : 0;   // (a block at most: always, from mix)
+        for (int s = 0; s < 2 && m > 0; s++) {
+            enaga_one_pole p = {sat_low_[s]};
+            enaga_one_pole_process(&p, kSatLowG, s ? right : left, lows[s], int(m));
+            sat_low_[s] = p.y - p.y == 0.0f ? p.y : 0.0f;
+            enaga_mix(s ? right : left, lows[s], int(m), -kSatLowKept);
+        }
         float sums[2] = {0.0f, 0.0f};                  // (the curve: Enaga's soft clip, loops.ti.c)
         easydaw_saturate(left, frames, drive, sums);
         easydaw_saturate(right, frames, drive, sums);
+        if (m > 0) {                                   // (given back at the curve's own gain for a soft sound: the level below
+            enaga_mix(left, lows[0], int(m), kSatLowKept * drive);   // brings both back together)
+            enaga_mix(right, lows[1], int(m), kSatLowKept * drive);
+        }
         const float in = sums[0], out = sums[1];
         sat_in_ += 0.15f * (in - sat_in_);                    // about 20 ms, block by block
         sat_out_ += 0.15f * (out - sat_out_);
         float want = sat_out_ > 1e-6f ? sat_in_ / sat_out_ : 1.0f / drive;
         want = want > 1.0f ? 1.0f : want;
         // The same average, squarer, sounds louder (simon: it boosted): a little under it, more as it drives (-4 dB at 127).
-        want *= 1.0f / (1.0f + 0.6f * float(limit) * (1.0f / 127.0f));
+        want *= 1.0f / (1.0f + 0.6f * x);
         const float from = sat_gain_, step = (want - from) / float(frames ? frames : 1);
         easydaw_ramp2(left, right, frames, from, step);
         sat_gain_ = want;
@@ -183,8 +200,10 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
 void MasterFx::process(float *left, float *right, uint32_t frames, int filter, int crush) {
     using namespace enaga::dsp;
     // TRITURE: driven, fewer samples (held), fewer steps.
-    if (crush > 0) {
-        const float c = float(crush) * (1.0f / 127.0f), drive = 1.0f + 4.0f * c, makeup = 1.0f / (1.0f + 0.8f * c);
+    crush_now_ += (float(crush) - crush_now_) * 0.2f;   // (glided over a few blocks: a recorded step never jumps)
+    if (crush == 0 && crush_now_ < 0.05f) crush_now_ = 0.0f;
+    if (crush_now_ > 0.0f) {
+        const float c = crush_now_ * (1.0f / 127.0f), drive = 1.0f + 4.0f * c, makeup = 1.0f / (1.0f + 0.8f * c);
         const int hold = 1 + int(c * c * 12.0f);
         const float steps = exp2(10.0f - 7.0f * c), back = makeup / steps;
         int32_t count = hold_count_;
@@ -336,17 +355,35 @@ bool Dub::init() {
     return true;
 }
 
-void Dub::process(float *left, float *right, uint32_t frames, float dub, float beat) {
-    dub_ += (dub - dub_) * 0.2f;                         // (the knob's or an automation's step, glided)
-    if (dub == 0.0f && dub_ < 0.002f) dub_ = 0.0f;
-    dub = dub_;
-    if (dub > 0.0f) tail_ = 4u * uint32_t(kRate);
-    else if (tail_ == 0) return;
-    else tail_ = tail_ > frames ? tail_ - frames : 0;
+void Dub::process(float *left, float *right, uint32_t frames, int choice, float beat) {
+    choice = choice < 0 ? 0 : choice > 127 ? 127 : choice;
+    if (choice != choice_) {                             // turned (or a recorded turn): awake, from now
+        if (choice_ >= 0 && choice > 0) since_ = 0, awake_ = true;
+        if (choice > 0) steps_ = steps_of(choice);
+        choice_ = choice;
+    }
     using namespace enaga::dsp;
-    // Longer with more DUB (a swoop as it is turned); the delay glides there by itself: that is the cassette.
-    delay_.set(clamp(0.75f * beat * (0.7f + 0.6f * dub), 0.05f, 1.4f), 0.5f + 0.42f * dub, 0.45f, false);
-    tape_.set(3.0f + 9.0f * dub, 0.3f + 0.7f * dub, 0.2f + 0.3f * dub, 6000.0f);
+    // Played: sent at half for a beat after the last turn, then less over a beat; the repeats nearly endless for that
+    // beat, then shorter and shorter over a bar and a half until none (simon). Turned to 0: nothing more goes in.
+    const float t = float(since_) * (1.0f / kRate), b = beat > 0.05f ? beat : 0.05f;
+    const float send_to = choice_ == 0 ? 0.0f : t < b ? 0.5f : t < 2.0f * b ? 0.5f * (2.0f - t / b) : 0.0f;
+    const float feedback = t < b ? 0.95f : t < 7.0f * b ? 0.95f * (1.0f - (t - b) / (6.0f * b)) : 0.0f;   // (a bar and a half: simon)
+    if (awake_) {
+        tail_ = 3u * uint32_t(kRate);                    // (after: the last repeats, through the tape)
+        since_ = since_ < 0x40000000u ? since_ + frames : since_;
+        awake_ = t < 7.0f * b;
+    } else if (tail_ == 0) {
+        dub_ = 0.0f;
+        return;
+    } else {
+        tail_ = tail_ > frames ? tail_ - frames : 0;
+    }
+    const float from = dub_;
+    dub_ += (send_to - dub_) * 0.2f;                     // (the send glided: no step)
+    if (send_to == 0.0f && dub_ < 0.002f) dub_ = 0.0f;
+    // The time in steps at the tempo; the delay glides there by itself: that is the cassette.
+    delay_.set(clamp(0.25f * steps_ * beat, 0.02f, 1.4f), awake_ ? feedback : 0.0f, 0.45f, false);
+    tape_.set(8.0f, 0.7f, 0.35f, 6000.0f);
     // What goes into the echo without its lows (12 dB an octave under about 180 Hz, simon: a big echo on the bass is
     // only mud); every repeat comes from it, so none brings them back.
     float send_l[ENAGA_BLOCK_FRAMES], send_r[ENAGA_BLOCK_FRAMES];
@@ -359,7 +396,12 @@ void Dub::process(float *left, float *right, uint32_t frames, float dub, float b
         easydaw_low_cut(y, x, frames, low_[c], kCut);   // (loops.ti.c)
     }
     float wet_l[ENAGA_BLOCK_FRAMES] = {}, wet_r[ENAGA_BLOCK_FRAMES] = {};
-    delay_.process(send_l, send_r, wet_l, wet_r, int(frames), 0.7f * dub);
+    const float step = (dub_ - from) / float(frames ? frames : 1);
+    for (int c = 0; c < 2; c++) {                        // (the send's amount, gliding across the block)
+        float g = from, *const y = send[c];
+        for (uint32_t i = 0; i < frames; i++) g += step, y[i] *= g;
+    }
+    delay_.process(send_l, send_r, wet_l, wet_r, int(frames), 0.9f);
     tape_.process(wet_l, wet_r, wet_l, wet_r, int(frames));
     enaga_add(left, wet_l, int(frames));
     enaga_add(right, wet_r, int(frames));
@@ -371,10 +413,15 @@ void Comb::process(float *left, float *right, uint32_t frames, int amount, float
     using namespace enaga::dsp;
     // The whole course for the comb (simon: it is far better from 300-400 Hz up): the lows under about 350 Hz (12 dB an
     // octave) always the mix's own, given back clean, so it can be turned up hard with the bass and drums still there.
-    const float target = clamp(float(amount) * (1.0f / 127.0f), 0.0f, 1.0f);
+    // The knob and the NOTE glided over ~15 ms (simon: it jumped from one value to the next, a small click each).
+    const float knob = clamp(float(amount) * (1.0f / 127.0f), 0.0f, 1.0f);
+    float target = wet_ + (knob - wet_) * 0.1f;
+    if (knob <= 0.0f && target < 0.002f) target = 0.0f;
     const float bass_target = 1.0f;
-    if (target <= 0.0f && wet_ <= 0.0f) { bass_ = 0.0f; return; }
-    const float period = clamp(float(ENAGA_SAMPLE_RATE) / (hz > 1.0f ? hz : 130.8f), 8.0f, float(kLine - 4));
+    if (target <= 0.0f && wet_ <= 0.0f) { bass_ = 0.0f, period_ = 0.0f; return; }
+    const float aim = clamp(float(ENAGA_SAMPLE_RATE) / (hz > 1.0f ? hz : 130.8f), 8.0f, float(kLine - 4));
+    period_ = period_ <= 0.0f ? aim : period_ + (aim - period_) * 0.15f;
+    const float period = period_;
     const int whole = int(period);
     const float frac = period - float(whole), from = wet_, step = (target - from) / float(frames);
     const float bass_from = bass_, bass_step = (bass_target - bass_from) / float(frames);

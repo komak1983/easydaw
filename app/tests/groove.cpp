@@ -167,17 +167,36 @@ int main() {
         t.above("ROBOT: not much quieter", std::sqrt(b / a), 0.4);
     }
 
-    // DUB: a tape delay that repeats the mix after the hit, and never runs away.
+    // DUB: its knob turned wakes a tape delay that repeats the mix after the hit, never runs away, and dies away
+    // once left alone (simon: a beat, then a bar). A song opened with it set doesn't wake it.
     {
+        auto asleep = [](int dub) {
+            Groove a;
+            a.init();
+            for (int tr = 0; tr < kTrackCount; tr++) a.clear_track(tr);
+            run_clock(120.0f, 0);
+            a.set_master(kMasterDub, dub);
+            run(a, 0.05);
+            a.hit(kDrums, kKick, 127);
+            return channel(run(a, 1.0), 0);
+        };
+        const Buffer found = asleep(2), off = asleep(0);
+        double apart = 0;
+        for (size_t i = 0; i < found.size(); i++) apart += std::fabs(double(found[i] - off[i]));
+        t.below("DUB: not woken by a value it found", apart / double(found.size()), 1e-4);
         Groove g;
         g.init();
         for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
-        g.set_master(kMasterDub, 127);
+        run_clock(120.0f, 0);
+        g.set_master(kMasterDub, 2);
+        run(g, 0.05);
+        g.set_master(kMasterDub, 3);                   // turned: a dotted 8th
         g.hit(kDrums, kKick, 127);
-        const Buffer b = channel(run(g, 3.0), 0);
-        Buffer later(b.begin() + frames(1.5), b.end());
-        t.above("DUB: it repeats after the hit", rms(later), 0.001);
+        const Buffer b = channel(run(g, 1.5), 0);
+        t.above("DUB: turned, it repeats after the hit", rms(Buffer(b.begin() + frames(0.8), b.end())), 0.001);
         t.below("DUB: never runs away", peak(b), 1.5);
+        const Buffer gone = channel(run(g, 6.0), 0);
+        t.below("DUB: left alone, it dies away", rms(Buffer(gone.end() - frames(1.0), gone.end())), 0.0005);
     }
 
     // Every drum of every kit answers each of its six synthesis settings (TIMBRE SON, DOSE BRUIT, VARIATION, DISTO SON,
@@ -1449,6 +1468,23 @@ int main() {
         if (!t.check("ARPEGE: round and round while held", a.fired(kPiano, 0) >= 2 && a.fired(kPiano, 3) >= 2))
             std::printf("  fired %d %d\n", int(a.fired(kPiano, 0)), int(a.fired(kPiano, 3)));
 
+        // MUET (simon): the sequencer only. A pad held on a muted arpeggio track goes round, a step never joins it.
+        {
+            enaga::clock::stop();
+            static Groove m;
+            m.init();
+            for (int tr = 0; tr < kTrackCount; tr++) m.clear_track(tr);
+            for (int st = 0; st < 16; st += 2) m.set_step(kPiano, 5, st, true);
+            m.set_param(kPiano, 0, kFx2, 1);
+            m.set_strip(kPiano, Groove::kArpSpeed, 95);
+            m.set_muted(kPiano, true);
+            run_clock(60.0f, 0);
+            m.hit(kPiano, 0, 100);
+            (void)channel(run(m, 1.0), 0);
+            if (!t.check("MUET: a pad's arpeggio goes on over the muted steps", m.fired(kPiano, 0) >= 3 && m.fired(kPiano, 5) == 0))
+                std::printf("  fired %d %d\n", int(m.fired(kPiano, 0)), int(m.fired(kPiano, 5)));
+            enaga::clock::stop();
+        }
         // Every note on joins the round: one on step 0 held long, another on step 2: both go round after (simon:
         // some were left out, the second step's notes reset the round).
         {
@@ -1666,7 +1702,7 @@ int main() {
         Groove h;
         int tempo = 0;
         t.check("a version 11 song is read", upgrade(v11, song) && h.load_from(song, &tempo) && tempo == 101);
-        t.check("its effects kept, in PENTA MINEUR, DO", h.master(kMasterDub) == scale26(10) && h.volume() == kVolumeStart &&
+        t.check("its effects kept, in PENTA MINEUR, DO (DUB off: a time now, version 33)", h.master(kMasterDub) == 0 && h.volume() == kVolumeStart &&
                                                         h.echo_time() == 4 && h.master(kMasterScale) == 0 &&
                                                         h.master(kMasterKey) == 0);
     }
@@ -2556,8 +2592,8 @@ int main() {
             t.above("SATURATION pushed: grain (harmonics)", edge(127), 1.5 * edge(0));
             t.near("SATURATION at 0: clean", edge(0), 0.0025, 0.0003);
             // (gentle at first since simon found it too brutal: half way only rounds the loud parts; at the top a soft
-            // sound gets its grain too)
-            t.above("SATURATION at the top: heard on a soft sound too", edge(127, 0.1), 1.5 * edge(0, 0.1));
+            // sound gets its grain too, a little: x16 at most and the lows kept out, simon: still too brutal on the bass)
+            t.above("SATURATION at the top: heard on a soft sound too", edge(127, 0.1), 1.2 * edge(0, 0.1));
         }
         std::printf("  everything at once: 4 s of audio in %.3f s on this PC\n", seconds);
     }
@@ -2674,7 +2710,7 @@ int main() {
         v13.tempo = 88;
         static Song up;
         t.check("a version 13 song is read, volumes as made", upgrade(v13, up) && h.load_from(up, &tempo) && tempo == 88 &&
-                                                               h.track_volume(kPiano) == kTrackVolumeStart);
+                                                               h.track_volume(kPiano) == 103);   // (the old as made; 80 since 1.8)
     }
 
     // Every kit's every sound: heard, not too loud, and a sound of its own (not the same as its neighbour's).
@@ -2841,7 +2877,7 @@ int main() {
             for (int b = 0; b < 48000 / 64; b++) {
                 float l[64], r[64];
                 for (int i = 0; i < 64; i++) l[i] = r[i] = b < 75 ? 0.3f * std::sin(6.2831853f * hz * float(b * 64 + i) / 48000.0f) : 0.0f;
-                d.process(l, r, 64, 0.8f, 0.5f);
+                d.process(l, r, 64, b == 0 ? 0 : 3, 0.5f);   // (turned at once: awake)
                 if (b >= 300) for (int i = 0; i < 64; i++) tail += double(l[i]) * l[i];
             }
             return tail;

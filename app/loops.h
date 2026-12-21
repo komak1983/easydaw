@@ -155,24 +155,24 @@ void easydaw_wind_out(float *out, const float *x, const float *amp, uint32_t n, 
                       float dl);
 
 // The colour stage of TRK 2-4 (mods.cpp ToneMods::process), a loop per effect, amounts gliding by their steps.
-// Tilt: darker (a low-pass at cd, mixed in by wet) or brighter (above 0.18's low-pass, br). state: ld lb.
-void easydaw_tilt(float *x, uint32_t n, float *state, float cd, float dcd, float wet, float dwet, float br, float dbr);
+// Tilt: darker (a low-pass at cd, mixed in by wet) or brighter (above kb's low-pass: 0.18 at 48 kHz, br). state: ld lb.
+void easydaw_tilt(float *x, uint32_t n, float *state, float cd, float dcd, float wet, float dwet, float br, float dbr, float kb);
 // VOYELLE: two formants (f1 f2 gliding) at q, blended by v. state: l1 b1 l2 b2.
 void easydaw_vowel(float *x, uint32_t n, float *state, float v, float dv, float f1, float df1, float f2, float df2, float q);
-// A resonant peak (f1 0.157, q 0.25) added by add. state: low band.
-void easydaw_peak(float *x, uint32_t n, float *state, float add, float dadd);
-// Octave above: rectified (half softened) less its mean, added. state: dc lp.
-void easydaw_octave(float *x, uint32_t n, float *state, float add, float dadd);
+// A resonant peak (f1: 0.157 at 48 kHz, about 1.2 kHz; q 0.25) added by add. state: low band.
+void easydaw_peak(float *x, uint32_t n, float *state, float add, float dadd, float f1);
+// Octave above: rectified (half softened by kl) less its mean (kd), added. state: dc lp.
+void easydaw_octave(float *x, uint32_t n, float *state, float add, float dadd, float kl, float kd);
 // A harder wave: soft-clipped at g, brought back, blended by h.
 void easydaw_hard(float *x, uint32_t n, float h, float dh, float g, float dg, float back, float dback);
 // FM: x read back from a ring (size mask + 1) by 2 + depth (1 + sin(2 pi ph)), mixed by mixed. state: depth mixed ph;
 // at.
 void easydaw_fm_delay(float *x, uint32_t n, float *ring, uint32_t mask, uint32_t *at, float *state, float ddepth,
                       float dmixed, float step);
-// A breath of noise following the level. state: amount env lp; seed.
-void easydaw_tone_noise(float *x, uint32_t n, float *state, uint32_t *seed, float damount);
-// Vibrato (300 + depth_v sin) and chorus (500 + depth_c sin) from one ring (size mask + 1). state: vib_mix depth_v
-// cho depth_c pv pc; at. steps: dvm ddv dcho ddc step_v step_c.
+// A breath of noise following the level. state: amount env lp; seed. k: the level's up and down, the noise's low-pass.
+void easydaw_tone_noise(float *x, uint32_t n, float *state, uint32_t *seed, float damount, const float *k);
+// Vibrato (base_v + depth_v sin) and chorus (base_c + depth_c sin) from one ring (size mask + 1). state: vib_mix depth_v
+// cho depth_c pv pc; at. steps: dvm ddv dcho ddc step_v step_c base_v base_c (300 500 at 48 kHz).
 void easydaw_vibrato(float *x, uint32_t n, float *ring, uint32_t mask, uint32_t *at, float *state, const float *steps);
 // UNISSON (the voices, at 24 kHz): two copies read back from a ring (size mask + 1) at base and 1.7 base, each
 // wavering by depth (slow sines: a little out of tune), added by mix, the sum brought down (1 - mix / 5).
@@ -208,7 +208,7 @@ void easydaw_crunch(float *x, float *y, uint32_t n, float *held, int32_t *count,
 void easydaw_band(float *x, const float *tops, const float *lows, uint32_t n, float k);
 void easydaw_duck(float *x, const float *duck, uint32_t n, float a);
 void easydaw_kick_follow(float *duck, const float *lows, uint32_t n, float *state, float back);
-void easydaw_chop(float *x, uint32_t n, float *state, int32_t *rise, int32_t off, float up, float down, float step);
+void easydaw_chop(float *x, uint32_t n, float *state, int32_t *rise, int32_t off, float up, float down, float step, float hold);
 void easydaw_punch(float *tr, const float *l, const float *r, uint32_t n, float *state, float p, float dp);
 void easydaw_flange(float *x, float *y, uint32_t n, float *buf, float *buf2, uint32_t *at, float *state, float df,
                     float dt);   // y, buf2 may be 0

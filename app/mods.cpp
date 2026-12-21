@@ -8,12 +8,17 @@ namespace easydaw {
 
 namespace {
 using namespace enaga::dsp;
-constexpr float kRate = float(ENAGA_SAMPLE_RATE);
 float glide(float now, float to) { return now + (to - now) * 0.25f; }
+// A one-pole's coefficient at 48 kHz, for 24 kHz (two of its steps in one): 1 - (1 - k)^2.
+inline float twice(float k) { return k * (2.0f - k); }
 }  // namespace
 
-void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix) {
+void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix, bool half) {
     if (mix.idle() && now_.idle() && fm_now_ == 0.0f) { warm_v_ = warm_f_ = 0; return; }
+    if (n == 0) return;
+    // half: at 24 kHz (the basses: the colour then the track's first effects before they are brought to 48 kHz), every
+    // time and frequency the same as at 48.
+    const float kRate = float(ENAGA_SAMPLE_RATE) * (half ? 0.5f : 1.0f), per = half ? 2.0f : 1.0f;
     const ToneMix was = now_;
     const float fm_was = fm_now_, inv = 1.0f / float(n);
     // The delays (vibrato and chorus, FM) are heard only once they hold the sound (a stale or empty delay faded in
@@ -54,11 +59,12 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix) {
         auto dark_of = [](float t) { return t < 0.0f ? -t : 0.0f; };
         const float d0 = dark_of(was.tilt), d1 = dark_of(now_.tilt);
         const float b0 = was.tilt > 0.0f ? was.tilt : 0.0f, b1 = now_.tilt > 0.0f ? now_.tilt : 0.0f;
-        float cd = 0.14f * exp2(-4.0f * d0), wet = d0 * 1.5f > 1.0f ? 1.0f : d0 * 1.5f, br = 1.4f * b0;
-        const float dcd = (0.14f * exp2(-4.0f * d1) - cd) * inv, dwet = ((d1 * 1.5f > 1.0f ? 1.0f : d1 * 1.5f) - wet) * inv;
+        auto at_rate = [half](float k) { return half ? twice(k) : k; };
+        float cd = at_rate(0.14f * exp2(-4.0f * d0)), wet = d0 * 1.5f > 1.0f ? 1.0f : d0 * 1.5f, br = 1.4f * b0;
+        const float dcd = (at_rate(0.14f * exp2(-4.0f * d1)) - cd) * inv, dwet = ((d1 * 1.5f > 1.0f ? 1.0f : d1 * 1.5f) - wet) * inv;
         const float dbr = (1.4f * b1 - br) * inv;
         float st[2] = {low_dark_, low_bright_};
-        easydaw_tilt(mono, n, st, cd, dcd, wet, dwet, br, dbr);   // (loops.ti.c, as each below)
+        easydaw_tilt(mono, n, st, cd, dcd, wet, dwet, br, dbr, half ? twice(0.18f) : 0.18f);   // (loops.ti.c, as each below)
         low_dark_ = st[0], low_bright_ = st[1];
     }
     // VOYELLE: the sound through a voice's two formants, A (800 Hz, 1.2 kHz) to O (400, 800 Hz), blended in.
@@ -77,7 +83,7 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix) {
     if (now_.peak > 0.0f || was.peak > 0.0f) {
         const float add = 0.75f * was.peak, dadd = (0.75f * now_.peak - add) * inv;   // (q 0.25, f1 0.157)
         float st[2] = {band_low_, band_};
-        easydaw_peak(mono, n, st, add, dadd);
+        easydaw_peak(mono, n, st, add, dadd, half ? 0.3128f : 0.157f);   // (2 sin(pi f / rate): the same 1.2 kHz)
         band_low_ = st[0], band_ = st[1];
     }
     // Octave above: the wave made positive (a full-wave rectifier) with its mean taken off, added. Rectified half
@@ -85,7 +91,7 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix) {
     if (now_.octave > 0.0f || was.octave > 0.0f) {
         const float add = 1.2f * was.octave, dadd = (1.2f * now_.octave - add) * inv;
         float st[2] = {dc_, oct_lp_};
-        easydaw_octave(mono, n, st, add, dadd);
+        easydaw_octave(mono, n, st, add, dadd, half ? twice(0.08f) : 0.08f, half ? twice(0.002f) : 0.002f);
         dc_ = st[0], oct_lp_ = st[1];
     }
     // A harder wave: driven into the soft clip and brought back (never louder), blended in.
@@ -110,28 +116,29 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix) {
         float st[3] = {depth, mixed, fm_phase_};
         easydaw_fm_delay(mono, n, fm_buf_, kFm - 1, &fm_at_, st, ddepth, dmixed, step);
         fm_phase_ = st[2];
-        warm_f_ += n;
+        warm_f_ += n * uint32_t(per);
     }
     // A breath of noise, following the sound's own level (no hiss in silence).
     if (now_.noise > 0.0f || was.noise > 0.0f) {
         const float amount = 0.3f * was.noise;
         float st[3] = {amount, env_, noise_lp_};
-        easydaw_tone_noise(mono, n, st, &seed_, (0.3f * now_.noise - amount) * inv);
+        const float k[3] = {half ? twice(0.05f) : 0.05f, half ? twice(0.0004f) : 0.0004f, half ? twice(0.5f) : 0.5f};
+        easydaw_tone_noise(mono, n, st, &seed_, (0.3f * now_.noise - amount) * inv, k);
         env_ = st[1], noise_lp_ = st[2];
     }
     // Vibrato (the pitch swinging about 5.5 Hz, up to a quarter of a tone) and chorus (a second copy a hair apart),
     // from a delay that is mixed in with the sound as it is.
     if (delay_on) {
         auto vmix = [](float v) { return v * 8.0f > 1.0f ? 1.0f : v * 8.0f; };
-        float vib_mix = vmix(was.vibrato), depth_v = 30.0f * was.vibrato, cho = was.chorus, depth_c = 40.0f * was.chorus;
-        const float dvm = (vmix(now_.vibrato) - vib_mix) * inv, ddv = (30.0f * now_.vibrato - depth_v) * inv;
-        const float dcho = (now_.chorus - cho) * inv, ddc = (40.0f * now_.chorus - depth_c) * inv;
+        float vib_mix = vmix(was.vibrato), depth_v = 30.0f / per * was.vibrato, cho = was.chorus, depth_c = 40.0f / per * was.chorus;
+        const float dvm = (vmix(now_.vibrato) - vib_mix) * inv, ddv = (30.0f / per * now_.vibrato - depth_v) * inv;
+        const float dcho = (now_.chorus - cho) * inv, ddc = (40.0f / per * now_.chorus - depth_c) * inv;
         const float step_v = 5.5f / kRate, step_c = 0.7f / kRate;
         float st[6] = {vib_mix, depth_v, cho, depth_c, vib_phase_, cho_phase_};
-        const float steps[6] = {dvm, ddv, dcho, ddc, step_v, step_c};
+        const float steps[8] = {dvm, ddv, dcho, ddc, step_v, step_c, 300.0f / per, 500.0f / per};
         easydaw_vibrato(mono, n, delay_, kDelay - 1, &at_, st, steps);
         vib_phase_ = st[4], cho_phase_ = st[5];
-        warm_v_ += n;
+        warm_v_ += n * uint32_t(per);
     }
     const float last = mono[n ? n - 1 : 0];
     if (!(last - last == 0.0f)) *this = ToneMods();   // (the safety: a sound gone wrong starts again from silence)

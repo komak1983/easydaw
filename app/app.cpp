@@ -211,6 +211,18 @@ void say_right(enaga::Canvas &canvas, int right, int y, const char *s, uint8_t g
     s = tr(s);
     canvas.text(right - 6 * text_length(s), y, s, grey);
 }
+// A number in small digits (3 by 5 pixels, a pixel apart), ending at right: the track's volume by its name.
+void tiny_number(enaga::Canvas &canvas, int right, int y, int v, uint8_t grey) {
+    static const uint16_t kGlyph[10] = {0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF};
+    int x = right - 3;
+    do {
+        const uint16_t g = kGlyph[v % 10];
+        for (int row = 0; row < 5; row++)
+            for (int col = 0; col < 3; col++)
+                if (g & (1u << (14 - row * 3 - col))) canvas.pixel(x + col, y + row, grey);
+        x -= 4, v /= 10;
+    } while (v > 0);
+}
 
 // Text at twice or more the font's size. Enaga draws text only on the screen's own canvas, so the small text is
 // drawn on its bottom 8 rows (kept aside and put back), read back, and copied in blocks.
@@ -478,6 +490,7 @@ public:
     // The songs' screen (F3): STEP n goes to song n, after keeping the one playing.
     void open_songs() {
         for (int i = 0; i < kSlots; i++) has_song_[i] = slot_has_song(i, kSongFile);
+        load_favourites(favourite_);
         song_cursor_ = slot();
         songs_page_ = 0;
         mode_ = kSongs;
@@ -516,6 +529,7 @@ public:
             const int v = (was.active ? was.value : master_now(p)) + delta;   // the hand first, not what plays
             groove_.record_master_movement(p, step, v);
             master_touch_[p] = {true, -1, 0, groove_.master_movement(p, step), step, kSteps, was.active ? was.first_step : step, false};
+            groove_.set_master_hand(p, master_touch_[p].value);   // (the hand first, until let go)
         } else {
             groove_.set_master(p, groove_.master(p) + delta);
             if (groove_.has_master_movements(p)) {
@@ -659,7 +673,7 @@ public:
             v = v < kMixMin[which] ? kMixMin[which] : v > kMixMax[which] ? kMixMax[which] : v;
             groove_.record_mix(t, which, step, v);
             mix_touch_[which] = {true, t, 0, v, step, kSteps, was.active && was.track == t ? was.first_step : step, false};
-            show_value(which == kMixVolume ? "VOLUME PISTE" : kMixNames[which], v, which != kMixVolume);
+            mix_turn_value(t, which, v);   // VALUE: the number by the name turns (simon), shown at the bottom for the others
             return;
         }
         bool moved = false;
@@ -667,7 +681,10 @@ public:
         groove_.set_mix(t, which, groove_.mix(t, which) + delta);
         if (moved) groove_.clear_mix_movements(t, which);
         if (moved) show_text("AUTO EFFACEE");
-        else show_value(which == kMixVolume ? "VOLUME PISTE" : kMixNames[which], groove_.mix(t, which), which != kMixVolume);
+        else mix_turn_value(t, which, groove_.mix(t, which));
+    }
+    void mix_turn_value(int, int which, int v) {
+        if (which != kMixVolume || mode_ == kOverview) show_value(which == kMixVolume ? "VOLUME PISTE" : kMixNames[which], v, which != kMixVolume);
     }
     void reset_mix(int which) {
         if (track_ == kDrums && one_drum()) {      // a drum pad held: that drum's own, as made
@@ -709,6 +726,12 @@ public:
         else if (t == kSongSwing) groove_.set_swing(groove_.swing() + delta);
         else groove_.set_echo_time(groove_.echo_time() + delta);
         if (t == kMasterScale || t == kMasterKey) { show_text(t == kMasterScale ? kScaleNames[song_value(t)] : kPitchNames[song_value(t)]); return; }
+        if (t == kMasterDub) {                         // DUB: its time, named near a beat's (each turn wakes it)
+            char text[22] = "DUB: ";
+            dub_text(text + 5, song_value(t));
+            show_text(text);
+            return;
+        }
         if (t == kMasterCombNote) {                    // NOTE PEIGNE: the note it rings on, by name
             char text[22] = "NOTE PEIGNE: ";
             const char *n = comb_note_name();
@@ -1304,9 +1327,31 @@ public:
     }
     bool is_arp(int t) const { return !song_owner() && t == 7 && arp_track(); }
 
+    // DUB (simon: one knob, 127 steps): OFF, a beat's time by its name on it (a dot = dotted), near one (2 steps or
+    // less) its name with ~, else the number.
+    static void dub_text(char *out, int v) {
+        static const char *const kNames[Dub::kMarks] = {"OFF", "1/32", "1/16", "1/8", "1/8.", "1/4", "1/4.", "1/2"};
+        int i = 0;
+        if (v <= 0) { for (const char *n = kNames[0]; *n; n++) out[i++] = *n; out[i] = 0; return; }
+        for (int k = 1; k < Dub::kMarks; k++) {
+            const int d = v - Dub::kMarkAt[k];
+            if (d >= -2 && d <= 2) {
+                if (d != 0) out[i++] = '~';
+                for (const char *n = kNames[k]; *n; n++) out[i++] = *n;
+                out[i] = 0;
+                return;
+            }
+        }
+        if (v >= 100) out[i++] = char('0' + v / 100);
+        if (v >= 10) out[i++] = char('0' + v / 10 % 10);
+        out[i++] = char('0' + v % 10);
+        out[i] = 0;
+    }
+
     // What a setting shows: its value, or for the scale and the key their names.
     void target_text(char *out, int t) {
         const int v = target_value(t);
+        if (song_owner() && t == kMasterDub) { dub_text(out, v); return; }
         if (!song_owner() && t == kStripT + Groove::kLowCut) {   // TYPE FILTRE: its name, on every track
             const char *const kTypes[3] = {"LP24", "BP12", "HP24"};   // (low-pass 24 dB, band-pass 12, high-pass 24: simon)
             const char *n = kTypes[filter_type(v)];
@@ -3226,6 +3271,13 @@ public:
         const int raw = delta;
         uint32_t gap = 0;
         if (mode_ == kSongs && songs_page_ == 1) { live_turn(encoder, delta); return; }
+        if (mode_ == kSongs && encoder == 4) {         // MORCEAUX: VALUE = the song's icon (simon: the ones he loves marked)
+            const int i = song_cursor_;
+            favourite_[i] = uint8_t((favourite_[i] + kFavourites + (delta > 0 ? 1 : -1)) % kFavourites);
+            save_favourites(favourite_);
+            show_text(kFavouriteNames[favourite_[i]]);
+            return;
+        }
         // Turned fast, a knob goes in bigger steps (on settings with a wide range), by the hand's speed: the time
         // between detents, smoothed (simon's journal: slow 60-200 ms, a fast spin 4-12 ms; one detent an event).
         if (encoder >= 0 && encoder < 5) {
@@ -3532,7 +3584,7 @@ public:
         label(bpm, "", tempo_, false);
         big_text(canvas, 14, 1, bpm, 15, 2);
         icon(canvas, 53, 3, track_icon(groove_.kind(track_)), kIconSize, 15);
-        if (recording_ && (now_ / 250) % 2) canvas.rect(66, 5, 7, 7, 15);
+        if (recording_ && (now_ / 250) % 2) canvas.rect(53, 3, kIconSize, kIconSize, 15);   // REC: the icon blinks
         const bool global = mode_ == kOverview;   // the song's settings: no track, GLOBAL
         const bool hushed = !global && groove_.silent(track_);
         const char *title = global ? "GLOBAL" : groove_.solo() == track_ ? "SOLO" : hushed ? "MUET" : track_title(groove_, track_);
@@ -3546,19 +3598,26 @@ public:
             title = drum;
         }
         if (global) canvas.rect(53, 3, kIconSize, kIconSize, 0);
-        canvas.rect(74, 1, 54, 15, hushed ? 4 : 15);
-        say_mid(canvas, 100, 5, title, 0);
-        if (hushed) icon(canvas, 78, 5, small_icon("@muted"), 7, 0);
-        if (!global) {   // VALUE: the track's volume, always beside the name, whatever the screen
-            const int v = groove_.mix_now(track_, kMixVolume), top = kTrackVolumeMax;
-            const int h = (v < 0 ? 0 : v > top ? top : v) * 12 / top;
-            canvas.rect(125, 2, 2, 12, hushed ? 15 : 8);
-            canvas.rect(125, 14 - h, 2, h, 0);
+        canvas.rect(65, 1, 63, 15, hushed ? 4 : 15);
+        if (global) say_mid(canvas, 97, 5, title, 0);
+        else {   // VALUE: the track's volume as a number, always beside the name (simon: the vu-meter is on the right now)
+            const char *shown = tr(title);
+            const int len = text_length(shown), pitch = len > 8 ? 5 : 6;   // (9 letters: a pixel closer, to fit)
+            const int mid_x = (hushed ? 92 : 90) - pitch * len / 2, right_x = 115 - pitch * len;
+            int x = mid_x < right_x ? mid_x : right_x < 67 ? 67 : right_x;
+            for (int i = 0; i < len; i++, x += pitch) {
+                const char one[2] = {shown[i], 0};
+                canvas.text(x, 5, one, 0);
+            }
+            const int v = groove_.mix_now(track_, kMixVolume);
+            canvas.rect(115, 2, 13, 13, hushed ? 4 : 15);
+            tiny_number(canvas, 127, 6, v < 0 ? 0 : v > kTrackVolumeMax ? kTrackVolumeMax : v, 0);
         }
+        if (hushed) icon(canvas, 69, 5, small_icon("@muted"), 7, 0);
         // Another track off, or a SOLO: a mark under the name, on every screen.
         bool others = groove_.solo() >= 0;
         for (int t = 0; t < kTrackCount; t++) others = others || (t != track_ && groove_.muted_now(t));
-        if (others && !hushed) for (int x = 76; x < 126; x += 4) canvas.rect(x, 13, 2, 2, 0);
+        if (others && !hushed) for (int x = 68; x < (global ? 126 : 112); x += 4) canvas.rect(x, 13, 2, 2, 0);
         if (mode_ == kOverview) {
             draw_overview(canvas);
             return;
@@ -3955,10 +4014,10 @@ private:
             Touch &t = master_touch_[p];
             if (!t.active) continue;
             const int step = groove_.master_playhead();
-            if (!recording_ || !enaga::clock::running()) { t.active = false; continue; }
+            if (!recording_ || !enaga::clock::running()) { t.active = false, groove_.free_master_hand(p); continue; }
             if (step < 0 || step == t.last_step) continue;
             t.last_step = step;
-            if (--t.steps_left <= 0 || step == t.first_step) { t.active = false; continue; }
+            if (--t.steps_left <= 0 || step == t.first_step) { t.active = false, groove_.free_master_hand(p); continue; }
             groove_.record_master_movement(p, step, t.value);
         }
     }
@@ -4314,7 +4373,7 @@ private:
         static const char *const kOverH[] = {"GLOBAL (F7)", "TRK: MUET, TENU: SEUL", "(LES PADS JOUENT)", "A-D APPUYE: GROUPES", "  DU MORCEAU", "A-D SEULS: LIBRES", "SOUS ECRAN: BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
             "FUNC+BAS: COLLE BLOC", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+< >: DOUBLER", "CLR TENU: EFFACER",
-            "REC: EXPORT WAV", "SOUS ECRAN: ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: RENOMMER", nullptr};
+            "VALUE: SON ICONE", "REC: EXPORT WAV", "SOUS ECRAN: ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: RENOMMER", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",
             "CLR TENU: EFFACER", "CRAYON: RETOUR", nullptr};
         static const char *const kOverF[] = {"FUNC (GLOBAL)", "HAUT: COPIE BLOC", "BAS: COLLE BLOC", "< >: DOUBLE LE BLOC", "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER",
@@ -4363,24 +4422,29 @@ private:
         for (int i = 0; i < kHelpAll; i++) { const int k = help_line(i, &t); if (k < 0) break; if (k == 1) return i; }
         return 0;
     }
-    static constexpr int kHelpRows = 10;
-    // The help (F3): stays until F3 again (simon), UP/DOWN go through it; a title, then each line its key bright and
-    // what it does grey, the parts boxed, a bar at the right showing where.
+    static constexpr int kHelpRows = 11;
+    // The help (F3): stays until F3 again (simon), UP/DOWN go through it. A full page (simon: no tempo nor track on
+    // top): its title in a white band at the very top, its icon each side; then each line its key bright and what it
+    // does grey, the parts boxed, a bar at the right showing where; the language at the bottom.
     void draw_help(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
         if (help_profile_) { draw_profile(canvas); return; }
         if (help_enc_) { draw_knob_test(canvas); return; }
+        canvas.rect(0, 0, 128, 18, 0);
         const char *const *main, *const *func;
         help_lists(&main, &func);
-        canvas.rect(0, 18, 128, 10, 15);
-        icon(canvas, 2, 19, small_icon(help_scroll_ > 0 && help_scroll_ >= help_func_at() && help_func_at() > 0 ? "@func" : "@help"), 7, 0);
-        say(canvas, 11, 19, main[0], 0);
+        canvas.rect(0, 0, 128, 12, 15);
+        const char *badge = help_scroll_ > 0 && help_scroll_ >= help_func_at() && help_func_at() > 0 ? "@func" : "@help";
+        icon(canvas, 2, 2, small_icon(badge), 7, 0);
+        icon(canvas, 119, 2, small_icon(badge), 7, 0);
+        say_mid(canvas, 64, 2, main[0], 0);
         const int total = help_count();
+        constexpr int top = 15, row_h = 9;
         for (int r = 0; r < kHelpRows; r++) {
             const char *text;
             const int kind = help_line(help_scroll_ + r, &text);
             if (kind < 0) break;
-            const int y = 31 + r * 9;
+            const int y = top + r * row_h;
             if (kind == 1) {                           // a part's title, boxed
                 canvas.rect(0, y - 1, 123, 9, 5);
                 say(canvas, 2, y, text, 15);
@@ -4397,11 +4461,12 @@ private:
             canvas.text(6 * (colon + 1), y, shown + colon + 1, 10);
         }
         if (total > kHelpRows) {                       // where in it: the bar at the right
-            const int h = 90 * kHelpRows / total, top = 30 + (90 - h) * help_scroll_ / (total - kHelpRows);
-            canvas.rect(125, 30, 2, 90, 3);
-            canvas.rect(125, top, 2, h, 15);
+            const int span = kHelpRows * row_h, h = span * kHelpRows / total, at = top + (span - h) * help_scroll_ / (total - kHelpRows);
+            canvas.rect(125, top, 2, span, 3);
+            canvas.rect(125, at, 2, h, 15);
         }
-        canvas.rect(0, 120, 128, 8, 0);
+        canvas.rect(0, 117, 128, 11, 0);
+        canvas.rect(0, 117, 128, 1, 4);
         canvas.text(2, 120, english() ? "UP/DOWN  LANGUAGE: EN" : "HAUT/BAS  LANGUE: FR", 6);   // (in its own words)
         // (The processor: F3 held, draw_profile. simon: the help shows only the help.)
     }
@@ -4444,6 +4509,9 @@ private:
     // The songs (F4), page 1: the 16 of the bank, as the STEP keys lie (two rows of 8). A song kept on the card
     // filled, the one here framed; the arrows go through all 64 (the bank follows). Page 2 (the keys under the screen):
     // the live recordings.
+    static constexpr int kFavourites = 6;
+    static constexpr const char *kFavouriteIcons[kFavourites] = {"", "@star", "@heart", "@fire", "@bolt", "@smile"};
+    static constexpr const char *kFavouriteNames[kFavourites] = {"SANS ICONE", "ETOILE", "COEUR", "FLAMME", "ECLAIR", "SOURIRE"};
     void draw_songs(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
         const int bank = song_cursor_ / kBankSlots;
@@ -4503,7 +4571,8 @@ private:
             char n[16];
             label(n, "", i + 1, false);
             say(canvas, x + (i + 1 < 10 ? 6 : 3), y + 2, n, kept ? 0 : 12);
-            if (kept) icon(canvas, x + 4, y + 10, small_icon("NOTE"), 7, 0);   // a song is there
+            if (favourite_[i]) icon(canvas, x + 4, y + 10, small_icon(kFavouriteIcons[favourite_[i]]), 7, kept ? 0 : 12);   // its icon (VALUE)
+            else if (kept) icon(canvas, x + 4, y + 10, small_icon("NOTE"), 7, 0);   // a song is there
         }
         draw_pages(canvas, 2, 0);
         if (paste_ask_) {                     // FUNC + DOWN: which part
@@ -5715,24 +5784,25 @@ private:
 
     Groove groove_;
     Song saved_{};                             // the music as last kept on the card
-    bool has_song_[kSlots] = {};               // the songs' screen: which songs are on the card
+    bool has_song_[kSlots] = {};
+    uint8_t favourite_[kSlots] = {};           // MORCEAUX: each song's icon (VALUE turns it; FAVORIS.BIN)               // the songs' screen: which songs are on the card
     uint32_t profiled_[Groove::kProfCount] = {}, profiled_blocks_ = 0, profiled_at_ = 0;
     // The debug journal (simon: read from the card afterwards): the last lines in a ring (about 5 minutes), written
     // whole to DEBUG.TXT once the music is stopped (never while it plays: a card write could cost a click), at most
     // every 5 s. E: a knob's reading; C: the load (each part's % and peak); S: a track's settings.
     static constexpr uint32_t kLogBytes = 24576;
-    char log_[kLogBytes] = {}, log_line_[160] = {};
+    char log_[kLogBytes] = {}, log_line_[400] = {};
     uint32_t log_at_ = 0, log_saved_at_ = 0, log_cpu_at_ = 0, log_cfg_at_ = 0;
     int log_n_ = 0;
     bool log_full_ = false, log_new_ = false;
-    void lg(const char *t) { while (*t && log_n_ < 158) log_line_[log_n_++] = *t++; }
+    void lg(const char *t) { while (*t && log_n_ < 398) log_line_[log_n_++] = *t++; }
     void lg(int v) {
         char d[12];
         int k = 0;
         uint32_t a = v < 0 ? uint32_t(-v) : uint32_t(v);
         do d[k++] = char('0' + a % 10), a /= 10; while (a && k < 11);
-        if (v < 0 && log_n_ < 158) log_line_[log_n_++] = '-';
-        while (k && log_n_ < 158) log_line_[log_n_++] = d[--k];
+        if (v < 0 && log_n_ < 398) log_line_[log_n_++] = '-';
+        while (k && log_n_ < 398) log_line_[log_n_++] = d[--k];
     }
     void lg(const char *t, int v) { lg(t), lg(v); }
     void lg_end() {

@@ -38,6 +38,7 @@ void data_path(const char *name, char *out, uint32_t max) { slot_path(g_slot, na
 
 constexpr const char *kLastSlotFile = "MORCEAU.BIN";
 constexpr const char *kLanguageFile = "LANGUE.BIN";
+constexpr const char *kFavouritesFile = "FAVORIS.BIN";   // each song's icon (MORCEAUX, VALUE): 0 none
 
 // "SON<row + 1>.WAV"
 struct SoundName {
@@ -216,6 +217,19 @@ int load_language() {
     uint8_t b = 0;
     if (enaga::files::read_all(path, &b, 1) != 1) return -1;
     return b == 1 ? 1 : 0;
+}
+
+void save_favourites(const uint8_t *icons) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, kFavouritesFile, path, sizeof path);
+    enaga::files::make_folder(enaga::files::data_folder());
+    enaga::files::save(path, icons, kSlots);
+}
+
+void load_favourites(uint8_t *icons) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, kFavouritesFile, path, sizeof path);
+    if (enaga::files::read_all(path, icons, kSlots) != kSlots) for (int i = 0; i < kSlots; i++) icons[i] = 0;
 }
 
 uint32_t sound_file_bytes() { return kHeader + 2u * kLoopMaxFrames; }   // (the longest: a LOOPER loop)

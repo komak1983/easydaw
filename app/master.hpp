@@ -23,6 +23,7 @@ private:
     float held_[2] = {};
     float crush_in_ = 0.0f, crush_out_ = 0.0f, crush_gain_ = 1.0f;   // TRITURE brought back to the level that came in (never louder, simon)
     int hold_count_ = 0;
+    float crush_now_ = 0.0f;                           // TRITURE gliding to the knob (an automation's step clicked)
 };
 
 // PEIGNE: a comb filter, the mix fed back through a delay as long as one wave of the song's NOTE (an octave
@@ -37,6 +38,7 @@ private:
     float line_[2][kLine] = {};
     int at_ = 0;
     float wet_ = 0.0f;                                   // glides to the knob (no click)
+    float period_ = 0.0f;                                // the NOTE's wave length, glided
     float bass_ = 0.0f, low_dry_[2][2] = {}, low_wet_[2][2] = {};   // the lows (under ~350 Hz) always the mix's own (simon)
 };
 
@@ -72,6 +74,8 @@ private:
     float cut_[2] = {};                                 // the low cut's lows, taken away
     static constexpr float kCutG = 0.0078f;             // one pole at about 60 Hz (48 kHz)
     float sat_in_ = 0.0f, sat_out_ = 0.0f, sat_gain_ = 0.5f;   // SATURATION: the levels in and out, its gain back
+    float sat_low_[2] = {};                             // SATURATION: the lows kept out of it (a one-pole a side)
+    float limit_now_ = 0.0f;                            // SATURATION gliding to the knob (an automation's step clicked)
 };
 
 // The song's DELAI (the sends' echo): a ping-pong that starts in the middle and widens at each repeat, a little
@@ -164,20 +168,37 @@ private:
     float was_l_ = 0.0f, was_r_ = 0.0f;
 };
 
-// DUB: the whole mix through Enaga's stereo delay (its time glides: turning DUB or changing the tempo bends the
-// pitch of what repeats, as a cassette does) and Enaga's tape (wow, flutter, saturation, a high cut). Audio context,
-// but for init().
+// DUB (simon: one knob, played like an instrument): the knob is the repeat's time, 0 off, then free over 127 from a
+// 32nd to a half, the beat's times on the way (a 16th, an 8th, a dotted 8th, a quarter, a dotted quarter, a half:
+// named on the screen when passed, never held there). Each turn, by hand or recorded, wakes it: the whole mix
+// sent in at half, the repeats almost endless while it is played; left alone, the sending stops within a beat and the
+// repeats die away over a bar and a half. A new time glides the tape there (the pitch bends: a scratch). Through Enaga's
+// stereo delay and tape (wow, flutter, saturation, a high cut). Audio context, but for init().
 class Dub {
 public:
+    // The beat's times on the knob (0: off): where each sits, its 16ths and its name. Between, the time glides evenly.
+    static constexpr int kMarks = 8;
+    static constexpr int kMarkAt[kMarks] = {0, 1, 24, 48, 72, 88, 108, 127};
+    static constexpr float kMarkSteps[kMarks] = {0.5f, 0.5f, 1.0f, 2.0f, 3.0f, 4.0f, 6.0f, 8.0f};
+    static float steps_of(int v) {
+        if (v <= 1) return 0.5f;
+        int i = 2;
+        while (i < kMarks - 1 && v > kMarkAt[i]) i++;
+        const float f = float(v - kMarkAt[i - 1]) / float(kMarkAt[i] - kMarkAt[i - 1]);
+        return kMarkSteps[i - 1] + (kMarkSteps[i] - kMarkSteps[i - 1]) * f;
+    }
     bool init();
-    // Adds the delayed mix to left, right (dub 0 to 1; beat in seconds). Silent and free while dub is 0 and its tail is gone.
-    void process(float *left, float *right, uint32_t frames, float dub, float beat);
+    // Adds the delayed mix to left, right (choice 0-127, the knob; beat: a quarter, in seconds). Free while asleep.
+    void process(float *left, float *right, uint32_t frames, int choice, float beat);
 
 private:
     enaga::dsp::StereoDelay delay_;
     enaga::dsp::Tape tape_;
-    uint32_t tail_ = 0;
-    float dub_ = 0.0f;                                  // DUB gliding to the knob (a step in the send clicked)
+    uint32_t tail_ = 0, since_ = 0;                     // frames since the knob last moved
+    int choice_ = -1;                                   // (-1: not seen yet: a song opened doesn't wake it)
+    float steps_ = 3.0f;
+    bool awake_ = false;
+    float dub_ = 0.0f;                                  // the send gliding (a step in it clicked)
     float low_[2][2] = {};                              // the send's lows (two one-poles a side): cut, so no repeat swells the bass
 };
 

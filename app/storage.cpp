@@ -263,6 +263,13 @@ uint32_t load_wav(const char *name, float *out, uint32_t max, uint8_t *scratch) 
     return count;
 }
 
+bool save_debug(const void *data, uint32_t bytes) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, "DEBUG.TXT", path, sizeof path);
+    enaga::files::make_folder(enaga::files::data_folder());
+    return enaga::files::save(path, data, bytes) >= 0;
+}
+
 bool save_bytes(const char *name, const void *data, uint32_t bytes) {
     char path[ENAGA_FILE_PATH_MAX + 1];
     data_path(name, path, sizeof path);

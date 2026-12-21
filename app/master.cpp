@@ -240,18 +240,30 @@ bool WideEcho::init() {
 }
 
 void WideEcho::process(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t frames) {
+    for (; frames > ENAGA_BLOCK_FRAMES; frames -= ENAGA_BLOCK_FRAMES, in_l += ENAGA_BLOCK_FRAMES, in_r += ENAGA_BLOCK_FRAMES,
+         out_l += ENAGA_BLOCK_FRAMES, out_r += ENAGA_BLOCK_FRAMES)
+        process(in_l, in_r, out_l, out_r, ENAGA_BLOCK_FRAMES);
+    const uint32_t h = frames / 2;
+    if (h == 0) return;
     if (now_ < 0.0f) now_ = want_;
     // A new time glides there over about a quarter second (a tape's pitch bend, no click).
-    float to = now_ + (want_ - now_) * (float(frames) * (1.0f / 12000.0f) < 1.0f ? float(frames) * (1.0f / 12000.0f) : 1.0f);
-    to = to < 64.0f ? 64.0f : to > float(kLine - 4) ? float(kLine - 4) : to;
+    float to = now_ + (want_ - now_) * (float(h) * (1.0f / 6000.0f) < 1.0f ? float(h) * (1.0f / 6000.0f) : 1.0f);
+    to = to < 32.0f ? 32.0f : to > float(kLine - 4) ? float(kLine - 4) : to;
+    float dl[ENAGA_BLOCK_FRAMES / 2], dr[ENAGA_BLOCK_FRAMES / 2], wl[ENAGA_BLOCK_FRAMES / 2] = {}, wr[ENAGA_BLOCK_FRAMES / 2] = {};
+    easydaw_halve(dl, in_l, h);
+    easydaw_halve(dr, in_r, h);
     // feedback 0.45, the side x -1.8 each repeat (ping-pong, wider), seeded by 0.25 of the mid; darker each time
-    static const float k[5] = {0.45f, 1.8f, 0.25f, 0.5f, 0.85f};
-    at_ = easydaw_wide_echo(in_l, in_r, out_l, out_r, frames, mid_, side_, kLine - 1, at_, now_, (to - now_) / float(frames ? frames : 1), st_, k);
+    static const float k[5] = {0.45f, 1.8f, 0.25f, 0.75f, 0.85f};
+    at_ = easydaw_wide_echo(dl, dr, wl, wr, h, mid_, side_, kLine - 1, at_, now_, (to - now_) / float(h), st_, k);
     now_ = to;
     if (!(st_[0] - st_[0] == 0.0f && st_[1] - st_[1] == 0.0f)) {   // (the safety: never stuck)
         st_[0] = st_[1] = 0.0f;
         for (uint32_t i = 0; i < kLine; i++) mid_[i] = side_[i] = 0.0f;
+        return;
     }
+    float was[2] = {was_l_, was_r_};                  // each new sample, and halfway from the one before
+    easydaw_up2_add(out_l, out_r, wl, wr, h, was);
+    was_l_ = was[0], was_r_ = was[1];
 }
 
 void SafetyCut::process(float *left, float *right, uint32_t frames) {

@@ -1688,6 +1688,12 @@ uint32_t easydaw_comb(float *x, uint32_t n, float *line, uint32_t mask, uint32_t
                                : comb_near(x, n, line, mask, at, whole, frac, state, step, bstep);
 }
 
+float easydaw_energy2(const float *restrict a, const float *restrict b, uint32_t n) {
+    float s = 0.0f;
+    for (uint32_t i = 0; i < n; i++) s += a[i] * a[i] + b[i] * b[i];
+    return s;
+}
+
 // The song's DELAI: mid and side lines read d frames back (linear between two frames), each darkened, written back
 // with the feedback; the side crossed each repeat (ping-pong) and grown from the mid: centred first, then a little
 // left, a little right, further each time (simon).

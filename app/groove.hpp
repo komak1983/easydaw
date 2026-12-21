@@ -1161,6 +1161,7 @@ public:
     // Recorded sounds stay.
     void reset_track(int track);
     void reset_instrument(int track);   // F8, another instrument of the same engine: its SYNTHESE as made
+    void reset_strip(int track);        // with set_kind: the whole track as made, only the notes kept (simon)
     void reset_settings(int track);   // the knobs as made; notes and movements kept
     void load_default_beat();
 

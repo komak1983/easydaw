@@ -1606,13 +1606,13 @@ public:
         if (key == ENAGA_KEY_OK) {
             int k, n;
             instru_entry(instru_cursor_, &k, &n);
-            if (k != groove_.kind(track_)) {             // another engine: its settings as new, the notes kept
-                groove_.set_kind(track_, k);
-                for (int r = 0; r < kRows; r++)
-                    for (int p = 0; p < kParamCount; p++) last_turned_[track_][r][p] = groove_.param(track_, r, p);
-            } else if (n != groove_.instrument(track_)) {
-                groove_.reset_instrument(track_);        // another of the same engine: its SYNTHESE as made too (simon)
-            }
+            // An instrument loaded (another engine, or the same one, even the one playing): the whole track as made,
+            // as a 90s synth (simon), only the notes kept.
+            groove_.set_kind(track_, k);
+            groove_.reset_strip(track_);
+            groove_.clear_knob_mods(track_);             // (STEP + A-D too)
+            for (int r = 0; r < kRows; r++)
+                for (int p = 0; p < kParamCount; p++) last_turned_[track_][r][p] = groove_.param(track_, r, p);
             if (is_chip(k, n)) {                        // 8 BITS: dry, no echo nor reverb to start with (simon)
                 for (int r = 0; r < kRows; r++) groove_.set_param(track_, r, kEcho, 0), groove_.set_param(track_, r, kReverb, 0);
                 groove_.set_instrument(track_, n);
@@ -3218,6 +3218,7 @@ public:
             spun_at_[encoder] = at;
             spun_way_[encoder] = delta;
             fast_ = spin_[encoder] > 20 ? 4 : spin_[encoder] > 8 ? 2 : 1;   // (gentler: it went 8 at a time, the value jumped)
+            lg("E", int(at)), lg(" ", encoder), lg(" ", raw), lg(">", delta), lg(" ", int(gap > 99999 ? 99999 : gap)), lg(" x", fast_), lg_end();
             tempo_fast_ = spin_[encoder] > 10 ? 10 : spin_[encoder] > 6 ? 5 : spin_[encoder] > 2 ? 2 : 1;
         }
         if (knob_test) {                               // logged: the newest first
@@ -3353,8 +3354,11 @@ public:
             profiled_at_ = ms;
             for (int k = 0; k < Groove::kProfCount; k++) profiled_[k] = groove_.profile(k);
             profiled_blocks_ = groove_.profile_blocks();
+            if (enaga::clock::running() && ms - log_cpu_at_ >= 2000) log_cpu_at_ = ms, log_load();   // (the journal)
+            if (enaga::clock::running() && ms - log_cfg_at_ >= 10000) log_cfg_at_ = ms, log_settings();
             groove_.reset_profile();
         }
+        if (!enaga::clock::running()) log_save(ms);   // the journal onto the card, the music stopped
         if (ms - kept_at_ > kKeepMs) {         // now and then, the music onto the card if it changed
             kept_at_ = ms;
             keep_song(true);
@@ -5687,6 +5691,74 @@ private:
     Song saved_{};                             // the music as last kept on the card
     bool has_song_[kSlots] = {};               // the songs' screen: which songs are on the card
     uint32_t profiled_[Groove::kProfCount] = {}, profiled_blocks_ = 0, profiled_at_ = 0;
+    // The debug journal (simon: read from the card afterwards): the last lines in a ring (about 5 minutes), written
+    // whole to DEBUG.TXT once the music is stopped (never while it plays: a card write could cost a click), at most
+    // every 5 s. E: a knob's reading; C: the load (each part's % and peak); S: a track's settings.
+    static constexpr uint32_t kLogBytes = 24576;
+    char log_[kLogBytes] = {}, log_line_[160] = {};
+    uint32_t log_at_ = 0, log_saved_at_ = 0, log_cpu_at_ = 0, log_cfg_at_ = 0;
+    int log_n_ = 0;
+    bool log_full_ = false, log_new_ = false;
+    void lg(const char *t) { while (*t && log_n_ < 158) log_line_[log_n_++] = *t++; }
+    void lg(int v) {
+        char d[12];
+        int k = 0;
+        uint32_t a = v < 0 ? uint32_t(-v) : uint32_t(v);
+        do d[k++] = char('0' + a % 10), a /= 10; while (a && k < 11);
+        if (v < 0 && log_n_ < 158) log_line_[log_n_++] = '-';
+        while (k && log_n_ < 158) log_line_[log_n_++] = d[--k];
+    }
+    void lg(const char *t, int v) { lg(t), lg(v); }
+    void lg_end() {
+        log_line_[log_n_++] = '\n';
+        for (int i = 0; i < log_n_; i++) {
+            log_[log_at_++] = log_line_[i];
+            if (log_at_ >= kLogBytes) log_at_ = 0, log_full_ = true;
+        }
+        log_n_ = 0, log_new_ = true;
+    }
+    void log_save(uint32_t ms) {
+        if (!log_new_ || ms - log_saved_at_ < 5000) return;
+        static char out[kLogBytes];
+        uint32_t n = 0;
+        if (log_full_) {                               // the oldest part first, from its first whole line
+            uint32_t i = log_at_;
+            while (i < kLogBytes && log_[i] != '\n') i++;
+            for (i++; i < kLogBytes; i++) out[n++] = log_[i];
+        }
+        for (uint32_t i = 0; i < log_at_; i++) out[n++] = log_[i];
+        save_debug(out, n);
+        log_saved_at_ = ms, log_new_ = false;
+    }
+    void log_load() {                                  // C: each part's % and peak (as F3), the worst, the clicks
+        const uint32_t all = profiled_[Groove::kProfAll], blocks = profiled_blocks_;
+        const float avg = float(ahead_.load_average()) * 0.1f;
+        const float scale = all > 0 && blocks > 0 ? avg * float(blocks) / float(all) : 0.0f;
+        lg("C", int(now_ / 100)), lg(" MAX", int(ahead_.load_max(false) / 10)), lg(" CLIC", int(ahead_.clicks()));
+        static const char *const kNames[] = {"T1", "T2", "T3", "T4", "T5", "T6", "T7"};
+        auto part = [&](const char *name, int k) {
+            lg(" "), lg(name), lg("=", int(float(profiled_[k]) / float(blocks > 0 ? blocks : 1) * scale + 0.5f));
+            lg("/", int(float(groove_.profile_peak(k)) * scale + 0.5f));
+        };
+        for (int i = 0; i < kTrackCount; i++) part(kNames[i], kTrackOrder[i]);
+        part("FX", Groove::kProfSends), part("MA", Groove::kProfMaster), part("SQ", Groove::kProfSeq), part("TT", Groove::kProfAll);
+        lg_end();
+    }
+    void log_settings() {                              // S: each track's engine, instrument and every setting not as made
+        for (int t = 0; t < kTrackCount; t++) {
+            lg("S", int(now_ / 100)), lg(" T", t + 1), lg(" K", groove_.kind(t)), lg(" I", groove_.instrument(t));
+            for (int w = 0; w < kMixCount; w++) lg(" M", groove_.mix(t, w));
+            for (int p = 0; p < kParamCount; p++) if (groove_.param(t, 0, p) != kParamStart[t][p]) lg(" P", p), lg("=", groove_.param(t, 0, p));
+            for (int k = 0; k < Groove::kStripSettings; k++)
+                if (groove_.strip_get(t, k) != Groove::strip_start_k(k)) lg(" L", k), lg("=", groove_.strip_get(t, k));
+            for (int k = 0; k < kToneSettings; k++) if (groove_.tone(t, k)) lg(" O", k), lg("=", groove_.tone(t, k));
+            for (int k = 0; k < Groove::kMelodicSynth; k++) if (groove_.synth_get(t, 0, k)) lg(" Y", k), lg("=", groove_.synth_get(t, 0, k));
+            lg_end();
+        }
+        for (int p = 0; p < kMasterAll; p++) if (groove_.master(p)) { lg("G", int(now_ / 100)); break; }
+        for (int p = 0; p < kMasterAll; p++) if (groove_.master(p)) lg(" G", p), lg("=", groove_.master(p));
+        if (log_n_) lg_end();
+    }
     bool help_profile_ = false;
     int help_scroll_ = 0;                      // the help's first line shown (UP/DOWN)
     bool exact_turn_ = false;                   // a turn by an exact amount (a notch's), no faster for a fast spin                 // F3 held: the processor's costs on one screen, with the worst block of each   // the sound's costs, the last second

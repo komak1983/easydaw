@@ -1176,6 +1176,18 @@ void Groove::reset_instrument(int track) {
     bass_[m].note_off();
 }
 
+// An instrument loaded: the whole track as made, as on any 90s synth (simon: one instrument's settings sound dirty on
+// another), only its notes kept: every setting (MIDI, SYNTHESE, PISTE, VOLUME, PAN) and its recorded movements.
+void Groove::reset_strip(int track) {
+    if (track < 0 || track >= kTrackCount) return;
+    for (int k = 0; k < kStripSettings; k++) {
+        if (strip_lane(track, k) < 0) continue;
+        set_strip(track, k, strip_start_k(k));
+        clear_strip_movements(track, k);
+    }
+    for (int w = 0; w < kMixCount; w++) set_mix(track, w, w == kMixVolume ? kTrackVolumeStart : 0), clear_mix_movements(track, w);
+}
+
 void Groove::set_instrument(int track, int i) {
     if (track < 0 || track >= kTrackCount) return;
     instrument_[track] = uint8_t(i >= 0 && i < kInstrumentCount[kind(track)] ? i : 0);
@@ -3377,8 +3389,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
         dub_fx_.process(left, right, frames, dub, beat);   // DUB: its own tape delay (time glides)
         // Each only while something goes into it, and its tail after (it costs nothing the rest of the time).
         const float echo_s = enaga::dsp::clamp(0.25f * float(echo_time_) * beat, 0.05f, 0.95f), feedback = 0.45f;
-        bool echo_fed = false;
-        for (uint32_t i = 0; i < frames && !echo_fed; i++) echo_fed = send_l_[i] != 0.0f || send_r_[i] != 0.0f;
+        const bool echo_fed = easydaw_energy2(send_l_, send_r_, frames) > 0.0f;
         if (echo_fed)                                  // its repeats, until 80 dB down
             echo_tail_ = uint32_t((1.0f + echo_s * (-9.2f / enaga::dsp::log(feedback))) * float(ENAGA_SAMPLE_RATE));
         if (echo_tail_ > 0) {
@@ -3395,8 +3406,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             verb_set_ = vs * 256 + vt;
             reverb_fx_.set(2.2f * enaga::dsp::exp2(float(vs - 64) * 0.025f), 0.9f - 0.85f * float(vt) / 127.0f);
         }
-        bool verb_fed = false;
-        for (uint32_t i = 0; i < frames && !verb_fed; i++) verb_fed = verb_l_[i] != 0.0f || verb_r_[i] != 0.0f;
+        const bool verb_fed = easydaw_energy2(verb_l_, verb_r_, frames) > 0.0f;
         if (verb_fed) verb_tail_ = uint32_t((1.5f + 2.2f * enaga::dsp::exp2(float(vs - 64) * 0.025f)) * float(ENAGA_SAMPLE_RATE));
         if (verb_tail_ > 0) {
             reverb_fx_.process(verb_l_, verb_r_, left, right, frames, 0.6f);

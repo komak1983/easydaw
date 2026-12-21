@@ -234,6 +234,9 @@ void easydaw_triture(float *l, float *r, uint32_t n, float *held, int32_t *count
 void easydaw_svf(float *x, uint32_t n, float *state, const float *glide, float k);
 float easydaw_blur_dark(float *v, const float *in, uint32_t n, float low);
 void easydaw_blur_pass(float *line, float *v, uint32_t n);
+// Their energy, both together (0: silent): a branch-free look at a send (it was a loop that stopped at the first
+// sample, a branch each: 4 % of the unit's time with nothing sent).
+float easydaw_energy2(const float *a, const float *b, uint32_t n);
 // The song's DELAI (WideEcho): a ping-pong that starts in the middle and widens at each repeat. Its mid and side
 // lines (mask + 1 long), at: where it writes, d: the delay in frames (gliding by dstep), st: the darkenings in the
 // loop (2), k: feedback, side growth, side seed, tone, wet. Returns where it writes next.

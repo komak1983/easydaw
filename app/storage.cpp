@@ -87,6 +87,12 @@ bool copy_slot_file(int from, int to, const char *name, uint8_t *scratch, uint32
     return enaga::files::save(path, scratch, uint32_t(got)) >= 0;
 }
 
+bool read_slot_bytes(int slot, const char *name, void *data, uint32_t bytes) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(slot, name, path, sizeof path);
+    return enaga::files::read_all(path, data, bytes) == int32_t(bytes);
+}
+
 bool export_path(int slot, char *out, uint32_t max, char *shown, uint32_t shown_max) {
     char folder[ENAGA_FILE_PATH_MAX + 1];
     uint32_t n = slot_folder(0, folder, sizeof folder);

@@ -1988,34 +1988,80 @@ public:
             }
             return;
         }
+        if (paste_ask_) {                                  // FUNC + DOWN asked: < NOTES, OK TOUT, > REGLAGES; another key: no
+            const int mode = key == ENAGA_KEY_LEFT ? kPasteNotes : key == ENAGA_KEY_RIGHT ? kPasteSettings : key == ENAGA_KEY_OK ? kPasteAll : -1;
+            if (mode < 0) { paste_ask_ = false; copy_asked_ = 0; show_text("ANNULE"); return; }
+            if (ask_copy(clip_song_, song_cursor_, mode)) paste_ask_ = false;
+            return;
+        }
         if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kBankSlots) { choose_slot(song_cursor_ / kBankSlots * kBankSlots + key - ENAGA_KEY_STEP1); return; }
+        if (func_) {   // the same as everywhere (simon): FUNC + UP copies, DOWN pastes, < > doubles onto the next / last one
+            switch (key) {
+            case ENAGA_KEY_UP: clip_song_ = song_cursor_; show_value("COPIE", song_cursor_ + 1, false); break;
+            case ENAGA_KEY_DOWN:
+                if (clip_song_ < 0 || (!has_song_[clip_song_] && clip_song_ != slot())) { show_text("RIEN A COLLER"); break; }
+                if (clip_song_ == song_cursor_) { show_text("AUTRE MORCEAU"); break; }
+                paste_ask_ = true;
+                copy_asked_ = 0;
+                break;
+            case ENAGA_KEY_LEFT:
+            case ENAGA_KEY_RIGHT: {
+                if (!has_song_[song_cursor_] && song_cursor_ != slot()) { show_text("RIEN A COLLER"); break; }
+                const int to = (song_cursor_ + (key == ENAGA_KEY_RIGHT ? 1 : kSlots - 1)) % kSlots;
+                if (ask_copy(song_cursor_, to, kPasteAll)) song_cursor_ = to;
+                break;
+            }
+            default: break;
+            }
+            return;
+        }
         switch (key) {
         case ENAGA_KEY_LEFT: song_cursor_ = (song_cursor_ + kSlots - 1) % kSlots; break;
         case ENAGA_KEY_RIGHT: song_cursor_ = (song_cursor_ + 1) % kSlots; break;
         case ENAGA_KEY_UP: song_cursor_ = (song_cursor_ + kSlots - 8) % kSlots; break;
         case ENAGA_KEY_DOWN: song_cursor_ = (song_cursor_ + 8) % kSlots; break;
-        case ENAGA_KEY_OK:
-            if (func_) ask_copy(song_cursor_);  // FUNC + OK: this song copied there
-            else choose_slot(song_cursor_);
-            break;
+        case ENAGA_KEY_OK: choose_slot(song_cursor_); break;
         case ENAGA_KEY_CLR: list_clr(); break;
         default: break;
         }
     }
-    // FUNC + OK on another song: this one copied there, with its sounds; onto a song already there, a second time
-    // to be sure. The files go one per update (each one quick), the screen showing how far.
-    void ask_copy(int to) {
-        if (to == slot() || copy_left_ > 0) return;
-        if (has_song_[to] && !(copy_asked_ == to + 1 && now_ - copy_asked_at_ < 2000)) {
+    // A song copied (FUNC + UP) pasted onto another (FUNC + DOWN): all of it (its files one per update, the screen showing
+    // how far), its NOTES only (steps, movements, blocks, DECALE) or its REGLAGES only (instruments, sounds, every
+    // setting): the other part the target's own (an empty song's, as made). A partial paste ends in the target, opened.
+    // Onto a song already there, the same key a second time to be sure. true: started.
+    enum { kPasteAll, kPasteNotes, kPasteSettings };
+    bool ask_copy(int from, int to, int mode) {
+        if (from < 0 || from == to || copy_left_ > 0) return false;
+        if (has_song_[to] && !(copy_asked_ == to + 1 && copy_asked_mode_ == mode && now_ - copy_asked_at_ < 3000)) {
             copy_asked_ = to + 1;
+            copy_asked_mode_ = mode;
             copy_asked_at_ = now_;
             show_text("ENCORE: ECRASER");
-            return;
+            return false;
         }
         copy_asked_ = 0;
-        keep_song();
+        keep_song();                                   // (the open song's files as it is now)
+        if (from == slot()) {                          // (all of them, even never kept yet: the paste reads them)
+            groove_.save_to(now_song_, tempo_);
+            if (save_bytes(kSongFile, &now_song_, sizeof now_song_)) copy_bytes(&saved_, &now_song_, sizeof now_song_);
+            groove_.synth_flush();
+            save_bytes(kSynthFile, groove_.synth_memory(), Groove::synth_bytes());
+            groove_.strip_flush();
+            save_bytes(kStripFile, groove_.strip_memory(), Groove::strip_bytes());
+            has_song_[from] = true;
+        }
+        if (mode != kPasteAll) {                       // (its settings and notes are read from its file: today's only)
+            Song *other = reinterpret_cast<Song *>(file_);
+            if (!read_slot_bytes(from, kSongFile, other, sizeof(Song)) || other->magic != kSongMagic || other->version != kSongVersion) {
+                show_text("OUVRE-LE UNE FOIS");
+                return true;
+            }
+        }
+        copy_from_ = from;
         copy_to_ = to;
+        copy_mode_ = mode;
         copy_left_ = kCopyFiles;
+        return true;
     }
     static const char *copy_file(int i) {
         if (i == 0) return kSongFile;
@@ -2029,16 +2075,86 @@ public:
         if (i == kCopyFiles - 3) return kBlocksFile;
         return sound_file_name(i - 4 - kRows);
     }
+    // Which part a file is: 0 both (the song, SYNTHESE's and PISTE's lanes: values and movements), else a paste's mode.
+    static int copy_part(int i) {
+        if (i == 0 || i == kCopyFiles - 1 || i == kCopyFiles - 4) return 0;
+        if (i == kCopyFiles - 6 || i == kCopyFiles - 2 || i == kCopyFiles - 3) return kPasteNotes;
+        return kPasteSettings;
+    }
     void copy_some() {
         if (copy_left_ <= 0) return;
-        const int i = kCopyFiles - copy_left_;
-        copy_slot_file(slot(), copy_to_, copy_file(i), file_, sound_file_bytes() + 1);
-        if (--copy_left_ == 0) {
-            has_song_[copy_to_] = true;
-            show_value("COPIE EN", copy_to_ + 1, false);
-        } else {
-            show_value("COPIE", i + 1, false);
+        while (copy_left_ > 0) {                       // (a file a turn; those of the other part skipped)
+            const int i = kCopyFiles - copy_left_;
+            const bool want = copy_mode_ == kPasteAll || copy_part(i) == copy_mode_;
+            if (want) copy_slot_file(copy_from_, copy_to_, copy_file(i), file_, sound_file_bytes() + 1);
+            --copy_left_;
+            if (copy_left_ == 0) break;
+            if (want) { show_value("COPIE", i + 1, false); return; }
         }
+        has_song_[copy_to_] = true;
+        if (copy_mode_ == kPasteAll && copy_to_ != slot()) { show_value("COPIE EN", copy_to_ + 1, false); return; }
+        finish_paste();
+    }
+    // The paste's end: the target opened (its files read again), and with a partial paste the other song's part put in
+    // over it (the song, SYNTHESE's and PISTE's lanes), kept.
+    static void copy_notes(Song &to, const Song &from) {
+#define EASYDAW_NOTES(f) __builtin_memcpy(&to.f, &from.f, sizeof to.f)
+        EASYDAW_NOTES(rows); EASYDAW_NOTES(movements); EASYDAW_NOTES(lengths); EASYDAW_NOTES(steps_per_bar);
+        EASYDAW_NOTES(master_movements); EASYDAW_NOTES(volume_movements); EASYDAW_NOTES(pan_movements);
+        EASYDAW_NOTES(eq_movements); EASYDAW_NOTES(mute_set); EASYDAW_NOTES(mute_on); EASYDAW_NOTES(tone_movements);
+        EASYDAW_NOTES(counts); EASYDAW_NOTES(stretches); EASYDAW_NOTES(more_master_movements); EASYDAW_NOTES(voice_tone_movements);
+#undef EASYDAW_NOTES
+    }
+    void paste_lanes(int8_t *mine, const char *name, uint32_t lanes, bool strip) {
+        int8_t *other = reinterpret_cast<int8_t *>(file_);
+        const uint32_t bytes = lanes * (1 + kMaxSteps);
+        if (!read_slot_bytes(copy_from_, name, other, bytes))    // none kept there: as made, no movements
+            for (uint32_t l = 0; l < bytes; l++) other[l] = l < lanes ? int8_t(strip ? Groove::strip_start(int(l)) : 0) : int8_t(kNoMovement);
+        if (copy_mode_ == kPasteNotes) copy_bytes(mine + lanes, other + lanes, bytes - lanes);
+        else copy_bytes(mine, other, lanes);
+    }
+    void finish_paste() {
+        const int to = copy_to_;
+        mode_ = kPlaying;
+        track_ = kDrums;
+        bank_ = -1;
+        enaga::clock::stop();
+        recording_ = false;
+        open_slot(to);
+        groove_.reset_playhead();
+        save_last_slot(to);
+        song_cursor_ = to;
+        if (copy_mode_ != kPasteAll) {
+            Song &mine = now_song_;
+            Song *other = reinterpret_cast<Song *>(file_);
+            groove_.save_to(mine, tempo_);
+            if (read_slot_bytes(copy_from_, kSongFile, other, sizeof(Song)) && other->version == kSongVersion) {
+                if (copy_mode_ == kPasteNotes) {
+                    copy_notes(mine, *other);
+                } else {
+                    copy_notes(*other, mine);
+                    copy_bytes(&mine, other, sizeof mine);
+                }
+                groove_.load_from(mine, &tempo_);
+            }
+            groove_.synth_flush();
+            paste_lanes(groove_.synth_memory(), kSynthFile, Groove::kSynthLanes, false);
+            groove_.synth_adopt();
+            groove_.strip_flush();
+            paste_lanes(groove_.strip_memory(), kStripFile, Groove::kStripLanes, true);
+            groove_.strip_adopt();
+            tempo_ = tempo_ < kTempoMin ? kTempoMin : tempo_ > kTempoMax ? kTempoMax : tempo_;
+            for (int t = 0; t < kTrackCount; t++)
+                for (int r = 0; r < kRows; r++)
+                    for (int p = 0; p < kParamCount; p++) last_turned_[t][r][p] = groove_.param(t, r, p);
+            enaga::clock::set_tempo(float(tempo_));
+            loaded_tempo_ = tempo_;
+            loaded_scale_ = groove_.master(kMasterScale), loaded_key_ = groove_.master(kMasterKey);
+            changes_++;
+            keep_song();
+        }
+        static const char *const kDone[3] = {"COLLE: TOUT", "COLLE: NOTES", "COLLE: REGLAGES"};
+        show_text(kDone[copy_mode_]);
     }
     // ---- the WAV export (REC on the songs' screen): the song played from its start, what comes out recorded onto the
     // card (stereo, 16-bit, 48 kHz) until STOP, 10 minutes at most. The audio writes into a stream; the file is
@@ -2700,7 +2816,7 @@ public:
             break;
         case ENAGA_KEY_F3:                     // the help of the screen shown; again: back
             if (mode_ == kHelp) mode_ = help_back_, help_profile_ = false;
-            else { if (mode_ == kSampling || mode_ == kChoosePad) leave_sampling(); help_profile_ = false; help_back_ = mode_; help_func_ = false; mode_ = kHelp; }
+            else { if (mode_ == kSampling || mode_ == kChoosePad) leave_sampling(); help_profile_ = false; help_back_ = mode_; help_func_ = false; help_scroll_ = 0; mode_ = kHelp; }
             break;
         case ENAGA_KEY_F4:                     // HOUSE: the songs; again: back
             if (mode_ == kSongs) { stop_preview(); mode_ = kPlaying; }
@@ -2749,8 +2865,13 @@ public:
             if (down) { func_ = true; func_used_ = false; func_since_ = now_; return; }
             func_ = false;
             if (!func_used_ && now_ - func_since_ < kLongMs && mode_ != kSampling && mode_ != kChoosePad) {
-                if (mode_ == kHelp && help_func_) mode_ = help_back_;
-                else { help_back_ = mode_ == kHelp ? help_back_ : mode_; help_func_ = true; mode_ = kHelp; }
+                // (the help: open at FUNC's part; there, again: back to its top)
+                if (mode_ != kHelp) { help_back_ = mode_; help_profile_ = false; help_scroll_ = 0; mode_ = kHelp; }
+                help_func_ = true;
+                const int at = help_func_at();
+                help_scroll_ = help_scroll_ == at || at == 0 ? 0 : at;
+                const int most = help_count() - kHelpRows;
+                if (help_scroll_ > most) help_scroll_ = most > 0 ? most : 0;
             }
             return;
         }
@@ -2790,10 +2911,22 @@ public:
             ahead_.clear_clicks();
             return;
         }
-        if (mode_ == kHelp && down && key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6) {   // any key: the help goes
+        if (mode_ == kHelp && help_profile_ && down && key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6 && key != ENAGA_KEY_F3) {   // the processor: any key, back
             mode_ = help_back_;
             help_profile_ = false;
             if (key == ENAGA_KEY_OK || key == ENAGA_KEY_CLR) return;
+        }
+        if (mode_ == kHelp && !help_profile_) {        // the help stays until F3 (simon): UP/DOWN go through it; F4 F7 F8 leave it
+            if (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN) {
+                if (down) {
+                    const int most = help_count() - kHelpRows;
+                    help_scroll_ += key == ENAGA_KEY_DOWN ? 1 : -1;
+                    help_scroll_ = help_scroll_ > most ? (most > 0 ? most : 0) : help_scroll_ < 0 ? 0 : help_scroll_;
+                }
+                return;
+            }
+            if (key == ENAGA_KEY_F4 || key == ENAGA_KEY_F7 || key == ENAGA_KEY_F8) { if (down) mode_ = help_back_; }
+            else if (key != ENAGA_KEY_F3 && key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6 && key != ENAGA_KEY_F2) return;
         }
         if (key == ENAGA_KEY_F7) {   // F7: the song's settings, GLOBAL (again: back). There, TRK mutes, held soloes (simon:
             if (!down) return;       // only in GLOBAL; F7 held + TRK is gone)
@@ -2938,6 +3071,7 @@ public:
         for (int i = 0; i < kTrackCount; i++)          // a TRK pad held: the knob sets that track (it is chosen)
             if (trk_held_[i] && !trk_fx_[i] && !trk_used_[i]) trk_turned_[i] = trk_used_[i] = true;
         if (mode_ == kHelp && encoder == 4 && !help_profile_) { set_language(!english()); return; }   // the help: VALUE, the language
+        if (mode_ == kHelp && !help_profile_) return;  // (the help stays: VALUE only, the language)
         if (mode_ == kHelp) mode_ = help_back_;
         if (mode_ == kSongs && songs_page_ == 1) { live_turn(encoder, delta); return; }
         // Turned fast, a knob goes in bigger steps (on settings with a wide range): a quick spin crosses it.
@@ -3528,6 +3662,7 @@ private:
     // and the compare read 180 KB, a peak in the sound: pads played are touches, not changes), or while recording;
     // once a minute all the same. Else only the other files' serials.
     void keep_song(bool idle = false) {
+        if (copy_left_ != 0 && copy_to_ == slot()) return;   // (a paste onto it under way: its files are being replaced)
         Song &now = now_song_;
         const bool look = !idle || !history_ || changes_ != kept_changes_ || (recording_ && enaga::clock::running()) || now_ - kept_look_ms_ > 60000;
         if (look) {
@@ -3932,9 +4067,7 @@ private:
         text[n] = 0;
         say(canvas, 2, y + 2, text, 15);
     }
-    void draw_help(enaga::Canvas &canvas) {
-        canvas.rect(0, 18, 128, 110, 0);
-        if (help_profile_) { draw_profile(canvas); return; }
+    void help_lists(const char *const **main, const char *const **funcs) {
         static const char *const kDrumsH[] = {"BATTERIE (TRK1)", "PAD: JOUE UN SON", "HAUT/BAS: LIGNE (SON)",
             "STEP: POSER UNE NOTE", "STEP TENU: EDITION", "PAD TENU: CE SON SEUL", "OCTAVE <>: PAS 17-64", "CLR TENU: LA MESURE",
             "VALUE: MIX DE PISTE", "TRK ENCORE: MENU", nullptr};
@@ -3957,20 +4090,22 @@ private:
             "C FIN  D HAUTEUR", "SPLIT: < > UNE COUPE", "REC: ENREGISTRER", "CRAYON TENU: SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kOverH[] = {"GLOBAL (F7)", "TRK: MUET, TENU: SEUL", "(LES PADS JOUENT)", "A-D APPUYE: GROUPES", "  DU MORCEAU", "A-D SEULS: LIBRES", "SOUS ECRAN: BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
             "FUNC+BAS: COLLE BLOC", nullptr};
-        static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+OK: COPIER ICI", "CLR TENU: EFFACER",
+        static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+< >: DOUBLER", "CLR TENU: EFFACER",
             "REC: EXPORT WAV", "SOUS ECRAN: ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: RENOMMER", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",
             "CLR TENU: EFFACER", "CRAYON: RETOUR", nullptr};
         static const char *const kOverF[] = {"FUNC (GLOBAL)", "HAUT: COPIE BLOC", "BAS: COLLE BLOC", "< >: DOUBLE LE BLOC", "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER",
             "  REGLAGE TOURNE", "A-D TENU: COMME AVANT", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", nullptr};
-        static const char *const kSongsF[] = {"FUNC (MORCEAUX)", "OK: COPIE LE MORCEAU", "  OUVERT, ICI", nullptr};
+        static const char *const kSongsF[] = {"FUNC (MORCEAUX)", "HAUT: COPIE MORCEAU", "BAS: COLLE, AU CHOIX", "  NOTES TOUT REGLAGES", "< >: DOUBLE A COTE", nullptr};
         static const char *const kTrackF[] = {"FUNC (CRAYON)", "TRK2-4, A-D: Y MET", "  LE DERNIER REGLAGE", "  TOURNE",
             "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", nullptr};
-        static const char *const kNoF[] = {"FUNC", "PAS DE RACCOURCI", "  SUR CET ECRAN", nullptr};
         const char *const *lines = kMelodicH;
-        if (help_func_) lines = help_back_ == kOverview ? kOverF : help_back_ == kSongs ? kSongsF : help_back_ == kTrack ? kTrackF
-            : help_back_ == kSounds ? kNoF : kBaseF;
-        else if (help_back_ == kTrack) lines = is_voice(track_) ? kTrackVoiceH : kTrackH;
+        const char *const *func = kBaseF;
+        if (help_back_ == kOverview) func = kOverF;
+        else if (help_back_ == kSongs) func = kSongsF;
+        else if (help_back_ == kTrack) func = kTrackF;
+        else if (help_back_ == kSounds || step_held_ >= 0) func = nullptr;
+        if (help_back_ == kTrack) lines = is_voice(track_) ? kTrackVoiceH : kTrackH;
         else if (help_back_ == kOverview) lines = kOverH;
         else if (help_back_ == kSongs) lines = kSongsH;
         else if (help_back_ == kSounds) lines = kSoundsH;
@@ -3978,11 +4113,72 @@ private:
         else if (bank_ >= 0) lines = kGroupH;
         else if (track_ == kDrums) lines = kDrumsH;
         else if (is_voice(track_)) lines = kVoiceH;
-        icon(canvas, 2, 19, small_icon(help_func_ ? "@func" : "@help"), 7, 15);
-        say(canvas, 11, 19, lines[0], 15);
-        canvas.rect(0, 28, 128, 1, 6);
-        for (int i = 1; lines[i] && i < 11; i++) say(canvas, 2, 22 + i * 9, lines[i], 12);
-        canvas.text(2, 120, english() ? "LANGUAGE: EN (VALUE)" : "LANGUE: FR (VALUE)", 6);   // (in its own words)
+        *main = lines;
+        *funcs = func;
+    }
+    // The help's lines, one list (simon): the screen's, then (a title) FUNC's, then the keys of every screen. Its
+    // title apart. -1: none.
+    static constexpr int kHelpAll = 64;
+    int help_line(int i, const char **text) {
+        const char *const *main, *const *func;
+        help_lists(&main, &func);
+        static const char *const kEverywhere[] = {"=PARTOUT", "F3: AIDE (TENU: CPU)", "F4: MORCEAUX", "F7: GLOBAL", "F8: INSTRUMENT",
+            "  TENU: LES SONS", "REC: ENREGISTRER", "FUNC SEUL: SES", "  RACCOURCIS ICI", nullptr};
+        int n = 0;
+        for (int k = 1; main[k]; k++, n++) if (n == i) { *text = main[k]; return 0; }
+        if (func) {
+            if (n == i) { *text = func[0]; return 1; }
+            n++;
+            for (int k = 1; func[k]; k++, n++) if (n == i) { *text = func[k]; return 0; }
+        }
+        for (int k = 0; kEverywhere[k]; k++, n++) if (n == i) { *text = kEverywhere[k][0] == '=' ? kEverywhere[k] + 1 : kEverywhere[k]; return k == 0 ? 1 : 0; }
+        return -1;
+    }
+    int help_count() { const char *t; int n = 0; while (n < kHelpAll && help_line(n, &t) >= 0) n++; return n; }
+    int help_func_at() {   // where FUNC's part starts (0: none)
+        const char *t;
+        for (int i = 0; i < kHelpAll; i++) { const int k = help_line(i, &t); if (k < 0) break; if (k == 1) return i; }
+        return 0;
+    }
+    static constexpr int kHelpRows = 10;
+    // The help (F3): stays until F3 again (simon), UP/DOWN go through it; a title, then each line its key bright and
+    // what it does grey, the parts boxed, a bar at the right showing where.
+    void draw_help(enaga::Canvas &canvas) {
+        canvas.rect(0, 18, 128, 110, 0);
+        if (help_profile_) { draw_profile(canvas); return; }
+        const char *const *main, *const *func;
+        help_lists(&main, &func);
+        canvas.rect(0, 18, 128, 10, 15);
+        icon(canvas, 2, 19, small_icon(help_scroll_ > 0 && help_scroll_ >= help_func_at() && help_func_at() > 0 ? "@func" : "@help"), 7, 0);
+        say(canvas, 11, 19, main[0], 0);
+        const int total = help_count();
+        for (int r = 0; r < kHelpRows; r++) {
+            const char *text;
+            const int kind = help_line(help_scroll_ + r, &text);
+            if (kind < 0) break;
+            const int y = 31 + r * 9;
+            if (kind == 1) {                           // a part's title, boxed
+                canvas.rect(0, y - 1, 123, 9, 5);
+                say(canvas, 2, y, text, 15);
+                continue;
+            }
+            const char *shown = tr(text);
+            int colon = -1;
+            for (int k = 0; shown[k] && k < 21; k++) if (shown[k] == ':') { colon = k; break; }
+            if (colon < 0 || shown[0] == ' ') { canvas.text(0, y, shown, 10); continue; }   // (already in its language)
+            char key[22];
+            for (int k = 0; k <= colon; k++) key[k] = shown[k];
+            key[colon + 1] = 0;
+            canvas.text(0, y, key, 15);
+            canvas.text(6 * (colon + 1), y, shown + colon + 1, 10);
+        }
+        if (total > kHelpRows) {                       // where in it: the bar at the right
+            const int h = 90 * kHelpRows / total, top = 30 + (90 - h) * help_scroll_ / (total - kHelpRows);
+            canvas.rect(125, 30, 2, 90, 3);
+            canvas.rect(125, top, 2, h, 15);
+        }
+        canvas.rect(0, 120, 128, 8, 0);
+        canvas.text(2, 120, english() ? "UP/DOWN  LANGUAGE: EN" : "HAUT/BAS  LANGUE: FR", 6);   // (in its own words)
         // (The processor: F3 held, draw_profile. simon: the help shows only the help.)
     }
 
@@ -4051,11 +4247,15 @@ private:
             if (kept) icon(canvas, x + 4, y + 10, small_icon("NOTE"), 7, 0);   // a song is there
         }
         draw_pages(canvas, 2, 0);
-        if (now_ < show_until_) {             // what was just done, or asked
+        if (paste_ask_) {                     // FUNC + DOWN: which part
+            say(canvas, 4, 92, "COLLER ICI:", 15);
+            say(canvas, 4, 101, "< NOTES   > REGLAGES", 15);
+            say(canvas, 4, 110, now_ < show_until_ ? shown_ : "OK: TOUT", now_ < show_until_ ? 15 : 9);
+        } else if (now_ < show_until_) {      // what was just done, or asked
             say(canvas, 4, 101, shown_, 15);
         } else {
             say(canvas, 4, 92, "OK: OUVRIR", 9);
-            say(canvas, 4, 101, "FUNC+OK: COPIER ICI", 9);
+            say(canvas, 4, 101, "FUNC+HAUT/BAS: COPIE", 9);
             say(canvas, 4, 110, "CLR TENU: EFFACER", 9);
             const char bt[21] = {'B', 'A', 'N', 'Q', 'U', 'E', ' ', char('1' + bank), ' ', '(', 'F', 'L', 'E', 'C', 'H', 'E', 'S', ')', 0, 0, 0};
             say(canvas, 4, 36, bt, 9);
@@ -5136,6 +5336,7 @@ private:
     bool has_song_[kSlots] = {};               // the songs' screen: which songs are on the card
     uint32_t profiled_[Groove::kProfCount] = {}, profiled_blocks_ = 0, profiled_at_ = 0;
     bool help_profile_ = false;
+    int help_scroll_ = 0;                      // the help's first line shown (UP/DOWN)
     bool exact_turn_ = false;                   // a turn by an exact amount (a notch's), no faster for a fast spin                 // F3 held: the processor's costs on one screen, with the worst block of each   // the sound's costs, the last second
     uint32_t battery_at_ = 0;                   // when the batteries were last looked at
     bool battery_low_ = false;
@@ -5161,7 +5362,8 @@ private:
     Recorder recorder_;
     uint8_t *file_ = nullptr;                  // room for a sound's file, to save and load
     static constexpr int kCopyFiles = 1 + 3 + kRows + kRows + 6;   // the music, the voices, the loops, the drums' sounds, the blocks, the drums' pages
-    int copy_to_ = 0, copy_left_ = 0, copy_asked_ = 0;
+    int copy_to_ = 0, copy_left_ = 0, copy_asked_ = 0, copy_from_ = 0, copy_mode_ = 0, copy_asked_mode_ = 0, clip_song_ = -1;
+    bool paste_ask_ = false;                    // F4: FUNC + DOWN asked which part (< NOTES, OK TOUT, > REGLAGES)
     uint32_t copy_asked_at_ = 0;
     Mode mode_ = kPlaying;
     Mode track_back_mode_ = kPlaying;           // the screen a track's pencil was opened from

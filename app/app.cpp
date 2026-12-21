@@ -3912,7 +3912,10 @@ private:
     // idle (the 5 s keep): the song is read again only if the undo list took a change since the last look (save_to
     // and the compare read 180 KB, a peak in the sound: pads played are touches, not changes), or while recording;
     // once a minute all the same. Else only the other files' serials.
+    // Never on its own while the music plays (simon's clicks, 21 Dec: a card write holds the processor for a while,
+    // bursts of clicks after a PISTE knob or the volume; none with the card out): kept within 5 s of STOP instead.
     void keep_song(bool idle = false) {
+        if (idle && enaga::clock::running()) return;
         if (copy_left_ != 0 && copy_to_ == slot()) return;   // (a paste onto it under way: its files are being replaced)
         Song &now = now_song_;
         const bool look = !idle || !history_ || changes_ != kept_changes_ || (recording_ && enaga::clock::running()) || now_ - kept_look_ms_ > 60000;

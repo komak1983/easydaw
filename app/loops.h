@@ -90,7 +90,7 @@ void easydaw_string(float *x, uint32_t n, float *ring, uint32_t mask, int32_t *a
                     float g, float bow_dt, float bow_step, float *state);
 // 8 BITS piano (kinds 3, 4): pulse or triangle-square in 16 steps, an odd partial above. state: p p2.
 // 8 BITS pad: a quarter pulse and an eighth, 16 steps. state: qa qb.
-void easydaw_chip_pad(float *x, uint32_t n, float *state, float da, float db);
+void easydaw_chip_pad(float *x, uint32_t n, float *state, float da, float db, float dc);
 // Rhodes FM: phase + index x modulator into turn (the modulator in turn on entry), x *= tine level; then
 // x += sin(2 pi turn). state: phase index tine.
 void easydaw_fm_keys(float *x, float *turn, uint32_t n, float *state, float dt, float floor, float ik, float tk);

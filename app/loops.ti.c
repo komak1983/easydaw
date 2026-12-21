@@ -479,14 +479,16 @@ void easydaw_chip_held(float *restrict x, const float *restrict amp, uint32_t n,
     st[0] = p, st[1] = p2, st[2] = h, *tick = t;
 }
 
-void easydaw_chip_pad(float *restrict x, uint32_t n, float *restrict state, float da, float db) {
-    float qa = state[0], qb = state[1];
+void easydaw_chip_pad(float *restrict x, uint32_t n, float *restrict state, float da, float db, float dc) {
+    float qa = state[0], qb = state[1], qc = state[2];
     for (uint32_t i = 0; i < n; i++) {
-        x[i] = step16(0.55f * pulse(qa, 0.25f) + 0.4f * pulse(qb, 0.125f));
+        const float tri = qc < 0.5f ? 4.0f * qc - 1.0f : 3.0f - 4.0f * qc;
+        x[i] = step16(0.4f * pulse(qa, 0.25f) + 0.3f * pulse(qb, 0.125f) + 0.3f * tri);
         qa += da, qa -= qa >= 1.0f ? 1.0f : 0.0f;
         qb += db, qb -= qb >= 1.0f ? 1.0f : 0.0f;
+        qc += dc, qc -= qc >= 1.0f ? 1.0f : 0.0f;
     }
-    state[0] = qa, state[1] = qb;
+    state[0] = qa, state[1] = qb, state[2] = qc;
 }
 
 // sin(2 pi t) for any t, no branch (fast.hpp's sin_flat).

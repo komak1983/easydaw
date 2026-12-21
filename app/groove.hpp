@@ -264,10 +264,10 @@ constexpr int kScales[kScaleCount][8] = {
 constexpr int key_shift(int key) { return key <= 6 ? key : key - 12; }
 // Each track's instruments, in the order OK goes through them (the voices have one: OK is CHOP / MELODY there).
 enum DrumKit : int { kKitElectro, kKitTechno, kKitBip, kKitAnalog, kKitPercussion, kKitNature, kKitCount };
-enum BassModel : int { kBassSynth, kBassAcid, kBassSoft, kBassPluck, kBassUpright, kBassTuba, kBassChip, kBassChipWave, kBassChipSaw, kBassModelCount };   // (the 8 BITS group: last in the lists)
+enum BassModel : int { kBassSynth, kBassAcid, kBassSoft, kBassPluck, kBassUpright, kBassTuba, kBassChip, kBassModelCount };   // (8B BASSE: last in the lists)
 // The piano track (TRK 3): what is struck, a short attack; the pad track (TRK 4): what is held, a long one.
 enum PadModel : int { kPadPad, kPadStrings, kPadOrgan, kPadChoir, kPadFlute, kPadClarinet, kPadOboe, kPadSax, kPadChip, kPadModelCount };   // (8 BITS last)
-enum PianoModel : int { kPianoAcoustic, kPianoRhodes, kPianoClavinet, kPianoBells, kPianoMarimba, kPianoKalimba, kPianoGuitar, kPianoChip, kPianoChipBell, kPianoModelCount };   // (8 BITS last)
+enum PianoModel : int { kPianoAcoustic, kPianoRhodes, kPianoClavinet, kPianoBells, kPianoMarimba, kPianoKalimba, kPianoGuitar, kPianoChip, kPianoModelCount };   // (8B PIANO last)
 // Before version 14 the piano's were RHODES, CLOCHES, MARIMBA, KALIMBA: where they are now.
 constexpr int kPianoBefore14[4] = {kPianoRhodes, kPianoBells, kPianoMarimba, kPianoKalimba};
 constexpr int kInstrumentCount[kTrackCount] = {kKitCount, kBassModelCount, 1, kPadModelCount, kPianoModelCount, 1, 1};

@@ -38,7 +38,7 @@ private:
     float breath_next_ = 0.0f, breath_ = 0.0f, air_lp_ = 0.0f;
     uint32_t air_seed_ = 31337u;
     int32_t gate_ = -1;
-    float dt_ = 0.0f, phase_a_ = 0.0f, phase_b_ = 0.37f;
+    float dt_ = 0.0f, phase_a_ = 0.0f, phase_b_ = 0.37f, phase_c_ = 0.71f;
     float amp_ = 0.0f, velocity_ = 1.0f, attack_step_ = 0.0f, release_keep_ = 0.0f;
     float cutoff_ = 2000.0f, ic1_ = 0.0f, ic2_ = 0.0f;
     float wobble_ = 0.0f, lfo_ = 0.0f, wobble_rate_ = 1.0f, pitch_ = 1.0f;
@@ -51,8 +51,8 @@ class PianoVoice {
 public:
     // filter: 0 dark to 1 bright. length (0.2 short to 2 long) scales how long it rings; bright: times the bark.
     // model: 0 an acoustic PIANO, 1 the RHODES, 2 a CLAVINET (driven), 3 a music box (CLOCHES), 4 a MARIMBA (wood,
-    // short), 5 a KALIMBA (a thumb piano's tine); the 8 BITS: 7 a
-    // pulse (8B PIANO), 8 a stepped triangle that starts an octave up (8B CLOCHE). GUITARE (model 6, before the 8 BITS):
+    // short), 5 a KALIMBA (a thumb piano's tine); 7 the 8B PIANO: a pulse in 16 steps through a resonant low-pass
+    // that each note sweeps down (percussive). GUITARE (model 6, before the 8 BITS):
     // a plucked string (a delay line as long as the note, losing its highs each turn) in a small wooden body.
     void start(float hz, float velocity, int32_t gate, float filter, float length, float bright = 1.0f,
                int model = 0);
@@ -96,7 +96,8 @@ private:
     float chip_bright_ = 1.0f, phase2_chip_ = 0.0f;   // 8 BITS: BRILLANT's width, INHARMONIE's second voice
     float index_s_ = 0.35f, index_floor_ = 0.25f, tine_s_ = 0.025f;   // how the bark and the tine fade
     int kind_ = 0;                                     // 0 FM, 1 an acoustic piano's partials, 2 FM driven, 3 pulse, 4 triangle (8 BITS), 5 a string, 6 struck modes
-    uint32_t blip_ = 0;                                // 8B CLOCHE: frames left an octave up
+    uint32_t blip_ = 0;                                // (kind 4: frames left an octave up)
+    float chip_s1_ = 0.0f, chip_s2_ = 0.0f, chip_env_ = 0.0f, chip_cut_ = 1000.0f;   // 8B PIANO: its resonant low-pass, its sweep
     // The acoustic piano's partials, each a decaying resonator (two multiplies a sample, no sine): the 5 partials,
     // then the second string of the lowest two. y1 the last value, y2 the one before; a = 2 r cos w, b = r * r.
     static constexpr int kPartials = 5, kStrings2 = 2, kResonators = kPartials + kStrings2;

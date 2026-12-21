@@ -2696,9 +2696,11 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right) {
     const float top = -0.0026f / (g > 0.0052f ? g : 0.0052f);                   // (at most -0.5)
     const float k = 2.0f * enaga::dsp::exp2(-5.6f * usual) * (1.0f - over) + top * over;
     const float a = 1.0f / (1.0f + g * (g + k));
-    const float drive = 1.2f * (1.0f + 2.0f * over), back = 1.0f / (1.2f * (1.0f + 0.6f * usual) * (1.0f + 0.5f * over));   // (1.2: as loud as left out, no jump as it comes in)
+    // Warmth (simon: it lacked some): pushed harder into its input (2 instead of 1.2, the same level back out: only the
+    // loud parts round off, as an analog filter's), and the lows the peak takes away given back to the low-pass.
+    const float drive = 2.0f * (1.0f + 2.0f * over), back = 1.0f / (2.0f * (1.0f + 0.6f * usual) * (1.0f + 0.5f * over));
     const float sat = 0.03f - 0.026f * over;                                    // (the band state rounds off less: it can ring)
-    const float wl = s.wl, wb = s.wb * k, wh = s.wh;                            // (the band-pass at 1 on its centre)
+    const float wl = s.wl * (1.0f + 0.6f * usual), wb = s.wb * k, wh = s.wh;    // (the band-pass at 1 on its centre)
     // Everything glides from the last block's values to these across the block (the envelope and the knobs move by
     // blocks: a step in the cutoff, the peak or the mix of a singing filter is a click).
     const bool fresh = s.g_was < 0.0f;
@@ -2731,7 +2733,8 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right) {
     if (s.steep > 0.0f) {
         const float k2 = 1.414f, a2 = 1.0f / (1.0f + g * (g + k2)), wb2 = s.wb * k2, dst = (s.steep * on - s.steep_was * on_was) * inv;
         const float st = s.steep_was * on_was, b2 = s.wb2_was;   // (st: with the filter's own fade, on)
-        const float glide2[8] = {st, l0, b2, h0, dst, (wl - l0) * inv, (wb2 - b2) * inv, (wh - h0) * inv};
+        const float lows = 1.0f / (1.0f + 0.6f * usual), l2 = l0 * lows, l2_to = wl * lows;   // (the lows given back once, by the first)
+        const float glide2[8] = {st, l2, b2, h0, dst, (l2_to - l2) * inv, (wb2 - b2) * inv, (wh - h0) * inv};
         s.steep_was = s.steep, s.wb2_was = wb2;
         if (right) {
             float t[4] = {s.s3, s.s4, r.s3, r.s4};

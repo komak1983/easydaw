@@ -60,6 +60,7 @@ void PadVoice::render_body(float *out, uint32_t frames) {
     lfo_ = wrap(lfo_ + float(frames) * (3.0f + 3.0f * wobble_) * wobble_rate_ / kRate);
     const float swing = wobble_ * sin_turns(lfo_), bend = (1.0f + 0.02f * swing) * pitch_;   // (and PITCH)
     const float da = clamp(dt_ * 1.004f * bend, 0.0f, 0.16f), db = clamp(dt_ * 0.996f * bend, 0.0f, 0.16f);   // about 7 cents apart
+    const float dc = clamp(dt_ * bend, 0.0f, 0.16f);   // (8B NAPPE: its third, in the middle)
     // The level glides across the block to this one: played again harder or softer while it sounds (played fast),
     // or VAGUE's swing, it jumped at the block's start, a click each time (simon: NAPPE played fast).
     const float level = 0.16f * velocity_ * (1.0f + 0.25f * swing);
@@ -78,9 +79,11 @@ void PadVoice::render_body(float *out, uint32_t frames) {
         }
         float x[ENAGA_BLOCK_FRAMES] = {};
         const float pa = wrap(phase_a_ + float(done) * da), pb = wrap(phase_b_ + float(done) * db);
-        if (chip_) {                           // 8 BITS: a quarter pulse and an eighth one, a little apart, plain (no band
-            float q[2] = {pa, pb};             // limiting), in 16 steps; no filter after: the converter below is the sound
-            easydaw_chip_pad(x, n, q, da, db); // (loops.ti.c)
+        if (chip_) {                           // 8B NAPPE: three generators a little apart (a quarter pulse, an eighth one, a
+            // triangle between them), plain (no band limiting), in 16 steps; the low-pass after softens it (simon)
+            const float pc = wrap(phase_c_ + float(done) * dc);
+            float q[3] = {pa, pb, pc};
+            easydaw_chip_pad(x, n, q, da, db, dc);   // (loops.ti.c)
         } else {
         easydaw_pad_sines(x, n, pa, pb, da, db);   // (loops.ti.c: the four sines in one loop)
         }
@@ -88,7 +91,7 @@ void PadVoice::render_body(float *out, uint32_t frames) {
             const float air = 0.45f * breath_ * (1.0f / float(1 << 23));
             easydaw_breath(x, n, &air_lp_, &air_seed_, air);   // (loops.ti.c)
         }
-        if (!chip_) enaga_svf_process(&filter, &coef, ENAGA_SVF_LOW, x, x, int(n));
+        enaga_svf_process(&filter, &coef, ENAGA_SVF_LOW, x, x, int(n));
         // The envelope, the same all through this part: rising (to 1), held, or falling.
         const float mul = stage_ == kRelease ? release_keep_ : 1.0f, add = stage_ == kAttack ? attack_step_ : 0.0f;
         float *const o_out = out + done;
@@ -106,6 +109,7 @@ void PadVoice::render_body(float *out, uint32_t frames) {
     level_ = stage_ == kIdle ? -1.0f : lv;
     phase_a_ = wrap(phase_a_ + float(done) * da);
     phase_b_ = wrap(phase_b_ + float(done) * db);
+    phase_c_ = wrap(phase_c_ + float(done) * dc);
 }
 
 // ---- piano ----
@@ -114,7 +118,7 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
     // Each: the modulator's ratio, the tine's, how long it rings (times), the bark (times), how fast they fade.
     // kind 1: an acoustic piano (partials, two strings, the hammer); 2: a clavinet (FM, hard, driven).
     struct Model { float ratio, tine_ratio, length, bark, index_s, floor, tine, tine_s; int kind; };
-    static constexpr Model kModels[9] = {
+    static constexpr Model kModels[8] = {
         {1.0f, 14.0f, 1.0f, 1.0f, 0.35f, 0.25f, 0.0f, 0.025f, 1},     // an acoustic piano
         {1.0f, 14.0f, 1.0f, 1.0f, 0.35f, 0.25f, 0.35f, 0.025f, 0},    // the Rhodes
         {1.0f, 3.0f, 0.55f, 3.2f, 0.18f, 0.9f, 0.25f, 0.01f, 2},      // a clavinet: biting, nasal, driven
@@ -122,10 +126,9 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
         {1.0f, 1.0f, 0.5f, 0.5f, 0.05f, 0.0f, 0.0f, 0.05f, 6},        // a marimba: a wooden bar's modes, short
         {1.0f, 1.0f, 0.9f, 0.15f, 0.2f, 0.0f, 0.0f, 0.12f, 6},        // a kalimba: a steel tine's modes
         {1.0f, 1.0f, 1.0f, 1.0f, 0.1f, 0.0f, 0.0f, 0.01f, 5},         // a guitar: a plucked string in a wooden body
-        {1.0f, 1.0f, 0.45f, 1.0f, 0.1f, 0.0f, 0.0f, 0.01f, 3},        // 8B PIANO: a quarter pulse, short
-        {1.0f, 1.0f, 0.9f, 1.0f, 0.1f, 0.0f, 0.0f, 0.01f, 4},         // 8B CLOCHE: a stepped triangle, an octave up first
+        {1.0f, 1.0f, 0.45f, 1.0f, 0.1f, 0.0f, 0.0f, 0.01f, 3},        // 8B PIANO: a pulse, short, through a resonant sweep
     };
-    const Model &m = kModels[model >= 0 && model < 9 ? model : 0];
+    const Model &m = kModels[model >= 0 && model < 8 ? model : 0];
     kind_ = m.kind;
     ratio_ = m.ratio * (1.0f + 0.35f * inharmonic_);   // (BRUIT's FM: deeper, on the note's own ratio: harmonic)
     attack_step_ = 1.0f / ((0.002f + 0.2f * onset_ * onset_) * kRate);
@@ -154,6 +157,8 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
     phase_ = mod_phase_ = tine_phase_ = 0.0f;
     blip_ = kind_ == 4 ? uint32_t(0.035f * kRate) : 0;
     chip_bright_ = clamp(bright, 0.1f, 4.0f) * (1.0f + hard_);
+    chip_env_ = 1.0f, chip_s1_ = chip_s2_ = 0.0f;     // 8B PIANO: the sweep from the top (the old note carried by offset_)
+    chip_cut_ = clamp(2.0f * hz, 60.0f, 8000.0f);     // (where it settles: twice the note, so the pitch stays)
     // CORPS: a wooden body under the sound (the guitar's own box made bigger; the others a soundboard, around 180 Hz).
     body_mix_ = body_;
     if (kind_ != 5 && body_ > 0.0f) {
@@ -381,6 +386,24 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         easydaw_chip_held(x, amp, frames, cs, &dac_.tick, k);
         phase_ = cs[0], dac_.held = cs[2];
         if (odd > 0.0f) phase2_chip_ = cs[1];
+        if (kind_ == 3) {   // 8B PIANO: the resonant low-pass each note sweeps down, from 40 times the note (MARTEAU: higher and
+                            // a sharper peak; AMORTI: a faster fall), new coefficients every 16 frames.
+            const float peak = clamp(0.62f + 0.33f * hard_, 0.0f, 0.95f), k = 2.0f - 2.0f * peak;
+            const float fall = exp(-16.0f / ((0.12f - 0.08f * damp_) * kRate)), depth = 20.0f + 40.0f * hard_;
+            enaga_svf sv = {chip_s1_, chip_s2_};
+            float env = chip_env_;
+            for (uint32_t at = 0; at < frames; at += 16) {
+                const uint32_t c = frames - at < 16 ? frames - at : 16;
+                const float hz = chip_cut_ * (1.0f + depth * env * env);
+                const float g = tan_pi((hz < 0.45f * kRate ? hz : 0.45f * kRate) / kRate);
+                enaga_svf_coefficients co;
+                co.a1 = 1.0f / (1.0f + g * (g + k)), co.a2 = g * co.a1, co.a3 = g * co.a2, co.k = k;
+                enaga_svf_process(&sv, &co, ENAGA_SVF_LOW, x + at, x + at, int(c));
+                env *= fall;
+            }
+            chip_env_ = env;
+            chip_s1_ = sv.s1 - sv.s1 == 0.0f ? sv.s1 : 0.0f, chip_s2_ = sv.s2 - sv.s2 == 0.0f ? sv.s2 : 0.0f;   // (never stuck)
+        }
     } else {
         const float dt = dt_, md = ratio_ * dt, td = tine_ratio_ * dt;
         float p = phase_, index = 0.16f * index_, tine = tine_;

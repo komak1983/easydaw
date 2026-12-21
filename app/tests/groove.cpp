@@ -84,8 +84,8 @@ std::vector<long> onsets(const Buffer &mono, float threshold, long gap) {
 int main() {
     Checks t;
 
-    // The 8 BITS basses sound, and play the pitch asked .
-    for (int model : {int(kBassChip), int(kBassChipWave), int(kBassChipSaw)}) {
+    // 8B BASSE sounds (its triangle, and FORME to the square in the menus).
+    for (int model : {int(kBassChip)}) {
         Groove g;
         g.init();
         for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
@@ -271,13 +271,13 @@ int main() {
             t.below("a drum is never too loud", top, 2.0);
         }
 
-    // The 8 BITS piano, bell and pad: heard, in range.
-    for (int k = 0; k < 3; k++) {
+    // 8B PIANO and 8B NAPPE: heard, in range.
+    for (int k = 1; k < 3; k++) {
         static float buf[24000];
         for (float &x : buf) x = 0.0f;
         PianoVoice p;
         PadVoice q;
-        if (k < 2) p.start(440.0f, 1.0f, 12000, 1.0f, 1.0f, 1.0f, kPianoChip + k), p.render_add(buf, 24000);
+        if (k < 2) p.start(440.0f, 1.0f, 12000, 1.0f, 1.0f, 1.0f, kPianoChip), p.render_add(buf, 24000);
         else q.start(440.0f, 1.0f, 12000, 1.0f, 1.0f, 1.0f, 1.0f, true), q.render_add(buf, 24000);
         float top = 0.0f;
         for (float x : buf) top = std::fabs(x) > top ? std::fabs(x) : top;
@@ -2498,7 +2498,8 @@ int main() {
             for (int i = 9790 / k; i < 10100 / k; i++) jump = std::fmax(jump, std::fabs(buf[i] - buf[i - 1]));
             char what[64];
             std::snprintf(what, sizeof what, "bass %d played again: no click", model);
-            t.below(what, jump, std::fmax(steady * 1.6, 0.012 * k));
+            // (8B BASSE: its resonant sweep opens bright at each note, smooth swings up to 0.034 a frame, no step)
+            t.below(what, jump, std::fmax(steady * 1.6, (model == kBassChip ? 0.02 : 0.012) * k));
             b.note_off();
             for (int i = 0; i < 24000 / k; i += blk) b.render_add(buf, blk);
         }

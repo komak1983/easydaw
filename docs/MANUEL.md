@@ -299,7 +299,7 @@ Et : pad tenu + `CLR` = toutes les notes de ce son ; `STEP` tenu + `CLR` = les r
 
 ### L'aide
 
-`F3` montre l'aide de l'écran où l'on est, avec ses raccourcis `FUNC` et ceux de partout ; `▲ / ▼` la font défiler, `F3` encore la ferme. Dans l'aide, `VALUE` change la langue (français / anglais).
+`F3` montre l'aide de l'écran où l'on est, avec ses raccourcis `FUNC` et ceux de partout ; `▲ / ▼` la font défiler, `F3` encore la ferme. Dans l'aide, `VALUE` change la langue (français / anglais) ; tourner `A-D` ouvre le test des boutons (les crans reçus de la machine, le temps entre eux ; `▲ / ▼` revient à l'aide).
 
 ---
 

@@ -2889,6 +2889,7 @@ public:
             recording_ = !recording_;
             break;
         case ENAGA_KEY_F3:                     // the help of the screen shown; again: back
+            help_enc_ = false;                 // (the knobs' test: closed with the help)
             if (mode_ == kHelp) mode_ = help_back_, help_profile_ = false;
             else { if (mode_ == kSampling || mode_ == kChoosePad) leave_sampling(); help_profile_ = false; help_back_ = mode_; help_func_ = false; help_scroll_ = 0; mode_ = kHelp; }
             break;
@@ -3010,6 +3011,7 @@ public:
         }
         if (mode_ == kHelp && !help_profile_) {        // the help stays until F3 (simon): UP/DOWN go through it; F4 F7 F8 leave it
             if (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN) {
+                if (down && help_enc_) { help_enc_ = false; return; }   // (the knobs' test: back to the help)
                 if (down) {
                     const int most = help_count() - kHelpRows;
                     help_scroll_ += key == ENAGA_KEY_DOWN ? 1 : -1;
@@ -3180,15 +3182,21 @@ public:
         if (func_) func_used_ = true;
         for (int i = 0; i < kTrackCount; i++)          // a TRK pad held: the knob sets that track (it is chosen)
             if (trk_held_[i] && !trk_fx_[i] && !trk_used_[i]) trk_turned_[i] = trk_used_[i] = true;
-        if (mode_ == kHelp && encoder == 4 && !help_profile_) { set_language(!english()); return; }   // the help: VALUE, the language
-        if (mode_ == kHelp && !help_profile_) return;  // (the help stays: VALUE only, the language)
-        if (mode_ == kHelp) mode_ = help_back_;
+        // The help: A-D turned = the knobs' test (simon: what the unit sends when turned fast, for a better
+        // acceleration), all 5 knobs then logged; VALUE otherwise the language.
+        const bool knob_test = mode_ == kHelp && !help_profile_ && (encoder < 4 || help_enc_);
+        if (mode_ == kHelp && encoder == 4 && !help_profile_ && !knob_test) { set_language(!english()); return; }
+        if (mode_ == kHelp && !help_profile_ && !knob_test) return;
+        if (mode_ == kHelp && !knob_test) mode_ = help_back_;
+        const int raw = delta;
+        uint32_t gap = 0;
         if (mode_ == kSongs && songs_page_ == 1) { live_turn(encoder, delta); return; }
         // Turned fast, a knob goes in bigger steps (on settings with a wide range): a quick spin crosses it.
         if (encoder >= 0 && encoder < 5) {
             // The event's own time (the main loop may be late), and a quick spin that reads one detent backwards
             // (the knob skips at speed) keeps its way instead of going back and losing its pace.
             const uint32_t at = enaga::event_ms();
+            gap = at - spun_at_[encoder];
             const bool quick = at - spun_at_[encoder] < 220;   // (B-D can report a little later than A)
             // Two backwards in a row: really turned back, slow again.
             const bool back = quick && (delta < 0) != (spun_way_[encoder] < 0);
@@ -3208,6 +3216,16 @@ public:
             spun_way_[encoder] = delta;
             fast_ = spin_[encoder] > 20 ? 4 : spin_[encoder] > 8 ? 2 : 1;   // (gentler: it went 8 at a time, the value jumped)
             tempo_fast_ = spin_[encoder] > 10 ? 10 : spin_[encoder] > 6 ? 5 : spin_[encoder] > 2 ? 2 : 1;
+        }
+        if (knob_test) {                               // logged: the newest first
+            help_enc_ = true;
+            for (int i = kKnobLog - 1; i > 0; i--) knob_log_[i] = knob_log_[i - 1];
+            KnobLog &l = knob_log_[0];
+            l.knob = int8_t(encoder), l.raw = int8_t(raw < -99 ? -99 : raw > 99 ? 99 : raw), l.used = int8_t(delta < -99 ? -99 : delta > 99 ? 99 : delta);
+            l.gap = uint16_t(gap > 9999 ? 9999 : gap), l.fast = int8_t(fast_);
+            knob_logged_ = knob_logged_ < kKnobLog ? knob_logged_ + 1 : kKnobLog;
+            knob_sum_[encoder] += delta * fast_;
+            return;
         }
         if (pencil_synth() && encoder < 4) {           // the pencil on an instrument: its synthesis, group by group
             if (bank_ < 0) bank_ = clr_bank_ = 0;
@@ -4318,6 +4336,7 @@ private:
     void draw_help(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
         if (help_profile_) { draw_profile(canvas); return; }
+        if (help_enc_) { draw_knob_test(canvas); return; }
         const char *const *main, *const *func;
         help_lists(&main, &func);
         canvas.rect(0, 18, 128, 10, 15);
@@ -4352,6 +4371,41 @@ private:
         canvas.rect(0, 120, 128, 8, 0);
         canvas.text(2, 120, english() ? "UP/DOWN  LANGUAGE: EN" : "HAUT/BAS  LANGUE: FR", 6);   // (in its own words)
         // (The processor: F3 held, draw_profile. simon: the help shows only the help.)
+    }
+
+    // The knobs' test: each reading, newest on top: the knob, what the unit sent (detents), what was taken (* when
+    // turned the spin's way), the time since that knob's last reading, the speed step; the sums at the bottom.
+    void draw_knob_test(enaga::Canvas &canvas) {
+        canvas.rect(0, 18, 128, 10, 15);
+        say(canvas, 2, 19, "TEST BOUTONS", 0);
+        say(canvas, 0, 30, "BTN RECU PRIS  MS  X", 6);
+        auto num = [](char *at, int v, int width) {   // right-aligned, its sign
+            char d[8];
+            int k = 0, a = v < 0 ? -v : v;
+            do d[k++] = char('0' + a % 10), a /= 10; while (a && k < 6);
+            if (v < 0) d[k++] = '-';
+            for (int i = 0; i < width; i++) at[i] = ' ';
+            for (int i = 0; i < k && i < width; i++) at[width - 1 - i] = d[i];
+        };
+        for (int r = 0; r < knob_logged_; r++) {
+            const KnobLog &l = knob_log_[r];
+            char line[22];
+            for (char &c : line) c = ' ';
+            line[21] = 0;
+            line[1] = l.knob == 4 ? 'V' : char('A' + l.knob);
+            num(line + 3, l.raw, 4);
+            num(line + 8, l.used, 4);
+            line[12] = l.used != l.raw ? '*' : ' ';
+            num(line + 13, l.gap, 5);
+            num(line + 19, l.fast, 2);
+            canvas.text(0, 39 + r * 9, line, r == 0 ? 15 : 10);   // (digits and letters only)
+        }
+        char sums[22];
+        for (char &c : sums) c = ' ';
+        sums[21] = 0;
+        for (int k = 0; k < 4; k++) num(sums + k * 5, knob_sum_[k], 5);
+        canvas.rect(0, 120, 128, 8, 0);
+        canvas.text(0, 120, sums, 6);
     }
 
     // The songs (F4), page 1: the 16 of the bank, as the STEP keys lie (two rows of 8). A song kept on the card
@@ -5712,6 +5766,12 @@ private:
     bool flipped_[5] = {};                         // the knob's last reading was taken the spin's way
     int spin_[5] = {}, spun_way_[5] = {}, fast_ = 1, tempo_fast_ = 1;            // the knobs: how fast they turn just now
     uint32_t spun_at_[5] = {};
+    // The knobs' test (F3 help, A-D turned): the last readings, as the unit sent them and as taken.
+    static constexpr int kKnobLog = 9;
+    struct KnobLog { int8_t knob = 0, raw = 0, used = 0, fast = 1; uint16_t gap = 0; };
+    KnobLog knob_log_[kKnobLog];
+    int knob_logged_ = 0, knob_sum_[5] = {};
+    bool help_enc_ = false;
     char chanson_[12] = {};                     // the LOOPER's pad 8: its recording's name (R001.WAV), none: empty
     Ahead ahead_;                             // the sound computed ahead (audio() files, the main context computes)
     enaga::wav::StreamPlayer chanson_player_;

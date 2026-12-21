@@ -2253,6 +2253,36 @@ int main() {
             std::snprintf(what, sizeof what, "DURETE heard on struck model %d", model);
             t.check(what, sum > 0.0 && diff(soft, hard) / sum > 0.25);
         }
+        // CLOCHES, a struck metal: INHARMONIE goes from the bar to the tube, the bell and the plate, each another sound at
+        // about the same level (simon: room when the settings are pushed), and let go it rings on, then ends.
+        {
+            auto metal = [&](int v, bool let_go) {
+                Groove g;
+                g.init();
+                for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+                g.set_instrument(kPiano, kPianoBells);
+                g.set_synth(kPiano, 0, kSoundSettings + 5, v);  // INHARMONIE
+                g.hit(kPiano, 0, 110);
+                Buffer b = channel(run(g, 0.5), 0);
+                if (let_go) {
+                    g.release(kPiano, 0);
+                    b = channel(run(g, 0.2), 0);
+                    run(g, 8.0);
+                    t.check("CLOCHES let go: ends", !g.row_sounding(kPiano, 0));
+                }
+                return b;
+            };
+            const Buffer shapes[4] = {metal(0, false), metal(42, false), metal(85, false), metal(127, false)};
+            double lo = 1e9, hi = 0;
+            for (int k = 0; k < 4; k++) {
+                lo = std::fmin(lo, rms(shapes[k])), hi = std::fmax(hi, rms(shapes[k]));
+                double sum = 0;
+                for (float x : shapes[k]) sum += std::fabs(double(x));
+                if (k) t.check("CLOCHES: each shape its own sound", diff(shapes[k - 1], shapes[k]) / sum > 0.4);
+            }
+            t.check("CLOCHES: the shapes about as loud", lo > 0.0 && hi / lo < 1.5);
+            t.check("CLOCHES let go: rings on", rms(metal(0, true)) > 0.25 * rms(shapes[0]));
+        }
         // The three engines of TRK 2: each new setting changes the sound, none louder.
         for (int engine : {kBass, kPiano, kPad}) {
             auto note = [&](int k, int v) {

@@ -73,13 +73,13 @@ const rows = [
   ["F7", [["GLOBAL : le morceau ; TRK = muet / remis, tenu = elle seule ; sous l'écran : blocs, OK on / off, FUNC + ▲ / ▼ copie / colle un bloc","d"]], [["+ TRK : muet / solo","d"]], [["libre","f"]]],
   ["F8", [["le son de la piste : kits ; TRK 2-4 : toutes les basses, pianos, nappes ; voix : découpes, boucles","d"]], [["sons enregistrés","d"]], [["libre","f"]]],
   ["Sous l'écran", [["mesure (1 à 4) ; GLOBAL : bloc ; F4 : enregistrements","d"]], [["libre","f"]], [["libre","f"]]],
-  ["◀ ▶", [["nombre de pas de la ligne dans la mesure","d"]], [], [["étirer la ligne (batterie : jusqu'à 64 pas)","d"]]],
-  ["▲ ▼", [["la ligne (le son)","d"]], [], [["▲ copier la mesure (GLOBAL : le bloc), ▼ la coller","d"]]],
+  ["◀ ▶", [["libres ; STEP tenu : DUREE de la note","d"]], [], [["libre","f"]]],
+  ["▲ ▼", [["la ligne (le son) ; STEP tenu : FORCE de la note","d"]], [], [["▲ copier la mesure (GLOBAL : le bloc), ▼ la coller","d"]]],
   ["OK", [["page vide après la dernière mesure : l'ajouter ; dernière : l'enlever","d"]], [["libre","f"]], [["refaire","d"]]],
   ["CLR", [["effacer (voir plus bas)","d"]], [["toutes les notes de la mesure (OUI / NON)","d"]], [["annuler","d"]]],
   ["VALUE", [["tourné : volume de la piste ; appuyé : son mix (VOLUME PAN GRAVE AIGU), partout","d"]], [["libre","f"]], [["libre","f"]]],
   ["A-D", [["dans un menu : ses 4 réglages ; hors menu : libres (ceux qu'on y a mis) ; appuyés : groupe A, B, C ou D","d"]], [["tenu : le groupe comme au début","d"]], [["y mettre le dernier réglage tourné ; tenu : le bouton comme avant","d"]]],
-  ["STEP 1-16", [["poser / ôter une note","d"]], [["éditeur de cette note sur la séquence : A HAUTEUR B DUREE C FORCE, D décale la mesure d'un pas (en boucle)","d"]], [["libre","f"]]],
+  ["STEP 1-16", [["poser / ôter une note","d"]], [["édition des pas sur la séquence : ▲▼ FORCE, ◀▶ DUREE ; A NOTE (HAUTEUR, DECAL), B REPETE (roulement), C LIGNE (pas, étirer, décaler, miroir), D MESURE (décaler, transposer, miroir, haut/bas)","d"]], [["libre","f"]]],
   ["Octave − +", [["octave des pads ; batterie : pas 17-64","d"]], [], [["libre","f"]]],
   ["TRK 1-7", [["choisir la piste, voir sa séquence (couleurs de l'arc-en-ciel ; muette : blanche) ; encore : ses menus PISTE, SYNTHESE, MIDI","d"]], [["ferme les menus : la séquence","d"]], [["libre","f"]]],
   ["8 pads", [["jouer (sensibles à la force)","d"]], [["batterie + A-D : ce son seul ; + STOP / PLAY : pause / reprise ; + CLR : ses notes ; voix + REC : enregistrer","d"]], []],
@@ -106,7 +106,7 @@ const fk = [[98,174,"F1","FUNC","d"],[135,174,"F2","REC","d"],[172,174,"F3","aid
 for (const [x,yy,f,u,st] of fk) s += key(x, yy, 30, 12, st, f, u);
 s += key(132,153,22,7,"d","◀","") + key(166,153,22,7,"d","▶","") + lab(149, y(163), "mesure / page", 4.4, "#c9d3df");
 for (const [x,yy,f] of [[50,169,"▲"],[31,187,"◀"],[69,187,"▶"],[50,205,"▼"]]) s += key(x, yy, 16, 13, "d", f, "");
-s += lab(50, y(190), "pas ◀▶", 4.2, "#c9d3df") + lab(50, y(218), "ligne ▲▼", 4.2, "#c9d3df");
+s += lab(50, y(190), "STEP tenu : FORCE / DUREE", 4.2, "#c9d3df") + lab(50, y(218), "ligne ▲▼", 4.2, "#c9d3df");
 s += `<circle cx="248" cy="${y(192)}" r="10" fill="${C.d}"/>` + lab(248, y(194), "CLR", 5.4, "#fff") + lab(248, y(208), "effacer", 4.4, "#c9d3df");
 s += `<circle cx="278" cy="${y(178)}" r="10" fill="${C.d}"/>` + lab(278, y(180), "OK", 5.4, "#fff") + lab(278, y(194), "valider", 4.4, "#c9d3df");
 for (const [n,x,yy,u] of [["A",214,98,"filtre"],["B",245,98,"espace"],["C",214,137,"dynamique"],["D",245,137,"sale"]]) {

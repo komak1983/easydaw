@@ -436,17 +436,47 @@ void easydaw_string(float *restrict x, uint32_t n, float *restrict d, uint32_t m
 static inline float step16(float w) { return ((float)(int32_t)(w * 7.5f + 8.0f) - 7.5f) * (1.0f / 7.5f); }
 static inline float pulse(float p, float width) { return p < width ? 1.0f : -1.0f; }
 
-void easydaw_chip_keys(float *restrict x, uint32_t n, float *restrict state, float dt, float d2, int32_t is_pulse,
-                       float width, float sq, float odd_g) {
-    float p = state[0], p2 = state[1];
-    for (uint32_t i = 0; i < n; i++) {
-        const float tri = p < 0.5f ? 4.0f * p - 1.0f : 3.0f - 4.0f * p;
-        const float w = is_pulse ? 0.9f * pulse(p, width) : 0.9f * ((1.0f - sq) * tri + sq * pulse(p, 0.5f));
-        x[i] = step16(w + odd_g * pulse(p2, 0.5f));
+// 8B PIANO / 8B CLOCHE, the voice and its converter in one: the converter holds a sample every 3 (16 kHz), so the wave
+// is only worked out on those (the same sound for a third of the work). st: phase, second phase, the sample held;
+// tick: where in its 3 (0: a new one due). The volume (amp x level) before the 8-bit levels, as easydaw_times did.
+static inline float chip_at(float p, float p2, int32_t is_pulse, float width, float sq, float odd_g) {
+    const float tri = p < 0.5f ? 4.0f * p - 1.0f : 3.0f - 4.0f * p;
+    const float w = is_pulse ? 0.9f * pulse(p, width) : 0.9f * ((1.0f - sq) * tri + sq * pulse(p, 0.5f));
+    return step16(w + odd_g * pulse(p2, 0.5f));
+}
+static inline float dac_level(float v, float steps, float inv) {
+    v = v > 1.0f ? 1.0f : v < -1.0f ? -1.0f : v;
+    const float q = v * steps;
+    return (float)(int32_t)(q + (q >= 0.0f ? 0.5f : -0.5f)) * inv;
+}
+void easydaw_chip_held(float *restrict x, const float *restrict amp, uint32_t n, float *restrict st, uint32_t *restrict tick,
+                       const float *restrict k) {
+    const float dt = k[0], d2 = k[1], width = k[2], sq = k[3], odd_g = k[4], level = k[5], steps = k[6], inv = k[7];
+    const int32_t is_pulse = k[8] != 0.0f;
+    float p = st[0], p2 = st[1], h = st[2];
+    uint32_t t = *tick, i = 0;
+    for (; t != 0 && i < n; i++) {                   // the held one, to its end
+        x[i] = h;
         p += dt, p -= p >= 1.0f ? 1.0f : 0.0f;
         p2 += d2, p2 -= p2 >= 1.0f ? 1.0f : 0.0f;
+        t = t + 1 < 3 ? t + 1 : 0;
     }
-    state[0] = p, state[1] = p2;
+    const float dt3 = 3.0f * dt, d23 = 3.0f * d2;
+    for (; i + 3 <= n; i += 3) {                     // a new one every 3
+        h = dac_level(chip_at(p, p2, is_pulse, width, sq, odd_g) * amp[i] * level, steps, inv);
+        x[i] = h, x[i + 1] = h, x[i + 2] = h;
+        p += dt3, p -= (float)(int32_t)p;
+        p2 += d23, p2 -= (float)(int32_t)p2;
+    }
+    if (i < n) {                                     // the block ends inside one
+        h = dac_level(chip_at(p, p2, is_pulse, width, sq, odd_g) * amp[i] * level, steps, inv);
+        for (; i < n; i++, t++) {
+            x[i] = h;
+            p += dt, p -= p >= 1.0f ? 1.0f : 0.0f;
+            p2 += d2, p2 -= p2 >= 1.0f ? 1.0f : 0.0f;
+        }
+    }
+    st[0] = p, st[1] = p2, st[2] = h, *tick = t;
 }
 
 void easydaw_chip_pad(float *restrict x, uint32_t n, float *restrict state, float da, float db) {

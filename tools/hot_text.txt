@@ -78,7 +78,7 @@ easydaw_fm_keys
 easydaw_string
 easydaw_energy
 easydaw_body
-easydaw_chip_keys
+easydaw_chip_held
 easydaw_times
 easydaw_offset_add
 easydaw_keys_out

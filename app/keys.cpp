@@ -374,9 +374,12 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
         const float b = chip_bright_, width = clamp(0.25f / sqrt(b), 0.06f, 0.5f), sq = clamp((b - 1.0f) * 0.3f, 0.0f, 0.7f);
         const float odd = inharmonic_ + fm_, odd_g = 0.4f * (odd > 1.0f ? 1.0f : odd);
         const float d2 = clamp(dt * (2.0f + 0.8f * inharmonic_ + 0.41f * fm_), 0.0f, 0.45f);
-        float cs[2] = {phase_, phase2_chip_};
-        easydaw_chip_keys(x, frames, cs, dt, d2, kind_ == 3, width, sq, odd_g);   // (loops.ti.c)
-        phase_ = cs[0];
+        // The wave, its volume and the voice's own 8-bit converter in one loop (loops.ti.c): worked out only on the
+        // samples the converter keeps (one in 3), the same sound for a third of the work (simon: a plain oscillator).
+        const float k[9] = {dt, d2, width, sq, odd_g, 0.3f * velocity_, dac_.steps, dac_.inv, kind_ == 3 ? 1.0f : 0.0f};
+        float cs[3] = {phase_, phase2_chip_, dac_.held};
+        easydaw_chip_held(x, amp, frames, cs, &dac_.tick, k);
+        phase_ = cs[0], dac_.held = cs[2];
         if (odd > 0.0f) phase2_chip_ = cs[1];
     } else {
         const float dt = dt_, md = ratio_ * dt, td = tine_ratio_ * dt;
@@ -393,7 +396,8 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
             enaga_clear(turn, int(frames));
             enaga_clear(x, int(frames));
             enaga_oscillator_add(&mo, turn, int(frames), ENAGA_WAVE_SINE, md, 1.0f / md, 1.0f, 0.5f);
-            enaga_oscillator_add(&to, x, int(frames), ENAGA_WAVE_SINE, td, 1.0f / td, 1.0f, 0.5f);
+            if (tine > 1e-4f) enaga_oscillator_add(&to, x, int(frames), ENAGA_WAVE_SINE, td, 1.0f / td, 1.0f, 0.5f);
+            else tine = 0.0f;                          // (the tine heard only at the start: its sine left out after, RHODES, CLAVINET)
             float fs[3] = {p, index, tine};
             easydaw_fm_keys(x, turn, frames, fs, dt, floor, ik, tk);   // (loops.ti.c: and the carrier's sines)
             p = fs[0], index = fs[1], tine = fs[2];
@@ -432,13 +436,12 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
     const float c = chip ? 1.0f : lp_coef_, level = 0.3f * velocity_;   // (8 BITS: no low-pass)
     float lp = lp_, offset = offset_, last = last_;
     if (chip) {                                  // 8 BITS: the volume, then the voice's own 8-bit converter
-        easydaw_times(x, amp, frames, level);         // the volume (loops.ti.c)
-        dac_.run(x, frames);
         float os[2] = {offset, last};
         easydaw_offset_add(out, x, frames, os);
         offset = os[0], last = os[1];
         lp_ = 0.0f, offset_ = offset, last_ = last;
-        if (amp_ < 1e-4f && !attack_ && offset_ < 1e-4f && offset_ > -1e-4f) amp_ = 0.0f, last_ = 0.0f;
+        // Under half the converter's smallest level it only gives 0: over (it rang 40 % longer for nothing).
+        if (amp_ * level < 0.5f * dac_.inv && !attack_ && offset_ < 1e-4f && offset_ > -1e-4f) amp_ = 0.0f, last_ = 0.0f;
         return;
     }
     if (offset == 0.0f && frames > 0) {                // (as below, by Enaga's block functions: quicker on the unit)

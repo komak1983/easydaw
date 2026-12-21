@@ -1254,17 +1254,18 @@ void easydaw_kick_follow(float *restrict duck, const float *restrict lows, uint3
     state[0] = lp, state[1] = env;
 }
 
-// HACHE: up by up a sample at each length's start (held at 1, rising again only when off), else down by down.
+// HACHE: up by up a sample at each length's start (held at 1, rising again only when off), kept full until hold
+// (a share of the length), else down by down.
 // state = {gain, phase}; rise kept by the caller.
 void easydaw_chop(float *restrict x, uint32_t n, float *restrict state, int32_t *restrict rise_io, int32_t off, float up,
-                  float down, float step) {
+                  float down, float step, float hold) {
     float g = state[0], ph = state[1];
     int32_t rise = *rise_io;
     for (uint32_t i = 0; i < n; i++) {
         const float u = g + up;
         const int32_t full = u >= 1.0f;
         const float gu = full ? 1.0f : u;
-        g = rise ? gu : g * down;
+        g = rise ? gu : g * (ph < hold ? 1.0f : down);   // (held full until hold of the length)
         rise = rise & (full ? off : 1);
         x[i] *= g;
         ph += step;

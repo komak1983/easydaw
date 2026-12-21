@@ -248,7 +248,7 @@ constexpr int kMasterLengthStart = 16;
 constexpr int kOldMasters = 4;            // version 11: no scale or key
 constexpr int kMastersV18 = 6;            // versions 12 to 18: no mastering
 constexpr int kMasterMin[kMasterAll] = {-64, 0, 0, 0, 0, 0, 0, 0, -12, -12, 0, 0, 0, -12, 0, 0, 0, 0, 0, 0};   // (before version 19: -10 to 10, 0 to 10)
-constexpr int kMasterMax[kMasterAll] = {64, 127, 127, 6, 6, 11, 127, 127, 12, 12, 127, 32, 127, 12, 127, 127, kCombNotes - 1, 127, 127, 0};   // (0-32, FILTRE +-16 before version 26; DUREE still 32)
+constexpr int kMasterMax[kMasterAll] = {64, 127, 127, 127, 6, 11, 127, 127, 12, 12, 127, 32, 127, 12, 127, 127, kCombNotes - 1, 127, 127, 0};   // (0-32, FILTRE +-16 before version 26; DUREE still 32)
 // The master settings that went 0-32 (FILTRE +-16) before version 26, and now go further.
 constexpr bool master_scaled(int p) { return p != kMasterScale && p != kMasterKey && p != kMasterLow && p != kMasterHigh && p != kMasterLength && p != kMasterTranspose; }
 // A song setting as a new song has it (the song's reverb: its TAILLE and TON half way).
@@ -553,7 +553,7 @@ struct SongV15 {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 33;   // 33: DUB a time in steps, 0-6 (to_v33)
+constexpr uint32_t kSongVersion = 33;   // 33: DUB a time (0 off, the beat's times named on the way: to_v33)
 constexpr uint32_t kSongVersionV32 = 32;   // 32: POMPE and REPETE gone, NOTE PEIGNE in POMPE's place (to_v32)
 constexpr uint32_t kSongVersionV31 = 31;   // 31: a note's HAUTEUR DUREE FORCE on its own line, each note of a chord its own (to_v31)
 constexpr uint32_t kSongVersionV30 = 30;   // 30: the drum kit's knobs over each drum's (to_v30)

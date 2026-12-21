@@ -709,7 +709,12 @@ public:
         else if (t == kSongSwing) groove_.set_swing(groove_.swing() + delta);
         else groove_.set_echo_time(groove_.echo_time() + delta);
         if (t == kMasterScale || t == kMasterKey) { show_text(t == kMasterScale ? kScaleNames[song_value(t)] : kPitchNames[song_value(t)]); return; }
-        if (t == kMasterDub) { show_text(dub_long(song_value(t))); return; }   // DUB: its time (each turn wakes it)
+        if (t == kMasterDub) {                         // DUB: its time, named near a beat's (each turn wakes it)
+            char text[22] = "DUB: ";
+            dub_text(text + 5, song_value(t));
+            show_text(text);
+            return;
+        }
         if (t == kMasterCombNote) {                    // NOTE PEIGNE: the note it rings on, by name
             char text[22] = "NOTE PEIGNE: ";
             const char *n = comb_note_name();
@@ -1305,26 +1310,31 @@ public:
     }
     bool is_arp(int t) const { return !song_owner() && t == 7 && arp_track(); }
 
-    // DUB (simon: one knob): off, then its repeat's time; a dot = dotted.
-    static const char *dub_short(int v) {
-        static const char *const k[Dub::kChoices] = {"OFF", "1/16", "1/8", "1/8.", "1/4", "1/4.", "1/2"};
-        return k[v < 0 ? 0 : v >= Dub::kChoices ? Dub::kChoices - 1 : v];
-    }
-    static const char *dub_long(int v) {
-        static const char *const k[Dub::kChoices] = {"DUB: OFF", "DUB: 1/16", "DUB: 1/8", "DUB: 1/8.", "DUB: 1/4", "DUB: 1/4.", "DUB: 1/2"};
-        return k[v < 0 ? 0 : v >= Dub::kChoices ? Dub::kChoices - 1 : v];
+    // DUB (simon: one knob, 127 steps): OFF, a beat's time by its name on it (a dot = dotted), near one (2 steps or
+    // less) its name with ~, else the number.
+    static void dub_text(char *out, int v) {
+        static const char *const kNames[Dub::kMarks] = {"OFF", "1/32", "1/16", "1/8", "1/8.", "1/4", "1/4.", "1/2"};
+        int i = 0;
+        if (v <= 0) { for (const char *n = kNames[0]; *n; n++) out[i++] = *n; out[i] = 0; return; }
+        for (int k = 1; k < Dub::kMarks; k++) {
+            const int d = v - Dub::kMarkAt[k];
+            if (d >= -2 && d <= 2) {
+                if (d != 0) out[i++] = '~';
+                for (const char *n = kNames[k]; *n; n++) out[i++] = *n;
+                out[i] = 0;
+                return;
+            }
+        }
+        if (v >= 100) out[i++] = char('0' + v / 100);
+        if (v >= 10) out[i++] = char('0' + v / 10 % 10);
+        out[i++] = char('0' + v % 10);
+        out[i] = 0;
     }
 
     // What a setting shows: its value, or for the scale and the key their names.
     void target_text(char *out, int t) {
         const int v = target_value(t);
-        if (song_owner() && t == kMasterDub) {
-            const char *n = dub_short(v);
-            int i = 0;
-            for (; n[i]; i++) out[i] = n[i];
-            out[i] = 0;
-            return;
-        }
+        if (song_owner() && t == kMasterDub) { dub_text(out, v); return; }
         if (!song_owner() && t == kStripT + Groove::kLowCut) {   // TYPE FILTRE: its name, on every track
             const char *const kTypes[3] = {"LP24", "BP12", "HP24"};   // (low-pass 24 dB, band-pass 12, high-pass 24: simon)
             const char *n = kTypes[filter_type(v)];

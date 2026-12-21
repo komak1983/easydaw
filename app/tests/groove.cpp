@@ -2575,8 +2575,8 @@ int main() {
             t.above("SATURATION pushed: grain (harmonics)", edge(127), 1.5 * edge(0));
             t.near("SATURATION at 0: clean", edge(0), 0.0025, 0.0003);
             // (gentle at first since simon found it too brutal: half way only rounds the loud parts; at the top a soft
-            // sound gets its grain too)
-            t.above("SATURATION at the top: heard on a soft sound too", edge(127, 0.1), 1.5 * edge(0, 0.1));
+            // sound gets its grain too, a little: x16 at most and the lows kept out, simon: still too brutal on the bass)
+            t.above("SATURATION at the top: heard on a soft sound too", edge(127, 0.1), 1.2 * edge(0, 0.1));
         }
         std::printf("  everything at once: 4 s of audio in %.3f s on this PC\n", seconds);
     }

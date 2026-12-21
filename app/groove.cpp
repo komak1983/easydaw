@@ -2505,8 +2505,9 @@ void Groove::track_time(int track, float *mono, uint32_t n, bool duck, bool duck
     }
     float shut = chop_gain_[track];
     if (duck_only || (c == 0 && !chopping(track))) return;
-    // Each length a swell (simon: musical, not a square): up in 5 ms at its start (simon), then down to silence before the
-    // next (simon: too much went through): a twentieth left at 60 % of the length, -40 dB at its end. OFF: back up in 5 ms.
+    // Each length a swell (simon: musical, not a square): up in 5 ms at its start (simon), held full for a quarter of the
+    // length (simon: it peaked and fell at once, too little level left), then down to silence before the next (simon: too
+    // much went through): -40 dB at its end. OFF: back up in 5 ms.
     static const float kLength[kChopChoices] = {1.0f, 2.0f, 1.0f, 0.5f, 0.25f, 0.125f};   // beats (BLANCHE .. 1/32)
     const float per = 1.0f / kLength[c], step = beat_step_ * per;
     float ph = beat_now_ * per;
@@ -2515,10 +2516,10 @@ void Groove::track_time(int track, float *mono, uint32_t n, bool duck, bool duck
     // frame by frame, that one runs a little ahead of the clock's, and it re-opened the gate every block, simon: too much let through.)
     bool rise = chop_rise_[track] || ph + 0.5f < chop_ph_[track] || c == 0;
     constexpr float kUp = 1.0f / (0.005f * float(ENAGA_SAMPLE_RATE));
-    const float kDown = enaga::dsp::exp2(-1.442695f * beat_step_ / (0.2f * kLength[c]));
+    const float kDown = enaga::dsp::exp2(-1.442695f * beat_step_ / (0.16f * kLength[c]));
     float st[2] = {1.0f - shut, ph};
     int32_t up = rise ? 1 : 0;
-    easydaw_chop(mono, n, st, &up, c == 0 ? 1 : 0, kUp, kDown, step);   // (loops.ti.c)
+    easydaw_chop(mono, n, st, &up, c == 0 ? 1 : 0, kUp, kDown, step, 0.25f);   // (loops.ti.c)
     const float g = st[0];
     ph = st[1];
     chop_rise_[track] = up != 0, chop_ph_[track] = ph;

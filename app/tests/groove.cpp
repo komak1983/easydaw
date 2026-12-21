@@ -2449,25 +2449,28 @@ int main() {
                 (void)ready;
             }
         for (int model = 0; model < kBassModelCount; model++) {   // the bass played again, held or let go: no jump
+            // The basses run at BassVoice::rate() (24 kHz) in blocks of half the engine's: the frames below are
+            // the 48 kHz times divided by k, so the windows land at the same moments of the note.
+            constexpr int k = int(ENAGA_SAMPLE_RATE / BassVoice::rate()), blk = ENAGA_BLOCK_FRAMES / k;
             static BassVoice b;
             b.set_model(model);
             b.set_cutoff(0.5f);
             static float buf[24000];
             for (float &x : buf) x = 0.0f;
             b.note_on(65.4f, 1.0f);
-            for (int i = 0; i < 9600; i += 64) b.render_add(buf + i, 64);
+            for (int i = 0; i < 9600 / k; i += blk) b.render_add(buf + i, blk);
             b.note_off();
-            for (int i = 9600; i < 9792; i += 64) b.render_add(buf + i, 64);
+            for (int i = 9600 / k; i < 9792 / k; i += blk) b.render_add(buf + i, blk);
             b.note_on(98.0f, 1.0f);
-            for (int i = 9792; i < 24000; i += 64) b.render_add(buf + i, 64);
+            for (int i = 9792 / k; i < 24000 / k; i += blk) b.render_add(buf + i, blk);
             double steady = 0, jump = 0;
-            for (int i = 4001; i < 9000; i++) steady = std::fmax(steady, std::fabs(buf[i] - buf[i - 1]));
-            for (int i = 9790; i < 10100; i++) jump = std::fmax(jump, std::fabs(buf[i] - buf[i - 1]));
+            for (int i = 4001 / k; i < 9000 / k; i++) steady = std::fmax(steady, std::fabs(buf[i] - buf[i - 1]));
+            for (int i = 9790 / k; i < 10100 / k; i++) jump = std::fmax(jump, std::fabs(buf[i] - buf[i - 1]));
             char what[64];
             std::snprintf(what, sizeof what, "bass %d played again: no click", model);
-            t.below(what, jump, std::fmax(steady * 1.6, 0.012));
+            t.below(what, jump, std::fmax(steady * 1.6, 0.012 * k));
             b.note_off();
-            for (int i = 0; i < 24000; i += 64) b.render_add(buf, 64);
+            for (int i = 0; i < 24000 / k; i += blk) b.render_add(buf, blk);
         }
         for (int model = 0; model < kPianoModelCount; model++) {   // TRK 3 struck hard again while ringing: no jump
             PianoVoice v;

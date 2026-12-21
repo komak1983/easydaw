@@ -12,7 +12,10 @@ namespace {
 
 using namespace enaga::dsp;
 
-constexpr float kRate = float(ENAGA_SAMPLE_RATE);
+// The basses, CONTREBAS too, are worked out at half the rate (24 kHz, simon: optimised to the most, a bass lives in
+// the lows), brought to 48 kHz by Groove::mix_bass. rate(): that rate. The constants made at 48 kHz are turned for it.
+// A one-pole's coefficient made at 48 kHz, for 24 (the same cutoff): two steps in one.
+constexpr float half_pole(float c) { return 1.0f - (1.0f - c) * (1.0f - c); }
 
 // Each bass: its saw's, its sine's (same pitch) and its sub's (an octave down) levels, the filter's resonance
 // (0 smooth to 1 squealing) and how far its envelope opens it (times), where the level settles while held,
@@ -34,12 +37,12 @@ constexpr Model kModels[9] = {
 
 float min_f(float a, float b) { return a < b ? a : b; }
 
-float keep(float seconds) { return exp(-1.0f / (seconds * kRate)); }
+float keep(float seconds, float rate) { return exp(-1.0f / (seconds * rate)); }
 
 }  // namespace
 
 EASYDAW_STEP_CODE void BassVoice::note_on(float hz, float velocity) {
-    target_dt_ = hz / kRate;
+    target_dt_ = hz / rate();
     const bool legato = gate();
     if (legato && model_ != 3 && model_ != 4) return;   // legato: glide to it, the envelopes carry on (not plucked)
     // Plucked (CONTRE, CONTREBAS): plucked again, and with GLISSE turned up past its start the pitch slides there
@@ -50,14 +53,14 @@ EASYDAW_STEP_CODE void BassVoice::note_on(float hz, float velocity) {
     stage_ = kAttack;
     scoop_ = 1.0f;
     blat_ = model_ == 5 ? snap_ : 1.0f;            // TUBA: CLAQUE, its blat (0 none, 1 as made, 2 more)
-    blip_ = blip_len_ = model_ >= 6 ? uint32_t(0.03f * snap_ * kRate) : 0;   // 8 BITS: CLAQUE, a chip's "pew" (up to 60 ms)
+    blip_ = blip_len_ = model_ >= 6 ? uint32_t(0.03f * snap_ * rate()) : 0;   // 8 BITS: CLAQUE, a chip's "pew" (up to 60 ms)
     { const float steps = dac_.steps; dac_ = ChipDac(); dac_.set_steps(steps); }   // (8 BITS: the converter afresh, its levels kept; the old sound carried by offset_)
     if (model_ == 4) {                             // plucked by a finger: the string pulled aside (a round shape, a
         float len = 1.0f / (target_dt_ > 1e-5f ? target_dt_ : 1e-5f);   // breath of noise), softened twice
         while (len > float(kString - 4)) len *= 0.5f;
         // FORME: plucked nearer the bridge (nasal); CLAQUE: a harder finger (brighter).
         const uint32_t n = uint32_t(len), at0 = uint32_t(float(n) * (0.25f - 0.2f * clamp(shape_, 0.0f, 1.0f))), at = at0 > 0 ? at0 : 1;
-        const float soft = clamp(0.15f + 0.2f * snap_, 0.1f, 0.6f);
+        const float soft = half_pole(clamp(0.15f + 0.2f * snap_, 0.1f, 0.6f));   // (made at 48 kHz)
         float lp1 = 0.0f, lp2 = 0.0f;
         enaga_scale(string_, int(kString), 0.15f);     // (what still rings fades into the new pluck)
         static_assert((kString & (kString - 1)) == 0, "kString: a power of two (masks, no division)");
@@ -103,13 +106,13 @@ void BassVoice::note_off() {
 void BassVoice::render_synth(float *out, uint32_t frames) {
     const Model &m = kModels[model_];
     const float sustain = m.sustain;
-    const float kAttackStep = 1.0f / ((0.004f + 0.25f * attack_ * attack_) * kRate);   // 4 ms up (ATTAQUE: up to 254 ms)
-    const float decay_keep = keep(m.decay), release_keep = keep(0.05f * (1.0f + 30.0f * release_ * release_)), filter_keep = keep(clamp(sweep_s_, 0.02f, 2.0f));
+    const float kAttackStep = 1.0f / ((0.004f + 0.25f * attack_ * attack_) * rate());   // 4 ms up (ATTAQUE: up to 254 ms)
+    const float decay_keep = keep(m.decay, rate()), release_keep = keep(0.05f * (1.0f + 30.0f * release_ * release_), rate()), filter_keep = keep(clamp(sweep_s_, 0.02f, 2.0f), rate());
     const float k = 2.0f - 2.0f * clamp(m.resonance + 0.5f * clamp(wah_, 0.0f, 1.0f) + 0.5f * reson_, 0.0f, 0.98f);
     const float sweep = (m.sweep + 2.5f * wah_) * snap_ * snap_;
     const float drive_all = drive_ + disto_ > 1.0f ? 1.0f : drive_ + disto_, drive = 1.0f + 8.0f * drive_all, makeup = 1.0f / (1.0f + 1.5f * drive_all);
     const float sub_gain = 1.0f + 2.0f * sub_, square = shape_;
-    const float glide = 1.0f - keep(clamp(glide_s_, 0.002f, 1.0f));   // 45 ms as made, to get most of the way
+    const float glide = 1.0f - keep(clamp(glide_s_, 0.002f, 1.0f), rate());   // 45 ms as made, to get most of the way
     float amp[ENAGA_BLOCK_FRAMES], x[ENAGA_BLOCK_FRAMES] = {};
     const uint32_t n = frames > ENAGA_BLOCK_FRAMES ? ENAGA_BLOCK_FRAMES : frames;
     const bool tuba = model_ == 5;
@@ -118,6 +121,7 @@ void BassVoice::render_synth(float *out, uint32_t frames) {
     {   // The level, the glide, the filter envelope: members in locals (see CLAUDE.md), written back after.
         float amp_now = amp_, dt_live = dt_, env_live = filter_env_, scoop = scoop_, blat = blat_;
         const float target = target_dt_;
+        constexpr float scoop_keep = 0.9975f * 0.9975f, blat_keep = 0.9993f * 0.9993f;   // (0.9975 and 0.9993 a frame at 48 kHz)
         uint32_t seed = seed_;
         int stage = stage_;
         bool ended = false;
@@ -134,8 +138,8 @@ void BassVoice::render_synth(float *out, uint32_t frames) {
             dt_live += (target - dt_live) * glide;
             if (tuba) {                                // a quick blat (bright, a breath, a pitch kick), then round
                 if (stage == kAttack) amp_now -= kAttackStep * 0.5f;   // (about 8 ms up)
-                scoop *= 0.9975f;                      // the kick: from a little under, in about 10 ms
-                blat *= 0.9993f;                       // about 30 ms
+                scoop *= scoop_keep;                   // the kick: from a little under, in about 10 ms
+                blat *= blat_keep;                     // about 30 ms
                 seed = seed * 1664525u + 1013904223u;
                 x[i] = 0.35f * blat * float(int32_t(seed >> 8) - (1 << 23)) * (1.0f / float(1 << 23));
             }
@@ -152,7 +156,7 @@ void BassVoice::render_synth(float *out, uint32_t frames) {
     // The oscillators all start from the block's phase (a saw, a square towards it, a sine, the sub), then it moves on.
     const enaga_oscillator start = osc_;
     // LARGEUR ONDE: the square brought in and thinner, swaying about 0.7 Hz.
-    pwm_ = wrap(pwm_ + 0.7f * float(n) / kRate);
+    pwm_ = wrap(pwm_ + 0.7f * float(n) / rate());
     const float sq = square + (1.0f - square) * 0.6f * width_;
     const float pw = clamp(0.5f - 0.4f * width_ + 0.06f * width_ * sin_turns(pwm_), 0.06f, 0.5f);
     // SYNC: the saw (DOUCE: a sine laid over) from a second oscillator restarted at each turn of the first.
@@ -182,12 +186,12 @@ void BassVoice::render_synth(float *out, uint32_t frames) {
     }
     enaga_oscillator_advance(&osc_, count, dt);
     // Very low (two octaves down), the sub would only rumble: it fades out under 30 Hz.
-    const float sub_hz = 0.5f * dt_now * kRate, sub_level = m.sub * sub_gain * clamp((sub_hz - 20.0f) * 0.1f, 0.0f, 1.0f);
+    const float sub_hz = 0.5f * dt_now * rate(), sub_level = m.sub * sub_gain * clamp((sub_hz - 20.0f) * 0.1f, 0.0f, 1.0f);
     if (sub_level > 0.0f) enaga_oscillator_add(&sub_osc_, x, count, ENAGA_WAVE_SINE, 0.5f * dt, 2.0f * inv_dt, sub_level, 0.5f);
     else enaga_oscillator_advance(&sub_osc_, count, 0.5f * dt);
     // The low-pass, its cutoff following the filter envelope: new coefficients every 8 frames (a sixth of a
     // millisecond), so a resonant sweep never steps (a coarser stair clicks at the note's start).
-    const float follow = clamp(__builtin_sqrtf(dt_now * kRate * (1.0f / 98.0f)), 0.5f, 2.0f);   // following the note a little
+    const float follow = clamp(__builtin_sqrtf(dt_now * rate() * (1.0f / 98.0f)), 0.5f, 2.0f);   // following the note a little
     const float keep8 = filter_keep * filter_keep * filter_keep * filter_keep, keep_8 = keep8 * keep8;
     enaga_svf s = {ic1_, ic2_};
     float env = env_start;
@@ -195,8 +199,8 @@ void BassVoice::render_synth(float *out, uint32_t frames) {
         const uint32_t m = n - at < 8 ? n - at : 8;
         float cutoff = (cutoff_base_ + (300.0f + 3.0f * cutoff_base_) * sweep * velocity_ * env * env) * follow;
         if (tuba)                                      // louder: brassier; the blat brighter still
-            cutoff = dt_now * kRate * (1.5f + 6.0f * amp[at] * velocity_ + 8.0f * blat_ * velocity_) * (0.5f + cutoff_base_ * (1.0f / 400.0f));
-        const float g = tan_pi(min_f(cutoff, 18000.0f) / kRate);
+            cutoff = dt_now * rate() * (1.5f + 6.0f * amp[at] * velocity_ + 8.0f * blat_ * velocity_) * (0.5f + cutoff_base_ * (1.0f / 400.0f));
+        const float g = tan_pi(min_f(cutoff, 0.45f * rate()) / rate());
         enaga_svf_coefficients c;
         c.a1 = 1.0f / (1.0f + g * (g + k)), c.a2 = g * c.a1, c.a3 = g * c.a2, c.k = k;
         enaga_svf_process(&s, &c, ENAGA_SVF_LOW, x + at, x + at, int(m));
@@ -216,9 +220,10 @@ void BassVoice::render_synth(float *out, uint32_t frames) {
         enaga_mix_product(out, x, amp, count, velocity_);
         last = x[n - 1] * amp[n - 1] * velocity_;
     } else {
+        constexpr float fade = 0.993f * 0.993f;        // (0.993 a frame at 48 kHz)
         for (uint32_t i = 0; i < n; i++) {
             last = x[i] * amp[i] * velocity_ + offset;
-            offset *= 0.993f;
+            offset *= fade;
             out[i] += last;
         }
         if (offset < 1e-6f && offset > -1e-6f) offset = 0.0f;
@@ -236,16 +241,17 @@ void BassVoice::render_string(float *out, uint32_t frames) {
     }
     // In stages, each a short loop with its state in locals (simon: it cost twice the other basses): the level, the
     // string, then what is added only when asked (SUB, the wave, DISTO). The pitch glides by blocks.
-    const float kAttackStep = 1.0f / ((0.004f + 0.25f * attack_ * attack_) * kRate);   // 4 ms up (ATTAQUE: up to 254 ms)
-    const float release_keep = keep(0.05f * (1.0f + 30.0f * release_ * release_));
-    const float glide = 1.0f - keep(clamp(glide_s_, 0.002f, 1.0f));   // 45 ms as made, to get most of the way
-    const float touch_rate = 0.004f / (1.0f + 40.0f * attack_ * attack_);
-    constexpr float kBody = 2.0f * 0.0131f;            // 2 sin(pi 100 / 48000): a low, wide resonance under the string
+    const float kAttackStep = 1.0f / ((0.004f + 0.25f * attack_ * attack_) * rate());   // 4 ms up (ATTAQUE: up to 254 ms)
+    const float release_keep = keep(0.05f * (1.0f + 30.0f * release_ * release_), rate());
+    const float glide = 1.0f - keep(clamp(glide_s_, 0.002f, 1.0f), rate());   // 45 ms as made, to get most of the way
+    const float touch_rate = half_pole(0.004f / (1.0f + 40.0f * attack_ * attack_));   // (made at 48 kHz)
+    constexpr float kBody = 0.026178f;                 // 2 sin(pi 100 / 24000): a low, wide resonance under the string
+    constexpr float kLoop = half_pole(0.4f);           // the loop's darkening each pass (0.4 at 48 kHz)
     constexpr uint32_t mask = kString - 1;
     static_assert((kString & mask) == 0, "kString: a power of two");
     float *const string = string_;
     const float target = target_dt_, more_body = 0.6f + 3.0f * reson_;
-    const float sub_amount = sub_, sync = sync_, width = width_, level = 1.1f * velocity_;
+    const float sub_amount = sub_, sync = sync_, width = width_, level = 0.91f * velocity_;   // (1.1 at 48 kHz: a little louder at 24, levelled)
     const float disto = drive_ + disto_ > 1.0f ? 1.0f : drive_ + disto_;   // DISTO OSC and the track's GRAS, as the other basses
     // The level, sample by sample (and where it ends, faded out).
     float amp = amp_, gate[ENAGA_BLOCK_FRAMES];
@@ -267,12 +273,12 @@ void BassVoice::render_string(float *out, uint32_t frames) {
     const float stay = enaga::dsp::exp2(float(frames) * enaga::dsp::log2(1.0f - glide));
     const float mid = target + (dt - target) * enaga::dsp::sqrt(stay);
     dt = target + (dt - target) * stay;
-    float len = 1.0f / (mid > 1e-5f ? mid : 1e-5f) - 1.5f;   // (less the loop's filter's delay)
+    float len = 1.0f / (mid > 1e-5f ? mid : 1e-5f) - (1.0f - kLoop) / kLoop;   // (less the loop's filter's delay)
     while (len > float(kString - 4)) len *= 0.5f;
     len = len < 2.0f ? 2.0f : len;
     const uint32_t whole = uint32_t(len);
     const float f = 1.0f - (len - float(whole));       // between whole + 1 and whole frames back
-    const float c = clamp(6.0f * mid * 6.2832f, 0.01f, 0.5f);
+    const float c = half_pole(clamp(6.0f * (0.5f * mid) * 6.2832f, 0.01f, 0.5f));   // (as at 48 kHz: mid there is half)
     const float damp = released ? 0.985f : damp_;
     // CLAQUE past 0.6 of its way (simon: from pizzicato to the bow, as the GUITARE's MARTEAU): while held a bow keeps
     // pushing a sawtooth (a bowed string's own shape) into the string, coming in over about a tenth of a second.
@@ -300,7 +306,7 @@ void BassVoice::render_string(float *out, uint32_t frames) {
     for (uint32_t i = 0; i < n; i++) {
         const float a = string[(at - whole - 1) & mask], b = string[(at - whole) & mask];
         const float y = a + (b - a) * f;
-        prev += 0.4f * (y - prev);
+        prev += kLoop * (y - prev);
         string[at] = damp * prev + push[i];
         at = (at + 1) & mask;
         body_low += kBody * body_band;
@@ -341,7 +347,7 @@ void BassVoice::render_string(float *out, uint32_t frames) {
     float offset = offset_, last = last_;
     for (uint32_t i = 0; i < n; i++) {
         last = z[i] * gate[i] * level + offset;
-        offset *= 0.993f;
+        offset *= 0.993f * 0.993f;                     // (0.993 a frame at 48 kHz)
         out[i] += last;
     }
     if (stage == kIdle) last = offset = 0.0f;
@@ -362,10 +368,10 @@ void BassVoice::render_add(float *out, uint32_t frames) {
     // 8 BITS: no filter, no smoothing: 16 levels, as a handheld's chip.
     const Model &m = kModels[model_];
     const float sustain = m.sustain;
-    const float kAttackStep = 1.0f / ((0.004f + 0.25f * attack_ * attack_) * kRate);   // 4 ms up (ATTAQUE: up to 254 ms)
-    const float decay_keep = keep(m.decay), release_keep = keep(0.05f * (1.0f + 30.0f * release_ * release_));
+    const float kAttackStep = 1.0f / ((0.004f + 0.25f * attack_ * attack_) * rate());   // 4 ms up (ATTAQUE: up to 254 ms)
+    const float decay_keep = keep(m.decay, rate()), release_keep = keep(0.05f * (1.0f + 30.0f * release_ * release_), rate());
     const float square = shape_;
-    const float glide = 1.0f - keep(clamp(glide_s_, 0.002f, 1.0f));   // 45 ms as made, to get most of the way
+    const float glide = 1.0f - keep(clamp(glide_s_, 0.002f, 1.0f), rate());   // 45 ms as made, to get most of the way
     // (In stages, the state in locals: it read and wrote a dozen members a sample, ~350 cycles on the unit. The same
     // sums in the same order: the same sound.)
     if (frames > ENAGA_BLOCK_FRAMES) {                // (more than a block: a block at a time)
@@ -418,7 +424,7 @@ void BassVoice::render_add(float *out, uint32_t frames) {
         sub_phase = wrap(sub_phase + 0.5f * step_dt);
         x[i] = wave * amp * velocity_ * 0.5f * (1.0f + 2.0f * drive_);   // (its own 8-bit converter, next; GRAS: pushed into it)
         off[i] = offset;
-        offset *= 0.993f;
+        offset *= 0.993f * 0.993f;                     // (0.993 a frame at 48 kHz; the 8 BITS at 24)
     }
     dac_.run(x, n);                                    // (never past its top: fat and flat-topped)
     float last = last_;

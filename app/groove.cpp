@@ -2791,7 +2791,14 @@ void Groove::mix_bass(int track, float *left, float *right, uint32_t from, uint3
     if (melodic_slot(track) < 0 || !bass_[melodic_slot(track)].active()) return;
     const uint32_t began = cycles();
     float mono[ENAGA_BLOCK_FRAMES] = {};
-    render_bass(track, mono, n);
+    const int m = melodic_slot(track);
+    bass_settings(track);
+    {                                                  // at 24 kHz (BassVoice), then at 48 (up2)
+        float half[ENAGA_BLOCK_FRAMES / 2 + 1] = {};
+        const bool owed = (bass_owed_ & (1u << m)) != 0;
+        render_bass(track, half, (n - (owed ? 1u : 0u) + 1) / 2, n);
+        bass_owed_ = up2(half, mono, n, &bass_last_[m], owed) ? bass_owed_ | (1u << m) : bass_owed_ & ~(1u << m);
+    }
     post_[melodic_slot(track)].process(mono, n, mod_mix(track));
     equalize(track, 0, mono, n);
     shape(track, 0, mono, n);
@@ -2853,19 +2860,21 @@ EASYDAW_SMALL_CODE void Groove::bass_settings(int track) {
 }
 
 // The bass for n frames, ending a step's note where its length runs out.
-void Groove::render_bass(int track, float *mono, uint32_t n) {
+// n frames of the voice at 24 kHz, for frames48 of the mix (about twice as many).
+// Its gate counts the mix's frames.
+void Groove::render_bass(int track, float *mono, uint32_t n, uint32_t frames48) {
     const int m = melodic_slot(track) < 0 ? 0 : melodic_slot(track);
     BassVoice &bass = bass_[m];
-    bass_settings(track);
     uint32_t done = 0;
     int32_t &left = bass_gate_left_[m];
-    if (left >= 0 && uint32_t(left) < n) {
-        bass.render_add(mono, uint32_t(left));
-        done = uint32_t(left);
+    if (left >= 0 && uint32_t(left) < frames48) {
+        const uint32_t at = (uint32_t(left) + 1) / 2 < n ? (uint32_t(left) + 1) / 2 : n;
+        bass.render_add(mono, at);
+        done = at;
         bass.note_off();
         left = -1;
     } else if (left >= 0) {
-        left -= int32_t(n);
+        left -= int32_t(frames48);
     }
     bass.render_add(mono + done, n - done);
 }

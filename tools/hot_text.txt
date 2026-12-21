@@ -312,3 +312,4 @@ _ZN7easydaw8PadVoice5hurryEv
 _ZN7easydaw10PianoVoice5hurryEv
 _ZN7easydaw8PadVoice8note_offEv
 _ZN7easydaw10PianoVoice8note_offEv
+_ZN5enaga3wav12StreamPlayer3runEPfS2_ifbff.isra.0

@@ -1387,22 +1387,24 @@ void easydaw_round_off(float *restrict x, uint32_t n, float over) {
 
 // SUB: the note's level followed, then a sine an octave down under it. Returns the follower.
 float easydaw_sub(float *restrict mono, const float *restrict one, uint32_t n, float e, float *restrict ph_io, float dt,
-                  float gain, float step) {
-    float level[ENAGA_BLOCK_FRAMES];
-    for (uint32_t i = 0; i < n; i++) {
-        const float a = enaga_abs(one[i]);
-        e += (a - e) * (a > e ? 0.02f : 0.002f);
-        level[i] = e;
+                  float gain, float step, float up, float down) {
+    float m0 = 0.0f, m1 = 0.0f;                        // the block's peak (two sides: no chain of one), then the level
+    for (uint32_t i = 0; i + 1 < n; i += 2) {          // gliding to it across the block (was followed sample by sample:
+        const float a = enaga_abs(one[i]), b = enaga_abs(one[i + 1]);   // a chain the unit can't overlap, a note at a time)
+        m0 = a > m0 ? a : m0, m1 = b > m1 ? b : m1;
     }
-    float ph = *ph_io;
+    const float peak = m0 > m1 ? m0 : m1;
+    const float to = e + (peak - e) * (peak > e ? up : down), de = (to - e) / (float)(n ? n : 1);
+    float ph = *ph_io, level = e;
     for (uint32_t i = 0; i < n; i++) {
         ph += dt;
         ph -= (float)(int32_t)ph;
         gain += step;
-        mono[i] += one[i] + gain * level[i] * sin01(ph);
+        level += de;
+        mono[i] += one[i] + gain * level * sin01(ph);
     }
     *ph_io = ph;
-    return e;
+    return to;
 }
 
 // A gain gliding across the block.

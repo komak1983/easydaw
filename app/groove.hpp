@@ -1706,6 +1706,7 @@ private:
     float trem_level_[kVoiceTracks] = {1.0f, 1.0f, 1.0f}, trem_goal_[kVoiceTracks] = {}, trem_clock_[kVoiceTracks] = {}, trem_turn_[kVoiceTracks] = {};
     uint32_t trem_seed_ = 22222u;
     void voice_motion(int track, int slot, float *half, uint32_t m);
+    float piano_body_[kMelodicCount][2] = {};        // CORPS of a piano track, its two poles (mix_keys)
     float voice_last_[kVoiceTracks] = {};             // (a voice track's last frame at 24 kHz: mix_voice)
     uint32_t voice_owed_ = 0;                         // (a bit a voice track: that frame still to give)
     int voice_row_[kVoiceTracks] = {};                // each voice's row played last, for its sends

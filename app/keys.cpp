@@ -421,7 +421,8 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
             enaga_scale(x, int(frames), 0.8f);
         }
     }
-    if (body_mix_ > 0.0f && kind_ != 5) {              // CORPS: a soundboard ringing under it (the guitar has its own box)
+    if (body_mix_ > 0.0f && kind_ == 1) {              // CORPS: a soundboard ringing under it (the guitar has its own box; the
+                                                       // others' rung once for the track: Groove::mix_keys)
         float bs[2] = {body_y1_, body_y2_};
         easydaw_body(x, frames, bs, body_in_, body_a1_, body_a2_, 1.0f, 8.0f * body_mix_);   // (loops.ti.c)
         const float y1 = bs[0], y2 = bs[1];

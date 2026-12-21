@@ -3228,7 +3228,11 @@ bool Groove::empty() const {
 void Groove::add_under(const float *one, float *mono, uint32_t n, int m, int row, float from, float to) {
     const float step = (to - from) * 1.57f / float(n);   // (a sine's mean is 0.64 of its peak)
     float ph = sub_phase_[m][row];
-    const float e = easydaw_sub(mono, one, n, sub_env_[m][row], &ph, sub_dt_[m][row], from * 1.57f, step);   // (loops.ti.c)
+    // (the follower's per-sample rates, 0.02 up and 0.002 down, over the block at once)
+    static uint32_t rates_for = 0;
+    static float up = 0.0f, down = 0.0f;
+    if (rates_for != n) rates_for = n, up = 1.0f - enaga::dsp::exp2(float(n) * -0.029146f), down = 1.0f - enaga::dsp::exp2(float(n) * -0.0028885f);
+    const float e = easydaw_sub(mono, one, n, sub_env_[m][row], &ph, sub_dt_[m][row], from * 1.57f, step, up, down);   // (loops.ti.c)
     sub_env_[m][row] = e - e == 0.0f ? e : 0.0f;
     sub_phase_[m][row] = ph;
 }
@@ -3296,6 +3300,18 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
             mx.vibrato *= wait <= 0.0f ? 1.0f : in < 0.0f ? 0.0f : in > 1.0f ? 1.0f : in;
         }
         note_age_[m] = note_age_[m] + n < 0x7fffffffu ? note_age_[m] + n : note_age_[m];
+        if (!pad) {                                    // CORPS: one soundboard for the track's notes (each note's own cost
+            const float body = mod_now(t, 9);          // 8 times as much: simon's RHODES at 30 %), ringing around 180 Hz
+            float *bs = piano_body_[m];
+            const int model = instrument_[t];
+            if ((body > 0.0f || bs[0] != 0.0f) && model != kPianoAcoustic && model != kPianoGuitar) {
+                static const float r = enaga::dsp::exp(-3.14159f * 90.0f / float(ENAGA_SAMPLE_RATE));
+                static const float a1 = 2.0f * r * enaga::dsp::cos_turns(180.0f / float(ENAGA_SAMPLE_RATE)), a2 = r * r;
+                easydaw_body(mono, n, bs, 1.0f - r, a1, a2, 1.0f, 8.0f * body);   // (loops.ti.c)
+                const float y = bs[0];
+                if (!(y - y == 0.0f) || (body <= 0.0f && y < 1e-6f && y > -1e-6f)) bs[0] = bs[1] = 0.0f;   // (rung out, or broken)
+            }
+        }
         post_[m].process(mono, n, mx);
         equalize(t, 0, mono, n);
         shape(t, 0, mono, n);

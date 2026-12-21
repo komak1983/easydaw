@@ -75,8 +75,8 @@ public:
     // wooden body ringing under it; AMORTI: the highs die sooner than the lows.
     void set_shape(float hammer, float body, float damp) { hard_ = hammer; body_ = body; damp_ = damp; }
     void render_add(float *out, uint32_t frames);
-    // PITCH (MIDI A D): the note bent, times as high. The FM, 8 BITS and GUITARE kinds follow; the struck partials
-    // (PIANO, MARIMBA, KALIMBA, CLOCHES' modes) are set at the strike and don't, as the real ones.
+    // PITCH (MIDI A D): the note bent, times as high. Every kind follows (simon): the struck partials (PIANO, MARIMBA,
+    // KALIMBA, CLOCHES' modes) have their resonators retuned each block while it is bent.
     void render_bent(float *out, uint32_t frames, float ratio) {
         if (ratio == 1.0f) { render_add(out, frames); return; }
         const float was = dt_;
@@ -119,6 +119,7 @@ private:
     static constexpr int kPartials = 5, kStrings2 = 2, kResonators = kPartials + kStrings2;
     float res_y1_[kResonators] = {}, res_y2_[kResonators] = {}, res_a_[kResonators] = {}, res_b_[kResonators] = {};
     float res_level_[kResonators] = {}, res_block_[kResonators] = {};   // its level now, and its fall in a block
+    float res_turns_[kResonators] = {}, res_r_[kResonators] = {};   // each one's pitch and ring as struck (PITCH bends them)
     float index_keep_ = 0.0f, tine_keep_ = 0.0f, release_keep_ = 0.0f;
     float hammer_ = 0.0f, hammer_lp_ = 0.0f;
     uint32_t seed_ = 0x1234567u;

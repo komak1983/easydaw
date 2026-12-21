@@ -172,6 +172,17 @@ void easydaw_tone_noise(float *x, uint32_t n, float *state, uint32_t *seed, floa
 // cho depth_c pv pc; at. steps: dvm ddv dcho ddc step_v step_c.
 void easydaw_vibrato(float *x, uint32_t n, float *ring, uint32_t mask, uint32_t *at, float *state, const float *steps);
 
+// A drum's body of another wave (drums.cpp body_loop): 1 triangle, 2 square (width), 3 sine towards a square (hard);
+// a second sine partial ratio2 above at level2 (0: none). state: pitch phase phase2 amp. out = the body.
+void easydaw_drum_wave(float *out, uint32_t n, float *state, int32_t wave, float base, float bend, float bend_keep,
+                       float body_keep, float ratio2, float level2, float hard, float width);
+// A croak's pulse: x *= 1 - depth (0.5 + 0.5 sin(2 pi am)), am turning by inc. The new am.
+float easydaw_croak(float *x, uint32_t n, float am, float inc, float depth);
+// A rising noise: x *= level at per_attack + tail (at counting up), tail *= keep. state: at tail.
+void easydaw_attack(float *x, uint32_t n, float *state, float level, float per_attack, float tail_keep);
+// out += x + offset, offset *= keep. The new offset.
+float easydaw_add_offset(float *out, const float *x, uint32_t n, float offset, float keep);
+
 #ifdef __cplusplus
 }
 #endif

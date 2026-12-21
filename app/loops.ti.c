@@ -976,3 +976,52 @@ void easydaw_vibrato(float *restrict x, uint32_t n, float *ring, uint32_t mask, 
     state[0] = vib_mix, state[1] = depth_v, state[2] = cho, state[3] = depth_c, state[4] = pv, state[5] = pc;
     *at_io = at;
 }
+
+void easydaw_drum_wave(float *restrict out, uint32_t n, float *restrict state, int32_t wave, float base, float bend,
+                       float bend_keep, float body_keep, float ratio2, float level2, float hard, float width) {
+    float pitch = state[0], phase = state[1], phase2 = state[2], amp = state[3];
+    for (uint32_t i = 0; i < n; i++) {
+        const float inc = enaga_abs(base + pitch * bend);
+        const float tri = 4.0f * (phase < 0.5f ? phase : 1.0f - phase) - 1.0f;
+        const float square = ((phase < width ? 1.0f : 0.0f) - width) * 1.4f;   // (no DC, whatever the width)
+        const float sine = sin01(phase), hardened = sine + ((phase < 0.5f ? 0.7f : -0.7f) - sine) * hard;
+        float tone = wave == 1 ? tri : hardened;
+        tone = wave == 2 ? square : tone;
+        tone += level2 * sin01(phase2);
+        phase2 += inc * ratio2;
+        phase2 = phase2 >= 1.0f ? phase2 - 1.0f : phase2;
+        phase += inc;
+        phase = phase >= 1.0f ? phase - 1.0f : phase;
+        pitch *= bend_keep;
+        out[i] = tone * amp;
+        amp *= body_keep;
+    }
+    state[0] = pitch, state[1] = phase, state[2] = phase2, state[3] = amp;
+}
+
+float easydaw_croak(float *restrict x, uint32_t n, float am, float inc, float depth) {
+    for (uint32_t i = 0; i < n; i++) {
+        x[i] *= 1.0f - depth * (0.5f + 0.5f * sin01(am));
+        am += inc;
+        am = am >= 1.0f ? am - 1.0f : am;
+    }
+    return am;
+}
+
+void easydaw_attack(float *restrict x, uint32_t n, float *restrict state, float level, float per_attack, float tail_keep) {
+    float at = state[0], tail = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        x[i] *= level * at * per_attack + tail;
+        at += 1.0f;
+        tail *= tail_keep;
+    }
+    state[0] = at, state[1] = tail;
+}
+
+float easydaw_add_offset(float *restrict out, const float *restrict x, uint32_t n, float offset, float keep) {
+    for (uint32_t i = 0; i < n; i++) {
+        out[i] += x[i] + offset;
+        offset *= keep;
+    }
+    return offset;
+}

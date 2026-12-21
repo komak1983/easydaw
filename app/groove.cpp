@@ -1711,6 +1711,20 @@ void Groove::midi_tick(uint32_t frames) {
     }
 }
 
+void Groove::hush_all() {
+    midi_all_off();
+    for (int m = 0; m < kMelodicCount; m++) {
+        bass_[m].note_off();
+        for (int r = 0; r < kRows; r++) pads_[m][r].note_off(), pianos_[m][r].note_off(), winds_[m][r].note_off();
+        arp_seq_[m] = Arp();
+        for (Echo &e : echoes_[m]) e = Echo();
+    }
+    for (int v = 0; v < kVoiceTracks; v++)
+        for (int k = 0; k < kVoicePolyphony; k++) voices_[v][k].release(), voice_pad_row_[v][k] = -1;
+    for (Later &l : rolls_) l = Later();
+    rolls_any_ = false;
+}
+
 void Groove::midi_all_off() {
     for (int t = 0; t < kTrackCount; t++)
         for (int r = 0; r < kRows; r++) midi_off(t, r);
@@ -3228,6 +3242,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             for (int v = 0; v < kVoicePolyphony; v++)
                 if (loop_row_[v] >= 0) voices_[voice_slot(kVoice3)][v].release();
     }
+    if (hush_asked_ != hush_seen_) hush_seen_ = hush_asked_, hush_all();   // (a song opened: every note let go)
     // Pads first: they start at the top of the block.
     for (int t = 0; t < kTrackCount; t++)
         for (int r = 0; r < kRows; r++) {

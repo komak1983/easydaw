@@ -1391,6 +1391,9 @@ public:
     // MIDI OUT (CANAL OUT, MIDI D): each note started (steps, pads, arpeggio, echo) sent on, and off when it ends.
     // Drums and the SPLIT and LOOPER pads: 36 + the row (C1 to G1); the others their note. Audio context.
     void midi_all_off();
+    // Every note let go at once (a song opened: no note left hanging from the last one, simon): the held notes released,
+    // the arpeggios, echoes and rolls dropped, MIDI OUT all off. Asked from the main context, done at the next block.
+    void hush() { hush_asked_ = hush_asked_ + 1; }
     void release(int track, int row);
     // A pad pressed again at once (a light touch, then the landing): the note it started, as firm as `velocity` (no new note).
     void lift(int track, int row, int velocity);
@@ -1715,6 +1718,9 @@ private:
     float loop_velocity_[kVoicePolyphony] = {};      // (audio context) each LOOPER player: its velocity (VOLUME aside)
     int8_t loop_step_[kVoicePolyphony] = {};         // (audio context) the step it started on (-1: a pad)
     bool loop_held_[kVoicePolyphony] = {};           // (audio context) started by a pad held: ends when let go
+    volatile uint32_t hush_asked_ = 0;
+    uint32_t hush_seen_ = 0;
+    void hush_all();
     bool was_running_ = false;                       // (audio context) the transport, as last seen
     const enaga::clock::State *clock_view_ = nullptr;   // set_clock_view
     volatile uint32_t skips_[kTrackCount][kRows] = {};

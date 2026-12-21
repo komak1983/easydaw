@@ -110,9 +110,12 @@ constexpr uint8_t kTrackColour[kTrackCount][3] = {
     {8, 0, 10},     // TRK 7: violet
 };
 constexpr uint8_t kMutedColour[3] = {4, 4, 4};
-// A colour dimmed to num/den, rounded, a lit part never put out: the integer cut turned dim orange {1, 0, 0} = red.
+// A colour dimmed to num/den. Bright levels (a note, a flash): rounded, a lit part never put out (the integer cut turned
+// orange {5, 1, 0} = red). The darkest level (a pad at rest) keeps the plain cut: rounded up, every pad stayed lit (simon).
 inline void dim_colour(const uint8_t *c, unsigned num, unsigned den, unsigned out[3]) {
+    const bool rest = num * 5 < den;
     for (int k = 0; k < 3; k++) {
+        if (rest) { out[k] = unsigned(c[k]) * num / den; continue; }
         const unsigned v = (unsigned(c[k]) * num + den / 2) / den;
         out[k] = c[k] && !v ? 1u : v;
     }
@@ -5687,7 +5690,7 @@ private:
             for (int r = 0; r < kRows; r++) lit = lit || now_ < flash_until_[t][r];
             const bool global = mode_ == kOverview;   // GLOBAL: no track chosen
             if (groove_.silent(t)) { enaga::pad_led(kTrackPad[i], kMutedColour[0], kMutedColour[1], kMutedColour[2]); continue; }   // muted: white, for all
-            const unsigned div = t == track_ && !global ? 1 : lit ? 2 : 5;
+            const unsigned div = t == track_ && !global ? 1 : lit ? 2 : 6;
             unsigned c[3];
             dim_colour(kTrackColour[i], 1, div, c);
             enaga::pad_led(kTrackPad[i], c[0], c[1], c[2]);
@@ -5713,7 +5716,7 @@ private:
                 continue;
             }
             const bool lit = now_ < flash_until_[track_][r];
-            const unsigned on = lit ? 10 : groove_.row_sounding(track_, r) ? 6 : 2;   // 2 at least: dimmer, orange went red
+            const unsigned on = lit ? 10 : groove_.row_sounding(track_, r) ? 6 : 1;
             unsigned c[3];
             dim_colour(colour, on, 10, c);
             enaga::pad_led(kPadOfRow[r], c[0], c[1], c[2]);

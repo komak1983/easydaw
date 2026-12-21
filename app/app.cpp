@@ -490,6 +490,7 @@ public:
     // The songs' screen (F3): STEP n goes to song n, after keeping the one playing.
     void open_songs() {
         for (int i = 0; i < kSlots; i++) has_song_[i] = slot_has_song(i, kSongFile);
+        load_favourites(favourite_);
         song_cursor_ = slot();
         songs_page_ = 0;
         mode_ = kSongs;
@@ -3270,6 +3271,13 @@ public:
         const int raw = delta;
         uint32_t gap = 0;
         if (mode_ == kSongs && songs_page_ == 1) { live_turn(encoder, delta); return; }
+        if (mode_ == kSongs && encoder == 4) {         // MORCEAUX: VALUE = the song's icon (simon: the ones he loves marked)
+            const int i = song_cursor_;
+            favourite_[i] = uint8_t((favourite_[i] + kFavourites + (delta > 0 ? 1 : -1)) % kFavourites);
+            save_favourites(favourite_);
+            show_text(kFavouriteNames[favourite_[i]]);
+            return;
+        }
         // Turned fast, a knob goes in bigger steps (on settings with a wide range), by the hand's speed: the time
         // between detents, smoothed (simon's journal: slow 60-200 ms, a fast spin 4-12 ms; one detent an event).
         if (encoder >= 0 && encoder < 5) {
@@ -4365,7 +4373,7 @@ private:
         static const char *const kOverH[] = {"GLOBAL (F7)", "TRK: MUET, TENU: SEUL", "(LES PADS JOUENT)", "A-D APPUYE: GROUPES", "  DU MORCEAU", "A-D SEULS: LIBRES", "SOUS ECRAN: BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
             "FUNC+BAS: COLLE BLOC", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+< >: DOUBLER", "CLR TENU: EFFACER",
-            "REC: EXPORT WAV", "SOUS ECRAN: ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: RENOMMER", nullptr};
+            "VALUE: SON ICONE", "REC: EXPORT WAV", "SOUS ECRAN: ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: RENOMMER", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",
             "CLR TENU: EFFACER", "CRAYON: RETOUR", nullptr};
         static const char *const kOverF[] = {"FUNC (GLOBAL)", "HAUT: COPIE BLOC", "BAS: COLLE BLOC", "< >: DOUBLE LE BLOC", "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER",
@@ -4414,24 +4422,29 @@ private:
         for (int i = 0; i < kHelpAll; i++) { const int k = help_line(i, &t); if (k < 0) break; if (k == 1) return i; }
         return 0;
     }
-    static constexpr int kHelpRows = 10;
-    // The help (F3): stays until F3 again (simon), UP/DOWN go through it; a title, then each line its key bright and
-    // what it does grey, the parts boxed, a bar at the right showing where.
+    static constexpr int kHelpRows = 11;
+    // The help (F3): stays until F3 again (simon), UP/DOWN go through it. A full page (simon: no tempo nor track on
+    // top): its title in a white band at the very top, its icon each side; then each line its key bright and what it
+    // does grey, the parts boxed, a bar at the right showing where; the language at the bottom.
     void draw_help(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
         if (help_profile_) { draw_profile(canvas); return; }
         if (help_enc_) { draw_knob_test(canvas); return; }
+        canvas.rect(0, 0, 128, 18, 0);
         const char *const *main, *const *func;
         help_lists(&main, &func);
-        canvas.rect(0, 18, 128, 10, 15);
-        icon(canvas, 2, 19, small_icon(help_scroll_ > 0 && help_scroll_ >= help_func_at() && help_func_at() > 0 ? "@func" : "@help"), 7, 0);
-        say(canvas, 11, 19, main[0], 0);
+        canvas.rect(0, 0, 128, 12, 15);
+        const char *badge = help_scroll_ > 0 && help_scroll_ >= help_func_at() && help_func_at() > 0 ? "@func" : "@help";
+        icon(canvas, 2, 2, small_icon(badge), 7, 0);
+        icon(canvas, 119, 2, small_icon(badge), 7, 0);
+        say_mid(canvas, 64, 2, main[0], 0);
         const int total = help_count();
+        constexpr int top = 15, row_h = 9;
         for (int r = 0; r < kHelpRows; r++) {
             const char *text;
             const int kind = help_line(help_scroll_ + r, &text);
             if (kind < 0) break;
-            const int y = 31 + r * 9;
+            const int y = top + r * row_h;
             if (kind == 1) {                           // a part's title, boxed
                 canvas.rect(0, y - 1, 123, 9, 5);
                 say(canvas, 2, y, text, 15);
@@ -4448,11 +4461,12 @@ private:
             canvas.text(6 * (colon + 1), y, shown + colon + 1, 10);
         }
         if (total > kHelpRows) {                       // where in it: the bar at the right
-            const int h = 90 * kHelpRows / total, top = 30 + (90 - h) * help_scroll_ / (total - kHelpRows);
-            canvas.rect(125, 30, 2, 90, 3);
-            canvas.rect(125, top, 2, h, 15);
+            const int span = kHelpRows * row_h, h = span * kHelpRows / total, at = top + (span - h) * help_scroll_ / (total - kHelpRows);
+            canvas.rect(125, top, 2, span, 3);
+            canvas.rect(125, at, 2, h, 15);
         }
-        canvas.rect(0, 120, 128, 8, 0);
+        canvas.rect(0, 117, 128, 11, 0);
+        canvas.rect(0, 117, 128, 1, 4);
         canvas.text(2, 120, english() ? "UP/DOWN  LANGUAGE: EN" : "HAUT/BAS  LANGUE: FR", 6);   // (in its own words)
         // (The processor: F3 held, draw_profile. simon: the help shows only the help.)
     }
@@ -4495,6 +4509,9 @@ private:
     // The songs (F4), page 1: the 16 of the bank, as the STEP keys lie (two rows of 8). A song kept on the card
     // filled, the one here framed; the arrows go through all 64 (the bank follows). Page 2 (the keys under the screen):
     // the live recordings.
+    static constexpr int kFavourites = 6;
+    static constexpr const char *kFavouriteIcons[kFavourites] = {"", "@star", "@heart", "@fire", "@bolt", "@smile"};
+    static constexpr const char *kFavouriteNames[kFavourites] = {"SANS ICONE", "ETOILE", "COEUR", "FLAMME", "ECLAIR", "SOURIRE"};
     void draw_songs(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
         const int bank = song_cursor_ / kBankSlots;
@@ -4554,7 +4571,8 @@ private:
             char n[16];
             label(n, "", i + 1, false);
             say(canvas, x + (i + 1 < 10 ? 6 : 3), y + 2, n, kept ? 0 : 12);
-            if (kept) icon(canvas, x + 4, y + 10, small_icon("NOTE"), 7, 0);   // a song is there
+            if (favourite_[i]) icon(canvas, x + 4, y + 10, small_icon(kFavouriteIcons[favourite_[i]]), 7, kept ? 0 : 12);   // its icon (VALUE)
+            else if (kept) icon(canvas, x + 4, y + 10, small_icon("NOTE"), 7, 0);   // a song is there
         }
         draw_pages(canvas, 2, 0);
         if (paste_ask_) {                     // FUNC + DOWN: which part
@@ -5766,7 +5784,8 @@ private:
 
     Groove groove_;
     Song saved_{};                             // the music as last kept on the card
-    bool has_song_[kSlots] = {};               // the songs' screen: which songs are on the card
+    bool has_song_[kSlots] = {};
+    uint8_t favourite_[kSlots] = {};           // MORCEAUX: each song's icon (VALUE turns it; FAVORIS.BIN)               // the songs' screen: which songs are on the card
     uint32_t profiled_[Groove::kProfCount] = {}, profiled_blocks_ = 0, profiled_at_ = 0;
     // The debug journal (simon: read from the card afterwards): the last lines in a ring (about 5 minutes), written
     // whole to DEBUG.TXT once the music is stopped (never while it plays: a card write could cost a click), at most

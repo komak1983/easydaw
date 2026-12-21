@@ -208,6 +208,10 @@ void Groove::widen_blocks() {
 void Groove::swap_to(int block) {
     if (!mem_ || block < 0 || block >= kBlocks || block == live_ || pat_ != slot(live_)) return;
     pat_ = slot(block);                                // (nothing copied: the live pattern is the block's own)
+    block_tone_[live_][0] = master_[kMasterScale], block_tone_[live_][1] = master_[kMasterKey];   // GAMME, TONALITE: the block's own
+    if (!((tone_set_ >> block) & 1)) block_tone_[block][0] = master_[kMasterScale], block_tone_[block][1] = master_[kMasterKey], tone_set_ |= uint8_t(1u << block);
+    master_[kMasterScale] = block_tone_[block][0];
+    master_[kMasterKey] = block_tone_[block][1];
     col_changed();
     ext_serial_ = ext_serial_ + 1;
     synth_serial_ = synth_serial_ + 1;
@@ -220,6 +224,16 @@ void Groove::flush_block() {
     if (!mem_) return;                                 // (the live pattern is in its place already)
     mem_[0] = 'B', mem_[1] = 'L', mem_[2] = 'O', mem_[3] = 'C', mem_[4] = uint8_t(live_);
     mem_[5] = uint8_t(mask_);
+    block_tone_[live_][0] = master_[kMasterScale], block_tone_[live_][1] = master_[kMasterKey];   // each block's GAMME, TONALITE
+    for (int b = 0; b < kBlocks; b++) mem_[6 + b * 2] = uint8_t(block_tone_[b][0]), mem_[7 + b * 2] = uint8_t(block_tone_[b][1]);
+    mem_[14] = 'T', mem_[15] = tone_set_;
+}
+void Groove::tone_into(int b, int from) {
+    const bool own = (tone_set_ >> from) & 1;
+    const int8_t scale = from == live_ || !own ? master_[kMasterScale] : block_tone_[from][0];
+    const int8_t key = from == live_ || !own ? master_[kMasterKey] : block_tone_[from][1];
+    block_tone_[b][0] = scale, block_tone_[b][1] = key, tone_set_ |= uint8_t(1u << b);
+    if (b == live_) { master_[kMasterScale] = scale; master_[kMasterKey] = key; }
 }
 void Groove::select_block(int b) { swap_to(b); }
 
@@ -227,6 +241,7 @@ bool Groove::toggle_block(int b) {
     if (b < 0 || b >= kBlocks) return false;
     if (block_enabled(b) && blocks_enabled() <= 1) return false;
     mask_ = uint8_t(mask_ ^ (1u << b));
+    if (block_enabled(b) && !((tone_set_ >> b) & 1)) tone_into(b, live_);   // a new block: the tone it is made from
     used_ = true;
     serial_ = serial_ + 1;
     return true;
@@ -240,6 +255,7 @@ bool Groove::copy_block(int from, int to) {
     __builtin_memcpy(static_cast<void *>(slot(to)), static_cast<const void *>(slot(from)), pattern_bytes_);
     __builtin_memcpy(nudge_store_[to], nudge_store_[from], sizeof nudge_store_[0]);   // (DECALE too)
     nudge_serial_ = nudge_serial_ + 1;
+    tone_into(to, from);                               // (GAMME, TONALITE too)
     if (to == live_) {
         ext_serial_ = ext_serial_ + 1;
         synth_serial_ = synth_serial_ + 1;
@@ -261,6 +277,7 @@ void Groove::reset_blocks() {
     live_ = 0;
     mask_ = 1;
     pending_ = 255;
+    tone_set_ = 1;                                     // (the other blocks take the live one's when made)
     used_ = false;
     if (pat_ != slot(0)) {                           // block 0: the live pattern, as it is
         __builtin_memcpy(static_cast<void *>(slot(0)), static_cast<const void *>(pat_), pattern_bytes_);
@@ -286,6 +303,13 @@ bool Groove::adopt_blocks() {
     if (!mem_ || mem_[0] != 'B' || mem_[1] != 'L' || mem_[2] != 'O' || mem_[3] != 'C' || mem_[4] >= kBlocks || !(mem_[5] & 15)) return false;
     live_ = mem_[4];
     mask_ = mem_[5] & 15;
+    if (mem_[14] == 'T') {                             // each block's GAMME, TONALITE (else all the song's)
+        for (int b = 0; b < kBlocks; b++) block_tone_[b][0] = int8_t(mem_[6 + b * 2]), block_tone_[b][1] = int8_t(mem_[7 + b * 2]);
+        tone_set_ = mem_[15] & 15;
+        master_[kMasterScale] = clamp_master(kMasterScale, block_tone_[live_][0]);
+        master_[kMasterKey] = clamp_master(kMasterKey, block_tone_[live_][1]);
+    }
+    tone_set_ |= uint8_t(1u << live_);
     used_ = true;
     if (pat_ == &base_) __builtin_memcpy(static_cast<void *>(slot(live_)), static_cast<const void *>(&base_), pattern_bytes_);   // the song's own
     else if (pat_ != slot(live_)) __builtin_memcpy(static_cast<void *>(slot(live_)), static_cast<const void *>(pat_), pattern_bytes_);

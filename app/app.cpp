@@ -111,16 +111,6 @@ constexpr uint8_t kTrackColour[kTrackCount][3] = {
 };
 constexpr uint8_t kMutedColour[3] = {4, 4, 4};
 // On the unit a pad's level 1 is off, 2 the dimmest light (simon's try 21 Dec).
-// A colour dimmed to num/den. Bright levels (a note, a flash): rounded, a lit part never put out (the integer cut turned
-// orange {5, 1, 0} = red). The darkest level (a pad at rest) keeps the plain cut: rounded up, every pad stayed lit (simon).
-inline void dim_colour(const uint8_t *c, unsigned num, unsigned den, unsigned out[3]) {
-    const bool rest = num * 5 < den;
-    for (int k = 0; k < 3; k++) {
-        if (rest) { out[k] = unsigned(c[k]) * num / den; continue; }
-        const unsigned v = (unsigned(c[k]) * num + den / 2) / den;
-        out[k] = c[k] && !v ? 1u : v;
-    }
-}
 
 // Names to read aloud, in the 5 x 7 font (capitals, no accents).
 // Each kit's 8 sounds, by row.
@@ -162,7 +152,6 @@ constexpr uint32_t kLoopHoldMs = 450;     // a LOOPER pad with a loop, held this
 
 constexpr int kTempoMin = 60, kTempoMax = 180, kTempoStart = 100;
 constexpr uint32_t kFlashMs = 90, kShowMs = 1500;
-constexpr uint32_t kTrackLitMs = 250;     // a TRK pad stays lit this long after its track's last note (no fast blinking)
 constexpr uint32_t kWaitMs = 8000;        // waiting this long for a sound to record: give up
 constexpr uint32_t kPreviewMs = 600;      // how long a pad or piano note sounds when put on a step, stopped
 constexpr uint32_t kDoubleMs = 400;       // two CLR presses closer than this clear the whole track
@@ -5720,14 +5709,11 @@ private:
             if (i >= kTrackCount) { enaga::pad_led(kTrackPad[i], 0, 0, 0); continue; }
             const int t = kTrackOrder[i];
             bool lit = false;
-            for (int r = 0; r < kRows; r++) lit = lit || now_ < flash_until_[t][r] + kTrackLitMs;   // (held a while: no strobe, simon)
+            for (int r = 0; r < kRows; r++) lit = lit || now_ < flash_until_[t][r];
             const bool global = mode_ == kOverview;   // GLOBAL: no track chosen
             if (groove_.silent(t)) { enaga::pad_led(kTrackPad[i], kMutedColour[0], kMutedColour[1], kMutedColour[2]); continue; }   // muted: white, for all
-            if (!(t == track_ && !global) && !lit) { enaga::pad_led(kTrackPad[i], 0, 0, 0); continue; }   // at rest: off (simon: no background colour)
-            const unsigned on = t == track_ && !global ? 10 : 5;   // chosen: full; playing: half, as in 1.8.0 (rounded: orange stays orange)
-            unsigned c[3];
-            dim_colour(kTrackColour[i], on, 10, c);
-            enaga::pad_led(kTrackPad[i], c[0], c[1], c[2]);
+            const unsigned div = t == track_ && !global ? 1 : lit ? 2 : 6;   // (as 1.8.0, simon)
+            enaga::pad_led(kTrackPad[i], kTrackColour[i][0] / div, kTrackColour[i][1] / div, kTrackColour[i][2] / div);
         }
         // The lower row: the chosen track's colour; the chosen sound brighter, a sound playing full.
         int place = 0;
@@ -5750,11 +5736,8 @@ private:
                 continue;
             }
             const bool lit = now_ < flash_until_[track_][r];
-            const unsigned on = lit ? 10 : groove_.row_sounding(track_, r) ? 6 : 0;
-            if (on == 0) { enaga::pad_led(kPadOfRow[r], 0, 0, 0); continue; }   // at rest: off (simon: the rainbow is the TRK pads')
-            unsigned c[3];
-            dim_colour(colour, on, 10, c);
-            enaga::pad_led(kPadOfRow[r], c[0], c[1], c[2]);
+            const unsigned on = lit ? 10 : groove_.row_sounding(track_, r) ? 6 : 1;
+            enaga::pad_led(kPadOfRow[r], colour[0] * on / 10, colour[1] * on / 10, colour[2] * on / 10);
         }
         // VALUE's ring (simon): the chosen track's colour, whole (the ring shows no brightness, only colour: dimmed by
         // the volume, orange read red), off at volume 0; white when it is muted; GLOBAL: the tracks' colours in turn. A red flash when the end of the mix is held down (it would have clipped).

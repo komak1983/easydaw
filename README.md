@@ -134,13 +134,14 @@ Toucher le `TRK` de la piste où l'on est ouvre ses menus, puis passe de l'un à
 
 | Groupe | Batterie (le son choisi) | Basse | Piano | Nappe | SPLIT | KEY | LOOPER |
 |---|---|---|---|---|---|---|---|
-| **A TIMBRE** | TIMBRE SON, DOSE BRUIT, VARIATION, FILTRE | BRILLANT, DETUNE, SUB, SYNC | BRILLANT, DETUNE, SUB, TON | BRILLANT, DETUNE, SUB, PARTIELS | ROBOT, VOIX ROBOT, DEBUT, FIN | NUAGE SON, HAUT NUAGE, DEBUT, FIN | ROBOT, -, DEBUT, FIN |
-| **B MOUVEMENT** | FLANGER, TEMPS FLANG | VIBRATO, OCTAVE, WAH, BALAYE | VIBRATO, OCTAVE, TREMOLO, VIT TREMOLO | VIBRATO, OCTAVE, VAGUE, VIT VAGUE | BEGAIE | GRAIN SON, TAILLE GRAIN | BEGAIE, RALENTI, ENVEL BEGAIE |
-| **C ENVELOPPE** | ATTAQUE CLIC, CHUTE HAUTEUR, ENVELOPPE | ATTAQUE, RELACHE, CLAQUE, GLISSE | ATTAQUE, RELACHE, DECLIN, DURETE | ATTAQUE, RELACHE, RETARD VIB, DURETE | ATTAQUE, RELACHE | ATTAQUE, RELACHE | ATTAQUE, RELACHE |
+| **A TIMBRE** | TIMBRE SON, DOSE BRUIT, VARIATION, FILTRE | BRILLANT, DETUNE, SUB, SYNC | BRILLANT, DETUNE, SUB, TON | BRILLANT, DETUNE, SUB, PARTIELS | ROBOT, VOIX ROBOT, DEBUT, FIN | UNISSON, ECART, DEBUT, FIN | ROBOT, VOIX ROBOT, DEBUT, FIN |
+| **B MOUVEMENT** | FLANGER, TEMPS FLANG | VIBRATO, OCTAVE, WAH, BALAYE | VIBRATO, OCTAVE, TREMOLO, VIT TREMOLO | VIBRATO, OCTAVE, VAGUE, VIT VAGUE | BEGAIE | GRAIN SON, TAILLE GRAIN, NUAGE SON, HAUT NUAGE | BEGAIE, RALENTI, ENVEL BEGAIE |
+| **C ENVELOPPE** | ATTAQUE CLIC, CHUTE HAUTEUR, ENVELOPPE | ATTAQUE, RELACHE, CLAQUE, GLISSE | ATTAQUE, RELACHE, DECLIN, DURETE | ATTAQUE, RELACHE, RETARD VIB, DURETE | ATTAQUE, RELACHE, TREMOLO, VIT TREMOLO | ATTAQUE, RELACHE, TREMOLO, VIT TREMOLO | ATTAQUE, RELACHE, TREMOLO, VIT TREMOLO |
 | **D ONDE** | DISTO SON, CRUNCH SON, ABIME | FORME, DISTO OSC, LARGEUR ONDE, RESONANCE | MARTEAU, CORPS, AMORTI, INHARMONIE | SOUFFLE, VOYELLE, EVOLUTION, RESONANCE | | | |
 
 - `SUB` ajoute la même note une octave plus bas ; `OCTAVE` ajoute l'octave du dessus, avec du grain. `RETARD VIB` : le vibrato n'arrive que sur les notes tenues.
 - Piano : `MARTEAU` = la frappe (sur la `GUITARE` : le doigt, puis un médiator, puis un **archet** qui fait tenir la corde) ; `CORPS` = une caisse en bois qui résonne ; `AMORTI` = les aigus s'éteignent plus vite.
+- Voix : `TREMOLO` = le volume qui ondule ; `VIT TREMOLO` tout à gauche = une lente dérive au hasard, puis un vrai trémolo, jusqu'à un grésillement (40 fois par seconde). KEY : `UNISSON` = la même voix doublée, un peu décalée et désaccordée (un chœur, une nappe) ; `ECART` = de combien. `VOIX ROBOT` : la hauteur du robot.
 - Nappe : `SOUFFLE` = de l'air dans le son ; `VOYELLE` = le son « parle » (a, o, ou) ; `EVOLUTION` = le son change lentement tout seul.
 
 ### MIDI (les notes)

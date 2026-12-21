@@ -978,6 +978,34 @@ void easydaw_vibrato(float *restrict x, uint32_t n, float *ring, uint32_t mask, 
     *at_io = at;
 }
 
+void easydaw_unison(float *restrict x, uint32_t n, float *ring, uint32_t mask, uint32_t *restrict at_io, float *restrict state,
+                    const float *restrict steps) {
+    float *restrict const w = ring;
+    const float *restrict const r = ring;
+    float mix = state[0], base = state[1], depth = state[2], p1 = state[3], p2 = state[4];
+    const float dmix = steps[0], dbase = steps[1], ddepth = steps[2];
+    const float size = (float)(mask + 1);
+    uint32_t at = *at_io;
+    for (uint32_t i = 0; i < n; i++) {
+        mix += dmix, base += dbase, depth += ddepth;
+        const float v = x[i];
+        w[at] = v;
+        const float d1 = base + depth * (1.0f + enaga_sin_turns(p1)), d2 = 1.7f * base + depth * (1.0f + enaga_sin_turns(p2));
+        p1 += 1.55e-5f, p2 += 2.2e-5f;                 // (0.37 and 0.53 Hz at 24 kHz)
+        p1 -= p1 >= 1.0f ? 1.0f : 0.0f, p2 -= p2 >= 1.0f ? 1.0f : 0.0f;
+        const float r1 = (float)at - d1 + size, r2 = (float)at - d2 + size;
+        const int32_t j1 = (int32_t)r1, j2 = (int32_t)r2;
+        const uint32_t i1 = (uint32_t)j1 & mask, i2 = (uint32_t)j2 & mask;
+        const float f1 = r1 - (float)j1, f2 = r2 - (float)j2;
+        const float t1 = r[i1] + (r[(i1 + 1) & mask] - r[i1]) * f1;
+        const float t2 = r[i2] + (r[(i2 + 1) & mask] - r[i2]) * f2;
+        x[i] = (v + 0.5f * mix * (t1 + t2)) * (1.0f - 0.2f * mix);
+        at = (at + 1) & mask;
+    }
+    state[0] = mix, state[1] = base, state[2] = depth, state[3] = p1, state[4] = p2;
+    *at_io = at;
+}
+
 void easydaw_drum_wave(float *restrict out, uint32_t n, float *restrict state, int32_t wave, float base, float bend,
                        float bend_keep, float body_keep, float ratio2, float level2, float hard, float width) {
     float pitch = state[0], phase = state[1], phase2 = state[2], amp = state[3];

@@ -1821,6 +1821,7 @@ EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, i
         shape.seam = l.seam;
         shape.gate = gate;
         robot = l.robot;
+        shape.robot_hz = enaga::dsp::exp2(float(strip_now(track, kRobotVoice)) * (1.5f / 64.0f));   // VOIX ROBOT (A2, as SPLIT's)
         loop_base = velocity;
         velocity *= l.level;
         for (int v = 0; v < kVoicePolyphony; v++)           // this sound again: from its start (the last one gone quickly)
@@ -2809,6 +2810,44 @@ void Groove::render_bass(int track, float *mono, uint32_t n, uint32_t frames48) 
 }
 
 // The voice's pieces, with its sends (taken from the row played last).
+// The voices' UNISSON (KEY: two copies a little late and out of tune, ECART how much) and TREMOLO (the level
+// wavering: VIT TREMOLO from a slow drift at random, below 1 Hz, to a sine up to 40 Hz). At 24 kHz, m frames.
+void Groove::voice_motion(int track, int slot, float *half, uint32_t m) {
+    const float inv = 1.0f / float(m);
+    const int uni = strip_now(track, kUnison);
+    float *st = unison_state_[slot];
+    if (uni > 0 || st[0] > 0.0005f) {
+        const float gap = float(strip_now(track, kUnisonGap)) * (1.0f / float(kSoundMax));
+        const float mix = float(uni) * (1.0f / float(kSoundMax)), base = 120.0f + 360.0f * gap, depth = 8.0f + 50.0f * gap;
+        if (!unison_used_[slot]) st[1] = base, st[2] = depth;
+        unison_used_[slot] = true;
+        const float steps[3] = {(mix - st[0]) * inv, (base - st[1]) * inv, (depth - st[2]) * inv};
+        easydaw_unison(half, m, unison_ring_[slot], kUnisonRing - 1, &unison_at_[slot], st, steps);
+    }
+    const int trem = strip_now(track, kTremolo);
+    if (trem <= 0 && trem_level_[slot] >= 0.9995f) { trem_level_[slot] = 1.0f; return; }
+    const float d = float(trem) * (1.0f / float(kSoundMax));
+    const float hz = 0.05f * enaga::dsp::exp2(float(strip_now(track, kTremRate)) * (9.64f / float(kSoundMax)));   // 0.05 to 40 Hz
+    const float turn = hz * float(m) * (1.0f / 24000.0f);
+    if (hz >= 1.0f && trem > 0) {                      // a sine
+        trem_turn_[slot] = easydaw_croak(half, m, trem_turn_[slot], hz * (1.0f / 24000.0f), d);
+        trem_level_[slot] = 1.0f - d * (0.5f + 0.5f * enaga::dsp::sin_turns(trem_turn_[slot]));
+        return;
+    }
+    trem_clock_[slot] += turn;                         // a drift: a new level at random each turn, glided to
+    if (trem_clock_[slot] >= 1.0f) {
+        trem_clock_[slot] -= trem_clock_[slot] >= 1.0f ? float(int(trem_clock_[slot])) : 0.0f;
+        trem_seed_ = trem_seed_ * 1664525u + 1013904223u;
+        trem_goal_[slot] = float(trem_seed_ >> 8) * (1.0f / 16777216.0f);
+    }
+    const float goal = 1.0f - d * trem_goal_[slot];
+    const float k = turn * 3.0f < 1.0f ? turn * 3.0f : 1.0f;
+    const float was = trem_level_[slot], now = was + (goal - was) * (k > 0.02f ? k : 0.02f);
+    float env[2] = {1.0f, was};
+    easydaw_envelope(half, m, env, 1.0f, 0.0f, (now - was) * inv);
+    trem_level_[slot] = now;
+}
+
 void Groove::mix_voice(int track, float *left, float *right, uint32_t from, uint32_t n) {
     const uint32_t began = cycles();
     float mono[ENAGA_BLOCK_FRAMES];
@@ -2828,9 +2867,14 @@ void Groove::mix_voice(int track, float *left, float *right, uint32_t from, uint
     }
     if (!any) {
         voice_owed_ &= ~bit, voice_last_[live_slot] = 0.0f;
+        if (unison_used_[live_slot]) {                 // (silent: the unison's ring empty for the next notes)
+            unison_used_[live_slot] = false;
+            for (uint32_t i = 0; i < kUnisonRing; i++) unison_ring_[live_slot][i] = 0.0f;
+        }
         return;
     }
     if (m > 0) {                                       // GRAVE/AIGU and SON at 24 kHz too, then at 48 for PISTE
+        voice_motion(track, live_slot, half, m);       // UNISSON, TREMOLO
         equalize(track, 0, half, m, true);
         shape(track, 0, half, m, true);                // COMPRESSE, DISTO, ECRASE, RADIO (version 24)
     }

@@ -880,8 +880,10 @@ public:
     // (cut in time), AUTOPAN; FREQUENCE (the drums' and voices' filter: TRK 2-4 keep their FILTRE param).
     // The drums then have each drum's FLANGER and TEMPS FLANG (k = kDrumFlange + row * 2 + 0 or 1).
     enum StripSetting : int { kEchoRepeats, kEchoSteps, kEchoFall, kLowCut, kLowReso, kWidth, kLofi, kArpSpeed, kBassVibrato, kBassOctave, kFlanger,
-                              kVibDelay, kBassWidth, kFilterEnv, kCrunch, kDuck, kHache, kAutoPan, kFreq, kBend, kMidiOut, kMidiIn };   // kMidiOut / kMidiIn: CANAL OUT / IN (MIDI D), 0 off or 1-16   // kBend: PITCH (MIDI A D), -64..64 = -2..+2 semitones   // (kBassWidth: LARGEUR ONDE, the bass's)   // RETARD VIB (pad, winds): the vibrato comes in later, on the notes held
-    static constexpr int kStripSettings = 22, kDrumFlange = kStripSettings, kDrumStrip = kDrumFlange + kRows * 2;
+                              kVibDelay, kBassWidth, kFilterEnv, kCrunch, kDuck, kHache, kAutoPan, kFreq, kBend, kMidiOut, kMidiIn,
+                              kTremolo, kTremRate, kUnison, kUnisonGap, kRobotVoice };   // the voices' SYNTHESE: TREMOLO VIT TREMOLO (C3-C4), UNISSON ECART (KEY A1-A2), VOIX ROBOT (LOOPER A2, -64..64)
+                                 // kMidiOut / kMidiIn: CANAL OUT / IN (MIDI D), 0 off or 1-16   // kBend: PITCH (MIDI A D), -64..64 = -2..+2 semitones   // (kBassWidth: LARGEUR ONDE, the bass's)   // RETARD VIB (pad, winds): the vibrato comes in later, on the notes held
+    static constexpr int kStripSettings = 27, kDrumFlange = kStripSettings, kDrumStrip = kDrumFlange + kRows * 2;
     static constexpr int kStripLanes = kTrackCount * kStripSettings + kRows * 2;
     static constexpr int strip_count(int track) { return track == kDrums ? kDrumStrip : track >= 0 && track < kTrackCount ? kStripSettings : 0; }
     static constexpr int strip_lane(int track, int k) {
@@ -897,7 +899,7 @@ public:
     static constexpr int chop_middle(int c) { return c <= 0 ? 0 : 1 + ((c - 1) * kSoundMax + kSoundMax / 2) / (kChopChoices - 1); }
     // ENV FILTRE is two-way, -64 (each note closes the filter) to 64 (opens it); the others 0-127.
     static constexpr bool strip_two_way(int l) {   // (and the drums' PUNCH, on their POMPE's lane)
-        return l < kTrackCount * kStripSettings && (l % kStripSettings == kFilterEnv || l % kStripSettings == kBend || l == kDrums * kStripSettings + kDuck);
+        return l < kTrackCount * kStripSettings && (l % kStripSettings == kFilterEnv || l % kStripSettings == kBend || l % kStripSettings == kRobotVoice || l == kDrums * kStripSettings + kDuck);
     }
     static constexpr bool strip_channel(int l) {
         return l < kTrackCount * kStripSettings && (l % kStripSettings == kMidiOut || l % kStripSettings == kMidiIn);
@@ -1694,6 +1696,16 @@ private:
     volatile int8_t solo_ = -1;
     volatile uint8_t paused_ = 0, paused_rows_[kTrackCount] = {};
     SliceVoice voices_[kVoiceTracks][kVoicePolyphony];
+    // TREMOLO and UNISSON of each voice track (mix_voice, at 24 kHz): the unison's ring and its state (mix base depth
+    // p1 p2), the tremolo's level now, its drift's target and clock, its sine's turn.
+    static constexpr uint32_t kUnisonRing = 1024;
+    float unison_ring_[kVoiceTracks][kUnisonRing] = {};
+    float unison_state_[kVoiceTracks][5] = {};
+    uint32_t unison_at_[kVoiceTracks] = {};
+    bool unison_used_[kVoiceTracks] = {};
+    float trem_level_[kVoiceTracks] = {1.0f, 1.0f, 1.0f}, trem_goal_[kVoiceTracks] = {}, trem_clock_[kVoiceTracks] = {}, trem_turn_[kVoiceTracks] = {};
+    uint32_t trem_seed_ = 22222u;
+    void voice_motion(int track, int slot, float *half, uint32_t m);
     float voice_last_[kVoiceTracks] = {};             // (a voice track's last frame at 24 kHz: mix_voice)
     uint32_t voice_owed_ = 0;                         // (a bit a voice track: that frame still to give)
     int voice_row_[kVoiceTracks] = {};                // each voice's row played last, for its sends

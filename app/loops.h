@@ -171,6 +171,10 @@ void easydaw_tone_noise(float *x, uint32_t n, float *state, uint32_t *seed, floa
 // Vibrato (300 + depth_v sin) and chorus (500 + depth_c sin) from one ring (size mask + 1). state: vib_mix depth_v
 // cho depth_c pv pc; at. steps: dvm ddv dcho ddc step_v step_c.
 void easydaw_vibrato(float *x, uint32_t n, float *ring, uint32_t mask, uint32_t *at, float *state, const float *steps);
+// UNISSON (the voices, at 24 kHz): two copies read back from a ring (size mask + 1) at base and 1.7 base, each
+// wavering by depth (slow sines: a little out of tune), added by mix, the sum brought down (1 - mix / 5).
+// state: mix base depth p1 p2; at. steps: dmix dbase ddepth.
+void easydaw_unison(float *x, uint32_t n, float *ring, uint32_t mask, uint32_t *at, float *state, const float *steps);
 
 // A drum's body of another wave (drums.cpp body_loop): 1 triangle, 2 square (width), 3 sine towards a square (hard);
 // a second sine partial ratio2 above at level2 (0: none). state: pitch phase phase2 amp. out = the body.

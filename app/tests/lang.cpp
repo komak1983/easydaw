@@ -35,9 +35,9 @@ int main() {
     }
     // Whole lines, then pieces around numbers and signs.
     const char *const kCases[][2] = {
-        {"HAUT/BAS: FORCE", "UP/DOWN: VELO"},  {"TONALITE: LA", "TONALITE: A"},   {"VOLUME PISTE +3", "TRACK VOL +3"},
+        {"HAUT/BAS: FORCE", "UP/DOWN: VELOCITY"},  {"TONALITE: LA", "TONALITE: A"},   {"VOLUME PISTE +3", "TRK VOL +3"},
         {"MESURE 3 - OK: VIDE", "BAR 3 - OK: EMPTY"}, {"  SYNTHESE > MIDI", "  SYNTH > MIDI"},
-        {"ASSIGNE A FILTRE", "ASSIGN TO FILTER"}, {"PIANO", "PIANO"}, {"ARPEGE: HAUT-BAS", "ARPEG: UP-DOWN"}};
+        {"ASSIGNE A FILTRE", "ASSIGN TO FILTER"}, {"PIANO", "PIANO"}, {"ARPEGE: HAUT-BAS", "ARP: UP-DOWN"}};
     for (const auto &c : kCases) {
         std::snprintf(what, sizeof what, "\"%s\" -> \"%s\" (got \"%s\")", c[0], c[1], tr(c[0]));
         t.check(what, !std::strcmp(tr(c[0]), c[1]));

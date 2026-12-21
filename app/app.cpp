@@ -102,7 +102,7 @@ static_assert(kTrackCount == kTrackPads, "a track per upper pad");
 // The tracks' colours, TRK 1 to 7, as a rainbow (simon); a muted track is white (kMutedColour), whatever it is.
 constexpr uint8_t kTrackColour[kTrackCount][3] = {
     {10, 0, 0},     // TRK 1: red
-    {10, 3, 0},     // TRK 2: orange
+    {10, 5, 0},     // TRK 2: orange (half green: with 3 it read as red, simon)
     {10, 10, 0},    // TRK 3: yellow
     {0, 10, 0},     // TRK 4: green
     {0, 8, 10},     // TRK 5: sky blue
@@ -110,6 +110,13 @@ constexpr uint8_t kTrackColour[kTrackCount][3] = {
     {8, 0, 10},     // TRK 7: violet
 };
 constexpr uint8_t kMutedColour[3] = {4, 4, 4};
+// A colour dimmed to num/den, rounded, a lit part never put out: the integer cut turned dim orange {1, 0, 0} = red.
+inline void dim_colour(const uint8_t *c, unsigned num, unsigned den, unsigned out[3]) {
+    for (int k = 0; k < 3; k++) {
+        const unsigned v = (unsigned(c[k]) * num + den / 2) / den;
+        out[k] = c[k] && !v ? 1u : v;
+    }
+}
 
 // Names to read aloud, in the 5 x 7 font (capitals, no accents).
 // Each kit's 8 sounds, by row.
@@ -5677,8 +5684,10 @@ private:
             for (int r = 0; r < kRows; r++) lit = lit || now_ < flash_until_[t][r];
             const bool global = mode_ == kOverview;   // GLOBAL: no track chosen
             if (groove_.silent(t)) { enaga::pad_led(kTrackPad[i], kMutedColour[0], kMutedColour[1], kMutedColour[2]); continue; }   // muted: white, for all
-            const unsigned div = t == track_ && !global ? 1 : lit ? 2 : 6;
-            enaga::pad_led(kTrackPad[i], kTrackColour[i][0] / div, kTrackColour[i][1] / div, kTrackColour[i][2] / div);
+            const unsigned div = t == track_ && !global ? 1 : lit ? 2 : 5;
+            unsigned c[3];
+            dim_colour(kTrackColour[i], 1, div, c);
+            enaga::pad_led(kTrackPad[i], c[0], c[1], c[2]);
         }
         // The lower row: the chosen track's colour; the chosen sound brighter, a sound playing full.
         int place = 0;
@@ -5701,15 +5710,17 @@ private:
                 continue;
             }
             const bool lit = now_ < flash_until_[track_][r];
-            const unsigned on = lit ? 10 : groove_.row_sounding(track_, r) ? 6 : 1;
-            enaga::pad_led(kPadOfRow[r], colour[0] * on / 10, colour[1] * on / 10, colour[2] * on / 10);
+            const unsigned on = lit ? 10 : groove_.row_sounding(track_, r) ? 6 : 2;   // 2 at least: dimmer, orange went red
+            unsigned c[3];
+            dim_colour(colour, on, 10, c);
+            enaga::pad_led(kPadOfRow[r], c[0], c[1], c[2]);
         }
-        // VALUE's ring (simon): the chosen track's colour, as bright as its volume; white when it is muted; GLOBAL: the
-        // tracks' colours in turn, as bright as the song's volume. A red flash when the end of the mix is held down (it would have clipped).
+        // VALUE's ring (simon): the chosen track's colour, whole (the ring shows no brightness, only colour: dimmed by
+        // the volume, orange read red), off at volume 0; white when it is muted; GLOBAL: the tracks' colours in turn. A red flash when the end of the mix is held down (it would have clipped).
         {
             const uint32_t overs = groove_.overs();
             if (overs != overs_seen_) overs_seen_ = overs, clip_until_ = now_ + 150;
-            const auto level = [](int v, int max) { return v <= 0 ? 0u : 1u + unsigned(9 * v / max); };
+            const auto level = [](int v, int) { return v <= 0 ? 0u : 10u; };
             if (now_ < clip_until_) {
                 enaga::value_led(10, 0, 0);
             } else if (mode_ == kOverview) {           // GLOBAL: all the tracks' colours in turn, slowly (white is a muted track's)

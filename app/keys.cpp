@@ -191,6 +191,7 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
             if (p < kStrings2) level *= 0.5f;                      // the lowest two: two strings, a hair apart (beats)
             const float r = turns < 0.45f ? keep(ring / ((1.0f + 0.7f * float(p)) * (1.0f + 3.0f * damp_ * float(p)))) : 0.0f;   // above Nyquist: none; AMORTI
             res_a_[n] = 2.0f * r * sin_turns(turns + 0.25f);       // 2 r cos w
+            res_turns_[n] = turns, res_r_[n] = r;
             res_b_[n] = r * r;
             res_y2_[n] = 0.0f;                                     // y(-1)... then y(0) = level r sin w
             res_y1_[n] = level * r * sin_turns(turns);
@@ -226,6 +227,7 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
             const int d = n < kPartials ? n : n - kPartials;    // (the doubled ones fade as their own)
             const float r = ratio > 0.0f && turns < 0.45f ? keep(ring / ((1.0f + damp * float(d)) * (1.0f + 3.0f * damp_ * float(d)))) : 0.0f;
             res_a_[n] = 2.0f * r * sin_turns(turns + 0.25f);
+            res_turns_[n] = turns, res_r_[n] = r;
             res_b_[n] = r * r;
             res_y2_[n] = 0.0f;
             res_y1_[n] = level * r * sin_turns(turns);
@@ -369,6 +371,10 @@ void PianoVoice::render_core(float *out, uint32_t frames) {
             if (res_level_[k] < 1e-4f) { ra[k] = rb[k] = y1[k] = y2[k] = 0.0f; continue; }
             res_level_[k] *= res_block_[k];
             ra[k] = res_a_[k], rb[k] = res_b_[k], y1[k] = res_y1_[k], y2[k] = res_y2_[k];
+            if (pitch_ != 1.0f) {                      // PITCH: this block's tuning (its ring kept; past 0.45 held there)
+                const float w = res_turns_[k] * pitch_;
+                ra[k] = 2.0f * res_r_[k] * sin_turns((w < 0.45f ? w : 0.45f) + 0.25f);
+            }
             count++;
         }
         for (int k = kResonators; k < 8; k++) ra[k] = rb[k] = y1[k] = y2[k] = 0.0f;

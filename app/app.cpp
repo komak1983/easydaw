@@ -2605,6 +2605,7 @@ public:
                 trk_held_[i] = true;
                 trk_long_[i] = false;
                 trk_since_[i] = now_;
+                was_mode_ = mode_, was_track_ = track_, was_drum_ = drum_one_, was_page_ = track_page_, was_bank_ = bank_;   // (TRK + STOP/PLAY: back to it)
                 const bool mixer = mode_ == kOverview;   // GLOBAL: the mixer, a tap mutes, held soloes
                 trk_fx_[i] = mixer;
                 trk_used_[i] = mixer || func_ || mode_ == kTrack;   // else: its settings, if held
@@ -2906,6 +2907,20 @@ public:
             key_held_[key] = down;
             if (down) { key_since_[key] = now_; key_long_[key] = false; }
         }
+        if (down && (key == ENAGA_KEY_F5 || key == ENAGA_KEY_F6) && !func_) {   // a TRK held + STOP: that track muted; + PLAY: heard again
+            int held = -1;                             // (simon, live: from any screen, the same mute as GLOBAL's)
+            for (int i = 0; i < kTrackCount; i++) if (trk_held_[i]) held = i;
+            if (held >= 0) {
+                key_long_[key] = true;
+                trk_long_[held] = trk_used_[held] = true;   // (let go: nothing more)
+                mode_ = was_mode_, track_ = was_track_, drum_one_ = was_drum_, track_page_ = was_page_, bank_ = was_bank_;   // where it was
+                const int t = kTrackOrder[held];
+                if (groove_.solo() >= 0) groove_.set_solo(-1);
+                groove_.set_muted(t, key == ENAGA_KEY_F6);
+                show_text(key == ENAGA_KEY_F6 ? "MUET" : "ON ENTEND");
+                return;
+            }
+        }
         if (key == ENAGA_KEY_F2 && down && chanson_rec_ && export_state_ == 1) { key_long_[key] = true; stop_export(); return; }   // the song's end
         if (key == ENAGA_KEY_F2 && down && !func_ && is_voice(track_) && pad_held_row() >= 0 &&
             (mode_ == kPlaying || mode_ == kTrack)) {   // a voice: a pad held + REC records (again; LOOPER: its loop)
@@ -3051,7 +3066,15 @@ public:
             if (live_armed_ && export_state_ == 0) { if (mode_ == kSongs) { stop_preview(); mode_ = kPlaying; } begin_live(); }
             {
                 if (pad_held_row() >= 0 && mode_ == kPlaying) { groove_.set_row_paused(track_, pad_held_row(), false); show_text("NOTE JOUE"); }
-                else groove_.resume_all();
+                else {                             // PLAY alone: every paused note and every track heard again (simon: one logic)
+                    const bool any = groove_.solo() >= 0 || [&] { for (int t = 0; t < kTrackCount; t++) if (groove_.muted(t)) return true; return false; }();
+                    groove_.resume_all();
+                    if (enaga::clock::running() && any) {
+                        groove_.set_solo(-1);
+                        for (int t = 0; t < kTrackCount; t++) groove_.set_muted(t, false);
+                        show_text("TOUT SE JOUE");
+                    }
+                }
             }
             if (!enaga::clock::running()) {
                 groove_.reset_playhead();
@@ -4207,7 +4230,7 @@ private:
         const char *const *main, *const *func;
         help_lists(&main, &func);
         static const char *const kEverywhere[] = {"=PARTOUT", "F3: AIDE (TENU: CPU)", "F4: MORCEAUX", "F7: GLOBAL", "F8: INSTRUMENT",
-            "  TENU: LES SONS", "REC: ENREGISTRER", "FUNC SEUL: SES", "  RACCOURCIS ICI", nullptr};
+            "  TENU: LES SONS", "REC: ENREGISTRER", "TRK+STOP: MUET", "TRK+PLAY: ON ENTEND", "PLAY: TOUT REVIENT", "FUNC SEUL: SES", "  RACCOURCIS ICI", nullptr};
         int n = 0;
         for (int k = 1; main[k]; k++, n++) if (n == i) { *text = main[k]; return 0; }
         if (func) {
@@ -5295,6 +5318,8 @@ private:
         show_text(text);
     }
     int pad_shift_row_ = -1, pad_shift_sum_ = 0;
+    Mode was_mode_ = kPlaying;
+    int was_track_ = 0, was_drum_ = -1, was_page_ = 0, was_bank_ = -1;
     bool record_had_ = false;
     int record_had_octave_ = 0;
     uint32_t pad_shift_at_ = 0;

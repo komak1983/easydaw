@@ -5721,7 +5721,7 @@ private:
             }
             const bool lit = now_ < flash_until_[track_][r];
             const unsigned on = lit ? 10 : groove_.row_sounding(track_, r) ? 6 : 0;
-            if (on == 0) { enaga::pad_led(kPadOfRow[r], kTrackRest[place][0], kTrackRest[place][1], kTrackRest[place][2]); continue; }   // at rest: the TRK pads' dim colour (simon)
+            if (on == 0) { enaga::pad_led(kPadOfRow[r], 0, 0, 0); continue; }   // at rest: off (simon: the rainbow is the TRK pads')
             unsigned c[3];
             dim_colour(colour, on, 10, c);
             enaga::pad_led(kPadOfRow[r], c[0], c[1], c[2]);

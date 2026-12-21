@@ -73,9 +73,9 @@ const char *const kTrackNames[kTrackCount] = {"BATTERIE", "BASSE", "SPLIT", "NAP
 // Each track's instruments (OK goes from one to the next), as groove.hpp orders them; the voices have none.
 const char *const kKitNames[kKitCount] = {"BATTERIE", "TECHNO", "BIP", "ANALOG", "PERCUS", "NATURE"};
 static_assert(kKitCount == kDrumKits, "a recipe per kit");
-const char *const kBassNames[kBassModelCount] = {"BASSE", "ACIDE", "DOUCE", "PINCEE", "CONTREBAS", "TUBA", "8B CARRE", "8B ONDE", "8B ESCALIER"};
+const char *const kBassNames[kBassModelCount] = {"BASSE", "ACIDE", "DOUCE", "PINCEE", "CONTREBAS", "TUBA", "8B BASSE"};
 const char *const kPadNames[kPadModelCount] = {"NAPPE", "CORDES", "ORGUE", "CHOEUR", "FLUTE", "CLARINET", "HAUTBOIS", "SAXO", "8B NAPPE"};
-const char *const kPianoNames[kPianoModelCount] = {"PIANO", "RHODES", "CLAVINET", "CLOCHES", "MARIMBA", "KALIMBA", "GUITARE", "8B PIANO", "8B CLOCHE"};
+const char *const kPianoNames[kPianoModelCount] = {"PIANO", "RHODES", "CLAVINET", "CLOCHES", "MARIMBA", "KALIMBA", "GUITARE", "8B PIANO"};
 // Each track's own effects (FUNC + C / D: kFx1, kFx2).
 const char *const kFxNames[kTrackCount][2] = {
     {"CRUNCH SON", "ENVELOPPE"}, {"GRAS", "WAH"}, {"BEGAIE", "ROBOT"}, {"VAGUE", "ARPEGE"}, {"TREMOLO", "ARPEGE"},
@@ -1468,7 +1468,7 @@ public:
     static constexpr int kEngines[3] = {kBass, kPiano, kPad};
     static constexpr int kAllInstruments = int(kBassModelCount) + int(kPianoModelCount) + int(kPadModelCount);
     // The 8 BITS of each engine come last, together, after all the others.
-    static constexpr int chips_of(int kind) { return kind == kBass ? 3 : kind == kPiano ? 2 : 1; }
+    static constexpr int chips_of(int) { return 1; }   // (one 8 bits each: 8B BASSE, 8B PIANO, 8B NAPPE)
     static constexpr int kChipsAll = 3 + 2 + 1;
     static void instru_entry(int i, int *kind, int *instrument) {
         const bool chip = i >= kAllInstruments - kChipsAll;
@@ -5436,6 +5436,24 @@ private:
             const unsigned on = lit ? 10 : groove_.row_sounding(track_, r) ? 6 : 1;
             enaga::pad_led(kPadOfRow[r], colour[0] * on / 10, colour[1] * on / 10, colour[2] * on / 10);
         }
+        // VALUE's ring (simon): the chosen track's colour, as bright as its volume; white when it is muted; GLOBAL: white,
+        // the song's volume. A red flash when the end of the mix is held down (it would have clipped).
+        {
+            const uint32_t overs = groove_.overs();
+            if (overs != overs_seen_) overs_seen_ = overs, clip_until_ = now_ + 150;
+            const auto level = [](int v, int max) { return v <= 0 ? 0u : 1u + unsigned(9 * v / max); };
+            if (now_ < clip_until_) {
+                enaga::value_led(10, 0, 0);
+            } else if (mode_ == kOverview) {
+                const unsigned l = level(groove_.volume(), kVolumeMax);
+                enaga::value_led(l, l, l);
+            } else if (groove_.silent(track_)) {
+                enaga::value_led(kMutedColour[0], kMutedColour[1], kMutedColour[2]);
+            } else {
+                const unsigned l = level(groove_.track_volume(track_), kTrackVolumeMax);
+                enaga::value_led((colour[0] * l + 5) / 10, (colour[1] * l + 5) / 10, (colour[2] * l + 5) / 10);
+            }
+        }
         // The menu keys: the one whose screen this is, lit.
         // Each menu key lit while its screen shows: the menu key the help, the house the songs, FX the whole song
         // (and ON / OFF while held), the pencil the instrument and the sounds.
@@ -5568,6 +5586,7 @@ private:
     int tempo_ = kTempoStart, loaded_tempo_ = kTempoStart, loaded_scale_ = 0, loaded_key_ = 0;
     bool recording_ = false;
     uint32_t now_ = 0;
+    uint32_t overs_seen_ = 0, clip_until_ = 0;       // VALUE's red flash (the end of the mix held down)
     int spin_[5] = {}, spun_way_[5] = {}, spun_back_[5] = {}, fast_ = 1, tempo_fast_ = 1;            // the knobs: how fast they turn just now
     uint32_t spun_at_[5] = {};
     char chanson_[12] = {};                     // the LOOPER's pad 8: its recording's name (R001.WAV), none: empty

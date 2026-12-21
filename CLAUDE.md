@@ -36,6 +36,11 @@ tests on the device; replies to them are short and in simple French.
   read went from ~300 to ~45 cycles a sample this way (check with `tic6x-elf-g++ -S`).
 
 ## The cache is the bottleneck (read `docs/DEVELOPERS.md` before touching the audio path)
+- RULE (simon): the sound's code stays in the fast block. After ANY change to audio code (a new function, a changed
+  signature), build then run `SDK=... python3 -B tools/hot_check.py`: it lists the sound's code left outside the
+  [hot]/[step] block of `tools/hot_text.txt`; add those names (per block: [hot], per note/step: [step]) and build again
+  until it says ~0 KB. Since the render-ahead buffer the sound runs in main context: the emulator's interrupt-8 scripts
+  no longer see it.
 - L2 is 256 KB for code and data; a block that touches more refetches it every block (misses were 29 points of load, 60 on a step).
   Touch less: no scan of idle voices (`keys_live_`, `voice_live_`, `rolls_any_`), nothing periodic in `update()` that reads much memory,
   `update()`'s full pass every `kSweepMs`. The undo check reads the song in pieces (`look_some`, `Groove::save_head`/`save_movements`).

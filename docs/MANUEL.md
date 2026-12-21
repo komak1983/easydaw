@@ -48,7 +48,7 @@ Changer de piste garde le menu et le groupe ouverts. Les réglages à quelques c
 | **TRK 6 KEY** | Bleu | Une voix (6 s) jouée comme un clavier, en grains |
 | **TRK 7 LOOPER** | Violet | 7 boucles (16 s) + le pad 8 = **CHANSON** (un long enregistrement, jusqu'à 3 min, joué en entier) |
 
-Les pistes ont les couleurs de l'arc-en-ciel ; une piste muette est blanche. En haut de l'écran, à côté du tempo, une icône rappelle la piste choisie.
+Les pistes ont les couleurs de l'arc-en-ciel ; une piste muette est blanche. L'anneau du bouton **VALUE** prend la couleur de la piste choisie, d'autant plus lumineux que son volume est fort (blanc si elle est muette ; dans GLOBAL, blanc selon le volume du morceau). Il clignote en **rouge** quand la sortie sature. En haut de l'écran, à côté du tempo, une icône rappelle la piste choisie.
 
 ---
 
@@ -122,7 +122,10 @@ Le deuxième étage : le son qui joue les notes.
 - **Basses** (une note à la fois) : `BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `CONTREBAS` (`CLAQUE` au-delà de 60 % = archet), `TUBA`.
 - **Pianos** (8 notes à la fois) : `PIANO`, `RHODES`, `CLAVINET`, `CLOCHES`, `MARIMBA`, `KALIMBA`, `GUITARE`.
 - **Nappes** (6 notes à la fois) : `NAPPE`, `CORDES`, `ORGUE`, `CHOEUR`, `FLUTE`, `CLARINET`, `HAUTBOIS`, `SAXO`.
-- **8 bits**, en fin de liste : `8B CARRE`, `8B ONDE`, `8B ESCALIER` (basses), `8B PIANO`, `8B CLOCHE` (pianos), `8B NAPPE`.
+- **8 bits**, en fin de liste, un par famille, simples, légers et un peu sales (calculés à basse fréquence, l'aliasing gardé) :
+  - `8B BASSE` : un triangle que `FORME` change en carré, `LARGEUR ONDE` l'amincit et le fait onduler (PWM), puis un filtre résonant qui s'ouvre à chaque note (`RESONANCE`, `WAH`, `CLAQUE`) : de doux à acide.
+  - `8B PIANO` : une impulsion dans un filtre résonant qui se referme vite à chaque note (percussif) ; `MARTEAU` : plus haut et plus pointu, `AMORTI` : plus court.
+  - `8B NAPPE` : trois générateurs un peu désaccordés, adoucis par un filtre.
 
 ### Le menu SYNTHESE
 

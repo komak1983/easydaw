@@ -77,6 +77,7 @@ float easydaw_rise(float *o, uint32_t n, float a, float step);
 float easydaw_fall(float *o, uint32_t n, float a, float mul);
 // The 8-bit converter (chip.hpp ChipDac::run): a level of 2..127 steps held 3 samples, in place. state: held; tick.
 void easydaw_dac(float *x, uint32_t n, float *held, uint32_t *tick, float steps, float inv);
+void easydaw_chip_held(float *x, const float *amp, uint32_t n, float *st, uint32_t *tick, const float *k);   // k: dt d2 width sq odd_g level steps inv pulse
 // A resonant body (y = in x + a1 y1 - a2 y2), x = dry x + box y. state: y1 y2.
 void easydaw_body(float *x, uint32_t n, float *state, float in, float a1, float a2, float dry, float box);
 // The piano's hammer: an LCG's noise low-passed (0.15), fading (0.995 a sample), added. state: lp level; seed.
@@ -88,10 +89,8 @@ float easydaw_energy(const float *x, uint32_t n);
 void easydaw_string(float *x, uint32_t n, float *ring, uint32_t mask, int32_t *at, int32_t len, float frac, float c,
                     float g, float bow_dt, float bow_step, float *state);
 // 8 BITS piano (kinds 3, 4): pulse or triangle-square in 16 steps, an odd partial above. state: p p2.
-void easydaw_chip_keys(float *x, uint32_t n, float *state, float dt, float d2, int32_t pulse, float width, float sq,
-                       float odd_g);
 // 8 BITS pad: a quarter pulse and an eighth, 16 steps. state: qa qb.
-void easydaw_chip_pad(float *x, uint32_t n, float *state, float da, float db);
+void easydaw_chip_pad(float *x, uint32_t n, float *state, float da, float db, float dc);
 // Rhodes FM: phase + index x modulator into turn (the modulator in turn on entry), x *= tine level; then
 // x += sin(2 pi turn). state: phase index tine.
 void easydaw_fm_keys(float *x, float *turn, uint32_t n, float *state, float dt, float floor, float ik, float tk);

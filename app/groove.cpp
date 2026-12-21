@@ -387,6 +387,18 @@ int Groove::own_value(int track, int row, int p, int step) const {
     return drum_param(track, row, p);
 }
 
+const int16_t *Groove::drum_now(int s) {
+    DrumNow &d = drum_now_[s];
+    const int step = played_step_[kDrums][s];
+    if (d.step != step || (drum_stale_ & (1u << s))) {
+        drum_stale_ &= ~(1u << s);
+        d.step = int16_t(step);
+        static const int8_t kWhich[kNowCount] = {kFx1, kDrumLow, kDrumHigh, kDrumGain, kDrumPan, kEcho, kReverb};
+        for (int k = 0; k < kNowCount; k++) d.v[k] = int16_t(value(kDrums, s, kWhich[k], step));
+    }
+    return d.v;
+}
+
 int Groove::drum_param(int track, int row, int p) const {
     const int own = param(track, row, p);
     if (track != kDrums || kit_[p] == 0) return own;
@@ -2217,8 +2229,9 @@ void Groove::equalize(int t, int sub, float *mono, uint32_t n, bool half, const 
     Eq &e = eq_state_[t][sub];
     int lo = tt ? tt->low : mix_now(t, kMixLow), hi = tt ? tt->high : mix_now(t, kMixHigh);
     if (t == kDrums) {                                  // and the drum's own
-        lo += value(kDrums, sub, kDrumLow, played_step_[kDrums][sub]);
-        hi += value(kDrums, sub, kDrumHigh, played_step_[kDrums][sub]);
+        const int16_t *dv = drum_now(sub);
+        lo += dv[kNowLow];
+        hi += dv[kNowHigh];
         lo = lo < -kEqMax ? -kEqMax : lo > kEqMax ? kEqMax : lo;
         hi = hi < -kEqMax ? -kEqMax : hi > kEqMax ? kEqMax : hi;
     }
@@ -2470,14 +2483,14 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
         if (m > 0) {
             drums_[s].render_add(half, m);
             // CRUNCH (the drum's own, SYNTHESE): fewer samples, fewer steps, driven; ABIME (the kit's SON 3): how worn.
-            crunch(half, m, amount(kDrums, s, kFx1, played_step_[kDrums][s]), worn, &crush_count_[s], &crush_held_[s], nullptr, nullptr, true);
+            crunch(half, m, float(drum_now(s)[kNowFx1]) * (1.0f / float(kAmountMax)), worn, &crush_count_[s], &crush_held_[s], nullptr, nullptr, true);
             flanger(s, half, m, true);
             equalize(kDrums, s, half, m, true, &kit);
             shape(kDrums, s, half, m, true, &kit);
         }
         drum_owed_ = up2(half, mono, n, &drum_last_[s], owed) ? drum_owed_ | (1u << s) : drum_owed_ & ~(1u << s);
         // The drum's own GAIN (8 as made, squared as a fader).
-        const float g = float(value(kDrums, s, kDrumGain, played_step_[kDrums][s])) * (1.0f / float(kDrumGainStart));
+        const float g = float(drum_now(s)[kNowGain]) * (1.0f / float(kDrumGainStart));
         gains[s] = g * g;
         if (ducking) enaga_mix(lows, mono, int(n), kLevel[s] * gains[s]);   // (BAISSE's ears: only when a track uses it)
     }
@@ -2498,10 +2511,10 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
         if (!(sounding & (1u << s))) continue;
         float *const mono = monos[s];
         // The drum's PAN (from its place, 5 all the way).
-        const float at = enaga::dsp::clamp(kPan[s] + (0.5f / float(kDrumPanMax)) * float(value(kDrums, s, kDrumPan, played_step_[kDrums][s])), 0.0f, 1.0f);
+        const float at = enaga::dsp::clamp(kPan[s] + (0.5f / float(kDrumPanMax)) * float(drum_now(s)[kNowPan]), 0.0f, 1.0f);
         const float l = kLevel[s] * (1.0f - at) * 1.4f * gl * gains[s], r = kLevel[s] * at * 1.4f * gr * gains[s];
-        const float send = float(value(kDrums, s, kEcho, played_step_[kDrums][s])) * (1.0f / float(kEchoMax));
-        const float verb = float(value(kDrums, s, kReverb, played_step_[kDrums][s])) * (1.0f / float(kEchoMax));
+        const float send = float(drum_now(s)[kNowEcho]) * (1.0f / float(kEchoMax));
+        const float verb = float(drum_now(s)[kNowVerb]) * (1.0f / float(kEchoMax));
         add_mix(mix_gain_[s], mono, n, l, r, kit_l, kit_r, send, send_l_ + from, send_r_ + from,
                 verb, verb_l_ + from, verb_r_ + from);   // (> REVERB: the song's, as every track)
         meter(kDrums, mono, n, 0.5f * (l + r));
@@ -2683,9 +2696,11 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right) {
     const float top = -0.0026f / (g > 0.0052f ? g : 0.0052f);                   // (at most -0.5)
     const float k = 2.0f * enaga::dsp::exp2(-5.6f * usual) * (1.0f - over) + top * over;
     const float a = 1.0f / (1.0f + g * (g + k));
-    const float drive = 1.2f * (1.0f + 2.0f * over), back = 1.0f / (1.2f * (1.0f + 0.6f * usual) * (1.0f + 0.5f * over));   // (1.2: as loud as left out, no jump as it comes in)
+    // Warmth (simon: it lacked some): pushed harder into its input (2 instead of 1.2, the same level back out: only the
+    // loud parts round off, as an analog filter's), and the lows the peak takes away given back to the low-pass.
+    const float drive = 2.0f * (1.0f + 2.0f * over), back = 1.0f / (2.0f * (1.0f + 0.6f * usual) * (1.0f + 0.5f * over));
     const float sat = 0.03f - 0.026f * over;                                    // (the band state rounds off less: it can ring)
-    const float wl = s.wl, wb = s.wb * k, wh = s.wh;                            // (the band-pass at 1 on its centre)
+    const float wl = s.wl * (1.0f + 0.6f * usual), wb = s.wb * k, wh = s.wh;    // (the band-pass at 1 on its centre)
     // Everything glides from the last block's values to these across the block (the envelope and the knobs move by
     // blocks: a step in the cutoff, the peak or the mix of a singing filter is a click).
     const bool fresh = s.g_was < 0.0f;
@@ -2718,7 +2733,8 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right) {
     if (s.steep > 0.0f) {
         const float k2 = 1.414f, a2 = 1.0f / (1.0f + g * (g + k2)), wb2 = s.wb * k2, dst = (s.steep * on - s.steep_was * on_was) * inv;
         const float st = s.steep_was * on_was, b2 = s.wb2_was;   // (st: with the filter's own fade, on)
-        const float glide2[8] = {st, l0, b2, h0, dst, (wl - l0) * inv, (wb2 - b2) * inv, (wh - h0) * inv};
+        const float lows = 1.0f / (1.0f + 0.6f * usual), l2 = l0 * lows, l2_to = wl * lows;   // (the lows given back once, by the first)
+        const float glide2[8] = {st, l2, b2, h0, dst, (l2_to - l2) * inv, (wb2 - b2) * inv, (wh - h0) * inv};
         s.steep_was = s.steep, s.wb2_was = wb2;
         if (right) {
             float t[4] = {s.s3, s.s4, r.s3, r.s4};
@@ -2956,6 +2972,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
     beat_step_ = clock.tempo * (1.0f / (60.0f * float(ENAGA_SAMPLE_RATE)));
     if (running) beat_block_ = float(clock.position % (ENAGA_CLOCK_PPQN * 64u)) * (1.0f / float(ENAGA_CLOCK_PPQN));
     else beat_block_ += float(frames) * beat_step_, beat_block_ -= beat_block_ >= 64.0f ? 64.0f : 0.0f;
+    if (++drum_now_blocks_ >= 8) drum_now_blocks_ = 0, drum_stale_ = (1u << kSoundCount) - 1;   // (drum_now: read again)
     midi_tick(frames);                                 // MIDI OUT: the notes that end in this block, off
     if (running != was_running_) {
         was_running_ = running;

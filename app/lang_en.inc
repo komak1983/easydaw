@@ -18,9 +18,7 @@
 {"DOUCE", "SOFT"},
 {"PINCEE", "PLUCK"},
 {"CONTREBAS", "UPRIGHT"},
-{"8B CARRE", "8B SQUARE"},
-{"8B ONDE", "8B WAVE"},
-{"8B ESCALIER", "8B STAIRS"},
+{"8B BASSE", "8B BASS"},
 {"CORDES", "STRINGS"},
 {"ORGUE", "ORGAN"},
 {"CHOEUR", "CHOIR"},
@@ -29,7 +27,6 @@
 {"8B NAPPE", "8B PAD"},
 {"CLOCHES", "BELLS"},
 {"GUITARE", "GUITAR"},
-{"8B CLOCHE", "8B BELL"},
 
 // Voice effects
 {"CRUNCH SON", "SND CRUNCH"},

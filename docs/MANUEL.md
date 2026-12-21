@@ -23,7 +23,7 @@ Le [README](../README.md) suffit pour commencer. Ici, tout le détail, rangé co
  une piste         une piste                   une piste                       F7                            F4
 ```
 
-- Chaque piste a **3 menus**, un par étage : **MIDI**, **SYNTHESE**, **PISTE**. Toucher le `TRK` de la piste où l'on est ouvre ses menus ; le toucher encore passe de l'un à l'autre (MIDI, puis SYNTHESE, puis PISTE : du plus sombre au plus clair). **Tenir** un `TRK` referme les menus et montre la séquence de cette piste.
+- Chaque piste a **3 menus**, un par étage : **MIDI**, **SYNTHESE**, **PISTE**. Toucher le `TRK` de la piste où l'on est ouvre ses menus ; le toucher encore passe de l'un à l'autre (MIDI, puis SYNTHESE, puis PISTE : du plus sombre au plus clair). Ils se rouvrent là où on les a laissés (même menu, même groupe). **Tenir** un `TRK` referme les menus et montre la séquence de cette piste.
 - **GLOBAL** (`F7`) règle tout le morceau ; **MORCEAUX** (`F4`) range les morceaux sur la carte.
 - Dans chaque menu, les réglages vont **par 4**, sur les 4 boutons A, B, C, D :
   - **appuyer** sur A, B, C ou D ouvre ce groupe (le titre dit lequel, par exemple `DYNAMIQUE`, et la lettre de ce bouton est dans un carré blanc) ; rappuyer le referme ;
@@ -76,6 +76,7 @@ Tenir un `STEP` : la séquence reste à l'écran, le pas tenu est encadré et le
 
 - **`▲ / ▼` = `FORCE`** de la note (par 10 ; tenu, ça défile) ; **`◀ / ▶` = `DUREE`** (un pas par appui). On voit la note s'éclaircir ou s'allonger. `VALUE` tourné règle aussi la `FORCE`.
 - **`OCTAVE ▶` = l'octave au-dessus en plus**, **`OCTAVE ◀` = celle du dessous** (piano, nappe ; encore = l'enlève) : la note sonne doublée, un trait au-dessus ou en dessous du pas le montre. En enregistrant, rejouer le même pad dans une autre octave sur le même pas fait pareil.
+- **Tourner A-D sans appuyer** : le réglage qu'on a mis sur ce bouton (`FUNC` + bouton) monte ou descend **sur cette note seulement**, de -100 % à +100 % de sa course, jusqu'à la note suivante de la piste. Le réglage lui-même ne bouge pas. C'est lié au bouton : si on met autre chose sur A, la modulation de A pilote ce nouveau réglage. `CLR` deux fois (les automations) l'efface.
 - **Appuyer sur une lettre** ouvre sa page (son nom s'affiche dans le titre), puis les boutons A-D la règlent :
 
 | Page | A | B | C | D |

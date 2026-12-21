@@ -185,6 +185,7 @@ constexpr const char *kStripFile = "STRIP.BIN";    // every track's strip: ECHO 
 constexpr const char *kSynthFile = "DRUMSYN.BIN";   // each drum's own TIMBRE BRUIT VARIATION DISTO CLIC CHUTE, the instruments' synthesis
 constexpr const char *kDrumFile = "DRUMX.BIN";     // the drums' pages past 16 steps of each bar
 constexpr const char *kBlocksFile = "BLOCS.BIN";   // the song's blocks 1-4 (the song file holds the one playing)
+constexpr const char *kKnobFile = "PASAD.BIN";     // STEP + A-D: each step's offset of the knobs' settings, every block's
 constexpr const char *kNudgeFile = "DECALE.BIN";   // each note's DECALE (a moment before or after its step), every block's
 constexpr uint32_t kCountAll = 1u << 30;  // a StepClock length that never wraps: step_at gives steps since the start
 
@@ -453,6 +454,9 @@ public:
         groove_.reset_nudges();                          // (DECALE: each block's, after the blocks)
         if (load_bytes(kNudgeFile, groove_.nudge_memory(), Groove::nudge_bytes())) groove_.nudge_adopt();
         nudge_serial_ = groove_.nudge_serial();
+        groove_.reset_knobs();                           // (STEP + A-D: each block's, after the blocks)
+        if (load_bytes(kKnobFile, groove_.knob_memory(), Groove::knob_bytes())) groove_.knob_adopt();
+        knob_serial_ = groove_.knob_serial();
         if (load_bytes(kDrumFile, groove_.ext_memory(), groove_.ext_file_bytes())) groove_.ext_adopt();
         ext_serial_ = groove_.ext_serial();
         block_view_ = groove_.block();
@@ -2145,6 +2149,7 @@ public:
         if (i <= 3 + kRows) return kLoopFile[i - 4];
         if (i == kCopyFiles - 1) return kSynthFile;
         if (i == kCopyFiles - 6) return kNudgeFile;
+        if (i == kCopyFiles - 7) return kKnobFile;
         if (i == kCopyFiles - 4) return kStripFile;
         if (i == kCopyFiles - 5) return kChansonFile;
         if (i == kCopyFiles - 2) return kDrumFile;
@@ -2153,7 +2158,7 @@ public:
     }
     // Which part a file is: 0 both (the song, SYNTHESE's and PISTE's lanes: values and movements), else a paste's mode.
     static int copy_part(int i) {
-        if (i == 0 || i == kCopyFiles - 1 || i == kCopyFiles - 4) return 0;
+        if (i == 0 || i == kCopyFiles - 1 || i == kCopyFiles - 4 || i == kCopyFiles - 7) return 0;
         if (i == kCopyFiles - 6 || i == kCopyFiles - 2 || i == kCopyFiles - 3) return kPasteNotes;
         return kPasteSettings;
     }
@@ -2581,8 +2586,8 @@ public:
     void delete_slot(int which) {
         static const char *const kFiles[] = {kSongFile, kVoiceFile[0], kVoiceFile[1], kVoiceFile[2], kLoopFile[0],
                                              kLoopFile[1], kLoopFile[2], kLoopFile[3], kLoopFile[4], kLoopFile[5],
-                                             kLoopFile[6], kLoopFile[7], kBlocksFile, kDrumFile, kSynthFile, kStripFile, kChansonFile, kNudgeFile};
-        forget_slot(which, kFiles, 10 + kRows);
+                                             kLoopFile[6], kLoopFile[7], kBlocksFile, kDrumFile, kSynthFile, kStripFile, kChansonFile, kNudgeFile, kKnobFile};
+        forget_slot(which, kFiles, 11 + kRows);
         has_song_[which] = false;
         if (which == slot()) {                // the one here: it starts again, empty
             enaga::clock::stop();
@@ -2596,7 +2601,7 @@ public:
         mode_ = kPlaying;                      // a song opened: on TRK 1, the drums (never on the mixer: a mute by mistake)
         track_ = kDrums;
         bank_ = -1;
-        menu_ = kMenuPiste;
+        menu_ = kMenuMidi, menu_group_ = 0;
         if (to != slot()) {
             enaga::clock::stop();
             keep_song();
@@ -2792,7 +2797,7 @@ public:
                 // The track already chosen, touched again (not held, no key or knob meanwhile): its menus; open, the next.
                 if (trk_held_[i] && !trk_long_[i] && !trk_used_[i] && trk_again_[i] && mode_ == kPlaying && track_ == kTrackOrder[i]) {
                     if (bank_ >= 0 && bank_ < 4) { menu_ = (menu_ + 2) % 3; clr_bank_ = bank_; }   // MIDI > SYNTHESE > PISTE (dark to light)
-                    else track_menu(true);
+                    else track_menu();
                 }
                 trk_held_[i] = trk_fx_[i] = trk_turned_[i] = trk_again_[i] = false;
             }
@@ -2833,9 +2838,10 @@ public:
     static bool two_ways(int key) { return key == ENAGA_KEY_F2 || key == ENAGA_KEY_F3 || key == ENAGA_KEY_F4 || key == ENAGA_KEY_F8; }
     // The knobs' mode on the base screen: PISTE (the track's groups) or SYNTHESE (the note's sound), kept until another key; TRK touched
     // or held = PISTE, a note touched = SYNTHESE.
-    void track_menu(bool fresh = false) {
-        if (fresh || bank_ < 0 || bank_ > 3) bank_ = clr_bank_ = 0;
-        menu_ = kMenuMidi;                             // (first MIDI, then SYNTHESE, PISTE: towards the light, simon)
+    void track_menu() {
+        // Opened again where it was left, menu and group (simon: something left on the fire found again); the first time
+        // MIDI, then SYNTHESE, PISTE: towards the light.
+        bank_ = clr_bank_ = menu_group_;
     }
     void long_presses() {
         for (int i = 0; i < kTrackCount; i++)           // a TRK held: out of the menus, back to that track's steps
@@ -3275,6 +3281,8 @@ public:
     void update(uint32_t ms) override {
         ahead_.main_alive();
         groove_.set_meters(mode_ == kOverview || bank_shown());   // (vu-meters: measured only while shown)
+        if (mode_ == kPlaying && bank_ >= 0 && bank_ < 4 && step_held_ < 0) menu_group_ = bank_;   // (opened again there)
+        if (groove_.knobs_any()) aim_knobs();  // (STEP + A-D: what each knob moves, its value as set)
         render_pending();                      // the sound first: what audio() filed since (app/ahead.hpp)
         for (int r = 0; r < kRows; r++)        // a short press's release, kept back in case the pad landed again
             if (up_held_[r] && enaga::ms() - pad_hit_at_[r] >= kMergeMs) pad_up(r);
@@ -3809,6 +3817,9 @@ private:
         if (groove_.nudge_serial() != nudge_serial_) {      // DECALE
             if (save_bytes(kNudgeFile, groove_.nudge_memory(), Groove::nudge_bytes())) nudge_serial_ = groove_.nudge_serial();
         }
+        if (groove_.knob_serial() != knob_serial_) {        // STEP + A-D
+            if (save_bytes(kKnobFile, groove_.knob_memory(), Groove::knob_bytes())) knob_serial_ = groove_.knob_serial();
+        }
         if (groove_.synth_serial() != synth_serial_) {      // each drum's own synthesis
             groove_.synth_flush();
             if (save_bytes(kSynthFile, groove_.synth_memory(), Groove::synth_bytes())) synth_serial_ = groove_.synth_serial();
@@ -4240,7 +4251,7 @@ private:
             "VALUE: MIX DE PISTE", "LOOPER PAD 8: CHANSON", nullptr};
         static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: MIDI >", "  SYNTHESE > PISTE", "BOUTONS: SOMBRES MIDI", "  GRIS SYNTHESE", "  BLANCS PISTE", "A DROITE: VU-METRE", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
             "  LE MOUVEMENT", "CLR 1X: AUTOMATIONS", "A-D TENU: AU DEBUT", "MEME A-D: FERMER", "TRK TENU: SEQUENCE", nullptr};
-        static const char *const kStepH[] = {"EDITION (STEP TENU)", "HAUT/BAS: FORCE", "< >: DUREE", "OCTAVE <>: + OCTAVE", "APPUIE UNE LETTRE:", "A NOTE: HAUTEUR", "  DECALE GAMME TON", "  (VOIX: DEBUT FIN)",
+        static const char *const kStepH[] = {"EDITION (STEP TENU)", "HAUT/BAS: FORCE", "< >: DUREE", "OCTAVE <>: + OCTAVE", "TOURNE A-D: SON REGL.", "  +-100% SUR LA NOTE", "APPUIE UNE LETTRE:", "A NOTE: HAUTEUR", "  DECALE GAMME TON", "  (VOIX: DEBUT FIN)",
             "B REPETE: ROULEMENT", "C LIGNE: PAS ETIRE", "  DECALE MIROIR", "D MESURE: TRANSPOSE", "  HAUT/BAS DECALE", "  MIROIR (C D: LIGNE)", "DECALE: LA FIN", "  REVIENT AU DEBUT", "LACHE LE STEP: FINI",
             "CLR: EFFACE LE REGL.", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "HAUT: COPIE MESURE", "BAS: COLLE MESURE", "< >: DOUBLE MESURE",
@@ -4621,6 +4632,7 @@ private:
         for (int r = 0; r < kRows; r++) for (int k = 0; k < Groove::kMelodicSynth; k++) groove_.clear_synth_movements(track_, r, k);
         for (int k = 0; k < Groove::strip_count(track_); k++) groove_.clear_strip_movements(track_, k);
         groove_.clear_mute_movements(track_);
+        groove_.clear_knob_mods(track_);                 // (STEP + A-D's offsets: automations too, simon)
         show_text("PISTE: AUTOS EFFACEES");
     }
     // CLR held: a group's 4 at once; anything bigger asks first (OK yes, any other key no).
@@ -5024,7 +5036,7 @@ private:
     //   D MESURE (every line of the bar shown): turned, transposed, mirrored in time, mirrored high and low.
     // The arrows: FORCE (up, down) and DUREE (left, right), on any page.
     void step_knob(int k, int delta) {
-        if (step_page_ < 0) { show_text("CHOISIS: APPUIE A-D"); return; }   // nothing turns before a page is chosen
+        if (step_page_ < 0) { knob_step_turn(k, delta); return; }   // no page chosen: the knob's own setting on this note
         const int row = selected_[track_], way = delta > 0 ? 1 : -1;
         if (step_page_ == 0 && k == 1) { nudge_turn(delta); return; }
         if (step_page_ == 0 && k >= 2 && melodic_slot(track_) >= 0) {   // GAMME, TONALITE: GLOBAL's, a shortcut (the whole song, simon)
@@ -5045,6 +5057,42 @@ private:
         else if (k == 1) bar_rows(0, true);
         else if (k == 2) bar_time(0xFFu, way, false);
         else bar_time(0xFFu, 0, true);
+    }
+    // STEP held, A-D turned before a page is pushed (simon): what that knob is assigned to, moved by -100 to 100 % of its
+    // range on this note, for as long as the note (until the track's next one); the setting itself never changed.
+    void knob_step_turn(int k, int delta) {
+        const int a = assigned_[track_][k] - 1;
+        if (a < 0 || step_held_ >= kMaxSteps) {
+            char text[22] = "A LIBRE: FUNC+A";
+            text[0] = char('A' + k), text[14] = char('A' + k);
+            show_text(a < 0 ? text : "PAS ICI");
+            return;
+        }
+        aim_knobs();
+        const int v = groove_.knob_mod(track_, k, step_held_) + delta * (fast_ > 1 ? 5 : 1);
+        groove_.set_knob_mod(track_, k, step_held_, v);
+        show_value(target_name(a), groove_.knob_mod(track_, k, step_held_), true);
+    }
+    // Each track's A-D as the engine reads them (what they move, its range and value as set): every frame while
+    // some step has an offset.
+    void aim_knobs() {
+        for (int t = 0; t < kTrackCount; t++)
+            for (int k = 0; k < 4; k++) {
+                const int a = assigned_[t][k] - 1;
+                int kind = Groove::kKnobNone, x = 0, row = 0;
+                if (a < 0 || a == kEchoTime) {
+                } else if (a < 8) kind = Groove::kKnobParam, x = effect_param(a % 4, a >= 4);
+                else if (a < 12) { if (t != kDrums) kind = Groove::kKnobSynth, x = a - 8; }
+                else if (a < 16) kind = Groove::kKnobTone, x = a - 12;
+                else if (drum_k(a) >= 0) { if (t == kDrums) kind = Groove::kKnobSynth, x = drum_k(a), row = selected_[kDrums]; }
+                else if (mod2_target(a)) kind = Groove::kKnobSynth, x = a - kModT2 + 12;
+                else if (a >= kStripT) kind = Groove::kKnobStrip, x = strip_k(a);
+                else if (a >= kModT) kind = Groove::kKnobSynth, x = a - kModT;
+                else if (a >= kSynthT) { if (t == kDrums) kind = Groove::kKnobSynth, x = a - kSynthT, row = selected_[kDrums]; }
+                else if (a >= 20) kind = Groove::kKnobParam, x = kStepParams[a - 20];
+                else kind = Groove::kKnobMix, x = a - 16;
+                groove_.aim_knob(t, k, kind, x, row);
+            }
     }
     // DECALE: the note of the line chosen (each note of a chord its own), half a step before to half a step after.
     void nudge_turn(int delta) {
@@ -5553,6 +5601,11 @@ private:
         for (int step = 0; step < kSteps; step++) {
             const bool past = id_bar(first) * kSteps >= length || (first < kMaxSteps && first + step >= length);
             if (step >= per_bar || (past && length < groove_.steps_per_bar(track_, chosen))) { enaga::step_led(step + 1, 0, 0); continue; }
+            if (past) {                                // a bar past the line's end: its loop again, dim (as the screen's grey; simon
+                const bool again = length > 0 && groove_.step(track_, chosen, (first + step) % length);   // saw them dark)
+                enaga::step_led(step + 1, step == head ? 10 : 0, again ? 1 : 0);
+                continue;
+            }
             const bool on = !past && groove_.step(track_, selected_[track_], first + step);
             // A note's LED shows its force: dim for a soft note, bright for a strong one.
             int green = 1;
@@ -5589,6 +5642,7 @@ private:
     uint32_t synth_serial_ = 0, strip_serial_ = 0;
     uint32_t ext_serial_ = 0;                   // the drums' pages' serial when DRUMX.BIN was kept
     uint32_t nudge_serial_ = 0;                 // DECALE's serial when DECALE.BIN was kept
+    uint32_t knob_serial_ = 0;                  // STEP + A-D's when PASAD.BIN was kept
     uint32_t blocks_serial_ = 0;                // the blocks' serial when BLOCS.BIN was kept
     int song_cursor_ = 0;                      // the songs' screen: the song the arrows are on (its bank is shown)
     int songs_page_ = 0;                       // 0 the bank's 16 songs, 1 the banks and the recordings
@@ -5603,7 +5657,7 @@ private:
     uint32_t kept_at_ = 0;
     Recorder recorder_;
     uint8_t *file_ = nullptr;                  // room for a sound's file, to save and load
-    static constexpr int kCopyFiles = 1 + 3 + kRows + kRows + 6;   // the music, the voices, the loops, the drums' sounds, the blocks, the drums' pages
+    static constexpr int kCopyFiles = 1 + 3 + kRows + kRows + 7;   // the music, the voices, the loops, the drums' sounds, the blocks, the drums' pages
     int copy_to_ = 0, copy_left_ = 0, copy_asked_ = 0, copy_from_ = 0, copy_mode_ = 0, copy_asked_mode_ = 0, clip_song_ = -1;
     bool paste_ask_ = false;                    // F4: FUNC + DOWN asked which part (< NOTES, OK TOUT, > REGLAGES)
     uint32_t copy_asked_at_ = 0;
@@ -5678,7 +5732,8 @@ private:
     int instru_cursor_ = 0;
     int bank_ = -1, clr_bank_ = -1;                  // the group of 4 shown (A-D pushed, until another key)
     bool pad_down_[kRows] = {};
-    int menu_ = 0;                                 // the base screen's menu: kMenuPiste, kMenuSynth, kMenuMidi
+    int menu_group_ = 0;                           // the group last shown in the three menus (opened again there)
+    int menu_ = 2;                                 // the base screen's menu: kMenuPiste, kMenuSynth, kMenuMidi
     uint32_t heard_at_ = 0;                        // when a setting last played it for a moment
     int drum_one_ = -1;                       // the pencil on the drums: the drum chosen (a lower pad), or -1: all
     uint32_t calm_since_ = 0;                   // the processor guard: since when it has had room

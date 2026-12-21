@@ -2995,6 +2995,32 @@ int main() {
     }
 
 
+    // STEP + A-D (simon): a knob's offset on a note, heard from its step until the track's next note; the setting as set.
+    {
+        enaga::clock::stop();
+        Groove g;
+        g.init();
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        g.set_step(kBass, 0, 0, true);
+        g.set_step(kBass, 0, 8, true);
+        const int was = g.mix(kBass, kMixVolume);
+        g.aim_knob(kBass, 0, Groove::kKnobMix, kMixVolume);
+        g.aim_knob(kBass, 1, Groove::kKnobParam, kVelocity);
+        g.set_knob_mod(kBass, 0, 0, -100);
+        g.set_knob_mod(kBass, 1, 0, -50);
+        run_clock(120.0f, 0);
+        run(g, 0.3);                                   // (steps 0 to 2: the first note's)
+        t.check("STEP + A-D: the knob's lane moved on the note", g.mix_now(kBass, kMixVolume) == kMixMin[kMixVolume]);
+        t.check("STEP + A-D: a note setting too", g.value_at(kBass, 0, kVelocity, 0) < g.param(kBass, 0, kVelocity));
+        t.check("STEP + A-D: the setting itself kept", g.mix(kBass, kMixVolume) == was);
+        run(g, 0.9);                                   // (past step 8: the next note, no offset)
+        t.check("STEP + A-D: gone at the next note", g.mix_now(kBass, kMixVolume) == was);
+        g.set_knob_mod(kBass, 0, 8, 50);
+        g.clear_knob_mods(kBass);
+        t.check("STEP + A-D: CLR twice takes them away", g.knob_mod(kBass, 0, 8) == 0);
+        enaga::clock::stop();
+    }
+
     // GUITARE as loud as the other pianos, whatever MARTEAU (finger, pick, bow) and CORPS (simon: it clipped hard).
     {
         auto peak = [](int model, float hard, float body) {

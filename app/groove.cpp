@@ -369,7 +369,44 @@ bool Groove::has_movements(int track, int row) const {
 }
 
 int Groove::value(int track, int row, int p, int step) const {
-    return own_value(track, row, p, step);   // (DUREE: the note's own; length_units has it multiplied)
+    const int v = own_value(track, row, p, step);   // (DUREE: the note's own; length_units has it multiplied)
+    return knob_live_ && step >= 0 ? knob_param(track, p, v) : v;   // (STEP + A-D: the note's offset)
+}
+
+// STEP + A-D (simon): the knobs' lanes under the playhead with their offsets, after each look at the movements (the
+// readers see them there as any movement; without an offset, the lane as recorded).
+EASYDAW_SMALL_CODE void Groove::knob_patch() {
+    const Pattern *const pat = col_pat_;
+    const int head = col_head_;
+    if (head < 0 || pat == nullptr) return;
+    for (int t = 0; t < kTrackCount; t++)
+        for (int k = 0; k < 4; k++) {
+            const KnobTarget &g = knob_target_[t][k];
+            if (g.lane < 0) continue;
+            const int raw = col_lane(pat, g.lane)[head], off = knob_now_[t][k];
+            if (off == 0) { col_[g.lane] = int8_t(raw); continue; }
+            const int v = (raw != kNoMovement ? raw : g.base) + off * (g.hi - g.lo) / kKnobMax;
+            col_[g.lane] = int8_t(v < g.lo ? g.lo : v > g.hi ? g.hi : v);
+        }
+}
+EASYDAW_SMALL_CODE int Groove::knob_param(int track, int p, int v) const {
+    if (track < 0 || track >= kTrackCount) return v;
+    for (int k = 0; k < 4; k++) {
+        const KnobTarget &g = knob_target_[track][k];
+        const int off = knob_now_[track][k];
+        if (off == 0 || g.param != p) continue;
+        const int w = v + off * (g.hi - g.lo) / kKnobMax;
+        return w < g.lo ? g.lo : w > g.hi ? g.hi : w;
+    }
+    return v;
+}
+EASYDAW_STEP_CODE void Groove::knob_step(int track, int step) {
+    if (step < 0 || step >= kMaxSteps) return;
+    bool live = false;
+    for (int k = 0; k < 4; k++) knob_now_[track][k] = knob_store_[live_][track][k][step];
+    for (int t = 0; t < kTrackCount && !live; t++)
+        for (int k = 0; k < 4; k++) live = live || knob_now_[t][k] != 0;
+    knob_live_ = live;
 }
 
 int Groove::own_value(int track, int row, int p, int step) const {
@@ -2060,6 +2097,8 @@ void Groove::col_turn(int head) {
         col_pat_ = nullptr;
         __builtin_memset(col_, kNoMovement, sizeof col_);
         col_[kColMuteSet] = col_[kColMuteOn] = 0;
+        __builtin_memset(&knob_now_[0][0], 0, sizeof knob_now_);   // (stopped: the offsets end)
+        knob_live_ = false;
         return;
     }
     if (!drop && col_head_ == head && col_pat_ == pat) return;
@@ -2083,6 +2122,7 @@ void Groove::sync_column() {
         const int to = next_fill_ + kColAhead < kColAll ? next_fill_ + kColAhead : kColAll;
         for (int l = next_fill_; l < to; l++) next_[l] = col_lane(pat, l)[ahead];
         next_fill_ = to;
+        if (knobs_any_) knob_patch();
         return;
     }
     for (int k = 0; k < kColChecked; k++) {
@@ -2091,6 +2131,7 @@ void Groove::sync_column() {
         else col_[l] = col_lane(pat, l)[head];
         col_check_ = col_check_ + 1 < 2 * kColAll ? col_check_ + 1 : 0;
     }
+    if (knobs_any_) knob_patch();                      // (STEP + A-D)
 }
 
 void Groove::run_late_steps() {
@@ -2120,6 +2161,11 @@ EASYDAW_STEP_CODE void Groove::play_steps(int track, uint32_t rows, int i, int j
         if (rows & (1u << r)) heads[r] = i, stretches[r] = uint8_t(stretch);
     if (paused(track)) return;                          // (paused: the playhead goes on, nothing plays)
     auto on = [&](int r) { return (rows & (1u << r)) && !row_paused(track, r) && !skipped(track, r, uint32_t(i)) && step(track, r, i); };
+    if (knobs_any_ || knob_live_) {                     // STEP + A-D: a note here, its offsets (none: the last ones end)
+        bool any = false;
+        for (int r = 0; r < kRows && !any; r++) any = on(r);
+        if (any) knob_step(track, i);
+    }
     if (track == kDrums) {
         for (int r = 0; r < kRows; r++)
             if (on(r)) {

@@ -861,6 +861,61 @@ public:
         for (uint32_t i = 0; i < nudge_bytes(); i++) any = any || n[i] != 0;
         nudges_any_ = any;
     }
+    // STEP held + A-D turned (simon): each step's offset of what each track's A-D is assigned to, -100 to 100 % of its
+    // range, from that step's note until the track's next note; tied to the knob (assigned again: it moves the new
+    // setting); the setting itself never changed. Each block its own, kept in their own file (as DECALE).
+    static constexpr int kKnobMax = 100;
+    int knob_mod(int track, int k, int step) const {
+        return track >= 0 && track < kTrackCount && step >= 0 && step < kMaxSteps ? knob_store_[live_][track][k & 3][step] : 0;
+    }
+    void set_knob_mod(int track, int k, int step, int v) {
+        if (step < 0 || step >= kMaxSteps || track < 0 || track >= kTrackCount) return;
+        v = v < -kKnobMax ? -kKnobMax : v > kKnobMax ? kKnobMax : v;
+        knob_store_[live_][track][k & 3][step] = int8_t(v);
+        if (v) knobs_any_ = true;
+        knob_serial_ = knob_serial_ + 1;
+    }
+    void clear_knob_mods(int track) {                  // (CLR twice: the track's automations, these too)
+        if (track < 0 || track >= kTrackCount) return;
+        __builtin_memset(&knob_store_[live_][track][0][0], 0, 4 * kMaxSteps);
+        for (int k = 0; k < 4; k++) knob_now_[track][k] = 0;
+        knob_serial_ = knob_serial_ + 1;
+    }
+    int8_t *knob_memory() { return &knob_store_[0][0][0][0]; }
+    static constexpr uint32_t knob_bytes() { return uint32_t(kBlocks * kTrackCount * 4 * kMaxSteps); }
+    uint32_t knob_serial() const { return knob_serial_; }
+    bool knobs_any() const { return knobs_any_; }
+    void reset_knobs() {
+        __builtin_memset(&knob_store_[0][0][0][0], 0, knob_bytes());
+        __builtin_memset(&knob_now_[0][0], 0, sizeof knob_now_);
+        knobs_any_ = false;
+        knob_live_ = false;
+        knob_serial_ = knob_serial_ + 1;
+    }
+    void knob_adopt() {                                // (read from the card: any at all?)
+        const int8_t *n = &knob_store_[0][0][0][0];
+        bool any = false;
+        for (uint32_t i = 0; i < knob_bytes(); i++) any = any || n[i] != 0;
+        knobs_any_ = any;
+    }
+    // What a track's knob moves (the app's assignment, every frame): a movement lane (lane >= 0) or a note's setting
+    // (param >= 0), its range and its value as set; lane and param -1: nothing.
+    enum KnobKind : int { kKnobNone, kKnobParam, kKnobSynth, kKnobStrip, kKnobTone, kKnobMix };
+    void aim_knob(int track, int k, int kind, int a, int row = 0) {
+        if (track < 0 || track >= kTrackCount) return;
+        KnobTarget &g = knob_target_[track][k & 3];
+        int lane = -1, param = -1, lo = 0, hi = 0, base = 0;
+        if (kind == kKnobParam && a >= 0 && a < kParamCount) param = a, lo = kParamMin[a], hi = kParamMax[a];
+        else if (kind == kKnobSynth && synth_lane(track, row, a) >= 0)
+            lane = kColSynth + synth_lane(track, row, a), lo = synth_min(track, a), hi = synth_max(track, a), base = synth_get(track, row, a);
+        else if (kind == kKnobStrip && strip_lane(track, a) >= 0) {
+            const int l = strip_lane(track, a);
+            lane = kColStrip + l, lo = strip_clamp(l, -1000), hi = strip_clamp(l, 1000), base = strip_get(track, a);
+        } else if (kind == kKnobTone && tone_slot(track) >= 0 && a >= 0 && a < kToneSettings)
+            lane = kColTone + tone_slot(track) * kToneSettings + a, lo = 0, hi = kSoundMax, base = tone(track, a);
+        else if (kind == kKnobMix && a >= 0 && a < kMixCount) lane = mix_col(track, a), lo = kMixMin[a], hi = kMixMax[a], base = mix(track, a);
+        g.lane = int16_t(lane), g.param = int8_t(param), g.lo = int16_t(lo), g.hi = int16_t(hi), g.base = int16_t(base);
+    }
     int8_t *synth_memory() { return synth_buf_; }
     static constexpr uint32_t synth_bytes() { return kSynthLanes * (1 + kMaxSteps); }
     uint32_t synth_serial() const { return synth_serial_; }
@@ -1526,6 +1581,15 @@ private:
     ToneMods post_[kMelodicCount];                      // the colour of each free track's sound (see mod_mix)
     volatile uint32_t synth_serial_ = 0;
     int8_t nudge_store_[kBlocks][kTrackCount][kRows][kMaxSteps] = {};   // DECALE, each block's (nudge())
+    int8_t knob_store_[kBlocks][kTrackCount][4][kMaxSteps] = {};       // STEP + A-D: each step's offset (knob_mod())
+    int8_t knob_now_[kTrackCount][4] = {};                             // the offsets heard now (the track's last note's)
+    struct KnobTarget { int16_t lane = -1, lo = 0, hi = 0, base = 0; int8_t param = -1; };
+    KnobTarget knob_target_[kTrackCount][4];
+    volatile bool knobs_any_ = false, knob_live_ = false;   // (none stored / none heard: nothing looks)
+    volatile uint32_t knob_serial_ = 0;
+    void knob_patch();                                 // the knobs' lanes at the playhead with their offsets (col_)
+    int knob_param(int track, int p, int v) const;     // a note setting's
+    void knob_step(int track, int step);               // a note of the track on this step: its offsets heard
     volatile bool nudges_any_ = false;                 // (none anywhere: the steps don't look)
     volatile uint32_t nudge_serial_ = 0;
     int prefired_[kTrackCount][kRows] = {};            // a step played early (DECALE < 0) at the step before: its id + 1

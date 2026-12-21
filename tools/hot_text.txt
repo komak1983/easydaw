@@ -240,6 +240,9 @@ easydaw_chip_wave
 easydaw_chip_dac
 _ZZN7easydaw6Groove13chip_settingsEiENKUlfE_clEf.constprop.0.isra.0
 [step]
+_ZN7easydaw6Groove10knob_patchEv
+_ZNK7easydaw6Groove10knob_paramEiii
+_ZN7easydaw6Groove9knob_stepEii
 _ZN7easydaw9ChipVoice5startEPKNS_7ChipSetEfflbf
 easydaw_step_first
 _ZN5enaga5clock5startEv.isra.0

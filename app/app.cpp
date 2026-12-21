@@ -5694,9 +5694,9 @@ private:
             const bool global = mode_ == kOverview;   // GLOBAL: no track chosen
             if (groove_.silent(t)) { enaga::pad_led(kTrackPad[i], kMutedColour[0], kMutedColour[1], kMutedColour[2]); continue; }   // muted: white, for all
             if (!(t == track_ && !global) && !lit) { enaga::pad_led(kTrackPad[i], kTrackRest[i][0], kTrackRest[i][1], kTrackRest[i][2]); continue; }
-            const unsigned div = 1;                    // chosen or playing: full (simon: playing must stand out from the rest)
+            const unsigned on = t == track_ && !global ? 10 : 6;   // chosen: full; playing: 6/10 (simon's card)
             unsigned c[3];
-            dim_colour(kTrackColour[i], 1, div, c);
+            dim_colour(kTrackColour[i], on, 10, c);
             enaga::pad_led(kTrackPad[i], c[0], c[1], c[2]);
         }
         // The lower row: the chosen track's colour; the chosen sound brighter, a sound playing full.

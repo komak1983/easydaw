@@ -1657,33 +1657,68 @@ void easydaw_low_cut(float *restrict y, const float *restrict x, uint32_t n, flo
         const float dry = x[i], y = dry + g * back;                                                                \
         wr[at] = enaga_soft_clip(y);                                                                               \
         const float out = dry + w * (y * (1.0f - g) * 1.6f - dry);                                                 \
-        ld += 0.0322f * (dry - ld);                                                                                \
-        lw += 0.0322f * (out - lw);                                                                                \
-        x[i] = out + b * (ld - lw);                                                                                \
+        ld += 0.0448f * (dry - ld);                                                                                \
+        lw += 0.0448f * (out - lw);                                                                                \
+        ld2 += 0.0448f * (ld - ld2);                                                                               \
+        lw2 += 0.0448f * (lw - lw2);                                                                               \
+        x[i] = out + b * (ld2 - lw2);                                                                              \
         at = (at + 1u) & mask;                                                                                     \
         w += step;                                                                                                 \
         b += bstep;                                                                                                \
     }
 static uint32_t comb_far(float *restrict x, uint32_t n, float *restrict wr, const float *restrict rd, uint32_t mask,
                          uint32_t at, uint32_t whole, float frac, float *restrict state, float step, float bstep) {
-    float w = state[0], b = state[1], ld = state[2], lw = state[3];
+    float w = state[0], b = state[1], ld = state[2], lw = state[3], ld2 = state[4], lw2 = state[5];
     COMB_LOOP
-    state[0] = w, state[1] = b, state[2] = ld, state[3] = lw;
+    state[0] = w, state[1] = b, state[2] = ld, state[3] = lw, state[4] = ld2, state[5] = lw2;
     return at;
 }
 static uint32_t comb_near(float *restrict x, uint32_t n, float *line, uint32_t mask, uint32_t at, uint32_t whole,
                           float frac, float *restrict state, float step, float bstep) {
     float *const wr = line;
     const float *const rd = line;
-    float w = state[0], b = state[1], ld = state[2], lw = state[3];
+    float w = state[0], b = state[1], ld = state[2], lw = state[3], ld2 = state[4], lw2 = state[5];
     COMB_LOOP
-    state[0] = w, state[1] = b, state[2] = ld, state[3] = lw;
+    state[0] = w, state[1] = b, state[2] = ld, state[3] = lw, state[4] = ld2, state[5] = lw2;
     return at;
 }
 uint32_t easydaw_comb(float *x, uint32_t n, float *line, uint32_t mask, uint32_t at, uint32_t whole, float frac,
                       float *state, float step, float bstep) {
     return whole >= FAR_ENOUGH ? comb_far(x, n, line, line, mask, at, whole, frac, state, step, bstep)
                                : comb_near(x, n, line, mask, at, whole, frac, state, step, bstep);
+}
+
+float easydaw_energy2(const float *restrict a, const float *restrict b, uint32_t n) {
+    float s = 0.0f;
+    for (uint32_t i = 0; i < n; i++) s += a[i] * a[i] + b[i] * b[i];
+    return s;
+}
+
+// The song's DELAI: mid and side lines read d frames back (linear between two frames), each darkened, written back
+// with the feedback; the side crossed each repeat (ping-pong) and grown from the mid: centred first, then a little
+// left, a little right, further each time (simon).
+uint32_t easydaw_wide_echo(const float *restrict in_l, const float *restrict in_r, float *restrict out_l,
+                           float *restrict out_r, uint32_t n, float *m, float *s, uint32_t mask, uint32_t at, float d,
+                           float dstep, float *restrict st, const float *restrict k) {
+    const float fb = k[0], grow = k[1], seed = k[2], tone = k[3], wet = k[4], len = (float)(mask + 1u);
+    float lm = st[0], ls = st[1];
+    for (uint32_t i = 0; i < n; i++) {
+        const float rp = (float)at + len - d;
+        const uint32_t ip = (uint32_t)rp;
+        const float fr = rp - (float)ip;
+        const float m0 = m[ip & mask], m1 = m[(ip + 1u) & mask], s0 = s[ip & mask], s1 = s[(ip + 1u) & mask];
+        const float mr = m0 + fr * (m1 - m0), sr = s0 + fr * (s1 - s0);
+        lm += tone * (mr - lm);
+        ls += tone * (sr - ls);
+        m[at] = 0.5f * (in_l[i] + in_r[i]) + fb * lm;
+        s[at] = fb * (seed * lm - grow * ls);
+        out_l[i] += wet * (mr + sr);
+        out_r[i] += wet * (mr - sr);
+        at = (at + 1u) & mask;
+        d += dstep;
+    }
+    st[0] = lm, st[1] = ls;
+    return at;
 }
 
 // A drum pad's own sound (SON1-8), added: read, faded over its last frames, its filter, the offset. Stops (adds

@@ -107,7 +107,7 @@ bool Groove::init() {
         l = new float[kLoopMaxFrames];
         if (!l) return false;
     }
-    echo_fx_.init(1.0f, float(ENAGA_SAMPLE_RATE));
+    if (!echo_fx_.init()) return false;
     reverb_fx_.init();
     reverb_fx_.set(2.2f, 0.45f);
     for (enaga::dsp::Tape &t : lofi_) t.init(0.5f * float(ENAGA_SAMPLE_RATE));   // LOFI's tape at 24 kHz (half the work)
@@ -1174,6 +1174,18 @@ void Groove::reset_instrument(int track) {
         clear_strip_movements(track, k);
     }
     bass_[m].note_off();
+}
+
+// An instrument loaded: the whole track as made, as on any 90s synth (simon: one instrument's settings sound dirty on
+// another), only its notes kept: every setting (MIDI, SYNTHESE, PISTE, VOLUME, PAN) and its recorded movements.
+void Groove::reset_strip(int track) {
+    if (track < 0 || track >= kTrackCount) return;
+    for (int k = 0; k < kStripSettings; k++) {
+        if (strip_lane(track, k) < 0) continue;
+        set_strip(track, k, strip_start_k(k));
+        clear_strip_movements(track, k);
+    }
+    for (int w = 0; w < kMixCount; w++) set_mix(track, w, w == kMixVolume ? kTrackVolumeStart : 0), clear_mix_movements(track, w);
 }
 
 void Groove::set_instrument(int track, int i) {
@@ -2369,10 +2381,21 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const Tra
     if (e > 0) {
         const float amount = float(e) * (1.0f / float(kSoundMax));
         const int hold_48 = 1 + int(amount * amount * 24.0f), hold = half ? (hold_48 + 1) / 2 : hold_48;
-        const float steps = enaga::dsp::exp2(11.0f - 8.0f * amount) / lift, inv = 1.0f / steps;
+        // Only above about 150 Hz (simon: on the bass it reacted to the lows, strangely): the lows taken apart, kept
+        // clean, given back after; the level that makes a soft sound crushed harder is the highs' own.
+        float lows[ENAGA_BLOCK_FRAMES];
+        enaga_one_pole lp = {st.c_low};
+        enaga_one_pole_process(&lp, half ? 0.0385f : 0.0194f, mono, lows, int(n));
+        st.c_low = lp.y - lp.y == 0.0f ? lp.y : 0.0f;
+        enaga_mix(mono, lows, int(n), -1.0f);
+        st.c_lvl += 0.05f * (enaga::dsp::sqrt(easydaw_energy(mono, n) / float(n ? n : 1)) - st.c_lvl);
+        float c_lift = st.c_lvl > 0.2f / 6.0f ? 0.2f / st.c_lvl : 6.0f;
+        c_lift = c_lift < 1.0f ? 1.0f : c_lift;
+        const float steps = enaga::dsp::exp2(11.0f - 8.0f * amount) / c_lift, inv = 1.0f / steps;
         int32_t count = st.count;                      // (a new value every hold samples, held between)
         st.held = easydaw_crush(mono, n, st.held, &count, hold, steps, inv);
         st.count = count;
+        enaga_mix(mono, lows, int(n), 1.0f);
     }
     if (ra > 0.0f) {
         const float amount = ra;
@@ -3366,13 +3389,12 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
         dub_fx_.process(left, right, frames, dub, beat);   // DUB: its own tape delay (time glides)
         // Each only while something goes into it, and its tail after (it costs nothing the rest of the time).
         const float echo_s = enaga::dsp::clamp(0.25f * float(echo_time_) * beat, 0.05f, 0.95f), feedback = 0.45f;
-        bool echo_fed = false;
-        for (uint32_t i = 0; i < frames && !echo_fed; i++) echo_fed = send_l_[i] != 0.0f || send_r_[i] != 0.0f;
+        const bool echo_fed = easydaw_energy2(send_l_, send_r_, frames) > 0.0f;
         if (echo_fed)                                  // its repeats, until 80 dB down
             echo_tail_ = uint32_t((1.0f + echo_s * (-9.2f / enaga::dsp::log(feedback))) * float(ENAGA_SAMPLE_RATE));
         if (echo_tail_ > 0) {
-            echo_fx_.set(echo_s, feedback, 0.55f, true);
-            echo_fx_.process(send_l_, send_r_, left, right, int(frames), 1.0f);
+            echo_fx_.set(echo_s);                      // (feedback 0.45 as before: WideEcho)
+            echo_fx_.process(send_l_, send_r_, left, right, frames);
             echo_tail_ = echo_tail_ > frames ? echo_tail_ - frames : 0;
         }
         // The reverbs: TAILLE 0.7 s to 6.7 s (16: 2.2 s, as before), TON 0 dark to 32 bright. The drums': 0.15 to 2.4 s
@@ -3384,8 +3406,7 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             verb_set_ = vs * 256 + vt;
             reverb_fx_.set(2.2f * enaga::dsp::exp2(float(vs - 64) * 0.025f), 0.9f - 0.85f * float(vt) / 127.0f);
         }
-        bool verb_fed = false;
-        for (uint32_t i = 0; i < frames && !verb_fed; i++) verb_fed = verb_l_[i] != 0.0f || verb_r_[i] != 0.0f;
+        const bool verb_fed = easydaw_energy2(verb_l_, verb_r_, frames) > 0.0f;
         if (verb_fed) verb_tail_ = uint32_t((1.5f + 2.2f * enaga::dsp::exp2(float(vs - 64) * 0.025f)) * float(ENAGA_SAMPLE_RATE));
         if (verb_tail_ > 0) {
             reverb_fx_.process(verb_l_, verb_r_, left, right, frames, 0.6f);

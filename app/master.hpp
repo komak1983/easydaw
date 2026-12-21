@@ -37,7 +37,7 @@ private:
     float line_[2][kLine] = {};
     int at_ = 0;
     float wet_ = 0.0f;                                   // glides to the knob (no click)
-    float bass_ = 0.0f, low_dry_[2] = {}, low_wet_[2] = {};   // past full: the lows let through again (simon)
+    float bass_ = 0.0f, low_dry_[2][2] = {}, low_wet_[2][2] = {};   // the lows (under ~350 Hz) always the mix's own (simon)
 };
 
 // The mastering (F7, EFFETS, the 4 below): GRAVE and AIGU (shelves, -12 to 12 dB), COMPRESSEUR (0 off to 32: the
@@ -72,6 +72,24 @@ private:
     float cut_[2] = {};                                 // the low cut's lows, taken away
     static constexpr float kCutG = 0.0078f;             // one pole at about 60 Hz (48 kHz)
     float sat_in_ = 0.0f, sat_out_ = 0.0f, sat_gain_ = 0.5f;   // SATURATION: the levels in and out, its gain back
+};
+
+// The song's DELAI (the sends' echo): a ping-pong that starts in the middle and widens at each repeat, a little
+// left, a little right, further each time (simon: not always left first, the mix kept balanced). Audio context, but
+// for init().
+class WideEcho {
+public:
+    bool init();
+    void set(float seconds) { want_ = seconds * (0.5f * float(ENAGA_SAMPLE_RATE)); }
+    // Adds the echoes of in to out (other buffers; frames even, up to a block). At 24 kHz (as HalfReverb: half the
+    // work, and nothing a darkening echo misses).
+    void process(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t frames);
+
+private:
+    static constexpr uint32_t kLine = 32768;            // (1.36 s at 24 kHz: 2^n, wraps with a mask)
+    float *mid_ = nullptr, *side_ = nullptr;
+    uint32_t at_ = 0;
+    float now_ = -1.0f, want_ = 12000.0f, st_[2] = {}, was_l_ = 0.0f, was_r_ = 0.0f;
 };
 
 // The master's input: a steep safety low cut (24 dB an octave, 20 Hz: the basses' subs kept), always there (simon: no parametric EQ on the

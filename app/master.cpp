@@ -98,12 +98,14 @@ void Color::process(float *left, float *right, uint32_t frames, int vowel, int r
 
 void Mastering::process(float *left, float *right, uint32_t frames, int low, int high, int comp, int limit) {
     using namespace enaga::dsp;
-    // SATURATION (the old LIMITEUR), first (simon: the compressor last, just before the limiter): its own gain, x6 at
-    // 1 to x127 at 32 (+42 dB), into a tape-like curve (u - 4/27 u^3, flat past 1.5: gritty when pushed); then brought back to
+    // SATURATION (the old LIMITEUR), first (simon: the compressor last, just before the limiter): its own gain (below),
+    // into a tape-like curve (u - 4/27 u^3, flat past 1.5: gritty when pushed); then brought back to
     // the level that came in (the average heard, measured on both sides), never above it: never louder (a child,
     // with headphones). At 0, nothing.
     if (limit > 0) {
-        const float drive = 6.0f * exp2(float(limit - 1) * (4.4f / 126.0f));
+        // Gentle first (simon: far too brutal, it began at x6): x1 at 0, x1.2 at a quarter, x2.4 half way, x7 at three
+        // quarters, x32 at the top (+30 dB): the knob's course in octaves of drive, squared.
+        const float x = float(limit) * (1.0f / 127.0f), drive = exp2(5.0f * x * x);
         float sums[2] = {0.0f, 0.0f};                  // (the curve: Enaga's soft clip, loops.ti.c)
         easydaw_saturate(left, frames, drive, sums);
         easydaw_saturate(right, frames, drive, sums);
@@ -229,6 +231,41 @@ void MasterFx::process(float *left, float *right, uint32_t frames, int filter, i
     }
 }
 
+bool WideEcho::init() {
+    mid_ = new float[kLine];
+    side_ = new float[kLine];
+    if (!mid_ || !side_) return false;
+    for (uint32_t i = 0; i < kLine; i++) mid_[i] = side_[i] = 0.0f;
+    return true;
+}
+
+void WideEcho::process(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t frames) {
+    for (; frames > ENAGA_BLOCK_FRAMES; frames -= ENAGA_BLOCK_FRAMES, in_l += ENAGA_BLOCK_FRAMES, in_r += ENAGA_BLOCK_FRAMES,
+         out_l += ENAGA_BLOCK_FRAMES, out_r += ENAGA_BLOCK_FRAMES)
+        process(in_l, in_r, out_l, out_r, ENAGA_BLOCK_FRAMES);
+    const uint32_t h = frames / 2;
+    if (h == 0) return;
+    if (now_ < 0.0f) now_ = want_;
+    // A new time glides there over about a quarter second (a tape's pitch bend, no click).
+    float to = now_ + (want_ - now_) * (float(h) * (1.0f / 6000.0f) < 1.0f ? float(h) * (1.0f / 6000.0f) : 1.0f);
+    to = to < 32.0f ? 32.0f : to > float(kLine - 4) ? float(kLine - 4) : to;
+    float dl[ENAGA_BLOCK_FRAMES / 2], dr[ENAGA_BLOCK_FRAMES / 2], wl[ENAGA_BLOCK_FRAMES / 2] = {}, wr[ENAGA_BLOCK_FRAMES / 2] = {};
+    easydaw_halve(dl, in_l, h);
+    easydaw_halve(dr, in_r, h);
+    // feedback 0.45, the side x -1.8 each repeat (ping-pong, wider), seeded by 0.25 of the mid; darker each time
+    static const float k[5] = {0.45f, 1.8f, 0.25f, 0.75f, 0.85f};
+    at_ = easydaw_wide_echo(dl, dr, wl, wr, h, mid_, side_, kLine - 1, at_, now_, (to - now_) / float(h), st_, k);
+    now_ = to;
+    if (!(st_[0] - st_[0] == 0.0f && st_[1] - st_[1] == 0.0f)) {   // (the safety: never stuck)
+        st_[0] = st_[1] = 0.0f;
+        for (uint32_t i = 0; i < kLine; i++) mid_[i] = side_[i] = 0.0f;
+        return;
+    }
+    float was[2] = {was_l_, was_r_};                  // each new sample, and halfway from the one before
+    easydaw_up2_add(out_l, out_r, wl, wr, h, was);
+    was_l_ = was[0], was_r_ = was[1];
+}
+
 void SafetyCut::process(float *left, float *right, uint32_t frames) {
     if (!set_) {
         enaga_biquad_design(&c1_, ENAGA_BIQUAD_HIGH_PASS, 20.0f, 0.5412f, 0.0f, float(ENAGA_SAMPLE_RATE));
@@ -332,9 +369,10 @@ void Dub::process(float *left, float *right, uint32_t frames, float dub, float b
 // as it was come back in, all of them at 127, so the comb rings over a bass that stays.
 void Comb::process(float *left, float *right, uint32_t frames, int amount, float hz) {
     using namespace enaga::dsp;
-    constexpr float kFull = 80.0f;
-    const float target = clamp(float(amount) * (1.0f / kFull), 0.0f, 1.0f);
-    const float bass_target = clamp((float(amount) - kFull) * (1.0f / (127.0f - kFull)), 0.0f, 1.0f);
+    // The whole course for the comb (simon: it is far better from 300-400 Hz up): the lows under about 350 Hz (12 dB an
+    // octave) always the mix's own, given back clean, so it can be turned up hard with the bass and drums still there.
+    const float target = clamp(float(amount) * (1.0f / 127.0f), 0.0f, 1.0f);
+    const float bass_target = 1.0f;
     if (target <= 0.0f && wet_ <= 0.0f) { bass_ = 0.0f; return; }
     const float period = clamp(float(ENAGA_SAMPLE_RATE) / (hz > 1.0f ? hz : 130.8f), 8.0f, float(kLine - 4));
     const int whole = int(period);
@@ -345,10 +383,10 @@ void Comb::process(float *left, float *right, uint32_t frames, int amount, float
     // The ring longer as it turns up, kept from running away (soft clip), the level about the same, the comb's lows
     // swapped for the mix's (loops.ti.c).
     for (int c = 0; c < 2; c++) {
-        float st[4] = {from, bass_from, low_dry_[c], low_wet_[c]};
+        float st[6] = {from, bass_from, low_dry_[c][0], low_wet_[c][0], low_dry_[c][1], low_wet_[c][1]};
         const uint32_t at = easydaw_comb(side[c], frames, line_[c], uint32_t(mask), uint32_t(at_), uint32_t(whole), frac, st, step,
                                          bass_step);
-        low_dry_[c] = st[2], low_wet_[c] = st[3];
+        low_dry_[c][0] = st[2], low_wet_[c][0] = st[3], low_dry_[c][1] = st[4], low_wet_[c][1] = st[5];
         if (c == 1) at_ = int(at), wet_ = st[0], bass_ = st[1];
     }
 }

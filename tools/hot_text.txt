@@ -194,7 +194,10 @@ player_run_stereo
 player_run_mono16
 _ZN7easydaw6Groove9add_underEPKfPfmiiff
 clarinet_far
+easydaw_wide_echo
 stereo_delay_chunk
+enaga_stereo_delay_process
+enaga_stereo_delay_set
 _ZN7easydaw9WindVoice4blowEPKfPfmf
 comb_near
 _ZN7easydaw10HalfReverb7processEPKfS2_PfS3_mf
@@ -223,7 +226,7 @@ _ZN7easydaw6Groove5meterEiPKfmff.part.0
 _ZN7easydawL3up2EPKfPfmS2_b
 easydaw_bow
 enaga_delay_read_linear
-enaga_stereo_delay_process
+_ZN7easydaw8WideEcho7processEPKfS2_PfS3_m
 easydaw_wind_out
 cubic
 enaga_soft_clip_buffer
@@ -311,7 +314,6 @@ _ZN7easydaw6Groove7prefireEiiii.part.0
 _ZNK7easydaw6Groove9arp_everyEii
 _ZN7easydaw10SliceVoice9new_grainEi
 _ZN7easydaw9WindVoice4tuneEf
-enaga_stereo_delay_set
 _ZNK7easydaw6Groove10drum_paramEiii
 _ZZN7easydaw6Groove5startEiifiENKUliiE1_clEii
 _ZN7easydaw6Groove7swap_toEi

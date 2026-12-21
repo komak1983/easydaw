@@ -1,8 +1,6 @@
 # EasyDAW
 
-> **Développeurs d'apps SmplTrek / Enaga, lisez ceci d'abord :** [docs/DEVELOPERS.md](docs/DEVELOPERS.md). Sur cette machine, c'est le cache du processeur (256 Ko pour le code et les données) qui limite, pas le calcul. Ce qu'on a appris en supprimant les clics d'EasyDAW, avec la méthode de mesure dans l'émulateur. Et une astuce qui a divisé par deux le processeur : compiler les boucles audio avec le compilateur gratuit de TI (cl6x), que GitHub télécharge tout seul ([comment faire](docs/DEVELOPERS.md#loops-give-the-hot-ones-to-tis-compiler)).
->
-> **SmplTrek / Enaga app developers, read this first:** [docs/DEVELOPERS.md](docs/DEVELOPERS.md). On this unit the processor's cache (256 KB for code and data) is the limit, not the arithmetic: what we learned removing EasyDAW's clicks, and how to measure it in the emulator. And the trick that halved the processor load: build your audio loops with TI's free compiler (cl6x), which GitHub Actions can download on its own ([how](docs/DEVELOPERS.md#loops-give-the-hot-ones-to-tis-compiler)).
+> **[Notes pour les développeurs](#pour-les-développeurs)** : nos trouvailles pour faire tourner une app vite et bien sur la SmplTrek / Enaga. / *[Notes for developers](docs/DEVELOPERS.md): what we learned making an app run fast and well on the SmplTrek / Enaga.*
 
 <p align="center"><img src="docs/img/ecran-ouverture.png" width="256" alt="L'écran d'ouverture d'EasyDAW : une groovebox dessinée, et le nom EASYDAW"></p>
 
@@ -73,6 +71,21 @@ C'est tout ce qu'il faut pour faire tourner un premier rythme.
 Tout le reste (chaque menu, chaque réglage, le micro, les blocs, le MIDI, et tous les raccourcis triés par geste) est dans **[le manuel](docs/MANUEL.md)**, rangé par étages, du bas vers le haut :
 
 **MIDI** (les notes) → **SYNTHESE** (l'instrument) → **PISTE** (les effets de la piste) → **GLOBAL** (tout le morceau) → **MORCEAUX** (la carte SD)
+
+---
+
+## Pour les développeurs
+
+Tout ce qu'on a appris en écrivant EasyDAW est réuni sur **une seule page : [docs/DEVELOPERS.md](docs/DEVELOPERS.md)** (en anglais). Tout est libre : servez-vous.
+
+- **Le cache, pas le calcul** : sur cette machine, c'est le cache du processeur (256 Ko pour le code et les données) qui limite. [Ce qui a marché](docs/DEVELOPERS.md#the-one-thing-to-know-the-cache-is-the-bottleneck-not-the-arithmetic), et [garder le code du son dans le bloc rapide](docs/DEVELOPERS.md#keep-the-sounds-code-in-the-fast-block-check-it-after-every-change) (`tools/hot_check.py`, `tools/hot_text.txt`).
+- **Le compilateur gratuit de TI (cl6x)** pour les boucles audio : la moitié du processeur, et GitHub le télécharge tout seul. [Comment faire](docs/DEVELOPERS.md#loops-give-the-hot-ones-to-tis-compiler).
+- **Calculer le son 2 blocs en avance** (2,7 ms) pour absorber les pics : [le tampon](docs/DEVELOPERS.md#absorbing-the-peaks-left-compute-the-sound-a-little-ahead-appaheadhpp).
+- **Batterie, voix et basses à 24 kHz** : [moitié moins de calcul](docs/DEVELOPERS.md#half-the-rate-where-the-ear-allows-24-khz).
+- **Une erreur du compilateur GCC** qui décale une écriture, et le garde-fou dans la construction : [l'adresse avancée deux fois](docs/DEVELOPERS.md#a-compiler-fault-to-look-for-an-address-bumped-twice).
+- **Les encodeurs** : ce qu'Enaga envoie vraiment, et une accélération agréable : [la méthode](docs/DEVELOPERS.md#encoders-one-detent-an-event-accelerate-by-the-time-between-detents).
+- **Un journal sur la carte SD** au lieu de photos d'écran : [comment](docs/DEVELOPERS.md#a-journal-on-the-card-instead-of-photos).
+- **Mesurer dans l'émulateur**, bloc par bloc : [la méthode](docs/DEVELOPERS.md#measuring-the-emulator-reproduces-the-unit).
 
 ---
 

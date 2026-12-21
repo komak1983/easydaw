@@ -496,7 +496,7 @@ public:
     // The tempo (wide range): x2 from 3 detents in a row, x5 from 7, x10 from 11 (each under 120 ms apart).
     int tempo_fast() const { return tempo_fast_; }
     // How much a detent is worth: on the wide ranges (0-127) a fast spin goes up to x8, on the others x4 at most.
-    int accel(int range) const { return range > 64 ? fast_ : fast_ > 4 ? 4 : fast_; }
+    int accel(int range) const { const int most = range > 64 ? 16 : range / 8 > 1 ? range / 8 : 1; return fast_ > most ? most : fast_; }
     void set_tempo(int t) {
         t = t < kTempoMin ? kTempoMin : t > kTempoMax ? kTempoMax : t;
         if (t == tempo_) return;
@@ -2508,7 +2508,7 @@ public:
         if (encoder != 0 || live_count_ == 0) return;
         const int total = int(live_frames() / 48000u);
         const int last = total > int(kLiveWindow / 48000u) ? total - int(kLiveWindow / 48000u) : 0;
-        live_start_ += delta * (fast_ > 4 ? 4 : fast_);
+        live_start_ += delta * (fast_ > 8 ? 8 : fast_);
         live_start_ = live_start_ < 0 ? 0 : live_start_ > last ? last : live_start_;
         if (preview_on_) live_seek_ = true;
         show_value("DEPUIS (S)", live_start_, false);
@@ -3237,10 +3237,10 @@ public:
             spun_at_[encoder] = at;
             spun_way_[encoder] = delta;
             const int pace = pace_[encoder];
-            // (two detents first: a slow careful turn never jumps)
-            fast_ = spin_[encoder] < 3 || pace >= 50 ? 1 : pace >= 30 ? 2 : pace >= 18 ? 3 : pace >= 11 ? 4 : pace >= 7 ? 6 : 8;
+            // (the first detent always 1: a careful touch never jumps; simon: tiny knobs, 0-127 in a quick half turn)
+            fast_ = spin_[encoder] < 2 || pace >= 60 ? 1 : pace >= 40 ? 2 : pace >= 25 ? 4 : pace >= 15 ? 8 : pace >= 9 ? 12 : 16;
             lg("E", int(at)), lg(" m", int(mode_)), lg(" ", encoder), lg(" ", raw), lg(">", delta), lg(" ", int(gap > 99999 ? 99999 : gap)), lg(" x", fast_), lg_end();
-            tempo_fast_ = fast_ >= 6 ? 10 : fast_ >= 4 ? 5 : fast_ >= 2 ? 2 : 1;
+            tempo_fast_ = fast_ >= 12 ? 10 : fast_ >= 8 ? 5 : fast_ >= 2 ? 2 : 1;
         }
         if (knob_test) {                               // logged: the newest first
             help_enc_ = true;

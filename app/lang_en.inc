@@ -81,6 +81,9 @@
 {"MINEUR", "MINOR"},
 {"DORIEN", "DORIAN"},
 {"JAPON", "JAPAN"},
+{"MIN.HAR", "H.MINOR"},
+{"MIXO", "MIXO"},
+{"ORIENT", "ORIENT"},
 {"BOUT", "PART"},
 
 // Settings
@@ -595,6 +598,7 @@
 {"TEST BOUTONS", "KNOB TEST"},
 {"BTN RECU PRIS  MS  X", "KNB SENT TOOK  MS  X"},
 {"VALUE: SON ICONE", "VALUE: ITS ICON"},
+{"VALUE APPUYE: NOM", "PUSH VALUE: NAME"},
 {"SANS ICONE", "NO ICON"},
 {"ETOILE", "STAR"},
 {"COEUR", "HEART"},

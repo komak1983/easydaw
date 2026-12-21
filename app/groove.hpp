@@ -248,18 +248,20 @@ constexpr int kMasterLengthStart = 16;
 constexpr int kOldMasters = 4;            // version 11: no scale or key
 constexpr int kMastersV18 = 6;            // versions 12 to 18: no mastering
 constexpr int kMasterMin[kMasterAll] = {-64, 0, 0, 0, 0, 0, 0, 0, -12, -12, 0, 0, 0, -12, 0, 0, 0, 0, 0, 0};   // (before version 19: -10 to 10, 0 to 10)
-constexpr int kMasterMax[kMasterAll] = {64, 127, 127, 127, 6, 11, 127, 127, 12, 12, 127, 32, 127, 12, 127, 127, kCombNotes - 1, 127, 127, 0};   // (0-32, FILTRE +-16 before version 26; DUREE still 32)
+constexpr int kMasterMax[kMasterAll] = {64, 127, 127, 127, 9, 11, 127, 127, 12, 12, 127, 32, 127, 12, 127, 127, kCombNotes - 1, 127, 127, 0};   // (0-32, FILTRE +-16 before version 26; DUREE still 32)
 // The master settings that went 0-32 (FILTRE +-16) before version 26, and now go further.
 constexpr bool master_scaled(int p) { return p != kMasterScale && p != kMasterKey && p != kMasterLow && p != kMasterHigh && p != kMasterLength && p != kMasterTranspose; }
 // A song setting as a new song has it (the song's reverb: its TAILLE and TON half way).
 constexpr int master_start(int p) { return p == kMasterLength ? kMasterLengthStart : p == kMasterVerbSize || p == kMasterVerbTone ? 64 : 0; }
 constexpr int master_start_v25(int p) { return p == kMasterLength ? kMasterLengthStart : p == kMasterVerbSize || p == kMasterVerbTone ? 16 : 0; }
 // The scales, as semitones above the key, a row each (row 0 the lowest): PENTA MINEUR (as made), PENTA MAJEUR,
-// MAJEUR, MINEUR, BLUES, DORIEN, JAPON (in sen).
-constexpr int kScaleCount = 7;
+// MAJEUR, MINEUR, BLUES, DORIEN, JAPON (in sen); then (simon 21 Dec) MINEUR HARMONIQUE, MIXOLYDIEN, ORIENT (double harmonic).
+constexpr int kScaleCount = 10;
+static_assert(kMasterMax[kMasterScale] == kScaleCount - 1, "GAMME: one value a scale");
 constexpr int kScales[kScaleCount][8] = {
     {0, 3, 5, 7, 10, 12, 15, 17}, {0, 2, 4, 7, 9, 12, 14, 16}, {0, 2, 4, 5, 7, 9, 11, 12}, {0, 2, 3, 5, 7, 8, 10, 12},
-    {0, 3, 5, 6, 7, 10, 12, 15}, {0, 2, 3, 5, 7, 9, 10, 12}, {0, 1, 5, 7, 10, 12, 13, 17}};
+    {0, 3, 5, 6, 7, 10, 12, 15}, {0, 2, 3, 5, 7, 9, 10, 12}, {0, 1, 5, 7, 10, 12, 13, 17},
+    {0, 2, 3, 5, 7, 8, 11, 12}, {0, 2, 4, 5, 7, 9, 10, 12}, {0, 1, 4, 5, 7, 8, 11, 12}};
 // The key as semitones from C: DO to FA# up, SOL to SI down (so the notes stay near where they were).
 constexpr int key_shift(int key) { return key <= 6 ? key : key - 12; }
 // Each track's instruments, in the order OK goes through them (the voices have one: OK is CHOP / MELODY there).

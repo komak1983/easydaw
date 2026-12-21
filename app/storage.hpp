@@ -49,6 +49,8 @@ bool live_new(char *out, uint32_t max, char *shown, uint32_t shown_max);
 // The live recordings' names given (LIVE/NOMS.BIN): read (false: none yet) and written whole.
 bool live_names_load(void *data, uint32_t bytes);
 bool live_names_save(const void *data, uint32_t bytes);
+bool live_icons_load(void *data, uint32_t bytes);
+bool live_icons_save(const void *data, uint32_t bytes);
 // The song chosen last, kept in the data folder itself (0 if none).
 void save_last_slot(int slot);
 int load_last_slot();   // -1 if none was ever kept (the first time on this card)

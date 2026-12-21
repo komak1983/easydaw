@@ -140,7 +140,7 @@ constexpr int8_t kDrumFamily[kKitCount][kRows] = {
     {0, 1, 2, 3, 4, 5, 6, 6}, {0, 1, 3, 6, 3, 5, 5, 6}, {7, 7, 7, 7, 7, 7, 7, 7}};
 // Notes' names, a semitone each from DO; the scales' and keys' names (F7, GAMME).
 const char *const kPitchNames[12] = {"DO", "DO#", "RE", "MIB", "MI", "FA", "FA#", "SOL", "SOL#", "LA", "SIB", "SI"};
-const char *const kScaleNames[kScaleCount] = {"PENTA-", "PENTA+", "MAJEUR", "MINEUR", "BLUES", "DORIEN", "JAPON"};
+const char *const kScaleNames[kScaleCount] = {"PENTA-", "PENTA+", "MAJEUR", "MINEUR", "BLUES", "DORIEN", "JAPON", "MIN.HAR", "MIXO", "ORIENT"};
 // "SOL 2": a MIDI note's name and octave (C2, MIDI 36, is DO 1, as the bass's lowest).
 void note_name(int midi, char *out) {
     const char *name = kPitchNames[((midi % 12) + 12) % 12];
@@ -2493,6 +2493,26 @@ public:
         if (len == 0) n.file[0] = 0;
         live_names_save(live_names_, sizeof live_names_);
     }
+    int live_icon(const char *file) const {
+        for (const LiveIcon &n : live_icons_) if (n.file[0] && same_file(n.file, file)) return n.icon;
+        return 0;
+    }
+    void set_live_icon(const char *file, int icon) {   // (as set_live_label: its place, else a free one, else a gone one's)
+        int at = -1;
+        for (int i = 0; i < kLiveLabels && at < 0; i++) if (live_icons_[i].file[0] && same_file(live_icons_[i].file, file)) at = i;
+        for (int i = 0; i < kLiveLabels && at < 0; i++) if (!live_icons_[i].file[0]) at = i;
+        for (int i = 0; i < kLiveLabels && at < 0; i++) {
+            bool there = false;
+            for (int j = 0; j < live_count_; j++) there = there || same_file(lives_[j].name, live_icons_[i].file);
+            if (!there) at = i;
+        }
+        if (at < 0) at = 0;
+        LiveIcon &n = live_icons_[at];
+        for (int i = 0; i < 4; i++) n.file[i] = file[i];
+        n.file[4] = 0, n.icon = uint8_t(icon);
+        if (icon == 0) n.file[0] = 0;
+        live_icons_save(live_icons_, sizeof live_icons_);
+    }
     void start_rename() {
         if (live_count_ == 0) return;
         stop_preview();
@@ -2529,6 +2549,8 @@ public:
         if (!live_names_read_) {
             live_names_read_ = true;
             if (!live_names_load(live_names_, sizeof live_names_)) for (LiveName &n : live_names_) n.file[0] = 0;
+            if (!live_icons_load(live_icons_, sizeof live_icons_)) for (LiveIcon &n : live_icons_) n.file[0] = 0;
+            for (LiveIcon &n : live_icons_) n.file[4] = 0, n.icon = n.icon < kFavourites ? n.icon : 0;
             for (LiveName &n : live_names_) n.file[4] = 0, n.label[8] = 0;
         }
         if (live_scanning_) return;
@@ -3282,6 +3304,14 @@ public:
         if (mode_ == kHelp && !knob_test) return;
         const int raw = delta;
         uint32_t gap = 0;
+        if (mode_ == kSongs && songs_page_ == 1 && encoder == 4 && renaming_ < 0) {   // ENREGISTREMENTS: VALUE = its icon, as a song's
+            if (live_count_ == 0) return;
+            const char *file = lives_[live_cursor_].name;
+            const int now = (live_icon(file) + kFavourites + (delta > 0 ? 1 : -1)) % kFavourites;
+            set_live_icon(file, now);
+            show_text(kFavouriteNames[now]);
+            return;
+        }
         if (mode_ == kSongs && songs_page_ == 1) { live_turn(encoder, delta); return; }
         if (mode_ == kSongs && encoder == 4) {         // MORCEAUX: VALUE = the song's icon (simon: the ones he loves marked)
             const int i = song_cursor_;
@@ -4388,7 +4418,7 @@ private:
         static const char *const kOverH[] = {"GLOBAL (F7)", "TRK: MUET, TENU: SEUL", "(LES PADS JOUENT)", "A-D APPUYE: GROUPES", "  DU MORCEAU", "A-D SEULS: LIBRES", "SOUS ECRAN: BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
             "FUNC+BAS: COLLE BLOC", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+< >: DOUBLER", "CLR TENU: EFFACER",
-            "VALUE: SON ICONE", "REC: EXPORT WAV", "SOUS ECRAN: ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: RENOMMER", nullptr};
+            "VALUE: SON ICONE", "REC: EXPORT WAV", "SOUS ECRAN: ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE APPUYE: NOM", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",
             "CLR TENU: EFFACER", "CRAYON: RETOUR", nullptr};
         static const char *const kOverF[] = {"FUNC (GLOBAL)", "HAUT: COPIE BLOC", "BAS: COLLE BLOC", "< >: DOUBLE LE BLOC", "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER",
@@ -4555,6 +4585,7 @@ private:
                     for (int c = 0; num[c] && n < 20; c++) t[n++] = num[c];
                     t[n++] = 'S', t[n] = 0;
                     say(canvas, 4, y, t, i == live_cursor_ ? 0 : 12);
+                    if (const int ic = live_icon(lives_[i].name)) icon(canvas, 116, y, small_icon(kFavouriteIcons[ic]), 7, i == live_cursor_ ? 0 : 12);   // its icon (VALUE)
                 }
                 if (preview_on_) {                       // where it is (and where it starts)
                     const uint32_t total = live_frames() ? live_frames() : 1;
@@ -6014,6 +6045,8 @@ private:
     struct LiveName { char file[5]; char label[9]; };
     static constexpr int kLiveLabels = 32;
     LiveName live_names_[kLiveLabels] = {};
+    struct LiveIcon { char file[5]; uint8_t icon; };   // each recording's icon (VALUE turned; ICONES.BIN)
+    LiveIcon live_icons_[kLiveLabels] = {};
     bool live_names_read_ = false;
     int renaming_ = -1;                          // the letter being changed (-1: not renaming)
     char rename_buf_[9] = {};

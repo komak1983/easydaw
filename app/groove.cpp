@@ -2893,20 +2893,35 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right, int p
     const float dl = (wl - li) * inv, dp = (wb - pi) * inv, dh = (wh - hi) * inv, don = (on - oi) * inv;
     const float l0 = li, h0 = hi;                                               // (the 24 dB stage glides the same)
     s.g_was = g, s.a_was = a, s.k_was = k, s.back_was = back, s.wl_was = wl, s.wb_was = wb, s.wh_was = wh;
-    const float glide[16] = {gi, ai, ki, bi, li, pi, hi, oi, dg, da, dk, db, dl, dp, dh, don};
-    float s1, s2;
-    if (right) {                                       // both sides in one loop: the glides once, two filters side by side
-        float st[4] = {s.s1, s.s2, r.s1, r.s2};
-        easydaw_filter_stereo(mono, right, n, st, glide, drive, sat);   // (loops.ti.c: TI's cl6x)
-        s1 = st[0], s2 = st[1];
-        const float r1 = st[2], r2 = st[3];
-        r.s1 = r1, r.s2 = r2;
-        if (!(r1 - r1 == 0.0f && r2 - r2 == 0.0f)) r.s1 = r.s2 = r.s3 = r.s4 = 0.0f;   // (the safety: never stuck)
-    } else {
-        float st[2] = {s.s1, s.s2};
-        easydaw_filter_mono(mono, n, st, glide, drive, sat);
-        s1 = st[0], s2 = st[1];
+    float glide[16] = {gi, ai, ki, bi, li, pi, hi, oi, dg, da, dk, db, dl, dp, dh, don};
+    // A far jump of the cutoff (ENV FILTRE's note, up to 4 octaves in a block): g and a glided straight, each on its own,
+    // no longer went together half way and the filter ran away (a burst of noise at full level). Cut in short pieces,
+    // the cutoff by octaves, a worked out at each end. An ordinary move: one piece, as it was.
+    const float jump = g > gi ? g / gi : gi / g;
+    const uint32_t cuts = jump < 1.5f ? 1u : jump < 4.0f ? 4u : 8u, len = n / cuts;
+    const float ratio = cuts > 1 ? enaga::dsp::exp2(enaga::dsp::log2(g / gi) / float(cuts)) : 1.0f;
+    float s1 = s.s1, s2 = s.s2;
+    for (uint32_t c = 0; c < cuts; c++) {
+        const uint32_t at = c * len, some = c + 1 < cuts ? len : n - at;
+        if (cuts > 1) {
+            const bool last = c + 1 == cuts;
+            const float to = last ? g : glide[0] * ratio, kt = last ? k : glide[2] + dk * float(some);
+            const float at_to = last ? a : 1.0f / (1.0f + to * (to + kt)), one = 1.0f / float(some);
+            glide[8] = (to - glide[0]) * one, glide[9] = (at_to - glide[1]) * one;
+        }
+        if (right) {                                   // both sides in one loop: the glides once, two filters side by side
+            float st[4] = {s1, s2, r.s1, r.s2};
+            easydaw_filter_stereo(mono + at, right + at, some, st, glide, drive, sat);   // (loops.ti.c: TI's cl6x)
+            s1 = st[0], s2 = st[1], r.s1 = st[2], r.s2 = st[3];
+        } else {
+            float st[2] = {s1, s2};
+            easydaw_filter_mono(mono + at, some, st, glide, drive, sat);
+            s1 = st[0], s2 = st[1];
+        }
+        if (cuts > 1)
+            for (int q = 0; q < 8; q++) glide[q] += glide[8 + q] * float(some);
     }
+    if (right && !(r.s1 - r.s1 == 0.0f && r.s2 - r.s2 == 0.0f)) r.s1 = r.s2 = r.s3 = r.s4 = 0.0f;   // (the safety: never stuck)
     s.s1 = s1, s.s2 = s2;
     if (!(s1 - s1 == 0.0f && s2 - s2 == 0.0f)) s.s1 = s.s2 = s.s3 = s.s4 = 0.0f, s.g_was = -1.0f;   // (the safety: never stuck)
     if (over > 0.0f)                                                            // past 100: never louder than 0.7

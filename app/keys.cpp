@@ -548,12 +548,7 @@ uint32_t WindVoice::envelope(float *amp, uint32_t frames) {
         }
         const float mul = stage_ == kRelease ? release_keep_ : stage_ == kHold ? 0.9999f : 1.0f;
         const float add = stage_ == kAttack ? attack_step_ : stage_ == kHold ? 0.85f * 0.0001f : 0.0f;
-        float *const o = amp + done;
-        for (uint32_t i = 0; i < n; i++) {
-            a = a * mul + add;
-            a = a < 1.0f ? a : 1.0f;
-            o[i] = a;
-        }
+        a = easydaw_env_curve(amp + done, n, a, mul, add);   // (loops.ti.c)
         done += n;
         if (stage_ == kAttack && a >= 1.0f) stage_ = kHold;
         if (closing) stage_ = kRelease;
@@ -604,14 +599,8 @@ void WindVoice::play(float *x, uint32_t n, float dt) {
     switch (instrument_) {
     case kOrgan: {
         const float r = cos_turns(dt), q = sin_turns(dt);
-        float s = sin_turns(p), c = cos_turns(p);
-        for (uint32_t i = 0; i < n; i++) {
-            const float s2 = 2.0f * s * c, c2 = 1.0f - 2.0f * s * s, s3 = s * (3.0f - 4.0f * s * s);
-            x[i] = 0.5f * (s + 0.6f * s2 + 0.4f * s3 + 0.25f * 2.0f * s2 * c2);
-            const float nc = c * r - s * q;
-            s = s * r + c * q;
-            c = nc;
-        }
+        float sc[2] = {sin_turns(p), cos_turns(p)};
+        easydaw_organ(x, n, sc, r, q);                 // (loops.ti.c)
         p = wrap(p + float(n) * dt);
         break;
     }
@@ -635,19 +624,9 @@ void WindVoice::play(float *x, uint32_t n, float dt) {
         enaga_oscillator_reset(&o, p);
         enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SAW, d1, 1.0f / d1, 1.0f, 0.5f);
         p = wrap(p + float(n) * d1);
-        float l1 = f1_low_, b1 = f1_band_, l2 = f2_low_, b2 = f2_band_, br = breath_lp_;
-        uint32_t seed = seed_;
-        for (uint32_t i = 0; i < n; i++) {
-            const float saw = x[i];
-            l1 += f1 * b1;
-            b1 += f1 * (saw - l1 - 0.25f * b1);
-            l2 += f2 * b2;
-            b2 += f2 * (saw - l2 - 0.3f * b2);
-            seed = seed * 1664525u + 1013904223u;
-            br += 0.2f * (float(int32_t(seed >> 8) - (1 << 23)) * (1.0f / float(1 << 23)) - br);
-            x[i] = 0.35f * (b1 + 0.6f * b2) + 0.15f * saw + 0.03f * br;
-        }
-        f1_low_ = l1, f1_band_ = b1, f2_low_ = l2, f2_band_ = b2, breath_lp_ = br, seed_ = seed;
+        float cs[5] = {f1_low_, f1_band_, f2_low_, f2_band_, breath_lp_};
+        easydaw_choir(x, n, cs, &seed_, f1, f2);       // (loops.ti.c)
+        f1_low_ = cs[0], f1_band_ = cs[1], f2_low_ = cs[2], f2_band_ = cs[3], breath_lp_ = cs[4];
         break;
     }
     default: {
@@ -691,15 +670,7 @@ void WindVoice::render_body(float *out, uint32_t frames) {
         play(x, n, dt);
         if (breath_ > 0.0f) {                          // SOUFFLE: a breath following the level, shaped by the filter below
             const float air = 0.25f * breath_ * (1.0f / float(1 << 23));
-            uint32_t seed = seed_;
-            float lp = air_lp_;
-            for (uint32_t i = 0; i < n; i++) {
-                seed = seed * 1664525u + 1013904223u;
-                const float wn = air * float(int32_t(seed >> 8) - (1 << 23));
-                lp += 0.05f * (wn - lp);
-                x[i] += (wn - lp) * (amp[i] < 1.0f ? amp[i] : 1.0f);
-            }
-            seed_ = seed, air_lp_ = lp;
+            easydaw_wind_breath(x, amp, n, &air_lp_, &seed_, air);   // (loops.ti.c)
         }
     }
     const float g = 1.0f - exp(-6.2831853f * cutoff_ / kRate);
@@ -710,14 +681,9 @@ void WindVoice::render_body(float *out, uint32_t frames) {
         enaga_one_pole_process(&p2, open0, x, x, int(n));
         lp1_ = p1.y, lp2_ = p2.y;
     } else {
-        float l1 = lp1_, l2 = lp2_;
-        for (uint32_t i = 0; i < n; i++) {
-            const float gg = open0 + open1 * amp[i];
-            l1 += gg * (x[i] - l1);
-            l2 += gg * (l1 - l2);
-            x[i] = l2;
-        }
-        lp1_ = l1, lp2_ = l2;
+        float ls[2] = {lp1_, lp2_};
+        easydaw_open_lp(x, amp, n, ls, open0, open1);  // (loops.ti.c)
+        lp1_ = ls[0], lp2_ = ls[1];
     }
     if (w.drive > 0.0f) {
         enaga_soft_clip_buffer(x, int(n), 1.0f + 2.0f * w.drive);
@@ -728,14 +694,9 @@ void WindVoice::render_body(float *out, uint32_t frames) {
     const float level = 0.2f * velocity_ * (1.0f + 0.25f * swing), swell = blown ? 4.0f : 1.0f, top = blown ? 1.0f : 2.0f;
     float lv = level_ >= 0.0f ? level_ : level;
     const float dl = (level - lv) / float(n > 0 ? n : 1);
-    float hp = hp_;
-    for (uint32_t i = 0; i < n; i++) {
-        hp += 0.004f * (x[i] - hp);
-        const float a = swell * amp[i], gain = a < top ? a : top;
-        lv += dl;
-        out[i] += (x[i] - hp) * gain * lv;
-    }
-    hp_ = hp;
+    float hs[2] = {hp_, lv};
+    easydaw_wind_out(out, x, amp, n, hs, swell, top, dl);   // (loops.ti.c)
+    hp_ = hs[0], lv = hs[1];
     level_ = stage_ == kIdle ? -1.0f : lv;
 }
 

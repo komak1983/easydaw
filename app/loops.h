@@ -137,6 +137,20 @@ void easydaw_flute(const float *amp, float *x, uint32_t n, easydaw_tube *t);
 void easydaw_clarinet(const float *amp, float *x, uint32_t n, easydaw_tube *t);
 void easydaw_reed(const float *amp, float *x, uint32_t n, easydaw_tube *t);   // oboe, sax
 
+// An envelope's stage written to o: a = min(a mul + add, 1). The new a.
+float easydaw_env_curve(float *o, uint32_t n, float a, float mul, float add);
+// The organ: a sine turned by rotation (r q: cos and sin of dt) and its 2nd, 3rd and 4th harmonics. state: s c.
+void easydaw_organ(float *x, uint32_t n, float *state, float r, float q);
+// The choir: two formants (f1, f2) on the saw in x, a little breath. state: l1 b1 l2 b2 breath; seed.
+void easydaw_choir(float *x, uint32_t n, float *state, uint32_t *seed, float f1, float f2);
+// SOUFFLE on the winds: breath less its lows, following the level (amp, at most 1). state: lp; seed.
+void easydaw_wind_breath(float *x, const float *amp, uint32_t n, float *lp, uint32_t *seed, float air);
+// The sax: two low-passes opening with its level (open0 + open1 amp). state: l1 l2.
+void easydaw_open_lp(float *x, const float *amp, uint32_t n, float *state, float open0, float open1);
+// The winds' end: the lows trimmed (0.004), times min(swell amp, top) and a gliding level, added. state: hp lv.
+void easydaw_wind_out(float *out, const float *x, const float *amp, uint32_t n, float *state, float swell, float top,
+                      float dl);
+
 #ifdef __cplusplus
 }
 #endif

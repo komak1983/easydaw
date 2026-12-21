@@ -775,3 +775,76 @@ void easydaw_reed(const float *restrict amp, float *restrict x, uint32_t n, easy
     if (t->bi >= FAR_ENOUGH && t->si >= FAR_ENOUGH) reed_far(amp, x, n, t);
     else reed_near(amp, x, n, t);
 }
+
+float easydaw_env_curve(float *restrict o, uint32_t n, float a, float mul, float add) {
+    for (uint32_t i = 0; i < n; i++) {
+        a = a * mul + add;
+        a = a < 1.0f ? a : 1.0f;
+        o[i] = a;
+    }
+    return a;
+}
+
+void easydaw_organ(float *restrict x, uint32_t n, float *restrict state, float r, float q) {
+    float s = state[0], c = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        const float s2 = 2.0f * s * c, c2 = 1.0f - 2.0f * s * s, s3 = s * (3.0f - 4.0f * s * s);
+        x[i] = 0.5f * (s + 0.6f * s2 + 0.4f * s3 + 0.25f * 2.0f * s2 * c2);
+        const float nc = c * r - s * q;
+        s = s * r + c * q;
+        c = nc;
+    }
+    state[0] = s, state[1] = c;
+}
+
+void easydaw_choir(float *restrict x, uint32_t n, float *restrict state, uint32_t *restrict seed_io, float f1, float f2) {
+    float l1 = state[0], b1 = state[1], l2 = state[2], b2 = state[3], br = state[4];
+    uint32_t seed = *seed_io;
+    for (uint32_t i = 0; i < n; i++) {
+        const float saw = x[i];
+        l1 += f1 * b1;
+        b1 += f1 * (saw - l1 - 0.25f * b1);
+        l2 += f2 * b2;
+        b2 += f2 * (saw - l2 - 0.3f * b2);
+        seed = seed * 1664525u + 1013904223u;
+        br += 0.2f * ((float)((int32_t)(seed >> 8) - (1 << 23)) * (1.0f / (float)(1 << 23)) - br);
+        x[i] = 0.35f * (b1 + 0.6f * b2) + 0.15f * saw + 0.03f * br;
+    }
+    state[0] = l1, state[1] = b1, state[2] = l2, state[3] = b2, state[4] = br, *seed_io = seed;
+}
+
+void easydaw_wind_breath(float *restrict x, const float *restrict amp, uint32_t n, float *restrict lp_io,
+                         uint32_t *restrict seed_io, float air) {
+    uint32_t seed = *seed_io;
+    float lp = *lp_io;
+    for (uint32_t i = 0; i < n; i++) {
+        seed = seed * 1664525u + 1013904223u;
+        const float wn = air * (float)((int32_t)(seed >> 8) - (1 << 23));
+        lp += 0.05f * (wn - lp);
+        x[i] += (wn - lp) * (amp[i] < 1.0f ? amp[i] : 1.0f);
+    }
+    *seed_io = seed, *lp_io = lp;
+}
+
+void easydaw_open_lp(float *restrict x, const float *restrict amp, uint32_t n, float *restrict state, float open0, float open1) {
+    float l1 = state[0], l2 = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        const float gg = open0 + open1 * amp[i];
+        l1 += gg * (x[i] - l1);
+        l2 += gg * (l1 - l2);
+        x[i] = l2;
+    }
+    state[0] = l1, state[1] = l2;
+}
+
+void easydaw_wind_out(float *restrict out, const float *restrict x, const float *restrict amp, uint32_t n,
+                      float *restrict state, float swell, float top, float dl) {
+    float hp = state[0], lv = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        hp += 0.004f * (x[i] - hp);
+        const float a = swell * amp[i], gain = a < top ? a : top;
+        lv += dl;
+        out[i] += (x[i] - hp) * gain * lv;
+    }
+    state[0] = hp, state[1] = lv;
+}

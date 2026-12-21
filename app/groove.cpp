@@ -1774,10 +1774,10 @@ EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, i
     } else {
         velocity *= g * g;
     }
-    // A free voice, or else the one playing longest: 4 at most (grains cost), the LOOPER's 8 sounds 8.
+    // A free voice, or else the one playing longest: 6 at most (grains cost), the LOOPER's 8 sounds 8.
     int pick = 0;
     SliceVoice *voices = voices_[slot];
-    const int players = lean_ > 1 ? (mode == kLoop ? 4 : 2) : lean_ > 0 ? (mode == kLoop ? 6 : 3) : mode == kLoop ? kVoicePolyphony : 4;
+    const int players = lean_ > 1 ? (mode == kLoop ? 4 : 2) : lean_ > 0 ? (mode == kLoop ? 6 : 3) : mode == kLoop ? kVoicePolyphony : 6;
     for (int v = 0; v < players; v++) {
         if (!voices[v].active()) { pick = v; break; }
         if (voices[v].age() > voices[pick].age()) pick = v;

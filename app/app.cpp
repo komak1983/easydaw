@@ -2427,12 +2427,12 @@ public:
                 if (mixer) {                           // GLOBAL / FX + TRK: let go, mute it or hear it again; held, SOLO
                     fx_muted_ = true;
                 } else if (mode_ == kPlaying) {
+                    // TRK touched: that track's steps (no menu opened, simon). The same again, let go: its menus, then
+                    // PISTE, SYNTHESE, MIDI in turn (on release, so a hold never flashes one). Another track while a menu
+                    // is open: the same menu and group on it. Held: the menus close, back to its steps (long_presses).
+                    trk_again_[i] = trk_back_[i] == kTrackOrder[i];
                     track_ = kTrackOrder[i];
-                    // TRK touched: its menus; the same again: PISTE, SYNTHESE, MIDI in turn. Another track: the same menu
-                    // and group as on the one before (simon).
-                    if (trk_back_[i] == track_ && bank_ >= 0) { menu_ = (menu_ + 1) % 3; clr_bank_ = bank_; trk_used_[i] = true; }
-                    else if (bank_ >= 0 && bank_ < 4) clr_bank_ = bank_;
-                    else track_menu(true);
+                    if (!trk_again_[i] && bank_ >= 0 && bank_ < 4) clr_bank_ = bank_;
                 } else if (mode_ == kTrack) {
                     if (track_ == kTrackOrder[i] && (track_ == kDrums || is_voice(track_)) && drum_one_ >= 0) drum_one_ = -1;   // all the drums / pads
                     else if (track_ == kTrackOrder[i]) mode_ = track_back_mode_;   // the same again: back where it came from
@@ -2504,9 +2504,12 @@ public:
         for (int i = 0; i < kTrackCount; i++)
             if (kTrackPad[i] == pad) {
                 if (trk_held_[i] && !trk_long_[i] && trk_fx_[i]) mute_track(i, false);
-                // Held a while and let go, no knob turned: its settings. A knob turned while it was held set that
-                // track (the held key is what the knob sets): back to the track chosen before.
-                trk_held_[i] = trk_fx_[i] = trk_turned_[i] = false;
+                // The track already chosen, touched again (not held, no key or knob meanwhile): its menus; open, the next.
+                if (trk_held_[i] && !trk_long_[i] && !trk_used_[i] && trk_again_[i] && mode_ == kPlaying && track_ == kTrackOrder[i]) {
+                    if (bank_ >= 0 && bank_ < 4) { menu_ = (menu_ + 1) % 3; clr_bank_ = bank_; }
+                    else track_menu(true);
+                }
+                trk_held_[i] = trk_fx_[i] = trk_turned_[i] = trk_again_[i] = false;
             }
         const int row = row_of_pad(pad);
         if (row < 0) return;
@@ -2552,11 +2555,11 @@ public:
         menu_ = kMenuPiste;
     }
     void long_presses() {
-        for (int i = 0; i < kTrackCount; i++)           // a TRK held: the knobs are the track's (no pencil), and stay so when let go
+        for (int i = 0; i < kTrackCount; i++)           // a TRK held: out of the menus, back to that track's steps
             if (trk_held_[i] && !trk_fx_[i] && !trk_used_[i] && !trk_long_[i] && mode_ == kPlaying && now_ - trk_since_[i] >= kLongMs) {
                 trk_long_[i] = true;
                 track_ = kTrackOrder[i];
-                track_menu();
+                bank_ = clr_bank_ = -1;
             }
         for (int k : {int(ENAGA_KEY_F2), int(ENAGA_KEY_F3), int(ENAGA_KEY_F8)})
             if (key_held_[k] && !key_long_[k] && now_ - key_since_[k] >= kLongMs) {
@@ -2592,10 +2595,6 @@ public:
             if (trk_held_[i] && !trk_long_[i] && now_ - trk_since_[i] >= kLongMs) {
                 trk_long_[i] = true;
                 if (trk_fx_[i]) { mute_track(i, true); continue; }
-                if (!trk_used_[i]) {                   // what letting go will do (a knob turned first: that track)
-                    show_text("LACHE: REGLAGES");
-                    show_until_ = now_ + 1500;
-                }
             }
     }
     void short_press(int key) {
@@ -3688,7 +3687,7 @@ private:
             "STEP TENU: CETTE NOTE", "F8: LE SON EN DETAIL", "TRK ENCORE: MENU", "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE",
             "VALUE: MIX DE PISTE", "LOOPER PAD 8: CHANSON", nullptr};
         static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: PISTE >", "  SYNTHESE > MIDI", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
-            "  LE MOUVEMENT", "CLR 1X: AUTOMATIONS", "A-D TENU: AU DEBUT", "MEME A-D: FERMER", nullptr};
+            "  LE MOUVEMENT", "CLR 1X: AUTOMATIONS", "A-D TENU: AU DEBUT", "MEME A-D: FERMER", "TRK TENU: SEQUENCE", nullptr};
         static const char *const kStepH[] = {"CETTE NOTE (STEP)", "A HAUTEUR B DUREE", "C FORCE", "APPUIE B: ROULEMENT", "  (VOIX: DEBUT FIN)", "APPUIE A: RETOUR", "ACCORD: LA NOTE DE", "  LA LIGNE CHOISIE",
             "TENU PUIS TOURNE:", "  SEULEMENT CE PAS", "TENU: NE POSE PAS", "CLR: EFFACE LE REGL.", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "< >: ETIRER LA LIGNE", "HAUT: COPIE MESURE", "BAS: COLLE MESURE",
@@ -4820,6 +4819,7 @@ private:
     bool key_held_[ENAGA_KEY_COUNT] = {}, key_long_[ENAGA_KEY_COUNT] = {};
     uint32_t key_since_[ENAGA_KEY_COUNT] = {};
     bool trk_held_[kTrackCount] = {}, trk_long_[kTrackCount] = {};
+    bool trk_again_[kTrackCount] = {};         // a TRK pad pressed on the track already chosen (let go: its menus)
     bool trk_used_[kTrackCount] = {}, trk_turned_[kTrackCount] = {};   // a TRK pad's press done something / a knob
     int trk_back_[kTrackCount] = {};                                      // the track chosen before it
     uint32_t trk_since_[kTrackCount] = {};

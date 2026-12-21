@@ -5782,20 +5782,25 @@ private:
             enaga::pad_led(kPadOfRow[r], colour[0] * on / 10, colour[1] * on / 10, colour[2] * on / 10);
         }
         // VALUE's ring (simon): the chosen track's colour, whole (the ring shows no brightness, only colour: dimmed by
-        // the volume, orange read red), off at volume 0; white when it is muted; GLOBAL: the tracks' colours in turn. A red flash when the end of the mix is held down (it would have clipped).
+        // the volume, orange read red), off at volume 0; white when it is muted; GLOBAL: white pulsing on the beat. Recording: the beats (white on the bar's first). A red flash when the end of the mix is held down (it would have clipped).
         {
             const uint32_t overs = groove_.overs();
             if (overs != overs_seen_) overs_seen_ = overs, clip_until_ = now_ + 150;
             const auto level = [](int v, int) { return v <= 0 ? 0u : 10u; };
+            const uint64_t sixteenth = uint64_t(enaga::clock::sixteenth_ticks), at = enaga::clock::state().position;
+            const bool ticking = recording_ && enaga::clock::running();   // recording (simon): the ring is the metronome
             if (now_ < clip_until_) {
                 enaga::value_led(10, 0, 0);
-            } else if (mode_ == kOverview) {           // GLOBAL: all the tracks' colours in turn, slowly (white is a muted track's)
+            } else if (ticking && at % (sixteenth * 4) >= sixteenth) {   // between the beats: off
+                enaga::value_led(0, 0, 0);
+            } else if (ticking && at % (sixteenth * 16) < sixteenth) {    // the bar's first beat: white
+                enaga::value_led(10, 10, 10);
+            } else if (ticking) {                                         // the other beats: the track's colour
+                enaga::value_led(colour[0], colour[1], colour[2]);
+            } else if (mode_ == kOverview) {           // GLOBAL (simon): white pulsing on the tempo (half of each beat lit), still when stopped
                 const unsigned l = level(groove_.volume(), kVolumeMax);
-                const uint32_t at = now_ % 7000u, i = at / 1000u, f = at % 1000u;   // a second a colour, gliding to the next
-                const uint8_t *c0 = kTrackColour[i], *c1 = kTrackColour[(i + 1) % kTrackCount];
-                unsigned rgb[3];
-                for (int k = 0; k < 3; k++) rgb[k] = ((unsigned(c0[k]) * (1000u - f) + unsigned(c1[k]) * f) / 1000u * l + 5u) / 10u;
-                enaga::value_led(rgb[0], rgb[1], rgb[2]);
+                const bool lit = !enaga::clock::running() || at % (sixteenth * 4) < sixteenth * 2;
+                enaga::value_led(lit ? l : 0, lit ? l : 0, lit ? l : 0);
             } else if (groove_.silent(track_)) {
                 enaga::value_led(kMutedColour[0], kMutedColour[1], kMutedColour[2]);
             } else {

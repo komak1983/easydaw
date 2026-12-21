@@ -18,6 +18,11 @@ void Limiter::process(float *left, float *right, uint32_t frames) {
     const uint32_t at = at_;
     const float block_peak = easydaw_peak2(left, right, frames);   // the loudest of the block (loops.ti.c, as below)
     if (block_peak > 1.0f) overs_ = overs_ + 1;     // (over 0 dB: it would have clipped)
+    if (watch_) {                                   // (the menus' vu-meter, left and right)
+        const float l = easydaw_peak2(left, left, frames), r = easydaw_peak2(right, right, frames);
+        if (l > peak_l_) peak_l_ = l;
+        if (r > peak_r_) peak_r_ = r;
+    }
     if (gain_ >= 1.0f && hold_ <= kCeiling && block_peak <= kCeiling) {   // nothing to do: only late
         easydaw_late2(left, right, frames, delay_l_, delay_r_, at, mask);
         at_ = (at + frames) & mask;
@@ -93,8 +98,58 @@ void Color::process(float *left, float *right, uint32_t frames, int vowel, int r
 
 void Mastering::process(float *left, float *right, uint32_t frames, int low, int high, int comp, int limit) {
     using namespace enaga::dsp;
-    // COMPRESSEUR: Enaga's compressor (feed-forward, soft knee, in dB). The amount glides to the knob (a block at a
-    // time), so the threshold and makeup never step. Past half way it lets go faster (150 ms to 20 ms): it pumps.
+    // SATURATION (the old LIMITEUR), first (simon: the compressor last, just before the limiter): its own gain, x6 at
+    // 1 to x127 at 32 (+42 dB), into a tape-like curve (u - 4/27 u^3, flat past 1.5: gritty when pushed); then brought back to
+    // the level that came in (the average heard, measured on both sides), never above it: never louder (a child,
+    // with headphones). At 0, nothing.
+    if (limit > 0) {
+        const float drive = 6.0f * exp2(float(limit - 1) * (4.4f / 126.0f));
+        float sums[2] = {0.0f, 0.0f};                  // (the curve: Enaga's soft clip, loops.ti.c)
+        easydaw_saturate(left, frames, drive, sums);
+        easydaw_saturate(right, frames, drive, sums);
+        const float in = sums[0], out = sums[1];
+        sat_in_ += 0.15f * (in - sat_in_);                    // about 20 ms, block by block
+        sat_out_ += 0.15f * (out - sat_out_);
+        float want = sat_out_ > 1e-6f ? sat_in_ / sat_out_ : 1.0f / drive;
+        want = want > 1.0f ? 1.0f : want;
+        // The same average, squarer, sounds louder (simon: it boosted): a little under it, more as it drives (-4 dB at 127).
+        want *= 1.0f / (1.0f + 0.6f * float(limit) * (1.0f / 127.0f));
+        const float from = sat_gain_, step = (want - from) / float(frames ? frames : 1);
+        easydaw_ramp2(left, right, frames, from, step);
+        sat_gain_ = want;
+    } else {
+        sat_in_ = sat_out_ = 0.0f;
+        sat_gain_ = 0.5f;
+    }
+    // Always: a gentle low cut (6 dB an octave, about 60 Hz), so the deepest lows don't swell the mix.
+    for (int s = 0; s < 2; s++) {                      // (Enaga's one-pole, block by block, taken off the sound)
+        float *x = s ? right : left;
+        enaga_one_pole p = {cut_[s]};
+        float lows[ENAGA_BLOCK_FRAMES];
+        for (uint32_t done = 0; done < frames; done += ENAGA_BLOCK_FRAMES) {
+            const int n = int(frames - done < ENAGA_BLOCK_FRAMES ? frames - done : ENAGA_BLOCK_FRAMES);
+            enaga_one_pole_process(&p, kCutG, x + done, lows, n);
+            enaga_mix(x + done, lows, n, -1.0f);
+        }
+        cut_[s] = p.y;
+    }
+    const float gl = exp2(float(low) * (1.0f / 6.02f)) - 1.0f, gh = exp2(float(high) * (1.0f / 6.02f)) - 1.0f;
+    if (low != 0 || high != 0 || gl_ != 0.0f || gh_ != 0.0f) {   // (GRAVE and AIGU glide across the block: a dB step clicked)
+        constexpr float kLowG = 0.0322f, kHighG = 0.279f;   // 250 Hz and 2.5 kHz, as the tracks'
+        float *side[2] = {left, right};
+        const float inv = 1.0f / float(frames ? frames : 1), dl = (gl - gl_) * inv, dh = (gh - gh_) * inv;
+        for (int s = 0; s < 2; s++) {
+            float st[4] = {gl_, gh_, low_[s], high_[s]};
+            easydaw_eq(side[s], frames, st, dl, dh, kLowG, kHighG);   // (loops.ti.c, as the tracks')
+            low_[s] = st[2], high_[s] = st[3];
+        }
+        gl_ = gl, gh_ = gh;
+    } else {
+        low_[0] = low_[1] = high_[0] = high_[1] = 0.0f;
+    }
+    // COMPRESSEUR, last before the limiter (simon), after GRAVE and AIGU (they make room for it): Enaga's compressor
+    // (feed-forward, soft knee, in dB). The amount glides to the knob (a block at a time), so the threshold and makeup
+    // never step. Past half way it lets go faster (150 ms to 20 ms): it pumps.
     if (comp > 0 || comp_now_ > 0.0f) {
         const float want = float(comp);
         const float step = 1.0f;                       // (a notch a block: the threshold and makeup in steps too small to hear)
@@ -120,55 +175,6 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
         }
         drive_ = drive, back_ = back;
         if (comp == 0 && comp_now_ <= 0.0f) comp_.reset();
-    }
-    // Always: a gentle low cut (6 dB an octave, about 60 Hz), so the deepest lows don't swell the mix.
-    for (int s = 0; s < 2; s++) {                      // (Enaga's one-pole, block by block, taken off the sound)
-        float *x = s ? right : left;
-        enaga_one_pole p = {cut_[s]};
-        float lows[ENAGA_BLOCK_FRAMES];
-        for (uint32_t done = 0; done < frames; done += ENAGA_BLOCK_FRAMES) {
-            const int n = int(frames - done < ENAGA_BLOCK_FRAMES ? frames - done : ENAGA_BLOCK_FRAMES);
-            enaga_one_pole_process(&p, kCutG, x + done, lows, n);
-            enaga_mix(x + done, lows, n, -1.0f);
-        }
-        cut_[s] = p.y;
-    }
-    // SATURATION (the old LIMITEUR), before GRAVE and AIGU (so they don't drive it): its own gain, x6 at 1 to x127
-    // at 32 (+42 dB), into a tape-like curve (u - 4/27 u^3, flat past 1.5: gritty when pushed); then brought back to
-    // the level that came in (the average heard, measured on both sides), never above it: never louder (a child,
-    // with headphones). At 0, nothing.
-    if (limit > 0) {
-        const float drive = 6.0f * exp2(float(limit - 1) * (4.4f / 126.0f));
-        float sums[2] = {0.0f, 0.0f};                  // (the curve: Enaga's soft clip, loops.ti.c)
-        easydaw_saturate(left, frames, drive, sums);
-        easydaw_saturate(right, frames, drive, sums);
-        const float in = sums[0], out = sums[1];
-        sat_in_ += 0.15f * (in - sat_in_);                    // about 20 ms, block by block
-        sat_out_ += 0.15f * (out - sat_out_);
-        float want = sat_out_ > 1e-6f ? sat_in_ / sat_out_ : 1.0f / drive;
-        want = want > 1.0f ? 1.0f : want;
-        // The same average, squarer, sounds louder (simon: it boosted): a little under it, more as it drives (-4 dB at 127).
-        want *= 1.0f / (1.0f + 0.6f * float(limit) * (1.0f / 127.0f));
-        const float from = sat_gain_, step = (want - from) / float(frames ? frames : 1);
-        easydaw_ramp2(left, right, frames, from, step);
-        sat_gain_ = want;
-    } else {
-        sat_in_ = sat_out_ = 0.0f;
-        sat_gain_ = 0.5f;
-    }
-    const float gl = exp2(float(low) * (1.0f / 6.02f)) - 1.0f, gh = exp2(float(high) * (1.0f / 6.02f)) - 1.0f;
-    if (low != 0 || high != 0 || gl_ != 0.0f || gh_ != 0.0f) {   // (GRAVE and AIGU glide across the block: a dB step clicked)
-        constexpr float kLowG = 0.0322f, kHighG = 0.279f;   // 250 Hz and 2.5 kHz, as the tracks'
-        float *side[2] = {left, right};
-        const float inv = 1.0f / float(frames ? frames : 1), dl = (gl - gl_) * inv, dh = (gh - gh_) * inv;
-        for (int s = 0; s < 2; s++) {
-            float st[4] = {gl_, gh_, low_[s], high_[s]};
-            easydaw_eq(side[s], frames, st, dl, dh, kLowG, kHighG);   // (loops.ti.c, as the tracks')
-            low_[s] = st[2], high_[s] = st[3];
-        }
-        gl_ = gl, gh_ = gh;
-    } else {
-        low_[0] = low_[1] = high_[0] = high_[1] = 0.0f;
     }
 }
 

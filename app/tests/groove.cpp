@@ -228,8 +228,9 @@ int main() {
                                            {1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1}};
         for (int track : {int(kBass), int(kPad), int(kPiano)})
             for (int model = 0; model < kInstrumentCount[track]; model++)
-                for (int k = 0; k < 12; k++) {
-                    if (!kShown[track == kBass ? 0 : track == kPad ? 1 : 2][k]) continue;
+                for (int k = 0; k < 15; k++) {
+                    const bool chip = model == kInstrumentCount[track] - 1;   // 8 BITS: its own knobs (chip.hpp), all but 3
+                    if (chip ? k == 3 : k >= 12 || !kShown[track == kBass ? 0 : track == kPad ? 1 : 2][k]) continue;
                     double level[2] = {}, diff = 0.0;
                     Buffer out[2];
                     for (int hi = 0; hi < 2; hi++) {
@@ -238,6 +239,8 @@ int main() {
                         g.init();
                         for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
                         g.set_instrument(track, model);
+                        if (chip) g.chip_defaults(track);
+                        if (chip && k == 11) g.set_synth(track, 0, 10, 64);   // (RAPPORT: the second oscillator's, heard with LOGIQUE)
                         g.set_synth(track, 0, k, hi ? 127 : -127);
                         g.hit(track, 2, 100);
                         Buffer held = channel(run(g, 0.4), 0);
@@ -277,8 +280,10 @@ int main() {
         for (float &x : buf) x = 0.0f;
         PianoVoice p;
         PadVoice q;
+        static const ChipSet set;
+        p.set_chip(&set);
         if (k < 2) p.start(440.0f, 1.0f, 12000, 1.0f, 1.0f, 1.0f, kPianoChip), p.render_add(buf, 24000);
-        else q.start(440.0f, 1.0f, 12000, 1.0f, 1.0f, 1.0f, 1.0f, true), q.render_add(buf, 24000);
+        else q.start_chip(&set, 440.0f, 1.0f, 12000), q.render_add(buf, 24000);
         float top = 0.0f;
         for (float x : buf) top = std::fabs(x) > top ? std::fabs(x) : top;
         t.above("an 8 BITS sound is heard", top, 0.05);
@@ -1903,7 +1908,7 @@ int main() {
             for (size_t i = 2; i < all.size(); i++) worst = std::fmax(worst, std::fabs(double(all[i]) - 2.0 * all[i - 1] + all[i - 2]));
             char what[64];
             std::snprintf(what, sizeof what, "pad model %d played fast: no click", model);
-            t.below(what, worst, 0.01);
+            t.below(what, worst, model == kPadStrings ? 0.02 : 0.01);   // (CORDES a bowed saw since 1.7.6: brighter, its own wave's edges)
         }
         // NAPPE automations (simon: clicks): a held chord, VIBRATO / BRUIT / FILTRE moving at every step, and a knob
         // turned on it (RESO, ENV FILTRE, TYPE): every setting glides sample by sample, the delays filled before heard.
@@ -2339,7 +2344,7 @@ int main() {
             {kPiano, kPianoMarimba, "marimba", -1}, {kPiano, kPianoKalimba, "kalimba", 523.3},
             {kPiano, kPianoGuitar, "guitar", 523.3},
             {kPad, kPadPad, "pad", 0}, {kPad, kPadStrings, "strings", 0}, {kPad, kPadOrgan, "organ", 261.6},
-            {kPad, kPadChoir, "choir", 0}, {kPad, kPadFlute, "flute", 261.6}, {kPad, kPadClarinet, "clarinet", 261.6},
+            {kPad, kPadChoir, "choir", 0}, {kPad, kPadFlute, "flute", 261.6}, {kPad, kPadClarinet, "clarinet", 523.3},
             {kPad, kPadOboe, "oboe", 261.6}, {kPad, kPadSax, "sax", 261.6},
         };
         for (const Case &c : cases) {
@@ -2472,7 +2477,7 @@ int main() {
                 std::snprintf(what, sizeof what, "wind %d at %.0f Hz sounds", model, double(hz));
                 t.above(what, rms(slice(b, 12000, 24000)), 0.01);
                 std::snprintf(what, sizeof what, "wind %d at %.0f Hz in tune", model, double(hz));
-                const double want = model == kFlute && hz < 70 ? 2 * hz : hz;   // too low for a flute: an octave up
+                const double want = (model == kFlute && hz < 70) || model == kClarinet ? 2 * hz : hz;   // too low for a flute: an octave up; the clarinet an octave up (where it sings, simon)
                 t.near(what, pitch(slice(b, 12000, 20000)), want, want * 0.03);
                 std::snprintf(what, sizeof what, "wind %d at %.0f Hz not too loud", model, double(hz));
                 t.below(what, peak(b), 0.9);
@@ -2498,7 +2503,8 @@ int main() {
             for (int i = 9790 / k; i < 10100 / k; i++) jump = std::fmax(jump, std::fabs(buf[i] - buf[i - 1]));
             char what[64];
             std::snprintf(what, sizeof what, "bass %d played again: no click", model);
-            // (8B BASSE: its resonant sweep opens bright at each note, smooth swings up to 0.034 a frame, no step)
+            // (8B BASSE: its resonant sweep opens bright at each note, smooth swings to 0.031 a frame; its filter goes on
+            // through the new note and rings out after the last one: no step, see the second differences)
             t.below(what, jump, std::fmax(steady * 1.6, (model == kBassChip ? 0.02 : 0.012) * k));
             b.note_off();
             for (int i = 0; i < 24000 / k; i += blk) b.render_add(buf, blk);
@@ -2989,6 +2995,32 @@ int main() {
     }
 
 
+    // STEP + A-D (simon): a knob's offset on a note, heard from its step until the track's next note; the setting as set.
+    {
+        enaga::clock::stop();
+        Groove g;
+        g.init();
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        g.set_step(kBass, 0, 0, true);
+        g.set_step(kBass, 0, 8, true);
+        const int was = g.mix(kBass, kMixVolume);
+        g.aim_knob(kBass, 0, Groove::kKnobMix, kMixVolume);
+        g.aim_knob(kBass, 1, Groove::kKnobParam, kVelocity);
+        g.set_knob_mod(kBass, 0, 0, -100);
+        g.set_knob_mod(kBass, 1, 0, -50);
+        run_clock(120.0f, 0);
+        run(g, 0.3);                                   // (steps 0 to 2: the first note's)
+        t.check("STEP + A-D: the knob's lane moved on the note", g.mix_now(kBass, kMixVolume) == kMixMin[kMixVolume]);
+        t.check("STEP + A-D: a note setting too", g.value_at(kBass, 0, kVelocity, 0) < g.param(kBass, 0, kVelocity));
+        t.check("STEP + A-D: the setting itself kept", g.mix(kBass, kMixVolume) == was);
+        run(g, 0.9);                                   // (past step 8: the next note, no offset)
+        t.check("STEP + A-D: gone at the next note", g.mix_now(kBass, kMixVolume) == was);
+        g.set_knob_mod(kBass, 0, 8, 50);
+        g.clear_knob_mods(kBass);
+        t.check("STEP + A-D: CLR twice takes them away", g.knob_mod(kBass, 0, 8) == 0);
+        enaga::clock::stop();
+    }
+
     // GUITARE as loud as the other pianos, whatever MARTEAU (finger, pick, bow) and CORPS (simon: it clipped hard).
     {
         auto peak = [](int model, float hard, float body) {
@@ -3003,7 +3035,8 @@ int main() {
         const double piano = peak(kPianoAcoustic, 0.0f, 0.0f);
         double lo = 1e9, hi = 0;
         for (float h : {0.0f, 0.3f, 0.6f, 0.8f, 1.0f})
-            for (float bd : {0.0f, 1.0f}) { const double p = peak(kPianoGuitar, h, bd); lo = std::fmin(lo, p), hi = std::fmax(hi, p); }
+            for (float bd : {0.0f, 1.0f}) { const double p = peak(kPianoGuitar, h, bd); lo = std::fmin(lo, p), hi = std::fmax(hi, p); if (getenv("GDBG")) std::printf("  g h %.1f b %.0f: %f\n", h, bd, p); }
+        std::printf("  GUITARE peaks %f..%f, PIANO %f\n", lo, hi, piano);
         t.check("GUITARE: never much louder than the PIANO", hi < piano * 1.3);
         t.check("GUITARE: never much softer than the PIANO", lo > piano * 0.5);
     }

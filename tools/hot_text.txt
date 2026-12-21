@@ -28,7 +28,7 @@ _ZN7easydaw6Groove8equalizeEiiPfmbPKNS0_9TrackToneE
 _ZN7easydaw6Groove5shapeEiiPfmbPKNS0_9TrackToneE
 _ZN7easydaw6Groove6flangeEiffPfmiS1_
 _ZN7easydaw6Groove7flangerEiPfmb
-_ZN7easydaw6Groove6crunchEPfmffPiS1_S1_S1_b
+_ZN7easydaw6Groove6crunchEPfmffPiS1_S1_S1_bS1_
 _ZN7easydaw6Groove11strip_soundEiPfmS1_
 easydaw_filter_mono
 easydaw_filter_stereo
@@ -67,7 +67,6 @@ easydaw_croak
 easydaw_attack
 easydaw_add_offset
 easydaw_drum_sample
-easydaw_bass8
 easydaw_bass_env
 easydaw_gain_out
 easydaw_dac
@@ -78,11 +77,9 @@ easydaw_fm_keys
 easydaw_string
 easydaw_energy
 easydaw_body
-easydaw_chip_held
 easydaw_times
 easydaw_offset_add
 easydaw_keys_out
-easydaw_chip_pad
 easydaw_breath
 easydaw_tilt
 easydaw_vowel
@@ -110,6 +107,7 @@ _ZN7easydaw6Groove8mix_keysEPfS1_mm
 _ZN7easydaw6Groove3mixEPfS1_mm.part.0
 _ZN7easydaw6Groove6renderEPK16enaga_clock_tickmPfS4_m
 _ZN7easydaw8PadVoice11render_bodyEPfm
+_ZN7easydaw10PianoVoice11render_coreEPfm
 _ZN7easydaw10PianoVoice10render_addEPfm
 _ZN7easydaw7Limiter7processEPfS1_m
 easydaw_peak2
@@ -218,7 +216,7 @@ _ZN7easydaw6Groove9midi_tickEm
 modulo
 easydaw_organ
 easydaw_wind_breath
-_ZN7easydaw6Groove5meterEiPKfmf.part.0
+_ZN7easydaw6Groove5meterEiPKfmff.part.0
 _ZN7easydawL3up2EPKfPfmS2_b
 easydaw_bow
 enaga_delay_read_linear
@@ -234,7 +232,18 @@ enaga_multiply
 easydaw_clarinet
 libgcc.a:_divmodsi4.o
 _ZN7easydaw6Groove8drum_nowEi
+_ZN7easydaw9ChipVoice5pieceEPfmf
+_ZN7easydaw6Groove13chip_settingsEi
+_ZN7easydaw9ChipVoice8render24EPfmf
+_ZN7easydaw9ChipVoice8render48EPfmf
+easydaw_chip_wave
+easydaw_chip_dac
+_ZZN7easydaw6Groove13chip_settingsEiENKUlfE_clEf.constprop.0.isra.0
 [step]
+_ZN7easydaw6Groove10knob_patchEv
+_ZNK7easydaw6Groove10knob_paramEiii
+_ZN7easydaw6Groove9knob_stepEii
+_ZN7easydaw9ChipVoice5startEPKNS_7ChipSetEfflbf
 easydaw_step_first
 _ZN5enaga5clock5startEv.isra.0
 _ZN7easydaw8is_voiceEi

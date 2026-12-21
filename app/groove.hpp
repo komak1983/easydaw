@@ -861,6 +861,61 @@ public:
         for (uint32_t i = 0; i < nudge_bytes(); i++) any = any || n[i] != 0;
         nudges_any_ = any;
     }
+    // STEP held + A-D turned (simon): each step's offset of what each track's A-D is assigned to, -100 to 100 % of its
+    // range, from that step's note until the track's next note; tied to the knob (assigned again: it moves the new
+    // setting); the setting itself never changed. Each block its own, kept in their own file (as DECALE).
+    static constexpr int kKnobMax = 100;
+    int knob_mod(int track, int k, int step) const {
+        return track >= 0 && track < kTrackCount && step >= 0 && step < kMaxSteps ? knob_store_[live_][track][k & 3][step] : 0;
+    }
+    void set_knob_mod(int track, int k, int step, int v) {
+        if (step < 0 || step >= kMaxSteps || track < 0 || track >= kTrackCount) return;
+        v = v < -kKnobMax ? -kKnobMax : v > kKnobMax ? kKnobMax : v;
+        knob_store_[live_][track][k & 3][step] = int8_t(v);
+        if (v) knobs_any_ = true;
+        knob_serial_ = knob_serial_ + 1;
+    }
+    void clear_knob_mods(int track) {                  // (CLR twice: the track's automations, these too)
+        if (track < 0 || track >= kTrackCount) return;
+        __builtin_memset(&knob_store_[live_][track][0][0], 0, 4 * kMaxSteps);
+        for (int k = 0; k < 4; k++) knob_now_[track][k] = 0;
+        knob_serial_ = knob_serial_ + 1;
+    }
+    int8_t *knob_memory() { return &knob_store_[0][0][0][0]; }
+    static constexpr uint32_t knob_bytes() { return uint32_t(kBlocks * kTrackCount * 4 * kMaxSteps); }
+    uint32_t knob_serial() const { return knob_serial_; }
+    bool knobs_any() const { return knobs_any_; }
+    void reset_knobs() {
+        __builtin_memset(&knob_store_[0][0][0][0], 0, knob_bytes());
+        __builtin_memset(&knob_now_[0][0], 0, sizeof knob_now_);
+        knobs_any_ = false;
+        knob_live_ = false;
+        knob_serial_ = knob_serial_ + 1;
+    }
+    void knob_adopt() {                                // (read from the card: any at all?)
+        const int8_t *n = &knob_store_[0][0][0][0];
+        bool any = false;
+        for (uint32_t i = 0; i < knob_bytes(); i++) any = any || n[i] != 0;
+        knobs_any_ = any;
+    }
+    // What a track's knob moves (the app's assignment, every frame): a movement lane (lane >= 0) or a note's setting
+    // (param >= 0), its range and its value as set; lane and param -1: nothing.
+    enum KnobKind : int { kKnobNone, kKnobParam, kKnobSynth, kKnobStrip, kKnobTone, kKnobMix };
+    void aim_knob(int track, int k, int kind, int a, int row = 0) {
+        if (track < 0 || track >= kTrackCount) return;
+        KnobTarget &g = knob_target_[track][k & 3];
+        int lane = -1, param = -1, lo = 0, hi = 0, base = 0;
+        if (kind == kKnobParam && a >= 0 && a < kParamCount) param = a, lo = kParamMin[a], hi = kParamMax[a];
+        else if (kind == kKnobSynth && synth_lane(track, row, a) >= 0)
+            lane = kColSynth + synth_lane(track, row, a), lo = synth_min(track, a), hi = synth_max(track, a), base = synth_get(track, row, a);
+        else if (kind == kKnobStrip && strip_lane(track, a) >= 0) {
+            const int l = strip_lane(track, a);
+            lane = kColStrip + l, lo = strip_clamp(l, -1000), hi = strip_clamp(l, 1000), base = strip_get(track, a);
+        } else if (kind == kKnobTone && tone_slot(track) >= 0 && a >= 0 && a < kToneSettings)
+            lane = kColTone + tone_slot(track) * kToneSettings + a, lo = 0, hi = kSoundMax, base = tone(track, a);
+        else if (kind == kKnobMix && a >= 0 && a < kMixCount) lane = mix_col(track, a), lo = kMixMin[a], hi = kMixMax[a], base = mix(track, a);
+        g.lane = int16_t(lane), g.param = int8_t(param), g.lo = int16_t(lo), g.hi = int16_t(hi), g.base = int16_t(base);
+    }
     int8_t *synth_memory() { return synth_buf_; }
     static constexpr uint32_t synth_bytes() { return kSynthLanes * (1 + kMaxSteps); }
     uint32_t synth_serial() const { return synth_serial_; }
@@ -1185,6 +1240,7 @@ public:
     int song_steps() const;                                 // the song's own length, in 16ths
     // The whole mix's volume (0 silent to 10; 8 as made) and the echo's time (1-12 sixteenths).
     int volume() const { return volume_; }
+    void take_master(float *l, float *r) { limiter_.take_peaks(l, r); }   // the mix's loudest since the last look
     uint32_t overs() const { return limiter_.overs(); }   // the end of the mix held down (would have clipped)
     void set_volume(int v) { volume_ = uint8_t(v < 0 ? 0 : v > kVolumeMax ? kVolumeMax : v); }
     // A track's instrument (OK on that track goes to the next): a drum kit, a bass, a pad, a piano or a wind.
@@ -1247,6 +1303,10 @@ public:
     int solo() const { return solo_; }
     void set_solo(int track) { solo_ = track >= 0 && track < kTrackCount ? int8_t(track) : int8_t(-1); }
     bool silent(int track) const { return solo_ >= 0 ? solo_ != track : muted_now(track); }   // a solo: only it, whatever is muted; else the mutes
+    // An 8 BITS instrument on this free track (the last of its engine's list: 8B BASSE, 8B PIANO, 8B NAPPE).
+    bool chip(int track) const { return melodic_slot(track) >= 0 && instrument_[track] == kInstrumentCount[kind(track)] - 1; }
+    // Its sixteen knobs where its family starts them (chosen in F8's list): the 8 BITS settings by slot (chip.hpp).
+    void chip_defaults(int track);
     void set_instrument(int track, int i);
     int echo_time() const { return echo_time_; }
     void set_echo_time(int v) { echo_time_ = uint8_t(v < 1 ? 1 : v > 12 ? 12 : v); }
@@ -1395,8 +1455,10 @@ private:
     float mod_now(int track, int i) const;              // one of them (0 to 1), at the playhead
   public:
     // GLOBAL's vu-meters: on while it is shown; a track's loudest since the last read (then 0).
-    void set_meters(bool on) { meter_on_ = on; }
-    float take_meter(int track) { const float m = meter_[track]; meter_[track] = 0.0f; return m; }
+    void set_meters(bool on) { meter_on_ = on; limiter_.watch(on); }
+    float take_meter(int track) { const float m = meter_[track] > meter_r_[track] ? meter_[track] : meter_r_[track]; meter_[track] = 0.0f; meter_r_[track] = 0.0f; return m; }
+    // Left and right, the loudest since the last look (the menus' vu-meter).
+    void take_meters(int track, float *l, float *r) { *l = meter_[track], *r = meter_r_[track]; meter_[track] = 0.0f; meter_r_[track] = 0.0f; }
   private:
     float mod_of(int track, int i, int step) const { return float(synth_at(track, 0, kSoundSettings + i, step)) * (1.0f / float(kSoundMax)); }
     void mix_bass(int track, float *left, float *right, uint32_t from, uint32_t n);
@@ -1519,6 +1581,15 @@ private:
     ToneMods post_[kMelodicCount];                      // the colour of each free track's sound (see mod_mix)
     volatile uint32_t synth_serial_ = 0;
     int8_t nudge_store_[kBlocks][kTrackCount][kRows][kMaxSteps] = {};   // DECALE, each block's (nudge())
+    int8_t knob_store_[kBlocks][kTrackCount][4][kMaxSteps] = {};       // STEP + A-D: each step's offset (knob_mod())
+    int8_t knob_now_[kTrackCount][4] = {};                             // the offsets heard now (the track's last note's)
+    struct KnobTarget { int16_t lane = -1, lo = 0, hi = 0, base = 0; int8_t param = -1; };
+    KnobTarget knob_target_[kTrackCount][4];
+    volatile bool knobs_any_ = false, knob_live_ = false;   // (none stored / none heard: nothing looks)
+    volatile uint32_t knob_serial_ = 0;
+    void knob_patch();                                 // the knobs' lanes at the playhead with their offsets (col_)
+    int knob_param(int track, int p, int v) const;     // a note setting's
+    void knob_step(int track, int step);               // a note of the track on this step: its offsets heard
     volatile bool nudges_any_ = false;                 // (none anywhere: the steps don't look)
     volatile uint32_t nudge_serial_ = 0;
     int prefired_[kTrackCount][kRows] = {};            // a step played early (DECALE < 0) at the step before: its id + 1
@@ -1592,7 +1663,7 @@ private:
     TrackTone track_tone(int t) const;
     void equalize(int t, int sub, float *mono, uint32_t n, bool half = false, const TrackTone *tt = nullptr);   // (half: at 24 kHz)
     // SON's second block, after GRAVE/AIGU: each track's (each drum's) own state.
-    struct ToneState { float env = 0.0f, held = 0.0f, low = 0.0f, top = 0.0f, comp = 0.0f, drive = 0.0f, radio = 0.0f, d_in = 0.0f, d_out = 0.0f, d_gain = 0.5f; int count = 0; };   // d_*: DISTO's levels in and out, its gain back   // comp, drive, radio: the amounts, gliding
+    struct ToneState { float env = 0.0f, held = 0.0f, low = 0.0f, top = 0.0f, comp = 0.0f, drive = 0.0f, radio = 0.0f, d_in = 0.0f, d_out = 0.0f, d_gain = 0.5f, lvl = 0.0f; int count = 0; };   // lvl: the level heard (DISTO, ECRASE as marked on a soft sound)   // d_*: DISTO's levels in and out, its gain back   // comp, drive, radio: the amounts, gliding
     ToneState tone_state_[kToneSlots][kSoundCount];
     void shape(int t, int sub, float *mono, uint32_t n, bool half = false, const TrackTone *tt = nullptr);
     volatile int8_t tone_[kToneSlots][kToneSettings] = {};
@@ -1693,9 +1764,12 @@ private:
     void arp_hold(int track, int row, bool down, float velocity);   // a pad pressed or let go, ARPEGE on
     void run_arp(int track, Arp &a);
     void bass_settings(int track);                    // the bass voice's settings now
-    void crunch(float *mono, uint32_t n, float amount, float worn, int *count, float *held, float *right = nullptr, float *held_r = nullptr, bool half = false);
+    void chip_settings(int track);                    // an 8 BITS track's settings now (chip_set_)
+    ChipSet chip_set_[kMelodicCount];
+    void crunch(float *mono, uint32_t n, float amount, float worn, int *count, float *held, float *right = nullptr, float *held_r = nullptr, bool half = false, float *lvl = nullptr);
     int track_crush_count_[kTrackCount + 1] = {};    // PISTE's CRUNCH, a track each (+ the drums' right)
     float track_crush_held_[kTrackCount + 1] = {};
+    float track_crush_lvl_[kTrackCount] = {};         // CRUNCH: the track's level heard (as marked on a soft track)
     float kick_lp_ = 0.0f, kick_env_ = 0.0f;          // BAISSE: the drums' lows, followed
     float punch_ = 0.0f, punch_fast_ = 0.0f, punch_slow_ = 0.0f, punch_hold_ = 0.0f, punch_gain_ = 1.0f;   // PUNCH (the drums' PISTE C): its amount, its followers, its gain
     void punch(float *left, float *right, uint32_t n);
@@ -1748,9 +1822,9 @@ private:
     uint32_t trem_seed_ = 22222u;
     void voice_motion(int track, int slot, float *half, uint32_t m);
     float piano_body_[kMelodicCount][2] = {};
-    volatile float meter_[kTrackCount] = {};          // GLOBAL's vu-meters: the loudest since read (meter())
+    volatile float meter_[kTrackCount] = {}, meter_r_[kTrackCount] = {};          // GLOBAL's vu-meters: the loudest since read (meter())
     volatile bool meter_on_ = false;
-    void meter(int track, const float *x, uint32_t n, float g);        // CORPS of a piano track, its two poles (mix_keys)
+    void meter(int track, const float *x, uint32_t n, float gl, float gr);        // CORPS of a piano track, its two poles (mix_keys)
     float voice_last_[kVoiceTracks] = {};             // (a voice track's last frame at 24 kHz: mix_voice)
     uint32_t voice_owed_ = 0;                         // (a bit a voice track: that frame still to give)
     int voice_row_[kVoiceTracks] = {};                // each voice's row played last, for its sends

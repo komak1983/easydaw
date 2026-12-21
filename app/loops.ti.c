@@ -1710,3 +1710,55 @@ int easydaw_drum_sample(float *restrict out, const float *restrict d, uint32_t n
     state[0] = pos, state[1] = lp1, state[2] = lp2, state[3] = offset, state[4] = last;
     return pos < end;
 }
+
+// The 8 BITS voice (chip.hpp ChipVoice, all three families), its wave: phases in 32 bits (a, the second oscillator b,
+// the sub an octave down, the noise's clock), the noise a 15-bit shift register clocked 8 times a turn (pitched, as
+// the old consoles'). Triangle (LARGEUR leans it to a saw), pulse, noise by weights, in 16 steps; the second oscillator
+// added, then crossed bit by bit (XOR of their 4-bit values); the dirty sub (a square an octave down).
+// ki: da db ds dn width. k: wt wp wn mixb xr sub lean (0-1, 0.5 even) 1/lean 1/(1-lean).
+void easydaw_chip_wave(float *restrict x, uint32_t n, uint32_t *restrict ph, uint32_t *restrict lfsr,
+                       const uint32_t *restrict ki, const float *restrict k) {
+    uint32_t pa = ph[0], pb = ph[1], ps = ph[2], pn = ph[3], l = *lfsr;
+    const uint32_t da = ki[0], db = ki[1], ds = ki[2], dn = ki[3], w = ki[4];
+    const float wt = k[0] * (2.0f / 15.0f), wp = k[1], wn = k[2], mixb = k[3], xr = k[4], sub = k[5];
+    const float lean = k[6], up = k[7], down = k[8], norm = 1.0f / (1.0f + k[5]);
+    for (uint32_t i = 0; i < n; i++) {
+        pa += da, pb += db, ps += ds;
+        const uint32_t pn2 = pn + dn, carry = pn2 < pn ? 1u : 0u;
+        pn = pn2;
+        const uint32_t bit = (l ^ (l >> 1)) & 1u, l2 = (l >> 1) | (bit << 14);
+        l = carry ? l2 : l;
+        const float p = (float)pa * 2.32830644e-10f;
+        const float tri = p < lean ? p * up : (1.0f - p) * down;
+        const float t = (float)(int32_t)(tri * 15.99f);
+        const float a = (wt * t - k[0]) + wp * (pa < w ? 1.0f : -1.0f) + wn * ((l & 1u) ? 1.0f : -1.0f);
+        const uint32_t b4 = pb >> 28;
+        const float b = (float)b4 * (2.0f / 15.0f) - 1.0f;
+        const float m = a + mixb * (b - a);
+        const int32_t m4i = (int32_t)(m * 7.5f + 8.0f);
+        const uint32_t m4 = (uint32_t)(m4i < 0 ? 0 : m4i > 15 ? 15 : m4i);
+        const float xw = (float)(m4 ^ b4) * (2.0f / 15.0f) - 1.0f;
+        x[i] = (m + xr * (xw - m) + sub * ((ps >> 31) ? -1.0f : 1.0f)) * norm;
+    }
+    ph[0] = pa, ph[1] = pb, ph[2] = ps, ph[3] = pn, *lfsr = l;
+}
+
+// Its converter, after its low-pass: cut to `levels` steps (BITS), times the volume in `steps` steps whose last fades
+// smoothly (no cut at the end), held at `rate` of the samples (ECHANT: aliasing), times gain. st: held acc.
+void easydaw_chip_dac(float *restrict x, uint32_t n, float *restrict st, float levels, float e, float de, float rate,
+                      float gain, float steps) {
+    const float il = 2.0f / levels, is = 1.0f / steps;
+    float held = st[0], acc = st[1];
+    for (uint32_t i = 0; i < n; i++) {
+        const float v0 = x[i], v = v0 > 1.0f ? 1.0f : v0 < -1.0f ? -1.0f : v0;
+        const float q = (float)(int32_t)((v * 0.5f + 0.5f) * levels + 0.5f) * il - 1.0f;
+        e += de;
+        const float es = e * steps, vq = (float)(int32_t)(es + 0.999f) * is, sm = es < 1.0f ? es : 1.0f;
+        acc += rate;
+        const int take = acc >= 1.0f;
+        acc -= take ? 1.0f : 0.0f;
+        held = take ? q * vq * sm : held;
+        x[i] = held * gain;
+    }
+    st[0] = held, st[1] = acc;
+}

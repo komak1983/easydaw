@@ -23,12 +23,14 @@ Le [README](../README.md) suffit pour commencer. Ici, tout le détail, rangé co
  une piste         une piste                   une piste                       F7                            F4
 ```
 
-- Chaque piste a **3 menus**, un par étage : **MIDI**, **SYNTHESE**, **PISTE**. Toucher le `TRK` de la piste où l'on est ouvre ses menus ; le toucher encore passe de l'un à l'autre (PISTE, puis SYNTHESE, puis MIDI). **Tenir** un `TRK` referme les menus et montre la séquence de cette piste.
+- Chaque piste a **3 menus**, un par étage : **MIDI**, **SYNTHESE**, **PISTE**. Toucher le `TRK` de la piste où l'on est ouvre ses menus ; le toucher encore passe de l'un à l'autre (MIDI, puis SYNTHESE, puis PISTE : du plus sombre au plus clair). Ils se rouvrent là où on les a laissés (même menu, même groupe). **Tenir** un `TRK` referme les menus et montre la séquence de cette piste.
 - **GLOBAL** (`F7`) règle tout le morceau ; **MORCEAUX** (`F4`) range les morceaux sur la carte.
 - Dans chaque menu, les réglages vont **par 4**, sur les 4 boutons A, B, C, D :
-  - **appuyer** sur A, B, C ou D ouvre ce groupe (le titre dit lequel, par exemple `PISTE C: DYNAMIQUE`) ; rappuyer le referme ;
+  - **appuyer** sur A, B, C ou D ouvre ce groupe (le titre dit lequel, par exemple `DYNAMIQUE`, et la lettre de ce bouton est dans un carré blanc) ; rappuyer le referme ;
   - **tenir** A, B, C ou D remet ce groupe comme au début ;
   - le même réglage est **à la même place** sur toutes les pistes.
+- On reconnaît l'étage d'un coup d'œil, de plus en plus clair au fil du son : boutons **sombres** en MIDI (et pour la note), **gris** en SYNTHESE, **blancs** en PISTE, boutons **d'ampli** sur une trame de grille en GLOBAL ; l'icône de l'étage (note, onde, faders, haut-parleur) encadre le nom du groupe.
+- Sur le bord droit, un **vu-mètre** stéréo montre le niveau de la piste (en GLOBAL : du mix), le petit trait gris son volume.
 - Un réglage n'agit qu'à son étage : rien de caché qui touche un autre étage.
 - **Tout s'enregistre** pas à pas (voir [Enregistrer les mouvements](#enregistrer-les-mouvements)), sauf ce qui est dit.
 
@@ -48,7 +50,7 @@ Changer de piste garde le menu et le groupe ouverts. Les réglages à quelques c
 | **TRK 6 KEY** | Bleu | Une voix (6 s) jouée comme un clavier, en grains |
 | **TRK 7 LOOPER** | Violet | 7 boucles (16 s) + le pad 8 = **CHANSON** (un long enregistrement, jusqu'à 3 min, joué en entier) |
 
-Les pistes ont les couleurs de l'arc-en-ciel ; une piste muette est blanche. L'anneau du bouton **VALUE** prend la couleur de la piste choisie, d'autant plus lumineux que son volume est fort (blanc si elle est muette ; dans GLOBAL, blanc selon le volume du morceau). Il clignote en **rouge** quand la sortie sature. En haut de l'écran, à côté du tempo, une icône rappelle la piste choisie.
+Les pistes ont les couleurs de l'arc-en-ciel ; une piste muette est blanche. L'anneau du bouton **VALUE** prend la couleur de la piste choisie, d'autant plus lumineux que son volume est fort (blanc si elle est muette ; dans GLOBAL, les couleurs de toutes les pistes à tour de rôle, selon le volume du morceau). Il clignote en **rouge** quand la sortie sature. En haut de l'écran, à côté du tempo, une icône rappelle la piste choisie.
 
 ---
 
@@ -74,6 +76,7 @@ Tenir un `STEP` : la séquence reste à l'écran, le pas tenu est encadré et le
 
 - **`▲ / ▼` = `FORCE`** de la note (par 10 ; tenu, ça défile) ; **`◀ / ▶` = `DUREE`** (un pas par appui). On voit la note s'éclaircir ou s'allonger. `VALUE` tourné règle aussi la `FORCE`.
 - **`OCTAVE ▶` = l'octave au-dessus en plus**, **`OCTAVE ◀` = celle du dessous** (piano, nappe ; encore = l'enlève) : la note sonne doublée, un trait au-dessus ou en dessous du pas le montre. En enregistrant, rejouer le même pad dans une autre octave sur le même pas fait pareil.
+- **Tourner A-D sans appuyer** : le réglage qu'on a mis sur ce bouton (`FUNC` + bouton) monte ou descend **sur cette note seulement**, de -100 % à +100 % de sa course, jusqu'à la note suivante de la piste. Le réglage lui-même ne bouge pas. C'est lié au bouton : si on met autre chose sur A, la modulation de A pilote ce nouveau réglage. `CLR` deux fois (les automations) l'efface.
 - **Appuyer sur une lettre** ouvre sa page (son nom s'affiche dans le titre), puis les boutons A-D la règlent :
 
 | Page | A | B | C | D |
@@ -122,10 +125,11 @@ Le deuxième étage : le son qui joue les notes.
 - **Basses** (une note à la fois) : `BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `CONTREBAS` (`CLAQUE` au-delà de 60 % = archet), `TUBA`.
 - **Pianos** (8 notes à la fois) : `PIANO`, `RHODES`, `CLAVINET`, `CLOCHES`, `MARIMBA`, `KALIMBA`, `GUITARE`.
 - **Nappes** (6 notes à la fois) : `NAPPE`, `CORDES`, `ORGUE`, `CHOEUR`, `FLUTE`, `CLARINET`, `HAUTBOIS`, `SAXO`.
-- **8 bits**, en fin de liste, un par famille, simples, légers et un peu sales (calculés à basse fréquence, l'aliasing gardé) :
-  - `8B BASSE` : un triangle que `FORME` change en carré, `LARGEUR ONDE` l'amincit et le fait onduler (PWM), puis un filtre résonant qui s'ouvre à chaque note (`RESONANCE`, `WAH`, `CLAQUE`) : de doux à acide.
-  - `8B PIANO` : une impulsion dans un filtre résonant qui se referme vite à chaque note (percussif) ; `MARTEAU` : plus haut et plus pointu, `AMORTI` : plus court.
-  - `8B NAPPE` : trois générateurs un peu désaccordés, adoucis par un filtre.
+- **8 bits**, en fin de liste, un par famille (`8B BASSE`, `8B PIANO`, `8B NAPPE`) : une même synthèse 8 bits, les mêmes 16 boutons aux mêmes places, seul leur départ change (basse ronde, piano court et percussif, nappe à deux oscillateurs). Du blip de vieille console aux textures sculptées :
+  - **A ONDE** : `FORME` (triangle, carré, puis bruit de console), `LARGEUR` (l'impulsion plus fine, le triangle vers une dent de scie), `BITS` (de 8 bits à 1 : la crasse, et le volume en marches), `ECHANT` (de 24 kHz à 500 Hz : l'aliasing).
+  - **B MOUVEMENT** : `VIBRATO`, `OCTAVE`, `BLIP` (un saut de hauteur à l'attaque, le « piou »), `ARP CONSOLE` (l'accord joué très vite dans une seule voix : octave, majeur, mineur, quintes).
+  - **C ENVELOPPE** : `ATTAQUE`, `RELACHE`, `TENUE` (le niveau tant que la touche est tenue : 0 un blip, au bout un orgue), `BALAYAGE` (un filtre qui se referme à chaque note).
+  - **D TEXTURE** : `LOGIQUE` (un 2e oscillateur ajouté, puis mélangé bit à bit), `RAPPORT` (sa hauteur : unisson, quinte, octave... ou faux entre les deux), `RESONANCE`, `SUB SALE` (un carré une octave en dessous, qui passe par les mêmes bits).
 
 ### Le menu SYNTHESE
 
@@ -241,7 +245,7 @@ Et : pad tenu + `CLR` = toutes les notes de ce son ; `STEP` tenu + `CLR` = les r
 
 ### Appuyer encore : revenir
 
-- `TRK` de la piste où l'on est : ouvre ses menus, puis passe de PISTE à SYNTHESE à MIDI.
+- `TRK` de la piste où l'on est : ouvre ses menus, puis passe de MIDI à SYNTHESE à PISTE.
 - `A`, `B`, `C`, `D` : ouvre le groupe ; encore : le referme. `VALUE` : le mix ; encore : retour.
 - `F3` (aide), `F4` (morceaux), `F7` (GLOBAL), `F8` (son) : encore = retour.
 

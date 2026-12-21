@@ -19,20 +19,26 @@ public:
     void start(float hz, float velocity, int32_t gate, float filter, float length, float attack = 1.0f,
                float release = 1.0f, bool chip = false);
     void note_off();
-    void lift(float k) { velocity_ *= k, lift_.start(k); }   // the same note, firmer (a pad's second press merged into it): glides
+    void lift(float k) { if (chip_) chip_v_.lift(k); else velocity_ *= k, lift_.start(k); }   // the same note, firmer (a pad's second press merged into it): glides
     void hurry();                                     // let go, gone in about 10 ms (its place wanted for a new note)
+    // 8B NAPPE: the 8 BITS voice with its track's settings (Groove::chip_settings), in place of start().
+    void start_chip(const ChipSet *set, float hz, float velocity, int32_t gate) { chip_ = true, stage_ = kIdle, level_ = -1.0f; chip_v_.start(set, hz, velocity, gate); }
     // VAGUE: 0 still to 1, a slow, wide vibrato; rate: times as fast.
     void set_wobble(float amount, float rate = 1.0f) { wobble_ = amount; wobble_rate_ = rate; }
     void set_pitch(float ratio) { pitch_ = ratio; }   // PITCH (MIDI A D): the note bent, times as high (1: as played)
     // SOUFFLE (SYNTHESE D1, 0 to 1, 0 as made): air in the sound, through its own filter, for the notes started after.
     void set_breath(float amount) { breath_next_ = amount < 0.0f ? 0.0f : amount > 1.0f ? 1.0f : amount; }
-    void render_add(float *out, uint32_t frames) { lift_.render(out, frames, [this](float *o, uint32_t f) { render_body(o, f); }); }
+    void render_add(float *out, uint32_t frames) {
+        if (chip_) { chip_v_.render48(out, frames, pitch_); return; }
+        lift_.render(out, frames, [this](float *o, uint32_t f) { render_body(o, f); });
+    }
     void render_body(float *out, uint32_t frames);
-    bool active() const { return stage_ != kIdle; }
-    bool held() const { return stage_ == kAttack || stage_ == kHold; }   // sounding, not let go (the pad's LED)
+    bool active() const { return chip_ ? chip_v_.active() : stage_ != kIdle; }
+    bool held() const { return chip_ ? chip_v_.held() : stage_ == kAttack || stage_ == kHold; }   // sounding, not let go (the pad's LED)
 
 private:
     Lift lift_;
+    ChipVoice chip_v_;                        // 8B NAPPE: the 8 BITS voice
     enum Stage { kIdle, kAttack, kHold, kRelease };
     Stage stage_ = kIdle;
     float breath_next_ = 0.0f, breath_ = 0.0f, air_lp_ = 0.0f;
@@ -57,8 +63,9 @@ public:
     void start(float hz, float velocity, int32_t gate, float filter, float length, float bright = 1.0f,
                int model = 0);
     void note_off();
-    void lift(float k) { offset_ += (last_ - offset_) * (1.0f - k), velocity_ *= k; }   // the same note, firmer (a pad's second press merged into it)
+    void lift(float k) { if (kind_ == 7) chip_v_.lift(k); else offset_ += (last_ - offset_) * (1.0f - k), velocity_ *= k; }   // the same note, firmer (a pad's second press merged into it)
     void hurry();                                     // let go, gone in about 10 ms (its place wanted for a new note)
+    void set_chip(const ChipSet *set) { chip_set_ = set; }   // 8B PIANO: its track's 8 BITS settings (Groove::chip_settings)
     // ATTAQUE (0 to 1: up to a fifth of a second to come in) and INHARMONIE (0 to 1: the partials further apart, bell-like),
     // for the notes started after.
     // fm: BRUIT past half way, 0 to 1: frequency modulation at an odd ratio, harder and harder (clangs, growls).
@@ -77,8 +84,10 @@ public:
         render_add(out, frames);
         dt_ = was, pitch_ = 1.0f;
     }
-    bool active() const { return amp_ > 1e-4f || attack_ || offset_ > 1e-4f || offset_ < -1e-4f; }
-    bool held() const { return !released_ && (amp_ > 1e-4f || attack_); }   // sounding, not let go (the pad's LED)
+    bool active() const {
+        return kind_ == 7 ? chip_v_.active() : amp_ > 1e-4f || attack_ || offset_ > 1e-4f || offset_ < -1e-4f || last_ > 1e-4f || last_ < -1e-4f;
+    }
+    bool held() const { return kind_ == 7 ? chip_v_.held() : !released_ && (amp_ > 1e-4f || attack_); }   // sounding, not let go (the pad's LED)
 
 private:
     int32_t gate_ = -1;
@@ -95,9 +104,16 @@ private:
     ChipDac dac_;                                      // 8 BITS: its own 8-bit converter
     float chip_bright_ = 1.0f, phase2_chip_ = 0.0f;   // 8 BITS: BRILLANT's width, INHARMONIE's second voice
     float index_s_ = 0.35f, index_floor_ = 0.25f, tine_s_ = 0.025f;   // how the bark and the tine fade
+    bool clav_ = false;                                // CLAVINET: the string, bright, plucked near the bridge, dry
+    float gain_ = 1.0f;                                // each model's level (simon: GUITARE up, KALIMBA MARIMBA down)
     int kind_ = 0;                                     // 0 FM, 1 an acoustic piano's partials, 2 FM driven, 3 pulse, 4 triangle (8 BITS), 5 a string, 6 struck modes
     uint32_t blip_ = 0;                                // (kind 4: frames left an octave up)
     float chip_s1_ = 0.0f, chip_s2_ = 0.0f, chip_env_ = 0.0f, chip_cut_ = 1000.0f;   // 8B PIANO: its resonant low-pass, its sweep
+    ChipVoice chip_v_;                                 // 8B PIANO (kind 7): the 8 BITS voice
+    const ChipSet *chip_set_ = nullptr;
+    bool half_ = false, half_owed_ = false;            // RHODES, CLAVINET: at 24 kHz (render_add brings them to 48)
+    float half_last_ = 0.0f;
+    void render_core(float *out, uint32_t frames);     // at the voice's own rate
     // The acoustic piano's partials, each a decaying resonator (two multiplies a sample, no sine): the 5 partials,
     // then the second string of the lowest two. y1 the last value, y2 the one before; a = 2 r cos w, b = r * r.
     static constexpr int kPartials = 5, kStrings2 = 2, kResonators = kPartials + kStrings2;
@@ -147,7 +163,7 @@ private:
     Stage stage_ = kIdle;
     int instrument_ = kFlute;
     float breath_next_ = 0.0f, breath_ = 0.0f, air_lp_ = 0.0f;
-    float phase2_ = 0.37f;                     // the strings' second saw
+    float phase2_ = 0.37f, phase3_ = 0.71f;    // the choir's second and third voices
     float f1_low_ = 0.0f, f1_band_ = 0.0f, f2_low_ = 0.0f, f2_band_ = 0.0f;   // the choir's two formants
     int32_t gate_ = -1;
     float dt_ = 0.0f, phase_ = 0.0f, amp_ = 0.0f, velocity_ = 1.0f;

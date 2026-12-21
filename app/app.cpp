@@ -185,6 +185,7 @@ constexpr const char *kStripFile = "STRIP.BIN";    // every track's strip: ECHO 
 constexpr const char *kSynthFile = "DRUMSYN.BIN";   // each drum's own TIMBRE BRUIT VARIATION DISTO CLIC CHUTE, the instruments' synthesis
 constexpr const char *kDrumFile = "DRUMX.BIN";     // the drums' pages past 16 steps of each bar
 constexpr const char *kBlocksFile = "BLOCS.BIN";   // the song's blocks 1-4 (the song file holds the one playing)
+constexpr const char *kKnobFile = "PASAD.BIN";     // STEP + A-D: each step's offset of the knobs' settings, every block's
 constexpr const char *kNudgeFile = "DECALE.BIN";   // each note's DECALE (a moment before or after its step), every block's
 constexpr uint32_t kCountAll = 1u << 30;  // a StepClock length that never wraps: step_at gives steps since the start
 
@@ -453,6 +454,9 @@ public:
         groove_.reset_nudges();                          // (DECALE: each block's, after the blocks)
         if (load_bytes(kNudgeFile, groove_.nudge_memory(), Groove::nudge_bytes())) groove_.nudge_adopt();
         nudge_serial_ = groove_.nudge_serial();
+        groove_.reset_knobs();                           // (STEP + A-D: each block's, after the blocks)
+        if (load_bytes(kKnobFile, groove_.knob_memory(), Groove::knob_bytes())) groove_.knob_adopt();
+        knob_serial_ = groove_.knob_serial();
         if (load_bytes(kDrumFile, groove_.ext_memory(), groove_.ext_file_bytes())) groove_.ext_adopt();
         ext_serial_ = groove_.ext_serial();
         block_view_ = groove_.block();
@@ -748,7 +752,7 @@ public:
     bool has_tones() const { return tone_slot(track_) >= 0; }
     // The pencil's INSTRU page on an instrument (TRK 2-4): a knob touched opens the synthesis groups there (no note held: the song
     // goes on, nothing sounds); the arrows bring the instrument list back.
-    // The base screen's three menus (TRK touched again: PISTE, SYNTHESE, MIDI), kept from track to track (simon).
+    // The base screen's three menus (TRK touched again: MIDI, SYNTHESE, PISTE), kept from track to track (simon).
     static constexpr int kMenuPiste = 0, kMenuSynth = 1, kMenuMidi = 2;
     bool menu_synth() const { return menu_ == kMenuSynth && bank_ >= 0 && mode_ == kPlaying; }
     bool menu_midi() const { return menu_ == kMenuMidi && bank_ >= 0 && mode_ == kPlaying; }
@@ -853,6 +857,13 @@ public:
                 {{0, 2, 4, kBendT}, {-1, -1, -1, -1}, {-1, -1, -1, -1}, {kMidiOutT, kMidiInT, -1, -1}}};    // LOOPER
             return kMidi[kind][bank][k];
         }
+        if ((pencil_synth() || menu_synth()) && groove_.chip(track_)) {   // 8 BITS (chip.hpp): A ONDE B MOUVEMENT C ENVELOPPE D TEXTURE
+            static const int8_t kChip[4][4] = {{kModT + 4, kModT + 5, kModT + 6, kModT + 7},              // FORME LARGEUR BITS ECHANT
+                                               {kStripT + Groove::kBassVibrato, kStripT + Groove::kBassOctave, kModT + 8, kModT + 9},   // VIBRATO OCTAVE BLIP ARP CONSOLE
+                                               {8, 9, 10, kModT2 + 2},                                    // ATTAQUE RELACHE TENUE BALAYAGE
+                                               {kModT + 10, kModT + 11, kModT2, kModT2 + 1}};             // LOGIQUE RAPPORT RESONANCE SUB SALE
+            return kChip[bank][k];
+        }
         if (pencil_synth() || menu_synth()) {   // A TIMBRE B MOUVEMENT C ENVELOPPE D ONDE
             static const int8_t kSynth[kTrackCount][4][4] = {
                 {{26, 27, 28, 3}, {kFlangeT, kFlangeT + 1, -1, -1}, {55, 56, 7, -1}, {29, 6, 10, -1}},   // the drum chosen: TIMBRE SON DOSE BRUIT VARIATION FILTRE / FLANGER TEMPS / ATTAQUE CLIC CHUTE ENVELOPPE / DISTO SON
@@ -883,6 +894,14 @@ public:
             {"DURETE", "DETUNE", "TON", "ATTAQUE", "DECLIN", "INHARMONIE", "SUB", "OCTAVE", "MARTEAU", "CORPS", "AMORTI"},
             {"BRILLANT", "DETUNE", "SUB", "RESONANCE", "VIBRATO", "DURETE", "PARTIELS", "OCTAVE", "SOUFFLE", "VOYELLE", "EVOLUTION"}};
         return kNames[kind == kBass ? 0 : kind == kPiano ? 1 : 2][i < 0 ? 0 : i > 10 ? 10 : i];
+    }
+    // An 8 BITS track's own knob names (chip.hpp), by synthesis slot; nullptr: not one of them.
+    const char *chip_name(int t) const {
+        if (song_owner() || !groove_.chip(track_)) return nullptr;
+        static const char *const kNames[15] = {"ATTAQUE", "RELACHE", "TENUE", nullptr, "FORME", "LARGEUR", "BITS", "ECHANT",
+                                               "BLIP", "ARP CONSOLE", "LOGIQUE", "RAPPORT", "RESONANCE", "SUB SALE", "BALAYAGE"};
+        const int k = t >= 8 && t < 11 ? t - 8 : mod2_target(t) ? t - kModT2 + 12 : t >= kModT + 4 && t < kModT + 12 ? t - kModT : -1;
+        return k < 0 ? nullptr : kNames[k];
     }
     bool melodic_here() const { return !song_owner() && melodic_slot(track_) >= 0; }   // (GLOBAL: the song's, never the last track's)
     // One step's synthesis movements, copied from another step (-1: cleared).
@@ -1056,6 +1075,7 @@ public:
             return t == 0 ? "HAUTEURS" : t == 2 ? "DUREES" : "FORCES";
         if (t == 3 && melodic_here()) return "FREQUENCE";   // (TRK 2-4: PISTE A is titled FILTRE, its settings need not say it)
         if (t < 8) return effect_name(track_, t % 4, t >= 4);
+        if (const char *c = chip_name(t)) return c;
         if (t < 12) return sound_name(track_, t - 8);
         if (t < 16) return has_tones() ? kToneNames[t - 12] : "-";
         if (drum_k(t) >= 0) {
@@ -1366,25 +1386,48 @@ public:
         } else if (bank == kStepBank) {
             const char *own = "CETTE NOTE";
             for (int i = 0; own[i]; i++) title[i] = own[i], title[i + 1] = 0;
-        } else {
-            // Three menus, named, to know which one it is: PISTE (a drum held: CE SON, that drum's), SYNTHESE, MIDI.
-            const bool synth = pencil_synth() || menu_synth(), midi = !synth && menu_midi();
-            const char *who = song_owner() ? "" : synth ? "SYNTHESE " : midi ? "MIDI " : track_ == kDrums && one_drum() ? "CE SON " : "PISTE ";
-            int n = 0;
-            for (int i = 0; who[i]; i++) title[n++] = who[i];
-            title[n++] = char('A' + bank);
-            title[n++] = ':';                          // (the knob's letter apart from the word: "A" is a word in French)
-            title[n++] = ' ';
-            static const char *const kSynthThemes[4] = {"TIMBRE", "MOUVEMENT", "ENVELOPPE", "ONDE"};
-            static const char *const kMidiThemes[4] = {"NOTES", "ARPEGE", "ECHO MIDI", "CANAUX"};
-            static const char *const kPisteThemes[4] = {"FILTRE", "ESPACE", "DYNAMIQUE", "SALE"};
-            const char *theme = song_owner() ? kThemes[bank] : synth ? kSynthThemes[bank] : midi ? kMidiThemes[bank]
-                              : melodic_here() && bank == 0 ? "FILTRE" : kPisteThemes[bank];
-            for (int i = 0; theme[i]; i++) title[n++] = theme[i];
-            title[n] = 0;
         }
         canvas.rect(0, 18, 128, 10, 4);
-        say_mid(canvas, 64, 20, title, 15);
+        if (bank == kBaseBank || bank == kStepBank) {
+            say_mid(canvas, 64, 20, title, 15);
+        } else {
+            // The stage (MIDI, SYNTHESE, PISTE, MASTER; a drum held: CE SON), then its menu (simon).
+            const bool synth = pencil_synth() || menu_synth(), midi = !synth && menu_midi();
+            static const char *const kSynthThemes[4] = {"TIMBRE", "MOUVEMENT", "ENVELOPPE", "ONDE"};
+            static const char *const kChipThemes[4] = {"ONDE", "MOUVEMENT", "ENVELOPPE", "TEXTURE"};
+            static const char *const kMidiThemes[4] = {"NOTES", "ARPEGE", "ECHO MIDI", "CANAUX"};
+            static const char *const kPisteThemes[4] = {"FILTRE", "ESPACE", "DYNAMIQUE", "SALE"};
+            const char *theme = song_owner() ? kThemes[bank] : synth ? (groove_.chip(track_) ? kChipThemes : kSynthThemes)[bank] : midi ? kMidiThemes[bank]
+                              : melodic_here() && bank == 0 ? "FILTRE" : kPisteThemes[bank];
+            const char *pic = song_owner() ? "@master" : synth ? "@synth" : midi ? "@midi" : "@piste";
+// The menu's name in the middle, its stage's picture on each side (simon): the knobs' look says the stage too.
+            const int half = 3 * text_length(tr(theme));
+            say_mid(canvas, 61, 20, theme, 15);
+            icon(canvas, 61 - half - 11, 19, small_icon(pic), 7, 15);
+            icon(canvas, 61 + half + 4, 19, small_icon(pic), 7, 15);
+        }
+        if (song_owner())                              // GLOBAL: an amp's grille cloth behind its knobs (simon)
+            for (int y = 28; y < 128; y++)
+                for (int x = 0; x < 128; x++)
+                    if (((x + y) & 3) == 0 || ((x - y) & 3) == 0) canvas.pixel(x, y, ((x >> 1) + (y >> 1)) & 1 ? 6 : 4);
+        {   // On the right edge: the vu-meter of the track (GLOBAL: of the mix), up at once, down
+            // slowly; its volume marked across it (simon).
+            float m[2];
+            if (song_owner()) groove_.take_master(&m[0], &m[1]);
+            else groove_.take_meters(track_, &m[0], &m[1]);
+            canvas.rect(122, 18, 6, 110, 0);
+            const int top = 19, h = 126 - top;   // (from the title down: the name above stays whole)
+            for (int c = 0; c < 2; c++) {                // left, right
+                menu_level_[c] = m[c] > menu_level_[c] ? m[c] : menu_level_[c] * 0.85f;
+                const float db = menu_level_[c] > 1e-4f ? 20.0f * enaga::dsp::log10(menu_level_[c]) : -80.0f;   // -48 dB to 0
+                const int lit = db <= -48.0f ? 0 : db >= 0.0f ? h : int((db + 48.0f) * (float(h) / 48.0f));
+                for (int y = 126; y >= top; y -= 3) canvas.rect(123 + 3 * c, y - 1, 2, 2, 126 - y < lit ? (126 - y > h * 7 / 8 ? 15 : 11) : 1);
+            }
+            const int v = song_owner() ? groove_.volume() : groove_.mix_now(track_, kMixVolume);
+            const int vmax = song_owner() ? kVolumeMax : kTrackVolumeMax;
+            const int at = 126 - (v < 0 ? 0 : v > vmax ? vmax : v) * h / vmax;
+            canvas.rect(123, at, 5, 1, 8);
+        }
         // A group with nothing in it: why, in a line or two (simon: no arpeggio on the bass, say so).
         if (bank_target(bank, 0) < 0 && bank_target(bank, 1) < 0 && bank_target(bank, 2) < 0 && bank_target(bank, 3) < 0) {
             const char *one = "RIEN ICI", *two = "POUR CETTE PISTE";
@@ -1421,11 +1464,18 @@ public:
             canvas.rect(0, y, 1, 47, 8), canvas.rect(127, y, 1, 47, 8);
             canvas.rect(60, y + 12, 8, 1, 8);                                  // and a link between the knobs
         }
+        // Each stage its own knobs, brighter as the sound goes on (simon): MIDI and the note dark, SYNTHESE a plain grey
+        // disc, PISTE white, GLOBAL white with a halo.
+        const int style = song_owner() ? 3 : bank == kStepBank || (bank != kBaseBank && menu_midi() && !pencil_synth()) ? 0
+                        : bank != kBaseBank && (pencil_synth() || menu_synth()) ? 1 : 2;
         for (int k = 0; k < 4; k++) {
             const int t = bank_target(bank, k), x0 = 64 * (k & 1), y0 = 30 + 49 * (k >> 1);
             const int cx = x0 + 15, cy = y0 + 14;
             const char letter[2] = {char('A' + k), 0};
-            say(canvas, x0 + 28, y0 + 2, letter, 6);
+            if (style == 3) canvas.rect(x0 + 1, y0 + 28, 62, 19, 0), canvas.rect(x0 + 27, y0 + 1, 36, 19, 0);   // (GLOBAL: the words on black)
+            const bool mine = bank == k && bank != kBaseBank && bank != kStepBank;   // the knob whose push opened this menu
+            if (mine) canvas.rect(x0 + 27, y0 + 1, 7, 9, 15);   // (boxed, as in the step editor)
+            say(canvas, x0 + 28, y0 + 2, letter, mine ? 0 : 6);
             if (target_moving(t)) icon(canvas, x0 + 44, y0 + 2, small_icon("@auto"), 7, 15);   // it moves on its own (recorded steps)
             if (t < 0) { canvas.rect(cx - 3, cy, 6, 1, 4); continue; }
             const uint8_t ink = asleep(t) ? 6 : 15;
@@ -1435,10 +1485,25 @@ public:
             int v = target_value(t);
             v = v < lo ? lo : v > hi ? hi : v;
             const int at = hi > lo ? (v - lo) * 32 / (hi - lo) : 0;          // 0 to 32
-            for (int i = 0; i < 48; i++)                                      // the ring: lit up to the value
-                canvas.pixel(cx + kCx[i] * 3 / 4, cy + kCy[i] * 3 / 4, i * 32 <= at * 47 ? ink : 3);
-            for (int j = 0; j <= 3; j++)                                      // the pointer, from the middle
-                canvas.rect(cx + kDx[at] * j / 4, cy + kDy[at] * j / 4, 2, 2, ink);
+            if (style == 3) {   // GLOBAL: an amp's knob, black with a white rim, its line running past the edge
+                for (int dy = -12; dy <= 12; dy++)
+                    for (int dx = -12; dx <= 12; dx++) {
+                        const int d = dx * dx + dy * dy;
+                        if (d <= 144) canvas.pixel(cx + dx, cy + dy, d >= 100 ? 15 : 0);
+                    }
+                for (int j = 0; j <= 5; j++) canvas.rect(cx + kDx[at] * j / 4, cy + kDy[at] * j / 4, 2, 2, 15);
+            } else {   // The knob, drawn its stage's way (style above)
+                const bool white = style == 2;
+                if (style != 0)
+                    for (int dy = -11; dy <= 11; dy++)
+                        for (int dx = -11; dx <= 11; dx++)
+                            if (dx * dx + dy * dy <= 116) canvas.pixel(cx + dx, cy + dy, white ? 15 : 6);
+                if (style == 0)
+                    for (int i = 0; i < 48; i++)                              // the ring: lit up to the value
+                        canvas.pixel(cx + kCx[i] * 3 / 4, cy + kCy[i] * 3 / 4, i * 32 <= at * 47 ? ink : 3);
+                for (int j = 0; j <= 3; j++)                                  // the pointer, from the middle
+                    canvas.rect(cx + kDx[at] * j / 4, cy + kDy[at] * j / 4, 2, 2, white ? 0 : style == 1 && ink != 15 ? 0 : ink);
+            }
             char n[16];
             target_text(n, t);
             {
@@ -1467,27 +1532,23 @@ public:
     // TRK 2-4: one list of every instrument of the three engines, basses first, then pianos, then pads.
     static constexpr int kEngines[3] = {kBass, kPiano, kPad};
     static constexpr int kAllInstruments = int(kBassModelCount) + int(kPianoModelCount) + int(kPadModelCount);
-    // The 8 BITS of each engine come last, together, after all the others.
-    static constexpr int chips_of(int) { return 1; }   // (one 8 bits each: 8B BASSE, 8B PIANO, 8B NAPPE)
-    static constexpr int kChipsAll = 3 + 2 + 1;
+    // Each engine's instruments in their order (its 8 bits last), the engines one after the other (simon).
+    static constexpr bool is_chip(int kind, int instrument) { return instrument == kInstrumentCount[kind] - 1; }
     static void instru_entry(int i, int *kind, int *instrument) {
-        const bool chip = i >= kAllInstruments - kChipsAll;
-        if (chip) i -= kAllInstruments - kChipsAll;
         for (int e = 0; e < 3; e++) {
-            const int all = kInstrumentCount[kEngines[e]], n = chip ? chips_of(kEngines[e]) : all - chips_of(kEngines[e]);
-            if (i < n) { *kind = kEngines[e]; *instrument = chip ? all - n + i : i; return; }
+            const int n = kInstrumentCount[kEngines[e]];
+            if (i < n) { *kind = kEngines[e]; *instrument = i; return; }
             i -= n;
         }
         *kind = kBass, *instrument = 0;
     }
     static int instru_of(int kind, int instrument) {
-        int e = 0;
-        while (e < 3 && kEngines[e] != kind) e++;
-        if (e == 3) return 0;
-        const int main = kInstrumentCount[kind] - chips_of(kind);
-        int i = instrument >= main ? kAllInstruments - kChipsAll : 0;
-        for (int k = 0; k < e; k++) i += instrument >= main ? chips_of(kEngines[k]) : kInstrumentCount[kEngines[k]] - chips_of(kEngines[k]);
-        return i + (instrument >= main ? instrument - main : instrument);
+        int i = 0;
+        for (int e = 0; e < 3; e++) {
+            if (kEngines[e] == kind) return i + instrument;
+            i += kInstrumentCount[kEngines[e]];
+        }
+        return 0;
     }
     static const char *instru_name(int i) {
         int k, n;
@@ -1549,8 +1610,11 @@ public:
             } else if (n != groove_.instrument(track_)) {
                 groove_.reset_instrument(track_);        // another of the same engine: its SYNTHESE as made too (simon)
             }
-            if (n >= kInstrumentCount[k] - chips_of(k))  // 8 BITS: dry, no echo nor reverb to start with (simon)
+            if (is_chip(k, n)) {                        // 8 BITS: dry, no echo nor reverb to start with (simon)
                 for (int r = 0; r < kRows; r++) groove_.set_param(track_, r, kEcho, 0), groove_.set_param(track_, r, kReverb, 0);
+                groove_.set_instrument(track_, n);
+                groove_.chip_defaults(track_);          // and its knobs where its family starts them
+            }
             choose(n);                                   // and hear it
             return true;
         }
@@ -2085,6 +2149,7 @@ public:
         if (i <= 3 + kRows) return kLoopFile[i - 4];
         if (i == kCopyFiles - 1) return kSynthFile;
         if (i == kCopyFiles - 6) return kNudgeFile;
+        if (i == kCopyFiles - 7) return kKnobFile;
         if (i == kCopyFiles - 4) return kStripFile;
         if (i == kCopyFiles - 5) return kChansonFile;
         if (i == kCopyFiles - 2) return kDrumFile;
@@ -2093,7 +2158,7 @@ public:
     }
     // Which part a file is: 0 both (the song, SYNTHESE's and PISTE's lanes: values and movements), else a paste's mode.
     static int copy_part(int i) {
-        if (i == 0 || i == kCopyFiles - 1 || i == kCopyFiles - 4) return 0;
+        if (i == 0 || i == kCopyFiles - 1 || i == kCopyFiles - 4 || i == kCopyFiles - 7) return 0;
         if (i == kCopyFiles - 6 || i == kCopyFiles - 2 || i == kCopyFiles - 3) return kPasteNotes;
         return kPasteSettings;
     }
@@ -2521,8 +2586,8 @@ public:
     void delete_slot(int which) {
         static const char *const kFiles[] = {kSongFile, kVoiceFile[0], kVoiceFile[1], kVoiceFile[2], kLoopFile[0],
                                              kLoopFile[1], kLoopFile[2], kLoopFile[3], kLoopFile[4], kLoopFile[5],
-                                             kLoopFile[6], kLoopFile[7], kBlocksFile, kDrumFile, kSynthFile, kStripFile, kChansonFile, kNudgeFile};
-        forget_slot(which, kFiles, 10 + kRows);
+                                             kLoopFile[6], kLoopFile[7], kBlocksFile, kDrumFile, kSynthFile, kStripFile, kChansonFile, kNudgeFile, kKnobFile};
+        forget_slot(which, kFiles, 11 + kRows);
         has_song_[which] = false;
         if (which == slot()) {                // the one here: it starts again, empty
             enaga::clock::stop();
@@ -2536,7 +2601,7 @@ public:
         mode_ = kPlaying;                      // a song opened: on TRK 1, the drums (never on the mixer: a mute by mistake)
         track_ = kDrums;
         bank_ = -1;
-        menu_ = kMenuPiste;
+        menu_ = kMenuMidi, menu_group_ = 0;
         if (to != slot()) {
             enaga::clock::stop();
             keep_song();
@@ -2599,7 +2664,7 @@ public:
                 if (mixer) {                           // GLOBAL + TRK: let go, mute it or hear it again; held, SOLO
                 } else if (mode_ == kPlaying) {
                     // TRK touched: that track's steps (no menu opened, simon). The same again, let go: its menus, then
-                    // PISTE, SYNTHESE, MIDI in turn (on release, so a hold never flashes one). Another track while a menu
+                    // MIDI, SYNTHESE, PISTE in turn (on release, so a hold never flashes one). Another track while a menu
                     // is open: the same menu and group on it. Held: the menus close, back to its steps (long_presses).
                     trk_again_[i] = trk_back_[i] == kTrackOrder[i];
                     track_ = kTrackOrder[i];
@@ -2731,8 +2796,8 @@ public:
                 if (trk_held_[i] && !trk_long_[i] && trk_fx_[i]) mute_track(i, false);
                 // The track already chosen, touched again (not held, no key or knob meanwhile): its menus; open, the next.
                 if (trk_held_[i] && !trk_long_[i] && !trk_used_[i] && trk_again_[i] && mode_ == kPlaying && track_ == kTrackOrder[i]) {
-                    if (bank_ >= 0 && bank_ < 4) { menu_ = (menu_ + 1) % 3; clr_bank_ = bank_; }
-                    else track_menu(true);
+                    if (bank_ >= 0 && bank_ < 4) { menu_ = (menu_ + 2) % 3; clr_bank_ = bank_; }   // MIDI > SYNTHESE > PISTE (dark to light)
+                    else track_menu();
                 }
                 trk_held_[i] = trk_fx_[i] = trk_turned_[i] = trk_again_[i] = false;
             }
@@ -2773,9 +2838,10 @@ public:
     static bool two_ways(int key) { return key == ENAGA_KEY_F2 || key == ENAGA_KEY_F3 || key == ENAGA_KEY_F4 || key == ENAGA_KEY_F8; }
     // The knobs' mode on the base screen: PISTE (the track's groups) or SYNTHESE (the note's sound), kept until another key; TRK touched
     // or held = PISTE, a note touched = SYNTHESE.
-    void track_menu(bool fresh = false) {
-        if (fresh || bank_ < 0 || bank_ > 3) bank_ = clr_bank_ = 0;
-        menu_ = kMenuPiste;
+    void track_menu() {
+        // Opened again where it was left, menu and group (simon: something left on the fire found again); the first time
+        // MIDI, then SYNTHESE, PISTE: towards the light.
+        bank_ = clr_bank_ = menu_group_;
     }
     void long_presses() {
         for (int i = 0; i < kTrackCount; i++)           // a TRK held: out of the menus, back to that track's steps
@@ -3126,18 +3192,21 @@ public:
             const bool quick = at - spun_at_[encoder] < 220;   // (B-D can report a little later than A)
             // Two backwards in a row: really turned back, slow again.
             const bool back = quick && (delta < 0) != (spun_way_[encoder] < 0);
-            if (back && spin_[encoder] > 6 && !spun_back_[encoder] && (delta == 1 || delta == -1)) {
-                spun_back_[encoder] = true;
-                delta = -delta;
-            } else {
-                if (back) spin_[encoder] = 0;
-                spun_back_[encoder] = false;
-            }
+            // While spinning fast, a reading the other way less than 80 ms after the last is the knob skipping at
+            // speed (Enaga sends the detents counted since the last event, several at once, sometimes the wrong
+            // way): kept going the spin's way, all of it (simon: past a speed, a fast spin stopped the value). A hand
+            // turning back stops first: slower than that.
+            // (simon, still skipping: from a slower spin, up to 150 ms; a second reading backwards in a row is the
+            // hand really turning back, taken as it is)
+            const bool skip = back && !flipped_[encoder] && spin_[encoder] > 3 && at - spun_at_[encoder] < 150;
+            if (skip) delta = spun_way_[encoder] < 0 ? -(delta < 0 ? -delta : delta) : (delta < 0 ? -delta : delta);
+            else if (back) spin_[encoder] = 0;
+            flipped_[encoder] = skip;
             const int by = delta < 0 ? -delta : delta;
             spin_[encoder] = quick ? spin_[encoder] + by : by;
             spun_at_[encoder] = at;
             spun_way_[encoder] = delta;
-            fast_ = spin_[encoder] > 14 ? 8 : spin_[encoder] > 6 ? 4 : spin_[encoder] > 2 ? 2 : 1;
+            fast_ = spin_[encoder] > 20 ? 4 : spin_[encoder] > 8 ? 2 : 1;   // (gentler: it went 8 at a time, the value jumped)
             tempo_fast_ = spin_[encoder] > 10 ? 10 : spin_[encoder] > 6 ? 5 : spin_[encoder] > 2 ? 2 : 1;
         }
         if (pencil_synth() && encoder < 4) {           // the pencil on an instrument: its synthesis, group by group
@@ -3211,7 +3280,9 @@ public:
 
     void update(uint32_t ms) override {
         ahead_.main_alive();
-        groove_.set_meters(mode_ == kOverview);   // (GLOBAL's vu-meters: measured only while shown)
+        groove_.set_meters(mode_ == kOverview || bank_shown());   // (vu-meters: measured only while shown)
+        if (mode_ == kPlaying && bank_ >= 0 && bank_ < 4 && step_held_ < 0) menu_group_ = bank_;   // (opened again there)
+        if (groove_.knobs_any()) aim_knobs();  // (STEP + A-D: what each knob moves, its value as set)
         render_pending();                      // the sound first: what audio() filed since (app/ahead.hpp)
         for (int r = 0; r < kRows; r++)        // a short press's release, kept back in case the pad landed again
             if (up_held_[r] && enaga::ms() - pad_hit_at_[r] >= kMergeMs) pad_up(r);
@@ -3746,6 +3817,9 @@ private:
         if (groove_.nudge_serial() != nudge_serial_) {      // DECALE
             if (save_bytes(kNudgeFile, groove_.nudge_memory(), Groove::nudge_bytes())) nudge_serial_ = groove_.nudge_serial();
         }
+        if (groove_.knob_serial() != knob_serial_) {        // STEP + A-D
+            if (save_bytes(kKnobFile, groove_.knob_memory(), Groove::knob_bytes())) knob_serial_ = groove_.knob_serial();
+        }
         if (groove_.synth_serial() != synth_serial_) {      // each drum's own synthesis
             groove_.synth_flush();
             if (save_bytes(kSynthFile, groove_.synth_memory(), Groove::synth_bytes())) synth_serial_ = groove_.synth_serial();
@@ -3978,6 +4052,7 @@ private:
     // GLOBAL: each track a line (simon, the light way): its icon, a vu-meter, a square a step (as bright as its
     // FORCE), at the right the bar it is in and a dot when it has movements.
     float overview_level_[kTrackCount] = {};
+    float menu_level_[2] = {};                  // the menus' vu-meter, left and right (draw_bank)
     bool overview_moving_[kTrackCount] = {};
     int overview_look_ = 0;
     uint32_t overview_looked_ = 0;
@@ -4174,9 +4249,9 @@ private:
         static const char *const kVoiceH[] = {"VOIX (TRK5-7)", "PAD: JOUE LE SON", "PAD+REC: ENREGISTRER", "STEP: POSER LE PAD",
             "STEP TENU: EDITION", "PAD+HAUT/BAS: 1/2 TON", "F8: LE SON EN DETAIL", "TRK ENCORE: MENU", "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE",
             "VALUE: MIX DE PISTE", "LOOPER PAD 8: CHANSON", nullptr};
-        static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: PISTE >", "  SYNTHESE > MIDI", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
+        static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: MIDI >", "  SYNTHESE > PISTE", "BOUTONS: SOMBRES MIDI", "  GRIS SYNTHESE", "  BLANCS PISTE", "A DROITE: VU-METRE", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
             "  LE MOUVEMENT", "CLR 1X: AUTOMATIONS", "A-D TENU: AU DEBUT", "MEME A-D: FERMER", "TRK TENU: SEQUENCE", nullptr};
-        static const char *const kStepH[] = {"EDITION (STEP TENU)", "HAUT/BAS: FORCE", "< >: DUREE", "OCTAVE <>: + OCTAVE", "APPUIE UNE LETTRE:", "A NOTE: HAUTEUR", "  DECALE GAMME TON", "  (VOIX: DEBUT FIN)",
+        static const char *const kStepH[] = {"EDITION (STEP TENU)", "HAUT/BAS: FORCE", "< >: DUREE", "OCTAVE <>: + OCTAVE", "TOURNE A-D: SON REGL.", "  +-100% SUR LA NOTE", "APPUIE UNE LETTRE:", "A NOTE: HAUTEUR", "  DECALE GAMME TON", "  (VOIX: DEBUT FIN)",
             "B REPETE: ROULEMENT", "C LIGNE: PAS ETIRE", "  DECALE MIROIR", "D MESURE: TRANSPOSE", "  HAUT/BAS DECALE", "  MIROIR (C D: LIGNE)", "DECALE: LA FIN", "  REVIENT AU DEBUT", "LACHE LE STEP: FINI",
             "CLR: EFFACE LE REGL.", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "HAUT: COPIE MESURE", "BAS: COLLE MESURE", "< >: DOUBLE MESURE",
@@ -4557,6 +4632,7 @@ private:
         for (int r = 0; r < kRows; r++) for (int k = 0; k < Groove::kMelodicSynth; k++) groove_.clear_synth_movements(track_, r, k);
         for (int k = 0; k < Groove::strip_count(track_); k++) groove_.clear_strip_movements(track_, k);
         groove_.clear_mute_movements(track_);
+        groove_.clear_knob_mods(track_);                 // (STEP + A-D's offsets: automations too, simon)
         show_text("PISTE: AUTOS EFFACEES");
     }
     // CLR held: a group's 4 at once; anything bigger asks first (OK yes, any other key no).
@@ -4960,7 +5036,7 @@ private:
     //   D MESURE (every line of the bar shown): turned, transposed, mirrored in time, mirrored high and low.
     // The arrows: FORCE (up, down) and DUREE (left, right), on any page.
     void step_knob(int k, int delta) {
-        if (step_page_ < 0) { show_text("CHOISIS: APPUIE A-D"); return; }   // nothing turns before a page is chosen
+        if (step_page_ < 0) { knob_step_turn(k, delta); return; }   // no page chosen: the knob's own setting on this note
         const int row = selected_[track_], way = delta > 0 ? 1 : -1;
         if (step_page_ == 0 && k == 1) { nudge_turn(delta); return; }
         if (step_page_ == 0 && k >= 2 && melodic_slot(track_) >= 0) {   // GAMME, TONALITE: GLOBAL's, a shortcut (the whole song, simon)
@@ -4981,6 +5057,42 @@ private:
         else if (k == 1) bar_rows(0, true);
         else if (k == 2) bar_time(0xFFu, way, false);
         else bar_time(0xFFu, 0, true);
+    }
+    // STEP held, A-D turned before a page is pushed (simon): what that knob is assigned to, moved by -100 to 100 % of its
+    // range on this note, for as long as the note (until the track's next one); the setting itself never changed.
+    void knob_step_turn(int k, int delta) {
+        const int a = assigned_[track_][k] - 1;
+        if (a < 0 || step_held_ >= kMaxSteps) {
+            char text[22] = "A LIBRE: FUNC+A";
+            text[0] = char('A' + k), text[14] = char('A' + k);
+            show_text(a < 0 ? text : "PAS ICI");
+            return;
+        }
+        aim_knobs();
+        const int v = groove_.knob_mod(track_, k, step_held_) + delta * (fast_ > 1 ? 5 : 1);
+        groove_.set_knob_mod(track_, k, step_held_, v);
+        show_value(target_name(a), groove_.knob_mod(track_, k, step_held_), true);
+    }
+    // Each track's A-D as the engine reads them (what they move, its range and value as set): every frame while
+    // some step has an offset.
+    void aim_knobs() {
+        for (int t = 0; t < kTrackCount; t++)
+            for (int k = 0; k < 4; k++) {
+                const int a = assigned_[t][k] - 1;
+                int kind = Groove::kKnobNone, x = 0, row = 0;
+                if (a < 0 || a == kEchoTime) {
+                } else if (a < 8) kind = Groove::kKnobParam, x = effect_param(a % 4, a >= 4);
+                else if (a < 12) { if (t != kDrums) kind = Groove::kKnobSynth, x = a - 8; }
+                else if (a < 16) kind = Groove::kKnobTone, x = a - 12;
+                else if (drum_k(a) >= 0) { if (t == kDrums) kind = Groove::kKnobSynth, x = drum_k(a), row = selected_[kDrums]; }
+                else if (mod2_target(a)) kind = Groove::kKnobSynth, x = a - kModT2 + 12;
+                else if (a >= kStripT) kind = Groove::kKnobStrip, x = strip_k(a);
+                else if (a >= kModT) kind = Groove::kKnobSynth, x = a - kModT;
+                else if (a >= kSynthT) { if (t == kDrums) kind = Groove::kKnobSynth, x = a - kSynthT, row = selected_[kDrums]; }
+                else if (a >= 20) kind = Groove::kKnobParam, x = kStepParams[a - 20];
+                else kind = Groove::kKnobMix, x = a - 16;
+                groove_.aim_knob(t, k, kind, x, row);
+            }
     }
     // DECALE: the note of the line chosen (each note of a chord its own), half a step before to half a step after.
     void nudge_turn(int delta) {
@@ -5436,17 +5548,21 @@ private:
             const unsigned on = lit ? 10 : groove_.row_sounding(track_, r) ? 6 : 1;
             enaga::pad_led(kPadOfRow[r], colour[0] * on / 10, colour[1] * on / 10, colour[2] * on / 10);
         }
-        // VALUE's ring (simon): the chosen track's colour, as bright as its volume; white when it is muted; GLOBAL: white,
-        // the song's volume. A red flash when the end of the mix is held down (it would have clipped).
+        // VALUE's ring (simon): the chosen track's colour, as bright as its volume; white when it is muted; GLOBAL: the
+        // tracks' colours in turn, as bright as the song's volume. A red flash when the end of the mix is held down (it would have clipped).
         {
             const uint32_t overs = groove_.overs();
             if (overs != overs_seen_) overs_seen_ = overs, clip_until_ = now_ + 150;
             const auto level = [](int v, int max) { return v <= 0 ? 0u : 1u + unsigned(9 * v / max); };
             if (now_ < clip_until_) {
                 enaga::value_led(10, 0, 0);
-            } else if (mode_ == kOverview) {
+            } else if (mode_ == kOverview) {           // GLOBAL: all the tracks' colours in turn, slowly (white is a muted track's)
                 const unsigned l = level(groove_.volume(), kVolumeMax);
-                enaga::value_led(l, l, l);
+                const uint32_t at = now_ % 7000u, i = at / 1000u, f = at % 1000u;   // a second a colour, gliding to the next
+                const uint8_t *c0 = kTrackColour[i], *c1 = kTrackColour[(i + 1) % kTrackCount];
+                unsigned rgb[3];
+                for (int k = 0; k < 3; k++) rgb[k] = ((unsigned(c0[k]) * (1000u - f) + unsigned(c1[k]) * f) / 1000u * l + 5u) / 10u;
+                enaga::value_led(rgb[0], rgb[1], rgb[2]);
             } else if (groove_.silent(track_)) {
                 enaga::value_led(kMutedColour[0], kMutedColour[1], kMutedColour[2]);
             } else {
@@ -5485,6 +5601,11 @@ private:
         for (int step = 0; step < kSteps; step++) {
             const bool past = id_bar(first) * kSteps >= length || (first < kMaxSteps && first + step >= length);
             if (step >= per_bar || (past && length < groove_.steps_per_bar(track_, chosen))) { enaga::step_led(step + 1, 0, 0); continue; }
+            if (past) {                                // a bar past the line's end: its loop again, dim (as the screen's grey; simon
+                const bool again = length > 0 && groove_.step(track_, chosen, (first + step) % length);   // saw them dark)
+                enaga::step_led(step + 1, step == head ? 10 : 0, again ? 1 : 0);
+                continue;
+            }
             const bool on = !past && groove_.step(track_, selected_[track_], first + step);
             // A note's LED shows its force: dim for a soft note, bright for a strong one.
             int green = 1;
@@ -5521,6 +5642,7 @@ private:
     uint32_t synth_serial_ = 0, strip_serial_ = 0;
     uint32_t ext_serial_ = 0;                   // the drums' pages' serial when DRUMX.BIN was kept
     uint32_t nudge_serial_ = 0;                 // DECALE's serial when DECALE.BIN was kept
+    uint32_t knob_serial_ = 0;                  // STEP + A-D's when PASAD.BIN was kept
     uint32_t blocks_serial_ = 0;                // the blocks' serial when BLOCS.BIN was kept
     int song_cursor_ = 0;                      // the songs' screen: the song the arrows are on (its bank is shown)
     int songs_page_ = 0;                       // 0 the bank's 16 songs, 1 the banks and the recordings
@@ -5535,7 +5657,7 @@ private:
     uint32_t kept_at_ = 0;
     Recorder recorder_;
     uint8_t *file_ = nullptr;                  // room for a sound's file, to save and load
-    static constexpr int kCopyFiles = 1 + 3 + kRows + kRows + 6;   // the music, the voices, the loops, the drums' sounds, the blocks, the drums' pages
+    static constexpr int kCopyFiles = 1 + 3 + kRows + kRows + 7;   // the music, the voices, the loops, the drums' sounds, the blocks, the drums' pages
     int copy_to_ = 0, copy_left_ = 0, copy_asked_ = 0, copy_from_ = 0, copy_mode_ = 0, copy_asked_mode_ = 0, clip_song_ = -1;
     bool paste_ask_ = false;                    // F4: FUNC + DOWN asked which part (< NOTES, OK TOUT, > REGLAGES)
     uint32_t copy_asked_at_ = 0;
@@ -5587,7 +5709,8 @@ private:
     bool recording_ = false;
     uint32_t now_ = 0;
     uint32_t overs_seen_ = 0, clip_until_ = 0;       // VALUE's red flash (the end of the mix held down)
-    int spin_[5] = {}, spun_way_[5] = {}, spun_back_[5] = {}, fast_ = 1, tempo_fast_ = 1;            // the knobs: how fast they turn just now
+    bool flipped_[5] = {};                         // the knob's last reading was taken the spin's way
+    int spin_[5] = {}, spun_way_[5] = {}, fast_ = 1, tempo_fast_ = 1;            // the knobs: how fast they turn just now
     uint32_t spun_at_[5] = {};
     char chanson_[12] = {};                     // the LOOPER's pad 8: its recording's name (R001.WAV), none: empty
     Ahead ahead_;                             // the sound computed ahead (audio() files, the main context computes)
@@ -5609,7 +5732,8 @@ private:
     int instru_cursor_ = 0;
     int bank_ = -1, clr_bank_ = -1;                  // the group of 4 shown (A-D pushed, until another key)
     bool pad_down_[kRows] = {};
-    int menu_ = 0;                                 // the base screen's menu: kMenuPiste, kMenuSynth, kMenuMidi
+    int menu_group_ = 0;                           // the group last shown in the three menus (opened again there)
+    int menu_ = 2;                                 // the base screen's menu: kMenuPiste, kMenuSynth, kMenuMidi
     uint32_t heard_at_ = 0;                        // when a setting last played it for a moment
     int drum_one_ = -1;                       // the pencil on the drums: the drum chosen (a lower pad), or -1: all
     uint32_t calm_since_ = 0;                   // the processor guard: since when it has had room

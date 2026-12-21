@@ -78,10 +78,10 @@ const rows = [
   ["OK", [["page vide après la dernière mesure : l'ajouter ; dernière : l'enlever","d"]], [["libre","f"]], [["refaire","d"]]],
   ["CLR", [["effacer (voir plus bas)","d"]], [["toutes les notes de la mesure (OUI / NON)","d"]], [["annuler","d"]]],
   ["VALUE", [["tourné : volume de la piste ; appuyé : son mix (VOLUME PAN GRAVE AIGU), partout","d"]], [["libre","f"]], [["libre","f"]]],
-  ["A-D", [["dans un menu : ses 4 réglages ; hors menu : libres (ceux qu'on y a mis) ; appuyés : groupe A, B, C ou D","d"]], [["tenu : le groupe comme au début","d"]], [["y mettre le dernier réglage tourné (un cadre le dit) ; tenu : le bouton comme avant","d"]]],
+  ["A-D", [["dans un menu : ses 4 réglages ; hors menu : libres (ceux qu'on y a mis) ; STEP tenu + tourné : ce réglage sur cette note (-100 à +100 %) ; appuyés : groupe A, B, C ou D","d"]], [["tenu : le groupe comme au début","d"]], [["y mettre le dernier réglage tourné (un cadre le dit) ; tenu : le bouton comme avant","d"]]],
   ["STEP 1-16", [["poser / ôter une note","d"]], [["édition des pas sur la séquence : ▲▼ FORCE, ◀▶ DUREE, OCTAVE − + l'octave en dessous / au-dessus en plus ; A NOTE (HAUTEUR, DECAL), B REPETE (roulement), C LIGNE (pas, étirer, décaler, miroir), D MESURE (transposer, haut/bas, décaler, miroir)","d"]], [["libre","f"]]],
   ["Octave − +", [["octave des pads ; batterie : pas 17-64","d"]], [], [["libre","f"]]],
-  ["TRK 1-7", [["choisir la piste, voir sa séquence (couleurs de l'arc-en-ciel ; muette : blanche) ; encore : ses menus PISTE, SYNTHESE, MIDI","d"]], [["ferme les menus : la séquence","d"]], [["libre","f"]]],
+  ["TRK 1-7", [["choisir la piste, voir sa séquence (couleurs de l'arc-en-ciel ; muette : blanche) ; encore : ses menus MIDI, SYNTHESE, PISTE","d"]], [["ferme les menus : la séquence","d"]], [["libre","f"]]],
   ["8 pads", [["jouer (sensibles à la force)","d"]], [["batterie + A-D : ce son seul ; + STOP / PLAY : pause / reprise ; + CLR : ses notes ; voix + REC : enregistrer","d"]], []],
 ];
 const free = ["F3 + FUNC","F7 long","F4 long","F4 + FUNC","PLAY long","STOP long","F7 + FUNC","F8 + FUNC","OK long","VALUE long","STEP + FUNC","Octave + FUNC","Sous l'écran : long","TRK + FUNC"];
@@ -120,7 +120,7 @@ for (let i = 0; i < 15; i++) {
   const up = i % 2 === 1, x = (up ? 46 : 28) + 35.6*(i>>1), yy = up ? 299 : 339;
   s += key(x, yy, 26, 25, "d", up ? "TRK " + ((i>>1)+1) : "♪", "", 4);
 }
-s += lab(155, y(318), "TRK : la piste · encore : PISTE / SYNTHESE / MIDI · tenu : séquence", 4.6, "#c9d3df");
+s += lab(155, y(318), "TRK : la piste · encore : MIDI / SYNTHESE / PISTE · tenu : séquence", 4.6, "#c9d3df");
 document.getElementById("panel").innerHTML = s;
 }
 </script>

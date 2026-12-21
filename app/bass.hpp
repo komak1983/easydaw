@@ -15,7 +15,7 @@ public:
     // Starts a note. If the one before is still held (legato), it glides there instead, without starting over.
     void note_on(float hz, float velocity);
     void note_off();
-    void lift(float k) { offset_ += (last_ - offset_) * (1.0f - k), velocity_ *= k; }   // (the step fades in ~3 ms: no click)    // the same note, firmer (a pad's second press merged into it)                          // lets it fade out
+    void lift(float k) { if (model_ == 6) chip_v_.lift(k); else offset_ += (last_ - offset_) * (1.0f - k), velocity_ *= k; }   // (the step fades in ~3 ms: no click)    // the same note, firmer (a pad's second press merged into it)                          // lets it fade out
     void set_cutoff(float amount);            // the filter, 0 (dark, round) to 1 (bright)
     void set_drive(float amount) { drive_ = amount; }       // GRAS: 0 clean to 1 saturated
     void set_wah(float amount) { wah_ = amount; }           // WAH: 0 to 1, more resonance and sweep
@@ -33,20 +33,24 @@ public:
     // SYNC (0 off to 1): a second oscillator restarted by the first, tuned up to 3 times higher (it grinds and sings);
     // LARGEUR ONDE (0 to 1): the square thinner, swaying slowly (PWM), and brought in over the saw.
     void set_wave(float sync, float width) { sync_ = sync, width_ = width; }
-    void set_model(int model) { model_ = model >= 0 && model < 9 ? model : 0; }
+    void set_model(int model) {
+        if (model_ == 6 && model != 6) chip_v_.hurry();
+        model_ = model >= 0 && model < 9 ? model : 0;
+    }
     // Worked out at 24 kHz (simon: optimised to the most), its frames half the mix's (Groove::mix_bass).
     static constexpr float rate() { return 0.5f * float(ENAGA_SAMPLE_RATE); }
     void render_add(float *out, uint32_t frames);
     // PITCH (MIDI A D): the note bent, times as high (1: as played); its glide target too, so legato still glides.
     void render_bent(float *out, uint32_t frames, float ratio) {
-        if (ratio == 1.0f) { render_add(out, frames); return; }
+        if (ratio == 1.0f || model_ == 6) { if (model_ == 6) chip_v_.render24(out, frames, ratio); else render_add(out, frames); return; }
         const float target = target_dt_;
         dt_ *= ratio, target_dt_ *= ratio;
         render_add(out, frames);
         dt_ /= ratio, target_dt_ = target;
     }
-    bool active() const { return stage_ != kIdle; }
-    bool gate() const { return stage_ == kAttack || stage_ == kHold; }
+    bool active() const { return model_ == 6 ? chip_v_.active() : stage_ != kIdle; }
+    bool gate() const { return model_ == 6 ? chip_v_.gate() : stage_ == kAttack || stage_ == kHold; }
+    void set_chip(const ChipSet *set) { chip_set_ = set; }   // 8B BASSE: its track's 8 BITS settings (Groove::chip_settings)
 
 private:
     enum Stage { kIdle, kAttack, kHold, kRelease };
@@ -72,8 +76,10 @@ private:
     float string_prev_ = 0.0f, body_low_ = 0.0f, body_band_ = 0.0f, tone1_ = 0.0f, tone2_ = 0.0f, damp_ = 0.999f, last_ = 0.0f, offset_ = 0.0f, touch_ = 0.0f, blat_ = 0.0f;
     uint32_t seed_ = 12345u;
     // TUBA: each note starts a little flat and rises (the lips settling).
-    float scoop_ = 0.0f;
+    float scoop_ = 0.0f, rise_ = 1.0f;          // rise_: 8B BASSE, its sweep coming in (no jump of the resonant filter)
     ChipDac dac_;                             // 8 BITS: its own 8-bit converter
+    ChipVoice chip_v_;                        // 8B BASSE: the 8 BITS voice (chip.hpp)
+    const ChipSet *chip_set_ = nullptr;
     void render_string(float *out, uint32_t frames);   // CONTREBAS
     void render_synth(float *out, uint32_t frames);   // the synthesized basses, a block at a time through Enaga's oscillators and filter
     enaga_oscillator osc_{}, sub_osc_{}, sync_osc_{};

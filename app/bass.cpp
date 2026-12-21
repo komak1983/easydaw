@@ -25,8 +25,8 @@ struct Model {
     float saw, sine, sub, resonance, sweep, sustain, decay;
 };
 constexpr Model kModels[7] = {
-    {0.55f, 0.0f, 0.65f, 0.45f, 1.0f, 0.75f, 0.12f},    // BASSE
-    {0.9f, 0.0f, 0.15f, 0.85f, 2.2f, 0.7f, 0.12f},      // ACIDE
+    {0.55f, 0.0f, 0.65f, 0.15f, 0.4f, 0.8f, 0.15f},     // BASSE: plain, round (simon: neutral, the squelch is ACIDE's)
+    {0.9f, 0.0f, 0.15f, 0.7f, 1.5f, 0.7f, 0.12f},       // ACIDE (simon: a little less envelope and resonance)
     {0.0f, 0.85f, 0.45f, 0.1f, 0.2f, 0.9f, 0.3f},       // DOUCE
     {0.3f, 0.8f, 0.2f, 0.2f, 0.8f, 0.0f, 0.45f},        // CONTRE
     {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f},         // CONTREBAS: the string (its own way, below)
@@ -41,6 +41,10 @@ float keep(float seconds, float rate) { return exp(-1.0f / (seconds * rate)); }
 }  // namespace
 
 EASYDAW_STEP_CODE void BassVoice::note_on(float hz, float velocity) {
+    if (model_ == 6) {                                 // 8B BASSE: the 8 BITS voice, held on: it glides (40 ms)
+        if (chip_set_ != nullptr) chip_v_.start(chip_set_, hz, velocity, -1, chip_v_.gate(), 0.04f);
+        return;
+    }
     target_dt_ = hz / rate();
     const bool legato = gate();
     if (legato && model_ != 3 && model_ != 4) return;   // legato: glide to it, the envelopes carry on (not plucked)
@@ -88,7 +92,8 @@ EASYDAW_STEP_CODE void BassVoice::note_on(float hz, float velocity) {
     amp_ = 0.0f;
     phase_ = sub_phase_ = 0.0f;
     enaga_oscillator_reset(&osc_, 0.0f), enaga_oscillator_reset(&sub_osc_, 0.0f);
-    ic1_ = ic2_ = 0.0f;
+    if (model_ == 6) offset_ = 0.0f, rise_ = 0.0f;   // 8B BASSE: its filter goes on through the new note (no jump), the sweep comes in
+    else ic1_ = ic2_ = 0.0f;
     tone1_ = tone2_ = 0.0f;
 }
 
@@ -97,6 +102,7 @@ void BassVoice::set_cutoff(float amount) {
 }
 
 void BassVoice::note_off() {
+    if (model_ == 6) chip_v_.note_off();
     if (stage_ != kIdle) stage_ = kRelease;
 }
 
@@ -300,7 +306,8 @@ void BassVoice::render_string(float *out, uint32_t frames) {
 }
 
 void BassVoice::render_add(float *out, uint32_t frames) {
-    if (stage_ == kIdle) return;
+    if (model_ == 6) { chip_v_.render24(out, frames); return; }   // 8B BASSE (chip.cpp)
+    if (!active()) return;
     if (model_ == 4) { render_string(out, frames); return; }   // CONTREBAS
     if (model_ < 6) {
         for (uint32_t done = 0; done < frames; done += ENAGA_BLOCK_FRAMES) {
@@ -309,60 +316,6 @@ void BassVoice::render_add(float *out, uint32_t frames) {
         }
         return;
     }
-    // 8B BASSE: a plain wave in 16 steps, a triangle that FORME turns into a square, LARGEUR ONDE thinner and swaying
-    // (PWM), SUB, SYNC, CLAQUE's "pew"; then its own 8-bit converter (8 kHz here: the aliasing kept, simon), then the
-    // low-pass, its resonance and its sweep as the other basses (RESONANCE, WAH, CLAQUE): soft to acid.
-    const Model &m = kModels[model_];
-    const float sustain = m.sustain;
-    const float kAttackStep = 1.0f / ((0.004f + 0.25f * attack_ * attack_) * rate());   // 4 ms up (ATTAQUE: up to 254 ms)
-    const float decay_keep = keep(m.decay, rate()), release_keep = keep(0.05f * (1.0f + 30.0f * release_ * release_), rate());
-    const float glide = 1.0f - keep(clamp(glide_s_, 0.002f, 1.0f), rate());   // 45 ms as made, to get most of the way
-    if (frames > ENAGA_BLOCK_FRAMES) {                // (more than a block: a block at a time)
-        render_add(out, ENAGA_BLOCK_FRAMES);
-        render_add(out + ENAGA_BLOCK_FRAMES, frames - ENAGA_BLOCK_FRAMES);
-        return;
-    }
-    const uint32_t n = frames;
-    pwm_ = wrap(pwm_ + 0.7f * float(n) / rate());     // LARGEUR ONDE: about 0.7 Hz
-    const float duty = clamp(0.5f - 0.42f * width_ + 0.06f * width_ * sin_turns(pwm_), 0.06f, 0.5f);
-    float x[ENAGA_BLOCK_FRAMES], off[ENAGA_BLOCK_FRAMES];
-    easydaw_bass8_state st = {amp_, dt_, phase_, sync_phase_, sub_phase_, offset_, int32_t(stage_), blip_};
-    const easydaw_bass8_set set = {kAttackStep, sustain, decay_keep, release_keep, target_dt_, glide, duty,
-                                   clamp(shape_, 0.0f, 1.0f), sync_, sub_, 0.0f, 7.5f * (1.0f - 0.85f * disto_),   // DISTO OSC: fewer bits
-                                   velocity_ * 0.5f * (1.0f + 2.0f * drive_),   // (its own 8-bit converter next; GRAS: pushed into it)
-                                   blip_len_, 7};                               // (7: the triangle, FORME to the square)
-    easydaw_bass8(x, off, n, &st, &set);               // (loops.ti.c: no branch, TI's cl6x)
-    const float amp = st.amp, dt = st.dt, phase = st.phase, sync_phase = st.sync_phase, sub_phase = st.sub_phase, offset = st.offset;
-    const int stage = st.stage;
-    const uint32_t blip = st.blip;
-    dac_.run(x, n);                                    // (never past its top: fat and flat-topped)
-    {   // The low-pass (as render_synth's), new coefficients every 8 frames: the sweep from the note's start.
-        const float k = 2.0f - 2.0f * clamp(m.resonance + 0.5f * clamp(wah_, 0.0f, 1.0f) + 0.5f * reson_, 0.0f, 0.98f);
-        const float sweep = (m.sweep + 2.5f * wah_) * snap_ * snap_;
-        const float filter_keep = keep(clamp(sweep_s_, 0.02f, 2.0f), rate());
-        const float keep8 = filter_keep * filter_keep * filter_keep * filter_keep, keep_8 = keep8 * keep8;
-        const float follow = clamp(__builtin_sqrtf(dt * rate() * (1.0f / 98.0f)), 0.5f, 2.0f);
-        enaga_svf sv = {ic1_, ic2_};
-        float env = filter_env_;
-        for (uint32_t at = 0; at < n; at += 8) {
-            const uint32_t c = n - at < 8 ? n - at : 8;
-            const float cutoff = (cutoff_base_ + (300.0f + 3.0f * cutoff_base_) * sweep * velocity_ * env * env) * follow;
-            const float g = tan_pi(min_f(cutoff, 5000.0f) / rate());   // (at most 5 kHz: the converter's stairs rounded)
-            enaga_svf_coefficients co;
-            co.a1 = 1.0f / (1.0f + g * (g + k)), co.a2 = g * co.a1, co.a3 = g * co.a2, co.k = k;
-            enaga_svf_process(&sv, &co, ENAGA_SVF_LOW, x + at, x + at, int(c));
-            env *= keep_8;
-        }
-        ic1_ = sv.s1, ic2_ = sv.s2, filter_env_ = env;
-        if (!(ic1_ - ic1_ == 0.0f && ic2_ - ic2_ == 0.0f)) ic1_ = ic2_ = 0.0f;   // (the safety: never stuck)
-    }
-    float last = last_;
-    for (uint32_t i = 0; i < n; i++) {
-        last = x[i] + off[i];
-        out[i] += last;
-    }
-    amp_ = amp, dt_ = dt, phase_ = phase, sync_phase_ = sync_phase, sub_phase_ = sub_phase, offset_ = offset;
-    stage_ = Stage(stage), blip_ = blip, last_ = last;
 }
 
 }  // namespace easydaw

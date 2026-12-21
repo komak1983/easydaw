@@ -1251,12 +1251,13 @@ float Groove::step_frames(int track, int row) const {
 
 float Groove::step_span(int track, int row, int step) const {
     const int k = kind(track);
-    if (k == kDrums || k == kVoice) return 0.0f;
     const float u = length_units(track, row, step);
+    // Drums, SPLIT: the sound plays its own length, DUREE shortens or lengthens it around 16 (as made). Drawn as if
+    // that were a step (simon: a shorter drum should look shorter, even if it never really lasts a step).
+    if (k == kDrums || k == kVoice) return u * (1.0f / 16.0f);
     if (k == kBass) return u * 0.25f;
     if (k == kPiano) return u * 0.5f;
     return u;                        // pad, KEY, LOOPER: steps
-    return 0.0f;   // drums, SPLIT: the sound's own length
 }
 
 int Groove::step_hits(int track, int row, int step) const {
@@ -2193,8 +2194,19 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const Tra
     }
     if (da > 0.0f) {
         const float amount = da, drive = 1.0f + 14.0f * amount * amount + 2.0f * amount;
-        enaga_soft_clip_buffer(mono, int(n), drive);
-        enaga_scale(mono, int(n), 1.0f / (1.0f + 1.5f * amount));
+        // Brought back to the level that came in (simon: it got much louder), a little under it as it drives (denser
+        // sounds louder: -3.5 dB at the top), as the master's SATURATION. The gain glides across the block.
+        float sums[2] = {0.0f, 0.0f};
+        easydaw_saturate(mono, n, drive, sums);        // (Enaga's soft clip, as before; loops.ti.c)
+        st.d_in += 0.3f * (sums[0] - st.d_in), st.d_out += 0.3f * (sums[1] - st.d_out);
+        float want = st.d_out > 1e-6f ? st.d_in / st.d_out : 1.0f / drive;
+        want = (want > 1.0f ? 1.0f : want) * (1.0f / (1.0f + 0.5f * amount));
+        const float from = st.d_gain, dg = (want - from) / float(n ? n : 1);
+        float g = from;
+        for (uint32_t i = 0; i < n; i++) g += dg, mono[i] *= g;
+        st.d_gain = want;
+    } else {
+        st.d_in = st.d_out = 0.0f, st.d_gain = 0.5f;
     }
     if (e > 0) {
         const float amount = float(e) * (1.0f / float(kSoundMax));
@@ -2276,11 +2288,11 @@ float Groove::autopan(int t) const {
 void Groove::track_time(int track, float *mono, uint32_t n, bool duck, bool duck_only) {
     const int d = track == kDrums ? 0 : strip_now(track, kDuck), c = chop_choice(strip_now(track, kHache));   // (the drums': PUNCH)
     if (duck && d > 0) {
-        const float a = 0.85f * float(d) * (1.0f / float(kSoundMax));
+        const float a = 0.95f * float(d) * (1.0f / float(kSoundMax));
         easydaw_duck(mono, duck_, n, a);
     }
     float shut = chop_gain_[track];
-    if (duck_only || (c == 0 && shut == 0.0f)) return;
+    if (duck_only || (c == 0 && !chopping(track))) return;
     // Each length a swell (simon: musical, not a square): up in 5 ms at its start (simon), then down to silence before the
     // next (simon: too much went through): a twentieth left at 60 % of the length, -40 dB at its end. OFF: back up in 5 ms.
     static const float kLength[kChopChoices] = {1.0f, 2.0f, 1.0f, 0.5f, 0.25f, 0.125f};   // beats (BLANCHE .. 1/32)
@@ -2300,6 +2312,12 @@ void Groove::track_time(int track, float *mono, uint32_t n, bool duck, bool duck
     chop_rise_[track] = up != 0, chop_ph_[track] = ph;
     shut = 1.0f - g;
     chop_gain_[track] = c == 0 && shut < 1e-4f ? 0.0f : shut;
+    // Cut, the track is quieter on the whole (simon: HACHE is great but too soft): brought up 4 dB while on, gliding
+    // across the block (on or off: no step).
+    const float boost = c == 0 ? 1.0f : 1.58f, from = chop_boost_[track], db = (boost - from) / float(n ? n : 1);
+    float b = from;
+    for (uint32_t i = 0; i < n; i++) b += db, mono[i] *= b;
+    chop_boost_[track] = boost;
 }
 
 // PUNCH (the drums' PISTE C, simon): the kit's attacks against its body, -64 to 64, 0 as it is. Two followers of the
@@ -2311,12 +2329,14 @@ void Groove::punch(float *left, float *right, uint32_t n) {
     const float was = punch_;
     punch_ += (want - punch_) * 0.35f;                 // (gliding: a move never jumps)
     if (want == 0.0f && punch_ * punch_ < 4e-6f) punch_ = 0.0f;
-    if (punch_ == 0.0f && was == 0.0f) { punch_fast_ = punch_slow_ = 0.0f; return; }
-    // Fast: up at once, down in ~4 ms; slow: up in ~7 ms, down in ~35 ms (loops.ti.c).
-    float tr[ENAGA_BLOCK_FRAMES], st[2] = {punch_fast_, punch_slow_};
+    if (punch_ == 0.0f && was == 0.0f) { punch_fast_ = punch_slow_ = punch_hold_ = 0.0f, punch_gain_ = 1.0f; return; }
+    // Fast: up at once, held 12 ms, then down in ~14 ms; slow: follows it, up in ~26 ms, down in ~100 ms; the gain
+    // glides in ~1 ms (loops.ti.c; simon: it was grainy, the gain followed the kick's own wave).
+    float tr[ENAGA_BLOCK_FRAMES], st[4] = {punch_fast_, punch_hold_, punch_slow_, punch_gain_};
     easydaw_punch(tr, left, right, n, st, was, (punch_ - was) / float(n));
-    const float fast = st[0], slow = st[1];
+    const float fast = st[0], slow = st[2], gain = st[3];
     punch_fast_ = fast - fast == 0.0f ? fast : 0.0f, punch_slow_ = slow - slow == 0.0f ? slow : 0.0f;
+    punch_hold_ = st[1] > 0.0f ? st[1] : 0.0f, punch_gain_ = gain - gain == 0.0f ? gain : 1.0f;
     enaga_multiply(left, tr, int(n));                  // (the same gain on both sides, by Enaga's block function)
     enaga_multiply(right, tr, int(n));
 }
@@ -2359,13 +2379,14 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
         gains[s] = g * g;
         if (ducking) enaga_mix(lows, mono, int(n), kLevel[s] * gains[s]);   // (BAISSE's ears: only when a track uses it)
     }
-    // BAISSE's ears: the drums' lows (under about 120 Hz), followed (up in about 5 ms, down in 60 % of a beat), 0 to 1.
+    // POMPE's ears: the drums' lows (under about 120 Hz), followed: up in about 5 ms, back by the next beat (was 60 % of a
+    // beat a step, and a kick barely reached half: it never came back, simon heard almost nothing). 0 to 1.
     // (Nobody listening: nothing done, it starts again from silence when a BAISSE is turned up.)
     if (!ducking) {
         kick_lp_ = kick_env_ = 0.0f;
     } else {
-        float st[2] = {kick_lp_, kick_env_};          // (in about 5 ms, back in 60 % of a beat: simon)
-        easydaw_kick_follow(duck_, lows, n, st, beat_step_ * (1.0f / 0.6f));
+        float st[2] = {kick_lp_, kick_env_};          // (in about 5 ms, back by the next beat)
+        easydaw_kick_follow(duck_, lows, n, st, beat_step_ * (1.0f / 0.15f));
         const float lp = st[0], env = st[1];
         kick_lp_ = lp - lp == 0.0f ? lp : 0.0f, kick_env_ = env - env == 0.0f ? env : 0.0f;
     }
@@ -2385,7 +2406,7 @@ void Groove::mix(float *left, float *right, uint32_t from, uint32_t to) {
     if (sounding || drums_tail_ > 0) {                  // the kit's PISTE (and its effects' tails, a second after)
         drums_tail_ = sounding ? uint32_t(ENAGA_SAMPLE_RATE) : drums_tail_ > n ? drums_tail_ - n : 0;
         strip_sound(kDrums, kit_l, n, kit_r);          // (left and right together: see strip_sound)
-        if (chop_choice(strip_now(kDrums, kHache)) != 0 || chop_gain_[kDrums] != 0.0f) {   // HACHE: the same cut on both sides
+        if (chop_choice(strip_now(kDrums, kHache)) != 0 || chopping(kDrums)) {   // HACHE: the same cut on both sides
             float cut[ENAGA_BLOCK_FRAMES];
             for (uint32_t i = 0; i < n; i++) cut[i] = 1.0f;
             track_time(kDrums, cut, n, false, false);
@@ -2492,7 +2513,7 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right) {
         if (right) easydaw_halve(half_r, right, h);
         if (a != s.lofi_set) {                         // (once it has glided there: not worked out again each block)
             s.lofi_set = a;
-            lofi_[si].set(2.0f * a, 0.25f + 0.75f * a, 0.15f + 0.5f * a, 9000.0f - 6500.0f * a, -66.0f + 24.0f * a);
+            lofi_[si].set(1.5f * a, 0.25f + 0.75f * a, 0.15f + 0.5f * a, 9000.0f - 6000.0f * a, -84.0f + 18.0f * a);   // (hiss -66 dB at most, was -42: on a held flute it was all one heard, simon)
         }
         lofi_[si].process(half, right ? half_r : half, tape, tape_r, int(h));
         const float step = (s.lofi - was) / float(n);

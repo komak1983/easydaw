@@ -105,7 +105,8 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
         comp_.set(-30.0f * a, ratio, 0.005f, 1.0f / (rel * 48000.0f), 6.0f, 0.0f);
         comp_.process(left, right, int(frames));
         {   // its makeup ramped across the block (set in the compressor, it stepped each block)
-            const float makeup = exp2(18.0f * a * slope * (1.0f / 6.02f)), inv = 1.0f / float(frames ? frames : 1), dm = (makeup - makeup_) * inv;
+            const float makeup = exp2(8.0f * a * slope * (1.0f / 6.02f)),   // (+6.7 dB at most; was +15: simon, it boosted too much)
+                         inv = 1.0f / float(frames ? frames : 1), dm = (makeup - makeup_) * inv;
             easydaw_ramp2(left, right, frames, makeup_, dm);
             makeup_ = makeup;
         }
@@ -145,6 +146,8 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
         sat_out_ += 0.15f * (out - sat_out_);
         float want = sat_out_ > 1e-6f ? sat_in_ / sat_out_ : 1.0f / drive;
         want = want > 1.0f ? 1.0f : want;
+        // The same average, squarer, sounds louder (simon: it boosted): a little under it, more as it drives (-4 dB at 127).
+        want *= 1.0f / (1.0f + 0.6f * float(limit) * (1.0f / 127.0f));
         const float from = sat_gain_, step = (want - from) / float(frames ? frames : 1);
         easydaw_ramp2(left, right, frames, from, step);
         sat_gain_ = want;
@@ -184,6 +187,7 @@ void MasterFx::process(float *left, float *right, uint32_t frames, int filter, i
         crush_in_ += 0.15f * (in - crush_in_), crush_out_ += 0.15f * (out - crush_out_);
         float want = crush_out_ > 1e-6f ? crush_in_ / crush_out_ : 1.0f;
         want = want > 1.0f ? 1.0f : want;
+        want *= 1.0f / (1.0f + 0.5f * c);              // (denser sounds louder, simon: a little under, -3.5 dB at 127)
         const float step = (want - crush_gain_) / float(frames ? frames : 1);
         easydaw_ramp2(left, right, frames, crush_gain_, step);
         crush_gain_ = want;

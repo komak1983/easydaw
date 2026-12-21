@@ -2426,12 +2426,11 @@ public:
                 trk_held_[i] = true;
                 trk_long_[i] = false;
                 trk_since_[i] = now_;
-                const bool mixer = fx_held_ || mode_ == kOverview;   // F7 held, or GLOBAL itself: the mixer, a tap mutes, held soloes
+                const bool mixer = mode_ == kOverview;   // GLOBAL: the mixer, a tap mutes, held soloes
                 trk_fx_[i] = mixer;
                 trk_used_[i] = mixer || func_ || mode_ == kTrack;   // else: its settings, if held
                 trk_back_[i] = track_;
-                if (mixer) {                           // GLOBAL / FX + TRK: let go, mute it or hear it again; held, SOLO
-                    fx_muted_ = true;
+                if (mixer) {                           // GLOBAL + TRK: let go, mute it or hear it again; held, SOLO
                 } else if (mode_ == kPlaying) {
                     // TRK touched: that track's steps (no menu opened, simon). The same again, let go: its menus, then
                     // PISTE, SYNTHESE, MIDI in turn (on release, so a hold never flashes one). Another track while a menu
@@ -2548,8 +2547,6 @@ public:
         if (row == 0) forget_wav(kVoiceFile[2]);
         show_value("VIDE: BOUCLE", row + 1, false);
     }
-    // F7 held: the 7 tracks as the upper pads lie, each lit while heard, dark and crossed out when muted.
-
     // The keys with a short and a long press (REC, the pencil): the short one done when let go, the long one once held
     // kLongMs (update). A TRK pad held as long opens its track's settings. The menu key (help) and the house (the
     // songs) have one use each, done when let go.
@@ -2698,19 +2695,8 @@ public:
             help_profile_ = false;
             if (key == ENAGA_KEY_OK || key == ENAGA_KEY_CLR) return;
         }
-        if (key == ENAGA_KEY_F7) {   // FX tapped: the song's settings (again: back); held: ON / OFF, while held
-            if (down) {
-                fx_held_ = true;
-                fx_muted_ = false;
-                fx_since_ = now_;
-                show_text("TRK: MUET / TENU SOLO");
-                show_until_ = now_ + kLongMs;
-                return;
-            }
-            fx_held_ = false;
-            if (shown_[0] == 'T' && shown_[1] == 'I') show_until_ = 0;   // the hint goes
-            if (fx_muted_ || now_ - fx_since_ >= kLongMs) return;          // held: back as it was
-            // Tapped: the whole song (the house), whose knobs and groups hold every song setting now; again: back.
+        if (key == ENAGA_KEY_F7) {   // F7: the song's settings, GLOBAL (again: back). There, TRK mutes, held soloes (simon:
+            if (!down) return;       // only in GLOBAL; F7 held + TRK is gone)
             if (mode_ == kOverview) mode_ = kPlaying;
             else { leave_sampling(); mode_ = kOverview; }
             return;
@@ -2760,6 +2746,12 @@ public:
         if (func_ && mode_ == kOverview && (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN)) {   // the same in GLOBAL: the block shown
             func_used_ = true;
             block_copy_paste(key == ENAGA_KEY_DOWN);
+            return;
+        }
+        if (func_ && step_held_ < 0 && (mode_ == kPlaying || mode_ == kOverview) && (key == ENAGA_KEY_LEFT || key == ENAGA_KEY_RIGHT)) {
+            func_used_ = true;                         // FUNC + RIGHT: the bar shown (GLOBAL: the block) doubled on the next; LEFT: on the one before
+            if (mode_ == kOverview) duplicate_block(key == ENAGA_KEY_RIGHT ? 1 : -1);
+            else duplicate_bar(key == ENAGA_KEY_RIGHT ? 1 : -1);
             return;
         }
         if (mode_ == kTrack && track_key(key)) return;
@@ -3096,7 +3088,7 @@ public:
         big_text(canvas, 14, 1, bpm, 15, 2);
         icon(canvas, 53, 3, track_icon(groove_.kind(track_)), kIconSize, 15);
         if (recording_ && (now_ / 250) % 2) canvas.rect(66, 5, 7, 7, 15);
-        const bool global = mode_ == kOverview || fx_held_;   // the song's settings: no track, GLOBAL
+        const bool global = mode_ == kOverview;   // the song's settings: no track, GLOBAL
         const bool hushed = !global && groove_.silent(track_);
         const char *title = global ? "GLOBAL" : groove_.solo() == track_ ? "SOLO" : hushed ? "MUET" : track_title(groove_, track_);
         if (!global && step_held_ >= 0 && mode_ == kPlaying)   // the note editor: its page, where the track's name was
@@ -3118,11 +3110,11 @@ public:
             canvas.rect(125, 2, 2, 12, hushed ? 15 : 8);
             canvas.rect(125, 14 - h, 2, h, 0);
         }
-        // Another track off, or a SOLO: a mark under the name, on every screen (FX held shows them all).
+        // Another track off, or a SOLO: a mark under the name, on every screen.
         bool others = groove_.solo() >= 0;
         for (int t = 0; t < kTrackCount; t++) others = others || (t != track_ && groove_.muted_now(t));
         if (others && !hushed) for (int x = 76; x < 126; x += 4) canvas.rect(x, 13, 2, 2, 0);
-        if (mode_ == kOverview || fx_held_) {
+        if (mode_ == kOverview) {
             draw_overview(canvas);
             return;
         }
@@ -3687,6 +3679,17 @@ private:
             canvas.text(2, 117, shown_, 15);
         }
     }
+    // A screen with pages under the screen keys (simon's rule: they show, as the bars and the blocks do): a segment per
+    // page along the bottom, the one shown bright and framed, the others dim.
+    void draw_pages(enaga::Canvas &canvas, int pages, int shown) {
+        const int w = 124 / pages;
+        for (int p = 0; p < pages; p++) {
+            const int x = 2 + p * w, y = 122;
+            canvas.rect(x, y, w - 2, 6, p == shown ? 15 : 4);
+            if (p != shown) canvas.rect(x + 1, y + 1, w - 4, 4, 0);
+            else canvas.rect(x - 1, y - 1, w, 1, 15), canvas.rect(x - 1, y + 6, w, 1, 15);
+        }
+    }
     // The 4 blocks of 4 bars along the bottom: on (filled) or off (outline), the one playing bright, the one the
     // keys are on framed, the one copied dotted.
     void draw_blocks(enaga::Canvas &canvas) {
@@ -3731,7 +3734,7 @@ private:
         show_text("BLOC COLLE");
     }
 
-    // FX held + a TRK pad: held, SOLO, always (only this track heard, whatever is muted; held again on it: the solo
+    // GLOBAL + a TRK pad: held, SOLO, always (only this track heard, whatever is muted; held again on it: the solo
     // ends); tapped, its track off or on again (a tap during a solo first ends the solo). Live only: never recorded
     // (simon). Nowhere else.
     void mute_track(int i, bool held) {
@@ -3814,7 +3817,7 @@ private:
         static const char *const kStepH[] = {"EDITION (STEP TENU)", "HAUT/BAS: FORCE", "< >: DUREE", "APPUIE UNE LETTRE:", "A NOTE: HAUTEUR", "  DECALE (VOIX: DEBUT", "  FIN DANS LE SON)",
             "B REPETE: ROULEMENT", "C LIGNE: PAS ETIRE", "  DECALE MIROIR", "D MESURE: DECALE", "  TRANSPOSE MIROIRS", "DECALE: LA FIN", "  REVIENT AU DEBUT", "LACHE LE STEP: FINI",
             "CLR: EFFACE LE REGL.", nullptr};
-        static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "HAUT: COPIE MESURE", "BAS: COLLE MESURE",
+        static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "HAUT: COPIE MESURE", "BAS: COLLE MESURE", "< >: DOUBLE MESURE",
             "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER", "  REGLAGE TOURNE", "A-D TENU: LE LIBERE", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", nullptr};
         static const char *const kTrackH[] = {"CRAYON (F8): INSTRU", "TRK2-4: TOUS LES SONS", "HAUT/BAS: UN PAR UN", "< >: FAMILLE", "OK: CHOISIR + ECOUTER",
             "PAD BATT.: SON PAD", "CRAYON TENU: SONS", "CRAYON: RETOUR", nullptr};
@@ -3826,7 +3829,7 @@ private:
             "REC: EXPORT WAV", "SOUS ECRAN: ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: RENOMMER", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",
             "CLR TENU: EFFACER", "CRAYON: RETOUR", nullptr};
-        static const char *const kOverF[] = {"FUNC (GLOBAL)", "HAUT: COPIE BLOC", "BAS: COLLE BLOC", "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER",
+        static const char *const kOverF[] = {"FUNC (GLOBAL)", "HAUT: COPIE BLOC", "BAS: COLLE BLOC", "< >: DOUBLE LE BLOC", "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER",
             "  REGLAGE TOURNE", "A-D TENU: COMME AVANT", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", nullptr};
         static const char *const kSongsF[] = {"FUNC (MORCEAUX)", "OK: COPIE LE MORCEAU", "  OUVERT, ICI", nullptr};
         static const char *const kTrackF[] = {"FUNC (CRAYON)", "TRK2-4, A-D: Y MET", "  LE DERNIER REGLAGE", "  TOURNE",
@@ -3847,46 +3850,7 @@ private:
         canvas.text(11, 19, lines[0], 15);
         canvas.rect(0, 28, 128, 1, 6);
         for (int i = 1; lines[i] && i < 11; i++) canvas.text(2, 22 + i * 9, lines[i], 12);
-        // The processor, measured: the audio's load now (about the last third of a second) and its highest since the
-        // app started, in % of what it may take, and the clicks heard because it ran out of time (0: none).
-        // (20 letters at most: the screen holds 21)
-        char now[16], top[16], clicks[16], line[40];
-        label(now, "", int((ahead_.load_average() > 9985 ? 9985 : ahead_.load_average()) + 5) / 10, false);
-        label(top, "", int((ahead_.load_peak() > 9985 ? 9985 : ahead_.load_peak()) + 5) / 10, false);
-        label(clicks, "", int(ahead_.clicks() > 999 ? 999 : ahead_.clicks()), false);
-        int n = 0;   // ("CPU100 MAX400 CLIC999" at worst: 21)
-        for (const char *part : {"CPU", (const char *)now, " MAX", (const char *)top, " CLIC", (const char *)clicks})
-            for (int k = 0; part[k] && n < 39; k++) line[n++] = part[k];
-        line[n] = 0;
-        // Every 2 s in turn: that, then what the tracks cost (TRK 1-4, then 5-7, the sends FX and the master M), in %
-        // of what the processor may take (measured on the unit only).
-        const int page = int(now_ / 2000) % 3;
-        if (page > 0 && profiled_[Groove::kProfAll] > 0) {
-            const float load = float(ahead_.load_average()) * 0.1f / float(profiled_[Groove::kProfAll]);
-            n = 0;
-            auto add = [&](const char *name, int k) {
-                char v[8];
-                label(v, "", int(float(profiled_[k]) * load + 0.5f), false);
-                for (const char *part : {name, (const char *)v, " "})
-                    for (int j = 0; part[j] && n < 39; j++) line[n++] = part[j];
-            };
-            if (page == 1)
-                for (int i = 0; i < 4; i++) {
-                    const char name[3] = {'T', char('1' + i), 0};
-                    add(name, kTrackOrder[i]);
-                }
-            else {
-                for (int i = 4; i < kTrackCount; i++) {
-                    const char name[3] = {'T', char('1' + i), 0};
-                    add(name, kTrackOrder[i]);
-                }
-                add("FX", Groove::kProfSends);
-                add("M", Groove::kProfMaster);
-            }
-            line[n > 0 ? n - 1 : 0] = 0;
-        }
-        canvas.rect(0, 119, 128, 9, 0);
-        canvas.text(2, 120, line, 15);
+        // (The processor: F3 held, draw_profile. simon: the help shows only the help.)
     }
 
     // The songs (F4), page 1: the 16 of the bank, as the STEP keys lie (two rows of 8). A song kept on the card
@@ -3923,41 +3887,43 @@ private:
                 }
                 if (preview_on_) {                       // where it is (and where it starts)
                     const uint32_t total = live_frames() ? live_frames() : 1;
-                    canvas.rect(2, 109, 124, 2, 5);
-                    canvas.rect(2, 109, int(124u * preview_player_.position() / total), 2, 15);
+                    canvas.rect(2, 96, 124, 2, 5);
+                    canvas.rect(2, 96, int(124u * preview_player_.position() / total), 2, 15);
                 }
                 char f[24];
                 label(f, "DEPUIS (A) ", live_start_, false);
-                canvas.text(4, 112, f, 9);
+                canvas.text(4, 100, f, 9);
             }
-            if (now_ < show_until_) canvas.text(4, 121, shown_, 15);
-            else canvas.text(4, 121, renaming_ >= 0 ? "HAUT/BAS LETTRE OK" : live_pick_ ? "TAPE UN PAD" : "OK ECOUTE VALUE: NOM", 9);
+            draw_pages(canvas, 2, 1);
+            if (now_ < show_until_) canvas.text(4, 110, shown_, 15);
+            else canvas.text(4, 110, renaming_ >= 0 ? "HAUT/BAS LETTRE OK" : live_pick_ ? "TAPE UN PAD" : "OK ECOUTE VALUE: NOM", 9);
             return;
         }
         for (int k = 0; k < kBankSlots; k++) {
             const int i = bank * kBankSlots + k;
-            const int x = (k % 8) * 16, y = 46 + (k / 8) * 30;
+            const int x = (k % 8) * 16, y = 45 + (k / 8) * 22;   // (smaller than before: room for the pages, simon)
             const bool here = i == slot(), kept = has_song_[i] || here;
-            if (here) canvas.rect(x + 1, y, 14, 24, 15);
-            if (i == song_cursor_ && (now_ / 300) % 2) canvas.rect(x + 1, y + 25, 14, 3, 15);   // the arrows' song
-            canvas.rect(x + 2, y + 1, 12, 22, kept ? (here ? 15 : 8) : 0);
+            if (here) canvas.rect(x + 1, y, 14, 18, 15);
+            if (i == song_cursor_ && (now_ / 300) % 2) canvas.rect(x + 1, y + 19, 14, 2, 15);   // the arrows' song
+            canvas.rect(x + 2, y + 1, 12, 16, kept ? (here ? 15 : 8) : 0);
             if (!kept) {
                 canvas.rect(x + 2, y + 1, 12, 1, 5);
-                canvas.rect(x + 2, y + 22, 12, 1, 5);
-                canvas.rect(x + 2, y + 1, 1, 22, 5);
-                canvas.rect(x + 13, y + 1, 1, 22, 5);
+                canvas.rect(x + 2, y + 16, 12, 1, 5);
+                canvas.rect(x + 2, y + 1, 1, 16, 5);
+                canvas.rect(x + 13, y + 1, 1, 16, 5);
             }
             char n[16];
             label(n, "", i + 1, false);
-            canvas.text(x + (i + 1 < 10 ? 6 : 3), y + 4, n, kept ? 0 : 12);
-            if (kept) icon(canvas, x + 4, y + 13, small_icon("NOTE"), 7, 0);   // a song is there
+            canvas.text(x + (i + 1 < 10 ? 6 : 3), y + 2, n, kept ? 0 : 12);
+            if (kept) icon(canvas, x + 4, y + 10, small_icon("NOTE"), 7, 0);   // a song is there
         }
+        draw_pages(canvas, 2, 0);
         if (now_ < show_until_) {             // what was just done, or asked
-            canvas.text(4, 110, shown_, 15);
+            canvas.text(4, 101, shown_, 15);
         } else {
-            canvas.text(4, 100, "OK: OUVRIR", 9);
-            canvas.text(4, 109, "FUNC+OK: COPIER ICI", 9);
-            canvas.text(4, 118, "CLR TENU: EFFACER", 9);
+            canvas.text(4, 92, "OK: OUVRIR", 9);
+            canvas.text(4, 101, "FUNC+OK: COPIER ICI", 9);
+            canvas.text(4, 110, "CLR TENU: EFFACER", 9);
             const char bt[21] = {'B', 'A', 'N', 'Q', 'U', 'E', ' ', char('1' + bank), ' ', '(', 'F', 'L', 'E', 'C', 'H', 'E', 'S', ')', 0, 0, 0};
             canvas.text(4, 36, bt, 9);
         }
@@ -4484,6 +4450,30 @@ private:
         what[7] = char('1' + shown);
         show_text(what);
     }
+    // FUNC + RIGHT (simon): the bar shown copied on the next one (one past the end: the track a bar longer), which is
+    // then shown, so pressing again goes on; FUNC + LEFT: on the one before. Taken back by FUNC + CLR, as a paste.
+    void duplicate_bar(int by) {
+        const int shown = page(), to = shown + by;
+        if (shown >= track_bars()) { show_text("MESURE VIDE"); return; }
+        if (to < 0 || to >= max_pages() || to > track_bars()) { show_text(to < 0 ? "PAS AVANT" : "PAS APRES"); return; }
+        page_[track_] = to, sub_[track_] = 0;
+        if (to >= track_bars()) toggle_page();         // past the end: a new bar first
+        if (page() >= track_bars()) { page_[track_] = shown; return; }
+        copy_bar(track_, shown, to);
+        char what[22] = "MESURE 1 > 2";
+        what[7] = char('1' + shown), what[11] = char('1' + to);
+        show_text(what);
+    }
+    // The same in GLOBAL: the block shown on the next (RIGHT) or the one before (LEFT), then that one shown.
+    void duplicate_block(int by) {
+        const int from = block_view_, to = (from + by + Groove::kBlocks) % Groove::kBlocks;
+        if (!groove_.copy_block(from, to)) { show_text("BLOC QUI JOUE"); return; }
+        if (!enaga::clock::running() && groove_.block() == to) forget_history();
+        block_select(by);
+        char what[22] = "BLOC 1 > 2";
+        what[5] = char('1' + from), what[9] = char('1' + to);
+        show_text(what);
+    }
     // The drums' pages after a bar's first: copied (from < 0: emptied).
     void copy_drum_pages(int r, int from, int to) {
         for (int sb = 1; sb < 4; sb++) {
@@ -4927,7 +4917,7 @@ private:
             const int t = kTrackOrder[i];
             bool lit = false;
             for (int r = 0; r < kRows; r++) lit = lit || now_ < flash_until_[t][r];
-            const bool global = mode_ == kOverview || fx_held_;   // GLOBAL: no track chosen
+            const bool global = mode_ == kOverview;   // GLOBAL: no track chosen
             if (groove_.silent(t)) { enaga::pad_led(kTrackPad[i], kMutedColour[0], kMutedColour[1], kMutedColour[2]); continue; }   // muted: white, for all
             const unsigned div = t == track_ && !global ? 1 : lit ? 2 : 6;
             enaga::pad_led(kTrackPad[i], kTrackColour[i][0] / div, kTrackColour[i][1] / div, kTrackColour[i][2] / div);
@@ -4956,7 +4946,7 @@ private:
         // (and ON / OFF while held), the pencil the instrument and the sounds.
         enaga::button_led(ENAGA_KEY_F3, 0, mode_ == kHelp ? 10 : 1);
         enaga::button_led(ENAGA_KEY_F4, 0, mode_ == kSongs ? 10 : 1);
-        enaga::button_led(ENAGA_KEY_F7, 0, mode_ == kOverview || fx_held_ ? 10 : 1);
+        enaga::button_led(ENAGA_KEY_F7, 0, mode_ == kOverview ? 10 : 1);
         enaga::button_led(ENAGA_KEY_F8, 0, mode_ == kTrack || mode_ == kSounds ? 10 : 1);
         enaga::button_led(ENAGA_KEY_F1, 0, func_ ? 10 : 1);
         if (mode_ == kOverview) {                 // all the tracks: the steps unused
@@ -5064,9 +5054,7 @@ private:
     static constexpr uint32_t kClrLongMs = 800;   // CLR held this long: everything (so never by mistake)
     int16_t wave_[kVoiceTracks][124] = {};     // the voices' recordings drawn small, and the length they were drawn at
     uint32_t wave_length_[kVoiceTracks] = {};
-    bool fx_held_ = false, fx_muted_ = false;
-    uint32_t fx_since_ = 0;                    // when FX was pressed
-    bool trk_fx_[kTrackCount] = {};            // a TRK pad pressed while FX was held: ON/OFF (held: SOLO)   // F7 held; a track muted while it was (then no settings)
+    bool trk_fx_[kTrackCount] = {};            // a TRK pad pressed in GLOBAL: ON/OFF (held: SOLO)
     Preview preview_ = {};                     // a pad or piano note put on a step while stopped, sounding a moment
     int pad_track_[kRows] = {};                // the track each pad's last press played, for its release
     uint32_t bank_since_ = 0;

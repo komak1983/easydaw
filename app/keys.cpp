@@ -523,7 +523,11 @@ void PianoVoice::render_core(float *out, uint32_t frames) {
     if (body_mix_ > 0.0f && kind_ == 1) {              // CORPS: a soundboard ringing under it (the guitar has its own box; the
                                                        // others' rung once for the track: Groove::mix_keys)
         float bs[2] = {body_y1_, body_y2_};
+        const float before = easydaw_energy(x, frames);
         easydaw_body(x, frames, bs, body_in_, body_a1_, body_a2_, 1.0f, 8.0f * body_mix_);   // (loops.ti.c)
+        const float room = board_.follow(before, easydaw_energy(x, frames)), from = room_;   // (as loud with it as without)
+        easydaw_ramp(x, frames, from, (room - from) / float(frames > 0 ? frames : 1));
+        room_ = room;
         const float y1 = bs[0], y2 = bs[1];
         body_y1_ = y1 - y1 == 0.0f ? y1 : 0.0f, body_y2_ = y2 - y2 == 0.0f ? y2 : 0.0f;
     }

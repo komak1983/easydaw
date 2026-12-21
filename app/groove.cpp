@@ -2304,8 +2304,21 @@ void Groove::smooth_gains(uint32_t frames) {
         gain_r_[t] += (r - gain_r_[t]) * k;
     }
 }
+// The sounds as made, soft into the mix and about as loud as each other (simon: room to push their settings; the
+// saturation comes from the effects made for it). Measured: a bass's note, three notes of the others, at the same
+// loudness (K-weighted, 400 ms); the drums and the recorded sounds 3 dB down with them. After the track's own effects,
+// so none of them changes.
+static float soft_level(int kind, int model) {
+    // BASSE ACIDE DOUCE PINCEE CONTREBAS TUBA 8B
+    static const float kBasses[kBassModelCount] = {0.80f, 0.29f, 0.46f, 0.83f, 0.75f, 0.73f, 1.61f};
+    // PIANO RHODES CLAVINET CLOCHES MARIMBA KALIMBA GUITARE 8B
+    static const float kPianos[kPianoModelCount] = {0.22f, 0.38f, 0.43f, 0.22f, 0.52f, 0.51f, 0.14f, 0.62f};
+    // NAPPE CORDES ORGUE CHOEUR FLUTE CLARINET HAUTBOIS SAXO 8B
+    static const float kPads[kPadModelCount] = {0.28f, 0.59f, 0.85f, 1.37f, 0.71f, 0.65f, 0.50f, 0.59f, 1.14f};
+    return kind == kBass ? kBasses[model] : kind == kPiano ? kPianos[model] : kind == kPad ? kPads[model] : 0.7f;
+}
 void Groove::target_gains(int t, float *left, float *right) const {
-    const float v = float(track_volume_now(t)) * (1.0f / float(kTrackVolumeStart)), g = v * v;   // (80 as made, simon 21 Dec: up to +8 dB of room above it at 127)
+    const float v = float(track_volume_now(t)) * (1.0f / float(kTrackVolumeStart)), g = v * v * soft_level(kind(t), instrument_[t]);   // (80 as made, simon 21 Dec: up to +8 dB of room above it at 127)
     const float p = enaga::dsp::clamp(float(track_pan_now(t)) * (1.0f / float(kPanMax)) + autopan(t), -1.0f, 1.0f);   // (+ AUTOPAN)
     *left = g * (p > 0.0f ? 1.0f - p : 1.0f);
     *right = g * (p < 0.0f ? 1.0f + p : 1.0f);
@@ -3595,6 +3608,11 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
             }
             if (under) add_under(one, mono, n, m, r, under_from, under_to);
         }
+        // SUB and CORPS add a lot under the notes (2.4 times the peak, and up to 100 near CORPS' 180 Hz): the whole comes
+        // down with them, so they change the sound, not its level (simon: it saturated as soon as he turned a setting).
+        const float room_from = room_was_[m];
+        float room = 1.0f / (1.0f + 0.7f * under_to);
+        room_was_[m] = room;
         if (!any) continue;
         {   // Many notes at once (played fast on a long RELACHE: up to 8 ringing): softer, so a pile of them doesn't
             // clip where one sounds right (NAPPE played fast, simon). Up to 3 as they are; then 1/sqrt, gliding.
@@ -3625,11 +3643,15 @@ void Groove::mix_keys(float *left, float *right, uint32_t from, uint32_t n) {
             if ((body > 0.0f || bs[0] != 0.0f) && model != kPianoAcoustic && model != kPianoGuitar) {
                 static const float r = enaga::dsp::exp(-3.14159f * 90.0f / float(ENAGA_SAMPLE_RATE));
                 static const float a1 = 2.0f * r * enaga::dsp::cos_turns(180.0f / float(ENAGA_SAMPLE_RATE)), a2 = r * r;
+                const float before = easydaw_energy(mono, n);
                 easydaw_body(mono, n, bs, 1.0f - r, a1, a2, 1.0f, 8.0f * body);   // (loops.ti.c)
+                room *= board_[m].follow(before, easydaw_energy(mono, n));
+                room_was_[m] = room;
                 const float y = bs[0];
                 if (!(y - y == 0.0f) || (body <= 0.0f && y < 1e-6f && y > -1e-6f)) bs[0] = bs[1] = 0.0f;   // (rung out, or broken)
             }
         }
+        if (room < 1.0f || room_from < 1.0f) easydaw_ramp(mono, n, room_from, (room - room_from) / float(n));
         post_[m].process(mono, n, mx);
         track_fx(t, mono, n);
         const float send = float(value(t, 0, kEcho, played_step_[t][0])) * (1.0f / float(kEchoMax));

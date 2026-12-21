@@ -1850,6 +1850,8 @@ private:
     uint32_t trem_seed_ = 22222u;
     void voice_motion(int track, int slot, float *half, uint32_t m);
     float piano_body_[kMelodicCount][2] = {};
+    float room_was_[kMelodicCount] = {1.0f, 1.0f, 1.0f};   // SUB and CORPS: the level they leave the track (glided)
+    SameLevel board_[kMelodicCount];
     volatile float meter_[kTrackCount] = {}, meter_r_[kTrackCount] = {};          // GLOBAL's vu-meters: the loudest since read (meter())
     volatile bool meter_on_ = false;
     void meter(int track, const float *x, uint32_t n, float gl, float gr);        // CORPS of a piano track, its two poles (mix_keys)

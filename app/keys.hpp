@@ -6,6 +6,7 @@
 #pragma once
 
 #include <cstdint>
+#include <enaga/dsp.hpp>
 #include "chip.hpp"
 #include "lift.hpp"
 
@@ -51,6 +52,17 @@ private:
     float level_ = -1.0f;                     // the level the last block ended on (-1: none yet, idle)
     bool chip_ = false;
     ChipDac dac_;                             // 8 BITS: its own 8-bit converter
+};
+
+// CORPS: the gain that leaves a sound as loud after a stage as before it, from its energy a block, each side: quick up,
+// slow down (0.4 s), so a tail rings out as it would. Never louder.
+struct SameLevel {
+    float in = 0.0f, out = 0.0f;
+    float follow(float before, float after) {
+        in += (before - in) * (before > in ? 0.5f : 0.0035f), out += (after - out) * (after > out ? 0.5f : 0.0035f);
+        if (!(out > in) || out < 1e-12f) { if (!(out - out == 0.0f) || !(in - in == 0.0f)) in = out = 0.0f; return 1.0f; }
+        return enaga::dsp::sqrt(in / out);
+    }
 };
 
 class PianoVoice {
@@ -129,6 +141,8 @@ private:
     float string_[kString] = {};
     int string_at_ = 0, string_len_ = 100;
     float string_frac_ = 0.0f, string_gain_ = 0.99f, string_tone_ = 0.6f, string_lp_ = 0.0f;
+    SameLevel board_;                          // CORPS (the piano): as loud with it as without
+    float room_ = 1.0f;
     float body_y1_ = 0.0f, body_y2_ = 0.0f, body_a1_ = 0.0f, body_a2_ = 0.0f, body_in_ = 0.0f, drive_ = 0.0f;
 };
 

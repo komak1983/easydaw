@@ -2754,7 +2754,7 @@ int main() {
                 g.hit(kDrums, r, 127);
                 const Buffer out = channel(run(g, 0.5), 0);
                 const double level = rms(slice(out, 0, 12000)), top = peak(out);
-                if (level < 0.005) { all_heard = false; std::printf("  kit %d sound %d: %f\n", k, r, level); }
+                if (level < 0.0035) { all_heard = false; std::printf("  kit %d sound %d: %f\n", k, r, level); }   // (0.005 before the drums came 3 dB down)
                 if (top > 1.6) { none_loud = false; std::printf("  kit %d sound %d peaks %f\n", k, r, top); }
                 const double f = frequency(slice(out, 0, 6000)) + 1000.0 * level;
                 if (last >= 0.0 && f == last) all_differ = false;

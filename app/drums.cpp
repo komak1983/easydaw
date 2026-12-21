@@ -12,7 +12,12 @@ namespace {
 
 using namespace enaga::dsp;
 
-constexpr float kRate = float(ENAGA_SAMPLE_RATE);
+// The drums are worked out at half the rate (24 kHz, simon: optimised to the most, the highs above 12 kHz no loss under
+// the dirty effects), then brought to 48 kHz by the kit (Groove::mix): every time and pitch below goes by kRate.
+constexpr float kRate = 0.5f * float(ENAGA_SAMPLE_RATE);
+constexpr float kTopHz = 0.45f * kRate;                 // (a filter's highest: under half the rate)
+constexpr uint32_t kBlock = ENAGA_BLOCK_FRAMES / 2;     // a block's frames at that rate
+constexpr float kOffsetKeep = 0.993f * 0.993f;          // (what was 0.993 a frame at 48 kHz)
 
 // A drum, as an analog machine's circuits: times are seconds to fall to 1/e, levels about 0-1.
 struct Recipe {
@@ -215,8 +220,8 @@ EASYDAW_STEP_CODE void DrumVoice::trigger(float velocity, float ratio, float len
     if (tone_only && noise < 0.0f) click_ *= noise_gain_;
     // The source: its filters (TIMBRE opens them up to an octave higher), its envelope.
     const float bright = exp2(timbre_);
-    if (r.f_hz > 0.0f) src_c_ = SvfCoefficients::from_q(clamp(r.f_hz * ratio * bright, 20.0f, 20000.0f), r.q, kRate);
-    if (r.hp_hz > 0.0f) hp_c_ = SvfCoefficients::from_q(clamp(r.hp_hz * ratio, 20.0f, 20000.0f), 0.7f, kRate);
+    if (r.f_hz > 0.0f) src_c_ = SvfCoefficients::from_q(clamp(r.f_hz * ratio * bright, 20.0f, kTopHz), r.q, kRate);
+    if (r.hp_hz > 0.0f) hp_c_ = SvfCoefficients::from_q(clamp(r.hp_hz * ratio, 20.0f, kTopHz), 0.7f, kRate);
     svf_ = enaga_svf{0.0f, 0.0f};
     svf_hp_ = enaga_svf{0.0f, 0.0f};
     for (int k = 0; k < 6; k++) enaga_oscillator_reset(&metal_[k], 0.0f);
@@ -239,7 +244,7 @@ EASYDAW_STEP_CODE void DrumVoice::trigger(float velocity, float ratio, float len
         res_y1_[k] = level * sin_turns(turns);
         res_level_[k] = level;
         res_ln_[k] = -1.0f / (time * kRate);
-        res_block_[k] = exp(float(ENAGA_BLOCK_FRAMES) * res_ln_[k]);
+        res_block_[k] = exp(float(kBlock) * res_ln_[k]);
     }
 }
 
@@ -254,14 +259,15 @@ void DrumVoice::render_sample(float *out, uint32_t frames) {
     sweep_filter(frames);
     const uint32_t length = *sample_length_;
     const float end = end_ < float(length) - 1.0f ? end_ : float(length) - 1.0f;   // shorter if it was changed
-    const float fade = 960.0f * ratio_;   // 20 ms of output before the end
+    const float fade = 960.0f * ratio_;   // 20 ms of output before the end (in the sound's frames)
+    const float step = ratio_ * (float(ENAGA_SAMPLE_RATE) / kRate);   // (the sound at 48 kHz, played at kRate)
     for (uint32_t i = 0; i < frames; i++) {
         if (position_ >= end) { playing_sample_ = false; return; }
         const uint32_t at = uint32_t(position_);
         const float t = position_ - float(at);
         float s = sample_[at] + (sample_[at + 1] - sample_[at]) * t;
         if (end - position_ < fade) s *= (end - position_) / fade;
-        position_ += ratio_;
+        position_ += step;
         s *= velocity_;
         if (lp_g_ > 0.0f) {
             lp1_ += lp_g_ * (s - lp1_);
@@ -270,7 +276,7 @@ void DrumVoice::render_sample(float *out, uint32_t frames) {
         }
         last_ = s;
         s += offset_;
-        offset_ *= 0.993f;
+        offset_ *= kOffsetKeep;
         out[i] += s;
     }
 }
@@ -462,7 +468,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
             fall = exp2(2.0f * src_drop_);
             src_drop_ *= exp(-float(n) / (0.04f * kRate));
             if (src_drop_ < 0.004f && src_drop_ > -0.004f) src_drop_ = 0.0f, fall = 1.0f;
-            if (r.f_hz > 0.0f) src_c_ = SvfCoefficients::from_q(clamp(r.f_hz * ratio_ * exp2(timbre_) * fall, 20.0f, 20000.0f), r.q, kRate);
+            if (r.f_hz > 0.0f) src_c_ = SvfCoefficients::from_q(clamp(r.f_hz * ratio_ * exp2(timbre_) * fall, 20.0f, kTopHz), r.q, kRate);
         }
         enaga_clear(src, n);
         if (r.source == 1) {
@@ -535,7 +541,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
         bool on[kModes];
         for (int k = 0; k < kModes; k++) {
             on[k] = res_level_[k] >= 1e-4f;
-            if (on[k]) res_level_[k] *= n == ENAGA_BLOCK_FRAMES ? res_block_[k] : exp(float(n) * res_ln_[k]);
+            if (on[k]) res_level_[k] *= n == int(kBlock) ? res_block_[k] : exp(float(n) * res_ln_[k]);
             ra[k] = on[k] ? res_a_[k] : 0.0f, rb[k] = on[k] ? res_b_[k] : 0.0f;
             y1[k] = on[k] ? res_y1_[k] : 0.0f, y2[k] = on[k] ? res_y2_[k] : 0.0f;
         }
@@ -596,7 +602,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
     } else {
         for (int i = 0; i < n; i++) {
             out[i] += body[i] + offset;
-            offset *= 0.993f;
+            offset *= kOffsetKeep;
         }
     }
     last_ = body[n - 1];

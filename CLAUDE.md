@@ -46,6 +46,8 @@ tests on the device; replies to them are short and in simple French.
 - The sound is computed 2 blocks ahead (`app/ahead.hpp`): `audio()` files ticks, clock state and input and plays the job
   filed 2 blocks earlier; `render_pending()` (top of `update()` and `draw()`) computes the jobs, `audio()` only when the
   main context is busy elsewhere. Code run per block goes in `render_job`, never in `audio()`; F3's figures are `ahead_`'s.
+- Drums and voices run at 24 kHz (`kRate` in `drums.cpp`/`voice.cpp`, their own SON/EQ with `half`), brought to 48 kHz by `up2` in `groove.cpp`;
+  the drums' kit goes through PISTE left and right in one pass (`strip_sound(..., right)`).
 - Sounds are read by `enaga_sample_player_*` (`read_run`, the grains) away from a loop's seam and a sound's end; the hand loops only there.
 - `tools/build.py` stops on a GCC fault it finds in the linked code (an address bumped twice, `twice_bumped`; `docs/DEVELOPERS.md`): rewrite the
   access it names (a pointer taken before the loop), never silence it. A sound nobody asked for that the host tests don't show: think compiler,

@@ -53,10 +53,10 @@ public:
     void set_level(float velocity) { velocity_ = velocity; }   // the LOOPER's VOLUME, turned while it plays
     void lift(float k) { velocity_ *= k, lift_.start(k); }   // the same note, firmer (a pad's second press merged into it): glides
     void release() { if (gate_ != 0) gate_ = 0, released_ = true; }   // a held note let go: RELACHE (not a one-shot)
-    void choke() { gate_ = 0, released_ = true, fall_ = 1.0f / (0.01f * 48000.0f); }   // gone in 10 ms (played again)
+    void choke() { gate_ = 0, released_ = true, fall_ = 1.0f / (0.01f * 24000.0f); }   // gone in 10 ms (played again)
     bool active() const { return active_; }
     bool going() const { return active_ && !released_; }   // sounding and not let go
-    uint32_t age() const { return age_; }
+    uint32_t age() const { return age_ * 2; }   // (in 48 kHz frames: the voice runs at 24)
 
 private:
     Lift lift_;
@@ -91,7 +91,7 @@ private:
     bool released_ = false;
     bool looping_ = false;                     // LOOPER
     float seam_ = 480.0f;
-    float fall_ = 1.0f / 1440.0f;              // the fade's step once let go (RELACHE)
+    float fall_ = 1.0f / 720.0f;               // the fade's step once let go (RELACHE)
     void render_loop(float *out, uint32_t frames);
     void render_grains(float *out, uint32_t frames);
     void finish(float *buf, uint32_t n, float *out);

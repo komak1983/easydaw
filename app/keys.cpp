@@ -1,4 +1,5 @@
 #include "keys.hpp"
+#include "loops.h"
 #include "temp.hpp"
 
 #include "fast.hpp"
@@ -77,7 +78,6 @@ void PadVoice::render_body(float *out, uint32_t frames) {
         }
         float x[ENAGA_BLOCK_FRAMES] = {};
         const float pa = wrap(phase_a_ + float(done) * da), pb = wrap(phase_b_ + float(done) * db);
-        enaga_oscillator o;
         if (chip_) {                           // 8 BITS: a quarter pulse and an eighth one, a little apart, plain (no band
             float qa = pa, qb = pb;            // limiting), in 16 steps; no filter after: the converter below is the sound
             for (uint32_t i = 0; i < n; i++) {
@@ -86,14 +86,7 @@ void PadVoice::render_body(float *out, uint32_t frames) {
                 qb += db, qb -= qb >= 1.0f ? 1.0f : 0.0f;
             }
         } else {
-        enaga_oscillator_reset(&o, pa);
-        enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SINE, da, reciprocal(da > 1e-6f ? da : 1e-6f), 1.4f, 0.5f);
-        enaga_oscillator_reset(&o, pb);
-        enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SINE, db, reciprocal(db > 1e-6f ? db : 1e-6f), 1.4f, 0.5f);
-        enaga_oscillator_reset(&o, wrap(2.0f * pb));
-        enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SINE, 2.0f * db, reciprocal(2.0f * db > 1e-6f ? 2.0f * db : 1e-6f), 0.84f, 0.5f);
-        enaga_oscillator_reset(&o, wrap(3.0f * pa));
-        enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SINE, 3.0f * da, reciprocal(3.0f * da > 1e-6f ? 3.0f * da : 1e-6f), 0.35f, 0.5f);
+        easydaw_pad_sines(x, n, pa, pb, da, db);   // (loops.ti.c: the four sines in one loop)
         }
         if (breath_ > 0.0f) {                  // SOUFFLE: air (noise less its lows), shaped by the filter below
             const float air = 0.45f * breath_ * (1.0f / float(1 << 23));
@@ -111,12 +104,9 @@ void PadVoice::render_body(float *out, uint32_t frames) {
         // The envelope, the same all through this part: rising (to 1), held, or falling.
         const float mul = stage_ == kRelease ? release_keep_ : 1.0f, add = stage_ == kAttack ? attack_step_ : 0.0f;
         float *const o_out = out + done;
-        for (uint32_t i = 0; i < n; i++) {
-            amp = amp * mul + add;
-            amp = amp < 1.0f ? amp : 1.0f;
-            lv += dl;
-            x[i] *= amp * lv;
-        }
+        float env[2] = {amp, lv};
+        easydaw_envelope(x, n, env, mul, add, dl);     // (loops.ti.c)
+        amp = env[0], lv = env[1];
         if (chip_) dac_.run(x, n);             // 8 BITS: the voice through its own 8-bit converter (volume included)
         enaga_add(o_out, x, int(n));
         done += n;
@@ -338,57 +328,18 @@ void PianoVoice::render_add(float *out, uint32_t frames) {
             count++;
         }
         for (int k = kResonators; k < 8; k++) ra[k] = rb[k] = y1[k] = y2[k] = 0.0f;
-        // Two samples a turn, both from the two before (y(n+2) = (a a - b) y(n+1) - a b y(n)): half the wait on the
-        // unit, whose multiplier takes these one after the other. What is heard is the two samples already there
-        // (summed while the next are worked out): the same sound, 0.04 ms later.
+        // In loops.ti.c (TI's cl6x pipelines the eight side by side). What is heard each sample is the value before
+        // the newest: 0.02 ms later, the same sound.
         if (count > 4) {
-            float a1 = y1[0], a2 = y2[0], b1 = y1[1], b2 = y2[1], c1 = y1[2], c2 = y2[2], d1 = y1[3], d2 = y2[3];
-            float e1 = y1[4], e2 = y2[4], f1 = y1[5], f2 = y2[5], g1 = y1[6], g2 = y2[6], h1 = y1[7], h2 = y2[7];
-            const float aa = ra[0], ab = rb[0], ba = ra[1], bb = rb[1], ca = ra[2], cb = rb[2], da = ra[3], db = rb[3];
-            const float ea = ra[4], eb = rb[4], fa = ra[5], fb = rb[5], ga = ra[6], gb = rb[6], ha = ra[7], hb = rb[7];
-            const float aA = aa * aa - ab, aB = aa * ab, bA = ba * ba - bb, bB = ba * bb, cA = ca * ca - cb, cB = ca * cb, dA = da * da - db, dB = da * db;
-            const float eA = ea * ea - eb, eB = ea * eb, fA = fa * fa - fb, fB = fa * fb, gA = ga * ga - gb, gB = ga * gb, hA = ha * ha - hb, hB = ha * hb;
-            uint32_t i = 0;
-            for (; i + 1 < frames; i += 2) {
-                x[i] += ((a2 + b2) + (c2 + d2)) + ((e2 + f2) + (g2 + h2));
-                x[i + 1] += ((a1 + b1) + (c1 + d1)) + ((e1 + f1) + (g1 + h1));
-                const float a = aa * a1 - ab * a2, b = ba * b1 - bb * b2, c = ca * c1 - cb * c2, d = da * d1 - db * d2;
-                const float e = ea * e1 - eb * e2, f = fa * f1 - fb * f2, g = ga * g1 - gb * g2, h = ha * h1 - hb * h2;
-                a1 = aA * a1 - aB * a2, b1 = bA * b1 - bB * b2, c1 = cA * c1 - cB * c2, d1 = dA * d1 - dB * d2;
-                e1 = eA * e1 - eB * e2, f1 = fA * f1 - fB * f2, g1 = gA * g1 - gB * g2, h1 = hA * h1 - hB * h2;
-                a2 = a, b2 = b, c2 = c, d2 = d, e2 = e, f2 = f, g2 = g, h2 = h;
-            }
-            if (i < frames) {                          // (an odd one left)
-                x[i] += ((a2 + b2) + (c2 + d2)) + ((e2 + f2) + (g2 + h2));
-                const float a = aa * a1 - ab * a2, b = ba * b1 - bb * b2, c = ca * c1 - cb * c2, d = da * d1 - db * d2;
-                const float e = ea * e1 - eb * e2, f = fa * f1 - fb * f2, g = ga * g1 - gb * g2, h = ha * h1 - hb * h2;
-                a2 = a1, a1 = a, b2 = b1, b1 = b, c2 = c1, c1 = c, d2 = d1, d1 = d;
-                e2 = e1, e1 = e, f2 = f1, f1 = f, g2 = g1, g1 = g, h2 = h1, h1 = h;
-            }
-            y1[0] = a1, y2[0] = a2, y1[1] = b1, y2[1] = b2, y1[2] = c1, y2[2] = c2, y1[3] = d1, y2[3] = d2;
-            y1[4] = e1, y2[4] = e2, y1[5] = f1, y2[5] = f2, y1[6] = g1, y2[6] = g2, y1[7] = h1, y2[7] = h2;
+            easydaw_resonators8(x, frames, ra, rb, y1, y2);
         } else if (count > 0) {                        // (four or fewer: those packed into one loop of four)
             int live[4], m = 0;
             for (int k = 0; k < kResonators && m < 4; k++) if (res_level_[k] >= 1e-4f || ra[k] != 0.0f) live[m++] = k;
             for (int q = m; q < 4; q++) live[q] = 7;   // (a zero one)
-            const int p = live[0], q = live[1], r = live[2], t = live[3];
-            float a1 = y1[p], a2 = y2[p], b1 = y1[q], b2 = y2[q], c1 = y1[r], c2 = y2[r], d1 = y1[t], d2 = y2[t];
-            const float aa = ra[p], ab = rb[p], ba = ra[q], bb = rb[q], ca = ra[r], cb = rb[r], da = ra[t], db = rb[t];
-            const float aA = aa * aa - ab, aB = aa * ab, bA = ba * ba - bb, bB = ba * bb, cA = ca * ca - cb, cB = ca * cb, dA = da * da - db, dB = da * db;
-            uint32_t i = 0;
-            for (; i + 1 < frames; i += 2) {
-                x[i] += (a2 + b2) + (c2 + d2);
-                x[i + 1] += (a1 + b1) + (c1 + d1);
-                const float a = aa * a1 - ab * a2, b = ba * b1 - bb * b2, c = ca * c1 - cb * c2, d = da * d1 - db * d2;
-                a1 = aA * a1 - aB * a2, b1 = bA * b1 - bB * b2, c1 = cA * c1 - cB * c2, d1 = dA * d1 - dB * d2;
-                a2 = a, b2 = b, c2 = c, d2 = d;
-            }
-            if (i < frames) {
-                x[i] += (a2 + b2) + (c2 + d2);
-                const float a = aa * a1 - ab * a2, b = ba * b1 - bb * b2, c = ca * c1 - cb * c2, d = da * d1 - db * d2;
-                a2 = a1, a1 = a, b2 = b1, b1 = b, c2 = c1, c1 = c, d2 = d1, d1 = d;
-            }
-            y1[p] = a1, y2[p] = a2, y1[q] = b1, y2[q] = b2, y1[r] = c1, y2[r] = c2, y1[t] = d1, y2[t] = d2;
+            float pa[4], pb[4], p1[4], p2[4];
+            for (int q = 0; q < 4; q++) pa[q] = ra[live[q]], pb[q] = rb[live[q]], p1[q] = y1[live[q]], p2[q] = y2[live[q]];
+            easydaw_resonators4(x, frames, pa, pb, p1, p2);
+            for (int q = 0; q < m; q++) y1[live[q]] = p1[q], y2[live[q]] = p2[q];
         }
         for (int k = 0; k < kResonators; k++)
             if (res_level_[k] >= 1e-4f) res_y1_[k] = y1[k], res_y2_[k] = y2[k];

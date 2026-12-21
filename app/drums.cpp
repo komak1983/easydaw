@@ -1,4 +1,5 @@
 #include "drums.hpp"
+#include "loops.h"
 #include "temp.hpp"
 
 #include "fast.hpp"
@@ -330,35 +331,10 @@ static void body_loop(float *out, int n, BodyState &s) {
 // 130 cycles a sample on the unit with the second partial; n: a block at most.
 template <bool kSecond>
 static void body_sines(float *out, int n, BodyState &s) {
-    float turn[ENAGA_BLOCK_FRAMES], turn2[ENAGA_BLOCK_FRAMES], level[ENAGA_BLOCK_FRAMES];
-    float pitch = s.pitch, phase = s.phase, phase2 = s.phase2, amp = s.amp;
-    const float base = s.base, bend = s.bend, ratio2 = s.ratio2, level2 = s.level2;
-    const float bend_keep = s.bend_keep, body_keep = s.body_keep;
-    for (int i = 0; i < n; i++) {
-        const float hz = base + pitch * bend, inc = hz < 0.0f ? -hz : hz;
-        turn[i] = phase;
-        level[i] = amp;
-        if (kSecond) {
-            turn2[i] = phase2;
-            phase2 += inc * ratio2;
-            phase2 = phase2 >= 1.0f ? phase2 - 1.0f : phase2;
-        }
-        phase += inc;
-        phase = phase >= 1.0f ? phase - 1.0f : phase;
-        pitch *= bend_keep;
-        amp *= body_keep;
-    }
-    s.pitch = pitch, s.phase = phase, s.phase2 = phase2, s.amp = amp;
-    int i = 0;
-    for (; i + 3 < n; i += 4) {
-        float a = sin01_flat(turn[i]), b = sin01_flat(turn[i + 1]), c = sin01_flat(turn[i + 2]), d = sin01_flat(turn[i + 3]);
-        if (kSecond) {
-            a += level2 * sin01_flat(turn2[i]), b += level2 * sin01_flat(turn2[i + 1]);
-            c += level2 * sin01_flat(turn2[i + 2]), d += level2 * sin01_flat(turn2[i + 3]);
-        }
-        out[i] = a * level[i], out[i + 1] = b * level[i + 1], out[i + 2] = c * level[i + 2], out[i + 3] = d * level[i + 3];
-    }
-    for (; i < n; i++) out[i] = (sin01_flat(turn[i]) + (kSecond ? level2 * sin01_flat(turn2[i]) : 0.0f)) * level[i];
+    float state[4] = {s.pitch, s.phase, s.phase2, s.amp};   // (loops.ti.c: one loop, TI's cl6x overlaps the sines)
+    if (kSecond) easydaw_drum_sine_two(out, uint32_t(n), state, s.base, s.bend, s.bend_keep, s.body_keep, s.ratio2, s.level2);
+    else easydaw_drum_sine(out, uint32_t(n), state, s.base, s.bend, s.bend_keep, s.body_keep);
+    s.pitch = state[0], s.phase = state[1], s.phase2 = state[2], s.amp = state[3];
 }
 
 // The fades of the drum as it plays now (see keeps_): out of line, run once a hit at most.
@@ -433,13 +409,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
         float cl = click_last_;
         uint32_t cs = click_seed_;
         if (click > 1e-7f) {
-            for (int i = 0; i < n; i++) {
-                cs ^= cs << 13, cs ^= cs >> 17, cs ^= cs << 5;
-                const float white = float(int32_t(cs)) * (1.0f / 2147483648.0f);
-                body[i] += (white - cl) * click;       // differentiated noise, bright and short
-                cl = white;
-                click *= click_keep;
-            }
+            click = easydaw_drum_click(body, uint32_t(n), &cl, &cs, click, click_keep);   // differentiated noise, bright and short
         } else {
             for (int i = 0; i < n; i++) cs ^= cs << 13, cs ^= cs >> 17, cs ^= cs << 5;
             cl = float(int32_t(cs)) * (1.0f / 2147483648.0f);
@@ -514,11 +484,9 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
                 }
                 noise_amp = level;
             } else {
-                for (uint32_t j = 0; j < run; j++) {
-                    x[j] *= noise_amp + tail_amp;
-                    noise_amp *= keep;
-                    tail_amp *= tail_keep;
-                }
+                float st[2] = {noise_amp, tail_amp};
+                easydaw_decay2(x, run, st, keep, tail_keep);
+                noise_amp = st[0], tail_amp = st[1];
             }
             i += run, age += run;
             if (hands && age % clap_gap == 0) {        // the next burst of hands
@@ -545,14 +513,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
             ra[k] = on[k] ? res_a_[k] : 0.0f, rb[k] = on[k] ? res_b_[k] : 0.0f;
             y1[k] = on[k] ? res_y1_[k] : 0.0f, y2[k] = on[k] ? res_y2_[k] : 0.0f;
         }
-        float p1 = y1[0], p2 = y2[0], q1 = y1[1], q2 = y2[1], s1 = y1[2], s2 = y2[2];
-        const float pa = ra[0], pb = rb[0], qa = ra[1], qb = rb[1], sa = ra[2], sb = rb[2];
-        for (int i = 0; i < n; i++) {
-            const float y = pa * p1 - pb * p2, z = qa * q1 - qb * q2, w = sa * s1 - sb * s2;
-            p2 = p1, p1 = y, q2 = q1, q1 = z, s2 = s1, s1 = w;
-            body[i] += (y + z) + w;
-        }
-        y1[0] = p1, y2[0] = p2, y1[1] = q1, y2[1] = q2, y1[2] = s1, y2[2] = s2;
+        easydaw_modes3(body, uint32_t(n), ra, rb, y1, y2);   // (loops.ti.c)
         for (int k = 0; k < kModes; k++)
             if (on[k]) res_y1_[k] = y1[k], res_y2_[k] = y2[k];
     }

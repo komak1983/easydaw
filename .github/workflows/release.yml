@@ -30,6 +30,26 @@ jobs:
           tar -xf "$RUNNER_TEMP/enaga/enaga-toolchain-v$enaga-linux-x86_64.tar.xz" -C "$RUNNER_TEMP/enaga/enaga-sdk-v$enaga/tools"
           echo "SDK=$RUNNER_TEMP/enaga/enaga-sdk-v$enaga" >> "$GITHUB_ENV"
 
+      # TI's C6000 compiler (free, https://www.ti.com/tool/C6000-CGT) builds the app's *.ti.c files and Enaga's DSP
+      # library with software pipelining; without it they build with GCC (slower loops, same sound).
+      - name: Keep TI's compiler between runs
+        uses: actions/cache@v4
+        with:
+          path: ~/ti
+          key: ti-cgt-c6000-8.5.0.LTS
+
+      - name: Get TI's C6000 compiler (cl6x)
+        run: |
+          version=8.5.0.LTS
+          if [ ! -x "$HOME/ti/ti-cgt-c6000_$version/bin/cl6x" ]; then
+            url="https://dr-download.ti.com/software-development/ide-configuration-compiler-or-debugger/MD-vqU2jj6ibH/$version/ti_cgt_c6000_${version}_linux-x64_installer.bin"
+            curl -fsSL --retry 4 -o "$RUNNER_TEMP/ti-cgt.bin" "$url"
+            echo "772511aa92dc36bd32622aad754c08797cefd8973bfd6c7bc1ceeb784955b37c  $RUNNER_TEMP/ti-cgt.bin" | sha256sum -c
+            chmod +x "$RUNNER_TEMP/ti-cgt.bin"
+            "$RUNNER_TEMP/ti-cgt.bin" --mode unattended --prefix "$HOME/ti"   # (accepts TI's licence, as a manual install does)
+          fi
+          "$HOME/ti/ti-cgt-c6000_$version/bin/cl6x" --help | head -1
+
       - name: Build
         run: python3 -B tools/build.py --release -o dist   # Enaga's release_app.py, the audio code linked together
 

@@ -21,7 +21,7 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 - **Morceaux** : 64 sur la carte SD, annuler / refaire (12 fois), export en WAV.
 - **Léger** : les calculs du son passent par le compilateur de Texas Instruments (le fabricant du processeur) : 4 pistes chargées tournent autour de 10 à 15 % du processeur.
 
-| La batterie : forces, durées, roulements | Un instrument : le piano | GLOBAL (`F7`) : tout le morceau, les blocs |
+| La batterie : forces, roulements, une ligne en triolets, une en 5 pas | Un instrument : le piano | GLOBAL (`F7`) : tout le morceau, les blocs |
 |---|---|---|
 | ![La grille de la batterie en train de jouer : la force en clair ou foncé, des roulements découpés en coups](docs/img/ecran-batterie.png) | ![Le piano : chaque note longue tire un trait jusqu'à sa fin](docs/img/ecran-piano.png) | ![GLOBAL : les 7 pistes, leurs pas plus ou moins forts, un vumètre par piste, la mesure qui joue, les 4 blocs en bas](docs/img/ecran-home.png) |
 | **Choisir un son : 27 instruments** | **SYNTHESE : régler l'instrument** | **PISTE : les effets de la piste** |

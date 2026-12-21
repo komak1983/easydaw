@@ -105,6 +105,28 @@ void easydaw_offset_add(float *out, const float *x, uint32_t n, float *state);
 // SOUFFLE: an LCG's noise less its lows (0.05), added. state: lp; seed.
 void easydaw_breath(float *x, uint32_t n, float *lp, uint32_t *seed, float air);
 
+// out += last = x g level + offset, offset *= fade (a voice's end, the note before fading). state: offset last.
+void easydaw_gain_out(float *out, const float *x, const float *g, uint32_t n, float level, float fade, float *state);
+// The synth basses' level, glide and filter envelope (bass.cpp render_synth), stages 0 idle 1 attack 2 hold 3 release;
+// tuba: its blat's noise into x and its scoop. state: amp dt env scoop blat; stage; seed. True when it ended.
+typedef struct {
+    float attack_step, sustain, decay_keep, release_keep, target, glide, filter_keep, scoop_keep, blat_keep;
+    int32_t tuba;
+} easydaw_bass_env_set;
+int easydaw_bass_env(float *amp, float *x, uint32_t n, float *state, int32_t *stage, uint32_t *seed,
+                     const easydaw_bass_env_set *set);
+// CONTREBAS (bass.cpp render_string): the string read whole (+ f) back, darkened (loop) and damped, push added,
+// written at at; its low body (body), two tone poles (c), RESONANCE (more_body), the finger's soft start. z: out.
+// state: prev body_low body_band tone1 tone2 touch.
+void easydaw_upright(float *z, const float *push, uint32_t n, float *ring, uint32_t mask, uint32_t *at, uint32_t whole,
+                     float f, float loop, float damp, float body, float c, float more_body, float touch_rate, float *state);
+// A bow's saw: push = k bw (2 bp - 1), bp turning by dt, bw gliding by step. state: bw bp.
+void easydaw_bow(float *push, uint32_t n, float *state, float dt, float step, float k);
+// x += k sin(2 pi p), p turning by step. The new p.
+float easydaw_sine_add(float *x, uint32_t n, float p, float step, float k);
+// CONTREBAS' SYNC and LARGEUR ONDE: a saw restarted each turn and a pulse, times |z|, added. state: phase sync_phase.
+void easydaw_string_wave(float *z, uint32_t n, float *state, float dt, float sync, float width);
+
 #ifdef __cplusplus
 }
 #endif

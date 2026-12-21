@@ -518,3 +518,105 @@ void easydaw_breath(float *restrict x, uint32_t n, float *restrict lp_io, uint32
 void easydaw_times(float *restrict x, const float *restrict g, uint32_t n, float level) {
     for (uint32_t i = 0; i < n; i++) x[i] *= g[i] * level;
 }
+
+void easydaw_gain_out(float *restrict out, const float *restrict x, const float *restrict g, uint32_t n, float level, float fade,
+                      float *restrict state) {
+    float offset = state[0], last = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        last = x[i] * g[i] * level + offset;
+        offset *= fade;
+        out[i] += last;
+    }
+    state[0] = offset, state[1] = last;
+}
+
+int easydaw_bass_env(float *restrict amp_out, float *restrict x, uint32_t n, float *restrict state, int32_t *restrict stage_io,
+                     uint32_t *restrict seed_io, const easydaw_bass_env_set *restrict set) {
+    float amp = state[0], dt = state[1], env = state[2], scoop = state[3], blat = state[4];
+    int32_t stage = *stage_io, ended = 0;
+    uint32_t seed = *seed_io;
+    const float step = set->attack_step, sustain = set->sustain, decay_keep = set->decay_keep, release_keep = set->release_keep;
+    const float target = set->target, glide = set->glide, filter_keep = set->filter_keep;
+    const int32_t tuba = set->tuba;
+    const float scoop_keep = tuba ? set->scoop_keep : 1.0f, blat_keep = tuba ? set->blat_keep : 1.0f;
+    const float tuba_step = tuba ? step * 0.5f : 0.0f, noise = tuba ? 0.35f * (1.0f / (float)(1 << 23)) : 0.0f;
+    for (uint32_t i = 0; i < n; i++) {
+        const float up = amp + step, held = sustain + (amp - sustain) * decay_keep, down = amp * release_keep;
+        const int topped = stage == 1 && up >= 1.0f, gone = stage == 3 && down < 1e-4f;
+        float next = stage == 1 ? (topped ? 1.0f : up) : amp;
+        next = stage == 2 ? held : next;
+        next = stage == 3 ? (gone ? 0.0f : down) : next;
+        stage = topped ? 2 : stage;
+        stage = gone ? 0 : stage;
+        const int rising = stage == 1;                 // (still rising after this sample's step)
+        ended |= gone;
+        dt += (target - dt) * glide;
+        amp = next - (rising ? tuba_step : 0.0f);      // (the tuba: about 8 ms up)
+        scoop *= scoop_keep;
+        blat *= blat_keep;
+        seed = seed * 1664525u + 1013904223u;
+        x[i] = noise * blat * (float)((int32_t)(seed >> 8) - (1 << 23));
+        env *= filter_keep;
+        amp_out[i] = amp;
+    }
+    state[0] = amp, state[1] = dt, state[2] = env, state[3] = scoop, state[4] = blat;
+    *stage_io = stage;
+    if (tuba) *seed_io = seed;
+    return ended;
+}
+
+void easydaw_upright(float *restrict z, const float *restrict push, uint32_t n, float *restrict string, uint32_t mask,
+                     uint32_t *restrict at_io, uint32_t whole, float f, float loop, float damp, float body, float c,
+                     float more_body, float touch_rate, float *restrict state) {
+    float prev = state[0], body_low = state[1], body_band = state[2], tone1 = state[3], tone2 = state[4], touch = state[5];
+    uint32_t at = *at_io;
+    for (uint32_t i = 0; i < n; i++) {
+        const float a = string[(at - whole - 1) & mask], b = string[(at - whole) & mask];
+        const float y = a + (b - a) * f;
+        prev += loop * (y - prev);
+        string[at] = damp * prev + push[i];
+        at = (at + 1) & mask;
+        body_low += body * body_band;
+        body_band += body * (y - body_low - 0.7f * body_band);
+        tone1 += c * (y + more_body * body_band - tone1);   // RESONANCE: more of the body
+        tone2 += c * (tone1 - tone2);
+        touch += (1.0f - touch) * touch_rate;
+        z[i] = tone2 * touch;
+    }
+    state[0] = prev, state[1] = body_low, state[2] = body_band, state[3] = tone1, state[4] = tone2, state[5] = touch;
+    *at_io = at;
+}
+
+void easydaw_bow(float *restrict push, uint32_t n, float *restrict state, float dt, float step, float k) {
+    float bw = state[0], bp = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        bp += dt;
+        bp -= bp >= 1.0f ? 1.0f : 0.0f;
+        bw += step;
+        push[i] = k * bw * (2.0f * bp - 1.0f);
+    }
+    state[0] = bw, state[1] = bp;
+}
+
+float easydaw_sine_add(float *restrict x, uint32_t n, float p, float step, float k) {
+    for (uint32_t i = 0; i < n; i++) {
+        x[i] += k * sin01(p);
+        p += step;
+        p -= p >= 1.0f ? 1.0f : 0.0f;
+    }
+    return p;
+}
+
+void easydaw_string_wave(float *restrict z, uint32_t n, float *restrict state, float dt, float sync, float width) {
+    float phase = state[0], sync_phase = state[1];
+    const float rate = dt * (1.0f + 3.0f * sync), edge = 0.5f - 0.4f * width;
+    for (uint32_t i = 0; i < n; i++) {
+        phase += dt;
+        const float sp = sync_phase + rate;
+        sync_phase = phase >= 1.0f ? 0.0f : sp - (float)(int32_t)sp;
+        phase -= phase >= 1.0f ? 1.0f : 0.0f;
+        const float sw = sync * (2.0f * sync_phase - 1.0f) + width * (phase < edge ? 0.5f : -0.5f);
+        z[i] += sw * enaga_abs(z[i]);
+    }
+    state[0] = phase, state[1] = sync_phase;
+}

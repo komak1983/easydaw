@@ -35,7 +35,7 @@ int main() {
     }
     // Whole lines, then pieces around numbers and signs.
     const char *const kCases[][2] = {
-        {"HAUT/BAS: FORCE", "UP/DOWN: VELOCITY"},  {"TONALITE: LA", "TONALITE: A"},   {"VOLUME PISTE +3", "TRK VOL +3"},
+        {"VALUE: FORCE", "VALUE: VELOCITY"},  {"TONALITE: LA", "TONALITE: A"},   {"VOLUME PISTE +3", "TRK VOL +3"},
         {"MESURE 3 - OK: VIDE", "BAR 3 - OK: EMPTY"}, {"  SYNTHESE > MIDI", "  SYNTH > MIDI"},
         {"ASSIGNE A FILTRE", "ASSIGN TO FILTER"}, {"PIANO", "PIANO"}, {"ARPEGE: HAUT-BAS", "ARP: UP-DOWN"}};
     for (const auto &c : kCases) {
@@ -43,6 +43,6 @@ int main() {
         t.check(what, !std::strcmp(tr(c[0]), c[1]));
     }
     set_english(false);
-    t.check("in French: the text itself", tr("HAUT/BAS: FORCE") == tr("HAUT/BAS: FORCE"));
+    t.check("in French: the text itself", tr("VALUE: FORCE") == tr("VALUE: FORCE"));
     return t.finish();
 }

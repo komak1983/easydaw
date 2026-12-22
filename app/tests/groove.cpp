@@ -513,6 +513,73 @@ void every_check(Checks &t) {
         t.above("ECHO MIDI on a pad played by hand: it repeats", level[1], 4.0 * level[0] + 0.003);
     }
 
+    // ECHO BAISSE: its repeats softer the more it is turned; at 0, as without it.
+    {
+        double level[3] = {};
+        for (int k = 0; k < 3; k++) {
+            enaga::clock::stop();
+            Groove groove;
+            groove.init();
+            for (int tr = 0; tr < kTrackCount; tr++) groove.clear_track(tr);
+            groove.set_param(kPiano, 2, kEcho, 0), groove.set_param(kPiano, 2, kReverb, 0);
+            groove.set_strip(kPiano, Groove::kEchoRepeats, 64);
+            groove.set_strip(kPiano, Groove::kEchoSteps, 40);
+            groove.set_strip(kPiano, Groove::kEchoFall, k == 0 ? 0 : k == 1 ? 64 : 127);
+            groove.hit(kPiano, 2, 100);
+            run(groove, 0.1);
+            groove.release(kPiano, 2);
+            level[k] = rms(slice(channel(run(groove, 5.0), 0), frames(0.9), frames(5.0)));
+        }
+        t.above("ECHO BAISSE turned up: softer repeats", level[0], 1.15 * level[1]);
+        t.above("ECHO BAISSE at its top: softer still", level[1], 1.15 * level[2]);
+    }
+
+    // A drum's FLANGER is its own setting: heard when turned; the kit's own strip settings start none
+    // (its first one, that nothing else reads on the drums, on the first drum).
+    {
+        Buffer out[3];
+        for (int k = 0; k < 3; k++) {
+            enaga::clock::stop();
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            if (k == 1) g.set_strip(kDrums, Groove::kDrumFlange, 110);
+            if (k == 2) g.set_strip(kDrums, Groove::kEchoRepeats, 127);
+            g.hit(kDrums, 0, 100);
+            out[k] = channel(run(g, 0.5), 0);
+        }
+        double off[3] = {};
+        for (int k = 1; k < 3; k++) {
+            for (size_t i = 0; i < out[0].size(); i++) out[k][i] -= out[0][i];
+            off[k] = rms(out[k]);
+        }
+        t.above("a drum's FLANGER is heard", off[1], 0.1 * rms(out[0]));
+        t.below("the kit's own settings start no drum's FLANGER", off[2], 0.01 * rms(out[0]));
+    }
+
+    // Held CLR gives back a setting's start: an 8 BITS instrument's are its own.
+    for (int track : {int(kBass), int(kPiano), int(kPad)}) {
+        Groove g;
+        g.set_instrument(track, kInstrumentCount[track] - 1);
+        g.chip_defaults(track);
+        for (int q = 0; q < 15; q++) t.check("8 BITS: a setting's start is the one it is made with", g.synth_get(track, 0, q) == g.synth_start(track, q));
+        t.check("8 BITS: made dry", g.param_start(track, kReverb) == 0 && g.param_start(track, kEcho) == 0);
+        g.set_instrument(track, 0);
+        t.check("another instrument: SON's start", g.synth_start(track, 1) == kSoundStart[track][1] && g.synth_start(track, 6) == 0);
+    }
+
+    // The kit's knobs stop where the screen's drawing does.
+    {
+        Groove g;
+        for (int p = 0; p < kParamCount; p++) {
+            g.set_kit(p, 127);
+            t.check("the kit's knob: no further than the setting is wide", g.kit(p) == Groove::kit_most(p));
+            g.set_kit(p, -127);
+            t.check("as far down", g.kit(p) == -Groove::kit_most(p));
+            g.set_kit(p, 0);
+        }
+    }
+
     // One bass note on a step: putting another there takes the first off.
     {
         Groove groove;

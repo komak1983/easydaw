@@ -576,6 +576,8 @@ public:
             } else {                                   // a new or deleted song: empty (the very first too: simon's choice)
                 blank(song);
                 groove_.load_from(song, &tempo_);
+                for (int t = 0; t < kTrackCount; t++)          // (SON too: what CLR held gives back)
+                    for (int k = 0; k < kSoundSettings; k++) groove_.set_sound(t, k, kSoundStart[t][k]);
                 for (int t = 0; t < kTrackCount; t++)          // a new song: every setting as made now (blank() is an old song's)
                     for (int r = 0; r < kRows; r++)
                         for (int p = 0; p < kParamCount; p++) groove_.set_param(t, r, p, kParamStart[t][p]);
@@ -1400,7 +1402,7 @@ public:
             if (reset) reset_param(p); else clear_moves(p);
         } else if (t < 12) {
             if (melodic_here()) groove_.clear_synth_movements(track_, 0, t - 8);
-            if (reset) groove_.set_sound(track_, t - 8, kSoundStart[groove_.kind(track_)][t - 8]);
+            if (reset) groove_.set_sound(track_, t - 8, groove_.synth_start(track_, t - 8));
         } else if (t < 16) {
             if (!has_tones()) return;
             groove_.clear_tone_movements(track_, t - 12);
@@ -1410,13 +1412,13 @@ public:
             if (reset) groove_.set_synth(kDrums, selected_[kDrums], drum_k(t), 0);
         } else if (mod2_target(t)) {
             groove_.clear_synth_movements(track_, 0, t - kModT2 + 12);
-            if (reset) groove_.set_synth(track_, 0, t - kModT2 + 12, 0);
+            if (reset) groove_.set_synth(track_, 0, t - kModT2 + 12, groove_.synth_start(track_, t - kModT2 + 12));
         } else if (t >= kStripT) {
             groove_.clear_strip_movements(track_, strip_k(t));
             if (reset) groove_.set_strip(track_, strip_k(t), Groove::strip_start_k(strip_k(t)));
         } else if (t >= kModT) {
             groove_.clear_synth_movements(track_, 0, t - kModT);
-            if (reset) groove_.set_synth(track_, 0, t - kModT, 0);
+            if (reset) groove_.set_synth(track_, 0, t - kModT, groove_.synth_start(track_, t - kModT));
         } else if (t >= kSynthT) {
             groove_.clear_synth_movements(kDrums, selected_[kDrums], t - kSynthT);
             if (reset) groove_.set_synth(kDrums, selected_[kDrums], t - kSynthT, 0);
@@ -1448,7 +1450,7 @@ public:
             else *lo = 1, *hi = 12;
             return;
         }
-        if (kit_target(t) >= 0) { const int p = kit_target(t), w = kParamMax[p] - kParamMin[p]; *lo = -(w > 127 ? 127 : w), *hi = w > 127 ? 127 : w; return; }
+        if (kit_target(t) >= 0) { *hi = Groove::kit_most(kit_target(t)), *lo = -*hi; return; }
         if (t < 8) { const int p = effect_param(t % 4, t >= 4); *lo = kParamMin[p], *hi = kParamMax[p]; }
         else if (t < 16) *hi = kSoundMax;
         else if (drum_k(t) >= 0) *lo = Groove::kSynthMin[drum_k(t)], *hi = Groove::kSynthMax[drum_k(t)];
@@ -5341,8 +5343,8 @@ private:
         if (track_ == kDrums && !one_drum() && !roll_param(p)) { groove_.set_kit(p, 0); return; }   // the kit's knob back to nothing over the drums (theirs stay)
         for (int r = 0; r < kRows; r++)
             if (turns_row(r, p)) {
-                groove_.set_param(track_, r, p, kParamStart[groove_.kind(track_)][p]);
-                last_turned_[track_][param_row(track_, r, p)][p] = kParamStart[groove_.kind(track_)][p];
+                groove_.set_param(track_, r, p, groove_.param_start(track_, p));
+                last_turned_[track_][param_row(track_, r, p)][p] = groove_.param_start(track_, p);
             }
         clear_moves(p);
     }

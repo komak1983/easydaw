@@ -1329,6 +1329,9 @@ public:
     bool chip(int track) const { return melodic_slot(track) >= 0 && instrument_[track] == kInstrumentCount[kind(track)] - 1; }
     // Its sixteen knobs where its family starts them (chosen in F8's list): the 8 BITS settings by slot (chip.hpp).
     void chip_defaults(int track);
+    // Where a track's settings start (CLR held: back to these): an 8 BITS instrument's are its own, dry.
+    int synth_start(int track, int q) const;          // (q: SON's four, then the synthesis')
+    int param_start(int track, int p) const { return chip(track) && (p == kEcho || p == kReverb) ? 0 : kParamStart[kind(track)][p]; }
     void set_instrument(int track, int i);
     int echo_time() const { return echo_time_; }
     void set_echo_time(int v) { echo_time_ = uint8_t(v < 1 ? 1 : v > 12 ? 12 : v); }
@@ -1337,7 +1340,9 @@ public:
     int param(int track, int row, int p) const { return param_[track][param_row(track, row, p)][p]; }
     // The drum kit's knob (no drum held, simon): added over every drum's own setting, which stays as it was.
     int kit(int p) const { return kit_[p]; }
-    void set_kit(int p, int v) { kit_[p] = int8_t(v < -127 ? -127 : v > 127 ? 127 : v); }
+    // As far as the setting's own range is wide (what the screen draws): no turn left that changes nothing past it.
+    static constexpr int kit_most(int p) { return kParamMax[p] - kParamMin[p] > 127 ? 127 : kParamMax[p] - kParamMin[p]; }
+    void set_kit(int p, int v) { kit_[p] = int8_t(v < -kit_most(p) ? -kit_most(p) : v > kit_most(p) ? kit_most(p) : v); }
     void set_param(int track, int row, int p, int value);
     // The movement recorded on a step, or kNoMovement.
     // What the screen shows on a step: its FORCE (0-127), its length in steps (0: not shown) and ROULE's hits (1: none).

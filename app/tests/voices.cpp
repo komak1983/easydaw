@@ -119,6 +119,36 @@ int main() {
         for (size_t i = 0; i < 48000; i++) off = std::fmax(off, std::fabs(double(x[i]) - y[i]));
         t.below("RETARD VIB full: the first second as without VIBRATO", off, 1e-4);
     }
+    // SCRATCH: the hand back and on, laid still, thrown end to end: no click (4 times faster, a tone's own is 64 times
+    // bigger), silent where it stands still; let go, the LOOPER is exactly where it would have been.
+    for (int v = 0; v < 3; v++) {
+        const int track = kTracks[v];
+        Buffer out[4];
+        for (int how = 0; how < 4; how++) {
+            Rig r(220.0f);
+            r.g.hit(track, 0, 110);
+            double now = 0;
+            out[how] = channel(render(frames(2.6), [&](float *left, float *right, int n) {
+                const double in = now - 0.4;
+                const int place = how == 1 && in > 0 && in < 1.0 ? int(-30 * std::sin(in * 6.2831853 * 3)) : how == 2 && in > 0 && in < 0.7 ? -3
+                                : how == 3 && in > 0 && in < 0.6 ? (int(in * 20) % 2 ? 64 : -64) : 0;
+                r.g.set_strip(track, Groove::kScratch, place);
+                enaga::clock::Tick ticks[32];
+                const uint32_t count = enaga::clock::ticks(ticks, 32);
+                r.g.render(ticks, count, left, right, uint32_t(n));
+                now += n / 48000.0;
+            }), 0);
+            if (how == 0) continue;
+            const double j = jump(out[how], 2400, 110000), own = jump(out[0], 2400, 48000);
+            std::snprintf(what, sizeof what, "%s, SCRATCH %d: no click (%.4f, %.4f without it)", kNames[v], how, j, own);
+            t.check(what, j < 0.0085);
+        }
+        t.check("SCRATCH, the hand still: silent", rms(slice(out[2], 36000, 48000)) < 0.002);
+        if (track != kLooper) continue;
+        double off = 0;
+        for (int how = 1; how < 4; how++) for (size_t i = 80000; i < 120000; i++) off = std::fmax(off, std::fabs(double(out[how][i]) - out[0][i]));
+        t.below("SCRATCH let go: the LOOPER as if nobody had touched it", off, 0.002);
+    }
     // GLISSE: from the note before to its own.
     {
         Rig r(220.0f);

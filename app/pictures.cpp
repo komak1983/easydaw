@@ -152,13 +152,21 @@ void draw_echoes(enaga::Canvas &canvas, int x, int y, int w, int h, int look, in
 
 void draw_arpeggio(enaga::Canvas &canvas, int x, int y, int w, int h, int look, int mode, int octaves, int speed) {
     Pen p = ground(canvas, x, y, w, h, look);
-    const int notes = 3 * octaves, gap = mode && speed > 0 ? 4 + (127 - speed) / 12 : 0;
+    if (octaves == 0 && mode) {                        // STRUM: a chord's notes once, one just after the other, then held
+        const int apart = 2 + (127 - speed) / 4;
+        for (int i = 0; i < 4; i++) {
+            const int n = mode == 2 || mode == 4 ? 3 - i : mode == 5 ? (i * 2 + 1) % 5 % 4 : i, from = 2 + i * apart;
+            p.box(from, p.h - 6 - n * (p.h - 8) / 4, p.w - 4 - from, 2, p.ink);
+        }
+        return;
+    }
+    const int notes = 3 * (octaves ? octaves : 1), gap = mode ? 4 + (127 - speed) / 12 : 0;
     const int around = notes * 2 - 2;
     for (int i = 0; i < (gap ? p.w / gap + 1 : notes); i++) {
         const int turn = i % around, there = turn < notes ? turn : around - turn;
         const int n = !gap ? i : mode == 1 ? i % notes : mode == 2 ? notes - 1 - i % notes : mode == 3 ? there
                     : mode == 4 ? notes - 1 - there : (i * 7 + i * i * 3) % notes;
-        p.box(gap ? i * gap : p.w / 2 - 4, p.h - 3 - n * (p.h - 3) / 8, gap ? 3 : 8, 2, p.ink);   // (speed 0: the chord at once)
+        p.box(gap ? i * gap : p.w / 2 - 4, p.h - 3 - n * (p.h - 3) / 8, gap ? 3 : 8, 2, p.ink);   // (OFF: the chord at once)
     }
 }
 

@@ -1230,14 +1230,9 @@ public:
     void strip_show(const char *name, int k, int v) {
         char words[16];
         if (k == Groove::kArpSpeed && arp_track()) {
-            arp_text(words, v);
-            if (Groove::strumming(v)) {                 // STRUM: the time from one note to the next
-                const int ms = Groove::strum_ms(v);
-                int i = 5;
-                words[i++] = ' ';
-                if (ms >= 10) words[i++] = char('0' + ms / 10);
-                words[i++] = char('0' + ms % 10), words[i++] = ' ', words[i++] = 'M', words[i++] = 'S', words[i] = 0;
-            }
+            int i = 0;
+            for (const char *n = Groove::strumming(v) ? "STRUM " : ""; *n; n++) words[i++] = *n;
+            arp_text(words + i, v);
         }
         else if (!echo_words(words, k, v)) { show_value(name, v, k == Groove::kFilterEnv); return; }
         char text[22];
@@ -1562,11 +1557,16 @@ public:
         return (n == Groove::kStutterChoices ? kCuts : kChords)[Groove::choice_of(v, n)];
     }
     // VIT ARP (simon: the real speed, shown as DUB's): the time from one note to the next by its name, an arrow to it when
-    // near, else the number; past the last, STRUM: the chord swept once.
+    // near, else the number; past the last, STRUM's milliseconds from one note to the next (its name in place of VIT ARP's).
     static void arp_text(char *out, int v) {
         static const char *const kNames[Groove::kArpMarks] = {"1/2", "1/4.", "1/4", "1/8.", "1/8", "1/16", "1/32"};
         int i = 0;
-        const char *n = Groove::strumming(v) ? "STRUM" : nullptr;
+        if (Groove::strumming(v)) {                     // (always two figures: 80 to 10)
+            const int ms = Groove::strum_ms(v);
+            out[0] = char('0' + ms / 10), out[1] = char('0' + ms % 10), out[2] = ' ', out[3] = 'M', out[4] = 'S', out[5] = 0;
+            return;
+        }
+        const char *n = nullptr;
         for (int k = 0; !n && k < Groove::kArpMarks; k++) {
             const int d = v - Groove::kArpMarkAt[k];
             if (d < -2 || d > 2) continue;
@@ -2024,7 +2024,7 @@ public:
             if (!shown) say(canvas, x0 + 28, y0 + 11, n, ink);
             if (!shown && !three) picture_icon(canvas, from == k ? pic : kNoPicture, x0 + 37, y0 + 1, ink);
             // The name: on one line if it fits (10 letters, 9 on the right: the vu-meter), else cut at a space onto two.
-            const char *name = tr(bank_name(t));
+            const char *name = !song_owner() && t == kStripT + Groove::kArpSpeed && strum_here() ? "STRUM" : tr(bank_name(t));
             char line[2][11] = {};
             const int len = text_length(name);
             int cut = len;

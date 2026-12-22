@@ -1,4 +1,5 @@
 #include "voice.hpp"
+#include "block.hpp"
 #include "fast.hpp"
 #include "temp.hpp"
 #include "loops.h"
@@ -148,7 +149,7 @@ void SliceVoice::robot_pitch() {
 void SliceVoice::robot_block(float *buf, uint32_t n) {
     if (n > 1) robot_pitch();                  // (each block; robotize()'s one sample at a time: as it was)
     const float fb = comb_fb_, gain = (1.0f - fb) * 1.6f, mix = robot_ < 0.5f ? robot_ * 2.0f : 1.0f, rs = ring_step_;
-    const float d0 = comb_d_, d1 = d0 + (comb_target_ - d0) * 0.3f, dd = (d1 - d0) / float(n);   // the length glides
+    const float d0 = comb_d_, d1 = d0 + (comb_target_ - d0) * eased(0.3f, 2 * n), dd = (d1 - d0) / float(n);   // the length glides
     uint32_t at = comb_at_;
     float state[2] = {d0, ring_phase_};        // (the voice kept under its ringing; reads >= 16 back: loops.ti.c)
     easydaw_robot(buf, n, comb_, kComb - 1, &at, state, dd, fb, gain, mix, rs);

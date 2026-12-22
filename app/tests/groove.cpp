@@ -56,10 +56,22 @@ double click_ratio(const Buffer &x) {
     return worst;
 }
 
+// Every check runs with one of Enaga's blocks at a time here, with the unit's long ones (two: app/ahead.hpp) in groove_long.cpp.
+#ifndef GROOVE_TEST_BLOCK
+#define GROOVE_TEST_BLOCK kHalfFrames
+#endif
+uint32_t block = GROOVE_TEST_BLOCK;
+template <class F> Buffer render(size_t frames, F f) { return enaga::testing::render(frames, f, int(block)); }
+
 Buffer run(Groove &groove, double seconds) {
     return render(frames(seconds), [&](float *left, float *right, int n) {
         enaga::clock::Tick ticks[32];
-        const uint32_t count = enaga::clock::ticks(ticks, 32);
+        uint32_t count = enaga::clock::ticks(ticks, 16);
+        if (block > kHalfFrames) {                     // (a call is 64 frames of the clock)
+            const uint32_t more = enaga::clock::ticks(ticks + count, 16);
+            for (uint32_t i = count; i < count + more; i++) ticks[i].frame += kHalfFrames;
+            count += more;
+        }
         groove.render(ticks, count, left, right, uint32_t(n));
     });
 }
@@ -81,8 +93,8 @@ std::vector<long> onsets(const Buffer &mono, float threshold, long gap) {
 
 }  // namespace
 
-int main() {
-    Checks t;
+namespace {
+void every_check(Checks &t) {
 
     // 8B BASSE sounds (its triangle, and FORME to the square in the menus).
     for (int model : {int(kBassChip)}) {
@@ -3133,6 +3145,33 @@ int main() {
         t.check("PUNCH down: the hit softer", pd < 0.8 * p0);
         t.check("PUNCH never louder", pu <= p0 * 1.02 && pd <= p0 * 1.02);
     }
+}
 
+// The same song by the unit's long blocks and by one of Enaga's at a time: every note at the same frame, at the same level.
+void same_song(Checks &t) {
+    Buffer heard[2][2];                                // the drums, the bass; by one block at a time, by two
+    for (int two = 0; two < 2; two++)
+        for (int part = 0; part < 2; part++) {
+            block = two ? kRenderFrames : kHalfFrames;
+            Groove groove;
+            for (int k = 0; k < kTrackCount; k++) groove.clear_track(k);
+            for (int step = 0; step < kSteps; step += part ? 2 : 1) groove.set_step(part ? kBass : kDrums, part ? step % 5 : int(kHatClosed), step, true);
+            run_clock(117.0f, 0);                      // (a 16th is 96.2 blocks: its steps fall on both halves)
+            heard[two][part] = channel(run(groove, 4.0), 0);
+        }
+    const std::vector<long> one = onsets(heard[0][0], 0.02f, 3000), both = onsets(heard[1][0], 0.02f, 3000);
+    long off = 0;
+    for (size_t i = 0; i < one.size() && i < both.size(); i++) off = std::max(off, std::labs(one[i] - both[i]));
+    t.check("long blocks: as many hits", one.size() == both.size() && one.size() > 25);
+    t.below("long blocks: each at its frame", double(off), 2.0);
+    for (int part = 0; part < 2; part++)
+        t.near("long blocks: the same level", rms(heard[1][part]) / rms(heard[0][part]), 1.0, 0.01);
+}
+}  // namespace
+
+int main() {
+    Checks t;
+    every_check(t);
+    same_song(t);
     return t.finish();
 }

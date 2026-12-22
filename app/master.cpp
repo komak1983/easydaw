@@ -1,4 +1,5 @@
 #include "master.hpp"
+#include "block.hpp"
 #include "loops.h"
 
 #include <enaga/abi.h>
@@ -42,7 +43,7 @@ void Color::process(float *left, float *right, uint32_t frames, int vowel, int r
     // (Every amount glides from the last block's to this one's, sample by sample: an automation's or a knob's step
     // clicked; turned on or off, it fades in or out over a few blocks.)
     const float mix_was = vowel_mix_;
-    vowel_mix_ += ((vowel > 0 ? 1.0f : 0.0f) - vowel_mix_) * 0.3f;
+    vowel_mix_ += ((vowel > 0 ? 1.0f : 0.0f) - vowel_mix_) * eased(0.3f, frames);
     if (vowel == 0 && vowel_mix_ < 0.002f) vowel_mix_ = 0.0f;
     if (vowel_mix_ > 0.0f || mix_was > 0.0f) {
         // A E I O U (and back to A), their first two formants; between two, both glide.
@@ -102,7 +103,7 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
     // into a tape-like curve (u - 4/27 u^3, flat past 1.5: gritty when pushed); then brought back to
     // the level that came in (the average heard, measured on both sides), never above it: never louder (a child,
     // with headphones). At 0, nothing.
-    limit_now_ += (float(limit) - limit_now_) * 0.2f;   // (glided over a few blocks: a recorded step never jumps)
+    limit_now_ += (float(limit) - limit_now_) * eased(0.2f, frames);   // (glided over a few blocks: a recorded step never jumps)
     if (limit == 0 && limit_now_ < 0.05f) limit_now_ = 0.0f;
     if (limit_now_ > 0.0f) {
         // Gentle first (simon: far too brutal, it began at x6; then still too quick): x1 at 0, x1.2 at a quarter, x2 half
@@ -111,8 +112,8 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
         // The lows (under about 120 Hz) mostly kept out of it (simon: it saturated at once on the bass): 70 % of them
         // taken off before the curve and given back after, clean.
         constexpr float kSatLowG = 0.0156f, kSatLowKept = 0.7f;   // (1 - e^(-2 pi 120 / 48000))
-        float lows[2][ENAGA_BLOCK_FRAMES];
-        const uint32_t m = frames <= ENAGA_BLOCK_FRAMES ? frames : 0;   // (a block at most: always, from mix)
+        float lows[2][kRenderFrames];
+        const uint32_t m = frames <= kRenderFrames ? frames : 0;   // (a block at most: always, from mix)
         for (int s = 0; s < 2 && m > 0; s++) {
             enaga_one_pole p = {sat_low_[s]};
             enaga_one_pole_process(&p, kSatLowG, s ? right : left, lows[s], int(m));
@@ -127,8 +128,8 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
             enaga_mix(right, lows[1], int(m), kSatLowKept * drive);
         }
         const float in = sums[0], out = sums[1];
-        sat_in_ += 0.15f * (in - sat_in_);                    // about 20 ms, block by block
-        sat_out_ += 0.15f * (out - sat_out_);
+        sat_in_ += eased(0.15f, frames) * (in - sat_in_);                    // about 20 ms, block by block
+        sat_out_ += eased(0.15f, frames) * (out - sat_out_);
         float want = sat_out_ > 1e-6f ? sat_in_ / sat_out_ : 1.0f / drive;
         want = want > 1.0f ? 1.0f : want;
         // The same average, squarer, sounds louder (simon: it boosted): a little under it, more as it drives (-4 dB at 127).
@@ -144,9 +145,9 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
     for (int s = 0; s < 2; s++) {                      // (Enaga's one-pole, block by block, taken off the sound)
         float *x = s ? right : left;
         enaga_one_pole p = {cut_[s]};
-        float lows[ENAGA_BLOCK_FRAMES];
-        for (uint32_t done = 0; done < frames; done += ENAGA_BLOCK_FRAMES) {
-            const int n = int(frames - done < ENAGA_BLOCK_FRAMES ? frames - done : ENAGA_BLOCK_FRAMES);
+        float lows[kRenderFrames];
+        for (uint32_t done = 0; done < frames; done += kRenderFrames) {
+            const int n = int(frames - done < kRenderFrames ? frames - done : kRenderFrames);
             enaga_one_pole_process(&p, kCutG, x + done, lows, n);
             enaga_mix(x + done, lows, n, -1.0f);
         }
@@ -171,7 +172,7 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
     // never step. Past half way it lets go faster (150 ms to 20 ms): it pumps.
     if (comp > 0 || comp_now_ > 0.0f) {
         const float want = float(comp);
-        const float step = 1.0f;                       // (a notch a block: the threshold and makeup in steps too small to hear)
+        const float step = frames > kHalfFrames ? 2.0f : 1.0f;   // (a notch every 64 frames: the threshold and makeup in steps too small to hear)
         comp_now_ += want > comp_now_ ? (want - comp_now_ < step ? want - comp_now_ : step)
                                       : (comp_now_ - want < step ? want - comp_now_ : -step);
         const float a = comp_now_ * (1.0f / 127.0f);
@@ -200,7 +201,7 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
 void MasterFx::process(float *left, float *right, uint32_t frames, int filter, int crush) {
     using namespace enaga::dsp;
     // TRITURE: driven, fewer samples (held), fewer steps.
-    crush_now_ += (float(crush) - crush_now_) * 0.2f;   // (glided over a few blocks: a recorded step never jumps)
+    crush_now_ += (float(crush) - crush_now_) * eased(0.2f, frames);   // (glided over a few blocks: a recorded step never jumps)
     if (crush == 0 && crush_now_ < 0.05f) crush_now_ = 0.0f;
     if (crush_now_ > 0.0f) {
         const float c = crush_now_ * (1.0f / 127.0f), drive = 1.0f + 4.0f * c, makeup = 1.0f / (1.0f + 0.8f * c);
@@ -212,7 +213,7 @@ void MasterFx::process(float *left, float *right, uint32_t frames, int filter, i
         hold_count_ = count;
         const float in = sums[0], out = sums[1];
         // Driven, it came out louder than it went in (simon: it saturated and ran away): brought back, never above.
-        crush_in_ += 0.15f * (in - crush_in_), crush_out_ += 0.15f * (out - crush_out_);
+        crush_in_ += eased(0.15f, frames) * (in - crush_in_), crush_out_ += eased(0.15f, frames) * (out - crush_out_);
         float want = crush_out_ > 1e-6f ? crush_in_ / crush_out_ : 1.0f;
         want = want > 1.0f ? 1.0f : want;
         want *= 1.0f / (1.0f + 0.5f * c);              // (denser sounds louder, simon: a little under, -3.5 dB at 127)
@@ -224,7 +225,7 @@ void MasterFx::process(float *left, float *right, uint32_t frames, int filter, i
     }
     // FILTRE: below 0 a low-pass coming down to about 100 Hz, above 0 a high-pass going up to about 7 kHz.
     // Its coefficients glide from the last block's across this one (an automation's step in the cutoff clicked).
-    filter_ += (float(filter) - filter_) * 0.25f;        // (a jump across the knob, low-pass to high-pass, glided over a few blocks)
+    filter_ += (float(filter) - filter_) * eased(0.25f, frames);        // (a jump across the knob, low-pass to high-pass, glided over a few blocks)
     if (filter == 0 && filter_ < 0.05f && filter_ > -0.05f) filter_ = 0.0f;
     if (filter_ != 0.0f) {
         const bool low = filter_ < 0.0f;
@@ -259,16 +260,16 @@ bool WideEcho::init() {
 }
 
 void WideEcho::process(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t frames) {
-    for (; frames > ENAGA_BLOCK_FRAMES; frames -= ENAGA_BLOCK_FRAMES, in_l += ENAGA_BLOCK_FRAMES, in_r += ENAGA_BLOCK_FRAMES,
-         out_l += ENAGA_BLOCK_FRAMES, out_r += ENAGA_BLOCK_FRAMES)
-        process(in_l, in_r, out_l, out_r, ENAGA_BLOCK_FRAMES);
+    for (; frames > kRenderFrames; frames -= kRenderFrames, in_l += kRenderFrames, in_r += kRenderFrames,
+         out_l += kRenderFrames, out_r += kRenderFrames)
+        process(in_l, in_r, out_l, out_r, kRenderFrames);
     const uint32_t h = frames / 2;
     if (h == 0) return;
     if (now_ < 0.0f) now_ = want_;
     // A new time glides there over about a quarter second (a tape's pitch bend, no click).
     float to = now_ + (want_ - now_) * (float(h) * (1.0f / 6000.0f) < 1.0f ? float(h) * (1.0f / 6000.0f) : 1.0f);
     to = to < 32.0f ? 32.0f : to > float(kLine - 4) ? float(kLine - 4) : to;
-    float dl[ENAGA_BLOCK_FRAMES / 2], dr[ENAGA_BLOCK_FRAMES / 2], wl[ENAGA_BLOCK_FRAMES / 2] = {}, wr[ENAGA_BLOCK_FRAMES / 2] = {};
+    float dl[kRenderFrames / 2], dr[kRenderFrames / 2], wl[kRenderFrames / 2] = {}, wr[kRenderFrames / 2] = {};
     easydaw_halve(dl, in_l, h);
     easydaw_halve(dr, in_r, h);
     // feedback 0.45, the side x -1.8 each repeat (ping-pong, wider), seeded by 0.25 of the mid; darker each time
@@ -317,7 +318,7 @@ bool Blur::init() {
 // samples of one pass never meet), split only where the line wraps (loops.ti.c).
 
 void Blur::process(Side &s, const float *in, float *out, uint32_t frames) {
-    float v[ENAGA_BLOCK_FRAMES];
+    float v[kRenderFrames];
     const uint32_t ta = s.tail_at, first = s.tail_size - ta < frames ? s.tail_size - ta : frames;
     for (uint32_t i = 0; i < first; i++) v[i] = s.tail[ta + i];
     for (uint32_t i = first; i < frames; i++) v[i] = s.tail[i - first];
@@ -335,12 +336,12 @@ void Blur::process(Side &s, const float *in, float *out, uint32_t frames) {
 }
 
 void HalfReverb::process(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t frames, float wet) {
-    for (; frames > ENAGA_BLOCK_FRAMES; frames -= ENAGA_BLOCK_FRAMES, in_l += ENAGA_BLOCK_FRAMES, in_r += ENAGA_BLOCK_FRAMES,
-         out_l += ENAGA_BLOCK_FRAMES, out_r += ENAGA_BLOCK_FRAMES)
-        process(in_l, in_r, out_l, out_r, ENAGA_BLOCK_FRAMES, wet);
+    for (; frames > kRenderFrames; frames -= kRenderFrames, in_l += kRenderFrames, in_r += kRenderFrames,
+         out_l += kRenderFrames, out_r += kRenderFrames)
+        process(in_l, in_r, out_l, out_r, kRenderFrames, wet);
     const uint32_t half = frames / 2;
     if (half == 0) return;
-    float dl[ENAGA_BLOCK_FRAMES / 2], dr[ENAGA_BLOCK_FRAMES / 2], wl[ENAGA_BLOCK_FRAMES / 2] = {}, wr[ENAGA_BLOCK_FRAMES / 2] = {};
+    float dl[kRenderFrames / 2], dr[kRenderFrames / 2], wl[kRenderFrames / 2] = {}, wr[kRenderFrames / 2] = {};
     easydaw_halve(dl, in_l, half);
     easydaw_halve(dr, in_r, half);
     reverb_.process(dl, dr, wl, wr, int(half), wet);
@@ -379,14 +380,14 @@ void Dub::process(float *left, float *right, uint32_t frames, int choice, float 
         tail_ = tail_ > frames ? tail_ - frames : 0;
     }
     const float from = dub_;
-    dub_ += (send_to - dub_) * 0.2f;                     // (the send glided: no step)
+    dub_ += (send_to - dub_) * eased(0.2f, frames);                     // (the send glided: no step)
     if (send_to == 0.0f && dub_ < 0.002f) dub_ = 0.0f;
     // The time in steps at the tempo; the delay glides there by itself: that is the cassette.
     delay_.set(clamp(0.25f * steps_ * beat, 0.02f, 1.4f), awake_ ? feedback : 0.0f, 0.45f, false);
     tape_.set(8.0f, 0.7f, 0.35f, 6000.0f);
     // What goes into the echo without its lows (12 dB an octave under about 180 Hz, simon: a big echo on the bass is
     // only mud); every repeat comes from it, so none brings them back.
-    float send_l[ENAGA_BLOCK_FRAMES], send_r[ENAGA_BLOCK_FRAMES];
+    float send_l[kRenderFrames], send_r[kRenderFrames];
     constexpr float kCut = 0.0233f;                      // (1 - e^(-2 pi 180 / 48000))
     const float *const in[2] = {left, right};
     float *const send[2] = {send_l, send_r};
@@ -395,7 +396,7 @@ void Dub::process(float *left, float *right, uint32_t frames, int choice, float 
         float *const y = send[c];
         easydaw_low_cut(y, x, frames, low_[c], kCut);   // (loops.ti.c)
     }
-    float wet_l[ENAGA_BLOCK_FRAMES] = {}, wet_r[ENAGA_BLOCK_FRAMES] = {};
+    float wet_l[kRenderFrames] = {}, wet_r[kRenderFrames] = {};
     const float step = (dub_ - from) / float(frames ? frames : 1);
     for (int c = 0; c < 2; c++) {                        // (the send's amount, gliding across the block)
         float g = from, *const y = send[c];
@@ -415,12 +416,12 @@ void Comb::process(float *left, float *right, uint32_t frames, int amount, float
     // octave) always the mix's own, given back clean, so it can be turned up hard with the bass and drums still there.
     // The knob and the NOTE glided over ~15 ms (simon: it jumped from one value to the next, a small click each).
     const float knob = clamp(float(amount) * (1.0f / 127.0f), 0.0f, 1.0f);
-    float target = wet_ + (knob - wet_) * 0.1f;
+    float target = wet_ + (knob - wet_) * eased(0.1f, frames);
     if (knob <= 0.0f && target < 0.002f) target = 0.0f;
     const float bass_target = 1.0f;
     if (target <= 0.0f && wet_ <= 0.0f) { bass_ = 0.0f, period_ = 0.0f; return; }
     const float aim = clamp(float(ENAGA_SAMPLE_RATE) / (hz > 1.0f ? hz : 130.8f), 8.0f, float(kLine - 4));
-    period_ = period_ <= 0.0f ? aim : period_ + (aim - period_) * 0.15f;
+    period_ = period_ <= 0.0f ? aim : period_ + (aim - period_) * eased(0.15f, frames);
     const float period = period_;
     const int whole = int(period);
     const float frac = period - float(whole), from = wet_, step = (target - from) / float(frames);

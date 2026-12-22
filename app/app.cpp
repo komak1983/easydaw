@@ -3634,13 +3634,13 @@ public:
         // The processor's guard: near full, fewer notes at once, so the audio never starves the rest (which
         // would stop the app); back to all once there is room again.
         // It watches the average and, since the last look, the highest block: a block past its time is a click
-        // (computed ahead, app/ahead.hpp: a block may take up to kAheadBlocks blocks' time, 2000).
+        // (computed ahead, app/ahead.hpp: a job may take up to 1500, three blocks' time for its two).
         const uint32_t load = ahead_.load_average(), top = ahead_.load_max(true);
         const int lean = groove_.lean();
         // Only when really near full (simon, twice: it cut too many notes; the sound is lighter now): a block close to its time, or a high average.
-        if ((load > 900 || top > 1900) && lean < 2) { groove_.set_lean(2); calm_since_ = ms; }
-        else if ((load > 820 || top > 1700) && lean < 1) { groove_.set_lean(1); calm_since_ = ms; }
-        else if (load > 750 || top > 1500) calm_since_ = ms;
+        if ((load > 900 || top > 1425) && lean < 2) { groove_.set_lean(2); calm_since_ = ms; }
+        else if ((load > 820 || top > 1275) && lean < 1) { groove_.set_lean(1); calm_since_ = ms; }
+        else if (load > 750 || top > 1125) calm_since_ = ms;
         else if (lean > 0 && ms - calm_since_ > 2000) { groove_.set_lean(lean - 1); calm_since_ = ms; }   // 2 s calm
         if (ms - profiled_at_ >= 1000) {       // each second: what each part of the sound cost (F3's bottom line)
             profiled_at_ = ms;
@@ -4005,14 +4005,13 @@ public:
     void audio(const float *in, float *out, uint32_t frames) override {
         const uint32_t began = cycles_now();
         ahead_.audio_began(began);
-        if (AheadJob *job = ahead_.fill()) {
-            job->tick_count = enaga::clock::ticks(job->ticks, kAheadTicks);
-            job->clock = enaga::clock::state();
-            __builtin_memcpy(job->in, in, sizeof(float) * 2 * ENAGA_BLOCK_FRAMES);
-            ahead_.publish();
+        if (ahead_.room()) {
+            enaga::clock::Tick ticks[kAheadTicks / kJobBlocks];
+            const uint32_t n = enaga::clock::ticks(ticks, kAheadTicks / kJobBlocks);
+            ahead_.file(in, ticks, n, enaga::clock::state());
         }
+        ahead_.settle();
         if (!ahead_.starving() && ahead_.must_render() && ahead_.inline_fits()) {
-            ahead_.skip_past();
             render_next();                         // the main context busy elsewhere: computed here, as before; more
             while (ahead_.must_render() && cycles_now() - began + ahead_.last_cost() < kBlockCycles - kBlockCycles / 7)
                 render_next();                     // only while they fit (a backlog is the main context's)
@@ -4039,7 +4038,7 @@ public:
     void render_next() {
         const uint32_t from = cycles_now(), audio_from = ahead_.audio_spent();
         AheadJob &job = ahead_.next();
-        render_job(job.in, job.ticks, job.tick_count, job.clock, job.out, ENAGA_BLOCK_FRAMES);
+        render_job(job.in, job.ticks, job.tick_count, job.clock, job.out, kRenderFrames);
         // its cost: without the audio() calls that came meanwhile (in the main context; none inside audio())
         ahead_.done(cycles_now() - from - (ahead_.audio_spent() - audio_from));
     }
@@ -4053,10 +4052,10 @@ public:
 #endif
     }
 
-    // One block's sound, from what audio() filed (what audio() itself did before the sound was computed ahead).
+    // One job's sound (two of Enaga's blocks), from what audio() filed (what audio() itself did before the sound was computed ahead).
     void render_job(const float *in, const enaga::clock::Tick *ticks, uint32_t n, const enaga::clock::State &clock,
                     float *out, uint32_t frames) {
-        float left[ENAGA_BLOCK_FRAMES] = {}, right[ENAGA_BLOCK_FRAMES] = {};
+        float left[kRenderFrames] = {}, right[kRenderFrames] = {};
         recorder_.process(in, frames);
         if (!loop_rec_taken_ && recorder_.state() == Recorder::kRecording) {
             loop_rec_at_ = double(clock.position) + double(clock.fraction);
@@ -4078,8 +4077,8 @@ public:
             out[2 * i + 1] = enaga::dsp::soft_clip(right[i]);
         }
         if (export_state_ == 1) {                    // the WAV export: what comes out, as 16-bit
-            int16_t pcm[2 * ENAGA_BLOCK_FRAMES];
-            const uint32_t n = frames < ENAGA_BLOCK_FRAMES ? frames : ENAGA_BLOCK_FRAMES;
+            int16_t pcm[2 * kRenderFrames];
+            const uint32_t n = frames < kRenderFrames ? frames : kRenderFrames;
             const float *src = chanson_rec_ ? in : out;   // the LOOPER's song: the microphone; else what comes out
             for (uint32_t i = 0; i < 2 * n; i++) {
                 const float x = src[i] * 32767.0f;

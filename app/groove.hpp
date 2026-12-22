@@ -16,6 +16,7 @@
 #include <enaga/dsp.hpp>
 #include <enaga/sequencer.hpp>
 
+#include "block.hpp"
 #include "bass.hpp"
 #include "drums.hpp"
 #include "keys.hpp"
@@ -1459,7 +1460,7 @@ public:
 
     // ---- audio context ----
 
-    // Adds every track to left and right (frames <= ENAGA_BLOCK_FRAMES), starting the steps that fall in `ticks`
+    // Adds every track to left and right (frames <= kRenderFrames), starting the steps that fall in `ticks`
     // (from enaga::clock::ticks) on their own frame.
     void render(const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right, uint32_t frames);
     // The clock as it was when the block was filed (app/ahead.hpp: the sound is computed a little later), for
@@ -1471,7 +1472,23 @@ private:
     // rows (r 0).
     void start(int track, int row, float velocity, int step);   // step: whose movements, or -1
     bool skipped(int track, int row, uint32_t index);
-    void mix(float *left, float *right, uint32_t from, uint32_t to);
+    void mix(float *left, float *right, uint32_t frames);
+    void mix_track(int t, float *left, float *right, uint32_t frames);
+    void mix_drums(float *left, float *right, uint32_t from, uint32_t n);
+    // The notes of the block's second half (mix_track): start() keeps them while second_ is on.
+    static constexpr int kSecondNotes = 64;
+    struct SecondNote {
+        uint8_t track, row;
+        int16_t step;
+        float velocity;
+        int32_t gate, bass_gate;                       // arp_gate_ as it was; the bass's length (set_bass_gate; -2: none)
+    };
+    SecondNote second_notes_[kSecondNotes];
+    int second_count_ = 0;
+    uint32_t second_tracks_ = 0, part_from_ = 0;       // the tracks that have some; where the part being mixed starts
+    bool second_ = false;
+    void play_second(int track);
+    void set_bass_gate(int track, int32_t gate);
     void render_bass(int track, float *mono, uint32_t n, uint32_t frames48);
     float bass_last_[kMelodicCount] = {};             // (a bass's last frame at 24 kHz: mix_bass)
     uint32_t bass_owed_ = 0;                          // (a bit a bass: that frame still to give)
@@ -1500,7 +1517,7 @@ private:
     float gain_l_[kTrackCount] = {}, gain_r_[kTrackCount] = {};   // (audio context) each track's, gliding (no click)
     bool gains_set_ = false;
     void mix_voice(int track, float *left, float *right, uint32_t from, uint32_t n);
-    void mix_keys(float *left, float *right, uint32_t from, uint32_t n);
+    void mix_keys(int t, float *left, float *right, uint32_t from, uint32_t n);
     void add_under(const float *one, float *mono, uint32_t n, int m, int row, float from, float to);   // SUB
     int32_t gate_frames(int track, int step, int row = 0) const;   // a step's note length, in frames
     float step_frames(int track, int row) const;      // a row's step, in frames
@@ -1814,7 +1831,7 @@ private:
     float kick_lp_ = 0.0f, kick_env_ = 0.0f;          // BAISSE: the drums' lows, followed
     float punch_ = 0.0f, punch_fast_ = 0.0f, punch_slow_ = 0.0f, punch_hold_ = 0.0f, punch_gain_ = 1.0f;   // PUNCH (the drums' PISTE C): its amount, its followers, its gain
     void punch(float *left, float *right, uint32_t n);
-    float duck_[ENAGA_BLOCK_FRAMES] = {};             // (how much under the kick, this block: 0 to 1)
+    float duck_[kRenderFrames] = {};             // (how much under the kick, this block: 0 to 1)
     float chop_gain_[kTrackCount] = {}, chop_ph_[kTrackCount] = {};   // HACHE: how shut at the end of the last block (0 open), where in its length
     float chop_boost_[kTrackCount] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};   // HACHE: its level brought back up (1: none)
     bool chopping(int track) const { return chop_gain_[track] != 0.0f || chop_boost_[track] != 1.0f; }
@@ -1874,12 +1891,12 @@ private:
     int8_t loop_row_[kVoicePolyphony] = {};           // the LOOPER: the loop (row) each of its players plays
     enaga::seq::StepClock steps_;
     float bend_now_[kTrackCount] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};   // PITCH: each track's ratio now, gliding (render)
-    float bend(int track);                           // its ratio for this block (moves bend_now_)
+    float bend(int track, uint32_t frames);                           // its ratio for this block (moves bend_now_)
     uint32_t swing_seed_ = 12345u;                   // the swing's small differences (render)
     int steps_swing_ = kSwingMin;                     // the swing steps_ was set for
     WideEcho echo_fx_;                                // the song's DELAI: from the middle, wider each repeat
     bool echo_ready_ = false;
-    float send_l_[ENAGA_BLOCK_FRAMES] = {}, send_r_[ENAGA_BLOCK_FRAMES] = {};
+    float send_l_[kRenderFrames] = {}, send_r_[kRenderFrames] = {};
     HalfReverb reverb_fx_;            // (at 24 kHz: master.hpp)   // the song's; the drums' own (TAILLE, TON on their SON)
     int verb_set_ = -1;          // the settings they were set to last
     volatile uint32_t prof_[kProfCount] = {};
@@ -1910,7 +1927,7 @@ private:
         return int8_t(v < kMasterMin[p] ? kMasterMin[p] : v > kMasterMax[p] ? kMasterMax[p] : v);
     }
     int master_value(int p) const;   // the hand's, else the step's movement, else the setting
-    float verb_l_[ENAGA_BLOCK_FRAMES] = {}, verb_r_[ENAGA_BLOCK_FRAMES] = {};
+    float verb_l_[kRenderFrames] = {}, verb_r_[kRenderFrames] = {};
 };
 
 }  // namespace easydaw

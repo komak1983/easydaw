@@ -14,8 +14,8 @@ struct Lift {
     template <class Body> void render(float *out, uint32_t frames, Body body) {
         if (left <= 0) { body(out, frames); return; }
         while (frames > 0) {
-            float own[64] = {};
-            const uint32_t n = frames > 64 ? 64 : frames;
+            float own[128] = {};
+            const uint32_t n = frames > 128 ? 128 : frames;
             body(own, n);
             float g = 1.0f - (1.0f - from) * float(left) / float(kFrames);
             const float step = (1.0f - from) / float(kFrames);

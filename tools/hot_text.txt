@@ -7,7 +7,9 @@ easydaw_keys_out
 _ZN7easydaw9SafetyCut7processEPfS1_m
 sync_sine
 enaga_soft_clip_buffer
-_ZN7easydaw6Groove3mixEPfS1_mm.part.0
+_ZN7easydaw6Groove3mixEPfS1_m
+_ZN7easydaw6Groove9mix_trackEiPfS1_m
+_ZN7easydaw6Groove9mix_drumsEPfS1_mm
 enaga_stereo_delay_set
 easydaw_hammer
 _ZN7easydaw8MasterFx7processEPfS1_mii
@@ -64,7 +66,7 @@ _ZN7easydaw6Groove9add_underEPKfPfmiiff
 sqrtf
 _ZN7easydaw6Groove8track_fxEiPfm
 player_run_stereo
-_ZN7easydaw6Groove8mix_keysEPfS1_mm
+_ZN7easydaw6Groove8mix_keysEiPfS1_mm
 easydaw_blur_pass
 player_advance
 enaga_noise_add
@@ -233,7 +235,7 @@ player_run
 easydaw_wah
 easydaw_drive
 _ZNK7easydaw6Groove8tone_nowEii
-_ZN7easydaw6Groove4bendEi
+_ZN7easydaw6Groove4bendEim
 easydaw_open_lp
 enaga_reverb_process
 _ZN7easydaw6Groove8mix_bassEiPfS1_mm

@@ -1885,8 +1885,9 @@ public:
     // HAUTEUR), as a voice pad held on the base screen.
     bool voice_page_key(int key) {
         const int row = selected_[track_];
-        if (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN || (track_ != kVoice && (key == ENAGA_KEY_LEFT || key == ENAGA_KEY_RIGHT))) {
-            const bool on = key == ENAGA_KEY_DOWN || key == ENAGA_KEY_RIGHT;
+        if (track_ != kVoice && (key == ENAGA_KEY_LEFT || key == ENAGA_KEY_RIGHT)) return true;   // (KEY, LOOPER: nothing; UP/DOWN choose the pad)
+        if (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN) {
+            const bool on = key == ENAGA_KEY_DOWN;
             if (drum_one_ >= 0) selected_[track_] = (row + (on ? 1 : kRows - 1)) % kRows;
             drum_one_ = selected_[track_];           // (all the pads: the chosen one first)
             if (!enaga::clock::running()) audition(track_, selected_[track_]);
@@ -3414,7 +3415,7 @@ public:
         }
         if (key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT) {   // the black buttons: the octave of the track shown
             if ((mode_ != kPlaying && mode_ != kTrack) || track_ == kDrums) return;   // (no track on screen, or the drums: nothing, simon)
-            if (step_held_ >= 0 && mode_ == kPlaying) { step_turned_ = true; return; }   // (a STEP held on the bass or a voice: about that note, never the whole track)
+            if (step_held_ >= 0 && mode_ == kPlaying) { step_octave(key == ENAGA_KEY_OCTAVE_RIGHT ? 1 : -1); return; }   // a STEP held: its note
             const int o = groove_.octave(track_) + (key == ENAGA_KEY_OCTAVE_RIGHT ? 1 : -1);
             groove_.set_octave(track_, o);
             show_value("OCTAVE", groove_.octave(track_), true);
@@ -5723,6 +5724,7 @@ private:
         step_turned_ = true;
         exact_turn_ = true;
         const bool note = key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN;
+        if (note && no_note_held()) { exact_turn_ = false; return; }
         if (note) {                                      // the note itself, a semitone, as with a pad held (simon: always the notes)
             turn(kPitch, key == ENAGA_KEY_UP ? 1 : -1, "HAUTEUR", true);
         } else {
@@ -5731,6 +5733,22 @@ private:
         }
         exact_turn_ = false;
         say_step(note ? kPitch : kLength);
+    }
+    // A STEP held + OCTAVE (the bass, the voices): its note an octave up or down (simon: a gesture learnt works everywhere);
+    // past its range (2 octaves each way), it stays.
+    void step_octave(int by) {
+        if (no_note_held()) return;
+        const int row = selected_[track_], m = groove_.pitch_movement(track_, row, step_held_), v = (m == kNoMovement ? 0 : m) + 12 * by;
+        if (v >= kParamMin[kPitch] && v <= kParamMax[kPitch]) groove_.record_pitch(track_, row, step_held_, v == 0 ? kNoMovement : v);
+        say_step(kPitch);
+    }
+    // The STEP held has no note on the chosen line: said, and nothing done.
+    bool no_note_held() {
+        step_turned_ = true;                             // (let go: the step stays as it is)
+        if (groove_.step(track_, selected_[track_], step_held_)) return false;
+        step_said_until_ = now_ + 1200;
+        show_text("PAS DE NOTE ICI");
+        return true;
     }
     // The held STEP's own setting just changed (HAUTEUR, DUREE, FORCE), a moment in the title.
     void say_step(int p) {

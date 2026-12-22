@@ -1,4 +1,4 @@
-// The voices' VIBRATO, RETARD VIB, DECLIN, GLISSE, CHUTE HAUTEUR and VARIATION: python3 -B <sdk>/tools/host_test.py app voices
+// The voices' VIBRATO, RETARD VIB, GLISSE, CHUTE HAUTEUR and VARIATION: python3 -B <sdk>/tools/host_test.py app voices
 #include <enaga/testing.hpp>
 
 #include <cmath>
@@ -67,10 +67,10 @@ int main() {
         const int track = kTracks[v];
         Rig dry(220.0f);
         const double own = jump(played(dry, track, 1.2), 2400, 48000);
-        const int kLanes[4] = {Groove::kBassVibrato, Groove::kVoiceDecay, Groove::kVoiceFrom, Groove::kVoiceVary};
-        for (int k = 0; k < 4; k++)
+        const int kLanes[3] = {Groove::kBassVibrato, Groove::kVoiceFrom, Groove::kVoiceVary};
+        for (int k = 0; k < 3; k++)
             for (int amount : {-64, 1, 20, 64, 127}) {
-                if (amount < 0 && !(track == kSplit && k == 2)) continue;
+                if (amount < 0 && !(track == kSplit && k == 1)) continue;
                 Rig r(220.0f);
                 r.g.set_strip(track, kLanes[k], amount);
                 if (track == kKey) played(r, track, 0.3, 5), r.g.release(track, 5);
@@ -80,7 +80,8 @@ int main() {
             }
     }
     // Turned while the note sounds.
-    for (int lane : {int(Groove::kBassVibrato), int(Groove::kVoiceDecay)}) {
+    {
+        const int lane = Groove::kBassVibrato;
         Rig r(220.0f);
         Buffer x = played(r, kLooper, 0.5);
         const double own = jump(x, 2400, 24000);
@@ -117,19 +118,6 @@ int main() {
         double off = 0;
         for (size_t i = 0; i < 48000; i++) off = std::fmax(off, std::fabs(double(x[i]) - y[i]));
         t.below("RETARD VIB full: the first second as without VIBRATO", off, 1e-4);
-    }
-    // DECLIN: as made it holds; lower it falls, and an older song's 0 holds.
-    {
-        Rig a(220.0f), b(220.0f);
-        b.g.set_strip(kKey, Groove::kVoiceDecay, 30);
-        const Buffer x = played(a, kKey, 1.5), y = played(b, kKey, 1.5);
-        t.check("DECLIN as made: the note holds", rms(slice(x, 60000, 66000)) > 0.8 * rms(slice(x, 6000, 12000)));
-        t.check("DECLIN at 30: the note dies away", rms(slice(y, 60000, 66000)) < 0.01 * rms(slice(y, 0, 6000)));
-        a.g.strip_flush();
-        for (uint32_t l = 0; l < uint32_t(Groove::kStripLanes); l++) a.g.strip_memory()[l] = 0;
-        a.g.strip_adopt();
-        t.check("an older song: DECLIN as made", a.g.strip_get(kKey, Groove::kVoiceDecay) == kSoundMax);
-        t.check("the other tracks' VIT ARP stays 0", a.g.strip_get(kPiano, Groove::kArpSpeed) == 0);
     }
     // GLISSE: from the note before to its own.
     {

@@ -980,11 +980,9 @@ public:
     }
     // As made: 0 (off), FREQUENCE 127 (wide open).
     // The voices' lanes of settings they have no use for hold their own: VIBRATO and RETARD VIB as the others', and
-    static constexpr int kVoiceDecay = kArpSpeed;       // DECLIN (C3): 127 holds, less falls faster; never 0 (an older song's: as made)
     static constexpr int kVoiceFrom = kBassOctave;      // SPLIT: CHUTE HAUT (C4, -64..64); KEY: GLISSE (C4)
     static constexpr int kVoiceVary = kBassWidth;       // SPLIT, KEY: VARIATION (D2)
-    static constexpr bool voice_decay(int l) { return l < kTrackCount * kStripSettings && is_voice(l / kStripSettings) && l % kStripSettings == kVoiceDecay; }
-    static constexpr int strip_start(int l) { return (l < kTrackCount * kStripSettings && l % kStripSettings == kFreq) || voice_decay(l) ? kSoundMax : 0; }
+    static constexpr int strip_start(int l) { return l < kTrackCount * kStripSettings && l % kStripSettings == kFreq ? kSoundMax : 0; }
     static constexpr int strip_start(int track, int k) { return strip_start(strip_lane(track, k)); }
     // HACHE: OFF and 5 lengths (one notch each): BLANCHE NOIRE CROCHE DOUBLE 1/32.
     static constexpr int kChopChoices = 6;
@@ -999,7 +997,7 @@ public:
         return l < kTrackCount * kStripSettings && (l % kStripSettings == kMidiOut || l % kStripSettings == kMidiIn);
     }
     static constexpr int strip_clamp(int l, int v) {
-        return strip_channel(l) ? (v < 0 ? 0 : v > 16 ? 16 : v) : strip_two_way(l) ? (v < -64 ? -64 : v > 64 ? 64 : v) : voice_decay(l) && v < 1 ? 1 : (v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
+        return strip_channel(l) ? (v < 0 ? 0 : v > 16 ? 16 : v) : strip_two_way(l) ? (v < -64 ? -64 : v > 64 ? 64 : v) : (v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
     }
     int strip_get(int track, int k) const { const int l = strip_lane(track, k); return l < 0 ? 0 : int(strip_val_[l]); }
     void set_strip(int track, int k, int v) {
@@ -1041,6 +1039,17 @@ public:
         for (int st = 0; st < kMaxSteps; st++) if (strip_movement(track, k, st) != kNoMovement) return true;
         return false;
     }
+    // What a block holds that Song doesn't (each has its own file): the movements of SYNTHESE and PISTE, the drums' steps 17-64,
+    // DECALE and STEP + A-D's offsets. The undo list keeps it around each CLR, so FUNC + CLR brings all of it back.
+    struct Beside {
+        int8_t synth[kSynthLanes][kMaxSteps], strip[kStripLanes][kMaxSteps];
+        uint16_t ext_rows[kRows][kExtPages];
+        uint8_t ext_count[kRows][kExtPages];
+        int8_t ext_move[kRows][kParamCount][kExtSteps];
+        int8_t nudge[kTrackCount][kRows][kMaxSteps], knob[kTrackCount][4][kMaxSteps];
+    };
+    void save_beside(Beside *to, int block) const;
+    void load_beside(const Beside &from, int block);
     int8_t *strip_memory() { return strip_buf_; }
     static constexpr uint32_t strip_bytes() { return kStripLanes * (1 + kMaxSteps); }
     uint32_t strip_serial() const { return strip_serial_; }
@@ -1052,7 +1061,7 @@ public:
     }
     void strip_adopt() {
         for (int l = 0; l < kStripLanes; l++) {
-            strip_val_[l] = int8_t(voice_decay(l) && strip_buf_[l] == 0 ? strip_start(l) : strip_clamp(l, strip_buf_[l]));
+            strip_val_[l] = int8_t(strip_clamp(l, strip_buf_[l]));
             { for (int st = 0; st < kMaxSteps; st++) pat_->strip_mv_[l][st] = strip_buf_[kStripLanes + l * kMaxSteps + st]; col_changed(); }
         }
         strip_serial_ = strip_serial_ + 1;

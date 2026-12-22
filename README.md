@@ -62,7 +62,7 @@ C'est tout ce qu'il faut pour faire tourner un premier rythme.
 - **Le tempo** : `FUNC` tenu, taper `PLAY` en rythme.
 - **Garder un son enregistré au micro** : pendant la lecture, il attend en mémoire (`GARDE AU STOP`). Appuyer sur `STOP` et attendre 2 ou 3 secondes avant d'éteindre.
 - **`STEP` tenu** : on règle cette note seule (force, durée, hauteur...). En tournant `A-D` sans appuyer, le réglage mis sur ce bouton monte ou descend pour cette note seulement.
-- **`CLR`** : une fois = la ligne choisie, deux fois = les mouvements enregistrés, tenu = toute la mesure (après une question). **`FUNC + CLR`** annule, **`FUNC + OK`** refait.
+- **`CLR`** : une fois = ce qui est choisi (note, ligne, dernier bouton tourné), deux fois = les mouvements enregistrés, tenu = tout l'écran (ces deux-là après une question). **`FUNC + CLR`** annule, **`FUNC + OK`** refait.
 - **`FUNC`** sert aux raccourcis : `FUNC + ▲` copie, `FUNC + ▼` colle, partout.
 - **`F7`** montre tout le morceau (`GLOBAL`), **`F4`** les morceaux de la carte.
 - **Perdu ? `F3`** affiche en haut de l'écran ce que font les touches, et suit ce qu'on tient (`F3` encore pour l'éteindre). **`F3` tenu** ouvre le manuel de l'écran où l'on est (`▲ / ▼` pour le faire défiler, `F3` encore pour le fermer). `FUNC` touché seul montre directement les raccourcis `FUNC`.

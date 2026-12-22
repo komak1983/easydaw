@@ -48,6 +48,7 @@
 #include "groove.hpp"
 #include "knob.hpp"
 #include "lang.hpp"
+#include "pictures.hpp"
 #include "recorder.hpp"
 #include <new>
 
@@ -206,16 +207,36 @@ int text_length(const char *s) {
     while (s[n]) n++;
     return n;
 }
+// A value near a round one (simon): turn up to reach it, turn down, or right on it. One character of the text each,
+// drawn by put_text (Enaga's font has no such signs).
+constexpr char kTurnUp = 1, kTurnDown = 2, kRightOn = 3;
+
+// Text as it is, with the three signs above: a triangle up, a triangle down, a line.
+void put_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey) {
+    char plain[32];
+    int n = 0, at = -1;
+    for (; s[n] && n < 31; n++) {
+        const bool sign = s[n] >= kTurnUp && s[n] <= kRightOn;
+        if (sign) at = n;
+        plain[n] = sign ? ' ' : s[n];
+    }
+    if (at < 0) { canvas.text(x, y, s, grey); return; }
+    plain[n] = 0;
+    canvas.text(x, y, plain, grey);
+    x += 6 * at;
+    if (s[at] == kRightOn) { canvas.rect(x + 1, y + 3, 4, 1, grey); return; }
+    for (int k = 0; k < 3; k++) canvas.rect(x + 2 - k, s[at] == kTurnUp ? y + 2 + k : y + 4 - k, 1 + 2 * k, 1, grey);
+}
 // Text on the screen, in the language chosen (lang.hpp: French as written, else its English): at x, centred on
 // mid, or ending at right.
-void say(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey) { canvas.text(x, y, tr(s), grey); }
+void say(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey) { put_text(canvas, x, y, tr(s), grey); }
 void say_mid(enaga::Canvas &canvas, int mid, int y, const char *s, uint8_t grey) {
     s = tr(s);
-    canvas.text(mid - 3 * text_length(s), y, s, grey);
+    put_text(canvas, mid - 3 * text_length(s), y, s, grey);
 }
 void say_right(enaga::Canvas &canvas, int right, int y, const char *s, uint8_t grey) {
     s = tr(s);
-    canvas.text(right - 6 * text_length(s), y, s, grey);
+    put_text(canvas, right - 6 * text_length(s), y, s, grey);
 }
 // A number in small digits (3 by 5 pixels, a pixel apart), ending at right: the track's volume by its name.
 void tiny_number(enaga::Canvas &canvas, int right, int y, int v, uint8_t grey) {
@@ -239,7 +260,7 @@ void bottom_text(enaga::Canvas &canvas, const char *s, uint8_t grey) {
     int n = 0;
     while (s[n]) n++;
     if (n <= 10) { big_text(canvas, 2, 104, s, grey, 2); return; }
-    if (n <= 21) { canvas.text(2, 110, s, grey); return; }
+    if (n <= 21) { put_text(canvas, 2, 110, s, grey); return; }
     int cut = 21;                                      // two lines, cut at a space
     while (cut > 0 && s[cut] != ' ') cut--;
     if (cut == 0) cut = 21;
@@ -255,7 +276,7 @@ void big_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey, 
     uint8_t *px = canvas.data() + kTop * ENAGA_SCREEN_W;
     uint8_t saved[kH * ENAGA_SCREEN_W], glyphs[kH * ENAGA_SCREEN_W];
     for (int i = 0; i < kH * ENAGA_SCREEN_W; i++) { saved[i] = px[i]; px[i] = 0; }
-    canvas.text(0, kTop, s, 15);
+    put_text(canvas, 0, kTop, s, 15);
     for (int i = 0; i < kH * ENAGA_SCREEN_W; i++) { glyphs[i] = px[i]; px[i] = saved[i]; }
     for (int j = 0; j < kH; j++)
         for (int i = 0; i < ENAGA_SCREEN_W / scale; i++)
@@ -370,6 +391,7 @@ public:
         groove_.set_chains(true);              // (the track open live, the others ahead: Groove::mix_track)
         file_ = new uint8_t[sound_file_bytes() + 16];   // (+ a little: a copy reads one byte more, to see a file too big)
         history_ = new Song[kUndo + 1];
+        clr_kept_ = new ClrKept[kUndo];
         if (!keeper_.init()) return false;
         const int language = load_language();         // never chosen (the first time): the opening screen asks
         set_english(language == 1);
@@ -1056,11 +1078,11 @@ public:
             static const int8_t kSynth[kTrackCount][4][4] = {
                 {{26, 27, 28, 3}, {kFlangeT, kFlangeT + 1, -1, -1}, {55, 56, 7, -1}, {-1, 29, 6, 10}},   // the drum chosen: TIMBRE SON DOSE BRUIT VARIATION FILTRE / FLANGER TEMPS / ATTAQUE CLIC CHUTE ENVELOPPE / - DISTO SON CRUNCH SON ABIME
                 {{34, 36, 35, 51}, {50, 8, 7, 11}, {37, 38, 10, 9}, {39, 40, kBassWidthT, 41}},           // bass: BRILLANT DETUNE SUB OCTAVE + / VIBRATO SYNC WAH BALAYE / ATTAQUE RELACHE CLAQUE GLISSE / FORME DISTO OSC LARGEUR RESONANCE
-                {{7, 10, 22, 23}, {50, kVibDelayT, kTremT, kTremRateT}, {8, 9, 49, 51}, {24, kBassWidthT, 6, -1}},   // SPLIT: ROBOT VOIX ROBOT DEBUT FIN / VIBRATO RETARD VIB TREMOLO VIT TREMOLO / ATTAQUE RELACHE DECLIN CHUTE HAUT / ENVERS VARIATION BEGAIE
+                {{7, 10, 22, 23}, {50, kVibDelayT, kTremT, kTremRateT}, {8, 9, -1, 51}, {24, kBassWidthT, 6, -1}},   // SPLIT: ROBOT VOIX ROBOT DEBUT FIN / VIBRATO RETARD VIB TREMOLO VIT TREMOLO / ATTAQUE RELACHE - CHUTE HAUT / ENVERS VARIATION BEGAIE
                 {{34, 35, 36, 41}, {38, kVibDelayT, 6, 10}, {8, 9, 40, 39}, {kModT2, kModT2 + 1, kModT2 + 2, 37}},   // pad: BRILLANT DETUNE SUB OCTAVE + / VIBRATO RETARD VIB VAGUE VITESSE / ATTAQUE RELACHE PARTIELS DURETE / SOUFFLE VOYELLE EVOLUTION RESONANCE
                 {{8, 35, 40, 41}, {50, 36, 6, 10}, {37, 9, 38, 34}, {kModT2, kModT2 + 1, kModT2 + 2, 39}},   // piano: BRILLANT DETUNE SUB OCTAVE + / VIBRATO TON TREMOLO VITESSE / ATTAQUE RELACHE DECLIN DURETE / MARTEAU CORPS AMORTI INHARMONIE
-                {{kUnisonT, kUnisonGapT, 22, 23}, {6, 10, kTremT, kTremRateT}, {8, 9, 49, 51}, {24, kBassWidthT, 7, 11}},   // KEY: UNISSON ECART DEBUT FIN / GRAIN TAILLE TREMOLO VIT TREMOLO / ATTAQUE RELACHE DECLIN GLISSE / ENVERS VARIATION NUAGE HAUT NUAGE
-                {{6, kRobotVoiceT, 22, 23}, {50, kVibDelayT, kTremT, kTremRateT}, {8, 9, 49, -1}, {24, 10, 7, 11}}};   // LOOPER: ROBOT VOIX ROBOT DEBUT FIN / VIBRATO RETARD VIB TREMOLO VIT TREMOLO / ATTAQUE RELACHE DECLIN / ENVERS ENVELOPPE BEGAIE RALENTI
+                {{kUnisonT, kUnisonGapT, 22, 23}, {6, 10, kTremT, kTremRateT}, {8, 9, -1, 51}, {24, kBassWidthT, 7, 11}},   // KEY: UNISSON ECART DEBUT FIN / GRAIN TAILLE TREMOLO VIT TREMOLO / ATTAQUE RELACHE - GLISSE / ENVERS VARIATION NUAGE HAUT NUAGE
+                {{6, kRobotVoiceT, 22, 23}, {50, kVibDelayT, kTremT, kTremRateT}, {8, 9, -1, -1}, {24, 10, 7, 11}}};   // LOOPER: ROBOT VOIX ROBOT DEBUT FIN / VIBRATO RETARD VIB TREMOLO VIT TREMOLO / ATTAQUE RELACHE / ENVERS ENVELOPPE BEGAIE RALENTI
             return kSynth[kind][bank][k];
         }
         // PISTE (the mix is VALUE's, everywhere, simon)
@@ -1271,7 +1293,6 @@ public:
             return kDrumSynthNames[drum_k(t)];
         }
         if (t == kVibDelayT) return "RETARD VIB";
-        if (is_voice(track_) && t == kStripT + Groove::kVoiceDecay) return "DECLIN";
         if (is_voice(track_) && t == kStripT + Groove::kVoiceFrom) return track_ == kVoice ? "CHUTE HAUTEUR" : "GLISSE";
         if (is_voice(track_) && t == kBassWidthT) return "VARIATION";
         if (t == kBassWidthT) return "LARGEUR ONDE";
@@ -1345,6 +1366,7 @@ public:
     void target_turn(int t, int delta) {
         if (t < 0) return;
         if (step_held_ < 0) last_target_ = t, last_owner_ = assign_owner(), last_one_ = one_drum();
+        seen_target_ = t, seen_owner_ = assign_owner(), seen_until_ = now_ + kSeenMs;   // (its picture in the group shown)
         hear_setting();
         // NOTE PEIGNE (GLOBAL, the GAMME's 8 notes): one notch each.
         if (song_owner() && t == kMasterCombNote) {
@@ -1455,10 +1477,30 @@ public:
             if (reset) reset_mix(t - 16); else groove_.clear_mix_movements(track_, t - 16);
         }
     }
+    // The 4 settings on screen that CLR is about: a group A-D's, a voice's own (F8), GLOBAL's; -1: none.
+    static constexpr int kVoiceFour = 9, kSongFour = 8;
+    int four_shown() const {
+        if (mode_ == kTrack && track_page_ == 3 && is_voice(track_)) return track_ == kVoice3 && all_pads() ? -1 : kVoiceFour;   // (the LOOPER's list: none shown)
+        return bank_shown() ? shown_bank() : mode_ == kOverview ? kSongFour : -1;
+    }
+    int four_target(int four, int k) const { return four == kSongFour ? macro_target(k) : bank_target(four, k); }
+    void clear_four(int four, int k, bool reset) {
+        if (four != kVoiceFour) target_clear(four_target(four, k), reset);
+        else if (reset) reset_param(kLoopKnob[k]);
+        else clear_moves(kLoopKnob[k]);
+    }
     void clear_bank(bool reset) {
-        for (int k = 0; k < 4; k++) target_clear(bank_target(clr_bank_, k), reset);
-        if (reset && menu_midi() && clr_bank_ == 0 && tuned(track_)) groove_.clear_pads(track_);   // MIDI, NOTES: this track's pads too
-        show_text(reset ? "GROUPE COMME AU DEBUT" : "AUTOS DU GROUPE OTEES");
+        clearing(reset ? "REGLAGES AU DEBUT" : "AUTOMATIONS OTEES", "(CES 4 REGLAGES)", [&]() {
+            for (int k = 0; k < 4; k++) clear_four(clr_bank_, k, reset);
+            if (reset && menu_midi() && clr_bank_ == 0 && tuned(track_)) groove_.clear_pads(track_);   // MIDI, NOTES: this track's pads too
+        });
+    }
+    // CLR once on 4 settings: the one turned last, as made (its automation gone too).
+    void clear_touched() {
+        const int four = clr_bank_ >= 0 ? clr_bank_ : int(kSongFour), k = four_knob_;
+        if (four_ != four || (four != kSongFour && four_track_ != track_)) { said("TOURNE UN BOUTON,", "PUIS CLR: AU DEBUT", false); return; }
+        if (four != kVoiceFour && four_target(four, k) < 0) { said("RIEN SUR CE BOUTON", nullptr, false); return; }
+        clearing(four == kVoiceFour ? kLoopKnobName[k] : target_name(four_target(four, k)), "REMIS AU DEBUT", [&]() { clear_four(four, k, true); });
     }
     // A-D pushed (the base screen, the house): its group shown, until another key (the same again: gone).
     void push_knob(int k) {
@@ -1505,7 +1547,7 @@ public:
     bool is_arp(int t) const { return !song_owner() && t == 7 && arp_track(); }
 
     // DUB (simon: one knob, 127 steps): OFF, a beat's time by its name on it (a dot = dotted), near one (2 steps or
-    // less) its name with ~, else the number.
+    // less) its name after an arrow, up or down to it, and a line on it; else the number.
     static void dub_text(char *out, int v) {
         static const char *const kNames[Dub::kMarks] = {"OFF", "1/32", "1/16", "1/8", "1/8.", "1/4", "1/4.", "1/2"};
         int i = 0;
@@ -1513,7 +1555,7 @@ public:
         for (int k = 1; k < Dub::kMarks; k++) {
             const int d = v - Dub::kMarkAt[k];
             if (d >= -2 && d <= 2) {
-                if (d != 0) out[i++] = '~';
+                out[i++] = d < 0 ? kTurnUp : d > 0 ? kTurnDown : kRightOn;
                 for (const char *n = kNames[k]; *n; n++) out[i++] = *n;
                 out[i] = 0;
                 return;
@@ -1616,8 +1658,149 @@ public:
     }
     // A shaper whose effect is off (it does nothing yet): drawn dim.
     bool asleep(int t) const { return !song_owner() && t >= 8 && t < 12 && sleeping(t - 8); }
+    // ---- The effects in pictures (pictures.hpp, simon): a small icon by the knob, a larger picture in its place while it turns.
+    Picture picture_here(int t) {
+        if (t < 0) return kNoPicture;
+        if (track_ == kDrums && !song_owner() && t == 7) return kPicRelease;             // a drum's ENVELOPPE: how it dies away
+        if (!song_owner() && groove_.chip(track_) && t == kModT + 5) return kNoPicture;  // (8 BITS' LARGEUR: a pulse's)
+        return picture_of(target_name(t));
+    }
+    // A setting's value on 0 to 127 (two-way: 64 the middle); the kit's knob: where it takes the drum chosen.
+    int seen_value(int t) {
+        if (t < 0) return 64;
+        int lo, hi, v = target_value(t);
+        if (kit_target(t) >= 0) v += groove_.param(kDrums, selected_[kDrums], kit_target(t)), lo = kParamMin[kit_target(t)], hi = kParamMax[kit_target(t)];
+        else target_range(t, &lo, &hi);
+        return hi <= lo || v <= lo ? 0 : v >= hi ? 127 : (v - lo) * 127 / (hi - lo);
+    }
+    // An effect and the settings that shape its picture (b, c), wherever they are in the group: by their names, so a
+    // setting moved in a group takes its picture with it.
+    static constexpr const char *kShapers[][3] = {
+        {"VIBRATO", nullptr, "RETARD VIB"}, {"VAGUE", "VIT VAGUE", nullptr}, {"TREMOLO", "VIT TREMOLO", nullptr},
+        {"FLANGER", "TEMPS FLANG", nullptr}, {"REV TAILLE", "REV TON", nullptr}, {"PEIGNE", "NOTE PEIGNE", nullptr},
+        {"BEGAIE", "RALENTI", "ENVEL BEGAIE"}, {"ROBOT", "VOIX ROBOT", nullptr}, {"UNISSON", "ECART", nullptr},
+        {"BITS", "ECHANT", nullptr}, {"CRUNCH SON", "ABIME", nullptr},
+        {"GRAIN SON", "TAILLE GRAIN", nullptr}, {"NUAGE SON", "HAUT NUAGE", nullptr}, {"WAH", "BALAYE", nullptr}};
+    int knob_named(int bank, const char *name) {
+        for (int k = 0; name && k < 4; k++) if (bank_target(bank, k) >= 0 && same_text(target_name(bank_target(bank, k)), name)) return k;
+        return -1;
+    }
+    // The knob of the effect that knob k shapes, if it is in the group; else k itself.
+    int effect_knob(int bank, int k) {
+        const char *name = target_name(bank_target(bank, k));
+        for (const auto &f : kShapers)
+            if ((f[1] && same_text(name, f[1])) || (f[2] && same_text(name, f[2]))) { const int at = knob_named(bank, f[0]); return at < 0 ? k : at; }
+        return k;
+    }
+    // What the picture of the effect on knob k shows: its value, and those of what shapes it.
+    PictureValues picture_values(int bank, int k, Picture pic) {
+        const int t = bank_target(bank, k);
+        const char *name = target_name(t);
+        PictureValues v;
+        v.a = seen_value(t);
+        int b = -1, c = -1;
+        for (const auto &f : kShapers)
+            if (same_text(name, f[0])) b = knob_named(bank, f[1]), c = knob_named(bank, f[2]);
+        if (b >= 0) v.b = seen_value(bank_target(bank, b));
+        if (c >= 0) v.c = seen_value(bank_target(bank, c));
+        switch (pic) {
+        case kPicFilter: case kPicReso: case kPicType:
+            v.b = pic == kPicReso ? v.a : 0, v.c = 0;
+            if (pic == kPicReso) v.a = 64;
+            if (song_owner()) {                        // the DJ's: left closes from above, right from below
+                const int at = target_value(t);
+                v.a = at <= 0 ? seen_value(t) * 2 : (seen_value(t) - 64) * 2, v.c = at > 0 ? 2 : 0;
+            } else if (family(bank, 0) == 4) {         // PISTE A: one curve for the three
+                v.a = seen_value(bank_target(bank, 0)), v.b = seen_value(bank_target(bank, 3)), v.c = filter_type(target_value(bank_target(bank, 2)));
+            }
+            break;
+        case kPicEnv: if (same_text(name, "WAH")) v.a = v.a ? 76 + v.a * 51 / 127 : 64; break;
+        case kPicDelay:                                // (> DELAI: how much; TPS DELAI, the song's: how far apart)
+            v.b = (groove_.echo_time() - 1) * 127 / 11;
+            if (song_owner()) v.a = 100;
+            break;
+        case kPicChop: v.a = Groove::chop_choice(target_value(t)); break;
+        case kPicFlanger: if (b < 0) v.b = 127 - v.a; break;          // (one knob: the delay shorter as it goes up)
+        case kPicVibrato: v.b = b < 0 ? 48 : v.b / 3; if (c < 0) v.c = 0; break;
+        case kPicStutter: case kPicCrush: case kPicCrunch: if (b < 0) v.b = 0; break;
+        default: break;
+        }
+        return v;
+    }
+    // Three settings of one effect (A B C, D free): their picture, always there, in D's place.
+    void draw_three(enaga::Canvas &canvas, int bank, int look) {
+        constexpr int x = 66, y = 79, w = 54, h = 45;
+        const int t = bank_target(bank, 0), b = target_value(bank_target(bank, 1)), c = target_value(bank_target(bank, 2));
+        int a = target_value(t);
+        if (t == 7 && arp_track()) draw_arpeggio(canvas, x, y, w, h, look, Groove::arp_mode(a), Groove::arp_octaves(b), c);
+        else if (t == kStripT + Groove::kEchoRepeats) a = a <= 0 ? 0 : 1 + a * 8 / (kSoundMax + 1), draw_echoes(canvas, x, y, w, h, look, a, 1 + b * 16 / (kSoundMax + 1),
+                                                                      int(128.0f * enaga::dsp::exp2(-3.0f / float(a ? a : 1) * (1.0f + float(c) * (2.0f / float(kSoundMax))))));
+        else draw_picture(canvas, picture_here(t), x, y, w, h, look, picture_values(bank, 0, picture_here(t)));
+    }
+    // A setting's name in its group: ECHO MIDI's title already says the echo (simon: words a child reads).
+    const char *bank_name(int t) {
+        if (!song_owner() && t == kStripT + Groove::kEchoRepeats) return "COMBIEN";
+        if (!song_owner() && t == kStripT + Groove::kEchoSteps) return "TOUS LES";
+        if (!song_owner() && t == kStripT + Groove::kEchoFall) return "FAIBLIT";
+        return target_name(t);
+    }
     // The group shown: its 4 as the knobs lie, A top left, B top right, C bottom left, D bottom right; each a small
     // turning knob, its value beside it, its name on two full lines below. Two that work together: framed together.
+    // GLOBAL, group A, with GAMME on PERSO (simon): a piano of 12 keys in the knobs' place, each pad's number on its key;
+    // under it the 8 pads, their note and its octave. A pad plays; held, UP/DOWN and OCTAVE < > move it, on every track.
+    // The knobs stay theirs: A GAMME, B NOTE, C D the comb's.
+    bool scale_group() const { return mode_ == kOverview && bank_ == 0; }
+    bool piano_here() const { return scale_group() && song_value(kMasterScale) == kScalePerso; }
+    void draw_piano(enaga::Canvas &canvas) {
+        static const uint8_t kKeyX[12] = {1, 13, 19, 31, 37, 55, 67, 73, 85, 91, 103, 109};
+        constexpr uint32_t kBlack = 1u << 1 | 1u << 3 | 1u << 6 | 1u << 8 | 1u << 10;
+        const int key = key_shift(song_value(kMasterKey)) + song_value(kMasterTranspose);
+        int note[kRows], octave[kRows];
+        for (int r = 0; r < kRows; r++) {
+            const int n = key + groove_.degree(-1, r) + 60;     // (never under 0)
+            note[r] = n % 12, octave[r] = n / 12 - 5;
+        }
+        if (now_ < show_until_) {
+            say(canvas, 2, 31, shown_, 15);                    // (a knob's value, an end reached...)
+        } else {
+            for (int k = 0; k < 2; k++) {
+                const char letter[2] = {char('A' + k), 0};
+                canvas.rect(1 + 65 * k, 30, 7, 9, 15);
+                say(canvas, 2 + 65 * k, 31, letter, 0);
+                say(canvas, 11 + 65 * k, 31, k == 0 ? kScaleNames[kScalePerso] : kPitchNames[song_value(kMasterKey)], 15);
+            }
+            if (target_moving(kMasterScale)) icon(canvas, 50, 31, small_icon("@auto"), 7, 15);
+        }
+        for (int black = 0; black < 2; black++)                // the white keys, then the black over them
+            for (int n = 0; n < 12; n++) {
+                if (int(kBlack >> n & 1) != black) continue;
+                int on = 0;
+                bool held = false;
+                for (int r = 0; r < kRows; r++) if (note[r] == n) on++, held = held || pad_down_[r];
+                const int x = kKeyX[n], most = black ? 2 : 4;
+                if (black) canvas.rect(x - 1, 42, 13, 24, 0), canvas.rect(x, 42, 11, 23, held ? 15 : on ? 4 : 2);
+                else canvas.rect(x, 42, 17, 38, on ? 15 : 9);
+                for (int r = 0, i = 0; r < kRows; r++) {
+                    if (note[r] != n || i >= most) continue;
+                    const char digit[2] = {i == most - 1 && on > most ? '+' : char('1' + r), 0};   // (more than fit: "+")
+                    const int shown = on < most ? on : most, y = (black ? 55 : 71) - 9 * (shown - 1 - i++);
+                    say(canvas, x + (black ? 3 : 6), y, digit, black && !held ? 15 : 0);
+                }
+            }
+        for (int r = 0; r < kRows; r++) {
+            const int x = r % 4 * 32, y = 84 + r / 4 * 22;
+            const bool held = pad_down_[r];
+            if (held) canvas.rect(x, y - 1, 31, 20, 15);
+            const char digit[2] = {char('1' + r), 0};
+            say(canvas, x + 3, y, digit, held ? 0 : 9);
+            if (octave[r] != 0) {
+                const int o = octave[r] < 0 ? -octave[r] : octave[r];
+                const char text[3] = {octave[r] < 0 ? '-' : '+', char('0' + o), 0};
+                say(canvas, x + 15, y, text, held ? 0 : 15);
+            }
+            say(canvas, x + 3, y + 10, kPitchNames[note[r]], held ? 0 : 15);
+        }
+    }
     void draw_bank(enaga::Canvas &canvas) {
         static const char *const kThemes[4] = {"COULEUR", "ESPACE", "NOTE", "SALE"};
         // The pointer's end (r 9) for 0 to 32, and the ring (r 12) in 48 points, from -135 to 135 degrees (drawn
@@ -1654,6 +1837,7 @@ public:
             icon(canvas, 61 - half - 11, 19, small_icon(pic), 7, 15);
             icon(canvas, 61 + half + 4, 19, small_icon(pic), 7, 15);
         }
+        if (piano_here()) { draw_piano(canvas); return; }
         if (song_owner())                              // GLOBAL: an amp's grille cloth behind its knobs (simon)
             for (int y = 28; y < 128; y++)
                 for (int x = 0; x < 128; x++)
@@ -1708,25 +1892,22 @@ public:
             return target_value(bank_target(bank, at)) == 0 && !target_moving(bank_target(bank, at));
         };
         constexpr int wide = 122;                                             // (the frames stop at the vu-meter)
-        if (first == 4) {
+        // ARPEGE, OCTAVE ARP, VIT ARP (A B C), and the other threes: with their picture in D, all framed.
+        const bool three = bank_target(bank, 3) < 0 && (first == 3 || (!song_owner() && arp_track() && bank_target(bank, 0) == 7 && bank_target(bank, 1) == 11
+                           && bank_target(bank, 2) == kStripT + Groove::kArpSpeed));
+        if (first == 4 || three) {
             canvas.rect(0, 30, wide, 1, 8), canvas.rect(0, 125, wide, 1, 8);
             canvas.rect(0, 30, 1, 96, 8), canvas.rect(wide - 1, 30, 1, 96, 8);
-        }
-        // ARPEGE, OCTAVE ARP, VIT ARP (A B C), and the other threes: one frame round the three, an L.
-        const bool arp3 = first == 3 || (!song_owner() && arp_track() && bank_target(bank, 0) == 7 && bank_target(bank, 1) == 11
-                          && bank_target(bank, 2) == kStripT + Groove::kArpSpeed);
-        if (arp3) {
-            canvas.rect(0, 30, wide, 1, 8), canvas.rect(wide - 1, 30, 1, 47, 8), canvas.rect(64, 76, wide - 64, 1, 8);
-            canvas.rect(63, 76, 1, 50, 8), canvas.rect(0, 125, 64, 1, 8), canvas.rect(0, 30, 1, 96, 8);
-            canvas.rect(60, 42, 8, 1, 8), canvas.rect(15, 72, 1, 8, 8);           // links: A-B, A down to C
         }
         if (last3) {
             canvas.rect(64, 30, wide - 64, 1, 8), canvas.rect(64, 30, 1, 47, 8), canvas.rect(0, 76, 65, 1, 8);
             canvas.rect(0, 76, 1, 50, 8), canvas.rect(0, 125, wide, 1, 8), canvas.rect(wide - 1, 30, 1, 96, 8);
             canvas.rect(60, 91, 8, 1, 8), canvas.rect(79, 72, 1, 8, 8);           // links: C-D, B down to D
         }
+        bool pair[2] = {false, last3};
         for (int row = 0; row < 2; row++) {                                   // a pair: one frame round both
-            if (arp3 || last3 || !((row ? second : first) == 2 || linked(bank_target(bank, 2 * row), bank_target(bank, 2 * row + 1)))) continue;
+            if (three || last3 || !((row ? second : first) == 2 || linked(bank_target(bank, 2 * row), bank_target(bank, 2 * row + 1)))) continue;
+            pair[row] = true;
             const int y = 30 + 49 * row;
             canvas.rect(0, y, wide, 1, 8), canvas.rect(0, y + 46, wide, 1, 8);
             canvas.rect(0, y, 1, 47, 8), canvas.rect(wide - 1, y, 1, 47, 8);
@@ -1736,18 +1917,29 @@ public:
         // disc, PISTE white, GLOBAL white with a halo.
         const int style = song_owner() ? 3 : bank == kStepBank || (bank != kBaseBank && menu_midi() && !pencil_synth()) ? 0
                         : bank != kBaseBank && (pencil_synth() || menu_synth()) ? 1 : 2;
+        if (three) draw_three(canvas, bank, style);
+        const int seen = now_ < seen_until_ && seen_owner_ == assign_owner() ? seen_target_ : -1;
         for (int k = 0; k < 4; k++) {
+            if (three && k == 3) break;                                       // (D: their picture)
             const int t = bank_target(bank, k), x0 = 64 * (k & 1), y0 = 30 + 49 * (k >> 1);
             const int cx = x0 + 15, cy = y0 + 14;
             const char letter[2] = {char('A' + k), 0};
+            const bool mine = bank == k && bank != kBaseBank && bank != kStepBank;   // the knob whose push opened this menu
+            // Turned just now: its picture in place of the knob, of the two knobs for a pair (then drawn with the first).
+            const bool two = pair[k >> 1];
+            const int lead = two ? k & ~1 : k, from = three || t < 0 ? k : effect_knob(bank, k);
+            const Picture pic = three || t < 0 ? kNoPicture : picture_here(bank_target(bank, from));
+            const bool shown = pic != kNoPicture && seen >= 0 && (seen == t || (two && seen == bank_target(bank, k ^ 1)));
             if (style == 3) {   // (GLOBAL: the words on black, stopping short of the vu-meter at the right, simon)
                 const int right = x0 ? 121 : x0 + 63;
-                canvas.rect(x0 + 1, y0 + 28, right - x0 - 1, 18, 0), canvas.rect(x0 + 27, y0 + 1, right - x0 - 27, 19, 0);
+                canvas.rect(x0 + 1, y0 + 28, right - x0 - 1, 18, 0);
+                if (!shown) canvas.rect(x0 + 27, y0 + 1, right - x0 - 27, 19, 0);
             }
-            const bool mine = bank == k && bank != kBaseBank && bank != kStepBank;   // the knob whose push opened this menu
-            if (mine) canvas.rect(x0 + 27, y0 + 1, 7, 9, 15);   // (boxed, as in the step editor)
-            say(canvas, x0 + 28, y0 + 2, letter, mine ? 0 : 6);
-            if (target_moving(t)) icon(canvas, x0 + 44, y0 + 2, small_icon("@auto"), 7, 15);   // it moves on its own (recorded steps)
+            if (shown && k == lead)
+                draw_picture(canvas, pic, x0 + 1, y0 + 1, two ? 120 : x0 ? 57 : 62, 26, style, picture_values(bank, from, pic));
+            if (mine && !shown) canvas.rect(x0 + 27, y0 + 1, 7, 9, 15);   // (boxed, as in the step editor)
+            if (!shown) say(canvas, x0 + 28, y0 + 2, letter, mine ? 0 : 6);
+            if (target_moving(t) && !shown) icon(canvas, x0 + 50, y0 + 2, small_icon("@auto"), 7, 15);   // it moves on its own (recorded steps)
             if (t < 0) { canvas.rect(cx - 3, cy, 6, 1, 4); continue; }
             const uint8_t ink = asleep(t) || quiet(k) ? 6 : 15;
             // A drum pad held: what can't be set for one drum (the SON's, COMPRESSE...) says it's the whole kit's.
@@ -1756,7 +1948,8 @@ public:
             int v = target_value(t);
             v = v < lo ? lo : v > hi ? hi : v;
             const int at = hi > lo ? (v - lo) * 32 / (hi - lo) : 0;          // 0 to 32
-            if (style == 3) {   // GLOBAL: an amp's knob, black with a white rim, its line running past the edge
+            if (shown) {
+            } else if (style == 3) {   // GLOBAL: an amp's knob, black with a white rim, its line running past the edge
                 for (int dy = -12; dy <= 12; dy++)
                     for (int dx = -12; dx <= 12; dx++) {
                         const int d = dx * dx + dy * dy;
@@ -1784,9 +1977,10 @@ public:
                 n[i] = 0;
             }
             if (text_length(n) > 6) n[6] = 0;
-            say(canvas, x0 + 28, y0 + 11, n, ink);
+            if (!shown) say(canvas, x0 + 28, y0 + 11, n, ink);
+            if (!shown && !three) picture_icon(canvas, from == k ? pic : kNoPicture, x0 + 37, y0 + 1, ink);
             // The name: on one line if it fits (10 letters, 9 on the right: the vu-meter), else cut at a space onto two.
-            const char *name = tr(target_name(t));
+            const char *name = tr(bank_name(t));
             char line[2][11] = {};
             const int len = text_length(name);
             int cut = len;
@@ -1795,6 +1989,7 @@ public:
             for (int i = 0, j = cut + (name[cut] == ' ' ? 1 : 0); name[j] && i < 10; i++, j++) line[1][i] = name[j];
             say(canvas, x0 + 3, y0 + 29, line[0], ink);
             if (line[1][0]) say(canvas, x0 + 3, y0 + 38, line[1], ink);
+            if (shown) say(canvas, line[1][0] ? (x0 ? 119 : 63) - 6 * text_length(n) : x0 + 3, line[1][0] ? y0 + 29 : y0 + 38, n, ink);   // its value: below, or at the right of a name on two lines
         }
     }
     // ---- F8's third page, INSTRU (TRK 1 to 4): a free track's engine (BASSE, PIANO, NAPPE: the arrows choose, OK
@@ -2185,7 +2380,7 @@ public:
                     if (groove_.loop_length(r) > 1) { groove_.hit(kVoice3, r, 80); break; }
             }
             break;
-        case ENAGA_KEY_CLR: list_clr(); break;   // held: deleted (watch_list_clr)
+        case ENAGA_KEY_CLR: list_clr(); break;   // the one chosen, asked
         default: break;
         }
     }
@@ -2221,7 +2416,7 @@ public:
             say_right(canvas, 126, y, state, mine ? 15 : 6);
         }
         if (now_ < show_until_) say(canvas, 2, 113, shown_, 15);
-        else say(canvas, 2, 113, "OK: ECOUTE  CLR TENU", 7);
+        else say(canvas, 2, 113, "OK: ECOUTE  CLR", 7);
     }
 
     // ---- undo and redo ----
@@ -2239,6 +2434,7 @@ public:
         groove_.side_knobs(side_of(&history_[0]));
         history_block_[0] = int8_t(groove_.block());
         history_start_[0] = true;
+        history_clr_[0] = false;
         history_count_ = 1;
         history_at_ = 0;
         box_song(history_[0], rescue::song_sum(history_[0]));
@@ -2315,7 +2511,7 @@ public:
         look_adds_ = start_block_ >= 0 ? 2 : 1;           // (another block: how it was, then how it is)
         look_into_ = history_count_ > history_at_ + 1 ? &now_song_ : &history_[slot_of(history_at_ + look_adds_)];
         look_part_ = 0;
-        look_differs_ = false;
+        look_differs_ = look_force_;
         look_sum_ = 0;
     }
     void look_some() {
@@ -2337,7 +2533,7 @@ public:
             }
             constexpr uint32_t from = __builtin_offsetof(Song, movements), to = from + sizeof(Song::movements);
             const uint8_t *a = reinterpret_cast<const uint8_t *>(&into), *b = reinterpret_cast<const uint8_t *>(&last);
-            look_differs_ = !same_bytes(a, b, from) || !same_bytes(a + to, b + to, rescue::kPages - to);
+            look_differs_ = look_force_ || !same_bytes(a, b, from) || !same_bytes(a + to, b + to, rescue::kPages - to);
             for (int t = 0; t < kTrackCount; t++) into.octaves[t] = shown[t];
             groove_.side_knobs(side_of(&into));
             if (!look_differs_) look_differs_ = !same_bytes(side_of(&into), side_of(&last), Groove::kSideKnobs);
@@ -2361,6 +2557,7 @@ public:
             const int now = slot_of(history_at_);
             history_block_[now] = int8_t(block);
             history_start_[now] = i == 2;
+            history_clr_[now] = false;
             if (i == 2) copy_bytes(&history_[now], &history_[kUndo], sizeof(Song)), copy_bytes(side_of(&history_[now]), side_of(&history_[kUndo]), Groove::kSideKnobs);
         }
         if (look_into_ == &now_song_) {
@@ -2385,6 +2582,7 @@ public:
         if (to < 0 || to >= history_count_) { show_text(by < 0 ? "RIEN A ANNULER" : "RIEN A REFAIRE"); return; }
         history_at_ = to;
         start_block_ = -1;
+        const int cleared = by < 0 ? slot_of(at) : slot_of(to);   // a CLR undone, or done again: with what Song doesn't hold
         changes_++;                            // (the song kept on the card follows)
         int tempo = tempo_;
         const int block = history_block_[slot_of(to)];
@@ -2392,6 +2590,7 @@ public:
         for (int t = 0; t < kTrackCount; t++) page[t] = groove_.octave(t);
         groove_.load_from(history_[slot_of(to)], &tempo, block);
         groove_.set_side_knobs(side_of(&history_[slot_of(to)]));
+        if (history_clr_[cleared] && clr_kept_) groove_.load_beside(by < 0 ? clr_kept_[cleared].before : clr_kept_[cleared].after, block);
         for (int t = 0; t < kTrackCount; t++) if (groove_.paged(t)) groove_.set_octave(t, page[t]);   // (the octave page shown stays)
         box_song(history_[slot_of(to)], rescue::song_sum(history_[slot_of(to)]));
         set_tempo(tempo);
@@ -2404,8 +2603,47 @@ public:
         instru_cursor_ = instru_index(0);      // (F8: the list on the instrument back)
         show_text(block != groove_.block() ? what : what + 7);
     }
+    // Something cleared (CLR, A-D held): `act` does it, one step of the undo list by itself, whole (what Song doesn't hold
+    // too), then the box at the bottom says what went and how to get it back.
+    template <class Act> void clearing(const char *what, const char *more, Act act) {
+        follow_block();
+        check_history(true);
+        if (clr_kept_) groove_.save_beside(&clr_before_, -1);
+        act();
+        look_force_ = true;
+        check_history(true);
+        look_force_ = false;
+        if (clr_kept_ && history_) {
+            const int now = slot_of(history_at_);
+            history_clr_[now] = true;
+            copy_bytes(&clr_kept_[now].before, &clr_before_, sizeof clr_before_);
+            groove_.save_beside(&clr_kept_[now].after, -1);
+        }
+        said(what, more, true);
+    }
+    // The box at the bottom of any screen: up to three short lines, 2.5 s or until a key.
+    void said(const char *one, const char *two, bool undoable) {
+        note_[0] = one, note_[1] = two, note_[2] = undoable ? "FUNC+CLR: ANNULER" : nullptr;
+        note_until_ = now_ + 2500;
+        show_until_ = now_;
+    }
+    void draw_box(enaga::Canvas &canvas) {
+        const char *line[3];
+        int n = 0;
+        if (clr_down_ && !clr_used_) {                 // CLR down: what once, twice and held do here
+            line[n++] = clr_bank_ >= 0 || mode_ == kOverview ? "1:BOUTON 2:AUTOS" : picked() ? "1:NOTE 2:AUTOS" : "1:LIGNE 2:AUTOS";
+            line[n++] = clr_bank_ >= 0 ? "TENU: LES 4 AU DEBUT" : mode_ == kOverview ? "TENU: TOUT A ZERO" : "TENU: LA MESURE";
+        } else if (now_ < note_until_) {
+            for (const char *l : note_) if (l) line[n++] = l;
+        }
+        if (n == 0) return;
+        const int top = 124 - n * 9;
+        canvas.rect(0, top - 3, 128, 131 - top, 15);
+        canvas.rect(1, top - 2, 126, 129 - top, 0);
+        for (int i = 0; i < n; i++) say(canvas, 4, top + 1 + i * 9, line[i], i == 0 ? 15 : 11);
+    }
 
-    // The songs' screen keys: the arrows move, OK opens, CLR twice deletes the song the arrows are on.
+    // The songs' screen keys: the arrows move, OK opens, CLR deletes the song the arrows are on (asked first).
     void songs_key(int key) {
         if (key == ENAGA_KEY_SELECT_LEFT || key == ENAGA_KEY_SELECT_RIGHT) {   // the 2 keys under the screen: page 1 songs, page 2 banks and recordings
             songs_page_ = 1 - songs_page_;
@@ -3161,6 +3399,11 @@ public:
         }
         selected_[track_] = row;
         if (mode_ == kTrack && (track_ == kDrums || is_voice(track_))) drum_one_ = row;   // the pencil: this pad's settings from now
+        if (piano_here() && !(recording_ && enaga::clock::running())) {   // PERSO's piano: the song's note, whichever track is open
+            held_[row].active = false;
+            hear_pad(row, velocity);
+            return;
+        }
         pad_track_[row] = track_;
         played_ = {track_, row, velocity, now_, 0};   // the last note played: a STEP tapped next keeps its touch
         groove_.hit(track_, row, velocity);
@@ -3326,7 +3569,7 @@ public:
                 repeat_at_ = now_ + 160;
             }
         // The same with a pad held (its note): up or down until let go.
-        if (pad_arrow_ >= 0 && (!key_held_[pad_arrow_] || !on_track() || step_held_ >= 0 || func_ || pad_held_row() < 0)) pad_arrow_ = -1;
+        if (pad_arrow_ >= 0 && (!key_held_[pad_arrow_] || (!on_track() && !scale_group()) || step_held_ >= 0 || func_ || pad_held_row() < 0)) pad_arrow_ = -1;
         if (pad_arrow_ >= 0 && now_ >= repeat_at_) {
             shift_pad(pad_held_row(), pad_arrow_ == ENAGA_KEY_UP ? 1 : -1);
             repeat_at_ = now_ + 160;
@@ -3396,8 +3639,9 @@ public:
         }
         if (asking_ != kAskNone && down) {               // a question on screen: OK yes, else no (STOP: no, and the music stops)
             answer(key == ENAGA_KEY_OK);
-            if (key != ENAGA_KEY_F6) return;
+            if (key != ENAGA_KEY_F6 && key != ENAGA_KEY_F5) return;   // (PLAY: no, and it plays)
         }
+        if (down) note_until_ = 0;
         if (down && key != ENAGA_KEY_F1)               // a key pressed while a TRK pad is held (A-D pushed...): it is for that track, not the pencil
             for (int i = 0; i < kTrackCount; i++)
                 if (trk_held_[i] && !trk_fx_[i] && !trk_used_[i]) trk_turned_[i] = trk_used_[i] = true;
@@ -3419,9 +3663,11 @@ public:
         if (down && !func_ && key != ENAGA_KEY_LEFT && key != ENAGA_KEY_RIGHT && key != ENAGA_KEY_F2 && key != ENAGA_KEY_F3 &&
             key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6 && (key != ENAGA_KEY_CLR || func_)) picked_ = -1;   // the note chosen by < >: let go by any other key
         // A group shown (A-D pushed) stays until another key; REC, PLAY, STOP, CLR and a STEP held work with it.
-        if (down && bank_ >= 0 && key > ENAGA_KEY_PUSH_D && key != ENAGA_KEY_CLR && key != ENAGA_KEY_F2 &&
+        if (down && bank_ >= 0 && key > ENAGA_KEY_PUSH_D && key != ENAGA_KEY_CLR && !(func_ && key == ENAGA_KEY_OK) && key != ENAGA_KEY_F2 &&   // (undo, redo: it stays)
             key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6 && key != ENAGA_KEY_PUSH_VALUE &&
-            !(key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps))
+            !(key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) &&
+            !(scale_group() && pad_held_row() >= 0 && (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN ||
+                                                       key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT)))   // (a pad moved there)
             bank_ = -1;
         if (key >= 0 && key < ENAGA_KEY_COUNT) {
             key_held_[key] = down;
@@ -3455,9 +3701,9 @@ public:
             if (down) { key_long_[key] = true; step_arrow(key); repeat_at_ = now_ + 350; }   // a STEP held: its note, DUREE
             return;
         }
-        if (step_held_ < 0 && on_track() && !func_ && pad_held_row() >= 0 &&
+        if (step_held_ < 0 && (on_track() || scale_group()) && !func_ && pad_held_row() >= 0 &&
             (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN)) {   // a pad held + UP/DOWN: all its notes a semitone higher/lower (simon)
-            if (down) { key_long_[key] = true; shift_pad(pad_held_row(), key == ENAGA_KEY_UP ? 1 : -1); pad_arrow_ = tuned(track_) ? key : -1; repeat_at_ = now_ + 350; }
+            if (down) { key_long_[key] = true; shift_pad(pad_held_row(), key == ENAGA_KEY_UP ? 1 : -1); pad_arrow_ = tuned(track_) || scale_group() ? key : -1; repeat_at_ = now_ + 350; }
             return;
         }
         if (two_ways(key) && !func_ && !(key == ENAGA_KEY_F2 && (mode_ == kSampling || mode_ == kChoosePad))) {
@@ -3491,10 +3737,6 @@ public:
             clr_key(down);                     // once, twice, held (the base screen, the pencil)
             return;
         }
-        if (!down && key == ENAGA_KEY_CLR && list_clr_at_) {   // let go too soon: nothing deleted
-            list_clr_at_ = 0;
-            show_until_ = 0;
-        }
         if (!down) {
             if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) let_go_step(key);
             if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D && step_held_ >= 0 && mode_ == kPlaying) {
@@ -3527,12 +3769,12 @@ public:
             return;
         }
         if (key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT) {   // the black buttons: the octave of the track shown
-            if ((mode_ != kPlaying && mode_ != kTrack) || track_ == kDrums) return;   // (no track on screen, or the drums: nothing, simon)
-            if (step_held_ >= 0) { step_octave(key == ENAGA_KEY_OCTAVE_RIGHT ? 1 : -1); return; }   // a STEP held: its note
-            if (!func_ && tuned(track_) && pad_held_row() >= 0) {   // a pad held: its own note, an octave (simon)
+            if (step_held_ < 0 && !func_ && pad_held_row() >= 0 && (scale_group() || (on_track() && tuned(track_)))) {   // a pad held: its own note, an octave (simon)
                 shift_pad(pad_held_row(), key == ENAGA_KEY_OCTAVE_RIGHT ? 12 : -12);
                 return;
             }
+            if ((mode_ != kPlaying && mode_ != kTrack) || track_ == kDrums) return;   // (no track on screen, or the drums: nothing, simon)
+            if (step_held_ >= 0) { step_octave(key == ENAGA_KEY_OCTAVE_RIGHT ? 1 : -1); return; }   // a STEP held: its note
             const int o = groove_.octave(track_) + (key == ENAGA_KEY_OCTAVE_RIGHT ? 1 : -1);
             groove_.set_octave(track_, o);
             show_value("OCTAVE", groove_.octave(track_), true);
@@ -3717,6 +3959,7 @@ public:
             show_value("TEMPO", tempo_, false);
             return;
         }
+        if (encoder < 4 && step_held_ < 0 && !func_) four_ = pencil_synth() && bank_ < 0 ? 0 : four_shown(), four_knob_ = encoder, four_track_ = track_;
         if (pencil_synth() && encoder < 4) {           // the pencil on an instrument: its synthesis, group by group
             if (bank_ < 0) bank_ = clr_bank_ = 0;
             target_turn(bank_target(shown_bank(), encoder), delta);
@@ -3826,7 +4069,6 @@ public:
         if ((recording_ && enaga::clock::running()) || clr_down_ || clr_taps_) follow_block();
         keep_recording_touches();
         watch_clr();
-        watch_list_clr();
         if (preview_.active && int32_t(ms - preview_.until) >= 0) end_preview();
         // The processor's guard: near full, fewer notes at once, so the audio never starves the rest (which
         // would stop the app); back to all once there is room again.
@@ -3899,6 +4141,7 @@ public:
         if (!opening()) draw_assigned(canvas);
         if (!opening()) draw_export(canvas);
         if (asking_ != kAskNone) draw_ask(canvas);
+        else if (!opening()) draw_box(canvas);
         if (battery_low_ && (now_ / 600) % 2 == 0) {      // blinking at the bottom: time to plug in or change the batteries
             canvas.rect(0, 112, 128, 14, 15);
             say(canvas, 16, 116, "PILES FAIBLES !", 0);
@@ -4086,7 +4329,7 @@ public:
             }
         if (step_held_ >= 0 && on_track() && now_ - step_since_ >= kLongMs) {
             if (!note_held()) *out = {"TAPE:MET UNE NOTE", ""};   // (an empty step)
-            else *out = {"^_:NOTE   {}:DUREE", track_ == kDrums ? "VALUE:FORCE CLR:ZERO" : "OCT:+-12 VALUE:FORCE"};
+            else *out = {"^_:NOTE   {}:DUREE", track_ == kDrums ? (mode_ == kTrack ? "VALUE:FORCE" : "VALUE:FORCE CLR:ZERO") : "OCT:+-12 VALUE:FORCE"};
             return true;
         }
         if (clr_held_ && clr_down_) { *out = {"PAD:VIDE SA BOUCLE", ""}; return true; }   // (the LOOPER)
@@ -4096,17 +4339,18 @@ public:
         }
         if (band_pad() >= 0 && (on_track() || (mode_ == kOverview && playing))) {
             const bool paused = groove_.row_paused(track_, band_pad());   // (what is possible now, only that)
+            const char *const clears = mode_ == kTrack ? "^_:NOTE" : "^_:NOTE CLR:EFFACE";   // (the pencil: its notes not seen, CLR leaves them)
             const bool own = tuned(track_);            // (OCTAVE too: the pad's own note)
             if (mode_ == kOverview) *out = {paused ? "PLAY:JOUE" : "STOP:PAUSE", ""};
-            else if (voice) *out = {own ? "^_:NOTE OCT:+-12" : "^_:NOTE CLR:EFFACE", paused ? "REC:MICRO PLAY:JOUE" : playing ? "REC:MICRO STOP:PAUSE" : "REC:MICRO"};
-            else if (own) *out = {"^_:NOTE CLR:EFFACE", paused ? "OCT:+-12 PLAY:JOUE" : playing ? "OCT:+-12 STOP:PAUSE" : "OCT:+-12"};
-            else *out = {"^_:NOTE CLR:EFFACE", paused ? "PLAY:JOUE" : playing ? "STOP:PAUSE" : ""};
+            else if (voice) *out = {own ? "^_:NOTE OCT:+-12" : clears, paused ? "REC:MICRO PLAY:JOUE" : playing ? "REC:MICRO STOP:PAUSE" : "REC:MICRO"};
+            else if (own) *out = {clears, paused ? "OCT:+-12 PLAY:JOUE" : playing ? "OCT:+-12 STOP:PAUSE" : "OCT:+-12"};
+            else *out = {clears, paused ? "PLAY:JOUE" : playing ? "STOP:PAUSE" : ""};
             return true;
         }
         *held = false;
         if (mode_ == kOverview) *out = bank_shown() ? Band{"A-D:REGLE", "A-D~TENU:AU DEBUT"} : Band{"TRK:MUET TENU:SOLO", "OK:BLOC A-D:GROUPE"};
-        else if (mode_ == kSongs) *out = songs_page_ == 1 ? Band{"OK:ECOUTE A:DEBUT", "TRK5-7:LE CHARGE"} : Band{"OK:OUVRE REC:WAV", "CLR~TENU:EFFACE"};
-        else if (mode_ == kSounds) *out = {"^_:CHOIX OK:ECOUTE", "CLR~TENU:EFFACE"};
+        else if (mode_ == kSongs) *out = songs_page_ == 1 ? Band{"OK:ECOUTE A:DEBUT", "TRK5-7:LE CHARGE"} : Band{"OK:OUVRE REC:WAV", "CLR:EFFACE"};
+        else if (mode_ == kSounds) *out = {"^_:CHOIX OK:ECOUTE", "CLR:EFFACE"};
         else if (mode_ == kTrack) {
             if (voice) *out = {"PAD:SON REC:MICRO", track_ == kVoice ? "{}:COUPE A-D:REGLE" : "A-D:REGLE"};
             else if (track_ == kDrums) *out = one_drum() ? Band{"^_:SON {}:FAMILLE", "PAD:SON A CHANGER"} : Band{"^_:KIT ENTIER", "PAD:UN SEUL SON"};
@@ -5110,7 +5354,7 @@ private:
             "STEP TENU: EDITION", "< >: NOTE SUIVANTE", "  A-D: LA REGLER", "  CLR: L'EFFACER", "PAD+HAUT/BAS: 1/2 TON", "F8: LE SON EN DETAIL", "TRK ENCORE: MENU", "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE",
             "SOUS ECRAN: MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "LOOPER PAD 8: CHANSON", "LOOPER CLR+PAD: VIDE", nullptr};
         static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: MIDI >", "  SYNTHESE > PISTE", "BOUTONS: SOMBRES MIDI", "  GRIS SYNTHESE", "  BLANCS PISTE", "A DROITE: VU-METRE", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
-            "  LE MOUVEMENT", "CLR 1X: AUTOMATIONS", "A-D TENU: AU DEBUT", "MEME A-D: FERMER", "TRK TENU: SEQUENCE", nullptr};
+            "  LE MOUVEMENT", "CLR 1X: LE BOUTON", "CLR 2X: AUTOMATIONS", "A-D TENU: AU DEBUT", "MEME A-D: FERMER", "TRK TENU: SEQUENCE", nullptr};
         static const char *const kStepH[] = {"EDITION (STEP TENU)", "HAUT/BAS: 1/2 TON", "< >: DUREE", "VALUE: FORCE", "OCTAVE <>: +-1 OCTAVE", "TOURNE A-D: SON REGL.", "  +-100% SUR LA NOTE", "APPUIE UNE LETTRE:", "A NOTE: HAUTEUR", "  DECALE GAMME TON", "  (VOIX: DEBUT FIN)",
             "B REPETE: ROULEMENT", "C LIGNE: PAS ETIRE", "  DECALE MIROIR", "D MESURE: TRANSPOSE", "  HAUT/BAS DECALE", "  MIROIR (C D: LIGNE)", "DECALE: LA FIN", "  REVIENT AU DEBUT", "LACHE LE STEP: FINI",
             "CLR: EFFACE LE REGL.", nullptr};
@@ -5119,13 +5363,13 @@ private:
         static const char *const kTrackH[] = {"CRAYON (F8): INSTRU", "TRK2-4: TOUS LES SONS", "HAUT/BAS: UN PAR UN", "< >: FAMILLE", "OK: CHOISIR + ECOUTER",
             "PAD BATT.: SON PAD", "CRAYON TENU: SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kTrackVoiceH[] = {"CRAYON (F8): LE SON", "TOUS: LA LISTE DES 8", "PAD: SON + REGLAGES", "A VOLUME  B DEBUT",
-            "C FIN  D HAUTEUR", "A-D TENU: AU DEBUT", "ENVERS: SYNTHESE, D", "SPLIT: < > UNE COUPE", "REC: ENREGISTRER", "CRAYON TENU: SONS", "CRAYON: RETOUR", nullptr};
+            "C FIN  D HAUTEUR", "A-D TENU: AU DEBUT", "CLR 1X: LE BOUTON", "CLR 2X: AUTOMATIONS", "ENVERS: SYNTHESE, D", "SPLIT: < > UNE COUPE", "REC: ENREGISTRER", "CRAYON TENU: SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kOverH[] = {"GLOBAL (F7)", "TRK: MUET, TENU: SEUL", "(LES PADS JOUENT)", "A-D APPUYE: GROUPES", "  DU MORCEAU", "A-D SEULS: LIBRES", "SOUS ECRAN: BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
-            "FUNC+BAS: COLLE BLOC", nullptr};
-        static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+< >: DOUBLER", "CLR TENU: EFFACER",
+            "FUNC+BAS: COLLE BLOC", "A, GAMME PERSO: PIANO", "  PAD+HAUT/BAS, OCT.", nullptr};
+        static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+< >: DOUBLER", "CLR: EFFACER",
             "VALUE: SON ICONE", "REC: EXPORT WAV", "SOUS ECRAN: ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE APPUYE: NOM", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",
-            "CLR TENU: EFFACER", "CRAYON: RETOUR", nullptr};
+            "CLR: EFFACER", "CRAYON: RETOUR", nullptr};
         static const char *const kOverF[] = {"FUNC (GLOBAL)", "HAUT: COPIE BLOC", "BAS: COLLE BLOC", "< >: DOUBLE LE BLOC", "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER",
             "  REGLAGE TOURNE", "A-D TENU: COMME AVANT", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", "VALUE: TEMPO", "PLAY TAPE: TAP TEMPO", nullptr};
         static const char *const kSongsF[] = {"FUNC (MORCEAUX)", "HAUT: COPIE MORCEAU", "BAS: COLLE, AU CHOIX", "  NOTES TOUT REGLAGES", "< >: DOUBLE A COTE", "VALUE: TEMPO", "PLAY TAPE: TAP TEMPO", nullptr};
@@ -5341,7 +5585,7 @@ private:
         } else {
             say(canvas, 4, 92, "OK: OUVRIR", 9);
             say(canvas, 4, 101, "FUNC+HAUT/BAS: COPIE", 9);
-            say(canvas, 4, 110, "CLR TENU: EFFACER", 9);
+            say(canvas, 4, 110, "CLR: EFFACER", 9);
             const char bt[21] = {'B', 'A', 'N', 'Q', 'U', 'E', ' ', char('1' + bank), ' ', '(', 'F', 'L', 'E', 'C', 'H', 'E', 'S', ')', 0, 0, 0};
             say(canvas, 4, 36, bt, 9);
         }
@@ -5439,12 +5683,21 @@ private:
     // First: a STEP held, its settings; a lower pad held, its notes. The same with REC on.
     void clr_key(bool down) {
         if (down) {
-            if (step_held_ >= 0) { clear_step_moves(); return; }
-            clr_bank_ = bank_shown() ? shown_bank() : -1;    // a group shown: CLR is about its 4
+            // The pencil (F8): the notes are not on screen, so CLR never touches them (simon: it acts on what is shown).
+            // Its group A-D open, or a voice's 4 settings: those 4, as everywhere; the LOOPER: CLR first then a pad, that pad's
+            // loop (asked), also from its list, where CLR alone does nothing.
+            const int four = four_shown();
+            if (mode_ == kTrack && (step_held_ >= 0 || pad_held_row() >= 0 || four < 0)) {
+                clr_taps_ = 0;
+                clr_down_ = clr_held_ = clr_used_ = track_ == kVoice3 && step_held_ < 0 && pad_held_row() < 0;
+                return;
+            }
+            if (step_held_ >= 0) { clearing("PAS", "REGLAGES EFFACES", [&]() { clear_step_moves(); }); return; }
+            clr_bank_ = four == kSongFour ? -1 : four;       // a group shown: CLR is about its 4
             if (pad_held_row() >= 0 && mode_ == kOverview) return;   // (which track: not seen here, so nothing, simon)
             if (pad_held_row() >= 0) {   // (the LOOPER too: its notes; CLR first then a pad: its loop)
-                groove_.clear_row(track_, pad_held_row());
-                show_text("CE SON EFFACE");
+                ask_row_ = pad_held_row();
+                ask(kAskPad);
                 return;
             }
             clr_down_ = true;
@@ -5453,50 +5706,54 @@ private:
             clr_second_ = clr_taps_ == 1;
             clr_held_ = track_ == kVoice3;   // the LOOPER: a pad now empties its loop
             clr_used_ = false;
-            show_text(clr_bank_ >= 0 ? "1X AUTOS TENU:DEBUT" : clr_second_ ? "2X: LES AUTOS" : mode_ == kOverview ? "1:4 AUTOS 2:TOUTES" : picked() ? "1:NOTE 2:AUTO T:MES." : "1:LIGNE 2:AUTO T:MES.");
-            show_until_ = now_ + kClrLongMs;
             return;
         }
         if (!clr_down_) return;
         clr_down_ = clr_held_ = false;
         if (clr_long_ || clr_used_) { clr_taps_ = 0; return; }
-        if (clr_second_) { clr_taps_ = 0; clr_twice(); return; }
+        if (clr_second_) { clr_taps_ = 0; ask(kAskAutos); return; }
         clr_taps_ = 1;
         clr_tap_at_ = now_;
     }
-    // The lists (songs, sounds, recordings): CLR held deletes the one chosen, as held clears all elsewhere.
+    // The lists (songs, sounds, recordings): the one chosen, always asked (no undo brings a file back); held is the same.
     void list_clr() {
-        list_clr_at_ = now_ + 1;
-        show_text("TIENS CLR: EFFACER");
-        show_until_ = now_ + kClrLongMs;
-    }
-    void watch_list_clr() {
-        if (!list_clr_at_ || now_ + 1 - list_clr_at_ < kClrLongMs) return;
-        list_clr_at_ = 0;
+        const int i = sound_cursor_;
+        const bool any = mode_ == kSounds ? (i < kRows ? groove_.sample_length(i) > 0 : i - kRows == 2 ? groove_.any_loop() : groove_.voice_length(i - kRows) > 0)
+                       : songs_page_ == 1 ? live_count_ > 0 : has_song_[song_cursor_] || song_cursor_ == slot();
+        if (!any) { show_text("RIEN A EFFACER"); return; }
         ask(mode_ == kSounds ? kAskSound : songs_page_ == 1 ? kAskLive : kAskSlot);
     }
     // Asked first: what would clear a lot at once. The question stays on screen; OK does it, any other key not.
-    enum Ask : int { kAskNone, kAskTrack, kAskSong, kAskSlot, kAskSound, kAskLive, kAskLoop, kAskRescue };
-    void ask(int what) { asking_ = what; }
+    enum Ask : int { kAskNone, kAskTrack, kAskSong, kAskSlot, kAskSound, kAskLive, kAskLoop, kAskRescue, kAskAutos, kAskFour, kAskPad };
+    void ask(int what) {
+        asking_ = what, ask_bank_ = clr_bank_, ask_track_ = track_, ask_mode_ = mode_;
+        note_until_ = 0;
+    }
     void answer(bool yes) {
         const int what = asking_;
         asking_ = kAskNone;
-        if (!yes) { show_text("RIEN EFFACE"); return; }
+        if (!yes || track_ != ask_track_ || mode_ != ask_mode_) { show_text("RIEN EFFACE"); return; }   // (a TRK touched since: no)
+        clr_bank_ = ask_bank_;
         if (what == kAskTrack) clr_bar_now();
+        else if (what == kAskAutos) clr_twice();
+        else if (what == kAskFour) clear_bank(true);
+        else if (what == kAskPad) clearing(row_name(ask_row_), "SES NOTES EFFACEES", [&]() { groove_.clear_row(track_, ask_row_); });
         else if (what == kAskSong) clr_all_now();
         else if (what == kAskLoop) erase_loop(ask_row_);
         else if (what == kAskSound && mode_ == kSounds) delete_sound(sound_cursor_);
         else if (what == kAskLive && mode_ == kSongs) delete_live();
         else if (what == kAskSlot && mode_ == kSongs) delete_slot(song_cursor_);
     }
+    const char *autos_of(int four) const { return four >= 0 ? "(CES 4 REGLAGES)" : mode_ == kOverview ? "(TOUT GLOBAL)" : "(TOUTE LA PISTE)"; }
     void draw_ask(enaga::Canvas &canvas) {
         static const char *const kQ[] = {"", "EFFACER LA MESURE ?", "REGLAGES A ZERO ?", "EFFACER LE MORCEAU ?", "SUPPRIMER CE SON ?",
-                                         "SUPPRIMER L'ENREG. ?", "EFFACER LA BOUCLE ?", "ARRET BRUTAL"};
+                                         "SUPPRIMER L'ENREG. ?", "EFFACER LA BOUCLE ?", "ARRET BRUTAL", "OTER LES AUTOS ?", "REGLAGES AU DEBUT ?", "EFFACER SES NOTES ?"};
+        const char *const more = asking_ == kAskSong ? "(LES NOTES RESTENT)" : asking_ == kAskTrack ? "(TOUTES SES NOTES)" : asking_ == kAskFour ? "(CES 4 REGLAGES)"
+                               : asking_ == kAskAutos ? autos_of(ask_bank_) : asking_ == kAskPad ? "(TOUTES LES MESURES)" : "(PAS D'ANNULATION)";
         canvas.rect(0, 44, 128, 42, 15);
         canvas.rect(1, 45, 126, 40, 0);
         say(canvas, 4, 52, kQ[asking_], 15);
-        if (asking_ == kAskSong) say(canvas, 4, 61, "(LES NOTES RESTENT)", 9);
-        if (asking_ == kAskTrack) say(canvas, 4, 61, "(TOUTES SES NOTES)", 9);
+        if (asking_ != kAskRescue) say(canvas, 4, 61, more, 9);
         if (asking_ == kAskRescue) {
             say(canvas, 4, 61, "RETROUVER MORCEAU ?", 12);
             say(canvas, 4, 70, "OK: OUI  CLR: NON", 12);
@@ -5517,41 +5774,33 @@ private:
         }
     }
     // GLOBAL, no group shown: once, the 4 knobs' automations; twice or held, all the song's (nothing else).
-    void clr_song(bool all, bool reset) {
+    void clr_song(bool reset) {                  // GLOBAL whole: its automations, or its settings as made
         for (int k = 0; k < 4; k++) target_clear(kSongDirect[k], reset);
-        if (all) for (int b = 0; b < 4; b++) for (int k = 0; k < 4; k++) target_clear(kSongGroups[b][k], reset);
-        show_text(reset ? "MORCEAU: REGLAGES A 0" : all ? "MORCEAU: AUTOS OTEES" : "4 BOUTONS SANS AUTOS");
+        for (int b = 0; b < 4; b++) for (int k = 0; k < 4; k++) target_clear(kSongGroups[b][k], reset);
     }
     void clr_once() {
-        if (clr_bank_ >= 0) { clear_bank(false); return; }
-        if (mode_ == kOverview) { clr_song(false, false); return; }
+        if (clr_bank_ >= 0 || mode_ == kOverview) { clear_touched(); return; }
         if (picked()) {                          // the note chosen by < >: that one only (once: what is chosen, as everywhere)
-            groove_.set_note(track_, picked_row_, picked_, picked_page_, false);
+            clearing(row_name(picked_row_), "NOTE EFFACEE", [&]() { groove_.set_note(track_, picked_row_, picked_, picked_page_, false); });
             picked_ = -1;
-            show_text("NOTE EFFACEE");
             return;
         }
-        // The line chosen on the screen (a drum, or a note): its notes, on the bar shown when the track has several.
-        const int row = selected_[track_];
-        const int bar = track_bars() > 1 ? (page() < track_bars() ? page() : 0) : -1;
-        const int per_bar = groove_.steps_per_bar(track_, row), length = groove_.length(track_, row);
-        const int from = bar < 0 ? 0 : bar * per_bar, to = bar < 0 ? length : (bar + 1) * per_bar;
+        // The line chosen on the screen (a drum, or a note): its notes shown (that bar, that page of 16 or octave page).
+        const int row = selected_[track_], bar = page() < track_bars() ? page() : 0;
         bool had = false;
-        for (int st = from; st < to && st < length; st++) {
-            had = had || groove_.note_on(track_, row, st, shown_page());
-            groove_.set_note(track_, row, st, shown_page(), false);   // (the octave page shown: what is seen)
-        }
+        for (int i = 0; i < kSteps; i++) had = had || groove_.note_on(track_, row, step_id(bar, sub(), i), shown_page());
         if (!had) { show_text("LIGNE VIDE: HAUT/BAS"); return; }   // nothing there: choose another line
-        char what[22] = {};
-        const char *name = row_name(row), *tail = " EFFACE";
-        int n = 0;
-        for (int k = 0; name[k] && n < 13; k++) what[n++] = name[k];
-        for (int k = 0; tail[k]; k++) what[n++] = tail[k];
-        show_text(what);
+        clearing(row_name(row), "LIGNE EFFACEE", [&]() {
+            for (int i = 0; i < kSteps; i++) groove_.set_note(track_, row, step_id(bar, sub(), i), shown_page(), false);
+        });
     }
     void clr_twice() {
         if (clr_bank_ >= 0) { clear_bank(false); return; }
-        if (mode_ == kOverview) { clr_song(true, false); return; }
+        clearing("AUTOMATIONS OTEES", autos_of(-1), [&]() {
+            if (mode_ == kOverview) clr_song(false); else clear_autos();
+        });
+    }
+    void clear_autos() {
         for (int r = 0; r < kRows; r++)          // the automations; the notes keep their pitch, length and force
             for (int p = 0; p < kParamCount; p++)
                 if (!note_param(p)) groove_.clear_movements(track_, r, p);
@@ -5561,26 +5810,24 @@ private:
         for (int k = 0; k < Groove::strip_count(track_); k++) groove_.clear_strip_movements(track_, k);
         groove_.clear_mute_movements(track_);
         groove_.clear_knob_mods(track_);                 // (STEP + A-D's offsets: automations too, simon)
-        show_text("PISTE: AUTOS EFFACEES");
     }
     // CLR held: a group's 4 at once; anything bigger asks first (OK yes, any other key no).
     void clr_all() {
-        if (clr_bank_ >= 0) { clear_bank(true); return; }
+        if (clr_bank_ >= 0) { ask(kAskFour); return; }
         if (mode_ == kOverview) { ask(kAskSong); return; }
         ask(kAskTrack);                          // the bar shown, every line (the settings: A-D held, group by group)
     }
     // Every line's notes on the bar shown (the whole track when it has one bar), as CLR once does for one line.
-    void clr_bar_now() {
-        const int bars = track_bars(), bar = bars > 1 ? (page() < bars ? page() : 0) : -1;
-        for (int row = 0; row < kRows; row++) {
-            const int per_bar = groove_.steps_per_bar(track_, row), length = groove_.length(track_, row);
-            const int from = bar < 0 ? 0 : bar * per_bar, to = bar < 0 ? length : (bar + 1) * per_bar;
-            for (int st = from; st < to && st < length; st++) groove_.set_step(track_, row, st, false);
-        }
-        show_text("MESURE EFFACEE");
+    void clr_bar_now() {                         // the bar shown, every line, all its pages
+        const int bar = page() < track_bars() ? page() : 0;
+        clearing("MESURE EFFACEE", nullptr, [&]() {
+            for (int row = 0; row < kRows; row++)
+                for (int sb = 0; sb < (track_ == kDrums ? 4 : 1); sb++)
+                    for (int i = 0; i < kSteps; i++) groove_.set_step(track_, row, step_id(bar, sb, i), false);
+        });
     }
     void clr_all_now() {
-        if (mode_ == kOverview) clr_song(true, true);   // the song's settings (its notes stay)
+        if (mode_ == kOverview) clearing("REGLAGES A ZERO", "(LES NOTES RESTENT)", [&]() { clr_song(true); });
     }
 
     void clear_step_moves() {
@@ -5596,7 +5843,6 @@ private:
         synth_copy(track_, -1, step_held_);
         for (int r = 0; r < kRows; r++) if (turns_row(r)) groove_.set_nudge(track_, r, step_held_, 0);   // (DECALE: on time)
         step_turned_ = true;
-        show_text("PAS: REGLAGES EFFACES");
     }
 
     // The drums' settings: the whole kit together, or only the drum whose pad is held (as its value shown). The
@@ -6411,7 +6657,9 @@ private:
     bool tuned(int t) const { return melodic_slot(t) >= 0 || (is_voice(t) && groove_.voice_mode(voice_slot(t)) == kMelody); }
     // A pad held + UP/DOWN, OCTAVE < >, on those: the pad's own note, on this track in the block heard (GAMME PERSO), what it
     // plays and the notes on its line together. The first one makes PERSO from the scale heard: the other tracks play on.
+    // In GLOBAL's group A: the song's own 8 notes, so every track's.
     void tune_pad(int row, int by) {
+        const bool all = scale_group();
         const int scale = song_value(kMasterScale);
         bool said = false;
         if (scale != kScalePerso) {
@@ -6421,22 +6669,32 @@ private:
             master_turn(kMasterScale, kScalePerso);        // (its last value: as GAMME turned there by hand, recorded with REC)
             exact_turn_ = false;
         }
-        if (!groove_.move_pad(track_, row, by)) { show_text("PAD: AU BOUT"); return; }
-        groove_.hit(track_, row, pad_hit_vel_[row] > 0 ? pad_hit_vel_[row] : 100);   // (heard at once, held as it was)
+        if (!groove_.move_pad(all ? -1 : track_, row, by)) { show_text("PAD: AU BOUT"); return; }
+        const int velocity = pad_hit_vel_[row] > 0 ? pad_hit_vel_[row] : 100;   // (heard at once, held as it was)
+        if (all) { hear_pad(row, velocity); return; }          // (the piano shows the rest)
+        groove_.hit(track_, row, velocity);
         if (said) return;
         char text[22] = "PERSO PAD 1: ";
         text[10] = char('1' + row);
         char name[16];
-        note_name(groove_.note(track_, row) + (is_voice(track_) ? 48 : 0), name);
+        note_name(groove_.note(track_, row) + (is_voice(track_) ? 48 : 12 * shown_page()), name);   // (as its line's name says it)
         int n = 13;
         for (int i = 0; name[i] && n < 21; i++) text[n++] = name[i];
         text[n] = 0;
         show_text(text);
     }
+    // The song's note of a pad, without the open track's own move of it; a track that plays no notes: on TRK 3's place.
+    void hear_pad(int row, int velocity) {
+        const int t = tuned(track_) ? track_ : int(kPiano), shift = groove_.degree(-1, row) - groove_.degree(t, row);
+        if (pad_track_[row] != t) groove_.release(pad_track_[row], row);
+        pad_track_[row] = t;
+        if (shift != 0) groove_.hit_shifted(t, row, velocity, shift);
+        else groove_.hit(t, row, velocity);
+    }
     // A pad held + UP/DOWN: its notes a semitone up or down. Drums: that drum's HAUTEUR (all blocks, the pad too);
     // SPLIT and LOOPER: each note's own pitch on that line in the block shown (HAUTEUR is the track's).
     void shift_pad(int row, int by) {
-        if (tuned(track_)) { tune_pad(row, by); return; }
+        if (tuned(track_) || scale_group()) { tune_pad(row, by); return; }
         if (pad_shift_row_ != row || pad_shift_at_ != pad_since_[row]) { pad_shift_row_ = row; pad_shift_at_ = pad_since_[row]; pad_shift_sum_ = 0; }
         const int t = track_;
         if (t == kDrums) {
@@ -6862,7 +7120,10 @@ private:
     volatile bool chanson_on_ = false, chanson_ready_ = false, chanson_rewind_ = false, chanson_rec_ = false;
     uint32_t chanson_fired_ = 0;
     int asking_ = 0;                            // a question on screen (Ask), 0: none
-    uint32_t list_clr_at_ = 0;                  // in a list, CLR held since (0: not)
+    const char *note_[3] = {};                   // the box at the bottom (said)
+    uint32_t note_until_ = 0;
+    int four_ = -1, four_knob_ = 0, four_track_ = 0;   // the knob turned last, and in which 4 shown (CLR once: that one)
+    int ask_bank_ = -1, ask_track_ = 0, ask_mode_ = 0;   // where the question was asked
     uint32_t seen_fired_[kTrackCount][kRows] = {};
     uint32_t flash_until_[kTrackCount][kRows] = {};
     float glow_[kTrackCount] = {};                 // a playing track's TRK pad: its light now (tenths), lifted by each note, sinking
@@ -6885,6 +7146,9 @@ private:
     uint32_t calm_since_ = 0;                   // the processor guard: since when it has had room
     int8_t assigned_[kTrackCount + 1][4] = {};   // the root's A-D assigned by FUNC + A-D (target + 1; 0 as made), not saved
     bool assigned_one_[kTrackCount + 1][4] = {}; // (the drums: assigned from one drum, it stays that drum's)
+    static constexpr uint32_t kSeenMs = 1200;
+    int seen_target_ = -1, seen_owner_ = -1;     // the setting turned just now: its picture in place of its knob, until seen_until_
+    uint32_t seen_until_ = 0;
     int last_target_ = -1, last_owner_ = -1;     // the setting turned last, and whose it is
     bool last_one_ = false, force_one_ = false;
     int free_knob_ = -1;                         // a free A-D just turned: its hint until free_until_
@@ -6954,6 +7218,11 @@ private:
     Song *history_ = nullptr;
     int history_count_ = 0, history_at_ = 0, history_first_ = 0;
     int8_t history_block_[kUndo] = {};                 // the block each state is of
+    bool history_clr_[kUndo] = {};                     // a state a CLR made: clr_kept_ holds the rest of it
+    struct ClrKept { Groove::Beside before, after; };
+    ClrKept *clr_kept_ = nullptr;
+    Groove::Beside clr_before_;
+    bool look_force_ = false;                          // (the look puts a state on the list even if Song is the same)
     bool history_start_[kUndo] = {};                   // a block as it was before being touched: no change by itself
     int8_t history_side_[kUndo + 2][Groove::kSideKnobs] = {};   // the knobs beside the song (side_of)
     int start_block_ = -1;                             // the block set aside after the list (history_[kUndo]); -1 none

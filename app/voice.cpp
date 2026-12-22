@@ -49,7 +49,7 @@ EASYDAW_STEP_CODE void SliceVoice::start(const float *data, const volatile uint3
     released_ = false;
     out_fade_ = 1.0f;
     looping_ = shape.loop && grain <= 0.0f;
-    away_ = swing_ = 0.0f, hold_ = 1.0f;
+    away_ = swing_ = 0.0f;
     level_was_ = was_to_ = -1.0f;
     seam_ = enaga::dsp::clamp(shape.seam, 0.001f, 0.5f) * kSoundRate;   // (in the sound's frames)
     ratio_ = ratio * kSoundPerFrame;
@@ -368,19 +368,7 @@ EASYDAW_SMALL_CODE void SliceVoice::render_moved(float *out, uint32_t frames, fl
             swing_ = swing_ >= 1.0f ? swing_ - 1.0f : swing_;
         }
         const float r = off == 0.0f ? ratio * swing : ratio * swing * enaga::dsp::semitones(off);
-        const bool level = m.decay > 0.0f || hold_ != 1.0f;
-        float own[128];
-        if (level) for (uint32_t i = 0; i < n; i++) own[i] = 0.0f;
-        render_bent(level ? own : out, n, r);
-        if (level) {                           // DECLIN, once ATTAQUE is over; let go of (all the way up again), the level comes back
-            float to;
-            if (m.decay > 0.0f) to = fade_in_ < 1.0f ? hold_ : hold_ * enaga::dsp::exp(-float(n) * m.decay);
-            else to = hold_ > 0.999f ? 1.0f : hold_ + 0.2f * (1.0f - hold_);
-            easydaw_ramp(own, n, hold_, (to - hold_) / float(n));
-            enaga_add(out, own, int(n));
-            hold_ = to;
-            if (hold_ < 0.0003f && !looping_) active_ = false;   // (nothing left to hear; a loop's pad stays on)
-        }
+        render_bent(out, n, r);
         out += n, frames -= n;
     }
 }

@@ -573,6 +573,37 @@ void Groove::save_pages(Song &song, int m, int block) const {
     __builtin_memcpy(song.pages[m], const_cast<const int8_t *>(&pattern_of(block)->page_mv_[m][0][0][0]), sizeof song.pages[m]);
 }
 
+void Groove::save_beside(Beside *to, int block) const {
+    const Pattern *const p = pattern_of(block);
+    const int b = block < 0 || block >= kBlocks ? live_ : block;
+    __builtin_memcpy(to->synth, const_cast<const int8_t *>(&p->synth_mv_[0][0]), sizeof to->synth);
+    __builtin_memcpy(to->strip, const_cast<const int8_t *>(&p->strip_mv_[0][0]), sizeof to->strip);
+    __builtin_memcpy(to->ext_rows, const_cast<const uint16_t *>(&p->ext_rows_[0][0]), sizeof to->ext_rows);
+    __builtin_memcpy(to->ext_count, const_cast<const uint8_t *>(&p->ext_count_[0][0]), sizeof to->ext_count);
+    __builtin_memcpy(to->ext_move, const_cast<const int8_t *>(&p->ext_move_[0][0][0]), sizeof to->ext_move);
+    __builtin_memcpy(to->nudge, &nudge_store_[b][0][0][0], sizeof to->nudge);
+    __builtin_memcpy(to->knob, &knob_store_[b][0][0][0], sizeof to->knob);
+}
+
+void Groove::load_beside(const Beside &from, int block) {
+    Pattern *const p = pattern_of(block);
+    const int b = block < 0 || block >= kBlocks ? live_ : block;
+    __builtin_memcpy(const_cast<int8_t *>(&p->synth_mv_[0][0]), from.synth, sizeof from.synth);
+    __builtin_memcpy(const_cast<int8_t *>(&p->strip_mv_[0][0]), from.strip, sizeof from.strip);
+    __builtin_memcpy(const_cast<uint16_t *>(&p->ext_rows_[0][0]), from.ext_rows, sizeof from.ext_rows);
+    __builtin_memcpy(const_cast<uint8_t *>(&p->ext_count_[0][0]), from.ext_count, sizeof from.ext_count);
+    __builtin_memcpy(const_cast<int8_t *>(&p->ext_move_[0][0][0]), from.ext_move, sizeof from.ext_move);
+    __builtin_memcpy(&nudge_store_[b][0][0][0], from.nudge, sizeof from.nudge);
+    __builtin_memcpy(&knob_store_[b][0][0][0], from.knob, sizeof from.knob);
+    nudges_any_ = true;                                  // (at worst looked at for nothing)
+    synth_serial_ = synth_serial_ + 1;
+    strip_serial_ = strip_serial_ + 1;
+    ext_serial_ = ext_serial_ + 1;
+    nudge_serial_ = nudge_serial_ + 1;
+    knob_serial_ = knob_serial_ + 1;
+    col_changed();
+}
+
 // All but the movements and the octave pages (those left as they are in `song`).
 void Groove::save_head(Song &song, int tempo, int block) const {
     const Pattern *const from_block = pattern_of(block);
@@ -3629,16 +3660,14 @@ void Groove::voice_motion(int track, int slot, float *half, uint32_t m) {
     trem_level_[slot] = now;
 }
 
-// VIBRATO, RETARD VIB (SPLIT, LOOPER) and DECLIN (30 ms to 5 s; 127: none), as set now.
+// VIBRATO and RETARD VIB (SPLIT, LOOPER), as set now.
 EASYDAW_SMALL_CODE VoiceMoves Groove::voice_moves(int track) const {
     VoiceMoves m;
     const float inv = 1.0f / float(kSoundMax);
     const float vib = track == kVoice2 ? 0.0f : float(strip_now(track, kBassVibrato)) * inv;
-    const int decay = strip_now(track, kVoiceDecay);
     m.vibrato = vib * vib;                               // (a semitone at most)
     if (vib > 0.0f) m.wait = float(strip_now(track, kVibDelay)) * inv * (1.5f * 24000.0f);
-    if (decay < kSoundMax) m.decay = 1.0f / (720.0f * enaga::dsp::exp2(float(decay) * (7.4f * inv)));
-    m.any = vib > 0.0f || decay < kSoundMax;
+    m.any = vib > 0.0f;
     return m;
 }
 

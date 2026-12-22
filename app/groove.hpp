@@ -285,7 +285,10 @@ enum PianoModel : int { kPianoAcoustic, kPianoRhodes, kPianoClavinet, kPianoBell
 // Before version 14 the piano's were RHODES, CLOCHES, MARIMBA, KALIMBA: where they are now.
 constexpr int kPianoBefore14[4] = {kPianoRhodes, kPianoBells, kPianoMarimba, kPianoKalimba};
 constexpr int kInstrumentCount[kTrackCount] = {kKitCount, kBassModelCount, 1, kPadModelCount, kPianoModelCount, 1, 1};
-constexpr int kVolumeStart = 103, kVolumeMax = 127, kVolumeStartV25 = 26, kEchoTimeStart = 3;   // volume 0-32; echo 1-12 sixteenths (3: a dotted eighth)
+constexpr int kVolumeStart = 103, kVolumeMax = 127, kVolumeStartV25 = 26, kEchoTimeStart = 72;   // volume 0-32; TPS DELAI 1-127, DUB's times (72: a dotted eighth)
+// TPS DELAI over 127: whole sixteenths of a song from before version 35 that DUB's times don't name (128 + 5, 7, 9-12),
+// kept as they sounded until the knob is turned.
+constexpr int kEchoWhole = 128, kEchoWholeMax = 12;
 constexpr int kVolumeStartV18 = 8;   // (0-10 before version 19)
 
 // Everything a groove is, as kept on the card (Groove::save_to, load_from).
@@ -573,7 +576,8 @@ struct SongV15 {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 34;   // 34: the octave pages (to_v34)
+constexpr uint32_t kSongVersion = 35;   // 35: TPS DELAI free, on DUB's times (to_v35)
+constexpr uint32_t kSongVersionV34 = 34;   // 34: the octave pages (to_v34)
 constexpr uint32_t kSongVersionV33 = 33;   // 33: DUB a time (0 off, the beat's times named on the way: to_v33)
 constexpr uint32_t kSongVersionV32 = 32;   // 32: POMPE and REPETE gone, NOTE PEIGNE in POMPE's place (to_v32)
 constexpr uint32_t kSongVersionV31 = 31;   // 31: a note's HAUTEUR DUREE FORCE on its own line, each note of a chord its own (to_v31)
@@ -1407,7 +1411,10 @@ public:
     int param_start(int track, int p) const { return chip(track) && (p == kEcho || p == kReverb) ? 0 : kParamStart[kind(track)][p]; }
     void set_instrument(int track, int i);
     int echo_time() const { return echo_time_; }
-    void set_echo_time(int v) { echo_time_ = uint8_t(v < 1 ? 1 : v > 12 ? 12 : v); }
+    void set_echo_time(int v) { echo_time_ = uint8_t(v < 1 ? 1 : v > kEchoWhole + kEchoWholeMax ? 127 : v == kEchoWhole ? 127 : v); }
+    // The knob's place for a TPS DELAI (a whole-steps one's: the nearest), and its time in sixteenths.
+    static int echo_knob(int v);
+    static float echo_steps(int v) { return v > kEchoWhole ? float(v - kEchoWhole) : Dub::steps_of(v); }
 
     // A drum's or the bass's settings (any of the bass's rows gives its one set), and the steps' movements.
     int param(int track, int row, int p) const { return param_[track][param_row(track, row, p)][p]; }

@@ -671,7 +671,7 @@ void blank(Song &song, bool v14, bool v18) {
     for (int p = 0; p < kMasterCount; p++)
         for (int st = 0; st < kMaxSteps; st++) song.master_movements[p][st] = int8_t(kNoMovement);
     song.volume = v18 ? kVolumeStartV18 : kVolumeStartV25;
-    song.echo_time = kEchoTimeStart;
+    song.echo_time = 3;
     for (int t = 0; t < kTrackCount; t++) {
         song.track_volume[t] = v18 ? kTrackVolumeStartV18 : kTrackVolumeStartV25;
         for (int st = 0; st < kMaxSteps; st++) song.volume_movements[t][st] = song.pan_movements[t][st] = int8_t(kNoMovement);
@@ -1198,7 +1198,24 @@ void to_v34(Song &song) {
         const int m = melodic_slot(t), k = song.kinds[t] ? int(song.kinds[t]) - 1 : t;
         if (m >= 0 && paged_kind(k)) split_octaves(song.rows[t], song.movements[t], song.pages[m]);
     }
+    song.version = kSongVersionV34;
+}
+
+// Version 35: TPS DELAI on DUB's times (1-127), no longer 1 to 12 whole sixteenths: each to its name's place, the others as
+// they were (kEchoWhole).
+void to_v35(Song &song) {
+    const int n = song.echo_time < 1 ? 3 : song.echo_time > kEchoWholeMax ? kEchoWholeMax : song.echo_time;
+    song.echo_time = uint8_t(kEchoWhole + n);
+    for (int k = 2; k < Dub::kMarks; k++)
+        if (Dub::kMarkSteps[k] == float(n)) song.echo_time = uint8_t(Dub::kMarkAt[k]);
     song.version = kSongVersion;
+}
+int Groove::echo_knob(int v) {
+    if (v <= kEchoWhole) return v;
+    int near = 1;
+    for (int k = 1; k <= 127; k++)
+        if (__builtin_fabsf(echo_steps(k) - echo_steps(v)) < __builtin_fabsf(echo_steps(near) - echo_steps(v))) near = k;
+    return near;
 }
 
 bool Groove::load_from(Song &song, int *tempo, int block) {
@@ -1216,6 +1233,7 @@ bool Groove::load_from(Song &song, int *tempo, int block) {
     if (song.magic == kSongMagic && song.version == kSongVersionV31) to_v32(song);
     if (song.magic == kSongMagic && song.version == kSongVersionV32) to_v33(song);
     if (song.magic == kSongMagic && song.version == kSongVersionV33) to_v34(song);
+    if (song.magic == kSongMagic && song.version == kSongVersionV34) to_v35(song);
     if (song.magic != kSongMagic || song.version != kSongVersion) return false;
     fit_steps(song);
     for (int t = 0; t < kTrackCount; t++) {
@@ -3974,14 +3992,14 @@ void Groove::render_sends(float *left, float *right, uint32_t frames) {
         for (float *x : all) clean(x, frames);
     }
 
-    // The echo: echo_time sixteenths at the tempo (a dotted eighth as made), ping-pong between the sides. DUB has its own
+    // The echo: TPS DELAI's time at the tempo (echo_steps; a dotted eighth as made), ping-pong between the sides. DUB has its own
     // tape delay (below), its time gliding.
     const float beat = 60.0f / enaga::dsp::clamp(enaga::clock::tempo(), 40.0f, 300.0f);
     const uint32_t sends_from = cycles();
     if (echo_ready_) {
         dub_fx_.process(left, right, frames, master_value(kMasterDub), beat);   // DUB: its own tape delay, woken by its knob
         // Each only while something goes into it, and its tail after (it costs nothing the rest of the time).
-        const float echo_s = enaga::dsp::clamp(0.25f * float(echo_time_) * beat, 0.05f, 0.95f), feedback = 0.45f;
+        const float echo_s = enaga::dsp::clamp(0.25f * echo_steps(echo_time_) * beat, 0.03f, 2.7f), feedback = 0.45f;
         const bool echo_fed = easydaw_energy2(send_l, send_r, frames) > 0.0f;
         if (echo_fed)                                  // its repeats, until 80 dB down
             echo_tail_ = uint32_t((1.0f + echo_s * (-9.2f / enaga::dsp::log(feedback))) * float(ENAGA_SAMPLE_RATE));

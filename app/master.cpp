@@ -359,7 +359,7 @@ void HalfReverb::process(const float *in_l, const float *in_r, float *out_l, flo
 }
 
 bool Dub::init() {
-    delay_.init(1.5f, kRate);
+    delay_.init(2.1f, kRate);
     tape_.init(kRate);
     tape_.set(8.0f, 0.7f, 0.35f, 6000.0f);
     return true;
@@ -423,7 +423,7 @@ void Dub::process(float *left, float *right, uint32_t frames, int choice, float 
     dub_ += (send_to - dub_) * eased(0.2f, frames);                     // (the send glided: no step)
     if (send_to == 0.0f && dub_ < 0.002f) dub_ = 0.0f;
     // The time in steps at the tempo; the delay glides there by itself: that is the cassette.
-    delay_.set(clamp(0.25f * steps_ * beat, 0.02f, 1.4f), awake_ ? feedback : 0.0f, 0.45f, false);
+    delay_.set(clamp(0.25f * steps_ * beat, 0.02f, 2.05f), awake_ ? feedback : 0.0f, 0.45f, false);
     // What goes into the echo without its lows (12 dB an octave under about 180 Hz, simon: a big echo on the bass is
     // only mud); every repeat comes from it, so none brings them back.
     float send_l[kRenderFrames], send_r[kRenderFrames];

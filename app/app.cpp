@@ -908,7 +908,10 @@ public:
         if (t < kMasterAll) master_turn(t, delta);
         else if (t == kSongTempo) set_tempo(tempo_ + delta * tempo_fast());
         else if (t == kSongSwing) groove_.set_swing(groove_.swing() + delta);
-        else groove_.set_echo_time(groove_.echo_time() + delta);
+        else {
+            const int v = Groove::echo_knob(groove_.echo_time()) + delta * (exact_turn_ ? 1 : accel(127));
+            groove_.set_echo_time(v > 127 ? 127 : v);
+        }
         if (t == kMasterScale || t == kMasterKey) { show_text(t == kMasterScale ? kScaleNames[song_value(t)] : kPitchNames[song_value(t)]); return; }
         if (t == kMasterDub) {                         // DUB: its time, named near a beat's (each turn wakes it)
             char text[22] = "DUB: ";
@@ -925,14 +928,9 @@ public:
             show_text(text);
             return;
         }
-        if (t == kSongEcho) {                          // TPS DELAI: in steps (sixteenths), as ECHO TEMPS (simon)
+        if (t == kSongEcho) {                          // TPS DELAI: named as DUB's (simon)
             char text[22] = "TPS DELAI: ";
-            int i = 11;
-            const int n = song_value(t);
-            if (n >= 10) text[i++] = char('0' + n / 10);
-            text[i++] = char('0' + n % 10);
-            for (const char *u = " PAS"; *u; u++) text[i++] = *u;
-            text[i] = 0;
+            echo_text(text + 11, song_value(t));
             show_text(text);
             return;
         }
@@ -1491,7 +1489,7 @@ public:
             if (t < kMasterAll) *lo = kMasterMin[t], *hi = kMasterMax[t];
             else if (t == kSongTempo) *lo = kTempoMin, *hi = kTempoMax;
             else if (t == kSongSwing) *lo = kSwingMin, *hi = kSwingMax;
-            else *lo = 1, *hi = 12;
+            else *lo = 1, *hi = 127;
             return;
         }
         if (kit_target(t) >= 0) { *hi = Groove::kit_most(kit_target(t)), *lo = -*hi; return; }
@@ -1503,7 +1501,7 @@ public:
         else if (mod2_target(t)) *hi = kSoundMax;
         else if (t >= kModT) *hi = kSoundMax;   // (PISTE strip ones too, 0-127)
         else if (t >= kSynthT) *lo = Groove::kSynthMin[t - kSynthT], *hi = Groove::kSynthMax[t - kSynthT];
-        else if (t == kEchoTime) *lo = 1, *hi = 12;
+        else if (t == kEchoTime) *lo = 1, *hi = 127;
         else if (reverse_target(t)) *hi = 1;
         else if (t == 24) *lo = -kSlopeMax, *hi = kSlopeMax;
         else if (t >= 20) *lo = is_voice(track_) && t >= 22 ? -kFineMax : 0, *hi = kFineMax;
@@ -1543,6 +1541,17 @@ public:
         out[i] = 0;
     }
 
+    // TPS DELAI: as DUB; an older song's whole steps, until turned, in steps.
+    static void echo_text(char *out, int v) {
+        if (v <= kEchoWhole) { dub_text(out, v); return; }
+        int i = 0;
+        v -= kEchoWhole;
+        if (v >= 10) out[i++] = char('0' + v / 10);
+        out[i++] = char('0' + v % 10);
+        for (const char *u = " PAS"; *u; u++) out[i++] = *u;
+        out[i] = 0;
+    }
+
     // What a setting shows: its value, or for the scale and the key their names.
     void target_text(char *out, int t) {
         const int v = target_value(t);
@@ -1563,14 +1572,7 @@ public:
             return;
         }
         if (!song_owner() && t >= kStripT && !mod2_target(t) && echo_words(out, strip_k(t), v)) return;   // ECHO REPET / TEMPS: in words
-        if ((song_owner() && t == kSongEcho) || (!song_owner() && t == kEchoTime)) {   // TPS DELAI: in steps
-            int i = 0;
-            if (v >= 10) out[i++] = char('0' + v / 10);
-            out[i++] = char('0' + v % 10);
-            for (const char *u = " PAS"; *u; u++) out[i++] = *u;
-            out[i] = 0;
-            return;
-        }
+        if ((song_owner() && t == kSongEcho) || (!song_owner() && t == kEchoTime)) { echo_text(out, v); return; }
         if (!song_owner() && t == 11 && arp_track()) {   // OCTAVE ARP: 1 to 3 octaves
             const char *const kOct[3] = {"1 OCT", "2 OCT", "3 OCT"};
             const char *n = kOct[Groove::arp_octaves(v) - 1];
@@ -1692,7 +1694,7 @@ public:
             break;
         case kPicEnv: if (same_text(name, "WAH")) v.a = v.a ? 76 + v.a * 51 / 127 : 64; break;
         case kPicDelay:                                // (> DELAI: how much; TPS DELAI, the song's: how far apart)
-            v.b = (groove_.echo_time() - 1) * 127 / 11;
+            v.b = Groove::echo_knob(groove_.echo_time());
             if (song_owner()) v.a = 100;
             break;
         case kPicChop: v.a = Groove::chop_choice(target_value(t)); break;

@@ -39,6 +39,7 @@ void data_path(const char *name, char *out, uint32_t max) { slot_path(g_slot, na
 constexpr const char *kLastSlotFile = "MORCEAU.BIN";
 constexpr const char *kLanguageFile = "LANGUE.BIN";
 constexpr const char *kBandFile = "AIDE.BIN";   // the help band (F3): 1 on
+constexpr const char *kClockFile = "HORLOGE.BIN";   // HORLOGE OUT, IN: a signed byte each, ms
 constexpr const char *kFavouritesFile = "FAVORIS.BIN";   // each song's icon (MORCEAUX, VALUE): 0 none
 
 // "SON<row + 1>.WAV"
@@ -269,6 +270,22 @@ bool load_band() {
     slot_path(0, kBandFile, path, sizeof path);
     uint8_t b = 0;
     return enaga::files::read_all(path, &b, 1) != 1 || b != 0;   // (never chosen: on, for a first evening)
+}
+
+void save_clock_ms(const int *ms) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, kClockFile, path, sizeof path);
+    const int8_t b[2] = {int8_t(ms[0]), int8_t(ms[1])};
+    enaga::files::make_folder(enaga::files::data_folder());
+    enaga::files::save(path, b, sizeof b);
+}
+
+void load_clock_ms(int *ms, int most) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, kClockFile, path, sizeof path);
+    int8_t b[2] = {};
+    if (enaga::files::read_all(path, b, sizeof b) != int32_t(sizeof b)) b[0] = b[1] = 0;
+    for (int k = 0; k < 2; k++) ms[k] = b[k] < -most || b[k] > most ? 0 : b[k];
 }
 
 void save_favourites(const uint8_t *icons) {

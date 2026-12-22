@@ -428,6 +428,8 @@ public:
         set_english(language == 1);
         choose_language_ = language < 0;
         band_ = load_band();
+        load_clock_ms(clock_ms_, Lead::kMostMs);
+        song_clock_.set_early(clock_ms_[0], clock_ms_[1]);
         const int last = load_last_slot();
         if (last < 0) save_last_slot(0);               // the first time: song 1, empty
         open_slot(last < 0 ? 0 : last, last < 0);
@@ -1005,6 +1007,8 @@ public:
     static constexpr int kCrunchT = 59, kVibDelayT = 60, kBassWidthT = 61, kFilterEnvT = 62;   // 59: CRUNCH (PISTE D4) 60: RETARD VIB (pad), 61: LARGEUR ONDE (bass), 62: ENVELOPPE (the filter's)
     static constexpr int kAutoPanT = 66, kFreqT = 67, kBendT = 68, kMidiOutT = 69, kMidiInT = 70;
     static constexpr int kTremT = 71, kTremRateT = 72, kUnisonT = 73, kUnisonGapT = 74, kRobotVoiceT = 75;   // the voices' SYNTHESE (strip lanes)   // 69-70: CANAL OUT / IN (MIDI D)   // 68: PITCH (MIDI A D, a pitch bend that springs back)  // PISTE C4 AUTOPAN; A1 FREQUENCE (the drums' and voices' filter: TRK 2-4 keep FILTRE, 3)
+    static constexpr int kClockOutT = 76, kClockInT = 77;   // MIDI D3-D4: HORLOGE OUT / IN, ms, + early (the unit's, the same on every track and song: Lead)
+    static bool clock_target(int t) { return t == kClockOutT || t == kClockInT; }
     static bool mod2_target(int t) { return t >= kModT2 && t < kModT2 + 3; }
     int strip_k(int t) const {
         if (t == kBassWidthT) return Groove::kBassWidth;
@@ -1159,13 +1163,13 @@ public:
         const int kind = groove_.kind(track_);
         if (menu_midi()) {   // A NOTES (the track's knobs over its notes) B ARPEGE C ECHO MIDI (a note's own: a STEP held)
             static const int8_t kMidi[kTrackCount][4][4] = {
-                {{0, 2, 4, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}, {kMidiOutT, kMidiInT, -1, -1}},     // drums
-                {{0, 2, 4, kBendT}, {-1, -1, -1, -1}, {42, 43, 44, -1}, {kMidiOutT, kMidiInT, -1, -1}},     // bass
-                {{0, 2, 4, kBendT}, {11, -1, -1, -1}, {-1, -1, -1, -1}, {kMidiOutT, kMidiInT, -1, -1}},     // SPLIT: HASARD (which slice a pad plays)
-                {{0, 2, 4, kBendT}, {7, 11, 49, -1}, {42, 43, 44, -1}, {kMidiOutT, kMidiInT, -1, -1}},      // pad: ARPEGE OCTAVE ARP VIT ARP
-                {{0, 2, 4, kBendT}, {7, 11, 49, -1}, {42, 43, 44, -1}, {kMidiOutT, kMidiInT, -1, -1}},      // piano
-                {{0, 2, 4, kBendT}, {-1, -1, -1, -1}, {-1, -1, -1, -1}, {kMidiOutT, kMidiInT, -1, -1}},     // KEY
-                {{0, 2, 4, kBendT}, {-1, -1, -1, -1}, {-1, -1, -1, -1}, {kMidiOutT, kMidiInT, -1, -1}}};    // LOOPER
+                {{0, 2, 4, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}},     // drums
+                {{0, 2, 4, kBendT}, {-1, -1, -1, -1}, {42, 43, 44, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}},     // bass
+                {{0, 2, 4, kBendT}, {11, -1, -1, -1}, {-1, -1, -1, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}},     // SPLIT: HASARD (which slice a pad plays)
+                {{0, 2, 4, kBendT}, {7, 11, 49, -1}, {42, 43, 44, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}},      // pad: ARPEGE OCTAVE ARP VIT ARP
+                {{0, 2, 4, kBendT}, {7, 11, 49, -1}, {42, 43, 44, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}},      // piano
+                {{0, 2, 4, kBendT}, {-1, -1, -1, -1}, {-1, -1, -1, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}},     // KEY
+                {{0, 2, 4, kBendT}, {-1, -1, -1, -1}, {-1, -1, -1, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}}};    // LOOPER
             return kMidi[kind][bank][k];
         }
         if ((pencil_synth() || menu_synth()) && groove_.chip(track_)) {   // 8 BITS (chip.hpp), in the same grid
@@ -1257,6 +1261,26 @@ public:
         groove_.set_synth(track, row, k, groove_.synth_get(track, row, k) + delta);
         if (moved) groove_.clear_synth_movements(track, row, k), show_text("AUTO EFFACEE");
         else show_value(name, groove_.synth_get(track, row, k), two);
+    }
+    // HORLOGE OUT / IN (simon: a button to turn until it sounds together): how early the clock goes out, how early EasyDAW
+    // plays on the one it follows, for what the other machine takes to answer. Kept for the unit, never recorded.
+    void clock_turn(int t, int ms) {
+        int &kept = clock_ms_[t - kClockOutT];
+        ms = ms < -Lead::kMostMs ? -Lead::kMostMs : ms > Lead::kMostMs ? Lead::kMostMs : ms;
+        if (ms != kept) kept = ms, song_clock_.set_early(clock_ms_[0], clock_ms_[1]), keep_small(kSmallClock);
+        char text[22];
+        const char *name = tr(target_name(t));
+        int i = 0;
+        for (; name[i] && i < 12; i++) text[i] = name[i];
+        text[i++] = ':', text[i++] = ' ';
+        ms_text(text + i, ms);
+        show_text(text);
+    }
+    static void ms_text(char *out, int ms) {   // "+12MS"
+        const int n = ms < 0 ? -ms : ms;
+        if (ms != 0) *out++ = ms > 0 ? '+' : '-';
+        if (n > 9) *out++ = char('0' + n / 10);
+        *out++ = char('0' + n % 10), *out++ = 'M', *out++ = 'S', *out = 0;
     }
     // A PISTE setting of TRK 2-4, as synth_turn: STEP held, that step; REC playing, where it plays; else the setting.
     void strip_turn(int k, int delta, const char *name) {
@@ -1381,6 +1405,7 @@ public:
         if (t == kEchoTime) return false;
         if (drum_k(t) >= 4) return groove_.synth_moving(kDrums, selected_[kDrums], drum_k(t));
         if (mod2_target(t)) return groove_.synth_moving(track_, 0, t - kModT2 + 12);
+        if (clock_target(t)) return false;
         if (t >= kStripT) return groove_.strip_moving(track_, strip_k(t));
         if (t >= kModT) return groove_.synth_moving(track_, 0, t - kModT);
         if (t >= kSynthT) return groove_.synth_moving(kDrums, selected_[kDrums], t - kSynthT);
@@ -1416,6 +1441,8 @@ public:
         if (t == kBendT) return "PITCH";
         if (t == kMidiOutT) return "CANAL OUT";
         if (t == kMidiInT) return "CANAL IN";
+        if (t == kClockOutT) return "HORLOGE OUT";
+        if (t == kClockInT) return "HORLOGE IN";
         if (t >= kTremT && t <= kRobotVoiceT) { static const char *const kVoiceNames[5] = {"TREMOLO", "VIT TREMOLO", "UNISSON", "ECART", "VOIX ROBOT"}; return kVoiceNames[t - kTremT]; }
         if (mod2_target(t)) return mod_name(groove_.kind(track_), t - kModT2 + 8);
         if (t >= kFlangeT) return t == kFlangeT ? "FLANGER" : "TEMPS FLANG";
@@ -1446,7 +1473,7 @@ public:
         if (t < 8) return effect_param(t % 4, t >= 4) == kPitch;
         if (t == kEchoTime) return false;
         if (drum_k(t) >= 0) return Groove::kSynthMin[drum_k(t)] < 0;
-        if (t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || (t == kDuckT && track_ == kDrums) || split_fall(t) || scratch_target(t)) return true;
+        if (clock_target(t) || t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || (t == kDuckT && track_ == kDrums) || split_fall(t) || scratch_target(t)) return true;
         if (mod2_target(t)) return false;
         if (t >= kModT) return false;
         if (t >= 20) return !reverse_target(t) && (t == 24 || (is_voice(track_) && t >= 22));
@@ -1462,6 +1489,7 @@ public:
         if (t == kEchoTime) return song_value(kSongEcho);
         if (drum_k(t) >= 0) return groove_.synth_now(kDrums, selected_[kDrums], drum_k(t));
         if (mod2_target(t)) return groove_.synth_now(track_, 0, t - kModT2 + 12);
+        if (clock_target(t)) return clock_ms_[t - kClockOutT];
         if (t >= kStripT) return groove_.strip_now(track_, strip_k(t));
         if (t >= kModT) return groove_.synth_now(track_, 0, t - kModT);
         if (t >= 20) { const int v = value_now(selected_[track_], kStepParams[t - 20]); return t == 20 && v < 0 ? 0 : v; }
@@ -1545,6 +1573,8 @@ public:
             synth_turn(kDrums, drum_k(t), delta * accel(127), target_name(t));
         } else if (mod2_target(t)) {
             synth_turn(track_, t - kModT2 + 12, delta * accel(kSoundMax), target_name(t));
+        } else if (clock_target(t)) {
+            clock_turn(t, clock_ms_[t - kClockOutT] + delta);   // (a notch, a ms)
         } else if (t >= kStripT) {
             strip_turn(strip_k(t), scratch_target(t) ? delta * 3 : delta * accel(kSoundMax), target_name(t));   // (SCRATCH: the hand's own place, never faster than it)
         } else if (t >= kModT) {
@@ -1582,6 +1612,8 @@ public:
         } else if (mod2_target(t)) {
             groove_.clear_synth_movements(track_, 0, t - kModT2 + 12);
             if (reset) groove_.set_synth(track_, 0, t - kModT2 + 12, groove_.synth_start(track_, t - kModT2 + 12));
+        } else if (clock_target(t)) {
+            if (reset) clock_turn(t, 0);
         } else if (t >= kStripT) {
             groove_.clear_strip_movements(track_, strip_k(t));
             if (reset) groove_.set_strip(track_, strip_k(t), Groove::strip_start(track_, strip_k(t)));
@@ -1649,6 +1681,7 @@ public:
         else if (t < 16) *hi = kSoundMax;
         else if (drum_k(t) >= 0) *lo = Groove::kSynthMin[drum_k(t)], *hi = Groove::kSynthMax[drum_k(t)];
         else if (t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || (t == kDuckT && track_ == kDrums) || split_fall(t) || scratch_target(t)) *lo = -64, *hi = 64;
+        else if (clock_target(t)) *lo = -Lead::kMostMs, *hi = Lead::kMostMs;
         else if (t == kMidiOutT || t == kMidiInT) *hi = 16;   // (0: OFF)   // ENVELOPPE (FILTRE), PUNCH: two-way, centred
         else if (mod2_target(t)) *hi = kSoundMax;
         else if (t >= kModT) *hi = kSoundMax;   // (PISTE strip ones too, 0-127)
@@ -1771,6 +1804,7 @@ public:
             out[i] = 0;
             return;
         }
+        if (!song_owner() && clock_target(t)) { ms_text(out, v); return; }
         if (!song_owner() && t == kStripT + Groove::kArpSpeed && arp_track()) { arp_text(out, v); return; }
         if (!song_owner() && t >= kStripT && !mod2_target(t) && echo_words(out, strip_k(t), v)) return;   // ECHO REPET / TEMPS: in words
         if ((song_owner() && t == kSongEcho) || (!song_owner() && t == kEchoTime)) { echo_text(out, v); return; }
@@ -5087,7 +5121,7 @@ private:
         return false;
     }
     // The small files a turn of a knob changes (icons, names, CHANSON's recording): at once stopped, else at STOP.
-    enum : uint8_t { kSmallFavourites = 1, kSmallNames = 2, kSmallLiveIcons = 4, kSmallChanson = 8, kSmallBand = 16 };
+    enum : uint8_t { kSmallFavourites = 1, kSmallNames = 2, kSmallLiveIcons = 4, kSmallChanson = 8, kSmallBand = 16, kSmallClock = 32 };
     void keep_small(uint8_t which) {
         small_ |= which;
         if (!song_clock_.running()) flush_small();
@@ -5097,6 +5131,7 @@ private:
         small_ = 0;
         if (now & kSmallFavourites) save_favourites(favourite_);
         if (now & kSmallBand) save_band(band_);
+        if (now & kSmallClock) save_clock_ms(clock_ms_);
         if (now & kSmallNames) live_names_save(live_names_, sizeof live_names_);
         if (now & kSmallLiveIcons) live_icons_save(live_icons_, sizeof live_icons_);
         if (now & kSmallChanson) put(kChansonFile, chanson_, sizeof chanson_);
@@ -6471,7 +6506,7 @@ private:
             show_text(a < 0 ? text : "PAS ICI");
             return;
         }
-        if (a >= 8 && a < 12 && melodic_slot(track_) < 0) { show_text("PAS ICI"); return; }   // (the voices' ATTAQUE...: one for the track, no step has its own)
+        if (clock_target(a) || (a >= 8 && a < 12 && melodic_slot(track_) < 0)) { show_text("PAS ICI"); return; }   // (the voices' ATTAQUE...: one for the track, no step has its own)
         aim_knobs();
         const int v = groove_.knob_mod(track_, k, step_held_) + delta * (fast_ > 1 ? 5 : 1);
         groove_.set_knob_mod(track_, k, step_held_, v);
@@ -6484,7 +6519,7 @@ private:
             for (int k = 0; k < 4; k++) {
                 const int a = knob_of(t, k);
                 int kind = Groove::kKnobNone, x = 0, row = 0;
-                if (a < 0 || a == kEchoTime) {
+                if (a < 0 || a == kEchoTime || clock_target(a)) {
                 } else if (a < 8) kind = Groove::kKnobParam, x = effect_param(a % 4, a >= 4);
                 else if (a < 12) { if (t != kDrums) kind = Groove::kKnobSynth, x = a - 8; }
                 else if (a < 16) kind = Groove::kKnobTone, x = a - 12;
@@ -7305,6 +7340,7 @@ private:
     uint32_t wave_key_[3] = {0xffffffffu, 0, 0};   // a voice's pad drawn: which (track * 8 + row), from, to
     int16_t pad_wave_[124] = {};
     Lead song_clock_;                          // the clock the steps follow, ahead of Enaga's by the sound's delay
+    int clock_ms_[2] = {0, 0};                 // HORLOGE OUT, IN
     bool stopped_outside_ = false;             // another machine's clock stopped: the song to keep
     volatile double loop_rec_at_ = 0.0;        // the LOOPER's recording: the transport's position (ticks) as it began
     volatile bool loop_rec_running_ = false, loop_rec_taken_ = true;   // (written by audio once armed)

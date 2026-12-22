@@ -102,13 +102,19 @@ Lâcher le `STEP` : fini. `CLR` pendant qu'on le tient efface les réglages du p
 | **A NOTES** | HAUTEURS, DUREES, FORCES | HAUTEURS, DUREES, FORCES, PITCH | HAUTEURS, DUREES, FORCES, PITCH | HAUTEURS, DUREES, FORCES, PITCH | HAUTEURS, DUREES, FORCES, PITCH |
 | **B ARPEGE** | | | | ARPEGE, OCTAVE ARP, VIT ARP | HASARD (quel morceau joue un pad) |
 | **C ECHO MIDI** | | | COMBIEN, TOUS LES, FAIBLIT | COMBIEN, TOUS LES, FAIBLIT | |
-| **D CANAUX** | CANAL OUT, CANAL IN | CANAL OUT, CANAL IN | CANAL OUT, CANAL IN | CANAL OUT, CANAL IN | CANAL OUT, CANAL IN |
+| **D CANAUX** | CANAL OUT, CANAL IN, HORLOGE OUT, HORLOGE IN | CANAL OUT, CANAL IN, HORLOGE OUT, HORLOGE IN | CANAL OUT, CANAL IN, HORLOGE OUT, HORLOGE IN | CANAL OUT, CANAL IN, HORLOGE OUT, HORLOGE IN | CANAL OUT, CANAL IN, HORLOGE OUT, HORLOGE IN |
 
 - `HAUTEURS`, `DUREES`, `FORCES` agissent sur toutes les notes sans les effacer : `HAUTEURS` transpose, `DUREES` multiplie les durées (0 = telles quelles, -8 = moitié, +8 = double), `FORCES` règle le niveau. Ces trois-là ne s'enregistrent pas. Pour une seule note : tenir son `STEP`.
 - `PITCH` : comme la molette d'un clavier, les notes qui jouent montent ou descendent (jusqu'à 2 demi-tons) ; lâché, il revient à 0 tout seul. Avec `REC`, le geste s'enregistre. Il agit aussi sur `PIANO`, `METAL`, `MARIMBA` et `KALIMBA`.
 - `ARPEGE` : OFF, HAUT, BAS, HAUT-BAS, BAS-HAUT ou HASARD. `OCTAVE ARP` : 1 à 3 octaves, réparties autour de l'accord (des notes plus basses et plus hautes). `VIT ARP` : le temps entre deux notes, écrit comme il est joué, au tempo du morceau : `1/2` tout à gauche (une note tous les deux temps), puis `1/4.` `1/4` `1/8.` `1/8` `1/16` `1/32`. Entre deux, le nombre ; tout près d'un temps rond, `▲` ou `▼` dit de quel côté tourner, souligné, on est pile dessus. Après `1/32`, le dernier tiers du bouton (un point marque où il commence) : le nom devient `STRUM` et la valeur, l'écart entre deux notes ; l'accord est balayé une seule fois, comme sur une guitare, avec ses notes à lui seulement et un petit silence entre chacune (de 80 à 10 millisecondes), puis plus rien jusqu'à l'accord suivant. `ARPEGE` choisit le sens (HAUT-BAS et BAS-HAUT : un sens, puis l'autre à l'accord suivant), et `OCTAVE ARP`, grisé, n'y fait rien. L'accord d'un coup : `ARPEGE` sur OFF.
 - `ECHO MIDI` rejoue les notes elles-mêmes (le délai, lui, répète le son) : `COMBIEN` de fois, `TOUS LES` combien de pas ; `FAIBLIT` : chaque répétition est plus douce, et s'en va plus vite si on monte le bouton.
 - `CANAL OUT` (OFF, 1-16) : chaque note de la piste (séquence, pads, arpège, écho) part aussi en MIDI, par la prise MIDI et l'USB. `CANAL IN` (OFF, 1-16) : un clavier MIDI sur ce canal joue la piste comme ses pads, et s'enregistre avec `REC`. Batterie, SPLIT et LOOPER : les notes 36 à 43 (DO 1 à SOL 1) = les 8 pads ; les autres pistes jouent la note exacte reçue.
+- `HORLOGE OUT` et `HORLOGE IN` (de -50 à +50 ms) : pour caler EasyDAW avec une autre machine, à l'oreille. `HORLOGE OUT` : l'horloge envoyée part plus tôt (`+`) ou plus tard (`-`) que le son, pour une machine qui met du temps à répondre. `HORLOGE IN` : EasyDAW joue plus tôt (`+`) ou plus tard (`-`) que l'horloge qu'il suit. À 0, le son tombe sur l'horloge. Les mêmes sur toutes les pistes et tous les morceaux, gardés sur la carte.
+
+### Jouer avec d'autres machines
+
+- **EasyDAW mène** : dans les `SETTINGS` d'Enaga, `CLOCK OUT` sur `ON` (MIDI, prise ou USB) ; la prise SYNC envoie toujours (2 impulsions par temps), sauf si `SYNC OUT` est coupé.
+- **EasyDAW suit** : `CLOCK SRC` sur `MIDI` ou `SYNC`. C'est l'autre machine qui lance, arrête et donne le tempo : ici, `PLAY` et le tempo ne changent rien, et `STOP` arrête seulement l'enregistrement. La toute première note arrive environ 17 ms après l'autre machine, puis tout est calé.
 
 ### Enregistrer les mouvements
 

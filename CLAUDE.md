@@ -73,6 +73,8 @@ tests on the device; replies to them are short and in simple French.
 - Two chains (`docs/DEVELOPERS.md`): steps are sequenced 3 jobs before they are heard (`Groove::kLeadJobs`); a track neither open nor just played
   is computed two jobs at once in free time (`Groove::work_ahead`), the open one (`set_live_track`) when due, its pads undelayed. A note goes through
   `start()`/`play_filed`, a track's per-job state through `compute(t, at, frames)`, an automation through `cols_`; host test `chains`.
+- The steps follow `song_clock_` (`app/lead.hpp`), ahead of Enaga's clock by the sound's delay, so that MIDI clock and SYNC meet the sound: start, stop and read
+  that one, never `enaga::clock` (but `tempo()`, `set_tempo()`). A longer ring or lead: `kLeadBlocks`, `kFollowFrames` change with it (host test `lead`).
 - The sound is computed ahead (`app/ahead.hpp`): `audio()` files ticks, clock state and input and plays the job
   filed 4 blocks earlier; `render_pending()` (top of `update()` and `draw()`) computes the jobs, `audio()` only when the
   main context is busy elsewhere; also inside `lights()` and at the end of `update()` (an LED changed holds 0.1 ms; Enaga sleeps

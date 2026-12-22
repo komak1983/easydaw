@@ -9,6 +9,8 @@
 //                   heard. The sound comes no later than before.
 //   MIDI, SYNC      the first step can't be known before it comes: heard 17 ms late, as before. Then this clock runs up to a
 //                   quarter faster until it has its lead, before the second 16th.
+// HORLOGE OUT and HORLOGE IN (MIDI D) add to it: a machine that takes 10 ms to answer is sent its clock 10 ms early.
+// Turned while playing, this clock glides to its new place.
 // Once started it is held to Enaga's position by its speed alone: every tick is given once, in order, and what a
 // shaky outside clock does to Enaga's position (it waits at each clock for the next) is smoothed on the way.
 //
@@ -26,9 +28,8 @@
 
 namespace easydaw {
 
-constexpr uint32_t kLeadBlocks = 12;             // INT: Enaga's blocks from this clock's first tick to Enaga's (measured: 16.0 ms)
-constexpr float kLeadFrames = float(kLeadBlocks * kHalfFrames);   // then the same: clocks and steps both leave at the start of their tick's block
-constexpr float kFollowFrames = 800.0f;          // MIDI, SYNC: and the clock taken at the block after it came
+constexpr uint32_t kLeadBlocks = 12;             // INT: Enaga's blocks from a tick given to its sound (measured: 16.0 ms; clocks and steps both leave at a block's start)
+constexpr int32_t kFollowFrames = 800;           // MIDI, SYNC: the same and half a block, the clock taken at the block after it came
 
 class Lead {
 public:
@@ -70,6 +71,9 @@ public:
         }
         return s;
     }
+    // HORLOGE OUT, IN, ms (+: the clock sent earlier than the sound; the sound earlier than the clock followed).
+    static constexpr int kMostMs = 50;
+    void set_early(int out_ms, int in_ms) { early_out_ = out_ms; early_in_ = in_ms; }
     static bool outside() { return enaga::clock::source() != ENAGA_CLOCK_INTERNAL; }   // following another machine
 
     // ---- audio() ----
@@ -78,18 +82,23 @@ public:
     __attribute__((noinline)) uint32_t block(Tick *out, uint32_t max, State &now) {
         const State real = enaga::clock::state();
         const bool internal = real.source == ENAGA_CLOCK_INTERNAL;
+        // How far ahead of Enaga's to be, in frames; below 0 (HORLOGE), behind it.
+        const int32_t ahead = internal ? int32_t(kLeadBlocks * kHalfFrames) - 48 * early_out_ : kFollowFrames + 48 * early_in_;
         if (asked_ != seen_) {
             seen_ = asked_;
             due_ = 0;
             on_ = what_ == kPlay && internal;
             met_ = false;
-            if (on_) begin(0);
+            // Enaga's clock starts this many blocks after this one; before it, at once, and this one waits.
+            const int32_t after = (ahead + int32_t(kHalfFrames) / 2) >> 6;
+            if (on_) begin(0), start_in_ = after > 1 ? after - 1 : 0, wait_ = after < 1;
         }
         if (real.running) {
             const bool again = met_ && real.position + 24u < last_;   // (stopped and started within a block)
             if (!internal && (!on_ || !met_ || again)) {
                 Tick first[1];
                 begin(enaga::clock::ticks(first, 1) ? first[0].tick : real.position);
+                wait_ = ahead < 0;
                 on_ = true;
             }
             if (on_) met_ = true;
@@ -103,13 +112,14 @@ public:
             const float per_frame = real.tempo * float(ENAGA_CLOCK_PPQN) / (60.0f * float(ENAGA_SAMPLE_RATE));
             float speed = 1.0f;
             if (met_) {
-                const float lead = per_frame * (internal ? kLeadFrames : kFollowFrames) - per_frame * float(kHalfFrames);
-                speed = follow(float(int32_t(real.position - whole_)) + (real.fraction - frac_) + lead);
-            } else if (blocks_ + 1 == kLeadBlocks) {
+                const float behind = float(int32_t(real.position - whole_)) + (real.fraction - frac_) + per_frame * float(ahead - int32_t(kHalfFrames));
+                if (behind > -0.01f) wait_ = false;
+                speed = follow(behind);
+            } else if (blocks_++ == start_in_) {
                 due_ = 1;                          // (started from the main context, Enaga's clock ticks from the next block)
             }
-            blocks_++;
-            const float step = per_frame * speed, end = frac_ + step * float(kHalfFrames);
+            if (wait_) speed = 0.0f;
+            const float step = per_frame * speed, end = frac_ + step * float(kHalfFrames);   // (speed 0: no tick)
             // The ticks from next_ on that fall in it. (next_ is whole_, just begun, or whole_ + 1.)
             for (float at = float(int32_t(next_ - whole_)); at < end && n < max; at += 1.0f) {
                 const float frame = at > frac_ ? (at - frac_) / step : 0.0f;
@@ -151,7 +161,10 @@ private:
     volatile int what_ = kStop, due_ = 0;
     State out_ = {};
     bool on_ = false, met_ = false;                // audio() only from here: running; Enaga's clock seen running with it
-    uint32_t whole_ = 0, next_ = 0, last_ = 0, blocks_ = 0;
+    bool wait_ = false;                            // at its first tick until Enaga's clock is far enough (HORLOGE)
+    volatile int early_out_ = 0, early_in_ = 0;
+    uint32_t whole_ = 0, next_ = 0, last_ = 0;
+    int32_t blocks_ = 0, start_in_ = 0;
     float frac_ = 0.0f;
 };
 

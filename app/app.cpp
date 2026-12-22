@@ -324,17 +324,36 @@ void big_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey, 
             if (glyphs[j * ENAGA_SCREEN_W + i]) canvas.rect(x + i * scale, y + j * scale, scale, scale, grey);
 }
 
+// Drawn at each screen while a song plays: the letters read once a name, kept as 7 rows of bits, only the lit dots written.
 void tall_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey) {
     constexpr int kH = 7, kW = 9 * 6, kTop = ENAGA_SCREEN_H - 8;
-    uint8_t *px = canvas.data() + kTop * ENAGA_SCREEN_W;
-    uint8_t saved[8 * ENAGA_SCREEN_W], glyphs[kH][kW];
-    for (int i = 0; i < 8 * ENAGA_SCREEN_W; i++) saved[i] = px[i], px[i] = 0;
-    put_text(canvas, 0, kTop, s, 15);
-    for (int j = 0; j < kH; j++) for (int i = 0; i < kW; i++) glyphs[j][i] = px[j * ENAGA_SCREEN_W + i];
-    for (int i = 0; i < 8 * ENAGA_SCREEN_W; i++) px[i] = saved[i];
-    for (int j = 0; j < kH; j++)                       // (the middle row once: 13 rows, the same above and below)
-        for (int i = 0; i < kW; i++)
-            if (glyphs[j][i]) canvas.rect(x + i, y + 2 * j - (j > 3 ? 1 : 0), 1, j == 3 ? 1 : 2, grey);
+    static char kept[12] = {1};                        // (no name yet)
+    static uint32_t bits[kH][2];                       // 27 dots each, the first at bit 0
+    int n = 0;
+    while (n < 11 && s[n] && s[n] == kept[n]) n++;
+    if (n == 11 || s[n] != kept[n]) {
+        uint8_t *px = canvas.data() + kTop * ENAGA_SCREEN_W;
+        uint8_t saved[8 * ENAGA_SCREEN_W];
+        for (int i = 0; i < 8 * ENAGA_SCREEN_W; i++) saved[i] = px[i], px[i] = 0;
+        put_text(canvas, 0, kTop, s, 15);
+        for (int j = 0; j < kH; j++)
+            for (int h = 0; h < 2; h++) {
+                uint32_t row = 0;
+                for (int i = 0; i < kW / 2; i++) if (px[j * ENAGA_SCREEN_W + h * (kW / 2) + i]) row |= 1u << i;
+                bits[j][h] = row;
+            }
+        for (int i = 0; i < 8 * ENAGA_SCREEN_W; i++) px[i] = saved[i];
+        for (n = 0; n < 11 && s[n]; n++) kept[n] = s[n];
+        kept[n] = 0;
+    }
+    uint8_t *to = canvas.data() + y * ENAGA_SCREEN_W + x;
+    for (int j = 0; j < 2 * kH - 1; j++, to += ENAGA_SCREEN_W) {   // (the middle row once: 13 rows, the same above and below)
+        const int from = j < 7 ? j / 2 : (j + 1) / 2;
+        for (int h = 0; h < 2; h++) {
+            uint8_t *d = to + h * (kW / 2);
+            for (uint32_t row = bits[from][h]; row; row >>= 1, d++) if (row & 1) *d = grey;
+        }
+    }
 }
 
 // Small pictures, a row of text each ('#' lit), for those who don't read yet: the tracks (11 by 11) and the
@@ -1024,7 +1043,7 @@ public:
         else mix_turn_value(t, which, groove_.mix(t, which));
     }
     void mix_turn_value(int, int which, int v) {
-        if (which == kMixVolume) volume_until_ = now_ + 1500;   // (its number, by the bar at the top)
+        if (which == kMixVolume) volume_until_ = now_ + 1500, volume_track_ = track_;   // (its number, by the bar at the top)
         if (which != kMixVolume || mode_ == kOverview) show_value(which == kMixVolume ? "VOLUME PISTE" : kMixNames[which], v, which != kMixVolume);
     }
     void reset_mix(int which) {
@@ -4959,7 +4978,7 @@ public:
         ahead_.main_alive();
         if (exporting_ == kExporting) { now_ = ms; run_export(); return; }
         flush_flips(ms);                       // (a knob reading held back: taken now if nothing came after)
-        groove_.set_meters(mode_ == kOverview ? Groove::kAllMeters : track_);   // (GLOBAL: every track and the mix; else the one at the top)
+        groove_.set_meters(true, mode_ == kOverview);   // (the bar at the top is always there; the mix's in GLOBAL only)
         if (mode_ == kPlaying && bank_ >= 0 && bank_ < 4 && step_held_ < 0) menu_group_ = bank_;   // (opened again there)
         if (groove_.knobs_any()) aim_knobs();  // (STEP + A-D: what each knob moves, its value as set)
         render_pending();                      // the sound first: what audio() filed since (app/ahead.hpp)
@@ -5439,7 +5458,7 @@ public:
             groove_.take_meters(track_, &l, &r);
             const float m = l > r ? l : r, g = groove_.track_gain(track_);   // (the sound before the volume: the bar's length says that)
             const int v = groove_.mix_now(track_, kMixVolume);
-            const bool turned = int32_t(volume_until_ - now_) > 0;
+            const bool turned = volume_track_ == track_ && int32_t(volume_until_ - now_) > 0;
             if ((hushed || solo) && !turned) {
                 canvas.rect(99, 3, 26, 10, ink);
                 say(canvas, 100, 4, solo ? "SOLO" : "MUET", under);
@@ -5691,9 +5710,8 @@ public:
                 const int o = shown_page(), v = o < 0 ? -o : o;
                 for (int q = -kPageMax; q <= kPageMax; q++) canvas.rect(116, 120 - 3 * (q + kPageMax), 10, 2, q == o ? 15 : 4);
                 if (!groove_.arp_on(track_)) {
-                    tiny_number(canvas, 113, 112, v, 11);
-                    if (o != 0) canvas.rect(106, 114, 3, 1, 11);
-                    if (o > 0) canvas.rect(107, 113, 1, 3, 11);
+                    const char says[6] = {'O', 'C', 'T', o > 0 ? '+' : o < 0 ? '-' : ' ', char('0' + v), 0};   // (simon: a 0 alone said nothing)
+                    say(canvas, 85, 110, says, 11);
                 }
             }
         }
@@ -8293,6 +8311,7 @@ private:
         uint32_t until;
     };
     bool band_ = true;                         // the help band (F3), kept on the card (on the first time)
+    int volume_track_ = 0;
     uint32_t volume_until_ = 0;                // the track's volume just turned: its number at the top until then
     uint32_t tempo_until_ = 0;                 // the tempo just changed: large at the top until then
     uint32_t band_seen_ = 0, band_arrow_ = 0, band_back_at_ = 0;   // what the top showed last, when it changed (band_result)

@@ -3178,11 +3178,12 @@ static void add_mix(MixGain &g, const float *mono, uint32_t n, float l, float r,
     else g.now[4] = target[4], g.now[5] = target[5];
 }
 
-// The vu-meters (only the tracks shown): each one's loudest, kept until the screen reads it.
+// The vu-meters (GLOBAL's, the bar at the top): each track's loudest, kept until the screen reads it. Two samples side by
+// side in every 16: to be seen, not measured (simon), so next to nothing a block.
 void Groove::meter(int track, const float *x, uint32_t n, float gl, float gr) {
-    if (meter_of_ != track && meter_of_ != kAllMeters) return;
+    if (!meter_on_) return;
     float m0 = 0.0f, m1 = 0.0f;
-    for (uint32_t i = 0; i + 1 < n; i += 2) {
+    for (uint32_t i = 0; i + 1 < n; i += 16) {
         const float a = x[i] < 0.0f ? -x[i] : x[i], b = x[i + 1] < 0.0f ? -x[i + 1] : x[i + 1];
         m0 = a > m0 ? a : m0, m1 = b > m1 ? b : m1;
     }

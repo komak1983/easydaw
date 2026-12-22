@@ -1773,10 +1773,8 @@ private:
   public:
     // A track's gain as it is now, its louder side: its VOLUME and PAN.
     float track_gain(int t) const { return gain_l_[t] > gain_r_[t] ? gain_l_[t] : gain_r_[t]; }
-    // The vu-meters, only what is shown: one track (the bar at the top), or all and the mix (GLOBAL); a track's loudest
-    // since the last read (then 0).
-    static constexpr int kAllMeters = -1;
-    void set_meters(int track) { meter_of_ = int8_t(track); limiter_.watch(track == kAllMeters); }
+    // The vu-meters (GLOBAL's lines, the bar at the top) and the mix's: on while shown; a track's loudest since the last read (then 0).
+    void set_meters(bool on, bool mix) { meter_on_ = on; limiter_.watch(mix); }
     float take_meter(int track) { const float m = meter_[track] > meter_r_[track] ? meter_[track] : meter_r_[track]; meter_[track] = 0.0f; meter_r_[track] = 0.0f; return m; }
     // Left and right, the loudest since the last look (the bar at the top).
     void take_meters(int track, float *l, float *r) { *l = meter_[track], *r = meter_r_[track]; meter_[track] = 0.0f; meter_r_[track] = 0.0f; }
@@ -2288,7 +2286,7 @@ private:
     SameLevel board_[kMelodicCount];
     float tamed_[kMelodicCount] = {};                  // (half decibels taken off now)
     volatile float meter_[kTrackCount] = {}, meter_r_[kTrackCount] = {};          // GLOBAL's vu-meters: the loudest since read (meter())
-    volatile int8_t meter_of_ = 0;                                               // (the track measured, or kAllMeters)
+    volatile bool meter_on_ = false;
     void meter(int track, const float *x, uint32_t n, float gl, float gr);        // CORPS of a piano track, its two poles (mix_keys)
     float voice_last_[kVoiceTracks] = {};             // (a voice track's last frame at 24 kHz: mix_voice)
     uint32_t voice_owed_ = 0;                         // (a bit a voice track: that frame still to give)

@@ -46,7 +46,7 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 
 | Batterie | Piano | Tout le morceau (`F7`) |
 |---|---|---|
-| ![Un rythme de batterie sur 16 pas : grosse caisse, caisse claire, charley](docs/img/ecran-batterie.png) | ![Des notes de piano, courtes et longues](docs/img/ecran-piano.png) | ![GLOBAL : les 7 pistes, et les 4 blocs en bas](docs/img/ecran-home.png) |
+| ![Un rythme de batterie sur 16 pas : grosse caisse, caisse claire, charley](docs/img/ecran-rythme.png) | ![Des notes de piano, courtes et longues](docs/img/ecran-piano.png) | ![GLOBAL : les 7 pistes, et les 4 blocs en bas](docs/img/ecran-home.png) |
 | **Choisir un son (`F8`)** | **Régler l'instrument** | **Les effets de la piste** |
 | ![La liste des instruments, sur GUITARE](docs/img/ecran-instruments.png) | ![SYNTHESE de la GUITARE : MARTEAU, CORPS, AMORTI, INHARMONIE](docs/img/ecran-synthese.png) | ![PISTE, ESPACE : le délai qu'on tourne, avec son dessin](docs/img/ecran-piste.png) |
 

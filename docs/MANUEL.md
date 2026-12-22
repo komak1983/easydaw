@@ -224,6 +224,7 @@ Hors menu, les boutons A-D ont déjà 4 réglages, les mêmes rôles sur toutes 
 | `8B NAPPE` | FILTRE | ARP CONSOLE | ATTAQUE | FORME |
 | `SPLIT`, `LOOPER` | FILTRE | VIBRATO | ATTAQUE | SCRATCH |
 | `KEY` | FILTRE | GRAIN SON | ATTAQUE | SCRATCH |
+| GLOBAL (`F7`) | FILTRE | DUB | PEIGNE | NOTE PEIGNE |
 
 `FLANGER`, `CHUTE HAUTEUR` et `TIMBRE SON` règlent le dernier son de batterie touché ; `FILTRE` et `CRUNCH SON`, toute la batterie. Sur les basses, C est la résonance du filtre : A et C se jouent ensemble.
 
@@ -252,7 +253,7 @@ Chaque bloc a sa propre `GAMME` et sa propre `TONALITE` (GLOBAL A, ou STEP tenu,
 
 ### Les réglages du morceau
 
-A-D appuyés ouvrent ses 4 groupes. Hors groupe, les boutons A-D sont libres : `FUNC` + bouton y met un réglage, comme sur les pistes ; `VALUE` ne fait rien, `FUNC + VALUE` règle le **tempo** (le volume général = bouton VOLUME de la machine).
+A-D appuyés ouvrent ses 4 groupes. Hors groupe, les boutons A-D ont 4 réglages prêts : `FILTRE`, `DUB`, `PEIGNE` et `NOTE PEIGNE` (elle ne s'entend que si `PEIGNE` est monté) ; `FUNC` + bouton en met un autre, comme sur les pistes ; `VALUE` ne fait rien, `FUNC + VALUE` règle le **tempo** (le volume général = bouton VOLUME de la machine).
 
 | Groupe | A | B | C | D |
 |---|---|---|---|---|

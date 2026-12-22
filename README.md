@@ -16,10 +16,39 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 - **De la vraie synthèse** et des effets sur chaque piste, du **MIDI** en entrée et en sortie, **64 morceaux** sur la carte.
 - **Pensée pour la scène** : rien ne s'écrit sur la carte pendant la lecture, tout est gardé au `STOP` ou quand on change de morceau.
 
+## Ce qu'on n'attend pas d'une SmplTrek
+
+Avec son système d'origine, la SmplTrek joue des samples : [elle n'a pas de synthétiseur](https://www.soundonsound.com/reviews/sonicware-smpltrek). EasyDAW en fait un instrument. Ses 24 instruments et ses 6 kits de batterie sont **calculés en direct**, sans aucun sample.
+
+**Des instruments modélisés : l'appli calcule ce qui vibre**
+
+- **Des cordes** : `GUITARE`, `CLAVINET` et `CONTREBAS`. La corde est pincée, puis elle sonne et s'éteint toute seule. Un seul bouton fait passer la guitare **du doigt au médiator, puis à l'archet** ; la contrebasse va du pizzicato à l'archet.
+- **Des tubes** : `FLUTE`, `CLARINET` et `SAXO`. Le souffle entre dans un tuyau, et c'est l'aller-retour de l'air qui fait la note.
+- **Du métal et du bois frappés** : `METAL` glisse d'une **lame de xylophone** à une **cloche tubulaire**, une **cloche**, puis une plaque proche du **gong**, avec un seul bouton. `MARIMBA` et `KALIMBA` ont leurs propres vibrations.
+- **Un piano** : 13 harmoniques qui s'éteignent chacune à son rythme, des cordes doublées et le choc du marteau.
+- **Un chœur qui prononce** : `VOYELLE` passe de A à E, I, O, U, et se programme pas à pas.
+
+> À notre connaissance, EasyDAW est la seule app publiée pour Enaga qui propose des instruments à cordes et à vent modélisés (comparaison du 22 décembre 2026).
+
+**Un son qui bouge**
+
+- **Rien n'est figé** : la guitare et le clavinet changent un peu à chaque coup, comme sous une vraie main. Sur la batterie, `VARIATION` règle combien chaque coup diffère du précédent.
+- **Presque tout s'enregistre en jouant** : on tourne un bouton, et le mouvement se pose sur les pas.
+- **La voix devient un instrument** : découpée toute seule en 8 pads, jouée au clavier en grains, ou chantée par un robot qui suit sa hauteur.
+- **Les effets se voient** : quand on tourne un bouton, un dessin montre ce que l'effet fait au son.
+
+| Le délai : une balle d'un côté à l'autre | Le DUB : l'écho sort du haut-parleur | LOFI : une vieille radio |
+|---|---|---|
+| ![PISTE B ESPACE : le dessin du délai, une balle qui rebondit entre deux murs](docs/img/ecran-effet-delai.png) | ![GLOBAL B ESPACE : le dessin du DUB, des ondes qui sortent d'un haut-parleur](docs/img/ecran-effet-dub.png) | ![PISTE D SALE : le dessin de LOFI, un poste de radio dans la poussière](docs/img/ecran-effet-lofi.png) |
+
+**Et tout ça tient dans la machine** : 7 pistes, jusqu'à 8 notes à la fois sur un piano ou une guitare, des effets sur chaque piste. La piste ouverte est calculée au dernier moment, pour que les pads répondent vite ; les autres sont préparées en avance, dans le temps libre du processeur. [Comment on a fait](docs/DEVELOPERS.md).
+
+## L'appli en images
+
 | La batterie : forces, roulements, une ligne en triolets, une en 5 pas | Un instrument : le piano | GLOBAL (`F7`) : tout le morceau, les blocs |
 |---|---|---|
 | ![La grille de la batterie en train de jouer : la force en clair ou foncé, des roulements découpés en coups](docs/img/ecran-batterie.png) | ![Le piano : chaque note longue tire un trait jusqu'à sa fin](docs/img/ecran-piano.png) | ![GLOBAL : les 7 pistes, leurs pas plus ou moins forts, un vumètre par piste, la mesure qui joue, les 4 blocs en bas](docs/img/ecran-home.png) |
-| **Choisir un son : 27 instruments** | **SYNTHESE : régler l'instrument** | **PISTE : les effets de la piste** |
+| **Choisir un son : 24 instruments** | **SYNTHESE : régler l'instrument** | **PISTE : les effets de la piste** |
 | ![F8 sur une piste d'instrument : CONTREBAS, TUBA, 8B BASSE, PIANO, RHODES, CLAVINET, METAL, MARIMBA...](docs/img/ecran-instruments.png) | ![8B PIANO, SYNTHESE D ONDE (boutons gris) : FORME, BLIP, LARGEUR, RESONANCE](docs/img/ecran-synthese.png) | ![PISTE C DYNAMIQUE (boutons blancs, vu-mètre à droite) : COMPRESSE, POMPE, HACHE, AUTOPAN](docs/img/ecran-piste.png) |
 | **`STEP` tenu : chaque note à part** | **MIDI : entrée et sortie par piste** | **Les morceaux (`F4`)** |
 | ![STEP tenu, page NOTE : HAUTEUR, DECALAGE, GAMME, TONALITE de la note](docs/img/ecran-edition.png) | ![MIDI D : CANAL OUT et CANAL IN de la piste](docs/img/ecran-midi.png) | ![Les 64 morceaux en 4 banques de 16 : ouvrir, copier, coller, effacer](docs/img/ecran-morceaux.png) |

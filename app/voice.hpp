@@ -34,6 +34,13 @@ struct VoiceShape {
     int32_t once = 0;           // SPLIT: played once, RELACHE after this many frames whatever the pad does (0: no tail)
 };
 
+// What a voice track's settings do to a piece while it plays, worked out once a block (Groove::voice_moves).
+struct VoiceMoves {
+    float vibrato = 0.0f;       // VIBRATO: semitones either way
+    float wait = 0.0f;          // RETARD VIB: frames (24 kHz) before it comes in
+    bool any = false;
+};
+
 // One playing piece of the recording.
 class SliceVoice {
 public:
@@ -58,6 +65,12 @@ public:
         render_add(out, frames);
         ratio_ = was;
     }
+    // The same with what moves on this piece alone: its pitch coming from elsewhere (GLISSE, CHUTE HAUT), VIBRATO.
+    // The pitch swings evenly around the note, so a loop stays with the tempo.
+    void render_moved(float *out, uint32_t frames, float ratio, const VoiceMoves &m);
+    bool moved() const { return away_ != 0.0f; }
+    // Just started: `semitones` off its note, back to it in about 3 times `seconds`.
+    void come_from(float semitones, float seconds) { away_ = semitones, home_ = 1.0f / (seconds * 24000.0f); }
     // LOOPER: its settings changed while it goes round (heard at once, the filter and pitch glide a little).
     void retune(float from, float to, float ratio, float filter, float robot, bool reverse, float soft, float seam);
     void set_level(float velocity) {   // the LOOPER's VOLUME, turned while it plays: glides (a step in it clicked)
@@ -104,6 +117,8 @@ private:
     int32_t gate_ = 0;
     bool released_ = false, once_ = false;
     bool looping_ = false;                     // LOOPER
+    float away_ = 0.0f, home_ = 0.0f;          // semitones off the note, and how fast it comes back (come_from)
+    float swing_ = 0.0f;                       // VIBRATO's turn
     float level_was_ = -1.0f;                  // its VOLUME as last heard, while it changes (-1: it doesn't)
     float was_from_ = 0.0f, was_to_ = -1.0f;   // its DEBUT and FIN as last heard, when just moved (was_to_ -1: not)
     void read_loop(float *buf, uint32_t n, float lo, float hi, float *pos_io, float *fade_io, float fall, float level) const;

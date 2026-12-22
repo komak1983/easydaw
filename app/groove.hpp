@@ -285,7 +285,10 @@ enum PianoModel : int { kPianoAcoustic, kPianoRhodes, kPianoClavinet, kPianoBell
 // Before version 14 the piano's were RHODES, CLOCHES, MARIMBA, KALIMBA: where they are now.
 constexpr int kPianoBefore14[4] = {kPianoRhodes, kPianoBells, kPianoMarimba, kPianoKalimba};
 constexpr int kInstrumentCount[kTrackCount] = {kKitCount, kBassModelCount, 1, kPadModelCount, kPianoModelCount, 1, 1};
-constexpr int kVolumeStart = 103, kVolumeMax = 127, kVolumeStartV25 = 26, kEchoTimeStart = 3;   // volume 0-32; echo 1-12 sixteenths (3: a dotted eighth)
+constexpr int kVolumeStart = 103, kVolumeMax = 127, kVolumeStartV25 = 26, kEchoTimeStart = 72;   // volume 0-32; TPS DELAI 1-127, DUB's times (72: a dotted eighth)
+// TPS DELAI over 127: whole sixteenths of a song from before version 35 that DUB's times don't name (128 + 5, 7, 9-12),
+// kept as they sounded until the knob is turned.
+constexpr int kEchoWhole = 128, kEchoWholeMax = 12;
 constexpr int kVolumeStartV18 = 8;   // (0-10 before version 19)
 
 // Everything a groove is, as kept on the card (Groove::save_to, load_from).
@@ -573,7 +576,8 @@ struct SongV15 {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 34;   // 34: the octave pages (to_v34)
+constexpr uint32_t kSongVersion = 35;   // 35: TPS DELAI free, on DUB's times (to_v35)
+constexpr uint32_t kSongVersionV34 = 34;   // 34: the octave pages (to_v34)
 constexpr uint32_t kSongVersionV33 = 33;   // 33: DUB a time (0 off, the beat's times named on the way: to_v33)
 constexpr uint32_t kSongVersionV32 = 32;   // 32: POMPE and REPETE gone, NOTE PEIGNE in POMPE's place (to_v32)
 constexpr uint32_t kSongVersionV31 = 31;   // 31: a note's HAUTEUR DUREE FORCE on its own line, each note of a chord its own (to_v31)
@@ -979,6 +983,9 @@ public:
              : track == kDrums && k < kDrumStrip ? kTrackCount * kStripSettings + (k - kDrumFlange) : -1;
     }
     // As made: 0 (off), FREQUENCE 127 (wide open).
+    // The voices' lanes of settings they have no use for hold their own: VIBRATO and RETARD VIB as the others', and
+    static constexpr int kVoiceFrom = kBassOctave;      // SPLIT: CHUTE HAUT (C4, -64..64); KEY: GLISSE (C4)
+    static constexpr int kVoiceVary = kBassWidth;       // SPLIT, KEY: VARIATION (D2)
     static constexpr int strip_start(int l) {
         if (l >= kTrackCount * kStripSettings) return 0;
         const int t = l / kStripSettings, k = l % kStripSettings;
@@ -1016,7 +1023,8 @@ public:
     static constexpr int chop_middle(int c) { return c <= 0 ? 0 : 1 + ((c - 1) * kSoundMax + kSoundMax / 2) / (kChopChoices - 1); }
     // ENV FILTRE is two-way, -64 (each note closes the filter) to 64 (opens it); the others 0-127.
     static constexpr bool strip_two_way(int l) {   // (and the drums' PUNCH, on their POMPE's lane)
-        return l < kTrackCount * kStripSettings && (l % kStripSettings == kFilterEnv || l % kStripSettings == kBend || l % kStripSettings == kRobotVoice || l == kDrums * kStripSettings + kDuck);
+        return l < kTrackCount * kStripSettings && (l % kStripSettings == kFilterEnv || l % kStripSettings == kBend || l % kStripSettings == kRobotVoice || l == kDrums * kStripSettings + kDuck ||
+                                                       l == kVoice * kStripSettings + kVoiceFrom);
     }
     static constexpr bool strip_channel(int l) {
         return l < kTrackCount * kStripSettings && (l % kStripSettings == kMidiOut || l % kStripSettings == kMidiIn);
@@ -1064,6 +1072,17 @@ public:
         for (int st = 0; st < kMaxSteps; st++) if (strip_movement(track, k, st) != kNoMovement) return true;
         return false;
     }
+    // What a block holds that Song doesn't (each has its own file): the movements of SYNTHESE and PISTE, the drums' steps 17-64,
+    // DECALE and STEP + A-D's offsets. The undo list keeps it around each CLR, so FUNC + CLR brings all of it back.
+    struct Beside {
+        int8_t synth[kSynthLanes][kMaxSteps], strip[kStripLanes][kMaxSteps];
+        uint16_t ext_rows[kRows][kExtPages];
+        uint8_t ext_count[kRows][kExtPages];
+        int8_t ext_move[kRows][kParamCount][kExtSteps];
+        int8_t nudge[kTrackCount][kRows][kMaxSteps], knob[kTrackCount][4][kMaxSteps];
+    };
+    void save_beside(Beside *to, int block) const;
+    void load_beside(const Beside &from, int block);
     int8_t *strip_memory() { return strip_buf_; }
     static constexpr uint32_t strip_bytes() { return kStripLanes * (1 + kMaxSteps); }
     uint32_t strip_serial() const { return strip_serial_; }
@@ -1438,7 +1457,10 @@ public:
     int param_start(int track, int p) const { return chip(track) && (p == kEcho || p == kReverb) ? 0 : kParamStart[kind(track)][p]; }
     void set_instrument(int track, int i);
     int echo_time() const { return echo_time_; }
-    void set_echo_time(int v) { echo_time_ = uint8_t(v < 1 ? 1 : v > 12 ? 12 : v); }
+    void set_echo_time(int v) { echo_time_ = uint8_t(v < 1 ? 1 : v > kEchoWhole + kEchoWholeMax ? 127 : v == kEchoWhole ? 127 : v); }
+    // The knob's place for a TPS DELAI (a whole-steps one's: the nearest), and its time in sixteenths.
+    static int echo_knob(int v);
+    static float echo_steps(int v) { return v > kEchoWhole ? float(v - kEchoWhole) : Dub::steps_of(v); }
 
     // A drum's or the bass's settings (any of the bass's rows gives its one set), and the steps' movements.
     int param(int track, int row, int p) const { return param_[track][param_row(track, row, p)][p]; }
@@ -1952,7 +1974,12 @@ private:
     uint8_t split_cuts_[kRows] = {};
     uint32_t found_[kRows] = {};                      // SPLIT's slices as found in its recording
     volatile uint8_t voice_mode_[kVoiceTracks] = {};   // as kept in songs (unused now)
-    uint32_t dice_ = 22u;                              // HASARD's
+    uint32_t dice_ = 22u;                              // HASARD's, VARIATION's
+    float glide_from_[kVoiceTracks] = {}, glide_last_[kVoiceTracks] = {};   // GLISSE: the pitch before this note (or chord), and its own
+    int8_t glide_voice_[kVoiceTracks] = {-1, -1, -1};
+    int voice_setting(int track, int k, int step) const;
+    float roll_dice();                                 // 0 to 1
+    VoiceMoves voice_moves(int track) const;
     // Audio context writes:
     volatile uint32_t fired_[kTrackCount][kRows] = {};
     volatile int playhead_[kTrackCount][kRows] = {};   // set in the constructor

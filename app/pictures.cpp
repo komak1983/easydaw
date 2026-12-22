@@ -17,7 +17,7 @@ const Named kNamed[] = {
     {"COMPRESS", kPicComp}, {"POMPE", kPicPump}, {"PUNCH", kPicPunch}, {"HACHE", kPicChop}, {"AUTOPAN", kPicPan},
     {"VIBRATO", kPicVibrato}, {"VAGUE", kPicVibrato}, {"TREMOLO", kPicTremolo}, {"OCTAVE", kPicOctave}, {"OCTAVE +", kPicOctave}, {"BITS", kPicCrush}, {"ECHANT", kPicCrunch}, {"FLOU", kPicBlur},
     {"ATTAQUE", kPicAttack}, {"RELACHE", kPicRelease}, {"REV TAILLE", kPicRoom}, {"DUB", kPicDub}, {"PEIGNE", kPicComb},
-    {"BEGAIE", kPicStutter}, {"ROBOT", kPicRobot}, {"UNISSON", kPicUnison}, {"GRAIN SON", kPicGrain}, {"NUAGE SON", kPicCloud}};
+    {"BEGAIE", kPicStutter}, {"ROBOT", kPicRobot}, {"UNISSON", kPicUnison}, {"GRAIN SON", kPicGrain}, {"NUAGE SON", kPicCloud}, {"CHUTE HAUTEUR", kPicFall}};
 
 // Sine, a turn = 256: -127 to 127.
 int wave(int turn) {
@@ -87,15 +87,29 @@ void ping_pong(Pen &p, int more, int time) {
     if (times) p.box(p.w / 2 - 2, floor - 3 - tall, 4, 3, p.ink), p.box(p.w / 2 - 1, floor - 4 - tall, 2, 5, p.ink);   // the ball
     else p.box(3, floor - 4, 3, 3, p.ink);
 }
-// DUB, a tape echo on the whole song: a loudspeaker, its waves going out one after the other, gap apart.
-void waves(Pen &p, bool on, int gap) {
-    const int m = p.h / 2;
-    p.box(0, m - 3, 3, 6, p.ink);
-    for (int i = 0; i < 4; i++) p.box(3 + i, m - 4 - i, 1, 8 + 2 * i, p.ink);
-    for (int n = 0, i = 12; on && i < p.w; n++, i += gap) {
-        const int tall = least(m - 1, 4 + n * 2);
-        for (int j = -tall; j <= tall; j++) p.box(i - j * j * 4 / (tall * tall), m + j, 2, 1, i < p.w / 2 ? p.ink : i < p.w * 3 / 4 ? p.mid : p.faint);
+// DUB, a tape echo on the whole song (simon: the effect is the tape, not a loudspeaker): two reels, turning as the knob
+// turns (time: 0 off, to 127), the tape between them over its head, warped as the sound is; below, the repeats wearing out.
+void tape_echo(Pen &p, int time, uint8_t back) {
+    constexpr int r = 7, r2 = r * r + r / 2;
+    const int cj = p.h - r - 1, right = p.w - 1 - r, mid = p.w / 2, top = cj - r;
+    for (int j = -r; j <= r; j++) {
+        int half = r;
+        while (half * half + j * j > r2) half--;
+        p.box(r - half, cj + j, 2 * half + 1, 1, p.ink), p.box(right - half, cj + j, 2 * half + 1, 1, p.ink);
     }
+    for (int n = 0; n < 3; n++) {                      // each reel's three holes: what is seen to turn
+        const int t = time * 6 + n * 85, i = (wave(t + 64) * 4 + 508) / 127 - 4, j = (wave(t) * 4 + 508) / 127 - 4;
+        p.box(r + i, cj + j, 2, 2, back), p.box(right + i, cj + j, 2, 2, back);
+    }
+    const int span = right - r, by = time ? 1 + time * 3 / 127 : 0;
+    for (int i = 0; i <= span; i++) {                  // the tape, held at the reels
+        const int held = least(least(i, span - i) * 16, 127);
+        const int up = (wave(i * 512 / span + time * 8) * held / 127 * by + 127 * 4 + 63) / 127 - 4;
+        p.box(r + i, top - up, 1, 2, p.ink);
+    }
+    p.box(mid - 1, top + 3, 3, 1, p.ink), p.box(mid - 3, top + 4, 7, 4, p.ink);     // the head
+    const int gap = 4 + time * 3 / 127;
+    for (int n = 0; time && n < 4; n++) p.box(mid - gap * 3 / 2 - 1 + n * gap, p.h - 5 + n, 3, 5 - n, n < 1 ? p.ink : n < 3 ? p.mid : p.faint);
 }
 // A music note standing on j, high tall.
 void note(Pen &p, int i, int j, int high, int head, uint8_t g) {
@@ -179,7 +193,7 @@ void draw_picture(enaga::Canvas &canvas, Picture pic, int x, int y, int w, int h
         break;
     }
     case kPicDelay: ping_pong(p, a, b); break;
-    case kPicDub: waves(p, a > 0, 4 + a * (wide / 2 - 10) / 127); break;
+    case kPicDub: tape_echo(p, a, look == 2 ? 15 : look == 1 ? 5 : 0); break;
     case kPicFlanger:                                  // the sound and its copy, close behind (b: how late)
         for (int k = a ? 0 : 1; k < 2; k++)
             for (int i = 0; i < wide; i++) {
@@ -329,6 +343,16 @@ void draw_picture(enaga::Canvas &canvas, Picture pic, int x, int y, int w, int h
                 if (k == 0) p.hill(i, up);
                 else p.trace(i, high - up, p.ink);
             }
+        break;
+    }
+    case kPicFall: {                                   // where the note comes from: above (right), below (left), onto its own (the dots)
+        const int off = (a - 64) * (m - 1) / 63;
+        for (int i = 0; i < wide; i += 3) p.dot(i, m, p.faint);
+        int far = off * 256;
+        for (int i = 0; i < wide; i++) {
+            p.trace(i, m - far / 256, p.ink);
+            far -= far * 3 / wide;
+        }
         break;
     }
     case kPicRoom: {                                   // the room round who listens (a: its size, b: its tone, dull to bright)

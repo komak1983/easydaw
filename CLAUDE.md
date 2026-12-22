@@ -26,7 +26,7 @@ tests on the device; replies to them are short and in simple French.
 - Robert Taylor's credit for the English translation (README "Merci", top of `lang_en.inc`) stays forever.
 - Every parameter is recordable per step. Most settings range 0-127 (Song v26; two-way ones such as pans, FILTRE and the voices' HAUTEUR -64..64; DUREE, tempo, swing, EQ dB keep their own range). Lower 8 pads always play notes.
 - Two fingers at most; FUNC only for hidden shortcuts. Menus in blocks of 4 (UP/DOWN block, LEFT/RIGHT page).
-  CLR: once = selection, twice = automations, held = all. Help screens show the main shortcut.
+  CLR, the same on every screen: once = the chosen thing (note, line, knob turned last), twice = automations, held = all the screen; twice and held always ask (`ask`), each goes through `clearing()` (undo, `Groove::Beside`) and says what went (`said`). Help screens show the main shortcut.
 
 ## Commands (from the repo root)
 - Tests: `timeout 290 python3 -B $SDK/tools/host_test.py app` (SDK: /home/user/sdk/enaga-sdk-v1.0.0).

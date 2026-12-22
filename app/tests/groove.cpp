@@ -179,6 +179,39 @@ void every_check(Checks &t) {
         t.above("ROBOT: not much quieter", std::sqrt(b / a), 0.4);
     }
 
+    // TPS DELAI, free on DUB's times: an older song's whole steps sound as they did, and its knob thrown from end to end glides.
+    {
+        static Song song;
+        Groove g;
+        g.init();
+        bool same = true, near = true;
+        for (int n = 1; n <= 12; n++) {
+            int tempo = 0;
+            g.save_to(song, 120);
+            song.version = kSongVersionV34;
+            song.echo_time = uint8_t(n);
+            same = same && g.load_from(song, &tempo) && Groove::echo_steps(g.echo_time()) == float(n);
+            const int k = Groove::echo_knob(g.echo_time());
+            near = near && k >= 1 && k <= 127 && std::fabs(Groove::echo_steps(k) - float(n < 8 ? n : 8)) < 0.06f;
+        }
+        t.check("TPS DELAI: a version 34 song's 1 to 12 steps as they were", same);
+        t.check("TPS DELAI: each turned from the nearest place", near);
+        WideEcho e;
+        t.check("TPS DELAI: its lines", e.init());
+        float top = 0.0f, jump = 0.0f, last = 0.0f;
+        uint32_t at = 0;
+        for (int b = 0; b < 6000; b++) {
+            float in[64], l[64] = {}, r[64] = {};
+            for (float &x : in) x = 0.3f * std::sin(2.0f * 3.14159265f * 10.0f * float(at++) / 48000.0f);
+            const int k = b < 1500 ? 72 : (b / 150) % 2 ? 1 : 127;      // (thrown from end to end 5 times a second, then its half note at 60)
+            e.set(0.25f * Groove::echo_steps(k));
+            e.process(in, in, l, r, 64);
+            for (float x : l) top = std::fmax(top, std::fabs(x)), jump = std::fmax(jump, std::fabs(x - last)), last = x;
+        }
+        std::printf("  TPS DELAI thrown: peak %.3f, largest step %.4f\n", double(top), double(jump));
+        t.below("TPS DELAI: thrown from end to end, no click (10 Hz: its pitch bends, no step)", jump, 0.15f * top);
+    }
+
     // DUB: its knob turned wakes a tape delay that repeats the mix after the hit, never runs away, and dies away
     // once left alone (simon: a beat, then a bar). A song opened with it set doesn't wake it.
     {
@@ -1722,6 +1755,7 @@ void every_check(Checks &t) {
                 o.init();
                 o.set_param(kPiano, 0, kFx2, 30), o.set_param(kPad, 0, kFx2, 30);
                 o.set_sound(kVoice, 2, 100);
+                o.strip_flush();
                 int8_t *kept = o.strip_memory();
                 const auto lane = [](int t, int k) { return Groove::strip_lane(t, k); };
                 kept[lane(kDrums, Groove::kArpSpeed)] = 0;
@@ -1960,7 +1994,7 @@ void every_check(Checks &t) {
         int tempo = 0;
         t.check("a version 11 song is read", upgrade(v11, song) && h.load_from(song, &tempo) && tempo == 101);
         t.check("its effects kept, in PENTA MINEUR, DO (DUB off: a time now, version 33)", h.master(kMasterDub) == 0 && h.volume() == kVolumeStart &&
-                                                        h.echo_time() == 4 && h.master(kMasterScale) == 0 &&
+                                                        h.echo_time() == 88 && h.master(kMasterScale) == 0 &&
                                                         h.master(kMasterKey) == 0);
     }
 
@@ -3612,5 +3646,26 @@ int main() {
     Checks t;
     every_check(t);
     same_song(t);
+    // What Song doesn't hold, set aside around a CLR (the undo list): all of it back, in the block it was taken from.
+    {
+        Groove g;
+        g.init();
+        auto fill = [&]() {
+            g.record_synth(kPiano, 0, 3, 5, 77), g.record_strip(kVoice, Groove::kTremolo, 9, 66), g.set_nudge(kBass, 2, 4, -12);
+            g.set_knob_mod(kPad, 1, 7, 33), g.set_step(kDrums, 3, step_id(0, 2, 6), true);
+        };
+        auto there = [&]() {
+            return g.synth_movement(kPiano, 0, 3, 5) == 77 && g.strip_movement(kVoice, Groove::kTremolo, 9) == 66 && g.nudge(kBass, 2, 4) == -12 &&
+                   g.knob_mod(kPad, 1, 7) == 33 && g.step(kDrums, 3, step_id(0, 2, 6));
+        };
+        static Groove::Beside kept;
+        fill();
+        g.save_beside(&kept, -1);
+        g.clear_synth_movements(kPiano, 0, 3), g.clear_strip_movements(kVoice, Groove::kTremolo), g.set_nudge(kBass, 2, 4, 0);
+        g.clear_knob_mods(kPad), g.clear_row(kDrums, 3);
+        t.check("cleared: gone", !there());
+        g.load_beside(kept, g.block());
+        t.check("the undo list's: automations, steps 17-64, DECALE and STEP + A-D back", there());
+    }
     return t.finish();
 }

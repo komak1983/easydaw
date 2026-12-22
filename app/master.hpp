@@ -93,7 +93,7 @@ public:
     void process(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t frames);
 
 private:
-    static constexpr uint32_t kLine = 32768;            // (1.36 s at 24 kHz: 2^n, wraps with a mask)
+    static constexpr uint32_t kLine = 65536;            // (2.73 s at 24 kHz, a half note at 60: 2^n, wraps with a mask)
     float *mid_ = nullptr, *side_ = nullptr;
     uint32_t at_ = 0;
     float now_ = -1.0f, want_ = 12000.0f, st_[2] = {}, was_l_ = 0.0f, was_r_ = 0.0f;

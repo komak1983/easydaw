@@ -2606,7 +2606,7 @@ public:
             say_right(canvas, 126, y, state, mine ? 15 : 6);
         }
         if (now_ < show_until_) say(canvas, 2, 113, shown_, 15);
-        else say(canvas, 2, 113, "OK: ECOUTE  CLR", 7);
+        else say(canvas, 2, 113, "OK: ECOUTE CLR: OTER", 7);
     }
 
     // ---- undo and redo ----

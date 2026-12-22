@@ -46,6 +46,7 @@
 
 #include "ahead.hpp"
 #include "groove.hpp"
+#include "knob.hpp"
 #include "lang.hpp"
 #include "recorder.hpp"
 #include <new>
@@ -641,8 +642,8 @@ public:
     }
     // The tempo (wide range): x2 from 3 detents in a row, x5 from 7, x10 from 11 (each under 120 ms apart).
     int tempo_fast() const { return tempo_fast_; }
-    // How much a detent is worth: on the wide ranges (0-127) a fast spin goes up to x8, on the others x4 at most.
-    int accel(int range) const { const int most = range > 64 ? 16 : range / 8 > 1 ? range / 8 : 1; return fast_ > most ? most : fast_; }
+    // How much a detent is worth on a setting of this range (knob.hpp).
+    int accel(int range) const { return knob_step(fast_, full_, range); }
     // TAP TEMPO (FUNC held + PLAY tapped in time): from the second tap, the mean of the last gaps (up to 4); a pause
     // over 2 s starts again. Every screen, playing or not.
     uint32_t taps_[5] = {};
@@ -3527,38 +3528,20 @@ public:
         }
     }
 
-    // A reading against a quick spin is held back (simon's journal, 21 Dec: one detent an event; 8 in 900 read
-    // backwards in the middle of a fast spin, and the next one went on the spin's way). The next reading decides: the
-    // spin's way again = it was the knob skipping, dropped; the same way = the hand turned back, both taken. None
-    // within kFlipMs: taken (update()).
-    static constexpr uint32_t kFlipMs = 45;
+    // A knob's readings, by the hand's speed (knob.hpp): one against a spin is held back or dropped.
     void on_encoder(int encoder, int delta) override {
-        if (encoder >= 0 && encoder < 5 && delta && !replaying_) {
-            const uint32_t at = enaga::event_ms();
-            if (flip_[encoder]) {
-                const int held = flip_[encoder];
-                flip_[encoder] = 0;
-                if ((delta < 0) == (held < 0)) turn_now(encoder, held, flip_at_[encoder]);   // really turned back
-                else { lg("E", int(at)), lg(" skip ", encoder), lg_end(); }                  // the knob skipping
-            } else if (spin_[encoder] > 3 && (delta < 0) != (spun_way_[encoder] < 0) && at - spun_at_[encoder] < 150) {
-                flip_[encoder] = delta, flip_at_[encoder] = at;
-                return;
-            }
-            turn_now(encoder, delta, at);
-            return;
-        }
-        turn_now(encoder, delta, enaga::event_ms());
+        if (encoder < 0 || encoder >= 5 || !delta) return;
+        KnobTurn t[2];
+        const int n = knob_[encoder].read(delta, enaga::event_ms(), t);
+        if (!n) { lg("E", int(enaga::event_ms())), lg(" skip ", encoder), lg_end(); }
+        for (int i = 0; i < n; i++) turn_knob(encoder, t[i]);
     }
     void flush_flips(uint32_t now_ms) {                // (update(): a reading held back and nothing after: the hand's)
-        for (int e = 0; e < 5; e++)
-            if (flip_[e] && now_ms - flip_at_[e] > kFlipMs) { const int d = flip_[e]; flip_[e] = 0; turn_now(e, d, flip_at_[e]); }
+        KnobTurn t;
+        for (int e = 0; e < 5; e++) if (knob_[e].late(now_ms, t)) turn_knob(e, t);
     }
-    void turn_now(int encoder, int delta, uint32_t at) {
-        replaying_ = true;
-        turn_knob(encoder, delta, at);
-        replaying_ = false;
-    }
-    void turn_knob(int encoder, int delta, uint32_t at) {
+    void turn_knob(int encoder, const KnobTurn &turn) {
+        const int delta = turn.delta;
         for (int k = 0; k < 4; k++) key_turned_[k] = true;   // (A-D held: a knob turned, not a reset asked for)
         follow_block();
         touched();
@@ -3574,7 +3557,7 @@ public:
         if (go_slot_ >= 0) return;
         if (mode_ == kHelp && !knob_test) return;
         const int raw = delta;
-        uint32_t gap = 0;
+        const uint32_t gap = turn.gap;
         if (mode_ == kSongs && songs_page_ == 1 && encoder == 4 && renaming_ < 0) {   // ENREGISTREMENTS: VALUE = its icon, as a song's
             if (live_count_ == 0) return;
             const char *file = lives_[live_cursor_].name;
@@ -3591,24 +3574,10 @@ public:
             show_text(kFavouriteNames[favourite_[i]]);
             return;
         }
-        // Turned fast, a knob goes in bigger steps (on settings with a wide range), by the hand's speed: the time
-        // between detents, smoothed (simon's journal: slow 60-200 ms, a fast spin 4-12 ms; one detent an event).
+        // Turned fast, a knob goes in bigger steps (on settings with a wide range), by the hand's speed.
         if (encoder >= 0 && encoder < 5) {
-            gap = at - spun_at_[encoder];
-            const bool quick = gap < 250 && (delta < 0) == (spun_way_[encoder] < 0);
-            const int g = int(gap > 250 ? 250 : gap);
-            pace_[encoder] = !quick ? 250 : spin_[encoder] < 2 ? g : (pace_[encoder] * 2 + g) / 3;   // (spin_: before this one)
-            spin_[encoder] = quick ? spin_[encoder] + 1 : 1;
-            spun_at_[encoder] = at;
-            spun_way_[encoder] = delta;
-            const int pace = pace_[encoder];
-            // (the first detent always 1: a careful touch never jumps; simon: tiny knobs, 0-127 in a quick half turn)
-            // One smooth curve (simon: slow, medium and fast; detent by detent stays 1, a snap of the fingers = a lot):
-            // ~80 ms between detents = x1, 40 = x2, 20 = x4, 10 = x8, growing a little more while the turn lasts.
-            const int ramp = 10 + (spin_[encoder] < 6 ? spin_[encoder] : 6);
-            const int by = spin_[encoder] < 2 || pace >= 100 ? 1 : 80 * ramp / ((pace < 1 ? 1 : pace) * 10);
-            fast_ = by < 1 ? 1 : by > 16 ? 16 : by;
-            lg("E", int(at)), lg(" m", int(mode_)), lg(" ", encoder), lg(" ", raw), lg(">", delta), lg(" ", int(gap > 99999 ? 99999 : gap)), lg(" x", fast_), lg_end();
+            fast_ = turn.by, full_ = turn.full;
+            lg("E", int(turn.at)), lg(" m", int(mode_)), lg(" ", encoder), lg(" ", raw), lg(">", delta), lg(" ", int(gap > 99999 ? 99999 : gap)), lg(" x", full_ ? 99 : fast_), lg_end();
             tempo_fast_ = fast_ >= 12 ? 10 : fast_ >= 8 ? 5 : fast_ >= 2 ? 2 : 1;
         }
         if (knob_test) {                               // logged: the newest first
@@ -6422,10 +6391,9 @@ private:
     bool recording_ = false;
     uint32_t now_ = 0;
     uint32_t overs_seen_ = 0, clip_until_ = 0;       // VALUE's red flash (the end of the mix held down)
-    int spin_[5] = {}, spun_way_[5] = {}, fast_ = 1, tempo_fast_ = 1, pace_[5] = {250, 250, 250, 250, 250}, flip_[5] = {};
-    uint32_t flip_at_[5] = {};
-    bool replaying_ = false;            // the knobs: how fast they turn just now
-    uint32_t spun_at_[5] = {};
+    Knob knob_[5];                      // the knobs: how fast they turn just now
+    int fast_ = 1, tempo_fast_ = 1;
+    bool full_ = false;                 // spun flat out: to the end
     // The knobs' test (F3 help, A-D turned): the last readings, as the unit sent them and as taken.
     static constexpr int kKnobLog = 9;
     struct KnobLog { int8_t knob = 0, raw = 0, used = 0, fast = 1; uint16_t gap = 0; };

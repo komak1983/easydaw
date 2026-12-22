@@ -691,7 +691,7 @@
 // (18)
 {"A-D:REGLE", "A-D:ADJUST"},
 {"A-D=DEFAUT", "A-D=RESET"},
-{"*1X  \"2X  =TENU", "*1X  \"2X  =HOLD"},
+{"*1X \"2X =TENU", "*1X \"2X =HOLD"},
 {"F3=CE MANUEL", "F3=MANUAL"},
 {"F8=LES SONS", "F8=SOUNDS"},
 {"VALUE*NOM", "VALUE*NAME"},
@@ -724,8 +724,8 @@
 {"^_:LIGNE OK:ENLEVE", "^_:LINE OK:REMOVE"},
 {"SOUS~ECRAN:MESURE", "UNDER~SCREEN:BAR"},
 // The opening screen
-{"F3 COURT: AIDE", "F3 TAP: HELP"},
-{"F3 LONG: MANUEL", "F3 HOLD: MANUAL"},
+{"F3 COURT *: AIDE", "F3 TAP *: HELP"},
+{"F3 LONG =: MANUEL", "F3 HOLD =: MANUAL"},
 // In the manual
 {"SOUS ECRAN: MESURE", "UNDER SCREEN: BAR"},
 {"OK: MESURE EN + / -", "OK: ONE BAR + / -"},

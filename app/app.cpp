@@ -242,16 +242,19 @@ void say_right(enaga::Canvas &canvas, int right, int y, const char *s, uint8_t g
     s = tr(s);
     put_text(canvas, right - 6 * text_length(s), y, s, grey);
 }
-// How a key is pressed, drawn in the help's texts (simon: a sign rather than words): '*' once, a dot; '"' twice, two dots;
-// '=' held, a long bar. Gives how far the text after it goes.
+// How a key is pressed, drawn in the help's texts (simon: a sign rather than words, and no lone dot, it read as REC): an
+// arrow down onto a key, '*' once; '"' twice, two arrows; '=' held, the key long and dots after the arrow. Gives how far the
+// text after it goes.
 bool press_sign(char c) { return c == '*' || c == '"' || c == '='; }
 int press_mark(enaga::Canvas &canvas, int x, int y, char c) {
-    const int wide = c == '=' ? 13 : 5, times = c == '"' ? 2 : 1;
-    for (int n = 0; n < times; n++) {
-        const int at = x + 1 + n * (wide + 2);
-        canvas.rect(at + 1, y + 1, wide - 2, 5, 15), canvas.rect(at, y + 2, wide, 3, 15);
+    const int wide = c == '=' ? 13 : c == '"' ? 11 : 5;
+    for (int n = 0; n < (c == '"' ? 2 : 1); n++) {
+        const int at = x + 1 + n * 6;
+        canvas.rect(at + 2, y, 1, 5, 15), canvas.rect(at, y + 2, 5, 1, 15), canvas.rect(at + 1, y + 3, 3, 1, 15);
     }
-    return times * (wide + 2) + 2;
+    if (c == '=') for (int i = 6; i < wide; i += 2) canvas.pixel(x + 1 + i, y + 2, 15);
+    canvas.rect(x + 1, y + 6, wide, 1, 15);
+    return wide + 3;
 }
 // A help text with these signs: the key (up to its first sign or ':', if the line starts with one) in one grey, the rest in
 // another.
@@ -4608,8 +4611,8 @@ public:
                 canvas.text(128 - 6 * 9, 118, "ENGLISH >", 15);
             } else {
                 say_mid(canvas, 64, 98, "TOUCHE UN PAD !", 9);
-                say_mid(canvas, 64, 110, "F3 COURT: AIDE", 15);     // (simon: the two things to know on a first evening)
-                say_mid(canvas, 64, 120, "F3 LONG: MANUEL", 15);
+                say_pressed(canvas, 5, 110, "F3 COURT *: AIDE", 15, 15);   // (simon: the two things to know on a first evening, and
+                say_pressed(canvas, 5, 120, "F3 LONG =: MANUEL", 15, 15);   // the help's signs learnt by their words)
             }
             return;
         }
@@ -5521,7 +5524,7 @@ private:
         help_lists(&main, &func);
         static const char *const kEverywhere[] = {"=PARTOUT", "F3*AIDE EN HAUT", "F3=CE MANUEL", "F4: MORCEAUX", "F7: GLOBAL", "F8*INSTRUMENT",
             "F8=LES SONS", "REC: ENREGISTRER", "TRK+STOP: MUET", "TRK+PLAY: ON ENTEND", "PAD+STOP: PAUSE NOTE", "PAD+PLAY: LA REJOUE", "PAD+CLR: EFFACE NOTES", "PLAY: TOUT REVIENT", "FUNC SEUL: SES", "  RACCOURCIS ICI", nullptr};
-        if (i == 0) { *text = "*1X  \"2X  =TENU"; return 0; }   // (first: what the signs say)
+        if (i == 0) { *text = "*1X \"2X =TENU"; return 0; }   // (first: what the signs say)
         int n = 1;
         for (int k = 1; main[k]; k++, n++) if (n == i) { *text = main[k]; return 0; }
         if (func) {

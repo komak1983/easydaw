@@ -281,6 +281,8 @@ _ZN7easydaw6Groove10play_filedEim
 _ZN7easydaw6Groove11follow_kickEPKfmm
 _ZN7easydaw6Groove11smooth_gainEim
 _ZN5enaga3wav12StreamPlayer10render_addEPfS2_ifff.isra.0
+_ZNK7easydaw6Groove6degreeEii
+_ZNK7easydaw6Groove11comb_degreeEv
 [step]
 _ZN7easydaw6Groove8hush_allEv
 _ZN7easydaw6Groove10knob_patchEv

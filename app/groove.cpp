@@ -3074,9 +3074,9 @@ static void add_mix(MixGain &g, const float *mono, uint32_t n, float l, float r,
     else g.now[4] = target[4], g.now[5] = target[5];
 }
 
-// GLOBAL's vu-meters (only while it is shown): each track's loudest, kept until the screen reads it.
+// The vu-meters (only the tracks shown): each one's loudest, kept until the screen reads it.
 void Groove::meter(int track, const float *x, uint32_t n, float gl, float gr) {
-    if (!meter_on_) return;
+    if (meter_of_ != track && meter_of_ != kAllMeters) return;
     float m0 = 0.0f, m1 = 0.0f;
     for (uint32_t i = 0; i + 1 < n; i += 2) {
         const float a = x[i] < 0.0f ? -x[i] : x[i], b = x[i + 1] < 0.0f ? -x[i + 1] : x[i + 1];

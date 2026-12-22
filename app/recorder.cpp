@@ -13,7 +13,8 @@ float magnitude(float x) { return x < 0.0f ? -x : x; }
 }  // namespace
 
 bool Recorder::init() {
-    buffer_ = new float[kLoopMaxFrames];
+    static_assert(kRing >= kLoopMaxFrames, "the longest take fits");
+    buffer_ = new float[kRing];
     return buffer_ != nullptr;
 }
 
@@ -27,14 +28,26 @@ void Recorder::process(const float *in, uint32_t frames) {
         length_ = 0;
         quiet_ = 0;
         heard_ = false;
-        state_ = at_once_ && buffer_ ? kRecording : kWaiting;
+        state_ = rolls_ && buffer_ ? kRolling : at_once_ && buffer_ ? kRecording : kWaiting;
         arms_seen_ = arms_heard_;                      // last: main sees the new state with it
     }
     const bool stop = stops_ != stops_heard_;
     stops_heard_ = stops_;
-    if (stop) state_ = state_ == kRecording ? kDone : state_ == kWaiting ? kIdle : int(state_);
+    if (stop) state_ = state_ == kRecording ? kDone : state_ == kWaiting || state_ == kRolling ? kIdle : int(state_);
 
     float peak = 0.0f;
+    if (state_ == kRolling) {
+        float *const ring = buffer_;
+        const uint32_t from = length_;
+        for (uint32_t i = 0; i < frames; i++) {
+            const float x = 0.5f * (in[2 * i] + in[2 * i + 1]), m = magnitude(x);
+            ring[(from + i) & (kRing - 1)] = x;
+            peak = m > peak ? m : peak;
+        }
+        length_ = from + frames;                       // last: main reads what is before it
+        level_ = peak;
+        return;
+    }
     for (uint32_t i = 0; i < frames; i++) {
         const float x = 0.5f * (in[2 * i] + in[2 * i + 1]);
         const float m = magnitude(x);
@@ -90,8 +103,27 @@ static uint32_t past_key_click(const float *in, uint32_t frames) {
     return from;
 }
 
+// The same at the other end: stopped by hand, the recording ends on the key's click, and the silence before it was kept (simon). A
+// burst of 15 ms at most in the last 150 ms, nothing for 135 ms before it, is left out. A recording that ended by itself has
+// half a second of quiet there: its last sound, however short, is never taken for a click. Returns the end of the search.
+static uint32_t before_key_click(const float *in, uint32_t from, uint32_t frames) {
+    constexpr uint32_t kLate = 7200, kBurst = 720, kBefore = 7200;
+    float peak = 0.0f;
+    if (frames < from + kLate + kBefore) return frames;
+    for (uint32_t i = from; i < frames - kLate - kBefore; i++)   // (what is before both, the sound)
+        if (magnitude(in[i]) > peak) peak = magnitude(in[i]);
+    if (peak < kSilent) return frames;
+    const float gate = peak * (1.0f / 16.0f);
+    uint32_t last = frames - 1;
+    while (last >= frames - kLate && magnitude(in[last]) < gate) last--;
+    if (last < frames - kLate) return frames;          // (no click)
+    for (uint32_t i = last - kBefore; i + kBurst < last; i++) if (magnitude(in[i]) >= gate) return frames;
+    return last - kBurst;
+}
+
 uint32_t trim(const float *in, uint32_t frames, float *out, uint32_t max) {
     const uint32_t from = past_key_click(in, frames);
+    frames = before_key_click(in, from, frames);
     float peak = 0.0f;
     for (uint32_t i = from; i < frames; i++)
         if (magnitude(in[i]) > peak) peak = magnitude(in[i]);
@@ -117,7 +149,7 @@ uint32_t trim(const float *in, uint32_t frames, float *out, uint32_t max) {
     return n;
 }
 
-uint32_t keep_in_time(const float *in, uint32_t frames, float *out, uint32_t max, int32_t shift) {
+uint32_t keep_in_time(const float *in, uint32_t frames, float *out, uint32_t max, int32_t shift, float *given) {
     float peak = 0.0f;
     for (uint32_t i = 0; i < frames; i++)
         if (magnitude(in[i]) > peak) peak = magnitude(in[i]);
@@ -131,6 +163,7 @@ uint32_t keep_in_time(const float *in, uint32_t frames, float *out, uint32_t max
     uint32_t n = pad + (last + 1 - skip);
     if (n > max) n = max;
     const float gain = 0.9f / peak;
+    if (given) *given = gain;
     const uint32_t fade_in = 96, fade_out = n > 960 ? 960 : n;
     for (uint32_t i = 0; i < n; i++) {
         if (i < pad) { out[i] = 0.0f; continue; }

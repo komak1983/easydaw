@@ -201,6 +201,9 @@ void easydaw_robot(float *x, uint32_t n, float *ring, uint32_t mask, uint32_t *a
                    float gain, float mix, float rs);
 float easydaw_fade_out(float *x, uint32_t n, float fade, float fall, float level);
 float easydaw_fade_in(float *x, uint32_t n, float f, float rise);
+void easydaw_hand_pull(float *at, uint32_t n, float *state, float to, float follow, float most);
+void easydaw_hand_read(float *out, const float *d, const float *at, uint32_t n, float lo, float hi, float round, float top, float g,
+                       float step);
 void easydaw_loop_seam(float *out, const float *d, uint32_t n, float *state, float lo, float hi, float step,
                        float inv_seam, float fall, float level);
 float easydaw_end_read(float *out, const float *d, uint32_t n, float pos, float step, float end, float inv_fade,
@@ -225,6 +228,13 @@ void easydaw_round_off(float *x, uint32_t n, float over);
 float easydaw_sub(float *mono, const float *one, uint32_t n, float e, float *ph_io, float dt, float gain, float step, float up,
                   float down);
 void easydaw_ramp(float *x, uint32_t n, float k, float step);
+void easydaw_stem(const short *x, float *l, float *r, uint32_t n, float k, float step, float gl, float gr);
+void easydaw_stem_mono(const short *x, float *l, float *r, uint32_t n, float k, float step, float gl, float gr);
+// Floats (one in `by`) to 16 bits (one in `over`), k times: rounded, held within them. Returns the loudest.
+float easydaw_shorts(const float *x, uint32_t by, short *out, uint32_t over, uint32_t n, float k);
+// The same at another speed: from `at` on in 22 bits after x[1] (x[0]: the frame before), `by` a frame, between four frames.
+void easydaw_stem_bent(const short *x, float *l, float *r, uint32_t n, uint32_t at, uint32_t by, float k, float step, float gl, float gr);
+void easydaw_stem_bent_mono(const short *x, float *l, float *r, uint32_t n, uint32_t at, uint32_t by, float k, float step, float gl, float gr);
 float easydaw_tremolo(float *wl, float *wr, uint32_t n, float p, float step, float fx, float l, float r);
 
 // Master.

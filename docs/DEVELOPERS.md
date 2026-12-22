@@ -125,7 +125,8 @@ ring and plays the block filed 2 blocks earlier; the main context computes the f
 and `draw()` (one pass of the main loop follows every audio interrupt). A heavy block can then take up to 2 blocks'
 time. When the main context is busy elsewhere as a block falls due (a frame, the card, Enaga's menu), `audio()`
 computes it itself, as before, so nothing is ever worse than without the ring. The cost: everything 2.7 ms later,
-by the same amount (the steps keep their timing; Enaga's MIDI and SYNC clock out are now 2.7 ms ahead of the sound).
+by the same amount (the steps keep their timing; Enaga's MIDI and SYNC clock out are ahead of the sound by as much:
+"In time with other machines" below puts them back together).
 `audio_load()` then measures only the copy: the app keeps its own figures (`Ahead::load_average`, `clicks`).
 Emulator check: the same samples as before, 2 blocks later; with 1.3 blocks of work added to every 16th
 (about 1.7 blocks in all), 48 clicks in 2 s without the ring, none with it.
@@ -161,14 +162,32 @@ jobs long. Then:
   context. Changing track loses nothing: what is computed plays, then the track goes live. A pad on a track not open is up to
   three jobs late, once.
 - a track that ducks (POMPE) waits for the drums' own chain; POMPE now listens to the drums at the track's output.
-- MIDI OUT notes wait in a queue and leave as their job is heard. Enaga's own clock out cannot: it is 13.3 ms ahead of the
-  sound (5.3 before). Automations are read as of the job heard, not the one sequenced.
+- MIDI OUT notes wait in a queue and leave as their job is heard. Enaga's own clock out would be 13.3 ms ahead of the sound
+  (16.0 at the output): the steps follow a clock of the app's own instead (below). Automations are read as of the job heard,
+  not the one sequenced.
 
 With everything on at once, in the emulator: 88 to 82 %. Not the 68 % of everything at 256: the open track, sends and master
 are still 128. Normal songs: no change (46, 66 %). Clicks in 1.1 s, the cache's wait imitated in proportion: 28 to 0 (10 at 87 %).
 What did not work: half the background tracks at each job (85 %: each job read nearly all the effects' code again), and
 all of them within one job (82 % but peaks of 166 % and as many clicks as before). Computed in free time, one after the
 other, the cache is kept and the peak is not.
+
+### In time with other machines (`app/lead.hpp`)
+
+Enaga sends MIDI clock and SYNC pulses at the block where its clock reaches the tick, before the sound of that tick is even
+computed. Measured in the emulator, from the byte or the pulse to the sample at the output: 16.0 ms with the lead above; and
+following MIDI or SYNC, the sound 17 to 19 ms behind the master. Any app that computes ahead has this, and even one that doesn't has
+one block (1.33 ms). Nothing in Enaga delays its clock, but nothing says the app must follow its ticks:
+- the steps follow `Lead`, a clock 12 blocks ahead of Enaga's. With CLOCK SRC on INT, PLAY starts `Lead`, and `clock::start()` is called
+  12 blocks later (main context, as Enaga asks): START, the first F8 and the first pulse leave with the first step's sound;
+- after that `Lead` is only sped up or slowed down (8 % for a tick of error) to stay where it should be against
+  `clock::state()`: no tick lost or doubled, and the jitter of an outside clock is smoothed;
+- followed, the first step can't be known in advance: 17 ms late, made up within the first 16th;
+- the app reads `song_clock_.state()` and `.running()`, never `enaga::clock`'s: its positions match what it sequences.
+
+Result: 0.0 ms (SYNC) and -0.3 (the end of the MIDI byte) sending, within 2 ms following, 1 ms of random jitter on the master
+included. HORLOGE OUT / IN add the player's own offset. Limits: the F8s themselves stay on Enaga's blocks (up to 1.33 ms, never
+adding up); a master that stops right before a step may have had it computed already; SYNC only says "stop" by its missing pulses.
 
 ### The ring lends time, it does not make any: high for long
 
@@ -224,6 +243,33 @@ song plays from there anyway. So a sound recorded, loaded or emptied during play
 Emulator, a busy wait standing for the card's speed (its own answers at once), a song at 76 %: 3 clicks around keeping a loop
 while playing before, none now. Still on the card during play, because asked: a recording loaded from the list, a paste, CHANSON,
 the live recording; and the song itself once, when the batteries get low.
+
+### Several files written at once: long pieces, one file at a time
+
+Enaga's streams share the card 8 KB at a time: four 24-bit recordings at once lost most of their frames in Enaga's own
+benchmark, where one file alone in 64 KB pieces takes 2.45 MB/s. The export (`app/bounce.*`: a WAV a track, up to 8 files)
+gives each file 1 MB of slow memory and writes the fullest one, 128 KB in a row, with `File::write`. The song is computed in the
+main context while `audio()` plays silence (`audio_off_`), a job a pass while the card is busy: Enaga does its 8 KB between two passes.
+
+The engine runs off line as it is: `set_clock_view()` gives it a clock of our own and the ticks are worked out from the tempo.
+Each track is taken from its bus before the shared delay and reverb, which exist once more per track for the export
+(`Groove::render_stems`). The mix comes out `Limiter::kLook` frames after the tracks: put back in line. Checked on the PC
+(host test `bounce`) and in the emulator; the card's real speed is not measured with it yet.
+
+**A bounced song back as loops** (`app/stems.*`, `Groove::mix_stems`): seven stereo tracks of 64 s at 48 kHz, 16-bit, are 82 MB,
+as much as the heap has free here. They fit because a loop's own buffer (16 s of mono floats) holds the first 16 s of 16-bit
+stereo, and a track that is the same on both sides is kept once. Read straight ahead at the unit's own rate, with one gain, a
+stereo track costs about 0.2 % of the processor (emulator, seven tracks: 1 to 2 % in all): a finished sound in memory is
+nearly free, whatever made it. The seam needs no crossfade: what rings after the song's last bar is in the file, and goes on
+under the next round. The tracks follow one position, so one muted, or read from the card later than the others, comes back in
+its place.
+
+**Sounds longer than the memory** are read from the card while playing: the first 16 s (stereo; 32 s mono) stay in memory, so a
+start or a round never waits, and the rest goes through a ring. Whatever is furthest behind is read next, 256 KB a request,
+through one file at a time. A file at 44.1 kHz isn't converted then (the resampler can't feed seven): it is kept as it is and
+read at its speed by the same cubic reader that follows the tempo. If the card is late, that track fades out in 10 ms and
+comes back in its place. A trap: a run of frames that ends on the ring's seam must go through the copy, the cubic reads two
+frames further. Emulator, seven stereo tracks of 100 s: 2 to 3 % of the processor, about 8 s ahead at least; it doesn't imitate a slow card, not measured on the unit.
 
 ### After a crash: the song is still in the slow memory
 
@@ -331,7 +377,11 @@ wave compared with the steady sound's) and by automations' far jumps:
 What Enaga sends (measured on the unit with EasyDAW's journal, December 2026): `on_encoder(encoder, delta)` comes
 with `delta` = +1 or -1, **one event per detent**, even on a fast spin; a careful turn leaves 60-200 ms between
 detents, a flick 4-12 ms. So the speed of the hand is the time between events (`enaga::event_ms()`), not the size of
-`delta`. EasyDAW's method (`app/app.cpp`: `on_encoder`, `turn_now`, `turn_knob`, `accel`):
+`delta`. EasyDAW's method (`app/knob.hpp`, called by `on_encoder`; `app/tests/knob.cpp` plays real gestures again):
+
+**Below about 7 ms a detent, readings are lost.** Enaga polls the pins once a main-loop pass (about 750 times a second)
+and a detent goes through 4 phases: in the emulator, 20 detents at 10 ms read 20, at 5 ms 15-20, at 4 ms 0-20, at
+2 ms some come in backwards. A flat-out spin can't be counted, only followed.
 
 - **The first detent of a turn always moves by 1.** A careful touch never jumps.
 - **The step follows the pace**, the time between detents smoothed over the last few (`pace = (2 * pace + gap) / 3`):
@@ -342,6 +392,11 @@ detents, a flick 4-12 ms. So the speed of the hand is the time between events (`
 - **A reversed reading in the middle of a fast spin is held**, not applied (about 1 in 100 readings on a quick spin
   comes in backwards). The next reading decides: the spin's way again = the knob skipped, dropped; the same reversed
   way = the hand really turned back, both applied. Nothing within 45 ms: applied.
+- **In a fast spin (12 ms a detent or less), a reversed reading within 60 ms is dropped**, even two in a row: no hand
+  turns back that soon (109 ms at least in the journal).
+- **Spun flat out, a knob goes to the end**: from the 4th detent at 8 ms or less (where the curve is at its x16), each
+  detent is worth a third of the setting, until the pace falls past 15 ms. Six readings cross 0-127, so left-right in
+  time works on any setting. Logged as `x99`.
 
 ## A journal on the card instead of photos
 
@@ -355,7 +410,7 @@ hand did and what the processor felt. Cost: a few integer-to-text copies per eve
 
 ## Measuring: the emulator reproduces the unit
 
-The unit's F3 screen (here) or `enaga::audio_load_average()` / `audio_load_max()` tell you there is a problem. To
+The journal on the card (here: `DEBUG.TXT`, C lines, written at STOP) or `enaga::audio_load_average()` / `audio_load_max()` tell you there is a problem. To
 find it, run the app in the SmplTrek emulator ([smpltrek-re](https://github.com/seawaffle/smpltrek-re),
 `emulator/`), driven by Enaga's `tools/emulate.py` (Enaga's repository at your SDK's tag, with the SDK's
 `runtime/prebuilt` copied in so the DSP library is the real one):

@@ -38,6 +38,8 @@ void data_path(const char *name, char *out, uint32_t max) { slot_path(g_slot, na
 
 constexpr const char *kLastSlotFile = "MORCEAU.BIN";
 constexpr const char *kLanguageFile = "LANGUE.BIN";
+constexpr const char *kBandFile = "AIDE.BIN";   // the help band (F3): 1 on
+constexpr const char *kClockFile = "HORLOGE.BIN";   // HORLOGE OUT, IN: a signed byte each, ms
 constexpr const char *kFavouritesFile = "FAVORIS.BIN";   // each song's icon (MORCEAUX, VALUE): 0 none
 
 // "SON<row + 1>.WAV"
@@ -114,27 +116,48 @@ bool read_slot_bytes(int slot, const char *name, void *data, uint32_t bytes) {
     return enaga::files::read_all(path, data, bytes) == int32_t(bytes);
 }
 
-bool export_path(int slot, char *out, uint32_t max, char *shown, uint32_t shown_max) {
-    char folder[ENAGA_FILE_PATH_MAX + 1];
-    uint32_t n = slot_folder(0, folder, sizeof folder);
+void export_root(char *out, uint32_t max) {
+    uint32_t n = slot_folder(0, out, max);
+    for (const char *sub = "/EXPORT"; *sub && n + 1 < max; sub++) out[n++] = *sub;
+    out[n] = 0;
+}
+void export_file(const char *folder, const char *name, char *out, uint32_t max) {
+    export_root(out, max);
+    uint32_t n = 0;
+    while (out[n]) n++;
+    for (int k = 0; k < 2; k++) {
+        const char *part = k ? name : folder;
+        if (n + 1 < max) out[n++] = '/';
+        while (*part && n + 1 < max) out[n++] = *part++;
+    }
+    out[n] = 0;
+}
+bool export_folder(int slot, int tempo, char *out, uint32_t max, char *shown, uint32_t shown_max) {
+    char base[ENAGA_FILE_PATH_MAX + 1];
+    uint32_t n = slot_folder(0, base, sizeof base);
     const char *sub = "/EXPORT";
-    for (int i = 0; sub[i] && n + 1 < sizeof folder; i++) folder[n++] = sub[i];
-    folder[n] = 0;
-    enaga::files::make_folder(enaga::files::data_folder());
-    enaga::files::make_folder(folder);
+    for (int i = 0; sub[i] && n + 1 < sizeof base; i++) base[n++] = sub[i];
+    base[n] = 0;
     for (int k = 1; k < 100; k++) {
-        char name[16] = "/M00_00.WAV";
+        char name[20] = "/M00_00 000BPM";
         name[2] = char('0' + (slot + 1) / 10);
         name[3] = char('0' + (slot + 1) % 10);
         name[5] = char('0' + k / 10);
         name[6] = char('0' + k % 10);
+        name[8] = char('0' + tempo / 100 % 10);
+        name[9] = char('0' + tempo / 10 % 10);
+        name[10] = char('0' + tempo % 10);
         uint32_t m = 0;
-        for (; m < n && m + 1 < max; m++) out[m] = folder[m];
-        for (int i = 0; name[i] && m + 1 < max; i++) out[m++] = name[i];
+        for (; m < n && m + 1 < max; m++) out[m] = base[m];
+        for (int i = 0; name[i] && m + 1 < max; i++) {
+            if (i == 8 && name[i] == '0') continue;    // (97BPM)
+            out[m++] = name[i];
+        }
         out[m] = 0;
         enaga::files::Info info;
         if (enaga::files::info(out, info) >= 0) continue;   // taken
-        // shown: from the data folder's own name on (EASYDAW/EXPORT/M01_01.WAV)
+        if (enaga::files::make_folder(out) < 0) return false;
+        // shown: from the data folder's own name on (EASYDAW/EXPORT/M01_01 120BPM)
         const char *data = enaga::files::data_folder();
         uint32_t from = 0;
         for (uint32_t i = 0; data && data[i]; i++)
@@ -255,6 +278,37 @@ int load_language() {
     return b == 1 ? 1 : 0;
 }
 
+void save_band(bool on) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, kBandFile, path, sizeof path);
+    const uint8_t b = on ? 1 : 0;
+    enaga::files::make_folder(enaga::files::data_folder());
+    enaga::files::save(path, &b, 1);
+}
+
+bool load_band() {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, kBandFile, path, sizeof path);
+    uint8_t b = 0;
+    return enaga::files::read_all(path, &b, 1) != 1 || b != 0;   // (never chosen: on, for a first evening)
+}
+
+void save_clock_ms(const int *ms) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, kClockFile, path, sizeof path);
+    const int8_t b[2] = {int8_t(ms[0]), int8_t(ms[1])};
+    enaga::files::make_folder(enaga::files::data_folder());
+    enaga::files::save(path, b, sizeof b);
+}
+
+void load_clock_ms(int *ms, int most) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, kClockFile, path, sizeof path);
+    int8_t b[2] = {};
+    if (enaga::files::read_all(path, b, sizeof b) != int32_t(sizeof b)) b[0] = b[1] = 0;
+    for (int k = 0; k < 2; k++) ms[k] = b[k] < -most || b[k] > most ? 0 : b[k];
+}
+
 void save_favourites(const uint8_t *icons) {
     char path[ENAGA_FILE_PATH_MAX + 1];
     slot_path(0, kFavouritesFile, path, sizeof path);
@@ -351,7 +405,7 @@ void SoundKeeper::mark(const char *name, const float *frames, uint32_t count) {
         while (name[k] && entries_[i].name[k] == name[k]) k++;
         if (name[k] == entries_[i].name[k]) break;
     }
-    if (i == kMost) return;                            // (never: there are 19 names)
+    if (i == kMost) return;                            // (never: there are 38 names)
     if (i == count_) count_++;
     else if (i == 0) let_go();                         // being written: from its start again
     Entry &e = entries_[i];

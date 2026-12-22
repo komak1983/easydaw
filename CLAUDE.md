@@ -10,9 +10,23 @@ tests on the device; replies to them are short and in simple French.
   upgrades (`SongVxx`, `upgrade()`, `to_v19()`). Audio context except setters. Bump `kSongVersion` on any layout or
   range change and add an upgrade path.
 - `app/mods.*`: the colour stage of TRK 2-4 (tilt, chorus, vibrato, noise, peak, hard wave, octave); the synthesis lanes (`synth_*`) live in `groove.hpp`, kept in `SYNTH.BIN`.
-- `app/lang.*`, `app/lang_en.inc`: FR/EN. Texts stay French in app.cpp; every screen text goes through `say`/`say_mid`/`say_right`/`tr` (never `canvas.text` directly), and its English goes in `lang_en.inc` (`host_test.py app lang` checks lengths and that English read again stays the same). Language in `LANGUE.BIN`, asked on the first opening, VALUE in F3 help.
+- `app/lang.*`, `app/lang_en.inc`: FR/EN. Texts stay French in app.cpp; every screen text goes through `say`/`say_mid`/`say_right`/`tr` (never `canvas.text` directly), and its English goes in `lang_en.inc` (`host_test.py app lang` checks lengths and that English read again stays the same). Language in `LANGUE.BIN`, asked on the first opening, VALUE in the manual (F3 held). The help band (F3, `Mode`-aware: `band()`): two lines of the top, a gesture added or moved changes it and the manual (`help_lists`); in both, `*` `"` `=` are drawn as an arrow down onto a key (pressed once), two (twice), one on a long key (held): `press_mark`.
+- `app/pictures.*` (`pictures.inc`: the icons, 11 by 9): the effects in pictures, by a setting's French name (`kNamed`); a small icon by the knob, a larger
+  picture in its place for `kSeenMs` after a turn (`draw_bank`). What shapes an effect (`kShapers`, `app.cpp`) is found by name in the group, so moving a knob breaks
+  nothing; renaming one means renaming it in `kNamed`, `kShapers` and `kFamilies`.
+- The base screen's A-D: `start_knob` (4 settings per instrument, by role: filter, movement, note's shape, star), `knob_of` (what a knob moves now), FUNC + A-D's choices in `assigned_`, kept in `BOUTONS.BIN`. A setting renumbered or renamed: check both and the manual's table.
 - `app/master.*`: global effects (`MasterFx`), `Mastering`, `Limiter`, `Blur`. `drums/bass/keys/voice.*`: instruments.
+  `bounce.*`: the export (REC on the songs' screen), a WAV a track and the mix, computed off line (`render_stems`; host test `bounce`).
+  `stems.*`: such a folder, or any folder of WAVs put in EXPORT, on the LOOPER's pads in a new song or this one (OK at the export's end, or TRK7 in F4 page 2): in RAM, what doesn't fit streamed from the card
+  (`StemTracks::step`, `Groove::set_stem`, `mix_stems`); the song keeps the names and SUIT TEMPO a pad and a recorded loop's own tempo (`set_loop`, `Groove::set_loop_base`)
+  (`PISTES.BIN`; F8 page 2, D: `pencil_two`). Journal: line K (TROU: late, AVANCE: ms ahead, LU: ms a read).
+  `shapes.*`: ETIREMENT, TRANSPOSE, MODE of each recorded sound (F8 page 2, never per step): worked out off line from the recording by
+  `reshape.*` (hits / held / voice, each clean or dirty; the inner loops in `reshape_loops.ti.c`), played by `Groove::wear`, kept in
+  `FORMES.BIN` and `FORME<nn>.WAV`; whatever changes a recording calls `shapes_.reset` (host test `shapes`). CALAGE (LEFT/RIGHT there): `Set::fit`, an exact length in frames, and its `tempo`, which SUIT TEMPO starts from (`loop_base`). No step of `Reshaper` keeps the main context over half a millisecond or so without `rest()` (the sound's jobs go on in it), and nothing is begun within `kShapeWaits` of a turn while playing. simon: attacks never blurred,
+  no note added, no grain repeated.
   `recorder.*`: mic recording, slicing, loop fitting. `storage.*`: SD files.
+  `takes.*`: the LOOPER's takes while the music plays: the mic rolls in a ring, a take is a piece of it (1, 2, 4 bars), put in place 0.45 s before its end;
+  layers, the last one's sound kept aside (`flip`). A muted loop goes round unheard (`kLoopUnheard`), `Groove::join` starts one where it would be (host test `takes`).
 - `app/loops.ti.c` (`loops.h`): the hottest inner loops in plain C, built by TI's cl6x (software-pipelined, 2-5x GCC;
   CI installs it; GCC builds them without it). A new hot loop goes there (no branch/call/divide inside), its name in `[hot]`.
 - `tools/build.py`, `tools/hot_text.txt`: the device build and its link order. `docs/DEVELOPERS.md`: speed notes for any Enaga app.
@@ -23,7 +37,9 @@ tests on the device; replies to them are short and in simple French.
 - Robert Taylor's credit for the English translation (README "Merci", top of `lang_en.inc`) stays forever.
 - Every parameter is recordable per step. Most settings range 0-127 (Song v26; two-way ones such as pans, FILTRE and the voices' HAUTEUR -64..64; DUREE, tempo, swing, EQ dB keep their own range). Lower 8 pads always play notes.
 - Two fingers at most; FUNC only for hidden shortcuts. Menus in blocks of 4 (UP/DOWN block, LEFT/RIGHT page).
-  CLR: once = selection, twice = automations, held = all. Help screens show the main shortcut.
+  CLR, the same on every screen: once = the chosen thing (note, line, knob turned last), twice = automations, held = all the screen; twice and held always ask (`ask`), each goes through `clearing()` (undo, `Groove::Beside`) and says what went (`said`). Help screens show the main shortcut.
+- A setting changes the sound, not its level (simon, 22 Dec): a stage that brings power is held where it is made, by its energy before and
+  after (`SameLevel`, `level.hpp`) or, for a synthesis setting measured once, a row of `kTamed` (`Groove::tamed`); no limiter behind the synthesis.
 
 ## Commands (from the repo root)
 - Tests: `timeout 290 python3 -B $SDK/tools/host_test.py app` (SDK: /home/user/sdk/enaga-sdk-v1.0.0).
@@ -53,6 +69,9 @@ tests on the device; replies to them are short and in simple French.
 - After a crash the song is offered again from RAM (`rescue.hpp`): the box stays the app's first allocation; song state added outside `Song`,
   the patterns and the sounds must be put in the box too (`watch_box`, `rescue_song`).
 - A step's notes start spread over 4 blocks (`kStepBlocksLate`); drums on time.
+- The octave pages (pad and piano tracks, Song v34): a step of a line holds a note per octave (`note_pages`, `note_on`, `set_note`, `move_note`,
+  `note_movement`/`record_note`), kept in `Pattern::page_mv_`; the page shown is `octave(track)` (`shown_page()` in app.cpp). What copies or moves steps
+  takes the pages along (`copy_pages`). A voice is found by line and page (`voice_for`), no longer one per line; the caps on notes are unchanged.
 - The movements under the playhead are kept side by side (`Groove::col_`, `sync_column`): the audio reads `moved_now(lane)`, never the
   pattern's tables. A new movement table joins `kCol*` (its writer goes through `set_moved`/`col_put`); code that changes tables
   wholesale calls `col_changed()`.
@@ -66,11 +85,13 @@ tests on the device; replies to them are short and in simple French.
 - Two chains (`docs/DEVELOPERS.md`): steps are sequenced 3 jobs before they are heard (`Groove::kLeadJobs`); a track neither open nor just played
   is computed two jobs at once in free time (`Groove::work_ahead`), the open one (`set_live_track`) when due, its pads undelayed. A note goes through
   `start()`/`play_filed`, a track's per-job state through `compute(t, at, frames)`, an automation through `cols_`; host test `chains`.
+- The steps follow `song_clock_` (`app/lead.hpp`), ahead of Enaga's clock by the sound's delay, so that MIDI clock and SYNC meet the sound: start, stop and read
+  that one, never `enaga::clock` (but `tempo()`, `set_tempo()`). A longer ring or lead: `kLeadBlocks`, `kFollowFrames` change with it (host test `lead`).
 - The sound is computed ahead (`app/ahead.hpp`): `audio()` files ticks, clock state and input and plays the job
   filed 4 blocks earlier; `render_pending()` (top of `update()` and `draw()`) computes the jobs, `audio()` only when the
   main context is busy elsewhere; also inside `lights()` and at the end of `update()` (an LED changed holds 0.1 ms; Enaga sleeps
   after a pass). A block that played silent is left out (`skip_past`, `take_lead`), never computed late. Limit: 80 % mean.
-  Code run per block goes in `render_job`, never in `audio()`; F3's figures are `ahead_`'s.
+  Code run per block goes in `render_job`, never in `audio()`; the journal's load (`log_load`, C lines of DEBUG.TXT) is `ahead_`'s.
 - Drums, voices and basses run at 24 kHz (`kRate` in `drums.cpp`/`voice.cpp`, `BassVoice::rate()`; drums/voices own SON/EQ with `half`), brought to 48 kHz by `up2` in `groove.cpp`;
   the drums' kit goes through PISTE left and right in one pass (`strip_sound(..., right)`).
 - Sounds are read by `enaga_sample_player_*` (`read_run`, the grains) away from a loop's seam and a sound's end; the hand loops only there.

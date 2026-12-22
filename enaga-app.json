@@ -16,6 +16,14 @@
           "app.cpp": [
             "-Os"
           ],
+          "bounce.cpp": [
+            "-O2",
+            "-fno-unroll-loops"
+          ],
+          "stems.cpp": [
+            "-O2",
+            "-fno-unroll-loops"
+          ],
           "storage.cpp": [
             "-Os"
           ],
@@ -27,6 +35,9 @@
             "-fno-unroll-loops"
           ],
           "lang.cpp": [
+            "-Os"
+          ],
+          "pictures.cpp": [
             "-Os"
           ],
           "drums.cpp": [

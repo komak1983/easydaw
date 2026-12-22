@@ -61,6 +61,15 @@ int main() {
         float top = 0.0f;
         for (uint32_t i = 0; i < m; i++) top = std::fabs(kept[i]) > top ? std::fabs(kept[i]) : top;
         t.check("the voice is evened, not the click", top > 0.85f && top < 0.95f);
+        // The same voice, then a second of nothing and the click of the key that stops it: neither is kept.
+        std::vector<float> stopped(48000 * 2, 0.0f);
+        for (int i = 0; i < 24000; i++) stopped[9600 + i] = 0.2f * std::sin(6.2831853f * 220.0f * float(i) / 48000.0f);
+        for (int i = 0; i < 144; i++) stopped[94000 + i] = (i % 2 ? 0.8f : -0.8f);
+        const uint32_t e = trim(stopped.data(), uint32_t(stopped.size()), kept.data(), kVoiceMaxFrames);
+        t.check("the last key's click is left out, and the silence before it", e > 24000 && e < 24000 + 2400);
+        // A voice still going as the key is pressed: to its end.
+        for (int i = 33600; i < 96000; i++) stopped[i] = 0.2f * std::sin(6.2831853f * 220.0f * float(i) / 48000.0f);
+        t.check("a voice cut by the key is kept to the end", trim(stopped.data(), uint32_t(stopped.size()), kept.data(), kVoiceMaxFrames) > 85000);
         // A tap alone, recorded on purpose: it is the sound.
         std::vector<float> tap(48000, 0.0f);
         for (int i = 0; i < 144; i++) tap[2400 + i] = (i % 2 ? 0.8f : -0.8f);

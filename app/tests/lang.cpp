@@ -28,6 +28,8 @@ int main() {
             std::snprintf(what, sizeof what, "\"%s\" only once in the table", fr);
             if (!std::strcmp(fr, lang_fr(j))) t.check(what, false);
         }
+        std::snprintf(what, sizeof what, "\"%s\" reads \"%s\" (got \"%s\")", fr, en, tr(fr));
+        t.check(what, !std::strcmp(tr(fr), en));
         // Read a second time (a text already in English can be shown through tr again): it stays the same.
         const std::string once = en, twice = tr(once.c_str());
         std::snprintf(what, sizeof what, "\"%s\" stays \"%s\" read again (got \"%s\")", fr, en, twice.c_str());
@@ -35,7 +37,7 @@ int main() {
     }
     // Whole lines, then pieces around numbers and signs.
     const char *const kCases[][2] = {
-        {"HAUT/BAS: FORCE", "UP/DOWN: VELOCITY"},  {"TONALITE: LA", "TONALITE: A"},   {"VOLUME PISTE +3", "TRK VOL +3"},
+        {"VALUE: FORCE", "VALUE: VELOCITY"},  {"TONALITE: LA", "TONALITE: A"},   {"VOLUME PISTE +3", "TRK VOL +3"},
         {"MESURE 3 - OK: VIDE", "BAR 3 - OK: EMPTY"}, {"  SYNTHESE > MIDI", "  SYNTH > MIDI"},
         {"ASSIGNE A FILTRE", "ASSIGN TO FILTER"}, {"PIANO", "PIANO"}, {"ARPEGE: HAUT-BAS", "ARP: UP-DOWN"}};
     for (const auto &c : kCases) {
@@ -43,6 +45,6 @@ int main() {
         t.check(what, !std::strcmp(tr(c[0]), c[1]));
     }
     set_english(false);
-    t.check("in French: the text itself", tr("HAUT/BAS: FORCE") == tr("HAUT/BAS: FORCE"));
+    t.check("in French: the text itself", tr("VALUE: FORCE") == tr("VALUE: FORCE"));
     return t.finish();
 }

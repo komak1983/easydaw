@@ -179,6 +179,39 @@ void every_check(Checks &t) {
         t.above("ROBOT: not much quieter", std::sqrt(b / a), 0.4);
     }
 
+    // TPS DELAI, free on DUB's times: an older song's whole steps sound as they did, and its knob thrown from end to end glides.
+    {
+        static Song song;
+        Groove g;
+        g.init();
+        bool same = true, near = true;
+        for (int n = 1; n <= 12; n++) {
+            int tempo = 0;
+            g.save_to(song, 120);
+            song.version = kSongVersionV34;
+            song.echo_time = uint8_t(n);
+            same = same && g.load_from(song, &tempo) && Groove::echo_steps(g.echo_time()) == float(n);
+            const int k = Groove::echo_knob(g.echo_time());
+            near = near && k >= 1 && k <= 127 && std::fabs(Groove::echo_steps(k) - float(n < 8 ? n : 8)) < 0.06f;
+        }
+        t.check("TPS DELAI: a version 34 song's 1 to 12 steps as they were", same);
+        t.check("TPS DELAI: each turned from the nearest place", near);
+        WideEcho e;
+        t.check("TPS DELAI: its lines", e.init());
+        float top = 0.0f, jump = 0.0f, last = 0.0f;
+        uint32_t at = 0;
+        for (int b = 0; b < 6000; b++) {
+            float in[64], l[64] = {}, r[64] = {};
+            for (float &x : in) x = 0.3f * std::sin(2.0f * 3.14159265f * 10.0f * float(at++) / 48000.0f);
+            const int k = b < 1500 ? 72 : (b / 150) % 2 ? 1 : 127;      // (thrown from end to end 5 times a second, then its half note at 60)
+            e.set(0.25f * Groove::echo_steps(k));
+            e.process(in, in, l, r, 64);
+            for (float x : l) top = std::fmax(top, std::fabs(x)), jump = std::fmax(jump, std::fabs(x - last)), last = x;
+        }
+        std::printf("  TPS DELAI thrown: peak %.3f, largest step %.4f\n", double(top), double(jump));
+        t.below("TPS DELAI: thrown from end to end, no click (10 Hz: its pitch bends, no step)", jump, 0.15f * top);
+    }
+
     // DUB: its knob turned wakes a tape delay that repeats the mix after the hit, never runs away, and dies away
     // once left alone (simon: a beat, then a bar). A song opened with it set doesn't wake it.
     {
@@ -336,6 +369,40 @@ void every_check(Checks &t) {
         t.check(again ? "a drum hit again over itself: no jump" : "a choked drum: no jump", worst <= fresh + 0.02f);
     }
 
+    // An open hat played on its pad rings over the song's closed hats (simon); one of the song's, or a closed hat's pad, is cut as ever.
+    for (int kit : {int(kKitElectro), int(kKitTechno), int(kKitBip), int(kKitAnalog)}) {
+        // the open hat by hand or on step 1; closed hats: the song's from step 2 on, a pad's, both open hats together
+        auto after = [&](bool hand, bool song_open, bool song_closed, bool pad_closed) {
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_instrument(kDrums, kit);
+            g.set_param(kDrums, kHatOpen, kLength, 64);            // (long, to hear it past the cut)
+            g.set_param(kDrums, kHatClosed, kVelocity, 0);         // (the closed one silent: only its cut)
+            if (song_open) g.set_step(kDrums, kHatOpen, 0, true);
+            if (song_closed) g.set_step(kDrums, kHatClosed, 1, true);
+            run_clock(120.0f, 0);
+            run(g, 0.03);
+            if (hand) g.hit(kDrums, kHatOpen, 127);
+            run(g, 0.07);
+            if (pad_closed) g.hit(kDrums, kHatClosed, 127);
+            run(g, 0.06);
+            const double left = peak(run(g, 0.05));
+            enaga::clock::stop();
+            return left;
+        };
+        const double free = after(true, false, false, false), over = after(true, false, true, false), both = after(true, true, true, false);
+        const double cut = after(false, true, true, false), pad = after(true, false, false, true), all = after(true, true, true, true);
+        std::printf("  open hat, kit %d: by hand %.4f, over the song's closed %.4f, with the song's open too %.4f | song's cut %.5f, cut by a pad %.5f, all %.5f\n",
+                    kit, free, over, both, cut, pad, all);
+        t.above("an open hat by hand rings", free, 0.005);
+        t.above("over the song's closed hats", over, 0.7 * free);
+        t.above("and over its open ones", both, 0.7 * free);
+        t.below("the song's own open hat: cut", cut, 0.02 * free);
+        t.below("a closed hat by hand cuts it", pad, 0.02 * free);
+        t.below("and the song's with it", all, 0.02 * free);
+    }
+
     // FORCE: 0 silent, then as a pad's touch (louder and louder all the way), on every kind of track.
     for (int track : {int(kDrums), int(kBass), int(kPad), int(kPiano)}) {
         auto loud = [&](int force) {
@@ -416,20 +483,97 @@ void every_check(Checks &t) {
                18000.0 + double(v) * 6000.0 / 128.0, 96);
     }
 
-    // A note's octave doubled (STEP held + OCTAVE): a second note an octave up plays with it, on a silent line.
+    // The octave pages (TRK 2-4's pads and pianos): a step of a line holds a note a page, each with its own length and force.
     {
         double energy[2] = {0.0, 0.0};
-        for (int doubled = 0; doubled < 2; doubled++) {
+        for (int both = 0; both < 2; both++) {
             Groove groove;
             for (int tr = 0; tr < kTrackCount; tr++) groove.clear_track(tr);
-            groove.set_step(kPiano, 0, 0, true);
-            if (doubled) groove.set_octave_bits(kPiano, 0, 0, 1);
+            groove.set_note(kPiano, 0, 0, 0, true);
+            if (both) groove.set_note(kPiano, 0, 0, 1, true);
             run_clock(120.0f, 0);
             const Buffer out = channel(run(groove, 0.5), 0);
-            for (float x : out) energy[doubled] += double(x) * double(x);
-            if (doubled) t.check("the doubled octave is kept on its step", groove.octave_bits(kPiano, 0, 0) == 1 && groove.pitch_movement(kPiano, 0, 0) == 0);
+            for (float x : out) energy[both] += double(x) * double(x);
         }
-        t.above("a doubled note sounds fuller", energy[1], energy[0] * 1.2);
+        t.above("two octaves of a line sound together", energy[1], energy[0] * 1.2);
+
+        Groove g;
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        g.set_note(kPiano, 2, 4, -1, true);
+        t.check("a note alone on its page", g.step(kPiano, 2, 4) && g.note_on(kPiano, 2, 4, -1) && !g.note_on(kPiano, 2, 4, 0));
+        g.record_note(kPiano, 2, kLength, 4, -1, 20);
+        g.set_note(kPiano, 2, 4, 1, true);
+        g.record_note(kPiano, 2, kLength, 4, 1, 3);
+        g.record_note(kPiano, 2, kVelocity, 4, 1, 50);
+        t.check("each page its own length", g.note_movement(kPiano, 2, kLength, 4, -1) == 20 && g.note_movement(kPiano, 2, kLength, 4, 1) == 3);
+        t.check("each page its own force", g.step_force(kPiano, 2, 4, 1) == 50 && g.step_force(kPiano, 2, 4, -1) != 50);
+        t.check("no move onto a note there", !g.move_note(kPiano, 2, 4, -1, 2) && g.note_on(kPiano, 2, 4, -1) && g.note_movement(kPiano, 2, kLength, 4, 1) == 3);
+        t.check("no move past the last page", !g.move_note(kPiano, 2, 4, 1, 2));
+        t.check("a moved note keeps its length and force", g.move_note(kPiano, 2, 4, 1, -1) && !g.note_on(kPiano, 2, 4, 1) && g.note_on(kPiano, 2, 4, 0) &&
+                g.note_movement(kPiano, 2, kLength, 4, 0) == 3 && g.step_force(kPiano, 2, 4, 0) == 50);
+        t.check("and back up again", g.move_note(kPiano, 2, 4, 0, 2) && g.note_movement(kPiano, 2, kLength, 4, 2) == 3 && g.movement(kPiano, 2, kLength, 4) == kNoMovement);
+
+        // Recorded live on a step still to come: that octave alone is left out once, the others of its line play.
+        double heard[2] = {0.0, 0.0};
+        for (int skip = 0; skip < 2; skip++) {
+            Groove live;
+            for (int tr = 0; tr < kTrackCount; tr++) live.clear_track(tr);
+            live.set_note(kPiano, 0, 0, -1, true);
+            if (skip) {
+                live.set_note(kPiano, 0, 0, 1, true);
+                live.skip_next(kPiano, 0, 0, 1);
+            }
+            run_clock(120.0f, 0);
+            const Buffer out = channel(run(live, 0.4), 0);
+            for (float x : out) heard[skip] += double(x) * double(x);
+        }
+        t.near("a skip leaves out its octave's note alone", heard[1], heard[0], heard[0] * 0.01);
+
+        // Kept with the song, and read again.
+        Song *song = new Song;
+        g.save_to(*song, 120);
+        Groove back;
+        int tempo = 0;
+        t.check("a song with pages loads", back.load_from(*song, &tempo));
+        t.check("its pages too", back.note_pages(kPiano, 2, 4) == g.note_pages(kPiano, 2, 4) && back.note_movement(kPiano, 2, kLength, 4, 2) == 3 &&
+                back.note_movement(kPiano, 2, kLength, 4, -1) == 20);
+
+        // A song of version 33: its doubled octaves become notes of the pages, same length and force.
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        g.set_step(kPiano, 1, 0, true);
+        g.set_step(kPiano, 1, 2, true);
+        g.record_movement(kPiano, 1, kLength, 0, 30);
+        g.save_to(*song, 120);
+        song->version = kSongVersionV33;
+        __builtin_memset(song->pages, 0x55, sizeof song->pages);     // (what a shorter file leaves there)
+        song->movements[kPiano][1][kPitch][0] = 50 + 2;              // 2 semitones up, and its octave above
+        song->movements[kPiano][1][kPitch][2] = 12;                  // an octave up, alone
+        t.check("a version 33 song loads", back.load_from(*song, &tempo));
+        t.check("its doubled octave: a note a page", back.note_pages(kPiano, 1, 0) == (1u << 2 | 1u << 3) && back.note_movement(kPiano, 1, kPitch, 0, 0) == 2 &&
+                back.note_movement(kPiano, 1, kPitch, 0, 1) == 2 && back.note_movement(kPiano, 1, kLength, 0, 1) == 30);
+        t.check("its note an octave up: on the page above", back.note_pages(kPiano, 1, 2) == 1u << 3);
+        delete song;
+    }
+
+    // A long low note, and short ones two octaves up on the same line (simon's drone): the short ones don't cut it.
+    {
+        double tail[2] = {0.0, 0.0};
+        for (int over = 0; over < 2; over++) {
+            Groove groove;
+            for (int tr = 0; tr < kTrackCount; tr++) groove.clear_track(tr);
+            groove.set_note(kPad, 0, 0, -1, true);
+            groove.record_note(kPad, 0, kLength, 0, -1, 127);
+            if (over) for (int st = 2; st < 8; st += 2) {
+                groove.set_note(kPad, 0, st, 1, true);
+                groove.record_note(kPad, 0, kLength, st, 1, 1);
+            }
+            run_clock(120.0f, 0);
+            const Buffer out = channel(run(groove, 1.9), 0);
+            for (uint32_t i = 76800; i < 88800; i++) tail[over] += double(out[i]) * double(out[i]);   // 1.6 to 1.85 s
+        }
+        std::printf("  drone alone %.4f, under short notes %.4f\n", tail[0], tail[1]);
+        t.above("a drone sounds under short notes of its line", tail[1], tail[0] * 0.5);
+        t.above("a drone sounds", tail[0], 1e-3);
     }
 
     // A skip leaves out the next step's hit once (live recording, where the pad already played it).
@@ -511,6 +655,88 @@ void every_check(Checks &t) {
             if (on) t.below("ECHO MIDI on a pad: its repeats end", peak(slice(after, frames(13.0), frames(14.0))), 0.01);
         }
         t.above("ECHO MIDI on a pad played by hand: it repeats", level[1], 4.0 * level[0] + 0.003);
+    }
+
+    // ECHO BAISSE: its repeats softer the more it is turned; at 0, as without it.
+    {
+        double level[3] = {};
+        for (int k = 0; k < 3; k++) {
+            enaga::clock::stop();
+            Groove groove;
+            groove.init();
+            for (int tr = 0; tr < kTrackCount; tr++) groove.clear_track(tr);
+            groove.set_param(kPiano, 2, kEcho, 0), groove.set_param(kPiano, 2, kReverb, 0);
+            groove.set_strip(kPiano, Groove::kEchoRepeats, 64);
+            groove.set_strip(kPiano, Groove::kEchoSteps, 40);
+            groove.set_strip(kPiano, Groove::kEchoFall, k == 0 ? 0 : k == 1 ? 64 : 127);
+            groove.hit(kPiano, 2, 100);
+            run(groove, 0.1);
+            groove.release(kPiano, 2);
+            level[k] = rms(slice(channel(run(groove, 5.0), 0), frames(0.9), frames(5.0)));
+        }
+        t.above("ECHO BAISSE turned up: softer repeats", level[0], 1.15 * level[1]);
+        t.above("ECHO BAISSE at its top: softer still", level[1], 1.15 * level[2]);
+    }
+
+    // A drum's FLANGER is its own setting: heard when turned; the kit's own strip settings start none
+    // (its first one, that nothing else reads on the drums, on the first drum).
+    {
+        Buffer out[3];
+        for (int k = 0; k < 3; k++) {
+            enaga::clock::stop();
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            if (k == 1) g.set_strip(kDrums, Groove::kDrumFlange, 110);
+            if (k == 2) g.set_strip(kDrums, Groove::kEchoRepeats, 127);
+            g.hit(kDrums, 0, 100);
+            out[k] = channel(run(g, 0.5), 0);
+        }
+        double off[3] = {};
+        for (int k = 1; k < 3; k++) {
+            for (size_t i = 0; i < out[0].size(); i++) out[k][i] -= out[0][i];
+            off[k] = rms(out[k]);
+        }
+        t.above("a drum's FLANGER is heard", off[1], 0.1 * rms(out[0]));
+        t.below("the kit's own settings start no drum's FLANGER", off[2], 0.01 * rms(out[0]));
+    }
+
+    // Held CLR gives back a setting's start: an 8 BITS instrument's are its own.
+    for (int track : {int(kBass), int(kPiano), int(kPad)}) {
+        Groove g;
+        g.set_instrument(track, kInstrumentCount[track] - 1);
+        g.chip_defaults(track);
+        for (int q = 0; q < 15; q++) t.check("8 BITS: a setting's start is the one it is made with", g.synth_get(track, 0, q) == g.synth_start(track, q));
+        t.check("8 BITS: made dry", g.param_start(track, kReverb) == 0 && g.param_start(track, kEcho) == 0);
+        g.set_instrument(track, 0);
+        t.check("another instrument: SON's start", g.synth_start(track, 1) == kSoundStart[track][1] && g.synth_start(track, 6) == 0);
+    }
+
+    // The knobs kept beside the song, for the undo list: taken, then put back; nothing marked changed when they are the same.
+    {
+        Groove g;
+        g.reset_strip();
+        g.set_synth(kBass, 0, 5, 90), g.set_strip(kBass, Groove::kLofi, 80);
+        int8_t knobs[Groove::kSideKnobs];
+        g.side_knobs(knobs);
+        g.set_synth(kBass, 0, 5, 0), g.set_strip(kBass, Groove::kLofi, 0);
+        g.set_side_knobs(knobs);
+        t.check("the knobs beside the song come back", g.synth_get(kBass, 0, 5) == 90 && g.strip_get(kBass, Groove::kLofi) == 80);
+        const uint32_t synth = g.synth_serial(), strip = g.strip_serial();
+        g.set_side_knobs(knobs);
+        t.check("the same again: nothing to keep", g.synth_serial() == synth && g.strip_serial() == strip);
+    }
+
+    // The kit's knobs stop where the screen's drawing does.
+    {
+        Groove g;
+        for (int p = 0; p < kParamCount; p++) {
+            g.set_kit(p, 127);
+            t.check("the kit's knob: no further than the setting is wide", g.kit(p) == Groove::kit_most(p));
+            g.set_kit(p, -127);
+            t.check("as far down", g.kit(p) == -Groove::kit_most(p));
+            g.set_kit(p, 0);
+        }
     }
 
     // One bass note on a step: putting another there takes the first off.
@@ -855,6 +1081,57 @@ void every_check(Checks &t) {
             w.hit(kVoice3, 2, 127);
             t.above("LOOPER: FIN at a quarter, the tone goes on", rms(slice(channel(run(w, 1.5), 0), 48000, 72000)), 0.05);
             w.release(kVoice3, 2);
+        }
+        for (const float now : {120.0f, 90.0f, 150.0f, 133.0f}) {   // SUIT TEMPO: made at 120, a click a beat on a 330 Hz tone, 8 s
+            static Groove w;
+            w.init();
+            for (int tr = 0; tr < kTrackCount; tr++) w.clear_track(tr);
+            const uint32_t whole = 8 * 48000;
+            for (uint32_t i = 0; i < whole; i++) w.loop_frames(1)[i] = float((i % 24000 < 4800 ? 0.5 : 0.0) * std::sin(2.0 * M_PI * 330.0 * i / 48000.0));
+            w.set_loop_length(1, whole);
+            w.set_loop_base(1, 120.0f);
+            w.set_length(kVoice3, 64);
+            w.set_step(kVoice3, 1, 0, true);
+            w.record_movement(kVoice3, 1, kLength, 0, note_length_of(64));
+            run_clock(now, 0);
+            const double beat = 60.0 / double(now) * 48000.0;
+            const Buffer on = channel(run(w, float(17.5 * beat / 48000.0)), 0);   // a round and the start of the next
+            enaga::clock::stop();
+            (void)run(w, 0.1);
+            double worst = 0.0, first = 0.0, again = 0.0;
+            for (int k = 1; k < 17; k++) {            // each beat's click starts where the song's beat is
+                uint32_t at = uint32_t(k * beat - 2000.0);
+                while (at < on.size() && std::fabs(on[at]) < 0.01f) at++;
+                if (k == 1) first = double(at) - k * beat;
+                (k < 16 ? worst : again) = std::fmax(k < 16 ? worst : again, std::fabs(double(at) - k * beat - first));   // (16: the next round, its note's)
+            }
+            std::printf("  loop made at 120, song at %.0f: %.1f Hz, beats off by %.2f ms at most, the next round by %.2f\n", double(now), frequency(slice(on, uint32_t(3 * beat) + 800, uint32_t(3 * beat) + 3600)), worst / 48.0, again / 48.0);
+            t.near("LOOPER: SUIT TEMPO, as high as it is fast", frequency(slice(on, uint32_t(3 * beat) + 800, uint32_t(3 * beat) + 3600)), 330.0 * now / 120.0, 4);
+            t.below("LOOPER: SUIT TEMPO, on the song's beats to its end", worst / 48.0, 0.3);
+            t.below("LOOPER: SUIT TEMPO, its note again: within a block, as any note", again, GROOVE_TEST_BLOCK + 32.0);
+        }
+        for (const bool follows : {false, true}) {   // the tempo turned while it plays (120 to 150): the next beats where they fall, or its own speed
+            static Groove w;
+            w.init();
+            for (int tr = 0; tr < kTrackCount; tr++) w.clear_track(tr);
+            for (uint32_t i = 0; i < 8 * 48000; i++) w.loop_frames(1)[i] = float((i % 24000 < 4800 ? 0.5 : 0.0) * std::sin(2.0 * M_PI * 330.0 * i / 48000.0));
+            w.set_loop_length(1, 8 * 48000);
+            w.set_loop_base(1, follows ? 120.0f : 0.0f);
+            w.set_length(kVoice3, 64);
+            w.set_step(kVoice3, 1, 0, true);
+            w.record_movement(kVoice3, 1, kLength, 0, note_length_of(64));
+            run_clock(120.0f, 0);
+            Buffer on = channel(run(w, 1.75), 0);      // 3 beats and a half
+            const uint32_t turned = uint32_t(on.size());
+            enaga::clock::set_tempo(150.0f);
+            const Buffer then = channel(run(w, 1.0), 0);
+            enaga::clock::stop();
+            (void)run(w, 0.1);
+            uint32_t at = 0;
+            while (at < then.size() && std::fabs(then[at]) < 0.01f) at++;
+            const double want = follows ? 9600.0 : 12000.0;   // half a beat, at 150 or at its own 120
+            std::printf("  tempo turned at %u, SUIT TEMPO %s: the next click %.1f ms off\n", turned, follows ? "OUI" : "NON", (double(at) - want) / 48.0);
+            t.near("LOOPER: the tempo turned while it plays", at, want, 480);
         }
         {                                             // its steps: each starts it again from its start; STOP ends it
             Groove w;
@@ -1470,7 +1747,7 @@ void every_check(Checks &t) {
             a.clear_movements(kPiano, 3, kVelocity);
             return own;
         }());
-        a.set_strip(kPiano, Groove::kArpSpeed, 95);          // VIT ARP: about half a step apart (fast at the top)
+        a.set_strip(kPiano, Groove::kArpSpeed, 84);          // VIT ARP: half a step apart
         run_clock(60.0f, 0);
         (void)channel(run(a, 0.08), 0);
         t.check("ARPEGE: the low note at once, the high one not yet", a.fired(kPiano, 0) == 1 && a.fired(kPiano, 3) == 0);
@@ -1488,7 +1765,7 @@ void every_check(Checks &t) {
             for (int tr = 0; tr < kTrackCount; tr++) m.clear_track(tr);
             for (int st = 0; st < 16; st += 2) m.set_step(kPiano, 5, st, true);
             m.set_param(kPiano, 0, kFx2, 1);
-            m.set_strip(kPiano, Groove::kArpSpeed, 95);
+            m.set_strip(kPiano, Groove::kArpSpeed, 84);
             m.set_muted(kPiano, true);
             run_clock(60.0f, 0);
             m.hit(kPiano, 0, 100);
@@ -1509,7 +1786,7 @@ void every_check(Checks &t) {
             b.set_param(kPiano, 0, kFx2, 1);                 // ARPEGE HAUT
             b.record_movement(kPiano, 0, kLength, 0, 16);   // each held 8 steps (on its own line)
             b.record_movement(kPiano, 3, kLength, 2, 16);
-            b.set_strip(kPiano, Groove::kArpSpeed, 95);
+            b.set_strip(kPiano, Groove::kArpSpeed, 84);
             run_clock(60.0f, 0);
             (void)channel(run(b, 0.6), 0);                   // past step 2 (0.25 s a step at 60 BPM)
             const uint32_t low = b.fired(kPiano, 0), high = b.fired(kPiano, 3);
@@ -1517,7 +1794,7 @@ void every_check(Checks &t) {
             if (!t.check("ARPEGE: notes of different steps all go round", b.fired(kPiano, 0) >= low + 2 && b.fired(kPiano, 3) >= high + 2))
                 std::printf("  fired %d->%d %d->%d\n", int(low), int(b.fired(kPiano, 0)), int(high), int(b.fired(kPiano, 3)));
         }
-        // VIT ARP 0: the chord all at once; a single note held repeats.
+        // VIT ARP: each beat's time named is the one played, two beats at 0; ARPEGE OFF: the chord at once. A single note held repeats.
         {
             enaga::clock::stop();
             Groove c;
@@ -1527,15 +1804,102 @@ void every_check(Checks &t) {
             c.set_param(kPiano, 0, kFx2, 1);
             run_clock(60.0f, 0);
             (void)channel(run(c, 0.05), 0);
-            t.check("VIT ARP 0: the chord at once", c.fired(kPiano, 0) == 1 && c.fired(kPiano, 3) == 1);
+            t.check("VIT ARP 0: one note, the other two beats later", c.fired(kPiano, 0) == 1 && c.fired(kPiano, 3) == 0);
+            c.set_param(kPiano, 0, kFx2, 0);
             enaga::clock::stop();
+            run_clock(60.0f, 0);
+            (void)channel(run(c, 0.05), 0);
+            t.check("ARPEGE OFF: the chord at once", c.fired(kPiano, 0) == 2 && c.fired(kPiano, 3) == 1);
+            bool exact = true, faster = true;
+            for (float bpm : {60.0f, 97.0f, 120.0f, 180.0f}) {
+                run_clock(bpm, 0);
+                int32_t last = 1 << 30;
+                for (int v = 0; v <= Groove::kArpMarkAt[Groove::kArpMarks - 1]; v++) {
+                    c.set_strip(kPiano, Groove::kArpSpeed, v);
+                    const int32_t n = c.arp_every(kPiano, -1);
+                    faster = faster && n < last, last = n;
+                    for (int k = 0; k < Groove::kArpMarks; k++) {
+                        const float want = Groove::kArpMarkSteps[k] * 15.0f * 48000.0f / bpm;
+                        if (v == Groove::kArpMarkAt[k] && std::fabs(float(n) - want) > 2.0f) exact = false;
+                    }
+                }
+                enaga::clock::stop();
+            }
+            t.check("VIT ARP: a time named is the time played, at any tempo", exact);
+            t.check("VIT ARP: every notch faster than the one before", faster);
+            {
+                bool tighter = true;
+                for (int v = 86; v <= kSoundMax; v++) tighter = tighter && Groove::strum_ms(v) < Groove::strum_ms(v - 1);
+                t.check("STRUM: from 80 ms to 10, tighter each notch", tighter && Groove::strumming(85) && !Groove::strumming(84) && Groove::strum_ms(85) == 80 && Groove::strum_ms(127) == 10);
+            }
+            t.check("VIT ARP: a new track plays a 16th", Groove::arp_steps(Groove::strip_start(kPiano, Groove::kArpSpeed)) == 1.0f);
+            enaga::clock::stop();
+            // An older song's knobs: ARPEGE at VIT ARP 0 played the chord at once: it still does (ARPEGE off); the other speeds as near as can be.
+            {
+                Groove o;
+                o.init();
+                o.set_param(kPiano, 0, kFx2, 30), o.set_param(kPad, 0, kFx2, 30);
+                o.set_sound(kVoice, 2, 100);
+                o.strip_flush();
+                int8_t *kept = o.strip_memory();
+                const auto lane = [](int t, int k) { return Groove::strip_lane(t, k); };
+                kept[lane(kDrums, Groove::kArpSpeed)] = 0;
+                kept[lane(kPiano, Groove::kArpSpeed)] = 0, kept[lane(kPad, Groove::kArpSpeed)] = 64;
+                o.strip_adopt();
+                const bool once = !o.arp_on(kPiano) && o.strip_get(kPiano, Groove::kArpSpeed) == Groove::kArpStart;
+                const float steps = Groove::arp_steps(o.strip_get(kPad, Groove::kArpSpeed));   // (it was 8 (1 - 64 / 127)^2: 1.97 steps)
+                const bool robot = o.strip_get(kVoice, Groove::kRobotVoice) == 36 && o.sound(kVoice, 2) == 64;
+                const int was = o.strip_get(kPad, Groove::kArpSpeed);
+                o.strip_adopt();                              // (read again: nothing changes twice)
+                t.check("an older song's VIT ARP and VOIX ROBOT", once && o.arp_on(kPad) && steps > 1.9f && steps < 2.05f && robot && o.strip_get(kPad, Groove::kArpSpeed) == was);
+            }
+            // STRUM: a chord swept once, in ARPEGE's way, its own notes only, then nothing until the next.
+            {
+                Groove s;
+                s.init();
+                for (int tr = 0; tr < kTrackCount; tr++) s.clear_track(tr);
+                for (int r : {0, 2, 4, 6}) s.set_step(kPiano, r, 0, true), s.record_movement(kPiano, r, kLength, 0, 32);
+                s.set_param(kPiano, 0, kFx2, 1);
+                s.set_synth(kPiano, 0, 3, 127);                // (OCTAVE ARP 3: nothing here)
+                s.set_strip(kPiano, Groove::kArpSpeed, 95);   // 58 ms from one to the next
+                run_clock(60.0f, 0);
+                bool order = true;
+                for (int n = 1; n <= 4; n++) {
+                    (void)channel(run(s, n == 1 ? 0.045 : 0.058), 0);
+                    for (int k = 0; k < 4; k++) order = order && s.fired(kPiano, 2 * k) == uint32_t(k < n ? 1 : 0);
+                }
+                t.check("STRUM: the notes one after the other, 58 ms apart, low to high", order);
+                (void)channel(run(s, 1.5), 0);
+                bool once = true;
+                for (int k = 0; k < 8; k++) once = once && s.fired(kPiano, k) == uint32_t(k % 2 ? 0 : 1);
+                t.check("STRUM: once only, no other note", once);
+                enaga::clock::stop();
+                s.set_strip(kPiano, Groove::kArpSpeed, 127);
+                s.set_param(kPiano, 0, kFx2, 30);             // BAS
+                run_clock(60.0f, 0);
+                (void)channel(run(s, 0.018), 0);
+                const bool high_first = s.fired(kPiano, 6) == 2 && s.fired(kPiano, 0) == 1;
+                (void)channel(run(s, 0.05), 0);
+                t.check("STRUM: BAS from the top, 10 ms apart", Groove::arp_mode(30) == 2 && high_first && s.fired(kPiano, 0) == 2);
+                enaga::clock::stop();
+                (void)channel(run(s, 0.3), 0);
+                // Pads: each once, the chord's together swept; one let go early still heard, and none left hanging.
+                s.set_param(kPiano, 0, kFx2, 1);
+                s.set_strip(kPiano, Groove::kArpSpeed, 95);
+                for (int r : {1, 3, 5}) s.hit(kPiano, r, 100);
+                (void)channel(run(s, 0.02), 0);
+                const bool one_first = s.fired(kPiano, 1) == 1 && s.fired(kPiano, 3) == 0;
+                s.release(kPiano, 5);
+                (void)channel(run(s, 0.6), 0);
+                t.check("STRUM on the pads: swept once, the one let go early too", one_first && s.fired(kPiano, 1) == 1 && s.fired(kPiano, 3) == 1 && s.fired(kPiano, 5) == 1);
+            }
             Groove one;
             one.init();
             for (int tr = 0; tr < kTrackCount; tr++) one.clear_track(tr);
             one.set_step(kPad, 1, 0, true);
             one.set_param(kPad, 0, kFx2, 70);                 // HAUT over 2 octaves
             one.record_movement(kPad, 0, kLength, 0, 8);
-            one.set_strip(kPad, Groove::kArpSpeed, 87);
+            one.set_strip(kPad, Groove::kArpSpeed, 76);
             run_clock(60.0f, 0);
             (void)channel(run(one, 1.5), 0);
             if (!t.check("ARPEGE: a single note repeats", one.fired(kPad, 1) >= 3))
@@ -1556,7 +1920,7 @@ void every_check(Checks &t) {
             x->init();
             for (int tr = 0; tr < kTrackCount; tr++) x->clear_track(tr);
         }
-        dirty.set_param(kDrums, kSnare, kFx1, 10);
+        dirty.set_param(kDrums, kSnare, kFx1, 64);      // (its sound: a low CRUNCH mostly brought level, held now)
         clean.hit(kDrums, kSnare, 127);
         dirty.hit(kDrums, kSnare, 127);
         const Buffer c = channel(run(clean, 0.1), 0), d = channel(run(dirty, 0.1), 0);
@@ -1715,7 +2079,7 @@ void every_check(Checks &t) {
         int tempo = 0;
         t.check("a version 11 song is read", upgrade(v11, song) && h.load_from(song, &tempo) && tempo == 101);
         t.check("its effects kept, in PENTA MINEUR, DO (DUB off: a time now, version 33)", h.master(kMasterDub) == 0 && h.volume() == kVolumeStart &&
-                                                        h.echo_time() == 4 && h.master(kMasterScale) == 0 &&
+                                                        h.echo_time() == 88 && h.master(kMasterScale) == 0 &&
                                                         h.master(kMasterKey) == 0);
     }
 
@@ -1835,6 +2199,58 @@ void every_check(Checks &t) {
         g.adopt_blocks();
         g.select_block(1);
         t.check("blocks: each its own GAMME and TONALITE", copied && back && own && made && g.master(kMasterScale) == 4 && g.master(kMasterKey) == 7);
+    }
+
+    // GAMME PERSO: a pad's note moved on one track or on all, each block's own, kept in the song and beside the blocks.
+    {
+        Groove g;
+        g.init();
+        g.set_master(kMasterScale, 3);                 // MINEUR
+        const int bass = g.note(kBass, 2), pad = g.note(kPad, 2), high = g.note(kPad, 7);
+        g.start_perso(3), g.set_master(kMasterScale, kScalePerso);
+        bool same = true;
+        for (int r = 0; r < kRows; r++) same = same && g.degree(kPad, r) == kScales[3][r] && g.degree(-1, r) == kScales[3][r];
+        t.check("PERSO: made from the scale heard, the same notes", same && g.note(kBass, 2) == bass);
+        g.move_pad(kBass, 2, 1), g.move_pad(-1, 7, -12);
+        t.check("PERSO: a track's pad is its own, the song's is every track's",
+                g.note(kBass, 2) == bass + 1 && g.note(kPad, 2) == pad && g.note(kPad, 7) == high - 12);
+        t.check("PERSO: two octaves at most", g.move_pad(kPad, 0, 24) && !g.move_pad(kPad, 0, 1) && g.move_pad(kPad, 0, -24));
+        static Song song;
+        g.save_to(song, 100);
+        g.set_master(kMasterScale, 2);
+        const bool scale = g.note(kBass, 2) == bass + 1;   // (MAJEUR's third: MINEUR's raised)
+        g.set_master(kMasterScale, 0);
+        const bool pure = g.degree(kBass, 2) == kScales[0][2];
+        g.set_master(kMasterScale, kScalePerso);
+        t.check("PERSO: a scale chosen puts every pad on it, PERSO again as it was", scale && pure && g.note(kBass, 2) == bass + 1);
+        g.toggle_block(1);
+        g.select_block(1);
+        const bool made = g.note(kBass, 2) == bass + 1;
+        g.move_pad(kBass, 2, 1);
+        g.select_block(0);
+        t.check("PERSO: each block its own, a new one from the last", made && g.note(kBass, 2) == bass + 1);
+        int tempo = 0;
+        g.load_from(song, &tempo, 1);                  // (the undo list: block 1's as saved, block 0 as it is)
+        g.move_pad(kBass, 2, 3);
+        g.select_block(1);
+        t.check("PERSO: undo puts back that block's only", g.note(kBass, 2) == bass + 1);
+        g.move_pad(kBass, 2, 4);
+        g.save_to(song, 100);                          // to the card and back, the other blocks beside
+        g.flush_block();
+        std::vector<uint8_t> kept(g.block_memory(), g.block_memory() + g.block_bytes());
+        std::vector<int8_t> pads(g.pads_memory(), g.pads_memory() + Groove::pads_bytes());
+        Groove h;
+        h.init();
+        h.load_from(song, &tempo);
+        h.reset_blocks();
+        __builtin_memcpy(h.park_blocks(), kept.data(), kept.size());
+        h.adopt_blocks();
+        h.adopt_pads(pads.data());
+        const bool live = h.block() == 1 && h.note(kBass, 2) == bass + 5;
+        h.select_block(0);
+        t.check("PERSO: read again, every block's", live && h.note(kBass, 2) == bass + 4);
+        h.clear_pads(kBass);
+        t.check("PERSO: a track's pads back on the song's", h.note(kBass, 2) == bass && h.note(kPad, 7) == high - 12);
     }
 
     // PENTE of the rolls (SON 4 of the drums): down, each hit softer; 64, all alike. The hits' loudness: kick energy.
@@ -2506,6 +2922,7 @@ void every_check(Checks &t) {
         t.check("its NOTE and the mutes too", g.master(kMasterKey) == 5 && g.muted(kBass));
         g.save_head(*again, 100, 0);
         for (int tr = 0; tr < kTrackCount; tr++) g.save_movements(*again, tr, 0);
+        for (int m = 0; m < kMelodicCount; m++) g.save_pages(*again, m, 0);
         again->mutes = first->mutes;
         t.check("read again, that block is as it was", __builtin_memcmp(again.get(), first.get(), sizeof(Song)) == 0);
         g.select_block(0);
@@ -3202,6 +3619,38 @@ void every_check(Checks &t) {
         enaga::clock::stop();
     }
 
+    // A sound's own settings change the sound, not its level (simon: "it burns the ears and the effects behind"; ACIDE's
+    // RESONANCE brought 17 dB, CHOEUR's DURETE 11, CORPS on the PIANO 14 at the hit). Each one turned all the way up.
+    {
+        auto level = [](int track, int model, int k) {
+            Groove g;
+            enaga::clock::stop();
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_instrument(track, model), g.set_volume(26);   // (under the mix's limiter)
+            for (int r = 0; r < kRows; r++) g.set_param(track, r, kEcho, 0), g.set_param(track, r, kReverb, 0);
+            g.chip_defaults(track);
+            if (k >= 0) g.set_synth(track, 0, k, 127);
+            g.synth_flush();
+            run(g, 0.05);
+            for (int r : {0, 2, 4}) if (track != kBass || r == 0) g.hit(track, r, 110);
+            const Buffer x = channel(run(g, 0.7), 0);
+            double e = 0;
+            for (float s : x) e += double(s) * double(s);
+            return 10.0 * std::log10(e / double(x.size()) + 1e-12);
+        };
+        static const int kLoud[10][3] = {{kBass, kBassAcid, 11}, {kBass, kBassUpright, 11}, {kBass, kBassSynth, 5}, {kBass, kBassTuba, 9}, {kBass, kBassChip, 6},   // RESONANCE x2, SUB, FORME, BITS
+                                         {kPad, kPadChoir, 9}, {kPad, kPadOrgan, 9}, {kPad, kPadOboe, 7}, {kPiano, kPianoAcoustic, 13}, {kPiano, kPianoGuitar, 10}};   // DURETE x2, RESONANCE, CORPS, SUB
+        double worst = 0;
+        int at[3] = {};
+        for (const int *c : kLoud) {
+            const double up = level(c[0], c[1], c[2]) - level(c[0], c[1], -1);
+            if (up > worst) worst = up, at[0] = c[0], at[1] = c[1], at[2] = c[2];
+        }
+        std::printf("  a setting all the way up: %.1f dB at most (track %d, instrument %d, setting %d)\n", worst, at[0], at[1], at[2]);
+        t.check("SYNTHESE: no setting brings power with its sound", worst < 5.0);
+    }
+
     // GUITARE as loud as the other pianos, whatever MARTEAU (finger, pick, bow) and CORPS (simon: it clipped hard).
     {
         auto peak = [](int model, float hard, float body) {
@@ -3314,5 +3763,26 @@ int main() {
     Checks t;
     every_check(t);
     same_song(t);
+    // What Song doesn't hold, set aside around a CLR (the undo list): all of it back, in the block it was taken from.
+    {
+        Groove g;
+        g.init();
+        auto fill = [&]() {
+            g.record_synth(kPiano, 0, 3, 5, 77), g.record_strip(kVoice, Groove::kTremolo, 9, 66), g.set_nudge(kBass, 2, 4, -12);
+            g.set_knob_mod(kPad, 1, 7, 33), g.set_step(kDrums, 3, step_id(0, 2, 6), true);
+        };
+        auto there = [&]() {
+            return g.synth_movement(kPiano, 0, 3, 5) == 77 && g.strip_movement(kVoice, Groove::kTremolo, 9) == 66 && g.nudge(kBass, 2, 4) == -12 &&
+                   g.knob_mod(kPad, 1, 7) == 33 && g.step(kDrums, 3, step_id(0, 2, 6));
+        };
+        static Groove::Beside kept;
+        fill();
+        g.save_beside(&kept, -1);
+        g.clear_synth_movements(kPiano, 0, 3), g.clear_strip_movements(kVoice, Groove::kTremolo), g.set_nudge(kBass, 2, 4, 0);
+        g.clear_knob_mods(kPad), g.clear_row(kDrums, 3);
+        t.check("cleared: gone", !there());
+        g.load_beside(kept, g.block());
+        t.check("the undo list's: automations, steps 17-64, DECALE and STEP + A-D back", there());
+    }
     return t.finish();
 }

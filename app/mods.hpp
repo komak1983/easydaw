@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstdint>
+#include "level.hpp"
 
 namespace easydaw {
 
@@ -30,6 +31,8 @@ private:
     float delay_[kDelay] = {};
     uint32_t at_ = 0;
     ToneMix now_;
+    SameLevel same_;                                   // BRILLANT to DURETE: as loud with them as without
+    float same_gain_ = 1.0f;
     float low_dark_ = 0.0f, low_bright_ = 0.0f, dc_ = 0.0f, oct_lp_ = 0.0f, env_ = 0.0f, noise_lp_ = 0.0f;
     float band_ = 0.0f, band_low_ = 0.0f;
     float f1_low_ = 0.0f, f1_band_ = 0.0f, f2_low_ = 0.0f, f2_band_ = 0.0f, evo_phase_ = 0.0f;   // VOYELLE, EVOLUTION

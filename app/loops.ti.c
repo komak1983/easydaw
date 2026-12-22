@@ -1176,6 +1176,38 @@ float easydaw_fade_in(float *restrict x, uint32_t n, float f, float rise) {
 }
 
 // LOOPER near where it goes round: read with a dip at both ends. state = {position, fade}.
+// SCRATCH: where the hand takes the place read (state: place, speed), drawn softly to `to`, its speed held within most...
+void easydaw_hand_pull(float *restrict at, uint32_t n, float *restrict state, float to, float follow, float most) {
+    const float pull = follow * follow, drag = 1.0f - 2.0f * follow;
+    float pos = state[0], speed = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        speed = speed * drag + pull * (to - pos);
+        speed = speed > most ? most : speed;
+        speed = speed < -most ? -most : speed;
+        pos += speed;
+        at[i] = pos;
+    }
+    state[0] = pos, state[1] = speed;
+}
+// ... and the sound read there: round lo..hi once at most (`round`, its length: 0 for a sound that plays once), within 0..top,
+// its level in a straight line from g by step, down to nothing over the 240 frames (10 ms) before either end.
+void easydaw_hand_read(float *restrict out, const float *restrict d, const float *restrict at, uint32_t n, float lo, float hi,
+                       float round, float top, float g, float step) {
+    for (uint32_t i = 0; i < n; i++) {
+        float p = at[i];
+        p -= p >= hi ? round : 0.0f;
+        p += p < lo ? round : 0.0f;
+        const float e1 = p - lo, e2 = hi - p;
+        float edge = (e1 < e2 ? e1 : e2) * (1.0f / 240.0f);
+        edge = edge > 1.0f ? 1.0f : edge;
+        edge = edge < 0.0f ? 0.0f : edge;
+        p = p < 0.0f ? 0.0f : p;
+        p = p > top ? top : p;
+        const uint32_t k = (uint32_t)(int32_t)p;
+        const float t = p - (float)k, a = d[k];
+        out[i] = (a + (d[k + 1] - a) * t) * edge * (g + step * (float)(int32_t)i);
+    }
+}
 void easydaw_loop_seam(float *restrict out, const float *restrict d, uint32_t n, float *restrict state, float lo,
                        float hi, float step, float inv_seam, float fall, float level) {
     const float span = hi - lo;
@@ -1486,6 +1518,64 @@ void easydaw_ramp(float *restrict x, uint32_t n, float k, float step) {
         k += step;
         x[i] *= k;
     }
+}
+
+// A track of a bounced song (Groove::mix_stems): 16-bit pairs into both sides, the gain gliding.
+void easydaw_stem(const short *restrict x, float *restrict l, float *restrict r, uint32_t n, float k, float step, float gl,
+                  float gr) {
+    for (uint32_t i = 0; i < n; i++) {
+        k += step;
+        l[i] += (float)x[2 * i] * k * gl;
+        r[i] += (float)x[2 * i + 1] * k * gr;
+    }
+}
+void easydaw_stem_mono(const short *restrict x, float *restrict l, float *restrict r, uint32_t n, float k, float step, float gl,
+                       float gr) {
+    for (uint32_t i = 0; i < n; i++) {
+        k += step;
+        l[i] += (float)x[i] * k * gl;
+        r[i] += (float)x[i] * k * gr;
+    }
+}
+
+// A cubic through four frames (Catmull-Rom), f from b to c.
+static inline float between(float a, float b, float c, float d, float f) {
+    const float half = 0.5f * (c - a), e = a - 2.5f * b + 2.0f * c - 0.5f * d, g = 1.5f * (b - c) + 0.5f * (d - a);
+    return b + f * (half + f * (e + f * g));
+}
+void easydaw_stem_bent(const short *restrict x, float *restrict l, float *restrict r, uint32_t n, uint32_t at, uint32_t by, float k,
+                       float step, float gl, float gr) {
+    for (uint32_t i = 0; i < n; i++) {
+        const uint32_t p = at + i * by, j = 2 * (p >> 22);
+        const float f = (float)(int)(p & 0x3FFFFFu) * (1.0f / 4194304.0f);
+        k += step;
+        l[i] += between((float)x[j], (float)x[j + 2], (float)x[j + 4], (float)x[j + 6], f) * k * gl;
+        r[i] += between((float)x[j + 1], (float)x[j + 3], (float)x[j + 5], (float)x[j + 7], f) * k * gr;
+    }
+}
+void easydaw_stem_bent_mono(const short *restrict x, float *restrict l, float *restrict r, uint32_t n, uint32_t at, uint32_t by, float k,
+                            float step, float gl, float gr) {
+    for (uint32_t i = 0; i < n; i++) {
+        const uint32_t p = at + i * by, j = p >> 22;
+        const float f = (float)(int)(p & 0x3FFFFFu) * (1.0f / 4194304.0f);
+        const float y = between((float)x[j], (float)x[j + 1], (float)x[j + 2], (float)x[j + 3], f);
+        k += step;
+        l[i] += y * k * gl;
+        r[i] += y * k * gr;
+    }
+}
+
+float easydaw_shorts(const float *restrict x, uint32_t by, short *restrict out, uint32_t over, uint32_t n, float k) {
+    float loud = 0.0f;
+    for (uint32_t i = 0; i < n; i++) {
+        float y = x[i * by] * k, a;
+        y = y > 32767.0f ? 32767.0f : y;
+        y = y < -32767.0f ? -32767.0f : y;
+        a = y < 0.0f ? -y : y;
+        loud = a > loud ? a : loud;
+        out[i * over] = (short)((int)(y + 32768.5f) - 32768);
+    }
+    return loud;
 }
 
 // TREMOLO: the two sides' gains. Returns the phase.

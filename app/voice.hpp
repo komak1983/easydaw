@@ -31,6 +31,15 @@ struct VoiceShape {
     bool loop = false;
     float seam = 0.01f;
     float release = 0.03f;      // RELACHE: seconds of fade once the note ends (let go, or its gate run out)
+    int32_t once = 0;           // SPLIT: played once, RELACHE after this many frames whatever the pad does (0: no tail)
+};
+
+// What a voice track's settings do to a piece while it plays, worked out once a block (Groove::voice_moves).
+struct VoiceMoves {
+    float vibrato = 0.0f;       // VIBRATO: semitones either way
+    float wait = 0.0f;          // RETARD VIB: frames (24 kHz) before it comes in
+    float hand = 0.0f;          // SCRATCH: the hand on the sound, how far it pulled it (its frames, back or on); 0: let go
+    bool any = false;
 };
 
 // One playing piece of the recording.
@@ -46,8 +55,18 @@ public:
     void start(const float *data, const volatile uint32_t *length, float from, float to, float ratio, float velocity,
                float filter, float grain = 0.0f, float cloud = 0.0f, bool reverse = false, float robot = 0.0f,
                const VoiceShape &shape = VoiceShape());
-    void render_add(float *out, uint32_t frames) { lift_.render(out, frames, [this](float *o, uint32_t f) { render_body(o, f); }); }
+    void render_add(float *out, uint32_t frames) {
+        if (dip_ != 0) { render_dip(out, frames); return; }
+        lift_.render(out, frames, [this](float *o, uint32_t f) { render_body(o, f); });
+    }
+    // Its sound about to be another (ETIREMENT, TRANSPOSE worked out again): down to silence in 4 ms (dip), then the new one from
+    // the same place in it, `scale` times as far on, and back up (wear). Main has the old sound kept until then.
+    const float *data() const { return data_; }
+    void dip() { if (dip_ != 1) dip_ = 1; }
+    bool dipped() const { return !active_ || (dip_ == 1 && dip_gain_ <= 0.0f); }
+    void wear(const float *data, float scale, const uint16_t *pitch, uint32_t pitch_count);
     void render_body(float *out, uint32_t frames);
+    void render_tail(float *out, uint32_t frames);
     // PITCH (MIDI A D): read faster or slower, times as high (1: as played).
     void render_bent(float *out, uint32_t frames, float ratio) {
         if (ratio == 1.0f) { render_add(out, frames); return; }
@@ -56,6 +75,12 @@ public:
         render_add(out, frames);
         ratio_ = was;
     }
+    // The same with what moves on this piece alone: its pitch coming from elsewhere (GLISSE, CHUTE HAUT), VIBRATO.
+    // The pitch swings evenly around the note, so a loop stays with the tempo.
+    void render_moved(float *out, uint32_t frames, float ratio, const VoiceMoves &m);
+    bool moved() const { return away_ != 0.0f || hand_ != 0 || hand_want_ != 0.0f; }
+    // Just started: `semitones` off its note, back to it in about 3 times `seconds`.
+    void come_from(float semitones, float seconds) { away_ = semitones, home_ = 1.0f / (seconds * 24000.0f); }
     // LOOPER: its settings changed while it goes round (heard at once, the filter and pitch glide a little).
     void retune(float from, float to, float ratio, float filter, float robot, bool reverse, float soft, float seam);
     void set_level(float velocity) {   // the LOOPER's VOLUME, turned while it plays: glides (a step in it clicked)
@@ -63,8 +88,14 @@ public:
         level_was_ = level_was_ < 0.0f ? velocity_ : level_was_;
         velocity_ = velocity;
     }
+    // LOOPER: just started, it goes on as if it had `frames` (48 kHz) ago (they fit in its sound).
+    void go_on(float frames) {
+        position_ += (reverse_ ? -0.5f : 0.5f) * frames * ratio_;
+        age_ += uint32_t(0.5f * frames);
+        if (gate_ > 0) gate_ = gate_ > int32_t(0.5f * frames) ? gate_ - int32_t(0.5f * frames) : 1;
+    }
     void lift(float k) { velocity_ *= k, lift_.start(k); }   // the same note, firmer (a pad's second press merged into it): glides
-    void release() { if (gate_ != 0) gate_ = 0, released_ = true; }   // a held note let go: RELACHE (not a one-shot)
+    void release() { if (gate_ != 0 && !once_) gate_ = 0, released_ = true; }   // a held note let go: RELACHE (not a one-shot)
     void choke() { gate_ = 0, released_ = true, fall_ = 1.0f / (0.01f * 24000.0f); }   // gone in 10 ms (played again)
     bool active() const { return active_; }
     bool going() const { return active_ && !released_; }   // sounding and not let go
@@ -72,6 +103,9 @@ public:
 
 private:
     Lift lift_;
+    int8_t dip_ = 0;                           // 1 going down (or there), 2 coming back
+    float dip_gain_ = 1.0f;
+    void render_dip(float *out, uint32_t frames);
     const float *data_ = nullptr;
     const volatile uint32_t *length_ = nullptr;
     float position_ = 0.0f, end_ = 0.0f, ratio_ = 1.0f, velocity_ = 1.0f;
@@ -100,8 +134,15 @@ private:
     float soft_g_ = 0.0f, soft_ = 0.0f;         // DOUCEUR's low-pass
     float out_fade_ = 1.0f;
     int32_t gate_ = 0;
-    bool released_ = false;
+    bool released_ = false, once_ = false;
     bool looping_ = false;                     // LOOPER
+    float away_ = 0.0f, home_ = 0.0f;          // semitones off the note, and how fast it comes back (come_from)
+    float swing_ = 0.0f;                       // VIBRATO's turn
+    // SCRATCH: 0 plays alone, 1 the hand on it, 2 let go and on its way back (render_hand).
+    uint8_t hand_ = 0;
+    float hand_want_ = 0.0f, hand_last_ = 0.0f, hand_at_ = 0.0f, hand_speed_ = 0.0f, hand_from_ = 0.0f, hand_gain_ = 1.0f, hand_mix_ = 0.0f;
+    uint32_t hand_still_ = 0;
+    void render_hand(float *out, uint32_t frames);
     float level_was_ = -1.0f;                  // its VOLUME as last heard, while it changes (-1: it doesn't)
     float was_from_ = 0.0f, was_to_ = -1.0f;   // its DEBUT and FIN as last heard, when just moved (was_to_ -1: not)
     void read_loop(float *buf, uint32_t n, float lo, float hi, float *pos_io, float *fade_io, float fall, float level) const;

@@ -1520,6 +1520,24 @@ void easydaw_ramp(float *restrict x, uint32_t n, float k, float step) {
     }
 }
 
+// A track of a bounced song (Groove::mix_stems): 16-bit pairs into both sides, the gain gliding.
+void easydaw_stem(const short *restrict x, float *restrict l, float *restrict r, uint32_t n, float k, float step, float gl,
+                  float gr) {
+    for (uint32_t i = 0; i < n; i++) {
+        k += step;
+        l[i] += (float)x[2 * i] * k * gl;
+        r[i] += (float)x[2 * i + 1] * k * gr;
+    }
+}
+void easydaw_stem_mono(const short *restrict x, float *restrict l, float *restrict r, uint32_t n, float k, float step, float gl,
+                       float gr) {
+    for (uint32_t i = 0; i < n; i++) {
+        k += step;
+        l[i] += (float)x[i] * k * gl;
+        r[i] += (float)x[i] * k * gr;
+    }
+}
+
 // TREMOLO: the two sides' gains. Returns the phase.
 float easydaw_tremolo(float *restrict wl, float *restrict wr, uint32_t n, float p, float step, float fx, float l,
                       float r) {

@@ -1203,9 +1203,28 @@ public:
     }
     bool any_loop() const {
         for (int r = 0; r < kRows; r++)
-            if (loop_length_[r] > 1) return true;
+            if (loop_length_[r] > 1 || stem_[r].frames > 0) return true;
         return false;
     }
+    // A pad of the LOOPER can hold a track of a bounced song instead (stems.hpp): long, stereo, 48 kHz, played as it is (its
+    // pad's VOLUME, the track's volume, pan and DELAI; neither SYNTHESE nor PISTE). Its step starts it and it goes on through
+    // the pattern's rounds and the blocks that hold the same note, to its end, then again; those of one song keep together,
+    // whatever is muted meanwhile (muted: silent, still going round). What rings after `frames` sounds under the next round.
+    // The sound: 16-bit, pairs, or one side only (mono: l and r its level on each); its first `split` frames at data, the others at
+    // more; theirs until cleared (frames 0). l, r: what 1.0 is worth.
+    void set_stem(int row, const int16_t *data, const int16_t *more, uint32_t split, uint32_t frames, uint32_t length, float l, float r, bool mono) {
+        Stem &s = stem_[row];
+        s.frames = 0;
+        s.data = data; s.more = more; s.split = split; s.length = length;
+        s.l = l; s.r = r; s.mono = mono;
+        if (data && length >= frames) s.frames = frames;
+        stems_any_ = false;
+        for (const Stem &x : stem_) stems_any_ = stems_any_ || x.frames > 0;
+    }
+    void clear_stem(int row) { set_stem(row, nullptr, nullptr, 0, 0, 0, 0.0f, 0.0f, false); }
+    bool stem(int row) const { return stem_[row].frames > 0; }
+    // Where a stem is (0 to 1), -1 when it doesn't play.
+    float stem_at(int row) const;
     static int voice_mode(int slot) { return slot == 0 ? kChop : slot == 1 ? kMelody : kLoop; }
     void set_voice_mode(int mode, int slot = 0) { voice_mode_[slot] = uint8_t(mode); }
 
@@ -1683,6 +1702,23 @@ private:
     float mod_of(int track, int i, int step) const { return float(synth_at(track, 0, kSoundSettings + i, step)) * (1.0f / float(kSoundMax)); }
     void mix_bass(int track, float *left, float *right, uint32_t from, uint32_t n);
     void start_voice(int track, int row, float velocity, int step);
+    struct Stem {
+        volatile uint32_t frames = 0;                  // (first: read at +4, GCC bumped the address twice, tools/build.py)
+        const int16_t *volatile data = nullptr, *volatile more = nullptr;
+        volatile uint32_t split = 0, length = 0;
+        volatile float l = 0.0f, r = 0.0f;
+        volatile bool mono = false;
+    };
+    static constexpr int kStemHeads = 4;               // a round and the tails of those before it
+    static constexpr uint32_t kStemSlack = 4800;       // this near its end, its step starts the next round
+    struct StemHead { uint32_t at = 0; float gain = 0.0f; bool on = false, gone = false; };
+    struct StemPlay { StemHead head[kStemHeads]; int8_t now = 0; bool held = false; int16_t step = -1; };
+    Stem stem_[kRows];
+    volatile bool stems_any_ = false;
+    StemPlay stem_play_[kRows];                        // (audio context)
+    void start_stem(int row, int step, bool on);
+    void stop_stem(int row);
+    void mix_stems(float *left, float *right, uint32_t from, uint32_t n);
     struct LoopSettings {
         float from, to, ratio, filter, robot, soft, seam, level;
         bool reverse;

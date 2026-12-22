@@ -10,9 +10,9 @@ namespace easydaw {
 
 // ---- the engine's side ----
 
-bool Stems::init() {
+bool Stems::init(uint32_t tracks) {
     for (int t = 0; t < kTrackCount; t++) {
-        if (!echo[t].init()) return false;
+        if ((tracks >> t & 1u) && !echo[t].init()) return false;
         verb[t].init();
     }
     return true;
@@ -62,7 +62,7 @@ void Groove::render_stems(const enaga::clock::Tick *ticks, uint32_t tick_count, 
         float *const l = s.left[t], *const r = s.right[t];
         __builtin_memcpy(l, bus[0], sizeof(float) * n);
         __builtin_memcpy(r, bus[1], sizeof(float) * n);
-        if (easydaw_energy2(bus[2], bus[3], n) > 0.0f)
+        if (s.echo[t].ready() && easydaw_energy2(bus[2], bus[3], n) > 0.0f)
             s.echo_tail[t] = uint32_t((1.0f + echo_s * (-9.2f / enaga::dsp::log(0.45f))) * float(ENAGA_SAMPLE_RATE));
         if (s.echo_tail[t] > 0) {
             s.echo[t].set(echo_s);
@@ -124,15 +124,23 @@ bool Bounce::begin(Groove &g, float tempo, const Plan &plan, const char *folder,
     in_hand_ = cancelled_ = false;
     busy_ = -1, files_ = 0;
     add_text(folder_, 0, sizeof folder_, folder);
+    info_ = BounceInfo();
+    for (int p = 0; p < kMasterAll; p++) info_.masters[p] = int8_t(g.master(p));
+    info_.volume = uint8_t(g.volume()), info_.swing = uint8_t(g.swing());
     stems_ = new (std::nothrow) Stems;
-    bool ok = stems_ && stems_->init();
+    bool ok = stems_ && stems_->init(plan.tracks);
+    // (1 MB a file, a quarter if there isn't that much left)
+    uint8_t *const look = ok ? new (std::nothrow) uint8_t[uint32_t(plan.count() + 1) * (kRingMost + 64) + (1u << 20)] : nullptr;
+    ring_ = look ? kRingMost : kRingLeast;
+    delete[] look;
     for (int i = 0; i < kFiles; i++) {
         Out &o = outs_[i];
         o.in = o.out = 0, o.peak = 0.0f, o.headed = false;
+        o.heard = 0, o.ll = o.rr = o.lr = 0.0;
         o.on = i == kMixFile || (plan.tracks >> i & 1u);
         if (!o.on) continue;
         add_text(names_[i], 0, sizeof names_[i], i == kMixFile ? mix : names[i]);
-        o.ring = ok ? new (std::nothrow) uint8_t[kRing] : nullptr;
+        o.ring = ok ? new (std::nothrow) uint8_t[ring_] : nullptr;
         char path[ENAGA_FILE_PATH_MAX + 1];
         path_of(i, path, sizeof path);
         ok = ok && o.ring && o.file.open(path, ENAGA_FILE_WRITE) >= 0;
@@ -147,7 +155,7 @@ bool Bounce::begin(Groove &g, float tempo, const Plan &plan, const char *folder,
 }
 
 bool Bounce::room() const {
-    for (const Out &o : outs_) if (o.on && kRing - (o.in - o.out) < 8u * kJobFrames) return false;
+    for (const Out &o : outs_) if (o.on && ring_ - (o.in - o.out) < 8u * kJobFrames) return false;
     return true;
 }
 
@@ -165,6 +173,16 @@ void Bounce::put(int i, const float *left, const float *right, uint32_t n, float
         if (m > peak) peak = m;
     }
     o.peak = peak;
+    if (i != kMixFile) {
+        float ll = 0.0f, rr = 0.0f, lr = 0.0f, most = 0.0f;
+        for (uint32_t k = 0; k < n; k++) {
+            const float l = both[2 * k], r = both[2 * k + 1], a = l < 0.0f ? -l : l, b = r < 0.0f ? -r : r;
+            ll += l * l, rr += r * r, lr += l * r;
+            most = a > most ? a : most, most = b > most ? b : most;
+        }
+        o.ll += double(ll), o.rr += double(rr), o.lr += double(lr);
+        if (most > 1e-4f) o.heard = made_ + n;
+    }
     uint32_t size = 0;
     if (i == kMixFile) {
         for (uint32_t k = 0; k < 2 * n; k++) {
@@ -176,7 +194,7 @@ void Bounce::put(int i, const float *left, const float *right, uint32_t n, float
         size = 8 * n;
         __builtin_memcpy(bytes, both, size);
     }
-    const uint32_t at = o.in & (kRing - 1), first = kRing - at < size ? kRing - at : size;
+    const uint32_t at = o.in & (ring_ - 1), first = ring_ - at < size ? ring_ - at : size;
     __builtin_memcpy(o.ring + at, bytes, first);
     __builtin_memcpy(o.ring, bytes + first, size - first);
     o.in += size;
@@ -288,7 +306,7 @@ void Bounce::pump(bool all) {
     Out &o = outs_[most];
     asked_ = o.in - o.out < kChunk ? o.in - o.out : kChunk;
     busy_ = most;
-    if (o.file.write<&Bounce::written>(o.ring + (o.out & (kRing - 1)), asked_, this) < 0) { busy_ = -1; fail(); }
+    if (o.file.write<&Bounce::written>(o.ring + (o.out & (ring_ - 1)), asked_, this) < 0) { busy_ = -1; fail(); }
 }
 
 void Bounce::written(int32_t result) {
@@ -327,14 +345,27 @@ void Bounce::close_files() {
         o.on = false;
         if (i < kTrackCount) tracks_ &= ~(1u << i);
     }
-    BounceInfo info = {};
-    info.magic = kBounceMagic, info.version = 1, info.tempo = tempo_, info.frames = end_frame_, info.bars = bars_, info.length = made_, info.tracks = tracks_;
-    for (int t = 0; t < kTrackCount; t++) if (tracks_ >> t & 1u) add_text(info.names[t], 0, sizeof info.names[t], names_[t]);
+    BounceInfo &info = info_;
+    info.magic = kBounceMagic, info.version = kBounceVersion, info.tempo = tempo_, info.frames = end_frame_, info.bars = bars_, info.length = made_, info.tracks = tracks_;
+    for (int t = 0; t < kTrackCount; t++) if (tracks_ >> t & 1u) add_text(info.names[t], 0, sizeof info.names[t], names_[t]), keep_shape(t);
     char path[ENAGA_FILE_PATH_MAX + 1];
     add_text(path, add_text(path, 0, sizeof path, folder_), sizeof path, "/LOOPER.BIN");
     if (enaga::files::save(path, &info, sizeof info) < 0) { fail(); return; }
     release();
     state_ = kDone;
+}
+
+// What the LOOPER asks of a track's file: where it ends, whether it is one sound on both sides (then half the memory).
+void Bounce::keep_shape(int t) {
+    const Out &o = outs_[t];
+    info_.peaks[t] = o.peak;
+    info_.ends[t] = o.heard > end_frame_ ? o.heard : end_frame_;
+    const double both = o.ll * o.rr, off = both - o.lr * o.lr;
+    const bool same = (o.ll + o.rr > 0.0) && o.lr >= 0.0 && off <= 1e-7 * (o.ll + o.rr) * (o.ll + o.rr);   // (what differs 70 dB down)
+    info_.sides[t][0] = info_.sides[t][1] = 0.0f;
+    if (!same) return;
+    const float k = enaga::dsp::sqrt(float(o.ll < o.rr ? o.ll / o.rr : o.rr / o.ll));
+    info_.sides[t][0] = o.ll < o.rr ? k : 1.0f, info_.sides[t][1] = o.ll < o.rr ? 1.0f : k;
 }
 
 void Bounce::release() {

@@ -101,7 +101,13 @@ Bounce::Plan Bounce::plan(const Groove &g, float tempo) {
         for (int t = 0; t < kTrackCount; t++) if (!g.silent(t) && g.has_notes(t, b)) p.tracks |= 1u << t;
     }
     const float bpm = enaga::dsp::clamp(tempo, 20.0f, 300.0f);
-    p.frames = uint32_t(double(p.bars) * 240.0 / double(bpm) * double(ENAGA_SAMPLE_RATE) + 0.5);
+    const auto frames = [&](uint32_t bars) { return uint32_t(double(bars) * 240.0 / double(bpm) * double(ENAGA_SAMPLE_RATE) + 0.5); };
+    p.frames = frames(p.bars);
+    // A long sound on the LOOPER (stems.hpp) goes on past the blocks: round again until its end.
+    if (p.bars && (p.tracks >> kVoice3 & 1u)) {
+        const uint32_t most = g.longest_stem(bpm), once = p.bars;
+        while (p.frames + 4800u < most && frames(p.bars + once) <= kMostFrames) p.bars += once, p.frames = frames(p.bars);
+    }
     return p;
 }
 
@@ -405,6 +411,7 @@ void Bounce::step(uint32_t (*ms)()) {
     if (!working()) return;
     const uint32_t from = ms();
     while (state_ != kClosing && room()) {
+        if (!g_->stems_ready()) break;                 // (one read from the card: it is waited for)
         if (!render_job()) break;
         pump(false);
         if (!working() || busy_ >= 0 || ms() - from >= 8) break;

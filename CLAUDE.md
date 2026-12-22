@@ -17,7 +17,8 @@ tests on the device; replies to them are short and in simple French.
 - The base screen's A-D: `start_knob` (4 settings per instrument, by role: filter, movement, note's shape, star), `knob_of` (what a knob moves now), FUNC + A-D's choices in `assigned_`, kept in `BOUTONS.BIN`. A setting renumbered or renamed: check both and the manual's table.
 - `app/master.*`: global effects (`MasterFx`), `Mastering`, `Limiter`, `Blur`. `drums/bass/keys/voice.*`: instruments.
   `bounce.*`: the export (REC on the songs' screen), a WAV a track and the mix, computed off line (`render_stems`; host test `bounce`).
-  `stems.*`: such a folder back on the LOOPER's pads in a new song (OK at the export's end, or TRK7 in F4 page 2), in RAM (`Groove::set_stem`, `mix_stems`); the song keeps only its name (`PISTES.BIN`).
+  `stems.*`: such a folder, or any folder of WAVs put in EXPORT, on the LOOPER's pads in a new song or this one (OK at the export's end, or TRK7 in F4 page 2): in RAM, what doesn't fit streamed from the card
+  (`StemTracks::step`, `Groove::set_stem`, `mix_stems`); the song keeps the names and SUIT TEMPO a pad (`PISTES.BIN`; F8 page 2, D: `pencil_two`). Journal: line K (TROU: late, AVANCE: ms ahead, LU: ms a read).
   `recorder.*`: mic recording, slicing, loop fitting. `storage.*`: SD files.
 - `app/loops.ti.c` (`loops.h`): the hottest inner loops in plain C, built by TI's cl6x (software-pipelined, 2-5x GCC;
   CI installs it; GCC builds them without it). A new hot loop goes there (no branch/call/divide inside), its name in `[hot]`.

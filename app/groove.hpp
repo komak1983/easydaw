@@ -1206,22 +1206,53 @@ public:
             if (loop_length_[r] > 1 || stem_[r].frames > 0) return true;
         return false;
     }
-    // A pad of the LOOPER can hold a track of a bounced song instead (stems.hpp): long, stereo, 48 kHz, played as it is (its
-    // pad's VOLUME, the track's volume, pan and DELAI; neither SYNTHESE nor PISTE). Its step starts it and it goes on through
-    // the pattern's rounds and the blocks that hold the same note, to its end, then again; those of one song keep together,
-    // whatever is muted meanwhile (muted: silent, still going round). What rings after `frames` sounds under the next round.
-    // The sound: 16-bit, pairs, or one side only (mono: l and r its level on each); its first `split` frames at data, the others at
-    // more; theirs until cleared (frames 0). l, r: what 1.0 is worth.
-    void set_stem(int row, const int16_t *data, const int16_t *more, uint32_t split, uint32_t frames, uint32_t length, float l, float r, bool mono) {
+    // A pad of the LOOPER can hold a long sound instead (stems.hpp): a track of a bounced song, a WAV of a folder. Stereo, 48 kHz,
+    // played as it is (its pad's VOLUME, the track's volume, pan and DELAI; neither SYNTHESE nor PISTE). Its step starts it and
+    // it goes on through the pattern's rounds and the blocks that hold the same note, to its end, then again; those of one song
+    // keep together, whatever is muted meanwhile (muted: silent, still going round). What rings after `frames` sounds under the
+    // next round. It can follow the tempo as a record does, faster and higher (base: the tempo it was made at; 0: always as it is).
+    struct StemSound {
+        const int16_t *data = nullptr, *more = nullptr;   // 16-bit, pairs, or one side only (mono): the first `split` frames, the others
+        uint32_t split = 0, frames = 0, length = 0;    // (length: with what rings after)
+        float l = 1.0f, r = 1.0f;                      // what 1.0 is worth on each side
+        bool mono = false;
+        uint32_t ring = 0;                             // 0: all of it is there; else `more` holds this many frames (a power of 2)
+        float base = 0.0f;                             //   of it at a time, read from the card ahead of the playhead (stem_window)
+        float speed = 1.0f;                            // its frames for one of ours, as it was made (44.1 kHz not converted: 0.919)
+    };
+    void set_stem(int row, const StemSound &x) {
         Stem &s = stem_[row];
         s.frames = 0;
-        s.data = data; s.more = more; s.split = split; s.length = length;
-        s.l = l; s.r = r; s.mono = mono;
-        if (data && length >= frames) s.frames = frames;
+        s.data = x.data; s.more = x.more; s.split = x.split; s.length = x.length;
+        s.l = x.l; s.r = x.r; s.mono = x.mono; s.ring = x.ring; s.base = x.base; s.speed = x.speed;
+        s.lo = x.split; s.hi = x.split;
+        s.leave = false;
+        if (x.data && x.length >= x.frames) s.frames = x.frames;
         stems_any_ = false;
-        for (const Stem &x : stem_) stems_any_ = stems_any_ || x.frames > 0;
+        for (const Stem &y : stem_) stems_any_ = stems_any_ || y.frames > 0;
     }
-    void clear_stem(int row) { set_stem(row, nullptr, nullptr, 0, 0, 0, 0.0f, 0.0f, false); }
+    void set_stem_base(int row, float base) { stem_[row].base = base; }
+    // The frames there now, from lo to hi: the old ones given up before they are written over, the new ones told once there.
+    // Moved elsewhere: hi 0 first.
+    void stem_window(int row, uint32_t lo, uint32_t hi) {
+        Stem &s = stem_[row];
+        if (lo != s.lo) {
+            if (lo > s.hi || lo < s.lo) s.hi = 0;
+            s.lo = lo;
+        }
+        s.hi = hi;
+    }
+    // What a stem read from the card needs: where its round is (0: not playing), the first frame still to be heard in the window.
+    struct StemWant { uint32_t at = 0, keep = 0xFFFFFFFFu; };
+    StemWant stem_want(int row) const;
+    void leave_stem(int row) { stem_[row].leave = true; }   // it fades out and doesn't start again; its memory freed once
+    bool stem_sounds(int row) const { for (const StemHead &h : stem_play_[row].head) if (h.on) return stem_[row].frames > 0; return false; }   // this says no
+    bool stems_ready() const;                          // (the export: the card has given what the next job needs)
+    uint32_t stems_late() const { return stems_late_; }   // times a stem fell silent, the card late
+    uint32_t longest_stem(float tempo) const;          // of those with a note in a block that is on, in frames at that tempo
+    void lay_stem(int row);                            // that pad's only note: step 1, in every block that is on
+    void set_outside(bool on) { outside_ = on; }       // (another machine's clock: its tempo, a little shaky, followed slowly)
+    void clear_stem(int row) { set_stem(row, StemSound()); }
     bool stem(int row) const { return stem_[row].frames > 0; }
     // Where a stem is (0 to 1), -1 when it doesn't play.
     float stem_at(int row) const;
@@ -1704,16 +1735,31 @@ private:
     struct Stem {
         volatile uint32_t frames = 0;                  // (first: read at +4, GCC bumped the address twice, tools/build.py)
         const int16_t *volatile data = nullptr, *volatile more = nullptr;
-        volatile uint32_t split = 0, length = 0;
-        volatile float l = 0.0f, r = 0.0f;
-        volatile bool mono = false;
+        volatile uint32_t split = 0, length = 0, ring = 0, lo = 0, hi = 0;
+        volatile float l = 0.0f, r = 0.0f, base = 0.0f, speed = 1.0f;
+        volatile bool mono = false, leave = false;
     };
     static constexpr int kStemHeads = 4;               // a round and the tails of those before it
     static constexpr uint32_t kStemSlack = 4800;       // this near its end, its step starts the next round
-    struct StemHead { uint32_t at = 0; float gain = 0.0f; bool on = false, gone = false; };
+    static constexpr uint32_t kStemFade = 768;         // the card this late (in frames still there): it fades, without a click
+    static constexpr float kStemRateMost = 4.0f;
+    struct StemHead {
+        uint32_t at = 0, frac = 0;                     // where it is, and between two frames (32 bits)
+        float gain = 0.0f;
+        bool on = false, gone = false, late = false;
+        float beat = 0.0f, base = 0.0f;                // the song's beat at its frame 0, for that base
+    };
     struct StemPlay { StemHead head[kStemHeads]; int8_t now = 0; bool held = false; int16_t step = -1; };
     Stem stem_[kRows];
-    volatile bool stems_any_ = false;
+    volatile bool stems_any_ = false, outside_ = false;
+    volatile uint32_t stems_late_ = 0;
+    float stem_beat_ = 0.0f;                           // beats a frame, eased (the tempo turned: no jump of pitch)
+    float stem_rate(int row) const {                   // its frames for one of ours
+        const float base = stem_[row].base, speed = stem_[row].speed, bent = stem_beat_ * (60.0f * float(ENAGA_SAMPLE_RATE)) / (base > 0.0f ? base : 1.0f);
+        const float off = bent - 1.0f, k = !(base > 0.0f) || (off < 2e-6f && off > -2e-6f) ? speed : speed * bent;
+        return k > kStemRateMost ? kStemRateMost : k < 0.05f ? 0.05f : k;
+    }
+    static const int16_t *stem_span(const Stem &s, int32_t from, uint32_t count, int16_t *hold);
     StemPlay stem_play_[kRows];                        // (audio context)
     void start_stem(int row, int step, bool on);
     void stop_stem(int row);

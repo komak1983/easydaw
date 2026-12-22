@@ -230,6 +230,11 @@ float easydaw_sub(float *mono, const float *one, uint32_t n, float e, float *ph_
 void easydaw_ramp(float *x, uint32_t n, float k, float step);
 void easydaw_stem(const short *x, float *l, float *r, uint32_t n, float k, float step, float gl, float gr);
 void easydaw_stem_mono(const short *x, float *l, float *r, uint32_t n, float k, float step, float gl, float gr);
+// Floats (one in `by`) to 16 bits (one in `over`), k times: rounded, held within them. Returns the loudest.
+float easydaw_shorts(const float *x, uint32_t by, short *out, uint32_t over, uint32_t n, float k);
+// The same at another speed: from `at` on in 22 bits after x[1] (x[0]: the frame before), `by` a frame, between four frames.
+void easydaw_stem_bent(const short *x, float *l, float *r, uint32_t n, uint32_t at, uint32_t by, float k, float step, float gl, float gr);
+void easydaw_stem_bent_mono(const short *x, float *l, float *r, uint32_t n, uint32_t at, uint32_t by, float k, float step, float gl, float gr);
 float easydaw_tremolo(float *wl, float *wr, uint32_t n, float p, float step, float fx, float l, float r);
 
 // Master.

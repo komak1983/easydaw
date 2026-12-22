@@ -2537,13 +2537,67 @@ float Groove::stem_at(int row) const {
     return !frames || !h.on || h.gone || h.at >= frames ? -1.0f : float(h.at) / float(frames);
 }
 
+Groove::StemWant Groove::stem_want(int row) const {
+    StemWant want;
+    const StemPlay &p = stem_play_[row];
+    const uint32_t split = stem_[row].split;
+    for (int k = 0; k < kStemHeads; k++) {
+        const StemHead &h = p.head[k];
+        if (!h.on) continue;
+        if (k == p.now && !h.gone) want.at = h.at;
+        if (h.at >= split && !(h.late && h.gain == 0.0f) && h.at < want.keep) want.keep = h.at;
+    }
+    return want;
+}
+
+bool Groove::stems_ready() const {
+    for (int row = 0; row < kRows; row++) {
+        const Stem &s = stem_[row];
+        if (s.frames == 0 || s.ring == 0 || s.leave) continue;
+        const float rate = stem_rate(row);
+        for (const StemHead &h : stem_play_[row].head) {
+            if (!h.on || h.gone) continue;
+            const uint32_t far = h.at + uint32_t(float(2u * kStemFade + 4u * kJobFrames) * rate), end = far < s.length ? far : s.length;
+            if (end > s.split && ((h.at > s.split + 1 ? h.at - 1 : s.split) < s.lo || end > s.hi)) return false;
+        }
+    }
+    return true;
+}
+
+uint32_t Groove::longest_stem(float tempo) const {
+    uint32_t most = 0;
+    for (int row = 0; row < kRows; row++) {
+        const Stem &s = stem_[row];
+        if (s.frames == 0 || s.leave) continue;
+        bool there = false;
+        for (int b = 0; b < kBlocks; b++)
+            for (int bar = 0; bar < kBars && block_enabled(b); bar++) there = there || pattern_of(b)->rows_[kVoice3][row][bar] != 0;
+        const float k = (s.base > 0.0f && tempo > 1.0f ? s.base / tempo : 1.0f) / s.speed;
+        const uint32_t n = uint32_t(double(s.frames) * double(k));
+        if (there && n > most) most = n;
+    }
+    return most;
+}
+
+void Groove::lay_stem(int row) {
+    flush_block();
+    for (int b = 0; b < kBlocks; b++) {
+        if (b != live_ && !block_enabled(b)) continue;
+        Pattern *const p = pattern_of(b);
+        for (int bar = 0; bar < kBars; bar++) p->rows_[kVoice3][row][bar] = bar == 0 ? 1 : 0;
+    }
+    serial_ = serial_ + 1;
+}
+
 // Its step (on: a note there) or its pad (step < 0). The same step again while it plays: it goes on.
 EASYDAW_STEP_CODE void Groove::start_stem(int row, int step, bool on) {
     StemPlay &p = stem_play_[row];
     StemHead &h = p.head[p.now];
     const uint32_t frames = stem_[row].frames;
-    // (its end nearer than half a round of the pattern: the next round starts here, on the beat even at another tempo)
-    const float round = 0.5f * float(length(kVoice3, row)) * step_frames(kVoice3, row);
+    if (stem_[row].leave) return;
+    // (one that follows the tempo, its end nearer than half a round of the pattern: the next round starts here, on the beat; the
+    // others are always heard to their end)
+    const float round = stem_[row].base > 0.0f ? 0.5f * float(length(kVoice3, row)) * step_frames(kVoice3, row) * stem_rate(row) : 0.0f;
     const uint32_t slack = round > float(kStemSlack) ? uint32_t(round) : kStemSlack;
     const auto playing = [=](const StemPlay &q, uint32_t whole) {
         const StemHead &x = q.head[q.now];
@@ -2555,18 +2609,22 @@ EASYDAW_STEP_CODE void Groove::start_stem(int row, int step, bool on) {
         if (p.step == step && playing(p, frames)) return;
     }
     if (h.on && h.at + kStemSlack < frames) h.gone = true;   // (else what rings after it stays)
-    uint32_t at = 0;
-    if (step >= 0)                                     // the others of its song on their way: with them
-        for (int r = 0; r < kRows && at == 0; r++) {
-            const StemPlay &q = stem_play_[r];         // (a reference first: GCC bumped the address twice, tools/build.py)
-            const int other = q.step;
-            if (r == row || other != step || q.held || stem_[r].frames != frames) continue;
-            if (playing(q, frames)) at = q.head[q.now].at;
-        }
     const int pick = (p.now + 1) % kStemHeads;         // (each in turn: the oldest tail makes room)
     StemHead &fresh = p.head[pick];
-    fresh.at = at, fresh.gain = at == 0 ? -1.0f : 0.0f;    // (-1: from its first frame, no fade in)
-    fresh.on = true, fresh.gone = false;
+    fresh = StemHead();
+    fresh.gain = -1.0f;                                // (-1: from its first frame, no fade in)
+    fresh.beat = beat_now_, fresh.base = stem_[row].base;
+    if (step >= 0)                                     // the others of its song on their way: with them
+        for (int r = 0; r < kRows; r++) {
+            const StemPlay &q = stem_play_[r];         // (a reference first: GCC bumped the address twice, tools/build.py)
+            const StemHead &x = q.head[q.now];
+            const int other = q.step;
+            const float base = stem_[r].base;
+            if (r == row || other != step || q.held || stem_[r].frames != frames || base != fresh.base || x.at == 0 || !playing(q, frames)) continue;
+            fresh.at = x.at, fresh.frac = x.frac, fresh.beat = x.beat, fresh.gain = 0.0f;
+            break;
+        }
+    fresh.on = true;
     p.now = int8_t(pick), p.step = int16_t(step), p.held = step < 0;
 }
 
@@ -3241,6 +3299,7 @@ void Groove::compute(int t, uint32_t at, uint32_t frames, float *left, float *ri
         if (!has_filed(t, at + h)) continue;
         part(from, h * kHalfFrames - from);
         from = h * kHalfFrames;
+        if (t == kVoice3) beat_now_ = beat + float(from) * beat_step_;   // (where a long sound starts)
         play_filed(t, at + h);
     }
     part(from, frames - from);
@@ -3999,48 +4058,106 @@ void Groove::mix_voice(int track, float *left, float *right, uint32_t from, uint
     prof_[track] = prof_[track] + (cycles() - began);
 }
 
-// Every stem that plays, stereo, straight from memory: about 3 cycles a frame each (loops.ti.c).
+// A stem's frames from `from` (before its start and past its end: silence) side by side: where they are, or copied to `hold`
+// over a seam (the pad's loop, the rest, the card's ring come round).
+const int16_t *Groove::stem_span(const Stem &s, int32_t from, uint32_t count, int16_t *hold) {
+    const uint32_t wide = s.mono ? 1 : 2, split = s.split, length = s.length, ring = s.ring;
+    const int16_t *const data = s.data, *const more = s.more;
+    int16_t *to = hold;
+    for (uint32_t left = count; left > 0;) {
+        uint32_t most = left;
+        const int16_t *x = nullptr;
+        if (from < 0) most = uint32_t(-from);
+        else if (uint32_t(from) < split && uint32_t(from) < length) x = data + wide * uint32_t(from), most = (split < length ? split : length) - uint32_t(from);
+        else if (uint32_t(from) < length) {
+            const uint32_t past = uint32_t(from) - split, at = ring ? past & (ring - 1) : past;
+            x = more + wide * at, most = length - uint32_t(from);
+            if (ring && ring - at < most) most = ring - at;
+        }
+        if (x && left == count && most >= count) return x;   // (all in one piece)
+        most = most < left ? most : left;
+        if (x) __builtin_memcpy(to, x, most * wide * sizeof(int16_t));
+        else __builtin_memset(to, 0, most * wide * sizeof(int16_t));
+        to += most * wide, from += int32_t(most), left -= most;
+    }
+    return hold;
+}
+
+// Every stem that plays, stereo, straight from memory (loops.ti.c): about 3 cycles a frame each, a dozen when it is bent to
+// another tempo. The position goes on by the eased tempo, the same sums for all those made at the same one, so they stay
+// together to the frame; what the sum loses to the song's beat over minutes (another machine's clock above all) is caught up by
+// a speed too little different to be heard.
 void Groove::mix_stems(float *left, float *right, uint32_t from, uint32_t n) {
     const uint32_t began = cycles();
     const int t = kVoice3;
     const bool quiet = silent(t) || paused(t);
     float l[kRenderFrames], r[kRenderFrames];
+    int16_t hold[2 * (uint32_t(kStemRateMost) * kRenderFrames + 32)];
     bool any = false;
+    {
+        const float to = beat_step_, d = to - stem_beat_, far = d < 0.0f ? -d : d;
+        const float k = float(n) * (outside_ && far < 0.03f * to ? 1.0f / 48000.0f : 1.0f / 2400.0f);
+        if (far < 1e-6f * to || stem_beat_ <= 0.0f || far > 3.0f * to) stem_beat_ = to;
+        else stem_beat_ += d * (k < 1.0f ? k : 1.0f);
+    }
     for (int row = 0; row < kRows; row++) {
         StemPlay &p = stem_play_[row];
         const Stem &stem = stem_[row];
-        const uint32_t split = stem.split;
-        const float to_l = stem.l * (1.0f / 32767.0f), to_r = stem.r * (1.0f / 32767.0f);
-        const uint32_t length = stem_[row].frames > 0 ? stem_[row].length : 0;
-        float level = -1.0f;
+        const uint32_t length = stem.frames > 0 ? stem.length : 0;
+        bool here = false;
+        for (const StemHead &h : p.head) here = here || h.on;
+        if (!here) continue;
+        const uint32_t split = stem.split, ring = stem.ring;
+        const float to_l = stem.l * (1.0f / 32767.0f), to_r = stem.r * (1.0f / 32767.0f), base = stem.base;
+        const float usual = stem_rate(row), beats = base > 0.0f ? base * (1.0f / (60.0f * float(ENAGA_SAMPLE_RATE))) / stem.speed : 0.0f;
+        const bool mono = stem.mono, leave = stem.leave;
+        const float g = float(value(t, row, kDrumGain, p.held ? -1 : playhead_[t][row])) * (1.0f / float(kDrumGainStart));
+        const float level = !p.held && (quiet || row_paused(t, row)) ? 0.0f : g * g;
         for (StemHead &h : p.head) {
             if (!h.on) continue;
             if (h.at >= length) { h.on = false; continue; }
-            if (level < 0.0f) {
-                const float g = float(value(t, row, kDrumGain, p.held ? -1 : playhead_[t][row])) * (1.0f / float(kDrumGainStart));
-                level = !p.held && (quiet || row_paused(t, row)) ? 0.0f : g * g;
+            float rate = usual;
+            if (base != h.base) h.base = base, h.beat = beat_now_ - float(double(h.at) * double(beats)), h.frac = base > 0.0f || stem.speed != 1.0f ? h.frac : 0;
+            if (base > 0.0f && !p.held && !h.gone) {   // how far from the song's beat (which goes round every 64)
+                double off = double(beat_now_) - double(h.beat) - (double(h.at) + double(h.frac) * (1.0 / 4294967296.0)) * double(beats);
+                off -= 64.0 * double(int32_t(off * (1.0 / 64.0) + (off < 0.0 ? -0.5 : 0.5)));
+                const float late = float(off) / beats;
+                if (late > 24000.0f || late < -24000.0f) h.beat += float(off);   // (the clock went elsewhere: not caught up)
+                else if (late > 24.0f || late < -24.0f) {
+                    const float by = late * (1.0f / 48000.0f);
+                    rate *= 1.0f + (by > 0.01f ? 0.01f : by < -0.01f ? -0.01f : by);
+                }
             }
-            const float to = h.gone ? 0.0f : level, was = h.gain < 0.0f ? level : h.gain;
+            const uint32_t whole = uint32_t(rate);     // (in two parts: a double into 64 bits is a library call)
+            const uint64_t step = uint64_t(whole) << 32 | uint32_t(int32_t((rate - float(whole)) * 2147483648.0f)) << 1, end = uint64_t(h.frac) + step * n;
+            const uint32_t past = uint32_t(end >> 32);
+            if (ring) {                                // is it there, and what a fade needs after it?
+                const uint32_t first = h.at > split + 1 ? h.at - 1 : split, lo = stem.lo, hi = stem.hi;
+                const uint32_t far = h.at + past + uint32_t(float(h.late ? 24000u : kStemFade) * rate) + 4, last = far < length ? far : length;
+                const bool there = last <= split || (first >= lo && last <= hi);
+                if (!there && !h.late && level > 0.0f && !h.gone) stems_late_ = stems_late_ + 1;
+                h.late = !there;
+            }
+            const float to = h.gone || h.late || leave ? 0.0f : level, was = h.gain < 0.0f ? to : h.gain;
             const float most = float(n) * (1.0f / 480.0f), d = to - was;   // (10 ms from nothing to full)
             const float now = d > most ? was + most : d < -most ? was - most : to;
-            const uint32_t m = length - h.at < n ? length - h.at : n;
             if (was != 0.0f || now != 0.0f) {
                 if (!any) enaga_clear(l, int(n)), enaga_clear(r, int(n)), any = true;
                 const float by = (now - was) / float(n);
-                const uint32_t first = h.at >= split ? 0 : split - h.at < m ? split - h.at : m;   // (in the first piece)
-                for (int piece = 0; piece < 2; piece++) {
-                    const uint32_t from_frame = piece ? h.at + first - split : h.at, count = piece ? m - first : first;
-                    if (count == 0) continue;
-                    const int16_t *const x = piece ? stem.more : stem.data;
-                    const float k = piece ? was + by * float(first) : was;
-                    float *const lo = l + (piece ? first : 0), *const ro = r + (piece ? first : 0);
-                    if (stem.mono) easydaw_stem_mono(x + from_frame, lo, ro, count, k, by, to_l, to_r);
-                    else easydaw_stem(x + 2 * from_frame, lo, ro, count, k, by, to_l, to_r);
+                if (h.frac == 0 && step == uint64_t(1) << 32) {
+                    const int16_t *const x = stem_span(stem, int32_t(h.at), n, hold);
+                    if (mono) easydaw_stem_mono(x, l, r, n, was, by, to_l, to_r);
+                    else easydaw_stem(x, l, r, n, was, by, to_l, to_r);
+                } else {
+                    const int16_t *const x = stem_span(stem, int32_t(h.at) - 1, past + 4, hold);
+                    const uint32_t a = h.frac >> 10, b = uint32_t(step >> 10);   // (22 bits between two frames)
+                    if (mono) easydaw_stem_bent_mono(x, l, r, n, a, b, was, by, to_l, to_r);
+                    else easydaw_stem_bent(x, l, r, n, a, b, was, by, to_l, to_r);
                 }
             }
             h.gain = now;
-            h.at += m;
-            if (h.gone && now == 0.0f) h.on = false;
+            h.at += past, h.frac = uint32_t(end);
+            if ((h.gone || leave) && now == 0.0f) h.on = false;
         }
     }
     if (any) {

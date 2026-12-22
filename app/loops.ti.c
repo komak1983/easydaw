@@ -1538,6 +1538,46 @@ void easydaw_stem_mono(const short *restrict x, float *restrict l, float *restri
     }
 }
 
+// A cubic through four frames (Catmull-Rom), f from b to c.
+static inline float between(float a, float b, float c, float d, float f) {
+    const float half = 0.5f * (c - a), e = a - 2.5f * b + 2.0f * c - 0.5f * d, g = 1.5f * (b - c) + 0.5f * (d - a);
+    return b + f * (half + f * (e + f * g));
+}
+void easydaw_stem_bent(const short *restrict x, float *restrict l, float *restrict r, uint32_t n, uint32_t at, uint32_t by, float k,
+                       float step, float gl, float gr) {
+    for (uint32_t i = 0; i < n; i++) {
+        const uint32_t p = at + i * by, j = 2 * (p >> 22);
+        const float f = (float)(int)(p & 0x3FFFFFu) * (1.0f / 4194304.0f);
+        k += step;
+        l[i] += between((float)x[j], (float)x[j + 2], (float)x[j + 4], (float)x[j + 6], f) * k * gl;
+        r[i] += between((float)x[j + 1], (float)x[j + 3], (float)x[j + 5], (float)x[j + 7], f) * k * gr;
+    }
+}
+void easydaw_stem_bent_mono(const short *restrict x, float *restrict l, float *restrict r, uint32_t n, uint32_t at, uint32_t by, float k,
+                            float step, float gl, float gr) {
+    for (uint32_t i = 0; i < n; i++) {
+        const uint32_t p = at + i * by, j = p >> 22;
+        const float f = (float)(int)(p & 0x3FFFFFu) * (1.0f / 4194304.0f);
+        const float y = between((float)x[j], (float)x[j + 1], (float)x[j + 2], (float)x[j + 3], f);
+        k += step;
+        l[i] += y * k * gl;
+        r[i] += y * k * gr;
+    }
+}
+
+float easydaw_shorts(const float *restrict x, uint32_t by, short *restrict out, uint32_t over, uint32_t n, float k) {
+    float loud = 0.0f;
+    for (uint32_t i = 0; i < n; i++) {
+        float y = x[i * by] * k, a;
+        y = y > 32767.0f ? 32767.0f : y;
+        y = y < -32767.0f ? -32767.0f : y;
+        a = y < 0.0f ? -y : y;
+        loud = a > loud ? a : loud;
+        out[i * over] = (short)((int)(y + 32768.5f) - 32768);
+    }
+    return loud;
+}
+
 // TREMOLO: the two sides' gains. Returns the phase.
 float easydaw_tremolo(float *restrict wl, float *restrict wr, uint32_t n, float p, float step, float fx, float l,
                       float r) {

@@ -37,7 +37,9 @@ bool read(const std::string &path, Wav &w) {
     }
     return true;
 }
-void run(Bounce &b) { for (int i = 0; i < 200000 && b.working(); i++) { b.step(no_time); run_files(); } }
+void run(Bounce &b, StemTracks *s = nullptr) { for (int i = 0; i < 400000 && b.working(); i++) { b.step(no_time); if (s) s->step(0); run_files(); } }
+void look(StemFolder &f, const char *name) { f.open(name); for (int i = 0; i < 1000 && !f.ready(); i++) f.step(), run_files(); }
+void load(StemTracks &s) { for (int i = 0; i < 200000 && s.loading(); i++) s.step(0), run_files(); }
 double energy(const std::vector<float> &x, size_t from, size_t to) {
     double e = 0;
     for (size_t i = from; i < to && i < x.size(); i++) e += double(x[i]) * x[i];
@@ -168,14 +170,18 @@ int main() {
         for (int k = 0; k < kTrackCount; k++) g.clear_track(k), g.set_mix(k, kMixVolume, kTrackVolumeStart);
         for (int r = 0; r < kRows; r++) for (int p = 0; p < kParamCount; p++) g.set_param(kVoice3, r, p, kParamStart[kVoice3][p]);
         static StemTracks s;
-        const uint32_t free_rows = 0xFF;
-        t.check("a folder not there", !s.open(g, "RIEN", free_rows) && s.state() == StemTracks::kMissing);
-        BounceInfo info;
-        t.check("its info", StemTracks::read_info("A", info) && StemTracks::fits(info) && StemTracks::rows_of(info) == 0x0Fu);
-        t.check("opens", s.open(g, "A", free_rows));
-        for (int i = 0; i < 10000 && s.state() == StemTracks::kLoading; i++) s.step(), run_files();
-        t.check("read", s.state() == StemTracks::kReady && s.percent() == 100 && g.stem(0));
-        StemTracks::lay(g, info);
+        static StemFolder folder_a;
+        StemRef ref = {};
+        look(folder_a, "RIEN");
+        t.check("a folder not there", folder_a.ready() && folder_a.pads() == 0 && !folder_a.bounced());
+        look(folder_a, "A");
+        t.check("its info", folder_a.bounced() && folder_a.together() && folder_a.pads() == 4 && folder_a.files() == 4 && folder_a.bad() == 0 && folder_a.has_mix() && folder_a.tempo() == 120.0f);
+        folder_a.refer(ref, 97.0f);
+        t.check("its tempo, followed", ref.pads[0].tempo == 120.0f && ref.pads[0].follows && !ref.pads[4].name[0]);
+        s.open(g, ref);
+        load(s);
+        t.check("read", s.percent() == 100 && g.stem(0) && g.stem(3) && !g.stem(4) && !s.from_card(0));
+        StemTracks::lay(g, folder_a, 120.0f);
         t.check("one bar", g.length(kVoice3, 0) == 16);
         enaga::clock::set_tempo(120.0f);
         struct Rounds : Bounce::Guest {
@@ -250,6 +256,7 @@ int main() {
         t.check("its note taken away: it ends", energy(cut.l, 2 * 96000 + 1000, 3 * 96000) < 0.1 * energy(now.l, 2 * 96000 + 1000, 3 * 96000));
         b.forget();
         s.drop(0);
+        for (int i = 0; i < 10; i++) s.step(uint32_t(i) * 100);
         t.check("a pad dropped", !g.stem(0) && !s.holds(0) && s.holds(1));
         s.close();
         t.check("all given back", !g.stem(1) && !s.any());
@@ -258,7 +265,8 @@ int main() {
         const uint32_t frames = 64 * 48000, length = 72 * 48000;
         BounceInfo info = {};
         info.magic = kBounceMagic, info.version = kBounceVersion, info.tempo = 60.0f, info.frames = frames, info.bars = 16, info.length = length, info.tracks = 0x7F;
-        info.volume = 100, info.swing = 50;
+        info.volume = 100, info.swing = 57;
+        info.masters[kMasterFilter] = -20, info.masters[kMasterDub] = 33, info.masters[kMasterComp] = 41, info.masters[kMasterVinyl] = 12;
         const std::string folder = root + "/EXPORT/LONG";
         enaga::files::make_folder(folder.c_str());
         std::vector<float> l(length), r(length);
@@ -269,6 +277,9 @@ int main() {
             info.peaks[k] = 0.1f, info.ends[k] = length;
             if (one) info.sides[k][0] = 1.0f, info.sides[k][1] = 0.5f;
             std::vector<uint8_t> bytes(44 + 8 * size_t(length));
+            enaga::wav::Format format;
+            format.encoding = enaga::wav::floating, format.bits = 32;
+            enaga::wav::header(bytes.data(), format, 8 * length);
             float *const out = reinterpret_cast<float *>(bytes.data() + 44);
             float x = 0.0f, y = 0.0f;
             for (uint32_t i = 0; i < length; i++) {
@@ -282,20 +293,35 @@ int main() {
         }
         enaga::files::save((folder + "/LOOPER.BIN").c_str(), &info, sizeof info);
         char text[120];
-        std::snprintf(text, sizeof text, "it fits (%.1f MB beside the loops, all in stereo %.1f)", StemTracks::bytes_of(info) / 1048576.0, 7 * (length * 4.0 - 16 * 48000 * 4) / 1048576.0);
-        t.check(text, StemTracks::fits(info) && 7u * (length * 4u - 16u * 48000u * 4u) <= StemTracks::kMostBytes);
-        std::puts(text);
         static Groove g;
         g.init();
         g.set_chains(true);
         for (int k = 0; k < kTrackCount; k++) g.clear_track(k), g.set_mix(k, kMixVolume, kTrackVolumeStart);
         for (int row = 0; row < kRows; row++) for (int p = 0; p < kParamCount; p++) g.set_param(kVoice3, row, p, kParamStart[kVoice3][p]);
         static StemTracks s;
-        StemTracks::lay(g, info);
+        static StemFolder f;
+        look(f, "LONG");
+        StemTracks::lay(g, f, 60.0f);
+        bool same = g.volume() == info.volume && g.swing() == info.swing;
+        for (int p = 0; p < kMasterAll; p++) same = same && g.master(p) == info.masters[p];
+        t.check("GLOBAL as in the song bounced", same);
+        g.set_swing(50);
         for (int p = 0; p < kMasterAll; p++) g.set_master(p, 0);
-        t.check("opens", s.open(g, "LONG", StemTracks::rows_of(info)));
-        for (int i = 0; i < 100000 && s.state() == StemTracks::kLoading; i++) s.step(), run_files();
-        t.check("read", s.state() == StemTracks::kReady && g.length(kVoice3, 0) == 64);
+        StemRef ref = {};
+        f.refer(ref, 60.0f);
+        s.open(g, ref);
+        load(s);
+        bool all = true, memory = true;
+        for (int row = 0; row < 7; row++) all = all && s.pad(row) == StemTracks::kPlays, memory = memory && !s.from_card(row);
+        if (!all) { std::printf("  pads:"); for (int row = 0; row < 8; row++) std::printf(" %d", int(s.pad(row))); std::printf("  length %d, folder %d pads %d bad\n", g.length(kVoice3, 0), f.pads(), f.bad()); }
+        t.check("read", all && g.length(kVoice3, 0) == 64);
+        s.close();
+        s.limit(74u << 20);                                // (the test's own: all of it, with 8 s of echoes)
+        s.open(g, ref);
+        load(s);
+        memory = true;
+        for (int row = 0; row < 7; row++) memory = memory && s.pad(row) == StemTracks::kPlays && !s.from_card(row);
+        t.check("it all fits in memory", memory);
         enaga::clock::set_tempo(60.0f);
         struct Twice : Bounce::Guest {
             int jobs = 0;
@@ -322,6 +348,137 @@ int main() {
         t.check(text, worst < -60.0);
         std::puts(text);
         b.forget();
+        // The same, no room for it: the longest ones read from the card while they play, and nothing else changes.
+        s.close();
+        s.limit(30u << 20);
+        s.open(g, ref);
+        load(s);
+        int streamed = 0;
+        for (int row = 0; row < 7; row++) streamed += s.pad(row) == StemTracks::kPlays && s.from_card(row);
+        twice.jobs = 0;
+        const std::string card = root + "/EXPORT/LONG3";
+        enaga::files::make_folder(card.c_str());
+        t.check("bounced from the card", b.begin(g, 60.0f, Bounce::plan(g, 60.0f), card.c_str(), kNames, "0-MIX", &twice));
+        run(b, &s);
+        Wav same;
+        t.check("read", b.state() == Bounce::kDone && read(card + "/7-LOOPER.WAV", same));
+        double off = 0;
+        for (size_t i = 0; i < 68 * 48000 && i < same.l.size(); i++) off = std::fmax(off, std::fabs(same.l[i] - now.l[i]) + std::fabs(same.r[i] - now.r[i]));
+        std::snprintf(text, sizeof text, "%d of 7 from the card: the same sound to %.6f, %u silences", streamed, off, unsigned(g.stems_late()));
+        std::puts(text);
+        t.check(text, streamed >= 5 && off < 1e-6 && same.l.size() >= 68 * 48000 && g.stems_late() == 0);
+        b.forget();
+        s.close();
+    }
+    {   // a folder made by hand: rates, depths, one side, lengths; too many files, one that isn't a sound
+        const std::string folder = root + "/EXPORT/Mes sons";
+        enaga::files::make_folder(folder.c_str());
+        const auto sine = [&](const char *name, uint32_t rate, int bits, int channels, double seconds, double hz) {
+            enaga::wav::Format format;
+            format.encoding = bits == 33 ? enaga::wav::floating : enaga::wav::pcm, format.bits = uint16_t(bits == 33 ? 32 : bits), format.rate = rate, format.channels = uint16_t(channels);
+            const uint32_t n = uint32_t(seconds * rate);
+            std::vector<float> x(size_t(n) * channels);
+            for (uint32_t i = 0; i < n; i++) for (int c = 0; c < channels; c++) x[i * channels + c] = float(0.25 * std::sin(6.283185307179586 * hz * (c + 1) * i / rate));
+            std::vector<uint8_t> bytes(44 + size_t(n) * format.frame_bytes());
+            enaga::wav::header(bytes.data(), format, uint32_t(bytes.size() - 44));
+            enaga_float_to_pcm(x.data(), bytes.data() + 44, enaga_pcm_format(format.encoding, format.bits), int(x.size()));
+            enaga::files::save((folder + "/" + name).c_str(), bytes.data(), uint32_t(bytes.size()));
+        };
+        sine("10 long.wav", 44100, 24, 2, 60.0, 440);
+        sine("2 court.wav", 48000, 16, 1, 1.0, 300);
+        sine("1 Mono.WAV", 22050, 16, 1, 3.0, 200);
+        sine("3.wav", 96000, 33, 2, 2.0, 500);
+        sine("4.wav", 48000, 8, 1, 2.0, 500);
+        sine("5.wav", 48000, 32, 2, 2.0, 500);
+        sine("7.wav", 48000, 16, 6, 2.0, 100);
+        sine("8.wav", 48000, 16, 2, 2.0, 100);
+        enaga::files::save((folder + "/6.wav").c_str(), "RIFFhello", 9);
+        enaga::files::save((folder + "/._1 Mono.WAV").c_str(), "mac", 3);
+        enaga::files::save((folder + "/lisez-moi.txt").c_str(), "txt", 3);
+        static StemFolder f;
+        look(f, "Mes sons");
+        char text[160];
+        std::snprintf(text, sizeof text, "by hand: %d files, %d pads, %d not read; %s %s %s", f.files(), f.pads(), f.bad(), f.name(0), f.name(1), f.name(6));
+        std::puts(text);
+        t.check(text, f.files() == 9 && f.pads() == 7 && f.bad() == 1 && !f.together() && !f.bounced() && !f.has_mix() && f.tempo() == 0.0f &&
+                          std::string(f.name(0)) == "1 Mono.WAV" && std::string(f.name(1)) == "2 court.wav" && std::string(f.name(6)) == "8.wav");
+        static Groove g;
+        g.init();
+        g.set_chains(true);
+        for (int k = 0; k < kTrackCount; k++) g.clear_track(k), g.set_mix(k, kMixVolume, kTrackVolumeStart);
+        for (int row = 0; row < kRows; row++) for (int p = 0; p < kParamCount; p++) g.set_param(kVoice3, row, p, kParamStart[kVoice3][p]);
+        static StemTracks s;
+        StemRef ref = {};
+        f.refer(ref, 90.0f);
+        // the long one alone, at 44.1 kHz and 24 bits, from the card
+        std::strcpy(ref.pads[0].name, "10 long.wav");
+        for (int row = 1; row < kRows; row++) ref.pads[row] = StemRef::Pad();
+        s.limit(26u << 20);
+        s.open(g, ref);
+        load(s);
+        t.check("the long one plays, from the card", s.pad(0) == StemTracks::kPlays && s.from_card(0) && s.round(0) == 60u * 48000u && !s.follows(0));
+        g.set_length(kVoice3, 64);
+        g.lay_stem(0);
+        enaga::clock::set_tempo(120.0f);
+        const Bounce::Plan plan = Bounce::plan(g, 120.0f);
+        t.check("exported to its end", plan.frames >= 60u * 48000u - 4800u);
+        const std::string back = root + "/EXPORT/H";
+        enaga::files::make_folder(back.c_str());
+        static Bounce b;
+        b.begin(g, 120.0f, plan, back.c_str(), kNames, "0-MIX", nullptr);
+        run(b, &s);
+        Wav w;
+        t.check("read", b.state() == Bounce::kDone && read(back + "/7-LOOPER.WAV", w));
+        double worst = 0;                                  // a pure 440 Hz all along, over the seams too
+        const auto fit = [&](const std::vector<float> &x, double hz, size_t from, size_t n) {
+            double a = 0, c = 0, all = 0;
+            for (size_t i = from; i < from + n; i++) { const double p = 6.283185307179586 * hz * double(i) / 48000; a += x[i] * std::sin(p), c += x[i] * std::cos(p), all += double(x[i]) * x[i]; }
+            return db(std::fmax(all - 2.0 * (a * a + c * c) / double(n), 0.0), all);
+        };
+        worst = -300;
+        for (size_t from = 4800; from + 9600 < 59 * 48000; from += 9600) { const double e = fit(w.l, 440, from, 9600); if (e > -60) std::printf("  %.1f s: %.0f dB\n", double(from) / 48000, e); worst = std::fmax(worst, e); }
+        std::snprintf(text, sizeof text, "44.1 kHz from the card: what isn't the note at worst %.0f dB; right %.0f dB; %u silences", worst, fit(w.r, 880, 48000 * 20, 9600), unsigned(g.stems_late()));
+        std::puts(text);
+        t.check(text, worst < -60.0 && fit(w.r, 880, 48000 * 20, 9600) < -60.0 && g.stems_late() == 0);
+        b.forget();
+        // It follows the tempo: made at 120, heard at 150: a quarter higher, and it stays on the beat.
+        s.limit(StemTracks::kMostBytes);
+        f.refer(ref, 90.0f);
+        s.put(g, ref);
+        for (int i = 0; i < 10; i++) s.step(uint32_t(i) * 100);
+        load(s);
+        bool all = true;
+        for (int row = 0; row < 7; row++) all = all && s.pad(row) == StemTracks::kPlays;
+        t.check("every kind read", all && s.round(2) == 96000 && s.round(0) == 144000 && s.round(1) == 48000 && s.round(3) == 96000);
+        for (int row = 0; row < 7; row++) s.set_follows(row, true, 120.0f);
+        for (int row = 0; row < 7; row++) g.set_step(kVoice3, row, 0, row == 2);
+        g.set_length(kVoice3, 16);
+        enaga::clock::set_tempo(150.0f);
+        const std::string fast = root + "/EXPORT/I";
+        enaga::files::make_folder(fast.c_str());
+        struct Rounds : Bounce::Guest {
+            int jobs = 0;
+            void job(bool) override { jobs++; }
+            uint32_t add(float *, float *, uint32_t n) override { return n; }
+            bool going() override { return jobs < 2000; }
+        } rounds;
+        b.begin(g, 150.0f, Bounce::plan(g, 150.0f), fast.c_str(), kNames, "0-MIX", &rounds);
+        run(b, &s);
+        w = Wav();
+        t.check("read", b.state() == Bounce::kDone && read(fast + "/7-LOOPER.WAV", w));
+        const double pitch = fit(w.l, 625, 9600, 9600), again = fit(w.l, 625, 76800 * 2 + 9600, 9600);
+        double jump = 0;
+        for (size_t i = 1000; i < 76800 * 3; i++) jump = std::fmax(jump, std::fabs(w.l[i] - w.l[i - 1]));
+        std::snprintf(text, sizeof text, "at 150: 500 Hz heard at 625 (%.0f dB, third round %.0f dB), steps of %.4f", pitch, again, jump);
+        std::puts(text);
+        t.check(text, pitch < -50.0 && again < -50.0 && jump < 0.05);
+        b.forget();
+        // The folder gone: said, and the pad keeps its name.
+        ref.pads[0].name[0] = 'X';
+        s.put(g, ref);
+        for (int i = 0; i < 10; i++) s.step(uint32_t(i) * 100), run_files();
+        load(s);
+        t.check("a file gone", s.missing(0) && s.holds(0) && !g.stem(0) && g.stem(2));
         s.close();
     }
     {   // CHANSON goes on past the bar: the song goes round until its end, and nothing of it is lost

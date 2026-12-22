@@ -524,8 +524,7 @@ public:
             const rescue::Head &h = left_.head;
             StemRef stems;                             // (a bounced folder on the LOOPER: only its name, on the card already)
             if (read_slot_bytes(h.slot, kStemFile, &stems, sizeof stems) && stems.magic == kStemMagic) {
-                stems.folder[sizeof stems.folder - 1] = 0;
-                open_stems(stems.folder, stems.rows);
+                stems_.open(groove_, stems);
                 keep_small(kSmallStems);
             }
             Song &song = now_song_;
@@ -696,8 +695,7 @@ public:
         small_ &= uint8_t(~kSmallStems);
         StemRef stems;
         if (load_bytes(kStemFile, &stems, sizeof stems) && stems.magic == kStemMagic) {
-            stems.folder[sizeof stems.folder - 1] = 0;
-            open_stems(stems.folder, stems.rows);
+            stems_.open(groove_, stems);
         }
         chanson_[sizeof chanson_ - 1] = 0;
         open_chanson();
@@ -803,7 +801,11 @@ public:
     static constexpr int kLoopKnob[4] = {kDrumGain, kStart, kEnd, kDrumPan};
     static constexpr const char *kLoopKnobName[4] = {"VOLUME", "DEBUT", "FIN", "HAUTEUR"};
     void loop_turn(int k, int delta) {
-        if (k > 0 && stem_here()) { show_text("PISTE: VOLUME SEUL"); return; }
+        if (pencil_two()) {
+            if (k == 3 && stem_here()) follow_turn(delta); else show_text("RIEN A REGLER ICI");
+            return;
+        }
+        if (k > 0 && stem_here()) { show_text("PISTE: SANS EFFET"); return; }
         turn(kLoopKnob[k], delta, kLoopKnobName[k], k == 3);
         const float *data = nullptr;
         uint32_t n = 0;
@@ -1658,7 +1660,7 @@ public:
     // The 4 settings on screen that CLR is about: a group A-D's, a voice's own (F8), GLOBAL's; -1: none.
     static constexpr int kVoiceFour = 9, kSongFour = 8;
     int four_shown() const {
-        if (mode_ == kTrack && track_page_ == 3 && is_voice(track_)) return track_ == kVoice3 && all_pads() ? -1 : kVoiceFour;   // (the LOOPER's list: none shown)
+        if (mode_ == kTrack && track_page_ == 3 && is_voice(track_)) return track_ == kVoice3 && (all_pads() || pencil_two()) ? -1 : kVoiceFour;   // (the LOOPER's list: none shown)
         return bank_shown() ? shown_bank() : mode_ == kOverview ? kSongFour : -1;
     }
     int four_target(int four, int k) const { return four == kSongFour ? macro_target(k) : bank_target(four, k); }
@@ -2428,10 +2430,18 @@ public:
             return true;
         }
         if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D) return true;   // (held: long_presses)
-        return key == ENAGA_KEY_SELECT_LEFT || key == ENAGA_KEY_SELECT_RIGHT;
+        if (key != ENAGA_KEY_SELECT_LEFT && key != ENAGA_KEY_SELECT_RIGHT) return false;
+        if (track_ == kVoice3) pencil_page_ = pencil_page_ ? 0 : 1;   // (the LOOPER: its second page, as the songs')
+        return true;
     }
     void draw_voice_page(enaga::Canvas &canvas) {
         const int row = selected_[track_];
+        if (pencil_two()) {
+            draw_pencil_two(canvas, row, 30);
+            if (now_ < show_until_) say(canvas, 2, 118, shown_, 15);
+            else say(canvas, 2, 118, "SOUS ECRAN: PAGE 1", 7);
+            return;
+        }
         if (track_ == kVoice3 && drum_one_ < 0 && pad_held_row() < 0) {   // TOUS: the 8 loops, each its shape and length
             for (int r = 0; r < kRows; r++) {
                 const int y = 30 + r * 10;
@@ -2446,10 +2456,10 @@ public:
                         const int bar = 1 + stems_.wave(r)[c * StemTracks::kWave / 80] * 7 / 255;
                         canvas.rect(12 + c, y + (8 - bar) / 2, 1, bar, at ? 15 : 8);
                     }
-                    char what[5] = "    ";              // BATT, 4 letters of its name
-                    for (int c = 0; c < 4 && stems_.name(r)[0] && stems_.name(r)[2 + c]; c++) what[c] = stems_.name(r)[2 + c];
+                    char what[5];                       // BATT, 4 letters of its name
+                    stem_name(r, what, 5, true);
                     if (groove_.stem(r)) canvas.text(128 - 6 * 4, y, what, at ? 15 : 9);
-                    else say(canvas, 14, y, stems_.state() == StemTracks::kLoading ? "CHARGE..." : "PISTES ABSENTES", 7);
+                    else say(canvas, 14, y, stem_says(r), 7);
                     continue;
                 }
                 if (n <= 1) { say(canvas, 14, y, "VIDE", 5); continue; }
@@ -2488,6 +2498,11 @@ public:
         canvas.rect(0, 18, 128, 10, 15);
         const char *head = track_page_ == 2 ? "INSTRU" : track_ == kVoice3 ? "LES 8 BOUCLES" : "LE SON";
         say_mid(canvas, 64, 20, head, 0);
+        if (track_ == kVoice3)                         // two pages: which one
+            for (int p = 0; p < 2; p++) {
+                canvas.rect(112 + 8 * p, 20, 6, 6, 0);
+                if (p != pencil_page_) canvas.rect(113 + 8 * p, 21, 4, 4, 15);
+            }
         if (track_page_ == 2) draw_instru(canvas);
         else draw_voice_page(canvas);
     }
@@ -2907,6 +2922,7 @@ public:
     // The songs' screen keys: the arrows move, OK opens, CLR deletes the song the arrows are on (asked first).
     void songs_key(int key) {
         if (key == ENAGA_KEY_SELECT_LEFT || key == ENAGA_KEY_SELECT_RIGHT) {   // the 2 keys under the screen: page 1 songs, page 2 banks and recordings
+            laying_ = kLayNone;
             songs_page_ = 1 - songs_page_;
             renaming_ = -1;
             stop_preview();
@@ -2915,6 +2931,7 @@ public:
             return;
         }
         if (songs_page_ == 1) {                            // the recordings (up, down); the banks: the arrows on page 1
+            if (laying_ != kLayNone) { where_key(key); return; }
             if (rename_key(key)) return;
             if (key == ENAGA_KEY_PUSH_VALUE) { start_rename(); return; }
             if (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN) {
@@ -3158,7 +3175,7 @@ public:
     }
     // The last notes let go, the sounds on the card, CHANSON at its start: then audio() leaves the groove to the export.
     void watch_export_start() {
-        if (exporting_ != kExportWaits || now_ - export_at_ < 200 || export_state_ != 0 || (keeper_.pending() && !keeper_.failed()) || stems_.state() == StemTracks::kLoading) return;
+        if (exporting_ != kExportWaits || now_ - export_at_ < 200 || export_state_ != 0 || (keeper_.pending() && !keeper_.failed()) || stems_.loading()) return;
         if (chanson_ready_ && !chanson_player_.ready() && now_ - export_at_ < 5000) return;
         audio_off_ = true;
         while (ahead_.pending()) render_next();        // (the jobs filed, one perhaps begun by audio())
@@ -3192,6 +3209,7 @@ public:
     // update() while it works: nothing else goes on.
     void run_export() {
         bounce_.step(&enaga::ms);
+        stems_.step(enaga::ms());
         watch_chanson();
         if (bounce_.state() == Bounce::kDone) { export_files_ = bounce_.files(); end_export(true); }
         else if (!bounce_.working()) end_export(false);
@@ -3268,48 +3286,162 @@ public:
         t[n++] = ' ', t[n++] = 'S', t[n] = 0;
     }
 
-    // ---- a bounced folder back on the LOOPER (stems.hpp): in a new song, at the same tempo, a track a pad; the song it
-    // comes from stays as it is. From the export's last page (OK), or the recordings' list (TRK7 on the folder).
+    // ---- a folder on the LOOPER (stems.hpp), a file a pad: a bounced song, or WAV files put on the card by hand. In a new song
+    // (after an export: OK; the song it comes from stays as it is), or in this one: asked, from the recordings' list (TRK7 on it).
     const char *exported() const {
         int cut = 0;
         for (int i = 0; export_name_[i]; i++) if (export_name_[i] == '/') cut = i + 1;
         return export_name_ + cut;
     }
-    void open_stems(const char *folder, uint32_t rows) {
-        stems_.open(groove_, folder, rows);
-        wave_key_[0] = 0xffffffffu;
-        if (stems_.state() == StemTracks::kMissing) show_text("PISTES ABSENTES");
-        else if (stems_.state() == StemTracks::kTooLong) show_text("MEMOIRE PLEINE");
+    void import_folder(const char *folder) {           // (looked at first: watch_stems goes on)
+        importing_ = true;
+        browse_.open(folder);
     }
-    void import_folder(const char *folder) {
-        BounceInfo info;
-        if (!StemTracks::read_info(folder, info) || !StemTracks::rows_of(info)) { show_text("PISTES ABSENTES"); return; }
-        if (!StemTracks::fits(info)) { show_text("TROP LONG: 64 S"); return; }   // (7 tracks of 64 s always fit: a song of 16 bars at 60)
+    void lay_new() {
+        if (browse_.pads() == 0) { show_text("PAS DE WAV ICI"); return; }
         int to = 0;
         while (to < kSlots && (to == slot() || slot_has_song(to, kSongFile))) to++;
         if (to == kSlots) { show_text("PAS DE PLACE"); return; }
-        int i = 0;
-        for (; folder[i] && i < int(sizeof import_) - 1; i++) import_[i] = folder[i];
-        import_[i] = 0;
         stop_preview();
+        import_tempo_ = browse_.tempo() > 0.0f ? int(browse_.tempo() + 0.5f) : tempo_;
         import_to_ = to;
         choose_slot(to);
     }
     void lay_import() {                                // (the new song open, empty)
-        BounceInfo info;
-        if (!StemTracks::read_info(import_, info)) { show_text("PISTES ABSENTES"); return; }
-        set_tempo(int(info.tempo + 0.5f));
-        StemTracks::lay(groove_, info);
+        set_tempo(import_tempo_);
+        StemTracks::lay(groove_, browse_, float(tempo_));
         loaded_scale_ = groove_.master(kMasterScale), loaded_key_ = groove_.master(kMasterKey);
-        open_stems(import_, StemTracks::rows_of(info));
-        keep_small(kSmallStems);
+        lay_files();
         forget_history();
         saved_.magic = 0;                              // (all of it to the card)
-        changes_++;
         keep_song();
         has_song_[slot()] = true;
+    }
+    void lay_here() {                                  // (this song: only the pads that get a file change)
+        stop_preview();
+        follow_block();
+        check_history(true);
+        for (int r = 0; r < kStemPads; r++) {
+            if (!browse_.name(r)[0]) continue;
+            if (groove_.loop_length(r) > 1) {
+                groove_.stop_loop(r);
+                groove_.set_loop_length(r, 0);
+                keeper_.mark(kLoopFile[r], nullptr, 0);
+                if (r == 0) keeper_.mark(kVoiceFile[2], nullptr, 0);
+            }
+            groove_.set_param(kVoice3, r, kDrumGain, kDrumGainStart);
+            groove_.clear_movements(kVoice3, r, kDrumGain);
+            groove_.lay_stem(r);
+        }
+        lay_files();
+        mode_ = kPlaying;
+    }
+    void lay_files() {
+        StemRef ref = stems_.ref();
+        browse_.refer(ref, float(tempo_));
+        stems_.put(groove_, ref);
+        wave_key_[0] = 0xffffffffu;
+        keep_small(kSmallStems);
+        changes_++;
         track_ = kVoice3, selected_[kVoice3] = 0;
-        if (stems_.state() == StemTracks::kLoading) show_text("CHARGE LES PISTES");
+        show_text(browse_.bad() ? "WAV ILLISIBLE LAISSE" : "CHARGE LES PISTES");
+    }
+    int laid_over() const {                            // the pads that would lose a sound
+        int n = 0;
+        for (int r = 0; r < kStemPads; r++) n += browse_.name(r)[0] && (groove_.loop_length(r) > 1 || stems_.holds(r));
+        return n;
+    }
+    // Which song (UP, DOWN), then OK; another key: neither.
+    void ask_where() {
+        if (!browse_.ready()) { show_text("UN INSTANT..."); return; }
+        if (browse_.pads() == 0) { show_text(browse_.bad() ? "WAV ILLISIBLE" : "PAS DE WAV ICI"); return; }
+        stop_preview();
+        laying_ = laid_over() ? kLayNew : kLayHere;
+    }
+    void where_key(int key) {
+        if (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN) { laying_ = laying_ == kLayNew ? kLayHere : kLayNew; return; }
+        const int where = laying_;
+        laying_ = kLayNone;
+        if (key != ENAGA_KEY_OK) show_text("ANNULE");
+        else if (where == kLayNew) lay_new();
+        else lay_here();
+    }
+    void draw_where(enaga::Canvas &canvas) {
+        canvas.rect(0, 18, 128, 110, 0);
+        char t[32];
+        plain_text(t, browse_.folder(), 21);
+        canvas.text(2, 24, t, 15);
+        const int files = browse_.files() - browse_.bad(), pads = browse_.pads();
+        label(t, "", files, false);
+        add_say(t, files > pads ? "SONS, 7 PADS" : files > 1 ? "SONS," : "SON,");
+        if (files <= pads) {
+            char secs[12];
+            label(secs, "", int((browse_.frames() + 24000u) / 48000u), false);
+            add_say(t, secs), add_say(t, "S");
+        }
+        canvas.text(2, 35, t, 11);
+        if (files > pads) say(canvas, 2, 44, "(LES 7 PREMIERS)", 9);
+        else if (browse_.bad()) {
+            label(t, "", browse_.bad(), false);
+            add_say(t, "ILLISIBLE");
+            canvas.text(2, 44, t, 9);
+        } else if (browse_.together() && browse_.tempo() > 0.0f) {
+            label(t, "TEMPO", int(browse_.tempo() + 0.5f), false);
+            add_say(t, "ICI");
+            char here[12];
+            label(here, "", tempo_, false);
+            add_say(t, here);
+            canvas.text(2, 44, t, 9);
+        }
+        say(canvas, 2, 57, "DANS LE LOOPER DE:", 11);
+        const bool here = laying_ == kLayHere;
+        for (int k = 0; k < 2; k++) {
+            const bool on = here == (k == 0);
+            canvas.rect(2, 67 + 13 * k, 124, 12, on ? 15 : 2);
+            say(canvas, 8, 69 + 13 * k, k == 0 ? "CE MORCEAU" : "NOUVEAU MORCEAU", on ? 0 : 9);
+        }
+        const int over = laid_over();
+        if (!here) say(canvas, 2, 97, "(CELUI-CI RESTE)", 9);
+        else if (over) {                               // (no way back for a loop: said before)
+            label(t, "", over, false);
+            add_say(t, over > 1 ? "BOUCLES REMPLACEES" : "BOUCLE REMPLACEE");
+            canvas.text(2, 97, t, 15);
+        } else say(canvas, 2, 97, "(SES NOTES RESTENT)", 9);
+        say(canvas, 2, 109, "HAUT/BAS: CHOISIR", 9);
+        say(canvas, 2, 118, "OK: OUI  AUTRE: NON", 9);
+    }
+    static void add_say(char *t, const char *more) {   // (a space, then that)
+        int n = 0;
+        while (t[n]) n++;
+        t[n++] = ' ';
+        for (more = tr(more); *more && n < 21;) t[n++] = *more++;
+        t[n] = 0;
+    }
+    // A name from the card: capitals, what the screen can't draw left out.
+    static void plain_text(char *out, const char *from, int most) {
+        int n = 0;
+        for (; *from && n < most; from++) {
+            const char c = *from;
+            if (c >= ' ' && c < 127) out[n++] = c >= 'a' && c <= 'z' ? char(c - 32) : c;
+        }
+        out[n] = 0;
+    }
+    void stem_name(int row, char *out, int max, bool brief = false) const {   // without .WAV; brief: without its number
+        const char *from = stems_.ref().pads[row].name;
+        if (brief && from[0] >= '0' && from[0] <= '9' && (from[1] == '-' || from[1] == ' ' || from[1] == '_')) from += 2;
+        int n = 0;
+        while (from[n]) n++;
+        n = n > 4 ? n - 4 : 0;
+        plain_text(out, from, n < max - 1 ? n : max - 1);
+    }
+    const char *stem_says(int row) const {
+        switch (stems_.pad(row)) {
+        case StemTracks::kPlays: return stems_.follows(row) ? "SUIT LE TEMPO" : "SON LONG";
+        case StemTracks::kMissing: return "PISTE ABSENTE";
+        case StemTracks::kUnreadable: return "WAV ILLISIBLE";
+        case StemTracks::kNoRoom: return "MEMOIRE PLEINE";
+        default: return "CHARGE...";
+        }
     }
     void drop_stem(int row) {
         if (!stems_.holds(row)) return;
@@ -3317,17 +3449,60 @@ public:
         keep_small(kSmallStems);
         wave_key_[0] = 0xffffffffu;
     }
+    void follow_turn(int delta) {                      // D on its second page: it follows the tempo, or is always as it is
+        const int row = selected_[kVoice3];
+        const bool on = delta > 0;
+        if (on != stems_.follows(row)) {
+            stems_.set_follows(row, on, float(tempo_));
+            keep_small(kSmallStems);
+            changes_++;
+        }
+        show_text(on ? "SUIT TEMPO: OUI" : "SUIT TEMPO: NON");
+    }
     void watch_stems() {
-        const bool was = stems_.state() == StemTracks::kLoading;
-        stems_.step();
+        groove_.set_outside(song_clock_.outside());
+        if (mode_ == kSongs && songs_page_ == 1 && on_folder() && !folders_scanning_ && !importing_ && import_to_ < 0 && !same_name(browse_.folder(), folders_[live_cursor_ - live_count_]))
+            laying_ = kLayNone, browse_.open(folders_[live_cursor_ - live_count_]);
+        browse_.step();
+        if (importing_ && browse_.ready()) importing_ = false, lay_new();
+        const bool was = stems_.loading();
+        stems_.step(now_);
         if (!was) return;
-        if (stems_.state() == StemTracks::kMissing) show_text("PISTES ABSENTES");
-        else if (stems_.state() == StemTracks::kLoading && now_ >= show_until_ && mode_ == kPlaying) {
+        if (!stems_.loading()) {
+            for (int r = 0; r < kRows; r++) if (stems_.holds(r) && stems_.missing(r)) { show_text(stem_says(r)); break; }
+        } else if (now_ >= show_until_ && mode_ == kPlaying) {
             show_value("CHARGE %", stems_.percent(), false);
             show_until_ = now_ + 300;
         }
     }
+    static bool same_name(const char *a, const char *b) { while (*a && *a == *b) a++, b++; return *a == *b; }
     bool stem_here() const { return track_ == kVoice3 && stems_.holds(selected_[kVoice3]); }
+    // F8's second page (the keys under the screen), the LOOPER: how a sound goes with the song. D: it follows the tempo.
+    bool pencil_two() const { return mode_ == kTrack && track_ == kVoice3 && pencil_page_ == 1; }
+    void draw_pencil_two(enaga::Canvas &canvas, int row, int top) {
+        char text[24];
+        if (stems_.holds(row)) stem_name(row, text, 21);
+        else label(text, "BOUCLE", row + 1, false);
+        canvas.text(2, top + 1, text, 15);
+        if (!stems_.holds(row)) {
+            say(canvas, 2, top + 31, groove_.loop_length(row) > 1 ? "RIEN A REGLER ICI" : "VIDE: PAD + REC", 9);
+            return;
+        }
+        const bool on = stems_.follows(row);
+        canvas.rect(0, top + 30, 9, 9, 15);
+        say(canvas, 2, top + 31, "D", 0);
+        say(canvas, 11, top + 31, "SUIT TEMPO", 15);
+        say_right(canvas, 128, top + 31, on ? "OUI" : "NON", 15);
+        const float made = stems_.ref().pads[row].tempo;
+        say(canvas, 2, top + 48, on ? "PLUS VITE, PLUS AIGU" : "TOUJOURS PAREIL", 9);
+        if (!on || made <= 0.0f) return;
+        label(text, "FAIT A", int(made + 0.5f), false);
+        add_say(text, "BPM");
+        canvas.text(2, top + 58, text, 11);
+        label(text, "ICI", tempo_, false);
+        add_say(text, "BPM");
+        canvas.text(2, top + 68, text, 11);
+    }
     // Its page (F8): its name, its VOLUME, its shape and where it is.
     void draw_stem(enaga::Canvas &canvas, int row, int top) {
         const int v = groove_.value_at(kVoice3, row, kDrumGain, recording_ && song_clock_.running() ? groove_.playhead(kVoice3, row) : -1);
@@ -3336,12 +3511,13 @@ public:
         named(canvas, 11, top + 1, "VOLUME", 15);
         canvas.rect(62, top + 3, 26, 3, 3);
         canvas.rect(62, top + 3, v * 26 / kDrumGainMax, 3, 15);
-        char text[16];
+        char text[24];
         label(text, "", v, false);
         say_right(canvas, 128, top + 1, text, 15);
-        canvas.text(2, top + 16, stems_.name(row)[0] ? stems_.name(row) : "?", 15);
-        if (stems_.info().frames) {
-            label(text, "", int((stems_.info().frames + 24000u) / 48000u), false);
+        stem_name(row, text, 17);
+        canvas.text(2, top + 16, text, 15);
+        if (const uint32_t round = stems_.round(row)) {
+            label(text, "", int((round + 24000u) / 48000u), false);
             int n = 0;
             while (text[n]) n++;
             text[n++] = ' ', text[n++] = 'S', text[n] = 0;
@@ -3354,9 +3530,8 @@ public:
             const int bar = 1 + wave[c * StemTracks::kWave / 120] * 29 / 255;
             canvas.rect(4 + c, top + 30 + (30 - bar) / 2, 1, bar, c <= now ? 15 : 7);
         }
-        const bool gone = stems_.state() == StemTracks::kMissing || stems_.state() == StemTracks::kTooLong;
-        say(canvas, 2, top + 68, groove_.stem(row) ? "PISTE EXPORTEE" : gone ? "PISTES ABSENTES" : "CHARGE...", 11);
-        say(canvas, 2, top + 77, "EFFETS DEJA DEDANS", 7);
+        say(canvas, 2, top + 68, stem_says(row), 11);
+        say(canvas, 2, top + 77, stems_.pad(row) == StemTracks::kPlays && stems_.from_card(row) ? "LU SUR LA CARTE" : "EFFETS DEJA DEDANS", 7);
     }
 
     // ---- a recording onto the card (FUNC + REC, CHANSON): the audio writes into a stream; the file is closed, with its
@@ -3504,9 +3679,11 @@ public:
         if (!folders_scanning_) folder_done(0);
     }
     void folder_entry(const enaga::files::Info &e) {
-        if (!(e.flags & ENAGA_FILE_FOLDER) || e.name[0] != 'M' || e.name[3] != '_' || folder_count_ >= kFolders) return;
+        uint32_t size = 0;
+        while (e.name[size]) size++;
+        if (!(e.flags & ENAGA_FILE_FOLDER) || e.name[0] == '.' || size >= kStemText || folder_count_ >= kFolders) return;
         int i = 0;
-        for (; e.name[i] && i < 23; i++) folders_[folder_count_][i] = e.name[i];
+        for (; e.name[i]; i++) folders_[folder_count_][i] = e.name[i];
         folders_[folder_count_++][i] = 0;
     }
     void folder_done(int32_t) {
@@ -3516,28 +3693,19 @@ public:
                 int k = 0;
                 while (folders_[j][k] && folders_[j][k] == folders_[j - 1][k]) k++;
                 if (folders_[j][k] >= folders_[j - 1][k]) break;
-                char t[24];
+                char t[kStemText];
                 __builtin_memcpy(t, folders_[j], sizeof t);
                 __builtin_memcpy(folders_[j], folders_[j - 1], sizeof t);
                 __builtin_memcpy(folders_[j - 1], t, sizeof t);
             }
         if (live_cursor_ >= list_count()) live_cursor_ = list_count() > 0 ? list_count() - 1 : 0;
-        folder_seen_ = -1;
+        if (!importing_ && import_to_ < 0) browse_.close();
     }
     int list_count() const { return live_count_ + folder_count_; }
     bool on_folder() const { return live_cursor_ >= live_count_ && live_cursor_ < list_count(); }
-    // The folder chosen: what it is (read once).
-    const BounceInfo &folder_info() {
-        const int i = live_cursor_ - live_count_;
-        if (folder_seen_ != i) {
-            folder_seen_ = i;
-            if (!StemTracks::read_info(folders_[i], folder_info_)) folder_info_ = BounceInfo();
-        }
-        return folder_info_;
-    }
     void delete_folder() {
         const char *const folder = folders_[live_cursor_ - live_count_];
-        const BounceInfo info = folder_info();
+        const BounceInfo info = browse_.info();
         char path[ENAGA_FILE_PATH_MAX + 1], name[24];
         for (int t = 0; t <= kTrackCount; t++) {          // (only what the export put there: anything else keeps the folder)
             const char *const from = t < kTrackCount ? info.names[t] : "0-MIX";
@@ -3656,7 +3824,7 @@ public:
         live_scanning_ = enaga::files::list<&EasyDaw::live_entry, &EasyDaw::live_done>(folder, this) >= 0;
         if (!live_scanning_) live_done(0);             // (none yet: the exports all the same)
     }
-    uint32_t live_frames() const { return on_folder() ? folder_info_.length : live_count_ > 0 ? (lives_[live_cursor_].bytes - 44) / 4 : 0; }
+    uint32_t live_frames() const { return on_folder() ? (browse_.bounced() ? browse_.info().length : 0) : live_count_ > 0 ? (lives_[live_cursor_].bytes - 44) / 4 : 0; }
     void stop_preview() {
         preview_on_ = false;
         preview_player_.close();
@@ -3666,7 +3834,10 @@ public:
         if (!preview_ring_) preview_ring_ = new uint8_t[1u << 18];
         if (!preview_ring_) return;
         char path[ENAGA_FILE_PATH_MAX + 1];
-        if (on_folder()) export_file(folders_[live_cursor_ - live_count_], "0-MIX.WAV", path, sizeof path);
+        if (on_folder()) {
+            if (!browse_.has_mix()) { show_text("PAS DE 0-MIX.WAV"); return; }
+            export_file(folders_[live_cursor_ - live_count_], "0-MIX.WAV", path, sizeof path);
+        }
         else live_file(lives_[live_cursor_].name, path, sizeof path);
         if (preview_player_.open(path, preview_ring_, 1u << 18) < 0) { show_text("PAS DE CARTE"); return; }
         preview_on_ = true;
@@ -3683,7 +3854,6 @@ public:
     void live_turn(int encoder, int delta) {              // A: where from (seconds); renaming: any knob, the letter
         if (renaming_ >= 0) { rename_turn(delta > 0 ? 1 : -1); return; }
         if (encoder != 0 || list_count() == 0) return;
-        if (on_folder()) folder_info();
         const int total = int(live_frames() / 48000u);
         const int last = total > int(kLiveWindow / 48000u) ? total - int(kLiveWindow / 48000u) : 0;
         live_start_ += delta * (fast_ > 8 ? 8 : fast_);
@@ -3692,8 +3862,8 @@ public:
         show_value("DEPUIS (S)", live_start_, false);
     }
     void live_assign(int track) {                         // a TRK 5-7 pad on F4's second page
-        if (on_folder()) {                             // a bounced folder: all its tracks on the LOOPER, in a new song
-            if (track == kVoice3) import_folder(folders_[live_cursor_ - live_count_]);
+        if (on_folder()) {                             // a folder: all its files on the LOOPER, in this song or a new one
+            if (track == kVoice3) ask_where();
             else show_text("TRK7: DANS LE LOOPER");
             return;
         }
@@ -4659,7 +4829,7 @@ public:
             profiled_at_ = ms;
             for (int k = 0; k < Groove::kProfCount; k++) profiled_[k] = groove_.profile(k);
             profiled_blocks_ = groove_.profile_blocks();
-            if (song_clock_.running() && ms - log_cpu_at_ >= 2000) log_cpu_at_ = ms, log_load();   // (the journal)
+            if (song_clock_.running() && ms - log_cpu_at_ >= 2000) log_cpu_at_ = ms, log_load(), log_card();   // (the journal)
             if (song_clock_.running() && ms - log_cfg_at_ >= 10000) log_cfg_at_ = ms, log_settings();
             groove_.reset_profile();
         }
@@ -4945,10 +5115,12 @@ public:
         for (int k = 0; k < 4 && bank_shown(); k++) moving = moving || target_moving(bank_target(shown_bank(), k));
         const char *const knobs = moving ? "CLR\"OTE AUTOS" : "A-D=DEFAUT";
         if (mode_ == kOverview) *out = bank_shown() ? Band{"TRK*MUET =SOLO", knobs} : Band{"TRK*MUET =SOLO", "OK:BLOC A-D:GROUPE"};
-        else if (mode_ == kSongs) *out = songs_page_ == 1 ? (on_folder() ? Band{"OK:ECOUTE LE MIX", "TRK7:DANS LE LOOPER"} : Band{"OK:ECOUTE A:DEBUT", "TRK5-7:LE CHARGE"}) : Band{"OK:OUVRE REC:EXPORT", "CLR:EFFACE"};
+        else if (mode_ == kSongs) *out = songs_page_ == 1 ? (laying_ != kLayNone ? Band{"^_:CHOIX OK:OUI", "AUTRE:NON"} : on_folder() ? Band{"OK:ECOUTE LE MIX", "TRK7:DANS LE LOOPER"} : Band{"OK:ECOUTE A:DEBUT", "TRK5-7:LE CHARGE"}) : Band{"OK:OUVRE REC:EXPORT", "CLR:EFFACE"};
         else if (mode_ == kSounds) *out = {"^_:CHOIX OK:ECOUTE", "CLR:EFFACE"};
         else if (mode_ == kTrack) {
-            if (voice) *out = {"PAD:SON REC:MICRO", track_ == kVoice ? "{}:COUPE A-D:REGLE" : "A-D:REGLE"};
+            if (pencil_two()) *out = {"D:REGLE PAD:CHOIX", "SOUS ECRAN:PAGE 1"};
+            else if (voice && track_ == kVoice3) *out = {"PAD:SON REC:MICRO", "SOUS ECRAN:PAGE 2"};
+            else if (voice) *out = {"PAD:SON REC:MICRO", track_ == kVoice ? "{}:COUPE A-D:REGLE" : "A-D:REGLE"};
             else if (track_ == kDrums) *out = one_drum() ? Band{"^_:SON {}:FAMILLE", "PAD:SON A CHANGER"} : Band{"^_:KIT ENTIER", "PAD:UN SEUL SON"};
             else *out = {"^_:SON {}:FAMILLE", "OK:PREND A-D:REGLE"};
         } else if (bank_shown()) *out = {"TRK*MENU =SORTIE", knobs};
@@ -5265,8 +5437,10 @@ public:
                 say(canvas, 2, 106, hint, 15);
                 say(canvas, 2, 116, "FUNC+BAS: COLLER", 15);
             } else if (track_ == kVoice3 && stems_.holds(chosen_row)) {
-                say(canvas, 2, 106, groove_.stem(chosen_row) ? "PISTE EXPORTEE" : stems_.state() == StemTracks::kLoading ? "CHARGE..." : "PISTES ABSENTES", 9);
-                canvas.text(2, 116, stems_.name(chosen_row), 15);
+                say(canvas, 2, 106, stem_says(chosen_row), 9);
+                char given[22];
+                stem_name(chosen_row, given, 22);
+                canvas.text(2, 116, given, 15);
             } else if (track_ == kVoice3 && groove_.loop_length(chosen_row) <= 1) {
                 say(canvas, 2, 106, "VIDE: PAD + REC", 15);   // how to fill it
                 say(canvas, 2, 116, "PUIS PARLE", 15);
@@ -5986,11 +6160,11 @@ private:
         static const char *const kTrackH[] = {"CRAYON (F8): INSTRU", "TRK2-4: TOUS LES SONS", "HAUT/BAS: UN PAR UN", "< >: FAMILLE", "OK: CHOISIR + ECOUTER",
             "PAD BATT.: SON PAD", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kTrackVoiceH[] = {"CRAYON (F8): LE SON", "TOUS: LA LISTE DES 8", "PAD: SON + REGLAGES", "A VOLUME  B DEBUT",
-            "C FIN  D HAUTEUR", "A-D=DEFAUT", "CLR*LE BOUTON", "CLR\"AUTOMATIONS", "ENVERS: SYNTHESE, D", "SPLIT: < > UNE COUPE", "REC: ENREGISTRER", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
+            "C FIN  D HAUTEUR", "A-D=DEFAUT", "CLR*LE BOUTON", "CLR\"AUTOMATIONS", "ENVERS: SYNTHESE, D", "SPLIT: < > UNE COUPE", "REC: ENREGISTRER", "LOOPER, SOUS ECRAN:", "  PAGE 2: SUIT TEMPO", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kOverH[] = {"GLOBAL (F7)", "TRK*MUET =SOLO", "(LES PADS JOUENT)", "A-D*GROUPES", "  DU MORCEAU", "A-D SEULS: LIBRES", "SOUS ECRAN: BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
             "FUNC+BAS: COLLE BLOC", "A, GAMME PERSO: PIANO", "  PAD+HAUT/BAS, OCT.", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+< >: DOUBLER", "CLR: EFFACER",
-            "VALUE: SON ICONE", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN: ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", "  EXPORT + TRK7:", "  DANS LE LOOPER", nullptr};
+            "VALUE: SON ICONE", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN: ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", "  DOSSIER + TRK7:", "  DANS LE LOOPER", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",
             "CLR: EFFACER", "CRAYON: RETOUR", nullptr};
         static const char *const kOverF[] = {"FUNC (GLOBAL)", "HAUT: COPIE BLOC", "BAS: COLLE BLOC", "< >: DOUBLE LE BLOC", "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER",
@@ -6125,6 +6299,7 @@ private:
         const int bank = song_cursor_ / kBankSlots;
         big_text(canvas, 4, 22, "MORCEAUX", 15, 2);
         icon(canvas, 106, 22, small_icon("@folder"), 7, 15, 2);
+        if (songs_page_ == 1 && laying_ != kLayNone) { draw_where(canvas); return; }
         if (songs_page_ == 1) {
             say(canvas, 4, 46, "ENREGISTREMENTS", 15);
             if (list_count() == 0) {
@@ -6137,11 +6312,10 @@ private:
                     char t[24];
                     int n = 0;
                     if (i >= live_count_) {              // an export: its folder's name, as on the card
-                        for (const char *c = folders_[i - live_count_]; *c && n < 14; c++) t[n++] = *c;
-                        t[n] = 0;
+                        plain_text(t, folders_[i - live_count_], 14);
                         canvas.text(4, y, t, i == live_cursor_ ? 0 : 12);
-                        if (i == live_cursor_ && folder_info().length) {
-                            label(t, "", int((folder_info().frames + 24000u) / 48000u), false);
+                        if (i == live_cursor_ && browse_.ready() && browse_.frames()) {
+                            label(t, "", int((browse_.frames() + 24000u) / 48000u), false);
                             for (n = 0; t[n];) n++;
                             t[n++] = 'S', t[n] = 0;
                             say_right(canvas, 112, y, t, 0);
@@ -6350,6 +6524,7 @@ private:
         const bool any = mode_ == kSounds ? (i < kRows ? groove_.sample_length(i) > 0 : i - kRows == 2 ? groove_.any_loop() : groove_.voice_length(i - kRows) > 0)
                        : songs_page_ == 1 ? list_count() > 0 : has_song_[song_cursor_] || song_cursor_ == slot();
         if (!any) { show_text("RIEN A EFFACER"); return; }
+        if (mode_ == kSongs && songs_page_ == 1 && on_folder() && !browse_.bounced()) { show_text("EFFACE-LE SUR L'ORDI"); return; }   // (not ours)
         ask(mode_ == kSounds ? kAskSound : songs_page_ == 1 ? kAskLive : kAskSlot);
     }
     // Asked first: what would clear a lot at once. The question stays on screen; OK does it, any other key not.
@@ -7639,6 +7814,14 @@ private:
         load_top_ = 0;
         groove_.clear_peaks();
     }
+    void log_card() {                                  // K: the LOOPER read from the card: silences, the least ahead (ms), the longest read (ms)
+        bool any = false;
+        for (int r = 0; r < kRows; r++) any = any || (stems_.pad(r) == StemTracks::kPlays && stems_.from_card(r));
+        if (!any) return;
+        lg("K", int(now_ / 100)), lg(" TROU", int(groove_.stems_late())), lg(" AVANCE", stems_.least_ahead() == 0xFFFFFFFFu ? -1 : int(stems_.least_ahead() / 48u)), lg(" LU", int(stems_.longest_read()));
+        lg_end();
+        stems_.forget_worst();
+    }
     void log_settings() {                              // S: each track's engine, instrument and every setting not as made
         for (int t = 0; t < kTrackCount; t++) {
             lg("S", int(now_ / 100)), lg(" T", t + 1), lg(" K", groove_.kind(t)), lg(" I", groove_.instrument(t));
@@ -7841,13 +8024,17 @@ private:
     enaga::files::File live_file_;
     Bounce bounce_;
     StemTracks stems_;                         // the LOOPER: a bounced folder on its pads
-    char import_[24] = {};                     // the folder to lay in the new song (import_to_), once it is open
+    uint8_t pencil_page_ = 0;                  // F8, the LOOPER: its page
+    StemFolder browse_;                        // F4, page 2: the folder chosen, what is in it
+    bool importing_ = false;                   // laid in a new song as soon as it is read
+    int import_tempo_ = 120;
+    enum Lay : uint8_t { kLayNone, kLayHere, kLayNew };
+    uint8_t laying_ = kLayNone;                // TRK7 on it: in which song, asked
     int import_to_ = -1;
     static constexpr int kFolders = 64;
-    char folders_[kFolders][24] = {};          // F4, page 2: the exports, after the recordings
-    int folder_count_ = 0, folder_seen_ = -1;
+    char folders_[kFolders][kStemText] = {};   // F4, page 2: the folders of EXPORT, after the recordings
+    int folder_count_ = 0;
     bool folders_scanning_ = false;
-    BounceInfo folder_info_ = {};
     Bounce::Plan export_plan_;
     ChansonGuest chanson_guest_;
     int exporting_ = 0, export_next_ = -1, export_block_ = 0, export_files_ = 0;   // (Export; the song to ask about once open)

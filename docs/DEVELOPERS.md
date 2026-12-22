@@ -264,6 +264,13 @@ nearly free, whatever made it. The seam needs no crossfade: what rings after the
 under the next round. The tracks follow one position, so one muted, or read from the card later than the others, comes back in
 its place.
 
+**Sounds longer than the memory** are read from the card while playing: the first 16 s (stereo; 32 s mono) stay in memory, so a
+start or a round never waits, and the rest goes through a ring. Whatever is furthest behind is read next, 256 KB a request,
+through one file at a time. A file at 44.1 kHz isn't converted then (the resampler can't feed seven): it is kept as it is and
+read at its speed by the same cubic reader that follows the tempo. If the card is late, that track fades out in 10 ms and
+comes back in its place. A trap: a run of frames that ends on the ring's seam must go through the copy, the cubic reads two
+frames further. Emulator, seven stereo tracks of 100 s: 2 to 3 % of the processor, about 8 s ahead at least; it doesn't imitate a slow card, not measured on the unit.
+
 ### After a crash: the song is still in the slow memory
 
 A crash can't save anything: Enaga drops an app that hangs without calling it again, and `audio()` may not touch the card. But

@@ -83,7 +83,7 @@ Tenir un `STEP` : la séquence reste à l'écran, le pas tenu est encadré et le
 
 - **`▲ / ▼`** montent ou descendent la note d'un demi-ton (tenu, ça défile), comme avec un pad tenu ; **`◀ / ▶` = `DUREE`** (un pas par appui) ; **`VALUE` tourné = `FORCE`**. On voit la note s'allonger ou s'éclaircir.
 - **`OCTAVE ◀ / ▶` = la note une octave plus bas ou plus haut**, avec sa durée et sa force. Piano et nappe : la page la suit ; s'il y a déjà une note à cet endroit, rien ne bouge et l'écran le dit. Basse et voix : 2 octaves au plus de chaque côté.
-- **Tourner A-D sans appuyer** : le réglage qu'on a mis sur ce bouton (`FUNC` + bouton) monte ou descend **sur cette note seulement**, de -100 % à +100 % de sa course, jusqu'à la note suivante de la piste. Le réglage lui-même ne bouge pas. C'est lié au bouton : si on met autre chose sur A, la modulation de A pilote ce nouveau réglage. `CLR` deux fois (les automations) l'efface.
+- **Tourner A-D sans appuyer** : le réglage de ce bouton (celui de départ, ou celui mis avec `FUNC` + bouton) monte ou descend **sur cette note seulement**, de -100 % à +100 % de sa course, jusqu'à la note suivante de la piste. Le réglage lui-même ne bouge pas. C'est lié au bouton : si on met autre chose sur A, la modulation de A pilote ce nouveau réglage. `CLR` deux fois (les automations) l'efface.
 - **Appuyer sur une lettre** ouvre sa page (son nom s'affiche dans le titre), puis les boutons A-D la règlent :
 
 | Page | A | B | C | D |
@@ -196,9 +196,30 @@ En bref : le grain fort (CRUNCH, ECRASE) et le FLANGER passent avant le filtre, 
 
 `VALUE` tourné = le volume de la piste ; appuyé, `VOLUME`, `PAN`, `GRAVE`, `AIGU` sur A-D (appuyé encore : retour). Le volume général est le bouton VOLUME de la machine.
 
-### Les boutons A-D libres
+### Les 4 boutons prêts à jouer
 
-Hors menu, les 4 boutons sont **libres** : tourner un réglage dans un menu, puis `FUNC + A` (ou B, C, D) le met sur ce bouton, pour cette piste. Un cadre dit ce qui a été mis sur quel bouton. `FUNC + ce bouton tenu` le libère. Sur la batterie, un réglage pris sur un seul son reste à ce son.
+Hors menu, les boutons A-D ont déjà 4 réglages, les mêmes rôles sur toutes les pistes : **A le filtre**, **B ce qui bouge**, **C la forme de la note**, **D la vedette du son**. Ils ne changent rien tant qu'on ne les tourne pas, et ils suivent l'instrument choisi.
+
+| Son | A | B | C | D |
+|---|---|---|---|---|
+| `BATTERIE`, `TECHNO`, `BIP`, `ANALOG` | FILTRE | FLANGER | CHUTE HAUTEUR | CRUNCH SON |
+| `PERCUS`, `NATURE` | FILTRE | FLANGER | TIMBRE SON | CRUNCH SON |
+| `BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `TUBA` | FILTRE | WAH | GLISSE | DISTO OSC |
+| `CONTREBAS` | FILTRE | WAH | GLISSE | CLAQUE (à fond : l'archet) |
+| `PIANO`, `CLAVINET` | FILTRE | TREMOLO | DECLIN | CORPS |
+| `RHODES`, `METAL`, `MARIMBA`, `KALIMBA` | FILTRE | TREMOLO | DECLIN | INHARMONIE (METAL : du xylophone au gong) |
+| `GUITARE` | FILTRE | TREMOLO | DECLIN | MARTEAU (à fond : l'archet) |
+| `NAPPE`, `CORDES`, `SAXO` | FILTRE | VAGUE | ATTAQUE | DURETE |
+| `CHOEUR` | FILTRE | VAGUE | ATTAQUE | VOYELLE |
+| `ORGUE`, `FLUTE`, `CLARINET`, `HAUTBOIS` | FILTRE | VAGUE | RELACHE | DURETE |
+| `8B BASSE`, `8B PIANO` | FILTRE | ARP CONSOLE | RELACHE | FORME |
+| `8B NAPPE` | FILTRE | ARP CONSOLE | ATTAQUE | FORME |
+| `SPLIT`, `LOOPER` | FILTRE | VIBRATO | ATTAQUE | SCRATCH |
+| `KEY` | FILTRE | GRAIN SON | ATTAQUE | SCRATCH |
+
+`FLANGER`, `CHUTE HAUTEUR` et `TIMBRE SON` règlent le dernier son de batterie touché ; `FILTRE` et `CRUNCH SON`, toute la batterie. `GLISSE` s'entend quand deux notes se touchent.
+
+**Les boutons sont assignables** : tourner un réglage dans un menu, puis `FUNC + A` (ou B, C, D) le met sur ce bouton, pour cette piste. Un cadre dit ce qui a été mis sur quel bouton, et le bandeau d'aide le rappelle quand on tourne A-D. `FUNC + ce bouton tenu` remet le réglage de départ. Un réglage n'est jamais sur deux boutons : celui qu'il quitte reprend un réglage de départ. Un bouton choisi est gardé avec le morceau et reste en place quand on change d'instrument, si le nouvel instrument a ce réglage. Sur la batterie, un réglage pris sur un seul son reste à ce son.
 
 ---
 
@@ -223,7 +244,7 @@ Chaque bloc a sa propre `GAMME` et sa propre `TONALITE` (GLOBAL A, ou STEP tenu,
 
 ### Les réglages du morceau
 
-A-D appuyés ouvrent ses 4 groupes. Hors groupe, les boutons A-D sont libres comme sur les pistes ; `VALUE` ne fait rien, `FUNC + VALUE` règle le **tempo** (le volume général = bouton VOLUME de la machine).
+A-D appuyés ouvrent ses 4 groupes. Hors groupe, les boutons A-D sont libres : `FUNC` + bouton y met un réglage, comme sur les pistes ; `VALUE` ne fait rien, `FUNC + VALUE` règle le **tempo** (le volume général = bouton VOLUME de la machine).
 
 | Groupe | A | B | C | D |
 |---|---|---|---|---|

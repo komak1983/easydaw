@@ -38,6 +38,7 @@ inline uint32_t song_sum(const Song &s) {
     return h;
 }
 
+constexpr uint32_t kAssignBytes = 4 + 8 * (kTrackCount + 1);   // the app's A-D (EasyDaw::Assigned)
 constexpr int kSounds = kRows + kVoiceTracks + kRows;        // the drums' sounds, the voices, the loops
 struct Head {
     uint32_t magic, build;                             // build: another EasyDAW keeps its things elsewhere
@@ -51,6 +52,7 @@ struct Head {
     uint32_t lengths[kSounds];
     int8_t synth[(Groove::kSynthLanes + 3) & ~3], strip[(Groove::kStripLanes + 3) & ~3];   // the lanes' values (their movements are the pattern's)
     int8_t pads[Groove::pads_bytes()];                 // GAMME PERSO, each block's
+    int8_t assigned[kAssignBytes];                     // what FUNC + A-D put on the knobs
 };
 struct Box {
     Head head;

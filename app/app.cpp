@@ -1033,7 +1033,7 @@ public:
         }
         if ((pencil_synth() || menu_synth()) && groove_.chip(track_)) {   // 8 BITS (chip.hpp): A ONDE B MOUVEMENT C ENVELOPPE D TEXTURE
             static const int8_t kChip[4][4] = {{kModT + 4, kModT + 5, kModT + 6, kModT + 7},              // FORME LARGEUR BITS ECHANT
-                                               {kStripT + Groove::kBassVibrato, kStripT + Groove::kBassOctave, kModT + 8, kModT + 9},   // VIBRATO OCTAVE BLIP ARP CONSOLE
+                                               {kStripT + Groove::kBassVibrato, kStripT + Groove::kBassOctave, kModT + 8, kModT + 9},   // VIBRATO OCTAVE + BLIP ARP CONSOLE
                                                {8, 9, 10, kModT2 + 2},                                    // ATTAQUE RELACHE TENUE BALAYAGE
                                                {kModT + 10, kModT + 11, kModT2, kModT2 + 1}};             // LOGIQUE RAPPORT RESONANCE SUB SALE
             return kChip[bank][k];
@@ -1041,10 +1041,10 @@ public:
         if (pencil_synth() || menu_synth()) {   // A TIMBRE B MOUVEMENT C ENVELOPPE D ONDE
             static const int8_t kSynth[kTrackCount][4][4] = {
                 {{26, 27, 28, 3}, {kFlangeT, kFlangeT + 1, -1, -1}, {55, 56, 7, -1}, {29, 6, 10, -1}},   // the drum chosen: TIMBRE SON DOSE BRUIT VARIATION FILTRE / FLANGER TEMPS / ATTAQUE CLIC CHUTE ENVELOPPE / DISTO SON
-                {{34, 36, 35, 8}, {50, 51, 7, 11}, {37, 38, 10, 9}, {39, 40, kBassWidthT, 41}},           // bass: BRILLANT DETUNE SUB SYNC / VIBRATO OCTAVE WAH BALAYE / ATTAQUE RELACHE CLAQUE GLISSE / FORME DISTO OSC LARGEUR RESONANCE
+                {{34, 36, 35, 8}, {50, 51, 7, 11}, {37, 38, 10, 9}, {39, 40, kBassWidthT, 41}},           // bass: BRILLANT DETUNE SUB SYNC / VIBRATO OCTAVE + WAH BALAYE / ATTAQUE RELACHE CLAQUE GLISSE / FORME DISTO OSC LARGEUR RESONANCE
                 {{7, 10, 22, 23}, {6, -1, -1, -1}, {8, 9, kTremT, kTremRateT}, {-1, -1, -1, -1}},        // SPLIT: ROBOT VOIX ROBOT DEBUT FIN / BEGAIE / ATTAQUE RELACHE TREMOLO VIT TREMOLO
-                {{34, 35, 36, 40}, {38, 41, 6, 10}, {8, 9, kVibDelayT, 39}, {kModT2, kModT2 + 1, kModT2 + 2, 37}},   // pad: BRILLANT DETUNE SUB PARTIELS / VIBRATO OCTAVE VAGUE VITESSE / ATTAQUE RELACHE RETARD VIB DURETE / RESONANCE
-                {{8, 35, 40, 36}, {50, 41, 6, 10}, {37, 9, 38, 34}, {kModT2, kModT2 + 1, kModT2 + 2, 39}},   // piano: BRILLANT DETUNE SUB TON / VIBRATO OCTAVE TREMOLO VITESSE / ATTAQUE RELACHE DECLIN DURETE / INHARMONIE
+                {{34, 35, 36, 40}, {38, 41, 6, 10}, {8, 9, kVibDelayT, 39}, {kModT2, kModT2 + 1, kModT2 + 2, 37}},   // pad: BRILLANT DETUNE SUB PARTIELS / VIBRATO OCTAVE + VAGUE VITESSE / ATTAQUE RELACHE RETARD VIB DURETE / RESONANCE
+                {{8, 35, 40, 36}, {50, 41, 6, 10}, {37, 9, 38, 34}, {kModT2, kModT2 + 1, kModT2 + 2, 39}},   // piano: BRILLANT DETUNE SUB TON / VIBRATO OCTAVE + TREMOLO VITESSE / ATTAQUE RELACHE DECLIN DURETE / INHARMONIE
                 {{kUnisonT, kUnisonGapT, 22, 23}, {6, 10, 7, 11}, {8, 9, kTremT, kTremRateT}, {-1, -1, -1, -1}},   // KEY: UNISSON ECART DEBUT FIN / GRAIN TAILLE NUAGE HAUT NUAGE / ATTAQUE RELACHE TREMOLO VIT TREMOLO
                 {{6, kRobotVoiceT, 22, 23}, {7, 11, 10, -1}, {8, 9, kTremT, kTremRateT}, {-1, -1, -1, -1}}};   // LOOPER: ROBOT VOIX ROBOT DEBUT FIN / BEGAIE RALENTI ENVELOPPE / ATTAQUE RELACHE TREMOLO VIT TREMOLO
             return kSynth[kind][bank][k];
@@ -1065,8 +1065,8 @@ public:
     static const char *mod_name(int kind, int i) {
         static const char *const kNames[3][11] = {
             {"BRILLANT", "SUB", "DETUNE", "ATTAQUE", "RELACHE", "FORME", "DISTO OSC", "RESONANCE", "-", "-", "-"},
-            {"DURETE", "DETUNE", "TON", "ATTAQUE", "DECLIN", "INHARMONIE", "SUB", "OCTAVE", "MARTEAU", "CORPS", "AMORTI"},
-            {"BRILLANT", "DETUNE", "SUB", "RESONANCE", "VIBRATO", "DURETE", "PARTIELS", "OCTAVE", "SOUFFLE", "VOYELLE", "EVOLUTION"}};
+            {"DURETE", "DETUNE", "TON", "ATTAQUE", "DECLIN", "INHARMONIE", "SUB", "OCTAVE +", "MARTEAU", "CORPS", "AMORTI"},
+            {"BRILLANT", "DETUNE", "SUB", "RESONANCE", "VIBRATO", "DURETE", "PARTIELS", "OCTAVE +", "SOUFFLE", "VOYELLE", "EVOLUTION"}};
         return kNames[kind == kBass ? 0 : kind == kPiano ? 1 : 2][i < 0 ? 0 : i > 10 ? 10 : i];
     }
     // An 8 BITS track's own knob names (chip.hpp), by synthesis slot; nullptr: not one of them.
@@ -1272,7 +1272,7 @@ public:
         if (t >= kFlangeT) return t == kFlangeT ? "FLANGER" : "TEMPS FLANG";
         if (t >= kStripT) {
             static const char *const kStripNames[Groove::kStripSettings] = {"ECHO REPET", "ECHO TEMPS", "ECHO BAISSE", "TYPE", "RESO", "LARGEUR", "LOFI",
-                                                                                 "VIT ARP", "VIBRATO", "OCTAVE", "FLANGER"};
+                                                                                 "VIT ARP", "VIBRATO", "OCTAVE +", "FLANGER"};
             return kStripNames[t - kStripT];
         }
         if (t >= kModT) return mod_name(groove_.kind(track_), t - kModT - 4);
@@ -1553,7 +1553,7 @@ public:
     static constexpr const char *kFamilies[][4] = {
         {"ECHO REPET", "ECHO TEMPS", "ECHO BAISSE", nullptr}, {"BEGAIE", "RALENTI", "ENVEL BEGAIE", nullptr},
         {"TREMOLO", "VIT TREMOLO", nullptr, nullptr}, {"UNISSON", "ECART", nullptr, nullptr}, {"ROBOT", "VOIX ROBOT", nullptr, nullptr},
-        {"FLANGER", "TEMPS FLANG", nullptr, nullptr}, {"WAH", "BALAYE", nullptr, nullptr}, {"LOGIQUE", "RAPPORT", nullptr, nullptr},
+        {"FLANGER", "TEMPS FLANG", nullptr, nullptr}, {"VIBRATO", "RETARD VIB", nullptr, nullptr}, {"WAH", "BALAYE", nullptr, nullptr}, {"LOGIQUE", "RAPPORT", nullptr, nullptr},
         {"PEIGNE", "NOTE PEIGNE", nullptr, nullptr}, {"FREQUENCE", "ENVELOPPE", "TYPE", "RESO"}, {"FILTRE", "ENVELOPPE", "TYPE", "RESO"}};
     static bool same_text(const char *a, const char *b) {
         while (*a && *a == *b) a++, b++;

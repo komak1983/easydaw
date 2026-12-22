@@ -4738,7 +4738,10 @@ public:
             return true;
         }
         *held = false;
-        if (mode_ == kOverview) *out = bank_shown() ? Band{"A-D:REGLE", "A-D~TENU:AU DEBUT"} : Band{"TRK:MUET TENU:SOLO", "OK:BLOC A-D:GROUPE"};
+        bool moving = false;                           // (a recorded movement among the four: how to take it off)
+        for (int k = 0; k < 4 && bank_shown(); k++) moving = moving || target_moving(bank_target(shown_bank(), k));
+        const char *const knobs = moving ? "CLR\"OTE AUTOS" : "A-D=DEFAUT";
+        if (mode_ == kOverview) *out = bank_shown() ? Band{"TRK*MUET =SOLO", knobs} : Band{"TRK*MUET =SOLO", "OK:BLOC A-D:GROUPE"};
         else if (mode_ == kSongs) *out = songs_page_ == 1 ? Band{"OK:ECOUTE A:DEBUT", "TRK5-7:LE CHARGE"} : Band{"OK:OUVRE REC:EXPORT", "CLR:EFFACE"};
         else if (mode_ == kSounds) *out = {"^_:CHOIX OK:ECOUTE", "CLR:EFFACE"};
         else if (mode_ == kTrack) {
@@ -5777,7 +5780,7 @@ private:
         static const char *const kOverH[] = {"GLOBAL (F7)", "TRK*MUET =SOLO", "(LES PADS JOUENT)", "A-D*GROUPES", "  DU MORCEAU", "A-D SEULS: LIBRES", "SOUS ECRAN: BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
             "FUNC+BAS: COLLE BLOC", "A, GAMME PERSO: PIANO", "  PAD+HAUT/BAS, OCT.", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+< >: DOUBLER", "CLR: EFFACER",
-            "VALUE: SON ICONE", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN: ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE APPUYE: NOM", nullptr};
+            "VALUE: SON ICONE", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN: ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",
             "CLR: EFFACER", "CRAYON: RETOUR", nullptr};
         static const char *const kOverF[] = {"FUNC (GLOBAL)", "HAUT: COPIE BLOC", "BAS: COLLE BLOC", "< >: DOUBLE LE BLOC", "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER",
@@ -6151,7 +6154,7 @@ private:
     const char *autos_of(int four) const { return four >= 0 ? "(CES 4 REGLAGES)" : mode_ == kOverview ? "(TOUT GLOBAL)" : "(TOUTE LA PISTE)"; }
     void draw_ask(enaga::Canvas &canvas) {
         static const char *const kQ[] = {"", "EFFACER LA MESURE ?", "REGLAGES A ZERO ?", "EFFACER LE MORCEAU ?", "SUPPRIMER CE SON ?",
-                                         "SUPPRIMER L'ENREG. ?", "EFFACER LA BOUCLE ?", "ARRET BRUTAL", "OTER LES AUTOS ?", "REGLAGES AU DEBUT ?", "EFFACER SES NOTES ?", "EXPORTER CE MORCEAU?"};
+                                         "SUPPRIMER L'ENREG. ?", "EFFACER LA BOUCLE ?", "ARRET BRUTAL", "OTER LES AUTOS ?", "REGLAGES DEFAUT ?", "EFFACER SES NOTES ?", "EXPORTER CE MORCEAU?"};
         char gives[24];
         if (asking_ == kAskExport) export_line(gives);
         const char *const more = asking_ == kAskSong ? "(LES NOTES RESTENT)" : asking_ == kAskTrack ? "(TOUTES SES NOTES)" : asking_ == kAskFour ? "(CES 4 REGLAGES)"

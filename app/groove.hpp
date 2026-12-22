@@ -1197,9 +1197,29 @@ public:
     float *loop_frames(int row) { return loops_[row]; }
     uint32_t loop_length(int row) const { return loop_length_[row]; }
     bool loop_playing(int row) const;
+    bool loop_plain(int row) const;            // heard as it is kept, from its first frame to its last (a layer can go on it)
+    bool loop_turning(int row) const;          // by its steps (heard or not), not by a pad held
     void set_loop_length(int row, uint32_t frames) {
         loop_length_[row] = frames;
         if (frames > 1) find_pitch(loops_[row], frames, loop_pitch_[row], kLoopPitches);
+    }
+    // The same while the music plays: its length at once, then its pitch (ROBOT's) a few places at a time, from 0 up to
+    // kLoopPitches (half a millisecond each on the unit).
+    void set_loop_frames(int row, uint32_t frames) { loop_length_[row] = frames; }
+    void loop_pitch_some(int row, uint32_t from, uint32_t count) {
+        const uint32_t at = from * kPitchHop, frames = loop_length_[row];
+        count = from + count > kLoopPitches ? kLoopPitches - from : count;
+        if (at < frames) find_pitch(loops_[row] + at, frames - at, loop_pitch_[row] + from, count);
+        else for (uint32_t i = 0; i < count; i++) loop_pitch_[row][from + i] = 0;
+    }
+    static constexpr uint32_t loop_pitches() { return kLoopPitches; }
+    // Loops unheard whatever plays them (bit r: row r), still going round: what is recorded over them can be heard alone.
+    void set_loop_hush(int row, bool on) { loop_hush_ = uint8_t(on ? loop_hush_ | (1u << row) : loop_hush_ & ~(1u << row)); }
+    // A loop whose note went by on `step` at `tick` (the song's): on from where it would be now.
+    void join(int row, int step, uint32_t tick) {
+        join_step_[row] = int16_t(step);
+        join_tick_[row] = tick;
+        joins_[row] = joins_[row] + 1;
     }
     // A loop that goes with the song (SUIT TEMPO): the tempo it was recorded at, 0 as it is. Faster and higher, as a record.
     void set_loop_base(int row, float base) { loop_base_[row] = base; }
@@ -1775,6 +1795,15 @@ private:
     void loop_settings(int row, int step, uint32_t length, LoopSettings *l, float progress = 0.0f) const;
     void fine_span(int track, int row, int step, uint32_t length, float *from, float *to) const;
     void update_loops();
+    bool join_loop(int row);
+    bool loop_clean(int row, uint32_t length, const LoopSettings &l) const {
+        return l.from == 0.0f && l.to == float(length - 1) && loops_[row][0] == 0.0f && loops_[row][length - 1] == 0.0f;
+    }
+    static constexpr float kLoopUnheard = 1e-4f;       // (-80 dB)
+    volatile uint8_t loop_hush_ = 0;
+    volatile uint32_t joins_[kRows] = {}, join_tick_[kRows] = {};
+    volatile int16_t join_step_[kRows] = {};
+    uint32_t joins_heard_[kRows] = {};                 // (audio context)
     int loops_turn_ = 0;                             // whose settings are read this block
     void track_gains(int t, float *left, float *right) const;   // smoothed (gain_l_, gain_r_)
     void target_gains(int t, float *left, float *right) const;  // as the settings and the step say now

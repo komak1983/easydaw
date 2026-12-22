@@ -15,7 +15,7 @@ constexpr uint32_t kLoopMaxFrames = 16u * 48000u;              // a LOOPER loop:
 
 class Recorder {
 public:
-    enum State : int { kIdle, kWaiting, kRecording, kDone };
+    enum State : int { kIdle, kWaiting, kRecording, kDone, kRolling };
 
     bool init();                          // the buffer, from the heap: call from the app's init()
 
@@ -27,6 +27,7 @@ public:
         limit_ = limit < kLoopMaxFrames ? limit : kLoopMaxFrames;
         quiet_end_ = quiet_end;
         at_once_ = at_once;
+        rolls_ = false;
         arms_ = arms_ + 1;                // written last: audio sees the limits with it
     }
     void stop() { stops_ = stops_ + 1; }  // end the recording now (kDone), or give up waiting (kIdle)
@@ -39,6 +40,18 @@ public:
     const float *data() const { return buffer_; }     // the recording, mono, once kDone
     uint32_t length() const { return length_; }
 
+    // The LOOPER while the music plays (takes.hpp): recording on and on, the last kRing frames kept (21 s), until
+    // cancel(). Frame n since roll() is ring()[n & (kRing - 1)] for the last kRing before rolled().
+    static constexpr uint32_t kRing = 1u << 20;
+    void roll() {
+        limit_ = kLoopMaxFrames;
+        rolls_ = true;
+        arms_ = arms_ + 1;
+    }
+    bool rolling() const { return arms_ == arms_seen_ && state_ == kRolling; }
+    const float *ring() const { return buffer_; }
+    uint32_t rolled() const { return length_; }
+
     // ---- audio context ----
     void process(const float *in, uint32_t frames);   // in: interleaved stereo, as audio() gets it
 
@@ -50,7 +63,7 @@ private:
     // Main context writes:
     volatile uint32_t arms_ = 0, stops_ = 0, cancels_ = 0;
     volatile uint32_t limit_ = kRecordMaxFrames, quiet_end_ = 24000;
-    volatile bool at_once_ = false;
+    volatile bool at_once_ = false, rolls_ = false;
     // Audio context writes:
     volatile int state_ = kIdle;
     volatile uint32_t length_ = 0;
@@ -70,7 +83,7 @@ uint32_t trim(const float *in, uint32_t frames, float *out, uint32_t max);
 // A LOOPER loop as played: from the moment recording began (its silence kept, so it stays in time), shifted by
 // `shift` frames (more: silence put first; less: that much cut off the start), its quiet end cut (30 ms kept), evened
 // to a peak of 0.9 with short fades. Into out (at most max frames): the frames kept, 0 if it was silent.
-uint32_t keep_in_time(const float *in, uint32_t frames, float *out, uint32_t max, int32_t shift);
+uint32_t keep_in_time(const float *in, uint32_t frames, float *out, uint32_t max, int32_t shift, float *gain = nullptr);   // (gain: the one it was given)
 
 // A LOOPER loop: from where the sound starts (less 2 ms), as many whole beats (`beat` frames each, at least one)
 // as come nearest to what was recorded from there, the rest silence; evened to a peak of 0.9, with short fades.

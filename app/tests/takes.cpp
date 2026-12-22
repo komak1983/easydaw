@@ -1,0 +1,301 @@
+// The LOOPER's takes while the music plays (app/takes.hpp), someone singing along to what they hear:
+// python3 -B <sdk>/tools/host_test.py app takes
+#include <enaga/testing.hpp>
+
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
+
+#include "../groove.hpp"
+#include "../recorder.hpp"
+#include "../takes.hpp"
+
+using namespace enaga::testing;
+using namespace easydaw;
+
+namespace {
+
+constexpr double kTempo = 120.0, kBar = 96000.0;        // a bar: 2 s
+constexpr uint32_t kHeardLate = Groove::kStepsLate + 2 * kHalfFrames;   // a step sequenced, its loop heard
+
+struct App : Takes::Host {
+    Groove g;
+    Recorder rec;
+    Takes takes;
+    uint32_t frame = 0;                                 // since PLAY, as sequenced
+    int laid = 0, done = 0, kept = 0, empty = 0, last_id = 0, bars = 0;
+    uint32_t bar = 0, kept_frames = 0;
+    std::vector<float> out;
+    float (*sung)(double bar) = nullptr;                // what is sung at that place of the song, as heard
+
+    void take_changes() override {}
+    void take_lays(int row, uint32_t b, int n) override {   // (as EasyDaw::take_lays, without the other lines)
+        laid++, bar = b, bars = n;
+        const int per = g.steps_per_bar(kVoice3, 0);
+        int had = g.length(kVoice3, 0) / per, want = had < n ? n : had;
+        if (want > had) {
+            for (int r = 0; r < kRows; r++)
+                for (int st = had * per; st < want * per; st++) {
+                    g.set_step(kVoice3, r, st, g.step(kVoice3, r, st % (had * per)));
+                    g.record_movement(kVoice3, r, kLength, st, g.movement(kVoice3, r, kLength, st % (had * per)));
+                }
+            g.set_length(kVoice3, want * per);
+        }
+        for (int st = 0; st < kMaxSteps; st++) g.set_step(kVoice3, row, st, false);
+        for (int b2 = int(b) % n; b2 < want; b2 += n) {
+            g.set_step(kVoice3, row, b2 * per, true);
+            g.record_movement(kVoice3, row, kLength, b2 * per, note_length_of(n * per));
+        }
+    }
+    void take_done(int, int id, bool) override { done++, last_id = id; }
+    void take_kept(int, uint32_t n) override { kept++, kept_frames = n; }
+    void take_empty(int) override { empty++; }
+    void breathe() override {}
+
+    void start() {
+        g.init();
+        for (int t = 0; t < kTrackCount; t++) g.clear_track(t);
+        g.set_length(kVoice3, 16);
+        rec.init();
+        takes.init(&g, &rec, this);
+        g.set_chains(true);
+        g.set_live_track(kVoice3);
+        enaga::clock::set_tempo(float(kTempo));
+        enaga::clock::start();
+    }
+    // Up to that bar of the song, as heard.
+    void to(double b) {
+        while (double(frame) - kHeardLate < b * kBar) {
+            float in[2 * kJobFrames], l[kJobFrames] = {}, r[kJobFrames] = {};
+            for (uint32_t i = 0; i < kJobFrames; i++) in[2 * i] = in[2 * i + 1] = sung ? sung((double(frame + i) - kHeardLate) / kBar) : 0.0f;
+            const double per = kTempo * double(ENAGA_CLOCK_PPQN) / 60.0 / 48000.0;
+            const enaga::clock::State s = enaga::clock::state();
+            rec.process(in, kJobFrames);
+            takes.heard(kJobFrames, double(s.position) + double(s.fraction) - double(kHeardLate) * per, per, s.running != 0);
+            enaga::clock::Tick ticks[32];
+            uint32_t count = 0;
+            for (uint32_t at = 0; at < kJobFrames; at += kHalfFrames) {
+                const uint32_t more = enaga::clock::ticks(ticks + count, 16);
+                for (uint32_t i = count; i < count + more; i++) ticks[i].frame += at;
+                count += more;
+            }
+            g.render(ticks, count, l, r, kJobFrames);
+            for (uint32_t i = 0; i < kJobFrames; i++) out.push_back(l[i] + r[i]);
+            frame += kJobFrames;
+            takes.update(uint32_t(double(frame) / 48.0));
+        }
+    }
+};
+
+// A tune that is not twice the same within 4 bars: a tone a beat, each its own note.
+float tune(double bar) {
+    if (bar < 0.0) return 0.0f;
+    const double beat = bar * 4.0, in = beat - std::floor(beat);
+    const int k = int(std::floor(beat)) % 16;
+    const double hz = 200.0 + 40.0 * ((k * 7) % 16);
+    const double env = std::sin(M_PI * in);
+    return float(0.3 * env * std::sin(2.0 * M_PI * hz * bar * 2.0));
+}
+float quiet(double) { return 0.0f; }
+
+// How well what came out from bar a to b (as heard) is what was sung from bar `was` on: the best place within 100 frames, and how
+// far it is; 1.0: the same.
+double match(const App &x, double a, double b, double was, int *off, float (*sung)(double) = tune) {
+    double best = -1.0;
+    for (int d = -100; d <= 100; d++) {
+        double xy = 0, xx = 0, yy = 0;
+        for (double f = a * kBar; f < b * kBar; f += 7.0) {
+            const double o = x.out[size_t(f) + kHeardLate + size_t(200) + size_t(d) - 200], s = sung((f - a * kBar) / kBar + was);
+            xy += o * s, xx += o * o, yy += s * s;
+        }
+        const double c = xy / std::sqrt(xx * yy + 1e-12);
+        if (c > best) best = c, *off = d;
+    }
+    if (std::getenv("SAY")) std::printf("  match %.2f-%.2f: %.3f, %d off\n", a, b, best, *off);
+    return best;
+}
+// How much of a tone is in there.
+double tone(const App &x, double a, double b, double hz) {
+    double c = 0, d = 0, n = 0;
+    for (double f = a * kBar; f < b * kBar; f++, n++) {
+        const double o = x.out[size_t(f) + kHeardLate], w = 2.0 * M_PI * hz * f / 48000.0;
+        c += o * std::cos(w), d += o * std::sin(w);
+    }
+    return 2.0 * std::sqrt(c * c + d * d) / n;
+}
+double loud(const App &x, double a, double b) {
+    double e = 0;
+    size_t n = 0;
+    for (double f = a * kBar; f < b * kBar; f++, n++) e += std::pow(double(x.out[size_t(f) + kHeardLate]), 2);
+    if (std::getenv("SAY")) std::printf("  loud %.2f-%.2f: %.4f\n", a, b, std::sqrt(e / double(n)));
+    return std::sqrt(e / double(n));
+}
+// The biggest jump of the wave's slope: a click.
+double jump(const App &x, double a, double b) {
+    double most = 0;
+    size_t where = 0;
+    for (size_t i = size_t(a * kBar) + kHeardLate; i < size_t(b * kBar) + kHeardLate; i++)
+        if (const double d = std::fabs(double(x.out[i + 1]) - 2.0 * x.out[i] + x.out[i - 1]); d > most) most = d, where = i;
+    if (std::getenv("SAY")) std::printf("  jump %.2f-%.2f: %.3f at %.4f\n", a, b, most, (double(where) - kHeardLate) / kBar);
+    return most;
+}
+
+}  // namespace
+
+int main() {
+    Checks t;
+    int off = 0;
+    t.check("a take stopped in its first bar: one bar", take_bars(0.2, 4, false) == 1 && take_bars(0.9, 4, false) == 1);
+    t.check("a little late: the bar before was the last", take_bars(1.2, 4, false) == 1 && take_bars(2.4, 4, false) == 2 && take_bars(1.1, 4, true) == 1);
+    t.check("else the bar is finished", take_bars(1.6, 4, false) == 2 && take_bars(2.6, 4, false) == 4 && take_bars(3.2, 4, false) == 4);
+    t.check("on 3 bars: 1 or 3", take_bars(1.6, 3, true) == 3 && take_bars(3.3, 3, true) == 3);
+    t.check("at 60, 4 bars; at 40, 2", take_most(192000.0, false) == 4 && take_most(288000.0, false) == 2);
+
+    {   // One bar, ended before its end: round and round from the next bar on, exactly where it was sung.
+        static App x;
+        x.sung = tune;
+        x.start();
+        x.to(0.5);
+        x.takes.listen(true);
+        x.takes.start(0, false);
+        x.to(0.9);
+        t.check("it waits for the bar", x.takes.state() == Takes::kWait && x.takes.at() < 0.0 && x.takes.at() > -0.2);
+        x.to(1.7);
+        t.check("it records", x.takes.state() == Takes::kTake);
+        x.takes.end();
+        x.to(2.1);
+        t.check("one bar, laid on every bar", x.laid == 1 && x.bars == 1 && x.g.step(kVoice3, 0, 0) && !x.takes.on() && x.kept == 1);
+        x.sung = quiet;
+        x.to(5.2);
+        for (double b : {2.0, 3.0, 4.0}) {
+            const double same = match(x, b + 0.01, b + 0.98, 1.01, &off);
+            char what[80];
+            std::snprintf(what, sizeof what, "heard at bar %.0f as it was sung (%.3f, %d frames off)", b, same, off);
+            t.check(what, same > 0.96 && off >= -2 && off <= 2);
+        }
+        t.check("never a click", jump(x, 1.0, 5.0) < 0.05);
+
+        // Muted, it goes on unheard; heard again, it is in time.
+        x.g.set_row_paused(kVoice3, 0, true);
+        x.to(6.4);
+        t.near("muted: silent", loud(x, 5.5, 6.4), 0.0, 1e-3);
+        x.g.set_row_paused(kVoice3, 0, false);
+        x.to(7.2);
+        t.check("heard again in the middle of the bar, in time", match(x, 6.5, 6.98, 1.5, &off) > 0.96 && off >= -4 && off <= 4);
+        t.check("no click", jump(x, 5.0, 7.0) < 0.05);
+        x.g.set_muted(kVoice3, true);
+        x.to(7.7);
+        t.near("the track muted: silent", loud(x, 7.4, 7.6), 0.0, 1e-3);
+        x.g.set_muted(kVoice3, false);
+        x.to(8.0);
+        t.check("and back in time", match(x, 7.8, 7.98, 1.8, &off) > 0.96);
+
+        // A layer over it, two rounds, then taken off, and put back.
+        x.sung = [](double b) { return b < 0 ? 0.0f : float(0.04 * std::sin(2.0 * M_PI * 900.0 * b * 2.0)); };
+        x.takes.start(0, true);
+        x.to(9.5);
+        t.check("a layer goes on", x.takes.state() == Takes::kLayer);
+        const double before = loud(x, 4.0, 5.0);
+        x.to(10.0);
+        x.takes.end();
+        x.sung = quiet;
+        x.to(12.1);
+        t.check("the layer is heard with the loop", tone(x, 11.0, 12.0, 900.0) > 0.1 && tone(x, 9.0, 10.0, 900.0) > 0.05 && x.done == 2);
+        const double k = match(x, 11.02, 11.97, 1.02, &off);
+        t.check("the loop still there", k > 0.4 && k < 0.95 && off >= -2 && off <= 2);
+        t.check("no click", jump(x, 8.0, 12.0) < 0.08);
+        double most = 0;                                // (in the loop itself: past it the master's limiter rounds the peaks)
+        for (int i = 1; i < 95999; i++) {
+            const float *const l = x.g.loop_frames(0);
+            most = std::max(most, std::fabs(double(l[i + 1]) - 2.0 * l[i] + l[i - 1]));
+        }
+        t.check("no click written in it", most < 0.03);
+        const int id = x.last_id;
+        t.check("it can be taken off", x.takes.can_flip(id, true) && !x.takes.can_flip(id, false));
+        x.takes.flip();
+        x.to(14.1);
+        t.check("taken off: the loop as before", match(x, 13.02, 13.97, 1.02, &off) > 0.96);
+        t.near("as loud as before", loud(x, 13.0, 14.0), before, 0.02 * before);
+        t.check("and only once", !x.takes.can_flip(id, true) && x.takes.can_flip(id, false));
+        x.takes.flip();
+        x.to(16.1);
+        t.check("put back", tone(x, 15.0, 16.0, 900.0) > 0.1 && tone(x, 13.0, 14.0, 900.0) < 0.01);
+        t.check("no click", jump(x, 12.0, 16.0) < 0.08);
+    }
+    {   // Pad after pad, the first ended late: nothing lost, no bar in between.
+        static App x;
+        x.sung = tune;
+        x.start();
+        x.takes.listen(true);
+        x.to(1.05);
+        x.takes.start(1, false);                        // (just after the bar: that bar)
+        t.check("a pad touched just after the bar takes it", x.takes.at() > 0.0);
+        x.to(3.2);
+        x.takes.start(2, false);                        // (late: bars 1, 2 were the first; this one began at 3)
+        x.to(3.5);
+        t.check("the next one began on the bar", x.takes.row() == 2 && x.takes.state() == Takes::kTake && x.takes.at() < 0.6);
+        t.check("the first has 2 bars, on a track of 2", x.bars == 2 && x.g.length(kVoice3, 0) == 32 && x.g.step(kVoice3, 1, 16) && !x.g.step(kVoice3, 1, 0));
+        x.to(3.8);
+        t.check("it joins in where it would be", match(x, 3.4, 3.78, 1.4, &off) > 0.94 && off >= -40 && off <= 40);
+        x.to(4.3);
+        x.g.set_row_paused(kVoice3, 1, true);
+        x.to(5.9);
+        x.takes.end();                                  // (nearly 3 bars: it goes on to 4)
+        x.to(7.3);
+        x.sung = quiet;
+        t.check("the second: 4 bars, the track too", x.bars == 4 && x.g.length(kVoice3, 0) == 64);
+        t.check("the first still twice in it", x.g.step(kVoice3, 1, 16) && x.g.step(kVoice3, 1, 48));
+        x.to(11.1);
+        t.check("the second as it was sung", match(x, 7.02, 10.95, 3.02, &off) > 0.96 && off >= -2 && off <= 2);
+        t.check("no click", jump(x, 1.0, 11.0) < 0.05);
+        const float a = x.g.loop_frames(2)[1000];
+        x.takes.flip();
+        x.to(11.5);
+        t.check("undone: the pad empty again", x.g.loop_length(2) == 0);
+        x.takes.listen(false);                          // (REC no longer lit)
+        x.takes.flip();
+        x.to(12.0);
+        t.check("redone", x.g.loop_length(2) == 384000 && x.g.loop_frames(2)[1000] == a);
+        x.to(12.6);
+        t.check("the microphone closed, it is heard at once, where it would be", !x.rec.rolling() && match(x, 12.1, 12.55, 4.1, &off) > 0.9);
+    }
+    {   // Nothing sung: nothing changed. The music stopped in the middle: kept, whole bars.
+        static App x;
+        x.sung = tune;
+        x.start();
+        x.takes.start(0, false);
+        x.to(1.7);
+        x.takes.end();
+        x.to(3.1);
+        const uint32_t had = x.g.loop_length(0);
+        t.check("from PLAY: its first bar on, two bars", had == 192000 && x.done == 1 && x.bar == 0);
+        x.sung = quiet;
+        x.takes.start(0, false);
+        x.to(4.5);
+        t.near("recorded over: not heard", loud(x, 4.2, 4.5), 0.0, 1e-3);
+        x.takes.end();
+        x.to(6.0);
+        t.check("nothing heard: as it was", x.empty == 1 && x.g.loop_length(0) == had && loud(x, 5.3, 5.8) > 0.01);
+        x.sung = tune;
+        x.takes.start(3, false);
+        x.to(8.4);
+        x.takes.finish();
+        t.check("stopped in its second bar: two bars, silent to the end", !x.takes.on() && x.kept_frames == 192000 && x.g.loop_frames(3)[50000] != 0.0f &&
+                x.g.loop_frames(3)[150000] == 0.0f);
+
+    }
+    {   // The longest: 4 bars by itself.
+        static App x;
+        x.sung = tune;
+        x.start();
+        x.takes.start(5, false);
+        x.to(6.0);
+        t.check("it ends by itself after 4 bars", !x.takes.on() && x.kept_frames == 384000);
+        t.check("and is heard at once", match(x, 5.02, 5.9, 1.02, &off) > 0.96);
+    }
+    std::vector<float> a(100, 0.8f), b(100, 0.8f);
+    add_layer(a.data(), b.data(), 100, 1.0f, 1.0f, 1.0f);
+    t.check("two loud ones: never past 1", a[0] < 1.0f && a[0] > 0.85f);
+    return t.finish();
+}

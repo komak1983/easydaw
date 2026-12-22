@@ -2319,7 +2319,7 @@ void Groove::smooth_gains(uint32_t frames) {
 static float soft_level(int kind, int model) {
     // BASSE ACIDE DOUCE PINCEE CONTREBAS TUBA 8B
     static const float kBasses[kBassModelCount] = {0.80f, 0.29f, 0.46f, 0.83f, 0.75f, 0.73f, 1.61f};
-    // PIANO RHODES CLAVINET CLOCHES MARIMBA KALIMBA GUITARE 8B
+    // PIANO RHODES CLAVINET METAL MARIMBA KALIMBA GUITARE 8B
     static const float kPianos[kPianoModelCount] = {0.22f, 0.38f, 0.43f, 0.31f, 0.52f, 0.51f, 0.14f, 0.62f};
     // NAPPE CORDES ORGUE CHOEUR FLUTE CLARINET HAUTBOIS SAXO 8B
     static const float kPads[kPadModelCount] = {0.28f, 0.59f, 0.85f, 1.37f, 0.71f, 0.65f, 0.50f, 0.59f, 1.14f};

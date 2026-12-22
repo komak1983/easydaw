@@ -119,7 +119,7 @@ void PadVoice::render_body(float *out, uint32_t frames) {
 
 // ---- piano ----
 
-// CLOCHES (simon: start from a metal, ringing bar, reach the bell and odd sounds with the knobs): seven modes whose
+// METAL (simon: start from a metal, ringing bar, reach the bell and odd sounds with the knobs): seven modes whose
 // places, levels and rings slide along INHARMONIE through four real shapes: a tuned metal BAR (a vibraphone's 1 : 4 : 10),
 // a TUBE (a tubular bell: a free bar's modes 2 to 6 around its strike note), a BELL (hum, prime, tierce, nominal...), then a
 // PLATE no foundry tunes. DURETE and MARTEAU: the mallet, felt to steel (which modes it can wake, by their own frequency).
@@ -176,7 +176,7 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
         {1.0f, 14.0f, 1.0f, 1.0f, 0.35f, 0.25f, 0.0f, 0.025f, 1},     // an acoustic piano
         {1.0f, 14.0f, 1.0f, 1.0f, 0.35f, 0.25f, 0.35f, 0.025f, 0},    // the Rhodes
         {1.0f, 1.0f, 1.2f, 1.0f, 0.1f, 0.0f, 0.0f, 0.01f, 5},         // a clavinet: a string plucked near the bridge, dry, a bit driven
-        {1.0f, 1.0f, 1.8f, 1.0f, 0.35f, 0.25f, 0.0f, 0.025f, 6},      // CLOCHES: struck metal (metal()), long
+        {1.0f, 1.0f, 1.8f, 1.0f, 0.35f, 0.25f, 0.0f, 0.025f, 6},      // METAL: struck metal (metal()), long
         {1.0f, 1.0f, 0.5f, 0.5f, 0.05f, 0.0f, 0.0f, 0.05f, 6},        // a marimba: a wooden bar's modes, short
         {1.0f, 1.0f, 0.9f, 0.15f, 0.2f, 0.0f, 0.0f, 0.12f, 6},        // a kalimba: a steel tine's modes
         {1.0f, 1.0f, 1.0f, 1.0f, 0.1f, 0.0f, 0.0f, 0.01f, 5},         // a guitar: a plucked string in a wooden body
@@ -255,7 +255,7 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
         hammer_ = 0.25f * velocity * (1.0f + 3.0f * hard_);
         hammer_lp_ = 0.0f;
     }
-    if (kind_ == 6 && model == 3) metal(hz, velocity, length, clamp(bright, 0.1f, 4.0f));   // CLOCHES
+    if (kind_ == 6 && model == 3) metal(hz, velocity, length, clamp(bright, 0.1f, 4.0f));   // METAL
     if (kind_ == 6 && model != 3) {                    // struck modes (MARIMBA's bar, KALIMBA's tine): the piano's resonators
         // Each model's modes (times the note) and levels; INHARMONIE: wood (the upper ones die at once) to metal (they
         // ring, a little further apart); BRUIT's FM: further still (a clang). The mallet: a short knock (BRILLANT).

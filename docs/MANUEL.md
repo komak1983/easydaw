@@ -256,7 +256,7 @@ A-D appuyés ouvrent ses 4 groupes. Hors groupe, les boutons A-D sont libres com
 
 | Où | Une fois | Deux fois | Tenu |
 |---|---|---|---|
-| **Écran de la piste** | la ligne choisie (mesure affichée) | les automations de la piste (les notes gardent hauteur, durée, force) | toutes les notes de la mesure affichée, après une question (`OK` = oui) |
+| **Écran de la piste** | la note choisie avec `◀ / ▶`, sinon la ligne choisie (mesure et page affichées) | les automations de la piste (les notes gardent hauteur, durée, force) | toutes les notes de la mesure affichée, après une question (`OK` = oui) |
 | **Un groupe A-D ouvert** | les automations de ces 4 réglages | | ces 4 réglages comme au début |
 | **`GLOBAL`** | les automations des 4 boutons | toutes celles du morceau | les réglages du morceau à zéro (les notes restent) |
 | **Listes** (morceaux, sons, enregistrements) | | | supprime, après une question |

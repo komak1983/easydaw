@@ -1031,22 +1031,25 @@ public:
                 {{0, 2, 4, kBendT}, {-1, -1, -1, -1}, {-1, -1, -1, -1}, {kMidiOutT, kMidiInT, -1, -1}}};    // LOOPER
             return kMidi[kind][bank][k];
         }
-        if ((pencil_synth() || menu_synth()) && groove_.chip(track_)) {   // 8 BITS (chip.hpp): A ONDE B MOUVEMENT C ENVELOPPE D TEXTURE
-            static const int8_t kChip[4][4] = {{kModT + 4, kModT + 5, kModT + 6, kModT + 7},              // FORME LARGEUR BITS ECHANT
-                                               {kStripT + Groove::kBassVibrato, kStripT + Groove::kBassOctave, kModT + 8, kModT + 9},   // VIBRATO OCTAVE + BLIP ARP CONSOLE
-                                               {8, 9, 10, kModT2 + 2},                                    // ATTAQUE RELACHE TENUE BALAYAGE
-                                               {kModT + 10, kModT + 11, kModT2, kModT2 + 1}};             // LOGIQUE RAPPORT RESONANCE SUB SALE
+        if ((pencil_synth() || menu_synth()) && groove_.chip(track_)) {   // 8 BITS (chip.hpp), in the same grid
+            static const int8_t kChip[4][4] = {{kModT + 6, kModT + 7, kModT2 + 1, kStripT + Groove::kBassOctave},             // BITS ECHANT SUB SALE OCTAVE +
+                                               {kStripT + Groove::kBassVibrato, kModT + 9, kModT + 10, kModT + 11},           // VIBRATO ARP CONSOLE LOGIQUE RAPPORT
+                                               {8, 9, 10, kModT2 + 2},                                                        // ATTAQUE RELACHE TENUE BALAYAGE
+                                               {kModT + 4, kModT + 8, kModT + 5, kModT2}};                                    // FORME BLIP LARGEUR RESONANCE
             return kChip[bank][k];
         }
-        if (pencil_synth() || menu_synth()) {   // A TIMBRE B MOUVEMENT C ENVELOPPE D ONDE
+        // SYNTHESE: A TIMBRE B MOUVEMENT C ENVELOPPE D ONDE. One grid for every instrument (simon): a setting several have is
+        // always at the same place (SUB A3, OCTAVE + A4, VIBRATO B1, TREMOLO B3-B4, FORME D1, RESONANCE D4, the voices' DEBUT
+        // FIN A3-A4), an instrument's own ones take the free places; an effect's settings side by side.
+        if (pencil_synth() || menu_synth()) {
             static const int8_t kSynth[kTrackCount][4][4] = {
-                {{26, 27, 28, 3}, {kFlangeT, kFlangeT + 1, -1, -1}, {55, 56, 7, -1}, {29, 6, 10, -1}},   // the drum chosen: TIMBRE SON DOSE BRUIT VARIATION FILTRE / FLANGER TEMPS / ATTAQUE CLIC CHUTE ENVELOPPE / DISTO SON
-                {{34, 36, 35, 8}, {50, 51, 7, 11}, {37, 38, 10, 9}, {39, 40, kBassWidthT, 41}},           // bass: BRILLANT DETUNE SUB SYNC / VIBRATO OCTAVE + WAH BALAYE / ATTAQUE RELACHE CLAQUE GLISSE / FORME DISTO OSC LARGEUR RESONANCE
-                {{7, 10, 22, 23}, {6, -1, -1, -1}, {8, 9, kTremT, kTremRateT}, {-1, -1, -1, -1}},        // SPLIT: ROBOT VOIX ROBOT DEBUT FIN / BEGAIE / ATTAQUE RELACHE TREMOLO VIT TREMOLO
-                {{34, 35, 36, 40}, {38, 41, 6, 10}, {8, 9, kVibDelayT, 39}, {kModT2, kModT2 + 1, kModT2 + 2, 37}},   // pad: BRILLANT DETUNE SUB PARTIELS / VIBRATO OCTAVE + VAGUE VITESSE / ATTAQUE RELACHE RETARD VIB DURETE / RESONANCE
-                {{8, 35, 40, 36}, {50, 41, 6, 10}, {37, 9, 38, 34}, {kModT2, kModT2 + 1, kModT2 + 2, 39}},   // piano: BRILLANT DETUNE SUB TON / VIBRATO OCTAVE + TREMOLO VITESSE / ATTAQUE RELACHE DECLIN DURETE / INHARMONIE
-                {{kUnisonT, kUnisonGapT, 22, 23}, {6, 10, 7, 11}, {8, 9, kTremT, kTremRateT}, {-1, -1, -1, -1}},   // KEY: UNISSON ECART DEBUT FIN / GRAIN TAILLE NUAGE HAUT NUAGE / ATTAQUE RELACHE TREMOLO VIT TREMOLO
-                {{6, kRobotVoiceT, 22, 23}, {7, 11, 10, -1}, {8, 9, kTremT, kTremRateT}, {-1, -1, -1, -1}}};   // LOOPER: ROBOT VOIX ROBOT DEBUT FIN / BEGAIE RALENTI ENVELOPPE / ATTAQUE RELACHE TREMOLO VIT TREMOLO
+                {{26, 27, 28, 3}, {kFlangeT, kFlangeT + 1, -1, -1}, {55, 56, 7, -1}, {-1, 29, 6, 10}},   // the drum chosen: TIMBRE SON DOSE BRUIT VARIATION FILTRE / FLANGER TEMPS / ATTAQUE CLIC CHUTE ENVELOPPE / - DISTO SON CRUNCH SON ABIME
+                {{34, 36, 35, 51}, {50, 8, 7, 11}, {37, 38, 10, 9}, {39, 40, kBassWidthT, 41}},           // bass: BRILLANT DETUNE SUB OCTAVE + / VIBRATO SYNC WAH BALAYE / ATTAQUE RELACHE CLAQUE GLISSE / FORME DISTO OSC LARGEUR RESONANCE
+                {{7, 10, 22, 23}, {-1, -1, kTremT, kTremRateT}, {8, 9, -1, -1}, {-1, -1, 6, -1}},        // SPLIT: ROBOT VOIX ROBOT DEBUT FIN / - - TREMOLO VIT TREMOLO / ATTAQUE RELACHE / - - BEGAIE
+                {{34, 35, 36, 41}, {38, kVibDelayT, 6, 10}, {8, 9, 40, 39}, {kModT2, kModT2 + 1, kModT2 + 2, 37}},   // pad: BRILLANT DETUNE SUB OCTAVE + / VIBRATO RETARD VIB VAGUE VITESSE / ATTAQUE RELACHE PARTIELS DURETE / SOUFFLE VOYELLE EVOLUTION RESONANCE
+                {{8, 35, 40, 41}, {50, 36, 6, 10}, {37, 9, 38, 34}, {kModT2, kModT2 + 1, kModT2 + 2, 39}},   // piano: BRILLANT DETUNE SUB OCTAVE + / VIBRATO TON TREMOLO VITESSE / ATTAQUE RELACHE DECLIN DURETE / MARTEAU CORPS AMORTI INHARMONIE
+                {{kUnisonT, kUnisonGapT, 22, 23}, {6, 10, kTremT, kTremRateT}, {8, 9, -1, -1}, {-1, -1, 7, 11}},   // KEY: UNISSON ECART DEBUT FIN / GRAIN TAILLE TREMOLO VIT TREMOLO / ATTAQUE RELACHE / - - NUAGE HAUT NUAGE
+                {{6, kRobotVoiceT, 22, 23}, {-1, -1, kTremT, kTremRateT}, {8, 9, -1, -1}, {-1, 10, 7, 11}}};   // LOOPER: ROBOT VOIX ROBOT DEBUT FIN / - - TREMOLO VIT TREMOLO / ATTAQUE RELACHE / - ENVELOPPE BEGAIE RALENTI
             return kSynth[kind][bank][k];
         }
         // PISTE (the mix is VALUE's, everywhere, simon)
@@ -1549,11 +1552,11 @@ public:
     // under it and its name below (on two lines when long). The header says whose: GLOBAL or the track.
     // Two of a group that work together (an effect and what shapes it: ROULE and MONTEE, DUB and TPS ECHO).
     // An effect's own settings, side by side in one group: framed together, the others dim while the first is at 0 (they
-    // do nothing yet), but where they are heard without it (the filter's four, WAH's).
+    // do nothing yet), but where they are heard without it (the filter's four, WAH's, BITS').
     static constexpr const char *kFamilies[][4] = {
-        {"ECHO REPET", "ECHO TEMPS", "ECHO BAISSE", nullptr}, {"BEGAIE", "RALENTI", "ENVEL BEGAIE", nullptr},
+        {"ECHO REPET", "ECHO TEMPS", "ECHO BAISSE", nullptr}, {"ENVEL BEGAIE", "BEGAIE", "RALENTI", nullptr},
         {"TREMOLO", "VIT TREMOLO", nullptr, nullptr}, {"UNISSON", "ECART", nullptr, nullptr}, {"ROBOT", "VOIX ROBOT", nullptr, nullptr},
-        {"FLANGER", "TEMPS FLANG", nullptr, nullptr}, {"VIBRATO", "RETARD VIB", nullptr, nullptr}, {"WAH", "BALAYE", nullptr, nullptr}, {"LOGIQUE", "RAPPORT", nullptr, nullptr},
+        {"FLANGER", "TEMPS FLANG", nullptr, nullptr}, {"VIBRATO", "RETARD VIB", nullptr, nullptr}, {"WAH", "BALAYE", nullptr, nullptr}, {"LOGIQUE", "RAPPORT", nullptr, nullptr}, {"BITS", "ECHANT", nullptr, nullptr},
         {"PEIGNE", "NOTE PEIGNE", nullptr, nullptr}, {"FREQUENCE", "ENVELOPPE", "TYPE", "RESO"}, {"FILTRE", "ENVELOPPE", "TYPE", "RESO"}};
     static bool same_text(const char *a, const char *b) {
         while (*a && *a == *b) a++, b++;
@@ -1610,10 +1613,9 @@ public:
             // The stage (MIDI, SYNTHESE, PISTE, MASTER; a drum held: CE SON), then its menu (simon).
             const bool synth = pencil_synth() || menu_synth(), midi = !synth && menu_midi();
             static const char *const kSynthThemes[4] = {"TIMBRE", "MOUVEMENT", "ENVELOPPE", "ONDE"};
-            static const char *const kChipThemes[4] = {"ONDE", "MOUVEMENT", "ENVELOPPE", "TEXTURE"};
             static const char *const kMidiThemes[4] = {"NOTES", "ARPEGE", "ECHO MIDI", "CANAUX"};
             static const char *const kPisteThemes[4] = {"FILTRE", "ESPACE", "DYNAMIQUE", "SALE"};
-            const char *theme = song_owner() ? kThemes[bank] : synth ? (groove_.chip(track_) ? kChipThemes : kSynthThemes)[bank] : midi ? kMidiThemes[bank]
+            const char *theme = song_owner() ? kThemes[bank] : synth ? kSynthThemes[bank] : midi ? kMidiThemes[bank]
                               : melodic_here() && bank == 0 ? "FILTRE" : kPisteThemes[bank];
             const char *pic = song_owner() ? "@master" : synth ? "@synth" : midi ? "@midi" : "@piste";
 // The menu's name in the middle, its stage's picture on each side (simon): the knobs' look says the stage too.
@@ -1667,9 +1669,12 @@ public:
         }
         // An effect's settings framed together (families): a pair, three as an L, the filter's four all round.
         const int first = family(bank, 0), second = first < 3 ? family(bank, 2) : 0;
+        const bool last3 = first < 2 && family(bank, 1) == 3;                  // B C D: an L the other way (ENVEL BEGAIE, BEGAIE under it)
         auto quiet = [&](int k) {                                             // its effect at 0: it does nothing yet
+            if (last3) return k != 0 && k != 2 && target_value(bank_target(bank, 2)) == 0 && !target_moving(bank_target(bank, 2));
             const int at = first > 1 && k < first ? 0 : 2, n = at ? second : first;
-            if (k <= at || n < 2 || n > 3 || same_text(target_name(bank_target(bank, at)), "WAH")) return false;
+            if (k <= at || n < 2 || n > 3 || same_text(target_name(bank_target(bank, at)), "WAH")
+                || same_text(target_name(bank_target(bank, at)), "BITS")) return false;
             return target_value(bank_target(bank, at)) == 0 && !target_moving(bank_target(bank, at));
         };
         constexpr int wide = 122;                                             // (the frames stop at the vu-meter)
@@ -1685,8 +1690,13 @@ public:
             canvas.rect(63, 76, 1, 50, 8), canvas.rect(0, 125, 64, 1, 8), canvas.rect(0, 30, 1, 96, 8);
             canvas.rect(60, 42, 8, 1, 8), canvas.rect(15, 72, 1, 8, 8);           // links: A-B, A down to C
         }
+        if (last3) {
+            canvas.rect(64, 30, wide - 64, 1, 8), canvas.rect(64, 30, 1, 47, 8), canvas.rect(0, 76, 65, 1, 8);
+            canvas.rect(0, 76, 1, 50, 8), canvas.rect(0, 125, wide, 1, 8), canvas.rect(wide - 1, 30, 1, 96, 8);
+            canvas.rect(60, 91, 8, 1, 8), canvas.rect(79, 72, 1, 8, 8);           // links: C-D, B down to D
+        }
         for (int row = 0; row < 2; row++) {                                   // a pair: one frame round both
-            if (arp3 || !((row ? second : first) == 2 || linked(bank_target(bank, 2 * row), bank_target(bank, 2 * row + 1)))) continue;
+            if (arp3 || last3 || !((row ? second : first) == 2 || linked(bank_target(bank, 2 * row), bank_target(bank, 2 * row + 1)))) continue;
             const int y = 30 + 49 * row;
             canvas.rect(0, y, wide, 1, 8), canvas.rect(0, y + 46, wide, 1, 8);
             canvas.rect(0, y, 1, 47, 8), canvas.rect(wide - 1, y, 1, 47, 8);

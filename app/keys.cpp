@@ -319,21 +319,29 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
         // place takes out the harmonics that have a node there). BRUIT's FM half: the amp driven (overdrive).
         // MARTEAU: the finger (as made), to a pick at 0.6 (brighter, nearer the bridge).
         const float pick_h = hard_ < 0.6f ? hard_ * (1.0f / 0.6f) : 1.0f;
-        const float soft = clamp((clav_ ? 0.25f : 0.04f) + 0.6f * velocity * velocity * b + 0.7f * pick_h, 0.1f, 1.0f);
-        const int pick = int(float(string_len_) * (clav_ ? 0.1f - 0.06f * inharmonic_ - 0.03f * pick_h : 0.21f - 0.15f * inharmonic_ - 0.04f * pick_h)) + 1;   // (CLAVINET: the hammer near the bridge, nasal)
+        // Never twice the same (simon): the finger falls a little brighter or duller, a little nearer or further, each hit.
+        constexpr float kUnit = 1.0f / 2147483648.0f;
+        uint32_t live = seed_ * 1664525u + 1013904223u;
+        const float touch = float(int32_t(live)) * kUnit;
+        live = live * 1664525u + 1013904223u;
+        const float place = 1.0f + 0.12f * float(int32_t(live)) * kUnit;
+        const float soft = clamp(((clav_ ? 0.25f : 0.04f) + 0.6f * velocity * velocity * b + 0.7f * pick_h) * (1.0f + 0.15f * touch), 0.1f, 1.0f);
+        const int pick = int(float(string_len_) * (clav_ ? 0.1f - 0.06f * inharmonic_ - 0.03f * pick_h : 0.21f - 0.15f * inharmonic_ - 0.04f * pick_h) * place) + 1;   // (CLAVINET: the hammer near the bridge, nasal)
         bow_now_ = 0.0f;
         // GUITARE: the string pulled aside at that place, then let go: the same shape at each hit, with a little noise for
         // the finger (it was plain noise: its lowest partial came out at random, the same note up to 13 dB softer from one
-        // hit to the next). CLAVINET: noise, less itself a pick's place later, always the same one (each hit alike).
-        constexpr float kPluck = 1.4f, kUnit = 1.0f / 2147483648.0f;
-        uint32_t seed = clav_ ? 0x1234567u : seed_;
+        // hit to the next). CLAVINET: noise, less itself a pick's place later, always the same one, with an eighth of
+        // fresh noise (all fresh, each hit was another timbre).
+        constexpr float kPluck = 1.4f;
+        uint32_t seed = clav_ ? 0x1234567u : live;
         const float share = float(pick) / float(string_len_);
         const float high = clav_ ? 0.0f : kPluck * (1.0f - share), low = clav_ ? 0.0f : -kPluck * share;
-        const float rough = clav_ ? kUnit : 0.16f * kPluck * kUnit;
+        const float rough = clav_ ? kUnit : 0.16f * kPluck * kUnit, fresh = clav_ ? 0.13f * kUnit : 0.0f;
         float lp = 0.0f, mean = 0.0f;
         for (int j = 0; j < string_len_; j++) {
             seed = seed * 1664525u + 1013904223u;
-            lp += soft * ((j < pick ? high : low) + rough * float(int32_t(seed)) - lp);
+            live = live * 1664525u + 1013904223u;
+            lp += soft * ((j < pick ? high : low) + rough * float(int32_t(seed)) + fresh * float(int32_t(live)) - lp);
             string_[(string_at_ + j) & (kString - 1)] = lp;
         }
         if (clav_)
@@ -345,7 +353,7 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
         for (int j = 0; j < string_len_; j++) string_[(string_at_ + j) & (kString - 1)] -= mean;
         string_[(string_at_ - 1) & (kString - 1)] = 0.0f;
         string_at_ = (string_at_ + string_len_) & (kString - 1);
-        seed_ = seed;
+        seed_ = live;
         string_lp_ = 0.0f;
         // The body: a wooden box ringing around 110 Hz (two poles).
         const float r = exp(-3.14159f * 60.0f / kRate), w = 110.0f / kRate;

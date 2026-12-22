@@ -939,13 +939,13 @@ public:
     // A track's settings, numbered: 0-7 its 8 effects (as F8 EFFETS: HAUTEUR ECHO DUREE FILTRE, FORCE REVERB and its
     // own two), 8-11 SON, 12-15 SON's 4 below (COMPRESSE...), 16-19 VOLUME, PAN, GRAVE, AIGU. The song's (the house
     // screen): 0-3 the creative effects, 4-7 the mastering, 8-11 TEMPO, SWING, VOLUME, ECHO, 12-13 GAMME, NOTE, 14-15
-    // free. The knobs turn VOLUME, PAN, GRAVE, AIGU (the house: kSongDirect); A-D pushed shows a group of 4 that the
+    // free. The knobs turn their 4 (start_knob; the house: kSongDirect); A-D pushed shows a group of 4 that the
     // knobs turn until another key: on a track, by theme (see bank_target).
     // The whole song (FX): 0 to kMasterAll - 1 its settings (Master: FILTRE ... AIGU, ARPEGE, DUREE, VOYELLE...),
-    // then TEMPO, SWING, the echo's time. Its knobs: COMPRESS, SATURATION, GRAVE, AIGU (VALUE: the volume); its
+    // then TEMPO, SWING, the echo's time. Its knobs: kSongDirect; its
     // groups by theme too.
     static constexpr int kSongTempo = kMasterAll, kSongSwing = kMasterAll + 1, kSongEcho = kMasterAll + 2;
-    static constexpr int kSongDirect[4] = {-1, -1, -1, -1};   // GLOBAL's A-D off the groups: free as a track's (simon: nothing hidden there)
+    static constexpr int kSongDirect[4] = {kMasterFilter, kMasterDub, kMasterStutter, kMasterCombNote};   // GLOBAL's A-D off the groups, ready as a track's: FILTRE, DUB, PEIGNE and its note (simon)
     static constexpr int8_t kSongGroups[4][4] = {{kMasterScale, kMasterKey, kMasterStutter, kMasterCombNote},   // COULEUR: what is tuned: GAMME, NOTE, PEIGNE and its note (simon)
                                                  {kMasterDub, kSongEcho, kMasterVerbSize, kMasterVerbTone},    // ESPACE: DUB (its own tape echo), TPS DELAI (the tracks' DELAI); the reverb
                                                  {kMasterTranspose, kMasterLength, kSongTempo, kSongSwing},    // NOTE: HAUTEUR DUREE as everywhere, the time
@@ -1055,14 +1055,13 @@ public:
     bool bank_shown() const { return macros_here() && shown_bank() >= 0; }
     // The root's A-D: as made, or what FUNC + A-D pushed assigned (a copy of the setting just turned; one for each slot).
     int macro_target(int k) const {
-        if (!song_owner()) return knob_of(track_, k);
-        const int a = assigned_.target[kTrackCount][k];
-        return a > 0 && a <= kSongTargets ? a - 1 : kSongDirect[k];
+        return knob_of(assign_owner(), k);
     }
     // The 4 settings a track's A-D start with (simon: played at once, no menu; FUNC + A-D puts another): the same part on
     // every track. A the filter (or BRILLANT), B what moves, C the note's shape, D the sound's star. Each heard on its sound (measured);
     // they follow the instrument, and change nothing until turned.
     int start_knob(int t, int k) const {
+        if (t == kTrackCount) return kSongDirect[k];   // GLOBAL's
         const int kind = groove_.kind(t), i = groove_.instrument(t);
         if (k == 0 && kind == kPiano && !groove_.chip(t) && i != 2) return 8;                                    // the pianos: BRILLANT, more than a filter on what has few highs (simon; CLAVINET, all highs: FILTRE)
         if (k == 0) return kind == kBass || kind == kPiano || kind == kPad ? 3 : int(kFreqT);                    // FILTRE
@@ -1136,7 +1135,6 @@ public:
         }
         mode_ = decltype(mode_)(mode), menu_ = menu, bank_ = bank;
     }
-    static constexpr int kSongTargets = 64;
     int assign_owner() const { return song_owner() ? kTrackCount : track_; }
     void assign_knob(int k) {
         if (step_held_ >= 0 || last_target_ < 0 || last_owner_ != assign_owner()) { show_text("TOURNE UN REGLAGE"); return; }
@@ -1166,7 +1164,7 @@ public:
     }   // track: A-D its 4 (start_knob, FUNC + A-D), VALUE the volume (FORCE: a STEP held)
     // The group's 4 (-1: none there).
     int bank_target(int bank, int k) const {
-        if (bank == kBaseBank) return song_owner() ? kSongDirect[k] : 16 + k;   // VALUE pushed: the track's MIX, everywhere (simon)
+        if (bank == kBaseBank) return song_owner() ? -1 : 16 + k;   // VALUE pushed: the track's MIX, everywhere (simon)
         if (song_owner()) return bank >= 0 && bank < 4 ? kSongGroups[bank][k] : -1;   // GLOBAL: the song's, whatever track was last
         if (bank == kStepBank) {   // the step editor: NOTE (HAUTEUR, DECALE: step_knob, the voices' DEBUT FIN), REPETE (a roll)
             const bool voice = is_voice(track_);
@@ -4561,7 +4559,7 @@ public:
             force_one_ = assigned_.target[assign_owner()][encoder] > 0 && assigned_.one[assign_owner()][encoder];
             target_turn(macro_target(encoder), delta);
             force_one_ = false;
-            if (!song_owner()) base_knob_ = encoder, base_until_ = now_ + 2000;   // (the help band: it can be changed)
+            base_knob_ = encoder, base_owner_ = assign_owner(), base_until_ = now_ + 2000;   // (the help band: it can be changed)
             return;
         }
         if (encoder == 4 && mode_ != kOverview) mix_turn(kMixVolume, delta);   // VALUE: the track's volume (GLOBAL: nothing, a brush on stage changes nothing)
@@ -4944,6 +4942,12 @@ public:
         bool moving = false;                           // (a recorded movement among the four: how to take it off)
         for (int k = 0; k < 4 && bank_shown(); k++) moving = moving || target_moving(bank_target(shown_bank(), k));
         const char *const knobs = moving ? "CLR\"OTE AUTOS" : "A-D=DEFAUT";
+        if (now_ < base_until_ && base_owner_ == assign_owner() && !bank_shown() && !picked() && (mode_ == kPlaying || mode_ == kOverview)) {   // A-D just turned (simon: remind that they can be given another setting)
+            static const char *const kOne[4] = {"A:ASSIGNABLE. AU MENU", "B:ASSIGNABLE. AU MENU", "C:ASSIGNABLE. AU MENU", "D:ASSIGNABLE. AU MENU"};
+            static const char *const kTwo[4] = {":TOURNE, PUIS FUNC+A", ":TOURNE, PUIS FUNC+B", ":TOURNE, PUIS FUNC+C", ":TOURNE, PUIS FUNC+D"};
+            *out = {kOne[base_knob_], kTwo[base_knob_]}, *held = true;
+            return true;
+        }
         if (mode_ == kOverview) *out = bank_shown() ? Band{"TRK*MUET =SOLO", knobs} : Band{"TRK*MUET =SOLO", "OK:BLOC A-D:GROUPE"};
         else if (mode_ == kSongs) *out = songs_page_ == 1 ? (on_folder() ? Band{"OK:ECOUTE LE MIX", "TRK7:DANS LE LOOPER"} : Band{"OK:ECOUTE A:DEBUT", "TRK5-7:LE CHARGE"}) : Band{"OK:OUVRE REC:EXPORT", "CLR:EFFACE"};
         else if (mode_ == kSounds) *out = {"^_:CHOIX OK:ECOUTE", "CLR:EFFACE"};
@@ -4955,12 +4959,6 @@ public:
         else {                                         // (OK only where it does something: a bar more, the last one off)
             const int shown = page(), bars = track_bars();
             if (picked()) { *out = {"{}:AUTRE CLR:OTE", "A-D:REGLE LA NOTE"}; return true; }
-            if (now_ < base_until_) {                  // A-D just turned (simon: remind that they can be given another setting)
-                static const char *const kOne[4] = {"A:ASSIGNABLE. AU MENU", "B:ASSIGNABLE. AU MENU", "C:ASSIGNABLE. AU MENU", "D:ASSIGNABLE. AU MENU"};
-                static const char *const kTwo[4] = {":TOURNE, PUIS FUNC+A", ":TOURNE, PUIS FUNC+B", ":TOURNE, PUIS FUNC+C", ":TOURNE, PUIS FUNC+D"};
-                *out = {kOne[base_knob_], kTwo[base_knob_]}, *held = true;
-                return true;
-            }
             *out = {"STEP:POSE {}:NOTES", groove_.paged(track_) && shown < bars && !(shown > 0 && shown == bars - 1) ? "OCT:PAGE ^_:LIGNE" : shown >= bars ? "^_:LIGNE OK:AJOUTE" : shown > 0 && shown == bars - 1 ? "^_:LIGNE OK:ENLEVE" : "SOUS~ECRAN:MESURE"};
         }
         return true;
@@ -5987,7 +5985,7 @@ private:
             "PAD BATT.: SON PAD", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kTrackVoiceH[] = {"CRAYON (F8): LE SON", "TOUS: LA LISTE DES 8", "PAD: SON + REGLAGES", "A VOLUME  B DEBUT",
             "C FIN  D HAUTEUR", "A-D=DEFAUT", "CLR*LE BOUTON", "CLR\"AUTOMATIONS", "ENVERS: SYNTHESE, D", "SPLIT: < > UNE COUPE", "REC: ENREGISTRER", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
-        static const char *const kOverH[] = {"GLOBAL (F7)", "TRK*MUET =SOLO", "(LES PADS JOUENT)", "A-D*GROUPES", "  DU MORCEAU", "A-D SEULS: LIBRES", "SOUS ECRAN: BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
+        static const char *const kOverH[] = {"GLOBAL (F7)", "TRK*MUET =SOLO", "(LES PADS JOUENT)", "A-D*GROUPES", "  DU MORCEAU", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", "SOUS ECRAN: BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
             "FUNC+BAS: COLLE BLOC", "A, GAMME PERSO: PIANO", "  PAD+HAUT/BAS, OCT.", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+< >: DOUBLER", "CLR: EFFACER",
             "VALUE: SON ICONE", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN: ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", "  EXPORT + TRK7:", "  DANS LE LOOPER", nullptr};
@@ -6408,7 +6406,6 @@ private:
     }
     // GLOBAL, no group shown: once, the 4 knobs' automations; twice or held, all the song's (nothing else).
     void clr_song(bool reset) {                  // GLOBAL whole: its automations, or its settings as made
-        for (int k = 0; k < 4; k++) target_clear(kSongDirect[k], reset);
         for (int b = 0; b < 4; b++) for (int k = 0; k < 4; k++) target_clear(kSongGroups[b][k], reset);
     }
     void clr_once() {
@@ -7788,7 +7785,7 @@ private:
     };
     static_assert(sizeof(Assigned) == rescue::kAssignBytes);
     Assigned assigned_, kept_assigned_;          // (as last kept on the card)
-    int base_knob_ = 0;                          // a base screen's A-D just turned: the band says it can be changed
+    int base_knob_ = 0, base_owner_ = 0;         // the base screen's or GLOBAL's A-D just turned: the band says it can be changed
     uint32_t base_until_ = 0;
     static constexpr uint32_t kSeenMs = 1200;
     int seen_target_ = -1, seen_owner_ = -1;     // the setting turned just now: its picture in place of its knob, until seen_until_

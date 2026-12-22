@@ -293,6 +293,8 @@ void tiny_number(enaga::Canvas &canvas, int right, int y, int v, uint8_t grey) {
 // Text at twice or more the font's size. Enaga draws text only on the screen's own canvas, so the small text is
 // drawn on its bottom 8 rows (kept aside and put back), read back, and copied in blocks.
 void big_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey, int scale);
+// Letters twice as high, as wide as the small ones (the track's name at the top: 13 rows, 9 letters).
+void tall_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey);
 // The base screen's bottom line: big when it fits (10 letters), else small, on two lines if it must (21 a line).
 void bottom_text(enaga::Canvas &canvas, const char *s, uint8_t grey) {
     s = tr(s);
@@ -320,6 +322,19 @@ void big_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey, 
     for (int j = 0; j < kH; j++)
         for (int i = 0; i < ENAGA_SCREEN_W / scale; i++)
             if (glyphs[j * ENAGA_SCREEN_W + i]) canvas.rect(x + i * scale, y + j * scale, scale, scale, grey);
+}
+
+void tall_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey) {
+    constexpr int kH = 7, kW = 9 * 6, kTop = ENAGA_SCREEN_H - 8;
+    uint8_t *px = canvas.data() + kTop * ENAGA_SCREEN_W;
+    uint8_t saved[8 * ENAGA_SCREEN_W], glyphs[kH][kW];
+    for (int i = 0; i < 8 * ENAGA_SCREEN_W; i++) saved[i] = px[i], px[i] = 0;
+    put_text(canvas, 0, kTop, s, 15);
+    for (int j = 0; j < kH; j++) for (int i = 0; i < kW; i++) glyphs[j][i] = px[j * ENAGA_SCREEN_W + i];
+    for (int i = 0; i < 8 * ENAGA_SCREEN_W; i++) px[i] = saved[i];
+    for (int j = 0; j < kH; j++)                       // (the middle row once: 13 rows, the same above and below)
+        for (int i = 0; i < kW; i++)
+            if (glyphs[j][i]) canvas.rect(x + i, y + 2 * j - (j > 3 ? 1 : 0), 1, j == 3 ? 1 : 2, grey);
 }
 
 // Small pictures, a row of text each ('#' lit), for those who don't read yet: the tracks (11 by 11) and the
@@ -998,7 +1013,7 @@ public:
             v = v < kMixMin[which] ? kMixMin[which] : v > kMixMax[which] ? kMixMax[which] : v;
             groove_.record_mix(t, which, step, v);
             mix_touch_[which] = {true, t, 0, v, step, kSteps, was.active && was.track == t ? was.first_step : step, false, false};
-            mix_turn_value(t, which, v);   // VALUE: the number by the name turns (simon), shown at the bottom for the others
+            mix_turn_value(t, which, v);   // VALUE: the number by the name (simon), shown at the bottom for the others
             return;
         }
         bool moved = false;
@@ -1009,6 +1024,7 @@ public:
         else mix_turn_value(t, which, groove_.mix(t, which));
     }
     void mix_turn_value(int, int which, int v) {
+        if (which == kMixVolume) volume_until_ = now_ + 1500;   // (its number, by the bar at the top)
         if (which != kMixVolume || mode_ == kOverview) show_value(which == kMixVolume ? "VOLUME PISTE" : kMixNames[which], v, which != kMixVolume);
     }
     void reset_mix(int which) {
@@ -2172,24 +2188,6 @@ public:
             for (int y = 28; y < 128; y++)
                 for (int x = 0; x < 128; x++)
                     if (((x + y) & 3) == 0 || ((x - y) & 3) == 0) canvas.pixel(x, y, ((x >> 1) + (y >> 1)) & 1 ? 6 : 4);
-        {   // On the right edge: the vu-meter of the track (GLOBAL: of the mix), up at once, down
-            // slowly; its volume marked across it (simon).
-            float m[2];
-            if (song_owner()) groove_.take_master(&m[0], &m[1]);
-            else groove_.take_meters(track_, &m[0], &m[1]);
-            canvas.rect(122, 18, 6, 110, 0);
-            const int top = 19, h = 126 - top;   // (from the title down: the name above stays whole)
-            for (int c = 0; c < 2; c++) {                // left, right
-                menu_level_[c] = m[c] > menu_level_[c] ? m[c] : menu_level_[c] * 0.85f;
-                const float db = menu_level_[c] > 1e-4f ? 20.0f * enaga::dsp::log10(menu_level_[c]) : -80.0f;   // -48 dB to 0
-                const int lit = db <= -48.0f ? 0 : db >= 0.0f ? h : int((db + 48.0f) * (float(h) / 48.0f));
-                for (int y = 126; y >= top; y -= 3) canvas.rect(123 + 3 * c, y - 1, 2, 2, 126 - y < lit ? (126 - y > h * 7 / 8 ? 15 : 11) : 1);
-            }
-            const int v = song_owner() ? groove_.volume() : groove_.mix_now(track_, kMixVolume);
-            const int vmax = song_owner() ? kVolumeMax : kTrackVolumeMax;
-            const int at = 126 - (v < 0 ? 0 : v > vmax ? vmax : v) * h / vmax;
-            canvas.rect(123, at, 5, 1, 8);
-        }
         // A group with nothing in it: why, in a line or two (simon: no arpeggio on the bass, say so).
         if (bank_target(bank, 0) < 0 && bank_target(bank, 1) < 0 && bank_target(bank, 2) < 0 && bank_target(bank, 3) < 0) {
             const char *one = "RIEN ICI", *two = "POUR CETTE PISTE";
@@ -2221,7 +2219,7 @@ public:
                 || same_text(target_name(bank_target(bank, at)), "BITS")) return false;
             return target_value(bank_target(bank, at)) == 0 && !target_moving(bank_target(bank, at));
         };
-        constexpr int wide = 122;                                             // (the frames stop at the vu-meter)
+        constexpr int wide = 128;
         // ARPEGE, OCTAVE ARP, VIT ARP (A B C), and the other threes: with their picture in D, all framed.
         const bool three = bank_target(bank, 3) < 0 && (first == 3 || (!song_owner() && arp_track() && bank_target(bank, 0) == 7 && bank_target(bank, 1) == 11
                            && bank_target(bank, 2) == kStripT + Groove::kArpSpeed));
@@ -2260,7 +2258,7 @@ public:
             const int lead = two ? k & ~1 : k, from = three || t < 0 ? k : effect_knob(bank, k);
             const Picture pic = three || t < 0 ? kNoPicture : picture_here(bank_target(bank, from));
             const bool shown = pic != kNoPicture && seen >= 0 && (seen == t || (two && seen == bank_target(bank, k ^ 1)));
-            if (style == 3) {   // (GLOBAL: the words on black, stopping short of the vu-meter at the right, simon)
+            if (style == 3) {   // (GLOBAL: the words on black, stopping short of the edge, simon)
                 const int right = x0 ? 121 : x0 + 63;
                 canvas.rect(x0 + 1, y0 + 28, right - x0 - 1, 18, 0);
                 if (!shown) canvas.rect(x0 + 27, y0 + 1, right - x0 - 27, 19, 0);
@@ -2313,7 +2311,7 @@ public:
             if (text_length(n) > 6) n[6] = 0;
             if (!shown) say(canvas, x0 + 28, y0 + 11, n, ink);
             if (!shown && !three) picture_icon(canvas, from == k ? pic : kNoPicture, x0 + 37, y0 + 1, ink);
-            // The name: on one line if it fits (10 letters, 9 on the right: the vu-meter), else cut at a space onto two.
+            // The name: on one line if it fits (10 letters, 9 on the right: the frame), else cut at a space onto two.
             const char *name = !song_owner() && t == kStripT + Groove::kArpSpeed && strum_here() ? "STRUM" : tr(bank_name(t));
             char line[2][11] = {};
             const int len = text_length(name);
@@ -4961,7 +4959,7 @@ public:
         ahead_.main_alive();
         if (exporting_ == kExporting) { now_ = ms; run_export(); return; }
         flush_flips(ms);                       // (a knob reading held back: taken now if nothing came after)
-        groove_.set_meters(mode_ == kOverview || bank_shown());   // (vu-meters: measured only while shown)
+        groove_.set_meters(mode_ == kOverview ? Groove::kAllMeters : track_);   // (GLOBAL: every track and the mix; else the one at the top)
         if (mode_ == kPlaying && bank_ >= 0 && bank_ < 4 && step_held_ < 0) menu_group_ = bank_;   // (opened again there)
         if (groove_.knobs_any()) aim_knobs();  // (STEP + A-D: what each knob moves, its value as set)
         render_pending();                      // the sound first: what audio() filed since (app/ahead.hpp)
@@ -5416,36 +5414,67 @@ public:
             if (recording_ && (now_ / 250) % 2) canvas.rect(17, 3, kIconSize, kIconSize, 15);   // REC: the icon blinks
         }
         const bool hushed = !global && groove_.silent(track_);
-        const char *title = global ? "GLOBAL" : groove_.solo() == track_ ? "SOLO" : hushed ? "MUET" : track_title(groove_, track_);
+        const bool solo = !global && groove_.solo() == track_;
+        const char *title = global ? "GLOBAL" : track_title(groove_, track_);
         if (step_held_ >= 0 && mode_ == kTrack && arrow_at_ && now_ - arrow_at_ < 1500) title = arrow_text_;
         if (!global && step_held_ >= 0 && mode_ == kPlaying)   // the note editor: its page, where the track's name was
             title = arrow_at_ && now_ - arrow_at_ < 1500 ? arrow_text_   // just changed: NOTE, DUREE or FORCE
                   : step_page_ < 0 ? "EDITION" : step_page_ == 0 ? "NOTE" : step_page_ == 1 ? "REPETE" : step_page_ == 2 ? "LIGNE" : "MESURE";
         char drum[10] = {};
-        if (!global && !hushed && mode_ == kTrack && one_drum()) {   // the pencil on one drum: its name
+        if (!global && mode_ == kTrack && one_drum()) {   // the pencil on one drum: its name
             const char *d = drum_name(selected_[kDrums]);
             for (int i = 0; d[i] && i < 8; i++) drum[i] = d[i];
             title = drum;
         }
-        canvas.rect(box, 1, 128 - box, 15, hushed ? 4 : 15);
-        if (global) say_mid(canvas, 97, 5, title, 0);
-        else {   // VALUE: the track's volume as a number, always beside the name (simon: the vu-meter is on the right now)
-            const char *shown = tr(title);
-            const int len = text_length(shown);
-            int x = (hushed ? 75 : 73) - 3 * len;
-            for (int i = 0; i < len; i++, x += 6) {
-                const char one[2] = {shown[i], 0};
-                canvas.text(x, 5, one, 0);
-            }
+        const uint8_t ink = hushed ? 15 : 0, under = hushed ? 4 : 15;
+        canvas.rect(box, 0, 128 - box, 16, under);
+        if (global) {
+            say_mid(canvas, 97, 2, title, ink);
+            float l, r;
+            groove_.take_master(&l, &r);
+            volume_bar(canvas, 69, 55, groove_.volume(), kVolumeMax, l > r ? l : r, ink, under);
+        } else {
+            tall_text(canvas, 34, 1, tr(title), ink);
+            float l, r;
+            groove_.take_meters(track_, &l, &r);
+            const float m = l > r ? l : r, g = groove_.track_gain(track_);   // (the sound before the volume: the bar's length says that)
             const int v = groove_.mix_now(track_, kMixVolume);
-            canvas.rect(115, 2, 13, 13, hushed ? 4 : 15);
-            tiny_number(canvas, 127, 6, v < 0 ? 0 : v > kTrackVolumeMax ? kTrackVolumeMax : v, 0);
+            const bool turned = int32_t(volume_until_ - now_) > 0;
+            if ((hushed || solo) && !turned) {
+                canvas.rect(99, 3, 26, 10, ink);
+                say(canvas, 100, 4, solo ? "SOLO" : "MUET", under);
+            } else {
+                volume_bar(canvas, 92, 33, v, kTrackVolumeMax, g > 1e-3f ? m / g : 0.0f, ink, under);
+                if (turned) {                          // (simon: the number only then, small, the name staying)
+                    static const uint8_t kVol[5] = {0xAE, 0xAA, 0xAA, 0xAA, 0x4E};   // V, O; L below
+                    for (int y = 0; y < 5; y++) {
+                        for (int x = 0; x < 3; x++) {
+                            if (kVol[y] & (0x80 >> x)) canvas.pixel(92 + x, 2 + y, ink);
+                            if (kVol[y] & (0x08 >> x)) canvas.pixel(96 + x, 2 + y, ink);
+                        }
+                        canvas.rect(100, 2 + y, y == 4 ? 3 : 1, 1, ink);
+                    }
+                    tiny_number(canvas, 125, 2, v, ink);
+                }
+            }
         }
-        if (hushed) icon(canvas, 35, 5, small_icon("@muted"), 7, 0);
-        // Another track off, or a SOLO: a mark under the name, on every screen.
+        // Another track off, or a SOLO: the box's edge cut in dashes, on every screen.
         bool others = groove_.solo() >= 0;
         for (int t = 0; t < kTrackCount; t++) others = others || (t != track_ && groove_.muted_now(t));
-        if (others && !hushed) for (int x = box + 3; x < (global ? 126 : 112); x += 4) canvas.rect(x, 13, 2, 2, 0);
+        if (others && !hushed) for (int x = box; x < 128; x += 4) canvas.rect(x, 15, 2, 1, 0);
+    }
+    // The volume (simon: one bar, all the time, in place of the vu-meter and its number): as long as the volume is set, and
+    // the sound moving inside it, up at once, down slowly.
+    float bar_level_ = 0.0f;
+    void volume_bar(enaga::Canvas &canvas, int x, int w, int v, int most, float sound, uint8_t ink, uint8_t back) {
+        bar_level_ = sound > bar_level_ ? sound : bar_level_ * 0.85f;
+        const float db = bar_level_ > 1e-4f ? 20.0f * enaga::dsp::log10(bar_level_) : -80.0f;   // -42 dB to 0
+        const int set = (v < 0 ? 0 : v > most ? most : v) * (w - 2) / most;
+        const int lit = db <= -42.0f ? 0 : db >= 0.0f ? set : int(float(set) * (db + 42.0f) * (1.0f / 42.0f));
+        canvas.rect(x, 10, w, 4, ink);
+        canvas.rect(x + 1, 11, w - 2, 2, back);
+        canvas.rect(x + 1, 11, set, 2, 9);
+        canvas.rect(x + 1, 11, lit, 2, ink);
     }
     void draw_screen(enaga::Canvas &canvas) {
         canvas.clear();
@@ -6320,7 +6349,6 @@ private:
     // GLOBAL: each track a line (simon, the light way): its icon, a vu-meter, a square a step (as bright as its
     // FORCE), at the right the bar it is in and a dot when it has movements.
     float overview_level_[kTrackCount] = {};
-    float menu_level_[2] = {};                  // the menus' vu-meter, left and right (draw_bank)
     bool overview_moving_[kTrackCount] = {};
     int overview_look_ = 0;
     uint32_t overview_looked_ = 0;
@@ -8265,6 +8293,7 @@ private:
         uint32_t until;
     };
     bool band_ = true;                         // the help band (F3), kept on the card (on the first time)
+    uint32_t volume_until_ = 0;                // the track's volume just turned: its number at the top until then
     uint32_t tempo_until_ = 0;                 // the tempo just changed: large at the top until then
     uint32_t band_seen_ = 0, band_arrow_ = 0, band_back_at_ = 0;   // what the top showed last, when it changed (band_result)
     bool splash_ = true;                       // the opening screen, until kSplashMs or a touch

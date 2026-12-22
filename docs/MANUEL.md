@@ -31,7 +31,7 @@ Le [README](../README.md) suffit pour commencer. Ici, tout le détail, rangé co
   - le même réglage est **à la même place** sur toutes les pistes.
 - On reconnaît l'étage d'un coup d'œil, de plus en plus clair au fil du son : boutons **sombres** en MIDI (et pour la note), **gris** en SYNTHESE, **blancs** en PISTE, boutons **d'ampli** sur une trame de grille en GLOBAL ; en haut à gauche, le bouton appuyé et son groupe, par exemple `B - ESPACE` ; à droite, les icônes des trois menus (note, onde, faders), dans l'ordre où `TRK` les ouvre : le menu ouvert en blanc, les deux autres en gris (GLOBAL n'a que la sienne, le haut-parleur).
 - **Les effets en dessins** : chaque effet a sa petite icône à côté de son bouton. Quand on le tourne, un dessin prend la place du bouton et montre ce que fait l'effet, puis le bouton revient. Les réglages qui vont ensemble sont encadrés et partagent le même dessin ; pour `ARPEGE` et `ECHO MIDI`, il reste affiché à la place du 4e bouton.
-- Sur le bord droit, un **vu-mètre** stéréo montre le niveau de la piste (en GLOBAL : du mix), le petit trait gris son volume.
+- En haut de l'écran, à côté du nom de la piste, une **barre** montre son volume (la longueur remplie, en gris) et le son qui joue (la partie qui bouge dedans) ; dans `GLOBAL`, ceux du morceau entier.
 - Un réglage n'agit qu'à son étage : rien de caché qui touche un autre étage.
 - **Tout s'enregistre** pas à pas (voir [Enregistrer les mouvements](#enregistrer-les-mouvements)), sauf ce qui est dit.
 
@@ -214,7 +214,7 @@ En bref : le grain fort (CRUNCH, ECRASE) et le FLANGER passent avant le filtre, 
 
 ### Le mix de la piste (`VALUE`)
 
-`VALUE` tourné = le volume de la piste ; appuyé, `VOLUME`, `PAN`, `GRAVE`, `AIGU` sur A-D (appuyé encore : retour). Le volume général est le bouton VOLUME de la machine.
+`VALUE` tourné = le volume de la piste (la barre en haut le suit, et son chiffre s'affiche tant qu'on tourne) ; appuyé, `VOLUME`, `PAN`, `GRAVE`, `AIGU` sur A-D (appuyé encore : retour). Le volume général est le bouton VOLUME de la machine.
 
 ### Les 4 boutons prêts à jouer
 

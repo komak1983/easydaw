@@ -3503,6 +3503,7 @@ public:
         check_history();
         bend_spring();
         lights();
+        render_pending();                      // (a block filed during this pass: Enaga sleeps until the next one after it)
     }
     // PITCH (MIDI A D) let go: back to 0 as a pitch bend wheel springs back, a quarter of the way each pass (about
     // 60 ms), from 60 ms after the last turn. While recording, the way back is recorded too.
@@ -3849,6 +3850,7 @@ public:
             ahead_.publish();
         }
         if (!ahead_.starving() && ahead_.must_render() && ahead_.inline_fits()) {
+            ahead_.skip_past();
             render_next();                         // the main context busy elsewhere: computed here, as before; more
             while (ahead_.must_render() && cycles_now() - began + ahead_.last_cost() < kBlockCycles - kBlockCycles / 7)
                 render_next();                     // only while they fit (a backlog is the main context's)
@@ -3865,7 +3867,11 @@ public:
         // every track on). This way the loop goes on and audio() computes what's due: clicks, never a crash.
         if (!ahead_.begin()) return;
         const uint32_t until = ahead_.queued();
-        while (ahead_.rendered() != until && ahead_.may_start(cycles_now())) render_next();
+        while (ahead_.rendered() != until) {
+            ahead_.take_lead(cycles_now());        // (the blocks already played silent left out)
+            if (!ahead_.may_start(cycles_now())) break;
+            render_next();
+        }
         ahead_.end();
     }
     void render_next() {
@@ -5757,6 +5763,7 @@ private:
             (void)lit;
         }
         glow_at_ = now_;
+        render_pending();                      // (each LED changed holds this context 0.1 ms: on a beat, 20 of them)
         // The lower row: the chosen track's colour; the chosen sound brighter, a sound playing full.
         int place = 0;
         for (int i = 0; i < kTrackCount; i++) if (kTrackOrder[i] == track_) place = i;
@@ -5780,7 +5787,9 @@ private:
             const bool lit = now_ < flash_until_[track_][r];
             const unsigned on = lit ? 10 : groove_.row_sounding(track_, r) ? 6 : 1;
             enaga::pad_led(kPadOfRow[r], colour[0] * on / 10, colour[1] * on / 10, colour[2] * on / 10);
+            if (r == kRows / 2 - 1) render_pending();
         }
+        render_pending();
         // VALUE's ring (simon): the chosen track's colour, whole (the ring shows no brightness, only colour: dimmed by
         // the volume, orange read red), off at volume 0; white when it is muted; GLOBAL: white pulsing on the beat. Recording: the beats (white on the bar's first). A red flash when the end of the mix is held down (it would have clipped).
         {
@@ -5833,6 +5842,7 @@ private:
             enaga::button_led(ENAGA_KEY_F2, live_armed_ || export_state_ != 0 ? ((now_ / 300) % 2 ? 10 : 1) : recording_ ? 10 : 1, 0);
             return;
         }
+        render_pending();
         const int chosen = selected_[track_], first = row_first(chosen), length = groove_.length(track_, chosen);
         const int per_bar = shown_per_bar(chosen, page());
         const int head = playing ? groove_.playhead(track_, chosen) - first : -1;

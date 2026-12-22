@@ -146,6 +146,8 @@ float easydaw_env_curve(float *o, uint32_t n, float a, float mul, float add);
 void easydaw_organ(float *x, uint32_t n, float *state, float r, float q);
 // The choir: two formants (f1, f2) on the saw in x, a little breath. state: l1 b1 l2 b2 breath; seed.
 void easydaw_choir(float *x, uint32_t n, float *state, uint32_t *seed, float f1, float f2);
+// find_pitch: how far lo is from itself 1, 2... count (a multiple of 4) samples later, over win samples: d[tau - 1].
+void easydaw_pitch_diffs(const float *lo, uint32_t win, float *d, uint32_t count);
 // The CHOEUR: the voices' saws in x softened into a throat's sound (one low-pass) with a little breath, sung through
 // three formants. state: g l1 b1 l2 b2 l3 b3; seed. k: glot, air, f1 f2 f3 (2 sin(pi f / rate)), d1 d2 d3 (damping),
 // a1 a2 a3 (each formant's level, its damping included: its peak at that level).

@@ -167,10 +167,27 @@ passed 1 s and the app was stopped in the middle of the music. Four sums side by
 (`easydaw_pitch_diffs`, same result to the bit) brought it to 0.36 s with a song at 60 %, 0.73 s at 80 %. **Try every long
 job of the main context while the most loaded song plays**, not in silence.
 
-### No automatic card writes while playing
+### Nothing written to the card while playing
 
-The song is kept within 5 s of STOP, never during play: a card may take tens of milliseconds to answer. The emulator's
-card answers at once, so it can't show this: only the unit can.
+Enaga writes about 2 MB a second and a card may pause for a third of a second; meanwhile the main context computes no
+sound. The slow memory is the buffer: EasyDAW uses 40 MB of the 124 an app has, and every recorded sound of the open
+song plays from there anyway. So a sound recorded, loaded or emptied during play is only *marked* (`SoundKeeper`,
+`app/storage.hpp`), and written once the music stops, 8 KB at a time with Enaga's background writes:
+
+- PLAY can come back in the middle: the file waits where it is and goes on at the next STOP.
+- Each file is written as `NAME.NEW`, then takes the old one's place through `NAME.TMP`, which Enaga reads when `NAME` is
+  missing: a power cut leaves the old sound or the new one.
+- Another song asked, or a paste: the sounds go first. Leaving the app or an empty battery: Enaga calls `stop()`, which has 3 s
+  in all; the song first, then the sounds.
+- The price: a crash or a power cut before STOP loses what was recorded since the last one.
+
+Emulator, a busy wait standing for the card's speed (its own answers at once), a song at 76 %: 3 clicks around keeping a loop
+while playing before, none now. Still on the card during play, because asked: a recording loaded from the list, a paste, CHANSON,
+the live recording; and the song itself once, when the batteries get low.
+
+A crash can't save anything: Enaga drops an app that hangs without calling it again (`apps_drop`), and `audio()` may not touch
+the card. The slow memory is not cleared when the app starts again, though (only `.bss` is), so its data could be
+found there as long as the unit stays on. Not done, not tested.
 
 ## Half the rate where the ear allows: 24 kHz
 

@@ -6589,7 +6589,7 @@ private:
         char text[22] = "PERSO PAD 1: ";
         text[10] = char('1' + row);
         char name[16];
-        note_name(groove_.note(track_, row) + (is_voice(track_) ? 48 : 0), name);
+        note_name(groove_.note(track_, row) + (is_voice(track_) ? 48 : 12 * shown_page()), name);   // (as its line's name says it)
         int n = 13;
         for (int i = 0; name[i] && n < 21; i++) text[n++] = name[i];
         text[n] = 0;

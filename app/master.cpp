@@ -1,5 +1,6 @@
 #include "master.hpp"
 #include "loops.h"
+#include "lift.hpp"
 
 #include <enaga/abi.h>
 #include <enaga/dsp.hpp>
@@ -127,18 +128,20 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
             enaga_mix(right, lows[1], int(m), kSatLowKept * drive);
         }
         const float in = sums[0], out = sums[1];
-        sat_in_ += 0.15f * (in - sat_in_);                    // about 20 ms, block by block
-        sat_out_ += 0.15f * (out - sat_out_);
+        const float off = limit_now_ - float(limit), quick = off > 2.0f || off < -2.0f ? 1.0f : 0.15f;   // (still gliding: its level follows at once)
+        sat_in_ += quick * (in - sat_in_);                    // about 20 ms, block by block
+        sat_out_ += quick * (out - sat_out_);
         float want = sat_out_ > 1e-6f ? sat_in_ / sat_out_ : 1.0f / drive;
         want = want > 1.0f ? 1.0f : want;
         // The same average, squarer, sounds louder (simon: it boosted): a little under it, more as it drives (-4 dB at 127).
         want *= 1.0f / (1.0f + 0.6f * x);
+        if (sat_gain_ < 0.0f) sat_gain_ = want;               // (coming in: at its level at once, it started 6 dB down)
         const float from = sat_gain_, step = (want - from) / float(frames ? frames : 1);
         easydaw_ramp2(left, right, frames, from, step);
         sat_gain_ = want;
     } else {
         sat_in_ = sat_out_ = 0.0f;
-        sat_gain_ = 0.5f;
+        sat_gain_ = -1.0f;
     }
     // Always: a gentle low cut (6 dB an octave, about 60 Hz), so the deepest lows don't swell the mix.
     for (int s = 0; s < 2; s++) {                      // (Enaga's one-pole, block by block, taken off the sound)
@@ -226,15 +229,18 @@ void MasterFx::process(float *left, float *right, uint32_t frames, int filter, i
     // Its coefficients glide from the last block's across this one (an automation's step in the cutoff clicked).
     filter_ += (float(filter) - filter_) * 0.25f;        // (a jump across the knob, low-pass to high-pass, glided over a few blocks)
     if (filter == 0 && filter_ < 0.05f && filter_ > -0.05f) filter_ = 0.0f;
-    if (filter_ != 0.0f) {
-        const bool low = filter_ < 0.0f;
+    const bool fresh = a_[0] < 0.0f, leaving = filter_ == 0.0f && !fresh;   // (its first block and one after its last: faded from and to the mix)
+    if (filter_ != 0.0f || leaving) {
+        const bool low = leaving ? lp_ > 0.5f : filter_ < 0.0f;
+        float dry[2][ENAGA_BLOCK_FRAMES];
+        const bool fade = (fresh || leaving) && frames <= ENAGA_BLOCK_FRAMES;
+        if (fade) copy_sound(dry[0], left, frames), copy_sound(dry[1], right, frames);
         const float amount = (low ? -filter_ : filter_) * (1.0f / 64.0f);
         const float hz = low ? 18000.0f * exp2(-7.5f * amount) : 30.0f * exp2(7.8f * amount);
         const float g = tan_pi(clamp(hz, 20.0f, 18000.0f) / kRate), k = 2.0f - 2.0f * 0.35f;
         const float a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1, a3 = g * a2;
         float *side[2] = {left, right};
         const float lp = low ? 1.0f : 0.0f;
-        const bool fresh = a_[0] < 0.0f;
         const float f1 = fresh ? a1 : a_[0], f2 = fresh ? a2 : a_[1], f3 = fresh ? a3 : a_[2], fl = fresh ? lp : lp_;
         const float inv = 1.0f / float(frames ? frames : 1), d1 = (a1 - f1) * inv, d2 = (a2 - f2) * inv, d3 = (a3 - f3) * inv, dl = (lp - fl) * inv;
         a_[0] = a1, a_[1] = a2, a_[2] = a3, lp_ = lp;
@@ -243,8 +249,10 @@ void MasterFx::process(float *left, float *right, uint32_t frames, int filter, i
             float st[2] = {ic1_[s], ic2_[s]};
             easydaw_svf(side[s], frames, st, glide, k);   // (loops.ti.c)
             ic1_[s] = st[0], ic2_[s] = st[1];
+            if (fade) cross_in(side[s], dry[s], frames, fresh);
         }
-    } else {
+    }
+    if (filter_ == 0.0f) {
         ic1_[0] = ic1_[1] = ic2_[0] = ic2_[1] = 0.0f;
         a_[0] = -1.0f;
     }

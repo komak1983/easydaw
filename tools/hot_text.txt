@@ -287,6 +287,8 @@ _ZN7easydaw10SliceVoice12render_movedEPfmfRKNS_10VoiceMovesE
 _ZNK7easydaw6Groove11voice_movesEi
 _ZN7easydaw10SliceVoice11render_handEPfm
 _ZN7easydaw6Groove10hand_placeEiim
+easydaw_hand_pull
+easydaw_hand_read
 [step]
 _ZN7easydaw6Groove8hush_allEv
 _ZN7easydaw6Groove10knob_patchEv

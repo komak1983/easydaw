@@ -4128,6 +4128,7 @@ public:
             if (l.active && l.kind == kLaneStrip && l.track == t && l.k == Groove::kScratch) l.value = 0, l.ahead = false;
         if (recording_ && enaga::clock::running() && step >= 0) groove_.record_strip(t, Groove::kScratch, step, 0);
         groove_.set_strip(t, Groove::kScratch, 0);
+        if (t == track_ && now_ < show_until_) strip_show("SCRATCH", Groove::kScratch, 0);
     }
     void bend_spring() {
         // Held where it is while the knob turns (a pause of 0.4 s between detents keeps it: simon, it came back too

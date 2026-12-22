@@ -284,7 +284,10 @@ void SliceVoice::render_body(float *out, uint32_t frames) {
         gate_ -= int32_t(frames);
         if (gate_ <= 0) { gate_ = 0; released_ = true; }
     }
-    if ((hand_ || hand_want_ != 0.0f) && grain_ <= 0.0f) { render_hand(out, frames); return; }
+    if ((hand_ || hand_want_ != 0.0f) && grain_ <= 0.0f) {
+        if (end_ - start_ >= 1024.0f) { render_hand(out, frames); return; }
+        hand_ = 0;                             // (too short to be scratched)
+    }
     if (looping_) { render_loop(out, frames); return; }
     if (grain_ > 0.0f) { render_grains(out, frames); return; }
     if (reverse_) {                        // backwards: from the end down to the start
@@ -428,10 +431,10 @@ void SliceVoice::finish(float *buf, uint32_t n, float *out) {
 // SCRATCH (simon): the hand on the record. The place read follows the hand, back and on, softly (its speed never jumps,
 // so neither does the wave); no sound where it stands still. Let go: a loop is again where it would have been without the
 // hand, on the beat; a sound that plays once goes on from there, back to its own speed.
-void SliceVoice::render_hand(float *out, uint32_t frames) {
-    constexpr float kFollow = 1.0f / 600.0f, kMost = 8.0f, kStill = 0.02f, kEdge = 240.0f;   // (25 ms; 4 times its speed at most)
+EASYDAW_SMALL_CODE void SliceVoice::render_hand(float *out, uint32_t frames) {
+    constexpr float kFollow = 1.0f / 600.0f, kMost = 8.0f, kStill = 0.02f;   // (25 ms; 4 times its speed at most)
     const float top = float(*length_) - 2.0f, lo = looping_ ? start_ : 0.0f, hi = end_ < top ? end_ : top, span = hi - lo;
-    if (top < 1.0f || span < 512.0f) { active_ = false; return; }
+    if (span < 512.0f) { active_ = false; return; }
     const float dir = reverse_ ? -1.0f : 1.0f, own = dir * ratio_;
     if (!hand_) {                              // the hand comes down: it brakes to a stop from the speed it had
         hand_ = 1, hand_at_ = position_, hand_speed_ = own, hand_gain_ = 1.0f, hand_mix_ = 0.0f, hand_still_ = 0;
@@ -443,33 +446,19 @@ void SliceVoice::render_hand(float *out, uint32_t frames) {
     else if (hand_ == 2 && hand_want_ != 0.0f) hand_ = 1, hand_from_ = hand_at_ + hand_speed_ / kFollow - dir * hand_want_, hand_mix_ = 0.0f;
     const float *const d = data_;
     while (frames > 0 && active_) {
-        const uint32_t n = frames < 32 ? frames : 32;
-        float at[32], buf[32], speed = hand_speed_, pos = hand_at_;
+        const uint32_t n = frames < 64 ? frames : 64;
+        float at[64], buf[64], speed = hand_speed_, pos = hand_at_;
         if (hand_ == 1 || looping_) {
             float to = hand_from_ + dir * hand_last_;
             if (!looping_) to = to < lo ? lo : to > hi ? hi : to;
-            for (uint32_t i = 0; i < n; i++) {
-                speed += kFollow * (kFollow * (to - pos) - 2.0f * speed);
-                speed = speed > kMost ? kMost : speed;
-                speed = speed < -kMost ? -kMost : speed;
-                pos += speed;
-                at[i] = pos;
-            }
+            float state[2] = {pos, speed};
+            easydaw_hand_pull(at, n, state, to, kFollow, kMost);
+            pos = state[0], speed = state[1];
         } else {
             for (uint32_t i = 0; i < n; i++) speed += (own - speed) * (1.0f / 480.0f), pos += speed, at[i] = pos;
         }
         const float power = speed * speed, gain = power / (power + kStill), step = (gain - hand_gain_) / float(n);
-        float g = hand_gain_;
-        for (uint32_t i = 0; i < n; i++) {
-            float p = at[i];
-            if (looping_) p = p >= hi ? p - span : p < lo ? p + span : p;
-            p = p < 0.0f ? 0.0f : p > top ? top : p;
-            const uint32_t k = uint32_t(p);
-            const float t = p - float(k), low = p - lo, high = hi - p, near = low < high ? low : high;
-            const float edge = near <= 0.0f ? 0.0f : near < kEdge ? near * (1.0f / kEdge) : 1.0f;
-            g += step;
-            buf[i] = (d[k] + (d[k + 1] - d[k]) * t) * g * edge * velocity_;
-        }
+        easydaw_hand_read(buf, d, at, n, lo, hi, looping_ ? span : 0.0f, top, hand_gain_ * velocity_, step * velocity_);
         if (looping_) {                        // (round: the hand's own place with it)
             const float round = pos >= hi ? -span : pos < lo ? span : 0.0f;
             pos += round, hand_from_ += round;
@@ -477,15 +466,23 @@ void SliceVoice::render_hand(float *out, uint32_t frames) {
         hand_at_ = pos, hand_speed_ = speed, hand_gain_ = gain;
         if (looping_) {
             // Meanwhile the loop goes on by itself, unheard; let go, it comes back in over 5 ms.
-            float alone[32], base = position_, fade = out_fade_;
-            read_loop(alone, n, lo, hi, &base, &fade, released_ ? fall_ : 0.0f, velocity_);
-            const float had = hand_mix_, more = hand_ == 2 ? 1.0f / 120.0f : 0.0f;
-            for (uint32_t i = 0; i < n; i++) {
-                const float m0 = had + more * float(i), mix = m0 > 1.0f ? 1.0f : m0;
-                buf[i] = buf[i] * (1.0f - mix) * out_fade_ + alone[i] * mix;
+            const float fall = released_ ? fall_ : 0.0f, was = out_fade_;
+            if (hand_ == 1) {
+                float base = position_ + own * float(n);
+                base = base >= hi ? base - span : base < lo ? base + span : base;
+                position_ = base;
+                out_fade_ = easydaw_fade_out(buf, n, was, fall, 1.0f);
+            } else {
+                float alone[64], base = position_, fade = was;
+                read_loop(alone, n, lo, hi, &base, &fade, fall, velocity_);
+                const float had = hand_mix_;
+                for (uint32_t i = 0; i < n; i++) {
+                    const float m0 = had + (1.0f / 120.0f) * float(i), mix = m0 > 1.0f ? 1.0f : m0;
+                    buf[i] = buf[i] * (1.0f - mix) * was + alone[i] * mix;
+                }
+                hand_mix_ = had + (1.0f / 120.0f) * float(n), position_ = base, out_fade_ = fade;
             }
-            hand_mix_ = had + more * float(n), position_ = base, out_fade_ = fade;
-            if (fade <= 0.0f) active_ = false;
+            if (out_fade_ <= 0.0f) active_ = false;
             if (hand_mix_ >= 1.0f) hand_ = 0;
         } else if (hand_ == 2) {
             if (pos >= hi - 2.0f || (reverse_ && pos <= lo + 2.0f)) active_ = false;

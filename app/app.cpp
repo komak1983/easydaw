@@ -365,6 +365,7 @@ public:
     bool init() override {
         open_box();                            // (the first allocation: rescue.hpp)
         if (!groove_.init() || !recorder_.init()) return false;
+        groove_.set_chains(true);              // (the track open live, the others ahead: Groove::mix_track)
         file_ = new uint8_t[sound_file_bytes() + 16];   // (+ a little: a copy reads one byte more, to see a file too big)
         history_ = new Song[kUndo + 1];
         if (!keeper_.init()) return false;
@@ -3716,6 +3717,7 @@ public:
             if (running && !empty && metro_was_empty_) metro_until_ = ms + uint32_t(4 * 60000 / (tempo_ > 0 ? tempo_ : kTempoStart)) + 1;
             if (!running) metro_until_ = ms;
             metro_was_empty_ = running && empty;
+            groove_.set_live_track(track_);                    // (the two chains: its pads and knobs at once)
             groove_.set_metronome(running && (empty || int32_t(metro_until_ - ms) > 0));
         }
         copy_some();   // a tick to play along, the song empty
@@ -4123,7 +4125,15 @@ public:
         }
         ahead_.settle();
         if (!ahead_.starving())                    // the main context busy elsewhere: computed here, as much as fits
-            while (ahead_.must_render(cycles_now())) render_next();
+            for (;;) {
+                ahead_.set_ready(groove_.parts_ready(ahead_.part() != 0));
+                if (!ahead_.must_render(cycles_now())) break;
+                render_next();
+            }
+        if (ahead_.may_spare(cycles_now())) {
+            const uint32_t from = cycles_now();
+            if (groove_.work_ahead()) ahead_.spare_done(cycles_now() - from);
+        }
         ahead_.play(out);
         ahead_.audio_took(cycles_now() - began);
         (void)frames;
@@ -4134,14 +4144,25 @@ public:
         // Only the jobs filed so far, then back to the main loop: overloaded for long (the processor past 100 %), the
         // main context would compute forever, its loop would stop and Enaga would drop the app (simon's crash with
         // every track on). This way the loop goes on and audio() computes what's due: clicks, never a crash.
-        if (!ahead_.begin()) return;
+        if (!ahead_.begin()) { render_spare(); return; }
         const uint32_t until = ahead_.queued();
         while (ahead_.rendered() != until) {
             if (ahead_.part() == 0) ahead_.take_lead(cycles_now());   // (the blocks already played silent left out)
+            ahead_.set_ready(groove_.parts_ready(ahead_.part() != 0));
             if (!ahead_.may_start(cycles_now())) break;
             render_next();
         }
         ahead_.end();
+        render_spare();
+    }
+    // Every job filed is computed: the tracks nobody touches, two jobs ahead (Groove::work_ahead), until a job is filed.
+    void render_spare() {
+        for (bool more = true; more && ahead_.take_spare();) {
+            const uint32_t from = cycles_now(), audio_from = ahead_.audio_spent();
+            more = groove_.work_ahead();
+            if (more) ahead_.spare_done(cycles_now() - from - (ahead_.audio_spent() - audio_from));
+            ahead_.end();
+        }
     }
     void render_next() {                       // one part of the next job
         const uint32_t from = cycles_now(), audio_from = ahead_.audio_spent();
@@ -4163,7 +4184,7 @@ public:
     // was computed ahead). The mix so far waits in job_left_, job_right_ between two parts.
     void render_job(AheadJob &job, int part) {
         static_assert(kJobParts == Groove::kRenderParts, "a job is computed in the groove's parts");
-        constexpr uint32_t frames = kRenderFrames;
+        constexpr uint32_t frames = kJobFrames;
         float *const left = job_left_, *const right = job_right_;
         const float *const in = job.in;
         float *const out = job.out;
@@ -4171,7 +4192,10 @@ public:
             for (uint32_t i = 0; i < frames; i++) left[i] = right[i] = 0.0f;
             recorder_.process(in, frames);
             if (!loop_rec_taken_ && recorder_.state() == Recorder::kRecording) {
-                loop_rec_at_ = double(job.clock.position) + double(job.clock.fraction);
+                // (what is played along to is heard after the clock: the ring, and the steps' lead)
+                constexpr double late = double(kAheadBlocks * kHalfFrames + Groove::kStepsLate) / double(ENAGA_SAMPLE_RATE);
+                loop_rec_at_ = double(job.clock.position) + double(job.clock.fraction) -
+                               late * double(job.clock.tempo) * double(ENAGA_CLOCK_PPQN) / 60.0;
                 loop_rec_running_ = job.clock.running != 0;
                 loop_rec_taken_ = true;
             }
@@ -4192,8 +4216,8 @@ public:
             out[2 * i + 1] = enaga::dsp::soft_clip(right[i]);
         }
         if (export_state_ == 1) {                    // the WAV export: what comes out, as 16-bit
-            int16_t pcm[2 * kRenderFrames];
-            const uint32_t n = frames < kRenderFrames ? frames : kRenderFrames;
+            int16_t pcm[2 * kJobFrames];
+            const uint32_t n = frames < kJobFrames ? frames : kJobFrames;
             const float *src = chanson_rec_ ? in : out;   // the LOOPER's song: the microphone; else what comes out
             for (uint32_t i = 0; i < 2 * n; i++) {
                 const float x = src[i] * 32767.0f;
@@ -6486,7 +6510,7 @@ private:
     enaga::files::Stream export_;
     uint8_t *export_ring_ = nullptr;
     volatile int export_state_ = 0;            // 0 none, 1 recording, 2 to stop, 3 stopped (to close)
-    float job_left_[kRenderFrames], job_right_[kRenderFrames];   // the job being computed (render_job)
+    float job_left_[kJobFrames], job_right_[kJobFrames];   // the job being computed (render_job)
     volatile uint32_t export_bytes_ = 0, export_dropped_ = 0;
     char export_name_[40] = {};
     uint32_t export_done_until_ = 0;

@@ -1,0 +1,140 @@
+// The two chains (Groove::mix_track: the track open live, the others two jobs at once) on a PC:
+// python3 -B <sdk>/tools/host_test.py app chains
+#include <enaga/testing.hpp>
+
+#include <cmath>
+#include <vector>
+
+#include "../groove.hpp"
+
+using namespace enaga::testing;
+using namespace easydaw;
+
+namespace {
+constexpr size_t kJobs = 1500;                          // 4 s
+constexpr size_t kLate = 3 * kJobFrames;                // the steps, sequenced ahead
+int spare = 99;                                         // the tracks there is time for after each job
+
+// The pattern: every track plays, some off the grid; effects with a memory on.
+void song(Groove &g, uint32_t parts, bool effects) {
+    g.init();
+    for (int t = 0; t < kTrackCount; t++) g.clear_track(t);
+    for (int v = 0; v < 2; v++) {
+        for (int i = 0; i < 48000; i++) g.voice_frames(v)[i] = 0.4f * std::sin(0.031f * float(i) * (1.0f + 0.3f * float(v)));
+        g.set_voice_length(48000, v);
+    }
+    for (int i = 0; i < 48000; i++) g.loop_frames(0)[i] = 0.4f * std::sin(0.023f * float(i));
+    g.set_loop_length(0, 48000);
+    for (int t = 0; t < kTrackCount; t++) {
+        if (!(parts & (1u << t))) continue;
+        for (int st = 0; st < 16; st++) {
+            g.set_step(t, 0, st, st % 4 == t % 4);
+            if (t == kDrums) g.set_step(t, 1, st, st % 2 == 1);
+            if (g.kind(t) == kPad || g.kind(t) == kPiano) g.set_step(t, 2, st, st % 8 == 3);
+        }
+        if (!effects) continue;
+        g.set_strip(t, Groove::kFlanger, 50), g.set_strip(t, Groove::kLofi, 60), g.set_strip(t, Groove::kWidth, 60);
+        g.set_strip(t, Groove::kFreq, 70), g.set_strip(t, Groove::kLowReso, 40), g.set_strip(t, Groove::kHache, 40);
+        if (t != kDrums) g.set_strip(t, Groove::kDuck, 60);
+        for (int r = 0; r < kRows; r++) g.set_param(t, r, kEcho, 20), g.set_param(t, r, kReverb, 20);
+    }
+}
+
+// Rendered a job at a time, before(job) called ahead of each.
+template <class F> std::vector<float> play(Groove &g, size_t jobs, F before) {
+    std::vector<float> out;
+    for (size_t j = 0; j < jobs; j++) {
+        before(j);
+        enaga::clock::Tick ticks[32];
+        uint32_t count = 0;
+        for (uint32_t at = 0; at < kJobFrames; at += kHalfFrames) {
+            const uint32_t more = enaga::clock::ticks(ticks + count, 16);
+            for (uint32_t i = count; i < count + more; i++) ticks[i].frame += at;
+            count += more;
+        }
+        float l[kJobFrames] = {}, r[kJobFrames] = {};
+        g.render(ticks, count, l, r, kJobFrames);
+        for (int k = 0; k < spare && g.work_ahead();) k++;
+        for (uint32_t i = 0; i < kJobFrames; i++) out.push_back(l[i] + r[i]);
+    }
+    return out;
+}
+
+// The second against the first, as much later: 10 log (signal / difference).
+double alike(const std::vector<float> &a, const std::vector<float> &b) {
+    double s = 0, e = 0;
+    for (size_t i = 0; i + kLate < a.size(); i++) s += double(a[i]) * a[i], e += std::pow(double(a[i]) - b[i + kLate], 2);
+    return 10.0 * std::log10((s + 1e-12) / (e + 1e-12));
+}
+
+template <class F> double compare(uint32_t parts, bool effects, F live) {
+    std::vector<float> out[2];
+    for (int on = 0; on < 2; on++) {
+        enaga::clock::stop();
+        static Groove *g;
+        g = new Groove();
+        song(*g, parts, effects);
+        g->set_chains(on == 1);
+        enaga::clock::start();
+        out[on] = play(*g, kJobs, [&](size_t j) { g->set_live_track(live(j)); });
+    }
+    return alike(out[0], out[1]);
+}
+}  // namespace
+
+int main() {
+    Checks t;
+    // Alone, bare then through its effects: the same sound, later, live, ahead, or going from one to the other.
+    for (int track = 0; track < kTrackCount; track++) {
+        const int other = track == kDrums ? int(kBass) : int(kDrums);
+        const uint32_t parts = 1u << track | 1u << kDrums;   // (the drums too: POMPE follows them)
+        for (int fx = 0; fx < 2; fx++) {
+            const double live = compare(parts, fx, [&](size_t) { return track; });
+            const double ahead = compare(parts, fx, [&](size_t) { return other; });
+            const double both = compare(parts, fx, [&](size_t j) { return (j / 7) % 2 ? track : other; });
+            std::printf("  track %d%s: live %.1f dB, ahead %.1f, changing every 19 ms %.1f\n", track, fx ? " effects" : "", live, ahead, both);
+            t.above("live: the same sound", live, fx ? 35.0 : 60.0);
+            t.above("ahead: the same sound", ahead, fx ? 35.0 : 45.0);
+            t.above("the track open changing all the time: the same sound", both, fx ? 35.0 : 45.0);
+        }
+    }
+    // A pad: heard in the job it is hit in on the track open, four later at most on another, then at once there too.
+    for (int track = 0; track < kTrackCount; track++) {
+        Groove g;
+        song(g, 0, false);
+        g.set_chains(true);
+        g.set_live_track(track);
+        const auto heard = [&](int phase) {
+            const std::vector<float> x = play(g, 60 + size_t(phase), [&](size_t j) { if (j == 20 + size_t(phase)) g.hit(track, 0, 127); });
+            for (size_t i = (20 + size_t(phase)) * kJobFrames; i < x.size(); i++)
+                if (std::fabs(x[i]) > 1e-5f) return int(i / kJobFrames) - 20 - phase;
+            return 99;
+        };
+        play(g, 200, [](size_t) {});
+        t.check("a pad on the track open: heard in its job", heard(0) == 0);
+        g.set_live_track(track == kDrums ? int(kBass) : int(kDrums));
+        for (int phase = 0; phase < 2; phase++) {
+            play(g, 2500, [](size_t) {});               // (its last touch forgotten, its sound over)
+            const int late = heard(phase);
+            t.check("a pad on another track: four jobs later at most", late <= 4);
+        }
+        t.check("then as quick", heard(1) == 0);
+    }
+    // MIDI OUT: a track ahead sends each note in the same job as when it is open.
+    std::vector<size_t> sent[2];
+    for (int ahead = 0; ahead < 2; ahead++) {
+        enaga::clock::stop();
+        Groove g;
+        song(g, 1u << kPiano, false);
+        g.set_strip(kPiano, Groove::kMidiOut, 1);
+        g.set_chains(true);
+        g.set_live_track(ahead ? int(kDrums) : int(kPiano));
+        enaga::clock::start();
+        size_t was = midi_sent().size();
+        play(g, 750, [&](size_t j) {
+            for (; was < midi_sent().size(); was++) if ((midi_sent()[was][0] & 0xf0) == 0x90) sent[ahead].push_back(j);
+        });
+    }
+    t.check("MIDI OUT: as many notes, in the same jobs, ahead or open", sent[0].size() > 5 && sent[0] == sent[1]);
+    return t.finish();
+}

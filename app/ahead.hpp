@@ -4,7 +4,7 @@
 // Enaga plays two buffers of 64 frames (1.33 ms) in turn, and audio() has one block to fill the next. A heavy block
 // (a step's notes, the cache refilled) that takes longer is a click, even when the blocks around it are light.
 // So audio() doesn't compute the sound: it files its input (the clock's ticks, the microphone) into a job and plays what
-// was filed kAheadBlocks blocks earlier. A job is two of Enaga's blocks (kRenderFrames, app/block.hpp: why). The main context
+// was filed kAheadBlocks blocks earlier. A job is two of Enaga's blocks (kJobFrames, app/block.hpp: why). The main context
 // computes the jobs as soon as they are filed whole (EasyDaw::render_pending, at the start of update() and draw()): from
 // then a job has three blocks to be ready, for the two blocks of sound it holds. The price: the sound comes out
 // kAheadBlocks x 1.33 ms later (5.3 ms), everything by the same amount, so the steps keep their timing.
@@ -35,7 +35,7 @@
 namespace easydaw {
 
 constexpr uint32_t kAheadBlocks = 4;          // Enaga's blocks of delay (simon, 22 Dec: doubled, 5.3 ms)
-constexpr uint32_t kJobBlocks = kRenderFrames / kHalfFrames;   // Enaga's blocks in a job: 2
+constexpr uint32_t kJobBlocks = kJobFrames / kHalfFrames;   // Enaga's blocks in a job: 2
 constexpr uint32_t kAheadSlots = 4;           // jobs, a power of two: more than kAheadBlocks / kJobBlocks + 1
 constexpr uint32_t kAheadTicks = 32;          // a job's ticks at most (a catch-up gives several)
 constexpr int kJobParts = 10;                 // the parts a job is computed in (Groove::kRenderParts)
@@ -43,8 +43,8 @@ constexpr uint32_t kBlockCycles = 496000;     // one of Enaga's blocks, in the u
 constexpr uint32_t kJobCycles = kJobBlocks * kBlockCycles;     // the time of the sound a job holds
 
 struct AheadJob {
-    float in[2 * kRenderFrames];              // the input, as audio() got it
-    float out[2 * kRenderFrames];             // the sound computed
+    float in[2 * kJobFrames];              // the input, as audio() got it
+    float out[2 * kJobFrames];             // the sound computed
     enaga::clock::Tick ticks[kAheadTicks];
     uint32_t tick_count;
     enaga::clock::State clock;                // the clock when its first block was filed
@@ -83,7 +83,7 @@ public:
     AheadJob &next() { return jobs_[rendered_ & (kAheadSlots - 1)]; }
     int part() const { return part_; }                         // the next part of it to compute
     void part_done(uint32_t cycles) {                          // that part computed; the last one: the job is ready
-        part_was_[part_] = part_cost_[part_], part_cost_[part_] = cycles;
+        if (!(ready_ & (1u << part_))) part_was_[part_] = part_cost_[part_], part_cost_[part_] = cycles;
         spent_ += cycles;
         if (part_ + 1 < kJobParts) { part_ = part_ + 1; return; }
         account(spent_);
@@ -91,6 +91,24 @@ public:
         part_ = 0;
         fence();
         rendered_ = rendered_ + 1;
+    }
+
+    // The next job's parts that cost nothing, their track computed in the time left before (a bit a part), and what that cost.
+    void set_ready(uint32_t parts) { ready_ = parts; }
+    bool take_spare() {                        // the main context: nothing filed left to compute; computing from here to end()
+        rendering_ = 1;
+        fence();
+        if (!pending()) return true;
+        rendering_ = 0;
+        return false;
+    }
+    void spare_done(uint32_t cycles) { spent_ += cycles; }
+    // audio(), nothing left to compute: does it compute a track ahead? When the main context hasn't gone round since the
+    // last audio() (a slow frame): kept for its return, all the tracks fell on it at once, too late for the job after.
+    bool may_spare(uint32_t now) {
+        const bool away = main_passes_ == spare_passes_;
+        spare_passes_ = main_passes_;
+        return away && !rendering_ && !pending() && now - audio_at_ < kBlockCycles / 3;
     }
 
     // The one computing, before each job: the jobs that have begun to play silent are left out, their ticks given to the
@@ -214,7 +232,7 @@ private:
     }
     uint32_t to_come() const {                // what is left of the next job
         uint32_t sum = 0;
-        for (int p = part_; p < kJobParts; p++) sum += part_guess(p);
+        for (int p = part_; p < kJobParts; p++) if (!(ready_ & (1u << p))) sum += part_guess(p);
         return sum;
     }
     // The next job left out, its ticks at the start of the one after. False: none after it, or no room for the ticks.
@@ -233,7 +251,7 @@ private:
     }
     uint32_t hopeful() const {                // the same without the margin, the mean of its last two: left out only if hopeless
         uint32_t sum = 0;
-        for (int p = part_; p < kJobParts; p++) sum += part_cost_[p] / 2 + part_was_[p] / 2;
+        for (int p = part_; p < kJobParts; p++) if (!(ready_ & (1u << p))) sum += part_cost_[p] / 2 + part_was_[p] / 2;
         return sum;
     }
     static uint32_t per_mille(uint32_t cycles) { return uint32_t(uint64_t(cycles) * 1000u / kJobCycles); }
@@ -241,8 +259,10 @@ private:
         const uint32_t capped = cycles < 4u * kJobCycles ? cycles : 4u * kJobCycles;
         smooth_ = smooth_ + capped - (smooth_ >> 7);
         if (max_seen_ != max_reset_) { max_seen_ = max_reset_; max_ = 0; }
-        if (cycles > max_) max_ = cycles;
-        if (cycles > peak_) peak_ = cycles;
+        const uint32_t two = cycles / 2 + last_job_ / 2;   // (the tracks ahead are computed every other job: two together)
+        last_job_ = cycles;
+        if (two > max_) max_ = two;
+        if (two > peak_) peak_ = two;
     }
 
     AheadJob jobs_[kAheadSlots];
@@ -250,9 +270,10 @@ private:
     volatile int rendering_ = 0;
     volatile uint32_t audio_at_ = 0, audio_spent_ = 0;
     volatile int part_ = 0;                   // the next job's part to compute, the costs of each and of those done
-    uint32_t part_cost_[kJobParts] = {}, part_was_[kJobParts] = {}, spent_ = 0;
+    uint32_t part_cost_[kJobParts] = {}, part_was_[kJobParts] = {}, spent_ = 0, last_job_ = 0;
+    volatile uint32_t ready_ = 0;
     volatile uint32_t main_passes_ = 0;
-    uint32_t seen_passes_ = 0, stale_ = 0;
+    uint32_t seen_passes_ = 0, stale_ = 0, spare_passes_ = 0;
     int32_t last_audio_ = 0;                     // (audio() only)
     float tail_l_ = 0.0f, tail_r_ = 0.0f;     // play: the last sample played
     bool silent_ = true;

@@ -13,9 +13,14 @@
 namespace easydaw {
 
 constexpr uint32_t kHalfFrames = ENAGA_BLOCK_FRAMES;          // one of Enaga's blocks: the notes' grid
-constexpr uint32_t kRenderFrames = 2 * kHalfFrames;           // what Groove::render computes at most
+constexpr uint32_t kJobFrames = 2 * kHalfFrames;              // a job of the sound (app/ahead.hpp)
+constexpr uint32_t kRenderFrames = 2 * kJobFrames;            // the most a track computes at once: a track ahead, two jobs (Groove::mix_track)
 
 // A setting's glide, k of the way there every 64 frames: over a block of n frames (at 48 kHz), the same speed.
-inline float eased(float k, uint32_t n) { return n > kHalfFrames ? k * (2.0f - k) : k; }
+inline float eased(float k, uint32_t n) {
+    if (n <= kHalfFrames) return k;
+    const float k2 = k * (2.0f - k);
+    return n <= kJobFrames ? k2 : n <= kJobFrames + kHalfFrames ? k + k2 - k * k2 : k2 * (2.0f - k2);
+}
 
 }  // namespace easydaw

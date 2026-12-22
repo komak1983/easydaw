@@ -1466,6 +1466,7 @@ public:
     void render(const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right, uint32_t frames);
     // The same a part at a time, 0 to kRenderParts - 1, all given the same (app/ahead.hpp: a job left and taken up again).
     static constexpr int kRenderParts = kTrackCount + 3;
+    static constexpr uint32_t kLeadJobs = 3, kStepsLate = kLeadJobs * kJobFrames;   // the steps, sequenced that long before they are heard
     void render_part(int part, const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right, uint32_t frames);
     // The clock as it was when the block was filed (app/ahead.hpp: the sound is computed a little later), for
     // render() to read instead of the clock now; null: the clock now.
@@ -1483,19 +1484,56 @@ private:
     void keep_peaks();
     void mix_track(int t, float *left, float *right, uint32_t frames);
     void mix_drums(float *left, float *right, uint32_t from, uint32_t n);
-    // The notes of the block's second half (mix_track): start() keeps them while second_ is on.
-    static constexpr int kSecondNotes = 64;
-    struct SecondNote {
+    // The notes kept for their moment (mix_track): start() files them while filing_ is on, for the 64 frames filing_at_
+    // (counted since the start), and the track plays them when it gets there.
+    static constexpr int kFiledNotes = 128;
+    struct FiledNote {
         uint8_t track, row;
         int16_t step;
+        uint32_t at;
         float velocity;
         int32_t gate, bass_gate;                       // arp_gate_ as it was; the bass's length (set_bass_gate; -2: none)
+        int32_t shift;                                 // arp_shift_ as it was
     };
-    SecondNote second_notes_[kSecondNotes];
-    int second_count_ = 0;
-    uint32_t second_tracks_ = 0, part_from_ = 0;       // the tracks that have some; where the part being mixed starts
-    bool second_ = false;
-    void play_second(int track);
+    FiledNote filed_[kFiledNotes];
+    int filed_count_ = 0;
+    uint32_t filing_at_ = 0, halves_ = 0, part_from_ = 0;   // (halves_: 64s sequenced so far; part_from_: where the part being mixed starts)
+    bool filing_ = false;
+    void play_filed(int track, uint32_t at);
+    bool has_filed(int track, uint32_t at) const;
+    // The two chains (simon, 22 Dec: the track open and the master first, the others in the time left, "lazy"). The steps
+    // are sequenced kLeadJobs jobs before they are heard: a track nobody touches computes two jobs at once (half the code and
+    // data read again: the cache), well before they are due (work_ahead), into a ring of kRingJobs jobs; the track open, or one
+    // played a moment ago, its job when it is due, its pads as quick as ever. One not ready in time: the same.
+    static constexpr uint32_t kJobHalves = kJobFrames / kHalfFrames, kRingJobs = kLeadJobs + 1;
+    static constexpr int kTouchedJobs = 1500;          // (4 s)
+    bool chains_ = false;
+    volatile int live_track_ = kDrums;
+    uint32_t playing_ = 0;                             // the first 64 frames of the job heard
+    uint32_t done_[kTrackCount] = {};                  // each track, computed up to there
+    int touched_[kTrackCount] = {};
+    static constexpr int kLateMidi = 64;
+    FiledNote midi_late_[kLateMidi];                   // MIDI OUT's notes of the tracks ahead, sent in their job
+    int midi_late_count_ = 0;
+    uint32_t starting_at_ = 0;                         // (play_filed: the 64 frames its notes are heard in)
+    float bus_l_[kRingJobs * kJobFrames] = {}, bus_r_[kRingJobs * kJobFrames] = {};
+    float beats_[2 * kRingJobs] = {};                  // each job's beat (beat_block_), from the steps' to the one heard
+    bool click_next_ = false;                          // (the metronome's tick, heard in its job)
+    uint32_t click_job_ = 0;
+    uint32_t col_since_ = 0;                           // the job col_ took its step at: before, col_was_ (moved_now)
+    void next_job();
+    static uint32_t ring(uint32_t at) { return (at / kJobHalves % kRingJobs) * kJobFrames; }
+    void look_from(uint32_t at) { cols_ = !chains_ || int32_t(at / kJobHalves - col_since_) >= 0 ? col_ : col_was_; }
+    void compute(int track, uint32_t at, uint32_t frames, float *left, float *right);
+    void follow_kick(const float *mid, uint32_t from, uint32_t n);
+  public:
+    void set_chains(bool on) { chains_ = on; }        // before the first render
+    void set_live_track(int track) { live_track_ = track; }   // main context: the track open
+    // In the time left once every job filed is computed: one track, two jobs ahead. False: nothing to do.
+    bool work_ahead();
+    // The parts of the next job (its first one computed already: begun) that are ready: the tracks ahead (a bit a part).
+    uint32_t parts_ready(bool begun) const;
+  private:
     void set_bass_gate(int track, int32_t gate);
     void render_bass(int track, float *mono, uint32_t n, uint32_t frames48);
     float keys_last_[kMelodicCount] = {};             // (the same for a CHOEUR: mix_keys)
@@ -1524,9 +1562,9 @@ private:
     int loops_turn_ = 0;                             // whose settings are read this block
     void track_gains(int t, float *left, float *right) const;   // smoothed (gain_l_, gain_r_)
     void target_gains(int t, float *left, float *right) const;  // as the settings and the step say now
-    void smooth_gains(uint32_t frames);
+    void smooth_gain(int track, uint32_t frames);
     float gain_l_[kTrackCount] = {}, gain_r_[kTrackCount] = {};   // (audio context) each track's, gliding (no click)
-    bool gains_set_ = false;
+    uint32_t gains_set_ = 0;                           // (a bit a track)
     void mix_voice(int track, float *left, float *right, uint32_t from, uint32_t n);
     void mix_keys(int t, float *left, float *right, uint32_t from, uint32_t n);
     void add_under(const float *one, float *mono, uint32_t n, int m, int row, float from, float to, bool half = false);   // SUB
@@ -1619,7 +1657,7 @@ private:
     Flange flange_[int(kSoundCount) + int(kTrackCount) + 1];       // the 8 drums, then a track each (+ the drums' right)
     float flange_buf_[int(kSoundCount) + int(kTrackCount) + 1][512] = {};
     void flanger(int s, float *mono, uint32_t n, bool half = false);   // (half: at 24 kHz)
-    float drum_last_[7] = {};                         // (the last frame at 24 kHz: the kit, its two sends, BAISSE's ears)
+    float drum_last_[6] = {};                         // (the last frame at 24 kHz: the kit, its two sends)
     bool drum_owed_ = false;                          // (that frame still to give, first of the next range)
     void flange(int i, float feed, float time, float *mono, uint32_t n, int i2 = -1, float *right = nullptr);
     struct Echo {                                     // ECHO MIDI: a step's notes again, later and softer
@@ -1700,7 +1738,7 @@ private:
         return lane < kColStrip ? reinterpret_cast<const volatile int8_t *>(reinterpret_cast<uintptr_t>(p) + __builtin_offsetof(Pattern, volume_movement_) + uint32_t(lane) * kMaxSteps)
                                 : p->strip_mv_[lane - kColStrip];
     }
-    int moved_now(int lane) const { return col_[lane]; }
+    int moved_now(int lane) const { return cols_[lane]; }
     int moved(int lane, int step) const {              // (step: 0 to kMaxSteps - 1)
         return step == col_head_ ? int(col_[lane]) : int(col_lane(pat_, lane)[step]);
     }
@@ -1719,6 +1757,8 @@ private:
     void col_turn(int head);
     void sync_column();
     int8_t col_[kColAll], next_[kColAll];              // (col_: set in the constructor)
+    int8_t col_was_[kColAll] = {};
+    const int8_t *volatile cols_ = col_;               // the one read now: the steps' or the one before (look_from)
     const Pattern *col_pat_ = nullptr, *next_pat_ = nullptr;
     volatile int col_head_ = -1, next_step_ = -1;
     int next_fill_ = 0, col_check_ = 0;
@@ -1843,12 +1883,12 @@ private:
     float kick_lp_ = 0.0f, kick_env_ = 0.0f;          // BAISSE: the drums' lows, followed
     float punch_ = 0.0f, punch_fast_ = 0.0f, punch_slow_ = 0.0f, punch_hold_ = 0.0f, punch_gain_ = 1.0f;   // PUNCH (the drums' PISTE C): its amount, its followers, its gain
     void punch(float *left, float *right, uint32_t n);
-    float duck_[kRenderFrames] = {};             // (how much under the kick, this block: 0 to 1)
+    float duck_[kRingJobs * kJobFrames] = {};             // (how much under the kick, this block: 0 to 1)
     float chop_gain_[kTrackCount] = {}, chop_ph_[kTrackCount] = {};   // HACHE: how shut at the end of the last block (0 open), where in its length
     float chop_boost_[kTrackCount] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};   // HACHE: its level brought back up (1: none)
     bool chopping(int track) const { return chop_gain_[track] != 0.0f || chop_boost_[track] != 1.0f; }
     bool chop_rise_[kTrackCount] = {};               // (rising: a length just began)
-    float beat_block_ = 0.0f, beat_now_ = 0.0f, beat_step_ = 0.0f;   // the song's beat at the block's start, at this part's, a frame's worth
+    float beat_block_ = 0.0f, beat_now_ = 0.0f, beat_step_ = 0.0f;   // the song's beat at the block sequenced, at this part's, a frame's worth
     uint32_t track_hits_[kTrackCount] = {};           // notes started on the drums and voices (ENV FILTRE)
     float note_hz_[kMelodicCount] = {};
     // SUB (pad, piano; as the bass's): under each note, a sine an octave down following that note's level (mix_keys).
@@ -1912,7 +1952,7 @@ private:
     int steps_swing_ = kSwingMin;                     // the swing steps_ was set for
     WideEcho echo_fx_;                                // the song's DELAI: from the middle, wider each repeat
     bool echo_ready_ = false;
-    float send_l_[kRenderFrames] = {}, send_r_[kRenderFrames] = {};
+    float send_l_[kRingJobs * kJobFrames] = {}, send_r_[kRingJobs * kJobFrames] = {};
     HalfReverb reverb_fx_;            // (at 24 kHz: master.hpp)   // the song's; the drums' own (TAILLE, TON on their SON)
     int verb_set_ = -1;          // the settings they were set to last
     volatile uint32_t prof_[kProfCount] = {};
@@ -1944,7 +1984,7 @@ private:
         return int8_t(v < kMasterMin[p] ? kMasterMin[p] : v > kMasterMax[p] ? kMasterMax[p] : v);
     }
     int master_value(int p) const;   // the hand's, else the step's movement, else the setting
-    float verb_l_[kRenderFrames] = {}, verb_r_[kRenderFrames] = {};
+    float verb_l_[kRingJobs * kJobFrames] = {}, verb_r_[kRingJobs * kJobFrames] = {};
 };
 
 }  // namespace easydaw

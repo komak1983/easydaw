@@ -369,6 +369,11 @@ bool Dub::init() {
 // one side only on a mono track (Enaga's always does two: half its work, seven times a block), and the wander, a 0.6 Hz
 // and a 6.3 Hz sine, worked out every 32 frames and straight in between (within a thousandth of a frame).
 void play_tape(enaga_tape &t, const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t n) {
+    while (n > 64 && t.centre - t.wow - t.flutter < float(n) + 1.0f) {   // (it reads all, then writes: never past what is written)
+        play_tape(t, in_l, in_r, out_l, out_r, 64);
+        in_l += 64, out_l += 64, n -= 64;
+        if (in_r) in_r += 64, out_r += 64;
+    }
     const auto wander = [&t](uint32_t i) {
         return t.centre + t.wow * enaga::dsp::sin_turns(float(t.wow_phase + i * t.wow_step) * (1.0f / 4294967296.0f))
                + t.flutter * enaga::dsp::sin_turns(float(t.flutter_phase + i * t.flutter_step) * (1.0f / 4294967296.0f));

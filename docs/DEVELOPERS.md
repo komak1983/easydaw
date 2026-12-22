@@ -133,7 +133,7 @@ Emulator check: the same samples as before, 2 blocks later; with 1.3 blocks of w
 ### Longer jobs: two of Enaga's blocks at a time, in parts
 
 Every block refetches the code and data it touches, whatever its length, so half as many blocks halves that wait. A job
-is now 128 frames (`kRenderFrames`, `app/block.hpp`) and the ring 4 of Enaga's blocks (5.3 ms): from a pad's request to
+is now 128 frames (`kJobFrames`, `app/block.hpp`) and the ring 4 of Enaga's blocks (5.3 ms): from a pad's request to
 the output, 8.0 ms on average and 9.0 at most in the emulator (6.0 and 6.4 before). With the loops lightened along the
 way, two loaded songs went from 70 to 47 % and from 109 to 69 %, everything on at once from 134 to 88 %.
 - `audio()` cannot compute a whole 128-frame job in its own 1.33 ms. So a job is cut in parts (`Groove::render_part`:
@@ -148,6 +148,27 @@ way, two loaded songs went from 70 to 47 % and from 109 to 69 %, everything on a
   much delay for a pad.
 - Tried, no gain: `-Os` on the effects' settings code (its cycles ate the room it left), `--opt_for_speed=3` for
   `loops.ti.c` (half the size, 15 points more cycles).
+
+### Two chains: the track played by hand live, the others well ahead
+
+Half as many computations halves the wait for memory again, but 256 frames is too long for a pad. Only the track open
+can be played or turned by hand, so only that one has to wait for the last moment. The steps are sequenced three jobs
+(8 ms) before they are heard (`Groove::next_job`), into notes filed with their time (`filed_`) and a ring of buses four
+jobs long. Then:
+- the track open, and any played in the last 4 s: computed with its job, 128 frames, a pad heard as soon as before (8.0 ms on
+  average);
+- the others: 256 frames at once, in the main context's free time (`work_ahead`), or by `audio()` when a frame holds the main
+  context. Changing track loses nothing: what is computed plays, then the track goes live. A pad on a track not open is up to
+  three jobs late, once.
+- a track that ducks (POMPE) waits for the drums' own chain; POMPE now listens to the drums at the track's output.
+- MIDI OUT notes wait in a queue and leave as their job is heard. Enaga's own clock out cannot: it is 13.3 ms ahead of the
+  sound (5.3 before). Automations are read as of the job heard, not the one sequenced.
+
+With everything on at once, in the emulator: 88 to 82 %. Not the 68 % of everything at 256: the open track, sends and master
+are still 128. Normal songs: no change (46, 66 %). Clicks in 1.1 s, the cache's wait imitated in proportion: 28 to 0 (10 at 87 %).
+What did not work: half the background tracks at each job (85 %: each job read nearly all the effects' code again), and
+all of them within one job (82 % but peaks of 166 % and as many clicks as before). Computed in free time, one after the
+other, the cache is kept and the peak is not.
 
 ### The ring lends time, it does not make any: high for long
 

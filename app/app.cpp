@@ -804,6 +804,7 @@ public:
         const int t = track_, step = groove_.master_playhead();
         if (step_held_ >= 0 && which == kMixVolume) {   // a STEP held, VOL: how loud its note is (its FORCE)
             turn(kVelocity, delta, "FORCE", false);
+            say_step(kVelocity);
             return;
         }
         if (step_held_ >= 0) {                     // a STEP held: on that step of the song (16 steps a bar only)
@@ -1885,8 +1886,9 @@ public:
     // HAUTEUR), as a voice pad held on the base screen.
     bool voice_page_key(int key) {
         const int row = selected_[track_];
-        if (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN || (track_ != kVoice && (key == ENAGA_KEY_LEFT || key == ENAGA_KEY_RIGHT))) {
-            const bool on = key == ENAGA_KEY_DOWN || key == ENAGA_KEY_RIGHT;
+        if (track_ != kVoice && (key == ENAGA_KEY_LEFT || key == ENAGA_KEY_RIGHT)) return true;   // (KEY, LOOPER: nothing; UP/DOWN choose the pad)
+        if (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN) {
+            const bool on = key == ENAGA_KEY_DOWN;
             if (drum_one_ >= 0) selected_[track_] = (row + (on ? 1 : kRows - 1)) % kRows;
             drum_one_ = selected_[track_];           // (all the pads: the chosen one first)
             if (!enaga::clock::running()) audition(track_, selected_[track_]);
@@ -3205,7 +3207,7 @@ public:
             bank_ = clr_bank_ = k;
             clear_bank(true);
         }
-        // An arrow held with a STEP (FORCE, DUREE): after a moment it goes on by itself.
+        // An arrow held with a STEP (its note, DUREE): after a moment it goes on by itself.
         for (int k : {int(ENAGA_KEY_UP), int(ENAGA_KEY_DOWN), int(ENAGA_KEY_LEFT), int(ENAGA_KEY_RIGHT)}) {
             if (!key_held_[k] || mode_ != kPlaying || step_held_ < 0 || func_ || now_ < repeat_at_) continue;
             step_arrow(k);
@@ -3329,7 +3331,7 @@ public:
         }
         if (step_held_ >= 0 && mode_ == kPlaying && !func_ &&
             (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN || key == ENAGA_KEY_LEFT || key == ENAGA_KEY_RIGHT)) {
-            if (down) { key_long_[key] = true; step_arrow(key); repeat_at_ = now_ + 350; }   // a STEP held: FORCE, DUREE
+            if (down) { key_long_[key] = true; step_arrow(key); repeat_at_ = now_ + 350; }   // a STEP held: its note, DUREE
             return;
         }
         if (step_held_ < 0 && mode_ == kPlaying && !func_ && pad_held_row() >= 0 &&
@@ -3412,7 +3414,9 @@ public:
             turn_sub(key == ENAGA_KEY_OCTAVE_RIGHT ? 1 : -1);   // the drums have no octave: the 16 steps before or after, in this bar
             return;
         }
-        if (key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT) {   // the black buttons: the octave
+        if (key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT) {   // the black buttons: the octave of the track shown
+            if ((mode_ != kPlaying && mode_ != kTrack) || track_ == kDrums) return;   // (no track on screen, or the drums: nothing, simon)
+            if (step_held_ >= 0 && mode_ == kPlaying) { step_octave(key == ENAGA_KEY_OCTAVE_RIGHT ? 1 : -1); return; }   // a STEP held: its note
             const int o = groove_.octave(track_) + (key == ENAGA_KEY_OCTAVE_RIGHT ? 1 : -1);
             groove_.set_octave(track_, o);
             show_value("OCTAVE", groove_.octave(track_), true);
@@ -3556,9 +3560,10 @@ public:
         if (mode_ == kHelp && encoder == 4 && !help_profile_ && !knob_test) { set_language(!english()); return; }
         if (go_slot_ >= 0) return;
         if (mode_ == kHelp && !knob_test) return;
+        const bool tempo = encoder == 4 && mode_ != kHelp && func_;   // FUNC + VALUE: the tempo, on every screen (simon)
         const int raw = delta;
         const uint32_t gap = turn.gap;
-        if (mode_ == kSongs && songs_page_ == 1 && encoder == 4 && renaming_ < 0) {   // ENREGISTREMENTS: VALUE = its icon, as a song's
+        if (mode_ == kSongs && songs_page_ == 1 && encoder == 4 && renaming_ < 0 && !tempo) {   // ENREGISTREMENTS: VALUE = its icon, as a song's
             if (live_count_ == 0) return;
             const char *file = lives_[live_cursor_].name;
             const int now = (live_icon(file) + kFavourites + (delta > 0 ? 1 : -1)) % kFavourites;
@@ -3566,8 +3571,8 @@ public:
             show_text(kFavouriteNames[now]);
             return;
         }
-        if (mode_ == kSongs && songs_page_ == 1) { live_turn(encoder, delta); return; }
-        if (mode_ == kSongs && encoder == 4) {         // MORCEAUX: VALUE = the song's icon (simon: the ones he loves marked)
+        if (mode_ == kSongs && songs_page_ == 1 && !tempo) { live_turn(encoder, delta); return; }
+        if (mode_ == kSongs && encoder == 4 && !tempo) {         // MORCEAUX: VALUE = the song's icon (simon: the ones he loves marked)
             const int i = song_cursor_;
             favourite_[i] = uint8_t((favourite_[i] + kFavourites + (delta > 0 ? 1 : -1)) % kFavourites);
             keep_small(kSmallFavourites);
@@ -3588,6 +3593,11 @@ public:
             l.gap = uint16_t(gap > 9999 ? 9999 : gap), l.fast = int8_t(fast_);
             knob_logged_ = knob_logged_ < kKnobLog ? knob_logged_ + 1 : kKnobLog;
             knob_sum_[encoder] += delta * fast_;
+            return;
+        }
+        if (tempo) {
+            set_tempo(tempo_ + delta * tempo_fast());
+            show_value("TEMPO", tempo_, false);
             return;
         }
         if (pencil_synth() && encoder < 4) {           // the pencil on an instrument: its synthesis, group by group
@@ -3623,15 +3633,7 @@ public:
             force_one_ = false;
             return;
         }
-        switch (encoder) {
-        case 4:                                // VALUE: the track's volume (the swing: GLOBAL, group C)
-            if (mode_ == kOverview) {           // the house: free (the unit's own VOLUME knob is the global volume)
-            } else {
-                mix_turn(kMixVolume, delta);
-            }
-            break;
-        default: break;
-        }
+        if (encoder == 4 && mode_ != kOverview) mix_turn(kMixVolume, delta);   // VALUE: the track's volume (GLOBAL: nothing, a brush on stage changes nothing)
     }
 
     // A track's effects (F8, page EFFETS): A HAUTEUR, B ECHO, C DUREE, D FILTRE;
@@ -3888,7 +3890,7 @@ public:
         const bool hushed = !global && groove_.silent(track_);
         const char *title = global ? "GLOBAL" : groove_.solo() == track_ ? "SOLO" : hushed ? "MUET" : track_title(groove_, track_);
         if (!global && step_held_ >= 0 && mode_ == kPlaying)   // the note editor: its page, where the track's name was
-            title = arrow_at_ && now_ - arrow_at_ < 1500 ? arrow_text_   // an arrow just pressed: FORCE or DUREE
+            title = arrow_at_ && now_ - arrow_at_ < 1500 ? arrow_text_   // just changed: NOTE, DUREE or FORCE
                   : step_page_ < 0 ? "EDITION" : step_page_ == 0 ? "NOTE" : step_page_ == 1 ? "REPETE" : step_page_ == 2 ? "LIGNE" : "MESURE";
         char drum[10] = {};
         if (!global && !hushed && mode_ == kTrack && one_drum()) {   // the pencil on one drum: its name
@@ -4776,11 +4778,11 @@ private:
             "VALUE: MIX DE PISTE", "LOOPER PAD 8: CHANSON", nullptr};
         static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: MIDI >", "  SYNTHESE > PISTE", "BOUTONS: SOMBRES MIDI", "  GRIS SYNTHESE", "  BLANCS PISTE", "A DROITE: VU-METRE", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
             "  LE MOUVEMENT", "CLR 1X: AUTOMATIONS", "A-D TENU: AU DEBUT", "MEME A-D: FERMER", "TRK TENU: SEQUENCE", nullptr};
-        static const char *const kStepH[] = {"EDITION (STEP TENU)", "HAUT/BAS: FORCE", "< >: DUREE", "OCTAVE <>: + OCTAVE", "TOURNE A-D: SON REGL.", "  +-100% SUR LA NOTE", "APPUIE UNE LETTRE:", "A NOTE: HAUTEUR", "  DECALE GAMME TON", "  (VOIX: DEBUT FIN)",
+        static const char *const kStepH[] = {"EDITION (STEP TENU)", "HAUT/BAS: 1/2 TON", "< >: DUREE", "VALUE: FORCE", "OCTAVE <>: + OCTAVE", "TOURNE A-D: SON REGL.", "  +-100% SUR LA NOTE", "APPUIE UNE LETTRE:", "A NOTE: HAUTEUR", "  DECALE GAMME TON", "  (VOIX: DEBUT FIN)",
             "B REPETE: ROULEMENT", "C LIGNE: PAS ETIRE", "  DECALE MIROIR", "D MESURE: TRANSPOSE", "  HAUT/BAS DECALE", "  MIROIR (C D: LIGNE)", "DECALE: LA FIN", "  REVIENT AU DEBUT", "LACHE LE STEP: FINI",
             "CLR: EFFACE LE REGL.", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "HAUT: COPIE MESURE", "BAS: COLLE MESURE", "< >: DOUBLE MESURE",
-            "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER", "  REGLAGE TOURNE", "A-D TENU: LE LIBERE", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", "PLAY TAPE: TAP TEMPO", nullptr};
+            "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER", "  REGLAGE TOURNE", "A-D TENU: LE LIBERE", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", "VALUE: TEMPO", "PLAY TAPE: TAP TEMPO", nullptr};
         static const char *const kTrackH[] = {"CRAYON (F8): INSTRU", "TRK2-4: TOUS LES SONS", "HAUT/BAS: UN PAR UN", "< >: FAMILLE", "OK: CHOISIR + ECOUTER",
             "PAD BATT.: SON PAD", "CRAYON TENU: SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kTrackVoiceH[] = {"CRAYON (F8): LE SON", "TOUS: LA LISTE DES 8", "PAD: SON + REGLAGES", "A VOLUME  B DEBUT",
@@ -4792,10 +4794,10 @@ private:
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",
             "CLR TENU: EFFACER", "CRAYON: RETOUR", nullptr};
         static const char *const kOverF[] = {"FUNC (GLOBAL)", "HAUT: COPIE BLOC", "BAS: COLLE BLOC", "< >: DOUBLE LE BLOC", "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER",
-            "  REGLAGE TOURNE", "A-D TENU: COMME AVANT", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", "PLAY TAPE: TAP TEMPO", nullptr};
-        static const char *const kSongsF[] = {"FUNC (MORCEAUX)", "HAUT: COPIE MORCEAU", "BAS: COLLE, AU CHOIX", "  NOTES TOUT REGLAGES", "< >: DOUBLE A COTE", "PLAY TAPE: TAP TEMPO", nullptr};
+            "  REGLAGE TOURNE", "A-D TENU: COMME AVANT", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", "VALUE: TEMPO", "PLAY TAPE: TAP TEMPO", nullptr};
+        static const char *const kSongsF[] = {"FUNC (MORCEAUX)", "HAUT: COPIE MORCEAU", "BAS: COLLE, AU CHOIX", "  NOTES TOUT REGLAGES", "< >: DOUBLE A COTE", "VALUE: TEMPO", "PLAY TAPE: TAP TEMPO", nullptr};
         static const char *const kTrackF[] = {"FUNC (CRAYON)", "TRK2-4, A-D: Y MET", "  LE DERNIER REGLAGE", "  TOURNE",
-            "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", "PLAY TAPE: TAP TEMPO", nullptr};
+            "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", "VALUE: TEMPO", "PLAY TAPE: TAP TEMPO", nullptr};
         const char *const *lines = kMelodicH;
         const char *const *func = kBaseF;
         if (help_back_ == kOverview) func = kOverF;
@@ -5690,17 +5692,40 @@ private:
     void step_arrow(int key) {
         step_turned_ = true;
         exact_turn_ = true;
-        const bool force = key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN;
-        if (force) {
-            turn(kVelocity, key == ENAGA_KEY_UP ? 10 : -10, "FORCE", false);
+        const bool note = key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN;
+        if (note && no_note_held()) { exact_turn_ = false; return; }
+        if (note) {                                      // the note itself, a semitone, as with a pad held (simon: always the notes)
+            turn(kPitch, key == ENAGA_KEY_UP ? 1 : -1, "HAUTEUR", true);
         } else {
             const int k = groove_.kind(track_), unit = k == kBass ? 4 : k == kPiano ? 2 : 1;   // (a step in the track's units)
             turn(kLength, key == ENAGA_KEY_RIGHT ? unit : -unit, "DUREE", false);
         }
         exact_turn_ = false;
-        const int row = selected_[track_], v = groove_.step_value(track_, row, force ? kVelocity : kLength, step_held_);
-        const int k = groove_.kind(track_);
-        label(arrow_text_, force ? "FORCE" : "DUREE", force ? v : k == kBass ? (v + 3) / 4 : k == kPiano ? (v + 1) / 2 : v, false);
+        say_step(note ? kPitch : kLength);
+    }
+    // A STEP held + OCTAVE (the bass, the voices): its note an octave up or down (simon: a gesture learnt works everywhere);
+    // past its range (2 octaves each way), it stays.
+    void step_octave(int by) {
+        if (no_note_held()) return;
+        const int row = selected_[track_], m = groove_.pitch_movement(track_, row, step_held_), v = (m == kNoMovement ? 0 : m) + 12 * by;
+        if (v >= kParamMin[kPitch] && v <= kParamMax[kPitch]) groove_.record_pitch(track_, row, step_held_, v == 0 ? kNoMovement : v);
+        say_step(kPitch);
+    }
+    // The STEP held has no note on the chosen line: said, and nothing done.
+    bool no_note_held() {
+        step_turned_ = true;                             // (let go: the step stays as it is)
+        if (groove_.step(track_, selected_[track_], step_held_)) return false;
+        step_said_until_ = now_ + 1200;
+        show_text("PAS DE NOTE ICI");
+        return true;
+    }
+    // The held STEP's own setting just changed (HAUTEUR, DUREE, FORCE), a moment in the title.
+    void say_step(int p) {
+        const int row = selected_[track_], k = groove_.kind(track_);
+        int v = groove_.step_value(track_, row, p, step_held_);
+        if (p == kPitch) v = groove_.pitch_movement(track_, row, step_held_), v = v == kNoMovement ? 0 : v;
+        if (p == kLength) v = k == kBass ? (v + 3) / 4 : k == kPiano ? (v + 1) / 2 : v;
+        label(arrow_text_, p == kPitch ? "NOTE" : p == kLength ? "DUREE" : "FORCE", v, p == kPitch);
         if (text_length(arrow_text_) > 8)                // (8 letters: FORCE127, the space left out)
             for (int i = 0; arrow_text_[i]; i++)
                 if (arrow_text_[i] == ' ') { for (int j = i; arrow_text_[j]; j++) arrow_text_[j] = arrow_text_[j + 1]; break; }
@@ -6444,7 +6469,7 @@ private:
     bool key_turned_[4] = {};                   // A-D: a knob turned, or a STEP held, since it was pushed
     uint32_t card_told_ = 0;                    // when a failed save was last said (kept)
     int step_page_ = -1;                        // the step editor's page (a STEP held): -1 the 4 to choose, 0 NOTE 1 REPETE 2 LIGNE 3 MESURE
-    uint32_t arrow_at_ = 0;                     // an arrow pressed (a STEP held): FORCE or DUREE shown a moment in the title
+    uint32_t arrow_at_ = 0;                     // a STEP held, its NOTE, DUREE or FORCE changed: shown a moment in the title
     char arrow_text_[16] = {};
     int step_key_ = -1, step_held_ = -1;        // a STEP key held, and its step
     bool step_turned_ = false;                  // a knob turned while it was (then no note on or off)

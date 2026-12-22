@@ -52,6 +52,7 @@ struct Head {
     uint32_t lengths[kSounds];
     int8_t synth[(Groove::kSynthLanes + 3) & ~3], strip[(Groove::kStripLanes + 3) & ~3];   // the lanes' values (their movements are the pattern's)
     int8_t pads[Groove::pads_bytes()];                 // GAMME PERSO, each block's
+    float loop_tempo[kRows];                           // the loops' own tempo, less than 0: they don't follow the song's
     int8_t assigned[kAssignBytes];                     // what FUNC + A-D put on the knobs
 };
 struct Box {

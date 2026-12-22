@@ -2484,6 +2484,10 @@ void Groove::loop_settings(int row, int step, uint32_t length, LoopSettings *l, 
         l->to = l->from + span < float(length - 1) ? l->from + span : float(length - 1);
     }
     l->ratio = enaga::dsp::semitones(float(pitch(t, row, step)) + (1.0f / 64.0f) * float(value(t, row, kDrumPan, step)));   // + its HAUTEUR (+-1 semitone)
+    if (const float base = loop_base_[row]; base > 0.0f) {      // SUIT TEMPO: the song's against its own (at once: eased, it would come late until its next note)
+        const float bent = (outside_ && stem_beat_ > 0.0f ? stem_beat_ : beat_step_) * (60.0f * float(ENAGA_SAMPLE_RATE)) / base;
+        if (bent > 0.0f && (bent > 1.00001f || bent < 0.99999f)) l->ratio *= enaga::dsp::clamp(bent, 0.25f, 4.0f);
+    }
     l->filter = float(value(t, row, kFilter, step)) * 0.01f;
     l->robot = amount(t, row, kFx1, step);                  // ROBOT
     l->reverse = value(t, row, kReverse, step) > 0;                      // ENVERS
@@ -3281,6 +3285,7 @@ void Groove::compute(int t, uint32_t at, uint32_t frames, float *left, float *ri
         beat_now_ = beat + float(from) * beat_step_;
         if (t == kDrums) mix_drums(left - base, right - base, base + from, n);
         else if (is_voice(t)) {
+            if (t == kVoice3) ease_beat(n);
             mix_voice(t, left - base, right - base, base + from, n);
             if (t == kVoice3 && stems_any_) mix_stems(left - base, right - base, base + from, n);
         }
@@ -4139,6 +4144,14 @@ const int16_t *Groove::stem_span(const Stem &s, int32_t from, uint32_t count, in
     return hold;
 }
 
+// The tempo the LOOPER's sounds follow, eased: about 50 ms, and a second for the small wavering of another machine's clock.
+void Groove::ease_beat(uint32_t n) {
+    const float to = beat_step_, d = to - stem_beat_, far = d < 0.0f ? -d : d;
+    const float k = float(n) * (outside_ && far < 0.03f * to ? 1.0f / 48000.0f : 1.0f / 2400.0f);
+    if (far < 1e-6f * to || stem_beat_ <= 0.0f || far > 3.0f * to) stem_beat_ = to;
+    else stem_beat_ += d * (k < 1.0f ? k : 1.0f);
+}
+
 // Every stem that plays, stereo, straight from memory (loops.ti.c): about 3 cycles a frame each, a dozen when it is bent to
 // another tempo. The position goes on by the eased tempo, the same sums for all those made at the same one, so they stay
 // together to the frame; what the sum loses to the song's beat over minutes (another machine's clock above all) is caught up by
@@ -4150,12 +4163,6 @@ void Groove::mix_stems(float *left, float *right, uint32_t from, uint32_t n) {
     float l[kRenderFrames], r[kRenderFrames];
     int16_t hold[2 * (uint32_t(kStemRateMost) * kRenderFrames + 32)];
     bool any = false;
-    {
-        const float to = beat_step_, d = to - stem_beat_, far = d < 0.0f ? -d : d;
-        const float k = float(n) * (outside_ && far < 0.03f * to ? 1.0f / 48000.0f : 1.0f / 2400.0f);
-        if (far < 1e-6f * to || stem_beat_ <= 0.0f || far > 3.0f * to) stem_beat_ = to;
-        else stem_beat_ += d * (k < 1.0f ? k : 1.0f);
-    }
     for (int row = 0; row < kRows; row++) {
         StemPlay &p = stem_play_[row];
         const Stem &stem = stem_[row];

@@ -95,7 +95,7 @@ private:
 class StemTracks {
 public:
     enum Pad : uint8_t { kFree, kAsked, kRead, kLoading, kPlays, kMissing, kUnreadable, kNoRoom };
-    static constexpr uint32_t kMostBytes = 66u << 20;  // (beside the pads' loops; 82 MB are free, the rest for an export and the sounds stretched)
+    static constexpr uint32_t kMostBytes = 62u << 20;  // (beside the pads' loops; 82 MB are free, the rest for an export and the sounds stretched)
     static constexpr uint32_t kPadFrames = kLoopMaxFrames;       // stereo in a pad's loop; mono, twice that
     static constexpr uint32_t kRingFrames = 1u << 20;  // of one read from the card
     static constexpr int kWave = 80;
@@ -110,6 +110,7 @@ public:
     void drop(int row);                                // that pad free again (the file stays in its folder)
     void limit(uint32_t bytes) { most_ = bytes; }      // (the tests)
     bool holds(int row) const { return ref_.pads[row].name[0] != 0; }
+    bool kept() const { for (int r = 0; r < kRows; r++) if (holds(r) || ref_.pads[r].tempo > 0.0f) return true; return false; }   // something for PISTES.BIN
     bool any() const { for (int r = 0; r < kRows; r++) if (holds(r)) return true; return false; }
     Pad pad(int row) const { return Pad(state_[row]); }
     bool loading() const { for (int r = 0; r < kRows; r++) if (state_[r] >= kAsked && state_[r] <= kLoading) return true; return false; }
@@ -120,6 +121,8 @@ public:
     uint32_t round(int row) const { return state_[row] >= kRead && state_[row] <= kPlays ? uint32_t(float(sources_[row].round) / sources_[row].speed) : 0; }
     bool follows(int row) const { return ref_.pads[row].follows != 0; }
     void set_follows(int row, bool on, float song_tempo);
+    // A loop recorded or loaded on the pad (no name: the pad's own file): the tempo it was made at, whether it follows the song's.
+    void set_loop(Groove &g, int row, float tempo, bool follows);
     const uint8_t *wave(int row) const { return wave_[row]; }   // its shape, 0 to 255
     // The card, since the last take: the least any of them had ahead (in 48 kHz frames), the longest read (ms).
     uint32_t least_ahead() const { return least_; }

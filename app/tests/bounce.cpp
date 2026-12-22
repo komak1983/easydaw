@@ -260,6 +260,13 @@ int main() {
         t.check("a pad dropped", !g.stem(0) && !s.holds(0) && s.holds(1));
         s.close();
         t.check("all given back", !g.stem(1) && !s.any());
+        StemTracks fresh, again;                           // a loop's SUIT TEMPO, in a song that had nothing of all this: kept, read again
+        fresh.set_loop(g, 2, 97.0f, true);
+        t.check("a loop's tempo is kept", fresh.kept() && !fresh.any() && fresh.ref().magic == kStemMagic && fresh.follows(2));
+        again.open(g, fresh.ref());
+        t.check("and read again", again.follows(2) && again.ref().pads[2].tempo == 97.0f && !again.holds(2) && !again.loading());
+        fresh.set_loop(g, 2, 97.0f, false);
+        t.check("turned off, its tempo stays", fresh.kept() && !fresh.follows(2) && fresh.ref().pads[2].tempo == 97.0f);
     }
     {   // the longest song (simon: 4 blocks of 4 bars at 60 BPM), seven tracks, echoes of 8 s: it fits, and sounds as it was
         const uint32_t frames = 64 * 48000, length = 72 * 48000;

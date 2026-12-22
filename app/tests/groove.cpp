@@ -1082,6 +1082,57 @@ void every_check(Checks &t) {
             t.above("LOOPER: FIN at a quarter, the tone goes on", rms(slice(channel(run(w, 1.5), 0), 48000, 72000)), 0.05);
             w.release(kVoice3, 2);
         }
+        for (const float now : {120.0f, 90.0f, 150.0f, 133.0f}) {   // SUIT TEMPO: made at 120, a click a beat on a 330 Hz tone, 8 s
+            static Groove w;
+            w.init();
+            for (int tr = 0; tr < kTrackCount; tr++) w.clear_track(tr);
+            const uint32_t whole = 8 * 48000;
+            for (uint32_t i = 0; i < whole; i++) w.loop_frames(1)[i] = float((i % 24000 < 4800 ? 0.5 : 0.0) * std::sin(2.0 * M_PI * 330.0 * i / 48000.0));
+            w.set_loop_length(1, whole);
+            w.set_loop_base(1, 120.0f);
+            w.set_length(kVoice3, 64);
+            w.set_step(kVoice3, 1, 0, true);
+            w.record_movement(kVoice3, 1, kLength, 0, note_length_of(64));
+            run_clock(now, 0);
+            const double beat = 60.0 / double(now) * 48000.0;
+            const Buffer on = channel(run(w, float(17.5 * beat / 48000.0)), 0);   // a round and the start of the next
+            enaga::clock::stop();
+            (void)run(w, 0.1);
+            double worst = 0.0, first = 0.0, again = 0.0;
+            for (int k = 1; k < 17; k++) {            // each beat's click starts where the song's beat is
+                uint32_t at = uint32_t(k * beat - 2000.0);
+                while (at < on.size() && std::fabs(on[at]) < 0.01f) at++;
+                if (k == 1) first = double(at) - k * beat;
+                (k < 16 ? worst : again) = std::fmax(k < 16 ? worst : again, std::fabs(double(at) - k * beat - first));   // (16: the next round, its note's)
+            }
+            std::printf("  loop made at 120, song at %.0f: %.1f Hz, beats off by %.2f ms at most, the next round by %.2f\n", double(now), frequency(slice(on, uint32_t(3 * beat) + 800, uint32_t(3 * beat) + 3600)), worst / 48.0, again / 48.0);
+            t.near("LOOPER: SUIT TEMPO, as high as it is fast", frequency(slice(on, uint32_t(3 * beat) + 800, uint32_t(3 * beat) + 3600)), 330.0 * now / 120.0, 4);
+            t.below("LOOPER: SUIT TEMPO, on the song's beats to its end", worst / 48.0, 0.3);
+            t.below("LOOPER: SUIT TEMPO, its note again: within a block, as any note", again, GROOVE_TEST_BLOCK + 32.0);
+        }
+        for (const bool follows : {false, true}) {   // the tempo turned while it plays (120 to 150): the next beats where they fall, or its own speed
+            static Groove w;
+            w.init();
+            for (int tr = 0; tr < kTrackCount; tr++) w.clear_track(tr);
+            for (uint32_t i = 0; i < 8 * 48000; i++) w.loop_frames(1)[i] = float((i % 24000 < 4800 ? 0.5 : 0.0) * std::sin(2.0 * M_PI * 330.0 * i / 48000.0));
+            w.set_loop_length(1, 8 * 48000);
+            w.set_loop_base(1, follows ? 120.0f : 0.0f);
+            w.set_length(kVoice3, 64);
+            w.set_step(kVoice3, 1, 0, true);
+            w.record_movement(kVoice3, 1, kLength, 0, note_length_of(64));
+            run_clock(120.0f, 0);
+            Buffer on = channel(run(w, 1.75), 0);      // 3 beats and a half
+            const uint32_t turned = uint32_t(on.size());
+            enaga::clock::set_tempo(150.0f);
+            const Buffer then = channel(run(w, 1.0), 0);
+            enaga::clock::stop();
+            (void)run(w, 0.1);
+            uint32_t at = 0;
+            while (at < then.size() && std::fabs(then[at]) < 0.01f) at++;
+            const double want = follows ? 9600.0 : 12000.0;   // half a beat, at 150 or at its own 120
+            std::printf("  tempo turned at %u, SUIT TEMPO %s: the next click %.1f ms off\n", turned, follows ? "OUI" : "NON", (double(at) - want) / 48.0);
+            t.near("LOOPER: the tempo turned while it plays", at, want, 480);
+        }
         {                                             // its steps: each starts it again from its start; STOP ends it
             Groove w;
             w.init();

@@ -492,6 +492,7 @@ public:
         h.end = songs > end ? songs : end;
         groove_.lane_values(h.synth, h.strip);
         __builtin_memcpy(h.pads, groove_.pads_memory(), sizeof h.pads);
+        for (int r = 0; r < kRows; r++) h.loop_tempo[r] = stems_.holds(r) ? 0.0f : stems_.follows(r) ? stems_.ref().pads[r].tempo : -stems_.ref().pads[r].tempo;
         __builtin_memcpy(h.assigned, &assigned_, sizeof h.assigned);
         h.box = uint32_t(uintptr_t(box_)), h.build = kBuild, h.magic = rescue::kMagic;
         rescue::seal(*box_);
@@ -525,8 +526,12 @@ public:
             StemRef stems;                             // (a bounced folder on the LOOPER: only its name, on the card already)
             if (read_slot_bytes(h.slot, kStemFile, &stems, sizeof stems) && stems.magic == kStemMagic) {
                 stems_.open(groove_, stems);
-                keep_small(kSmallStems);
             }
+            for (int r = 0; r < kRows; r++) {
+                const float at = h.loop_tempo[r];
+                if (!stems_.holds(r)) stems_.set_loop(groove_, r, at < 0.0f ? -at : at, at > 0.0f);
+            }
+            keep_small(kSmallStems);
             Song &song = now_song_;
             copy_bytes(&song, h.song, sizeof song);
             groove_.load_from(song, &tempo_);
@@ -802,7 +807,7 @@ public:
     static constexpr const char *kLoopKnobName[4] = {"VOLUME", "DEBUT", "FIN", "HAUTEUR"};
     void loop_turn(int k, int delta) {
         if (pencil_two()) {
-            if (k == 3 && stem_here()) follow_turn(delta); else show_text("RIEN A REGLER ICI");
+            if (k == 3 && follow_here()) follow_turn(delta); else show_text("RIEN A REGLER ICI");
             return;
         }
         if (k > 0 && stem_here()) { show_text("PISTE: SANS EFFET"); return; }
@@ -3447,11 +3452,20 @@ public:
         keep_small(kSmallStems);
         wave_key_[0] = 0xffffffffu;
     }
+    void loop_made(int row, float tempo, bool follows) {   // a pad's loop recorded, loaded or taken off
+        const StemRef::Pad &p = stems_.ref().pads[row];
+        if (tempo <= 0.0f && p.tempo <= 0.0f) return;
+        stems_.set_loop(groove_, row, tempo, follows);
+        keep_small(kSmallStems);
+    }
+    bool follow_here() const { return track_ == kVoice3 && (stem_here() || groove_.loop_length(selected_[kVoice3]) > 1); }
     void follow_turn(int delta) {                      // D on its second page: it follows the tempo, or is always as it is
         const int row = selected_[kVoice3];
         const bool on = delta > 0;
         if (on != stems_.follows(row)) {
-            stems_.set_follows(row, on, float(tempo_));
+            const float made = stems_.ref().pads[row].tempo;
+            if (stems_.holds(row)) stems_.set_follows(row, on, float(tempo_));
+            else stems_.set_loop(groove_, row, made > 0.0f ? made : float(tempo_), on);   // (a loop of before, or loaded: from this tempo on)
             keep_small(kSmallStems);
             changes_++;
         }
@@ -3482,8 +3496,8 @@ public:
         if (stems_.holds(row)) stem_name(row, text, 21);
         else label(text, "BOUCLE", row + 1, false);
         canvas.text(2, top + 1, text, 15);
-        if (!stems_.holds(row)) {
-            say(canvas, 2, top + 31, groove_.loop_length(row) > 1 ? "RIEN A REGLER ICI" : "VIDE: PAD + REC", 9);
+        if (!stems_.holds(row) && groove_.loop_length(row) <= 1) {
+            say(canvas, 2, top + 31, "VIDE: PAD + REC", 9);
             return;
         }
         const bool on = stems_.follows(row);
@@ -3909,6 +3923,7 @@ public:
         for (uint32_t i = 0; i < n; i++) dst[i] = float(int(pcm[2 * i]) + int(pcm[2 * i + 1])) * (0.5f / 32768.0f);
         if (looper) {
             groove_.set_loop_length(live_row_, n);
+            loop_made(live_row_, 0.0f, false);         // (as it is, until SUIT TEMPO)
             keeper_.mark(kLoopFile[live_row_], dst, n);
             show_text("CHARGE: TRK7");
         } else {
@@ -4243,6 +4258,7 @@ public:
         groove_.stop_loop(row);
         drop_stem(row);
         groove_.set_loop_length(row, 0);
+        loop_made(row, 0.0f, false);
         keeper_.mark(kLoopFile[row], nullptr, 0);
         if (row == 0) keeper_.mark(kVoiceFile[2], nullptr, 0);
         show_value("VIDE: BOUCLE", row + 1, false);
@@ -5663,7 +5679,7 @@ private:
         if (now & kSmallNames) live_names_save(live_names_, sizeof live_names_);
         if (now & kSmallLiveIcons) live_icons_save(live_icons_, sizeof live_icons_);
         if (now & kSmallStems) {
-            if (stems_.any()) put(kStemFile, &stems_.ref(), sizeof(StemRef)); else forget_wav(kStemFile);
+            if (stems_.kept()) put(kStemFile, &stems_.ref(), sizeof(StemRef)); else forget_wav(kStemFile);
         }
         if (now & kSmallChanson) put(kChansonFile, chanson_, sizeof chanson_);
     }
@@ -5951,6 +5967,7 @@ private:
             n = whole < kLoopMaxFrames ? whole : kLoopMaxFrames;
         }
         groove_.set_loop_length(row, n);
+        loop_made(row, n > 0 ? float(tempo) : 0.0f, true);   // it goes with the song from now on (simon)
         wave_key_[0] = 0xffffffffu;
         if (n == 0) { show_text("PAS DE SON"); return; }
         for (int p : {int(kStart), int(kEnd), int(kDrumPan)}) {

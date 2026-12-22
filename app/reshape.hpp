@@ -22,9 +22,8 @@ struct Shape {
     float stretch = 1.0f;                              // 0.25 to 4 times as long, the pitch unchanged
     Way way = kHeld;
     // Each way's dirty twin (simon: a clean and a dirty one of the three). Hits: what rings between them made longer too, by
-    // pieces. Held: a pad of the same notes,
-    // no wave of it ever twice, with a little of their octave over it. Voice: held on the nearest
-    // note of the scale of twelve, with a fifth and an octave over it.
+    // pieces. Held: a pad of the same notes, no wave of it ever twice, soft grains of the recording over it. Voice: held on the
+    // nearest note of the scale of twelve.
     bool dirty = false;
     bool plain() const { return semitones == 0 && stretch == 1.0f; }
 };
@@ -70,9 +69,8 @@ private:
     double from_ = 0.0;                                // FRAPPE: the place read next
     uint32_t mid_out_ = 0;
 
-    static constexpr int kSung = 3;                    // the dirty VOIX: the voice on its nearest note, a fifth and an octave over it
-    double voice_out_[kSung] = {};                     // where each one's next grain goes
-    struct Grain { uint32_t first = 0, n = 0; double in = 0.0; float by = 1.0f, level = 0.0f; } grain_[8];   // TENU, dirty: lay_grains
+    double voice_out_ = 0.0;                           // where the next grain goes
+    struct Grain { uint32_t first = 0, n = 0; double in = 0.0; float level = 0.0f; } grain_[8];   // TENU, dirty: lay_grains
     uint32_t grain_at_ = 0, grain_hit_ = 0;
     uint32_t laid_ = 0;                                // TENU: the attack being laid
     float note_ = 0.0f;                                // the note the voice is held on, in semitones
@@ -98,7 +96,7 @@ private:
     void lay_grains(uint32_t from);
     void lay_over(uint32_t from);
     void step_voice();
-    void lay_grain(int which);
+    void lay_grain();
     uint16_t *period_tab_ = nullptr;
     uint32_t periods_ = 0;
 };

@@ -43,7 +43,7 @@ Buffer voice(size_t n) {
         a2 = a1, a1 = y;
         const double z = y + 2 * 0.98 * std::cos(2 * M_PI * 1200 / 48000) * b1 - 0.98 * 0.98 * b2;
         b2 = b1, b1 = z;
-        b[i] = float(z * 0.004);
+        b[i] = float(z * 0.001);
     }
     return b;
 }
@@ -80,7 +80,7 @@ int main() {
             if (out.size() < 24000) { continue; }
             if (w == 0 && !dirty && stretch * std::pow(2.0, high / 12.0) > 1) continue;   // (one long tone: moved, then silence)
             const double was = level(in, 24000, 72000), now = level(out, out.size() / 4, 3 * out.size() / 4);
-            t.below((what + ": about as loud (dB)").c_str(), std::fabs(20 * std::log10(now / was)), w == 2 && std::abs(high) == 24 ? 7.0 : dirty ? 3.5 : 2.5);   // (dirty: three voices, a random cloud)
+            t.below((what + ": about as loud (dB)").c_str(), std::fabs(20 * std::log10(now / was)), w == 2 && std::abs(high) == 24 ? 7.0 : w == 1 && dirty ? 4.0 : 2.5);   // (a random cloud, here half a second of it)
             if (w < 2 && mode != 3) t.near((what + ": its pitch").c_str(), frequency(middle(out)), 440 * std::pow(2.0, high / 12.0), 440 * std::pow(2.0, high / 12.0) * 0.006);
         }
     }

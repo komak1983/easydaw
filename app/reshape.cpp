@@ -10,7 +10,7 @@ namespace easydaw {
 namespace {
 constexpr uint32_t kMostPeriods = 16u * 48000u / kPitchHop;
 constexpr uint32_t kMostMarks = 16384;
-constexpr float kPadUnder = 0.55f, kGrain = 0.8f;       // TENU, dirty: the pad under its grains
+constexpr float kPadUnder = 0.76f, kGrain = 0.68f;       // TENU, dirty: the pad under its grains
 double placed(double at) { return double(int64_t(at + 0.5)); }   // (on a point: an attack is copied, not resampled)
 float magnitude(float x) { return x < 0.0f ? -x : x; }
 template <typename T> bool take(T *&p, uint32_t n) { return p || (p = new (std::nothrow) T[n]) != nullptr; }
@@ -74,7 +74,7 @@ void Reshaper::begin(const float *in, uint32_t n, const Shape &shape, float *out
     if (cloud) frame_ = 0;
     find_hits();
     if (shape.way == Shape::kVoice) find_marks(periods);
-    for (double &v : voice_out_) v = 0.0;
+    voice_out_ = 0.0;
     note_on_ = false, mark_at_ = 0, dice_ = 1, mark_was_ = high_was_[0] = high_was_[1] = 0xffffffffu;
 }
 
@@ -115,7 +115,7 @@ void Reshaper::find_hits() {
     hit_[hits_] = n_;
 }
 
-// The dirty VOIX and TENU add waves up: what goes over 0.8 is bent under 1 (the card keeps no more).
+// The dirty VOIX and TENU can come out louder: what goes over 0.8 is bent under 1 (the card keeps no more).
 void Reshaper::soften(uint32_t from) {
     if (!shape_.dirty || shape_.way == Shape::kHits) return;
     for (uint32_t i = from; i < made_; i++) {
@@ -274,7 +274,7 @@ void Reshaper::step_moved(uint32_t a, uint32_t b, uint32_t first, uint32_t end) 
 }
 
 // TENU, dirty: how loud each frequency is, and nothing of when: every look at the sound is laid with its waves shifted at random,
-// so that nothing repeats and the notes melt into a pad. Each frequency gives a part of itself an octave up. At 24 kHz, for looks
+// so that nothing repeats and the notes melt into a pad. No other note is added (simon). At 24 kHz, for looks
 // of 170 ms; in two goes each.
 void Reshaper::step_cloud() {
     constexpr int half = kSize / 2, hop = kSize / 4;
@@ -306,8 +306,7 @@ void Reshaper::step_cloud() {
         dice_ = dice_ * 1664525u + 1013904223u;
         const float t = float(dice_ >> 16) * (1.0f / 65536.0f), c = enaga::dsp::sin_turns(t + 0.25f), d = enaga::dsp::sin_turns(t);
         const float x = re * c - im * d, y = re * d + im * c;
-        spec_[2 * k] += 0.99f * x, spec_[2 * k + 1] += 0.99f * y;
-        if (2 * k + 1 < half) spec_[4 * k] += 0.12f * y, spec_[4 * k + 1] += 0.12f * x;
+        spec_[2 * k] = x, spec_[2 * k + 1] = y;
     }
     fft_.inverse(spec_, own_);
     {                                                  // (this look's notes start with their hit, not before)
@@ -322,8 +321,8 @@ void Reshaper::step_cloud() {
     for (int i = kSize - hop; i < kSize; i++) add_[i] = 0.0f;
 }
 
-// Grains of the recording over the pad, to be heard as such (simon): each its own length, place and level, one in six an octave up,
-// two or three at a time, never the same twice. None holds a hit: those are lay_over's.
+// Grains of the recording over the pad, to be heard as such (simon): each its own length, place and level,
+// one or two at a time, soft, never the same twice. None holds a hit: those are lay_over's.
 void Reshaper::lay_grains(uint32_t from) {
     const auto dice = [this] { dice_ = dice_ * 1664525u + 1013904223u; return float(dice_ >> 16) * (1.0f / 65536.0f); };
     const double longer = double(shape_.stretch);
@@ -332,31 +331,31 @@ void Reshaper::lay_grains(uint32_t from) {
         const double o = double(grain_at_);
         while (grain_hit_ + 1 < hits_ && placed(double(hit_[grain_hit_ + 1]) * longer) <= o) grain_hit_++;
         const double a = double(hit_[grain_hit_]), b = double(hit_[grain_hit_ + 1]);
-        const float n = 1700.0f + 3400.0f * dice(), by = dice() < 0.17f ? 2.0f * pitch_ : pitch_, read = n * by;
+        const float n = 3000.0f + 4400.0f * dice(), read = n * pitch_;
         const double low = a + ((b - a) * 0.25 < 1920.0 ? (b - a) * 0.25 : 1920.0), high = b - double(read) - 96.0;
         double at = o / longer + double((dice() - 0.5f) * 9600.0f - 0.5f * read);
         at = at < low ? low + double(dice()) * 0.25 * (high - low) : at > high ? high - double(dice()) * 0.25 * (high - low) : at;
         const float level = kGrain * (0.6f + 0.8f * dice());
         if (high > low) for (Grain &g : grain_) if (g.n == 0) {
-            g.first = grain_at_, g.n = uint32_t(n), g.in = at, g.by = by, g.level = by > pitch_ ? 0.6f * level : level;
+            g.first = grain_at_, g.n = uint32_t(n), g.in = at, g.level = level;
             break;
         }
-        grain_at_ += 900 + uint32_t(2100.0f * dice());
+        grain_at_ += 2600 + uint32_t(4000.0f * dice());
     }
     for (Grain &g : grain_) {
         if (g.n == 0) continue;
         uint32_t i = from > g.first ? from : g.first;
         const uint32_t end = g.first + g.n < made_ ? g.first + g.n : made_;
-        const float rise = 240.0f, fall = 1.0f / (float(g.n) - rise);   // (in 5 ms, then dying away: a grain is heard by its start)
+        const float turn = 1.0f / float(g.n);          // (in and out slowly: no grain knocks)
         while (i < end) {
             const uint32_t m = end - i < 256 ? end - i : 256;
-            const double in = g.in + double(i - g.first) * double(g.by);
+            const double in = g.in + double(i - g.first) * double(pitch_);
             const int64_t whole = int64_t(in);
-            piece(whole - (EASYDAW_TAPS / 2 - 1), uint32_t(float(m) * g.by) + EASYDAW_TAPS + 4, wide_);
-            easydaw_resampled(wide_, table_, own_, m, float(in - double(whole)), g.by);
+            piece(whole - (EASYDAW_TAPS / 2 - 1), uint32_t(float(m) * pitch_) + EASYDAW_TAPS + 4, wide_);
+            easydaw_resampled(wide_, table_, own_, m, float(in - double(whole)), pitch_);
             for (uint32_t k = 0; k < m; k++) {
-                const float t = float(i - g.first + k), d = t < rise ? t / rise : 1.0f - (t - rise) * fall;
-                out_[i + k] += own_[k] * g.level * d * (2.0f - d);
+                const float t = float(i - g.first + k) * turn, d = t * (1.0f - t) * 4.0f;
+                out_[i + k] += own_[k] * g.level * d * d;
             }
             i += m;
         }
@@ -524,9 +523,9 @@ void Reshaper::find_marks(const uint16_t *periods) {
 // VOIX. Grains two periods long, each laid a period of the new pitch after the last. Each is the two periods round its place in
 // the sound, mixed by how near they are: the wave goes from one to the next as it did, only slower, and none is heard twice.
 // Breath and consonants: never the same piece twice in a row either, a little further each time.
-// The dirty one: three voices, each with its own grains of the same wave.
-void Reshaper::lay_grain(int which) {
-    double &out = voice_out_[which];
+// The dirty one: on the nearest note at once (simon: no fifth nor octave added).
+void Reshaper::lay_grain() {
+    double &out = voice_out_;
     const float in_at = float(where(out, double(shape_.stretch)));
     while (mark_at_ + 2 < marks_ && float(mark_[mark_at_ + 1]) <= in_at) mark_at_++;
     const float m0 = marks_ ? float(mark_[mark_at_]) : 0.0f, m1 = mark_at_ + 1 < marks_ ? float(mark_[mark_at_ + 1]) : m0 + 480.0f;
@@ -549,20 +548,13 @@ void Reshaper::lay_grain(int which) {
         mark_was_ = mark;
     }
     float next = sung ? p / pitch_ : p;
-    float level = 1.0f;
-    if (shape_.dirty && sung) {                    // on the nearest note (until it is clearly on the next), then its fifth, its octave
+    if (shape_.dirty && sung) {                    // on the nearest note (until it is clearly on the next)
         const float is = 12.0f * enaga::dsp::log2(48000.0f / (next * 440.0f)), off = is - note_;
         if (!note_on_ || off > 0.65f || off < -0.65f) note_ = float(int32_t(is + 200.5f) - 200), note_on_ = true;
-        static constexpr float kOver[kSung] = {0.0f, 7.04f, 11.95f}, kLevel[kSung] = {0.68f, 0.45f, 0.36f};
-        next = 48000.0f / (440.0f * enaga::dsp::semitones(note_ + kOver[which])), level = kLevel[which];
-    } else if (shape_.dirty) {
-        note_on_ = false;
-        if (which > 0) { out += double(next); return; }   // (a consonant: once)
-    }
+        next = 48000.0f / (440.0f * enaga::dsp::semitones(note_));
+    } else note_on_ = false;
     piece(int64_t(here) - half, 2 * half, now_);
     if (both) {
-        piece(int64_t(m1) - half, 2 * half, was_);
-        for (uint32_t i = 0; i < 2 * half; i++) now_[i] += (was_[i] - now_[i]) * t;
         if (shape_.stretch * pitch_ > 1.02f || shape_.dirty) {     // its highs, more breath than note: another period's near there each time
             uint32_t other = mark_at_;
             for (int tries = 0; tries < 4; tries++) {
@@ -575,29 +567,25 @@ void Reshaper::lay_grain(int which) {
                 other = mark_at_;
             }
             high_was_[1] = high_was_[0], high_was_[0] = other;
-            piece(int64_t(mark_[other]) - half - 8, 2 * half + 16, was_);
-            piece(int64_t(m0) - half - 8, 2 * half + 16, spec_);
-            piece(int64_t(m1) - half - 8, 2 * half + 16, turn_);
-            float mine = 1e-9f, its = 1e-9f;
-            for (uint32_t i = 0; i < 2 * half; i++) {
-                // (what 17 points in a triangle leave out: from about 2 kHz up)
-                float low_its = 0.0f, low = 0.0f;
-                for (int k = 0; k < 17; k++) {
-                    const float w = float(k < 8 ? k + 1 : 17 - k) * (1.0f / 81.0f);
-                    low_its += w * was_[i + k], low += w * (spec_[i + k] + (turn_[i + k] - spec_[i + k]) * t);
-                }
-                const float a = spec_[i + 8] - low, b = was_[i + 8] - low_its;   // (about: for its level)
-                mine += a * a, its += b * b;
-                now_[i] = low, power_[i] = b;
-            }
-            float g = enaga::dsp::sqrt(mine / its);
-            g = g > 2.0f ? 2.0f : g;
-            for (uint32_t i = 0; i < 2 * half; i++) now_[i] += power_[i] * g;
+            const uint32_t n = 2 * half;
+            piece(int64_t(m0) - half - 8, n + 16, spec_);
+            piece(int64_t(m1) - half - 8, n + 16, turn_);
+            easydaw_between(spec_, turn_, t, own_, n + 16);
+            piece(int64_t(mark_[other]) - half - 8, n + 16, was_);
+            easydaw_lows(own_, now_, n);
+            easydaw_lows(was_, power_, n);
+            const float mine = easydaw_highs(spec_ + 8, now_, own_, n), its = easydaw_highs(was_ + 8, power_, turn_, n);
+            const float g = enaga::dsp::sqrt((mine + 1e-9f) / (its + 1e-9f));   // (about: for its level)
+            easydaw_add_level(now_, turn_, g > 2.0f ? 2.0f : g, n);
+        } else {
+            piece(int64_t(m1) - half, 2 * half, was_);
+            easydaw_between(now_, was_, t, own_, 2 * half);
+            __builtin_memcpy(now_, own_, 2 * half * sizeof(float));
         }
     }
-    enaga::dsp::Fft::hann(lap_, int(2 * half));
+    easydaw_picked(window_, lap_, 2 * half, float(kSize) / float(2 * half));
     float loud = enaga::dsp::sqrt(next / p);          // (about as loud as it was; far apart, no louder than a little)
-    loud = (loud > 1.2f ? 1.2f : loud) * level;
+    loud = loud > 1.2f ? 1.2f : loud;
     const int64_t to = int64_t(out) - int64_t(half) - int64_t(mid_out_);
     const uint32_t skip = to < 0 ? uint32_t(-to) : 0;
     if (skip < 2 * half) easydaw_add_times(add_ + (to < 0 ? 0 : to), now_ + skip, lap_ + skip, loud, 2 * half - skip);
@@ -605,16 +593,8 @@ void Reshaper::lay_grain(int which) {
 }
 
 void Reshaper::step_voice() {
-    const int voices = shape_.dirty ? kSung : 1;
-    double first = 0.0;
-    for (int done = 0; ; done++) {                     // (always the one furthest behind)
-        int k = 0;
-        for (int v = 1; v < voices; v++) if (voice_out_[v] < voice_out_[k]) k = v;
-        first = voice_out_[k];
-        if (done >= 4 || first - double(mid_out_) >= double(kSize - 2048)) break;
-        lay_grain(k);
-    }
-    const double safe = first - 1024.0 - double(mid_out_);   // (the longest period: 16 ms, 800)
+    for (int done = 0; done < 4 && voice_out_ - double(mid_out_) < double(kSize - 2048); done++) lay_grain();
+    const double safe = voice_out_ - 1024.0 - double(mid_out_);   // (the longest period: 16 ms, 800)
     if (safe < 64.0) return;
     const uint32_t m = uint32_t(safe) < 1024 ? uint32_t(safe) : 1024;
     emit(add_, m);

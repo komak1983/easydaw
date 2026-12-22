@@ -143,11 +143,11 @@ Sur la batterie, il règle le son choisi (le dernier pad touché). Un réglage c
 | Groupe | Batterie (le son choisi) | Basse | Piano | Nappe | SPLIT | KEY | LOOPER |
 |---|---|---|---|---|---|---|---|
 | **A TIMBRE** | TIMBRE SON, DOSE BRUIT, VARIATION, FILTRE | BRILLANT, DETUNE, SUB, OCTAVE + | BRILLANT, DETUNE, SUB, OCTAVE + | BRILLANT, DETUNE, SUB, OCTAVE + | ROBOT, VOIX ROBOT, DEBUT, FIN | UNISSON, ECART, DEBUT, FIN | ROBOT, VOIX ROBOT, DEBUT, FIN |
-| **B MOUVEMENT** | FLANGER, TEMPS FLANG | VIBRATO, SYNC, WAH, BALAYE | VIBRATO, TON, TREMOLO, VIT TREMOLO | VIBRATO, RETARD VIB, VAGUE, VIT VAGUE | -, -, TREMOLO, VIT TREMOLO | GRAIN SON, TAILLE GRAIN, TREMOLO, VIT TREMOLO | -, -, TREMOLO, VIT TREMOLO |
-| **C ENVELOPPE** | ATTAQUE CLIC, CHUTE HAUTEUR, ENVELOPPE | ATTAQUE, RELACHE, CLAQUE, GLISSE | ATTAQUE, RELACHE, DECLIN, DURETE | ATTAQUE, RELACHE, PARTIELS, DURETE | ATTAQUE, RELACHE | ATTAQUE, RELACHE | ATTAQUE, RELACHE |
-| **D ONDE** | -, DISTO SON, CRUNCH SON, ABIME | FORME, DISTO OSC, LARGEUR ONDE, RESONANCE | MARTEAU, CORPS, AMORTI, INHARMONIE | SOUFFLE, VOYELLE, EVOLUTION, RESONANCE | ENVERS, -, BEGAIE | ENVERS, -, NUAGE SON, HAUT NUAGE | ENVERS, ENVEL BEGAIE, BEGAIE, RALENTI |
+| **B MOUVEMENT** | FLANGER, TEMPS FLANG | VIBRATO, SYNC, WAH, BALAYE | VIBRATO, TON, TREMOLO, VIT TREMOLO | VIBRATO, RETARD VIB, VAGUE, VIT VAGUE | VIBRATO, RETARD VIB, TREMOLO, VIT TREMOLO | GRAIN SON, TAILLE GRAIN, TREMOLO, VIT TREMOLO | VIBRATO, RETARD VIB, TREMOLO, VIT TREMOLO |
+| **C ENVELOPPE** | ATTAQUE CLIC, CHUTE HAUTEUR, ENVELOPPE | ATTAQUE, RELACHE, CLAQUE, GLISSE | ATTAQUE, RELACHE, DECLIN, DURETE | ATTAQUE, RELACHE, PARTIELS, DURETE | ATTAQUE, RELACHE, DECLIN, CHUTE HAUTEUR | ATTAQUE, RELACHE, DECLIN, GLISSE | ATTAQUE, RELACHE, DECLIN |
+| **D ONDE** | -, DISTO SON, CRUNCH SON, ABIME | FORME, DISTO OSC, LARGEUR ONDE, RESONANCE | MARTEAU, CORPS, AMORTI, INHARMONIE | SOUFFLE, VOYELLE, EVOLUTION, RESONANCE | ENVERS, VARIATION, BEGAIE | ENVERS, VARIATION, NUAGE SON, HAUT NUAGE | ENVERS, ENVEL BEGAIE, BEGAIE, RALENTI |
 
-- `ENVERS` (voix) : le son joué à l'envers, OUI à droite, NON à gauche.
+- `ENVERS` (voix) : le son joué à l'envers, OUI à droite, NON à gauche. `DECLIN` : à fond, le son tient ; plus bas, il s'éteint de plus en plus vite, même tenu. `GLISSE` (KEY) : la note part de la précédente. `CHUTE HAUTEUR` (SPLIT) : le son part de plus haut ou de plus bas. `VARIATION` : chaque coup un peu différent (départ, hauteur, force).
 - `SUB` ajoute la même note une octave plus bas ; `OCTAVE +` ajoute l'octave du dessus, avec du grain. `RETARD VIB` : le vibrato n'arrive que sur les notes tenues.
 - Piano : `MARTEAU` = la frappe (sur la `GUITARE` : le doigt, puis un médiator, puis un **archet** qui fait tenir la corde) ; `CORPS` = une caisse en bois qui résonne ; `AMORTI` = les aigus s'éteignent plus vite.
 - Nappe : `SOUFFLE` = de l'air dans le son ; `VOYELLE` = le son « parle » (a, o, ou) ; sur le `CHOEUR`, elle choisit la voyelle chantée, de A à E, I, O puis U, comme un filtre qui parle (à enregistrer pas à pas) ; `EVOLUTION` = le son change lentement tout seul.

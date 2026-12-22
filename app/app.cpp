@@ -192,6 +192,7 @@ constexpr const char *kSynthFile = "DRUMSYN.BIN";   // each drum's own TIMBRE BR
 constexpr const char *kDrumFile = "DRUMX.BIN";     // the drums' pages past 16 steps of each bar
 constexpr const char *kBlocksFile = "BLOCS.BIN";   // the song's blocks 1-4 (the song file holds the one playing)
 constexpr const char *kKnobFile = "PASAD.BIN";     // STEP + A-D: each step's offset of the knobs' settings, every block's
+constexpr const char *kAssignFile = "BOUTONS.BIN"; // what FUNC + A-D put on the base screen's knobs, each track's
 constexpr const char *kPadsFile = "PADS.BIN";      // GAMME PERSO, every block's (the song file holds the live one's)
 constexpr const char *kNudgeFile = "DECALE.BIN";   // each note's DECALE (a moment before or after its step), every block's
 constexpr uint32_t kCountAll = 1u << 30;  // a StepClock length that never wraps: step_at gives steps since the start
@@ -485,6 +486,7 @@ public:
         h.end = songs > end ? songs : end;
         groove_.lane_values(h.synth, h.strip);
         __builtin_memcpy(h.pads, groove_.pads_memory(), sizeof h.pads);
+        __builtin_memcpy(h.assigned, &assigned_, sizeof h.assigned);
         h.box = uint32_t(uintptr_t(box_)), h.build = kBuild, h.magic = rescue::kMagic;
         rescue::seal(*box_);
     }
@@ -519,6 +521,7 @@ public:
             groove_.load_from(song, &tempo_);
             groove_.restore_store(h.store, h.blocks_used != 0);
             groove_.adopt_pads(h.pads);
+            __builtin_memcpy(&assigned_, h.assigned, sizeof h.assigned);
             groove_.set_lane_values(h.synth, h.strip);
             __builtin_memcpy(groove_.nudge_memory(), left_.nudges, Groove::nudge_bytes());
             groove_.nudge_adopt();
@@ -671,6 +674,7 @@ public:
         groove_.reset_knobs();                           // (STEP + A-D: each block's, after the blocks)
         if (load_bytes(kKnobFile, groove_.knob_memory(), Groove::knob_bytes())) groove_.knob_adopt();
         knob_serial_ = groove_.knob_serial();
+        load_assigned();
         if (load_bytes(kDrumFile, groove_.ext_memory(), groove_.ext_file_bytes())) groove_.ext_adopt();
         ext_serial_ = groove_.ext_serial();
         block_view_ = groove_.block();
@@ -1029,18 +1033,93 @@ public:
     bool bank_shown() const { return macros_here() && shown_bank() >= 0; }
     // The root's A-D: as made, or what FUNC + A-D pushed assigned (a copy of the setting just turned; one for each slot).
     int macro_target(int k) const {
-        const int a = assigned_[assign_owner()][k];
-        if (a > 0 && !(song_owner() && a - 1 >= kSongTargets)) return a - 1;
-        return song_owner() ? kSongDirect[k] : -1;   // a track's: free until assigned (its mix is in PISTE C, simon)
+        if (!song_owner()) return knob_of(track_, k);
+        const int a = assigned_.target[kTrackCount][k];
+        return a > 0 && a <= kSongTargets ? a - 1 : kSongDirect[k];
+    }
+    // The 4 settings a track's A-D start with (simon: played at once, no menu; FUNC + A-D puts another): the same part on
+    // every track. A the filter, B what moves, C the note's shape, D the sound's star. Each heard on its sound (measured);
+    // they follow the instrument, and change nothing until turned.
+    int start_knob(int t, int k) const {
+        const int kind = groove_.kind(t), i = groove_.instrument(t);
+        if (k == 0) return kind == kBass || kind == kPiano || kind == kPad ? 3 : int(kFreqT);                    // FILTRE
+        if (groove_.chip(t)) { static const int8_t kC[3] = {kModT + 9, 9, kModT + 4}; return kind == kPad && k == 2 ? 8 : kC[k - 1]; }   // ARP CONSOLE, RELACHE (NAPPE: ATTAQUE), FORME
+        static const int8_t kBassD[] = {40, 40, 40, 40, 10, 40};                                                 // DISTO OSC (CONTREBAS: CLAQUE, to the bow)
+        static const int8_t kPianoD[] = {kModT2 + 1, 39, kModT2 + 1, 39, 39, 39, kModT2};                        // CORPS, INHARMONIE (METAL: xylophone to gong), MARTEAU (GUITARE: to the bow)
+        static const int8_t kPadC[] = {8, 8, 9, 8, 9, 9, 9, 8};                                                  // ATTAQUE (RELACHE where it says little)
+        static const int8_t kPadD[] = {39, 39, 39, kModT2 + 1, 39, 39, 39, 39};                                  // DURETE (CHOEUR: VOYELLE)
+        static_assert(sizeof kBassD == kBassModelCount - 1 && sizeof kPianoD == kPianoModelCount - 1 && sizeof kPadC == kPadModelCount - 1 && sizeof kPadD == kPadModelCount - 1);
+        switch (kind) {
+        case kDrums: return k == 1 ? int(kFlangeT) : k == 2 ? (i >= 4 ? int(kSynthT) : kSynthT2 + 1) : 6;        // FLANGER, CHUTE HAUTEUR (PERCUS, NATURE: TIMBRE SON), CRUNCH SON
+        case kBass: return k == 1 ? 7 : k == 2 ? 9 : kBassD[i];                                                  // WAH, GLISSE
+        case kPiano: return k == 1 ? 6 : k == 2 ? 38 : kPianoD[i];                                               // TREMOLO, DECLIN
+        case kPad: return k == 1 ? 6 : k == 2 ? kPadC[i] : kPadD[i];                                             // VAGUE
+        default: return k == 1 ? (kind == kVoice2 ? 6 : kStripT + Groove::kBassVibrato) : k == 2 ? 8 : voice_star<Groove>(kind);   // VIBRATO (KEY: GRAIN SON), ATTAQUE, SCRATCH
+        }
+    }
+    // The voices' D: SCRATCH, once the engine has it (claude/scratch); until then BEGAIE, KEY: NUAGE SON.
+    template <class G> static constexpr int voice_star(int kind) {
+        if constexpr (requires { G::kScratch; }) return kStripT + G::kScratch;
+        else return kind == kVoice ? 6 : 7;
+    }
+    // What a track's knob moves: the one put there (FUNC + A-D), else its start; that one put on another knob, this one
+    // takes that knob's start in return (never twice the same setting). -1: free.
+    int knob_of(int t, int k) const {
+        const int8_t *slots = assigned_.target[t];
+        if (slots[k] != 0) return slots[k] - (slots[k] > 0 ? 1 : 0);
+        int d = start_knob(t, k);
+        for (int turn = 0; turn < 3; turn++)
+            for (int j = 0; j < 4; j++) if (slots[j] == d + 1) { d = start_knob(t, j); break; }
+        return d;
+    }
+    // The knobs put by hand, in the song's folder. A song kept before this file: its STEP + A-D offsets said nothing any
+    // more (what they moved was not kept), so those knobs stay free rather than move a setting nobody chose.
+    void load_assigned() {
+        assigned_ = {};
+        Assigned read;
+        if (load_bytes(kAssignFile, &read, sizeof read) && read.magic == Assigned{}.magic) assigned_ = read;
+        else if (groove_.knobs_any()) {
+            const int8_t *n = groove_.knob_memory();
+            for (uint32_t i = 0; i < Groove::knob_bytes(); i++)
+                if (n[i]) assigned_.target[i / (4 * kMaxSteps) % kTrackCount][i / kMaxSteps % 4] = -1;
+        }
+        kept_assigned_ = assigned_;
+    }
+    // An instrument loaded: a knob put by hand stays on its setting, by its name (its number is another engine's); one
+    // this instrument doesn't have: the knob's start.
+    struct Named { char name[4][16]; };
+    void name_assigned(Named &was) {
+        for (int k = 0; k < 4; k++) {
+            const int a = assigned_.target[track_][k] - 1;
+            const char *n = a >= 0 ? target_name(a) : "";
+            int i = 0;
+            for (; n[i] && i < 15; i++) was.name[k][i] = n[i];
+            was.name[k][i] = 0;
+        }
+    }
+    void rename_assigned(const Named &was) {
+        const int mode = mode_, menu = menu_, bank = bank_;
+        for (int k = 0; k < 4; k++) {
+            if (!was.name[k][0]) continue;
+            int found = -1;
+            for (int at = 0; at < 48 && found < 0; at++) {   // (the three menus' settings)
+                mode_ = kPlaying, menu_ = at / 16, bank_ = at / 4 % 4;
+                const int t = bank_target(bank_, at % 4);
+                bank_ = -1;
+                if (t >= 0 && same_text(target_name(t), was.name[k])) found = t;
+            }
+            assigned_.target[track_][k] = int8_t(found + 1);
+        }
+        mode_ = decltype(mode_)(mode), menu_ = menu, bank_ = bank;
     }
     static constexpr int kSongTargets = 64;
     int assign_owner() const { return song_owner() ? kTrackCount : track_; }
     void assign_knob(int k) {
         if (step_held_ >= 0 || last_target_ < 0 || last_owner_ != assign_owner()) { show_text("TOURNE UN REGLAGE"); return; }
-        int8_t *slots = assigned_[last_owner_];
+        int8_t *slots = assigned_.target[last_owner_];
         for (int j = 0; j < 4; j++) if (slots[j] == last_target_ + 1) slots[j] = 0;   // one place for it
         slots[k] = int8_t(last_target_ + 1);
-        assigned_one_[last_owner_][k] = last_one_;   // (the drums: one drum's setting stays one drum's, never the kit's)
+        assigned_.one[last_owner_][k] = last_one_;   // (the drums: one drum's setting stays one drum's, never the kit's)
         char text[22] = "ASSIGNE A ";
         text[10] = char('A' + k), text[11] = 0;
         show_text(text);
@@ -1060,7 +1139,7 @@ public:
         head[n++] = ' ', head[n++] = char('A' + assigned_key_), head[n] = 0;
         say_mid(canvas, 64, 49, head, 11);
         say_mid(canvas, 64, 62, target_name(assigned_target_), 15);
-    }   // track: A-D free until assigned, VALUE the volume (FORCE: a STEP held)
+    }   // track: A-D its 4 (start_knob, FUNC + A-D), VALUE the volume (FORCE: a STEP held)
     // The group's 4 (-1: none there).
     int bank_target(int bank, int k) const {
         if (bank == kBaseBank) return song_owner() ? kSongDirect[k] : 16 + k;   // VALUE pushed: the track's MIX, everywhere (simon)
@@ -2181,6 +2260,8 @@ public:
             instru_entry(instru_cursor_, &k, &n);
             // An instrument loaded (another engine, or the same one, even the one playing): the whole track as made,
             // as a 90s synth (simon), only the notes kept.
+            Named was;
+            name_assigned(was);
             groove_.set_kind(track_, k);
             groove_.reset_strip(track_);
             groove_.clear_knob_mods(track_);             // (STEP + A-D too)
@@ -2192,6 +2273,7 @@ public:
                 groove_.chip_defaults(track_);          // and its knobs where its family starts them
             }
             choose(n);                                   // and hear it
+            rename_assigned(was);
             return true;
         }
         return key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D;
@@ -2861,6 +2943,7 @@ public:
         if (i == kCopyFiles - 6) return kNudgeFile;
         if (i == kCopyFiles - 7) return kKnobFile;
         if (i == kCopyFiles - 8) return kPadsFile;
+        if (i == kCopyFiles - 9) return kAssignFile;
         if (i == kCopyFiles - 4) return kStripFile;
         if (i == kCopyFiles - 5) return kChansonFile;
         if (i == kCopyFiles - 2) return kDrumFile;
@@ -2869,7 +2952,7 @@ public:
     }
     // Which part a file is: 0 both (the song, SYNTHESE's and PISTE's lanes: values and movements), else a paste's mode.
     static int copy_part(int i) {
-        if (i == 0 || i == kCopyFiles - 1 || i == kCopyFiles - 4 || i == kCopyFiles - 7) return 0;
+        if (i == 0 || i == kCopyFiles - 1 || i == kCopyFiles - 4 || i == kCopyFiles - 7 || i == kCopyFiles - 9) return 0;
         if (i == kCopyFiles - 6 || i == kCopyFiles - 2 || i == kCopyFiles - 3 || i == kCopyFiles - 8) return kPasteNotes;   // (PADS.BIN: with the blocks, as their GAMME)
         return kPasteSettings;
     }
@@ -2937,6 +3020,11 @@ public:
             groove_.strip_flush();
             paste_lanes(groove_.strip_memory(), kStripFile, Groove::kStripLanes, true);
             groove_.strip_adopt();
+            if (copy_mode_ == kPasteSettings) {        // (its knobs too: they go with its instruments)
+                Assigned theirs;
+                if (!read_slot_bytes(copy_from_, kAssignFile, &theirs, sizeof theirs) || theirs.magic != assigned_.magic) theirs = {};
+                assigned_ = theirs;
+            }
             tempo_ = tempo_ < kTempoMin ? kTempoMin : tempo_ > kTempoMax ? kTempoMax : tempo_;
             for (int t = 0; t < kTrackCount; t++)
                 for (int r = 0; r < kRows; r++)
@@ -3323,9 +3411,9 @@ public:
     void delete_slot(int which) {
         static const char *const kFiles[] = {kSongFile, kVoiceFile[0], kVoiceFile[1], kVoiceFile[2], kLoopFile[0],
                                              kLoopFile[1], kLoopFile[2], kLoopFile[3], kLoopFile[4], kLoopFile[5],
-                                             kLoopFile[6], kLoopFile[7], kBlocksFile, kDrumFile, kSynthFile, kStripFile, kChansonFile, kNudgeFile, kKnobFile, kPadsFile};
+                                             kLoopFile[6], kLoopFile[7], kBlocksFile, kDrumFile, kSynthFile, kStripFile, kChansonFile, kNudgeFile, kKnobFile, kPadsFile, kAssignFile};
         if (which == slot()) keeper_.forget(), small_ &= ~kSmallChanson;
-        forget_slot(which, kFiles, 12 + kRows);
+        forget_slot(which, kFiles, int(sizeof kFiles / sizeof kFiles[0]));
         has_song_[which] = false;
         if (which == slot()) {                // the one here: it starts again, empty
             enaga::clock::stop();
@@ -3656,7 +3744,7 @@ public:
             key_long_[key] = true;
             if (func_) {                               // FUNC + A-D held: that knob back as made (its assignment gone)
                 func_used_ = true;
-                assigned_[assign_owner()][k] = 0, assigned_one_[assign_owner()][k] = false;
+                assigned_.target[assign_owner()][k] = 0, assigned_.one[assign_owner()][k] = 0;
                 char text[22] = "A COMME AVANT";
                 text[0] = char('A' + k);
                 show_text(text);
@@ -4088,18 +4176,18 @@ public:
                 target_turn(bank_target(shown_bank(), encoder), delta);
                 return;
             }
-            // A track's A-D: free, each takes any setting of the 3 menus (turned there, then FUNC + that knob, simon).
-            const bool mine = assigned_[assign_owner()][encoder] > 0;
-            if (!mine && !song_owner() && step_held_ < 0) {   // a free one: how to fill it
+            // A track's A-D: 4 settings to play with at once; each takes any other of the 3 menus (turned there, then FUNC + that knob, simon).
+            if (macro_target(encoder) < 0 && !song_owner() && step_held_ < 0) {   // a free one: how to fill it
                 char text[22] = "A LIBRE: FUNC+A";   // (the house: one line; the base screen: two, below)
                 text[0] = char('A' + encoder), text[14] = char('A' + encoder);
                 show_text(text);
                 free_knob_ = encoder, free_until_ = now_ + 4000;
                 return;
             }
-            force_one_ = mine && assigned_one_[assign_owner()][encoder];
+            force_one_ = assigned_.target[assign_owner()][encoder] > 0 && assigned_.one[assign_owner()][encoder];
             target_turn(macro_target(encoder), delta);
             force_one_ = false;
+            if (!song_owner()) base_knob_ = encoder, base_until_ = now_ + 3000;   // (the help band: it can be changed)
             return;
         }
         if (encoder == 4 && mode_ != kOverview) mix_turn(kMixVolume, delta);   // VALUE: the track's volume (GLOBAL: nothing, a brush on stage changes nothing)
@@ -4481,6 +4569,12 @@ public:
         else {                                         // (OK only where it does something: a bar more, the last one off)
             const int shown = page(), bars = track_bars();
             if (picked()) { *out = {"{}:AUTRE CLR:OTE", "A-D:REGLE LA NOTE"}; return true; }
+            if (now_ < base_until_) {                  // A-D just turned (simon: remind that they can be given another setting)
+                static const char *const kOne[4] = {"A:ASSIGNABLE. AU MENU", "B:ASSIGNABLE. AU MENU", "C:ASSIGNABLE. AU MENU", "D:ASSIGNABLE. AU MENU"};
+                static const char *const kTwo[4] = {":TOURNE, PUIS FUNC+A", ":TOURNE, PUIS FUNC+B", ":TOURNE, PUIS FUNC+C", ":TOURNE, PUIS FUNC+D"};
+                *out = {kOne[base_knob_], kTwo[base_knob_]}, *held = true;
+                return true;
+            }
             *out = {"STEP:POSE {}:NOTES", groove_.paged(track_) && shown < bars && !(shown > 0 && shown == bars - 1) ? "OCT:PAGE ^_:LIGNE" : shown >= bars ? "^_:LIGNE OK:AJOUTE" : shown > 0 && shown == bars - 1 ? "^_:LIGNE OK:ENLEVE" : "SOUS~ECRAN:MESURE"};
         }
         return true;
@@ -5028,6 +5122,10 @@ private:
         if (groove_.nudge_serial() != nudge_serial_) {      // DECALE
             if (put(kNudgeFile, groove_.nudge_memory(), Groove::nudge_bytes())) nudge_serial_ = groove_.nudge_serial();
         }
+        if (!same_bytes(&assigned_, &kept_assigned_, sizeof assigned_) || groove_.knob_serial() != knob_serial_) {   // FUNC + A-D (and what the offsets below move)
+            const Assigned now_put = assigned_;
+            if (put(kAssignFile, &now_put, sizeof now_put)) kept_assigned_ = now_put;
+        }
         if (groove_.knob_serial() != knob_serial_) {        // STEP + A-D
             if (put(kKnobFile, groove_.knob_memory(), Groove::knob_bytes())) knob_serial_ = groove_.knob_serial();
         }
@@ -5470,20 +5568,20 @@ private:
     void help_lists(const char *const **main, const char *const **funcs) {
         static const char *const kDrumsH[] = {"BATTERIE (TRK1)", "PAD: JOUE UN SON", "HAUT/BAS: LIGNE (SON)",
             "STEP: POSER UNE NOTE", "STEP=EDITION", "PAD=CE SON SEUL", "PAD+HAUT/BAS: 1/2 TON", "OCTAVE <>: PAS 17-64", "< >: NOTE SUIVANTE", "  A-D: LA REGLER", "  CLR: L'EFFACER", "CLR=LA MESURE",
-            "SOUS ECRAN: MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "TRK ENCORE: MENU", nullptr};
+            "SOUS ECRAN: MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "TRK ENCORE: MENU", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
         static const char *const kMelodicH[] = {"INSTRUMENT (TRK2-4)", "PAD: JOUE UNE NOTE", "STEP: POSE LA NOTE", "STEP=EDITION",
             "PAD+HAUT/BAS: 1/2 TON", "PAD+OCTAVE: SA NOTE", "OCTAVE <>: PAGE, PADS", "< >: NOTE SUIVANTE", "  A-D: LA REGLER", "TRK ENCORE: MENU", "F8: BASSE/PIANO/NAPPE",
-            "CLR*LIGNE \"AUTOS", "CLR=LA MESURE", "SOUS ECRAN: MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", nullptr};
+            "CLR*LIGNE \"AUTOS", "CLR=LA MESURE", "SOUS ECRAN: MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
         static const char *const kVoiceH[] = {"VOIX (TRK5-7)", "PAD: JOUE LE SON", "PAD+REC: ENREGISTRER", "STEP: POSER LE PAD",
             "STEP=EDITION", "< >: NOTE SUIVANTE", "  A-D: LA REGLER", "  CLR: L'EFFACER", "PAD+HAUT/BAS: 1/2 TON", "PAD+OCTAVE: SA NOTE", "F8: LE SON EN DETAIL", "TRK ENCORE: MENU", "CLR*LIGNE \"AUTOS", "CLR=LA MESURE",
-            "SOUS ECRAN: MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "LOOPER PAD 8: CHANSON", "LOOPER CLR+PAD: VIDE", nullptr};
+            "SOUS ECRAN: MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "LOOPER PAD 8: CHANSON", "LOOPER CLR+PAD: VIDE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
         static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: MIDI >", "  SYNTHESE > PISTE", "BOUTONS: SOMBRES MIDI", "  GRIS SYNTHESE", "  BLANCS PISTE", "A DROITE: VU-METRE", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
             "  LE MOUVEMENT", "CLR*LE BOUTON", "CLR\"AUTOMATIONS", "A-D=DEFAUT", "MEME A-D: FERMER", "TRK=SEQUENCE", nullptr};
         static const char *const kStepH[] = {"EDITION (STEP TENU)", "HAUT/BAS: 1/2 TON", "< >: DUREE", "VALUE: FORCE", "OCTAVE <>: +-1 OCTAVE", "TOURNE A-D: SON REGL.", "  +-100% SUR LA NOTE", "APPUIE UNE LETTRE:", "A NOTE: HAUTEUR", "  DECALE GAMME TON", "  (VOIX: DEBUT FIN)",
             "B REPETE: ROULEMENT", "C LIGNE: PAS ETIRE", "  DECALE MIROIR", "D MESURE: TRANSPOSE", "  HAUT/BAS DECALE", "  MIROIR (C D: LIGNE)", "DECALE: LA FIN", "  REVIENT AU DEBUT", "LACHE LE STEP: FINI",
             "CLR: EFFACE LE REGL.", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "HAUT: COPIE MESURE", "BAS: COLLE MESURE", "< >: DOUBLE MESURE",
-            "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER", "  REGLAGE TOURNE", "A-D=LE LIBERE", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", "VALUE: TEMPO", "PLAY TAPE: TAP TEMPO", nullptr};
+            "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER", "  REGLAGE TOURNE", "A-D=COMME AVANT", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", "VALUE: TEMPO", "PLAY TAPE: TAP TEMPO", nullptr};
         static const char *const kTrackH[] = {"CRAYON (F8): INSTRU", "TRK2-4: TOUS LES SONS", "HAUT/BAS: UN PAR UN", "< >: FAMILLE", "OK: CHOISIR + ECOUTER",
             "PAD BATT.: SON PAD", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kTrackVoiceH[] = {"CRAYON (F8): LE SON", "TOUS: LA LISTE DES 8", "PAD: SON + REGLAGES", "A VOLUME  B DEBUT",
@@ -6359,13 +6457,14 @@ private:
     // STEP held, A-D turned before a page is pushed (simon): what that knob is assigned to, moved by -100 to 100 % of its
     // range on this note, for as long as the note (until the track's next one); the setting itself never changed.
     void knob_step_turn(int k, int delta) {
-        const int a = assigned_[track_][k] - 1;
+        const int a = knob_of(track_, k);
         if (a < 0 || step_held_ >= kMaxSteps) {
             char text[22] = "A LIBRE: FUNC+A";
             text[0] = char('A' + k), text[14] = char('A' + k);
             show_text(a < 0 ? text : "PAS ICI");
             return;
         }
+        if (a >= 8 && a < 12 && melodic_slot(track_) < 0) { show_text("PAS ICI"); return; }   // (the voices' ATTAQUE...: one for the track, no step has its own)
         aim_knobs();
         const int v = groove_.knob_mod(track_, k, step_held_) + delta * (fast_ > 1 ? 5 : 1);
         groove_.set_knob_mod(track_, k, step_held_, v);
@@ -6376,7 +6475,7 @@ private:
     void aim_knobs() {
         for (int t = 0; t < kTrackCount; t++)
             for (int k = 0; k < 4; k++) {
-                const int a = assigned_[t][k] - 1;
+                const int a = knob_of(t, k);
                 int kind = Groove::kKnobNone, x = 0, row = 0;
                 if (a < 0 || a == kEchoTime) {
                 } else if (a < 8) kind = Groove::kKnobParam, x = effect_param(a % 4, a >= 4);
@@ -7167,7 +7266,7 @@ private:
     uint32_t kept_at_ = 0;
     Recorder recorder_;
     uint8_t *file_ = nullptr;                  // room for a sound's file, to save and load
-    static constexpr int kCopyFiles = 1 + 3 + kRows + kRows + 8;   // the music, the voices, the loops, the drums' sounds, the blocks, the drums' pages
+    static constexpr int kCopyFiles = 1 + 3 + kRows + kRows + 9;   // the music, the voices, the loops, the drums' sounds, the knobs, the blocks, the drums' pages
     int copy_to_ = 0, copy_left_ = 0, copy_asked_ = 0, copy_from_ = 0, copy_mode_ = 0, copy_asked_mode_ = 0, clip_song_ = -1;
     bool paste_ask_ = false;                    // F4: FUNC + DOWN asked which part (< NOTES, > REGLAGES, DOWN TOUT)
     uint32_t copy_asked_at_ = 0;
@@ -7261,8 +7360,15 @@ private:
     uint32_t heard_at_ = 0;                        // when a setting last played it for a moment
     int drum_one_ = -1;                       // the pencil on the drums: the drum chosen (a lower pad), or -1: all
     uint32_t calm_since_ = 0;                   // the processor guard: since when it has had room
-    int8_t assigned_[kTrackCount + 1][4] = {};   // the root's A-D assigned by FUNC + A-D (target + 1; 0 as made), not saved
-    bool assigned_one_[kTrackCount + 1][4] = {}; // (the drums: assigned from one drum, it stays that drum's)
+    struct Assigned {                            // the root's A-D put by FUNC + A-D (kAssignFile), GLOBAL's last
+        uint32_t magic = 0x31424441u;
+        int8_t target[kTrackCount + 1][4] = {};  // target + 1; 0: as made (start_knob); -1: free (load_assigned)
+        uint8_t one[kTrackCount + 1][4] = {};    // (the drums: put from one drum, it stays that drum's)
+    };
+    static_assert(sizeof(Assigned) == rescue::kAssignBytes);
+    Assigned assigned_, kept_assigned_;          // (as last kept on the card)
+    int base_knob_ = 0;                          // a base screen's A-D just turned: the band says it can be changed
+    uint32_t base_until_ = 0;
     static constexpr uint32_t kSeenMs = 1200;
     int seen_target_ = -1, seen_owner_ = -1;     // the setting turned just now: its picture in place of its knob, until seen_until_
     uint32_t seen_until_ = 0;

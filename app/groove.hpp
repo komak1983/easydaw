@@ -1997,6 +1997,16 @@ private:
     int32_t bass_gate_left_[kMelodicCount] = {-1, -1, -1};   // frames until a step's bass note ends; -1: none counting
     int bass_step_[kMelodicCount] = {-1, -1, -1};     // the step whose settings the bass plays with, or -1
     DrumVoice drums_[kSoundCount];
+    // simon (22 Dec): an open hat played on its pad rings over the song's hats, only a closed one played by hand cuts it.
+    // So it has a voice of its own (the song's open hat plays along with it); rows_over_: the rows it may be sounding on.
+    DrumVoice drums_over_[kSoundCount];
+    uint8_t rows_over_ = 0;
+    uint8_t hand_over_ = 0;                           // the rows whose last pad went to drums_over_ (a firmer press lifts that one)
+    // A closed hat of these kits cuts the open one.
+    bool cuts_open_hat(int row) const {
+        const int kit = drum_kit_[row];
+        return drum_sound_[row] == kHatClosed && (kit == kKitElectro || kit == kKitTechno || kit == kKitBip || kit == kKitAnalog);
+    }
     // ROULE: a drum's hit played again within its step; ARPEGE: a pad or piano chord's notes one after the other.
     struct Later {
         int32_t frames;                               // until it plays; -1: none

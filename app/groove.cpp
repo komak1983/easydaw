@@ -1649,7 +1649,8 @@ void Groove::start_echo(int track, uint32_t rows, int step, float velocity, int3
     e.every = int32_t(step_frames(track, 0) * float(steps));
     e.frames = e.every;
     e.left = 1 + repeats * 8 / (kSoundMax + 1);
-    e.factor = enaga::dsp::exp2(-3.0f / float(e.left));   // softer each time, the last at about an eighth
+    // Softer each time, the last at about an eighth; ECHO BAISSE turned up: sooner (full: three times as fast, in dB).
+    e.factor = enaga::dsp::exp2(-3.0f / float(e.left) * (1.0f + float(strip_at(track, kEchoFall, step)) * (2.0f / float(kSoundMax))));
     e.step = step;
     e.rows = rows;
     e.velocity = velocity * e.factor;
@@ -3095,8 +3096,8 @@ void Groove::mix_drums(float *left, float *right, uint32_t from, uint32_t n) {
 // ringing; time and feedback glide, so turning it sweeps like a flanger. Off at 0 (nothing done once it has died out).
 void Groove::flanger(int s, float *mono, uint32_t n, bool half) {
     const int step = played_step_[kDrums][s];
-    flange(s, float(strip_at(kDrums, s * 2, step)) * (0.93f / float(kSoundMax)),
-           (16.0f + float(strip_at(kDrums, s * 2 + 1, step)) * (464.0f / float(kSoundMax))) * (half ? 0.5f : 1.0f), mono, n);
+    flange(s, float(strip_at(kDrums, kDrumFlange + s * 2, step)) * (0.93f / float(kSoundMax)),
+           (16.0f + float(strip_at(kDrums, kDrumFlange + s * 2 + 1, step)) * (464.0f / float(kSoundMax))) * (half ? 0.5f : 1.0f), mono, n);
 }
 
 // The feedback itself (i: a drum, or kSoundCount + a free track's slot). i2, right: a second side fed back the same
@@ -3503,14 +3504,22 @@ EASYDAW_SMALL_CODE void Groove::chip_settings(int track) {
     c.level = k == kPad ? 0.11f : k == kPiano ? 0.17f : 0.3f;   // (simon: 8B PIANO and NAPPE much softer, their aliasing is bright)
 }
 
+//                                             ATT  REL TENUE  -  FORME LARG BITS ECH BLIP ARP LOGI RAPP RESO SUB  BAL
+static constexpr int8_t kChipStart[3][15] = {{0, 30, 110, -1, 0, 0, 0, 40, 0, 0, 0, 0, 50, 0, 60},       // 8B BASSE
+                                             {0, 45, 0, -1, 50, 60, 0, 6, 0, 0, 0, 0, 70, 0, 85},       // 8B PIANO
+                                             {70, 75, 110, -1, 40, 90, 0, 4, 0, 0, 45, 0, 0, 0, 40}};    // 8B NAPPE
+
+int Groove::synth_start(int track, int q) const {
+    const int k = kind(track), made = q >= 0 && q < kSoundSettings ? kSoundStart[k][q] : 0;
+    if (!chip(track) || q < 0 || q >= 15) return made;
+    const int v = kChipStart[k == kBass ? 0 : k == kPiano ? 1 : 2][q];
+    return v < 0 ? made : v;
+}
+
 void Groove::chip_defaults(int track) {
     const int k = kind(track);
     if (!chip(track)) return;
-    //                                ATT  REL TENUE  -  FORME LARG BITS ECH BLIP ARP LOGI RAPP RESO SUB  BAL
-    static const int8_t kStart[3][15] = {{0, 30, 110, -1, 0, 0, 0, 40, 0, 0, 0, 0, 50, 0, 60},       // 8B BASSE
-                                         {0, 45, 0, -1, 50, 60, 0, 6, 0, 0, 0, 0, 70, 0, 85},       // 8B PIANO
-                                         {70, 75, 110, -1, 40, 90, 0, 4, 0, 0, 45, 0, 0, 0, 40}};    // 8B NAPPE
-    const int8_t *s = kStart[k == kBass ? 0 : k == kPiano ? 1 : 2];
+    const int8_t *s = kChipStart[k == kBass ? 0 : k == kPiano ? 1 : 2];
     for (int q = 0; q < 15; q++)
         if (s[q] >= 0) set_synth(track, 0, q, s[q]), clear_synth_movements(track, 0, q);
     chip_settings(track);

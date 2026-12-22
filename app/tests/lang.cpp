@@ -28,6 +28,8 @@ int main() {
             std::snprintf(what, sizeof what, "\"%s\" only once in the table", fr);
             if (!std::strcmp(fr, lang_fr(j))) t.check(what, false);
         }
+        std::snprintf(what, sizeof what, "\"%s\" reads \"%s\" (got \"%s\")", fr, en, tr(fr));
+        t.check(what, !std::strcmp(tr(fr), en));
         // Read a second time (a text already in English can be shown through tr again): it stays the same.
         const std::string once = en, twice = tr(once.c_str());
         std::snprintf(what, sizeof what, "\"%s\" stays \"%s\" read again (got \"%s\")", fr, en, twice.c_str());

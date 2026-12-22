@@ -133,6 +133,11 @@ private:
     float res_y1_[kResonators] = {}, res_y2_[kResonators] = {}, res_a_[kResonators] = {}, res_b_[kResonators] = {};
     float res_level_[kResonators] = {}, res_block_[kResonators] = {};   // its level now, and its fall in a block
     float res_turns_[kResonators] = {}, res_r_[kResonators] = {};   // each one's pitch and ring as struck (PITCH bends them)
+    // PIANO: its partials 6 to 13, the same way (heard at the hit only: their own memory, not read after).
+    static constexpr int kHighs = 8;
+    float high_level_[kHighs] = {}, high_block_[kHighs] = {}, high_y1_[kHighs] = {}, high_y2_[kHighs] = {};
+    float high_a_[kHighs] = {}, high_b_[kHighs] = {}, high_turns_[kHighs] = {}, high_r_[kHighs] = {};
+    void highs(float *x, uint32_t frames);
     float index_keep_ = 0.0f, tine_keep_ = 0.0f, release_keep_ = 0.0f;
     float hammer_ = 0.0f, hammer_lp_ = 0.0f;
     uint32_t seed_ = 0x1234567u;

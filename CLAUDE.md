@@ -50,6 +50,8 @@ tests on the device; replies to them are short and in simple French.
   merged (`docs/DEVELOPERS.md`, "Order the hot code"). Main-context work must stay under 1 s with a loaded song playing, or Enaga drops the app.
 - RULE (simon): no card write while playing. A changed sound is marked (`keeper_.mark`, `SoundKeeper` in `storage.*`) and a small file goes
   through `keep_small`; both are written once stopped. No more delay from pad to sound either: don't lengthen the buffer or the block.
+- After a crash the song is offered again from RAM (`rescue.hpp`): the box stays the app's first allocation; song state added outside `Song`,
+  the patterns and the sounds must be put in the box too (`watch_box`, `rescue_song`).
 - A step's notes start spread over 4 blocks (`kStepBlocksLate`); drums on time.
 - The movements under the playhead are kept side by side (`Groove::col_`, `sync_column`): the audio reads `moved_now(lane)`, never the
   pattern's tables. A new movement table joins `kCol*` (its writer goes through `set_moved`/`col_put`); code that changes tables

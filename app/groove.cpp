@@ -204,6 +204,17 @@ void Groove::widen_blocks() {
     }
 }
 
+void Groove::restore_store(const uint8_t *old, bool blocks) {
+    if (!mem_ || old[4] >= kBlocks) return;
+    const uint8_t *live = old + 16 + uint32_t(old[4]) * pattern_bytes_;
+    if (!blocks) { pattern_copy(const_cast<uint8_t *>(live), false); return; }
+    park_blocks();
+    __builtin_memcpy(mem_, old, block_bytes());
+    __builtin_memcpy(static_cast<void *>(&base_), live, pattern_bytes_);   // (adopt_blocks puts it in the live block's place)
+    if (!adopt_blocks()) reset_blocks();
+    serial_ = serial_ + 1;
+}
+
 // The live block into its place in the store, and the other way: one block now plays (audio context while playing).
 void Groove::swap_to(int block) {
     if (!mem_ || block < 0 || block >= kBlocks || block == live_ || pat_ != slot(live_)) return;

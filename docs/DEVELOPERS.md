@@ -185,9 +185,19 @@ Emulator, a busy wait standing for the card's speed (its own answers at once), a
 while playing before, none now. Still on the card during play, because asked: a recording loaded from the list, a paste, CHANSON,
 the live recording; and the song itself once, when the batteries get low.
 
-A crash can't save anything: Enaga drops an app that hangs without calling it again (`apps_drop`), and `audio()` may not touch
-the card. The slow memory is not cleared when the app starts again, though (only `.bss` is), so its data could be
-found there as long as the unit stays on. Not done, not tested.
+### After a crash: the song is still in the slow memory
+
+A crash can't save anything: Enaga drops an app that hangs without calling it again, and `audio()` may not touch the card. But
+starting an app only zeroes its `.bss`: the heap keeps its bytes while the unit stays on. `app/rescue.hpp` uses that:
+
+- The app's first allocation, at the same address at each start, is a small box: where the undo list's last state, the live
+  patterns and the sounds are, their lengths, and sums. Refreshed twice a second; the sound pays nothing for it.
+- The next start finds the box (same build, sums right), allocates one block over everything the last run used, and so runs
+  beside it: 40 of the 84 MB free. The song is offered, and goes to a free place, never over the one on the card.
+- Leaving the app the normal way erases the box. A power cut empties the memory: the sums are wrong, nothing is offered.
+
+Emulator: main loop hung, or `fatal()`, in the middle of a song with a 16 s loop never saved: every setting, step, block and
+sound back, bit for bit. Not tried on the unit.
 
 ## Half the rate where the ear allows: 24 kHz
 

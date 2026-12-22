@@ -1066,6 +1066,19 @@ public:
     bool adopt_blocks();                                       // the memory just read from the card: use it
     uint8_t *park_blocks();                                    // the store to read the card's into (the live pattern set aside)
     void reset_blocks();                                       // a song with one block
+    void restore_store(const uint8_t *old, bool blocks);       // stopped: the store of a run that crashed (rescue.hpp), over the song just loaded
+    // The lanes' values alone (their movements are in the pattern): SYNTHESE's, PISTE's.
+    void lane_values(int8_t *synth, int8_t *strip) const {
+        for (int l = 0; l < kSynthLanes; l++) synth[l] = synth_val_[l];
+        for (int l = 0; l < kStripLanes; l++) strip[l] = strip_val_[l];
+    }
+    void set_lane_values(const int8_t *synth, const int8_t *strip) {
+        for (int l = 0; l < kSynthLanes; l++) synth_val_[l] = synth[l];
+        for (int l = 0; l < kStripLanes; l++) strip_val_[l] = int8_t(strip_clamp(l, strip[l]));
+        synth_serial_ = synth_serial_ + 1;
+        strip_serial_ = strip_serial_ + 1;
+        col_changed();
+    }
 
     // Recorded sounds, one per drum, kRecordMaxFrames long at most. Main context: set the length to 0, change the
     // frames, then set the length; 0 plays the synthesized drum.

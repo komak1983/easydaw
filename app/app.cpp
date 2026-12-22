@@ -48,6 +48,9 @@
 #include "groove.hpp"
 #include "lang.hpp"
 #include "recorder.hpp"
+#include <new>
+
+#include "rescue.hpp"
 #include "storage.hpp"
 
 namespace easydaw {
@@ -360,6 +363,7 @@ __attribute__((export_name("easydaw_song_kept"))) uint32_t easydaw_song_kept() {
 class EasyDaw : public enaga::App {
 public:
     bool init() override {
+        open_box();                            // (the first allocation: rescue.hpp)
         if (!groove_.init() || !recorder_.init()) return false;
         file_ = new uint8_t[sound_file_bytes() + 16];   // (+ a little: a copy reads one byte more, to see a file too big)
         history_ = new Song[kUndo];
@@ -373,7 +377,131 @@ public:
         mode_ = kPlaying;                              // the song: TRK 1, the drums (F7 only opens when touched)
         track_ = kDrums;
         steps_.set(enaga::clock::sixteenth_ticks, kCountAll, 0.5f);
+        if (hold_) ask(kAskRescue);
         return true;
+    }
+
+    // ---- after a crash (rescue.hpp): the song as it was in RAM offered at the next start, put in a free place: never over
+    // the one on the card. ----
+    static constexpr uint32_t kBuild = kSongVersion * 1000003u + uint32_t(sizeof(Groove)) * 31u + uint32_t(sizeof(rescue::Box));
+    void open_box() {
+        box_ = reinterpret_cast<rescue::Box *>(new uint8_t[rescue::kBoxBytes]);
+        const uint32_t end = box_->head.end;
+        if (rescue::found(*box_, kBuild, ENAGA_APP_LIMIT)) {
+            // All that run had is kept as it is: a block over it, whole ways of L2 long, and this run after it.
+            left_ = *box_;
+            const uint32_t from = uint32_t(uintptr_t(box_)) + rescue::kBoxBytes;
+            const uint32_t ways = (end - from + 2 * rescue::kWay) / rescue::kWay;
+            hold_ = new (std::nothrow) uint8_t[ways * rescue::kWay - rescue::kHeapAdds];
+        }
+        box_->head.magic = 0;
+    }
+    // Now and then (each full pass): the box as things are. The song's place and sum: box_song.
+    void watch_box() {
+        rescue::Head &h = box_->head;
+        const bool nudges = groove_.nudge_serial() != box_nudge_, knobs = groove_.knob_serial() != box_knob_;
+        if (nudges || knobs) {                         // 4 KB a pass (changed meanwhile: from the start again)
+            const uint32_t bytes = nudges ? Groove::nudge_bytes() : Groove::knob_bytes(), n = bytes - box_at_ < 4096 ? bytes - box_at_ : 4096;
+            const uint32_t serial = nudges ? groove_.nudge_serial() : groove_.knob_serial();
+            if (box_at_ == 0) box_serial_ = serial;
+            __builtin_memcpy((nudges ? box_->nudges : box_->knobs) + box_at_, (nudges ? groove_.nudge_memory() : groove_.knob_memory()) + box_at_, n);
+            box_at_ += n;
+            if (box_at_ >= bytes) box_at_ = 0, (nudges ? box_nudge_ : box_knob_) = box_serial_;
+            return;
+        }
+        if (now_ - box_ms_ < 500 && h.magic != 0) return;
+        box_ms_ = now_;
+        if (!h.song) return;
+        groove_.flush_block();                         // (16 bytes: which block is live)
+        h.slot = slot();
+        h.store = groove_.block_memory();
+        h.blocks_used = groove_.blocks_used();
+        uint32_t end = uint32_t(uintptr_t(h.store)) + groove_.block_bytes();
+        for (int i = 0; i < rescue::kSounds; i++) {
+            uint32_t most = 0;
+            h.sounds[i] = sound_at(i, h.lengths[i], most);
+            const uint32_t to = uint32_t(uintptr_t(h.sounds[i])) + most * 4;
+            if (to > end) end = to;
+        }
+        const uint32_t songs = uint32_t(uintptr_t(history_ + kUndo));
+        h.end = songs > end ? songs : end;
+        groove_.lane_values(h.synth, h.strip);
+        h.box = uint32_t(uintptr_t(box_)), h.build = kBuild, h.magic = rescue::kMagic;
+        rescue::seal(*box_);
+    }
+    void box_song(const Song &song, uint32_t sum) {
+        box_->head.song = &song, box_->head.song_sum = sum;
+        if (box_->head.magic) rescue::seal(*box_);
+    }
+    // The song's sounds in a row: the drums' 0-7, the voices' 8-10, the loops 11-18.
+    float *sound_at(int i, uint32_t &length, uint32_t &most) {
+        if (i < kRows) { length = groove_.sample_length(i), most = kRecordMaxFrames; return groove_.sample_frames(i); }
+        i -= kRows;
+        if (i < kVoiceTracks) { length = groove_.voice_length(i), most = kVoiceMaxFrames; return groove_.voice_frames(i); }
+        i -= kVoiceTracks;
+        length = groove_.loop_length(i), most = kLoopMaxFrames;
+        return groove_.loop_frames(i);
+    }
+    static const char *sound_name(int i) {
+        return i < kRows ? sound_file_name(i) : i < kRows + kVoiceTracks ? kVoiceFile[i - kRows] : kLoopFile[i - kRows - kVoiceTracks];
+    }
+    void rescue_song(bool yes) {
+        if (!hold_) return;
+        if (yes) {
+            int to = 0;
+            while (to < kSlots && (to == slot() || slot_has_song(to, kSongFile))) to++;
+            if (to == kSlots) { ask(kAskRescue); show_text("PAS DE PLACE"); return; }
+            enaga::clock::stop();
+            keep_song();
+            open_slot(to);
+            const rescue::Head &h = left_.head;
+            Song &song = now_song_;
+            copy_bytes(&song, h.song, sizeof song);
+            groove_.load_from(song, &tempo_);
+            groove_.restore_store(h.store, h.blocks_used != 0);
+            groove_.set_lane_values(h.synth, h.strip);
+            __builtin_memcpy(groove_.nudge_memory(), left_.nudges, Groove::nudge_bytes());
+            groove_.nudge_adopt();
+            __builtin_memcpy(groove_.knob_memory(), left_.knobs, Groove::knob_bytes());
+            groove_.knob_adopt();
+            for (int i = 0; i < rescue::kSounds; i++) {
+                const uint32_t n = h.lengths[i];
+                if (n == 0) continue;
+                uint32_t was = 0, most = 0;
+                float *frames = sound_at(i, was, most);
+                __builtin_memcpy(frames, h.sounds[i], n * sizeof(float));
+                const int v = i - kRows;
+                if (i < kRows) groove_.set_sample_length(i, n);
+                else if (v < kVoiceTracks) {
+                    uint32_t starts[kRows];
+                    find_slices(frames, n, starts, kRows);
+                    groove_.set_slices(starts, v);
+                    groove_.set_voice_length(n, v);
+                    wave_length_[v] = 0xffffffffu;
+                } else groove_.set_loop_length(v - kVoiceTracks, n);
+                keeper_.mark(sound_name(i), frames, n);
+            }
+            block_view_ = groove_.block();
+            for (int t = 0; t < kTrackCount; t++)
+                for (int r = 0; r < kRows; r++)
+                    for (int p = 0; p < kParamCount; p++) last_turned_[t][r][p] = groove_.param(t, r, p);
+            tempo_ = tempo_ < kTempoMin ? kTempoMin : tempo_ > kTempoMax ? kTempoMax : tempo_;
+            enaga::clock::set_tempo(float(tempo_));
+            loaded_tempo_ = tempo_;
+            loaded_scale_ = groove_.master(kMasterScale), loaded_key_ = groove_.master(kMasterKey);
+            forget_history();
+            synth_serial_ = groove_.synth_serial() - 1, strip_serial_ = groove_.strip_serial() - 1;      // (all of it to the card)
+            nudge_serial_ = groove_.nudge_serial() - 1, knob_serial_ = groove_.knob_serial() - 1;
+            ext_serial_ = groove_.ext_serial() - 1, blocks_serial_ = groove_.blocks_serial() - 1;
+            saved_.magic = 0;
+            changes_++;
+            keep_song();
+            save_last_slot(to);
+            groove_.reset_playhead();
+            show_value("RETROUVE: MORCEAU", to + 1, false);
+        }
+        delete[] hold_;
+        hold_ = nullptr;
     }
 
     // (the second argument, the first time on this card, no longer matters: song 1 starts empty too)
@@ -2027,6 +2155,7 @@ public:
         groove_.save_to(history_[0], tempo_);
         history_count_ = 1;
         history_at_ = 0;
+        box_song(history_[0], rescue::song_sum(history_[0]));
     }
     // Every quarter second: if the music changed (not while a recording goes on: that is kept as one change), the
     // new state goes on the list, the oldest dropped past kUndo; anything undone before is gone.
@@ -2069,6 +2198,7 @@ public:
         look_into_ = history_count_ > history_at_ + 1 ? &now_song_ : &history_[slot_of(history_at_ + 1)];
         look_part_ = 0;
         look_differs_ = false;
+        look_sum_ = 0;
     }
     void look_some() {
         Song &into = *look_into_;
@@ -2084,6 +2214,7 @@ public:
             groove_.save_movements(into, t);
             if (!look_differs_) look_differs_ = !same_bytes(into.movements[t], last.movements[t], sizeof into.movements[t]);
         }
+        look_sum_ += rescue::song_part(into, look_part_);
         if (++look_part_ <= kTrackCount) return;
         look_part_ = -1;
         if (!look_differs_) return;
@@ -2092,6 +2223,7 @@ public:
         else history_at_++;
         if (look_into_ == &now_song_) copy_bytes(&history_[slot_of(history_at_)], &now_song_, sizeof now_song_);
         history_count_ = history_at_ + 1;
+        box_song(history_[slot_of(history_at_)], look_sum_);
         changes_++;
     }
     int slot_of(int at) const { return (history_first_ + at) % kUndo; }
@@ -2104,6 +2236,7 @@ public:
         changes_++;                            // (the song kept on the card follows)
         int tempo = tempo_;
         groove_.load_from(history_[slot_of(to)], &tempo);
+        box_song(history_[slot_of(to)], rescue::song_sum(history_[slot_of(to)]));
         set_tempo(tempo);
         for (int t = 0; t < kTrackCount; t++)
             for (int r = 0; r < kRows; r++)
@@ -2720,6 +2853,7 @@ public:
     void stop() override {
         enaga::clock::stop();
         keep_song();
+        box_->head.magic = 0;                  // (left well: nothing to find again)
         keeper_.all(file_, 2000);              // (Enaga gives 3 s here; what is left out keeps its file from before)
     }
 
@@ -3039,6 +3173,10 @@ public:
             return;
         }
         if (go_slot_ >= 0 && down) return;             // (a song about to open: a second at most)
+        if (asking_ == kAskRescue) {                   // OK or CLR, nothing else: not lost by a key pressed too soon
+            if (down && (key == ENAGA_KEY_OK || key == ENAGA_KEY_CLR)) { asking_ = kAskNone; rescue_song(key == ENAGA_KEY_OK); }
+            return;
+        }
         if (asking_ != kAskNone && down) { answer(key == ENAGA_KEY_OK); return; }   // a question on screen: OK yes, else no
         if (down && key != ENAGA_KEY_F1)               // a key pressed while a TRK pad is held (A-D pushed...): it is for that track, not the pencil
             for (int i = 0; i < kTrackCount; i++)
@@ -3518,6 +3656,7 @@ public:
             keep_song(true);
         }
         watch_keeper();
+        watch_box();
         watch_sampling();
         long_presses();
         watch_export();
@@ -4841,7 +4980,7 @@ private:
         ask(mode_ == kSounds ? kAskSound : songs_page_ == 1 ? kAskLive : kAskSlot);
     }
     // Asked first: what would clear a lot at once. The question stays on screen; OK does it, any other key not.
-    enum Ask : int { kAskNone, kAskTrack, kAskSong, kAskSlot, kAskSound, kAskLive };
+    enum Ask : int { kAskNone, kAskTrack, kAskSong, kAskSlot, kAskSound, kAskLive, kAskRescue };
     void ask(int what) { asking_ = what; }
     void answer(bool yes) {
         const int what = asking_;
@@ -4855,12 +4994,17 @@ private:
     }
     void draw_ask(enaga::Canvas &canvas) {
         static const char *const kQ[] = {"", "EFFACER LA MESURE ?", "REGLAGES A ZERO ?", "EFFACER LE MORCEAU ?", "SUPPRIMER CE SON ?",
-                                         "SUPPRIMER L'ENREG. ?"};
+                                         "SUPPRIMER L'ENREG. ?", "ARRET BRUTAL"};
         canvas.rect(0, 44, 128, 42, 15);
         canvas.rect(1, 45, 126, 40, 0);
         say(canvas, 4, 52, kQ[asking_], 15);
         if (asking_ == kAskSong) say(canvas, 4, 61, "(LES NOTES RESTENT)", 9);
         if (asking_ == kAskTrack) say(canvas, 4, 61, "(TOUTES SES NOTES)", 9);
+        if (asking_ == kAskRescue) {
+            say(canvas, 4, 61, "RETROUVER MORCEAU ?", 12);
+            say(canvas, 4, 70, "OK: OUI  CLR: NON", 12);
+            return;
+        }
         say(canvas, 4, 70, "OK: OUI  AUTRE: NON", 12);
     }
     void watch_clr() {
@@ -6146,6 +6290,10 @@ private:
     struct LiveIcon { char file[5]; uint8_t icon; };   // each recording's icon (VALUE turned; ICONES.BIN)
     LiveIcon live_icons_[kLiveLabels] = {};
     bool live_names_read_ = false;
+    rescue::Box *box_ = nullptr;              // what a crash would leave (rescue.hpp), and what the last one left
+    rescue::Box left_;
+    uint8_t *hold_ = nullptr;                 // its memory, held until answered
+    uint32_t box_ms_ = 0, box_at_ = 0, box_serial_ = 0, box_nudge_ = 0xffffffffu, box_knob_ = 0xffffffffu, look_sum_ = 0;
     SoundKeeper keeper_;                      // the sounds waiting for the card
     int go_slot_ = -1;                        // a song asked, opened once they are on it
     uint8_t small_ = 0;                       // the small files waiting (keep_small)

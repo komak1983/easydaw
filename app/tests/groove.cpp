@@ -416,20 +416,97 @@ void every_check(Checks &t) {
                18000.0 + double(v) * 6000.0 / 128.0, 96);
     }
 
-    // A note's octave doubled (STEP held + OCTAVE): a second note an octave up plays with it, on a silent line.
+    // The octave pages (TRK 2-4's pads and pianos): a step of a line holds a note a page, each with its own length and force.
     {
         double energy[2] = {0.0, 0.0};
-        for (int doubled = 0; doubled < 2; doubled++) {
+        for (int both = 0; both < 2; both++) {
             Groove groove;
             for (int tr = 0; tr < kTrackCount; tr++) groove.clear_track(tr);
-            groove.set_step(kPiano, 0, 0, true);
-            if (doubled) groove.set_octave_bits(kPiano, 0, 0, 1);
+            groove.set_note(kPiano, 0, 0, 0, true);
+            if (both) groove.set_note(kPiano, 0, 0, 1, true);
             run_clock(120.0f, 0);
             const Buffer out = channel(run(groove, 0.5), 0);
-            for (float x : out) energy[doubled] += double(x) * double(x);
-            if (doubled) t.check("the doubled octave is kept on its step", groove.octave_bits(kPiano, 0, 0) == 1 && groove.pitch_movement(kPiano, 0, 0) == 0);
+            for (float x : out) energy[both] += double(x) * double(x);
         }
-        t.above("a doubled note sounds fuller", energy[1], energy[0] * 1.2);
+        t.above("two octaves of a line sound together", energy[1], energy[0] * 1.2);
+
+        Groove g;
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        g.set_note(kPiano, 2, 4, -1, true);
+        t.check("a note alone on its page", g.step(kPiano, 2, 4) && g.note_on(kPiano, 2, 4, -1) && !g.note_on(kPiano, 2, 4, 0));
+        g.record_note(kPiano, 2, kLength, 4, -1, 20);
+        g.set_note(kPiano, 2, 4, 1, true);
+        g.record_note(kPiano, 2, kLength, 4, 1, 3);
+        g.record_note(kPiano, 2, kVelocity, 4, 1, 50);
+        t.check("each page its own length", g.note_movement(kPiano, 2, kLength, 4, -1) == 20 && g.note_movement(kPiano, 2, kLength, 4, 1) == 3);
+        t.check("each page its own force", g.step_force(kPiano, 2, 4, 1) == 50 && g.step_force(kPiano, 2, 4, -1) != 50);
+        t.check("no move onto a note there", !g.move_note(kPiano, 2, 4, -1, 2) && g.note_on(kPiano, 2, 4, -1) && g.note_movement(kPiano, 2, kLength, 4, 1) == 3);
+        t.check("no move past the last page", !g.move_note(kPiano, 2, 4, 1, 2));
+        t.check("a moved note keeps its length and force", g.move_note(kPiano, 2, 4, 1, -1) && !g.note_on(kPiano, 2, 4, 1) && g.note_on(kPiano, 2, 4, 0) &&
+                g.note_movement(kPiano, 2, kLength, 4, 0) == 3 && g.step_force(kPiano, 2, 4, 0) == 50);
+        t.check("and back up again", g.move_note(kPiano, 2, 4, 0, 2) && g.note_movement(kPiano, 2, kLength, 4, 2) == 3 && g.movement(kPiano, 2, kLength, 4) == kNoMovement);
+
+        // Recorded live on a step still to come: that octave alone is left out once, the others of its line play.
+        double heard[2] = {0.0, 0.0};
+        for (int skip = 0; skip < 2; skip++) {
+            Groove live;
+            for (int tr = 0; tr < kTrackCount; tr++) live.clear_track(tr);
+            live.set_note(kPiano, 0, 0, -1, true);
+            if (skip) {
+                live.set_note(kPiano, 0, 0, 1, true);
+                live.skip_next(kPiano, 0, 0, 1);
+            }
+            run_clock(120.0f, 0);
+            const Buffer out = channel(run(live, 0.4), 0);
+            for (float x : out) heard[skip] += double(x) * double(x);
+        }
+        t.near("a skip leaves out its octave's note alone", heard[1], heard[0], heard[0] * 0.01);
+
+        // Kept with the song, and read again.
+        Song *song = new Song;
+        g.save_to(*song, 120);
+        Groove back;
+        int tempo = 0;
+        t.check("a song with pages loads", back.load_from(*song, &tempo));
+        t.check("its pages too", back.note_pages(kPiano, 2, 4) == g.note_pages(kPiano, 2, 4) && back.note_movement(kPiano, 2, kLength, 4, 2) == 3 &&
+                back.note_movement(kPiano, 2, kLength, 4, -1) == 20);
+
+        // A song of version 33: its doubled octaves become notes of the pages, same length and force.
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        g.set_step(kPiano, 1, 0, true);
+        g.set_step(kPiano, 1, 2, true);
+        g.record_movement(kPiano, 1, kLength, 0, 30);
+        g.save_to(*song, 120);
+        song->version = kSongVersionV33;
+        __builtin_memset(song->pages, 0x55, sizeof song->pages);     // (what a shorter file leaves there)
+        song->movements[kPiano][1][kPitch][0] = 50 + 2;              // 2 semitones up, and its octave above
+        song->movements[kPiano][1][kPitch][2] = 12;                  // an octave up, alone
+        t.check("a version 33 song loads", back.load_from(*song, &tempo));
+        t.check("its doubled octave: a note a page", back.note_pages(kPiano, 1, 0) == (1u << 2 | 1u << 3) && back.note_movement(kPiano, 1, kPitch, 0, 0) == 2 &&
+                back.note_movement(kPiano, 1, kPitch, 0, 1) == 2 && back.note_movement(kPiano, 1, kLength, 0, 1) == 30);
+        t.check("its note an octave up: on the page above", back.note_pages(kPiano, 1, 2) == 1u << 3);
+        delete song;
+    }
+
+    // A long low note, and short ones two octaves up on the same line (simon's drone): the short ones don't cut it.
+    {
+        double tail[2] = {0.0, 0.0};
+        for (int over = 0; over < 2; over++) {
+            Groove groove;
+            for (int tr = 0; tr < kTrackCount; tr++) groove.clear_track(tr);
+            groove.set_note(kPad, 0, 0, -1, true);
+            groove.record_note(kPad, 0, kLength, 0, -1, 127);
+            if (over) for (int st = 2; st < 8; st += 2) {
+                groove.set_note(kPad, 0, st, 1, true);
+                groove.record_note(kPad, 0, kLength, st, 1, 1);
+            }
+            run_clock(120.0f, 0);
+            const Buffer out = channel(run(groove, 1.9), 0);
+            for (uint32_t i = 76800; i < 88800; i++) tail[over] += double(out[i]) * double(out[i]);   // 1.6 to 1.85 s
+        }
+        std::printf("  drone alone %.4f, under short notes %.4f\n", tail[0], tail[1]);
+        t.above("a drone sounds under short notes of its line", tail[1], tail[0] * 0.5);
+        t.above("a drone sounds", tail[0], 1e-3);
     }
 
     // A skip leaves out the next step's hit once (live recording, where the pad already played it).
@@ -2506,6 +2583,7 @@ void every_check(Checks &t) {
         t.check("its NOTE and the mutes too", g.master(kMasterKey) == 5 && g.muted(kBass));
         g.save_head(*again, 100, 0);
         for (int tr = 0; tr < kTrackCount; tr++) g.save_movements(*again, tr, 0);
+        for (int m = 0; m < kMelodicCount; m++) g.save_pages(*again, m, 0);
         again->mutes = first->mutes;
         t.check("read again, that block is as it was", __builtin_memcmp(again.get(), first.get(), sizeof(Song)) == 0);
         g.select_block(0);

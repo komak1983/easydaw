@@ -46,6 +46,7 @@ constexpr int kMaxSteps = kSteps * kBars;
 // track (step bar * 16 + n); the other three, kept apart, have the ids after those: kMaxSteps + (bar * 3 + sub - 1) * 16 + n.
 constexpr int kPadVoices = 6;              // notes at once on a pad track (NAPPE, winds...), tails included (simon)
 constexpr int kPianoVoices = 8;            // on a piano track
+constexpr int kKeyVoices = 10;             // each free track's voices: the most notes of one, and two more for the notes hurried away (they fade in 3 to 10 ms)
 constexpr int kMelodicBudget = 22;         // notes sounding at once on the three free tracks together, at most (the CPU's envelope)
 constexpr int kExtPages = kBars * 3, kExtSteps = kExtPages * kSteps, kStepIds = kMaxSteps + kExtSteps;
 constexpr int step_id(int bar, int sub, int idx) { return sub == 0 ? bar * kSteps + idx : kMaxSteps + (bar * 3 + sub - 1) * kSteps + idx; }
@@ -156,19 +157,24 @@ constexpr int kNoMovement = -128;
 // automation; the track's HAUTEUR transposes every note. (Version 28 kept octaves as marks, kOctaveMarkV28 + octaves.)
 constexpr int kOctaveMarkV28 = 100;
 constexpr bool is_octave_mark_v28(int m) { return m >= kOctaveMarkV28 - 3 && m <= kOctaveMarkV28 + 3; }
-// A note's octave doubled (simon 21 Dec): in its HAUTEUR movement, outside +-24 (no new table, it goes wherever the
-// note goes): its pitch + 50 = the octave above too, - 50 the octave below, - 100 both. Bits: 1 above, 2 below.
+// Versions 29 to 33 kept a note's octave doubled in its HAUTEUR movement, outside +-24: its pitch + 50 = the octave above
+// too, - 50 the octave below, - 100 both. Bits: 1 above, 2 below. (Since: the octave pages, to_v34.)
 constexpr int pitch_bits(int m) {
     return m >= 26 && m <= 74 ? 1 : m <= -26 && m >= -74 ? 2 : m <= -76 && m >= -124 ? 3 : 0;
 }
 constexpr int pitch_plain(int m) {   // its pitch (kNoMovement stays)
     return pitch_bits(m) == 1 ? m - 50 : pitch_bits(m) == 2 ? m + 50 : pitch_bits(m) == 3 ? m + 100 : m;
 }
-constexpr int pitch_join(int v, int bits) {   // a pitch (-24..24 or kNoMovement) and its doubled octaves
-    return bits == 0 ? v : (v == kNoMovement ? 0 : v) + (bits == 1 ? 50 : bits == 2 ? -50 : -100);
-}
 // What a note carries on its step (its pitch over HAUTEUR, length, force): never an automation, the track's knob acts over it.
 constexpr bool note_param(int p) { return p == 0 || p == 1 || p == 3; }   // kPitch, kLength, kVelocity
+// The octave pages (simon 22 Dec: OCTAVE shows the grid an octave at a time): on a pad or piano track a step of a line
+// holds up to 5 notes, one a page, -2 to 2 octaves from the line's own, each with its own HAUTEUR, DUREE and FORCE. Page 0's
+// are the note movements of always; the others' have lanes of their own, after a mask of the pages with a note (bit 0: -2;
+// kNoMovement: page 0 alone). The other tracks: one note a step, its octave in its HAUTEUR.
+constexpr int kPageMax = 2, kNotePages = 2 * kPageMax + 1, kPageLanes = 1 + (kNotePages - 1) * 3;
+constexpr int kAnyPage = 99;                       // the note there is (page 0's first)
+constexpr int kNoteLane[4] = {0, 1, -1, 2};        // kPitch, kLength, kVelocity among a page's three
+constexpr int page_lane(int page, int p) { return 1 + 3 * (page < 0 ? page + kPageMax : page + kPageMax - 1) + kNoteLane[p]; }   // (page not 0)
 // How loud a pad hit sounds, from its velocity (1 to 127): a wide curve, so a soft touch is really soft (6 %) and
 // a hard one full; FORCE 10 on its step is the same as a hit at 127.
 inline float pad_level(int velocity) {
@@ -316,7 +322,10 @@ struct Song {
     int8_t voice_tone_movements[kTrackCount - kToneTracks][kToneSettings][kMaxSteps];
     // (version 30) the kit's knobs (no drum held): over each drum's own setting (added; DUREE: its multiplier's), never erasing it
     int8_t drum_kit[kParamCount];
+    // (version 34) the octave pages of TRK 2-4 (Groove::Pattern::page_mv_). Last: an older file is all that comes before (its size: a multiple of 4).
+    alignas(4) int8_t pages[3][kRows][kPageLanes][kMaxSteps];
 };
+constexpr uint32_t kSongBytesV33 = __builtin_offsetof(Song, pages);
 // Version 23: the song's ARPEGE and DUREE only after kMasterCount, no COMPRESSE... on the voices.
 struct SongV23 {
     uint32_t magic, version;
@@ -556,7 +565,8 @@ struct SongV15 {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 33;   // 33: DUB a time (0 off, the beat's times named on the way: to_v33)
+constexpr uint32_t kSongVersion = 34;   // 34: the octave pages (to_v34)
+constexpr uint32_t kSongVersionV33 = 33;   // 33: DUB a time (0 off, the beat's times named on the way: to_v33)
 constexpr uint32_t kSongVersionV32 = 32;   // 32: POMPE and REPETE gone, NOTE PEIGNE in POMPE's place (to_v32)
 constexpr uint32_t kSongVersionV31 = 31;   // 31: a note's HAUTEUR DUREE FORCE on its own line, each note of a chord its own (to_v31)
 constexpr uint32_t kSongVersionV30 = 30;   // 30: the drum kit's knobs over each drum's (to_v30)
@@ -1041,8 +1051,9 @@ public:
         strip_serial_ = strip_serial_ + 1;
     }
     // A BLOCS.BIN kept before the PISTE settings: its size, and its blocks moved to their places now (no movements).
-    uint32_t old_block_bytes() const { return block_bytes() - 4 * uint32_t(sizeof pat_->strip_mv_); }
-    void widen_blocks();
+    // (before: 1, before the octave pages; 2, before PISTE too.)
+    uint32_t old_block_bytes(int before = 1) const { return block_bytes() - 4 * uint32_t(sizeof pat_->page_mv_ + (before > 1 ? sizeof pat_->strip_mv_ : 0)); }
+    void widen_blocks(int before = 1);
     void reset_synth() {
         for (int l = 0; l < kSynthLanes; l++) {
             synth_val_[l] = 0;
@@ -1132,9 +1143,39 @@ public:
     }
     void set_step(int track, int row, int step, bool on);   // on a bass step, takes off the other notes there
     void toggle_step(int track, int row, int step) { set_step(track, row, step, !this->step(track, row, step)); }
+    // The octave pages (a pad or piano track; kNotePages): the page shown is the track's octave (octave(), set_octave()).
+    // On another track, or a step past the bars' first 16, page 0 is the step's one note.
+    static int page_slot(int track) { return melodic_slot(track) < 0 ? 0 : melodic_slot(track); }   // (a paged track's; never out of the table)
+    bool paged(int track) const { return kind(track) == kPad || kind(track) == kPiano; }
+    uint32_t note_pages(int track, int row, int step) const {   // a bit a page with a note there (bit 0: page -2)
+        if (!this->step(track, row, step)) return 0;
+        const int m = paged(track) && step < kMaxSteps ? int(pat_->page_mv_[page_slot(track)][row][0][step]) : kNoMovement;
+        return m <= 0 || m >= (1 << kNotePages) ? 1u << kPageMax : uint32_t(m);
+    }
+    bool note_on(int track, int row, int step, int page) const { return (note_pages(track, row, step) >> (page + kPageMax)) & 1u; }
+    void set_note(int track, int row, int step, int page, bool on);
+    // A note's own HAUTEUR, DUREE or FORCE (p), as movement() and record_movement() on page 0.
+    int note_movement(int track, int row, int p, int step, int page) const {
+        page = the_page(track, row, step, page);
+        return page == 0 ? movement(track, row, p, step) : int(pat_->page_mv_[page_slot(track)][row][page_lane(page, p)][step]);
+    }
+    void record_note(int track, int row, int p, int step, int page, int value);   // (kNoMovement: cleared)
+    // A note an octave (or more) up or down, as it is; false with nothing changed: no note, no page there, or one there already.
+    bool move_note(int track, int row, int step, int page, int by);
+    void clear_pages(int track, int row) {
+        if (melodic_slot(track) >= 0) __builtin_memset(const_cast<int8_t *>(&pat_->page_mv_[page_slot(track)][row][0][0]), kNoMovement, kPageLanes * kMaxSteps);
+    }
+    // A step's pages whole, for what moves or copies steps: lane 0 the mask, then the other pages' notes (kPageLanes).
+    int page_movement(int track, int row, int lane, int step) const {
+        return paged(track) && step >= 0 && step < kMaxSteps ? int(pat_->page_mv_[page_slot(track)][row][lane][step]) : kNoMovement;
+    }
+    void put_page_movement(int track, int row, int lane, int step, int v) {
+        if (paged(track) && step >= 0 && step < kMaxSteps) pat_->page_mv_[page_slot(track)][row][lane][step] = int8_t(v);
+    }
     void clear_row(int track, int row) {
         for (int b = 0; b < kBars; b++) pat_->rows_[track][row][b] = 0;
         if (track == kDrums) for (int k = 0; k < kExtPages; k++) pat_->ext_rows_[row][k] = 0;
+        clear_pages(track, row);
         ext_serial_ = ext_serial_ + 1;
     }
     // Lengths in steps (1 to kMaxSteps, 16 a bar): each drum has its own, the bass and the voice one each. A row
@@ -1341,8 +1382,8 @@ public:
     void set_param(int track, int row, int p, int value);
     // The movement recorded on a step, or kNoMovement.
     // What the screen shows on a step: its FORCE (0-127), its length in steps (0: not shown) and ROULE's hits (1: none).
-    int step_force(int track, int row, int step) const { return value(track, row, kVelocity, step); }
-    float step_span(int track, int row, int step) const;
+    int step_force(int track, int row, int step, int page = kAnyPage) const { return value(track, row, kVelocity, step, page); }
+    float step_span(int track, int row, int step, int page = kAnyPage) const;
     int step_hits(int track, int row, int step) const;
     float step_roll_steps(int track, int row, int step) const;   // DUREE ROUL: how many steps the roll covers (1: its own)
     int movement(int track, int row, int p, int step) const {
@@ -1355,26 +1396,12 @@ public:
     // An octave on a note's step (0: none), over HAUTEUR.
     void mark_octave(int track, int row, int step, int octaves) {
         if (step < 0 || step >= kMaxSteps) return;
-        volatile int8_t &m = pat_->movement_[track][move_row(track, row, kPitch)][kPitch][step];
-        m = int8_t(pitch_join(octaves == 0 ? kNoMovement : 12 * (octaves < -2 ? -2 : octaves > 2 ? 2 : octaves), pitch_bits(m)));
+        pat_->movement_[track][move_row(track, row, kPitch)][kPitch][step] =
+            int8_t(octaves == 0 ? kNoMovement : 12 * (octaves < -2 ? -2 : octaves > 2 ? 2 : octaves));
     }
-    // A note's own pitch without its doubled octaves (kNoMovement: none), and those (1 above, 2 below, 3 both).
-    int pitch_movement(int track, int row, int step) const { return pitch_plain(movement(track, row, kPitch, step)); }
-    int octave_bits(int track, int row, int step) const { return track == kDrums ? 0 : pitch_bits(movement(track, row, kPitch, step)); }
-    void record_pitch(int track, int row, int step, int v) {   // its pitch, its doubled octaves kept
-        if (step < 0 || step >= kMaxSteps) { if (v == kNoMovement) clear_movement(track, row, kPitch, step); else record_movement(track, row, kPitch, step, v); return; }
-        volatile int8_t &m = pat_->movement_[track][move_row(track, row, kPitch)][kPitch][step];
-        const int b = pitch_bits(m);
-        v = v == kNoMovement ? v : v < -24 ? -24 : v > 24 ? 24 : v;
-        m = int8_t(pitch_join(v, b));
-    }
-    void set_octave_bits(int track, int row, int step, int bits) {
-        if (step < 0 || step >= kMaxSteps || track == kDrums) return;
-        volatile int8_t &m = pat_->movement_[track][move_row(track, row, kPitch)][kPitch][step];
-        const int v = pitch_plain(m);
-        m = int8_t(bits == 0 && v == 0 ? kNoMovement : pitch_join(v, bits & 3));
-    }
-    int step_value(int track, int row, int p, int step) const { return own_value(track, row, p, step); }   // a step's own setting (its pitch over HAUTEUR)
+    // A note's own pitch on page 0 (kNoMovement: none; the other pages': note_movement).
+    int pitch_movement(int track, int row, int step) const { return movement(track, row, kPitch, step); }
+    int step_value(int track, int row, int p, int step, int page = kAnyPage) const { return own_value(track, row, p, step, page); }   // a step's own setting (its pitch over HAUTEUR)
     int octave_mark(int track, int row, int step) const {   // a note's octave on its step (marked, or an old song's whole octaves)
         const int m = step >= 0 && step < kMaxSteps ? pitch_plain(movement(track, row, kPitch, step)) : kNoMovement;
         return m != kNoMovement && m % 12 == 0 ? m / 12 : 0;
@@ -1387,13 +1414,14 @@ public:
     int value_at(int track, int row, int p, int step) const { return value(track, row, p, step); }
     // A note's length in the track's own units (drums and SPLIT 16 = the whole sound, bass quarter steps, pad and
     // KEY/LOOPER steps, piano half steps): the note's own, times the track's DUREE and the song's.
-    float length_units(int track, int row, int step) const;   // the step's or the setting
+    float length_units(int track, int row, int step, int page = kAnyPage) const;   // the step's or the setting
 
     // The whole groove, to keep on the card and bring back (main context). load_from is false for a Song it can't
     // read (another version), and then changes nothing.
     void save_to(Song &song, int tempo) const;
     void save_head(Song &song, int tempo, int block = -1) const;       // save_to in pieces: all but the movements,
     void save_movements(Song &song, int track, int block = -1) const;  // then each track's movements
+    void save_pages(Song &song, int slot, int block = -1) const;       // then each free track's octave pages (melodic_slot)
     // block (the undo list's): that block's notes and movements, live or not; -1 the live one. Given, load_from leaves the mutes.
     bool load_from(Song &song, int *tempo, int block = -1);   // an older song's steps are fitted to version 22 in it first
 
@@ -1442,7 +1470,7 @@ public:
     void stop_loop(int row) { loop_stops_[row] = loop_stops_[row] + 1; }   // a LOOPER loop going round: it ends
     // Live recording put a hit on `step` just before it plays: the sequencer leaves that one out, since the pad
     // already played it. Applies to the next step the sequencer plays only.
-    void skip_next(int track, int row, int step);
+    void skip_next(int track, int row, int step, int page = kAnyPage);   // (page: that octave's note only)
 
     // Times each row has played (pad or sequencer), for the screen and LEDs to flash.
     uint32_t fired(int track, int row) const { return fired_[track][row]; }
@@ -1494,6 +1522,7 @@ private:
         float velocity;
         int32_t gate, bass_gate;                       // arp_gate_ as it was; the bass's length (set_bass_gate; -2: none)
         int32_t shift;                                 // arp_shift_ as it was
+        int32_t page;                                  // arp_page_ as it was (MIDI's: the note's page)
     };
     FiledNote filed_[kFiledNotes];
     int filed_count_ = 0;
@@ -1568,15 +1597,15 @@ private:
     void mix_voice(int track, float *left, float *right, uint32_t from, uint32_t n);
     void mix_keys(int t, float *left, float *right, uint32_t from, uint32_t n);
     void add_under(const float *one, float *mono, uint32_t n, int m, int row, float from, float to, bool half = false);   // SUB
-    int32_t gate_frames(int track, int step, int row = 0) const;   // a step's note length, in frames
+    int32_t gate_frames(int track, int step, int row = 0, int page = kAnyPage) const;   // a step's note length, in frames
     float step_frames(int track, int row) const;      // a row's step, in frames
     void run_later(uint32_t frames);                  // the rolls' and the arpeggios' notes due in this block
     void start_roll(int track, int row, int step, float *velocity);   // ROULE: the hits after this one, if any (the first one's velocity)
     // ARPEGE: the rows to play (a single note: with two above it), one after the other; false when it is off.
     void start_arp(int track, const bool *rows, int step, float velocity);
-    int value(int track, int row, int p, int step) const;
+    int value(int track, int row, int p, int step, int page = kAnyPage) const;
     float song_length(float v) const;
-    int own_value(int track, int row, int p, int step) const;   // without the song's DUREE
+    int own_value(int track, int row, int p, int step, int page = kAnyPage) const;   // without the song's DUREE
     // An amount (FORCE, the sends, the effects) as 0 to 1; or as 0 to 10, as the effects counted before (1 at least
     // if on): ROULE's hits, ARPEGE's speed, BEGAIE's cuts.
     float amount(int track, int row, int p, int step) const { return float(value(track, row, p, step)) * (1.0f / float(kAmountMax)); }
@@ -1600,11 +1629,18 @@ private:
     bool used_ = false;
     volatile uint32_t serial_ = 0;
     uint32_t pattern_bytes_ = 0;
-    uint8_t hurried_[kMelodicCount] = {};            // a bit per row whose voice was sent away for a newer note (fading)
-    uint8_t live_keys_[kMelodicCount] = {};          // a bit per row whose note was played live on a pad (kept before the sequencer's)
-    uint32_t key_order_[kMelodicCount][kRows] = {};   // when each row's note began (the oldest goes first)
+    // A free track's voices (kKeyVoices): each plays a note, its line and octave page (note_code); a line's page alone on its
+    // step plays on the voice of its number when that one is free, so a held note and shorter ones on the same line both sound.
+    static constexpr int note_code(int row, int page) { return row + (page + kPageMax) * kRows; }
+    int8_t voice_note_[kMelodicCount][kKeyVoices];   // (-1: none yet; set in the constructor)
+    int voice_for(int m, int code) const;            // the one a note starts on: its own again, a silent one, a hurried one
+    float note_force(int track, int row, int step, int page) const;
+    void start_key(int track, int row, int page, float velocity, int step);
+    uint16_t hurried_[kMelodicCount] = {};           // a bit per voice sent away for a newer note (fading)
+    uint16_t live_keys_[kMelodicCount] = {};         // a bit per voice whose note was played live on a pad (kept before the sequencer's)
+    uint32_t key_order_[kMelodicCount][kKeyVoices] = {};   // when each voice's note began (the oldest goes first)
     uint32_t key_clock_ = 0;
-    uint8_t keys_live_[kMelodicCount] = {};          // a bit per row whose pad, piano or wind voice may sound (start sets it, mix_keys clears it)
+    uint16_t keys_live_[kMelodicCount] = {};         // a bit per voice (pad, piano or wind) that may sound (start sets it, mix_keys clears it)
     float poly_gain_[kMelodicCount] = {1.0f, 1.0f, 1.0f};   // a free track's level with many notes at once (mix_keys)
     // The pattern: what differs from block to block, in the order the block store keeps it (BLOCS.BIN: no padding,
     // every part an even size). The live one is one of the store's blocks (pat_), so a block change is a pointer
@@ -1624,7 +1660,16 @@ private:
         volatile uint8_t ext_count_[kRows][kExtPages];
         volatile int8_t ext_move_[kRows][kParamCount][kExtSteps];
         volatile int8_t strip_mv_[kStripLanes][kMaxSteps];
+        volatile int8_t page_mv_[kMelodicCount][kRows][kPageLanes][kMaxSteps];   // the octave pages (note_pages)
     };
+    int the_page(int track, int row, int step, int page) const {   // the page meant: 0 off the pad and the piano
+        if (page == 0 || !paged(track) || step < 0 || step >= kMaxSteps) return 0;
+        if (page != kAnyPage) return page;
+        const uint32_t on = note_pages(track, row, step);
+        if (on == 0 || (on >> kPageMax & 1u)) return 0;
+        for (int k = 0; k < kNotePages; k++) if (on >> k & 1u) return k - kPageMax;
+        return 0;
+    }
     Pattern base_ = {};                         // the live pattern until init() makes the store (and while a file loads)
     Pattern *pat_ = &base_;                     // (not volatile: read at every step and note, a reload each time cost 2 points)
     Pattern *pattern_of(int b) const { return b < 0 || b >= kBlocks || b == live_ || !mem_ ? pat_ : const_cast<Groove *>(this)->slot(b); }
@@ -1705,12 +1750,15 @@ private:
     volatile uint8_t request_velocity_[kTrackCount][kRows] = {};
     volatile int8_t request_shift_[kTrackCount][kRows] = {};   // MIDI IN: the hit's shift (hit_shifted)
     int8_t live_shift_[kTrackCount][kRows] = {};               // and as the audio took it (pitch, step -1)
-    int8_t midi_note_[kTrackCount][kRows];                     // MIDI OUT: the note sent on each row (-1 none), its channel,
-    uint8_t midi_chan_[kTrackCount][kRows] = {};               // the frames left (-1: until let go)
-    int32_t midi_left_[kTrackCount][kRows] = {};
-    uint8_t midi_live_[kTrackCount] = {};                      // (a bit a row with a note on: nothing looked at otherwise)
-    void midi_on(int track, int row, int step, float velocity);
-    void midi_off(int track, int row);
+    // MIDI OUT, by line and octave page (note_code; the drums and voices: page 0): the note sent (-1 none), its channel,
+    static constexpr int kMidiNotes = kRows * kNotePages;
+    int8_t midi_note_[kTrackCount][kMidiNotes];
+    uint8_t midi_chan_[kTrackCount][kMidiNotes] = {};               // the frames left (-1: until let go)
+    int32_t midi_left_[kTrackCount][kMidiNotes] = {};
+    uint8_t midi_live_[kTrackCount] = {};                      // (how many notes on: nothing looked at with none)
+    void midi_on(int track, int row, int step, float velocity, int page = 0);
+    void send_midi(int track, int row, int step, float velocity, int page);
+    void midi_off(int track, int code);
     void midi_tick(uint32_t frames);
     volatile uint32_t lifts_[kTrackCount][kRows] = {};
     volatile uint8_t lift_velocity_[kTrackCount][kRows] = {};
@@ -1807,6 +1855,8 @@ private:
     const enaga::clock::State *clock_view_ = nullptr;   // set_clock_view
     volatile uint32_t skips_[kTrackCount][kRows] = {};
     volatile uint8_t skip_step_[kTrackCount][kRows] = {};
+    volatile int8_t skip_page_[kTrackCount][kRows] = {};
+    uint8_t hush_[kMelodicCount][kRows] = {}, hush_step_[kMelodicCount][kRows] = {};   // a step's page left out once (skipped, start)
     int16_t played_step_[kTrackCount][kRows] = {};       // the step each row played last (-1: a pad), for its sends
     // (audio context) a drum's settings at the step it played, read again when that step changes and every 8 blocks (a
     // knob turned is heard within 11 ms): the 7 read for each drum, each block, were 80 lines of the song's tables a block.
@@ -1859,14 +1909,16 @@ private:
     uint8_t voice_live_[kVoiceTracks] = {};           // a bit per voice of each sampler track that may sound
     struct Arp {                                      // an arpeggio going: the notes held (rows), where it is
         int32_t frames = -1;                          // until the next note (-1: none)
-        int32_t row_left[kRows] = {};                 // each note in the round: frames left (its step's DUREE), -1 a pad held, 0 out
-        int8_t rows[kRows] = {};
+        int32_t row_left[kRows * kNotePages] = {};    // each note (note_code) in the round: frames left (its step's DUREE), -1 a pad held, 0 out
+        int8_t rows[kRows * kNotePages] = {};         // the notes in, low to high
         int count = 0, at = 0, mode = 0, step = 0;
         uint32_t held = 0;                            // the pads held (bits: rows)
+        int8_t held_page[kRows] = {};                 // and the page each was pressed on
         uint32_t seed = 0x1234567u;                   // HASARD
         float velocity = 0.0f;
     };
     Arp arp_seq_[kMelodicCount];                      // each free track's (a pad's, a piano's)
+    int arp_page_ = kAnyPage;                         // the arpeggio's note: its octave page (kAnyPage: the step's notes, all)
     int arp_shift_ = 0;                               // the arpeggio's note: its octaves up (semitones)
     int32_t arp_gate_ = 0;                            // the arpeggio's note: its length (frames; 0: the step's)
     int32_t arp_every(int track, int step) const;     // VIT ARP: frames between notes (0: all at once)
@@ -1893,7 +1945,7 @@ private:
     float note_hz_[kMelodicCount] = {};
     // SUB (pad, piano; as the bass's): under each note, a sine an octave down following that note's level (mix_keys).
     float sub_was_[kMelodicCount] = {};   // SUB's amount the last block ended on (glided across each block)
-    float sub_dt_[kMelodicCount][kRows] = {}, sub_phase_[kMelodicCount][kRows] = {}, sub_env_[kMelodicCount][kRows] = {};
+    float sub_dt_[kMelodicCount][kKeyVoices] = {}, sub_phase_[kMelodicCount][kKeyVoices] = {}, sub_env_[kMelodicCount][kKeyVoices] = {};
     uint32_t note_starts_[kMelodicCount] = {};      // notes started on the free track (ENV FILTRE starts again with each)             // the free track's last note (BRUIT's FM follows it)
     uint32_t note_age_[kMelodicCount] = {};          // frames since the free track's last note started (RETARD VIB)
     float crush_held_[kSoundCount] = {};             // CRUNCH: the sample held, and for how long yet
@@ -1902,9 +1954,9 @@ private:
     float fx1_now_[kMelodicCount] = {}, body_now_[kMelodicCount] = {};   // TREMOLO / VAGUE and CORPS, gliding to the knobs
     float tremolo_[kMelodicCount] = {};              // each piano's TREMOLO, in turns
     BassVoice bass_[kMelodicCount];                  // each free track's engines, by melodic_slot()
-    PadVoice pads_[kMelodicCount][kRows];
-    PianoVoice pianos_[kMelodicCount][kRows];
-    WindVoice winds_[kMelodicCount][kRows];          // a pad's winds (blown tubes)
+    PadVoice pads_[kMelodicCount][kKeyVoices];
+    PianoVoice pianos_[kMelodicCount][kKeyVoices];
+    WindVoice winds_[kMelodicCount][kKeyVoices];          // a pad's winds (blown tubes)
     volatile uint8_t instrument_[kTrackCount] = {};
     volatile uint8_t kind_[kTrackCount] = {kDrums, kBass, kVoice, kPad, kPiano, kVoice2, kVoice3};
     uint8_t drum_kit_[kRows] = {}, drum_sound_[kRows] = {0, 1, 2, 3, 4, 5, 6, 7};
@@ -1916,8 +1968,10 @@ private:
     float click_phase_ = 0.0f, click_step_ = 0.0f;
     // A note's pitch: on a step, as the step has it (the octave it was put in is a HAUTEUR movement there); played
     // on a pad (step -1), in the octave the black buttons chose.
-    int pitch(int track, int row, int step) const {
-        return value(track, row, kPitch, step) + (step < 0 ? 12 * octave_[track] + live_shift_[track][row] : 0);
+    int pitch(int track, int row, int step, int page = kAnyPage) const {
+        if (step >= 0 && paged(track)) page = the_page(track, row, step, page);
+        else page = step < 0 ? octave_[track] : 0;
+        return value(track, row, kPitch, step, page) + 12 * page + (step < 0 ? live_shift_[track][row] : 0);
     }
     volatile bool muted_[kTrackCount] = {};
     volatile int8_t solo_ = -1;

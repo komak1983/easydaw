@@ -531,7 +531,7 @@ public:
             groove_.set_loop_length(r, n);
         }
         // Its music, if it was kept.
-        if (load_bytes(kSongFile, &saved_, sizeof saved_)) {
+        if (load_bytes(kSongFile, &saved_, sizeof saved_) || load_bytes(kSongFile, &saved_, kSongBytesV33)) {   // (or before the octave pages)
             groove_.load_from(saved_, &tempo_);
         } else {                                       // kept by an older EasyDAW
             static SongV15 v15;
@@ -593,7 +593,8 @@ public:
         {   // (read into the store with the live pattern set aside; nothing usable: one block, as reset)
             bool kept = false;
             if (load_bytes(kBlocksFile, groove_.park_blocks(), groove_.block_bytes())) kept = groove_.adopt_blocks();
-            else if (load_bytes(kBlocksFile, groove_.park_blocks(), groove_.old_block_bytes())) groove_.widen_blocks(), kept = groove_.adopt_blocks();
+            for (int before = 1; before <= 2 && !kept; before++)   // (an older file: before the octave pages, before PISTE)
+                if (load_bytes(kBlocksFile, groove_.park_blocks(), groove_.old_block_bytes(before))) groove_.widen_blocks(before), kept = groove_.adopt_blocks();
             if (!kept) groove_.reset_blocks();
         }
         groove_.reset_nudges();                          // (DECALE: each block's, after the blocks)
@@ -2180,6 +2181,7 @@ public:
         groove_.save_head(start, tempo_, b);
         start.mutes = 0;
         for (int t = 0; t < kTrackCount; t++) groove_.save_movements(start, t, b);
+        for (int m = 0; m < kMelodicCount; m++) groove_.save_pages(start, m, b);
         start_block_ = b;
     }
     // A block replaced whole (pasted, doubled onto): what the list has of it is no longer true, nor what came before.
@@ -2249,14 +2251,18 @@ public:
             into.mutes = 0;
             constexpr uint32_t from = __builtin_offsetof(Song, movements), to = from + sizeof(Song::movements);
             const uint8_t *a = reinterpret_cast<const uint8_t *>(&into), *b = reinterpret_cast<const uint8_t *>(&last);
-            look_differs_ = !same_bytes(a, b, from) || !same_bytes(a + to, b + to, sizeof(Song) - to);
-        } else {
+            look_differs_ = !same_bytes(a, b, from) || !same_bytes(a + to, b + to, rescue::kPages - to);
+        } else if (look_part_ <= kTrackCount) {
             const int t = look_part_ - 1;
             groove_.save_movements(into, t, block);
             if (!look_differs_) look_differs_ = !same_bytes(into.movements[t], last.movements[t], sizeof into.movements[t]);
+        } else {                               // the octave pages
+            const int m = look_part_ - 1 - kTrackCount;
+            groove_.save_pages(into, m, block);
+            if (!look_differs_) look_differs_ = !same_bytes(into.pages[m], last.pages[m], sizeof into.pages[m]);
         }
         look_sum_ += rescue::song_part(into, look_part_);
-        if (++look_part_ <= kTrackCount) return;
+        if (++look_part_ < rescue::kParts) return;
         look_part_ = -1;
         if (!look_differs_) return;
         // A change: on the list (full: the oldest goes, a ring with two places kept free for the next look).
@@ -2441,6 +2447,7 @@ public:
         EASYDAW_NOTES(master_movements); EASYDAW_NOTES(volume_movements); EASYDAW_NOTES(pan_movements);
         EASYDAW_NOTES(eq_movements); EASYDAW_NOTES(mute_set); EASYDAW_NOTES(mute_on); EASYDAW_NOTES(tone_movements);
         EASYDAW_NOTES(counts); EASYDAW_NOTES(stretches); EASYDAW_NOTES(more_master_movements); EASYDAW_NOTES(voice_tone_movements);
+        EASYDAW_NOTES(pages);
 #undef EASYDAW_NOTES
     }
     void paste_lanes(int8_t *mine, const char *name, uint32_t lanes, bool strip) {
@@ -3020,7 +3027,7 @@ public:
             pad_down_[row] = true;
             if (velocity > pad_hit_vel_[row] && played_.track == pad_track_[row] && played_.row == row && !played_.ms) {
                 groove_.lift(pad_track_[row], row, velocity);   // (the note this pad played, still going)
-                if (held_[row].active) record_force(held_[row].track, row, held_[row].step, velocity);
+                if (held_[row].active) record_force(held_[row].track, row, held_[row].step, velocity, held_[row].page);
                 played_.velocity = velocity;
             }
             if (velocity > pad_hit_vel_[row]) pad_hit_vel_[row] = velocity;
@@ -3058,15 +3065,9 @@ public:
         groove_.hit(track_, row, velocity);
         held_[row].active = false;
         if (recording_ && enaga::clock::running()) {
-            held_[row] = {true, track_, record(track_, row), enaga::clock::state().position};
-            const int now_o = groove_.octave(track_), st = held_[row].step;
-            if (record_had_ && record_had_octave_ != now_o && (groove_.kind(track_) == kPad || groove_.kind(track_) == kPiano)) {
-                // the same pad again on its step, in another octave: the note doubled (its first force and octave stay)
-                groove_.set_octave_bits(track_, row, st, groove_.octave_bits(track_, row, st) | (now_o > record_had_octave_ ? 1 : 2));
-            } else {
-                record_force(track_, row, st, velocity);
-                mark_octave(track_, row, st);
-            }
+            held_[row] = {true, track_, record(track_, row, shown_page()), shown_page(), enaga::clock::state().position};
+            record_force(track_, row, held_[row].step, velocity, held_[row].page);
+            mark_octave(track_, row, held_[row].step);
         }
     }
 
@@ -3106,11 +3107,14 @@ public:
             else groove_.hit(t, row, velocity);
             held_[row].active = false;
             if (recording_ && enaga::clock::running()) {
-                held_[row] = {true, t, record(t, row), enaga::clock::state().position};
-                record_force(t, row, held_[row].step, velocity);
-                if (t != kDrums && t != kVoice && t != kVoice3) {   // its exact note on the step
-                    const int m = groove_.midi_pitch(t, row, n);
-                    groove_.record_pitch(t, row, held_[row].step, m == 0 ? kNoMovement : m);
+                const bool notes = t != kDrums && t != kVoice && t != kVoice3;   // its exact note on the step
+                const int m = notes ? groove_.midi_pitch(t, row, n) : 0;
+                int page = !groove_.paged(t) ? 0 : (m + 12 * kNotePages + 6) / 12 - kNotePages;   // (its nearest octave's page)
+                page = page < -kPageMax ? -kPageMax : page > kPageMax ? kPageMax : page;
+                held_[row] = {true, t, record(t, row, page), page, enaga::clock::state().position};
+                record_force(t, row, held_[row].step, velocity, page);
+                if (notes) {
+                    groove_.record_note(t, row, kPitch, held_[row].step, page, m == 12 * page ? kNoMovement : m - 12 * page);
                 } else {
                     mark_octave(t, row, held_[row].step);
                 }
@@ -3397,14 +3401,16 @@ public:
             return;
         }
         if (step_held_ >= 0 && mode_ == kPlaying && (key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT) &&
-            (groove_.kind(track_) == kPad || groove_.kind(track_) == kPiano)) {   // a STEP held: its note's octave above/below too, or not
+            (groove_.kind(track_) == kPad || groove_.kind(track_) == kPiano)) {   // a STEP held: its note an octave up or down
             const int row = selected_[track_];
             step_turned_ = true;                       // (let go: the note stays)
-            if (!groove_.step(track_, row, step_held_)) { show_text("PAS DE NOTE ICI"); return; }
-            const int bit = key == ENAGA_KEY_OCTAVE_RIGHT ? 1 : 2, bits = groove_.octave_bits(track_, row, step_held_) ^ bit;
-            groove_.set_octave_bits(track_, row, step_held_, bits);
-            step_said_until_ = now_ + 1200;
-            show_text(bit == 1 ? (bits & 1 ? "+ OCTAVE AU-DESSUS" : "- OCTAVE AU-DESSUS") : (bits & 2 ? "+ OCTAVE EN DESSOUS" : "- OCTAVE EN DESSOUS"));
+            if (!groove_.note_on(track_, row, step_held_, shown_page())) { step_said_until_ = now_ + 1200; show_text("PAS DE NOTE ICI"); return; }
+            // Its note alone moves, as it is; the screen follows it to its page.
+            const int by = key == ENAGA_KEY_OCTAVE_RIGHT ? 1 : -1, to = shown_page() + by;
+            if (to < -kPageMax || to > kPageMax) return;
+            if (!groove_.move_note(track_, row, step_held_, shown_page(), by)) { step_said_until_ = now_ + 1200; show_text("DEJA UNE NOTE LA"); return; }
+            groove_.set_octave(track_, to);
+            arrow_say(by > 0 ? "NOTE +12" : "NOTE -12");
             return;
         }
         if (track_ == kDrums && mode_ == kPlaying && (key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT)) {
@@ -3963,6 +3969,7 @@ public:
         // The grid: a row per sound, slice or note (high notes at the top), a bar across, its steps where they fall
         // in time (16 steps: 8 pixels each; 12: 10 or 11).
         constexpr int top = 20, row_h = 10;
+        const int oct = shown_page();              // the pad and the piano: the octave page shown, the others' notes as lines
         for (int line = 0; line < kRows; line++) {
             const int row = notes_up() ? kRows - 1 - line : line;
             const int y = top + line * row_h;
@@ -3978,8 +3985,8 @@ public:
             // First the held notes' tails (DUREE): a thin line from the note on, as long as it sounds.
             uint64_t tail = 0;   // the empty steps a tail crosses (no dot there)
             for (int step = 0; step < per_bar && !unplayed; step++) {
-                if (step >= n || !groove_.step(track_, row, first + step)) continue;
-                const float span = groove_.step_span(track_, row, first + step);
+                if (step >= n || !groove_.note_on(track_, row, first + step, oct)) continue;
+                const float span = groove_.step_span(track_, row, first + step, oct);
                 if (span <= 1.0f) continue;
                 const int x = step * 128 / per_bar, end = int(float(x) + span * 128.0f / float(per_bar));
                 canvas.rect(x + 1, y + 3, (end > 128 ? 128 : end) - x - 2, 2, chosen ? 7 : 4);
@@ -3988,30 +3995,38 @@ public:
             for (int step = 0; step < per_bar; step++) {
                 const int x = step * 128 / per_bar, w = (step + 1) * 128 / per_bar - x;
                 const bool again = step >= n || unplayed;
-                const bool on = groove_.step(track_, row, first + step % n);
+                const uint32_t notes = groove_.note_pages(track_, row, first + step % n);   // (a bit an octave page)
+                const bool on = (notes >> (oct + kPageMax)) & 1u;
                 if (step == head) canvas.rect(x, y - 1, w, row_h, chosen ? 6 : 4);
+                // The nearest note on the pages above, and below: a line over the note, or under it; two: 2 pages away or more.
+                int up = 0, down = 0;
+                for (int q = oct + 1; q <= kPageMax && !up; q++) if (notes >> (q + kPageMax) & 1u) up = q - oct > 1 ? 2 : 1;
+                for (int q = oct - 1; q >= -kPageMax && !down; q--) if (notes >> (q + kPageMax) & 1u) down = oct - q > 1 ? 2 : 1;
+                if (up | down) {
+                    const int lx = x + (w > 3 ? 1 : 0), lw = w > 3 ? w - 2 : w, wide = up == 2 && down == 2;   // (two and two: a pixel more each way)
+                    const uint8_t lit = again ? 5 : on ? 15 : 9;
+                    for (int k = 0; k < up; k++) canvas.rect(lx, y - wide + 2 * k, lw, 1, lit);
+                    for (int k = 0; k < down; k++) canvas.rect(lx, y + row_h - 3 + wide - 2 * k, lw, 1, lit);
+                    if (!on) continue;
+                }
                 if (again && on) {
-                    canvas.rect(x + (w > 3 ? 1 : 0), y + 2, w > 3 ? w - 2 : w, row_h - 6, 5);
+                    canvas.rect(x + (w > 3 ? 1 : 0), y + 2 + up, w > 3 ? w - 2 : w, row_h - 6 - up - down, 5);
                 } else if (on) {
-                    // An octave on the note (the black keys): an octave down, its top cut; up, its bottom; two, more.
-                    const int raw = groove_.movement(track_, row, kPitch, first + step % n), m = pitch_plain(raw);
-                    const int doubled = track_ == kDrums ? 0 : pitch_bits(raw);
+                    // The bass and the voices, an octave on the note (the black keys): down, its top cut; up, its bottom; two, more.
+                    const int m = groove_.paged(track_) ? kNoMovement : groove_.movement(track_, row, kPitch, first + step % n);
                     int o = is_octave_mark_v28(m) ? m - kOctaveMarkV28 : m != kNoMovement && m % 12 == 0 ? m / 12 : 0;
                     o = o < -2 ? -2 : o > 2 ? 2 : o;
-                    const int cut = (o < 0 ? -o : o) * (row_h > 9 ? 2 : 1), top = o < 0 ? cut : 0;
+                    const int wide = up == 2 && down == 2;
+                    const int over = 2 * up - (up ? wide : 0), under = 2 * down - (down ? wide : 0);   // (the lines' room)
+                    const int cut = (o < 0 ? -o : o) * (row_h > 9 ? 2 : 1) + over + under, top = o < 0 ? cut : over;
                     // FORCE = brightness; a note shorter than its step, narrower; ROULE = the note cut in its hits.
-                    const int id = first + step % n, f = groove_.step_force(track_, row, id);
+                    const int id = first + step % n, f = groove_.step_force(track_, row, id, oct);
                     const uint8_t lit = uint8_t(chosen ? 5 + f * 10 / 127 : 3 + f * 6 / 127);
-                    const float span = groove_.step_span(track_, row, id);
+                    const float span = groove_.step_span(track_, row, id, oct);
                     int bw = w > 3 ? w - 2 : w;
                     if (span > 0.0f && span < 1.0f) bw = int(float(bw) * span + 0.5f) < 2 ? 2 : int(float(bw) * span + 0.5f);
                     const int bx = x + (w > 3 ? 1 : 0) + groove_.nudge(track_, row, id) * w / 128, bh = row_h - 2 - cut;   // (DECALE: moved as much)
-                    {   // its octave doubled: a line over it (above), under it (below), a dark gap between
-                        const int up = doubled & 1 && bh > 5 ? 2 : 0, down = doubled & 2 && bh - up > 5 ? 2 : 0;
-                        canvas.rect(bx, y + top + up, bw, bh - up - down, lit);
-                        if (up) canvas.rect(bx, y + top, bw, 1, 15);
-                        if (down) canvas.rect(bx, y + top + bh - 1, bw, 1, 15);
-                    }
+                    canvas.rect(bx, y + top, bw, bh, lit);
                     const int hits = groove_.step_hits(track_, row, id);
                     if (hits > 1) {   // a roll: a notch per hit where it falls (in the note, or ticks after it: DUREE ROUL)
                         const float every = groove_.step_roll_steps(track_, row, id) * 128.0f / float(per_bar * hits);
@@ -4056,7 +4071,8 @@ public:
             for (int step = 0; step < n && step < per_bar; step++)
                 for (int p = 0; p < kParamCount; p++)
                     if (bar * kSteps < groove_.length(track_, chosen_row) &&
-                        groove_.movement(track_, chosen_row, p, first + step) != kNoMovement) {
+                        (note_param(p) ? groove_.note_movement(track_, chosen_row, p, first + step, shown_page())
+                                       : groove_.movement(track_, chosen_row, p, first + step)) != kNoMovement) {
                         const int x = step * 128 / per_bar, w = (step + 1) * 128 / per_bar - x;
                         canvas.rect(x + (w > 3 ? 1 : 0), 100, w > 3 ? w - 2 : w, 2, 12);
                         break;
@@ -4108,6 +4124,15 @@ public:
                 say(canvas, 107, 109, "ARP", 0);
             } else {
                 bottom_text(canvas, name, grey);
+            }
+            if (groove_.paged(track_) && page() < track_bars()) {   // the octave page shown, among the 5
+                const int o = shown_page(), v = o < 0 ? -o : o;
+                for (int q = -kPageMax; q <= kPageMax; q++) canvas.rect(116, 120 - 3 * (q + kPageMax), 10, 2, q == o ? 15 : 4);
+                if (!groove_.arp_on(track_)) {
+                    tiny_number(canvas, 113, 112, v, 11);
+                    if (o != 0) canvas.rect(106, 114, 3, 1, 11);
+                    if (o > 0) canvas.rect(107, 113, 1, 3, 11);
+                }
             }
         }
     }
@@ -4237,10 +4262,12 @@ private:
     // A pad held while recording: from when, onto which step.
     struct Held {
         bool active;
-        int track, step;
+        int track, step, page;                  // (page: the octave page it went on)
         uint32_t from;                          // the clock's position
     };
 
+    // The octave page shown on the pad and the piano: the octave the pads play (0 on the other tracks).
+    int shown_page() const { return groove_.paged(track_) ? groove_.octave(track_) : 0; }
     // Rows drawn with the first at the bottom: notes (the bass, the voice's melody).
     bool notes_up() const {
         return melodic_slot(track_) >= 0 || (is_voice(track_) && groove_.voice_mode(voice_slot(track_)) != kChop);
@@ -4800,14 +4827,14 @@ private:
             "STEP: POSER UNE NOTE", "STEP TENU: EDITION", "PAD TENU: CE SON SEUL", "PAD+HAUT/BAS: 1/2 TON", "OCTAVE <>: PAS 17-64", "CLR TENU: LA MESURE",
             "VALUE: MIX DE PISTE", "TRK ENCORE: MENU", nullptr};
         static const char *const kMelodicH[] = {"INSTRUMENT (TRK2-4)", "PAD: JOUE UNE NOTE", "STEP: POSE LA NOTE", "STEP TENU: EDITION",
-            "PAD+HAUT/BAS: 1/2 TON", "OCTAVE <>: PADS", "TRK ENCORE: MENU", "F8: BASSE/PIANO/NAPPE",
+            "PAD+HAUT/BAS: 1/2 TON", "OCTAVE <>: PAGE, PADS", "TRK ENCORE: MENU", "F8: BASSE/PIANO/NAPPE",
             "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE", "VALUE: MIX DE PISTE", nullptr};
         static const char *const kVoiceH[] = {"VOIX (TRK5-7)", "PAD: JOUE LE SON", "PAD+REC: ENREGISTRER", "STEP: POSER LE PAD",
             "STEP TENU: EDITION", "PAD+HAUT/BAS: 1/2 TON", "F8: LE SON EN DETAIL", "TRK ENCORE: MENU", "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE",
             "VALUE: MIX DE PISTE", "LOOPER PAD 8: CHANSON", nullptr};
         static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: MIDI >", "  SYNTHESE > PISTE", "BOUTONS: SOMBRES MIDI", "  GRIS SYNTHESE", "  BLANCS PISTE", "A DROITE: VU-METRE", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
             "  LE MOUVEMENT", "CLR 1X: AUTOMATIONS", "A-D TENU: AU DEBUT", "MEME A-D: FERMER", "TRK TENU: SEQUENCE", nullptr};
-        static const char *const kStepH[] = {"EDITION (STEP TENU)", "HAUT/BAS: FORCE", "< >: DUREE", "OCTAVE <>: + OCTAVE", "TOURNE A-D: SON REGL.", "  +-100% SUR LA NOTE", "APPUIE UNE LETTRE:", "A NOTE: HAUTEUR", "  DECALE GAMME TON", "  (VOIX: DEBUT FIN)",
+        static const char *const kStepH[] = {"EDITION (STEP TENU)", "HAUT/BAS: FORCE", "< >: DUREE", "OCTAVE <>: +-1 OCTAVE", "TOURNE A-D: SON REGL.", "  +-100% SUR LA NOTE", "APPUIE UNE LETTRE:", "A NOTE: HAUTEUR", "  DECALE GAMME TON", "  (VOIX: DEBUT FIN)",
             "B REPETE: ROULEMENT", "C LIGNE: PAS ETIRE", "  DECALE MIROIR", "D MESURE: TRANSPOSE", "  HAUT/BAS DECALE", "  MIROIR (C D: LIGNE)", "DECALE: LA FIN", "  REVIENT AU DEBUT", "LACHE LE STEP: FINI",
             "CLR: EFFACE LE REGL.", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "HAUT: COPIE MESURE", "BAS: COLLE MESURE", "< >: DOUBLE MESURE",
@@ -5112,14 +5139,16 @@ private:
         if ((mode_ != kPlaying && mode_ != kTrack)) return;   // (the pencil too: steps placed while setting a sound)
         const int row = selected_[track_];
         if (id_bar(step) * kSteps >= groove_.length(track_, row)) extend_to(row, id_bar(step) * kSteps, track_ == kDrums ? kEmpty : kRepeat);   // (a new drum bar: empty)
-        groove_.toggle_step(track_, row, step);
-        if (groove_.step(track_, row, step) && groove_.nudge(track_, row, step)) groove_.set_nudge(track_, row, step, 0);   // (a note put: on time)
-        if (groove_.step(track_, row, step)) {
+        const int oct = shown_page();
+        groove_.set_note(track_, row, step, oct, !groove_.note_on(track_, row, step, oct));
+        const bool put = groove_.note_on(track_, row, step, oct);
+        if (put && groove_.note_pages(track_, row, step) == 1u << (oct + kPageMax) && groove_.nudge(track_, row, step)) groove_.set_nudge(track_, row, step, 0);   // (a note put, alone on its step: on time)
+        if (put) {
             mark_octave(track_, row, step);
             put_touch(row, step);
         }
         fit_bars(row, step);
-        if (groove_.step(track_, row, step) && !enaga::clock::running()) {
+        if (put && !enaga::clock::running()) {
             groove_.hit(track_, row, 75);
             if (groove_.kind(track_) != kBass && track_ != kDrums) {   // held a moment, to hear it
                 if (preview_.active) end_preview();
@@ -5227,8 +5256,8 @@ private:
         const int from = bar < 0 ? 0 : bar * per_bar, to = bar < 0 ? length : (bar + 1) * per_bar;
         bool had = false;
         for (int st = from; st < to && st < length; st++) {
-            had = had || groove_.step(track_, row, st);
-            groove_.set_step(track_, row, st, false);
+            had = had || groove_.note_on(track_, row, st, shown_page());
+            groove_.set_note(track_, row, st, shown_page(), false);   // (the octave page shown: what is seen)
         }
         if (!had) { show_text("LIGNE VIDE: HAUT/BAS"); return; }   // nothing there: choose another line
         char what[22] = {};
@@ -5275,7 +5304,10 @@ private:
     void clear_step_moves() {
         for (int r = 0; r < kRows; r++)
             if (turns_row(r))
-                for (int p = 0; p < kParamCount; p++) groove_.clear_movement(track_, r, p, step_held_);
+                for (int p = 0; p < kParamCount; p++) {
+                    if (note_param(p)) groove_.record_note(track_, r, p, step_held_, shown_page(), kNoMovement);
+                    else groove_.clear_movement(track_, r, p, step_held_);
+                }
         if (groove_.steps_per_bar(track_, selected_[track_]) == kSteps)
             for (int w = 0; w < kMixCount; w++) groove_.clear_mix_movement(track_, w, step_held_);
         for (int k = 0; k < kToneSettings; k++) groove_.clear_tone_movement(track_, k, step_held_);
@@ -5305,11 +5337,14 @@ private:
     // A voice's F8 page with no pad chosen (opened, or its TRK again): A-D set all 8 pads; a pad chosen: that one.
     bool all_pads() const { return mode_ == kTrack && track_page_ == 3 && is_voice(track_) && drum_one_ < 0 && pad_held_row() < 0; }
     // A setting's value now: its movement on the step playing (while it plays), else the setting.
+    int held_move(int row, int p) const {        // the STEP held's own: a note's, on the octave page shown
+        return note_param(p) ? groove_.note_movement(track_, row, p, step_held_, shown_page()) : groove_.movement(track_, row, p, step_held_);
+    }
     int value_now(int row, int p) const {
         if (step_held_ >= 0) {                   // a STEP held: that step's (a note's own pitch: over HAUTEUR)
-            const int m = groove_.movement(track_, row, p, step_held_);
-            if (p == kPitch) return m != kNoMovement ? pitch_plain(m) : 0;
-            if (p == kLength) return groove_.step_value(track_, row, p, step_held_);
+            const int m = held_move(row, p);
+            if (p == kPitch) return m != kNoMovement ? m : 0;
+            if (p == kLength) return groove_.step_value(track_, row, p, step_held_, shown_page());
             return m != kNoMovement ? m : groove_.param(track_, row, p);
         }
         if (note_param(p)) return groove_.param(track_, row, p);   // (the track's knob over the notes': no automation)
@@ -5377,15 +5412,15 @@ private:
         } else if (kParamMax[p] - kParamMin[p] > 20 && !exact_turn_) delta *= accel(kParamMax[p] - kParamMin[p]);   // wide ranges: faster when turned fast
         const int row = selected_[track_], step = groove_.playhead(track_, row);
         if (step_held_ >= 0) {                   // a STEP held: that step's setting, as a movement on it
-            const int m = groove_.movement(track_, row, p, step_held_) == kNoMovement ? kNoMovement : groove_.step_value(track_, row, p, step_held_);
-            int v = (p == kPitch ? value_now(row, p) : p == kLength ? groove_.step_value(track_, row, p, step_held_)
+            const int m = held_move(row, p) == kNoMovement ? kNoMovement : groove_.step_value(track_, row, p, step_held_, shown_page());
+            int v = (p == kPitch ? value_now(row, p) : p == kLength ? groove_.step_value(track_, row, p, step_held_, shown_page())
                      : m != kNoMovement ? m : groove_.param(track_, row, p)) + delta;   // (HAUTEUR: the note's own, over the track's)
             const int lowest = p == kLength ? 1 : param_floor(p);
             v = v < lowest ? lowest : v > kParamMax[p] ? kParamMax[p] : v;
             if (p == kLength) sign = false;      // (a note's length; the track's DUREE is the signed multiplier)
             for (int r = 0; r < kRows; r++)
                 if (turns_row(r, p)) {
-                    if (p == kPitch) groove_.record_pitch(track_, r, step_held_, v);   // (its doubled octaves stay)
+                    if (note_param(p)) groove_.record_note(track_, r, p, step_held_, shown_page(), v);
                     else groove_.record_movement(track_, r, p, step_held_, v);
                 }
             step_turned_ = true;
@@ -5624,6 +5659,7 @@ private:
                 const int a = from * kSteps + i, b = to * kSteps + i;
                 if (b >= kMaxSteps || a >= kMaxSteps) continue;
                 groove_.set_step(t, r, b, groove_.step(t, r, a));
+                copy_pages(t, r, a, b);
                 groove_.set_nudge(t, r, b, groove_.nudge(t, r, a));
                 for (int p = 0; p < kParamCount; p++) {
                     const int m = groove_.movement(t, r, p, a);
@@ -5729,7 +5765,7 @@ private:
             turn(kLength, key == ENAGA_KEY_RIGHT ? unit : -unit, "DUREE", false);
         }
         exact_turn_ = false;
-        const int row = selected_[track_], v = groove_.step_value(track_, row, force ? kVelocity : kLength, step_held_);
+        const int row = selected_[track_], v = groove_.step_value(track_, row, force ? kVelocity : kLength, step_held_, shown_page());
         const int k = groove_.kind(track_);
         label(arrow_text_, force ? "FORCE" : "DUREE", force ? v : k == kBass ? (v + 3) / 4 : k == kPiano ? (v + 1) / 2 : v, false);
         if (text_length(arrow_text_) > 8)                // (8 letters: FORCE127, the space left out)
@@ -5742,6 +5778,16 @@ private:
             for (int j = d - 1; arrow_text_[j]; j++) arrow_text_[j] = arrow_text_[j + 1];
         }
         arrow_at_ = now_ ? now_ : 1;
+    }
+    void arrow_say(const char *text) {               // said a moment where the track's name is (a STEP held)
+        int n = 0;
+        for (text = tr(text); text[n] && n < 9; n++) arrow_text_[n] = text[n];
+        arrow_text_[n] = 0;
+        arrow_at_ = now_ ? now_ : 1;
+    }
+    // A step's octave pages with it (from < 0: none), once its note is set.
+    void copy_pages(int t, int r, int from, int to) {
+        for (int l = 0; l < kPageLanes; l++) groove_.put_page_movement(t, r, l, to, from < 0 ? kNoMovement : groove_.page_movement(t, r, l, from));
     }
     // The bar shown, the lines in `rows` (a bit each): their steps turned by `by` (later: right), or mirrored (the last
     // first), each line within its own steps; what leaves at one end comes back at the other. Every setting on the steps
@@ -5776,6 +5822,9 @@ private:
             if (count[r]) move(count[r]);
             for (int i = 0; i < count[r]; i++) on[r][i] = buf[i] != 0;
         }
+        static int8_t pages[kRows][kPageLanes][kSteps];   // (their octave pages: read before the notes go, written after)
+        if (groove_.paged(t))
+            for (int r = 0; r < kRows; r++) for (int l = 0; l < kPageLanes; l++) for (int i = 0; i < count[r]; i++) pages[r][l][i] = int8_t(groove_.page_movement(t, r, l, first + i));
         // The notes: all off, then the moved ones on (a bass step holds one note: one put on takes the others off).
         for (int r = 0; r < kRows; r++) for (int i = 0; i < count[r]; i++) groove_.set_step(t, r, first + i, false);
         for (int r = 0; r < kRows; r++) for (int i = 0; i < count[r]; i++) if (on[r][i]) groove_.set_step(t, r, first + i, true);
@@ -5788,6 +5837,8 @@ private:
                 redo(n, [&](int st) { return groove_.movement(t, at, p, st); },
                      [&](int st, int m) { if (m == kNoMovement) groove_.clear_movement(t, at, p, st); else groove_.record_movement(t, at, p, st, m); });
             }
+            for (int l = 0; l < kPageLanes && groove_.paged(t); l++)
+                redo(count[r], [&](int st) { return int(pages[r][l][st - first]); }, [&](int st, int m) { groove_.put_page_movement(t, r, l, st, m); });
             redo(first + count[r] <= kMaxSteps ? count[r] : 0, [&](int st) { return groove_.nudge(t, r, st); },
                  [&](int st, int v) { groove_.set_nudge(t, r, st, v); });
             if (t != kDrums || first + count[r] > kMaxSteps) continue;
@@ -5820,13 +5871,14 @@ private:
         const int bar = page();
         if (bar >= track_bars()) { show_text("MESURE PAS JOUEE"); return; }
         const int t = track_, first = step_id(bar, sub(), 0);
-        const bool melodic = melodic_slot(t) >= 0;
+        const bool melodic = melodic_slot(t) >= 0, paged = groove_.paged(t);
         const int n = first + kSteps <= kStepIds ? kSteps : kStepIds - first;
         const bool table = first + n <= kMaxSteps;   // (DECALE and the drums' synthesis: the bar's first 16 only)
         static bool on[2][kRows][kSteps];
         static int16_t mv[2][kRows][kParamCount + 1 + Groove::kDrumSynth][kSteps];   // movements, DECALE, a drum's synthesis
         constexpr int kNudgeAt = kParamCount, kSynthAt = kParamCount + 1, kLanes = kParamCount + 1 + Groove::kDrumSynth;
         auto lane_used = [&](int l) {
+            if (paged && l < kParamCount && note_param(l)) return false;   // (the octave pages' notes: apart, below)
             if (l < kParamCount) return move_row(t, 1, l) == 1;   // (what the lines share stays)
             return table && (l == kNudgeAt || t == kDrums);
         };
@@ -5842,6 +5894,28 @@ private:
                     mv[1][r][l][i] = int16_t(l == kNudgeAt ? 0 : kNoMovement);
                 }
             }
+        constexpr int kNote[3] = {kPitch, kLength, kVelocity};
+        struct Note { bool on; int8_t own[3]; };
+        static Note notes[2][kRows][kNotePages][kSteps];   // the pad's and the piano's: each octave page's
+        if (paged)
+            for (int r = 0; r < kRows; r++) for (int q = 0; q < kNotePages; q++) for (int i = 0; i < n; i++) {
+                Note &note = notes[0][r][q][i];
+                notes[1][r][q][i].on = false;
+                note.on = groove_.note_on(t, r, first + i, q - kPageMax);
+                for (int k = 0; k < 3 && note.on; k++) note.own[k] = int8_t(groove_.note_movement(t, r, kNote[k], first + i, q - kPageMax));
+            }
+        auto put_note = [&](int r, int d, int q, int i, int octave) {   // a note to line d; an octave further: the next page
+            Note note = notes[0][r][q][i];
+            if (!note.on) return;
+            const int own = note.own[0] == kNoMovement ? 0 : note.own[0];
+            int to = flip ? kNotePages - 1 - q : q + octave / 12, pitch = flip ? -own : own;
+            if (to < 0 || to >= kNotePages || notes[1][d][to][i].on) {   // (no page there, or taken: its own page, its HAUTEUR an octave off)
+                if (!notes[1][d][q][i].on) to = q, pitch += octave;
+                else if (to < 0 || to >= kNotePages) to = q;
+            }
+            note.own[0] = int8_t(pitch == 0 ? kNoMovement : pitch < kParamMin[kPitch] ? kParamMin[kPitch] : pitch > kParamMax[kPitch] ? kParamMax[kPitch] : pitch);
+            notes[1][d][to][i] = note;
+        };
         const int *scale = kScales[song_value(kMasterScale)];
         for (int pass = 0; pass < 2; pass++)            // the empty steps' settings first, then the notes (they win)
             for (int r = 0; r < kRows; r++) {
@@ -5855,24 +5929,27 @@ private:
                     if (r > 0) d = r - 1;
                     else { d = kRows - 1; while (d > 0 && scale[d] >= 12) d--; octave = -12; }
                 }
+                if (paged && pass == 1)
+                    for (int q = 0; q < kNotePages; q++) for (int i = 0; i < n; i++) put_note(r, d, way > 0 ? kNotePages - 1 - q : q, i, octave);
                 for (int i = 0; i < n; i++) {
                     if (on[0][r][i] != (pass == 1)) continue;
                     if (pass == 1) on[1][d][i] = true;
                     for (int l = 0; l < kLanes; l++) {
                         int v = mv[0][r][l][i];
-                        if (l == kPitch && melodic && (flip || octave)) {   // (its doubled octaves: turned round too)
-                            int bits = pitch_bits(v);
-                            v = pitch_plain(v);
-                            if (flip) v = v == kNoMovement ? v : -v, bits = (bits & 1) << 1 | (bits & 2) >> 1;
-                            else { v = (v == kNoMovement ? 0 : v) + octave; v = v < kParamMin[kPitch] ? kParamMin[kPitch] : v > kParamMax[kPitch] ? kParamMax[kPitch] : v; }
-                            v = pitch_join(v, bits);
-                        }
+                        if (l == kPitch && melodic && flip) v = v == kNoMovement ? v : -v;
+                        else if (l == kPitch && octave) { v = (v == kNoMovement ? 0 : v) + octave; v = v < kParamMin[kPitch] ? kParamMin[kPitch] : v > kParamMax[kPitch] ? kParamMax[kPitch] : v; }
                         mv[1][d][l][i] = int16_t(v);
                     }
                 }
             }
         for (int r = 0; r < kRows; r++) for (int i = 0; i < n; i++) groove_.set_step(t, r, first + i, false);
-        for (int r = 0; r < kRows; r++) for (int i = 0; i < n; i++) if (on[1][r][i]) groove_.set_step(t, r, first + i, true);
+        for (int r = 0; r < kRows; r++) for (int i = 0; i < n; i++) if (on[1][r][i] && !paged) groove_.set_step(t, r, first + i, true);
+        if (paged)
+            for (int r = 0; r < kRows; r++) for (int q = 0; q < kNotePages; q++) for (int i = 0; i < n; i++) {
+                const Note &note = notes[1][r][q][i];
+                if (note.on) groove_.set_note(t, r, first + i, q - kPageMax, true);
+                for (int k = 0; k < 3; k++) groove_.record_note(t, r, kNote[k], first + i, q - kPageMax, note.on ? int(note.own[k]) : kNoMovement);
+            }
         for (int r = 0; r < kRows; r++)
             for (int l = 0; l < kLanes; l++) {
                 if (!lane_used(l)) continue;
@@ -5907,6 +5984,7 @@ private:
             for (int st = was; st < length; st++) {
                 const int from = how == kEmpty ? -1 : how == kCopy && st >= per_bar ? st - per_bar : st % was;
                 if (from >= 0 && groove_.step(track_, r, from)) groove_.set_step(track_, r, st, true);
+                copy_pages(track_, r, from, st);
                 for (int p = 0; p < kParamCount; p++) {
                     const int m = from < 0 ? kNoMovement : groove_.movement(track_, r, p, from);
                     if (m == kNoMovement) groove_.clear_movement(track_, r, p, st);
@@ -5995,7 +6073,7 @@ private:
 
     // A pad hit while recording: onto the nearest step. If that step is still to come, the sequencer leaves it
     // out this time round, since the pad has just played it.
-    int record(int track, int row) {
+    int record(int track, int row, int page) {
         const enaga::clock::State st = enaga::clock::state();
         const uint64_t bar = uint64_t(enaga::clock::sixteenth_ticks) * kSteps;
         const int bars = groove_.bars(track), b = int((st.position / bar) % uint64_t(bars));
@@ -6014,16 +6092,14 @@ private:
             now_step = groove_.step_at(track, row, double(st.position) - half);
             step = groove_.step_at(track, row, double(st.position));
         }
-        record_had_ = groove_.step(track, row, step);   // (a note there already: in which octave)
-        record_had_octave_ = record_had_ ? groove_.octave_mark(track, row, step) : 0;
-        groove_.set_step(track, row, step, true);
-        if (step != now_step) groove_.skip_next(track, row, step);
+        groove_.set_note(track, row, step, page, true);
+        if (step != now_step) groove_.skip_next(track, row, step, page);
         return step;
     }
 
     // The lower pad held now (the last one pressed), or -1.
     // A pad held + UP/DOWN: its notes a semitone up or down. Drums: that drum's HAUTEUR (all blocks, the pad too);
-    // other tracks: each note's own pitch on that line in the block shown (HAUTEUR is the track's).
+    // other tracks: each note's own pitch on that line in the block shown, on the page shown (HAUTEUR is the track's).
     void shift_pad(int row, int by) {
         if (pad_shift_row_ != row || pad_shift_at_ != pad_since_[row]) { pad_shift_row_ = row; pad_shift_at_ = pad_since_[row]; pad_shift_sum_ = 0; }
         const int t = track_;
@@ -6031,10 +6107,9 @@ private:
             groove_.set_param(t, row, kPitch, groove_.param(t, row, kPitch) + by);
         } else {
             for (int st = 0; st < kMaxSteps; st++) {
-                if (!groove_.step(t, row, st)) continue;
-                const int m = groove_.pitch_movement(t, row, st);
-                const int own = m == kNoMovement ? 0 : is_octave_mark_v28(m) ? 12 * (m - kOctaveMarkV28) : m;
-                groove_.record_pitch(t, row, st, own + by);
+                if (!groove_.note_on(t, row, st, shown_page())) continue;
+                const int m = groove_.note_movement(t, row, kPitch, st, shown_page());
+                groove_.record_note(t, row, kPitch, st, shown_page(), (m == kNoMovement ? 0 : m) + by);
             }
         }
         pad_shift_sum_ += by;
@@ -6045,8 +6120,6 @@ private:
     int pad_shift_row_ = -1, pad_shift_sum_ = 0;
     Mode was_mode_ = kPlaying;
     int was_track_ = 0, was_drum_ = -1, was_page_ = 0, was_bank_ = -1;
-    bool record_had_ = false;
-    int record_had_octave_ = 0;
     uint32_t pad_shift_at_ = 0;
     int pad_held_row() const {
         const int r = selected_[track_];
@@ -6056,17 +6129,17 @@ private:
     // movement there; so changing the octave later moves only the notes played next. Back in the usual octave, a
     // step's octave mark goes.
     void mark_octave(int track, int row, int step) {
-        if (step < 0) return;
+        if (step < 0 || groove_.paged(track)) return;   // (the pad and the piano: the octave is the note's page)
         const int o = groove_.octave(track);
         const int m = groove_.pitch_movement(track, row, step);
         if (o != 0) groove_.mark_octave(track, row, step, o);   // (over HAUTEUR: turning it moves the note too)
-        else if (m != kNoMovement && m % 12 == 0) groove_.record_pitch(track, row, step, kNoMovement);   // (its doubled octaves stay)
+        else if (m != kNoMovement && m % 12 == 0) groove_.clear_movement(track, row, kPitch, step);
     }
     // How hard a pad was hit while recording: FORCE 1 (softly) to 10 (hard) on its step, as a knob movement.
-    void record_force(int track, int row, int step, int velocity) {
+    void record_force(int track, int row, int step, int velocity, int page) {
         int v = int(pad_level(velocity) * float(kAmountMax) + 0.5f);
         v = v < 1 ? 1 : v > kAmountMax ? kAmountMax : v;
-        groove_.record_movement(track, row, kVelocity, step, v);
+        groove_.record_note(track, row, kVelocity, step, page, v);
         last_turned_[track][param_row(track, row, kVelocity)][kVelocity] = v;
     }
 
@@ -6083,7 +6156,7 @@ private:
         const float steps = float(now - h.from) * float(groove_.stretch(h.track, row, id_bar(h.step))) /
                             float(uint32_t(enaga::clock::sixteenth_ticks) * kSteps);
         const int v = length_of(kind, steps);
-        groove_.record_movement(h.track, row, kLength, h.step, v);
+        groove_.record_note(h.track, row, kLength, h.step, h.page, v);
         show_value("DUREE", v, false);
     }
     // Held this many of its steps: the DUREE (the bass in quarter steps, the pad in steps, the piano in half steps).
@@ -6100,12 +6173,12 @@ private:
     // and pad, how long it was held (DUREE; still held: until now) go on the step. No note played before: as made.
     void put_touch(int row, int step) {
         if (played_.track != track_ || played_.row != row) return;
-        record_force(track_, row, step, played_.velocity);
+        record_force(track_, row, step, played_.velocity, shown_page());
         if (!held_length(track_)) return;
         const uint32_t ms = played_.ms ? played_.ms : now_ - played_.from;
         const float sixteenth_ms = 15000.0f / float(tempo_);
         const float steps = float(ms) / sixteenth_ms * float(groove_.stretch(track_, row, id_bar(step))) / float(kSteps);
-        groove_.record_movement(track_, row, kLength, step, length_of(groove_.kind(track_), steps));
+        groove_.record_note(track_, row, kLength, step, shown_page(), length_of(groove_.kind(track_), steps));
     }
 
     // PLAY: dim stopped; playing, on, brighter on each beat and red too (bright yellow) on the bar's first.
@@ -6248,11 +6321,12 @@ private:
                 enaga::step_led(step + 1, step == head ? 10 : 0, again ? 1 : 0);
                 continue;
             }
-            const bool on = !past && groove_.step(track_, selected_[track_], first + step);
+            const uint32_t notes = groove_.note_pages(track_, chosen, first + step), here = 1u << (shown_page() + kPageMax);
+            const bool on = notes & here;              // (the pad and the piano: on the octave page shown)
             // A note's LED shows its force: dim for a soft note, bright for a strong one.
             int green = 1;
             if (on) {
-                const int mv = groove_.movement(track_, chosen, kVelocity, first + step);
+                const int mv = groove_.note_movement(track_, chosen, kVelocity, first + step, shown_page());
                 const int f = mv != kNoMovement ? mv : groove_.param(track_, chosen, kVelocity);
                 // 2 (soft) to 10 (strong), on a cube: pads mostly give strong forces (the pad curve), and the LED's
                 // top levels look alike; a linear 2-8 showed every note the same (simon).
@@ -6260,8 +6334,9 @@ private:
                 green = 2 + int(8.0f * x * x * x + 0.5f);
             }
             if (step_held_ >= 0 && first + step == step_held_) { enaga::step_led(step + 1, 10, 5); continue; }   // the STEP edited: orange
-            const bool doubled = on && groove_.octave_bits(track_, chosen, first + step) != 0;   // its octave doubled: yellow
-            enaga::step_led(step + 1, step == head ? 10 : doubled ? green : 0, green);
+            // Yellow: a note on another octave page too; very dim: only there.
+            const bool others = notes & ~here;
+            enaga::step_led(step + 1, step == head ? 10 : others ? (on ? green : 2) : 0, others && !on ? 2 : green);
         }
         play_led(playing);
         stop_led(playing);

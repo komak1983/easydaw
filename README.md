@@ -80,7 +80,7 @@ Tout ce qu'on a appris en écrivant EasyDAW est réuni sur **une seule page : [d
 
 - **Le cache, pas le calcul** : sur cette machine, c'est le cache du processeur (256 Ko pour le code et les données) qui limite. [Ce qui a marché](docs/DEVELOPERS.md#the-one-thing-to-know-the-cache-is-the-bottleneck-not-the-arithmetic), et [garder le code du son dans le bloc rapide](docs/DEVELOPERS.md#keep-the-sounds-code-in-the-fast-block-check-it-after-every-change) (`tools/hot_check.py`, `tools/hot_text.txt`).
 - **Le compilateur gratuit de TI (cl6x)** pour les boucles audio : la moitié du processeur, et GitHub le télécharge tout seul. [Comment faire](docs/DEVELOPERS.md#loops-give-the-hot-ones-to-tis-compiler).
-- **Calculer le son 2 blocs en avance** (2,7 ms) pour absorber les pics : [le tampon](docs/DEVELOPERS.md#absorbing-the-peaks-left-compute-the-sound-a-little-ahead-appaheadhpp).
+- **Calculer le son 4 blocs en avance** (5,3 ms) pour absorber les pics : [le tampon](docs/DEVELOPERS.md#absorbing-the-peaks-left-compute-the-sound-a-little-ahead-appaheadhpp).
 - **Batterie, voix et basses à 24 kHz** : [moitié moins de calcul](docs/DEVELOPERS.md#half-the-rate-where-the-ear-allows-24-khz).
 - **Une erreur du compilateur GCC** qui décale une écriture, et le garde-fou dans la construction : [l'adresse avancée deux fois](docs/DEVELOPERS.md#a-compiler-fault-to-look-for-an-address-bumped-twice).
 - **Les encodeurs** : ce qu'Enaga envoie vraiment, et une accélération agréable : [la méthode](docs/DEVELOPERS.md#encoders-one-detent-an-event-accelerate-by-the-time-between-detents).

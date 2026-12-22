@@ -130,6 +130,25 @@ by the same amount (the steps keep their timing; Enaga's MIDI and SYNC clock out
 Emulator check: the same samples as before, 2 blocks later; with 1.3 blocks of work added to every 16th
 (about 1.7 blocks in all), 48 clicks in 2 s without the ring, none with it.
 
+### Longer jobs: two of Enaga's blocks at a time, in parts
+
+Every block refetches the code and data it touches, whatever its length, so half as many blocks halves that wait. A job
+is now 128 frames (`kRenderFrames`, `app/block.hpp`) and the ring 4 of Enaga's blocks (5.3 ms): from a pad's request to
+the output, 8.0 ms on average and 9.0 at most in the emulator (6.0 and 6.4 before). With the loops lightened along the
+way, two loaded songs went from 70 to 47 % and from 109 to 69 %, everything on at once from 134 to 88 %.
+- `audio()` cannot compute a whole 128-frame job in its own 1.33 ms. So a job is cut in parts (`Groove::render_part`:
+  the notes, each track, the sends, the master); when the main context is busy, `audio()` runs a few parts a call.
+  Without this, a slow screen lost far more blocks than short jobs did.
+- Anything counted in blocks (glides, `x += (to - x) * 0.3f`) must be told the length: `eased(k, frames)`. The host
+  test `groove_long` runs the engine tests with other cuts.
+- An automation is read once a job (2.7 ms), and MIDI out leaves on a grid of one of Enaga's blocks.
+- Clicks in 2 s with the load held by a busy wait: none at 80 and 85 %, about 30 at 88 %. The table below is the short
+  jobs'.
+- 256 frames would give another 20 points (68 % with everything on, a rough try: the sound not checked), but too
+  much delay for a pad.
+- Tried, no gain: `-Os` on the effects' settings code (its cycles ate the room it left), `--opt_for_speed=3` for
+  `loops.ti.c` (half the size, 15 points more cycles).
+
 ### The ring lends time, it does not make any: high for long
 
 A ring absorbs peaks. If every block is heavy, nothing pays the loan back, and how it fails matters. We measured it by
@@ -208,6 +227,8 @@ lost is above 12 kHz, which a kick, a bass or a voice barely has, and the dirty 
 bit crushing) put highs back anyway. Pianos and pads stay at 48 kHz: their top end is heard. Keep each time and
 pitch constant in terms of the rate the voice runs at (`kRate` in `drums.cpp`, `voice.cpp`, `BassVoice::rate()`), so
 a voice can move between rates without retuning.
+The drums' own effects up to FILTRE and the choir run at 24 kHz too; DISTO and what follows stay at 48 kHz: the highs a
+distortion makes are its light.
 
 ## Loops: give the hot ones to TI's compiler
 

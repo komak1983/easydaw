@@ -89,7 +89,6 @@ int main() {
         longest = std::max(longest, now - from);
         c.audio_took(now - from);
         gaps += i > 12 && !heard() ? 1 : 0;
-        std::printf("%d part %d r %u q %u took %.2f heard %d\n", i, c.part(), c.rendered(), c.queued(), double(now - from) / kBlockCycles, heard());
         now = from + kBlockCycles;
     }
     t.check("the main context away, 75 %: heard all along", gaps == 0);

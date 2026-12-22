@@ -1040,6 +1040,7 @@ public:
     int start_knob(int t, int k) const {
         const int kind = groove_.kind(t), i = groove_.instrument(t);
         if (k == 0) return kind == kBass || kind == kPiano || kind == kPad ? 3 : int(kFreqT);                    // FILTRE
+        if (kind == kBass && k == 2) return kStripT + 4;   // every bass: the low pass's RESO beside its FILTRE (simon)
         if (groove_.chip(t)) { static const int8_t kC[3] = {kModT + 9, 9, kModT + 4}; return kind == kPad && k == 2 ? 8 : kC[k - 1]; }   // ARP CONSOLE, RELACHE (NAPPE: ATTAQUE), FORME
         static const int8_t kBassD[] = {40, 40, 40, 40, 10, 40};                                                 // DISTO OSC (CONTREBAS: CLAQUE, to the bow)
         static const int8_t kPianoD[] = {kModT2 + 1, 39, kModT2 + 1, 39, 39, 39, kModT2};                        // CORPS, INHARMONIE (METAL: xylophone to gong), MARTEAU (GUITARE: to the bow)
@@ -1048,7 +1049,7 @@ public:
         static_assert(sizeof kBassD == kBassModelCount - 1 && sizeof kPianoD == kPianoModelCount - 1 && sizeof kPadC == kPadModelCount - 1 && sizeof kPadD == kPadModelCount - 1);
         switch (kind) {
         case kDrums: return k == 1 ? int(kFlangeT) : k == 2 ? (i >= 4 ? int(kSynthT) : kSynthT2 + 1) : 6;        // FLANGER, CHUTE HAUTEUR (PERCUS, NATURE: TIMBRE SON), CRUNCH SON
-        case kBass: return k == 1 ? 7 : k == 2 ? 9 : kBassD[i];                                                  // WAH, GLISSE
+        case kBass: return k == 1 ? 7 : kBassD[i];                                                               // WAH
         case kPiano: return k == 1 ? 6 : k == 2 ? 38 : kPianoD[i];                                               // TREMOLO, DECLIN
         case kPad: return k == 1 ? 6 : k == 2 ? kPadC[i] : kPadD[i];                                             // VAGUE
         default: return k == 1 ? (kind == kVoice2 ? 6 : kStripT + Groove::kBassVibrato) : k == 2 ? 8 : voice_star<Groove>(kind);   // VIBRATO (KEY: GRAIN SON), ATTAQUE, SCRATCH

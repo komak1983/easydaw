@@ -198,26 +198,27 @@ En bref : le grain fort (CRUNCH, ECRASE) et le FLANGER passent avant le filtre, 
 
 ### Les 4 boutons prêts à jouer
 
-Hors menu, les boutons A-D ont déjà 4 réglages, les mêmes rôles sur toutes les pistes : **A le filtre**, **B ce qui bouge**, **C la forme de la note**, **D la vedette du son**. Ils ne changent rien tant qu'on ne les tourne pas, et ils suivent l'instrument choisi.
+Hors menu, les boutons A-D ont déjà 4 réglages, les mêmes rôles sur toutes les pistes : **A le filtre**, **B ce qui bouge**, **C la forme de la note** (basses : la résonance du filtre), **D la vedette du son**. Ils ne changent rien tant qu'on ne les tourne pas, et ils suivent l'instrument choisi.
 
 | Son | A | B | C | D |
 |---|---|---|---|---|
 | `BATTERIE`, `TECHNO`, `BIP`, `ANALOG` | FILTRE | FLANGER | CHUTE HAUTEUR | CRUNCH SON |
 | `PERCUS`, `NATURE` | FILTRE | FLANGER | TIMBRE SON | CRUNCH SON |
-| `BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `TUBA` | FILTRE | WAH | GLISSE | DISTO OSC |
-| `CONTREBAS` | FILTRE | WAH | GLISSE | CLAQUE (à fond : l'archet) |
+| `BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `TUBA` | FILTRE | WAH | RESO | DISTO OSC |
+| `CONTREBAS` | FILTRE | WAH | RESO | CLAQUE (à fond : l'archet) |
 | `PIANO`, `CLAVINET` | FILTRE | TREMOLO | DECLIN | CORPS |
 | `RHODES`, `METAL`, `MARIMBA`, `KALIMBA` | FILTRE | TREMOLO | DECLIN | INHARMONIE (METAL : du xylophone au gong) |
 | `GUITARE` | FILTRE | TREMOLO | DECLIN | MARTEAU (à fond : l'archet) |
 | `NAPPE`, `CORDES`, `SAXO` | FILTRE | VAGUE | ATTAQUE | DURETE |
 | `CHOEUR` | FILTRE | VAGUE | ATTAQUE | VOYELLE |
 | `ORGUE`, `FLUTE`, `CLARINET`, `HAUTBOIS` | FILTRE | VAGUE | RELACHE | DURETE |
-| `8B BASSE`, `8B PIANO` | FILTRE | ARP CONSOLE | RELACHE | FORME |
+| `8B BASSE` | FILTRE | ARP CONSOLE | RESO | FORME |
+| `8B PIANO` | FILTRE | ARP CONSOLE | RELACHE | FORME |
 | `8B NAPPE` | FILTRE | ARP CONSOLE | ATTAQUE | FORME |
 | `SPLIT`, `LOOPER` | FILTRE | VIBRATO | ATTAQUE | SCRATCH |
 | `KEY` | FILTRE | GRAIN SON | ATTAQUE | SCRATCH |
 
-`FLANGER`, `CHUTE HAUTEUR` et `TIMBRE SON` règlent le dernier son de batterie touché ; `FILTRE` et `CRUNCH SON`, toute la batterie. `GLISSE` s'entend quand deux notes se touchent.
+`FLANGER`, `CHUTE HAUTEUR` et `TIMBRE SON` règlent le dernier son de batterie touché ; `FILTRE` et `CRUNCH SON`, toute la batterie. Sur les basses, C est la résonance du filtre : A et C se jouent ensemble.
 
 **Les boutons sont assignables** : tourner un réglage dans un menu, puis `FUNC + A` (ou B, C, D) le met sur ce bouton, pour cette piste. Un cadre dit ce qui a été mis sur quel bouton, et le bandeau d'aide le rappelle quand on tourne A-D. `FUNC + ce bouton tenu` remet le réglage de départ. Un réglage n'est jamais sur deux boutons : celui qu'il quitte reprend un réglage de départ. Un bouton choisi est gardé avec le morceau et reste en place quand on change d'instrument, si le nouvel instrument a ce réglage. Sur la batterie, un réglage pris sur un seul son reste à ce son.
 

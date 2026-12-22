@@ -112,6 +112,7 @@ bool Groove::init() {
         l = new float[kLoopMaxFrames];
         if (!l) return false;
     }
+    for (int i = 0; i < kSounds; i++) bare(i, 0);
     if (!echo_fx_.init()) return false;
     reverb_fx_.init();
     reverb_fx_.set(2.2f, 0.45f);
@@ -2319,7 +2320,8 @@ EASYDAW_STEP_CODE int Groove::voice_setting(int track, int k, int step) const { 
 
 EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, int step) {
     const int slot = voice_slot(track), mode = voice_mode(slot);
-    const float *data = mode == kLoop ? loops_[row] : voice_[slot];
+    const int sound = mode == kLoop ? kRows + kVoiceTracks + row : kRows + slot;
+    const float *data = worn_[sound];
     const volatile uint32_t *length_of = mode == kLoop ? &loop_length_[row] : &voice_length_[slot];
     const uint32_t length = *length_of;
     if (length < 2) return;
@@ -2330,8 +2332,7 @@ EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, i
     float mine[kSoundSettings];
     for (int k = 0; k < kSoundSettings; k++) mine[k] = son(track, k);
     VoiceShape shape;
-    shape.pitch = mode == kLoop ? loop_pitch_[row] : voice_pitch_[slot];           // ROBOT: the sound's own pitch
-    shape.pitch_count = mode == kLoop ? kLoopPitches : kVoicePitches;
+    shape.pitch = heard_pitch_[sound], shape.pitch_count = heard_pitches_[sound];   // ROBOT: the sound's own pitch
     shape.attack = voice_attack(float(sound_[track][0]) * (1.0f / float(kSoundMax)));                                       // ATTAQUE
     shape.release = voice_release(float(sound_[track][1]) * (1.0f / float(kSoundMax)));                                     // RELACHE
     shape.soft = 0.0f;
@@ -3274,6 +3275,7 @@ void Groove::mix_track(int t, float *left, float *right, uint32_t frames) {
 // them, those notes started, then on. So a note falls where it did with blocks of 64 frames, and only a track that has one
 // there pays for it.
 void Groove::compute(int t, uint32_t at, uint32_t frames, float *left, float *right) {
+    if (wear_any_) take_worn(t);
     const uint32_t base = chains_ ? ring(at) : 0;
     const float beat = chains_ ? beats_[at / kJobHalves % (2 * kRingJobs)] : beat_block_;
     const auto part = [&](uint32_t from, uint32_t n) {
@@ -5231,6 +5233,100 @@ int Groove::sound(int track, int k) const {
 void Groove::set_sound(int track, int k, int v) {
     if (track < 0 || track >= kTrackCount || k < 0 || k >= kSoundSettings) return;
     sound_[track][k] = int8_t(v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
+}
+
+// ---- ETIREMENT and TRANSPOSE: another sound in a recording's place (shapes.hpp) ----
+
+// The recording itself, as when it was just made (main: its length 0 while it changes).
+EASYDAW_SMALL_CODE void Groove::bare(int i, uint32_t frames) {
+    const int v = i - kRows, l = v - kVoiceTracks;
+    wear_on_[i] = 0, bared_[i] = true;
+    volatile uint32_t &length = v < 0 ? sample_length_[i] : l < 0 ? voice_length_[v] : loop_length_[l];
+    length = 0;
+    made_[i] = frames;
+    worn_[i] = made_frames(i);
+    heard_pitch_[i] = v < 0 ? nullptr : l < 0 ? voice_pitch_[v] : loop_pitch_[l];
+    heard_pitches_[i] = v < 0 ? 0 : l < 0 ? kVoicePitches : kLoopPitches;
+    if (v < 0) drums_[i].set_sample(samples_[i], &sample_length_[i]), drums_over_[i].set_sample(samples_[i], &sample_length_[i]);
+    if (v == 0) for (int r = 0; r < kRows; r++) found_[r] = found_made_[r];
+}
+
+EASYDAW_SMALL_CODE void Groove::wear(int i, const float *x, uint32_t frames, float semitones, uint16_t *pitch) {
+    wear_on_[i] = 0;
+    const int v = i - kRows, l = v - kVoiceTracks;
+    Wear &w = wear_[i];
+    w = {x ? x : made_frames(i), x ? frames : made_[i], v < 0 ? nullptr : l < 0 ? voice_pitch_[v] : loop_pitch_[l],
+         v < 0 ? 0u : l < 0 ? uint32_t(kVoicePitches) : uint32_t(kLoopPitches)};
+    if (x && v >= 0 && pitch) {                        // ROBOT's: the recording's own, as far apart and as much higher
+        const uint32_t n = wear_pitches(frames);
+        const float back = float(made_[i]) / float(frames), up = enaga::dsp::semitones(-semitones);
+        for (uint32_t k = 0; k < n; k++) {
+            const uint32_t at = uint32_t(float(k) * back);
+            const float p = at < w.pitches ? float(w.pitch[at]) * up : 0.0f;
+            pitch[k] = uint16_t(p > 65535.0f ? 65535.0f : p);
+        }
+        w.pitch = pitch, w.pitches = n;
+    }
+    wear_on_[i] = 1;                                   // (written last: the audio sees the rest with it)
+    wear_any_ = 1;
+}
+
+// A track about to be computed: the sounds it is to play instead, once what plays the old ones is down to silence.
+EASYDAW_STEP_CODE void Groove::take_worn(int track) {
+    if (track != kDrums && !is_voice(track)) return;
+    const int slot = track == kDrums ? -1 : voice_slot(track);
+    bool more = false;
+    for (int i = 0; i < kSounds; i++) {
+        if (!wear_on_[i]) continue;
+        const int v = i - kRows, mine = v < 0 ? -1 : v < kVoiceTracks ? v : voice_slot(kVoice3);
+        if (mine != slot || !take_one(i, slot)) more = true;
+    }
+    if (!more) wear_any_ = 0;
+}
+
+// One of them (false: its voices are dipping, next job).
+EASYDAW_STEP_CODE bool Groove::take_one(int i, int slot) {
+    const int v = i - kRows, l = v - kVoiceTracks;
+    const Wear w = wear_[i];
+    // (pointers taken first: GCC bumps the address twice otherwise, tools/build.py)
+    const float *volatile *const worn = worn_ + i;
+    volatile uint8_t *const on = wear_on_ + i;
+    const uint32_t made = *(made_ + i);
+    const uint16_t **const pitch = heard_pitch_ + i;
+    uint32_t *const pitches = heard_pitches_ + i;
+    if (v < 0) {
+        DrumVoice &d = drums_[i], &over = drums_over_[i];
+        if (d.plays_sample()) d.choke();
+        if (over.plays_sample()) over.choke();
+        volatile uint32_t *const played = sample_length_ + i;
+        d.set_sample(w.x, played), over.set_sample(w.x, played);
+        *played = w.frames;
+    } else {
+        const float *const old = *worn;
+        volatile uint32_t *const lengths = l < 0 ? voice_length_ : loop_length_;
+        volatile uint32_t &length = *(lengths + (l < 0 ? v : l));
+        bool wait = false;
+        for (SliceVoice &p : voices_[slot])
+            if (p.active() && p.data() == old && !p.dipped()) p.dip(), wait = true;
+        if (wait) return false;
+        const float scale = length > 1 ? float(w.frames) / float(length) : 1.0f;
+        for (SliceVoice &p : voices_[slot]) if (p.active() && p.data() == old) p.wear(w.x, scale, w.pitch, w.pitches);
+        length = w.frames;
+        if (v == 0) {
+            const float far = made > 1 ? float(w.frames) / float(made) : 1.0f;
+            for (int r = 0; r < kRows; r++) found_[r] = uint32_t(float(found_made_[r]) * far);
+            apply_cuts();
+        }
+    }
+    *worn = w.x, *pitch = w.pitch, *pitches = w.pitches;
+    *on = 0;
+    return true;
+}
+
+bool Groove::plays(const float *x) const {
+    for (int i = 0; i < kSounds; i++) if (worn_[i] == x || (wearing(i) && wear_[i].x == x)) return true;
+    for (const auto &slot : voices_) for (const SliceVoice &p : slot) if (p.active() && p.data() == x) return true;
+    return false;
 }
 
 void Groove::apply_cuts() {

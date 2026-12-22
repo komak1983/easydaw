@@ -33,6 +33,7 @@ public:
     void set_kit(int kit) { kit_ = kit >= 0 && kit < kDrumKits ? kit : 0; }
     // A recorded sound to play instead of the synthesized one, while *length is above 0 (the main context sets it
     // to 0 before changing the frames, and back after).
+    bool plays_sample() const { return playing_sample_; }
     void set_sample(const float *frames, const volatile uint32_t *length) { sample_ = frames; sample_length_ = length; }
     // ratio: the pitch (HAUTEUR), 1 as made; 2 an octave up (and twice as short), 0.5 an octave down.
     // length: DUREE, how long it rings, 1 as made. filter: a low-pass, 1 open to 0 (dull, muffled).

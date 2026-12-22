@@ -53,6 +53,7 @@ struct Head {
     int8_t synth[(Groove::kSynthLanes + 3) & ~3], strip[(Groove::kStripLanes + 3) & ~3];   // the lanes' values (their movements are the pattern's)
     int8_t pads[Groove::pads_bytes()];                 // GAMME PERSO, each block's
     int8_t assigned[kAssignBytes];                     // what FUNC + A-D put on the knobs
+    uint32_t shapes[1 + 3 * kSounds];                  // ETIREMENT, TRANSPOSE, MODE (Shapes::Kept)
 };
 struct Box {
     Head head;

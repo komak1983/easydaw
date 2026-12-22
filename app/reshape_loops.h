@@ -1,0 +1,17 @@
+#pragma once
+#include <stdint.h>
+#define EASYDAW_TAPS 32
+#define EASYDAW_PHASES 128
+#ifdef __cplusplus
+extern "C" {
+#endif
+void easydaw_match(const float *a, const float *b, uint32_t n, float *sum, uint32_t lags);
+void easydaw_quarter(const float *in, float *out, uint32_t n);
+void easydaw_windowed(const float *a, const float *w, float *out, uint32_t n);
+void easydaw_add_times(float *out, const float *a, const float *w, float level, uint32_t n);
+void easydaw_powers(const float *x, float *out, uint32_t n);
+void easydaw_turned(const float *x, const float *turn, float *out, uint32_t n);
+void easydaw_resampled(const float *x, const float *table, float *out, uint32_t n, float at, float step);
+#ifdef __cplusplus
+}
+#endif

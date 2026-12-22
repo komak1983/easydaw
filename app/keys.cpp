@@ -315,7 +315,7 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
     }
     if (kind_ == 5) {                                  // the string: plucked (filtered noise), then it rings on its own
         decay_keep_ = keep(30.0f);
-        const float b = up_to(bright, 4.0f);
+        const float b = up_to(bright, clav_ ? 2.5f : 2.95f);   // (its tone's ceiling)
         // Its tone each turn (BRILLANT, DURETE): darker loses the highs sooner. The one pole delays (1-c)/c of a sample.
         // The loop darkens it once a turn, so a high note, which turns more often, died at once: less a turn above C4.
         const float base = clamp((clav_ ? 0.72f + 0.1f * b : 0.32f + 0.22f * b) * (1.0f - 0.5f * damp_), 0.15f, 0.97f);   // (AMORTI: darker each turn; CLAVINET bright)

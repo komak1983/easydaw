@@ -5555,8 +5555,9 @@ public:
             for (uint32_t i = 0; i < frames; i++) left[i] = right[i] = 0.0f;
             recorder_.process(in, frames);
             if (!loop_rec_taken_ && recorder_.state() == Recorder::kRecording) {
-                // (what is played along to is heard after the clock: the ring, and the steps' lead)
-                constexpr double late = double(kAheadBlocks * kHalfFrames + Groove::kStepsLate) / double(ENAGA_SAMPLE_RATE);
+                // (what is played along to is heard after the clock: the ring, the steps' lead, and 5 blocks for the input and
+                // output buffers and the LOOPER's own start: measured from the input to the loop's return, to 2 samples)
+                constexpr double late = double((kAheadBlocks + 5) * kHalfFrames + Groove::kStepsLate) / double(ENAGA_SAMPLE_RATE);
                 loop_rec_at_ = double(job.clock.position) + double(job.clock.fraction) -
                                late * double(job.clock.tempo) * double(ENAGA_CLOCK_PPQN) / 60.0;
                 loop_rec_running_ = job.clock.running != 0;
@@ -5849,12 +5850,17 @@ private:
     }
     // The LOOPER: where its recording starts is taken by audio() (the transport's position then).
     void note_loop_start() { loop_rec_taken_ = false; }
+    bool take_quiet_ = false;                  // the take ended by PLAY or STOP: not heard once kept
     void leave_sampling() {
         if (mode_ == kSampling) recorder_.cancel();
         mode_ = kPlaying;
     }
-    // PLAY and STOP: the screen stays, but the microphone's (left).
-    void leave_mic() { if (mode_ == kSampling || mode_ == kChoosePad) leave_sampling(); }
+    // PLAY and STOP: the screen stays, but the microphone's (left). A take under way ends there and is kept, as with REC
+    // (it was lost); not played back at once: the music was just stopped or started.
+    void leave_mic() {
+        if (mode_ == kSampling && recorder_.heard()) recorder_.stop(), take_quiet_ = true;
+        else if (mode_ == kSampling || mode_ == kChoosePad) leave_sampling();
+    }
     // Records onto a drum pad (row), or for the voice (-1).
     void sample_pad(int row) {
         if (row >= 0) selected_[kDrums] = row;
@@ -5869,6 +5875,7 @@ private:
         sample_row_ = row;
         sample_voice_ = is_voice(track_) ? track_ : kVoice;
         sampling_since_ = now_;
+        take_quiet_ = false;
         // Recording from now (the pad, or FUNC + REC for a voice), until the sound has come and gone.
         if (row < 0) recorder_.arm(sample_voice_ == kVoice3 ? kLoopMaxFrames : kVoiceMaxFrames, 72000, true);   // a voice: up to 6 s (LOOPER 16), pauses up to 1.5 s
         else recorder_.arm(kRecordMaxFrames, 24000, true);
@@ -5908,7 +5915,7 @@ private:
         mode_ = kPlaying;
         if (n == 0) { show_text("PAS DE SON"); return; }
         keep_sound(sound_file_name(row), groove_.sample_frames(row), n);
-        groove_.hit(kDrums, row, 80);         // hear it
+        if (!take_quiet_) groove_.hit(kDrums, row, 80);   // hear it
     }
     // The LOOPER's new loop: trimmed (the steps set it in time), played whole (DEBUT, FIN as made), kept on the card.
     // The LOOPER's new loop, in time as it was played: playing, it starts on the first beat of the bar after REC
@@ -5958,7 +5965,7 @@ private:
         groove_.set_step(kVoice3, row, step, true);
         groove_.record_movement(kVoice3, row, kLength, step, note_length_of(lasts < 1 ? 1 : lasts));
         keep_sound(kLoopFile[row], groove_.loop_frames(row), n);
-        if (!song_clock_.running()) audition(kVoice3, row);   // hear it (playing: on its step)
+        if (!song_clock_.running() && !take_quiet_) audition(kVoice3, row);   // hear it (playing: on its step)
     }
     // The voice's new recording: trimmed, cut into slices, kept on the card.
     void keep_voice() {
@@ -5980,7 +5987,7 @@ private:
                 groove_.clear_movements(sample_voice_, r, p);
             }
         keep_sound(kVoiceFile[v], groove_.voice_frames(v), n);
-        audition(sample_voice_, groove_.voice_mode(v) == kChop ? 0 : 5);   // hear it
+        if (!take_quiet_) audition(sample_voice_, groove_.voice_mode(v) == kChop ? 0 : 5);   // hear it
     }
 
     // HOME: every track on a line, in the upper pads' order: its name (lit as it plays) and its notes in the bar

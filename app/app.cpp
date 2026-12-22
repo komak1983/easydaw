@@ -4186,7 +4186,7 @@ public:
             force_one_ = assigned_.target[assign_owner()][encoder] > 0 && assigned_.one[assign_owner()][encoder];
             target_turn(macro_target(encoder), delta);
             force_one_ = false;
-            if (!song_owner()) base_knob_ = encoder, base_until_ = now_ + 3000;   // (the help band: it can be changed)
+            if (!song_owner()) base_knob_ = encoder, base_until_ = now_ + 2000;   // (the help band: it can be changed)
             return;
         }
         if (encoder == 4 && mode_ != kOverview) mix_turn(kMixVolume, delta);   // VALUE: the track's volume (GLOBAL: nothing, a brush on stage changes nothing)

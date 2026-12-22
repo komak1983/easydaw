@@ -3660,7 +3660,7 @@ public:
         if (down && !func_ && key != ENAGA_KEY_LEFT && key != ENAGA_KEY_RIGHT && key != ENAGA_KEY_F2 && key != ENAGA_KEY_F3 &&
             key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6 && (key != ENAGA_KEY_CLR || func_)) picked_ = -1;   // the note chosen by < >: let go by any other key
         // A group shown (A-D pushed) stays until another key; REC, PLAY, STOP, CLR and a STEP held work with it.
-        if (down && bank_ >= 0 && key > ENAGA_KEY_PUSH_D && key != ENAGA_KEY_CLR && key != ENAGA_KEY_F2 &&
+        if (down && bank_ >= 0 && key > ENAGA_KEY_PUSH_D && key != ENAGA_KEY_CLR && !(func_ && key == ENAGA_KEY_OK) && key != ENAGA_KEY_F2 &&   // (undo, redo: it stays)
             key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6 && key != ENAGA_KEY_PUSH_VALUE &&
             !(key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) &&
             !(scale_group() && pad_held_row() >= 0 && (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN ||

@@ -7,41 +7,42 @@
 Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware SmplTrek** avec le firmware [Enaga](https://github.com/seawaffle/enaga) (v1.0.0 ou plus récente).
 
 - **Simple à démarrer** : des pads, des pas, **PLAY**. Un rythme tourne en quelques secondes, sans menu à fouiller.
-- **Profonde à explorer** : chaque son est de la synthèse en direct, et chaque réglage s'enregistre pas à pas. De quoi composer de vrais morceaux.
+- **Profonde à explorer** : de la synthèse, du sampling, un looper, et des réglages qui s'enregistrent pas à pas.
 
 **En bref**
 
-- **7 pistes** : une batterie, trois instruments (basse, piano, nappe... au choix), trois voix enregistrées au micro.
+- **7 pistes** : une batterie, trois instruments (basse, piano, nappe... au choix), et trois pistes pour les sons enregistrés, dont un looper de 8 pistes.
 - **Un séquenceur** de 16 pas, jusqu'à 4 mesures et 4 blocs par morceau.
-- **De la vraie synthèse** et des effets sur chaque piste, du **MIDI** en entrée et en sortie, **64 morceaux** sur la carte.
+- **Des effets** sur chaque piste, du **MIDI** en entrée et en sortie, **64 morceaux** sur la carte.
 - **Pensée pour la scène** : rien ne s'écrit sur la carte pendant la lecture, tout est gardé au `STOP` ou quand on change de morceau.
 
-## Ce qu'on n'attend pas d'une SmplTrek
+## Les sons
 
-Avec son système d'origine, la SmplTrek joue des samples : [elle n'a pas de synthétiseur](https://www.soundonsound.com/reviews/sonicware-smpltrek). EasyDAW en fait un instrument. Ses 24 instruments et ses 6 kits de batterie sont **calculés en direct**, sans aucun sample.
+**La batterie** (TRK 1) est modélisée, à la façon des boîtes à rythmes analogiques : un corps, du bruit, un clic d'attaque et des résonances. Il y a 6 kits de 8 sons, et chaque pad peut aussi prendre un son enregistré. `VARIATION` rend les coups un peu différents les uns des autres.
 
-**Des instruments modélisés : l'appli calcule ce qui vibre**
+**Les instruments** (TRK 2 à 4) sont au nombre de 24, au choix sur chaque piste. Ils sont calculés en direct, avec plusieurs méthodes :
 
-- **Des cordes** : `GUITARE`, `CLAVINET` et `CONTREBAS`. La corde est pincée, puis elle sonne et s'éteint toute seule. Un seul bouton fait passer la guitare **du doigt au médiator, puis à l'archet** ; la contrebasse va du pizzicato à l'archet.
-- **Des tubes** : `FLUTE`, `CLARINET` et `SAXO`. Le souffle entre dans un tuyau, et c'est l'aller-retour de l'air qui fait la note.
-- **Du métal et du bois frappés** : `METAL` glisse d'une **lame de xylophone** à une **cloche tubulaire**, une **cloche**, puis une plaque proche du **gong**, avec un seul bouton. `MARIMBA` et `KALIMBA` ont leurs propres vibrations.
-- **Un piano** : 13 harmoniques qui s'éteignent chacune à son rythme, des cordes doublées et le choc du marteau.
-- **Un chœur qui prononce** : `VOYELLE` passe de A à E, I, O, U, et se programme pas à pas.
+| Méthode | Instruments |
+|---|---|
+| Corde modélisée | `GUITARE` (doigt, médiator ou archet), `CLAVINET`, `CONTREBAS` (pizzicato ou archet) |
+| Tube modélisé | `FLUTE`, `CLARINET`, `SAXO` |
+| Résonances d'un objet frappé | `PIANO`, `MARIMBA`, `KALIMBA`, `METAL` (de la lame de xylophone à la cloche et à la plaque) |
+| Voix, par filtres de voyelles | `CHOEUR` (A, E, I, O, U) |
+| FM | `RHODES` |
+| Synthèse classique | `BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `TUBA`, `NAPPE`, `CORDES`, `ORGUE`, `HAUTBOIS` |
+| 8 bits | `8B BASSE`, `8B PIANO`, `8B NAPPE` |
 
-> À notre connaissance, EasyDAW est la seule app publiée pour Enaga qui propose des instruments à cordes et à vent modélisés (comparaison du 22 décembre 2026).
+**Les effets** sont les mêmes sur les 7 pistes. Quand on tourne un réglage, un dessin montre ce qu'il fait.
 
-**Un son qui bouge**
-
-- **Rien n'est figé** : la guitare et le clavinet changent un peu à chaque coup, comme sous une vraie main. Sur la batterie, `VARIATION` règle combien chaque coup diffère du précédent.
-- **Presque tout s'enregistre en jouant** : on tourne un bouton, et le mouvement se pose sur les pas.
-- **La voix devient un instrument** : découpée toute seule en 8 pads, jouée au clavier en grains, ou chantée par un robot qui suit sa hauteur.
-- **Les effets se voient** : quand on tourne un bouton, un dessin montre ce que l'effet fait au son.
-
-| Le délai : une balle d'un côté à l'autre | Le DUB : l'écho sort du haut-parleur | LOFI : une vieille radio |
+| Délai | DUB | LOFI |
 |---|---|---|
 | ![PISTE B ESPACE : le dessin du délai, une balle qui rebondit entre deux murs](docs/img/ecran-effet-delai.png) | ![GLOBAL B ESPACE : le dessin du DUB, des ondes qui sortent d'un haut-parleur](docs/img/ecran-effet-dub.png) | ![PISTE D SALE : le dessin de LOFI, un poste de radio dans la poussière](docs/img/ecran-effet-lofi.png) |
 
-**Et tout ça tient dans la machine** : 7 pistes, jusqu'à 8 notes à la fois sur un piano ou une guitare, des effets sur chaque piste. La piste ouverte est calculée au dernier moment, pour que les pads répondent vite ; les autres sont préparées en avance, dans le temps libre du processeur. [Comment on a fait](docs/DEVELOPERS.md).
+**Le sampling** est toujours là, sur les trois dernières pistes, à partir du micro ou de l'entrée :
+
+- **SPLIT** (TRK 5) : un enregistrement de 6 secondes au plus, coupé automatiquement en 8 morceaux, un par pad.
+- **KEY** (TRK 6) : un enregistrement de 6 secondes au plus, joué à différentes hauteurs comme sur un clavier.
+- **LOOPER** (TRK 7) : un looper de 8 pistes, une par pad, qui peuvent jouer ensemble. Les 7 premières sont des boucles de 16 secondes au plus ; la 8e, `CHANSON`, garde un long enregistrement, jusqu'à 3 minutes.
 
 ## L'appli en images
 

@@ -291,6 +291,8 @@ _ZN7easydaw10SliceVoice11render_handEPfm
 _ZN7easydaw6Groove10hand_placeEiim
 easydaw_hand_pull
 easydaw_hand_read
+_ZN7easydaw4Lead4pollEv
+_ZN7easydaw4Lead5blockEP16enaga_clock_tickmR17enaga_clock_state
 [step]
 _ZN7easydaw6Groove8hush_allEv
 _ZN7easydaw6Groove10knob_patchEv

@@ -211,7 +211,8 @@ int text_length(const char *s) {
 // drawn by put_text (Enaga's font has no such signs).
 constexpr char kTurnUp = 1, kTurnDown = 2, kRightOn = 3;
 
-// Text as it is, with the three signs above: a triangle up, a triangle down, a line.
+// Text as it is, with the three signs above: a triangle up, a triangle down, or what follows underlined (a line before a
+// value read as a minus).
 void put_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey) {
     char plain[32];
     int n = 0, at = -1;
@@ -224,7 +225,10 @@ void put_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey) 
     plain[n] = 0;
     canvas.text(x, y, plain, grey);
     x += 6 * at;
-    if (s[at] == kRightOn) { canvas.rect(x + 1, y + 3, 4, 1, grey); return; }
+    if (s[at] == kRightOn) {                          // (big_text's rows stop at the screen's foot)
+        canvas.rect(x + 6, y + 8 < ENAGA_SCREEN_H ? y + 8 : y + 7, 6 * (n - at - 1) - 1, 1, grey);
+        return;
+    }
     for (int k = 0; k < 3; k++) canvas.rect(x + 2 - k, s[at] == kTurnUp ? y + 2 + k : y + 4 - k, 1 + 2 * k, 1, grey);
 }
 // Text on the screen, in the language chosen (lang.hpp: French as written, else its English): at x, centred on
@@ -1545,7 +1549,7 @@ public:
     bool is_arp(int t) const { return !song_owner() && t == 7 && arp_track(); }
 
     // DUB (simon: one knob, 127 steps): OFF, a beat's time by its name on it (a dot = dotted), near one (2 steps or
-    // less) its name after an arrow, up or down to it, and a line on it; else the number.
+    // less) its name after an arrow, up or down to it, and underlined on it; else the number.
     static void dub_text(char *out, int v) {
         static const char *const kNames[Dub::kMarks] = {"OFF", "1/32", "1/16", "1/8", "1/8.", "1/4", "1/4.", "1/2"};
         int i = 0;

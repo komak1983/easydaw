@@ -2217,6 +2217,19 @@ void every_check(Checks &t) {
         t.check("PERSO: two octaves at most", g.move_pad(kPad, 0, 24) && !g.move_pad(kPad, 0, 1) && g.move_pad(kPad, 0, -24));
         static Song song;
         g.save_to(song, 100);
+        {
+            Groove k;
+            int was = 0;
+            k.init();
+            k.load_from(song, &was);
+            const bool kept = k.perso_from() == 3 && k.degree(-1, 7) == kScales[3][7] - 12;
+            k.perso_back();
+            t.check("PERSO: back on the scale it came from, a track's own pad kept", kept && k.master(kMasterScale) == kScalePerso &&
+                    k.degree(-1, 7) == kScales[3][7] && k.note(kBass, 2) == bass + 1);
+            k.move_pad(-1, 1, 5);
+            k.pads_memory()[(k.block() * (1 + kTrackCount) + 1) * kRows] = 0;   // (made before the scale was kept)
+            t.check("PERSO: the scale it came from guessed", k.perso_from() == 3);
+        }
         g.set_master(kMasterScale, 2);
         const bool scale = g.note(kBass, 2) == bass + 1;   // (MAJEUR's third: MINEUR's raised)
         g.set_master(kMasterScale, 0);
@@ -2249,8 +2262,9 @@ void every_check(Checks &t) {
         const bool live = h.block() == 1 && h.note(kBass, 2) == bass + 5;
         h.select_block(0);
         t.check("PERSO: read again, every block's", live && h.note(kBass, 2) == bass + 4);
+        const bool moved = h.pads_moved(kBass) && !h.pads_moved(kPiano);
         h.clear_pads(kBass);
-        t.check("PERSO: a track's pads back on the song's", h.note(kBass, 2) == bass && h.note(kPad, 7) == high - 12);
+        t.check("PERSO: a track's pads back on the song's", moved && !h.pads_moved(kBass) && h.note(kBass, 2) == bass && h.note(kPad, 7) == high - 12);
     }
 
     // PENTE of the rolls (SON 4 of the drums): down, each hit softer; 64, all alike. The hits' loudness: kick energy.

@@ -1479,6 +1479,9 @@ public:
     void start_perso(int scale);                       // the live block's PERSO made again: this scale, no track's pad moved
     bool move_pad(int track, int row, int by);         // PERSO: a pad's note moved, a track's or (-1) every track's; false: at its end
     void clear_pads(int track);                        // that track's pads back on the song's PERSO
+    bool pads_moved(int track) const;                  // some pad of that track is off the song's PERSO
+    int perso_from() const;                            // the scale the live block's PERSO was made from
+    void perso_back();                                 // the song's 8 pads back on that scale (GAMME stays on PERSO, the tracks' own moves too)
     int8_t *pads_memory() { return &perso_[0][0][0]; }
     static constexpr uint32_t pads_bytes() { return uint32_t(kBlocks * (1 + kTrackCount) * kRows); }
     uint32_t pads_serial() const { return pads_serial_; }
@@ -2335,6 +2338,9 @@ private:
     int master_value(int p) const;   // the hand's, else the step's movement, else the setting
     float verb_l_[kRingJobs * kJobFrames] = {}, verb_r_[kRingJobs * kJobFrames] = {};
     // GAMME PERSO, each block's: the song's 8 notes from MAJEUR, then each track's pads over them. (Last: nothing before it moves.)
+    // The drums play no notes: their row's first value is the scale PERSO was made from, plus 1 (0: not kept then).
+    static constexpr int kFromRow = 1 + kDrums;
+    int degree_kept(int row) const { return kScales[kPersoFrom][row] + perso_[live_][0][row]; }
     int8_t perso_[kBlocks][1 + kTrackCount][kRows] = {};
     volatile uint32_t pads_serial_ = 0;
 };

@@ -1175,7 +1175,9 @@ public:
     }
     void song_clear(int t, bool reset) {
         if (t < kMasterAll) {
+            const bool piano = reset && t == kMasterScale && piano_here();
             groove_.clear_master_movements(t);
+            if (piano) { groove_.set_master(t, kScalePerso), groove_.perso_back(); return; }   // (simon: PERSO stays on screen, its pads go back)
             // GAMME and NOTE: back as the song was loaded (simon: the key mustn't get lost).
             if (reset) groove_.set_master(t, t == kMasterScale ? loaded_scale_
                                              : t == kMasterKey ? loaded_key_ : master_start(t));
@@ -1850,8 +1852,20 @@ public:
     void clear_bank(bool reset) {
         clearing(reset ? "REGLAGES PAR DEFAUT" : "AUTOMATIONS OTEES", "(CES 4 REGLAGES)", [&]() {
             for (int k = 0; k < 4; k++) clear_four(clr_bank_, k, reset);
-            if (reset && menu_midi() && clr_bank_ == 0 && tuned(track_)) groove_.clear_pads(track_);   // MIDI, NOTES: this track's pads too
+            if (reset && clr_bank_ == 0 && own_pads()) groove_.clear_pads(track_);   // MIDI, NOTES: this track's pads too
         });
+        if (reset) piano_said();
+    }
+    // The piano on screen: what a reset did is said over it, not in the box, so that the pads are seen going back.
+    void piano_said() {
+        if (!piano_here()) return;
+        char text[22] = "PADS SUR ";
+        const char *scale = kScaleNames[groove_.perso_from()];
+        int n = 9;
+        for (; *scale && n < 21; scale++) text[n++] = *scale;
+        text[n] = 0;
+        note_until_ = now_;
+        show_text(text);
     }
     // CLR once on 4 settings: the one turned last, as made (its automation gone too).
     void clear_touched() {
@@ -1859,10 +1873,13 @@ public:
         if (four_ != four || (four != kSongFour && four_track_ != track_)) { said("TOURNE UN BOUTON,", "PUIS CLR: DEFAUT", false); return; }
         clear_knob(four, k);
     }
+    // MIDI's NOTES open on a track with pads moved from the song's scale (GAMME PERSO): its reset puts them back too.
+    bool own_pads() const { return menu_midi() && tuned(track_) && song_value(kMasterScale) == kScalePerso && groove_.pads_moved(track_); }
     // One of the 4 settings shown, back as made: CLR once (the last turned), or its knob held.
     void clear_knob(int four, int k) {
         if (four == kShapeFour ? k == 3 : four != kVoiceFour && four_target(four, k) < 0) { said("RIEN SUR CE BOUTON", nullptr, false); return; }
         clearing(four == kShapeFour ? shape_name(k) : four == kVoiceFour ? kLoopKnobName[k] : target_name(four_target(four, k)), "REMIS PAR DEFAUT", [&]() { clear_four(four, k, true); });
+        if (four == 0 && k == 0) piano_said();
     }
     // A-D pushed (the base screen, the house): its group shown, until another key (the same again: gone).
     void push_knob(int k) {
@@ -4552,6 +4569,10 @@ public:
                 show_text(text);
                 continue;
             }
+            if (four == 0 && k == 0 && own_pads()) {   // HAUTEUR held in MIDI's NOTES: the pads' own notes with it (said by tune_pad)
+                clearing("HAUTEUR PAR DEFAUT", "PADS SUR LA GAMME", [&]() { clear_four(four, k, true); groove_.clear_pads(track_); });
+                continue;
+            }
             clear_knob(four, k);
         }
         // An arrow held with a STEP (its note, DUREE): after a moment it goes on by itself.
@@ -5356,6 +5377,14 @@ public:
         const int r = pad_held_row();
         return r >= 0 && now_ - pad_since_[r] >= kBandPadMs ? r : -1;
     }
+    // The help band off, a pad held on the grid of a track whose pads move (tuned): beside its note's name, that it does, in the
+    // band's own words (simon had forgotten how). From 0.6 s, so never while playing, to 4 s: a pad held long gets its octave back.
+    bool pad_hint() const {
+        const int r = pad_held_row();
+        if (band_ || r < 0 || !tuned(track_) || func_ || step_held_ >= 0) return false;
+        const uint32_t held = now_ - pad_since_[r];
+        return held >= 600 && held < 4000;
+    }
     bool band_func() const { return func_ && step_held_ < 0 && now_ - func_since_ >= kLongMs; }
     Band band_funcs(bool second) const {
         if (mode_ == kSounds) return {"VALUE:TEMPO PLAY:TAP", ""};
@@ -5745,11 +5774,15 @@ public:
             one[0] = char('A' + free_knob_), two[18] = char('A' + free_knob_);
             say(canvas, 2, 106, one, 15);
             say(canvas, 2, 116, two, 15);
+        } else if (now_ < show_until_ && show_until_ == tuned_until_) {   // a pad's note just moved: and how to come back
+            say(canvas, 2, 106, shown_, 15);
+            say(canvas, 2, 116, "MIDI, A TENU: GAMME", 9);
         } else if (now_ < show_until_) {
             bottom_text(canvas, shown_, 15);
         } else {
             const char *name = row_name(chosen_row);
             const uint8_t grey = now_ < flash_until_[track_][chosen_row] ? 15 : 11;
+            const bool hint = pad_hint() && page() < track_bars() && !(is_voice(track_) && groove_.voice_length(voice_slot(track_)) == 0);
             if (page() >= track_bars()) {                  // a bar not played yet: how to have it
                 char hint[22] = "MESURE 1 - OK: VIDE";
                 hint[7] = char('1' + page());
@@ -5766,6 +5799,11 @@ public:
             } else if (track_ != kVoice3 && is_voice(track_) && groove_.voice_length(voice_slot(track_)) == 0) {
                 say(canvas, 2, 106, "VIDE: TIENS REC", 15);   // how to fill it
                 say(canvas, 2, 116, "PUIS PARLE", 15);
+            } else if (hint) {
+                big_text(canvas, 2, 103, name, grey, 2);       // (a note's name: 6 letters at most)
+                say(canvas, 2, 118, "CETTE PISTE", 9);         // (not the whole song: that is GLOBAL's GAMME PERSO)
+                band_line(canvas, 79, 105, "^_:NOTE");
+                band_line(canvas, 79, 115, "OCT:+-12");
             } else if (groove_.arp_on(track_)) {           // ARPEGE on: a held note repeats, said beside its name (simon)
                 char shown[17];
                 int n = 0;
@@ -5778,7 +5816,7 @@ public:
             } else {
                 bottom_text(canvas, name, grey);
             }
-            if (groove_.paged(track_) && page() < track_bars()) {   // the octave page shown, among the 5
+            if (!hint && groove_.paged(track_) && page() < track_bars()) {   // the octave page shown, among the 5
                 const int o = shown_page(), v = o < 0 ? -o : o;
                 for (int q = -kPageMax; q <= kPageMax; q++) canvas.rect(116, 120 - 3 * (q + kPageMax), 10, 2, q == o ? 15 : 4);
                 if (!groove_.arp_on(track_)) {
@@ -7976,7 +8014,7 @@ private:
         }
         if (!groove_.move_pad(all ? -1 : track_, row, by)) { show_text("PAD: AU BOUT"); return; }
         const int velocity = pad_hit_vel_[row] > 0 ? pad_hit_vel_[row] : 100;   // (heard at once, held as it was)
-        if (all) { hear_pad(row, velocity); return; }          // (the piano shows the rest)
+        if (all) { four_ = four_knob_ = 0, four_track_ = track_; hear_pad(row, velocity); return; }   // (the piano shows the rest; CLR once: GAMME's pads)
         groove_.hit(track_, row, velocity);
         if (said) return;
         char text[22] = "PERSO PAD 1: ";
@@ -7987,6 +8025,7 @@ private:
         for (int i = 0; name[i] && n < 21; i++) text[n++] = name[i];
         text[n] = 0;
         show_text(text);
+        tuned_until_ = show_until_;
     }
     // The song's note of a pad, without the open track's own move of it; a track that plays no notes: on TRK 3's place.
     void hear_pad(int row, int velocity) {
@@ -8595,7 +8634,7 @@ private:
     int history_due_ = 2;                              // looks still owed (2: after the touch; 1: the late one)
     uint32_t swept_at_ = 0;                            // update's last full pass
     bool func_ = false;                                       // F1 (FUNC) held
-    uint32_t show_until_ = 0;
+    uint32_t show_until_ = 0, tuned_until_ = 0;   // (the second: a pad's note moved, said until then)
 };
 
 ENAGA_APP(EasyDaw)

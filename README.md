@@ -1,137 +1,132 @@
 # EasyDAW
 
-> **[Notes pour les développeurs](#pour-les-développeurs)** : nos trouvailles pour faire tourner une app vite et bien sur la SmplTrek / Enaga. / *[Notes for developers](docs/DEVELOPERS.md): what we learned making an app run fast and well on the SmplTrek / Enaga.*
+**English** | [Français](README.fr.md)
 
-<p align="center"><img src="docs/img/ecran-ouverture.png" width="256" alt="L'écran d'ouverture d'EasyDAW : une groovebox dessinée, et le nom EASYDAW"></p>
+> **[Notes for developers](docs/DEVELOPERS.md)**: what we learned making an app run fast and well on the SmplTrek / Enaga.
 
-Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware SmplTrek** avec le firmware [Enaga](https://github.com/seawaffle/enaga) (v1.0.0 ou plus récente).
+<p align="center"><img src="docs/img/ecran-ouverture.png" width="256" alt="EasyDAW's opening screen: a drawn groovebox and the name EASYDAW"></p>
 
-- **Simple à démarrer** : des pads, des pas, **PLAY**. Un rythme tourne en quelques secondes, sans menu à fouiller.
-- **Profonde à explorer** : de la synthèse, du sampling, un looper, et des réglages qui s'enregistrent pas à pas.
+A groovebox that is **simple to start and deep to explore**, for the **Sonicware SmplTrek** running the [Enaga](https://github.com/seawaffle/enaga) firmware (v1.0.0 or later).
 
-**En bref**
+- **Simple to start**: pads, steps, **PLAY**. A beat runs in a few seconds, with no menus to dig through.
+- **Deep to explore**: synthesis, sampling, a looper, and settings you can record step by step.
 
-- **7 pistes** : une batterie, trois instruments (basse, piano, nappe... au choix), et trois pistes pour les sons enregistrés, dont un looper de 8 pistes.
-- **Un séquenceur** de 16 pas, jusqu'à 4 mesures et 4 blocs par morceau.
-- **Des effets** sur chaque piste, du **MIDI** en entrée et en sortie, **64 morceaux** sur la carte.
-- **Pensée pour la scène** : rien ne s'écrit sur la carte pendant la lecture, tout est gardé au `STOP` ou quand on change de morceau.
+**In short**
 
-## Les sons
+- **7 tracks**: drums, three instruments (bass, piano, pad... your choice), and three tracks for recorded sounds, including an 8-track looper.
+- **A 16-step sequencer**, with up to 4 blocks per song (a block is a group of 1 to 4 bars).
+- **Effects** on every track, **MIDI** in and out, **64 songs** on the card.
+- **Made for the stage**: nothing is written to the card during playback; everything is saved at `STOP` or when you change songs.
 
-**La batterie** (TRK 1) est modélisée, à la façon des boîtes à rythmes analogiques : un corps, du bruit, un clic d'attaque et des résonances. Il y a 6 kits de 8 sons, et chaque pad peut aussi prendre un son enregistré. `VARIATION` rend les coups un peu différents les uns des autres.
+## The sounds
 
-**Les instruments** (TRK 2 à 4) sont au nombre de 24, au choix sur chaque piste. Ils sont calculés en direct, avec plusieurs méthodes :
+**The drums** (TRK 1) are modelled, in the manner of analog drum machines: a body, noise, an attack click and resonances. There are 6 kits of 8 sounds, and any pad can also take a recorded sound. `VARIATION` makes each hit slightly different from the last.
 
-| Méthode | Instruments |
+**The instruments** (TRK 2 to 4): 24 of them, any one on any of the three tracks. They are computed live, using several methods:
+
+| Method | Instruments |
 |---|---|
-| Corde modélisée | `GUITARE` (doigt, médiator ou archet), `CLAVINET`, `CONTREBAS` (pizzicato ou archet) |
-| Tube modélisé | `FLUTE`, `CLARINET`, `SAXO` |
-| Résonances d'un objet frappé | `PIANO`, `MARIMBA`, `KALIMBA`, `METAL` (de la lame de xylophone à la cloche et à la plaque) |
-| Voix, par filtres de voyelles | `CHOEUR` (A, E, I, O, U) |
+| Modelled string | `GUITAR` (finger, pick or bow), `CLAVINET`, `UPRIGHT` (pizzicato or bow) |
+| Modelled tube | `FLUTE`, `CLARINET`, `SAX` |
+| Resonances of a struck object | `PIANO`, `MARIMBA`, `KALIMBA`, `METAL` (from a xylophone bar to a bell and a plate) |
+| Voice, through vowel filters | `CHOIR` (A, E, I, O, U) |
 | FM | `RHODES` |
-| Synthèse classique | `BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `TUBA`, `NAPPE`, `CORDES`, `ORGUE`, `HAUTBOIS` |
-| 8 bits | `8B BASSE`, `8B PIANO`, `8B NAPPE` |
+| Classic synthesis | `BASS`, `ACID`, `SOFT`, `PLUCK`, `TUBA`, `PAD`, `STRINGS`, `ORGAN`, `OBOE` |
+| 8-bit | `8B BASS`, `8B PIANO`, `8B PAD` |
 
-**Les effets** sont les mêmes sur les 7 pistes. Quand on tourne un réglage, un dessin montre ce qu'il fait.
+**The effects** are the same on all 7 tracks. When you turn a setting, a drawing shows what it does.
 
-| Délai | DUB | LOFI |
+**Sampling** is still there, on the last three tracks, from the microphone or the input:
+
+- **SPLIT** (TRK 5): a recording of up to 6 seconds, cut automatically into 8 slices, one per pad.
+- **KEY** (TRK 6): a recording of up to 6 seconds, played at different pitches like a keyboard.
+- **LOOPER** (TRK 7): an 8-track looper, one track per pad, which can play together. The first 7 are loops of up to 16 seconds; the 8th, `SONG`, holds one long recording, up to 3 minutes.
+
+## The app in pictures
+
+| Drums | Piano | The whole song (`F7`) |
 |---|---|---|
-| ![PISTE B ESPACE : le dessin du délai, une balle qui rebondit entre deux murs](docs/img/ecran-effet-delai.png) | ![GLOBAL B ESPACE : le dessin du DUB, des ondes qui sortent d'un haut-parleur](docs/img/ecran-effet-dub.png) | ![PISTE D SALE : le dessin de LOFI, un poste de radio dans la poussière](docs/img/ecran-effet-lofi.png) |
+| ![A drum beat over 16 steps: kick, snare, hi-hat](docs/img/en/drums.png) | ![Piano notes, short and long](docs/img/en/piano.png) | ![GLOBAL: the 7 tracks, and the 4 blocks at the bottom](docs/img/en/global.png) |
+| **Choose a sound (`F8`)** | **Shape the instrument** | **The track's effects** |
+| ![The list of instruments, on GUITAR](docs/img/en/instruments.png) | ![GUITAR's SYNTH menu: HAMMER, BODY, DAMPING, INHARMONIC](docs/img/en/synth.png) | ![TRACK, SPACE: the delay being turned, with its drawing](docs/img/en/track.png) |
 
-**Le sampling** est toujours là, sur les trois dernières pistes, à partir du micro ou de l'entrée :
-
-- **SPLIT** (TRK 5) : un enregistrement de 6 secondes au plus, coupé automatiquement en 8 morceaux, un par pad.
-- **KEY** (TRK 6) : un enregistrement de 6 secondes au plus, joué à différentes hauteurs comme sur un clavier.
-- **LOOPER** (TRK 7) : un looper de 8 pistes, une par pad, qui peuvent jouer ensemble. Les 7 premières sont des boucles de 16 secondes au plus ; la 8e, `CHANSON`, garde un long enregistrement, jusqu'à 3 minutes.
-
-## L'appli en images
-
-| La batterie : forces, roulements, une ligne en triolets, une en 5 pas | Un instrument : le piano | GLOBAL (`F7`) : tout le morceau, les blocs |
-|---|---|---|
-| ![La grille de la batterie en train de jouer : la force en clair ou foncé, des roulements découpés en coups](docs/img/ecran-batterie.png) | ![Le piano : chaque note longue tire un trait jusqu'à sa fin](docs/img/ecran-piano.png) | ![GLOBAL : les 7 pistes, leurs pas plus ou moins forts, un vumètre par piste, la mesure qui joue, les 4 blocs en bas](docs/img/ecran-home.png) |
-| **Choisir un son : 24 instruments** | **SYNTHESE : régler l'instrument** | **PISTE : les effets de la piste** |
-| ![F8 sur une piste d'instrument : CONTREBAS, TUBA, 8B BASSE, PIANO, RHODES, CLAVINET, METAL, MARIMBA...](docs/img/ecran-instruments.png) | ![8B PIANO, SYNTHESE D ONDE (boutons gris) : FORME, BLIP, LARGEUR, RESONANCE](docs/img/ecran-synthese.png) | ![PISTE C DYNAMIQUE (boutons blancs, vu-mètre à droite) : COMPRESSE, POMPE, HACHE, AUTOPAN](docs/img/ecran-piste.png) |
-| **`STEP` tenu : chaque note à part** | **MIDI : entrée et sortie par piste** | **Les morceaux (`F4`)** |
-| ![STEP tenu, page NOTE : HAUTEUR, DECALAGE, GAMME, TONALITE de la note](docs/img/ecran-edition.png) | ![MIDI D : CANAL OUT et CANAL IN de la piste](docs/img/ecran-midi.png) | ![Les 64 morceaux en 4 banques de 16 : ouvrir, copier, coller, effacer](docs/img/ecran-morceaux.png) |
-
-![Qui fait quoi : la rangée du haut choisit la piste, celle du bas joue, et les touches principales](docs/img/commandes.svg)
+![What does what: the upper row chooses the track, the lower row plays, the STEP keys place notes, and the main keys](docs/img/en/controls.svg)
 
 ---
 
-## Installer
+## Installing
 
-1. Sur la page [Releases](https://github.com/komak1983/easydaw/releases), télécharger **easydaw-carte-sd.zip** (dans « Assets »), puis le dézipper.
-2. Copier le dossier `ENAGA` à la racine de la carte SD de la SmplTrek (s'il existe déjà, accepter de fusionner).
-3. Sur la machine (avec Enaga 1.0 ou plus récent), choisir **EASYDAW** dans le menu.
-4. Au tout premier démarrage, choisir la langue : `◀` **FRANCAIS** ou `▶` **ENGLISH**. C'est gardé sur la carte ; pour changer plus tard, tourner `VALUE` dans le manuel (`F3` tenu).
-   L'anglais est traduit par **Robert Taylor** ([son fork](https://github.com/robthecunninglinguist-web/easydaw-en)). Merci à lui !
+1. On the [Releases](https://github.com/komak1983/easydaw/releases) page, download **easydaw-carte-sd.zip** (under "Assets") and unzip it.
+2. Copy the `ENAGA` folder to the root of the SmplTrek's SD card (if it is already there, agree to merge).
+3. On the unit (with Enaga 1.0 or later), choose **EASYDAW** in the menu.
+4. On the very first start, choose the language: `◀` **FRANCAIS** or `▶` **ENGLISH**. It is kept on the card; to change it later, turn `VALUE` in the manual (hold `F3`).
+   The app was translated into English by **Robert Taylor** ([the fork](https://github.com/robthecunninglinguist-web/easydaw-en)). Thank you!
 
-(Le fichier `EASYDAW.ENA` seul sert à la page Apps d'Enaga ; à la main, il doit s'appeler `APP.ENA` dans `ENAGA/APPS/EASYDAW/`.)
-
----
-
-## Les premières minutes
-
-0. **La langue** : au tout premier démarrage, `◀` **FRANCAIS** ou `▶` **ENGLISH**. Pour changer plus tard : tenir `F3` (le manuel), puis tourner `VALUE`.
-1. **Choisir une piste** : la rangée de pads du haut (`TRK 1` à `TRK 7`). TRK 1 = batterie, TRK 2 à 4 = instruments, TRK 5 à 7 = voix.
-2. **Jouer** : les 8 pads du bas jouent la piste. Sur un instrument, ils restent toujours dans la gamme : pas de fausse note.
-3. **Poser des notes** : `▲ / ▼` choisit la ligne (un son, une note), puis les touches `STEP 1-16` posent ou enlèvent la note sur chaque pas.
-4. **Écouter** : `PLAY` lance, `STOP` arrête.
-5. **Changer de son** : `F8` (le crayon).
-6. **Enregistrer ce qu'on joue** : `REC` puis `PLAY`. Les pads joués et les boutons tournés sont gardés.
-
-C'est tout ce qu'il faut pour faire tourner un premier rythme.
+(The `EASYDAW.ENA` file on its own is for Enaga's Apps page; to install it by hand, name it `APP.ENA` and put it in `ENAGA/APPS/EASYDAW/`.)
 
 ---
 
-## Les gestes à connaître
+## The first few minutes
 
-- **Les menus de la piste** : toucher encore le `TRK` de la piste ouvre ses menus, dans l'ordre **MIDI > SYNTHESE > PISTE** ; le toucher encore passe au suivant, et ils se rouvrent là où on les a laissés. **Tenir** un `TRK` revient aux notes.
-- **Les boutons A, B, C, D** : la plupart du temps, **appuyer** sur un bouton ouvre un sous-menu de 4 réglages, qu'on tourne sur les 4 boutons ; rappuyer le referme. **Tenir** le bouton remet ces 4 réglages comme au début.
-- **`VALUE`** : tourné, le volume de la piste ; appuyé, son mix. Pendant l'enregistrement, son anneau bat la mesure : **blanc** sur le 1 du bloc, **jaune** sur le 1 des autres mesures (bleu sur les pistes 2 et 3), la couleur de la piste sur les autres temps.
-- **Le tempo** : `FUNC` tenu, taper `PLAY` en rythme.
-- **Garder un son enregistré au micro** : pendant la lecture, il attend en mémoire (`GARDE AU STOP`). Appuyer sur `STOP` et attendre 2 ou 3 secondes avant d'éteindre.
-- **`STEP` tenu** : on règle cette note seule (force, durée, hauteur...). En tournant `A-D` sans appuyer, le réglage mis sur ce bouton monte ou descend pour cette note seulement.
-- **`CLR`** : une fois = la ligne choisie, deux fois = les mouvements enregistrés, tenu = toute la mesure (après une question). **`FUNC + CLR`** annule, **`FUNC + OK`** refait.
-- **`FUNC`** sert aux raccourcis : `FUNC + ▲` copie, `FUNC + ▼` colle, partout.
-- **`F7`** montre tout le morceau (`GLOBAL`), **`F4`** les morceaux de la carte.
-- **Perdu ? `F3`** affiche en haut de l'écran ce que font les touches, et suit ce qu'on tient (`F3` encore pour l'éteindre). **`F3` tenu** ouvre le manuel de l'écran où l'on est (`▲ / ▼` pour le faire défiler, `F3` encore pour le fermer). `FUNC` touché seul montre directement les raccourcis `FUNC`.
+1. **Choose a track**: the upper row of pads (`TRK 1` to `TRK 7`). TRK 1 = drums, TRK 2 to 4 = instruments, TRK 5 to 7 = recorded sounds.
+2. **Play**: the 8 lower pads play the track. On an instrument they always stay in the scale: no wrong notes.
+3. **Place notes**: `▲ / ▼` chooses the line (a sound, a note), then the `STEP 1-16` keys add or remove the note on each step.
+4. **Listen**: `PLAY` starts, `STOP` stops.
+5. **Change the sound**: `F8` (the pencil).
+6. **Record what you play**: `REC` then `PLAY`. The pads you play and the knobs you turn are kept.
+
+That is all you need to get a first beat going.
 
 ---
 
-## Pour aller plus loin : le manuel
+## Gestures worth knowing
 
-Tout le reste (chaque menu, chaque réglage, le micro, les blocs, le MIDI, et tous les raccourcis triés par geste) est dans **[le manuel](docs/MANUEL.md)**, rangé par étages, du bas vers le haut :
-
-**MIDI** (les notes) → **SYNTHESE** (l'instrument) → **PISTE** (les effets de la piste) → **GLOBAL** (tout le morceau) → **MORCEAUX** (la carte SD)
-
----
-
-## Pour les développeurs
-
-Tout ce qu'on a appris en écrivant EasyDAW est réuni sur **une seule page : [docs/DEVELOPERS.md](docs/DEVELOPERS.md)** (en anglais). Tout est libre : servez-vous.
-
-- **Le cache, pas le calcul** : sur cette machine, c'est le cache du processeur (256 Ko pour le code et les données) qui limite. [Ce qui a marché](docs/DEVELOPERS.md#the-one-thing-to-know-the-cache-is-the-bottleneck-not-the-arithmetic), et [garder le code du son dans le bloc rapide](docs/DEVELOPERS.md#keep-the-sounds-code-in-the-fast-block-check-it-after-every-change) (`tools/hot_check.py`, `tools/hot_text.txt`).
-- **Le compilateur gratuit de TI (cl6x)** pour les boucles audio : la moitié du processeur, et GitHub le télécharge tout seul. [Comment faire](docs/DEVELOPERS.md#loops-give-the-hot-ones-to-tis-compiler).
-- **Deux chaînes** : la piste ouverte est calculée au dernier moment (pads réactifs), les autres en avance, dans le temps libre : [comment](docs/DEVELOPERS.md#two-chains-the-track-played-by-hand-live-the-others-well-ahead).
-- **Calculer le son 4 blocs en avance** (5,3 ms) pour absorber les pics : [le tampon](docs/DEVELOPERS.md#absorbing-the-peaks-left-compute-the-sound-a-little-ahead-appaheadhpp).
-- **Batterie, voix et basses à 24 kHz** : [moitié moins de calcul](docs/DEVELOPERS.md#half-the-rate-where-the-ear-allows-24-khz).
-- **Une erreur du compilateur GCC** qui décale une écriture, et le garde-fou dans la construction : [l'adresse avancée deux fois](docs/DEVELOPERS.md#a-compiler-fault-to-look-for-an-address-bumped-twice).
-- **Les encodeurs** : ce qu'Enaga envoie vraiment, et une accélération agréable : [la méthode](docs/DEVELOPERS.md#encoders-one-detent-an-event-accelerate-by-the-time-between-detents).
-- **Un journal sur la carte SD** au lieu de photos d'écran : [comment](docs/DEVELOPERS.md#a-journal-on-the-card-instead-of-photos).
-- **Mesurer dans l'émulateur**, bloc par bloc : [la méthode](docs/DEVELOPERS.md#measuring-the-emulator-reproduces-the-unit).
+- **The track's menus**: touch the track's `TRK` again to open its menus, in the order **MIDI > SYNTH > TRACK**; touch it again for the next one. They reopen where you left them. **Hold** a `TRK` to go back to the notes.
+- **Knobs A, B, C, D**: most of the time, **pressing** a knob opens a group of 4 settings, turned with the 4 knobs; press again to close it. **Hold** the knob to reset those 4 settings.
+- **`VALUE`**: turned, the track's volume; pressed, its mix. While recording, its ring beats time: **white** on the first beat of the block, **yellow** on the first beat of the other bars (blue on tracks 2 and 3), the track's colour on the other beats.
+- **Tempo**: hold `FUNC` and tap `PLAY` in time.
+- **Keeping a sound recorded from the microphone**: during playback it waits in memory (`SAVED AT STOP`). Press `STOP` and wait 2 or 3 seconds before switching off.
+- **`STEP` held**: edit that note alone (velocity, length, pitch...). Turning `A-D` without pressing raises or lowers the setting assigned to that knob, for that note only.
+- **`CLR`**: once = the chosen line, twice = the recorded movements, held = the whole bar (after a question). **`FUNC + CLR`** undoes, **`FUNC + OK`** redoes.
+- **`FUNC`** is for shortcuts: `FUNC + ▲` copies, `FUNC + ▼` pastes, everywhere.
+- **`F7`** shows the whole song (`GLOBAL`), **`F4`** the songs on the card.
+- **Lost? `F3`** shows what the keys do at the top of the screen, and follows what you hold (`F3` again turns it off). **Hold `F3`** to open the manual for the current screen (`▲ / ▼` scrolls, `F3` again closes it). Tap `FUNC` alone to see the `FUNC` shortcuts.
 
 ---
 
-## Merci
+## Going further: the manual
 
-EasyDAW ne serait pas là sans le travail de toute une communauté autour de la SmplTrek. Merci à :
+Everything else (each menu, each setting, the microphone, blocks, MIDI, and all the shortcuts sorted by gesture) is in **[the manual](docs/MANUEL.md)**, in French for now. On the unit, the built-in manual (hold `F3`) is in English.
 
-- **[seawaffle](https://github.com/seawaffle)** : [Enaga](https://github.com/seawaffle/enaga), le firmware libre et la plateforme d'apps sur laquelle tourne EasyDAW ; [smpltrek-re](https://github.com/seawaffle/smpltrek-re), le travail de rétro-ingénierie et l'émulateur avec lequel on a mesuré et chassé les clics ; et ses apps qui ont montré ce que la machine pouvait faire ([Chop](https://github.com/seawaffle/chop), [femto8-enaga](https://github.com/seawaffle/femto8-enaga), [enaga-fm1](https://github.com/seawaffle/enaga-fm1)).
-- **[Devko](https://github.com/Devko)** : [STRATA](https://github.com/Devko/STRATA), la groovebox techno pour Enaga, qui a ouvert la voie : ranger le code pour le cache, et compiler l'audio avec le compilateur de TI.
-- **Robert Taylor** : la traduction anglaise d'EasyDAW ([son fork easydaw-en](https://github.com/robthecunninglinguist-web/easydaw-en)). / *English translation by Robert Taylor.*
-- **Phil Millman** et [altstrument.org](https://altstrument.org) ([le dépôt](https://github.com/philmillman/altstrument)) : le catalogue des firmwares et outils pour instruments, qui fait connaître tous ces projets.
-- **Perry R. Cook et Gary P. Scavone** : [The Synthesis ToolKit (STK)](https://github.com/thestk/stk), d'où viennent les idées des flûte, clarinette et saxophone.
-- **Texas Instruments** : son compilateur gratuit (cl6x) pour le processeur de la machine.
-- Les autres outils de la communauté SmplTrek : [STK Builder](https://github.com/rveitch/stk_builder) (Ryan Veitch), [STK Forge](https://github.com/gaumondp/stk-forge) (Patrick Gaumond), [smpltrek-loopstart](https://github.com/worthbeer/smpltrek-loopstart) (worthbeer), [ChickenOS](https://github.com/JaDogg/ChickenOS) (JaDogg).
-- Et **Sonicware**, pour la SmplTrek.
+It follows the path of the sound: **MIDI** (the notes) → **SYNTH** (the instrument) → **TRACK** (the track's effects) → **GLOBAL** (the whole song) → **SONGS** (the SD card).
+
+---
+
+## For developers
+
+Everything we learned writing EasyDAW is on **one page: [docs/DEVELOPERS.md](docs/DEVELOPERS.md)**. It is all free to use: help yourself.
+
+- **The cache, not the arithmetic**: on this unit the limit is the processor's cache (256 KB for code and data). [What worked](docs/DEVELOPERS.md#the-one-thing-to-know-the-cache-is-the-bottleneck-not-the-arithmetic), and [keeping the sound's code in the fast block](docs/DEVELOPERS.md#keep-the-sounds-code-in-the-fast-block-check-it-after-every-change) (`tools/hot_check.py`, `tools/hot_text.txt`).
+- **TI's free compiler (cl6x)** for the audio loops: half the processor load, and GitHub downloads it on its own. [How to](docs/DEVELOPERS.md#loops-give-the-hot-ones-to-tis-compiler).
+- **Two chains**: the open track is computed at the last moment (responsive pads), the others ahead, in free time: [how](docs/DEVELOPERS.md#two-chains-the-track-played-by-hand-live-the-others-well-ahead).
+- **Computing the sound 4 blocks ahead** (5.3 ms) to absorb the peaks: [the buffer](docs/DEVELOPERS.md#absorbing-the-peaks-left-compute-the-sound-a-little-ahead-appaheadhpp).
+- **Drums, voices and basses at 24 kHz**: [half the work](docs/DEVELOPERS.md#half-the-rate-where-the-ear-allows-24-khz).
+- **A GCC compiler fault** that shifts a write, and the safeguard in the build: [the address bumped twice](docs/DEVELOPERS.md#a-compiler-fault-to-look-for-an-address-bumped-twice).
+- **Encoders**: what Enaga really sends, and an acceleration that feels right: [the method](docs/DEVELOPERS.md#encoders-one-detent-an-event-accelerate-by-the-time-between-detents).
+- **A journal on the SD card** instead of photos of the screen: [how](docs/DEVELOPERS.md#a-journal-on-the-card-instead-of-photos).
+- **Measuring in the emulator**, block by block: [the method](docs/DEVELOPERS.md#measuring-the-emulator-reproduces-the-unit).
+
+---
+
+## Thanks
+
+EasyDAW would not exist without the work of a whole community around the SmplTrek. Thanks to:
+
+- **[seawaffle](https://github.com/seawaffle)**: [Enaga](https://github.com/seawaffle/enaga), the free firmware and app platform EasyDAW runs on; [smpltrek-re](https://github.com/seawaffle/smpltrek-re), the reverse engineering and the emulator we used to measure and hunt down clicks; and the apps that showed what the unit could do ([Chop](https://github.com/seawaffle/chop), [femto8-enaga](https://github.com/seawaffle/femto8-enaga), [enaga-fm1](https://github.com/seawaffle/enaga-fm1)).
+- **[Devko](https://github.com/Devko)**: [STRATA](https://github.com/Devko/STRATA), the techno groovebox for Enaga, which led the way: arranging code for the cache, and building the audio with TI's compiler.
+- **Robert Taylor**: EasyDAW's English translation ([the easydaw-en fork](https://github.com/robthecunninglinguist-web/easydaw-en)).
+- **Phil Millman** and [altstrument.org](https://altstrument.org) ([the repository](https://github.com/philmillman/altstrument)): the catalogue of firmware and tools for instruments, which helps people find all these projects.
+- **Perry R. Cook and Gary P. Scavone**: [The Synthesis ToolKit (STK)](https://github.com/thestk/stk), the source of the ideas behind the flute, clarinet and saxophone.
+- **Texas Instruments**: the free compiler (cl6x) for the unit's processor.
+- The SmplTrek community's other tools: [STK Builder](https://github.com/rveitch/stk_builder) (Ryan Veitch), [STK Forge](https://github.com/gaumondp/stk-forge) (Patrick Gaumond), [smpltrek-loopstart](https://github.com/worthbeer/smpltrek-loopstart) (worthbeer), [ChickenOS](https://github.com/JaDogg/ChickenOS) (JaDogg).
+- And **Sonicware**, for the SmplTrek.

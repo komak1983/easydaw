@@ -1,6 +1,6 @@
 # EasyDAW : le manuel
 
-Le [README](../README.md) suffit pour commencer. Ici, tout le détail, rangé comme le son voyage dans la machine : d'abord les **notes**, puis l'**instrument** qui les joue, puis les **effets de la piste**, puis **tout le morceau**, et enfin les **morceaux** sur la carte. À la fin, tous les raccourcis, triés par geste.
+Le [README](../README.fr.md) suffit pour commencer. Ici, tout le détail, rangé comme le son voyage dans la machine : d'abord les **notes**, puis l'**instrument** qui les joue, puis les **effets de la piste**, puis **tout le morceau**, et enfin les **morceaux** sur la carte. À la fin, tous les raccourcis, triés par geste.
 
 **Sommaire**
 

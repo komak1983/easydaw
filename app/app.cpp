@@ -5260,7 +5260,7 @@ private:
     void clr_song(bool all, bool reset) {
         for (int k = 0; k < 4; k++) target_clear(kSongDirect[k], reset);
         if (all) for (int b = 0; b < 4; b++) for (int k = 0; k < 4; k++) target_clear(kSongGroups[b][k], reset);
-        show_text(reset ? "REGLAGES DU MORCEAU A 0" : all ? "MORCEAU: AUTOS OTEES" : "4 BOUTONS: AUTOS OTEES");
+        show_text(reset ? "MORCEAU: REGLAGES A 0" : all ? "MORCEAU: AUTOS OTEES" : "4 BOUTONS SANS AUTOS");
     }
     void clr_once() {
         if (clr_bank_ >= 0) { clear_bank(false); return; }

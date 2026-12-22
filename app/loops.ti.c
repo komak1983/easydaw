@@ -1838,3 +1838,64 @@ void easydaw_chip_dac(float *restrict x, uint32_t n, float *restrict st, float l
     }
     st[0] = held, st[1] = acc;
 }
+
+// A one-pole low-pass, y += a (x - y), four samples a turn: each needs the one before (8 cycles a sample at least), but
+// four on, y is b^4 y + b^3 a x0 + b^2 a x1 + b a x2 + a x3 (b = 1 - a), so the four come out in the time of one. The
+// same samples to the last bit or two. x in place; the second reads in and writes out (two buffers).
+#define ONE_POLE(IN, OUT)                                                                                              \
+    const float b = 1.0f - a, b2 = b * b, b3 = b2 * b, b4 = b2 * b2;                                                   \
+    const uint32_t fours = n >> 2;                                                                                     \
+    float y = *y_io;                                                                                                   \
+    uint32_t i;                                                                                                        \
+    for (i = 0; i < fours; i++) {                                                                                      \
+        const float e0 = a * IN[4 * i], e1 = a * IN[4 * i + 1] + b * e0, e2 = a * IN[4 * i + 2] + b * e1,              \
+                    e3 = a * IN[4 * i + 3] + b * e2;                                                                   \
+        OUT[4 * i] = b * y + e0;                                                                                       \
+        OUT[4 * i + 1] = b2 * y + e1;                                                                                  \
+        OUT[4 * i + 2] = b3 * y + e2;                                                                                  \
+        OUT[4 * i + 3] = y = b4 * y + e3;                                                                              \
+    }                                                                                                                  \
+    for (i = 4 * fours; i < n; i++) OUT[i] = y += a * (IN[i] - y);                                                     \
+    *y_io = y;
+void easydaw_one_pole(float *restrict x, uint32_t n, float *restrict y_io, float a) { ONE_POLE(x, x) }
+void easydaw_one_pole_to(const float *restrict in, float *restrict out, uint32_t n, float *restrict y_io, float a) { ONE_POLE(in, out) }
+
+// LOFI's tape, one side (Groove::tape): the line read at a delay that wanders (d, moving by dd a frame), then the input
+// written through the curve, tanh here as a quotient of polynomials (within 0.0002 up to 2.5; held at 3.6). All read
+// before any is written: the delay is longer than n.
+void easydaw_tape_read(const float *restrict line, uint32_t mask, uint32_t write, float *restrict out, uint32_t n, float d,
+                       float dd) {
+    for (uint32_t i = 0; i < n; i++) {
+        const float at_f = d + dd * (float)(int32_t)i;
+        const int32_t whole = (int32_t)at_f;
+        const float frac = at_f - (float)whole;
+        const uint32_t at = write + i - (uint32_t)whole;
+        const float a = line[at & mask];
+        out[i] = a + (line[(at - 1) & mask] - a) * frac;
+    }
+}
+void easydaw_tape_write(float *restrict line, uint32_t mask, uint32_t write, const float *restrict in, uint32_t n, float drive,
+                        float makeup) {
+    for (uint32_t i = 0; i < n; i++) {
+        float x = drive * in[i];
+        x = x > 3.6f ? 3.6f : x < -3.6f ? -3.6f : x;
+        const float x2 = x * x;
+        line[(write + 1 + i) & mask] = makeup * x * (945.0f + x2 * (105.0f + x2)) * rough_reciprocal(945.0f + x2 * (420.0f + 15.0f * x2));
+    }
+}
+// The hiss, one draw a frame, its halves for the two sides (r: null on a mono track).
+uint32_t easydaw_tape_hiss(float *restrict l, float *restrict r, uint32_t n, uint32_t x, float level) {
+    const float k = level * (1.0f / 2147483648.0f);
+    if (r) {
+        for (uint32_t i = 0; i < n; i++) {
+            x ^= x << 13, x ^= x >> 17, x ^= x << 5;
+            l[i] += k * (float)(int32_t)x, r[i] += k * (float)(int32_t)(x << 16 | x >> 16);
+        }
+    } else {
+        for (uint32_t i = 0; i < n; i++) {
+            x ^= x << 13, x ^= x >> 17, x ^= x << 5;
+            l[i] += k * (float)(int32_t)x;
+        }
+    }
+    return x;
+}

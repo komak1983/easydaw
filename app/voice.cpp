@@ -381,8 +381,8 @@ void SliceVoice::retune(float from, float to, float ratio, float filter, float r
 void SliceVoice::finish(float *buf, uint32_t n, float *out) {
     if (lp_g_ > 0.0f) {                    // FILTRE
         enaga_one_pole p1 = {lp1_}, p2 = {lp2_};   // (two one-poles, by Enaga's block function)
-        enaga_one_pole_process(&p1, lp_g_, buf, buf, int(n));
-        enaga_one_pole_process(&p2, lp_g_, buf, buf, int(n));
+        easydaw_one_pole(buf, uint32_t(n), &p1.y, lp_g_);
+        easydaw_one_pole(buf, uint32_t(n), &p2.y, lp_g_);
         lp1_ = p1.y, lp2_ = p2.y;
     }
     if (fade_in_ < 1.0f) {                 // the attack
@@ -391,7 +391,7 @@ void SliceVoice::finish(float *buf, uint32_t n, float *out) {
     }
     if (soft_g_ > 0.0f) {                  // DOUCEUR
         enaga_one_pole p = {soft_};
-        enaga_one_pole_process(&p, soft_g_, buf, buf, int(n));
+        easydaw_one_pole(buf, uint32_t(n), &p.y, soft_g_);
         soft_ = p.y;
     }
     if (robot_ > 0.0f) robot_block(buf, n);   // ROBOT: a singing comb

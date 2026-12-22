@@ -255,6 +255,14 @@ uint32_t easydaw_comb(float *x, uint32_t n, float *line, uint32_t mask, uint32_t
 
 int easydaw_drum_sample(float *out, const float *d, uint32_t n, float *state, float step, float end, float inv_fade,
                         float fade, float velocity, float g, float keep);
+// LOFI's tape (Groove::tape): the line read at a delay going from d by dd a frame, the input written through the curve,
+// the hiss (returns its seed). r: null on a mono track.
+void easydaw_tape_read(const float *line, uint32_t mask, uint32_t write, float *out, uint32_t n, float d, float dd);
+void easydaw_tape_write(float *line, uint32_t mask, uint32_t write, const float *in, uint32_t n, float drive, float makeup);
+uint32_t easydaw_tape_hiss(float *l, float *r, uint32_t n, uint32_t seed, float level);
+// One-pole low-passes, y += a (x - y), four samples a turn (Enaga's own takes one at a time): x in place, or in to out.
+void easydaw_one_pole(float *x, uint32_t n, float *y, float a);
+void easydaw_one_pole_to(const float *in, float *out, uint32_t n, float *y, float a);
 
 #ifdef __cplusplus
 }

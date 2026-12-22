@@ -1511,6 +1511,7 @@ private:
     void loop_settings(int row, int step, uint32_t length, LoopSettings *l, float progress = 0.0f) const;
     void fine_span(int track, int row, int step, uint32_t length, float *from, float *to) const;
     void update_loops();
+    int loops_turn_ = 0;                             // whose settings are read this block
     void track_gains(int t, float *left, float *right) const;   // smoothed (gain_l_, gain_r_)
     void target_gains(int t, float *left, float *right) const;  // as the settings and the step say now
     void smooth_gains(uint32_t frames);

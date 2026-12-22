@@ -542,7 +542,7 @@ void PianoVoice::render_core(float *out, uint32_t frames) {
     }
     if (offset == 0.0f && frames > 0) {                // (as below, by Enaga's block functions: quicker on the unit)
         enaga_one_pole p = {lp};
-        enaga_one_pole_process(&p, c, x, x, int(frames));
+        easydaw_one_pole(x, frames, &p.y, c);
         enaga_mix_product(out, x, amp, int(frames), level);
         lp = p.y, last = x[frames - 1] * amp[frames - 1] * level;
     } else {
@@ -828,8 +828,8 @@ void WindVoice::render_body(float *out, uint32_t frames) {
     const float open0 = instrument_ == kSax ? 0.5f * g : g, open1 = instrument_ == kSax ? 0.5f * g * velocity_ : 0.0f;
     if (open1 == 0.0f) {                               // (the same two low-passes, by Enaga's block function)
         enaga_one_pole p1 = {lp1_}, p2 = {lp2_};
-        enaga_one_pole_process(&p1, open0, x, x, int(n));
-        enaga_one_pole_process(&p2, open0, x, x, int(n));
+        easydaw_one_pole(x, uint32_t(n), &p1.y, open0);
+        easydaw_one_pole(x, uint32_t(n), &p2.y, open0);
         lp1_ = p1.y, lp2_ = p2.y;
     } else {
         float ls[2] = {lp1_, lp2_};

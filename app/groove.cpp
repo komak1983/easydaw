@@ -2061,8 +2061,11 @@ void Groove::loop_settings(int row, int step, uint32_t length, LoopSettings *l, 
 
 void Groove::update_loops() {
     const int slot = voice_slot(kVoice3);
+    loops_turn_++;
     for (int v = 0; v < kVoicePolyphony; v++) {
-        if (!(voice_live_[slot] & (1u << v))) continue;
+        // (each loop's every 4 blocks in turn, heard within 11 ms as the drums' (drum_now): 8 loops read 48 lines of the
+        // song's tables a block; RALENTI moves with the note's age: every block then)
+        if (!(voice_live_[slot] & (1u << v)) || (((v ^ loops_turn_) & 3) != 0 && sound_[kVoice3][3] == 0)) continue;
         SliceVoice &voice = voices_[slot][v];
         const int row = loop_row_[v];
         if (!voice.going() || row < 0 || row >= kRows) continue;
@@ -2456,7 +2459,7 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const Tra
         // clean, given back after; the level that makes a soft sound crushed harder is the highs' own.
         float lows[kRenderFrames];
         enaga_one_pole lp = {st.c_low};
-        enaga_one_pole_process(&lp, half ? 0.0385f : 0.0194f, mono, lows, int(n));
+        easydaw_one_pole_to(mono, lows, uint32_t(n), &lp.y, half ? 0.0385f : 0.0194f);
         st.c_low = lp.y - lp.y == 0.0f ? lp.y : 0.0f;
         enaga_mix(mono, lows, int(n), -1.0f);
         st.c_lvl += slow * (enaga::dsp::sqrt(easydaw_energy(mono, n) / float(n ? n : 1)) - st.c_lvl);
@@ -2476,8 +2479,8 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const Tra
         const float h = 1.0f - enaga::dsp::exp(-6.2831853f * 12000.0f * enaga::dsp::exp2(-2.3f * amount) / rate);
         float tops[kRenderFrames], lows[kRenderFrames];   // (the two one-poles by Enaga's block function)
         enaga_one_pole pt = {st.top}, pl = {st.low};
-        enaga_one_pole_process(&pt, h, mono, tops, int(n));
-        enaga_one_pole_process(&pl, g, tops, lows, int(n));
+        easydaw_one_pole_to(mono, tops, uint32_t(n), &pt.y, h);
+        easydaw_one_pole_to(tops, lows, uint32_t(n), &pl.y, g);
         const float k = 1.0f + amount;
         easydaw_band(mono, tops, lows, n, k);
         st.low = pl.y, st.top = pt.y;
@@ -2801,6 +2804,32 @@ void Groove::crunch(float *mono, uint32_t n, float c, float worn, int *count_io,
     if (right) *held_r = held[1];
 }
 
+// Enaga's tape (enaga_tape_process, the same line, curve, high cut and hiss; its fields as Enaga 1.0.0 has them) for less:
+// one side only on a mono track (Enaga's always does two: half its work, seven times a block), and the wander, a 0.6 Hz
+// and a 6.3 Hz sine, worked out every 32 frames and straight in between (within a thousandth of a frame).
+static void play_tape(enaga_tape &t, const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t n) {
+    const auto wander = [&t](uint32_t i) {
+        return t.centre + t.wow * enaga::dsp::sin_turns(float(t.wow_phase + i * t.wow_step) * (1.0f / 4294967296.0f))
+               + t.flutter * enaga::dsp::sin_turns(float(t.flutter_phase + i * t.flutter_step) * (1.0f / 4294967296.0f));
+    };
+    for (int side = 0; side < (in_r ? 2 : 1); side++) {
+        enaga_delay_line &line = side ? t.right : t.left;
+        float *const out = side ? out_r : out_l;
+        float from = wander(0);
+        for (uint32_t at = 0; at < n; at += 32) {
+            const uint32_t m = n - at < 32 ? n - at : 32;
+            const float to = wander(at + m);
+            easydaw_tape_read(line.buffer, line.mask, line.write + at, out + at, m, from, (to - from) / float(m));
+            from = to;
+        }
+        easydaw_tape_write(line.buffer, line.mask, line.write, side ? in_r : in_l, n, t.drive, t.makeup);
+        line.write = (line.write + n) & line.mask;
+        easydaw_one_pole(out, n, side ? &t.cut_r.y : &t.cut_l.y, t.tone);
+    }
+    if (t.hiss > 0.0f) t.noise = easydaw_tape_hiss(out_l, in_r ? out_r : nullptr, n, t.noise, t.hiss);
+    t.wow_phase += n * t.wow_step, t.flutter_phase += n * t.flutter_step;
+}
+
 // PISTE: LOFI, FLANGER, then the analog FILTRE: FILTRE its frequency (30 Hz to 11 kHz, then open), TYPE FILTRE low-pass, band-pass or
 // high-pass, RESO FILTRE its peak; warm (driven, its band state saturating); gliding to the settings at each block.
 // The same on every track (PISTE is the same everywhere, simon). right: the drums' kit, its right side, through the same
@@ -2829,7 +2858,7 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right, int p
     if (lofi == 0.0f && s.lofi < 0.002f) s.lofi = 0.0f;
     if (s.lofi > 0.0f || was > 0.0f) {
         // At half rate (simon: a lo-fi tape needs no 48 kHz): pairs averaged in, linear interpolation out, as HalfReverb.
-        // The tape is stereo: a mono track through its left (the right given the same, as Enaga's tape wants both), the
+        // The tape is stereo: a mono track through its left alone (play_tape), the
         // drums' kit left and right through one tape (its wobble the same on both, as it was; its hiss now apart).
         float half[kRenderFrames / 2], tape[kRenderFrames / 2], half_r[kRenderFrames / 2], tape_r[kRenderFrames / 2];
         const float a = s.lofi > lofi ? s.lofi : lofi;
@@ -2842,7 +2871,7 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right, int p
             s.lofi_set = a;
             lofi_[si].set(1.5f * a, 0.25f + 0.75f * a, 0.15f + 0.5f * a, made_half ? 6000.0f - 4600.0f * a : 9000.0f - 6000.0f * a, -84.0f + 18.0f * a);   // (hiss -66 dB at most, was -42: on a held flute it was all one heard, simon)
         }
-        lofi_[si].process(half, right ? half_r : half, tape, tape_r, int(h));
+        play_tape(*lofi_[si].state(), half, right ? half_r : nullptr, tape, tape_r, h);
         const float step = (s.lofi - was) / float(n);
         for (int side = 0; side < (right ? 2 : 1); side++)   // (a frame, then half way to the next: loops.ti.c)
             easydaw_lofi_mix(side ? right : mono, side ? tape_r : tape, h, side ? &r.lofi_was : &s.lofi_was, was, step);

@@ -30,6 +30,11 @@ easydaw_body
 _ZN7easydaw8ToneMods7processEPfmRKNS_7ToneMixEb
 _ZN7easydaw6Groove10track_timeEiPfmbb
 enaga_multiply
+easydaw_one_pole
+easydaw_one_pole_to
+easydaw_tape_read
+easydaw_tape_write
+easydaw_tape_hiss
 _ZN7easydaw6Groove5shapeEiiPfmbPKNS0_9TrackToneEi
 easydaw_late2
 easydaw_compress

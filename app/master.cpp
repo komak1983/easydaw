@@ -116,7 +116,7 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
         const uint32_t m = frames <= kRenderFrames ? frames : 0;   // (a block at most: always, from mix)
         for (int s = 0; s < 2 && m > 0; s++) {
             enaga_one_pole p = {sat_low_[s]};
-            enaga_one_pole_process(&p, kSatLowG, s ? right : left, lows[s], int(m));
+            easydaw_one_pole_to(s ? right : left, lows[s], m, &p.y, kSatLowG);
             sat_low_[s] = p.y - p.y == 0.0f ? p.y : 0.0f;
             enaga_mix(s ? right : left, lows[s], int(m), -kSatLowKept);
         }
@@ -148,7 +148,7 @@ void Mastering::process(float *left, float *right, uint32_t frames, int low, int
         float lows[kRenderFrames];
         for (uint32_t done = 0; done < frames; done += kRenderFrames) {
             const int n = int(frames - done < kRenderFrames ? frames - done : kRenderFrames);
-            enaga_one_pole_process(&p, kCutG, x + done, lows, n);
+            easydaw_one_pole_to(x + done, lows, uint32_t(n), &p.y, kCutG);
             enaga_mix(x + done, lows, n, -1.0f);
         }
         cut_[s] = p.y;

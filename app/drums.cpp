@@ -414,7 +414,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
         enaga_clear(src, n);
         enaga_noise_add(&seed_, src, n, 0.3f * grit_ * (amp_ + res_level_[0]));
         enaga_one_pole p = {grit_lp_};
-        enaga_one_pole_process(&p, 0.48f, src, src, n);
+        easydaw_one_pole(src, uint32_t(n), &p.y, 0.48f);
         grit_lp_ = p.y;
         enaga_add(body, src, n);
     }
@@ -535,8 +535,8 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
     if (drive_ > 0.0f) { enaga_soft_clip_buffer(body, n, 1.0f + 4.0f * drive_); enaga_scale(body, n, 1.0f / (1.0f + 1.5f * drive_)); }
     if (lp_g_ > 0.0f) {
         enaga_one_pole p1 = {lp1_}, p2 = {lp2_};
-        enaga_one_pole_process(&p1, lp_g_, body, body, n);
-        enaga_one_pole_process(&p2, lp_g_, body, body, n);
+        easydaw_one_pole(body, uint32_t(n), &p1.y, lp_g_);
+        easydaw_one_pole(body, uint32_t(n), &p2.y, lp_g_);
         lp1_ = p1.y, lp2_ = p2.y;
     }
     float offset = offset_;

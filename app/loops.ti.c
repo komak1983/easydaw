@@ -885,13 +885,13 @@ void easydaw_sing(float *restrict x, uint32_t n, float *restrict state, uint32_t
 }
 
 void easydaw_wind_breath(float *restrict x, const float *restrict amp, uint32_t n, float *restrict lp_io,
-                         uint32_t *restrict seed_io, float air) {
+                         uint32_t *restrict seed_io, float air, float low) {
     uint32_t seed = *seed_io;
     float lp = *lp_io;
     for (uint32_t i = 0; i < n; i++) {
         seed = seed * 1664525u + 1013904223u;
         const float wn = air * (float)((int32_t)(seed >> 8) - (1 << 23));
-        lp += 0.05f * (wn - lp);
+        lp += low * (wn - lp);
         x[i] += (wn - lp) * (amp[i] < 1.0f ? amp[i] : 1.0f);
     }
     *seed_io = seed, *lp_io = lp;
@@ -909,10 +909,10 @@ void easydaw_open_lp(float *restrict x, const float *restrict amp, uint32_t n, f
 }
 
 void easydaw_wind_out(float *restrict out, const float *restrict x, const float *restrict amp, uint32_t n,
-                      float *restrict state, float swell, float top, float dl) {
+                      float *restrict state, float swell, float top, float dl, float dc) {
     float hp = state[0], lv = state[1];
     for (uint32_t i = 0; i < n; i++) {
-        hp += 0.004f * (x[i] - hp);
+        hp += dc * (x[i] - hp);
         const float a = swell * amp[i], gain = a < top ? a : top;
         lv += dl;
         out[i] += (x[i] - hp) * gain * lv;

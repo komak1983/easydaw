@@ -51,7 +51,7 @@ void PadVoice::hurry() {
 }
 
 void WindVoice::hurry() {
-    if (stage_ != kIdle) stage_ = kRelease, release_keep_ = keep(0.003f);
+    if (stage_ != kIdle) stage_ = kRelease, release_keep_ = keep(half() ? 0.0015f : 0.003f);
 }
 
 // A block at a time through Enaga's oscillators and filter: two sines a little apart, the octave above and a soft
@@ -673,13 +673,14 @@ EASYDAW_STEP_CODE void WindVoice::start(int model, float hz, float velocity, int
                       float attack) {
     instrument_ = model >= 0 && model < kModelCount ? model : kFlute;
     const WindShape &w = kWinds[instrument_];
-    dt_ = hz / kRate;
+    rate_ = instrument_ == kChoir ? 0.5f * kRate : kRate;
+    dt_ = hz / rate_;
     velocity_ = velocity;
-    gate_ = gate;
-    attack_step_ = 1.0f / (max_of(w.attack * clamp(attack, 0.05f, 16.0f), 0.004f) * kRate);
+    gate_ = gate > 1 && half() ? (gate + 1) / 2 : gate;
+    attack_step_ = 1.0f / (max_of(w.attack * clamp(attack, 0.05f, 16.0f), 0.004f) * rate_);
     const float tail = instrument_ == kStrings ? 0.18f : instrument_ == kChoir ? 0.3f : instrument_ == kOrgan ? 0.03f
                      : instrument_ == kOboe || instrument_ == kSax ? 0.03f : 0.09f;   // (simon: sax, oboe let go sooner)
-    release_keep_ = keep(max_of(tail * clamp(release, 0.1f, 16.0f), 0.008f));
+    release_keep_ = exp(-1.0f / (max_of(tail * clamp(release, 0.1f, 16.0f), 0.008f) * rate_));
     cutoff_ = clamp(hz * w.cutoff * exp2(4.0f * (clamp(filter, 0.0f, 1.0f) - 0.7f)) * clamp(bright, 0.1f, 4.0f), 200.0f,
                     16000.0f);
     if (stage_ == kIdle) {
@@ -752,6 +753,7 @@ void WindVoice::tune(float dt) {
 // The level, sample by sample, in parts the same all through: rising (to 1), held (settling to 0.85), falling.
 // The frames it sounds for (fewer once it has died away).
 uint32_t WindVoice::envelope(float *amp, uint32_t frames) {
+    const float settle = half() ? 0.0002f : 0.0001f;
     float a = amp_;
     uint32_t done = 0;
     while (done < frames && stage_ != kIdle) {
@@ -761,8 +763,8 @@ uint32_t WindVoice::envelope(float *amp, uint32_t frames) {
             if (uint32_t(gate_) <= n) n = uint32_t(gate_) - 1, closing = true;
             gate_ = closing ? 0 : gate_ - int32_t(n);
         }
-        const float mul = stage_ == kRelease ? release_keep_ : stage_ == kHold ? 0.9999f : 1.0f;
-        const float add = stage_ == kAttack ? attack_step_ : stage_ == kHold ? 0.85f * 0.0001f : 0.0f;
+        const float mul = stage_ == kRelease ? release_keep_ : stage_ == kHold ? 1.0f - settle : 1.0f;
+        const float add = stage_ == kAttack ? attack_step_ : stage_ == kHold ? 0.85f * settle : 0.0f;
         a = easydaw_env_curve(amp + done, n, a, mul, add);   // (loops.ti.c)
         done += n;
         if (stage_ == kAttack && a >= 1.0f) stage_ = kHold;
@@ -853,7 +855,7 @@ void WindVoice::play(float *x, uint32_t n, float dt) {
     case kChoir: {                                     // three voices a little apart (simon: a choir, not one voice)
         // Each voice its own vibrato (4.7, 5.3, 5.9 Hz, about 4 cents, coming in after a quarter second) and a slow
         // drift (about 3 cents): voices that live, never locked together. Moved once a block.
-        const float in = clamp((age_ - 0.25f) * 2.0f, 0.0f, 1.0f), step = float(n) / kRate;
+        const float in = clamp((age_ - 0.25f) * 2.0f, 0.0f, 1.0f), step = float(n) / rate_;
         constexpr float kVib[3] = {4.7f, 5.3f, 5.9f}, kDrift[3] = {0.13f, 0.21f, 0.17f}, kApart[3] = {1.0f, 1.0058f, 0.9951f};
         float d[3];
         for (int k = 0; k < 3; k++) {
@@ -883,20 +885,20 @@ void WindVoice::play(float *x, uint32_t n, float dt) {
             {450.0f, 800.0f, 2830.0f, 1.0f, 0.5f, 0.12f},      // O
             {325.0f, 700.0f, 2530.0f, 1.0f, 0.3f, 0.08f},      // U
         };
-        vowel_now_ += 0.08f * (vowel_ - vowel_now_);   // (a few blocks: turned, it glides; no click)
+        vowel_now_ += (half() ? 0.1536f : 0.08f) * (vowel_ - vowel_now_);   // (a few blocks: turned, it glides; no click)
         const float at = vowel_now_ * 3.999f;
         const int i = int(at);
         const float t = at - float(i);
         const Vowel &u = kVowels[i], &w = kVowels[i + 1];
         const auto mix = [t](float a, float b) { return a + t * (b - a); };
-        const auto coef = [](float hz) { return 2.0f * sin_turns(0.5f * hz / kRate); };   // (2 sin(pi f / rate))
+        const auto coef = [this](float hz) { return 2.0f * sin_turns(0.5f * hz / rate_); };   // (2 sin(pi f / rate))
         // Soft hills at A (Q 2 to 4); VOYELLE up, they sharpen into a formant filter (simon: automated, it talks), Q 7 to 12,
         // the upper ones raised to be heard, about as loud all along.
         const float talk = clamp(vowel_now_ * 6.0f, 0.0f, 1.0f), up = 1.0f + 0.35f * talk, upper = up * (1.0f + 0.9f * talk);
         const float d1 = 0.5f - 0.36f * talk, d2 = 0.3f - 0.21f * talk, d3 = 0.25f - 0.17f * talk;
         // The throat: the saws softened (a glottis falls 12 dB an octave, a saw 6), a little breath in it, so it is sung too.
-        const float glot = 1.0f - exp(-6.2831853f * clamp(dt * kRate * 3.0f, 400.0f, 1500.0f) / kRate);
-        const float k[11] = {glot, 0.04f * (1.0f / float(1 << 23)), coef(mix(u.f1, w.f1)), coef(mix(u.f2, w.f2)),
+        const float glot = 1.0f - exp(-6.2831853f * clamp(dt * rate_ * 3.0f, 400.0f, 1500.0f) / rate_);
+        const float k[11] = {glot, (half() ? 0.0283f : 0.04f) * (1.0f / float(1 << 23)), coef(mix(u.f1, w.f1)), coef(mix(u.f2, w.f2)),
                              coef(mix(u.f3, w.f3)), d1, d2, d3, up * d1 * mix(u.a1, w.a1), upper * d2 * mix(u.a2, w.a2), upper * d3 * mix(u.a3, w.a3)};
         easydaw_sing(x, n, sing_, &seed_, k);          // (loops.ti.c)
         bool ok = true;
@@ -931,12 +933,12 @@ void WindVoice::render_body(float *out, uint32_t frames) {
     const float depth = w.vibrato * clamp((age_ - 0.25f) * 2.0f, 0.0f, 1.0f);
     float swing = 0.0f;                                // VAGUE: as the pad's (3 to 6 Hz, up to a third of a semitone)
     if (wobble_ > 0.0f) {
-        wobble_lfo_ = wrap(wobble_lfo_ + float(n) * (3.0f + 3.0f * wobble_) * wobble_rate_ / kRate);
+        wobble_lfo_ = wrap(wobble_lfo_ + float(n) * (3.0f + 3.0f * wobble_) * wobble_rate_ / rate_);
         swing = wobble_ * sin_turns(wobble_lfo_);
     }
     const float dt = dt_ * (1.0f + depth * sin_turns(vibrato_)) * (1.0f + 0.02f * swing) * pitch_;   // (and PITCH)
-    age_ += float(n) * (1.0f / kRate);
-    vibrato_ = wrap(vibrato_ + float(n) * w.rate / kRate);
+    age_ += float(n) / rate_;
+    vibrato_ = wrap(vibrato_ + float(n) * w.rate / rate_);
     const bool blown = bore_ && instrument_ <= kSax && instrument_ != kOboe;
     if (blown) {
         if (instrument_ == kFlute || instrument_ == kClarinet) {
@@ -952,11 +954,11 @@ void WindVoice::render_body(float *out, uint32_t frames) {
     } else {
         play(x, n, dt);
         if (breath_ > 0.0f) {                          // SOUFFLE: a breath following the level, shaped by the filter below
-            const float air = 0.25f * breath_ * (1.0f / float(1 << 23));
-            easydaw_wind_breath(x, amp, n, &air_lp_, &seed_, air);   // (loops.ti.c)
+            const float air = (half() ? 0.177f : 0.25f) * breath_ * (1.0f / float(1 << 23));
+            easydaw_wind_breath(x, amp, n, &air_lp_, &seed_, air, half() ? 0.0975f : 0.05f);   // (loops.ti.c)
         }
     }
-    const float g = 1.0f - exp(-6.2831853f * cutoff_ / kRate);
+    const float g = 1.0f - exp(-6.2831853f * cutoff_ / rate_);
     const float open0 = instrument_ == kSax ? 0.5f * g : g, open1 = instrument_ == kSax ? 0.5f * g * velocity_ : 0.0f;
     if (open1 == 0.0f) {                               // (the same two low-passes, by Enaga's block function)
         enaga_one_pole p1 = {lp1_}, p2 = {lp2_};
@@ -979,7 +981,7 @@ void WindVoice::render_body(float *out, uint32_t frames) {
     float lv = level_ >= 0.0f ? level_ : level;
     const float dl = (level - lv) / float(n > 0 ? n : 1);
     float hs[2] = {hp_, lv};
-    easydaw_wind_out(out, x, amp, n, hs, swell, top, dl);   // (loops.ti.c)
+    easydaw_wind_out(out, x, amp, n, hs, swell, top, dl, half() ? 0.008f : 0.004f);   // (loops.ti.c)
     hp_ = hs[0], lv = hs[1];
     level_ = stage_ == kIdle ? -1.0f : lv;
 }

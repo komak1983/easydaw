@@ -153,12 +153,12 @@ void easydaw_pitch_diffs(const float *lo, uint32_t win, float *d, uint32_t count
 // a1 a2 a3 (each formant's level, its damping included: its peak at that level).
 void easydaw_sing(float *x, uint32_t n, float *state, uint32_t *seed, const float *k);
 // SOUFFLE on the winds: breath less its lows, following the level (amp, at most 1). state: lp; seed.
-void easydaw_wind_breath(float *x, const float *amp, uint32_t n, float *lp, uint32_t *seed, float air);
+void easydaw_wind_breath(float *x, const float *amp, uint32_t n, float *lp, uint32_t *seed, float air, float low);
 // The sax: two low-passes opening with its level (open0 + open1 amp). state: l1 l2.
 void easydaw_open_lp(float *x, const float *amp, uint32_t n, float *state, float open0, float open1);
 // The winds' end: the lows trimmed (0.004), times min(swell amp, top) and a gliding level, added. state: hp lv.
 void easydaw_wind_out(float *out, const float *x, const float *amp, uint32_t n, float *state, float swell, float top,
-                      float dl);
+                      float dl, float dc);
 
 // The colour stage of TRK 2-4 (mods.cpp ToneMods::process), a loop per effect, amounts gliding by their steps.
 // Tilt: darker (a low-pass at cd, mixed in by wet) or brighter (above kb's low-pass: 0.18 at 48 kHz, br). state: ld lb.

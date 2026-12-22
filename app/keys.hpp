@@ -172,6 +172,8 @@ public:
     void set_breath(float amount) { breath_next_ = amount < 0.0f ? 0.0f : amount > 1.0f ? 1.0f : amount; }
     // VOYELLE (SYNTHESE D2, 0 to 1) on the CHOEUR: its formants moved, A E I O U (0: A, as made). Once a block.
     void set_vowel(float v) { vowel_ = v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
+    // The CHOEUR is made at 24 kHz (nothing of it above 10 kHz): frames of 24 kHz then, the caller's to bring to 48.
+    bool half() const { return rate_ < 48000.0f; }
     void render_add(float *out, uint32_t frames) { lift_.render(out, frames, [this](float *o, uint32_t f) { render_body(o, f); }); }
     void render_body(float *out, uint32_t frames);
     bool active() const { return stage_ != kIdle; }
@@ -191,6 +193,7 @@ private:
     float sing_[7] = {};                       // the choir: its throat's low-pass, its three formants (low, band)
     float vowel_ = 0.0f, vowel_now_ = 0.0f;    // VOYELLE: asked, and where the formants are (gliding to it)
     float lfo_[3] = {0.0f, 0.31f, 0.67f}, drift_[3] = {0.0f, 0.43f, 0.79f};   // each voice's vibrato and slow drift
+    float rate_ = 48000.0f;
     int32_t gate_ = -1;
     float dt_ = 0.0f, phase_ = 0.0f, amp_ = 0.0f, velocity_ = 1.0f;
     float attack_step_ = 0.0f, release_keep_ = 0.0f, cutoff_ = 2000.0f;

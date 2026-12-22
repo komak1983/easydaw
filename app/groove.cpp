@@ -2560,14 +2560,14 @@ static bool clean(float *x, uint32_t n) {
 // The gains glide from where they were to the new ones across the block (Enaga's ramped add, prebuilt for the unit):
 // a step's new VOLUME, PAN or send never jumps, whatever the block.
 static void add_mix(MixGain &g, const float *mono, uint32_t n, float l, float r, float *ol, float *orr, float send,
-                    float *sl, float *sr, float verb, float *vl, float *vr) {
+                    float *sl, float *sr, float verb, float *vl, float *vr, float per_ms5 = 1.0f / 240.0f) {
     const float target[6] = {l, r, l * send, r * send, l * verb, r * verb};
     if (!g.set) {
         for (int k = 0; k < 6; k++) g.now[k] = target[k];
         g.set = true;
     }
     // (Glided too, about 5 ms: a step's VOLUME, PAN or send moved in one block still clicked, simon.)
-    const float inv = 1.0f / float(n), k5 = float(n) * (1.0f / 240.0f) < 1.0f ? float(n) * (1.0f / 240.0f) : 1.0f;
+    const float inv = 1.0f / float(n), k5 = float(n) * per_ms5 < 1.0f ? float(n) * per_ms5 : 1.0f;
     float step[6];
     for (int k = 0; k < 6; k++) step[k] = (target[k] - g.now[k]) * k5 * inv;
     if (ol) enaga_ramp_stereo_add(mono, ol, orr, int(n), &g.now[0], &g.now[1], step[0], step[1]);
@@ -2708,46 +2708,56 @@ void Groove::mix_drums(float *left, float *right, uint32_t from, uint32_t n) {
     const uint32_t drums_from = cycles();
     // The drums: each its own (CRUNCH, FLANGER, GRAVE/AIGU, SON's shape), then the kit together through PISTE (as every
     // track: filter, LOFI, FLANGER, CRUNCH, HACHE, LARGEUR), its left and right apart. Their sends go each from its drum.
-    float kit_l[kRenderFrames] = {}, kit_r[kRenderFrames] = {}, lows[kRenderFrames] = {};
-    float monos[kSoundCount][kRenderFrames];
+    // All at 24 kHz, where the drums are made (simon: optimised to the most), up to DISTO, then the kit at 48 (up2): one
+    // step up for the kit, not one a drum, and its first effects for half (track_fx_early, track_fx_late: as the basses).
+    const bool owed = drum_owed_;
+    const uint32_t m = (n - (owed ? 1u : 0u) + 1) / 2;
+    constexpr uint32_t kHalf = kRenderFrames / 2 + 1;
+    float half[6][kHalf];                              // the kit's left and right, its ECHO's, its REVERB's
+    float monos[kSoundCount][kHalf], lows[kHalf];
     float gains[kSoundCount];
     uint32_t sounding = 0;
     bool ducking = false;                              // (a track's BAISSE on: the drums' lows followed for it)
     for (int t = 1; t < kTrackCount && !ducking; t++) ducking = strip_now(t, kDuck) > 0;   // (the drums' own lane: PUNCH)
+    if (ducking) enaga_clear(lows, int(m));
     const TrackTone kit = track_tone(kDrums);
     const float worn = float(son(kDrums, 2)) * 0.1f;
-    for (int s = 0; s < kSoundCount; s++) {
+    for (int s = 0; s < kSoundCount && m > 0; s++) {
         if (!drums_[s].active()) continue;
         sounding |= 1u << s;
         float *const mono = monos[s];
-        // The drum and its own effects at 24 kHz (simon: optimised to the most), then at 48 (up2) for the kit.
-        float half[kRenderFrames / 2 + 1] = {};
-        const bool owed = (drum_owed_ & (1u << s)) != 0;
-        const uint32_t m = (n - (owed ? 1u : 0u) + 1) / 2;
-        if (m > 0) {
-            drums_[s].render_add(half, m);
-            // CRUNCH (the drum's own, SYNTHESE): fewer samples, fewer steps, driven; ABIME (the kit's SON 3): how worn.
-            crunch(half, m, float(drum_now(s)[kNowFx1]) * (1.0f / float(kAmountMax)), worn, &crush_count_[s], &crush_held_[s], nullptr, nullptr, true);
-            flanger(s, half, m, true);
-            equalize(kDrums, s, half, m, true, &kit);
-        }
-        drum_owed_ = up2(half, mono, n, &drum_last_[s], owed) ? drum_owed_ | (1u << s) : drum_owed_ & ~(1u << s);
+        enaga_clear(mono, int(m));
+        drums_[s].render_add(mono, m);
+        // CRUNCH (the drum's own, SYNTHESE): fewer samples, fewer steps, driven; ABIME (the kit's SON 3): how worn.
+        crunch(mono, m, float(drum_now(s)[kNowFx1]) * (1.0f / float(kAmountMax)), worn, &crush_count_[s], &crush_held_[s], nullptr, nullptr, true);
+        flanger(s, mono, m, true);
+        equalize(kDrums, s, mono, m, true, &kit);
         // The drum's own GAIN (8 as made, squared as a fader).
         const float g = float(drum_now(s)[kNowGain]) * (1.0f / float(kDrumGainStart));
         gains[s] = g * g;
-        if (ducking) enaga_mix(lows, mono, int(n), kLevel[s] * gains[s]);   // (BAISSE's ears: only when a track uses it)
+        if (ducking) enaga_mix(lows, mono, int(m), kLevel[s] * gains[s]);   // (BAISSE's ears: only when a track uses it)
     }
     // POMPE's ears: the drums' lows (under about 120 Hz), followed: up in about 5 ms, back by the next beat (was 60 % of a
     // beat a step, and a kick barely reached half: it never came back, simon heard almost nothing). 0 to 1.
     // (Nobody listening: nothing done, it starts again from silence when a BAISSE is turned up.)
     if (!ducking) {
-        kick_lp_ = kick_env_ = 0.0f;
+        kick_lp_ = kick_env_ = drum_last_[6] = 0.0f;
     } else {
+        float full[kRenderFrames];
+        up2(lows, full, n, &drum_last_[6], owed);
         float st[2] = {kick_lp_, kick_env_};          // (in about 5 ms, back by the next beat)
-        easydaw_kick_follow(duck_ + from, lows, n, st, beat_step_ * (1.0f / 0.15f));
+        easydaw_kick_follow(duck_ + from, full, n, st, beat_step_ * (1.0f / 0.15f));
         const float lp = st[0], env = st[1];
         kick_lp_ = lp - lp == 0.0f ? lp : 0.0f, kick_env_ = env - env == 0.0f ? env : 0.0f;
     }
+    drum_owed_ = ((n - (owed ? 1u : 0u)) & 1u) != 0;   // (up2's)
+    if (!sounding && drums_tail_ == 0) {
+        for (int k = 0; k < 6; k++) drum_last_[k] = 0.0f;
+        prof_[kDrums] = prof_[kDrums] + (cycles() - drums_from);
+        return;
+    }
+    enaga_clear(half[0], int(m)), enaga_clear(half[1], int(m));
+    bool sent[2] = {false, false};                     // ECHO, REVERB: some drum's
     float gl, gr;
     track_gains(kDrums, &gl, &gr);
     for (int s = 0; s < kSoundCount; s++) {
@@ -2758,19 +2768,38 @@ void Groove::mix_drums(float *left, float *right, uint32_t from, uint32_t n) {
         const float l = kLevel[s] * (1.0f - at) * 1.4f * gl * gains[s], r = kLevel[s] * at * 1.4f * gr * gains[s];
         const float send = float(drum_now(s)[kNowEcho]) * (1.0f / float(kEchoMax));
         const float verb = float(drum_now(s)[kNowVerb]) * (1.0f / float(kEchoMax));
-        add_mix(mix_gain_[s], mono, n, l, r, kit_l, kit_r, send, send_l_ + from, send_r_ + from,
-                verb, verb_l_ + from, verb_r_ + from);   // (> REVERB: the song's, as every track)
-        meter(kDrums, mono, n, l, r);
+        const float *const was = mix_gain_[s].now;       // (a send turned down glides to 0: add_mix's own limit)
+        const bool on[2] = {send > 0.0f || was[2] > 1e-5f || was[3] > 1e-5f, verb > 0.0f || was[4] > 1e-5f || was[5] > 1e-5f};
+        for (int k = 0; k < 2; k++)
+            if (on[k] && !sent[k]) sent[k] = true, enaga_clear(half[2 + 2 * k], int(m)), enaga_clear(half[3 + 2 * k], int(m));
+        add_mix(mix_gain_[s], mono, m, l, r, half[0], half[1], send, half[2], half[3],
+                verb, half[4], half[5], 1.0f / 120.0f);   // (> REVERB: the song's, as every track)
+        meter(kDrums, mono, m, l, r);
     }
-    if (sounding || drums_tail_ > 0) {                  // the kit's PISTE (and its effects' tails, a second after)
+    for (int k = 0; k < 2; k++) {
+        float *const last = drum_last_ + 2 + 2 * k;
+        if (!sent[k] && last[0] == 0.0f && last[1] == 0.0f) continue;
+        for (int side = 0; side < 2; side++) {
+            if (!sent[k]) enaga_clear(half[2 + 2 * k + side], int(m));
+            float full[kRenderFrames];
+            up2(half[2 + 2 * k + side], full, n, &last[side], owed);
+            float *const to = k ? side ? verb_r_ : verb_l_ : side ? send_r_ : send_l_;
+            enaga_add(to + from, full, int(n));
+        }
+    }
+    {                                                  // the kit's PISTE (and its effects' tails, a second after)
+        float kit_l[kRenderFrames], kit_r[kRenderFrames];
         drums_tail_ = sounding ? uint32_t(ENAGA_SAMPLE_RATE) : drums_tail_ > n ? drums_tail_ - n : 0;
         // The track's effects once on the whole kit, not on each drum (up to 8 times: simon, CPU), in track_fx's order
         // (GRAVE/AIGU stay on each drum, with its own); COMPRESSE so a group's, the kit glued. The SON block's left
         // and right each their own state (0, 1); PISTE's left and right together (see strip_sound).
-        strip_sound(kDrums, kit_l, n, kit_r, kFxCrunch);
-        shape(kDrums, 0, kit_l, n, false, &kit, kFxCrush);
-        shape(kDrums, 1, kit_r, n, false, &kit, kFxCrush);
-        strip_sound(kDrums, kit_l, n, kit_r, kFxMove | kFxFilter);
+        if (m > 0) {
+            strip_sound(kDrums, half[0], m, half[1], kFxCrunch, true);
+            for (int side = 0; side < 2; side++) shape(kDrums, side, half[side], m, true, &kit, kFxCrush);
+            strip_sound(kDrums, half[0], m, half[1], kFxMove | kFxFilter, true);
+        }
+        up2(half[0], kit_l, n, &drum_last_[0], owed);
+        up2(half[1], kit_r, n, &drum_last_[1], owed);
         shape(kDrums, 0, kit_l, n, false, &kit, kFxDrive | kFxRadio);
         shape(kDrums, 1, kit_r, n, false, &kit, kFxDrive | kFxRadio);
         if (chop_choice(strip_now(kDrums, kHache)) != 0 || chopping(kDrums)) {   // HACHE: the same cut on both sides
@@ -3751,23 +3780,30 @@ bool Groove::empty() const {
 // SUB (pad, piano, as the bass's): a note (one) into the mix, with a sine an octave below it at its level (followed:
 // quick up, slower down), its amount gliding from..to across the block (a step's change doesn't click). The
 // level's recurrence first, then the sines (no branch in either loop).
-void Groove::add_under(const float *one, float *mono, uint32_t n, int m, int row, float from, float to) {
+void Groove::add_under(const float *one, float *mono, uint32_t n, int m, int row, float from, float to, bool half) {
     const float step = (to - from) * 1.57f / float(n);   // (a sine's mean is 0.64 of its peak)
     float ph = sub_phase_[m][row];
     // (the follower's per-sample rates, 0.02 up and 0.002 down, over the block at once)
-    static uint32_t rates_for = 0;
-    static float up = 0.0f, down = 0.0f;
-    if (rates_for != n) rates_for = n, up = 1.0f - enaga::dsp::exp2(float(n) * -0.029146f), down = 1.0f - enaga::dsp::exp2(float(n) * -0.0028885f);
-    const float e = easydaw_sub(mono, one, n, sub_env_[m][row], &ph, sub_dt_[m][row], from * 1.57f, step, up, down);   // (loops.ti.c)
+    static uint32_t rates_for[2] = {0, 0};
+    static float ups[2] = {0.0f, 0.0f}, downs[2] = {0.0f, 0.0f};
+    float &up = ups[half], &down = downs[half];
+    const uint32_t frames = half ? 2 * n : n;
+    if (rates_for[half] != frames) rates_for[half] = frames, up = 1.0f - enaga::dsp::exp2(float(frames) * -0.029146f), down = 1.0f - enaga::dsp::exp2(float(frames) * -0.0028885f);
+    const float e = easydaw_sub(mono, one, n, sub_env_[m][row], &ph, sub_dt_[m][row] * (half ? 2.0f : 1.0f), from * 1.57f, step, up, down);   // (loops.ti.c)
     sub_env_[m][row] = e - e == 0.0f ? e : 0.0f;
     sub_phase_[m][row] = ph;
 }
 
+// The CHOEUR sings at 24 kHz (nothing of it above 10 kHz), and while the track holds nothing else its colour and first
+// effects too, as mix_bass: half the work. Another instrument's notes still ringing: brought to 48 one step earlier.
 void Groove::mix_keys(int t, float *left, float *right, uint32_t from, uint32_t n) {
     const uint32_t began = cycles();
     const int m = melodic_slot(t);
     const bool pad = kind(t) == kPad;
-    float mono[kRenderFrames] = {};
+    float mono[kRenderFrames] = {}, sung[kRenderFrames / 2 + 1];
+    const bool owed = keys_owed_[m];
+    const uint32_t made = (n - (owed ? 1u : 0u) + 1) / 2;
+    bool choir = false, others = false;                // (some of the track's notes at 24 kHz; some at 48)
     bool any = false;
     const float fx1_to = amount(t, 0, kFx1, played_step_[t][0]);   // VAGUE / TREMOLO
     float &fx1_now = fx1_now_[m];
@@ -3791,10 +3827,21 @@ void Groove::mix_keys(int t, float *left, float *right, uint32_t from, uint32_t 
             live &= ~(1u << r);
             continue;
         }
+        const bool half = winds_[m][r].active() && winds_[m][r].half();
+        if (half && !choir) choir = true, enaga_clear(sung, int(made));
+        const bool full = !half || (pad ? pads_[m][r].active() : pianos_[m][r].active());
+        others |= full;
         float one[kRenderFrames];                // SUB: the note alone first, to follow its level
         float *const to = under ? one : mono;
         if (under) for (uint32_t i = 0; i < n; i++) one[i] = 0.0f;
-        if (winds_[m][r].active()) {               // a wind, an organ, strings, a choir
+        if (half) {                                // the choir (its SUB with it, at 24 kHz)
+            winds_[m][r].set_wobble(fx1, enaga::dsp::exp2(float(son(t, 2) - 5) * 0.4f)), winds_[m][r].set_vowel(vowel);
+            winds_[m][r].set_pitch(bent);
+            if (made > 0) winds_[m][r].render_add(under ? one : sung, made);
+            if (under && made > 0) add_under(one, sung, made, m, r, under_from, under_to, true);
+            if (under) for (uint32_t i = 0; i < made; i++) one[i] = 0.0f;
+            any = true;
+        } else if (winds_[m][r].active()) {        // a wind, an organ, strings
             if (pad) winds_[m][r].set_wobble(fx1, enaga::dsp::exp2(float(son(t, 2) - 5) * 0.4f)), winds_[m][r].set_vowel(vowel);   // VAGUE, VITESSE: as the pad's; VOYELLE
             winds_[m][r].set_pitch(bent);
             winds_[m][r].render_add(to, n);
@@ -3806,14 +3853,27 @@ void Groove::mix_keys(int t, float *left, float *right, uint32_t from, uint32_t 
             else pianos_[m][r].render_bent(to, n, bent);
             any = true;
         }
-        if (under) add_under(one, mono, n, m, r, under_from, under_to);
+        if (under && full) add_under(one, mono, n, m, r, under_from, under_to);
     }
     // SUB and CORPS add a lot under the notes (2.4 times the peak, and up to 100 near CORPS' 180 Hz): the whole comes
     // down with them, so they change the sound, not its level (simon: it saturated as soon as he turned a setting).
     const float room_from = room_was_[m];
     float room = 1.0f / (1.0f + 0.7f * under_to);
     room_was_[m] = room;
-    if (!any) return;
+    if (!any && keys_last_[m] == 0.0f) return;
+    float *x = mono;                                   // (the track where it is: at 24 kHz to the first effects' end, or at 48)
+    uint32_t xn = n;
+    const bool half = (choir || !any) && !others && made > 0;
+    if (half) {
+        if (!choir) enaga_clear(sung, int(made));
+        x = sung, xn = made;
+    } else if (choir || keys_last_[m] != 0.0f) {
+        if (!choir) enaga_clear(sung, int(made));
+        float up[kRenderFrames];
+        keys_owed_[m] = up2(sung, up, n, &keys_last_[m], owed);
+        enaga_add(mono, up, int(n));
+    }
+    if (!any && !half) keys_last_[m] = 0.0f;
     {   // Many notes at once (played fast on a long RELACHE: up to 8 ringing): softer, so a pile of them doesn't
         // clip where one sounds right (NAPPE played fast, simon). Up to 3 as they are; then 1/sqrt, gliding.
         int sounding = 0;
@@ -3826,7 +3886,7 @@ void Groove::mix_keys(int t, float *left, float *right, uint32_t from, uint32_t 
         // Glided across the block, not set at its start: a step in the gain of a loud chord was a click at
         // each note played fast (simon: NAPPE).
         if (g < 0.999f || was < 0.999f) {
-            easydaw_ramp(mono, n, was, (g - was) / float(n));
+            easydaw_ramp(x, xn, was, (g - was) / float(xn));
         }
     }
     ToneMix mx = mod_mix(t);
@@ -3862,9 +3922,14 @@ void Groove::mix_keys(int t, float *left, float *right, uint32_t from, uint32_t 
             if (!(y - y == 0.0f) || (body <= 0.0f && y < 1e-6f && y > -1e-6f)) bs[0] = bs[1] = 0.0f;   // (rung out, or broken)
         }
     }
-    if (room < 1.0f || room_from < 1.0f) easydaw_ramp(mono, n, room_from, (room - room_from) / float(n));
-    post_[m].process(mono, n, mx);
-    track_fx(t, mono, n);
+    if (room < 1.0f || room_from < 1.0f) easydaw_ramp(x, xn, room_from, (room - room_from) / float(xn));
+    post_[m].process(x, xn, mx, half);
+    track_fx_early(t, x, xn, half);
+    if (half) {
+        keys_owed_[m] = up2(sung, mono, n, &keys_last_[m], owed);
+        if (keys_last_[m] < 1e-6f && keys_last_[m] > -1e-6f) keys_last_[m] = 0.0f;
+    }
+    track_fx_late(t, mono, n);
     const float send = float(value(t, 0, kEcho, played_step_[t][0])) * (1.0f / float(kEchoMax));
     const float verb = float(value(t, 0, kReverb, played_step_[t][0])) * (1.0f / float(kEchoMax));
     float gl, gr;

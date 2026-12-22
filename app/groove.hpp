@@ -1498,6 +1498,8 @@ private:
     void play_second(int track);
     void set_bass_gate(int track, int32_t gate);
     void render_bass(int track, float *mono, uint32_t n, uint32_t frames48);
+    float keys_last_[kMelodicCount] = {};             // (the same for a CHOEUR: mix_keys)
+    bool keys_owed_[kMelodicCount] = {};
     float bass_last_[kMelodicCount] = {};             // (a bass's last frame at 24 kHz: mix_bass)
     uint32_t bass_owed_ = 0;                          // (a bit a bass: that frame still to give)
     ToneMix mod_mix(int track) const;                   // the colour settings of a free track at the playhead, as its engine takes them
@@ -1527,7 +1529,7 @@ private:
     bool gains_set_ = false;
     void mix_voice(int track, float *left, float *right, uint32_t from, uint32_t n);
     void mix_keys(int t, float *left, float *right, uint32_t from, uint32_t n);
-    void add_under(const float *one, float *mono, uint32_t n, int m, int row, float from, float to);   // SUB
+    void add_under(const float *one, float *mono, uint32_t n, int m, int row, float from, float to, bool half = false);   // SUB
     int32_t gate_frames(int track, int step, int row = 0) const;   // a step's note length, in frames
     float step_frames(int track, int row) const;      // a row's step, in frames
     void run_later(uint32_t frames);                  // the rolls' and the arpeggios' notes due in this block
@@ -1617,8 +1619,8 @@ private:
     Flange flange_[int(kSoundCount) + int(kTrackCount) + 1];       // the 8 drums, then a track each (+ the drums' right)
     float flange_buf_[int(kSoundCount) + int(kTrackCount) + 1][512] = {};
     void flanger(int s, float *mono, uint32_t n, bool half = false);   // (half: at 24 kHz)
-    float drum_last_[kSoundCount] = {};               // (its last frame at 24 kHz)
-    uint32_t drum_owed_ = 0;                          // (a bit a drum: its last frame still to give, first of the next range)
+    float drum_last_[7] = {};                         // (the last frame at 24 kHz: the kit, its two sends, BAISSE's ears)
+    bool drum_owed_ = false;                          // (that frame still to give, first of the next range)
     void flange(int i, float feed, float time, float *mono, uint32_t n, int i2 = -1, float *right = nullptr);
     struct Echo {                                     // ECHO MIDI: a step's notes again, later and softer
         int32_t frames = -1, every = 0, gate = -1;

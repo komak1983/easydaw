@@ -74,7 +74,9 @@ void Reshaper::begin(const float *in, uint32_t n, const Shape &shape, float *out
     if (cloud) frame_ = 0;
     find_hits();
     if (shape.way == Shape::kVoice) find_marks(periods);
-    voice_out_ = 0.0;
+    voice_out_ = trip_end_ = 0.0, trip_ = 0;
+    const float longer = magnitude(enaga::dsp::log2(shape.stretch)) * 0.5f, higher = magnitude(float(shape.semitones)) * (1.0f / 24.0f);
+    pushed_ = longer > higher ? longer : higher;
     note_on_ = false, mark_at_ = 0, dice_ = 1, mark_was_ = high_was_[0] = high_was_[1] = 0xffffffffu;
 }
 
@@ -324,7 +326,6 @@ void Reshaper::step_cloud() {
 // Grains of the recording over the pad, to be heard as such (simon): each its own length, place and level,
 // one or two at a time, soft, never the same twice. None holds a hit: those are lay_over's.
 void Reshaper::lay_grains(uint32_t from) {
-    const auto dice = [this] { dice_ = dice_ * 1664525u + 1013904223u; return float(dice_ >> 16) * (1.0f / 65536.0f); };
     const double longer = double(shape_.stretch);
     for (uint32_t i = from; i < made_; i++) out_[i] *= kPadUnder;
     while (grain_at_ < made_) {
@@ -520,13 +521,51 @@ void Reshaper::find_marks(const uint16_t *periods) {
     }
 }
 
+// The dirty VOIX's place in the sound: its own, or a trip of 60 to 250 ms, backwards or from a little before.
+float Reshaper::tripped(double out, float in_at) {
+    if (out >= trip_end_) {
+        const bool one = dice() < 0.10f + 0.45f * pushed_;
+        trip_end_ = out + double(2900.0f + 9000.0f * dice());
+        trip_out_ = out, trip_in_ = in_at, trip_ = !one ? 0 : dice() < 0.5f ? -1 : 1;
+        if (trip_ == 1) trip_in_ -= 3000.0f + 7000.0f * dice();
+    }
+    if (trip_ == 0) return in_at;
+    const float gone = float(out - trip_out_), at = trip_in_ + (trip_ < 0 ? -gone : gone);
+    return at < 0.0f ? 0.0f : at;
+}
+// The grain's resonances moved, its note the same: smaller for a voice put higher, larger for one put lower or made longer.
+uint32_t Reshaper::throat(uint32_t half) {
+    const float by = enaga::dsp::semitones((shape_.semitones > 0 ? 1.0f : -1.0f) * (2.0f + 7.0f * pushed_));
+    const uint32_t wide = by > 1.0f ? uint32_t(float(half) / by) : half;
+    constexpr int pad = EASYDAW_TAPS;
+    __builtin_memcpy(own_ + pad, now_, 2 * half * sizeof(float));
+    for (int i = 0; i < pad; i++) own_[i] = own_[pad + 2 * half + i] = 0.0f;
+    const float at = float(pad + half) - float(wide) * by - float(EASYDAW_TAPS / 2 - 1);
+    easydaw_resampled(own_, table_, now_, 2 * wide, at < 0.0f ? 0.0f : at, by);
+    return wide;
+}
+// The grain bent as in a small amplifier, no louder; what is left to multiply it by.
+float Reshaper::drive(uint32_t n, float by) {
+    float peak = 1e-6f, was = 1e-9f, is = 1e-9f;
+    for (uint32_t i = 0; i < n; i++) peak = magnitude(now_[i]) > peak ? magnitude(now_[i]) : peak;
+    const float up = by / peak;
+    for (uint32_t i = 0; i < n; i++) {
+        const float x = now_[i], y = x * up / (1.0f + magnitude(x * up));
+        was += x * x, is += y * y, now_[i] = y;
+    }
+    return enaga::dsp::sqrt(was / is);
+}
+
 // VOIX. Grains two periods long, each laid a period of the new pitch after the last. Each is the two periods round its place in
 // the sound, mixed by how near they are: the wave goes from one to the next as it did, only slower, and none is heard twice.
 // Breath and consonants: never the same piece twice in a row either, a little further each time.
-// The dirty one: on the nearest note at once (simon: no fifth nor octave added).
+// The dirty one: on the nearest note at once (no fifth nor octave added: simon), its throat another size than the voice's, driven,
+// hoarse, and it trips: backwards for a moment, or a few syllables' bits again. All of it more the further the settings are pushed.
 void Reshaper::lay_grain() {
     double &out = voice_out_;
-    const float in_at = float(where(out, double(shape_.stretch)));
+    float in_at = float(where(out, double(shape_.stretch)));
+    if (shape_.dirty) in_at = tripped(out, in_at);
+    while (mark_at_ > 0 && float(mark_[mark_at_]) > in_at) mark_at_--;
     while (mark_at_ + 2 < marks_ && float(mark_[mark_at_ + 1]) <= in_at) mark_at_++;
     const float m0 = marks_ ? float(mark_[mark_at_]) : 0.0f, m1 = mark_at_ + 1 < marks_ ? float(mark_[mark_at_ + 1]) : m0 + 480.0f;
     bool voiced, next_voiced;
@@ -583,12 +622,18 @@ void Reshaper::lay_grain() {
             __builtin_memcpy(now_, own_, 2 * half * sizeof(float));
         }
     }
-    easydaw_picked(window_, lap_, 2 * half, float(kSize) / float(2 * half));
     float loud = enaga::dsp::sqrt(next / p);          // (about as loud as it was; far apart, no louder than a little)
     loud = loud > 1.2f ? 1.2f : loud;
-    const int64_t to = int64_t(out) - int64_t(half) - int64_t(mid_out_);
+    uint32_t wide = half;
+    float late = 0.0f;
+    if (shape_.dirty) {
+        if (sung) wide = throat(half), loud *= enaga::dsp::sqrt(float(half) / float(wide)), late = (dice() - 0.5f) * (0.02f + 0.13f * pushed_) * next;
+        loud *= drive(2 * wide, 1.5f + 7.0f * pushed_);
+    }
+    easydaw_picked(window_, lap_, 2 * wide, float(kSize) / float(2 * wide));
+    const int64_t to = int64_t(out + double(late)) - int64_t(wide) - int64_t(mid_out_);
     const uint32_t skip = to < 0 ? uint32_t(-to) : 0;
-    if (skip < 2 * half) easydaw_add_times(add_ + (to < 0 ? 0 : to), now_ + skip, lap_ + skip, loud, 2 * half - skip);
+    if (skip < 2 * wide) easydaw_add_times(add_ + (to < 0 ? 0 : to), now_ + skip, lap_ + skip, loud, 2 * wide - skip);
     out += double(next);
 }
 

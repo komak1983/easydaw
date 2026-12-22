@@ -23,7 +23,7 @@ struct Shape {
     Way way = kHeld;
     // Each way's dirty twin (simon: a clean and a dirty one of the three). Hits: what rings between them made longer too, by
     // pieces. Held: a pad of the same notes, no wave of it ever twice, soft grains of the recording over it. Voice: held on the
-    // nearest note of the scale of twelve.
+    // nearest note of the scale of twelve, another throat, hoarse, tripping, the more so the further it is pushed.
     bool dirty = false;
     bool plain() const { return semitones == 0 && stretch == 1.0f; }
 };
@@ -69,6 +69,9 @@ private:
     double from_ = 0.0;                                // FRAPPE: the place read next
     uint32_t mid_out_ = 0;
 
+    double trip_end_ = 0.0, trip_out_ = 0.0;           // the dirty VOIX: tripped
+    float trip_in_ = 0.0f, pushed_ = 0.0f;             // pushed_: how far the settings are, 0 to 1
+    int trip_ = 0;
     double voice_out_ = 0.0;                           // where the next grain goes
     struct Grain { uint32_t first = 0, n = 0; double in = 0.0; float level = 0.0f; } grain_[8];   // TENU, dirty: lay_grains
     uint32_t grain_at_ = 0, grain_hit_ = 0;
@@ -97,6 +100,10 @@ private:
     void lay_over(uint32_t from);
     void step_voice();
     void lay_grain();
+    float dice() { dice_ = dice_ * 1664525u + 1013904223u; return float(dice_ >> 16) * (1.0f / 65536.0f); }
+    float tripped(double out, float in_at);
+    uint32_t throat(uint32_t half);
+    float drive(uint32_t n, float by);
     uint16_t *period_tab_ = nullptr;
     uint32_t periods_ = 0;
 };

@@ -10,7 +10,7 @@ tests on the device; replies to them are short and in simple French.
   upgrades (`SongVxx`, `upgrade()`, `to_v19()`). Audio context except setters. Bump `kSongVersion` on any layout or
   range change and add an upgrade path.
 - `app/mods.*`: the colour stage of TRK 2-4 (tilt, chorus, vibrato, noise, peak, hard wave, octave); the synthesis lanes (`synth_*`) live in `groove.hpp`, kept in `SYNTH.BIN`.
-- `app/lang.*`, `app/lang_en.inc`: FR/EN. Texts stay French in app.cpp; every screen text goes through `say`/`say_mid`/`say_right`/`tr` (never `canvas.text` directly), and its English goes in `lang_en.inc` (`host_test.py app lang` checks lengths and that English read again stays the same). Language in `LANGUE.BIN`, asked on the first opening, VALUE in F3 help.
+- `app/lang.*`, `app/lang_en.inc`: FR/EN. Texts stay French in app.cpp; every screen text goes through `say`/`say_mid`/`say_right`/`tr` (never `canvas.text` directly), and its English goes in `lang_en.inc` (`host_test.py app lang` checks lengths and that English read again stays the same). Language in `LANGUE.BIN`, asked on the first opening, VALUE in the manual (F3 held). The help band (F3, `Mode`-aware: `band()`): two lines of the top, a gesture added or moved changes it and the manual (`help_lists`).
 - `app/master.*`: global effects (`MasterFx`), `Mastering`, `Limiter`, `Blur`. `drums/bass/keys/voice.*`: instruments.
   `recorder.*`: mic recording, slicing, loop fitting. `storage.*`: SD files.
 - `app/loops.ti.c` (`loops.h`): the hottest inner loops in plain C, built by TI's cl6x (software-pipelined, 2-5x GCC;
@@ -70,7 +70,7 @@ tests on the device; replies to them are short and in simple French.
   filed 4 blocks earlier; `render_pending()` (top of `update()` and `draw()`) computes the jobs, `audio()` only when the
   main context is busy elsewhere; also inside `lights()` and at the end of `update()` (an LED changed holds 0.1 ms; Enaga sleeps
   after a pass). A block that played silent is left out (`skip_past`, `take_lead`), never computed late. Limit: 80 % mean.
-  Code run per block goes in `render_job`, never in `audio()`; F3's figures are `ahead_`'s.
+  Code run per block goes in `render_job`, never in `audio()`; the journal's load (`log_load`, C lines of DEBUG.TXT) is `ahead_`'s.
 - Drums, voices and basses run at 24 kHz (`kRate` in `drums.cpp`/`voice.cpp`, `BassVoice::rate()`; drums/voices own SON/EQ with `half`), brought to 48 kHz by `up2` in `groove.cpp`;
   the drums' kit goes through PISTE left and right in one pass (`strip_sound(..., right)`).
 - Sounds are read by `enaga_sample_player_*` (`read_run`, the grains) away from a loop's seam and a sound's end; the hand loops only there.

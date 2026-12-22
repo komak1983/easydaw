@@ -33,7 +33,7 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 1. Sur la page [Releases](https://github.com/komak1983/easydaw/releases), télécharger **easydaw-carte-sd.zip** (dans « Assets »), puis le dézipper.
 2. Copier le dossier `ENAGA` à la racine de la carte SD de la SmplTrek (s'il existe déjà, accepter de fusionner).
 3. Sur la machine (avec Enaga 1.0 ou plus récent), choisir **EASYDAW** dans le menu.
-4. Au tout premier démarrage, choisir la langue : `◀` **FRANCAIS** ou `▶` **ENGLISH**. C'est gardé sur la carte ; pour changer plus tard, tourner `VALUE` dans l'aide (`F3`).
+4. Au tout premier démarrage, choisir la langue : `◀` **FRANCAIS** ou `▶` **ENGLISH**. C'est gardé sur la carte ; pour changer plus tard, tourner `VALUE` dans le manuel (`F3` tenu).
    L'anglais est traduit par **Robert Taylor** ([son fork](https://github.com/robthecunninglinguist-web/easydaw-en)). Merci à lui !
 
 (Le fichier `EASYDAW.ENA` seul sert à la page Apps d'Enaga ; à la main, il doit s'appeler `APP.ENA` dans `ENAGA/APPS/EASYDAW/`.)
@@ -42,7 +42,7 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 
 ## Les premières minutes
 
-0. **La langue** : au tout premier démarrage, `◀` **FRANCAIS** ou `▶` **ENGLISH**. Pour changer plus tard : `F3` (l'aide), puis tourner `VALUE`.
+0. **La langue** : au tout premier démarrage, `◀` **FRANCAIS** ou `▶` **ENGLISH**. Pour changer plus tard : tenir `F3` (le manuel), puis tourner `VALUE`.
 1. **Choisir une piste** : la rangée de pads du haut (`TRK 1` à `TRK 7`). TRK 1 = batterie, TRK 2 à 4 = instruments, TRK 5 à 7 = voix.
 2. **Jouer** : les 8 pads du bas jouent la piste. Sur un instrument, ils restent toujours dans la gamme : pas de fausse note.
 3. **Poser des notes** : `▲ / ▼` choisit la ligne (un son, une note), puis les touches `STEP 1-16` posent ou enlèvent la note sur chaque pas.
@@ -65,7 +65,7 @@ C'est tout ce qu'il faut pour faire tourner un premier rythme.
 - **`CLR`** : une fois = la ligne choisie, deux fois = les mouvements enregistrés, tenu = toute la mesure (après une question). **`FUNC + CLR`** annule, **`FUNC + OK`** refait.
 - **`FUNC`** sert aux raccourcis : `FUNC + ▲` copie, `FUNC + ▼` colle, partout.
 - **`F7`** montre tout le morceau (`GLOBAL`), **`F4`** les morceaux de la carte.
-- **Perdu ? `F3`** montre l'aide de l'écran où l'on est, avec ses raccourcis (`▲ / ▼` pour la faire défiler, `F3` encore pour la fermer). `FUNC` touché seul montre directement les raccourcis `FUNC`.
+- **Perdu ? `F3`** affiche en haut de l'écran ce que font les touches, et suit ce qu'on tient (`F3` encore pour l'éteindre). **`F3` tenu** ouvre le manuel de l'écran où l'on est (`▲ / ▼` pour le faire défiler, `F3` encore pour le fermer). `FUNC` touché seul montre directement les raccourcis `FUNC`.
 
 ---
 

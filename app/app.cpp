@@ -372,6 +372,7 @@ public:
         const int language = load_language();         // never chosen (the first time): the opening screen asks
         set_english(language == 1);
         choose_language_ = language < 0;
+        band_ = load_band();
         const int last = load_last_slot();
         if (last < 0) save_last_slot(0);               // the first time: song 1, empty
         open_slot(last < 0 ? 0 : last, last < 0);
@@ -3224,10 +3225,11 @@ public:
             if (mode_ == kSongs) { if (export_state_ != 0 || sure(kSureExport, "ENCORE: EXPORTER")) export_wav(); break; }
             recording_ = !recording_;
             break;
-        case ENAGA_KEY_F3:                     // the help of the screen shown; again: back
-            help_enc_ = false;                 // (the knobs' test: closed with the help)
-            if (mode_ == kHelp) mode_ = help_back_, help_profile_ = false;
-            else { if (mode_ == kSampling || mode_ == kChoosePad) leave_sampling(); help_profile_ = false; help_back_ = mode_; help_func_ = false; help_scroll_ = 0; mode_ = kHelp; }
+        case ENAGA_KEY_F3:                     // the help band, on or off, on every page (simon); in the manual: back
+            if (mode_ == kHelp) { mode_ = help_back_, help_enc_ = false; break; }
+            band_ = !band_;
+            band_back_at_ = now_;              // (shown at once)
+            keep_small(kSmallBand);
             break;
         case ENAGA_KEY_F4:                     // HOUSE: the songs; again: back
             if (mode_ == kSongs) { stop_preview(); mode_ = kPlaying; }
@@ -3242,11 +3244,11 @@ public:
     }
     void long_press(int key) {
         switch (key) {
-        case ENAGA_KEY_F3:                     // F3 held: the processor's load, everything at once (CLR: the worst blocks cleared)
-            if (mode_ != kHelp) help_back_ = mode_ == kSongs ? kPlaying : mode_;
-            help_func_ = false, help_profile_ = true, help_enc_ = false, mode_ = kHelp;
-            groove_.clear_peaks();
-            ahead_.load_max(true);
+        case ENAGA_KEY_F3:                     // F3 held: the manual, on the screen shown (again: back)
+            help_enc_ = false;
+            if (mode_ == kHelp) { mode_ = help_back_; break; }
+            if (mode_ == kSampling || mode_ == kChoosePad) leave_sampling();
+            help_back_ = mode_, help_func_ = false, help_scroll_ = 0, mode_ = kHelp;
             break;
         case ENAGA_KEY_F2:                     // REC held: a sound, from the microphone
             if (track_ == kDrums) enter_sampling();
@@ -3286,7 +3288,7 @@ public:
             func_ = false;
             if (!func_used_ && now_ - func_since_ < kLongMs && mode_ != kSampling && mode_ != kChoosePad) {
                 // (the help: open at FUNC's part; there, again: back to its top)
-                if (mode_ != kHelp) { help_back_ = mode_; help_profile_ = false; help_scroll_ = 0; mode_ = kHelp; }
+                if (mode_ != kHelp) { help_back_ = mode_; help_scroll_ = 0; mode_ = kHelp; }
                 help_func_ = true;
                 const int at = help_func_at();
                 help_scroll_ = help_scroll_ == at || at == 0 ? 0 : at;
@@ -3346,18 +3348,7 @@ public:
             if (!down && !key_long_[key]) short_press(key);
             return;
         }
-        if (mode_ == kHelp && down && help_profile_ && key == ENAGA_KEY_CLR) {   // the profile: CLR clears the worst blocks and the clicks, it stays
-            groove_.clear_peaks();
-            ahead_.load_max(true);
-            ahead_.clear_clicks();
-            return;
-        }
-        if (mode_ == kHelp && help_profile_ && down && key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6 && key != ENAGA_KEY_F3) {   // the processor: any key, back
-            mode_ = help_back_;
-            help_profile_ = false;
-            if (key == ENAGA_KEY_OK || key == ENAGA_KEY_CLR) return;
-        }
-        if (mode_ == kHelp && !help_profile_) {        // the help stays until F3 (simon): UP/DOWN go through it; F4 F7 F8 leave it
+        if (mode_ == kHelp) {        // the help stays until F3 (simon): UP/DOWN go through it; F4 F7 F8 leave it
             if (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN) {
                 if (down && help_enc_) { help_enc_ = false; return; }   // (the knobs' test: back to the help)
                 if (down) {
@@ -3570,11 +3561,9 @@ public:
         for (int i = 0; i < kTrackCount; i++)          // a TRK pad held: the knob sets that track (it is chosen)
             if (trk_held_[i] && !trk_fx_[i] && !trk_used_[i]) trk_turned_[i] = trk_used_[i] = true;
         // The help: A-D turned = the knobs' test (simon: what the unit sends when turned fast, for a better
-        // acceleration), all 5 knobs then logged; VALUE otherwise the language. (Also from the processor's screen:
-        // the help is never left by a knob.)
+        // acceleration), all 5 knobs then logged; VALUE otherwise the language.
         const bool knob_test = mode_ == kHelp && (encoder < 4 || help_enc_);
-        if (knob_test && help_profile_) help_profile_ = false;
-        if (mode_ == kHelp && encoder == 4 && !help_profile_ && !knob_test) { set_language(!english()); return; }
+        if (mode_ == kHelp && encoder == 4 && !knob_test) { set_language(!english()); return; }
         if (go_slot_ >= 0) return;
         if (mode_ == kHelp && !knob_test) return;
         const bool tempo = encoder == 4 && mode_ != kHelp && func_;   // FUNC + VALUE: the tempo, on every screen (simon)
@@ -3745,13 +3734,14 @@ public:
         // It watches the average and, since the last look, the highest block: a block past its time is a click
         // (computed ahead, app/ahead.hpp: a job may take up to 1500, three blocks' time for its two).
         const uint32_t load = ahead_.load_average(), top = ahead_.load_max(true);
+        load_top_ = top > load_top_ ? top : load_top_;   // (the journal's MAX)
         const int lean = groove_.lean();
         // Only when really near full (simon, twice: it cut too many notes; the sound is lighter now; no click up to 85 % in the emulator): a block close to its time, or a high average.
         if ((load > 890 || top > 1425) && lean < 2) { groove_.set_lean(2); calm_since_ = ms; }
         else if ((load > 840 || top > 1275) && lean < 1) { groove_.set_lean(1); calm_since_ = ms; }
         else if (load > 780 || top > 1125) calm_since_ = ms;
         else if (lean > 0 && ms - calm_since_ > 2000) { groove_.set_lean(lean - 1); calm_since_ = ms; }   // 2 s calm
-        if (ms - profiled_at_ >= 1000) {       // each second: what each part of the sound cost (F3's bottom line)
+        if (ms - profiled_at_ >= 1000) {       // each second: what each part of the sound cost (the journal's C)
             profiled_at_ = ms;
             for (int k = 0; k < Groove::kProfCount; k++) profiled_[k] = groove_.profile(k);
             profiled_blocks_ = groove_.profile_blocks();
@@ -3878,29 +3868,126 @@ public:
         }
     }
     uint32_t step_said_until_ = 0;
-    void draw_screen(enaga::Canvas &canvas) {
-        canvas.clear();
-        if (opening()) {                             // the opening screen: the icon, big, and the name
-            for (int y = 0; y < 16; y++)
-                for (int x = 0; x < 16; x++) {
-                    const char c = kLogo[y][x];
-                    const int v = c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : 0;
-                    if (v) canvas.rect(24 + x * 5, 4 + y * 5, 5, 5, uint8_t(v));
-                }
-            big_text(canvas, 22, 90, "EASYDAW", 15, 2);
-            if (choose_language_) {                  // the first time: the language, asked in both (never again)
-                canvas.text(2, 108, "< FRANCAIS", 15);
-                canvas.text(128 - 6 * 9, 118, "ENGLISH >", 15);
-            } else {
-                say(canvas, 16, 114, "TOUCHE UN PAD !", 9);
+    // The help band (F3, simon: on every page, rather than a manual to read): what the keys do here, in the two lines
+    // of the top, where the tempo and the track's name were; a key held: what goes with it. Off or on, kept on the
+    // card. In a line, a key is bright up to its ':' (drawn as a space), what it does grey; ^ _ { } are the arrows up,
+    // down, left, right, ~ a space inside a key. 21 letters a line; nothing held, 18: play or stop and the tempo stay
+    // at the right. A held key is told from a played one by its time: a pad played never changes the band.
+    struct Band { const char *one, *two; };
+    static constexpr uint32_t kBandPadMs = 1000;
+    int band_pad() const {
+        const int r = pad_held_row();
+        return r >= 0 && now_ - pad_since_[r] >= kBandPadMs ? r : -1;
+    }
+    bool band_func() const { return func_ && step_held_ < 0 && now_ - func_since_ >= kLongMs; }
+    Band band_funcs(bool second) const {
+        if (mode_ == kSounds) return {"VALUE:TEMPO PLAY:TAP", ""};
+        if (mode_ == kTrack) return {"A-D:REGLAGE REC:WAV", "VALUE:TEMPO PLAY:TAP"};
+        if (second) return {"CLR:ANNULE OK:REFAIT", "A-D:REGLAGE REC:WAV"};
+        return {"^:COPIE _:COLLE {}:X2", "VALUE:TEMPO PLAY:TAP"};
+    }
+    // What the band says; false: this page says it all itself (the microphone).
+    bool band(Band *out, bool *held) const {
+        const bool playing = enaga::clock::running(), voice = is_voice(track_);
+        const int kind = groove_.kind(track_);
+        *held = true;
+        if (mode_ == kSampling || mode_ == kChoosePad || mode_ == kHelp) return false;
+        for (int i = 0; i < kTrackCount; i++)
+            if (trk_held_[i] && now_ - trk_since_[i] >= kLongMs) {
+                *out = {groove_.muted_now(kTrackOrder[i]) ? "PLAY:ON ENTEND" : "STOP:MUET", mode_ == kOverview ? "TENU~ENCORE:FIN SOLO" : "VALUE:VOLUME"};
+                return true;
             }
-            return;
+        if (step_held_ >= 0 && mode_ == kPlaying && now_ - step_since_ >= kLongMs) {
+            if (!groove_.step(track_, selected_[track_], step_held_)) *out = {"TAPE:MET UNE NOTE", ""};   // (an empty step)
+            else *out = {"^_:NOTE   {}:DUREE", track_ == kDrums ? "VALUE:FORCE CLR:ZERO" : kind == kPad || kind == kPiano ? "OCT:X2 VALUE:FORCE" : "OCT:+-12 VALUE:FORCE"};
+            return true;
         }
-        splash_ = false;
-        const bool playing = enaga::clock::running();
-        const int chosen_row = selected_[track_];
-
-        // Top: play or stop, the tempo, REC, the track.
+        if (clr_held_ && clr_down_) { *out = {"PAD:VIDE SA BOUCLE", ""}; return true; }   // (the LOOPER)
+        if (band_func()) {   // (its 4 lines: two on the grid's bottom, elsewhere in turn)
+            *out = band_funcs(mode_ != kSongs && !band_low() && (now_ - func_since_) / 2500 % 2);
+            return true;
+        }
+        if (band_pad() >= 0 && (mode_ == kPlaying || mode_ == kOverview)) {
+            const bool paused = groove_.row_paused(track_, band_pad());   // (what is possible now, only that)
+            if (mode_ == kOverview) *out = {"CLR:EFFACE SES NOTES", paused ? "PLAY:JOUE" : playing ? "STOP:PAUSE" : ""};
+            else if (voice) *out = {"^_:NOTE CLR:EFFACE", paused ? "REC:MICRO PLAY:JOUE" : playing ? "REC:MICRO STOP:PAUSE" : "REC:MICRO"};
+            else *out = {"^_:NOTE CLR:EFFACE", paused ? "PLAY:JOUE" : playing ? "STOP:PAUSE" : ""};
+            return true;
+        }
+        *held = false;
+        if (mode_ == kOverview) *out = bank_shown() ? Band{"A-D:REGLE", "A-D~TENU:AU DEBUT"} : Band{"TRK:MUET TENU:SOLO", "OK:BLOC A-D:GROUPE"};
+        else if (mode_ == kSongs) *out = songs_page_ == 1 ? Band{"OK:ECOUTE A:DEBUT", "TRK5-7:LE CHARGE"} : Band{"OK:OUVRE REC:WAV", "CLR~TENU:EFFACE"};
+        else if (mode_ == kSounds) *out = {"^_:CHOIX OK:ECOUTE", "CLR~TENU:EFFACE"};
+        else if (mode_ == kTrack) {
+            if (voice) *out = {"PAD:SON REC:MICRO", track_ == kVoice ? "{}:COUPE A-D:REGLE" : "A-D:REGLE"};
+            else if (track_ == kDrums) *out = one_drum() ? Band{"^_:SON {}:FAMILLE", "PAD:SON A CHANGER"} : Band{"^_:KIT ENTIER", "PAD:UN SEUL SON"};
+            else *out = {"^_:SON {}:FAMILLE", "OK:PREND A-D:REGLE"};
+        } else if (bank_shown()) *out = {"A-D:REGLE TRK:MENU", "A-D~TENU:AU DEBUT"};
+        else {                                         // (OK only where it does something: a bar more, the last one off)
+            const int shown = page(), bars = track_bars();
+            *out = {"PAD:JOUE STEP:POSE", shown >= bars ? "^_:LIGNE OK:AJOUTE" : shown > 0 && shown == bars - 1 ? "^_:LIGNE OK:ENLEVE" : "SOUS~ECRAN:MESURE"};
+        }
+        return true;
+    }
+    bool band_low() const { return mode_ == kPlaying && !bank_shown(); }   // the grid: FUNC's other two lines fit under it
+    // What the top showed that the band hides (the track, its volume, the tempo, a STEP's NOTE +1): changed, the usual
+    // top comes back a moment.
+    bool band_result() {
+        const uint32_t now = uint32_t(track_) | uint32_t(groove_.mix(track_, kMixVolume) + 200) << 4 | uint32_t(tempo_) << 14 | uint32_t(groove_.silent(track_)) << 24 |
+                             uint32_t(groove_.solo() + 1) << 25 | uint32_t(mode_ == kOverview) << 29;
+        if (now != band_seen_ || arrow_at_ != band_arrow_) {
+            if (band_seen_ != 0 && (arrow_at_ || now != band_seen_)) band_back_at_ = now_ + 1500;
+            band_seen_ = now, band_arrow_ = arrow_at_;
+        }
+        return int32_t(band_back_at_ - now_) > 0;
+    }
+    void band_line(enaga::Canvas &canvas, int x, int y, const char *text) {
+        const char *s = tr(text);
+        bool key = true;
+        for (int i = 0; s[i] && i < 21; i++, x += 6) {
+            const char c = s[i];
+            if (c == ' ') {                            // a key next, if a ':' comes before the next space
+                int j = i + 1;
+                while (s[j] == ' ') j++;
+                while (s[j] && s[j] != ' ' && s[j] != ':') j++;
+                key = s[j] == ':';
+                continue;
+            }
+            if (c == ':') { key = false; continue; }
+            if (c == '~') continue;
+            const uint8_t grey = key ? 15 : 9;
+            if (c == '^' || c == '_' || c == '{' || c == '}') {   // an arrow: a triangle, 5 by 3
+                for (int k = 0; k < 3; k++) {
+                    if (c == '^') canvas.rect(x + 2 - k, y + 2 + k, 1 + 2 * k, 1, grey);
+                    else if (c == '_') canvas.rect(x + k, y + 2 + k, 5 - 2 * k, 1, grey);
+                    else canvas.rect(c == '{' ? x + 1 + k : x + 3 - k, y + 3 - k, 1, 1 + 2 * k, grey);
+                }
+                continue;
+            }
+            const char one[2] = {c, 0};
+            canvas.text(x, y, one, grey);
+        }
+    }
+    void draw_band(enaga::Canvas &canvas, const Band &b, bool held, bool playing) {
+        canvas.rect(0, 0, 128, 16, 0);
+        band_line(canvas, 1, 0, b.one);
+        band_line(canvas, 1, 8, b.two);
+        if (held) return;
+        if (export_state_ != 0 || live_armed_ || recording_) {   // REC, the recording of what comes out: a blinking dot
+            if (live_armed_ || (now_ / 300) % 2) canvas.rect(119, 1, 5, 5, 15), canvas.rect(118, 2, 7, 3, 15), canvas.rect(120, 0, 3, 7, 15);
+        } else if (playing) {
+            for (int i = 0; i < 4; i++) canvas.rect(119 + i, i, 1, 7 - 2 * i, 15);
+        } else {
+            canvas.rect(118, 1, 6, 6, 15);
+        }
+        tiny_number(canvas, 127, 9, tempo_, 15);
+    }
+    // Top: play or stop, the tempo, REC, the track; or the help band.
+    void draw_top(enaga::Canvas &canvas, bool playing) {
+        Band says;
+        bool held;
+        const bool back = band_result();
+        if (band_ && !back && band(&says, &held)) { draw_band(canvas, says, held, playing); return; }
         if (export_state_ != 0 || live_armed_) {           // recording: a blinking dot; armed (FUNC + REC): a ring
             static const uint8_t kDisc[11] = {3, 7, 9, 11, 11, 11, 11, 11, 9, 7, 3}, kHole[7] = {3, 5, 7, 7, 7, 5, 3};
             if (export_state_ == 0 || (now_ / 400) % 2)
@@ -3950,6 +4037,32 @@ public:
         bool others = groove_.solo() >= 0;
         for (int t = 0; t < kTrackCount; t++) others = others || (t != track_ && groove_.muted_now(t));
         if (others && !hushed) for (int x = 68; x < (global ? 126 : 112); x += 4) canvas.rect(x, 13, 2, 2, 0);
+    }
+    void draw_screen(enaga::Canvas &canvas) {
+        canvas.clear();
+        if (opening()) {                             // the opening screen: the icon, big, and the name
+            for (int y = 0; y < 16; y++)
+                for (int x = 0; x < 16; x++) {
+                    const char c = kLogo[y][x];
+                    const int v = c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : 0;
+                    if (v) canvas.rect(24 + x * 5, y * 5, 5, 5, uint8_t(v));
+                }
+            big_text(canvas, 22, 81, "EASYDAW", 15, 2);
+            if (choose_language_) {                  // the first time: the language, asked in both (never again)
+                canvas.text(2, 108, "< FRANCAIS", 15);
+                canvas.text(128 - 6 * 9, 118, "ENGLISH >", 15);
+            } else {
+                say_mid(canvas, 64, 98, "TOUCHE UN PAD !", 9);
+                say_mid(canvas, 64, 110, "F3 COURT: AIDE", 15);     // (simon: the two things to know on a first evening)
+                say_mid(canvas, 64, 120, "F3 LONG: MANUEL", 15);
+            }
+            return;
+        }
+        splash_ = false;
+        const bool playing = enaga::clock::running();
+        const int chosen_row = selected_[track_];
+
+        draw_top(canvas, playing);
         if (mode_ == kOverview) {
             draw_overview(canvas);
             return;
@@ -4078,6 +4191,10 @@ public:
         // Bottom: the note editor (a STEP held), a knob just turned, or the chosen sound's name, flashing when it plays.
         if (step_held_ >= 0) {
             draw_step_editor(canvas);
+        } else if (band_ && band_func() && now_ >= show_until_) {   // the help band, FUNC held: its other two lines
+            const Band more = band_funcs(true);
+            band_line(canvas, 1, 105, more.one);
+            band_line(canvas, 1, 115, more.two);
         } else if (now_ < free_until_ && free_knob_ >= 0) {   // a free knob turned: how to fill it
             char one[22] = "A LIBRE. DANS UN MENU", two[22] = "TOURNE, PUIS FUNC+A";
             one[0] = char('A' + free_knob_), two[18] = char('A' + free_knob_);
@@ -4284,7 +4401,7 @@ private:
         return false;
     }
     // The small files a turn of a knob changes (icons, names, CHANSON's recording): at once stopped, else at STOP.
-    enum : uint8_t { kSmallFavourites = 1, kSmallNames = 2, kSmallLiveIcons = 4, kSmallChanson = 8 };
+    enum : uint8_t { kSmallFavourites = 1, kSmallNames = 2, kSmallLiveIcons = 4, kSmallChanson = 8, kSmallBand = 16 };
     void keep_small(uint8_t which) {
         small_ |= which;
         if (!enaga::clock::running()) flush_small();
@@ -4293,6 +4410,7 @@ private:
         const uint8_t now = small_;
         small_ = 0;
         if (now & kSmallFavourites) save_favourites(favourite_);
+        if (now & kSmallBand) save_band(band_);
         if (now & kSmallNames) live_names_save(live_names_, sizeof live_names_);
         if (now & kSmallLiveIcons) live_icons_save(live_icons_, sizeof live_icons_);
         if (now & kSmallChanson) put(kChansonFile, chanson_, sizeof chanson_);
@@ -4760,53 +4878,16 @@ private:
     }
 
     // The help (F3): what the keys do on the screen it was opened from; FUNC tapped alone: what FUNC changes there.
-    // F3 held: the load on one screen that stays still. Each part: its cost now and its worst block since CLR (in %
-    // of what one block may take; computed 2 blocks ahead, over 200 a click is heard), and where in the song the whole sound cost most.
-    void draw_profile(enaga::Canvas &canvas) {
-        say(canvas, 2, 19, "CPU  PIC  (CLR: A 0)", 15);
-        canvas.rect(0, 28, 128, 1, 6);
-        const uint32_t all = profiled_[Groove::kProfAll], blocks = profiled_blocks_;
-        const float avg = float(ahead_.load_average()) * 0.1f;
-        const float scale = all > 0 && blocks > 0 ? avg * float(blocks) / float(all) : 0.0f;   // % per cycle of one block
-        char v[3][8], line[24];
-        auto put = [&](int y, const char *name, int k) {
-            label(v[0], "", int(float(profiled_[k]) / float(blocks > 0 ? blocks : 1) * scale + 0.5f), false);
-            label(v[1], "", int(float(groove_.profile_peak(k)) * scale + 0.5f), false);
-            int n = 0;
-            for (const char *part : {name, " ", (const char *)v[0], "% PIC ", (const char *)v[1], "%"})
-                for (int j = 0; part[j] && n < 23; j++) line[n++] = part[j];
-            line[n] = 0;
-            say(canvas, 2, y, line, groove_.profile_peak(k) * scale > 200.0f ? 15 : 12);   // (computed ahead: 2 blocks)
-        };
-        int y = 31;
-        for (int i = 0; i < kTrackCount; i++, y += 8) {
-            const char name[3] = {'T', char('1' + i), 0};
-            put(y, name, kTrackOrder[i]);
-        }
-        put(y, "FX", Groove::kProfSends), y += 8;
-        put(y, "MA", Groove::kProfMaster), y += 8;
-        put(y, "SQ", Groove::kProfSeq), y += 8;        // the steps, the notes started, the rest
-        put(y, "TT", Groove::kProfAll), y += 8;
-        char total[16], top[16], clicks[16], text[40];
-        label(total, "", int((ahead_.load_max(false) > 9985 ? 9985 : ahead_.load_max(false)) + 5) / 10, false);
-        label(top, "", int(groove_.profile_peak_step() + 1), false);
-        label(clicks, "", int(ahead_.clicks() > 999 ? 999 : ahead_.clicks()), false);
-        int n = 0;   // (21 letters at most, the worst being "MAX400 PAS16 CLIC999": every digit seen, simon)
-        for (const char *part : {"MAX", (const char *)total, " PAS", groove_.profile_peak_step() >= 0 ? (const char *)top : "-", " CLIC", (const char *)clicks})
-            for (int j = 0; part[j] && n < 39; j++) text[n++] = part[j];
-        text[n] = 0;
-        say(canvas, 2, y + 2, text, 15);
-    }
     void help_lists(const char *const **main, const char *const **funcs) {
         static const char *const kDrumsH[] = {"BATTERIE (TRK1)", "PAD: JOUE UN SON", "HAUT/BAS: LIGNE (SON)",
             "STEP: POSER UNE NOTE", "STEP TENU: EDITION", "PAD TENU: CE SON SEUL", "PAD+HAUT/BAS: 1/2 TON", "OCTAVE <>: PAS 17-64", "CLR TENU: LA MESURE",
-            "VALUE: MIX DE PISTE", "TRK ENCORE: MENU", nullptr};
+            "SOUS ECRAN: MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "TRK ENCORE: MENU", nullptr};
         static const char *const kMelodicH[] = {"INSTRUMENT (TRK2-4)", "PAD: JOUE UNE NOTE", "STEP: POSE LA NOTE", "STEP TENU: EDITION",
             "PAD+HAUT/BAS: 1/2 TON", "OCTAVE <>: PADS", "TRK ENCORE: MENU", "F8: BASSE/PIANO/NAPPE",
-            "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE", "VALUE: MIX DE PISTE", nullptr};
+            "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE", "SOUS ECRAN: MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", nullptr};
         static const char *const kVoiceH[] = {"VOIX (TRK5-7)", "PAD: JOUE LE SON", "PAD+REC: ENREGISTRER", "STEP: POSER LE PAD",
             "STEP TENU: EDITION", "PAD+HAUT/BAS: 1/2 TON", "F8: LE SON EN DETAIL", "TRK ENCORE: MENU", "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE",
-            "VALUE: MIX DE PISTE", "LOOPER PAD 8: CHANSON", nullptr};
+            "SOUS ECRAN: MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "LOOPER PAD 8: CHANSON", "LOOPER CLR+PAD: VIDE", nullptr};
         static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: MIDI >", "  SYNTHESE > PISTE", "BOUTONS: SOMBRES MIDI", "  GRIS SYNTHESE", "  BLANCS PISTE", "A DROITE: VU-METRE", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
             "  LE MOUVEMENT", "CLR 1X: AUTOMATIONS", "A-D TENU: AU DEBUT", "MEME A-D: FERMER", "TRK TENU: SEQUENCE", nullptr};
         static const char *const kStepH[] = {"EDITION (STEP TENU)", "HAUT/BAS: 1/2 TON", "< >: DUREE", "VALUE: FORCE", "OCTAVE <>: + OCTAVE", "TOURNE A-D: SON REGL.", "  +-100% SUR LA NOTE", "APPUIE UNE LETTRE:", "A NOTE: HAUTEUR", "  DECALE GAMME TON", "  (VOIX: DEBUT FIN)",
@@ -4852,8 +4933,8 @@ private:
     int help_line(int i, const char **text) {
         const char *const *main, *const *func;
         help_lists(&main, &func);
-        static const char *const kEverywhere[] = {"=PARTOUT", "F3: AIDE (TENU: CPU)", "F4: MORCEAUX", "F7: GLOBAL", "F8: INSTRUMENT",
-            "  TENU: LES SONS", "REC: ENREGISTRER", "TRK+STOP: MUET", "TRK+PLAY: ON ENTEND", "PLAY: TOUT REVIENT", "FUNC SEUL: SES", "  RACCOURCIS ICI", nullptr};
+        static const char *const kEverywhere[] = {"=PARTOUT", "F3: AIDE EN HAUT", "  TENU: CE MANUEL", "F4: MORCEAUX", "F7: GLOBAL", "F8: INSTRUMENT",
+            "  TENU: LES SONS", "REC: ENREGISTRER", "TRK+STOP: MUET", "TRK+PLAY: ON ENTEND", "PAD+STOP: PAUSE NOTE", "PAD+PLAY: LA REJOUE", "PAD+CLR: EFFACE NOTES", "PLAY: TOUT REVIENT", "FUNC SEUL: SES", "  RACCOURCIS ICI", nullptr};
         int n = 0;
         for (int k = 1; main[k]; k++, n++) if (n == i) { *text = main[k]; return 0; }
         if (func) {
@@ -4876,7 +4957,6 @@ private:
     // does grey, the parts boxed, a bar at the right showing where; the language at the bottom.
     void draw_help(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
-        if (help_profile_) { draw_profile(canvas); return; }
         if (help_enc_) { draw_knob_test(canvas); return; }
         canvas.rect(0, 0, 128, 18, 0);
         const char *const *main, *const *func;
@@ -4916,7 +4996,6 @@ private:
         canvas.rect(0, 117, 128, 11, 0);
         canvas.rect(0, 117, 128, 1, 4);
         canvas.text(2, 120, english() ? "UP/DOWN  LANGUAGE: EN" : "HAUT/BAS  LANGUE: FR", 6);   // (in its own words)
-        // (The processor: F3 held, draw_profile. simon: the help shows only the help.)
     }
 
     // The knobs' test: each reading, newest on top: the knob, what the unit sent (detents), what was taken (* when
@@ -6239,7 +6318,7 @@ private:
         // The menu keys: the one whose screen this is, lit.
         // Each menu key lit while its screen shows: the menu key the help, the house the songs, FX the whole song
         // (and ON / OFF while held), the pencil the instrument and the sounds.
-        enaga::button_led(ENAGA_KEY_F3, 0, mode_ == kHelp ? 10 : 1);
+        enaga::button_led(ENAGA_KEY_F3, 0, mode_ == kHelp || band_ ? 10 : 1);
         enaga::button_led(ENAGA_KEY_F4, 0, mode_ == kSongs ? 10 : 1);
         enaga::button_led(ENAGA_KEY_F7, 0, mode_ == kOverview ? 10 : 1);
         enaga::button_led(ENAGA_KEY_F8, 0, mode_ == kTrack || mode_ == kSounds ? 10 : 1);
@@ -6301,11 +6380,15 @@ private:
     // The debug journal (simon: read from the card afterwards): the last lines in a ring (about 5 minutes), written
     // whole to DEBUG.TXT once the music is stopped (never while it plays: a card write could cost a click), at most
     // every 5 s. E: a knob's reading; C: the load (each part's % and peak); S: a track's settings.
+    // Two rings, so that knobs turned a lot never push the load out (it is seen nowhere else, simon): E apart.
     static constexpr uint32_t kLogBytes = 24576;
-    char log_[kLogBytes] = {}, log_line_[400] = {};
-    uint32_t log_at_ = 0, log_saved_at_ = 0, log_cpu_at_ = 0, log_cfg_at_ = 0;
+    struct LogRing { char text[kLogBytes] = {}; uint32_t at = 0; bool full = false; };
+    LogRing logs_[2];                          // the load and the settings; the knobs
+    char log_line_[400] = {};
+    uint32_t load_top_ = 0;                    // the highest block since the last C line
+    uint32_t log_saved_at_ = 0, log_cpu_at_ = 0, log_cfg_at_ = 0;
     int log_n_ = 0;
-    bool log_full_ = false, log_new_ = false;
+    bool log_new_ = false;
     void lg(const char *t) { while (*t && log_n_ < 398) log_line_[log_n_++] = *t++; }
     void lg(int v) {
         char d[12];
@@ -6318,30 +6401,33 @@ private:
     void lg(const char *t, int v) { lg(t), lg(v); }
     void lg_end() {
         log_line_[log_n_++] = '\n';
+        LogRing &ring = logs_[log_line_[0] == 'E'];
         for (int i = 0; i < log_n_; i++) {
-            log_[log_at_++] = log_line_[i];
-            if (log_at_ >= kLogBytes) log_at_ = 0, log_full_ = true;
+            ring.text[ring.at++] = log_line_[i];
+            if (ring.at >= kLogBytes) ring.at = 0, ring.full = true;
         }
         log_n_ = 0, log_new_ = true;
     }
     void log_save(uint32_t ms) {
         if (!log_new_ || ms - log_saved_at_ < 5000) return;
-        static char out[kLogBytes];
+        static char out[2 * kLogBytes];
         uint32_t n = 0;
-        if (log_full_) {                               // the oldest part first, from its first whole line
-            uint32_t i = log_at_;
-            while (i < kLogBytes && log_[i] != '\n') i++;
-            for (i++; i < kLogBytes; i++) out[n++] = log_[i];
+        for (const LogRing &ring : logs_) {
+            if (ring.full) {                           // the oldest part first, from its first whole line
+                uint32_t i = ring.at;
+                while (i < kLogBytes && ring.text[i] != '\n') i++;
+                for (i++; i < kLogBytes; i++) out[n++] = ring.text[i];
+            }
+            for (uint32_t i = 0; i < ring.at; i++) out[n++] = ring.text[i];
         }
-        for (uint32_t i = 0; i < log_at_; i++) out[n++] = log_[i];
         save_debug(out, n);
         log_saved_at_ = ms, log_new_ = false;
     }
-    void log_load() {                                  // C: each part's % and peak (as F3), the worst, the clicks
+    void log_load() {                                  // C: each part's % and peak since the last C, the worst, its step, the clicks
         const uint32_t all = profiled_[Groove::kProfAll], blocks = profiled_blocks_;
         const float avg = float(ahead_.load_average()) * 0.1f;
         const float scale = all > 0 && blocks > 0 ? avg * float(blocks) / float(all) : 0.0f;
-        lg("C", int(now_ / 100)), lg(" MAX", int(ahead_.load_max(false) / 10)), lg(" CLIC", int(ahead_.clicks())), lg(" LA", int(ahead_.late())), lg(" DR", int(ahead_.dropped())), lg(" OV", int(enaga::audio_overruns()));   // (late, no room, audio() past its block)
+        lg("C", int(now_ / 100)), lg(" MAX", int(load_top_ / 10)), lg(" PAS", groove_.profile_peak_step() + 1), lg(" CLIC", int(ahead_.clicks())), lg(" LA", int(ahead_.late())), lg(" DR", int(ahead_.dropped())), lg(" OV", int(enaga::audio_overruns()));   // (late, no room, audio() past its block)
         static const char *const kNames[] = {"T1", "T2", "T3", "T4", "T5", "T6", "T7"};
         auto part = [&](const char *name, int k) {
             lg(" "), lg(name), lg("=", int(float(profiled_[k]) / float(blocks > 0 ? blocks : 1) * scale + 0.5f));
@@ -6350,6 +6436,8 @@ private:
         for (int i = 0; i < kTrackCount; i++) part(kNames[i], kTrackOrder[i]);
         part("FX", Groove::kProfSends), part("MA", Groove::kProfMaster), part("SQ", Groove::kProfSeq), part("TT", Groove::kProfAll);
         lg_end();
+        load_top_ = 0;
+        groove_.clear_peaks();
     }
     void log_settings() {                              // S: each track's engine, instrument and every setting not as made
         for (int t = 0; t < kTrackCount; t++) {
@@ -6366,9 +6454,8 @@ private:
         for (int p = 0; p < kMasterAll; p++) if (groove_.master(p)) lg(" G", p), lg("=", groove_.master(p));
         if (log_n_) lg_end();
     }
-    bool help_profile_ = false;
     int help_scroll_ = 0;                      // the help's first line shown (UP/DOWN)
-    bool exact_turn_ = false;                   // a turn by an exact amount (a notch's), no faster for a fast spin                 // F3 held: the processor's costs on one screen, with the worst block of each   // the sound's costs, the last second
+    bool exact_turn_ = false;                   // a turn by an exact amount (a notch's), no faster for a fast spin
     uint32_t battery_at_ = 0;                   // when the batteries were last looked at
     bool battery_low_ = false;
     uint32_t metro_until_ = 0;
@@ -6414,6 +6501,8 @@ private:
         int track, row;
         uint32_t until;
     };
+    bool band_ = false;                        // the help band (F3), kept on the card
+    uint32_t band_seen_ = 0, band_arrow_ = 0, band_back_at_ = 0;   // what the top showed last, when it changed (band_result)
     bool splash_ = true;                       // the opening screen, until kSplashMs or a touch
     bool choose_language_ = false;             // the first time on this card: the opening screen waits for LEFT or RIGHT
     bool opening() const { return choose_language_ || (splash_ && now_ < kSplashMs); }

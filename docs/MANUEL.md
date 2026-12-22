@@ -262,7 +262,7 @@ Et : pad tenu + `CLR` = toutes les notes de ce son ; `STEP` tenu + `CLR` = les r
 
 - `TRK` de la piste où l'on est : ouvre ses menus, puis passe de MIDI à SYNTHESE à PISTE.
 - `A`, `B`, `C`, `D` : ouvre le groupe ; encore : le referme. `VALUE` : le mix ; encore : retour.
-- `F3` (aide), `F4` (morceaux), `F7` (GLOBAL), `F8` (son) : encore = retour.
+- `F3` : le bandeau d'aide, allumé ou éteint. `F4` (morceaux), `F7` (GLOBAL), `F8` (son) : encore = retour.
 
 ### Tenir une touche
 
@@ -273,7 +273,7 @@ Et : pad tenu + `CLR` = toutes les notes de ce son ; `STEP` tenu + `CLR` = les r
 | `STEP` | l'édition de ce pas ([voir plus haut](#step-tenu--chaque-note-à-part)) |
 | `REC` | un son au micro (batterie : puis toucher un pad ; voix : la voix) |
 | `F8` | les sons enregistrés du morceau |
-| `F3` | la charge du processeur, piste par piste (`CLR` remet les pics à zéro) |
+| `F3` | le manuel de l'écran où l'on est |
 | `CLR` | voir le tableau `CLR` |
 
 ### Tenir une touche et en toucher une autre
@@ -309,7 +309,9 @@ Et : pad tenu + `CLR` = toutes les notes de ce son ; `STEP` tenu + `CLR` = les r
 
 ### L'aide
 
-`F3` montre l'aide de l'écran où l'on est, avec ses raccourcis `FUNC` et ceux de partout ; `▲ / ▼` la font défiler, `F3` encore la ferme. Dans l'aide, `VALUE` change la langue (français / anglais) ; tourner `A-D` ouvre le test des boutons (les crans reçus de la machine, le temps entre eux ; `▲ / ▼` revient à l'aide).
+`F3` allume ou éteint le **bandeau d'aide** : deux lignes en haut de l'écran, sur toutes les pages, qui disent ce que font les touches ici. Il suit ce qu'on tient : `STEP`, un pad (une seconde), `TRK`, `FUNC` ont chacun leurs gestes. Il prend la place du nom de la piste et de son volume, qui reviennent un instant quand on les change ; lecture et tempo restent en petit à droite. L'appli s'en souvient à l'allumage.
+
+`F3` tenu ouvre le **manuel** de l'écran où l'on est, avec ses raccourcis `FUNC` et ceux de partout ; `▲ / ▼` le font défiler, `F3` encore le ferme. Dans le manuel, `VALUE` change la langue (français / anglais) ; tourner `A-D` ouvre le test des boutons (les crans reçus de la machine, le temps entre eux ; `▲ / ▼` revient au manuel). La charge du processeur n'est plus à l'écran : elle est notée dans le journal de la carte (`DEBUG.TXT`), écrit à chaque arrêt.
 
 ---
 

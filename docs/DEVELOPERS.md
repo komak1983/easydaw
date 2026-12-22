@@ -355,7 +355,7 @@ hand did and what the processor felt. Cost: a few integer-to-text copies per eve
 
 ## Measuring: the emulator reproduces the unit
 
-The unit's F3 screen (here) or `enaga::audio_load_average()` / `audio_load_max()` tell you there is a problem. To
+The journal on the card (here: `DEBUG.TXT`, C lines, written at STOP) or `enaga::audio_load_average()` / `audio_load_max()` tell you there is a problem. To
 find it, run the app in the SmplTrek emulator ([smpltrek-re](https://github.com/seawaffle/smpltrek-re),
 `emulator/`), driven by Enaga's `tools/emulate.py` (Enaga's repository at your SDK's tag, with the SDK's
 `runtime/prebuilt` copied in so the DSP library is the real one):

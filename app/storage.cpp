@@ -38,6 +38,7 @@ void data_path(const char *name, char *out, uint32_t max) { slot_path(g_slot, na
 
 constexpr const char *kLastSlotFile = "MORCEAU.BIN";
 constexpr const char *kLanguageFile = "LANGUE.BIN";
+constexpr const char *kBandFile = "AIDE.BIN";   // the help band (F3): 1 on
 constexpr const char *kFavouritesFile = "FAVORIS.BIN";   // each song's icon (MORCEAUX, VALUE): 0 none
 
 // "SON<row + 1>.WAV"
@@ -253,6 +254,21 @@ int load_language() {
     uint8_t b = 0;
     if (enaga::files::read_all(path, &b, 1) != 1) return -1;
     return b == 1 ? 1 : 0;
+}
+
+void save_band(bool on) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, kBandFile, path, sizeof path);
+    const uint8_t b = on ? 1 : 0;
+    enaga::files::make_folder(enaga::files::data_folder());
+    enaga::files::save(path, &b, 1);
+}
+
+bool load_band() {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, kBandFile, path, sizeof path);
+    uint8_t b = 0;
+    return enaga::files::read_all(path, &b, 1) == 1 && b == 1;
 }
 
 void save_favourites(const uint8_t *icons) {

@@ -61,6 +61,9 @@ void save_language(int language);
 void save_favourites(const uint8_t *icons);   // MORCEAUX: each song's icon (kSlots bytes, 0 none)
 void load_favourites(uint8_t *icons);
 int load_language();
+// The help band (F3), on or off, for every song (off until asked for).
+void save_band(bool on);
+bool load_band();
 
 // The groove (steps, settings, movements), as MUSIQUE.BIN in the same folder. true if saved, or read whole.
 // The debug journal (DEBUG.TXT in the app's own folder, hidden from the songs): written whole.

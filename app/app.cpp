@@ -4071,10 +4071,12 @@ public:
             for (int step = 0; step < n && step < per_bar; step++)
                 for (int p = 0; p < kParamCount; p++)
                     if (bar * kSteps < groove_.length(track_, chosen_row) &&
+                        (!note_param(p) || !groove_.paged(track_) || groove_.note_on(track_, chosen_row, first + step, shown_page())) &&
                         (note_param(p) ? groove_.note_movement(track_, chosen_row, p, first + step, shown_page())
                                        : groove_.movement(track_, chosen_row, p, first + step)) != kNoMovement) {
                         const int x = step * 128 / per_bar, w = (step + 1) * 128 / per_bar - x;
-                        canvas.rect(x + (w > 3 ? 1 : 0), 100, w > 3 ? w - 2 : w, 2, 12);
+                        if (groove_.paged(track_)) canvas.rect(x + w / 2 - 1, 100, 2, 2, 12);   // (a dot: a line says another octave)
+                        else canvas.rect(x + (w > 3 ? 1 : 0), 100, w > 3 ? w - 2 : w, 2, 12);
                         break;
                     }
         }
@@ -4275,7 +4277,7 @@ private:
     const char *row_name(int row) const {
         static char name[16];
         if (melodic_slot(track_) >= 0) {
-            note_name(groove_.note(track_, row), name);
+            note_name(groove_.note(track_, row) + 12 * shown_page(), name);   // (the pad and the piano: as their octave page has it)
             return name;
         }
         if (is_voice(track_)) {

@@ -162,6 +162,24 @@ int main() {
     s.set(kLoop1, 100, 0, 2 * Shape::kHeld);
     play(0.5, [&] { s.step(1, false, 0); });
 
+    // CALAGE: that many frames, not a percent's.
+    for (int way = 0; way < Shapes::kWays; way++) {
+        s.set(kLoop1, 100, 0, way, 87273, 132.0f);
+        t.check("CALAGE: known before it is made", s.length(kLoop1) == 87273 && s.at(kLoop1).percent == 91);
+        finish(s, g, keeper);
+        t.check("CALAGE: to the frame", g.loop_length(0) == 87273);
+    }
+    s.set(kLoop1, s.at(kLoop1).percent, 5, 2 * Shape::kHeld, s.at(kLoop1).fit, s.at(kLoop1).tempo);
+    finish(s, g, keeper);
+    t.check("CALAGE: kept by TRANSPOSE", g.loop_length(0) == 87273);
+    s.set(kLoop1, 91, 0, 2 * Shape::kHeld);
+    t.check("a percent again: no more CALAGE", s.at(kLoop1).fit == 0 && !(s.at(kLoop1).tempo > 0.0f) && s.length(kLoop1) == 87360);
+    s.set(kLoop1, 91, 0, 2 * Shape::kHeld, 96000, 60.0f);
+    finish(s, g, keeper);
+    t.check("CALAGE to its own length: the recording itself, its tempo known", Shapes::plain(s.at(kLoop1)) && s.at(kLoop1).tempo > 59.0f && g.heard_frames(kLoop1) == g.made_frames(kLoop1));
+    s.set(kLoop1, 100, 0, 2 * Shape::kHeld, 96000 * 5, 60.0f);
+    t.check("CALAGE too far: refused", Shapes::plain(s.at(kLoop1)));
+
     s.set(0, 200, -5, 2 * Shape::kHits), s.set(kSplit, 50, 3, 2 * Shape::kVoice), s.set(kKey, 300, 0, 2 * Shape::kHeld), s.set(kLoop1, 120, 0, 2 * Shape::kHeld);
     finish(s, g, keeper);
     t.check("DRUMS, SPLIT, KEY: taken", g.sample_length(0) == 192000 && g.voice_length(0) == 48000 && g.voice_length(1) == 288000);

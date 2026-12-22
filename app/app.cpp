@@ -1146,7 +1146,7 @@ public:
             groove_.set_echo_time(v > 127 ? 127 : v);
         }
         if (t == kMasterScale || t == kMasterKey) { show_text(t == kMasterScale ? kScaleNames[song_value(t)] : kPitchNames[song_value(t)]); return; }
-        if (t == kMasterDub) {                         // DUB: its time, named near a beat's (each turn wakes it)
+        if (t == kMasterDub) {                         // DUB: its time, the nearest beat's name (each turn wakes it)
             char text[22] = "DUB: ";
             dub_text(text + 5, song_value(t));
             show_text(text);
@@ -1928,46 +1928,32 @@ public:
         const int n = named_of(t);
         return (n == Groove::kStutterChoices ? kCuts : kChords)[Groove::choice_of(v, n)];
     }
-    // VIT ARP (simon: the real speed, shown as DUB's): the time from one note to the next by its name, an arrow to it when
-    // near, else the number; past the last, STRUM's milliseconds from one note to the next (its name in place of VIT ARP's).
+    // VIT ARP (simon: the real speed, shown as DUB's): the time from one note to the next by the nearest name, an
+    // arrow to it; past the last, STRUM's milliseconds from one note to the next (its name in place of VIT ARP's).
     static void arp_text(char *out, int v) {
         static const char *const kNames[Groove::kArpMarks] = {"1/2", "1/4.", "1/4", "1/8.", "1/8", "1/16", "1/32"};
-        int i = 0;
         if (Groove::strumming(v)) {                     // (always two figures: 80 to 10)
             const int ms = Groove::strum_ms(v);
             out[0] = char('0' + ms / 10), out[1] = char('0' + ms % 10), out[2] = ' ', out[3] = 'M', out[4] = 'S', out[5] = 0;
             return;
         }
-        const char *n = nullptr;
-        for (int k = 0; !n && k < Groove::kArpMarks; k++) {
-            const int d = v - Groove::kArpMarkAt[k];
-            if (d < -2 || d > 2) continue;
-            out[i++] = d < 0 ? kTurnUp : d > 0 ? kTurnDown : kRightOn;
-            n = kNames[k];
-        }
-        if (!n) { label(out, "", v, false); return; }
-        for (; *n; n++) out[i++] = *n;
-        out[i] = 0;
+        near_text(out, v, Groove::kArpMarkAt, kNames, Groove::kArpMarks);
     }
 
-    // DUB (simon: one knob, 127 steps): OFF, a beat's time by its name on it (a dot = dotted), near one (2 steps or
-    // less) its name after an arrow, up or down to it, and underlined on it; else the number.
+    // DUB (simon: one knob, 127 steps): OFF, or a beat's time by its name (a dot = dotted), always the nearest (simon, on the
+    // unit: no numbers in between): after an arrow, up or down to it, and underlined on it.
     static void dub_text(char *out, int v) {
         static const char *const kNames[Dub::kMarks] = {"OFF", "1/32", "1/16", "1/8", "1/8.", "1/4", "1/4.", "1/2"};
+        if (v <= 0) { for (int i = 0; i < 4; i++) out[i] = kNames[0][i]; return; }
+        near_text(out, v, Dub::kMarkAt + 1, kNames + 1, Dub::kMarks - 1);
+    }
+    static void near_text(char *out, int v, const int *at, const char *const *names, int count) {
+        int best = 0;
+        for (int k = 1; k < count; k++) if ((v > at[k] ? v - at[k] : at[k] - v) < (v > at[best] ? v - at[best] : at[best] - v)) best = k;
+        const int d = v - at[best];
         int i = 0;
-        if (v <= 0) { for (const char *n = kNames[0]; *n; n++) out[i++] = *n; out[i] = 0; return; }
-        for (int k = 1; k < Dub::kMarks; k++) {
-            const int d = v - Dub::kMarkAt[k];
-            if (d >= -2 && d <= 2) {
-                out[i++] = d < 0 ? kTurnUp : d > 0 ? kTurnDown : kRightOn;
-                for (const char *n = kNames[k]; *n; n++) out[i++] = *n;
-                out[i] = 0;
-                return;
-            }
-        }
-        if (v >= 100) out[i++] = char('0' + v / 100);
-        if (v >= 10) out[i++] = char('0' + v / 10 % 10);
-        out[i++] = char('0' + v % 10);
+        out[i++] = d < 0 ? kTurnUp : d > 0 ? kTurnDown : kRightOn;
+        for (const char *n = names[best]; *n; n++) out[i++] = *n;
         out[i] = 0;
     }
 

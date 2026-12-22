@@ -214,7 +214,7 @@ Chaque bloc a sa propre `GAMME` et sa propre `TONALITE` (GLOBAL A, ou STEP tenu,
 
 ### Les réglages du morceau
 
-A-D appuyés ouvrent ses 4 groupes. Hors groupe, les boutons A-D sont libres comme sur les pistes ; `VALUE` tourné règle le **tempo** (le volume général = bouton VOLUME de la machine).
+A-D appuyés ouvrent ses 4 groupes. Hors groupe, les boutons A-D sont libres comme sur les pistes ; `VALUE` ne fait rien, `FUNC + VALUE` règle le **tempo** (le volume général = bouton VOLUME de la machine).
 
 | Groupe | A | B | C | D |
 |---|---|---|---|---|
@@ -304,7 +304,7 @@ Et : pad tenu + `CLR` = toutes les notes de ce son ; `STEP` tenu + `CLR` = les r
 | `CLR` / `OK` | annuler / refaire | annuler / refaire | |
 | `A`-`D` | mettre le dernier réglage tourné sur ce bouton (tenu : le libérer) | pareil | |
 | `REC` | enregistrer ce qui sort en WAV (`PLAY` lance, `STOP` finit) | | |
-| `VALUE` tourné | le **tempo** | pareil (aussi sans `FUNC`) | pareil |
+| `VALUE` tourné | le **tempo** | pareil | pareil |
 | `PLAY` tapé en rythme | **TAP TEMPO** : le tempo suit les taps (dès le 2e), sans lancer la musique | pareil | pareil |
 
 ### L'aide

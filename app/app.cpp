@@ -1900,19 +1900,17 @@ public:
             static const char *const kPisteThemes[4] = {"FILTRE", "ESPACE", "DYNAMIQUE", "SALE"};
             const char *theme = song_owner() ? kThemes[bank] : synth ? kSynthThemes[bank] : midi ? kMidiThemes[bank]
                               : melodic_here() && bank == 0 ? "FILTRE" : kPisteThemes[bank];
-            // At the edge the three menus in TRK's order, the one open white (simon: the pictures are the menu, the name is
-            // the four knobs'); where TRK changes no menu (GLOBAL, F8), the one there is. Then the knob pushed and its
-            // group: B - ESPACE (13 letters at most: no room for the pictures on the right too).
+            // The knob pushed and its group on the left, B - ESPACE; on the right the three menus in TRK's order, the one open
+            // white (simon). Where TRK changes no menu (GLOBAL, F8): the one there is.
+            const char letter[2] = {char('A' + bank), 0};
+            say(canvas, 2, 20, letter, 15);
+            canvas.rect(11, 23, 5, 1, 10);
+            say(canvas, 20, 20, theme, 15);
             static const char *const kMenus[3] = {"@midi", "@synth", "@piste"};
             const bool one = song_owner() || pencil_synth();
             const int here = synth ? 1 : midi ? 0 : 2;
-            for (int i = 0; i < (one ? 1 : 3); i++)
-                icon(canvas, 1 + 9 * i, 19, small_icon(song_owner() ? "@master" : kMenus[one ? here : i]), 7, one || i == here ? 15 : 8);
-            const char letter[2] = {char('A' + bank), 0};
-            const int at = 75 - 3 * text_length(tr(theme)) - 11;
-            say(canvas, at, 20, letter, 15);
-            canvas.rect(at + 11, 23, 5, 1, 10);
-            say(canvas, at + 22, 20, theme, 15);
+            for (int i = one ? 2 : 0; i < 3; i++)
+                icon(canvas, 95 + 9 * i, 19, small_icon(song_owner() ? "@master" : kMenus[one ? here : i]), 7, one || i == here ? 15 : 8);
         }
         if (piano_here()) { draw_piano(canvas); return; }
         if (song_owner())                              // GLOBAL: an amp's grille cloth behind its knobs (simon)

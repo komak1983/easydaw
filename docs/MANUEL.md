@@ -260,6 +260,8 @@ A-D appuyés ouvrent ses 4 groupes. Hors groupe, les boutons A-D sont libres com
 | **Écran de la piste** | la note choisie avec `◀ / ▶`, sinon la ligne choisie (mesure et page affichées) | les automations de la piste (les notes gardent hauteur, durée, force) | toutes les notes de la mesure affichée, après une question (`OK` = oui) |
 | **Un groupe A-D ouvert** | les automations de ces 4 réglages | | ces 4 réglages comme au début |
 | **`GLOBAL`** | les automations des 4 boutons | toutes celles du morceau | les réglages du morceau à zéro (les notes restent) |
+| **Crayon (`F8`)** : un groupe A-D ouvert, ou les 4 réglages d'une voix | les automations de ces 4 réglages | | ces 4 réglages comme au début |
+| **Crayon (`F8`)** : une liste (les notes ne changent jamais depuis `F8`) | rien | rien | rien |
 | **Listes** (morceaux, sons, enregistrements) | | | supprime, après une question |
 
 Et : pad tenu + `CLR` = toutes les notes de ce son ; `STEP` tenu + `CLR` = les réglages de ce pas ; `FUNC + CLR` = annuler.
@@ -289,12 +291,12 @@ Et : pad tenu + `CLR` = toutes les notes de ce son ; `STEP` tenu + `CLR` = les r
 | un pad | `▲ / ▼` | sa note un demi-ton plus haut / bas (jouée et posée) |
 | un pad | `OCTAVE − / +` | sa note une octave plus bas / haut (`TRK 2-4`, `KEY`) |
 | un pad | `STOP` / `PLAY` | met sa note en pause / la relance |
-| un pad | `CLR` | toutes les notes de ce son (rien dans `GLOBAL`, où on ne les voit pas) |
+| un pad | `CLR` | toutes les notes de ce son (rien dans `GLOBAL` ni dans `F8`, où on ne les voit pas) |
 | un pad | `REC` | voix : enregistre ce pad (LOOPER : sa boucle) |
 | un pad | un bouton tourné | batterie : ce son seulement |
 | un `TRK` | `STOP` / `PLAY` | coupe cette piste / la remet, de n'importe quel écran |
 | un `STEP` | `▲ / ▼`, `◀ / ▶` | la note un demi-ton plus haut / bas, sa `DUREE` |
-| un pad ou un `STEP` | dans `F8` aussi | les mêmes gestes que sur la séquence (`FUNC` + `CLR` / `OK` : annuler / refaire) |
+| un pad ou un `STEP` | dans `F8` aussi | les mêmes gestes que sur la séquence, sauf `CLR`, qui n'y touche pas aux notes (`FUNC` + `CLR` / `OK` : annuler / refaire) |
 | un `STEP` | `VALUE` tourné | la `FORCE` de la note |
 | un `STEP` | `OCTAVE ◀ / ▶` | la note une octave plus bas / plus haut |
 | un `STEP` | `A`-`D` | les pages NOTE, REPETE, LIGNE, MESURE |

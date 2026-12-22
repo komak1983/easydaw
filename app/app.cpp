@@ -1452,7 +1452,11 @@ public:
         }
     }
     void clear_bank(bool reset) {
-        for (int k = 0; k < 4; k++) target_clear(bank_target(clr_bank_, k), reset);
+        for (int k = 0; k < 4; k++) {
+            if (clr_bank_ != kVoiceFour) target_clear(bank_target(clr_bank_, k), reset);
+            else if (reset) reset_param(kLoopKnob[k]);
+            else clear_moves(kLoopKnob[k]);
+        }
         if (reset && menu_midi() && clr_bank_ == 0 && tuned(track_)) groove_.clear_pads(track_);   // MIDI, NOTES: this track's pads too
         show_text(reset ? "GROUPE COMME AU DEBUT" : "AUTOS DU GROUPE OTEES");
     }
@@ -4082,7 +4086,7 @@ public:
             }
         if (step_held_ >= 0 && on_track() && now_ - step_since_ >= kLongMs) {
             if (!note_held()) *out = {"TAPE:MET UNE NOTE", ""};   // (an empty step)
-            else *out = {"^_:NOTE   {}:DUREE", track_ == kDrums ? "VALUE:FORCE CLR:ZERO" : "OCT:+-12 VALUE:FORCE"};
+            else *out = {"^_:NOTE   {}:DUREE", track_ == kDrums ? (mode_ == kTrack ? "VALUE:FORCE" : "VALUE:FORCE CLR:ZERO") : "OCT:+-12 VALUE:FORCE"};
             return true;
         }
         if (clr_held_ && clr_down_) { *out = {"PAD:VIDE SA BOUCLE", ""}; return true; }   // (the LOOPER)
@@ -4092,11 +4096,12 @@ public:
         }
         if (band_pad() >= 0 && (on_track() || (mode_ == kOverview && playing))) {
             const bool paused = groove_.row_paused(track_, band_pad());   // (what is possible now, only that)
+            const char *const clears = mode_ == kTrack ? "^_:NOTE" : "^_:NOTE CLR:EFFACE";   // (the pencil: its notes not seen, CLR leaves them)
             const bool own = tuned(track_);            // (OCTAVE too: the pad's own note)
             if (mode_ == kOverview) *out = {paused ? "PLAY:JOUE" : "STOP:PAUSE", ""};
-            else if (voice) *out = {own ? "^_:NOTE OCT:+-12" : "^_:NOTE CLR:EFFACE", paused ? "REC:MICRO PLAY:JOUE" : playing ? "REC:MICRO STOP:PAUSE" : "REC:MICRO"};
-            else if (own) *out = {"^_:NOTE CLR:EFFACE", paused ? "OCT:+-12 PLAY:JOUE" : playing ? "OCT:+-12 STOP:PAUSE" : "OCT:+-12"};
-            else *out = {"^_:NOTE CLR:EFFACE", paused ? "PLAY:JOUE" : playing ? "STOP:PAUSE" : ""};
+            else if (voice) *out = {own ? "^_:NOTE OCT:+-12" : clears, paused ? "REC:MICRO PLAY:JOUE" : playing ? "REC:MICRO STOP:PAUSE" : "REC:MICRO"};
+            else if (own) *out = {clears, paused ? "OCT:+-12 PLAY:JOUE" : playing ? "OCT:+-12 STOP:PAUSE" : "OCT:+-12"};
+            else *out = {clears, paused ? "PLAY:JOUE" : playing ? "STOP:PAUSE" : ""};
             return true;
         }
         *held = false;
@@ -5115,7 +5120,7 @@ private:
         static const char *const kTrackH[] = {"CRAYON (F8): INSTRU", "TRK2-4: TOUS LES SONS", "HAUT/BAS: UN PAR UN", "< >: FAMILLE", "OK: CHOISIR + ECOUTER",
             "PAD BATT.: SON PAD", "CRAYON TENU: SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kTrackVoiceH[] = {"CRAYON (F8): LE SON", "TOUS: LA LISTE DES 8", "PAD: SON + REGLAGES", "A VOLUME  B DEBUT",
-            "C FIN  D HAUTEUR", "A-D TENU: AU DEBUT", "ENVERS: SYNTHESE, D", "SPLIT: < > UNE COUPE", "REC: ENREGISTRER", "CRAYON TENU: SONS", "CRAYON: RETOUR", nullptr};
+            "C FIN  D HAUTEUR", "A-D TENU: AU DEBUT", "CLR 1X: AUTOMATIONS", "ENVERS: SYNTHESE, D", "SPLIT: < > UNE COUPE", "REC: ENREGISTRER", "CRAYON TENU: SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kOverH[] = {"GLOBAL (F7)", "TRK: MUET, TENU: SEUL", "(LES PADS JOUENT)", "A-D APPUYE: GROUPES", "  DU MORCEAU", "A-D SEULS: LIBRES", "SOUS ECRAN: BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
             "FUNC+BAS: COLLE BLOC", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+< >: DOUBLER", "CLR TENU: EFFACER",
@@ -5435,8 +5440,17 @@ private:
     // First: a STEP held, its settings; a lower pad held, its notes. The same with REC on.
     void clr_key(bool down) {
         if (down) {
+            // The pencil (F8): the notes are not on screen, so CLR never touches them (simon: it acts on what is shown).
+            // Its group A-D open, or a voice's 4 settings: those 4, as everywhere; the LOOPER: CLR first then a pad, that pad's
+            // loop (asked), also from its list, where CLR alone does nothing.
+            const bool voice_four = mode_ == kTrack && track_page_ == 3 && is_voice(track_) && !(track_ == kVoice3 && all_pads());
+            if (mode_ == kTrack && (step_held_ >= 0 || pad_held_row() >= 0 || !(voice_four || bank_shown()))) {
+                clr_taps_ = 0;
+                clr_down_ = clr_held_ = clr_used_ = track_ == kVoice3 && step_held_ < 0 && pad_held_row() < 0;
+                return;
+            }
             if (step_held_ >= 0) { clear_step_moves(); return; }
-            clr_bank_ = bank_shown() ? shown_bank() : -1;    // a group shown: CLR is about its 4
+            clr_bank_ = voice_four ? kVoiceFour : bank_shown() ? shown_bank() : -1;    // a group shown: CLR is about its 4
             if (pad_held_row() >= 0 && mode_ == kOverview) return;   // (which track: not seen here, so nothing, simon)
             if (pad_held_row() >= 0) {   // (the LOOPER too: its notes; CLR first then a pad: its loop)
                 groove_.clear_row(track_, pad_held_row());
@@ -6872,6 +6886,7 @@ private:
     Lane lanes_[6] = {};                                      // synthesis / strip / colour knobs being recorded
     int track_page_ = 2;                          // F8: 2 INSTRU, 3 a voice's sound
     int instru_cursor_ = 0;
+    static constexpr int kVoiceFour = 9;             // clr_bank_: a voice's VOLUME DEBUT FIN HAUTEUR (F8)
     int bank_ = -1, clr_bank_ = -1;                  // the group of 4 shown (A-D pushed, until another key)
     bool pad_down_[kRows] = {};
     int menu_group_ = 0;                           // the group last shown in the three menus (opened again there)

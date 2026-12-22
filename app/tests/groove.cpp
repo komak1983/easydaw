@@ -1662,7 +1662,7 @@ void every_check(Checks &t) {
             a.clear_movements(kPiano, 3, kVelocity);
             return own;
         }());
-        a.set_strip(kPiano, Groove::kArpSpeed, 95);          // VIT ARP: about half a step apart (fast at the top)
+        a.set_strip(kPiano, Groove::kArpSpeed, 84);          // VIT ARP: half a step apart
         run_clock(60.0f, 0);
         (void)channel(run(a, 0.08), 0);
         t.check("ARPEGE: the low note at once, the high one not yet", a.fired(kPiano, 0) == 1 && a.fired(kPiano, 3) == 0);
@@ -1680,7 +1680,7 @@ void every_check(Checks &t) {
             for (int tr = 0; tr < kTrackCount; tr++) m.clear_track(tr);
             for (int st = 0; st < 16; st += 2) m.set_step(kPiano, 5, st, true);
             m.set_param(kPiano, 0, kFx2, 1);
-            m.set_strip(kPiano, Groove::kArpSpeed, 95);
+            m.set_strip(kPiano, Groove::kArpSpeed, 84);
             m.set_muted(kPiano, true);
             run_clock(60.0f, 0);
             m.hit(kPiano, 0, 100);
@@ -1701,7 +1701,7 @@ void every_check(Checks &t) {
             b.set_param(kPiano, 0, kFx2, 1);                 // ARPEGE HAUT
             b.record_movement(kPiano, 0, kLength, 0, 16);   // each held 8 steps (on its own line)
             b.record_movement(kPiano, 3, kLength, 2, 16);
-            b.set_strip(kPiano, Groove::kArpSpeed, 95);
+            b.set_strip(kPiano, Groove::kArpSpeed, 84);
             run_clock(60.0f, 0);
             (void)channel(run(b, 0.6), 0);                   // past step 2 (0.25 s a step at 60 BPM)
             const uint32_t low = b.fired(kPiano, 0), high = b.fired(kPiano, 3);
@@ -1709,7 +1709,7 @@ void every_check(Checks &t) {
             if (!t.check("ARPEGE: notes of different steps all go round", b.fired(kPiano, 0) >= low + 2 && b.fired(kPiano, 3) >= high + 2))
                 std::printf("  fired %d->%d %d->%d\n", int(low), int(b.fired(kPiano, 0)), int(high), int(b.fired(kPiano, 3)));
         }
-        // VIT ARP 0: the chord all at once; a single note held repeats.
+        // VIT ARP: each beat's time named is the one played, two beats at 0; ARPEGE OFF: the chord at once. A single note held repeats.
         {
             enaga::clock::stop();
             Groove c;
@@ -1719,15 +1719,102 @@ void every_check(Checks &t) {
             c.set_param(kPiano, 0, kFx2, 1);
             run_clock(60.0f, 0);
             (void)channel(run(c, 0.05), 0);
-            t.check("VIT ARP 0: the chord at once", c.fired(kPiano, 0) == 1 && c.fired(kPiano, 3) == 1);
+            t.check("VIT ARP 0: one note, the other two beats later", c.fired(kPiano, 0) == 1 && c.fired(kPiano, 3) == 0);
+            c.set_param(kPiano, 0, kFx2, 0);
             enaga::clock::stop();
+            run_clock(60.0f, 0);
+            (void)channel(run(c, 0.05), 0);
+            t.check("ARPEGE OFF: the chord at once", c.fired(kPiano, 0) == 2 && c.fired(kPiano, 3) == 1);
+            bool exact = true, faster = true;
+            for (float bpm : {60.0f, 97.0f, 120.0f, 180.0f}) {
+                run_clock(bpm, 0);
+                int32_t last = 1 << 30;
+                for (int v = 0; v <= Groove::kArpMarkAt[Groove::kArpMarks - 1]; v++) {
+                    c.set_strip(kPiano, Groove::kArpSpeed, v);
+                    const int32_t n = c.arp_every(kPiano, -1);
+                    faster = faster && n < last, last = n;
+                    for (int k = 0; k < Groove::kArpMarks; k++) {
+                        const float want = Groove::kArpMarkSteps[k] * 15.0f * 48000.0f / bpm;
+                        if (v == Groove::kArpMarkAt[k] && std::fabs(float(n) - want) > 2.0f) exact = false;
+                    }
+                }
+                enaga::clock::stop();
+            }
+            t.check("VIT ARP: a time named is the time played, at any tempo", exact);
+            t.check("VIT ARP: every notch faster than the one before", faster);
+            {
+                bool tighter = true;
+                for (int v = 86; v <= kSoundMax; v++) tighter = tighter && Groove::strum_ms(v) < Groove::strum_ms(v - 1);
+                t.check("STRUM: from 80 ms to 10, tighter each notch", tighter && Groove::strumming(85) && !Groove::strumming(84) && Groove::strum_ms(85) == 80 && Groove::strum_ms(127) == 10);
+            }
+            t.check("VIT ARP: a new track plays a 16th", Groove::arp_steps(Groove::strip_start(kPiano, Groove::kArpSpeed)) == 1.0f);
+            enaga::clock::stop();
+            // An older song's knobs: ARPEGE at VIT ARP 0 played the chord at once: it still does (ARPEGE off); the other speeds as near as can be.
+            {
+                Groove o;
+                o.init();
+                o.set_param(kPiano, 0, kFx2, 30), o.set_param(kPad, 0, kFx2, 30);
+                o.set_sound(kVoice, 2, 100);
+                o.strip_flush();
+                int8_t *kept = o.strip_memory();
+                const auto lane = [](int t, int k) { return Groove::strip_lane(t, k); };
+                kept[lane(kDrums, Groove::kArpSpeed)] = 0;
+                kept[lane(kPiano, Groove::kArpSpeed)] = 0, kept[lane(kPad, Groove::kArpSpeed)] = 64;
+                o.strip_adopt();
+                const bool once = !o.arp_on(kPiano) && o.strip_get(kPiano, Groove::kArpSpeed) == Groove::kArpStart;
+                const float steps = Groove::arp_steps(o.strip_get(kPad, Groove::kArpSpeed));   // (it was 8 (1 - 64 / 127)^2: 1.97 steps)
+                const bool robot = o.strip_get(kVoice, Groove::kRobotVoice) == 36 && o.sound(kVoice, 2) == 64;
+                const int was = o.strip_get(kPad, Groove::kArpSpeed);
+                o.strip_adopt();                              // (read again: nothing changes twice)
+                t.check("an older song's VIT ARP and VOIX ROBOT", once && o.arp_on(kPad) && steps > 1.9f && steps < 2.05f && robot && o.strip_get(kPad, Groove::kArpSpeed) == was);
+            }
+            // STRUM: a chord swept once, in ARPEGE's way, its own notes only, then nothing until the next.
+            {
+                Groove s;
+                s.init();
+                for (int tr = 0; tr < kTrackCount; tr++) s.clear_track(tr);
+                for (int r : {0, 2, 4, 6}) s.set_step(kPiano, r, 0, true), s.record_movement(kPiano, r, kLength, 0, 32);
+                s.set_param(kPiano, 0, kFx2, 1);
+                s.set_synth(kPiano, 0, 3, 127);                // (OCTAVE ARP 3: nothing here)
+                s.set_strip(kPiano, Groove::kArpSpeed, 95);   // 58 ms from one to the next
+                run_clock(60.0f, 0);
+                bool order = true;
+                for (int n = 1; n <= 4; n++) {
+                    (void)channel(run(s, n == 1 ? 0.045 : 0.058), 0);
+                    for (int k = 0; k < 4; k++) order = order && s.fired(kPiano, 2 * k) == uint32_t(k < n ? 1 : 0);
+                }
+                t.check("STRUM: the notes one after the other, 58 ms apart, low to high", order);
+                (void)channel(run(s, 1.5), 0);
+                bool once = true;
+                for (int k = 0; k < 8; k++) once = once && s.fired(kPiano, k) == uint32_t(k % 2 ? 0 : 1);
+                t.check("STRUM: once only, no other note", once);
+                enaga::clock::stop();
+                s.set_strip(kPiano, Groove::kArpSpeed, 127);
+                s.set_param(kPiano, 0, kFx2, 30);             // BAS
+                run_clock(60.0f, 0);
+                (void)channel(run(s, 0.018), 0);
+                const bool high_first = s.fired(kPiano, 6) == 2 && s.fired(kPiano, 0) == 1;
+                (void)channel(run(s, 0.05), 0);
+                t.check("STRUM: BAS from the top, 10 ms apart", Groove::arp_mode(30) == 2 && high_first && s.fired(kPiano, 0) == 2);
+                enaga::clock::stop();
+                (void)channel(run(s, 0.3), 0);
+                // Pads: each once, the chord's together swept; one let go early still heard, and none left hanging.
+                s.set_param(kPiano, 0, kFx2, 1);
+                s.set_strip(kPiano, Groove::kArpSpeed, 95);
+                for (int r : {1, 3, 5}) s.hit(kPiano, r, 100);
+                (void)channel(run(s, 0.02), 0);
+                const bool one_first = s.fired(kPiano, 1) == 1 && s.fired(kPiano, 3) == 0;
+                s.release(kPiano, 5);
+                (void)channel(run(s, 0.6), 0);
+                t.check("STRUM on the pads: swept once, the one let go early too", one_first && s.fired(kPiano, 1) == 1 && s.fired(kPiano, 3) == 1 && s.fired(kPiano, 5) == 1);
+            }
             Groove one;
             one.init();
             for (int tr = 0; tr < kTrackCount; tr++) one.clear_track(tr);
             one.set_step(kPad, 1, 0, true);
             one.set_param(kPad, 0, kFx2, 70);                 // HAUT over 2 octaves
             one.record_movement(kPad, 0, kLength, 0, 8);
-            one.set_strip(kPad, Groove::kArpSpeed, 87);
+            one.set_strip(kPad, Groove::kArpSpeed, 76);
             run_clock(60.0f, 0);
             (void)channel(run(one, 1.5), 0);
             if (!t.check("ARPEGE: a single note repeats", one.fired(kPad, 1) >= 3))

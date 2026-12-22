@@ -226,7 +226,7 @@ constexpr int kSoundMax = 127;
 constexpr int kSoundStartV25[kTrackCount][kSoundSettings] = {
     {16, 16, 16, 16}, {16, 16, 16, 16}, {0, 4, 16, 0}, {16, 16, 16, 16}, {16, 16, 16, 16}, {0, 8, 16, 16}, {0, 4, 16, 0}};
 constexpr int kSoundStart[kTrackCount][kSoundSettings] = {
-    {64, 64, 64, 64}, {0, 64, 64, 64}, {0, 16, 64, 0}, {64, 64, 64, 0}, {64, 64, 64, 0}, {0, 32, 64, 64}, {0, 16, 64, 0}};   // (pad, piano: SON 4 = OCTAVE ARP, 0 = 1 octave)
+    {64, 64, 64, 64}, {0, 64, 64, 64}, {0, 0, 64, 0}, {64, 64, 64, 0}, {64, 64, 64, 0}, {0, 32, 64, 64}, {0, 16, 64, 0}};   // (pad, piano: SON 4 = OCTAVE ARP, 0 = 1 octave; SPLIT: RELACHE 0, no tail)
 constexpr int kSoundStartV18[kTrackCount][kSoundSettings] = {
     {5, 5, 5, 5}, {5, 5, 5, 5}, {5, 5, 5, 0}, {5, 5, 5, 5}, {5, 5, 5, 5}, {0, 0, 5, 5}, {0, 10, 3, 3}};
 
@@ -986,8 +986,37 @@ public:
     // The voices' lanes of settings they have no use for hold their own: VIBRATO and RETARD VIB as the others', and
     static constexpr int kVoiceFrom = kBassOctave;      // SPLIT: CHUTE HAUT (C4, -64..64); KEY: GLISSE (C4)
     static constexpr int kVoiceVary = kBassWidth;       // SPLIT, KEY: VARIATION (D2)
-    static constexpr int strip_start(int l) { return l < kTrackCount * kStripSettings && l % kStripSettings == kFreq ? kSoundMax : 0; }
+    static constexpr int strip_start(int l) {
+        if (l >= kTrackCount * kStripSettings) return 0;
+        const int t = l / kStripSettings, k = l % kStripSettings;
+        return k == kFreq ? kSoundMax : k == kArpSpeed && melodic_slot(t) >= 0 ? kArpStart : l == kStripMark ? 1 : 0;
+    }
     static constexpr int strip_start(int track, int k) { return strip_start(strip_lane(track, k)); }
+    // The drums have no arpeggio: their lane says what the kept file holds (0: before VIT ARP was a time, strip_adopt).
+    static constexpr int kStripMark = kDrums * kStripSettings + kArpSpeed;
+    // VIT ARP (simon: the real speed, as DUB): a note's time in 16ths, slower to faster, the beat's times named on the way
+    // and played exactly; between them it glides evenly. Past the last one, faster than any time named: down to a strum.
+    static constexpr int kArpMarks = 7, kArpStart = 70;   // (a track as made: a 16th)
+    static constexpr int kArpMarkAt[kArpMarks] = {0, 14, 28, 42, 56, 70, 84};
+    static constexpr float kArpMarkSteps[kArpMarks] = {8.0f, 6.0f, 4.0f, 3.0f, 2.0f, 1.0f, 0.5f};
+    // Its last third, STRUM (simon: room to set it well): each chord swept once, its own notes only.
+    static bool strumming(int v) { return v > kArpMarkAt[kArpMarks - 1]; }
+    static int strum_ms(int v) {                       // from one note to the next: 80 ms, picked out, to 10, tight
+        const int k = v >= kSoundMax ? 0 : kSoundMax - v;
+        return 10 + k + k * k * 28 / 1764;
+    }
+    static float arp_steps(int v) {                    // (0 to the last mark)
+        if (v <= 0) return kArpMarkSteps[0];
+        int i = 1;
+        while (i < kArpMarks - 1 && v > kArpMarkAt[i]) i++;
+        if (v >= kArpMarkAt[i]) return kArpMarkSteps[i];
+        const float f = float(v - kArpMarkAt[i - 1]) / float(kArpMarkAt[i] - kArpMarkAt[i - 1]);
+        return kArpMarkSteps[i - 1] + (kArpMarkSteps[i] - kArpMarkSteps[i - 1]) * f;
+    }
+    // BEGAIE (SPLIT, LOOPER): OFF and 5 cuts, a half to a 32nd of the sound. ARP CONSOLE (8 BITS): OFF and 4 chords. One notch each.
+    static constexpr int kStutterChoices = 6, kConsoleChoices = 5;
+    static constexpr int choice_of(int v, int choices) { return v <= 0 ? 0 : 1 + (v - 1) * (choices - 1) / kSoundMax; }
+    static constexpr int choice_middle(int c, int choices) { return c <= 0 ? 0 : 1 + ((c - 1) * kSoundMax + kSoundMax / 2) / (choices - 1); }
     // HACHE: OFF and 5 lengths (one notch each): BLANCHE NOIRE CROCHE DOUBLE 1/32.
     static constexpr int kChopChoices = 6;
     static constexpr int chop_choice(int v) { return v <= 0 ? 0 : 1 + (v - 1) * (kChopChoices - 1) / kSoundMax; }
@@ -1057,6 +1086,7 @@ public:
     int8_t *strip_memory() { return strip_buf_; }
     static constexpr uint32_t strip_bytes() { return kStripLanes * (1 + kMaxSteps); }
     uint32_t strip_serial() const { return strip_serial_; }
+    void old_strip();                                  // (strip_buf_ from before VIT ARP was a time)
     void strip_flush() {
         for (int l = 0; l < kStripLanes; l++) {
             strip_buf_[l] = strip_val_[l];
@@ -1064,6 +1094,7 @@ public:
         }
     }
     void strip_adopt() {
+        if (strip_buf_[kStripMark] == 0) old_strip();
         for (int l = 0; l < kStripLanes; l++) {
             strip_val_[l] = int8_t(strip_clamp(l, strip_buf_[l]));
             { for (int st = 0; st < kMaxSteps; st++) pat_->strip_mv_[l][st] = strip_buf_[kStripLanes + l * kMaxSteps + st]; col_changed(); }
@@ -1538,6 +1569,7 @@ public:
     bool row_sounding(int track, int row) const;
     // ARPEGE going on this track's notes (its own or the song's, with VIT ARP up): a pad held repeats (the screen says ARP).
     bool arp_on(int track) const;
+    int32_t arp_every(int track, int step) const;     // VIT ARP: frames between notes (its times; STRUM: the last)
     // The step a row played last (0 to its length - 1), or -1 before the first after a start.
     int playhead(int track = kDrums, int row = 0) const { return playhead_[track][row]; }
     void reset_playhead() {
@@ -1985,7 +2017,22 @@ private:
     int arp_page_ = kAnyPage;                         // the arpeggio's note: its octave page (kAnyPage: the step's notes, all)
     int arp_shift_ = 0;                               // the arpeggio's note: its octaves up (semitones)
     int32_t arp_gate_ = 0;                            // the arpeggio's note: its length (frames; 0: the step's)
-    int32_t arp_every(int track, int step) const;     // VIT ARP: frames between notes (0: all at once)
+    struct Strum {                                    // a chord being swept (VIT ARP's STRUM): the notes still to come
+        int32_t frames = 0, gap = 0;                  // until the next one; from one to the next
+        int32_t rest = 0;                             // since the last chord: closer than kStrumRest, the same sweep goes on
+        int16_t step = -1;
+        uint8_t left[kRows] = {};                     // each line's notes to come (bits: octave pages)
+        uint8_t count = 0;
+        uint8_t gone = 0;                             // the pads let go before their note came (bits: rows)
+        uint8_t mode = 0;                             // ARPEGE: which way
+        bool down = false;                            // this sweep goes down
+        uint32_t seed = 0x2545f49u;                   // HASARD
+        float velocity[kRows] = {};
+    };
+    static constexpr int32_t kStrumRest = 7200;       // (0.15 s)
+    Strum strums_[kMelodicCount][2];                  // the steps' chord, the pads'
+    void strum_add(Strum &s, int mode, int v);        // before a chord's (or a pad's) notes join: which way, how tight
+    void strum_note(int track, Strum &s);             // the next note of the sweep
     static void arp_rows(Arp &a);                     // the round: the rows still in (row_left), low to high
     void arp_hold(int track, int row, bool down, float velocity);   // a pad pressed or let go, ARPEGE on
     void run_arp(int track, Arp &a);

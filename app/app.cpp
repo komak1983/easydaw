@@ -748,7 +748,7 @@ public:
         const uint32_t span = taps_[tap_count_ - 1] - taps_[0];
         if (span == 0) return;
         set_tempo(int(60000.0f * float(tap_count_ - 1) / float(span) + 0.5f));
-        show_value("TEMPO", tempo_, false);
+        tempo_until_ = now_ + 2000;                    // (shown large a moment: draw_top)
     }
     void set_tempo(int t) {
         t = t < kTempoMin ? kTempoMin : t > kTempoMax ? kTempoMax : t;
@@ -4523,7 +4523,7 @@ public:
         }
         if (tempo) {
             set_tempo(tempo_ + delta * tempo_fast());
-            show_value("TEMPO", tempo_, false);
+            tempo_until_ = now_ + 2000;                    // (shown large a moment: draw_top)
             return;
         }
         if (encoder < 4 && step_held_ < 0 && !func_) four_ = pencil_synth() && bank_ < 0 ? 0 : four_shown(), four_knob_ = encoder, four_track_ = track_;
@@ -5015,14 +5015,16 @@ public:
         } else {
             canvas.rect(118, 1, 6, 6, 15);
         }
-        tiny_number(canvas, 127, 10, tempo_, 15);
+        if (mode_ == kOverview) tiny_number(canvas, 127, 10, tempo_, 15);   // (elsewhere only when it changes, simon)
     }
-    // Top: play or stop, the tempo, REC, the track; or the help band.
+    // Top: play or stop, REC, the track; or the help band. The tempo (simon: not all the time, so large, for nothing): in
+    // GLOBAL, and elsewhere for 2 s when it changes, in the track's place.
     void draw_top(enaga::Canvas &canvas, bool playing) {
         Band says;
         bool held;
         const bool back = band_result();
-        if (band_ && !back && band(&says, &held)) { draw_band(canvas, says, held, playing); return; }
+        const bool global = mode_ == kOverview, tempo = int32_t(tempo_until_ - now_) > 0;   // (GLOBAL: the song's settings, no track)
+        if (band_ && !back && !tempo && band(&says, &held)) { draw_band(canvas, says, held, playing); return; }
         if (export_state_ != 0 || live_armed_) {           // recording: a blinking dot; armed (FUNC + REC): a ring
             static const uint8_t kDisc[11] = {3, 7, 9, 11, 11, 11, 11, 11, 9, 7, 3}, kHole[7] = {3, 5, 7, 7, 7, 5, 3};
             if (export_state_ == 0 || (now_ / 400) % 2)
@@ -5034,12 +5036,17 @@ public:
         } else {
             canvas.rect(2, 3, 11, 11, 15);                                              // a square
         }
-        char bpm[16];
-        label(bpm, "", tempo_, false);
-        big_text(canvas, 14, 1, bpm, 15, 2);
-        icon(canvas, 53, 3, track_icon(groove_.kind(track_)), kIconSize, 15);
-        if (recording_ && (now_ / 250) % 2) canvas.rect(53, 3, kIconSize, kIconSize, 15);   // REC: the icon blinks
-        const bool global = mode_ == kOverview;   // the song's settings: no track, GLOBAL
+        if (global || tempo) {
+            char bpm[16];
+            label(bpm, "", tempo_, false);
+            big_text(canvas, 14, 1, bpm, 15, 2);
+            if (!global) { say(canvas, 56, 5, "TEMPO", 15); return; }
+        }
+        const int box = global ? 65 : 31;
+        if (!global) {
+            icon(canvas, 17, 3, track_icon(groove_.kind(track_)), kIconSize, 15);
+            if (recording_ && (now_ / 250) % 2) canvas.rect(17, 3, kIconSize, kIconSize, 15);   // REC: the icon blinks
+        }
         const bool hushed = !global && groove_.silent(track_);
         const char *title = global ? "GLOBAL" : groove_.solo() == track_ ? "SOLO" : hushed ? "MUET" : track_title(groove_, track_);
         if (step_held_ >= 0 && mode_ == kTrack && arrow_at_ && now_ - arrow_at_ < 1500) title = arrow_text_;
@@ -5052,15 +5059,13 @@ public:
             for (int i = 0; d[i] && i < 8; i++) drum[i] = d[i];
             title = drum;
         }
-        if (global) canvas.rect(53, 3, kIconSize, kIconSize, 0);
-        canvas.rect(65, 1, 63, 15, hushed ? 4 : 15);
+        canvas.rect(box, 1, 128 - box, 15, hushed ? 4 : 15);
         if (global) say_mid(canvas, 97, 5, title, 0);
         else {   // VALUE: the track's volume as a number, always beside the name (simon: the vu-meter is on the right now)
             const char *shown = tr(title);
-            const int len = text_length(shown), pitch = len > 8 ? 5 : 6;   // (9 letters: a pixel closer, to fit)
-            const int mid_x = (hushed ? 92 : 90) - pitch * len / 2, right_x = 115 - pitch * len;
-            int x = mid_x < right_x ? mid_x : right_x < 67 ? 67 : right_x;
-            for (int i = 0; i < len; i++, x += pitch) {
+            const int len = text_length(shown);
+            int x = (hushed ? 75 : 73) - 3 * len;
+            for (int i = 0; i < len; i++, x += 6) {
                 const char one[2] = {shown[i], 0};
                 canvas.text(x, 5, one, 0);
             }
@@ -5068,11 +5073,11 @@ public:
             canvas.rect(115, 2, 13, 13, hushed ? 4 : 15);
             tiny_number(canvas, 127, 6, v < 0 ? 0 : v > kTrackVolumeMax ? kTrackVolumeMax : v, 0);
         }
-        if (hushed) icon(canvas, 69, 5, small_icon("@muted"), 7, 0);
+        if (hushed) icon(canvas, 35, 5, small_icon("@muted"), 7, 0);
         // Another track off, or a SOLO: a mark under the name, on every screen.
         bool others = groove_.solo() >= 0;
         for (int t = 0; t < kTrackCount; t++) others = others || (t != track_ && groove_.muted_now(t));
-        if (others && !hushed) for (int x = 68; x < (global ? 126 : 112); x += 4) canvas.rect(x, 13, 2, 2, 0);
+        if (others && !hushed) for (int x = box + 3; x < (global ? 126 : 112); x += 4) canvas.rect(x, 13, 2, 2, 0);
     }
     void draw_screen(enaga::Canvas &canvas) {
         canvas.clear();
@@ -7708,6 +7713,7 @@ private:
         uint32_t until;
     };
     bool band_ = true;                         // the help band (F3), kept on the card (on the first time)
+    uint32_t tempo_until_ = 0;                 // the tempo just changed: large at the top until then
     uint32_t band_seen_ = 0, band_arrow_ = 0, band_back_at_ = 0;   // what the top showed last, when it changed (band_result)
     bool splash_ = true;                       // the opening screen, until kSplashMs or a touch
     bool choose_language_ = false;             // the first time on this card: the opening screen waits for LEFT or RIGHT

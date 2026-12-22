@@ -68,7 +68,7 @@ struct SameLevel {
 class PianoVoice {
 public:
     // filter: 0 dark to 1 bright. length (0.2 short to 2 long) scales how long it rings; bright: times the bark.
-    // model: 0 an acoustic PIANO, 1 the RHODES, 2 a CLAVINET (driven), 3 a struck metal (CLOCHES: a bar, a tube, a bell, a plate), 4 a MARIMBA (wood,
+    // model: 0 an acoustic PIANO, 1 the RHODES, 2 a CLAVINET (driven), 3 a struck metal (METAL: a bar, a tube, a bell, a plate), 4 a MARIMBA (wood,
     // short), 5 a KALIMBA (a thumb piano's tine); 7 the 8B PIANO: a pulse in 16 steps through a resonant low-pass
     // that each note sweeps down (percussive). GUITARE (model 6, before the 8 BITS):
     // a plucked string (a delay line as long as the note, losing its highs each turn) in a small wooden body.
@@ -88,7 +88,7 @@ public:
     void set_shape(float hammer, float body, float damp) { hard_ = hammer; body_ = body; damp_ = damp; }
     void render_add(float *out, uint32_t frames);
     // PITCH (MIDI A D): the note bent, times as high. Every kind follows (simon): the struck partials (PIANO, MARIMBA,
-    // KALIMBA, CLOCHES' modes) have their resonators retuned each block while it is bent.
+    // KALIMBA, METAL' modes) have their resonators retuned each block while it is bent.
     void render_bent(float *out, uint32_t frames, float ratio) {
         if (ratio == 1.0f) { render_add(out, frames); return; }
         const float was = dt_;
@@ -125,7 +125,7 @@ private:
     const ChipSet *chip_set_ = nullptr;
     bool half_ = false, half_owed_ = false;            // RHODES, CLAVINET: at 24 kHz (render_add brings them to 48)
     float half_last_ = 0.0f;
-    void metal(float hz, float velocity, float length, float bright);   // CLOCHES: its modes, struck
+    void metal(float hz, float velocity, float length, float bright);   // METAL: its modes, struck
     void render_core(float *out, uint32_t frames);     // at the voice's own rate
     // The acoustic piano's partials, each a decaying resonator (two multiplies a sample, no sine): the 5 partials,
     // then the second string of the lowest two. y1 the last value, y2 the one before; a = 2 r cos w, b = r * r.

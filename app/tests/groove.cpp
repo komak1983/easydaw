@@ -2209,7 +2209,7 @@ int main() {
             }
             t.check("drum pads dark at most 0.5 s after the sound", heard > 0.1 && lit < heard + 0.5);
         }
-        // A struck note held (CLOCHES, MARIMBA, KALIMBA): it fades and ends on its own, never comes back (simon heard
+        // A struck note held (METAL, MARIMBA, KALIMBA): it fades and ends on its own, never comes back (simon heard
         // KALIMBA go round), and its pad is lit while it sounds, not after.
         for (int model : {kPianoBells, kPianoMarimba, kPianoKalimba}) {
             Groove g;
@@ -2233,7 +2233,7 @@ int main() {
             t.check(what, falls && before < 1e-4 && !g.row_sounding(kPiano, 3));
             g.release(kPiano, 3);
         }
-        // DURETE on the struck modes (CLOCHES, MARIMBA, KALIMBA): clearly heard, not a trace (simon: nothing on KALIMBA).
+        // DURETE on the struck modes (METAL, MARIMBA, KALIMBA): clearly heard, not a trace (simon: nothing on KALIMBA).
         for (int model : {kPianoBells, kPianoMarimba, kPianoKalimba}) {
             auto note = [&](int v) {
                 Groove g;
@@ -2253,7 +2253,7 @@ int main() {
             std::snprintf(what, sizeof what, "DURETE heard on struck model %d", model);
             t.check(what, sum > 0.0 && diff(soft, hard) / sum > 0.25);
         }
-        // CLOCHES, a struck metal: INHARMONIE goes from the bar to the tube, the bell and the plate, each another sound at
+        // METAL, a struck metal: INHARMONIE goes from the bar to the tube, the bell and the plate, each another sound at
         // about the same level (simon: room when the settings are pushed), and let go it rings on, then ends.
         {
             auto metal = [&](int v, bool let_go) {
@@ -2268,7 +2268,7 @@ int main() {
                     g.release(kPiano, 0);
                     b = channel(run(g, 0.2), 0);
                     run(g, 8.0);
-                    t.check("CLOCHES let go: ends", !g.row_sounding(kPiano, 0));
+                    t.check("METAL let go: ends", !g.row_sounding(kPiano, 0));
                 }
                 return b;
             };
@@ -2278,9 +2278,9 @@ int main() {
                 lo = std::fmin(lo, rms(shapes[k])), hi = std::fmax(hi, rms(shapes[k]));
                 double sum = 0;
                 for (float x : shapes[k]) sum += std::fabs(double(x));
-                if (k) t.check("CLOCHES: each shape its own sound", diff(shapes[k - 1], shapes[k]) / sum > 0.4);
+                if (k) t.check("METAL: each shape its own sound", diff(shapes[k - 1], shapes[k]) / sum > 0.4);
             }
-            t.check("CLOCHES: the shapes about as loud", lo > 0.0 && hi / lo < 1.5);
+            t.check("METAL: the shapes about as loud", lo > 0.0 && hi / lo < 1.5);
             // In tune down low too (two_cos: its resonators were 85 cents flat two octaves down).
             Groove low;
             low.init();
@@ -2296,8 +2296,8 @@ int main() {
                 for (size_t i = 0; i < b.size(); i++) re += b[i] * std::cos(w * double(i)), im += b[i] * std::sin(w * double(i));
                 if (re * re + im * im > best) best = re * re + im * im, cents = c;
             }
-            t.check("CLOCHES: a low note in tune", std::fabs(cents) <= 10.0);
-            t.check("CLOCHES let go: rings on", rms(metal(0, true)) > 0.25 * rms(shapes[0]));
+            t.check("METAL: a low note in tune", std::fabs(cents) <= 10.0);
+            t.check("METAL let go: rings on", rms(metal(0, true)) > 0.25 * rms(shapes[0]));
         }
         // The three engines of TRK 2: each new setting changes the sound, none louder.
         for (int engine : {kBass, kPiano, kPad}) {

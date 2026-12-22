@@ -207,16 +207,36 @@ int text_length(const char *s) {
     while (s[n]) n++;
     return n;
 }
+// A value near a round one (simon): turn up to reach it, turn down, or right on it. One character of the text each,
+// drawn by put_text (Enaga's font has no such signs).
+constexpr char kTurnUp = 1, kTurnDown = 2, kRightOn = 3;
+
+// Text as it is, with the three signs above: a triangle up, a triangle down, a line.
+void put_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey) {
+    char plain[32];
+    int n = 0, at = -1;
+    for (; s[n] && n < 31; n++) {
+        const bool sign = s[n] >= kTurnUp && s[n] <= kRightOn;
+        if (sign) at = n;
+        plain[n] = sign ? ' ' : s[n];
+    }
+    if (at < 0) { canvas.text(x, y, s, grey); return; }
+    plain[n] = 0;
+    canvas.text(x, y, plain, grey);
+    x += 6 * at;
+    if (s[at] == kRightOn) { canvas.rect(x + 1, y + 3, 4, 1, grey); return; }
+    for (int k = 0; k < 3; k++) canvas.rect(x + 2 - k, s[at] == kTurnUp ? y + 2 + k : y + 4 - k, 1 + 2 * k, 1, grey);
+}
 // Text on the screen, in the language chosen (lang.hpp: French as written, else its English): at x, centred on
 // mid, or ending at right.
-void say(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey) { canvas.text(x, y, tr(s), grey); }
+void say(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey) { put_text(canvas, x, y, tr(s), grey); }
 void say_mid(enaga::Canvas &canvas, int mid, int y, const char *s, uint8_t grey) {
     s = tr(s);
-    canvas.text(mid - 3 * text_length(s), y, s, grey);
+    put_text(canvas, mid - 3 * text_length(s), y, s, grey);
 }
 void say_right(enaga::Canvas &canvas, int right, int y, const char *s, uint8_t grey) {
     s = tr(s);
-    canvas.text(right - 6 * text_length(s), y, s, grey);
+    put_text(canvas, right - 6 * text_length(s), y, s, grey);
 }
 // A number in small digits (3 by 5 pixels, a pixel apart), ending at right: the track's volume by its name.
 void tiny_number(enaga::Canvas &canvas, int right, int y, int v, uint8_t grey) {
@@ -240,7 +260,7 @@ void bottom_text(enaga::Canvas &canvas, const char *s, uint8_t grey) {
     int n = 0;
     while (s[n]) n++;
     if (n <= 10) { big_text(canvas, 2, 104, s, grey, 2); return; }
-    if (n <= 21) { canvas.text(2, 110, s, grey); return; }
+    if (n <= 21) { put_text(canvas, 2, 110, s, grey); return; }
     int cut = 21;                                      // two lines, cut at a space
     while (cut > 0 && s[cut] != ' ') cut--;
     if (cut == 0) cut = 21;
@@ -256,7 +276,7 @@ void big_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey, 
     uint8_t *px = canvas.data() + kTop * ENAGA_SCREEN_W;
     uint8_t saved[kH * ENAGA_SCREEN_W], glyphs[kH * ENAGA_SCREEN_W];
     for (int i = 0; i < kH * ENAGA_SCREEN_W; i++) { saved[i] = px[i]; px[i] = 0; }
-    canvas.text(0, kTop, s, 15);
+    put_text(canvas, 0, kTop, s, 15);
     for (int i = 0; i < kH * ENAGA_SCREEN_W; i++) { glyphs[i] = px[i]; px[i] = saved[i]; }
     for (int j = 0; j < kH; j++)
         for (int i = 0; i < ENAGA_SCREEN_W / scale; i++)
@@ -1503,7 +1523,7 @@ public:
     bool is_arp(int t) const { return !song_owner() && t == 7 && arp_track(); }
 
     // DUB (simon: one knob, 127 steps): OFF, a beat's time by its name on it (a dot = dotted), near one (2 steps or
-    // less) its name with ~, else the number.
+    // less) its name after an arrow, up or down to it, and a line on it; else the number.
     static void dub_text(char *out, int v) {
         static const char *const kNames[Dub::kMarks] = {"OFF", "1/32", "1/16", "1/8", "1/8.", "1/4", "1/4.", "1/2"};
         int i = 0;
@@ -1511,7 +1531,7 @@ public:
         for (int k = 1; k < Dub::kMarks; k++) {
             const int d = v - Dub::kMarkAt[k];
             if (d >= -2 && d <= 2) {
-                if (d != 0) out[i++] = '~';
+                out[i++] = d < 0 ? kTurnUp : d > 0 ? kTurnDown : kRightOn;
                 for (const char *n = kNames[k]; *n; n++) out[i++] = *n;
                 out[i] = 0;
                 return;

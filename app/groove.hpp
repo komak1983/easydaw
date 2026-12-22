@@ -980,6 +980,7 @@ public:
     }
     // As made: 0 (off), FREQUENCE 127 (wide open).
     // The voices' lanes of settings they have no use for hold their own: VIBRATO and RETARD VIB as the others', and
+    static constexpr int kScratch = kArpSpeed;         // the voices' SCRATCH (C3, -64..64): the hand on the sound, 12 ms a unit; 0: let go
     static constexpr int kVoiceFrom = kBassOctave;      // SPLIT: CHUTE HAUT (C4, -64..64); KEY: GLISSE (C4)
     static constexpr int kVoiceVary = kBassWidth;       // SPLIT, KEY: VARIATION (D2)
     static constexpr int strip_start(int l) { return l < kTrackCount * kStripSettings && l % kStripSettings == kFreq ? kSoundMax : 0; }
@@ -991,7 +992,7 @@ public:
     // ENV FILTRE is two-way, -64 (each note closes the filter) to 64 (opens it); the others 0-127.
     static constexpr bool strip_two_way(int l) {   // (and the drums' PUNCH, on their POMPE's lane)
         return l < kTrackCount * kStripSettings && (l % kStripSettings == kFilterEnv || l % kStripSettings == kBend || l % kStripSettings == kRobotVoice || l == kDrums * kStripSettings + kDuck ||
-                                                       l == kVoice * kStripSettings + kVoiceFrom);
+                                                       l == kVoice * kStripSettings + kVoiceFrom || (is_voice(l / kStripSettings) && l % kStripSettings == kScratch));
     }
     static constexpr bool strip_channel(int l) {
         return l < kTrackCount * kStripSettings && (l % kStripSettings == kMidiOut || l % kStripSettings == kMidiIn);
@@ -1014,6 +1015,7 @@ public:
         const int m = strip_movement(track, k, step);
         return m != kNoMovement ? m : strip_get(track, k);
     }
+    void set_hand(int track) { hand_live_ = track; }   // SCRATCH under the hand now, on this track (-1: none): not played from its steps
     int strip_now(int track, int k) const {
         const int l = strip_lane(track, k);
         if (l < 0) return 0;
@@ -1941,6 +1943,10 @@ private:
     int voice_setting(int track, int k, int step) const;
     float roll_dice();                                 // 0 to 1
     VoiceMoves voice_moves(int track) const;
+    // SCRATCH recorded: a place a step, the last the hand had in it; played again, the hand goes there along the step.
+    struct HandPlayed { float now = 0.0f, from = 0.0f; int to = 0; float gone = 0.0f; } hand_played_[kVoiceTracks];
+    float hand_place(int track, int slot, uint32_t frames);
+    volatile int hand_live_ = -1;
     // Audio context writes:
     volatile uint32_t fired_[kTrackCount][kRows] = {};
     volatile int playhead_[kTrackCount][kRows] = {};   // set in the constructor

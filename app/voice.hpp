@@ -37,6 +37,7 @@ struct VoiceShape {
 struct VoiceMoves {
     float vibrato = 0.0f;       // VIBRATO: semitones either way
     float wait = 0.0f;          // RETARD VIB: frames (24 kHz) before it comes in
+    float hand = 0.0f;          // SCRATCH: the hand on the sound, how far it pulled it (its frames, back or on); 0: let go
     bool any = false;
 };
 
@@ -66,7 +67,7 @@ public:
     // The same with what moves on this piece alone: its pitch coming from elsewhere (GLISSE, CHUTE HAUT), VIBRATO.
     // The pitch swings evenly around the note, so a loop stays with the tempo.
     void render_moved(float *out, uint32_t frames, float ratio, const VoiceMoves &m);
-    bool moved() const { return away_ != 0.0f; }
+    bool moved() const { return away_ != 0.0f || hand_ != 0; }
     // Just started: `semitones` off its note, back to it in about 3 times `seconds`.
     void come_from(float semitones, float seconds) { away_ = semitones, home_ = 1.0f / (seconds * 24000.0f); }
     // LOOPER: its settings changed while it goes round (heard at once, the filter and pitch glide a little).
@@ -117,6 +118,11 @@ private:
     bool looping_ = false;                     // LOOPER
     float away_ = 0.0f, home_ = 0.0f;          // semitones off the note, and how fast it comes back (come_from)
     float swing_ = 0.0f;                       // VIBRATO's turn
+    // SCRATCH: 0 plays alone, 1 the hand on it, 2 let go and on its way back (render_hand).
+    uint8_t hand_ = 0;
+    float hand_want_ = 0.0f, hand_last_ = 0.0f, hand_at_ = 0.0f, hand_speed_ = 0.0f, hand_from_ = 0.0f, hand_gain_ = 1.0f, hand_mix_ = 0.0f;
+    uint32_t hand_still_ = 0;
+    void render_hand(float *out, uint32_t frames);
     float level_was_ = -1.0f;                  // its VOLUME as last heard, while it changes (-1: it doesn't)
     float was_from_ = 0.0f, was_to_ = -1.0f;   // its DEBUT and FIN as last heard, when just moved (was_to_ -1: not)
     void read_loop(float *buf, uint32_t n, float lo, float hi, float *pos_io, float *fade_io, float fall, float level) const;

@@ -50,6 +50,7 @@ EASYDAW_STEP_CODE void SliceVoice::start(const float *data, const volatile uint3
     out_fade_ = 1.0f;
     looping_ = shape.loop && grain <= 0.0f;
     away_ = swing_ = 0.0f;
+    hand_ = 0, hand_want_ = 0.0f;
     level_was_ = was_to_ = -1.0f;
     seam_ = enaga::dsp::clamp(shape.seam, 0.001f, 0.5f) * kSoundRate;   // (in the sound's frames)
     ratio_ = ratio * kSoundPerFrame;
@@ -283,6 +284,7 @@ void SliceVoice::render_body(float *out, uint32_t frames) {
         gate_ -= int32_t(frames);
         if (gate_ <= 0) { gate_ = 0; released_ = true; }
     }
+    if ((hand_ || hand_want_ != 0.0f) && grain_ <= 0.0f) { render_hand(out, frames); return; }
     if (looping_) { render_loop(out, frames); return; }
     if (grain_ > 0.0f) { render_grains(out, frames); return; }
     if (reverse_) {                        // backwards: from the end down to the start
@@ -368,6 +370,7 @@ EASYDAW_SMALL_CODE void SliceVoice::render_moved(float *out, uint32_t frames, fl
             swing_ = swing_ >= 1.0f ? swing_ - 1.0f : swing_;
         }
         const float r = off == 0.0f ? ratio * swing : ratio * swing * enaga::dsp::semitones(off);
+        hand_want_ = m.hand;
         render_bent(out, n, r);
         out += n, frames -= n;
     }
@@ -420,6 +423,80 @@ void SliceVoice::finish(float *buf, uint32_t n, float *out) {
     }
     if (robot_ > 0.0f) robot_block(buf, n);   // ROBOT: a singing comb
     enaga_add(out, buf, int(n));
+}
+
+// SCRATCH (simon): the hand on the record. The place read follows the hand, back and on, softly (its speed never jumps,
+// so neither does the wave); no sound where it stands still. Let go: a loop is again where it would have been without the
+// hand, on the beat; a sound that plays once goes on from there, back to its own speed.
+void SliceVoice::render_hand(float *out, uint32_t frames) {
+    constexpr float kFollow = 1.0f / 600.0f, kMost = 8.0f, kStill = 0.02f, kEdge = 240.0f;   // (25 ms; 4 times its speed at most)
+    const float top = float(*length_) - 2.0f, lo = looping_ ? start_ : 0.0f, hi = end_ < top ? end_ : top, span = hi - lo;
+    if (top < 1.0f || span < 512.0f) { active_ = false; return; }
+    const float dir = reverse_ ? -1.0f : 1.0f, own = dir * ratio_;
+    if (!hand_) {                              // the hand comes down: it brakes to a stop from the speed it had
+        hand_ = 1, hand_at_ = position_, hand_speed_ = own, hand_gain_ = 1.0f, hand_mix_ = 0.0f, hand_still_ = 0;
+        hand_from_ = position_ + own / kFollow - dir * hand_want_;
+    }
+    if (hand_want_ != 0.0f) hand_last_ = hand_want_, hand_still_ = 0;
+    else hand_still_ += frames;                // (going through 0 is no letting go: 60 ms there is)
+    if (hand_ == 1 && hand_still_ > 1440) hand_ = 2;
+    else if (hand_ == 2 && hand_want_ != 0.0f) hand_ = 1, hand_from_ = hand_at_ + hand_speed_ / kFollow - dir * hand_want_, hand_mix_ = 0.0f;
+    const float *const d = data_;
+    while (frames > 0 && active_) {
+        const uint32_t n = frames < 32 ? frames : 32;
+        float at[32], buf[32], speed = hand_speed_, pos = hand_at_;
+        if (hand_ == 1 || looping_) {
+            float to = hand_from_ + dir * hand_last_;
+            if (!looping_) to = to < lo ? lo : to > hi ? hi : to;
+            for (uint32_t i = 0; i < n; i++) {
+                speed += kFollow * (kFollow * (to - pos) - 2.0f * speed);
+                speed = speed > kMost ? kMost : speed;
+                speed = speed < -kMost ? -kMost : speed;
+                pos += speed;
+                at[i] = pos;
+            }
+        } else {
+            for (uint32_t i = 0; i < n; i++) speed += (own - speed) * (1.0f / 480.0f), pos += speed, at[i] = pos;
+        }
+        const float power = speed * speed, gain = power / (power + kStill), step = (gain - hand_gain_) / float(n);
+        float g = hand_gain_;
+        for (uint32_t i = 0; i < n; i++) {
+            float p = at[i];
+            if (looping_) p = p >= hi ? p - span : p < lo ? p + span : p;
+            p = p < 0.0f ? 0.0f : p > top ? top : p;
+            const uint32_t k = uint32_t(p);
+            const float t = p - float(k), low = p - lo, high = hi - p, near = low < high ? low : high;
+            const float edge = near <= 0.0f ? 0.0f : near < kEdge ? near * (1.0f / kEdge) : 1.0f;
+            g += step;
+            buf[i] = (d[k] + (d[k + 1] - d[k]) * t) * g * edge * velocity_;
+        }
+        if (looping_) {                        // (round: the hand's own place with it)
+            const float round = pos >= hi ? -span : pos < lo ? span : 0.0f;
+            pos += round, hand_from_ += round;
+        }
+        hand_at_ = pos, hand_speed_ = speed, hand_gain_ = gain;
+        if (looping_) {
+            // Meanwhile the loop goes on by itself, unheard; let go, it comes back in over 5 ms.
+            float alone[32], base = position_, fade = out_fade_;
+            read_loop(alone, n, lo, hi, &base, &fade, released_ ? fall_ : 0.0f, velocity_);
+            const float had = hand_mix_, more = hand_ == 2 ? 1.0f / 120.0f : 0.0f;
+            for (uint32_t i = 0; i < n; i++) {
+                const float m0 = had + more * float(i), mix = m0 > 1.0f ? 1.0f : m0;
+                buf[i] = buf[i] * (1.0f - mix) * out_fade_ + alone[i] * mix;
+            }
+            hand_mix_ = had + more * float(n), position_ = base, out_fade_ = fade;
+            if (fade <= 0.0f) active_ = false;
+            if (hand_mix_ >= 1.0f) hand_ = 0;
+        } else if (hand_ == 2) {
+            if (pos >= hi - 2.0f || (reverse_ && pos <= lo + 2.0f)) active_ = false;
+            const float off = speed - own;
+            if (off < 0.004f && off > -0.004f) hand_ = 0, position_ = pos;
+        }
+        finish(buf, n, out);
+        out += n, frames -= n, age_ += n;
+        if (hand_ == 0) break;
+    }
+    if (hand_ == 0 && frames > 0 && active_) hand_want_ = 0.0f, render_body(out, frames);
 }
 
 // LOOPER: round and round from start_ to end_ (backwards when reversed) until let go, then a 30 ms fade.

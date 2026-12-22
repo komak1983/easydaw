@@ -3671,6 +3671,20 @@ EASYDAW_SMALL_CODE VoiceMoves Groove::voice_moves(int track) const {
     return m;
 }
 
+EASYDAW_SMALL_CODE float Groove::hand_place(int track, int slot, uint32_t frames) {
+    HandPlayed &h = hand_played_[slot];
+    const int v = strip_now(track, kScratch);
+    if (v == 0 && h.to == 0 && h.now == 0.0f) return 0.0f;
+    if (track == hand_live_ || moved_now(kColStrip + strip_lane(track, kScratch)) == kNoMovement) h.now = h.from = float(v), h.gone = 1.0f;   // (the hand itself: at once)
+    else if (v != h.to) h.from = h.now, h.gone = 0.0f;
+    h.to = v;
+    if (h.gone < 1.0f) {
+        h.gone += float(frames) / step_frames(track, 0);
+        h.now = h.gone >= 1.0f ? float(v) : h.from + (float(v) - h.from) * h.gone;
+    }
+    return h.now;
+}
+
 void Groove::mix_voice(int track, float *left, float *right, uint32_t from, uint32_t n) {
     const uint32_t began = cycles();
     float mono[kRenderFrames];
@@ -3681,7 +3695,9 @@ void Groove::mix_voice(int track, float *left, float *right, uint32_t from, uint
     // next half way from it. A range ending between the two owes the second to the next one.
     const uint32_t bit = 1u << live_slot, owed = voice_owed_ & bit ? 1u : 0u, m = (n - owed + 1) / 2;
     const float bent = bend(track, n);                 // PITCH
-    const VoiceMoves moves = voice_live_[live_slot] ? voice_moves(track) : VoiceMoves();
+    VoiceMoves moves = voice_live_[live_slot] ? voice_moves(track) : VoiceMoves();
+    moves.hand = hand_place(track, live_slot, n) * (0.012f * float(ENAGA_SAMPLE_RATE));
+    moves.any = moves.any || moves.hand != 0.0f;
     for (int k = 0; k < kVoicePolyphony; k++) {        // only the voices started and not over yet (as mix_keys)
         if (!(voice_live_[live_slot] & (1u << k))) continue;
         SliceVoice &v = voices_[live_slot][k];

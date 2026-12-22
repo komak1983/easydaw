@@ -201,6 +201,9 @@ void easydaw_robot(float *x, uint32_t n, float *ring, uint32_t mask, uint32_t *a
                    float gain, float mix, float rs);
 float easydaw_fade_out(float *x, uint32_t n, float fade, float fall, float level);
 float easydaw_fade_in(float *x, uint32_t n, float f, float rise);
+void easydaw_hand_pull(float *at, uint32_t n, float *state, float to, float follow, float most);
+void easydaw_hand_read(float *out, const float *d, const float *at, uint32_t n, float lo, float hi, float round, float top, float g,
+                       float step);
 void easydaw_loop_seam(float *out, const float *d, uint32_t n, float *state, float lo, float hi, float step,
                        float inv_seam, float fall, float level);
 float easydaw_end_read(float *out, const float *d, uint32_t n, float pos, float step, float end, float inv_fade,

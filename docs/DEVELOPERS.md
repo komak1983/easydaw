@@ -15,7 +15,10 @@ développeurs). Servez-vous : tout est libre, copiez ce qui vous aide.*
 - Speed: [the cache is the bottleneck](#the-one-thing-to-know-the-cache-is-the-bottleneck-not-the-arithmetic),
   [what worked](#what-worked-in-order-of-gain-easydaw-mean-65---57--worst-block-113---74--estimated-unit-load),
   [keep the sound's code in the fast block](#keep-the-sounds-code-in-the-fast-block-check-it-after-every-change),
+  [order the hot code](#order-the-hot-code-spread-it-over-the-caches-sets),
   [compute the sound a little ahead](#absorbing-the-peaks-left-compute-the-sound-a-little-ahead-appaheadhpp),
+  [when the load stays high](#the-ring-lends-time-it-does-not-make-any-high-for-long),
+  [Enaga's 1 s limit](#enaga-drops-an-app-whose-main-loop-stops-for-a-second),
   [half the rate where the ear allows (24 kHz)](#half-the-rate-where-the-ear-allows-24-khz)
 - Compilers: [TI's cl6x for the hot loops](#loops-give-the-hot-ones-to-tis-compiler),
   [GCC does not pipeline](#loops-gcc-on-this-chip-does-not-pipeline),
@@ -63,12 +66,29 @@ lines collide: "layout noise").
    of each of its lines, so the step finds it in L2 (read as data a line costs half what a missed fetch does, and
    in blocks that have time). Grouping alone changed nothing here; it is what makes warming possible.
 
-Tried and not kept: one flag for everything (`-Os`: the misses fall, the arithmetic rises as much; `-O2`: noise),
-grouping whole hot functions without shrinking them, `-fno-unroll-loops` on the instruments' loops.
+6. **Keep the step under the playhead in one piece.** The per-step tables are `[lane][step]`: reading one step's
+   column touched a line per lane, 122 lines a block. `Groove::col_` is a dense copy of that column (`sync_column`),
+   and the audio reads nothing else (`moved_now`).
+7. **Shared work once.** The drums' kit effects run once on the whole kit, not once a pad; values that change only at
+   a hit are computed at the hit (`DrumVoice::keeps_`).
+8. **Once the hot loops are in cl6x, compile the rest smaller.** With the loops in `loops.ti.c`, unrolling what GCC
+   still builds costs more cache than it saves arithmetic: `drums`, `mods`, `voice`, `bass` and `chip` went from
+   `-O3 -funroll-loops` to `-O2 -fno-unroll-loops` (before cl6x the same change gained nothing). Two files stay as they
+   were because of GCC: `master.cpp` gets the [address bumped twice](#a-compiler-fault-to-look-for-an-address-bumped-twice),
+   `keys.cpp` an internal compiler error. Look for slow code that relied on `-O3` outside the audio (below, the watchdog).
+9. **Order the hot code** ([below](#order-the-hot-code-spread-it-over-the-caches-sets)). 8 and 9 together: 71.4 -> 67.9 % on a loaded song.
 
-Not done yet, and where the next points are: the per-step tables are `[lane][step]`, so reading one step's column
-touches a line per lane (122 lines a block here); a dense copy of the current column would cut that. Big functions
-are 30 to 40 % hot: the cold branches (other models, rare modes) could move out of line.
+Tried and not kept: one flag for everything (`-Os`: the misses fall, the arithmetic rises as much; `-O2`: noise),
+grouping whole hot functions without shrinking them. Moving the hot code to other memory (L2 as RAM, the shared RAM) was
+measured by Enaga's author and gains nothing (Enaga's `docs/design.md`).
+
+Not done yet, and where the next points are: a loaded song still touches about 250 KB in one block, as much as L2
+holds. Computing two blocks' worth per track at a time would fetch each instrument's code half as often (our guess:
+10 points or more on a loaded song) for 1.3 to 2.7 ms more latency. Big functions are 30 to 40 % hot: the cold branches
+(other models, rare modes) could move out of line.
+
+And when all that is not enough: measure the load all the time and play fewer notes above a limit (`set_lean` in
+`app.cpp`: 82 % on average) rather than click.
 
 ## Keep the sound's code in the fast block: check it after every change
 
@@ -79,6 +99,22 @@ outside, and the load crept back up. So after any change to audio code (a new fu
 then run `tools/hot_check.py`: it disassembles the built app, follows every call from the audio entry points
 (`render_job`, `audio`), and lists the functions that lie outside the block, the largest first, with the name to add.
 Add them and build again until it says ~0 KB. The script is short and app-agnostic apart from the two entry names: copy it.
+
+## Order the hot code: spread it over the cache's sets
+
+L2 has 512 sets of 4 lines, and a line can only go in the set its address gives (`address / 128 % 512`). A block that
+touches 5 lines of the same set fetches some of them again every time, even with room elsewhere. So the *order* of the
+functions in the fast block matters, not only their being in it. `tools/build.py` starts each `[hot]` name on a line of its
+own, so a function's place depends only on the ones before it, and the order in `tools/hot_text.txt` was computed:
+
+1. For several songs (every instrument at least once), empty the cache, run one block, and note the lines of code it
+   fetched: with an empty cache that is exactly what the block touches. Do it for 20 blocks or so.
+2. Take the lines it touches outside the hot code (data, firmware) as fixed.
+3. Search for the order (swap two names, keep it if better) where the fewest sets hold more than 4 lines.
+
+On a song that was not used to find the order, with the flags of point 8 above: 51.4 -> 48.7 %. **The order belongs to
+one build of the code**: after merging another branch's audio code the same list gave 51.0 %, and computed again 47.1 %.
+Compute it last, once everything is merged. For a small change, put the new names at the end of `[hot]`.
 
 ## Absorbing the peaks left: compute the sound a little ahead (`app/ahead.hpp`)
 
@@ -93,6 +129,65 @@ by the same amount (the steps keep their timing; Enaga's MIDI and SYNC clock out
 `audio_load()` then measures only the copy: the app keeps its own figures (`Ahead::load_average`, `clicks`).
 Emulator check: the same samples as before, 2 blocks later; with 1.3 blocks of work added to every 16th
 (about 1.7 blocks in all), 48 clicks in 2 s without the ring, none with it.
+
+### The ring lends time, it does not make any: high for long
+
+A ring absorbs peaks. If every block is heavy, nothing pays the loan back, and how it fails matters. We measured it by
+adding a busy wait to every job until the load reaches a target (a loaded song, clicks in 2 s, 1500 blocks):
+
+| load aimed at | first version | now |
+|---|---|---|
+| 78 % | 0 | 0 |
+| 80 % | 0 | 2 |
+| 82 % | 97 | 1 |
+| 88 % | not measured | 21 |
+| 90 % | 1425 | not measured |
+| 94 % | not measured | 172 |
+
+(Over 6 s at 80 %: none with the first version, 1 now.) So **plan for 80 % on average, not 100**: the screen, the LEDs and
+the firmware need the rest. The first version fell off a cliff: once a block was late, it was still computed, though its
+time was past, so the next one was late too, and every block stayed silent until the load fell. Now a block that played
+silent is left out, its ticks go to the next job (a note starts a block late, never lost), and one lost block gives
+the lead back (`Ahead::skip_past`, `take_lead`; host test `app/tests/ahead.cpp`).
+
+### What holds the main context while the sound waits
+
+- **LEDs**: each one changed is 5 bytes sent and waited for, 0.1 ms. On a beat 8 to 20 change: up to 2 ms.
+- **Enaga's main loop sleeps after each pass until the next interrupt.** A block filed *during* a pass is not computed
+  at the end of it but a whole block later. The two together made 3 blocks come due at once on some beats.
+
+So `render_pending()` is not only at the top of `update()` and `draw()`: also in the middle of `lights()` and at the end of
+`update()`. Call it between any two pieces of work of a millisecond or so.
+
+### Enaga drops an app whose main loop stops for a second
+
+"APP NOT RESPONDING": the main loop stuck for more than 1 s. Work that takes 0.3 s in silence takes far longer under a
+song, since the sound interrupts it. In EasyDAW, finding the pitch of a 16 s loop recorded over a song (`find_pitch`)
+passed 1 s and the app was stopped in the middle of the music. Four sums side by side in one cl6x loop
+(`easydaw_pitch_diffs`, same result to the bit) brought it to 0.36 s with a song at 60 %, 0.73 s at 80 %. **Try every long
+job of the main context while the most loaded song plays**, not in silence.
+
+### Nothing written to the card while playing
+
+Enaga writes about 2 MB a second and a card may pause for a third of a second; meanwhile the main context computes no
+sound. The slow memory is the buffer: EasyDAW uses 40 MB of the 124 an app has, and every recorded sound of the open
+song plays from there anyway. So a sound recorded, loaded or emptied during play is only *marked* (`SoundKeeper`,
+`app/storage.hpp`), and written once the music stops, 8 KB at a time with Enaga's background writes:
+
+- PLAY can come back in the middle: the file waits where it is and goes on at the next STOP.
+- Each file is written as `NAME.NEW`, then takes the old one's place through `NAME.TMP`, which Enaga reads when `NAME` is
+  missing: a power cut leaves the old sound or the new one.
+- Another song asked, or a paste: the sounds go first. Leaving the app or an empty battery: Enaga calls `stop()`, which has 3 s
+  in all; the song first, then the sounds.
+- The price: a crash or a power cut before STOP loses what was recorded since the last one.
+
+Emulator, a busy wait standing for the card's speed (its own answers at once), a song at 76 %: 3 clicks around keeping a loop
+while playing before, none now. Still on the card during play, because asked: a recording loaded from the list, a paste, CHANSON,
+the live recording; and the song itself once, when the batteries get low.
+
+A crash can't save anything: Enaga drops an app that hangs without calling it again (`apps_drop`), and `audio()` may not touch
+the card. The slow memory is not cleared when the app starts again, though (only `.bss` is), so its data could be
+found there as long as the unit stays on. Not done, not tested.
 
 ## Half the rate where the ear allows: 24 kHz
 
@@ -162,6 +257,22 @@ that moves the registers about). In EasyDAW it wrote each row's playhead one row
 table, which the audio read as "a pad was pressed": a soft kick at every step, on the unit and in the emulator,
 never in the host tests. `tools/build.py` disassembles every link and stops on that pair (`twice_bumped`); copy it.
 The cure at the place it names: write the access another way (a pointer to the row taken before the loop).
+
+## Clicks and bursts: what moves a setting while it sounds
+
+Found by turning every setting, one at a time, on a held note (the engine built for the PC, the third difference of the
+wave compared with the steady sound's) and by automations' far jumps:
+
+- An effect turned on or off: fade from the sound without it over one block (`cross_in`, `app/lift.hpp`). Its
+  memories start at zero and its level is not the dry one's: at once, it is a step. Off: one block more, faded out.
+- An amount that moves by blocks: compute the block with the last amount and with the new one, fade between them, only
+  while it moves (`squeezed`, CORPS). The steady sound stays the same to the bit, and costs the same.
+- A resonant filter's coefficients must go together. `g` and `a = 1 / (1 + g (g + k))` glided straight, each on its own,
+  are far apart half way when the cutoff jumps by octaves in a block: the filter is unstable there, and a burst at full
+  level comes out (ENV FILTRE did, even at +16). Cut the block in pieces when the cutoff jumps by more than 1.5
+  (`filter_jump`). The burst also shows as a volume dip: the limiter holds everything down after it.
+- A level measured to bring a drive back must follow at once while the drive moves: slower, it lets a peak through.
+- Recording over an automation: write the hand's value on the step to come too (`keep_ahead`), before the audio reads it.
 
 ## Encoders: one detent an event, accelerate by the time between detents
 

@@ -46,6 +46,26 @@ struct SoundName {
     explicit SoundName(int row) { text[3] = char('1' + row); }
 };
 
+// 16-bit, little-endian, byte by byte
+void to_pcm(uint8_t *out, const float *frames, uint32_t count) {
+    for (uint32_t i = 0; i < count; i++) {
+        float x = frames[i] * 32767.0f;
+        x = x > 32767.0f ? 32767.0f : x < -32768.0f ? -32768.0f : x;
+        const int16_t v = int16_t(x);
+        out[2 * i] = uint8_t(uint16_t(v) & 0xFF);
+        out[2 * i + 1] = uint8_t(uint16_t(v) >> 8);
+    }
+}
+
+// The file's path with an ending more: ".NEW" while it is written, ".TMP" what Enaga reads when the name is missing.
+void ending_path(const char *name, const char *ending, char *out, uint32_t max) {
+    data_path(name, out, max);
+    uint32_t n = 0;
+    while (out[n]) n++;
+    while (*ending && n + 1 < max) out[n++] = *ending++;
+    out[n] = 0;
+}
+
 }  // namespace
 
 void set_slot(int slot) { g_slot = slot < 0 ? 0 : slot >= kSlots ? kSlots - 1 : slot; }
@@ -259,18 +279,12 @@ uint32_t load_sound(int row, float *out, uint32_t max, uint8_t *scratch) {
 void forget_sound(int row) { forget_wav(SoundName(row).text); }
 
 bool save_wav(const char *name, const float *frames, uint32_t count, uint8_t *scratch) {
-    if (count > kVoiceMaxFrames) count = kVoiceMaxFrames;
+    if (count > kLoopMaxFrames) count = kLoopMaxFrames;   // (6 s before: a longer loop came back cut)
     enaga::wav::Format format;
     format.channels = 1;
     format.bits = 16;
     enaga::wav::header(scratch, format, 2u * count);
-    for (uint32_t i = 0; i < count; i++) {
-        float x = frames[i] * 32767.0f;
-        x = x > 32767.0f ? 32767.0f : x < -32768.0f ? -32768.0f : x;
-        const int16_t v = int16_t(x);
-        scratch[kHeader + 2 * i] = uint8_t(uint16_t(v) & 0xFF);       // little-endian, byte by byte
-        scratch[kHeader + 2 * i + 1] = uint8_t(uint16_t(v) >> 8);
-    }
+    to_pcm(scratch + kHeader, frames, count);
     return save_bytes(name, scratch, kHeader + 2u * count);
 }
 
@@ -322,6 +336,126 @@ void forget_wav(const char *name) {
     char path[ENAGA_FILE_PATH_MAX + 1];
     data_path(name, path, sizeof path);
     enaga::files::remove(path);
+}
+
+bool SoundKeeper::init() {
+    piece_ = new uint8_t[kPiece];
+    return piece_ != nullptr;
+}
+
+void SoundKeeper::mark(const char *name, const float *frames, uint32_t count) {
+    failed_ = false;
+    int i = 0;
+    for (; i < count_; i++) {
+        int k = 0;
+        while (name[k] && entries_[i].name[k] == name[k]) k++;
+        if (name[k] == entries_[i].name[k]) break;
+    }
+    if (i == kMost) return;                            // (never: there are 19 names)
+    if (i == count_) count_++;
+    else if (i == 0) let_go();                         // being written: from its start again
+    Entry &e = entries_[i];
+    int k = 0;
+    for (; name[k] && k + 1 < int(sizeof e.name); k++) e.name[k] = name[k];
+    e.name[k] = 0;
+    e.frames = frames, e.count = count > kLoopMaxFrames ? kLoopMaxFrames : count;
+}
+
+// The file under way closed where it is and taken away.
+void SoundKeeper::let_go() {
+    if (!file_.is_open()) return;
+    if (busy_) cancelled_++;                           // (its answer comes now or later: not the next piece's)
+    busy_ = false;
+    file_.close();
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    ending_path(entries_[0].name, ".NEW", path, sizeof path);
+    enaga::files::remove(path);
+}
+
+void SoundKeeper::drop_first() {
+    for (int i = 1; i < count_; i++) entries_[i - 1] = entries_[i];
+    count_--;
+}
+
+void SoundKeeper::fail() {
+    let_go();
+    failed_ = fresh_ = true;
+}
+
+void SoundKeeper::forget() {
+    if (count_ > 0) let_go();
+    count_ = 0;
+    failed_ = fresh_ = false;
+}
+
+void SoundKeeper::written(int32_t result) {
+    if (cancelled_ > 0 && result == ENAGA_FILE_CANCELLED) { cancelled_--; return; }
+    busy_ = false;
+    if (result != int32_t(asked_)) fail();
+}
+
+bool SoundKeeper::open_first() {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    ending_path(entries_[0].name, ".NEW", path, sizeof path);     // (Enaga makes the folders it needs)
+    at_ = 0;
+    return file_.open(path, ENAGA_FILE_WRITE) >= 0;
+}
+
+// Written whole: NAME.NEW becomes NAME.TMP, NAME goes, NAME.TMP becomes NAME (Enaga reads NAME.TMP while NAME is missing).
+bool SoundKeeper::put_in_place() {
+    char made[ENAGA_FILE_PATH_MAX + 1], spare[ENAGA_FILE_PATH_MAX + 1], path[ENAGA_FILE_PATH_MAX + 1];
+    ending_path(entries_[0].name, ".NEW", made, sizeof made);
+    ending_path(entries_[0].name, ".TMP", spare, sizeof spare);
+    data_path(entries_[0].name, path, sizeof path);
+    if (file_.close() < 0) return false;
+    enaga::files::remove(spare);
+    if (enaga::files::rename(made, spare) < 0) return false;
+    enaga::files::remove(path);
+    return enaga::files::rename(spare, path) >= 0;
+}
+
+void SoundKeeper::step(bool may) {
+    if (!may || busy_ || failed_ || count_ == 0) return;
+    const Entry &e = entries_[0];
+    if (e.count == 0) {
+        forget_wav(e.name);
+        drop_first();
+        return;
+    }
+    if (!file_.is_open()) {
+        if (!open_first()) fail();
+        return;
+    }
+    if (at_ >= e.count) {
+        if (put_in_place()) drop_first(); else fail();
+        return;
+    }
+    uint32_t n = 0;
+    if (at_ == 0) {
+        enaga::wav::Format format;
+        format.channels = 1;
+        format.bits = 16;
+        enaga::wav::header(piece_, format, 2u * e.count);
+        n = kHeader;
+    }
+    uint32_t frames = (kPiece - n) / 2u;
+    if (frames > e.count - at_) frames = e.count - at_;
+    to_pcm(piece_ + n, e.frames + at_, frames);
+    asked_ = n + 2u * frames;
+    at_ += frames;
+    busy_ = true;
+    if (file_.write<&SoundKeeper::written>(piece_, asked_, this) < 0) { busy_ = false; fail(); }
+}
+
+void SoundKeeper::all(uint8_t *scratch, uint32_t limit_ms) {
+    if (count_ > 0) let_go();
+    const uint32_t from = enaga::ms();
+    while (count_ > 0 && enaga::ms() - from < limit_ms) {
+        const Entry &e = entries_[0];
+        if (e.count == 0) forget_wav(e.name);
+        else if (!save_wav(e.name, e.frames, e.count, scratch)) { failed_ = true; return; }
+        drop_first();
+    }
 }
 
 }  // namespace easydaw

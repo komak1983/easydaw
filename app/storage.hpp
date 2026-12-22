@@ -4,6 +4,8 @@
 
 #include <cstdint>
 
+#include <enaga/files.hpp>
+
 namespace easydaw {
 
 // Room these need for a whole file: the WAV header and kVoiceMaxFrames of 16-bit samples.
@@ -65,5 +67,47 @@ int load_language();
 bool save_debug(const void *data, uint32_t bytes);
 bool save_bytes(const char *name, const void *data, uint32_t bytes);
 bool load_bytes(const char *name, void *data, uint32_t bytes);
+
+
+// The recorded sounds changed since they were last on the card. They play from RAM; writing 1.5 MB holds the main loop
+// for the better part of a second, a click in a full song, so nothing is written while the music plays (simon): marked
+// then, written once stopped, 8 KB at a time in the background. PLAY can come back at any moment: the file waits where it is.
+// Each is written beside the old one and takes its place whole: a power cut leaves the old or the new. Main context only.
+class SoundKeeper {
+public:
+    bool init();
+    // That file of the song is to hold these frames (they stay where they are, only changed with another mark); 0: deleted.
+    void mark(const char *name, const float *frames, uint32_t count);
+    bool pending() const { return count_ > 0; }
+    // The next piece, if there is one and the card may be written (often: from update()).
+    void step(bool may);
+    // All that is left, at once, using scratch (sound_file_bytes() long); none begun after limit_ms.
+    void all(uint8_t *scratch, uint32_t limit_ms);
+    void forget();                       // none of them any more (their song deleted)
+    // The card refused: nothing more is tried until a new mark or retry(). fresh_failure(): once for each.
+    bool failed() const { return failed_; }
+    bool fresh_failure() { const bool f = fresh_; fresh_ = false; return f; }
+    void retry() { failed_ = false; }
+
+private:
+    static constexpr int kMost = 24;     // 8 drums, 3 voices, 8 loops
+    static constexpr uint32_t kPiece = 8192;
+    struct Entry { char name[13]; const float *frames; uint32_t count; };
+    void written(int32_t result);
+    void let_go();
+    void drop_first();
+    void fail();
+    bool open_first();
+    bool put_in_place();
+
+    Entry entries_[kMost] = {};
+    int count_ = 0;
+    enaga::files::File file_;
+    uint8_t *piece_ = nullptr;
+    uint32_t at_ = 0;                    // frames of the first entry handed to the card
+    uint32_t asked_ = 0;                 // bytes of the piece under way
+    int cancelled_ = 0;                  // answers still to come from files closed before their piece was written
+    bool busy_ = false, failed_ = false, fresh_ = false;
+};
 
 }  // namespace easydaw

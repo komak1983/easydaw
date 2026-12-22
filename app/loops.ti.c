@@ -846,6 +846,44 @@ void easydaw_choir(float *restrict x, uint32_t n, float *restrict state, uint32_
     state[0] = l1, state[1] = b1, state[2] = l2, state[3] = b2, state[4] = br, *seed_io = seed;
 }
 
+/* (main context, once a recording: 40,000 differences each 20 ms of sound; one at a time by GCC a 16 s loop held the
+ * main context past the second Enaga allows. Four sums side by side: each in the same order, the same result.) */
+void easydaw_pitch_diffs(const float *restrict lo, uint32_t win, float *restrict d, uint32_t count) {
+    for (uint32_t t = 0; t < count; t += 4) {
+        const float *restrict at = lo + t + 1;
+        float d0 = 0.0f, d1 = 0.0f, d2 = 0.0f, d3 = 0.0f;
+        for (uint32_t j = 0; j < win; j++) {
+            const float x = lo[j], e0 = x - at[j], e1 = x - at[j + 1], e2 = x - at[j + 2], e3 = x - at[j + 3];
+            d0 += e0 * e0;
+            d1 += e1 * e1;
+            d2 += e2 * e2;
+            d3 += e3 * e3;
+        }
+        d[t] = d0, d[t + 1] = d1, d[t + 2] = d2, d[t + 3] = d3;
+    }
+}
+
+void easydaw_sing(float *restrict x, uint32_t n, float *restrict state, uint32_t *restrict seed_io, const float *restrict k) {
+    float g = state[0], l1 = state[1], b1 = state[2], l2 = state[3], b2 = state[4], l3 = state[5], b3 = state[6];
+    const float glot = k[0], air = k[1], f1 = k[2], f2 = k[3], f3 = k[4], d1 = k[5], d2 = k[6], d3 = k[7];
+    const float a1 = k[8], a2 = k[9], a3 = k[10];
+    uint32_t seed = *seed_io;
+    for (uint32_t i = 0; i < n; i++) {
+        g += glot * (x[i] - g);
+        seed = seed * 1664525u + 1013904223u;
+        const float src = g + air * (float)((int32_t)(seed >> 8) - (1 << 23));
+        l1 += f1 * b1;
+        b1 += f1 * (src - l1 - d1 * b1);
+        l2 += f2 * b2;
+        b2 += f2 * (src - l2 - d2 * b2);
+        l3 += f3 * b3;
+        b3 += f3 * (src - l3 - d3 * b3);
+        x[i] = a1 * b1 + a2 * b2 + a3 * b3;
+    }
+    state[0] = g, state[1] = l1, state[2] = b1, state[3] = l2, state[4] = b2, state[5] = l3, state[6] = b3;
+    *seed_io = seed;
+}
+
 void easydaw_wind_breath(float *restrict x, const float *restrict amp, uint32_t n, float *restrict lp_io,
                          uint32_t *restrict seed_io, float air) {
     uint32_t seed = *seed_io;

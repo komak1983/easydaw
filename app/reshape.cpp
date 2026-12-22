@@ -546,14 +546,11 @@ uint32_t Reshaper::throat(uint32_t half) {
 }
 // The grain bent as in a small amplifier, no louder; what is left to multiply it by.
 float Reshaper::drive(uint32_t n, float by) {
-    float peak = 1e-6f, was = 1e-9f, is = 1e-9f;
-    for (uint32_t i = 0; i < n; i++) peak = magnitude(now_[i]) > peak ? magnitude(now_[i]) : peak;
-    const float up = by / peak;
-    for (uint32_t i = 0; i < n; i++) {
-        const float x = now_[i], y = x * up / (1.0f + magnitude(x * up));
-        was += x * x, is += y * y, now_[i] = y;
-    }
-    return enaga::dsp::sqrt(was / is);
+    const float peak = easydaw_loudest(now_, n);
+    float was = 0.0f, is = 0.0f;
+    easydaw_bent(now_, own_, n, by / (peak + 1e-6f), &was, &is);
+    __builtin_memcpy(now_, own_, n * sizeof(float));
+    return enaga::dsp::sqrt((was + 1e-9f) / (is + 1e-9f));
 }
 
 // VOIX. Grains two periods long, each laid a period of the new pitch after the last. Each is the two periods round its place in

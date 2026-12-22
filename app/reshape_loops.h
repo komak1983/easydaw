@@ -16,6 +16,8 @@ void easydaw_between(const float *a, const float *b, float t, float *out, uint32
 void easydaw_lows(const float *x, float *out, uint32_t n);
 float easydaw_highs(const float *x, const float *low, float *out, uint32_t n);
 void easydaw_add_level(float *out, const float *x, float level, uint32_t n);
+float easydaw_loudest(const float *x, uint32_t n);
+void easydaw_bent(const float *x, float *out, uint32_t n, float up, float *was, float *is);
 void easydaw_picked(const float *table, float *out, uint32_t n, float step);
 #ifdef __cplusplus
 }

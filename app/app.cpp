@@ -6204,12 +6204,13 @@ private:
     // ETIREMENT and TRANSPOSE being worked out (shapes.hpp): a little each full pass, the sound's own jobs first. Stopped, the
     // result is heard as soon as its start is there; playing, the steps play it once it is whole.
     void watch_shapes() {
-        const bool playing = song_clock_.running();
+        const bool playing = song_clock_.running(), was = shapes_.busy();
         for (int k = playing ? 1 : 3; k > 0; k--) {
-            shapes_.step(playing ? 1 : 2, !playing, shape_from());
+            shapes_.step(playing ? 4 : 2, !playing, shape_from());
             if (!shapes_.busy()) break;
             render_pending();
         }
+        if (was && !shapes_.busy()) wave_key_[0] = 0xffffffffu;   // (drawn from its start only until now)
         if (shapes_.refused()) show_text("MEMOIRE PLEINE");
         if (!shapes_.took()) return;
         wave_key_[0] = 0xffffffffu;

@@ -3372,7 +3372,14 @@ void Groove::mix_drums(float *left, float *right, uint32_t from, uint32_t n) {
         if (drums_[s].active()) drums_[s].render_add(mono, m);
         if (over) drums_over_[s].render_add(mono, m);
         // CRUNCH (the drum's own, SYNTHESE): fewer samples, fewer steps, driven; ABIME (the kit's SON 3): how worn.
-        crunch(mono, m, float(drum_now(s)[kNowFx1]) * (1.0f / float(kAmountMax)), worn, &crush_count_[s], &crush_held_[s], nullptr, nullptr, true);
+        const float worn_out = float(drum_now(s)[kNowFx1]) * (1.0f / float(kAmountMax));
+        if (worn_out > 0.0f && m > 0) {                // (as loud with it as without: soft hats came out 7 dB up)
+            const float before = easydaw_energy(mono, m);
+            crunch(mono, m, worn_out, worn, &crush_count_[s], &crush_held_[s], nullptr, nullptr, true);
+            const float same = crush_same_[s].follow(before, easydaw_energy(mono, m), 2 * m);
+            easydaw_ramp(mono, m, crush_gain_[s], (same - crush_gain_[s]) / float(m));
+            crush_gain_[s] = same;
+        }
         flanger(s, mono, m, true);
         equalize(kDrums, s, mono, m, true, &kit);
         // The drum's own GAIN (8 as made, squared as a fader).
@@ -3775,6 +3782,9 @@ void Groove::mix_bass(int track, float *left, float *right, uint32_t from, uint3
         const bool owed = (bass_owed_ & (1u << m)) != 0;
         const uint32_t made = (n - (owed ? 1u : 0u) + 1) / 2;
         render_bass(track, half, made, n);
+        const float soft = tamed(track, n), was = room_was_[m];
+        room_was_[m] = soft;
+        if (made > 0 && (soft < 1.0f || was < 1.0f)) easydaw_ramp(half, made, was, (soft - was) / float(made));
         post_[m].process(half, made, mod_mix(track), true);
         track_fx_early(track, half, made, true);
         bass_owed_ = up2(half, mono, n, &bass_last_[m], owed) ? bass_owed_ | (1u << m) : bass_owed_ & ~(1u << m);
@@ -3798,6 +3808,52 @@ void Groove::mix_bass(int track, float *left, float *right, uint32_t from, uint3
 // (Out of line: read a dozen times a track and a block; inlined, each copy was half a kilobyte of the cache.)
 __attribute__((noinline)) float Groove::mod_now(int track, int i) const {
     return float(synth_now(track, 0, kSoundSettings + i)) * (1.0f / float(kSoundMax));
+}
+
+// The settings made in the synthesis itself that brought power with their sound (RESONANCE on ACIDE: 17 dB, simon: "it
+// burns the ears and the effects behind"): how much softer the track comes out of it at 32, 64, 96 and 127, in half
+// decibels, straight lines between. Measured on every setting of every instrument, a low note, a high one and a chord
+// (K-weighted, 400 ms): about a tenth of the rise and 1 dB left. A plain gain, no compressor: nothing pumps, the sound
+// itself untouched. (The colours after it, BRILLANT, DURETE, VOYELLE..., are held by ToneMods.) Reached in a few blocks.
+struct Tamed { uint8_t kind, model, slot, by[4]; };
+static constexpr Tamed kTamed[] = {
+    // kind, instrument, SYNTHESE slot
+    {kBass, 0, 5, {1, 4, 7, 9}},    // BASSE SUB
+    {kBass, 0, 9, {0, 0, 0, 4}},    // BASSE FORME
+    {kBass, 1, 9, {0, 0, 0, 5}},    // ACIDE FORME
+    {kBass, 1, 11, {1, 15, 27, 27}},    // ACIDE RESONANCE
+    {kBass, 3, 0, {3, 2, 2, 2}},    // PINCEE SYNC
+    {kBass, 3, 9, {0, 3, 6, 8}},    // PINCEE FORME
+    {kBass, 3, 10, {3, 1, 0, 0}},    // PINCEE DISTO OSC
+    {kBass, 4, 10, {6, 4, 2, 0}},    // CONTREBAS DISTO OSC
+    {kBass, 4, 11, {3, 8, 11, 14}},    // CONTREBAS RESONANCE
+    {kBass, 5, 0, {4, 4, 4, 4}},    // TUBA SYNC
+    {kBass, 5, 9, {0, 2, 8, 10}},    // TUBA FORME
+    {kBass, 5, 10, {5, 5, 4, 2}},    // TUBA DISTO OSC
+    {kBass, 6, 4, {3, 7, 2, 6}},    // 8B BASSE FORME
+    {kBass, 6, 6, {0, 0, 8, 8}},    // 8B BASSE BITS
+    {kPiano, 0, 10, {0, 0, 1, 3}},    // PIANO SUB
+    {kPiano, 6, 10, {0, 0, 2, 3}},    // GUITARE SUB
+    {kPad, 3, 6, {0, 0, 1, 3}},    // CHOEUR SUB
+    {kPad, 3, 9, {0, 1, 4, 6}},    // CHOEUR DURETE
+    {kPad, 3, 13, {0, 9, 0, 7}},    // CHOEUR VOYELLE
+    {kPad, 8, 6, {0, 0, 4, 4}},    // 8B NAPPE BITS
+    {kPad, 8, 12, {0, 0, 0, 5}},    // 8B NAPPE RESONANCE
+};
+EASYDAW_SMALL_CODE float Groove::tamed(int track, uint32_t n) {
+    const int m = melodic_slot(track), k = kind(track), model = instrument_[track];
+    float less = 0.0f;
+    for (const Tamed &t : kTamed) {
+        if (t.kind != k || t.model != model) continue;
+        const float at = float(synth_now(track, 0, t.slot)) * (4.0f / float(kSoundMax));
+        const int i = at >= 3.0f ? 3 : int(at);
+        const float a = i > 0 ? float(t.by[i - 1]) : 0.0f;
+        less += a + (float(t.by[i]) - a) * (at - float(i));
+    }
+    float &now = tamed_[m];
+    now += (less - now) * eased(0.4f, n);
+    if (now - less < 0.05f && now - less > -0.05f) now = less;
+    return now == 0.0f ? 1.0f : enaga::dsp::exp2(now * -0.0830482f);
 }
 
 EASYDAW_SMALL_CODE ToneMix Groove::mod_mix(int track) const {
@@ -4667,7 +4723,7 @@ void Groove::mix_keys(int t, float *left, float *right, uint32_t from, uint32_t 
     // SUB and CORPS add a lot under the notes (2.4 times the peak, and up to 100 near CORPS' 180 Hz): the whole comes
     // down with them, so they change the sound, not its level (simon: it saturated as soon as he turned a setting).
     const float room_from = room_was_[m];
-    float room = 1.0f / (1.0f + 0.7f * under_to);
+    float room = tamed(t, n) / (1.0f + 0.7f * under_to);
     room_was_[m] = room;
     if (!any && keys_last_[m] == 0.0f) return;
     float *x = mono;                                   // (the track where it is: at 24 kHz to the first effects' end, or at 48)
@@ -4725,7 +4781,7 @@ void Groove::mix_keys(int t, float *left, float *right, uint32_t from, uint32_t 
             }
             easydaw_body(mono, n, bs, 1.0f - r, a1, a2, 1.0f, 8.0f * body);   // (loops.ti.c)
             if (moving) cross_in(mono, old, n, true);
-            room *= board_[m].follow(before, easydaw_energy(mono, n));
+            room *= board_[m].follow(before, easydaw_energy(mono, n), n);
             room_was_[m] = room;
             const float y = bs[0];
             if (!(y - y == 0.0f) || (body <= 0.0f && y < 1e-6f && y > -1e-6f)) bs[0] = bs[1] = 0.0f;   // (rung out, or broken)

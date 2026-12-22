@@ -1869,7 +1869,7 @@ void every_check(Checks &t) {
             x->init();
             for (int tr = 0; tr < kTrackCount; tr++) x->clear_track(tr);
         }
-        dirty.set_param(kDrums, kSnare, kFx1, 10);
+        dirty.set_param(kDrums, kSnare, kFx1, 64);      // (its sound: a low CRUNCH mostly brought level, held now)
         clean.hit(kDrums, kSnare, 127);
         dirty.hit(kDrums, kSnare, 127);
         const Buffer c = channel(run(clean, 0.1), 0), d = channel(run(dirty, 0.1), 0);
@@ -3566,6 +3566,38 @@ void every_check(Checks &t) {
         g.clear_knob_mods(kBass);
         t.check("STEP + A-D: CLR twice takes them away", g.knob_mod(kBass, 0, 8) == 0);
         enaga::clock::stop();
+    }
+
+    // A sound's own settings change the sound, not its level (simon: "it burns the ears and the effects behind"; ACIDE's
+    // RESONANCE brought 17 dB, CHOEUR's DURETE 11, CORPS on the PIANO 14 at the hit). Each one turned all the way up.
+    {
+        auto level = [](int track, int model, int k) {
+            Groove g;
+            enaga::clock::stop();
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_instrument(track, model), g.set_volume(26);   // (under the mix's limiter)
+            for (int r = 0; r < kRows; r++) g.set_param(track, r, kEcho, 0), g.set_param(track, r, kReverb, 0);
+            g.chip_defaults(track);
+            if (k >= 0) g.set_synth(track, 0, k, 127);
+            g.synth_flush();
+            run(g, 0.05);
+            for (int r : {0, 2, 4}) if (track != kBass || r == 0) g.hit(track, r, 110);
+            const Buffer x = channel(run(g, 0.7), 0);
+            double e = 0;
+            for (float s : x) e += double(s) * double(s);
+            return 10.0 * std::log10(e / double(x.size()) + 1e-12);
+        };
+        static const int kLoud[10][3] = {{kBass, kBassAcid, 11}, {kBass, kBassUpright, 11}, {kBass, kBassSynth, 5}, {kBass, kBassTuba, 9}, {kBass, kBassChip, 6},   // RESONANCE x2, SUB, FORME, BITS
+                                         {kPad, kPadChoir, 9}, {kPad, kPadOrgan, 9}, {kPad, kPadOboe, 7}, {kPiano, kPianoAcoustic, 13}, {kPiano, kPianoGuitar, 10}};   // DURETE x2, RESONANCE, CORPS, SUB
+        double worst = 0;
+        int at[3] = {};
+        for (const int *c : kLoud) {
+            const double up = level(c[0], c[1], c[2]) - level(c[0], c[1], -1);
+            if (up > worst) worst = up, at[0] = c[0], at[1] = c[1], at[2] = c[2];
+        }
+        std::printf("  a setting all the way up: %.1f dB at most (track %d, instrument %d, setting %d)\n", worst, at[0], at[1], at[2]);
+        t.check("SYNTHESE: no setting brings power with its sound", worst < 5.0);
     }
 
     // GUITARE as loud as the other pianos, whatever MARTEAU (finger, pick, bow) and CORPS (simon: it clipped hard).

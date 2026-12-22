@@ -302,9 +302,9 @@ int main() {
         static StemFolder f;
         look(f, "LONG");
         StemTracks::lay(g, f, 60.0f);
-        bool same = g.volume() == info.volume && g.swing() == info.swing;
-        for (int p = 0; p < kMasterAll; p++) same = same && g.master(p) == info.masters[p];
-        t.check("GLOBAL as in the song bounced", same);
+        bool kept = g.volume() == info.volume && g.swing() == info.swing;
+        for (int p = 0; p < kMasterAll; p++) kept = kept && g.master(p) == info.masters[p];
+        t.check("GLOBAL as in the song bounced", kept);
         g.set_swing(50);
         for (int p = 0; p < kMasterAll; p++) g.set_master(p, 0);
         StemRef ref = {};

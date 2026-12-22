@@ -309,7 +309,7 @@ Et : pad tenu + `CLR` = toutes les notes de ce son ; `STEP` tenu + `CLR` = les r
 
 ### L'aide
 
-`F3` allume ou éteint le **bandeau d'aide** : deux lignes en haut de l'écran, sur toutes les pages, qui disent ce que font les touches ici. Il suit ce qu'on tient : `STEP`, un pad (une seconde), `TRK`, `FUNC` ont chacun leurs gestes. Il prend la place du nom de la piste et de son volume, qui reviennent un instant quand on les change ; lecture et tempo restent en petit à droite. L'appli s'en souvient à l'allumage.
+`F3` allume ou éteint le **bandeau d'aide** : deux lignes en haut de l'écran, sur toutes les pages, qui disent ce que font les touches ici. Il suit ce qu'on tient : `STEP`, un pad (une seconde), `TRK`, `FUNC` ont chacun leurs gestes. Il prend la place du nom de la piste et de son volume, qui reviennent un instant quand on les change ; lecture et tempo restent en petit à droite. Il est allumé la première fois ; ensuite l'appli garde ton choix.
 
 `F3` tenu ouvre le **manuel** de l'écran où l'on est, avec ses raccourcis `FUNC` et ceux de partout ; `▲ / ▼` le font défiler, `F3` encore le ferme. Dans le manuel, `VALUE` change la langue (français / anglais) ; tourner `A-D` ouvre le test des boutons (les crans reçus de la machine, le temps entre eux ; `▲ / ▼` revient au manuel). La charge du processeur n'est plus à l'écran : elle est notée dans le journal de la carte (`DEBUG.TXT`), écrit à chaque arrêt.
 

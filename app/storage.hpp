@@ -61,7 +61,7 @@ void save_language(int language);
 void save_favourites(const uint8_t *icons);   // MORCEAUX: each song's icon (kSlots bytes, 0 none)
 void load_favourites(uint8_t *icons);
 int load_language();
-// The help band (F3), on or off, for every song (off until asked for).
+// The help band (F3), on or off, for every song (on until turned off).
 void save_band(bool on);
 bool load_band();
 

@@ -6501,7 +6501,7 @@ private:
         int track, row;
         uint32_t until;
     };
-    bool band_ = false;                        // the help band (F3), kept on the card
+    bool band_ = true;                         // the help band (F3), kept on the card (on the first time)
     uint32_t band_seen_ = 0, band_arrow_ = 0, band_back_at_ = 0;   // what the top showed last, when it changed (band_result)
     bool splash_ = true;                       // the opening screen, until kSplashMs or a touch
     bool choose_language_ = false;             // the first time on this card: the opening screen waits for LEFT or RIGHT

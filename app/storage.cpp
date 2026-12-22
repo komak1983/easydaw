@@ -268,7 +268,7 @@ bool load_band() {
     char path[ENAGA_FILE_PATH_MAX + 1];
     slot_path(0, kBandFile, path, sizeof path);
     uint8_t b = 0;
-    return enaga::files::read_all(path, &b, 1) == 1 && b == 1;
+    return enaga::files::read_all(path, &b, 1) != 1 || b != 0;   // (never chosen: on, for a first evening)
 }
 
 void save_favourites(const uint8_t *icons) {

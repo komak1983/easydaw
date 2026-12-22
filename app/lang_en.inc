@@ -25,7 +25,6 @@
 {"HAUTBOIS", "OBOE"},
 {"SAXO", "SAX"},
 {"8B NAPPE", "8B PAD"},
-{"CLOCHES", "BELLS"},
 {"GUITARE", "GUITAR"},
 
 // Voice effects

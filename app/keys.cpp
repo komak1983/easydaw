@@ -21,6 +21,14 @@ float max_of(float a, float b) { return a > b ? a : b; }
 // top of the sine, made a resonator 18 cents flat at C3, 85 at C2).
 float two_cos(float turns) { const float s = sin_turns(0.5f * turns); return 2.0f - 4.0f * s * s; }
 
+// BRILLANT and DURETE (0.1 to 8, more together) for a model that takes `top` at most: as it is up to three
+// quarters of the way to top (in octaves), then closer and closer to it, there at 8: the whole course is heard (cut at top, its last sixth did nothing).
+EASYDAW_STEP_CODE float up_to(float bright, float top) {
+    const float x = log2(max_of(bright, 0.1f)), most = log2(top), knee = 0.75f * most, over = x - knee;
+    if (over <= 0.0f) return max_of(bright, 0.1f);
+    return exp2(knee + over / (1.0f + over * (1.0f / (most - knee) - 1.0f / (3.0f - knee))));
+}
+
 }  // namespace
 
 // ---- pad ----
@@ -215,7 +223,7 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
     lp_ = 0.0f;
     // Low notes ring longer, as on the real thing.
     decay_keep_ = keep(clamp(length, 0.05f, 16.0f) * 2.2f * clamp(220.0f / hz, 0.4f, 2.0f));
-    index_ = (0.4f + 1.6f * velocity * velocity) * clamp(bright, 0.1f, 4.0f) * m.bark * (1.0f + 2.0f * hard_) + 6.0f * fm_;   // the bark (MARTEAU: harder)
+    index_ = (0.4f + 1.6f * velocity * velocity) * up_to(bright, 4.0f) * m.bark * (1.0f + 2.0f * hard_) + 6.0f * fm_;   // the bark (MARTEAU: harder)
     tine_ = m.tine * velocity * (1.0f + 2.0f * hard_);
     lp_coef_ = 1.0f - exp(-6.2831853f * 300.0f * exp2(6.0f * clamp(filter, 0.0f, 1.0f)) / kRate);
     phase_ = mod_phase_ = tine_phase_ = 0.0f;
@@ -238,8 +246,12 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
         // apart that lasts four times as long (a real piano's quick fall, then its long, beating ring). Partials 6 to 13
         // ring in their own eight resonators, gone in a fraction of a second.
         const float ring = clamp(length, 0.05f, 16.0f) * 7.0f * clamp(220.0f / hz, 0.5f, 2.5f);
-        const float hit = clamp(velocity * clamp(bright, 0.1f, 3.0f) + 0.5f * hard_, 0.0f, 2.0f);
-        const float fall_off = clamp(2.1f - 0.6f * hit + 0.25f * log2(hz * (1.0f / 262.0f)), 1.0f, 3.5f);
+        // Past the middle, BRILLANT and DURETE brighten evenly to the end of their course, on every note (they stopped short:
+        // the fall at its floor from two thirds up).
+        const float hit = clamp(velocity * clamp(bright, 0.1f, 1.0f) + 0.5f * hard_, 0.0f, 2.0f);
+        const float made = clamp(2.1f - 0.6f * hit + 0.25f * log2(hz * (1.0f / 262.0f)), 1.0f, 3.5f);
+        const float more = bright > 1.0f ? log2(bright) : 0.0f, top = made - 0.25f < 1.0f ? made - 0.25f : 1.0f;
+        const float fall_off = made - (made - top) * 1.5f * more / (more + 1.5f);
         const float stiff = 0.0004f + 0.006f * inharmonic_ + 0.04f * fm_;
         decay_keep_ = keep(30.0f);                     // the partials fade on their own
         for (int n = 0; n < kResonators + kHighs; n++) {
@@ -270,14 +282,14 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
         hammer_ = 0.25f * velocity * (1.0f + 3.0f * hard_);
         hammer_lp_ = 0.0f;
     }
-    if (kind_ == 6 && model == 3) metal(hz, velocity, length, clamp(bright, 0.1f, 4.0f));   // METAL
+    if (kind_ == 6 && model == 3) metal(hz, velocity, length, up_to(bright, 4.0f));   // METAL
     if (kind_ == 6 && model != 3) {                    // struck modes (MARIMBA's bar, KALIMBA's tine): the piano's resonators
         // Each model's modes (times the note) and levels; INHARMONIE: wood (the upper ones die at once) to metal (they
         // ring, a little further apart); BRUIT's FM: further still (a clang). The mallet: a short knock (BRILLANT).
         static constexpr float kModes[2][kPartials] = {{1.0f, 3.93f, 9.2f, 0.0f, 0.0f}, {1.0f, 5.4f, 13.0f, 0.0f, 0.0f}};
         static constexpr float kLevels[2][kPartials] = {{1.0f, 0.35f, 0.12f, 0.0f, 0.0f}, {1.0f, 0.25f, 0.08f, 0.0f, 0.0f}};
         const int w = model == 4 ? 0 : 1;
-        const float b = clamp(bright, 0.1f, 3.0f);
+        const float b = up_to(bright, 3.0f);
         const float ring = clamp(length, 0.05f, 16.0f) * 2.5f * clamp(220.0f / hz, 0.5f, 2.0f);
         const float damp = 0.3f + 3.0f * (1.0f - inharmonic_);
         decay_keep_ = keep(30.0f);
@@ -303,7 +315,7 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
     }
     if (kind_ == 5) {                                  // the string: plucked (filtered noise), then it rings on its own
         decay_keep_ = keep(30.0f);
-        const float b = clamp(bright, 0.1f, 4.0f);
+        const float b = up_to(bright, clav_ ? 2.5f : 2.95f);   // (its tone's ceiling)
         // Its tone each turn (BRILLANT, DURETE): darker loses the highs sooner. The one pole delays (1-c)/c of a sample.
         // The loop darkens it once a turn, so a high note, which turns more often, died at once: less a turn above C4.
         const float base = clamp((clav_ ? 0.72f + 0.1f * b : 0.32f + 0.22f * b) * (1.0f - 0.5f * damp_), 0.15f, 0.97f);   // (AMORTI: darker each turn; CLAVINET bright)

@@ -1035,6 +1035,17 @@ public:
         for (int st = 0; st < kMaxSteps; st++) if (strip_movement(track, k, st) != kNoMovement) return true;
         return false;
     }
+    // What a block holds that Song doesn't (each has its own file): the movements of SYNTHESE and PISTE, the drums' steps 17-64,
+    // DECALE and STEP + A-D's offsets. The undo list keeps it around each CLR, so FUNC + CLR brings all of it back.
+    struct Beside {
+        int8_t synth[kSynthLanes][kMaxSteps], strip[kStripLanes][kMaxSteps];
+        uint16_t ext_rows[kRows][kExtPages];
+        uint8_t ext_count[kRows][kExtPages];
+        int8_t ext_move[kRows][kParamCount][kExtSteps];
+        int8_t nudge[kTrackCount][kRows][kMaxSteps], knob[kTrackCount][4][kMaxSteps];
+    };
+    void save_beside(Beside *to, int block) const;
+    void load_beside(const Beside &from, int block);
     int8_t *strip_memory() { return strip_buf_; }
     static constexpr uint32_t strip_bytes() { return kStripLanes * (1 + kMaxSteps); }
     uint32_t strip_serial() const { return strip_serial_; }

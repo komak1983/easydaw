@@ -3526,5 +3526,26 @@ int main() {
     Checks t;
     every_check(t);
     same_song(t);
+    // What Song doesn't hold, set aside around a CLR (the undo list): all of it back, in the block it was taken from.
+    {
+        Groove g;
+        g.init();
+        auto fill = [&]() {
+            g.record_synth(kPiano, 0, 3, 5, 77), g.record_strip(kVoice, Groove::kTremolo, 9, 66), g.set_nudge(kBass, 2, 4, -12);
+            g.set_knob_mod(kPad, 1, 7, 33), g.set_step(kDrums, 3, step_id(0, 2, 6), true);
+        };
+        auto there = [&]() {
+            return g.synth_movement(kPiano, 0, 3, 5) == 77 && g.strip_movement(kVoice, Groove::kTremolo, 9) == 66 && g.nudge(kBass, 2, 4) == -12 &&
+                   g.knob_mod(kPad, 1, 7) == 33 && g.step(kDrums, 3, step_id(0, 2, 6));
+        };
+        static Groove::Beside kept;
+        fill();
+        g.save_beside(&kept, -1);
+        g.clear_synth_movements(kPiano, 0, 3), g.clear_strip_movements(kVoice, Groove::kTremolo), g.set_nudge(kBass, 2, 4, 0);
+        g.clear_knob_mods(kPad), g.clear_row(kDrums, 3);
+        t.check("cleared: gone", !there());
+        g.load_beside(kept, g.block());
+        t.check("the undo list's: automations, steps 17-64, DECALE and STEP + A-D back", there());
+    }
     return t.finish();
 }

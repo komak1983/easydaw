@@ -2884,32 +2884,6 @@ void Groove::crunch(float *mono, uint32_t n, float c, float worn, int *count_io,
     if (right) *held_r = held[1];
 }
 
-// Enaga's tape (enaga_tape_process, the same line, curve, high cut and hiss; its fields as Enaga 1.0.0 has them) for less:
-// one side only on a mono track (Enaga's always does two: half its work, seven times a block), and the wander, a 0.6 Hz
-// and a 6.3 Hz sine, worked out every 32 frames and straight in between (within a thousandth of a frame).
-static void play_tape(enaga_tape &t, const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t n) {
-    const auto wander = [&t](uint32_t i) {
-        return t.centre + t.wow * enaga::dsp::sin_turns(float(t.wow_phase + i * t.wow_step) * (1.0f / 4294967296.0f))
-               + t.flutter * enaga::dsp::sin_turns(float(t.flutter_phase + i * t.flutter_step) * (1.0f / 4294967296.0f));
-    };
-    for (int side = 0; side < (in_r ? 2 : 1); side++) {
-        enaga_delay_line &line = side ? t.right : t.left;
-        float *const out = side ? out_r : out_l;
-        float from = wander(0);
-        for (uint32_t at = 0; at < n; at += 32) {
-            const uint32_t m = n - at < 32 ? n - at : 32;
-            const float to = wander(at + m);
-            easydaw_tape_read(line.buffer, line.mask, line.write + at, out + at, m, from, (to - from) / float(m));
-            from = to;
-        }
-        easydaw_tape_write(line.buffer, line.mask, line.write, side ? in_r : in_l, n, t.drive, t.makeup);
-        line.write = (line.write + n) & line.mask;
-        easydaw_one_pole(out, n, side ? &t.cut_r.y : &t.cut_l.y, t.tone);
-    }
-    if (t.hiss > 0.0f) t.noise = easydaw_tape_hiss(out_l, in_r ? out_r : nullptr, n, t.noise, t.hiss);
-    t.wow_phase += n * t.wow_step, t.flutter_phase += n * t.flutter_step;
-}
-
 // The analog FILTRE's block when its cutoff jumps far (ENV FILTRE's note, up to 4 octaves in a block): g and a glided
 // straight, each on its own, no longer went together half way and the filter ran away (a burst of noise at full level).
 // So in 4 or 8 pieces, the cutoff by octaves, a worked out at each end. An ordinary move never comes here.

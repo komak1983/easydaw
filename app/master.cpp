@@ -361,7 +361,34 @@ void HalfReverb::process(const float *in_l, const float *in_r, float *out_l, flo
 bool Dub::init() {
     delay_.init(1.5f, kRate);
     tape_.init(kRate);
+    tape_.set(8.0f, 0.7f, 0.35f, 6000.0f);
     return true;
+}
+
+// Enaga's tape (enaga_tape_process, the same line, curve, high cut and hiss; its fields as Enaga 1.0.0 has them) for less:
+// one side only on a mono track (Enaga's always does two: half its work, seven times a block), and the wander, a 0.6 Hz
+// and a 6.3 Hz sine, worked out every 32 frames and straight in between (within a thousandth of a frame).
+void play_tape(enaga_tape &t, const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t n) {
+    const auto wander = [&t](uint32_t i) {
+        return t.centre + t.wow * enaga::dsp::sin_turns(float(t.wow_phase + i * t.wow_step) * (1.0f / 4294967296.0f))
+               + t.flutter * enaga::dsp::sin_turns(float(t.flutter_phase + i * t.flutter_step) * (1.0f / 4294967296.0f));
+    };
+    for (int side = 0; side < (in_r ? 2 : 1); side++) {
+        enaga_delay_line &line = side ? t.right : t.left;
+        float *const out = side ? out_r : out_l;
+        float from = wander(0);
+        for (uint32_t at = 0; at < n; at += 32) {
+            const uint32_t m = n - at < 32 ? n - at : 32;
+            const float to = wander(at + m);
+            easydaw_tape_read(line.buffer, line.mask, line.write + at, out + at, m, from, (to - from) / float(m));
+            from = to;
+        }
+        easydaw_tape_write(line.buffer, line.mask, line.write, side ? in_r : in_l, n, t.drive, t.makeup);
+        line.write = (line.write + n) & line.mask;
+        easydaw_one_pole(out, n, side ? &t.cut_r.y : &t.cut_l.y, t.tone);
+    }
+    if (t.hiss > 0.0f) t.noise = easydaw_tape_hiss(out_l, in_r ? out_r : nullptr, n, t.noise, t.hiss);
+    t.wow_phase += n * t.wow_step, t.flutter_phase += n * t.flutter_step;
 }
 
 void Dub::process(float *left, float *right, uint32_t frames, int choice, float beat) {
@@ -392,7 +419,6 @@ void Dub::process(float *left, float *right, uint32_t frames, int choice, float 
     if (send_to == 0.0f && dub_ < 0.002f) dub_ = 0.0f;
     // The time in steps at the tempo; the delay glides there by itself: that is the cassette.
     delay_.set(clamp(0.25f * steps_ * beat, 0.02f, 1.4f), awake_ ? feedback : 0.0f, 0.45f, false);
-    tape_.set(8.0f, 0.7f, 0.35f, 6000.0f);
     // What goes into the echo without its lows (12 dB an octave under about 180 Hz, simon: a big echo on the bass is
     // only mud); every repeat comes from it, so none brings them back.
     float send_l[kRenderFrames], send_r[kRenderFrames];
@@ -411,9 +437,9 @@ void Dub::process(float *left, float *right, uint32_t frames, int choice, float 
         for (uint32_t i = 0; i < frames; i++) g += step, y[i] *= g;
     }
     delay_.process(send_l, send_r, wet_l, wet_r, int(frames), 0.9f);
-    tape_.process(wet_l, wet_r, wet_l, wet_r, int(frames));
-    enaga_add(left, wet_l, int(frames));
-    enaga_add(right, wet_r, int(frames));
+    play_tape(*tape_.state(), wet_l, wet_r, send_l, send_r, frames);
+    enaga_add(left, send_l, int(frames));
+    enaga_add(right, send_r, int(frames));
 }
 
 // PEIGNE (simon): full at 80 of 127 (it took the whole knob); past it, the lows (under about 250 Hz) of the mix

@@ -769,10 +769,6 @@ public:
         }
     }
     // Held: as made (DEBUT at the start, FIN at the end, HAUTEUR 0), as a group held elsewhere (ENVERS: SYNTHESE, D).
-    void loop_push(int k) {
-        reset_param(kLoopKnob[k]);
-        show_text("COMME AU DEBUT");
-    }
     static constexpr const char *kToneNames[kToneSettings] = {"COMPRESSE", "DISTO", "ECRASE", "RADIO"};
     // SON's 4 below: on the song's steps, as VOLUME and PAN (a STEP held: that step; REC playing: where it plays;
     // else the setting, its movements gone).
@@ -879,7 +875,7 @@ public:
         if (track_ == kDrums && one_drum()) {      // a drum pad held: that drum's own, as made
             static const int kDrumMix[kMixCount] = {kDrumGain, kDrumPan, kDrumLow, kDrumHigh};
             reset_param(kDrumMix[which]);
-            show_text("COMME AU DEBUT");
+            show_text("PAR DEFAUT");
             return;
         }
         groove_.set_mix(track_, which, which == kMixVolume ? kTrackVolumeStart : 0);
@@ -1510,7 +1506,7 @@ public:
         else clear_moves(kLoopKnob[k]);
     }
     void clear_bank(bool reset) {
-        clearing(reset ? "REGLAGES AU DEBUT" : "AUTOMATIONS OTEES", "(CES 4 REGLAGES)", [&]() {
+        clearing(reset ? "REGLAGES PAR DEFAUT" : "AUTOMATIONS OTEES", "(CES 4 REGLAGES)", [&]() {
             for (int k = 0; k < 4; k++) clear_four(clr_bank_, k, reset);
             if (reset && menu_midi() && clr_bank_ == 0 && tuned(track_)) groove_.clear_pads(track_);   // MIDI, NOTES: this track's pads too
         });
@@ -1518,13 +1514,17 @@ public:
     // CLR once on 4 settings: the one turned last, as made (its automation gone too).
     void clear_touched() {
         const int four = clr_bank_ >= 0 ? clr_bank_ : int(kSongFour), k = four_knob_;
-        if (four_ != four || (four != kSongFour && four_track_ != track_)) { said("TOURNE UN BOUTON,", "PUIS CLR: AU DEBUT", false); return; }
+        if (four_ != four || (four != kSongFour && four_track_ != track_)) { said("TOURNE UN BOUTON,", "PUIS CLR: DEFAUT", false); return; }
+        clear_knob(four, k);
+    }
+    // One of the 4 settings shown, back as made: CLR once (the last turned), or its knob held.
+    void clear_knob(int four, int k) {
         if (four != kVoiceFour && four_target(four, k) < 0) { said("RIEN SUR CE BOUTON", nullptr, false); return; }
-        clearing(four == kVoiceFour ? kLoopKnobName[k] : target_name(four_target(four, k)), "REMIS AU DEBUT", [&]() { clear_four(four, k, true); });
+        clearing(four == kVoiceFour ? kLoopKnobName[k] : target_name(four_target(four, k)), "REMIS PAR DEFAUT", [&]() { clear_four(four, k, true); });
     }
     // A-D pushed (the base screen, the house): its group shown, until another key (the same again: gone).
     void push_knob(int k) {
-        if (bank_ == k && now_ - bank_since_ < 500) show_text("TENIR: COMME AU DEBUT");   // pushed twice: the reset is held
+        if (bank_ == k && now_ - bank_since_ < 500) show_text("TENIR: PAR DEFAUT");   // pushed twice: the reset is held
         bank_ = bank_ == k ? -1 : k;
         bank_since_ = now_;
     }
@@ -2716,7 +2716,7 @@ public:
         int n = 0;
         if (clr_down_ && !clr_used_) {                 // CLR down: what once, twice and held do here
             line[n++] = clr_bank_ >= 0 || mode_ == kOverview ? "1:BOUTON 2:AUTOS" : picked() ? "1:NOTE 2:AUTOS" : "1:LIGNE 2:AUTOS";
-            line[n++] = clr_bank_ >= 0 ? "TENU: LES 4 AU DEBUT" : mode_ == kOverview ? "TENU: TOUT A ZERO" : "TENU: LA MESURE";
+            line[n++] = clr_bank_ >= 0 ? "TENU: LES 4 DEFAUT" : mode_ == kOverview ? "TENU: TOUT A ZERO" : "TENU: LA MESURE";
         } else if (now_ < note_until_) {
             for (const char *l : note_) if (l) line[n++] = l;
         }
@@ -3605,6 +3605,8 @@ public:
         // MIDI, then SYNTHESE, PISTE: towards the light.
         bank_ = clr_bank_ = menu_group_;
     }
+    // REC held takes a sound for the track on screen: on a screen that shows none, held is as pressed (simon).
+    bool mic_here() const { return mode_ != kSongs && mode_ != kOverview && mode_ != kSounds && mode_ != kHelp; }
     void long_presses() {
         for (int i = 0; i < kTrackCount; i++)           // a TRK held: out of the menus, back to that track's steps
             if (trk_held_[i] && !trk_fx_[i] && !trk_used_[i] && !trk_long_[i] && mode_ == kPlaying && now_ - trk_since_[i] >= kLongMs) {
@@ -3613,22 +3615,18 @@ public:
                 bank_ = clr_bank_ = -1;
             }
         for (int k : {int(ENAGA_KEY_F2), int(ENAGA_KEY_F3), int(ENAGA_KEY_F8)})
-            if (key_held_[k] && !key_long_[k] && now_ - key_since_[k] >= kLongMs) {
+            if (key_held_[k] && !key_long_[k] && now_ - key_since_[k] >= kLongMs && !(k == int(ENAGA_KEY_F2) && !mic_here())) {
                 key_long_[k] = true;
                 long_press(k);
             }
-        for (int k = 0; k < 4; k++) {                  // A-D held, its group shown: that group as made (its automations gone too)
+        for (int k = 0; k < 4; k++) {                  // A-D held, 4 settings shown: that knob's as made (its automation gone too), the same everywhere (simon)
             const int key = ENAGA_KEY_PUSH_A + k;
             if (!key_held_[key] || key_long_[key]) continue;
             if (step_held_ >= 0) key_turned_[k] = true;   // (a STEP held with it: its page, never a reset)
-            if (mode_ == kTrack && track_page_ == 3 && step_held_ < 0 && !func_ && now_ - key_since_[key] >= kLongMs) {   // F8 on a voice: that one as made
-                key_long_[key] = true;
-                if (!key_turned_[k]) loop_push(k);
-                continue;
-            }
-            if (now_ - key_since_[key] < kLongMs || !macros_here() || step_held_ >= 0) continue;
+            const int four = four_shown();                // (the 4 on screen: a group, or F8's on a voice)
+            if (now_ - key_since_[key] < kLongMs || step_held_ >= 0 || !(macros_here() || four == kVoiceFour)) continue;
             if (key_turned_[k]) { key_long_[key] = true; continue; }   // turned while held: only that
-            if (!func_ && shown_bank() != k) continue;    // its group not on screen: only opened, when let go
+            if (!func_ && (four < 0 || four == kSongFour)) continue;   // no group on screen: only opened, when let go
             key_long_[key] = true;
             if (func_) {                               // FUNC + A-D held: that knob back as made (its assignment gone)
                 func_used_ = true;
@@ -3638,8 +3636,7 @@ public:
                 show_text(text);
                 continue;
             }
-            bank_ = clr_bank_ = k;
-            clear_bank(true);
+            clear_knob(four, k);
         }
         // An arrow held with a STEP (its note, DUREE): after a moment it goes on by itself.
         for (int k : {int(ENAGA_KEY_UP), int(ENAGA_KEY_DOWN), int(ENAGA_KEY_LEFT), int(ENAGA_KEY_RIGHT)}) {
@@ -3791,7 +3788,7 @@ public:
             return;
         }
         if (two_ways(key) && !func_ && !(key == ENAGA_KEY_F2 && (mode_ == kSampling || mode_ == kChoosePad))) {
-            if (down && (key == ENAGA_KEY_F2 || key == ENAGA_KEY_F8)) {   // what holding it does, while it is held
+            if (down && ((key == ENAGA_KEY_F2 && mic_here()) || key == ENAGA_KEY_F8)) {   // what holding it does, while it is held
                 show_text(key == ENAGA_KEY_F2 ? "TIENS: MICRO" : "TIENS: SONS");
                 show_until_ = now_ + kLongMs;
             }
@@ -5843,7 +5840,7 @@ private:
     const char *autos_of(int four) const { return four >= 0 ? "(CES 4 REGLAGES)" : mode_ == kOverview ? "(TOUT GLOBAL)" : "(TOUTE LA PISTE)"; }
     void draw_ask(enaga::Canvas &canvas) {
         static const char *const kQ[] = {"", "EFFACER LA MESURE ?", "REGLAGES A ZERO ?", "EFFACER LE MORCEAU ?", "SUPPRIMER CE SON ?",
-                                         "SUPPRIMER L'ENREG. ?", "EFFACER LA BOUCLE ?", "ARRET BRUTAL", "OTER LES AUTOS ?", "REGLAGES AU DEBUT ?", "EFFACER SES NOTES ?"};
+                                         "SUPPRIMER L'ENREG. ?", "EFFACER LA BOUCLE ?", "ARRET BRUTAL", "OTER LES AUTOS ?", "REGLAGES DEFAUT ?", "EFFACER SES NOTES ?"};
         const char *const more = asking_ == kAskSong ? "(LES NOTES RESTENT)" : asking_ == kAskTrack ? "(TOUTES SES NOTES)" : asking_ == kAskFour ? "(CES 4 REGLAGES)"
                                : asking_ == kAskAutos ? autos_of(ask_bank_) : asking_ == kAskPad ? "(TOUTES LES MESURES)" : "(PAS D'ANNULATION)";
         canvas.rect(0, 44, 128, 42, 15);

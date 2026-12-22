@@ -87,6 +87,7 @@ private:
 class WideEcho {
 public:
     bool init();
+    void release() { delete[] mid_, delete[] side_, mid_ = side_ = nullptr; }   // (the export's own: bounce.hpp)
     void set(float seconds) { want_ = seconds * (0.5f * float(ENAGA_SAMPLE_RATE)); }
     // Adds the echoes of in to out (other buffers; frames even, up to a block). At 24 kHz (as HalfReverb: half the
     // work, and nothing a darkening echo misses).

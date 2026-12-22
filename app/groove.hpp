@@ -782,6 +782,8 @@ struct MixGain {
     bool set = false;
 };
 
+struct Stems;                              // bounce.hpp: each track apart, for the export
+
 class Groove {
 public:
     Groove();
@@ -1590,6 +1592,12 @@ public:
     // The clock as it was when the block was filed (app/ahead.hpp: the sound is computed a little later), for
     // render() to read instead of the clock now; null: the clock now.
     void set_clock_view(const enaga::clock::State *clock) { clock_view_ = clock; }
+    // The export (bounce.cpp; main context, audio() out of the way, the chains on): a job of kJobFrames as render() makes it,
+    // the mix in left and right, and each track apart in `stems` with its own share of the delay and the reverb.
+    void render_stems(const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right, Stems &stems);
+    void hold_midi(bool on) { midi_hold_ = on; }       // MIDI OUT: nothing sent while a song is exported
+    bool has_notes(int track, int block) const;        // a note on any of that block's steps
+    int bars_of(int block) const;                      // song_bars() of any block
 
 private:
     // A row's next step is due (count: its steps since the start). Drums: row r; the bass and the voice: all their
@@ -1848,6 +1856,7 @@ private:
     int32_t midi_left_[kTrackCount][kMidiNotes] = {};
     uint8_t midi_live_[kTrackCount] = {};                      // (how many notes on: nothing looked at with none)
     void midi_on(int track, int row, int step, float velocity, int page = 0);
+    bool midi_hold_ = false;
     void send_midi(int track, int row, int step, float velocity, int page);
     void midi_off(int track, int code);
     void midi_tick(uint32_t frames);

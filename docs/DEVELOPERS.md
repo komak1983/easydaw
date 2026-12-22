@@ -225,6 +225,18 @@ Emulator, a busy wait standing for the card's speed (its own answers at once), a
 while playing before, none now. Still on the card during play, because asked: a recording loaded from the list, a paste, CHANSON,
 the live recording; and the song itself once, when the batteries get low.
 
+### Several files written at once: long pieces, one file at a time
+
+Enaga's streams share the card 8 KB at a time: four 24-bit recordings at once lost most of their frames in Enaga's own
+benchmark, where one file alone in 64 KB pieces takes 2.45 MB/s. The export (`app/bounce.*`: a WAV a track, up to 8 files)
+gives each file 1 MB of slow memory and writes the fullest one, 128 KB in a row, with `File::write`. The song is computed in the
+main context while `audio()` plays silence (`audio_off_`), a job a pass while the card is busy: Enaga does its 8 KB between two passes.
+
+The engine runs off line as it is: `set_clock_view()` gives it a clock of our own and the ticks are worked out from the tempo.
+Each track is taken from its bus before the shared delay and reverb, which exist once more per track for the export
+(`Groove::render_stems`). The mix comes out `Limiter::kLook` frames after the tracks: put back in line. Checked on the PC
+(host test `bounce`) and in the emulator; the card's real speed is not measured with it yet.
+
 ### After a crash: the song is still in the slow memory
 
 A crash can't save anything: Enaga drops an app that hangs without calling it again, and `audio()` may not touch the card. But

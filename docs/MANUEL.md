@@ -50,7 +50,7 @@ Changer de piste garde le menu et le groupe ouverts. Les réglages à quelques c
 | **TRK 6 KEY** | Bleu | Une voix (6 s) jouée comme un clavier, en grains |
 | **TRK 7 LOOPER** | Violet | 7 boucles (16 s) + le pad 8 = **CHANSON** (un long enregistrement, jusqu'à 3 min, joué en entier) |
 
-Les pistes ont les couleurs de l'arc-en-ciel ; une piste muette est blanche. Le pad `TRK` de la piste choisie est allumé à fond, celui d'une piste qui joue à moitié, les autres sont éteints. L'anneau du bouton **VALUE** prend la couleur de la piste choisie (éteint à volume 0, blanc si elle est muette ; dans GLOBAL, un blanc qui pulse sur le tempo). Pendant l'enregistrement, il bat la mesure : blanc sur le premier temps, couleur de la piste sur les autres. Il clignote en **rouge** quand la sortie sature. En haut de l'écran, à côté du tempo, une icône rappelle la piste choisie.
+Les pistes ont les couleurs de l'arc-en-ciel ; une piste muette est blanche. Le pad `TRK` de la piste choisie est allumé à fond, celui d'une piste qui joue à moitié, les autres sont éteints. L'anneau du bouton **VALUE** prend la couleur de la piste choisie (éteint à volume 0, blanc si elle est muette ; dans GLOBAL, blanc). Pendant l'enregistrement, et dans GLOBAL en lecture, il bat la mesure en trois couleurs : **blanc**, deux fois plus long, sur le 1 du bloc ; **jaune** sur le 1 des autres mesures (bleu sur les pistes 2 et 3, orange et jaune) ; la couleur de la piste sur les autres temps. Il clignote en **rouge** quand la sortie sature (entre les temps, quand il bat la mesure). En haut de l'écran, à côté du tempo, une icône rappelle la piste choisie.
 
 ---
 

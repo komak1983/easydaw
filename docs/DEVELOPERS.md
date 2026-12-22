@@ -331,7 +331,11 @@ wave compared with the steady sound's) and by automations' far jumps:
 What Enaga sends (measured on the unit with EasyDAW's journal, December 2026): `on_encoder(encoder, delta)` comes
 with `delta` = +1 or -1, **one event per detent**, even on a fast spin; a careful turn leaves 60-200 ms between
 detents, a flick 4-12 ms. So the speed of the hand is the time between events (`enaga::event_ms()`), not the size of
-`delta`. EasyDAW's method (`app/app.cpp`: `on_encoder`, `turn_now`, `turn_knob`, `accel`):
+`delta`. EasyDAW's method (`app/knob.hpp`, called by `on_encoder`; `app/tests/knob.cpp` plays real gestures again):
+
+**Below about 7 ms a detent, readings are lost.** Enaga polls the pins once a main-loop pass (about 750 times a second)
+and a detent goes through 4 phases: in the emulator, 20 detents at 10 ms read 20, at 5 ms 15-20, at 4 ms 0-20, at
+2 ms some come in backwards. A flat-out spin can't be counted, only followed.
 
 - **The first detent of a turn always moves by 1.** A careful touch never jumps.
 - **The step follows the pace**, the time between detents smoothed over the last few (`pace = (2 * pace + gap) / 3`):
@@ -342,6 +346,11 @@ detents, a flick 4-12 ms. So the speed of the hand is the time between events (`
 - **A reversed reading in the middle of a fast spin is held**, not applied (about 1 in 100 readings on a quick spin
   comes in backwards). The next reading decides: the spin's way again = the knob skipped, dropped; the same reversed
   way = the hand really turned back, both applied. Nothing within 45 ms: applied.
+- **In a fast spin (12 ms a detent or less), a reversed reading within 60 ms is dropped**, even two in a row: no hand
+  turns back that soon (109 ms at least in the journal).
+- **Spun flat out, a knob goes to the end**: from the 4th detent at 8 ms or less (where the curve is at its x16), each
+  detent is worth a third of the setting, until the pace falls past 15 ms. Six readings cross 0-127, so left-right in
+  time works on any setting. Logged as `x99`.
 
 ## A journal on the card instead of photos
 

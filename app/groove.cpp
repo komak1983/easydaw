@@ -221,7 +221,7 @@ void Groove::swap_to(int block) {
     if (!mem_ || block < 0 || block >= kBlocks || block == live_ || pat_ != slot(live_)) return;
     pat_ = slot(block);                                // (nothing copied: the live pattern is the block's own)
     block_tone_[live_][0] = master_[kMasterScale], block_tone_[live_][1] = master_[kMasterKey];   // GAMME, TONALITE: the block's own
-    if (!((tone_set_ >> block) & 1)) block_tone_[block][0] = master_[kMasterScale], block_tone_[block][1] = master_[kMasterKey], tone_set_ |= uint8_t(1u << block);
+    if (!((tone_set_ >> block) & 1)) block_tone_[block][0] = master_[kMasterScale], block_tone_[block][1] = master_[kMasterKey], tone_set_ |= uint8_t(1u << block), __builtin_memcpy(perso_[block], perso_[live_], sizeof perso_[0]);
     master_[kMasterScale] = block_tone_[block][0];
     master_[kMasterKey] = block_tone_[block][1];
     col_changed();
@@ -245,6 +245,11 @@ void Groove::tone_into(int b, int from) {
     const int8_t scale = from == live_ || !own ? master_[kMasterScale] : block_tone_[from][0];
     const int8_t key = from == live_ || !own ? master_[kMasterKey] : block_tone_[from][1];
     block_tone_[b][0] = scale, block_tone_[b][1] = key, tone_set_ |= uint8_t(1u << b);
+    const int pads = own ? from : live_;               // (its PERSO too)
+    if (b != pads) {
+        __builtin_memcpy(perso_[b], perso_[pads], sizeof perso_[0]);
+        pads_serial_ = pads_serial_ + 1;
+    }
     if (b == live_) { master_[kMasterScale] = scale; master_[kMasterKey] = key; }
 }
 void Groove::select_block(int b) { swap_to(b); }
@@ -286,6 +291,8 @@ void Groove::reset_blocks() {
     if (live_ != 0) __builtin_memcpy(nudge_store_[0], nudge_store_[live_], sizeof nudge_store_[0]);   // (DECALE: the live one's)
     for (int b = 1; b < kBlocks; b++) __builtin_memset(nudge_store_[b], 0, sizeof nudge_store_[b]);
     nudge_serial_ = nudge_serial_ + 1;
+    if (live_ != 0) __builtin_memcpy(perso_[0], perso_[live_], sizeof perso_[0]);   // (PERSO too)
+    __builtin_memset(perso_[1], 0, (kBlocks - 1) * sizeof perso_[0]);
     live_ = 0;
     mask_ = 1;
     pending_ = 255;
@@ -313,6 +320,7 @@ uint8_t *Groove::park_blocks() {
 bool Groove::adopt_blocks() {
     col_changed();
     if (!mem_ || mem_[0] != 'B' || mem_[1] != 'L' || mem_[2] != 'O' || mem_[3] != 'C' || mem_[4] >= kBlocks || !(mem_[5] & 15)) return false;
+    if (live_ != mem_[4]) __builtin_memcpy(perso_[mem_[4]], perso_[live_], sizeof perso_[0]);   // (the song file's PERSO: the live block's)
     live_ = mem_[4];
     mask_ = mem_[5] & 15;
     if (mem_[14] == 'T') {                             // each block's GAMME, TONALITE (else all the song's)
@@ -344,14 +352,58 @@ int Groove::song_steps() const {
     return (bars > kBars ? kBars : bars) * kSteps;
 }
 
+int Groove::degree(int track, int row) const {
+    const int scale = master_value(kMasterScale);
+    if (scale < kScalePerso) return kScales[scale][row];
+    const int8_t (*const own)[kRows] = perso_[live_];
+    const int by = own[0][row] + (track >= 0 ? own[1 + track][row] : 0);
+    return kScales[kPersoFrom][row] + (by < -kPadMoveMax ? -kPadMoveMax : by > kPadMoveMax ? kPadMoveMax : by);
+}
+int Groove::comb_degree() const {
+    const int row = master_value(kMasterCombNote);
+    int d = degree(-1, row < 0 ? 0 : row > 7 ? 7 : row);
+    while (d < 0) d += 12;                             // (PERSO goes further than the comb is made for: the same note nearer)
+    while (d > 17) d -= 12;
+    return d;
+}
+
+void Groove::start_perso(int scale) {
+    if (scale < 0 || scale >= kScaleCount) return;
+    for (int r = 0; r < kRows; r++) perso_[live_][0][r] = int8_t(kScales[scale][r] - kScales[kPersoFrom][r]);
+    __builtin_memset(perso_[live_][1], 0, sizeof perso_[0] - sizeof perso_[0][0]);
+    pads_serial_ = pads_serial_ + 1;
+}
+bool Groove::move_pad(int track, int row, int by) {
+    if (track >= kTrackCount || row < 0 || row >= kRows) return false;
+    int8_t (*const own)[kRows] = perso_[live_];
+    int8_t &moved = own[track < 0 ? 0 : 1 + track][row];
+    const int v = moved + by, all = track < 0 ? v : v + own[0][row];
+    if (v < -kPadMoveMax || v > kPadMoveMax || all < -kPadMoveMax || all > kPadMoveMax) return false;
+    moved = int8_t(v);
+    pads_serial_ = pads_serial_ + 1;
+    return true;
+}
+void Groove::clear_pads(int track) {
+    if (track < 0 || track >= kTrackCount) return;
+    __builtin_memset(perso_[live_][1 + track], 0, sizeof perso_[0][0]);
+    pads_serial_ = pads_serial_ + 1;
+}
+void Groove::adopt_pads(const int8_t *kept) {
+    for (int b = 0; b < kBlocks; b++) {
+        if (b == live_) continue;
+        if (kept) __builtin_memcpy(perso_[b], kept + uint32_t(b) * sizeof perso_[0], sizeof perso_[0]);
+        else __builtin_memset(perso_[b], 0, sizeof perso_[0]);
+    }
+}
+
 int Groove::note(int track, int row) const {
-    const int *scale = kScales[master_value(kMasterScale)];
+    const int above = degree(track, row);
     const int key = key_shift(master_value(kMasterKey)) + master_value(kMasterTranspose);   // HAUTEUR: every note
     switch (kind(track)) {
-    case kBass: return 36 + key + scale[row];
-    case kPad: return 48 + key + scale[row];
-    case kPiano: return 60 + key + scale[row];
-    default: return key + scale[row] - 12;   // a voice: as before (row 5 at 0 in PENTA MINEUR, DO)
+    case kBass: return 36 + key + above;
+    case kPad: return 48 + key + above;
+    case kPiano: return 60 + key + above;
+    default: return key + above - 12;   // a voice: as before (row 5 at 0 in PENTA MINEUR, DO)
     }
 }
 
@@ -566,6 +618,7 @@ void Groove::save_head(Song &song, int tempo, int block) const {
     }
     if (block >= 0 && block != live_ && ((tone_set_ >> block) & 1))   // another block than the live one: its own GAMME, TONALITE
         song.master[kMasterScale] = block_tone_[block][0], song.master[kMasterKey] = block_tone_[block][1];
+    __builtin_memcpy(song.pads, perso_[block >= 0 && block < kBlocks ? block : live_], sizeof song.pads);   // GAMME PERSO
     song.volume = volume_;
     song.echo_time = echo_time_;
     for (int t = 0; t < kTrackCount; t++) song.instruments[t] = instrument_[t], song.kinds[t] = uint8_t(kind_[t] + 1);
@@ -1180,6 +1233,8 @@ bool Groove::load_from(Song &song, int *tempo, int block) {
             to->master_movement_[p][st] = m == kNoMovement ? int8_t(kNoMovement) : clamp_master(p, m);
         }
     }
+    __builtin_memcpy(perso_[other ? block : live_], song.pads, sizeof song.pads);   // GAMME PERSO
+    pads_serial_ = pads_serial_ + 1;
     set_volume(kVolumeStart);                        // the unit's VOLUME knob is the global volume
     set_echo_time(song.echo_time ? song.echo_time : kEchoTimeStart);
     for (int t = 0; t < kTrackCount; t++) {           // each free track's engine first (its own if not said)
@@ -3818,7 +3873,7 @@ void Groove::render_master(float *left, float *right, uint32_t frames) {
     // The global effects, then the volume.
     master_fx_.process(left, right, frames, master_value(kMasterFilter), master_value(kMasterCrush));
     {   // PEIGNE, on a note of the song's GAMME (NOTE PEIGNE: its degree, 0 the song's NOTE)
-        const int degree = master_value(kMasterCombNote), semis = master_value(kMasterKey) + kScales[master_value(kMasterScale)][degree < 0 ? 0 : degree > 7 ? 7 : degree];
+        const int semis = master_value(kMasterKey) + comb_degree();
         comb_.process(left, right, frames, master_value(kMasterStutter), 130.81f * enaga::dsp::exp2(float(semis) * (1.0f / 12.0f)));
     }
     const float v = float(volume_) * (1.0f / float(kVolumeStart)), gain = v * v;

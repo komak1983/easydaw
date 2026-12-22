@@ -17,6 +17,9 @@ constexpr float kRate = float(ENAGA_SAMPLE_RATE);
 
 float keep(float seconds) { return exp(-1.0f / (seconds * kRate)); }
 float max_of(float a, float b) { return a > b ? a : b; }
+// 2 cos(w), w in turns, by its half angle's sine: right for the low notes too (sin_turns(w + 0.25)'s tiny error, near the
+// top of the sine, made a resonator 18 cents flat at C3, 85 at C2).
+float two_cos(float turns) { const float s = sin_turns(0.5f * turns); return 2.0f - 4.0f * s * s; }
 
 }  // namespace
 
@@ -204,7 +207,7 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
             const float r = turns < 0.45f ? keep(lasts) : 0.0f;    // above Nyquist: none
             float fall = r;                                        // r to the 64th: a block's fall
             for (int s = 0; s < 6; s++) fall *= fall;
-            const float a = 2.0f * r * sin_turns(turns + 0.25f), y = level * r * sin_turns(turns);   // 2 r cos w; y(-1) = 0, y(0) = level r sin w
+            const float a = r * two_cos(turns), y = level * r * sin_turns(turns);   // 2 r cos w; y(-1) = 0, y(0) = level r sin w
             level = r > 0.0f ? level : 0.0f;
             if (n < kResonators) {
                 res_a_[n] = a, res_b_[n] = r * r, res_y1_[n] = y, res_y2_[n] = 0.0f;
@@ -241,7 +244,7 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
                                               : w == 0 ? (n == kPartials ? 0.6f : 0.3f * (0.15f + 1.3f * velocity * b)) : 0.0f;
             const int d = n < kPartials ? n : n - kPartials;    // (the doubled ones fade as their own)
             const float r = ratio > 0.0f && turns < 0.45f ? keep(ring / ((1.0f + damp * float(d)) * (1.0f + 3.0f * damp_ * float(d)))) : 0.0f;
-            res_a_[n] = 2.0f * r * sin_turns(turns + 0.25f);
+            res_a_[n] = r * two_cos(turns);
             res_turns_[n] = turns, res_r_[n] = r;
             res_b_[n] = r * r;
             res_y2_[n] = 0.0f;
@@ -342,7 +345,7 @@ EASYDAW_SMALL_CODE void PianoVoice::highs(float *x, uint32_t frames) {
         y1[k] = on ? high_y1_[k] : 0.0f, y2[k] = on ? high_y2_[k] : 0.0f;
         if (on && pitch_ != 1.0f) {                    // PITCH, as the others
             const float w = high_turns_[k] * pitch_;
-            a[k] = 2.0f * high_r_[k] * sin_turns((w < 0.45f ? w : 0.45f) + 0.25f);
+            a[k] = high_r_[k] * two_cos(w < 0.45f ? w : 0.45f);
         }
     }
     easydaw_resonators8(x, frames, a, b, y1, y2);      // (loops.ti.c)
@@ -413,7 +416,7 @@ void PianoVoice::render_core(float *out, uint32_t frames) {
             ra[k] = res_a_[k], rb[k] = res_b_[k], y1[k] = res_y1_[k], y2[k] = res_y2_[k];
             if (pitch_ != 1.0f) {                      // PITCH: this block's tuning (its ring kept; past 0.45 held there)
                 const float w = res_turns_[k] * pitch_;
-                ra[k] = 2.0f * res_r_[k] * sin_turns((w < 0.45f ? w : 0.45f) + 0.25f);
+                ra[k] = res_r_[k] * two_cos(w < 0.45f ? w : 0.45f);
             }
             count++;
         }
@@ -468,7 +471,7 @@ void PianoVoice::render_core(float *out, uint32_t frames) {
         const float ba1 = body_a1_, ba2 = body_a2_, bin = body_in_, bow = bow_;
         // The box answers around 110 Hz, turned over so it adds to the string above that (CORPS: up to six times as much).
         // It was 17 times the string at C4 and twice at F5: the low notes boomed, 20 dB over the high ones, their harmonics lost.
-        const float level = clav_ ? 0.22f : 0.55f / ((1.0f + 0.85f * body_mix_) * (1.0f + 0.3f * bow));
+        const float level = clav_ ? 0.22f : 0.55f / ((1.0f + 1.05f * body_mix_) * (1.0f + 0.3f * bow));
         const float dry = 1.4f * level, box = clav_ ? 0.0f : -0.07f * (1.0f + 5.0f * body_mix_) * level;   // (CLAVINET: no wooden box; its CORPS is the track's, mix_keys)
         float bs[2] = {y1, y2};
         easydaw_body(x, frames, bs, bin, ba1, ba2, dry, box);
@@ -673,6 +676,7 @@ void WindVoice::tune(float dt) {
     case kFlute:                                       // overblown: the bore a period and a half; the jet a third
         bore = 1.5f * (period > 400.0f ? 0.5f * period : period);   // (a flute goes no lower than 120 Hz: an octave up)
         // (its filter's and its jet's own delays: it played 40 cents sharp at C3, 12 at F4; measured, and made up for)
+        if (bore < 257.0f) bore -= 0.9f - 0.0035f * bore;   // (and flat above C5)
         bore *= 1.0f + bore * (2.67e-5f + 2.8e-8f * bore);
         while (bore > float(kBore - 2) || 0.32f * bore > float(kSide - 2)) bore *= 0.5f;
         side = 0.32f * bore;
@@ -773,7 +777,7 @@ void WindVoice::play(float *x, uint32_t n, float dt) {
         enaga_oscillator o;
         enaga_clear(x, int(n));
         enaga_oscillator_reset(&o, p);
-        enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_PULSE, d1, 1.0f / d1, clamp(0.0139f / d1, 0.5f, 5.0f), 0.17f);   // (the low notes, under both hills, brought up)
+        enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_PULSE, d1, 1.0f / d1, clamp(0.0139f / d1, 1.0f, 5.0f), 0.17f);   // (the low notes, under both hills, brought up)
         p = wrap(p + float(n) * d1);
         float cs[5] = {f1_low_, f1_band_, f2_low_, f2_band_, breath_lp_};
         easydaw_choir(x, n, cs, &seed_, f1, f2);       // (loops.ti.c: CORDES' two hills)

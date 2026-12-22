@@ -3970,17 +3970,17 @@ public:
     }
     void draw_band(enaga::Canvas &canvas, const Band &b, bool held, bool playing) {
         canvas.rect(0, 0, 128, 16, 0);
-        band_line(canvas, 1, 0, b.one);
-        band_line(canvas, 1, 8, b.two);
+        band_line(canvas, 1, 1, b.one);
+        band_line(canvas, 1, 9, b.two);
         if (held) return;
         if (export_state_ != 0 || live_armed_ || recording_) {   // REC, the recording of what comes out: a blinking dot
-            if (live_armed_ || (now_ / 300) % 2) canvas.rect(119, 1, 5, 5, 15), canvas.rect(118, 2, 7, 3, 15), canvas.rect(120, 0, 3, 7, 15);
+            if (live_armed_ || (now_ / 300) % 2) canvas.rect(119, 2, 5, 5, 15), canvas.rect(118, 3, 7, 3, 15), canvas.rect(120, 1, 3, 7, 15);
         } else if (playing) {
-            for (int i = 0; i < 4; i++) canvas.rect(119 + i, i, 1, 7 - 2 * i, 15);
+            for (int i = 0; i < 4; i++) canvas.rect(119 + i, 1 + i, 1, 7 - 2 * i, 15);
         } else {
             canvas.rect(118, 1, 6, 6, 15);
         }
-        tiny_number(canvas, 127, 9, tempo_, 15);
+        tiny_number(canvas, 127, 10, tempo_, 15);
     }
     // Top: play or stop, the tempo, REC, the track; or the help band.
     void draw_top(enaga::Canvas &canvas, bool playing) {

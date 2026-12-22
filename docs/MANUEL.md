@@ -61,6 +61,11 @@ Le premier étage : quelles notes, quand, à quelle force. Rien ici ne change le
 ### Jouer et poser des notes
 
 - **Les 8 pads du bas** jouent la piste choisie, sensibles à la force (instruments : toujours dans la gamme, pas de fausse note). Un pad s'allume fort au début de la note et reste allumé tant qu'elle sonne. Les touches noires `OCTAVE − / +` changent l'octave des pads, sur l'écran de la piste et dans `F8` (sur la batterie : voir les pas 17 à 64 d'une ligne étirée).
+- **Les pages d'octave** (piano et nappe) : `OCTAVE − / +` change aussi la page de la séquence. Il y en a 5, une par octave ; la petite échelle en bas à droite dit laquelle est affichée. Toutes les pages jouent ensemble, on ne modifie que celle qu'on voit. Une même ligne peut donc tenir un bourdon sur une page et des notes courtes deux octaves plus haut, chacune avec sa durée et sa force.
+  - Sur l'écran, un trait au-dessus d'un pas : une autre note, une page plus haut ; deux traits : deux pages plus haut ou davantage. En dessous, pareil vers le bas. Les traits montrent la note la plus proche.
+  - Les 16 `STEP` : vert = une note dans cette page, jaune = une autre octave joue aussi sur ce pas, jaune très faible = une note, mais sur une autre page.
+  - `CLR` une fois efface la ligne sur la page affichée ; `CLR` tenu, toute la mesure, toutes les pages.
+- **`◀ / ▶`** sautent à la note d'avant ou d'après, dans le temps : la ligne, la mesure et la page d'octave suivent (un accord : de la plus basse à la plus haute ; après la dernière, la première). La note choisie est encadrée, son `STEP` clignote, et `A-D` règlent sa `HAUTEUR`, sa `DUREE`, sa `FORCE` et son `DECALAGE`, écrits en bas. À l'arrêt, on l'entend. Une autre touche ou un pad la lâche.
 - **`▲ / ▼`** choisissent la ligne (un son, ou une note) sans jouer. Toucher un pad choisit aussi sa ligne. **`STEP 1-16`** posent ou enlèvent la note de la ligne sur ce pas.
 - **Un pad tenu + `▲ / ▼`** monte ou descend sa note d'un demi-ton (tenu, ça défile), **+ `OCTAVE − / +`** d'une octave : ce que joue le pad et les notes déjà posées sur sa ligne, sur cette piste, dans ce bloc (`TRK 2-4` et `KEY`). La `GAMME` passe alors sur `PERSO`, sans rien changer aux autres pistes ; choisir une autre gamme remet tous les pads dessus, revenir sur `PERSO` retrouve tes notes. `A` tenu dans MIDI, NOTES : les pads de la piste comme au début. Batterie, `SPLIT` et `LOOPER` : `▲ / ▼` monte ou descend ce son.
 - **Les 2 touches sous l'écran** changent de mesure (16 pas par mesure, 1 à 4 mesures). Sur la page vide après la dernière mesure, **`OK`** ajoute une mesure ; sur la dernière, `OK` l'enlève.
@@ -75,7 +80,7 @@ Le premier étage : quelles notes, quand, à quelle force. Rien ici ne change le
 Tenir un `STEP` : la séquence reste à l'écran, le pas tenu est encadré et le titre dit `EDITION`. Tout de suite :
 
 - **`▲ / ▼`** montent ou descendent la note d'un demi-ton (tenu, ça défile), comme avec un pad tenu ; **`◀ / ▶` = `DUREE`** (un pas par appui) ; **`VALUE` tourné = `FORCE`**. On voit la note s'allonger ou s'éclaircir.
-- **`OCTAVE ▶` = l'octave au-dessus en plus**, **`OCTAVE ◀` = celle du dessous** (piano, nappe ; encore = l'enlève) : la note sonne doublée, un trait au-dessus ou en dessous du pas le montre. En enregistrant, rejouer le même pad dans une autre octave sur le même pas fait pareil. **Sur la basse et les voix**, `OCTAVE ◀ / ▶` descend ou monte la note tenue d'une octave (2 octaves au plus de chaque côté).
+- **`OCTAVE ◀ / ▶` = la note une octave plus bas ou plus haut**, avec sa durée et sa force. Piano et nappe : la page la suit ; s'il y a déjà une note à cet endroit, rien ne bouge et l'écran le dit. Basse et voix : 2 octaves au plus de chaque côté.
 - **Tourner A-D sans appuyer** : le réglage qu'on a mis sur ce bouton (`FUNC` + bouton) monte ou descend **sur cette note seulement**, de -100 % à +100 % de sa course, jusqu'à la note suivante de la piste. Le réglage lui-même ne bouge pas. C'est lié au bouton : si on met autre chose sur A, la modulation de A pilote ce nouveau réglage. `CLR` deux fois (les automations) l'efface.
 - **Appuyer sur une lettre** ouvre sa page (son nom s'affiche dans le titre), puis les boutons A-D la règlent :
 
@@ -290,7 +295,7 @@ Et : pad tenu + `CLR` = toutes les notes de ce son ; `STEP` tenu + `CLR` = les r
 | un `STEP` | `▲ / ▼`, `◀ / ▶` | la note un demi-ton plus haut / bas, sa `DUREE` |
 | un pad ou un `STEP` | dans `F8` aussi | les mêmes gestes que sur la séquence (`FUNC` + `CLR` / `OK` : annuler / refaire) |
 | un `STEP` | `VALUE` tourné | la `FORCE` de la note |
-| un `STEP` | `OCTAVE ◀ / ▶` | piano, nappe : l'octave en dessous / au-dessus en plus ; basse, voix : la note une octave plus bas / haut |
+| un `STEP` | `OCTAVE ◀ / ▶` | la note une octave plus bas / plus haut |
 | un `STEP` | `A`-`D` | les pages NOTE, REPETE, LIGNE, MESURE |
 | `CLR` | un pad (LOOPER) | vide sa boucle, après une question |
 

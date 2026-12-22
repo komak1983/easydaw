@@ -280,6 +280,7 @@ _ZNK7easydaw6Groove11parts_readyEb
 _ZN7easydaw6Groove10play_filedEim
 _ZN7easydaw6Groove11follow_kickEPKfmm
 _ZN7easydaw6Groove11smooth_gainEim
+_ZN5enaga3wav12StreamPlayer10render_addEPfS2_ifff.isra.0
 [step]
 _ZN7easydaw6Groove8hush_allEv
 _ZN7easydaw6Groove10knob_patchEv

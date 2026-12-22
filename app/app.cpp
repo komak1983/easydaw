@@ -1571,6 +1571,61 @@ public:
     bool asleep(int t) const { return !song_owner() && t >= 8 && t < 12 && sleeping(t - 8); }
     // The group shown: its 4 as the knobs lie, A top left, B top right, C bottom left, D bottom right; each a small
     // turning knob, its value beside it, its name on two full lines below. Two that work together: framed together.
+    // GLOBAL, group A, with GAMME on PERSO (simon): a piano of 12 keys in the knobs' place, each pad's number on its key;
+    // under it the 8 pads, their note and its octave. A pad plays; held, UP/DOWN and OCTAVE < > move it, on every track.
+    // The knobs stay theirs: A GAMME, B NOTE, C D the comb's.
+    bool scale_group() const { return mode_ == kOverview && bank_ == 0; }
+    bool piano_here() const { return scale_group() && song_value(kMasterScale) == kScalePerso; }
+    void draw_piano(enaga::Canvas &canvas) {
+        static const uint8_t kKeyX[12] = {1, 13, 19, 31, 37, 55, 67, 73, 85, 91, 103, 109};
+        constexpr uint32_t kBlack = 1u << 1 | 1u << 3 | 1u << 6 | 1u << 8 | 1u << 10;
+        const int key = key_shift(song_value(kMasterKey)) + song_value(kMasterTranspose);
+        int note[kRows], octave[kRows];
+        for (int r = 0; r < kRows; r++) {
+            const int n = key + groove_.degree(-1, r) + 60;     // (never under 0)
+            note[r] = n % 12, octave[r] = n / 12 - 5;
+        }
+        if (now_ < show_until_) {
+            say(canvas, 2, 31, shown_, 15);                    // (a knob's value, an end reached...)
+        } else {
+            for (int k = 0; k < 2; k++) {
+                const char letter[2] = {char('A' + k), 0};
+                canvas.rect(1 + 65 * k, 30, 7, 9, 15);
+                say(canvas, 2 + 65 * k, 31, letter, 0);
+                say(canvas, 11 + 65 * k, 31, k == 0 ? kScaleNames[kScalePerso] : kPitchNames[song_value(kMasterKey)], 15);
+            }
+            if (target_moving(kMasterScale)) icon(canvas, 50, 31, small_icon("@auto"), 7, 15);
+        }
+        for (int black = 0; black < 2; black++)                // the white keys, then the black over them
+            for (int n = 0; n < 12; n++) {
+                if (int(kBlack >> n & 1) != black) continue;
+                int on = 0;
+                bool held = false;
+                for (int r = 0; r < kRows; r++) if (note[r] == n) on++, held = held || pad_down_[r];
+                const int x = kKeyX[n], most = black ? 2 : 4;
+                if (black) canvas.rect(x - 1, 42, 13, 24, 0), canvas.rect(x, 42, 11, 23, held ? 15 : on ? 4 : 2);
+                else canvas.rect(x, 42, 17, 38, on ? 15 : 9);
+                for (int r = 0, i = 0; r < kRows; r++) {
+                    if (note[r] != n || i >= most) continue;
+                    const char digit[2] = {i == most - 1 && on > most ? '+' : char('1' + r), 0};   // (more than fit: "+")
+                    const int shown = on < most ? on : most, y = (black ? 55 : 71) - 9 * (shown - 1 - i++);
+                    say(canvas, x + (black ? 3 : 6), y, digit, black && !held ? 15 : 0);
+                }
+            }
+        for (int r = 0; r < kRows; r++) {
+            const int x = r % 4 * 32, y = 84 + r / 4 * 22;
+            const bool held = pad_down_[r];
+            if (held) canvas.rect(x, y - 1, 31, 20, 15);
+            const char digit[2] = {char('1' + r), 0};
+            say(canvas, x + 3, y, digit, held ? 0 : 9);
+            if (octave[r] != 0) {
+                const int o = octave[r] < 0 ? -octave[r] : octave[r];
+                const char text[3] = {octave[r] < 0 ? '-' : '+', char('0' + o), 0};
+                say(canvas, x + 15, y, text, held ? 0 : 15);
+            }
+            say(canvas, x + 3, y + 10, kPitchNames[note[r]], held ? 0 : 15);
+        }
+    }
     void draw_bank(enaga::Canvas &canvas) {
         static const char *const kThemes[4] = {"COULEUR", "ESPACE", "NOTE", "SALE"};
         // The pointer's end (r 9) for 0 to 32, and the ring (r 12) in 48 points, from -135 to 135 degrees (drawn
@@ -1608,6 +1663,7 @@ public:
             icon(canvas, 61 - half - 11, 19, small_icon(pic), 7, 15);
             icon(canvas, 61 + half + 4, 19, small_icon(pic), 7, 15);
         }
+        if (piano_here()) { draw_piano(canvas); return; }
         if (song_owner())                              // GLOBAL: an amp's grille cloth behind its knobs (simon)
             for (int y = 28; y < 128; y++)
                 for (int x = 0; x < 128; x++)
@@ -3063,6 +3119,11 @@ public:
         }
         selected_[track_] = row;
         if (mode_ == kTrack && (track_ == kDrums || is_voice(track_))) drum_one_ = row;   // the pencil: this pad's settings from now
+        if (piano_here() && !(recording_ && enaga::clock::running())) {   // PERSO's piano: the song's note, whichever track is open
+            held_[row].active = false;
+            hear_pad(row, velocity);
+            return;
+        }
         pad_track_[row] = track_;
         played_ = {track_, row, velocity, now_, 0};   // the last note played: a STEP tapped next keeps its touch
         groove_.hit(track_, row, velocity);
@@ -3221,7 +3282,7 @@ public:
             repeat_at_ = now_ + 110;
         }
         // The same with a pad held (its note): up or down until let go.
-        if (pad_arrow_ >= 0 && (!key_held_[pad_arrow_] || mode_ != kPlaying || step_held_ >= 0 || func_ || pad_held_row() < 0)) pad_arrow_ = -1;
+        if (pad_arrow_ >= 0 && (!key_held_[pad_arrow_] || (mode_ != kPlaying && !scale_group()) || step_held_ >= 0 || func_ || pad_held_row() < 0)) pad_arrow_ = -1;
         if (pad_arrow_ >= 0 && now_ >= repeat_at_) {
             shift_pad(pad_held_row(), pad_arrow_ == ENAGA_KEY_UP ? 1 : -1);
             repeat_at_ = now_ + 160;
@@ -3313,7 +3374,9 @@ public:
         // A group shown (A-D pushed) stays until another key; REC, PLAY, STOP, CLR and a STEP held work with it.
         if (down && bank_ >= 0 && key > ENAGA_KEY_PUSH_D && key != ENAGA_KEY_CLR && key != ENAGA_KEY_F2 &&
             key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6 && key != ENAGA_KEY_PUSH_VALUE &&
-            !(key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps))
+            !(key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) &&
+            !(scale_group() && pad_held_row() >= 0 && (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN ||
+                                                       key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT)))   // (a pad moved there)
             bank_ = -1;
         if (key >= 0 && key < ENAGA_KEY_COUNT) {
             key_held_[key] = down;
@@ -3347,9 +3410,9 @@ public:
             if (down) { key_long_[key] = true; step_arrow(key); repeat_at_ = now_ + 350; }   // a STEP held: FORCE, DUREE
             return;
         }
-        if (step_held_ < 0 && mode_ == kPlaying && !func_ && pad_held_row() >= 0 &&
+        if (step_held_ < 0 && (mode_ == kPlaying || scale_group()) && !func_ && pad_held_row() >= 0 &&
             (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN)) {   // a pad held + UP/DOWN: all its notes a semitone higher/lower (simon)
-            if (down) { key_long_[key] = true; shift_pad(pad_held_row(), key == ENAGA_KEY_UP ? 1 : -1); pad_arrow_ = tuned(track_) ? key : -1; repeat_at_ = now_ + 350; }
+            if (down) { key_long_[key] = true; shift_pad(pad_held_row(), key == ENAGA_KEY_UP ? 1 : -1); pad_arrow_ = tuned(track_) || scale_group() ? key : -1; repeat_at_ = now_ + 350; }
             return;
         }
         if (two_ways(key) && !func_ && !(key == ENAGA_KEY_F2 && (mode_ == kSampling || mode_ == kChoosePad))) {
@@ -3427,7 +3490,8 @@ public:
             turn_sub(key == ENAGA_KEY_OCTAVE_RIGHT ? 1 : -1);   // the drums have no octave: the 16 steps before or after, in this bar
             return;
         }
-        if ((key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT) && mode_ == kPlaying && !func_ && tuned(track_) && pad_held_row() >= 0) {
+        if ((key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT) && !func_ && pad_held_row() >= 0 &&
+            ((mode_ == kPlaying && tuned(track_)) || scale_group())) {
             shift_pad(pad_held_row(), key == ENAGA_KEY_OCTAVE_RIGHT ? 12 : -12);   // a pad held: its own note, an octave (simon)
             return;
         }
@@ -4840,7 +4904,7 @@ private:
         static const char *const kTrackVoiceH[] = {"CRAYON (F8): LE SON", "TOUS: LA LISTE DES 8", "PAD: SON + REGLAGES", "A VOLUME  B DEBUT",
             "C FIN  D HAUTEUR", "SPLIT: < > UNE COUPE", "REC: ENREGISTRER", "CRAYON TENU: SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kOverH[] = {"GLOBAL (F7)", "TRK: MUET, TENU: SEUL", "(LES PADS JOUENT)", "A-D APPUYE: GROUPES", "  DU MORCEAU", "A-D SEULS: LIBRES", "SOUS ECRAN: BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
-            "FUNC+BAS: COLLE BLOC", nullptr};
+            "FUNC+BAS: COLLE BLOC", "A, GAMME PERSO: PIANO", "  PAD+HAUT/BAS, OCT.", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+< >: DOUBLER", "CLR TENU: EFFACER",
             "VALUE: SON ICONE", "REC: EXPORT WAV", "SOUS ECRAN: ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE APPUYE: NOM", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",
@@ -6050,7 +6114,9 @@ private:
     bool tuned(int t) const { return melodic_slot(t) >= 0 || (is_voice(t) && groove_.voice_mode(voice_slot(t)) == kMelody); }
     // A pad held + UP/DOWN, OCTAVE < >, on those: the pad's own note, on this track in the block heard (GAMME PERSO), what it
     // plays and the notes on its line together. The first one makes PERSO from the scale heard: the other tracks play on.
+    // In GLOBAL's group A: the song's own 8 notes, so every track's.
     void tune_pad(int row, int by) {
+        const bool all = scale_group();
         const int scale = song_value(kMasterScale);
         bool said = false;
         if (scale != kScalePerso) {
@@ -6060,8 +6126,10 @@ private:
             master_turn(kMasterScale, kScalePerso);        // (its last value: as GAMME turned there by hand, recorded with REC)
             exact_turn_ = false;
         }
-        if (!groove_.move_pad(track_, row, by)) { show_text("PAD: AU BOUT"); return; }
-        groove_.hit(track_, row, pad_hit_vel_[row] > 0 ? pad_hit_vel_[row] : 100);   // (heard at once, held as it was)
+        if (!groove_.move_pad(all ? -1 : track_, row, by)) { show_text("PAD: AU BOUT"); return; }
+        const int velocity = pad_hit_vel_[row] > 0 ? pad_hit_vel_[row] : 100;   // (heard at once, held as it was)
+        if (all) { hear_pad(row, velocity); return; }          // (the piano shows the rest)
+        groove_.hit(track_, row, velocity);
         if (said) return;
         char text[22] = "PERSO PAD 1: ";
         text[10] = char('1' + row);
@@ -6072,10 +6140,18 @@ private:
         text[n] = 0;
         show_text(text);
     }
+    // The song's note of a pad, without the open track's own move of it; a track that plays no notes: on TRK 3's place.
+    void hear_pad(int row, int velocity) {
+        const int t = tuned(track_) ? track_ : int(kPiano), shift = groove_.degree(-1, row) - groove_.degree(t, row);
+        if (pad_track_[row] != t) groove_.release(pad_track_[row], row);
+        pad_track_[row] = t;
+        if (shift != 0) groove_.hit_shifted(t, row, velocity, shift);
+        else groove_.hit(t, row, velocity);
+    }
     // A pad held + UP/DOWN: its notes a semitone up or down. Drums: that drum's HAUTEUR (all blocks, the pad too);
     // SPLIT and LOOPER: each note's own pitch on that line in the block shown (HAUTEUR is the track's).
     void shift_pad(int row, int by) {
-        if (tuned(track_)) { tune_pad(row, by); return; }
+        if (tuned(track_) || scale_group()) { tune_pad(row, by); return; }
         if (pad_shift_row_ != row || pad_shift_at_ != pad_since_[row]) { pad_shift_row_ = row; pad_shift_at_ = pad_since_[row]; pad_shift_sum_ = 0; }
         const int t = track_;
         if (t == kDrums) {

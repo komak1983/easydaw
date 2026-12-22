@@ -85,6 +85,8 @@
 {"ORIENT", "ORIENT"},
 {"PERSO", "CUSTOM"},
 {"PAD: AU BOUT", "PAD: AT ITS END"},
+{"A, GAMME PERSO: PIANO", "A, CUSTOM SCALE: KEYS"},
+{"  PAD+HAUT/BAS, OCT.", "  PAD+UP/DOWN, OCT."},
 {"BOUT", "PART"},
 
 // Settings

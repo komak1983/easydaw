@@ -3414,6 +3414,7 @@ public:
         }
         if (key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT) {   // the black buttons: the octave of the track shown
             if ((mode_ != kPlaying && mode_ != kTrack) || track_ == kDrums) return;   // (no track on screen, or the drums: nothing, simon)
+            if (step_held_ >= 0 && mode_ == kPlaying) { step_turned_ = true; return; }   // (a STEP held on the bass or a voice: about that note, never the whole track)
             const int o = groove_.octave(track_) + (key == ENAGA_KEY_OCTAVE_RIGHT ? 1 : -1);
             groove_.set_octave(track_, o);
             show_value("OCTAVE", groove_.octave(track_), true);

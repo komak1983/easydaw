@@ -1040,6 +1040,20 @@ public:
         }
         strip_serial_ = strip_serial_ + 1;
     }
+    // The knobs kept beside the song (each drum's synthesis, the engines', PISTE), as set: for the undo list. Put back,
+    // only what differs is touched (nothing does: nothing to keep on the card).
+    static constexpr int kSideKnobs = kSynthLanes + kStripLanes;
+    void side_knobs(int8_t *out) const {
+        for (int l = 0; l < kSynthLanes; l++) out[l] = synth_val_[l];
+        for (int l = 0; l < kStripLanes; l++) out[kSynthLanes + l] = strip_val_[l];
+    }
+    void set_side_knobs(const int8_t *in) {
+        bool synth = false, strip = false;
+        for (int l = 0; l < kSynthLanes; l++) if (synth_val_[l] != in[l]) synth_val_[l] = in[l], synth = true;
+        for (int l = 0; l < kStripLanes; l++) if (strip_val_[l] != in[kSynthLanes + l]) strip_val_[l] = in[kSynthLanes + l], strip = true;
+        if (synth) synth_serial_ = synth_serial_ + 1;
+        if (strip) strip_serial_ = strip_serial_ + 1;
+    }
     // A BLOCS.BIN kept before the PISTE settings: its size, and its blocks moved to their places now (no movements).
     uint32_t old_block_bytes() const { return block_bytes() - 4 * uint32_t(sizeof pat_->strip_mv_); }
     void widen_blocks();

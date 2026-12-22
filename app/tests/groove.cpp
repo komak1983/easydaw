@@ -568,6 +568,21 @@ void every_check(Checks &t) {
         t.check("another instrument: SON's start", g.synth_start(track, 1) == kSoundStart[track][1] && g.synth_start(track, 6) == 0);
     }
 
+    // The knobs kept beside the song, for the undo list: taken, then put back; nothing marked changed when they are the same.
+    {
+        Groove g;
+        g.reset_strip();
+        g.set_synth(kBass, 0, 5, 90), g.set_strip(kBass, Groove::kLofi, 80);
+        int8_t knobs[Groove::kSideKnobs];
+        g.side_knobs(knobs);
+        g.set_synth(kBass, 0, 5, 0), g.set_strip(kBass, Groove::kLofi, 0);
+        g.set_side_knobs(knobs);
+        t.check("the knobs beside the song come back", g.synth_get(kBass, 0, 5) == 90 && g.strip_get(kBass, Groove::kLofi) == 80);
+        const uint32_t synth = g.synth_serial(), strip = g.strip_serial();
+        g.set_side_knobs(knobs);
+        t.check("the same again: nothing to keep", g.synth_serial() == synth && g.strip_serial() == strip);
+    }
+
     // The kit's knobs stop where the screen's drawing does.
     {
         Groove g;

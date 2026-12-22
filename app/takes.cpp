@@ -352,7 +352,7 @@ void Takes::close_layer(const Mark &m, uint32_t to) {
     host_->take_changes();
     pitch_row_ = row_, pitch_at_ = 0;
     spare_id_ = ++ids_;
-    host_->take_kept(row_, groove_->loop_length(row_));
+    host_->take_kept(row_, groove_->made_length(kLoopSound + row_));
     host_->take_done(row_, spare_id_, true);
 }
 
@@ -379,7 +379,7 @@ void Takes::turn_over() {
     spare_length_ = aside_at_ = had;
     spare_new_ = !spare_new_;
     pitch_row_ = row, pitch_at_ = 0;
-    host_->take_kept(row, groove_->loop_length(row));
+    host_->take_kept(row, groove_->made_length(kLoopSound + row));
     unhush(row, 10);
     const Mark m = read();
     if (m.playing) rejoin(row, m.tick);        // (undone, redone: the microphone may be closed by now)

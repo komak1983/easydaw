@@ -147,6 +147,21 @@ int main() {
     for (size_t i = 0; i < 96000; i++) same = same && g.made_frames(kLoop1)[i] == tone[i];
     t.check("the recording untouched", same);
 
+    s.set(kLoop1, 150, 3, 2 * Shape::kVoice);
+    play(2.0, [&] { s.step(1, false, 0); });
+    t.check("LOOPER: heard longer, its recording's own length known", g.loop_length(0) == 144000 && g.made_length(kLoop1) == 96000);
+    g.set_loop_frames(0, 48000);               // (Takes: another take in its place)
+    s.reset(kLoop1);
+    t.check("LOOPER: a new take is heard as it is", g.loop_length(0) == 48000 && g.made_length(kLoop1) == 48000 && g.heard_frames(kLoop1) == g.made_frames(kLoop1));
+    play(0.3, [&] { s.step(1, false, 0); });
+    t.check("and stays so", !s.busy() && g.loop_length(0) == 48000);
+    g.set_loop_frames(0, 96000);               // (undone: the one before, with its settings)
+    s.set(kLoop1, 150, 3, 2 * Shape::kVoice), s.again(kLoop1);
+    play(2.0, [&] { s.step(1, false, 0); });
+    t.check("LOOPER: undone, longer again", g.loop_length(0) == 144000);
+    s.set(kLoop1, 100, 0, 2 * Shape::kHeld);
+    play(0.5, [&] { s.step(1, false, 0); });
+
     s.set(0, 200, -5, 2 * Shape::kHits), s.set(kSplit, 50, 3, 2 * Shape::kVoice), s.set(kKey, 300, 0, 2 * Shape::kHeld), s.set(kLoop1, 120, 0, 2 * Shape::kHeld);
     finish(s, g, keeper);
     t.check("DRUMS, SPLIT, KEY: taken", g.sample_length(0) == 192000 && g.voice_length(0) == 48000 && g.voice_length(1) == 288000);

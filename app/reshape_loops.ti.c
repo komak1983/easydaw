@@ -122,3 +122,30 @@ void easydaw_picked(const float *restrict table, float *restrict out, uint32_t n
     uint32_t i;
     for (i = 0; i < n; i++) out[i] = table[(int)((float)i * step)];
 }
+// VOIX SALE: the grain's peak, then the grain bent by it, and its power before and after.
+float easydaw_loudest(const float *restrict x, uint32_t n) {
+    uint32_t i;
+    float most = 0.0f;
+    for (i = 0; i < n; i++) {
+        const float y = x[i] < 0.0f ? -x[i] : x[i];
+        most = y > most ? y : most;
+    }
+    return most;
+}
+void easydaw_bent(const float *restrict x, float *restrict out, uint32_t n, float up, float *restrict was, float *restrict is) {
+    uint32_t i;
+    float a = 0.0f, b = 0.0f;
+    for (i = 0; i < n; i++) {
+        const float z = x[i] * up, d = 1.0f + (z < 0.0f ? -z : z);
+#ifdef __TI_COMPILER_VERSION__
+        const float r = _rcpsp(d), y = z * (r * (2.0f - d * r));   // (8 bits, then one Newton step: 16)
+#else
+        const float y = z / d;
+#endif
+        out[i] = y;
+        a += x[i] * x[i];
+        b += y * y;
+    }
+    *was = a;
+    *is = b;
+}

@@ -37,7 +37,7 @@ public:
     void close();                                      // another song comes: silent already
     void adopt(const Kept &k) { kept_ = k; for (int i = 0; i < kSounds; i++) if (!plain(at(i))) want_ |= 1u << i; serial_++; }   // (after a crash)
 
-    // A little of what is left to do (often): at most `ms`, less when the music plays. early: the first of the result is
+    // A little of what is left to do (often): at most `ms`, more when the music plays, where a pass comes back later. early: the first of the result is
     // enough to hear it (the music stopped): taken as soon as `from` and a quarter of a second after it are there.
     void step(uint32_t ms, bool early, uint32_t from);
     bool busy() const { return now_ >= 0 || want_ != 0; }

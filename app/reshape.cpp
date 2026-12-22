@@ -524,7 +524,7 @@ void Reshaper::find_marks(const uint16_t *periods) {
 // The dirty VOIX's place in the sound: its own, or a trip of 60 to 250 ms, backwards or from a little before.
 float Reshaper::tripped(double out, float in_at) {
     if (out >= trip_end_) {
-        const bool one = dice() < 0.10f + 0.45f * pushed_;
+        const bool one = dice() < 0.08f + 0.38f * pushed_;
         trip_end_ = out + double(2900.0f + 9000.0f * dice());
         trip_out_ = out, trip_in_ = in_at, trip_ = !one ? 0 : dice() < 0.5f ? -1 : 1;
         if (trip_ == 1) trip_in_ -= 3000.0f + 7000.0f * dice();
@@ -535,7 +535,7 @@ float Reshaper::tripped(double out, float in_at) {
 }
 // The grain's resonances moved, its note the same: smaller for a voice put higher, larger for one put lower or made longer.
 uint32_t Reshaper::throat(uint32_t half) {
-    const float by = enaga::dsp::semitones((shape_.semitones > 0 ? 1.0f : -1.0f) * (2.0f + 7.0f * pushed_));
+    const float by = enaga::dsp::semitones((shape_.semitones > 0 ? 1.0f : -1.0f) * (2.0f + 6.0f * pushed_));
     const uint32_t wide = by > 1.0f ? uint32_t(float(half) / by) : half;
     constexpr int pad = EASYDAW_TAPS;
     __builtin_memcpy(own_ + pad, now_, 2 * half * sizeof(float));
@@ -627,8 +627,8 @@ void Reshaper::lay_grain() {
     uint32_t wide = half;
     float late = 0.0f;
     if (shape_.dirty) {
-        if (sung) wide = throat(half), loud *= enaga::dsp::sqrt(float(half) / float(wide)), late = (dice() - 0.5f) * (0.02f + 0.13f * pushed_) * next;
-        loud *= drive(2 * wide, 1.5f + 7.0f * pushed_);
+        if (sung) wide = throat(half), loud *= enaga::dsp::sqrt(float(half) / float(wide)), late = (dice() - 0.5f) * (0.02f + 0.10f * pushed_) * next;
+        loud *= drive(2 * wide, 1.4f + 5.8f * pushed_);
     }
     easydaw_picked(window_, lap_, 2 * wide, float(kSize) / float(2 * wide));
     const int64_t to = int64_t(out + double(late)) - int64_t(wide) - int64_t(mid_out_);

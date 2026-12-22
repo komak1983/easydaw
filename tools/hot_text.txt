@@ -301,6 +301,9 @@ _ZN7easydaw9BassVoice13render_stringEPfm
 easydaw_stem_bent
 easydaw_stem_bent_mono
 _ZN7easydaw6Groove9stem_spanERKNS0_4StemElmPs
+_ZN7easydaw6Groove9join_loopEi
+_ZNK7easydaw6Groove12loop_turningEi
+_ZN7easydaw5Takes5heardEmddb
 _ZN7easydaw6Groove9ease_beatEm
 [step]
 _ZN7easydaw6Groove10start_stemEiib

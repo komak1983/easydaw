@@ -31,6 +31,7 @@ public:
     static bool plain(const Set &s) { return s.high == 0 && s.percent == 100; }
     int longest(int i) const;                          // ETIREMENT's most for that sound, as long as it is
     void set(int i, int percent, int high, int way);
+    void again(int i) { if (!plain(at(i)) && g_->made_length(i) > 1) { if (now_ == i) drop_now(); want_ |= 1u << i; } }   // the recording changed under it
     void reset(int i);                                 // a new recording, or none: as made, its result gone from the card
     void open(uint8_t *scratch);                       // the song's, its recordings just read (scratch: sound_file_bytes())
     void close();                                      // another song comes: silent already

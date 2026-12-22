@@ -38,7 +38,7 @@ EASYDAW_STEP_CODE void SliceVoice::start(const float *data, const volatile uint3
     robot_hz_ = shape.robot_hz;
     pitch_ = shape.pitch, pitch_count_ = shape.pitch_count, pitch_last_ = 0.0f;
     fade_in_ = 0.0f;
-    fade_step_ = 1.0f / (enaga::dsp::clamp(shape.attack, 0.004f, 2.0f) * kRate);   // (never a click: 4 ms at least)
+    fade_step_ = 1.0f / (enaga::dsp::clamp(shape.attack, 0.0005f, 2.0f) * kRate);   // (never a click: 4 ms at least, voice_attack; less for a loop that begins at 0)
     fall_ = 1.0f / (enaga::dsp::clamp(shape.release, 0.005f, 4.0f) * kRate);
     // DOUCEUR: a gentle low-pass, from none (0) to about 2 kHz (1).
     const float soft = enaga::dsp::clamp(shape.soft, 0.0f, 1.0f);

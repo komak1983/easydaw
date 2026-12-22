@@ -51,7 +51,7 @@ Changer de piste garde le menu et le groupe ouverts. Les réglages à quelques c
 | **TRK 6 KEY** | Bleu | Une voix (6 s) jouée comme un clavier, en grains |
 | **TRK 7 LOOPER** | Violet | 7 boucles (16 s) + le pad 8 = **CHANSON** (un long enregistrement, jusqu'à 3 min, joué en entier) |
 
-Les pistes ont les couleurs de l'arc-en-ciel ; une piste muette est blanche. Le pad `TRK` de la piste choisie est allumé à fond, celui d'une piste qui joue à moitié, les autres sont éteints. L'anneau du bouton **VALUE** prend la couleur de la piste choisie (éteint à volume 0, blanc si elle est muette ; dans GLOBAL, blanc). Pendant l'enregistrement, et dans GLOBAL en lecture, il bat la mesure en trois couleurs : **blanc**, deux fois plus long, sur le 1 du bloc ; **jaune** sur le 1 des autres mesures (bleu sur les pistes 2 et 3, orange et jaune) ; la couleur de la piste sur les autres temps. Il clignote en **rouge** quand la sortie sature (entre les temps, quand il bat la mesure). En haut de l'écran, à côté du tempo, une icône rappelle la piste choisie.
+Les pistes ont les couleurs de l'arc-en-ciel ; une piste muette est blanche. Le pad `TRK` de la piste choisie est allumé à fond, celui d'une piste qui joue à moitié, les autres sont éteints. L'anneau du bouton **VALUE** prend la couleur de la piste choisie (éteint à volume 0, blanc si elle est muette ; dans GLOBAL, blanc). Pendant l'enregistrement, et dans GLOBAL en lecture, il bat la mesure en trois couleurs : **blanc**, deux fois plus long, sur le 1 du bloc ; **jaune** sur le 1 des autres mesures (bleu sur les pistes 2 et 3, orange et jaune) ; la couleur de la piste sur les autres temps. Il clignote en **rouge** quand la sortie sature (entre les temps, quand il bat la mesure). En haut de l'écran, une icône rappelle la piste choisie ; le tempo est affiché dans `GLOBAL`, et ailleurs en grand pendant 2 secondes quand on le change (`FUNC` + `VALUE`, ou `FUNC` + `PLAY` tapé).
 
 ---
 
@@ -169,11 +169,19 @@ Le micro intégré ne marche qu'avec un casque branché ; sinon, un micro sur l'
 
 - **Batterie** : `REC` tenu, puis toucher le pad qui prendra le son (2,5 s). Sur cet écran, `CLR` = remettre le son d'origine du pad.
 - **SPLIT, KEY** : pad tenu + `REC` (ou `REC` tenu) enregistre la voix (6 s).
-- **LOOPER** : pad tenu + `REC` enregistre sa boucle. `REC` allumé, toucher un pad vide l'enregistre à la mesure suivante. `CLR` + pad vide sa boucle, après une question. Les pistes d'un morceau exporté, ou un dossier de WAV, peuvent aussi venir sur ses pads (voir **MORCEAUX**). Pad 8 = **CHANSON** : pad 8 + `REC`, et `REC` encore pour finir.
+- **LOOPER** : pad tenu + `REC` enregistre sa boucle ; pendant que la musique joue, voir juste en dessous. `CLR` + pad vide sa boucle, après une question. Les pistes d'un morceau exporté, ou un dossier de WAV, peuvent aussi venir sur ses pads (voir **MORCEAUX**). Pad 8 = **CHANSON** : pad 8 + `REC`, et `REC` encore pour finir.
+- **LOOPER, empiler des boucles sur la musique** (lecture lancée) :
+  - `REC`, puis toucher un pad vide : l'écran compte (`DANS 3`), la prise part sur le premier temps de la mesure. Un pad touché juste après ce temps compte pour cette mesure.
+  - `REC` encore : fini. La boucle tourne toute seule dès la mesure suivante, sur 1, 2 ou 4 mesures (la piste s'allonge s'il le faut). Appuyé trop tôt, la mesure se termine ; un peu trop tard, la mesure d'avant était la dernière. Sans rien faire, elle s'arrête à 4 mesures (16 secondes au plus).
+  - Toucher un autre pad vide au lieu de `REC` : la boucle suivante s'enchaîne, sans mesure de vide.
+  - Toucher un pad plein (ou celui qu'on enregistre) : **une couche par-dessus**, tour après tour, jusqu'à `REC` ou un autre pad. Ce qu'on ajoute s'entend au tour suivant. Pas sur une boucle dont on a changé la hauteur, `DEBUT`, `FIN`, `ENVERS`, `ETIREMENT` ou `TRANSPOSE`, ni à un autre tempo que le sien (l'écran le dit).
+  - `FUNC + CLR` enlève la dernière prise ou la dernière couche, `FUNC + OK` la remet. Une seule prise en arrière : pour les plus anciennes, seules les notes reviennent.
+  - Pad tenu + `STOP` rend une boucle muette, pad tenu + `PLAY` la fait revenir : elle a continué à tourner sans bruit, elle revient donc pile en place. Pareil pour toute la piste. Toucher le pad d'une boucle qui tourne la choisit sans la relancer.
+  - `STOP` pendant une prise la garde, en mesures entières.
 - **Étirer et transposer un son enregistré** (batterie, `SPLIT`, `KEY`, `LOOPER`) : `F8`, puis une touche sous l'écran (page 2). Sur la batterie, toucher d'abord le pad du son. On tourne, le son est calculé, et on l'entend tout de suite si la musique est arrêtée (`OK` : encore). Pendant que la musique joue, l'ancien son continue, et le nouveau le remplace quand il est prêt.
   - A `ETIREMENT` : la durée, de 25 à 400 %, sans changer la hauteur (16 secondes au plus). B `TRANSPOSE` : la hauteur, de -24 à +24 demi-tons, sans changer la durée.
-  - C `MODE` : trois façons de faire, chacune propre ou sale. `FRAPPE`, pour la batterie : `PROPRE` recopie chaque coup tel quel et n'étire que les silences, `SALE` étire aussi ce qui résonne. `TENU`, pour les accords et les notes longues : `PROPRE` garde les attaques et allonge la note, `SALE` en fait une nappe avec des grains. `VOIX`, pour une voix ou un instrument qui joue une note à la fois : `PROPRE` reste naturel, `SALE` cale la note sur le demi-ton le plus proche (autotune).
-  - L'enregistrement d'origine n'est jamais touché : chaque résultat est refait à partir de lui. `CLR` ou un bouton tenu : ce réglage par défaut. `CLR` tenu : tous. Un nouvel enregistrement sur ce pad repart des réglages par défaut.
+  - C `MODE` : trois façons de faire, chacune propre ou sale. `FRAPPE`, pour la batterie : `PROPRE` recopie chaque coup tel quel et n'étire que les silences, `SALE` étire aussi ce qui résonne. `TENU`, pour les accords et les notes longues : `PROPRE` garde les attaques et allonge la note, `SALE` en fait une nappe avec des grains. `VOIX`, pour une voix ou un instrument qui joue une note à la fois : `PROPRE` reste naturel, `SALE` cale la note sur le demi-ton le plus proche (autotune), change le timbre, sature et trébuche, de plus en plus quand on pousse les réglages.
+  - L'enregistrement d'origine n'est jamais touché : chaque résultat est refait à partir de lui. `CLR` ou un bouton tenu : ce réglage par défaut. `CLR` tenu : tous. Un nouvel enregistrement sur ce pad repart des réglages par défaut ; au LOOPER, `FUNC + CLR` rend la prise d'avant avec les siens.
   - Ces réglages valent pour le son entier : ils ne s'enregistrent pas pas par pas. Ils sont gardés avec le morceau, écrits sur la carte une fois la musique arrêtée. Sur un pad qui joue un long WAV (export, dossier), ils n'agissent pas.
 - **LOOPER, le tempo** : une boucle enregistrée suit ensuite le tempo du morceau, plus vite et plus aigu, comme un vinyle. Pour l'éviter : `F8`, une touche sous l'écran (page 2), bouton D, `SUIT TEMPO` sur `NON`. Un enregistrement chargé depuis la carte, ou une boucle d'un ancien morceau, commence sur `NON`.
 
@@ -326,7 +334,7 @@ Partout la même règle : **une fois** = ce qui est choisi, tout de suite ; **de
 
 Et : pad tenu + `CLR` = toutes les notes de ce son, après une question ; `STEP` tenu + `CLR` = les réglages de ce pas.
 
-`FUNC + CLR` ne rend pas ce qui est un fichier : un morceau, un son enregistré, un enregistrement, une boucle du LOOPER. La question le dit avant : `(PAS D'ANNULATION)`.
+`FUNC + CLR` ne rend pas ce qui est un fichier : un morceau, un son enregistré, un enregistrement, une boucle du LOOPER vidée. La question le dit avant : `(PAS D'ANNULATION)`. La dernière prise du LOOPER, elle, s'annule.
 
 ### Appuyer encore : revenir
 
@@ -352,7 +360,7 @@ Et : pad tenu + `CLR` = toutes les notes de ce son, après une question ; `STEP`
 |---|---|---|
 | un pad | `▲ / ▼` | sa note un demi-ton plus haut / bas (jouée et posée) |
 | un pad | `OCTAVE − / +` | sa note une octave plus bas / haut (`TRK 2-4`, `KEY`) |
-| un pad | `STOP` / `PLAY` | met sa note en pause / la relance |
+| un pad | `STOP` / `PLAY` | met sa note en pause / la relance (LOOPER : la boucle, qui revient en place) |
 | un pad | `CLR` | toutes les notes de ce son, après une question (rien dans `GLOBAL` ni dans `F8`, où on ne les voit pas) |
 | un pad | `REC` | voix : enregistre ce pad (LOOPER : sa boucle) |
 | un pad | un bouton tourné | batterie : ce son seulement |
@@ -381,7 +389,7 @@ Et : pad tenu + `CLR` = toutes les notes de ce son, après une question ; `STEP`
 
 ### L'aide
 
-`F3` allume ou éteint le **bandeau d'aide** : deux lignes en haut de l'écran, sur toutes les pages, qui disent ce que font les touches ici. Il suit ce qu'on tient : `STEP`, un pad (une seconde), `TRK`, `FUNC` ont chacun leurs gestes. Il prend la place du nom de la piste et de son volume, qui reviennent un instant quand on les change ; lecture et tempo restent en petit à droite. Il est allumé la première fois ; ensuite l'appli garde ton choix. Dans toute l'aide, un signe dit comment appuyer : **une flèche vers le bas** sur une touche = une fois, **deux flèches** = deux fois, **une flèche et une longue touche** = tenu (l'écran d'ouverture et la première ligne du manuel le rappellent). Dans un menu `A`-`D`, il rappelle que `TRK` change de menu, que `TRK` tenu en sort et qu'une lettre tenue remet le réglage de ce bouton par défaut; si un des réglages affichés a des automations, il montre plutôt comment les enlever (`CLR` deux fois).
+`F3` allume ou éteint le **bandeau d'aide** : deux lignes en haut de l'écran, sur toutes les pages, qui disent ce que font les touches ici. Il suit ce qu'on tient : `STEP`, un pad (une seconde), `TRK`, `FUNC` ont chacun leurs gestes. Il prend la place du nom de la piste et de son volume, qui reviennent un instant quand on les change ; la lecture reste en petit à droite (dans `GLOBAL`, le tempo aussi). Il est allumé la première fois ; ensuite l'appli garde ton choix. Dans toute l'aide, un signe dit comment appuyer : **une flèche vers le bas** sur une touche = une fois, **deux flèches** = deux fois, **une flèche et une longue touche** = tenu (l'écran d'ouverture et la première ligne du manuel le rappellent). Dans un menu `A`-`D`, il rappelle que `TRK` change de menu, que `TRK` tenu en sort et qu'une lettre tenue remet le réglage de ce bouton par défaut; si un des réglages affichés a des automations, il montre plutôt comment les enlever (`CLR` deux fois).
 
 `F3` tenu ouvre le **manuel** de l'écran où l'on est, avec ses raccourcis `FUNC` et ceux de partout ; `▲ / ▼` le font défiler, `F3` encore le ferme. Dans le manuel, `VALUE` change la langue (français / anglais) ; tourner `A-D` ouvre le test des boutons (les crans reçus de la machine, le temps entre eux ; `▲ / ▼` revient au manuel). La charge du processeur n'est plus à l'écran : elle est notée dans le journal de la carte (`DEBUG.TXT`), écrit à chaque arrêt.
 

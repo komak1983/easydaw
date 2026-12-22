@@ -13,7 +13,8 @@ float magnitude(float x) { return x < 0.0f ? -x : x; }
 }  // namespace
 
 bool Recorder::init() {
-    buffer_ = new float[kLoopMaxFrames];
+    static_assert(kRing >= kLoopMaxFrames, "the longest take fits");
+    buffer_ = new float[kRing];
     return buffer_ != nullptr;
 }
 
@@ -27,14 +28,26 @@ void Recorder::process(const float *in, uint32_t frames) {
         length_ = 0;
         quiet_ = 0;
         heard_ = false;
-        state_ = at_once_ && buffer_ ? kRecording : kWaiting;
+        state_ = rolls_ && buffer_ ? kRolling : at_once_ && buffer_ ? kRecording : kWaiting;
         arms_seen_ = arms_heard_;                      // last: main sees the new state with it
     }
     const bool stop = stops_ != stops_heard_;
     stops_heard_ = stops_;
-    if (stop) state_ = state_ == kRecording ? kDone : state_ == kWaiting ? kIdle : int(state_);
+    if (stop) state_ = state_ == kRecording ? kDone : state_ == kWaiting || state_ == kRolling ? kIdle : int(state_);
 
     float peak = 0.0f;
+    if (state_ == kRolling) {
+        float *const ring = buffer_;
+        const uint32_t from = length_;
+        for (uint32_t i = 0; i < frames; i++) {
+            const float x = 0.5f * (in[2 * i] + in[2 * i + 1]), m = magnitude(x);
+            ring[(from + i) & (kRing - 1)] = x;
+            peak = m > peak ? m : peak;
+        }
+        length_ = from + frames;                       // last: main reads what is before it
+        level_ = peak;
+        return;
+    }
     for (uint32_t i = 0; i < frames; i++) {
         const float x = 0.5f * (in[2 * i] + in[2 * i + 1]);
         const float m = magnitude(x);
@@ -117,7 +130,7 @@ uint32_t trim(const float *in, uint32_t frames, float *out, uint32_t max) {
     return n;
 }
 
-uint32_t keep_in_time(const float *in, uint32_t frames, float *out, uint32_t max, int32_t shift) {
+uint32_t keep_in_time(const float *in, uint32_t frames, float *out, uint32_t max, int32_t shift, float *given) {
     float peak = 0.0f;
     for (uint32_t i = 0; i < frames; i++)
         if (magnitude(in[i]) > peak) peak = magnitude(in[i]);
@@ -131,6 +144,7 @@ uint32_t keep_in_time(const float *in, uint32_t frames, float *out, uint32_t max
     uint32_t n = pad + (last + 1 - skip);
     if (n > max) n = max;
     const float gain = 0.9f / peak;
+    if (given) *given = gain;
     const uint32_t fade_in = 96, fade_out = n > 960 ? 960 : n;
     for (uint32_t i = 0; i < n; i++) {
         if (i < pad) { out[i] = 0.0f; continue; }

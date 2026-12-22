@@ -72,6 +72,8 @@ private:
 
     static constexpr int kSung = 3;                    // the dirty VOIX: the voice on its nearest note, a fifth and an octave over it
     double voice_out_[kSung] = {};                     // where each one's next grain goes
+    struct Grain { uint32_t first = 0, n = 0; double in = 0.0; float by = 1.0f, level = 0.0f; } grain_[8];   // TENU, dirty: lay_grains
+    uint32_t grain_at_ = 0, grain_hit_ = 0;
     uint32_t laid_ = 0;                                // TENU: the attack being laid
     float note_ = 0.0f;                                // the note the voice is held on, in semitones
     bool note_on_ = false;
@@ -93,6 +95,7 @@ private:
     void step_hits();
     void step_moved(uint32_t a, uint32_t b, uint32_t first, uint32_t end);
     void step_cloud();
+    void lay_grains(uint32_t from);
     void lay_over(uint32_t from);
     void step_voice();
     void lay_grain(int which);

@@ -1220,6 +1220,8 @@ public:
         loop_length_[row] = frames;
         if (frames > 1) find_pitch(loops_[row], frames, loop_pitch_[row], kLoopPitches);
     }
+    // A loop that goes with the song (SUIT TEMPO): the tempo it was recorded at, 0 as it is. Faster and higher, as a record.
+    void set_loop_base(int row, float base) { loop_base_[row] = base; }
     bool any_loop() const {
         for (int r = 0; r < kRows; r++)
             if (loop_length_[r] > 1 || stem_[r].frames > 0) return true;
@@ -1784,6 +1786,7 @@ private:
     void start_stem(int row, int step, bool on);
     void stop_stem(int row);
     void mix_stems(float *left, float *right, uint32_t from, uint32_t n);
+    void ease_beat(uint32_t n);
     struct LoopSettings {
         float from, to, ratio, filter, robot, soft, seam, level;
         bool reverse;
@@ -2091,6 +2094,7 @@ private:
     void bare(int i, uint32_t frames);
     void take_worn(int track);
     bool take_one(int i, int slot);
+    volatile float loop_base_[kRows] = {};           // set_loop_base
     // Each recording's pitch every 20 ms (find_pitch, as it is recorded or loaded): ROBOT sings at it.
     static constexpr uint32_t kVoicePitches = 6u * 48000u / kPitchHop, kLoopPitches = 16u * 48000u / kPitchHop;
     uint16_t voice_pitch_[kVoiceTracks][kVoicePitches] = {};

@@ -244,7 +244,7 @@ void StemTracks::put(Groove &g, const StemRef &ref) {
         to.folder[kStemText - 1] = to.name[kStemText - 1] = 0;
         StemRef::Pad &p = ref_.pads[r];
         if (state_[r] != kFree && !missing(r) && same_text(p.name, to.name) && same_text(p.folder, to.folder)) continue;
-        if (!to.name[0] && !holds(r)) continue;
+        if (!to.name[0] && !holds(r)) { set_loop(g, r, to.tempo, to.follows != 0); continue; }
         drop(r);
         p = to;
         if (to.name[0]) state_[r] = kAsked, info_of_[0] = 0;
@@ -256,6 +256,7 @@ void StemTracks::close() {
     for (int r = 0; r < kRows; r++) {
         stop_reading(r);
         free_pad(r);
+        if (g_) g_->set_loop_base(r, 0.0f);
         state_[r] = kFree, leaving_[r] = false;
     }
     ref_ = StemRef();
@@ -284,6 +285,7 @@ void StemTracks::free_pad(int r) {
 // Free again: what plays fades first, its memory is given back when nothing reads it any more (step()).
 void StemTracks::drop(int r) {
     ref_.pads[r] = StemRef::Pad();
+    if (g_) g_->set_loop_base(r, 0.0f);
     if (state_[r] == kFree) return;
     stop_reading(r);
     state_[r] = kFree;
@@ -304,6 +306,14 @@ void StemTracks::set_follows(int r, bool on, float song_tempo) {
     p.follows = on ? 1 : 0;
     if (on && p.tempo <= 0.0f) p.tempo = song_tempo;   // (laid where it fits: from this tempo on)
     if (g_) g_->set_stem_base(r, on ? p.tempo : 0.0f);
+}
+
+void StemTracks::set_loop(Groove &g, int r, float tempo, bool follows) {
+    g_ = &g;
+    ref_.magic = kStemMagic;
+    ref_.pads[r] = StemRef::Pad();
+    ref_.pads[r].tempo = tempo > 0.0f ? tempo : 0.0f, ref_.pads[r].follows = follows && tempo > 0.0f;
+    g.set_loop_base(r, ref_.pads[r].follows ? tempo : 0.0f);
 }
 
 int StemTracks::percent() const {

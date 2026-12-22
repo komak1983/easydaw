@@ -493,6 +493,7 @@ public:
         h.end = songs > end ? songs : end;
         groove_.lane_values(h.synth, h.strip);
         __builtin_memcpy(h.pads, groove_.pads_memory(), sizeof h.pads);
+        for (int r = 0; r < kRows; r++) h.loop_tempo[r] = stems_.holds(r) ? 0.0f : stems_.follows(r) ? stems_.ref().pads[r].tempo : -stems_.ref().pads[r].tempo;
         __builtin_memcpy(h.assigned, &assigned_, sizeof h.assigned);
         static_assert(sizeof h.shapes == sizeof(Shapes::Kept));
         __builtin_memcpy(h.shapes, &shapes_.kept(), sizeof h.shapes);
@@ -529,8 +530,12 @@ public:
             StemRef stems;                             // (a bounced folder on the LOOPER: only its name, on the card already)
             if (read_slot_bytes(h.slot, kStemFile, &stems, sizeof stems) && stems.magic == kStemMagic) {
                 stems_.open(groove_, stems);
-                keep_small(kSmallStems);
             }
+            for (int r = 0; r < kRows; r++) {
+                const float at = h.loop_tempo[r];
+                if (!stems_.holds(r)) stems_.set_loop(groove_, r, at < 0.0f ? -at : at, at > 0.0f);
+            }
+            keep_small(kSmallStems);
             Song &song = now_song_;
             copy_bytes(&song, h.song, sizeof song);
             groove_.load_from(song, &tempo_);
@@ -815,7 +820,7 @@ public:
     static constexpr const char *kLoopKnobName[4] = {"VOLUME", "DEBUT", "FIN", "HAUTEUR"};
     void loop_turn(int k, int delta) {
         if (pencil_two()) {
-            if (k == 3 && stem_here()) follow_turn(delta);
+            if (k == 3 && follow_here()) follow_turn(delta);
             else if (k < 3 && shape_sound() >= 0) shape_turn(k, delta);
             else show_text(k < 3 && stem_here() ? "PISTE: SANS EFFET" : "RIEN A REGLER ICI");
             return;
@@ -3515,11 +3520,20 @@ public:
         keep_small(kSmallStems);
         wave_key_[0] = 0xffffffffu;
     }
+    void loop_made(int row, float tempo, bool follows) {   // a pad's loop recorded, loaded or taken off
+        const StemRef::Pad &p = stems_.ref().pads[row];
+        if (tempo <= 0.0f && p.tempo <= 0.0f) return;
+        stems_.set_loop(groove_, row, tempo, follows);
+        keep_small(kSmallStems);
+    }
+    bool follow_here() const { return track_ == kVoice3 && (stem_here() || groove_.loop_length(selected_[kVoice3]) > 1); }
     void follow_turn(int delta) {                      // D on its second page: it follows the tempo, or is always as it is
         const int row = selected_[kVoice3];
         const bool on = delta > 0;
         if (on != stems_.follows(row)) {
-            stems_.set_follows(row, on, float(tempo_));
+            const float made = stems_.ref().pads[row].tempo;
+            if (stems_.holds(row)) stems_.set_follows(row, on, float(tempo_));
+            else stems_.set_loop(groove_, row, made > 0.0f ? made : float(tempo_), on);   // (a loop of before, or loaded: from this tempo on)
             keep_small(kSmallStems);
             changes_++;
         }
@@ -3561,6 +3575,12 @@ public:
             say(canvas, 2, top + 1 + k * 10, kKnob[k], 0);
             say(canvas, 11, top + 1 + k * 10, shape_name(k), 15);
             say_right(canvas, 128, top + 1 + k * 10, shape_text(text, i, k), 15);
+        }
+        if (follow_here()) {
+            canvas.rect(0, top + 30, 9, 9, 15);
+            say(canvas, 2, top + 31, "D", 0);
+            say(canvas, 11, top + 31, "SUIT TEMPO", 15);
+            say_right(canvas, 128, top + 31, stems_.follows(row) ? "OUI" : "NON", 15);
         }
         if (track_ == kDrums) say(canvas, 2, y, row_name(row), 15);
         else if (track_ == kVoice3) label(text, "BOUCLE", row + 1, false), say(canvas, 2, y, text, 15);
@@ -4034,6 +4054,7 @@ public:
         if (looper) {
             groove_.set_loop_length(live_row_, n);
             shapes_.reset(kLoopSound + live_row_);
+            loop_made(live_row_, 0.0f, false);         // (as it is, until SUIT TEMPO)
             keeper_.mark(kLoopFile[live_row_], dst, n);
             show_text("CHARGE: TRK7");
         } else {
@@ -4373,6 +4394,7 @@ public:
         drop_stem(row);
         groove_.set_loop_length(row, 0);
         shapes_.reset(kLoopSound + row);
+        loop_made(row, 0.0f, false);
         keeper_.mark(kLoopFile[row], nullptr, 0);
         if (row == 0) keeper_.mark(kVoiceFile[2], nullptr, 0);
         show_value("VIDE: BOUCLE", row + 1, false);
@@ -5253,7 +5275,7 @@ public:
         else if (mode_ == kSongs) *out = songs_page_ == 1 ? (laying_ != kLayNone ? Band{"^_:CHOIX OK:OUI", "AUTRE:NON"} : on_folder() ? Band{"OK:ECOUTE LE MIX", "TRK7:DANS LE LOOPER"} : Band{"OK:ECOUTE A:DEBUT", "TRK5-7:LE CHARGE"}) : Band{"OK:OUVRE REC:EXPORT", "CLR:EFFACE"};
         else if (mode_ == kSounds) *out = {"^_:CHOIX OK:ECOUTE", "CLR:EFFACE"};
         else if (mode_ == kTrack) {
-            if (pencil_two()) *out = {stem_here() ? "D:REGLE PAD:CHOIX" : shape_sound() >= 0 ? "A-C:REGLE OK:ECOUTE" : "PAD:CHOIX", "SOUS ECRAN:PAGE 1"};
+            if (pencil_two()) *out = {stem_here() ? "D:REGLE PAD:CHOIX" : shape_sound() >= 0 ? (track_ == kVoice3 ? "A-D:REGLE OK:ECOUTE" : "A-C:REGLE OK:ECOUTE") : "PAD:CHOIX", "SOUS ECRAN:PAGE 1"};
             else if (voice) *out = {track_ == kVoice ? "{}:COUPE REC:MICRO" : "PAD:SON REC:MICRO", "SOUS ECRAN:PAGE 2"};
             else if (track_ == kDrums) *out = one_drum() ? Band{"^_:SON {}:FAMILLE", "SOUS ECRAN:PAGE 2"} : Band{"^_:KIT ENTIER", "PAD:UN SEUL SON"};
             else *out = {"^_:SON {}:FAMILLE", "OK:PREND A-D:REGLE"};
@@ -5685,8 +5707,9 @@ public:
             for (uint32_t i = 0; i < frames; i++) left[i] = right[i] = 0.0f;
             recorder_.process(in, frames);
             if (!loop_rec_taken_ && recorder_.state() == Recorder::kRecording) {
-                // (what is played along to is heard after the clock: the ring, and the steps' lead)
-                constexpr double late = double(kAheadBlocks * kHalfFrames + Groove::kStepsLate) / double(ENAGA_SAMPLE_RATE);
+                // (what is played along to is heard after the clock: the ring, the steps' lead, and 5 blocks for the input and
+                // output buffers and the LOOPER's own start: measured from the input to the loop's return, to 2 samples)
+                constexpr double late = double((kAheadBlocks + 5) * kHalfFrames + Groove::kStepsLate) / double(ENAGA_SAMPLE_RATE);
                 loop_rec_at_ = double(job.clock.position) + double(job.clock.fraction) -
                                late * double(job.clock.tempo) * double(ENAGA_CLOCK_PPQN) / 60.0;
                 loop_rec_running_ = job.clock.running != 0;
@@ -5792,7 +5815,7 @@ private:
         if (now & kSmallNames) live_names_save(live_names_, sizeof live_names_);
         if (now & kSmallLiveIcons) live_icons_save(live_icons_, sizeof live_icons_);
         if (now & kSmallStems) {
-            if (stems_.any()) put(kStemFile, &stems_.ref(), sizeof(StemRef)); else forget_wav(kStemFile);
+            if (stems_.kept()) put(kStemFile, &stems_.ref(), sizeof(StemRef)); else forget_wav(kStemFile);
         }
         if (now & kSmallChanson) put(kChansonFile, chanson_, sizeof chanson_);
     }
@@ -5983,12 +6006,17 @@ private:
     }
     // The LOOPER: where its recording starts is taken by audio() (the transport's position then).
     void note_loop_start() { loop_rec_taken_ = false; }
+    bool take_quiet_ = false;                  // the take ended by PLAY or STOP: not heard once kept
     void leave_sampling() {
         if (mode_ == kSampling) recorder_.cancel();
         mode_ = kPlaying;
     }
-    // PLAY and STOP: the screen stays, but the microphone's (left).
-    void leave_mic() { if (mode_ == kSampling || mode_ == kChoosePad) leave_sampling(); }
+    // PLAY and STOP: the screen stays, but the microphone's (left). A take under way ends there and is kept, as with REC
+    // (it was lost); not played back at once: the music was just stopped or started.
+    void leave_mic() {
+        if (mode_ == kSampling && recorder_.heard()) recorder_.stop(), take_quiet_ = true;
+        else if (mode_ == kSampling || mode_ == kChoosePad) leave_sampling();
+    }
     // Records onto a drum pad (row), or for the voice (-1).
     void sample_pad(int row) {
         if (row >= 0) selected_[kDrums] = row;
@@ -6004,6 +6032,7 @@ private:
         sample_row_ = row;
         sample_voice_ = is_voice(track_) ? track_ : kVoice;
         sampling_since_ = now_;
+        take_quiet_ = false;
         // Recording from now (the pad, or FUNC + REC for a voice), until the sound has come and gone.
         if (row < 0) recorder_.arm(sample_voice_ == kVoice3 ? kLoopMaxFrames : kVoiceMaxFrames, 72000, true);   // a voice: up to 6 s (LOOPER 16), pauses up to 1.5 s
         else recorder_.arm(kRecordMaxFrames, 24000, true);
@@ -6075,7 +6104,7 @@ private:
         mode_ = kPlaying;
         if (n == 0) { show_text("PAS DE SON"); return; }
         keep_sound(sound_file_name(row), groove_.sample_frames(row), n);
-        groove_.hit(kDrums, row, 80);         // hear it
+        if (!take_quiet_) groove_.hit(kDrums, row, 80);   // hear it
     }
     // The LOOPER's new loop: trimmed (the steps set it in time), played whole (DEBUT, FIN as made), kept on the card.
     // The LOOPER's new loop, in time as it was played: playing, it starts on the first beat of the bar after REC
@@ -6112,6 +6141,7 @@ private:
             n = whole < kLoopMaxFrames ? whole : kLoopMaxFrames;
         }
         groove_.set_loop_length(row, n);
+        loop_made(row, n > 0 ? float(tempo) : 0.0f, true);   // it goes with the song from now on (simon)
         wave_key_[0] = 0xffffffffu;
         if (n == 0) { show_text("PAS DE SON"); return; }
         for (int p : {int(kStart), int(kEnd), int(kDrumPan)}) {
@@ -6126,7 +6156,7 @@ private:
         groove_.set_step(kVoice3, row, step, true);
         groove_.record_movement(kVoice3, row, kLength, step, note_length_of(lasts < 1 ? 1 : lasts));
         keep_sound(kLoopFile[row], groove_.loop_frames(row), n);
-        if (!song_clock_.running()) audition(kVoice3, row);   // hear it (playing: on its step)
+        if (!song_clock_.running() && !take_quiet_) audition(kVoice3, row);   // hear it (playing: on its step)
     }
     // The voice's new recording: trimmed, cut into slices, kept on the card.
     void keep_voice() {
@@ -6149,7 +6179,7 @@ private:
                 groove_.clear_movements(sample_voice_, r, p);
             }
         keep_sound(kVoiceFile[v], groove_.voice_frames(v), n);
-        audition(sample_voice_, groove_.voice_mode(v) == kChop ? 0 : 5);   // hear it
+        if (!take_quiet_) audition(sample_voice_, groove_.voice_mode(v) == kChop ? 0 : 5);   // hear it
     }
 
     // HOME: every track on a line, in the upper pads' order: its name (lit as it plays) and its notes in the bar

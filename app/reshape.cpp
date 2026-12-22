@@ -10,6 +10,7 @@ namespace easydaw {
 namespace {
 constexpr uint32_t kMostPeriods = 16u * 48000u / kPitchHop;
 constexpr uint32_t kMostMarks = 16384;
+constexpr float kPadUnder = 0.55f, kGrain = 0.8f;       // TENU, dirty: the pad under its grains
 double placed(double at) { return double(int64_t(at + 0.5)); }   // (on a point: an attack is copied, not resampled)
 float magnitude(float x) { return x < 0.0f ? -x : x; }
 template <typename T> bool take(T *&p, uint32_t n) { return p || (p = new (std::nothrow) T[n]) != nullptr; }
@@ -48,6 +49,8 @@ void Reshaper::begin(const float *in, uint32_t n, const Shape &shape, float *out
     pitch_ = enaga::dsp::semitones(float(shape.semitones));
     rate_ = shape.stretch * pitch_;
     made_ = 0, mid_n_ = 0, frame_ = -1, mid_out_ = 0, from_ = 0.0, hit_at_ = 0, laid_ = 0, body_ = 0;
+    grain_at_ = grain_hit_ = 0;
+    for (Grain &g : grain_) g.n = 0;
     busy_ = n > 1 && want_ > 0;
     // The way back to the pitch asked: a low-pass at the narrower of both rates, 32 points, 128 places between two of them.
     const bool cloud = shape.way == Shape::kHeld && shape.dirty;
@@ -143,7 +146,7 @@ void Reshaper::emit(const float *x, uint32_t n) {
     const uint32_t done = uint32_t(read_);
     for (uint32_t i = done; i < mid_n_; i++) mid_[i - done] = mid_[i];
     mid_n_ -= done, read_ -= double(done);
-    if (shape_.way == Shape::kHeld && shape_.dirty) lay_over(from);
+    if (shape_.way == Shape::kHeld && shape_.dirty) lay_grains(from), lay_over(from);
     soften(from);
     busy_ = made_ < want_;
 }
@@ -317,6 +320,48 @@ void Reshaper::step_cloud() {
     if (frame_++ >= half / hop) emit(add_, hop);
     for (int i = 0; i < kSize - hop; i++) add_[i] = add_[i + hop];
     for (int i = kSize - hop; i < kSize; i++) add_[i] = 0.0f;
+}
+
+// Grains of the recording over the pad, to be heard as such (simon): each its own length, place and level, one in six an octave up,
+// two or three at a time, never the same twice. None holds a hit: those are lay_over's.
+void Reshaper::lay_grains(uint32_t from) {
+    const auto dice = [this] { dice_ = dice_ * 1664525u + 1013904223u; return float(dice_ >> 16) * (1.0f / 65536.0f); };
+    const double longer = double(shape_.stretch);
+    for (uint32_t i = from; i < made_; i++) out_[i] *= kPadUnder;
+    while (grain_at_ < made_) {
+        const double o = double(grain_at_);
+        while (grain_hit_ + 1 < hits_ && placed(double(hit_[grain_hit_ + 1]) * longer) <= o) grain_hit_++;
+        const double a = double(hit_[grain_hit_]), b = double(hit_[grain_hit_ + 1]);
+        const float n = 1700.0f + 3400.0f * dice(), by = dice() < 0.17f ? 2.0f * pitch_ : pitch_, read = n * by;
+        const double low = a + ((b - a) * 0.25 < 1920.0 ? (b - a) * 0.25 : 1920.0), high = b - double(read) - 96.0;
+        double at = o / longer + double((dice() - 0.5f) * 9600.0f - 0.5f * read);
+        at = at < low ? low + double(dice()) * 0.25 * (high - low) : at > high ? high - double(dice()) * 0.25 * (high - low) : at;
+        const float level = kGrain * (0.6f + 0.8f * dice());
+        if (high > low) for (Grain &g : grain_) if (g.n == 0) {
+            g.first = grain_at_, g.n = uint32_t(n), g.in = at, g.by = by, g.level = by > pitch_ ? 0.6f * level : level;
+            break;
+        }
+        grain_at_ += 900 + uint32_t(2100.0f * dice());
+    }
+    for (Grain &g : grain_) {
+        if (g.n == 0) continue;
+        uint32_t i = from > g.first ? from : g.first;
+        const uint32_t end = g.first + g.n < made_ ? g.first + g.n : made_;
+        const float rise = 240.0f, fall = 1.0f / (float(g.n) - rise);   // (in 5 ms, then dying away: a grain is heard by its start)
+        while (i < end) {
+            const uint32_t m = end - i < 256 ? end - i : 256;
+            const double in = g.in + double(i - g.first) * double(g.by);
+            const int64_t whole = int64_t(in);
+            piece(whole - (EASYDAW_TAPS / 2 - 1), uint32_t(float(m) * g.by) + EASYDAW_TAPS + 4, wide_);
+            easydaw_resampled(wide_, table_, own_, m, float(in - double(whole)), g.by);
+            for (uint32_t k = 0; k < m; k++) {
+                const float t = float(i - g.first + k), d = t < rise ? t / rise : 1.0f - (t - rise) * fall;
+                out_[i + k] += own_[k] * g.level * d * (2.0f - d);
+            }
+            i += m;
+        }
+        if (g.first + g.n <= made_) g.n = 0;
+    }
 }
 
 // The attacks as they were recorded (at the pitch asked), over the pad: sharp to the ear (simon), then melting into it.

@@ -1392,9 +1392,10 @@ public:
     // The whole groove, to keep on the card and bring back (main context). load_from is false for a Song it can't
     // read (another version), and then changes nothing.
     void save_to(Song &song, int tempo) const;
-    void save_head(Song &song, int tempo) const;       // save_to in pieces: all but the movements,
-    void save_movements(Song &song, int track) const;  // then each track's movements
-    bool load_from(Song &song, int *tempo);   // an older song's steps are fitted to version 22 in it first
+    void save_head(Song &song, int tempo, int block = -1) const;       // save_to in pieces: all but the movements,
+    void save_movements(Song &song, int track, int block = -1) const;  // then each track's movements
+    // block (the undo list's): that block's notes and movements, live or not; -1 the live one. Given, load_from leaves the mutes.
+    bool load_from(Song &song, int *tempo, int block = -1);   // an older song's steps are fitted to version 22 in it first
 
     // Plays a row now (a pad), velocity 1-127; release() ends a held bass note. render() does it at its next block.
     void hit(int track, int row, int velocity);
@@ -1579,6 +1580,7 @@ private:
     };
     Pattern base_ = {};                         // the live pattern until init() makes the store (and while a file loads)
     Pattern *pat_ = &base_;                     // (not volatile: read at every step and note, a reload each time cost 2 points)
+    Pattern *pattern_of(int b) const { return b < 0 || b >= kBlocks || b == live_ || !mem_ ? pat_ : const_cast<Groove *>(this)->slot(b); }
     Pattern *slot(int b) { return reinterpret_cast<Pattern *>(mem_ + 16 + uint32_t(b) * pattern_bytes_); }
     // The drums' pages past each bar's first (see step_id): their notes, their counts, their movements.
     volatile int8_t synth_val_[kSynthLanes] = {};
@@ -1719,7 +1721,7 @@ private:
     TrackTone track_tone(int t) const;
     void equalize(int t, int sub, float *mono, uint32_t n, bool half = false, const TrackTone *tt = nullptr);   // (half: at 24 kHz)
     // SON's second block, after GRAVE/AIGU: each track's (each drum's) own state.
-    struct ToneState { float env = 0.0f, held = 0.0f, low = 0.0f, top = 0.0f, comp = 0.0f, drive = 0.0f, radio = 0.0f, d_in = 0.0f, d_out = 0.0f, d_gain = 0.5f, lvl = 0.0f, c_low = 0.0f, c_lvl = 0.0f; int count = 0; };   // c_*: ECRASE's lows kept apart, its highs' level   // lvl: the level heard (DISTO, ECRASE as marked on a soft sound)   // d_*: DISTO's levels in and out, its gain back   // comp, drive, radio: the amounts, gliding
+    struct ToneState { float env = 0.0f, held = 0.0f, low = 0.0f, top = 0.0f, comp = 0.0f, drive = 0.0f, radio = 0.0f, d_in = 0.0f, d_out = 0.0f, d_gain = -1.0f, lvl = 0.0f, c_low = 0.0f, c_lvl = 0.0f; int count = 0; int16_t crushed = 0; };   // crushed: ECRASE as the last block had it   // c_*: ECRASE's lows kept apart, its highs' level   // lvl: the level heard (DISTO, ECRASE as marked on a soft sound)   // d_*: DISTO's levels in and out, its gain back   // comp, drive, radio: the amounts, gliding
     ToneState tone_state_[kToneSlots][kSoundCount];
     void shape(int t, int sub, float *mono, uint32_t n, bool half = false, const TrackTone *tt = nullptr, int parts = kFxAll);
     volatile int8_t tone_[kToneSlots][kToneSettings] = {};
@@ -1847,6 +1849,8 @@ private:
     uint32_t note_age_[kMelodicCount] = {};          // frames since the free track's last note started (RETARD VIB)
     float crush_held_[kSoundCount] = {};             // CRUNCH: the sample held, and for how long yet
     int crush_count_[kSoundCount] = {};
+    int16_t track_crushed_[kTrackCount] = {};         // CRUNCH as the last block had it (0: off)
+    float fx1_now_[kMelodicCount] = {}, body_now_[kMelodicCount] = {};   // TREMOLO / VAGUE and CORPS, gliding to the knobs
     float tremolo_[kMelodicCount] = {};              // each piano's TREMOLO, in turns
     BassVoice bass_[kMelodicCount];                  // each free track's engines, by melodic_slot()
     PadVoice pads_[kMelodicCount][kRows];
@@ -1881,6 +1885,8 @@ private:
     uint32_t trem_seed_ = 22222u;
     void voice_motion(int track, int slot, float *half, uint32_t m);
     float piano_body_[kMelodicCount][2] = {};
+    float room_was_[kMelodicCount] = {1.0f, 1.0f, 1.0f};   // SUB and CORPS: the level they leave the track (glided)
+    SameLevel board_[kMelodicCount];
     volatile float meter_[kTrackCount] = {}, meter_r_[kTrackCount] = {};          // GLOBAL's vu-meters: the loudest since read (meter())
     volatile bool meter_on_ = false;
     void meter(int track, const float *x, uint32_t n, float gl, float gr);        // CORPS of a piano track, its two poles (mix_keys)

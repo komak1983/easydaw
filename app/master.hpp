@@ -73,7 +73,7 @@ private:
     float comp_now_ = 0.0f;                             // the amount it is set to now, gliding to the knob (no step in the gain)
     float cut_[2] = {};                                 // the low cut's lows, taken away
     static constexpr float kCutG = 0.0078f;             // one pole at about 60 Hz (48 kHz)
-    float sat_in_ = 0.0f, sat_out_ = 0.0f, sat_gain_ = 0.5f;   // SATURATION: the levels in and out, its gain back
+    float sat_in_ = 0.0f, sat_out_ = 0.0f, sat_gain_ = -1.0f;   // SATURATION: the levels in and out, its gain back (-1: off)
     float sat_low_[2] = {};                             // SATURATION: the lows kept out of it (a one-pole a side)
     float limit_now_ = 0.0f;                            // SATURATION gliding to the knob (an automation's step clicked)
 };

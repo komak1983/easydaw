@@ -49,6 +49,7 @@ EASYDAW_STEP_CODE void SliceVoice::start(const float *data, const volatile uint3
     released_ = false;
     out_fade_ = 1.0f;
     looping_ = shape.loop && grain <= 0.0f;
+    level_was_ = was_to_ = -1.0f;
     seam_ = enaga::dsp::clamp(shape.seam, 0.001f, 0.5f) * kSoundRate;   // (in the sound's frames)
     ratio_ = ratio * kSoundPerFrame;
     robot_ = -1.0f;                    // (ROBOT: once the pitch and where it starts are known)
@@ -353,6 +354,7 @@ void SliceVoice::render_body(float *out, uint32_t frames) {
 void SliceVoice::retune(float from, float to, float ratio, float filter, float robot, bool reverse, float soft,
                         float seam) {
     if (!looping_) return;
+    if ((from != start_ || to != end_) && was_to_ < 0.0f) was_from_ = start_, was_to_ = end_;   // (faded from there: render_loop)
     start_ = from;
     end_ = to;
     ratio_ = ratio * kSoundPerFrame;
@@ -401,12 +403,33 @@ void SliceVoice::finish(float *buf, uint32_t n, float *out) {
 // LOOPER: round and round from start_ to end_ (backwards when reversed) until let go, then a 30 ms fade.
 // Written for the unit's processor: the state in locals (so it isn't read and written back on every sample), no
 // branches in the read loop, and each stage (read, filter, attack/DOUCEUR/ROBOT) as its own short loop.
+
+// A block of the loop from lo to hi, read and levelled, its place and fade moved on.
+void SliceVoice::read_loop(float *buf, uint32_t n, float lo, float hi, float *pos_io, float *fade_io, float fall, float level) const {
+    const float span = hi - lo, seam = seam_ < 0.5f * span ? seam_ : 0.5f * span, inv_seam = 1.0f / (seam > 1.0f ? seam : 1.0f);
+    const float step = reverse_ ? -ratio_ : ratio_, clear = seam > 1.0f ? seam : 1.0f;
+    float pos = *pos_io, fade = *fade_io;
+    pos = pos >= hi ? pos - span : pos;
+    pos = pos < lo ? pos + span : pos;
+    const float last = pos + step * float(n), first_at = step > 0.0f ? pos : last, last_at = step > 0.0f ? last : pos;
+    if (first_at - lo >= clear && hi - last_at >= clear + 2.0f && first_at >= 2.0f) {
+        // Away from where it goes round (no dip there, no turn): the read at once, then the level.
+        read_run(data_, *length_, pos, step, buf, n);
+        pos = last;
+        if (fall == 0.0f) enaga_scale(buf, int(n), fade * level);
+        else fade = easydaw_fade_out(buf, n, fade, fall, level);
+    } else {
+        float state[2] = {pos, fade};          // round (a step is always shorter than the loop), a dip there: never a click
+        easydaw_loop_seam(buf, data_, n, state, lo, hi, step, inv_seam, fall, level);
+        pos = state[0], fade = state[1];
+    }
+    *pos_io = pos, *fade_io = fade;
+}
+
 void SliceVoice::render_loop(float *out, uint32_t frames) {
     const uint32_t length = *length_;
     const float top = float(length) - 2.0f, lo = start_, hi = end_ < top ? end_ : top, span = hi - lo;
     if (length < 2 || span < 64.0f) { active_ = false; return; }
-    const float seam = seam_ < 0.5f * span ? seam_ : 0.5f * span, inv_seam = 1.0f / (seam > 1.0f ? seam : 1.0f);
-    const float step = reverse_ ? -ratio_ : ratio_, clear = seam > 1.0f ? seam : 1.0f;
     float pos = position_;
     if (reverse_) {                            // backwards: from the end, round to it again past the start
         while (pos < lo) pos += span;
@@ -415,32 +438,29 @@ void SliceVoice::render_loop(float *out, uint32_t frames) {
         if (pos < lo) pos = lo;                // DEBUT moved past it
         while (pos >= hi) pos -= span;
     }
-    const float *const d = data_;
     const float level = velocity_, fall = released_ ? fall_ : 0.0f;   // let go: RELACHE
     float fade = out_fade_;
     float buf[ENAGA_BLOCK_FRAMES];
     uint32_t done = 0;
     while (done < frames) {
         const uint32_t n = frames - done < ENAGA_BLOCK_FRAMES ? frames - done : ENAGA_BLOCK_FRAMES;
-        pos = pos >= hi ? pos - span : pos;
-        pos = pos < lo ? pos + span : pos;
-        const float last = pos + step * float(n), first_at = step > 0.0f ? pos : last, last_at = step > 0.0f ? last : pos;
-        if (first_at - lo >= clear && hi - last_at >= clear + 2.0f && first_at >= 2.0f) {
-            // Away from where it goes round (no dip there, no turn): the read at once, then the level.
-            read_run(d, length, pos, step, buf, n);
-            pos = last;
-            if (fall == 0.0f) {
-                enaga_scale(buf, int(n), fade * level);
-            } else {
-                fade = easydaw_fade_out(buf, n, fade, fall, level);
+        float old_pos = position_, old_fade = fade;
+        read_loop(buf, n, lo, hi, &pos, &fade, fall, level);
+        if (was_to_ >= 0.0f) {                 // DEBUT or FIN just moved: faded from where it was, over a block (a jump clicked)
+            const float was_hi = was_to_ < top ? was_to_ : top;
+            if (was_hi - was_from_ >= 64.0f && old_pos >= was_from_ && old_pos <= was_hi) {
+                float old[ENAGA_BLOCK_FRAMES];
+                read_loop(old, n, was_from_, was_hi, &old_pos, &old_fade, fall, level);
+                cross_in(buf, old, n, true);
             }
-            finish(buf, n, out + done);
-            done += n;
-            continue;
+            was_to_ = -1.0f;
         }
-        float state[2] = {pos, fade};          // round (a step is always shorter than the loop), a dip there: never a click
-        easydaw_loop_seam(buf, d, n, state, lo, hi, step, inv_seam, fall, level);
-        pos = state[0], fade = state[1];
+        if (level_was_ >= 0.0f) {              // VOLUME: about 3 ms to the new one
+            const float gain = level > 1e-6f ? level_was_ / level : 0.0f, to = gain + (1.0f - gain) * 0.5f;
+            const bool there = to > 0.99f && to < 1.01f;
+            if (level > 1e-6f) easydaw_ramp(buf, n, gain, ((there ? 1.0f : to) - gain) / float(n));
+            level_was_ = there || level <= 1e-6f ? -1.0f : to * level;
+        }
         finish(buf, n, out + done);
         done += n;
     }

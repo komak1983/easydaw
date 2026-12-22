@@ -58,7 +58,11 @@ public:
     }
     // LOOPER: its settings changed while it goes round (heard at once, the filter and pitch glide a little).
     void retune(float from, float to, float ratio, float filter, float robot, bool reverse, float soft, float seam);
-    void set_level(float velocity) { velocity_ = velocity; }   // the LOOPER's VOLUME, turned while it plays
+    void set_level(float velocity) {   // the LOOPER's VOLUME, turned while it plays: glides (a step in it clicked)
+        if (velocity == velocity_) return;
+        level_was_ = level_was_ < 0.0f ? velocity_ : level_was_;
+        velocity_ = velocity;
+    }
     void lift(float k) { velocity_ *= k, lift_.start(k); }   // the same note, firmer (a pad's second press merged into it): glides
     void release() { if (gate_ != 0) gate_ = 0, released_ = true; }   // a held note let go: RELACHE (not a one-shot)
     void choke() { gate_ = 0, released_ = true, fall_ = 1.0f / (0.01f * 24000.0f); }   // gone in 10 ms (played again)
@@ -98,6 +102,9 @@ private:
     int32_t gate_ = 0;
     bool released_ = false;
     bool looping_ = false;                     // LOOPER
+    float level_was_ = -1.0f;                  // its VOLUME as last heard, while it changes (-1: it doesn't)
+    float was_from_ = 0.0f, was_to_ = -1.0f;   // its DEBUT and FIN as last heard, when just moved (was_to_ -1: not)
+    void read_loop(float *buf, uint32_t n, float lo, float hi, float *pos_io, float *fade_io, float fall, float level) const;
     float seam_ = 480.0f;
     float fall_ = 1.0f / 720.0f;               // the fade's step once let go (RELACHE)
     void render_loop(float *out, uint32_t frames);

@@ -268,6 +268,22 @@ table, which the audio read as "a pad was pressed": a soft kick at every step, o
 never in the host tests. `tools/build.py` disassembles every link and stops on that pair (`twice_bumped`); copy it.
 The cure at the place it names: write the access another way (a pointer to the row taken before the loop).
 
+## Clicks and bursts: what moves a setting while it sounds
+
+Found by turning every setting, one at a time, on a held note (the engine built for the PC, the third difference of the
+wave compared with the steady sound's) and by automations' far jumps:
+
+- An effect turned on or off: fade from the sound without it over one block (`cross_in`, `app/lift.hpp`). Its
+  memories start at zero and its level is not the dry one's: at once, it is a step. Off: one block more, faded out.
+- An amount that moves by blocks: compute the block with the last amount and with the new one, fade between them, only
+  while it moves (`squeezed`, CORPS). The steady sound stays the same to the bit, and costs the same.
+- A resonant filter's coefficients must go together. `g` and `a = 1 / (1 + g (g + k))` glided straight, each on its own,
+  are far apart half way when the cutoff jumps by octaves in a block: the filter is unstable there, and a burst at full
+  level comes out (ENV FILTRE did, even at +16). Cut the block in pieces when the cutoff jumps by more than 1.5
+  (`filter_jump`). The burst also shows as a volume dip: the limiter holds everything down after it.
+- A level measured to bring a drive back must follow at once while the drive moves: slower, it lets a peak through.
+- Recording over an automation: write the hand's value on the step to come too (`keep_ahead`), before the audio reads it.
+
 ## Encoders: one detent an event, accelerate by the time between detents
 
 What Enaga sends (measured on the unit with EasyDAW's journal, December 2026): `on_encoder(encoder, delta)` comes

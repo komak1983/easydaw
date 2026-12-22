@@ -1,4 +1,5 @@
 #include "bass.hpp"
+#include "block.hpp"
 #include "loops.h"
 #include "temp.hpp"
 
@@ -264,8 +265,8 @@ void BassVoice::render_string(float *out, uint32_t frames) {
     // CLAQUE past 0.6 of its way (simon: from pizzicato to the bow, as the GUITARE's MARTEAU): while held a bow keeps
     // pushing a sawtooth (a bowed string's own shape) into the string, coming in over about a tenth of a second.
     const float bow_to = released || stage == kIdle ? 0.0f : snap_ > 1.2f ? (snap_ > 2.0f ? 1.0f : (snap_ - 1.2f) * 1.25f) : 0.0f;
-    const float bow_from = bow_now_, bow_step = (bow_to - bow_from) * 0.05f / float(frames > 0 ? frames : 1);
-    bow_now_ = bow_from + (bow_to - bow_from) * 0.05f;
+    const float bow_from = bow_now_, bow_step = (bow_to - bow_from) * eased(0.05f, 2 * frames) / float(frames > 0 ? frames : 1);
+    bow_now_ = bow_from + (bow_to - bow_from) * eased(0.05f, 2 * frames);
     if (bow_now_ < 1e-4f && bow_to == 0.0f) bow_now_ = 0.0f;
     // The string: read a turn back, each pass darker (a gut string, a thumb) and quieter (let go: much quicker); a low
     // body under it; then darker still, as much for every note (about its 6th harmonic); the finger's soft start.

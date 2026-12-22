@@ -48,6 +48,9 @@
 #include "groove.hpp"
 #include "lang.hpp"
 #include "recorder.hpp"
+#include <new>
+
+#include "rescue.hpp"
 #include "storage.hpp"
 
 namespace easydaw {
@@ -360,7 +363,9 @@ __attribute__((export_name("easydaw_song_kept"))) uint32_t easydaw_song_kept() {
 class EasyDaw : public enaga::App {
 public:
     bool init() override {
+        open_box();                            // (the first allocation: rescue.hpp)
         if (!groove_.init() || !recorder_.init()) return false;
+        groove_.set_chains(true);              // (the track open live, the others ahead: Groove::mix_track)
         file_ = new uint8_t[sound_file_bytes() + 16];   // (+ a little: a copy reads one byte more, to see a file too big)
         history_ = new Song[kUndo + 1];
         if (!keeper_.init()) return false;
@@ -373,7 +378,131 @@ public:
         mode_ = kPlaying;                              // the song: TRK 1, the drums (F7 only opens when touched)
         track_ = kDrums;
         steps_.set(enaga::clock::sixteenth_ticks, kCountAll, 0.5f);
+        if (hold_) ask(kAskRescue);
         return true;
+    }
+
+    // ---- after a crash (rescue.hpp): the song as it was in RAM offered at the next start, put in a free place: never over
+    // the one on the card. ----
+    static constexpr uint32_t kBuild = kSongVersion * 1000003u + uint32_t(sizeof(Groove)) * 31u + uint32_t(sizeof(rescue::Box));
+    void open_box() {
+        box_ = reinterpret_cast<rescue::Box *>(new uint8_t[rescue::kBoxBytes]);
+        const uint32_t end = box_->head.end;
+        if (rescue::found(*box_, kBuild, ENAGA_APP_LIMIT)) {
+            // All that run had is kept as it is: a block over it, whole ways of L2 long, and this run after it.
+            left_ = *box_;
+            const uint32_t from = uint32_t(uintptr_t(box_)) + rescue::kBoxBytes;
+            const uint32_t ways = (end - from + 2 * rescue::kWay) / rescue::kWay;
+            hold_ = new (std::nothrow) uint8_t[ways * rescue::kWay - rescue::kHeapAdds];
+        }
+        box_->head.magic = 0;
+    }
+    // Now and then (each full pass): the box as things are. The song's place and sum: box_song.
+    void watch_box() {
+        rescue::Head &h = box_->head;
+        const bool nudges = groove_.nudge_serial() != box_nudge_, knobs = groove_.knob_serial() != box_knob_;
+        if (nudges || knobs) {                         // 4 KB a pass (changed meanwhile: from the start again)
+            const uint32_t bytes = nudges ? Groove::nudge_bytes() : Groove::knob_bytes(), n = bytes - box_at_ < 4096 ? bytes - box_at_ : 4096;
+            const uint32_t serial = nudges ? groove_.nudge_serial() : groove_.knob_serial();
+            if (box_at_ == 0) box_serial_ = serial;
+            __builtin_memcpy((nudges ? box_->nudges : box_->knobs) + box_at_, (nudges ? groove_.nudge_memory() : groove_.knob_memory()) + box_at_, n);
+            box_at_ += n;
+            if (box_at_ >= bytes) box_at_ = 0, (nudges ? box_nudge_ : box_knob_) = box_serial_;
+            return;
+        }
+        if (now_ - box_ms_ < 500 && h.magic != 0) return;
+        box_ms_ = now_;
+        if (!h.song) return;
+        groove_.flush_block();                         // (16 bytes: which block is live)
+        h.slot = slot();
+        h.store = groove_.block_memory();
+        h.blocks_used = groove_.blocks_used();
+        uint32_t end = uint32_t(uintptr_t(h.store)) + groove_.block_bytes();
+        for (int i = 0; i < rescue::kSounds; i++) {
+            uint32_t most = 0;
+            h.sounds[i] = sound_at(i, h.lengths[i], most);
+            const uint32_t to = uint32_t(uintptr_t(h.sounds[i])) + most * 4;
+            if (to > end) end = to;
+        }
+        const uint32_t songs = uint32_t(uintptr_t(history_ + kUndo));
+        h.end = songs > end ? songs : end;
+        groove_.lane_values(h.synth, h.strip);
+        h.box = uint32_t(uintptr_t(box_)), h.build = kBuild, h.magic = rescue::kMagic;
+        rescue::seal(*box_);
+    }
+    void box_song(const Song &song, uint32_t sum) {
+        box_->head.song = &song, box_->head.song_sum = sum;
+        if (box_->head.magic) rescue::seal(*box_);
+    }
+    // The song's sounds in a row: the drums' 0-7, the voices' 8-10, the loops 11-18.
+    float *sound_at(int i, uint32_t &length, uint32_t &most) {
+        if (i < kRows) { length = groove_.sample_length(i), most = kRecordMaxFrames; return groove_.sample_frames(i); }
+        i -= kRows;
+        if (i < kVoiceTracks) { length = groove_.voice_length(i), most = kVoiceMaxFrames; return groove_.voice_frames(i); }
+        i -= kVoiceTracks;
+        length = groove_.loop_length(i), most = kLoopMaxFrames;
+        return groove_.loop_frames(i);
+    }
+    static const char *sound_name(int i) {
+        return i < kRows ? sound_file_name(i) : i < kRows + kVoiceTracks ? kVoiceFile[i - kRows] : kLoopFile[i - kRows - kVoiceTracks];
+    }
+    void rescue_song(bool yes) {
+        if (!hold_) return;
+        if (yes) {
+            int to = 0;
+            while (to < kSlots && (to == slot() || slot_has_song(to, kSongFile))) to++;
+            if (to == kSlots) { ask(kAskRescue); show_text("PAS DE PLACE"); return; }
+            enaga::clock::stop();
+            keep_song();
+            open_slot(to);
+            const rescue::Head &h = left_.head;
+            Song &song = now_song_;
+            copy_bytes(&song, h.song, sizeof song);
+            groove_.load_from(song, &tempo_);
+            groove_.restore_store(h.store, h.blocks_used != 0);
+            groove_.set_lane_values(h.synth, h.strip);
+            __builtin_memcpy(groove_.nudge_memory(), left_.nudges, Groove::nudge_bytes());
+            groove_.nudge_adopt();
+            __builtin_memcpy(groove_.knob_memory(), left_.knobs, Groove::knob_bytes());
+            groove_.knob_adopt();
+            for (int i = 0; i < rescue::kSounds; i++) {
+                const uint32_t n = h.lengths[i];
+                if (n == 0) continue;
+                uint32_t was = 0, most = 0;
+                float *frames = sound_at(i, was, most);
+                __builtin_memcpy(frames, h.sounds[i], n * sizeof(float));
+                const int v = i - kRows;
+                if (i < kRows) groove_.set_sample_length(i, n);
+                else if (v < kVoiceTracks) {
+                    uint32_t starts[kRows];
+                    find_slices(frames, n, starts, kRows);
+                    groove_.set_slices(starts, v);
+                    groove_.set_voice_length(n, v);
+                    wave_length_[v] = 0xffffffffu;
+                } else groove_.set_loop_length(v - kVoiceTracks, n);
+                keeper_.mark(sound_name(i), frames, n);
+            }
+            block_view_ = groove_.block();
+            for (int t = 0; t < kTrackCount; t++)
+                for (int r = 0; r < kRows; r++)
+                    for (int p = 0; p < kParamCount; p++) last_turned_[t][r][p] = groove_.param(t, r, p);
+            tempo_ = tempo_ < kTempoMin ? kTempoMin : tempo_ > kTempoMax ? kTempoMax : tempo_;
+            enaga::clock::set_tempo(float(tempo_));
+            loaded_tempo_ = tempo_;
+            loaded_scale_ = groove_.master(kMasterScale), loaded_key_ = groove_.master(kMasterKey);
+            forget_history();
+            synth_serial_ = groove_.synth_serial() - 1, strip_serial_ = groove_.strip_serial() - 1;      // (all of it to the card)
+            nudge_serial_ = groove_.nudge_serial() - 1, knob_serial_ = groove_.knob_serial() - 1;
+            ext_serial_ = groove_.ext_serial() - 1, blocks_serial_ = groove_.blocks_serial() - 1;
+            saved_.magic = 0;
+            changes_++;
+            keep_song();
+            save_last_slot(to);
+            groove_.reset_playhead();
+            show_value("RETROUVE: MORCEAU", to + 1, false);
+        }
+        delete[] hold_;
+        hold_ = nullptr;
     }
 
     // (the second argument, the first time on this card, no longer matters: song 1 starts empty too)
@@ -2034,6 +2163,7 @@ public:
         history_start_[0] = true;
         history_count_ = 1;
         history_at_ = 0;
+        box_song(history_[0], rescue::song_sum(history_[0]));
     }
     // The block the next look compares: the one the last touches were made in.
     int look_block() const { return start_block_ >= 0 ? start_block_ : history_block_[slot_of(history_at_)]; }
@@ -2106,6 +2236,7 @@ public:
         look_into_ = history_count_ > history_at_ + 1 ? &now_song_ : &history_[slot_of(history_at_ + look_adds_)];
         look_part_ = 0;
         look_differs_ = false;
+        look_sum_ = 0;
     }
     void look_some() {
         Song &into = *look_into_;
@@ -2124,6 +2255,7 @@ public:
             groove_.save_movements(into, t, block);
             if (!look_differs_) look_differs_ = !same_bytes(into.movements[t], last.movements[t], sizeof into.movements[t]);
         }
+        look_sum_ += rescue::song_part(into, look_part_);
         if (++look_part_ <= kTrackCount) return;
         look_part_ = -1;
         if (!look_differs_) return;
@@ -2139,6 +2271,7 @@ public:
         if (look_into_ == &now_song_) copy_bytes(&history_[slot_of(history_at_)], &now_song_, sizeof now_song_);
         start_block_ = -1;
         history_count_ = history_at_ + 1;
+        box_song(history_[slot_of(history_at_)], look_sum_);
         changes_++;
     }
     int slot_of(int at) const { return (history_first_ + at) % kUndo; }
@@ -2156,6 +2289,7 @@ public:
         int tempo = tempo_;
         const int block = history_block_[slot_of(to)];
         groove_.load_from(history_[slot_of(to)], &tempo, block);
+        box_song(history_[slot_of(to)], rescue::song_sum(history_[slot_of(to)]));
         set_tempo(tempo);
         for (int t = 0; t < kTrackCount; t++)
             for (int r = 0; r < kRows; r++)
@@ -2323,6 +2457,7 @@ public:
         track_ = kDrums;
         bank_ = -1;
         enaga::clock::stop();
+        if (to != slot()) keep_song();         // (the song left: what was changed since the paste was asked)
         recording_ = false;
         open_slot(to);
         groove_.reset_playhead();
@@ -2764,21 +2899,39 @@ public:
         bank_ = -1;
         menu_ = kMenuMidi, menu_group_ = 0;
         if (to != slot()) {
+            // As STOP: the music, the export or CHANSON's recording end, then all that waits in memory goes to the card
+            // (a second or so at most), and only then the other song opens (watch_go).
             enaga::clock::stop();
+            if (chanson_rec_ || !live_export_) stop_export();
+            save_failed_ = false;
             keep_song();
             recording_ = false;
-            if (keeper_.pending()) {           // its sounds to the card first (a second or so at most), then the other song
-                keeper_.retry();
-                go_slot_ = to;
-                show_text("SAUVE...");
-                return;
-            }
-            go_to_slot(to);
+            keeper_.retry();
+            go_slot_ = to;
+            if (keeper_.pending() || leaving_export()) show_text("SAUVE...");
+            else watch_go();
             return;
         }
         show_value("MORCEAU", to + 1, false);
     }
+    bool leaving_export() const { return export_state_ != 0 && (chanson_rec_ || !live_export_); }
+    // The song asked for opens once this one is on the card. The card refused something: said, and it stays here; asked
+    // again, it opens all the same (what wasn't kept is lost).
+    void watch_go() {
+        if (go_slot_ < 0 || leaving_export() || (keeper_.pending() && !keeper_.failed())) return;
+        const int to = go_slot_;
+        go_slot_ = -1;
+        if ((save_failed_ || keeper_.failed()) && lost_slot_ != to) {
+            lost_slot_ = to;
+            mode_ = kSongs;
+            song_cursor_ = to;
+            show_text("PAS SAUVE: ENCORE");
+            return;
+        }
+        go_to_slot(to);
+    }
     void go_to_slot(int to) {
+        lost_slot_ = -1;
         open_slot(to);
         groove_.reset_playhead();
         save_last_slot(to);
@@ -2788,6 +2941,7 @@ public:
     void stop() override {
         enaga::clock::stop();
         keep_song();
+        box_->head.magic = 0;                  // (left well: nothing to find again)
         keeper_.all(file_, 2000);              // (Enaga gives 3 s here; what is left out keeps its file from before)
     }
 
@@ -3114,6 +3268,10 @@ public:
             return;
         }
         if (go_slot_ >= 0 && down) return;             // (a song about to open: a second at most)
+        if (asking_ == kAskRescue) {                   // OK or CLR, nothing else: not lost by a key pressed too soon
+            if (down && (key == ENAGA_KEY_OK || key == ENAGA_KEY_CLR)) { asking_ = kAskNone; rescue_song(key == ENAGA_KEY_OK); }
+            return;
+        }
         if (asking_ != kAskNone && down) {               // a question on screen: OK yes, else no (STOP: no, and the music stops)
             answer(key == ENAGA_KEY_OK);
             if (key != ENAGA_KEY_F6) return;
@@ -3559,6 +3717,7 @@ public:
             if (running && !empty && metro_was_empty_) metro_until_ = ms + uint32_t(4 * 60000 / (tempo_ > 0 ? tempo_ : kTempoStart)) + 1;
             if (!running) metro_until_ = ms;
             metro_was_empty_ = running && empty;
+            groove_.set_live_track(track_);                    // (the two chains: its pads and knobs at once)
             groove_.set_metronome(running && (empty || int32_t(metro_until_ - ms) > 0));
         }
         copy_some();   // a tick to play along, the song empty
@@ -3582,13 +3741,13 @@ public:
         // The processor's guard: near full, fewer notes at once, so the audio never starves the rest (which
         // would stop the app); back to all once there is room again.
         // It watches the average and, since the last look, the highest block: a block past its time is a click
-        // (computed ahead, app/ahead.hpp: a block may take up to kAheadBlocks blocks' time, 2000).
+        // (computed ahead, app/ahead.hpp: a job may take up to 1500, three blocks' time for its two).
         const uint32_t load = ahead_.load_average(), top = ahead_.load_max(true);
         const int lean = groove_.lean();
-        // Only when really near full (simon, twice: it cut too many notes; the sound is lighter now): a block close to its time, or a high average.
-        if ((load > 900 || top > 1900) && lean < 2) { groove_.set_lean(2); calm_since_ = ms; }
-        else if ((load > 820 || top > 1700) && lean < 1) { groove_.set_lean(1); calm_since_ = ms; }
-        else if (load > 750 || top > 1500) calm_since_ = ms;
+        // Only when really near full (simon, twice: it cut too many notes; the sound is lighter now; no click up to 85 % in the emulator): a block close to its time, or a high average.
+        if ((load > 890 || top > 1425) && lean < 2) { groove_.set_lean(2); calm_since_ = ms; }
+        else if ((load > 840 || top > 1275) && lean < 1) { groove_.set_lean(1); calm_since_ = ms; }
+        else if (load > 780 || top > 1125) calm_since_ = ms;
         else if (lean > 0 && ms - calm_since_ > 2000) { groove_.set_lean(lean - 1); calm_since_ = ms; }   // 2 s calm
         if (ms - profiled_at_ >= 1000) {       // each second: what each part of the sound cost (F3's bottom line)
             profiled_at_ = ms;
@@ -3604,6 +3763,7 @@ public:
             keep_song(true);
         }
         watch_keeper();
+        watch_box();
         watch_sampling();
         long_presses();
         watch_export();
@@ -3958,17 +4118,21 @@ public:
     void audio(const float *in, float *out, uint32_t frames) override {
         const uint32_t began = cycles_now();
         ahead_.audio_began(began);
-        if (AheadJob *job = ahead_.fill()) {
-            job->tick_count = enaga::clock::ticks(job->ticks, kAheadTicks);
-            job->clock = enaga::clock::state();
-            __builtin_memcpy(job->in, in, sizeof(float) * 2 * ENAGA_BLOCK_FRAMES);
-            ahead_.publish();
+        if (ahead_.room()) {
+            enaga::clock::Tick ticks[kAheadTicks / kJobBlocks];
+            const uint32_t n = enaga::clock::ticks(ticks, kAheadTicks / kJobBlocks);
+            ahead_.file(in, ticks, n, enaga::clock::state());
         }
-        if (!ahead_.starving() && ahead_.must_render() && ahead_.inline_fits()) {
-            ahead_.skip_past();
-            render_next();                         // the main context busy elsewhere: computed here, as before; more
-            while (ahead_.must_render() && cycles_now() - began + ahead_.last_cost() < kBlockCycles - kBlockCycles / 7)
-                render_next();                     // only while they fit (a backlog is the main context's)
+        ahead_.settle();
+        if (!ahead_.starving())                    // the main context busy elsewhere: computed here, as much as fits
+            for (;;) {
+                ahead_.set_ready(groove_.parts_ready(ahead_.part() != 0));
+                if (!ahead_.must_render(cycles_now())) break;
+                render_next();
+            }
+        if (ahead_.may_spare(cycles_now())) {
+            const uint32_t from = cycles_now();
+            if (groove_.work_ahead()) ahead_.spare_done(cycles_now() - from);
         }
         ahead_.play(out);
         ahead_.audio_took(cycles_now() - began);
@@ -3980,21 +4144,31 @@ public:
         // Only the jobs filed so far, then back to the main loop: overloaded for long (the processor past 100 %), the
         // main context would compute forever, its loop would stop and Enaga would drop the app (simon's crash with
         // every track on). This way the loop goes on and audio() computes what's due: clicks, never a crash.
-        if (!ahead_.begin()) return;
+        if (!ahead_.begin()) { render_spare(); return; }
         const uint32_t until = ahead_.queued();
         while (ahead_.rendered() != until) {
-            ahead_.take_lead(cycles_now());        // (the blocks already played silent left out)
+            if (ahead_.part() == 0) ahead_.take_lead(cycles_now());   // (the blocks already played silent left out)
+            ahead_.set_ready(groove_.parts_ready(ahead_.part() != 0));
             if (!ahead_.may_start(cycles_now())) break;
             render_next();
         }
         ahead_.end();
+        render_spare();
     }
-    void render_next() {
+    // Every job filed is computed: the tracks nobody touches, two jobs ahead (Groove::work_ahead), until a job is filed.
+    void render_spare() {
+        for (bool more = true; more && ahead_.take_spare();) {
+            const uint32_t from = cycles_now(), audio_from = ahead_.audio_spent();
+            more = groove_.work_ahead();
+            if (more) ahead_.spare_done(cycles_now() - from - (ahead_.audio_spent() - audio_from));
+            ahead_.end();
+        }
+    }
+    void render_next() {                       // one part of the next job
         const uint32_t from = cycles_now(), audio_from = ahead_.audio_spent();
-        AheadJob &job = ahead_.next();
-        render_job(job.in, job.ticks, job.tick_count, job.clock, job.out, ENAGA_BLOCK_FRAMES);
+        render_job(ahead_.next(), ahead_.part());
         // its cost: without the audio() calls that came meanwhile (in the main context; none inside audio())
-        ahead_.done(cycles_now() - from - (ahead_.audio_spent() - audio_from));
+        ahead_.part_done(cycles_now() - from - (ahead_.audio_spent() - audio_from));
     }
     static uint32_t cycles_now() {
 #ifdef __TMS320C6X__
@@ -4006,19 +4180,30 @@ public:
 #endif
     }
 
-    // One block's sound, from what audio() filed (what audio() itself did before the sound was computed ahead).
-    void render_job(const float *in, const enaga::clock::Tick *ticks, uint32_t n, const enaga::clock::State &clock,
-                    float *out, uint32_t frames) {
-        float left[ENAGA_BLOCK_FRAMES] = {}, right[ENAGA_BLOCK_FRAMES] = {};
-        recorder_.process(in, frames);
-        if (!loop_rec_taken_ && recorder_.state() == Recorder::kRecording) {
-            loop_rec_at_ = double(clock.position) + double(clock.fraction);
-            loop_rec_running_ = clock.running != 0;
-            loop_rec_taken_ = true;
+    // One part of a job's sound (two of Enaga's blocks), from what audio() filed (what audio() itself did before the sound
+    // was computed ahead). The mix so far waits in job_left_, job_right_ between two parts.
+    void render_job(AheadJob &job, int part) {
+        static_assert(kJobParts == Groove::kRenderParts, "a job is computed in the groove's parts");
+        constexpr uint32_t frames = kJobFrames;
+        float *const left = job_left_, *const right = job_right_;
+        const float *const in = job.in;
+        float *const out = job.out;
+        if (part == 0) {
+            for (uint32_t i = 0; i < frames; i++) left[i] = right[i] = 0.0f;
+            recorder_.process(in, frames);
+            if (!loop_rec_taken_ && recorder_.state() == Recorder::kRecording) {
+                // (what is played along to is heard after the clock: the ring, and the steps' lead)
+                constexpr double late = double(kAheadBlocks * kHalfFrames + Groove::kStepsLate) / double(ENAGA_SAMPLE_RATE);
+                loop_rec_at_ = double(job.clock.position) + double(job.clock.fraction) -
+                               late * double(job.clock.tempo) * double(ENAGA_CLOCK_PPQN) / 60.0;
+                loop_rec_running_ = job.clock.running != 0;
+                loop_rec_taken_ = true;
+            }
         }
-        groove_.set_clock_view(&clock);
-        groove_.render(ticks, n, left, right, frames);
+        groove_.set_clock_view(&job.clock);
+        groove_.render_part(part, job.ticks, job.tick_count, left, right, frames);
         groove_.set_clock_view(nullptr);
+        if (part + 1 < kJobParts) return;
         const uint32_t fired = groove_.fired(kVoice3, kChansonRow);   // the LOOPER's pad 8 played (step or pad): its song
         if (fired != chanson_fired_) {
             chanson_fired_ = fired;
@@ -4031,8 +4216,8 @@ public:
             out[2 * i + 1] = enaga::dsp::soft_clip(right[i]);
         }
         if (export_state_ == 1) {                    // the WAV export: what comes out, as 16-bit
-            int16_t pcm[2 * ENAGA_BLOCK_FRAMES];
-            const uint32_t n = frames < ENAGA_BLOCK_FRAMES ? frames : ENAGA_BLOCK_FRAMES;
+            int16_t pcm[2 * kJobFrames];
+            const uint32_t n = frames < kJobFrames ? frames : kJobFrames;
             const float *src = chanson_rec_ ? in : out;   // the LOOPER's song: the microphone; else what comes out
             for (uint32_t i = 0; i < 2 * n; i++) {
                 const float x = src[i] * 32767.0f;
@@ -4090,6 +4275,12 @@ private:
         show_text("PAS DE CARTE");
         return false;
     }
+    // A file of the open song; one the card refused is remembered (choose_slot: the song isn't left at once).
+    bool put(const char *name, const void *data, uint32_t bytes) {
+        if (save_bytes(name, data, bytes)) return true;
+        save_failed_ = true;
+        return false;
+    }
     // The small files a turn of a knob changes (icons, names, CHANSON's recording): at once stopped, else at STOP.
     enum : uint8_t { kSmallFavourites = 1, kSmallNames = 2, kSmallLiveIcons = 4, kSmallChanson = 8 };
     void keep_small(uint8_t which) {
@@ -4102,7 +4293,7 @@ private:
         if (now & kSmallFavourites) save_favourites(favourite_);
         if (now & kSmallNames) live_names_save(live_names_, sizeof live_names_);
         if (now & kSmallLiveIcons) live_icons_save(live_icons_, sizeof live_icons_);
-        if (now & kSmallChanson) save_bytes(kChansonFile, chanson_, sizeof chanson_);
+        if (now & kSmallChanson) put(kChansonFile, chanson_, sizeof chanson_);
     }
     void keep_song(bool idle = false) {
         if (idle && enaga::clock::running()) return;
@@ -4119,28 +4310,28 @@ private:
         const bool blocks = groove_.blocks_used() && !enaga::clock::running() && (!same || groove_.blocks_serial() != blocks_serial_);
         if (blocks) {                                    // the blocks too (stopped: the live one is the song file's)
             groove_.flush_block();
-            if (kept(save_bytes(kBlocksFile, groove_.block_memory(), groove_.block_bytes()))) blocks_serial_ = groove_.blocks_serial();
+            if (kept(put(kBlocksFile, groove_.block_memory(), groove_.block_bytes()))) blocks_serial_ = groove_.blocks_serial();
         }
         if (groove_.strip_serial() != strip_serial_) {      // PISTE of TRK 2-4
             groove_.strip_flush();
-            if (save_bytes(kStripFile, groove_.strip_memory(), Groove::strip_bytes())) strip_serial_ = groove_.strip_serial();
+            if (put(kStripFile, groove_.strip_memory(), Groove::strip_bytes())) strip_serial_ = groove_.strip_serial();
         }
         if (groove_.nudge_serial() != nudge_serial_) {      // DECALE
-            if (save_bytes(kNudgeFile, groove_.nudge_memory(), Groove::nudge_bytes())) nudge_serial_ = groove_.nudge_serial();
+            if (put(kNudgeFile, groove_.nudge_memory(), Groove::nudge_bytes())) nudge_serial_ = groove_.nudge_serial();
         }
         if (groove_.knob_serial() != knob_serial_) {        // STEP + A-D
-            if (save_bytes(kKnobFile, groove_.knob_memory(), Groove::knob_bytes())) knob_serial_ = groove_.knob_serial();
+            if (put(kKnobFile, groove_.knob_memory(), Groove::knob_bytes())) knob_serial_ = groove_.knob_serial();
         }
         if (groove_.synth_serial() != synth_serial_) {      // each drum's own synthesis
             groove_.synth_flush();
-            if (save_bytes(kSynthFile, groove_.synth_memory(), Groove::synth_bytes())) synth_serial_ = groove_.synth_serial();
+            if (put(kSynthFile, groove_.synth_memory(), Groove::synth_bytes())) synth_serial_ = groove_.synth_serial();
         }
         if (groove_.ext_serial() != ext_serial_) {         // the drums' pages past 16 steps
             groove_.ext_flush();
-            if (save_bytes(kDrumFile, groove_.ext_memory(), groove_.ext_file_bytes())) ext_serial_ = groove_.ext_serial();
+            if (put(kDrumFile, groove_.ext_memory(), groove_.ext_file_bytes())) ext_serial_ = groove_.ext_serial();
         }
         if (same) return;
-        if (kept(save_bytes(kSongFile, &now, sizeof now))) copy_bytes(&saved_, &now, sizeof now);
+        if (kept(put(kSongFile, &now, sizeof now))) copy_bytes(&saved_, &now, sizeof now);
 #ifdef __EMSCRIPTEN__
         if (slot() == 0) {
             g_web_song = now;
@@ -4314,11 +4505,7 @@ private:
     void watch_keeper() {
         keeper_.step(!enaga::clock::running() || go_slot_ >= 0 || copy_left_ > 0);
         if (keeper_.fresh_failure()) show_text("PAS DE CARTE");
-        if (go_slot_ >= 0 && (!keeper_.pending() || keeper_.failed())) {
-            const int to = go_slot_;
-            go_slot_ = -1;
-            go_to_slot(to);
-        }
+        watch_go();
     }
     void watch_sampling() {
         if (mode_ != kSampling) return;
@@ -4984,7 +5171,7 @@ private:
         ask(mode_ == kSounds ? kAskSound : songs_page_ == 1 ? kAskLive : kAskSlot);
     }
     // Asked first: what would clear a lot at once. The question stays on screen; OK does it, any other key not.
-    enum Ask : int { kAskNone, kAskTrack, kAskSong, kAskSlot, kAskSound, kAskLive, kAskLoop };
+    enum Ask : int { kAskNone, kAskTrack, kAskSong, kAskSlot, kAskSound, kAskLive, kAskLoop, kAskRescue };
     void ask(int what) { asking_ = what; }
     void answer(bool yes) {
         const int what = asking_;
@@ -4999,12 +5186,17 @@ private:
     }
     void draw_ask(enaga::Canvas &canvas) {
         static const char *const kQ[] = {"", "EFFACER LA MESURE ?", "REGLAGES A ZERO ?", "EFFACER LE MORCEAU ?", "SUPPRIMER CE SON ?",
-                                         "SUPPRIMER L'ENREG. ?", "EFFACER LA BOUCLE ?"};
+                                         "SUPPRIMER L'ENREG. ?", "EFFACER LA BOUCLE ?", "ARRET BRUTAL"};
         canvas.rect(0, 44, 128, 42, 15);
         canvas.rect(1, 45, 126, 40, 0);
         say(canvas, 4, 52, kQ[asking_], 15);
         if (asking_ == kAskSong) say(canvas, 4, 61, "(LES NOTES RESTENT)", 9);
         if (asking_ == kAskTrack) say(canvas, 4, 61, "(TOUTES SES NOTES)", 9);
+        if (asking_ == kAskRescue) {
+            say(canvas, 4, 61, "RETROUVER MORCEAU ?", 12);
+            say(canvas, 4, 70, "OK: OUI  CLR: NON", 12);
+            return;
+        }
         say(canvas, 4, 70, "OK: OUI  AUTRE: NON", 12);
     }
     void watch_clr() {
@@ -5988,25 +6180,30 @@ private:
         }
         render_pending();
         // VALUE's ring (simon): the chosen track's colour, whole (the ring shows no brightness, only colour: dimmed by
-        // the volume, orange read red), off at volume 0; white when it is muted; GLOBAL: white pulsing on the beat. Recording: the beats (white on the bar's first). A red flash when the end of the mix is held down (it would have clipped).
+        // the volume, orange read red), off at volume 0; white when it is muted; GLOBAL: white. Recording, and GLOBAL playing: the beats. A red flash when the end of the mix is held down (it would have clipped).
         {
             const uint32_t overs = groove_.overs();
             if (overs != overs_seen_) overs_seen_ = overs, clip_until_ = now_ + 150;
             const auto level = [](int v, int) { return v <= 0 ? 0u : 10u; };
-            const uint64_t sixteenth = uint64_t(enaga::clock::sixteenth_ticks), at = enaga::clock::state().position;
-            const bool ticking = recording_ && enaga::clock::running();   // recording (simon): the ring is the metronome
-            if (now_ < clip_until_) {
+            // The beat, while recording and in GLOBAL (simon: three colours, to know where the 1 falls): white and twice as
+            // long on the block's 1, yellow on each other bar's (blue on the orange and yellow tracks), else the track's.
+            const int step = enaga::clock::running() ? groove_.master_playhead() : -1;   // in the block, in 16ths
+            const bool ticking = enaga::clock::running() && (recording_ || (mode_ == kOverview && groove_.volume() > 0));
+            const bool between = ticking && step != 1 && (step < 0 || step % 4 != 0);
+            if (now_ < clip_until_ && (between || !ticking)) {            // (clipping: never over a beat, the 1 stays seen)
                 enaga::value_led(10, 0, 0);
-            } else if (ticking && at % (sixteenth * 4) >= sixteenth) {   // between the beats: off
+            } else if (between) {
                 enaga::value_led(0, 0, 0);
-            } else if (ticking && at % (sixteenth * 16) < sixteenth) {    // the bar's first beat: white
+            } else if (ticking && step <= 1) {
                 enaga::value_led(10, 10, 10);
-            } else if (ticking) {                                         // the other beats: the track's colour
+            } else if (ticking && step % kSteps == 0) {
+                const bool warm = colour[0] == 10 && colour[1] >= 5;
+                enaga::value_led(warm ? 0 : 10, warm ? 0 : 10, warm ? 10 : 0);
+            } else if (ticking) {
                 enaga::value_led(colour[0], colour[1], colour[2]);
-            } else if (mode_ == kOverview) {           // GLOBAL (simon): white pulsing on the tempo (half of each beat lit), still when stopped
+            } else if (mode_ == kOverview) {                              // GLOBAL, stopped: white
                 const unsigned l = level(groove_.volume(), kVolumeMax);
-                const bool lit = !enaga::clock::running() || at % (sixteenth * 4) < sixteenth * 2;
-                enaga::value_led(lit ? l : 0, lit ? l : 0, lit ? l : 0);
+                enaga::value_led(l, l, l);
             } else if (groove_.silent(track_)) {
                 enaga::value_led(kMutedColour[0], kMutedColour[1], kMutedColour[2]);
             } else {
@@ -6119,7 +6316,7 @@ private:
         const uint32_t all = profiled_[Groove::kProfAll], blocks = profiled_blocks_;
         const float avg = float(ahead_.load_average()) * 0.1f;
         const float scale = all > 0 && blocks > 0 ? avg * float(blocks) / float(all) : 0.0f;
-        lg("C", int(now_ / 100)), lg(" MAX", int(ahead_.load_max(false) / 10)), lg(" CLIC", int(ahead_.clicks()));
+        lg("C", int(now_ / 100)), lg(" MAX", int(ahead_.load_max(false) / 10)), lg(" CLIC", int(ahead_.clicks())), lg(" LA", int(ahead_.late())), lg(" DR", int(ahead_.dropped())), lg(" OV", int(enaga::audio_overruns()));   // (late, no room, audio() past its block)
         static const char *const kNames[] = {"T1", "T2", "T3", "T4", "T5", "T6", "T7"};
         auto part = [&](const char *name, int k) {
             lg(" "), lg(name), lg("=", int(float(profiled_[k]) / float(blocks > 0 ? blocks : 1) * scale + 0.5f));
@@ -6295,8 +6492,14 @@ private:
     struct LiveIcon { char file[5]; uint8_t icon; };   // each recording's icon (VALUE turned; ICONES.BIN)
     LiveIcon live_icons_[kLiveLabels] = {};
     bool live_names_read_ = false;
+    rescue::Box *box_ = nullptr;              // what a crash would leave (rescue.hpp), and what the last one left
+    rescue::Box left_;
+    uint8_t *hold_ = nullptr;                 // its memory, held until answered
+    uint32_t box_ms_ = 0, box_at_ = 0, box_serial_ = 0, box_nudge_ = 0xffffffffu, box_knob_ = 0xffffffffu, look_sum_ = 0;
     SoundKeeper keeper_;                      // the sounds waiting for the card
     int go_slot_ = -1;                        // a song asked, opened once they are on it
+    int lost_slot_ = -1;                      // a song asked while the card refused this one's files: opened if asked again
+    bool save_failed_ = false;                // the card refused one of the song's files
     uint8_t small_ = 0;                       // the small files waiting (keep_small)
     int renaming_ = -1;                          // the letter being changed (-1: not renaming)
     char rename_buf_[9] = {};
@@ -6307,6 +6510,7 @@ private:
     enaga::files::Stream export_;
     uint8_t *export_ring_ = nullptr;
     volatile int export_state_ = 0;            // 0 none, 1 recording, 2 to stop, 3 stopped (to close)
+    float job_left_[kJobFrames], job_right_[kJobFrames];   // the job being computed (render_job)
     volatile uint32_t export_bytes_ = 0, export_dropped_ = 0;
     char export_name_[40] = {};
     uint32_t export_done_until_ = 0;

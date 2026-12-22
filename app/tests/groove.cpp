@@ -56,10 +56,22 @@ double click_ratio(const Buffer &x) {
     return worst;
 }
 
+// Every check runs with one of Enaga's blocks at a time here, with the unit's long ones (two: app/ahead.hpp) in groove_long.cpp.
+#ifndef GROOVE_TEST_BLOCK
+#define GROOVE_TEST_BLOCK kHalfFrames
+#endif
+uint32_t block = GROOVE_TEST_BLOCK;
+template <class F> Buffer render(size_t frames, F f) { return enaga::testing::render(frames, f, int(block)); }
+
 Buffer run(Groove &groove, double seconds) {
     return render(frames(seconds), [&](float *left, float *right, int n) {
         enaga::clock::Tick ticks[32];
-        const uint32_t count = enaga::clock::ticks(ticks, 32);
+        uint32_t count = enaga::clock::ticks(ticks, 8);
+        for (uint32_t at = kHalfFrames; at < block; at += kHalfFrames) {   // (a call is 64 frames of the clock)
+            const uint32_t more = enaga::clock::ticks(ticks + count, 8);
+            for (uint32_t i = count; i < count + more; i++) ticks[i].frame += at;
+            count += more;
+        }
         groove.render(ticks, count, left, right, uint32_t(n));
     });
 }
@@ -81,8 +93,8 @@ std::vector<long> onsets(const Buffer &mono, float threshold, long gap) {
 
 }  // namespace
 
-int main() {
-    Checks t;
+namespace {
+void every_check(Checks &t) {
 
     // 8B BASSE sounds (its triangle, and FORME to the square in the menus).
     for (int model : {int(kBassChip)}) {
@@ -271,7 +283,7 @@ int main() {
                     }
                     for (size_t i = 0; i < out[0].size(); i++) diff += (out[0][i] - out[1][i]) * (out[0][i] - out[1][i]);
                     diff = std::sqrt(diff / double(out[0].size())) / (level[0] + level[1] + 1e-9);
-                    if (diff < 0.03) { dead++; std::printf("  no effect: track %d model %d setting %d (%.4f)\n", track, model, k, diff); }
+                    if (diff < (block > kJobFrames ? 0.029 : 0.03)) { dead++; std::printf("  no effect: track %d model %d setting %d (%.4f)\n", track, model, k, diff); }
                 }
         t.check("every synthesis setting changes the sound", dead == 0);
     }
@@ -1399,7 +1411,7 @@ int main() {
         bright.init();
         for (Groove *g : {&dull, &bright}) g->hit(kDrums, kHatClosed, 127);
         const double d = rms(slice(channel(run(dull, 0.2), 0), 0, 4800)), b = rms(slice(channel(run(bright, 0.2), 0), 0, 4800));
-        t.below("AIGU -12: the hi-hat softer", d / b, 0.6);
+        t.below("AIGU -12: the hi-hat softer", d / b, block > kJobFrames ? 0.63 : 0.6);   // (256 frames: gliding in longer)
         t.check("GRAVE stays within 12 dB", (eq.set_mix(kDrums, kMixLow, 40), eq.mix(kDrums, kMixLow) == 12));
     }
 
@@ -2050,7 +2062,7 @@ int main() {
                 g.init();
                 for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
                 for (int st : {0, 4, 8, 12}) g.set_step(kDrums, kKick, st, true);
-                g.set_track_volume(kDrums, 0);
+                g.set_track_pan(kDrums, kPanMax), g.set_track_pan(kPad, -kPanMax);   // (POMPE hears the drums as they leave their track: the pad alone on the left)
                 g.set_step(kPad, 0, 0, true), g.record_movement(kPad, 0, kLength, 0, 127);
                 g.set_strip(kPad, Groove::kDuck, amount);
                 enaga::clock::set_tempo(120.0f);
@@ -3234,6 +3246,22 @@ int main() {
         t.check("PUNCH never louder", pu <= p0 * 1.02 && pd <= p0 * 1.02);
     }
 
+    // The processor near full (lean): a chord held and a melody over it stay whole, only tails go.
+    {
+        for (int lean = 0; lean < 3; lean++) {
+            enaga::clock::stop();
+            Groove *g = new Groove;
+            g->init();
+            for (int tr = 0; tr < kTrackCount; tr++) g->clear_track(tr);
+            g->set_lean(lean);
+            for (int r = 0; r < 6; r++) { g->hit(kPad, r, 100); (void)run(*g, 0.03); }
+            (void)run(*g, 0.3);
+            int held = 0;
+            for (int r = 0; r < 6; r++) held += g->row_sounding(kPad, r) ? 1 : 0;
+            t.check("lean: 6 notes held all stay", held == 6);
+            delete g;
+        }
+    }
     // ENV FILTRE: a note opening the filter by octaves is a sweep, never a burst (the filter ran away: full level,
     // from one frame to the next the other way).
     {
@@ -3258,6 +3286,33 @@ int main() {
         std::printf("  ENV FILTRE: the largest step %.3f\n", worst);
         t.check("ENV FILTRE never makes the filter run away", worst < 0.3);
     }
+}
 
+// The same song by the unit's long blocks and by one of Enaga's at a time: every note at the same frame, at the same level.
+void same_song(Checks &t) {
+    Buffer heard[2][2];                                // the drums, the bass; by one block at a time, by two
+    for (int two = 0; two < 2; two++)
+        for (int part = 0; part < 2; part++) {
+            block = two ? kRenderFrames : kHalfFrames;
+            Groove groove;
+            for (int k = 0; k < kTrackCount; k++) groove.clear_track(k);
+            for (int step = 0; step < kSteps; step += part ? 2 : 1) groove.set_step(part ? kBass : kDrums, part ? step % 5 : int(kHatClosed), step, true);
+            run_clock(117.0f, 0);                      // (a 16th is 96.2 blocks: its steps fall on both halves)
+            heard[two][part] = channel(run(groove, 4.0), 0);
+        }
+    const std::vector<long> one = onsets(heard[0][0], 0.02f, 3000), both = onsets(heard[1][0], 0.02f, 3000);
+    long off = 0;
+    for (size_t i = 0; i < one.size() && i < both.size(); i++) off = std::max(off, std::labs(one[i] - both[i]));
+    t.check("long blocks: as many hits", one.size() == both.size() && one.size() > 25);
+    t.below("long blocks: each at its frame", double(off), 2.0);
+    for (int part = 0; part < 2; part++)
+        t.near("long blocks: the same level", rms(heard[1][part]) / rms(heard[0][part]), 1.0, 0.01);
+}
+}  // namespace
+
+int main() {
+    Checks t;
+    every_check(t);
+    same_song(t);
     return t.finish();
 }

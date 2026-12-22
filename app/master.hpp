@@ -10,6 +10,9 @@
 
 namespace easydaw {
 
+// Enaga's tape for less (LOFI, DUB): in_r null: one side. The outputs apart from the inputs, the tape's delay longer than n.
+void play_tape(enaga_tape &t, const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t n);
+
 class MasterFx {
 public:
     // filter -64 (dark) to 64 (thin), 0 off; crush 0 off to 127.

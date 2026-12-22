@@ -1,4 +1,5 @@
 #include "voice.hpp"
+#include "block.hpp"
 #include "fast.hpp"
 #include "temp.hpp"
 #include "loops.h"
@@ -149,7 +150,7 @@ void SliceVoice::robot_pitch() {
 void SliceVoice::robot_block(float *buf, uint32_t n) {
     if (n > 1) robot_pitch();                  // (each block; robotize()'s one sample at a time: as it was)
     const float fb = comb_fb_, gain = (1.0f - fb) * 1.6f, mix = robot_ < 0.5f ? robot_ * 2.0f : 1.0f, rs = ring_step_;
-    const float d0 = comb_d_, d1 = d0 + (comb_target_ - d0) * 0.3f, dd = (d1 - d0) / float(n);   // the length glides
+    const float d0 = comb_d_, d1 = d0 + (comb_target_ - d0) * eased(0.3f, 2 * n), dd = (d1 - d0) / float(n);   // the length glides
     uint32_t at = comb_at_;
     float state[2] = {d0, ring_phase_};        // (the voice kept under its ringing; reads >= 16 back: loops.ti.c)
     easydaw_robot(buf, n, comb_, kComb - 1, &at, state, dd, fb, gain, mix, rs);
@@ -382,8 +383,8 @@ void SliceVoice::retune(float from, float to, float ratio, float filter, float r
 void SliceVoice::finish(float *buf, uint32_t n, float *out) {
     if (lp_g_ > 0.0f) {                    // FILTRE
         enaga_one_pole p1 = {lp1_}, p2 = {lp2_};   // (two one-poles, by Enaga's block function)
-        enaga_one_pole_process(&p1, lp_g_, buf, buf, int(n));
-        enaga_one_pole_process(&p2, lp_g_, buf, buf, int(n));
+        easydaw_one_pole(buf, uint32_t(n), &p1.y, lp_g_);
+        easydaw_one_pole(buf, uint32_t(n), &p2.y, lp_g_);
         lp1_ = p1.y, lp2_ = p2.y;
     }
     if (fade_in_ < 1.0f) {                 // the attack
@@ -392,7 +393,7 @@ void SliceVoice::finish(float *buf, uint32_t n, float *out) {
     }
     if (soft_g_ > 0.0f) {                  // DOUCEUR
         enaga_one_pole p = {soft_};
-        enaga_one_pole_process(&p, soft_g_, buf, buf, int(n));
+        easydaw_one_pole(buf, uint32_t(n), &p.y, soft_g_);
         soft_ = p.y;
     }
     if (robot_ > 0.0f) robot_block(buf, n);   // ROBOT: a singing comb

@@ -130,6 +130,46 @@ by the same amount (the steps keep their timing; Enaga's MIDI and SYNC clock out
 Emulator check: the same samples as before, 2 blocks later; with 1.3 blocks of work added to every 16th
 (about 1.7 blocks in all), 48 clicks in 2 s without the ring, none with it.
 
+### Longer jobs: two of Enaga's blocks at a time, in parts
+
+Every block refetches the code and data it touches, whatever its length, so half as many blocks halves that wait. A job
+is now 128 frames (`kJobFrames`, `app/block.hpp`) and the ring 4 of Enaga's blocks (5.3 ms): from a pad's request to
+the output, 8.0 ms on average and 9.0 at most in the emulator (6.0 and 6.4 before). With the loops lightened along the
+way, two loaded songs went from 70 to 47 % and from 109 to 69 %, everything on at once from 134 to 88 %.
+- `audio()` cannot compute a whole 128-frame job in its own 1.33 ms. So a job is cut in parts (`Groove::render_part`:
+  the notes, each track, the sends, the master); when the main context is busy, `audio()` runs a few parts a call.
+  Without this, a slow screen lost far more blocks than short jobs did.
+- Anything counted in blocks (glides, `x += (to - x) * 0.3f`) must be told the length: `eased(k, frames)`. The host
+  test `groove_long` runs the engine tests with other cuts.
+- An automation is read once a job (2.7 ms), and MIDI out leaves on a grid of one of Enaga's blocks.
+- Clicks in 2 s with the load held by a busy wait: none at 80 and 85 %, about 30 at 88 %. The table below is the short
+  jobs'.
+- 256 frames would give another 20 points (68 % with everything on, a rough try: the sound not checked), but too
+  much delay for a pad.
+- Tried, no gain: `-Os` on the effects' settings code (its cycles ate the room it left), `--opt_for_speed=3` for
+  `loops.ti.c` (half the size, 15 points more cycles).
+
+### Two chains: the track played by hand live, the others well ahead
+
+Half as many computations halves the wait for memory again, but 256 frames is too long for a pad. Only the track open
+can be played or turned by hand, so only that one has to wait for the last moment. The steps are sequenced three jobs
+(8 ms) before they are heard (`Groove::next_job`), into notes filed with their time (`filed_`) and a ring of buses four
+jobs long. Then:
+- the track open, and any played in the last 4 s: computed with its job, 128 frames, a pad heard as soon as before (8.0 ms on
+  average);
+- the others: 256 frames at once, in the main context's free time (`work_ahead`), or by `audio()` when a frame holds the main
+  context. Changing track loses nothing: what is computed plays, then the track goes live. A pad on a track not open is up to
+  three jobs late, once.
+- a track that ducks (POMPE) waits for the drums' own chain; POMPE now listens to the drums at the track's output.
+- MIDI OUT notes wait in a queue and leave as their job is heard. Enaga's own clock out cannot: it is 13.3 ms ahead of the
+  sound (5.3 before). Automations are read as of the job heard, not the one sequenced.
+
+With everything on at once, in the emulator: 88 to 82 %. Not the 68 % of everything at 256: the open track, sends and master
+are still 128. Normal songs: no change (46, 66 %). Clicks in 1.1 s, the cache's wait imitated in proportion: 28 to 0 (10 at 87 %).
+What did not work: half the background tracks at each job (85 %: each job read nearly all the effects' code again), and
+all of them within one job (82 % but peaks of 166 % and as many clicks as before). Computed in free time, one after the
+other, the cache is kept and the peak is not.
+
 ### The ring lends time, it does not make any: high for long
 
 A ring absorbs peaks. If every block is heavy, nothing pays the loan back, and how it fails matters. We measured it by
@@ -185,9 +225,19 @@ Emulator, a busy wait standing for the card's speed (its own answers at once), a
 while playing before, none now. Still on the card during play, because asked: a recording loaded from the list, a paste, CHANSON,
 the live recording; and the song itself once, when the batteries get low.
 
-A crash can't save anything: Enaga drops an app that hangs without calling it again (`apps_drop`), and `audio()` may not touch
-the card. The slow memory is not cleared when the app starts again, though (only `.bss` is), so its data could be
-found there as long as the unit stays on. Not done, not tested.
+### After a crash: the song is still in the slow memory
+
+A crash can't save anything: Enaga drops an app that hangs without calling it again, and `audio()` may not touch the card. But
+starting an app only zeroes its `.bss`: the heap keeps its bytes while the unit stays on. `app/rescue.hpp` uses that:
+
+- The app's first allocation, at the same address at each start, is a small box: where the undo list's last state, the live
+  patterns and the sounds are, their lengths, and sums. Refreshed twice a second; the sound pays nothing for it.
+- The next start finds the box (same build, sums right), allocates one block over everything the last run used, and so runs
+  beside it: 40 of the 84 MB free. The song is offered, and goes to a free place, never over the one on the card.
+- Leaving the app the normal way erases the box. A power cut empties the memory: the sums are wrong, nothing is offered.
+
+Emulator: main loop hung, or `fatal()`, in the middle of a song with a 16 s loop never saved: every setting, step, block and
+sound back, bit for bit. Not tried on the unit.
 
 ## Half the rate where the ear allows: 24 kHz
 
@@ -198,6 +248,8 @@ lost is above 12 kHz, which a kick, a bass or a voice barely has, and the dirty 
 bit crushing) put highs back anyway. Pianos and pads stay at 48 kHz: their top end is heard. Keep each time and
 pitch constant in terms of the rate the voice runs at (`kRate` in `drums.cpp`, `voice.cpp`, `BassVoice::rate()`), so
 a voice can move between rates without retuning.
+The drums' own effects up to FILTRE and the choir run at 24 kHz too; DISTO and what follows stay at 48 kHz: the highs a
+distortion makes are its light.
 
 ## Loops: give the hot ones to TI's compiler
 

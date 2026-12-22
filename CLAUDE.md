@@ -50,6 +50,8 @@ tests on the device; replies to them are short and in simple French.
   merged (`docs/DEVELOPERS.md`, "Order the hot code"). Main-context work must stay under 1 s with a loaded song playing, or Enaga drops the app.
 - RULE (simon): no card write while playing. A changed sound is marked (`keeper_.mark`, `SoundKeeper` in `storage.*`) and a small file goes
   through `keep_small`; both are written once stopped. No more delay from pad to sound either: don't lengthen the buffer or the block.
+- After a crash the song is offered again from RAM (`rescue.hpp`): the box stays the app's first allocation; song state added outside `Song`,
+  the patterns and the sounds must be put in the box too (`watch_box`, `rescue_song`).
 - A step's notes start spread over 4 blocks (`kStepBlocksLate`); drums on time.
 - The movements under the playhead are kept side by side (`Groove::col_`, `sync_column`): the audio reads `moved_now(lane)`, never the
   pattern's tables. A new movement table joins `kCol*` (its writer goes through `set_moved`/`col_put`); code that changes tables
@@ -58,8 +60,14 @@ tests on the device; replies to them are short and in simple French.
   (`sin_flat`, `sin01_flat` in `fast.hpp`; the piano's strings two samples a turn). Values that only change at a hit are kept (`DrumVoice::keeps_`).
 - Settings code that runs every block is kept small: `EASYDAW_SMALL_CODE` (`mod_mix`, `bass_settings`), one out-of-line reader (`mod_now`)
   instead of a dozen inlined copies (8 KB less in the cache: 3 points on the worst block). `Groove::render` crashes GCC at `-Os`: leave it.
-- The sound is computed 2 blocks ahead (`app/ahead.hpp`): `audio()` files ticks, clock state and input and plays the job
-  filed 2 blocks earlier; `render_pending()` (top of `update()` and `draw()`) computes the jobs, `audio()` only when the
+- Jobs are 128 frames, two of Enaga's blocks (`kJobFrames`; `kRenderFrames` 256 is the most a track computes at once), 4 blocks ahead (5.3 ms), cut in `kJobParts` parts (`Groove::render_part`) that
+  `audio()` can spread over its calls. Whatever moves per block takes its length: `eased(k, frames)`; host tests `groove_long`, `ahead`.
+  No clicks up to 85 % sustained (emulator). The guard (`lean`) takes tails and the voices' FLOU only, never a held note.
+- Two chains (`docs/DEVELOPERS.md`): steps are sequenced 3 jobs before they are heard (`Groove::kLeadJobs`); a track neither open nor just played
+  is computed two jobs at once in free time (`Groove::work_ahead`), the open one (`set_live_track`) when due, its pads undelayed. A note goes through
+  `start()`/`play_filed`, a track's per-job state through `compute(t, at, frames)`, an automation through `cols_`; host test `chains`.
+- The sound is computed ahead (`app/ahead.hpp`): `audio()` files ticks, clock state and input and plays the job
+  filed 4 blocks earlier; `render_pending()` (top of `update()` and `draw()`) computes the jobs, `audio()` only when the
   main context is busy elsewhere; also inside `lights()` and at the end of `update()` (an LED changed holds 0.1 ms; Enaga sleeps
   after a pass). A block that played silent is left out (`skip_past`, `take_lead`), never computed late. Limit: 80 % mean.
   Code run per block goes in `render_job`, never in `audio()`; F3's figures are `ahead_`'s.

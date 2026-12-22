@@ -25,6 +25,7 @@ struct Shape {
     // pieces. Held: a pad of the same notes, no wave of it ever twice, soft grains of the recording over it. Voice: held on the
     // nearest note of the scale of twelve, another throat, hoarse, tripping, the more so the further it is pushed.
     bool dirty = false;
+    uint32_t frames = 0;                               // the result's exact length (stretch goes with it), 0: from stretch
     bool plain() const { return semitones == 0 && stretch == 1.0f; }
 };
 
@@ -32,7 +33,7 @@ class Reshaper {
 public:
     static constexpr uint32_t kMostHits = 256;
     bool init();
-    static uint32_t length(uint32_t n, const Shape &s) { return uint32_t(float(n) * s.stretch + 0.5f); }
+    static uint32_t length(uint32_t n, const Shape &s) { return s.frames ? s.frames : uint32_t(float(n) * s.stretch + 0.5f); }
     // periods: find_pitch's, if it is known already (VOIX).
     void begin(const float *in, uint32_t n, const Shape &shape, float *out, uint32_t max, const uint16_t *periods = nullptr);
     bool step();                                       // false once all is there

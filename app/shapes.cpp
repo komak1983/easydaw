@@ -26,6 +26,11 @@ int Shapes::longest(int i) const {
     return most > uint32_t(kLongMax) ? kLongMax : int(most);
 }
 
+uint32_t Shapes::length(int i) const {
+    const uint32_t n = g_->made_length(i), frames = plain(at(i)) ? n : Reshaper::length(n, shape(at(i), n));
+    return frames > kMost ? kMost : frames;
+}
+
 // ---- the memory of the results ----
 
 bool Shapes::take(Made &m, uint32_t frames, bool pitch) {
@@ -64,28 +69,35 @@ void Shapes::drop_now() {
     now_ = -1, given_ = false;
 }
 
-void Shapes::set(int i, int percent, int high, int way) {
+void Shapes::set(int i, int percent, int high, int way, uint32_t fit, float tempo) {
     Set &s = kept_.set[i];
+    const uint32_t n = g_->made_length(i);
+    if (fit && fit == n) percent = 100;                // (it is that long as it was made)
+    if (fit == n || !fits(n, fit)) fit = 0;
+    if (fit) percent = int(100.0f * float(fit) / float(n) + 0.5f);
     const int most = longest(i);
     percent = percent < kLongMin ? kLongMin : percent > most ? most : percent;
     high = high < -kHighMax ? -kHighMax : high > kHighMax ? kHighMax : high;
     way = way < 0 ? 0 : way >= kWays ? kWays - 1 : way;
-    if (s.percent == percent && s.high == high && s.way == way) return;
-    const bool same = plain(s) && percent == 100 && high == 0;   // (the way alone, with nothing to do)
-    s.percent = uint16_t(percent), s.high = int8_t(high), s.way = uint8_t(way), s.frames = 0, s.sum = 0;
+    if (s.percent == percent && s.high == high && s.way == way && s.fit == fit) {
+        if (s.tempo < tempo || s.tempo > tempo) s.tempo = tempo, serial_++;
+        return;
+    }
+    const bool same = plain(s) && percent == 100 && high == 0 && fit == 0;   // (the way alone, with nothing to do)
+    s.percent = uint16_t(percent), s.high = int8_t(high), s.way = uint8_t(way), s.fit = fit, s.tempo = tempo, s.frames = 0, s.sum = 0;
     serial_++;
-    if (same || g_->made_length(i) < 2) return;
+    if (same || n < 2) return;
     if (now_ == i) drop_now();
     want_ |= 1u << i;
 }
 
 void Shapes::reset(int i) {
-    const bool was = !plain(at(i));
+    const bool was = !plain(at(i)), fitted = at(i).tempo > 0.0f;
     if (now_ == i) drop_now();
     want_ &= ~(1u << i);
     put_aside(worn_[i]);                               // (the recording plays again: Groove::set_..._length)
     const Set s = first(i);
-    if (was || at(i).way != s.way) kept_.set[i] = s, serial_++;
+    if (was || fitted || at(i).way != s.way) kept_.set[i] = s, serial_++;
     if (was) keeper_->mark(file(i), nullptr, 0);
 }
 
@@ -113,9 +125,9 @@ void Shapes::open(uint8_t *scratch) {
         kept_.set[i] = s;
         const uint32_t n = g_->made_length(i);
         if (plain(s) || n < 2) continue;
-        if (s.percent > longest(i)) kept_.set[i].percent = uint16_t(longest(i));
+        if (!s.fit && s.percent > longest(i)) kept_.set[i].percent = uint16_t(longest(i));
         // Its result from the card, if it is the one these settings gave; else worked out again.
-        const Shape shape = Shapes::shape(kept_.set[i]);
+        const Shape shape = Shapes::shape(kept_.set[i], n);
         uint32_t frames = Reshaper::length(n, shape);
         frames = frames > kMost ? kMost : frames;
         Made &m = worn_[i];
@@ -187,7 +199,7 @@ void Shapes::step(uint32_t ms, bool early, uint32_t from) {
             took_ = true;
             return;
         }
-        const Shape shape = Shapes::shape(s);
+        const Shape shape = Shapes::shape(s, n);
         uint32_t frames = Reshaper::length(n, shape);
         frames = frames > kMost ? kMost : frames;
         if (!take(next_, frames, i >= kRows)) {

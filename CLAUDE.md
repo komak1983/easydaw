@@ -22,7 +22,7 @@ tests on the device; replies to them are short and in simple French.
   (`PISTES.BIN`; F8 page 2, D: `pencil_two`). Journal: line K (TROU: late, AVANCE: ms ahead, LU: ms a read).
   `shapes.*`: ETIREMENT, TRANSPOSE, MODE of each recorded sound (F8 page 2, never per step): worked out off line from the recording by
   `reshape.*` (hits / held / voice, each clean or dirty; the inner loops in `reshape_loops.ti.c`), played by `Groove::wear`, kept in
-  `FORMES.BIN` and `FORME<nn>.WAV`; whatever changes a recording calls `shapes_.reset` (host test `shapes`). simon: attacks never blurred,
+  `FORMES.BIN` and `FORME<nn>.WAV`; whatever changes a recording calls `shapes_.reset` (host test `shapes`). CALAGE (LEFT/RIGHT there): `Set::fit`, an exact length in frames, and its `tempo`, which SUIT TEMPO starts from (`loop_base`). simon: attacks never blurred,
   no note added, no grain repeated.
   `recorder.*`: mic recording, slicing, loop fitting. `storage.*`: SD files.
   `takes.*`: the LOOPER's takes while the music plays: the mic rolls in a ring, a take is a piece of it (1, 2, 4 bars), put in place 0.45 s before its end;

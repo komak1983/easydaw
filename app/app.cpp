@@ -242,6 +242,31 @@ void say_right(enaga::Canvas &canvas, int right, int y, const char *s, uint8_t g
     s = tr(s);
     put_text(canvas, right - 6 * text_length(s), y, s, grey);
 }
+// How a key is pressed, drawn in the help's texts (simon: a sign rather than words): '*' once, a dot; '"' twice, two dots;
+// '=' held, a long bar. Gives how far the text after it goes.
+bool press_sign(char c) { return c == '*' || c == '"' || c == '='; }
+int press_mark(enaga::Canvas &canvas, int x, int y, char c) {
+    const int wide = c == '=' ? 13 : 5, times = c == '"' ? 2 : 1;
+    for (int n = 0; n < times; n++) {
+        const int at = x + 1 + n * (wide + 2);
+        canvas.rect(at + 1, y + 1, wide - 2, 5, 15), canvas.rect(at, y + 2, wide, 3, 15);
+    }
+    return times * (wide + 2) + 2;
+}
+// A help text with these signs: the key (up to its first sign or ':', if the line starts with one) in one grey, the rest in
+// another.
+void say_pressed(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t key_grey, uint8_t grey) {
+    s = tr(s);
+    bool key = false;
+    for (int k = 0; s[0] != ' ' && s[k] && !key; k++) key = s[k] == ':' || press_sign(s[k]);
+    for (int k = 0; s[k]; k++) {
+        if (press_sign(s[k])) { x += press_mark(canvas, x, y, s[k]), key = false; continue; }
+        const char one[2] = {s[k], 0};
+        canvas.text(x, y, one, key ? key_grey : grey);
+        x += 6;
+        if (s[k] == ':') key = false;
+    }
+}
 // A number in small digits (3 by 5 pixels, a pixel apart), ending at right: the track's volume by its name.
 void tiny_number(enaga::Canvas &canvas, int right, int y, int v, uint8_t grey) {
     static const uint16_t kGlyph[10] = {0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF};
@@ -2710,8 +2735,8 @@ public:
         const char *line[3];
         int n = 0;
         if (clr_down_ && !clr_used_) {                 // CLR down: what once, twice and held do here
-            line[n++] = clr_bank_ >= 0 || mode_ == kOverview ? "1:BOUTON 2:AUTOS" : picked() ? "1:NOTE 2:AUTOS" : "1:LIGNE 2:AUTOS";
-            line[n++] = clr_bank_ >= 0 ? "TENU: LES 4 AU DEBUT" : mode_ == kOverview ? "TENU: TOUT A ZERO" : "TENU: LA MESURE";
+            line[n++] = clr_bank_ >= 0 || mode_ == kOverview ? "*BOUTON \"AUTOS" : picked() ? "*NOTE \"AUTOS" : "*LIGNE \"AUTOS";
+            line[n++] = clr_bank_ >= 0 ? "=LES 4: DEFAUT" : mode_ == kOverview ? "=TOUT A ZERO" : "=LA MESURE";
         } else if (now_ < note_until_) {
             for (const char *l : note_) if (l) line[n++] = l;
         }
@@ -2719,7 +2744,7 @@ public:
         const int top = 124 - n * 9;
         canvas.rect(0, top - 3, 128, 131 - top, 15);
         canvas.rect(1, top - 2, 126, 129 - top, 0);
-        for (int i = 0; i < n; i++) say(canvas, 4, top + 1 + i * 9, line[i], i == 0 ? 15 : 11);
+        for (int i = 0; i < n; i++) say_pressed(canvas, 4, top + 1 + i * 9, line[i], i == 0 ? 15 : 11, i == 0 ? 15 : 11);
     }
 
     // The songs' screen keys: the arrows move, OK opens, CLR deletes the song the arrows are on (asked first).
@@ -3666,7 +3691,7 @@ public:
             recording_ = !recording_;
             break;
         case ENAGA_KEY_F3:                     // the help band, on or off, on every page (simon); in the manual: back
-            if (mode_ == kHelp) { mode_ = help_back_, help_enc_ = false; break; }
+            if (mode_ == kHelp) { mode_ = help_back_, bank_ = help_bank_, help_enc_ = false; break; }
             band_ = !band_;
             band_back_at_ = now_;              // (shown at once)
             keep_small(kSmallBand);
@@ -3686,9 +3711,9 @@ public:
         switch (key) {
         case ENAGA_KEY_F3:                     // F3 held: the manual, on the screen shown (again: back)
             help_enc_ = false;
-            if (mode_ == kHelp) { mode_ = help_back_; break; }
+            if (mode_ == kHelp) { mode_ = help_back_, bank_ = help_bank_; break; }
             if (mode_ == kSampling || mode_ == kChoosePad) leave_sampling();
-            help_back_ = mode_, help_func_ = false, help_scroll_ = 0, mode_ = kHelp;
+            help_back_ = mode_, help_bank_ = bank_, help_func_ = false, help_scroll_ = 0, mode_ = kHelp;
             break;
         case ENAGA_KEY_F2:                     // REC held: a sound, from the microphone
             if (track_ == kDrums) enter_sampling();
@@ -3729,7 +3754,7 @@ public:
             func_ = false;
             if (!func_used_ && now_ - func_since_ < kLongMs && mode_ != kSampling && mode_ != kChoosePad) {
                 // (the help: open at FUNC's part; there, again: back to its top)
-                if (mode_ != kHelp) { help_back_ = mode_; help_scroll_ = 0; mode_ = kHelp; }
+                if (mode_ != kHelp) { help_back_ = mode_; help_bank_ = bank_; help_scroll_ = 0; mode_ = kHelp; }
                 help_func_ = true;
                 const int at = help_func_at();
                 help_scroll_ = help_scroll_ == at || at == 0 ? 0 : at;
@@ -3741,8 +3766,8 @@ public:
         if (func_) func_used_ = true;
         if (down && !func_ && key != ENAGA_KEY_LEFT && key != ENAGA_KEY_RIGHT && key != ENAGA_KEY_F2 && key != ENAGA_KEY_F3 &&
             key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6 && (key != ENAGA_KEY_CLR || func_)) picked_ = -1;   // the note chosen by < >: let go by any other key
-        // A group shown (A-D pushed) stays until another key; REC, PLAY, STOP, CLR and a STEP held work with it.
-        if (down && bank_ >= 0 && key > ENAGA_KEY_PUSH_D && key != ENAGA_KEY_CLR && !(func_ && key == ENAGA_KEY_OK) && key != ENAGA_KEY_F2 &&   // (undo, redo: it stays)
+        // A group shown (A-D pushed) stays until another key; F3 (its help), REC, PLAY, STOP, CLR and a STEP held work with it.
+        if (down && bank_ >= 0 && key > ENAGA_KEY_PUSH_D && key != ENAGA_KEY_CLR && !(func_ && key == ENAGA_KEY_OK) && key != ENAGA_KEY_F2 && key != ENAGA_KEY_F3 &&   // (undo, redo: it stays)
             key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6 && key != ENAGA_KEY_PUSH_VALUE &&
             !(key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) &&
             !(scale_group() && pad_held_row() >= 0 && (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN ||
@@ -4427,14 +4452,17 @@ public:
             return true;
         }
         *held = false;
-        if (mode_ == kOverview) *out = bank_shown() ? Band{"A-D:REGLE", "A-D~TENU:AU DEBUT"} : Band{"TRK:MUET TENU:SOLO", "OK:BLOC A-D:GROUPE"};
+        bool moving = false;                           // (a recorded movement among the four: how to take it off)
+        for (int k = 0; k < 4 && bank_shown(); k++) moving = moving || target_moving(bank_target(shown_bank(), k));
+        const char *const knobs = moving ? "CLR\"OTE AUTOS" : "A-D=DEFAUT";
+        if (mode_ == kOverview) *out = bank_shown() ? Band{"TRK*MUET =SOLO", knobs} : Band{"TRK*MUET =SOLO", "OK:BLOC A-D:GROUPE"};
         else if (mode_ == kSongs) *out = songs_page_ == 1 ? Band{"OK:ECOUTE A:DEBUT", "TRK5-7:LE CHARGE"} : Band{"OK:OUVRE REC:WAV", "CLR:EFFACE"};
         else if (mode_ == kSounds) *out = {"^_:CHOIX OK:ECOUTE", "CLR:EFFACE"};
         else if (mode_ == kTrack) {
             if (voice) *out = {"PAD:SON REC:MICRO", track_ == kVoice ? "{}:COUPE A-D:REGLE" : "A-D:REGLE"};
             else if (track_ == kDrums) *out = one_drum() ? Band{"^_:SON {}:FAMILLE", "PAD:SON A CHANGER"} : Band{"^_:KIT ENTIER", "PAD:UN SEUL SON"};
             else *out = {"^_:SON {}:FAMILLE", "OK:PREND A-D:REGLE"};
-        } else if (bank_shown()) *out = {"A-D:REGLE TRK:MENU", "A-D~TENU:AU DEBUT"};
+        } else if (bank_shown()) *out = {"TRK*MENU =SORTIE", knobs};
         else {                                         // (OK only where it does something: a bar more, the last one off)
             const int shown = page(), bars = track_bars();
             if (picked()) { *out = {"{}:AUTRE CLR:OTE", "A-D:REGLE LA NOTE"}; return true; }
@@ -4462,11 +4490,12 @@ public:
             if (c == ' ') {                            // a key next, if a ':' comes before the next space
                 int j = i + 1;
                 while (s[j] == ' ') j++;
-                while (s[j] && s[j] != ' ' && s[j] != ':') j++;
-                key = s[j] == ':';
+                while (s[j] && s[j] != ' ' && s[j] != ':' && !press_sign(s[j])) j++;
+                key = s[j] && s[j] != ' ';
                 continue;
             }
             if (c == ':') { key = false; continue; }
+            if (press_sign(c)) { x += press_mark(canvas, x, y, c) - 6, key = false; continue; }   // (- 6: the loop's own step)
             if (c == '~') continue;
             const uint8_t grey = key ? 15 : 9;
             if (c == '^' || c == '_' || c == '{' || c == '}') {   // an arrow: a triangle, 5 by 3
@@ -4892,6 +4921,7 @@ public:
 private:
     enum Mode { kPlaying, kChoosePad, kSampling, kSongs, kOverview, kSounds, kTrack, kHelp };
     Mode help_back_ = kPlaying;               // the screen the help is about
+    int help_bank_ = -1;                      // and its group open (A-D), there again after
     // A pad held while recording: from when, onto which step.
     struct Held {
         bool active;
@@ -5424,33 +5454,33 @@ private:
     // The help (F3): what the keys do on the screen it was opened from; FUNC tapped alone: what FUNC changes there.
     void help_lists(const char *const **main, const char *const **funcs) {
         static const char *const kDrumsH[] = {"BATTERIE (TRK1)", "PAD: JOUE UN SON", "HAUT/BAS: LIGNE (SON)",
-            "STEP: POSER UNE NOTE", "STEP TENU: EDITION", "PAD TENU: CE SON SEUL", "PAD+HAUT/BAS: 1/2 TON", "OCTAVE <>: PAS 17-64", "< >: NOTE SUIVANTE", "  A-D: LA REGLER", "  CLR: L'EFFACER", "CLR TENU: LA MESURE",
+            "STEP: POSER UNE NOTE", "STEP=EDITION", "PAD=CE SON SEUL", "PAD+HAUT/BAS: 1/2 TON", "OCTAVE <>: PAS 17-64", "< >: NOTE SUIVANTE", "  A-D: LA REGLER", "  CLR: L'EFFACER", "CLR=LA MESURE",
             "SOUS ECRAN: MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "TRK ENCORE: MENU", nullptr};
-        static const char *const kMelodicH[] = {"INSTRUMENT (TRK2-4)", "PAD: JOUE UNE NOTE", "STEP: POSE LA NOTE", "STEP TENU: EDITION",
+        static const char *const kMelodicH[] = {"INSTRUMENT (TRK2-4)", "PAD: JOUE UNE NOTE", "STEP: POSE LA NOTE", "STEP=EDITION",
             "PAD+HAUT/BAS: 1/2 TON", "PAD+OCTAVE: SA NOTE", "OCTAVE <>: PAGE, PADS", "< >: NOTE SUIVANTE", "  A-D: LA REGLER", "TRK ENCORE: MENU", "F8: BASSE/PIANO/NAPPE",
-            "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE", "SOUS ECRAN: MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", nullptr};
+            "CLR*LIGNE \"AUTOS", "CLR=LA MESURE", "SOUS ECRAN: MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", nullptr};
         static const char *const kVoiceH[] = {"VOIX (TRK5-7)", "PAD: JOUE LE SON", "PAD+REC: ENREGISTRER", "STEP: POSER LE PAD",
-            "STEP TENU: EDITION", "< >: NOTE SUIVANTE", "  A-D: LA REGLER", "  CLR: L'EFFACER", "PAD+HAUT/BAS: 1/2 TON", "PAD+OCTAVE: SA NOTE", "F8: LE SON EN DETAIL", "TRK ENCORE: MENU", "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE",
+            "STEP=EDITION", "< >: NOTE SUIVANTE", "  A-D: LA REGLER", "  CLR: L'EFFACER", "PAD+HAUT/BAS: 1/2 TON", "PAD+OCTAVE: SA NOTE", "F8: LE SON EN DETAIL", "TRK ENCORE: MENU", "CLR*LIGNE \"AUTOS", "CLR=LA MESURE",
             "SOUS ECRAN: MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "LOOPER PAD 8: CHANSON", "LOOPER CLR+PAD: VIDE", nullptr};
         static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: MIDI >", "  SYNTHESE > PISTE", "BOUTONS: SOMBRES MIDI", "  GRIS SYNTHESE", "  BLANCS PISTE", "A DROITE: VU-METRE", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
-            "  LE MOUVEMENT", "CLR 1X: LE BOUTON", "CLR 2X: AUTOMATIONS", "A-D TENU: AU DEBUT", "MEME A-D: FERMER", "TRK TENU: SEQUENCE", nullptr};
+            "  LE MOUVEMENT", "CLR*LE BOUTON", "CLR\"AUTOMATIONS", "A-D=DEFAUT", "MEME A-D: FERMER", "TRK=SEQUENCE", nullptr};
         static const char *const kStepH[] = {"EDITION (STEP TENU)", "HAUT/BAS: 1/2 TON", "< >: DUREE", "VALUE: FORCE", "OCTAVE <>: +-1 OCTAVE", "TOURNE A-D: SON REGL.", "  +-100% SUR LA NOTE", "APPUIE UNE LETTRE:", "A NOTE: HAUTEUR", "  DECALE GAMME TON", "  (VOIX: DEBUT FIN)",
             "B REPETE: ROULEMENT", "C LIGNE: PAS ETIRE", "  DECALE MIROIR", "D MESURE: TRANSPOSE", "  HAUT/BAS DECALE", "  MIROIR (C D: LIGNE)", "DECALE: LA FIN", "  REVIENT AU DEBUT", "LACHE LE STEP: FINI",
             "CLR: EFFACE LE REGL.", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "HAUT: COPIE MESURE", "BAS: COLLE MESURE", "< >: DOUBLE MESURE",
-            "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER", "  REGLAGE TOURNE", "A-D TENU: LE LIBERE", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", "VALUE: TEMPO", "PLAY TAPE: TAP TEMPO", nullptr};
+            "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER", "  REGLAGE TOURNE", "A-D=LE LIBERE", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", "VALUE: TEMPO", "PLAY TAPE: TAP TEMPO", nullptr};
         static const char *const kTrackH[] = {"CRAYON (F8): INSTRU", "TRK2-4: TOUS LES SONS", "HAUT/BAS: UN PAR UN", "< >: FAMILLE", "OK: CHOISIR + ECOUTER",
-            "PAD BATT.: SON PAD", "CRAYON TENU: SONS", "CRAYON: RETOUR", nullptr};
+            "PAD BATT.: SON PAD", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kTrackVoiceH[] = {"CRAYON (F8): LE SON", "TOUS: LA LISTE DES 8", "PAD: SON + REGLAGES", "A VOLUME  B DEBUT",
-            "C FIN  D HAUTEUR", "A-D TENU: AU DEBUT", "CLR 1X: LE BOUTON", "CLR 2X: AUTOMATIONS", "ENVERS: SYNTHESE, D", "SPLIT: < > UNE COUPE", "REC: ENREGISTRER", "CRAYON TENU: SONS", "CRAYON: RETOUR", nullptr};
-        static const char *const kOverH[] = {"GLOBAL (F7)", "TRK: MUET, TENU: SEUL", "(LES PADS JOUENT)", "A-D APPUYE: GROUPES", "  DU MORCEAU", "A-D SEULS: LIBRES", "SOUS ECRAN: BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
+            "C FIN  D HAUTEUR", "A-D=DEFAUT", "CLR*LE BOUTON", "CLR\"AUTOMATIONS", "ENVERS: SYNTHESE, D", "SPLIT: < > UNE COUPE", "REC: ENREGISTRER", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
+        static const char *const kOverH[] = {"GLOBAL (F7)", "TRK*MUET =SOLO", "(LES PADS JOUENT)", "A-D*GROUPES", "  DU MORCEAU", "A-D SEULS: LIBRES", "SOUS ECRAN: BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
             "FUNC+BAS: COLLE BLOC", "A, GAMME PERSO: PIANO", "  PAD+HAUT/BAS, OCT.", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+< >: DOUBLER", "CLR: EFFACER",
-            "VALUE: SON ICONE", "REC: EXPORT WAV", "SOUS ECRAN: ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE APPUYE: NOM", nullptr};
+            "VALUE: SON ICONE", "REC: EXPORT WAV", "SOUS ECRAN: ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",
             "CLR: EFFACER", "CRAYON: RETOUR", nullptr};
         static const char *const kOverF[] = {"FUNC (GLOBAL)", "HAUT: COPIE BLOC", "BAS: COLLE BLOC", "< >: DOUBLE LE BLOC", "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER",
-            "  REGLAGE TOURNE", "A-D TENU: COMME AVANT", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", "VALUE: TEMPO", "PLAY TAPE: TAP TEMPO", nullptr};
+            "  REGLAGE TOURNE", "A-D=COMME AVANT", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", "VALUE: TEMPO", "PLAY TAPE: TAP TEMPO", nullptr};
         static const char *const kSongsF[] = {"FUNC (MORCEAUX)", "HAUT: COPIE MORCEAU", "BAS: COLLE, AU CHOIX", "  NOTES TOUT REGLAGES", "< >: DOUBLE A COTE", "VALUE: TEMPO", "PLAY TAPE: TAP TEMPO", nullptr};
         static const char *const kTrackF[] = {"FUNC (CRAYON)", "CLR: ANNULER", "OK: REFAIRE", "TRK2-4, A-D: Y MET", "  LE DERNIER REGLAGE", "  TOURNE",
             "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", "VALUE: TEMPO", "PLAY TAPE: TAP TEMPO", nullptr};
@@ -5465,7 +5495,7 @@ private:
         else if (help_back_ == kSongs) lines = kSongsH;
         else if (help_back_ == kSounds) lines = kSoundsH;
         else if (step_held_ >= 0) lines = kStepH;
-        else if (bank_ >= 0) lines = kGroupH;
+        else if (help_bank_ >= 0) lines = kGroupH;
         else if (track_ == kDrums) lines = kDrumsH;
         else if (is_voice(track_)) lines = kVoiceH;
         *main = lines;
@@ -5477,9 +5507,10 @@ private:
     int help_line(int i, const char **text) {
         const char *const *main, *const *func;
         help_lists(&main, &func);
-        static const char *const kEverywhere[] = {"=PARTOUT", "F3: AIDE EN HAUT", "  TENU: CE MANUEL", "F4: MORCEAUX", "F7: GLOBAL", "F8: INSTRUMENT",
-            "  TENU: LES SONS", "REC: ENREGISTRER", "TRK+STOP: MUET", "TRK+PLAY: ON ENTEND", "PAD+STOP: PAUSE NOTE", "PAD+PLAY: LA REJOUE", "PAD+CLR: EFFACE NOTES", "PLAY: TOUT REVIENT", "FUNC SEUL: SES", "  RACCOURCIS ICI", nullptr};
-        int n = 0;
+        static const char *const kEverywhere[] = {"=PARTOUT", "F3*AIDE EN HAUT", "F3=CE MANUEL", "F4: MORCEAUX", "F7: GLOBAL", "F8*INSTRUMENT",
+            "F8=LES SONS", "REC: ENREGISTRER", "TRK+STOP: MUET", "TRK+PLAY: ON ENTEND", "PAD+STOP: PAUSE NOTE", "PAD+PLAY: LA REJOUE", "PAD+CLR: EFFACE NOTES", "PLAY: TOUT REVIENT", "FUNC SEUL: SES", "  RACCOURCIS ICI", nullptr};
+        if (i == 0) { *text = "*1X  \"2X  =TENU"; return 0; }   // (first: what the signs say)
+        int n = 1;
         for (int k = 1; main[k]; k++, n++) if (n == i) { *text = main[k]; return 0; }
         if (func) {
             if (n == i) { *text = func[0]; return 1; }
@@ -5522,15 +5553,7 @@ private:
                 say(canvas, 2, y, text, 15);
                 continue;
             }
-            const char *shown = tr(text);
-            int colon = -1;
-            for (int k = 0; shown[k] && k < 21; k++) if (shown[k] == ':') { colon = k; break; }
-            if (colon < 0 || shown[0] == ' ') { canvas.text(0, y, shown, 10); continue; }   // (already in its language)
-            char key[22];
-            for (int k = 0; k <= colon; k++) key[k] = shown[k];
-            key[colon + 1] = 0;
-            canvas.text(0, y, key, 15);
-            canvas.text(6 * (colon + 1), y, shown + colon + 1, 10);
+            say_pressed(canvas, 0, y, text, 15, 10);
         }
         if (total > kHelpRows) {                       // where in it: the bar at the right
             const int span = kHelpRows * row_h, h = span * kHelpRows / total, at = top + (span - h) * help_scroll_ / (total - kHelpRows);

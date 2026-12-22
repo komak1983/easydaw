@@ -292,13 +292,18 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
         const float b = up_to(bright, 3.0f);
         const float ring = clamp(length, 0.05f, 16.0f) * 2.5f * clamp(220.0f / hz, 0.5f, 2.0f);
         const float damp = 0.3f + 3.0f * (1.0f - inharmonic_);
+        // A hard, bright mallet makes the upper modes ring louder than the note itself (10 dB in all): the whole comes down
+        // with them, to the power of the same hit as made.
+        const float u = (0.15f + 1.3f * velocity * b) * (1.0f + 1.5f * hard_), u0 = 0.15f + 1.3f * velocity;
+        const float upper = 1.5f * (kLevels[w][1] * kLevels[w][1] + kLevels[w][2] * kLevels[w][2]);
+        const float same = u > u0 ? sqrt((1.0f + upper * u0 * u0) / (1.0f + upper * u * u)) : 1.0f;
         decay_keep_ = keep(30.0f);
         for (int n = 0; n < kResonators; n++) {
             const float ratio = n < kPartials ? kModes[w][n] : 0.0f;
             const float spread = 1.0f + (0.04f * inharmonic_ + 0.25f * fm_) * float(n);
             const float turns = dt_ * ratio * spread;
             // DURETE (the mallet): soft, the upper modes hardly there; hard, they ring out as loud as the first (KALIMBA too).
-            const float level = n < kPartials ? kLevels[w][n] * (n ? (0.15f + 1.3f * velocity * b) * (1.0f + 1.5f * hard_) : 1.0f) : 0.0f;
+            const float level = n < kPartials ? same * kLevels[w][n] * (n ? u : 1.0f) : 0.0f;
             const float r = ratio > 0.0f && turns < 0.45f ? keep(ring / ((1.0f + damp * float(n)) * (1.0f + 3.0f * damp_ * float(n)))) : 0.0f;
             res_a_[n] = r * two_cos(turns);
             res_turns_[n] = turns, res_r_[n] = r;
@@ -627,7 +632,9 @@ void PianoVoice::render_core(float *out, uint32_t frames) {
         float bs[2] = {body_y1_, body_y2_};
         const float before = easydaw_energy(x, frames);
         easydaw_body(x, frames, bs, body_in_, body_a1_, body_a2_, 1.0f, 8.0f * body_mix_);   // (loops.ti.c)
-        const float room = board_.follow(before, easydaw_energy(x, frames)), from = room_;   // (as loud with it as without)
+        // (as loud with it as without; forgotten in 50 ms here: the hammer rings the board once, and the whole note stayed
+        // 12 dB down for it; a new note starts at its own gain, its first millisecond was 11 dB up)
+        const float room = board_.follow(before, easydaw_energy(x, frames), frames, 0.027f), from = attack_ && offset_ == 0.0f ? room : room_;
         easydaw_ramp(x, frames, from, (room - from) / float(frames > 0 ? frames : 1));
         room_ = room;
         const float y1 = bs[0], y2 = bs[1];

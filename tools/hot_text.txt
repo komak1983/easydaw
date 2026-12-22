@@ -197,6 +197,7 @@ clarinet_far
 comb_near
 easydaw_comb
 _ZNK7easydaw6Groove7mod_mixEi
+_ZN7easydaw6Groove5tamedEim
 _ZNK7easydaw6Groove9own_valueEiiiii
 _ZN7easydaw6Groove9add_underEPKfPfmiiffb
 sqrtf

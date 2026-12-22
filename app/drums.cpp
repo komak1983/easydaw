@@ -201,6 +201,12 @@ EASYDAW_STEP_CODE void DrumVoice::trigger(float velocity, float ratio, float len
         amp_ = noise_amp_ = tail_amp_ = click_ = 0.0f;
         return;
     }
+    // DOSE BRUIT up: more noise against the body, not a louder hit (up to 9.5 dB on a hat, all noise): 3 dB at most.
+    if (noise_gain_ > 1.0f && r.source > 0) {
+        const float skin = r.body * r.body + r.res * r.res, wires = r.noise * r.noise;
+        const float same = 1.41f * sqrt((skin + wires) / (skin + noise_gain_ * noise_gain_ * wires));
+        if (same < 1.0f) velocity *= same, velocity_ = velocity;
+    }
     // Analog: the body's oscillator starts at the top of its wave's rise (phase 0, sin 0: no jump).
     phase_ = phase2_ = variation > 0.0f ? 0.25f * variation * (random() + 1.0f) * 0.5f : 0.0f;   // ...and where the wave starts
     lfo_ = am_ = 0.0f;
@@ -532,7 +538,14 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
 
     // Driven (TECHNO), DISTO (never louder), the low-pass (FILTRE, ENVELOPPE), and the fade of what was cut.
     if (playing_kit_ == 1) { enaga_soft_clip_buffer(body, n, 1.7f); enaga_scale(body, n, 0.8f); }
-    if (drive_ > 0.0f) { enaga_soft_clip_buffer(body, n, 1.0f + 4.0f * drive_); enaga_scale(body, n, 1.0f / (1.0f + 1.5f * drive_)); }
+    if (drive_ > 0.0f && n > 0) {                      // DISTO SON, no louder than without (a soft hat came out 6 dB up)
+        const float before = easydaw_energy(body, uint32_t(n));
+        enaga_soft_clip_buffer(body, n, 1.0f + 4.0f * drive_);
+        enaga_scale(body, n, 1.0f / (1.0f + 1.5f * drive_));
+        const float same = drive_same_.follow(before, easydaw_energy(body, uint32_t(n)), 2 * uint32_t(n));
+        easydaw_ramp(body, uint32_t(n), drive_back_, (same - drive_back_) / float(n));
+        drive_back_ = same;
+    }
     if (lp_g_ > 0.0f) {
         enaga_one_pole p1 = {lp1_}, p2 = {lp2_};
         easydaw_one_pole(body, uint32_t(n), &p1.y, lp_g_);

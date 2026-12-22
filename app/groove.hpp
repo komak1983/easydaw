@@ -1662,6 +1662,7 @@ private:
     bool keys_owed_[kMelodicCount] = {};
     float bass_last_[kMelodicCount] = {};             // (a bass's last frame at 24 kHz: mix_bass)
     uint32_t bass_owed_ = 0;                          // (a bit a bass: that frame still to give)
+    float tamed(int track, uint32_t n);                           // the gain that keeps a sound's own settings from bringing power
     ToneMix mod_mix(int track) const;                   // the colour settings of a free track at the playhead, as its engine takes them
     float mod_now(int track, int i) const;              // one of them (0 to 1), at the playhead
   public:
@@ -2058,6 +2059,8 @@ private:
     void crunch(float *mono, uint32_t n, float amount, float worn, int *count, float *held, float *right = nullptr, float *held_r = nullptr, bool half = false, float *lvl = nullptr);
     int track_crush_count_[kTrackCount + 1] = {};    // PISTE's CRUNCH, a track each (+ the drums' right)
     float track_crush_held_[kTrackCount + 1] = {};
+    SameLevel crush_same_[kSoundCount];                // CRUNCH SON: the drum's level kept
+    float crush_gain_[kSoundCount] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
     float track_crush_lvl_[kTrackCount] = {};         // CRUNCH: the track's level heard (as marked on a soft track)
     float kick_lp_ = 0.0f, kick_env_ = 0.0f;          // BAISSE: the drums' lows, followed
     float punch_ = 0.0f, punch_fast_ = 0.0f, punch_slow_ = 0.0f, punch_hold_ = 0.0f, punch_gain_ = 1.0f;   // PUNCH (the drums' PISTE C): its amount, its followers, its gain
@@ -2117,6 +2120,7 @@ private:
     float piano_body_[kMelodicCount][2] = {};
     float room_was_[kMelodicCount] = {1.0f, 1.0f, 1.0f};   // SUB and CORPS: the level they leave the track (glided)
     SameLevel board_[kMelodicCount];
+    float tamed_[kMelodicCount] = {};                  // (half decibels taken off now)
     volatile float meter_[kTrackCount] = {}, meter_r_[kTrackCount] = {};          // GLOBAL's vu-meters: the loudest since read (meter())
     volatile bool meter_on_ = false;
     void meter(int track, const float *x, uint32_t n, float gl, float gr);        // CORPS of a piano track, its two poles (mix_keys)

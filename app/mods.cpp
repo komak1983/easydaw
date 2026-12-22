@@ -14,7 +14,7 @@ inline float twice(float k) { return k * (2.0f - k); }
 }  // namespace
 
 void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix, bool half) {
-    if (mix.idle() && now_.idle() && fm_now_ == 0.0f) { warm_v_ = warm_f_ = 0; return; }
+    if (mix.idle() && now_.idle() && fm_now_ == 0.0f && same_gain_ == 1.0f) { warm_v_ = warm_f_ = 0; return; }
     if (n == 0) return;
     // half: at 24 kHz (the basses: the colour then the track's first effects before they are brought to 48 kHz), every
     // time and frequency the same as at 48.
@@ -52,6 +52,11 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix, bool half) {
     float *const f[7] = {&now_.tilt, &now_.chorus, &now_.vibrato, &now_.noise, &now_.peak, &now_.hard, &now_.octave};
     const float aim[7] = {to.tilt, to.chorus, to.vibrato, to.noise, to.peak, to.hard, to.octave};
     for (int i = 0; i < 7; i++) if (aim[i] == 0.0f && *f[i] < 0.002f && *f[i] > -0.002f) *f[i] = 0.0f;
+
+    // The tilt up, the vowel, the peak, the octave and the harder wave bring energy (up to 11 dB, DURETE on a soft note):
+    // brought back to the level of the sound without them, never louder (measured before and after).
+    const bool level = same_gain_ < 1.0f || now_.tilt > 0.0f || now_.vowel > 0.0f || now_.peak > 0.0f || now_.octave > 0.0f || now_.hard > 0.0f;
+    const float before = level ? easydaw_energy(mono, n) : 0.0f;
 
     // Tilt: darker (a low-pass about 1.2 kHz mixed in) or brighter (what is above about 1.5 kHz, added).
     if (now_.tilt != 0.0f || was.tilt != 0.0f) {
@@ -100,6 +105,13 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix, bool half) {
         const float g1 = 1.0f + 30.0f * now_.hard, back1 = 0.2f / soft_clip(0.2f * g1);
         const float h = was.hard, g = 1.0f + 30.0f * h, back = 0.2f / soft_clip(0.2f * g);
         easydaw_hard(mono, n, h, (now_.hard - h) * inv, g, (g1 - g) * inv, back, (back1 - back) * inv);
+    }
+    if (level) {
+        float g = same_.follow(before, easydaw_energy(mono, n), half ? 2 * n : n);
+        const bool on = now_.tilt > 0.0f || now_.vowel > 0.0f || now_.peak > 0.0f || now_.octave > 0.0f || now_.hard > 0.0f;
+        if (!on && g > 0.98f) g = 1.0f;                // (all off, and what they brought forgotten: left alone)
+        easydaw_ramp(mono, n, same_gain_, (g - same_gain_) * inv);
+        same_gain_ = g;
     }
     // FM: the sound read back from a tiny delay whose length swings at the note's own frequency: its phase modulated at
     // audio rate, sidebands on the note's harmonics (BRUIT past half way; simon: not a ring modulator's clash).

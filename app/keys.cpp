@@ -17,6 +17,9 @@ constexpr float kRate = float(ENAGA_SAMPLE_RATE);
 
 float keep(float seconds) { return exp(-1.0f / (seconds * kRate)); }
 float max_of(float a, float b) { return a > b ? a : b; }
+// 2 cos(w), w in turns, by its half angle's sine: right for the low notes too (sin_turns(w + 0.25)'s tiny error, near the
+// top of the sine, made a resonator 18 cents flat at C3, 85 at C2).
+float two_cos(float turns) { const float s = sin_turns(0.5f * turns); return 2.0f - 4.0f * s * s; }
 
 }  // namespace
 
@@ -148,7 +151,7 @@ EASYDAW_STEP_CODE void PianoVoice::metal(float hz, float velocity, float length,
         power += level[n] * level[n];
         const float r = turns < 0.45f ? keep(ring * (kRing[s][n] + (kRing[s + 1][n] - kRing[s][n]) * f) / (1.0f + 3.0f * damp_ * ratio)) : 0.0f;   // AMORTI
         res_turns_[n] = turns, res_r_[n] = r;
-        res_a_[n] = 2.0f * r * sin_turns(turns + 0.25f);
+        res_a_[n] = r * two_cos(turns);
         res_b_[n] = r * r;
         float fall = r;
         for (int q = 0; q < 6; q++) fall *= fall;
@@ -270,7 +273,7 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
             // DURETE (the mallet): soft, the upper modes hardly there; hard, they ring out as loud as the first (KALIMBA too).
             const float level = n < kPartials ? kLevels[w][n] * (n ? (0.15f + 1.3f * velocity * b) * (1.0f + 1.5f * hard_) : 1.0f) : 0.0f;
             const float r = ratio > 0.0f && turns < 0.45f ? keep(ring / ((1.0f + damp * float(n)) * (1.0f + 3.0f * damp_ * float(n)))) : 0.0f;
-            res_a_[n] = 2.0f * r * sin_turns(turns + 0.25f);
+            res_a_[n] = r * two_cos(turns);
             res_turns_[n] = turns, res_r_[n] = r;
             res_b_[n] = r * r;
             res_y2_[n] = 0.0f;
@@ -417,7 +420,8 @@ void PianoVoice::render_core(float *out, uint32_t frames) {
             ra[k] = res_a_[k], rb[k] = res_b_[k], y1[k] = res_y1_[k], y2[k] = res_y2_[k];
             if (pitch_ != 1.0f) {                      // PITCH: this block's tuning (its ring kept; past 0.45 held there)
                 const float w = res_turns_[k] * pitch_;
-                ra[k] = 2.0f * res_r_[k] * sin_turns((w < 0.45f ? w : 0.45f) + 0.25f);
+                const float at = w < 0.45f ? w : 0.45f;
+                ra[k] = res_r_[k] * (kind_ == 6 ? two_cos(at) : 2.0f * sin_turns(at + 0.25f));   // (each kind as it was struck)
             }
             count++;
         }

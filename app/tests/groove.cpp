@@ -2281,6 +2281,22 @@ int main() {
                 if (k) t.check("CLOCHES: each shape its own sound", diff(shapes[k - 1], shapes[k]) / sum > 0.4);
             }
             t.check("CLOCHES: the shapes about as loud", lo > 0.0 && hi / lo < 1.5);
+            // In tune down low too (two_cos: its resonators were 85 cents flat two octaves down).
+            Groove low;
+            low.init();
+            for (int tr = 0; tr < kTrackCount; tr++) low.clear_track(tr);
+            low.set_instrument(kPiano, kPianoBells);
+            low.set_octave(kPiano, -2);
+            low.hit(kPiano, 0, 110);
+            const Buffer b = channel(run(low, 2.0), 0);
+            double best = -1.0, cents = 0.0;
+            for (int c = -120; c <= 120; c += 5) {              // where its sound is the strongest, around C2
+                const double w = 2.0 * 3.14159265358979 * 65.4064 * std::pow(2.0, c / 1200.0) / 48000.0;
+                double re = 0, im = 0;
+                for (size_t i = 0; i < b.size(); i++) re += b[i] * std::cos(w * double(i)), im += b[i] * std::sin(w * double(i));
+                if (re * re + im * im > best) best = re * re + im * im, cents = c;
+            }
+            t.check("CLOCHES: a low note in tune", std::fabs(cents) <= 10.0);
             t.check("CLOCHES let go: rings on", rms(metal(0, true)) > 0.25 * rms(shapes[0]));
         }
         // The three engines of TRK 2: each new setting changes the sound, none louder.

@@ -2456,6 +2456,7 @@ public:
         track_ = kDrums;
         bank_ = -1;
         enaga::clock::stop();
+        if (to != slot()) keep_song();         // (the song left: what was changed since the paste was asked)
         recording_ = false;
         open_slot(to);
         groove_.reset_playhead();
@@ -2897,21 +2898,39 @@ public:
         bank_ = -1;
         menu_ = kMenuMidi, menu_group_ = 0;
         if (to != slot()) {
+            // As STOP: the music, the export or CHANSON's recording end, then all that waits in memory goes to the card
+            // (a second or so at most), and only then the other song opens (watch_go).
             enaga::clock::stop();
+            if (chanson_rec_ || !live_export_) stop_export();
+            save_failed_ = false;
             keep_song();
             recording_ = false;
-            if (keeper_.pending()) {           // its sounds to the card first (a second or so at most), then the other song
-                keeper_.retry();
-                go_slot_ = to;
-                show_text("SAUVE...");
-                return;
-            }
-            go_to_slot(to);
+            keeper_.retry();
+            go_slot_ = to;
+            if (keeper_.pending() || leaving_export()) show_text("SAUVE...");
+            else watch_go();
             return;
         }
         show_value("MORCEAU", to + 1, false);
     }
+    bool leaving_export() const { return export_state_ != 0 && (chanson_rec_ || !live_export_); }
+    // The song asked for opens once this one is on the card. The card refused something: said, and it stays here; asked
+    // again, it opens all the same (what wasn't kept is lost).
+    void watch_go() {
+        if (go_slot_ < 0 || leaving_export() || (keeper_.pending() && !keeper_.failed())) return;
+        const int to = go_slot_;
+        go_slot_ = -1;
+        if ((save_failed_ || keeper_.failed()) && lost_slot_ != to) {
+            lost_slot_ = to;
+            mode_ = kSongs;
+            song_cursor_ = to;
+            show_text("PAS SAUVE: ENCORE");
+            return;
+        }
+        go_to_slot(to);
+    }
     void go_to_slot(int to) {
+        lost_slot_ = -1;
         open_slot(to);
         groove_.reset_playhead();
         save_last_slot(to);
@@ -4232,6 +4251,12 @@ private:
         show_text("PAS DE CARTE");
         return false;
     }
+    // A file of the open song; one the card refused is remembered (choose_slot: the song isn't left at once).
+    bool put(const char *name, const void *data, uint32_t bytes) {
+        if (save_bytes(name, data, bytes)) return true;
+        save_failed_ = true;
+        return false;
+    }
     // The small files a turn of a knob changes (icons, names, CHANSON's recording): at once stopped, else at STOP.
     enum : uint8_t { kSmallFavourites = 1, kSmallNames = 2, kSmallLiveIcons = 4, kSmallChanson = 8 };
     void keep_small(uint8_t which) {
@@ -4244,7 +4269,7 @@ private:
         if (now & kSmallFavourites) save_favourites(favourite_);
         if (now & kSmallNames) live_names_save(live_names_, sizeof live_names_);
         if (now & kSmallLiveIcons) live_icons_save(live_icons_, sizeof live_icons_);
-        if (now & kSmallChanson) save_bytes(kChansonFile, chanson_, sizeof chanson_);
+        if (now & kSmallChanson) put(kChansonFile, chanson_, sizeof chanson_);
     }
     void keep_song(bool idle = false) {
         if (idle && enaga::clock::running()) return;
@@ -4261,28 +4286,28 @@ private:
         const bool blocks = groove_.blocks_used() && !enaga::clock::running() && (!same || groove_.blocks_serial() != blocks_serial_);
         if (blocks) {                                    // the blocks too (stopped: the live one is the song file's)
             groove_.flush_block();
-            if (kept(save_bytes(kBlocksFile, groove_.block_memory(), groove_.block_bytes()))) blocks_serial_ = groove_.blocks_serial();
+            if (kept(put(kBlocksFile, groove_.block_memory(), groove_.block_bytes()))) blocks_serial_ = groove_.blocks_serial();
         }
         if (groove_.strip_serial() != strip_serial_) {      // PISTE of TRK 2-4
             groove_.strip_flush();
-            if (save_bytes(kStripFile, groove_.strip_memory(), Groove::strip_bytes())) strip_serial_ = groove_.strip_serial();
+            if (put(kStripFile, groove_.strip_memory(), Groove::strip_bytes())) strip_serial_ = groove_.strip_serial();
         }
         if (groove_.nudge_serial() != nudge_serial_) {      // DECALE
-            if (save_bytes(kNudgeFile, groove_.nudge_memory(), Groove::nudge_bytes())) nudge_serial_ = groove_.nudge_serial();
+            if (put(kNudgeFile, groove_.nudge_memory(), Groove::nudge_bytes())) nudge_serial_ = groove_.nudge_serial();
         }
         if (groove_.knob_serial() != knob_serial_) {        // STEP + A-D
-            if (save_bytes(kKnobFile, groove_.knob_memory(), Groove::knob_bytes())) knob_serial_ = groove_.knob_serial();
+            if (put(kKnobFile, groove_.knob_memory(), Groove::knob_bytes())) knob_serial_ = groove_.knob_serial();
         }
         if (groove_.synth_serial() != synth_serial_) {      // each drum's own synthesis
             groove_.synth_flush();
-            if (save_bytes(kSynthFile, groove_.synth_memory(), Groove::synth_bytes())) synth_serial_ = groove_.synth_serial();
+            if (put(kSynthFile, groove_.synth_memory(), Groove::synth_bytes())) synth_serial_ = groove_.synth_serial();
         }
         if (groove_.ext_serial() != ext_serial_) {         // the drums' pages past 16 steps
             groove_.ext_flush();
-            if (save_bytes(kDrumFile, groove_.ext_memory(), groove_.ext_file_bytes())) ext_serial_ = groove_.ext_serial();
+            if (put(kDrumFile, groove_.ext_memory(), groove_.ext_file_bytes())) ext_serial_ = groove_.ext_serial();
         }
         if (same) return;
-        if (kept(save_bytes(kSongFile, &now, sizeof now))) copy_bytes(&saved_, &now, sizeof now);
+        if (kept(put(kSongFile, &now, sizeof now))) copy_bytes(&saved_, &now, sizeof now);
 #ifdef __EMSCRIPTEN__
         if (slot() == 0) {
             g_web_song = now;
@@ -4456,11 +4481,7 @@ private:
     void watch_keeper() {
         keeper_.step(!enaga::clock::running() || go_slot_ >= 0 || copy_left_ > 0);
         if (keeper_.fresh_failure()) show_text("PAS DE CARTE");
-        if (go_slot_ >= 0 && (!keeper_.pending() || keeper_.failed())) {
-            const int to = go_slot_;
-            go_slot_ = -1;
-            go_to_slot(to);
-        }
+        watch_go();
     }
     void watch_sampling() {
         if (mode_ != kSampling) return;
@@ -6135,25 +6156,30 @@ private:
         }
         render_pending();
         // VALUE's ring (simon): the chosen track's colour, whole (the ring shows no brightness, only colour: dimmed by
-        // the volume, orange read red), off at volume 0; white when it is muted; GLOBAL: white pulsing on the beat. Recording: the beats (white on the bar's first). A red flash when the end of the mix is held down (it would have clipped).
+        // the volume, orange read red), off at volume 0; white when it is muted; GLOBAL: white. Recording, and GLOBAL playing: the beats. A red flash when the end of the mix is held down (it would have clipped).
         {
             const uint32_t overs = groove_.overs();
             if (overs != overs_seen_) overs_seen_ = overs, clip_until_ = now_ + 150;
             const auto level = [](int v, int) { return v <= 0 ? 0u : 10u; };
-            const uint64_t sixteenth = uint64_t(enaga::clock::sixteenth_ticks), at = enaga::clock::state().position;
-            const bool ticking = recording_ && enaga::clock::running();   // recording (simon): the ring is the metronome
-            if (now_ < clip_until_) {
+            // The beat, while recording and in GLOBAL (simon: three colours, to know where the 1 falls): white and twice as
+            // long on the block's 1, yellow on each other bar's (blue on the orange and yellow tracks), else the track's.
+            const int step = enaga::clock::running() ? groove_.master_playhead() : -1;   // in the block, in 16ths
+            const bool ticking = enaga::clock::running() && (recording_ || (mode_ == kOverview && groove_.volume() > 0));
+            const bool between = ticking && step != 1 && (step < 0 || step % 4 != 0);
+            if (now_ < clip_until_ && (between || !ticking)) {            // (clipping: never over a beat, the 1 stays seen)
                 enaga::value_led(10, 0, 0);
-            } else if (ticking && at % (sixteenth * 4) >= sixteenth) {   // between the beats: off
+            } else if (between) {
                 enaga::value_led(0, 0, 0);
-            } else if (ticking && at % (sixteenth * 16) < sixteenth) {    // the bar's first beat: white
+            } else if (ticking && step <= 1) {
                 enaga::value_led(10, 10, 10);
-            } else if (ticking) {                                         // the other beats: the track's colour
+            } else if (ticking && step % kSteps == 0) {
+                const bool warm = colour[0] == 10 && colour[1] >= 5;
+                enaga::value_led(warm ? 0 : 10, warm ? 0 : 10, warm ? 10 : 0);
+            } else if (ticking) {
                 enaga::value_led(colour[0], colour[1], colour[2]);
-            } else if (mode_ == kOverview) {           // GLOBAL (simon): white pulsing on the tempo (half of each beat lit), still when stopped
+            } else if (mode_ == kOverview) {                              // GLOBAL, stopped: white
                 const unsigned l = level(groove_.volume(), kVolumeMax);
-                const bool lit = !enaga::clock::running() || at % (sixteenth * 4) < sixteenth * 2;
-                enaga::value_led(lit ? l : 0, lit ? l : 0, lit ? l : 0);
+                enaga::value_led(l, l, l);
             } else if (groove_.silent(track_)) {
                 enaga::value_led(kMutedColour[0], kMutedColour[1], kMutedColour[2]);
             } else {
@@ -6448,6 +6474,8 @@ private:
     uint32_t box_ms_ = 0, box_at_ = 0, box_serial_ = 0, box_nudge_ = 0xffffffffu, box_knob_ = 0xffffffffu, look_sum_ = 0;
     SoundKeeper keeper_;                      // the sounds waiting for the card
     int go_slot_ = -1;                        // a song asked, opened once they are on it
+    int lost_slot_ = -1;                      // a song asked while the card refused this one's files: opened if asked again
+    bool save_failed_ = false;                // the card refused one of the song's files
     uint8_t small_ = 0;                       // the small files waiting (keep_small)
     int renaming_ = -1;                          // the letter being changed (-1: not renaming)
     char rename_buf_[9] = {};

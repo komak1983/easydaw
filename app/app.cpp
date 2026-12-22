@@ -1035,10 +1035,11 @@ public:
         return a > 0 && a <= kSongTargets ? a - 1 : kSongDirect[k];
     }
     // The 4 settings a track's A-D start with (simon: played at once, no menu; FUNC + A-D puts another): the same part on
-    // every track. A the filter, B what moves, C the note's shape, D the sound's star. Each heard on its sound (measured);
+    // every track. A the filter (or BRILLANT), B what moves, C the note's shape, D the sound's star. Each heard on its sound (measured);
     // they follow the instrument, and change nothing until turned.
     int start_knob(int t, int k) const {
         const int kind = groove_.kind(t), i = groove_.instrument(t);
+        if (k == 0 && kind == kPiano && !groove_.chip(t) && i != 2) return 8;                                    // the pianos: BRILLANT, more than a filter on what has few highs (simon; CLAVINET, all highs: FILTRE)
         if (k == 0) return kind == kBass || kind == kPiano || kind == kPad ? 3 : int(kFreqT);                    // FILTRE
         if (kind == kBass && k == 2) return kStripT + 4;   // every bass: the low pass's RESO beside its FILTRE (simon)
         if (groove_.chip(t)) { static const int8_t kC[3] = {kModT + 9, 9, kModT + 4}; return kind == kPad && k == 2 ? 8 : kC[k - 1]; }   // ARP CONSOLE, RELACHE (NAPPE: ATTAQUE), FORME

@@ -198,7 +198,7 @@ En bref : le grain fort (CRUNCH, ECRASE) et le FLANGER passent avant le filtre, 
 
 ### Les 4 boutons prêts à jouer
 
-Hors menu, les boutons A-D ont déjà 4 réglages, les mêmes rôles sur toutes les pistes : **A le filtre**, **B ce qui bouge**, **C la forme de la note** (basses : la résonance du filtre), **D la vedette du son**. Ils ne changent rien tant qu'on ne les tourne pas, et ils suivent l'instrument choisi.
+Hors menu, les boutons A-D ont déjà 4 réglages, les mêmes rôles sur toutes les pistes : **A le filtre** (la brillance sur les pianos), **B ce qui bouge**, **C la forme de la note** (basses : la résonance du filtre), **D la vedette du son**. Ils ne changent rien tant qu'on ne les tourne pas, et ils suivent l'instrument choisi.
 
 | Son | A | B | C | D |
 |---|---|---|---|---|
@@ -206,9 +206,10 @@ Hors menu, les boutons A-D ont déjà 4 réglages, les mêmes rôles sur toutes 
 | `PERCUS`, `NATURE` | FILTRE | FLANGER | TIMBRE SON | CRUNCH SON |
 | `BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `TUBA` | FILTRE | WAH | RESO | DISTO OSC |
 | `CONTREBAS` | FILTRE | WAH | RESO | CLAQUE (à fond : l'archet) |
-| `PIANO`, `CLAVINET` | FILTRE | TREMOLO | DECLIN | CORPS |
-| `RHODES`, `METAL`, `MARIMBA`, `KALIMBA` | FILTRE | TREMOLO | DECLIN | INHARMONIE (METAL : du xylophone au gong) |
-| `GUITARE` | FILTRE | TREMOLO | DECLIN | MARTEAU (à fond : l'archet) |
+| `PIANO` | BRILLANT | TREMOLO | DECLIN | CORPS |
+| `CLAVINET` | FILTRE | TREMOLO | DECLIN | CORPS |
+| `RHODES`, `METAL`, `MARIMBA`, `KALIMBA` | BRILLANT | TREMOLO | DECLIN | INHARMONIE (METAL : du xylophone au gong) |
+| `GUITARE` | BRILLANT | TREMOLO | DECLIN | MARTEAU (à fond : l'archet) |
 | `NAPPE`, `CORDES`, `SAXO` | FILTRE | VAGUE | ATTAQUE | DURETE |
 | `CHOEUR` | FILTRE | VAGUE | ATTAQUE | VOYELLE |
 | `ORGUE`, `FLUTE`, `CLARINET`, `HAUTBOIS` | FILTRE | VAGUE | RELACHE | DURETE |

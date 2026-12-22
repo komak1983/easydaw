@@ -1716,6 +1716,24 @@ void every_check(Checks &t) {
             }
             t.check("VIT ARP: a new track plays a 16th", Groove::arp_steps(Groove::strip_start(kPiano, Groove::kArpSpeed)) == 1.0f);
             enaga::clock::stop();
+            // An older song's knobs: ARPEGE at VIT ARP 0 played the chord at once: it still does (ARPEGE off); the other speeds as near as can be.
+            {
+                Groove o;
+                o.init();
+                o.set_param(kPiano, 0, kFx2, 30), o.set_param(kPad, 0, kFx2, 30);
+                o.set_sound(kVoice, 2, 100);
+                int8_t *kept = o.strip_memory();
+                const auto lane = [](int t, int k) { return Groove::strip_lane(t, k); };
+                kept[lane(kDrums, Groove::kArpSpeed)] = 0;
+                kept[lane(kPiano, Groove::kArpSpeed)] = 0, kept[lane(kPad, Groove::kArpSpeed)] = 64;
+                o.strip_adopt();
+                const bool once = !o.arp_on(kPiano) && o.strip_get(kPiano, Groove::kArpSpeed) == Groove::kArpStart;
+                const float steps = Groove::arp_steps(o.strip_get(kPad, Groove::kArpSpeed));   // (it was 8 (1 - 64 / 127)^2: 1.97 steps)
+                const bool robot = o.strip_get(kVoice, Groove::kRobotVoice) == 36 && o.sound(kVoice, 2) == 64;
+                const int was = o.strip_get(kPad, Groove::kArpSpeed);
+                o.strip_adopt();                              // (read again: nothing changes twice)
+                t.check("an older song's VIT ARP and VOIX ROBOT", once && o.arp_on(kPad) && steps > 1.9f && steps < 2.05f && robot && o.strip_get(kPad, Groove::kArpSpeed) == was);
+            }
             // STRUM: a chord swept once, in ARPEGE's way, its own notes only, then nothing until the next.
             {
                 Groove s;

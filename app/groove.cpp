@@ -1760,7 +1760,7 @@ void Groove::run_arp(int track, Arp &a) {
     arp_shift_ = 0;
     arp_gate_ = 0;
     a.at++;
-    a.frames = a.count > 0 ? gap : -1;
+    a.frames = a.count > 0 ? a.frames + gap : -1;     // (from when it was due: no drift from the beat)
 }
 
 // ECHO MIDI (PISTE, TRK 2-4): the step's notes again REPETITIONS times (1-8), every TEMPS steps (1-16), each one

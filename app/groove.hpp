@@ -983,15 +983,19 @@ public:
              : track == kDrums && k < kDrumStrip ? kTrackCount * kStripSettings + (k - kDrumFlange) : -1;
     }
     // As made: 0 (off), FREQUENCE 127 (wide open).
+    // The voices' lanes of settings they have no use for hold their own: VIBRATO and RETARD VIB as the others', and
+    static constexpr int kVoiceFrom = kBassOctave;      // SPLIT: CHUTE HAUT (C4, -64..64); KEY: GLISSE (C4)
+    static constexpr int kVoiceVary = kBassWidth;       // SPLIT, KEY: VARIATION (D2)
     static constexpr int strip_start(int l) { return l < kTrackCount * kStripSettings && l % kStripSettings == kFreq ? kSoundMax : 0; }
-    static constexpr int strip_start_k(int k) { return k == kFreq ? kSoundMax : 0; }
+    static constexpr int strip_start(int track, int k) { return strip_start(strip_lane(track, k)); }
     // HACHE: OFF and 5 lengths (one notch each): BLANCHE NOIRE CROCHE DOUBLE 1/32.
     static constexpr int kChopChoices = 6;
     static constexpr int chop_choice(int v) { return v <= 0 ? 0 : 1 + (v - 1) * (kChopChoices - 1) / kSoundMax; }
     static constexpr int chop_middle(int c) { return c <= 0 ? 0 : 1 + ((c - 1) * kSoundMax + kSoundMax / 2) / (kChopChoices - 1); }
     // ENV FILTRE is two-way, -64 (each note closes the filter) to 64 (opens it); the others 0-127.
     static constexpr bool strip_two_way(int l) {   // (and the drums' PUNCH, on their POMPE's lane)
-        return l < kTrackCount * kStripSettings && (l % kStripSettings == kFilterEnv || l % kStripSettings == kBend || l % kStripSettings == kRobotVoice || l == kDrums * kStripSettings + kDuck);
+        return l < kTrackCount * kStripSettings && (l % kStripSettings == kFilterEnv || l % kStripSettings == kBend || l % kStripSettings == kRobotVoice || l == kDrums * kStripSettings + kDuck ||
+                                                       l == kVoice * kStripSettings + kVoiceFrom);
     }
     static constexpr bool strip_channel(int l) {
         return l < kTrackCount * kStripSettings && (l % kStripSettings == kMidiOut || l % kStripSettings == kMidiIn);
@@ -1039,6 +1043,17 @@ public:
         for (int st = 0; st < kMaxSteps; st++) if (strip_movement(track, k, st) != kNoMovement) return true;
         return false;
     }
+    // What a block holds that Song doesn't (each has its own file): the movements of SYNTHESE and PISTE, the drums' steps 17-64,
+    // DECALE and STEP + A-D's offsets. The undo list keeps it around each CLR, so FUNC + CLR brings all of it back.
+    struct Beside {
+        int8_t synth[kSynthLanes][kMaxSteps], strip[kStripLanes][kMaxSteps];
+        uint16_t ext_rows[kRows][kExtPages];
+        uint8_t ext_count[kRows][kExtPages];
+        int8_t ext_move[kRows][kParamCount][kExtSteps];
+        int8_t nudge[kTrackCount][kRows][kMaxSteps], knob[kTrackCount][4][kMaxSteps];
+    };
+    void save_beside(Beside *to, int block) const;
+    void load_beside(const Beside &from, int block);
     int8_t *strip_memory() { return strip_buf_; }
     static constexpr uint32_t strip_bytes() { return kStripLanes * (1 + kMaxSteps); }
     uint32_t strip_serial() const { return strip_serial_; }
@@ -1927,7 +1942,12 @@ private:
     uint8_t split_cuts_[kRows] = {};
     uint32_t found_[kRows] = {};                      // SPLIT's slices as found in its recording
     volatile uint8_t voice_mode_[kVoiceTracks] = {};   // as kept in songs (unused now)
-    uint32_t dice_ = 22u;                              // HASARD's
+    uint32_t dice_ = 22u;                              // HASARD's, VARIATION's
+    float glide_from_[kVoiceTracks] = {}, glide_last_[kVoiceTracks] = {};   // GLISSE: the pitch before this note (or chord), and its own
+    int8_t glide_voice_[kVoiceTracks] = {-1, -1, -1};
+    int voice_setting(int track, int k, int step) const;
+    float roll_dice();                                 // 0 to 1
+    VoiceMoves voice_moves(int track) const;
     // Audio context writes:
     volatile uint32_t fired_[kTrackCount][kRows] = {};
     volatile int playhead_[kTrackCount][kRows] = {};   // set in the constructor

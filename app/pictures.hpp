@@ -9,7 +9,7 @@ namespace easydaw {
 enum Picture : int8_t { kNoPicture = -1, kPicReverb, kPicDelay, kPicFlanger, kPicWidth, kPicDisto, kPicCrush, kPicLofi, kPicCrunch,
                         kPicFilter, kPicReso, kPicEnv, kPicType, kPicComp, kPicPump, kPicPunch, kPicChop, kPicPan, kPicVibrato, kPicTremolo,
                         kPicOctave, kPicBlur, kPicAttack, kPicRelease, kPicRoom, kPicDub, kPicComb, kPicStutter, kPicRobot, kPicUnison,
-                        kPicGrain, kPicCloud, kPictureCount };
+                        kPicGrain, kPicCloud, kPicFall, kPictureCount };
 // The picture of a setting by its French name (as target_name gives it), or kNoPicture.
 Picture picture_of(const char *name);
 void picture_icon(enaga::Canvas &canvas, Picture p, int x, int y, uint8_t grey);   // 11 by 9

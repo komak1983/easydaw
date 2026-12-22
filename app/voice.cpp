@@ -49,6 +49,7 @@ EASYDAW_STEP_CODE void SliceVoice::start(const float *data, const volatile uint3
     released_ = false;
     out_fade_ = 1.0f;
     looping_ = shape.loop && grain <= 0.0f;
+    away_ = swing_ = 0.0f;
     level_was_ = was_to_ = -1.0f;
     seam_ = enaga::dsp::clamp(shape.seam, 0.001f, 0.5f) * kSoundRate;   // (in the sound's frames)
     ratio_ = ratio * kSoundPerFrame;
@@ -349,6 +350,27 @@ void SliceVoice::render_body(float *out, uint32_t frames) {
     }
     position_ = pos;
     age_ += frames;
+}
+
+EASYDAW_SMALL_CODE void SliceVoice::render_moved(float *out, uint32_t frames, float ratio, const VoiceMoves &m) {
+    while (frames > 0 && active_) {
+        const uint32_t most = away_ != 0.0f ? 32 : 128, n = frames < most ? frames : most;   // (a fall is quick: in small steps)
+        const float off = away_;
+        float swing = 1.0f;
+        if (away_ != 0.0f) {
+            away_ *= enaga::dsp::exp(-float(n) * home_);
+            if (away_ < 0.01f && away_ > -0.01f) away_ = 0.0f;
+        }
+        if (m.vibrato > 0.0f) {
+            const float in = enaga::dsp::clamp((float(age_) - m.wait) * (1.0f / 7200.0f), 0.0f, 1.0f);   // (it swells in over 0.3 s)
+            swing = 1.0f + 0.0595f * m.vibrato * in * enaga::dsp::sin_turns(swing_);   // (even in speed, not in semitones: no drift)
+            swing_ += float(n) * (5.5f / 24000.0f);
+            swing_ = swing_ >= 1.0f ? swing_ - 1.0f : swing_;
+        }
+        const float r = off == 0.0f ? ratio * swing : ratio * swing * enaga::dsp::semitones(off);
+        render_bent(out, n, r);
+        out += n, frames -= n;
+    }
 }
 
 void SliceVoice::retune(float from, float to, float ratio, float filter, float robot, bool reverse, float soft,

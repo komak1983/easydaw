@@ -45,6 +45,7 @@
 #include <enaga/sequencer.hpp>
 
 #include "ahead.hpp"
+#include "bounce.hpp"
 #include "groove.hpp"
 #include "knob.hpp"
 #include "lang.hpp"
@@ -3075,34 +3076,162 @@ public:
         static const char *const kDone[3] = {"COLLE: TOUT", "COLLE: NOTES", "COLLE: REGLAGES"};
         show_text(kDone[copy_mode_]);
     }
-    // ---- the WAV export (REC on the songs' screen): the song played from its start, what comes out recorded onto the
-    // card (stereo, 16-bit, 48 kHz) until STOP, 10 minutes at most. The audio writes into a stream; the file is
-    // closed, with its header, in update.
-    static constexpr uint32_t kExportRing = 1u << 18, kExportMaxBytes = 10u * 60u * 48000u * 4u;
-    void export_wav() {
-        if (export_state_ != 0) return;
-        if (!export_ring_) export_ring_ = new uint8_t[kExportRing];
-        char path[ENAGA_FILE_PATH_MAX + 1];
-        if (!export_ring_ || !export_path(slot(), path, sizeof path, export_name_, sizeof export_name_)) {
-            show_text("PAS DE PLACE");
+    // ---- the export (REC on the songs' screen): bounce.hpp. The song chosen, opened first if it isn't the one here, then asked
+    // with what it will give; a file a track and the mix, in EXPORT/M<song>_<n> <tempo>BPM. Computed, not played: audio() is
+    // silent, the keys do nothing but STOP.
+    enum Export : int { kNoExport, kExportWaits, kExporting, kExportDone, kExportFailed };
+    struct ChansonGuest : Bounce::Guest {                  // CHANSON, streamed from the card, on the LOOPER's track
+        EasyDaw *app = nullptr;
+        void job(bool first) override {
+            const uint32_t fired = app->groove_.fired(kVoice3, kChansonRow);
+            if (fired == app->chanson_fired_) return;
+            app->chanson_fired_ = fired;
+            if (first && app->chanson_ready_ && app->chanson_player_.ready()) app->chanson_on_ = true;   // (once more round: its end only)
+        }
+        uint32_t add(float *left, float *right, uint32_t n) override {
+            const int got = app->chanson_player_.render_add(left, right, int(n), app->chanson_player_.rate_for(0.0f), 0.8f, 0.8f);
+            const int32_t st = app->chanson_player_.state();
+            if (st == enaga::wav::StreamPlayer::ended || st < 0) { app->chanson_on_ = false; app->chanson_rewind_ = true; }
+            return got > 0 ? uint32_t(got) : 0;
+        }
+        bool going() override { return app->chanson_on_; }
+    };
+    void ask_export() {
+        const int to = song_cursor_;
+        if (to != slot()) {
+            if (!has_song_[to]) { show_text("MORCEAU VIDE"); return; }
+            if (!sure(to, "ENCORE: OUVRIR")) return;
+            export_next_ = to;                         // (watch_go: asked once it is open)
+            choose_slot(to);
             return;
         }
-        if (export_.create(path, 44, export_ring_, kExportRing) < 0) {
-            show_text("PAS DE CARTE");
-            return;
-        }
-        keep_song();
-        song_clock_.stop();
-        recording_ = false;
-        groove_.reset_playhead();
-        export_bytes_ = 0;
-        export_dropped_ = 0;
-        export_max_ = kExportMaxBytes;
-        live_export_ = false;
-        export_state_ = 1;
-        mode_ = kPlaying;
-        song_clock_.start();
+        export_plan_ = Bounce::plan(groove_, float(tempo_));
+        if (export_plan_.tracks == 0) { show_text("RIEN A EXPORTER"); return; }
+        ask(kAskExport);
     }
+    void begin_export() {
+        song_clock_.stop();
+        stop_export();
+        stop_preview();
+        live_armed_ = recording_ = false;
+        keep_song();
+        keeper_.retry();
+        groove_.hush();
+        groove_.reset_playhead();
+        if (chanson_on_) { chanson_on_ = false; chanson_rewind_ = true; }
+        exporting_ = kExportWaits;
+        export_at_ = now_;
+        enaga::system::set_busy(true);
+    }
+    // The last notes let go, the sounds on the card, CHANSON at its start: then audio() leaves the groove to the export.
+    void watch_export_start() {
+        if (exporting_ != kExportWaits || now_ - export_at_ < 200 || export_state_ != 0 || (keeper_.pending() && !keeper_.failed())) return;
+        if (chanson_ready_ && !chanson_player_.ready() && now_ - export_at_ < 5000) return;
+        audio_off_ = true;
+        while (ahead_.pending()) render_next();        // (the jobs filed, one perhaps begun by audio())
+        export_block_ = groove_.block();
+        chanson_fired_ = groove_.fired(kVoice3, kChansonRow);
+        chanson_guest_.app = this;
+        const float tempo = enaga::clock::tempo();
+        char folder[128], names[kTrackCount][16] = {};
+        for (int i = 0; i < kTrackCount; i++) {        // 1-BATTERIE: its place on the pads, its instrument
+            char *n = names[kTrackOrder[i]];
+            n[0] = char('1' + i), n[1] = '-';
+            const char *title = tr(track_title(groove_, kTrackOrder[i]));
+            for (int k = 0; title[k] && k < 13; k++) n[2 + k] = title[k];
+        }
+        export_plan_ = Bounce::plan(groove_, tempo);
+        const bool ok = export_folder(slot(), int(tempo + 0.5f), folder, sizeof folder, export_name_, sizeof export_name_) &&
+                        bounce_.begin(groove_, tempo, export_plan_, folder, names, "0-MIX", chanson_ready_ ? &chanson_guest_ : nullptr);
+        exporting_ = kExporting;
+        if (!ok) end_export(false);
+    }
+    void end_export(bool ok) {
+        if (chanson_ready_) { chanson_on_ = false; chanson_rewind_ = true; chanson_fired_ = groove_.fired(kVoice3, kChansonRow); }
+        groove_.hush();
+        groove_.select_block(export_block_);
+        groove_.reset_playhead();
+        audio_off_ = false;
+        enaga::system::set_busy(false);
+        exporting_ = ok ? kExportDone : kExportFailed;
+        bounce_.forget();
+    }
+    // update() while it works: nothing else goes on.
+    void run_export() {
+        bounce_.step(&enaga::ms);
+        watch_chanson();
+        if (bounce_.state() == Bounce::kDone) { export_files_ = bounce_.files(); end_export(true); }
+        else if (!bounce_.working()) end_export(false);
+    }
+    // A key while the export's page is there: STOP ends it, the rest waits; once finished, any key closes the page.
+    bool export_key(int key, bool down) {
+        if (exporting_ == kNoExport || !down) return false;
+        if (key >= 0 && key < ENAGA_KEY_COUNT) key_long_[key] = true;   // (its letting go: nothing)
+        if (exporting_ == kExportDone || exporting_ == kExportFailed) { exporting_ = kNoExport; return true; }
+        if (key != ENAGA_KEY_F6) return true;
+        if (exporting_ == kExporting) bounce_.cancel(), end_export(false);
+        else enaga::system::set_busy(false);
+        exporting_ = kNoExport;
+        show_text("PAS EXPORTE");
+        return true;
+    }
+    void draw_exporting(enaga::Canvas &canvas) {
+        canvas.clear();
+        big_text(canvas, 4, 6, "EXPORT", 15, 2);
+        icon(canvas, 106, 6, small_icon("@folder"), 7, 15, 2);
+        char t[24];
+        if (exporting_ == kExportFailed) {
+            say(canvas, 4, 40, "EXPORT RATE", 15);
+            say(canvas, 4, 52, "CARTE PLEINE ?", 11);
+            say(canvas, 4, 112, "UNE TOUCHE: RETOUR", 9);
+            return;
+        }
+        if (exporting_ == kExportDone) {
+            label(t, "", export_files_ - 1, false);
+            int n = 0;
+            while (t[n]) n++;
+            for (const char *more = export_files_ > 2 ? " PISTES + LE MIX" : " PISTE + LE MIX"; *more;) t[n++] = *more++;
+            t[n] = 0;
+            say(canvas, 4, 32, t, 15);
+            say(canvas, 4, 50, "SUR LA CARTE, DANS", 9);
+            say(canvas, 4, 60, "ENAGA/DATA/", 9);
+            int cut = 0;                                 // EASYDAW/EXPORT/ then M01_01 120BPM
+            for (int i = 0; export_name_[i]; i++) if (export_name_[i] == '/') cut = i + 1;
+            char where[40];
+            int m = 0;
+            for (; m < cut && m < 39; m++) where[m] = export_name_[m];
+            where[m] = 0;
+            canvas.text(4, 70, where, 9);
+            canvas.text(4, 82, export_name_ + cut, 15);
+            say(canvas, 4, 112, "UNE TOUCHE: RETOUR", 9);
+            return;
+        }
+        label(t, "MORCEAU ", slot() + 1, false);
+        say(canvas, 4, 32, t, 15);
+        export_line(t);
+        say(canvas, 4, 43, t, 9);
+        const uint32_t all = bounce_.song_frames() ? bounce_.song_frames() : 1, done = exporting_ == kExporting ? bounce_.done_frames() : 0;
+        const uint32_t part = done < all ? done : all;
+        canvas.rect(4, 62, 120, 10, 6);
+        canvas.rect(5, 63, 118, 8, 0);
+        canvas.rect(6, 64, int(uint64_t(part) * 116u / all), 6, 15);
+        const int state = exporting_ == kExporting ? int(bounce_.state()) : int(Bounce::kQuiet);
+        say(canvas, 4, 80, state == Bounce::kClosing ? "ECRIT SUR LA CARTE" : state == Bounce::kTail ? "FIN DES ECHOS" : state == Bounce::kSong ? "CALCUL DU SON" : "PREPARE...", 11);
+        say(canvas, 4, 112, "STOP: ANNULER", 9);
+    }
+    void export_line(char *t) const {                      // "5 PISTES+MIX, 32 S"
+        label(t, "", export_plan_.count(), false);
+        int n = 0;
+        while (t[n]) n++;
+        for (const char *more = export_plan_.count() > 1 ? " PISTES+MIX, " : " PISTE+MIX, "; *more;) t[n++] = *more++;
+        label(t + n, "", int((export_plan_.frames + 24000u) / 48000u), false);
+        while (t[n]) n++;
+        t[n++] = ' ', t[n++] = 'S', t[n] = 0;
+    }
+
+    // ---- a recording onto the card (FUNC + REC, CHANSON): the audio writes into a stream; the file is closed, with its
+    // header, in update.
+    static constexpr uint32_t kExportRing = 1u << 18;
     void stop_export() { if (export_state_ == 1) export_state_ = 2; }
     void watch_export() {
         if (export_state_ == 1 && (export_bytes_ >= export_max_ || export_.status().state < 0)) export_state_ = 2;
@@ -3116,7 +3245,7 @@ public:
         export_state_ = 0;
         export_done_until_ = now_ + 8000;
         export_ok_ = ok;
-        if (live_export_) scan_lives();                  // a new recording for F4's list
+        scan_lives();                                    // a new recording for F4's list
         if (chanson_rec_) {                               // the LOOPER's song: this recording
             chanson_rec_ = false;
             int cut = 0;
@@ -3131,7 +3260,7 @@ public:
         canvas.rect(0, 100, 128, 1, 15);
         {
             if (!export_ok_) {
-                say(canvas, 2, 104, live_export_ ? "ENREGISTREMENT RATE" : "EXPORT RATE", 15);
+                say(canvas, 2, 104, "ENREGISTREMENT RATE", 15);
                 say(canvas, 2, 115, "CARTE PLEINE ?", 11);
                 return;
             }
@@ -3171,7 +3300,6 @@ public:
         export_bytes_ = 0;
         export_dropped_ = 0;
         export_max_ = kLiveMaxBytes;
-        live_export_ = true;
         chanson_rec_ = true;
         export_state_ = 1;
         show_text("CHANSON: REC = FIN");
@@ -3215,7 +3343,6 @@ public:
         export_bytes_ = 0;
         export_dropped_ = 0;
         export_max_ = kLiveMaxBytes;
-        live_export_ = true;
         export_state_ = 1;
     }
     void live_entry(const enaga::files::Info &e) {
@@ -3460,8 +3587,7 @@ public:
         }
         show_value("EFFACE", which + 1, false);
     }
-    // While the music plays, what would cut it (another song opened, the export) is done at the second press within 3 s.
-    static constexpr int kSureExport = 1000;               // (else the song's number)
+    // While the music plays, what would cut it (another song opened) is done at the second press within 3 s.
     bool sure(int what, const char *text) {
         if (!song_clock_.running() || (sure_ == what && now_ - sure_at_ < 3000)) { sure_ = -1; return true; }
         sure_ = what;
@@ -3479,10 +3605,10 @@ public:
         bank_ = -1;
         menu_ = kMenuMidi, menu_group_ = 0;
         if (to != slot()) {
-            // As STOP: the music, the export or CHANSON's recording end, then all that waits in memory goes to the card
+            // As STOP: the music or CHANSON's recording end, then all that waits in memory goes to the card
             // (a second or so at most), and only then the other song opens (watch_go).
             song_clock_.stop();
-            if (chanson_rec_ || !live_export_) stop_export();
+            if (chanson_rec_) stop_export();
             save_failed_ = false;
             keep_song();
             recording_ = false;
@@ -3494,7 +3620,7 @@ public:
         }
         show_value("MORCEAU", to + 1, false);
     }
-    bool leaving_export() const { return export_state_ != 0 && (chanson_rec_ || !live_export_); }
+    bool leaving_export() const { return export_state_ != 0 && chanson_rec_; }
     // The song asked for opens once this one is on the card. The card refused something: said, and it stays here; asked
     // again, it opens all the same (what wasn't kept is lost).
     void watch_go() {
@@ -3503,6 +3629,7 @@ public:
         go_slot_ = -1;
         if ((save_failed_ || keeper_.failed()) && lost_slot_ != to) {
             lost_slot_ = to;
+            export_next_ = -1;
             mode_ = kSongs;
             song_cursor_ = to;
             show_text("PAS SAUVE: ENCORE");
@@ -3516,10 +3643,13 @@ public:
         groove_.reset_playhead();
         save_last_slot(to);
         show_value("MORCEAU", to + 1, false);
+        if (export_next_ == to) mode_ = kSongs, song_cursor_ = to, ask_export();
+        export_next_ = -1;
     }
 
     void stop() override {
         song_clock_.stop();
+        bounce_.cancel();                      // (an export not finished is taken away)
         keep_song();
         box_->head.magic = 0;                  // (left well: nothing to find again)
         keeper_.all(file_, 2000);              // (Enaga gives 3 s here; what is left out keeps its file from before)
@@ -3545,6 +3675,7 @@ public:
     }
 
     void on_pad_press(int pad, int velocity) override {
+        if (export_key(-1, true)) return;
         if (recording_ && song_clock_.running()) follow_block();   // (only heard: nothing to undo)
         touched();
         if (go_slot_ >= 0) return;
@@ -3654,6 +3785,7 @@ public:
     // REC. Drums, SPLIT and LOOPER: notes 36-43 (C1-G1) their 8 pads (and on, an octave at a time). The others: any
     // note, exact: the row whose note is nearest (one not held by MIDI already), moved the rest of the way.
     void on_midi(const enaga::MidiMessage &msg) override {
+        if (audio_off_) return;
         const int type = msg.status & 0xF0, ch = msg.status & 0x0F, n = msg.data1;
         if (type != enaga::MidiMessage::note_on && type != enaga::MidiMessage::note_off) return;
         for (int t = 0; t < kTrackCount; t++) {
@@ -3815,7 +3947,7 @@ public:
     void short_press(int key) {
         switch (key) {
         case ENAGA_KEY_F2:                     // REC: the pads and knobs onto the steps (stopped: ready for PLAY)
-            if (mode_ == kSongs) { if (export_state_ != 0 || sure(kSureExport, "ENCORE: EXPORTER")) export_wav(); break; }
+            if (mode_ == kSongs) { if (songs_page_ == 0) ask_export(); break; }
             recording_ = !recording_;
             break;
         case ENAGA_KEY_F3:                     // the help band, on or off, on every page (simon); in the manual: back
@@ -3857,6 +3989,7 @@ public:
     }
 
     void on_key(int key, bool down) override {
+        if (export_key(key, down)) return;
         follow_block();
         touched();
         splash_ = false;
@@ -4129,7 +4262,7 @@ public:
 
     // A knob's readings, by the hand's speed (knob.hpp): one against a spin is held back or dropped.
     void on_encoder(int encoder, int delta) override {
-        if (encoder < 0 || encoder >= 5 || !delta) return;
+        if (encoder < 0 || encoder >= 5 || !delta || exporting_ != kNoExport) return;
         KnobTurn t[2];
         const int n = knob_[encoder].read(delta, enaga::event_ms(), t);
         if (!n) { lg("E", int(enaga::event_ms())), lg(" skip ", encoder), lg_end(); }
@@ -4262,6 +4395,7 @@ public:
         if (stopped_outside_ && !song_clock_.running()) stopped_outside_ = false, keep_song(), keeper_.retry();   // (as STOP does)
         song_clock_.poll();                    // (Enaga's clock starts as the first step is heard: app/lead.hpp)
         ahead_.main_alive();
+        if (exporting_ == kExporting) { now_ = ms; run_export(); return; }
         flush_flips(ms);                       // (a knob reading held back: taken now if nothing came after)
         groove_.set_meters(mode_ == kOverview || bank_shown());   // (vu-meters: measured only while shown)
         if (mode_ == kPlaying && bank_ >= 0 && bank_ < 4 && step_held_ < 0) menu_group_ = bank_;   // (opened again there)
@@ -4339,6 +4473,7 @@ public:
         watch_export();
         live_update();
         watch_chanson();
+        watch_export_start();
         check_history();
         bend_spring();
         scratch_let_go();
@@ -4382,6 +4517,12 @@ public:
     }
 
     void draw(enaga::Canvas &canvas) override {
+        if (exporting_ != kNoExport) {
+            if (!audio_off_) render_pending();
+            draw_exporting(canvas);
+            if (!audio_off_) render_pending();
+            return;
+        }
         render_pending();                      // (a frame takes about a block: the sound before it, and after the screen)
         draw_screen(canvas);
         render_pending();
@@ -4597,11 +4738,8 @@ public:
             return true;
         }
         *held = false;
-        bool moving = false;                           // (a recorded movement among the four: how to take it off)
-        for (int k = 0; k < 4 && bank_shown(); k++) moving = moving || target_moving(bank_target(shown_bank(), k));
-        const char *const knobs = moving ? "CLR\"OTE AUTOS" : "A-D=DEFAUT";
-        if (mode_ == kOverview) *out = bank_shown() ? Band{"TRK*MUET =SOLO", knobs} : Band{"TRK*MUET =SOLO", "OK:BLOC A-D:GROUPE"};
-        else if (mode_ == kSongs) *out = songs_page_ == 1 ? Band{"OK:ECOUTE A:DEBUT", "TRK5-7:LE CHARGE"} : Band{"OK:OUVRE REC:WAV", "CLR:EFFACE"};
+        if (mode_ == kOverview) *out = bank_shown() ? Band{"A-D:REGLE", "A-D~TENU:AU DEBUT"} : Band{"TRK:MUET TENU:SOLO", "OK:BLOC A-D:GROUPE"};
+        else if (mode_ == kSongs) *out = songs_page_ == 1 ? Band{"OK:ECOUTE A:DEBUT", "TRK5-7:LE CHARGE"} : Band{"OK:OUVRE REC:EXPORT", "CLR:EFFACE"};
         else if (mode_ == kSounds) *out = {"^_:CHOIX OK:ECOUTE", "CLR:EFFACE"};
         else if (mode_ == kTrack) {
             if (voice) *out = {"PAD:SON REC:MICRO", track_ == kVoice ? "{}:COUPE A-D:REGLE" : "A-D:REGLE"};
@@ -4954,6 +5092,10 @@ public:
 
     // The block is filed with its ticks and input, and the one filed kAheadBlocks blocks ago plays (app/ahead.hpp).
     void audio(const float *in, float *out, uint32_t frames) override {
+        if (audio_off_) {                          // the export has the groove
+            for (uint32_t i = 0; i < 2 * frames; i++) out[i] = 0.0f;
+            return;
+        }
         const uint32_t began = cycles_now();
         ahead_.audio_began(began);
         if (ahead_.room()) {
@@ -5635,7 +5777,7 @@ private:
         static const char *const kOverH[] = {"GLOBAL (F7)", "TRK*MUET =SOLO", "(LES PADS JOUENT)", "A-D*GROUPES", "  DU MORCEAU", "A-D SEULS: LIBRES", "SOUS ECRAN: BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
             "FUNC+BAS: COLLE BLOC", "A, GAMME PERSO: PIANO", "  PAD+HAUT/BAS, OCT.", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+< >: DOUBLER", "CLR: EFFACER",
-            "VALUE: SON ICONE", "REC: EXPORT WAV", "SOUS ECRAN: ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", nullptr};
+            "VALUE: SON ICONE", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN: ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE APPUYE: NOM", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: ECOUTER",
             "CLR: EFFACER", "CRAYON: RETOUR", nullptr};
         static const char *const kOverF[] = {"FUNC (GLOBAL)", "HAUT: COPIE BLOC", "BAS: COLLE BLOC", "< >: DOUBLE LE BLOC", "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER",
@@ -5846,7 +5988,7 @@ private:
         } else {
             say(canvas, 4, 92, "OK: OUVRIR", 9);
             say(canvas, 4, 101, "FUNC+HAUT/BAS: COPIE", 9);
-            say(canvas, 4, 110, "CLR: EFFACER", 9);
+            say(canvas, 2, 110, "REC:EXPORT CLR:EFFACE", 9);
             const char bt[21] = {'B', 'A', 'N', 'Q', 'U', 'E', ' ', char('1' + bank), ' ', '(', 'F', 'L', 'E', 'C', 'H', 'E', 'S', ')', 0, 0, 0};
             say(canvas, 4, 36, bt, 9);
         }
@@ -5985,7 +6127,7 @@ private:
         ask(mode_ == kSounds ? kAskSound : songs_page_ == 1 ? kAskLive : kAskSlot);
     }
     // Asked first: what would clear a lot at once. The question stays on screen; OK does it, any other key not.
-    enum Ask : int { kAskNone, kAskTrack, kAskSong, kAskSlot, kAskSound, kAskLive, kAskLoop, kAskRescue, kAskAutos, kAskFour, kAskPad };
+    enum Ask : int { kAskNone, kAskTrack, kAskSong, kAskSlot, kAskSound, kAskLive, kAskLoop, kAskRescue, kAskAutos, kAskFour, kAskPad, kAskExport };
     void ask(int what) {
         asking_ = what, ask_bank_ = clr_bank_, ask_track_ = track_, ask_mode_ = mode_;
         note_until_ = 0;
@@ -5993,7 +6135,7 @@ private:
     void answer(bool yes) {
         const int what = asking_;
         asking_ = kAskNone;
-        if (!yes || track_ != ask_track_ || mode_ != ask_mode_) { show_text("RIEN EFFACE"); return; }   // (a TRK touched since: no)
+        if (!yes || track_ != ask_track_ || mode_ != ask_mode_) { show_text(what == kAskExport ? "PAS EXPORTE" : "RIEN EFFACE"); return; }   // (a TRK touched since: no)
         clr_bank_ = ask_bank_;
         if (what == kAskTrack) clr_bar_now();
         else if (what == kAskAutos) clr_twice();
@@ -6004,13 +6146,16 @@ private:
         else if (what == kAskSound && mode_ == kSounds) delete_sound(sound_cursor_);
         else if (what == kAskLive && mode_ == kSongs) delete_live();
         else if (what == kAskSlot && mode_ == kSongs) delete_slot(song_cursor_);
+        else if (what == kAskExport && mode_ == kSongs) begin_export();
     }
     const char *autos_of(int four) const { return four >= 0 ? "(CES 4 REGLAGES)" : mode_ == kOverview ? "(TOUT GLOBAL)" : "(TOUTE LA PISTE)"; }
     void draw_ask(enaga::Canvas &canvas) {
         static const char *const kQ[] = {"", "EFFACER LA MESURE ?", "REGLAGES A ZERO ?", "EFFACER LE MORCEAU ?", "SUPPRIMER CE SON ?",
-                                         "SUPPRIMER L'ENREG. ?", "EFFACER LA BOUCLE ?", "ARRET BRUTAL", "OTER LES AUTOS ?", "REGLAGES DEFAUT ?", "EFFACER SES NOTES ?"};
+                                         "SUPPRIMER L'ENREG. ?", "EFFACER LA BOUCLE ?", "ARRET BRUTAL", "OTER LES AUTOS ?", "REGLAGES AU DEBUT ?", "EFFACER SES NOTES ?", "EXPORTER CE MORCEAU?"};
+        char gives[24];
+        if (asking_ == kAskExport) export_line(gives);
         const char *const more = asking_ == kAskSong ? "(LES NOTES RESTENT)" : asking_ == kAskTrack ? "(TOUTES SES NOTES)" : asking_ == kAskFour ? "(CES 4 REGLAGES)"
-                               : asking_ == kAskAutos ? autos_of(ask_bank_) : asking_ == kAskPad ? "(TOUTES LES MESURES)" : "(PAS D'ANNULATION)";
+                               : asking_ == kAskAutos ? autos_of(ask_bank_) : asking_ == kAskPad ? "(TOUTES LES MESURES)" : asking_ == kAskExport ? gives : "(PAS D'ANNULATION)";
         canvas.rect(0, 44, 128, 42, 15);
         canvas.rect(1, 45, 126, 40, 0);
         say(canvas, 4, 52, kQ[asking_], 15);
@@ -7441,7 +7586,7 @@ private:
     char arrow_text_[16] = {};
     int step_key_ = -1, step_held_ = -1;        // a STEP key held, and its step
     bool step_turned_ = false;                  // a knob turned while it was (then no note on or off)
-    bool live_armed_ = false, live_export_ = false, live_pick_ = false, live_busy_ = false, live_scanning_ = false, live_seek_ = false;
+    bool live_armed_ = false, live_pick_ = false, live_busy_ = false, live_scanning_ = false, live_seek_ = false;
     volatile bool preview_on_ = false;         // F4's recording heard (the audio context mixes it)
     enaga::wav::StreamPlayer preview_player_;
     uint8_t *preview_ring_ = nullptr, *live_buf_ = nullptr;
@@ -7467,13 +7612,19 @@ private:
     Live lives_[24] = {};
     int live_count_ = 0, live_cursor_ = 0, live_start_ = 0, live_track_ = 0, live_row_ = 0;
     enaga::files::File live_file_;
-    volatile uint32_t export_max_ = 10u * 60u * 48000u * 4u;
+    Bounce bounce_;
+    Bounce::Plan export_plan_;
+    ChansonGuest chanson_guest_;
+    int exporting_ = 0, export_next_ = -1, export_block_ = 0, export_files_ = 0;   // (Export; the song to ask about once open)
+    uint32_t export_at_ = 0;
+    volatile bool audio_off_ = false;
+    volatile uint32_t export_max_ = kLiveMaxBytes;
     enaga::files::Stream export_;
     uint8_t *export_ring_ = nullptr;
     volatile int export_state_ = 0;            // 0 none, 1 recording, 2 to stop, 3 stopped (to close)
     float job_left_[kJobFrames], job_right_[kJobFrames];   // the job being computed (render_job)
     volatile uint32_t export_bytes_ = 0, export_dropped_ = 0;
-    char export_name_[40] = {};
+    char export_name_[48] = {};
     uint32_t export_done_until_ = 0;
     bool export_ok_ = false;
     static constexpr uint32_t kLongMs = 450;   // a long press

@@ -116,27 +116,32 @@ bool read_slot_bytes(int slot, const char *name, void *data, uint32_t bytes) {
     return enaga::files::read_all(path, data, bytes) == int32_t(bytes);
 }
 
-bool export_path(int slot, char *out, uint32_t max, char *shown, uint32_t shown_max) {
-    char folder[ENAGA_FILE_PATH_MAX + 1];
-    uint32_t n = slot_folder(0, folder, sizeof folder);
+bool export_folder(int slot, int tempo, char *out, uint32_t max, char *shown, uint32_t shown_max) {
+    char base[ENAGA_FILE_PATH_MAX + 1];
+    uint32_t n = slot_folder(0, base, sizeof base);
     const char *sub = "/EXPORT";
-    for (int i = 0; sub[i] && n + 1 < sizeof folder; i++) folder[n++] = sub[i];
-    folder[n] = 0;
-    enaga::files::make_folder(enaga::files::data_folder());
-    enaga::files::make_folder(folder);
+    for (int i = 0; sub[i] && n + 1 < sizeof base; i++) base[n++] = sub[i];
+    base[n] = 0;
     for (int k = 1; k < 100; k++) {
-        char name[16] = "/M00_00.WAV";
+        char name[20] = "/M00_00 000BPM";
         name[2] = char('0' + (slot + 1) / 10);
         name[3] = char('0' + (slot + 1) % 10);
         name[5] = char('0' + k / 10);
         name[6] = char('0' + k % 10);
+        name[8] = char('0' + tempo / 100 % 10);
+        name[9] = char('0' + tempo / 10 % 10);
+        name[10] = char('0' + tempo % 10);
         uint32_t m = 0;
-        for (; m < n && m + 1 < max; m++) out[m] = folder[m];
-        for (int i = 0; name[i] && m + 1 < max; i++) out[m++] = name[i];
+        for (; m < n && m + 1 < max; m++) out[m] = base[m];
+        for (int i = 0; name[i] && m + 1 < max; i++) {
+            if (i == 8 && name[i] == '0') continue;    // (97BPM)
+            out[m++] = name[i];
+        }
         out[m] = 0;
         enaga::files::Info info;
         if (enaga::files::info(out, info) >= 0) continue;   // taken
-        // shown: from the data folder's own name on (EASYDAW/EXPORT/M01_01.WAV)
+        if (enaga::files::make_folder(out) < 0) return false;
+        // shown: from the data folder's own name on (EASYDAW/EXPORT/M01_01 120BPM)
         const char *data = enaga::files::data_folder();
         uint32_t from = 0;
         for (uint32_t i = 0; data && data[i]; i++)

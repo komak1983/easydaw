@@ -2038,7 +2038,7 @@ void Groove::hit_shifted(int track, int row, int velocity, int shift) {
 // 50 ms, a pad played until let go (the arpeggio's notes their own gate).
 void Groove::midi_on(int track, int row, int step, float velocity, int page) {
     const int ch = strip_now(track, kMidiOut);
-    if (ch <= 0) return;
+    if (ch <= 0 || midi_hold_) return;
     const int code = note_code(row, paged(track) ? page : 0);
     midi_off(track, code);
     const bool pads = track == kDrums || track == kVoice || track == kVoice3;

@@ -16,6 +16,10 @@
           "app.cpp": [
             "-Os"
           ],
+          "bounce.cpp": [
+            "-O2",
+            "-fno-unroll-loops"
+          ],
           "storage.cpp": [
             "-Os"
           ],

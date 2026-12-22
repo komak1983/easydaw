@@ -10,10 +10,11 @@ tests on the device; replies to them are short and in simple French.
   upgrades (`SongVxx`, `upgrade()`, `to_v19()`). Audio context except setters. Bump `kSongVersion` on any layout or
   range change and add an upgrade path.
 - `app/mods.*`: the colour stage of TRK 2-4 (tilt, chorus, vibrato, noise, peak, hard wave, octave); the synthesis lanes (`synth_*`) live in `groove.hpp`, kept in `SYNTH.BIN`.
-- `app/lang.*`, `app/lang_en.inc`: FR/EN. Texts stay French in app.cpp; every screen text goes through `say`/`say_mid`/`say_right`/`tr` (never `canvas.text` directly), and its English goes in `lang_en.inc` (`host_test.py app lang` checks lengths and that English read again stays the same). Language in `LANGUE.BIN`, asked on the first opening, VALUE in the manual (F3 held). The help band (F3, `Mode`-aware: `band()`): two lines of the top, a gesture added or moved changes it and the manual (`help_lists`).
+- `app/lang.*`, `app/lang_en.inc`: FR/EN. Texts stay French in app.cpp; every screen text goes through `say`/`say_mid`/`say_right`/`tr` (never `canvas.text` directly), and its English goes in `lang_en.inc` (`host_test.py app lang` checks lengths and that English read again stays the same). Language in `LANGUE.BIN`, asked on the first opening, VALUE in the manual (F3 held). The help band (F3, `Mode`-aware: `band()`): two lines of the top, a gesture added or moved changes it and the manual (`help_lists`); in both, `*` `"` `=` are drawn as an arrow down onto a key (pressed once), two (twice), one on a long key (held): `press_mark`.
 - `app/pictures.*` (`pictures.inc`: the icons, 11 by 9): the effects in pictures, by a setting's French name (`kNamed`); a small icon by the knob, a larger
   picture in its place for `kSeenMs` after a turn (`draw_bank`). What shapes an effect (`kShapers`, `app.cpp`) is found by name in the group, so moving a knob breaks
   nothing; renaming one means renaming it in `kNamed`, `kShapers` and `kFamilies`.
+- The base screen's A-D: `start_knob` (4 settings per instrument, by role: filter, movement, note's shape, star), `knob_of` (what a knob moves now), FUNC + A-D's choices in `assigned_`, kept in `BOUTONS.BIN`. A setting renumbered or renamed: check both and the manual's table.
 - `app/master.*`: global effects (`MasterFx`), `Mastering`, `Limiter`, `Blur`. `drums/bass/keys/voice.*`: instruments.
   `bounce.*`: the export (REC on the songs' screen), a WAV a track and the mix, computed off line (`render_stems`; host test `bounce`).
   `stems.*`: such a folder back on the LOOPER's pads in a new song (OK at the export's end, or TRK7 in F4 page 2), in RAM (`Groove::set_stem`, `mix_stems`); the song keeps only its name (`PISTES.BIN`).
@@ -74,6 +75,8 @@ tests on the device; replies to them are short and in simple French.
 - Two chains (`docs/DEVELOPERS.md`): steps are sequenced 3 jobs before they are heard (`Groove::kLeadJobs`); a track neither open nor just played
   is computed two jobs at once in free time (`Groove::work_ahead`), the open one (`set_live_track`) when due, its pads undelayed. A note goes through
   `start()`/`play_filed`, a track's per-job state through `compute(t, at, frames)`, an automation through `cols_`; host test `chains`.
+- The steps follow `song_clock_` (`app/lead.hpp`), ahead of Enaga's clock by the sound's delay, so that MIDI clock and SYNC meet the sound: start, stop and read
+  that one, never `enaga::clock` (but `tempo()`, `set_tempo()`). A longer ring or lead: `kLeadBlocks`, `kFollowFrames` change with it (host test `lead`).
 - The sound is computed ahead (`app/ahead.hpp`): `audio()` files ticks, clock state and input and plays the job
   filed 4 blocks earlier; `render_pending()` (top of `update()` and `draw()`) computes the jobs, `audio()` only when the
   main context is busy elsewhere; also inside `lights()` and at the end of `update()` (an LED changed holds 0.1 ms; Enaga sleeps

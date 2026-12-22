@@ -67,6 +67,9 @@ int load_language();
 // The help band (F3), on or off, for every song (on until turned off).
 void save_band(bool on);
 bool load_band();
+// HORLOGE OUT and IN (MIDI D), ms, for every song: 0 until turned.
+void save_clock_ms(const int *ms);
+void load_clock_ms(int *ms, int most);
 
 // The groove (steps, settings, movements), as MUSIQUE.BIN in the same folder. true if saved, or read whole.
 // The debug journal (DEBUG.TXT in the app's own folder, hidden from the songs): written whole.

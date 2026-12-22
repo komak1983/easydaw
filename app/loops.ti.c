@@ -1176,6 +1176,38 @@ float easydaw_fade_in(float *restrict x, uint32_t n, float f, float rise) {
 }
 
 // LOOPER near where it goes round: read with a dip at both ends. state = {position, fade}.
+// SCRATCH: where the hand takes the place read (state: place, speed), drawn softly to `to`, its speed held within most...
+void easydaw_hand_pull(float *restrict at, uint32_t n, float *restrict state, float to, float follow, float most) {
+    const float pull = follow * follow, drag = 1.0f - 2.0f * follow;
+    float pos = state[0], speed = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        speed = speed * drag + pull * (to - pos);
+        speed = speed > most ? most : speed;
+        speed = speed < -most ? -most : speed;
+        pos += speed;
+        at[i] = pos;
+    }
+    state[0] = pos, state[1] = speed;
+}
+// ... and the sound read there: round lo..hi once at most (`round`, its length: 0 for a sound that plays once), within 0..top,
+// its level in a straight line from g by step, down to nothing over the 240 frames (10 ms) before either end.
+void easydaw_hand_read(float *restrict out, const float *restrict d, const float *restrict at, uint32_t n, float lo, float hi,
+                       float round, float top, float g, float step) {
+    for (uint32_t i = 0; i < n; i++) {
+        float p = at[i];
+        p -= p >= hi ? round : 0.0f;
+        p += p < lo ? round : 0.0f;
+        const float e1 = p - lo, e2 = hi - p;
+        float edge = (e1 < e2 ? e1 : e2) * (1.0f / 240.0f);
+        edge = edge > 1.0f ? 1.0f : edge;
+        edge = edge < 0.0f ? 0.0f : edge;
+        p = p < 0.0f ? 0.0f : p;
+        p = p > top ? top : p;
+        const uint32_t k = (uint32_t)(int32_t)p;
+        const float t = p - (float)k, a = d[k];
+        out[i] = (a + (d[k + 1] - a) * t) * edge * (g + step * (float)(int32_t)i);
+    }
+}
 void easydaw_loop_seam(float *restrict out, const float *restrict d, uint32_t n, float *restrict state, float lo,
                        float hi, float step, float inv_seam, float fall, float level) {
     const float span = hi - lo;

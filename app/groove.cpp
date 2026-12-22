@@ -99,6 +99,7 @@ bool Groove::init() {
         samples_[r] = new float[kRecordMaxFrames];
         if (!samples_[r]) return false;
         drums_[r].set_sample(samples_[r], &sample_length_[r]);
+        drums_over_[r].set_sample(samples_[r], &sample_length_[r]);
     }
     for (float *&v : voice_) {
         v = new float[kVoiceMaxFrames];
@@ -1483,7 +1484,7 @@ bool Groove::arp_on(int track) const {
 
 bool Groove::row_sounding(int track, int row) const {
     if (track < 0 || track >= kTrackCount || row < 0 || row >= kRows) return false;
-    if (track == kDrums) return drums_[row].audible();
+    if (track == kDrums) return drums_[row].audible() || (rows_over_ >> row & 1u && drums_over_[row].audible());
     if (is_voice(track)) {
         const int vs = voice_slot(track), v = voice_of_row_[vs][row];
         return v >= 0 && v < kVoicePolyphony && row_of_voice_[vs][v] == row && voices_[vs][v].going();
@@ -2176,11 +2177,21 @@ EASYDAW_STEP_CODE void Groove::start(int track, int row, float velocity, int ste
     played_step_[track][settings_row(track, row)] = int16_t(step);
     track_hits_[track] = track_hits_[track] + 1;        // (PISTE's ENV FILTRE on the drums and voices: each note)
     if (track == kDrums) {
-        const int kit = drum_kit_[row];
-        if (drum_sound_[row] == kHatClosed && (kit == kKitElectro || kit == kKitTechno || kit == kKitBip || kit == kKitAnalog))
-            for (int r = 0; r < kRows; r++)
-                if (drum_sound_[r] == kHatOpen) drums_[r].choke();
-        drums_[row].trigger(velocity, enaga::dsp::semitones(float(pitch(kDrums, row, step))),
+        const bool by_hand = step < 0;
+        if (cuts_open_hat(row))
+            for (int r = 0; r < kRows; r++) {
+                if (drum_sound_[r] != kHatOpen) continue;
+                drums_[r].choke();
+                if (by_hand && rows_over_ >> r & 1u) drums_over_[r].choke();
+            }
+        bool over = false;                              // (an open hat by hand, with a closed one that would cut it)
+        for (int r = 0; r < kRows && by_hand && !over && drum_sound_[row] == kHatOpen; r++) over = cuts_open_hat(r);
+        if (over) {
+            drums_over_[row].set_kit(drum_kit_[row]), drums_over_[row].set_sound(kHatOpen);
+            rows_over_ = uint8_t(rows_over_ | 1u << row);
+        }
+        if (by_hand) hand_over_ = uint8_t((hand_over_ & ~(1u << row)) | uint32_t(over) << row);
+        (over ? drums_over_ : drums_)[row].trigger(velocity, enaga::dsp::semitones(float(pitch(kDrums, row, step))),
                             length_units(kDrums, row, step) * 0.0625f,
                             float(value(kDrums, row, kFilter, step)) * 0.01f, amount(kDrums, row, kFx2, step),   // ENVELOPPE
                             float(synth_at(kDrums, row, 0, step)) * (1.0f / 127.0f), float(synth_at(kDrums, row, 1, step)) * (1.0f / 64.0f),
@@ -3293,11 +3304,14 @@ void Groove::mix_drums(float *left, float *right, uint32_t from, uint32_t n) {
     const TrackTone kit = track_tone(kDrums);
     const float worn = float(son(kDrums, 2)) * 0.1f;
     for (int s = 0; s < kSoundCount && m > 0; s++) {
-        if (!drums_[s].active()) continue;
+        bool over = rows_over_ >> s & 1u;              // (an open hat played by hand, over the song's)
+        if (over && !drums_over_[s].active()) over = false, rows_over_ = uint8_t(rows_over_ & ~(1u << s));
+        if (!drums_[s].active() && !over) continue;
         sounding |= 1u << s;
         float *const mono = monos[s];
         enaga_clear(mono, int(m));
-        drums_[s].render_add(mono, m);
+        if (drums_[s].active()) drums_[s].render_add(mono, m);
+        if (over) drums_over_[s].render_add(mono, m);
         // CRUNCH (the drum's own, SYNTHESE): fewer samples, fewer steps, driven; ABIME (the kit's SON 3): how worn.
         crunch(mono, m, float(drum_now(s)[kNowFx1]) * (1.0f / float(kAmountMax)), worn, &crush_count_[s], &crush_held_[s], nullptr, nullptr, true);
         flanger(s, mono, m, true);
@@ -3902,6 +3916,20 @@ EASYDAW_SMALL_CODE VoiceMoves Groove::voice_moves(int track) const {
     return m;
 }
 
+EASYDAW_SMALL_CODE float Groove::hand_place(int track, int slot, uint32_t frames) {
+    HandPlayed &h = hand_played_[slot];
+    const int v = strip_now(track, kScratch);
+    if (v == 0 && h.to == 0 && h.now == 0.0f) return 0.0f;
+    if (track == hand_live_ || moved_now(kColStrip + strip_lane(track, kScratch)) == kNoMovement) h.now = h.from = float(v), h.gone = 1.0f;   // (the hand itself: at once)
+    else if (v != h.to) h.from = h.now, h.gone = 0.0f;
+    h.to = v;
+    if (h.gone < 1.0f) {
+        h.gone += float(frames) / step_frames(track, 0);
+        h.now = h.gone >= 1.0f ? float(v) : h.from + (float(v) - h.from) * h.gone;
+    }
+    return h.now;
+}
+
 void Groove::mix_voice(int track, float *left, float *right, uint32_t from, uint32_t n) {
     const uint32_t began = cycles();
     float mono[kRenderFrames];
@@ -3912,7 +3940,9 @@ void Groove::mix_voice(int track, float *left, float *right, uint32_t from, uint
     // next half way from it. A range ending between the two owes the second to the next one.
     const uint32_t bit = 1u << live_slot, owed = voice_owed_ & bit ? 1u : 0u, m = (n - owed + 1) / 2;
     const float bent = bend(track, n);                 // PITCH
-    const VoiceMoves moves = voice_live_[live_slot] ? voice_moves(track) : VoiceMoves();
+    VoiceMoves moves = voice_live_[live_slot] ? voice_moves(track) : VoiceMoves();
+    moves.hand = hand_place(track, live_slot, n) * (0.012f * float(ENAGA_SAMPLE_RATE));
+    moves.any = moves.any || moves.hand != 0.0f;
     for (int k = 0; k < kVoicePolyphony; k++) {        // only the voices started and not over yet (as mix_keys)
         if (!(voice_live_[live_slot] & (1u << k))) continue;
         SliceVoice &v = voices_[live_slot][k];
@@ -4140,7 +4170,7 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
             if (was <= 0.0f || now <= was) continue;
             const float k = now / was > 8.0f ? 8.0f : now / was;
             const int m = melodic_slot(t);
-            if (t == kDrums) drums_[r].lift(k);
+            if (t == kDrums) (hand_over_ >> r & 1u ? drums_over_ : drums_)[r].lift(k);
             else if (m >= 0 && kind(t) == kBass) { if (bass_row_[m] == r) bass_[m].lift(k); }
             else if (m >= 0) {
                 for (int v = 0; v < kKeyVoices; v++)

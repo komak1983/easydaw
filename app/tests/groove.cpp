@@ -369,6 +369,40 @@ void every_check(Checks &t) {
         t.check(again ? "a drum hit again over itself: no jump" : "a choked drum: no jump", worst <= fresh + 0.02f);
     }
 
+    // An open hat played on its pad rings over the song's closed hats (simon); one of the song's, or a closed hat's pad, is cut as ever.
+    for (int kit : {int(kKitElectro), int(kKitTechno), int(kKitBip), int(kKitAnalog)}) {
+        // the open hat by hand or on step 1; closed hats: the song's from step 2 on, a pad's, both open hats together
+        auto after = [&](bool hand, bool song_open, bool song_closed, bool pad_closed) {
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_instrument(kDrums, kit);
+            g.set_param(kDrums, kHatOpen, kLength, 64);            // (long, to hear it past the cut)
+            g.set_param(kDrums, kHatClosed, kVelocity, 0);         // (the closed one silent: only its cut)
+            if (song_open) g.set_step(kDrums, kHatOpen, 0, true);
+            if (song_closed) g.set_step(kDrums, kHatClosed, 1, true);
+            run_clock(120.0f, 0);
+            run(g, 0.03);
+            if (hand) g.hit(kDrums, kHatOpen, 127);
+            run(g, 0.07);
+            if (pad_closed) g.hit(kDrums, kHatClosed, 127);
+            run(g, 0.06);
+            const double left = peak(run(g, 0.05));
+            enaga::clock::stop();
+            return left;
+        };
+        const double free = after(true, false, false, false), over = after(true, false, true, false), both = after(true, true, true, false);
+        const double cut = after(false, true, true, false), pad = after(true, false, false, true), all = after(true, true, true, true);
+        std::printf("  open hat, kit %d: by hand %.4f, over the song's closed %.4f, with the song's open too %.4f | song's cut %.5f, cut by a pad %.5f, all %.5f\n",
+                    kit, free, over, both, cut, pad, all);
+        t.above("an open hat by hand rings", free, 0.005);
+        t.above("over the song's closed hats", over, 0.7 * free);
+        t.above("and over its open ones", both, 0.7 * free);
+        t.below("the song's own open hat: cut", cut, 0.02 * free);
+        t.below("a closed hat by hand cuts it", pad, 0.02 * free);
+        t.below("and the song's with it", all, 0.02 * free);
+    }
+
     // FORCE: 0 silent, then as a pad's touch (louder and louder all the way), on every kind of track.
     for (int track : {int(kDrums), int(kBass), int(kPad), int(kPiano)}) {
         auto loud = [&](int force) {

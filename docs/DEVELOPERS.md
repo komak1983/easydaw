@@ -125,7 +125,8 @@ ring and plays the block filed 2 blocks earlier; the main context computes the f
 and `draw()` (one pass of the main loop follows every audio interrupt). A heavy block can then take up to 2 blocks'
 time. When the main context is busy elsewhere as a block falls due (a frame, the card, Enaga's menu), `audio()`
 computes it itself, as before, so nothing is ever worse than without the ring. The cost: everything 2.7 ms later,
-by the same amount (the steps keep their timing; Enaga's MIDI and SYNC clock out are now 2.7 ms ahead of the sound).
+by the same amount (the steps keep their timing; Enaga's MIDI and SYNC clock out are ahead of the sound by as much:
+"In time with other machines" below puts them back together).
 `audio_load()` then measures only the copy: the app keeps its own figures (`Ahead::load_average`, `clicks`).
 Emulator check: the same samples as before, 2 blocks later; with 1.3 blocks of work added to every 16th
 (about 1.7 blocks in all), 48 clicks in 2 s without the ring, none with it.
@@ -161,14 +162,32 @@ jobs long. Then:
   context. Changing track loses nothing: what is computed plays, then the track goes live. A pad on a track not open is up to
   three jobs late, once.
 - a track that ducks (POMPE) waits for the drums' own chain; POMPE now listens to the drums at the track's output.
-- MIDI OUT notes wait in a queue and leave as their job is heard. Enaga's own clock out cannot: it is 13.3 ms ahead of the
-  sound (5.3 before). Automations are read as of the job heard, not the one sequenced.
+- MIDI OUT notes wait in a queue and leave as their job is heard. Enaga's own clock out would be 13.3 ms ahead of the sound
+  (16.0 at the output): the steps follow a clock of the app's own instead (below). Automations are read as of the job heard,
+  not the one sequenced.
 
 With everything on at once, in the emulator: 88 to 82 %. Not the 68 % of everything at 256: the open track, sends and master
 are still 128. Normal songs: no change (46, 66 %). Clicks in 1.1 s, the cache's wait imitated in proportion: 28 to 0 (10 at 87 %).
 What did not work: half the background tracks at each job (85 %: each job read nearly all the effects' code again), and
 all of them within one job (82 % but peaks of 166 % and as many clicks as before). Computed in free time, one after the
 other, the cache is kept and the peak is not.
+
+### In time with other machines (`app/lead.hpp`)
+
+Enaga sends MIDI clock and SYNC pulses at the block where its clock reaches the tick, before the sound of that tick is even
+computed. Measured in the emulator, from the byte or the pulse to the sample at the output: 16.0 ms with the lead above; and
+following MIDI or SYNC, the sound 17 to 19 ms behind the master. Any app that computes ahead has this, and even one that doesn't has
+one block (1.33 ms). Nothing in Enaga delays its clock, but nothing says the app must follow its ticks:
+- the steps follow `Lead`, a clock 12 blocks ahead of Enaga's. With CLOCK SRC on INT, PLAY starts `Lead`, and `clock::start()` is called
+  12 blocks later (main context, as Enaga asks): START, the first F8 and the first pulse leave with the first step's sound;
+- after that `Lead` is only sped up or slowed down (8 % for a tick of error) to stay where it should be against
+  `clock::state()`: no tick lost or doubled, and the jitter of an outside clock is smoothed;
+- followed, the first step can't be known in advance: 17 ms late, made up within the first 16th;
+- the app reads `song_clock_.state()` and `.running()`, never `enaga::clock`'s: its positions match what it sequences.
+
+Result: 0.0 ms (SYNC) and -0.3 (the end of the MIDI byte) sending, within 2 ms following, 1 ms of random jitter on the master
+included. HORLOGE OUT / IN add the player's own offset. Limits: the F8s themselves stay on Enaga's blocks (up to 1.33 ms, never
+adding up); a master that stops right before a step may have had it computed already; SYNC only says "stop" by its missing pulses.
 
 ### The ring lends time, it does not make any: high for long
 

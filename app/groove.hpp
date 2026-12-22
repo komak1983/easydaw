@@ -1378,9 +1378,10 @@ public:
     // The whole groove, to keep on the card and bring back (main context). load_from is false for a Song it can't
     // read (another version), and then changes nothing.
     void save_to(Song &song, int tempo) const;
-    void save_head(Song &song, int tempo) const;       // save_to in pieces: all but the movements,
-    void save_movements(Song &song, int track) const;  // then each track's movements
-    bool load_from(Song &song, int *tempo);   // an older song's steps are fitted to version 22 in it first
+    void save_head(Song &song, int tempo, int block = -1) const;       // save_to in pieces: all but the movements,
+    void save_movements(Song &song, int track, int block = -1) const;  // then each track's movements
+    // block (the undo list's): that block's notes and movements, live or not; -1 the live one. Given, load_from leaves the mutes.
+    bool load_from(Song &song, int *tempo, int block = -1);   // an older song's steps are fitted to version 22 in it first
 
     // Plays a row now (a pad), velocity 1-127; release() ends a held bass note. render() does it at its next block.
     void hit(int track, int row, int velocity);
@@ -1548,6 +1549,7 @@ private:
     };
     Pattern base_ = {};                         // the live pattern until init() makes the store (and while a file loads)
     Pattern *pat_ = &base_;                     // (not volatile: read at every step and note, a reload each time cost 2 points)
+    Pattern *pattern_of(int b) const { return b < 0 || b >= kBlocks || b == live_ || !mem_ ? pat_ : const_cast<Groove *>(this)->slot(b); }
     Pattern *slot(int b) { return reinterpret_cast<Pattern *>(mem_ + 16 + uint32_t(b) * pattern_bytes_); }
     // The drums' pages past each bar's first (see step_id): their notes, their counts, their movements.
     volatile int8_t synth_val_[kSynthLanes] = {};

@@ -495,13 +495,14 @@ void Groove::save_to(Song &song, int tempo) const {
 
 // One track's movements (most of a Song: 7.7 KB a track), for a look in pieces (the undo list: a whole Song read and
 // compared at once empties the processor's cache under the audio, docs/DEVELOPERS.md).
-void Groove::save_movements(Song &song, int t) const {
+void Groove::save_movements(Song &song, int t, int block) const {
     if (t < 0 || t >= kTrackCount) return;
-    __builtin_memcpy(song.movements[t], const_cast<const int8_t *>(&pat_->movement_[t][0][0][0]), sizeof song.movements[t]);
+    __builtin_memcpy(song.movements[t], const_cast<const int8_t *>(&pattern_of(block)->movement_[t][0][0][0]), sizeof song.movements[t]);
 }
 
 // All but the movements (those left as they are in `song`).
-void Groove::save_head(Song &song, int tempo) const {
+void Groove::save_head(Song &song, int tempo, int block) const {
+    const Pattern *const from_block = pattern_of(block);
     {
         uint8_t *const bytes = reinterpret_cast<uint8_t *>(&song);
         constexpr uint32_t from = __builtin_offsetof(Song, movements), to = from + sizeof(Song::movements);
@@ -516,7 +517,7 @@ void Groove::save_head(Song &song, int tempo) const {
             song.steps_per_bar[t][r] = uint8_t(steps_per_bar(t, r));
         }
         for (int r = 0; r < kRows; r++) {
-            for (int b = 0; b < kBars; b++) song.rows[t][r][b] = pat_->rows_[t][r][b];
+            for (int b = 0; b < kBars; b++) song.rows[t][r][b] = from_block->rows_[t][r][b];
             for (int p = 0; p < kParamCount; p++) song.params[t][r][p] = param_[t][r][p];
         }
     }
@@ -529,29 +530,31 @@ void Groove::save_head(Song &song, int tempo) const {
     for (int t = kToneTracks; t < kToneSlots; t++)       // the voices' (version 24)
         for (int k = 0; k < kToneSettings; k++) {
             song.voice_tones[t - kToneTracks][k] = tone_[t][k];
-            for (int st = 0; st < kMaxSteps; st++) song.voice_tone_movements[t - kToneTracks][k][st] = pat_->tone_moves_[t][k][st];
+            for (int st = 0; st < kMaxSteps; st++) song.voice_tone_movements[t - kToneTracks][k][st] = from_block->tone_moves_[t][k][st];
         }
     for (int p = 0; p < kParamCount; p++) song.drum_kit[p] = kit_[p];
     for (int t = 0; t < kToneTracks; t++)
         for (int k = 0; k < kToneSettings; k++) {
             song.tones[t][k] = tone_[t][k];
-            for (int st = 0; st < kMaxSteps; st++) song.tone_movements[t][k][st] = pat_->tone_moves_[t][k][st];
+            for (int st = 0; st < kMaxSteps; st++) song.tone_movements[t][k][st] = from_block->tone_moves_[t][k][st];
         }
     for (int t = 0; t < kTrackCount; t++)
         for (int r = 0; r < kRows; r++)
-            for (int b = 0; b < kBars; b++) song.counts[t][r][b] = pat_->count_[t][r][b], song.stretches[t][r][b] = pat_->stretch_[t][r][b];
+            for (int b = 0; b < kBars; b++) song.counts[t][r][b] = from_block->count_[t][r][b], song.stretches[t][r][b] = from_block->stretch_[t][r][b];
     for (int p = kMasterCount; p < kMasterAll; p++) {
         const int k = p - kMasterCount, start = master_start(p);
         song.more_master[k] = int8_t(master_[p] - start);
         for (int st = 0; st < kMaxSteps; st++) {
-            const int m = pat_->master_movement_[p][st];
+            const int m = from_block->master_movement_[p][st];
             song.more_master_movements[k][st] = int8_t(m == kNoMovement ? 0 : m + 1);
         }
     }
     for (int p = 0; p < kMasterCount; p++) {
         song.master[p] = master_[p];
-        for (int st = 0; st < kMaxSteps; st++) song.master_movements[p][st] = pat_->master_movement_[p][st];
+        for (int st = 0; st < kMaxSteps; st++) song.master_movements[p][st] = from_block->master_movement_[p][st];
     }
+    if (block >= 0 && block != live_ && ((tone_set_ >> block) & 1))   // another block than the live one: its own GAMME, TONALITE
+        song.master[kMasterScale] = block_tone_[block][0], song.master[kMasterKey] = block_tone_[block][1];
     song.volume = volume_;
     song.echo_time = echo_time_;
     for (int t = 0; t < kTrackCount; t++) song.instruments[t] = instrument_[t], song.kinds[t] = uint8_t(kind_[t] + 1);
@@ -559,16 +562,16 @@ void Groove::save_head(Song &song, int tempo) const {
     for (int r = 0; r < kRows; r++) song.split_cuts[r] = split_cuts_[r];
     song.mutes = 0;
     for (int t = 0; t < kTrackCount; t++) song.mutes = uint8_t(song.mutes | (muted_[t] ? 1u << t : 0u));
-    for (int st = 0; st < kMaxSteps; st++) song.mute_set[st] = pat_->mute_set_[st], song.mute_on[st] = pat_->mute_on_[st];
+    for (int st = 0; st < kMaxSteps; st++) song.mute_set[st] = from_block->mute_set_[st], song.mute_on[st] = from_block->mute_on_[st];
     for (int t = 0; t < kTrackCount; t++) song.octaves[t] = octave_[t];
     for (int t = 0; t < kTrackCount; t++) {
         song.track_volume[t] = track_volume_[t];
         song.track_pan[t] = track_pan_[t];
         for (int b = 0; b < 2; b++) song.track_eq[b][t] = eq_[b][t];
         for (int st = 0; st < kMaxSteps; st++) {
-            song.volume_movements[t][st] = pat_->volume_movement_[t][st];
-            song.pan_movements[t][st] = pat_->pan_movement_[t][st];
-            for (int b = 0; b < 2; b++) song.eq_movements[b][t][st] = pat_->eq_movement_[b][t][st];
+            song.volume_movements[t][st] = from_block->volume_movement_[t][st];
+            song.pan_movements[t][st] = from_block->pan_movement_[t][st];
+            for (int b = 0; b < 2; b++) song.eq_movements[b][t][st] = from_block->eq_movement_[b][t][st];
         }
     }
 }
@@ -1091,7 +1094,9 @@ void to_v33(Song &song) {
     song.version = kSongVersion;
 }
 
-bool Groove::load_from(Song &song, int *tempo) {
+bool Groove::load_from(Song &song, int *tempo, int block) {
+    Pattern *const to = pattern_of(block);
+    const bool other = block >= 0 && block != live_;   // (the undo list: a block that isn't the live one)
     col_changed();
     master_hand_on_ = 0;
     if (song.magic == kSongMagic && song.version == kSongVersionV24) to_v25(song);
@@ -1106,23 +1111,24 @@ bool Groove::load_from(Song &song, int *tempo) {
     if (song.magic != kSongMagic || song.version != kSongVersion) return false;
     fit_steps(song);
     for (int t = 0; t < kTrackCount; t++) {
-        set_length(t, song.lengths[t][0] ? song.lengths[t][0] : kSteps);
         for (int r = 0; r < kRows; r++) {
-            pat_->per_bar_[t][r] = kSteps;
+            const int n = song.lengths[t][0] ? song.lengths[t][0] : kSteps;   // (the track's, every row the same)
+            to->length_[t][r] = uint8_t(n > kMaxSteps ? kMaxSteps : n);
+            to->per_bar_[t][r] = kSteps;
             for (int b = 0; b < kBars; b++) {
                 const int s = song.stretches[t][r][b], n = song.counts[t][r][b];
-                pat_->stretch_[t][r][b] = uint8_t(s < 1 || s > kMaxStretch ? kSteps : s);
-                const int most = pat_->stretch_[t][r][b] < kSteps ? pat_->stretch_[t][r][b] : kSteps;
-                pat_->count_[t][r][b] = uint8_t(n < 1 ? most : n > most ? most : n);
+                to->stretch_[t][r][b] = uint8_t(s < 1 || s > kMaxStretch ? kSteps : s);
+                const int most = to->stretch_[t][r][b] < kSteps ? to->stretch_[t][r][b] : kSteps;
+                to->count_[t][r][b] = uint8_t(n < 1 ? most : n > most ? most : n);
             }
         }
         for (int r = 0; r < kRows; r++) {
-            for (int b = 0; b < kBars; b++) pat_->rows_[t][r][b] = song.rows[t][r][b];
+            for (int b = 0; b < kBars; b++) to->rows_[t][r][b] = song.rows[t][r][b];
             for (int p = 0; p < kParamCount; p++) {
                 param_[t][r][p] = clamp_param(p, song.params[t][r][p]);
                 for (int st = 0; st < kMaxSteps; st++) {
                     const int m = song.movements[t][r][p][st];
-                    pat_->movement_[t][r][p][st] = m == kNoMovement ? int8_t(kNoMovement) : clamp_move(p, m);
+                    to->movement_[t][r][p][st] = m == kNoMovement ? int8_t(kNoMovement) : clamp_move(p, m);
                 }
             }
         }
@@ -1140,7 +1146,7 @@ bool Groove::load_from(Song &song, int *tempo) {
             tone_[t][k] = int8_t(v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
             for (int st = 0; st < kMaxSteps; st++) {
                 const int m = voice ? song.voice_tone_movements[t - kToneTracks][k][st] : song.tone_movements[t][k][st];
-                pat_->tone_moves_[t][k][st] = int8_t(m == kNoMovement ? kNoMovement : m < 0 ? 0 : m > kSoundMax ? kSoundMax : m);
+                to->tone_moves_[t][k][st] = int8_t(m == kNoMovement ? kNoMovement : m < 0 ? 0 : m > kSoundMax ? kSoundMax : m);
             }
         }
     for (int p = kMasterCount; p < kMasterAll; p++) {
@@ -1148,18 +1154,19 @@ bool Groove::load_from(Song &song, int *tempo) {
         set_master(p, song.more_master[k] + start);
         for (int st = 0; st < kMaxSteps; st++) {
             const int m = song.more_master_movements[k][st];
-            pat_->master_movement_[p][st] = m == 0 ? int8_t(kNoMovement) : clamp_master(p, m - 1);
+            to->master_movement_[p][st] = m == 0 ? int8_t(kNoMovement) : clamp_master(p, m - 1);
         }
     }
     for (int p : {int(kMasterVowel), int(kMasterRadio), int(kMasterVinyl)}) {   // gone (simon didn't like them)
         set_master(p, 0);
-        clear_master_movements(p);
+        for (int st = 0; st < kMaxSteps; st++) to->master_movement_[p][st] = int8_t(kNoMovement);
     }
     for (int p = 0; p < kMasterCount; p++) {
-        set_master(p, song.master[p]);
+        if (other && (p == kMasterScale || p == kMasterKey)) block_tone_[block][p == kMasterKey] = clamp_master(p, song.master[p]);
+        else set_master(p, song.master[p]);
         for (int st = 0; st < kMaxSteps; st++) {
             const int m = song.master_movements[p][st];
-            pat_->master_movement_[p][st] = m == kNoMovement ? int8_t(kNoMovement) : clamp_master(p, m);
+            to->master_movement_[p][st] = m == kNoMovement ? int8_t(kNoMovement) : clamp_master(p, m);
         }
     }
     set_volume(kVolumeStart);                        // the unit's VOLUME knob is the global volume
@@ -1173,8 +1180,8 @@ bool Groove::load_from(Song &song, int *tempo) {
         if (song.drum_kits[r] && song.drum_sounds[r]) set_drum(r, song.drum_kits[r] - 1, song.drum_sounds[r] - 1);
     for (int r = 0; r < kRows; r++) split_cuts_[r] = song.split_cuts[r];
     apply_cuts();
-    for (int t = 0; t < kTrackCount; t++) muted_[t] = (song.mutes >> t) & 1u;
-    for (int st = 0; st < kMaxSteps; st++) { pat_->mute_set_[st] = song.mute_set[st]; pat_->mute_on_[st] = song.mute_on[st]; }
+    if (block < 0) for (int t = 0; t < kTrackCount; t++) muted_[t] = (song.mutes >> t) & 1u;   // (undo: the mutes stay, they are for the stage)
+    for (int st = 0; st < kMaxSteps; st++) { to->mute_set_[st] = song.mute_set[st]; to->mute_on_[st] = song.mute_on[st]; }
     for (int t = 0; t < kTrackCount; t++) set_octave(t, song.octaves[t]);
     for (int t = 0; t < kTrackCount; t++) {
         set_track_volume(t, song.track_volume[t]);
@@ -1182,11 +1189,11 @@ bool Groove::load_from(Song &song, int *tempo) {
         for (int b = 0; b < 2; b++) set_mix(t, kMixLow + b, song.track_eq[b][t]);
         for (int st = 0; st < kMaxSteps; st++) {
             const int v = song.volume_movements[t][st], p = song.pan_movements[t][st];
-            pat_->volume_movement_[t][st] = int8_t(v == kNoMovement ? kNoMovement : v < 0 ? 0 : v > kTrackVolumeMax ? kTrackVolumeMax : v);
-            pat_->pan_movement_[t][st] = int8_t(p == kNoMovement ? kNoMovement : p < -kPanMax ? -kPanMax : p > kPanMax ? kPanMax : p);
+            to->volume_movement_[t][st] = int8_t(v == kNoMovement ? kNoMovement : v < 0 ? 0 : v > kTrackVolumeMax ? kTrackVolumeMax : v);
+            to->pan_movement_[t][st] = int8_t(p == kNoMovement ? kNoMovement : p < -kPanMax ? -kPanMax : p > kPanMax ? kPanMax : p);
             for (int b = 0; b < 2; b++) {
                 const int e = song.eq_movements[b][t][st];
-                pat_->eq_movement_[b][t][st] = int8_t(e == kNoMovement ? kNoMovement : e < -kEqMax ? -kEqMax : e > kEqMax ? kEqMax : e);
+                to->eq_movement_[b][t][st] = int8_t(e == kNoMovement ? kNoMovement : e < -kEqMax ? -kEqMax : e > kEqMax ? kEqMax : e);
             }
         }
     }

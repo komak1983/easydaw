@@ -1935,6 +1935,7 @@ private:
     Blur voice_blur_[3];                              // FLOU, each voice track's own, right after the voice
     uint32_t voice_blur_tail_[3] = {};                // (frames its tail still sounds)
     float voice_blur_amt_[3] = {};                    // (its amount, gliding)
+    float voice_blur_out_[kVoiceTracks] = {1.0f, 1.0f, 1.0f};   // (its level: 0 with the processor near full)
     volatile int8_t sound_[kTrackCount][kSoundSettings] = {};   // set in the constructor
     volatile int8_t master_[kMasterAll] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, kMasterLengthStart, 0, 0, 0, 0, 0, 16, 16, 0};
     volatile int master_head_ = -1;

@@ -1829,11 +1829,13 @@ EASYDAW_STEP_CODE void Groove::start(int track, int row, float velocity, int ste
                 }
             const int cap = pad ? kPadVoices : kPianoVoices, lean = lean_ == 0 ? kRows : lean_ == 1 ? 7 : 5;
             const int own = cap < lean ? cap : lean, every = lean_ > 1 ? 12 : kMelodicBudget;
-            int over = sounding + 1 - own, over_all = all + 1 - every;
+            int over = sounding + 1 - own, over_all = all + 1 - every, gone = 0;
+            const int full = sounding + 1 - cap, full_all = all + 1 - kMelodicBudget;   // (lean_ takes tails only, never a held note)
             // This track's oldest first: its tails, then (its own cap only) its held notes; the sequencer's before
             // the notes played live on the pads (simon: the live ones come first).
             // A sequencer's note never takes a live one still held: with the cap full of those, it isn't played (simon).
-            for (int pass = 0; pass < (step == -1 ? 4 : 3) && over > 0; pass++)
+            for (int pass = 0; pass < (step == -1 ? 4 : 3) && over > 0; pass++) {
+                if (pass == 2) over = over < full - gone ? over : full - gone;
                 while (over > 0) {
                     const bool live_ok = pass & 1, held_ok = pass >= 2;
                     int pick = -1;
@@ -1842,11 +1844,13 @@ EASYDAW_STEP_CODE void Groove::start(int track, int row, float velocity, int ste
                             (pick < 0 || int32_t(key_order_[m][r] - key_order_[m][pick]) < 0)) pick = r;
                     if (pick < 0) break;
                     away(m, pick);
-                    over--, over_all--;
+                    over--, over_all--, gone++;
                 }
+            }
             for (int s = 0; s < kMelodicCount && over_all > 0; s++)   // then the other tracks' tails (all three together)
                 for (int r = 0; r < kRows && over_all > 0; r++)
-                    if (s != m && on(s, r) && !held(s, r)) away(s, r), over_all--;
+                    if (s != m && on(s, r) && !held(s, r)) away(s, r), over_all--, gone++;
+            over_all = over_all < full_all - gone ? over_all : full_all - gone;
             if ((over_all > 0 && arp_gate_ == 0) || over > 0) return;   // (an arpeggio's note: one at a time, the last let go: never left out)
             hurried_[m] = uint8_t(hurried_[m] & ~(1u << row));
             live_keys_[m] = uint8_t(step == -1 ? live_keys_[m] | (1u << row) : live_keys_[m] & ~(1u << row));
@@ -2002,10 +2006,19 @@ EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, i
     // A free voice, or else the one playing longest: 6 at most (grains cost), the LOOPER's 8 sounds 8.
     int pick = 0;
     SliceVoice *voices = voices_[slot];
-    const int players = lean_ > 1 ? (mode == kLoop ? 4 : 2) : lean_ > 0 ? (mode == kLoop ? 6 : 3) : mode == kLoop ? kVoicePolyphony : 6;
+    const int players = mode == kLoop ? kVoicePolyphony : 6;
     for (int v = 0; v < players; v++) {
         if (!voices[v].active()) { pick = v; break; }
         if (voices[v].age() > voices[pick].age()) pick = v;
+    }
+    if (lean_ > 0 && mode != kLoop) {                    // the processor near full: past 3 at once (2), a tail makes room, never a held one
+        int sounding = 0, tail = -1;
+        for (int v = 0; v < players; v++)
+            if (voices[v].active()) {
+                sounding++;
+                if (!voices[v].going() && (tail < 0 || voices[v].age() > voices[tail].age())) tail = v;
+            }
+        if (tail >= 0 && sounding >= (lean_ > 1 ? 2 : 3)) pick = tail;
     }
     voice_live_[slot] |= uint8_t(1u << pick);            // (mix_voice and update_loops look only at these)
     voices[pick].start(data, length_of, from, to, enaga::dsp::semitones(semitones),
@@ -3383,12 +3396,21 @@ void Groove::mix_voice(int track, float *left, float *right, uint32_t from, uint
     }
     if (m > 0) {
         if (any) voice_motion(track, live_slot, half, m);   // UNISSON, TREMOLO
-        if (flou_tail > 0 && lean_ < 2) {
+        const float blur_to = lean_ < 2 ? 1.0f : 0.0f, blur_from = voice_blur_out_[live_slot];   // (the processor near full: left out, faded over a block)
+        voice_blur_out_[live_slot] = blur_to;
+        if (flou_tail > 0 && (blur_to > 0.0f || blur_from > 0.0f)) {
             float wet[kRenderFrames / 2 + 1];
             const float from = flou_now, step = (flou - from) / float(m);   // (the amount glides across the block)
             float g = from;
             for (uint32_t i = 0; i < m; i++) g += step, wet[i] = half[i] * g;
-            voice_blur_[live_slot].process(wet, half, m);
+            if (blur_to == 1.0f && blur_from == 1.0f) {
+                voice_blur_[live_slot].process(wet, half, m);
+            } else {
+                float blur[kRenderFrames / 2 + 1] = {};
+                voice_blur_[live_slot].process(wet, blur, m);
+                easydaw_ramp(blur, m, blur_from, (blur_to - blur_from) / float(m));
+                enaga_add(half, blur, int(m));
+            }
             flou_tail = flou_tail > 2 * m ? flou_tail - 2 * m : 0;
         }
         flou_now = flou;

@@ -3723,10 +3723,10 @@ public:
         // (computed ahead, app/ahead.hpp: a job may take up to 1500, three blocks' time for its two).
         const uint32_t load = ahead_.load_average(), top = ahead_.load_max(true);
         const int lean = groove_.lean();
-        // Only when really near full (simon, twice: it cut too many notes; the sound is lighter now): a block close to its time, or a high average.
-        if ((load > 900 || top > 1425) && lean < 2) { groove_.set_lean(2); calm_since_ = ms; }
-        else if ((load > 820 || top > 1275) && lean < 1) { groove_.set_lean(1); calm_since_ = ms; }
-        else if (load > 750 || top > 1125) calm_since_ = ms;
+        // Only when really near full (simon, twice: it cut too many notes; the sound is lighter now; no click up to 85 % in the emulator): a block close to its time, or a high average.
+        if ((load > 890 || top > 1425) && lean < 2) { groove_.set_lean(2); calm_since_ = ms; }
+        else if ((load > 840 || top > 1275) && lean < 1) { groove_.set_lean(1); calm_since_ = ms; }
+        else if (load > 780 || top > 1125) calm_since_ = ms;
         else if (lean > 0 && ms - calm_since_ > 2000) { groove_.set_lean(lean - 1); calm_since_ = ms; }   // 2 s calm
         if (ms - profiled_at_ >= 1000) {       // each second: what each part of the sound cost (F3's bottom line)
             profiled_at_ = ms;

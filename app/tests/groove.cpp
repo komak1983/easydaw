@@ -3246,6 +3246,22 @@ void every_check(Checks &t) {
         t.check("PUNCH never louder", pu <= p0 * 1.02 && pd <= p0 * 1.02);
     }
 
+    // The processor near full (lean): a chord held and a melody over it stay whole, only tails go.
+    {
+        for (int lean = 0; lean < 3; lean++) {
+            enaga::clock::stop();
+            Groove *g = new Groove;
+            g->init();
+            for (int tr = 0; tr < kTrackCount; tr++) g->clear_track(tr);
+            g->set_lean(lean);
+            for (int r = 0; r < 6; r++) { g->hit(kPad, r, 100); (void)run(*g, 0.03); }
+            (void)run(*g, 0.3);
+            int held = 0;
+            for (int r = 0; r < 6; r++) held += g->row_sounding(kPad, r) ? 1 : 0;
+            t.check("lean: 6 notes held all stay", held == 6);
+            delete g;
+        }
+    }
     // ENV FILTRE: a note opening the filter by octaves is a sweep, never a burst (the filter ran away: full level,
     // from one frame to the next the other way).
     {

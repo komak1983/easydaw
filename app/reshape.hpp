@@ -36,6 +36,9 @@ public:
     static uint32_t length(uint32_t n, const Shape &s) { return s.frames ? s.frames : uint32_t(float(n) * s.stretch + 0.5f); }
     // periods: find_pitch's, if it is known already (VOIX).
     void begin(const float *in, uint32_t n, const Shape &shape, float *out, uint32_t max, const uint16_t *periods = nullptr);
+    // Called about every half millisecond inside a long step (TENU's), if set: the sound's own jobs go on meanwhile.
+    void (*rest_with)(void *) = nullptr;
+    void *rest_of = nullptr;
     bool step();                                       // false once all is there
     bool working() const { return busy_; }
     uint32_t ready() const { return made_; }
@@ -84,11 +87,24 @@ private:
     uint32_t *mark_ = nullptr;
     uint32_t dice_ = 1, mark_was_ = 0, high_was_[2] = {};
 
+    // begin()'s work, in this order (prepare).
+    enum Stage : uint8_t { kTable, kLoudest, kFindHits, kPeriods, kMarks, kReady };
+    static constexpr uint32_t kSomeBlocks = 64;        // looked at in one go
+    Stage stage_ = kReady;
+    uint32_t stage_at_ = 0, quiet_ = 0;
+    const uint16_t *given_ = nullptr;
+    float cut_ = 1.0f, top_ = 0.0f, past_[16] = {}, sharp_ = 0.0f, last_ = 0.0f, mark_next_ = 0.0f;
+    bool mark_voiced_ = false;
+    void rest() const { if (rest_with) rest_with(rest_of); }
+    void prepare();
+    void make_table(int from, int to);
+    void find_loudest();
     void find_hits();
+    void start_marks();
     double where(double out, double longer);           // the place in the sound heard at that place of the result, each attack as fast as it was
     double kept(uint32_t hit, double longer) const;    // how long that attack goes at its own speed
     void lay_attacks(float *x, uint32_t at, uint32_t n);
-    void find_marks(const uint16_t *periods);
+    void find_marks();
     float period_at(float at, bool *voiced) const;
     float piece(int64_t from, uint32_t n, float *to) const;   // the sound from there on, silence round it
     void soften(uint32_t from);

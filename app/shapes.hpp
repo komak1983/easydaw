@@ -27,6 +27,7 @@ public:
     bool init(Groove &g, SoundKeeper &keeper);         // (the working memory, from the heap)
     static Set first(int i) { return {uint8_t(2 * (i < kRows ? Shape::kHits : Shape::kHeld)), 0, 100, 0, 0.0f, 0, 0}; }
 
+    void rest_with(void (*f)(void *), void *of) { work_.rest_with = f, work_.rest_of = of; }   // (Reshaper: during a long step)
     const Set &at(int i) const { return kept_.set[i]; }
     static constexpr int kWays = 6;
     static bool fits(uint32_t n, uint32_t fit) { return fit >= n / 4u && fit <= n * 4u && fit <= kMost && fit > 1; }

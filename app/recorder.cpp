@@ -103,8 +103,27 @@ static uint32_t past_key_click(const float *in, uint32_t frames) {
     return from;
 }
 
+// The same at the other end: stopped by hand, the recording ends on the key's click, and the silence before it was kept (simon). A
+// burst of 15 ms at most in the last 150 ms, nothing for 135 ms before it, is left out. A recording that ended by itself has
+// half a second of quiet there: its last sound, however short, is never taken for a click. Returns the end of the search.
+static uint32_t before_key_click(const float *in, uint32_t from, uint32_t frames) {
+    constexpr uint32_t kLate = 7200, kBurst = 720, kBefore = 7200;
+    float peak = 0.0f;
+    if (frames < from + kLate + kBefore) return frames;
+    for (uint32_t i = from; i < frames - kLate - kBefore; i++)   // (what is before both, the sound)
+        if (magnitude(in[i]) > peak) peak = magnitude(in[i]);
+    if (peak < kSilent) return frames;
+    const float gate = peak * (1.0f / 16.0f);
+    uint32_t last = frames - 1;
+    while (last >= frames - kLate && magnitude(in[last]) < gate) last--;
+    if (last < frames - kLate) return frames;          // (no click)
+    for (uint32_t i = last - kBefore; i + kBurst < last; i++) if (magnitude(in[i]) >= gate) return frames;
+    return last - kBurst;
+}
+
 uint32_t trim(const float *in, uint32_t frames, float *out, uint32_t max) {
     const uint32_t from = past_key_click(in, frames);
+    frames = before_key_click(in, from, frames);
     float peak = 0.0f;
     for (uint32_t i = from; i < frames; i++)
         if (magnitude(in[i]) > peak) peak = magnitude(in[i]);

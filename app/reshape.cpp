@@ -55,48 +55,75 @@ void Reshaper::begin(const float *in, uint32_t n, const Shape &shape, float *out
     // The way back to the pitch asked: a low-pass at the narrower of both rates, 32 points, 128 places between two of them.
     const bool cloud = shape.way == Shape::kHeld && shape.dirty;
     read_by_ = cloud ? 0.5f * pitch_ : pitch_;
-    const float cut = read_by_ > 1.0f ? 0.94f / read_by_ : 0.94f;
-    for (int p = 0; p <= EASYDAW_PHASES; p++) {
-        float *h = table_ + p * EASYDAW_TAPS, sum = 0.0f;
-        for (int k = 0; k < EASYDAW_TAPS; k++) {
-            const float t = float(k - (EASYDAW_TAPS / 2 - 1)) - float(p) / float(EASYDAW_PHASES), a = enaga::dsp::pi * cut * t;
-            const float w = 0.5f + 0.5f * enaga::dsp::sin_turns(0.25f + t / float(EASYDAW_TAPS));
-            h[k] = (magnitude(t) < 1e-4f ? 1.0f : enaga::dsp::sin_turns(0.5f * cut * t) / a) * w;
-            sum += h[k];
-        }
-        for (int k = 0; k < EASYDAW_TAPS; k++) h[k] /= sum;
-    }
+    cut_ = read_by_ > 1.0f ? 0.94f / read_by_ : 0.94f;
     for (int k = 0; k < EASYDAW_TAPS / 2 - 1; k++) mid_[k] = 0.0f;
     mid_n_ = EASYDAW_TAPS / 2 - 1;
     read_ = 0.0;
     for (int i = 0; i < kSize; i++) add_[i] = 0.0f, was_[i] = 0.0f, spec_[i] = 0.0f;
     cloud_half_ = false;
     if (cloud) frame_ = 0;
-    find_hits();
-    if (shape.way == Shape::kVoice) find_marks(periods);
+    given_ = periods;
+    stage_ = kTable, stage_at_ = 0;                    // (the rest of it a little at a time: step)
     voice_out_ = trip_end_ = 0.0, trip_ = 0;
     const float longer = magnitude(enaga::dsp::log2(shape.stretch)) * 0.5f, higher = magnitude(float(shape.semitones)) * (1.0f / 24.0f);
     pushed_ = longer > higher ? longer : higher;
     note_on_ = false, mark_at_ = 0, dice_ = 1, mark_was_ = high_was_[0] = high_was_[1] = 0xffffffffu;
 }
 
+// What a result needs first, a little at a time (a millisecond at most): with a loaded song playing, the main context must be back
+// to the sound's own jobs soon.
+void Reshaper::prepare() {
+    if (stage_ == kTable) {
+        const int to = int(stage_at_) + 8 < EASYDAW_PHASES + 1 ? int(stage_at_) + 8 : EASYDAW_PHASES + 1;
+        make_table(int(stage_at_), to);
+        stage_at_ = uint32_t(to);
+        if (to > EASYDAW_PHASES) stage_ = kLoudest, stage_at_ = 0, top_ = 0.0f;
+    } else if (stage_ == kLoudest) find_loudest();
+    else if (stage_ == kFindHits) find_hits();
+    else if (stage_ == kPeriods) {                     // (of a drum's sound: a voice's, a loop's are known)
+        constexpr uint32_t some = 2;
+        const uint32_t to = stage_at_ + some < periods_ ? stage_at_ + some : periods_;
+        find_pitch(in_ + stage_at_ * kPitchHop, n_ - stage_at_ * kPitchHop, period_tab_ + stage_at_, to - stage_at_);
+        stage_at_ = to;
+        if (to == periods_) start_marks();
+    } else find_marks();
+}
+void Reshaper::make_table(int from, int to) {
+    for (int p = from; p < to; p++) {
+        float *h = table_ + p * EASYDAW_TAPS, sum = 0.0f;
+        for (int k = 0; k < EASYDAW_TAPS; k++) {
+            const float t = float(k - (EASYDAW_TAPS / 2 - 1)) - float(p) / float(EASYDAW_PHASES), a = enaga::dsp::pi * cut_ * t;
+            const float w = 0.5f + 0.5f * enaga::dsp::sin_turns(0.25f + t / float(EASYDAW_TAPS));
+            h[k] = (magnitude(t) < 1e-4f ? 1.0f : enaga::dsp::sin_turns(0.5f * cut_ * t) / a) * w;
+            sum += h[k];
+        }
+        for (int k = 0; k < EASYDAW_TAPS; k++) h[k] /= sum;
+    }
+}
+
 // Where the hits start: 1.3 ms blocks of what is sharp in the sound, one well over the 20 ms before it.
-void Reshaper::find_hits() {
-    hits_ = 0;
-    const uint32_t blocks = n_ / kBlock;
-    float past[16] = {}, sum = 0.0f, top = 0.0f, last = 0.0f;
-    for (uint32_t b = 0; b < blocks; b += 8) {         // (the loudest, roughly)
+void Reshaper::find_loudest() {                        // (roughly)
+    const uint32_t blocks = n_ / kBlock, to = stage_at_ + 8 * kSomeBlocks < blocks ? stage_at_ + 8 * kSomeBlocks : blocks;
+    float top = top_;
+    for (uint32_t b = stage_at_; b < to; b += 8) {
         const float *x = in_ + b * kBlock;
         float e = 0.0f;
         for (uint32_t i = 1; i < kBlock; i++) { const float d = x[i] - 0.9f * x[i - 1]; e += d * d; }
         top = e > top ? e : top;
     }
-    uint32_t quiet = 40;
-    for (uint32_t b = 0; b < blocks && hits_ < kMostHits; b++) {
+    top_ = top, stage_at_ = to;
+    if (to < blocks) return;
+    stage_ = kFindHits, stage_at_ = 0, hits_ = 0, quiet_ = 40, sharp_ = last_ = 0.0f;
+    for (float &p : past_) p = 0.0f;
+}
+void Reshaper::find_hits() {
+    const uint32_t blocks = n_ / kBlock, to = stage_at_ + kSomeBlocks < blocks ? stage_at_ + kSomeBlocks : blocks;
+    float sum = sharp_, last = last_;
+    for (uint32_t b = stage_at_; b < to && hits_ < kMostHits; b++) {
         const float *x = in_ + b * kBlock;
         float e = 0.0f;
         for (uint32_t i = 0; i < kBlock; i++) { const float d = x[i] - 0.9f * last; e += d * d, last = x[i]; }
-        if (quiet >= 40 && e > 0.003f * top && e > 6.0f * (sum * (1.0f / 16.0f))) {
+        if (quiet_ >= 40 && e > 0.003f * top_ && e > 6.0f * (sum * (1.0f / 16.0f))) {
             // Its very start, within the block before and this one: where it first goes over a tenth of its peak.
             const uint32_t from = b > 0 ? (b - 1) * kBlock : 0;
             float peak = 0.0f;
@@ -104,17 +131,23 @@ void Reshaper::find_hits() {
             for (uint32_t i = from; i < (b + 1) * kBlock; i++) peak = magnitude(in_[i]) > peak ? magnitude(in_[i]) : peak;
             while (at < b * kBlock && magnitude(in_[at]) < 0.15f * peak) at++;
             hit_[hits_++] = at > 96 ? at - 96 : 0;      // (2 ms before)
-            quiet = 0;
+            quiet_ = 0;
         }
-        quiet++;
-        sum += e - past[b & 15], past[b & 15] = e;
+        quiet_++;
+        sum += e - past_[b & 15], past_[b & 15] = e;
         sum = sum < 0.0f ? 0.0f : sum;
     }
+    sharp_ = sum, last_ = last, stage_at_ = to;
+    if (to < blocks && hits_ < kMostHits) return;
     if (hits_ == 0 || hit_[0] > 0) {                   // what comes before the first one: a piece of its own
         for (uint32_t i = hits_ < kMostHits ? hits_ : kMostHits - 1; i > 0; i--) hit_[i] = hit_[i - 1];
         hit_[0] = 0, hits_ += hits_ < kMostHits ? 1 : 0;
     }
     hit_[hits_] = n_;
+    if (shape_.way != Shape::kVoice) { stage_ = kReady; return; }
+    periods_ = n_ / kPitchHop < kMostPeriods ? n_ / kPitchHop : kMostPeriods;
+    if (given_) __builtin_memcpy(period_tab_, given_, periods_ * sizeof(uint16_t));
+    if (given_ || periods_ == 0) start_marks(); else stage_ = kPeriods, stage_at_ = 0;
 }
 
 // The dirty VOIX and TENU can come out louder: what goes over 0.8 is bent under 1 (the card keeps no more).
@@ -148,6 +181,7 @@ void Reshaper::emit(const float *x, uint32_t n) {
     const uint32_t done = uint32_t(read_);
     for (uint32_t i = done; i < mid_n_; i++) mid_[i - done] = mid_[i];
     mid_n_ -= done, read_ -= double(done);
+    rest();
     if (shape_.way == Shape::kHeld && shape_.dirty) lay_grains(from), lay_over(from);
     soften(from);
     busy_ = made_ < want_;
@@ -198,9 +232,11 @@ void Reshaper::step_held() {
     piece(at - kHop, kSize, own_);
     easydaw_windowed(own_, window_, was_, kSize);
     fft_.forward(was_, was_);
+    rest();
     piece(at, kSize, own_);
     easydaw_windowed(own_, window_, now_, kSize);
     fft_.forward(now_, now_);
+    rest();
     constexpr int half = kSize / 2;
     const float low = now_[0], high = now_[1];
     now_[1] = 0.0f;
@@ -228,14 +264,17 @@ void Reshaper::step_held() {
         }
     }
     fill(half);
+    rest();
     easydaw_turned(now_, turn_, spec_, half);
     spec_[0] = low, spec_[1] = high;
     fft_.inverse(spec_, own_);
+    rest();
     spec_[1] = 0.0f;
     easydaw_add_times(add_, own_, window_, 8.0f * float(kHop) / (3.0f * float(kSize)), kSize);
     if (j >= kSize / kHop / 2) {
         __builtin_memcpy(own_, add_, kHop * sizeof(float));
         lay_attacks(own_, uint32_t(j - kSize / kHop / 2) * kHop, kHop);
+        rest();
         emit(own_, kHop);
     }
     for (int i = 0; i < kSize - kHop; i++) add_[i] = add_[i + kHop];
@@ -290,12 +329,14 @@ void Reshaper::step_cloud() {
         const int64_t at = int64_t(centre) - kSize;
         piece(at - kHalfBand, 2 * kSize + 2 * kHalfBand, wide_);
         for (int i = 0; i < kSize; i++) {              // every other point, what is over 12 kHz taken off first
+            if ((i & 511) == 511) rest();
             const float *x = wide_ + 2 * i + kHalfBand;
             float y = 0.5f * x[0];
             for (int k = 0; k < (kHalfBand + 1) / 2; k++) y += half_band_[k] * (x[2 * k + 1] + x[-2 * k - 1]);
             own_[i] = y;
         }
         easydaw_windowed(own_, window_, now_, kSize);
+        rest();
         fft_.forward(now_, now_);
         cloud_half_ = true;
         return;
@@ -304,13 +345,16 @@ void Reshaper::step_cloud() {
     now_[0] = now_[1] = 0.0f;
     for (int i = 0; i < kSize; i++) spec_[i] = 0.0f;
     for (int k = 1; k < half; k++) {
+        if ((k & 255) == 0) rest();
         const float re = now_[2 * k], im = now_[2 * k + 1];
         dice_ = dice_ * 1664525u + 1013904223u;
         const float t = float(dice_ >> 16) * (1.0f / 65536.0f), c = enaga::dsp::sin_turns(t + 0.25f), d = enaga::dsp::sin_turns(t);
         const float x = re * c - im * d, y = re * d + im * c;
         spec_[2 * k] = x, spec_[2 * k + 1] = y;
     }
+    rest();
     fft_.inverse(spec_, own_);
+    rest();
     {                                                  // (this look's notes start with their hit, not before)
         const float cut = float(0.5 * double(hit_[hit_at_]) * double(rate_) - double(frame_ * hop - half));
         const int n = cut < 0.0f ? 0 : cut > float(kSize) ? kSize : int(cut);
@@ -359,6 +403,7 @@ void Reshaper::lay_grains(uint32_t from) {
                 out_[i + k] += own_[k] * g.level * d * d;
             }
             i += m;
+            rest();
         }
         if (g.first + g.n <= made_) g.n = 0;
     }
@@ -392,6 +437,7 @@ void Reshaper::lay_over(uint32_t from) {
             }
         }
         from += m;
+        rest();
     }
 }
 
@@ -490,14 +536,11 @@ float Reshaper::period_at(float at, bool *voiced) const {
 }
 
 // VOIX: a mark at each of the voice's periods, each placed where the wave looks most like the one before.
-void Reshaper::find_marks(const uint16_t *periods) {
-    periods_ = n_ / kPitchHop < kMostPeriods ? n_ / kPitchHop : kMostPeriods;
-    if (periods) __builtin_memcpy(period_tab_, periods, periods_ * sizeof(uint16_t));
-    else find_pitch(in_, n_, period_tab_, periods_);
-    marks_ = 0;
-    float at = 0.0f;
-    bool was = false;
-    while (at < float(n_) && marks_ < kMostMarks) {
+void Reshaper::start_marks() { stage_ = kMarks, marks_ = 0, mark_next_ = 0.0f, mark_voiced_ = false; }
+void Reshaper::find_marks() {
+    float at = mark_next_;
+    bool was = mark_voiced_;
+    for (int some = 16; some > 0 && at < float(n_) && marks_ < kMostMarks; some--) {
         bool voiced;
         const float p = period_at(at, &voiced);
         uint32_t here = uint32_t(at);
@@ -519,6 +562,8 @@ void Reshaper::find_marks(const uint16_t *periods) {
         at = float(here) + p;
         was = voiced;
     }
+    mark_next_ = at, mark_voiced_ = was;
+    if (at >= float(n_) || marks_ >= kMostMarks) stage_ = kReady;
 }
 
 // The dirty VOIX's place in the sound: its own, or a trip of 60 to 250 ms, backwards or from a little before.
@@ -647,6 +692,7 @@ void Reshaper::step_voice() {
 
 bool Reshaper::step() {
     if (!busy_) return false;
+    if (stage_ != kReady) { prepare(); return true; }
     if (shape_.way == Shape::kHeld && shape_.dirty) step_cloud();
     else if (shape_.way == Shape::kHeld) step_held();
     else if (shape_.way == Shape::kHits) step_hits();

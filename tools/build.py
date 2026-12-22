@@ -9,7 +9,10 @@ the image. Enaga's app.ld places code file by file, so the functions an audio bl
 1.1 MB of code and push each other out of the unit's caches (L2: 256 KB, 4 ways of 64 KB). Here they come
 first and in one piece:
 
-  tools/hot_text.txt   [hot]   what every audio block runs, between easydaw_hot_begin and easydaw_hot_end
+  tools/hot_text.txt   [hot]   what every audio block runs, between easydaw_hot_begin and easydaw_hot_end, each
+                               name on a line of its own in L2 (128 bytes) and in an order that spreads the lines a
+                               block touches evenly over L2's 512 sets (docs/DEVELOPERS.md, "Order the hot code"):
+                               a new name goes at the end of [hot], the others keep their places
                        [step]  what only a step's block runs (notes started, settings read), between
                                easydaw_step_begin and easydaw_step_end: app/warm.hpp reads it into the cache
                                in the blocks before a step
@@ -65,7 +68,7 @@ def script(app_ld, found):
         return None
     pad = "\n        "
     text = (f"/* EasyDAW: the audio code together (tools/hot_text.txt) */{pad}. = ALIGN({LINE});{pad}"
-            f"easydaw_hot_begin = .;{pad}{pad.join(patterns(found['hot']))}{pad}easydaw_hot_end = .;{pad}"
+            f"easydaw_hot_begin = .;{pad}{(pad + f". = ALIGN({LINE});" + pad).join(patterns(found['hot']))}{pad}easydaw_hot_end = .;{pad}"
             f". = ALIGN({LINE});{pad}easydaw_step_begin = .;{pad}{pad.join(patterns(found['step']))}{pad}"
             f"easydaw_step_end = .;{pad}. = ALIGN({LINE});{pad}")
     return app_ld.replace(ANCHOR, text + ANCHOR)

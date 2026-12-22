@@ -12,6 +12,11 @@
 // computes it itself, as before. The one case left for a click: the main context is in the middle of a job when it
 // falls due (that job took longer than kAheadBlocks blocks), then that block plays silent.
 //
+// A block that played silent is not computed afterwards: its ticks go to the next job (fold) and the next job is
+// computed at once. Computed all the same (before), it left the sound one block late for good: above about 80 % for
+// long, neither context ever had the time of two jobs in one block, so a single late block made every block after it
+// play silent until the load fell.
+//
 // Who writes what: audio() writes queued_ and played_, the one computing (main, or audio() while the main context is
 // not computing) writes rendered_ and the costs. rendering_ (main only) says the main context is computing; audio()
 // interrupts the main context, never the reverse, so a job is never computed by both.
@@ -35,6 +40,7 @@ struct AheadJob {
     enaga::clock::Tick ticks[kAheadTicks];
     uint32_t tick_count;
     enaga::clock::State clock;                // the clock when the block was filed
+    bool skipped;                             // not computed (its time past): plays silent
 };
 
 class Ahead {
@@ -42,7 +48,9 @@ public:
     // audio(): the slot to fill, or null when the ring is full (the main context stuck in one job for 8 blocks).
     AheadJob *fill() {
         if (queued_ - rendered_ >= kAheadSlots) { dropped_ = dropped_ + 1; return nullptr; }
-        return &jobs_[queued_ & (kAheadSlots - 1)];
+        AheadJob *job = &jobs_[queued_ & (kAheadSlots - 1)];
+        job->skipped = false;
+        return job;
     }
     void publish() { fence(); queued_ = queued_ + 1; }
 
@@ -55,6 +63,20 @@ public:
         account(cycles);
         fence();
         rendered_ = rendered_ + 1;
+    }
+
+    // The one computing, before each job: the jobs whose block has played silent are left out, their ticks given to the
+    // job after (the steps they start are heard a block late, never lost).
+    void skip_past() {
+        while (int32_t(played_ - rendered_) > 0 && fold()) {}
+    }
+    // The main context, before each job: overloaded (audio() can't compute the due job itself, inline_fits, and what is
+    // left of the block is too short for it), the job due next would play silent, and so would every one after it:
+    // left out now, the next has its time and the lead is back. One more silent block instead of all of them.
+    void take_lead(uint32_t now) {
+        skip_past();
+        if (rendered_ != played_ || last_light() < kInlineMost) return;
+        if (int32_t(kBlockCycles) - int32_t(now - audio_at_) < int32_t(last_[0] + kBlockCycles / 20)) fold();
     }
 
     // The main context: computing from here to end() (false: nothing to compute, nothing begun).
@@ -74,8 +96,7 @@ public:
     // start over the blocks after it, kStepBlocksLate: costly jobs come together).
     bool may_start(uint32_t now) const {
         if (!pending()) return false;
-        if (int32_t(rendered_ - played_) != 0) return true;    // due a block later or more, or already past (played
-                                                                // silent: computed all the same, for what follows)
+        if (int32_t(rendered_ - played_) != 0) return true;    // due a block later or more
         const int32_t left = int32_t(kBlockCycles) - int32_t(now - audio_at_);   // until the next audio()
         if (left < int32_t(kBlockCycles / 2)) return false;
         const uint32_t last = last_[0] > last_[1] ? last_[0] : last_[1];
@@ -107,8 +128,7 @@ public:
     // (simon, 21 Dec). Then the block fades out to silence instead (play). One heavy job alone is tried, as before.
     // With no main loop running (Enaga's menu) it tries again after 8 blocks refused: nothing else would.
     bool inline_fits() {
-        const uint32_t light = last_[0] < last_[1] ? last_[0] : last_[1];   // both last jobs heavy: overloaded for long
-        if (light < kBlockCycles - kBlockCycles / 10) { refused_ = 0; return true; }
+        if (last_light() < kInlineMost) { refused_ = 0; return true; }   // (both last jobs heavy: overloaded for long)
         if (refused_ >= 8 && stale_ > 16) { refused_ = 0; return true; }      // (no main loop to compute any: Enaga's menu)
         refused_++;
         return false;
@@ -120,7 +140,7 @@ public:
     // step.
     void play(float *out) {
         constexpr uint32_t n = ENAGA_BLOCK_FRAMES;
-        if (due() && ready()) {
+        if (due() && ready() && !jobs_[played_ & (kAheadSlots - 1)].skipped) {
             const float *from = jobs_[played_ & (kAheadSlots - 1)].out;
             __builtin_memcpy(out, from, sizeof(float) * 2 * n);
             if (silent_)                                            // back from a silence: in from 0
@@ -160,6 +180,22 @@ private:
     static void fence() { __asm__ __volatile__("" ::: "memory"); }
     bool due() const { return int32_t(queued_ - played_) > int32_t(kAheadBlocks); }
     bool ready() const { return int32_t(rendered_ - played_) > 0; }
+    static constexpr uint32_t kInlineMost = kBlockCycles - kBlockCycles / 20;   // audio() computes a job up to this
+    uint32_t last_light() const { return last_[0] < last_[1] ? last_[0] : last_[1]; }
+    // The next job left out, its ticks at the start of the one after. False: none after it, or no room for the ticks.
+    bool fold() {
+        if (queued_ - rendered_ < 2) return false;
+        AheadJob &from = next(), &to = jobs_[(rendered_ + 1) & (kAheadSlots - 1)];
+        const uint32_t a = from.tick_count, b = to.tick_count;
+        if (a + b > kAheadTicks) return false;
+        for (uint32_t i = b; i-- > 0;) to.ticks[a + i] = to.ticks[i];
+        for (uint32_t i = 0; i < a; i++) to.ticks[i] = from.ticks[i], to.ticks[i].frame = 0;
+        to.tick_count = a + b;
+        from.skipped = true;
+        fence();
+        rendered_ = rendered_ + 1;
+        return true;
+    }
     static uint32_t per_mille(uint32_t cycles) { return uint32_t(uint64_t(cycles) * 1000u / kBlockCycles); }
     void account(uint32_t cycles) {
         last_[1] = last_[0], last_[0] = cycles;

@@ -28,6 +28,26 @@
           ],
           "lang.cpp": [
             "-Os"
+          ],
+          "drums.cpp": [
+            "-O2",
+            "-fno-unroll-loops"
+          ],
+          "mods.cpp": [
+            "-O2",
+            "-fno-unroll-loops"
+          ],
+          "voice.cpp": [
+            "-O2",
+            "-fno-unroll-loops"
+          ],
+          "bass.cpp": [
+            "-O2",
+            "-fno-unroll-loops"
+          ],
+          "chip.cpp": [
+            "-O2",
+            "-fno-unroll-loops"
           ]
         }
       }

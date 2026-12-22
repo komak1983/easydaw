@@ -88,6 +88,12 @@ public:
         level_was_ = level_was_ < 0.0f ? velocity_ : level_was_;
         velocity_ = velocity;
     }
+    // LOOPER: just started, it goes on as if it had `frames` (48 kHz) ago (they fit in its sound).
+    void go_on(float frames) {
+        position_ += (reverse_ ? -0.5f : 0.5f) * frames * ratio_;
+        age_ += uint32_t(0.5f * frames);
+        if (gate_ > 0) gate_ = gate_ > int32_t(0.5f * frames) ? gate_ - int32_t(0.5f * frames) : 1;
+    }
     void lift(float k) { velocity_ *= k, lift_.start(k); }   // the same note, firmer (a pad's second press merged into it): glides
     void release() { if (gate_ != 0 && !once_) gate_ = 0, released_ = true; }   // a held note let go: RELACHE (not a one-shot)
     void choke() { gate_ = 0, released_ = true, fall_ = 1.0f / (0.01f * 24000.0f); }   // gone in 10 ms (played again)

@@ -32,6 +32,7 @@ public:
     int longest(int i) const;                          // ETIREMENT's most for that sound, as long as it is
     void set(int i, int percent, int high, int way);
     void reset(int i);                                 // a new recording, or none: as made, its result gone from the card
+    void again(int i);                                 // the recording changed under its settings: worked out again
     void open(uint8_t *scratch);                       // the song's, its recordings just read (scratch: sound_file_bytes())
     void close();                                      // another song comes: silent already
     void adopt(const Kept &k) { kept_ = k; for (int i = 0; i < kSounds; i++) if (!plain(at(i))) want_ |= 1u << i; serial_++; }   // (after a crash)

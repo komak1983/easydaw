@@ -2156,10 +2156,13 @@ EASYDAW_STEP_CODE void Groove::start(int track, int row, float velocity, int ste
     }
     if (track == kVoice3 && stem_[row].frames > 0) {    // (muted too: it goes round silent)
         start_stem(row, step, velocity > 0.0f);
-        if (velocity > 0.0f) fired_[track][row] = fired_[track][row] + 1;
+        if (velocity > 0.0f && !(step >= 0 && row_paused(track, row))) fired_[track][row] = fired_[track][row] + 1;
         return;
     }
-    if (step >= 0 && silent(track)) return;   // MUET / SOLO: the sequencer only (the pads still play)
+    // MUET / SOLO: the sequencer only (the pads still play). A LOOPER's loop goes round all the same, unheard (loop_settings):
+    // heard again, it is where it would have been.
+    const bool unheard = step >= 0 && (silent(track) || (track == kVoice3 && row_paused(track, row)));
+    if (unheard && (track != kVoice3 || loop_length_[row] < 2)) return;
     if (paged(track)) {                                 // the pad and the piano: the step's note on each octave page
         played_step_[track][settings_row(track, row)] = int16_t(step);
         track_hits_[track] = track_hits_[track] + 1;
@@ -2209,6 +2212,7 @@ EASYDAW_STEP_CODE void Groove::start(int track, int row, float velocity, int ste
         bass_row_[m] = row;
         bass_gate_left_[m] = -1;
     }
+    if (unheard) return;
     send_midi(track, row, step, velocity, 0);
     fired_[track][row] = fired_[track][row] + 1;
 }
@@ -2386,7 +2390,7 @@ EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, i
         shape.gate = gate;
     }
     const float g = float(value(track, row, kDrumGain, step)) * (1.0f / float(kDrumGainStart));   // VOLUME
-    float loop_base = 0.0f;
+    float loop_base = 0.0f, loop_ratio = 1.0f;
     if (mode == kLoop) {
         LoopSettings l;
         loop_settings(row, step, length, &l);
@@ -2394,10 +2398,11 @@ EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, i
         to = l.to;
         shape.loop = true;
         shape.seam = l.seam;
+        if (sound_[track][0] == 0 && loop_clean(row, length, l)) shape.attack = 0.0005f;
         shape.gate = gate;
         robot = l.robot;
         shape.robot_hz = enaga::dsp::exp2(float(strip_now(track, kRobotVoice)) * (1.5f / 64.0f));   // VOIX ROBOT (A2, as SPLIT's)
-        loop_base = velocity;
+        loop_base = velocity, loop_ratio = l.ratio;     // (SUIT TEMPO: right from its first frame)
         velocity *= l.level;
         for (int v = 0; v < kVoicePolyphony; v++)           // this sound again: from its start (the last one gone quickly)
             if (loop_row_[v] == row) voices_[slot][v].choke();
@@ -2430,7 +2435,7 @@ EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, i
         if (tail >= 0 && sounding >= (lean_ > 1 ? 2 : 3)) pick = tail;
     }
     voice_live_[slot] |= uint8_t(1u << pick);            // (mix_voice and update_loops look only at these)
-    voices[pick].start(data, length_of, from, to, enaga::dsp::semitones(semitones),
+    voices[pick].start(data, length_of, from, to, mode == kLoop ? loop_ratio : enaga::dsp::semitones(semitones),
                        velocity, float(value(track, row, kFilter, step)) * 0.01f, grain, cloud, reverse, robot, shape);
     if (mode == kChop) {                                 // CHUTE HAUT: up to two octaves off at the start, as the drums'
         const int fall = voice_setting(track, kVoiceFrom, step);
@@ -2499,10 +2504,16 @@ void Groove::loop_settings(int row, int step, uint32_t length, LoopSettings *l, 
     const float piece = (l->to - l->from) / (l->ratio * float(ENAGA_SAMPLE_RATE));
     l->seam = env <= 64 ? 0.003f + 0.007f * float(env) * (1.0f / 64.0f)
                         : enaga::dsp::clamp(0.01f + float(env - 64) * (1.0f / 63.0f) * (0.5f * piece - 0.01f), 0.01f, 0.5f);
+    // As recorded here, whole: it begins and ends at 0 by itself, its first beat keeps all its attack.
+    if (env == 64 && loop_clean(row, length, *l)) l->seam = 0.001f;
     if (l->seam > 0.5f * piece && piece > 0.0f) l->seam = 0.5f * piece;
     if (l->seam < 0.001f) l->seam = 0.001f;
     const float g = float(value(t, row, kDrumGain, step)) * (1.0f / float(kDrumGainStart));   // VOLUME: 103 as recorded
     l->level = g * g;
+    // Muted (its pad held + STOP, the track, a solo) or being recorded over: it goes round unheard. (Not 0: set_level glides to
+    // it by parts of itself, never a click.)
+    if (step >= 0 && (row_paused(t, row) || silent(t))) l->level = kLoopUnheard;
+    if (loop_hush_ >> row & 1u) l->level = kLoopUnheard;
 }
 
 void Groove::update_loops() {
@@ -2531,6 +2542,36 @@ bool Groove::loop_playing(int row) const {
     for (int v = 0; v < kVoicePolyphony; v++)
         if (loop_row_[v] == row && voices_[voice_slot(kVoice3)][v].going()) return true;
     return false;
+}
+bool Groove::loop_plain(int row) const {
+    const uint32_t length = loop_length_[row];
+    if (length < 2 || stem_[row].frames > 0 || loop_worn(row) || wear_on_[kRows + kVoiceTracks + row]) return false;
+    LoopSettings l;
+    loop_settings(row, -1, length, &l, 1.0f);
+    return l.from < 1.0f && l.to >= float(length) - 2.0f && l.ratio > 0.998f && l.ratio < 1.002f && !l.reverse;   // (a master clock wavers a little)
+}
+bool Groove::loop_turning(int row) const {
+    const StemPlay &p = stem_play_[row];
+    if (stem_[row].frames > 0) return !p.held && p.step >= 0 && p.head[p.now].on && !p.head[p.now].gone;
+    for (int v = 0; v < kVoicePolyphony; v++)
+        if (loop_row_[v] == row && loop_step_[v] >= 0 && voices_[voice_slot(kVoice3)][v].going()) return true;
+    return false;
+}
+
+// A loop whose note has gone by (just recorded, REC pressed after the bar; or changed whole by undo): on from where it would
+// be, had its step started it. false: that note is still to come.
+bool Groove::join_loop(int row) {
+    if (!was_running_ || loop_length_[row] < 2 || stem_[row].frames > 0 || !step(kVoice3, row, join_step_[row])) return true;
+    const uint32_t at = int32_t(done_[kVoice3] - playing_) > 0 ? done_[kVoice3] : playing_;   // (computed ahead: from there)
+    const float now = chains_ ? beats_[at / kJobHalves % (2 * kRingJobs)] : beat_block_;       // (its beat; round every 64)
+    float since = now - float(join_tick_[row] % (64u * ENAGA_CLOCK_PPQN)) * (1.0f / float(ENAGA_CLOCK_PPQN));
+    since = since < 0.0f ? since + 64.0f : since;
+    const float frames = since / beat_step_ - float(kStepBlocksLate[kVoice3] * kHalfFrames);
+    if (since >= 32.0f || frames < 0.0f) return false;  // (not yet)
+    if (loop_turning(row)) return true;                 // (its step did)
+    start_voice(kVoice3, row, note_force(kVoice3, row, join_step_[row], 0), join_step_[row]);
+    voices_[voice_slot(kVoice3)][voice_of_row_[voice_slot(kVoice3)][row]].go_on(frames);
+    return true;
 }
 
 // ---- the tracks of a bounced song on the LOOPER's pads (set_stem) ----
@@ -2814,7 +2855,7 @@ EASYDAW_STEP_CODE void Groove::play_steps(int track, uint32_t rows, int i, int j
     for (int r = 0; r < kRows; r++)
         if (rows & (1u << r)) heads[r] = i, stretches[r] = uint8_t(stretch);
     if (paused(track)) return;                          // (paused: the playhead goes on, nothing plays)
-    auto on = [&](int r) { return (rows & (1u << r)) && !row_paused(track, r) && !skipped(track, r, uint32_t(i)) && step(track, r, i); };
+    auto on = [&](int r) { return (rows & (1u << r)) && (track == kVoice3 || !row_paused(track, r)) && !skipped(track, r, uint32_t(i)) && step(track, r, i); };
     if (knobs_any_ || knob_live_) {                     // STEP + A-D: a note here, its offsets (none: the last ones end)
         bool any = false;
         for (int r = 0; r < kRows && !any; r++) any = on(r);
@@ -4177,7 +4218,7 @@ void Groove::mix_stems(float *left, float *right, uint32_t from, uint32_t n) {
         const float usual = stem_rate(row), beats = base > 0.0f ? base * (1.0f / (60.0f * float(ENAGA_SAMPLE_RATE))) / stem.speed : 0.0f;
         const bool mono = stem.mono, leave = stem.leave;
         const float g = float(value(t, row, kDrumGain, p.held ? -1 : playhead_[t][row])) * (1.0f / float(kDrumGainStart));
-        const float level = !p.held && (quiet || row_paused(t, row)) ? 0.0f : g * g;
+        const float level = (!p.held && (quiet || row_paused(t, row))) || (loop_hush_ >> row & 1u) ? 0.0f : g * g;
         for (StemHead &h : p.head) {
             if (!h.on) continue;
             if (h.at >= length) { h.on = false; continue; }
@@ -4404,6 +4445,8 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
             for (int v = 0; v < kVoicePolyphony; v++)
                 if (loop_row_[v] == r) voices_[voice_slot(kVoice3)][v].release();
         }
+    for (int r = 0; r < kRows; r++)
+        if (joins_[r] != joins_heard_[r] && join_loop(r)) joins_heard_[r] = joins_[r];
     if (running) warm_steps(ticks, tick_count);        // the next step's code, read ahead
 
     // The swing, if it changed. Swung (simon: more human, one knob): each pair of 16ths its late one placed again, a

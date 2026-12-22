@@ -25,6 +25,8 @@ tests on the device; replies to them are short and in simple French.
   `FORMES.BIN` and `FORME<nn>.WAV`; whatever changes a recording calls `shapes_.reset` (host test `shapes`). simon: attacks never blurred,
   no note added, no grain repeated.
   `recorder.*`: mic recording, slicing, loop fitting. `storage.*`: SD files.
+  `takes.*`: the LOOPER's takes while the music plays: the mic rolls in a ring, a take is a piece of it (1, 2, 4 bars), put in place 0.45 s before its end;
+  layers, the last one's sound kept aside (`flip`). A muted loop goes round unheard (`kLoopUnheard`), `Groove::join` starts one where it would be (host test `takes`).
 - `app/loops.ti.c` (`loops.h`): the hottest inner loops in plain C, built by TI's cl6x (software-pipelined, 2-5x GCC;
   CI installs it; GCC builds them without it). A new hot loop goes there (no branch/call/divide inside), its name in `[hot]`.
 - `tools/build.py`, `tools/hot_text.txt`: the device build and its link order. `docs/DEVELOPERS.md`: speed notes for any Enaga app.

@@ -14,6 +14,7 @@ tests on the device; replies to them are short and in simple French.
 - `app/pictures.*` (`pictures.inc`: the icons, 11 by 9): the effects in pictures, by a setting's French name (`kNamed`); a small icon by the knob, a larger
   picture in its place for `kSeenMs` after a turn (`draw_bank`). What shapes an effect (`kShapers`, `app.cpp`) is found by name in the group, so moving a knob breaks
   nothing; renaming one means renaming it in `kNamed`, `kShapers` and `kFamilies`.
+- The base screen's A-D: `start_knob` (4 settings per instrument, by role: filter, movement, note's shape, star), `knob_of` (what a knob moves now), FUNC + A-D's choices in `assigned_`, kept in `BOUTONS.BIN`. A setting renumbered or renamed: check both and the manual's table.
 - `app/master.*`: global effects (`MasterFx`), `Mastering`, `Limiter`, `Blur`. `drums/bass/keys/voice.*`: instruments.
   `recorder.*`: mic recording, slicing, loop fitting. `storage.*`: SD files.
 - `app/loops.ti.c` (`loops.h`): the hottest inner loops in plain C, built by TI's cl6x (software-pipelined, 2-5x GCC;

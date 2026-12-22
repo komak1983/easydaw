@@ -45,6 +45,7 @@ struct Head {
     const float *sounds[kSounds];
     uint32_t lengths[kSounds];
     int8_t synth[(Groove::kSynthLanes + 3) & ~3], strip[(Groove::kStripLanes + 3) & ~3];   // the lanes' values (their movements are the pattern's)
+    int8_t pads[Groove::pads_bytes()];                 // GAMME PERSO, each block's
 };
 struct Box {
     Head head;

@@ -1837,6 +1837,58 @@ void every_check(Checks &t) {
         t.check("blocks: each its own GAMME and TONALITE", copied && back && own && made && g.master(kMasterScale) == 4 && g.master(kMasterKey) == 7);
     }
 
+    // GAMME PERSO: a pad's note moved on one track or on all, each block's own, kept in the song and beside the blocks.
+    {
+        Groove g;
+        g.init();
+        g.set_master(kMasterScale, 3);                 // MINEUR
+        const int bass = g.note(kBass, 2), pad = g.note(kPad, 2), high = g.note(kPad, 7);
+        g.start_perso(3), g.set_master(kMasterScale, kScalePerso);
+        bool same = true;
+        for (int r = 0; r < kRows; r++) same = same && g.degree(kPad, r) == kScales[3][r] && g.degree(-1, r) == kScales[3][r];
+        t.check("PERSO: made from the scale heard, the same notes", same && g.note(kBass, 2) == bass);
+        g.move_pad(kBass, 2, 1), g.move_pad(-1, 7, -12);
+        t.check("PERSO: a track's pad is its own, the song's is every track's",
+                g.note(kBass, 2) == bass + 1 && g.note(kPad, 2) == pad && g.note(kPad, 7) == high - 12);
+        t.check("PERSO: two octaves at most", g.move_pad(kPad, 0, 24) && !g.move_pad(kPad, 0, 1) && g.move_pad(kPad, 0, -24));
+        static Song song;
+        g.save_to(song, 100);
+        g.set_master(kMasterScale, 2);
+        const bool scale = g.note(kBass, 2) == bass + 1;   // (MAJEUR's third: MINEUR's raised)
+        g.set_master(kMasterScale, 0);
+        const bool pure = g.degree(kBass, 2) == kScales[0][2];
+        g.set_master(kMasterScale, kScalePerso);
+        t.check("PERSO: a scale chosen puts every pad on it, PERSO again as it was", scale && pure && g.note(kBass, 2) == bass + 1);
+        g.toggle_block(1);
+        g.select_block(1);
+        const bool made = g.note(kBass, 2) == bass + 1;
+        g.move_pad(kBass, 2, 1);
+        g.select_block(0);
+        t.check("PERSO: each block its own, a new one from the last", made && g.note(kBass, 2) == bass + 1);
+        int tempo = 0;
+        g.load_from(song, &tempo, 1);                  // (the undo list: block 1's as saved, block 0 as it is)
+        g.move_pad(kBass, 2, 3);
+        g.select_block(1);
+        t.check("PERSO: undo puts back that block's only", g.note(kBass, 2) == bass + 1);
+        g.move_pad(kBass, 2, 4);
+        g.save_to(song, 100);                          // to the card and back, the other blocks beside
+        g.flush_block();
+        std::vector<uint8_t> kept(g.block_memory(), g.block_memory() + g.block_bytes());
+        std::vector<int8_t> pads(g.pads_memory(), g.pads_memory() + Groove::pads_bytes());
+        Groove h;
+        h.init();
+        h.load_from(song, &tempo);
+        h.reset_blocks();
+        __builtin_memcpy(h.park_blocks(), kept.data(), kept.size());
+        h.adopt_blocks();
+        h.adopt_pads(pads.data());
+        const bool live = h.block() == 1 && h.note(kBass, 2) == bass + 5;
+        h.select_block(0);
+        t.check("PERSO: read again, every block's", live && h.note(kBass, 2) == bass + 4);
+        h.clear_pads(kBass);
+        t.check("PERSO: a track's pads back on the song's", h.note(kBass, 2) == bass && h.note(kPad, 7) == high - 12);
+    }
+
     // PENTE of the rolls (SON 4 of the drums): down, each hit softer; 64, all alike. The hits' loudness: kick energy.
     {
         double energy[3] = {};

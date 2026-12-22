@@ -133,7 +133,7 @@ constexpr int8_t kDrumFamily[kKitCount][kRows] = {
     {0, 1, 2, 3, 4, 5, 6, 6}, {0, 1, 3, 6, 3, 5, 5, 6}, {7, 7, 7, 7, 7, 7, 7, 7}};
 // Notes' names, a semitone each from DO; the scales' and keys' names (F7, GAMME).
 const char *const kPitchNames[12] = {"DO", "DO#", "RE", "MIB", "MI", "FA", "FA#", "SOL", "SOL#", "LA", "SIB", "SI"};
-const char *const kScaleNames[kScaleCount] = {"PENTA-", "PENTA+", "MAJEUR", "MINEUR", "BLUES", "DORIEN", "JAPON", "MIN.HAR", "MIXO", "ORIENT"};
+const char *const kScaleNames[kScaleAll] = {"PENTA-", "PENTA+", "MAJEUR", "MINEUR", "BLUES", "DORIEN", "JAPON", "MIN.HAR", "MIXO", "ORIENT", "PERSO"};
 // "SOL 2": a MIDI note's name and octave (C2, MIDI 36, is DO 1, as the bass's lowest).
 void note_name(int midi, char *out) {
     const char *name = kPitchNames[((midi % 12) + 12) % 12];
@@ -190,6 +190,7 @@ constexpr const char *kSynthFile = "DRUMSYN.BIN";   // each drum's own TIMBRE BR
 constexpr const char *kDrumFile = "DRUMX.BIN";     // the drums' pages past 16 steps of each bar
 constexpr const char *kBlocksFile = "BLOCS.BIN";   // the song's blocks 1-4 (the song file holds the one playing)
 constexpr const char *kKnobFile = "PASAD.BIN";     // STEP + A-D: each step's offset of the knobs' settings, every block's
+constexpr const char *kPadsFile = "PADS.BIN";      // GAMME PERSO, every block's (the song file holds the live one's)
 constexpr const char *kNudgeFile = "DECALE.BIN";   // each note's DECALE (a moment before or after its step), every block's
 constexpr uint32_t kCountAll = 1u << 30;  // a StepClock length that never wraps: step_at gives steps since the start
 
@@ -427,6 +428,7 @@ public:
         const uint32_t songs = uint32_t(uintptr_t(history_ + kUndo));
         h.end = songs > end ? songs : end;
         groove_.lane_values(h.synth, h.strip);
+        __builtin_memcpy(h.pads, groove_.pads_memory(), sizeof h.pads);
         h.box = uint32_t(uintptr_t(box_)), h.build = kBuild, h.magic = rescue::kMagic;
         rescue::seal(*box_);
     }
@@ -460,6 +462,7 @@ public:
             copy_bytes(&song, h.song, sizeof song);
             groove_.load_from(song, &tempo_);
             groove_.restore_store(h.store, h.blocks_used != 0);
+            groove_.adopt_pads(h.pads);
             groove_.set_lane_values(h.synth, h.strip);
             __builtin_memcpy(groove_.nudge_memory(), left_.nudges, Groove::nudge_bytes());
             groove_.nudge_adopt();
@@ -493,6 +496,7 @@ public:
             forget_history();
             synth_serial_ = groove_.synth_serial() - 1, strip_serial_ = groove_.strip_serial() - 1;      // (all of it to the card)
             nudge_serial_ = groove_.nudge_serial() - 1, knob_serial_ = groove_.knob_serial() - 1;
+            pads_serial_ = groove_.pads_serial() - 1;
             ext_serial_ = groove_.ext_serial() - 1, blocks_serial_ = groove_.blocks_serial() - 1;
             saved_.magic = 0;
             changes_++;
@@ -595,6 +599,11 @@ public:
             if (load_bytes(kBlocksFile, groove_.park_blocks(), groove_.block_bytes())) kept = groove_.adopt_blocks();
             else if (load_bytes(kBlocksFile, groove_.park_blocks(), groove_.old_block_bytes())) groove_.widen_blocks(), kept = groove_.adopt_blocks();
             if (!kept) groove_.reset_blocks();
+        }
+        {   // (GAMME PERSO: each block's, after the blocks)
+            int8_t kept[Groove::pads_bytes()];
+            groove_.adopt_pads(load_bytes(kPadsFile, kept, sizeof kept) ? kept : nullptr);
+            pads_serial_ = groove_.pads_serial();
         }
         groove_.reset_nudges();                          // (DECALE: each block's, after the blocks)
         if (load_bytes(kNudgeFile, groove_.nudge_memory(), Groove::nudge_bytes())) groove_.nudge_adopt();
@@ -904,8 +913,7 @@ public:
     }
     // The note NOTE PEIGNE rings on: the song's NOTE plus its GAMME's degree.
     const char *comb_note_name() const {
-        const int d = song_value(kMasterCombNote);
-        return kPitchNames[(song_value(kMasterKey) + kScales[song_value(kMasterScale)][d < 0 ? 0 : d > 7 ? 7 : d]) % 12];
+        return kPitchNames[(song_value(kMasterKey) + groove_.comb_degree()) % 12];
     }
     void song_clear(int t, bool reset) {
         if (t < kMasterAll) {
@@ -1430,6 +1438,7 @@ public:
     }
     void clear_bank(bool reset) {
         for (int k = 0; k < 4; k++) target_clear(bank_target(clr_bank_, k), reset);
+        if (reset && menu_midi() && clr_bank_ == 0 && tuned(track_)) groove_.clear_pads(track_);   // MIDI, NOTES: this track's pads too
         show_text(reset ? "GROUPE COMME AU DEBUT" : "AUTOS DU GROUPE OTEES");
     }
     // A-D pushed (the base screen, the house): its group shown, until another key (the same again: gone).
@@ -2407,6 +2416,7 @@ public:
         if (i == kCopyFiles - 1) return kSynthFile;
         if (i == kCopyFiles - 6) return kNudgeFile;
         if (i == kCopyFiles - 7) return kKnobFile;
+        if (i == kCopyFiles - 8) return kPadsFile;
         if (i == kCopyFiles - 4) return kStripFile;
         if (i == kCopyFiles - 5) return kChansonFile;
         if (i == kCopyFiles - 2) return kDrumFile;
@@ -2416,7 +2426,7 @@ public:
     // Which part a file is: 0 both (the song, SYNTHESE's and PISTE's lanes: values and movements), else a paste's mode.
     static int copy_part(int i) {
         if (i == 0 || i == kCopyFiles - 1 || i == kCopyFiles - 4 || i == kCopyFiles - 7) return 0;
-        if (i == kCopyFiles - 6 || i == kCopyFiles - 2 || i == kCopyFiles - 3) return kPasteNotes;
+        if (i == kCopyFiles - 6 || i == kCopyFiles - 2 || i == kCopyFiles - 3 || i == kCopyFiles - 8) return kPasteNotes;   // (PADS.BIN: with the blocks, as their GAMME)
         return kPasteSettings;
     }
     void copy_some() {
@@ -2868,9 +2878,9 @@ public:
     void delete_slot(int which) {
         static const char *const kFiles[] = {kSongFile, kVoiceFile[0], kVoiceFile[1], kVoiceFile[2], kLoopFile[0],
                                              kLoopFile[1], kLoopFile[2], kLoopFile[3], kLoopFile[4], kLoopFile[5],
-                                             kLoopFile[6], kLoopFile[7], kBlocksFile, kDrumFile, kSynthFile, kStripFile, kChansonFile, kNudgeFile, kKnobFile};
+                                             kLoopFile[6], kLoopFile[7], kBlocksFile, kDrumFile, kSynthFile, kStripFile, kChansonFile, kNudgeFile, kKnobFile, kPadsFile};
         if (which == slot()) keeper_.forget(), small_ &= ~kSmallChanson;
-        forget_slot(which, kFiles, 11 + kRows);
+        forget_slot(which, kFiles, 12 + kRows);
         has_song_[which] = false;
         if (which == slot()) {                // the one here: it starts again, empty
             enaga::clock::stop();
@@ -3210,6 +3220,12 @@ public:
             step_arrow(k);
             repeat_at_ = now_ + 110;
         }
+        // The same with a pad held (its note): up or down until let go.
+        if (pad_arrow_ >= 0 && (!key_held_[pad_arrow_] || mode_ != kPlaying || step_held_ >= 0 || func_ || pad_held_row() < 0)) pad_arrow_ = -1;
+        if (pad_arrow_ >= 0 && now_ >= repeat_at_) {
+            shift_pad(pad_held_row(), pad_arrow_ == ENAGA_KEY_UP ? 1 : -1);
+            repeat_at_ = now_ + 160;
+        }
         for (int i = 0; i < kTrackCount; i++)
             if (trk_held_[i] && !trk_long_[i] && now_ - trk_since_[i] >= kLongMs) {
                 trk_long_[i] = true;
@@ -3333,7 +3349,7 @@ public:
         }
         if (step_held_ < 0 && mode_ == kPlaying && !func_ && pad_held_row() >= 0 &&
             (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN)) {   // a pad held + UP/DOWN: all its notes a semitone higher/lower (simon)
-            if (down) { key_long_[key] = true; shift_pad(pad_held_row(), key == ENAGA_KEY_UP ? 1 : -1); }
+            if (down) { key_long_[key] = true; shift_pad(pad_held_row(), key == ENAGA_KEY_UP ? 1 : -1); pad_arrow_ = tuned(track_) ? key : -1; repeat_at_ = now_ + 350; }
             return;
         }
         if (two_ways(key) && !func_ && !(key == ENAGA_KEY_F2 && (mode_ == kSampling || mode_ == kChoosePad))) {
@@ -3409,6 +3425,10 @@ public:
         }
         if (track_ == kDrums && mode_ == kPlaying && (key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT)) {
             turn_sub(key == ENAGA_KEY_OCTAVE_RIGHT ? 1 : -1);   // the drums have no octave: the 16 steps before or after, in this bar
+            return;
+        }
+        if ((key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT) && mode_ == kPlaying && !func_ && tuned(track_) && pad_held_row() >= 0) {
+            shift_pad(pad_held_row(), key == ENAGA_KEY_OCTAVE_RIGHT ? 12 : -12);   // a pad held: its own note, an octave (simon)
             return;
         }
         if (key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT) {   // the black buttons: the octave
@@ -4255,7 +4275,7 @@ private:
             const int v = voice_slot(track_);
             if (groove_.voice_length(v) == 0) return "REC: ENREG.";
             if (groove_.voice_mode(v) == kChop) return kSliceNames[row];
-            note_name(groove_.note(kBass, row), name);   // the bass's names: the voice's notes, as low as the bass's
+            note_name(groove_.note(track_, row) + 48, name);   // the bass's names: the voice's notes, as low as the bass's
             return name;
         }
         return groove_.sample_length(row) ? "MON SON" : drum_name(row);
@@ -4315,6 +4335,9 @@ private:
         if (groove_.strip_serial() != strip_serial_) {      // PISTE of TRK 2-4
             groove_.strip_flush();
             if (put(kStripFile, groove_.strip_memory(), Groove::strip_bytes())) strip_serial_ = groove_.strip_serial();
+        }
+        if (groove_.pads_serial() != pads_serial_) {        // GAMME PERSO
+            if (put(kPadsFile, groove_.pads_memory(), Groove::pads_bytes())) pads_serial_ = groove_.pads_serial();
         }
         if (groove_.nudge_serial() != nudge_serial_) {      // DECALE
             if (put(kNudgeFile, groove_.nudge_memory(), Groove::nudge_bytes())) nudge_serial_ = groove_.nudge_serial();
@@ -4800,7 +4823,7 @@ private:
             "STEP: POSER UNE NOTE", "STEP TENU: EDITION", "PAD TENU: CE SON SEUL", "PAD+HAUT/BAS: 1/2 TON", "OCTAVE <>: PAS 17-64", "CLR TENU: LA MESURE",
             "VALUE: MIX DE PISTE", "TRK ENCORE: MENU", nullptr};
         static const char *const kMelodicH[] = {"INSTRUMENT (TRK2-4)", "PAD: JOUE UNE NOTE", "STEP: POSE LA NOTE", "STEP TENU: EDITION",
-            "PAD+HAUT/BAS: 1/2 TON", "OCTAVE <>: PADS", "TRK ENCORE: MENU", "F8: BASSE/PIANO/NAPPE",
+            "PAD+HAUT/BAS: 1/2 TON", "PAD+OCTAVE: SA NOTE", "OCTAVE <>: PADS", "TRK ENCORE: MENU", "F8: BASSE/PIANO/NAPPE",
             "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE", "VALUE: MIX DE PISTE", nullptr};
         static const char *const kVoiceH[] = {"VOIX (TRK5-7)", "PAD: JOUE LE SON", "PAD+REC: ENREGISTRER", "STEP: POSER LE PAD",
             "STEP TENU: EDITION", "PAD+HAUT/BAS: 1/2 TON", "F8: LE SON EN DETAIL", "TRK ENCORE: MENU", "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE",
@@ -5842,7 +5865,8 @@ private:
                     mv[1][r][l][i] = int16_t(l == kNudgeAt ? 0 : kNoMovement);
                 }
             }
-        const int *scale = kScales[song_value(kMasterScale)];
+        int scale[kRows];
+        for (int r = 0; r < kRows; r++) scale[r] = groove_.degree(t, r);
         for (int pass = 0; pass < 2; pass++)            // the empty steps' settings first, then the notes (they win)
             for (int r = 0; r < kRows; r++) {
                 int d = r, octave = 0;                   // where this line goes, and its HAUTEUR change
@@ -6022,9 +6046,36 @@ private:
     }
 
     // The lower pad held now (the last one pressed), or -1.
+    // The tracks whose pads play notes: TRK 2-4 and KEY.
+    bool tuned(int t) const { return melodic_slot(t) >= 0 || (is_voice(t) && groove_.voice_mode(voice_slot(t)) == kMelody); }
+    // A pad held + UP/DOWN, OCTAVE < >, on those: the pad's own note, on this track in the block heard (GAMME PERSO), what it
+    // plays and the notes on its line together. The first one makes PERSO from the scale heard: the other tracks play on.
+    void tune_pad(int row, int by) {
+        const int scale = song_value(kMasterScale);
+        bool said = false;
+        if (scale != kScalePerso) {
+            groove_.start_perso(scale);
+            said = groove_.has_master_movements(kMasterScale) && !(recording_ && enaga::clock::running());   // ("AUTO EFFACEE")
+            exact_turn_ = true;
+            master_turn(kMasterScale, kScalePerso);        // (its last value: as GAMME turned there by hand, recorded with REC)
+            exact_turn_ = false;
+        }
+        if (!groove_.move_pad(track_, row, by)) { show_text("PAD: AU BOUT"); return; }
+        groove_.hit(track_, row, pad_hit_vel_[row] > 0 ? pad_hit_vel_[row] : 100);   // (heard at once, held as it was)
+        if (said) return;
+        char text[22] = "PERSO PAD 1: ";
+        text[10] = char('1' + row);
+        char name[16];
+        note_name(groove_.note(track_, row) + (is_voice(track_) ? 48 : 0), name);
+        int n = 13;
+        for (int i = 0; name[i] && n < 21; i++) text[n++] = name[i];
+        text[n] = 0;
+        show_text(text);
+    }
     // A pad held + UP/DOWN: its notes a semitone up or down. Drums: that drum's HAUTEUR (all blocks, the pad too);
-    // other tracks: each note's own pitch on that line in the block shown (HAUTEUR is the track's).
+    // SPLIT and LOOPER: each note's own pitch on that line in the block shown (HAUTEUR is the track's).
     void shift_pad(int row, int by) {
+        if (tuned(track_)) { tune_pad(row, by); return; }
         if (pad_shift_row_ != row || pad_shift_at_ != pad_since_[row]) { pad_shift_row_ = row; pad_shift_at_ = pad_since_[row]; pad_shift_sum_ = 0; }
         const int t = track_;
         if (t == kDrums) {
@@ -6348,12 +6399,14 @@ private:
     bool battery_low_ = false;
     uint32_t metro_until_ = 0;
     bool metro_was_empty_ = false;   // the metronome kept until then, once the song stopped being empty
+    int pad_arrow_ = -1;                        // UP or DOWN held with a pad, going on by itself
     uint32_t repeat_at_ = 0;                    // the next time a held < > goes on by itself
     uint8_t sub_[kTrackCount] = {};             // the drums: the 16 steps of the bar shown (0-3)
     uint32_t block_chosen_ = 0;                 // when SELECT chose a block last (the view follows the playing one after a while)
     int block_view_ = 0, block_clip_ = -1;      // GLOBAL: the block the keys are on, the one copied
     uint32_t synth_serial_ = 0, strip_serial_ = 0;
     uint32_t ext_serial_ = 0;                   // the drums' pages' serial when DRUMX.BIN was kept
+    uint32_t pads_serial_ = 0;                  // GAMME PERSO's serial when PADS.BIN was kept
     uint32_t nudge_serial_ = 0;                 // DECALE's serial when DECALE.BIN was kept
     uint32_t knob_serial_ = 0;                  // STEP + A-D's when PASAD.BIN was kept
     uint32_t blocks_serial_ = 0;                // the blocks' serial when BLOCS.BIN was kept
@@ -6370,7 +6423,7 @@ private:
     uint32_t kept_at_ = 0;
     Recorder recorder_;
     uint8_t *file_ = nullptr;                  // room for a sound's file, to save and load
-    static constexpr int kCopyFiles = 1 + 3 + kRows + kRows + 7;   // the music, the voices, the loops, the drums' sounds, the blocks, the drums' pages
+    static constexpr int kCopyFiles = 1 + 3 + kRows + kRows + 8;   // the music, the voices, the loops, the drums' sounds, the blocks, the drums' pages
     int copy_to_ = 0, copy_left_ = 0, copy_asked_ = 0, copy_from_ = 0, copy_mode_ = 0, copy_asked_mode_ = 0, clip_song_ = -1;
     bool paste_ask_ = false;                    // F4: FUNC + DOWN asked which part (< NOTES, > REGLAGES, DOWN TOUT)
     uint32_t copy_asked_at_ = 0;

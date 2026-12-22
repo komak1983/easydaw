@@ -249,7 +249,7 @@ constexpr int kMasterLengthStart = 16;
 constexpr int kOldMasters = 4;            // version 11: no scale or key
 constexpr int kMastersV18 = 6;            // versions 12 to 18: no mastering
 constexpr int kMasterMin[kMasterAll] = {-64, 0, 0, 0, 0, 0, 0, 0, -12, -12, 0, 0, 0, -12, 0, 0, 0, 0, 0, 0};   // (before version 19: -10 to 10, 0 to 10)
-constexpr int kMasterMax[kMasterAll] = {64, 127, 127, 127, 9, 11, 127, 127, 12, 12, 127, 32, 127, 12, 127, 127, kCombNotes - 1, 127, 127, 0};   // (0-32, FILTRE +-16 before version 26; DUREE still 32)
+constexpr int kMasterMax[kMasterAll] = {64, 127, 127, 127, 10, 11, 127, 127, 12, 12, 127, 32, 127, 12, 127, 127, kCombNotes - 1, 127, 127, 0};   // (0-32, FILTRE +-16 before version 26; DUREE still 32)
 // The master settings that went 0-32 (FILTRE +-16) before version 26, and now go further.
 constexpr bool master_scaled(int p) { return p != kMasterScale && p != kMasterKey && p != kMasterLow && p != kMasterHigh && p != kMasterLength && p != kMasterTranspose; }
 // A song setting as a new song has it (the song's reverb: its TAILLE and TON half way).
@@ -258,7 +258,12 @@ constexpr int master_start_v25(int p) { return p == kMasterLength ? kMasterLengt
 // The scales, as semitones above the key, a row each (row 0 the lowest): PENTA MINEUR (as made), PENTA MAJEUR,
 // MAJEUR, MINEUR, BLUES, DORIEN, JAPON (in sen); then (simon 21 Dec) MINEUR HARMONIQUE, MIXOLYDIEN, ORIENT (double harmonic).
 constexpr int kScaleCount = 10;
-static_assert(kMasterMax[kMasterScale] == kScaleCount - 1, "GAMME: one value a scale");
+// GAMME's last value, PERSO: the player's own 8 notes (Groove::perso_), each block's. A pad moved on a track makes it
+// from the scale heard, so the other tracks play on as they were; a scale chosen again: every pad is on it.
+constexpr int kScalePerso = kScaleCount, kScaleAll = kScaleCount + 1;
+static_assert(kMasterMax[kMasterScale] == kScalePerso, "GAMME: one value a scale, then PERSO");
+constexpr int kPersoFrom = 2;             // PERSO is kept as what each pad is moved from MAJEUR (all 0: MAJEUR)
+constexpr int kPadMoveMax = 24;           // two octaves either way
 constexpr int kScales[kScaleCount][8] = {
     {0, 3, 5, 7, 10, 12, 15, 17}, {0, 2, 4, 7, 9, 12, 14, 16}, {0, 2, 4, 5, 7, 9, 11, 12}, {0, 2, 3, 5, 7, 8, 10, 12},
     {0, 3, 5, 6, 7, 10, 12, 15}, {0, 2, 3, 5, 7, 9, 10, 12}, {0, 1, 5, 7, 10, 12, 13, 17},
@@ -310,7 +315,10 @@ struct Song {
     uint8_t counts[kTrackCount][kRows][kBars], stretches[kTrackCount][kRows][kBars];
     // (version 23) the song's ARPEGE and DUREE, less their start (0: as made), and on the song's steps (+1, 0: none)
     int8_t more_master[kMoreMasters];
-    int8_t more_master_movements[kMoreMasters][kMaxSteps];
+    int8_t more_master_movements[kMoreMasters - 1][kMaxSteps];
+    // GAMME PERSO of this block (Groove::perso_), in the last of those rows, never used: 0 in every song before, which
+    // is no pad moved. Same size and same version: an EasyDAW without it still opens the song (PERSO is ORIENT there).
+    int8_t pads[1 + kTrackCount][kRows];
     // (version 24) COMPRESSE, DISTO, ECRASE, RADIO on the three voices, as on the other tracks
     int8_t voice_tones[kTrackCount - kToneTracks][kToneSettings];
     int8_t voice_tone_movements[kTrackCount - kToneTracks][kToneSettings][kMaxSteps];
@@ -1259,6 +1267,16 @@ public:
     // A row's note now (the scale and key at the song's step): MIDI for the bass, pad and piano; for a voice's
     // MELODY, semitones from its recording's own pitch (row 5 the key's note).
     int note(int track, int row) const;
+    // GAMME PERSO: a pad's note in semitones over the key, the scale's own when another is on (track -1: the song's).
+    int degree(int track, int row) const;
+    int comb_degree() const;                           // NOTE PEIGNE's, within the comb's reach
+    void start_perso(int scale);                       // the live block's PERSO made again: this scale, no track's pad moved
+    bool move_pad(int track, int row, int by);         // PERSO: a pad's note moved, a track's or (-1) every track's; false: at its end
+    void clear_pads(int track);                        // that track's pads back on the song's PERSO
+    int8_t *pads_memory() { return &perso_[0][0][0]; }
+    static constexpr uint32_t pads_bytes() { return uint32_t(kBlocks * (1 + kTrackCount) * kRows); }
+    uint32_t pads_serial() const { return pads_serial_; }
+    void adopt_pads(const int8_t *kept);               // the other blocks', read from the card (the live one's: the song's); null: none
     int song_steps() const;                                 // the song's own length, in 16ths
     // The whole mix's volume (0 silent to 10; 8 as made) and the echo's time (1-12 sixteenths).
     int volume() const { return volume_; }
@@ -1985,6 +2003,9 @@ private:
     }
     int master_value(int p) const;   // the hand's, else the step's movement, else the setting
     float verb_l_[kRingJobs * kJobFrames] = {}, verb_r_[kRingJobs * kJobFrames] = {};
+    // GAMME PERSO, each block's: the song's 8 notes from MAJEUR, then each track's pads over them. (Last: nothing before it moves.)
+    int8_t perso_[kBlocks][1 + kTrackCount][kRows] = {};
+    volatile uint32_t pads_serial_ = 0;
 };
 
 }  // namespace easydaw

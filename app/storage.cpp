@@ -405,7 +405,7 @@ void SoundKeeper::mark(const char *name, const float *frames, uint32_t count) {
         while (name[k] && entries_[i].name[k] == name[k]) k++;
         if (name[k] == entries_[i].name[k]) break;
     }
-    if (i == kMost) return;                            // (never: there are 19 names)
+    if (i == kMost) return;                            // (never: there are 38 names)
     if (i == count_) count_++;
     else if (i == 0) let_go();                         // being written: from its start again
     Entry &e = entries_[i];

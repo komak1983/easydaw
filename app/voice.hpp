@@ -55,7 +55,16 @@ public:
     void start(const float *data, const volatile uint32_t *length, float from, float to, float ratio, float velocity,
                float filter, float grain = 0.0f, float cloud = 0.0f, bool reverse = false, float robot = 0.0f,
                const VoiceShape &shape = VoiceShape());
-    void render_add(float *out, uint32_t frames) { lift_.render(out, frames, [this](float *o, uint32_t f) { render_body(o, f); }); }
+    void render_add(float *out, uint32_t frames) {
+        if (dip_ != 0) { render_dip(out, frames); return; }
+        lift_.render(out, frames, [this](float *o, uint32_t f) { render_body(o, f); });
+    }
+    // Its sound about to be another (ETIREMENT, TRANSPOSE worked out again): down to silence in 4 ms (dip), then the new one from
+    // the same place in it, `scale` times as far on, and back up (wear). Main has the old sound kept until then.
+    const float *data() const { return data_; }
+    void dip() { if (dip_ != 1) dip_ = 1; }
+    bool dipped() const { return !active_ || (dip_ == 1 && dip_gain_ <= 0.0f); }
+    void wear(const float *data, float scale, const uint16_t *pitch, uint32_t pitch_count);
     void render_body(float *out, uint32_t frames);
     void render_tail(float *out, uint32_t frames);
     // PITCH (MIDI A D): read faster or slower, times as high (1: as played).
@@ -88,6 +97,9 @@ public:
 
 private:
     Lift lift_;
+    int8_t dip_ = 0;                           // 1 going down (or there), 2 coming back
+    float dip_gain_ = 1.0f;
+    void render_dip(float *out, uint32_t frames);
     const float *data_ = nullptr;
     const volatile uint32_t *length_ = nullptr;
     float position_ = 0.0f, end_ = 0.0f, ratio_ = 1.0f, velocity_ = 1.0f;

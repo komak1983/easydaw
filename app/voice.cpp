@@ -54,6 +54,7 @@ EASYDAW_STEP_CODE void SliceVoice::start(const float *data, const volatile uint3
     away_ = swing_ = 0.0f;
     hand_ = 0, hand_want_ = 0.0f;
     level_was_ = was_to_ = -1.0f;
+    dip_ = 0, dip_gain_ = 1.0f;
     seam_ = enaga::dsp::clamp(shape.seam, 0.001f, 0.5f) * kSoundRate;   // (in the sound's frames)
     ratio_ = ratio * kSoundPerFrame;
     robot_ = -1.0f;                    // (ROBOT: once the pitch and where it starts are known)
@@ -374,6 +375,34 @@ void SliceVoice::render_body(float *out, uint32_t frames) {
     }
     position_ = pos;
     age_ += frames;
+}
+
+EASYDAW_SMALL_CODE void SliceVoice::render_dip(float *out, uint32_t frames) {
+    constexpr float kStep = 1.0f / 96.0f;
+    while (frames > 0) {
+        const uint32_t n = frames < 128 ? frames : 128;
+        float own[128] = {}, g = dip_gain_;
+        lift_.render(own, n, [this](float *o, uint32_t f) { render_body(o, f); });
+        const float step = dip_ == 1 ? -kStep : kStep;
+        for (uint32_t i = 0; i < n; i++) {
+            g += step;
+            g = g < 0.0f ? 0.0f : g > 1.0f ? 1.0f : g;
+            out[i] += own[i] * g;
+        }
+        dip_gain_ = g;
+        if (dip_ == 2 && g >= 1.0f) dip_ = 0;
+        out += n, frames -= n;
+    }
+}
+
+EASYDAW_SMALL_CODE void SliceVoice::wear(const float *data, float scale, const uint16_t *pitch, uint32_t pitch_count) {
+    data_ = data;
+    position_ *= scale, end_ *= scale, start_ *= scale, cursor_ *= scale;
+    for (float &from : grain_from_) from *= scale;
+    hand_at_ *= scale, hand_from_ *= scale;
+    was_to_ = -1.0f;                           // (its DEBUT and FIN as they were: of the old one)
+    pitch_ = pitch, pitch_count_ = pitch_count;
+    dip_ = 2, dip_gain_ = 0.0f;
 }
 
 EASYDAW_SMALL_CODE void SliceVoice::render_moved(float *out, uint32_t frames, float ratio, const VoiceMoves &m) {

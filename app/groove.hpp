@@ -1172,20 +1172,38 @@ public:
     // frames, then set the length; 0 plays the synthesized drum.
     float *sample_frames(int row) { return samples_[row]; }
     uint32_t sample_length(int row) const { return sample_length_[row]; }
-    void set_sample_length(int row, uint32_t frames) { sample_length_[row] = frames; }
+    void set_sample_length(int row, uint32_t frames) { bare(row, frames); sample_length_[row] = frames; }
+
+    // ETIREMENT and TRANSPOSE (shapes.hpp): a sound as worked out, played in place of the recording, which stays as it is. The
+    // sounds in a row: the drums' 0-7, the voices' 8-10, the loops 11-18. The recording set anew (the three setters): plain again.
+    // wear(): x (frames long, `semitones` higher than the recording), or the recording itself (x null); taken by the audio at its
+    // next job, what plays it dipped for a few ms; until wearing() is false, both sounds must stay. pitch: the periods' memory, kept too.
+    static constexpr int kSounds = kRows + kVoiceTracks + kRows;
+    float *made_frames(int i) { return i < kRows ? samples_[i] : i < kRows + kVoiceTracks ? voice_[i - kRows] : loops_[i - kRows - kVoiceTracks]; }
+    uint32_t made_length(int i) const { return made_[i]; }
+    // The recording's periods (find_pitch), for a voice or a loop; a drum's: null.
+    const uint16_t *made_pitch(int i) const { return i < kRows ? nullptr : i < kRows + kVoiceTracks ? voice_pitch_[i - kRows] : loop_pitch_[i - kRows - kVoiceTracks]; }
+    const float *heard_frames(int i) const { return worn_[i]; }
+    uint32_t heard_length(int i) const { return i < kRows ? sample_length_[i] : i < kRows + kVoiceTracks ? voice_length_[i - kRows] : loop_length_[i - kRows - kVoiceTracks]; }
+    void wear(int i, const float *x, uint32_t frames, float semitones, uint16_t *pitch);
+    static uint32_t wear_pitches(uint32_t frames) { return frames / kPitchHop + 1; }
+    bool wearing(int i) const { return wear_on_[i] != 0; }
+    bool plays(const float *x) const;                  // something still reads that sound
+    bool bared(int i) { const bool b = bared_[i]; bared_[i] = false; return b; }   // set anew since last asked (its result, if any, is out)
 
     // A voice's recording (kVoiceMaxFrames at most), as the drums' sounds: set the length to 0 first. Its slices'
     // starts (kRows, ascending, from find_slices), and its mode. slot: 0 to kVoiceTracks - 1 (voice_slot()).
     float *voice_frames(int slot = 0) { return voice_[slot]; }
     uint32_t voice_length(int slot = 0) const { return voice_length_[slot]; }
     void set_voice_length(uint32_t frames, int slot = 0) {
+        bare(kRows + slot, frames);
         voice_length_[slot] = frames;
         if (frames > 1) find_pitch(voice_[slot], frames, voice_pitch_[slot], kVoicePitches);   // (ROBOT follows it)
         if (slot == 0) apply_cuts();
     }
     void set_slices(const uint32_t *starts, int slot = 0) {
         for (int r = 0; r < kRows; r++) slices_[slot][r] = starts[r];
-        if (slot == 0) { for (int r = 0; r < kRows; r++) found_[r] = starts[r]; apply_cuts(); }
+        if (slot == 0) { for (int r = 0; r < kRows; r++) found_[r] = found_made_[r] = starts[r]; apply_cuts(); }
     }
     // SPLIT's cuts moved by hand (kept in the song): 0 found by itself, else 1-255 of the recording's length.
     int split_cut(int row) const { return split_cuts_[row & (kRows - 1)]; }
@@ -1198,6 +1216,7 @@ public:
     uint32_t loop_length(int row) const { return loop_length_[row]; }
     bool loop_playing(int row) const;
     void set_loop_length(int row, uint32_t frames) {
+        bare(kRows + kVoiceTracks + row, frames);
         loop_length_[row] = frames;
         if (frames > 1) find_pitch(loops_[row], frames, loop_pitch_[row], kLoopPitches);
     }
@@ -2063,6 +2082,18 @@ private:
     volatile uint32_t voice_length_[kVoiceTracks] = {};
     float *loops_[kRows] = {};
     volatile uint32_t loop_length_[kRows] = {};
+    // What is heard of each sound: the recording, or its worked out one (wear).
+    const float *volatile worn_[kSounds] = {};
+    uint32_t made_[kSounds] = {};                      // the recordings' lengths
+    uint32_t found_made_[kRows] = {};                  // SPLIT's cuts as found in the recording
+    const uint16_t *heard_pitch_[kSounds] = {};
+    uint32_t heard_pitches_[kSounds] = {};
+    bool bared_[kSounds] = {};
+    volatile uint8_t wear_on_[kSounds] = {}, wear_any_ = 0;   // set by main, taken by the audio (bytes: no change of one lost in another's)
+    struct Wear { const float *x; uint32_t frames; const uint16_t *pitch; uint32_t pitches; } wear_[kSounds] = {};
+    void bare(int i, uint32_t frames);
+    void take_worn(int track);
+    bool take_one(int i, int slot);
     volatile float loop_base_[kRows] = {};           // set_loop_base
     // Each recording's pitch every 20 ms (find_pitch, as it is recorded or loaded): ROBOT sings at it.
     static constexpr uint32_t kVoicePitches = 6u * 48000u / kPitchHop, kLoopPitches = 16u * 48000u / kPitchHop;

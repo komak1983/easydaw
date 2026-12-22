@@ -99,7 +99,7 @@ public:
     void retry() { failed_ = false; }
 
 private:
-    static constexpr int kMost = 24;     // 8 drums, 3 voices, 8 loops
+    static constexpr int kMost = 40;     // 8 drums, 3 voices, 8 loops, and each one's ETIREMENT and TRANSPOSE (shapes.hpp)
     static constexpr uint32_t kPiece = 8192;
     struct Entry { char name[13]; const float *frames; uint32_t count; };
     void written(int32_t result);

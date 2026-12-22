@@ -48,6 +48,8 @@ tests on the device; replies to them are short and in simple French.
   note or step: `EASYDAW_STEP_CODE` (`app/temp.hpp`) and its name in `tools/hot_text.txt` `[step]` (warmed before each 16th, `Groove::warm_steps`).
 - The order of `[hot]` is computed (lines spread over L2's sets): new names at the end, and compute it again once audio code is
   merged (`docs/DEVELOPERS.md`, "Order the hot code"). Main-context work must stay under 1 s with a loaded song playing, or Enaga drops the app.
+- RULE (simon): no card write while playing. A changed sound is marked (`keeper_.mark`, `SoundKeeper` in `storage.*`) and a small file goes
+  through `keep_small`; both are written once stopped. No more delay from pad to sound either: don't lengthen the buffer or the block.
 - A step's notes start spread over 4 blocks (`kStepBlocksLate`); drums on time.
 - The movements under the playhead are kept side by side (`Groove::col_`, `sync_column`): the audio reads `moved_now(lane)`, never the
   pattern's tables. A new movement table joins `kCol*` (its writer goes through `set_moved`/`col_put`); code that changes tables

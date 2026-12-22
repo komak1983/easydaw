@@ -363,6 +363,7 @@ public:
         if (!groove_.init() || !recorder_.init()) return false;
         file_ = new uint8_t[sound_file_bytes() + 16];   // (+ a little: a copy reads one byte more, to see a file too big)
         history_ = new Song[kUndo];
+        if (!keeper_.init()) return false;
         const int language = load_language();         // never chosen (the first time): the opening screen asks
         set_english(language == 1);
         choose_language_ = language < 0;
@@ -379,6 +380,7 @@ public:
     // first: the app's first time on this card, when an empty first song gets a beat to start with.
     void open_slot(int to, bool = false) {
         groove_.hush();                        // every note let go first: none left hanging from the last song (simon)
+        keeper_.forget();                      // (the last song's sounds: on the card already, or the card refused them)
         set_slot(to);
         for (int r = 0; r < kRows; r++) {
             groove_.set_sample_length(r, 0);   // silent while its frames change
@@ -492,7 +494,7 @@ public:
     // The songs' screen (F3): STEP n goes to song n, after keeping the one playing.
     void open_songs() {
         for (int i = 0; i < kSlots; i++) has_song_[i] = slot_has_song(i, kSongFile);
-        load_favourites(favourite_);
+        if (!(small_ & kSmallFavourites)) load_favourites(favourite_);
         song_cursor_ = slot();
         songs_page_ = 0;
         mode_ = kSongs;
@@ -1985,7 +1987,7 @@ public:
     void delete_sound(int which) {
         if (which < kRows) {
             groove_.set_sample_length(which, 0);
-            forget_sound(which);
+            keeper_.mark(sound_file_name(which), nullptr, 0);
             show_text("SON D'ORIGINE");
         } else {
             const int v = which - kRows;
@@ -1995,7 +1997,7 @@ public:
                 return;
             }
             groove_.set_voice_length(0, v);
-            forget_wav(kVoiceFile[v]);
+            keeper_.mark(kVoiceFile[v], nullptr, 0);
             show_text("VOIX VIDE");
         }
     }
@@ -2202,6 +2204,7 @@ public:
                 return true;
             }
         }
+        keeper_.retry();
         copy_from_ = from;
         copy_to_ = to;
         copy_mode_ = mode;
@@ -2228,7 +2231,7 @@ public:
         return kPasteSettings;
     }
     void copy_some() {
-        if (copy_left_ <= 0) return;
+        if (copy_left_ <= 0 || (keeper_.pending() && !keeper_.failed())) return;   // (the open song's sounds on the card first)
         while (copy_left_ > 0) {                       // (a file a turn; those of the other part skipped)
             const int i = kCopyFiles - copy_left_;
             const bool want = copy_mode_ == kPasteAll || copy_part(i) == copy_mode_;
@@ -2407,7 +2410,7 @@ public:
         int i = 0;
         for (; name[i] && i < int(sizeof chanson_) - 1; i++) chanson_[i] = name[i];
         chanson_[i] = 0;
-        save_bytes(kChansonFile, chanson_, sizeof chanson_);
+        keep_small(kSmallChanson);
         open_chanson();
     }
     void open_chanson() {
@@ -2496,7 +2499,7 @@ public:
         while (len > 0 && n.label[len - 1] == ' ') len--;      // (no spaces at the end)
         n.label[len] = 0;
         if (len == 0) n.file[0] = 0;
-        live_names_save(live_names_, sizeof live_names_);
+        keep_small(kSmallNames);
     }
     int live_icon(const char *file) const {
         for (const LiveIcon &n : live_icons_) if (n.file[0] && same_file(n.file, file)) return n.icon;
@@ -2516,7 +2519,7 @@ public:
         for (int i = 0; i < 4; i++) n.file[i] = file[i];
         n.file[4] = 0, n.icon = uint8_t(icon);
         if (icon == 0) n.file[0] = 0;
-        live_icons_save(live_icons_, sizeof live_icons_);
+        keep_small(kSmallLiveIcons);
     }
     void start_rename() {
         if (live_count_ == 0) return;
@@ -2642,7 +2645,8 @@ public:
         for (uint32_t i = 0; i < n; i++) dst[i] = float(int(pcm[2 * i]) + int(pcm[2 * i + 1])) * (0.5f / 32768.0f);
         if (looper) {
             groove_.set_loop_length(live_row_, n);
-            show_text(save_wav(kLoopFile[live_row_], dst, n, file_) ? "CHARGE: TRK7" : "PAS DE CARTE");
+            keeper_.mark(kLoopFile[live_row_], dst, n);
+            show_text("CHARGE: TRK7");
         } else {
             if (v == 0) for (int r = 0; r < kRows; r++) groove_.set_split_cut(r, 0);
             uint32_t starts[kRows];
@@ -2656,7 +2660,8 @@ public:
                     groove_.set_param(track, r, p, kParamStart[track][p]);
                     groove_.clear_movements(track, r, p);
                 }
-            show_text(save_wav(kVoiceFile[v], dst, n, file_) ? (track == kVoice ? "CHARGE: TRK5" : "CHARGE: TRK6") : "PAS DE CARTE");
+            keeper_.mark(kVoiceFile[v], dst, n);
+            show_text(track == kVoice ? "CHARGE: TRK5" : "CHARGE: TRK6");
         }
     }
     void delete_live() {
@@ -2674,6 +2679,7 @@ public:
         static const char *const kFiles[] = {kSongFile, kVoiceFile[0], kVoiceFile[1], kVoiceFile[2], kLoopFile[0],
                                              kLoopFile[1], kLoopFile[2], kLoopFile[3], kLoopFile[4], kLoopFile[5],
                                              kLoopFile[6], kLoopFile[7], kBlocksFile, kDrumFile, kSynthFile, kStripFile, kChansonFile, kNudgeFile, kKnobFile};
+        if (which == slot()) keeper_.forget(), small_ &= ~kSmallChanson;
         forget_slot(which, kFiles, 11 + kRows);
         has_song_[which] = false;
         if (which == slot()) {                // the one here: it starts again, empty
@@ -2693,16 +2699,28 @@ public:
             enaga::clock::stop();
             keep_song();
             recording_ = false;
-            open_slot(to);
-            groove_.reset_playhead();
-            save_last_slot(to);
+            if (keeper_.pending()) {           // its sounds to the card first (a second or so at most), then the other song
+                keeper_.retry();
+                go_slot_ = to;
+                show_text("SAUVE...");
+                return;
+            }
+            go_to_slot(to);
+            return;
         }
+        show_value("MORCEAU", to + 1, false);
+    }
+    void go_to_slot(int to) {
+        open_slot(to);
+        groove_.reset_playhead();
+        save_last_slot(to);
         show_value("MORCEAU", to + 1, false);
     }
 
     void stop() override {
         enaga::clock::stop();
         keep_song();
+        keeper_.all(file_, 2000);              // (Enaga gives 3 s here; what is left out keeps its file from before)
     }
 
     // ---- main context: the panel ----
@@ -2726,6 +2744,7 @@ public:
 
     void on_pad_press(int pad, int velocity) override {
         touched();
+        if (go_slot_ >= 0) return;
         log_pad('P', pad, velocity);
         splash_ = false;
         if (func_) func_used_ = true;
@@ -2915,8 +2934,8 @@ public:
     void erase_loop(int row) {
         groove_.stop_loop(row);
         groove_.set_loop_length(row, 0);
-        forget_wav(kLoopFile[row]);
-        if (row == 0) forget_wav(kVoiceFile[2]);
+        keeper_.mark(kLoopFile[row], nullptr, 0);
+        if (row == 0) keeper_.mark(kVoiceFile[2], nullptr, 0);
         show_value("VIDE: BOUCLE", row + 1, false);
     }
     // The keys with a short and a long press (REC, the pencil): the short one done when let go, the long one once held
@@ -3019,6 +3038,7 @@ public:
             if (down && (key == ENAGA_KEY_LEFT || key == ENAGA_KEY_RIGHT)) set_language(key == ENAGA_KEY_RIGHT);
             return;
         }
+        if (go_slot_ >= 0 && down) return;             // (a song about to open: a second at most)
         if (asking_ != kAskNone && down) { answer(key == ENAGA_KEY_OK); return; }   // a question on screen: OK yes, else no
         if (down && key != ENAGA_KEY_F1)               // a key pressed while a TRK pad is held (A-D pushed...): it is for that track, not the pencil
             for (int i = 0; i < kTrackCount; i++)
@@ -3231,6 +3251,7 @@ public:
             leave_sampling();
             enaga::clock::stop();
             keep_song();
+            keeper_.retry();                   // (the sounds follow, a piece at a time: watch_keeper)
             groove_.reset_playhead();
             recording_ = false;
             break;
@@ -3307,6 +3328,7 @@ public:
         const bool knob_test = mode_ == kHelp && (encoder < 4 || help_enc_);
         if (knob_test && help_profile_) help_profile_ = false;
         if (mode_ == kHelp && encoder == 4 && !help_profile_ && !knob_test) { set_language(!english()); return; }
+        if (go_slot_ >= 0) return;
         if (mode_ == kHelp && !knob_test) return;
         const int raw = delta;
         uint32_t gap = 0;
@@ -3322,7 +3344,7 @@ public:
         if (mode_ == kSongs && encoder == 4) {         // MORCEAUX: VALUE = the song's icon (simon: the ones he loves marked)
             const int i = song_cursor_;
             favourite_[i] = uint8_t((favourite_[i] + kFavourites + (delta > 0 ? 1 : -1)) % kFavourites);
-            save_favourites(favourite_);
+            keep_small(kSmallFavourites);
             show_text(kFavouriteNames[favourite_[i]]);
             return;
         }
@@ -3495,6 +3517,7 @@ public:
             kept_at_ = ms;
             keep_song(true);
         }
+        watch_keeper();
         watch_sampling();
         long_presses();
         watch_export();
@@ -3967,8 +3990,23 @@ private:
     // once a minute all the same. Else only the other files' serials.
     // Never on its own while the music plays (simon's clicks, 21 Dec: a card write holds the processor for a while,
     // bursts of clicks after a PISTE knob or the volume; none with the card out): kept within 5 s of STOP instead.
+    // The small files a turn of a knob changes (icons, names, CHANSON's recording): at once stopped, else at STOP.
+    enum : uint8_t { kSmallFavourites = 1, kSmallNames = 2, kSmallLiveIcons = 4, kSmallChanson = 8 };
+    void keep_small(uint8_t which) {
+        small_ |= which;
+        if (!enaga::clock::running()) flush_small();
+    }
+    void flush_small() {
+        const uint8_t now = small_;
+        small_ = 0;
+        if (now & kSmallFavourites) save_favourites(favourite_);
+        if (now & kSmallNames) live_names_save(live_names_, sizeof live_names_);
+        if (now & kSmallLiveIcons) live_icons_save(live_icons_, sizeof live_icons_);
+        if (now & kSmallChanson) save_bytes(kChansonFile, chanson_, sizeof chanson_);
+    }
     void keep_song(bool idle = false) {
         if (idle && enaga::clock::running()) return;
+        flush_small();
         if (copy_left_ != 0 && copy_to_ == slot()) return;   // (a paste onto it under way: its files are being replaced)
         Song &now = now_song_;
         const bool look = !idle || !history_ || changes_ != kept_changes_ || (recording_ && enaga::clock::running()) || now_ - kept_look_ms_ > 60000;
@@ -4110,7 +4148,7 @@ private:
         if (row >= 0) selected_[kDrums] = row;
         if (row >= 0 && restore_) {                        // the pad's own drum again
             groove_.set_sample_length(row, 0);
-            forget_sound(row);
+            keeper_.mark(sound_file_name(row), nullptr, 0);
             mode_ = kPlaying;
             show_text("SON D'ORIGINE");
             groove_.hit(kDrums, row, 75);
@@ -4123,6 +4161,21 @@ private:
         if (row < 0) recorder_.arm(sample_voice_ == kVoice3 ? kLoopMaxFrames : kVoiceMaxFrames, 72000, true);   // a voice: up to 6 s (LOOPER 16), pauses up to 1.5 s
         else recorder_.arm(kRecordMaxFrames, 24000, true);
         mode_ = kSampling;
+    }
+    // A new recording: heard at once from RAM, on the card once the music is stopped (storage.hpp, SoundKeeper).
+    void keep_sound(const char *name, const float *frames, uint32_t count) {
+        keeper_.mark(name, frames, count);
+        show_text(enaga::clock::running() ? "GARDE AU STOP" : "GARDE !");
+    }
+    // Each full pass: the sounds waiting for the card, the music stopped (or a song change or a paste asked, which wait for them).
+    void watch_keeper() {
+        keeper_.step(!enaga::clock::running() || go_slot_ >= 0 || copy_left_ > 0);
+        if (keeper_.fresh_failure()) show_text("PAS DE CARTE");
+        if (go_slot_ >= 0 && (!keeper_.pending() || keeper_.failed())) {
+            const int to = go_slot_;
+            go_slot_ = -1;
+            go_to_slot(to);
+        }
     }
     void watch_sampling() {
         if (mode_ != kSampling) return;
@@ -4146,7 +4199,7 @@ private:
         groove_.set_sample_length(row, n);
         mode_ = kPlaying;
         if (n == 0) { show_text("PAS DE SON"); return; }
-        show_text(save_sound(row, groove_.sample_frames(row), n, file_) ? "GARDE !" : "PAS DE CARTE");
+        keep_sound(sound_file_name(row), groove_.sample_frames(row), n);
         groove_.hit(kDrums, row, 80);         // hear it
     }
     // The LOOPER's new loop: trimmed (the steps set it in time), played whole (DEBUT, FIN as made), kept on the card.
@@ -4194,7 +4247,7 @@ private:
         for (int st = 0; st < kMaxSteps; st++) groove_.set_step(kVoice3, row, st, false);
         groove_.set_step(kVoice3, row, step, true);
         groove_.record_movement(kVoice3, row, kLength, step, note_length_of(lasts < 1 ? 1 : lasts));
-        show_text(save_wav(kLoopFile[row], groove_.loop_frames(row), n, file_) ? "GARDE !" : "PAS DE CARTE");
+        keep_sound(kLoopFile[row], groove_.loop_frames(row), n);
         if (!enaga::clock::running()) audition(kVoice3, row);   // hear it (playing: on its step)
     }
     // The voice's new recording: trimmed, cut into slices, kept on the card.
@@ -4216,7 +4269,7 @@ private:
                 groove_.set_param(sample_voice_, r, p, kParamStart[sample_voice_][p]);
                 groove_.clear_movements(sample_voice_, r, p);
             }
-        show_text(save_wav(kVoiceFile[v], groove_.voice_frames(v), n, file_) ? "GARDE !" : "PAS DE CARTE");
+        keep_sound(kVoiceFile[v], groove_.voice_frames(v), n);
         audition(sample_voice_, groove_.voice_mode(v) == kChop ? 0 : 5);   // hear it
     }
 
@@ -6093,6 +6146,9 @@ private:
     struct LiveIcon { char file[5]; uint8_t icon; };   // each recording's icon (VALUE turned; ICONES.BIN)
     LiveIcon live_icons_[kLiveLabels] = {};
     bool live_names_read_ = false;
+    SoundKeeper keeper_;                      // the sounds waiting for the card
+    int go_slot_ = -1;                        // a song asked, opened once they are on it
+    uint8_t small_ = 0;                       // the small files waiting (keep_small)
     int renaming_ = -1;                          // the letter being changed (-1: not renaming)
     char rename_buf_[9] = {};
     Live lives_[24] = {};

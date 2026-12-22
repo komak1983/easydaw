@@ -339,6 +339,8 @@
 {"PAS DE SON", "NO SOUND"},
 {"CASQUE !", "HEADSET!"},
 {"GARDE !", "SAVED !"},
+{"GARDE AU STOP", "SAVED AT STOP"},
+{"SAUVE...", "SAVING..."},
 {"BLOC", "BLOCK"},
 {"IL EN FAUT UN", "NEED ONE"},
 {"BLOC ACTIF", "BLOCK ON"},

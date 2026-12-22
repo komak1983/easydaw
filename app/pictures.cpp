@@ -17,7 +17,7 @@ const Named kNamed[] = {
     {"COMPRESS", kPicComp}, {"POMPE", kPicPump}, {"PUNCH", kPicPunch}, {"HACHE", kPicChop}, {"AUTOPAN", kPicPan},
     {"VIBRATO", kPicVibrato}, {"VAGUE", kPicVibrato}, {"TREMOLO", kPicTremolo}, {"OCTAVE", kPicOctave}, {"OCTAVE +", kPicOctave}, {"BITS", kPicCrush}, {"ECHANT", kPicCrunch}, {"FLOU", kPicBlur},
     {"ATTAQUE", kPicAttack}, {"RELACHE", kPicRelease}, {"REV TAILLE", kPicRoom}, {"DUB", kPicDub}, {"PEIGNE", kPicComb},
-    {"BEGAIE", kPicStutter}, {"ROBOT", kPicRobot}, {"UNISSON", kPicUnison}, {"GRAIN SON", kPicGrain}, {"NUAGE SON", kPicCloud}, {"CHUTE HAUTEUR", kPicFall}};
+    {"BEGAIE", kPicStutter}, {"ROBOT", kPicRobot}, {"UNISSON", kPicUnison}, {"GRAIN SON", kPicGrain}, {"NUAGE SON", kPicCloud}, {"CHUTE HAUTEUR", kPicFall}, {"SCRATCH", kPicScratch}};
 
 // Sine, a turn = 256: -127 to 127.
 int wave(int turn) {
@@ -335,6 +335,15 @@ void draw_picture(enaga::Canvas &canvas, Picture pic, int x, int y, int w, int h
                 if (k == 0) p.hill(i, up);
                 else p.trace(i, high - up, p.ink);
             }
+        break;
+    }
+    case kPicScratch: {                                // the sound, and the place read under the hand: back (left) or on
+        const int from = wide / 2, at = from + (a - 64) * (from - 2) / 64;
+        for (int i = 0; i < wide; i += 2) {
+            const int in = (i * 3) % 22, up = most(1, (m - 2) * (22 - in) / 22 * (96 + wave(i * 23) / 4) / 128);   // (a hit after another)
+            p.box(i, m - up, 1, 2 * up + 1, (i > from) != (i > at) ? p.ink : p.faint);
+        }
+        p.box(at - 1, 0, 3, high, p.ink);
         break;
     }
     case kPicFall: {                                   // where the note comes from: above (right), below (left), onto its own (the dots)

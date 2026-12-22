@@ -209,7 +209,7 @@ float SliceVoice::read(float at) const {
 
 void SliceVoice::new_grain(int g) {
     grain_at_[g] = 0.0f;
-    grain_from_[g] = cursor_ + cloud_ * 0.12f * kSoundRate * random();   // up to 120 ms either way
+    grain_from_[g] = cursor_ + grain_dir_ * hand_want_ + cloud_ * 0.12f * kSoundRate * random();   // (SCRATCH: from where the hand is); up to 120 ms either way
     grain_rate_[g] = grain_dir_ * ratio_ * enaga::dsp::semitones(cloud_ * scatter_ * random());   // up to `scatter` semitones off
 }
 

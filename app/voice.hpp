@@ -67,7 +67,7 @@ public:
     // The same with what moves on this piece alone: its pitch coming from elsewhere (GLISSE, CHUTE HAUT), VIBRATO.
     // The pitch swings evenly around the note, so a loop stays with the tempo.
     void render_moved(float *out, uint32_t frames, float ratio, const VoiceMoves &m);
-    bool moved() const { return away_ != 0.0f || hand_ != 0; }
+    bool moved() const { return away_ != 0.0f || hand_ != 0 || hand_want_ != 0.0f; }
     // Just started: `semitones` off its note, back to it in about 3 times `seconds`.
     void come_from(float semitones, float seconds) { away_ = semitones, home_ = 1.0f / (seconds * 24000.0f); }
     // LOOPER: its settings changed while it goes round (heard at once, the filter and pitch glide a little).

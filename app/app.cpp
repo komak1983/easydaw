@@ -2160,6 +2160,7 @@ public:
         history_first_ = 0;
         groove_.save_to(history_[0], tempo_);
         history_[0].mutes = 0;
+        for (int t = 0; t < kTrackCount; t++) pages_seen_[t] = history_[0].octaves[t];
         history_block_[0] = int8_t(groove_.block());
         history_start_[0] = true;
         history_count_ = 1;
@@ -2249,9 +2250,18 @@ public:
             groove_.save_head(into, tempo_, block);
             if (into.mutes != mutes_seen_) mutes_seen_ = into.mutes, changes_++;   // (a mute: kept on the card, never undone)
             into.mutes = 0;
+            // The octave page shown on a pad or a piano is a view: kept on the card, never a change to undo.
+            int8_t shown[kTrackCount];
+            for (int t = 0; t < kTrackCount; t++) {
+                shown[t] = into.octaves[t];
+                if (!groove_.paged(t)) continue;
+                if (shown[t] != pages_seen_[t]) pages_seen_[t] = shown[t], changes_++;
+                into.octaves[t] = last.octaves[t];
+            }
             constexpr uint32_t from = __builtin_offsetof(Song, movements), to = from + sizeof(Song::movements);
             const uint8_t *a = reinterpret_cast<const uint8_t *>(&into), *b = reinterpret_cast<const uint8_t *>(&last);
             look_differs_ = !same_bytes(a, b, from) || !same_bytes(a + to, b + to, rescue::kPages - to);
+            for (int t = 0; t < kTrackCount; t++) into.octaves[t] = shown[t];
         } else if (look_part_ <= kTrackCount) {
             const int t = look_part_ - 1;
             groove_.save_movements(into, t, block);
@@ -2294,7 +2304,10 @@ public:
         changes_++;                            // (the song kept on the card follows)
         int tempo = tempo_;
         const int block = history_block_[slot_of(to)];
+        int page[kTrackCount];
+        for (int t = 0; t < kTrackCount; t++) page[t] = groove_.octave(t);
         groove_.load_from(history_[slot_of(to)], &tempo, block);
+        for (int t = 0; t < kTrackCount; t++) if (groove_.paged(t)) groove_.set_octave(t, page[t]);   // (the octave page shown stays)
         box_song(history_[slot_of(to)], rescue::song_sum(history_[slot_of(to)]));
         set_tempo(tempo);
         for (int t = 0; t < kTrackCount; t++)
@@ -6612,6 +6625,7 @@ private:
     int start_block_ = -1;                             // the block set aside after the list (history_[kUndo]); -1 none
     int look_adds_ = 1;                                // the states a look that finds a change puts on the list
     uint8_t mutes_seen_ = 0;
+    int8_t pages_seen_[kTrackCount] = {};
     uint32_t history_checked_ = 0;
     int look_part_ = -1;                               // the undo list's look in pieces: the next piece (-1: none going)
     bool look_differs_ = false;

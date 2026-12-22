@@ -53,6 +53,9 @@ tests on the device; replies to them are short and in simple French.
 - After a crash the song is offered again from RAM (`rescue.hpp`): the box stays the app's first allocation; song state added outside `Song`,
   the patterns and the sounds must be put in the box too (`watch_box`, `rescue_song`).
 - A step's notes start spread over 4 blocks (`kStepBlocksLate`); drums on time.
+- The octave pages (pad and piano tracks, Song v34): a step of a line holds a note per octave (`note_pages`, `note_on`, `set_note`, `move_note`,
+  `note_movement`/`record_note`), kept in `Pattern::page_mv_`; the page shown is `octave(track)` (`shown_page()` in app.cpp). What copies or moves steps
+  takes the pages along (`copy_pages`). A voice is found by line and page (`voice_for`), no longer one per line; the caps on notes are unchanged.
 - The movements under the playhead are kept side by side (`Groove::col_`, `sync_column`): the audio reads `moved_now(lane)`, never the
   pattern's tables. A new movement table joins `kCol*` (its writer goes through `set_moved`/`col_put`); code that changes tables
   wholesale calls `col_changed()`.

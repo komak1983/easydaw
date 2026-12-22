@@ -45,7 +45,9 @@ EASYDAW_STEP_CODE void SliceVoice::start(const float *data, const volatile uint3
     soft_g_ = soft <= 0.0f ? 0.0f : 1.0f - enaga::dsp::exp(-2.0f * enaga::dsp::pi * (16000.0f * enaga::dsp::exp2(-3.0f * soft)) / kRate);
     soft_ = 0.0f;
     scatter_ = shape.scatter;
-    gate_ = shape.gate > 0 ? (shape.gate + 1) / 2 : shape.gate;   // (given at 48 kHz)
+    const int32_t gate = shape.once > 0 ? shape.once : shape.gate;
+    once_ = shape.once > 0;
+    gate_ = gate > 0 ? (gate + 1) / 2 : gate;          // (given at 48 kHz)
     released_ = false;
     out_fade_ = 1.0f;
     looping_ = shape.loop && grain <= 0.0f;
@@ -276,6 +278,22 @@ void SliceVoice::render_grains(float *out, uint32_t frames) {
     age_ += frames;
 }
 
+// SPLIT's RELACHE: past its end the sound goes on, fading.
+void SliceVoice::render_tail(float *out, uint32_t frames) {
+    while (frames > 0 && active_) {
+        const uint32_t n = frames < ENAGA_BLOCK_FRAMES ? frames : ENAGA_BLOCK_FRAMES;
+        float own[ENAGA_BLOCK_FRAMES];
+        for (uint32_t i = 0; i < n; i++) own[i] = 0.0f;
+        once_ = false;
+        render_body(own, n);
+        once_ = true;
+        out_fade_ = easydaw_fade_out(own, n, out_fade_, fall_, 1.0f);
+        enaga_add(out, own, int(n));
+        if (out_fade_ <= 0.0f) active_ = false;
+        out += n, frames -= n;
+    }
+}
+
 void SliceVoice::render_body(float *out, uint32_t frames) {
     if (!active_) return;
     if (gate_ > 0) {
@@ -283,6 +301,7 @@ void SliceVoice::render_body(float *out, uint32_t frames) {
         if (gate_ <= 0) { gate_ = 0; released_ = true; }
     }
     if (looping_) { render_loop(out, frames); return; }
+    if (once_ && released_) { render_tail(out, frames); return; }
     if (grain_ > 0.0f) { render_grains(out, frames); return; }
     if (reverse_) {                        // backwards: from the end down to the start
         const float fade = 240.0f * ratio_;   // (10 ms, in the sound's frames)

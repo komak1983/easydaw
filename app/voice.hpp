@@ -31,6 +31,7 @@ struct VoiceShape {
     bool loop = false;
     float seam = 0.01f;
     float release = 0.03f;      // RELACHE: seconds of fade once the note ends (let go, or its gate run out)
+    int32_t once = 0;           // SPLIT: played once, RELACHE after this many frames whatever the pad does (0: no tail)
 };
 
 // One playing piece of the recording.
@@ -48,6 +49,7 @@ public:
                const VoiceShape &shape = VoiceShape());
     void render_add(float *out, uint32_t frames) { lift_.render(out, frames, [this](float *o, uint32_t f) { render_body(o, f); }); }
     void render_body(float *out, uint32_t frames);
+    void render_tail(float *out, uint32_t frames);
     // PITCH (MIDI A D): read faster or slower, times as high (1: as played).
     void render_bent(float *out, uint32_t frames, float ratio) {
         if (ratio == 1.0f) { render_add(out, frames); return; }
@@ -64,7 +66,7 @@ public:
         velocity_ = velocity;
     }
     void lift(float k) { velocity_ *= k, lift_.start(k); }   // the same note, firmer (a pad's second press merged into it): glides
-    void release() { if (gate_ != 0) gate_ = 0, released_ = true; }   // a held note let go: RELACHE (not a one-shot)
+    void release() { if (gate_ != 0 && !once_) gate_ = 0, released_ = true; }   // a held note let go: RELACHE (not a one-shot)
     void choke() { gate_ = 0, released_ = true, fall_ = 1.0f / (0.01f * 24000.0f); }   // gone in 10 ms (played again)
     bool active() const { return active_; }
     bool going() const { return active_ && !released_; }   // sounding and not let go
@@ -100,7 +102,7 @@ private:
     float soft_g_ = 0.0f, soft_ = 0.0f;         // DOUCEUR's low-pass
     float out_fade_ = 1.0f;
     int32_t gate_ = 0;
-    bool released_ = false;
+    bool released_ = false, once_ = false;
     bool looping_ = false;                     // LOOPER
     float level_was_ = -1.0f;                  // its VOLUME as last heard, while it changes (-1: it doesn't)
     float was_from_ = 0.0f, was_to_ = -1.0f;   // its DEBUT and FIN as last heard, when just moved (was_to_ -1: not)

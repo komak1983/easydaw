@@ -86,7 +86,7 @@ const char *const kFxNames[kTrackCount][2] = {
     {"CRUNCH SON", "ENVELOPPE"}, {"GRAS", "WAH"}, {"BEGAIE", "ROBOT"}, {"VAGUE", "ARPEGE"}, {"TREMOLO", "ARPEGE"},
     {"GRAIN SON", "NUAGE SON"}, {"ROBOT", "BEGAIE"}};
 // The sound's settings (FUNC + TRK) that only shape one of those effects: 1 kFx1's, 2 kFx2's, 0 heard always.
-constexpr int kSoundNeeds[kTrackCount][4] = {{0, 0, 1, 0}, {0, 0, 0, 0}, {0, 0, 2, 0}, {0, 0, 1, 2}, {0, 0, 1, 2},
+constexpr int kSoundNeeds[kTrackCount][4] = {{0, 0, 1, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 1, 2}, {0, 0, 1, 2},
                                               {0, 0, 1, 2}, {0, 0, 0, 0}};
 // A track's name on the screen: its instrument's, for those that have several.
 const char *track_title(const Groove &g, int track) {
@@ -668,7 +668,7 @@ public:
         static const char *const kSound[kTrackCount][4] = {
             {"REV TAILLE", "REV TON", "ABIME", "-"},    // drums: their own reverb's (whole kit); ABIME: CRUNCH's
             {"SYNC", "GLISSE", "CLAQUE", "BALAYE"},      // bass (SYNC: the old TON's place)
-            {"ATTAQUE", "RELACHE", "VOIX ROBOT", "HASARD"},     // voice 1: SPLIT
+            {"ATTAQUE", "RELACHE", "-", "HASARD"},     // voice 1: SPLIT
             {"ATTAQUE", "RELACHE", "VIT VAGUE", "OCTAVE ARP"},    // pad
             {"BRILLANT", "RELACHE", "VIT TREMOLO", "OCTAVE ARP"},   // piano
             {"ATTAQUE", "RELACHE", "TAILLE GRAIN", "HAUT NUAGE"},  // voice 2: KEY
@@ -1077,7 +1077,7 @@ public:
             static const int8_t kSynth[kTrackCount][4][4] = {
                 {{26, 27, 28, 3}, {kFlangeT, kFlangeT + 1, -1, -1}, {55, 56, 7, -1}, {-1, 29, 6, 10}},   // the drum chosen: TIMBRE SON DOSE BRUIT VARIATION FILTRE / FLANGER TEMPS / ATTAQUE CLIC CHUTE ENVELOPPE / - DISTO SON CRUNCH SON ABIME
                 {{34, 36, 35, 51}, {50, 8, 7, 11}, {37, 38, 10, 9}, {39, 40, kBassWidthT, 41}},           // bass: BRILLANT DETUNE SUB OCTAVE + / VIBRATO SYNC WAH BALAYE / ATTAQUE RELACHE CLAQUE GLISSE / FORME DISTO OSC LARGEUR RESONANCE
-                {{7, 10, 22, 23}, {-1, -1, kTremT, kTremRateT}, {8, 9, -1, -1}, {24, -1, 6, -1}},        // SPLIT: ROBOT VOIX ROBOT DEBUT FIN / - - TREMOLO VIT TREMOLO / ATTAQUE RELACHE / ENVERS - BEGAIE
+                {{7, kRobotVoiceT, 22, 23}, {-1, -1, kTremT, kTremRateT}, {8, 9, -1, -1}, {24, -1, 6, -1}},        // SPLIT: ROBOT VOIX ROBOT DEBUT FIN / - - TREMOLO VIT TREMOLO / ATTAQUE RELACHE / ENVERS - BEGAIE
                 {{34, 35, 36, 41}, {38, kVibDelayT, 6, 10}, {8, 9, 40, 39}, {kModT2, kModT2 + 1, kModT2 + 2, 37}},   // pad: BRILLANT DETUNE SUB OCTAVE + / VIBRATO RETARD VIB VAGUE VITESSE / ATTAQUE RELACHE PARTIELS DURETE / SOUFFLE VOYELLE EVOLUTION RESONANCE
                 {{8, 35, 40, 41}, {50, 36, 6, 10}, {37, 9, 38, 34}, {kModT2, kModT2 + 1, kModT2 + 2, 39}},   // piano: BRILLANT DETUNE SUB OCTAVE + / VIBRATO TON TREMOLO VITESSE / ATTAQUE RELACHE DECLIN DURETE / MARTEAU CORPS AMORTI INHARMONIE
                 {{kUnisonT, kUnisonGapT, 22, 23}, {6, 10, kTremT, kTremRateT}, {8, 9, -1, -1}, {24, -1, 7, 11}},   // KEY: UNISSON ECART DEBUT FIN / GRAIN TAILLE TREMOLO VIT TREMOLO / ATTAQUE RELACHE / ENVERS - NUAGE HAUT NUAGE
@@ -1228,8 +1228,18 @@ public:
         return true;
     }
     void strip_show(const char *name, int k, int v) {
-        char words[8];
-        if (!echo_words(words, k, v)) { show_value(name, v, k == Groove::kFilterEnv); return; }
+        char words[16];
+        if (k == Groove::kArpSpeed && arp_track()) {
+            arp_text(words, v);
+            if (Groove::strumming(v)) {                 // STRUM: the time from one note to the next
+                const int ms = Groove::strum_ms(v);
+                int i = 5;
+                words[i++] = ' ';
+                if (ms >= 10) words[i++] = char('0' + ms / 10);
+                words[i++] = char('0' + ms % 10), words[i++] = ' ', words[i++] = 'M', words[i++] = 'S', words[i] = 0;
+            }
+        }
+        else if (!echo_words(words, k, v)) { show_value(name, v, k == Groove::kFilterEnv); return; }
         char text[22];
         int i = 0;
         for (; name[i] && i < 11; i++) text[i] = name[i];
@@ -1392,9 +1402,19 @@ public:
             } else {
                 synth_turn(track_, t - 8, delta, sound_name(track_, t - 8));
                 static const char *const kOct[3] = {"OCTAVE ARP: 1", "OCTAVE ARP: 2", "OCTAVE ARP: 3"};
-                show_text(kOct[Groove::arp_octaves(target_value(t)) - 1]);
+                show_text(strum_here() ? "STRUM: SANS OCTAVE" : kOct[Groove::arp_octaves(target_value(t)) - 1]);
             }
             exact_turn_ = false;
+            return;
+        }
+        if (const int n = named_of(t)) {                // BEGAIE (6) and ARP CONSOLE (5), named: one notch each too
+            const int was = target_value(t), c = Groove::choice_of(was, n) + (delta > 0 ? 1 : delta < 0 ? -1 : 0);
+            delta = Groove::choice_middle(c < 0 ? 0 : c >= n ? n - 1 : c, n) - was;
+            exact_turn_ = true;
+            if (t < 8) turn(effect_param(t % 4, t >= 4), delta, target_name(t), false);
+            else synth_turn(track_, t - kModT, delta, target_name(t));
+            exact_turn_ = false;
+            if (!(shown_[0] == 'A' && shown_[1] == 'U')) show_text(choice_long(t, target_value(t)));   // (AUTO EFFACEE stays)
             return;
         }
         if (song_owner()) { song_turn(t, delta); return; }
@@ -1407,7 +1427,7 @@ public:
                 synth_turn(track_, t - 8, delta * accel(kSoundMax), sound_name(track_, t - 8));
                 if (t == 11 && arp_track()) {                // OCTAVE ARP: in octaves
                     static const char *const kOct[3] = {"OCTAVE ARP: 1", "OCTAVE ARP: 2", "OCTAVE ARP: 3"};
-                    show_text(kOct[Groove::arp_octaves(target_value(t)) - 1]);
+                    show_text(strum_here() ? "STRUM: SANS OCTAVE" : kOct[Groove::arp_octaves(target_value(t)) - 1]);
                 }
                 return;
             }
@@ -1458,7 +1478,7 @@ public:
             if (reset) groove_.set_synth(track_, 0, t - kModT2 + 12, groove_.synth_start(track_, t - kModT2 + 12));
         } else if (t >= kStripT) {
             groove_.clear_strip_movements(track_, strip_k(t));
-            if (reset) groove_.set_strip(track_, strip_k(t), Groove::strip_start_k(strip_k(t)));
+            if (reset) groove_.set_strip(track_, strip_k(t), Groove::strip_start(track_, strip_k(t)));
         } else if (t >= kModT) {
             groove_.clear_synth_movements(track_, 0, t - kModT);
             if (reset) groove_.set_synth(track_, 0, t - kModT, groove_.synth_start(track_, t - kModT));
@@ -1509,6 +1529,7 @@ public:
         else if (t >= 20) *lo = is_voice(track_) && t >= 22 ? -kFineMax : 0, *hi = kFineMax;
         else *lo = kMixMin[t - 16], *hi = kMixMax[t - 16];
     }
+    bool strum_here() const { return arp_track() && Groove::strumming(groove_.strip_get(track_, Groove::kArpSpeed)); }   // (OCTAVE ARP does nothing there)
     bool arp_track() const { return groove_.kind(track_) == kPad || groove_.kind(track_) == kPiano; }
     // ARPEGE's modes: short (6 letters, the knob view) and whole (turned).
     static const char *arp_short(int v) {
@@ -1521,6 +1542,41 @@ public:
         return k[Groove::arp_mode(v)];
     }
     bool is_arp(int t) const { return !song_owner() && t == 7 && arp_track(); }
+    // BEGAIE (SPLIT, LOOPER: how much of the sound goes round), ARP CONSOLE (8 BITS): how many choices, or 0; their names.
+    int named_of(int t) const {
+        if (song_owner()) return 0;
+        if ((t == 6 && track_ == kVoice) || (t == 7 && track_ == kVoice3)) return Groove::kStutterChoices;
+        return t == kModT + 9 && groove_.chip(track_) ? Groove::kConsoleChoices : 0;
+    }
+    const char *choice_short(int t, int v) const {
+        static const char *const kCuts[Groove::kStutterChoices] = {"OFF", "1/2", "1/4", "1/8", "1/16", "1/32"};
+        static const char *const kChords[Groove::kConsoleChoices] = {"OFF", "OCTAVE", "MAJEUR", "MINEUR", "QUINTE"};
+        const int n = named_of(t);
+        return (n == Groove::kStutterChoices ? kCuts : kChords)[Groove::choice_of(v, n)];
+    }
+    const char *choice_long(int t, int v) const {
+        static const char *const kCuts[Groove::kStutterChoices] = {"BEGAIE: OFF", "BEGAIE: 1/2", "BEGAIE: 1/4", "BEGAIE: 1/8", "BEGAIE: 1/16", "BEGAIE: 1/32"};
+        static const char *const kChords[Groove::kConsoleChoices] = {"ARP CONSOLE: OFF", "ARP CONSOLE: OCTAVE", "ARP CONSOLE: MAJEUR", "ARP CONSOLE: MINEUR",
+            "ARP CONSOLE: QUINTES"};
+        const int n = named_of(t);
+        return (n == Groove::kStutterChoices ? kCuts : kChords)[Groove::choice_of(v, n)];
+    }
+    // VIT ARP (simon: the real speed, shown as DUB's): the time from one note to the next by its name, an arrow to it when
+    // near, else the number; past the last, STRUM: the chord swept once.
+    static void arp_text(char *out, int v) {
+        static const char *const kNames[Groove::kArpMarks] = {"1/2", "1/4.", "1/4", "1/8.", "1/8", "1/16", "1/32"};
+        int i = 0;
+        const char *n = Groove::strumming(v) ? "STRUM" : nullptr;
+        for (int k = 0; !n && k < Groove::kArpMarks; k++) {
+            const int d = v - Groove::kArpMarkAt[k];
+            if (d < -2 || d > 2) continue;
+            out[i++] = d < 0 ? kTurnUp : d > 0 ? kTurnDown : kRightOn;
+            n = kNames[k];
+        }
+        if (!n) { label(out, "", v, false); return; }
+        for (; *n; n++) out[i++] = *n;
+        out[i] = 0;
+    }
 
     // DUB (simon: one knob, 127 steps): OFF, a beat's time by its name on it (a dot = dotted), near one (2 steps or
     // less) its name after an arrow, up or down to it, and a line on it; else the number.
@@ -1562,6 +1618,14 @@ public:
             out[i] = 0;
             return;
         }
+        if (named_of(t)) {
+            const char *n = tr(choice_short(t, v));
+            int i = 0;
+            for (; n[i] && i < 15; i++) out[i] = n[i];
+            out[i] = 0;
+            return;
+        }
+        if (!song_owner() && t == kStripT + Groove::kArpSpeed && arp_track()) { arp_text(out, v); return; }
         if (!song_owner() && t >= kStripT && !mod2_target(t) && echo_words(out, strip_k(t), v)) return;   // ECHO REPET / TEMPS: in words
         if ((song_owner() && t == kSongEcho) || (!song_owner() && t == kEchoTime)) {   // TPS DELAI: in steps
             int i = 0;
@@ -1633,7 +1697,7 @@ public:
         return pair(a, b) || pair(b, a);
     }
     // A shaper whose effect is off (it does nothing yet): drawn dim.
-    bool asleep(int t) const { return !song_owner() && t >= 8 && t < 12 && sleeping(t - 8); }
+    bool asleep(int t) const { return !song_owner() && t >= 8 && t < 12 && (sleeping(t - 8) || (t == 11 && strum_here())); }
     // ---- The effects in pictures (pictures.hpp, simon): a small icon by the knob, a larger picture in its place while it turns.
     Picture picture_here(int t) {
         if (t < 0) return kNoPicture;
@@ -1708,7 +1772,7 @@ public:
         constexpr int x = 66, y = 79, w = 54, h = 45;
         const int t = bank_target(bank, 0), b = target_value(bank_target(bank, 1)), c = target_value(bank_target(bank, 2));
         int a = target_value(t);
-        if (t == 7 && arp_track()) draw_arpeggio(canvas, x, y, w, h, look, Groove::arp_mode(a), Groove::arp_octaves(b), c);
+        if (t == 7 && arp_track()) draw_arpeggio(canvas, x, y, w, h, look, Groove::arp_mode(a), Groove::strumming(c) ? 0 : Groove::arp_octaves(b), c);
         else if (t == kStripT + Groove::kEchoRepeats) a = a <= 0 ? 0 : 1 + a * 8 / (kSoundMax + 1), draw_echoes(canvas, x, y, w, h, look, a, 1 + b * 16 / (kSoundMax + 1),
                                                                       int(128.0f * enaga::dsp::exp2(-3.0f / float(a ? a : 1) * (1.0f + float(c) * (2.0f / float(kSoundMax))))));
         else draw_picture(canvas, picture_here(t), x, y, w, h, look, picture_values(bank, 0, picture_here(t)));
@@ -1943,6 +2007,10 @@ public:
                         canvas.pixel(cx + kCx[i] * 3 / 4, cy + kCy[i] * 3 / 4, i * 32 <= at * 47 ? ink : 3);
                 for (int j = 0; j <= 3; j++)                                  // the pointer, from the middle
                     canvas.rect(cx + kDx[at] * j / 4, cy + kDy[at] * j / 4, 2, 2, white ? 0 : style == 1 && ink != 15 ? 0 : ink);
+            }
+            if (!shown && !song_owner() && t == kStripT + Groove::kArpSpeed && arp_track()) {   // VIT ARP: where STRUM begins
+                const int edge = Groove::kArpMarkAt[Groove::kArpMarks - 1] * 32 / kSoundMax;
+                canvas.rect(cx + kDx[edge] * 6 / 4, cy + kDy[edge] * 6 / 4, 2, 2, 15);
             }
             char n[16];
             target_text(n, t);
@@ -3705,7 +3773,7 @@ public:
             return;
         }
         if (key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT) {   // the black buttons: the octave of the track shown
-            if (step_held_ < 0 && !func_ && pad_held_row() >= 0 && (scale_group() || (on_track() && tuned(track_)))) {   // a pad held: its own note, an octave (simon)
+            if (step_held_ < 0 && !func_ && pad_held_row() >= 0 && (scale_group() || (on_track() && track_ != kDrums))) {   // a pad held: its own note, an octave (simon)
                 shift_pad(pad_held_row(), key == ENAGA_KEY_OCTAVE_RIGHT ? 12 : -12);
                 return;
             }
@@ -4276,7 +4344,7 @@ public:
             const bool paused = groove_.row_paused(track_, band_pad());   // (what is possible now, only that)
             const bool own = tuned(track_);            // (OCTAVE too: the pad's own note)
             if (mode_ == kOverview) *out = {paused ? "PLAY:JOUE" : "STOP:PAUSE", ""};
-            else if (voice) *out = {own ? "^_:NOTE OCT:+-12" : "^_:NOTE CLR:EFFACE", paused ? "REC:MICRO PLAY:JOUE" : playing ? "REC:MICRO STOP:PAUSE" : "REC:MICRO"};
+            else if (voice) *out = {"^_:NOTE OCT:+-12", paused ? "REC:MICRO PLAY:JOUE" : playing ? "REC:MICRO STOP:PAUSE" : "REC:MICRO"};
             else if (own) *out = {"^_:NOTE CLR:EFFACE", paused ? "OCT:+-12 PLAY:JOUE" : playing ? "OCT:+-12 STOP:PAUSE" : "OCT:+-12"};
             else *out = {"^_:NOTE CLR:EFFACE", paused ? "PLAY:JOUE" : playing ? "STOP:PAUSE" : ""};
             return true;
@@ -5285,7 +5353,7 @@ private:
             "PAD+HAUT/BAS: 1/2 TON", "PAD+OCTAVE: SA NOTE", "OCTAVE <>: PAGE, PADS", "< >: NOTE SUIVANTE", "  A-D: LA REGLER", "TRK ENCORE: MENU", "F8: BASSE/PIANO/NAPPE",
             "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE", "SOUS ECRAN: MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", nullptr};
         static const char *const kVoiceH[] = {"VOIX (TRK5-7)", "PAD: JOUE LE SON", "PAD+REC: ENREGISTRER", "STEP: POSER LE PAD",
-            "STEP TENU: EDITION", "< >: NOTE SUIVANTE", "  A-D: LA REGLER", "  CLR: L'EFFACER", "PAD+HAUT/BAS: 1/2 TON", "F8: LE SON EN DETAIL", "TRK ENCORE: MENU", "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE",
+            "STEP TENU: EDITION", "< >: NOTE SUIVANTE", "  A-D: LA REGLER", "  CLR: L'EFFACER", "PAD+HAUT/BAS: 1/2 TON", "PAD+OCTAVE: SA NOTE", "F8: LE SON EN DETAIL", "TRK ENCORE: MENU", "CLR 1X LIGNE 2X AUTOS", "CLR TENU: LA MESURE",
             "SOUS ECRAN: MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "LOOPER PAD 8: CHANSON", "LOOPER CLR+PAD: VIDE", nullptr};
         static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: MIDI >", "  SYNTHESE > PISTE", "BOUTONS: SOMBRES MIDI", "  GRIS SYNTHESE", "  BLANCS PISTE", "A DROITE: VU-METRE", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
             "  LE MOUVEMENT", "CLR 1X: AUTOMATIONS", "A-D TENU: AU DEBUT", "MEME A-D: FERMER", "TRK TENU: SEQUENCE", nullptr};
@@ -6943,7 +7011,7 @@ private:
             for (int w = 0; w < kMixCount; w++) lg(" M", groove_.mix(t, w));
             for (int p = 0; p < kParamCount; p++) if (groove_.param(t, 0, p) != kParamStart[t][p]) lg(" P", p), lg("=", groove_.param(t, 0, p));
             for (int k = 0; k < Groove::kStripSettings; k++)
-                if (groove_.strip_get(t, k) != Groove::strip_start_k(k)) lg(" L", k), lg("=", groove_.strip_get(t, k));
+                if (groove_.strip_get(t, k) != Groove::strip_start(t, k)) lg(" L", k), lg("=", groove_.strip_get(t, k));
             for (int k = 0; k < kToneSettings; k++) if (groove_.tone(t, k)) lg(" O", k), lg("=", groove_.tone(t, k));
             for (int k = 0; k < Groove::kMelodicSynth; k++) if (groove_.synth_get(t, 0, k)) lg(" Y", k), lg("=", groove_.synth_get(t, 0, k));
             lg_end();

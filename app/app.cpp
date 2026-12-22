@@ -4230,7 +4230,7 @@ public:
                 const float span = groove_.step_span(track_, row, first + step, oct);
                 if (span <= 1.0f) continue;
                 const int x = step * 128 / per_bar, end = int(float(x) + span * 128.0f / float(per_bar));
-                canvas.rect(x + 1, y + 3, (end > 128 ? 128 : end) - x - 2, 2, chosen ? 7 : 4);
+                canvas.rect(x + 1, y + 3, (end > 128 ? 128 : end) - x - 2, 2, chosen ? 11 : 7);
                 for (int s = step + 1; s < per_bar && s < 64 && s * 128 / per_bar + 4 < end; s++) tail |= uint64_t(1) << s;
             }
             for (int step = 0; step < per_bar; step++) {
@@ -4245,7 +4245,9 @@ public:
                 for (int q = oct - 1; q >= -kPageMax && !down; q--) if (notes >> (q + kPageMax) & 1u) down = oct - q > 1 ? 2 : 1;
                 if (up | down) {
                     const int lx = x + (w > 3 ? 1 : 0), lw = w > 3 ? w - 2 : w, wide = up == 2 && down == 2;   // (two and two: a pixel more each way)
-                    const uint8_t lit = again ? 5 : on ? 15 : 9;
+                    const uint8_t lit = again ? 5 : on ? 15 : 9, under = step == head ? (chosen ? 6 : 4) : chosen ? 3 : 0;
+                    if (!on && !wide && up == 2) canvas.rect(lx, y + 3, lw, 1, under);      // (a held note's line passing: thinner there,
+                    if (!on && !wide && down == 2) canvas.rect(lx, y + 4, lw, 1, under);    // so it doesn't touch the second one)
                     for (int k = 0; k < up; k++) canvas.rect(lx, y - wide + 2 * k, lw, 1, lit);
                     for (int k = 0; k < down; k++) canvas.rect(lx, y + row_h - 3 + wide - 2 * k, lw, 1, lit);
                     if (!on) continue;

@@ -1056,11 +1056,11 @@ public:
             static const int8_t kSynth[kTrackCount][4][4] = {
                 {{26, 27, 28, 3}, {kFlangeT, kFlangeT + 1, -1, -1}, {55, 56, 7, -1}, {-1, 29, 6, 10}},   // the drum chosen: TIMBRE SON DOSE BRUIT VARIATION FILTRE / FLANGER TEMPS / ATTAQUE CLIC CHUTE ENVELOPPE / - DISTO SON CRUNCH SON ABIME
                 {{34, 36, 35, 51}, {50, 8, 7, 11}, {37, 38, 10, 9}, {39, 40, kBassWidthT, 41}},           // bass: BRILLANT DETUNE SUB OCTAVE + / VIBRATO SYNC WAH BALAYE / ATTAQUE RELACHE CLAQUE GLISSE / FORME DISTO OSC LARGEUR RESONANCE
-                {{7, 10, 22, 23}, {-1, -1, kTremT, kTremRateT}, {8, 9, -1, -1}, {24, -1, 6, -1}},        // SPLIT: ROBOT VOIX ROBOT DEBUT FIN / - - TREMOLO VIT TREMOLO / ATTAQUE RELACHE / ENVERS - BEGAIE
+                {{7, 10, 22, 23}, {50, kVibDelayT, kTremT, kTremRateT}, {8, 9, 49, 51}, {24, kBassWidthT, 6, -1}},   // SPLIT: ROBOT VOIX ROBOT DEBUT FIN / VIBRATO RETARD VIB TREMOLO VIT TREMOLO / ATTAQUE RELACHE DECLIN CHUTE HAUT / ENVERS VARIATION BEGAIE
                 {{34, 35, 36, 41}, {38, kVibDelayT, 6, 10}, {8, 9, 40, 39}, {kModT2, kModT2 + 1, kModT2 + 2, 37}},   // pad: BRILLANT DETUNE SUB OCTAVE + / VIBRATO RETARD VIB VAGUE VITESSE / ATTAQUE RELACHE PARTIELS DURETE / SOUFFLE VOYELLE EVOLUTION RESONANCE
                 {{8, 35, 40, 41}, {50, 36, 6, 10}, {37, 9, 38, 34}, {kModT2, kModT2 + 1, kModT2 + 2, 39}},   // piano: BRILLANT DETUNE SUB OCTAVE + / VIBRATO TON TREMOLO VITESSE / ATTAQUE RELACHE DECLIN DURETE / MARTEAU CORPS AMORTI INHARMONIE
-                {{kUnisonT, kUnisonGapT, 22, 23}, {6, 10, kTremT, kTremRateT}, {8, 9, -1, -1}, {24, -1, 7, 11}},   // KEY: UNISSON ECART DEBUT FIN / GRAIN TAILLE TREMOLO VIT TREMOLO / ATTAQUE RELACHE / ENVERS - NUAGE HAUT NUAGE
-                {{6, kRobotVoiceT, 22, 23}, {-1, -1, kTremT, kTremRateT}, {8, 9, -1, -1}, {24, 10, 7, 11}}};   // LOOPER: ROBOT VOIX ROBOT DEBUT FIN / - - TREMOLO VIT TREMOLO / ATTAQUE RELACHE / ENVERS ENVELOPPE BEGAIE RALENTI
+                {{kUnisonT, kUnisonGapT, 22, 23}, {6, 10, kTremT, kTremRateT}, {8, 9, 49, 51}, {24, kBassWidthT, 7, 11}},   // KEY: UNISSON ECART DEBUT FIN / GRAIN TAILLE TREMOLO VIT TREMOLO / ATTAQUE RELACHE DECLIN GLISSE / ENVERS VARIATION NUAGE HAUT NUAGE
+                {{6, kRobotVoiceT, 22, 23}, {50, kVibDelayT, kTremT, kTremRateT}, {8, 9, 49, -1}, {24, 10, 7, 11}}};   // LOOPER: ROBOT VOIX ROBOT DEBUT FIN / VIBRATO RETARD VIB TREMOLO VIT TREMOLO / ATTAQUE RELACHE DECLIN / ENVERS ENVELOPPE BEGAIE RALENTI
             return kSynth[kind][bank][k];
         }
         // PISTE (the mix is VALUE's, everywhere, simon)
@@ -1271,6 +1271,9 @@ public:
             return kDrumSynthNames[drum_k(t)];
         }
         if (t == kVibDelayT) return "RETARD VIB";
+        if (is_voice(track_) && t == kStripT + Groove::kVoiceDecay) return "DECLIN";
+        if (is_voice(track_) && t == kStripT + Groove::kVoiceFrom) return track_ == kVoice ? "CHUTE HAUTEUR" : "GLISSE";
+        if (is_voice(track_) && t == kBassWidthT) return "VARIATION";
         if (t == kBassWidthT) return "LARGEUR ONDE";
         if (t == kFilterEnvT) return "ENVELOPPE";
         if (t == kCrunchT) return "CRUNCH";
@@ -1303,13 +1306,14 @@ public:
     }
     // 24: the drums' and instruments' PENTE ROUL, the voices' ENVERS (on or off).
     bool reverse_target(int t) const { return t == 24 && !song_owner() && is_voice(track_); }
+    bool split_fall(int t) const { return track_ == kVoice && t == kStripT + Groove::kVoiceFrom; }   // SPLIT's CHUTE HAUT, two ways
     bool target_signed(int t) const {
         if (song_owner()) return song_signed(t);
         if (kit_target(t) >= 0) return true;
         if (t < 8) return effect_param(t % 4, t >= 4) == kPitch;
         if (t == kEchoTime) return false;
         if (drum_k(t) >= 0) return Groove::kSynthMin[drum_k(t)] < 0;
-        if (t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || (t == kDuckT && track_ == kDrums)) return true;
+        if (t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || (t == kDuckT && track_ == kDrums) || split_fall(t)) return true;
         if (mod2_target(t)) return false;
         if (t >= kModT) return false;
         if (t >= 20) return !reverse_target(t) && (t == 24 || (is_voice(track_) && t >= 22));
@@ -1436,7 +1440,7 @@ public:
             if (reset) groove_.set_synth(track_, 0, t - kModT2 + 12, groove_.synth_start(track_, t - kModT2 + 12));
         } else if (t >= kStripT) {
             groove_.clear_strip_movements(track_, strip_k(t));
-            if (reset) groove_.set_strip(track_, strip_k(t), Groove::strip_start_k(strip_k(t)));
+            if (reset) groove_.set_strip(track_, strip_k(t), Groove::strip_start(track_, strip_k(t)));
         } else if (t >= kModT) {
             groove_.clear_synth_movements(track_, 0, t - kModT);
             if (reset) groove_.set_synth(track_, 0, t - kModT, groove_.synth_start(track_, t - kModT));
@@ -1476,7 +1480,7 @@ public:
         if (t < 8) { const int p = effect_param(t % 4, t >= 4); *lo = kParamMin[p], *hi = kParamMax[p]; }
         else if (t < 16) *hi = kSoundMax;
         else if (drum_k(t) >= 0) *lo = Groove::kSynthMin[drum_k(t)], *hi = Groove::kSynthMax[drum_k(t)];
-        else if (t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || (t == kDuckT && track_ == kDrums)) *lo = -64, *hi = 64;
+        else if (t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || (t == kDuckT && track_ == kDrums) || split_fall(t)) *lo = -64, *hi = 64;
         else if (t == kMidiOutT || t == kMidiInT) *hi = 16;   // (0: OFF)   // ENVELOPPE (FILTRE), PUNCH: two-way, centred
         else if (mod2_target(t)) *hi = kSoundMax;
         else if (t >= kModT) *hi = kSoundMax;   // (PISTE strip ones too, 0-127)
@@ -6749,7 +6753,7 @@ private:
             for (int w = 0; w < kMixCount; w++) lg(" M", groove_.mix(t, w));
             for (int p = 0; p < kParamCount; p++) if (groove_.param(t, 0, p) != kParamStart[t][p]) lg(" P", p), lg("=", groove_.param(t, 0, p));
             for (int k = 0; k < Groove::kStripSettings; k++)
-                if (groove_.strip_get(t, k) != Groove::strip_start_k(k)) lg(" L", k), lg("=", groove_.strip_get(t, k));
+                if (groove_.strip_get(t, k) != Groove::strip_start(t, k)) lg(" L", k), lg("=", groove_.strip_get(t, k));
             for (int k = 0; k < kToneSettings; k++) if (groove_.tone(t, k)) lg(" O", k), lg("=", groove_.tone(t, k));
             for (int k = 0; k < Groove::kMelodicSynth; k++) if (groove_.synth_get(t, 0, k)) lg(" Y", k), lg("=", groove_.synth_get(t, 0, k));
             lg_end();

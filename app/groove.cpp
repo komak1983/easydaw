@@ -1341,7 +1341,7 @@ void Groove::reset_strip(int track) {
     if (track < 0 || track >= kTrackCount) return;
     for (int k = 0; k < kStripSettings; k++) {
         if (strip_lane(track, k) < 0) continue;
-        set_strip(track, k, strip_start_k(k));
+        set_strip(track, k, strip_start(track, k));
         clear_strip_movements(track, k);
     }
     for (int w = 0; w < kMixCount; w++) set_mix(track, w, w == kMixVolume ? kTrackVolumeStart : 0), clear_mix_movements(track, w);
@@ -2109,6 +2109,13 @@ EASYDAW_STEP_CODE void Groove::start_key(int track, int row, int page, float vel
 //     steps, or the pad held), then RELACHE; GRAIN (held there, the more the stiller) and NUAGE.
 //   - LOOPER (voice 3): the row's own sound, DEBUT to FIN, round and round while the note lasts (DUREE steps, up to 4
 //     bars, or the pad held), then RELACHE; a step starts it again from DEBUT. ROBOT, BEGAIE (a shorter loop).
+EASYDAW_STEP_CODE float Groove::roll_dice() {
+    dice_ = dice_ * 1664525u + 1013904223u;
+    return float(dice_ >> 16) * (1.0f / 65536.0f);
+}
+
+EASYDAW_STEP_CODE int Groove::voice_setting(int track, int k, int step) const { return step < 0 ? strip_now(track, k) : strip_at(track, k, step); }
+
 EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, int step) {
     const int slot = voice_slot(track), mode = voice_mode(slot);
     const float *data = mode == kLoop ? loops_[row] : voice_[slot];
@@ -2187,6 +2194,14 @@ EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, i
     } else {
         velocity *= g * g;
     }
+    // VARIATION (SPLIT, KEY): each hit a little late in the sound, off its pitch and softer, never twice the same.
+    const int vary = mode == kLoop ? 0 : voice_setting(track, kVoiceVary, step);
+    if (vary > 0) {
+        const float v = float(vary) * (1.0f / float(kSoundMax)), late = 960.0f * v * roll_dice();   // (20 ms at most)
+        semitones += (mode == kChop ? 0.8f : 0.4f) * v * (roll_dice() - 0.5f);
+        velocity *= 1.0f - 0.35f * v * roll_dice();
+        if (to - from > late + 960.0f) { if (reverse) to -= late; else from += late; }
+    }
     // A free voice, or else the one playing longest: 6 at most (grains cost), the LOOPER's 8 sounds 8.
     int pick = 0;
     SliceVoice *voices = voices_[slot];
@@ -2207,6 +2222,18 @@ EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, i
     voice_live_[slot] |= uint8_t(1u << pick);            // (mix_voice and update_loops look only at these)
     voices[pick].start(data, length_of, from, to, enaga::dsp::semitones(semitones),
                        velocity, float(value(track, row, kFilter, step)) * 0.01f, grain, cloud, reverse, robot, shape);
+    if (mode == kChop) {                                 // CHUTE HAUT: up to two octaves off at the start, as the drums'
+        const int fall = voice_setting(track, kVoiceFrom, step);
+        if (fall != 0) voices[pick].come_from(float(fall) * (24.0f / 64.0f), 0.04f);
+    } else if (mode == kMelody) {                        // GLISSE: from the note before (a chord's: all from the one before it)
+        const int last = glide_voice_[slot], glide = voice_setting(track, kVoiceFrom, step);
+        const bool chord = last >= 0 && last != pick && voices[last].active() && voices[last].age() < 1440;
+        if (!chord) glide_from_[slot] = last < 0 ? semitones : glide_last_[slot];
+        glide_last_[slot] = semitones, glide_voice_[slot] = int8_t(pick);
+        const float off = glide_from_[slot] - semitones;
+        if (glide > 0 && off != 0.0f)
+            voices[pick].come_from(enaga::dsp::clamp(off, -36.0f, 36.0f), 0.01f * enaga::dsp::exp2(float(glide) * (5.0f / float(kSoundMax))));
+    }
     voice_row_[slot] = row;
     voice_of_row_[slot][row] = int8_t(pick);
     row_of_voice_[slot][pick] = int8_t(row);
@@ -3602,6 +3629,19 @@ void Groove::voice_motion(int track, int slot, float *half, uint32_t m) {
     trem_level_[slot] = now;
 }
 
+// VIBRATO, RETARD VIB (SPLIT, LOOPER) and DECLIN (30 ms to 5 s; 127: none), as set now.
+EASYDAW_SMALL_CODE VoiceMoves Groove::voice_moves(int track) const {
+    VoiceMoves m;
+    const float inv = 1.0f / float(kSoundMax);
+    const float vib = track == kVoice2 ? 0.0f : float(strip_now(track, kBassVibrato)) * inv;
+    const int decay = strip_now(track, kVoiceDecay);
+    m.vibrato = vib * vib;                               // (a semitone at most)
+    if (vib > 0.0f) m.wait = float(strip_now(track, kVibDelay)) * inv * (1.5f * 24000.0f);
+    if (decay < kSoundMax) m.decay = 1.0f / (720.0f * enaga::dsp::exp2(float(decay) * (7.4f * inv)));
+    m.any = vib > 0.0f || decay < kSoundMax;
+    return m;
+}
+
 void Groove::mix_voice(int track, float *left, float *right, uint32_t from, uint32_t n) {
     const uint32_t began = cycles();
     float mono[kRenderFrames];
@@ -3612,11 +3652,13 @@ void Groove::mix_voice(int track, float *left, float *right, uint32_t from, uint
     // next half way from it. A range ending between the two owes the second to the next one.
     const uint32_t bit = 1u << live_slot, owed = voice_owed_ & bit ? 1u : 0u, m = (n - owed + 1) / 2;
     const float bent = bend(track, n);                 // PITCH
+    const VoiceMoves moves = voice_live_[live_slot] ? voice_moves(track) : VoiceMoves();
     for (int k = 0; k < kVoicePolyphony; k++) {        // only the voices started and not over yet (as mix_keys)
         if (!(voice_live_[live_slot] & (1u << k))) continue;
         SliceVoice &v = voices_[live_slot][k];
         if (!v.active()) { voice_live_[live_slot] &= uint8_t(~(1u << k)); continue; }
-        v.render_bent(half, m, bent);
+        if (moves.any || v.moved()) v.render_moved(half, m, bent, moves);
+        else v.render_bent(half, m, bent);
         any = true;
     }
     // FLOU (the voice's > REVERB place): right after the voice, at 24 kHz, its cloud then through the track's effects

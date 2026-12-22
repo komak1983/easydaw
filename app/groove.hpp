@@ -979,21 +979,27 @@ public:
              : track == kDrums && k < kDrumStrip ? kTrackCount * kStripSettings + (k - kDrumFlange) : -1;
     }
     // As made: 0 (off), FREQUENCE 127 (wide open).
-    static constexpr int strip_start(int l) { return l < kTrackCount * kStripSettings && l % kStripSettings == kFreq ? kSoundMax : 0; }
-    static constexpr int strip_start_k(int k) { return k == kFreq ? kSoundMax : 0; }
+    // The voices' lanes of settings they have no use for hold their own: VIBRATO and RETARD VIB as the others', and
+    static constexpr int kVoiceDecay = kArpSpeed;       // DECLIN (C3): 127 holds, less falls faster; never 0 (an older song's: as made)
+    static constexpr int kVoiceFrom = kBassOctave;      // SPLIT: CHUTE HAUT (C4, -64..64); KEY: GLISSE (C4)
+    static constexpr int kVoiceVary = kBassWidth;       // SPLIT, KEY: VARIATION (D2)
+    static constexpr bool voice_decay(int l) { return l < kTrackCount * kStripSettings && is_voice(l / kStripSettings) && l % kStripSettings == kVoiceDecay; }
+    static constexpr int strip_start(int l) { return (l < kTrackCount * kStripSettings && l % kStripSettings == kFreq) || voice_decay(l) ? kSoundMax : 0; }
+    static constexpr int strip_start(int track, int k) { return strip_start(strip_lane(track, k)); }
     // HACHE: OFF and 5 lengths (one notch each): BLANCHE NOIRE CROCHE DOUBLE 1/32.
     static constexpr int kChopChoices = 6;
     static constexpr int chop_choice(int v) { return v <= 0 ? 0 : 1 + (v - 1) * (kChopChoices - 1) / kSoundMax; }
     static constexpr int chop_middle(int c) { return c <= 0 ? 0 : 1 + ((c - 1) * kSoundMax + kSoundMax / 2) / (kChopChoices - 1); }
     // ENV FILTRE is two-way, -64 (each note closes the filter) to 64 (opens it); the others 0-127.
     static constexpr bool strip_two_way(int l) {   // (and the drums' PUNCH, on their POMPE's lane)
-        return l < kTrackCount * kStripSettings && (l % kStripSettings == kFilterEnv || l % kStripSettings == kBend || l % kStripSettings == kRobotVoice || l == kDrums * kStripSettings + kDuck);
+        return l < kTrackCount * kStripSettings && (l % kStripSettings == kFilterEnv || l % kStripSettings == kBend || l % kStripSettings == kRobotVoice || l == kDrums * kStripSettings + kDuck ||
+                                                       l == kVoice * kStripSettings + kVoiceFrom);
     }
     static constexpr bool strip_channel(int l) {
         return l < kTrackCount * kStripSettings && (l % kStripSettings == kMidiOut || l % kStripSettings == kMidiIn);
     }
     static constexpr int strip_clamp(int l, int v) {
-        return strip_channel(l) ? (v < 0 ? 0 : v > 16 ? 16 : v) : strip_two_way(l) ? (v < -64 ? -64 : v > 64 ? 64 : v) : (v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
+        return strip_channel(l) ? (v < 0 ? 0 : v > 16 ? 16 : v) : strip_two_way(l) ? (v < -64 ? -64 : v > 64 ? 64 : v) : voice_decay(l) && v < 1 ? 1 : (v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
     }
     int strip_get(int track, int k) const { const int l = strip_lane(track, k); return l < 0 ? 0 : int(strip_val_[l]); }
     void set_strip(int track, int k, int v) {
@@ -1046,7 +1052,7 @@ public:
     }
     void strip_adopt() {
         for (int l = 0; l < kStripLanes; l++) {
-            strip_val_[l] = int8_t(strip_clamp(l, strip_buf_[l]));
+            strip_val_[l] = int8_t(voice_decay(l) && strip_buf_[l] == 0 ? strip_start(l) : strip_clamp(l, strip_buf_[l]));
             { for (int st = 0; st < kMaxSteps; st++) pat_->strip_mv_[l][st] = strip_buf_[kStripLanes + l * kMaxSteps + st]; col_changed(); }
         }
         strip_serial_ = strip_serial_ + 1;
@@ -1920,7 +1926,12 @@ private:
     uint8_t split_cuts_[kRows] = {};
     uint32_t found_[kRows] = {};                      // SPLIT's slices as found in its recording
     volatile uint8_t voice_mode_[kVoiceTracks] = {};   // as kept in songs (unused now)
-    uint32_t dice_ = 22u;                              // HASARD's
+    uint32_t dice_ = 22u;                              // HASARD's, VARIATION's
+    float glide_from_[kVoiceTracks] = {}, glide_last_[kVoiceTracks] = {};   // GLISSE: the pitch before this note (or chord), and its own
+    int8_t glide_voice_[kVoiceTracks] = {-1, -1, -1};
+    int voice_setting(int track, int k, int step) const;
+    float roll_dice();                                 // 0 to 1
+    VoiceMoves voice_moves(int track) const;
     // Audio context writes:
     volatile uint32_t fired_[kTrackCount][kRows] = {};
     volatile int playhead_[kTrackCount][kRows] = {};   // set in the constructor

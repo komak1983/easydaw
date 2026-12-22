@@ -615,7 +615,7 @@ public:
             groove_.set_voice_length(voice, v);
             wave_length_[v] = 0xffffffffu;
         }
-        takes_.forget_all(), listening_ = false;
+        takes_.forget_all(), listening_ = flip_shape_ = false;
         for (int r = 0; r < kRows; r++) {
             groove_.set_loop_length(r, 0);
             uint32_t n = load_wav(kLoopFile[r], groove_.loop_frames(r), kLoopMaxFrames, file_);
@@ -2910,16 +2910,13 @@ public:
     int slot_of(int at) const { return (history_first_ + at) % kUndo; }
     // The knobs kept beside the song (Groove::side_knobs), with each state of the list and the look under way.
     int8_t *side_of(const Song *s) { return history_side_[s == &now_song_ ? kUndo + 1 : int(s - history_)]; }
-    void flip_take(bool layer) {                                 // the last take's pad as it was before it, or again as after
+    void flip_take() {                                 // the last take's pad as it was before it, or again as after
         const int row = takes_.spare_row();
         const float now = loop_tempo(row);
         takes_.flip();
         loop_made(row, spare_tempo_ < 0.0f ? -spare_tempo_ : spare_tempo_, spare_tempo_ > 0.0f);
         spare_tempo_ = now;
-        if (layer) return;
-        const Shapes::Set shape = shapes_.at(kLoopSound + row);
-        shapes_.set(kLoopSound + row, spare_shape_.percent, spare_shape_.high, spare_shape_.way);
-        spare_shape_ = shape;
+        flip_shape_ = !flip_shape_;                    // (the sound changes a little later: take_kept)
     }
     void undo(int by) {
         if (!history_) return;
@@ -2953,7 +2950,7 @@ public:
         show_text(block != groove_.block() ? what : what + 7);
         const int take = history_take_[cleared];       // (the LOOPER's last take: its sound too)
         if (take == 0) return;
-        if (takes_.can_flip(take < 0 ? -take : take, by < 0)) flip_take(take < 0), show_text(take < 0 ? (by < 0 ? "COUCHE ENLEVEE" : "COUCHE REMISE") : (by < 0 ? "PRISE ENLEVEE" : "PRISE REMISE"));
+        if (takes_.can_flip(take < 0 ? -take : take, by < 0)) flip_take(), show_text(take < 0 ? (by < 0 ? "COUCHE ENLEVEE" : "COUCHE REMISE") : (by < 0 ? "PRISE ENLEVEE" : "PRISE REMISE"));
         else show_text(take < 0 ? "COUCHE GARDEE" : "NOTES SEULEMENT");   // (an older one: only the last one's sound is kept)
     }
     // What a CLR changed that Song doesn't hold, before and after.
@@ -6108,6 +6105,8 @@ private:
     // Its loop goes round by itself: a note on that bar, and every `bars`; the track grows to that many bars, as it is.
     void take_lays(int row, uint32_t bar, int bars) override {
         spare_tempo_ = loop_tempo(row);
+        spare_shape_ = shapes_.at(kLoopSound + row);
+        shapes_.reset(kLoopSound + row);               // (ETIREMENT, TRANSPOSE: the old one's)
         drop_stem(row);
         loop_made(row, tempo_now(), true);             // (it goes with the song from now on, simon)
         for (int p : {int(kStart), int(kEnd), int(kDrumPan), int(kReverse), int(kPitch)}) {
@@ -6133,8 +6132,7 @@ private:
     // The tempo a pad's loop was made at, below 0 when it doesn't follow the song's (SUIT TEMPO), 0 unknown.
     float loop_tempo(int row) const { return stems_.holds(row) ? 0.0f : stems_.follows(row) ? stems_.ref().pads[row].tempo : -stems_.ref().pads[row].tempo; }
     void take_done(int row, int id, bool layer) override {
-        if (layer) spare_tempo_ = loop_tempo(row);
-        if (!layer) spare_shape_ = shapes_.at(kLoopSound + row), shapes_.reset(kLoopSound + row);           // (a new recording: as it is)
+        if (layer) spare_tempo_ = loop_tempo(row), spare_shape_ = shapes_.at(kLoopSound + row);
         look_force_ = true;
         check_history(true);
         look_force_ = false;
@@ -6142,8 +6140,15 @@ private:
         changes_++;
     }
     void take_kept(int row, uint32_t frames) override {
+        const int sound = kLoopSound + row;
+        if (flip_shape_ && row == takes_.spare_row()) {    // (undone, redone: its ETIREMENT and TRANSPOSE with it)
+            flip_shape_ = false;
+            const Shapes::Set to = spare_shape_;
+            spare_shape_ = shapes_.at(sound);
+            shapes_.reset(sound);
+            shapes_.set(sound, to.percent, to.high, to.way);
+        } else shapes_.again(sound);                       // (turned before the end of it was there)
         wave_key_[0] = 0xffffffffu;
-        shapes_.again(kLoopSound + row);
         if (frames > 1) keeper_.mark(kLoopFile[row], groove_.loop_frames(row), frames);
         else keeper_.mark(kLoopFile[row], nullptr, 0);
     }
@@ -6270,7 +6275,7 @@ private:
         take_changes();
         takes_.keep_aside(row);
         float gain = 0.0f;
-        const uint32_t had = groove_.loop_recorded(row);
+        const uint32_t had = groove_.made_length(kLoopSound + row);
         groove_.set_loop_length(row, 0);
         uint32_t n = keep_in_time(recorder_.data(), recorder_.length(), groove_.loop_frames(row), kLoopMaxFrames, 0, &gain);
         if (n == 0) { groove_.set_loop_length(row, had); show_text("PAS DE SON"); return; }
@@ -8278,7 +8283,8 @@ private:
     Takes takes_;                              // the LOOPER's takes while the music plays
     bool taking_ = false, listening_ = false;  // its screen; the microphone open ahead (REC lit)
     Mode take_back_ = kPlaying;
-    Shapes::Set spare_shape_ = Shapes::first(kLoopSound);   // ... its ETIREMENT and TRANSPOSE
+    Shapes::Set spare_shape_ = Shapes::first(kLoopSound);   // its ETIREMENT and TRANSPOSE
+    bool flip_shape_ = false;
     float spare_tempo_ = 0.0f;                 // the tempo of the sound kept aside (loop_tempo)
     uint32_t pad_since_[kRows] = {};           // when each lower pad was pressed
     uint32_t pad_hit_at_[kRows] = {}, pad_up_at_[kRows] = {};

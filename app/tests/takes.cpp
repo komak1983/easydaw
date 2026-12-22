@@ -294,6 +294,33 @@ int main() {
         t.check("it ends by itself after 4 bars", !x.takes.on() && x.kept_frames == 384000);
         t.check("and is heard at once", match(x, 5.02, 5.9, 1.02, &off) > 0.96);
     }
+    {   // ETIREMENT on a loop just taken (another sound in its place), then recorded over, undone: the recording itself comes back.
+        static App x;
+        static std::vector<float> longer(300000);
+        constexpr int kSound = kRows + kVoiceTracks;
+        x.sung = tune;
+        x.start();
+        x.takes.start(0, false);
+        x.to(1.7);
+        x.takes.end();
+        x.to(3.0);
+        t.check("a take: the recording stretching starts from", x.g.made_length(kSound) == 192000 && x.g.bared(kSound) && x.g.loop_plain(0));
+        const float was = x.g.loop_frames(0)[50000];
+        for (size_t i = 0; i < longer.size(); i++) longer[i] = 0.1f * float(std::sin(double(i) * 0.05));
+        x.g.wear(kSound, longer.data(), 300000, 0.0f, nullptr);
+        t.check("no layer on it from then on", !x.g.loop_plain(0));
+        x.to(3.5);
+        t.check("stretched: heard longer, its recording whole", !x.g.wearing(kSound) && x.g.loop_length(0) == 300000 && x.g.made_length(kSound) == 192000 && !x.g.loop_plain(0));
+        x.takes.start(0, false);
+        x.to(4.7);
+        x.takes.end();
+        x.to(5.6);
+        t.check("recorded over: the new one, as it is", x.g.loop_length(0) == 96000 && x.g.made_length(kSound) == 96000 && !x.g.plays(longer.data()));
+        x.takes.flip();
+        x.to(6.0);
+        t.check("undone: the first recording, whole", x.g.loop_length(0) == 192000 && x.g.made_length(kSound) == 192000 && x.g.loop_frames(0)[50000] == was &&
+                x.g.bared(kSound));
+    }
     std::vector<float> a(100, 0.8f), b(100, 0.8f);
     add_layer(a.data(), b.data(), 100, 1.0f, 1.0f, 1.0f);
     t.check("two loud ones: never past 1", a[0] < 1.0f && a[0] > 0.85f);

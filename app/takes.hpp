@@ -86,6 +86,7 @@ public:
 private:
     static constexpr double kBarTicks = double(enaga::clock::sixteenth_ticks) * 16.0;
     static constexpr uint32_t kMask = Recorder::kRing - 1, kPiece = 8192, kHeldBack = 960, kLayerFade = 480;
+    static constexpr int kLoopSound = kRows + kVoiceTracks;   // (Groove::kSounds: the loops' first)
     static constexpr double kReadyMs = 450.0;  // the loop put in place that long before its bar
     static constexpr float kHeard = 0.02f;     // -34 dB: something was played (Recorder's)
     struct Mark { uint32_t frame = 0; double tick = 0.0, per = 0.0; bool running = false, playing = false; };   // (playing: the microphone open or not)

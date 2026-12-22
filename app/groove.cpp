@@ -2545,7 +2545,7 @@ bool Groove::loop_playing(int row) const {
 }
 bool Groove::loop_plain(int row) const {
     const uint32_t length = loop_length_[row];
-    if (length < 2 || stem_[row].frames > 0) return false;
+    if (length < 2 || stem_[row].frames > 0 || loop_worn(row) || wear_on_[kRows + kVoiceTracks + row]) return false;
     LoopSettings l;
     loop_settings(row, -1, length, &l, 1.0f);
     return l.from < 1.0f && l.to >= float(length) - 2.0f && l.ratio > 0.998f && l.ratio < 1.002f && !l.reverse;   // (a master clock wavers a little)

@@ -149,10 +149,10 @@ int main() {
 
     s.set(kLoop1, 150, 3, 2 * Shape::kVoice);
     play(2.0, [&] { s.step(1, false, 0); });
-    t.check("LOOPER: heard longer, its recording's own length known", g.loop_length(0) == 144000 && g.loop_recorded(0) == 96000);
+    t.check("LOOPER: heard longer, its recording's own length known", g.loop_length(0) == 144000 && g.made_length(kLoop1) == 96000);
     g.set_loop_frames(0, 48000);               // (Takes: another take in its place)
     s.reset(kLoop1);
-    t.check("LOOPER: a new take is heard as it is", g.loop_length(0) == 48000 && g.loop_recorded(0) == 48000 && g.heard_frames(kLoop1) == g.made_frames(kLoop1));
+    t.check("LOOPER: a new take is heard as it is", g.loop_length(0) == 48000 && g.made_length(kLoop1) == 48000 && g.heard_frames(kLoop1) == g.made_frames(kLoop1));
     play(0.3, [&] { s.step(1, false, 0); });
     t.check("and stays so", !s.busy() && g.loop_length(0) == 48000);
     g.set_loop_frames(0, 96000);               // (undone: the one before, with its settings)

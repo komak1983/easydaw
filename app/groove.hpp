@@ -1226,11 +1226,11 @@ public:
     // kLoopPitches (half a millisecond each on the unit).
     void set_loop_frames(int row, uint32_t frames) {
         const int i = kRows + kVoiceTracks + row;
-        if (worn_[i] != loops_[row] || wear_on_[i]) bare(i, frames);   // (it was heard stretched or transposed: the recording again)
-        made_[i] = frames;
+        if (loop_worn(row) || wear_on_[i]) bare(i, frames);   // (the recording itself again: not heard just now)
+        else bared_[i] = true, made_[i] = frames;
         loop_length_[row] = frames;
     }
-    uint32_t loop_recorded(int row) const { return made_[kRows + kVoiceTracks + row]; }   // the recording's own length, however it is heard
+    bool loop_worn(int row) const { return worn_[kRows + kVoiceTracks + row] != loops_[row]; }   // ETIREMENT, TRANSPOSE: another sound in its place
     void loop_pitch_some(int row, uint32_t from, uint32_t count) {
         const uint32_t at = from * kPitchHop, frames = loop_length_[row];
         count = from + count > kLoopPitches ? kLoopPitches - from : count;
@@ -1822,8 +1822,8 @@ private:
     void update_loops();
     bool join_loop(int row);
     bool loop_clean(int row, uint32_t length, const LoopSettings &l) const {
-        const float *const x = worn_[kRows + kVoiceTracks + row];   // (as it is heard: stretched, its ends may not be at 0)
-        return x && l.from == 0.0f && l.to == float(length - 1) && x[0] == 0.0f && x[length - 1] == 0.0f;
+        const float *const x = worn_[kRows + kVoiceTracks + row];
+        return l.from == 0.0f && l.to == float(length - 1) && x[0] == 0.0f && x[length - 1] == 0.0f;
     }
     static constexpr float kLoopUnheard = 1e-4f;       // (-80 dB)
     volatile uint8_t loop_hush_ = 0;

@@ -89,6 +89,12 @@ void Shapes::reset(int i) {
     if (was) keeper_->mark(file(i), nullptr, 0);
 }
 
+void Shapes::again(int i) {
+    if (plain(at(i))) return;
+    if (now_ == i) drop_now();
+    want_ |= 1u << i;
+}
+
 void Shapes::close() {
     drop_now();
     want_ = 0, took_ = false;

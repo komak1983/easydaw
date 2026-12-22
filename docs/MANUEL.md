@@ -161,7 +161,7 @@ Le micro intégré ne marche qu'avec un casque branché ; sinon, un micro sur l'
 
 - **Batterie** : `REC` tenu, puis toucher le pad qui prendra le son (2,5 s). Sur cet écran, `CLR` = remettre le son d'origine du pad.
 - **SPLIT, KEY** : pad tenu + `REC` (ou `REC` tenu) enregistre la voix (6 s).
-- **LOOPER** : pad tenu + `REC` enregistre sa boucle. `REC` allumé, toucher un pad vide l'enregistre à la mesure suivante. `CLR` + pad vide sa boucle, après une question. Pad 8 = **CHANSON** : pad 8 + `REC`, et `REC` encore pour finir.
+- **LOOPER** : pad tenu + `REC` enregistre sa boucle. `REC` allumé, toucher un pad vide l'enregistre à la mesure suivante. `CLR` + pad vide sa boucle, après une question. Les pistes d'un morceau exporté peuvent aussi venir sur ses pads (voir **MORCEAUX**). Pad 8 = **CHANSON** : pad 8 + `REC`, et `REC` encore pour finir.
 
 ---
 
@@ -251,6 +251,12 @@ A-D appuyés ouvrent ses 4 groupes. Hors groupe, les boutons A-D sont libres com
   - **La longueur** : les blocs actifs, une fois chacun, puis la fin des échos (8 secondes au plus). Si `CHANSON` joue, le morceau tourne jusqu'à sa fin.
   - Rien ne sort des enceintes pendant ce temps : le son est calculé, pas joué, donc sans craquement possible. `STOP` annule et ne laisse rien sur la carte. Un autre morceau que celui en cours s'ouvre d'abord (pendant la lecture, appuyer deux fois).
   - Pour enregistrer ce que tu joues en direct, c'est `FUNC + REC`, juste en dessous.
+- **Reprendre un export dans le LOOPER, pour ajouter des pistes** : à la fin de l'export, `OK`. Ou plus tard : `F4`, page 2, l'export est dans la liste après les enregistrements (`OK` écoute son mix), toucher `TRK 7`.
+  - Un **nouveau morceau** s'ouvre, au même tempo, avec les réglages de `GLOBAL` : chaque piste est sur un pad du `LOOPER`, et les 6 autres pistes sont vides. Le morceau d'origine ne change pas.
+  - Les pistes sont en stéréo et en pleine qualité. Elles tournent d'un bout à l'autre, calées entre elles, et la fin des échos continue sous le tour suivant. Jusqu'à **64 secondes** (4 blocs de 4 mesures à 60 BPM) pour 7 pistes.
+  - Ouvrir le morceau charge les pistes en mémoire (`CHARGE %`), plus longtemps s'il est long ; on peut déjà jouer, chaque piste entre à sa place dès qu'elle est là.
+  - Sur ces pads : le `VOLUME` de chacun (`F8`), couper un pad (pad tenu + `STOP`) ou toute la piste ; le volume, le pan et le `DELAI` de la piste. `SYNTHESE` et les autres effets de `PISTE` n'y font rien (`PISTE: SANS EFFET`) : ils sont déjà dans le son. Les effets de `GLOBAL` marchent.
+  - Ces pistes ne s'étirent pas : garde le tempo de l'export. `CLR` + pad l'enlève du morceau (le fichier reste sur la carte). Effacer l'export (page 2, `CLR`) enlève aussi ces pistes des morceaux qui s'en servent (`PISTES ABSENTES`).
 - **Ce qui sort, en direct** : `FUNC + REC` (de l'écran de la piste), puis `PLAY` lance l'enregistrement, `STOP` le finit. Les fichiers se retrouvent dans `F4`, page 2.
 - **`F4`, puis une touche sous l'écran : les enregistrements** (WAV) : `▲ / ▼` choisir, `OK` écouter, le bouton A = à partir de quelle seconde, VALUE tourné = son icône (comme un morceau), VALUE appuyé = renommer, un `TRK 5-7` = le charger sur cette piste (LOOPER : puis toucher un pad).
 - **Annuler / refaire** : `FUNC + CLR` annule, `FUNC + OK` refait (10 fois). Chaque annulation agit dans le bloc où tu avais fait le changement ; si ce n'est pas celui qu'on entend, l'écran dit lequel.

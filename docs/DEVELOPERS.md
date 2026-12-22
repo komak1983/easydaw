@@ -237,6 +237,14 @@ Each track is taken from its bus before the shared delay and reverb, which exist
 (`Groove::render_stems`). The mix comes out `Limiter::kLook` frames after the tracks: put back in line. Checked on the PC
 (host test `bounce`) and in the emulator; the card's real speed is not measured with it yet.
 
+**A bounced song back as loops** (`app/stems.*`, `Groove::mix_stems`): seven stereo tracks of 64 s at 48 kHz, 16-bit, are 82 MB,
+as much as the heap has free here. They fit because a loop's own buffer (16 s of mono floats) holds the first 16 s of 16-bit
+stereo, and a track that is the same on both sides is kept once. Read straight ahead at the unit's own rate, with one gain, a
+stereo track costs about 0.2 % of the processor (emulator, seven tracks: 1 to 2 % in all): a finished sound in memory is
+nearly free, whatever made it. The seam needs no crossfade: what rings after the song's last bar is in the file, and goes on
+under the next round. The tracks follow one position, so one muted, or read from the card later than the others, comes back in
+its place.
+
 ### After a crash: the song is still in the slow memory
 
 A crash can't save anything: Enaga drops an app that hangs without calling it again, and `audio()` may not touch the card. But

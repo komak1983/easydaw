@@ -20,6 +20,10 @@
             "-O2",
             "-fno-unroll-loops"
           ],
+          "stems.cpp": [
+            "-O2",
+            "-fno-unroll-loops"
+          ],
           "storage.cpp": [
             "-Os"
           ],

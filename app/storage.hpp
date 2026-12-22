@@ -42,6 +42,9 @@ bool read_slot_bytes(int slot, const char *name, void *data, uint32_t bytes);
 // A new folder for a song's export, made: <data folder>/EXPORT/M<song>_<n> <tempo>BPM, the first n (01-99) not taken. Its
 // path into out, and the part under the card's ENAGA/DATA into shown. false if all are taken, or the card refuses.
 bool export_folder(int slot, int tempo, char *out, uint32_t max, char *shown, uint32_t shown_max);
+// A file of an export's folder, by the folder's own name: its path. export_root: where those folders are.
+void export_root(char *out, uint32_t max);
+void export_file(const char *folder, const char *name, char *out, uint32_t max);
 // The live recordings (resampling), shared by all songs: <data folder>/LIVE/R001.WAV, R002.WAV... (stereo, 16-bit,
 // 48 kHz). live_folder: the folder (made if need be); live_file: a recording's path from its name; live_new: the
 // first name not taken, its path into out and the part from the data folder's name on into shown. false if all taken.

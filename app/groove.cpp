@@ -2083,6 +2083,7 @@ void Groove::hush_all() {
         for (int k = 0; k < kVoicePolyphony; k++) voices_[v][k].release(), voice_pad_row_[v][k] = -1;
     for (Later &l : rolls_) l = Later();
     rolls_any_ = false;
+    for (StemPlay &s : stem_play_) s = StemPlay();
 }
 
 void Groove::midi_all_off() {
@@ -2149,6 +2150,11 @@ EASYDAW_STEP_CODE void Groove::start(int track, int row, float velocity, int ste
     if (uint32_t(track) >= uint32_t(kTrackCount) || uint32_t(row) >= uint32_t(kRows)) return;
     if (filing_ && filed_count_ < kFiledNotes) {        // (not its moment yet: when the track gets there)
         filed_[filed_count_++] = {uint8_t(track), uint8_t(row), int16_t(step), filing_at_, velocity, arp_gate_, -2, arp_shift_, arp_page_};
+        return;
+    }
+    if (track == kVoice3 && stem_[row].frames > 0) {    // (muted too: it goes round silent)
+        start_stem(row, step, velocity > 0.0f);
+        if (velocity > 0.0f) fired_[track][row] = fired_[track][row] + 1;
         return;
     }
     if (step >= 0 && silent(track)) return;   // MUET / SOLO: the sequencer only (the pads still play)
@@ -2511,6 +2517,56 @@ bool Groove::loop_playing(int row) const {
     return false;
 }
 
+// ---- the tracks of a bounced song on the LOOPER's pads (set_stem) ----
+
+float Groove::stem_at(int row) const {
+    const StemPlay &p = stem_play_[row];
+    const StemHead &h = p.head[p.now];
+    const uint32_t frames = stem_[row].frames;
+    return !frames || !h.on || h.gone || h.at >= frames ? -1.0f : float(h.at) / float(frames);
+}
+
+// Its step (on: a note there) or its pad (step < 0). The same step again while it plays: it goes on.
+EASYDAW_STEP_CODE void Groove::start_stem(int row, int step, bool on) {
+    StemPlay &p = stem_play_[row];
+    StemHead &h = p.head[p.now];
+    const uint32_t frames = stem_[row].frames;
+    // (its end nearer than half a round of the pattern: the next round starts here, on the beat even at another tempo)
+    const float round = 0.5f * float(length(kVoice3, row)) * step_frames(kVoice3, row);
+    const uint32_t slack = round > float(kStemSlack) ? uint32_t(round) : kStemSlack;
+    const auto playing = [=](const StemPlay &q, uint32_t whole) {
+        const StemHead &x = q.head[q.now];
+        return x.on && !x.gone && x.at + slack < whole;
+    };
+    if (step >= 0) {
+        if (p.held) return;                             // (a pad holds it: it wins)
+        if (!on) { if (p.step == step) stop_stem(row); return; }
+        if (p.step == step && playing(p, frames)) return;
+    }
+    if (h.on && h.at + kStemSlack < frames) h.gone = true;   // (else what rings after it stays)
+    uint32_t at = 0;
+    if (step >= 0)                                     // the others of its song on their way: with them
+        for (int r = 0; r < kRows && at == 0; r++) {
+            const StemPlay &q = stem_play_[r];         // (a reference first: GCC bumped the address twice, tools/build.py)
+            const int other = q.step;
+            if (r == row || other != step || q.held || stem_[r].frames != frames) continue;
+            if (playing(q, frames)) at = q.head[q.now].at;
+        }
+    const int pick = (p.now + 1) % kStemHeads;         // (each in turn: the oldest tail makes room)
+    StemHead &fresh = p.head[pick];
+    fresh.at = at, fresh.gain = at == 0 ? -1.0f : 0.0f;    // (-1: from its first frame, no fade in)
+    fresh.on = true, fresh.gone = false;
+    p.now = int8_t(pick), p.step = int16_t(step), p.held = step < 0;
+}
+
+// It ends (a short fade); past its song, what rings goes on.
+void Groove::stop_stem(int row) {
+    StemPlay &p = stem_play_[row];
+    const uint32_t frames = stem_[row].frames;
+    for (StemHead &h : p.head) if (h.on && h.at + kStemSlack / 4 < frames) h.gone = true;
+    p.held = false, p.step = -1;
+}
+
 // The rows of a track that play step i now (bit r for row r), the j-th of `stretch` in their bar.
 // Step warming. The code a step runs (the notes started, their settings read: tools/hot_text.txt's [step]) runs
 // once every 125 ms or so, and between two steps the audio's own blocks push it out of the cache: a step's block
@@ -2550,6 +2606,17 @@ void Groove::warm_steps(const enaga::clock::Tick *ticks, uint32_t tick_count) {
 }
 
 void Groove::play_steps_spread(int track, uint32_t rows, int i, int j, int stretch) {
+    if (stems_any_ && track == kVoice3) {              // (on time, as the song they come from; no note there: it ends)
+        volatile int *const heads = playhead_[track];
+        for (int r = 0; r < kRows; r++) {
+            if (!(rows >> r & 1u) || stem_[r].frames == 0) continue;
+            rows &= ~(1u << r);
+            heads[r] = i;
+            const bool on = step(track, r, i);
+            if (on || stem_play_[r].step == i) start(track, r, on ? 1.0f : 0.0f, i);
+        }
+        if (!rows) return;
+    }
     const int late = kStepBlocksLate[track];
     if (nudges_any_ && i < kMaxSteps) {                // DECALE: a note late waits its moment; one early played already
         const int8_t (*const n)[kMaxSteps] = nudge_store_[live_][track];
@@ -2581,7 +2648,7 @@ bool Groove::file_late(int track, uint32_t rows, int i, int j, int stretch, int 
 }
 // A row's next step with its note early (DECALE < 0): started from this step, as far ahead of the next as it says.
 void Groove::prefire(int track, int row, int next, int j) {
-    if (next < 0 || next >= kMaxSteps) return;
+    if (next < 0 || next >= kMaxSteps || (track == kVoice3 && stem_[row].frames > 0)) return;
     const int v = nudge_store_[live_][track][row][next];
     if (v >= 0 || prefired_[track][row] == next + 1 || !step(track, row, next)) return;
     const float frames = step_frames(track, row) * (1.0f + float(v) * (1.0f / 128.0f));
@@ -3144,7 +3211,10 @@ void Groove::compute(int t, uint32_t at, uint32_t frames, float *left, float *ri
         part_from_ = base + from;
         beat_now_ = beat + float(from) * beat_step_;
         if (t == kDrums) mix_drums(left - base, right - base, base + from, n);
-        else if (is_voice(t)) mix_voice(t, left - base, right - base, base + from, n);
+        else if (is_voice(t)) {
+            mix_voice(t, left - base, right - base, base + from, n);
+            if (t == kVoice3 && stems_any_) mix_stems(left - base, right - base, base + from, n);
+        }
         else if (kind(t) == kBass) mix_bass(t, left - base, right - base, base + from, n);
         else mix_keys(t, left - base, right - base, base + from, n);
     };
@@ -3899,6 +3969,68 @@ void Groove::mix_voice(int track, float *left, float *right, uint32_t from, uint
     prof_[track] = prof_[track] + (cycles() - began);
 }
 
+// Every stem that plays, stereo, straight from memory: about 3 cycles a frame each (loops.ti.c).
+void Groove::mix_stems(float *left, float *right, uint32_t from, uint32_t n) {
+    const uint32_t began = cycles();
+    const int t = kVoice3;
+    const bool quiet = silent(t) || paused(t);
+    float l[kRenderFrames], r[kRenderFrames];
+    bool any = false;
+    for (int row = 0; row < kRows; row++) {
+        StemPlay &p = stem_play_[row];
+        const Stem &stem = stem_[row];
+        const uint32_t split = stem.split;
+        const float to_l = stem.l * (1.0f / 32767.0f), to_r = stem.r * (1.0f / 32767.0f);
+        const uint32_t length = stem_[row].frames > 0 ? stem_[row].length : 0;
+        float level = -1.0f;
+        for (StemHead &h : p.head) {
+            if (!h.on) continue;
+            if (h.at >= length) { h.on = false; continue; }
+            if (level < 0.0f) {
+                const float g = float(value(t, row, kDrumGain, p.held ? -1 : playhead_[t][row])) * (1.0f / float(kDrumGainStart));
+                level = !p.held && (quiet || row_paused(t, row)) ? 0.0f : g * g;
+            }
+            const float to = h.gone ? 0.0f : level, was = h.gain < 0.0f ? level : h.gain;
+            const float most = float(n) * (1.0f / 480.0f), d = to - was;   // (10 ms from nothing to full)
+            const float now = d > most ? was + most : d < -most ? was - most : to;
+            const uint32_t m = length - h.at < n ? length - h.at : n;
+            if (was != 0.0f || now != 0.0f) {
+                if (!any) enaga_clear(l, int(n)), enaga_clear(r, int(n)), any = true;
+                const float by = (now - was) / float(n);
+                const uint32_t first = h.at >= split ? 0 : split - h.at < m ? split - h.at : m;   // (in the first piece)
+                for (int piece = 0; piece < 2; piece++) {
+                    const uint32_t from_frame = piece ? h.at + first - split : h.at, count = piece ? m - first : first;
+                    if (count == 0) continue;
+                    const int16_t *const x = piece ? stem.more : stem.data;
+                    const float k = piece ? was + by * float(first) : was;
+                    float *const lo = l + (piece ? first : 0), *const ro = r + (piece ? first : 0);
+                    if (stem.mono) easydaw_stem_mono(x + from_frame, lo, ro, count, k, by, to_l, to_r);
+                    else easydaw_stem(x + 2 * from_frame, lo, ro, count, k, by, to_l, to_r);
+                }
+            }
+            h.gain = now;
+            h.at += m;
+            if (h.gone && now == 0.0f) h.on = false;
+        }
+    }
+    if (any) {
+        // The track's volume and pan: as bounced at VOLUME 80 (soft_level is for the sounds made here).
+        float gl, gr;
+        track_gains(t, &gl, &gr);
+        gl *= 1.0f / soft_level(kVoice3, 0), gr *= 1.0f / soft_level(kVoice3, 0);
+        const float send = float(value(t, 0, kEcho, played_step_[t][0])) * (1.0f / float(kEchoMax));
+        enaga_scale(l, int(n), gl), enaga_scale(r, int(n), gr);
+        enaga_add(left + from, l, int(n)), enaga_add(right + from, r, int(n));
+        if (send > 0.0f) {
+            enaga_scale(l, int(n), send), enaga_scale(r, int(n), send);
+            enaga_add(send_l_ + from, l, int(n)), enaga_add(send_r_ + from, r, int(n));
+            enaga_scale(l, int(n), 1.0f / send), enaga_scale(r, int(n), 1.0f / send);
+        }
+        meter(t, l, n, 1.0f, 0.0f), meter(t, r, n, 0.0f, 1.0f);
+    }
+    prof_[t] = prof_[t] + (cycles() - began);
+}
+
 void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right,
                     uint32_t frames) {
     for (int part = 0; part < kRenderParts; part++) render_part(part, ticks, tick_count, left, right, frames);
@@ -3962,6 +4094,9 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
             filed_count_ = kept;
             for (int m = 0; m < kMelodicCount; m++) strums_[m][0] = Strum();   // (nor a chord's last ones)
         }
+        if (!running && stems_any_)
+            for (int r = 0; r < kRows; r++)
+                if (!stem_play_[r].held) stop_stem(r);
         if (!running)
             for (int v = 0; v < kVoicePolyphony; v++)
                 if (loop_row_[v] >= 0) voices_[voice_slot(kVoice3)][v].release();
@@ -4032,6 +4167,7 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
                 if (round) arp_hold(t, r, false, 0.0f);
             }
             if (t == kVoice3) {                        // the LOOPER's pad let go: its loop ends
+                if (stem_play_[r].held) stop_stem(r);
                 for (int v = 0; v < kVoicePolyphony; v++)
                     if (loop_row_[v] == r && loop_held_[v]) voices_[voice_slot(kVoice3)][v].release();
             } else if (is_voice(t)) {                   // BOUCLE, GRAIN
@@ -4052,6 +4188,7 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
     for (int r = 0; r < kRows; r++)
         if (loop_stops_[r] != loop_stops_heard_[r]) {
             loop_stops_heard_[r] = loop_stops_[r];
+            stop_stem(r);
             for (int v = 0; v < kVoicePolyphony; v++)
                 if (loop_row_[v] == r) voices_[voice_slot(kVoice3)][v].release();
         }

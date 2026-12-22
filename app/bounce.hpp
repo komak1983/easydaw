@@ -26,7 +26,7 @@ namespace easydaw {
 
 // Each track's last job, and its own delay and reverb.
 struct Stems {
-    bool init();
+    bool init(uint32_t tracks);                        // (a bit a track that will sound)
     ~Stems() { for (WideEcho &e : echo) e.release(); }
     float left[kTrackCount][kJobFrames] = {}, right[kTrackCount][kJobFrames] = {};
     WideEcho echo[kTrackCount];
@@ -43,7 +43,13 @@ struct BounceInfo {
     uint32_t length;                                   // the files' frames
     uint32_t tracks;                                   // a bit a track with a file
     char names[kTrackCount][16];                       // their files, without .WAV
+    float peaks[kTrackCount];                          // the loudest of each
+    uint32_t ends[kTrackCount];                        // each one's frames until nothing is heard any more (80 dB down)
+    float sides[kTrackCount][2];                       // left and right the same but for their level (a track without stereo): the two, the louder 1; else 0 0
+    int8_t masters[kMasterAll];                        // GLOBAL as it was: its effects aren't in the tracks, the song goes on with them
+    uint8_t volume, swing;
 };
+constexpr uint32_t kBounceVersion = 1;
 constexpr uint32_t kBounceMagic = 0x4E554F42u;         // "BOUN"
 
 class Bounce {
@@ -79,13 +85,15 @@ public:
 
 private:
     static constexpr int kFiles = kTrackCount + 1, kMixFile = kTrackCount;
-    static constexpr uint32_t kRing = 1u << 20, kChunk = 1u << 17, kHead = 44, kLook = Limiter::kLook;
+    static constexpr uint32_t kRingMost = 1u << 20, kRingLeast = 1u << 18, kChunk = 1u << 17, kHead = 44, kLook = Limiter::kLook;
     struct Out {
         enaga::files::File file;
         uint8_t *ring = nullptr;
         uint32_t in = 0, out = 0;                      // bytes given, bytes on the card
         bool on = false, headed = false;
         float peak = 0.0f;
+        uint32_t heard = 0;                            // frames until its last sound
+        double ll = 0.0, rr = 0.0, lr = 0.0;           // (is it the same on both sides?)
     };
     void path_of(int i, char *out, uint32_t max) const;
     bool room() const;                                 // a job more in every file's memory
@@ -97,6 +105,7 @@ private:
     void close_files();
     void fail();
     void release();
+    void keep_shape(int t);
     uint32_t frame_of(uint32_t tick) const { return uint32_t(double(tick) * per_tick_); }
 
     Groove *g_ = nullptr;
@@ -117,7 +126,9 @@ private:
     uint32_t bars_ = 0, tracks_ = 0, asked_ = 0;
     int busy_ = -1, files_ = 0, stale_ = 0;                        // the file a write is under way for
     bool cancelled_ = false;
+    uint32_t ring_ = kRingMost;                        // each file's memory (less when the LOOPER holds a long song)
     uint8_t head_[kHead] = {};
+    BounceInfo info_ = {};
 };
 
 }  // namespace easydaw

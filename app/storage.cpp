@@ -115,6 +115,22 @@ bool read_slot_bytes(int slot, const char *name, void *data, uint32_t bytes) {
     return enaga::files::read_all(path, data, bytes) == int32_t(bytes);
 }
 
+void export_root(char *out, uint32_t max) {
+    uint32_t n = slot_folder(0, out, max);
+    for (const char *sub = "/EXPORT"; *sub && n + 1 < max; sub++) out[n++] = *sub;
+    out[n] = 0;
+}
+void export_file(const char *folder, const char *name, char *out, uint32_t max) {
+    export_root(out, max);
+    uint32_t n = 0;
+    while (out[n]) n++;
+    for (int k = 0; k < 2; k++) {
+        const char *part = k ? name : folder;
+        if (n + 1 < max) out[n++] = '/';
+        while (*part && n + 1 < max) out[n++] = *part++;
+    }
+    out[n] = 0;
+}
 bool export_folder(int slot, int tempo, char *out, uint32_t max, char *shown, uint32_t shown_max) {
     char base[ENAGA_FILE_PATH_MAX + 1];
     uint32_t n = slot_folder(0, base, sizeof base);

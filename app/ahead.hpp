@@ -103,7 +103,7 @@ public:
     // lead is back. One more silence instead of all of them.
     void take_lead(uint32_t now) {
         skip_past();
-        if (blocks_left() == 0 && int32_t(to_come()) > left_of_block(now) + int32_t(kInlineMost)) fold();
+        if (blocks_left() == 0 && int32_t(hopeful()) > left_of_block(now) + int32_t(kInlineMost)) fold();
     }
 
     // The main context: computing from here to end() (false: nothing to compute, nothing begun).
@@ -137,10 +137,11 @@ public:
         if (rendering_ || !pending()) return false;
         const uint32_t spent = now - audio_at_;
         // Not begun, and it can't be ready in time: left out now (one silence), or each job after it would be late too.
-        if (part_ == 0 && blocks_left() >= 0 && spent + to_come() > uint32_t(blocks_left() + 1) * kInlineMost) fold();
+        if (part_ == 0 && blocks_left() >= 0 && spent + hopeful() > uint32_t(blocks_left() + 1) * kInlineMost) fold();
         const int32_t left = blocks_left();
-        if (left > 1 && to_come() < uint32_t(left) * kInlineMost) return false;
-        return spent + part_guess(part_) < kInlineMost;
+        if (left > 1 && to_come() < uint32_t(left) * (kInlineMost / 4 * 3)) return false;   // (a part is never cut: a quarter lost)
+        // (the one this call plays: closer to the block's end, a late part is a click for sure)
+        return left == 0 ? spent + part_guess(part_) < kBlockCycles - kBlockCycles / 25 : spent + part_guess(part_) < kInlineMost;
     }
 
     // Overloaded for long (every track, every effect: simon's crash), audio() computing each block takes longer than
@@ -209,7 +210,7 @@ private:
     int32_t left_of_block(uint32_t now) const { return int32_t(kBlockCycles) - int32_t(now - audio_at_); }   // until the next audio()
     uint32_t part_guess(int p) const {        // what a part should cost: the dearer of its last two, and an eighth
         const uint32_t most = part_cost_[p] > part_was_[p] ? part_cost_[p] : part_was_[p];
-        return most + most / 8;
+        return most ? most + most / 8 : kBlockCycles / 8;   // (never computed yet: a guess)
     }
     uint32_t to_come() const {                // what is left of the next job
         uint32_t sum = 0;
@@ -229,6 +230,11 @@ private:
         fence();
         rendered_ = rendered_ + 1;
         return true;
+    }
+    uint32_t hopeful() const {                // the same without the margin, the mean of its last two: left out only if hopeless
+        uint32_t sum = 0;
+        for (int p = part_; p < kJobParts; p++) sum += part_cost_[p] / 2 + part_was_[p] / 2;
+        return sum;
     }
     static uint32_t per_mille(uint32_t cycles) { return uint32_t(uint64_t(cycles) * 1000u / kJobCycles); }
     void account(uint32_t cycles) {

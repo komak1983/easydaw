@@ -1771,10 +1771,14 @@ private:
     ToneMix mod_mix(int track) const;                   // the colour settings of a free track at the playhead, as its engine takes them
     float mod_now(int track, int i) const;              // one of them (0 to 1), at the playhead
   public:
-    // GLOBAL's vu-meters: on while it is shown; a track's loudest since the last read (then 0).
-    void set_meters(bool on) { meter_on_ = on; limiter_.watch(on); }
+    // A track's gain as it is now, its louder side: its VOLUME and PAN.
+    float track_gain(int t) const { return gain_l_[t] > gain_r_[t] ? gain_l_[t] : gain_r_[t]; }
+    // The vu-meters, only what is shown: one track (the bar at the top), or all and the mix (GLOBAL); a track's loudest
+    // since the last read (then 0).
+    static constexpr int kAllMeters = -1;
+    void set_meters(int track) { meter_of_ = int8_t(track); limiter_.watch(track == kAllMeters); }
     float take_meter(int track) { const float m = meter_[track] > meter_r_[track] ? meter_[track] : meter_r_[track]; meter_[track] = 0.0f; meter_r_[track] = 0.0f; return m; }
-    // Left and right, the loudest since the last look (the menus' vu-meter).
+    // Left and right, the loudest since the last look (the bar at the top).
     void take_meters(int track, float *l, float *r) { *l = meter_[track], *r = meter_r_[track]; meter_[track] = 0.0f; meter_r_[track] = 0.0f; }
   private:
     float mod_of(int track, int i, int step) const { return float(synth_at(track, 0, kSoundSettings + i, step)) * (1.0f / float(kSoundMax)); }
@@ -2284,7 +2288,7 @@ private:
     SameLevel board_[kMelodicCount];
     float tamed_[kMelodicCount] = {};                  // (half decibels taken off now)
     volatile float meter_[kTrackCount] = {}, meter_r_[kTrackCount] = {};          // GLOBAL's vu-meters: the loudest since read (meter())
-    volatile bool meter_on_ = false;
+    volatile int8_t meter_of_ = 0;                                               // (the track measured, or kAllMeters)
     void meter(int track, const float *x, uint32_t n, float gl, float gr);        // CORPS of a piano track, its two poles (mix_keys)
     float voice_last_[kVoiceTracks] = {};             // (a voice track's last frame at 24 kHz: mix_voice)
     uint32_t voice_owed_ = 0;                         // (a bit a voice track: that frame still to give)

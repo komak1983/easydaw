@@ -14,12 +14,13 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 - **7 pistes** : une batterie, trois instruments (basse, piano, nappe... au choix), trois voix enregistrées au micro.
 - **Un séquenceur** de 16 pas, jusqu'à 4 mesures et 4 blocs par morceau.
 - **De la vraie synthèse** et des effets sur chaque piste, du **MIDI** en entrée et en sortie, **64 morceaux** sur la carte.
+- **Pensée pour la scène** : rien ne s'écrit sur la carte pendant la lecture, tout est gardé au `STOP` ou quand on change de morceau.
 
 | La batterie : forces, roulements, une ligne en triolets, une en 5 pas | Un instrument : le piano | GLOBAL (`F7`) : tout le morceau, les blocs |
 |---|---|---|
 | ![La grille de la batterie en train de jouer : la force en clair ou foncé, des roulements découpés en coups](docs/img/ecran-batterie.png) | ![Le piano : chaque note longue tire un trait jusqu'à sa fin](docs/img/ecran-piano.png) | ![GLOBAL : les 7 pistes, leurs pas plus ou moins forts, un vumètre par piste, la mesure qui joue, les 4 blocs en bas](docs/img/ecran-home.png) |
 | **Choisir un son : 27 instruments** | **SYNTHESE : régler l'instrument** | **PISTE : les effets de la piste** |
-| ![F8 sur une piste d'instrument : basses, 8B BASSE, pianos, CLAVINET, CLOCHES, MARIMBA, KALIMBA, GUITARE, 8B PIANO...](docs/img/ecran-instruments.png) | ![8B PIANO, SYNTHESE D TEXTURE (boutons gris) : LOGIQUE, RAPPORT, RESONANCE, SUB SALE](docs/img/ecran-synthese.png) | ![PISTE C DYNAMIQUE (boutons blancs, vu-mètre à droite) : COMPRESSE, POMPE, HACHE, AUTOPAN](docs/img/ecran-piste.png) |
+| ![F8 sur une piste d'instrument : CONTREBAS, TUBA, 8B BASSE, PIANO, RHODES, CLAVINET, METAL, MARIMBA...](docs/img/ecran-instruments.png) | ![8B PIANO, SYNTHESE D TEXTURE (boutons gris) : LOGIQUE, RAPPORT, RESONANCE, SUB SALE](docs/img/ecran-synthese.png) | ![PISTE C DYNAMIQUE (boutons blancs, vu-mètre à droite) : COMPRESSE, POMPE, HACHE, AUTOPAN](docs/img/ecran-piste.png) |
 | **`STEP` tenu : chaque note à part** | **MIDI : entrée et sortie par piste** | **Les morceaux (`F4`)** |
 | ![STEP tenu, page NOTE : HAUTEUR, DECALAGE, GAMME, TONALITE de la note](docs/img/ecran-edition.png) | ![MIDI D : CANAL OUT et CANAL IN de la piste](docs/img/ecran-midi.png) | ![Les 64 morceaux en 4 banques de 16 : ouvrir, copier, coller, effacer](docs/img/ecran-morceaux.png) |
 
@@ -57,7 +58,9 @@ C'est tout ce qu'il faut pour faire tourner un premier rythme.
 
 - **Les menus de la piste** : toucher encore le `TRK` de la piste ouvre ses menus, dans l'ordre **MIDI > SYNTHESE > PISTE** ; le toucher encore passe au suivant, et ils se rouvrent là où on les a laissés. **Tenir** un `TRK` revient aux notes.
 - **Les boutons A, B, C, D** : la plupart du temps, **appuyer** sur un bouton ouvre un sous-menu de 4 réglages, qu'on tourne sur les 4 boutons ; rappuyer le referme. **Tenir** le bouton remet ces 4 réglages comme au début.
-- **`VALUE`** : tourné, le volume de la piste ; appuyé, son mix.
+- **`VALUE`** : tourné, le volume de la piste ; appuyé, son mix. Pendant l'enregistrement, son anneau bat la mesure : **blanc** sur le 1 du bloc, **jaune** sur le 1 des autres mesures (bleu sur les pistes 2 et 3), la couleur de la piste sur les autres temps.
+- **Le tempo** : `FUNC` tenu, taper `PLAY` en rythme.
+- **Garder un son enregistré au micro** : pendant la lecture, il attend en mémoire (`GARDE AU STOP`). Appuyer sur `STOP` et attendre 2 ou 3 secondes avant d'éteindre.
 - **`STEP` tenu** : on règle cette note seule (force, durée, hauteur...). En tournant `A-D` sans appuyer, le réglage mis sur ce bouton monte ou descend pour cette note seulement.
 - **`CLR`** : une fois = la ligne choisie, deux fois = les mouvements enregistrés, tenu = toute la mesure (après une question). **`FUNC + CLR`** annule, **`FUNC + OK`** refait.
 - **`FUNC`** sert aux raccourcis : `FUNC + ▲` copie, `FUNC + ▼` colle, partout.

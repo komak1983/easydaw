@@ -116,6 +116,55 @@ void PadVoice::render_body(float *out, uint32_t frames) {
 
 // ---- piano ----
 
+// CLOCHES (simon: start from a metal, ringing bar, reach the bell and odd sounds with the knobs): seven modes whose
+// places, levels and rings slide along INHARMONIE through four real shapes: a tuned metal BAR (a vibraphone's 1 : 4 : 10),
+// a TUBE (a tubular bell: a free bar's modes 2 to 6 around its strike note), a BELL (hum, prime, tierce, nominal...), then a
+// PLATE no foundry tunes. DURETE and MARTEAU: the mallet, felt to steel (which modes it can wake, by their own frequency).
+// Its modes' powers add up to the same whatever the shape and the mallet: the knobs change the tone, not the level.
+EASYDAW_STEP_CODE void PianoVoice::metal(float hz, float velocity, float length, float bright) {
+    static constexpr float kPlace[4][kResonators] = {{1.0f, 1.0016f, 2.0f, 4.0f, 4.012f, 10.0f, 0.5f},
+                                                     {1.0f, 1.21f, 2.0f, 2.99f, 4.17f, 5.54f, 0.617f},
+                                                     {1.0f, 1.19f, 2.0f, 2.005f, 3.0f, 4.1f, 0.5f},
+                                                     {1.0f, 1.34f, 1.87f, 2.81f, 3.93f, 5.37f, 0.41f}};
+    static constexpr float kLoud[4][kResonators] = {{1.0f, 0.45f, 0.05f, 0.75f, 0.3f, 0.9f, 0.0f},
+                                                    {0.7f, 0.1f, 1.0f, 0.85f, 0.8f, 0.7f, 0.12f},
+                                                    {0.8f, 0.55f, 0.75f, 0.45f, 0.6f, 0.6f, 0.5f},
+                                                    {0.8f, 0.7f, 0.75f, 0.8f, 0.8f, 0.8f, 0.5f}};
+    static constexpr float kRing[4][kResonators] = {{1.0f, 0.9f, 0.6f, 0.45f, 0.45f, 0.2f, 1.0f},
+                                                    {1.3f, 0.9f, 1.0f, 0.75f, 0.5f, 0.3f, 1.2f},
+                                                    {0.8f, 0.9f, 0.5f, 0.5f, 0.3f, 0.2f, 1.6f},
+                                                    {1.0f, 0.9f, 0.9f, 0.8f, 0.7f, 0.6f, 1.2f}};
+    const float at = 3.0f * clamp(inharmonic_, 0.0f, 1.0f);
+    const int s = at < 1.0f ? 0 : at < 2.0f ? 1 : 2;
+    const float f = at - float(s);
+    const float ring = clamp(length, 0.05f, 16.0f) * 1.5f * clamp(330.0f / hz, 0.35f, 1.6f);
+    const float open = 1.0f / (1000.0f * (0.4f + velocity) * bright * sqrt(bright) * (1.0f + 4.0f * hard_));   // 1 / the mallet's corner (Hz)
+    decay_keep_ = keep(30.0f);                         // (the modes fade on their own)
+    release_keep_ = keep(clamp(0.7f * length, 0.05f, 4.0f));   // let go, metal rings on (RELACHE, DECLIN: longer)
+    float level[kResonators], power = 0.0f;
+    for (int n = 0; n < kResonators; n++) {
+        const float ratio = kPlace[s][n] + (kPlace[s + 1][n] - kPlace[s][n]) * f, turns = dt_ * ratio, high = hz * ratio * open;
+        level[n] = turns < 0.45f ? (kLoud[s][n] + (kLoud[s + 1][n] - kLoud[s][n]) * f) / (1.0f + high * high) : 0.0f;
+        power += level[n] * level[n];
+        const float r = turns < 0.45f ? keep(ring * (kRing[s][n] + (kRing[s + 1][n] - kRing[s][n]) * f) / (1.0f + 3.0f * damp_ * ratio)) : 0.0f;   // AMORTI
+        res_turns_[n] = turns, res_r_[n] = r;
+        res_a_[n] = 2.0f * r * sin_turns(turns + 0.25f);
+        res_b_[n] = r * r;
+        float fall = r;
+        for (int q = 0; q < 6; q++) fall *= fall;
+        res_block_[n] = fall;
+    }
+    const float even = power > 1e-9f ? 1.0f / sqrt(power) : 0.0f;
+    for (int n = 0; n < kResonators; n++) {
+        const float l = level[n] * even;
+        res_y2_[n] = 0.0f;
+        res_y1_[n] = l * res_r_[n] * sin_turns(res_turns_[n]);
+        res_level_[n] = l;
+    }
+    hammer_ = 0.05f * velocity * bright * (1.0f + 5.0f * hard_);   // the mallet's own knock
+    hammer_lp_ = 0.0f;
+}
+
 EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, float length, float bright, int model) {
     // Each: the modulator's ratio, the tine's, how long it rings (times), the bark (times), how fast they fade.
     // kind 1: an acoustic piano (partials, two strings, the hammer); 2: a clavinet (FM, hard, driven).
@@ -124,7 +173,7 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
         {1.0f, 14.0f, 1.0f, 1.0f, 0.35f, 0.25f, 0.0f, 0.025f, 1},     // an acoustic piano
         {1.0f, 14.0f, 1.0f, 1.0f, 0.35f, 0.25f, 0.35f, 0.025f, 0},    // the Rhodes
         {1.0f, 1.0f, 1.2f, 1.0f, 0.1f, 0.0f, 0.0f, 0.01f, 5},         // a clavinet: a string plucked near the bridge, dry, a bit driven
-        {1.0f, 1.0f, 1.8f, 1.0f, 0.35f, 0.25f, 0.0f, 0.025f, 6},      // bells: struck modes (resonators), long
+        {1.0f, 1.0f, 1.8f, 1.0f, 0.35f, 0.25f, 0.0f, 0.025f, 6},      // CLOCHES: struck metal (metal()), long
         {1.0f, 1.0f, 0.5f, 0.5f, 0.05f, 0.0f, 0.0f, 0.05f, 6},        // a marimba: a wooden bar's modes, short
         {1.0f, 1.0f, 0.9f, 0.15f, 0.2f, 0.0f, 0.0f, 0.12f, 6},        // a kalimba: a steel tine's modes
         {1.0f, 1.0f, 1.0f, 1.0f, 0.1f, 0.0f, 0.0f, 0.01f, 5},         // a guitar: a plucked string in a wooden body
@@ -203,29 +252,24 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
         hammer_ = 0.25f * velocity * (1.0f + 3.0f * hard_);
         hammer_lp_ = 0.0f;
     }
-    if (kind_ == 6) {                                  // struck modes (a bar, a tine, a bell): the piano's resonators
+    if (kind_ == 6 && model == 3) metal(hz, velocity, length, clamp(bright, 0.1f, 4.0f));   // CLOCHES
+    if (kind_ == 6 && model != 3) {                    // struck modes (MARIMBA's bar, KALIMBA's tine): the piano's resonators
         // Each model's modes (times the note) and levels; INHARMONIE: wood (the upper ones die at once) to metal (they
         // ring, a little further apart); BRUIT's FM: further still (a clang). The mallet: a short knock (BRILLANT).
-        // CLOCHES (simon: it was a chord, a phone out of tune): a struck metal bar's modes, far from any chord, the upper
-        // ones dying sooner; two of them doubled a hair apart (the slow beating of a real bell).
-        static constexpr float kModes[3][kPartials] = {{1.0f, 2.756f, 5.404f, 8.933f, 13.34f}, {1.0f, 3.93f, 9.2f, 0.0f, 0.0f},
-                                                      {1.0f, 5.4f, 13.0f, 0.0f, 0.0f}};
-        static constexpr float kLevels[3][kPartials] = {{1.0f, 0.5f, 0.32f, 0.2f, 0.12f}, {1.0f, 0.35f, 0.12f, 0.0f, 0.0f},
-                                                       {1.0f, 0.25f, 0.08f, 0.0f, 0.0f}};
-        const int w = model == 3 ? 0 : model == 4 ? 1 : 2;
+        static constexpr float kModes[2][kPartials] = {{1.0f, 3.93f, 9.2f, 0.0f, 0.0f}, {1.0f, 5.4f, 13.0f, 0.0f, 0.0f}};
+        static constexpr float kLevels[2][kPartials] = {{1.0f, 0.35f, 0.12f, 0.0f, 0.0f}, {1.0f, 0.25f, 0.08f, 0.0f, 0.0f}};
+        const int w = model == 4 ? 0 : 1;
         const float b = clamp(bright, 0.1f, 3.0f);
         const float ring = clamp(length, 0.05f, 16.0f) * 2.5f * clamp(220.0f / hz, 0.5f, 2.0f);
-        const float damp = w == 0 ? 0.6f + 1.2f * (1.0f - inharmonic_) : 0.3f + 3.0f * (1.0f - inharmonic_);
+        const float damp = 0.3f + 3.0f * (1.0f - inharmonic_);
         decay_keep_ = keep(30.0f);
         for (int n = 0; n < kResonators; n++) {
-            const float ratio = n < kPartials ? kModes[w][n] : w == 0 ? (n == kPartials ? 1.0021f : 2.7615f) : 0.0f;
+            const float ratio = n < kPartials ? kModes[w][n] : 0.0f;
             const float spread = 1.0f + (0.04f * inharmonic_ + 0.25f * fm_) * float(n);
             const float turns = dt_ * ratio * spread;
             // DURETE (the mallet): soft, the upper modes hardly there; hard, they ring out as loud as the first (KALIMBA too).
-            const float level = n < kPartials ? kLevels[w][n] * (n ? (0.15f + 1.3f * velocity * b) * (1.0f + 1.5f * hard_) : 1.0f)
-                                              : w == 0 ? (n == kPartials ? 0.6f : 0.3f * (0.15f + 1.3f * velocity * b)) : 0.0f;
-            const int d = n < kPartials ? n : n - kPartials;    // (the doubled ones fade as their own)
-            const float r = ratio > 0.0f && turns < 0.45f ? keep(ring / ((1.0f + damp * float(d)) * (1.0f + 3.0f * damp_ * float(d)))) : 0.0f;
+            const float level = n < kPartials ? kLevels[w][n] * (n ? (0.15f + 1.3f * velocity * b) * (1.0f + 1.5f * hard_) : 1.0f) : 0.0f;
+            const float r = ratio > 0.0f && turns < 0.45f ? keep(ring / ((1.0f + damp * float(n)) * (1.0f + 3.0f * damp_ * float(n)))) : 0.0f;
             res_a_[n] = 2.0f * r * sin_turns(turns + 0.25f);
             res_turns_[n] = turns, res_r_[n] = r;
             res_b_[n] = r * r;
@@ -236,7 +280,7 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
             for (int q = 0; q < 6; q++) fall *= fall;
             res_block_[n] = fall;
         }
-        hammer_ = (w == 0 ? 0.4f : 0.12f) * velocity * b * (m.bark > 0.6f ? m.bark : 0.6f) * (1.0f + 3.0f * hard_);   // (a hard mallet's knock heard on each; CLOCHES: struck)
+        hammer_ = 0.12f * velocity * b * 0.6f * (1.0f + 3.0f * hard_);   // (a hard mallet's knock heard on each)
         hammer_lp_ = 0.0f;
     }
     if (kind_ == 5) {                                  // the string: plucked (filtered noise), then it rings on its own

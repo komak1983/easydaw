@@ -2471,6 +2471,36 @@ int main() {
         t.check("the mutes are kept", h.load_from(song, nullptr) && h.muted(kBass) && !h.muted(kDrums));
     }
 
+    // The undo list: a state goes back into its own block, live or not, and leaves the other's notes and the mutes.
+    {
+        enaga::clock::stop();
+        auto held = std::make_unique<Groove>();
+        Groove &g = *held;
+        t.check("undo: init", g.init());
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        g.set_step(kDrums, kKick, 0, true);
+        g.set_master(kMasterKey, 2);
+        auto first = std::make_unique<Song>(), again = std::make_unique<Song>();
+        g.save_to(*first, 100);
+        g.set_step(kDrums, kKick, 4, true);
+        g.record_movement(kDrums, kKick, kPitch, 4, 9);
+        g.select_block(1);
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        g.set_step(kDrums, kSnare, 3, true);
+        g.set_master(kMasterKey, 5);
+        g.set_muted(kBass, true);
+        t.check("undo in a block that isn't live", g.load_from(*first, nullptr, 0) && g.block() == 1);
+        t.check("the live block keeps its notes", g.step(kDrums, kSnare, 3) && !g.step(kDrums, kKick, 0));
+        t.check("its NOTE and the mutes too", g.master(kMasterKey) == 5 && g.muted(kBass));
+        g.save_head(*again, 100, 0);
+        for (int tr = 0; tr < kTrackCount; tr++) g.save_movements(*again, tr, 0);
+        again->mutes = first->mutes;
+        t.check("read again, that block is as it was", __builtin_memcmp(again.get(), first.get(), sizeof(Song)) == 0);
+        g.select_block(0);
+        t.check("and so it plays", g.step(kDrums, kKick, 0) && !g.step(kDrums, kKick, 4) && g.master(kMasterKey) == 2 &&
+                g.movement(kDrums, kKick, kPitch, 4) == kNoMovement);
+    }
+
     // The instruments (OK): each of the pad's and the piano's plays its note, and stops once let go.
     {
         enaga::clock::stop();

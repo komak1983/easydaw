@@ -65,7 +65,7 @@ Le premier étage : quelles notes, quand, à quelle force. Rien ici ne change le
 - **Un pad tenu + `▲ / ▼`** monte ou descend toutes ses notes d'un demi-ton (batterie : ce son).
 - **Les 2 touches sous l'écran** changent de mesure (16 pas par mesure, 1 à 4 mesures). Sur la page vide après la dernière mesure, **`OK`** ajoute une mesure ; sur la dernière, `OK` l'enlève.
 - **Copier / coller / doubler** : `FUNC + ▲` copie la mesure affichée, `FUNC + ▼` la colle sur une autre mesure de la piste. `FUNC + ▶` double la mesure affichée sur la suivante (la piste s'allonge si besoin) et l'affiche : rappuyer continue ; `FUNC + ◀` la double sur la précédente.
-- **Arrêter une seule note** : pad tenu + `STOP` la met en pause ; pad tenu + `PLAY` la relance ; `PLAY` seul relance tout.
+- **Arrêter une seule note** : pad tenu + `STOP` la met en pause ; pad tenu + `PLAY` la relance (aussi sur `GLOBAL`) ; `PLAY` seul relance tout.
 - **ARP** en bas de l'écran : l'arpège de la piste est allumé, une note tenue se répète.
 
 ### `STEP` tenu : chaque note à part
@@ -154,7 +154,7 @@ Le micro intégré ne marche qu'avec un casque branché ; sinon, un micro sur l'
 
 - **Batterie** : `REC` tenu, puis toucher le pad qui prendra le son (2,5 s). Sur cet écran, `CLR` = remettre le son d'origine du pad.
 - **SPLIT, KEY** : pad tenu + `REC` (ou `REC` tenu) enregistre la voix (6 s).
-- **LOOPER** : pad tenu + `REC` enregistre sa boucle. `REC` allumé, toucher un pad vide l'enregistre à la mesure suivante. `CLR` + pad vide sa boucle. Pad 8 = **CHANSON** : pad 8 + `REC`, et `REC` encore pour finir.
+- **LOOPER** : pad tenu + `REC` enregistre sa boucle. `REC` allumé, toucher un pad vide l'enregistre à la mesure suivante. `CLR` + pad vide sa boucle, après une question. Pad 8 = **CHANSON** : pad 8 + `REC`, et `REC` encore pour finir.
 
 ---
 
@@ -204,7 +204,7 @@ Hors menu, les 4 boutons sont **libres** : tourner un réglage dans un menu, pui
 - Sur `GLOBAL`, toucher un `TRK` la rend muette (ou la remet) ; tenir un `TRK` = **SOLO**, on n'entend plus qu'elle (la tenir encore, ou toucher un `TRK`, arrête le solo).
 - **De n'importe quel écran** : tenir un `TRK` + `STOP` coupe cette piste, `TRK` + `PLAY` la remet (on reste où l'on est).
 - `PLAY` seul pendant la lecture remet tout : les pistes coupées et les notes en pause (le solo reste, il sert à éditer).
-- Mute et solo se jouent en direct, ils ne s'enregistrent pas ; les pads jouent toujours.
+- Mute et solo se jouent en direct, ils ne s'enregistrent pas et `FUNC + CLR` n'y touche pas ; les pads jouent toujours.
 
 ### Les 4 blocs
 
@@ -231,14 +231,16 @@ A-D appuyés ouvrent ses 4 groupes. Hors groupe, les boutons A-D sont libres com
 
 ## 7. MORCEAUX : la carte SD
 
-- **`F4` : les morceaux** (en bas, la barre des 2 pages : morceaux / enregistrements, les touches sous l'écran) : 64 places (4 banques de 16, comme les `STEP`). `STEP` ou `OK` ouvre un morceau (celui en cours est gardé), les flèches parcourent les banques.
+- **`F4` : les morceaux** (en bas, la barre des 2 pages : morceaux / enregistrements, les touches sous l'écran) : 64 places (4 banques de 16, comme les `STEP`). `STEP` ou `OK` ouvre un morceau (celui en cours est gardé ; pendant la lecture, ça la couperait : appuyer deux fois), les flèches parcourent les banques.
 - **Tes préférés** : `VALUE` tourné sur un morceau lui donne une icône (étoile, cœur, flamme, éclair, sourire, ou aucune), affichée dans sa case.
 - **Copier** : `FUNC + ▲` copie le morceau choisi, `FUNC + ▼` le colle à la place choisie en demandant quoi : `◀` les **NOTES**, `▶` les **REGLAGES** (sons, effets, mix), `▼` **TOUT** (une place déjà prise demande d'appuyer encore). `FUNC + ◀ / ▶` double le morceau sur la place d'à côté.
-- **Exporter** : `REC` exporte le morceau en WAV : il repart du début, `STOP` finit (dans le dossier `EXPORT` de la carte).
+- **Exporter** : `REC` exporte le morceau en WAV : il repart du début, `STOP` finit (dans le dossier `EXPORT` de la carte). Pendant la lecture, appuyer deux fois.
 - **Ce qui sort, en direct** : `FUNC + REC` (de l'écran de la piste), puis `PLAY` lance l'enregistrement, `STOP` le finit. Les fichiers se retrouvent dans `F4`, page 2.
 - **`F4`, puis une touche sous l'écran : les enregistrements** (WAV) : `▲ / ▼` choisir, `OK` écouter, le bouton A = à partir de quelle seconde, VALUE tourné = son icône (comme un morceau), VALUE appuyé = renommer, un `TRK 5-7` = le charger sur cette piste (LOOPER : puis toucher un pad).
-- **Annuler / refaire** : `FUNC + CLR` annule, `FUNC + OK` refait (12 fois).
+- **Annuler / refaire** : `FUNC + CLR` annule, `FUNC + OK` refait (10 fois). Chaque annulation agit dans le bloc où tu avais fait le changement ; si ce n'est pas celui qu'on entend, l'écran dit lequel.
 - Dans les listes (morceaux, sons, enregistrements), **`CLR` tenu** supprime, après une question.
+- Quand une question est à l'écran, `OK` = oui, une autre touche = non ; `STOP` dit non et arrête la musique.
+- `PLAY` et `STOP` ne changent pas d'écran (ils quittent seulement l'enregistrement au micro).
 
 ---
 
@@ -266,7 +268,7 @@ Et : pad tenu + `CLR` = toutes les notes de ce son ; `STEP` tenu + `CLR` = les r
 | Touche tenue | Ce que ça fait |
 |---|---|
 | `TRK` | referme les menus, montre la séquence de cette piste (sur `GLOBAL` : solo) |
-| `A`-`D` | ce groupe comme au début |
+| `A`-`D` | son groupe affiché : ce groupe comme au début (rien si on tourne un bouton en même temps) |
 | `STEP` | l'édition de ce pas ([voir plus haut](#step-tenu--chaque-note-à-part)) |
 | `REC` | un son au micro (batterie : puis toucher un pad ; voix : la voix) |
 | `F8` | les sons enregistrés du morceau |
@@ -286,7 +288,7 @@ Et : pad tenu + `CLR` = toutes les notes de ce son ; `STEP` tenu + `CLR` = les r
 | un `STEP` | `▲ / ▼`, `◀ / ▶` | `FORCE`, `DUREE` de la note |
 | un `STEP` | `OCTAVE ◀ / ▶` | l'octave en dessous / au-dessus en plus |
 | un `STEP` | `A`-`D` | les pages NOTE, REPETE, LIGNE, MESURE |
-| `CLR` | un pad (LOOPER) | vide sa boucle |
+| `CLR` | un pad (LOOPER) | vide sa boucle, après une question |
 
 ### Avec `FUNC`
 

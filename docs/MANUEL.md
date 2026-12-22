@@ -30,6 +30,7 @@ Le [README](../README.md) suffit pour commencer. Ici, tout le détail, rangé co
   - **tenir** A, B, C ou D remet ce groupe comme au début ;
   - le même réglage est **à la même place** sur toutes les pistes.
 - On reconnaît l'étage d'un coup d'œil, de plus en plus clair au fil du son : boutons **sombres** en MIDI (et pour la note), **gris** en SYNTHESE, **blancs** en PISTE, boutons **d'ampli** sur une trame de grille en GLOBAL ; l'icône de l'étage (note, onde, faders, haut-parleur) encadre le nom du groupe.
+- **Les effets en dessins** : chaque effet a sa petite icône à côté de son bouton. Quand on le tourne, un dessin prend la place du bouton et montre ce que fait l'effet, puis le bouton revient. Les réglages qui vont ensemble sont encadrés et partagent le même dessin ; pour `ARPEGE` et `ECHO MIDI`, il reste affiché à la place du 4e bouton.
 - Sur le bord droit, un **vu-mètre** stéréo montre le niveau de la piste (en GLOBAL : du mix), le petit trait gris son volume.
 - Un réglage n'agit qu'à son étage : rien de caché qui touche un autre étage.
 - **Tout s'enregistre** pas à pas (voir [Enregistrer les mouvements](#enregistrer-les-mouvements)), sauf ce qui est dit.
@@ -99,13 +100,13 @@ Lâcher le `STEP` : fini. `CLR` pendant qu'on le tient efface les réglages du p
 |---|---|---|---|---|---|
 | **A NOTES** | HAUTEURS, DUREES, FORCES | HAUTEURS, DUREES, FORCES, PITCH | HAUTEURS, DUREES, FORCES, PITCH | HAUTEURS, DUREES, FORCES, PITCH | HAUTEURS, DUREES, FORCES, PITCH |
 | **B ARPEGE** | | | | ARPEGE, OCTAVE ARP, VIT ARP | HASARD (quel morceau joue un pad) |
-| **C ECHO MIDI** | | | ECHO REPET, ECHO TEMPS, ECHO BAISSE | ECHO REPET, ECHO TEMPS, ECHO BAISSE | |
+| **C ECHO MIDI** | | | COMBIEN, TOUS LES, FAIBLIT | COMBIEN, TOUS LES, FAIBLIT | |
 | **D CANAUX** | CANAL OUT, CANAL IN | CANAL OUT, CANAL IN | CANAL OUT, CANAL IN | CANAL OUT, CANAL IN | CANAL OUT, CANAL IN |
 
 - `HAUTEURS`, `DUREES`, `FORCES` agissent sur toutes les notes sans les effacer : `HAUTEURS` transpose, `DUREES` multiplie les durées (0 = telles quelles, -8 = moitié, +8 = double), `FORCES` règle le niveau. Ces trois-là ne s'enregistrent pas. Pour une seule note : tenir son `STEP`.
 - `PITCH` : comme la molette d'un clavier, les notes qui jouent montent ou descendent (jusqu'à 2 demi-tons) ; lâché, il revient à 0 tout seul. Avec `REC`, le geste s'enregistre. Il agit aussi sur `PIANO`, `METAL`, `MARIMBA` et `KALIMBA`.
 - `ARPEGE` : OFF, HAUT, BAS, HAUT-BAS, BAS-HAUT ou HASARD. `OCTAVE ARP` : 1 à 3 octaves, réparties autour de l'accord (des notes plus basses et plus hautes). `VIT ARP` à 0 = l'accord d'un coup ; plus haut, plus rapide.
-- `ECHO REPET` et `ECHO TEMPS` rejouent les notes elles-mêmes : combien de fois, tous les combien de pas ; `ECHO BAISSE` : chaque répétition plus douce.
+- `ECHO MIDI` rejoue les notes elles-mêmes (le délai, lui, répète le son) : `COMBIEN` de fois, `TOUS LES` combien de pas ; `FAIBLIT` : chaque répétition est plus douce, et s'en va plus vite si on monte le bouton.
 - `CANAL OUT` (OFF, 1-16) : chaque note de la piste (séquence, pads, arpège, écho) part aussi en MIDI, par la prise MIDI et l'USB. `CANAL IN` (OFF, 1-16) : un clavier MIDI sur ce canal joue la piste comme ses pads, et s'enregistre avec `REC`. Batterie, SPLIT et LOOPER : les notes 36 à 43 (DO 1 à SOL 1) = les 8 pads ; les autres pistes jouent la note exacte reçue.
 
 ### Enregistrer les mouvements

@@ -11,6 +11,9 @@ tests on the device; replies to them are short and in simple French.
   range change and add an upgrade path.
 - `app/mods.*`: the colour stage of TRK 2-4 (tilt, chorus, vibrato, noise, peak, hard wave, octave); the synthesis lanes (`synth_*`) live in `groove.hpp`, kept in `SYNTH.BIN`.
 - `app/lang.*`, `app/lang_en.inc`: FR/EN. Texts stay French in app.cpp; every screen text goes through `say`/`say_mid`/`say_right`/`tr` (never `canvas.text` directly), and its English goes in `lang_en.inc` (`host_test.py app lang` checks lengths and that English read again stays the same). Language in `LANGUE.BIN`, asked on the first opening, VALUE in the manual (F3 held). The help band (F3, `Mode`-aware: `band()`): two lines of the top, a gesture added or moved changes it and the manual (`help_lists`).
+- `app/pictures.*` (`pictures.inc`: the icons, 11 by 9): the effects in pictures, by a setting's French name (`kNamed`); a small icon by the knob, a larger
+  picture in its place for `kSeenMs` after a turn (`draw_bank`). What shapes an effect (`kShapers`, `app.cpp`) is found by name in the group, so moving a knob breaks
+  nothing; renaming one means renaming it in `kNamed`, `kShapers` and `kFamilies`.
 - `app/master.*`: global effects (`MasterFx`), `Mastering`, `Limiter`, `Blur`. `drums/bass/keys/voice.*`: instruments.
   `recorder.*`: mic recording, slicing, loop fitting. `storage.*`: SD files.
 - `app/loops.ti.c` (`loops.h`): the hottest inner loops in plain C, built by TI's cl6x (software-pipelined, 2-5x GCC;

@@ -29,6 +29,9 @@
           "lang.cpp": [
             "-Os"
           ],
+          "pictures.cpp": [
+            "-Os"
+          ],
           "drums.cpp": [
             "-O2",
             "-fno-unroll-loops"

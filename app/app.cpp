@@ -48,6 +48,7 @@
 #include "groove.hpp"
 #include "knob.hpp"
 #include "lang.hpp"
+#include "pictures.hpp"
 #include "recorder.hpp"
 #include <new>
 
@@ -1341,6 +1342,7 @@ public:
     void target_turn(int t, int delta) {
         if (t < 0) return;
         if (step_held_ < 0) last_target_ = t, last_owner_ = assign_owner(), last_one_ = one_drum();
+        seen_target_ = t, seen_owner_ = assign_owner(), seen_until_ = now_ + kSeenMs;   // (its picture in the group shown)
         hear_setting();
         // NOTE PEIGNE (GLOBAL, the GAMME's 8 notes): one notch each.
         if (song_owner() && t == kMasterCombNote) {
@@ -1612,6 +1614,92 @@ public:
     }
     // A shaper whose effect is off (it does nothing yet): drawn dim.
     bool asleep(int t) const { return !song_owner() && t >= 8 && t < 12 && sleeping(t - 8); }
+    // ---- The effects in pictures (pictures.hpp, simon): a small icon by the knob, a larger picture in its place while it turns.
+    Picture picture_here(int t) {
+        if (t < 0) return kNoPicture;
+        if (track_ == kDrums && !song_owner() && t == 7) return kPicRelease;             // a drum's ENVELOPPE: how it dies away
+        if (!song_owner() && groove_.chip(track_) && t == kModT + 5) return kNoPicture;  // (8 BITS' LARGEUR: a pulse's)
+        return picture_of(target_name(t));
+    }
+    // A setting's value on 0 to 127 (two-way: 64 the middle); the kit's knob: where it takes the drum chosen.
+    int seen_value(int t) {
+        if (t < 0) return 64;
+        int lo, hi, v = target_value(t);
+        if (kit_target(t) >= 0) v += groove_.param(kDrums, selected_[kDrums], kit_target(t)), lo = kParamMin[kit_target(t)], hi = kParamMax[kit_target(t)];
+        else target_range(t, &lo, &hi);
+        return hi <= lo || v <= lo ? 0 : v >= hi ? 127 : (v - lo) * 127 / (hi - lo);
+    }
+    // An effect and the settings that shape its picture (b, c), wherever they are in the group: by their names, so a
+    // setting moved in a group takes its picture with it.
+    static constexpr const char *kShapers[][3] = {
+        {"VIBRATO", nullptr, "RETARD VIB"}, {"VAGUE", "VIT VAGUE", nullptr}, {"TREMOLO", "VIT TREMOLO", nullptr},
+        {"FLANGER", "TEMPS FLANG", nullptr}, {"REV TAILLE", "REV TON", nullptr}, {"PEIGNE", "NOTE PEIGNE", nullptr},
+        {"BEGAIE", "RALENTI", "ENVEL BEGAIE"}, {"ROBOT", "VOIX ROBOT", nullptr}, {"UNISSON", "ECART", nullptr},
+        {"BITS", "ECHANT", nullptr}, {"CRUNCH SON", "ABIME", nullptr},
+        {"GRAIN SON", "TAILLE GRAIN", nullptr}, {"NUAGE SON", "HAUT NUAGE", nullptr}, {"WAH", "BALAYE", nullptr}};
+    int knob_named(int bank, const char *name) {
+        for (int k = 0; name && k < 4; k++) if (bank_target(bank, k) >= 0 && same_text(target_name(bank_target(bank, k)), name)) return k;
+        return -1;
+    }
+    // The knob of the effect that knob k shapes, if it is in the group; else k itself.
+    int effect_knob(int bank, int k) {
+        const char *name = target_name(bank_target(bank, k));
+        for (const auto &f : kShapers)
+            if ((f[1] && same_text(name, f[1])) || (f[2] && same_text(name, f[2]))) { const int at = knob_named(bank, f[0]); return at < 0 ? k : at; }
+        return k;
+    }
+    // What the picture of the effect on knob k shows: its value, and those of what shapes it.
+    PictureValues picture_values(int bank, int k, Picture pic) {
+        const int t = bank_target(bank, k);
+        const char *name = target_name(t);
+        PictureValues v;
+        v.a = seen_value(t);
+        int b = -1, c = -1;
+        for (const auto &f : kShapers)
+            if (same_text(name, f[0])) b = knob_named(bank, f[1]), c = knob_named(bank, f[2]);
+        if (b >= 0) v.b = seen_value(bank_target(bank, b));
+        if (c >= 0) v.c = seen_value(bank_target(bank, c));
+        switch (pic) {
+        case kPicFilter: case kPicReso: case kPicType:
+            v.b = pic == kPicReso ? v.a : 0, v.c = 0;
+            if (pic == kPicReso) v.a = 64;
+            if (song_owner()) {                        // the DJ's: left closes from above, right from below
+                const int at = target_value(t);
+                v.a = at <= 0 ? seen_value(t) * 2 : (seen_value(t) - 64) * 2, v.c = at > 0 ? 2 : 0;
+            } else if (family(bank, 0) == 4) {         // PISTE A: one curve for the three
+                v.a = seen_value(bank_target(bank, 0)), v.b = seen_value(bank_target(bank, 3)), v.c = filter_type(target_value(bank_target(bank, 2)));
+            }
+            break;
+        case kPicEnv: if (same_text(name, "WAH")) v.a = v.a ? 76 + v.a * 51 / 127 : 64; break;
+        case kPicDelay:                                // (> DELAI: how much; TPS DELAI, the song's: how far apart)
+            v.b = (groove_.echo_time() - 1) * 127 / 11;
+            if (song_owner()) v.a = 100;
+            break;
+        case kPicChop: v.a = Groove::chop_choice(target_value(t)); break;
+        case kPicFlanger: if (b < 0) v.b = 127 - v.a; break;          // (one knob: the delay shorter as it goes up)
+        case kPicVibrato: v.b = b < 0 ? 48 : v.b / 3; if (c < 0) v.c = 0; break;
+        case kPicStutter: case kPicCrush: case kPicCrunch: if (b < 0) v.b = 0; break;
+        default: break;
+        }
+        return v;
+    }
+    // Three settings of one effect (A B C, D free): their picture, always there, in D's place.
+    void draw_three(enaga::Canvas &canvas, int bank, int look) {
+        constexpr int x = 66, y = 79, w = 54, h = 45;
+        const int t = bank_target(bank, 0), b = target_value(bank_target(bank, 1)), c = target_value(bank_target(bank, 2));
+        int a = target_value(t);
+        if (t == 7 && arp_track()) draw_arpeggio(canvas, x, y, w, h, look, Groove::arp_mode(a), Groove::arp_octaves(b), c);
+        else if (t == kStripT + Groove::kEchoRepeats) a = a <= 0 ? 0 : 1 + a * 8 / (kSoundMax + 1), draw_echoes(canvas, x, y, w, h, look, a, 1 + b * 16 / (kSoundMax + 1),
+                                                                      int(128.0f * enaga::dsp::exp2(-3.0f / float(a ? a : 1) * (1.0f + float(c) * (2.0f / float(kSoundMax))))));
+        else draw_picture(canvas, picture_here(t), x, y, w, h, look, picture_values(bank, 0, picture_here(t)));
+    }
+    // A setting's name in its group: ECHO MIDI's title already says the echo (simon: words a child reads).
+    const char *bank_name(int t) {
+        if (!song_owner() && t == kStripT + Groove::kEchoRepeats) return "COMBIEN";
+        if (!song_owner() && t == kStripT + Groove::kEchoSteps) return "TOUS LES";
+        if (!song_owner() && t == kStripT + Groove::kEchoFall) return "FAIBLIT";
+        return target_name(t);
+    }
     // The group shown: its 4 as the knobs lie, A top left, B top right, C bottom left, D bottom right; each a small
     // turning knob, its value beside it, its name on two full lines below. Two that work together: framed together.
     void draw_bank(enaga::Canvas &canvas) {
@@ -1704,25 +1792,22 @@ public:
             return target_value(bank_target(bank, at)) == 0 && !target_moving(bank_target(bank, at));
         };
         constexpr int wide = 122;                                             // (the frames stop at the vu-meter)
-        if (first == 4) {
+        // ARPEGE, OCTAVE ARP, VIT ARP (A B C), and the other threes: with their picture in D, all framed.
+        const bool three = bank_target(bank, 3) < 0 && (first == 3 || (!song_owner() && arp_track() && bank_target(bank, 0) == 7 && bank_target(bank, 1) == 11
+                           && bank_target(bank, 2) == kStripT + Groove::kArpSpeed));
+        if (first == 4 || three) {
             canvas.rect(0, 30, wide, 1, 8), canvas.rect(0, 125, wide, 1, 8);
             canvas.rect(0, 30, 1, 96, 8), canvas.rect(wide - 1, 30, 1, 96, 8);
-        }
-        // ARPEGE, OCTAVE ARP, VIT ARP (A B C), and the other threes: one frame round the three, an L.
-        const bool arp3 = first == 3 || (!song_owner() && arp_track() && bank_target(bank, 0) == 7 && bank_target(bank, 1) == 11
-                          && bank_target(bank, 2) == kStripT + Groove::kArpSpeed);
-        if (arp3) {
-            canvas.rect(0, 30, wide, 1, 8), canvas.rect(wide - 1, 30, 1, 47, 8), canvas.rect(64, 76, wide - 64, 1, 8);
-            canvas.rect(63, 76, 1, 50, 8), canvas.rect(0, 125, 64, 1, 8), canvas.rect(0, 30, 1, 96, 8);
-            canvas.rect(60, 42, 8, 1, 8), canvas.rect(15, 72, 1, 8, 8);           // links: A-B, A down to C
         }
         if (last3) {
             canvas.rect(64, 30, wide - 64, 1, 8), canvas.rect(64, 30, 1, 47, 8), canvas.rect(0, 76, 65, 1, 8);
             canvas.rect(0, 76, 1, 50, 8), canvas.rect(0, 125, wide, 1, 8), canvas.rect(wide - 1, 30, 1, 96, 8);
             canvas.rect(60, 91, 8, 1, 8), canvas.rect(79, 72, 1, 8, 8);           // links: C-D, B down to D
         }
+        bool pair[2] = {false, last3};
         for (int row = 0; row < 2; row++) {                                   // a pair: one frame round both
-            if (arp3 || last3 || !((row ? second : first) == 2 || linked(bank_target(bank, 2 * row), bank_target(bank, 2 * row + 1)))) continue;
+            if (three || last3 || !((row ? second : first) == 2 || linked(bank_target(bank, 2 * row), bank_target(bank, 2 * row + 1)))) continue;
+            pair[row] = true;
             const int y = 30 + 49 * row;
             canvas.rect(0, y, wide, 1, 8), canvas.rect(0, y + 46, wide, 1, 8);
             canvas.rect(0, y, 1, 47, 8), canvas.rect(wide - 1, y, 1, 47, 8);
@@ -1732,18 +1817,29 @@ public:
         // disc, PISTE white, GLOBAL white with a halo.
         const int style = song_owner() ? 3 : bank == kStepBank || (bank != kBaseBank && menu_midi() && !pencil_synth()) ? 0
                         : bank != kBaseBank && (pencil_synth() || menu_synth()) ? 1 : 2;
+        if (three) draw_three(canvas, bank, style);
+        const int seen = now_ < seen_until_ && seen_owner_ == assign_owner() ? seen_target_ : -1;
         for (int k = 0; k < 4; k++) {
+            if (three && k == 3) break;                                       // (D: their picture)
             const int t = bank_target(bank, k), x0 = 64 * (k & 1), y0 = 30 + 49 * (k >> 1);
             const int cx = x0 + 15, cy = y0 + 14;
             const char letter[2] = {char('A' + k), 0};
+            const bool mine = bank == k && bank != kBaseBank && bank != kStepBank;   // the knob whose push opened this menu
+            // Turned just now: its picture in place of the knob, of the two knobs for a pair (then drawn with the first).
+            const bool two = pair[k >> 1];
+            const int lead = two ? k & ~1 : k, from = three || t < 0 ? k : effect_knob(bank, k);
+            const Picture pic = three || t < 0 ? kNoPicture : picture_here(bank_target(bank, from));
+            const bool shown = pic != kNoPicture && seen >= 0 && (seen == t || (two && seen == bank_target(bank, k ^ 1)));
             if (style == 3) {   // (GLOBAL: the words on black, stopping short of the vu-meter at the right, simon)
                 const int right = x0 ? 121 : x0 + 63;
-                canvas.rect(x0 + 1, y0 + 28, right - x0 - 1, 18, 0), canvas.rect(x0 + 27, y0 + 1, right - x0 - 27, 19, 0);
+                canvas.rect(x0 + 1, y0 + 28, right - x0 - 1, 18, 0);
+                if (!shown) canvas.rect(x0 + 27, y0 + 1, right - x0 - 27, 19, 0);
             }
-            const bool mine = bank == k && bank != kBaseBank && bank != kStepBank;   // the knob whose push opened this menu
-            if (mine) canvas.rect(x0 + 27, y0 + 1, 7, 9, 15);   // (boxed, as in the step editor)
-            say(canvas, x0 + 28, y0 + 2, letter, mine ? 0 : 6);
-            if (target_moving(t)) icon(canvas, x0 + 44, y0 + 2, small_icon("@auto"), 7, 15);   // it moves on its own (recorded steps)
+            if (shown && k == lead)
+                draw_picture(canvas, pic, x0 + 1, y0 + 1, two ? 120 : x0 ? 57 : 62, 26, style, picture_values(bank, from, pic));
+            if (mine && !shown) canvas.rect(x0 + 27, y0 + 1, 7, 9, 15);   // (boxed, as in the step editor)
+            if (!shown) say(canvas, x0 + 28, y0 + 2, letter, mine ? 0 : 6);
+            if (target_moving(t) && !shown) icon(canvas, x0 + 50, y0 + 2, small_icon("@auto"), 7, 15);   // it moves on its own (recorded steps)
             if (t < 0) { canvas.rect(cx - 3, cy, 6, 1, 4); continue; }
             const uint8_t ink = asleep(t) || quiet(k) ? 6 : 15;
             // A drum pad held: what can't be set for one drum (the SON's, COMPRESSE...) says it's the whole kit's.
@@ -1752,7 +1848,8 @@ public:
             int v = target_value(t);
             v = v < lo ? lo : v > hi ? hi : v;
             const int at = hi > lo ? (v - lo) * 32 / (hi - lo) : 0;          // 0 to 32
-            if (style == 3) {   // GLOBAL: an amp's knob, black with a white rim, its line running past the edge
+            if (shown) {
+            } else if (style == 3) {   // GLOBAL: an amp's knob, black with a white rim, its line running past the edge
                 for (int dy = -12; dy <= 12; dy++)
                     for (int dx = -12; dx <= 12; dx++) {
                         const int d = dx * dx + dy * dy;
@@ -1780,9 +1877,10 @@ public:
                 n[i] = 0;
             }
             if (text_length(n) > 6) n[6] = 0;
-            say(canvas, x0 + 28, y0 + 11, n, ink);
+            if (!shown) say(canvas, x0 + 28, y0 + 11, n, ink);
+            if (!shown && !three) picture_icon(canvas, from == k ? pic : kNoPicture, x0 + 37, y0 + 1, ink);
             // The name: on one line if it fits (10 letters, 9 on the right: the vu-meter), else cut at a space onto two.
-            const char *name = tr(target_name(t));
+            const char *name = tr(bank_name(t));
             char line[2][11] = {};
             const int len = text_length(name);
             int cut = len;
@@ -1791,6 +1889,7 @@ public:
             for (int i = 0, j = cut + (name[cut] == ' ' ? 1 : 0); name[j] && i < 10; i++, j++) line[1][i] = name[j];
             say(canvas, x0 + 3, y0 + 29, line[0], ink);
             if (line[1][0]) say(canvas, x0 + 3, y0 + 38, line[1], ink);
+            if (shown) say(canvas, line[1][0] ? (x0 ? 119 : 63) - 6 * text_length(n) : x0 + 3, line[1][0] ? y0 + 29 : y0 + 38, n, ink);   // its value: below, or at the right of a name on two lines
         }
     }
     // ---- F8's third page, INSTRU (TRK 1 to 4): a free track's engine (BASSE, PIANO, NAPPE: the arrows choose, OK
@@ -6881,6 +6980,9 @@ private:
     uint32_t calm_since_ = 0;                   // the processor guard: since when it has had room
     int8_t assigned_[kTrackCount + 1][4] = {};   // the root's A-D assigned by FUNC + A-D (target + 1; 0 as made), not saved
     bool assigned_one_[kTrackCount + 1][4] = {}; // (the drums: assigned from one drum, it stays that drum's)
+    static constexpr uint32_t kSeenMs = 1200;
+    int seen_target_ = -1, seen_owner_ = -1;     // the setting turned just now: its picture in place of its knob, until seen_until_
+    uint32_t seen_until_ = 0;
     int last_target_ = -1, last_owner_ = -1;     // the setting turned last, and whose it is
     bool last_one_ = false, force_one_ = false;
     int free_knob_ = -1;                         // a free A-D just turned: its hint until free_until_

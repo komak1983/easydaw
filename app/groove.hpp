@@ -1464,6 +1464,9 @@ public:
     // Adds every track to left and right (frames <= kRenderFrames), starting the steps that fall in `ticks`
     // (from enaga::clock::ticks) on their own frame.
     void render(const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right, uint32_t frames);
+    // The same a part at a time, 0 to kRenderParts - 1, all given the same (app/ahead.hpp: a job left and taken up again).
+    static constexpr int kRenderParts = kTrackCount + 3;
+    void render_part(int part, const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right, uint32_t frames);
     // The clock as it was when the block was filed (app/ahead.hpp: the sound is computed a little later), for
     // render() to read instead of the clock now; null: the clock now.
     void set_clock_view(const enaga::clock::State *clock) { clock_view_ = clock; }
@@ -1473,7 +1476,11 @@ private:
     // rows (r 0).
     void start(int track, int row, float velocity, int step);   // step: whose movements, or -1
     bool skipped(int track, int row, uint32_t index);
-    void mix(float *left, float *right, uint32_t frames);
+    int8_t mix_order_[kTrackCount] = {};             // the tracks as this block mixes them (render_notes)
+    void render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, uint32_t frames);
+    void render_sends(float *left, float *right, uint32_t frames);
+    void render_master(float *left, float *right, uint32_t frames);
+    void keep_peaks();
     void mix_track(int t, float *left, float *right, uint32_t frames);
     void mix_drums(float *left, float *right, uint32_t from, uint32_t n);
     // The notes of the block's second half (mix_track): start() keeps them while second_ is on.

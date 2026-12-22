@@ -1,6 +1,7 @@
 // The sound computed ahead (app/ahead.hpp) on a PC: python3 -B <sdk>/tools/host_test.py app ahead
 #include <enaga/testing.hpp>
 
+#include <algorithm>
 #include <vector>
 
 #include "../ahead.hpp"
@@ -22,7 +23,8 @@ void compute(Ahead &a, std::vector<uint32_t> &ticks, uint32_t cycles) {
     AheadJob &job = a.next();
     for (uint32_t k = 0; k < job.tick_count; k++) ticks.push_back(job.ticks[k].tick);
     for (float &x : job.out) x = 0.5f;
-    a.done(cycles);
+    while (a.part() != kJobParts - 1) a.part_done(cycles / kJobParts);
+    a.part_done(cycles / kJobParts);
 }
 }  // namespace
 
@@ -66,5 +68,34 @@ int main() {
     file(b);
     b.play(out);
     t.check("a job left out plays silent, not what its place held", !heard());
+    // The main context away (a long frame), each job one block and a half: audio() alone computes it over two of its calls.
+    static Ahead c;
+    std::vector<uint32_t> alone;
+    filed = 0;
+    uint32_t now = 1000, longest = 0;
+    int gaps = 0;
+    const uint32_t cost = 3 * kBlockCycles / 2 / kJobParts;
+    for (int i = 0; i < 60; i++) {
+        const uint32_t from = now;
+        c.audio_began(now);
+        file(c);
+        c.settle();
+        while (c.must_render(now)) {
+            if (c.part() == 0) for (uint32_t k = 0; k < c.next().tick_count; k++) alone.push_back(c.next().ticks[k].tick);
+            for (float &x : c.next().out) x = 0.5f;
+            now += cost, c.part_done(cost);
+        }
+        c.play(out);
+        longest = std::max(longest, now - from);
+        c.audio_took(now - from);
+        gaps += i > 12 && !heard() ? 1 : 0;
+        std::printf("%d part %d r %u q %u took %.2f heard %d\n", i, c.part(), c.rendered(), c.queued(), double(now - from) / kBlockCycles, heard());
+        now = from + kBlockCycles;
+    }
+    t.check("the main context away, 75 %: heard all along", gaps == 0);
+    t.check("never past audio()'s own block", longest < kBlockCycles);
+    bool in_order = !alone.empty();
+    for (uint32_t k = 0; k < alone.size(); k++) in_order = in_order && alone[k] == k;
+    t.check("every tick once, in order", in_order);
     return t.finish();
 }

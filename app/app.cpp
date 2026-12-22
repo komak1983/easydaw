@@ -4103,11 +4103,8 @@ public:
             ahead_.file(in, ticks, n, enaga::clock::state());
         }
         ahead_.settle();
-        if (!ahead_.starving() && ahead_.must_render() && ahead_.inline_fits()) {
-            render_next();                         // the main context busy elsewhere: computed here, as before; more
-            while (ahead_.must_render() && cycles_now() - began + ahead_.last_cost() < kBlockCycles - kBlockCycles / 7)
-                render_next();                     // only while they fit (a backlog is the main context's)
-        }
+        if (!ahead_.starving())                    // the main context busy elsewhere: computed here, as much as fits
+            while (ahead_.must_render(cycles_now())) render_next();
         ahead_.play(out);
         ahead_.audio_took(cycles_now() - began);
         (void)frames;
@@ -4121,18 +4118,17 @@ public:
         if (!ahead_.begin()) return;
         const uint32_t until = ahead_.queued();
         while (ahead_.rendered() != until) {
-            ahead_.take_lead(cycles_now());        // (the blocks already played silent left out)
+            if (ahead_.part() == 0) ahead_.take_lead(cycles_now());   // (the blocks already played silent left out)
             if (!ahead_.may_start(cycles_now())) break;
             render_next();
         }
         ahead_.end();
     }
-    void render_next() {
+    void render_next() {                       // one part of the next job
         const uint32_t from = cycles_now(), audio_from = ahead_.audio_spent();
-        AheadJob &job = ahead_.next();
-        render_job(job.in, job.ticks, job.tick_count, job.clock, job.out, kRenderFrames);
+        render_job(ahead_.next(), ahead_.part());
         // its cost: without the audio() calls that came meanwhile (in the main context; none inside audio())
-        ahead_.done(cycles_now() - from - (ahead_.audio_spent() - audio_from));
+        ahead_.part_done(cycles_now() - from - (ahead_.audio_spent() - audio_from));
     }
     static uint32_t cycles_now() {
 #ifdef __TMS320C6X__
@@ -4144,19 +4140,27 @@ public:
 #endif
     }
 
-    // One job's sound (two of Enaga's blocks), from what audio() filed (what audio() itself did before the sound was computed ahead).
-    void render_job(const float *in, const enaga::clock::Tick *ticks, uint32_t n, const enaga::clock::State &clock,
-                    float *out, uint32_t frames) {
-        float left[kRenderFrames] = {}, right[kRenderFrames] = {};
-        recorder_.process(in, frames);
-        if (!loop_rec_taken_ && recorder_.state() == Recorder::kRecording) {
-            loop_rec_at_ = double(clock.position) + double(clock.fraction);
-            loop_rec_running_ = clock.running != 0;
-            loop_rec_taken_ = true;
+    // One part of a job's sound (two of Enaga's blocks), from what audio() filed (what audio() itself did before the sound
+    // was computed ahead). The mix so far waits in job_left_, job_right_ between two parts.
+    void render_job(AheadJob &job, int part) {
+        static_assert(kJobParts == Groove::kRenderParts, "a job is computed in the groove's parts");
+        constexpr uint32_t frames = kRenderFrames;
+        float *const left = job_left_, *const right = job_right_;
+        const float *const in = job.in;
+        float *const out = job.out;
+        if (part == 0) {
+            for (uint32_t i = 0; i < frames; i++) left[i] = right[i] = 0.0f;
+            recorder_.process(in, frames);
+            if (!loop_rec_taken_ && recorder_.state() == Recorder::kRecording) {
+                loop_rec_at_ = double(job.clock.position) + double(job.clock.fraction);
+                loop_rec_running_ = job.clock.running != 0;
+                loop_rec_taken_ = true;
+            }
         }
-        groove_.set_clock_view(&clock);
-        groove_.render(ticks, n, left, right, frames);
+        groove_.set_clock_view(&job.clock);
+        groove_.render_part(part, job.ticks, job.tick_count, left, right, frames);
         groove_.set_clock_view(nullptr);
+        if (part + 1 < kJobParts) return;
         const uint32_t fired = groove_.fired(kVoice3, kChansonRow);   // the LOOPER's pad 8 played (step or pad): its song
         if (fired != chanson_fired_) {
             chanson_fired_ = fired;
@@ -6262,7 +6266,7 @@ private:
         const uint32_t all = profiled_[Groove::kProfAll], blocks = profiled_blocks_;
         const float avg = float(ahead_.load_average()) * 0.1f;
         const float scale = all > 0 && blocks > 0 ? avg * float(blocks) / float(all) : 0.0f;
-        lg("C", int(now_ / 100)), lg(" MAX", int(ahead_.load_max(false) / 10)), lg(" CLIC", int(ahead_.clicks()));
+        lg("C", int(now_ / 100)), lg(" MAX", int(ahead_.load_max(false) / 10)), lg(" CLIC", int(ahead_.clicks())), lg(" LA", int(ahead_.late())), lg(" DR", int(ahead_.dropped())), lg(" OV", int(enaga::audio_overruns()));   // (late, no room, audio() past its block)
         static const char *const kNames[] = {"T1", "T2", "T3", "T4", "T5", "T6", "T7"};
         auto part = [&](const char *name, int k) {
             lg(" "), lg(name), lg("=", int(float(profiled_[k]) / float(blocks > 0 ? blocks : 1) * scale + 0.5f));
@@ -6454,6 +6458,7 @@ private:
     enaga::files::Stream export_;
     uint8_t *export_ring_ = nullptr;
     volatile int export_state_ = 0;            // 0 none, 1 recording, 2 to stop, 3 stopped (to close)
+    float job_left_[kRenderFrames], job_right_[kRenderFrames];   // the job being computed (render_job)
     volatile uint32_t export_bytes_ = 0, export_dropped_ = 0;
     char export_name_[40] = {};
     uint32_t export_done_until_ = 0;

@@ -2667,16 +2667,6 @@ void Groove::punch(float *left, float *right, uint32_t n) {
     enaga_multiply(right, tr, int(n));
 }
 
-void Groove::mix(float *left, float *right, uint32_t frames) {
-    smooth_gains(frames);
-    mix_track(kDrums, left, right, frames);
-    update_loops();
-    for (int v = 0; v < kVoiceTracks; v++) mix_track(kVoiceTrack[v], left, right, frames);
-    for (int t : kMelodic)
-        if (kind(t) != kBass) mix_track(t, left, right, frames);
-    for (int t : kMelodic)
-        if (kind(t) == kBass) mix_track(t, left, right, frames);
-}
 
 // One track's block: whole, or in two when it has notes that start in the block's second half (kept by start()): the
 // first half, its notes started, then the second. So a note falls where it did with blocks of 64 frames, and only a
@@ -3389,6 +3379,27 @@ void Groove::mix_voice(int track, float *left, float *right, uint32_t from, uint
 
 void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right,
                     uint32_t frames) {
+    for (int part = 0; part < kRenderParts; part++) render_part(part, ticks, tick_count, left, right, frames);
+}
+
+// One part of render(), in order: what starts (the notes), each track, the sends' effects, the master. In parts so that
+// audio() can compute a long block over two of its calls (EasyDaw::audio, app/ahead.hpp). Between two parts the main
+// context may turn settings, as it may between two of audio()'s calls: a part reads nothing the one before kept in locals.
+void Groove::render_part(int part, const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right,
+                         uint32_t frames) {
+    const uint32_t from = cycles();
+    if (part == 0) render_notes(ticks, tick_count, frames);
+    else if (part <= kTrackCount) {
+        const int t = mix_order_[part - 1];
+        if (t == kVoiceTrack[0]) update_loops();
+        mix_track(t, left, right, frames);
+    } else if (part == kTrackCount + 1) render_sends(left, right, frames);
+    else render_master(left, right, frames);
+    prof_[kProfAll] = prof_[kProfAll] + (cycles() - from);
+    if (part == kRenderParts - 1) keep_peaks();
+}
+
+void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, uint32_t frames) {
     if (prof_reset_ != prof_reset_seen_) {             // the costs read: from 0 again
         prof_reset_seen_ = prof_reset_;
         for (int k = 0; k < kProfCount; k++) prof_[k] = 0, prof_prev_[k] = 0;
@@ -3399,7 +3410,6 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
         for (int k = 0; k < kProfCount; k++) prof_peak_[k] = 0;
         prof_peak_step_ = -1;
     }
-    const uint32_t render_from = cycles();
     // The transport. STOP: the LOOPER's loops end (PLAY: its steps start them again).
     const enaga::clock::State clock = clock_view_ ? *clock_view_ : enaga::clock::state();
     const bool running = clock.running != 0;
@@ -3629,7 +3639,15 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
     }
     second_ = false;
     sync_column();                                     // the playhead's movements, side by side
-    mix(left, right, frames);
+    smooth_gains(frames);
+    int k = 0;                                         // the order the tracks are mixed in: the free ones' basses last
+    mix_order_[k++] = kDrums;
+    for (int v = 0; v < kVoiceTracks; v++) mix_order_[k++] = int8_t(kVoiceTrack[v]);
+    for (int t : kMelodic) if (kind(t) != kBass) mix_order_[k++] = int8_t(t);
+    for (int t : kMelodic) if (kind(t) == kBass) mix_order_[k++] = int8_t(t);
+}
+
+void Groove::render_sends(float *left, float *right, uint32_t frames) {
     {   // (the safety: the mix and every send, before the effects that remember)
         float *const all[6] = {left, right, send_l_, send_r_, verb_l_, verb_r_};
         for (float *x : all) clean(x, frames);
@@ -3667,8 +3685,11 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
             verb_tail_ = verb_tail_ > frames ? verb_tail_ - frames : 0;
         }
     }
+    prof_[kProfSends] = prof_[kProfSends] + (cycles() - sends_from);
+}
+
+void Groove::render_master(float *left, float *right, uint32_t frames) {
     const uint32_t master_from = cycles();
-    prof_[kProfSends] = prof_[kProfSends] + (master_from - sends_from);
     safety_.process(left, right, frames);              // the master's input: the safety low cut (20 Hz, 24 dB)
     // The global effects, then the volume.
     master_fx_.process(left, right, frames, master_value(kMasterFilter), master_value(kMasterCrush));
@@ -3699,9 +3720,10 @@ void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float 
         for (uint32_t i = 0; i < frames; i++) left[i] = right[i] = 0.0f;
         master_fx_ = MasterFx(), safety_ = SafetyCut(), comb_ = Comb(), color_ = Color(), mastering_ = Mastering(), limiter_ = Limiter();
     }
-    const uint32_t end = cycles();
-    prof_[kProfMaster] = prof_[kProfMaster] + (end - master_from);
-    prof_[kProfAll] = prof_[kProfAll] + (end - render_from);
+    prof_[kProfMaster] = prof_[kProfMaster] + (cycles() - master_from);
+}
+
+void Groove::keep_peaks() {
     // The costliest block of each part (a spike over 100 % hides in the average), and where the song was at the worst.
     uint32_t parts = 0;                                // what no part measured: the sequencer, the notes started, the rest
     for (int k = 0; k < kProfSeq; k++) parts += prof_[k] - prof_prev_[k];

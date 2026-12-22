@@ -225,7 +225,7 @@ void Shapes::step(uint32_t ms, bool early, uint32_t from) {
     do {
         if (work_.working()) { work_.step(); continue; }
         if (summed_ < next_.frames) {
-            const uint32_t to = summed_ + 8192 < next_.frames ? summed_ + 8192 : next_.frames;
+            const uint32_t to = summed_ + 2048 < next_.frames ? summed_ + 2048 : next_.frames;
             sum_ = sum(next_.x, summed_, to, sum_), summed_ = to;
             continue;
         }

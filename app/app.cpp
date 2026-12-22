@@ -466,6 +466,7 @@ public:
         history_ = new Song[kUndo + 1];
         clr_kept_ = new ClrKept[kUndo];
         if (!keeper_.init() || !shapes_.init(groove_, keeper_)) return false;
+        shapes_.rest_with([](void *app) { static_cast<EasyDaw *>(app)->render_pending(); }, this);
         const int language = load_language();         // never chosen (the first time): the opening screen asks
         set_english(language == 1);
         choose_language_ = language < 0;
@@ -926,10 +927,18 @@ public:
     static constexpr int kFits = 8;
     static constexpr const char *kFitNames[kFits] = {"1/4 TEMPS", "1/2 TEMPS", "1 TEMPS", "2 TEMPS", "1 MESURE", "2 MESURES", "4 MESURES", "8 MESURES"};
     static float fit_frames(int f, float tempo) { return float(1u << f) * 720000.0f / tempo; }   // (a sixteenth, twice, four times...)
+    // The LOOPER, KEY: how much of the sound the chosen pad plays, DEBUT to FIN (that part is what CALAGE fits: a silence left
+    // at an end by the recording, cut there, doesn't count; simon).
+    float shape_part() const {
+        if (track_ != kVoice3 && track_ != kVoice2) return 1.0f;
+        const int row = selected_[track_], a = groove_.param(track_, row, kStart), b = groove_.param(track_, row, kEnd);
+        const int most = b > a ? b - a : a - b;
+        return most > 0 ? float(most) / float(2 * kFineMax) : 1.0f;
+    }
     float shape_heard(int i) const {                   // how long it lasts now, in frames, SUIT TEMPO with it
         const int row = i - kLoopSound;
         const float made = row >= 0 && stems_.follows(row) ? loop_base(row) : 0.0f;
-        return float(shapes_.length(i)) * (made > 0.0f ? made / tempo_now() : 1.0f);
+        return float(shapes_.length(i)) * shape_part() * (made > 0.0f ? made / tempo_now() : 1.0f);
     }
     static bool fit_is(float frames, float heard) { return heard > frames - 48.0f && heard < frames + 48.0f; }   // (a millisecond)
     const char *fit_text(int i) const {
@@ -941,15 +950,16 @@ public:
         const int i = shape_sound();
         if (i < 0) return;
         if (track_ == kVoice3 && takes_.on() && takes_.row() == selected_[kVoice3]) { show_text("PRISE EN COURS"); return; }
-        const float heard = shape_heard(i), tempo = tempo_now();
+        const float heard = shape_heard(i), tempo = tempo_now(), part = shape_part();
         const uint32_t n = groove_.made_length(i);
         for (int k = 0; k < kFits; k++) {
             const int f = longer ? k : kFits - 1 - k;
             const float to = fit_frames(f, tempo);
             if (fit_is(to, heard) || (to > heard) != longer) continue;
-            if (!Shapes::fits(n, uint32_t(to + 0.5f))) break;
+            const uint32_t whole = uint32_t(to / part + 0.5f);
+            if (!Shapes::fits(n, whole)) break;
             const Shapes::Set s = shapes_.at(i);
-            shapes_.set(i, s.percent, s.high, s.way, uint32_t(to + 0.5f), tempo);
+            shapes_.set(i, s.percent, s.high, s.way, whole, tempo);
             four_ = kShapeFour, four_knob_ = 0, four_track_ = track_;   // (CLR: ETIREMENT)
             loop_bases();
             show_text(kFitNames[f]);
@@ -6319,8 +6329,10 @@ private:
     // result is heard as soon as its start is there; playing, the steps play it once it is whole.
     void watch_shapes() {
         const bool playing = song_clock_.running(), was = shapes_.busy();
-        for (int k = playing ? 1 : 3; k > 0; k--) {
-            shapes_.step(playing ? 4 : 2, !playing, shape_from());
+        if (shapes_.serial() != shape_turned_) shape_turned_ = shapes_.serial(), shape_at_ = now_;
+        if (playing && was && now_ - shape_at_ < kShapeWaits) return;   // (still being turned: only the value it stops on is made)
+        for (int k = playing ? 4 : 3; k > 0; k--) {     // (playing: back to the sound's jobs every millisecond)
+            shapes_.step(playing ? 1 : 2, !playing, shape_from());
             if (!shapes_.busy()) break;
             render_pending();
         }
@@ -8560,6 +8572,8 @@ private:
     int8_t history_block_[kUndo] = {};                 // the block each state is of
     bool history_clr_[kUndo] = {};                     // a state a CLR made: clr_kept_ holds the rest of it
     ClrKept *clr_kept_ = nullptr;
+    static constexpr uint32_t kShapeWaits = 200;       // ms
+    uint32_t shape_turned_ = 0, shape_at_ = 0;         // Shapes::serial as last seen, and when it moved
     Shapes shapes_;                                    // ETIREMENT, TRANSPOSE: each recording's
     uint32_t shapes_serial_ = 0;                       // (as last kept on the card)
     Groove::Beside clr_before_;

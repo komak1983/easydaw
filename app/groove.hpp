@@ -1180,6 +1180,7 @@ public:
     // recorded, the knob did nothing more). PITCH the same (hold_bend).
     void set_hand(int track, int v = 0) { hand_value_ = v; hand_live_ = track; }
     void hold_bend(int track) { bend_live_ = track; }
+    int strip_heard(int track, int k) const { return k == kScratch && track == hand_live_ ? int(hand_value_) : k == kBend && track == bend_live_ ? strip_get(track, k) : strip_now(track, k); }
     int strip_now(int track, int k) const {
         const int l = strip_lane(track, k);
         if (l < 0) return 0;
@@ -1889,6 +1890,11 @@ public:
     void release(int track, int row);
     // A pad pressed again at once (a light touch, then the landing): the note it started, as firm as `velocity` (no new note).
     void lift(int track, int row, int velocity);
+    bool held_by_hand(int track, int row) const {      // a pad's own note on a sampler track, still held (tests)
+        const int s = voice_slot(track);
+        for (int v = 0; v < kVoicePolyphony; v++) if (voice_pad_row_[s][v] == row && voices_[s][v].going()) return true;
+        return false;
+    }
     int voices_sounding(int slot) const {              // a sampler track's voices still going (tests)
         int n = 0;
         for (const SliceVoice &v : voices_[slot]) n += v.active() ? 1 : 0;
@@ -1917,6 +1923,9 @@ public:
     // 2 fewer still and no FLOU. So the sound thins out instead of the app stopping.
     void set_lean(int level) { lean_ = uint8_t(level); }
     int lean() const { return lean_; }
+    // How many tails of this track's notes (RELACHE), and echoes (ECHO MIDI), the guard has taken: a knob that does nothing can say why.
+    uint32_t lean_tails(int track) const { return lean_tails_[track]; }
+    uint32_t lean_echoes(int track) const { return lean_echoes_[track]; }
     void stop_loop(int row) { loop_stops_[row] = loop_stops_[row] + 1; }   // a LOOPER loop going round: it ends
     // Live recording put a hit on `step` just before it plays: the sequencer leaves that one out, since the pad
     // already played it. Applies to the next step the sequencer plays only.
@@ -2316,6 +2325,7 @@ private:
     volatile uint32_t releases_[kTrackCount][kRows] = {};
     volatile uint32_t loop_stops_[kRows] = {};
     volatile uint8_t lean_ = 0;
+    volatile uint32_t lean_tails_[kTrackCount] = {}, lean_echoes_[kTrackCount] = {};
     volatile int8_t track_volume_[kTrackCount] = {}, track_pan_[kTrackCount] = {};   // set in the constructor
     volatile int8_t eq_[2][kTrackCount] = {};
     volatile int8_t *mix_setting(int t, int w) { return w == kMixVolume ? &track_volume_[t] : w == kMixPan ? &track_pan_[t] : &eq_[w - kMixLow][t]; }
@@ -2510,6 +2520,7 @@ private:
     };
     Later rolls_[kTrackCount * kRows] = {};
     bool rolls_any_ = false;                          // a roll may be under way (run_later reads the table only then)
+    uint8_t voice_hand_[kVoiceTracks] = {};          // a bit per voice whose note was played by hand (a pad, MIDI IN), held or ringing on
     int8_t voice_pad_row_[kVoiceTracks][kVoicePolyphony] = {{-1, -1, -1, -1, -1, -1, -1, -1}, {-1, -1, -1, -1, -1, -1, -1, -1}, {-1, -1, -1, -1, -1, -1, -1, -1}};   // the pad (row) holding each voice, -1: none
     int8_t voice_pad_[2][kVoicePolyphony] = {};      // SPLIT, KEY: what each voice plays (voice_code)
     uint8_t voice_live_[kVoiceTracks] = {};           // a bit per voice of each sampler track that may sound

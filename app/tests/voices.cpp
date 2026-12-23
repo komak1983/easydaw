@@ -194,6 +194,29 @@ int main() {
         t.below("SCRATCH and PITCH over what was recorded: the hand's", same, 1e-4);
         t.above("(without the hand: the steps')", other, 0.01);
     }
+    // The hand first (simon): KEY full of notes held by pads and by steps, whatever their age.
+    {
+        Rig r(220.0f);
+        r.g.set_param(kKey, 0, kFx1, 90);              // (GRAIN: held as long as the note)
+        for (int row = 0; row < 3; row++) r.g.hit(kKey, row, 110);
+        run(r.g, 0.05);
+        for (int row = 3; row < kRows; row++) r.g.set_step(kKey, row, 0, true), r.g.set_param(kKey, row, kLength, 40);
+        enaga::clock::set_tempo(120.0f), enaga::clock::start();
+        run(r.g, 0.08);
+        int held = 0;
+        for (int row = 0; row < 3; row++) held += r.g.held_by_hand(kKey, row);
+        t.check("KEY full: the three pads held, older than the steps' notes, all go on", held == 3 && r.g.voices_sounding(1) == 6);
+        for (int row = 3; row < 6; row++) r.g.hit(kKey, row, 110);
+        run(r.g, 0.05);
+        held = 0;
+        for (int row = 0; row < 6; row++) held += r.g.held_by_hand(kKey, row);
+        t.check("three more pads: the steps' notes make room, not the pads'", held == 6);
+        r.g.reset_playhead(), run(r.g, 2.1);           // (the steps' notes come round again)
+        held = 0;
+        for (int row = 0; row < 6; row++) held += r.g.held_by_hand(kKey, row);
+        t.check("full of pads: the steps' notes left out", held == 6);
+        enaga::clock::stop();
+    }
     // GLISSE: from the note before to its own.
     {
         Rig r(220.0f);

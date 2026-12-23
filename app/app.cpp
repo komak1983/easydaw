@@ -1867,7 +1867,7 @@ public:
         if (drum_k(t) >= 0) return groove_.synth_now(kDrums, selected_[kDrums], drum_k(t));
         if (mod2_target(t)) return synth_shown(track_, t - kModT2 + 12, groove_.synth_now(track_, 0, t - kModT2 + 12));
         if (clock_target(t)) return clock_ms_[t - kClockOutT];
-        if (t >= kStripT) { const int v = groove_.strip_now(track_, strip_k(t)); return strip_over(strip_k(t)) ? -v : v; }
+        if (t >= kStripT) { const int v = groove_.strip_heard(track_, strip_k(t)); return strip_over(strip_k(t)) ? -v : v; }
         if (t >= kModT) return synth_shown(track_, t - kModT, groove_.synth_now(track_, 0, t - kModT));
         if (t >= 20) { const int v = value_now(selected_[track_], kStepParams[t - 20]); return t == 20 && !is_voice(track_) ? (hits_of(v) - 1) * 16 : v; }
         return groove_.mix_now(track_, t - 16);
@@ -1882,7 +1882,26 @@ public:
     }
     // A bounced track on the LOOPER (stems.hpp) heeds the track's volume, pan and DELAI: the rest says so and stays.
     static bool stem_heeds(int t) { return t == 1 || t == 16 || t == 17 || t == kAutoPanT || t == kMidiOutT || t == kMidiInT || t == kEchoTime; }
+    // A setting turned while the processor's guard keeps it from being heard (simon): the screen says why. FLOU is left out,
+    // the ends of the notes cut short, the echoes not played.
+    const char *guarded(int t) const {
+        if (song_owner() || groove_.lean() == 0) return nullptr;
+        if (t == 5 && is_voice(track_)) return groove_.lean() > 1 ? "FLOU: CPU PLEIN" : nullptr;
+        if (t == 9 && groove_.kind(track_) != kBass && track_ != kDrums) return now_ - tails_cut_at_[track_] < 3000 ? "RELACHE: CPU PLEIN" : nullptr;
+        if (t >= 42 && t <= 44) return now_ - echoes_cut_at_[track_] < 3000 ? "ECHO MIDI: CPU PLEIN" : nullptr;
+        return nullptr;
+    }
+    void watch_guard() {                       // (update(): what the guard has cut since)
+        for (int t = 0; t < kTrackCount; t++) {
+            if (const uint32_t n = groove_.lean_tails(t); n != tails_cut_[t]) tails_cut_[t] = n, tails_cut_at_[t] = now_;
+            if (const uint32_t n = groove_.lean_echoes(t); n != echoes_cut_[t]) echoes_cut_[t] = n, echoes_cut_at_[t] = now_;
+        }
+    }
     void target_turn(int t, int delta) {
+        turn_target(t, delta);
+        if (const char *why = t >= 0 ? guarded(t) : nullptr; why && shown_[0] != '$') show_text(why);   // (AUTO EFFACEE stays)
+    }
+    void turn_target(int t, int delta) {
         if (t < 0) return;
         if (stem_here() && !song_owner() && !stem_heeds(t)) { show_text("PISTE: SANS EFFET"); return; }
         if (step_held_ < 0) last_target_ = t, last_owner_ = assign_owner();
@@ -2678,7 +2697,10 @@ public:
             for (int i = 0; own[i]; i++) title[i] = own[i], title[i + 1] = 0;
         }
         canvas.rect(0, 18, 128, 10, 6), canvas.rect(1, 19, 126, 8, 0);   // (a frame, no ground: read better on the unit, simon)
-        if (whole_turned()) {
+        const char *const why = now_ < seen_until_ && seen_target_ >= 0 && seen_owner_ == assign_owner() ? guarded(seen_target_) : nullptr;
+        if (why) {                                     // (the setting turned can't be heard now: simon)
+            say_mid(canvas, 64, 20, why, 15);
+        } else if (whole_turned()) {
             say_mid(canvas, 64, 20, "TOUTE LA PISTE", 15);
         } else if (const char *const held = bank == kStepBank ? nullptr : held_says(); held != nullptr) {
             say_mid(canvas, 64, 20, held, 15);
@@ -5915,9 +5937,10 @@ public:
         if (ms - chip_at_ >= 100) {
             chip_at_ = ms;
             chip_load_ += (int(load * 16) - chip_load_) / 16;
-            chip_ = chip_load_ >= (chip_ ? 700 : 750) * 16;
+            chip_ = chip_load_ >= (chip_ ? 700 : 750) * 16 || groove_.lean() > 0;
         }
         const int lean = groove_.lean();
+        if (lean > 0) watch_guard();
         // Only when really near full (simon, twice: it cut too many notes; the sound is lighter now; no click up to 85 % in the emulator): a block close to its time, or a high average.
         if ((load > 890 || top > 1425) && lean < 2) { groove_.set_lean(2); calm_since_ = ms; }
         else if ((load > 840 || top > 1275) && lean < 1) { groove_.set_lean(1); calm_since_ = ms; }
@@ -6346,9 +6369,11 @@ public:
             if (t == track_) canvas.rect(x, y + 5, 4, 1, ink);
         }
     }
-    // The processor nearly full (chip_): a chip and its legs, 9 by 9, still; nothing at all the rest of the time.
+    // The processor nearly full (chip_): a chip and its legs, 9 by 9, still; blinking while the guard cuts something (simon);
+    // nothing at all the rest of the time.
     void draw_chip(enaga::Canvas &canvas, int x, int y, uint8_t ink, uint8_t under) {
         canvas.rect(x - 1, y, 11, 9, under);
+        if (groove_.lean() > 0 && (now_ / 250) % 2) return;
         for (int i = 2; i <= 6; i += 2) canvas.rect(x + i, y, 1, 9, ink), canvas.rect(x, y + i, 9, 1, ink);
         canvas.rect(x + 1, y + 1, 7, 7, ink);
         canvas.rect(x + 3, y + 3, 3, 3, under);
@@ -9750,6 +9775,7 @@ private:
     uint32_t chip_at_ = 0;                      // the processor nearly full (draw_chip): its load over 2 s, in 1/16 of 0.1 %
     int chip_load_ = 0;
     bool chip_ = false;
+    uint32_t tails_cut_[kTrackCount] = {}, tails_cut_at_[kTrackCount] = {}, echoes_cut_[kTrackCount] = {}, echoes_cut_at_[kTrackCount] = {};   // watch_guard
     uint32_t metro_until_ = 0;
     bool metro_was_empty_ = false;   // the metronome kept until then, once the song stopped being empty
     int pad_arrow_ = -1;                        // UP or DOWN held with a pad, going on by itself

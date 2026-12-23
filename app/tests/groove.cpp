@@ -4156,6 +4156,32 @@ void every_check(Checks &t) {
         t.check("pad cap full of live notes: the sequencer's note left out", on == kPadVoices && !g.row_sounding(kPad, kRows - 1));
         for (int r = 0; r < 4; r++) g.release(kPad, r);
     }
+    // The three free tracks full of the sequencer's held notes (their budget together): a pad's still sounds, theirs make room.
+    {
+        enaga::clock::stop();
+        static Groove g;
+        g.init();
+        for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+        g.set_kind(kBass, kPiano), g.set_kind(kPad, kPiano);
+        for (int tr : {kBass, kPad, kPiano})
+            for (int r = 0; r < kRows; r++) if (tr != kPiano || r > 0) g.set_step(tr, r, 0, true), g.set_param(tr, r, kLength, 40);
+        run_clock(120.0f, 0);
+        (void)run(g, 0.2);
+        g.hit(kPiano, 0, 100);
+        (void)run(g, 0.05);
+        t.check("three tracks full: the pad's note sounds", g.row_sounding(kPiano, 0));
+        // The same note on a step while the pad holds it: struck again, still held after the step's own length.
+        for (int tr : {kBass, kPad, kPiano}) for (int r = 0; r < kRows; r++) g.set_step(tr, r, 0, false);
+        g.set_kind(kPad, kPad), g.set_instrument(kPad, kPadPad);
+        g.set_step(kPad, 0, 4, true), g.set_param(kPad, 0, kLength, 0);
+        g.hit(kPad, 0, 100);
+        (void)run(g, 2.0);
+        enaga::clock::stop();
+        const double held = rms(channel(run(g, 0.3), 0));
+        g.release(kPad, 0);
+        (void)run(g, 3.0);
+        t.check("a note held by a pad, on a step too: it goes on until let go", held > 0.005 && held > 5.0 * rms(channel(run(g, 0.3), 0)));
+    }
 
 
     // STEP + A-D (simon): a knob's offset on a note, heard from its step until the track's next note; the setting as set.

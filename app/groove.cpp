@@ -2525,6 +2525,7 @@ EASYDAW_STEP_CODE void Groove::start_key(int track, int row, int page, float vel
     velocity *= note_force(track, row, step, page);
     int voice = voice_for(m, code);
     const bool pad = kind(track) == kPad;
+    bool pressed = false;
     // The budget, always (not only when the processor is already full: the guard that measures comes after the
     // fact, a peak has clicked by then): at most kMelodicBudget notes sounding on the three free tracks together
     // (three NAPPE tracks are the heaviest), and each track its own cap. With the processor near full, fewer (lean_).
@@ -2552,34 +2553,48 @@ EASYDAW_STEP_CODE void Groove::start_key(int track, int row, int page, float vel
             }
         const int cap = pad ? kPadVoices : kPianoVoices, lean = lean_ == 0 ? kRows : lean_ == 1 ? 7 : 5;
         const int own = cap < lean ? cap : lean, every = lean_ > 1 ? 12 : kMelodicBudget;
-        int over = sounding + 1 - own, over_all = all + 1 - every, gone = 0;
+        const int over = sounding + 1 - own, over_all = all + 1 - every;
+        const bool hand = step == -1 && !repeat_;
+        int gone = 0;
+        if (repeat_ && (over > 0 || over_all > 0) && sounding < cap && all < kMelodicBudget) lean_echoes_[track] = lean_echoes_[track] + 1;
         if (repeat_ && (over > 0 || over_all > 0 || !repeat_room(track, row, code))) { send_midi(track, row, step, velocity, page); return; }
         const int full = sounding + 1 - cap, full_all = all + 1 - kMelodicBudget;   // (lean_ takes tails only, never a held note)
-        // This track's oldest first: its tails, then (its own cap only) its held notes; the sequencer's before
-        // the notes played live on the pads (simon: the live ones come first).
-        // A sequencer's note never takes a live one still held: with the cap full of those, it isn't played (simon).
-        for (int pass = 0; pass < (step == -1 ? 4 : 3) && over > 0; pass++) {
-            if (pass == 2) over = over < full - gone ? over : full - gone;
-            while (over > 0) {
-                const bool live_ok = pass & 1, held_ok = pass >= 2;
+        const auto live = [&](int s, int r) { return (live_keys_[s] >> r & 1u) != 0; };
+        // The hand before everything (simon, 23 Dec): this track's oldest first, the sequencer's tails, its held notes (for its own
+        // cap only), then the tails of the notes played on the pads; a held one only for another played by hand.
+        // A sequencer's note never takes a live one still held: with the cap full of those, it isn't played.
+        for (int pass = 0; pass < (step == -1 ? 4 : 3); pass++) {
+            const bool held_ok = pass & 1, live_ok = pass >= 2;
+            while ((held_ok ? full : over) > gone) {
                 int pick = -1;
                 for (int r = 0; r < kKeyVoices; r++)
-                    if ((r != voice || voice_note_[m][r] != code) && on(m, r) && (held_ok || !held(m, r)) && (live_ok || !(live_keys_[m] & (1u << r))) &&
+                    if ((r != voice || voice_note_[m][r] != code) && on(m, r) && (held_ok || !held(m, r)) && live(m, r) == live_ok &&
                         (pick < 0 || int32_t(key_order_[m][r] - key_order_[m][pick]) < 0)) pick = r;
                 if (pick < 0) break;
                 away(m, pick);
-                over--, over_all--, gone++;
+                if (++gone > full) lean_tails_[track] = lean_tails_[track] + 1;
             }
         }
-        for (int s = 0; s < kMelodicCount && over_all > 0; s++)   // then the other tracks' tails (all three together)
-            for (int r = 0; r < kKeyVoices && over_all > 0; r++)
-                if (s != m && on(s, r) && !held(s, r)) away(s, r), over_all--, gone++;
-        over_all = over_all < full_all - gone ? over_all : full_all - gone;
-        if ((over_all > 0 && arp_gate_ == 0) || over > 0) return;   // (an arpeggio's note: one at a time, the last let go: never left out)
+        if (full > gone) return;
+        // Then the three tracks' budget: the others' tails, for a note by hand the sequencer's held ones too (this track's last).
+        for (int pass = 0; pass < 3; pass++) {
+            if (pass == 1 && !hand) continue;
+            for (int k = 1; k <= kMelodicCount; k++) {
+                const int s = (m + k) % kMelodicCount;
+                if (s == m && pass != 1) continue;
+                for (int r = 0; r < kKeyVoices && (pass == 1 ? full_all : over_all) > gone; r++)
+                    if ((s != m || r != voice || voice_note_[m][r] != code) && on(s, r) && held(s, r) == (pass == 1) && live(s, r) == (pass == 2)) {
+                        away(s, r);
+                        if (++gone > full_all) lean_tails_[s] = lean_tails_[s] + 1;
+                    }
+            }
+        }
+        if (full_all > gone && !hand && arp_gate_ == 0) return;   // (an arpeggio's note: one at a time, the last let go: never left out)
         if (voice_note_[m][voice] != code) voice = voice_for(m, code);   // (now that there is room)
         voice_note_[m][voice] = int8_t(code);
         hurried_[m] = uint16_t(hurried_[m] & ~(1u << voice));
-        live_keys_[m] = uint16_t(step == -1 ? live_keys_[m] | (1u << voice) : live_keys_[m] & ~(1u << voice));
+        pressed = step != -1 && voice_note_[m][voice] == code && live(m, voice) && on(m, voice) && held(m, voice);   // (the note a pad holds: struck again, still the hand's)
+        live_keys_[m] = uint16_t(step == -1 || pressed ? live_keys_[m] | (1u << voice) : live_keys_[m] & ~(1u << voice));
         key_order_[m][voice] = ++key_clock_;
     }
     const float hz = note_hz(note(track, row) + pitch(track, row, step, page) + arp_shift_);
@@ -2588,7 +2603,7 @@ EASYDAW_STEP_CODE void Groove::start_key(int track, int row, int page, float vel
     sub_dt_[m][voice] = hz * (0.5f / float(ENAGA_SAMPLE_RATE));   // (SUB)
     note_starts_[m] = note_starts_[m] + 1;
     const float a = enaga::dsp::exp2(float(son(track, 0) - 5) * 0.6f), b = enaga::dsp::exp2(float(son(track, 1) - 5) * 0.5f);
-    const int32_t gate = arp_gate_ > 0 ? arp_gate_ : step == -1 ? -1 : gate_frames(track, step, row, page);   // a pad held: until it's let go
+    const int32_t gate = pressed ? -1 : arp_gate_ > 0 ? arp_gate_ : step == -1 ? -1 : gate_frames(track, step, row, page);   // a pad held: until it's let go
     const float filter = kMadeFilter[kind(track)];   // (FILTRE: the track's analog filter, after the instrument)
     const float length = 0.4f;   // how long it rings: RELACHE's alone (a note's DUREE only says when it's let go, simon)
     const int model = instrument_[track];
@@ -2733,22 +2748,25 @@ EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, i
         velocity *= 1.0f - 0.35f * v * roll_dice();
         if (to - from > late + 960.0f) { if (reverse) to -= late; else from += late; }
     }
-    // A free voice, or else the one playing longest: 6 at most (grains cost), the LOOPER's 8 sounds 8.
+    // A free voice, or else the one playing longest: 6 at most (grains cost), the LOOPER's 8 sounds 8. The hand first (simon): the
+    // sequencer's go before those played on the pads, let go before held; those it never takes (this note is left out).
     int pick = 0;
     SliceVoice *voices = voices_[slot];
     const int players = mode == kLoop ? kVoicePolyphony : kVoicePlayers;
-    for (int v = 0; v < players; v++) {
-        if (!voices[v].active()) { pick = v; break; }
-        if (voices[v].age() > voices[pick].age()) pick = v;
+    const bool hand = step < 0 && !repeat_;
+    const auto worth = [&](int v) { return !voices[v].active() ? 0 : !(voice_hand_[slot] >> v & 1u) ? 1 : voices[v].going() ? 3 : 2; };
+    for (int v = 1; v < players; v++) {
+        const int a = worth(v), b = worth(pick);
+        if (a < b || (a == b && a > 0 && voices[v].age() > voices[pick].age())) pick = v;
     }
     if (lean_ > 0 && mode != kLoop && !repeat_) {                    // the processor near full: past 3 at once (2), a tail makes room, never a held one
         int sounding = 0, tail = -1;
         for (int v = 0; v < players; v++)
             if (voices[v].active()) {
                 sounding++;
-                if (!voices[v].going() && (tail < 0 || voices[v].age() > voices[tail].age())) tail = v;
+                if (!voices[v].going() && (tail < 0 || worth(v) < worth(tail) || (worth(v) == worth(tail) && voices[v].age() > voices[tail].age()))) tail = v;
             }
-        if (tail >= 0 && sounding >= (lean_ > 1 ? 2 : 3)) pick = tail;
+        if (tail >= 0 && tail != pick && sounding >= (lean_ > 1 ? 2 : 3)) { pick = tail; lean_tails_[track] = lean_tails_[track] + 1; }
     }
     // A note is two voices at most (simon): the new one and the one before it, ringing on; what is older goes in 10 ms. A pad
     // held is the one kept. With no voice free, the note's own are taken before another note's.
@@ -2761,9 +2779,11 @@ EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, i
             if (same(v) && (kept < 0 || (by_hand(v) != by_hand(kept) ? by_hand(v) : voices[v].age() < voices[kept].age()))) kept = v;
         for (int v = 0; v < players; v++)
             if (same(v) && v != kept) voices[v].choke(), old = v;
-        if (voices[pick].active() && kept >= 0) pick = old >= 0 ? old : kept;
+        if (voices[pick].active() && kept >= 0) pick = old >= 0 ? old : hand || !by_hand(kept) ? kept : pick;
+        if (!hand && worth(pick) == 3) return;           // (every one of them held by a pad)
         voice_pad_[slot][pick] = int8_t(own);
     }
+    voice_hand_[slot] = uint8_t((voice_hand_[slot] & ~(1u << pick)) | uint32_t(hand) << pick);
     voice_live_[slot] |= uint8_t(1u << pick);            // (mix_voice and update_loops look only at these)
     voices[pick].start(data, length_of, from, to, mode == kLoop ? loop_ratio : enaga::dsp::semitones(semitones),
                        velocity, float(value(track, row, kFilter, step)) * 0.01f, grain, cloud, reverse, robot, shape);
@@ -3770,7 +3790,7 @@ void Groove::meter(int track, const float *x, uint32_t n, float gl, float gr) {
 // PITCH (MIDI A D, simon: a pitch bend): -64..64 = -2..+2 semitones, the notes playing bent; it glides a little each
 // block (no step heard), back to 1 as the knob springs back (app.cpp).
 float Groove::bend(int track, uint32_t frames) {
-    const float want = enaga::dsp::exp2(float(track == bend_live_ ? strip_get(track, kBend) : strip_now(track, kBend)) * (2.0f / 12.0f / 64.0f));
+    const float want = enaga::dsp::exp2(float(strip_heard(track, kBend)) * (2.0f / 12.0f / 64.0f));
     float &b = bend_now_[track];
     b += (want - b) * eased(0.5f, frames);
     if ((b - want) * (b - want) < 1e-10f) b = want;
@@ -4774,7 +4794,7 @@ EASYDAW_SMALL_CODE VoiceMoves Groove::voice_moves(int track) const {
 EASYDAW_SMALL_CODE float Groove::hand_place(int track, int slot, uint32_t frames) {
     HandPlayed &h = hand_played_[slot];
     const bool live = track == hand_live_;
-    const int v = live ? int(hand_value_) : strip_now(track, kScratch);
+    const int v = strip_heard(track, kScratch);
     if (v == 0 && h.to == 0 && h.now == 0.0f) return 0.0f;
     if (live || moved_now(kColStrip + strip_lane(track, kScratch)) == kNoMovement) h.now = h.from = float(v), h.gone = 1.0f;   // (the hand itself: at once)
     else if (v != h.to) h.from = h.now, h.gone = 0.0f;

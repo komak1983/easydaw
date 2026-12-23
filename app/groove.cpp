@@ -82,7 +82,6 @@ Groove::Groove() {
             for (int b = 0; b < kBars; b++) { pat_->count_[t][r][b] = kSteps; pat_->stretch_[t][r][b] = kSteps; }
         }
     reset_playhead();
-    steps_.set(enaga::clock::sixteenth_ticks, kSteps, 0.5f);
     load_default_beat();
 }
 
@@ -879,7 +878,7 @@ void blank(Song &song, bool v14, bool v18) {
                 for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][p][st] = int8_t(kNoMovement);
             }
     }
-    song.swing = kSwingMin;
+    song.swing = kSwingStraight;
     song.tempo = 100;
     song.voice_modes[voice_slot(kVoice3) - 1] = kMelody;
     for (int t = 0; t < kTrackCount; t++)
@@ -2921,13 +2920,8 @@ void Groove::warm_steps(const enaga::clock::Tick *ticks, uint32_t tick_count) {
     const uintptr_t begin = reinterpret_cast<uintptr_t>(&easydaw_step_first), end = reinterpret_cast<uintptr_t>(&easydaw_step_last);
     if (end <= begin || end - begin > 96u * 1024u) return;   // not linked around the step code (Enaga's own link)
     const uint32_t lines = uint32_t(end - begin + kLine - 1) / kLine;
-    // The next 16th: straight ones every sixteenth_ticks, the odd ones late by the swing.
-    const uint32_t pair = 2u * enaga::clock::sixteenth_ticks;
-    const uint32_t odd = uint32_t(float(pair) * float(steps_swing_) * 0.01f + 0.5f);
-    for (uint32_t k = 0; k < tick_count; k++) {
-        const uint32_t phase = uint32_t(ticks[k].tick % pair);
-        if (phase + kAhead == pair || phase + kAhead == odd) warm_at_ = 0;   // a pass starts
-    }
+    uint32_t next;
+    for (uint32_t k = 0; k < tick_count; k++) if (steps_.starts(ticks[k].tick + kAhead, &next)) warm_at_ = 0;   // the next 16th: a pass starts
     if (warm_at_ >= lines) return;
     uint32_t n = (lines + kBlocks - 1) / kBlocks;
     if (n > lines - warm_at_) n = lines - warm_at_;
@@ -2939,6 +2933,19 @@ void Groove::warm_steps(const enaga::clock::Tick *ticks, uint32_t tick_count) {
 #else
     (void)ticks, (void)tick_count;
 #endif
+}
+
+// The swing for the beat that starts (from 0) or its second half (from its middle), so that one turned while playing neither
+// skips a step nor plays it twice. Swung (simon: more human, one knob), each late 16th is placed again, a tick (about 5 ms at
+// 120) early or late one time in four each way, so no two are quite the same; softer too (play_steps). Straight: on the grid.
+EASYDAW_STEP_CODE void Groove::place_steps(uint32_t from) {
+    if (from == 0) steps_swing_ = int(swing_) - kSwingStraight, steps_.set(float(steps_swing_));
+    if (steps_swing_ == 0) return;
+    for (int k = from == 0 ? 1 : 3; k < (from == 0 ? steps_swing_ < 0 ? 3 : 2 : 4); k++) {
+        swing_seed_ = swing_seed_ * 1664525u + 1013904223u;
+        const uint32_t dice = swing_seed_ >> 30;       // 0-3: one early, two on, one late
+        steps_.place(k, float(steps_swing_), dice == 0 ? -1 : dice == 3 ? 1 : 0);
+    }
 }
 
 void Groove::play_steps_spread(int track, uint32_t rows, int i, int j, int stretch) {
@@ -2954,14 +2961,17 @@ void Groove::play_steps_spread(int track, uint32_t rows, int i, int j, int stret
         if (!rows) return;
     }
     const int late = kStepBlocksLate[track];
-    if (nudges_any_ && i < kMaxSteps) {                // DECALE: a note late waits its moment; one early played already
+    const bool drums = track == kDrums && stretch == kSteps && (j & 3);   // (their own SWING: on time on the beat)
+    if ((nudges_any_ || drums) && i < kMaxSteps) {     // DECALE, SWING: a note late waits its moment; one early played already
         const int8_t (*const n)[kMaxSteps] = nudge_store_[live_][track];
         volatile int *const heads = playhead_[track];
-        int *const fired = prefired_[track];
+        int (*const fired)[2] = prefired_[track];
+        const int odd = j & 1;
         for (int r = 0; r < kRows; r++) {
             const uint32_t bit = 1u << r;
-            const int v = (rows & bit) ? n[r][i] : 0;
-            if (v < 0 && fired[r] == i + 1) { rows &= ~bit; fired[r] = 0; heads[r] = i; continue; }
+            if (!(rows & bit)) continue;
+            if (fired[r][odd] == i + 1) { rows &= ~bit; fired[r][odd] = 0; heads[r] = i; continue; }   // (whatever a knob turned since)
+            const int v = n[r][i] + (drums ? drum_late(r, i, j) : 0);
             if (v <= 0) continue;
             const int wait = int(step_frames(track, r) * float(v) * (1.0f / (128.0f * float(ENAGA_BLOCK_FRAMES))) + 0.5f);
             if (file_late(track, bit, i, j, stretch, late + wait)) rows &= ~bit;
@@ -2973,6 +2983,12 @@ void Groove::play_steps_spread(int track, uint32_t rows, int i, int j, int stret
 }
 bool Groove::file_late(int track, uint32_t rows, int i, int j, int stretch, int blocks) {
     if (blocks <= 0) return false;
+    if (track == kDrums && late_waiting_ > 0)          // (the kit's together, as on the step: one place, one pass)
+        for (LateStep &l : late_steps_)
+            if (l.blocks == blocks && l.track == track && l.step == i && l.j == j && l.stretch == stretch) {
+                l.rows |= rows;
+                return true;
+            }
     for (LateStep &l : late_steps_)
         if (l.blocks < 0) {
             l.blocks = int16_t(blocks > 30000 ? 30000 : blocks), l.track = uint8_t(track), l.j = uint8_t(j), l.stretch = uint8_t(stretch);
@@ -2982,14 +2998,28 @@ bool Groove::file_late(int track, uint32_t rows, int i, int j, int stretch, int 
         }
     return false;
 }
-// A row's next step with its note early (DECALE < 0): started from this step, as far ahead of the next as it says.
+// The drums' SWING on a step, theirs over the song's; and how late that puts it after the song's, in DECALE's 128ths of a step.
+EASYDAW_STEP_CODE float Groove::drum_swing(int row, int step) const {
+    int add = strip_at(kDrums, kDrumSwing + row, step) + strip_at(kDrums, kKitSwing, step);
+    if (knobs_any_ && swing_knob_ >= 0 && step < kMaxSteps) add += knob_store_[live_][kDrums][swing_knob_][step] * 128 / kKnobMax;   // (STEP + A-D)
+    return swung_over(float(steps_swing_), add);
+}
+EASYDAW_STEP_CODE int Groove::drum_late(int row, int step, int j) const {
+    const float own = drum_swing(row, step), song = float(steps_swing_);
+    return own == song ? 0 : int((swing_late(j, own) - swing_late(j, song)) * 128.0f + 256.5f) - 256;
+}
+// A row's next step with its note early (DECALE < 0, the drums' SWING before the song's): started from this step, as far
+// ahead of the next as it says.
 void Groove::prefire(int track, int row, int next, int j) {
     if (next < 0 || next >= kMaxSteps || (track == kVoice3 && stem_[row].frames > 0)) return;
-    const int v = nudge_store_[live_][track][row][next];
-    if (v >= 0 || prefired_[track][row] == next + 1 || !step(track, row, next)) return;
-    const float frames = step_frames(track, row) * (1.0f + float(v) * (1.0f / 128.0f));
+    if (prefired_[track][row][j & 1] == next + 1 || !step(track, row, next)) return;
+    const int v = nudge_store_[live_][track][row][next] + (track == kDrums && (j & 3) ? drum_late(row, next, j) : 0);
+    if (v >= 0) return;
+    // (from this step to the next, as the song's swing sets them)
+    const float w = float(steps_swing_), apart = 1.0f + swing_late(j, w) - swing_late((j + 3) & 3, w) + float(v) * (1.0f / 128.0f);
+    const float frames = step_frames(track, row) * (apart < 0.02f ? 0.02f : apart);
     const int blocks = kStepBlocksLate[track] + int(frames * (1.0f / float(ENAGA_BLOCK_FRAMES)) + 0.5f);
-    if (file_late(track, 1u << row, next, j, kSteps, blocks)) prefired_[track][row] = next + 1;
+    if (file_late(track, 1u << row, next, j, kSteps, blocks)) prefired_[track][row][j & 1] = next + 1;
 }
 
 // The movements under the playhead, kept side by side (see col_). The playhead on a step (or stopped, or the tables
@@ -3179,10 +3209,10 @@ EASYDAW_STEP_CODE void Groove::play_steps(int track, uint32_t rows, int i, int j
     const float beat = (j * 4) % stretch == 0 ? 1.0f : 0.85f;   // on the beat
     // Swung, the late 16ths softer (up to a fifth at the most swing), as a drummer plays them: every note, its own
     // FORCE too (the feel of the swing, simon: more human).
-    const float swung = stretch == kSteps && (j & 1) ? 1.0f - 0.2f * float(steps_swing_ - kSwingMin) / float(kSwingMax - kSwingMin) : 1.0f;
+    const float swung = stretch == kSteps ? swing_soft(j, float(steps_swing_)) : 1.0f;
     // A note with its own FORCE (played and recorded, or put on a step after playing) sounds as it was played:
     // the accent off the beat is only for the steps left as made.
-    auto accent_of = [&](int r) { return (note_movement(track, r, kVelocity, i, kAnyPage) != kNoMovement ? 1.0f : beat) * swung; };
+    auto accent_of = [&](int r) { return (note_movement(track, r, kVelocity, i, kAnyPage) != kNoMovement ? 1.0f : beat) * (track == kDrums && stretch == kSteps && (j & 3) ? swing_soft(j, drum_swing(r, i)) : swung); };
     // (The two tables through pointers taken before the loop: written as playhead_[track][r] = i, GCC 13 for the
     // unit bumped the address twice here in one build of three, the step number landing one row on, and track 7's
     // last row is the next table: a pad "pressed" on the kick at every step. tools/build.py now looks for it.)
@@ -4899,22 +4929,6 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
         if (joins_[r] != joins_heard_[r] && join_loop(r)) joins_heard_[r] = joins_[r];
     if (running) warm_steps(ticks, tick_count);        // the next step's code, read ahead
 
-    // The swing, if it changed. Swung (simon: more human, one knob): each pair of 16ths its late one placed again, a
-    // tick (about 5 ms at 120) early or late one time in four each way, so no two are quite the same; the late ones
-    // softer too (play_steps). Straight (50): exactly on the grid.
-    if (swing_ != steps_swing_) {
-        steps_swing_ = swing_;
-        steps_.set(enaga::clock::sixteenth_ticks, kSteps, float(steps_swing_) * 0.01f);
-    }
-    bool pair_starts = false;
-    for (uint32_t k = 0; k < tick_count; k++) pair_starts |= ticks[k].tick % (2u * enaga::clock::sixteenth_ticks) == 0;
-    if (steps_swing_ > kSwingMin && pair_starts) {
-        swing_seed_ = swing_seed_ * 1664525u + 1013904223u;
-        const uint32_t roll = swing_seed_ >> 30;     // 0-3: one early, two on, one late
-        const float pair = 2.0f * float(enaga::clock::sixteenth_ticks);
-        const float off = roll == 0 ? -1.0f : roll == 3 ? 1.0f : 0.0f;
-        steps_.set(enaga::clock::sixteenth_ticks, kSteps, (float(steps_swing_) * 0.01f * pair + off) / pair);
-    }
     if (!chains_)
         for (uint32_t i = 0; i < frames; i++) send_l_[i] = send_r_[i] = verb_l_[i] = verb_r_[i] = 0.0f;
 
@@ -4939,9 +4953,10 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
     waiting(frames < kHalfFrames ? frames : kHalfFrames);
     for (uint32_t k = 0; k < tick_count; k++) {
         while (ticks[k].frame >= (half + 1) * kHalfFrames && (half + 1) * kHalfFrames < frames) next_half();
-        enaga::seq::Step due = {};
-        const bool sixteenth = steps_.steps(&ticks[k], 1, &due, 1) == 1;
         const uint64_t tick = ticks[k].tick;
+        if (tick % (2u * SwingClock::kStep) == 0) place_steps(uint32_t(tick % SwingClock::kBeat));
+        struct { uint32_t count; } due = {};
+        const bool sixteenth = steps_.starts(uint32_t(tick), &due.count);
         if (tick % (uint64_t(enaga::clock::sixteenth_ticks) * 4) == 0) {   // a beat: the LOOPER's loops waiting for it
             if (metronome_ && click_left_ <= 0) {        // the song empty: a soft tick (higher on the bar)
                 click_from_ = ticks[k].frame < frames ? ticks[k].frame : frames - 1;
@@ -5007,7 +5022,7 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
                 }
                 const int n = pat_->count_[t][r][b] ? pat_->count_[t][r][b] : 1;
                 at_step[r] = b * kSteps + int(uint32_t(free) % uint32_t(n));   // (32 bits: a 64-bit division is slow here)
-                if (nudges_any_ && s == kSteps) {          // DECALE < 0 on the row's next step: its note starts from here
+                if ((nudges_any_ || (t == kDrums && j % 4 != 3)) && s == kSteps) {   // DECALE < 0 on the row's next step, or the drums' SWING before the song's: its note starts from here
                     const int b2 = j == kSteps - 1 ? int((bars_here + 1) % uint32_t(track_bars)) : b;
                     const int n2 = pat_->count_[t][r][b2] ? pat_->count_[t][r][b2] : 1;
                     prefire(t, r, b2 * kSteps + int(uint32_t(free + 1) % uint32_t(n2)), (j + 1) % kSteps);

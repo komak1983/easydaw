@@ -3641,21 +3641,22 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const Tra
         float dry[kRenderFrames];
         if (turning) copy_sound(dry, mono, n);
         const float amount = float(e > 0 ? e : st.crushed) * (1.0f / float(kSoundMax)), cube = amount * amount * amount;
-        // Fewer samples, smoothly: down to about 3.5 kHz at the top.
-        const float hold = 1.0f + (half ? 6.0f : 13.0f) * cube, open = amount < 0.125f ? 1.0f - 8.0f * amount : 0.0f;
+        // Past the middle, far dirtier (simon): down to about 1.6 kHz at the top, what that folds back let through.
+        const float late = amount > 0.5f ? 2.0f * amount - 1.0f : 0.0f, dirt = late * (2.0f - late);
+        const float hold = 1.0f + (half ? 6.0f + 8.0f * dirt : 13.0f + 16.0f * dirt) * cube, open = amount < 0.125f ? 1.0f - 8.0f * amount : 0.8f * dirt;
         // Only above about 150 Hz (simon: on the bass it reacted to the lows, strangely): the lows kept clean, and a fifth of the
-        // rest. The steps go by the sound's own level, a soft one crushed as a loud one, no more: a set size cut a soft sound to
-        // nothing past the middle (simon). 64 steps to the level, down to one.
+        // rest (a twentieth at the top). The steps go by the sound's own level, a soft one crushed as a loud one, no more: a set size cut a soft sound to
+        // nothing past the middle (simon). 64 steps to the level, down to less than one.
         const float loud = st.c_lvl > 0.0005f ? st.c_lvl : 0.0005f;
-        float steps = enaga::dsp::exp2(6.0f - 6.0f * amount) / loud;
+        float steps = enaga::dsp::exp2(6.0f - 6.0f * amount - 0.6f * dirt) / loud;
         steps = steps > 4096.0f ? 4096.0f : steps;
-        constexpr float kClean = 0.2f;
+        const float clean = 0.2f - 0.15f * dirt;
         const float inv = 1.0f / float(n ? n : 1);
-        if (st.crushed == 0) st.c_gain = 1.0f - kClean, st.c_in = st.c_out = 0.0f;
+        if (st.crushed == 0) st.c_gain = 1.0f - clean, st.c_in = st.c_out = 0.0f;
         // Its level kept: what is held as loud as what came in, measured block after block, gliding.
         float want = st.c_out > 1e-9f ? enaga::dsp::sqrt(st.c_in / st.c_out) : 1.0f;
-        want = (1.0f - kClean) * (want < 0.7f ? 0.7f : want > 2.5f ? 2.5f : want);
-        const float set[7] = {half ? 0.0385f : 0.0194f, 1.0f - (1.0f - open) * enaga::dsp::exp2(-3.6f / hold), steps, 1.0f / steps, kClean, st.c_gain, (want - st.c_gain) * inv};
+        want = (1.0f - clean) * (want < 0.7f ? 0.7f : want > 2.5f ? 2.5f : want);
+        const float set[7] = {half ? 0.0385f : 0.0194f, 1.0f - (1.0f - open) * enaga::dsp::exp2(-3.6f / hold), steps, 1.0f / steps, clean, st.c_gain, (want - st.c_gain) * inv};
         float mem[3] = {st.c_low, st.c_dark, st.held}, sums[2];
         int32_t count = st.count;
         easydaw_crush(mono, n, mem, &count, int32_t(hold * 4096.0f), set, sums);   // (loops.ti.c)

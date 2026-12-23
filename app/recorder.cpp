@@ -103,6 +103,41 @@ static uint32_t past_key_click(const float *in, uint32_t frames) {
     return from;
 }
 
+// A noise there from the very start (the hand on the key, the input settling), gone before the sound (simon's take: 0.3 s of it,
+// then 0.15 s of nothing, then the voice). Left out when it begins within 40 ms, is over within 0.6 s, is followed by 80 ms of
+// quiet at least, and the sound after it is 3 times as strong at least: a first word, or a breath that runs into one, stays.
+// Judged without the rumble below 150 Hz, 10 ms at a time. Returns the frame the search starts from (0: all of it).
+static uint32_t past_first_noise(const float *in, uint32_t frames) {
+    constexpr uint32_t kPiece = 480, kPieces = 90, kQuietPieces = 8, kOver = 60;   // (0.9 s looked at first)
+    if (frames < kPiece * kPieces) return 0;
+    float strong[kPieces], low = in[0], low2 = 0.0f, top = 0.0f;
+    const uint32_t pieces = frames / kPiece;
+    for (uint32_t p = 0; p < pieces; p++) {
+        float sum = 0.0f;
+        for (uint32_t i = p * kPiece; i < (p + 1) * kPiece; i++) {
+            low += 0.0196f * (in[i] - low);                // (twice a one-pole at 150 Hz, taken off)
+            const float x = in[i] - low;
+            low2 += 0.0196f * (x - low2);
+            sum += (x - low2) * (x - low2);
+        }
+        if (p < kPieces) strong[p] = sum;
+        top = sum > top ? sum : top;
+    }
+    const float quiet = top * (1.0f / 256.0f), loud = top * (1.0f / 9.0f);   // (energies: 1/16 and 1/3 of its level)
+    uint32_t p = 0;
+    while (p < 4 && strong[p] < quiet) p++;
+    if (p == 4) return 0;                              // (nothing at the start)
+    uint32_t still = 0, end = 0;                       // the quiet pieces up to here; where the first long quiet ends
+    for (bool over = false; p < kPieces && strong[p] < loud; p++) {
+        still = strong[p] < quiet ? still + 1 : 0;
+        if (still == 1 && end == 0 && p > kOver) return 0;   // (too long for that: it is the sound)
+        if (end != 0 && still == 0) over = true;       // (what comes next, however soft, is kept)
+        if (still >= kQuietPieces && !over) end = p + 1;
+    }
+    if (end == 0 || p == kPieces) return 0;            // (no quiet after it, or nothing strong soon after)
+    return (end - 3) * kPiece;                         // (30 ms before the quiet's end: a soft beginning is kept)
+}
+
 // The same at the other end: stopped by hand, the recording ends on the key's click, and the silence before it was kept (simon). A
 // burst of 15 ms at most in the last 150 ms, nothing for 135 ms before it, is left out. A recording that ended by itself has
 // half a second of quiet there: its last sound, however short, is never taken for a click. Returns the end of the search.
@@ -122,7 +157,8 @@ static uint32_t before_key_click(const float *in, uint32_t from, uint32_t frames
 }
 
 uint32_t trim(const float *in, uint32_t frames, float *out, uint32_t max) {
-    const uint32_t from = past_key_click(in, frames);
+    uint32_t from = past_first_noise(in, frames);
+    from += past_key_click(in + from, frames - from);
     frames = before_key_click(in, from, frames);
     float peak = 0.0f;
     for (uint32_t i = from; i < frames; i++)

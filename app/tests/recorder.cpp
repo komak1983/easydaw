@@ -75,6 +75,25 @@ int main() {
         for (int i = 0; i < 144; i++) tap[2400 + i] = (i % 2 ? 0.8f : -0.8f);
         t.check("a tap alone is kept", trim(tap.data(), uint32_t(tap.size()), kept.data(), kVoiceMaxFrames) > 100);
     }
+    {   // A noise from the very start, dying away (the input settling, a hand on the keys), a short quiet, then the voice.
+        const uint32_t second = 48000;
+        std::vector<float> take(2 * second, 0.0f), kept(kVoiceMaxFrames);
+        uint32_t seed = 1;
+        auto noise = [&](float level) { seed = seed * 1664525u + 1013904223u; return level * (float(seed >> 16) / 32768.0f - 1.0f); };
+        auto voice = [&](uint32_t from, uint32_t count, float level) {
+            for (uint32_t i = 0; i < count; i++) take[from + i] = level * std::sin(6.2831853f * 220.0f * float(i) / 48000.0f);
+        };
+        auto length = [&] { return trim(take.data(), uint32_t(take.size()), kept.data(), kVoiceMaxFrames); };
+        for (uint32_t i = 0; i < 14400; i++) take[i] = noise(0.12f * (1.0f - float(i) / 14400.0f));
+        voice(23040, 48000, 0.6f);
+        const uint32_t n = length();
+        t.check("the noise before the voice is left out", n > 48000 && n < 48000 + 2400 + 1440);
+        voice(0, 14400, 0.5f);                         // a word as strong, from the start: kept
+        t.check("a first word at once is kept", length() > 23040 + 48000 - 200);
+        voice(0, 14400, 0.1f);                         // a soft one that runs into the next: kept
+        voice(14400, 8640, 0.1f);
+        t.check("a soft beginning that runs on is kept", length() > 23040 + 48000 - 200);
+    }
     t.check("silence trims to nothing", trim(silence(1000).data(), 1000, out.data(), kRecordMaxFrames) == 0);
 
     // Stop while waiting gives up; stop while recording ends it there.

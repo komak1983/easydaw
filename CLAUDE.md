@@ -24,7 +24,8 @@ tests on the device; replies to them are short and in simple French.
   `reshape.*` (hits / held / voice, each clean or dirty; the inner loops in `reshape_loops.ti.c`), played by `Groove::wear`, kept in
   `FORMES.BIN` and `FORME<nn>.WAV`; whatever changes a recording calls `shapes_.reset` (host test `shapes`). CALAGE (LEFT/RIGHT there): `Set::fit`, an exact length in frames, and its `tempo`, which SUIT TEMPO starts from (`loop_base`). No step of `Reshaper` keeps the main context over half a millisecond or so without `rest()` (the sound's jobs go on in it), and nothing is begun within `kShapeWaits` of a turn while playing. simon: attacks never blurred,
   no note added, no grain repeated.
-  `recorder.*`: mic recording, slicing, loop fitting. `storage.*`: SD files.
+  `recorder.*`: mic recording, slicing, loop fitting. The input is opened at the start (`watch_mic`), never as a take begins: switched, it is
+  silent for 10 ms and then noisy for 0.3 s; `trim` leaves out a noise there from the start and gone before the sound. `storage.*`: SD files.
   `takes.*`: the LOOPER's takes while the music plays: the mic rolls in a ring, a take is a piece of it (1, 2, 4 bars), put in place 0.45 s before its end;
   layers, the last one's sound kept aside (`flip`). A muted loop goes round unheard (`kLoopUnheard`), `Groove::join` starts one where it would be (host test `takes`).
 - `app/loops.ti.c` (`loops.h`): the hottest inner loops in plain C, built by TI's cl6x (software-pipelined, 2-5x GCC;

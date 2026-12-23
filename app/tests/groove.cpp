@@ -2032,6 +2032,18 @@ void every_check(Checks &t) {
             t.check("TRITURE changes the sound", std::sqrt(d / double(a.size())) > base * 0.2);
             t.below("TRITURE: never louder", rms(b), base * 1.05);
         }
+        {   // TRITURE: a hiss at the top isn't folded down among the voices (simon: a microphone's breath came out)
+            auto low = [](int crush) {                      // 14.3 kHz held at 12 kHz: heard at 2.3
+                static float l[24000], r[24000];
+                for (int i = 0; i < 24000; i++) l[i] = r[i] = float(0.02 * std::sin(i * 2.0 * 3.14159265358979 * 14300.0 / 48000.0));
+                MasterFx fx;
+                for (int i = 0; i < 24000; i += 64) fx.process(l + i, r + i, 64, 0, crush);
+                double s = 0.0, c = 0.0;
+                for (int i = 12000; i < 24000; i++) s += l[i] * std::sin(i * 2.0 * 3.14159265358979 * 2300.0 / 48000.0), c += l[i] * std::cos(i * 2.0 * 3.14159265358979 * 2300.0 / 48000.0);
+                return std::sqrt(s * s + c * c) / 6000.0;
+            };
+            t.below("TRITURE: a hiss folds down softly", low(64), 0.008);   // (0.016 with nothing before the hold)
+        }
 
         // A version 10 song comes back with the SON settings, effects and volume as made.
         static SongV10 v10;

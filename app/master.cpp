@@ -230,10 +230,16 @@ void MasterFx::process(float *left, float *right, uint32_t frames, int filter, i
         const float c = crush_now_ * (1.0f / 127.0f), drive = 1.0f + 4.0f * c, makeup = 1.0f / (1.0f + 0.8f * c);
         const int hold = 1 + int(c * c * 12.0f);
         const float steps = exp2(10.0f - 7.0f * c), back = makeup / steps;
+        // What the held samples can't carry is taken off first, gently (simon: a voice's breath came out): a microphone's hiss, all
+        // in the top, folded down to 1-8 kHz, 10 dB up against the voice half way. Two one-poles in the loop, coming down with
+        // the hold; low on the knob they let all through.
+        const float soft = exp2(-5.0f / (0.5f + 12.0f * c * c));
+        if (crush_in_ == 0.0f) held_[2] = held_[4] = left[0], held_[3] = held_[5] = right[0];   // (coming in: from the sound as it is)
         int32_t count = hold_count_;
         float sums[2];
-        easydaw_triture(left, right, frames, held_, &count, hold, drive, steps, back, sums);   // (loops.ti.c)
+        easydaw_triture(left, right, frames, held_, &count, hold, drive, steps, back, soft, sums);   // (loops.ti.c)
         hold_count_ = count;
+        for (int k = 2; k < 6; k++) if (!(held_[k] - held_[k] == 0.0f)) held_[k] = 0.0f;
         const float in = sums[0], out = sums[1];
         // Driven, it came out louder than it went in (simon: it saturated and ran away): brought back, never above.
         crush_in_ += eased(0.15f, frames) * (in - crush_in_), crush_out_ += eased(0.15f, frames) * (out - crush_out_);

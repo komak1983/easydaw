@@ -1273,6 +1273,21 @@ public:
     }
     static constexpr int kit_far(int k) { return k == Groove::kKitNote ? Groove::kKitNotes : k == Groove::kKitSwing ? 64 : kSoundMax; }
     static constexpr bool kit_two_way(int k) { return k >= Groove::kKit; }
+    // The voices the same (simon): a pad held, what only its sound reads as it starts (Groove::PadOwn). -1: the whole track's.
+    int pad_kind(int t) const {
+        if (song_owner() || !is_voice(track_) || t < 0) return -1;
+        if (t == 8) return Groove::kPadAttack;
+        if (t == 9) return Groove::kPadRelease;
+        if (t == kStripT + Groove::kVoiceFrom) return Groove::kPadFrom;
+        if (track_ == kVoice2) return t == kBassWidthT ? Groove::kPadVary : t == 6 ? Groove::kPadGrain : t == 10 ? Groove::kPadSize : t == 7 ? Groove::kPadCloud : t == 11 ? int(Groove::kPadTune) : -1;
+        if (t == kRobotVoiceT) return Groove::kPadVoice;
+        if (track_ == kVoice) return t == kBassWidthT ? Groove::kPadVary : t == 7 ? Groove::kPadRobot : t == 6 ? Groove::kPadStutter : t == kUnisonT ? int(Groove::kPadSlow) : -1;
+        return t == 10 ? Groove::kPadVary : t == 6 ? Groove::kPadRobot : t == 7 ? Groove::kPadStutter : t == 11 ? int(Groove::kPadSlow) : -1;
+    }
+    int pad_strip(int t) const {                       // the pad held's own lane, else -1
+        const int kind = pad_kind(t), row = kind < 0 || step_held_ >= 0 ? -1 : pad_held_row();
+        return row < 0 ? -1 : Groove::kPadOwn + row * 8 + kind;
+    }
     int strip_k(int t) const { const int k = kit_k(t); return k >= 0 ? k : strip_own(t); }
     int strip_own(int t) const {
         if (t == kBassWidthT) return Groove::kBassWidth;
@@ -1707,6 +1722,7 @@ public:
         if (t < 16) return has_tones() && groove_.tone_moving(track_, t - 12);
         if (t == kEchoTime) return false;
         if (kit_k(t) >= 0) return groove_.strip_moving(kDrums, kit_k(t)) || drums_moving(t);
+        if (const int k = pad_strip(t); k >= 0 && groove_.strip_moving(track_, k)) return true;
         if (drum_k(t) >= 4) return groove_.synth_moving(kDrums, selected_[kDrums], drum_k(t));
         if (mod2_target(t)) return groove_.synth_moving(track_, 0, t - kModT2 + 12);
         if (clock_target(t)) return false;
@@ -1809,6 +1825,31 @@ public:
         return t > 16;
     }
     int target_value(int t) {
+        const int v = track_value(t), k = pad_strip(t);
+        if (k < 0) return v;
+        int lo, hi;
+        target_range(t, &lo, &hi);
+        const int w = v + groove_.strip_now(track_, k);
+        return w < lo ? lo : w > hi ? hi : w;
+    }
+    // One pad's own, over the track's (which may move meanwhile: the pads keep their distance, as the drums' and their kit).
+    void pad_turn(int t, int k, int delta) {
+        int lo, hi;
+        target_range(t, &lo, &hi);
+        const int was = target_value(t), n = named_of(t);
+        int want;
+        if (n) {                                       // (BEGAIE: one notch each)
+            const int c = Groove::choice_of(was, n) + (delta > 0 ? 1 : delta < 0 ? -1 : 0);
+            want = Groove::choice_middle(c < 0 ? 0 : c >= n ? n - 1 : c, n);
+        } else want = was + delta * accel(kSoundMax);
+        want = want < lo ? lo : want > hi ? hi : want;
+        const bool playing = recording_ && song_clock_.running() && groove_.master_playhead() >= 0;
+        strip_value_turn(k, want - track_value(t) - (playing ? groove_.strip_now(track_, k) : groove_.strip_get(track_, k)), target_name(t));
+        if (shown_[0] == '$') return;                  // (AUTO EFFACEE stays)
+        if (n) show_text(choice_long(t, want));
+        else show_value(target_name(t), want, target_signed(t));
+    }
+    int track_value(int t) {
         if (t < 0) return 0;
         if (song_owner()) return song_value(t);
         if (kit_target(t) >= 0) return groove_.kit_now(kit_target(t));
@@ -1841,6 +1882,7 @@ public:
         if (step_held_ < 0) last_target_ = t, last_owner_ = assign_owner();
         seen_target_ = t, seen_owner_ = assign_owner(), seen_until_ = now_ + kSeenMs;   // (its picture in the group shown)
         hear_setting();
+        if (const int k = pad_strip(t); k >= 0) { pad_turn(t, k, delta); return; }
         // NOTE PEIGNE (GLOBAL, an octave of the GAMME each way): one notch a note, to its last.
         if (song_owner() && t == kMasterCombNote) {
             exact_turn_ = true;
@@ -1939,7 +1981,7 @@ public:
     // every line its roll. The rest is one setting for the whole track (its effects are worked out once): turned with
     // a pad held, the screen says so (simon: the same logic everywhere).
     bool pad_own(int t) const {
-        return (t >= 20 && t < 25) || (track_ == kDrums && (t < 8 || (t >= 16 && t < 20) || drum_k(t) >= 0 || (t >= kFlangeT && t < kFlangeT + 2) || (t >= kRingT && t < kRingT + 2) || vary_target(t) || t == kSwingT || body_target(t)));
+        return (t >= 20 && t < 25) || (track_ == kDrums && (t < 8 || (t >= 16 && t < 20) || drum_k(t) >= 0 || (t >= kFlangeT && t < kFlangeT + 2) || (t >= kRingT && t < kRingT + 2) || vary_target(t) || t == kSwingT || body_target(t))) || pad_kind(t) >= 0;
     }
     bool whole_turned() const {
         return now_ < seen_until_ && seen_target_ >= 0 && seen_owner_ == assign_owner() && !song_owner() && step_held_ < 0 &&
@@ -1960,9 +2002,9 @@ public:
             if (const int t = bank_target(shown_bank(), k); t >= 0 && pad_own(t)) return true;
         return false;
     }
-    // The voices the same (simon, 23 Dec: on KEY nothing said it): DEBUT, FIN, ENVERS are one pad's own, all the rest the track's.
+    // The voices the same (simon, 23 Dec: on KEY nothing said it): DEBUT, FIN, ENVERS and pad_kind's are one pad's own, the rest the track's.
     // The knob just turned; else what the next one would, a pad held.
-    bool pad_only(int t) const { return t >= 22 && t < 25 && !one_sound(kStepParams[t - 20]); }
+    bool pad_only(int t) const { return t >= 22 && t < 25 ? !one_sound(kStepParams[t - 20]) : pad_strip(t) >= 0; }
     bool voice_here() const {
         return is_voice(track_) && !song_owner() && step_held_ < 0 && (mode_ == kPlaying || mode_ == kTrack) && !pencil_two();
     }
@@ -1983,15 +2025,22 @@ public:
             if (pad_only(bank_shown() ? bank_target(shown_bank(), k) : macro_target(k))) return true;
         return false;
     }
-    // The group's line, a pad held: what of its four is this pad's own.
-    const char *held_says() const {
+    // The group's line, a pad held: which of its four are this pad's own, by their letters.
+    const char *held_says() {
+        static char says[22];
         if (!voice_here() || !voice_held()) return nullptr;
-        bool ends = false, back = false;
+        int n = 0, own = 0, all = 0;
+        for (const char *w = tr("CE PAD"); *w && n < 10; w++) says[n++] = *w;
+        const int whole = n;
         for (int k = 0; k < 4; k++) {
             const int t = bank_target(shown_bank(), k);
-            ends = ends || t == 22 || t == 23, back = back || t == 24;
+            if (t < 0) continue;
+            all++;
+            if (!pad_only(t)) continue;
+            says[n++] = own++ ? ',' : ':', says[n++] = ' ', says[n++] = char('A' + k);
         }
-        return ends ? "CE PAD: DEBUT, FIN" : back ? "CE PAD: ENVERS" : "TOUTE LA PISTE";
+        says[own == all ? whole : n] = 0;
+        return own ? says : "TOUTE LA PISTE";
     }
     static constexpr uint32_t kDrumPadMs = 250;
     const char *drum_or_kit() const { return tr(drum_shown() ? row_name(selected_[kDrums]) : track_title(groove_, kDrums)); }
@@ -1999,6 +2048,11 @@ public:
     void target_clear(int t, bool reset) {
         if (t < 0) return;
         if (song_owner()) { song_clear(t, reset); return; }
+        if (const int k = pad_strip(t); k >= 0) {          // (a voice's pad held: its own, the track's stays)
+            groove_.clear_strip_movements(track_, k);
+            if (reset) groove_.set_strip(track_, k, 0);
+            return;
+        }
         if (const int k = kit_k(t); k >= 0) {              // (each drum's own setting stays)
             groove_.clear_strip_movements(kDrums, k), clear_drums(t);
             if (reset) groove_.set_strip(kDrums, k, 0);
@@ -2062,6 +2116,8 @@ public:
             return false;
         }
         if (const int p = kit_target(t); p >= 0 && groove_.kit(p) != 0) return true;
+        if (const int kind = pad_kind(t), own = pad_held_row(); kind >= 0)   // (a voice's pads: any of them, or the one held)
+            for (int r = 0; r < kRows; r++) if ((own < 0 || r == own) && groove_.strip_get(track_, Groove::kPadOwn + r * 8 + kind) != 0) return true;
         if (t < 8) { const int p = effect_param(t % 4, t >= 4); return rows_changed(p) || (p == kPitch && groove_.pads_moved(track_)); }
         const int q = t < 12 ? t - 8 : mod2_target(t) ? t - kModT2 + 12 : -1;
         if (q >= 0) return (q < kSoundSettings ? groove_.sound(track_, q) : melodic_here() ? groove_.synth_get(track_, 0, q) : 0) != (q < kSoundSettings || melodic_here() ? groove_.synth_start(track_, q) : 0);

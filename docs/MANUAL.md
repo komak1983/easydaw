@@ -174,7 +174,12 @@ On the drums, it sets the whole kit, over each sound's own settings (shown as `+
 | **C ENVELOPE** | CLICK ATTACK, PITCH DROP, ENVELOPE, SUSTAIN | ATTACK, RELEASE, SLAP, GLIDE | ATTACK, RELEASE, DECAY, HARDNESS | ATTACK, RELEASE, PARTIALS, HARDNESS | ATTACK, RELEASE, SCRATCH, PITCH DROP | ATTACK, RELEASE, SCRATCH, GLIDE | ATTACK, RELEASE, SCRATCH, TAPE STOP |
 | **D WAVE** | SHAPE, SND DIST, SND CRUNCH, WRECK | SHAPE, OSC DIST, PULSE WIDTH, RESONANCE | HAMMER, BODY, SUSTAIN, INHARMONIC | BREATH, VOWEL, EVOLVE, RESONANCE | REVERSE, VARIATION, STUTTER, SLOWDOWN | GRAINS, GRAIN SIZE, CLOUD, CLOUD TUNE | REVERSE, STUT ENV, STUTTER, SLOWDOWN |
 
-- On `SPLIT`, `KEY` and `LOOPER`, `START`, `END` and `REVERSE` belong to each pad; everything else is for the whole track. With a **pad held**, the top of the screen says what you are setting: the pad's name (`F 1`, `PART 3`, `LOOP 2`) and `THIS PAD: START, END`, or the track's name and `WHOLE TRACK`.
+- On `SPLIT`, `KEY` and `LOOPER`, a **pad held** + a knob turned = that pad only; nothing held = the whole track. Each pad can have its own:
+  - on all three: `REVERSE`, `START`, `END`, `ATTACK` and `RELEASE`;
+  - `SPLIT`: `ROBOT`, `ROBOT VOX`, `PITCH DROP`, `VARIATION`, `STUTTER` and `SLOWDOWN`;
+  - `KEY`: `GRAINS`, `GRAIN SIZE`, `CLOUD`, `CLOUD TUNE`, `GLIDE` and `VARIATION`;
+  - `LOOPER`: `ROBOT`, `ROBOT VOX`, `TAPE STOP`, `STUTTER`, `STUT ENV` and `SLOWDOWN`.
+- With a **pad held**, the top of the screen says what you are setting: the pad's name (`F 1`, `PART 3`, `LOOP 2`) and `THIS PAD`, followed by the letters of the knobs that set this pad when not all four do (`THIS PAD: C, D`), or the track's name and `WHOLE TRACK`. When you then turn the track's setting, each pad keeps its offset. With the pad held, keeping a finger on the knob gives it the track's setting back.
 - `REVERSE` (voices): the sound played backwards, on to the right, off to the left. `GLIDE` (KEY): the note starts from the previous one. `PITCH DROP` (SPLIT, as on the drums): 0 in the middle; to the right, the sound starts higher and falls to its note; to the left, it starts lower and rises. `VARIATION`: each hit a little different (start, pitch, velocity).
 - `SCRATCH` (voices): a hand on the record. Turning left pulls the playhead back, right pushes it forward; with the hand still, the record stops. Let go for a quarter of a second, the knob returns to 0 and the sound goes on; a LOOPER loop picks up exactly in time. With `REC`, the gesture is recorded, one position per step: it plays back a little less finely.
 - Drums: `SHAPE` squares the sound off, from round to 8-bit, without making it louder (on the `BLIP` kit's sounds, already square, it rounds them). `SUSTAIN` keeps the hit at its loudest, up to half a second, before it dies away: a kick becomes a bass. It holds the sound's note; the noise is held only on sounds that are nothing but noise, such as the hi-hat.
@@ -236,7 +241,7 @@ The third stage: what happens to the sound after the instrument. The menu is **t
 - **DIRT**: `LOFI` = a cassette up to the middle, a small radio beyond. `CRUNCH` = a guitar fuzz pedal: the lows stay clean, the rest is pushed hard, at the same volume (on the drums, `WRECK` chokes it like a dying battery).
 - **Drums**: the same rule in every menu and on A-D: a `STEP` held = that step, a **pad held** = that sound only, nothing held = the whole kit (over what each sound has of its own). At the top of the screen, the sound's name when you set a single sound, the kit's when you set all the drums. In the pencil (`F8`), touching a pad chooses its sound.
 - **KEY**: the same for `REVERSE`, `START` and `END`: the whole track, or **pad held** + knob turned = that pad only. Turned afterwards with no pad, `START` and `END` move together and each pad keeps its offset; `REVERSE` sets every pad the same. On `SPLIT` and the `LOOPER`, where each pad has its own sound, these three set the last pad touched.
-- All of a track's other settings apply to the whole track. If you turn one with a pad held, the screen says so: `WHOLE TRACK`.
+- The other settings (`UNISON`, `TREMOLO`, `SCRATCH`, all of `TRACK`'s) apply to the whole track. If you turn one with a pad held, the screen says so: `WHOLE TRACK`.
 
 ### The order of the effects
 

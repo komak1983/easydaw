@@ -1176,7 +1176,10 @@ public:
         const int m = strip_movement(track, k, step);
         return m != kNoMovement ? m : strip_get(track, k);
     }
-    void set_hand(int track) { hand_live_ = track; }   // SCRATCH under the hand now, on this track (-1: none): not played from its steps
+    // SCRATCH under the hand now, on this track (-1: none), where the hand is: heard in place of what its steps hold (simon: once
+    // recorded, the knob did nothing more). PITCH the same (hold_bend).
+    void set_hand(int track, int v = 0) { hand_value_ = v; hand_live_ = track; }
+    void hold_bend(int track) { bend_live_ = track; }
     int strip_now(int track, int k) const {
         const int l = strip_lane(track, k);
         if (l < 0) return 0;
@@ -2474,7 +2477,7 @@ private:
     // SCRATCH recorded: a place a step, the last the hand had in it; played again, the hand goes there along the step.
     struct HandPlayed { float now = 0.0f, from = 0.0f; int to = 0; float gone = 0.0f; } hand_played_[kVoiceTracks];
     float hand_place(int track, int slot, uint32_t frames);
-    volatile int hand_live_ = -1;
+    volatile int hand_live_ = -1, hand_value_ = 0, bend_live_ = -1;
     // Audio context writes:
     volatile uint32_t fired_[kTrackCount][kRows] = {};
     volatile int playhead_[kTrackCount][kRows] = {};   // set in the constructor

@@ -1693,8 +1693,9 @@ public:
     }
     void strip_value_turn(int k, int delta, const char *name) {
         const int step = groove_.master_playhead();
+        const bool hand = is_voice(track_) && k == Groove::kScratch;
         if (k == Groove::kBend) bend_track_ = track_, bend_at_ = now_;   // PITCH: let go, it springs back (bend_spring)
-        if (is_voice(track_) && k == Groove::kScratch && step_held_ < 0) scratch_track_ = track_, scratch_at_ = now_, groove_.set_hand(track_);   // (let go: scratch_let_go)
+        if (hand && step_held_ < 0) scratch_track_ = track_, scratch_at_ = now_;   // (let go: scratch_let_go)
         if (step_held_ >= 0) {
             step_turned_ = true;
             const int m = groove_.strip_movement(track_, k, step_held_);
@@ -1706,11 +1707,15 @@ public:
             Lane &l = lane_touch(kLaneStrip, track_, 0, k, groove_.strip_now(track_, k), step);
             groove_.record_strip(track_, k, step, l.value + delta);
             l.value = groove_.strip_movement(track_, k, step);
+            if (hand) groove_.set_hand(track_, l.value);
+            if (k == Groove::kBend) groove_.hold_bend(-1);   // (recorded: heard from its steps)
             strip_show(name, k, l.value);
             return;
         }
-        const bool moved = k != Groove::kBend && !(is_voice(track_) && k == Groove::kScratch) && groove_.strip_moving(track_, k);   // (PITCH played live: its automation kept)
+        const bool moved = k != Groove::kBend && !hand && groove_.strip_moving(track_, k);   // (PITCH played live: its automation kept)
         groove_.set_strip(track_, k, groove_.strip_get(track_, k) + delta);
+        if (hand) groove_.set_hand(track_, groove_.strip_get(track_, k));
+        if (k == Groove::kBend) groove_.hold_bend(track_);
         if (moved) groove_.clear_strip_movements(track_, k), show_text("$  EFFACEE");
         else strip_show(name, k, groove_.strip_get(track_, k));
     }
@@ -5978,11 +5983,11 @@ public:
         for (Lane &l : lanes_)
             if (rec && l.active && l.kind == kLaneStrip && l.track == t && l.k == Groove::kBend) hand = &l;
         const int v = hand ? hand->value : rec ? groove_.strip_now(t, Groove::kBend) : groove_.strip_get(t, Groove::kBend);
-        if (v == 0) { bend_track_ = -1; return; }
+        if (v == 0) { bend_track_ = -1, groove_.hold_bend(-1); return; }
         const int part = int(float(v) * float(ms < 100 ? ms : 100) * (1.0f / 100.0f));
         const int back = part != 0 ? part : v > 0 ? 1 : -1;
         if (hand) hand->value = v - back, hand->ahead = false;
-        if (rec) groove_.record_strip(t, Groove::kBend, step, v - back);
+        if (rec) groove_.hold_bend(-1), groove_.record_strip(t, Groove::kBend, step, v - back);
         else groove_.set_strip(t, Groove::kBend, v - back);
     }
 

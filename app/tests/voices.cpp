@@ -170,6 +170,30 @@ int main() {
             t.above("KEY, GRAIN: still heard after the hand", rms(slice(x, 120000, 140000)), 0.02);
         }
     }
+    // SCRATCH and PITCH recorded on the steps: under the hand, the hand is heard, exactly as with nothing recorded (simon).
+    {
+        Buffer out[3];
+        for (int how = 0; how < 3; how++) {            // 0: nothing recorded; 1: recorded, the hand over it; 2: recorded, no hand
+            Rig r(220.0f);
+            if (how) for (int st = 0; st < kMaxSteps; st++) r.g.record_strip(kLooper, Groove::kScratch, st, 0), r.g.record_strip(kLooper, Groove::kBend, st, 0);
+            r.g.hit(kLooper, 0, 110);
+            double now = 0;
+            enaga::clock::start();
+            out[how] = channel(render(frames(1.0), [&](float *left, float *right, int n) {
+                const int place = int(-30 * std::sin(now * 6.2831853 * 3));
+                if (how < 2) r.g.set_hand(kLooper, place), r.g.set_strip(kLooper, Groove::kBend, 40), r.g.hold_bend(kLooper);
+                enaga::clock::Tick ticks[32];
+                const uint32_t count = enaga::clock::ticks(ticks, 32);
+                r.g.render(ticks, count, left, right, uint32_t(n));
+                now += n / 48000.0;
+            }), 0);
+            enaga::clock::stop();
+        }
+        double same = 0, other = 0;
+        for (size_t i = 0; i < 48000; i++) same = std::fmax(same, std::fabs(double(out[1][i]) - out[0][i])), other = std::fmax(other, std::fabs(double(out[2][i]) - out[0][i]));
+        t.below("SCRATCH and PITCH over what was recorded: the hand's", same, 1e-4);
+        t.above("(without the hand: the steps')", other, 0.01);
+    }
     // GLISSE: from the note before to its own.
     {
         Rig r(220.0f);

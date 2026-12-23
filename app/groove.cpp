@@ -3770,7 +3770,7 @@ void Groove::meter(int track, const float *x, uint32_t n, float gl, float gr) {
 // PITCH (MIDI A D, simon: a pitch bend): -64..64 = -2..+2 semitones, the notes playing bent; it glides a little each
 // block (no step heard), back to 1 as the knob springs back (app.cpp).
 float Groove::bend(int track, uint32_t frames) {
-    const float want = enaga::dsp::exp2(float(strip_now(track, kBend)) * (2.0f / 12.0f / 64.0f));
+    const float want = enaga::dsp::exp2(float(track == bend_live_ ? strip_get(track, kBend) : strip_now(track, kBend)) * (2.0f / 12.0f / 64.0f));
     float &b = bend_now_[track];
     b += (want - b) * eased(0.5f, frames);
     if ((b - want) * (b - want) < 1e-10f) b = want;
@@ -4773,9 +4773,10 @@ EASYDAW_SMALL_CODE VoiceMoves Groove::voice_moves(int track) const {
 
 EASYDAW_SMALL_CODE float Groove::hand_place(int track, int slot, uint32_t frames) {
     HandPlayed &h = hand_played_[slot];
-    const int v = strip_now(track, kScratch);
+    const bool live = track == hand_live_;
+    const int v = live ? int(hand_value_) : strip_now(track, kScratch);
     if (v == 0 && h.to == 0 && h.now == 0.0f) return 0.0f;
-    if (track == hand_live_ || moved_now(kColStrip + strip_lane(track, kScratch)) == kNoMovement) h.now = h.from = float(v), h.gone = 1.0f;   // (the hand itself: at once)
+    if (live || moved_now(kColStrip + strip_lane(track, kScratch)) == kNoMovement) h.now = h.from = float(v), h.gone = 1.0f;   // (the hand itself: at once)
     else if (v != h.to) h.from = h.now, h.gone = 0.0f;
     h.to = v;
     if (h.gone < 1.0f) {

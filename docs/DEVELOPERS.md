@@ -500,7 +500,8 @@ Detents filed while `update()` wasn't called (Enaga's menu open) are dropped.
 
 Asking a tester for photos of a screen is slow and loses what happened just before. EasyDAW keeps a small text
 journal in RAM (24 KB ring, about 5 minutes: each encoder reading with its gap and step, the load of each track and
-effect every 2 s with its peak and the clicks, each track's settings not at their default) and writes it whole to
+effect every 2 s with its peak and the clicks, each track's settings not at their default; and apart, so that nothing
+pushes it out, a P line each time blocks were lost: when, how many, the song, the screen) and writes it whole to
 `DEBUG.TXT` in the app's folder on the SD card, **only while the music is stopped** (a card write during play could
 cost a click) and at most every 5 s. The tester plays, stops, and hands over the card; the file tells you what the
 hand did and what the processor felt. Cost: a few integer-to-text copies per event, nothing in the audio path. See

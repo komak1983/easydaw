@@ -1122,6 +1122,7 @@ public:
         const int l = strip_lane(track, k);
         if (l < 0) return;
         strip_val_[l] = int8_t(strip_clamp(l, v));
+        if (l >= kVaryLane) own_changed();
         strip_serial_ = strip_serial_ + 1;
     }
     int strip_movement(int track, int k, int step) const {
@@ -1129,6 +1130,8 @@ public:
         return l < 0 || step < 0 || step >= kMaxSteps ? kNoMovement : l >= kVaryLane ? int(pat_->strip_mv_[l][step]) : moved(kColStrip + l, step);
     }
     int strip_at(int track, int k, int step) const {
+        const int l = strip_lane(track, k);
+        if (l >= kVaryLane && at_rest(l)) return 0;
         const int m = strip_movement(track, k, step);
         return m != kNoMovement ? m : strip_get(track, k);
     }
@@ -1145,6 +1148,7 @@ public:
         if (l < 0 || step < 0 || step >= kMaxSteps) return;
         pat_->strip_mv_[l][step] = int8_t(strip_clamp(l, v));
         if (l < kVaryLane) col_put(kColStrip + l, step, pat_->strip_mv_[l][step]);
+        else own_changed();
         strip_serial_ = strip_serial_ + 1;
     }
     void clear_strip_movement(int track, int k, int step) {
@@ -1212,7 +1216,7 @@ public:
         for (int l = 0; l < kSynthLanes; l++) if (synth_val_[l] != in[l]) synth_val_[l] = in[l], synth = true;
         for (int l = 0; l < kStripLanes; l++) if (strip_val_[l] != in[kSynthLanes + l]) strip_val_[l] = in[kSynthLanes + l], strip = true;
         if (synth) synth_serial_ = synth_serial_ + 1;
-        if (strip) strip_serial_ = strip_serial_ + 1;
+        if (strip) strip_serial_ = strip_serial_ + 1, own_changed();
     }
     // A BLOCS.BIN kept before the PISTE settings: its size, and its blocks moved to their places now (no movements).
     // (before: 0, before each drum's VARIATION and SWING; 1, before the drum kit's lanes; 2, before VARIATION MIDI and ANNEAU too; 3, before the octave pages too; 4, before PISTE too.)
@@ -2272,7 +2276,18 @@ private:
     void col_changed() {                               // main context: the tables changed wholesale
         col_drop_ = true;
         col_head_ = -1;
+        own_changed();
     }
+    // Each drum's VARIATION and SWING, 41 lanes a drums' step reads: which are at rest (0, no movement), found again a few a
+    // block after a change, so that a step reads one line for them all, not one or two for each.
+    static constexpr int kOwnLanes = kStripLanes - kVaryLane;
+    void own_changed() { own_serial_ = own_serial_ + 1; }
+    bool at_rest(int l) const { return own_seen_ == own_serial_ && !own_[l - kVaryLane]; }
+    void look_own();
+    uint8_t own_[kOwnLanes] = {};
+    volatile uint32_t own_serial_ = 1, own_seen_ = 0;  // (seen: the change own_ was made after; another since: every lane is read)
+    uint32_t own_pass_ = 0;
+    int own_at_ = 0;                                   // the pass under way: its next lane
     void col_turn(int head);
     void sync_column();
     int8_t col_[kColAll], next_[kColAll];              // (col_: set in the constructor)

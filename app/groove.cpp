@@ -2993,6 +2993,15 @@ void Groove::warm_steps(const enaga::clock::Tick *ticks, uint32_t tick_count) {
 #endif
 }
 
+// The drums' own lanes at rest (at_rest): 8 a block until all are seen.
+void Groove::look_own() {
+    const uint32_t now = own_serial_;
+    if (own_pass_ != now) own_pass_ = now, own_at_ = 0;
+    for (int k = 0; k < 8 && own_at_ < kOwnLanes; k++, own_at_++)
+        own_[own_at_] = strip_val_[kVaryLane + own_at_] != 0 || any_moved(pat_->strip_mv_[kVaryLane + own_at_], kMaxSteps);
+    if (own_at_ >= kOwnLanes) own_seen_ = now;
+}
+
 // The swing for the beat that starts (from 0) or its second half (from its middle), so that one turned while playing neither
 // skips a step nor plays it twice. Swung (simon: more human, one knob), each late 16th is placed again, a tick (about 5 ms at
 // 120) early or late one time in four each way, so no two are quite the same; softer too (play_steps). Straight: on the grid.
@@ -5032,6 +5041,7 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
     for (int r = 0; r < kRows; r++)
         if (joins_[r] != joins_heard_[r] && join_loop(r)) joins_heard_[r] = joins_[r];
     if (running) warm_steps(ticks, tick_count);        // the next step's code, read ahead
+    if (own_seen_ != own_serial_) look_own();
 
     if (!chains_)
         for (uint32_t i = 0; i < frames; i++) send_l_[i] = send_r_[i] = verb_l_[i] = verb_r_[i] = 0.0f;

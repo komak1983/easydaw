@@ -261,6 +261,7 @@ easydaw_attack
 _ZNK7easydaw6Groove7mod_nowEii
 easydaw_hand_pull
 _ZN7easydaw6Groove10warm_stepsEPK16enaga_clock_tickm
+_ZN7easydaw6Groove8look_ownEv
 _ZN7easydaw6Groove10keep_movesEi
 easydaw_stem_bent
 _ZN7easydaw9ChipVoice8render24EPfmf

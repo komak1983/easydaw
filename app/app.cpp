@@ -2390,9 +2390,11 @@ public:
         }
         if (piano_here()) { draw_piano(canvas); return; }
         if (song_owner())                              // GLOBAL: an amp's grille cloth behind its knobs (simon)
-            for (int y = 28; y < 128; y++)
+            for (int y = 28; y < 128; y++) {
+                if ((y & 7) == 0) render_pending();
                 for (int x = 0; x < 128; x++)
                     if (((x + y) & 3) == 0 || ((x - y) & 3) == 0) canvas.pixel(x, y, ((x >> 1) + (y >> 1)) & 1 ? 6 : 4);
+            }
         // A group with nothing in it: why, in a line or two (simon: no arpeggio on the bass, say so).
         if (bank_target(bank, 0) < 0 && bank_target(bank, 1) < 0 && bank_target(bank, 2) < 0 && bank_target(bank, 3) < 0) {
             const char *one = "RIEN ICI", *two = "POUR CETTE PISTE";
@@ -2447,6 +2449,7 @@ public:
         if (three) draw_three(canvas, bank, style);
         const int seen = now_ < seen_until_ && seen_owner_ == assign_owner() ? seen_target_ : -1;
         for (int k = 0; k < 4; k++) {
+            render_pending();
             if (three && k == 3) break;                                       // (D: their picture)
             if (k == 3 && notes && arp_track() && (seen == 7 || seen == 11 || seen == kStripT + Groove::kArpSpeed)) {   // ARPEGE's three, turned: their picture over HUMAIN a moment
                 const int speed = target_value(kStripT + Groove::kArpSpeed);
@@ -5924,6 +5927,7 @@ public:
         const int chosen_row = selected_[track_];
 
         draw_top(canvas, playing);
+        render_pending();                      // (the screen in slices, the sound between: a whole frame ate its lead, GLOBAL lost blocks)
         if (mode_ == kOverview) {
             draw_overview(canvas);
             return;
@@ -5941,6 +5945,7 @@ public:
         constexpr int top = 20, row_h = 10;
         const int oct = shown_page();              // the pad and the piano: the octave page shown, the others' notes as lines
         for (int line = 0; line < kRows; line++) {
+            if (line & 1) render_pending();
             const int row = notes_up() ? kRows - 1 - line : line;
             const int y = top + line * row_h;
             const bool chosen = row == chosen_row;
@@ -6849,6 +6854,7 @@ private:
             }
         }
         for (int i = 0; i < kTrackCount; i++) {
+            render_pending();                  // (a track a slice)
             const int t = kTrackOrder[i], y = 17 + i * 14;
             bool lit = false;
             for (int r = 0; r < kRows; r++) lit = lit || now_ < flash_until_[t][r];

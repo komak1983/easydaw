@@ -46,6 +46,9 @@ tests on the device; replies to them are short and in simple French.
 - Two fingers at most; FUNC only for hidden shortcuts. Menus in blocks of 4 (UP/DOWN block, LEFT/RIGHT page).
   CLR, the same on every screen: once = the chosen thing (note, line, knob turned last), twice = automations, held = all the screen; twice and held always ask (`ask`), each goes through `clearing()` (undo, `Groove::Beside`) and says what went (`said`). Help screens show the main shortcut.
   In a list of sounds, UP/DOWN choose (and hear, stopped) and OK opens the sound's settings (`open_sound`, `open_recorded`, `loops_list`; simon, 23 Dec).
+- CLR with something held puts it back as made (simon, 23 Dec): a STEP (its A-D too), a pad (`kAskPad`: OK its settings and note, CLR its notes), a TRK
+  (`kAskStrip`; `Groove::settings_back`, `pad_back`: a new setting must go back there). The small point: `target_changed`, `changed_groups`.
+  An empty STEP held takes the nearest line's note (`take_note`), given back when let go. ROULEMENT and ACCELERE share `kRoll` (`roll_value`).
 - One rule for what a knob sets (simon, 23 Dec): a STEP held, that step; a pad held, that sound; nothing held, the whole track. The drums: the kit's
   knobs go over each drum's own (`kit()`, `Groove::kKit` lanes; `kit_k`, `kit_target`), recorded too; the top shows the drum's name or the kit's (`drum_shown`).
 - One way for every knob (simon, 23 Dec): left short, low, slow; right long, bright, fast (an amount: nothing on the left). The way wins over the name:

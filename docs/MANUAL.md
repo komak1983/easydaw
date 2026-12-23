@@ -92,13 +92,15 @@ Hold a `STEP`: the sequence stays on screen, the held step is framed and the tit
 | Page | A | B | C | D |
 |---|---|---|---|---|
 | **A NOTE** | `PITCH` | `NUDGE` (the note starts up to half a step early or late) | `SCL`: `GLOBAL`'s `SCALE` (a shortcut, the block's); voices: `START` (where it begins to read its sound) | `KEY`: `GLOBAL`'s `NOTE`; voices: `END` |
-| **B REPEAT** (not on the voices) | `ROLL` (number of hits) | `GATE` (over how many steps) | `SLOPE` (the hits fade or rise) | |
+| **B REPEAT** (not on the voices) | `ROLL` (number of hits) | `GATE` (over how many steps) | `SLOPE` (the hits fade or rise) | `SPEED` (the hits get closer to the right, further apart to the left, like a bouncing ball; 0 = even; `ROLL` first) |
 | **C ROW** (the row, in this bar) | `STEP` (a shorter row goes round on its own: polyrhythm) | `STRETCH` (the row fitted to the bar, up to 32 steps, 64 on the drums; 12 = triplets) | `SHIFT` (one step per detent; what goes out comes back on the other side) | `MIRROR` (the last step becomes the first) |
 | **D BAR** (all the rows) | `TRANSPOSE` (by one note of the scale; drums and voices: the sounds change rows) | `UP/DOWN` (the highest note becomes the lowest) | `SHIFT` (as in ROW) | `MIRROR` (in time, as in ROW) |
 
 **A step, a row or the whole bar**: the same keys set what the screen frames. With no page open, and in `A NOTE` and `B REPEAT`, `▲ / ▼`, `◀ / ▶`, `OCTAVE` and `VALUE` set the step held. In `C ROW`, the whole row shown; in `D BAR`, every note of the bar shown, those of the other octave pages too. The pitch moves for all the notes or for none (`TOO HIGH`, `TOO LOW`); length and velocity keep their differences for as long as you hold the `STEP`. The help band says `ALL THE ROW` or `ALL THE BAR`.
 
-Let go of the `STEP`: done. `CLR` while you hold it clears the step's settings; in `C ROW` or `D BAR`, those of the whole row or bar, after a question (the notes stay). `FUNC + CLR` undoes it. In a chord, only the note on the chosen row changes.
+Let go of the `STEP`: done. `CLR` while you hold it clears the step's settings, with what was turned on A-D for it; in `C ROW` or `D BAR`, those of the whole row or bar, after a question (the notes stay). `FUNC + CLR` undoes it. In a chord, only the note on the chosen row changes.
+
+**An empty `STEP` held**: if the chosen row has no note on that step but another row shown has one, that note is the one you set; with several, the nearest, below first. Let go, and the chosen row comes back. A short press still places a note on the chosen row.
 
 ### The MIDI menu
 
@@ -371,7 +373,17 @@ The same rule everywhere: **once** = what is chosen, at once; **twice** = the au
 | **Lists** (songs, sounds, recordings) | deletes what is chosen, after a question | | the same as once |
 | **Lists of instruments and kits** (`F8`) | nothing | nothing | nothing |
 
-Also: pad held + `CLR` = all that sound's notes, after a question; `STEP` held + `CLR` = that step's settings.
+**What you hold goes back to its default**:
+
+| Held | + `CLR` |
+|---|---|
+| a `STEP` | that step's settings; in `C ROW` or `D BAR`, the whole row's or bar's |
+| a pad | a question: `OK` = the pad to its default (its note back in the scale, its own settings too); `CLR` again = delete its notes; any other key = no |
+| a `TRK` | the whole track to its defaults, after a question, from any screen: MIDI, SYNTH, TRACK, volume, automations. The notes, the instrument and the recordings stay |
+
+Not touched: `TIME STRETCH`, `TRANSPOSE` and `MODE` of the recorded sounds (`F8`, page 2), and `KEY`'s `START` and `END`, placed around the sound as it is recorded.
+
+**The small dot**: it says a setting is no longer at its default. In the menu's bar, it is under the icon of that menu (MIDI, SYNTH, TRACK), and four small squares on the right show which group, laid out as knobs A-D; in the group, it is beside the knob's letter. An automation keeps its own sign.
 
 `FUNC + CLR` does not bring back what is a file: a song, a recorded sound, a recording. The question says so first: `(NO UNDO)`. The LOOPER's last take, or the last loop deleted, does come back with its sound.
 
@@ -400,10 +412,11 @@ Also: pad held + `CLR` = all that sound's notes, after a question; `STEP` held +
 | a pad | `▲ / ▼` | its note a semitone higher / lower (played and placed) |
 | a pad | `OCTAVE − / +` | its note an octave lower / higher (`TRK 2-4`, `KEY`) |
 | a pad | `STOP` / `PLAY` | pauses its note / brings it back (LOOPER: the loop, which comes back in place) |
-| a pad | `CLR` | all that sound's notes, after a question (nothing in `GLOBAL` or `F8`, where you do not see them) |
+| a pad | `CLR` | a question: `OK` = that pad to its default, `CLR` again = delete its notes (nothing in `GLOBAL` or `F8`, where you do not see them) |
 | a pad | `REC` | voices: records that pad (LOOPER: its loop) |
 | a pad | a knob turned | drums: that sound only |
 | a `TRK` | `STOP` / `PLAY` | mutes that track / brings it back, from any screen |
+| a `TRK` | `CLR` | all that track's settings to their defaults, after a question; its notes stay |
 | a `STEP` | `▲ / ▼`, `◀ / ▶` | the note a semitone higher / lower, its length |
 | a pad or a `STEP` | in `F8` too | the same gestures as on the sequence, except `CLR`, which does not touch the notes there (`FUNC` + `CLR` / `OK`: undo / redo) |
 | a `STEP` | `VALUE` turned | the note's velocity |

@@ -2223,6 +2223,8 @@ void every_check(Checks &t) {
             k.init();
             k.load_from(song, &was);
             const bool kept = k.perso_from() == 3 && k.degree(-1, 7) == kScales[3][7] - 12;
+            k.move_pad(-1, 4, 2), k.perso_back(4);
+            t.check("PERSO: one pad back, the others as they are", k.degree(-1, 4) == kScales[3][4] && k.degree(-1, 7) == kScales[3][7] - 12);
             k.perso_back();
             t.check("PERSO: back on the scale it came from, a track's own pad kept", kept && k.master(kMasterScale) == kScalePerso &&
                     k.degree(-1, 7) == kScales[3][7] && k.note(kBass, 2) == bass + 1);

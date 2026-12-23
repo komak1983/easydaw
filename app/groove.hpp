@@ -1481,7 +1481,7 @@ public:
     void clear_pads(int track);                        // that track's pads back on the song's PERSO
     bool pads_moved(int track) const;                  // some pad of that track is off the song's PERSO
     int perso_from() const;                            // the scale the live block's PERSO was made from
-    void perso_back();                                 // the song's 8 pads back on that scale (GAMME stays on PERSO, the tracks' own moves too)
+    void perso_back(int row = -1);                     // the song's 8 pads (or that one) back on that scale (GAMME stays on PERSO, the tracks' own moves too)
     int8_t *pads_memory() { return &perso_[0][0][0]; }
     static constexpr uint32_t pads_bytes() { return uint32_t(kBlocks * (1 + kTrackCount) * kRows); }
     uint32_t pads_serial() const { return pads_serial_; }

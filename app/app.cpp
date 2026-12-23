@@ -1857,11 +1857,12 @@ public:
         if (reset) piano_said();
     }
     // The piano on screen: what a reset did is said over it, not in the box, so that the pads are seen going back.
-    void piano_said() {
+    void piano_said(int row = -1) {
         if (!piano_here()) return;
         char text[22] = "PADS SUR ";
         const char *scale = kScaleNames[groove_.perso_from()];
         int n = 9;
+        if (row >= 0) copy_bytes(text, "PAD 1 SUR ", 11), text[4] = char('1' + row), n = 10;
         for (; *scale && n < 21; scale++) text[n++] = *scale;
         text[n] = 0;
         note_until_ = now_;
@@ -1869,6 +1870,11 @@ public:
     }
     // CLR once on 4 settings: the one turned last, as made (its automation gone too).
     void clear_touched() {
+        if (piano_here() && piano_pad_ >= 0) {         // the piano: the pad moved last, alone (held: the 8)
+            clearing("PAD", nullptr, [&]() { groove_.perso_back(piano_pad_); });
+            piano_said(piano_pad_);
+            return;
+        }
         const int four = clr_bank_ >= 0 ? clr_bank_ : int(kSongFour), k = four_knob_;
         if (four_ != four || (four != kSongFour && four_track_ != track_)) { said("TOURNE UN BOUTON,", "PUIS CLR: DEFAUT", false); return; }
         clear_knob(four, k);
@@ -3084,7 +3090,7 @@ public:
         const char *line[3];
         int n = 0;
         if (clr_down_ && !clr_used_) {                 // CLR down: what once, twice and held do here
-            line[n++] = clr_bank_ == kShapeFour ? "*LE BOUTON" : clr_bank_ >= 0 || mode_ == kOverview ? "*BOUTON \"AUTOS" : picked() ? "*NOTE \"AUTOS" : "*LIGNE \"AUTOS";
+            line[n++] = clr_bank_ == kShapeFour ? "*LE BOUTON" : piano_here() && piano_pad_ >= 0 ? "*CE PAD \"AUTOS" : clr_bank_ >= 0 || mode_ == kOverview ? "*BOUTON \"AUTOS" : picked() ? "*NOTE \"AUTOS" : "*LIGNE \"AUTOS";
             line[n++] = clr_bank_ >= 0 ? "=LES 4: DEFAUT" : mode_ == kOverview ? "=TOUT A ZERO" : "=LA MESURE";
         } else if (now_ < note_until_) {
             for (const char *l : note_) if (l) line[n++] = l;
@@ -5000,6 +5006,7 @@ public:
             tempo_until_ = now_ + 2000;                    // (shown large a moment: draw_top)
             return;
         }
+        if (encoder < 4) piano_pad_ = -1;
         if (encoder < 4 && step_held_ < 0 && !func_) four_ = pencil_synth() && bank_ < 0 ? 0 : four_shown(), four_knob_ = encoder, four_track_ = track_;
         if (pencil_synth() && encoder < 4) {           // the pencil on an instrument: its synthesis, group by group
             if (bank_ < 0) bank_ = clr_bank_ = 0;
@@ -8014,7 +8021,7 @@ private:
         }
         if (!groove_.move_pad(all ? -1 : track_, row, by)) { show_text("PAD: AU BOUT"); return; }
         const int velocity = pad_hit_vel_[row] > 0 ? pad_hit_vel_[row] : 100;   // (heard at once, held as it was)
-        if (all) { four_ = four_knob_ = 0, four_track_ = track_; hear_pad(row, velocity); return; }   // (the piano shows the rest; CLR once: GAMME's pads)
+        if (all) { piano_pad_ = row; hear_pad(row, velocity); return; }   // (the piano shows the rest; CLR once: that pad)
         groove_.hit(track_, row, velocity);
         if (said) return;
         char text[22] = "PERSO PAD 1: ";
@@ -8486,6 +8493,7 @@ private:
     int asking_ = 0;                            // a question on screen (Ask), 0: none
     const char *note_[3] = {};                   // the box at the bottom (said)
     uint32_t note_until_ = 0;
+    int piano_pad_ = -1;                           // GAMME PERSO's piano: the pad moved last, no knob turned since (CLR once: that one)
     int four_ = -1, four_knob_ = 0, four_track_ = 0;   // the knob turned last, and in which 4 shown (CLR once: that one)
     int ask_bank_ = -1, ask_track_ = 0, ask_mode_ = 0;   // where the question was asked
     uint32_t seen_fired_[kTrackCount][kRows] = {};

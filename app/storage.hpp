@@ -77,7 +77,8 @@ void save_clock_ms(const int *ms);
 void load_clock_ms(int *ms, int most);
 
 // The groove (steps, settings, movements), as MUSIQUE.BIN in the same folder. true if saved, or read whole.
-// The debug journal (DEBUG.TXT in the app's own folder, hidden from the songs): written whole.
+// The debug journal (DEBUG.TXT in the app's own folder, hidden from the songs): written whole. Those of the two times
+// the app was opened before are kept, as DEBUG1.TXT and DEBUG2.TXT.
 bool save_debug(const void *data, uint32_t bytes);
 bool save_bytes(const char *name, const void *data, uint32_t bytes);
 bool load_bytes(const char *name, void *data, uint32_t bytes);

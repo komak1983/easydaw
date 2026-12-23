@@ -45,6 +45,7 @@
 #include <enaga/sequencer.hpp>
 
 #include "ahead.hpp"
+#include "mic.hpp"
 #include "aside.hpp"
 #include "bounce.hpp"
 #include "shapes.hpp"
@@ -6641,7 +6642,7 @@ public:
             enaga::clock::Tick ticks[kAheadTicks / kJobBlocks];
             enaga::clock::State clock;                 // (the steps' clock, ahead of the one Enaga sends: app/lead.hpp)
             const uint32_t n = song_clock_.block(ticks, kAheadTicks / kJobBlocks, clock);
-            ahead_.file(in, ticks, n, clock);
+            ahead_.file(mic_.read(in), ticks, n, clock);
         }
         ahead_.settle();
         if (!ahead_.starving())                    // the main context busy elsewhere: computed here, as much as fits
@@ -9706,6 +9707,7 @@ private:
     bool help_enc_ = false;
     char chanson_[12] = {};                     // the LOOPER's pad 8: its recording's name (R001.WAV), none: empty
     Ahead ahead_;                             // the sound computed ahead (audio() files, the main context computes)
+    Mic mic_;                                 // (audio only) the input, without a hole
     enaga::wav::StreamPlayer chanson_player_;
     uint8_t *chanson_ring_ = nullptr;
     volatile bool chanson_on_ = false, chanson_ready_ = false, chanson_rewind_ = false, chanson_rec_ = false;

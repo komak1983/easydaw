@@ -379,6 +379,16 @@ bool save_debug(const void *data, uint32_t bytes) {
     char path[ENAGA_FILE_PATH_MAX + 1];
     slot_path(0, "DEBUG.TXT", path, sizeof path);
     enaga::files::make_folder(enaga::files::data_folder());
+    static bool kept = false;                          // the first since the app opened: the journals of the two times before go on as DEBUG1, DEBUG2
+    if (!kept) {
+        kept = true;
+        char one[ENAGA_FILE_PATH_MAX + 1], two[ENAGA_FILE_PATH_MAX + 1];
+        slot_path(0, "DEBUG1.TXT", one, sizeof one);
+        slot_path(0, "DEBUG2.TXT", two, sizeof two);
+        enaga::files::remove(two);                     // (rename never replaces; one missing: nothing to move)
+        enaga::files::rename(one, two);
+        enaga::files::rename(path, one);
+    }
     return enaga::files::save(path, data, bytes) >= 0;
 }
 

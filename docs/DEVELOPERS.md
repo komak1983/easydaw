@@ -453,6 +453,12 @@ No limiter behind the synthesis: it would only hide it.
 - **A take played along to the music comes back late** by everything between the ear and the memory: our loops came back
   6.7 ms late (322 frames) until the input's and the output's buffers and the player's own start were counted. To measure it, send a tone
   to the input in the emulator at a known instant and look where it is played: 0.02 ms now (the unit's converters not included).
+- **Enaga 1.0 gives `audio()` the wrong half of the input when its interrupt is a little late** (a loop that can't be interrupted, a busy
+  processor): it takes the buffer the DMA isn't in *at that moment*, so a block is left out or given twice, with no lost block counted and
+  nothing wrong in the sound that plays. Takes made while seven tracks played had 67 blocks given twice and 111 breaks, on the 64-frame grid.
+  `app/mic.hpp` reads the DMA's two buffers itself as one ring, always 20 frames behind it: no break, up to 38 frames late. It leaves the
+  input as Enaga gives it when it recognises neither buffer (USB, silence while the input changes, another Enaga). To check a take:
+  record noise and look for identical blocks and for jumps on the grid.
 - For a looper, let the microphone run in a ring all the time and cut the takes out of it afterwards: a take can start on a
   beat that has just gone by, and the next one follows without a gap (`app/takes.*`).
 
@@ -510,7 +516,8 @@ journal in RAM (24 KB ring, about 5 minutes: each encoder reading with its gap a
 effect every 2 s with its peak and the clicks, each track's settings not at their default; and apart, so that nothing
 pushes it out, a P line each time blocks were lost: when, how many, the song, the screen) and writes it whole to
 `DEBUG.TXT` in the app's folder on the SD card, **only while the music is stopped** (a card write during play could
-cost a click) and at most every 5 s. The tester plays, stops, and hands over the card; the file tells you what the
+cost a click) and at most every 5 s; the journals of the two sessions before stay beside it (`DEBUG1.TXT`, `DEBUG2.TXT`),
+so that opening the app again loses nothing. The tester plays, stops, and hands over the card; the file tells you what the
 hand did and what the processor felt. Cost: a few integer-to-text copies per event, nothing in the audio path. See
 `lg`, `log_save`, `log_load` in `app/app.cpp` and `save_debug` in `app/storage.cpp`.
 

@@ -241,7 +241,6 @@ void put_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey) 
 // Text on the screen, in the language chosen (lang.hpp: French as written, else its English): at x, centred on
 // mid, or ending at right.
 void say(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey) { put_text(canvas, x, y, tr(s), grey); }
-extern "C" { volatile int head_way = 0; }
 void say_mid(enaga::Canvas &canvas, int mid, int y, const char *s, uint8_t grey) {
     s = tr(s);
     put_text(canvas, mid - 3 * text_length(s), y, s, grey);
@@ -2290,9 +2289,7 @@ public:
             const char *own = "CETTE NOTE";
             for (int i = 0; own[i]; i++) title[i] = own[i], title[i + 1] = 0;
         }
-        if (head_way == 1) canvas.rect(0, 18, 128, 10, 1);
-        else if (head_way == 2) canvas.rect(0, 18, 128, 10, 6), canvas.rect(1, 19, 126, 8, 0);
-        else canvas.rect(0, 18, 128, 10, 4);
+        canvas.rect(0, 18, 128, 10, 6), canvas.rect(1, 19, 126, 8, 0);   // (a frame, no ground: read better on the unit, simon)
         if (bank == kBaseBank || bank == kStepBank) {
             say_mid(canvas, 64, 20, title, 15);
         } else {

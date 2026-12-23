@@ -127,14 +127,14 @@ int shape_at(int turn, const PictureValues &v) {
     const int pulse = t < edge ? 127 : -127, saw = 127 - t;
     if (v.c == 3) {
         const int thin = 128 - 120 * w / 127, tri = t < thin ? 254 * t / thin - 127 : 127 - 254 * (t - thin) / (256 - thin);
-        const int box = t < thin ? 127 : -127, noise = ((turn / 12 * 1103 + 57) * 211 >> 3) % 255 - 127;
+        const int box = t < thin ? 127 : -127, n = (turn + 32) / 11, noise = (((n * 7349) ^ (n * n * 421)) >> 2 & 255) - 128;
         return f <= 42 ? (tri * (42 - f) + box * f) / 42 : f <= 85 ? box : (box * (127 - f) + noise * (f - 85)) / 42;
     }
     if (v.c == 2) {
         const int at = 64 - 51 * f / 127, string = t < at ? 127 * t / at : t < 256 - at ? 127 - 254 * (t - at) / (256 - 2 * at) : -127 + 127 * (t - 256 + at) / at;
-        return (string * 127 + pulse * w / 2) / (127 + w / 2);
+        return (string * 127 + pulse * w) / (127 + w);
     }
-    if (v.c == 1) return ((wave(t) * (127 - f) + (t < 128 ? 127 : -127) * f) + pulse * w * 2 / 5) / (127 + w * 2 / 5);
+    if (v.c == 1) return ((wave(t) * (127 - f) + (t < 128 ? 127 : -127) * f) + pulse * w) / (127 + w);
     const int square = f + (127 - f) * least(w * 3, 127) / 127;
     return (saw * (127 - square) + pulse * square) / 127;
 }

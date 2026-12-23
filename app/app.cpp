@@ -6917,7 +6917,7 @@ private:
     // The help (F3): what the keys do on the screen it was opened from; FUNC tapped alone: what FUNC changes there.
     void help_lists(const char *const **main, const char *const **funcs) {
         static const char *const kDrumsH[] = {"BATTERIE (TRK1)", "PAD: JOUE UN SON", "HAUT/BAS: LIGNE (SON)",
-            "STEP: POSER UNE NOTE", "STEP=EDITION", "PAD=CE SON SEUL", "PAD+HAUT/BAS: 1/2 TON", "OCTAVE <>: PAS 17-64", "< >: NOTE SUIVANTE", "  A-D: LA REGLER", "  CLR: L'EFFACER", "CLR=LA MESURE",
+            "STEP: POSER UNE NOTE", "STEP=EDITION", "PAD=CE SON SEUL", "PAD+HAUT/BAS: 1/2 TON", "OCTAVE <>: PAS 17-64", "< >: NOTE SUIVANTE", "  A-D: LA REGLER", "  CLR: L'EFFACER", "CLR*LIGNE \"$", "CLR=LA MESURE",
             "SOUS ECRAN: MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "TRK ENCORE: MENU", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
         static const char *const kMelodicH[] = {"INSTRUMENT (TRK2-4)", "PAD: JOUE UNE NOTE", "STEP: POSE LA NOTE", "STEP=EDITION",
             "PAD+HAUT/BAS: 1/2 TON", "PAD+OCTAVE: SA NOTE", "OCTAVE <>: PAGE, PADS", "< >: NOTE SUIVANTE", "  A-D: LA REGLER", "TRK ENCORE: MENU", "F8: BASSE/PIANO/NAPPE",
@@ -6935,12 +6935,12 @@ private:
             "CLR: EFFACE LE REGL.", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "HAUT: COPIE MESURE", "BAS: COLLE MESURE", "< >: DOUBLE MESURE",
             "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER", "  REGLAGE TOURNE", "A-D=COMME AVANT", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", "VALUE: TEMPO", "PLAY TAPE: TAP TEMPO", nullptr};
-        static const char *const kTrackH[] = {"CRAYON (F8): INSTRU", "TRK2-4: TOUS LES SONS", "HAUT/BAS: UN PAR UN", "< >: FAMILLE", "OK: LE CHOISIR", "  ENCORE: SES REGLAGES",
+        static const char *const kTrackH[] = {"CRAYON (F8): INSTRU", "TRK2-4: TOUS LES SONS", "HAUT/BAS: UN PAR UN", "< >: FAMILLE", "OK: LE CHOISIR", "  ENCORE: LE REGLER",
             "PAD BATT.: SON PAD", "SON AU MICRO: PAGE 2", "  (SOUS ECRAN)", "  A ETIREMENT", "  B TRANSPOSE", "  C MODE", "  < > CALE AU TEMPS", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kTrackVoiceH[] = {"CRAYON (F8): LE SON", "LOOPER: LES 8 BOUCLES", "  HAUT/BAS: CHOISIR", "  OK: SES REGLAGES", "  CLR: L'EFFACER", "PAD: SON + REGLAGES", "A VOLUME  B DEBUT",
             "C FIN  D HAUTEUR", "A-D=DEFAUT", "CLR*LE BOUTON", "CLR\"$", "ENVERS: SYNTHESE, D", "SPLIT: < > UNE COUPE", "REC: ENREGISTRER", "SOUS ECRAN: PAGE 2", "  A ETIREMENT", "  B TRANSPOSE", "  C MODE", "  < > CALE AU TEMPS", "  D SUIT TEMPO", "  (LOOPER, WAV)", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kOverH[] = {"GLOBAL (F7)", "TRK*MUET =SOLO", "(LES PADS JOUENT)", "A-D*GROUPES", "  DU MORCEAU", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", "SOUS ECRAN: BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
-            "FUNC+BAS: COLLE BLOC", "VALUE: BOUCLE $", "  LE BLOC OU 1 A 16", "  MESURES, EN BOUCLE", "A, GAMME PERSO: PIANO", "  PAD+HAUT/BAS, OCT.", nullptr};
+            "FUNC+BAS: COLLE BLOC", "VALUE: BOUCLE $", "  LE BLOC OU 1 A 16", "  MESURES, EN BOUCLE", "A, GAMME PERSO: PIANO", "  PAD+HAUT/BAS, OCT.", "CLR*LE BOUTON", "CLR\"$", "CLR=TOUT A ZERO", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+< >: DOUBLER", "CLR: EFFACER",
             "VALUE: SON ICONE", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN: ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", "  DOSSIER + TRK7:", "  DANS LE LOOPER", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: SES REGLAGES",

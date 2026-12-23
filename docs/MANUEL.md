@@ -1,6 +1,8 @@
 # EasyDAW : le manuel
 
-Le [README](../README.md) suffit pour commencer. Ici, tout le détail, rangé comme le son voyage dans la machine : d'abord les **notes**, puis l'**instrument** qui les joue, puis les **effets de la piste**, puis **tout le morceau**, et enfin les **morceaux** sur la carte. À la fin, tous les raccourcis, triés par geste.
+[English](MANUAL.md) | **Français**
+
+Le [README](../README.fr.md) suffit pour commencer. Ici, tout le détail, rangé comme le son voyage dans la machine : d'abord les **notes**, puis l'**instrument** qui les joue, puis les **effets de la piste**, puis **tout le morceau**, et enfin les **morceaux** sur la carte. À la fin, tous les raccourcis, triés par geste.
 
 **Sommaire**
 
@@ -12,7 +14,7 @@ Le [README](../README.md) suffit pour commencer. Ici, tout le détail, rangé co
 6. [GLOBAL : tout le morceau](#6-global--tout-le-morceau)
 7. [MORCEAUX : la carte SD](#7-morceaux--la-carte-sd)
 8. [Les raccourcis, triés](#8-les-raccourcis-triés)
-9. [Carte détaillée des touches](#9-carte-détaillée-des-touches)
+9. [Touche par touche](#9-touche-par-touche)
 
 ---
 
@@ -223,9 +225,9 @@ Le troisième étage : ce qui arrive au son après l'instrument. Le menu est **l
 
 L'ordre dans lequel les effets s'enchaînent change beaucoup le son : une disto avant un filtre n'a pas la même couleur qu'après. Beaucoup de logiciels laissent le choisir ; EasyDAW le fige, pour rester simple. Voici le chemin du son, de haut en bas :
 
-![L'ordre des effets : instrument, grain fort, mouvement, filtre, saturation, rythme, égaliseur, grain fin, compression, mix, envois, puis les effets du morceau et le master](img/ordre-des-effets.png)
+![L'ordre des effets : instrument, grain fort, mouvement, filtre, saturation, rythme, égaliseur, grain fin, compression, mix, envois, puis les effets du morceau et le master](img/ordre-des-effets.svg)
 
-En bref : le grain fort (CRUNCH, ECRASE) et le FLANGER passent avant le filtre, qui les adoucit ; DISTO et RADIO après, pour salir le filtre. Puis le rythme, l'égaliseur pour corriger, le LOFI gardé tel quel (jamais refiltré) et COMPRESSE en dernier, juste avant le mix. Les envois (REVERB, DELAI) partent après le volume de la piste. Sur les voix, le FLOU vient juste après la voix : son nuage passe dans tous les effets de la piste. Sur la batterie, GRAVE et AIGU restent sur chaque son. Le master commence par un coupe-bas de sécurité (20 Hz, pente raide) et finit toujours par le limiteur : le son ne craque jamais à la sortie.
+En bref : le grain fort (`CRUNCH`, `ECRASE`), le `FLANGER` et le `WAH` des basses passent avant le filtre, qui les adoucit ; `DISTO` et la petite radio (`LOFI` au-delà du milieu) après, pour salir le filtre. Puis le rythme, l'égaliseur pour corriger, la cassette de `LOFI` gardée telle quelle (jamais refiltrée) et `COMPRESSE` en dernier, juste avant le mix. Les envois (`> REVERB`, `> DELAI`) partent après le volume de la piste. Sur les voix, le `FLOU` vient juste après la voix : son nuage passe dans tous les effets de la piste. Sur la batterie, `GRAVE` et `AIGU` agissent sur chaque son, et `PUNCH` vient en dernier, sur tout le kit. Le master commence par un coupe-bas de sécurité (20 Hz, pente raide) et finit toujours par le limiteur, qui retient les crêtes.
 
 ### Le mix de la piste (`VALUE`)
 
@@ -313,7 +315,8 @@ En bas de `GLOBAL`, la ligne qui commence par l'icône des automations montre un
 ## 7. MORCEAUX : la carte SD
 
 - **`F4` : les morceaux** (en bas, la barre des 2 pages : morceaux / enregistrements, les touches sous l'écran) : 64 places (4 banques de 16, comme les `STEP`). `STEP` ou `OK` ouvre un morceau (celui en cours est gardé ; pendant la lecture, ça la couperait : appuyer deux fois), les flèches parcourent les banques.
-- **Quand la carte est écrite** : jamais pendant la lecture. Un son enregistré en jouant attend en mémoire (`GARDE AU STOP`) ; `STOP`, ou changer de morceau, écrit tout. Attendre 2 ou 3 secondes après `STOP` avant d'éteindre. Changer de morceau n'ouvre l'autre qu'une fois tout écrit ; si la carte refuse, `PAS SAUVE: ENCORE` : le morceau reste là, appuyer encore l'ouvre quand même (ce qui n'est pas écrit est perdu).
+- **Quand la carte est écrite** : jamais pendant la lecture, sauf si tu enregistres directement dessus (`CHANSON`, ou `FUNC + REC`). Un son enregistré en jouant attend en mémoire (`GARDE AU STOP`) ; `STOP`, ou changer de morceau, écrit tout. Attendre 2 ou 3 secondes après `STOP` avant d'éteindre. Changer de morceau n'ouvre l'autre qu'une fois tout écrit ; si la carte refuse, `PAS SAUVE: ENCORE` : le morceau reste là, appuyer encore l'ouvre quand même (ce qui n'est pas écrit est perdu).
+- **Après un arrêt brutal** de l'appli, tant que la machine est restée allumée : rouvre EasyDAW, il propose de retrouver le morceau (`ARRET BRUTAL`, `RETROUVER MORCEAU ?`), même ce qui n'était pas encore écrit. `OK` = oui : il revient sur une place libre, celui de la carte ne change pas. `CLR` = non. Une machine éteinte, elle, a tout oublié depuis le dernier `STOP`.
 - **Tes préférés** : `VALUE` tourné sur un morceau lui donne une icône (étoile, cœur, flamme, éclair, sourire, ou aucune), affichée dans sa case.
 - **Copier** : `FUNC + ▲` copie le morceau choisi, `FUNC + ▼` le colle à la place choisie en demandant quoi : `◀` les **NOTES**, `▶` les **REGLAGES** (sons, effets, mix), `▼` **TOUT** (une place déjà prise demande d'appuyer encore). `FUNC + ◀ / ▶` double le morceau sur la place d'à côté.
 - **Exporter pour Ableton (ou un autre logiciel)** : `REC` sur un morceau, puis `OK`. L'appli range dans un dossier un WAV par piste, plus le mix entier : `ENAGA/DATA/EASYDAW/EXPORT/M03_01 120BPM/`, avec `0-MIX.WAV`, `1-BATTERIE.WAV`, `2-BASSE.WAV`... (le numéro du morceau, celui de l'export, le tempo ; le numéro de la piste sur les pads et son instrument).
@@ -334,7 +337,7 @@ En bas de `GLOBAL`, la ligne qui commence par l'icône des automations montre un
   - Un fichier par pad, dans l'ordre des noms. Le `LOOPER` a 7 pads (le 8 est `CHANSON`) : s'il y a plus de fichiers, l'écran le dit et prend les 7 premiers.
   - WAV mono ou stéréo, 16 ou 24 bits, 44,1 ou 48 kHz, courts ou longs. Chaque son est lu du début à la fin.
   - Des fichiers tous de la même longueur suivent le tempo (celui écrit dans le nom du dossier, comme `JAM 100BPM`, sinon celui du morceau) ; de longueurs différentes, non. `SUIT TEMPO` change ça pad par pad.
-- **Ce qui sort, en direct** : `FUNC + REC` (de l'écran de la piste), puis `PLAY` lance l'enregistrement, `STOP` le finit. Les fichiers se retrouvent dans `F4`, page 2.
+- **Ce qui sort, en direct** : `FUNC + REC` (de l'écran de la piste, de `GLOBAL` ou de `F8`), puis `PLAY` lance l'enregistrement, `STOP` le finit (3 minutes au plus). Les fichiers se retrouvent dans `F4`, page 2.
 - **`F4`, puis une touche sous l'écran : les enregistrements** (WAV) : `▲ / ▼` choisir, `OK` écouter, le bouton A = à partir de quelle seconde, VALUE tourné = son icône (comme un morceau), VALUE appuyé = renommer, un `TRK 5-7` = le charger sur cette piste (LOOPER : puis toucher un pad).
 - **Annuler / refaire** : `FUNC + CLR` annule, `FUNC + OK` refait (10 fois). Chaque annulation agit dans le bloc où tu avais fait le changement ; si ce n'est pas celui qu'on entend, l'écran dit lequel.
 - Dans les listes (morceaux, sons, enregistrements), **`CLR`** supprime ce qui est choisi, toujours après une question.
@@ -353,7 +356,7 @@ Partout la même règle : **une fois** = ce qui est choisi, tout de suite ; **de
 |---|---|---|---|
 | **Écran de la piste** | la note choisie avec `◀ / ▶`, sinon la ligne choisie (mesure et page affichées) | les automations de toute la piste (les notes gardent hauteur, durée, force) | toutes les notes de la mesure affichée |
 | **4 réglages affichés** (groupe A-D, crayon `F8`, page d'une voix) | le dernier bouton tourné revient à sa valeur par défaut | les automations de ces 4 réglages | ces 4 réglages par défaut |
-| **`GLOBAL`** | le dernier bouton tourné revient à sa valeur par défaut | toutes les automations de `GLOBAL` | les réglages de `GLOBAL` à zéro (les notes restent) |
+| **`GLOBAL`** | le dernier bouton tourné revient à sa valeur par défaut | toutes les automations de `GLOBAL` | les réglages de `GLOBAL` à zéro (les notes restent ; `GAMME`, `NOTE` et `TEMPO` reviennent comme à l'ouverture du morceau) |
 | **Listes** (morceaux, sons, enregistrements) | supprime ce qui est choisi, après une question | | pareil qu'une fois |
 | **Listes d'instruments et de kits** (`F8`) | rien | rien | rien |
 
@@ -408,20 +411,40 @@ Et : pad tenu + `CLR` = toutes les notes de ce son, après une question ; `STEP`
 | `▶` / `◀` | doubler la mesure sur la suivante / précédente | doubler le bloc | doubler le morceau à côté |
 | `CLR` / `OK` | annuler / refaire | annuler / refaire | |
 | `A`-`D` | mettre le dernier réglage tourné sur ce bouton (tenu : le libérer) | pareil | |
-| `REC` | enregistrer ce qui sort en WAV (`PLAY` lance, `STOP` finit) | | |
+| `REC` | enregistrer ce qui sort en WAV (`PLAY` lance, `STOP` finit) | pareil | |
 | `VALUE` tourné | le **tempo** | pareil | pareil |
 | `PLAY` tapé en rythme | **TAP TEMPO** : le tempo suit les taps (dès le 2e), sans lancer la musique | pareil | pareil |
 
 ### L'aide
 
-`F3` allume ou éteint le **bandeau d'aide** : deux lignes en haut de l'écran, sur toutes les pages, qui disent ce que font les touches ici. Il suit ce qu'on tient : `STEP`, un pad (une seconde), `TRK`, `FUNC` ont chacun leurs gestes. Il prend la place du nom de la piste et de son volume, qui reviennent un instant quand on les change ; la lecture reste en petit à droite (dans `GLOBAL`, le tempo aussi). Il est allumé la première fois ; ensuite l'appli garde ton choix. Dans toute l'aide, un signe dit comment appuyer : **une flèche vers le bas** sur une touche = une fois, **deux flèches** = deux fois, **une flèche et une longue touche** = tenu (l'écran d'ouverture et la première ligne du manuel le rappellent). **Une petite courbe avec ses points** = les automations, partout où l'écran en parle : à côté d'un bouton qui bouge, dans `GLOBAL`, dans l'aide et les questions. Dans un menu `A`-`D`, il rappelle que `TRK` change de menu, que `TRK` tenu en sort et qu'une lettre tenue remet le réglage de ce bouton par défaut; si un des réglages affichés a des automations, il montre plutôt comment les enlever (`CLR` deux fois).
+`F3` allume ou éteint le **bandeau d'aide** : deux lignes en haut de l'écran, sur toutes les pages, qui disent ce que font les touches ici. Il suit ce qu'on tient : `STEP`, un pad (une seconde), `TRK`, `FUNC` ont chacun leurs gestes. Il prend la place du nom de la piste et de son volume, qui reviennent un instant quand on les change ; la lecture reste en petit à droite (dans `GLOBAL`, le tempo aussi). Il est allumé la première fois ; ensuite l'appli garde ton choix. Dans toute l'aide, un signe dit comment appuyer : **une flèche vers le bas** sur une touche = une fois, **deux flèches** = deux fois, **une flèche et une longue touche** = tenu (l'écran d'ouverture et la première ligne du manuel le rappellent). **Une petite courbe avec ses points** = les automations, partout où l'écran en parle : à côté d'un bouton qui bouge, dans `GLOBAL`, dans l'aide et les questions. Dans un menu `A`-`D`, il rappelle que `TRK` change de menu, que `TRK` tenu en sort et qu'une lettre tenue remet le réglage de ce bouton par défaut ; si un des réglages affichés a des automations, il montre plutôt comment les enlever (`CLR` deux fois).
 
 `F3` tenu ouvre le **manuel** de l'écran où l'on est, avec ses raccourcis `FUNC` et ceux de partout ; `▲ / ▼` le font défiler, `F3` encore le ferme. Dans le manuel, `VALUE` change la langue (français / anglais) ; tourner `A-D` ouvre le test des boutons (les crans reçus de la machine, le temps entre eux ; `▲ / ▼` revient au manuel). La charge du processeur n'est plus à l'écran, sauf une petite puce en haut à droite quand il arrive au bout (plus de 75 % pendant quelques secondes) : n'ajoute plus rien, ou enlève un effet, elle s'en va toute seule. La charge est notée dans le journal de la carte (`DEBUG.TXT`), écrit à chaque arrêt.
 
 ---
 
-## 9. Carte détaillée des touches
+## 9. Touche par touche
 
-Chaque touche, en appui court, long et avec FUNC. Les boutons A-D écran par écran sont sur [la carte des encodeurs](carte-encodeurs.html).
+![Qui fait quoi : la rangée du haut choisit la piste, celle du bas joue, les STEP posent les notes, et les touches principales](img/commandes.svg)
 
-![Chaque touche : appui court, appui long, avec FUNC](img/commandes-detail.png)
+| Touche | Appui court | Tenue | Avec `FUNC` |
+|---|---|---|---|
+| `FUNC` | les raccourcis `FUNC` de l'écran | + une touche : son raccourci | |
+| `REC` | enregistrer les pads et les boutons ; `F4` : exporter le morceau | un son au micro | enregistrer ce qui sort (`PLAY` lance, `STOP` finit) |
+| `F3` | le bandeau d'aide, allumé ou éteint | le manuel de l'écran | |
+| `F4` | les morceaux ; sous l'écran, page 2 : enregistrements et exports | | |
+| `PLAY` | lancer ; en lecture : tout ce qui est coupé revient | | tapé en rythme : le tempo |
+| `STOP` | arrêter, et écrire sur la carte | | |
+| `F7` | `GLOBAL` : tout le morceau | | |
+| `F8` | le son de la piste ; sous l'écran, page 2 : étirer, transposer | les sons enregistrés du morceau | |
+| Les 2 touches sous l'écran | la mesure ; `GLOBAL` : le bloc ; listes : la page | | |
+| `▲ / ▼` | la ligne (un son, une note) ; listes : choisir | la note monte ou descend, avec un pad ou un `STEP` tenu | copier / coller |
+| `◀ / ▶` | la note d'avant / d'après ; listes : la famille | | doubler avant / après |
+| `OK` | ajouter ou enlever une mesure ; `GLOBAL` : le bloc allumé ou coupé ; listes : choisir ; question : oui | | refaire |
+| `CLR` | effacer ce qui est choisi ; deux fois : les automations | tout l'écran | annuler |
+| `VALUE` | tourné : le volume de la piste (`GLOBAL` : la durée des automations) ; appuyé : le mix | | tourné : le tempo |
+| `A` `B` `C` `D` | tournés : 4 réglages ; appuyés, dans un menu : ouvrir ou fermer un groupe | ce réglage par défaut | y mettre le dernier réglage tourné ; tenu : celui de départ |
+| `STEP 1-16` | poser ou enlever la note ; `F4` : ouvrir un morceau | régler cette note seule | |
+| `OCTAVE − / +` | l'octave des pads et la page ; batterie : pas 17 à 64 | | |
+| `TRK 1-7` (rangée du haut) | choisir la piste ; encore : ses menus ; `GLOBAL` : muette ou non | fermer les menus ; `GLOBAL` : solo | |
+| Les 8 pads (rangée du bas) | jouer | + une autre touche : [les gestes à deux](#tenir-une-touche-et-en-toucher-une-autre) | |

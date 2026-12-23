@@ -33,7 +33,7 @@ tests on the device; replies to them are short and in simple French.
   CI installs it; GCC builds them without it). A new hot loop goes there (no branch/call/divide inside), its name in `[hot]`.
 - `tools/build.py`, `tools/hot_text.txt`: the device build and its link order. `docs/DEVELOPERS.md`: speed notes for any Enaga app.
 - `app/tests/groove.cpp`, `app/tests/recorder.cpp`: host tests (engine only; app.cpp is checked by the device build).
-- `docs/plan-touches.html`: key map (also an artifact); `web/index.html`: browser try page; `README.md`: user guide (French).
+- `docs/plan-touches.html`: key map (also an artifact); `web/index.html`: browser try page; `README.md` (English, shown first) and `README.fr.md` (French): the same guide, change both; screens in `docs/img/en/` and `docs/img/`. `docs/img/ecran-batterie.png` is the cover altstrument.org shows (read from main): keep its name.
 
 ## Rules from the owner
 - Robert Taylor's credit for the English translation (README "Merci", top of `lang_en.inc`) stays forever.

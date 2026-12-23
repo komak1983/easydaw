@@ -1,73 +1,106 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="860" height="430" viewBox="0 0 860 430" font-family="Helvetica, Arial, sans-serif">
-<rect x="0" y="0" width="860" height="430" rx="24" fill="#24242c"/>
-<text x="30" y="40" fill="#fff" font-size="20" font-weight="bold">EasyDAW sur la SmplTrek : qui fait quoi</text>
-<text x="30" y="80" fill="#bbb" font-size="14">Rangée du haut (TRK 1 à 7) : choisir la piste (aux couleurs de l'arc-en-ciel ; une piste muette est blanche)</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="560" viewBox="0 0 860 560" font-family="Helvetica, Arial, sans-serif">
+<rect x="0" y="0" width="860" height="560" rx="24" fill="#24242c"/>
+<text x="30" y="40" font-size="20" fill="#fff" font-weight="bold">EasyDAW sur la SmplTrek : qui fait quoi</text>
+<text x="30" y="80" font-size="14" fill="#bbb">Rangée du haut (TRK 1 à 7) : choisir la piste. Une piste muette est blanche.</text>
 <rect x="30" y="92" width="105" height="56" rx="10" fill="#e74c3c" fill-opacity="0.85"/>
-<text x="82" y="115" text-anchor="middle" font-size="13" fill="#111">TRK 1</text>
-<text x="82" y="136" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">BATTERIE</text>
+<text x="82" y="115" font-size="13" fill="#111" text-anchor="middle">TRK 1</text>
+<text x="82" y="136" font-size="14" fill="#111" text-anchor="middle" font-weight="bold">BATTERIE</text>
 <rect x="145" y="92" width="105" height="56" rx="10" fill="#ff8c1a" fill-opacity="0.85"/>
-<text x="197" y="115" text-anchor="middle" font-size="13" fill="#111">TRK 2</text>
-<text x="197" y="136" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">BASSE</text>
+<text x="197" y="115" font-size="13" fill="#111" text-anchor="middle">TRK 2</text>
+<text x="197" y="136" font-size="14" fill="#111" text-anchor="middle" font-weight="bold">BASSE</text>
 <rect x="260" y="92" width="105" height="56" rx="10" fill="#f1c40f" fill-opacity="0.85"/>
-<text x="312" y="115" text-anchor="middle" font-size="13" fill="#111">TRK 3</text>
-<text x="312" y="136" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">PIANO</text>
+<text x="312" y="115" font-size="13" fill="#111" text-anchor="middle">TRK 3</text>
+<text x="312" y="136" font-size="14" fill="#111" text-anchor="middle" font-weight="bold">PIANO</text>
 <rect x="375" y="92" width="105" height="56" rx="10" fill="#2ecc71" fill-opacity="0.85"/>
-<text x="427" y="115" text-anchor="middle" font-size="13" fill="#111">TRK 4</text>
-<text x="427" y="136" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">NAPPE</text>
+<text x="427" y="115" font-size="13" fill="#111" text-anchor="middle">TRK 4</text>
+<text x="427" y="136" font-size="14" fill="#111" text-anchor="middle" font-weight="bold">NAPPE</text>
 <rect x="490" y="92" width="105" height="56" rx="10" fill="#5dade2" fill-opacity="0.85"/>
-<text x="542" y="115" text-anchor="middle" font-size="13" fill="#111">TRK 5</text>
-<text x="542" y="136" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">SPLIT</text>
+<text x="542" y="115" font-size="13" fill="#111" text-anchor="middle">TRK 5</text>
+<text x="542" y="136" font-size="14" fill="#111" text-anchor="middle" font-weight="bold">SPLIT</text>
 <rect x="605" y="92" width="105" height="56" rx="10" fill="#2f5fe0" fill-opacity="0.85"/>
-<text x="657" y="115" text-anchor="middle" font-size="13" fill="#fff">TRK 6</text>
-<text x="657" y="136" text-anchor="middle" font-size="14" font-weight="bold" fill="#fff">KEY</text>
+<text x="657" y="115" font-size="13" fill="#fff" text-anchor="middle">TRK 6</text>
+<text x="657" y="136" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold">KEY</text>
 <rect x="720" y="92" width="105" height="56" rx="10" fill="#9b59b6" fill-opacity="0.85"/>
-<text x="772" y="115" text-anchor="middle" font-size="13" fill="#111">TRK 7</text>
-<text x="772" y="136" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">LOOPER</text>
-<text x="30" y="180" fill="#bbb" font-size="14">Rangée du bas (8 pads) : jouer les 8 sons ou les 8 notes de la piste</text>
-<rect x="30" y="192" width="90" height="50" rx="10" fill="#555" />
-<text x="75" y="223" text-anchor="middle" font-size="15" fill="#fff">1</text>
-<rect x="130" y="192" width="90" height="50" rx="10" fill="#555" />
-<text x="175" y="223" text-anchor="middle" font-size="15" fill="#fff">2</text>
-<rect x="230" y="192" width="90" height="50" rx="10" fill="#555" />
-<text x="275" y="223" text-anchor="middle" font-size="15" fill="#fff">3</text>
-<rect x="330" y="192" width="90" height="50" rx="10" fill="#555" />
-<text x="375" y="223" text-anchor="middle" font-size="15" fill="#fff">4</text>
-<rect x="430" y="192" width="90" height="50" rx="10" fill="#555" />
-<text x="475" y="223" text-anchor="middle" font-size="15" fill="#fff">5</text>
-<rect x="530" y="192" width="90" height="50" rx="10" fill="#555" />
-<text x="575" y="223" text-anchor="middle" font-size="15" fill="#fff">6</text>
-<rect x="630" y="192" width="90" height="50" rx="10" fill="#555" />
-<text x="675" y="223" text-anchor="middle" font-size="15" fill="#fff">7</text>
-<rect x="730" y="192" width="90" height="50" rx="10" fill="#555" />
-<text x="775" y="223" text-anchor="middle" font-size="15" fill="#fff">8</text>
-<rect x="30" y="270" width="140" height="24" rx="6" fill="#3d3d4a"/>
-<text x="100" y="287" text-anchor="middle" font-size="13" font-weight="bold" fill="#fff">PLAY / STOP</text>
-<text x="180" y="287" font-size="13" fill="#ddd">jouer, arrêter</text>
-<rect x="445" y="270" width="140" height="24" rx="6" fill="#3d3d4a"/>
-<text x="515" y="287" text-anchor="middle" font-size="13" font-weight="bold" fill="#fff">REC</text>
-<text x="595" y="287" font-size="13" fill="#ddd">enregistrer pads et boutons ; tenu : micro</text>
-<rect x="30" y="301" width="140" height="24" rx="6" fill="#3d3d4a"/>
-<text x="100" y="318" text-anchor="middle" font-size="13" font-weight="bold" fill="#fff">STEP 1-16</text>
-<text x="180" y="318" font-size="13" fill="#ddd">poser les notes ; tenu : régler la note</text>
-<rect x="445" y="301" width="140" height="24" rx="6" fill="#3d3d4a"/>
-<text x="515" y="318" text-anchor="middle" font-size="13" font-weight="bold" fill="#fff">A B C D</text>
-<text x="595" y="318" font-size="13" fill="#ddd">4 réglages ; hors menu : libres</text>
-<rect x="30" y="332" width="140" height="24" rx="6" fill="#3d3d4a"/>
-<text x="100" y="349" text-anchor="middle" font-size="13" font-weight="bold" fill="#fff">VALUE</text>
-<text x="180" y="349" font-size="13" fill="#ddd">volume ; appuyé : mix de la piste</text>
-<rect x="445" y="332" width="140" height="24" rx="6" fill="#3d3d4a"/>
-<text x="515" y="349" text-anchor="middle" font-size="13" font-weight="bold" fill="#fff">TRK encore</text>
-<text x="595" y="349" font-size="13" fill="#ddd">menus PISTE, SYNTHESE, MIDI</text>
-<rect x="30" y="363" width="140" height="24" rx="6" fill="#3d3d4a"/>
-<text x="100" y="380" text-anchor="middle" font-size="13" font-weight="bold" fill="#fff">FUNC + A B C D</text>
-<text x="180" y="380" font-size="13" fill="#ddd">y ranger le dernier réglage tourné</text>
-<rect x="445" y="363" width="140" height="24" rx="6" fill="#3d3d4a"/>
-<text x="515" y="380" text-anchor="middle" font-size="13" font-weight="bold" fill="#fff">F3 / F4</text>
-<text x="595" y="380" font-size="13" fill="#ddd">aide / morceaux</text>
+<text x="772" y="115" font-size="13" fill="#111" text-anchor="middle">TRK 7</text>
+<text x="772" y="136" font-size="14" fill="#111" text-anchor="middle" font-weight="bold">LOOPER</text>
+<text x="30" y="180" font-size="14" fill="#bbb">Rangée du bas (8 pads) : jouer les 8 sons ou les 8 notes de la piste</text>
+<rect x="30" y="192" width="90" height="50" rx="10" fill="#555"/>
+<text x="75" y="223" font-size="15" fill="#fff" text-anchor="middle">1</text>
+<rect x="130" y="192" width="90" height="50" rx="10" fill="#555"/>
+<text x="175" y="223" font-size="15" fill="#fff" text-anchor="middle">2</text>
+<rect x="230" y="192" width="90" height="50" rx="10" fill="#555"/>
+<text x="275" y="223" font-size="15" fill="#fff" text-anchor="middle">3</text>
+<rect x="330" y="192" width="90" height="50" rx="10" fill="#555"/>
+<text x="375" y="223" font-size="15" fill="#fff" text-anchor="middle">4</text>
+<rect x="430" y="192" width="90" height="50" rx="10" fill="#555"/>
+<text x="475" y="223" font-size="15" fill="#fff" text-anchor="middle">5</text>
+<rect x="530" y="192" width="90" height="50" rx="10" fill="#555"/>
+<text x="575" y="223" font-size="15" fill="#fff" text-anchor="middle">6</text>
+<rect x="630" y="192" width="90" height="50" rx="10" fill="#555"/>
+<text x="675" y="223" font-size="15" fill="#fff" text-anchor="middle">7</text>
+<rect x="730" y="192" width="90" height="50" rx="10" fill="#555"/>
+<text x="775" y="223" font-size="15" fill="#fff" text-anchor="middle">8</text>
+<text x="30" y="274" font-size="14" fill="#bbb">STEP 1 à 16 : poser les notes de la ligne choisie, un pas par touche. Tenu : régler cette note.</text>
+<rect x="30" y="286" width="90" height="34" rx="8" fill="#d8d8e0"/>
+<text x="75" y="308" font-size="14" fill="#111" text-anchor="middle" font-weight="bold">1</text>
+<rect x="130" y="286" width="90" height="34" rx="8" fill="#3d3d4a"/>
+<text x="175" y="308" font-size="14" fill="#ddd" text-anchor="middle">2</text>
+<rect x="230" y="286" width="90" height="34" rx="8" fill="#3d3d4a"/>
+<text x="275" y="308" font-size="14" fill="#ddd" text-anchor="middle">3</text>
+<rect x="330" y="286" width="90" height="34" rx="8" fill="#3d3d4a"/>
+<text x="375" y="308" font-size="14" fill="#ddd" text-anchor="middle">4</text>
+<rect x="430" y="286" width="90" height="34" rx="8" fill="#d8d8e0"/>
+<text x="475" y="308" font-size="14" fill="#111" text-anchor="middle" font-weight="bold">5</text>
+<rect x="530" y="286" width="90" height="34" rx="8" fill="#3d3d4a"/>
+<text x="575" y="308" font-size="14" fill="#ddd" text-anchor="middle">6</text>
+<rect x="630" y="286" width="90" height="34" rx="8" fill="#3d3d4a"/>
+<text x="675" y="308" font-size="14" fill="#ddd" text-anchor="middle">7</text>
+<rect x="730" y="286" width="90" height="34" rx="8" fill="#3d3d4a"/>
+<text x="775" y="308" font-size="14" fill="#ddd" text-anchor="middle">8</text>
+<rect x="30" y="328" width="90" height="34" rx="8" fill="#d8d8e0"/>
+<text x="75" y="350" font-size="14" fill="#111" text-anchor="middle" font-weight="bold">9</text>
+<rect x="130" y="328" width="90" height="34" rx="8" fill="#3d3d4a"/>
+<text x="175" y="350" font-size="14" fill="#ddd" text-anchor="middle">10</text>
+<rect x="230" y="328" width="90" height="34" rx="8" fill="#3d3d4a"/>
+<text x="275" y="350" font-size="14" fill="#ddd" text-anchor="middle">11</text>
+<rect x="330" y="328" width="90" height="34" rx="8" fill="#3d3d4a"/>
+<text x="375" y="350" font-size="14" fill="#ddd" text-anchor="middle">12</text>
+<rect x="430" y="328" width="90" height="34" rx="8" fill="#d8d8e0"/>
+<text x="475" y="350" font-size="14" fill="#111" text-anchor="middle" font-weight="bold">13</text>
+<rect x="530" y="328" width="90" height="34" rx="8" fill="#3d3d4a"/>
+<text x="575" y="350" font-size="14" fill="#ddd" text-anchor="middle">14</text>
+<rect x="630" y="328" width="90" height="34" rx="8" fill="#3d3d4a"/>
+<text x="675" y="350" font-size="14" fill="#ddd" text-anchor="middle">15</text>
+<rect x="730" y="328" width="90" height="34" rx="8" fill="#3d3d4a"/>
+<text x="775" y="350" font-size="14" fill="#ddd" text-anchor="middle">16</text>
 <rect x="30" y="394" width="140" height="24" rx="6" fill="#3d3d4a"/>
-<text x="100" y="411" text-anchor="middle" font-size="13" font-weight="bold" fill="#fff">F7 / F8</text>
-<text x="180" y="411" font-size="13" fill="#ddd">GLOBAL (TRK = muet) / le son</text>
+<text x="100" y="411" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">PLAY / STOP</text>
+<text x="180" y="411" font-size="13" fill="#ddd">jouer, arrêter</text>
 <rect x="445" y="394" width="140" height="24" rx="6" fill="#3d3d4a"/>
-<text x="515" y="411" text-anchor="middle" font-size="13" font-weight="bold" fill="#fff">FUNC + CLR / OK</text>
-<text x="595" y="411" font-size="13" fill="#ddd">annuler / refaire</text>
+<text x="515" y="411" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">REC</text>
+<text x="595" y="411" font-size="13" fill="#ddd">enregistrer pads et boutons ; tenu : micro</text>
+<rect x="30" y="425" width="140" height="24" rx="6" fill="#3d3d4a"/>
+<text x="100" y="442" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">▲ / ▼</text>
+<text x="180" y="442" font-size="13" fill="#ddd">choisir la ligne (un son, une note)</text>
+<rect x="445" y="425" width="140" height="24" rx="6" fill="#3d3d4a"/>
+<text x="515" y="442" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">A B C D</text>
+<text x="595" y="442" font-size="13" fill="#ddd">4 réglages ; hors menu : libres</text>
+<rect x="30" y="456" width="140" height="24" rx="6" fill="#3d3d4a"/>
+<text x="100" y="473" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">VALUE</text>
+<text x="180" y="473" font-size="13" fill="#ddd">volume ; appuyé : mix de la piste</text>
+<rect x="445" y="456" width="140" height="24" rx="6" fill="#3d3d4a"/>
+<text x="515" y="473" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">TRK encore</text>
+<text x="595" y="473" font-size="13" fill="#ddd">menus MIDI, SYNTHESE, PISTE</text>
+<rect x="30" y="487" width="140" height="24" rx="6" fill="#3d3d4a"/>
+<text x="100" y="504" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">FUNC + A B C D</text>
+<text x="180" y="504" font-size="13" fill="#ddd">y ranger le dernier réglage tourné</text>
+<rect x="445" y="487" width="140" height="24" rx="6" fill="#3d3d4a"/>
+<text x="515" y="504" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">F3 / F4</text>
+<text x="595" y="504" font-size="13" fill="#ddd">aide / morceaux</text>
+<rect x="30" y="518" width="140" height="24" rx="6" fill="#3d3d4a"/>
+<text x="100" y="535" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">F7 / F8</text>
+<text x="180" y="535" font-size="13" fill="#ddd">GLOBAL (TRK = muet) / le son</text>
+<rect x="445" y="518" width="140" height="24" rx="6" fill="#3d3d4a"/>
+<text x="515" y="535" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">FUNC + CLR / OK</text>
+<text x="595" y="535" font-size="13" fill="#ddd">annuler / refaire</text>
 </svg>

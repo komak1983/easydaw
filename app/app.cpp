@@ -326,8 +326,6 @@ void tiny_number(enaga::Canvas &canvas, int right, int y, int v, uint8_t grey) {
 // Text at twice or more the font's size. Enaga draws text only on the screen's own canvas, so the small text is
 // drawn on its bottom 8 rows (kept aside and put back), read back, and copied in blocks.
 void big_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey, int scale);
-// Letters twice as high, as wide as the small ones (the track's name at the top: 13 rows, 9 letters).
-void tall_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey);
 // The base screen's bottom line: big when it fits (10 letters), else small, on two lines if it must (21 a line).
 void bottom_text(enaga::Canvas &canvas, const char *s, uint8_t grey) {
     s = tr(s);
@@ -357,39 +355,7 @@ void big_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey, 
             if (glyphs[j * ENAGA_SCREEN_W + i]) canvas.rect(x + i * scale, y + j * scale, scale, scale, grey);
 }
 
-// Drawn at each screen while a song plays: the letters read once a name, kept as 7 rows of bits, only the lit dots written.
-void tall_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey) {
-    constexpr int kH = 7, kW = 9 * 6, kTop = ENAGA_SCREEN_H - 8;
-    static char kept[12] = {1};                        // (no name yet)
-    static uint32_t bits[kH][2];                       // 27 dots each, the first at bit 0
-    int n = 0;
-    while (n < 11 && s[n] && s[n] == kept[n]) n++;
-    if (n == 11 || s[n] != kept[n]) {
-        uint8_t *px = canvas.data() + kTop * ENAGA_SCREEN_W;
-        uint8_t saved[8 * ENAGA_SCREEN_W];
-        for (int i = 0; i < 8 * ENAGA_SCREEN_W; i++) saved[i] = px[i], px[i] = 0;
-        put_text(canvas, 0, kTop, s, 15);
-        for (int j = 0; j < kH; j++)
-            for (int h = 0; h < 2; h++) {
-                uint32_t row = 0;
-                for (int i = 0; i < kW / 2; i++) if (px[j * ENAGA_SCREEN_W + h * (kW / 2) + i]) row |= 1u << i;
-                bits[j][h] = row;
-            }
-        for (int i = 0; i < 8 * ENAGA_SCREEN_W; i++) px[i] = saved[i];
-        for (n = 0; n < 11 && s[n]; n++) kept[n] = s[n];
-        kept[n] = 0;
-    }
-    uint8_t *to = canvas.data() + y * ENAGA_SCREEN_W + x;
-    for (int j = 0; j < 2 * kH - 1; j++, to += ENAGA_SCREEN_W) {   // (the middle row once: 13 rows, the same above and below)
-        const int from = j < 7 ? j / 2 : (j + 1) / 2;
-        for (int h = 0; h < 2; h++) {
-            uint8_t *d = to + h * (kW / 2);
-            for (uint32_t row = bits[from][h]; row; row >>= 1, d++) if (row & 1) *d = grey;
-        }
-    }
-}
-
-// A TRK pad's number, 1 to 7, as tall as tall_text, 5 wide (drawn apart: tall_text keeps one name only).
+// A TRK pad's number, 1 to 7, 13 lines tall, 5 wide (the help's two lines).
 void tall_number(enaga::Canvas &canvas, int x, int y, int n, uint8_t grey) {
     static const uint8_t kRows7[7][7] = {{4, 12, 4, 4, 4, 4, 14}, {14, 17, 1, 2, 4, 8, 31}, {31, 2, 4, 2, 1, 17, 14}, {2, 6, 10, 18, 31, 2, 2},
                                          {31, 16, 30, 1, 1, 17, 14}, {6, 8, 16, 30, 17, 17, 14}, {31, 1, 2, 4, 8, 8, 8}};
@@ -3034,6 +3000,7 @@ public:
         if (pencil_pages()) draw_pages(canvas, track_ == kDrums ? "INSTRU" : track_ == kVoice3 ? "BOUCLES" : "LE SON", "ETIRER", pencil_page_);
         if (pencil_two()) {
             draw_pencil_two(canvas, selected_[track_], 30);
+            if (now_ < show_until_ || (song_clock_.running() && shape_sound() >= 0 && shapes_.busy(shape_sound()))) canvas.rect(0, 109, 128, 9, 0);   // (its line over the shape's foot)
             if (song_clock_.running() && shape_sound() >= 0 && shapes_.busy(shape_sound())) say(canvas, 2, 111, "PLUS VITE SUR STOP", 15);   // (what is turned is above)
             else if (now_ < show_until_) say(canvas, 2, 111, shown_, 15);
         } else if (track_page_ == 2) draw_instru(canvas);
@@ -4223,8 +4190,8 @@ public:
             const int bar = 1 + wave[c * StemTracks::kWave / 120] * 29 / 255;
             canvas.rect(4 + c, top + 30 + (30 - bar) / 2, 1, bar, c <= now ? 15 : 7);
         }
-        say(canvas, 2, top + 68, stem_says(row), 11);
-        say(canvas, 2, top + 77, stems_.pad(row) == StemTracks::kPlays && stems_.from_card(row) ? "LU SUR LA CARTE" : "EFFETS DEJA DEDANS", 7);
+        say(canvas, 2, top + 63, stem_says(row), 11);
+        say(canvas, 2, top + 72, stems_.pad(row) == StemTracks::kPlays && stems_.from_card(row) ? "LU SUR LA CARTE" : "EFFETS DEJA DEDANS", 7);
     }
 
     // ---- a recording onto the card (FUNC + REC, CHANSON): the audio writes into a stream; the file is closed, with its
@@ -5556,19 +5523,20 @@ public:
         copy_bytes(text + n, bars > 1 ? "MESURES" : "MESURE", bars > 1 ? 8 : 7);
         show_text(text);
     }
-    // GLOBAL, over the blocks: the automations' loop, a box a bar, filled as it goes; at the right, its bars.
+    // GLOBAL, over the blocks: whose automations these are and how long they go round (simon: the icon alone said nothing),
+    // VALUE's choice; under it their loop, a box a bar, filled as it goes.
     void draw_autos(enaga::Canvas &canvas) {
         const int own = groove_.auto_bars(), bars = groove_.master_steps() / kSteps, step = groove_.master_step();
-        auto_mark(canvas, 1, 113, 9);
-        if (own) number_right(canvas, 127, 113, own, 15);
-        else say_right(canvas, 127, 113, "BLOC", 9);
-        const int left = 16, width = (own >= 10 ? 113 : own ? 119 : 95) - left;
+        auto_mark(canvas, 0, 109, 9);
+        say(canvas, 14, 109, "AUTO GLOBAL", 9);
+        if (own) {
+            say_right(canvas, 128, 109, "MES.", 15);
+            number_right(canvas, 100, 109, own, 15);
+        } else say_right(canvas, 128, 109, "= BLOC", 15);
         for (int b = 0; b < bars; b++) {
-            const int x = left + b * width / bars, w = left + (b + 1) * width / bars - x - 1, done = step < 0 ? 0 : step - b * kSteps;
-            canvas.rect(x, 114, w, 5, 5);
-            canvas.rect(x + 1, 115, w - 2, 3, 0);
-            if (done >= kSteps) canvas.rect(x, 114, w, 5, 9);
-            else if (step >= 0 && done >= 0) canvas.rect(x, 114, 1 + done * (w - 1) / (kSteps - 1), 5, 15);
+            const int x = 1 + b * 126 / bars, w = 1 + (b + 1) * 126 / bars - x - 1, done = step < 0 ? 0 : step - b * kSteps;
+            canvas.rect(x, 117, w, 1, done >= kSteps ? 9 : 4);
+            if (done < kSteps && step >= 0 && done >= 0) canvas.rect(x, 117, 1 + done * (w - 1) / (kSteps - 1), 1, 15);
         }
     }
     void number_right(enaga::Canvas &canvas, int right, int y, int v, uint8_t grey) {
@@ -5745,10 +5713,12 @@ public:
             return;
         }
         render_pending();                      // (a frame takes about a block: the sound before it, and after the screen)
+        thin_ = false;
         draw_screen(canvas);
         render_pending();
         if (!macros_here()) bank_ = -1;
         if (!opening() && bank_shown() && shown_bank() != kStepBank) draw_bank(canvas);   // (a STEP held: the grid stays, draw_step_editor)
+        if (thin_ && !opening() && mode_ != kHelp && ((bank_shown() && shown_bank() != kStepBank) || (mode_ != kPlaying && mode_ != kOverview))) lift_screen(canvas);
         if (!opening()) draw_assigned(canvas);
         if (!opening()) draw_export(canvas);
         if (asking_ != kAskNone) draw_ask(canvas);
@@ -5827,9 +5797,9 @@ public:
     void draw_picked(enaga::Canvas &canvas) {
         const int row = picked_row_, per_bar = shown_per_bar(row, page()), i = picked_ % kSteps;
         if (per_bar > 0 && i < per_bar) {
-            const int x = i * 128 / per_bar, w = (i + 1) * 128 / per_bar - x, y = 19 + 10 * (notes_up() ? kRows - 1 - row : row);
-            canvas.rect(x, y, w, 1, 15), canvas.rect(x, y + 9, w, 1, 15);
-            canvas.rect(x, y, 1, 10, 15), canvas.rect(x + w - 1, y, 1, 10, 15);
+            const int x = i * 128 / per_bar, w = (i + 1) * 128 / per_bar - x, y = row_top() - 1 + row_high() * (notes_up() ? kRows - 1 - row : row);
+            canvas.rect(x, y, w, 1, 15), canvas.rect(x, y + row_high() - 1, w, 1, 15);
+            canvas.rect(x, y, 1, row_high(), 15), canvas.rect(x + w - 1, y, 1, row_high(), 15);
         }
         canvas.rect(0, 103, 128, 22, now_ < step_said_until_ ? 0 : 4);
         if (now_ < step_said_until_) { say(canvas, 2, 110, shown_, 15); return; }
@@ -5854,13 +5824,13 @@ public:
         const int row = selected_[track_], bar = page() < track_bars() ? page() : 0, per_bar = shown_per_bar(row, bar);
         const int i = step_key_ - ENAGA_KEY_STEP1;
         if (scope()) {                                     // the line, or the bar, framed: what the keys work on
-            const int y = scope() == 3 ? 18 : 19 + 10 * (notes_up() ? kRows - 1 - row : row), h = scope() == 3 ? 84 : 10;
+            const int y = scope() == 3 ? row_top() - 2 : row_top() - 1 + row_high() * (notes_up() ? kRows - 1 - row : row), h = scope() == 3 ? 104 - row_top() : row_high();
             canvas.rect(0, y, 128, 1, 15), canvas.rect(0, y + h - 1, 128, 1, 15);
             canvas.rect(0, y, 1, h, 15), canvas.rect(127, y, 1, h, 15);
         } else if (per_bar > 0 && i >= 0 && i < per_bar) {
             const int x = i * 128 / per_bar, w = (i + 1) * 128 / per_bar - x;
-            canvas.rect(x, 18, w, 1, 15), canvas.rect(x, 101, w, 1, 15);
-            canvas.rect(x, 18, 1, 84, 15), canvas.rect(x + w - 1, 18, 1, 84, 15);
+            canvas.rect(x, row_top() - 2, w, 1, 15), canvas.rect(x, 101, w, 1, 15);
+            canvas.rect(x, row_top() - 2, 1, 104 - row_top(), 15), canvas.rect(x + w - 1, row_top() - 2, 1, 104 - row_top(), 15);
         }
         canvas.rect(0, 103, 128, 22, 4);                   // as the knobs lie: A B on top, C D below
         const int wider = step_page_ == 0 && melodic_slot(track_) >= 0 ? 12 : 0;   // (C, the GAMME's name: 6 letters)
@@ -6122,36 +6092,51 @@ public:
     }
     // Top: play or stop, REC, the track; or the help band. The tempo (simon: not all the time, so large, for nothing): in
     // GLOBAL, and elsewhere for 2 s when it changes, in the track's place.
+    // The top of the screens: 11 lines (simon, 23 Dec: it took too many), or the help's two lines of text, 16. The screens
+    // laid out under the 16 go up by 5 when it is thin (lift_screen); the grid and GLOBAL take taller lines instead.
+    static constexpr int kThin = 11;
+    bool thin_ = false;
+    int row_top() const { return thin_ ? 13 : 20; }
+    int row_high() const { return thin_ ? 10 : 9; }
+    void lift_screen(enaga::Canvas &canvas) {
+        uint8_t *px = canvas.data();
+        const bool keys = mode_ == kTrack && pencil_pages(), bank = bank_shown() && shown_bank() != kStepBank;
+        const int by = bank && song_owner() ? 4 : 5, end = !bank && (keys || (mode_ == kSongs && !paste_ask_ && laying_ == kLayNone)) ? 119 : 128;   // (GLOBAL's cloth: a whole pattern; the keys' tabs stay)
+        __builtin_memmove(px + (18 - by) * 128, px + 18 * 128, uint32_t(end - 18) * 128);
+        canvas.rect(0, kThin, 128, 18 - by - kThin, 0);
+        if (!(bank && song_owner())) canvas.rect(0, end - by, 128, by, 0);
+    }
     void draw_top(enaga::Canvas &canvas, bool playing) {
         Band says;
         bool held;
         const bool back = band_result();
         const bool global = mode_ == kOverview, tempo = int32_t(tempo_until_ - now_) > 0;   // (GLOBAL: the song's settings, no track)
         if (band_ && !back && !tempo && band(&says, &held)) { draw_band(canvas, says, held, playing); return; }
+        thin_ = true;
         if (export_state_ != 0 || live_armed_) {           // recording: a blinking dot; armed (FUNC + REC): a ring
-            static const uint8_t kDisc[11] = {3, 7, 9, 11, 11, 11, 11, 11, 9, 7, 3}, kHole[7] = {3, 5, 7, 7, 7, 5, 3};
+            static const uint8_t kDisc[9] = {3, 7, 7, 9, 9, 9, 7, 7, 3}, kHole[5] = {3, 5, 5, 5, 3};
             if (export_state_ == 0 || (now_ / 400) % 2)
-                for (int y = 0; y < 11; y++) canvas.rect(115 + (11 - kDisc[y]) / 2, 3 + y, kDisc[y], 1, 15);
-            else if (chip_) draw_chip(canvas, 116, 4, 15, 0);
+                for (int y = 0; y < 9; y++) canvas.rect(116 + (9 - kDisc[y]) / 2, 1 + y, kDisc[y], 1, 15);
+            else if (chip_) draw_chip(canvas, 116, 1, 15, 0);
             if (export_state_ == 0)
-                for (int y = 0; y < 7; y++) canvas.rect(115 + (11 - kHole[y]) / 2, 5 + y, kHole[y], 1, 0);
+                for (int y = 0; y < 5; y++) canvas.rect(116 + (9 - kHole[y]) / 2, 3 + y, kHole[y], 1, 0);
         } else if (chip_) {
-            draw_chip(canvas, 116, 4, 15, 0);              // (simon: in place of play or stop; over the name, it hid its last letters)
+            draw_chip(canvas, 116, 1, 15, 0);              // (simon: in place of play or stop; over the name, it hid its last letters)
         } else if (playing) {
-            for (int i = 0; i < 7; i++) canvas.rect(117 + i, 2 + i, 1, 13 - 2 * i, 15);   // a triangle
+            for (int i = 0; i < 5; i++) canvas.rect(118 + i, 1 + i, 1, 9 - 2 * i, 15);   // a triangle
         } else {
-            canvas.rect(115, 3, 11, 11, 15);                                              // a square
+            canvas.rect(117, 2, 7, 7, 15);                                              // a square
         }
         if (global || tempo) {
             char bpm[16];
             label(bpm, "", tempo_, false);
-            big_text(canvas, 1, 1, bpm, 15, 2);
-            if (!global) { say(canvas, 43, 5, "TEMPO", 15); return; }
+            canvas.text(2, 2, bpm, 15), canvas.text(23, 2, "BPM", 9);
+            if (!global) { say(canvas, 47, 2, "TEMPO", 15); return; }
         }
         const int box = global ? 52 : 21, end = 113;    // (play or stop at the far right; the track: its number, its icon, its name, simon)
         if (!global) {
-            icon(canvas, 9, 3, track_icon(groove_.kind(track_)), kIconSize, 15);
-            if (recording_ && (now_ / 250) % 2) canvas.rect(9, 3, kIconSize, kIconSize, 15);   // REC: the icon blinks
+            icon(canvas, 9, 0, track_icon(groove_.kind(track_)), kIconSize, 15);
+            if (recording_ && (now_ / 250) % 2) canvas.rect(9, 0, kIconSize, kIconSize, 15);   // REC: the icon blinks
         }
         const bool hushed = !global && groove_.silent(track_);
         const bool solo = groove_.solo() >= 0;   // (this track's or another's: the number says)
@@ -6162,41 +6147,42 @@ public:
                   : step_page_ < 0 ? "EDITION" : step_page_name(step_page_);
         if (!global && drum_shown()) title = row_name(selected_[kDrums]);   // one drum being set: its name, not the kit's
         const uint8_t ink = hushed ? 15 : 0, under = hushed ? 4 : 15;
-        canvas.rect(box, 0, end - box, 16, under);
-        if (!global) canvas.rect(0, 0, 8, 16, under);
+        canvas.rect(box, 0, end - box, kThin, under);
+        if (!global) canvas.rect(0, 0, 8, kThin, under);
         if (global) {
-            if (solo) solo_sign(canvas, 111, 1, 0, 15);
-            else say_mid(canvas, 82, 2, title, ink);
+            if (solo) solo_sign(canvas, 90, 1, 0, 15);
+            else say(canvas, 54, 2, title, ink);
             float l, r;
             groove_.take_master(&l, &r);
-            volume_bar(canvas, 55, 55, groove_.volume(), kVolumeMax, l > r ? l : r, ink, under);
+            volume_bar(canvas, 92, 19, 4, groove_.volume(), kVolumeMax, l > r ? l : r, ink, under);
         } else {
             char name[10] = {};                            // (9 letters)
             const char *whole = tr(title);
             for (int i = 0, n = solo ? (112 - kSoloWide - 23) / 6 : 9; whole[i] && i < n && i < 9; i++) name[i] = whole[i];
-            tall_number(canvas, 1, 1, trk_number(track_) - '0', ink);   // (simon: its TRK pad, always, at the left of its name)
-            tall_text(canvas, 23, 1, name, ink);
+            const char number[2] = {trk_number(track_), 0};
+            canvas.text(1, 2, number, ink);   // (simon: its TRK pad, always, at the left of its name)
+            canvas.text(23, 2, name, ink);
             float l, r;
             groove_.take_meters(track_, &l, &r);
             const float m = l > r ? l : r, g = groove_.track_gain(track_);   // (the sound before the volume: the bar's length says that)
             const int v = groove_.mix_now(track_, kMixVolume);
             const bool turned = volume_track_ == track_ && int32_t(volume_until_ - now_) > 0;
-            if (!turned) track_strip(canvas, 78, 1, ink, under);
+            if (!turned && !hushed && !solo) track_strip(canvas, 78, 1, ink, under);
             if ((hushed || solo) && !turned) {
-                if (solo) solo_sign(canvas, 112, 8, ink, under, 8);
-                else canvas.rect(85, 8, 27, 8, ink), say(canvas, 87, 9, "MUET", under);
+                if (solo) solo_sign(canvas, 112, 1, ink, under, 9);
+                else canvas.rect(85, 1, 27, 9, ink), say(canvas, 87, 2, "MUET", under);
             } else {
-                volume_bar(canvas, 78, 34, v, kTrackVolumeMax, g > 1e-3f ? m / g : 0.0f, ink, under);
+                volume_bar(canvas, 78, 34, 7, v, kTrackVolumeMax, g > 1e-3f ? m / g : 0.0f, ink, under);
                 if (turned) {                          // (simon: the number only then, small, the name staying)
                     static const uint8_t kVol[5] = {0xAE, 0xAA, 0xAA, 0xAA, 0x4E};   // V, O; L below
                     for (int y = 0; y < 5; y++) {
                         for (int x = 0; x < 3; x++) {
-                            if (kVol[y] & (0x80 >> x)) canvas.pixel(78 + x, 2 + y, ink);
-                            if (kVol[y] & (0x08 >> x)) canvas.pixel(82 + x, 2 + y, ink);
+                            if (kVol[y] & (0x80 >> x)) canvas.pixel(78 + x, 1 + y, ink);
+                            if (kVol[y] & (0x08 >> x)) canvas.pixel(82 + x, 1 + y, ink);
                         }
-                        canvas.rect(86, 2 + y, y == 4 ? 3 : 1, 1, ink);
+                        canvas.rect(86, 1 + y, y == 4 ? 3 : 1, 1, ink);
                     }
-                    tiny_number(canvas, 111, 2, v, ink);
+                    tiny_number(canvas, 111, 1, v, ink);
                 }
             }
         }
@@ -6204,15 +6190,15 @@ public:
     // The volume (simon: one bar, all the time, in place of the vu-meter and its number): as long as the volume is set, and
     // the sound moving inside it, up at once, down slowly.
     float bar_level_ = 0.0f;
-    void volume_bar(enaga::Canvas &canvas, int x, int w, int v, int most, float sound, uint8_t ink, uint8_t back) {
+    void volume_bar(enaga::Canvas &canvas, int x, int w, int y, int v, int most, float sound, uint8_t ink, uint8_t back) {
         bar_level_ = sound > bar_level_ ? sound : bar_level_ * 0.85f;
         const float db = bar_level_ > 1e-4f ? 20.0f * enaga::dsp::log10(bar_level_) : -80.0f;   // -42 dB to 0
         const int set = (v < 0 ? 0 : v > most ? most : v) * (w - 2) / most;
         const int lit = db <= -42.0f ? 0 : db >= 0.0f ? set : int(float(set) * (db + 42.0f) * (1.0f / 42.0f));
-        canvas.rect(x, 10, w, 4, ink);
-        canvas.rect(x + 1, 11, w - 2, 2, back);
-        canvas.rect(x + 1, 11, set, 2, 9);
-        canvas.rect(x + 1, 11, lit, 2, ink);
+        canvas.rect(x, y, w, 3, ink);
+        canvas.rect(x + 1, y + 1, w - 2, 1, back);
+        canvas.rect(x + 1, y + 1, set, 1, 9);
+        canvas.rect(x + 1, y + 1, lit, 1, ink);
     }
     void draw_screen(enaga::Canvas &canvas) {
         canvas.clear();
@@ -6245,17 +6231,9 @@ public:
             draw_overview(canvas);
             return;
         }
-        // The track's bars, the one shown bright.
-        const int bars = track_bars(), pages = max_pages(), shown = page(), w = 128 / pages;
-        for (int b = 0; b < pages; b++)            // the bars: shown bright, with notes grey, empty a dotted line
-            if (b < bars || b == shown) canvas.rect(b * w + 1, 17, w - 2, 2, b == shown ? 15 : 5);
-            else for (int x = b * w + 1; x < (b + 1) * w - 1; x += 3) canvas.pixel(x, 18, 4);
-        if (bar_playing() >= 0 && bar_playing() < pages && (now_ / 120) % 2)   // the bar playing: a blinking dot
-            canvas.rect(bar_playing() * w + w / 2 - 2, 16, 4, 4, bar_playing() == shown ? 0 : 15);
-
         // The grid: a row per sound, slice or note (high notes at the top), a bar across, its steps where they fall
         // in time (16 steps: 8 pixels each; 12: 10 or 11).
-        constexpr int top = 20, row_h = 10;
+        const int top = row_top(), row_h = row_high();
         const int oct = shown_page();              // the pad and the piano: the octave page shown, the others' notes as lines
         for (int line = 0; line < kRows; line++) {
             if (line & 1) render_pending();
@@ -6471,6 +6449,10 @@ public:
                 say_mid(canvas, 94, 114, says, 15);
             }
         }
+        // All that is under the grid (laid out from line 100) goes up by what the grid's lines gave to the keys under the screen.
+        __builtin_memmove(canvas.data() + (100 - kLower) * 128, canvas.data() + 100 * 128, 28 * 128);
+        canvas.rect(0, 128 - kLower, 128, kLower, 0);
+        draw_under_keys(canvas, "MESURE", max_pages());
     }
 
     // ---- audio context ----
@@ -7193,7 +7175,7 @@ private:
         }
         for (int i = 0; i < kTrackCount; i++) {
             render_pending();                  // (a track a slice)
-            const int t = kTrackOrder[i], y = 17 + i * 14;
+            const int t = kTrackOrder[i], y = thin_ ? 13 + i * 14 : 17 + i * 13;
             bool lit = false;
             for (int r = 0; r < kRows; r++) lit = lit || now_ < flash_until_[t][r];
             if (lit) canvas.rect(0, y, 24, 11, 15);
@@ -7237,12 +7219,10 @@ private:
             if (overview_moving_[t]) tiny_number(canvas, 128, y - 1, bar, 8), auto_mark(canvas, 116, y + 5, 15);   // movements recorded
             else say(canvas, bar >= 10 ? 116 : 122, y + 2, b, 8);
         }
-        draw_autos(canvas);
-        draw_blocks(canvas);
-        if (now_ < show_until_ && !pencil_pages()) {  // a knob turned: its value a moment (with pages: over their tabs, by each)
-            canvas.rect(0, 112, 128, 16, 0);
-            say(canvas, 2, 117, shown_, 15);
-        }
+        if (now_ < show_until_) say(canvas, 2, 110, shown_, 15);   // a knob turned: its value, over the automations' loop a moment
+        else draw_autos(canvas);
+        if (song_clock_.running() && !groove_.block_requested() && now_ - block_chosen_ > 1500) block_view_ = groove_.block();   // follows the song
+        draw_under_keys(canvas, "BLOC", Groove::kBlocks);
     }
     // A screen with two pages, on the two keys under it: a tab right over each key, with its page's name (simon: an arrow
     // alone seemed to speak of the line above), the one shown filled.
@@ -7256,21 +7236,29 @@ private:
             for (int k = 0; k < 4; k++) canvas.rect(at + 6 * text_length(name) + 1 + k, y + 3 + k, 7 - 2 * k, 1, p == shown ? 0 : 15);   // (down to its key)
         }
     }
-    // The 4 blocks of 4 bars along the bottom: on (filled) or off (outline), the one playing bright, the one the
-    // keys are on framed, the one copied dotted.
-    void draw_blocks(enaga::Canvas &canvas) {
-        const bool playing = song_clock_.running();
-        if (playing && !groove_.block_requested() && now_ - block_chosen_ > 1500) block_view_ = groove_.block();   // follows the song
-        for (int b = 0; b < Groove::kBlocks; b++) {
-            const int x = 2 + b * 31, y = 122;
-            const bool on = groove_.block_enabled(b), now = playing && groove_.block() == b;
-            canvas.rect(x, y, 29, 6, now ? 15 : on ? 7 : 3);
-            if (!on) canvas.rect(x + 1, y + 1, 27, 4, 0);
-            if (b == block_view_) {
-                canvas.rect(x - 1, y - 1, 31, 1, 15);
-                canvas.rect(x - 1, y + 6, 31, 1, 15);
-            }
-            if (b == block_clip_) canvas.rect(x + 13, y + 2, 3, 2, now ? 0 : 15);
+    // What is under the grid goes up by this: room for the keys under the screen.
+    static constexpr int kLower = 9;
+    // The base screen's bars, GLOBAL's blocks (simon: these two keys are black, and forgotten): an arrow down to each key, as
+    // draw_pages; between them what they turn and the 4, the one shown white, one not played (a block off) dim. The one
+    // playing elsewhere blinks; the block copied, underlined.
+    void draw_under_keys(enaga::Canvas &canvas, const char *what, int all) {
+        constexpr int y = 119, wide = 24;
+        const bool blocks = mode_ == kOverview;
+        for (int x : {0, 128 - wide}) {
+            canvas.rect(x, y, wide, 9, 4);
+            for (int k = 0; k < 4; k++) canvas.rect(x + 8 + k, y + 3 + k, 7 - 2 * k, 1, 15);
+        }
+        what = tr(what);
+        const int from = 64 - (6 * text_length(what) + 3 + 10 * all) / 2, first = from + 6 * text_length(what) + 3;
+        put_text(canvas, from, y + 1, what, 11);
+        const int now = blocks ? (song_clock_.running() ? groove_.block() : -1) : bar_playing();
+        for (int b = 0; b < all; b++) {
+            const int x = first + b * 10;
+            const bool here = b == (blocks ? block_view_ : page()), on = blocks ? groove_.block_enabled(b) : b < track_bars();
+            const char digit[2] = {char('1' + b), 0};
+            if (here) canvas.rect(x, y, 9, 9, 15);
+            canvas.text(x + 2, y + 1, digit, here ? 0 : !on ? 5 : b == now && (now_ / 120) % 2 ? 15 : 11);
+            if (blocks && b == block_clip_) canvas.rect(x + 2, y + 8, 5, 1, here ? 0 : 15);
         }
     }
     // GLOBAL: the keys under the screen choose a block (stopped: it is the one on the steps now), OK turns it on or
@@ -7562,7 +7550,7 @@ private:
             if (favourite_[i]) icon(canvas, x + 4, y + 10, small_icon(kFavouriteIcons[favourite_[i]]), 7, kept ? 0 : 12);   // its icon (VALUE)
             else if (kept) icon(canvas, x + 4, y + 10, small_icon("NOTE"), 7, 0);   // a song is there
         }
-        draw_pages(canvas, "MORCEAUX", "PRISES", 0);
+        if (!paste_ask_) draw_pages(canvas, "MORCEAUX", "PRISES", 0);
         if (paste_ask_) {                     // FUNC + DOWN: which part, a window over the grid, each key drawn as a key (simon)
             canvas.rect(2, 52, 124, 74, 15);
             canvas.rect(3, 53, 122, 72, 0);
@@ -7604,9 +7592,9 @@ private:
         icon(canvas, 104, 20, kMicIcon, kIconSize, (now_ / 400) % 2 || !waiting ? 15 : 6, 2);   // the mic
         if (!mic_inside_) {                    // the built-in microphone: cut by the system without headphones
             big_text(canvas, 4, 22, "CASQUE ?", 15, 2);
-            say(canvas, 4, 40, "LE MICRO MARCHE", 15);
-            say(canvas, 4, 50, "AVEC UN CASQUE", 15);
-            say(canvas, 4, 58, "(OU MICRO INPUT R)", 9);
+            say(canvas, 4, 38, "LE MICRO MARCHE", 15);
+            say(canvas, 4, 46, "AVEC UN CASQUE", 15);
+            say(canvas, 4, 54, "(OU MICRO INPUT R)", 9);
         } else {
             big_text(canvas, 4, 24, waiting ? (voice ? "PARLE !" : "VAS-Y !") : "J'ECOUTE", 15, 2);
             say(canvas, 4, 50, waiting ? (voice ? "CHANTE, PARLE..." : "FAIS TON SON") : "S'ARRETE TOUT SEUL", 15);

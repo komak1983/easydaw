@@ -2172,7 +2172,7 @@ public:
         }
         if (kit_target(t) >= 0) { *hi = Groove::kit_most(kit_target(t)), *lo = -*hi; return; }
         if (kit_k(t) >= 0) { *hi = kit_far(kit_k(t)), *lo = kit_two_way(kit_k(t)) ? -*hi : 0; return; }
-        if (t < 8) { const int p = effect_param(t % 4, t >= 4); *lo = groove_.param_min(track_, p), *hi = kParamMax[p]; if (length_target(t)) *hi = length_add_most(groove_.kind(track_)), *lo = -*hi; }
+        if (t < 8) { const int p = effect_param(t % 4, t >= 4); *lo = groove_.param_min(track_, p), *hi = kParamMax[p]; if (length_target(t)) *hi = length_add_most(groove_.kind(track_)), *lo = -*hi; else if (p == kLength) *hi = length_most(groove_.kind(track_)); }
         else if (t < 16) *hi = kSoundMax, *lo = t < 12 && groove_.wah_sweep(track_, t - 8) ? -kSoundMax : 0;
         else if (drum_k(t) >= 0) *lo = Groove::kSynthMin[drum_k(t)], *hi = Groove::kSynthMax[drum_k(t)];
         else if (t == kSwingT || t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || t == kStripT + Groove::kEchoFall || (t == kDuckT && track_ == kDrums) || split_fall(t) || scratch_target(t)) *lo = -64, *hi = 64;
@@ -2267,15 +2267,43 @@ public:
     }
     // "0", "+1/4", "-1 1/2", "+3".
     static void length_text(char *out, int v) {
+        if (v != 0) *out++ = v < 0 ? '-' : '+';
+        quarters_text(out, length_quarters(v < 0 ? -v : v));
+    }
+    // A note's own length: "3/4", "2 1/2", "64" steps (the drums and SPLIT: their sound's, 16 the whole of it); brief: the nearest whole
+    // step past the first, 3 letters at most.
+    void note_length_text(char *out, int v, bool brief) const {
+        const int k = groove_.kind(track_), q = steps_long(k) ? note_quarters(k, v) : v * 4;
+        quarters_text(out, brief && q > 4 ? (q + 2) / 4 * 4 : q);
+    }
+    static void quarters_text(char *out, int q) {
         static const char *const kPart[4] = {"", "1/4", "1/2", "3/4"};
-        const int q = length_quarters(v < 0 ? -v : v), whole = q / 4;
+        const int whole = q / 4;
         int i = 0;
-        if (v != 0) out[i++] = v < 0 ? '-' : '+';
         if (whole >= 10) out[i++] = char('0' + whole / 10);
         if (whole > 0 || q == 0) out[i++] = char('0' + whole % 10);
         if (whole > 0 && q % 4) out[i++] = ' ';
         for (const char *p = kPart[q % 4]; *p; p++) out[i++] = *p;
         out[i] = 0;
+    }
+    void show_note_length(int v) {
+        char text[24] = "DUREE: ";
+        const char *n = tr("DUREE");
+        int i = 0;
+        for (; n[i] && i < 12; i++) text[i] = n[i];
+        text[i++] = ':', text[i++] = ' ';
+        note_length_text(text + i, v, false);
+        show_text(text);
+    }
+    // A STEP's own length by so many steps, as an arrow does: a whole one each, under one step by what the instrument can (the bass's
+    // quarters, the piano's halves).
+    int step_length(int v, int by) const {
+        const int k = groove_.kind(track_), fine = k == kBass ? 1 : k == kPiano ? 2 : 4;
+        if (!steps_long(k)) return v + by;
+        int q = note_quarters(k, v);
+        for (; by > 0; by--) q = q < 4 ? q + fine : (q / 4 + 1) * 4;
+        for (; by < 0; by++) q = q <= 4 ? q - fine : (q - 1) / 4 * 4;
+        return note_code(k, q);
     }
     void show_length(const char *name, int v) {
         char text[24], value[8];
@@ -5768,6 +5796,7 @@ public:
 
     void update(uint32_t ms) override {
         take_note();
+        if (length_turned_ && step_held_ < 0 && now_ - length_at_ > 700) grow_for_length();   // (the note chosen with < >: the knob at rest)
         if (stopped_outside_ && !song_clock_.running()) stopped_outside_ = false, keep_stopped(true);   // (as STOP does)
         song_clock_.poll();                    // (Enaga's clock starts as the first step is heard: app/lead.hpp)
         ahead_.main_alive();
@@ -5978,14 +6007,11 @@ public:
     }
     void pick_turn(int k, int delta) {
         const bool far = k == 3 && picked_ >= kMaxSteps;   // (DECALE: the first 16 steps of a bar only)
-        const int kind = groove_.kind(track_), unit = kind == kBass ? 4 : kind == kPiano ? 2 : 1;
         step_held_ = picked_;                              // (as with its STEP held)
-        exact_turn_ = k == 1;
         if (k == 0) turn(kPitch, delta, "HAUTEUR", true);
-        else if (k == 1) turn(kLength, delta * unit, "DUREE", false);
+        else if (k == 1) turn(kLength, delta * accel(64), "DUREE", false);
         else if (k == 2) turn(kVelocity, delta, "FORCE", false);
         else nudge_turn(delta);
-        exact_turn_ = false;
         step_held_ = -1;
         step_said_until_ = far ? now_ + 1200 : now_;
     }
@@ -6000,9 +6026,9 @@ public:
         canvas.rect(0, 103, 128, 22, now_ < step_said_until_ ? 0 : 4);
         if (now_ < step_said_until_) { say(canvas, 2, 110, shown_, 15); return; }
         canvas.rect(63, 104, 1, 20, 8);
-        const int kind = groove_.kind(track_), pitch = groove_.note_movement(track_, row, kPitch, picked_, picked_page_);
+        const int pitch = groove_.note_movement(track_, row, kPitch, picked_, picked_page_);
         const int length = groove_.step_value(track_, row, kLength, picked_, picked_page_);
-        const int own[4] = {pitch == kNoMovement || is_octave_mark_v28(pitch) ? 0 : pitch, kind == kBass ? (length + 3) / 4 : kind == kPiano ? (length + 1) / 2 : length,
+        const int own[4] = {pitch == kNoMovement || is_octave_mark_v28(pitch) ? 0 : pitch, 0,
                             groove_.step_value(track_, row, kVelocity, picked_, picked_page_), groove_.nudge(track_, row, picked_)};
         static const char *const kOwn[4] = {"HAUT", "DUREE", "FORCE", "DECAL"};
         for (int k = 0; k < 4; k++) {
@@ -6012,6 +6038,7 @@ public:
             say(canvas, x + 7, y, k == 0 && english() ? tr("HAUTEUR") : kOwn[k], 9);   // ("HAUT" alone: the arp's UP)
             char value[16];
             if (k == 0 && tuned(track_)) own_name(row, picked_, picked_page_, value);   // (by name: a note out of the GAMME is seen)
+            else if (k == 1) note_length_text(value, length, true);
             else label(value, "", own[k], k == 0 || k == 3);
             say_right(canvas, x + 61, y, value, 15);
         }
@@ -6426,9 +6453,26 @@ public:
                 if (step >= n || !groove_.note_on(track_, row, first + step, oct)) continue;
                 const float span = groove_.step_span(track_, row, first + step, oct);
                 if (span <= 1.0f) continue;
-                const int x = step * 128 / per_bar, end = int(float(x) + span * 128.0f / float(per_bar));
+                const int x = step * 128 / per_bar;
+                int end = int(float(x) + span * 128.0f / float(per_bar));
+                for (int s = step + 1; s < n && s < per_bar; s++)   // (the line's next note takes over)
+                    if (groove_.note_on(track_, row, first + s, oct)) { const int at = s * 128 / per_bar; if (end > at) end = at; break; }
                 canvas.rect(x + 1, y + 3, (end > 128 ? 128 : end) - x - 2, 2, chosen ? 11 : 7);
                 for (int s = step + 1; s < per_bar && s < 64 && s * 128 / per_bar + 4 < end; s++) tail |= uint64_t(1) << s;
+            }
+            // And the line's last note of the bars before, when it still sounds here (4 bars at most, simon).
+            for (int b = bar - 1; b >= 0 && !unplayed && steps_long(groove_.kind(track_)); b--) {
+                const int from = step_id(b, 0, 0), wide = shown_per_bar(row, b), count = groove_.count_page(track_, row, b, 0);
+                int s = (count < wide ? count : wide) - 1;
+                while (s >= 0 && !groove_.note_on(track_, row, from + s, oct)) s--;
+                if (s < 0) continue;
+                const float left = (float(s) + groove_.step_span(track_, row, from + s, oct)) / float(wide) - float(bar - b);   // in bars, from this one's start
+                int end = left >= 1.0f ? 128 : int(left * 128.0f);
+                for (int k = 0; k < n && k < per_bar; k++)
+                    if (groove_.note_on(track_, row, first + k, oct)) { const int at = k * 128 / per_bar; if (end > at) end = at; break; }
+                if (end > 1) canvas.rect(0, y + 3, end - 1, 2, chosen ? 11 : 7);
+                for (int k = 0; k < per_bar && k < 64 && k * 128 / per_bar + 4 < end; k++) tail |= uint64_t(1) << k;
+                break;
             }
             for (int step = 0; step < per_bar; step++) {
                 const int x = step * 128 / per_bar, w = (step + 1) * 128 / per_bar - x;
@@ -7939,6 +7983,7 @@ private:
         const int step = step_held_;
         step_key_ = step_held_ = -1;
         give_row_back();
+        grow_for_length();
         if (turned || now_ - step_since_ >= kLongMs) return;   // (held long: its settings only, the note stays as it was)
         if ((mode_ != kPlaying && mode_ != kTrack)) return;   // (the pencil too: steps placed while setting a sound)
         const int row = selected_[track_];
@@ -8284,22 +8329,25 @@ private:
             int s = steps_of(cur) + (delta > 0 ? 1 : -1);
             s = s < 1 ? 1 : s > 16 ? 16 : s;
             delta = steps_value(s) - (cur < 0 ? 0 : cur);
+        } else if (p == kLength) {    // (a note's own: by steps, step_length; the track's: its 45 notches)
+            if (step_held_ < 0 && !exact_turn_) delta *= accel(64);
         } else if (kParamMax[p] - kParamMin[p] > 20 && !exact_turn_) delta *= accel(kParamMax[p] - kParamMin[p]);   // wide ranges: faster when turned fast
         const int row = selected_[track_], step = groove_.playhead(track_, row);
         if (step_held_ >= 0) {                   // a STEP held: that step's setting, as a movement on it
             const int m = held_move(row, p) == kNoMovement ? kNoMovement : groove_.step_value(track_, row, p, step_held_, shown_page());
-            int v = (p == kPitch ? value_now(row, p) : p == kLength ? groove_.step_value(track_, row, p, step_held_, shown_page())
-                     : m != kNoMovement ? m : groove_.param(track_, row, p)) + delta;   // (HAUTEUR: the note's own, over the track's)
+            int v = p == kLength ? step_length(groove_.step_value(track_, row, p, step_held_, shown_page()), delta) :
+                    (p == kPitch ? value_now(row, p) : m != kNoMovement ? m : groove_.param(track_, row, p)) + delta;   // (HAUTEUR: the note's own, over the track's)
             const int lowest = p == kLength ? 1 : param_floor(p);
-            v = v < lowest ? lowest : v > kParamMax[p] ? kParamMax[p] : v;
-            if (p == kLength) sign = false;      // (a note's length; the track's DUREE is steps more or less)
+            const int most = p == kLength ? length_most(groove_.kind(track_)) : kParamMax[p];
+            v = v < lowest ? lowest : v > most ? most : v;
             for (int r = 0; r < kRows; r++)
                 if (turns_row(r, p)) {
                     if (note_param(p)) groove_.record_note(track_, r, p, step_held_, shown_page(), v);
                     else groove_.record_movement(track_, r, p, step_held_, v);
                 }
             step_turned_ = true;
-            show_value(name, shown(p, v), sign);
+            if (p == kLength) length_set(), show_note_length(v);   // (a note's length; the track's DUREE is steps more or less)
+            else show_value(name, shown(p, v), sign);
             return;
         }
         const bool all = track_ == kDrums && !one_drum() && !roll_param(p);
@@ -8735,8 +8783,7 @@ private:
         if (note) {                                      // the note itself, a semitone, as with a pad held (simon: always the notes)
             turn(kPitch, key == ENAGA_KEY_UP ? 1 : -1, "HAUTEUR", true);
         } else {
-            const int k = groove_.kind(track_), unit = k == kBass ? 4 : k == kPiano ? 2 : 1;   // (a step in the track's units)
-            turn(kLength, key == ENAGA_KEY_RIGHT ? unit : -unit, "DUREE", false);
+            turn(kLength, key == ENAGA_KEY_RIGHT ? 1 : -1, "DUREE", false);
         }
         exact_turn_ = false;
         say_step(note ? kPitch : kLength);
@@ -8764,10 +8811,21 @@ private:
     }
     // The held STEP's own setting just changed (HAUTEUR, DUREE, FORCE), a moment in the title.
     void say_step(int p) {
-        const int row = selected_[track_], k = groove_.kind(track_);
+        const int row = selected_[track_];
         int v = groove_.step_value(track_, row, p, step_held_, shown_page());
         if (p == kPitch) v = groove_.note_movement(track_, row, kPitch, step_held_, shown_page()), v = v == kNoMovement ? 0 : v;
-        if (p == kLength) v = k == kBass ? (v + 3) / 4 : k == kPiano ? (v + 1) / 2 : v;
+        if (p == kLength) {                              // ("DUREE 3/4", "DUREE 64")
+            char value[12];
+            note_length_text(value, v, true);
+            say_arrow("DUREE", v, false);
+            int n = 0;
+            while (arrow_text_[n] && !(arrow_text_[n] >= '0' && arrow_text_[n] <= '9')) n++;
+            const int room = 9 - text_length(value);
+            if (n > room) n = room;
+            for (int i = 0; n < 9; i++) { arrow_text_[n++] = value[i]; if (!value[i]) break; }
+            arrow_text_[n < 9 ? n : 9] = 0;
+            return;
+        }
         say_arrow(p == kPitch ? "NOTE" : p == kLength ? "DUREE" : "FORCE", v, p == kPitch);
     }
     void say_arrow(const char *name, int v, bool sign) {
@@ -8823,17 +8881,22 @@ private:
     void scope_turn(int p, int by) {
         step_turned_ = true;
         const int what = scope(), chosen = selected_[track_], k = groove_.kind(track_);
-        const int unit = p != kLength ? 1 : k == kBass ? 4 : k == kPiano ? 2 : 1;   // (a step in the track's units)
-        const int lowest = p == kPitch ? kParamMin[p] : p == kLength ? 1 : param_floor(p), most = kParamMax[p];
-        const auto kept = [&](int v) { return v < lowest ? lowest : v > most ? most : v; };
+        const bool steps = p == kLength && steps_long(k);   // (DUREE: worked in quarters of a step)
+        const int unit = steps ? 4 : 1;
+        const int lowest = p == kPitch ? kParamMin[p] : p == kLength ? 1 : param_floor(p), most = steps ? kNoteQuarters : p == kLength ? length_most(k) : kParamMax[p];
+        const auto plain = [&](int v) { return steps ? note_quarters(k, v) : v; };
+        const auto moved = [&](int v, int to) {        // (as kept, moved by so much)
+            const int w = plain(v) + to, in = w < lowest ? lowest : w > most ? most : w;
+            return steps ? note_code(k, in) : in;
+        };
         const auto was = [&](int r, int st, int q) -> int8_t & { return scope_was_[r][st % kSteps][q + kPageMax]; };
         bool same = scope_step_ == step_held_ && scope_what_ == what && scope_p_ == p;
-        if (same) scope_notes(what, chosen, [&](int r, int st, int q) { same = same && note_own(r, st, q, p) == kept(was(r, st, q) + scope_by_); });
+        if (same) scope_notes(what, chosen, [&](int r, int st, int q) { same = same && note_own(r, st, q, p) == moved(was(r, st, q), scope_by_); });
         if (!same) scope_by_ = 0, scope_step_ = step_held_, scope_what_ = what, scope_p_ = p;
-        int low = 127, high = -127;
+        int low = 1000, high = -1000;
         const int found = scope_notes(what, chosen, [&](int r, int st, int q) {
             if (!same) was(r, st, q) = int8_t(note_own(r, st, q, p));
-            const int v = was(r, st, q);
+            const int v = plain(was(r, st, q));
             low = v < low ? v : low, high = v > high ? v : high;
         });
         if (!found) { scope_no("PAS DE NOTE ICI"); return; }
@@ -8846,8 +8909,9 @@ private:
             to = to > most - low ? most - low : to < lowest - high ? lowest - high : to;
         }
         scope_by_ = to;
+        if (p == kLength) length_set();
         scope_notes(what, chosen, [&](int r, int st, int q) {
-            const int v = kept(was(r, st, q) + to);
+            const int v = moved(was(r, st, q), to);
             groove_.record_note(track_, r, p, st, q, p == kPitch && v == 0 ? kNoMovement : v);
         });
         say_arrow(p == kPitch ? "NOTES" : p == kLength ? "DUREE" : "FORCE", (to < 0 ? to - unit + 1 : to + unit - 1) / unit, true);
@@ -9060,6 +9124,35 @@ private:
                 }
             }
     }
+    // A note's own length in bars (the drums and SPLIT: a sound, never a matter of bars).
+    float note_bars(int r, int st, int q) const {
+        const int k = groove_.kind(track_);
+        if (!steps_long(k) || st < 0 || st >= kMaxSteps) return 0.0f;
+        return float(note_quarters(k, groove_.step_value(track_, r, kLength, st, q))) / float(4 * groove_.stretch(track_, r, id_bar(st)));
+    }
+    int longest_bars() const {                         // the bars the track's longest note asks for, 4 at most
+        float most = 0.0f;
+        for (int r = 0; r < kRows; r++)
+            for (int st = 0; st < groove_.length(track_, r) && st < kMaxSteps; st++)
+                for (uint32_t pages = groove_.note_pages(track_, r, st), q = 0; pages >> q; q++)
+                    if (pages >> q & 1u) { const float b = note_bars(r, st, int(q) - kPageMax); most = b > most ? b : most; }
+        return most > 2.0f ? kBars : most > 1.0f ? 2 : 1;
+    }
+    // A DUREE just set, the hand off: a note longer than the track goes round would begin again before its end, so the track takes
+    // the bars it needs, the others' notes repeated in them (nothing else heard changes).
+    void grow_for_length() {
+        if (!length_turned_) return;
+        length_turned_ = false;
+        const int shown_track = track_;
+        track_ = length_track_;
+        const int per_bar = groove_.steps_per_bar(track_, 0), bars = longest_bars();
+        if (bars > track_bars() && bars * per_bar <= kMaxSteps) extend_to(0, bars * per_bar - 1), show_value("MESURES", bars, false);
+        track_ = shown_track;
+    }
+    void length_set() { length_turned_ = true, length_track_ = track_, length_at_ = now_; }
+    bool length_turned_ = false;
+    int length_track_ = 0;
+    uint32_t length_at_ = 0;
     void extend_to(int row, int touched, int how = kRepeat) {
         const int per_bar = groove_.steps_per_bar(track_, row), was = groove_.length(track_, row);
         const int length = (touched / per_bar + 1) * per_bar;
@@ -9085,6 +9178,12 @@ private:
                     const int m = from < 0 ? kNoMovement : groove_.movement(track_, r, p, from);
                     if (m == kNoMovement) groove_.clear_movement(track_, r, p, st);
                     else groove_.record_movement(track_, r, p, st, m);
+                }
+                // (a note longer than what is repeated, simon's 4 bars: once, it goes on where its copy would cut it)
+                for (uint32_t pages = from >= 0 ? groove_.note_pages(track_, r, st) : 0, q = 0; pages >> q; q++) {
+                    if (!(pages >> q & 1u) || note_bars(r, from, int(q) - kPageMax) * float(kSteps) <= float(was)) continue;
+                    for (int p : {int(kPitch), int(kLength), int(kVelocity)}) groove_.record_note(track_, r, p, st, int(q) - kPageMax, kNoMovement);
+                    groove_.set_note(track_, r, st, int(q) - kPageMax, false);
                 }
                 if (r != 0) continue;
                 for (int w = 0; w < kMixCount; w++) {
@@ -9115,7 +9214,8 @@ private:
             for (int st = 0; st < upto && st < kMaxSteps; st++)
                 if (groove_.step(track_, r, st) && st > last) last = st;
         }
-        const int bars = last < 0 ? 1 : last / per_bar + 1;
+        int bars = last < 0 ? 1 : last / per_bar + 1;
+        if (const int need = last < 0 || bars * per_bar >= was ? 1 : longest_bars(); need > bars) bars = need * per_bar > was ? was / per_bar : need;   // (a long note keeps its bars)
         const int length = bars > 1 ? bars * per_bar : was < per_bar ? was : per_bar;
         if (length == was) return;
         if (length < was && touched < was - per_bar) return;   // shorter only when its last bar empties (OK: an empty bar stays)
@@ -9299,17 +9399,17 @@ private:
                             float(uint32_t(enaga::clock::sixteenth_ticks) * kSteps);
         const int v = length_of(kind, steps);
         groove_.record_note(h.track, row, kLength, h.step, h.page, v);
-        show_value("DUREE", v, false);
+        const int shown_track = track_;                  // (told the way of the track it went to)
+        track_ = h.track;
+        show_note_length(v);
+        track_ = shown_track;
     }
     // Held this many of its steps: the DUREE (the bass in quarter steps, the pad in steps, the piano in half steps).
     // (KEY and the LOOPER too: their notes last as long as held, in steps, 4 bars at most)
     static bool held_length(int track) { return melodic_slot(track) >= 0 || track == kVoice2 || track == kVoice3; }
     static int length_of(int kind, float steps) {
-        if (kind == kVoice2 || kind == kVoice3) return note_length_of(int(steps + 0.5f));
-        const float per_unit = kind == kBass ? 4.0f : kind == kPiano ? 2.0f : 1.0f;
-        int v = int(steps * per_unit + 0.5f);
-        if (kind == kBass) v = bass_length_of(v);   // (quarter steps to 16, then by 3: a whole bar at most)
-        return v < 1 ? 1 : v > kParamMax[kLength] ? kParamMax[kLength] : v;
+        const float per = kind == kBass ? 4.0f : kind == kPiano ? 2.0f : 1.0f;   // (rounded to what it keeps; 4 bars at most)
+        return note_code(kind, steps > 64.0f ? kNoteQuarters : int(steps * per + 0.5f) * int(4.0f / per));
     }
     // A note put on a STEP just after playing one on that line: how hard it was hit (FORCE) and, on the bass, piano
     // and pad, how long it was held (DUREE; still held: until now) go on the step. No note played before: as made.

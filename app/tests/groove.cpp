@@ -1050,6 +1050,40 @@ void every_check(Checks &t) {
         t.near("the swung step (frame)", double(first_above(out, 0.01)), 7875.0 + Limiter::kLook, 130 + 250);
     }
 
+    // A note's DUREE to 4 bars (simon): what is kept and its quarters of a step, both ways; what songs kept already, the same.
+    {
+        bool both = true, old = true, full = true;
+        for (int k : {int(kBass), int(kPad), int(kPiano), int(kVoice2), int(kVoice3)}) {
+            for (int v = 1; v <= length_most(k); v++) both = both && note_code(k, note_quarters(k, v)) == v;
+            for (int s = 1; s <= 64; s++) full = full && note_quarters(k, note_code(k, s * 4)) == s * 4;
+            for (int v = 1; v <= 32; v++) {
+                const int by = v <= 16 ? v : 16 + (v - 16) * 3;
+                old = old && note_quarters(k, v) == (k == kBass ? by : k == kPad ? v * 4 : k == kPiano ? v * 2 : by * 4);
+            }
+        }
+        t.check("DUREE: every length kept comes back", both);
+        t.check("DUREE: every whole step to 64, on each instrument", full);
+        t.check("DUREE: as songs kept it", old);
+        for (int track : {int(kBass), int(kPad), int(kPiano), int(kVoice2), int(kVoice3)}) {
+            Groove g;
+            g.init();
+            g.record_movement(track, 0, kLength, 0, note_code(track, 256));
+            t.check("a note of 4 bars", g.step_span(track, 0, 0) == 64.0f);
+        }
+        double late[2];                                // the bass, 3 bars and a half on: a note of 4 bars is there, one of 3 is not
+        for (int k = 0; k < 2; k++) {
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_length(kBass, 0, 64);
+            g.set_step(kBass, 0, 0, true);
+            g.record_movement(kBass, 0, kLength, 0, note_code(kBass, k ? 256 : 192));
+            run_clock(240.0f, 0);
+            const Buffer out = channel(run(g, 3.6), 0);
+            late[k] = rms(slice(out, 160000, 168000));
+        }
+        t.below("a bass note of 3 bars is over where one of 4 still sounds", late[0], 0.1 * late[1]);
+    }
     // The bass's note length: a quarter step against two steps, the same note on step 0 at 120 BPM.
     {
         double level[2];
@@ -3681,8 +3715,6 @@ void every_check(Checks &t) {
                     h18.master(kMasterFilter) == -64 && h18.track_volume(kPad) == kTrackVolumeMax && h18.track_pan(kBass) == -64 &&
                     h18.master(kMasterComp) == 0 && h18.master(kMasterLow) == 0);
         }
-        t.check("the bass's DUREE: a whole bar at 32, and back", bass_quarters(32) == 64 && bass_length_of(64) == 32 &&
-                                                                 bass_length_of(10) == 10 && bass_quarters(bass_length_of(40)) == 40);
         static SongV16 old;
         old = SongV16{};
         old.magic = kSongMagic;

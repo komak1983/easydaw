@@ -111,7 +111,7 @@ constexpr int kParamMin[kParamCount] = {-24, -32, 0, 0, 0, 0, 0, 0, -kSlopeMax, 
 constexpr int kAmountMax = 127;            // FORCE, ECHO, REVERB / FLOU and the effects: 0 (off) to 127 (0-32 before version 26)
 // Version 19: DUREE 1 to 32 (drums and voices: 16 as made, as 5 was; the bass in quarter steps up to 16, then by
 // 3 to a whole bar at 32; the pad in steps, the piano in half steps); the drums' GAIN 0-32 (26 as made), PAN +-16.
-constexpr int kLengthMax = 32, kDrumGainMax = 127, kDrumPanMax = 64, kDrumGainStart = 103;   // (0-32, 26; +-16 before version 26)
+constexpr int kLengthMax = 112, kLengthMaxV28 = 32, kDrumGainMax = 127, kDrumPanMax = 64, kDrumGainStart = 103;   // (0-32, 26; +-16 before version 26)
 static_assert(kParamMin[kDrumPan] == -kDrumPanMax, "two-way: as far left as right");
 constexpr int kParamMax[kParamCount] = {24, kLengthMax, 100, kAmountMax, kEchoMax, kEchoMax, kAmountMax, kAmountMax, kSlopeMax,
                                         kDrumGainMax, kDrumPanMax, 12, 12, kFineMax, kFineMax};
@@ -122,7 +122,7 @@ constexpr int kParamStartV25[kTrackCount][kParamCount] = {
     {0, 8, 100, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0, -kFineMax, kFineMax}, {0, 16, 100, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0, -kFineMax, kFineMax}};  // KEY, LOOPER: steps
 // Version 36: DUREE, the track's and the song's, adds steps to every note's own length or takes some off (simon): 0 as
 // they are; a notch a quarter of a step up to 2, then a whole one up to 16 (length_quarters). The track's is never
-// recorded. A note's length is a kLength movement on its step (1-32); a
+// recorded. A note's length is a kLength movement on its step (note_quarters); a
 // step without one lasts as made (kNoteLengthStart).
 constexpr int kParamStart[kTrackCount][kParamCount] = {
     {0, 0, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, 0, 0}, {0, 0, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, 0, 0},
@@ -145,9 +145,28 @@ constexpr float kMadeFilter[kTrackCount] = {1.0f, 0.40f, 1.0f, 0.55f, 0.70f, 1.0
 constexpr int filter_type(int v) { return v <= 0 ? 0 : v >= 127 ? 2 : v * 3 / 128; }
 constexpr int filter_family(int v) { return filter_type(v); }        // 0 low-pass, 1 band-pass, 2 high-pass
 constexpr bool filter_steep(int v) { return filter_type(v) != 1; }    // 24 dB (two stages): the low and high-pass
-// KEY's and the LOOPER's DUREE (version 25): the note's steps, 1 to 16, then 3 more each, to 64 (4 bars) at 32.
-constexpr int note_steps(int v) { return v <= 16 ? (v < 1 ? 1 : v) : 16 + (v - 16) * 3; }
-constexpr int note_length_of(int steps) { return steps <= 16 ? (steps < 1 ? 1 : steps) : 16 + (steps - 16 + 2) / 3 > 32 ? 32 : 16 + (steps - 16 + 2) / 3; }
+// A note's DUREE as kept, a byte: 1 to 32 as songs always kept it, each instrument its own way (the bass quarters of a step, 1 to 16 then
+// 3 more each; KEY and the LOOPER steps, the same way; the pad steps; the piano half steps), then what those left out, up to 4 bars
+// (simon): the kept numbers don't grow with the length, so work in quarters of a step (note_quarters, note_code) and never on them.
+constexpr int length_most(int kind) { return kind == kBass ? 112 : kind == kPiano ? 80 : kind == kPad || kind == kVoice2 || kind == kVoice3 ? 64 : 32; }
+constexpr int by_thirds(int v) { return v <= 16 ? v : v <= 32 ? 16 + (v - 16) * 3 : 17 + (v - 33) / 2 * 3 + (v - 33) % 2; }          // 1 to 64, all of them
+constexpr int thirds_of(int n) { return n <= 16 ? n : (n - 16) % 3 == 0 ? 16 + (n - 16) / 3 : 33 + (n - 17) / 3 * 2 + (n - 17) % 3; }   // (the other way)
+constexpr int kNoteQuarters = 256;   // 64 steps
+constexpr int note_quarters(int kind, int v) {
+    v = v < 1 ? 1 : v > length_most(kind) ? length_most(kind) : v;
+    return kind == kBass ? (v <= 64 ? by_thirds(v) : 64 + (v - 64) * 4) : kind == kPiano ? (v <= 32 ? v * 2 : 64 + (v - 32) * 4)
+         : kind == kVoice2 || kind == kVoice3 ? by_thirds(v) * 4 : v * 4;
+}
+constexpr int note_code(int kind, int q) {             // the nearest it can keep
+    q = q < 1 ? 1 : q > kNoteQuarters ? kNoteQuarters : q;
+    const int steps = q < 6 ? 1 : (q + 2) / 4;
+    if (kind == kBass) return q <= 64 ? thirds_of(q) : q < 66 ? thirds_of(64) : 64 + steps - 16;
+    if (kind == kPiano) return q <= 64 ? (q < 3 ? 1 : (q + 1) / 2) : q < 66 ? 32 : 32 + steps - 16;
+    return kind == kVoice2 || kind == kVoice3 ? thirds_of(steps) : steps;
+}
+constexpr bool steps_long(int kind) { return kind != kDrums && kind != kVoice; }   // (those two: a sound's own length, not steps)
+constexpr int note_length_of(int steps) { return note_code(kVoice3, steps * 4); }
+constexpr int note_length_v25(int steps) { return steps <= 16 ? (steps < 1 ? 1 : steps) : 16 + (steps - 16 + 2) / 3 > 32 ? 32 : 16 + (steps - 16 + 2) / 3; }
 // The voices' envelope (SON A ATTAQUE, B RELACHE, 0-10): 5 ms to half a second up; 10 ms to 2 s down.
 constexpr float voice_attack(float a) { return 0.004f + 2.0f * a * a; }    // a 0 to 1 (SON A): 4 ms to 2 s
 constexpr float voice_release(float r) { return 0.01f + 4.0f * r * r; }   // r 0 to 1 (SON B): 10 ms to 4 s (a quarter: 0.26 s)
@@ -156,9 +175,6 @@ constexpr int kParamStartV18[kTrackCount][kParamCount] = {
     {0, 5, 100, 32, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 32}, {0, 3, 40, 32, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 32}, {0, 5, 100, 32, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 32},
     {0, 8, 55, 26, 6, 16, 0, 0, 0, 8, 0, 0, 0, 0, 32}, {0, 2, 70, 29, 6, 10, 0, 0, 0, 8, 0, 0, 0, 0, 32},
     {0, 5, 100, 32, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 32}, {0, 10, 100, 32, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 32}};
-// The bass's DUREE as quarter steps: 1 to 16 as such, then 3 more each, to 64 (a bar of 16ths) at 32.
-constexpr int bass_quarters(int v) { return v <= 16 ? v : 16 + (v - 16) * 3; }
-constexpr int bass_length_of(int quarters) { return quarters <= 16 ? quarters : 16 + (quarters - 16 + 1) / 3; }
 // Before version 15 those went 0 to 10, and the settings started so.
 constexpr int kAmountMaxV14 = 10;
 constexpr int kParamStartV14[kTrackCount][kParamsV13] = {

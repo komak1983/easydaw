@@ -18,7 +18,7 @@ void play_tape(enaga_tape &t, const float *in_l, const float *in_r, float *out_l
 class MasterFx {
 public:
     // filter -64 (dark) to 64 (thin), 0 off.
-    void process(float *left, float *right, uint32_t frames, int filter);
+    void process(float *left, float *right, uint32_t frames, float filter);
 
 private:
     // FILTRE: a state-variable filter per side

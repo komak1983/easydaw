@@ -276,12 +276,12 @@ void Grinder::process(float *left, float *right, uint32_t frames, int amount, fl
     wet_ = to;
 }
 
-void MasterFx::process(float *left, float *right, uint32_t frames, int filter) {
+void MasterFx::process(float *left, float *right, uint32_t frames, float filter) {
     using namespace enaga::dsp;
     // FILTRE: below 0 a low-pass coming down to about 100 Hz, above 0 a high-pass going up to about 7 kHz.
     // Its coefficients glide from the last block's across this one (an automation's step in the cutoff clicked).
-    filter_ += (float(filter) - filter_) * eased(0.25f, frames);        // (a jump across the knob, low-pass to high-pass, glided over a few blocks)
-    if (filter == 0 && filter_ < 0.05f && filter_ > -0.05f) filter_ = 0.0f;
+    filter_ += (filter - filter_) * eased(0.25f, frames);        // (a jump across the knob, low-pass to high-pass, glided over a few blocks)
+    if (filter == 0.0f && filter_ < 0.05f && filter_ > -0.05f) filter_ = 0.0f;
     const bool fresh = a_[0] < 0.0f, leaving = filter_ == 0.0f && !fresh;   // (its first block and one after its last: faded from and to the mix)
     if (filter_ != 0.0f || leaving) {
         const bool low = leaving ? lp_ > 0.5f : filter_ < 0.0f;

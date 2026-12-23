@@ -3580,6 +3580,38 @@ static __attribute__((noinline)) void filter_jump(float *mono, float *right, uin
     }
 }
 
+// WAH (the bass's, PISTE C1): a singing filter (low-pass + its band) that each note opens high and sweeps down (BALAYE: how long),
+// after the instrument, so every bass has it (the 8 BITS too: they have no filter of their own).
+EASYDAW_SMALL_CODE void Groove::bass_wah(int track, float *mono, uint32_t n, bool half) {
+    const int m = melodic_slot(track);
+    if (m < 0) return;
+    StripState &s = strip_state_[track];
+    const float rate = float(ENAGA_SAMPLE_RATE) * (half ? 0.5f : 1.0f), quick = eased(0.35f, half ? 2 * n : n);
+    const float wah = amount(track, 0, kFx2, played_step_[track][0]), mix_was = s.wah;
+    s.wah += (wah - s.wah) * quick;
+    if (wah == 0.0f && s.wah < 0.002f) s.wah = 0.0f;
+    // Each note opens it in about 5 ms, not at once: 3.6 octaves in one sample on a filter that sings was a click,
+    // loudest on a note glided to, its sound going on under it (simon).
+    if (note_starts_[m] != s.wah_seen) s.wah_seen = note_starts_[m], s.wah_rising = true;
+    if (s.wah_rising) {
+        s.wah_env += (1.0f - s.wah_env) * eased(0.45f, half ? 2 * n : n);
+        if (s.wah_env > 0.97f) s.wah_env = 1.0f, s.wah_rising = false;
+    }
+    if (s.wah > 0.0f || mix_was > 0.0f) {
+        const float hz = 300.0f * enaga::dsp::exp2(3.6f * s.wah_env);       // 3.6 kHz down to 300 Hz
+        const float g = enaga::dsp::tan_pi(hz / rate), from = s.wah_g > 0.0f ? s.wah_g : g;
+        float w[2] = {s.w1, s.w2};
+        easydaw_wah(mono, n, w, from, g, mix_was, s.wah);   // (loops.ti.c: cutoff and mix glide across the block)
+        s.w1 = w[0], s.w2 = w[1], s.wah_g = g;
+    } else {
+        s.w1 = s.w2 = s.wah_g = 0.0f;
+    }
+    if (!s.wah_rising) {
+        const float sweep_s = 0.16f * enaga::dsp::exp2(float(5 - son(track, 3)) * 0.4f);   // BALAYE: about 70 ms .. 0.6 s
+        s.wah_env *= enaga::dsp::exp2(-float(n) / (sweep_s * rate));
+    }
+}
+
 // PISTE: LOFI, FLANGER, then the analog FILTRE: FILTRE its frequency (30 Hz to 11 kHz, then open), TYPE FILTRE low-pass, band-pass or
 // high-pass, RESO FILTRE its peak; warm (driven, its band state saturating); gliding to the settings at each block.
 // The same on every track (PISTE is the same everywhere, simon). right: the drums' kit, its right side, through the same
@@ -3639,26 +3671,7 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right, int p
     const int fl = strip_now(track, kFlanger);
     flange(kSoundCount + si, float(fl) * (0.9f / float(kSoundMax)), (480.0f - float(fl) * (464.0f / float(kSoundMax))) * (half ? 0.5f : 1.0f), mono, n,
            int(kSoundCount) + int(kTrackCount), right);
-    // WAH (the bass's, PISTE C1): a singing filter (low-pass + its band) that each note opens high and sweeps down (BALAYE: how long),
-    // after the instrument, so every bass has it (the 8 BITS too: they have no filter of their own).
-    if (kind(track) == kBass) {
-        const float wah = amount(track, 0, kFx2, played_step_[track][0]);
-        s.wah += (wah - s.wah) * quick;
-        if (wah == 0.0f && s.wah < 0.002f) s.wah = 0.0f;
-        if (note_starts_[m] != s.wah_seen) s.wah_seen = note_starts_[m], s.wah_env = 1.0f;
-        if (s.wah > 0.0f) {
-            const float hz = 300.0f * enaga::dsp::exp2(3.6f * s.wah_env);       // 3.6 kHz down to 300 Hz
-            const float g = enaga::dsp::tan_pi(hz / rate), k = 0.2f, a = 1.0f / (1.0f + g * (g + k));
-            const float mix = s.wah, peak = 2.5f * k;                             // (the low-pass keeps the body, the band its voice)
-            float w[2] = {s.w1, s.w2};
-            easydaw_wah(mono, n, w, g, k, a, mix, peak);   // (loops.ti.c)
-            s.w1 = w[0], s.w2 = w[1];
-        } else {
-            s.w1 = s.w2 = 0.0f;
-        }
-        const float sweep_s = 0.16f * enaga::dsp::exp2(float(5 - son(track, 3)) * 0.4f);   // BALAYE: about 70 ms .. 0.6 s
-        s.wah_env *= enaga::dsp::exp2(-float(n) / (sweep_s * rate));
-    }
+    if (kind(track) == kBass) bass_wah(track, mono, n, half);
     }
     if (!(parts & kFxFilter)) return;
     const int type = filter_family(strip_now(track, kLowCut));

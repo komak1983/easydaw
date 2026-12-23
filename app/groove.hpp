@@ -868,8 +868,8 @@ public:
     }
     void clear_synth_movements(int track, int row, int k) { for (int st = 0; st < kMaxSteps; st++) clear_synth_movement(track, row, k, st); }
     bool synth_moving(int track, int row, int k) const {
-        for (int st = 0; st < kMaxSteps; st++) if (synth_movement(track, row, k, st) != kNoMovement) return true;
-        return false;
+        const int lane = synth_lane(track, row, k);
+        return lane >= 0 && any_moved(col_lane(pat_, kColSynth + lane), kMaxSteps);
     }
     // DECALE (simon): a note's own moment, -64 (half a step early) to 64 (half a step late), 0 on time; each block its
     // own (kept in their own file, not the song's). The drums' pages past 16 steps: on time.
@@ -1112,8 +1112,8 @@ public:
     }
     void clear_strip_movements(int track, int k) { for (int st = 0; st < kMaxSteps; st++) clear_strip_movement(track, k, st); }
     bool strip_moving(int track, int k) const {
-        for (int st = 0; st < kMaxSteps; st++) if (strip_movement(track, k, st) != kNoMovement) return true;
-        return false;
+        const int l = strip_lane(track, k);
+        return l >= 0 && any_moved(col_lane(pat_, kColStrip + l), kMaxSteps);
     }
     // What a block holds that Song doesn't (each has its own file): the movements of SYNTHESE and PISTE, the drums' steps 17-64,
     // DECALE and STEP + A-D's offsets. The undo list keeps it around each CLR, so FUNC + CLR brings all of it back.
@@ -1476,8 +1476,7 @@ public:
     }
     void clear_tone_movements(int track, int k) { for (int st = 0; st < kMaxSteps; st++) clear_tone_movement(track, k, st); }
     bool tone_moving(int track, int k) const {
-        for (int st = 0; st < kMaxSteps; st++) if (tone_movement(track, k, st) != kNoMovement) return true;
-        return false;
+        return tone_slot(track) >= 0 && any_moved(col_lane(pat_, kColTone + tone_slot(track) * kToneSettings + k), kMaxSteps);
     }
     void set_tone(int track, int k, int v) {
         if (tone_slot(track) >= 0) tone_[tone_slot(track)][k] = int8_t(v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
@@ -1680,6 +1679,15 @@ public:
         if (step >= kMaxSteps) { if (track == kDrums && step < kStepIds) pat_->ext_move_[row][p][step - kMaxSteps] = int8_t(kNoMovement); ext_serial_ = ext_serial_ + 1; }
         else if (step >= 0) pat_->movement_[track][move_row(track, row, p)][p][step] = int8_t(kNoMovement);
     }
+    // Is anything recorded in a lane? Eight steps at a time (a lane: a multiple of 8 steps).
+    static bool any_moved(const volatile int8_t *lane, int steps) {
+        for (int st = 0; st < steps; st += 8) {
+            uint64_t eight;
+            __builtin_memcpy(&eight, const_cast<const int8_t *>(lane) + st, 8);
+            if (eight != 0x8080808080808080ull) return true;      // (kNoMovement, eight times)
+        }
+        return false;
+    }
     bool has_movements(int track, int row) const;
     bool has_movements(int track, int row, int p) const;   // that setting's only
     int value_at(int track, int row, int p, int step) const { return value(track, row, p, step); }
@@ -1733,6 +1741,7 @@ public:
     int mix_movement(int t, int w, int step) const { return mix_moves(t, w)[step]; }
     void record_mix(int t, int w, int step, int v) { if (step >= 0 && step < kMaxSteps) set_moved(mix_moves(t, w)[step], mix_col(t, w), step, int8_t(v)); }
     void clear_mix_movement(int t, int w, int step) { if (step >= 0 && step < kMaxSteps) set_moved(mix_moves(t, w)[step], mix_col(t, w), step, kNoMovement); }
+    bool mix_moving(int t, int w) const { return any_moved(mix_moves(t, w), kMaxSteps); }
     void clear_mix_movements(int t, int w) { for (int s = 0; s < kMaxSteps; s++) mix_moves(t, w)[s] = int8_t(kNoMovement); col_changed(); }
     // The processor's guard (main context, from Enaga's audio load): 0 all, 1 fewer notes and voices at once,
     // 2 fewer still and no FLOU. So the sound thins out instead of the app stopping.

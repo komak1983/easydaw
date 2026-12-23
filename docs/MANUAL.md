@@ -273,6 +273,7 @@ Outside the menus, knobs A-D already have 4 settings, with the same roles on eve
 ### Muting a track
 
 - In `GLOBAL`, touching a `TRK` mutes it (or brings it back); holding a `TRK` = **SOLO**, you hear only that one (holding it again, or touching a `TRK`, ends the solo).
+- **On the sequencer** too, when no menu is open: holding a `TRK` = **SOLO** of that track, holding it again ends it. In a menu, holding a `TRK` leaves the menu without touching the solo: to edit in peace, set the solo first, then open the menus. The screen keeps `SOLO` and the `TRK`'s number, and the other `TRK` keys are white. Touching another `TRK` shows its track, the solo stays; holding another `TRK` solos that one.
 - **From any screen**: `TRK` held + `STOP` mutes that track, `TRK` + `PLAY` brings it back (you stay where you are).
 - `PLAY` alone during playback brings everything back: muted tracks and paused notes (the solo stays, it is there for editing).
 - Mute and solo are played live, they are not recorded and `FUNC + CLR` does not touch them; the pads always play.
@@ -375,7 +376,7 @@ Also: pad held + `CLR` = all that sound's notes, after a question; `STEP` held +
 
 | Key held | What it does |
 |---|---|
-| `TRK` | closes the menus, shows that track's sequence (in `GLOBAL`: solo) |
+| `TRK` | in a menu: closes it, shows that track's sequence; on the sequencer, with no menu, and in `GLOBAL`: solo, held again: solo off |
 | `A`-`D` | 4 settings shown: that knob's one to its default, on every screen (nothing if you are turning a knob at the same time); all 4 at once: `CLR` held. `A` in MIDI, NOTES: the track's moved pads too |
 | `STEP` | editing that step ([see above](#step-held-each-note-on-its-own)) |
 | `REC` | on a track: a sound from the microphone (drums: then touch a pad; voices: the voice) |
@@ -447,5 +448,5 @@ Also: pad held + `CLR` = all that sound's notes, after a question; `STEP` held +
 | `A` `B` `C` `D` | turned: 4 settings; pressed: open or close a group | that setting to its default | put the last setting turned there; held: the starting one |
 | `STEP 1-16` | add or remove the note; `F4`: open a song | set that note alone | |
 | `OCTAVE − / +` | the pads' octave and the page; drums: steps 17 to 64 | | |
-| `TRK 1-7` (upper row) | choose the track; again: its menus; `GLOBAL`: mute or not | close the menus; `GLOBAL`: solo | |
+| `TRK 1-7` (upper row) | choose the track; again: its menus; `GLOBAL`: mute or not | solo (held again: off); in a menu: leave it | |
 | The 8 pads (lower row) | play | + another key: [two-key gestures](#holding-one-key-and-touching-another) | |

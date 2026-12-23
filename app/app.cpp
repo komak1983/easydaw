@@ -6789,15 +6789,18 @@ private:
     float overview_level_[kTrackCount] = {};
     bool overview_moving_[kTrackCount] = {};
     int overview_look_ = 0;
-    uint32_t overview_looked_ = 0;
+    int overview_piece_ = 0;
     void draw_overview(enaga::Canvas &canvas) {
         const bool playing = song_clock_.running();
         constexpr int left = 32, width = 84;
-        if (now_ - overview_looked_ > 250) {           // the movements: one track looked at a time (a whole look reads much)
-            overview_looked_ = now_;
+        {                                              // the automations: a piece of a track a frame
             const int t = overview_look_;
-            overview_moving_[t] = has_autos(t);
-            overview_look_ = (overview_look_ + 1) % kTrackCount;
+            const bool moving = has_autos(t, overview_piece_);
+            if (moving || ++overview_piece_ == kAutoPieces) {
+                overview_moving_[t] = moving;
+                overview_look_ = (t + 1) % kTrackCount;
+                overview_piece_ = 0;
+            }
         }
         for (int i = 0; i < kTrackCount; i++) {
             const int t = kTrackOrder[i], y = 17 + i * 14;
@@ -7472,17 +7475,20 @@ private:
         groove_.clear_mute_movements(track_);
         groove_.clear_knob_mods(track_);                 // (STEP + A-D's offsets: automations too, simon)
     }
-    // The track has automations: what clear_autos would clear (never the notes' own pitch, length and force).
-    bool has_autos(int t) const {
+    // The track has automations: what clear_autos would clear (never the notes' own pitch, length and force). In kAutoPieces
+    // pieces, one a frame (draw_overview): the whole at once is some 30 KB read, sound pushed out of the cache.
+    static constexpr int kAutoPieces = kRows + 1;
+    bool has_autos(int t, int piece) const {
+        if (piece < kRows) {
+            const int ks = t == kDrums ? Groove::kDrumSynth : piece == 0 && melodic_slot(t) >= 0 ? Groove::kMelodicSynth : 0;
+            for (int k = 0; k < ks; k++) if (groove_.synth_moving(t, piece, k)) return true;
+            for (int p = 0; p < kParamCount; p++) if (!note_param(p) && groove_.has_movements(t, piece, p)) return true;
+            return false;
+        }
         if (groove_.has_mute_movements(t)) return true;
-        for (int w = 0; w < kMixCount; w++) for (int s = 0; s < kMaxSteps; s++) if (groove_.mix_movement(t, w, s) != kNoMovement) return true;
+        for (int w = 0; w < kMixCount; w++) if (groove_.mix_moving(t, w)) return true;
         for (int k = 0; k < kToneSettings; k++) if (groove_.tone_moving(t, k)) return true;
         for (int k = 0; k < Groove::strip_count(t); k++) if (groove_.strip_moving(t, k)) return true;
-        const int rows = t == kDrums ? kRows : 1, ks = t == kDrums ? Groove::kDrumSynth : melodic_slot(t) >= 0 ? Groove::kMelodicSynth : 0;
-        for (int r = 0; r < rows; r++) for (int k = 0; k < ks; k++) if (groove_.synth_moving(t, r, k)) return true;
-        for (int r = 0; r < kRows; r++)
-            for (int p = 0; p < kParamCount; p++)
-                if (!note_param(p) && groove_.has_movements(t, r, p)) return true;
         return groove_.has_knob_mods(t);
     }
     // CLR held: a group's 4 at once; anything bigger asks first (OK yes, any other key no).

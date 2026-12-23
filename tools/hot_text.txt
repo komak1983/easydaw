@@ -277,6 +277,7 @@ easydaw_limit
 easydaw_flange
 easydaw_late2
 _ZN7easydaw9Mastering7processEPfS1_miiii
+easydaw_saturate_tube
 _ZN7easydawL3up2EPKfPfmS2_b
 with_high
 easydaw_low_cut
@@ -408,3 +409,4 @@ _ZN7easydaw6Groove8take_oneEii
 _ZN7easydaw6Groove10apply_cutsEv
 _ZN7easydaw10SliceVoice10render_dipEPfm
 _ZN7easydaw10SliceVoice4wearEPKffPKtm
+_ZN7easydaw9Mastering10sat_beforeEPKfS2_S2_S2_mf

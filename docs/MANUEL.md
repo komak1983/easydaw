@@ -110,7 +110,7 @@ Lâcher le `STEP` : fini. `CLR` pendant qu'on le tient efface les réglages du p
 | Groupe | Batterie | KEY, LOOPER | Basse | Piano, Nappe | SPLIT |
 |---|---|---|---|---|---|
 | **A NOTES** | HAUTEURS, DUREES, FORCES, SWING | HAUTEURS, DUREES, FORCES, PITCH | HAUTEURS, DUREES, FORCES, PITCH | HAUTEURS, DUREES, FORCES, PITCH | HAUTEURS, DUREES, FORCES, PITCH |
-| **B VARIATION** (piano, nappe : **ARPEGE**) | FANTOMES, TROUS, HASARD, HUMAIN | FANTOMES, TROUS, HASARD, HUMAIN | FANTOMES, TROUS, HASARD, HUMAIN | ARPEGE, OCTAVE ARP, RYTHME ARP, HUMAIN | FANTOMES, TROUS, HASARD, HUMAIN |
+| **B VARIATION** (piano, nappe : **ARPEGE**) | FANTOMES, TROUS, HASARD, HUMAIN | KEY : FANTOMES, TROUS, HASARD, HUMAIN ; LOOPER : TOUR ENVERS, TROUS, HASARD, TOUR BEGAIE | FANTOMES, TROUS, HASARD, HUMAIN | ARPEGE, OCTAVE ARP, RYTHME ARP, HUMAIN | FANTOMES, TROUS, HASARD, HUMAIN |
 | **C ECHO MIDI** (LOOPER : **LECTURE**) | COMBIEN, TOUS LES, RESTE FORT | KEY : COMBIEN, TOUS LES, RESTE FORT ; LOOPER : VITESSE, ENVERS, BEGAIE, ROBOT | COMBIEN, TOUS LES, RESTE FORT | COMBIEN, TOUS LES, RESTE FORT | COMBIEN, TOUS LES, RESTE FORT |
 | **D CANAUX** | CANAL OUT, CANAL IN, HORLOGE OUT, HORLOGE IN | CANAL OUT, CANAL IN, HORLOGE OUT, HORLOGE IN | CANAL OUT, CANAL IN, HORLOGE OUT, HORLOGE IN | CANAL OUT, CANAL IN, HORLOGE OUT, HORLOGE IN | CANAL OUT, CANAL IN, HORLOGE OUT, HORLOGE IN |
 
@@ -122,7 +122,8 @@ Lâcher le `STEP` : fini. `CLR` pendant qu'on le tient efface les réglages du p
   - `FANTOMES` : des notes fantômes, très douces et courtes, sur les pas vides juste à côté des notes de la même ligne. À la basse, elles attendent que la note d'avant soit finie.
   - `TROUS` : des notes sautent de temps en temps, jusqu'à 6 sur 10 ; le premier temps de la mesure saute 4 fois moins.
   - `HASARD` : un autre pad joue à la place. Batterie : seulement un son qui a déjà des notes dans ton rythme, de la même famille s'il y en a un (charley pour charley ; claire, clap ou rim ; tom pour tom), jamais à la place de la grosse caisse. Basse, KEY : une note voisine de la gamme. SPLIT : un autre morceau du son. LOOPER : une autre boucle.
-  - `HUMAIN` : la force et la durée de chaque note changent un peu (LOOPER : la force seulement).
+  - `HUMAIN` : la force et la durée de chaque note changent un peu.
+  - LOOPER : `TOUR ENVERS` et `TOUR BEGAIE` à la place de `FANTOMES` et `HUMAIN`. De temps en temps, une boucle fait un tour à l'envers, ou un tour qui bégaie ; plus le bouton est tourné, plus ça arrive.
   - Batterie : rien de tenu, tout le kit varie ; **pad tenu**, ce son seulement, et aucun autre pad ne joue à sa place. Son `HASARD` change alors sa hauteur et son timbre d'un coup à l'autre. Les deux s'ajoutent (pas pour `HASARD`, où chacun fait son effet).
 - `HUMAIN` sur un piano ou une nappe : la même chose, avec ou sans arpège. Avec un arpège, passé la moitié du bouton, des accidents en plus : une note sautée, doublée, ou jouée à une autre octave.
 - `ECHO MIDI` (toutes les pistes sauf le LOOPER) rejoue les notes elles-mêmes (le délai, lui, répète le son) : `COMBIEN` de fois, `TOUS LES` combien de pas (de 1 à 16 ; à gauche de `1 PAS`, une partie de pas, pour un écho très serré : `1/2 P` à `1/16 P`, soit 8 millisecondes à 120) ; `RESTE FORT` : chaque répétition est plus douce que la précédente. À 0, la baisse normale ; vers la gauche, l'écho s'éteint plus vite ; vers la droite, moins vite, et tout à droite elles restent aussi fortes que la note. L'écho passe après ce que tu joues : une répétition d'une note qui sonne encore se fait toujours entendre, celle d'une autre note seulement s'il reste de la place, et jamais à la place d'une vraie note.
@@ -175,7 +176,7 @@ Sur la batterie, il règle tout le kit, par-dessus les réglages de chaque son (
 | **C ENVELOPPE** | ATTAQUE CLIC, CHUTE HAUTEUR, ENVELOPPE, TENUE | ATTAQUE, RELACHE, CLAQUE, GLISSE | ATTAQUE, RELACHE, DECLIN, DURETE | ATTAQUE, RELACHE, PARTIELS, DURETE | ATTAQUE, RELACHE, SCRATCH, CHUTE HAUTEUR | ATTAQUE, RELACHE, SCRATCH, GLISSE | ATTAQUE, RELACHE, SCRATCH, ARRET BANDE |
 | **D ONDE** | FORME, DISTO SON, CRUNCH SON, ABIME | FORME, DISTO OSC, LARGEUR ONDE, RESONANCE | MARTEAU, CORPS, TENUE, INHARMONIE | SOUFFLE, VOYELLE, EVOLUTION, RESONANCE | ENVERS, VARIATION, BEGAIE, RALENTI | GRAIN SON, TAILLE GRAIN, NUAGE SON, HAUT NUAGE | ENVERS, ENVEL BEGAIE, BEGAIE, RALENTI |
 
-- Sur `SPLIT`, `KEY` et `LOOPER`, **pad tenu** + bouton tourné = ce pad seulement ; rien de tenu = toute la piste. Chaque pad peut avoir ses propres :
+- Sur `SPLIT`, `KEY` et `LOOPER`, **pad tenu** + bouton tourné = ce pad seulement ; rien de tenu = toute la piste (sauf `DEBUT` et `FIN` de `SPLIT` et du `LOOPER`, et `ENVERS` de `SPLIT` : le dernier pad touché, car chaque pad a son propre son). Chaque pad peut avoir ses propres :
   - sur les trois : `ENVERS`, `DEBUT`, `FIN`, `ATTAQUE` et `RELACHE` ;
   - `SPLIT` : `ROBOT`, `VOIX ROBOT`, `CHUTE HAUTEUR`, `VARIATION`, `BEGAIE` et `RALENTI` ;
   - `KEY` : `GRAIN SON`, `TAILLE GRAIN`, `NUAGE SON`, `HAUT NUAGE`, `GLISSE` et `VARIATION` ;
@@ -241,7 +242,7 @@ Le troisième étage : ce qui arrive au son après l'instrument. Le menu est **l
 - **DYNAMIQUE** : `POMPE` = la piste baisse à chaque grosse caisse puis remonte. `PUNCH` (batterie) : à droite les attaques claquent, à gauche elles s'adoucissent (balais). `HACHE` = le son repart en rythme (blanche, noire, croche, double, 1/32) : au milieu, rien ; vers la droite, sur les temps ; vers la gauche, à contretemps ; plus on s'éloigne du milieu, plus c'est rapide. Le nom sous le bouton dit de quel côté on est. `AUTOPAN` = le son va et vient de gauche à droite.
 - **SALE** : `LOFI` = jusqu'au milieu une cassette, au-delà une petite radio. `CRUNCH` = une pédale fuzz de guitare : les graves restent propres, le reste est poussé à fond, au même volume (sur la batterie, `ABIME` l'étouffe comme une pile usée).
 - **Batterie** : la même règle dans tous les menus et sur A-D : un `STEP` tenu = ce pas, un **pad tenu** = ce son seulement, rien de tenu = tout le kit (par-dessus ce que chaque son a de propre). En haut de l'écran, le nom du son quand on règle un son seul, celui du kit quand on règle toute la batterie. Dans le crayon (`F8`), toucher un pad choisit son son.
-- **KEY** : pareil pour `ENVERS`, `DEBUT` et `FIN` : toute la piste, ou **pad tenu** + bouton tourné = ce pad seulement. Tournés ensuite sans pad, `DEBUT` et `FIN` bougent ensemble et chaque pad garde son décalage ; `ENVERS` met tous les pads pareil. Sur `SPLIT` et le `LOOPER`, où chaque pad a son propre son, ces trois-là règlent le dernier pad touché.
+- **KEY** : tournés sans pad, `DEBUT` et `FIN` bougent sur tous les pads à la fois et chacun garde son décalage ; `ENVERS` met tous les pads pareil.
 - Les autres réglages (`UNISSON`, `TREMOLO`, `SCRATCH`, tous ceux de `PISTE`) valent pour toute la piste. Si tu en tournes un avec un pad tenu, l'écran le dit : `TOUTE LA PISTE`.
 
 ### L'ordre des effets
@@ -430,7 +431,7 @@ Pas touchés : `ETIREMENT`, `TRANSPOSE` et `MODE` des sons enregistrés (`F8`, o
 | un pad | `STOP` / `PLAY` | met sa note en pause / la relance (LOOPER : la boucle, qui revient en place) |
 | un pad | `CLR` | une question : `OK` = ce pad par défaut, `CLR` encore = ôter ses notes (rien dans `GLOBAL` ni dans `F8`, où on ne les voit pas) |
 | un pad | `REC` | voix : enregistre ce pad (LOOPER : sa boucle) |
-| un pad | un bouton tourné | batterie : ce son seulement |
+| un pad | un bouton tourné | batterie, `SPLIT`, `KEY`, `LOOPER` : ce pad seulement |
 | un `TRK` | `STOP` / `PLAY` | coupe cette piste / la remet, de n'importe quel écran |
 | un `TRK` | `CLR` | tous les réglages de cette piste par défaut, après une question ; ses notes restent |
 | un `STEP` | `▲ / ▼`, `◀ / ▶` | la note un demi-ton plus haut / bas, sa `DUREE` |

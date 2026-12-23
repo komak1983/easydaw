@@ -8,6 +8,8 @@
 #include <enaga/dsp/dynamics.hpp>
 #include <enaga/dsp/effects.hpp>
 
+#include "block.hpp"
+
 namespace easydaw {
 
 // Enaga's tape for less (LOFI, DUB): in_r null: one side. The outputs apart from the inputs, the tape's delay longer than n.
@@ -77,8 +79,11 @@ private:
     float cut_[2] = {};                                 // the low cut's lows, taken away
     static constexpr float kCutG = 0.0078f;             // one pole at about 60 Hz (48 kHz)
     float sat_in_ = 0.0f, sat_out_ = 0.0f, sat_gain_ = -1.0f;   // SATURATION: the levels in and out, its gain back (-1: off)
+    void sat_before(const float *left, const float *right, const float *low_l, const float *low_r, uint32_t m, float kept);
+    float sat_drive_ = 1.0f, sat_bias_ = 0.0f, sat_clean_ = 0.0f;   // (its curve as the last block ended)
     float sat_low_[2] = {};                             // SATURATION: the lows kept out of it (a one-pole a side)
     float limit_now_ = 0.0f;                            // SATURATION gliding to the knob (an automation's step clicked)
+    float sat_old_[2][kRenderFrames] = {};              // (sat_before's: read only while the knob moves, off the stack the other effects reuse)
 };
 
 // The song's DELAI (the sends' echo): a ping-pong that starts in the middle and widens at each repeat, a little

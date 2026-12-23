@@ -3232,8 +3232,20 @@ void every_check(Checks &t) {
             };
             t.above("SATURATION pushed: grain (harmonics)", edge(127), 1.5 * edge(0));
             t.near("SATURATION at 0: clean", edge(0), 0.0025, 0.0003);
-            // (gentle at first since simon found it too brutal: half way only rounds the loud parts; at the top a soft
-            // sound gets its grain too, a little: x16 at most and the lows kept out, simon: still too brutal on the bass)
+            // (heard from its first quarter and more at each, simon: nothing until half way; the lows mostly kept out of it)
+            auto grain = [](int limit, double amp = 0.15) {                    // what a sine's fit leaves, against the whole
+                static float l[48000], r[48000];
+                for (int i = 0; i < 48000; i++) l[i] = r[i] = float(amp * std::sin(i * 0.05));
+                Mastering m;
+                for (int i = 0; i < 48000; i += 64) m.process(l + i, r + i, 64, 0, 0, 0, limit);
+                double s = 0.0, c = 0.0, all = 0.0;
+                const int n = int(100.0 * 2.0 * 3.14159265358979 / 0.05);
+                for (int i = 48000 - n; i < 48000; i++) s += l[i] * std::sin(i * 0.05), c += l[i] * std::cos(i * 0.05), all += double(l[i]) * l[i];
+                return std::sqrt(std::fmax(0.0, 1.0 - 2.0 * (s * s + c * c) / (n * all)));
+            };
+            std::printf("  SATURATION's grain at each quarter: %.3f %.3f %.3f %.3f\n", grain(32), grain(64), grain(96), grain(127));
+            t.above("SATURATION: heard from the first quarter", grain(32, 0.3), 0.02);   // (a loud sound; half as loud, at each quarter:)
+            t.check("SATURATION: more at each quarter", grain(64) > 1.3 * grain(32) && grain(96) > 1.05 * grain(64) && grain(127) > grain(96));
             t.above("SATURATION at the top: heard on a soft sound too", edge(127, 0.1), 1.2 * edge(0, 0.1));
         }
         std::printf("  everything at once: 4 s of audio in %.3f s on this PC\n", seconds);

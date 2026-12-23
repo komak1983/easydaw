@@ -1676,11 +1676,25 @@ void easydaw_drive(float *restrict x, uint32_t n, float d, float dd, float b, fl
     }
 }
 
-// SATURATION: driven into the tape curve; sums[0] += |in|, sums[1] += |out|.
+// DISTO: driven into the tape curve; sums[0] += |in|, sums[1] += |out|.
 void easydaw_saturate(float *restrict x, uint32_t n, float drive, float *restrict sums) {
     float in = 0.0f, out = 0.0f;
     for (uint32_t i = 0; i < n; i++) {
         const float v = x[i], y = enaga_soft_clip(v * drive);
+        in += enaga_abs(v);
+        out += enaga_abs(y);
+        x[i] = y;
+    }
+    sums[0] += in, sums[1] += out;
+}
+
+// The master's SATURATION: the same curve off its centre (bias: one side rounds first, a tube's even harmonics, heard long
+// before the peaks are flattened), some of the driven sound past it (clean: the hits keep their top); sums as above.
+void easydaw_saturate_tube(float *restrict x, uint32_t n, float drive, float bias, float clean, float *restrict sums) {
+    const float rest = enaga_soft_clip(bias);
+    float in = 0.0f, out = 0.0f;
+    for (uint32_t i = 0; i < n; i++) {
+        const float v = x[i], u = v * drive, y = enaga_soft_clip(u + bias) - rest + clean * u;
         in += enaga_abs(v);
         out += enaga_abs(y);
         x[i] = y;

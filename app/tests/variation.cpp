@@ -192,7 +192,7 @@ int main() {
             old[size_t(l)] = now[l];
             for (int st = 0; st < kMaxSteps; st++) old[size_t(Groove::kStripOldLanes + l * kMaxSteps + st)] = now[Groove::kStripLanes + l * kMaxSteps + st];
         }
-        Groove::widen_strip(old.data());
+        Groove::widen_strip(old.data(), 2);
         bool same = true;
         for (size_t i = 0; i < old.size(); i++) same = same && old[i] == now[i];
         t.check("an older STRIP.BIN: the same settings and movements", same);
@@ -203,8 +203,8 @@ int main() {
         g->select_block(2);
         g->set_step(kPiano, 3, 7, true), g->record_strip(kPiano, Groove::kLofi, 9, 55);
         g->flush_block();
-        const uint32_t now = (g->block_bytes() - 16) / 4, was = (g->old_block_bytes(1) - 16) / 4;
-        std::vector<uint8_t> kept(g->block_memory(), g->block_memory() + g->block_bytes()), old(g->old_block_bytes(1));
+        const uint32_t now = (g->block_bytes() - 16) / 4, was = (g->old_block_bytes(2) - 16) / 4;
+        std::vector<uint8_t> kept(g->block_memory(), g->block_memory() + g->block_bytes()), old(g->old_block_bytes(2));
         // (a pattern: ..., the strips' movements, the octave pages: the new lanes just before the pages)
         const uint32_t pages = uint32_t(sizeof(Song::pages)), gap = now - was;
         for (int i = 0; i < 16; i++) old[size_t(i)] = kept[size_t(i)];
@@ -212,7 +212,7 @@ int main() {
             for (uint32_t i = 0; i < was; i++) old[16 + b * was + i] = kept[16 + b * now + i + (i >= was - pages ? gap : 0)];
         uint8_t *mem = g->park_blocks();
         for (size_t i = 0; i < old.size(); i++) mem[i] = old[i];
-        g->widen_blocks(1);
+        g->widen_blocks(2);
         bool same = true;
         for (size_t i = 0; i < kept.size(); i++) same = same && mem[i] == kept[i];
         t.check("an older BLOCS.BIN: the same blocks", same && g->adopt_blocks() && g->step(kPiano, 3, 7) && g->strip_movement(kPiano, Groove::kLofi, 9) == 55);

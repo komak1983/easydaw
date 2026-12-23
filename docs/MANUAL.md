@@ -155,9 +155,9 @@ The second stage: the sound that plays the notes.
 
 ### The SYNTH menu
 
-On the drums, it sets the chosen sound (the last pad touched). A setting shared by several instruments is always in the same place; the remaining places hold what is specific to each ("-": free).
+On the drums, it sets the whole kit, over each sound's own settings (shown as `+10`, `-5`: the differences between the sounds stay); with a **pad held**, that sound only. `RING NOTE` then goes up or down as many notes of the scale on every sound. A setting shared by several instruments is always in the same place; the remaining places hold what is specific to each ("-": free).
 
-| Group | Drums (the chosen sound) | Bass | Piano | Pad | SPLIT | KEY | LOOPER |
+| Group | Drums | Bass | Piano | Pad | SPLIT | KEY | LOOPER |
 |---|---|---|---|---|---|---|---|
 | **A TIMBRE** | SND TIMBRE, NOISE MIX, VARIATION, FILTER | BRIGHT, DETUNE, SUB, OCTAVE + | BRIGHT, DETUNE, SUB, OCTAVE + | BRIGHT, DETUNE, SUB, OCTAVE + | ROBOT, ROBOT VOX, START, END | UNISON, SPREAD, START, END | ROBOT, ROBOT VOX, START, END |
 | **B MOTION** | FLANGER, FLANGE TIME, RING, RING NOTE | VIBRATO, SYNC, WAH, SWEEP | VIBRATO, TONE, TREMOLO, TREM RATE | VIBRATO, VIB DELAY, WAVE, WAVE RATE | VIBRATO, VIB DELAY, TREMOLO, TREM RATE | REVERSE, VARIATION, TREMOLO, TREM RATE | VIBRATO, VIB DELAY, TREMOLO, TREM RATE |
@@ -218,7 +218,7 @@ The third stage: what happens to the sound after the instrument. The menu is **t
 - **SPACE**: `> REVERB` and `> DELAY` send the sound to the song's reverb and delay (set in `GLOBAL`, group B). `BLUR` is the voices' own effect: a cloud right after the voice, inside the track (it goes through its effects). Drums with no pad held: these two set the whole kit on top of each sound (shown as `+3`, `-5`).
 - **DYNAMICS**: `PUMP` = the track dips at each kick then comes back up. `PUNCH` (drums): to the right the attacks snap, to the left they soften (brushes). `CHOP` = the sound restarts in rhythm (half, quarter, eighth, sixteenth, 1/32). `AUTOPAN` = the sound goes from left to right and back.
 - **DIRT**: `LOFI` = a cassette up to the middle, a small radio beyond. `CRUNCH` = a guitar fuzz pedal: the lows stay clean, the rest is pushed hard, at the same volume (on the drums, `WRECK` chokes it like a dying battery).
-- **Drums**: by default the settings apply to the whole kit; **pad held** + knob turned = that sound only.
+- **Drums**: the same rule in every menu and on A-D: a `STEP` held = that step, a **pad held** = that sound only, nothing held = the whole kit (over what each sound has of its own). At the top of the screen, the sound's name when you set a single sound, the kit's when you set all the drums. In the pencil (`F8`), touching a pad chooses its sound.
 - **KEY**: the same for `REVERSE`, `START` and `END`: the whole track, or **pad held** + knob turned = that pad only. Turned afterwards with no pad, `START` and `END` move together and each pad keeps its offset; `REVERSE` sets every pad the same. On `SPLIT` and the `LOOPER`, where each pad has its own sound, these three set the last pad touched.
 - All of a track's other settings apply to the whole track. If you turn one with a pad held, the screen says so: `WHOLE TRACK`.
 
@@ -258,9 +258,9 @@ Outside the menus, knobs A-D already have 4 settings, with the same roles on eve
 | `KEY` | FILTER | GRAINS | ATTACK | SCRATCH |
 | GLOBAL (`F7`) | FILTER | DUB | COMB | COMB NOTE |
 
-`FLANGER`, `PITCH DROP` and `SND TIMBRE` set the last drum sound touched; `FILTER` and `SND CRUNCH`, all the drums. On the basses, C is the filter's resonance: A and C are played together.
+On the drums, they set the whole kit; with a pad held, that sound only (`FILTER` is always the whole track's). On the basses, C is the filter's resonance: A and C are played together.
 
-**The knobs can be assigned**: turn a setting in a menu, then `FUNC + A` (or B, C, D) puts it on that knob, for this track. A box says what went on which knob, and the help band reminds you when you turn A-D. `FUNC + that knob held` puts the starting setting back. A setting is never on two knobs: the one it leaves takes a starting setting again. An assigned knob is kept with the song and stays in place when you change instruments, if the new one has that setting. On the drums, a setting taken from a single sound stays with that sound.
+**The knobs can be assigned**: turn a setting in a menu, then `FUNC + A` (or B, C, D) puts it on that knob, for this track. A box says what went on which knob, and the help band reminds you when you turn A-D. `FUNC + that knob held` puts the starting setting back. A setting is never on two knobs: the one it leaves takes a starting setting again. An assigned knob is kept with the song and stays in place when you change instruments, if the new one has that setting.
 
 ---
 

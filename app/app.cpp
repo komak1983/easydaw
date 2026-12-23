@@ -745,14 +745,15 @@ public:
         synth_serial_ = groove_.synth_serial();
         groove_.reset_strip();
         if (load_bytes(kStripFile, groove_.strip_memory(), Groove::strip_bytes())) groove_.strip_adopt();
-        else if (load_bytes(kStripFile, groove_.strip_memory(), Groove::old_strip_bytes())) Groove::widen_strip(groove_.strip_memory()), groove_.strip_adopt();   // (before VARIATION MIDI and ANNEAU)
+        else for (int before = 1; before <= 2; before++)     // (an older file: before the drum kit's lanes, VARIATION MIDI and ANNEAU)
+            if (load_bytes(kStripFile, groove_.strip_memory(), Groove::old_strip_bytes(before))) { Groove::widen_strip(groove_.strip_memory(), before), groove_.strip_adopt(); break; }
         strip_serial_ = groove_.strip_serial();
         groove_.reset_ext();                             // (the drums' extra pages: the song's own, if it kept any)
         groove_.reset_blocks();                          // one block, unless the song kept more
         {   // (read into the store with the live pattern set aside; nothing usable: one block, as reset)
             bool kept = false;
             if (load_bytes(kBlocksFile, groove_.park_blocks(), groove_.block_bytes())) kept = groove_.adopt_blocks();
-            for (int before = 1; before <= 3 && !kept; before++)   // (an older file: before VARIATION MIDI and ANNEAU, the octave pages, PISTE)
+            for (int before = 1; before <= 4 && !kept; before++)   // (an older file: before the drum kit's lanes, VARIATION MIDI and ANNEAU, the octave pages, PISTE)
                 if (load_bytes(kBlocksFile, groove_.park_blocks(), groove_.old_block_bytes(before))) groove_.widen_blocks(before), kept = groove_.adopt_blocks();
             if (!kept) groove_.reset_blocks();
         }
@@ -1243,7 +1244,15 @@ public:
     static constexpr int kRingT = 82;              // a drum's ANNEAU, NOTE ANNEAU (82-83, the drum chosen)
     static bool clock_target(int t) { return t == kClockOutT || t == kClockInT; }
     static bool mod2_target(int t) { return t >= kModT2 && t < kModT2 + 3; }
-    int strip_k(int t) const {
+    // The drums with nothing held (simon: a STEP held, that step; a pad held, that sound; nothing, the whole track): SYNTHESE's settings
+    // move the kit's own over every drum's (Groove::kKit). -1: any other setting, or one drum's.
+    int kit_k(int t) const {
+        if (song_owner() || track_ != kDrums || one_drum() || step_held_ >= 0) return -1;
+        return drum_k(t) >= 0 ? Groove::kKit + drum_k(t) : t >= kFlangeT && t < kFlangeT + 2 ? Groove::kKitFlange + (t - kFlangeT)
+             : t >= kRingT && t < kRingT + 2 ? Groove::kKitRing + (t - kRingT) : -1;
+    }
+    int strip_k(int t) const { const int k = kit_k(t); return k >= 0 ? k : strip_own(t); }
+    int strip_own(int t) const {
         if (t == kBassWidthT) return Groove::kBassWidth;
         if (t == kFilterEnvT) return Groove::kFilterEnv;
         if (t == kVibDelayT) return Groove::kVibDelay;
@@ -1356,7 +1365,7 @@ public:
         int8_t *slots = assigned_.target[last_owner_];
         for (int j = 0; j < 4; j++) if (slots[j] == last_target_ + 1) slots[j] = 0;   // one place for it
         slots[k] = int8_t(last_target_ + 1);
-        assigned_.one[last_owner_][k] = last_one_;   // (the drums: one drum's setting stays one drum's, never the kit's)
+        assigned_.one[last_owner_][k] = 0;
         char text[22] = "ASSIGNE A ";
         text[10] = char('A' + k), text[11] = 0;
         show_text(text);
@@ -1614,7 +1623,7 @@ public:
             arp_text(words + i, v);
         }
         else if (track_ == kDrums && Groove::ring_note(k)) note_name(groove_.ring_midi(v), words);
-        else if (!echo_words(words, k, v)) { show_value(name, v, k == Groove::kFilterEnv || k == Groove::kEchoFall); return; }
+        else if (!echo_words(words, k, v)) { show_value(name, v, k == Groove::kFilterEnv || k == Groove::kEchoFall || k >= Groove::kKit); return; }
         char text[22];
         int i = 0;
         for (; name[i] && i < 11; i++) text[i] = name[i];
@@ -1654,6 +1663,7 @@ public:
         if (t < 12) return melodic_here() && groove_.synth_moving(track_, 0, t - 8);
         if (t < 16) return has_tones() && groove_.tone_moving(track_, t - 12);
         if (t == kEchoTime) return false;
+        if (kit_k(t) >= 0) return groove_.strip_moving(kDrums, kit_k(t)) || drums_moving(t);
         if (drum_k(t) >= 4) return groove_.synth_moving(kDrums, selected_[kDrums], drum_k(t));
         if (mod2_target(t)) return groove_.synth_moving(track_, 0, t - kModT2 + 12);
         if (clock_target(t)) return false;
@@ -1711,6 +1721,22 @@ public:
         if (t >= 20) return kStepNames[t - 20];
         return kMixNames[t - 16];
     }
+    // A drum's own value of a setting the kit goes over (kit_k), and its movements: whether there are some, or away.
+    int drum_own(int t, int row) const {
+        if (drum_k(t) >= 0) return groove_.synth_get(kDrums, row, drum_k(t));
+        return groove_.strip_get(kDrums, (t >= kRingT ? Groove::kDrumRing + (t - kRingT) : Groove::kDrumFlange + (t - kFlangeT)) + row * 2);
+    }
+    bool drums_moving(int t) const {
+        for (int r = 0; r < kRows; r++)
+            if (drum_k(t) >= 0 ? groove_.synth_moving(kDrums, r, drum_k(t))
+                : groove_.strip_moving(kDrums, (t >= kRingT ? Groove::kDrumRing + (t - kRingT) : Groove::kDrumFlange + (t - kFlangeT)) + r * 2)) return true;
+        return false;
+    }
+    void clear_drums(int t) {
+        for (int r = 0; r < kRows; r++)
+            if (drum_k(t) >= 0) groove_.clear_synth_movements(kDrums, r, drum_k(t));
+            else groove_.clear_strip_movements(kDrums, (t >= kRingT ? Groove::kDrumRing + (t - kRingT) : Groove::kDrumFlange + (t - kFlangeT)) + r * 2);
+    }
     // The drum kit's knob for a target (no drum held): the setting it goes over, else -1.
     int kit_target(int t) const {
         if (song_owner() || track_ != kDrums || one_drum() || step_held_ >= 0) return -1;
@@ -1722,7 +1748,7 @@ public:
     bool split_fall(int t) const { return track_ == kVoice && t == kStripT + Groove::kVoiceFrom; }   // SPLIT's CHUTE HAUT, two ways
     bool target_signed(int t) const {
         if (song_owner()) return song_signed(t);
-        if (kit_target(t) >= 0) return true;
+        if (kit_target(t) >= 0 || kit_k(t) >= 0) return true;
         if (length_target(t)) return true;
         if (t < 8) return effect_param(t % 4, t >= 4) == kPitch;
         if (t == kEchoTime) return false;
@@ -1736,7 +1762,8 @@ public:
     int target_value(int t) {
         if (t < 0) return 0;
         if (song_owner()) return song_value(t);
-        if (kit_target(t) >= 0) return groove_.kit(kit_target(t));
+        if (kit_target(t) >= 0) return groove_.kit_now(kit_target(t));
+        if (kit_k(t) >= 0) return groove_.strip_now(kDrums, kit_k(t));
         if (t < 8) return value_now(selected_[track_], effect_param(t % 4, t >= 4));
         if (t < 12) return melodic_here() ? groove_.synth_now(track_, 0, t - 8) : groove_.sound(track_, t - 8);
         if (t < 16) return groove_.tone_now(track_, t - 12);
@@ -1762,7 +1789,7 @@ public:
     void target_turn(int t, int delta) {
         if (t < 0) return;
         if (stem_here() && !song_owner() && !stem_heeds(t)) { show_text("PISTE: SANS EFFET"); return; }
-        if (step_held_ < 0) last_target_ = t, last_owner_ = assign_owner(), last_one_ = one_drum();
+        if (step_held_ < 0) last_target_ = t, last_owner_ = assign_owner();
         seen_target_ = t, seen_owner_ = assign_owner(), seen_until_ = now_ + kSeenMs;   // (its picture in the group shown)
         hear_setting();
         // NOTE PEIGNE (GLOBAL, an octave of the GAMME each way): one notch a note, to its last.
@@ -1810,6 +1837,7 @@ public:
             return;
         }
         if (song_owner()) { song_turn(t, delta); return; }
+        if (const int k = kit_k(t); k >= 0) { strip_value_turn(k, k == Groove::kKitNote ? (delta > 0 ? 1 : delta < 0 ? -1 : 0) : delta * accel(kSoundMax), target_name(t)); return; }
         if (t < 8) {
             const int p = effect_param(t % 4, t >= 4);
             turn(p, delta, effect_name(track_, t % 4, t >= 4), p == kPitch || p == kLength);
@@ -1854,16 +1882,38 @@ public:
     // every line its roll. The rest is one setting for the whole track (its effects are worked out once): turned with
     // a pad held, the screen says so (simon: the same logic everywhere).
     bool pad_own(int t) const {
-        return (t >= 20 && t < 25) || (track_ == kDrums && (t < 8 || (t >= 16 && t < 20) || drum_k(t) >= 0 || (t >= kSynthT && t < kModT)));
+        return (t >= 20 && t < 25) || (track_ == kDrums && (t < 8 || (t >= 16 && t < 20) || drum_k(t) >= 0 || (t >= kFlangeT && t < kFlangeT + 2) || (t >= kRingT && t < kRingT + 2)));
     }
     bool whole_turned() const {
         return now_ < seen_until_ && seen_target_ >= 0 && seen_owner_ == assign_owner() && !song_owner() && step_held_ < 0 &&
                pad_held_row() >= 0 && seen_target_ != kEchoTime && !pad_own(seen_target_);
     }
+    // The drums: is one drum being set, or the whole kit? The top says its name, or the kit's (simon, as the pencil's page). A
+    // knob just turned: what it moved; else what the next one would: a pad held (longer than one played).
+    bool drum_shown() const {
+        if (track_ != kDrums || song_owner() || step_held_ >= 0 || (mode_ != kPlaying && mode_ != kTrack)) return false;
+        if (now_ < seen_until_ && seen_owner_ == assign_owner() && seen_target_ >= 0) {
+            const int t = seen_target_;
+            return one_drum() && pad_own(t);
+        }
+        const int r = pad_held_row();
+        if (r < 0) return one_drum();
+        if (!bank_shown()) return now_ - pad_since_[r] >= kDrumPadMs || mode_ == kTrack;
+        for (int k = 0; k < 4; k++)                    // (a group with nothing of one drum's, FILTRE: the kit's all the same)
+            if (const int t = bank_target(shown_bank(), k); t >= 0 && pad_own(t)) return true;
+        return false;
+    }
+    static constexpr uint32_t kDrumPadMs = 250;
+    const char *drum_or_kit() const { return tr(drum_shown() ? row_name(selected_[kDrums]) : track_title(groove_, kDrums)); }
     // CLR on a group shown: once or twice, its 4's automations; held, the 4 as made.
     void target_clear(int t, bool reset) {
         if (t < 0) return;
         if (song_owner()) { song_clear(t, reset); return; }
+        if (const int k = kit_k(t); k >= 0) {              // (each drum's own setting stays)
+            groove_.clear_strip_movements(kDrums, k), clear_drums(t);
+            if (reset) groove_.set_strip(kDrums, k, 0);
+            return;
+        }
         if (t < 8) {
             const int p = effect_param(t % 4, t >= 4);
             if (reset) reset_param(p); else clear_moves(p);
@@ -1969,6 +2019,7 @@ public:
             return;
         }
         if (kit_target(t) >= 0) { *hi = Groove::kit_most(kit_target(t)), *lo = -*hi; return; }
+        if (kit_k(t) >= 0) { *hi = kit_k(t) == Groove::kKitNote ? Groove::kKitNotes : kSoundMax, *lo = -*hi; return; }
         if (t < 8) { const int p = effect_param(t % 4, t >= 4); *lo = kParamMin[p], *hi = kParamMax[p]; if (length_target(t)) *hi = length_add_most(groove_.kind(track_)), *lo = -*hi; }
         else if (t < 16) *hi = kSoundMax;
         else if (drum_k(t) >= 0) *lo = Groove::kSynthMin[drum_k(t)], *hi = Groove::kSynthMax[drum_k(t)];
@@ -2114,7 +2165,7 @@ public:
         }
         if (!song_owner() && clock_target(t)) { ms_text(out, v); return; }
         if (!song_owner() && t == kStripT + Groove::kArpSpeed && arp_track()) { arp_text(out, v); return; }
-        if (!song_owner() && t == kRingT + 1) { note_name(groove_.ring_midi(v), out); return; }   // NOTE ANNEAU: by name
+        if (!song_owner() && t == kRingT + 1 && kit_k(t) < 0) { note_name(groove_.ring_midi(v), out); return; }   // NOTE ANNEAU: by name
         if (!song_owner() && t >= kStripT && !mod2_target(t) && echo_words(out, strip_k(t), v)) return;   // ECHO REPET / TEMPS: in words
         if ((song_owner() && t == kSongEcho) || (!song_owner() && t == kEchoTime)) { echo_text(out, v); return; }
         if (!song_owner() && t == 11 && arp_track()) {   // OCTAVE ARP: 1 to 3 octaves
@@ -2198,7 +2249,10 @@ public:
     int seen_value(int t) {
         if (t < 0) return 64;
         int lo, hi, v = target_value(t);
-        if (kit_target(t) >= 0 && !length_target(t)) v += groove_.param(kDrums, selected_[kDrums], kit_target(t)), lo = kParamMin[kit_target(t)], hi = kParamMax[kit_target(t)];
+        if (const int k = kit_k(t); k >= 0) {
+            v = drum_own(t, selected_[kDrums]) + (k == Groove::kKitNote ? 4 * v : v);
+            lo = drum_k(t) >= 0 ? Groove::kSynthMin[drum_k(t)] : 0, hi = drum_k(t) >= 0 ? Groove::kSynthMax[drum_k(t)] : kSoundMax;
+        } else if (kit_target(t) >= 0 && !length_target(t)) v += groove_.param(kDrums, selected_[kDrums], kit_target(t)), lo = kParamMin[kit_target(t)], hi = kParamMax[kit_target(t)];
         else target_range(t, &lo, &hi);
         return hi <= lo || v <= lo ? 0 : v >= hi ? 127 : (v - lo) * 127 / (hi - lo);
     }
@@ -2418,6 +2472,8 @@ public:
             const int at = first > 1 && k < first ? 0 : 2, n = at ? second : first;
             if (k <= at || n < 2 || n > 3 || same_text(target_name(bank_target(bank, at)), "WAH")
                 || same_text(target_name(bank_target(bank, at)), "BITS")) return false;
+            if (kit_k(bank_target(bank, at)) >= 0)     // (the kit's: every drum's as well)
+                for (int r = 0; r < kRows; r++) if (drum_own(bank_target(bank, at), r) != 0) return false;
             return target_value(bank_target(bank, at)) == 0 && !target_moving(bank_target(bank, at));
         };
         constexpr int wide = 128;
@@ -3405,8 +3461,10 @@ public:
         int8_t *other = reinterpret_cast<int8_t *>(file_);
         const uint32_t bytes = lanes * (1 + kMaxSteps);
         if (read_slot_bytes(copy_from_, name, other, bytes)) {
-        } else if (strip && read_slot_bytes(copy_from_, name, other, Groove::old_strip_bytes())) {
-            Groove::widen_strip(other);                          // (before VARIATION MIDI and ANNEAU)
+        } else if (strip && read_slot_bytes(copy_from_, name, other, Groove::old_strip_bytes(1))) {
+            Groove::widen_strip(other, 1);                       // (before the drum kit's lanes)
+        } else if (strip && read_slot_bytes(copy_from_, name, other, Groove::old_strip_bytes(2))) {
+            Groove::widen_strip(other, 2);                       // (before VARIATION MIDI and ANNEAU)
         } else                                                   // none kept there: as made, no movements
             for (uint32_t l = 0; l < bytes; l++) other[l] = l < lanes ? int8_t(strip ? Groove::strip_start(int(l)) : 0) : int8_t(kNoMovement);
         if (copy_mode_ == kPasteNotes) copy_bytes(mine + lanes, other + lanes, bytes - lanes);
@@ -5250,9 +5308,7 @@ public:
                 free_knob_ = encoder, free_until_ = now_ + 4000;
                 return;
             }
-            force_one_ = assigned_.target[assign_owner()][encoder] > 0 && assigned_.one[assign_owner()][encoder];
             target_turn(macro_target(encoder), delta);
-            force_one_ = false;
             base_knob_ = encoder, base_owner_ = assign_owner(), base_until_ = now_ + 2000;   // (the help band: it can be changed)
             return;
         }
@@ -5770,6 +5826,14 @@ public:
             band_line(canvas, 1, 9, two);
         } else band_line(canvas, 1, 9, b.two);
         if (held) return;
+        if (track_ == kDrums && mode_ == kPlaying && bank_shown() && step_held_ < 0) {   // the band hides the track: one drum, or the kit
+            char name[10] = {};
+            const char *whole = drum_or_kit();
+            int n = 0;
+            for (; whole[n] && n < 8; n++) name[n] = whole[n];
+            canvas.rect(126 - 6 * n, 8, 2 + 6 * n, 9, 15);
+            canvas.text(127 - 6 * n, 9, name, 0);
+        }
         const int left = solos ? solo_sign(canvas, mode_ == kOverview ? 113 : 128, 8, 15, 0) : 128;   // (GLOBAL: the tempo at its right)
         if (export_state_ != 0 || live_armed_ || recording_) {   // REC, the recording of what comes out: a blinking dot
             if (live_armed_ || (now_ / 300) % 2) canvas.rect(119, 2, 5, 5, 15), canvas.rect(118, 3, 7, 3, 15), canvas.rect(120, 1, 3, 7, 15);
@@ -5783,10 +5847,15 @@ public:
     }
     // The sign of a SOLO, the same on every screen, ending at `right`: SOLO and the TRK pads in it (up to three: large), never
     // forgotten on stage. Returns where it starts.
+    int solo_left(int right) const {
+        int count = 0;
+        for (int i = 0; i < kTrackCount; i++) count += groove_.soloed(kTrackOrder[i]);
+        return right - (count <= 3 ? 25 + 6 * count : 26 + 4 * count);
+    }
     int solo_sign(enaga::Canvas &canvas, int right, int y, uint8_t ground, uint8_t ink) {
         int count = 0;
         for (int i = 0; i < kTrackCount; i++) count += groove_.soloed(kTrackOrder[i]);
-        const int x = right - (count <= 3 ? 25 + 6 * count : 26 + 4 * count);
+        const int x = solo_left(right);
         canvas.rect(x, y, right - x, 9, ground);
         say(canvas, x + 1, y + 1, "SOLO", ink);
         for (int i = 0, at = x + 25; i < kTrackCount; i++) {
@@ -5841,12 +5910,7 @@ public:
         if (!global && step_held_ >= 0 && mode_ == kPlaying)   // the note editor: its page, where the track's name was
             title = arrow_at_ && now_ - arrow_at_ < 1500 ? arrow_text_   // just changed: NOTE, DUREE or FORCE
                   : step_page_ < 0 ? "EDITION" : step_page_ == 0 ? "NOTE" : step_page_ == 1 ? "REPETE" : step_page_ == 2 ? "LIGNE" : "MESURE";
-        char drum[10] = {};
-        if (!global && mode_ == kTrack && one_drum()) {   // the pencil on one drum: its name
-            const char *d = drum_name(selected_[kDrums]);
-            for (int i = 0; d[i] && i < 8; i++) drum[i] = d[i];
-            title = drum;
-        }
+        if (!global && drum_shown()) title = row_name(selected_[kDrums]);   // one drum being set: its name, not the kit's
         const uint8_t ink = hushed ? 15 : 0, under = hushed ? 4 : 15;
         canvas.rect(box, 0, 128 - box, 16, under);
         if (global) {
@@ -5857,7 +5921,10 @@ public:
             volume_bar(canvas, 69, 55, groove_.volume(), kVolumeMax, l > r ? l : r, ink, under);
             if (chip_) draw_chip(canvas, 117, 0, ink, under);
         } else {
-            tall_text(canvas, 34, 1, tr(title), ink);
+            char name[10] = {};                            // (9 letters, fewer beside a SOLO's numbers)
+            const char *whole = tr(title);
+            for (int i = 0, n = solo ? (solo_left(127) - 34) / 6 : 9; whole[i] && i < n && i < 9; i++) name[i] = whole[i];
+            tall_text(canvas, 34, 1, name, ink);
             float l, r;
             groove_.take_meters(track_, &l, &r);
             const float m = l > r ? l : r, g = groove_.track_gain(track_);   // (the sound before the volume: the bar's length says that)
@@ -6088,6 +6155,9 @@ public:
         } else if (now_ < show_until_ && whole_turned()) {
             say(canvas, 2, 106, shown_, 15);
             say(canvas, 2, 116, "TOUTE LA PISTE", 9);
+        } else if (now_ < show_until_ && band_ && track_ == kDrums && now_ < seen_until_ && !song_owner()) {   // (the band hides the top)
+            say(canvas, 2, 106, shown_, 15);
+            canvas.text(2, 116, drum_or_kit(), 9);
         } else if (now_ < show_until_) {
             bottom_text(canvas, shown_, 15);
         } else {
@@ -7582,7 +7652,6 @@ private:
     // other tracks have one set of settings each.
     bool one_drum() const {
         if (track_ != kDrums) return false;
-        if (menu_synth() || force_one_) return true;                        // SYNTHESE: the drum chosen (last touched), never the whole kit
         if (mode_ == kTrack && drum_one_ >= 0) return true;   // the pencil: the drum chosen last (TRK 1: all again)
         for (int r = 0; r < kRows; r++) if (pad_down_[r]) return true;
         return false;
@@ -7624,6 +7693,7 @@ private:
     }
     // Whether a setting has movements (on the drums turned: any of them).
     bool moving(int p) const {
+        if (track_ == kDrums && !one_drum() && Groove::kit_move(p) >= 0 && groove_.strip_moving(kDrums, Groove::kit_move(p))) return true;   // (the kit's own)
         for (int r = 0; r < kRows; r++) {
             if (!turns_row(r, p)) continue;
             for (int st = 0; st < kMaxSteps; st++) {
@@ -7634,13 +7704,14 @@ private:
         return false;
     }
     void clear_moves(int p) {
+        if (track_ == kDrums && !one_drum() && Groove::kit_move(p) >= 0) groove_.clear_strip_movements(kDrums, Groove::kit_move(p));
         for (int r = 0; r < kRows; r++) {
             if (!turns_row(r, p)) continue;
             if (!note_param(p)) groove_.clear_movements(track_, r, p);   // (HAUTEUR, DUREE, FORCE: the notes' own stay)
         }
     }
     void reset_param(int p) {
-        if (track_ == kDrums && !one_drum() && !roll_param(p)) { groove_.set_kit(p, 0); return; }   // the kit's knob back to nothing over the drums (theirs stay)
+        if (track_ == kDrums && !one_drum() && !roll_param(p)) { groove_.set_kit(p, 0); if (Groove::kit_move(p) >= 0) groove_.clear_strip_movements(kDrums, Groove::kit_move(p)); return; }   // the kit's knob back to nothing over the drums (theirs stay)
         for (int r = 0; r < kRows; r++)
             if (turns_row(r, p)) {
                 groove_.set_param(track_, r, p, groove_.param_start(track_, p));
@@ -7696,8 +7767,19 @@ private:
         }
         const bool all = track_ == kDrums && !one_drum() && !roll_param(p);
         if (all) {                               // the kit (no drum held): over each drum's own, never erasing it (simon)
+            const int k = Groove::kit_move(p), at = groove_.master_playhead();
+            if (k >= 0 && recording_ && song_clock_.running() && at >= 0) {   // REC: the kit's movement, on the song's steps
+                Lane &l = lane_touch(kLaneStrip, kDrums, 0, k, groove_.kit_now(p), at);
+                const int most = Groove::kit_most(p), v = l.value + delta;
+                groove_.record_strip(kDrums, k, at, v < -most ? -most : v > most ? most : v);
+                l.value = groove_.strip_movement(kDrums, k, at);
+                show_value(name, l.value, true);
+                return;
+            }
+            const bool moved = k >= 0 && groove_.strip_moving(kDrums, k);
             groove_.set_kit(p, groove_.kit(p) + delta);
-            if (p == kLength) show_length("DUREES", groove_.kit(p));
+            if (moved) groove_.clear_strip_movements(kDrums, k), show_text("$  EFFACEE");
+            else if (p == kLength) show_length("DUREES", groove_.kit(p));
             else show_value(name, groove_.kit(p), true);
             return;
         }
@@ -8013,7 +8095,7 @@ private:
                 else if (a < 16) kind = Groove::kKnobTone, x = a - 12;
                 else if (drum_k(a) >= 0) { if (t == kDrums) kind = Groove::kKnobSynth, x = drum_k(a), row = selected_[kDrums]; }
                 else if (mod2_target(a)) kind = Groove::kKnobSynth, x = a - kModT2 + 12;
-                else if (a >= kStripT) kind = Groove::kKnobStrip, x = strip_k(a);
+                else if (a >= kStripT) kind = Groove::kKnobStrip, x = strip_own(a);
                 else if (a >= kModT) kind = Groove::kKnobSynth, x = a - kModT;
                 else if (a >= kSynthT) { if (t == kDrums) kind = Groove::kKnobSynth, x = a - kSynthT, row = selected_[kDrums]; }
                 else if (a >= 20) kind = Groove::kKnobParam, x = kStepParams[a - 20];
@@ -8928,7 +9010,7 @@ private:
     struct Assigned {                            // the root's A-D put by FUNC + A-D (kAssignFile), GLOBAL's last
         uint32_t magic = 0x31424441u;
         int8_t target[kTrackCount + 1][4] = {};  // target + 1; 0: as made (start_knob); -1: free (load_assigned)
-        uint8_t one[kTrackCount + 1][4] = {};    // (the drums: put from one drum, it stays that drum's)
+        uint8_t one[kTrackCount + 1][4] = {};    // (no longer used: a pad held says it, simon)
     };
     static_assert(sizeof(Assigned) == rescue::kAssignBytes);
     Assigned assigned_, kept_assigned_;          // (as last kept on the card)
@@ -8938,9 +9020,8 @@ private:
     int seen_target_ = -1, seen_owner_ = -1;     // the setting turned just now: its picture in place of its knob, until seen_until_
     uint32_t seen_until_ = 0;
     int last_target_ = -1, last_owner_ = -1;     // the setting turned last, and whose it is
-    bool last_one_ = false, force_one_ = false;
     int free_knob_ = -1;                         // a free A-D just turned: its hint until free_until_
-    uint32_t free_until_ = 0;  // (turned on one drum; an assigned knob turning one drum's)
+    uint32_t free_until_ = 0;
     uint32_t step_since_ = 0;
     int8_t midi_row_[kTrackCount][128] = {};    // MIDI IN: the row each note on plays (+1; 0: none)
     int bend_track_ = -1;                       // PITCH turned last on this track: springing back (bend_spring)

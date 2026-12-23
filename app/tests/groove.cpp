@@ -183,6 +183,28 @@ void every_check(Checks &t) {
                 h.load_from(song, &tempo) && h.param(kBass, 0, kFx2) == -90 && h.synth_get(kBass, 0, 3) == -50 && h.movement(kBass, 0, kFx2, 3) == -70 && h.param(kPad, 0, kFx2) == 0);
     }
 
+    // ECRASE never cuts a soft sound away (KEY, a tone at 660 Hz), nor makes it louder: its steps go by the sound's own level.
+    for (float level : {0.4f, 0.04f, 0.008f}) {
+        double as_was = 0.0;
+        for (int crush : {0, 40, 64, 90, 127}) {
+            enaga::clock::stop();
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            constexpr uint32_t n = 48000;
+            for (uint32_t i = 0; i < n; i++) g.voice_frames(1)[i] = level * std::sin(6.2831853f * 660.0f * float(i) / 48000.0f);
+            g.set_voice_length(n, 1);
+            g.set_param(kVoice2, 0, kReverb, 0), g.set_param(kVoice2, 0, kEcho, 0);
+            g.set_tone(kVoice2, kToneCrush, crush);
+            g.hit(kVoice2, 0, 110);
+            const double heard = rms(channel(run(g, 0.6), 0));
+            if (crush == 0) { as_was = heard; continue; }
+            std::printf("  ECRASE %d on a tone at %.3f: %.2f of it\n", crush, double(level), heard / as_was);
+            t.above("ECRASE: a soft sound still there", heard, 0.7 * as_was);
+            t.below("ECRASE: no louder", heard, 1.3 * as_was);
+        }
+    }
+
     // WAH on a bass that glides from note to note: each note opens it again without a click. On BASSE DOUCE, that has nothing up
     // there by itself, what is sharp (the wave's third difference) at the new note against the same with WAH at 0.
     {

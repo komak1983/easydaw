@@ -5215,6 +5215,13 @@ public:
         // (computed ahead, app/ahead.hpp: a job may take up to 1500, three blocks' time for its two).
         const uint32_t load = ahead_.load_average(), top = ahead_.load_max(true);
         load_top_ = top > load_top_ ? top : load_top_;   // (the journal's MAX)
+        // The little chip at the top (simon: a sign to stop adding things, only near the end): the average over some 2 s,
+        // so never for a peak; from 75 % (the guard acts at 84, clicks from about 85), gone under 70.
+        if (ms - chip_at_ >= 100) {
+            chip_at_ = ms;
+            chip_load_ += (int(load * 16) - chip_load_) / 16;
+            chip_ = chip_load_ >= (chip_ ? 700 : 750) * 16;
+        }
         const int lean = groove_.lean();
         // Only when really near full (simon, twice: it cut too many notes; the sound is lighter now; no click up to 85 % in the emulator): a block close to its time, or a high average.
         if ((load > 890 || top > 1425) && lean < 2) { groove_.set_lean(2); calm_since_ = ms; }
@@ -5597,7 +5604,15 @@ public:
         } else {
             canvas.rect(118, 1, 6, 6, 15);
         }
+        if (chip_) draw_chip(canvas, mode_ == kOverview ? 107 : 117, 8, 15, 0);
         if (mode_ == kOverview) tiny_number(canvas, 127, 10, tempo_, 15);   // (elsewhere only when it changes, simon)
+    }
+    // The processor nearly full (chip_): a chip and its legs, 9 by 9, still; nothing at all the rest of the time.
+    void draw_chip(enaga::Canvas &canvas, int x, int y, uint8_t ink, uint8_t under) {
+        canvas.rect(x - 1, y, 11, 9, under);
+        for (int i = 2; i <= 6; i += 2) canvas.rect(x + i, y, 1, 9, ink), canvas.rect(x, y + i, 9, 1, ink);
+        canvas.rect(x + 1, y + 1, 7, 7, ink);
+        canvas.rect(x + 3, y + 3, 3, 3, under);
     }
     // Top: play or stop, REC, the track; or the help band. The tempo (simon: not all the time, so large, for nothing): in
     // GLOBAL, and elsewhere for 2 s when it changes, in the track's place.
@@ -5649,6 +5664,7 @@ public:
             float l, r;
             groove_.take_master(&l, &r);
             volume_bar(canvas, 69, 55, groove_.volume(), kVolumeMax, l > r ? l : r, ink, under);
+            if (chip_) draw_chip(canvas, 117, 0, ink, under);
         } else {
             tall_text(canvas, 34, 1, tr(title), ink);
             float l, r;
@@ -5659,8 +5675,10 @@ public:
             if ((hushed || solo) && !turned) {
                 canvas.rect(99, 3, 26, 10, ink);
                 say(canvas, 100, 4, solo ? "SOLO" : "MUET", under);
+                if (chip_) draw_chip(canvas, 88, 3, ink, under);
             } else {
                 volume_bar(canvas, 92, 33, v, kTrackVolumeMax, g > 1e-3f ? m / g : 0.0f, ink, under);
+                if (chip_ && !turned) draw_chip(canvas, 116, 0, ink, under);
                 if (turned) {                          // (simon: the number only then, small, the name staying)
                     static const uint8_t kVol[5] = {0xAE, 0xAA, 0xAA, 0xAA, 0x4E};   // V, O; L below
                     for (int y = 0; y < 5; y++) {
@@ -8526,6 +8544,9 @@ private:
     bool exact_turn_ = false;                   // a turn by an exact amount (a notch's), no faster for a fast spin
     uint32_t battery_at_ = 0;                   // when the batteries were last looked at
     bool battery_low_ = false;
+    uint32_t chip_at_ = 0;                      // the processor nearly full (draw_chip): its load over 2 s, in 1/16 of 0.1 %
+    int chip_load_ = 0;
+    bool chip_ = false;
     uint32_t metro_until_ = 0;
     bool metro_was_empty_ = false;   // the metronome kept until then, once the song stopped being empty
     int pad_arrow_ = -1;                        // UP or DOWN held with a pad, going on by itself

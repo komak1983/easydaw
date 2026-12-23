@@ -236,7 +236,7 @@ constexpr int kSoundStartV18[kTrackCount][kSoundSettings] = {
     {5, 5, 5, 5}, {5, 5, 5, 5}, {5, 5, 5, 0}, {5, 5, 5, 5}, {5, 5, 5, 5}, {0, 0, 5, 5}, {0, 10, 3, 3}};
 
 // The global effects (F7, EFFETS), on the whole mix, recordable per step as the rest: FILTRE (-10 dark to 10 thin),
-// TRITURE, BEGAIE (a stutter), DUB (the whole mix into the echo, which keeps repeating).
+// TRITURE (a grinder in time: bits of the song again, backwards, slowed), BEGAIE (a stutter), DUB (the whole mix into the echo, which keeps repeating).
 // Also the scale (GAMME) and its key (NOTE), which the bass, pad, piano and the voices' MELODY play in: recorded per
 // step, they change chords. The rows are the scale's degrees, so notes already written follow it.
 // Version 19: four more, to master the whole mix: COMPRESSEUR (0 off to 32: the loud and the soft closer, louder),
@@ -2325,6 +2325,7 @@ private:
     uint32_t prof_prev_[kProfCount] = {}, prof_peak_seen_ = 0;
     uint32_t drums_tail_ = 0, verb_tail_ = 0, echo_tail_ = 0;   // frames their tails still sound
     MasterFx master_fx_;
+    Grinder grinder_;                                 // TRITURE (grind_ring_: what it heard)
     Comb comb_;                                       // GLOBAL PEIGNE (the old BEGAIE's place in the song)
     Color color_;
     Mastering mastering_;
@@ -2354,6 +2355,7 @@ private:
     int8_t perso_[kBlocks][1 + kTrackCount][kRows] = {};
     volatile uint32_t pads_serial_ = 0;
     float drum_ends_[2 * kSoundCount][DrumVoice::kCut] = {};   // the drums' rooms (set_room)
+    int16_t grind_ring_[2 * Grinder::kRing] = {};     // (last: 256 KB, touched only while TRITURE is on)
 };
 
 }  // namespace easydaw

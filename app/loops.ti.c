@@ -1709,31 +1709,39 @@ void easydaw_saturate_tube(float *restrict x, float *restrict lows, uint32_t n, 
     sums[0] += in, sums[1] += out;
 }
 
-// TRITURE: driven, held, fewer steps, both sides; sums as above. held = {left, right, and the two
-// low-passes' (soft: their memory a sample, 0 none) that keep a hiss from folding down}.
-void easydaw_triture(float *restrict l, float *restrict r, uint32_t n, float *restrict held, int32_t *restrict count_io,
-                     int32_t hold, float drive, float steps, float back, float soft, float *restrict sums) {
-    int32_t count = *count_io;
-    const float a1 = 1.0f - soft;
-    float l1 = held[2], r1 = held[3], l2 = held[4], r2 = held[5];
-    float hl = held[0], hr = held[1], in = 0.0f, out = 0.0f;
+// TRITURE, the grinder. The mix kept, both sides in 16 bits (up to 4 times full scale), round and round.
+void easydaw_ring_put(const float *restrict l, const float *restrict r, uint32_t n, int16_t *restrict ring, uint32_t at, uint32_t mask) {
     for (uint32_t i = 0; i < n; i++) {
-        const float a = l[i], b = r[i];
-        in += enaga_abs(a) + enaga_abs(b);
-        l1 = a1 * a + soft * l1, r1 = a1 * b + soft * r1;
-        l2 = a1 * l1 + soft * l2, r2 = a1 * r1 + soft * r2;
-        count += 1;
-        const int32_t fresh = count >= hold;
-        count = fresh ? 0 : count;
-        const float ql = (float)(int32_t)(enaga_soft_clip(l2 * drive) * steps) * back;
-        const float qr = (float)(int32_t)(enaga_soft_clip(r2 * drive) * steps) * back;
-        hl = fresh ? ql : hl;
-        hr = fresh ? qr : hr;
-        out += enaga_abs(hl) + enaga_abs(hr);
-        l[i] = hl, r[i] = hr;
+        const uint32_t p = (at + i) & mask;
+        float a = l[i] * 8191.0f, b = r[i] * 8191.0f;
+        a = a > 32767.0f ? 32767.0f : a, b = b > 32767.0f ? 32767.0f : b;
+        a = a < -32767.0f ? -32767.0f : a, b = b < -32767.0f ? -32767.0f : b;
+        ring[2 * p] = (int16_t)(int32_t)a, ring[2 * p + 1] = (int16_t)(int32_t)b;
     }
-    held[0] = hl, held[1] = hr, held[2] = l1, held[3] = r1, held[4] = l2, held[5] = r2, sums[0] = in, sums[1] = out;
-    *count_io = count;
+}
+// A bit of it in the mix's place: `from` its first frame, way 1 or -1 (backwards), round every `len` frames with a little fade
+// at each end (edge: 1 / its frames), as at the event's own ends. io = {place in the bit, its step, the step's, place in the
+// event}; total: the event's frames; wet, dwet: all of it, gliding.
+void easydaw_ring_bit(float *restrict l, float *restrict r, uint32_t n, const int16_t *restrict ring, uint32_t mask, uint32_t from,
+                      int32_t way, float *restrict io, float len, float total, float edge, float wet, float dwet) {
+    float q = io[0], inc = io[1], p = io[3];
+    const float dinc = io[2];
+    for (uint32_t i = 0; i < n; i++) {
+        const int32_t k = (int32_t)q;
+        const float f = q - (float)k;
+        const uint32_t a = (from + (uint32_t)(way * k)) & mask, b = (a + (uint32_t)way) & mask;
+        const float up = (q + 1.0f) * edge, down = (len - q) * edge, in = p * edge, out = (total - p) * edge;
+        float w = up < down ? up : down, e = in < out ? in : out;
+        w = w > 1.0f ? 1.0f : w, e = e > 1.0f ? 1.0f : e;
+        w *= 1.0f / 8191.0f, e = e < 0.0f ? 0.0f : e * wet;
+        const float la = (float)ring[2 * a], lb = (float)ring[2 * b], ra = (float)ring[2 * a + 1], rb = (float)ring[2 * b + 1];
+        const float x = l[i], y = r[i];
+        l[i] = x + e * ((la + f * (lb - la)) * w - x);
+        r[i] = y + e * ((ra + f * (rb - ra)) * w - y);
+        wet += dwet, q += inc, inc += dinc, p += 1.0f;
+        q = q >= len ? q - len : q;
+    }
+    io[0] = q, io[1] = inc, io[3] = p;
 }
 
 // FILTRE (master): a state-variable filter, low-pass or high-pass by lp, its coefficients gliding.

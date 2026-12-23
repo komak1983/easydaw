@@ -56,7 +56,9 @@ easydaw_unison
 easydaw_sing
 _ZN7easydaw6Groove9mix_voiceEiPfS1_mm
 _ZN7easydaw6Groove5punchEPfS1_m
-easydaw_triture
+easydaw_ring_put
+easydaw_ring_bit
+_ZN7easydaw7Grinder7processEPfS1_miffPs
 _ZN7easydaw9play_tapeER10enaga_tapePKfS3_PfS4_m
 easydaw_ramp2
 _ZN7easydaw6Groove9stop_stemEi
@@ -127,7 +129,7 @@ enaga_sample_player_render
 _ZN7easydaw10HalfReverb7processEPKfS2_PfS3_mf
 easydaw_late2
 easydaw_band
-_ZN7easydaw8MasterFx7processEPfS1_mii
+_ZN7easydaw8MasterFx7processEPfS1_mi
 easydaw_up2_add
 _ZN7easydaw4Lead5blockEP16enaga_clock_tickmR17enaga_clock_state
 _ZN7easydaw6Groove5widenEiPKfmffPfS3_
@@ -308,6 +310,7 @@ player_run_mono16
 libgcc.a:_ashldi3.o
 easydaw_tone_noise
 [step]
+_ZN7easydaw7Grinder6chooseEiff
 _ZN7easydaw6Groove10start_stemEiib
 _ZN7easydaw6Groove7prefireEiiii
 _ZN7easydaw6Groove8hush_allEv

@@ -244,8 +244,9 @@ void easydaw_ramp2(float *l, float *r, uint32_t n, float k, float step);
 void easydaw_drive(float *x, uint32_t n, float d, float dd, float b, float db);
 void easydaw_saturate(float *x, uint32_t n, float drive, float *sums);
 void easydaw_saturate_tube(float *x, float *lows, uint32_t n, float *state, const float *set, float *sums);
-void easydaw_triture(float *l, float *r, uint32_t n, float *held, int32_t *count, int32_t hold, float drive, float steps,
-                     float back, float soft, float *sums);
+void easydaw_ring_put(const float *l, const float *r, uint32_t n, int16_t *ring, uint32_t at, uint32_t mask);
+void easydaw_ring_bit(float *l, float *r, uint32_t n, const int16_t *ring, uint32_t mask, uint32_t from, int32_t way, float *io,
+                      float len, float total, float edge, float wet, float dwet);
 void easydaw_svf(float *x, uint32_t n, float *state, const float *glide, float k);
 float easydaw_blur_dark(float *v, const float *in, uint32_t n, float low);
 void easydaw_blur_pass(float *line, float *v, uint32_t n);

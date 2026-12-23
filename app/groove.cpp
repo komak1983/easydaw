@@ -4703,7 +4703,8 @@ void Groove::render_master(float *left, float *right, uint32_t frames) {
     const uint32_t master_from = cycles();
     safety_.process(left, right, frames);              // the master's input: the safety low cut (20 Hz, 24 dB)
     // The global effects, then the volume.
-    master_fx_.process(left, right, frames, master_value(kMasterFilter), master_value(kMasterCrush));
+    grinder_.process(left, right, frames, master_value(kMasterCrush), chains_ ? beats_[playing_ / kJobHalves % (2 * kRingJobs)] : beat_block_, beat_step_, grind_ring_);
+    master_fx_.process(left, right, frames, master_value(kMasterFilter));
     {   // PEIGNE, on a note of the song's GAMME (NOTE PEIGNE: its degree, 0 the song's NOTE)
         const int semis = master_value(kMasterKey) + comb_degree();
         comb_.process(left, right, frames, master_value(kMasterStutter), 130.81f * enaga::dsp::exp2(float(semis) * (1.0f / 12.0f)));
@@ -4729,7 +4730,7 @@ void Groove::render_master(float *left, float *right, uint32_t frames) {
     limiter_.process(left, right, frames);   // last: never clips
     if (clean(left, frames) | clean(right, frames)) {  // something in the master ran away: its effects start again, silent
         for (uint32_t i = 0; i < frames; i++) left[i] = right[i] = 0.0f;
-        master_fx_ = MasterFx(), safety_ = SafetyCut(), comb_ = Comb(), color_ = Color(), mastering_ = Mastering(), limiter_ = Limiter();
+        grinder_ = Grinder(), master_fx_ = MasterFx(), safety_ = SafetyCut(), comb_ = Comb(), color_ = Color(), mastering_ = Mastering(), limiter_ = Limiter();
     }
     prof_[kProfMaster] = prof_[kProfMaster] + (cycles() - master_from);
 }

@@ -707,7 +707,7 @@ void every_check(Checks &t) {
     }
 
     // A drum's FLANGER is its own setting: heard when turned; the kit's own strip settings start none
-    // (its first one, that nothing else reads on the drums, on the first drum).
+    // (one that nothing reads on the drums).
     {
         Buffer out[3];
         for (int k = 0; k < 3; k++) {
@@ -716,7 +716,7 @@ void every_check(Checks &t) {
             g.init();
             for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
             if (k == 1) g.set_strip(kDrums, Groove::kDrumFlange, 110);
-            if (k == 2) g.set_strip(kDrums, Groove::kEchoRepeats, 127);
+            if (k == 2) g.set_strip(kDrums, Groove::kBassOctave, 127);
             g.hit(kDrums, 0, 100);
             out[k] = channel(run(g, 0.5), 0);
         }

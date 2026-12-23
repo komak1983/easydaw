@@ -373,6 +373,16 @@ void tall_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey)
     }
 }
 
+// A TRK pad's number, 1 to 7, as tall as tall_text, 5 wide (drawn apart: tall_text keeps one name only).
+void tall_number(enaga::Canvas &canvas, int x, int y, int n, uint8_t grey) {
+    static const uint8_t kRows7[7][7] = {{4, 12, 4, 4, 4, 4, 14}, {14, 17, 1, 2, 4, 8, 31}, {31, 2, 4, 2, 1, 17, 14}, {2, 6, 10, 18, 31, 2, 2},
+                                         {31, 16, 30, 1, 1, 17, 14}, {6, 8, 16, 30, 17, 17, 14}, {31, 1, 2, 4, 8, 8, 8}};
+    if (n < 1 || n > 7) return;
+    for (int j = 0; j < 13; j++)
+        for (int i = 0; i < 5; i++)
+            if (kRows7[n - 1][j < 7 ? j / 2 : (j + 1) / 2] >> (4 - i) & 1) canvas.pixel(x + i, y + j, grey);
+}
+
 // Small pictures, a row of text each ('#' lit), for those who don't read yet: the tracks (11 by 11) and the
 // settings pages (9 by 9).
 constexpr int kIconSize = 11, kPageIconSize = 9;
@@ -5781,8 +5791,11 @@ public:
         }
         return int32_t(band_back_at_ - now_) > 0;
     }
-    int band_line(enaga::Canvas &canvas, int x, int y, const char *text) {   // (returns where it ends)
+    int band_line(enaga::Canvas &canvas, int x, int y, const char *text, int most = 128) {   // (returns where it ends)
         const char *s = tr(text);
+        int wide = x;                                  // too long for `most`: its gaps half as wide
+        for (int i = 0; s[i] && i < 21; i++) wide += 6;
+        const int gap = wide > most ? 3 : 6;
         bool key = true;
         for (int i = 0; s[i] && i < 21; i++, x += 6) {
             const char c = s[i];
@@ -5790,10 +5803,10 @@ public:
                 int j = i + 1;
                 while (s[j] == ' ') j++;
                 while (s[j] && s[j] != ' ' && s[j] != ':' && !press_sign(s[j])) j++;
-                key = s[j] && s[j] != ' ';
+                key = s[j] && s[j] != ' ', x += gap - 6;
                 continue;
             }
-            if (c == ':') { key = false; continue; }
+            if (c == ':') { key = false, x += gap - 6; continue; }
             if (press_sign(c)) { x += press_mark(canvas, x, y, c) - 6, key = false; continue; }   // (- 6: the loop's own step)
             if (c == '~') continue;
             const uint8_t grey = key ? 15 : 9;
@@ -5812,7 +5825,11 @@ public:
     }
     void draw_band(enaga::Canvas &canvas, const Band &b, bool held, bool playing) {
         canvas.rect(0, 0, 128, 16, 0);
-        band_line(canvas, 1, 1, b.one);
+        // The track's number (simon: always there, clear), in its own box at the left; not in GLOBAL nor the songs, no track there.
+        const bool numbered = mode_ != kOverview && mode_ != kSongs;
+        const int x = numbered ? 8 : 1;
+        if (numbered) canvas.rect(0, 0, 7, 16, 15), tall_number(canvas, 1, 1, trk_number(track_) - '0', 0);
+        band_line(canvas, x, 1, b.one, 117);
         int end = 128;                                 // where the second line ends: the tracks after it, if there is room
         const bool solo = (mode_ == kPlaying || mode_ == kOverview) && !held && groove_.solo() >= 0;
         if (solo && !bank_shown()) {                   // the grid or GLOBAL, a SOLO on: how to end it, in place of the second line
@@ -5822,19 +5839,19 @@ public:
             for (; s[n] && n < 21; n++) two[n] = s[n];
             two[n] = 0;
             two[3] = trk_number(groove_.solo());
-            band_line(canvas, 1, 9, two);
+            band_line(canvas, x, 9, two);
         } else if (mode_ == kPlaying && !held && !bank_shown() && groove_.mutes().now != 0) {   // some tracks muted: who is heard (GLOBAL shows it)
-            say(canvas, 1, 9, "ON ENTEND", 9);
-            end = 55;
-        } else end = band_line(canvas, 1, 9, b.two);
+            say(canvas, x, 9, "ON ENTEND", 9);
+            end = x + 54;
+        } else end = band_line(canvas, x, 9, b.two);
         if (held) return;
         if (track_ == kDrums && mode_ == kPlaying && bank_shown() && step_held_ < 0) {   // the band hides the track: one drum, or the kit
             char name[10] = {};
             const char *whole = drum_or_kit();
             int n = 0;
             for (; whole[n] && n < 8; n++) name[n] = whole[n];
-            canvas.rect(126 - 6 * n, 8, 2 + 6 * n, 9, 15);
-            canvas.text(127 - 6 * n, 9, name, 0);
+            canvas.rect(127 - 6 * n, 8, 1 + 6 * n, 9, 15);
+            canvas.text(128 - 6 * n, 9, name, 0);
             end = 128;
         }
         const bool strip = end <= 90 && !solo && mode_ != kOverview;
@@ -5906,10 +5923,10 @@ public:
             big_text(canvas, 14, 1, bpm, 15, 2);
             if (!global) { say(canvas, 56, 5, "TEMPO", 15); return; }
         }
-        const int box = global ? 65 : 31;
+        const int box = global ? 65 : 27;
         if (!global) {
-            icon(canvas, 17, 3, track_icon(groove_.kind(track_)), kIconSize, 15);
-            if (recording_ && (now_ / 250) % 2) canvas.rect(17, 3, kIconSize, kIconSize, 15);   // REC: the icon blinks
+            icon(canvas, 15, 3, track_icon(groove_.kind(track_)), kIconSize, 15);
+            if (recording_ && (now_ / 250) % 2) canvas.rect(15, 3, kIconSize, kIconSize, 15);   // REC: the icon blinks
         }
         const bool hushed = !global && groove_.silent(track_);
         const bool solo = groove_.solo() >= 0;   // (this track's or another's: the number says)
@@ -5931,8 +5948,10 @@ public:
         } else {
             char name[10] = {};                            // (9 letters)
             const char *whole = tr(title);
-            for (int i = 0, n = solo ? (127 - kSoloWide - 34) / 6 : 9; whole[i] && i < n && i < 9; i++) name[i] = whole[i];
-            tall_text(canvas, 34, 1, name, ink);
+            for (int i = 0, n = solo ? (127 - kSoloWide - 37) / 6 : 9; whole[i] && i < n && i < 9; i++) name[i] = whole[i];
+            tall_number(canvas, 28, 1, trk_number(track_) - '0', ink);   // (simon: its TRK pad, always, at the left of its name)
+            canvas.rect(34, 0, 1, 16, 0);
+            tall_text(canvas, 37, 1, name, ink);
             float l, r;
             groove_.take_meters(track_, &l, &r);
             const float m = l > r ? l : r, g = groove_.track_gain(track_);   // (the sound before the volume: the bar's length says that)

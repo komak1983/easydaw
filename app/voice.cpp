@@ -415,7 +415,7 @@ EASYDAW_SMALL_CODE void SliceVoice::render_moved(float *out, uint32_t frames, fl
             if (away_ < 0.01f && away_ > -0.01f) away_ = 0.0f;
         }
         if (m.vibrato > 0.0f) {
-            const float in = enaga::dsp::clamp((float(age_) - m.wait) * (1.0f / 7200.0f), 0.0f, 1.0f);   // (it swells in over 0.3 s)
+            const float up = enaga::dsp::clamp((float(age_) - m.wait) * (1.0f / 10800.0f), 0.0f, 1.0f), in = up * up * (3.0f - 2.0f * up);   // (it swells in over 0.45 s)
             swing = 1.0f + 0.0595f * m.vibrato * in * enaga::dsp::sin_turns(swing_);   // (even in speed, not in semitones: no drift)
             swing_ += float(n) * (5.5f / 24000.0f);
             swing_ = swing_ >= 1.0f ? swing_ - 1.0f : swing_;

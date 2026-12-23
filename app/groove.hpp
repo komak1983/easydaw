@@ -240,12 +240,12 @@ constexpr int kSoundMax = 127;
 constexpr int kSoundStartV25[kTrackCount][kSoundSettings] = {
     {16, 16, 16, 16}, {16, 16, 16, 16}, {0, 4, 16, 0}, {16, 16, 16, 16}, {16, 16, 16, 16}, {0, 8, 16, 16}, {0, 4, 16, 0}};
 constexpr int kSoundStart[kTrackCount][kSoundSettings] = {
-    {64, 64, 64, 64}, {0, 64, 64, 64}, {0, 0, 64, 0}, {64, 40, 64, 0}, {64, 64, 64, 0}, {0, 32, 64, 64}, {0, 16, 64, 0}};   // (pad, piano: SON 4 = OCTAVE ARP, 0 = 1 octave; SPLIT: RELACHE 0, no tail; pad: RELACHE 40, chords apart, simon)
+    {64, 64, 64, 64}, {0, 64, 64, 127}, {0, 0, 64, 0}, {64, 40, 64, 0}, {64, 64, 64, 0}, {0, 32, 64, 64}, {0, 16, 64, 0}};   // (pad, piano: SON 4 = OCTAVE ARP, 0 = 1 octave; SPLIT: RELACHE 0, no tail; pad: RELACHE 40, chords apart, simon; bass: BALAYE in its middle)
 constexpr int kSoundStartV18[kTrackCount][kSoundSettings] = {
     {5, 5, 5, 5}, {5, 5, 5, 5}, {5, 5, 5, 0}, {5, 5, 5, 5}, {5, 5, 5, 5}, {0, 0, 5, 5}, {0, 10, 3, 3}};
 
 // The global effects (F7, EFFETS), on the whole mix, recordable per step as the rest: FILTRE (-10 dark to 10 thin),
-// TRITURE (a grinder in time: bits of the song again, backwards, slowed), BEGAIE (a stutter), DUB (the whole mix into the echo, which keeps repeating).
+// TRITURE (a grinder in time: bits of the song again, backwards, slowed; right in the song's place, left added to it, quietly), BEGAIE (a stutter), DUB (the whole mix into the echo, which keeps repeating).
 // Also the scale (GAMME) and its key (NOTE), which the bass, pad, piano and the voices' MELODY play in: recorded per
 // step, they change chords. The rows are the scale's degrees, so notes already written follow it.
 // Version 19: four more, to master the whole mix: COMPRESSEUR (0 off to 32: the loud and the soft closer, louder),
@@ -269,7 +269,7 @@ constexpr int kMoreMasters = 16;          // room kept in the song for the setti
 constexpr int kMasterLengthStartV35 = 16;   // (DUREE before version 36: 16 as written)
 constexpr int kOldMasters = 4;            // version 11: no scale or key
 constexpr int kMastersV18 = 6;            // versions 12 to 18: no mastering
-constexpr int kMasterMin[kMasterAll] = {-64, 0, 0, 0, 0, 0, 0, 0, -12, -12, 0, -kLengthAddMax, 0, -12, 0, 0, -kCombOctave, 0, 0, 0};   // (before version 19: -10 to 10, 0 to 10)
+constexpr int kMasterMin[kMasterAll] = {-64, -127, 0, 0, 0, 0, 0, 0, -12, -12, 0, -kLengthAddMax, 0, -12, 0, 0, -kCombOctave, 0, 0, 0};   // (before version 19: -10 to 10, 0 to 10)
 constexpr int kMasterMax[kMasterAll] = {64, 127, 127, 127, 10, 11, 127, 127, 12, 12, 127, kLengthAddMax, 127, 12, 127, 127, kCombOctave, 127, 127, 0};   // (0-32, FILTRE +-16 before version 26)
 // The master settings that went 0-32 (FILTRE +-16) before version 26, and now go further.
 constexpr bool master_scaled(int p) { return p != kMasterScale && p != kMasterKey && p != kMasterLow && p != kMasterHigh && p != kMasterLength && p != kMasterTranspose; }
@@ -830,7 +830,12 @@ public:
         return track == kDrums ? (k >= 0 && k < kDrumSynth ? (row & (kRows - 1)) * kDrumSynth + k : -1)
              : melodic_slot(track) >= 0 && k >= 0 && k < kMelodicSynth ? kRows * kDrumSynth + melodic_slot(track) * kMelodicSynth + k : -1;
     }
-    int synth_min(int track, int k) const { return track == kDrums && k >= 0 && k < kDrumSynth ? kSynthMin[k] : 0; }
+    // The bass's WAH goes both ways (its param from -127), and its BALAYE (simon). BALAYE to the right is kept as it always was, how much
+    // shorter: 127 the middle, 0 the longest; to the left -1 to -127, longer and longer. unfold: as the knob has it, or back.
+    bool wah_sweep(int track, int k) const { return k == 3 && melodic_slot(track) >= 0 && kind(track) == kBass && !chip(track); }
+    static constexpr int unfold(int v) { return v < 0 ? v : kSoundMax - v; }
+    int param_min(int track, int p) const { return p == kFx2 && melodic_slot(track) >= 0 && kind(track) == kBass ? -kAmountMax : kParamMin[p]; }
+    int synth_min(int track, int k) const { return track == kDrums && k >= 0 && k < kDrumSynth ? kSynthMin[k] : wah_sweep(track, k) ? -kSoundMax : 0; }
     int synth_max(int track, int k) const { return track == kDrums && k >= 0 && k < kDrumSynth ? kSynthMax[k] : kSoundMax; }
     // The setting, as set.
     int synth_get(int track, int row, int k) const {
@@ -953,7 +958,7 @@ public:
         if (track < 0 || track >= kTrackCount) return;
         KnobTarget &g = knob_target_[track][k & 3];
         int lane = -1, param = -1, lo = 0, hi = 0, base = 0;
-        if (kind == kKnobParam && a >= 0 && a < kParamCount) param = a, hi = a == kLength ? length_add_most(Groove::kind(track)) : kParamMax[a], lo = a == kLength ? -hi : kParamMin[a];
+        if (kind == kKnobParam && a >= 0 && a < kParamCount) param = a, hi = a == kLength ? length_add_most(Groove::kind(track)) : kParamMax[a], lo = a == kLength ? -hi : param_min(track, a);
         else if (kind == kKnobSynth && synth_lane(track, row, a) >= 0)
             lane = kColSynth + synth_lane(track, row, a), lo = synth_min(track, a), hi = synth_max(track, a), base = synth_get(track, row, a);
         else if (kind == kKnobStrip && strip_lane(track, a) >= 0) {
@@ -963,6 +968,8 @@ public:
             lane = kColTone + tone_slot(track) * kToneSettings + a, lo = 0, hi = kSoundMax, base = tone(track, a);
         else if (kind == kKnobMix && a >= 0 && a < kMixCount) lane = mix_col(track, a), lo = kMixMin[a], hi = kMixMax[a], base = mix(track, a);
         g.lane = int16_t(lane), g.param = int8_t(param), g.lo = int16_t(lo), g.hi = int16_t(hi), g.base = int16_t(base);
+        g.fold = kind == kKnobSynth && track != kDrums && wah_sweep(track, a);
+        g.span = int16_t(g.fold || (kind == kKnobParam && a == kFx2) ? hi : hi - lo);   // (WAH, BALAYE: a step's offset goes as far as before they went both ways)
     }
     int8_t *synth_memory() { return synth_buf_; }
     static constexpr uint32_t synth_bytes() { return kSynthLanes * (1 + kMaxSteps); }
@@ -1927,6 +1934,7 @@ private:
     uint32_t bass_owed_ = 0;                          // (a bit a bass: that frame still to give)
     float tamed(int track, uint32_t n);                           // the gain that keeps a sound's own settings from bringing power
     ToneMix mod_mix(int track);
+    static float vibrato_in(float age, int delay, float rate);
     float common_turn(int track, int m);                   // the colour settings of a free track at the playhead, as its engine takes them
     float mod_now(int track, int i) const;              // one of them (0 to 1), at the playhead
   public:
@@ -2091,7 +2099,7 @@ private:
         float on = 0.0f, steep_was = 0.0f, wb2_was = 0.0f;            // the filter heard (1) or left out, wide open (0): faded over a block
         float freq = 1.0f, reso = 0.0f, wl = 1.0f, wb = 0.0f, wh = 0.0f, side_l = 0.0f, side_r = 0.0f, lofi = 0.0f, lofi_was = 0.0f;
         float s3 = 0.0f, s4 = 0.0f, steep = 0.0f;     // the 24 dB second stage, its share (gliding)
-        float wah = 0.0f, wah_env = 0.0f, w1 = 0.0f, w2 = 0.0f, wah_g = 0.0f;   // the bass's WAH: its mix, its sweep (up to 1 as a note starts), its band-pass, its last cutoff (0: none)
+        float wah = 0.0f, wah_way = 1.0f, wah_env = 0.0f, w1 = 0.0f, w2 = 0.0f, wah_g = 0.0f;   // the bass's WAH: its mix, its sweep (up to 1 as a note starts), its band-pass, its last cutoff (0: none)
         uint32_t wah_seen = 0;
         bool wah_rising = false;
         float lofi_set = -1.0f;                       // (the tape as set last: LOFI's amount)
@@ -2166,7 +2174,7 @@ private:
     int8_t nudge_store_[kBlocks][kTrackCount][kRows][kMaxSteps] = {};   // DECALE, each block's (nudge())
     int8_t knob_store_[kBlocks][kTrackCount][4][kMaxSteps] = {};       // STEP + A-D: each step's offset (knob_mod())
     int8_t knob_now_[kTrackCount][4] = {};                             // the offsets heard now (the track's last note's)
-    struct KnobTarget { int16_t lane = -1, lo = 0, hi = 0, base = 0; int8_t param = -1; };
+    struct KnobTarget { int16_t lane = -1, lo = 0, hi = 0, base = 0, span = 0; int8_t param = -1; bool fold = false; };
     KnobTarget knob_target_[kTrackCount][4];
     volatile bool knobs_any_ = false, knob_live_ = false;   // (none stored / none heard: nothing looks)
     volatile uint32_t knob_serial_ = 0;

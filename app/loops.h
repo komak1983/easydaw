@@ -250,7 +250,8 @@ void easydaw_overdrive(float *x, uint32_t n, float *state, const float *set, flo
 void easydaw_saturate_tube(float *x, float *lows, uint32_t n, float *state, const float *set, float *sums);
 void easydaw_ring_put(const float *l, const float *r, uint32_t n, int16_t *ring, uint32_t at, uint32_t mask);
 void easydaw_ring_bit(float *l, float *r, uint32_t n, const int16_t *ring, uint32_t mask, uint32_t from, int32_t way, float *io,
-                      float len, float total, float edge, float wet, float dwet);
+                      float len, float total, float edge, float wet, float dwet, float keep, float loud, float dloud);
+float easydaw_edges(const float *l, const float *r, uint32_t n);
 void easydaw_svf(float *x, uint32_t n, float *state, const float *glide, float k);
 float easydaw_blur_dark(float *v, const float *in, uint32_t n, float low);
 void easydaw_blur_pass(float *line, float *v, uint32_t n);

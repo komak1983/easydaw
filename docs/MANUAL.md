@@ -147,7 +147,7 @@ The second stage: the sound that plays the notes.
 **Tracks 2, 3 and 4 are interchangeable**: each can take any instrument. Changing instruments keeps the track's notes and effects; the instrument's own settings (`SYNTH` menu) start again as it was made.
 
 - **Basses** (one note at a time): `BASS`, `ACID`, `SOFT`, `PLUCK`, `UPRIGHT` (`SLAP` above 60 % = bow), `TUBA`.
-- **Pianos** (8 notes at a time): `PIANO`, `RHODES`, `CLAVINET`, `METAL`, `MARIMBA`, `KALIMBA`, `GUITAR`.
+- **Pianos** (8 notes at a time): `PIANO`, `RHODES`, `CIMBALOM`, `METAL`, `MARIMBA`, `KALIMBA`, `GUITAR`.
 - **Pads** (6 notes at a time): `PAD`, `STRINGS`, `ORGAN`, `CHOIR`, `FLUTE`, `CLARINET`, `OBOE`, `SAX`.
 - Playing the same note again doesn't fill the machine up: each note takes 2 voices at most on `SPLIT` and `KEY` (the new one, and the end of the one before), a single one on the other tracks.
 - **8-bit**, at the end of the list, one per family (`8B BASS`, `8B PIANO`, `8B PAD`): one 8-bit synthesis, the same 16 knobs in the same places, only the starting point changes (a round bass, a short percussive piano, a pad with two oscillators). From an old console's blip to sculpted textures:
@@ -171,9 +171,11 @@ On the drums, it sets the whole kit, over each sound's own settings (shown as `+
 - `SCRATCH` (voices): a hand on the record. Turning left pulls the playhead back, right pushes it forward; with the hand still, the record stops. Let go for a quarter of a second, the knob returns to 0 and the sound goes on; a LOOPER loop picks up exactly in time. With `REC`, the gesture is recorded, one position per step: it plays back a little less finely.
 - Drums: `RING` multiplies the sound by a note, from a bell's ringing to a robot's voice; `RING NOTE` chooses that note in the song's scale, over 5 octaves (recorded step by step, it makes the sound play a small melody). The sound's lows stay intact. `SND DIST`: an overdrive pedal, gentle, that keeps the lows clean.
 - Bass: `OSC DIST` = a tube bass amplifier. The bass stays whole and clean, a growl in the mids is added to it. `DIST` (TRACK) = an overdrive pedal, the lows stay clean.
-- `SUB` adds the same note one octave lower; `OCTAVE +` adds the octave above, with some grain. `VIB DELAY`: the vibrato only comes in on held notes.
+- `SUB` adds the same note one octave lower; `OCTAVE +` adds the octave above, with a grain that comes in with the knob. `VIB DELAY`: the vibrato only comes in on held notes.
 - Piano: `HAMMER` = the strike (on `GUITAR`: the finger, then a pick, then a **bow** that keeps the string sounding); `BODY` = a wooden box that resonates; `SUSTAIN` = fully right, the note rings in full; to the left it is muffled, the highs first. `TONE` = fully right, the whole sound; to the left, duller.
 - Pad: `BREATH` = air in the sound; `VOWEL` = the sound "speaks"; on `CHOIR`, it chooses the vowel sung, from A to E, I, O then U, like a talking filter (worth recording step by step); `EVOLVE` = the sound changes slowly by itself.
+- On the pianos, `RELEASE` says how long the note rings once let go: a muted string on the left, one that rings for several seconds on the right. `DECAY` makes the held note last too.
+- `CIMBALOM`: two strings struck by a mallet. `HARDNESS` = from felt to wood; `HAMMER` = nearer the bridge, brighter; `INHARMONIC` puts the two strings out of tune; `BODY` = the wooden box.
 - `METAL`: struck metal. `INHARMONIC` changes the piece of metal: a xylophone bar (0), a tubular bell (around 42), a bell (around 85), then a plate close to a gong (127). `HARDNESS` = a harder mallet; `HAMMER` = the sound of the strike itself; `BODY` = a wooden box; `SUSTAIN` to the left muffles it; `ATTACK` makes it sing as if bowed. Released, the note still rings a little (`RELEASE`, `DECAY`: longer).
 - Voices: `TREMOLO` = the volume goes up and down; `TREM RATE` fully left = a slow random drift, then a real tremolo, up to a crackle (40 times a second). KEY: `UNISON` = the same voice doubled, slightly late and out of tune (a choir, a pad); `SPREAD` = by how much. `ROBOT VOX`: the robot's pitch, lower to the left of the middle, higher to the right. `STUTTER`: the part of the sound that goes round, `1/2` to `1/32`. `RELEASE`: on `SPLIT`, the sound goes on past its end while fading (0: it stops dead); on `KEY` and `LOOPER`, a released sound fades out gently.
 
@@ -248,7 +250,7 @@ Outside the menus, knobs A-D already have 4 settings, with the same roles on eve
 | `BASS`, `ACID`, `SOFT`, `PLUCK`, `TUBA` | FILTER | WAH | RESO | OSC DIST |
 | `UPRIGHT` | FILTER | WAH | RESO | SLAP (all the way: the bow) |
 | `PIANO` | BRIGHT | TREMOLO | DECAY | BODY |
-| `CLAVINET` | FILTER | TREMOLO | DECAY | BODY |
+| `CIMBALOM` | BRIGHT | TREMOLO | DECAY | HAMMER |
 | `RHODES`, `METAL`, `MARIMBA`, `KALIMBA` | BRIGHT | TREMOLO | DECAY | INHARMONIC (METAL: from xylophone to gong) |
 | `GUITAR` | BRIGHT | TREMOLO | DECAY | HAMMER (all the way: the bow) |
 | `PAD`, `STRINGS`, `SAX` | FILTER | WAVE | ATTACK | HARDNESS |

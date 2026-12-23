@@ -26,6 +26,7 @@
 {"SAXO", "SAX"},
 {"8B NAPPE", "8B PAD"},
 {"GUITARE", "GUITAR"},
+{"CYMBALUM", "CIMBALOM"},
 
 // Voice effects
 {"CRUNCH SON", "SND CRUNCH"},

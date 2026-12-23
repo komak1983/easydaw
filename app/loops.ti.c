@@ -433,6 +433,26 @@ void easydaw_string(float *restrict x, uint32_t n, float *restrict d, uint32_t m
     state[0] = lp, state[1] = bp, state[2] = bw, *at_io = at;
 }
 
+// CYMBALUM: the two strings of a course (their rings d and e, the tail len frames ahead of the head), added: read, tuned by
+// an all-pass (the fraction of a frame), a little darker and quieter, back in. set: its share dark, then for each its gain and
+// its all-pass; state: for each the all-pass's last in and out, the last heard.
+void easydaw_course(float *restrict x, uint32_t n, float *restrict d, float *restrict e, uint32_t mask, uint32_t at, uint32_t len_d,
+                    uint32_t len_e, const float *restrict set, float *restrict state) {
+    const float b = set[0], gd = set[1], ad = set[2], ge = set[3], ae = set[4];
+    float x1 = state[0], y1 = state[1], d1 = state[2], x2 = state[3], y2 = state[4], d2 = state[5];
+    for (uint32_t i = 0; i < n; i++) {
+        const float in = d[at], jn = e[at];
+        const float y = ad * (in - y1) + x1, z = ae * (jn - y2) + x2;
+        x1 = in, y1 = y, x2 = jn, y2 = z;
+        d[(at + len_d) & mask] = gd * (y + b * (d1 - y));
+        e[(at + len_e) & mask] = ge * (z + b * (d2 - z));
+        d1 = y, d2 = z;
+        x[i] = y + z;
+        at = (at + 1) & mask;
+    }
+    state[0] = x1, state[1] = y1, state[2] = d1, state[3] = x2, state[4] = y2, state[5] = d2;
+}
+
 static inline float step16(float w) { return ((float)(int32_t)(w * 7.5f + 8.0f) - 7.5f) * (1.0f / 7.5f); }
 static inline float pulse(float p, float width) { return p < width ? 1.0f : -1.0f; }
 
@@ -963,17 +983,36 @@ void easydaw_peak(float *restrict x, uint32_t n, float *restrict state, float ad
     state[0] = low, state[1] = band;
 }
 
-void easydaw_octave(float *restrict x, uint32_t n, float *restrict state, float add, float dadd, float kl, float kd) {
-    float dc = state[0], lp = state[1];
+// OCTAVE +: what is under about 4 kHz (two one-poles: nothing to fold back) kept in a ring, and read twice as fast, from one place
+// fading to the next, each a frame closer at every frame; added. Its energy given back.
+// The grain (simon: the octave brings harmonics too): the octave alone bent, from its own level, its square kept signed; what
+// that adds is its third harmonic and up, the note under it untouched. state = {low 1, low 2}; set = {how much, its step, the
+// fade, its step, one over the octave's level, the grain (times that level)}.
+float easydaw_octave_put(const float *restrict x, uint32_t n, float *restrict ring, uint32_t mask, uint32_t at, float *restrict state, float k) {
+    float a = state[0], b = state[1], e = 0.0f;
+    const float s = 1.0f - k;
     for (uint32_t i = 0; i < n; i++) {
-        add += dadd;
-        const float v = x[i];
-        lp += kl * (v - lp);
-        const float r = enaga_abs(0.5f * v + lp);
-        dc += kd * (r - dc);
-        x[i] = v + add * (r - dc);
+        a = s * a + k * x[i];
+        b = s * b + k * a;
+        ring[(at + i) & mask] = b;
+        e += b * b;
     }
-    state[0] = dc, state[1] = lp;
+    state[0] = a, state[1] = b;
+    return e;
+}
+void easydaw_octave_add(float *restrict x, uint32_t n, const float *restrict ring, uint32_t mask, uint32_t from, uint32_t to,
+                        const float *restrict set) {
+    float add = set[0], fade = set[2];
+    const float dadd = set[1], dfade = set[3], inv = set[4], grain = set[5];
+    for (uint32_t i = 0; i < n; i++) {
+        const float a = ring[(from + 2 * i) & mask], b = ring[(to + 2 * i) & mask];
+        const float o = a + fade * (b - a);
+        float w = o * inv;
+        w = w < 1.7f ? w : 1.7f;
+        w = w > -1.7f ? w : -1.7f;
+        x[i] += add * (o + grain * w * (enaga_abs(w) - 1.2f));
+        add += dadd, fade += dfade;
+    }
 }
 
 void easydaw_hard(float *restrict x, uint32_t n, float h, float dh, float g, float dg, float back, float dback) {

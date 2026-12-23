@@ -86,6 +86,7 @@ void easydaw_hammer(float *x, uint32_t n, float *state, uint32_t *seed);
 float easydaw_energy(const float *x, uint32_t n);
 // The guitar's string (keys.cpp, kind 5): read len (+ frac) behind at through a low-pass c, the bow's saw added,
 // written back at at. ring: mask + 1 floats. state: lp bow_phase bow; at. g: the string's gain.
+void easydaw_course(float *x, uint32_t n, float *d, float *e, uint32_t mask, uint32_t at, uint32_t len_d, uint32_t len_e, const float *set, float *state);
 void easydaw_string(float *x, uint32_t n, float *ring, uint32_t mask, int32_t *at, int32_t len, float frac, float c,
                     float g, float bow_dt, float bow_step, float *state);
 // 8 BITS piano (kinds 3, 4): pulse or triangle-square in 16 steps, an odd partial above. state: p p2.
@@ -168,7 +169,8 @@ void easydaw_vowel(float *x, uint32_t n, float *state, float v, float dv, float 
 // A resonant peak (f1: 0.157 at 48 kHz, about 1.2 kHz; q 0.25) added by add. state: low band.
 void easydaw_peak(float *x, uint32_t n, float *state, float add, float dadd, float f1);
 // Octave above: rectified (half softened by kl) less its mean (kd), added. state: dc lp.
-void easydaw_octave(float *x, uint32_t n, float *state, float add, float dadd, float kl, float kd);
+float easydaw_octave_put(const float *x, uint32_t n, float *ring, uint32_t mask, uint32_t at, float *state, float k);
+void easydaw_octave_add(float *x, uint32_t n, const float *ring, uint32_t mask, uint32_t from, uint32_t to, const float *set);
 // A harder wave: soft-clipped at g, brought back, blended by h.
 void easydaw_hard(float *x, uint32_t n, float h, float dh, float g, float dg, float back, float dback);
 // FM: x read back from a ring (size mask + 1) by 2 + depth (1 + sin(2 pi ph)), mixed by mixed. state: depth mixed ph;

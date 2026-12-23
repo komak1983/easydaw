@@ -3099,11 +3099,13 @@ void every_check(Checks &t) {
             return channel(run(g, 2.0), 0);
         };
         const Buffer plain = sung(0, false), moved = sung(0, true);
+        // (clicks looked for once the attack has settled: a click is measured against the sound around it)
+        const Buffer still_on = slice(plain, 24000, 96000), moved_on = slice(moved, 24000, 96000);
         double apart = 0;
         for (size_t i = 0; i < plain.size(); i++) apart += std::fabs(double(plain[i]) - double(moved[i]));
         t.above("CHOEUR: VOYELLE recorded per step moves the sound", apart, 1.0);
         t.below("CHOEUR: VOYELLE never much louder", peak(moved), 1.3 * peak(plain) + 0.05);
-        t.below("CHOEUR: VOYELLE automated doesn't click", click_ratio(moved), 1.5 * click_ratio(plain) + 1.0);
+        t.below("CHOEUR: VOYELLE automated doesn't click", click_ratio(moved_on), 1.5 * click_ratio(still_on) + 1.0);
         for (int v : {32, 64, 95, 127}) t.below("CHOEUR: each vowel about as loud", rms(sung(v, false)), 1.5 * rms(plain));
     }
 
@@ -3260,7 +3262,7 @@ void every_check(Checks &t) {
         struct Case { int track, model; const char *name; double hz; };   // hz 0: rich, just heard; -1: short
         const Case cases[] = {
             {kPiano, kPianoAcoustic, "acoustic piano", 0}, {kPiano, kPianoRhodes, "rhodes", 523.3},
-            {kPiano, kPianoClavinet, "clavinet", -1}, {kPiano, kPianoBells, "bells", 0},
+            {kPiano, kPianoCymbalum, "cymbalum", -1}, {kPiano, kPianoBells, "bells", 0},
             {kPiano, kPianoMarimba, "marimba", -1}, {kPiano, kPianoKalimba, "kalimba", 523.3},
             {kPiano, kPianoGuitar, "guitar", 523.3},
             {kPad, kPadPad, "pad", 0}, {kPad, kPadStrings, "strings", 0}, {kPad, kPadOrgan, "organ", 261.6},
@@ -4194,6 +4196,50 @@ int checks() {
         t.check("cleared: gone", !there());
         g.load_beside(kept, g.block());
         t.check("the undo list's: automations, steps 17-64, DECALE and STEP + A-D back", there());
+    }
+    // ACCELERE: the hits in the same time, closer and closer, or the other way; every hits and rush kept apart in one number.
+    {
+        bool kept = true;
+        for (int h = 1; h <= 8; h++) for (int u = -kRushMax; u <= kRushMax; u++) {
+            const int v = roll_value(h, u);
+            kept = kept && v >= -kFineMax && v <= kFineMax && roll_hits(v) == h && roll_rush(v) == (h < 2 ? 0 : u);
+        }
+        t.check("ACCELERE and ROULEMENT kept together", kept);
+        Groove g;
+        g.init();
+        g.set_step(kDrums, 1, 4, true), g.record_movement(kDrums, 1, kShape, 4, kFineMax);
+        float gap[3][2];
+        for (int u = 0; u < 3; u++) {
+            g.record_movement(kDrums, 1, kRoll, 4, roll_value(4, (u - 1) * kRushMax));
+            gap[u][0] = g.step_hit_at(kDrums, 1, 4, 1), gap[u][1] = g.step_hit_at(kDrums, 1, 4, 3) - g.step_hit_at(kDrums, 1, 4, 2);
+        }
+        t.check("ACCELERE: even at 0, tighter to the right, wider to the left", gap[1][0] > 3.99f && gap[1][0] < 4.01f && gap[2][0] > 3.0f * gap[2][1] && gap[0][1] > 3.0f * gap[0][0]);
+    }
+    // CLR, a TRK held: that track's settings as made, its notes and its instrument kept. A pad held: that pad's own only.
+    for (int t2 = 0; t2 < kTrackCount; t2++) {
+        Groove g;
+        g.init();
+        const int kind = g.kind(t2);
+        for (int r = 0; r < kRows; r++) for (int p = 0; p < kParamCount; p++) if (!g.kept_setting(t2, p)) g.set_param(t2, r, p, 9 + p);
+        for (int q = 0; q < 15; q++) if (q >= kSoundSettings) g.set_synth(t2, 0, q, 11); else g.set_sound(t2, q, 11);
+        for (int k = 0; k < Groove::kStripSettings; k++) g.set_strip(t2, k, 3);
+        g.set_mix(t2, kMixVolume, 40), g.set_knob_mod(t2, 1, 7, 33);
+        g.set_step(t2, 2, 6, true), g.record_movement(t2, 2, kPitch, 6, 3), g.record_strip(t2, Groove::kTremolo, 9, 66), g.set_nudge(t2, 2, 6, -12);
+        g.settings_back(t2);
+        bool made = g.mix(t2, kMixVolume) == kTrackVolumeStart;
+        for (int r = 0; r < kRows; r++) for (int p = 0; p < kParamCount; p++) made = made && (g.kept_setting(t2, p) || g.param(t2, r, p) == g.param_start(t2, p));
+        for (int q = 0; q < 15; q++) made = made && (q < kSoundSettings ? g.sound(t2, q) == g.synth_start(t2, q) : melodic_slot(t2) < 0 || g.synth_get(t2, 0, q) == g.synth_start(t2, q));
+        for (int k = 0; k < Groove::kStripSettings; k++) made = made && g.strip_get(t2, k) == Groove::strip_start(t2, k);
+        t.check("CLR, a TRK held: every setting as made", made && g.knob_mod(t2, 1, 7) == 0 && g.strip_movement(t2, Groove::kTremolo, 9) == kNoMovement);
+        t.check("CLR, a TRK held: the notes and the instrument stay", g.kind(t2) == kind && g.step(t2, 2, 6) && g.movement(t2, 2, kPitch, 6) == 3 && g.nudge(t2, 2, 6) == -12);
+    }
+    {
+        Groove g;
+        g.init();
+        g.set_param(kDrums, 1, kDrumGain, 20), g.set_param(kDrums, 2, kDrumGain, 20), g.set_synth(kDrums, 1, 0, 9), g.set_step(kDrums, 1, 4, true);
+        g.pad_back(kDrums, 1);
+        t.check("CLR, a pad held: that drum's settings only, its notes stay", g.param(kDrums, 1, kDrumGain) == g.param_start(kDrums, kDrumGain) &&
+                g.param(kDrums, 2, kDrumGain) == 20 && g.synth_get(kDrums, 1, 0) == 0 && g.step(kDrums, 1, 4));
     }
     return t.finish();
 }

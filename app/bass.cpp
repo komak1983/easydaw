@@ -285,7 +285,7 @@ void BassVoice::render_string(float *out, uint32_t frames) {
     const uint32_t whole = uint32_t(len);
     const float f = 1.0f - (len - float(whole));       // between whole + 1 and whole frames back
     const float c = half_pole(clamp(6.0f * (0.5f * mid) * 6.2832f, 0.01f, 0.5f));   // (as at 48 kHz: mid there is half)
-    const float damp = released ? 0.985f : damp_;
+    const float damp = released ? 0.985f + (damp_ - 0.985f) * release_ : damp_;   // (let go: a hand on it; RELACHE lifts the hand)
     // CLAQUE past 0.6 of its way (simon: from pizzicato to the bow, as the GUITARE's MARTEAU): while held a bow keeps
     // pushing a sawtooth (a bowed string's own shape) into the string, coming in over about a tenth of a second.
     const float bow_to = released || stage == kIdle ? 0.0f : snap_ > 1.2f ? (snap_ > 2.0f ? 1.0f : (snap_ - 1.2f) * 1.25f) : 0.0f;

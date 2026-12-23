@@ -13,6 +13,18 @@
 
 namespace easydaw {
 
+// A pad's or a wind's attack ahead of the sound it holds: its level, over then under, a step a block (keys.cpp).
+class Punch {
+  public:
+    void start(float attack_s, float more = 1.0f);
+    float run(uint32_t n);
+    void stop() { now_ = -1.0f; }
+
+  private:
+    float top_ = 1.0f, held_ = 1.0f, now_ = -1.0f;
+    uint32_t rise_ = 0;
+};
+
 class PadVoice {
 public:
     // filter: 0 dark to 1 bright. length (0.2 short to 2 long) scales how slowly it rises and falls.
@@ -50,6 +62,7 @@ private:
     float amp_ = 0.0f, velocity_ = 1.0f, attack_step_ = 0.0f, release_keep_ = 0.0f;
     float cutoff_ = 2000.0f, ic1_ = 0.0f, ic2_ = 0.0f;
     float wobble_ = 0.0f, lfo_ = 0.0f, wobble_rate_ = 1.0f, pitch_ = 1.0f;
+    Punch punch_;
     float level_ = -1.0f;                     // the level the last block ended on (-1: none yet, idle)
     bool chip_ = false;
     ChipDac dac_;                             // 8 BITS: its own 8-bit converter
@@ -58,7 +71,7 @@ private:
 class PianoVoice {
 public:
     // filter: 0 dark to 1 bright. length (0.2 short to 2 long) scales how long it rings; bright: times the bark.
-    // model: 0 an acoustic PIANO, 1 the RHODES, 2 a CLAVINET (driven), 3 a struck metal (METAL: a bar, a tube, a bell, a plate), 4 a MARIMBA (wood,
+    // model: 0 an acoustic PIANO, 1 the RHODES, 2 a CYMBALUM (strings struck), 3 a struck metal (METAL: a bar, a tube, a bell, a plate), 4 a MARIMBA (wood,
     // short), 5 a KALIMBA (a thumb piano's tine); 7 the 8B PIANO: a pulse in 16 steps through a resonant low-pass
     // that each note sweeps down (percussive). GUITARE (model 6, before the 8 BITS):
     // a plucked string (a delay line as long as the note, losing its highs each turn) in a small wooden body.
@@ -76,6 +89,7 @@ public:
     // the mallet; GUITARE: the finger, then a pick, past 0.6 a bow that keeps the string going while held); CORPS: a
     // wooden body ringing under it; AMORTI: the highs die sooner than the lows.
     void set_shape(float hammer, float body, float damp) { hard_ = hammer; body_ = body; damp_ = damp; }
+    void set_mallet(float hard) { mallet_ = hard; }    // CYMBALUM's DURETE (0 cotton to 1 bare wood)
     void render_add(float *out, uint32_t frames);
     // PITCH (MIDI A D): the note bent, times as high. Every kind follows (simon): the struck partials (PIANO, MARIMBA,
     // KALIMBA, METAL' modes) have their resonators retuned each block while it is bent.
@@ -106,14 +120,17 @@ private:
     ChipDac dac_;                                      // 8 BITS: its own 8-bit converter
     float chip_bright_ = 1.0f, phase2_chip_ = 0.0f;   // 8 BITS: BRILLANT's width, INHARMONIE's second voice
     float index_s_ = 0.35f, index_floor_ = 0.25f, tine_s_ = 0.025f;   // how the bark and the tine fade
-    bool clav_ = false;                                // CLAVINET: the string, bright, plucked near the bridge, dry
+    // CYMBALUM: its two strings (each half of string_), 24 kHz: length, all-pass, loss a turn, their states; how dark; DURETE.
+    void course(float hz, float velocity, float length, float bright);
+    int course_len_[2] = {100, 100}, course_at_ = 0, course_still_ = 0;
+    float course_ap_[2] = {}, course_gain_[2] = {}, course_x_[2] = {}, course_y_[2] = {}, course_d_[2] = {}, course_dark_ = 0.05f, mallet_ = 0.0f;
     float gain_ = 1.0f;                                // each model's level (simon: GUITARE up, KALIMBA MARIMBA down)
-    int kind_ = 0;                                     // 0 FM, 1 an acoustic piano's partials, 2 FM driven, 3 pulse, 4 triangle (8 BITS), 5 a string, 6 struck modes
+    int kind_ = 0;                                     // 0 FM, 1 an acoustic piano's partials, 3 pulse, 4 triangle (8 BITS), 5 a string, 6 struck modes, 8 a course of strings
     uint32_t blip_ = 0;                                // (kind 4: frames left an octave up)
     float chip_s1_ = 0.0f, chip_s2_ = 0.0f, chip_env_ = 0.0f, chip_cut_ = 1000.0f;   // 8B PIANO: its resonant low-pass, its sweep
     ChipVoice chip_v_;                                 // 8B PIANO (kind 7): the 8 BITS voice
     const ChipSet *chip_set_ = nullptr;
-    bool half_ = false, half_owed_ = false;            // RHODES, CLAVINET: at 24 kHz (render_add brings them to 48)
+    bool half_ = false, half_owed_ = false;            // RHODES, CYMBALUM: at 24 kHz (render_add brings them to 48)
     float half_last_ = 0.0f;
     void metal(float hz, float velocity, float length, float bright);   // METAL: its modes, struck
     void render_core(float *out, uint32_t frames);     // at the voice's own rate
@@ -190,6 +207,7 @@ private:
     float lp1_ = 0.0f, lp2_ = 0.0f, hp_ = 0.0f, breath_lp_ = 0.0f;
     float vibrato_ = 0.0f, age_ = 0.0f;
     float wobble_ = 0.0f, wobble_rate_ = 1.0f, wobble_lfo_ = 0.0f, pitch_ = 1.0f;
+    Punch punch_;
     float level_ = -1.0f;                      // the level the last block ended on (-1: none yet, idle)
     uint32_t seed_ = 22222u;
     // The tube: a delay line as long as the note (bore), a second one (the flute's jet; the reeds' short side).

@@ -31,7 +31,7 @@ button{font:inherit;padding:4px 12px;border:1px solid #10223a;border-radius:6px;
 <tr><td><kbd>BASSE</kbd>, <kbd>ACIDE</kbd>, <kbd>DOUCE</kbd>, <kbd>PINCEE</kbd>, <kbd>TUBA</kbd></td><td>FILTRE</td><td>WAH</td><td>RESO</td><td>DISTO OSC</td></tr>
 <tr><td><kbd>CONTREBAS</kbd></td><td>FILTRE</td><td>WAH</td><td>RESO</td><td>CLAQUE (à fond : l'archet)</td></tr>
 <tr><td><kbd>PIANO</kbd></td><td>BRILLANT</td><td>TREMOLO</td><td>DECLIN</td><td>CORPS</td></tr>
-<tr><td><kbd>CLAVINET</kbd></td><td>FILTRE</td><td>TREMOLO</td><td>DECLIN</td><td>CORPS</td></tr>
+<tr><td><kbd>CYMBALUM</kbd></td><td>BRILLANT</td><td>TREMOLO</td><td>DECLIN</td><td>MARTEAU</td></tr>
 <tr><td><kbd>RHODES</kbd>, <kbd>METAL</kbd>, <kbd>MARIMBA</kbd>, <kbd>KALIMBA</kbd></td><td>BRILLANT</td><td>TREMOLO</td><td>DECLIN</td><td>INHARMONIE (METAL : du xylophone au gong)</td></tr>
 <tr><td><kbd>GUITARE</kbd></td><td>BRILLANT</td><td>TREMOLO</td><td>DECLIN</td><td>MARTEAU (à fond : l'archet)</td></tr>
 <tr><td><kbd>NAPPE</kbd>, <kbd>CORDES</kbd>, <kbd>SAXO</kbd></td><td>FILTRE</td><td>VAGUE</td><td>ATTAQUE</td><td>DURETE</td></tr>
@@ -54,7 +54,7 @@ button{font:inherit;padding:4px 12px;border:1px solid #10223a;border-radius:6px;
 <h2><kbd>STEP</kbd> tenu : chaque note à part</h2>
 <div class="t"><table><thead><tr><th>Page</th><th>A</th><th>B</th><th>C</th><th>D</th></tr></thead>
 <tbody><tr><td><b>A NOTE</b></td><td><kbd>HAUTEUR</kbd></td><td><kbd>DECAL</kbd> (la note part jusqu'à un demi-pas avant ou après)</td><td><kbd>GAM</kbd> : la <kbd>GAMME</kbd> de <kbd>GLOBAL</kbd> (raccourci, celle du bloc) ; voix : <kbd>DEBUT</kbd> (où elle lit dans son son)</td><td><kbd>TON</kbd> : la <kbd>TONALITE</kbd> de <kbd>GLOBAL</kbd> ; voix : <kbd>FIN</kbd></td></tr>
-<tr><td><b>B REPETE</b> (pas sur les voix)</td><td><kbd>ROULE</kbd> (nombre de coups)</td><td><kbd>DUREE</kbd> (sur combien de pas)</td><td><kbd>PENTE</kbd> (les coups baissent ou montent)</td><td></td></tr>
+<tr><td><b>B REPETE</b> (pas sur les voix)</td><td><kbd>ROULE</kbd> (nombre de coups)</td><td><kbd>DUREE</kbd> (sur combien de pas)</td><td><kbd>PENTE</kbd> (les coups baissent ou montent)</td><td><kbd>ACCEL</kbd> (les coups se resserrent à droite, s'écartent à gauche, comme une balle qui rebondit ; 0 = réguliers ; <kbd>ROULE</kbd> d'abord)</td></tr>
 <tr><td><b>C LIGNE</b> (la ligne, dans la mesure)</td><td><kbd>PAS</kbd> (une ligne plus courte tourne en boucle : polyrythmie)</td><td><kbd>ETIRE</kbd> (la ligne calée sur la mesure, jusqu'à 32 pas, 64 sur la batterie ; 12 = ternaire)</td><td><kbd>DECALE</kbd> (un pas par cran ; ce qui sort revient de l'autre côté)</td><td><kbd>MIROIR</kbd> (le dernier pas devient le premier)</td></tr>
 <tr><td><b>D MESURE</b> (toutes les lignes)</td><td><kbd>TRANSPOSE</kbd> (d'une note de la gamme ; batterie et voix : les sons changent de ligne)</td><td><kbd>HAUT/BAS</kbd> (la note la plus haute devient la plus basse)</td><td><kbd>DECALE</kbd> (comme sur LIGNE)</td><td><kbd>MIROIR</kbd> (dans le temps, comme sur LIGNE)</td></tr>
 </tbody></table></div>
@@ -88,7 +88,7 @@ button{font:inherit;padding:4px 12px;border:1px solid #10223a;border-radius:6px;
 <tr><td><kbd>BASS</kbd>, <kbd>ACID</kbd>, <kbd>SOFT</kbd>, <kbd>PLUCK</kbd>, <kbd>TUBA</kbd></td><td>FILTER</td><td>WAH</td><td>RESO</td><td>OSC DIST</td></tr>
 <tr><td><kbd>UPRIGHT</kbd></td><td>FILTER</td><td>WAH</td><td>RESO</td><td>SLAP (all the way: the bow)</td></tr>
 <tr><td><kbd>PIANO</kbd></td><td>BRIGHT</td><td>TREMOLO</td><td>DECAY</td><td>BODY</td></tr>
-<tr><td><kbd>CLAVINET</kbd></td><td>FILTER</td><td>TREMOLO</td><td>DECAY</td><td>BODY</td></tr>
+<tr><td><kbd>CIMBALOM</kbd></td><td>BRIGHT</td><td>TREMOLO</td><td>DECAY</td><td>HAMMER</td></tr>
 <tr><td><kbd>RHODES</kbd>, <kbd>METAL</kbd>, <kbd>MARIMBA</kbd>, <kbd>KALIMBA</kbd></td><td>BRIGHT</td><td>TREMOLO</td><td>DECAY</td><td>INHARMONIC (METAL: from xylophone to gong)</td></tr>
 <tr><td><kbd>GUITAR</kbd></td><td>BRIGHT</td><td>TREMOLO</td><td>DECAY</td><td>HAMMER (all the way: the bow)</td></tr>
 <tr><td><kbd>PAD</kbd>, <kbd>STRINGS</kbd>, <kbd>SAX</kbd></td><td>FILTER</td><td>WAVE</td><td>ATTACK</td><td>HARDNESS</td></tr>
@@ -111,7 +111,7 @@ button{font:inherit;padding:4px 12px;border:1px solid #10223a;border-radius:6px;
 <h2><kbd>STEP</kbd> held: each note on its own</h2>
 <div class="t"><table><thead><tr><th>Page</th><th>A</th><th>B</th><th>C</th><th>D</th></tr></thead>
 <tbody><tr><td><b>A NOTE</b></td><td><kbd>PITCH</kbd></td><td><kbd>NUDGE</kbd> (the note starts up to half a step early or late)</td><td><kbd>SCL</kbd>: <kbd>GLOBAL</kbd>'s <kbd>SCALE</kbd> (a shortcut, the block's); voices: <kbd>START</kbd> (where it begins to read its sound)</td><td><kbd>KEY</kbd>: <kbd>GLOBAL</kbd>'s <kbd>NOTE</kbd>; voices: <kbd>END</kbd></td></tr>
-<tr><td><b>B REPEAT</b> (not on the voices)</td><td><kbd>ROLL</kbd> (number of hits)</td><td><kbd>GATE</kbd> (over how many steps)</td><td><kbd>SLOPE</kbd> (the hits fade or rise)</td><td></td></tr>
+<tr><td><b>B REPEAT</b> (not on the voices)</td><td><kbd>ROLL</kbd> (number of hits)</td><td><kbd>GATE</kbd> (over how many steps)</td><td><kbd>SLOPE</kbd> (the hits fade or rise)</td><td><kbd>SPEED</kbd> (the hits get closer to the right, further apart to the left, like a bouncing ball; 0 = even; <kbd>ROLL</kbd> first)</td></tr>
 <tr><td><b>C ROW</b> (the row, in this bar)</td><td><kbd>STEP</kbd> (a shorter row goes round on its own: polyrhythm)</td><td><kbd>STRETCH</kbd> (the row fitted to the bar, up to 32 steps, 64 on the drums; 12 = triplets)</td><td><kbd>SHIFT</kbd> (one step per detent; what goes out comes back on the other side)</td><td><kbd>MIRROR</kbd> (the last step becomes the first)</td></tr>
 <tr><td><b>D BAR</b> (all the rows)</td><td><kbd>TRANSPOSE</kbd> (by one note of the scale; drums and voices: the sounds change rows)</td><td><kbd>UP/DOWN</kbd> (the highest note becomes the lowest)</td><td><kbd>SHIFT</kbd> (as in ROW)</td><td><kbd>MIRROR</kbd> (in time, as in ROW)</td></tr>
 </tbody></table></div>

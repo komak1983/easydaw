@@ -92,13 +92,15 @@ Hold a `STEP`: the sequence stays on screen, the held step is framed and the tit
 | Page | A | B | C | D |
 |---|---|---|---|---|
 | **A NOTE** | `PITCH` | `NUDGE` (the note starts up to half a step early or late) | `SCL`: `GLOBAL`'s `SCALE` (a shortcut, the block's); voices: `START` (where it begins to read its sound) | `KEY`: `GLOBAL`'s `NOTE`; voices: `END` |
-| **B REPEAT** (not on the voices) | `ROLL` (number of hits) | `GATE` (over how many steps) | `SLOPE` (the hits fade or rise) | |
+| **B REPEAT** (not on the voices) | `ROLL` (number of hits) | `GATE` (over how many steps) | `SLOPE` (the hits fade or rise) | `SPEED` (the hits get closer to the right, further apart to the left, like a bouncing ball; 0 = even; `ROLL` first) |
 | **C ROW** (the row, in this bar) | `STEP` (a shorter row goes round on its own: polyrhythm) | `STRETCH` (the row fitted to the bar, up to 32 steps, 64 on the drums; 12 = triplets) | `SHIFT` (one step per detent; what goes out comes back on the other side) | `MIRROR` (the last step becomes the first) |
 | **D BAR** (all the rows) | `TRANSPOSE` (by one note of the scale; drums and voices: the sounds change rows) | `UP/DOWN` (the highest note becomes the lowest) | `SHIFT` (as in ROW) | `MIRROR` (in time, as in ROW) |
 
 **A step, a row or the whole bar**: the same keys set what the screen frames. With no page open, and in `A NOTE` and `B REPEAT`, `▲ / ▼`, `◀ / ▶`, `OCTAVE` and `VALUE` set the step held. In `C ROW`, the whole row shown; in `D BAR`, every note of the bar shown, those of the other octave pages too. The pitch moves for all the notes or for none (`TOO HIGH`, `TOO LOW`); length and velocity keep their differences for as long as you hold the `STEP`. The help band says `ALL THE ROW` or `ALL THE BAR`.
 
-Let go of the `STEP`: done. `CLR` while you hold it clears the step's settings; in `C ROW` or `D BAR`, those of the whole row or bar, after a question (the notes stay). `FUNC + CLR` undoes it. In a chord, only the note on the chosen row changes.
+Let go of the `STEP`: done. `CLR` while you hold it clears the step's settings, with what was turned on A-D for it; in `C ROW` or `D BAR`, those of the whole row or bar, after a question (the notes stay). `FUNC + CLR` undoes it. In a chord, only the note on the chosen row changes.
+
+**An empty `STEP` held**: if the chosen row has no note on that step but another row shown has one, that note is the one you set; with several, the nearest, below first. Let go, and the chosen row comes back. A short press still places a note on the chosen row.
 
 ### The MIDI menu
 
@@ -147,7 +149,7 @@ The second stage: the sound that plays the notes.
 **Tracks 2, 3 and 4 are interchangeable**: each can take any instrument. Changing instruments keeps the track's notes and effects; the instrument's own settings (`SYNTH` menu) start again as it was made.
 
 - **Basses** (one note at a time): `BASS`, `ACID`, `SOFT`, `PLUCK`, `UPRIGHT` (`SLAP` above 60 % = bow), `TUBA`.
-- **Pianos** (8 notes at a time): `PIANO`, `RHODES`, `CLAVINET`, `METAL`, `MARIMBA`, `KALIMBA`, `GUITAR`.
+- **Pianos** (8 notes at a time): `PIANO`, `RHODES`, `CIMBALOM`, `METAL`, `MARIMBA`, `KALIMBA`, `GUITAR`.
 - **Pads** (6 notes at a time): `PAD`, `STRINGS`, `ORGAN`, `CHOIR`, `FLUTE`, `CLARINET`, `OBOE`, `SAX`.
 - Playing the same note again doesn't fill the machine up: each note takes 2 voices at most on `SPLIT` and `KEY` (the new one, and the end of the one before), a single one on the other tracks.
 - **8-bit**, at the end of the list, one per family (`8B BASS`, `8B PIANO`, `8B PAD`): one 8-bit synthesis, the same 16 knobs in the same places, only the starting point changes (a round bass, a short percussive piano, a pad with two oscillators). From an old console's blip to sculpted textures:
@@ -171,9 +173,11 @@ On the drums, it sets the whole kit, over each sound's own settings (shown as `+
 - `SCRATCH` (voices): a hand on the record. Turning left pulls the playhead back, right pushes it forward; with the hand still, the record stops. Let go for a quarter of a second, the knob returns to 0 and the sound goes on; a LOOPER loop picks up exactly in time. With `REC`, the gesture is recorded, one position per step: it plays back a little less finely.
 - Drums: `RING` multiplies the sound by a note, from a bell's ringing to a robot's voice; `RING NOTE` chooses that note in the song's scale, over 5 octaves (recorded step by step, it makes the sound play a small melody). The sound's lows stay intact. `SND DIST`: an overdrive pedal, gentle, that keeps the lows clean.
 - Bass: `OSC DIST` = a tube bass amplifier. The bass stays whole and clean, a growl in the mids is added to it. `DIST` (TRACK) = an overdrive pedal, the lows stay clean.
-- `SUB` adds the same note one octave lower; `OCTAVE +` adds the octave above, with some grain. `VIB DELAY`: the vibrato only comes in on held notes.
+- `SUB` adds the same note one octave lower; `OCTAVE +` adds the octave above, with a grain that comes in with the knob. `VIB DELAY`: the vibrato only comes in on held notes.
 - Piano: `HAMMER` = the strike (on `GUITAR`: the finger, then a pick, then a **bow** that keeps the string sounding); `BODY` = a wooden box that resonates; `SUSTAIN` = fully right, the note rings in full; to the left it is muffled, the highs first. `TONE` = fully right, the whole sound; to the left, duller.
 - Pad: `BREATH` = air in the sound; `VOWEL` = the sound "speaks"; on `CHOIR`, it chooses the vowel sung, from A to E, I, O then U, like a talking filter (worth recording step by step); `EVOLVE` = the sound changes slowly by itself.
+- On the pianos, `RELEASE` says how long the note rings once let go: a muted string on the left, one that rings for several seconds on the right. `DECAY` makes the held note last too.
+- `CIMBALOM`: two strings struck by a mallet. `HARDNESS` = from felt to wood; `HAMMER` = nearer the bridge, brighter; `INHARMONIC` puts the two strings out of tune; `BODY` = the wooden box.
 - `METAL`: struck metal. `INHARMONIC` changes the piece of metal: a xylophone bar (0), a tubular bell (around 42), a bell (around 85), then a plate close to a gong (127). `HARDNESS` = a harder mallet; `HAMMER` = the sound of the strike itself; `BODY` = a wooden box; `SUSTAIN` to the left muffles it; `ATTACK` makes it sing as if bowed. Released, the note still rings a little (`RELEASE`, `DECAY`: longer).
 - Voices: `TREMOLO` = the volume goes up and down; `TREM RATE` fully left = a slow random drift, then a real tremolo, up to a crackle (40 times a second). KEY: `UNISON` = the same voice doubled, slightly late and out of tune (a choir, a pad); `SPREAD` = by how much. `ROBOT VOX`: the robot's pitch, lower to the left of the middle, higher to the right. `STUTTER`: the part of the sound that goes round, `1/2` to `1/32`. `RELEASE`: on `SPLIT`, the sound goes on past its end while fading (0: it stops dead); on `KEY` and `LOOPER`, a released sound fades out gently.
 
@@ -248,7 +252,7 @@ Outside the menus, knobs A-D already have 4 settings, with the same roles on eve
 | `BASS`, `ACID`, `SOFT`, `PLUCK`, `TUBA` | FILTER | WAH | RESO | OSC DIST |
 | `UPRIGHT` | FILTER | WAH | RESO | SLAP (all the way: the bow) |
 | `PIANO` | BRIGHT | TREMOLO | DECAY | BODY |
-| `CLAVINET` | FILTER | TREMOLO | DECAY | BODY |
+| `CIMBALOM` | BRIGHT | TREMOLO | DECAY | HAMMER |
 | `RHODES`, `METAL`, `MARIMBA`, `KALIMBA` | BRIGHT | TREMOLO | DECAY | INHARMONIC (METAL: from xylophone to gong) |
 | `GUITAR` | BRIGHT | TREMOLO | DECAY | HAMMER (all the way: the bow) |
 | `PAD`, `STRINGS`, `SAX` | FILTER | WAVE | ATTACK | HARDNESS |
@@ -369,7 +373,17 @@ The same rule everywhere: **once** = what is chosen, at once; **twice** = the au
 | **Lists** (songs, sounds, recordings) | deletes what is chosen, after a question | | the same as once |
 | **Lists of instruments and kits** (`F8`) | nothing | nothing | nothing |
 
-Also: pad held + `CLR` = all that sound's notes, after a question; `STEP` held + `CLR` = that step's settings.
+**What you hold goes back to its default**:
+
+| Held | + `CLR` |
+|---|---|
+| a `STEP` | that step's settings; in `C ROW` or `D BAR`, the whole row's or bar's |
+| a pad | a question: `OK` = the pad to its default (its note back in the scale, its own settings too); `CLR` again = delete its notes; any other key = no |
+| a `TRK` | the whole track to its defaults, after a question, from any screen: MIDI, SYNTH, TRACK, volume, automations. The notes, the instrument and the recordings stay |
+
+Not touched: `TIME STRETCH`, `TRANSPOSE` and `MODE` of the recorded sounds (`F8`, page 2), and `KEY`'s `START` and `END`, placed around the sound as it is recorded.
+
+**The small dot**: it says a setting is no longer at its default. In the menu's bar, it is under the icon of that menu (MIDI, SYNTH, TRACK), and four small squares on the right show which group, laid out as knobs A-D; in the group, it is beside the knob's letter. An automation keeps its own sign.
 
 `FUNC + CLR` does not bring back what is a file: a song, a recorded sound, a recording. The question says so first: `(NO UNDO)`. The LOOPER's last take, or the last loop deleted, does come back with its sound.
 
@@ -398,10 +412,11 @@ Also: pad held + `CLR` = all that sound's notes, after a question; `STEP` held +
 | a pad | `▲ / ▼` | its note a semitone higher / lower (played and placed) |
 | a pad | `OCTAVE − / +` | its note an octave lower / higher (`TRK 2-4`, `KEY`) |
 | a pad | `STOP` / `PLAY` | pauses its note / brings it back (LOOPER: the loop, which comes back in place) |
-| a pad | `CLR` | all that sound's notes, after a question (nothing in `GLOBAL` or `F8`, where you do not see them) |
+| a pad | `CLR` | a question: `OK` = that pad to its default, `CLR` again = delete its notes (nothing in `GLOBAL` or `F8`, where you do not see them) |
 | a pad | `REC` | voices: records that pad (LOOPER: its loop) |
 | a pad | a knob turned | drums: that sound only |
 | a `TRK` | `STOP` / `PLAY` | mutes that track / brings it back, from any screen |
+| a `TRK` | `CLR` | all that track's settings to their defaults, after a question; its notes stay |
 | a `STEP` | `▲ / ▼`, `◀ / ▶` | the note a semitone higher / lower, its length |
 | a pad or a `STEP` | in `F8` too | the same gestures as on the sequence, except `CLR`, which does not touch the notes there (`FUNC` + `CLR` / `OK`: undo / redo) |
 | a `STEP` | `VALUE` turned | the note's velocity |

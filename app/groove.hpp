@@ -1625,9 +1625,10 @@ public:
     void set_row_paused(int track, int row, bool on) {
         paused_rows_[track] = uint8_t(on ? paused_rows_[track] | (1u << row) : paused_rows_[track] & ~(1u << row));
     }
-    int solo() const { return solo_; }
-    void set_solo(int track) { solo_ = track >= 0 && track < kTrackCount ? int8_t(track) : int8_t(-1); }
-    bool silent(int track) const { return solo_ >= 0 ? solo_ != track : muted_now(track); }   // a solo: only it, whatever is muted; else the mutes
+    uint32_t solos() const { return solos_; }                 // a bit per track in solo: any number of them (simon)
+    bool soloed(int track) const { return solos_ >> track & 1u; }
+    void set_solos(uint32_t tracks) { solos_ = uint8_t(tracks & ((1u << kTrackCount) - 1u)); }
+    bool silent(int track) const { return solos_ ? !soloed(track) : muted_now(track); }   // a solo: only those in it, whatever is muted; else the mutes
     // An 8 BITS instrument on this free track (the last of its engine's list: 8B BASSE, 8B PIANO, 8B NAPPE).
     bool chip(int track) const { return melodic_slot(track) >= 0 && instrument_[track] == kInstrumentCount[kind(track)] - 1; }
     // Its sixteen knobs where its family starts them (chosen in F8's list): the 8 BITS settings by slot (chip.hpp).
@@ -2382,7 +2383,7 @@ private:
         return value(track, row, kPitch, step, page) + 12 * page + (step < 0 ? live_shift_[track][row] : 0);
     }
     volatile bool muted_[kTrackCount] = {};
-    volatile int8_t solo_ = -1;
+    volatile uint8_t solos_ = 0;
     volatile uint8_t paused_ = 0, paused_rows_[kTrackCount] = {};
     SliceVoice voices_[kVoiceTracks][kVoicePolyphony];
     // TREMOLO and UNISSON of each voice track (mix_voice, at 24 kHz): the unison's ring and its state (mix base depth

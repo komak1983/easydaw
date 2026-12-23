@@ -50,6 +50,8 @@ tests on the device; replies to them are short and in simple French.
 - CLR with something held puts it back as made (simon, 23 Dec): a STEP (its A-D too), a pad (`kAskPad`: OK its settings and note, CLR its notes), a TRK
   (`kAskStrip`; `Groove::settings_back`, `pad_back`: a new setting must go back there). The small point: `target_changed`, `changed_groups`.
   An empty STEP held takes the nearest line's note (`take_note`), given back when let go. ROULEMENT and ACCELERE share `kRoll` (`roll_value`).
+- A note's DUREE goes to 64 steps (4 bars, simon): the byte kept doesn't grow with it, so always through `note_quarters` / `note_code`. Longer than
+  the track's loop, the track takes the bars it needs once the hand is off (`grow_for_length`).
 - One rule for what a knob sets (simon, 23 Dec): a STEP held, that step; a pad held, that sound; nothing held, the whole track. The drums: the kit's
   knobs go over each drum's own (`kit()`, `Groove::kKit` lanes; `kit_k`, `kit_target`), recorded too; the top shows the drum's name or the kit's (`drum_shown`).
 - One way for every knob (simon, 23 Dec): left short, low, slow; right long, bright, fast (an amount: nothing on the left). The way wins over the name:

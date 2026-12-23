@@ -614,6 +614,7 @@ static int8_t clamp_param(int p, int value, int least = -1000) {
     const int lowest = least > -1000 ? least : int(kParamMin[p]);
     return int8_t(value < lowest ? lowest : value > kParamMax[p] ? kParamMax[p] : value);
 }
+static int own_length(int kind, int v) { return v < 1 ? 1 : v > length_most(kind) ? length_most(kind) : v; }   // (a note lasts 1 at least)
 static int8_t clamp_move(int track, int p, int value, int least) {   // (a voice's note's own: the whole byte)
     return voice_own(track, p) ? int8_t(value < -kFineMax ? -kFineMax : value > kFineMax ? kFineMax : value) : clamp_param(p, value, least);
 }
@@ -628,10 +629,10 @@ void Groove::set_param(int track, int row, int p, int value) {
 
 void Groove::record_movement(int track, int row, int p, int step, int value) {
     if (step >= kMaxSteps) {
-        if (track == kDrums && step < kStepIds) pat_->ext_move_[row][p][step - kMaxSteps] = clamp_param(p, p == kLength && value < 1 ? 1 : value);
+        if (track == kDrums && step < kStepIds) pat_->ext_move_[row][p][step - kMaxSteps] = clamp_param(p, p == kLength ? own_length(kDrums, value) : value);
         ext_serial_ = ext_serial_ + 1;
     } else if (step >= 0) {
-        pat_->movement_[track][move_row(track, row, p)][p][step] = clamp_move(track, p, p == kLength && value < 1 ? 1 : value, param_min(track, p));   // (a note lasts 1 at least)
+        pat_->movement_[track][move_row(track, row, p)][p][step] = clamp_move(track, p, p == kLength ? own_length(kind(track), value) : value, param_min(track, p));
     }
 }
 
@@ -753,10 +754,10 @@ int Groove::drum_param(int track, int row, int p) const {
 float Groove::length_units(int track, int row, int step, int page) const {
     const int k = kind(track);
     const int v = own_value(track, row, kLength, step, page);
-    const bool whole = k == kDrums || k == kVoice, loops = k == kVoice2 || k == kVoice3;
-    const float own = k == kBass ? float(bass_quarters(v)) : loops ? float(note_steps(v)) : float(v);
-    const float most = k == kBass || loops ? 128.0f : whole ? 32.0f : 64.0f;
+    const bool whole = !steps_long(k);
     const float quarter = whole ? 4.0f : k == kBass ? 1.0f : k == kPiano ? 0.5f : 0.25f, least = whole ? 1.0f : quarter;
+    const float own = whole ? float(v) : quarter * float(note_quarters(k, v));
+    const float most = whole ? 32.0f : quarter * float(2 * kNoteQuarters);   // (its 64 steps, and what the two DUREES add)
     const float u = own + quarter * float(length_quarters(drum_param(track, row, kLength)) + length_quarters(master_value(kMasterLength)));
     return u < least ? least : u > most ? most : u;
 }
@@ -1245,7 +1246,7 @@ void to_v25(Song &song) {
     const int looper = song.lengths[kVoice3][0] ? song.lengths[kVoice3][0] : kSteps;
     for (int t : {int(kVoice2), int(kVoice3)})
         for (int r = 0; r < kRows; r++) {
-            song.params[t][r][kLength] = int8_t(t == kVoice3 ? note_length_of(looper) : kParamStartV25[t][kLength]);
+            song.params[t][r][kLength] = int8_t(t == kVoice3 ? note_length_v25(looper) : kParamStartV25[t][kLength]);
             for (int st = 0; st < kMaxSteps; st++) song.movements[t][r][kLength][st] = int8_t(kNoMovement);
         }
     for (int t : kVoiceTrack)
@@ -1345,7 +1346,7 @@ void to_v29(Song &song) {
                 for (int r2 = 0; r2 < kRows; r2++)
                     if (param_row(t, r2, kLength) == r && (song.rows[t][r2][st / kSteps] >> (st % kSteps) & 1u)) on = true;
                 int v = m != kNoMovement ? m * was / made : on && was != made ? was : kNoMovement;
-                if (v != kNoMovement) v = v < 1 ? 1 : v > kLengthMax ? kLengthMax : v;
+                if (v != kNoMovement) v = v < 1 ? 1 : v > kLengthMaxV28 ? kLengthMaxV28 : v;
                 m = int8_t(v);
             }
             song.params[t][r][kLength] = 0;
@@ -1719,6 +1720,16 @@ void Groove::set_kind(int track, int k) {
     arp_seq_[m].count = 0;
     for (Strum &s : strums_[m]) s = Strum();
     bass_from_pad_[m] = false;
+    const int was = kind(track);
+    for (int b = 0; b < kBlocks && was != k; b++) {    // (the other blocks' notes: as long, told the new instrument's way)
+        if (b == live_) continue;
+        const auto same = [&](volatile int8_t &v) { if (v != kNoMovement) v = int8_t(note_code(k, note_quarters(was, v))); };
+        for (int r = 0; r < kRows; r++)
+            for (int st = 0; st < kMaxSteps; st++) {
+                same(slot(b)->movement_[track][r][kLength][st]);
+                for (int q = -kPageMax; q <= kPageMax; q++) if (q != 0) same(slot(b)->page_mv_[m][r][page_lane(q, kLength)][st]);
+            }
+    }
     kind_[track] = uint8_t(k);
     for (int r = 0; r < kRows; r++)                    // that engine's settings as made; the notes stay
         for (int p = 0; p < kParamCount; p++) {
@@ -2253,7 +2264,7 @@ void Groove::set_note(int track, int row, int step, int page, bool on) {
 void Groove::record_note(int track, int row, int p, int step, int page, int value) {
     page = the_page(track, row, step, page);
     if (page != 0) pat_->page_mv_[page_slot(track)][row][page_lane(page, p)][step] =
-                       value == kNoMovement ? int8_t(kNoMovement) : clamp_param(p, p == kLength && value < 1 ? 1 : value);
+                       value == kNoMovement ? int8_t(kNoMovement) : clamp_param(p, p == kLength ? own_length(kind(track), value) : value);
     else if (value == kNoMovement) clear_movement(track, row, p, step);
     else record_movement(track, row, p, step, value);
 }

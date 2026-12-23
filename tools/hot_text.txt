@@ -318,6 +318,7 @@ _ZN7easydaw10HalfReverb7processEPKfS2_PfS3_mf
 easydaw_hard
 _ZNK7easydaw10SliceVoice9read_loopEPfmffS1_S1_ff
 _ZN7easydaw8MasterFx7processEPfS1_mf
+_ZNK7easydaw6Groove10filter_nowEv
 [step]
 _ZZN7easydaw7Grinder6chooseEiffENKUlvE_clEv.isra.0
 _ZNK7easydaw6Groove9ring_midiEi

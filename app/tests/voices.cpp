@@ -207,6 +207,50 @@ int main() {
         std::snprintf(what, sizeof what, "RALENTI: slows down (%d bursts, %.0f frames between the first two, %.0f the last)", count, first, last);
         t.check(what, count >= 4 && last > 2.0 * first);
     }
+    // A pad's own over the track's (simon: a pad held, that sound only): each is heard on its pad, the other pad bit for bit as it was.
+    {
+        const char *const names[3] = {"SPLIT", "KEY", "LOOPER"};
+        for (int track : {kSplit, kKey, kLooper})
+            for (int k = 0; k < 8; k++) {
+                Buffer out[2][2];
+                for (int with = 0; with < 2; with++)
+                    for (int row = 0; row < 2; row++) {
+                        Rig r(220.0f);
+                        Groove &g = r.g;
+                        uint32_t starts[kRows];
+                        for (int i = 0; i < kRows; i++) starts[i] = uint32_t(i) * 12000u;
+                        for (int s = 0; s < 2; s++) g.set_slices(starts, s);
+                        for (int i = 0; i < 96000; i++) g.loop_frames(1)[i] = g.loop_frames(0)[i];
+                        g.set_loop_length(1, 96000);
+                        for (int i = 0; i < kRows; i++) {   // what the others need to be heard
+                            if (track == kKey && k >= 4) g.set_param(track, i, kFx1, 60);
+                            if (track == kKey && k == Groove::kPadTune) g.set_param(track, i, kFx2, 60);
+                            if (track == kSplit && k == Groove::kPadVoice) g.set_param(track, i, kFx2, 80);
+                            if (track == kLooper && k == Groove::kPadVoice) g.set_param(track, i, kFx1, 80);
+                            if (track == kLooper && k == Groove::kPadVary) g.set_param(track, i, kFx2, 60);
+                        }
+                        if (with) g.set_strip(track, Groove::kPadOwn + k, k == Groove::kPadSlow ? 110 : 60);
+                        if (track == kKey && k == Groove::kPadFrom) g.hit(track, 7, 100), run(g, 0.1), g.release(track, 7);
+                        g.hit(track, row, 100);
+                        Buffer x = channel(run(g, 0.4), 0);
+                        g.release(track, row);
+                        const Buffer end = channel(run(g, 0.6), 0);
+                        x.insert(x.end(), end.begin(), end.end());
+                        out[with][row] = x;
+                    }
+                double own = 0, other = 0;
+                for (size_t i = 0; i < out[0][0].size(); i++) own = std::fmax(own, std::fabs(double(out[0][0][i]) - out[1][0][i])), other = std::fmax(other, std::fabs(double(out[0][1][i]) - out[1][1][i]));
+                std::snprintf(what, sizeof what, "%s, a pad's own %d: heard on it (%.3f), not on the others (%.6f)", names[track == kSplit ? 0 : track == kKey ? 1 : 2], k, own, other);
+                t.check(what, own > 0.01 && other == 0.0);
+            }
+        Rig r(220.0f);
+        r.g.set_strip(kKey, Groove::kPadOwn + 8 + Groove::kPadGrain, 40), r.g.set_strip(kKey, Groove::kPadOwn + Groove::kPadGrain, 30);
+        r.g.pad_back(kKey, 1);
+        t.check("a pad back as made: its own gone, the others' kept", r.g.pad_over(kKey, 1, Groove::kPadGrain, -1) == 0 && r.g.pad_over(kKey, 0, Groove::kPadGrain, -1) == 30);
+        r.g.record_strip(kKey, Groove::kPadOwn + Groove::kPadGrain, 5, -70);
+        t.check("a pad's own recorded on a step", r.g.pad_over(kKey, 0, Groove::kPadGrain, 5) == -70 && r.g.pad_over(kKey, 0, Groove::kPadGrain, 4) == 30);
+        t.check("held in the range", r.g.pad_with(kKey, 0, Groove::kPadGrain, 5, 20) == 0 && r.g.pad_with(kKey, 0, Groove::kPadGrain, 4, 120) == 127);
+    }
     // LOOPER: ARRET BANDE, let go: lower and lower, then nothing, without a click; at 0 RELACHE as before.
     {
         Rig r(440.0f), z(440.0f);

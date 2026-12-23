@@ -1052,7 +1052,12 @@ public:
     // Their SWING (MIDI, NOTES D, simon), over the song's, -64 to 64: each drum's (kDrumSwing + row) and the kit's added to it.
                          kDrumSwing = kDrumVary + kRows * 4, kKitSwing = kDrumSwing + kRows,
     // Their FORME and TENUE (SYNTHESE, simon 23 Dec): each drum's (kDrumBody + row * 2 + 0 or 1), 0 to 127, and the kit's over it, either way.
-                         kDrumBody = kKitSwing + 1, kKitBody = kDrumBody + kRows * 2, kStripAll = kKitBody + 2;
+                         kDrumBody = kKitSwing + 1, kKitBody = kDrumBody + kRows * 2,
+    // The voices' pads (simon, 23 Dec: a pad held, that sound only; nothing held, the track): what each moves over the track's setting,
+    // -127 to 127, k = kPadOwn + row * 8 + one of these. Only what is read as a sound starts: no more work for the processor.
+                         kPadOwn = kKitBody + 2, kStripAll = kPadOwn + kRows * 8;
+    enum PadOwn : int { kPadAttack, kPadRelease, kPadVary, kPadFrom, kPadVoice, kPadRobot, kPadStutter, kPadSlow,   // SPLIT, LOOPER (2: VARIATION, the LOOPER's ENVEL BEGAIE)
+                        kPadGrain = kPadVoice, kPadSize = kPadRobot, kPadCloud = kPadStutter, kPadTune = kPadSlow };   // KEY's granular four
     static constexpr int kit_move(int p) {
         return p == kEcho ? kKitMoves : p == kReverb ? kKitMoves + 1 : p == kFilter ? kKitMoves + 2 : p == kFx1 ? kKitMoves + 3 : p == kFx2 ? kKitMoves + 4 : -1;
     }
@@ -1060,10 +1065,11 @@ public:
     static constexpr int kRingLane = kStripOldLanes + kTrackCount * kVarySettings, kKitLane = kRingLane + kRows * 2,   // (each drum's ANNEAU, NOTE ANNEAU; then the kit's)
                          kVaryLane = kKitLane + kKitSettings,   // (each drum's VARIATION, their SWING: read at a note only, so not in col_)
                          kBodyLane = kVaryLane + (kDrumBody - kDrumVary),   // (each drum's FORME, TENUE: the same)
-                         kStripLanes = kVaryLane + (kStripAll - kDrumVary);
+                         kPadLane = kVaryLane + (kPadOwn - kDrumVary), kStripLanes = kPadLane + kVoiceTracks * kRows * 8;   // (each voice's pads: the same)
     static constexpr int strip_count(int track) { return track >= 0 && track < kTrackCount ? kStripAll : 0; }   // (a gap for all but the drums: no lane, nothing there)
     static constexpr int strip_lane(int track, int k) {
         return track < 0 || track >= kTrackCount || k < 0 || k >= kStripAll ? -1 : k < kStripSettings ? track * kStripSettings + k
+             : k >= kPadOwn ? (is_voice(track) ? kPadLane + voice_slot(track) * kRows * 8 + (k - kPadOwn) : -1)
              : k >= kKit ? (track == kDrums ? kKitLane + (k - kKit) : -1)
              : k >= kGhost ? kStripOldLanes + track * kVarySettings + (k - kGhost)
              : track != kDrums ? -1 : k >= kDrumRing ? kRingLane + (k - kDrumRing) : kTrackCount * kStripSettings + (k - kDrumFlange);
@@ -1146,6 +1152,7 @@ public:
         return l < kTrackCount * kStripSettings && (l % kStripSettings == kMidiOut || l % kStripSettings == kMidiIn);
     }
     static constexpr int strip_clamp(int l, int v) {
+        if (l >= kPadLane) return v < -kSoundMax ? -kSoundMax : v > kSoundMax ? kSoundMax : v;
         if (l >= kKitLane && l < kVaryLane) { const int most = l == kKitLane + (kKitNote - kKit) ? kKitNotes : kSoundMax; return v < -most ? -most : v > most ? most : v; }
         if (l >= kBodyLane) { const int least = l >= kBodyLane + (kKitBody - kDrumBody) ? -kSoundMax : 0; return v < least ? least : v > kSoundMax ? kSoundMax : v; }
         if (l >= kVaryLane + (kDrumSwing - kDrumVary)) return v < -64 ? -64 : v > 64 ? 64 : v;
@@ -1211,10 +1218,10 @@ public:
     int8_t *strip_memory() { return strip_buf_; }
     static constexpr uint32_t strip_bytes() { return kStripLanes * (1 + kMaxSteps); }
     uint32_t strip_serial() const { return strip_serial_; }
-    // An older STRIP.BIN, read into the first bytes: its movements to their places now, the new lanes as made (before: 0, before each
-    // drum's FORME and TENUE; 1, before its VARIATION and SWING; 2, before the drum kit's lanes; 3, before VARIATION MIDI and ANNEAU too).
-    static constexpr int kStripOlder = 3;
-    static constexpr int old_strip_lanes(int before) { return before == 0 ? kBodyLane : before == 1 ? kVaryLane : before == 2 ? kKitLane : kStripOldLanes; }
+    // An older STRIP.BIN, read into the first bytes: its movements to their places now, the new lanes as made (before: 0, before the
+    // voices' pads; 1, before each drum's FORME and TENUE; 2, before its VARIATION and SWING; 3, before the drum kit's lanes; 4, before VARIATION MIDI and ANNEAU too).
+    static constexpr int kStripOlder = 4;
+    static constexpr int old_strip_lanes(int before) { return before == 0 ? kPadLane : before == 1 ? kBodyLane : before == 2 ? kVaryLane : before == 3 ? kKitLane : kStripOldLanes; }
     static constexpr uint32_t old_strip_bytes(int before) { return uint32_t(old_strip_lanes(before)) * (1 + kMaxSteps); }
     static void widen_strip(int8_t *strip, int before);
     void old_strip();                                  // (strip_buf_ from before RYTHME ARP was a time)
@@ -1254,10 +1261,10 @@ public:
         if (strip) strip_serial_ = strip_serial_ + 1, own_changed();
     }
     // A BLOCS.BIN kept before the PISTE settings: its size, and its blocks moved to their places now (no movements).
-    // (before: 0 to 3, as old_strip_lanes; 4, before the octave pages too; 5, before PISTE too.)
+    // (before: 0 to 4, as old_strip_lanes; 5, before the octave pages too; 6, before PISTE too.)
     static constexpr uint32_t new_bytes(int before) { return uint32_t(kStripLanes - old_strip_lanes(before)) * kMaxSteps; }
     uint32_t old_pattern_bytes(int before) const {
-        return pattern_bytes_ - (before <= 3 ? new_bytes(before) : uint32_t(sizeof pat_->page_mv_) + (before > 4 ? uint32_t(sizeof pat_->strip_mv_) : new_bytes(3)));
+        return pattern_bytes_ - (before <= 4 ? new_bytes(before) : uint32_t(sizeof pat_->page_mv_) + (before > 5 ? uint32_t(sizeof pat_->strip_mv_) : new_bytes(4)));
     }
     uint32_t old_block_bytes(int before = 1) const { return block_bytes() - 4 * (pattern_bytes_ - old_pattern_bytes(before)); }
     void widen_blocks(int before = 1);
@@ -1783,6 +1790,15 @@ public:
         return m != kNoMovement ? m : kit_[p];
     }
     int drum_synth(int row, int k, int step) const;    // a drum's own, the kit's over it
+    int pad_over(int track, int row, int k, int step) const {   // what a voice's pad moves (PadOwn), on that step
+        const int at = step < 0 ? int(master_head_) : step;
+        return strip_at(track, kPadOwn + row * 8 + k, at);
+    }
+    int pad_with(int track, int row, int k, int step, int v, int least = 0, int most = kSoundMax) const {   // the track's setting v, this pad's over it
+        const int by = pad_over(track, row, k, step);
+        if (by == 0) return v;
+        return v + by < least ? least : v + by > most ? most : v + by;
+    }
     int drum_body(int row, int k, int step) const;     // the same: FORME (0), TENUE (1)
     // As far as the setting's own range is wide (what the screen draws): no turn left that changes nothing past it.
     static constexpr int kit_most(int p) { return p == kLength ? length_add_most(kDrums) : kParamMax[p] - kParamMin[p] > 127 ? 127 : kParamMax[p] - kParamMin[p]; }

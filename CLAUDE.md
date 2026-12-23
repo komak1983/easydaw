@@ -54,6 +54,8 @@ tests on the device; replies to them are short and in simple French.
   the track's loop, the track takes the bars it needs once the hand is off (`grow_for_length`).
 - One rule for what a knob sets (simon, 23 Dec): a STEP held, that step; a pad held, that sound; nothing held, the whole track. The drums: the kit's
   knobs go over each drum's own (`kit()`, `Groove::kKit` lanes; `kit_k`, `kit_target`), recorded too; the top shows the drum's name or the kit's (`drum_shown`).
+  The voices: what is read as a sound starts can be a pad's own, an offset over the track's (`Groove::kPadOwn`, `pad_with`; app: `pad_kind`, `pad_strip`);
+  what is worked out once on the track's mix (UNISSON, TREMOLO, SCRATCH, PISTE) stays the track's. The top names the pad and its knobs (`held_says`).
 - One way for every knob (simon, 23 Dec): left short, low, slow; right long, bright, fast (an amount: nothing on the left). The way wins over the name:
   a name that contradicts it is changed. Kept the other way round in the songs, turned over at the knob only: `turned_over`, `strip_over` (`app.cpp`).
   A speed starts in the middle or on the beat. HACHE: 0 in the middle, right on the beat, left off it.

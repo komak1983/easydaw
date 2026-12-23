@@ -126,7 +126,7 @@ Lâcher le `STEP` : fini. `CLR` pendant qu'on le tient efface les réglages du p
 
 ### Enregistrer les mouvements
 
-`REC` (allumé) puis `PLAY` : les pads joués et les boutons tournés s'enregistrent sur les pas (une petite icône près d'un réglage qui bouge tout seul). Sans `REC`, tourner un bouton qui bouge efface ses mouvements (`AUTO EFFACEE`). Tous les réglages s'enregistrent, sauf le mute / solo, les canaux MIDI et `HAUTEURS`, `DUREES`, `FORCES` du menu MIDI.
+`REC` (allumé) puis `PLAY` : les pads joués et les boutons tournés s'enregistrent sur les pas (une petite icône près d'un réglage qui bouge tout seul). Sans `REC`, tourner un bouton qui bouge efface ses mouvements (l'icône des automations, puis `EFFACEE`). Tous les réglages s'enregistrent, sauf le mute / solo, les canaux MIDI et `HAUTEURS`, `DUREES`, `FORCES` du menu MIDI.
 
 ---
 
@@ -170,7 +170,7 @@ Sur la batterie, il règle le son choisi (le dernier pad touché). Un réglage c
 - `SUB` ajoute la même note une octave plus bas ; `OCTAVE +` ajoute l'octave du dessus, avec du grain. `RETARD VIB` : le vibrato n'arrive que sur les notes tenues.
 - Piano : `MARTEAU` = la frappe (sur la `GUITARE` : le doigt, puis un médiator, puis un **archet** qui fait tenir la corde) ; `CORPS` = une caisse en bois qui résonne ; `AMORTI` = les aigus s'éteignent plus vite.
 - Nappe : `SOUFFLE` = de l'air dans le son ; `VOYELLE` = le son « parle » (a, o, ou) ; sur le `CHOEUR`, elle choisit la voyelle chantée, de A à E, I, O puis U, comme un filtre qui parle (à enregistrer pas à pas) ; `EVOLUTION` = le son change lentement tout seul.
-- `METAL` : du métal frappé. `INHARMONIE` change la pièce de métal : une lame de xylophone (0), une cloche tubulaire (vers 42), une cloche (vers 85), puis une plaque proche du gong (127). `DURETE` et `MARTEAU` = une mailloche plus dure ; `AMORTI` l'étouffe ; `ATTAQUE` la fait chanter comme frottée à l'archet. Relâchée, la note résonne encore un peu (`RELACHE`, `DECLIN` : plus longtemps).
+- `METAL` : du métal frappé. `INHARMONIE` change la pièce de métal : une lame de xylophone (0), une cloche tubulaire (vers 42), une cloche (vers 85), puis une plaque proche du gong (127). `DURETE` = une mailloche plus dure ; `MARTEAU` = le bruit du coup lui-même ; `CORPS` = une caisse en bois ; `AMORTI` l'étouffe ; `ATTAQUE` la fait chanter comme frottée à l'archet. Relâchée, la note résonne encore un peu (`RELACHE`, `DECLIN` : plus longtemps).
 - Voix : `TREMOLO` = le volume qui ondule ; `VIT TREMOLO` tout à gauche = une lente dérive au hasard, puis un vrai trémolo, jusqu'à un grésillement (40 fois par seconde). KEY : `UNISSON` = la même voix doublée, un peu décalée et désaccordée (un chœur, une nappe) ; `ECART` = de combien. `VOIX ROBOT` : la hauteur du robot, plus grave à gauche du milieu, plus aiguë à droite. `BEGAIE` : la part du son qui tourne en rond, `1/2` à `1/32`. `RELACHE` : `SPLIT`, le son continue après sa fin en s'éteignant (0 : il s'arrête net) ; `KEY` et `LOOPER`, le son lâché s'éteint doucement.
 
 ### Enregistrer un son au micro
@@ -235,7 +235,7 @@ En bref : le grain fort (`CRUNCH`, `ECRASE`), le `FLANGER` et le `WAH` des basse
 
 ### Les 4 boutons prêts à jouer
 
-Hors menu, les boutons A-D ont déjà 4 réglages, les mêmes rôles sur toutes les pistes : **A le filtre** (la brillance sur les pianos), **B ce qui bouge**, **C la forme de la note** (basses : la résonance du filtre), **D la vedette du son**. Ils ne changent rien tant qu'on ne les tourne pas, et ils suivent l'instrument choisi.
+Hors menu, les boutons A-D ont déjà 4 réglages, les mêmes rôles sur toutes les pistes : **A le filtre** (la brillance sur les pianos), **B ce qui bouge**, **C la forme de la note** (basses : la résonance du filtre), **D la vedette du son**. Ils ne changent rien tant qu'on ne les tourne pas, et ils suivent l'instrument choisi. (Sur les instruments, `FILTRE` s'affiche `FREQUENCE`.)
 
 | Son | A | B | C | D |
 |---|---|---|---|---|
@@ -332,7 +332,7 @@ En bas de `GLOBAL`, la ligne qui commence par l'icône des automations montre un
   - Ouvrir le morceau charge les pistes en mémoire (`CHARGE %`), plus longtemps s'il est long ; on peut déjà jouer, chaque piste entre à sa place dès qu'elle est là.
   - Sur ces pads : le `VOLUME` de chacun (`F8`), couper un pad (pad tenu + `STOP`) ou toute la piste ; le volume, le pan et le `DELAI` de la piste. `SYNTHESE` et les autres effets de `PISTE` n'y font rien (`PISTE: SANS EFFET`) : ils sont déjà dans le son. Les effets de `GLOBAL` marchent.
   - **Le tempo** : `F8`, une touche sous l'écran (page 2), bouton D, `SUIT TEMPO`, pour chaque pad. `OUI` : la piste va plus vite et plus aigu quand le tempo monte, comme un vinyle. `NON` : toujours pareille. Un export commence sur `OUI`.
-  - `CLR` + pad l'enlève du morceau (le fichier reste sur la carte). Effacer l'export (page 2, `CLR`) enlève aussi ces pistes des morceaux qui s'en servent (`PISTES ABSENTES`).
+  - `CLR` + pad l'enlève du morceau (le fichier reste sur la carte). Effacer l'export (page 2, `CLR`) enlève aussi ces pistes des morceaux qui s'en servent (`PISTE ABSENTE`).
 - **Un dossier de WAV à toi dans le LOOPER** : sur l'ordinateur, le mettre dans `ENAGA/DATA/EASYDAW/EXPORT/` ; il apparaît dans `F4`, page 2, et `TRK 7` le charge en une fois, comme un export.
   - Un fichier par pad, dans l'ordre des noms. Le `LOOPER` a 7 pads (le 8 est `CHANSON`) : s'il y a plus de fichiers, l'écran le dit et prend les 7 premiers.
   - WAV mono ou stéréo, 16 ou 24 bits, 44,1 ou 48 kHz, courts ou longs. Chaque son est lu du début à la fin.
@@ -443,7 +443,7 @@ Et : pad tenu + `CLR` = toutes les notes de ce son, après une question ; `STEP`
 | `OK` | ajouter ou enlever une mesure ; `GLOBAL` : le bloc allumé ou coupé ; listes : choisir ; question : oui | | refaire |
 | `CLR` | effacer ce qui est choisi ; deux fois : les automations | tout l'écran | annuler |
 | `VALUE` | tourné : le volume de la piste (`GLOBAL` : la durée des automations) ; appuyé : le mix | | tourné : le tempo |
-| `A` `B` `C` `D` | tournés : 4 réglages ; appuyés, dans un menu : ouvrir ou fermer un groupe | ce réglage par défaut | y mettre le dernier réglage tourné ; tenu : celui de départ |
+| `A` `B` `C` `D` | tournés : 4 réglages ; appuyés : ouvrir ou fermer un groupe | ce réglage par défaut | y mettre le dernier réglage tourné ; tenu : celui de départ |
 | `STEP 1-16` | poser ou enlever la note ; `F4` : ouvrir un morceau | régler cette note seule | |
 | `OCTAVE − / +` | l'octave des pads et la page ; batterie : pas 17 à 64 | | |
 | `TRK 1-7` (rangée du haut) | choisir la piste ; encore : ses menus ; `GLOBAL` : muette ou non | fermer les menus ; `GLOBAL` : solo | |

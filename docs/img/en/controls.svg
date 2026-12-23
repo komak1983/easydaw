@@ -40,7 +40,7 @@
 <text x="675" y="223" font-size="15" fill="#fff" text-anchor="middle">7</text>
 <rect x="730" y="192" width="90" height="50" rx="10" fill="#555"/>
 <text x="775" y="223" font-size="15" fill="#fff" text-anchor="middle">8</text>
-<text x="30" y="274" font-size="14" fill="#bbb">STEP 1 to 16: place notes on the chosen line, one step per key. Held: edit that note.</text>
+<text x="30" y="274" font-size="14" fill="#bbb">STEP 1 to 16: place notes on the chosen row, one step per key. Held: edit that note.</text>
 <rect x="30" y="286" width="90" height="34" rx="8" fill="#d8d8e0"/>
 <text x="75" y="308" font-size="14" fill="#111" text-anchor="middle" font-weight="bold">1</text>
 <rect x="130" y="286" width="90" height="34" rx="8" fill="#3d3d4a"/>
@@ -81,10 +81,10 @@
 <text x="595" y="411" font-size="13" fill="#ddd">record pads and knobs; held: microphone</text>
 <rect x="30" y="425" width="140" height="24" rx="6" fill="#3d3d4a"/>
 <text x="100" y="442" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">▲ / ▼</text>
-<text x="180" y="442" font-size="13" fill="#ddd">choose the line (a sound, a note)</text>
+<text x="180" y="442" font-size="13" fill="#ddd">choose the row (a sound, a note)</text>
 <rect x="445" y="425" width="140" height="24" rx="6" fill="#3d3d4a"/>
 <text x="515" y="442" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">A B C D</text>
-<text x="595" y="442" font-size="13" fill="#ddd">4 settings; outside menus: free</text>
+<text x="595" y="442" font-size="13" fill="#ddd">4 settings; outside menus: ready to turn</text>
 <rect x="30" y="456" width="140" height="24" rx="6" fill="#3d3d4a"/>
 <text x="100" y="473" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">VALUE</text>
 <text x="180" y="473" font-size="13" fill="#ddd">volume; pressed: the track&#x27;s mix</text>

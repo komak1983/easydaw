@@ -84,7 +84,7 @@
 <text x="180" y="442" font-size="13" fill="#ddd">choisir la ligne (un son, une note)</text>
 <rect x="445" y="425" width="140" height="24" rx="6" fill="#3d3d4a"/>
 <text x="515" y="442" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">A B C D</text>
-<text x="595" y="442" font-size="13" fill="#ddd">4 réglages ; hors menu : libres</text>
+<text x="595" y="442" font-size="13" fill="#ddd">4 réglages ; hors menu : prêts, à changer</text>
 <rect x="30" y="456" width="140" height="24" rx="6" fill="#3d3d4a"/>
 <text x="100" y="473" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">VALUE</text>
 <text x="180" y="473" font-size="13" fill="#ddd">volume ; appuyé : mix de la piste</text>

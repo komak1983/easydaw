@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="832" viewBox="0 0 820 832" font-family="Helvetica, Arial, sans-serif">
+<rect width="820" height="832" rx="16" fill="#fafaf5"/>
+<text x="28" y="42" font-size="24" font-weight="bold" fill="#111">L&#x27;ordre des effets</text>
+<rect x="28" y="62" width="764" height="46" rx="8" fill="#777" stroke="#333"/>
+<text x="42" y="82" font-size="16" font-weight="bold" fill="#111">L&#x27;instrument</text><text x="42" y="100" font-size="13.5" fill="#111">SUB, CORPS, VIBRATO... (voix : FLOU juste après)</text><text x="778" y="82" font-size="13" font-weight="bold" text-anchor="end" fill="#111">SYNTHESE</text>
+<path d="M403 109h14l-7 9z" fill="#333"/>
+<rect x="28" y="120" width="764" height="46" rx="8" fill="#ebebeb" stroke="#333"/>
+<text x="42" y="140" font-size="16" font-weight="bold" fill="#111">Grain fort</text><text x="42" y="158" font-size="13.5" fill="#111">CRUNCH, ECRASE</text><text x="778" y="140" font-size="13" font-weight="bold" text-anchor="end" fill="#111">PISTE</text>
+<path d="M403 167h14l-7 9z" fill="#333"/>
+<rect x="28" y="178" width="764" height="46" rx="8" fill="#ebebeb" stroke="#333"/>
+<text x="42" y="198" font-size="16" font-weight="bold" fill="#111">Mouvement</text><text x="42" y="216" font-size="13.5" fill="#111">FLANGER (basses : WAH)</text><text x="778" y="198" font-size="13" font-weight="bold" text-anchor="end" fill="#111">PISTE</text>
+<path d="M403 225h14l-7 9z" fill="#333"/>
+<rect x="28" y="236" width="764" height="46" rx="8" fill="#ebebeb" stroke="#333"/>
+<text x="42" y="256" font-size="16" font-weight="bold" fill="#111">Filtre</text><text x="42" y="274" font-size="13.5" fill="#111">FILTRE, ENVELOPPE, TYPE, RESO</text><text x="778" y="256" font-size="13" font-weight="bold" text-anchor="end" fill="#111">PISTE</text>
+<path d="M403 283h14l-7 9z" fill="#333"/>
+<rect x="28" y="294" width="764" height="46" rx="8" fill="#ebebeb" stroke="#333"/>
+<text x="42" y="314" font-size="16" font-weight="bold" fill="#111">Saturation</text><text x="42" y="332" font-size="13.5" fill="#111">DISTO, puis la petite radio de LOFI</text><text x="778" y="314" font-size="13" font-weight="bold" text-anchor="end" fill="#111">PISTE</text>
+<path d="M403 341h14l-7 9z" fill="#333"/>
+<rect x="28" y="352" width="764" height="46" rx="8" fill="#ebebeb" stroke="#333"/>
+<text x="42" y="372" font-size="16" font-weight="bold" fill="#111">Rythme</text><text x="42" y="390" font-size="13.5" fill="#111">POMPE, HACHE</text><text x="778" y="372" font-size="13" font-weight="bold" text-anchor="end" fill="#111">PISTE</text>
+<path d="M403 399h14l-7 9z" fill="#333"/>
+<rect x="28" y="410" width="764" height="46" rx="8" fill="#cbcbcb" stroke="#333"/>
+<text x="42" y="430" font-size="16" font-weight="bold" fill="#111">Égaliseur</text><text x="42" y="448" font-size="13.5" fill="#111">GRAVE, AIGU (batterie : sur chaque son)</text><text x="778" y="430" font-size="13" font-weight="bold" text-anchor="end" fill="#111">VALUE</text>
+<path d="M403 457h14l-7 9z" fill="#333"/>
+<rect x="28" y="468" width="764" height="46" rx="8" fill="#ebebeb" stroke="#333"/>
+<text x="42" y="488" font-size="16" font-weight="bold" fill="#111">Grain fin</text><text x="42" y="506" font-size="13.5" fill="#111">la cassette de LOFI</text><text x="778" y="488" font-size="13" font-weight="bold" text-anchor="end" fill="#111">PISTE</text>
+<path d="M403 515h14l-7 9z" fill="#333"/>
+<rect x="28" y="526" width="764" height="46" rx="8" fill="#ebebeb" stroke="#333"/>
+<text x="42" y="546" font-size="16" font-weight="bold" fill="#111">Compression</text><text x="42" y="564" font-size="13.5" fill="#111">COMPRESSE (batterie : puis PUNCH)</text><text x="778" y="546" font-size="13" font-weight="bold" text-anchor="end" fill="#111">PISTE</text>
+<path d="M403 573h14l-7 9z" fill="#333"/>
+<rect x="28" y="584" width="764" height="46" rx="8" fill="#cbcbcb" stroke="#333"/>
+<text x="42" y="604" font-size="16" font-weight="bold" fill="#111">Mix</text><text x="42" y="622" font-size="13.5" fill="#111">VOLUME, PAN, AUTOPAN, LARGEUR</text><text x="778" y="604" font-size="13" font-weight="bold" text-anchor="end" fill="#111">VALUE, PISTE</text>
+<path d="M403 631h14l-7 9z" fill="#333"/>
+<rect x="28" y="642" width="764" height="46" rx="8" fill="#ebebeb" stroke="#333"/>
+<text x="42" y="662" font-size="16" font-weight="bold" fill="#111">Envois</text><text x="42" y="680" font-size="13.5" fill="#111">&gt; REVERB, &gt; DELAI</text><text x="778" y="662" font-size="13" font-weight="bold" text-anchor="end" fill="#111">PISTE</text>
+<path d="M403 689h14l-7 9z" fill="#333"/>
+<rect x="28" y="700" width="764" height="46" rx="8" fill="#282828" stroke="#333"/>
+<text x="42" y="720" font-size="16" font-weight="bold" fill="#fff">Effets du morceau</text><text x="42" y="738" font-size="13.5" fill="#fff">DUB, délai, réverbe</text><text x="778" y="720" font-size="13" font-weight="bold" text-anchor="end" fill="#fff">GLOBAL</text>
+<path d="M403 747h14l-7 9z" fill="#333"/>
+<rect x="28" y="758" width="764" height="46" rx="8" fill="#282828" stroke="#333"/>
+<text x="42" y="778" font-size="16" font-weight="bold" fill="#fff">Master</text><text x="42" y="796" font-size="13.5" fill="#fff">coupe-bas, TRITURE, FILTRE, PEIGNE, SATURATION, COMPRESS, limiteur</text><text x="778" y="778" font-size="13" font-weight="bold" text-anchor="end" fill="#fff">GLOBAL</text>
+</svg>

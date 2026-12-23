@@ -77,7 +77,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           (cd sd && zip -qr ../easydaw-carte-sd.zip ENAGA)
-          notes="Dernière version construite depuis main ($GITHUB_SHA). Dézipper et copier le dossier ENAGA à la racine de la carte SD."
+          notes="Latest build from main ($GITHUB_SHA). Unzip and copy the ENAGA folder to the root of the SD card. / Dernière version construite depuis main. Dézipper et copier le dossier ENAGA à la racine de la carte SD."
           if gh release view derniere-version > /dev/null 2>&1; then
             gh release upload derniere-version easydaw-carte-sd.zip --clobber
             gh release edit derniere-version --notes "$notes"

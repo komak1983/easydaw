@@ -33,7 +33,11 @@ tests on the device; replies to them are short and in simple French.
   CI installs it; GCC builds them without it). A new hot loop goes there (no branch/call/divide inside), its name in `[hot]`.
 - `tools/build.py`, `tools/hot_text.txt`: the device build and its link order. `docs/DEVELOPERS.md`: speed notes for any Enaga app.
 - `app/tests/groove.cpp`, `app/tests/recorder.cpp`: host tests (engine only; app.cpp is checked by the device build).
-- `docs/plan-touches.html`: key map (also an artifact); `web/index.html`: browser try page; `README.md` (English, shown first) and `README.fr.md` (French): the same guide, change both; screens in `docs/img/en/` and `docs/img/`. `docs/img/ecran-batterie.png` is the cover altstrument.org shows (read from main): keep its name.
+- Docs, each in both languages, changed together: `README.md` (English, shown first) and `README.fr.md`, a short first guide; `docs/MANUAL.md` and
+  `docs/MANUEL.md`, everything, same headings and tables in the same order; screens in `docs/img/en/` and `docs/img/` (taken in the emulator).
+  `docs/plan-touches.html` (keys) and `docs/carte-encodeurs.html` (knobs) are made from the manuals' tables: `python3 -B tools/doc_maps.py` after a change.
+  `docs/img/ecran-batterie.png` is the cover altstrument.org shows (read from main): keep its name. `web/index.html`: an old browser try page, not kept up.
+  Names in the English docs are the screen's own (`app/lang_en.inc`).
 
 ## Rules from the owner
 - Robert Taylor's credit for the English translation (README "Merci", top of `lang_en.inc`) stays forever.
@@ -113,4 +117,4 @@ tests on the device; replies to them are short and in simple French.
 ## Working cheaply
 - Read only the functions involved (grep first, then `sed -n` a range); don't reread whole files.
 - While fixing, run the device build and only the tests that matter; run the full host tests once before shipping.
-- Batch several requests into one shipped version (zip, try page, key map, README, PR updated once).
+- Batch several requests into one shipped version (zip, both manuals, both READMEs, PR updated once).

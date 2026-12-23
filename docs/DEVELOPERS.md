@@ -18,11 +18,22 @@ développeurs). Servez-vous : tout est libre, copiez ce qui vous aide.*
   [order the hot code](#order-the-hot-code-spread-it-over-the-caches-sets),
   [compute the sound a little ahead](#absorbing-the-peaks-left-compute-the-sound-a-little-ahead-appaheadhpp),
   [when the load stays high](#the-ring-lends-time-it-does-not-make-any-high-for-long),
+  [longer jobs, in parts](#longer-jobs-two-of-enagas-blocks-at-a-time-in-parts),
+  [two chains, live and ahead](#two-chains-the-track-played-by-hand-live-the-others-well-ahead),
   [Enaga's 1 s limit](#enaga-drops-an-app-whose-main-loop-stops-for-a-second),
   [half the rate where the ear allows (24 kHz)](#half-the-rate-where-the-ear-allows-24-khz)
 - Compilers: [TI's cl6x for the hot loops](#loops-give-the-hot-ones-to-tis-compiler),
   [GCC does not pipeline](#loops-gcc-on-this-chip-does-not-pipeline),
   [a GCC fault to guard against](#a-compiler-fault-to-look-for-an-address-bumped-twice)
+- Sound: [clicks, what moves a setting while it sounds](#clicks-and-bursts-what-moves-a-setting-while-it-sounds),
+  [distortions that keep the bass](#distortions-that-keep-the-bass),
+  [a setting changes the sound, not its level](#a-setting-changes-the-sound-not-its-level),
+  [the microphone](#the-microphone-what-the-input-does-and-a-clean-take),
+  [stretching a sound off line](#time-stretch-and-pitch-shift-worked-out-off-line)
+- Other machines: [MIDI clock and SYNC on the sound](#in-time-with-other-machines-appleadhpp)
+- The card and the memory: [nothing written while playing](#nothing-written-to-the-card-while-playing),
+  [several files at once](#several-files-written-at-once-long-pieces-one-file-at-a-time),
+  [the song after a crash](#after-a-crash-the-song-is-still-in-the-slow-memory)
 - The hand: [encoders, what Enaga sends and an acceleration that feels right](#encoders-one-detent-an-event-accelerate-by-the-time-between-detents)
 - Finding problems: [a journal on the card](#a-journal-on-the-card-instead-of-photos),
   [the emulator reproduces the unit](#measuring-the-emulator-reproduces-the-unit)
@@ -121,7 +132,7 @@ Compute it last, once everything is merged. For a small change, put the new name
 Enaga plays two buffers of 64 frames in turn (`firmware/kernel/audio.c`): `audio()` always has exactly one block
 (1.33 ms), there is no setting for more, and a block that takes longer is a click however light its neighbours are.
 EasyDAW's `audio()` now only files each block's input (`clock::ticks`, `clock::state`, the microphone) in a small
-ring and plays the block filed 2 blocks earlier; the main context computes the filed blocks first thing in `update()`
+ring and plays the block filed 2 blocks earlier (4 now, see just below); the main context computes the filed blocks first thing in `update()`
 and `draw()` (one pass of the main loop follows every audio interrupt). A heavy block can then take up to 2 blocks'
 time. When the main context is busy elsewhere as a block falls due (a frame, the card, Enaga's menu), `audio()`
 computes it itself, as before, so nothing is ever worse than without the ring. The cost: everything 2.7 ms later,
@@ -204,7 +215,9 @@ adding a busy wait to every job until the load reaches a target (a loaded song, 
 | 94 % | not measured | 172 |
 
 (Over 6 s at 80 %: none with the first version, 1 now.) So **plan for 80 % on average, not 100**: the screen, the LEDs and
-the firmware need the rest. The first version fell off a cliff: once a block was late, it was still computed, though its
+the firmware need the rest. (With the longer jobs above, the emulator shows no click up to 85 % and a dozen or more at 88; the
+unit has been measured up to 61 % on average, with single blocks at 94 % and none lost. EasyDAW plays fewer tails from 84 % and shows a
+small chip on the screen from 75 % over some 2 s, gone under 70, so that the player stops adding.) The first version fell off a cliff: once a block was late, it was still computed, though its
 time was past, so the next one was late too, and every block stayed silent until the load fell. Now a block that played
 silent is left out, its ticks go to the next job (a note starts a block late, never lost), and one lost block gives
 the lead back (`Ahead::skip_past`, `take_lead`; host test `app/tests/ahead.cpp`).
@@ -370,12 +383,71 @@ wave compared with the steady sound's) and by automations' far jumps:
   level comes out (ENV FILTRE did, even at +16). Cut the block in pieces when the cutoff jumps by more than 1.5
   (`filter_jump`). The burst also shows as a volume dip: the limiter holds everything down after it.
 - A level measured to bring a drive back must follow at once while the drive moves: slower, it lets a peak through.
+- An automation is a value a step (a 16th). A filter that jumps at each step is heard as a staircase, and gliding only over
+  the first milliseconds is not enough: GLOBAL's FILTRE glides all along each step, and only a real jump stays a jump.
+- A drum's own step movements are read once, at its hit, and kept: read every block they were 30 more lines of the cache.
+- A wah on a bass: its filter jumped 3.6 octaves at once at every note, worst on glided ones. Opened in about 5 ms, its cutoff
+  and its mix glided, the click at the note's change went down by 28 dB.
+- A comb moved to another note: fade from one delay to the other, don't slide.
 - Recording over an automation: write the hand's value on the step to come too (`keep_ahead`), before the audio reads it.
 
 A voice hit again while it still sounds: carrying its last value on and fading that to 0 (3 ms) takes the jump away, but
 adds a thump under 150 Hz. Nothing on a kick; on a hat, a cymbal, a triangle, which have no lows to hide it, it is a click (30 of
 EasyDAW's 48 drums, up to 28 dB over the sound's own lows). Carry the sound itself: work out its next 5 ms at the new hit,
 fade them, play them under it (`DrumVoice::let_go`). Keep that buffer out of the voice, which every block reads.
+
+## Distortions that keep the bass
+
+A distortion on the whole sound muddies the lows, and the limiter behind it then dips at every kick. All of EasyDAW's now work the
+same way (`easydaw_overdrive`, `easydaw_fuzz`, `easydaw_bass_amp`, `easydaw_saturate_tube` in `app/loops.ti.c`):
+
+- Split with one one-pole: the lows, and *what the one-pole leaves* (`v = x - low`). Added back together they are the
+  sound again, in phase. Only `v` is driven. The split sits at 130 Hz (fuzz), 180 (overdrive) or 250 (the master's tube).
+- A round curve without a corner, `u / (1 + k |u|)`: cheap (one reciprocal), and it folds little back at 48 kHz. A different `k`
+  above and below zero gives even harmonics, a tube's; the same one, an overdrive's.
+- Some of the clean `v` always goes through, then a one-pole takes the harshest highs off.
+- The level of `v` before and after is measured in the same loop, and the gain that evens them glides over the next block. Loud or
+  soft, the knob adds grain, not volume. While the knob moves, fade from the last block's curve to the new one.
+- A fuzz: divide by the sound's own level first, so that a soft note is pushed as hard as a loud one.
+
+The tube on the master: 15 dB less distortion under 250 Hz than the clipper it replaced, for no more processor.
+
+## A setting changes the sound, not its level
+
+A resonance brought 17 dB, a choir's hardness 11, a hat's noise 9: every knob was a volume knob too, and the limiter behind paid
+for it. Two ways, both at the source (`app/level.hpp`, `Groove::tamed`): measure the energy before and after the stage and even it
+(`SameLevel`), or, for a setting whose effect on the level is always the same, measure it once on a PC and keep a small table.
+No limiter behind the synthesis: it would only hide it.
+
+## The microphone: what the input does, and a clean take
+
+- **Open the input early.** Switching it (`enaga::system::input`) gives 10 ms of silence and then noise for about 0.3 s. Opened at REC, that is the
+  start of every take. EasyDAW opens it when it starts and when the headphones come or go, never during a take.
+- The built-in microphone is only heard with headphones plugged in (`enaga::system::headphones()`); without, INPUT R.
+- A hand on the unit is a rumble under 70 Hz: cut for the built-in microphone only.
+- **Where the sound starts and ends** (`sound_start`, `sound_end` in `app/recorder.cpp`): energies of short pieces above 150 Hz, compared with
+  the strongest 80 ms, so a knock is never taken for the sound. When not sure, nothing is cut; where the player can move the start
+  and end afterwards, only the markers are placed and the whole take is kept.
+- **The room's hiss** piles up when loops are stacked. A soft gate (14 dB, not silence), its threshold set by the room's own level,
+  opened a little *ahead* of each sound: easy, since a take is worked on after it is recorded. The length never changes.
+- **A take played along to the music comes back late** by everything between the ear and the memory: our loops came back
+  6.7 ms late (322 frames) until the input's and the output's buffers and the player's own start were counted. To measure it, send a tone
+  to the input in the emulator at a known instant and look where it is played: 0.02 ms now (the unit's converters not included).
+- For a looper, let the microphone run in a ring all the time and cut the takes out of it afterwards: a take can start on a
+  beat that has just gone by, and the next one follows without a gap (`app/takes.*`).
+
+## Time stretch and pitch shift, worked out off line
+
+`app/reshape.*`: 25 to 400 %, two octaves each way, on a sound of up to 16 s. Done live it would have cost a voice's worth of processor
+at every note. Worked out once when a knob is turned, always from the recording and never from a result, then played as any sound, it
+costs nothing while playing.
+
+- It runs in the main context in small steps (`Reshaper::step`), and no step keeps it over half a millisecond or so without letting the
+  sound's jobs go on (`rest()`): no block lost in the emulator, a loaded song playing. 6 s of sound take under 1 s.
+- Playing, wait until the knob has been still for 0.2 s before beginning: the values turned past are never worked out.
+- One method is not enough. Hits are copied as they are and only the silence between them stretched; chords and held notes keep
+  their attacks from the recording and stretch the rest; a voice goes by its own periods.
+- A trap: the emulator doesn't know SPMASKR / SPKERNELR, which cl6x uses for a loop within a loop. Put the inner one in a function of its own.
 
 ## Encoders: one detent an event, accelerate by the time between detents
 

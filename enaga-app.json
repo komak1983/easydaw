@@ -6,8 +6,10 @@
       "name": "EasyDAW",
       "kind": "instrument",
       "path": "app",
-      "summary": "A groovebox simple to start and deep to explore: live-synthesis drums, basses, pianos, pads and three voice samplers.",
-      "description": "Seven tracks (drums, bass, pad, electric piano, three voices), chosen with the upper row of pads; the lower 8 pads play the track's sounds or notes. STEP 1-16 put them on the steps. PLAY, STOP, REC (pads and knob movements). Eight knobs per track (pitch, echo, length, filter; with F1: velocity, reverb and two effects), all recordable per step. Per-sound lengths, steps per bar (triplets, polyrhythms) and up to 4 bars. Record sounds from the microphone onto the drum pads or the voice track. The song is kept on the card.",
+      "documentation": "https://github.com/komak1983/easydaw/blob/main/docs/MANUAL.md",
+      "thumbnail": "docs/img/apps-page.png",
+      "summary": "A groovebox that is simple to start and deep to explore: modelled drums, 24 instruments, sampling and an 8-track looper.",
+      "description": "Seven tracks: drums (6 kits, modelled in the manner of analog drum machines), three instruments (24 to choose from: strings, tubes, struck metal, a sung choir, FM, classic and 8-bit synthesis) and three tracks for recorded sounds (SPLIT cuts a voice into 8 slices, KEY plays it like a keyboard, LOOPER stacks loops in time). The upper row of pads chooses the track, the lower 8 play it, STEP 1-16 place the notes. The knobs open groups of four settings, the same on every track, and nearly all of them can be recorded step by step. Up to 4 blocks of 4 bars a song, 64 songs on the card, MIDI notes and clock in and out, and an export of one WAV per track. Nothing is written to the card during playback unless you record to it. F3 shows what the keys do, on every screen. In English and French; the manual is on GitHub.",
       "build": {
         "gcc": {
           "*": [

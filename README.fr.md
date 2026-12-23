@@ -4,7 +4,7 @@
 
 > **[Notes pour les développeurs](#pour-les-développeurs)** : nos trouvailles pour faire tourner une app vite et bien sur la SmplTrek / Enaga. / *[Notes for developers](docs/DEVELOPERS.md): what we learned making an app run fast and well on the SmplTrek / Enaga.*
 
-<p align="center"><img src="docs/img/ecran-ouverture.png" width="256" alt="L'écran d'ouverture d'EasyDAW : une groovebox dessinée, et le nom EASYDAW"></p>
+<p align="center"><img src="docs/img/ecran-ouverture.png" width="256" alt="L'écran d'ouverture d'EasyDAW la première fois : une groovebox dessinée, le nom EASYDAW, et le choix entre FRANCAIS et ENGLISH"></p>
 
 Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware SmplTrek** avec le firmware [Enaga](https://github.com/seawaffle/enaga) (v1.0.0 ou plus récente).
 
@@ -16,11 +16,11 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 - **7 pistes** : une batterie, trois instruments (basse, piano, nappe... au choix), et trois pistes pour les sons enregistrés, dont un looper de 8 pistes.
 - **Un séquenceur** de 16 pas, jusqu'à 4 blocs par morceau (un bloc est un groupe de 1 à 4 mesures).
 - **Des effets** sur chaque piste, du **MIDI** en entrée et en sortie, **64 morceaux** sur la carte.
-- **Pensée pour la scène** : rien ne s'écrit sur la carte pendant la lecture, tout est gardé au `STOP` ou quand on change de morceau.
+- **Pensée pour la scène** : pendant la lecture, rien ne s'écrit sur la carte, sauf si on enregistre directement dessus ; tout est gardé au `STOP` ou quand on change de morceau.
 
 ## Les sons
 
-**La batterie** (TRK 1) est modélisée, à la façon des boîtes à rythmes analogiques : un corps, du bruit, un clic d'attaque et des résonances. Il y a 6 kits de 8 sons, et chaque pad peut aussi prendre un son enregistré. `VARIATION` rend les coups un peu différents les uns des autres.
+**La batterie** (TRK 1) est modélisée, à la façon des boîtes à rythmes analogiques : un corps, du bruit, un clic d'attaque et des résonances. Il y a 6 kits de 8 sons, et chaque pad peut aussi prendre un son enregistré. `VARIATION` rend les coups un peu différents les uns des autres, et `ANNEAU` donne une note à n'importe lequel, de la cloche au robot.
 
 **Les instruments** (TRK 2 à 4) sont au nombre de 24, au choix sur chaque piste. Ils sont calculés en direct, avec plusieurs méthodes :
 
@@ -34,13 +34,17 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 | Synthèse classique | `BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `TUBA`, `NAPPE`, `CORDES`, `ORGUE`, `HAUTBOIS` |
 | 8 bits | `8B BASSE`, `8B PIANO`, `8B NAPPE` |
 
-**Les effets** sont les mêmes sur les 7 pistes. Quand on tourne un réglage, un dessin montre ce qu'il fait.
+**Les effets** sont les mêmes sur les 7 pistes : filtre, espace, dynamique et plusieurs sortes de distorsion qui gardent les graves propres. Quand on tourne un réglage, un dessin montre ce qu'il fait.
+
+**Le séquenceur peut varier tout seul** : notes fantômes, trous, un son voisin de temps en temps, un jeu plus humain, et un écho MIDI qui rejoue les notes. À 0, tout joue exactement comme écrit.
 
 **Le sampling** est toujours là, sur les trois dernières pistes, à partir du micro ou de l'entrée :
 
 - **SPLIT** (TRK 5) : un enregistrement de 6 secondes au plus, coupé automatiquement en 8 morceaux, un par pad.
 - **KEY** (TRK 6) : un enregistrement de 6 secondes au plus, joué à différentes hauteurs comme sur un clavier.
-- **LOOPER** (TRK 7) : un looper de 8 pistes, une par pad, qui peuvent jouer ensemble. Les 7 premières sont des boucles de 16 secondes au plus ; la 8e, `CHANSON`, garde un long enregistrement, jusqu'à 3 minutes.
+- **LOOPER** (TRK 7) : un looper de 8 pistes, une par pad, qui peuvent jouer ensemble. Les 7 premières sont des boucles de 16 secondes au plus, enregistrées en mesure pendant que la musique joue, avec des couches par-dessus ; la 8e, `CHANSON`, garde un long enregistrement, jusqu'à 3 minutes.
+
+Un son enregistré peut être étiré ou transposé, l'un sans changer l'autre. Un morceau entier s'exporte sur la carte, un WAV par piste, pour un autre logiciel ou pour revenir dans le LOOPER.
 
 ## L'appli en images
 
@@ -68,8 +72,7 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 
 ## Les premières minutes
 
-0. **La langue** : au tout premier démarrage, `◀` **FRANCAIS** ou `▶` **ENGLISH**. Pour changer plus tard : tenir `F3` (le manuel), puis tourner `VALUE`.
-1. **Choisir une piste** : la rangée de pads du haut (`TRK 1` à `TRK 7`). TRK 1 = batterie, TRK 2 à 4 = instruments, TRK 5 à 7 = voix.
+1. **Choisir une piste** : la rangée de pads du haut (`TRK 1` à `TRK 7`). TRK 1 = batterie, TRK 2 à 4 = instruments, TRK 5 à 7 = sons enregistrés.
 2. **Jouer** : les 8 pads du bas jouent la piste. Sur un instrument, ils restent toujours dans la gamme : pas de fausse note.
 3. **Poser des notes** : `▲ / ▼` choisit la ligne (un son, une note), puis les touches `STEP 1-16` posent ou enlèvent la note sur chaque pas.
 4. **Écouter** : `PLAY` lance, `STOP` arrête.
@@ -83,12 +86,12 @@ C'est tout ce qu'il faut pour faire tourner un premier rythme.
 ## Les gestes à connaître
 
 - **Les menus de la piste** : toucher encore le `TRK` de la piste ouvre ses menus, dans l'ordre **MIDI > SYNTHESE > PISTE** ; le toucher encore passe au suivant, et ils se rouvrent là où on les a laissés. **Tenir** un `TRK` revient aux notes.
-- **Les boutons A, B, C, D** : la plupart du temps, **appuyer** sur un bouton ouvre un sous-menu de 4 réglages, qu'on tourne sur les 4 boutons ; rappuyer le referme. **Tenir** le bouton remet ces 4 réglages comme au début.
-- **`VALUE`** : tourné, le volume de la piste ; appuyé, son mix. Pendant l'enregistrement, son anneau bat la mesure : **blanc** sur le 1 du bloc, **jaune** sur le 1 des autres mesures (bleu sur les pistes 2 et 3), la couleur de la piste sur les autres temps.
+- **Les boutons A, B, C, D** : la plupart du temps, **appuyer** sur un bouton ouvre un sous-menu de 4 réglages, qu'on tourne sur les 4 boutons ; rappuyer le referme. **Tenir** un bouton remet son réglage par défaut. Hors des groupes, les 4 boutons ont déjà chacun un réglage utile ; pour en changer un, tourner un réglage dans un menu, puis `FUNC + A` (ou B, C, D).
+- **`VALUE`** : tourné, le volume de la piste ; appuyé, son mix. Dans `GLOBAL`, tourné, il règle la durée des automations du morceau (le bloc, ou 1 à 16 mesures). Pendant l'enregistrement, son anneau bat la mesure : **blanc** sur le 1 du bloc, **jaune** sur le 1 des autres mesures (bleu sur les pistes 2 et 3), la couleur de la piste sur les autres temps.
 - **Le tempo** : `FUNC` tenu, taper `PLAY` en rythme.
 - **Garder un son enregistré au micro** : pendant la lecture, il attend en mémoire (`GARDE AU STOP`). Appuyer sur `STOP` et attendre 2 ou 3 secondes avant d'éteindre.
 - **`STEP` tenu** : on règle cette note seule (force, durée, hauteur...). En tournant `A-D` sans appuyer, le réglage mis sur ce bouton monte ou descend pour cette note seulement.
-- **`CLR`** : une fois = la ligne choisie, deux fois = les mouvements enregistrés, tenu = toute la mesure (après une question). **`FUNC + CLR`** annule, **`FUNC + OK`** refait.
+- **`CLR`** : une fois = ce qui est choisi (note, ligne, dernier bouton tourné), deux fois = les mouvements enregistrés, tenu = tout l'écran (ces deux-là après une question). **`FUNC + CLR`** annule, **`FUNC + OK`** refait.
 - **`FUNC`** sert aux raccourcis : `FUNC + ▲` copie, `FUNC + ▼` colle, partout.
 - **`F7`** montre tout le morceau (`GLOBAL`), **`F4`** les morceaux de la carte.
 - **Perdu ? `F3`** affiche en haut de l'écran ce que font les touches, et suit ce qu'on tient (`F3` encore pour l'éteindre). **`F3` tenu** ouvre le manuel de l'écran où l'on est (`▲ / ▼` pour le faire défiler, `F3` encore pour le fermer). `FUNC` touché seul montre directement les raccourcis `FUNC`.

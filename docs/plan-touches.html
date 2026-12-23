@@ -3,126 +3,149 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EasyDAW : la carte des touches</title>
-<meta name="claude:search" content="Schéma de la SmplTrek avec l'application EasyDAW : chaque touche, bouton rotatif et pad, avec son rôle en appui court, appui long et avec FUNC. Un code couleur montre ce qui est déjà fait, ce qui est prévu et les raccourcis encore libres. Plan de commandes d'une groovebox simple à démarrer et profonde à explorer.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<title>EasyDAW : chaque touche / every key</title>
+<!-- Made by tools/doc_maps.py from MANUEL.md and MANUAL.md: change those, not this file. -->
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1726);--ink:light-dark(#10223a,#e8eef6);--soft:light-dark(#5a6b80,#9fb0c4);--band:#4fb3e8;--done:#1f9d6b;--plan:#ff7a1a;--free:light-dark(#b9c4d2,#4b5d73);--line:light-dark(#dde5ee,#22344d)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2{font-family:Outfit,system-ui,sans-serif;line-height:1.05;margin:0}
-h1{font-size:clamp(30px,5vw,46px)}h2{font-size:24px;margin:34px 0 10px}
-.band{background:var(--band);color:#10223a;padding:28px 16px}
-.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
-.band p{max-width:70ch;margin:10px 0 0}
-.legend{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:16px;font-weight:600}
-.legend span{display:inline-flex;align-items:center;gap:8px}
-.dot{width:16px;height:16px;border-radius:4px;display:inline-block}
-.d{background:var(--done)}.p{background:var(--plan)}.f{border:2px dashed var(--free)}
-.stage{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px;align-items:start;padding:26px 0}
-@media(max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}}
-svg{width:100%;height:auto;display:block}
-.free-list{display:flex;flex-wrap:wrap;gap:8px}
-.free-list span{border:2px dashed var(--free);border-radius:8px;padding:4px 10px;font-size:14px}
-table{width:100%;border-collapse:collapse;font-size:15px}
-th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}
-th{font-family:Outfit,system-ui,sans-serif;font-weight:500;color:var(--soft)}
-td:first-child{font-weight:600;white-space:nowrap}
-.t{display:inline-block;border-radius:6px;padding:1px 7px;margin:1px 0;font-size:14px}
-.t.d{background:color-mix(in srgb,var(--done) 18%,transparent);color:inherit}
-.t.p{background:color-mix(in srgb,var(--plan) 22%,transparent);color:inherit}
-.t.f{border:1.5px dashed var(--free);color:var(--soft)}
-.note{color:var(--soft);font-size:14px}
-@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--soft)}.stack td:empty{display:none}}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111418);--ink:light-dark(#14202e,#e8edf3);--line:light-dark(#d9e0e8,#2b333d);--key:light-dark(#eef2f6,#222a33);--band:#4fb3e8}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+header{background:var(--band);color:#10223a;padding:24px 16px}header div,main{max-width:1240px;margin:0 auto}main{padding:4px 16px 40px}
+h1{margin:0 0 6px;font-size:30px}h2{font-size:20px;margin:28px 0 8px}header p{margin:0 0 10px}header a{color:inherit}
+.t{overflow-x:auto}table{width:100%;border-collapse:collapse}th,td{text-align:left;vertical-align:top;padding:7px 9px;border-bottom:1px solid var(--line)}
+kbd{font:600 .92em ui-monospace,monospace;background:var(--key);padding:1px 5px;border-radius:4px}
+button{font:inherit;padding:4px 12px;border:1px solid #10223a;border-radius:6px;background:none;color:inherit;cursor:pointer}button[aria-pressed=true]{background:#10223a;color:#fff}
+[data-l]{display:none}:root[lang=fr] [data-l=fr],:root[lang=en] [data-l=en]{display:block}
 </style>
-<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
-<header class="band"><div class="wrap">
-  <h1>EasyDAW : chaque touche</h1>
-  <p>Deux doigts au plus. Un menu ouvert reste ouvert jusqu'à une autre touche : on peut jouer et tourner en même temps. On sort d'un écran en rappuyant sur sa touche. Les boutons A-D par écran : voir la <a href="https://claude.ai/artifact/HyVATMCCk5jkVrXLs731Dy">carte des encodeurs</a>.</p>
-  <div class="legend"><span><i class="dot d"></i>en place</span><span><i class="dot f"></i>libre</span></div>
+<header><div>
+<div data-l="fr"><h1>EasyDAW : chaque touche</h1><p>Deux doigts au plus. Une touche rappuyée referme son écran. <a href="MANUEL.md">Le manuel</a></p></div>
+<div data-l="en"><h1>EasyDAW: every key</h1><p>Two fingers at most. Pressing a key again closes its screen. <a href="MANUAL.md">The manual</a></p></div>
+<button type="button" data-to="fr">Français</button> <button type="button" data-to="en">English</button>
 </div></header>
-
-<main class="wrap">
-  <section class="stage">
-    <svg id="panel" viewBox="0 0 310 365" role="img" aria-label="Dessin de la SmplTrek avec le rôle de chaque commande"></svg>
-    <div>
-      <h2 style="margin-top:0">Encore libres</h2>
-      <div class="free-list" id="free"></div>
-    </div>
-  </section>
-
-  <h2>Touche par touche</h2>
-  <table class="stack"><thead><tr><th>Commande</th><th>Appui court</th><th>Appui long</th><th>Avec FUNC</th></tr></thead><tbody id="rows"></tbody></table>
-  <p class="note">CLR partout : 1 fois = ce qui est choisi (note, ligne, dernier bouton tourné), 2 fois = les automations, tenu = tout l'écran. 2 fois et tenu demandent OUI / NON ; FUNC + CLR rend tout. Dans les listes, CLR supprime ce qui est choisi, après une question (seule la dernière boucle du LOOPER effacée peut revenir). Dans F8, OK sur un son ouvre ses réglages. Dans F8, CLR ne touche pas aux notes.</p>
+<main>
+<div data-l="fr">
+<h2>Touche par touche</h2>
+<div class="t"><table><thead><tr><th>Touche</th><th>Appui court</th><th>Tenue</th><th>Avec <kbd>FUNC</kbd></th></tr></thead>
+<tbody><tr><td><kbd>FUNC</kbd></td><td>les raccourcis <kbd>FUNC</kbd> de l'écran</td><td>+ une touche : son raccourci</td><td></td></tr>
+<tr><td><kbd>REC</kbd></td><td>enregistrer les pads et les boutons ; <kbd>F4</kbd> : exporter le morceau</td><td>un son au micro</td><td>enregistrer ce qui sort (<kbd>PLAY</kbd> lance, <kbd>STOP</kbd> finit)</td></tr>
+<tr><td><kbd>F3</kbd></td><td>le bandeau d'aide, allumé ou éteint</td><td>le manuel de l'écran</td><td></td></tr>
+<tr><td><kbd>F4</kbd></td><td>les morceaux ; sous l'écran, page 2 : enregistrements et exports</td><td></td><td></td></tr>
+<tr><td><kbd>PLAY</kbd></td><td>lancer ; en lecture : tout ce qui est coupé revient</td><td></td><td>tapé en rythme : le tempo</td></tr>
+<tr><td><kbd>STOP</kbd></td><td>arrêter, et écrire sur la carte</td><td></td><td></td></tr>
+<tr><td><kbd>F7</kbd></td><td><kbd>GLOBAL</kbd> : tout le morceau</td><td></td><td></td></tr>
+<tr><td><kbd>F8</kbd></td><td>le son de la piste ; sous l'écran, page 2 : étirer, transposer</td><td>les sons enregistrés du morceau</td><td></td></tr>
+<tr><td>Les 2 touches sous l'écran</td><td>la mesure ; <kbd>GLOBAL</kbd> : le bloc ; listes : la page</td><td></td><td></td></tr>
+<tr><td><kbd>▲ / ▼</kbd></td><td>la ligne (un son, une note) ; listes : choisir</td><td>la note monte ou descend, avec un pad ou un <kbd>STEP</kbd> tenu</td><td>copier / coller</td></tr>
+<tr><td><kbd>◀ / ▶</kbd></td><td>la note d'avant / d'après ; listes : la famille</td><td></td><td>doubler avant / après</td></tr>
+<tr><td><kbd>OK</kbd></td><td>ajouter ou enlever une mesure ; <kbd>GLOBAL</kbd> : le bloc allumé ou coupé ; listes : choisir ; question : oui</td><td></td><td>refaire</td></tr>
+<tr><td><kbd>CLR</kbd></td><td>effacer ce qui est choisi ; deux fois : les automations</td><td>tout l'écran</td><td>annuler</td></tr>
+<tr><td><kbd>VALUE</kbd></td><td>tourné : le volume de la piste (<kbd>GLOBAL</kbd> : la durée des automations) ; appuyé : le mix</td><td></td><td>tourné : le tempo</td></tr>
+<tr><td><kbd>A</kbd> <kbd>B</kbd> <kbd>C</kbd> <kbd>D</kbd></td><td>tournés : 4 réglages ; appuyés : ouvrir ou fermer un groupe</td><td>ce réglage par défaut</td><td>y mettre le dernier réglage tourné ; tenu : celui de départ</td></tr>
+<tr><td><kbd>STEP 1-16</kbd></td><td>poser ou enlever la note ; <kbd>F4</kbd> : ouvrir un morceau</td><td>régler cette note seule</td><td></td></tr>
+<tr><td><kbd>OCTAVE − / +</kbd></td><td>l'octave des pads et la page ; batterie : pas 17 à 64</td><td></td><td></td></tr>
+<tr><td><kbd>TRK 1-7</kbd> (rangée du haut)</td><td>choisir la piste ; encore : ses menus ; <kbd>GLOBAL</kbd> : muette ou non</td><td>fermer les menus ; <kbd>GLOBAL</kbd> : solo</td><td></td></tr>
+<tr><td>Les 8 pads (rangée du bas)</td><td>jouer</td><td>+ une autre touche : les gestes à deux</td><td></td></tr>
+</tbody></table></div>
+<h2><kbd>CLR</kbd> : effacer</h2>
+<div class="t"><table><thead><tr><th>Où</th><th>Une fois</th><th>Deux fois</th><th>Tenu</th></tr></thead>
+<tbody><tr><td><b>Écran de la piste</b></td><td>la note choisie avec <kbd>◀ / ▶</kbd>, sinon la ligne choisie (mesure et page affichées)</td><td>les automations de toute la piste (les notes gardent hauteur, durée, force)</td><td>toutes les notes de la mesure affichée</td></tr>
+<tr><td><b>4 réglages affichés</b> (groupe A-D, crayon <kbd>F8</kbd>, page d'une voix)</td><td>le dernier bouton tourné revient à sa valeur par défaut</td><td>les automations de ces 4 réglages</td><td>ces 4 réglages par défaut</td></tr>
+<tr><td><b><kbd>GLOBAL</kbd></b></td><td>le dernier bouton tourné revient à sa valeur par défaut</td><td>toutes les automations de <kbd>GLOBAL</kbd></td><td>les réglages de <kbd>GLOBAL</kbd> à zéro (les notes restent ; <kbd>GAMME</kbd>, <kbd>NOTE</kbd> et <kbd>TEMPO</kbd> reviennent comme à l'ouverture du morceau)</td></tr>
+<tr><td><b>Listes</b> (morceaux, sons, enregistrements)</td><td>supprime ce qui est choisi, après une question</td><td></td><td>pareil qu'une fois</td></tr>
+<tr><td><b>Listes d'instruments et de kits</b> (<kbd>F8</kbd>)</td><td>rien</td><td>rien</td><td>rien</td></tr>
+</tbody></table></div>
+<h2>Tenir une touche et en toucher une autre</h2>
+<div class="t"><table><thead><tr><th>Tenu</th><th>+</th><th>Ce que ça fait</th></tr></thead>
+<tbody><tr><td>un pad</td><td><kbd>▲ / ▼</kbd></td><td>sa note un demi-ton plus haut / bas (jouée et posée)</td></tr>
+<tr><td>un pad</td><td><kbd>OCTAVE − / +</kbd></td><td>sa note une octave plus bas / haut (<kbd>TRK 2-4</kbd>, <kbd>KEY</kbd>)</td></tr>
+<tr><td>un pad</td><td><kbd>STOP</kbd> / <kbd>PLAY</kbd></td><td>met sa note en pause / la relance (LOOPER : la boucle, qui revient en place)</td></tr>
+<tr><td>un pad</td><td><kbd>CLR</kbd></td><td>toutes les notes de ce son, après une question (rien dans <kbd>GLOBAL</kbd> ni dans <kbd>F8</kbd>, où on ne les voit pas)</td></tr>
+<tr><td>un pad</td><td><kbd>REC</kbd></td><td>voix : enregistre ce pad (LOOPER : sa boucle)</td></tr>
+<tr><td>un pad</td><td>un bouton tourné</td><td>batterie : ce son seulement</td></tr>
+<tr><td>un <kbd>TRK</kbd></td><td><kbd>STOP</kbd> / <kbd>PLAY</kbd></td><td>coupe cette piste / la remet, de n'importe quel écran</td></tr>
+<tr><td>un <kbd>STEP</kbd></td><td><kbd>▲ / ▼</kbd>, <kbd>◀ / ▶</kbd></td><td>la note un demi-ton plus haut / bas, sa <kbd>DUREE</kbd></td></tr>
+<tr><td>un pad ou un <kbd>STEP</kbd></td><td>dans <kbd>F8</kbd> aussi</td><td>les mêmes gestes que sur la séquence, sauf <kbd>CLR</kbd>, qui n'y touche pas aux notes (<kbd>FUNC</kbd> + <kbd>CLR</kbd> / <kbd>OK</kbd> : annuler / refaire)</td></tr>
+<tr><td>un <kbd>STEP</kbd></td><td><kbd>VALUE</kbd> tourné</td><td>la <kbd>FORCE</kbd> de la note</td></tr>
+<tr><td>un <kbd>STEP</kbd></td><td><kbd>OCTAVE ◀ / ▶</kbd></td><td>la note une octave plus bas / plus haut</td></tr>
+<tr><td>un <kbd>STEP</kbd></td><td><kbd>A</kbd>-<kbd>D</kbd></td><td>les pages NOTE, REPETE, LIGNE, MESURE</td></tr>
+<tr><td><kbd>CLR</kbd></td><td>un pad (LOOPER)</td><td>efface sa boucle et ses steps, après une question</td></tr>
+</tbody></table></div>
+<h2>Avec <kbd>FUNC</kbd></h2>
+<div class="t"><table><thead><tr><th>Avec <kbd>FUNC</kbd></th><th>Écran de la piste</th><th><kbd>GLOBAL</kbd></th><th>Morceaux (<kbd>F4</kbd>)</th></tr></thead>
+<tbody><tr><td><kbd>▲</kbd></td><td>copier la mesure</td><td>copier le bloc</td><td>copier le morceau</td></tr>
+<tr><td><kbd>▼</kbd></td><td>coller la mesure</td><td>coller le bloc</td><td>coller (NOTES / REGLAGES / TOUT)</td></tr>
+<tr><td><kbd>▶</kbd> / <kbd>◀</kbd></td><td>doubler la mesure sur la suivante / précédente</td><td>doubler le bloc</td><td>doubler le morceau à côté</td></tr>
+<tr><td><kbd>CLR</kbd> / <kbd>OK</kbd></td><td>annuler / refaire</td><td>annuler / refaire</td><td></td></tr>
+<tr><td><kbd>A</kbd>-<kbd>D</kbd></td><td>mettre le dernier réglage tourné sur ce bouton (tenu : le libérer)</td><td>pareil</td><td></td></tr>
+<tr><td><kbd>REC</kbd></td><td>enregistrer ce qui sort en WAV (<kbd>PLAY</kbd> lance, <kbd>STOP</kbd> finit)</td><td>pareil</td><td></td></tr>
+<tr><td><kbd>VALUE</kbd> tourné</td><td>le <b>tempo</b></td><td>pareil</td><td>pareil</td></tr>
+<tr><td><kbd>PLAY</kbd> tapé en rythme</td><td><b>TAP TEMPO</b> : le tempo suit les taps (dès le 2e), sans lancer la musique</td><td>pareil</td><td>pareil</td></tr>
+</tbody></table></div>
+</div>
+<div data-l="en">
+<h2>Key by key</h2>
+<div class="t"><table><thead><tr><th>Key</th><th>Tapped</th><th>Held</th><th>With <kbd>FUNC</kbd></th></tr></thead>
+<tbody><tr><td><kbd>FUNC</kbd></td><td>the screen's <kbd>FUNC</kbd> shortcuts</td><td>+ a key: its shortcut</td><td></td></tr>
+<tr><td><kbd>REC</kbd></td><td>record the pads and knobs; <kbd>F4</kbd>: export the song</td><td>a sound from the microphone</td><td>record what comes out (<kbd>PLAY</kbd> starts, <kbd>STOP</kbd> ends)</td></tr>
+<tr><td><kbd>F3</kbd></td><td>the help band, on or off</td><td>the manual for the screen</td><td></td></tr>
+<tr><td><kbd>F4</kbd></td><td>the songs; under the screen, page 2: recordings and exports</td><td></td><td></td></tr>
+<tr><td><kbd>PLAY</kbd></td><td>start; during playback: everything muted comes back</td><td></td><td>tapped in time: the tempo</td></tr>
+<tr><td><kbd>STOP</kbd></td><td>stop, and write to the card</td><td></td><td></td></tr>
+<tr><td><kbd>F7</kbd></td><td><kbd>GLOBAL</kbd>: the whole song</td><td></td><td></td></tr>
+<tr><td><kbd>F8</kbd></td><td>the track's sound; under the screen, page 2: stretch, transpose</td><td>the song's recorded sounds</td><td></td></tr>
+<tr><td>The 2 keys under the screen</td><td>the bar; <kbd>GLOBAL</kbd>: the block; lists: the page</td><td></td><td></td></tr>
+<tr><td><kbd>▲ / ▼</kbd></td><td>the row (a sound, a note); lists: choose</td><td>the note goes up or down, with a pad or a <kbd>STEP</kbd> held</td><td>copy / paste</td></tr>
+<tr><td><kbd>◀ / ▶</kbd></td><td>the note before / after; lists: the family</td><td></td><td>duplicate before / after</td></tr>
+<tr><td><kbd>OK</kbd></td><td>add or remove a bar; <kbd>GLOBAL</kbd>: the block on or off; lists: pick; question: yes</td><td></td><td>redo</td></tr>
+<tr><td><kbd>CLR</kbd></td><td>clear what is chosen; twice: the automations</td><td>the whole screen</td><td>undo</td></tr>
+<tr><td><kbd>VALUE</kbd></td><td>turned: the track's volume (<kbd>GLOBAL</kbd>: the length of the automations); pressed: the mix</td><td></td><td>turned: the tempo</td></tr>
+<tr><td><kbd>A</kbd> <kbd>B</kbd> <kbd>C</kbd> <kbd>D</kbd></td><td>turned: 4 settings; pressed: open or close a group</td><td>that setting to its default</td><td>put the last setting turned there; held: the starting one</td></tr>
+<tr><td><kbd>STEP 1-16</kbd></td><td>add or remove the note; <kbd>F4</kbd>: open a song</td><td>set that note alone</td><td></td></tr>
+<tr><td><kbd>OCTAVE − / +</kbd></td><td>the pads' octave and the page; drums: steps 17 to 64</td><td></td><td></td></tr>
+<tr><td><kbd>TRK 1-7</kbd> (upper row)</td><td>choose the track; again: its menus; <kbd>GLOBAL</kbd>: mute or not</td><td>close the menus; <kbd>GLOBAL</kbd>: solo</td><td></td></tr>
+<tr><td>The 8 pads (lower row)</td><td>play</td><td>+ another key: two-key gestures</td><td></td></tr>
+</tbody></table></div>
+<h2><kbd>CLR</kbd>: clearing</h2>
+<div class="t"><table><thead><tr><th>Where</th><th>Once</th><th>Twice</th><th>Held</th></tr></thead>
+<tbody><tr><td><b>The track's screen</b></td><td>the note chosen with <kbd>◀ / ▶</kbd>, otherwise the chosen row (bar and page shown)</td><td>the whole track's automations (the notes keep their pitch, length and velocity)</td><td>all the notes of the bar shown</td></tr>
+<tr><td><b>4 settings shown</b> (group A-D, pencil <kbd>F8</kbd>, a voice's page)</td><td>the last knob turned goes back to its default</td><td>the automations of these 4 settings</td><td>these 4 settings to their defaults</td></tr>
+<tr><td><b><kbd>GLOBAL</kbd></b></td><td>the last knob turned goes back to its default</td><td>all of <kbd>GLOBAL</kbd>'s automations</td><td><kbd>GLOBAL</kbd>'s settings to zero (the notes stay; <kbd>SCALE</kbd>, <kbd>NOTE</kbd> and <kbd>TEMPO</kbd> go back to what they were when the song was opened)</td></tr>
+<tr><td><b>Lists</b> (songs, sounds, recordings)</td><td>deletes what is chosen, after a question</td><td></td><td>the same as once</td></tr>
+<tr><td><b>Lists of instruments and kits</b> (<kbd>F8</kbd>)</td><td>nothing</td><td>nothing</td><td>nothing</td></tr>
+</tbody></table></div>
+<h2>Holding one key and touching another</h2>
+<div class="t"><table><thead><tr><th>Held</th><th>+</th><th>What it does</th></tr></thead>
+<tbody><tr><td>a pad</td><td><kbd>▲ / ▼</kbd></td><td>its note a semitone higher / lower (played and placed)</td></tr>
+<tr><td>a pad</td><td><kbd>OCTAVE − / +</kbd></td><td>its note an octave lower / higher (<kbd>TRK 2-4</kbd>, <kbd>KEY</kbd>)</td></tr>
+<tr><td>a pad</td><td><kbd>STOP</kbd> / <kbd>PLAY</kbd></td><td>pauses its note / brings it back (LOOPER: the loop, which comes back in place)</td></tr>
+<tr><td>a pad</td><td><kbd>CLR</kbd></td><td>all that sound's notes, after a question (nothing in <kbd>GLOBAL</kbd> or <kbd>F8</kbd>, where you do not see them)</td></tr>
+<tr><td>a pad</td><td><kbd>REC</kbd></td><td>voices: records that pad (LOOPER: its loop)</td></tr>
+<tr><td>a pad</td><td>a knob turned</td><td>drums: that sound only</td></tr>
+<tr><td>a <kbd>TRK</kbd></td><td><kbd>STOP</kbd> / <kbd>PLAY</kbd></td><td>mutes that track / brings it back, from any screen</td></tr>
+<tr><td>a <kbd>STEP</kbd></td><td><kbd>▲ / ▼</kbd>, <kbd>◀ / ▶</kbd></td><td>the note a semitone higher / lower, its length</td></tr>
+<tr><td>a pad or a <kbd>STEP</kbd></td><td>in <kbd>F8</kbd> too</td><td>the same gestures as on the sequence, except <kbd>CLR</kbd>, which does not touch the notes there (<kbd>FUNC</kbd> + <kbd>CLR</kbd> / <kbd>OK</kbd>: undo / redo)</td></tr>
+<tr><td>a <kbd>STEP</kbd></td><td><kbd>VALUE</kbd> turned</td><td>the note's velocity</td></tr>
+<tr><td>a <kbd>STEP</kbd></td><td><kbd>OCTAVE − / +</kbd></td><td>the note an octave lower / higher</td></tr>
+<tr><td>a <kbd>STEP</kbd></td><td><kbd>A</kbd>-<kbd>D</kbd></td><td>the NOTE, REPEAT, ROW, BAR pages</td></tr>
+<tr><td><kbd>CLR</kbd></td><td>a pad (LOOPER)</td><td>deletes its loop and its steps, after a question</td></tr>
+</tbody></table></div>
+<h2>With <kbd>FUNC</kbd></h2>
+<div class="t"><table><thead><tr><th>With <kbd>FUNC</kbd></th><th>The track's screen</th><th><kbd>GLOBAL</kbd></th><th>Songs (<kbd>F4</kbd>)</th></tr></thead>
+<tbody><tr><td><kbd>▲</kbd></td><td>copy the bar</td><td>copy the block</td><td>copy the song</td></tr>
+<tr><td><kbd>▼</kbd></td><td>paste the bar</td><td>paste the block</td><td>paste (NOTES / SETTINGS / ALL)</td></tr>
+<tr><td><kbd>▶</kbd> / <kbd>◀</kbd></td><td>duplicate the bar onto the next / previous one</td><td>duplicate the block</td><td>duplicate the song next to it</td></tr>
+<tr><td><kbd>CLR</kbd> / <kbd>OK</kbd></td><td>undo / redo</td><td>undo / redo</td><td></td></tr>
+<tr><td><kbd>A</kbd>-<kbd>D</kbd></td><td>put the last setting turned on that knob (held: free it)</td><td>the same</td><td></td></tr>
+<tr><td><kbd>REC</kbd></td><td>record what comes out as a WAV (<kbd>PLAY</kbd> starts, <kbd>STOP</kbd> ends)</td><td>the same</td><td></td></tr>
+<tr><td><kbd>VALUE</kbd> turned</td><td>the <b>tempo</b></td><td>the same</td><td>the same</td></tr>
+<tr><td><kbd>PLAY</kbd> tapped in time</td><td><b>TAP TEMPO</b>: the tempo follows the taps (from the 2nd), without starting the music</td><td>the same</td><td>the same</td></tr>
+</tbody></table></div>
+</div>
 </main>
-
 <script>
-{
-// status: d done, p planned, f free
-const rows = [
-  ["F1 FUNC", [["touché seul : l'aide des raccourcis","d"]], [["tenu + une touche : raccourci caché","d"]], []],
-  ["F2 REC", [["enregistrer notes et boutons","d"],["morceaux : exporter (un WAV par piste + le mix)","d"]], [["micro : batterie, puis toucher le pad ; voix : le pad choisi (ou pad tenu + REC) ; LOOPER en lecture : REC allumé, pad vide = sa boucle au 1 suivant, pad plein = une couche, pad après pad, REC = fini, FUNC + CLR = enlever la dernière ; pad 8 : CHANSON (REC = fin)","d"]], [["prêt à enregistrer la sortie (PLAY lance, STOP finit)","d"]]],
-  ["F3", [["bandeau d'aide en haut de l'écran, allumé ou éteint, sur toutes les pages","d"]], [["manuel de l'écran (▲▼ le fait défiler, F3 le ferme ; VALUE : la langue)","d"]], [["libre","f"]]],
-  ["F4", [["morceaux (64) ; REC exporte le morceau (un WAV par piste et le mix) ; puis les touches sous l'écran : enregistrements et exports (OK écoute, TRK7 met tout un export, ou un dossier de WAV, dans le LOOPER de ce morceau ou d'un nouveau) ; FUNC + ▲ copie un morceau, FUNC + ▼ le colle (◀ NOTES, ▶ REGLAGES, OK TOUT), FUNC + ◀▶ le double à côté","d"]], [["libre","f"]], [["libre","f"]]],
-  ["F5 PLAY", [["lecture ; seul en lecture : tout revient (pistes coupées, notes en pause ; pas le solo) ; pad tenu : cette note revient ; TRK tenu : cette piste revient","d"]], [["libre","f"]], [["libre","f"]]],
-  ["F6 STOP", [["arrêt ; pad tenu en lecture : cette note en pause ; TRK tenu : cette piste coupée (partout)","d"]], [["libre","f"]], [["libre","f"]]],
-  ["F7", [["GLOBAL : le morceau ; TRK = muet / remis, tenu = elle seule ; sous l'écran : blocs, OK on / off, FUNC + ▲ / ▼ copie / colle un bloc","d"]], [["libre","f"]], [["libre","f"]]],
-  ["F8", [["le son de la piste : kits ; TRK 2-4 : toutes les basses, pianos, nappes ; voix : découpes, boucles (LOOPER, sous l'écran : page 2, SUIT TEMPO)","d"]], [["sons enregistrés","d"]], [["libre","f"]]],
-  ["Sous l'écran", [["mesure (1 à 4) ; GLOBAL : bloc ; F4 : enregistrements","d"]], [["libre","f"]], [["libre","f"]]],
-  ["◀ ▶", [["la note d'avant / d'après, puis A-D la règlent ; STEP tenu : DUREE de la note","d"]], [], [["▶ doubler la mesure sur la suivante, ◀ sur la précédente (GLOBAL : le bloc)","d"]]],
-  ["▲ ▼", [["la ligne (le son) ; STEP tenu : la note d'un demi-ton ; pad tenu : toutes ses notes d'un demi-ton","d"]], [], [["▲ copier la mesure (GLOBAL : le bloc), ▼ la coller","d"]]],
-  ["OK", [["page vide après la dernière mesure : l'ajouter ; dernière : l'enlever","d"]], [["libre","f"]], [["refaire","d"]]],
-  ["CLR", [["effacer (voir plus bas)","d"]], [["toutes les notes de la mesure (OUI / NON)","d"]], [["annuler","d"]]],
-  ["VALUE", [["tourné : volume de la piste (STEP tenu : FORCE) ; appuyé : son mix (VOLUME PAN GRAVE AIGU), partout","d"]], [["libre","f"]], [["tourné : tempo","d"]]],
-  ["A-D", [["dans un menu : ses 4 réglages ; hors menu : 4 réglages prêts, assignables ; STEP tenu + tourné : ce réglage sur cette note (-100 à +100 %) ; appuyés : groupe A, B, C ou D","d"]], [["tenu, son groupe affiché : le groupe comme au début","d"]], [["y mettre le dernier réglage tourné (un cadre le dit) ; tenu : le bouton comme avant","d"]]],
-  ["STEP 1-16", [["poser / ôter une note","d"]], [["édition des pas sur la séquence : ▲▼ la note d'un demi-ton, ◀▶ DUREE, VALUE FORCE, OCTAVE − + la note une octave plus bas / plus haut ; A NOTE (HAUTEUR, DECAL), B REPETE (roulement), C LIGNE (pas, étirer, décaler, miroir), D MESURE (transposer, haut/bas, décaler, miroir)","d"]], [["libre","f"]]],
-  ["Octave − +", [["octave des pads, et page d'octave de la séquence (piano, nappe) ; batterie : pas 17-64","d"]], [], [["libre","f"]]],
-  ["TRK 1-7", [["choisir la piste, voir sa séquence (couleurs de l'arc-en-ciel ; muette : blanche) ; encore : ses menus MIDI, SYNTHESE, PISTE","d"]], [["ferme les menus : la séquence","d"]], [["libre","f"]]],
-  ["8 pads", [["jouer (sensibles à la force)","d"]], [["batterie + A-D : ce son seul ; + STOP / PLAY : pause / reprise ; + CLR : ses notes ; voix + REC : enregistrer","d"]], []],
-];
-const free = ["F3 + FUNC","F7 long","F4 long","F4 + FUNC","PLAY long","STOP long","F7 + FUNC","F8 + FUNC","OK long","VALUE long","STEP + FUNC","Octave + FUNC","Sous l'écran : long","TRK + FUNC"];
-const tag = ([t,s]) => `<span class="t ${s}">${t}</span>`;
-const cell = a => a.length ? a.map(tag).join("<br>") : "";
-document.getElementById("rows").innerHTML = rows.map(([n,a,b,c]) => `<tr><td>${n}</td><td>${cell(a)}</td><td>${cell(b)}</td><td>${cell(c)}</td></tr>`).join("");
-document.getElementById("free").innerHTML = free.map(x=>`<span>${x}</span>`).join("");
-
-// The panel: places from the SmplTrek's layout (centres), each control coloured by its main use.
-const C = {d:"#1f9d6b", p:"#ff7a1a", f:"none"};
-const T = -14, y = v => v + T;
-let s = `<rect x="4" y="4" width="302" height="357" rx="14" fill="#2a2e35"/>
-<rect x="118" y="${y(62)}" width="74" height="74" rx="3" fill="#0c0d10"/><text x="155" y="${y(102)}" fill="#7f8a99" font-size="7" text-anchor="middle">écran</text>`;
-const lab = (x, yy, t, size=5.2, fill="#e9eef5") => `<text x="${x}" y="${yy}" fill="${fill}" font-size="${size}" text-anchor="middle" font-family="Inter,sans-serif">${t}</text>`;
-const key = (x, yy, w, h, st, face, under, r=3) => {
-  const free = st === "f";
-  return `<rect x="${x-w/2}" y="${y(yy)-h/2}" width="${w}" height="${h}" rx="${r}" fill="${free?"#3a404a":C[st]}" ${free?'stroke="#9aa6b6" stroke-dasharray="2 1.5" stroke-width="0.8"':''}/>` +
-    lab(x, y(yy)+1.8, face, 5.4, "#fff") + (under ? lab(x, y(yy)+h/2+5.5, under, 4.4, "#c9d3df") : "");
-};
-const fk = [[98,174,"F1","FUNC","d"],[135,174,"F2","REC","d"],[172,174,"F3","aide · manuel","d"],[209,174,"F4","morceaux","d"],
-            [98,200,"F5","PLAY","d"],[135,200,"F6","STOP","d"],[172,200,"F7","global · on/off","d"],[209,200,"F8","instru · sons","d"]];
-for (const [x,yy,f,u,st] of fk) s += key(x, yy, 30, 12, st, f, u);
-s += key(132,153,22,7,"d","◀","") + key(166,153,22,7,"d","▶","") + lab(149, y(163), "mesure / page", 4.4, "#c9d3df");
-for (const [x,yy,f] of [[50,169,"▲"],[31,187,"◀"],[69,187,"▶"],[50,205,"▼"]]) s += key(x, yy, 16, 13, "d", f, "");
-s += lab(50, y(218), "ligne ▲▼", 4.2, "#c9d3df");
-s += `<circle cx="248" cy="${y(192)}" r="10" fill="${C.d}"/>` + lab(248, y(194), "CLR", 5.4, "#fff") + lab(248, y(208), "effacer", 4.4, "#c9d3df");
-s += `<circle cx="278" cy="${y(178)}" r="10" fill="${C.d}"/>` + lab(278, y(180), "OK", 5.4, "#fff") + lab(278, y(194), "valider", 4.4, "#c9d3df");
-for (const [n,x,yy,u] of [["A",214,98,"filtre"],["B",245,98,"espace"],["C",214,137,"dynamique"],["D",245,137,"sale"]]) {
-  s += `<circle cx="${x}" cy="${y(yy)}" r="7" fill="${C.d}"/>` + lab(x, y(yy)+1.8, n, 5.6, "#fff") + lab(x, y(yy)+13, u, 4.6, "#bfeedd");
-}
-s += `<circle cx="286" cy="${y(139)}" r="8.5" fill="${C.d}"/>` + lab(286, y(141), "V", 5.6, "#fff") + lab(286, y(153), "VOLUME", 4.6, "#bfeedd");
-for (let i = 0; i < 16; i++) s += key(30 + 35.6*(i%8), i<8?231:262, 22, 22, "d", String(i+1), "", 4);
-s += lab(155, y(279), "STEP : les notes de la mesure", 4.6, "#c9d3df");
-s += key(17,299,12,15,"d","−","") + key(293,299,12,15,"d","+","") + lab(17, y(312), "octave", 4.2, "#c9d3df") + lab(293, y(312), "octave", 4.2, "#c9d3df");
-for (let i = 0; i < 15; i++) {
-  const up = i % 2 === 1, x = (up ? 46 : 28) + 35.6*(i>>1), yy = up ? 299 : 339;
-  s += key(x, yy, 26, 25, "d", up ? "TRK " + ((i>>1)+1) : "♪", "", 4);
-}
-s += lab(155, y(318), "TRK : la piste · encore : MIDI / SYNTHESE / PISTE · tenu : séquence", 4.6, "#c9d3df");
-document.getElementById("panel").innerHTML = s;
-}
+const show = l => { document.documentElement.lang = l; for (const b of document.querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.to === l); };
+for (const b of document.querySelectorAll('button')) b.addEventListener('click', () => show(b.dataset.to));
+show((navigator.language || 'en').startsWith('fr') ? 'fr' : 'en');
 </script>
 </body>
 </html>

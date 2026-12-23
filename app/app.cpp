@@ -5551,7 +5551,7 @@ public:
             case 0:
                 if (k == 1) { name = "DECAL"; label(value, "", groove_.nudge(track_, row, step_held_), true); }
                 else if (k >= 2 && melodic_slot(track_) >= 0) {   // GLOBAL's GAMME and TONALITE (the whole song)
-                    name = k == 2 ? "GAM" : "TON";   // (short: the value takes 6 letters, PENTA-)
+                    name = k == 2 ? "GAM" : english() ? "KEY" : "TON";   // (short: the value takes 6 letters, PENTA-; TON alone: the pianos' TONE)
                     const char *v = k == 2 ? kScaleNames[song_value(kMasterScale)] : kPitchNames[song_value(kMasterKey)];
                     int i = 0;
                     for (; v[i] && i < 9; i++) value[i] = v[i];

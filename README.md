@@ -4,7 +4,7 @@
 
 > **[Notes for developers](docs/DEVELOPERS.md)**: what we learned making an app run fast and well on the SmplTrek / Enaga.
 
-<p align="center"><img src="docs/img/ecran-ouverture.png" width="256" alt="EasyDAW's opening screen: a drawn groovebox and the name EASYDAW"></p>
+<p align="center"><img src="docs/img/ecran-ouverture.png" width="256" alt="EasyDAW's opening screen the first time: a drawn groovebox, the name EASYDAW, and the choice between FRANCAIS and ENGLISH"></p>
 
 A groovebox that is **simple to start and deep to explore**, for the **Sonicware SmplTrek** running the [Enaga](https://github.com/seawaffle/enaga) firmware (v1.0.0 or later).
 
@@ -16,11 +16,11 @@ A groovebox that is **simple to start and deep to explore**, for the **Sonicware
 - **7 tracks**: drums, three instruments (bass, piano, pad... your choice), and three tracks for recorded sounds, including an 8-track looper.
 - **A 16-step sequencer**, with up to 4 blocks per song (a block is a group of 1 to 4 bars).
 - **Effects** on every track, **MIDI** in and out, **64 songs** on the card.
-- **Made for the stage**: nothing is written to the card during playback; everything is saved at `STOP` or when you change songs.
+- **Made for the stage**: during playback nothing is written to the card, unless you are recording straight to it; everything is saved at `STOP` or when you change songs.
 
 ## The sounds
 
-**The drums** (TRK 1) are modelled, in the manner of analog drum machines: a body, noise, an attack click and resonances. There are 6 kits of 8 sounds, and any pad can also take a recorded sound. `VARIATION` makes each hit slightly different from the last.
+**The drums** (TRK 1) are modelled, in the manner of analog drum machines: a body, noise, an attack click and resonances. There are 6 kits of 8 sounds, and any pad can also take a recorded sound. `VARIATION` makes each hit slightly different from the last, and `RING` gives any of them a note, from a bell to a robot.
 
 **The instruments** (TRK 2 to 4): 24 of them, any one on any of the three tracks. They are computed live, using several methods:
 
@@ -34,13 +34,17 @@ A groovebox that is **simple to start and deep to explore**, for the **Sonicware
 | Classic synthesis | `BASS`, `ACID`, `SOFT`, `PLUCK`, `TUBA`, `PAD`, `STRINGS`, `ORGAN`, `OBOE` |
 | 8-bit | `8B BASS`, `8B PIANO`, `8B PAD` |
 
-**The effects** are the same on all 7 tracks. When you turn a setting, a drawing shows what it does.
+**The effects** are the same on all 7 tracks: filter, space, dynamics and several kinds of distortion that keep the lows clean. When you turn a setting, a drawing shows what it does.
+
+**The sequencer can vary by itself**: ghost notes, gaps, a neighbouring sound now and then, a more human touch, and a MIDI echo that plays the notes again. At 0, everything plays exactly as written.
 
 **Sampling** is still there, on the last three tracks, from the microphone or the input:
 
 - **SPLIT** (TRK 5): a recording of up to 6 seconds, cut automatically into 8 slices, one per pad.
 - **KEY** (TRK 6): a recording of up to 6 seconds, played at different pitches like a keyboard.
-- **LOOPER** (TRK 7): an 8-track looper, one track per pad, which can play together. The first 7 are loops of up to 16 seconds; the 8th, `SONG`, holds one long recording, up to 3 minutes.
+- **LOOPER** (TRK 7): an 8-track looper, one track per pad, which can play together. The first 7 are loops of up to 16 seconds, recorded in time while the music plays, with layers on top; the 8th, `SONG`, holds one long recording, up to 3 minutes.
+
+A recorded sound can be stretched or transposed, each without changing the other. A whole song can be exported to the card, one WAV per track, for other software or to go back into the LOOPER.
 
 ## The app in pictures
 
@@ -70,7 +74,7 @@ A groovebox that is **simple to start and deep to explore**, for the **Sonicware
 
 1. **Choose a track**: the upper row of pads (`TRK 1` to `TRK 7`). TRK 1 = drums, TRK 2 to 4 = instruments, TRK 5 to 7 = recorded sounds.
 2. **Play**: the 8 lower pads play the track. On an instrument they always stay in the scale: no wrong notes.
-3. **Place notes**: `▲ / ▼` chooses the line (a sound, a note), then the `STEP 1-16` keys add or remove the note on each step.
+3. **Place notes**: `▲ / ▼` chooses the row (a sound, a note), then the `STEP 1-16` keys add or remove the note on each step.
 4. **Listen**: `PLAY` starts, `STOP` stops.
 5. **Change the sound**: `F8` (the pencil).
 6. **Record what you play**: `REC` then `PLAY`. The pads you play and the knobs you turn are kept.
@@ -82,12 +86,12 @@ That is all you need to get a first beat going.
 ## Gestures worth knowing
 
 - **The track's menus**: touch the track's `TRK` again to open its menus, in the order **MIDI > SYNTH > TRACK**; touch it again for the next one. They reopen where you left them. **Hold** a `TRK` to go back to the notes.
-- **Knobs A, B, C, D**: most of the time, **pressing** a knob opens a group of 4 settings, turned with the 4 knobs; press again to close it. **Hold** the knob to reset those 4 settings.
-- **`VALUE`**: turned, the track's volume; pressed, its mix. While recording, its ring beats time: **white** on the first beat of the block, **yellow** on the first beat of the other bars (blue on tracks 2 and 3), the track's colour on the other beats.
+- **Knobs A, B, C, D**: most of the time, **pressing** a knob opens a group of 4 settings, turned with the 4 knobs; press again to close it. **Hold** a knob to put its setting back to its default. Outside the groups, the 4 knobs already have a useful setting each; to change one, turn a setting in a menu, then press `FUNC + A` (or B, C, D).
+- **`VALUE`**: turned, the track's volume; pressed, its mix. In `GLOBAL`, turned, it sets the length of the song's automations (the block, or 1 to 16 bars). While recording, its ring beats time: **white** on the first beat of the block, **yellow** on the first beat of the other bars (blue on tracks 2 and 3), the track's colour on the other beats.
 - **Tempo**: hold `FUNC` and tap `PLAY` in time.
 - **Keeping a sound recorded from the microphone**: during playback it waits in memory (`SAVED AT STOP`). Press `STOP` and wait 2 or 3 seconds before switching off.
 - **`STEP` held**: edit that note alone (velocity, length, pitch...). Turning `A-D` without pressing raises or lowers the setting assigned to that knob, for that note only.
-- **`CLR`**: once = the chosen line, twice = the recorded movements, held = the whole bar (after a question). **`FUNC + CLR`** undoes, **`FUNC + OK`** redoes.
+- **`CLR`**: once = what is chosen (note, row, last knob turned), twice = the recorded movements, held = the whole screen (these last two after a question). **`FUNC + CLR`** undoes, **`FUNC + OK`** redoes.
 - **`FUNC`** is for shortcuts: `FUNC + ▲` copies, `FUNC + ▼` pastes, everywhere.
 - **`F7`** shows the whole song (`GLOBAL`), **`F4`** the songs on the card.
 - **Lost? `F3`** shows what the keys do at the top of the screen, and follows what you hold (`F3` again turns it off). **Hold `F3`** to open the manual for the current screen (`▲ / ▼` scrolls, `F3` again closes it). Tap `FUNC` alone to see the `FUNC` shortcuts.
@@ -96,7 +100,7 @@ That is all you need to get a first beat going.
 
 ## Going further: the manual
 
-Everything else (each menu, each setting, the microphone, blocks, MIDI, and all the shortcuts sorted by gesture) is in **[the manual](docs/MANUEL.md)**, in French for now. On the unit, the built-in manual (hold `F3`) is in English.
+Everything else (each menu, each setting, the microphone, blocks, MIDI, and all the shortcuts sorted by gesture) is in **[the manual](docs/MANUAL.md)**. On the unit, hold `F3` for the built-in one.
 
 It follows the path of the sound: **MIDI** (the notes) → **SYNTH** (the instrument) → **TRACK** (the track's effects) → **GLOBAL** (the whole song) → **SONGS** (the SD card).
 

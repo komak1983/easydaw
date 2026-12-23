@@ -68,5 +68,5 @@ jobs:
             gh release upload "$GITHUB_REF_NAME" dist/* --clobber
           else
             gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes \
-              --notes "Installer : télécharger easydaw-carte-sd.zip, le dézipper, copier le dossier ENAGA à la racine de la carte SD (fusionner s'il existe déjà). Puis choisir EASYDAW dans le menu Enaga."
+              --notes "Installing: download easydaw-carte-sd.zip, unzip it, copy the ENAGA folder to the root of the SD card (merge if it is already there), then choose EASYDAW in Enaga's menu. / Installer : télécharger easydaw-carte-sd.zip, le dézipper, copier le dossier ENAGA à la racine de la carte SD (fusionner s'il existe déjà). Puis choisir EASYDAW dans le menu Enaga."
           fi

@@ -850,7 +850,8 @@ void Groove::save_head(Song &song, int tempo, int block) const {
     for (int r = 0; r < kRows; r++) song.drum_kits[r] = uint8_t(drum_kit_[r] + 1), song.drum_sounds[r] = uint8_t(drum_sound_[r] + 1);
     for (int r = 0; r < kRows; r++) song.split_cuts[r] = split_cuts_[r];
     song.mutes = 0;
-    for (int t = 0; t < kTrackCount; t++) song.mutes = uint8_t(song.mutes | (muted_[t] ? 1u << t : 0u));
+    const Mutes m = mutes();
+    song.mutes = m.kept && solo() >= 0 ? m.before : m.now;   // (a solo is not kept with the song)
     for (int st = 0; st < kMaxSteps; st++) song.mute_set[st] = from_block->mute_set_[st], song.mute_on[st] = from_block->mute_on_[st];
     for (int t = 0; t < kTrackCount; t++) song.octaves[t] = octave_[t];
     for (int t = 0; t < kTrackCount; t++) {
@@ -1559,7 +1560,7 @@ bool Groove::load_from(Song &song, int *tempo, int block) {
         if (song.drum_kits[r] && song.drum_sounds[r]) set_drum(r, song.drum_kits[r] - 1, song.drum_sounds[r] - 1);
     for (int r = 0; r < kRows; r++) split_cuts_[r] = song.split_cuts[r];
     apply_cuts();
-    if (block < 0) for (int t = 0; t < kTrackCount; t++) muted_[t] = (song.mutes >> t) & 1u;   // (undo: the mutes stay, they are for the stage)
+    if (block < 0) set_mutes({song.mutes, 0, false});   // (undo: the mutes stay, they are for the stage)
     for (int st = 0; st < kMaxSteps; st++) { to->mute_set_[st] = song.mute_set[st]; to->mute_on_[st] = song.mute_on[st]; }
     for (int t = 0; t < kTrackCount; t++) set_octave(t, song.octaves[t]);
     for (int t = 0; t < kTrackCount; t++) {
@@ -2201,7 +2202,7 @@ void Groove::hit_shifted(int track, int row, int velocity, int shift) {
 // 50 ms, a pad played until let go (the arpeggio's notes their own gate).
 void Groove::midi_on(int track, int row, int step, float velocity, int page) {
     const int ch = strip_now(track, kMidiOut);
-    if (ch <= 0 || midi_hold_) return;
+    if (ch <= 0 || midi_hold_ || (step >= 0 && (silent(track) || row_paused(track, row)))) return;   // (muted since it was sequenced; a LOOPER's loop unheard)
     const int code = note_code(row, paged(track) ? page : 0);
     midi_off(track, code);
     const bool pads = track == kDrums || track == kVoice || track == kVoice3;
@@ -2209,7 +2210,7 @@ void Groove::midi_on(int track, int row, int step, float velocity, int page) {
     if (n < 0 || n > 127) return;
     const int v = int(velocity * 127.0f + 0.5f);
     enaga::midi::note_on(ch - 1, n, v < 1 ? 1 : v > 127 ? 127 : v);
-    midi_note_[track][code] = int8_t(n), midi_chan_[track][code] = uint8_t(ch - 1);
+    midi_note_[track][code] = int8_t(n), midi_chan_[track][code] = uint8_t((ch - 1) | (step >= 0 ? kMidiStep : 0));
     midi_left_[track][code] = track == kDrums ? int32_t(ENAGA_SAMPLE_RATE / 20) : arp_gate_ > 0 ? arp_gate_
                            : step < 0 ? -1 : gate_frames(track, step, row, page);
     midi_live_[track] = uint8_t(midi_live_[track] + 1);
@@ -2217,7 +2218,7 @@ void Groove::midi_on(int track, int row, int step, float velocity, int page) {
 
 void Groove::midi_off(int track, int code) {
     if (midi_live_[track] == 0 || midi_note_[track][code] < 0) return;
-    enaga::midi::note_off(midi_chan_[track][code], midi_note_[track][code]);
+    enaga::midi::note_off(midi_chan_[track][code] & 15, midi_note_[track][code]);
     midi_note_[track][code] = -1;
     midi_live_[track] = uint8_t(midi_live_[track] - 1);
 }
@@ -2226,7 +2227,11 @@ void Groove::midi_tick(uint32_t frames) {
     for (int t = 0; t < kTrackCount; t++) {
         if (!midi_live_[t]) continue;
         for (int r = 0; r < kMidiNotes; r++) {
-            if (midi_note_[t][r] < 0 || midi_left_[t][r] < 0) continue;
+            if (midi_note_[t][r] < 0) continue;
+            // The track muted (or in the shadow of a solo), the note paused: what the steps play there ends at once on the other machine, a
+            // pad's note goes on (simon).
+            if ((midi_chan_[t][r] & kMidiStep) && (silent(t) || row_paused(t, r % kRows))) { midi_off(t, r); continue; }
+            if (midi_left_[t][r] < 0) continue;
             midi_left_[t][r] -= int32_t(frames);
             if (midi_left_[t][r] <= 0) midi_off(t, r);
         }

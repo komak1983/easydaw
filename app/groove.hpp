@@ -1626,7 +1626,6 @@ public:
         }
         col_changed();
     }
-    // SOLO: only that track heard (-1: none). Not kept with the song.
     // A track paused (live: TRK held + STOP): its notes stop playing, the playhead goes on; not a mute. Never saved.
     bool paused(int track) const { return (paused_ >> track) & 1u; }
     void set_paused(int track, bool on) { paused_ = uint8_t(on ? paused_ | (1u << track) : paused_ & ~(1u << track)); }
@@ -1637,10 +1636,34 @@ public:
     void set_row_paused(int track, int row, bool on) {
         paused_rows_[track] = uint8_t(on ? paused_rows_[track] | (1u << row) : paused_rows_[track] & ~(1u << row));
     }
-    uint32_t solos() const { return solos_; }                 // a bit per track in solo: any number of them (simon)
-    bool soloed(int track) const { return solos_ >> track & 1u; }
-    void set_solos(uint32_t tracks) { solos_ = uint8_t(tracks & ((1u << kTrackCount) - 1u)); }
-    bool silent(int track) const { return solos_ ? !soloed(track) : muted_now(track); }   // a solo: only those in it, whatever is muted; else the mutes
+    // SOLO is nothing but the mutes (simon, 23 Dec): every other track muted, by one gesture. Who is heard says it all: a track alone
+    // is in solo (however it came to that), and the same gesture on it gives back the mutes there were before (none known: all
+    // heard); on any other track, that one alone. The song on the card keeps those from before.
+    struct Mutes { uint8_t now, before; bool kept; };         // a bit per track muted; those from before the solo, if known
+    static constexpr uint32_t kAllTracks = (1u << kTrackCount) - 1u;
+    Mutes mutes() const {
+        uint32_t now = 0;
+        for (int t = 0; t < kTrackCount; t++) now |= muted_[t] ? 1u << t : 0u;
+        return {uint8_t(now), solo_before_, solo_kept_};
+    }
+    void set_mutes(Mutes m) {
+        for (int t = 0; t < kTrackCount; t++) muted_[t] = m.now >> t & 1u;
+        solo_before_ = m.before;
+        solo_kept_ = m.kept;
+    }
+    int solo() const {                                 // the only track heard, or -1
+        const uint32_t heard = ~uint32_t(mutes().now) & kAllTracks;
+        for (int t = 0; t < kTrackCount; t++) if (heard == 1u << t) return t;
+        return -1;
+    }
+    bool turn_solo(int track) {                        // true: alone now; false: the mutes from before
+        const Mutes m = mutes();
+        const int was = solo();
+        if (was == track) { set_mutes({uint8_t(m.kept ? m.before : 0), 0, false}); return false; }
+        set_mutes({uint8_t(kAllTracks & ~(1u << track)), was >= 0 && m.kept ? m.before : m.now, true});
+        return true;
+    }
+    bool silent(int track) const { return muted_now(track); }
     // An 8 BITS instrument on this free track (the last of its engine's list: 8B BASSE, 8B PIANO, 8B NAPPE).
     bool chip(int track) const { return melodic_slot(track) >= 0 && instrument_[track] == kInstrumentCount[kind(track)] - 1; }
     // Its sixteen knobs where its family starts them (chosen in F8's list): the 8 BITS settings by slot (chip.hpp).
@@ -2138,7 +2161,8 @@ private:
     // MIDI OUT, by line and octave page (note_code; the drums and voices: page 0): the note sent (-1 none), its channel,
     static constexpr int kMidiNotes = kRows * kNotePages;
     int8_t midi_note_[kTrackCount][kMidiNotes];
-    uint8_t midi_chan_[kTrackCount][kMidiNotes] = {};               // the frames left (-1: until let go)
+    uint8_t midi_chan_[kTrackCount][kMidiNotes] = {};               // (+ kMidiStep: a step's), the frames left (-1: until let go)
+    static constexpr uint8_t kMidiStep = 0x80;
     int32_t midi_left_[kTrackCount][kMidiNotes] = {};
     uint8_t midi_live_[kTrackCount] = {};                      // (how many notes on: nothing looked at with none)
     void midi_on(int track, int row, int step, float velocity, int page = 0);
@@ -2411,7 +2435,8 @@ private:
         return value(track, row, kPitch, step, page) + 12 * page + (step < 0 ? live_shift_[track][row] : 0);
     }
     volatile bool muted_[kTrackCount] = {};
-    volatile uint8_t solos_ = 0;
+    volatile uint8_t solo_before_ = 0;                // the mutes from before a solo (turn_solo), if solo_kept_
+    volatile bool solo_kept_ = false;
     volatile uint8_t paused_ = 0, paused_rows_[kTrackCount] = {};
     SliceVoice voices_[kVoiceTracks][kVoicePolyphony];
     // TREMOLO and UNISSON of each voice track (mix_voice, at 24 kHz): the unison's ring and its state (mix base depth

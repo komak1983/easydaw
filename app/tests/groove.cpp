@@ -3834,14 +3834,19 @@ void every_check(Checks &t) {
         t.check("a movement written under the playhead: read at once (a recorded mute: never, mutes are live only)",
                 g.mix_now(kBass, kMixPan) == 20 && g.tone_now(kPad, 1) == 77 && !g.muted_now(kPiano));
         g.set_muted(kPiano, true);
-        g.set_solos(1u << kPiano);
-        t.check("SOLO: heard even muted, the others silent", !g.silent(kPiano) && g.silent(kBass));
-        g.set_solos(1u << kPiano | 1u << kBass);
-        t.check("two in solo: both heard, the muted one too, the others not", !g.silent(kPiano) && !g.silent(kBass) && g.silent(kDrums));
-        g.set_solos(1u << kBass);
-        t.check("one taken off the solo: the other stays", g.silent(kPiano) && !g.silent(kBass) && g.silent(kDrums));
-        g.set_solos(0);
-        t.check("solo over: the mutes as before", g.silent(kPiano) && !g.silent(kBass));
+        t.check("SOLO: that track alone, even muted", g.turn_solo(kPiano) && g.solo() == kPiano && !g.silent(kPiano) && g.silent(kBass) && g.muted(kBass));
+        t.check("another in solo: only that one", g.turn_solo(kBass) && g.solo() == kBass && g.silent(kPiano) && !g.silent(kBass) && g.silent(kDrums));
+        Song kept = {};
+        g.save_to(kept, 120);
+        t.check("the song keeps the mutes, not the solo", kept.mutes == 1u << kPiano);
+        t.check("solo over: the mutes as before", !g.turn_solo(kBass) && g.solo() < 0 && g.mutes().now == 1u << kPiano);
+        g.turn_solo(kBass), g.set_muted(kDrums, false);
+        t.check("a mute off during a solo: heard too", g.solo() < 0 && !g.silent(kDrums) && !g.silent(kBass) && g.silent(kPad));
+        g.turn_solo(kDrums);
+        t.check("then a solo and its end: back to those two", !g.turn_solo(kDrums) && g.mutes().now == (Groove::kAllTracks & ~(1u << kDrums | 1u << kBass)));
+        for (int tr = 0; tr < kTrackCount; tr++) g.set_muted(tr, tr != kPad);
+        t.check("a track left alone by its mutes: its solo's end, all heard", !g.turn_solo(kPad) && g.mutes().now == 0);
+        g.set_muted(kPiano, true);
         g.set_muted(kPiano, false);
         g.clear_mix_movement(kBass, kMixPan, head);
         t.check("and cleared: the setting again", g.mix_now(kBass, kMixPan) == g.mix(kBass, kMixPan));

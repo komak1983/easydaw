@@ -272,11 +272,14 @@ On the drums, they set the whole kit; with a pad held, that sound only (`FILTER`
 
 ### Muting a track
 
-- In `GLOBAL`, touching a `TRK` mutes it (or brings it back); during a solo, it ends all the solos.
-- **Solo**, the same in `GLOBAL` and on the sequencer with no menu open: holding a `TRK` = **SOLO**, you hear only that track, even if it was muted. Holding another `TRK`, together or afterwards, adds it to the solo. Holding a track in solo again takes only that one out; once the last is out, everything plays as before, muted tracks included. The screen keeps `SOLO` and the numbers of the `TRK`s, and the other `TRK`s are white. In a menu, holding a `TRK` leaves it and does not touch the solo: to adjust in peace, set the solo first, then open the menus.
+- In `GLOBAL`, touching a `TRK` mutes it (or brings it back), during a solo too.
+- **Solo**, the same in `GLOBAL` and on the sequencer with no menu open: holding a `TRK` = **SOLO**: all the other tracks are muted, and that one is heard, even if it was muted. So a solo is simply a mute of the others. Holding that `TRK` again takes it off: the mutes from before the solo come back, as they were. Holding another `TRK`: you hear only that one. To hear one more track during a solo, unmute it as usual (`TRK` + `PLAY`, or touch its `TRK` in `GLOBAL`). The screen shows `SOLO` and the number of the `TRK`. The muted `TRK`s are white.
+- **The 7 small squares** above the volume bar are the 7 tracks, in the order of the `TRK`s: full = heard, empty = muted, a line below = the track open. With the help on, they are at the right of its second line when there is room, and always on the sequencer as soon as a track is muted (`UNMUTED`).
+- In a menu, holding a `TRK` leaves it and does not touch the solo: to adjust in peace, set the solo first, then open the menus.
 - **From any screen**: `TRK` held + `STOP` mutes that track, `TRK` + `PLAY` brings it back (you stay where you are).
-- `PLAY` alone during playback brings everything back: muted tracks and paused notes (the solo stays, it is there for editing).
-- Mute and solo are played live, they are not recorded and `FUNC + CLR` does not touch them; the pads always play.
+- `PLAY` alone during playback brings everything back, muted tracks and paused notes, and ends the solo.
+- Mute and solo are played live, they are not recorded and `FUNC + CLR` does not touch them; the pads always play. The song keeps its muted tracks, not the solo.
+- A track muted, or silenced by a solo, ends its notes on `CHAN OUT` at once: nothing stays held on the connected instrument. A note held on a pad goes on.
 
 ### The 4 blocks
 
@@ -323,7 +326,7 @@ At the bottom of `GLOBAL`, the line that begins with the automations' icon shows
 - **Copying**: `FUNC + ▲` copies the chosen song, `FUNC + ▼` pastes it in the chosen place, asking what: `◀` the **NOTES**, `▶` the **SETTINGS** (sounds, effects, mix), `▼` **ALL** (a place already taken asks you to press again). `FUNC + ◀ / ▶` duplicate the song in the place next to it.
 - **Exporting to Ableton (or other software)**: `REC` on a song, then `OK`. The app puts one WAV per track in a folder, plus the whole mix: `ENAGA/DATA/EASYDAW/EXPORT/M03_01 120BPM/`, with `0-MIX.WAV`, `1-DRUMS.WAV`, `2-BASS.WAV`... (the song's number, the export's, the tempo; the track's number on the pads and its instrument).
   - **Everything starts at the same instant and has the same length**: put the files side by side at the start, set the software to the folder's tempo, and it is in time.
-  - **A track** keeps its instrument, its effects, its volume, its pan, and its share of the delay and the reverb. `GLOBAL`'s effects are only in the mix. A muted or empty track is not exported; a `SOLO` exports only the tracks in solo.
+  - **A track** keeps its instrument, its effects, its volume, its pan, and its share of the delay and the reverb. `GLOBAL`'s effects are only in the mix. A muted or empty track is not exported; during a `SOLO`, only its track is exported.
   - **The length**: the blocks that are on, once each, then the end of the echoes (8 seconds at most). If `SONG` plays, the music goes round until it ends.
   - Nothing comes out of the speakers meanwhile: the sound is computed, not played. `STOP` cancels and leaves nothing on the card. A song other than the current one is opened first (during playback, press twice).
   - To record what you play live, use `FUNC + REC`, just below.
@@ -376,7 +379,7 @@ Also: pad held + `CLR` = all that sound's notes, after a question; `STEP` held +
 
 | Key held | What it does |
 |---|---|
-| `TRK` | on the sequencer with no menu, and in `GLOBAL`: its track in solo (several at once), held again: takes it out; in a menu: closes it, shows that track's sequence |
+| `TRK` | on the sequencer with no menu, and in `GLOBAL`: its track alone (solo), held again: the mutes from before; in a menu: closes it, shows that track's sequence |
 | `A`-`D` | 4 settings shown: that knob's one to its default, on every screen (nothing if you are turning a knob at the same time); all 4 at once: `CLR` held. `A` in MIDI, NOTES: the track's moved pads too |
 | `STEP` | editing that step ([see above](#step-held-each-note-on-its-own)) |
 | `REC` | on a track: a sound from the microphone (drums: then touch a pad; voices: the voice) |
@@ -448,5 +451,5 @@ Also: pad held + `CLR` = all that sound's notes, after a question; `STEP` held +
 | `A` `B` `C` `D` | turned: 4 settings; pressed: open or close a group | that setting to its default | put the last setting turned there; held: the starting one |
 | `STEP 1-16` | add or remove the note; `F4`: open a song | set that note alone | |
 | `OCTAVE − / +` | the pads' octave and the page; drums: steps 17 to 64 | | |
-| `TRK 1-7` (upper row) | choose the track; again: its menus; `GLOBAL`: mute or not | solo, several at once (held again: takes it out); in a menu: leave it | |
+| `TRK 1-7` (upper row) | choose the track; again: its menus; `GLOBAL`: mute or not | solo (held again: the mutes from before); in a menu: leave it | |
 | The 8 pads (lower row) | play | + another key: [two-key gestures](#holding-one-key-and-touching-another) | |

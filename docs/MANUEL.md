@@ -272,11 +272,14 @@ Sur la batterie, ils règlent tout le kit ; pad tenu, ce son seulement (`FILTRE`
 
 ### Couper une piste
 
-- Sur `GLOBAL`, toucher un `TRK` la rend muette (ou la remet) ; pendant un solo, ça arrête tous les solos.
-- **Solo**, pareil sur `GLOBAL` et sur le séquenceur sans menu ouvert : tenir un `TRK` = **SOLO**, on n'entend plus que cette piste, même si elle était muette. Tenir un autre `TRK`, en même temps ou après, l'ajoute au solo. Tenir encore une piste en solo n'enlève que celle-là ; la dernière enlevée, tout rejoue comme avant, pistes muettes comprises. L'écran garde `SOLO` et les numéros des `TRK`, et les autres `TRK` sont blancs. Dans un menu, tenir un `TRK` en sort, sans toucher au solo : pour régler tranquillement, mets d'abord le solo, puis ouvre les menus.
+- Sur `GLOBAL`, toucher un `TRK` la rend muette (ou la remet), pendant un solo aussi.
+- **Solo**, pareil sur `GLOBAL` et sur le séquenceur sans menu ouvert : tenir un `TRK` = **SOLO** : toutes les autres pistes deviennent muettes, et celle-là s'entend, même si elle était muette. Un solo est donc un simple mute des autres. Tenir encore ce `TRK` l'enlève : les pistes muettes d'avant le solo reviennent, comme elles étaient. Tenir un autre `TRK` : on n'entend plus que lui. Pour entendre une piste de plus pendant un solo, remets-la comme d'habitude (`TRK` + `PLAY`, ou toucher son `TRK` sur `GLOBAL`). L'écran montre `SOLO` et le numéro du `TRK`. Les `TRK` muets sont blancs.
+- **Les 7 petits carrés** au-dessus de la barre de volume sont les 7 pistes, dans l'ordre des `TRK` : plein = on l'entend, vide = muette, un trait dessous = la piste ouverte. Avec l'aide allumée, ils sont à droite de sa deuxième ligne quand il y a la place, et toujours sur le séquenceur dès qu'une piste est muette (`ON ENTEND`).
+- Dans un menu, tenir un `TRK` en sort, sans toucher au solo : pour régler tranquillement, mets d'abord le solo, puis ouvre les menus.
 - **De n'importe quel écran** : tenir un `TRK` + `STOP` coupe cette piste, `TRK` + `PLAY` la remet (on reste où l'on est).
-- `PLAY` seul pendant la lecture remet tout : les pistes coupées et les notes en pause (le solo reste, il sert à éditer).
-- Mute et solo se jouent en direct, ils ne s'enregistrent pas et `FUNC + CLR` n'y touche pas ; les pads jouent toujours.
+- `PLAY` seul pendant la lecture remet tout, pistes coupées et notes en pause, et finit le solo.
+- Mute et solo se jouent en direct, ils ne s'enregistrent pas et `FUNC + CLR` n'y touche pas ; les pads jouent toujours. Le morceau garde ses pistes muettes, pas le solo.
+- Une piste coupée ou cachée par un solo finit tout de suite ses notes sur `CANAL OUT` : rien ne reste tenu sur l'instrument branché. Une note tenue au pad continue.
 
 ### Les 4 blocs
 
@@ -323,7 +326,7 @@ En bas de `GLOBAL`, la ligne qui commence par l'icône des automations montre un
 - **Copier** : `FUNC + ▲` copie le morceau choisi, `FUNC + ▼` le colle à la place choisie en demandant quoi : `◀` les **NOTES**, `▶` les **REGLAGES** (sons, effets, mix), `▼` **TOUT** (une place déjà prise demande d'appuyer encore). `FUNC + ◀ / ▶` double le morceau sur la place d'à côté.
 - **Exporter pour Ableton (ou un autre logiciel)** : `REC` sur un morceau, puis `OK`. L'appli range dans un dossier un WAV par piste, plus le mix entier : `ENAGA/DATA/EASYDAW/EXPORT/M03_01 120BPM/`, avec `0-MIX.WAV`, `1-BATTERIE.WAV`, `2-BASSE.WAV`... (le numéro du morceau, celui de l'export, le tempo ; le numéro de la piste sur les pads et son instrument).
   - **Tout démarre au même instant et a la même longueur** : pose les fichiers côte à côte au début, règle le logiciel sur le tempo du dossier, c'est calé.
-  - **Une piste** garde son instrument, ses effets, son volume, son pan, et sa part du `DELAI` et de la `REVERB`. Les effets de `GLOBAL` ne sont que dans le mix. Une piste muette ou vide n'est pas exportée ; un `SOLO` n'exporte que les pistes en solo.
+  - **Une piste** garde son instrument, ses effets, son volume, son pan, et sa part du `DELAI` et de la `REVERB`. Les effets de `GLOBAL` ne sont que dans le mix. Une piste muette ou vide n'est pas exportée ; pendant un `SOLO`, seule sa piste est exportée.
   - **La longueur** : les blocs actifs, une fois chacun, puis la fin des échos (8 secondes au plus). Si `CHANSON` joue, le morceau tourne jusqu'à sa fin.
   - Rien ne sort des enceintes pendant ce temps : le son est calculé, pas joué, donc sans craquement possible. `STOP` annule et ne laisse rien sur la carte. Un autre morceau que celui en cours s'ouvre d'abord (pendant la lecture, appuyer deux fois).
   - Pour enregistrer ce que tu joues en direct, c'est `FUNC + REC`, juste en dessous.
@@ -376,7 +379,7 @@ Et : pad tenu + `CLR` = toutes les notes de ce son, après une question ; `STEP`
 
 | Touche tenue | Ce que ça fait |
 |---|---|
-| `TRK` | sur le séquenceur sans menu, et sur `GLOBAL` : sa piste en solo (plusieurs à la fois), tenu encore : l'enlève ; dans un menu : le referme, montre la séquence de cette piste |
+| `TRK` | sur le séquenceur sans menu, et sur `GLOBAL` : sa piste seule (solo), tenu encore : les mutes d'avant ; dans un menu : le referme, montre la séquence de cette piste |
 | `A`-`D` | 4 réglages affichés : celui de ce bouton par défaut, sur tous les écrans (rien si on tourne un bouton en même temps) ; les 4 d'un coup : `CLR` tenu. `A` dans MIDI, NOTES : les pads retouchés de la piste aussi |
 | `STEP` | l'édition de ce pas ([voir plus haut](#step-tenu--chaque-note-à-part)) |
 | `REC` | sur une piste : un son au micro (batterie : puis toucher un pad ; voix : la voix) |
@@ -448,5 +451,5 @@ Et : pad tenu + `CLR` = toutes les notes de ce son, après une question ; `STEP`
 | `A` `B` `C` `D` | tournés : 4 réglages ; appuyés : ouvrir ou fermer un groupe | ce réglage par défaut | y mettre le dernier réglage tourné ; tenu : celui de départ |
 | `STEP 1-16` | poser ou enlever la note ; `F4` : ouvrir un morceau | régler cette note seule | |
 | `OCTAVE − / +` | l'octave des pads et la page ; batterie : pas 17 à 64 | | |
-| `TRK 1-7` (rangée du haut) | choisir la piste ; encore : ses menus ; `GLOBAL` : muette ou non | solo, plusieurs à la fois (tenu encore : l'enlève) ; dans un menu : en sortir | |
+| `TRK 1-7` (rangée du haut) | choisir la piste ; encore : ses menus ; `GLOBAL` : muette ou non | solo (tenu encore : les mutes d'avant) ; dans un menu : en sortir | |
 | Les 8 pads (rangée du bas) | jouer | + une autre touche : [les gestes à deux](#tenir-une-touche-et-en-toucher-une-autre) | |

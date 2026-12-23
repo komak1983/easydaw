@@ -720,14 +720,14 @@ public:
         synth_serial_ = groove_.synth_serial();
         groove_.reset_strip();
         if (load_bytes(kStripFile, groove_.strip_memory(), Groove::strip_bytes())) groove_.strip_adopt();
-        else if (load_bytes(kStripFile, groove_.strip_memory(), Groove::old_strip_bytes())) Groove::widen_strip(groove_.strip_memory()), groove_.strip_adopt();   // (before VARIATION MIDI)
+        else if (load_bytes(kStripFile, groove_.strip_memory(), Groove::old_strip_bytes())) Groove::widen_strip(groove_.strip_memory()), groove_.strip_adopt();   // (before VARIATION MIDI and ANNEAU)
         strip_serial_ = groove_.strip_serial();
         groove_.reset_ext();                             // (the drums' extra pages: the song's own, if it kept any)
         groove_.reset_blocks();                          // one block, unless the song kept more
         {   // (read into the store with the live pattern set aside; nothing usable: one block, as reset)
             bool kept = false;
             if (load_bytes(kBlocksFile, groove_.park_blocks(), groove_.block_bytes())) kept = groove_.adopt_blocks();
-            for (int before = 1; before <= 3 && !kept; before++)   // (an older file: before VARIATION MIDI, the octave pages, PISTE)
+            for (int before = 1; before <= 3 && !kept; before++)   // (an older file: before VARIATION MIDI and ANNEAU, the octave pages, PISTE)
                 if (load_bytes(kBlocksFile, groove_.park_blocks(), groove_.old_block_bytes(before))) groove_.widen_blocks(before), kept = groove_.adopt_blocks();
             if (!kept) groove_.reset_blocks();
         }
@@ -1208,6 +1208,7 @@ public:
     static constexpr int kTremT = 71, kTremRateT = 72, kUnisonT = 73, kUnisonGapT = 74, kRobotVoiceT = 75;   // the voices' SYNTHESE (strip lanes)   // 69-70: CANAL OUT / IN (MIDI D)   // 68: PITCH (MIDI A D, a pitch bend that springs back)  // PISTE C4 AUTOPAN; A1 FREQUENCE (the drums' and voices' filter: TRK 2-4 keep FILTRE, 3)
     static constexpr int kClockOutT = 76, kClockInT = 77;   // MIDI D3-D4: HORLOGE OUT / IN, ms, + early (the unit's, the same on every track and song: Lead)
     static constexpr int kVaryT = 78;             // MIDI B, VARIATION MIDI: FANTOMES TROUS HASARD HUMAIN (78-81)
+    static constexpr int kRingT = 82;              // a drum's ANNEAU, NOTE ANNEAU (82-83, the drum chosen)
     static bool clock_target(int t) { return t == kClockOutT || t == kClockInT; }
     static bool mod2_target(int t) { return t >= kModT2 && t < kModT2 + 3; }
     int strip_k(int t) const {
@@ -1223,6 +1224,7 @@ public:
         if (t == kMidiOutT) return Groove::kMidiOut;
         if (t == kMidiInT) return Groove::kMidiIn;
         if (t >= kTremT && t <= kRobotVoiceT) return Groove::kTremolo + (t - kTremT);
+        if (t >= kRingT) return Groove::kDrumRing + selected_[kDrums] * 2 + (t - kRingT);
         if (t >= kVaryT) return Groove::kGhost + (t - kVaryT);
         return t >= kFlangeT ? Groove::kDrumFlange + selected_[kDrums] * 2 + (t - kFlangeT) : t - kStripT;
     }
@@ -1384,7 +1386,7 @@ public:
         // FIN A3-A4), an instrument's own ones take the free places; an effect's settings side by side.
         if (pencil_synth() || menu_synth()) {
             static const int8_t kSynth[kTrackCount][4][4] = {
-                {{26, 27, 28, 3}, {kFlangeT, kFlangeT + 1, -1, -1}, {55, 56, 7, -1}, {-1, 29, 6, 10}},   // the drum chosen: TIMBRE SON DOSE BRUIT VARIATION FILTRE / FLANGER TEMPS / ATTAQUE CLIC CHUTE ENVELOPPE / - DISTO SON CRUNCH SON ABIME
+                {{26, 27, 28, 3}, {kFlangeT, kFlangeT + 1, kRingT, kRingT + 1}, {55, 56, 7, -1}, {-1, 29, 6, 10}},   // the drum chosen: TIMBRE SON DOSE BRUIT VARIATION FILTRE / FLANGER TEMPS ANNEAU NOTE / ATTAQUE CLIC CHUTE ENVELOPPE / - DISTO SON CRUNCH SON ABIME
                 {{34, 36, 35, 51}, {50, 8, 7, 11}, {37, 38, 10, 9}, {39, 40, kBassWidthT, 41}},           // bass: BRILLANT DETUNE SUB OCTAVE + / VIBRATO SYNC WAH BALAYE / ATTAQUE RELACHE CLAQUE GLISSE / FORME DISTO OSC LARGEUR RESONANCE
                 {{7, kRobotVoiceT, 22, 23}, {50, kVibDelayT, kTremT, kTremRateT}, {8, 9, 49, 51}, {24, kBassWidthT, 6, -1}},   // SPLIT: ROBOT VOIX ROBOT DEBUT FIN / VIBRATO RETARD VIB TREMOLO VIT TREMOLO / ATTAQUE RELACHE SCRATCH CHUTE HAUT / ENVERS VARIATION BEGAIE
                 {{34, 35, 36, 41}, {38, kVibDelayT, 6, 10}, {8, 9, 40, 39}, {kModT2, kModT2 + 1, kModT2 + 2, 37}},   // pad: BRILLANT DETUNE SUB OCTAVE + / VIBRATO RETARD VIB VAGUE VITESSE / ATTAQUE RELACHE PARTIELS DURETE / SOUFFLE VOYELLE EVOLUTION RESONANCE
@@ -1500,6 +1502,15 @@ public:
             strip_value_turn(k, Groove::chop_middle(c < 0 ? 0 : c >= Groove::kChopChoices ? Groove::kChopChoices - 1 : c) - was, name);
             return;
         }
+        if (track_ == kDrums && Groove::ring_note(k)) {   // NOTE ANNEAU: the GAMME's next note, one notch each
+            const int m = step_held_ >= 0 ? groove_.strip_movement(track_, k, step_held_) : kNoMovement;
+            const int was = m != kNoMovement ? m : groove_.master_playhead() >= 0 && recording_ ? groove_.strip_now(track_, k) : groove_.strip_get(track_, k);
+            const int dir = delta > 0 ? 1 : -1;
+            int want = was;
+            while (want + dir >= 0 && want + dir <= kSoundMax && groove_.ring_midi(want) == groove_.ring_midi(was)) want += dir;
+            if (delta != 0) strip_value_turn(k, want - was, name);
+            return;
+        }
         if (k == Groove::kEchoRepeats || k == Groove::kEchoSteps) {   // a few choices: one notch each (simon), not the whole knob
             const int step = groove_.master_playhead();
             const int m = step_held_ >= 0 ? groove_.strip_movement(track_, k, step_held_) : kNoMovement;
@@ -1563,6 +1574,7 @@ public:
             for (const char *n = Groove::strumming(v) ? "STRUM " : ""; *n; n++) words[i++] = *n;
             arp_text(words + i, v);
         }
+        else if (track_ == kDrums && Groove::ring_note(k)) note_name(groove_.ring_midi(v), words);
         else if (!echo_words(words, k, v)) { show_value(name, v, k == Groove::kFilterEnv); return; }
         char text[22];
         int i = 0;
@@ -1643,6 +1655,7 @@ public:
         if (t == kMidiInT) return "CANAL IN";
         if (t == kClockOutT) return "HORLOGE OUT";
         if (t == kClockInT) return "HORLOGE IN";
+        if (t >= kRingT) return t == kRingT ? "ANNEAU" : "NOTE ANNEAU";
         if (t >= kVaryT) { static const char *const kVaryNames[4] = {"FANTOMES", "TROUS", "HASARD", "HUMAIN"}; return kVaryNames[(t - kVaryT) & 3]; }
         if (t >= kTremT && t <= kRobotVoiceT) { static const char *const kVoiceNames[5] = {"TREMOLO", "VIT TREMOLO", "UNISSON", "ECART", "VOIX ROBOT"}; return kVoiceNames[t - kTremT]; }
         if (mod2_target(t)) return mod_name(groove_.kind(track_), t - kModT2 + 8);
@@ -2051,6 +2064,7 @@ public:
         }
         if (!song_owner() && clock_target(t)) { ms_text(out, v); return; }
         if (!song_owner() && t == kStripT + Groove::kArpSpeed && arp_track()) { arp_text(out, v); return; }
+        if (!song_owner() && t == kRingT + 1) { note_name(groove_.ring_midi(v), out); return; }   // NOTE ANNEAU: by name
         if (!song_owner() && t >= kStripT && !mod2_target(t) && echo_words(out, strip_k(t), v)) return;   // ECHO REPET / TEMPS: in words
         if ((song_owner() && t == kSongEcho) || (!song_owner() && t == kEchoTime)) { echo_text(out, v); return; }
         if (!song_owner() && t == 11 && arp_track()) {   // OCTAVE ARP: 1 to 3 octaves
@@ -2093,7 +2107,7 @@ public:
     static constexpr const char *kFamilies[][4] = {
         {"ECHO REPET", "ECHO TEMPS", "ECHO BAISSE", nullptr}, {"ENVEL BEGAIE", "BEGAIE", "RALENTI", nullptr},
         {"TREMOLO", "VIT TREMOLO", nullptr, nullptr}, {"UNISSON", "ECART", nullptr, nullptr}, {"ROBOT", "VOIX ROBOT", nullptr, nullptr},
-        {"FLANGER", "TEMPS FLANG", nullptr, nullptr}, {"VIBRATO", "RETARD VIB", nullptr, nullptr}, {"WAH", "BALAYE", nullptr, nullptr}, {"LOGIQUE", "RAPPORT", nullptr, nullptr}, {"BITS", "ECHANT", nullptr, nullptr},
+        {"FLANGER", "TEMPS FLANG", nullptr, nullptr}, {"ANNEAU", "NOTE ANNEAU", nullptr, nullptr}, {"VIBRATO", "RETARD VIB", nullptr, nullptr}, {"WAH", "BALAYE", nullptr, nullptr}, {"LOGIQUE", "RAPPORT", nullptr, nullptr}, {"BITS", "ECHANT", nullptr, nullptr},
         {"PEIGNE", "NOTE PEIGNE", nullptr, nullptr}, {"FREQUENCE", "ENVELOPPE", "TYPE", "RESO"}, {"FILTRE", "ENVELOPPE", "TYPE", "RESO"}};
     static bool same_text(const char *a, const char *b) {
         while (*a && *a == *b) a++, b++;
@@ -3315,7 +3329,7 @@ public:
         const uint32_t bytes = lanes * (1 + kMaxSteps);
         if (read_slot_bytes(copy_from_, name, other, bytes)) {
         } else if (strip && read_slot_bytes(copy_from_, name, other, Groove::old_strip_bytes())) {
-            Groove::widen_strip(other);                          // (before VARIATION MIDI)
+            Groove::widen_strip(other);                          // (before VARIATION MIDI and ANNEAU)
         } else                                                   // none kept there: as made, no movements
             for (uint32_t l = 0; l < bytes; l++) other[l] = l < lanes ? int8_t(strip ? Groove::strip_start(int(l)) : 0) : int8_t(kNoMovement);
         if (copy_mode_ == kPasteNotes) copy_bytes(mine + lanes, other + lanes, bytes - lanes);

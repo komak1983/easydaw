@@ -74,6 +74,7 @@ tests on the device; replies to them are short and in simple French.
   through `keep_small`; both are written once stopped. No more delay from pad to sound either: don't lengthen the buffer or the block.
 - After a crash the song is offered again from RAM (`rescue.hpp`): the box stays the app's first allocation; song state added outside `Song`,
   the patterns and the sounds must be put in the box too (`watch_box`, `rescue_song`).
+- A drum's step movements (FLANGER, ANNEAU) are kept at its hit (`Groove::keep_moves`), not read from the pattern's tables every block.
 - A step's notes start spread over 4 blocks (`kStepBlocksLate`); drums on time.
 - The octave pages (pad and piano tracks, Song v34): a step of a line holds a note per octave (`note_pages`, `note_on`, `set_note`, `move_note`,
   `note_movement`/`record_note`), kept in `Pattern::page_mv_`; the page shown is `octave(track)` (`shown_page()` in app.cpp). What copies or moves steps

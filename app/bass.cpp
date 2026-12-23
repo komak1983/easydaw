@@ -99,12 +99,37 @@ EASYDAW_STEP_CODE void BassVoice::note_on(float hz, float velocity) {
 }
 
 void BassVoice::set_cutoff(float amount) {
-    cutoff_base_ = 60.0f * exp2(5.0f * clamp(amount, 0.0f, 1.0f));   // 60 Hz to 1.9 kHz
+    const float to = 60.0f * exp2(5.0f * clamp(amount, 0.0f, 1.3f));   // 60 Hz to 5.4 kHz
+    cutoff_base_ += (stage_ == kIdle ? 1.0f : 0.4f) * (to - cutoff_base_);   // (turned under a note: a glide)
 }
 
 void BassVoice::note_off() {
     if (model_ == 6) chip_v_.note_off();
     if (stage_ != kIdle) stage_ = kRelease;
+}
+
+// DISTO OSC (and the track's GRAS): a bass amp (simon): the bass stays whole, clean, and a tube growls beside it, above its
+// lows, through a speaker. Turned, it glides; at 0 nothing is done.
+void BassVoice::amp_stage(float *x, uint32_t n, float amount) {
+    if (n == 0 || (amount <= 0.0f && tube_[4] < 1e-4f)) {
+        tube_[4] = tube_[5] = 0.0f;
+        return;
+    }
+    const float inv = 1.0f / float(n), drive = 1.5f + amount * (6.0f + 22.0f * amount);
+    if (tube_[5] == 0.0f) {                            // (coming in)
+        tube_[0] = tube_[1] = tube_[2] = tube_in_ = tube_out_ = 0.0f;
+        tube_[3] = drive, tube_[5] = 1.0f;
+    }
+    // The growl's level is a share of the bass's, more as it is turned up; the clean one gives it its room.
+    const float share = amount * (1.3f - 0.7f * amount), room = 1.0f / (1.0f + 0.4f * share);
+    float gain = tube_out_ > 1e-6f ? room * share * tube_in_ / tube_out_ : 0.0f;
+    const float most = 1.8f * share * tube_in_ * inv;   // (driven hard, the tube is a square: its edges, alone, no higher than the bass)
+    gain = gain > most ? most : gain;
+    const float set[5] = {0.05f, 0.5f, 0.3f * (drive - tube_[3]) * inv, 0.3f * (gain - tube_[4]) * inv, 0.3f * (room * (1.0f - 0.15f * amount) - tube_[5]) * inv};
+    float sums[2] = {0.0f, 0.0f};
+    easydaw_bass_amp(x, n, tube_, set, sums);          // (loops.ti.c)
+    for (int i = 0; i < 3; i++) tube_[3 + i] += set[2 + i] * float(n);
+    tube_in_ += 0.05f * (sums[0] - tube_in_), tube_out_ += 0.05f * (sums[1] - tube_out_);
 }
 
 // The synthesized basses (all but CONTREBAS and the 8 BITS): a block at a time, through Enaga's band-limited
@@ -116,7 +141,7 @@ void BassVoice::render_synth(float *out, uint32_t frames) {
     const float decay_keep = keep(m.decay, rate()), release_keep = keep(0.05f * (1.0f + 30.0f * release_ * release_), rate()), filter_keep = keep(clamp(sweep_s_, 0.02f, 2.0f), rate());
     const float k = 2.0f - 2.0f * clamp(m.resonance + 0.5f * clamp(wah_, 0.0f, 1.0f) + 0.5f * reson_, 0.0f, 0.98f);
     const float sweep = (m.sweep + 2.5f * wah_) * snap_ * snap_;
-    const float drive_all = drive_ + disto_ > 1.0f ? 1.0f : drive_ + disto_, drive = 1.0f + 8.0f * drive_all, makeup = 1.0f / (1.0f + 1.5f * drive_all);
+    const float clack = snap_ > 1.02f ? 8000.0f * (snap_ - 1.02f) * velocity_ : 0.0f;   // CLAQUE past the middle: a finger on the fret, some 20 ms (simon: hardly heard)
     const float sub_gain = 1.0f + 2.0f * sub_, square = shape_;
     const float glide = 1.0f - keep(clamp(glide_s_, 0.002f, 1.0f), rate());   // 45 ms as made, to get most of the way
     float amp[ENAGA_BLOCK_FRAMES], x[ENAGA_BLOCK_FRAMES] = {};
@@ -152,7 +177,9 @@ void BassVoice::render_synth(float *out, uint32_t frames) {
         else enaga_oscillator_add(&o, x, count, ENAGA_WAVE_SAW, dt, inv_dt, m.saw * (1.0f - sq), 0.5f);
         if (sq > 0.0f) {
             o = start;
-            enaga_oscillator_add(&o, x, count, ENAGA_WAVE_PULSE, dt, inv_dt, m.saw * sq, pw);
+            // (upside down: the saw rises as the pulse starts high, and mixed they cancelled the note itself around a third: -6 dB on
+            // ACIDE. The basses with a sine keep it as it was: it holds their note.)
+            enaga_oscillator_add(&o, x, count, ENAGA_WAVE_PULSE, dt, inv_dt, m.sine > 0.0f ? m.saw * sq : -m.saw * sq, pw);
         }
     } else if (sync_ > 0.0f) {
         enaga_oscillator_sync_add(&sync_osc_, &sync_carry_, &start, dt, inv_dt, x, count, ENAGA_WAVE_SAW, sdt, sinv, 0.5f * m.sine * sync_, 0.5f);
@@ -182,7 +209,8 @@ void BassVoice::render_synth(float *out, uint32_t frames) {
     float env = env_start;
     for (uint32_t at = 0; at < n; at += 8) {
         const uint32_t m = n - at < 8 ? n - at : 8;
-        float cutoff = (cutoff_base_ + (300.0f + 3.0f * cutoff_base_) * sweep * velocity_ * env * env) * follow;
+        const float env2 = env * env;
+        float cutoff = (cutoff_base_ + (300.0f + 3.0f * cutoff_base_) * sweep * velocity_ * env2 + clack * env2 * env2 * env2) * follow;
         if (tuba)                                      // louder: brassier; the blat brighter still
             cutoff = dt_now * rate() * (1.5f + 6.0f * amp[at] * velocity_ + 8.0f * blat_ * velocity_) * (0.5f + cutoff_base_ * (1.0f / 400.0f));
         const float g = tan_pi(min_f(cutoff, 0.45f * rate()) / rate());
@@ -192,10 +220,7 @@ void BassVoice::render_synth(float *out, uint32_t frames) {
         env *= keep_8;
     }
     ic1_ = s.s1, ic2_ = s.s2;
-    if (drive_all > 0.0f) {
-        enaga_soft_clip_buffer(x, count, drive);
-        enaga_scale(x, count, makeup);
-    }
+    amp_stage(x, n, clamp(drive_ + disto_, 0.0f, 1.0f));
     if (tuba) {                                        // the buzz of the lips
         enaga_soft_clip_buffer(x, count, 1.8f);
         enaga_scale(x, count, 0.7f);
@@ -234,7 +259,6 @@ void BassVoice::render_string(float *out, uint32_t frames) {
     float *const string = string_;
     const float target = target_dt_, more_body = 0.6f + 3.0f * reson_;
     const float sub_amount = sub_, sync = sync_, width = width_, level = 0.91f * velocity_;   // (1.1 at 48 kHz: a little louder at 24, levelled)
-    const float disto = drive_ + disto_ > 1.0f ? 1.0f : drive_ + disto_;   // DISTO OSC and the track's GRAS, as the other basses
     // The level, sample by sample (and where it ends, faded out).
     float amp = amp_, gate[ENAGA_BLOCK_FRAMES];
     int stage = stage_;
@@ -292,10 +316,7 @@ void BassVoice::render_string(float *out, uint32_t frames) {
         easydaw_string_wave(z, n, ws, mid, sync, width);   // (loops.ti.c)
         phase_ = ws[0], sync_phase_ = ws[1];
     }
-    if (disto > 0.0f) {
-        enaga_soft_clip_buffer(z, int(n), 1.0f + 8.0f * disto);
-        enaga_scale(z, int(n), 1.0f / (1.0f + 1.5f * disto));
-    }
+    amp_stage(z, n, clamp(drive_ + disto_, 0.0f, 1.0f));
     // Out, with the gate and the level; the old note's last value fading (no click).
     float offset = offset_, last = last_;
     float os[2] = {offset, last};

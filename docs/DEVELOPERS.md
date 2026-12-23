@@ -25,7 +25,8 @@ développeurs). Servez-vous : tout est libre, copiez ce qui vous aide.*
 - Compilers: [TI's cl6x for the hot loops](#loops-give-the-hot-ones-to-tis-compiler),
   [GCC does not pipeline](#loops-gcc-on-this-chip-does-not-pipeline),
   [a GCC fault to guard against](#a-compiler-fault-to-look-for-an-address-bumped-twice)
-- Sound: [clicks, what moves a setting while it sounds](#clicks-and-bursts-what-moves-a-setting-while-it-sounds),
+- Sound: [who gets a voice](#who-gets-a-voice-when-notes-pile-up),
+  [clicks, what moves a setting while it sounds](#clicks-and-bursts-what-moves-a-setting-while-it-sounds),
   [distortions that keep the bass](#distortions-that-keep-the-bass),
   [a setting changes the sound, not its level](#a-setting-changes-the-sound-not-its-level),
   [the microphone](#the-microphone-what-the-input-does-and-a-clean-take),
@@ -395,6 +396,13 @@ A voice hit again while it still sounds: carrying its last value on and fading t
 adds a thump under 150 Hz. Nothing on a kick; on a hat, a cymbal, a triangle, which have no lows to hide it, it is a click (30 of
 EasyDAW's 48 drums, up to 28 dB over the sound's own lows). Carry the sound itself: work out its next 5 ms at the new hit,
 fade them, play them under it (`DrumVoice::let_go`). Keep that buffer out of the voice, which every block reads.
+
+## Who gets a voice when notes pile up
+
+- A note played again keeps the one before it ringing, and lets older ones of the same pitch go in 10 ms: two voices a note at most,
+  whatever its release. Nobody hears the third.
+- Repeats (a MIDI echo) are never worth a real note: a repeat of a note still sounding always plays, another note's only while few voices
+  sound on all the tracks, and it never takes a voice. They all still go out by MIDI. Worst case, everything on: 88.0 -> 84.7 %.
 
 ## Distortions that keep the bass
 

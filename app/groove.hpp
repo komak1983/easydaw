@@ -236,7 +236,7 @@ constexpr int kSoundStartV18[kTrackCount][kSoundSettings] = {
     {5, 5, 5, 5}, {5, 5, 5, 5}, {5, 5, 5, 0}, {5, 5, 5, 5}, {5, 5, 5, 5}, {0, 0, 5, 5}, {0, 10, 3, 3}};
 
 // The global effects (F7, EFFETS), on the whole mix, recordable per step as the rest: FILTRE (-10 dark to 10 thin),
-// TRITURE, BEGAIE (a stutter), DUB (the whole mix into the echo, which keeps repeating).
+// TRITURE (a grinder in time: bits of the song again, backwards, slowed), BEGAIE (a stutter), DUB (the whole mix into the echo, which keeps repeating).
 // Also the scale (GAMME) and its key (NOTE), which the bass, pad, piano and the voices' MELODY play in: recorded per
 // step, they change chords. The rows are the scale's degrees, so notes already written follow it.
 // Version 19: four more, to master the whole mix: COMPRESSEUR (0 off to 32: the loud and the soft closer, louder),
@@ -2260,12 +2260,9 @@ private:
     void bass_settings(int track);                    // the bass voice's settings now
     void chip_settings(int track);                    // an 8 BITS track's settings now (chip_set_)
     ChipSet chip_set_[kMelodicCount];
-    void crunch(float *mono, uint32_t n, float amount, float worn, int *count, float *held, float *right = nullptr, float *held_r = nullptr, bool half = false, float *lvl = nullptr);
-    int track_crush_count_[kTrackCount + 1] = {};    // PISTE's CRUNCH, a track each (+ the drums' right)
-    float track_crush_held_[kTrackCount + 1] = {};
-    SameLevel crush_same_[kSoundCount];                // CRUNCH SON: the drum's level kept
-    float crush_gain_[kSoundCount] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
-    float track_crush_lvl_[kTrackCount] = {};         // CRUNCH: the track's level heard (as marked on a soft track)
+    struct FuzzState { float low = 0, pre = 0, dc = 0, lp = 0, lp2 = 0, in = 0, out = 0, level = 0, clean = -1, set = -1, push = 0, rest = 0; };   // (pre to lp2: easydaw_fuzz's state; push and rest: for the amount `set`)
+    void crunch(float *x, uint32_t n, float amount, float worn, FuzzState &s, bool half);
+    FuzzState track_fuzz_[kTrackCount + 1];           // PISTE's CRUNCH, a track each (+ the drums' right)
     float kick_lp_ = 0.0f, kick_env_ = 0.0f;          // BAISSE: the drums' lows, followed
     float punch_ = 0.0f, punch_fast_ = 0.0f, punch_slow_ = 0.0f, punch_hold_ = 0.0f, punch_gain_ = 1.0f;   // PUNCH (the drums' PISTE C): its amount, its followers, its gain
     void punch(float *left, float *right, uint32_t n);
@@ -2282,8 +2279,7 @@ private:
     float sub_dt_[kMelodicCount][kKeyVoices] = {}, sub_phase_[kMelodicCount][kKeyVoices] = {}, sub_env_[kMelodicCount][kKeyVoices] = {};
     uint32_t note_starts_[kMelodicCount] = {};      // notes started on the free track (ENV FILTRE starts again with each)             // the free track's last note (BRUIT's FM follows it)
     uint32_t note_age_[kMelodicCount] = {};          // frames since the free track's last note started (RETARD VIB)
-    float crush_held_[kSoundCount] = {};             // CRUNCH: the sample held, and for how long yet
-    int crush_count_[kSoundCount] = {};
+    FuzzState fuzz_[kSoundCount];                    // CRUNCH SON, a drum each
     int16_t track_crushed_[kTrackCount] = {};         // CRUNCH as the last block had it (0: off)
     float fx1_now_[kMelodicCount] = {}, body_now_[kMelodicCount] = {};   // TREMOLO / VAGUE and CORPS, gliding to the knobs
     float tremolo_[kMelodicCount] = {};              // each piano's TREMOLO, in turns
@@ -2352,6 +2348,7 @@ private:
     uint32_t prof_prev_[kProfCount] = {}, prof_peak_seen_ = 0;
     uint32_t drums_tail_ = 0, verb_tail_ = 0, echo_tail_ = 0;   // frames their tails still sound
     MasterFx master_fx_;
+    Grinder grinder_;                                 // TRITURE (grind_ring_: what it heard)
     Comb comb_;                                       // GLOBAL PEIGNE (the old BEGAIE's place in the song)
     Color color_;
     Mastering mastering_;
@@ -2381,6 +2378,7 @@ private:
     int8_t perso_[kBlocks][1 + kTrackCount][kRows] = {};
     volatile uint32_t pads_serial_ = 0;
     float drum_ends_[2 * kSoundCount][DrumVoice::kCut] = {};   // the drums' rooms (set_room)
+    int16_t grind_ring_[2 * Grinder::kRing] = {};     // (last: 256 KB, touched only while TRITURE is on)
 };
 
 }  // namespace easydaw

@@ -1,5 +1,5 @@
 // The global effects on the whole mix (F7, EFFETS): FILTRE (a DJ filter: low-pass one way, high-pass the other),
-// TRITURE (crushed and driven). Audio context.
+// TRITURE (bits of the song again, backwards, slowed). Audio context.
 #pragma once
 
 #include <cstdint>
@@ -17,18 +17,29 @@ void play_tape(enaga_tape &t, const float *in_l, const float *in_r, float *out_l
 
 class MasterFx {
 public:
-    // filter -64 (dark) to 64 (thin), 0 off; crush 0 off to 127.
-    void process(float *left, float *right, uint32_t frames, int filter, int crush);
+    // filter -64 (dark) to 64 (thin), 0 off.
+    void process(float *left, float *right, uint32_t frames, int filter);
 
 private:
     // FILTRE: a state-variable filter per side
     float ic1_[2] = {}, ic2_[2] = {};
     float a_[3] = {-1.0f, 0.0f, 0.0f}, lp_ = 1.0f, filter_ = 0.0f;   // (filter_: FILTRE gliding to the knob)      // FILTRE's coefficients and mix as the last block ended (-1: none), glided across the next
-    // TRITURE
-    float held_[6] = {};
-    float crush_in_ = 0.0f, crush_out_ = 0.0f, crush_gain_ = 1.0f;   // TRITURE brought back to the level that came in (never louder, simon)
-    int hold_count_ = 0;
-    float crush_now_ = 0.0f;                           // TRITURE gliding to the knob (an automation's step clicked)
+};
+
+// TRITURE: a grinder in time (simon: something strong and creative): bits of the song caught and played again, backwards or
+// slowed, on its sixteenths. amount 0 off to 127; beat, beat_step: the song's place at the block's start and a frame's worth;
+// ring: 2 * kRing values. Audio context.
+class Grinder {
+public:
+    static constexpr uint32_t kRing = 65536;             // (2^n: 1.4 s, both sides)
+    void process(float *left, float *right, uint32_t frames, int amount, float beat, float beat_step, int16_t *ring);
+
+private:
+    enum { kAgain, kBack, kSlow, kHalf };
+    void choose(int step, float c, float sixteenth);
+    uint32_t at_ = 0, filled_ = 0, seed_ = 20251u, from_ = 0;
+    int last_ = -1, way_ = 1;                            // the sixteenth last seen
+    float len_ = 0.0f, total_ = 0.0f, io_[4] = {}, wet_ = 0.0f;   // the bit's length, the event's (0: none)
 };
 
 // PEIGNE: a comb filter, the mix fed back through a delay as long as one wave of the song's NOTE (from the

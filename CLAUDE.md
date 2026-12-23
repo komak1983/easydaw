@@ -43,6 +43,9 @@ tests on the device; replies to them are short and in simple French.
 - A setting changes the sound, not its level (simon, 22 Dec): a stage that brings power is held where it is made, by its energy before and
   after (`SameLevel`, `level.hpp`) or, for a synthesis setting measured once, a row of `kTamed` (`Groove::tamed`); no limiter behind the synthesis.
 
+- Distortions sculpt the sound (simon, 23 Dec): the lows pass clean and in phase, the highs take the grain, some clean sound always comes
+  through, the level doesn't move. SATURATION a tube, CRUNCH a fuzz, TRITURE a grinder in time; ECRASE, BITS, ECHANT stay digital.
+
 ## Commands (from the repo root)
 - Tests: `timeout 290 python3 -B $SDK/tools/host_test.py app` (SDK: /home/user/sdk/enaga-sdk-v1.0.0).
 - TI's compiler here: install the Linux installer from `dr-download.ti.com` (URL in `.github/workflows/build.yml`) with

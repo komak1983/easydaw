@@ -1998,6 +1998,35 @@ void every_check(Checks &t) {
         for (size_t i = 0; i < c.size(); i++) diff += (c[i] - d[i]) * (c[i] - d[i]);
         t.above("CRUNCH changes the snare", std::sqrt(diff / double(c.size())), 0.2 * rms(c));
         t.below("and stays in range", peak(d), 1.0);
+        {   // CRUNCH, a fuzz on a held bass: more of it all the way up, as loud, its lowest partial left as it was
+            auto bass = [](int v, double *low) {
+                Groove g;
+                g.init();
+                for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+                g.set_strip(kBass, Groove::kCrunch, v);
+                g.hit(kBass, 0, 110);
+                run(g, 0.4);
+                const Buffer x = channel(run(g, 0.5), 0);
+                Buffer lp = x;                         // (under about 90 Hz)
+                for (int turn = 0; turn < 3; turn++) for (size_t i = 1; i < lp.size(); i++) lp[i] = lp[i - 1] + 0.0118f * (lp[i] - lp[i - 1]);
+                *low = rms(lp);
+                return x;
+            };
+            double low0, low1, low2;
+            const Buffer off = bass(0, &low0), half = bass(64, &low1), full = bass(127, &low2);
+            std::printf("  CRUNCH on a bass: level x%.2f x%.2f, lows x%.2f x%.2f\n", rms(half) / rms(off), rms(full) / rms(off), low1 / low0, low2 / low0);
+            t.check("CRUNCH: as loud at any setting", rms(half) < 1.3 * rms(off) && rms(full) < 1.4 * rms(off) && rms(full) > 0.7 * rms(off));
+            t.check("CRUNCH: the lows left", low1 > 0.75 * low0 && low1 < 1.3 * low0 && low2 > 0.75 * low0 && low2 < 1.35 * low0);
+        }
+        for (int worn : {0, 10}) {                     // ABIME: the drum chokes as it dies, and never runs away
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_sound(kDrums, 2, worn);
+            g.set_param(kDrums, kSnare, kFx1, 127);
+            g.hit(kDrums, kSnare, 127);
+            t.below("CRUNCH SON with ABIME stays in range", peak(run(g, 0.5)), 1.0);
+        }
     }
 
     // The global effects and the volume, on the whole mix.
@@ -2010,39 +2039,43 @@ void every_check(Checks &t) {
             g.hit(kDrums, kSnare, 127);
             return rms(channel(run(g, 0.2), 0));
         };
-        Groove plain, muted, dark, crushed;
+        Groove plain, muted, dark;
         const double base = loud(plain);
         muted.set_volume(0);
         t.below("VOLUME 0 is silent", loud(muted), 1e-6);
         dark.set_master(kMasterFilter, -64);
         t.below("FILTRE -10 takes most of a snare away", loud(dark), base * 0.5);
-        crushed.set_master(kMasterCrush, 127);
-        {   // TRITURE: another sound (brought back to the same level: never louder)
-            auto sound = [](Groove &g) {
-                g.init();
-                for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
-                run(g, 0.05);
-                g.hit(kDrums, kSnare, 127);
-                return channel(run(g, 0.2), 0);
+        {   // TRITURE: bits of the song again, on its sixteenths, now and then low on the knob, nearly always at the top
+            constexpr int kN = 32 * 6000;                  // 8 beats at 120
+            static float in[kN], l[kN], r[kN];
+            static int16_t ring[2 * Grinder::kRing];
+            struct Heard { double changed, late, sharp, back; };
+            auto grind = [&](int amount, int block, int off_at) {
+                for (int i = 0; i < kN; i++) in[i] = l[i] = r[i] = float(0.5 * std::sin(i * 0.0131 + 3.0 * std::sin(i * 0.00007)));
+                Grinder g;
+                for (int i = 0; i + block <= kN; i += block)
+                    g.process(l + i, r + i, uint32_t(block), i < off_at ? amount : 0, float(i) / 24000.0f, 1.0f / 24000.0f, ring);
+                Heard h = {};
+                int clean = 1000;
+                for (int i = 2; i < kN; i++) {
+                    const bool other = std::fabs(l[i] - in[i]) > 1e-4;
+                    h.changed += other ? 1.0 / off_at : 0.0;
+                    if (other && clean > 200) h.late = std::fmax(h.late, std::fabs(i % 6000 - 0.0) < 5900 ? i % 6000 : 0);   // (where an event starts)
+                    clean = other ? 0 : clean + 1;
+                    h.sharp = std::fmax(h.sharp, std::fabs(l[i] - 2.0 * l[i - 1] + l[i - 2]));
+                    if (i > off_at + block) h.back = std::fmax(h.back, std::fabs(l[i] - in[i]));
+                }
+                return h;
             };
-            Groove plain2;
-            const Buffer a = sound(plain2), b = sound(crushed);
-            double d = 0;
-            for (size_t i = 0; i < a.size() && i < b.size(); i++) d += (double(a[i]) - b[i]) * (double(a[i]) - b[i]);
-            t.check("TRITURE changes the sound", std::sqrt(d / double(a.size())) > base * 0.2);
-            t.below("TRITURE: never louder", rms(b), base * 1.05);
-        }
-        {   // TRITURE: a hiss at the top isn't folded down among the voices (simon: a microphone's breath came out)
-            auto low = [](int crush) {                      // 14.3 kHz held at 12 kHz: heard at 2.3
-                static float l[24000], r[24000];
-                for (int i = 0; i < 24000; i++) l[i] = r[i] = float(0.02 * std::sin(i * 2.0 * 3.14159265358979 * 14300.0 / 48000.0));
-                MasterFx fx;
-                for (int i = 0; i < 24000; i += 64) fx.process(l + i, r + i, 64, 0, crush);
-                double s = 0.0, c = 0.0;
-                for (int i = 12000; i < 24000; i++) s += l[i] * std::sin(i * 2.0 * 3.14159265358979 * 2300.0 / 48000.0), c += l[i] * std::cos(i * 2.0 * 3.14159265358979 * 2300.0 / 48000.0);
-                return std::sqrt(s * s + c * c) / 6000.0;
-            };
-            t.below("TRITURE: a hiss folds down softly", low(64), 0.008);   // (0.016 with nothing before the hold)
+            for (int block : {64, 128}) {
+                const Heard low = grind(32, block, kN), mid = grind(70, block, kN), top = grind(127, block, kN / 2), off = grind(0, block, kN);
+                std::printf("  TRITURE (%d): changed %.2f %.2f %.2f, starts at most %.0f late, sharpest %.4f\n", block, low.changed, mid.changed, top.changed, mid.late, top.sharp);
+                t.below("TRITURE 0 is the song", off.changed, 1e-9);
+                t.check("TRITURE: more of it as it is turned up", low.changed > 0.03 && low.changed < mid.changed && mid.changed < top.changed && top.changed > 0.8);
+                t.below("TRITURE: starts on the sixteenths", std::fmax(low.late, mid.late), 60);
+                t.below("TRITURE: no click", std::fmax(mid.sharp, top.sharp), 0.01);
+                t.below("TRITURE turned off: the song where it is", top.back, 1e-9);
+            }
         }
 
         // A version 10 song comes back with the SON settings, effects and volume as made.

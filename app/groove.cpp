@@ -3601,14 +3601,10 @@ void Groove::mix_drums(float *left, float *right, uint32_t from, uint32_t n) {
         enaga_clear(mono, int(m));
         if (drums_[s].active()) drums_[s].render_add(mono, m);
         if (over) drums_over_[s].render_add(mono, m);
-        // CRUNCH (the drum's own, SYNTHESE): fewer samples, fewer steps, driven; ABIME (the kit's SON 3): how worn.
+        // CRUNCH (the drum's own, SYNTHESE): a fuzz; ABIME (the kit's SON 3): how worn.
         const float worn_out = float(drum_now(s)[kNowFx1]) * (1.0f / float(kAmountMax));
         if (worn_out > 0.0f && m > 0) {                // (as loud with it as without: soft hats came out 7 dB up)
-            const float before = easydaw_energy(mono, m);
-            crunch(mono, m, worn_out, worn, &crush_count_[s], &crush_held_[s], nullptr, nullptr, true);
-            const float same = crush_same_[s].follow(before, easydaw_energy(mono, m), 2 * m);
-            easydaw_ramp(mono, m, crush_gain_[s], (same - crush_gain_[s]) / float(m));
-            crush_gain_[s] = same;
+            crunch(mono, m, worn_out, worn, fuzz_[s], true);
         }
         flanger(s, mono, m, true);
         equalize(kDrums, s, mono, m, true, &kit);
@@ -3717,27 +3713,29 @@ void Groove::flange(int i, float feed, float time, float *mono, uint32_t n, int 
     if (right) flange_[i2] = f;
 }
 
-// CRUNCH (drums, voices): the sound held every few samples and on fewer steps, driven, at the same level; worn 0
-// (a little grit) to 1 (an old toy's). right: a second side cut the same (the drums' kit), its own held value, in the
-// same loop (one count for both: a new value on both sides together).
-void Groove::crunch(float *mono, uint32_t n, float c, float worn, int *count_io, float *held_io, float *right, float *held_r, bool half,
-                    float *lvl) {
-    if (c <= 0.0f) return;
-    float lift = 1.0f;                                 // (a track's: as marked on a soft sound, its level back after, as shape's)
-    if (lvl) {
-        *lvl += eased(0.05f, half ? 2 * n : n) * (enaga::dsp::sqrt(easydaw_energy(mono, n) / float(n ? n : 1)) - *lvl);
-        lift = *lvl > 0.3f / 6.0f ? 0.3f / *lvl : 6.0f;
-        lift = lift < 1.0f ? 1.0f : lift;
-    }
-    const float drive = (1.0f + 5.0f * c) * lift, makeup = 1.0f / ((1.0f + 1.2f * c) * lift);
-    const int hold_48 = 1 + int(c * (1.0f + 24.0f * worn * worn)), hold = half ? (hold_48 + 1) / 2 : hold_48;   // (half: at 24 kHz)
-    const float steps = enaga::dsp::exp2(9.0f - c * (3.0f + 5.0f * worn));
-    const float back = makeup / steps;
-    int32_t count = *count_io;
-    float held[2] = {*held_io, right ? *held_r : 0.0f};
-    easydaw_crunch(mono, right, n, held, &count, hold, drive, steps, back);   // (loops.ti.c)
-    *count_io = count, *held_io = held[0];
-    if (right) *held_r = held[1];
+// CRUNCH (every track, a drum's own): a guitar's fuzz pedal (simon), at the same level. Under 130 Hz the sound stays clean and in
+// phase; the rest is pushed as hard on a soft sound as on a loud one, lopsided, behind a dark speaker, a little of it always clean.
+// worn 0 to 1 (ABIME): a tired battery, the notes choke as they die. half: at 24 kHz.
+void Groove::crunch(float *x, uint32_t n, float c, float worn, FuzzState &s, bool half) {   // (n > 0)
+    if (c != s.set) s.set = c, s.push = 0.7f * enaga::dsp::exp2(1.2f * c + 5.0f * c * c), s.rest = 0.45f * c / (1.0f + 0.45f * c);
+    float lows[kRenderFrames];
+    const float before = easydaw_fuzz_split(x, lows, n, &s.low, half ? 0.0335f : 0.0169f);   // (loops.ti.c)
+    const float down = (half ? 0.04f : 0.02f) * float(n) * (1.0f / 64.0f), one = 1.0f / float(n);
+    s.in += (before * one - s.in) * (before * one > s.in ? 0.5f : down);
+    const float rms = enaga::dsp::sqrt(s.in) + 1e-5f, heard = rms > 0.004f ? rms : 0.004f;   // (what is nearly silent isn't dug out)
+    const float lean = 0.45f * c, floor = (0.02f + 0.3f * worn) * c * rms + 1e-9f;
+    const float mix = c < 0.25f ? 4.0f * c : 1.0f;     // (coming in over the first quarter, then harder)
+    float level = s.out > 1e-9f ? 0.85f * mix * rms * enaga::dsp::rsqrt(s.out) : 0.85f * mix * rms * 2.0f;
+    level = level < 4.0f * rms ? level : 4.0f * rms;
+    const float clean = 1.0f - 0.85f * mix;
+    if (s.clean < 0.0f) s.level = 0.0f, s.clean = 1.0f;   // (its first block: from the sound as it was)
+    const float set[12] = {half ? 0.9f - 0.3f * c : 0.69f - 0.32f * c, half ? 0.95f - 0.22f * c : 0.79f - 0.31f * c, half ? 0.0065f : 0.0033f,
+                           s.push / heard, lean, s.rest, floor, 1.0f / floor,
+                           s.level, (level - s.level) * one, s.clean, (clean - s.clean) * one};
+    const float after = easydaw_fuzz(x, lows, n, &s.pre, set) * one;   // (loops.ti.c)
+    s.out += (after - s.out) * (after > s.out ? 0.5f : down);
+    s.level = level, s.clean = clean;
+    if (!(s.lp2 - s.lp2 == 0.0f) || !(s.out - s.out == 0.0f)) s = FuzzState();
 }
 
 // The analog FILTRE's block when its cutoff jumps far (ENV FILTRE's note, up to 4 octaves in a block): g and a glided
@@ -3806,15 +3804,16 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right, int p
     StripState &s = strip_state_[si];
     StripState &r = strip_state_[kTrackCount];          // (the right's memories: used only when right is given)
     const uint32_t starts = m >= 0 ? note_starts_[m] : track_hits_[track];   // (ENV FILTRE: each note)
-    // CRUNCH (D4): fewer samples, fewer steps, driven, a little worn (as a drum's own).
+    // CRUNCH (D4): the fuzz, as a drum's own.
     const int cr = parts & kFxCrunch ? strip_now(track, kCrunch) : 0;
     int16_t &cr_was = track_crushed_[si];
     if ((parts & kFxCrunch) && (cr > 0 || cr_was > 0)) {
         const bool turning = (cr > 0) != (cr_was > 0);  // (turned on or off: faded over a block; off, one block more as it was)
         float dry[2][kRenderFrames];
         if (turning) { copy_sound(dry[0], mono, n); if (right) copy_sound(dry[1], right, n); }
-        crunch(mono, n, float(cr > 0 ? cr : cr_was) * (1.0f / float(kSoundMax)), 0.3f, &track_crush_count_[si], &track_crush_held_[si], right,
-               &track_crush_held_[kTrackCount], half, &track_crush_lvl_[si]);
+        const float c = float(cr > 0 ? cr : cr_was) * (1.0f / float(kSoundMax));
+        crunch(mono, n, c, 0.0f, track_fuzz_[si], half);
+        if (right) crunch(right, n, c, 0.0f, track_fuzz_[kTrackCount], half);
         if (turning) { cross_in(mono, dry[0], n, cr > 0); if (right) cross_in(right, dry[1], n, cr > 0); }
         cr_was = int16_t(cr);
     }
@@ -4835,7 +4834,8 @@ void Groove::render_master(float *left, float *right, uint32_t frames) {
     const uint32_t master_from = cycles();
     safety_.process(left, right, frames);              // the master's input: the safety low cut (20 Hz, 24 dB)
     // The global effects, then the volume.
-    master_fx_.process(left, right, frames, master_value(kMasterFilter), master_value(kMasterCrush));
+    grinder_.process(left, right, frames, master_value(kMasterCrush), chains_ ? beats_[playing_ / kJobHalves % (2 * kRingJobs)] : beat_block_, beat_step_, grind_ring_);
+    master_fx_.process(left, right, frames, master_value(kMasterFilter));
     {   // PEIGNE, on a note of the song's GAMME (NOTE PEIGNE: its degree, 0 the song's NOTE)
         const int semis = master_value(kMasterKey) + comb_degree();
         comb_.process(left, right, frames, master_value(kMasterStutter), 130.81f * enaga::dsp::exp2(float(semis) * (1.0f / 12.0f)));
@@ -4861,7 +4861,7 @@ void Groove::render_master(float *left, float *right, uint32_t frames) {
     limiter_.process(left, right, frames);   // last: never clips
     if (clean(left, frames) | clean(right, frames)) {  // something in the master ran away: its effects start again, silent
         for (uint32_t i = 0; i < frames; i++) left[i] = right[i] = 0.0f;
-        master_fx_ = MasterFx(), safety_ = SafetyCut(), comb_ = Comb(), color_ = Color(), mastering_ = Mastering(), limiter_ = Limiter();
+        grinder_ = Grinder(), master_fx_ = MasterFx(), safety_ = SafetyCut(), comb_ = Comb(), color_ = Color(), mastering_ = Mastering(), limiter_ = Limiter();
     }
     prof_[kProfMaster] = prof_[kProfMaster] + (cycles() - master_from);
 }

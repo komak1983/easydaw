@@ -149,6 +149,19 @@ int main() {
         for (int how = 1; how < 4; how++) for (size_t i = 80000; i < 120000; i++) off = std::fmax(off, std::fabs(double(out[how][i]) - out[0][i]));
         t.below("SCRATCH let go: the LOOPER as if nobody had touched it", off, 0.002);
     }
+    // GRAIN (KEY): no crackle near the ends of the sound, NUAGE scattering the grains past them.
+    for (int cloud : {0, 60}) {
+        Rig r(220.0f);
+        r.g.set_param(kKey, 0, kFx1, 90), r.g.set_param(kKey, 0, kFx2, cloud);
+        r.g.hit(kKey, 0, 110);
+        const Buffer x = channel(render(frames(3.0), [&](float *left, float *right, int n) {
+            enaga::clock::Tick ticks[32];
+            const uint32_t count = enaga::clock::ticks(ticks, 32);
+            r.g.render(ticks, count, left, right, uint32_t(n));
+        }), 0);
+        std::snprintf(what, sizeof what, "KEY, GRAIN and NUAGE %d: no crackle (%.4f)", cloud, jump(x, 2400, 140000));
+        t.check(what, jump(x, 2400, 140000) < 0.0085);
+    }
     // GLISSE: from the note before to its own.
     {
         Rig r(220.0f);

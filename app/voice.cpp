@@ -213,8 +213,12 @@ float SliceVoice::read(float at) const {
 
 void SliceVoice::new_grain(int g) {
     grain_at_[g] = 0.0f;
-    grain_from_[g] = cursor_ + grain_dir_ * hand_want_ + cloud_ * 0.12f * kSoundRate * random();   // (SCRATCH: from where the hand is); up to 120 ms either way
-    grain_rate_[g] = grain_dir_ * ratio_ * enaga::dsp::semitones(cloud_ * scatter_ * random());   // up to `scatter` semitones off
+    const float from = cursor_ + grain_dir_ * hand_want_ + cloud_ * 0.12f * kSoundRate * random();   // (SCRATCH: from where the hand is); up to 120 ms either way
+    const float rate = grain_dir_ * ratio_ * enaga::dsp::semitones(cloud_ * scatter_ * random());   // up to `scatter` semitones off
+    // Whole within the sound: past an end, it read the same few frames again block after block, a crackle at each.
+    const float top = float(*length_) - 2.0f, span = grain_frames_ * rate, low = span < 0.0f ? -span : 0.0f, high = span > 0.0f ? top - span : top;
+    const float in = from > high ? high : from;
+    grain_from_[g] = in < low ? low : in, grain_rate_[g] = rate;
 }
 
 // Grains (NUAGE): a block at a time, each grain its own short loop with its state in locals (no window computed per

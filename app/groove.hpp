@@ -248,15 +248,15 @@ enum Master : int { kMasterFilter, kMasterCrush, kMasterStutter, kMasterDub, kMa
                     // (VIT POMPE's old place: free since version 32)
                     kMasterSpare,
                     kMasterAll };
-// NOTE PEIGNE: the note of the song's GAMME the comb rings on, going up from its NOTE (0) over two octaves (simon): 11 notes
-// to 15, PERSO's up to 17 (Groove::comb_notes).
-constexpr int kCombNotes = 17;
+// NOTE PEIGNE: the note of the song's GAMME the comb rings on, from its NOTE (0) an octave down to an octave up (simon): 5 to 8
+// notes an octave (Groove::comb_octave).
+constexpr int kCombOctave = 8;
 constexpr int kMoreMasters = 16;          // room kept in the song for the settings after kMasterCount
 constexpr int kMasterLengthStart = 16;
 constexpr int kOldMasters = 4;            // version 11: no scale or key
 constexpr int kMastersV18 = 6;            // versions 12 to 18: no mastering
-constexpr int kMasterMin[kMasterAll] = {-64, 0, 0, 0, 0, 0, 0, 0, -12, -12, 0, 0, 0, -12, 0, 0, 0, 0, 0, 0};   // (before version 19: -10 to 10, 0 to 10)
-constexpr int kMasterMax[kMasterAll] = {64, 127, 127, 127, 10, 11, 127, 127, 12, 12, 127, 32, 127, 12, 127, 127, kCombNotes - 1, 127, 127, 0};   // (0-32, FILTRE +-16 before version 26; DUREE still 32)
+constexpr int kMasterMin[kMasterAll] = {-64, 0, 0, 0, 0, 0, 0, 0, -12, -12, 0, 0, 0, -12, 0, 0, -kCombOctave, 0, 0, 0};   // (before version 19: -10 to 10, 0 to 10)
+constexpr int kMasterMax[kMasterAll] = {64, 127, 127, 127, 10, 11, 127, 127, 12, 12, 127, 32, 127, 12, 127, 127, kCombOctave, 127, 127, 0};   // (0-32, FILTRE +-16 before version 26; DUREE still 32)
 // The master settings that went 0-32 (FILTRE +-16) before version 26, and now go further.
 constexpr bool master_scaled(int p) { return p != kMasterScale && p != kMasterKey && p != kMasterLow && p != kMasterHigh && p != kMasterLength && p != kMasterTranspose; }
 // A song setting as a new song has it (the song's reverb: its TAILLE and TON half way).
@@ -577,7 +577,7 @@ struct SongV15 {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 36;   // 36: NOTE PEIGNE over two octaves (to_v36)
+constexpr uint32_t kSongVersion = 36;   // 36: NOTE PEIGNE an octave each way (to_v36)
 constexpr uint32_t kSongVersionV35 = 35;   // 35: TPS DELAI free, on DUB's times (to_v35)
 constexpr uint32_t kSongVersionV34 = 34;   // 34: the octave pages (to_v34)
 constexpr uint32_t kSongVersionV33 = 33;   // 33: DUB a time (0 off, the beat's times named on the way: to_v33)
@@ -1478,7 +1478,7 @@ public:
     // GAMME PERSO: a pad's note in semitones over the key, the scale's own when another is on (track -1: the song's).
     int degree(int track, int row) const;
     int comb_degree() const;                           // NOTE PEIGNE's, in semitones from the song's NOTE
-    int comb_notes() const { int n = 0; for (uint32_t s = comb_scale(); s; s &= s - 1) n++; return 2 * n + 1; }   // how many it goes over
+    int comb_octave() const { int n = 0; for (uint32_t s = comb_scale(); s; s &= s - 1) n++; return n; }   // its notes in an octave
     uint32_t comb_scale() const;
     void start_perso(int scale);                       // the live block's PERSO made again: this scale, no track's pad moved
     bool move_pad(int track, int row, int by);         // PERSO: a pad's note moved, a track's or (-1) every track's; false: at its end

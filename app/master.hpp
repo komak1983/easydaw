@@ -30,7 +30,7 @@ private:
 };
 
 // PEIGNE: a comb filter, the mix fed back through a delay as long as one wave of the song's NOTE (from the
-// octave below middle C, two octaves up: NOTE PEIGNE): it rings in the song's key, metallic, like a tuned string over everything. amount 0 off to
+// octave below middle C, an octave down to an octave up: NOTE PEIGNE): it rings in the song's key, metallic, like a tuned string over everything. amount 0 off to
 // 127 (more feedback, more of it). Audio context.
 class Comb {
 public:

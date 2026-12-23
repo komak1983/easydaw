@@ -3422,31 +3422,49 @@ void every_check(Checks &t) {
         double moved = 0;
         for (size_t i = 0; i < c0.size(); i++) moved += std::fabs(double(c4[i] - c0[i]));
         t.above("NOTE PEIGNE moves the comb's note", moved / double(c0.size()), 0.002);
-        // Two octaves of the GAMME (simon), up note by note; the first 8 as a song from before version 36 had them.
+        // An octave of the GAMME up, one down (simon), note by note; those up as a song from before version 36 had them.
         {
             Groove g;
             g.init();
             bool same = true, up = true, tuned = true, whole = true;
             for (int s = 0; s <= kScalePerso; s++) {
                 g.set_master(kMasterScale, s);
-                const int last = g.comb_notes() - 1;
-                int before = -1;
-                for (int n = 0; n <= last; n++) {
+                const int octave = g.comb_octave();
+                int before = -13;
+                for (int n = -octave; n <= octave; n++) {
                     g.set_master(kMasterCombNote, n);
                     const int d = g.comb_degree();
-                    if (n < 8) same = same && d == g.degree(-1, n);
+                    if (n >= 0) same = same && d == g.degree(-1, n);
                     up = up && d > before, before = d;
                     bool in = false;
                     for (int r = 0; r < kRows; r++) in = in || (g.degree(-1, r) - d) % 12 == 0;
+                    if (n == -octave) whole = whole && d == -12;
                     tuned = tuned && in;
                 }
-                whole = whole && before == 24;
-                g.set_master(kMasterCombNote, kCombNotes - 1);
-                whole = whole && g.comb_degree() == 24;
+                whole = whole && before == 12;
+                g.set_master(kMasterCombNote, kCombOctave);
+                whole = whole && g.comb_degree() == 12;
             }
-            t.check("NOTE PEIGNE: the first 8 notes as before", same);
+            t.check("NOTE PEIGNE: its notes up as before", same);
             t.check("NOTE PEIGNE: each notch higher, on the GAMME", up && tuned);
-            t.check("NOTE PEIGNE: two octaves on every GAMME", whole);
+            t.check("NOTE PEIGNE: an octave each way on every GAMME", whole);
+        }
+        {   // Its movements under NOTE, and HAUTEUR's, kept with the song (-1 was lost); a song of version 35: as they were.
+            Groove g, h;
+            g.init(), h.init();
+            for (int st = 0; st < 12; st++) g.record_master_movement(kMasterCombNote, st, st - 8), g.record_master_movement(kMasterTranspose, st, st - 8);
+            auto song = std::make_unique<Song>();
+            g.save_to(*song, 120);
+            int tempo;
+            bool kept = h.load_from(*song, &tempo, 0);
+            for (int st = 0; st < 12; st++) kept = kept && h.master_movement(kMasterCombNote, st) == st - 8 && h.master_movement(kMasterTranspose, st) == st - 8;
+            t.check("NOTE PEIGNE and HAUTEUR: every movement kept", kept && h.master_movement(kMasterCombNote, 12) == kNoMovement);
+            g.save_to(*song, 120);
+            for (int st = 0; st < 12; st++) song->more_master_movements[kMasterTranspose - kMasterCount][st] = int8_t(st - 8 + 1);
+            song->version = kSongVersionV35;
+            bool old = h.load_from(*song, &tempo, 0);
+            for (int st = 0; st < 12; st++) old = old && h.master_movement(kMasterTranspose, st) == (st == 7 ? int(kNoMovement) : st - 8);
+            t.check("HAUTEUR's movements of a version 35 song as they were", old);
         }
         // Another note under a held chord: no click (an octave slid by jumps, five times the ringing's own steps).
         for (const auto &[from, to] : {std::pair<float, float>{130.81f, 523.25f}, {523.25f, 130.81f}, {130.81f, 261.63f}}) {

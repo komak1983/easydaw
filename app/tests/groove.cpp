@@ -3781,9 +3781,13 @@ void every_check(Checks &t) {
         t.check("a movement written under the playhead: read at once (a recorded mute: never, mutes are live only)",
                 g.mix_now(kBass, kMixPan) == 20 && g.tone_now(kPad, 1) == 77 && !g.muted_now(kPiano));
         g.set_muted(kPiano, true);
-        g.set_solo(kPiano);
+        g.set_solos(1u << kPiano);
         t.check("SOLO: heard even muted, the others silent", !g.silent(kPiano) && g.silent(kBass));
-        g.set_solo(-1);
+        g.set_solos(1u << kPiano | 1u << kBass);
+        t.check("two in solo: both heard, the muted one too, the others not", !g.silent(kPiano) && !g.silent(kBass) && g.silent(kDrums));
+        g.set_solos(1u << kBass);
+        t.check("one taken off the solo: the other stays", g.silent(kPiano) && !g.silent(kBass) && g.silent(kDrums));
+        g.set_solos(0);
         t.check("solo over: the mutes as before", g.silent(kPiano) && !g.silent(kBass));
         g.set_muted(kPiano, false);
         g.clear_mix_movement(kBass, kMixPan, head);

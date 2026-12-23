@@ -85,7 +85,7 @@ C'est tout ce qu'il faut pour faire tourner un premier rythme.
 
 ## Les gestes à connaître
 
-- **Les menus de la piste** : toucher encore le `TRK` de la piste ouvre ses menus, dans l'ordre **MIDI > SYNTHESE > PISTE** ; le toucher encore passe au suivant, et ils se rouvrent là où on les a laissés. **Tenir** un `TRK` revient aux notes ; sans menu ouvert, **tenir** un `TRK` met cette piste en solo, et encore arrête le solo.
+- **Les menus de la piste** : toucher encore le `TRK` de la piste ouvre ses menus, dans l'ordre **MIDI > SYNTHESE > PISTE** ; le toucher encore passe au suivant, et ils se rouvrent là où on les a laissés. **Tenir** un `TRK` revient aux notes ; sans menu ouvert, **tenir** un `TRK` met sa piste en solo (un autre s'y ajoute), et encore l'enlève.
 - **Les boutons A, B, C, D** : la plupart du temps, **appuyer** sur un bouton ouvre un sous-menu de 4 réglages, qu'on tourne sur les 4 boutons ; rappuyer le referme. **Tenir** un bouton remet son réglage par défaut. Hors des groupes, les 4 boutons ont déjà chacun un réglage utile ; pour en changer un, tourner un réglage dans un menu, puis `FUNC + A` (ou B, C, D).
 - **`VALUE`** : tourné, le volume de la piste ; appuyé, son mix. Dans `GLOBAL`, tourné, il règle la durée des automations du morceau (le bloc, ou 1 à 16 mesures). Pendant l'enregistrement, son anneau bat la mesure : **blanc** sur le 1 du bloc, **jaune** sur le 1 des autres mesures (bleu sur les pistes 2 et 3), la couleur de la piste sur les autres temps.
 - **Le tempo** : `FUNC` tenu, taper `PLAY` en rythme.

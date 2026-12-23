@@ -32,10 +32,55 @@ struct Hand {
     }
 };
 
+// Detents counted by Contacts from pins read every 1.33 ms: `per` ms a detent, `rest` of it at rest (both pins high).
+int counted(int detents, double per, double rest, double from) {
+    static constexpr int kOn[4] = {3, 2, 0, 1}, kBack[4] = {3, 1, 0, 2};
+    const int n = detents < 0 ? -detents : detents;
+    Contacts c;
+    int sum = c.read(3);
+    for (double at = -4.0 + from; at < n * per + 20.0; at += 64.0 / 48.0) {
+        int place = 0;
+        if (at >= 0 && at < n * per) {
+            const double in = at / per - double(int(at / per)), step = (1.0 - rest) / 3.0;
+            place = in < rest / 2 || in >= 1.0 - rest / 2 ? 0 : 1 + int((in - rest / 2) / step);
+            if (place > 3) place = 3;
+        }
+        sum += c.read(uint32_t(detents < 0 ? kBack[place] : kOn[place]));
+    }
+    return sum;
+}
+
 }  // namespace
 
 int main() {
     Checks t;
+    {   // The contacts: every detent counted, both ways, whenever the readings fall.
+        bool even = true, longer = true;
+        for (int i = 0; i < 40; i++)
+            for (int n : {16, -16}) {
+                for (double per : {100.0, 25.0, 10.0, 7.0, 6.0}) even = even && counted(n, per, 0.25, i / 30.0) == n;
+                for (double per : {100.0, 25.0, 15.0, 11.0}) longer = longer && counted(n, per, 0.6, i / 30.0) == n;
+            }
+        t.check("contacts: all the detents down to 6 ms", even);
+        t.check("contacts: a long rest between detents, all down to 11 ms", longer);
+        Contacts c;
+        int sum = 0;
+        for (uint32_t p : {3u, 2u, 3u, 2u, 3u, 1u, 3u}) sum += c.read(p);
+        t.check("contacts: trembling at rest counts nothing", sum == 0);
+        for (uint32_t p : {2u, 0u, 2u, 0u, 1u, 0u, 1u, 3u}) sum += c.read(p);
+        t.check("contacts: trembling half way counts one", sum == 1);
+        for (uint32_t p : {1u, 0u, 2u, 3u}) sum += c.read(p);
+        t.check("contacts: and back", sum == 0);
+    }
+    {   // The queue: in order, nothing twice, full = the newest left out.
+        Detents d;
+        Detents::Seen s;
+        for (int i = 0; i < 70; i++) d.put(i % 5, i & 1 ? 1 : -1, uint32_t(i));
+        int n = 0;
+        bool order = true;
+        while (d.take(s)) order = order && s.at == uint32_t(n) && s.knob == n % 5, n++;
+        t.check("detents: in order, 64 kept", order && n == 64);
+    }
     {   // Slow: 1 a detent. Medium: the curve as it was, never the ends.
         Hand h(60);
         h.spin({1, 120, 110, 130, 105});

@@ -4727,7 +4727,7 @@ public:
                 trk_long_[i] = true;
                 track_ = kTrackOrder[i];
                 bank_ = clr_bank_ = -1;
-                if (was_bank_ < 0 && step_held_ < 0) solo_was_ = groove_.solo(), solo_by_ = i, mute_track(i, true);
+                if (was_bank_ < 0 && step_held_ < 0) mute_track(i, true);
             }
         for (int k : {int(ENAGA_KEY_F2), int(ENAGA_KEY_F3), int(ENAGA_KEY_F8)})
             if (key_held_[k] && !key_long_[k] && now_ - key_since_[k] >= kLongMs && !(k == int(ENAGA_KEY_F2) && !mic_here())) {
@@ -4882,7 +4882,7 @@ public:
             for (int i = 0; i < kTrackCount; i++) if (trk_held_[i]) held = i;
             if (held >= 0) {
                 key_long_[key] = true;
-                if (solo_by_ == held) groove_.set_solo(solo_was_), solo_by_ = -1;   // (held a little long for STOP or PLAY: no solo meant)
+                if (solo_by_ == held) groove_.set_solos(solo_was_), solo_by_ = -1;   // (held a little long for STOP or PLAY: no solo meant)
                 trk_long_[held] = trk_used_[held] = true;   // (let go: nothing more)
                 mode_ = was_mode_, track_ = was_track_, drum_one_ = was_drum_, track_page_ = was_page_, bank_ = was_bank_;   // where it was
                 const int t = kTrackOrder[held];
@@ -5118,12 +5118,45 @@ public:
     }
 
     // A knob's readings, by the hand's speed (knob.hpp): one against a spin is held back or dropped.
+    // The detents come from the contacts read in audio() (read_contacts); Enaga's own count, short of some under load,
+    // serves only a knob whose contacts haven't moved: its remote control.
     void on_encoder(int encoder, int delta) override {
-        if (encoder < 0 || encoder >= 5 || !delta || exporting_ != kNoExport) return;
+        if (encoder < 0 || encoder >= 5 || !delta) return;
+        if (enaga::event_ms() - contact_at_[encoder] < 1000 && contact_at_[encoder]) return;
+        detent(encoder, delta, enaga::event_ms());
+    }
+    void detent(int encoder, int delta, uint32_t at) {
+        if (exporting_ != kNoExport) return;
         KnobTurn t[2];
-        const int n = knob_[encoder].read(delta, enaga::event_ms(), t);
-        if (!n) { lg("E", int(enaga::event_ms())), lg(" skip ", encoder), lg_end(); }
+        const int n = knob_[encoder].read(delta, at, t);
+        if (!n) { lg("E", int(at)), lg(" skip ", encoder), lg_end(); }
         for (int i = 0; i < n; i++) turn_knob(encoder, t[i]);
+    }
+    void take_detents(uint32_t ms) {
+        // (no update() for a while: Enaga's menu was open, its knobs are not the song's)
+        const bool away = ms - updated_at_ > 400;
+        updated_at_ = ms;
+        Detents::Seen seen;
+        for (int left = 64; left > 0 && detents_.take(seen); left--)
+            if (!away) detent(seen.knob, seen.delta, seen.at);
+    }
+    // Audio context, every block: the five knobs' contacts (Enaga's hal/encoders.c: the same pins, both high at rest).
+    void read_contacts() {
+#ifdef __TMS320C6X__
+        const uint32_t g3 = *reinterpret_cast<const volatile uint32_t *>(0x01E26048u) >> 16;   // GPIO IN_DATA23: bank 3
+        const uint32_t g5 = *reinterpret_cast<const volatile uint32_t *>(0x01E26070u) >> 16;   // IN_DATA45: bank 5
+        const uint32_t now = (g3 >> 10 & 1u) << 3 | (g3 >> 12 & 1u) << 2 | (g3 >> 14 & 3u) | (g5 & 1u) << 5 | (g5 >> 2 & 1u) << 4 |
+                             (g5 >> 4 & 1u) << 7 | (g5 >> 5 & 1u) << 6 | (g5 >> 7 & 3u) << 8;
+        if (now == contacts_now_) return;            // (nearly always)
+        contacts_now_ = now;
+        const uint32_t at = enaga::ms();
+        for (int e = 0; e < 5; e++) {
+            const uint32_t phase = now >> (2 * e) & 3u;
+            if (phase != 3) contact_at_[e] = at ? at : 1;
+            const int d = contacts_[e].read(phase);
+            if (d) detents_.put(e, d, at);
+        }
+#endif
     }
     void flush_flips(uint32_t now_ms) {                // (update(): a reading held back and nothing after: the hand's)
         KnobTurn t;
@@ -5288,6 +5321,7 @@ public:
         song_clock_.poll();                    // (Enaga's clock starts as the first step is heard: app/lead.hpp)
         ahead_.main_alive();
         if (exporting_ == kExporting) { now_ = ms; run_export(); return; }
+        take_detents(ms);
         flush_flips(ms);                       // (a knob reading held back: taken now if nothing came after)
         groove_.set_meters(true, mode_ == kOverview);   // (the bar at the top is always there; the mix's in GLOBAL only)
         if (mode_ == kPlaying && bank_ >= 0 && bank_ < 4 && step_held_ < 0) menu_group_ = bank_;   // (opened again there)
@@ -5625,7 +5659,7 @@ public:
         if (mode_ == kSampling || mode_ == kChoosePad || mode_ == kHelp) return false;
         for (int i = 0; i < kTrackCount; i++)
             if (trk_held_[i] && now_ - trk_since_[i] >= kLongMs) {
-                *out = {groove_.muted_now(kTrackOrder[i]) ? "PLAY:ON ENTEND" : "STOP:MUET", mode_ == kOverview || groove_.solo() == kTrackOrder[i] ? "TENU~ENCORE:FIN SOLO" : "VALUE:VOLUME"};
+                *out = {groove_.muted_now(kTrackOrder[i]) ? "PLAY:ON ENTEND" : "STOP:MUET", groove_.soloed(kTrackOrder[i]) ? "TENU~ENCORE:FIN SOLO" : mode_ == kOverview ? "TENU~ENCORE:SOLO" : "VALUE:VOLUME"};
                 return true;
             }
         if (step_held_ >= 0 && on_track() && now_ - step_since_ >= kLongMs) {
@@ -5680,8 +5714,8 @@ public:
     // What the top showed that the band hides (the track, its volume, the tempo, a STEP's NOTE +1): changed, the usual
     // top comes back a moment.
     bool band_result() {
-        const uint32_t now = uint32_t(track_) | uint32_t(groove_.mix(track_, kMixVolume) + 200) << 4 | uint32_t(tempo_) << 14 | uint32_t(groove_.silent(track_)) << 24 |
-                             uint32_t(groove_.solo() + 1) << 25 | uint32_t(mode_ == kOverview) << 29;
+        const uint32_t now = (uint32_t(track_) | uint32_t(groove_.mix(track_, kMixVolume) + 200) << 4 | uint32_t(tempo_) << 14 | uint32_t(groove_.silent(track_)) << 24 |
+                             uint32_t(mode_ == kOverview) << 29) ^ groove_.solos() * 2654435761u;
         if (now != band_seen_ || arrow_at_ != band_arrow_) {
             if (band_seen_ != 0 && (arrow_at_ || now != band_seen_)) band_back_at_ = now_ + 1500;
             band_seen_ = now, band_arrow_ = arrow_at_;
@@ -5719,17 +5753,21 @@ public:
     void draw_band(enaga::Canvas &canvas, const Band &b, bool held, bool playing) {
         canvas.rect(0, 0, 128, 16, 0);
         band_line(canvas, 1, 1, b.one);
-        const int solo = mode_ == kPlaying && !held ? solo_place() : -1;
-        if (solo >= 0 && !bank_shown()) {              // the grid, a SOLO on: how to end it, in place of the second line
+        const uint32_t solos = (mode_ == kPlaying || mode_ == kOverview) && !held ? groove_.solos() : 0;
+        if (solos && !bank_shown()) {                  // the grid or GLOBAL, a SOLO on: how to end it, in place of the second line
             char two[22];
-            const char *s = tr("TRK1=FIN SOLO");
+            int only = 0;
+            for (int i = 0; i < kTrackCount; i++) if (groove_.soloed(kTrackOrder[i])) only = i;
+            const bool one = !(solos & (solos - 1));
+            const char *s = tr(one ? "TRK1=FIN" : "TRK=OTE");
             int n = 0;
             for (; s[n] && n < 21; n++) two[n] = s[n];
-            two[n] = 0, two[3] = char('1' + solo);
+            two[n] = 0;
+            if (one) two[3] = char('1' + only);
             band_line(canvas, 1, 9, two);
         } else band_line(canvas, 1, 9, b.two);
         if (held) return;
-        if (solo >= 0) canvas.rect(97, 8, 31, 9, 15), solo_text(canvas, 98, 9, solo, 0);
+        const int left = solos ? solo_sign(canvas, mode_ == kOverview ? 113 : 128, 8, 15, 0) : 128;   // (GLOBAL: the tempo at its right)
         if (export_state_ != 0 || live_armed_ || recording_) {   // REC, the recording of what comes out: a blinking dot
             if (live_armed_ || (now_ / 300) % 2) canvas.rect(119, 2, 5, 5, 15), canvas.rect(118, 3, 7, 3, 15), canvas.rect(120, 1, 3, 7, 15);
         } else if (playing) {
@@ -5737,18 +5775,24 @@ public:
         } else {
             canvas.rect(118, 1, 6, 6, 15);
         }
-        if (chip_) draw_chip(canvas, mode_ == kOverview ? 107 : solo >= 0 ? 86 : 117, 8, 15, 0);
+        if (chip_) draw_chip(canvas, solos ? left - 11 : mode_ == kOverview ? 107 : 117, 8, 15, 0);
         if (mode_ == kOverview) tiny_number(canvas, 127, 10, tempo_, 15);   // (elsewhere only when it changes, simon)
     }
-    // The track in SOLO, as its TRK pad (0 to 6), or -1; and its sign, SOLO and that pad's number: never forgotten on stage.
-    int solo_place() const {
-        for (int i = 0; i < kTrackCount; i++) if (groove_.solo() == kTrackOrder[i]) return i;
-        return -1;
-    }
-    void solo_text(enaga::Canvas &canvas, int x, int y, int place, uint8_t grey) {
-        const char number[2] = {char('1' + place), 0};
-        say(canvas, x, y, "SOLO", grey);
-        say(canvas, x + 24, y, number, grey);
+    // The sign of a SOLO, the same on every screen, ending at `right`: SOLO and the TRK pads in it (up to three: large), never
+    // forgotten on stage. Returns where it starts.
+    int solo_sign(enaga::Canvas &canvas, int right, int y, uint8_t ground, uint8_t ink) {
+        int count = 0;
+        for (int i = 0; i < kTrackCount; i++) count += groove_.soloed(kTrackOrder[i]);
+        const int x = right - (count <= 3 ? 25 + 6 * count : 26 + 4 * count);
+        canvas.rect(x, y, right - x, 9, ground);
+        say(canvas, x + 1, y + 1, "SOLO", ink);
+        for (int i = 0, at = x + 25; i < kTrackCount; i++) {
+            if (!groove_.soloed(kTrackOrder[i])) continue;
+            const char number[2] = {char('1' + i), 0};
+            if (count <= 3) say(canvas, at, y + 1, number, ink), at += 6;
+            else tiny_number(canvas, at + 3, y + 2, i + 1, ink), at += 4;
+        }
+        return x;
     }
     // The processor nearly full (chip_): a chip and its legs, 9 by 9, still; nothing at all the rest of the time.
     void draw_chip(enaga::Canvas &canvas, int x, int y, uint8_t ink, uint8_t under) {
@@ -5788,7 +5832,7 @@ public:
             if (recording_ && (now_ / 250) % 2) canvas.rect(17, 3, kIconSize, kIconSize, 15);   // REC: the icon blinks
         }
         const bool hushed = !global && groove_.silent(track_);
-        const bool solo = !global && groove_.solo() >= 0;   // (this track's or another's: its number says)
+        const bool solo = groove_.solos() != 0;         // (this track's or another's: the numbers say)
         const char *title = global ? "GLOBAL" : track_title(groove_, track_);
         if (step_held_ >= 0 && mode_ == kTrack && arrow_at_ && now_ - arrow_at_ < 1500) title = arrow_text_;
         if (!global && step_held_ >= 0 && mode_ == kPlaying)   // the note editor: its page, where the track's name was
@@ -5803,7 +5847,8 @@ public:
         const uint8_t ink = hushed ? 15 : 0, under = hushed ? 4 : 15;
         canvas.rect(box, 0, 128 - box, 16, under);
         if (global) {
-            say_mid(canvas, 97, 2, title, ink);
+            if (solo) solo_sign(canvas, 126, 1, 0, 15);
+            else say_mid(canvas, 97, 2, title, ink);
             float l, r;
             groove_.take_master(&l, &r);
             volume_bar(canvas, 69, 55, groove_.volume(), kVolumeMax, l > r ? l : r, ink, under);
@@ -5816,10 +5861,10 @@ public:
             const int v = groove_.mix_now(track_, kMixVolume);
             const bool turned = volume_track_ == track_ && int32_t(volume_until_ - now_) > 0;
             if ((hushed || solo) && !turned) {
-                canvas.rect(solo ? 95 : 99, 3, solo ? 32 : 26, 10, ink);
-                if (solo) solo_text(canvas, 96, 4, solo_place(), under);
-                else say(canvas, 100, 4, "MUET", under);
-                if (chip_) draw_chip(canvas, solo ? 84 : 88, 3, ink, under);
+                int left = 99;
+                if (solo) left = solo_sign(canvas, 127, 3, ink, under);
+                else canvas.rect(99, 3, 26, 10, ink), say(canvas, 100, 4, "MUET", under);
+                if (chip_) draw_chip(canvas, left - 11, 3, ink, under);
             } else {
                 volume_bar(canvas, 92, 33, v, kTrackVolumeMax, g > 1e-3f ? m / g : 0.0f, ink, under);
                 if (chip_ && !turned) draw_chip(canvas, 116, 0, ink, under);
@@ -5837,7 +5882,7 @@ public:
             }
         }
         // Another track off, or a SOLO: the box's edge cut in dashes, on every screen.
-        bool others = groove_.solo() >= 0;
+        bool others = groove_.solos() != 0;
         for (int t = 0; t < kTrackCount; t++) others = others || (t != track_ && groove_.muted_now(t));
         if (others && !hushed) for (int x = box; x < 128; x += 4) canvas.rect(x, 15, 2, 1, 0);
     }
@@ -6095,6 +6140,7 @@ public:
 
     // The block is filed with its ticks and input, and the one filed kAheadBlocks blocks ago plays (app/ahead.hpp).
     void audio(const float *in, float *out, uint32_t frames) override {
+        read_contacts();
         if (audio_off_) {                          // the export has the groove
             for (uint32_t i = 0; i < 2 * frames; i++) out[i] = 0.0f;
             return;
@@ -6812,7 +6858,7 @@ private:
             icon(canvas, 2, y, track_icon(groove_.kind(t)), kIconSize, grey);
             if (groove_.muted_now(t)) canvas.rect(0, y + 5, 24, 1, 15);   // crossed out
             if (groove_.paused(t)) for (int x = 0; x < 24; x += 4) canvas.rect(x, y + 5, 2, 1, 15);   // paused: dashed
-            if (groove_.solo() == t) { canvas.rect(0, y - 1, 2, 13, 15); canvas.rect(22, y - 1, 2, 13, 15); }   // SOLO: framed
+            if (groove_.soloed(t)) { canvas.rect(0, y - 1, 2, 13, 15); canvas.rect(22, y - 1, 2, 13, 15); }   // SOLO: framed
             const char number[2] = {char('1' + i), 0};       // as on the upper pads: TRK 1 to 7
             say(canvas, 15, y + 2, number, grey);
             {                                          // the vu-meter: up at once, down slowly
@@ -6909,18 +6955,19 @@ private:
         show_text("BLOC COLLE");
     }
 
-    // GLOBAL + a TRK pad (held: the grid too, no menu open): held, SOLO, always (only this track heard, whatever is muted; held again on it: the solo
-    // ends); tapped, its track off or on again (a tap during a solo first ends the solo). Live only: never recorded
-    // (simon).
+    // A TRK pad held, in GLOBAL and on the grid with no menu open: that track in SOLO, whatever is muted; another held, that one
+    // too (simon), held together or in turn; held again, only that one out; the last one out, the mutes as they were. Tapped
+    // in GLOBAL: its track off or on again (during a solo: all the solos end). Live only: never recorded (simon).
     void mute_track(int i, bool held) {
         const int t = kTrackOrder[i];
+        const uint32_t was = groove_.solos();
         if (held) {
-            const bool again = groove_.solo() == t;
-            groove_.set_solo(again ? -1 : t);
-            show_text(again ? "FIN DU SOLO" : "SOLO");
+            solo_was_ = was, solo_by_ = i;
+            groove_.set_solos(was ^ 1u << t);
+            show_text(groove_.soloed(t) ? "SOLO" : groove_.solos() ? "SOLO: ENLEVEE" : "FIN DU SOLO");
             return;
         }
-        if (groove_.solo() >= 0) { groove_.set_solo(-1); show_text("FIN DU SOLO"); return; }
+        if (was) { groove_.set_solos(0); show_text("FIN DU SOLO"); return; }
         const bool off = !groove_.muted(t);
         groove_.set_muted(t, off);
         show_text(off ? "MUET" : "ON ENTEND");
@@ -8826,6 +8873,11 @@ private:
     uint32_t now_ = 0;
     uint32_t overs_seen_ = 0, clip_until_ = 0;       // VALUE's red flash (the end of the mix held down)
     Knob knob_[5];                      // the knobs: how fast they turn just now
+    Contacts contacts_[5];              // audio context: their contacts, and the detents seen there
+    uint32_t contacts_now_ = 0;
+    volatile uint32_t contact_at_[5] = {};
+    Detents detents_;
+    uint32_t updated_at_ = 0;
     int fast_ = 1, tempo_fast_ = 1;
     bool full_ = false;                 // spun flat out: to the end
     // The knobs' test (F3 help, A-D turned): the last readings, as the unit sent them and as taken.
@@ -8959,7 +9011,8 @@ private:
     bool trk_again_[kTrackCount] = {};         // a TRK pad pressed on the track already chosen (let go: its menus)
     bool trk_used_[kTrackCount] = {}, trk_turned_[kTrackCount] = {};   // a TRK pad's press done something / a knob
     int trk_back_[kTrackCount] = {};                                      // the track chosen before it
-    int solo_by_ = -1, solo_was_ = -1;       // the TRK whose hold just made or ended a solo on the grid, and the solo before
+    int solo_by_ = -1;                       // the TRK whose hold just put its track in solo or took it out, and the solos before
+    uint32_t solo_was_ = 0;
     uint32_t trk_since_[kTrackCount] = {};
     bool func_used_ = false, help_func_ = false;
     uint32_t func_since_ = 0;

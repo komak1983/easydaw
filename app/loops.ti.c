@@ -1688,17 +1688,24 @@ void easydaw_saturate(float *restrict x, uint32_t n, float drive, float *restric
     sums[0] += in, sums[1] += out;
 }
 
-// The master's SATURATION: the same curve off its centre (bias: one side rounds first, a tube's even harmonics, heard long
-// before the peaks are flattened), some of the driven sound past it (clean: the hits keep their top); sums as above.
-void easydaw_saturate_tube(float *restrict x, uint32_t n, float drive, float bias, float clean, float *restrict sums) {
-    const float rest = enaga_soft_clip(bias);
-    float in = 0.0f, out = 0.0f;
+// The master's SATURATION, a tube stage: the lows apart in `lows`, clean (a one-pole and what it leaves: added back they make
+// the sound again, in phase); the rest driven, each side rounding on its own without a corner (the lower one sooner: even
+// harmonics), some of it past the curve, then its highs a little rounder. state = {low, high}; set = {drive, the knee up, down,
+// clean, how open the highs are, the lows' one-pole}; sums as above, of what is driven.
+void easydaw_saturate_tube(float *restrict x, float *restrict lows, uint32_t n, float *restrict state, const float *restrict set,
+                           float *restrict sums) {
+    const float drive = set[0], up = set[1], down = set[2], clean = set[3], open = set[4], shut = 1.0f - set[4], al = set[5], bl = 1.0f - set[5];
+    float low = state[0], lp = state[1], in = 0.0f, out = 0.0f;
     for (uint32_t i = 0; i < n; i++) {
-        const float v = x[i], u = v * drive, y = enaga_soft_clip(u + bias) - rest + clean * u;
+        low = al * x[i] + bl * low;
+        const float v = x[i] - low, u = v * drive, k = u > 0.0f ? up : down;
+        const float w = u * rough_reciprocal(1.0f + k * enaga_abs(u)) + clean * u;
+        lp = open * w + shut * lp;
         in += enaga_abs(v);
-        out += enaga_abs(y);
-        x[i] = y;
+        out += enaga_abs(lp);
+        lows[i] = low, x[i] = lp;
     }
+    state[0] = low, state[1] = lp;
     sums[0] += in, sums[1] += out;
 }
 

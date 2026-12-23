@@ -98,71 +98,63 @@ void Color::process(float *left, float *right, uint32_t frames, int vowel, int r
     }
 }
 
+constexpr float kSatLowG = 0.0321f;                    // 1 - e^(-2 pi 250 / 48000): under 250 Hz, SATURATION's clean lows
+
 // SATURATION's knob turned: the block through the last one's curve, at its gain, fading out (this block's fades in: a throw
-// clicked). Out of process(), which stays small in the cache: only while the knob moves.
-__attribute__((noinline)) void Mastering::sat_before(const float *left, const float *right, const float *low_l, const float *low_r,
-                                                     uint32_t m, float kept) {
+// clicked). Out of process(), which stays small in the cache: only while the knob moves. lows: room for the loop's.
+__attribute__((noinline)) void Mastering::sat_before(const float *left, const float *right, float *lows, uint32_t m) {
     float unused[2] = {0.0f, 0.0f};
     for (int s = 0; s < 2; s++) {
-        float *const old = sat_old_[s];
-        copy_sound(old, s ? right : left, m);
-        if (sat_gain_ >= 0.0f) easydaw_saturate_tube(old, m, sat_drive_, sat_bias_, sat_clean_, unused);
-        enaga_mix(old, s ? low_r : low_l, int(m), kept * sat_drive_);
+        float st[2] = {sat_state_[s][0], sat_state_[s][1]};
+        copy_sound(sat_old_[s], s ? right : left, m);
+        easydaw_saturate_tube(sat_old_[s], lows, m, st, sat_set_, unused);
     }
-    const float was = sat_gain_ >= 0.0f ? sat_gain_ : 1.0f;   // (coming in: the sound as it was)
-    easydaw_ramp2(sat_old_[0], sat_old_[1], m, was, -was / float(m));
+    easydaw_ramp2(sat_old_[0], sat_old_[1], m, sat_gain_, -sat_gain_ / float(m));
 }
 
 void Mastering::process(float *left, float *right, uint32_t frames, int low, int high, int comp, int limit) {
     using namespace enaga::dsp;
-    // SATURATION (the old LIMITEUR), first (simon: the compressor last, just before the limiter): its own gain (below),
-    // into a tape-like curve (u - 4/27 u^3, flat past 1.5: gritty when pushed); then brought back to
-    // the level that came in (the average heard, measured on both sides), never above it: never louder (a child,
-    // with headphones). At 0, nothing.
+    // SATURATION (the old LIMITEUR), first (simon: the compressor last, just before the limiter): a tube stage. The lows pass
+    // clean, at their own level (simon: a distortion is for the highs, the basses less, and some of the clean sound through);
+    // the rest is driven, then brought back to the level it came in at (the average heard, measured on both sides), never
+    // above it: never louder (a child, with headphones). At 0, nothing.
     limit_now_ += (float(limit) - limit_now_) * eased(0.2f, frames);   // (glided over a few blocks: a recorded step never jumps)
     if (limit == 0 && limit_now_ < 0.05f) limit_now_ = 0.0f;
-    if (limit_now_ > 0.0f) {
-        // Heard from the first notches, evenly to the top (simon: nothing until half way, then it crushed): x2.1 at a quarter,
-        // x4 half way, x7.5 at three quarters, x13 at the top; the curve off its centre as it drives, and a fifth of the
-        // sound past it (easydaw_saturate_tube): the grain first, the hits less flattened.
-        const float x = limit_now_ * (1.0f / 127.0f), drive = exp2(3.7f * x * (1.2f - 0.2f * x));
-        const float bias = 0.75f * x * (1.5f - 0.5f * x), clean = 0.2f * x;
-        const bool moving = enaga_abs(drive - sat_drive_) > 0.001f * drive;   // (the knob turned, or its step recorded)
-        // The lows (under about 120 Hz) mostly kept out of it (simon: it saturated at once on the bass): 70 % of them
-        // taken off before the curve and given back after, clean.
-        constexpr float kSatLowG = 0.0156f, kSatLowKept = 0.7f;   // (1 - e^(-2 pi 120 / 48000))
-        float lows[2][kRenderFrames];
-        const uint32_t m = frames <= kRenderFrames ? frames : 0;   // (a block at most: always, from mix)
-        for (int s = 0; s < 2 && m > 0; s++) {
-            enaga_one_pole p = {sat_low_[s]};
-            easydaw_one_pole_to(s ? right : left, lows[s], m, &p.y, kSatLowG);
-            sat_low_[s] = p.y - p.y == 0.0f ? p.y : 0.0f;
-            enaga_mix(s ? right : left, lows[s], int(m), -kSatLowKept);
+    if (limit_now_ > 0.0f && frames <= kRenderFrames) {
+        // Heard from the first notches, evenly to the top (simon: nothing until half way, then it crushed): x3.5 at a
+        // quarter, x7 half way, x32 at the top, of a sound without its lows.
+        const float x = limit_now_ * (1.0f / 127.0f), first = x < 0.15f ? x * 6.667f : 1.0f, knee = 0.8f * first * (0.3f + 0.7f * x);
+        const float set[6] = {exp2(0.7f * first + 4.3f * x), 0.2f * knee, knee, 0.25f * x, 1.0f - 0.45f * x, kSatLowG};
+        if (sat_gain_ < 0.0f) {                        // (coming in: from the sound as it was)
+            sat_gain_ = 1.0f, sat_set_[0] = 1.0f, sat_set_[1] = sat_set_[2] = sat_set_[3] = 0.0f, sat_set_[4] = 1.0f, sat_set_[5] = kSatLowG;
+            sat_state_[0][0] = sat_state_[0][1] = sat_state_[1][0] = sat_state_[1][1] = 0.0f;
         }
-        if (moving && m > 0) sat_before(left, right, lows[0], lows[1], m, kSatLowKept);
+        const bool moving = enaga_abs(set[0] - sat_set_[0]) > 0.001f * set[0];   // (the knob turned, or its step recorded)
+        float lows[2][kRenderFrames];
+        if (moving) sat_before(left, right, lows[0], frames);
         float sums[2] = {0.0f, 0.0f};
-        easydaw_saturate_tube(left, frames, drive, bias, clean, sums);   // (loops.ti.c)
-        easydaw_saturate_tube(right, frames, drive, bias, clean, sums);
-        if (m > 0) {                                   // (given back at the curve's own gain for a soft sound: the level below
-            enaga_mix(left, lows[0], int(m), kSatLowKept * drive);   // brings both back together)
-            enaga_mix(right, lows[1], int(m), kSatLowKept * drive);
+        for (int s = 0; s < 2; s++) {
+            float *const st = sat_state_[s];
+            easydaw_saturate_tube(s ? right : left, lows[s], frames, st, set, sums);   // (loops.ti.c)
+            if (!(st[0] - st[0] == 0.0f) || !(st[1] - st[1] == 0.0f)) st[0] = st[1] = 0.0f;
         }
         const float in = sums[0], out = sums[1];
         const float off = limit_now_ - float(limit), quick = off > 2.0f || off < -2.0f ? 1.0f : eased(0.15f, frames);   // (still gliding: its level follows at once)
         sat_in_ += quick * (in - sat_in_);                    // about 20 ms, block by block
         sat_out_ += quick * (out - sat_out_);
-        float want = sat_out_ > 1e-6f ? sat_in_ / sat_out_ : 1.0f / drive;
+        float want = sat_out_ > 1e-6f ? sat_in_ / sat_out_ : 1.0f / set[0];
         want = want > 1.0f ? 1.0f : want;
-        // The same average, squarer, sounds louder (simon: it boosted): a little under it at the top (-2.3 dB; half way
-        // it was 2 dB down, and hid what it did).
-        want *= 1.0f / (1.0f + 0.3f * x * x);
-        const float from = moving && m > 0 ? 0.0f : sat_gain_ < 0.0f ? want : sat_gain_;
+        // The same average, denser, sounds louder (simon: it boosted): a little under it at the top (-1 dB).
+        want *= 1.0f / (1.0f + 0.12f * x * x);
+        const float from = moving ? 0.0f : sat_gain_;
         easydaw_ramp2(left, right, frames, from, (want - from) / float(frames ? frames : 1));
-        if (moving && m > 0) enaga_mix(left, sat_old_[0], int(m), 1.0f), enaga_mix(right, sat_old_[1], int(m), 1.0f);
-        sat_gain_ = want, sat_drive_ = drive, sat_bias_ = bias, sat_clean_ = clean;
+        enaga_mix(left, lows[0], int(frames), 1.0f), enaga_mix(right, lows[1], int(frames), 1.0f);
+        if (moving) enaga_mix(left, sat_old_[0], int(frames), 1.0f), enaga_mix(right, sat_old_[1], int(frames), 1.0f);
+        sat_gain_ = want;
+        for (int k = 0; k < 6; k++) sat_set_[k] = set[k];
     } else {
         sat_in_ = sat_out_ = 0.0f;
-        sat_gain_ = -1.0f, sat_drive_ = 1.0f;
+        sat_gain_ = -1.0f;
     }
     // Always: a gentle low cut (6 dB an octave, about 60 Hz), so the deepest lows don't swell the mix.
     for (int s = 0; s < 2; s++) {                      // (Enaga's one-pole, block by block, taken off the sound)

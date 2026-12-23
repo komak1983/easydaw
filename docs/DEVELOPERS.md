@@ -232,6 +232,11 @@ the lead back (`Ahead::skip_past`, `take_lead`; host test `app/tests/ahead.cpp`)
 So `render_pending()` is not only at the top of `update()` and `draw()`: also in the middle of `lights()` and at the end of
 `update()`. Call it between any two pieces of work of a millisecond or so.
 
+A frame is the longest of them, and the easiest to miss: the load looks right (65 % on average), the jobs fit, and blocks go
+in bursts of 30 to 60 on one screen only. Ours painted a background of 12800 pixels and seven tracks in one go. We now call
+`render_pending()` between slices of the drawing (a track, a line, 8 rows of pixels). The same song, slowed in the emulator to
+the unit's load: 155 blocks lost in 6 s before, none after. Measure with a real song on every screen, not only on one.
+
 ### Enaga drops an app whose main loop stops for a second
 
 "APP NOT RESPONDING": the main loop stuck for more than 1 s. Work that takes 0.3 s in silence takes far longer under a

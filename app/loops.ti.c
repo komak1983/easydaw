@@ -1263,34 +1263,43 @@ float easydaw_crush(float *restrict x, uint32_t n, float held, int32_t *restrict
     return held;
 }
 
-// CRUNCH: driven, held every hold samples on fewer steps. right may be 0 (then hr unused).
-void easydaw_crunch(float *restrict x, float *restrict y, uint32_t n, float *restrict held_io, int32_t *restrict count_io,
-                    int32_t hold, float drive, float steps, float back) {
-    int32_t count = *count_io;
-    float held = held_io[0], hr = held_io[1];
-    if (y) {
-        for (uint32_t i = 0; i < n; i++) {
-            count += 1;
-            const int32_t fresh = count >= hold;
-            count = fresh ? 0 : count;
-            const float q = (float)(int32_t)(enaga_soft_clip(x[i] * drive) * steps) * back;
-            const float qr = (float)(int32_t)(enaga_soft_clip(y[i] * drive) * steps) * back;
-            held = fresh ? q : held;
-            hr = fresh ? qr : hr;
-            x[i] = held, y[i] = hr;
-        }
-    } else {
-        for (uint32_t i = 0; i < n; i++) {
-            count += 1;
-            const int32_t fresh = count >= hold;
-            count = fresh ? 0 : count;
-            const float q = (float)(int32_t)(enaga_soft_clip(x[i] * drive) * steps) * back;
-            held = fresh ? q : held;
-            x[i] = held;
-        }
+// CRUNCH, a guitar's fuzz, in two loops. First the lows apart in `lows`, clean (a one-pole and what it leaves: added back, the
+// sound again, in phase); returns the energy of the rest, which the drive is set by.
+float easydaw_fuzz_split(float *restrict x, float *restrict lows, uint32_t n, float *restrict low_io, float al) {
+    const float bl = 1.0f - al;
+    float low = *low_io, e = 0.0f;
+    for (uint32_t i = 0; i < n; i++) {
+        low = al * x[i] + bl * low;
+        const float v = x[i] - low;
+        e += v * v;
+        lows[i] = low, x[i] = v;
     }
-    held_io[0] = held, held_io[1] = hr;
-    *count_io = count;
+    *low_io = low;
+    return e;
+}
+// Then the rest: its top rounded, a gate that lets it die (under `floor`), pushed hard on a lopsided curve, its middle put back
+// (the last one-pole), a dark speaker behind; then the lows and some of the clean sound, all gliding across the block.
+// state = {the four one-poles}; set = {their coefficients (3), drive, lean, the curve at rest, floor, 1 / floor, level, its step,
+// clean, its step}. Returns the energy of the fuzz before `level`.
+float easydaw_fuzz(float *restrict x, const float *restrict lows, uint32_t n, float *restrict state, const float *restrict set) {
+    const float ap = set[0], ao = set[1], ad = set[2], g = set[3], lean = set[4], rest = set[5], floor = set[6], per = set[7];
+    const float bp = 1.0f - ap, bo = 1.0f - ao, bd = 1.0f - ad, dlevel = set[9], dclean = set[11];
+    float pre = state[0], dc = state[1], lp = state[2], lp2 = state[3], level = set[8], clean = set[10], e = 0.0f;
+    for (uint32_t i = 0; i < n; i++) {
+        const float v = x[i];
+        pre = ap * v + bp * pre;
+        const float a = enaga_abs(pre), k = a > floor ? 1.0f : a * per;
+        const float u = pre * k * g + lean;
+        const float w = u * rough_reciprocal(1.0f + enaga_abs(u)) - rest;
+        dc = ad * w + bd * dc;
+        lp = ao * (w - dc) + bo * lp;
+        lp2 = ao * lp + bo * lp2;
+        e += lp2 * lp2;
+        level += dlevel, clean += dclean;
+        x[i] = lows[i] + clean * v + level * lp2;
+    }
+    state[0] = pre, state[1] = dc, state[2] = lp, state[3] = lp2;
+    return e;
 }
 
 // RADIO's band: (tops - lows) * k.

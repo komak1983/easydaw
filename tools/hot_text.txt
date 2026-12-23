@@ -118,7 +118,8 @@ _ZN7easydaw6Groove12smooth_gainsEm
 _ZL10enaga_sqrtf
 easydaw_string_wave
 _ZN7easydaw6Groove13bass_settingsEi
-easydaw_crunch
+easydaw_fuzz_split
+easydaw_fuzz
 sqrt_d
 enaga_one_pole_process
 easydaw_croak
@@ -245,7 +246,7 @@ _ZN7easydaw10SliceVoice11render_tailEPfm
 _ZN7easydaw8MasterFx7processEPfS1_mi
 easydaw_gain_out
 enaga_scale
-_ZN7easydaw6Groove6crunchEPfmffPiS1_S1_S1_bS1_
+_ZN7easydaw6Groove6crunchEPfmffRNS0_9FuzzStateEb
 _ZN7easydaw6Groove8drum_nowEi
 easydaw_flute
 enaga_biquad_cascade

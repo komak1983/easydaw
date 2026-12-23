@@ -1434,6 +1434,23 @@ static void flange_near(float *restrict x, float *restrict y, uint32_t n, float 
     }
     *at_io = at, *fb_io = fb, *t_io = t;
 }
+// A drum's ANNEAU: over its lows, itself and itself times a sine, each gliding to its new level.
+void easydaw_ring_mod(float *restrict x, uint32_t n, float *restrict low_io, float *restrict phase_io, const float *restrict set) {
+    const float ddry = set[1], dwet = set[3], inc = set[4], a = set[5], keep = 1.0f - set[5];
+    float dry = set[0], wet = set[2], low = *low_io, phase = *phase_io;
+#pragma MUST_ITERATE(1)
+    for (uint32_t i = 0; i < n; i++) {
+        const float v = x[i];
+        low = low * keep + v * a;
+        const float high = v - low;
+        x[i] = low + high * (dry + wet * sin01(phase));
+        phase += inc;
+        phase = phase >= 1.0f ? phase - 1.0f : phase;
+        dry += ddry, wet += dwet;
+    }
+    *low_io = low, *phase_io = phase;
+}
+
 void easydaw_flange(float *x, float *y, uint32_t n, float *buf, float *buf2, uint32_t *at, float *state, float df,
                     float dt) {
     float fb = state[0], t = state[1];
@@ -1685,15 +1702,45 @@ void easydaw_drive(float *restrict x, uint32_t n, float d, float dd, float b, fl
     }
 }
 
-// DISTO: driven into the tape curve; sums[0] += |in|, sums[1] += |out|.
-void easydaw_saturate(float *restrict x, uint32_t n, float drive, float *restrict sums) {
-    float in = 0.0f, out = 0.0f;
+// DISTO, an overdrive: the lows apart (a one-pole and what it leaves), the rest rounded, both sides the same, then its top a
+// little (a one-pole), at a gain gliding across the block, and the lows back under it, clean. state = {low, high}; set = {drive,
+// knee, clean, how open the highs are, the lows' one-pole, gain, its step}; sums: added to, the level of the rest in and out.
+void easydaw_overdrive(float *restrict x, uint32_t n, float *restrict state, const float *restrict set, float *restrict sums) {
+    const float drive = set[0], knee = set[1], clean = set[2], open = set[3], shut = 1.0f - set[3], al = set[4], bl = 1.0f - set[4], dg = set[6];
+    float low = state[0], lp = state[1], g = set[5], in = 0.0f, out = 0.0f;
     for (uint32_t i = 0; i < n; i++) {
-        const float v = x[i], y = enaga_soft_clip(v * drive);
+        low = al * x[i] + bl * low;
+        const float v = x[i] - low, u = v * drive;
+        const float w = u * rough_reciprocal(1.0f + knee * enaga_abs(u)) + clean * u;
+        lp = open * w + shut * lp;
         in += enaga_abs(v);
-        out += enaga_abs(y);
-        x[i] = y;
+        out += enaga_abs(lp);
+        g += dg;
+        x[i] = low + g * lp;
     }
+    state[0] = low, state[1] = lp;
+    sums[0] += in, sums[1] += out;
+}
+
+// DISTO OSC, a bass amp: the bass itself, clean, and beside it a tube that rounds its lower side sooner (even harmonics: the
+// growl), without its lows (they stay the clean one's), through a speaker (two one-poles). state = {the tube's lows, speaker 1, 2,
+// drive, gain, clean}, the last three gliding by set's steps; set = {the lows' one-pole, the speaker's, steps of drive, gain,
+// clean}; sums: added to, the level in and the tube's.
+void easydaw_bass_amp(float *restrict x, uint32_t n, float *restrict state, const float *restrict set, float *restrict sums) {
+    const float al = set[0], bl = 1.0f - set[0], as = set[1], bs = 1.0f - set[1], dd = set[2], dg = set[3], dc = set[4];
+    float low = state[0], s1 = state[1], s2 = state[2], drive = state[3], gain = state[4], clean = state[5], in = 0.0f, out = 0.0f;
+    for (uint32_t i = 0; i < n; i++) {
+        const float v = x[i], u = v * drive, k = u > 0.0f ? 0.8f : 2.0f;
+        const float w = u * rough_reciprocal(1.0f + k * enaga_abs(u));
+        low = al * w + bl * low;
+        s1 = as * (w - low) + bs * s1;
+        s2 = as * s1 + bs * s2;
+        in += enaga_abs(v);
+        out += enaga_abs(s2);
+        drive += dd, gain += dg, clean += dc;
+        x[i] = clean * v + gain * s2;
+    }
+    state[0] = low, state[1] = s1, state[2] = s2;
     sums[0] += in, sums[1] += out;
 }
 

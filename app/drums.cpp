@@ -254,7 +254,7 @@ EASYDAW_STEP_CODE void DrumVoice::trigger(float velocity, float ratio, float len
         const float hz = 150.0f * exp2(7.0f * clamp(filter, 0.0f, 1.0f));
         lp_g_ = 1.0f - exp(-2.0f * pi * hz / kRate);
     }
-    lp1_ = lp2_ = 0.0f;
+    lp1_ = lp2_ = drive_mem_[0] = drive_mem_[1] = 0.0f;
     lp_hz_ = filter >= 0.999f ? 18000.0f : 150.0f * exp2(7.0f * clamp(filter, 0.0f, 1.0f));
     env_amount_ = clamp(envelope, 0.0f, 1.0f);
     env_ = 1.0f;
@@ -608,9 +608,12 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
     if (playing_kit_ == 1) { enaga_soft_clip_buffer(body, n, 1.7f); enaga_scale(body, n, 0.8f); }
     if (drive_ > 0.0f && n > 0) {                      // DISTO SON, no louder than without (a soft hat came out 6 dB up)
         const float before = easydaw_energy(body, uint32_t(n));
-        enaga_soft_clip_buffer(body, n, 1.0f + 4.0f * drive_);
-        enaga_scale(body, n, 1.0f / (1.0f + 1.5f * drive_));
-        const float same = drive_same_.follow(before, easydaw_energy(body, uint32_t(n)), 2 * uint32_t(n));
+        // The tracks' DISTO (Groove::shape): an overdrive, the lows under 180 Hz clean.
+        const float push = 1.0f + drive_ * (5.0f + 24.0f * drive_);
+        const float set[7] = {push, drive_ < 0.125f ? 8.0f * drive_ : 1.0f, 0.03f, 0.95f - 0.25f * drive_, 0.0460f, (1.0f + 0.5f * push) / push, 0.0f};
+        float sums[2] = {0.0f, 0.0f};
+        easydaw_overdrive(body, uint32_t(n), drive_mem_, set, sums);   // (loops.ti.c)
+        const float same = (1.0f - 0.2f * drive_) * drive_same_.follow(before, easydaw_energy(body, uint32_t(n)), 2 * uint32_t(n));   // (flatter: a little less)
         easydaw_ramp(body, uint32_t(n), drive_back_, (same - drive_back_) / float(n));
         drive_back_ = same;
     }

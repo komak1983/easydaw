@@ -81,6 +81,8 @@ private:
     ChipVoice chip_v_;                        // 8B BASSE: the 8 BITS voice (chip.hpp)
     const ChipSet *chip_set_ = nullptr;
     void render_string(float *out, uint32_t frames);   // CONTREBAS
+    float tube_[6] = {}, tube_in_ = 0.0f, tube_out_ = 0.0f;   // DISTO OSC: the amp's state (loops.ti.c), its level in and out
+    void amp_stage(float *x, uint32_t n, float amount);
     void render_synth(float *out, uint32_t frames);   // the synthesized basses, a block at a time through Enaga's oscillators and filter
     enaga_oscillator osc_{}, sub_osc_{}, sync_osc_{};
     float sync_ = 0.0f, width_ = 0.0f, sync_carry_ = 0.0f, pwm_ = 0.0f, sync_phase_ = 0.0f;

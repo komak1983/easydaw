@@ -1,4 +1,5 @@
 #include <chrono>
+#include <pthread.h>
 // The groove engine on a PC: python3 -B <sdk>/tools/host_test.py app
 // Renders the engine as audio() does, with the clock running, and checks when and how loud the drums play.
 // groove.wav (in app/build/host-test/) is there to listen to.
@@ -727,6 +728,72 @@ void every_check(Checks &t) {
         }
         t.above("a drum's FLANGER is heard", off[1], 0.1 * rms(out[0]));
         t.below("the kit's own settings start no drum's FLANGER", off[2], 0.01 * rms(out[0]));
+    }
+
+    // A drum's ANNEAU: nothing at 0 (whatever its note), heard and about as loud when turned; its note is the GAMME's.
+    {
+        Buffer out[4];
+        for (int k = 0; k < 4; k++) {
+            enaga::clock::stop();
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            if (k == 1) g.set_strip(kDrums, Groove::kDrumRing + 2 * kSnare + 1, 20);
+            if (k >= 2) g.set_strip(kDrums, Groove::kDrumRing + 2 * kSnare, k == 2 ? 64 : 127);
+            g.hit(kDrums, kSnare, 100);
+            out[k] = channel(run(g, 0.5), 0);
+        }
+        double off[4] = {};
+        for (int k = 1; k < 4; k++) {
+            Buffer d = out[k];
+            for (size_t i = 0; i < d.size(); i++) d[i] -= out[0][i];
+            off[k] = rms(d);
+        }
+        t.below("ANNEAU at 0: its note changes nothing", off[1], 1e-6);
+        t.above("a drum's ANNEAU is heard", off[2], 0.3 * rms(out[0]));
+        t.above("ANNEAU at its top: more", off[3], off[2]);
+        for (int k = 2; k < 4; k++) t.check("ANNEAU keeps the level", rms(out[k]) > 0.75 * rms(out[0]) && rms(out[k]) < 1.3 * rms(out[0]));
+        Groove g;
+        g.init();
+        t.check("NOTE ANNEAU: from its lowest note up five octaves", g.ring_midi(127) - g.ring_midi(0) == 60);
+        bool inside = true;
+        const uint32_t notes = g.comb_scale();
+        for (int v = 0; v <= 127; v++) inside = inside && (notes >> ((g.ring_midi(v) - g.ring_midi(0)) % 12) & 1u);
+        t.check("NOTE ANNEAU: the GAMME's notes only", inside);
+    }
+
+    // A song kept before ANNEAU: its PISTE and its blocks come back at their places.
+    {
+        static Groove g, was;
+        g.init(), was.init();
+        g.set_strip(kDrums, Groove::kDrumFlange + 3, 77), g.set_strip(kVoice, Groove::kRobotVoice, 12);
+        g.record_strip(kDrums, Groove::kDrumFlange + 15, 63, 41);
+        g.strip_flush();
+        std::vector<int8_t> old(Groove::strip_bytes(), int8_t(99));
+        constexpr int kOld = Groove::kStripOldLanes, kNew = Groove::kStripLanes;
+        for (int l = 0; l < kOld; l++) old[size_t(l)] = g.strip_memory()[l];
+        for (int i = 0; i < kOld * kMaxSteps; i++) old[size_t(kOld + i)] = g.strip_memory()[kNew + i];
+        Groove::widen_strip(old.data());
+        bool same = true;
+        for (uint32_t i = 0; i < Groove::strip_bytes(); i++) same = same && old[i] == g.strip_memory()[i];
+        t.check("STRIP.BIN before ANNEAU: widened", same);
+        // (BLOCS.BIN: the same file with ANNEAU's lanes taken out of each block)
+        g.set_step(kPiano, 3, 5, true);
+        g.record_strip(kBass, Groove::kLofi, 9, 55);
+        const uint32_t pages = (g.old_block_bytes(1) - g.old_block_bytes(2)) / 4, now = (g.block_bytes() - 16) / 4, before = (g.old_block_bytes(1) - 16) / 4;
+        std::vector<uint8_t> kept(g.block_memory(), g.block_memory() + g.block_bytes()), less(kept.begin(), kept.begin() + 16);
+        t.check("BLOCS.BIN before ANNEAU: its size", now - before == Groove::kNewBytes);
+        for (uint32_t b = 0; b < 4; b++) {
+            const uint8_t *p = kept.data() + 16 + b * now;
+            less.insert(less.end(), p, p + before - pages);
+            less.insert(less.end(), p + now - pages, p + now);
+        }
+        __builtin_memcpy(was.park_blocks(), less.data(), less.size());
+        was.widen_blocks(1);
+        bool back = true;
+        for (size_t i = 0; i < kept.size(); i++) back = back && was.block_memory()[i] == kept[i];
+        t.check("BLOCS.BIN before ANNEAU: widened", back);
+        t.check("BLOCS.BIN before ANNEAU: used", was.adopt_blocks());
     }
 
     // Held CLR gives back a setting's start: an 8 BITS instrument's are its own.
@@ -2383,6 +2450,54 @@ void every_check(Checks &t) {
         h.clear_pads(kBass);
         t.check("PERSO: a track's pads back on the song's", moved && !h.pads_moved(kBass) && h.note(kBass, 2) == bass && h.note(kPad, 7) == high - 12);
     }
+    {   // GLOBAL's automations on a loop of their own (VALUE in GLOBAL): longer than the block, over the blocks
+        Groove g;
+        g.init();
+        for (int st = 0; st < 16; st++) g.record_master_movement(kMasterFilter, st, st - 40);   // (the block's: 1 bar)
+        t.check("autos: the block's length as made", g.auto_bars() == 0 && g.master_steps() == 16);
+        g.set_auto_bars(8);
+        bool same = g.master_steps() == 128;
+        for (int st = 0; st < 128; st++) same = same && g.master_movement(kMasterFilter, st) == st % 16 - 40;
+        t.check("autos: longer, what was there goes round in it", same);
+        const Groove::Autos kept = g.autos();
+        const uint32_t serial = g.auto_serial();
+        for (int st = 0; st < 128; st++) g.record_master_movement(kMasterFilter, st, st - 64);
+        g.set_auto_bars(2);
+        g.set_auto_bars(8);
+        same = true;
+        for (int st = 0; st < 128; st++) same = same && g.master_movement(kMasterFilter, st) == st - 64;
+        t.check("autos: shorter and back, nothing lost", same && g.has_master_movements(kMasterFilter));
+        g.set_auto_bars(0);
+        t.check("autos: the block's own again", g.master_movement(kMasterFilter, 3) == -37);
+        g.set_auto_bars(8);
+        t.check("autos: its own kept meanwhile", g.master_movement(kMasterFilter, 100) == 36);
+        // Played: 9 bars over two blocks of one bar: the setting at each step.
+        g.copy_block(0, 1);
+        enaga::clock::set_tempo(240.0f);
+        enaga::clock::start();
+        int last = -1, wrong = 0, seen = 0, blocks = 0;
+        for (int b = 0; b < 4000 && seen < 9 * 16; b++) {
+            run(g, 0.005);
+            const int at = g.master_step();
+            if (at < 0 || at == last) continue;
+            wrong += g.master_played(kMasterFilter) != at - 64 || (last >= 0 && at != (last + 1) % 128);
+            blocks |= 1 << g.block();
+            last = at, seen++;
+        }
+        t.check("autos: played over the blocks, all along and round again", seen == 9 * 16 && wrong == 0 && blocks == 3);
+        enaga::clock::stop();
+        enaga::clock::set_tempo(120.0f);
+        g.clear_master_movements(kMasterFilter);
+        t.check("autos: cleared", !g.has_master_movements(kMasterFilter) && g.master_movement(kMasterFilter, 5) == kNoMovement);
+        g.restore_autos(kept, serial);
+        t.check("autos: put back (undo, the card)", g.auto_serial() == serial && g.auto_bars() == 8 && g.master_movement(kMasterFilter, 17) == -39);
+        g.clear_master_movements(kMasterFilter);
+        t.check("autos: a state's number is never used twice", g.auto_serial() > serial);
+        Groove::Autos bad = kept;
+        bad.bars = 3;
+        g.adopt_autos(&bad);
+        t.check("autos: a file that isn't one: none", g.auto_bars() == 0 && g.master_steps() == g.song_steps());
+    }
 
     // PENTE of the rolls (SON 4 of the drums): down, each hit softer; 64, all alike. The hits' loudness: kick energy.
     {
@@ -3968,7 +4083,7 @@ void same_song(Checks &t) {
 }
 }  // namespace
 
-int main() {
+int checks() {
     Checks t;
     every_check(t);
     same_song(t);
@@ -3994,4 +4109,16 @@ int main() {
         t.check("the undo list's: automations, steps 17-64, DECALE and STEP + A-D back", there());
     }
     return t.finish();
+}
+
+// (on a stack of its own: every_check keeps a hundred Grooves on it, more than the PC's 8 MB)
+int main() {
+    int result = 1;
+    pthread_attr_t large;
+    pthread_attr_init(&large);
+    pthread_attr_setstacksize(&large, 256u << 20);
+    pthread_t thread;
+    if (pthread_create(&thread, &large, [](void *out) -> void * { *static_cast<int *>(out) = checks(); return nullptr; }, &result) != 0) return 1;
+    pthread_join(thread, nullptr);
+    return result;
 }

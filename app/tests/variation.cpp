@@ -27,6 +27,8 @@ std::unique_ptr<Groove> made() {
         for (int i = 0; i < 48000; i++) g->voice_frames(v)[i] = 0.4f * std::sin(0.031f * float(i));
         g->set_voice_length(48000, v);
     }
+    const uint32_t cuts[kRows] = {0, 6000, 12000, 18000, 24000, 30000, 36000, 42000};
+    g->set_slices(cuts, 0);
     for (int r = 0; r < 3; r++) {
         for (int i = 0; i < 4800; i++) g->loop_frames(r)[i] = 0.4f * std::sin(0.023f * float(i));
         g->set_loop_length(r, 4800);
@@ -145,6 +147,26 @@ int main() {
                 t.below("KEY: the echoes let go", rest, 0.01);
             }
         }
+    }
+
+    // Two voices a note at most (simon), other notes as many as before; a repeat of another note finds no room when all play.
+    for (int track : {int(kVoice), int(kVoice2)}) {
+        auto g = made();
+        const int slot = voice_slot(track);
+        for (int i = 0; i < 5; i++) g->hit(track, 2, 100), g->release(track, 2), (void)played(*g, track, 0.03);
+        t.check("the same note five times: two voices at most", g->voices_sounding(slot) <= 2);
+        auto o = made();
+        for (int r = 0; r < 5; r++) o->hit(track, r, 100);
+        (void)played(*o, track, 0.03);
+        t.check("five notes: five voices", o->voices_sounding(slot) == 5);
+        auto e = made();
+        e->set_strip(track, Groove::kEchoRepeats, 40), e->set_strip(track, Groove::kEchoSteps, 8);
+        e->hit(track, 7, 100), e->release(track, 7);
+        (void)played(*e, track, 0.2);
+        e->set_strip(track, Groove::kEchoRepeats, 0);
+        for (int r = 0; r < 6; r++) e->hit(track, r, 100);
+        const Heard full = played(*e, track, track == kVoice ? 0.1 : 0.7);
+        t.check("ECHO MIDI, no room: the repeat left out, the notes stay", full.notes[7] == 0 && (track == kVoice || e->voices_sounding(slot) == 6));
     }
 
     // TOUS LES under a step: the drum's 8 repeats within one step; the choices there and back.

@@ -149,7 +149,7 @@ EASYDAW_STEP_CODE void PianoVoice::metal(float hz, float velocity, float length,
     const int s = at < 1.0f ? 0 : at < 2.0f ? 1 : 2;
     const float f = at - float(s);
     const float ring = clamp(length, 0.05f, 16.0f) * 1.5f * clamp(330.0f / hz, 0.35f, 1.6f);
-    const float open = 1.0f / (1000.0f * (0.4f + velocity) * bright * sqrt(bright) * (1.0f + 4.0f * hard_));   // 1 / the mallet's corner (Hz)
+    const float open = 1.0f / (1000.0f * (0.4f + velocity) * bright * sqrt(bright));   // 1 / the mallet's corner (Hz): DURETE (MARTEAU: the knock alone, below)
     decay_keep_ = keep(30.0f);                         // (the modes fade on their own)
     release_keep_ = keep(clamp(0.7f * length, 0.05f, 4.0f));   // let go, metal rings on (RELACHE, DECLIN: longer)
     float level[kResonators], power = 0.0f;
@@ -157,7 +157,7 @@ EASYDAW_STEP_CODE void PianoVoice::metal(float hz, float velocity, float length,
         const float ratio = kPlace[s][n] + (kPlace[s + 1][n] - kPlace[s][n]) * f, turns = dt_ * ratio, high = hz * ratio * open;
         level[n] = turns < 0.45f ? (kLoud[s][n] + (kLoud[s + 1][n] - kLoud[s][n]) * f) / (1.0f + high * high) : 0.0f;
         power += level[n] * level[n];
-        const float r = turns < 0.45f ? keep(ring * (kRing[s][n] + (kRing[s + 1][n] - kRing[s][n]) * f) / (1.0f + 3.0f * damp_ * ratio)) : 0.0f;   // AMORTI
+        const float r = turns < 0.45f ? keep(ring * (kRing[s][n] + (kRing[s + 1][n] - kRing[s][n]) * f) / (1.0f + 3.0f * damp_ * ratio + (ratio > 1.0f ? 0.35f * body_ * (ratio - 1.0f) : 0.0f))) : 0.0f;   // AMORTI; CORPS: wood, its upper modes short
         res_turns_[n] = turns, res_r_[n] = r;
         res_a_[n] = r * two_cos(turns);
         res_b_[n] = r * r;
@@ -172,7 +172,7 @@ EASYDAW_STEP_CODE void PianoVoice::metal(float hz, float velocity, float length,
         res_y1_[n] = l * res_r_[n] * sin_turns(res_turns_[n]);
         res_level_[n] = l;
     }
-    hammer_ = 0.05f * velocity * bright * (1.0f + 5.0f * hard_);   // the mallet's own knock
+    hammer_ = 0.05f * velocity * (bright + 130.0f * hard_ * hard_ + 15.0f * hard_);   // the mallet's own knock (MARTEAU: simon, it did as DURETE)
     hammer_lp_ = 0.0f;
 }
 

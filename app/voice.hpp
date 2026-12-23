@@ -96,7 +96,10 @@ public:
     }
     void lift(float k) { velocity_ *= k, lift_.start(k); }   // the same note, firmer (a pad's second press merged into it): glides
     void release() { if (gate_ != 0 && !once_) gate_ = 0, released_ = true; }   // a held note let go: RELACHE (not a one-shot)
-    void choke() { gate_ = 0, released_ = true, fall_ = 1.0f / (0.01f * 24000.0f); }   // gone in 10 ms (played again)
+    void choke() {   // gone in 10 ms (played again), one played once too (as its RELACHE: render_tail)
+        gate_ = 0, released_ = true, fall_ = 1.0f / (0.01f * 24000.0f);
+        if (!looping_ && grain_ <= 0.0f) once_ = true;
+    }
     bool active() const { return active_; }
     bool going() const { return active_ && !released_; }   // sounding and not let go
     uint32_t age() const { return age_ * 2; }   // (in 48 kHz frames: the voice runs at 24)

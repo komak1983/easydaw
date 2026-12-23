@@ -7,14 +7,14 @@
 
 const $ = (id) => document.getElementById(id);
 const unit = $("unit"), ctx = $("screen").getContext("2d"), image = ctx.createImageData(128, 128);
-let small = null;                                       // the machine's own little screen, the same picture
 const LED_PAD = 0, LED_VALUE = 19, LED_KEY = 64, LED_MAX = 10;
 const FUNC = 19, PLAY = 22, STOP = 29, STEP1 = 32;
 let lang = /^fr/i.test(navigator.language) ? 0 : 1, node = null, playing = false;
 const t = (pair) => Array.isArray(pair) ? pair[lang] : pair;
 
-/* ---- every control, where it sits on the unit: centre and size measured on Sonicware's own picture of it, 708 by 836 ---- */
-const WIDTH = 708, HEIGHT = 836;
+/* ---- every control, where it sits on the unit: centre and size measured on Sonicware's own picture of it,
+   708 by 836, its empty edges cut so that the keys come out larger ---- */
+const LEFT = 10, TOP = 14, WIDTH = 688, HEIGHT = 792;
 const HOLD = ["Clic droit : elle reste tenue, puis ", "Right click keeps it held, then "];
 /* number in Enaga, keyboard key (by place, any layout), x, y, face, print below, what it does */
 const FKEYS = [
@@ -165,7 +165,7 @@ function place(cls, x, y, w, h, tag = "span", text = "") {
   const el = document.createElement(tag);
   el.className = cls;
   if (text) el.textContent = text;
-  el.style.cssText = `left:${100 * x / WIDTH}%;top:${100 * y / HEIGHT}%;` + (w ? `width:${100 * w / WIDTH}%;height:${100 * h / HEIGHT}%` : "");
+  el.style.cssText = `left:${100 * (x - LEFT) / WIDTH}%;top:${100 * (y - TOP) / HEIGHT}%;` + (w ? `width:${100 * w / WIDTH}%;height:${100 * h / HEIGHT}%` : "");
   unit.append(el);
   return el;
 }
@@ -179,18 +179,13 @@ function make(cls, x, y, w, h, c, face = "") {
   control(c, el);
   return el;
 }
-/* Drawn only, to find one's way: jacks, speaker, gains, microphone, VOL. */
-print(59, 90, "IN"); print(123, 90, "SYNC"); print(185, 90, "OUT");
-place("jack", 58, 118, 32, 32); place("jack", 183, 118, 32, 32);
-for (const y of [168, 206, 244]) place("slot", 121, y, 158, 25);
-print(74, 280, "L"); print(185, 280, "R"); print(653, 180, "VOL");
-for (const [x, y] of [[74, 312], [185, 312], [606, 117], [655, 207]]) place("dial", x, y, 34, 34);
-for (const [x, y] of [[35, 298], [146, 298], [565, 102]]) place("lamp", x, y, 16, 16);
+/* Drawn only, to find one's way: microphone and VOL. The large screen (index.html) covers the unit's own, 1.5 inch, and
+   what is beside it: SYNC's jacks, the speaker, L and R (simon). */
+print(653, 180, "VOL");
+for (const [x, y] of [[606, 117], [655, 207]]) place("dial", x, y, 34, 34);
+place("lamp", 565, 102, 16, 16);
 place("grill", 654, 84, 32, 32);
-place("name", 354, 78, 0, 0, "strong", "EasyDAW");
-place("bezel", 354.5, 232.5, 179, 177);
-small = place("mini", 354.5, 232.5, 144, 144, "canvas").getContext("2d");
-small.canvas.width = small.canvas.height = 128;
+place("name", 552, 48, 0, 0, "strong", "EasyDAW");
 place("disc", 107, 419, 128, 128); place("frame", 231, 405, 78, 62); place("capsule", 600, 418.5, 150, 66);
 
 for (const [id, code, cls, x, y, w, h, face, does, name] of KEYS) make(cls, x, y, w, h, { id, code, does, name: name || face }, face);
@@ -273,7 +268,6 @@ function show({ canvas, leds }) {
     image.data[4 * i + 3] = 255;
   }
   ctx.putImageData(image, 0, 0);
-  small.putImageData(image, 0, 0);
   for (const c of controls) {
     if (c.knob !== undefined && c.knob !== 4) continue;
     const at = 3 * (c.knob === 4 ? LED_VALUE : c.pad ? LED_PAD + c.id : LED_KEY + c.id);

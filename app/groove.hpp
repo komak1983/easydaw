@@ -1039,14 +1039,28 @@ public:
     static constexpr int chop_middle(int c) { return c <= 0 ? 0 : 1 + ((c - 1) * kSoundMax + kSoundMax / 2) / (kChopChoices - 1); }
     // ENV FILTRE is two-way, -64 (each note closes the filter) to 64 (opens it); the others 0-127.
     static constexpr bool strip_two_way(int l) {   // (and the drums' PUNCH, on their POMPE's lane)
-        return l < kTrackCount * kStripSettings && (l % kStripSettings == kFilterEnv || l % kStripSettings == kBend || l % kStripSettings == kRobotVoice || l == kDrums * kStripSettings + kDuck ||
+        return l < kTrackCount * kStripSettings && (l % kStripSettings == kFilterEnv || l % kStripSettings == kBend || l % kStripSettings == kEchoFall || l % kStripSettings == kRobotVoice || l == kDrums * kStripSettings + kDuck ||
                                                        l == kVoice * kStripSettings + kVoiceFrom || (is_voice(l / kStripSettings) && l % kStripSettings == kScratch));
+    }
+    // FAIBLIT (simon): 0, the fall as made; left, less of it, down to none at -64 (every echo as strong as the note); right, more,
+    // twice as fast in dB at 64.
+    static constexpr float echo_fall(int v) { return v <= -64 ? 0.0f : 1.0f + float(v > 64 ? 64 : v) * (1.0f / 64.0f); }
+    // TOUS LES (ECHO MIDI): 0 up, 1 to 16 steps, 8 values each; under 0 (simon: very short, for the drums), a part of a step: a half,
+    // a 3rd, a 4th, a 6th, an 8th, a 16th (8 ms at 120: a buzz).
+    static constexpr int kEchoShorts = 6, kEchoShort[kEchoShorts] = {2, 3, 4, 6, 8, 16};
+    static constexpr int echo_choice(int v) {          // 1 to 16 steps; 0, -1...: the parts, longest first
+        return v >= 0 ? 1 + v * 16 / (kSoundMax + 1) : v <= -8 * kEchoShorts ? 1 - kEchoShorts : 1 - (7 - v) / 8;
+    }
+    static constexpr int echo_middle(int c) { return c < 1 - kEchoShorts ? echo_middle(1 - kEchoShorts) : (c > 16 ? 16 : c) * 8 - 4; }
+    static constexpr float echo_every(int v) {
+        const int c = echo_choice(v);
+        return c > 0 ? float(c) : 1.0f / float(kEchoShort[-c]);
     }
     static constexpr bool strip_channel(int l) {
         return l < kTrackCount * kStripSettings && (l % kStripSettings == kMidiOut || l % kStripSettings == kMidiIn);
     }
     static constexpr int strip_clamp(int l, int v) {
-        return strip_channel(l) ? (v < 0 ? 0 : v > 16 ? 16 : v) : strip_two_way(l) ? (v < -64 ? -64 : v > 64 ? 64 : v) : (v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
+        return strip_channel(l) ? (v < 0 ? 0 : v > 16 ? 16 : v) : l < kTrackCount * kStripSettings && l % kStripSettings == kEchoSteps && v < 0 ? (v < -8 * kEchoShorts ? -8 * kEchoShorts : v) : strip_two_way(l) ? (v < -64 ? -64 : v > 64 ? 64 : v) : (v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
     }
     int strip_get(int track, int k) const { const int l = strip_lane(track, k); return l < 0 ? 0 : int(strip_val_[l]); }
     void set_strip(int track, int k, int v) {

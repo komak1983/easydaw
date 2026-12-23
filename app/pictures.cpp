@@ -137,16 +137,17 @@ void picture_icon(enaga::Canvas &canvas, Picture p, int x, int y, uint8_t grey) 
             if (row & 0x400) canvas.pixel(x + i, y + j, grey);
 }
 
-void draw_echoes(enaga::Canvas &canvas, int x, int y, int w, int h, int look, int times, int steps, int keep) {
+void draw_echoes(enaga::Canvas &canvas, int x, int y, int w, int h, int look, int times, float steps, int keep) {
     Pen p = ground(canvas, x, y, w, h, look);
     // The notes played again (simon: not the DELAI, which repeats the sound): each a note, on its step, smaller and smaller.
     for (int s = 0; s < 17; s++) p.dot(1 + s * (p.w - 6) / 16, p.h - 1, p.faint);     // the steps
-    const int tall = p.h * 4 / 5, head = steps < 2 ? 2 : 4;
+    const int tall = p.h * 4 / 5, head = steps < 2.0f ? 2 : 4;
     note(p, 0, p.h - 3, tall, head, p.ink);
     int high = tall * 128;
-    for (int i = 1; i <= times && i * steps <= 16; i++) {
+    const float apart = steps < 1.0f ? 0.4f + 0.6f * steps : steps;                     // (a part of a step: closer, still seen one by one)
+    for (int i = 1; i <= times && float(i) * apart <= 16.0f; i++) {
         high = high * keep / 128;
-        note(p, i * steps * (p.w - 6) / 16, p.h - 3, most(high / 128, 3), head, i < 3 ? p.mid : p.faint);
+        note(p, int(float(i) * apart * float(p.w - 6) * (1.0f / 16.0f)), p.h - 3, most(high / 128, 3), head, i < 3 ? p.mid : p.faint);
     }
 }
 

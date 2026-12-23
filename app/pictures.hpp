@@ -19,7 +19,7 @@ struct PictureValues { int a = 0, b = 64, c = 64; };
 // The look of a stage's knobs (draw_bank): 0 MIDI dark, 1 SYNTHESE grey, 2 PISTE white, 3 GLOBAL black, white rim.
 void draw_picture(enaga::Canvas &canvas, Picture p, int x, int y, int w, int h, int look, const PictureValues &v);
 // The notes' echo: how many times (0 none), how many steps apart (1 to 16), each keep / 128 of the one before.
-void draw_echoes(enaga::Canvas &canvas, int x, int y, int w, int h, int look, int times, int steps, int keep);
+void draw_echoes(enaga::Canvas &canvas, int x, int y, int w, int h, int look, int times, float steps, int keep);
 // The arpeggio: its mode (Groove::arp_mode: 0 off, up, down, up-down, down-up, random), 1-3 octaves, its speed 0-127.
 void draw_arpeggio(enaga::Canvas &canvas, int x, int y, int w, int h, int look, int mode, int octaves, int speed);
 

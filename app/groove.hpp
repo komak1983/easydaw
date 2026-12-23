@@ -94,6 +94,13 @@ constexpr int kFineMax = 127;
 // On the drums, the bass, the pad and the piano the same two settings are a note's ROULE (1 to 8 hits)
 // and its DUREE (0: within the step, 127: over a whole bar): a STEP held shows them.
 constexpr int kRoll = kStart, kShape = kEnd;
+// ROULE and ACCELERE (simon) in one: from 0 up the hits alone, evenly spaced (as songs always kept them); below 0, 2 to 8 hits
+// that tighten (1 to 9) or spread (-1 to -9), as a ball that bounces.
+constexpr int kRushMax = 9;
+constexpr int roll_hits(int v) { return v >= 0 ? 1 + v * 8 / (kFineMax + 1) : v < -126 ? 8 : 2 + (-v - 1) / (2 * kRushMax); }
+constexpr int roll_rush(int v) { return v >= 0 || v < -126 ? 0 : (-v - 1) % (2 * kRushMax) - kRushMax + ((-v - 1) % (2 * kRushMax) >= kRushMax ? 1 : 0); }
+constexpr int roll_value(int hits, int rush) { return rush == 0 || hits < 2 ? (hits - 1) * 16 : -1 - (hits - 2) * 2 * kRushMax - (rush + kRushMax - (rush > 0 ? 1 : 0)); }
+static_assert(roll_hits(roll_value(8, 9)) == 8 && roll_rush(roll_value(8, 9)) == 9 && roll_hits(roll_value(2, -9)) == 2 && roll_rush(roll_value(2, -9)) == -9);
 // DUREE ROUL in whole steps (simon): 1 (within the step) to 16 (a bar).
 constexpr int roll_steps(int span) { return 1 + ((span < 0 ? 0 : span) * 15 + kFineMax / 2) / kFineMax; }
 // kReverse: the voices' ENVERS, 0 or 1; the drums' PENTE (each drum its own): -64 each roll hit softer than
@@ -1706,6 +1713,7 @@ public:
     float step_span(int track, int row, int step, int page = kAnyPage) const;
     int step_hits(int track, int row, int step) const;
     float step_roll_steps(int track, int row, int step) const;   // DUREE ROUL: how many steps the roll covers (1: its own)
+    float step_hit_at(int track, int row, int step, int hit) const;   // a roll\'s hit, in steps from the first (ACCELERE counted)
     int movement(int track, int row, int p, int step) const {
         if (step >= kMaxSteps) return track == kDrums && step < kStepIds ? pat_->ext_move_[row][p][step - kMaxSteps] : kNoMovement;
         return step < 0 ? kNoMovement : pat_->movement_[track][move_row(track, row, p)][p][step];
@@ -1713,6 +1721,13 @@ public:
     void record_movement(int track, int row, int p, int step, int value);
     void clear_movements(int track, int row);
     void clear_movements(int track, int row, int p);   // that setting's only
+    // CLR, a TRK or a pad held (simon): that track's settings, or that pad's own, as made, and their automations gone. The
+    // notes stay as they are (their pitch, length, force, rolls, DECALE), the instrument and the recordings too.
+    void settings_back(int track);
+    void pad_back(int track, int row);
+    // KEY's DEBUT and FIN are put around the sound as it is recorded: a part of it, not a setting to undo.
+    bool kept_setting(int track, int p) const { return track == kVoice2 && (p == kStart || p == kEnd); }
+    bool on_notes(int track, int p) const { return note_param(p) || (!is_voice(track) && (p == kRoll || p == kShape || p == kReverse)); }
     // An octave on a note's step (0: none), over HAUTEUR.
     void mark_octave(int track, int row, int step, int octaves) {
         if (step < 0 || step >= kMaxSteps) return;
@@ -2356,6 +2371,7 @@ private:
         int32_t every;                                // a roll: frames between hits
         int left, step;                               // a roll: hits to come; the step whose settings it plays with
         float velocity, factor;                       // a roll: the next hit's, and how much each is louder than the one before
+        float rush;                                   // a roll: each gap by the one before (ACCELERE; 1: even)
         int track;
     };
     Later rolls_[kTrackCount * kRows] = {};

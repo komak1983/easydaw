@@ -849,14 +849,56 @@ void every_check(Checks &t) {
             for (int tr = 0; tr < kTrackCount; tr++) groove.clear_track(tr);
             groove.set_step(kBass, 0, 0, true);
             groove.record_movement(kBass, 0, kLength, 0, 8);
-            groove.set_master(kMasterLength, 0);
+            groove.set_master(kMasterLength, -kLengthAddMax);
             run_clock(120.0f, 0);
             const Buffer out = channel(run(groove, 0.5), 0);
-            t.below("the song's DUREE at 0 shortens every note", rms(slice(out, 4500, 5900)), 0.3 * level[1]);
+            t.below("the song's DUREE all the way down shortens every note", rms(slice(out, 4500, 5900)), 0.3 * level[1]);
         }
         Groove g;
         g.set_param(kBass, 5, kLength, 50);
-        t.check("the length stays in range, for the whole bass", g.param(kBass, 0, kLength) == kParamMax[kLength]);
+        t.check("the length stays in range, for the whole bass", g.param(kBass, 0, kLength) == kLengthAddMax);
+        {   // DUREE in steps, the track's and the song's added up: the same on every track (in its own units: kUnit a step)
+            const float kUnit[kTrackCount] = {16.0f, 4.0f, 16.0f, 1.0f, 2.0f, 1.0f, 1.0f};
+            bool as_written = true, more = true, least = true, sum = true;
+            for (int tr = 0; tr < kTrackCount; tr++) {
+                Groove n;
+                n.init();
+                const bool whole = n.kind(tr) == kDrums || n.kind(tr) == kVoice;
+                n.set_param(tr, 0, kLength, 0);
+                const float own = n.length_units(tr, 0, -1);
+                as_written = as_written && n.master(kMasterLength) == 0 && own >= 1.0f;
+                n.set_master(kMasterLength, 4);              // (+1 step)
+                more = more && n.length_units(tr, 0, -1) == own + kUnit[tr];
+                n.set_master(kMasterLength, whole ? 1 : 9);   // (+1/4, +3 steps), then one step off by the track's
+                n.set_param(tr, 0, kLength, whole ? 2 : -4);
+                sum = sum && n.length_units(tr, 0, -1) == own + kUnit[tr] * (whole ? 0.75f : 2.0f);
+                n.set_master(kMasterLength, -kLengthAddMax);
+                least = least && n.length_units(tr, 0, -1) == kUnit[tr] * (whole ? 0.0625f : 0.25f);
+            }
+            t.check("DUREE at 0: the notes as written", as_written);
+            t.check("DUREE +1: a step more on every track", more);
+            t.check("DUREE: the track's and the song's add up", sum);
+            t.check("DUREE all the way down: a note is still heard", least);
+            static Song song;
+            Groove a, b;
+            a.init(), b.init();
+            for (int st = 0; st < 3; st++) a.record_master_movement(kMasterLength, st, st - 1), a.record_master_movement(kMasterTranspose, st, st - 1);
+            a.record_master_movement(kMasterVerbSize, 3, 127);
+            a.save_to(song, 120);
+            int tempo = 0;
+            bool kept = b.load_from(song, &tempo);
+            for (int st = 0; st < 3; st++) kept = kept && b.master_movement(kMasterLength, st) == st - 1 && b.master_movement(kMasterTranspose, st) == st - 1;
+            t.check("the song's movements kept, -1, 0 and 127 too", kept && b.master_movement(kMasterVerbSize, 3) == 127 &&
+                    b.master_movement(kMasterVerbSize, 4) == kNoMovement);
+            a.save_to(song, 120);                            // a version 35 song
+            song.version = kSongVersionV35;
+            for (auto &lane : song.more_master_movements) for (int8_t &m : lane) m = 0;
+            song.more_master_movements[kMasterTranspose - kMasterCount][5] = 8;     // (7, + 1)
+            song.more_master_movements[kMasterVerbSize - kMasterCount][5] = -128;   // (127, + 1)
+            song.more_master[kMasterLength - kMasterCount] = 8, song.params[kBass][0][kLength] = 8;
+            t.check("an older song: its notes as written, its movements kept", b.load_from(song, &tempo) && b.master(kMasterLength) == 0 &&
+                    b.param(kBass, 0, kLength) == 0 && b.master_movement(kMasterTranspose, 5) == 7 && b.master_movement(kMasterVerbSize, 5) == 127);
+        }
     }
 
     // A recorded movement: step 0 plays with the filter open although the setting is closed.
@@ -999,12 +1041,12 @@ void every_check(Checks &t) {
         for (uint32_t i = 0; i < n; i++) g.voice_frames()[i] = sound[i];
         g.set_voice_length(n);
         g.set_slices(starts);
-        g.set_param(kVoice, 0, kLength, -13);   // DUREE: about 5/16 of the slice
+        g.set_param(kVoice, 0, kLength, -3);   // DUREE: a quarter of the slice
         int row = 0;
         for (int r = 0; r < kRows; r++) if (starts[r] + 480 >= onsets[1] && starts[r] <= onsets[1] + 480) row = r;
         g.hit(kVoice, row, 127);
         const Buffer chop = channel(run(g, 0.3), 0);
-        t.near("CHOP plays its slice", frequency(slice(chop, 600, 3800)), 440.0, 15);   // (while it plays: DUREE ends it near 3900, the
+        t.near("CHOP plays its slice", frequency(slice(chop, 600, 2900)), 440.0, 15);   // (while it plays: DUREE ends it near 3000, the
         // safety low cut's last ripple after it, far down, would be counted)
 
         Groove m;
@@ -1446,17 +1488,17 @@ void every_check(Checks &t) {
         t.check("stretched: its count at most as much", g.stretch(kBass, 3, 0) == 4 && g.count(kBass, 3, 0) == 4);
         g.set_master(kMasterArp, 20);
         g.set_master(kMasterLength, 8);
-        g.record_master_movement(kMasterLength, 3, 30);
+        g.record_master_movement(kMasterLength, 3, 20);
         {
             static Song kept;
             g.save_to(kept, 120);
             Groove k;
             k.init();
-            t.check("a fresh song: the song's DUREE as written", k.master(kMasterLength) == kMasterLengthStart && k.master(kMasterArp) == 0);
+            t.check("a fresh song: the song's DUREE as written", k.master(kMasterLength) == 0 && k.master(kMasterArp) == 0);
             t.check("counts, stretches, the song's ARPEGE and DUREE kept in the song",
                     k.load_from(kept, nullptr) && k.count(kDrums, kTomLow, 1) == 5 && k.stretch(kBass, 3, 0) == 4 &&
                         k.master(kMasterArp) == 20 && k.master(kMasterLength) == 8 &&
-                        k.master_movement(kMasterLength, 3) == 30 && k.master_movement(kMasterLength, 4) == kNoMovement);
+                        k.master_movement(kMasterLength, 3) == 20 && k.master_movement(kMasterLength, 4) == kNoMovement);
         }
         g.reset_track(kBass);
         t.check("all cleared: 16 again", g.count(kBass, 3, 0) == 16 && g.stretch(kBass, 3, 0) == 16);
@@ -1656,7 +1698,7 @@ void every_check(Checks &t) {
             for (uint32_t i = 0; i < n; i++) g->voice_frames(1)[i] = tone[i];
             g->set_voice_length(n, 1);
             g->set_slices(starts, 1);
-            g->set_param(kVoice2, 0, kLength, -24);       // DUREE: 1 step of 8, a fifth of it: 0.1 s
+            g->set_param(kVoice2, 0, kLength, -13);       // DUREE: 7 steps off, 1 of 8 left: 0.1 s
         }
         grainy.set_param(kVoice2, 0, kFx1, 10);
         grainy.set_param(kVoice2, 0, kFx2, 3);
@@ -2556,8 +2598,8 @@ void every_check(Checks &t) {
             g.set_param(kBass, 0, kPitch, g.param(kBass, 0, kPitch) + 2);
             t.check("an octave mark follows HAUTEUR", g.step_value(kBass, 0, kPitch, 3) == before + 2 && g.octave_mark(kBass, 0, 3) == 1);
         }
-        // Notes, track apart (simon, version 29): a note keeps its own length and pitch; the track's DUREE multiplies
-        // the lengths (0 as they are), its HAUTEUR transposes; a step without a length lasts as made, never the knob.
+        // Notes, track apart (simon, version 29): a note keeps its own length and pitch; the track's DUREE adds
+        // steps or takes some off (0 as they are), its HAUTEUR transposes; a step without a length lasts as made, never the knob.
         {
             Groove g;
             g.init();
@@ -2566,11 +2608,11 @@ void every_check(Checks &t) {
             g.set_step(kBass, 0, 1, true);
             g.record_movement(kBass, 0, kLength, 0, 4);
             const bool own = g.length_units(kBass, 0, 0) == 4.0f && g.length_units(kBass, 0, 1) == float(kNoteLengthStart[kBass]);
-            g.set_param(kBass, 0, kLength, -8);
-            const bool half = g.length_units(kBass, 0, 0) == 2.0f && g.length_units(kBass, 0, 1) == 1.5f;
-            g.set_param(kBass, 0, kLength, 8);
+            g.set_param(kBass, 0, kLength, -2);
+            const bool half = g.length_units(kBass, 0, 0) == 2.0f && g.length_units(kBass, 0, 1) == 1.0f;
+            g.set_param(kBass, 0, kLength, 4);
             const bool twice = g.length_units(kBass, 0, 0) == 8.0f && g.movement(kBass, 0, kLength, 0) == 4;
-            t.check("DUREE multiplies the notes' own lengths", own && half && twice);
+            t.check("DUREE adds to the notes' own lengths", own && half && twice);
             g.record_movement(kBass, 0, kPitch, 3, 7);
             g.set_param(kBass, 0, kPitch, 2);
             g.set_param(kDrums, kSnare, kReverb, 50);

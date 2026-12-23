@@ -1133,7 +1133,7 @@ public:
     static constexpr const char *kSongNames[kMasterAll + 3] = {
         "FILTRE", "TRITURE", "PEIGNE", "DUB", "GAMME", "NOTE", "COMPRESS", "SATURATION", "GRAVE", "AIGU", "-",
         "DUREE", "VOYELLE", "HAUTEUR", "RADIO", "VINYLE", "NOTE PEIGNE", "REV TAILLE", "REV TON", "-", "TEMPO", "SWING", "TPS DELAI"};
-    static bool song_signed(int t) { return t == kMasterFilter || t == kMasterLow || t == kMasterHigh || t == kMasterTranspose; }
+    static bool song_signed(int t) { return t == kMasterFilter || t == kMasterLow || t == kMasterHigh || t == kMasterTranspose || t == kMasterLength; }
     int song_value(int t) const {
         return t < kMasterAll ? master_now(t) : t == kSongTempo ? tempo_ : t == kSongSwing ? groove_.swing() : groove_.echo_time();
     }
@@ -1167,6 +1167,7 @@ public:
             show_text(text);
             return;
         }
+        if (t == kMasterLength) { show_length(kSongNames[t], song_value(t)); return; }
         show_value(kSongNames[t], song_value(t), song_signed(t));
     }
     // The note NOTE PEIGNE rings on: the song's NOTE plus its GAMME's degree.
@@ -1669,6 +1670,7 @@ public:
     bool target_signed(int t) const {
         if (song_owner()) return song_signed(t);
         if (kit_target(t) >= 0) return true;
+        if (length_target(t)) return true;
         if (t < 8) return effect_param(t % 4, t >= 4) == kPitch;
         if (t == kEchoTime) return false;
         if (drum_k(t) >= 0) return Groove::kSynthMin[drum_k(t)] < 0;
@@ -1881,7 +1883,7 @@ public:
             return;
         }
         if (kit_target(t) >= 0) { *hi = Groove::kit_most(kit_target(t)), *lo = -*hi; return; }
-        if (t < 8) { const int p = effect_param(t % 4, t >= 4); *lo = kParamMin[p], *hi = kParamMax[p]; }
+        if (t < 8) { const int p = effect_param(t % 4, t >= 4); *lo = kParamMin[p], *hi = kParamMax[p]; if (length_target(t)) *hi = length_add_most(groove_.kind(track_)), *lo = -*hi; }
         else if (t < 16) *hi = kSoundMax;
         else if (drum_k(t) >= 0) *lo = Groove::kSynthMin[drum_k(t)], *hi = Groove::kSynthMax[drum_k(t)];
         else if (t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || (t == kDuckT && track_ == kDrums) || split_fall(t) || scratch_target(t)) *lo = -64, *hi = 64;
@@ -1982,6 +1984,34 @@ public:
         out[i] = 0;
     }
 
+    // DUREE over the notes (GLOBAL's, a track's, the kit's; not a held STEP's own length): in steps added or taken off.
+    bool length_target(int t) const {
+        return song_owner() ? t == kMasterLength : t >= 0 && t < 8 && step_held_ < 0 && effect_param(t % 4, t >= 4) == kLength;
+    }
+    // "0", "+1/4", "-1 1/2", "+3".
+    static void length_text(char *out, int v) {
+        static const char *const kPart[4] = {"", "1/4", "1/2", "3/4"};
+        const int q = length_quarters(v < 0 ? -v : v), whole = q / 4;
+        int i = 0;
+        if (v != 0) out[i++] = v < 0 ? '-' : '+';
+        if (whole >= 10) out[i++] = char('0' + whole / 10);
+        if (whole > 0 || q == 0) out[i++] = char('0' + whole % 10);
+        if (whole > 0 && q % 4) out[i++] = ' ';
+        for (const char *p = kPart[q % 4]; *p; p++) out[i++] = *p;
+        out[i] = 0;
+    }
+    void show_length(const char *name, int v) {
+        char text[24], value[8];
+        int i = 0;
+        for (; name[i] && i < 8; i++) text[i] = name[i];
+        text[i++] = ':', text[i++] = ' ';
+        length_text(value, v);
+        for (const char *p = value; *p; p++) text[i++] = *p;
+        for (const char *p = " PAS"; *p; p++) text[i++] = *p;
+        text[i] = 0;
+        show_text(text);
+    }
+
     // What a setting shows: its value, or for the scale and the key their names.
     void target_text(char *out, int t) {
         const int v = target_value(t);
@@ -1993,6 +2023,7 @@ public:
             return;
         }
         if (song_owner() && t == kMasterDub) { dub_text(out, v); return; }
+        if (length_target(t)) { length_text(out, v); return; }
         if (!song_owner() && t == kStripT + Groove::kLowCut) {   // TYPE FILTRE: its name, on every track
             const char *const kTypes[3] = {"LP24", "BP12", "HP24"};   // (low-pass 24 dB, band-pass 12, high-pass 24: simon)
             const char *n = kTypes[filter_type(v)];
@@ -2086,7 +2117,7 @@ public:
     int seen_value(int t) {
         if (t < 0) return 64;
         int lo, hi, v = target_value(t);
-        if (kit_target(t) >= 0) v += groove_.param(kDrums, selected_[kDrums], kit_target(t)), lo = kParamMin[kit_target(t)], hi = kParamMax[kit_target(t)];
+        if (kit_target(t) >= 0 && !length_target(t)) v += groove_.param(kDrums, selected_[kDrums], kit_target(t)), lo = kParamMin[kit_target(t)], hi = kParamMax[kit_target(t)];
         else target_range(t, &lo, &hi);
         return hi <= lo || v <= lo ? 0 : v >= hi ? 127 : (v - lo) * 127 / (hi - lo);
     }
@@ -2395,6 +2426,8 @@ public:
             if (len > (x0 ? 9 : 10)) { cut = x0 ? 9 : 10; while (cut > 0 && name[cut] != ' ') cut--; if (cut == 0) cut = 10; }
             for (int i = 0; i < cut && i < 10; i++) line[0][i] = name[i];
             for (int i = 0, j = cut + (name[cut] == ' ' ? 1 : 0); name[j] && i < 10; i++, j++) line[1][i] = name[j];
+            if (int i = 0; length_target(t) && !line[1][0])                   // (DUREE counts steps: said under it)
+                for (const char *u = tr("PAS"); i < 10 && u[i]; i++) line[1][i] = u[i];
             say(canvas, x0 + 3, y0 + 29, line[0], ink);
             if (line[1][0]) say(canvas, x0 + 3, y0 + 38, line[1], ink);
             if (shown) say(canvas, line[1][0] ? (x0 ? 119 : 63) - 6 * text_length(n) : x0 + 3, line[1][0] ? y0 + 29 : y0 + 38, n, ink);   // its value: below, or at the right of a name on two lines
@@ -7250,7 +7283,7 @@ private:
                      : m != kNoMovement ? m : groove_.param(track_, row, p)) + delta;   // (HAUTEUR: the note's own, over the track's)
             const int lowest = p == kLength ? 1 : param_floor(p);
             v = v < lowest ? lowest : v > kParamMax[p] ? kParamMax[p] : v;
-            if (p == kLength) sign = false;      // (a note's length; the track's DUREE is the signed multiplier)
+            if (p == kLength) sign = false;      // (a note's length; the track's DUREE is steps more or less)
             for (int r = 0; r < kRows; r++)
                 if (turns_row(r, p)) {
                     if (note_param(p)) groove_.record_note(track_, r, p, step_held_, shown_page(), v);
@@ -7263,10 +7296,11 @@ private:
         const bool all = track_ == kDrums && !one_drum() && !roll_param(p);
         if (all) {                               // the kit (no drum held): over each drum's own, never erasing it (simon)
             groove_.set_kit(p, groove_.kit(p) + delta);
-            show_value(name, groove_.kit(p), true);
+            if (p == kLength) show_length("DUREES", groove_.kit(p));
+            else show_value(name, groove_.kit(p), true);
             return;
         }
-        // FORCE and DUREE turned (no STEP held): the track's multiplier over every note's own (each note keeps the force
+        // FORCE and DUREE turned (no STEP held): the track's, over every note's own (each note keeps the force
         // and length it was played with, simon), never written on the steps nor erasing them, REC or not.
         const bool over_notes = note_param(p);   // (HAUTEUR too: it transposes the notes, each keeps its own pitch)
         if (recording_ && song_clock_.running() && step >= 0 && !over_notes) {
@@ -7294,6 +7328,8 @@ private:
             if (!over_notes && moving(p)) {
                 clear_moves(p);                  // (HAUTEUR: the notes' octaves stay, clear_moves keeps them)
                 show_text("AUTO EFFACEE");
+            } else if (p == kLength) {
+                show_length("DUREES", groove_.param(track_, row, p));
             } else {
                 show_value(name, shown(p, groove_.param(track_, row, p)), sign);
             }

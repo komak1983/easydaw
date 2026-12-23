@@ -485,6 +485,10 @@ static int8_t clamp_param(int p, int value) {
 }
 
 void Groove::set_param(int track, int row, int p, int value) {
+    if (p == kLength) {                              // (steps over the notes' own: length_quarters)
+        const int most = length_add_most(kind(track));
+        value = value < -most ? -most : value > most ? most : value;
+    }
     param_[track][param_row(track, row, p)][p] = clamp_param(p, value);
 }
 
@@ -517,7 +521,7 @@ bool Groove::has_movements(int track, int row) const {
 }
 
 int Groove::value(int track, int row, int p, int step, int page) const {
-    const int v = own_value(track, row, p, step, page);   // (DUREE: the note's own; length_units has it multiplied)
+    const int v = own_value(track, row, p, step, page);   // (DUREE: the note's own; length_units adds the track's and the song's)
     return knob_live_ && step >= 0 ? knob_param(track, p, v) : v;   // (STEP + A-D: the note's offset)
 }
 
@@ -568,7 +572,7 @@ int Groove::own_value(int track, int row, int p, int step, int page) const {
         }
         if (m != kNoMovement) return m;
     }
-    if (p == kLength) return kNoteLengthStart[kind(track)];   // (the track's DUREE is a multiplier, not a length)
+    if (p == kLength) return kNoteLengthStart[kind(track)];   // (the track's DUREE is steps added, not a length)
     return drum_param(track, row, p);
 }
 
@@ -591,23 +595,18 @@ int Groove::drum_param(int track, int row, int p) const {
     return v < kParamMin[p] ? kParamMin[p] : v > kParamMax[p] ? kParamMax[p] : v;
 }
 
-// The song's DUREE on a note's: 16 as written, 0 an eighth of it, 32 twice as long.
-__attribute__((noinline)) float Groove::song_length(float v) const {
-    const int all = master_value(kMasterLength);
-    if (all == kMasterLengthStart) return v;
-    return all > kMasterLengthStart ? v * float(all) / float(kMasterLengthStart)
-                                    : v * float(2 + 14 * all / kMasterLengthStart) * 0.0625f;
-}
-
-// A note's length (its own, as played or set on its step; as made without one), times the track's DUREE
-// (-32..32: a 16th to sixteen times, -8 half, +8 twice: simon) and the song's, in the track's units.
+// A note's length (its own, as played or set on its step; as made without one), in the track's units, plus the steps the
+// track's DUREE and the song's add or take off (simon). Never under a quarter of a step (a 16th of a drum's or SPLIT's
+// sound, which is drawn as one step): a note shortened to nothing is still heard.
 float Groove::length_units(int track, int row, int step, int page) const {
     const int k = kind(track);
     const int v = own_value(track, row, kLength, step, page);
-    const float own = k == kBass ? float(bass_quarters(v)) : (k == kVoice2 || k == kVoice3) ? float(note_steps(v)) : float(v);
-    const float most = k == kBass ? 128.0f : (k == kVoice2 || k == kVoice3) ? 128.0f : (k == kDrums || k == kVoice) ? 32.0f : 64.0f;
-    const float u = song_length(own * enaga::dsp::exp2(float(drum_param(track, row, kLength)) * 0.125f));
-    return u < 0.25f ? 0.25f : u > most ? most : u;
+    const bool whole = k == kDrums || k == kVoice, loops = k == kVoice2 || k == kVoice3;
+    const float own = k == kBass ? float(bass_quarters(v)) : loops ? float(note_steps(v)) : float(v);
+    const float most = k == kBass || loops ? 128.0f : whole ? 32.0f : 64.0f;
+    const float quarter = whole ? 4.0f : k == kBass ? 1.0f : k == kPiano ? 0.5f : 0.25f, least = whole ? 1.0f : quarter;
+    const float u = own + quarter * float(length_quarters(drum_param(track, row, kLength)) + length_quarters(master_value(kMasterLength)));
+    return u < least ? least : u > most ? most : u;
 }
 
 void Groove::save_to(Song &song, int tempo) const {
@@ -706,7 +705,7 @@ void Groove::save_head(Song &song, int tempo, int block) const {
         song.more_master[k] = int8_t(master_[p] - start);
         for (int st = 0; st < kMaxSteps; st++) {
             const int m = from_block->master_movement_[p][st];
-            song.more_master_movements[k][st] = int8_t(m == kNoMovement ? 0 : m + 1);
+            song.more_master_movements[k][st] = int8_t(m ^ 0x80);       // (kNoMovement: 0, as a new song's)
         }
     }
     for (int p = 0; p < kMasterCount; p++) {
@@ -1305,6 +1304,22 @@ void to_v35(Song &song) {
     song.echo_time = uint8_t(kEchoWhole + n);
     for (int k = 2; k < Dub::kMarks; k++)
         if (Dub::kMarkSteps[k] == float(n)) song.echo_time = uint8_t(Dub::kMarkAt[k]);
+    song.version = kSongVersionV35;
+}
+
+// Version 36: DUREE counts steps, the song's and the tracks': a multiplier can't be told in steps, so every note goes
+// back to its own length. The movements of the settings after kMasterCount were kept + 1 (0: none), which lost a
+// HAUTEUR of -1 and a 127: now the value with its top bit turned over.
+void to_v36(Song &song) {
+    for (int t = 0; t < kTrackCount; t++)
+        for (int r = 0; r < kRows; r++) song.params[t][r][kLength] = 0;
+    song.drum_kit[kLength] = 0;
+    for (int k = 0; k < kMasterAll - kMasterCount; k++)
+        for (int st = 0; st < kMaxSteps; st++) {
+            int8_t &m = song.more_master_movements[k][st];
+            m = m == 0 || k == kMasterLength - kMasterCount ? int8_t(0) : int8_t((m - 1) ^ 0x80);
+        }
+    song.more_master[kMasterLength - kMasterCount] = 0;
     song.version = kSongVersion;
 }
 int Groove::echo_knob(int v) {
@@ -1331,6 +1346,7 @@ bool Groove::load_from(Song &song, int *tempo, int block) {
     if (song.magic == kSongMagic && song.version == kSongVersionV32) to_v33(song);
     if (song.magic == kSongMagic && song.version == kSongVersionV33) to_v34(song);
     if (song.magic == kSongMagic && song.version == kSongVersionV34) to_v35(song);
+    if (song.magic == kSongMagic && song.version == kSongVersionV35) to_v36(song);
     if (song.magic != kSongMagic || song.version != kSongVersion) return false;
     fit_steps(song);
     for (int t = 0; t < kTrackCount; t++) {
@@ -1383,8 +1399,8 @@ bool Groove::load_from(Song &song, int *tempo, int block) {
         const int k = p - kMasterCount, start = master_start(p);
         set_master(p, song.more_master[k] + start);
         for (int st = 0; st < kMaxSteps; st++) {
-            const int m = song.more_master_movements[k][st];
-            to->master_movement_[p][st] = m == 0 ? int8_t(kNoMovement) : clamp_master(p, m - 1);
+            const int m = int8_t(song.more_master_movements[k][st] ^ 0x80);
+            to->master_movement_[p][st] = m == kNoMovement ? int8_t(kNoMovement) : clamp_master(p, m);
         }
     }
     for (int p : {int(kMasterVowel), int(kMasterRadio), int(kMasterVinyl)}) {   // gone (simon didn't like them)

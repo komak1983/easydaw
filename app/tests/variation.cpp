@@ -101,13 +101,69 @@ int main() {
         if (track != kVoice) {
             const Heard other = two_beats(track, 1, Groove::kOther, 90);
             std::printf(", HASARD: %d %d %d %d %d %d %d %d", other.notes[0], other.notes[1], other.notes[2], other.notes[3], other.notes[4], other.notes[5], other.notes[6], other.notes[7]);
-            t.check("HASARD: as many notes, some on other pads", other.total == 32 && other.notes[1] >= 3 && other.notes[1] <= 24);
-            if (track == kDrums) t.check("HASARD: a snare's place taken by a clap or a rim alone", other.notes[1] + other.notes[2] + other.notes[7] == 32);
+            if (track == kDrums) t.check("HASARD, one drum in use: never another (simon)", other.total == 32 && other.notes[1] == 32);
+            else t.check("HASARD: as many notes, some on other pads", other.total == 32 && other.notes[1] >= 3 && other.notes[1] <= 24);
         }
         const Heard human = two_beats(track, 1, Groove::kHuman, 127);
         std::printf(", HUMAIN: spread %.2f, as written %.2f\n", spread(human.sound), spread(as_made.sound));
         t.check("HUMAIN: the same notes", human.total == 32);
         t.above("HUMAIN: their forces differ", spread(human.sound), 1.15 * spread(as_made.sound));
+    }
+    // The drums (simon, 23 Dec): the kit's HASARD swaps among those with notes only; a pad's own settings stay on it.
+    {
+        const auto beat = [&](int setting, int v, bool open, bool mute = false) {   // kick, snare, closed hat; the open hat too?
+            auto g = made();
+            for (int st = 0; st < 16; st += 8) g->set_step(kDrums, 0, st, true), g->set_step(kDrums, 1, st + 4, true);
+            for (int st = 2; st < 16; st += 4) g->set_step(kDrums, 3, st, true);
+            if (open) g->set_step(kDrums, 4, 15, true);
+            if (mute) g->set_row_paused(kDrums, 4, true);
+            if (setting >= 0) g->set_strip(kDrums, setting, v);
+            return played(*g, kDrums, 31.9);
+        };
+        const auto show = [&](const char *name, const Heard &h) {
+            std::printf("%s:", name);
+            for (int r = 0; r < kRows; r++) std::printf(" %d", h.notes[r]);
+            std::printf("\n");
+        };
+        const auto same_but = [&](const Heard &h, const Heard &as, int row) {
+            for (int r = 0; r < kRows; r++) if (r != row && h.notes[r] != as.notes[r]) return false;
+            return true;
+        };
+        const Heard as = beat(-1, 0, false), kit = beat(Groove::kOther, 127, false), with = beat(Groove::kOther, 127, true), off = beat(Groove::kOther, 127, true, true);
+        show("kit's HASARD, no open hat", kit), show("with one", with), show("with one, muted", off);
+        t.check("the kit's HASARD: only among the drums in use", kit.notes[0] == 32 && kit.notes[2] + kit.notes[4] + kit.notes[5] + kit.notes[6] + kit.notes[7] == 0 && kit.total == as.total);
+        t.check("the kit's HASARD: a hat for a hat when both are in use", with.notes[4] > 16 && with.notes[3] < 64);
+        t.check("the kit's HASARD: never a muted drum", off.notes[4] == 0);
+        const int hat = Groove::kDrumVary + 3 * 4;
+        const Heard g1 = beat(hat, 127, false), h1 = beat(hat + 1, 127, false), o1 = beat(hat + 2, 127, true), m1 = beat(hat + 3, 127, true), was = beat(-1, 0, true);
+        show("the hat's own FANTOMES", g1), show("its TROUS", h1), show("its HASARD", o1), show("its HUMAIN", m1);
+        t.check("a pad's FANTOMES: more of its own notes, no other's", g1.notes[3] > as.notes[3] + 10 && same_but(g1, as, 3));
+        t.check("a pad's TROUS: fewer of its own notes only", h1.notes[3] < as.notes[3] - 10 && same_but(h1, as, 3));
+        t.check("a pad's HASARD and HUMAIN: every drum as written", o1.total == was.total && same_but(o1, was, -1) && m1.total == was.total && same_but(m1, was, -1));
+        // Its HASARD is heard: the same hat, not twice the same.
+        const auto alone = [&](int v) {
+            auto g = made();
+            for (int st = 2; st < 16; st += 4) g->set_step(kDrums, 5, st, true);   // (a tom: its pitch is plain)
+            if (v) g->set_strip(kDrums, Groove::kDrumVary + 5 * 4 + 2, v);
+            return played(*g, kDrums, 15.9).sound;
+        };
+        const auto differ = [&](const std::vector<float> &x) {   // from one bar to the next, against its own force
+            double d = 0.0, e = 0.0;
+            for (size_t i = 96000; i < x.size(); i++) d += (x[i] - x[i - 96000]) * double(x[i] - x[i - 96000]), e += double(x[i]) * x[i];
+            return d / e;
+        };
+        const double still = differ(alone(0)), moved = differ(alone(127));
+        std::printf("a tom's own HASARD: bars differ by %.3f, as written %.3f\n", moved, still);
+        t.above("a pad's HASARD: its hits change", moved, still + 0.5);
+        // The kit's and the pad's together, and a step's own.
+        auto g = made();
+        g->set_step(kDrums, 3, 2, true), g->set_step(kDrums, 1, 4, true);
+        g->record_strip(kDrums, hat + 1, 2, 127);
+        t.check("a step's own, read back", g->strip_movement(kDrums, hat + 1, 2) == 127 && g->strip_moving(kDrums, hat + 1) && g->strip_get(kDrums, hat + 1) == 0);
+        const Heard one = played(*g, kDrums, 31.9);
+        t.check("a pad's TROUS on one step: that drum only", one.notes[3] < 14 && one.notes[1] == 16);
+        g->clear_strip_movements(kDrums, hat + 1);
+        t.check("taken away: every note again", played(*g, kDrums, 31.9).notes[3] == 16);
     }
     // HASARD never takes a kick's place.
     t.check("HASARD: the kick stays", two_beats(kDrums, 0, Groove::kOther, 127).notes[0] == 32);
@@ -189,23 +245,26 @@ int main() {
         g->strip_flush();
         std::vector<int8_t> old(Groove::strip_bytes());
         const int8_t *now = g->strip_memory();
-        for (int l = 0; l < Groove::kStripOldLanes; l++) {
-            old[size_t(l)] = now[l];
-            for (int st = 0; st < kMaxSteps; st++) old[size_t(Groove::kStripOldLanes + l * kMaxSteps + st)] = now[Groove::kStripLanes + l * kMaxSteps + st];
+        for (int before = 0; before <= 2; before++) {
+            const int lanes = Groove::old_strip_lanes(before);
+            for (int l = 0; l < lanes; l++) {
+                old[size_t(l)] = now[l];
+                for (int st = 0; st < kMaxSteps; st++) old[size_t(lanes + l * kMaxSteps + st)] = now[Groove::kStripLanes + l * kMaxSteps + st];
+            }
+            Groove::widen_strip(old.data(), before);
+            bool same = true;
+            for (size_t i = 0; i < old.size(); i++) same = same && old[i] == now[i];
+            t.check("an older STRIP.BIN: the same settings and movements", same);
         }
-        Groove::widen_strip(old.data(), 2);
-        bool same = true;
-        for (size_t i = 0; i < old.size(); i++) same = same && old[i] == now[i];
-        t.check("an older STRIP.BIN: the same settings and movements", same);
     }
-    {
+    for (int before = 0; before <= 2; before++) {
         auto g = made();
         g->copy_block(0, 2);
         g->select_block(2);
         g->set_step(kPiano, 3, 7, true), g->record_strip(kPiano, Groove::kLofi, 9, 55);
         g->flush_block();
-        const uint32_t now = (g->block_bytes() - 16) / 4, was = (g->old_block_bytes(2) - 16) / 4;
-        std::vector<uint8_t> kept(g->block_memory(), g->block_memory() + g->block_bytes()), old(g->old_block_bytes(2));
+        const uint32_t now = (g->block_bytes() - 16) / 4, was = (g->old_block_bytes(before) - 16) / 4;
+        std::vector<uint8_t> kept(g->block_memory(), g->block_memory() + g->block_bytes()), old(g->old_block_bytes(before));
         // (a pattern: ..., the strips' movements, the octave pages: the new lanes just before the pages)
         const uint32_t pages = uint32_t(sizeof(Song::pages)), gap = now - was;
         for (int i = 0; i < 16; i++) old[size_t(i)] = kept[size_t(i)];
@@ -213,7 +272,7 @@ int main() {
             for (uint32_t i = 0; i < was; i++) old[16 + b * was + i] = kept[16 + b * now + i + (i >= was - pages ? gap : 0)];
         uint8_t *mem = g->park_blocks();
         for (size_t i = 0; i < old.size(); i++) mem[i] = old[i];
-        g->widen_blocks(2);
+        g->widen_blocks(before);
         bool same = true;
         for (size_t i = 0; i < kept.size(); i++) same = same && mem[i] == kept[i];
         t.check("an older BLOCS.BIN: the same blocks", same && g->adopt_blocks() && g->step(kPiano, 3, 7) && g->strip_movement(kPiano, Groove::kLofi, 9) == 55);

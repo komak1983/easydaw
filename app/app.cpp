@@ -202,7 +202,6 @@ constexpr const char *kAssignFile = "BOUTONS.BIN"; // what FUNC + A-D put on the
 constexpr const char *kAutosFile = "AUTOS.BIN";    // GLOBAL's automations on a loop of their own, and its bars (VALUE there)
 constexpr const char *kPadsFile = "PADS.BIN";      // GAMME PERSO, every block's (the song file holds the live one's)
 constexpr const char *kNudgeFile = "DECALE.BIN";   // each note's DECALE (a moment before or after its step), every block's
-constexpr uint32_t kCountAll = 1u << 30;  // a StepClock length that never wraps: step_at gives steps since the start
 
 int row_of_pad(int pad) {
     for (int r = 0; r < kRows; r++)
@@ -506,7 +505,6 @@ public:
         open_slot(last < 0 ? 0 : last, last < 0);
         mode_ = kPlaying;                              // the song: TRK 1, the drums (F7 only opens when touched)
         track_ = kDrums;
-        steps_.set(enaga::clock::sixteenth_ticks, kCountAll, 0.5f);
         if (hold_) ask(kAskRescue);
         return true;
     }
@@ -759,7 +757,7 @@ public:
         groove_.reset_strip();
         strip_kept_ = true;
         if (load_bytes(kStripFile, groove_.strip_memory(), Groove::strip_bytes())) groove_.strip_adopt();
-        else for (int before = 1; before <= 2; before++)     // (an older file: before the drum kit's lanes, VARIATION MIDI and ANNEAU)
+        else for (int before = 0; before <= 2; before++)     // (an older file: before each drum's VARIATION and SWING, the drum kit's lanes, VARIATION MIDI and ANNEAU)
             if (load_bytes(kStripFile, groove_.strip_memory(), Groove::old_strip_bytes(before))) { Groove::widen_strip(groove_.strip_memory(), before), groove_.strip_adopt(); break; }
             else if (before == 2) {                      // (none kept: a song from when it was written only once touched, or a new one)
                 strip_kept_ = false;
@@ -771,7 +769,7 @@ public:
         {   // (read into the store with the live pattern set aside; nothing usable: one block, as reset)
             bool kept = false;
             if (load_bytes(kBlocksFile, groove_.park_blocks(), groove_.block_bytes())) kept = groove_.adopt_blocks();
-            for (int before = 1; before <= 4 && !kept; before++)   // (an older file: before the drum kit's lanes, VARIATION MIDI and ANNEAU, the octave pages, PISTE)
+            for (int before = 0; before <= 4 && !kept; before++)   // (an older file: before each drum's VARIATION and SWING, the drum kit's lanes, VARIATION MIDI and ANNEAU, the octave pages, PISTE)
                 if (load_bytes(kBlocksFile, groove_.park_blocks(), groove_.old_block_bytes(before))) groove_.widen_blocks(before), kept = groove_.adopt_blocks();
             if (!kept) groove_.reset_blocks();
         }
@@ -1186,9 +1184,9 @@ public:
     static constexpr const char *kSongNames[kMasterAll + 3] = {
         "FILTRE", "TRITURE", "PEIGNE", "DUB", "GAMME", "NOTE", "COMPRESS", "SATURATION", "GRAVE", "AIGU", "-",
         "DUREE", "VOYELLE", "HAUTEUR", "RADIO", "VINYLE", "NOTE PEIGNE", "REV TAILLE", "REV TON", "-", "TEMPO", "SWING", "TPS DELAI"};
-    static bool song_signed(int t) { return t == kMasterFilter || t == kMasterLow || t == kMasterHigh || t == kMasterTranspose || t == kMasterLength; }
+    static bool song_signed(int t) { return t == kMasterFilter || t == kMasterLow || t == kMasterHigh || t == kMasterTranspose || t == kMasterLength || t == kSongSwing; }
     int song_value(int t) const {
-        return t < kMasterAll ? master_now(t) : t == kSongTempo ? tempo_ : t == kSongSwing ? groove_.swing() : groove_.echo_time();
+        return t < kMasterAll ? master_now(t) : t == kSongTempo ? tempo_ : t == kSongSwing ? groove_.swing() - kSwingStraight : groove_.echo_time();
     }
     void song_turn(int t, int delta) {
         if (t < kMasterAll) master_turn(t, delta);
@@ -1209,6 +1207,12 @@ public:
             char text[22] = "NOTE PEIGNE: ";
             note_name(comb_note(), text + 13);
             show_text(text);
+            return;
+        }
+        if (t == kSongSwing) {                         // SWING (swing.hpp): which of the two, and how much
+            const int v = song_value(t);
+            if (v == 0) show_text("SWING: DROIT");
+            else show_value(v < 0 ? "SWING LARGE" : "SWING SERRE", v < 0 ? -v : v, false);
             return;
         }
         if (t == kSongEcho) {                          // TPS DELAI: named as DUB's (simon)
@@ -1232,7 +1236,7 @@ public:
                                              : t == kMasterKey ? loaded_key_ : master_start(t));
         } else if (reset) {
             if (t == kSongTempo) set_tempo(loaded_tempo_);   // the tempo too, as loaded
-            else if (t == kSongSwing) groove_.set_swing(kSwingMin);
+            else if (t == kSongSwing) groove_.set_swing(kSwingStraight);
             else groove_.set_echo_time(kEchoTimeStart);
         }
     }
@@ -1261,6 +1265,8 @@ public:
     static constexpr int kClockOutT = 76, kClockInT = 77;   // MIDI D3-D4: HORLOGE OUT / IN, ms, + early (the unit's, the same on every track and song: Lead)
     static constexpr int kVaryT = 78;             // MIDI B, VARIATION MIDI: FANTOMES TROUS HASARD HUMAIN (78-81)
     static constexpr int kRingT = 82;              // a drum's ANNEAU, NOTE ANNEAU (82-83, the drum chosen)
+    static constexpr int kSwingT = 84;             // the drums' SWING over the song's (MIDI A D)
+    static bool vary_target(int t) { return t >= kVaryT && t < kVaryT + 4; }
     static bool clock_target(int t) { return t == kClockOutT || t == kClockInT; }
     static bool mod2_target(int t) { return t >= kModT2 && t < kModT2 + 3; }
     // The drums with nothing held (simon: a STEP held, that step; a pad held, that sound; nothing, the whole track): SYNTHESE's settings
@@ -1268,8 +1274,16 @@ public:
     int kit_k(int t) const {
         if (song_owner() || track_ != kDrums || one_drum() || step_held_ >= 0) return -1;
         return drum_k(t) >= 0 ? Groove::kKit + drum_k(t) : t >= kFlangeT && t < kFlangeT + 2 ? Groove::kKitFlange + (t - kFlangeT)
-             : t >= kRingT && t < kRingT + 2 ? Groove::kKitRing + (t - kRingT) : -1;
+             : t >= kRingT && t < kRingT + 2 ? Groove::kKitRing + (t - kRingT) : vary_target(t) ? Groove::kGhost + (t - kVaryT)
+             : t == kSwingT ? int(Groove::kKitSwing) : -1;
     }
+    // One drum's own strip setting (FLANGER, ANNEAU, VARIATION, SWING); and as far as the kit's goes, one way or two.
+    static int drum_strip(int t, int row) {
+        return t == kSwingT ? Groove::kDrumSwing + row : t >= kRingT ? Groove::kDrumRing + (t - kRingT) + row * 2
+             : vary_target(t) ? Groove::kDrumVary + (t - kVaryT) + row * 4 : Groove::kDrumFlange + (t - kFlangeT) + row * 2;
+    }
+    static constexpr int kit_far(int k) { return k == Groove::kKitNote ? Groove::kKitNotes : k == Groove::kKitSwing ? 64 : kSoundMax; }
+    static constexpr bool kit_two_way(int k) { return k >= Groove::kKit; }
     int strip_k(int t) const { const int k = kit_k(t); return k >= 0 ? k : strip_own(t); }
     int strip_own(int t) const {
         if (t == kBassWidthT) return Groove::kBassWidth;
@@ -1284,9 +1298,8 @@ public:
         if (t == kMidiOutT) return Groove::kMidiOut;
         if (t == kMidiInT) return Groove::kMidiIn;
         if (t >= kTremT && t <= kRobotVoiceT) return Groove::kTremolo + (t - kTremT);
-        if (t >= kRingT) return Groove::kDrumRing + selected_[kDrums] * 2 + (t - kRingT);
-        if (t >= kVaryT) return Groove::kGhost + (t - kVaryT);
-        return t >= kFlangeT ? Groove::kDrumFlange + selected_[kDrums] * 2 + (t - kFlangeT) : t - kStripT;
+        if (vary_target(t) && track_ != kDrums) return Groove::kGhost + (t - kVaryT);
+        return t >= kFlangeT ? drum_strip(t, selected_[kDrums]) : t - kStripT;
     }
     static constexpr int kModT = 30;              // a note held on TRK 2-4: the engine's new settings, 30 + k (k 4-11; 8-11 are SON's four)
     static constexpr int kModT2 = 63;             // and its last three (SYNTHESE D1-D3: piano MARTEAU CORPS TENUE, pad SOUFFLE VOYELLE EVOLUTION): k 12-14
@@ -1425,7 +1438,7 @@ public:
         const int kind = groove_.kind(track_);
         if (menu_midi()) {   // A NOTES (the track's knobs over its notes) B VARIATION MIDI (pad, piano: ARPEGE) C ECHO MIDI
             static const int8_t kMidi[kTrackCount][4][4] = {
-                {{0, 2, 4, -1}, {kVaryT, kVaryT + 1, kVaryT + 2, kVaryT + 3}, {42, 43, 44, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}},     // drums
+                {{0, 2, 4, kSwingT}, {kVaryT, kVaryT + 1, kVaryT + 2, kVaryT + 3}, {42, 43, 44, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}},     // drums
                 {{0, 2, 4, kBendT}, {kVaryT, kVaryT + 1, kVaryT + 2, kVaryT + 3}, {42, 43, 44, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}},     // bass
                 {{0, 2, 4, kBendT}, {kVaryT, kVaryT + 1, 11, kVaryT + 3}, {42, 43, 44, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}},     // SPLIT: HASARD (which slice a pad plays)
                 {{0, 2, 4, kBendT}, {7, 11, 49, kVaryT + 3}, {42, 43, 44, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}},      // pad: ARPEGE OCTAVE ARP RYTHME ARP
@@ -1655,7 +1668,7 @@ public:
         }
         else if (track_ == kDrums && Groove::ring_note(k)) note_name(groove_.ring_midi(v), words);
         else if (k == Groove::kHache && v < 0) echo_words(words, k, v), name = "CONTRETPS";
-        else if (!echo_words(words, k, v)) { show_value(name, strip_over(k) ? -v : v, k == Groove::kFilterEnv || k == Groove::kEchoFall || k >= Groove::kKit); return; }
+        else if (!echo_words(words, k, v)) { show_value(name, strip_over(k) ? -v : v, k == Groove::kFilterEnv || k == Groove::kEchoFall || (k >= Groove::kKit && k < Groove::kDrumVary) || k >= Groove::kDrumSwing); return; }
         char text[22];
         int i = 0, room = 19 - text_length(words);      // (its name whole when the line's 21 letters allow it)
         if (room < 11) room = 11;
@@ -1736,6 +1749,7 @@ public:
         if (t == kMidiInT) return "CANAL IN";
         if (t == kClockOutT) return "HORLOGE OUT";
         if (t == kClockInT) return "HORLOGE IN";
+        if (t == kSwingT) return "SWING";
         if (t >= kRingT) return t == kRingT ? "ANNEAU" : "NOTE ANNEAU";
         if (t >= kVaryT) { static const char *const kVaryNames[4] = {"FANTOMES", "TROUS", "HASARD", "HUMAIN"}; return kVaryNames[(t - kVaryT) & 3]; }
         if (t >= kTremT && t <= kRobotVoiceT) { static const char *const kVoiceNames[5] = {"TREMOLO", "RYTHME TREMOLO", "UNISSON", "ECART", "VOIX ROBOT"}; return kVoiceNames[t - kTremT]; }
@@ -1756,18 +1770,18 @@ public:
     // A drum's own value of a setting the kit goes over (kit_k), and its movements: whether there are some, or away.
     int drum_own(int t, int row) const {
         if (drum_k(t) >= 0) return groove_.synth_get(kDrums, row, drum_k(t));
-        return groove_.strip_get(kDrums, (t >= kRingT ? Groove::kDrumRing + (t - kRingT) : Groove::kDrumFlange + (t - kFlangeT)) + row * 2);
+        return groove_.strip_get(kDrums, drum_strip(t, row));
     }
     bool drums_moving(int t) const {
         for (int r = 0; r < kRows; r++)
             if (drum_k(t) >= 0 ? groove_.synth_moving(kDrums, r, drum_k(t))
-                : groove_.strip_moving(kDrums, (t >= kRingT ? Groove::kDrumRing + (t - kRingT) : Groove::kDrumFlange + (t - kFlangeT)) + r * 2)) return true;
+                : groove_.strip_moving(kDrums, drum_strip(t, r))) return true;
         return false;
     }
     void clear_drums(int t) {
         for (int r = 0; r < kRows; r++)
             if (drum_k(t) >= 0) groove_.clear_synth_movements(kDrums, r, drum_k(t));
-            else groove_.clear_strip_movements(kDrums, (t >= kRingT ? Groove::kDrumRing + (t - kRingT) : Groove::kDrumFlange + (t - kFlangeT)) + r * 2);
+            else groove_.clear_strip_movements(kDrums, drum_strip(t, r));
     }
     // The drum kit's knob for a target (no drum held): the setting it goes over, else -1.
     int kit_target(int t) const {
@@ -1780,12 +1794,13 @@ public:
     bool split_fall(int t) const { return track_ == kVoice && t == kStripT + Groove::kVoiceFrom; }   // SPLIT's CHUTE HAUT, two ways
     bool target_signed(int t) const {
         if (song_owner()) return song_signed(t);
-        if (kit_target(t) >= 0 || kit_k(t) >= 0) return true;
+        if (kit_target(t) >= 0) return true;
+        if (kit_k(t) >= 0) return kit_two_way(kit_k(t));
         if (length_target(t)) return true;
         if (t < 8) return effect_param(t % 4, t >= 4) == kPitch;
         if (t == kEchoTime) return false;
         if (drum_k(t) >= 0) return Groove::kSynthMin[drum_k(t)] < 0;
-        if (clock_target(t) || t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || t == kChopT || t == kStripT + Groove::kEchoFall || (t == kDuckT && track_ == kDrums) || split_fall(t) || scratch_target(t)) return true;
+        if (clock_target(t) || t == kSwingT || t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || t == kChopT || t == kStripT + Groove::kEchoFall || (t == kDuckT && track_ == kDrums) || split_fall(t) || scratch_target(t)) return true;
         if (mod2_target(t)) return false;
         if (t >= kModT) return false;
         if (t >= 20) return !reverse_target(t) && (t == 24 || (is_voice(track_) && t >= 22));
@@ -1914,7 +1929,7 @@ public:
     // every line its roll. The rest is one setting for the whole track (its effects are worked out once): turned with
     // a pad held, the screen says so (simon: the same logic everywhere).
     bool pad_own(int t) const {
-        return (t >= 20 && t < 25) || (track_ == kDrums && (t < 8 || (t >= 16 && t < 20) || drum_k(t) >= 0 || (t >= kFlangeT && t < kFlangeT + 2) || (t >= kRingT && t < kRingT + 2)));
+        return (t >= 20 && t < 25) || (track_ == kDrums && (t < 8 || (t >= 16 && t < 20) || drum_k(t) >= 0 || (t >= kFlangeT && t < kFlangeT + 2) || (t >= kRingT && t < kRingT + 2) || vary_target(t) || t == kSwingT));
     }
     bool whole_turned() const {
         return now_ < seen_until_ && seen_target_ >= 0 && seen_owner_ == assign_owner() && !song_owner() && step_held_ < 0 &&
@@ -2107,16 +2122,16 @@ public:
             if (t == kMasterCombNote) *lo = -groove_.comb_octave(), *hi = -*lo;
             else if (t < kMasterAll) *lo = kMasterMin[t], *hi = kMasterMax[t];
             else if (t == kSongTempo) *lo = kTempoMin, *hi = kTempoMax;
-            else if (t == kSongSwing) *lo = kSwingMin, *hi = kSwingMax;
+            else if (t == kSongSwing) *lo = kSwingMin - kSwingStraight, *hi = kSwingMax - kSwingStraight;
             else *lo = 1, *hi = 127;
             return;
         }
         if (kit_target(t) >= 0) { *hi = Groove::kit_most(kit_target(t)), *lo = -*hi; return; }
-        if (kit_k(t) >= 0) { *hi = kit_k(t) == Groove::kKitNote ? Groove::kKitNotes : kSoundMax, *lo = -*hi; return; }
+        if (kit_k(t) >= 0) { *hi = kit_far(kit_k(t)), *lo = kit_two_way(kit_k(t)) ? -*hi : 0; return; }
         if (t < 8) { const int p = effect_param(t % 4, t >= 4); *lo = kParamMin[p], *hi = kParamMax[p]; if (length_target(t)) *hi = length_add_most(groove_.kind(track_)), *lo = -*hi; }
         else if (t < 16) *hi = kSoundMax;
         else if (drum_k(t) >= 0) *lo = Groove::kSynthMin[drum_k(t)], *hi = Groove::kSynthMax[drum_k(t)];
-        else if (t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || t == kStripT + Groove::kEchoFall || (t == kDuckT && track_ == kDrums) || split_fall(t) || scratch_target(t)) *lo = -64, *hi = 64;
+        else if (t == kSwingT || t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || t == kStripT + Groove::kEchoFall || (t == kDuckT && track_ == kDrums) || split_fall(t) || scratch_target(t)) *lo = -64, *hi = 64;
         else if (t == kChopT) *lo = -kSoundMax, *hi = kSoundMax;
         else if (t == kStripT + Groove::kEchoSteps) *lo = -8 * Groove::kEchoShorts, *hi = kSoundMax;
         else if (clock_target(t)) *lo = -Lead::kMostMs, *hi = Lead::kMostMs;
@@ -2346,6 +2361,7 @@ public:
         if (const int k = kit_k(t); k >= 0) {
             v = drum_own(t, selected_[kDrums]) + (k == Groove::kKitNote ? 4 * v : v);
             lo = drum_k(t) >= 0 ? Groove::kSynthMin[drum_k(t)] : 0, hi = drum_k(t) >= 0 ? Groove::kSynthMax[drum_k(t)] : kSoundMax;
+            if (t == kSwingT) lo = -64, hi = 64;
         } else if (kit_target(t) >= 0 && !length_target(t)) v += groove_.param(kDrums, selected_[kDrums], kit_target(t)), lo = kParamMin[kit_target(t)], hi = kParamMax[kit_target(t)];
         else target_range(t, &lo, &hi);
         return hi <= lo || v <= lo ? 0 : v >= hi ? 127 : (v - lo) * 127 / (hi - lo);
@@ -2426,6 +2442,8 @@ public:
         if (!song_owner() && t == kStripT + Groove::kEchoSteps) return "TOUS LES";
         if (!song_owner() && t == kStripT + Groove::kEchoFall) return "RESTE FORT";
         if (const int v = !song_owner() && t == kChopT ? target_value(t) : 0; v != 0) return v < 0 ? "HACHE CONTRETPS" : "HACHE SUR TEMPS";
+        if (t == (song_owner() ? int(kSongSwing) : int(kSwingT)))
+            if (const int v = target_value(t); v != 0) return v < 0 ? "SWING LARGE" : "SWING SERRE";
         return target_name(t);
     }
     // The group shown: its 4 as the knobs lie, A top left, B top right, C bottom left, D bottom right; each a small
@@ -3572,6 +3590,8 @@ public:
         int8_t *other = reinterpret_cast<int8_t *>(file_);
         const uint32_t bytes = lanes * (1 + kMaxSteps);
         if (read_slot_bytes(copy_from_, name, other, bytes)) {
+        } else if (strip && read_slot_bytes(copy_from_, name, other, Groove::old_strip_bytes(0))) {
+            Groove::widen_strip(other, 0);                       // (before each drum's VARIATION and SWING)
         } else if (strip && read_slot_bytes(copy_from_, name, other, Groove::old_strip_bytes(1))) {
             Groove::widen_strip(other, 1);                       // (before the drum kit's lanes)
         } else if (strip && read_slot_bytes(copy_from_, name, other, Groove::old_strip_bytes(2))) {
@@ -5568,10 +5588,6 @@ public:
                     flash_until_[t][r] = ms + kFlashMs;
                 }
             }
-        if (steps_swing_ != groove_.swing()) {   // the recording's steps follow the swing too
-            steps_swing_ = groove_.swing();
-            steps_.set(enaga::clock::sixteenth_ticks, kCountAll, float(steps_swing_) * 0.01f);
-        }
         if ((recording_ && song_clock_.running()) || clr_down_ || clr_taps_) follow_block();
         keep_recording_touches();
         watch_clr();
@@ -8349,7 +8365,7 @@ private:
                 else if (a < 16) kind = Groove::kKnobTone, x = a - 12;
                 else if (drum_k(a) >= 0) { if (t == kDrums) kind = Groove::kKnobSynth, x = drum_k(a), row = selected_[kDrums]; }
                 else if (mod2_target(a)) kind = Groove::kKnobSynth, x = a - kModT2 + 12;
-                else if (a >= kStripT) kind = Groove::kKnobStrip, x = strip_own(a);
+                else if (a >= kStripT) kind = Groove::kKnobStrip, x = vary_target(a) ? Groove::kGhost + (a - kVaryT) : a == kSwingT ? int(Groove::kKitSwing) : strip_own(a);   // (the drums: the kit's)
                 else if (a >= kModT) kind = Groove::kKnobSynth, x = a - kModT;
                 else if (a >= kSynthT) { if (t == kDrums) kind = Groove::kKnobSynth, x = a - kSynthT, row = selected_[kDrums]; }
                 else if (a >= 20) kind = Groove::kKnobParam, x = kStepParams[a - 20];
@@ -8826,21 +8842,24 @@ private:
         const int bars = groove_.bars(track), b = int((st.position / bar) % uint64_t(bars));
         const int stretch = groove_.stretch(track, row, b);
         int now_step, step;
+        bool to_come = false;                  // the drums' SWING puts it before the song's: its place on the song's clock is not there yet
         if (stretch == kSteps) {               // in 16ths: the swung steps, each bar's own count
             const uint32_t half = enaga::clock::sixteenth_ticks / 2;
             auto on_row = [&](uint32_t sixteenths) {
                 const int in = int((sixteenths / kSteps) % uint32_t(bars)), n = groove_.count(track, row, in);
                 return in * kSteps + int(sixteenths % kSteps) % n;
             };
-            now_step = on_row(steps_.step_at(st.position));
-            step = on_row(steps_.step_at(st.position + half));
+            const SwingClock own(groove_.swing_of(track, row)), song(float(groove_.swing() - kSwingStraight));
+            now_step = on_row(own.step_at(uint32_t(st.position)));
+            step = on_row(own.step_at(uint32_t(st.position) + half));
+            to_come = on_row(song.step_at(uint32_t(st.position))) != step;
         } else {                               // nearest of its own steps
             const double half = double(bar) / (2.0 * double(stretch));
             now_step = groove_.step_at(track, row, double(st.position) - half);
             step = groove_.step_at(track, row, double(st.position));
         }
         groove_.set_note(track, row, step, page, true);
-        if (step != now_step) groove_.skip_next(track, row, step, page);
+        if (step != now_step || to_come) groove_.skip_next(track, row, step, page);
         return step;
     }
 
@@ -9274,8 +9293,6 @@ private:
     int sample_row_ = 0;
     int sample_voice_ = kVoice;                        // the voice track a recording goes to
     uint32_t sampling_since_ = 0;
-    enaga::seq::StepClock steps_;              // the same steps as the groove's, for recording
-    int steps_swing_ = kSwingMin;
     int track_ = kDrums;
     int selected_[kTrackCount] = {kKick, 0, 0, 0, 0};
     struct Preview {

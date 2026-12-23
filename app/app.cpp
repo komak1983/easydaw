@@ -1709,11 +1709,11 @@ public:
         if (step_held_ < 0) last_target_ = t, last_owner_ = assign_owner(), last_one_ = one_drum();
         seen_target_ = t, seen_owner_ = assign_owner(), seen_until_ = now_ + kSeenMs;   // (its picture in the group shown)
         hear_setting();
-        // NOTE PEIGNE (GLOBAL, two octaves of the GAMME): one notch a note, to its last.
+        // NOTE PEIGNE (GLOBAL, an octave of the GAMME each way): one notch a note, to its last.
         if (song_owner() && t == kMasterCombNote) {
             exact_turn_ = true;
-            const int last = groove_.comb_notes() - 1, was = song_value(t), at = (was > last ? last : was) + (delta > 0 ? 1 : delta < 0 ? -1 : 0);
-            song_turn(t, (at > last ? last : at < 0 ? 0 : at) - was);
+            const int n = groove_.comb_octave(), was = song_value(t), at = (was > n ? n : was < -n ? -n : was) + (delta > 0 ? 1 : delta < 0 ? -1 : 0);
+            song_turn(t, (at > n ? n : at < -n ? -n : at) - was);
             exact_turn_ = false;
             return;
         }
@@ -1895,7 +1895,7 @@ public:
     void target_range(int t, int *lo, int *hi) const {
         *lo = 0, *hi = kAmountMax;
         if (song_owner()) {
-            if (t == kMasterCombNote) *hi = groove_.comb_notes() - 1;
+            if (t == kMasterCombNote) *lo = -groove_.comb_octave(), *hi = -*lo;
             else if (t < kMasterAll) *lo = kMasterMin[t], *hi = kMasterMax[t];
             else if (t == kSongTempo) *lo = kTempoMin, *hi = kTempoMax;
             else if (t == kSongSwing) *lo = kSwingMin, *hi = kSwingMax;
@@ -2064,7 +2064,13 @@ public:
             out[i] = 0;
             return;
         }
-        if (song_owner() && t == kMasterCombNote) { note_name(comb_note(), out); return; }
+        if (song_owner() && t == kMasterCombNote) {   // (its octave against its name, "SIB1": the place is short)
+            const char *n = tr(kPitchNames[comb_note() % 12]);
+            int i = 0;
+            for (; n[i] && i < 10; i++) out[i] = n[i];
+            out[i] = char('0' + comb_note() / 12 - 2), out[i + 1] = 0;
+            return;
+        }
         if (song_owner() && (t == kMasterScale || t == kMasterKey)) {
             const char *n = t == kMasterScale ? kScaleNames[v] : kPitchNames[v];
             int i = 0;

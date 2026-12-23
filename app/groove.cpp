@@ -427,9 +427,9 @@ int Groove::degree(int track, int row) const {
 }
 int Groove::comb_degree() const {
     const uint32_t notes = comb_scale();
-    int left = master_value(kMasterCombNote), d = 0;
-    for (;; d++)                                       // (up the notes, octave after octave, to the last one two octaves up)
-        if ((notes >> (d % 12) & 1u) && (left-- <= 0 || d >= 24)) return d;
+    int left = master_value(kMasterCombNote) + comb_octave(), d = -12;   // (as many notes under its NOTE as in an octave)
+    for (;; d++)                                       // (up the notes, octave after octave, to the last one an octave up)
+        if ((notes >> ((d + 12) % 12) & 1u) && (left-- <= 0 || d >= 12)) return d;
 }
 // The GAMME's notes, whatever their octave: a bit a semitone from the song's NOTE (PERSO's pads moved: theirs).
 uint32_t Groove::comb_scale() const {
@@ -1342,8 +1342,8 @@ void to_v35(Song &song) {
 
 // Version 36: DUREE counts steps, the song's and the tracks': a multiplier can't be told in steps, so every note goes
 // back to its own length. The movements of the settings after kMasterCount were kept + 1 (0: none), which lost a
-// HAUTEUR of -1 and a 127: now the value with its top bit turned over. NOTE PEIGNE goes over two octaves of the GAMME, no
-// longer its 8 lines: the first 8 are the same notes.
+// HAUTEUR of -1 and a 127: now the value with its top bit turned over. NOTE PEIGNE goes from an octave
+// under its NOTE to an octave over, no longer the GAMME's 8 lines (those past the octave: the octave).
 void to_v36(Song &song) {
     for (int t = 0; t < kTrackCount; t++)
         for (int r = 0; r < kRows; r++) song.params[t][r][kLength] = 0;

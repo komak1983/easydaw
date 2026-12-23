@@ -24,6 +24,7 @@ and refresh the list.
 """
 import importlib
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -74,6 +75,26 @@ def script(app_ld, found):
     return app_ld.replace(ANCHOR, text + ANCHOR)
 
 
+def lost_returns(cycles):
+    """GCC 13 for the unit again: a call made under a condition, `[A0] b f` then `[A0] addkpc back,B3`, with A0 written
+    in between. A0 come out as 0, B3 keeps the caller's address: f returns there, the stack and the saved registers
+    left as they were (Groove::run_arp, the arpeggio's BAS, December 2026: a fault some instructions later)."""
+    found = []
+    for i, (at, function, packet) in enumerate(cycles):
+        for ins in packet:
+            call = re.match(r"\[(!?)(\w+)\] b \.\w+ \w+ <([^+>]+)>$", ins)
+            if not call:
+                continue
+            no, flag, to = call.groups()
+            for j in range(i, min(i + 6, len(cycles))):
+                if j > i and any(re.match(rf"\[{no}{flag}\] addkpc \S+ .*,b3,", x) for x in cycles[j][2]):
+                    if any(re.search(rf"[,:]{flag}$|[,]{flag}:|\b\w+:{flag}$", x) and not re.match(r"(\[!?\w+\] )?(st|ld)", x)
+                           for k in range(i, j) for x in cycles[k][2]):
+                        found.append(f"  {at} {function}: {ins}: {flag} is written before the return address is set")
+                    break
+    return found
+
+
 def twice_bumped(objdump, elf):
     """Stop the build where GCC 13 for the unit has bumped an address twice: `add 4,A0,A0` and, the cycle after,
     a load or store at `*+A0(4)`. It means to leave A0 + 4 in another register beside an access at *+A0(4); when
@@ -81,7 +102,6 @@ def twice_bumped(objdump, elf):
     Groove::play_steps wrote the playhead one row late, the last row into the table after it). Which build has it is the
     register allocator's luck, so every link is looked at. Found: write that access another way (a pointer taken
     before the loop, say) and build again."""
-    import re
     import subprocess
     if not Path(objdump).exists() or not Path(elf).exists():
         return
@@ -109,6 +129,10 @@ def twice_bumped(objdump, elf):
             if by is None or to not in (a, b):
                 continue
             found += [f"  {first[0]} {first[1]}: {ins}  then  {use}" for use in second[2] if f"*+{to}({by})" in use]
+    lost = lost_returns(cycles)
+    if lost:
+        sys.exit("tools/build.py: a call that may not come back (a GCC fault, see lost_returns in tools/build.py):\n"
+                 + "\n".join(lost))
     if found:
         sys.exit("tools/build.py: an address bumped twice (a GCC fault, see twice_bumped in tools/build.py):\n"
                  + "\n".join(found))

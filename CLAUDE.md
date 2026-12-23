@@ -118,7 +118,7 @@ tests on the device; replies to them are short and in simple French.
 - Drums, voices and basses run at 24 kHz (`kRate` in `drums.cpp`/`voice.cpp`, `BassVoice::rate()`; drums/voices own SON/EQ with `half`), brought to 48 kHz by `up2` in `groove.cpp`;
   the drums' kit goes through PISTE left and right in one pass (`strip_sound(..., right)`).
 - Sounds are read by `enaga_sample_player_*` (`read_run`, the grains) away from a loop's seam and a sound's end; the hand loops only there.
-- `tools/build.py` stops on a GCC fault it finds in the linked code (an address bumped twice, `twice_bumped`; `docs/DEVELOPERS.md`): rewrite the
+- `tools/build.py` stops on a GCC fault it finds in the linked code (an address bumped twice, `twice_bumped`; a call that never comes back, `lost_returns`; `docs/DEVELOPERS.md`): rewrite the
   access it names (a pointer taken before the loop), never silence it. A sound nobody asked for that the host tests don't show: think compiler,
   run the real app in the emulator (breakpoints, `cpu.read`).
 - Measure in the emulator, block by block (scripts in the project files, `easydaw/tools/emu`; never commit them).

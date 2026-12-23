@@ -375,6 +375,13 @@ table, which the audio read as "a pad was pressed": a soft kick at every step, o
 never in the host tests. `tools/build.py` disassembles every link and stops on that pair (`twice_bumped`); copy it.
 The cure at the place it names: write the access another way (a pointer to the row taken before the loop).
 
+A second fault of the same compiler: a call made under a condition (`[A0] b f`, then `[A0] addkpc back,B3`) with A0
+itself written in between. When A0 comes out as 0 the return address is never set, and the function returns to its
+caller's caller with the stack and the saved registers not restored; the app falls a few instructions later, far from
+there. A division or a `%` in one branch of an `if` is such a call. In EasyDAW it was the arpeggio's BAS, in one build
+out of several, and never in the host tests. `tools/build.py` stops on it too (`lost_returns`). The cure: write the
+condition or the call another way.
+
 ## Clicks and bursts: what moves a setting while it sounds
 
 Found by turning every setting, one at a time, on a held note (the engine built for the PC, the third difference of the

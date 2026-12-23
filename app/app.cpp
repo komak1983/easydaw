@@ -2370,6 +2370,8 @@ public:
         if (!song_owner() && t == kStripT + Groove::kEchoSteps) return "TOUS LES";
         if (!song_owner() && t == kStripT + Groove::kEchoFall) return "RESTE FORT";
         if (const int v = !song_owner() && t == kChopT ? target_value(t) : 0; v != 0) return v < 0 ? "HACHE CONTRETPS" : "HACHE SUR TEMPS";
+        if (t == (song_owner() ? int(kSongSwing) : int(kSwingT)))
+            if (const int v = target_value(t); v != 0) return v < 0 ? "SWING LARGE" : "SWING SERRE";
         return target_name(t);
     }
     // The group shown: its 4 as the knobs lie, A top left, B top right, C bottom left, D bottom right; each a small

@@ -1938,12 +1938,11 @@ void Groove::run_arp(int track, Arp &a) {
         j = int((a.seed >> 16) % uint32_t(ladder));
     } else if (kind == 1 || kind == 2 || ladder < 3) {
         j = a.at % ladder;
-        if (kind == 2 || kind == 4) j = ladder - 1 - j;
     } else {                                          // there and back, the ends once
         const int period = 2 * ladder - 2, p = a.at % period;
         j = p < ladder ? p : period - p;
-        if (kind == 4) j = ladder - 1 - j;
     }
+    if (kind == 2 || kind == 4) j = ladder - 1 - j;   // (once, after both: in each branch GCC lost the return of the call to `%`, see lost_returns in tools/build.py)
     const int from = a.step == kPadArpStep ? -1 : a.step;
     if (strumming(strip_at(track, kArpSpeed, from < 0 ? master_head_ : from))) { a.frames = 480; return; }   // (turned up to STRUM: no round there; back down, it goes on)
     const int32_t every = arp_every(track, from);

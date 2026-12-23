@@ -11,8 +11,6 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 - **Simple à démarrer** : des pads, des pas, **PLAY**. Un rythme tourne en quelques secondes, sans menu à fouiller.
 - **Profonde à explorer** : de la synthèse, du sampling, un looper, et des réglages qui s'enregistrent pas à pas.
 
-**[L'essayer dans le navigateur](https://komak1983.github.io/easydaw/)** : l'appli elle-même, sur une page disposée comme la machine.
-
 **En bref**
 
 - **7 pistes** : une batterie, trois instruments (basse, piano, nappe... au choix), et trois pistes pour les sons enregistrés, dont un looper de 8 pistes.

@@ -466,7 +466,6 @@ public:
         file_ = new uint8_t[sound_file_bytes() + 16];   // (+ a little: a copy reads one byte more, to see a file too big)
         history_ = new Song[kUndo + 1];
         clr_kept_ = new ClrKept[kUndo];
-        history_autos_ = new Groove::Autos[kUndo];
         if (!keeper_.init() || !shapes_.init(groove_, keeper_)) return false;
         shapes_.rest_with([](void *app) { static_cast<EasyDaw *>(app)->render_pending(); }, this);
         const int language = load_language();         // never chosen (the first time): the opening screen asks
@@ -475,6 +474,7 @@ public:
         band_ = load_band();
         load_clock_ms(clock_ms_, Lead::kMostMs);
         song_clock_.set_early(clock_ms_[0], clock_ms_[1]);
+        history_autos_ = new Groove::Autos[kUndo];     // (after all the sound's own: its places in the cache stay)
         const int last = load_last_slot();
         if (last < 0) save_last_slot(0);               // the first time: song 1, empty
         open_slot(last < 0 ? 0 : last, last < 0);

@@ -1,4 +1,5 @@
 #include <chrono>
+#include <pthread.h>
 // The groove engine on a PC: python3 -B <sdk>/tools/host_test.py app
 // Renders the engine as audio() does, with the clock running, and checks when and how loud the drums play.
 // groove.wav (in app/build/host-test/) is there to listen to.
@@ -4016,7 +4017,7 @@ void same_song(Checks &t) {
 }
 }  // namespace
 
-int main() {
+int checks() {
     Checks t;
     every_check(t);
     same_song(t);
@@ -4042,4 +4043,16 @@ int main() {
         t.check("the undo list's: automations, steps 17-64, DECALE and STEP + A-D back", there());
     }
     return t.finish();
+}
+
+// (on a stack of its own: every_check keeps a hundred Grooves on it, more than the PC's 8 MB)
+int main() {
+    int result = 1;
+    pthread_attr_t large;
+    pthread_attr_init(&large);
+    pthread_attr_setstacksize(&large, 256u << 20);
+    pthread_t thread;
+    if (pthread_create(&thread, &large, [](void *out) -> void * { *static_cast<int *>(out) = checks(); return nullptr; }, &result) != 0) return 1;
+    pthread_join(thread, nullptr);
+    return result;
 }

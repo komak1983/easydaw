@@ -1493,6 +1493,7 @@ public:
     int master_step() const { return !autos_.bars || master_head_ < 0 ? int(master_head_) : auto_at_ & (autos_.bars * kSteps - 1); }   // -1 stopped
     const Autos &autos() const { return autos_; }
     int master_played(int p) const { return master_value(p); }     // what the sound reads now
+    float filter_played() const { return filter_now(); }
     void adopt_autos(const Autos *kept);               // null: none, the block's length
     void restore_autos(const Autos &kept, uint32_t serial) { adopt_autos(&kept), auto_serial_ = serial; }   // (the undo list's)
     uint32_t auto_serial() const { return auto_serial_; }      // (a number for each state, never used twice)
@@ -2401,6 +2402,7 @@ private:
     static int8_t clamp_master(int p, int v) {
         return int8_t(v < kMasterMin[p] ? kMasterMin[p] : v > kMasterMax[p] ? kMasterMax[p] : v);
     }
+    float filter_now() const;        // FILTRE gliding from step to step
     int master_value(int p) const;   // the hand's, else the step's movement, else the setting
     float verb_l_[kRingJobs * kJobFrames] = {}, verb_r_[kRingJobs * kJobFrames] = {};
     // GAMME PERSO, each block's: the song's 8 notes from MAJEUR, then each track's pads over them. (Last: nothing before it moves.)
@@ -2410,13 +2412,13 @@ private:
     int8_t perso_[kBlocks][1 + kTrackCount][kRows] = {};
     volatile uint32_t pads_serial_ = 0;
     float drum_ends_[2 * kSoundCount][DrumVoice::kCut] = {};   // the drums' rooms (set_room)
-    // GLOBAL's movements on a loop of their own; the step under the playhead, and the one before (as col_, col_was_).
+    int16_t grind_ring_[2 * Grinder::kRing] = {};     // (256 KB, touched only while TRITURE is on)
+    // GLOBAL's movements on a loop of their own: last, so that nothing the sound reads moves
+    // (their step under the playhead goes into col_, over the block's: col_turn).
     Autos autos_;
-    int8_t auto_col_[kAutoLanes], auto_was_[kAutoLanes];
     volatile int auto_at_ = 0;                         // 16ths since PLAY, round the longest loop
     uint32_t auto_any_ = 0;                            // the settings with a movement there
     uint32_t auto_serial_ = 0, auto_count_ = 0;
-    int16_t grind_ring_[2 * Grinder::kRing] = {};     // (last: 256 KB, touched only while TRITURE is on)
 };
 
 }  // namespace easydaw

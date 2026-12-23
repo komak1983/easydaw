@@ -210,8 +210,8 @@ float easydaw_end_read(float *out, const float *d, uint32_t n, float pos, float 
 // Track effects.
 void easydaw_eq(float *x, uint32_t n, float *state, float sl, float sh, float lg, float hg);
 float easydaw_crush(float *x, uint32_t n, float held, int32_t *count, int32_t hold, float steps, float inv);
-void easydaw_crunch(float *x, float *y, uint32_t n, float *held, int32_t *count, int32_t hold, float drive, float steps,
-                    float back);   // y may be 0; held = {left, right}
+float easydaw_fuzz_split(float *x, float *lows, uint32_t n, float *low, float al);
+float easydaw_fuzz(float *x, const float *lows, uint32_t n, float *state, const float *set);
 void easydaw_band(float *x, const float *tops, const float *lows, uint32_t n, float k);
 void easydaw_duck(float *x, const float *duck, uint32_t n, float a);
 void easydaw_kick_follow(float *duck, const float *lows, uint32_t n, float *state, float back);

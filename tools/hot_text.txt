@@ -115,7 +115,8 @@ easydaw_wah
 _ZN7easydaw8Recorder7processEPKfm
 easydaw_vinyl
 _ZN7easydaw10PianoVoice11render_coreEPfm
-easydaw_crunch
+easydaw_fuzz_split
+easydaw_fuzz
 easydaw_pad_sines
 easydaw_stem_mono
 easydaw_filter_stereo
@@ -303,7 +304,7 @@ _ZZN7easydaw6Groove7computeEimmPfS1_ENKUlmmE_clEmm
 easydaw_gain_out
 _ZN7easydawL8read_runEPKfmffPfm
 _ZN7easydaw6Groove10warm_stepsEPK16enaga_clock_tickm
-_ZN7easydaw6Groove6crunchEPfmffPiS1_S1_S1_bS1_
+_ZN7easydaw6Groove6crunchEPfmffRNS0_9FuzzStateEb
 player_run_mono16
 libgcc.a:_ashldi3.o
 easydaw_tone_noise

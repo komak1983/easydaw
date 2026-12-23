@@ -1505,34 +1505,40 @@ public:
     // kept the other way round in the songs (the piano's TON, how much darker; the bass's BALAYE, how much shorter; 8 BITS'
     // ECHANT, how much is left out; the piano's TENUE, how damped; ECHO FORT, how fast the echoes fade): turned over on the
     // way to the knob and the screen only, so a song made before sounds the same and nothing is converted.
+    // The bass's BALAYE goes on past there, to the left of its middle (wah_sweep): the same turn, its other side as it is.
     bool turned_over(int track, int k) const {
         const int kind = groove_.kind(track);
         if (melodic_slot(track) < 0) return false;
-        return (kind == kBass && k == 3) || (groove_.chip(track) ? k == 7 : kind == kPiano && (k == kSoundSettings + 2 || k == 14));
+        return groove_.wah_sweep(track, k) || (groove_.chip(track) ? k == 7 : kind == kPiano && (k == kSoundSettings + 2 || k == 14));
     }
     static bool strip_over(int k) { return k == Groove::kEchoFall; }
-    int synth_shown(int track, int k, int v) const { return turned_over(track, k) ? kSoundMax - v : v; }
+    int synth_shown(int track, int k, int v) const { return turned_over(track, k) ? Groove::unfold(v) : v; }
+    // A setting turned by delta: its value as kept.
+    int synth_moved(int track, int k, int v, int delta) const {
+        if (!turned_over(track, k)) return v + delta;
+        const int to = Groove::unfold(v) + delta, least = groove_.wah_sweep(track, k) ? -kSoundMax : 0;
+        return Groove::unfold(to < least ? least : to > kSoundMax ? kSoundMax : to);
+    }
     void synth_turn(int track, int k, int delta, const char *name) {
-        if (turned_over(track, k)) delta = -delta;
         const int row = track == kDrums ? selected_[kDrums] : 0, step = groove_.master_playhead();
-        const bool two = track == kDrums && k == 1;
+        const bool two = (track == kDrums && k == 1) || groove_.wah_sweep(track, k);
         if (step_held_ >= 0) {
             step_turned_ = true;
             if (groove_.stretch(track, selected_[track], id_bar(step_held_)) != kSteps) { show_text("PAS: 16 PAR MESURE"); return; }
             const int m = groove_.synth_movement(track, row, k, step_held_);
-            groove_.record_synth(track, row, k, step_held_, (m != kNoMovement ? m : groove_.synth_get(track, row, k)) + delta);
+            groove_.record_synth(track, row, k, step_held_, synth_moved(track, k, m != kNoMovement ? m : groove_.synth_get(track, row, k), delta));
             show_value(name, synth_shown(track, k, groove_.synth_movement(track, row, k, step_held_)), two);
             return;
         }
         if (recording_ && song_clock_.running() && step >= 0) {
             Lane &l = lane_touch(kLaneSynth, track, row, k, groove_.synth_now(track, row, k), step);
-            groove_.record_synth(track, row, k, step, l.value + delta);
+            groove_.record_synth(track, row, k, step, synth_moved(track, k, l.value, delta));
             l.value = groove_.synth_movement(track, row, k, step);
             show_value(name, synth_shown(track, k, l.value), two);
             return;
         }
         const bool moved = groove_.synth_moving(track, row, k);
-        groove_.set_synth(track, row, k, groove_.synth_get(track, row, k) + delta);
+        groove_.set_synth(track, row, k, synth_moved(track, k, groove_.synth_get(track, row, k), delta));
         if (moved) groove_.clear_synth_movements(track, row, k), show_text("$  EFFACEE");
         else show_value(name, synth_shown(track, k, groove_.synth_get(track, row, k)), two);
     }
@@ -1777,12 +1783,14 @@ public:
     // 24: the drums' and instruments' PENTE ROUL, the voices' ENVERS (on or off).
     bool reverse_target(int t) const { return t == 24 && !song_owner() && is_voice(track_); }
     bool scratch_target(int t) const { return is_voice(track_) && t == kStripT + Groove::kScratch; }
+    bool wah_param(int p) const { return p == kFx2 && groove_.param_min(track_, p) < 0; }   // the bass's WAH, both ways
     bool split_fall(int t) const { return track_ == kVoice && t == kStripT + Groove::kVoiceFrom; }   // SPLIT's CHUTE HAUT, two ways
     bool target_signed(int t) const {
         if (song_owner()) return song_signed(t);
         if (kit_target(t) >= 0 || kit_k(t) >= 0) return true;
         if (length_target(t)) return true;
-        if (t < 8) return effect_param(t % 4, t >= 4) == kPitch;
+        if (t < 8) return effect_param(t % 4, t >= 4) == kPitch || wah_param(effect_param(t % 4, t >= 4));
+        if (t < 12) return groove_.wah_sweep(track_, t - 8);
         if (t == kEchoTime) return false;
         if (drum_k(t) >= 0) return Groove::kSynthMin[drum_k(t)] < 0;
         if (clock_target(t) || t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || t == kChopT || t == kStripT + Groove::kEchoFall || (t == kDuckT && track_ == kDrums) || split_fall(t) || scratch_target(t)) return true;
@@ -1872,7 +1880,7 @@ public:
         if (const int k = kit_k(t); k >= 0) { strip_value_turn(k, k == Groove::kKitNote ? (delta > 0 ? 1 : delta < 0 ? -1 : 0) : delta * accel(kSoundMax), target_name(t)); return; }
         if (t < 8) {
             const int p = effect_param(t % 4, t >= 4);
-            turn(p, delta, effect_name(track_, t % 4, t >= 4), p == kPitch || p == kLength);
+            turn(p, delta, effect_name(track_, t % 4, t >= 4), p == kPitch || p == kLength || wah_param(p));
             if (is_arp(t)) show_text(arp_long(target_value(t)));
         } else if (t < 12) {
             if (melodic_here()) {
@@ -2052,8 +2060,8 @@ public:
         }
         if (kit_target(t) >= 0) { *hi = Groove::kit_most(kit_target(t)), *lo = -*hi; return; }
         if (kit_k(t) >= 0) { *hi = kit_k(t) == Groove::kKitNote ? Groove::kKitNotes : kSoundMax, *lo = -*hi; return; }
-        if (t < 8) { const int p = effect_param(t % 4, t >= 4); *lo = kParamMin[p], *hi = kParamMax[p]; if (length_target(t)) *hi = length_add_most(groove_.kind(track_)), *lo = -*hi; }
-        else if (t < 16) *hi = kSoundMax;
+        if (t < 8) { const int p = effect_param(t % 4, t >= 4); *lo = groove_.param_min(track_, p), *hi = kParamMax[p]; if (length_target(t)) *hi = length_add_most(groove_.kind(track_)), *lo = -*hi; }
+        else if (t < 16) *hi = kSoundMax, *lo = t < 12 && groove_.wah_sweep(track_, t - 8) ? -kSoundMax : 0;
         else if (drum_k(t) >= 0) *lo = Groove::kSynthMin[drum_k(t)], *hi = Groove::kSynthMax[drum_k(t)];
         else if (t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || t == kStripT + Groove::kEchoFall || (t == kDuckT && track_ == kDrums) || split_fall(t) || scratch_target(t)) *lo = -64, *hi = 64;
         else if (t == kChopT) *lo = -kSoundMax, *hi = kSoundMax;
@@ -2330,7 +2338,13 @@ public:
                 v.a = seen_value(bank_target(bank, 0)), v.b = seen_value(bank_target(bank, 3)), v.c = filter_type(target_value(bank_target(bank, 2)));
             }
             break;
-        case kPicEnv: if (same_text(name, "WAH")) v.a = v.a ? 76 + v.a * 51 / 127 : 64; break;
+        case kPicEnv:                                  // (WAH and BALAYE: both ways, from their middle)
+            v.c = 0;
+            if (same_text(name, "WAH")) {
+                const int at = target_value(t), sweep = b >= 0 ? target_value(bank_target(bank, b)) : 64;
+                v.a = at == 0 ? 64 : (at > 0 ? 76 : 52) + at * 51 / 127, v.b = sweep < 0 ? -sweep : sweep, v.c = sweep < 0;
+            }
+            break;
         case kPicDelay:                                // (> DELAI: how much; TPS DELAI, the song's: how far apart)
             v.b = Groove::echo_knob(groove_.echo_time());
             if (song_owner()) v.a = 100;
@@ -7845,7 +7859,7 @@ private:
     // movement goes on the step playing, starting from what that step plays now. Otherwise the setting itself
     // changes, and its movements are gone.
     // The lowest a setting goes on this track: ROULE (DEBUT's place off the voices) from 0.
-    int param_floor(int p) const { return (p == kRoll || p == kShape) && !is_voice(track_) ? 0 : kParamMin[p]; }
+    int param_floor(int p) const { return (p == kRoll || p == kShape) && !is_voice(track_) ? 0 : groove_.param_min(track_, p); }
     // ROULE shows as a number of hits, 1 (none) to 8: 16 steps of the setting each.
     bool roll_count(int p) const { return p == kRoll && !is_voice(track_); }
     static int hits_of(int v) { return v < 0 ? 1 : 1 + v * 8 / (kFineMax + 1); }

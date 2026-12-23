@@ -257,7 +257,7 @@ void draw_picture(enaga::Canvas &canvas, Picture pic, int x, int y, int w, int h
         }
         break;
     case kPicCrush: {                                  // a wave on fewer and fewer levels (b: fewer samples too; c: whole, bits beside it)
-        if (c && a) {
+        if (c == 1 && a) {
             for (int i = 0; i < wide; i++) p.trace(i, m - wave(i * 256 / wide) * m / 127, p.ink);
             const int bits = 1 + a * 5 / 127;
             for (int k = 0; k < bits; k++) {
@@ -311,12 +311,12 @@ void draw_picture(enaga::Canvas &canvas, Picture pic, int x, int y, int w, int h
             }
         break;
     }
-    case kPicEnv: {                                    // each note opens the filter (64 up: opens, down: closes), then it falls back
+    case kPicEnv: {                                    // each note opens the filter (64 up: opens, down: closes), then it falls back (c: it goes there instead)
         const int half = wide / 2, by = (a - 64) * (high / 2 - 1) / 64, fall = 6 + b * (half - 6) / 127;
         for (int k = 0; k < 2; k++)
             for (int i = 0; i < wide; i++) {
                 const int t = i % half, left = t < 2 ? 64 + t * 64 : t - 2 < fall ? 128 - (t - 2) * 128 / fall : 0;
-                const int up = high / 2 + by * left / 128;
+                const int up = high / 2 + by * (c == 1 ? 128 - left : left) / 128;
                 if (k == 0) p.hill(i, up);
                 else p.trace(i, high - up, p.ink);
             }

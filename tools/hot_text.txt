@@ -111,8 +111,6 @@ _ZN7easydaw9BassVoice12render_synthEPfm
 easydaw_sub
 _ZN7easydaw6Groove9mix_trackEiPfS1_m
 _ZN7easydaw10SliceVoice13render_grainsEPfm
-_ZN7easydaw10SliceVoice16hand_over_grainsEPfm
-_ZN7easydaw10SliceVoice12start_grainsEv
 flange_far2
 enaga_mix_product
 easydaw_bow
@@ -331,6 +329,8 @@ _ZN7easydaw8Recorder7processEPKfm
 enaga_stereo_delay_process
 easydaw_blur_pass
 easydaw_chip_pad
+_ZN7easydaw10SliceVoice16hand_over_grainsEPfm
+_ZN7easydaw10SliceVoice12start_grainsEv
 [step]
 _ZZN7easydaw7Grinder6chooseEiffENKUlvE_clEv.isra.0
 _ZN7easydaw6Groove8ring_setERNS0_4RingEiiif

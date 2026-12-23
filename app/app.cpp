@@ -3864,6 +3864,29 @@ public:
         }
         show_text(on ? "SUIT TEMPO: OUI" : "SUIT TEMPO: NON");
     }
+    // PLAY pressed while the song is still on its way from the card (its long tracks, or the song itself): kept until all of it is
+    // in memory, so that every track is there from step 1 (simon, 23 Dec). STOP, another song or the mic: given up. Another
+    // machine's clock starts when it wants: nothing waits then.
+    bool song_there() const { return song_clock_.outside() || (go_slot_ < 0 && !stems_.loading()); }
+    void start_song() {
+        if (song_clock_.running()) return;
+        groove_.reset_playhead();
+        song_clock_.start();
+    }
+    void watch_play() {
+        if (!play_waits_) return;
+        if (song_clock_.running() || mode_ == kSampling || exporting_ != kNoExport) { play_waits_ = false; return; }
+        if (!song_there()) {
+            show_text("PLAY ATTEND");
+            if (stems_.loading()) add_number(shown_, stems_.percent());
+            show_until_ = now_ + 300;
+            return;
+        }
+        play_waits_ = false;
+        if (preview_on_) stop_preview();
+        if (live_armed_ && export_state_ == 0) begin_live();
+        start_song();
+    }
     void watch_stems() {
         loop_bases();
         groove_.set_outside(song_clock_.outside());
@@ -3880,6 +3903,14 @@ public:
             show_value("CHARGE %", stems_.percent(), false);
             show_until_ = now_ + 300;
         }
+    }
+    static void add_number(char *text, int v) {        // (0 to 100 %, after its name)
+        int n = 0;
+        while (text[n]) n++;
+        text[n++] = ' ';
+        if (v > 99) text[n++] = '1', v -= 100, text[n++] = char('0' + v / 10);
+        else if (v > 9) text[n++] = char('0' + v / 10);
+        text[n++] = char('0' + v % 10), text[n++] = '%', text[n] = 0;
     }
     static bool same_name(const char *a, const char *b) { while (*a && *a == *b) a++, b++; return *a == *b; }
     bool stem_here() const { return track_ == kVoice3 && stems_.holds(selected_[kVoice3]); }
@@ -4463,6 +4494,7 @@ public:
             // As STOP: the music or CHANSON's recording end, then all that waits in memory goes to the card
             // (a second or so at most), and only then the other song opens (watch_go).
             song_clock_.stop();
+            play_waits_ = false;
             if (chanson_rec_) stop_export();
             save_failed_ = false;
             keep_song();
@@ -4485,6 +4517,7 @@ public:
         if ((save_failed_ || keeper_.failed()) && lost_slot_ != to) {
             lost_slot_ = to;
             export_next_ = import_to_ = -1;
+            play_waits_ = false;
             mode_ = kSongs;
             song_cursor_ = to;
             show_text("PAS SAUVE: ENCORE");
@@ -5111,7 +5144,8 @@ public:
             if (func_) { func_used_ = true; tap_tempo(); break; }   // FUNC + PLAY tapped: the tempo (simon), nothing started
             leave_mic();
             if (preview_on_) stop_preview();               // (F4: a recording heard)
-            if (live_armed_ && export_state_ == 0) begin_live();
+            play_waits_ = !song_clock_.running() && !song_there();   // (watch_play: once all of it is in memory)
+            if (!play_waits_ && live_armed_ && export_state_ == 0) begin_live();
             {
                 if (pad_held_row() >= 0 && (on_track() || mode_ == kOverview)) { groove_.set_row_paused(track_, pad_held_row(), false); show_text("NOTE JOUE"); }
                 else {                             // PLAY alone: every paused note and every track heard again, a solo ended too (simon: one logic)
@@ -5123,10 +5157,7 @@ public:
                     }
                 }
             }
-            if (!song_clock_.running()) {
-                groove_.reset_playhead();
-                song_clock_.start();
-            }
+            if (!play_waits_) start_song();
             break;
         case ENAGA_KEY_F6:                     // STOP (and the end of a WAV export); a pad held while playing: that note pauses
             if (song_clock_.running() && (on_track() || mode_ == kOverview) && pad_held_row() >= 0) {   // a note held: that note pauses
@@ -5134,6 +5165,7 @@ public:
                 show_text("NOTE EN PAUSE");
                 break;
             }
+            if (play_waits_) play_waits_ = false, show_text("PLAY ANNULE");
             stop_export();
             leave_mic();
             if (preview_on_) stop_preview();
@@ -5469,6 +5501,7 @@ public:
         live_update();
         watch_chanson();
         watch_stems();
+        watch_play();
         watch_export_start();
         check_history();
         bend_spring();
@@ -8610,7 +8643,7 @@ private:
     // REC, orange = what the hand holds (a STEP edited; STOP ready to mute what is held), yellow = something to bring
     // back (PLAY while a track is muted or a note paused) and a note's doubled octave; white pads = muted or paused.
     void play_led(bool playing) {
-        if (!playing) { enaga::button_led(ENAGA_KEY_F5, 0, 2); return; }
+        if (!playing) { enaga::button_led(ENAGA_KEY_F5, 0, play_waits_ && (now_ / 250) % 2 == 0 ? 10 : 2); return; }   // (blinks: about to play)
         const uint64_t beat = uint64_t(enaga::clock::sixteenth_ticks) * 4, at = song_clock_.state().position;
         const bool on_beat = at % beat < uint64_t(enaga::clock::sixteenth_ticks);
         const bool first = at % (beat * 4) < uint64_t(enaga::clock::sixteenth_ticks);
@@ -9057,6 +9090,7 @@ private:
     uint8_t *hold_ = nullptr;                 // its memory, held until answered
     uint32_t box_ms_ = 0, box_at_ = 0, box_serial_ = 0, box_nudge_ = 0xffffffffu, box_knob_ = 0xffffffffu, box_autos_ = 0, look_sum_ = 0;
     SoundKeeper keeper_;                      // the sounds waiting for the card
+    bool play_waits_ = false;                  // PLAY pressed, the song not all in memory yet (watch_play)
     int go_slot_ = -1;                        // a song asked, opened once they are on it
     int lost_slot_ = -1;                      // a song asked while the card refused this one's files: opened if asked again
     bool save_failed_ = false;                // the card refused one of the song's files

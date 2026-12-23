@@ -817,7 +817,7 @@ public:
 
     // The songs' screen (F3): STEP n goes to song n, after keeping the one playing.
     void open_songs() {
-        for (int i = 0; i < kSlots; i++) has_song_[i] = slot_has_song(i, kSongFile);
+        for (int i = 0; i < kSlots; i++) has_song_[i] = slot_has_song(i, kSongFile), render_pending();   // (a look at the card each: the sound goes on between two)
         if (!(small_ & kSmallFavourites)) load_favourites(favourite_);
         song_cursor_ = slot();
         songs_page_ = 0;
@@ -9122,7 +9122,8 @@ private:
     // Two rings, so that knobs turned a lot never push the load out (it is seen nowhere else, simon): E apart.
     static constexpr uint32_t kLogBytes = 24576;
     struct LogRing { char text[kLogBytes] = {}; uint32_t at = 0; bool full = false; };
-    LogRing logs_[2];                          // the load and the settings; the knobs
+    LogRing logs_[3];                          // the load and the settings; the knobs; the blocks lost (P: few, so kept since the power came on)
+    uint32_t log_clicks_ = 0;                  // the blocks lost at the last C line
     char log_line_[400] = {};
     uint32_t load_top_ = 0;                    // the highest block since the last C line
     uint32_t log_saved_at_ = 0, log_cpu_at_ = 0, log_cfg_at_ = 0;
@@ -9140,7 +9141,7 @@ private:
     void lg(const char *t, int v) { lg(t), lg(v); }
     void lg_end() {
         log_line_[log_n_++] = '\n';
-        LogRing &ring = logs_[log_line_[0] == 'E'];
+        LogRing &ring = logs_[log_line_[0] == 'E' ? 1 : log_line_[0] == 'P' ? 2 : 0];
         for (int i = 0; i < log_n_; i++) {
             ring.text[ring.at++] = log_line_[i];
             if (ring.at >= kLogBytes) ring.at = 0, ring.full = true;
@@ -9149,7 +9150,7 @@ private:
     }
     void log_save(uint32_t ms) {
         if (!log_new_ || ms - log_saved_at_ < 5000) return;
-        static char out[2 * kLogBytes];
+        static char out[3 * kLogBytes];
         uint32_t n = 0;
         for (const LogRing &ring : logs_) {
             if (ring.full) {                           // the oldest part first, from its first whole line
@@ -9175,6 +9176,9 @@ private:
         for (int i = 0; i < kTrackCount; i++) part(kNames[i], kTrackOrder[i]);
         part("FX", Groove::kProfSends), part("MA", Groove::kProfMaster), part("SQ", Groove::kProfSeq), part("TT", Groove::kProfAll);
         lg_end();
+        const uint32_t clicks = ahead_.clicks();       // P: how many blocks were lost since, the song, the screen, its group open
+        if (clicks > log_clicks_) lg("P", int(now_ / 100)), lg(" +", int(clicks - log_clicks_)), lg(" M", slot() + 1), lg(" m", int(mode_)), lg(" B", bank_), lg(" TRK", track_ + 1), lg(" TT=", int(avg + 0.5f)), lg(" MAX", int(load_top_ / 10)), lg_end();
+        log_clicks_ = clicks;                          // (F3's CLR: from 0 again)
         load_top_ = 0;
         groove_.clear_peaks();
     }

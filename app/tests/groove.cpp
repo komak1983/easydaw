@@ -730,6 +730,59 @@ void every_check(Checks &t) {
         t.below("the kit's own settings start no drum's FLANGER", off[2], 0.01 * rms(out[0]));
     }
 
+    // The kit's knobs over SYNTHESE's (no pad held): on every drum as each drum's own turned as much, the differences between them
+    // kept, on the song's steps too; an older song reads without them.
+    {
+        constexpr int kKnobs = Groove::kDrumSynth + 4;
+        auto own = [](int k, int row) { return k < Groove::kDrumSynth + 2 ? Groove::kDrumFlange + row * 2 + (k - Groove::kDrumSynth) : Groove::kDrumRing + row * 2 + (k - Groove::kDrumSynth - 2); };
+        auto played = [&](int row, int k, int each, int kit, int note) {
+            enaga::clock::stop();
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_synth(kDrums, row, 0, 30), g.set_strip(kDrums, own(Groove::kDrumSynth, row), 40), g.set_strip(kDrums, own(Groove::kDrumSynth + 2, row), 40);
+            if (k < Groove::kDrumSynth) g.set_synth(kDrums, row, k, g.synth_get(kDrums, row, k) + each);
+            else g.set_strip(kDrums, own(k, row), g.strip_get(kDrums, own(k, row)) + each);
+            g.set_strip(kDrums, Groove::kKit + k, kit);
+            if (note) g.set_strip(kDrums, Groove::kKitNote, note);
+            g.hit(kDrums, row, 100);
+            return channel(run(g, 0.3), 0);
+        };
+        bool same = true, heard = true;
+        for (int k = 0; k < kKnobs - 1; k++)
+            for (int row : {int(kKick), int(kSnare)}) {
+                const Buffer kit = played(row, k, 0, 35, 0), each = played(row, k, 35, 0, 0), none = played(row, k, 0, 0, 0);
+                double off = 0.0, moved = 0.0;
+                for (size_t i = 0; i < kit.size(); i++) off += std::abs(kit[i] - each[i]), moved += std::abs(kit[i] - none[i]);
+                same = same && off < 1e-6, heard = heard && (moved > 0.0 || k == 2 || k == 3);
+            }
+        t.check("the kit's knobs of SYNTHESE: as each drum's own turned as much", same);
+        t.check("the kit's knobs of SYNTHESE: heard", heard);
+        static Groove g, was;
+        g.init(), was.init();
+        g.set_synth(kDrums, 0, 0, 20), g.set_synth(kDrums, 1, 0, 60);
+        g.set_strip(kDrums, Groove::kKit, 90);
+        t.check("the kit's knob: each drum's, held in the range", g.drum_synth(0, 0, -1) == 110 && g.drum_synth(1, 0, -1) == 127);
+        g.set_strip(kDrums, Groove::kKit, 10);
+        t.check("the kit's knob back: the differences are still there", g.drum_synth(0, 0, -1) == 30 && g.drum_synth(1, 0, -1) == 70);
+        bool up = true;
+        for (int v = 0; v <= 100; v += 10) up = up && g.ring_midi(v, 1) > g.ring_midi(v) && g.ring_midi(v, 2) > g.ring_midi(v, 1) && g.ring_midi(v, 0) == g.ring_midi(v);
+        t.check("NOTE ANNEAU, the kit's: a note of the GAMME up each", up && g.ring_midi(127, 35) <= g.ring_midi(0) + 60 && g.ring_midi(0, -35) == g.ring_midi(0));
+        g.set_kit(kFilter, 0), g.set_param(kDrums, 0, kFilter, 80);
+        g.record_strip(kDrums, Groove::kit_move(kFilter), 5, -30);
+        t.check("the kit's FILTRE recorded: at rest, as set", g.kit_now(kFilter) == 0 && g.strip_movement(kDrums, Groove::kit_move(kFilter), 5) == -30);
+        g.strip_flush();
+        constexpr int kOld = Groove::old_strip_lanes(1), kNew = Groove::kStripLanes;
+        std::vector<int8_t> old(Groove::strip_bytes(), int8_t(99));
+        for (int l = 0; l < kOld; l++) old[size_t(l)] = g.strip_memory()[l];
+        for (int i = 0; i < kOld * kMaxSteps; i++) old[size_t(kOld + i)] = g.strip_memory()[kNew + i];
+        Groove::widen_strip(old.data(), 1);
+        bool fine = true;
+        for (int l = 0; l < kNew; l++) fine = fine && old[size_t(l)] == (l < kOld ? g.strip_memory()[l] : 0);
+        for (int i = 0; i < kNew * kMaxSteps; i++) fine = fine && old[size_t(kNew + i)] == (i < kOld * kMaxSteps ? g.strip_memory()[kNew + i] : int8_t(kNoMovement));
+        t.check("STRIP.BIN before the kit's knobs: widened", fine);
+    }
+
     // A drum's ANNEAU: nothing at 0 (whatever its note), heard and about as loud when turned; its note is the GAMME's.
     {
         Buffer out[4];
@@ -773,23 +826,23 @@ void every_check(Checks &t) {
         constexpr int kOld = Groove::kStripOldLanes, kNew = Groove::kStripLanes;
         for (int l = 0; l < kOld; l++) old[size_t(l)] = g.strip_memory()[l];
         for (int i = 0; i < kOld * kMaxSteps; i++) old[size_t(kOld + i)] = g.strip_memory()[kNew + i];
-        Groove::widen_strip(old.data());
+        Groove::widen_strip(old.data(), 2);
         bool same = true;
         for (uint32_t i = 0; i < Groove::strip_bytes(); i++) same = same && old[i] == g.strip_memory()[i];
         t.check("STRIP.BIN before ANNEAU: widened", same);
         // (BLOCS.BIN: the same file with ANNEAU's lanes taken out of each block)
         g.set_step(kPiano, 3, 5, true);
         g.record_strip(kBass, Groove::kLofi, 9, 55);
-        const uint32_t pages = (g.old_block_bytes(1) - g.old_block_bytes(2)) / 4, now = (g.block_bytes() - 16) / 4, before = (g.old_block_bytes(1) - 16) / 4;
+        const uint32_t pages = (g.old_block_bytes(2) - g.old_block_bytes(3)) / 4, now = (g.block_bytes() - 16) / 4, before = (g.old_block_bytes(2) - 16) / 4;
         std::vector<uint8_t> kept(g.block_memory(), g.block_memory() + g.block_bytes()), less(kept.begin(), kept.begin() + 16);
-        t.check("BLOCS.BIN before ANNEAU: its size", now - before == Groove::kNewBytes);
+        t.check("BLOCS.BIN before ANNEAU: its size", now - before == Groove::new_bytes(2));
         for (uint32_t b = 0; b < 4; b++) {
             const uint8_t *p = kept.data() + 16 + b * now;
             less.insert(less.end(), p, p + before - pages);
             less.insert(less.end(), p + now - pages, p + now);
         }
         __builtin_memcpy(was.park_blocks(), less.data(), less.size());
-        was.widen_blocks(1);
+        was.widen_blocks(2);
         bool back = true;
         for (size_t i = 0; i < kept.size(); i++) back = back && was.block_memory()[i] == kept[i];
         t.check("BLOCS.BIN before ANNEAU: widened", back);

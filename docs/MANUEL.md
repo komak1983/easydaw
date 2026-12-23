@@ -155,9 +155,9 @@ Le deuxième étage : le son qui joue les notes.
 
 ### Le menu SYNTHESE
 
-Sur la batterie, il règle le son choisi (le dernier pad touché). Un réglage commun à plusieurs instruments est toujours à la même place ; les places qui restent servent aux réglages propres à chacun (« - » : place libre).
+Sur la batterie, il règle tout le kit, par-dessus les réglages de chaque son (affiché `+10`, `-5` : les différences entre les sons restent) ; **pad tenu**, ce son seulement. `NOTE ANNEAU` monte ou descend alors d'autant de notes de la gamme sur chaque son. Un réglage commun à plusieurs instruments est toujours à la même place ; les places qui restent servent aux réglages propres à chacun (« - » : place libre).
 
-| Groupe | Batterie (le son choisi) | Basse | Piano | Nappe | SPLIT | KEY | LOOPER |
+| Groupe | Batterie | Basse | Piano | Nappe | SPLIT | KEY | LOOPER |
 |---|---|---|---|---|---|---|---|
 | **A TIMBRE** | TIMBRE SON, DOSE BRUIT, VARIATION, FILTRE | BRILLANT, DETUNE, SUB, OCTAVE + | BRILLANT, DETUNE, SUB, OCTAVE + | BRILLANT, DETUNE, SUB, OCTAVE + | ROBOT, VOIX ROBOT, DEBUT, FIN | UNISSON, ECART, DEBUT, FIN | ROBOT, VOIX ROBOT, DEBUT, FIN |
 | **B MOUVEMENT** | FLANGER, TEMPS FLANG, ANNEAU, NOTE ANNEAU | VIBRATO, SYNC, WAH, BALAYE | VIBRATO, TON, TREMOLO, VIT TREMOLO | VIBRATO, RETARD VIB, VAGUE, VIT VAGUE | VIBRATO, RETARD VIB, TREMOLO, VIT TREMOLO | ENVERS, VARIATION, TREMOLO, VIT TREMOLO | VIBRATO, RETARD VIB, TREMOLO, VIT TREMOLO |
@@ -218,7 +218,7 @@ Le troisième étage : ce qui arrive au son après l'instrument. Le menu est **l
 - **ESPACE** : `> REVERB` et `> DELAI` envoient le son vers la réverbe et le délai du morceau (réglés dans `GLOBAL`, groupe B). `FLOU` est l'effet propre des voix : un nuage juste après la voix, dans la piste (il passe dans ses effets). Batterie sans pad tenu : ces deux-là règlent tout le kit par-dessus chaque son (affiché `+3`, `-5`).
 - **DYNAMIQUE** : `POMPE` = la piste baisse à chaque grosse caisse puis remonte. `PUNCH` (batterie) : à droite les attaques claquent, à gauche elles s'adoucissent (balais). `HACHE` = le son repart en rythme (blanche, noire, croche, double, 1/32). `AUTOPAN` = le son va et vient de gauche à droite.
 - **SALE** : `LOFI` = jusqu'au milieu une cassette, au-delà une petite radio. `CRUNCH` = une pédale fuzz de guitare : les graves restent propres, le reste est poussé à fond, au même volume (sur la batterie, `ABIME` l'étouffe comme une pile usée).
-- **Batterie** : par défaut les réglages valent pour tout le kit ; **pad tenu** + bouton tourné = ce son seulement.
+- **Batterie** : la même règle dans tous les menus et sur A-D : un `STEP` tenu = ce pas, un **pad tenu** = ce son seulement, rien de tenu = tout le kit (par-dessus ce que chaque son a de propre). En haut de l'écran, le nom du son quand on règle un son seul, celui du kit quand on règle toute la batterie. Dans le crayon (`F8`), toucher un pad choisit son son.
 - **KEY** : pareil pour `ENVERS`, `DEBUT` et `FIN` : toute la piste, ou **pad tenu** + bouton tourné = ce pad seulement. Tournés ensuite sans pad, `DEBUT` et `FIN` bougent ensemble et chaque pad garde son décalage ; `ENVERS` met tous les pads pareil. Sur `SPLIT` et le `LOOPER`, où chaque pad a son propre son, ces trois-là règlent le dernier pad touché.
 - Tous les autres réglages d'une piste valent pour toute la piste. Si tu en tournes un avec un pad tenu, l'écran le dit : `TOUTE LA PISTE`.
 
@@ -258,9 +258,9 @@ Hors menu, les boutons A-D ont déjà 4 réglages, les mêmes rôles sur toutes 
 | `KEY` | FILTRE | GRAIN SON | ATTAQUE | SCRATCH |
 | GLOBAL (`F7`) | FILTRE | DUB | PEIGNE | NOTE PEIGNE |
 
-`FLANGER`, `CHUTE HAUTEUR` et `TIMBRE SON` règlent le dernier son de batterie touché ; `FILTRE` et `CRUNCH SON`, toute la batterie. Sur les basses, C est la résonance du filtre : A et C se jouent ensemble.
+Sur la batterie, ils règlent tout le kit ; pad tenu, ce son seulement (`FILTRE` est toujours celui de toute la piste). Sur les basses, C est la résonance du filtre : A et C se jouent ensemble.
 
-**Les boutons sont assignables** : tourner un réglage dans un menu, puis `FUNC + A` (ou B, C, D) le met sur ce bouton, pour cette piste. Un cadre dit ce qui a été mis sur quel bouton, et le bandeau d'aide le rappelle quand on tourne A-D. `FUNC + ce bouton tenu` remet le réglage de départ. Un réglage n'est jamais sur deux boutons : celui qu'il quitte reprend un réglage de départ. Un bouton choisi est gardé avec le morceau et reste en place quand on change d'instrument, si le nouvel instrument a ce réglage. Sur la batterie, un réglage pris sur un seul son reste à ce son.
+**Les boutons sont assignables** : tourner un réglage dans un menu, puis `FUNC + A` (ou B, C, D) le met sur ce bouton, pour cette piste. Un cadre dit ce qui a été mis sur quel bouton, et le bandeau d'aide le rappelle quand on tourne A-D. `FUNC + ce bouton tenu` remet le réglage de départ. Un réglage n'est jamais sur deux boutons : celui qu'il quitte reprend un réglage de départ. Un bouton choisi est gardé avec le morceau et reste en place quand on change d'instrument, si le nouvel instrument a ce réglage.
 
 ---
 

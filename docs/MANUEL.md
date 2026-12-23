@@ -261,7 +261,7 @@ Hors menu, les boutons A-D ont déjà 4 réglages, les mêmes rôles sur toutes 
 
 ![GLOBAL, groupe A : GAMME, NOTE, PEIGNE, NOTE PEIGNE](img/ecran-global-couleur.png)
 
-`F7` montre les 7 pistes et leurs pas (plus clair = joué plus fort), à gauche le niveau de chaque piste, à droite sa mesure qui joue et un point si elle a des automations ; `F7` encore revient à la piste.
+`F7` montre les 7 pistes et leurs pas (plus clair = joué plus fort), à gauche le niveau de chaque piste, à droite sa mesure qui joue et l'icône des automations (une petite courbe avec ses points) si elle en a ; `F7` encore revient à la piste.
 
 ### Couper une piste
 
@@ -401,7 +401,7 @@ Et : pad tenu + `CLR` = toutes les notes de ce son, après une question ; `STEP`
 
 ### L'aide
 
-`F3` allume ou éteint le **bandeau d'aide** : deux lignes en haut de l'écran, sur toutes les pages, qui disent ce que font les touches ici. Il suit ce qu'on tient : `STEP`, un pad (une seconde), `TRK`, `FUNC` ont chacun leurs gestes. Il prend la place du nom de la piste et de son volume, qui reviennent un instant quand on les change ; la lecture reste en petit à droite (dans `GLOBAL`, le tempo aussi). Il est allumé la première fois ; ensuite l'appli garde ton choix. Dans toute l'aide, un signe dit comment appuyer : **une flèche vers le bas** sur une touche = une fois, **deux flèches** = deux fois, **une flèche et une longue touche** = tenu (l'écran d'ouverture et la première ligne du manuel le rappellent). Dans un menu `A`-`D`, il rappelle que `TRK` change de menu, que `TRK` tenu en sort et qu'une lettre tenue remet le réglage de ce bouton par défaut; si un des réglages affichés a des automations, il montre plutôt comment les enlever (`CLR` deux fois).
+`F3` allume ou éteint le **bandeau d'aide** : deux lignes en haut de l'écran, sur toutes les pages, qui disent ce que font les touches ici. Il suit ce qu'on tient : `STEP`, un pad (une seconde), `TRK`, `FUNC` ont chacun leurs gestes. Il prend la place du nom de la piste et de son volume, qui reviennent un instant quand on les change ; la lecture reste en petit à droite (dans `GLOBAL`, le tempo aussi). Il est allumé la première fois ; ensuite l'appli garde ton choix. Dans toute l'aide, un signe dit comment appuyer : **une flèche vers le bas** sur une touche = une fois, **deux flèches** = deux fois, **une flèche et une longue touche** = tenu (l'écran d'ouverture et la première ligne du manuel le rappellent). **Une petite courbe avec ses points** = les automations, partout où l'écran en parle : à côté d'un bouton qui bouge, dans `GLOBAL`, dans l'aide et les questions. Dans un menu `A`-`D`, il rappelle que `TRK` change de menu, que `TRK` tenu en sort et qu'une lettre tenue remet le réglage de ce bouton par défaut; si un des réglages affichés a des automations, il montre plutôt comment les enlever (`CLR` deux fois).
 
 `F3` tenu ouvre le **manuel** de l'écran où l'on est, avec ses raccourcis `FUNC` et ceux de partout ; `▲ / ▼` le font défiler, `F3` encore le ferme. Dans le manuel, `VALUE` change la langue (français / anglais) ; tourner `A-D` ouvre le test des boutons (les crans reçus de la machine, le temps entre eux ; `▲ / ▼` revient au manuel). La charge du processeur n'est plus à l'écran : elle est notée dans le journal de la carte (`DEBUG.TXT`), écrit à chaque arrêt.
 

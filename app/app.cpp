@@ -214,6 +214,13 @@ int text_length(const char *s) {
     while (s[n]) n++;
     return n;
 }
+// The automations' sign (simon: one icon, the same everywhere, rather than a word): a curve through its points, 11 by 7.
+// In a text, '$' and a space after it (two letters wide).
+void auto_mark(enaga::Canvas &canvas, int x, int y, uint8_t grey) {
+    static const uint16_t kRows[7] = {0x060, 0x070, 0x098, 0x107, 0x203, 0x600, 0x600};
+    for (int j = 0; j < 7; j++)
+        for (int i = 0; i < 11; i++) if (kRows[j] & (0x400 >> i)) canvas.pixel(x + i, y + j, grey);
+}
 // A value near a round one (simon): turn up to reach it, turn down, or right on it. One character of the text each,
 // drawn by put_text (Enaga's font has no such signs).
 constexpr char kTurnUp = 1, kTurnDown = 2, kRightOn = 3;
@@ -221,6 +228,15 @@ constexpr char kTurnUp = 1, kTurnDown = 2, kRightOn = 3;
 // Text as it is, with the three signs above: a triangle up, a triangle down, or what follows underlined (a line before a
 // value read as a minus).
 void put_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey) {
+    for (int k = 0; s[k]; k++) if (s[k] == '$') {      // the automations' sign, the rest round it
+        char rest[32];
+        int n = 0;
+        for (; s[n] && n < 31; n++) rest[n] = s[n] == '$' ? ' ' : s[n];
+        rest[n] = 0;
+        put_text(canvas, x, y, rest, grey);
+        auto_mark(canvas, x + 6 * k, y, grey);
+        return;
+    }
     char plain[32];
     int n = 0, at = -1;
     for (; s[n] && n < 31; n++) {
@@ -272,7 +288,7 @@ void say_pressed(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t key
     for (int k = 0; s[k]; k++) {
         if (press_sign(s[k])) { x += press_mark(canvas, x, y, s[k]), key = false; continue; }
         const char one[2] = {s[k], 0};
-        canvas.text(x, y, one, key ? key_grey : grey);
+        put_text(canvas, x, y, one, key ? key_grey : grey);
         x += 6;
         if (s[k] == ':') key = false;
     }
@@ -828,7 +844,7 @@ public:
             groove_.set_master(p, groove_.master(p) + delta);
             if (groove_.has_master_movements(p)) {
                 groove_.clear_master_movements(p);
-                show_text("AUTO EFFACEE");
+                show_text("$  EFFACEE");
             }
         }
     }
@@ -1019,7 +1035,7 @@ public:
         }
         const bool moved = groove_.tone_moving(t, k);
         groove_.set_tone(t, k, groove_.tone(t, k) + delta);
-        if (moved) groove_.clear_tone_movements(t, k), show_text("AUTO EFFACEE");
+        if (moved) groove_.clear_tone_movements(t, k), show_text("$  EFFACEE");
         else show_value(kToneNames[k], groove_.tone(t, k), false);
     }
     void open_track(int track) {
@@ -1097,7 +1113,7 @@ public:
         for (int st = 0; st < kMaxSteps && !moved; st++) moved = groove_.mix_movement(t, which, st) != kNoMovement;
         groove_.set_mix(t, which, groove_.mix(t, which) + delta);
         if (moved) groove_.clear_mix_movements(t, which);
-        if (moved) show_text("AUTO EFFACEE");
+        if (moved) show_text("$  EFFACEE");
         else mix_turn_value(t, which, groove_.mix(t, which));
     }
     void mix_turn_value(int, int which, int v) {
@@ -1459,7 +1475,7 @@ public:
         }
         const bool moved = groove_.synth_moving(track, row, k);
         groove_.set_synth(track, row, k, groove_.synth_get(track, row, k) + delta);
-        if (moved) groove_.clear_synth_movements(track, row, k), show_text("AUTO EFFACEE");
+        if (moved) groove_.clear_synth_movements(track, row, k), show_text("$  EFFACEE");
         else show_value(name, groove_.synth_get(track, row, k), two);
     }
     // HORLOGE OUT / IN (simon: a button to turn until it sounds together): how early the clock goes out, how early EasyDAW
@@ -1526,7 +1542,7 @@ public:
         const int was = now(), pick = filter_type(was) + (delta > 0 ? 1 : delta < 0 ? -1 : 0), want = pick <= 0 ? 0 : pick == 1 ? 64 : 127;
         strip_value_turn(k, want - was, name);
         const char *const kTypes[3] = {"TYPE: LP24 COUPE HAUT", "TYPE: BP12 BANDE", "TYPE: HP24 COUPE BAS"};
-        if (!(shown_[0] == 'A' && shown_[1] == 'U'))     // (AUTO EFFACEE stays)
+        if (!(shown_[0] == '$'))     // (AUTO EFFACEE stays)
             show_text(kTypes[filter_type(now())]);
     }
     // ECHO REPET and ECHO TEMPS (the MIDI echo) in words, not numbers (simon): how many times, how many steps apart.
@@ -1592,7 +1608,7 @@ public:
         }
         const bool moved = k != Groove::kBend && !(is_voice(track_) && k == Groove::kScratch) && groove_.strip_moving(track_, k);   // (PITCH played live: its automation kept)
         groove_.set_strip(track_, k, groove_.strip_get(track_, k) + delta);
-        if (moved) groove_.clear_strip_movements(track_, k), show_text("AUTO EFFACEE");
+        if (moved) groove_.clear_strip_movements(track_, k), show_text("$  EFFACEE");
         else strip_show(name, k, groove_.strip_get(track_, k));
     }
     // Whether a setting of the group has movements (a small mark by it).
@@ -1754,7 +1770,7 @@ public:
             if (t < 8) turn(effect_param(t % 4, t >= 4), delta, target_name(t), false);
             else synth_turn(track_, t - kModT, delta, target_name(t));
             exact_turn_ = false;
-            if (!(shown_[0] == 'A' && shown_[1] == 'U')) show_text(choice_long(t, target_value(t)));   // (AUTO EFFACEE stays)
+            if (!(shown_[0] == '$')) show_text(choice_long(t, target_value(t)));   // (AUTO EFFACEE stays)
             return;
         }
         if (song_owner()) { song_turn(t, delta); return; }
@@ -1852,7 +1868,7 @@ public:
         else clear_moves(kLoopKnob[k]);
     }
     void clear_bank(bool reset) {
-        clearing(reset ? "REGLAGES PAR DEFAUT" : "AUTOMATIONS OTEES", "(CES 4 REGLAGES)", [&]() {
+        clearing(reset ? "REGLAGES PAR DEFAUT" : "$  OTEES", "(CES 4 REGLAGES)", [&]() {
             for (int k = 0; k < 4; k++) clear_four(clr_bank_, k, reset);
             if (reset && clr_bank_ == 0 && own_pads()) groove_.clear_pads(track_);   // MIDI, NOTES: this track's pads too
         });
@@ -2239,7 +2255,7 @@ public:
                 say(canvas, 2 + 65 * k, 31, letter, 0);
                 say(canvas, 11 + 65 * k, 31, k == 0 ? kScaleNames[kScalePerso] : kPitchNames[song_value(kMasterKey)], 15);
             }
-            if (target_moving(kMasterScale)) icon(canvas, 50, 31, small_icon("@auto"), 7, 15);
+            if (target_moving(kMasterScale)) auto_mark(canvas, 50, 31, 15);
         }
         for (int black = 0; black < 2; black++)                // the white keys, then the black over them
             for (int n = 0; n < 12; n++) {
@@ -2395,7 +2411,7 @@ public:
                 draw_picture(canvas, pic, x0 + 1, y0 + 1, two ? 120 : x0 ? 57 : 62, 26, style, picture_values(bank, from, pic));
             if (mine && !shown) canvas.rect(x0 + 27, y0 + 1, 7, 9, 15);   // (boxed, as in the step editor)
             if (!shown) say(canvas, x0 + 28, y0 + 2, letter, mine ? 0 : 6);
-            if (target_moving(t) && !shown) icon(canvas, x0 + 50, y0 + 2, small_icon("@auto"), 7, 15);   // it moves on its own (recorded steps)
+            if (target_moving(t) && !shown) auto_mark(canvas, x0 + 50, y0 + 2, 15);   // it moves on its own (recorded steps)
             if (t < 0) { canvas.rect(cx - 3, cy, 6, 1, 4); continue; }
             const uint8_t ink = asleep(t) || quiet(k) ? 6 : 15;
             // A drum pad held: what can't be set for one drum (the SON's, COMPRESSE...) says it's the whole kit's.
@@ -3146,7 +3162,7 @@ public:
         const char *line[3];
         int n = 0;
         if (clr_down_ && !clr_used_) {                 // CLR down: what once, twice and held do here
-            line[n++] = clr_bank_ == kShapeFour ? "*LE BOUTON" : piano_here() && piano_pad_ >= 0 ? "*CE PAD \"AUTOS" : clr_bank_ >= 0 || mode_ == kOverview ? "*BOUTON \"AUTOS" : picked() ? "*NOTE \"AUTOS" : "*LIGNE \"AUTOS";
+            line[n++] = clr_bank_ == kShapeFour ? "*LE BOUTON" : piano_here() && piano_pad_ >= 0 ? "*CE PAD \"$" : clr_bank_ >= 0 || mode_ == kOverview ? "*BOUTON \"$" : picked() ? "*NOTE \"$" : "*LIGNE \"$";
             line[n++] = clr_bank_ >= 0 ? "=LES 4: DEFAUT" : mode_ == kOverview ? "=TOUT A ZERO" : "=LA MESURE";
         } else if (now_ < note_until_) {
             for (const char *l : note_) if (l) line[n++] = l;
@@ -5520,7 +5536,7 @@ public:
         *held = false;
         bool moving = false;                           // (a recorded movement among the four: how to take it off)
         for (int k = 0; k < 4 && bank_shown(); k++) moving = moving || target_moving(bank_target(shown_bank(), k));
-        const char *const knobs = moving ? "CLR\"OTE AUTOS" : "A-D=DEFAUT";
+        const char *const knobs = moving ? "CLR\"OTE $" : "A-D=DEFAUT";
         if (now_ < base_until_ && base_owner_ == assign_owner() && !bank_shown() && !picked() && (mode_ == kPlaying || mode_ == kOverview)) {   // A-D just turned (simon: remind that they can be given another setting)
             static const char *const kOne[4] = {"A:ASSIGNABLE. AU MENU", "B:ASSIGNABLE. AU MENU", "C:ASSIGNABLE. AU MENU", "D:ASSIGNABLE. AU MENU"};
             static const char *const kTwo[4] = {":TOURNE, PUIS FUNC+A", ":TOURNE, PUIS FUNC+B", ":TOURNE, PUIS FUNC+C", ":TOURNE, PUIS FUNC+D"};
@@ -5582,7 +5598,7 @@ public:
                 continue;
             }
             const char one[2] = {c, 0};
-            canvas.text(x, y, one, grey);
+            put_text(canvas, x, y, one, grey);
         }
     }
     void draw_band(enaga::Canvas &canvas, const Band &b, bool held, bool playing) {
@@ -6611,7 +6627,7 @@ private:
     // HOME: every track on a line, in the upper pads' order: its name (lit as it plays) and its notes in the bar
     // playing, all its rows together, with the playheads.
     // GLOBAL: each track a line (simon, the light way): its icon, a vu-meter, a square a step (as bright as its
-    // FORCE), at the right the bar it is in and a dot when it has movements.
+    // FORCE), at the right the bar it is in, small over the automations' sign when it has some.
     float overview_level_[kTrackCount] = {};
     bool overview_moving_[kTrackCount] = {};
     int overview_look_ = 0;
@@ -6669,8 +6685,8 @@ private:
             char b[3] = {0, 0, 0};
             if (bar >= 10) b[0] = char('0' + bar / 10 % 10), b[1] = char('0' + bar % 10);
             else b[0] = char('0' + bar);
-            say(canvas, bar >= 10 ? 116 : 122, y + 2, b, 8);
-            if (overview_moving_[t]) canvas.rect(118, y + 10, 2, 2, 15);   // movements recorded
+            if (overview_moving_[t]) tiny_number(canvas, 128, y - 1, bar, 8), auto_mark(canvas, 116, y + 5, 15);   // movements recorded
+            else say(canvas, bar >= 10 ? 116 : 122, y + 2, b, 8);
         }
         draw_blocks(canvas);
         if (now_ < show_until_) {                     // a knob turned: its value, over the last track a moment
@@ -6768,15 +6784,15 @@ private:
             "SOUS ECRAN: MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "TRK ENCORE: MENU", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
         static const char *const kMelodicH[] = {"INSTRUMENT (TRK2-4)", "PAD: JOUE UNE NOTE", "STEP: POSE LA NOTE", "STEP=EDITION",
             "PAD+HAUT/BAS: 1/2 TON", "PAD+OCTAVE: SA NOTE", "OCTAVE <>: PAGE, PADS", "< >: NOTE SUIVANTE", "  A-D: LA REGLER", "TRK ENCORE: MENU", "F8: BASSE/PIANO/NAPPE",
-            "CLR*LIGNE \"AUTOS", "CLR=LA MESURE", "SOUS ECRAN: MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
+            "CLR*LIGNE \"$", "CLR=LA MESURE", "SOUS ECRAN: MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
         static const char *const kVoiceH[] = {"VOIX (TRK5-6)", "PAD: JOUE LE SON", "PAD+REC: ENREGISTRER", "STEP: POSER LE PAD",
-            "STEP=EDITION", "< >: NOTE SUIVANTE", "  A-D: LA REGLER", "  CLR: L'EFFACER", "PAD+HAUT/BAS: 1/2 TON", "PAD+OCTAVE: SA NOTE", "F8: LE SON EN DETAIL", "TRK ENCORE: MENU", "CLR*LIGNE \"AUTOS", "CLR=LA MESURE",
+            "STEP=EDITION", "< >: NOTE SUIVANTE", "  A-D: LA REGLER", "  CLR: L'EFFACER", "PAD+HAUT/BAS: 1/2 TON", "PAD+OCTAVE: SA NOTE", "F8: LE SON EN DETAIL", "TRK ENCORE: MENU", "CLR*LIGNE \"$", "CLR=LA MESURE",
             "SOUS ECRAN: MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
         static const char *const kLooperH[] = {"LOOPER (TRK7)", "REC, PAD VIDE: BOUCLE", "  DU 1 SUIVANT, 1 2 4", "  MESURES, EN BOUCLE", "PAD SUIVANT: ENCORE", "PAD PLEIN: COUCHE", "REC: C'EST FINI", "FUNC+CLR: L'ENLEVER",
             "PAD+STOP: MUETTE", "PAD+PLAY: REVIENT", "PAD+REC: LA REFAIRE", "CLR+PAD: L'EFFACER", "F8 PUIS CLR: PAREIL", "PAD 8: CHANSON", "STEP: POSER LE PAD", "STEP=EDITION", "PAD+HAUT/BAS: 1/2 TON", "F8: LE SON EN DETAIL", "TRK ENCORE: MENU",
-            "CLR*LIGNE \"AUTOS", "CLR=LA MESURE", "SOUS ECRAN: MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
+            "CLR*LIGNE \"$", "CLR=LA MESURE", "SOUS ECRAN: MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
         static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: MIDI >", "  SYNTHESE > PISTE", "BOUTONS: SOMBRES MIDI", "  GRIS SYNTHESE", "  BLANCS PISTE", "A DROITE: VU-METRE", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
-            "  LE MOUVEMENT", "CLR*LE BOUTON", "CLR\"AUTOMATIONS", "A-D=DEFAUT", "MEME A-D: FERMER", "TRK=SEQUENCE", nullptr};
+            "  LE MOUVEMENT", "CLR*LE BOUTON", "CLR\"$", "A-D=DEFAUT", "MEME A-D: FERMER", "TRK=SEQUENCE", nullptr};
         static const char *const kStepH[] = {"EDITION (STEP TENU)", "HAUT/BAS: 1/2 TON", "< >: DUREE", "VALUE: FORCE", "OCTAVE <>: +-1 OCTAVE", "TOURNE A-D: SON REGL.", "  +-100% SUR LA NOTE", "APPUIE UNE LETTRE:", "A NOTE: HAUTEUR", "  DECALE GAMME TON", "  (VOIX: DEBUT FIN)",
             "B REPETE: ROULEMENT", "C LIGNE: PAS ETIRE", "  DECALE MIROIR", "D MESURE: TRANSPOSE", "  HAUT/BAS DECALE", "  MIROIR (C D: LIGNE)", "DECALE: LA FIN", "  REVIENT AU DEBUT", "LACHE LE STEP: FINI",
             "CLR: EFFACE LE REGL.", nullptr};
@@ -6785,7 +6801,7 @@ private:
         static const char *const kTrackH[] = {"CRAYON (F8): INSTRU", "TRK2-4: TOUS LES SONS", "HAUT/BAS: UN PAR UN", "< >: FAMILLE", "OK: LE CHOISIR", "  ENCORE: SES REGLAGES",
             "PAD BATT.: SON PAD", "SON AU MICRO: PAGE 2", "  (SOUS ECRAN)", "  A ETIREMENT", "  B TRANSPOSE", "  C MODE", "  < > CALE AU TEMPS", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kTrackVoiceH[] = {"CRAYON (F8): LE SON", "LOOPER: LES 8 BOUCLES", "  HAUT/BAS: CHOISIR", "  OK: SES REGLAGES", "  CLR: L'EFFACER", "PAD: SON + REGLAGES", "A VOLUME  B DEBUT",
-            "C FIN  D HAUTEUR", "A-D=DEFAUT", "CLR*LE BOUTON", "CLR\"AUTOMATIONS", "ENVERS: SYNTHESE, D", "SPLIT: < > UNE COUPE", "REC: ENREGISTRER", "SOUS ECRAN: PAGE 2", "  A ETIREMENT", "  B TRANSPOSE", "  C MODE", "  < > CALE AU TEMPS", "  D SUIT TEMPO", "  (LOOPER, WAV)", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
+            "C FIN  D HAUTEUR", "A-D=DEFAUT", "CLR*LE BOUTON", "CLR\"$", "ENVERS: SYNTHESE, D", "SPLIT: < > UNE COUPE", "REC: ENREGISTRER", "SOUS ECRAN: PAGE 2", "  A ETIREMENT", "  B TRANSPOSE", "  C MODE", "  < > CALE AU TEMPS", "  D SUIT TEMPO", "  (LOOPER, WAV)", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kOverH[] = {"GLOBAL (F7)", "TRK*MUET =SOLO", "(LES PADS JOUENT)", "A-D*GROUPES", "  DU MORCEAU", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", "SOUS ECRAN: BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
             "FUNC+BAS: COLLE BLOC", "A, GAMME PERSO: PIANO", "  PAD+HAUT/BAS, OCT.", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+< >: DOUBLER", "CLR: EFFACER",
@@ -6824,7 +6840,8 @@ private:
         static const char *const kEverywhere[] = {"=PARTOUT", "F3*AIDE EN HAUT", "F3=CE MANUEL", "F4: MORCEAUX", "F7: GLOBAL", "F8*INSTRUMENT",
             "F8=LES SONS", "REC: ENREGISTRER", "TRK+STOP: MUET", "TRK+PLAY: ON ENTEND", "PAD+STOP: PAUSE NOTE", "PAD+PLAY: LA REJOUE", "PAD+CLR: EFFACE NOTES", "PLAY: TOUT REVIENT", "FUNC SEUL: SES", "  RACCOURCIS ICI", nullptr};
         if (i == 0) { *text = "*1X \"2X =TENU"; return 0; }   // (first: what the signs say)
-        int n = 1;
+        if (i == 1) { *text = "$  : AUTOMATION"; return 0; }
+        int n = 2;
         for (int k = 1; main[k]; k++, n++) if (n == i) { *text = main[k]; return 0; }
         if (func) {
             if (n == i) { *text = func[0]; return 1; }
@@ -7232,7 +7249,7 @@ private:
     const char *autos_of(int four) const { return four >= 0 ? "(CES 4 REGLAGES)" : mode_ == kOverview ? "(TOUT GLOBAL)" : "(TOUTE LA PISTE)"; }
     void draw_ask(enaga::Canvas &canvas) {
         static const char *const kQ[] = {"", "EFFACER LA MESURE ?", "REGLAGES A ZERO ?", "EFFACER LE MORCEAU ?", "SUPPRIMER CE SON ?",
-                                         "SUPPRIMER L'ENREG. ?", "EFFACER LA BOUCLE ?", "ARRET BRUTAL", "OTER LES AUTOS ?", "REGLAGES DEFAUT ?", "EFFACER SES NOTES ?", "EXPORTER CE MORCEAU?"};
+                                         "SUPPRIMER L'ENREG. ?", "EFFACER LA BOUCLE ?", "ARRET BRUTAL", "OTER LES $  ?", "REGLAGES DEFAUT ?", "EFFACER SES NOTES ?", "EXPORTER CE MORCEAU?"};
         char gives[24];
         if (asking_ == kAskExport) export_line(gives);
         const char *const more = asking_ == kAskSong ? "(LES NOTES RESTENT)" : asking_ == kAskTrack ? "(TOUTES SES NOTES)" : asking_ == kAskFour ? "(CES 4 REGLAGES)"
@@ -7283,7 +7300,7 @@ private:
     }
     void clr_twice() {
         if (clr_bank_ >= 0) { clear_bank(false); return; }
-        clearing("AUTOMATIONS OTEES", autos_of(-1), [&]() {
+        clearing("$  OTEES", autos_of(-1), [&]() {
             if (mode_ == kOverview) clr_song(false); else clear_autos();
         });
     }
@@ -7477,7 +7494,7 @@ private:
             }
             if (!over_notes && moving(p)) {
                 clear_moves(p);                  // (HAUTEUR: the notes' octaves stay, clear_moves keeps them)
-                show_text("AUTO EFFACEE");
+                show_text("$  EFFACEE");
             } else if (p == kLength) {
                 show_length("DUREES", groove_.param(track_, row, p));
             } else {
@@ -8155,7 +8172,7 @@ private:
         bool said = false;
         if (scale != kScalePerso) {
             groove_.start_perso(scale);
-            said = groove_.has_master_movements(kMasterScale) && !(recording_ && song_clock_.running());   // ("AUTO EFFACEE")
+            said = groove_.has_master_movements(kMasterScale) && !(recording_ && song_clock_.running());   // ("$  EFFACEE")
             exact_turn_ = true;
             master_turn(kMasterScale, kScalePerso);        // (its last value: as GAMME turned there by hand, recorded with REC)
             exact_turn_ = false;

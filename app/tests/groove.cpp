@@ -1998,6 +1998,35 @@ void every_check(Checks &t) {
         for (size_t i = 0; i < c.size(); i++) diff += (c[i] - d[i]) * (c[i] - d[i]);
         t.above("CRUNCH changes the snare", std::sqrt(diff / double(c.size())), 0.2 * rms(c));
         t.below("and stays in range", peak(d), 1.0);
+        {   // CRUNCH, a fuzz on a held bass: more of it all the way up, as loud, its lowest partial left as it was
+            auto bass = [](int v, double *low) {
+                Groove g;
+                g.init();
+                for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+                g.set_strip(kBass, Groove::kCrunch, v);
+                g.hit(kBass, 0, 110);
+                run(g, 0.4);
+                const Buffer x = channel(run(g, 0.5), 0);
+                Buffer lp = x;                         // (under about 90 Hz)
+                for (int turn = 0; turn < 3; turn++) for (size_t i = 1; i < lp.size(); i++) lp[i] = lp[i - 1] + 0.0118f * (lp[i] - lp[i - 1]);
+                *low = rms(lp);
+                return x;
+            };
+            double low0, low1, low2;
+            const Buffer off = bass(0, &low0), half = bass(64, &low1), full = bass(127, &low2);
+            std::printf("  CRUNCH on a bass: level x%.2f x%.2f, lows x%.2f x%.2f\n", rms(half) / rms(off), rms(full) / rms(off), low1 / low0, low2 / low0);
+            t.check("CRUNCH: as loud at any setting", rms(half) < 1.3 * rms(off) && rms(full) < 1.4 * rms(off) && rms(full) > 0.7 * rms(off));
+            t.check("CRUNCH: the lows left", low1 > 0.75 * low0 && low1 < 1.3 * low0 && low2 > 0.75 * low0 && low2 < 1.35 * low0);
+        }
+        for (int worn : {0, 10}) {                     // ABIME: the drum chokes as it dies, and never runs away
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_sound(kDrums, 2, worn);
+            g.set_param(kDrums, kSnare, kFx1, 127);
+            g.hit(kDrums, kSnare, 127);
+            t.below("CRUNCH SON with ABIME stays in range", peak(run(g, 0.5)), 1.0);
+        }
     }
 
     // The global effects and the volume, on the whole mix.

@@ -337,12 +337,16 @@ void DrumVoice::end_hold() {
 void DrumVoice::square_off(float *x, uint32_t n) {
     const auto higher = [](float a, float b) { return a > b ? a : b; };
     const float top = 0.6f * higher(higher(amp_, noise_amp_), higher(tail_amp_, res_level_[0])), was = form_top_ > 0.0f ? form_top_ : top;
-    const float before = easydaw_energy(x, n);
-    easydaw_square_off(x, n, was, (top - was) / float(n), form_);
-    form_top_ = top;
-    const float same = form_same_.follow(before, easydaw_energy(x, n), 2 * n);
-    easydaw_ramp(x, n, form_back_, (same - form_back_) / float(n));
-    form_back_ = same;
+    // All in one loop (the processor is nearly full): the gain that keeps it no louder is the block before's. The hit's first
+    // block, its loudest: its own, a loop more.
+    const bool first = form_top_ <= 0.0f;
+    if (first) form_was_ = form_back_ = 1.0f;
+    const float set[5] = {was, (top - was) / float(n), form_, form_was_, (form_back_ - form_was_) / float(n)};
+    float sums[2];
+    easydaw_square_off(x, n, set, sums);               // (loops.ti.c)
+    form_top_ = top, form_was_ = form_back_;
+    form_back_ = form_same_.follow(sums[0], sums[1], 2 * n);
+    if (first) form_was_ = form_back_, easydaw_ramp(x, n, form_back_, 0.0f);
 }
 
 void DrumVoice::sweep_filter(uint32_t frames) {

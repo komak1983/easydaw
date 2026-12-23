@@ -96,6 +96,12 @@ tests on the device; replies to them are short and in simple French.
   `other_row`, `start_varied`), never the pads'; at 0 no dice is thrown. The drums: a pad held, its own (`kDrumVary`, `drum_vary`, the kit's added; read off the
   pattern at its notes, not in `col_`), its HASARD a `shade_` (pitch, TIMBRE); the kit's HASARD only among `drum_used` ones (simon: never a sound the beat does without). Its lanes come after all the strip's others (`kGhost`...; `widen_strip`, `widen_blocks`
   read older files). A note's own length goes with it as `note_long_` (kept when it is filed). ECHO MIDI: every track but the LOOPER. Host test `variation`.
+- The top of the screen is 11 lines (`kThin`), 16 with the help band; screens laid out from line 18 are lifted (`lift_screen`). At the
+  very bottom, what the two keys under the screen do: named tabs (`draw_pages`: F8, F4) or MESURE / BLOC and their numbers (`draw_under_keys`).
+- GLOBAL's automations are one loop of the song's own, in half bars (`auto_halves`, 1/2 to 16 bars); 0, the blocks' length, only in older
+  songs, turned on loading (`own_autos`). A solo is six mutes, nothing more: no screen says SOLO (simon).
+- The drums' FORME, TENUE (`kDrumBody`, `kKitBody`, `drum_body`), SPLIT's RALENTI (`kSplitSlow`), the LOOPER's ARRET BANDE (`kVoiceFrom`): at 0,
+  bit for bit as without them.
 - SWING (`swing.hpp`, simon): -25 wide (the off beat late) to 25 tight (every other 16th), in the song as 25 to 75; placed at each beat's start, so a knob turned
   loses no step. The drums' own goes over it (`drum_swing`; MIDI A D): their notes wait or start from the step before, as DECALE (`drum_late`, `prefire`). Host test `swing`.
 - The movements under the playhead are kept side by side (`Groove::col_`, `sync_column`): the audio reads `moved_now(lane)`, never the

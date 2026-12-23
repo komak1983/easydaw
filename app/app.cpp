@@ -369,8 +369,8 @@ void tall_number(enaga::Canvas &canvas, int x, int y, int n, uint8_t grey) {
 // settings pages (9 by 9).
 constexpr int kIconSize = 11, kPageIconSize = 9;
 const char *const kTrackIcons[kTrackCount][kIconSize] = {   // in the Track order
-    {".#.......#.", "..#.....#..", "...#...#...", ".#########.", "#.........#", "###########",   // a drum
-     "#.#.#.#.#.#", "#..#.#.#..#", "#.#.#.#.#.#", "#.........#", ".#########."},
+    {"#####......", "..#...#####", "..#.....#..", "..#.###.#..", "..##...##..", "..#.....#..",   // a drum kit
+     "..#.###.#..", "..#.###.#..", "..#.....#..", "..##...##..", ".#.#####.#."},
     {"..#####....", ".##...##.##", "##.....#.##", "###....##..", ".#.....##..", ".......#.##",   // the bass clef
      "......##.##", ".....##....", "....##.....", "..##.......", "##........."},
     {"......#....", "...#..#....", ".#.#..##...", ".#.##.##.#.", "##.##.##.##", "##.##.##.##",   // SPLIT: a sound in slices
@@ -7326,12 +7326,12 @@ private:
             "STEP=EDITION", "{}: NOTE SUIVANTE", "  A-D: LA REGLER", "  CLR: L'EFFACER", "PAD+HAUT/BAS: 1/2 TON", "PAD+OCTAVE: SA NOTE", "F8: LE SON EN DETAIL", "TRK ENCORE: MENU", "CLR*LIGNE \"$", "CLR=LA MESURE",
             "SOUS ECRAN &:MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
         static const char *const kLooperH[] = {"LOOPER (TRK7)", "REC, PAD VIDE: BOUCLE", "  DU 1 SUIVANT, 1 2 4", "  MESURES, EN BOUCLE", "PAD SUIVANT: ENCORE", "PAD PLEIN: COUCHE", "REC: C'EST FINI", "FUNC+CLR: L'ENLEVER",
-            "PAD+STOP: MUETTE", "PAD+PLAY: REVIENT", "PAD+REC: LA REFAIRE", "CLR+PAD: L'EFFACER", "F8 PUIS CLR: PAREIL", "PAD 8: CHANSON", "STEP: POSER LE PAD", "STEP=EDITION", "PAD+HAUT/BAS: 1/2 TON", "F8: LE SON EN DETAIL", "TRK ENCORE: MENU",
+            "PAD+STOP: MUETTE", "PAD+PLAY: REVIENT", "PAD+REC: LA REFAIRE", "CLR+PAD: L'EFFACER", "F8 PUIS CLR: PAREIL", "PAD 8: CHANSON", "STEP: POSER LE PAD", "STEP=EDITION", "PAD+HAUT/BAS: 1/2 TON", "F8: LE SON EN DETAIL", "  UN DOSSIER DE WAV", "TRK ENCORE: MENU",
             "CLR*LIGNE \"$", "CLR=LA MESURE", "SOUS ECRAN &:MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
         static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: MIDI >", "  SYNTHESE > PISTE", "BOUTONS: SOMBRES MIDI", "  GRIS SYNTHESE", "  BLANCS PISTE", "A DROITE: VU-METRE", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
             "  LE MOUVEMENT", "CLR*LE BOUTON", "CLR\"$", "A-D=DEFAUT", "MEME A-D: FERMER", "TRK=SEQUENCE", nullptr};
-        static const char *const kStepH[] = {"EDITION (STEP)", "HAUT/BAS: 1/2 TON", "{}: DUREE", "VALUE: FORCE", "OCTAVE <>: +-1 OCTAVE", "TOURNE A-D: SON REGL.", "  +-100% SUR LA NOTE", "APPUIE UNE LETTRE:", "A NOTE: HAUTEUR", "  DECALE GAMME TON", "  (VOIX: DEBUT FIN)",
-            "B REPETE: ROULEMENT", "  ACCELERE (D)", "PAS VIDE:L'AUTRE NOTE", "C LIGNE: PAS ETIRE", "  DECALE MIROIR", "D MESURE: TRANSPOSE", "  HAUT/BAS DECALE", "  MIROIR (C D: LIGNE)", "DECALE: LA FIN", "  REVIENT AU DEBUT", "LACHE LE STEP: FINI",
+        static const char *const kStepH[] = {"EDITION (STEP)", "HAUT/BAS: 1/2 TON", "{}: DUREE", "VALUE: FORCE", "OCTAVE <>: +-1 OCTAVE", "TOURNE A-D: SON REGL.", "  +-100% SUR LA NOTE", "APPUIE UNE LETTRE:", "A NOTE: HAUTEUR", "  DECALE GAMME TON", "  (VOIX: DEBUT FIN)", "  (BATT: OCT. QUARTE)",
+            "B REPETE: ROULEMENT", "  ACCELERE (D)", "  KEY: SA MATIERE", "  LOOPER: SA LECTURE", "PAS VIDE:L'AUTRE NOTE", "C LIGNE: PAS ETIRE", "  DECALE MIROIR", "D MESURE: TRANSPOSE", "  HAUT/BAS DECALE", "  MIROIR (C D: LIGNE)", "DECALE: LA FIN", "  REVIENT AU DEBUT", "LACHE LE STEP: FINI",
             "CLR: EFFACE LE REGL.", "C ET D: FLECHES,", "  OCTAVE, VALUE, CLR", "  = TOUTE LA LIGNE,", "  TOUTE LA MESURE", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "HAUT: COPIE MESURE", "BAS: COLLE MESURE", "{}: DOUBLE MESURE",
             "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER", "  REGLAGE TOURNE", "A-D=COMME AVANT", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", "VALUE: TEMPO", "PLAY TAPE: TAP TEMPO", nullptr};

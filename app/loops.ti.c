@@ -1581,16 +1581,24 @@ void easydaw_ramp(float *restrict x, uint32_t n, float k, float step) {
     }
 }
 
-// A drum's FORME: x towards itself 5 times as loud cut flat at top (gliding), as far as form says.
-void easydaw_square_off(float *restrict x, uint32_t n, float top, float step, float form) {
+// A drum's FORME: x towards itself 5 times as loud cut flat at top (gliding), as far as form says, then the gain (gliding).
+// set: top, its step, form, the gain, its step; sums: the energy before and after the cut, the gain not in it.
+void easydaw_square_off(float *restrict x, uint32_t n, const float *restrict set, float *restrict sums) {
+    float top = set[0], g = set[3], in = 0.0f, out = 0.0f;
+    const float step = set[1], form = set[2], dg = set[4];
     for (uint32_t i = 0; i < n; i++) {
         const float dry = x[i];
         float wet = 5.0f * dry;
         top += step;
+        g += dg;
         wet = wet > top ? top : wet;
         wet = wet < -top ? -top : wet;
-        x[i] = dry + (wet - dry) * form;
+        const float cut = dry + (wet - dry) * form;
+        in += dry * dry;
+        out += cut * cut;
+        x[i] = g * cut;
     }
+    sums[0] = in, sums[1] = out;
 }
 
 // A track of a bounced song (Groove::mix_stems): 16-bit pairs into both sides, the gain gliding.

@@ -104,7 +104,7 @@ private:
     float lift_ = 1.0f;                    // lift(): the level it comes from, of the new one
     float form_ = 0.0f, form_top_ = 0.0f;  // FORME; how high it cut, the block before
     SameLevel form_same_;
-    float form_back_ = 1.0f;
+    float form_was_ = 1.0f, form_back_ = 1.0f;   // its gain, where it was and where it goes
     uint32_t hold_to_ = 0;                 // TENUE: until this age nothing dies away
     void square_off(float *x, uint32_t n);
     void end_hold();

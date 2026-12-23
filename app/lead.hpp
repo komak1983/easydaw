@@ -80,6 +80,13 @@ public:
     // One of Enaga's blocks: its ticks, as enaga::clock::ticks gives them; `now`: this clock at its end.
     // (Out of line, at the end of tools/hot_text.txt's [hot]: inside audio() it moved all the code placed after it.)
     __attribute__((noinline)) uint32_t block(Tick *out, uint32_t max, State &now) {
+#ifdef __EMSCRIPTEN__
+        // In a web page, Enaga's stand-in clock only moves on as its ticks are taken (runtime/host/host.cpp).
+        if (!outside()) {
+            Tick passed[8];
+            enaga::clock::ticks(passed, 8);
+        }
+#endif
         const State real = enaga::clock::state();
         const bool internal = real.source == ENAGA_CLOCK_INTERNAL;
         // How far ahead of Enaga's to be, in frames; below 0 (HORLOGE), behind it.

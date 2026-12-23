@@ -36,7 +36,8 @@ tests on the device; replies to them are short and in simple French.
 - Docs, each in both languages, changed together: `README.md` (English, shown first) and `README.fr.md`, a short first guide; `docs/MANUAL.md` and
   `docs/MANUEL.md`, everything, same headings and tables in the same order; screens in `docs/img/en/` and `docs/img/` (taken in the emulator).
   `docs/plan-touches.html` (keys) and `docs/carte-encodeurs.html` (knobs) are made from the manuals' tables: `python3 -B tools/doc_maps.py` after a change.
-  `docs/img/ecran-batterie.png` is the cover altstrument.org shows (read from main): keep its name. `web/index.html`: an old browser try page, not kept up.
+  `docs/img/ecran-batterie.png` is the cover altstrument.org shows (read from main): keep its name. `web/`: the try page, the app itself in WebAssembly
+  (`web/build.py` makes `app.wasm`, not committed; `demo.mjs` its starting song, again when `kSongVersion` changes). A gesture changed: check `KEYS` and `MOVES` in `page.mjs`.
   Names in the English docs are the screen's own (`app/lang_en.inc`).
 
 ## Rules from the owner

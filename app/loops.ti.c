@@ -1775,14 +1775,16 @@ void easydaw_low_cut(float *restrict y, const float *restrict x, uint32_t n, flo
     state[0] = a, state[1] = b;
 }
 
-// PEIGNE: a comb read whole (+1) frames back, its lows swapped for the mix's. state = {w, b, low dry, low wet}.
-#define COMB_LOOP                                                                                                  \
+// PEIGNE: a comb read whole (+1) frames back (16 at least: more than the iterations in flight, so the reads go through
+// their own name), its lows swapped for the mix's. state = {w, b, low dry, low wet}.
+#define COMB_LOOP(BACK)                                                                                            \
+    const float *restrict const rd = line;                                                                         \
+    float w = state[0], b = state[1], ld = state[2], lw = state[3], ld2 = state[4], lw2 = state[5];                \
     for (uint32_t i = 0; i < n; i++) {                                                                             \
-        const float a0 = rd[(at - whole) & mask], a1 = rd[(at - whole - 1) & mask];                                \
-        const float back = a0 + frac * (a1 - a0);                                                                  \
+        BACK                                                                                                       \
         const float g = 0.55f + 0.4f * w;                                                                          \
         const float dry = x[i], y = dry + g * back;                                                                \
-        wr[at] = enaga_soft_clip(y);                                                                               \
+        line[at] = enaga_soft_clip(y);                                                                             \
         const float out = dry + w * (y * (1.0f - g) * 1.6f - dry);                                                 \
         ld += 0.0448f * (dry - ld);                                                                                \
         lw += 0.0448f * (out - lw);                                                                                \
@@ -1792,27 +1794,23 @@ void easydaw_low_cut(float *restrict y, const float *restrict x, uint32_t n, flo
         at = (at + 1u) & mask;                                                                                     \
         w += step;                                                                                                 \
         b += bstep;                                                                                                \
-    }
-static uint32_t comb_far(float *restrict x, uint32_t n, float *restrict wr, const float *restrict rd, uint32_t mask,
-                         uint32_t at, uint32_t whole, float frac, float *restrict state, float step, float bstep) {
-    float w = state[0], b = state[1], ld = state[2], lw = state[3], ld2 = state[4], lw2 = state[5];
-    COMB_LOOP
-    state[0] = w, state[1] = b, state[2] = ld, state[3] = lw, state[4] = ld2, state[5] = lw2;
+    }                                                                                                              \
+    state[0] = w, state[1] = b, state[2] = ld, state[3] = lw, state[4] = ld2, state[5] = lw2;                      \
     return at;
+uint32_t easydaw_comb(float *restrict x, uint32_t n, float *restrict line, uint32_t mask, uint32_t at, uint32_t whole,
+                      float frac, float *restrict state, float step, float bstep) {
+    COMB_LOOP(const float a0 = rd[(at - whole) & mask]; const float a1 = rd[(at - whole - 1) & mask];
+              const float back = a0 + frac * (a1 - a0);)
 }
-static uint32_t comb_near(float *restrict x, uint32_t n, float *line, uint32_t mask, uint32_t at, uint32_t whole,
-                          float frac, float *restrict state, float step, float bstep) {
-    float *const wr = line;
-    const float *const rd = line;
-    float w = state[0], b = state[1], ld = state[2], lw = state[3], ld2 = state[4], lw2 = state[5];
-    COMB_LOOP
-    state[0] = w, state[1] = b, state[2] = ld, state[3] = lw, state[4] = ld2, state[5] = lw2;
-    return at;
-}
-uint32_t easydaw_comb(float *x, uint32_t n, float *line, uint32_t mask, uint32_t at, uint32_t whole, float frac,
-                      float *state, float step, float bstep) {
-    return whole >= FAR_ENOUGH ? comb_far(x, n, line, line, mask, at, whole, frac, state, step, bstep)
-                               : comb_near(x, n, line, mask, at, whole, frac, state, step, bstep);
+// Its note changed: from one length to the other, crossfaded over the n frames (a length that slid jumped: a click on an octave).
+uint32_t easydaw_comb_move(float *restrict x, uint32_t n, float *restrict line, uint32_t mask, uint32_t at, uint32_t whole,
+                           float frac, float *restrict state, float step, float bstep, uint32_t whole2, float frac2) {
+    const float df = 1.0f / (float)n;
+    float f = 0.0f;
+    COMB_LOOP(const float a0 = rd[(at - whole) & mask]; const float a1 = rd[(at - whole - 1) & mask];
+              const float b0 = rd[(at - whole2) & mask]; const float b1 = rd[(at - whole2 - 1) & mask];
+              const float was = a0 + frac * (a1 - a0); f += df;
+              const float back = was + f * (b0 + frac2 * (b1 - b0) - was);)
 }
 
 float easydaw_energy2(const float *restrict a, const float *restrict b, uint32_t n) {

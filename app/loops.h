@@ -260,6 +260,8 @@ void easydaw_up2_add(float *ol, float *orr, const float *wl, const float *wr, ui
 void easydaw_low_cut(float *y, const float *x, uint32_t n, float *state, float g);
 uint32_t easydaw_comb(float *x, uint32_t n, float *line, uint32_t mask, uint32_t at, uint32_t whole, float frac,
                       float *state, float step, float bstep);
+uint32_t easydaw_comb_move(float *x, uint32_t n, float *line, uint32_t mask, uint32_t at, uint32_t whole, float frac,
+                           float *state, float step, float bstep, uint32_t whole2, float frac2);
 
 int easydaw_drum_sample(float *out, const float *d, uint32_t n, float *state, float step, float end, float inv_fade,
                         float fade, float velocity, float g);

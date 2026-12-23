@@ -253,8 +253,9 @@ enum Master : int { kMasterFilter, kMasterCrush, kMasterStutter, kMasterDub, kMa
                     // (VIT POMPE's old place: free since version 32)
                     kMasterSpare,
                     kMasterAll };
-// NOTE PEIGNE: the degree of the song's GAMME the comb rings on, 0 (its NOTE) to 7, as the pads' 8 lines.
-constexpr int kCombNotes = 8;
+// NOTE PEIGNE: the note of the song's GAMME the comb rings on, going up from its NOTE (0) over two octaves (simon): 11 notes
+// to 15, PERSO's up to 17 (Groove::comb_notes).
+constexpr int kCombNotes = 17;
 constexpr int kMoreMasters = 16;          // room kept in the song for the settings after kMasterCount
 constexpr int kMasterLengthStartV35 = 16;   // (DUREE before version 36: 16 as written)
 constexpr int kOldMasters = 4;            // version 11: no scale or key
@@ -581,7 +582,7 @@ struct SongV15 {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 36;   // 36: DUREE in steps added or taken off, no longer a multiplier (to_v36)
+constexpr uint32_t kSongVersion = 36;   // 36: DUREE in steps added or taken off, NOTE PEIGNE over two octaves (to_v36)
 constexpr uint32_t kSongVersionV35 = 35;   // 35: TPS DELAI free, on DUB's times (to_v35)
 constexpr uint32_t kSongVersionV34 = 34;   // 34: the octave pages (to_v34)
 constexpr uint32_t kSongVersionV33 = 33;   // 33: DUB a time (0 off, the beat's times named on the way: to_v33)
@@ -1481,7 +1482,9 @@ public:
     int note(int track, int row) const;
     // GAMME PERSO: a pad's note in semitones over the key, the scale's own when another is on (track -1: the song's).
     int degree(int track, int row) const;
-    int comb_degree() const;                           // NOTE PEIGNE's, within the comb's reach
+    int comb_degree() const;                           // NOTE PEIGNE's, in semitones from the song's NOTE
+    int comb_notes() const { int n = 0; for (uint32_t s = comb_scale(); s; s &= s - 1) n++; return 2 * n + 1; }   // how many it goes over
+    uint32_t comb_scale() const;
     void start_perso(int scale);                       // the live block's PERSO made again: this scale, no track's pad moved
     bool move_pad(int track, int row, int by);         // PERSO: a pad's note moved, a track's or (-1) every track's; false: at its end
     void clear_pads(int track);                        // that track's pads back on the song's PERSO

@@ -426,11 +426,16 @@ int Groove::degree(int track, int row) const {
     return kScales[kPersoFrom][row] + (by < -kPadMoveMax ? -kPadMoveMax : by > kPadMoveMax ? kPadMoveMax : by);
 }
 int Groove::comb_degree() const {
-    const int row = master_value(kMasterCombNote);
-    int d = degree(-1, row < 0 ? 0 : row > 7 ? 7 : row);
-    while (d < 0) d += 12;                             // (PERSO goes further than the comb is made for: the same note nearer)
-    while (d > 17) d -= 12;
-    return d;
+    const uint32_t notes = comb_scale();
+    int left = master_value(kMasterCombNote), d = 0;
+    for (;; d++)                                       // (up the notes, octave after octave, to the last one two octaves up)
+        if ((notes >> (d % 12) & 1u) && (left-- <= 0 || d >= 24)) return d;
+}
+// The GAMME's notes, whatever their octave: a bit a semitone from the song's NOTE (PERSO's pads moved: theirs).
+uint32_t Groove::comb_scale() const {
+    uint32_t notes = 0;
+    for (int r = 0; r < kRows; r++) notes |= 1u << ((degree(-1, r) + 120) % 12);
+    return notes;
 }
 
 void Groove::start_perso(int scale) {
@@ -1336,7 +1341,8 @@ void to_v35(Song &song) {
 
 // Version 36: DUREE counts steps, the song's and the tracks': a multiplier can't be told in steps, so every note goes
 // back to its own length. The movements of the settings after kMasterCount were kept + 1 (0: none), which lost a
-// HAUTEUR of -1 and a 127: now the value with its top bit turned over.
+// HAUTEUR of -1 and a 127: now the value with its top bit turned over. NOTE PEIGNE goes over two octaves of the GAMME, no
+// longer its 8 lines: the first 8 are the same notes.
 void to_v36(Song &song) {
     for (int t = 0; t < kTrackCount; t++)
         for (int r = 0; r < kRows; r++) song.params[t][r][kLength] = 0;
@@ -1349,6 +1355,7 @@ void to_v36(Song &song) {
     song.more_master[kMasterLength - kMasterCount] = 0;
     song.version = kSongVersion;
 }
+
 int Groove::echo_knob(int v) {
     if (v <= kEchoWhole) return v;
     int near = 1;

@@ -29,8 +29,8 @@ private:
     float crush_now_ = 0.0f;                           // TRITURE gliding to the knob (an automation's step clicked)
 };
 
-// PEIGNE: a comb filter, the mix fed back through a delay as long as one wave of the song's NOTE (an octave
-// below middle C upwards): it rings in the song's key, metallic, like a tuned string over everything. amount 0 off to
+// PEIGNE: a comb filter, the mix fed back through a delay as long as one wave of the song's NOTE (from the
+// octave below middle C, two octaves up: NOTE PEIGNE): it rings in the song's key, metallic, like a tuned string over everything. amount 0 off to
 // 127 (more feedback, more of it). Audio context.
 class Comb {
 public:
@@ -41,7 +41,7 @@ private:
     float line_[2][kLine] = {};
     int at_ = 0;
     float wet_ = 0.0f;                                   // glides to the knob (no click)
-    float period_ = 0.0f;                                // the NOTE's wave length, glided
+    float period_ = 0.0f;                                // the NOTE's wave length (another: crossfaded)
     float bass_ = 0.0f, low_dry_[2][2] = {}, low_wet_[2][2] = {};   // the lows (under ~350 Hz) always the mix's own (simon)
 };
 

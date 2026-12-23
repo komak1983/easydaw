@@ -2283,7 +2283,7 @@ public:
             const char *own = "CETTE NOTE";
             for (int i = 0; own[i]; i++) title[i] = own[i], title[i + 1] = 0;
         }
-        canvas.rect(0, 18, 128, 10, 4);
+        canvas.rect(0, 18, 128, 10, 6), canvas.rect(1, 19, 126, 8, 0);   // (a frame, no ground: read better on the unit, simon)
         if (bank == kBaseBank || bank == kStepBank) {
             say_mid(canvas, 64, 20, title, 15);
         } else {

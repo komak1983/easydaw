@@ -949,7 +949,7 @@ public:
         if (kind == kKnobParam && a >= 0 && a < kParamCount) param = a, hi = a == kLength ? length_add_most(Groove::kind(track)) : kParamMax[a], lo = a == kLength ? -hi : kParamMin[a];
         else if (kind == kKnobSynth && synth_lane(track, row, a) >= 0)
             lane = kColSynth + synth_lane(track, row, a), lo = synth_min(track, a), hi = synth_max(track, a), base = synth_get(track, row, a);
-        else if (kind == kKnobStrip && strip_lane(track, a) >= 0) {
+        else if (kind == kKnobStrip && strip_lane(track, a) >= 0 && strip_lane(track, a) < kVaryLane) {
             const int l = strip_lane(track, a);
             lane = kColStrip + l, lo = strip_clamp(l, -1000), hi = strip_clamp(l, 1000), base = strip_get(track, a);
         } else if (kind == kKnobTone && tone_slot(track) >= 0 && a >= 0 && a < kToneSettings)
@@ -1000,13 +1000,18 @@ public:
     // (kKit + k), FLANGER, TEMPS FLANG, ANNEAU (-127 to 127), NOTE ANNEAU (in notes of the GAMME); then only the movements of
     // those set by kit(): DELAI REVERB FILTRE CRUNCH ENVELOPPE (kit_move).
     static constexpr int kKit = kGhost + 4, kKitFlange = kKit + kDrumSynth, kKitRing = kKitFlange + 2, kKitNote = kKitRing + 1, kKitMoves = kKitNote + 1,
-                         kKitSettings = kDrumSynth + 9, kKitNotes = 35, kStripAll = kKit + kKitSettings;
+                         kKitSettings = kDrumSynth + 9, kKitNotes = 35;
+    // Each drum's own VARIATION (a pad held, simon 23 Dec), the kit's over it: k = kDrumVary + row * 4 + 0 to 3, FANTOMES TROUS HASARD HUMAIN.
+    static constexpr int kDrumVary = kKit + kKitSettings,
+    // A place kept for their SWING (MIDI, NOTES D, simon; nothing reads it yet): added to the song's, -64 to 64, each drum's (kDrumSwing + row) and the kit's over it.
+                         kDrumSwing = kDrumVary + kRows * 4, kKitSwing = kDrumSwing + kRows, kStripAll = kKitSwing + 1;
     static constexpr int kit_move(int p) {
         return p == kEcho ? kKitMoves : p == kReverb ? kKitMoves + 1 : p == kFilter ? kKitMoves + 2 : p == kFx1 ? kKitMoves + 3 : p == kFx2 ? kKitMoves + 4 : -1;
     }
     static constexpr int kVarySettings = 4, kStripOldLanes = kTrackCount * kStripSettings + kRows * 2;   // (the lanes before them)
     static constexpr int kRingLane = kStripOldLanes + kTrackCount * kVarySettings, kKitLane = kRingLane + kRows * 2,   // (each drum's ANNEAU, NOTE ANNEAU; then the kit's)
-                         kStripLanes = kKitLane + kKitSettings;
+                         kVaryLane = kKitLane + kKitSettings,   // (each drum's VARIATION, their SWING: read at a note only, so not in col_)
+                         kStripLanes = kVaryLane + (kStripAll - kDrumVary);
     static constexpr int strip_count(int track) { return track >= 0 && track < kTrackCount ? kStripAll : 0; }   // (a gap for all but the drums: no lane, nothing there)
     static constexpr int strip_lane(int track, int k) {
         return track < 0 || track >= kTrackCount || k < 0 || k >= kStripAll ? -1 : k < kStripSettings ? track * kStripSettings + k
@@ -1091,7 +1096,8 @@ public:
         return l < kTrackCount * kStripSettings && (l % kStripSettings == kMidiOut || l % kStripSettings == kMidiIn);
     }
     static constexpr int strip_clamp(int l, int v) {
-        if (l >= kKitLane) { const int most = l == kKitLane + (kKitNote - kKit) ? kKitNotes : kSoundMax; return v < -most ? -most : v > most ? most : v; }
+        if (l >= kKitLane && l < kVaryLane) { const int most = l == kKitLane + (kKitNote - kKit) ? kKitNotes : kSoundMax; return v < -most ? -most : v > most ? most : v; }
+        if (l >= kVaryLane + (kDrumSwing - kDrumVary)) return v < -64 ? -64 : v > 64 ? 64 : v;
         return strip_channel(l) ? (v < 0 ? 0 : v > 16 ? 16 : v) : l < kTrackCount * kStripSettings && l % kStripSettings == kEchoSteps && v < 0 ? (v < -8 * kEchoShorts ? -8 * kEchoShorts : v) : strip_two_way(l) ? (v < -64 ? -64 : v > 64 ? 64 : v) : v < 0 && l < kTrackCount * kStripSettings && l % kStripSettings == kHache ? (v < -kSoundMax ? -kSoundMax : v) : (v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
     }
     int strip_get(int track, int k) const { const int l = strip_lane(track, k); return l < 0 ? 0 : int(strip_val_[l]); }
@@ -1103,7 +1109,7 @@ public:
     }
     int strip_movement(int track, int k, int step) const {
         const int l = strip_lane(track, k);
-        return l < 0 || step < 0 || step >= kMaxSteps ? kNoMovement : moved(kColStrip + l, step);
+        return l < 0 || step < 0 || step >= kMaxSteps ? kNoMovement : l >= kVaryLane ? int(pat_->strip_mv_[l][step]) : moved(kColStrip + l, step);
     }
     int strip_at(int track, int k, int step) const {
         const int m = strip_movement(track, k, step);
@@ -1113,21 +1119,22 @@ public:
     int strip_now(int track, int k) const {
         const int l = strip_lane(track, k);
         if (l < 0) return 0;
-        const int m = moved_now(kColStrip + l);
+        const int head = l >= kVaryLane ? int(col_head_) : 0;
+        const int m = l < kVaryLane ? moved_now(kColStrip + l) : head >= 0 ? int(pat_->strip_mv_[l][head]) : kNoMovement;
         return m != kNoMovement ? m : int(strip_val_[l]);
     }
     void record_strip(int track, int k, int step, int v) {
         const int l = strip_lane(track, k);
         if (l < 0 || step < 0 || step >= kMaxSteps) return;
         pat_->strip_mv_[l][step] = int8_t(strip_clamp(l, v));
-        col_put(kColStrip + l, step, pat_->strip_mv_[l][step]);
+        if (l < kVaryLane) col_put(kColStrip + l, step, pat_->strip_mv_[l][step]);
         strip_serial_ = strip_serial_ + 1;
     }
     void clear_strip_movement(int track, int k, int step) {
         const int l = strip_lane(track, k);
         if (l < 0 || step < 0 || step >= kMaxSteps || pat_->strip_mv_[l][step] == kNoMovement) return;
         pat_->strip_mv_[l][step] = int8_t(kNoMovement);
-        col_put(kColStrip + l, step, kNoMovement);
+        if (l < kVaryLane) col_put(kColStrip + l, step, kNoMovement);
         strip_serial_ = strip_serial_ + 1;
     }
     void clear_strip_movements(int track, int k) { for (int st = 0; st < kMaxSteps; st++) clear_strip_movement(track, k, st); }
@@ -1149,9 +1156,9 @@ public:
     int8_t *strip_memory() { return strip_buf_; }
     static constexpr uint32_t strip_bytes() { return kStripLanes * (1 + kMaxSteps); }
     uint32_t strip_serial() const { return strip_serial_; }
-    // An older STRIP.BIN, read into the first bytes: its movements to their places now, the new lanes as made (before: 1, before the
-    // drum kit's lanes; 2, before VARIATION MIDI and ANNEAU too).
-    static constexpr int old_strip_lanes(int before) { return before == 1 ? kKitLane : kStripOldLanes; }
+    // An older STRIP.BIN, read into the first bytes: its movements to their places now, the new lanes as made (before: 0, before each
+    // drum's VARIATION and SWING; 1, before the drum kit's lanes; 2, before VARIATION MIDI and ANNEAU too).
+    static constexpr int old_strip_lanes(int before) { return before == 0 ? kVaryLane : before == 1 ? kKitLane : kStripOldLanes; }
     static constexpr uint32_t old_strip_bytes(int before) { return uint32_t(old_strip_lanes(before)) * (1 + kMaxSteps); }
     static void widen_strip(int8_t *strip, int before);
     void old_strip();                                  // (strip_buf_ from before RYTHME ARP was a time)
@@ -1191,7 +1198,7 @@ public:
         if (strip) strip_serial_ = strip_serial_ + 1;
     }
     // A BLOCS.BIN kept before the PISTE settings: its size, and its blocks moved to their places now (no movements).
-    // (before: 1, before the drum kit's lanes; 2, before VARIATION MIDI and ANNEAU too; 3, before the octave pages too; 4, before PISTE too.)
+    // (before: 0, before each drum's VARIATION and SWING; 1, before the drum kit's lanes; 2, before VARIATION MIDI and ANNEAU too; 3, before the octave pages too; 4, before PISTE too.)
     static constexpr uint32_t new_bytes(int before) { return uint32_t(kStripLanes - old_strip_lanes(before)) * kMaxSteps; }
     uint32_t old_pattern_bytes(int before) const {
         return pattern_bytes_ - (before <= 2 ? new_bytes(before) : uint32_t(sizeof pat_->page_mv_) + (before > 3 ? uint32_t(sizeof pat_->strip_mv_) : new_bytes(2)));
@@ -1864,6 +1871,7 @@ private:
         int32_t page;                                  // arp_page_ as it was (MIDI's: the note's page)
         float longer;                                  // note_long_ as it was
         bool repeat;                                   // one of ECHO MIDI's
+        uint8_t shade;                                 // shade_ as it was
     };
     FiledNote filed_[kFiledNotes];
     int filed_count_ = 0;
@@ -2119,16 +2127,20 @@ private:
     int voice_code(int track, int row, int step) const { return track == kVoice2 ? note(track, row) + pitch(track, row, step) : row; }
     uint32_t echoing_ = 0;                            // a bit per track with an echo to come
     // VARIATION MIDI: what a step reads of it, once (play_steps); each at 0: the step as written, no dice thrown.
-    struct Vary { int ghost, holes, other, human; };
+    struct Vary { int ghost, holes, other, human, shade; };   // (shade: a drum's own HASARD)
     Vary vary_at(int track, int step) const;
-    uint32_t left_out(int track, uint32_t rows, int j, int holes);              // TROUS: the notes still there
+    Vary drum_vary(int row, int step, const Vary &kit) const;   // a drum's own, the kit's over it
+    bool drum_used(int row) const;                    // has notes in what the drums play
+    // (by: the track's, or the drums' 8, one each: by[r * each])
+    uint32_t left_out(int track, uint32_t rows, int j, const Vary *by, int each);              // TROUS: the notes still there
     int other_row(int track, int row, uint32_t rows, int amount);                // HASARD: the pad played in its place
-    uint32_t ghost_rows(int track, uint32_t rows, uint32_t played, int i, int amount);   // FANTOMES: the lines that have one here
+    uint32_t ghost_rows(int track, uint32_t rows, uint32_t played, int i, const Vary *by, int each);   // FANTOMES: the lines that have one here
     void start_varied(int track, int row, float velocity, int step, const Vary &v);
     void start_ghosts(int track, uint32_t rows, float velocity, int i);
     uint32_t busy_[kTrackCount] = {};                 // (halves_ at a bass's last note's end: no ghost before, it would cut it)
     float last_long_ = 1.0f;                          // HUMAIN: what start_varied last gave (the bass's gate)
     float note_long_ = 1.0f;                          // the note being started: this much of its length
+    uint8_t shade_ = 0;                               // a drum's own HASARD: the hit being started, another pitch and TIMBRE (0: as set)
     void start_echo(int track, uint32_t rows, int step, float velocity, int32_t gate);
     // The track's effects in parts, so they can be ordered (simon, proposition 3): kFxCrunch, kFxCrush (ECRASE),
     // kFxMove (FLANGER, the bass's WAH), kFxFilter, kFxDrive (DISTO), kFxRadio, kFxLofi, kFxComp. track_fx: the order.
@@ -2199,7 +2211,7 @@ private:
     static constexpr int kColVol = 0, kColPan = kColVol + kTrackCount, kColEq = kColPan + kTrackCount,
                          kColTone = kColEq + 2 * kTrackCount, kColSynth = kColTone + kToneSlots * kToneSettings,
                          kColMuteSet = kColSynth + kSynthLanes, kColMuteOn = kColMuteSet + 1, kColMaster = kColMuteOn + 1,
-                         kColStrip = kColMaster + kMasterAll, kColAll = kColStrip + kStripLanes;
+                         kColStrip = kColMaster + kMasterAll, kColAll = kColStrip + kVaryLane;
     static constexpr int mix_col(int t, int w) { return w == kMixVolume ? kColVol + t : w == kMixPan ? kColPan + t : kColEq + (w - kMixLow) * kTrackCount + t; }
     static const volatile int8_t *col_lane(const Pattern *p, int lane) {
         return lane < kColStrip ? reinterpret_cast<const volatile int8_t *>(reinterpret_cast<uintptr_t>(p) + __builtin_offsetof(Pattern, volume_movement_) + uint32_t(lane) * kMaxSteps)

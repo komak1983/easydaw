@@ -163,6 +163,7 @@ _ZNK7easydaw6Groove12target_gainsEiPfS1_
 _ZNK7easydaw6Groove6degreeEii
 easydaw_attack
 _ZN7easydaw6Groove12update_loopsEv
+_ZN7easydaw6Groove9slow_downEv
 _ZN7easydaw9WindVoice4playEPfmf
 easydaw_filter2_stereo
 _ZNK7easydaw6Groove10comb_scaleEv

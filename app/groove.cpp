@@ -2750,7 +2750,7 @@ EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, i
     voice_live_[slot] |= uint8_t(1u << pick);            // (mix_voice and update_loops look only at these)
     voices[pick].start(data, length_of, from, to, mode == kLoop ? loop_ratio : enaga::dsp::semitones(semitones),
                        velocity, float(value(track, row, kFilter, step)) * 0.01f, grain, cloud, reverse, robot, shape);
-    if (mode == kChop) slowing_[pick] = slowed;
+    if (mode == kChop && (slowed.more > 0.0f || slowing_any_)) slowing_[pick] = slowed, slowing_any_ = true;
     if (mode == kLoop) voices[pick].set_brake(voice_setting(track, kVoiceFrom, step));   // ARRET BANDE
     if (mode == kChop) {                                 // CHUTE HAUT: up to two octaves off at the start, as the drums'
         const int fall = voice_setting(track, kVoiceFrom, step);
@@ -2833,16 +2833,23 @@ void Groove::loop_settings(int row, int step, uint32_t length, LoopSettings *l, 
     if (loop_hush_ >> row & 1u) l->level = kLoopUnheard;
 }
 
-// SPLIT's RALENTI: what goes round grows back, a stutter that slows down (every 4 blocks, each piece in its turn).
+// SPLIT's RALENTI: what goes round grows back, a stutter that slows down (every 4 blocks, each piece in its turn; none slowing: not
+// looked at).
 void Groove::slow_down() {
     const int slot = voice_slot(kVoice);
+    slowing_turn_++;
+    bool any = false;
     for (int v = 0; v < kVoicePlayers; v++) {
-        const Slowing &s = slowing_[v];
-        if (s.more <= 0.0f || !(voice_live_[slot] & (1u << v)) || ((v ^ loops_turn_) & 3) != 0 || !voices_[slot][v].going()) continue;
+        Slowing &s = slowing_[v];
+        if (s.more <= 0.0f) continue;
+        if (!(voice_live_[slot] & (1u << v)) || !voices_[slot][v].going()) { s.more = 0.0f; continue; }
+        any = true;
+        if (((v ^ slowing_turn_) & 3) != 0) continue;
         const float left = 1.0f - float(voices_[slot][v].age()) / (s.frames > 1.0f ? s.frames : 1.0f);
         const float size = s.span / enaga::dsp::exp2(s.cut + (left > 0.0f ? s.more * left : 0.0f));
         voices_[slot][v].loop_to(s.from + (size < 480.0f ? 480.0f : size));
     }
+    slowing_any_ = any;
 }
 
 void Groove::update_loops() {
@@ -3882,6 +3889,7 @@ void Groove::compute(int t, uint32_t at, uint32_t frames, float *left, float *ri
         beat_now_ = beat;
         smooth_gain(t, frames);
         if (t == kVoice3) for (uint32_t n = 0; n < frames; n += kJobFrames) update_loops();
+        if (t == kVoice && slowing_any_) slow_down();
         play_filed(t, at);
     }
     uint32_t from = 0;
@@ -4957,6 +4965,7 @@ void Groove::render_part(int part, const enaga::clock::Tick *ticks, uint32_t tic
         const int t = mix_order_[part - 1];
         look_from(playing_);
         if (t == kVoiceTrack[0] && !chains_) update_loops();
+        if (t == kVoice && slowing_any_ && !chains_) slow_down();
         mix_track(t, left, right, frames);
     } else {
         look_from(playing_);

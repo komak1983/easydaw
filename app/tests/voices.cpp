@@ -188,6 +188,25 @@ int main() {
         for (size_t i = 0; i < y.size(); i++) off = std::fmax(off, std::fabs(double(x[i]) - y[i])), with = std::fmax(with, std::fabs(double(p[i]) - q[i]));
         t.check("RALENTI: heard, alone and with BEGAIE", off > 0.05 && with > 0.05);
     }
+    // and it slows down: a short burst at the sound's start, the time between two of them longer and longer.
+    {
+        Rig r(0.0f);
+        float *to = r.g.voice_frames(0);
+        for (uint32_t i = 0; i < 400; i++) to[i] = 0.8f * std::sin(6.2831853f * float(i) / 40.0f);
+        r.g.set_strip(kSplit, Groove::kSplitSlow, 127);
+        const Buffer x = played(r, kSplit, 1.9);
+        double first = 0, last = 0;
+        size_t at = 0;
+        int count = 0;
+        for (size_t i = 0; i < x.size(); i++)
+            if (std::fabs(x[i]) > 0.05 && (count == 0 || i > at + 700)) {
+                if (count == 1) first = double(i - at);
+                if (count > 0) last = double(i - at);
+                at = i, count++;
+            } else if (std::fabs(x[i]) > 0.05 && i < at + 700 && i > at + 650) at = i - 650;
+        std::snprintf(what, sizeof what, "RALENTI: slows down (%d bursts, %.0f frames between the first two, %.0f the last)", count, first, last);
+        t.check(what, count >= 4 && last > 2.0 * first);
+    }
     // LOOPER: ARRET BANDE, let go: lower and lower, then nothing, without a click; at 0 RELACHE as before.
     {
         Rig r(440.0f), z(440.0f);

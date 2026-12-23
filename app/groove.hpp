@@ -2378,6 +2378,8 @@ private:
     float loop_velocity_[kVoicePolyphony] = {};      // (audio context) each LOOPER player: its velocity (VOLUME aside)
     struct Slowing { float from = 0.0f, span = 0.0f, cut = 0.0f, more = 0.0f, frames = 1.0f; };
     Slowing slowing_[kVoicePolyphony];                // (audio context) SPLIT's RALENTI: what goes round, how many more halvings at first (0: none), over how long
+    bool slowing_any_ = false;
+    int slowing_turn_ = 0;
     void slow_down();
     uint8_t loop_turn_[kVoicePolyphony] = {};        // (audio context) what VARIATION made of this turn: 1 backwards, + 2 * BEGAIE's choice
     uint8_t this_turn_ = 0;                                // the same, for the loop being started

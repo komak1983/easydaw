@@ -1960,6 +1960,39 @@ public:
             if (const int t = bank_target(shown_bank(), k); t >= 0 && pad_own(t)) return true;
         return false;
     }
+    // The voices the same (simon, 23 Dec: on KEY nothing said it): DEBUT, FIN, ENVERS are one pad's own, all the rest the track's.
+    // The knob just turned; else what the next one would, a pad held.
+    bool pad_only(int t) const { return t >= 22 && t < 25 && !one_sound(kStepParams[t - 20]); }
+    bool voice_here() const {
+        return is_voice(track_) && !song_owner() && step_held_ < 0 && (mode_ == kPlaying || mode_ == kTrack) && !pencil_two();
+    }
+    const char *pad_name() {                           // (recorded or not: row_name says REC then)
+        static char name[16] = "BOUCLE 1";
+        if (track_ == kVoice) return kSliceNames[selected_[track_]];
+        if (track_ == kVoice3) label(name, "BOUCLE", selected_[track_] + 1, false);
+        else note_name(groove_.note(track_, selected_[track_]) + 48, name);
+        return name;
+    }
+    bool voice_held() const { const int r = pad_held_row(); return r >= 0 && now_ - pad_since_[r] >= kDrumPadMs; }
+    bool voice_shown() const {
+        if (!voice_here()) return false;
+        if (now_ < seen_until_ && seen_owner_ == assign_owner() && seen_target_ >= 0) return pad_only(seen_target_);
+        if (mode_ == kTrack && !bank_shown()) return !all_pads();   // (F8: the pad chosen, or the 8)
+        if (!voice_held()) return false;
+        for (int k = 0; k < 4; k++)
+            if (pad_only(bank_shown() ? bank_target(shown_bank(), k) : macro_target(k))) return true;
+        return false;
+    }
+    // The group's line, a pad held: what of its four is this pad's own.
+    const char *held_says() const {
+        if (!voice_here() || !voice_held()) return nullptr;
+        bool ends = false, back = false;
+        for (int k = 0; k < 4; k++) {
+            const int t = bank_target(shown_bank(), k);
+            ends = ends || t == 22 || t == 23, back = back || t == 24;
+        }
+        return ends ? "CE PAD: DEBUT, FIN" : back ? "CE PAD: ENVERS" : "TOUTE LA PISTE";
+    }
     static constexpr uint32_t kDrumPadMs = 250;
     const char *drum_or_kit() const { return tr(drum_shown() ? row_name(selected_[kDrums]) : track_title(groove_, kDrums)); }
     // CLR on a group shown: once or twice, its 4's automations; held, the 4 as made.
@@ -2557,6 +2590,8 @@ public:
         canvas.rect(0, 18, 128, 10, 6), canvas.rect(1, 19, 126, 8, 0);   // (a frame, no ground: read better on the unit, simon)
         if (whole_turned()) {
             say_mid(canvas, 64, 20, "TOUTE LA PISTE", 15);
+        } else if (const char *const held = bank == kStepBank ? nullptr : held_says(); held != nullptr) {
+            say_mid(canvas, 64, 20, held, 15);
         } else if (bank == kBaseBank || bank == kStepBank) {
             say_mid(canvas, 64, 20, title, 15);
         } else {
@@ -6284,6 +6319,7 @@ public:
             title = arrow_at_ && now_ - arrow_at_ < 1500 ? arrow_text_   // just changed: NOTE, DUREE or FORCE
                   : step_page_ < 0 ? "EDITION" : step_page_name(step_page_);
         if (!global && drum_shown()) title = row_name(selected_[kDrums]);   // one drum being set: its name, not the kit's
+        else if (!global && voice_shown()) title = pad_name();              // one pad of a voice: the same
         const uint8_t ink = hushed ? 15 : 0, under = hushed ? 4 : 15;
         canvas.rect(box, 0, end - box, kThin, under);
         if (!global) canvas.rect(0, 0, 8, kThin, under);

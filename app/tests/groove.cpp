@@ -1937,7 +1937,7 @@ void every_check(Checks &t) {
             a.clear_movements(kPiano, 3, kVelocity);
             return own;
         }());
-        a.set_strip(kPiano, Groove::kArpSpeed, 84);          // VIT ARP: half a step apart
+        a.set_strip(kPiano, Groove::kArpSpeed, 84);          // RYTHME ARP: half a step apart
         run_clock(60.0f, 0);
         (void)channel(run(a, 0.08), 0);
         t.check("ARPEGE: the low note at once, the high one not yet", a.fired(kPiano, 0) == 1 && a.fired(kPiano, 3) == 0);
@@ -1984,7 +1984,7 @@ void every_check(Checks &t) {
             if (!t.check("ARPEGE: notes of different steps all go round", b.fired(kPiano, 0) >= low + 2 && b.fired(kPiano, 3) >= high + 2))
                 std::printf("  fired %d->%d %d->%d\n", int(low), int(b.fired(kPiano, 0)), int(high), int(b.fired(kPiano, 3)));
         }
-        // VIT ARP: each beat's time named is the one played, two beats at 0; ARPEGE OFF: the chord at once. A single note held repeats.
+        // RYTHME ARP: each beat's time named is the one played, two beats at 0; ARPEGE OFF: the chord at once. A single note held repeats.
         {
             enaga::clock::stop();
             Groove c;
@@ -1994,7 +1994,7 @@ void every_check(Checks &t) {
             c.set_param(kPiano, 0, kFx2, 1);
             run_clock(60.0f, 0);
             (void)channel(run(c, 0.05), 0);
-            t.check("VIT ARP 0: one note, the other two beats later", c.fired(kPiano, 0) == 1 && c.fired(kPiano, 3) == 0);
+            t.check("RYTHME ARP 0: one note, the other two beats later", c.fired(kPiano, 0) == 1 && c.fired(kPiano, 3) == 0);
             c.set_param(kPiano, 0, kFx2, 0);
             enaga::clock::stop();
             run_clock(60.0f, 0);
@@ -2015,16 +2015,16 @@ void every_check(Checks &t) {
                 }
                 enaga::clock::stop();
             }
-            t.check("VIT ARP: a time named is the time played, at any tempo", exact);
-            t.check("VIT ARP: every notch faster than the one before", faster);
+            t.check("RYTHME ARP: a time named is the time played, at any tempo", exact);
+            t.check("RYTHME ARP: every notch faster than the one before", faster);
             {
                 bool tighter = true;
                 for (int v = 86; v <= kSoundMax; v++) tighter = tighter && Groove::strum_ms(v) < Groove::strum_ms(v - 1);
                 t.check("STRUM: from 80 ms to 10, tighter each notch", tighter && Groove::strumming(85) && !Groove::strumming(84) && Groove::strum_ms(85) == 80 && Groove::strum_ms(127) == 10);
             }
-            t.check("VIT ARP: a new track plays a 16th", Groove::arp_steps(Groove::strip_start(kPiano, Groove::kArpSpeed)) == 1.0f);
+            t.check("RYTHME ARP: a new track plays on the beat, one with no strip kept a 16th", Groove::arp_steps(Groove::strip_start(kPiano, Groove::kArpSpeed)) == 4.0f && Groove::arp_steps(Groove::strip_before(Groove::strip_lane(kPiano, Groove::kArpSpeed))) == 1.0f);
             enaga::clock::stop();
-            // An older song's knobs: ARPEGE at VIT ARP 0 played the chord at once: it still does (ARPEGE off); the other speeds as near as can be.
+            // An older song's knobs: ARPEGE at RYTHME ARP 0 played the chord at once: it still does (ARPEGE off); the other speeds as near as can be.
             {
                 Groove o;
                 o.init();
@@ -2036,12 +2036,12 @@ void every_check(Checks &t) {
                 kept[lane(kDrums, Groove::kArpSpeed)] = 0;
                 kept[lane(kPiano, Groove::kArpSpeed)] = 0, kept[lane(kPad, Groove::kArpSpeed)] = 64;
                 o.strip_adopt();
-                const bool once = !o.arp_on(kPiano) && o.strip_get(kPiano, Groove::kArpSpeed) == Groove::kArpStart;
+                const bool once = !o.arp_on(kPiano) && o.strip_get(kPiano, Groove::kArpSpeed) == Groove::kArpBefore;
                 const float steps = Groove::arp_steps(o.strip_get(kPad, Groove::kArpSpeed));   // (it was 8 (1 - 64 / 127)^2: 1.97 steps)
                 const bool robot = o.strip_get(kVoice, Groove::kRobotVoice) == 36 && o.sound(kVoice, 2) == 64;
                 const int was = o.strip_get(kPad, Groove::kArpSpeed);
                 o.strip_adopt();                              // (read again: nothing changes twice)
-                t.check("an older song's VIT ARP and VOIX ROBOT", once && o.arp_on(kPad) && steps > 1.9f && steps < 2.05f && robot && o.strip_get(kPad, Groove::kArpSpeed) == was);
+                t.check("an older song's RYTHME ARP and VOIX ROBOT", once && o.arp_on(kPad) && steps > 1.9f && steps < 2.05f && robot && o.strip_get(kPad, Groove::kArpSpeed) == was);
             }
             // STRUM: a chord swept once, in ARPEGE's way, its own notes only, then nothing until the next.
             {
@@ -2789,7 +2789,8 @@ void every_check(Checks &t) {
                 return e;
             };
             {   // HACHE on a held pad chord, every length: swells, never a click
-                for (int c = 1; c < Groove::kChopChoices; c++) {
+                for (int c = 1 - Groove::kChopChoices; c < Groove::kChopChoices; c++) {
+                    if (c == 0) continue;
                     Groove g;
                     g.init();
                     for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
@@ -2821,6 +2822,30 @@ void every_check(Checks &t) {
                         tail += double(b[beat + 18000 + i]) * b[beat + 18000 + i];
                     }
                 t.below("HACHE: the end of each beat near silence", tail / (head + 1e-12), 0.003);
+            }
+            {   // HACHE to the left: open on the off beat, silent on the beat; from one side to the other, no click
+                Groove g;
+                g.init();
+                for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+                for (int r : {0, 2, 4}) g.set_step(kPad, r, 0, true), g.record_movement(kPad, r, kLength, 0, 127);
+                g.set_strip(kPad, Groove::kHache, Groove::chop_middle(-2));
+                g.set_param(kPad, 0, kReverb, 0);
+                run_clock(120.0f, 0);
+                Buffer b = channel(run(g, 2.0), 0);
+                double on = 0, off = 0;
+                for (long beat = 24000; beat + 24000 <= long(b.size()); beat += 24000)
+                    for (long i = 0; i < 4800; i++) on += double(b[beat + 6000 + i]) * b[beat + 6000 + i], off += double(b[beat + 12480 + i]) * b[beat + 12480 + i];
+                t.below("HACHE off the beat: near silence before it", on / (off + 1e-12), 0.003);
+                b.clear();
+                for (int k = 0; k < 12; k++) {
+                    g.set_strip(kPad, Groove::kHache, Groove::chop_middle(k % 3 == 0 ? 3 : k % 3 == 1 ? -3 : 0));
+                    const Buffer more = channel(run(g, 0.13), 0);
+                    b.insert(b.end(), more.begin(), more.end());
+                }
+                enaga::clock::stop();
+                t.below("HACHE from one side to the other: no click", click_ratio(b), 25.0);
+                g.set_strip(kPad, Groove::kHache, -200);
+                t.check("HACHE: as far left as right, its choices the same", g.strip_get(kPad, Groove::kHache) == -127 && Groove::chop_choice(-127) == 5 && Groove::chop_choice(Groove::chop_middle(-3)) == 3);
             }
             const double plain = ducked(0), under = ducked(127);
             std::printf("  POMPE: %f -> %f\n", plain, under);

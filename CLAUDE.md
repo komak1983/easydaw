@@ -48,6 +48,9 @@ tests on the device; replies to them are short and in simple French.
   In a list of sounds, UP/DOWN choose (and hear, stopped) and OK opens the sound's settings (`open_sound`, `open_recorded`, `loops_list`; simon, 23 Dec).
 - One rule for what a knob sets (simon, 23 Dec): a STEP held, that step; a pad held, that sound; nothing held, the whole track. The drums: the kit's
   knobs go over each drum's own (`kit()`, `Groove::kKit` lanes; `kit_k`, `kit_target`), recorded too; the top shows the drum's name or the kit's (`drum_shown`).
+- One way for every knob (simon, 23 Dec): left short, low, slow; right long, bright, fast (an amount: nothing on the left). The way wins over the name:
+  a name that contradicts it is changed. Kept the other way round in the songs, turned over at the knob only: `turned_over`, `strip_over` (`app.cpp`).
+  A speed starts in the middle or on the beat. HACHE: 0 in the middle, right on the beat, left off it.
 - A setting changes the sound, not its level (simon, 22 Dec): a stage that brings power is held where it is made, by its energy before and
   after (`SameLevel`, `level.hpp`) or, for a synthesis setting measured once, a row of `kTamed` (`Groove::tamed`); no limiter behind the synthesis.
 

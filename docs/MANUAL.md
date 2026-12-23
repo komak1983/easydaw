@@ -159,6 +159,7 @@ The second stage: the sound that plays the notes.
 - **Pianos** (8 notes at a time): `PIANO`, `RHODES`, `CIMBALOM`, `METAL`, `MARIMBA`, `KALIMBA`, `GUITAR`.
 - **Pads** (6 notes at a time): `PAD`, `STRINGS`, `ORGAN`, `CHOIR`, `FLUTE`, `CLARINET`, `OBOE`, `SAX`.
 - Playing the same note again doesn't fill the machine up: each note takes 2 voices at most on `SPLIT` and `KEY` (the new one, and the end of the one before), a single one on the other tracks.
+- **Your hand comes first**: on the pianos, the pads and the voices, a note played on a pad (or a MIDI keyboard) always sounds. If there is no room left, a note from the sequencer or the echo gives way, never one you are holding.
 - **8-bit**, at the end of the list, one per family (`8B BASS`, `8B PIANO`, `8B PAD`): one 8-bit synthesis, the same 16 knobs in the same places, only the starting point changes (a round bass, a short percussive piano, a pad with two oscillators). From an old console's blip to sculpted textures:
   - **A TIMBRE**: `BITS` (from 8 bits to 1: the grit, and the volume in steps), `RATE` (right, 24 kHz, clean; to the left, down to 500 Hz: the aliasing), `DIRTY SUB` (a square an octave below, through the same bits), `OCTAVE +`.
   - **B MOTION**: `VIBRATO`, `CHIP ARP` (the chord played very fast in a single voice: OFF, OCTAVE, MAJOR, MINOR or FIFTHS), `LOGIC` (a 2nd oscillator added, then mixed bit by bit), `RATIO` (its pitch: unison, fifth, octave... or out of tune in between).
@@ -309,7 +310,7 @@ On the drums, they set the whole kit; with a pad held, that sound only (`FILTER`
 
 The 2 keys under the screen choose a block, `OK` turns it on or off, `FUNC + ▲ / ▼` copy / paste a block, `FUNC + ▶ / ◀` duplicate it onto the next / previous one. At the bottom of `GLOBAL`, between the arrows of these two keys, `BLOCK` and the 4 numbers: white = the one you are setting, grey = on, dark = off; a block asked for during playback blinks until it starts.
 
-Each block has its own `SCALE` and its own `NOTE` (GLOBAL A, or STEP held, NOTE page): a copied or new block keeps those of the block it comes from, then you can change them for that block alone.
+Each block has its own `SCALE` and its own `NOTE` (`GLOBAL`, group A, or `STEP` held, `A NOTE` page): a copied or new block keeps those of the block it comes from, then you can change them for that block alone.
 
 ### The song's settings
 
@@ -398,7 +399,7 @@ The same rule everywhere: **once** = what is chosen, at once; **twice** = the au
 | a pad | a question: `OK` = the pad to its default (its note back in the scale, its own settings too); `CLR` again = delete its notes; any other key = no |
 | a `TRK` | the whole track to its defaults, after a question, from any screen: MIDI, SYNTH, TRACK, volume, automations. The notes, the instrument and the recordings stay |
 
-Not touched: `TIME STRETCH`, `TRANSPOSE` and `MODE` of the recorded sounds (`F8`, `STRETCH` tab), and `KEY`'s `START` and `END`, placed around the sound as it is recorded.
+Not touched: `TIME STRETCH`, `PITCH SHIFT` and `MODE` of the recorded sounds (`F8`, `STRETCH` tab), and `KEY`'s `START` and `END`, placed around the sound as it is recorded.
 
 **The small dot**: it says a setting is no longer at its default. In the menu's bar, it is under the icon of that menu (MIDI, SYNTH, TRACK), and four small squares on the right show which group, laid out as knobs A-D; in the group, it is beside the knob's letter. An automation keeps its own sign.
 

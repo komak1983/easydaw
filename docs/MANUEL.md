@@ -86,13 +86,13 @@ Tenir un `STEP` : la séquence reste à l'écran, le pas tenu est encadré et le
 
 - **`▲ / ▼`** montent ou descendent la note d'un demi-ton (tenu, ça défile), comme avec un pad tenu ; **`◀ / ▶` = `DUREE`** (un pas par appui) ; **`VALUE` tourné = `FORCE`**. On voit la note s'allonger ou s'éclaircir ; une note dont la hauteur a changé porte **une petite flèche**, vers le haut ou vers le bas, même `STEP` lâché, et son vrai nom est écrit à côté de `NOTE` (et de `HAUT` quand on la choisit avec `◀ / ▶`).
 - **La `DUREE` d'une note est écrite en pas**, jusqu'à 64 : 4 mesures (basse, piano, nappe, `KEY`, `LOOPER`). Sous un pas, la basse va par quarts et le piano par moitiés. Si la note devient plus longue que la piste ne tourne, la piste passe à 2 ou 4 mesures quand on lâche : les autres notes y sont répétées, la longue continue. Le trait se voit aussi sur les mesures d'après, jusqu'à la prochaine note de la même ligne. La basse ne joue qu'une note à la fois : la suivante arrête la longue. Batterie et `SPLIT` : `DUREE` raccourcit ou allonge le son, 16 = entier.
-- **`OCTAVE ◀ / ▶` = la note une octave plus bas ou plus haut**, avec sa durée et sa force. Piano et nappe : la page la suit ; s'il y a déjà une note à cet endroit, rien ne bouge et l'écran le dit. Basse et voix : 2 octaves au plus de chaque côté.
+- **`OCTAVE − / +` = la note une octave plus bas ou plus haut**, avec sa durée et sa force. Piano et nappe : la page la suit ; s'il y a déjà une note à cet endroit, rien ne bouge et l'écran le dit. Basse et voix : 2 octaves au plus de chaque côté.
 - **Tourner A-D sans appuyer** : le réglage de ce bouton (celui de départ, ou celui mis avec `FUNC` + bouton) monte ou descend **sur cette note seulement**, de -100 % à +100 % de sa course, jusqu'à la note suivante de la piste. Le réglage lui-même ne bouge pas. C'est lié au bouton : si on met autre chose sur A, la modulation de A pilote ce nouveau réglage. `CLR` deux fois (les automations) l'efface.
 - **Appuyer sur une lettre** ouvre sa page (son nom s'affiche dans le titre), puis les boutons A-D la règlent :
 
 | Page | A | B | C | D |
 |---|---|---|---|---|
-| **A NOTE** | `HAUTEUR` | `DECAL` (la note part jusqu'à un demi-pas avant ou après) | `GAM` : la `GAMME` de `GLOBAL` (raccourci, celle du bloc) ; voix : `DEBUT` (où elle lit dans son son) ; batterie : `OCTAVE` (`HAUTEUR` par sauts de 12 demi-tons) | `TON` : la `TONALITE` de `GLOBAL` ; voix : `FIN` ; batterie : `QUARTE` (par sauts de 5) |
+| **A NOTE** | `HAUTEUR` | `DECAL` (la note part jusqu'à un demi-pas avant ou après) | `GAM` : la `GAMME` de `GLOBAL` (raccourci, celle du bloc) ; voix : `DEBUT` (où elle lit dans son son) ; batterie : `OCTAVE` (`HAUTEUR` par sauts de 12 demi-tons) | `TON` : la `NOTE` de `GLOBAL` ; voix : `FIN` ; batterie : `QUARTE` (par sauts de 5) |
 | **B REPETE** (batterie, basse, piano, nappe, SPLIT) | `ROULE` (nombre de coups) | `DUREE` (sur combien de pas) | `PENTE` (les coups baissent ou montent) | `ACCEL` (les coups se resserrent à droite, s'écartent à gauche, comme une balle qui rebondit ; 0 = réguliers ; `ROULE` d'abord) |
 | **B MATIERE** (KEY : ce que cette note prend dans le son) | `GRAIN` | `NUAGE` (`GRAIN` d'abord) | `FLOU` | `ENVERS` |
 | **B LECTURE** (LOOPER : comment sa boucle est lue) | `VITES` (`X1/4` à `X4`) | `ENVERS` | `BEGAIE` | `ROBOT` |
@@ -159,6 +159,7 @@ Le deuxième étage : le son qui joue les notes.
 - **Pianos** (8 notes à la fois) : `PIANO`, `RHODES`, `CYMBALUM`, `METAL`, `MARIMBA`, `KALIMBA`, `GUITARE`.
 - **Nappes** (6 notes à la fois) : `NAPPE`, `CORDES`, `ORGUE`, `CHOEUR`, `FLUTE`, `CLARINET`, `HAUTBOIS`, `SAXO`.
 - Rejouer la même note ne remplit pas la machine : chaque note prend 2 voix au plus sur `SPLIT` et `KEY` (la nouvelle, et la fin de celle d'avant), une seule sur les autres pistes.
+- **La main d'abord** : sur les pianos, les nappes et les voix, une note jouée au pad (ou au clavier MIDI) sonne toujours. S'il n'y a plus de place, c'est une note du séquenceur ou de l'écho qui cède, jamais une note que tu tiens.
 - **8 bits**, en fin de liste, un par famille (`8B BASSE`, `8B PIANO`, `8B NAPPE`) : une même synthèse 8 bits, les mêmes 16 boutons aux mêmes places, seul leur départ change (basse ronde, piano court et percussif, nappe à deux oscillateurs). Du blip de vieille console aux textures sculptées :
   - **A TIMBRE** : `BITS` (de 8 bits à 1 : la crasse, et le volume en marches), `ECHANT` (à droite 24 kHz, propre ; vers la gauche, jusqu'à 500 Hz : l'aliasing), `SUB SALE` (un carré une octave en dessous, qui passe par les mêmes bits), `OCTAVE +`.
   - **B MOUVEMENT** : `VIBRATO`, `ARP CONSOLE` (l'accord joué très vite dans une seule voix : OFF, OCTAVE, MAJEUR, MINEUR ou QUINTES), `LOGIQUE` (un 2e oscillateur ajouté, puis mélangé bit à bit), `RAPPORT` (sa hauteur : unisson, quinte, octave... ou faux entre les deux).
@@ -309,7 +310,7 @@ Sur la batterie, ils règlent tout le kit ; pad tenu, ce son seulement (`FILTRE`
 
 Les 2 touches sous l'écran choisissent un bloc, `OK` l'allume ou le coupe, `FUNC + ▲ / ▼` copie / colle un bloc, `FUNC + ▶ / ◀` le double sur le suivant / le précédent. En bas de `GLOBAL`, entre les flèches de ces deux touches, `BLOC` et les 4 numéros : blanc = celui qu'on règle, gris = actif, sombre = coupé ; un bloc demandé pendant la lecture clignote jusqu'à ce qu'il démarre.
 
-Chaque bloc a sa propre `GAMME` et sa propre `TONALITE` (GLOBAL A, ou STEP tenu, page NOTE) : un bloc copié ou nouveau garde celles du bloc d'où il vient, puis on peut les changer pour ce bloc seul.
+Chaque bloc a sa propre `GAMME` et sa propre `NOTE` (`GLOBAL`, groupe A, ou `STEP` tenu, page `A NOTE`) : un bloc copié ou nouveau garde celles du bloc d'où il vient, puis on peut les changer pour ce bloc seul.
 
 ### Les réglages du morceau
 
@@ -437,7 +438,7 @@ Pas touchés : `ETIREMENT`, `TRANSPOSE` et `MODE` des sons enregistrés (`F8`, o
 | un `STEP` | `▲ / ▼`, `◀ / ▶` | la note un demi-ton plus haut / bas, sa `DUREE` |
 | un pad ou un `STEP` | dans `F8` aussi | les mêmes gestes que sur la séquence, sauf `CLR`, qui n'y touche pas aux notes (`FUNC` + `CLR` / `OK` : annuler / refaire) |
 | un `STEP` | `VALUE` tourné | la `FORCE` de la note |
-| un `STEP` | `OCTAVE ◀ / ▶` | la note une octave plus bas / plus haut |
+| un `STEP` | `OCTAVE − / +` | la note une octave plus bas / plus haut |
 | un `STEP` | `A`-`D` | les pages NOTE, REPETE, LIGNE, MESURE |
 | `CLR` | un pad (LOOPER) | efface sa boucle et ses steps, après une question |
 

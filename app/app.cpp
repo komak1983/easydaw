@@ -373,8 +373,8 @@ const char *const kTrackIcons[kTrackCount][kIconSize] = {   // in the Track orde
      "#.#.#.#.#.#", "#..#.#.#..#", "#.#.#.#.#.#", "#.........#", ".#########."},
     {"..#####....", ".##...##.##", "##.....#.##", "###....##..", ".#.....##..", ".......#.##",   // the bass clef
      "......##.##", ".....##....", "....##.....", "..##.......", "##........."},
-    {"###########", "#.........#", "###########", ".#.......#.", ".#.##....#.", "..###...#..",   // SPLIT: a slice
-     "..#...#.#..", "...#...#...", "...#.#.#...", "....#.#....", ".....#....."},
+    {"......#....", "...#..#....", ".#.#..##...", ".#.##.##.#.", "##.##.##.##", "##.##.##.##",   // SPLIT: a sound in slices
+     "##.##.##.##", ".#.##.##.#.", ".#.#..##...", "...#..#....", "......#...."},
     {"...........", "....###....", "...#...#...", "..#.....##.", ".##.......#", "#.........#",   // a cloud
      "#.........#", ".#########.", "...........", "...........", "..........."},
     {"###########", "#.###.###.#", "#.###.###.#", "#.###.###.#", "#.###.###.#", "#..#...#..#",   // keys
@@ -430,7 +430,7 @@ void named(enaga::Canvas &canvas, int x, int y, const char *name, uint8_t grey) 
     say(canvas, x + 9, y, name, grey);
 }
 
-// A track's picture (each voice its own: a slice, someone singing, a loop).
+// A track's picture (each voice its own: a sound in slices, someone singing, a loop).
 const char *const *track_icon(int track) { return kTrackIcons[track]; }
 
 // A name, if any, then a number: "ECHO 4", "HAUTEUR +3", "100". out holds 16 characters with the NUL.

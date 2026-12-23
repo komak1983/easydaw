@@ -522,12 +522,12 @@ void Comb::process(float *left, float *right, uint32_t frames, int amount, float
     // The ring longer as it turns up, kept from running away (soft clip), the level about the same, the comb's lows
     // swapped for the mix's (loops.ti.c).
     for (int c = 0; c < 2; c++) {
-        float st[6] = {from, bass_from, low_dry_[c][0], low_wet_[c][0], low_dry_[c][1], low_wet_[c][1]};
+        float st[7] = {from, bass_from, low_dry_[c][0], low_wet_[c][0], low_dry_[c][1], low_wet_[c][1], high_[c]};
         const uint32_t at = period == aim
             ? easydaw_comb(side[c], frames, line_[c], uint32_t(mask), uint32_t(at_), uint32_t(whole), frac, st, step, bass_step)
             : easydaw_comb_move(side[c], frames, line_[c], uint32_t(mask), uint32_t(at_), uint32_t(whole), frac, st, step,
                                 bass_step, uint32_t(whole2), aim - float(whole2));
-        low_dry_[c][0] = st[2], low_wet_[c][0] = st[3], low_dry_[c][1] = st[4], low_wet_[c][1] = st[5];
+        low_dry_[c][0] = st[2], low_wet_[c][0] = st[3], low_dry_[c][1] = st[4], low_wet_[c][1] = st[5], high_[c] = st[6];
         if (c == 1) at_ = int(at), wet_ = st[0], bass_ = st[1];
     }
 }

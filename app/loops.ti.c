@@ -1906,26 +1906,28 @@ void easydaw_low_cut(float *restrict y, const float *restrict x, uint32_t n, flo
 }
 
 // PEIGNE: a comb read whole (+1) frames back (16 at least: more than the iterations in flight, so the reads go through
-// their own name), its lows swapped for the mix's. state = {w, b, low dry, low wet}.
+// their own name), its lows swapped for the mix's and the mix's highs given back (over ~1.5 kHz: lost between the comb's teeth), the
+// level held as it turns up. state = {w, b, low dry, low wet, the same again, the mix under its highs}.
 #define COMB_LOOP(BACK)                                                                                            \
     const float *restrict const rd = line;                                                                         \
-    float w = state[0], b = state[1], ld = state[2], lw = state[3], ld2 = state[4], lw2 = state[5];                \
+    float w = state[0], b = state[1], ld = state[2], lw = state[3], ld2 = state[4], lw2 = state[5], hd = state[6]; \
     for (uint32_t i = 0; i < n; i++) {                                                                             \
         BACK                                                                                                       \
         const float g = 0.55f + 0.4f * w;                                                                          \
         const float dry = x[i], y = dry + g * back;                                                                \
         line[at] = enaga_soft_clip(y);                                                                             \
-        const float out = dry + w * (y * (1.0f - g) * 1.6f - dry);                                                 \
+        const float out = dry + w * (y * (1.0f - g) * (1.6f + (1.6f + 2.4f * w * w) * w * w) - dry);               \
+        hd += 0.178f * (dry - hd);                                                                                 \
         ld += 0.0448f * (dry - ld);                                                                                \
         lw += 0.0448f * (out - lw);                                                                                \
         ld2 += 0.0448f * (ld - ld2);                                                                               \
         lw2 += 0.0448f * (lw - lw2);                                                                               \
-        x[i] = out + b * (ld2 - lw2);                                                                              \
+        x[i] = out + b * (ld2 - lw2) + 0.7f * w * (dry - hd);                                                      \
         at = (at + 1u) & mask;                                                                                     \
         w += step;                                                                                                 \
         b += bstep;                                                                                                \
     }                                                                                                              \
-    state[0] = w, state[1] = b, state[2] = ld, state[3] = lw, state[4] = ld2, state[5] = lw2;                      \
+    state[0] = w, state[1] = b, state[2] = ld, state[3] = lw, state[4] = ld2, state[5] = lw2, state[6] = hd;       \
     return at;
 uint32_t easydaw_comb(float *restrict x, uint32_t n, float *restrict line, uint32_t mask, uint32_t at, uint32_t whole,
                       float frac, float *restrict state, float step, float bstep) {

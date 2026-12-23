@@ -55,7 +55,7 @@ private:
     int at_ = 0;
     float wet_ = 0.0f;                                   // glides to the knob (no click)
     float period_ = 0.0f;                                // the NOTE's wave length (another: crossfaded)
-    float bass_ = 0.0f, low_dry_[2][2] = {}, low_wet_[2][2] = {};   // the lows (under ~350 Hz) always the mix's own (simon)
+    float bass_ = 0.0f, low_dry_[2][2] = {}, low_wet_[2][2] = {}, high_[2] = {};   // the lows (under ~350 Hz) always the mix's own (simon)
 };
 
 // The mastering (F7, EFFETS, the 4 below): GRAVE and AIGU (shelves, -12 to 12 dB), COMPRESSEUR (0 off to 32: the

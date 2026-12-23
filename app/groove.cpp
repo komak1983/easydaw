@@ -2411,6 +2411,7 @@ EASYDAW_STEP_CODE void Groove::start(int track, int row, float velocity, int ste
         bass_[m].note_on(note_hz(note(track, row) + pitch(track, row, step)), velocity);   // (the old TON, a transpose, is gone: HAUTEUR does it)
         note_hz_[m] = note_hz(note(track, row) + pitch(track, row, step));
         note_starts_[m] = note_starts_[m] + 1;
+        note_age_[m] = 0;                              // (the vibrato counts from here)
         bass_row_[m] = row;
         bass_gate_left_[m] = -1;
     }
@@ -4247,6 +4248,7 @@ void Groove::mix_bass(int track, float *left, float *right, uint32_t from, uint3
         room_was_[m] = soft;
         if (made > 0 && (soft < 1.0f || was < 1.0f)) easydaw_ramp(half, made, was, (soft - was) / float(made));
         post_[m].process(half, made, mod_mix(track), true);
+        note_age_[m] = note_age_[m] + n < 0x7fffffffu ? note_age_[m] + n : note_age_[m];
         track_fx_early(track, half, made, true);
         bass_owed_ = up2(half, mono, n, &bass_last_[m], owed) ? bass_owed_ | (1u << m) : bass_owed_ & ~(1u << m);
     }
@@ -4337,9 +4339,17 @@ EASYDAW_SMALL_CODE ToneMix Groove::mod_mix(int track) {
         x.vowel = instrument_[track] == kPadChoir ? 0.0f : mod_now(track, 9), x.evolve = mod_now(track, 10);
     }
     const int m = melodic_slot(track);
+    if (x.vibrato > 0.0f && m >= 0) x.swing = vibrato_in(float(note_age_[m]), k == kPad ? strip_now(track, kVibDelay) : 0, float(ENAGA_SAMPLE_RATE));
     if (kind(track) == kBass) x.octave *= 0.6f;        // (a low note's octave is heard far more than the note itself)
     if (x.octave > 0.0f && m >= 0) x.turn = common_turn(track, m);
     return x;
+}
+
+// VIBRATO comes in once the note is there (simon: the attack straight, then it starts gently while the note holds): nothing for
+// 0.2 s, up to 1.7 s with RETARD VIB (0-127), then slowly in, over 0.45 s. age: frames since the note started, at rate.
+float Groove::vibrato_in(float age, int delay, float rate) {
+    const float s = age / rate, x = enaga::dsp::clamp((s - 0.2f - 1.5f / float(kSoundMax) * float(delay)) * (1.0f / 0.45f), 0.0f, 1.0f);
+    return x * x * (3.0f - 2.0f * x);
 }
 
 // OCTAVE +: a time that holds whole waves of every note sounding (the nearest there is, 8 to 20 ms; a low note's own), looked
@@ -4519,7 +4529,7 @@ EASYDAW_SMALL_CODE VoiceMoves Groove::voice_moves(int track) const {
     const float inv = 1.0f / float(kSoundMax);
     const float vib = track == kVoice2 ? 0.0f : float(strip_now(track, kBassVibrato)) * inv;
     m.vibrato = vib * vib;                               // (a semitone at most)
-    if (vib > 0.0f) m.wait = float(strip_now(track, kVibDelay)) * inv * (1.5f * 24000.0f);
+    if (vib > 0.0f) m.wait = (0.2f + float(strip_now(track, kVibDelay)) * inv * 1.5f) * 24000.0f;   // (as vibrato_in)
     m.any = vib > 0.0f;
     return m;
 }
@@ -5256,11 +5266,6 @@ void Groove::mix_keys(int t, float *left, float *right, uint32_t from, uint32_t 
         }
     }
     ToneMix mx = mod_mix(t);
-    if (pad && mx.vibrato > 0.0f) {                // RETARD VIB: no vibrato yet, then it swells in over 0.3 s
-        const float wait = float(strip_now(t, kVibDelay)) * (1.5f * float(ENAGA_SAMPLE_RATE) / float(kSoundMax));
-        const float in = (float(note_age_[m]) - wait) * (1.0f / (0.3f * float(ENAGA_SAMPLE_RATE)));
-        mx.vibrato *= wait <= 0.0f ? 1.0f : in < 0.0f ? 0.0f : in > 1.0f ? 1.0f : in;
-    }
     note_age_[m] = note_age_[m] + n < 0x7fffffffu ? note_age_[m] + n : note_age_[m];
     if (!pad && !chips) {                          // CORPS: one soundboard for the track's notes (each note's own cost
         float &body = body_now_[m];                // 8 times as much: simon's RHODES at 30 %), ringing around 180 Hz

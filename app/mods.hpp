@@ -13,6 +13,7 @@ struct ToneMix {
     float tilt = 0.0f, chorus = 0.0f, vibrato = 0.0f, noise = 0.0f, peak = 0.0f, hard = 0.0f, octave = 0.0f;
     float fm = 0.0f;                                   // BRUIT past half way (pad, winds): the sound's phase shaken fast (FM)
     float fm_hz = 0.0f;                                // ... at the note's own frequency (harmonic, not a ring)
+    float swing = 1.0f;                                // the vibrato's depth now, 0 to 1 of its knob (Groove::vibrato_in)
     float turn = 0.004f;                               // OCTAVE +: a time (s) that holds whole waves of the notes sounding (Groove::common_turn)
     float vowel = 0.0f, evolve = 0.0f;                 // (pad) VOYELLE: a voice's two formants, A to O; EVOLUTION: the sound slowly moving
     bool idle() const {

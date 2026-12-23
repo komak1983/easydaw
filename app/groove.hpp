@@ -1903,6 +1903,7 @@ private:
     uint32_t bass_owed_ = 0;                          // (a bit a bass: that frame still to give)
     float tamed(int track, uint32_t n);                           // the gain that keeps a sound's own settings from bringing power
     ToneMix mod_mix(int track);
+    static float vibrato_in(float age, int delay, float rate);
     float common_turn(int track, int m);                   // the colour settings of a free track at the playhead, as its engine takes them
     float mod_now(int track, int i) const;              // one of them (0 to 1), at the playhead
   public:

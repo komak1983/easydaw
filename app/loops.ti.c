@@ -662,13 +662,14 @@ float easydaw_sine_add(float *restrict x, uint32_t n, float p, float step, float
 
 void easydaw_string_wave(float *restrict z, uint32_t n, float *restrict state, float dt, float sync, float width) {
     float phase = state[0], sync_phase = state[1];
-    const float rate = dt * (1.0f + 3.0f * sync), edge = 0.5f - 0.4f * width;
+    // (SYNC: its pitch goes with the knob, its level hardly: there from the first notches on)
+    const float rate = dt * (1.0f + 3.0f * sync), edge = 0.5f - 0.4f * width, there = sync * 10.0f < 1.0f ? 0.5f * sync * 10.0f : 0.5f;
     for (uint32_t i = 0; i < n; i++) {
         phase += dt;
         const float sp = sync_phase + rate;
         sync_phase = phase >= 1.0f ? 0.0f : sp - (float)(int32_t)sp;
         phase -= phase >= 1.0f ? 1.0f : 0.0f;
-        const float sw = sync * (2.0f * sync_phase - 1.0f) + width * (phase < edge ? 0.5f : -0.5f);
+        const float sw = there * (2.0f * sync_phase - 1.0f) + width * (phase < edge ? 0.5f : -0.5f);
         z[i] += sw * enaga_abs(z[i]);
     }
     state[0] = phase, state[1] = sync_phase;

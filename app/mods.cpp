@@ -74,6 +74,7 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix, bool half) {
     now_.tilt = glide(now_.tilt, to.tilt);
     now_.chorus = glide(now_.chorus, to.chorus);
     now_.vibrato = glide(now_.vibrato, to.vibrato);
+    now_.swing = glide(now_.swing, to.swing);
     now_.noise = glide(now_.noise, to.noise);
     now_.peak = glide(now_.peak, to.peak);
     now_.hard = glide(now_.hard, to.hard);
@@ -167,8 +168,8 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix, bool half) {
     // from a delay that is mixed in with the sound as it is.
     if (delay_on) {
         auto vmix = [](float v) { return v * 8.0f > 1.0f ? 1.0f : v * 8.0f; };
-        float vib_mix = vmix(was.vibrato), depth_v = 30.0f / per * was.vibrato, cho = was.chorus, depth_c = 40.0f / per * was.chorus;
-        const float dvm = (vmix(now_.vibrato) - vib_mix) * inv, ddv = (30.0f / per * now_.vibrato - depth_v) * inv;
+        float vib_mix = vmix(was.vibrato), depth_v = 30.0f / per * was.vibrato * was.swing, cho = was.chorus, depth_c = 40.0f / per * was.chorus;
+        const float dvm = (vmix(now_.vibrato) - vib_mix) * inv, ddv = (30.0f / per * now_.vibrato * now_.swing - depth_v) * inv;
         const float dcho = (now_.chorus - cho) * inv, ddc = (40.0f / per * now_.chorus - depth_c) * inv;
         const float step_v = 5.5f / kRate, step_c = 0.7f / kRate;
         float st[6] = {vib_mix, depth_v, cho, depth_c, vib_phase_, cho_phase_};

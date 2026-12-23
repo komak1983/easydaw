@@ -4,6 +4,7 @@
 #include <enaga/wav.hpp>
 
 #include "recorder.hpp"
+#include "reshape_loops.h"
 
 namespace easydaw {
 
@@ -49,15 +50,7 @@ struct SoundName {
 };
 
 // 16-bit, little-endian, byte by byte
-void to_pcm(uint8_t *out, const float *frames, uint32_t count) {
-    for (uint32_t i = 0; i < count; i++) {
-        float x = frames[i] * 32767.0f;
-        x = x > 32767.0f ? 32767.0f : x < -32768.0f ? -32768.0f : x;
-        const int16_t v = int16_t(x);
-        out[2 * i] = uint8_t(uint16_t(v) & 0xFF);
-        out[2 * i + 1] = uint8_t(uint16_t(v) >> 8);
-    }
-}
+void to_pcm(uint8_t *out, const float *frames, uint32_t count) { easydaw_to_pcm(frames, reinterpret_cast<int16_t *>(out), count); }   // (out: even)
 
 // The file's path with an ending more: ".NEW" while it is written, ".TMP" what Enaga reads when the name is missing.
 void ending_path(const char *name, const char *ending, char *out, uint32_t max) {
@@ -101,13 +94,23 @@ bool copy_slot_file(int from, int to, const char *name, uint8_t *scratch, uint32
         enaga::files::remove(path);
         return false;
     }
+    return save_slot_bytes(to, name, scratch, uint32_t(got));
+}
+
+bool save_slot_bytes(int slot, const char *name, const void *data, uint32_t bytes) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(slot, name, path, sizeof path);
+    if (bytes == 0) {
+        enaga::files::remove(path);
+        return true;
+    }
     enaga::files::make_folder(enaga::files::data_folder());
-    if (to > 0) {
+    if (slot > 0) {
         char folder[ENAGA_FILE_PATH_MAX + 1];
-        slot_folder(to, folder, sizeof folder);
+        slot_folder(slot, folder, sizeof folder);
         enaga::files::make_folder(folder);
     }
-    return enaga::files::save(path, scratch, uint32_t(got)) >= 0;
+    return enaga::files::save(path, data, bytes) >= 0;
 }
 
 bool read_slot_bytes(int slot, const char *name, void *data, uint32_t bytes) {
@@ -342,6 +345,17 @@ bool save_wav(const char *name, const float *frames, uint32_t count, uint8_t *sc
     return save_bytes(name, scratch, kHeader + 2u * count);
 }
 
+uint32_t wav_bytes(uint32_t count) { return kHeader + 2u * count; }
+void wav_part(uint8_t *out, const float *frames, uint32_t count, uint32_t from, uint32_t n) {
+    if (from == 0) {
+        enaga::wav::Format format;
+        format.channels = 1;
+        format.bits = 16;
+        enaga::wav::header(out, format, 2u * count);
+    }
+    to_pcm(out + kHeader + 2u * from, frames + from, n);
+}
+
 uint32_t load_wav(const char *name, float *out, uint32_t max, uint8_t *scratch) {
     char path[ENAGA_FILE_PATH_MAX + 1];
     data_path(name, path, sizeof path);
@@ -368,17 +382,7 @@ bool save_debug(const void *data, uint32_t bytes) {
     return enaga::files::save(path, data, bytes) >= 0;
 }
 
-bool save_bytes(const char *name, const void *data, uint32_t bytes) {
-    char path[ENAGA_FILE_PATH_MAX + 1];
-    data_path(name, path, sizeof path);
-    enaga::files::make_folder(enaga::files::data_folder());
-    if (g_slot > 0) {
-        char folder[ENAGA_FILE_PATH_MAX + 1];
-        slot_folder(g_slot, folder, sizeof folder);
-        enaga::files::make_folder(folder);
-    }
-    return enaga::files::save(path, data, bytes) >= 0;
-}
+bool save_bytes(const char *name, const void *data, uint32_t bytes) { return save_slot_bytes(g_slot, name, data, bytes); }
 
 bool load_bytes(const char *name, void *data, uint32_t bytes) {
     char path[ENAGA_FILE_PATH_MAX + 1];
@@ -413,6 +417,7 @@ void SoundKeeper::mark(const char *name, const float *frames, uint32_t count) {
     for (; name[k] && k + 1 < int(sizeof e.name); k++) e.name[k] = name[k];
     e.name[k] = 0;
     e.frames = frames, e.count = count > kLoopMaxFrames ? kLoopMaxFrames : count;
+    e.mark = ++marks_;
 }
 
 // The file under way closed where it is and taken away.

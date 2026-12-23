@@ -86,14 +86,14 @@ EASYDAW_STEP_CODE void SliceVoice::start(const float *data, const volatile uint3
         grain_frames_ = kRate * (0.2f - 0.12f * grain_) * enaga::dsp::clamp(shape.size, 0.25f, 4.0f);   // 200 to 80 ms
         start_grains();
     }
-    grains_on_ = 1.0f;
 }
 
 // The four grains anew, a quarter of a grain apart.
 void SliceVoice::start_grains() {
+    grain_key_ = uint32_t(int32_t(random() * 2.0e9f)) | 1u;
     for (int g = 0; g < kGrains; g++) {
-        new_grain(g);
-        grain_at_[g] = float(g) * grain_frames_ / float(kGrains);
+        grain_at_[g] = float(g) * grain_frames_ / float(kGrains), grain_turn_[g] = 0;
+        new_grain(g, cursor_);
     }
 }
 
@@ -217,14 +217,45 @@ float SliceVoice::read(float at) const {
     return data_[i] + (data_[i + 1] - data_[i]) * t;
 }
 
-void SliceVoice::new_grain(int g) {
-    grain_at_[g] = 0.0f;
-    const float from = cursor_ + grain_dir_ * hand_want_ + cloud_ * 0.12f * kSoundRate * random();   // (SCRATCH: from where the hand is); up to 120 ms either way
-    const float rate = grain_dir_ * ratio_ * enaga::dsp::semitones(cloud_ * scatter_ * random());   // up to `scatter` semitones off
+// A grain drawn: from where in the sound, how fast. Its chance goes by its place in the cloud (its slot and turn), not by when it is
+// asked for: turned back by SCRATCH, the cloud is the one just heard, and forward the one to come.
+void SliceVoice::new_grain(int g, float cursor) {
+    uint32_t h = (uint32_t(grain_turn_[g]) * uint32_t(kGrains) + uint32_t(g)) * 2654435761u ^ grain_key_;
+    auto chance = [&h]() { h ^= h >> 15, h *= 2246822519u, h ^= h >> 13, h *= 3266489917u, h ^= h >> 16; return float(int32_t(h)) * (1.0f / 2147483648.0f); };   // -1 to 1
+    const float from = cursor + cloud_ * 0.12f * kSoundRate * chance();   // up to 120 ms either way
+    const float rate = grain_dir_ * ratio_ * enaga::dsp::semitones(cloud_ * scatter_ * chance());   // up to `scatter` semitones off
     // Whole within the sound: past an end, it read the same few frames again block after block, a crackle at each.
     const float top = float(*length_) - 2.0f, span = grain_frames_ * rate, low = span < 0.0f ? -span : 0.0f, high = span > 0.0f ? top - span : top;
     const float in = from > high ? high : from;
     grain_from_[g] = in < low ? low : in, grain_rate_[g] = rate;
+}
+
+// SCRATCH on a sound in grains (simon: the hand on the sound he hears, its cloud with it): the whole cloud is the record. How
+// fast it turns over the next n frames (1 as it plays, below 0 backwards); its level at their end in *level (still: silent).
+EASYDAW_SMALL_CODE float SliceVoice::turn_grains(uint32_t n, float *level) {
+    constexpr float kFollow = 1.0f / 900.0f, kMost = 4.0f, kStill = 0.02f;   // (as render_hand, a little softer: its speed is even over a block)
+    const float want = hand_want_ * (kRate / kSoundRate);
+    if (!hand_) hand_ = 1, hand_speed_ = 1.0f, hand_gain_ = 1.0f, hand_at_ = 0.0f, hand_from_ = 1.0f / kFollow - want, hand_still_ = 0;
+    if (want != 0.0f) {
+        if (hand_ == 2) hand_ = 1, hand_from_ = hand_at_ + hand_speed_ / kFollow - want;
+        hand_last_ = want, hand_still_ = 0;
+    } else {
+        hand_still_ += n;                      // (going through 0 is no letting go: 60 ms there is)
+        if (hand_still_ > 1440) hand_ = 2;
+    }
+    float turned;
+    if (hand_ == 1) {
+        float at[ENAGA_BLOCK_FRAMES], state[2] = {hand_at_, hand_speed_};
+        easydaw_hand_pull(at, n, state, hand_from_ + hand_last_, kFollow, kMost);
+        turned = (state[0] - hand_at_) / float(n), hand_at_ = state[0], hand_speed_ = state[1];
+    } else {                                   // let go: back to its own speed, from there
+        const float now = 1.0f + (hand_speed_ - 1.0f) * enaga::dsp::exp2(-float(n) * (1.4427f / 480.0f));
+        turned = 0.5f * (hand_speed_ + now), hand_at_ += turned * float(n), hand_speed_ = now;
+        if (now > 0.996f && now < 1.004f) hand_ = 0;
+    }
+    const float power = hand_speed_ * hand_speed_;
+    *level = hand_ ? power / (power + kStill) : 1.0f;
+    return turned;
 }
 
 // Grains (NUAGE): a block at a time, each grain its own short loop with its state in locals (no window computed per
@@ -243,57 +274,60 @@ void SliceVoice::render_grains(float *out, uint32_t frames) {
     while (done < frames && active_) {
         const uint32_t n = frames - done < ENAGA_BLOCK_FRAMES ? frames - done : ENAGA_BLOCK_FRAMES;
         float buf[ENAGA_BLOCK_FRAMES] = {}, spare[ENAGA_BLOCK_FRAMES];   // (spare: the player's other side, unused)
-        // SCRATCH comes first (simon): the grains fade out in 80 ms under the hand, back in over 0.3 s once it lets go or stays
-        // still. Silent, they cost nothing.
-        const bool hand = (hand_ || hand_want_ != 0.0f) && end_ - start_ >= 1024.0f, aside = hand && (hand_ != 2 && hand_slow_ < 4800);
-        const float on_was = grains_on_;
-        if (on_was < 1.0f || aside) {
-            const float to = aside ? on_was - float(n) * (1.0f / 1920.0f) : on_was + float(n) * (1.0f / 7200.0f);
-            grains_on_ = to < 0.0f ? 0.0f : to > 1.0f ? 1.0f : to;
-            if (on_was == 0.0f && grains_on_ > 0.0f) start_grains();
-        }
-        for (int g = 0; g < kGrains && (on_was > 0.0f || grains_on_ > 0.0f); g++) {
+        const bool hand = hand_ || hand_want_ != 0.0f;
+        const float level_was = hand_ ? hand_gain_ : 1.0f;
+        float level_now = 1.0f;
+        const float turn = hand ? turn_grains(n, &level_now) : 1.0f;   // (SCRATCH: the cloud's own speed)
+        for (int g = 0; g < kGrains; g++) {
             uint32_t i = 0;
             while (i < n) {
-                if (grain_at_[g] >= gf) new_grain(g);
+                if (grain_at_[g] >= gf) {
+                    grain_at_[g] -= gf, grain_turn_[g]++;
+                    new_grain(g, cursor_);
+                } else if (grain_at_[g] < 0.0f) {          // (turned back: the one before it)
+                    grain_at_[g] += gf, grain_turn_[g]--;
+                    const float back = cursor_ - grain_dir_ * speed_ * gf;
+                    new_grain(g, back < start_ ? start_ : back > end ? end : back);
+                }
                 float at = grain_at_[g];
-                const float from = grain_from_[g], rate = grain_rate_[g], room = gf - at;
+                const float from = grain_from_[g], rate = grain_rate_[g] * turn, room = turn > 0.0f ? gf - at : at, pace = turn < 0.0f ? -turn : turn;
                 uint32_t m = n - i;
-                if (room < float(m)) m = uint32_t(room) + 1;
+                if (room < float(m) * pace) m = uint32_t(room / pace) + 1;
+                m = m > n - i ? n - i : m;
                 // A stretch of one grain, in one call of Enaga's sample player (pipelined on the unit: a loop of ours
                 // cost 55 cycles a frame, four grains a voice): the sound read at the grain's rate and added with its
                 // level going in a straight line from the window's height here to its height at the stretch's end
-                // (a block at most: the Hann window in 15 straight pieces or more). Past either end of the sound a
-                // grain reads its last frame.
-                float p0 = from + at * rate;
+                // (a block at most: the Hann window in 15 straight pieces or more).
+                float p0 = from + at * grain_rate_[g];
                 p0 = p0 < 0.0f ? 0.0f : p0 > top ? top : p0;
-                const float x0 = at * inv_gf, x1 = (at + float(m)) * inv_gf;
-                const float s0 = sin01_flat(0.5f * (x0 < 1.0f ? x0 : 1.0f)), s1 = sin01_flat(0.5f * (x1 < 1.0f ? x1 : 1.0f));
+                const float to = at + float(m) * turn, x0 = at * inv_gf, x1 = to * inv_gf;
+                const float s0 = sin01_flat(0.5f * (x0 < 1.0f ? x0 : 1.0f)), s1 = sin01_flat(0.5f * (x1 < 0.0f ? 0.0f : x1 < 1.0f ? x1 : 1.0f));
                 enaga_sample_player reader;
                 enaga_sample_player_start(&reader, &sound, 0, 0, rate < 0.0f);
                 reader.position = fixed_frames(p0);
                 reader.fresh = 0;
                 reader.gain_l = reader.gain_r = s0 * s0;
                 enaga_sample_player_render_add(&reader, buf + i, spare + i, int(m), rate < 0.0f ? -rate : rate, s1 * s1, s1 * s1);
-                at += float(m);
-                grain_at_[g] = at;
+                grain_at_[g] = to;
                 i += m;
             }
         }
-        if (on_was < 1.0f || grains_on_ < 1.0f) {
-            const float by = (grains_on_ - on_was) / float(n);
-            for (uint32_t i = 0; i < n; i++) buf[i] *= on_was + by * float(i);
+        if (hand) {
+            const float by = (level_now - level_was) / float(n);
+            for (uint32_t i = 0; i < n; i++) buf[i] *= level_was + by * float(int32_t(i));
+            hand_gain_ = level_now;
         }
-        if (hand) hand_over_grains(buf, n);
         // The cursor: on through the sound (it waits near the end while the note is held).
         if (grain_dir_ > 0.0f) {
             const float last = held ? (end - reach > start_ ? end - reach : start_) : end;
-            if (cursor_ < last) cursor_ += speed_ * float(n);
+            if (cursor_ < last || turn < 0.0f) cursor_ += speed_ * turn * float(n);
             else if (!held) active_ = false;
+            if (turn < 0.0f && cursor_ < start_) cursor_ = start_;        // (turned back: no further than where it began)
         } else {
             const float first = held ? (start_ + reach < end ? start_ + reach : end) : start_;
-            if (cursor_ > first) cursor_ -= speed_ * float(n);
+            if (cursor_ > first || turn < 0.0f) cursor_ -= speed_ * turn * float(n);
             else if (!held) active_ = false;
+            if (turn < 0.0f && cursor_ > end) cursor_ = end;
         }
         // The level (the four windows sum to 2) and the release.
         const float level = 0.5f * velocity_;
@@ -424,7 +458,7 @@ EASYDAW_SMALL_CODE void SliceVoice::wear(const float *data, float scale, const u
     data_ = data;
     position_ *= scale, end_ *= scale, start_ *= scale, cursor_ *= scale;
     for (float &from : grain_from_) from *= scale;
-    hand_at_ *= scale, hand_from_ *= scale;
+    if (grain_ <= 0.0f) hand_at_ *= scale, hand_from_ *= scale;   // (grains: counted in the cloud's own time)
     was_to_ = -1.0f;                           // (its DEBUT and FIN as they were: of the old one)
     pitch_ = pitch, pitch_count_ = pitch_count;
     dip_ = 2, dip_gain_ = 0.0f;
@@ -567,39 +601,6 @@ EASYDAW_SMALL_CODE void SliceVoice::render_hand(float *out, uint32_t frames) {
         if (hand_ == 0) break;
     }
     if (hand_ == 0 && frames > 0 && active_) hand_want_ = 0.0f, render_body(out, frames);
-}
-
-// SCRATCH on a sound in grains: the sound itself under the hand, added to what is left of the grains, from the place they are
-// at. It starts and stops still, so silent; let go, it fades in 30 ms as the grains come back where they were.
-EASYDAW_SMALL_CODE void SliceVoice::hand_over_grains(float *buf, uint32_t n) {
-    static_assert(ENAGA_BLOCK_FRAMES <= 256, "a block of it on the stack");
-    const float top = float(*length_) - 2.0f, hi = end_ < top ? end_ : top;
-    if (!hand_) {
-        const float at = cursor_ < hi ? cursor_ : hi;
-        hand_ = 1, hand_at_ = at < 0.0f ? 0.0f : at, hand_speed_ = hand_gain_ = 0.0f, hand_mix_ = 1.0f, hand_still_ = hand_slow_ = 0;
-        hand_from_ = hand_at_ - grain_dir_ * hand_want_;
-    }
-    if (hand_want_ != 0.0f) {
-        if (hand_ == 2) hand_ = 1, hand_from_ = hand_at_ - grain_dir_ * hand_want_, hand_slow_ = 0;
-        hand_last_ = hand_want_, hand_still_ = 0;
-    } else {
-        hand_still_ += n;                      // (going through 0 is no letting go: 60 ms there is)
-        if (hand_still_ > 1440) hand_ = 2;
-    }
-    float to = hand_from_ + grain_dir_ * hand_last_;
-    to = to < 0.0f ? 0.0f : to > hi ? hi : to;
-    float at[ENAGA_BLOCK_FRAMES], own[ENAGA_BLOCK_FRAMES], state[2] = {hand_at_, hand_speed_};
-    easydaw_hand_pull(at, n, state, to, 1.0f / 600.0f, 8.0f);
-    hand_at_ = state[0], hand_speed_ = state[1];
-    const float power = hand_speed_ * hand_speed_, mix = hand_ == 2 ? hand_mix_ - float(n) * (1.0f / 720.0f) : hand_mix_ + float(n) * (1.0f / 240.0f);
-    hand_mix_ = mix < 0.0f ? 0.0f : mix > 1.0f ? 1.0f : mix;
-    const float gain = hand_mix_ * power / (power + 0.02f);
-    hand_slow_ = power < 0.005f ? hand_slow_ + n : 0;
-    constexpr float kLevel = 1.7f;             // (over the grains' half: about as loud as they are, four at once)
-    easydaw_hand_read(own, data_, at, n, 0.0f, hi, 0.0f, top, kLevel * hand_gain_, kLevel * (gain - hand_gain_) / float(n));
-    hand_gain_ = gain;
-    enaga_add(buf, own, int(n));
-    if (hand_mix_ <= 0.0f) hand_ = 0, hand_slow_ = 0;
 }
 
 // LOOPER: round and round from start_ to end_ (backwards when reversed) until let go, then a 30 ms fade.

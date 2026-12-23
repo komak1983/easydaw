@@ -329,7 +329,7 @@ _ZN7easydaw8Recorder7processEPKfm
 enaga_stereo_delay_process
 easydaw_blur_pass
 easydaw_chip_pad
-_ZN7easydaw10SliceVoice16hand_over_grainsEPfm
+_ZN7easydaw10SliceVoice11turn_grainsEmPf
 _ZN7easydaw10SliceVoice12start_grainsEv
 [step]
 _ZZN7easydaw7Grinder6chooseEiffENKUlvE_clEv.isra.0

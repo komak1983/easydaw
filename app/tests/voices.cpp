@@ -149,7 +149,7 @@ int main() {
         for (int how = 1; how < 4; how++) for (size_t i = 80000; i < 120000; i++) off = std::fmax(off, std::fabs(double(out[how][i]) - out[0][i]));
         t.below("SCRATCH let go: the LOOPER as if nobody had touched it", off, 0.002);
     }
-    // SCRATCH over GRAIN (KEY): the sound under the hand, the grains aside and back, no click; and none from the grains near an end
+    // SCRATCH over GRAIN (KEY): the whole cloud turned by the hand, no click; and none from the grains near an end
     // of the sound, NUAGE scattering them past it.
     for (int cloud : {0, 60}) {
         for (int how = 0; how < 3; how++) {

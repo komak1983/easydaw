@@ -979,13 +979,14 @@ public:
     // of force each time), TYPE and RESO of the filter, LARGEUR, LOFI; (SYNTHESE) VIT ARP, the bass's VIBRATO and OCTAVE;
     // FLANGER (one knob: turned, it sweeps); RETARD VIB; LARGEUR ONDE; ENV FILTRE; CRUNCH; BAISSE (under the kick), HACHE
     // (cut in time), AUTOPAN; FREQUENCE (the drums' and voices' filter: TRK 2-4 keep their FILTRE param).
-    // The drums then have each drum's FLANGER and TEMPS FLANG (k = kDrumFlange + row * 2 + 0 or 1).
+    // The drums then have each drum's FLANGER and TEMPS FLANG (k = kDrumFlange + row * 2 + 0 or 1), then its ANNEAU and
+    // NOTE ANNEAU (kDrumRing, the same).
     enum StripSetting : int { kEchoRepeats, kEchoSteps, kEchoFall, kLowCut, kLowReso, kWidth, kLofi, kArpSpeed, kBassVibrato, kBassOctave, kFlanger,
                               kVibDelay, kBassWidth, kFilterEnv, kCrunch, kDuck, kHache, kAutoPan, kFreq, kBend, kMidiOut, kMidiIn,
                               kTremolo, kTremRate, kUnison, kUnisonGap, kRobotVoice };   // the voices' SYNTHESE: TREMOLO VIT TREMOLO (C3-C4), UNISSON ECART (KEY A1-A2), VOIX ROBOT (LOOPER A2, -64..64)
                                  // kMidiOut / kMidiIn: CANAL OUT / IN (MIDI D), 0 off or 1-16   // kBend: PITCH (MIDI A D), -64..64 = -2..+2 semitones   // (kBassWidth: LARGEUR ONDE, the bass's)   // RETARD VIB (pad, winds): the vibrato comes in later, on the notes held
-    static constexpr int kStripSettings = 27, kDrumFlange = kStripSettings, kDrumStrip = kDrumFlange + kRows * 2;
-    static constexpr int kStripLanes = kTrackCount * kStripSettings + kRows * 2;
+    static constexpr int kStripSettings = 27, kDrumFlange = kStripSettings, kDrumRing = kDrumFlange + kRows * 2, kDrumStrip = kDrumRing + kRows * 2;
+    static constexpr int kStripLanes = kTrackCount * kStripSettings + kRows * 4;
     static constexpr int strip_count(int track) { return track == kDrums ? kDrumStrip : track >= 0 && track < kTrackCount ? kStripSettings : 0; }
     static constexpr int strip_lane(int track, int k) {
         return track < 0 || track >= kTrackCount || k < 0 ? -1 : k < kStripSettings ? track * kStripSettings + k
@@ -996,8 +997,13 @@ public:
     static constexpr int kScratch = kArpSpeed;         // the voices' SCRATCH (C3, -64..64): the hand on the sound, 12 ms a unit; 0: let go
     static constexpr int kVoiceFrom = kBassOctave;      // SPLIT: CHUTE HAUT (C4, -64..64); KEY: GLISSE (C4)
     static constexpr int kVoiceVary = kBassWidth;       // SPLIT, KEY: VARIATION (D2)
+    // ANNEAU's note (NOTE ANNEAU, 0-127): the GAMME's notes over 5 octaves, as MIDI. As made, near the middle.
+    static constexpr int kRingNoteStart = 64;
+    static constexpr bool ring_note_lane(int l) { return l >= kTrackCount * kStripSettings + kRows * 2 && (l - kTrackCount * kStripSettings) % 2 == 1; }
+    static constexpr bool ring_note(int k) { return k >= kDrumRing && k < kDrumStrip && (k - kDrumRing) % 2 == 1; }
+    int ring_midi(int v) const;
     static constexpr int strip_start(int l) {
-        if (l >= kTrackCount * kStripSettings) return 0;
+        if (l >= kTrackCount * kStripSettings) return ring_note_lane(l) ? kRingNoteStart : 0;
         const int t = l / kStripSettings, k = l % kStripSettings;
         return k == kFreq ? kSoundMax : k == kArpSpeed && melodic_slot(t) >= 0 ? kArpStart : l == kStripMark ? 1 : 0;
     }
@@ -1096,6 +1102,10 @@ public:
     void load_beside(const Beside &from, int block);
     int8_t *strip_memory() { return strip_buf_; }
     static constexpr uint32_t strip_bytes() { return kStripLanes * (1 + kMaxSteps); }
+    // A STRIP.BIN kept before ANNEAU: its size, and what it holds moved to its place now (ANNEAU as made).
+    static constexpr int kOldStripLanes = kStripLanes - kRows * 2;
+    static constexpr uint32_t old_strip_bytes() { return kOldStripLanes * (1 + kMaxSteps); }
+    static void widen_strip(int8_t *buf);
     uint32_t strip_serial() const { return strip_serial_; }
     void old_strip();                                  // (strip_buf_ from before VIT ARP was a time)
     void strip_flush() {
@@ -1134,8 +1144,12 @@ public:
         if (strip) strip_serial_ = strip_serial_ + 1;
     }
     // A BLOCS.BIN kept before the PISTE settings: its size, and its blocks moved to their places now (no movements).
-    // (before: 1, before the octave pages; 2, before PISTE too.)
-    uint32_t old_block_bytes(int before = 1) const { return block_bytes() - 4 * uint32_t(sizeof pat_->page_mv_ + (before > 1 ? sizeof pat_->strip_mv_ : 0)); }
+    // (before: 0, before ANNEAU; 1, before the octave pages too; 2, before PISTE too.)
+    static constexpr uint32_t kRingMoves = uint32_t(kRows * 2 * kMaxSteps);
+    uint32_t old_pattern_bytes(int before) const {
+        return pattern_bytes_ - (before > 1 ? uint32_t(sizeof pat_->strip_mv_) : kRingMoves) - (before > 0 ? uint32_t(sizeof pat_->page_mv_) : 0);
+    }
+    uint32_t old_block_bytes(int before = 1) const { return 16 + 4 * old_pattern_bytes(before); }
     void widen_blocks(int before = 1);
     void reset_synth() {
         for (int l = 0; l < kSynthLanes; l++) {
@@ -1954,12 +1968,15 @@ private:
     StripState strip_state_[kTrackCount + 1];        // a track each (the drums: their left; the last: their right)
     enaga::dsp::Tape lofi_[kTrackCount];             // LOFI: Enaga's tape (stereo: the drums' kit both sides in one)
     float strip_late_[kTrackCount][1024] = {};
+    struct Ring { float amount = 0.0f, low = 0.0f, phase = 0.0f, inc = 0.0f; int16_t note = -1, wait = 0; };   // a drum's ANNEAU: gliding; its note as last worked out
+    Ring ring_[kSoundCount];
     struct Flange { float time = 0.0f, feed = 0.0f; uint32_t at = 0; };   // a drum's FLANGER: gliding, where it writes
     Flange flange_[int(kSoundCount) + int(kTrackCount) + 1];       // the 8 drums, then a track each (+ the drums' right)
     float flange_buf_[int(kSoundCount) + int(kTrackCount) + 1][512] = {};
     void flanger(int s, float *mono, uint32_t n, bool half = false);   // (half: at 24 kHz)
     float drum_last_[6] = {};                         // (the last frame at 24 kHz: the kit, its two sends)
     bool drum_owed_ = false;                          // (that frame still to give, first of the next range)
+    void ring(int s, float *mono, uint32_t n);
     void flange(int i, float feed, float time, float *mono, uint32_t n, int i2 = -1, float *right = nullptr);
     struct Echo {                                     // ECHO MIDI: a step's notes again, later and softer
         int32_t frames = -1, every = 0, gate = -1;

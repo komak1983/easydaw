@@ -729,6 +729,72 @@ void every_check(Checks &t) {
         t.below("the kit's own settings start no drum's FLANGER", off[2], 0.01 * rms(out[0]));
     }
 
+    // A drum's ANNEAU: nothing at 0 (whatever its note), heard and about as loud when turned; its note is the GAMME's.
+    {
+        Buffer out[4];
+        for (int k = 0; k < 4; k++) {
+            enaga::clock::stop();
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            if (k == 1) g.set_strip(kDrums, Groove::kDrumRing + 2 * kSnare + 1, 20);
+            if (k >= 2) g.set_strip(kDrums, Groove::kDrumRing + 2 * kSnare, k == 2 ? 64 : 127);
+            g.hit(kDrums, kSnare, 100);
+            out[k] = channel(run(g, 0.5), 0);
+        }
+        double off[4] = {};
+        for (int k = 1; k < 4; k++) {
+            Buffer d = out[k];
+            for (size_t i = 0; i < d.size(); i++) d[i] -= out[0][i];
+            off[k] = rms(d);
+        }
+        t.below("ANNEAU at 0: its note changes nothing", off[1], 1e-6);
+        t.above("a drum's ANNEAU is heard", off[2], 0.3 * rms(out[0]));
+        t.above("ANNEAU at its top: more", off[3], off[2]);
+        for (int k = 2; k < 4; k++) t.check("ANNEAU keeps the level", rms(out[k]) > 0.75 * rms(out[0]) && rms(out[k]) < 1.3 * rms(out[0]));
+        Groove g;
+        g.init();
+        t.check("NOTE ANNEAU: from its lowest note up five octaves", g.ring_midi(127) - g.ring_midi(0) == 60);
+        bool inside = true;
+        const uint32_t notes = g.comb_scale();
+        for (int v = 0; v <= 127; v++) inside = inside && (notes >> ((g.ring_midi(v) - g.ring_midi(0)) % 12) & 1u);
+        t.check("NOTE ANNEAU: the GAMME's notes only", inside);
+    }
+
+    // A song kept before ANNEAU: its PISTE and its blocks come back at their places.
+    {
+        static Groove g, was;
+        g.init(), was.init();
+        g.set_strip(kDrums, Groove::kDrumFlange + 3, 77), g.set_strip(kVoice, Groove::kRobotVoice, 12);
+        g.record_strip(kDrums, Groove::kDrumFlange + 15, 63, 41);
+        g.strip_flush();
+        std::vector<int8_t> old(Groove::strip_bytes(), int8_t(99));
+        constexpr int kOld = Groove::kOldStripLanes, kNew = Groove::kStripLanes;
+        for (int l = 0; l < kOld; l++) old[size_t(l)] = g.strip_memory()[l];
+        for (int i = 0; i < kOld * kMaxSteps; i++) old[size_t(kOld + i)] = g.strip_memory()[kNew + i];
+        Groove::widen_strip(old.data());
+        bool same = true;
+        for (uint32_t i = 0; i < Groove::strip_bytes(); i++) same = same && old[i] == g.strip_memory()[i];
+        t.check("STRIP.BIN before ANNEAU: widened", same);
+        // (BLOCS.BIN: the same file with ANNEAU's lanes taken out of each block)
+        g.set_step(kPiano, 3, 5, true);
+        g.record_strip(kBass, Groove::kLofi, 9, 55);
+        const uint32_t pages = (g.old_block_bytes(0) - g.old_block_bytes(1)) / 4, now = (g.block_bytes() - 16) / 4, before = (g.old_block_bytes(0) - 16) / 4;
+        std::vector<uint8_t> kept(g.block_memory(), g.block_memory() + g.block_bytes()), less(kept.begin(), kept.begin() + 16);
+        t.check("BLOCS.BIN before ANNEAU: its size", now - before == Groove::kRingMoves);
+        for (uint32_t b = 0; b < 4; b++) {
+            const uint8_t *p = kept.data() + 16 + b * now;
+            less.insert(less.end(), p, p + before - pages);
+            less.insert(less.end(), p + now - pages, p + now);
+        }
+        __builtin_memcpy(was.park_blocks(), less.data(), less.size());
+        was.widen_blocks(0);
+        bool back = true;
+        for (size_t i = 0; i < kept.size(); i++) back = back && was.block_memory()[i] == kept[i];
+        t.check("BLOCS.BIN before ANNEAU: widened", back);
+        t.check("BLOCS.BIN before ANNEAU: used", was.adopt_blocks());
+    }
+
     // Held CLR gives back a setting's start: an 8 BITS instrument's are its own.
     for (int track : {int(kBass), int(kPiano), int(kPad)}) {
         Groove g;

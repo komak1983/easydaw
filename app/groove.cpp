@@ -249,12 +249,25 @@ void Groove::old_strip() {
     strip_buf_[kStripMark] = 1;
 }
 
+void Groove::widen_strip(int8_t *buf) {
+    constexpr int kOld = kOldStripLanes, kNew = kStripLanes;
+    for (int i = kOld * kMaxSteps; i-- > 0;) buf[kNew + i] = buf[kOld + i];
+    for (int l = kOld; l < kNew; l++) buf[l] = int8_t(strip_start(l));
+    for (int i = kNew + kOld * kMaxSteps; i < kNew * (1 + kMaxSteps); i++) buf[i] = int8_t(kNoMovement);
+}
+
 void Groove::widen_blocks(int before) {
     col_changed();
-    const uint32_t now = pattern_bytes_, was = now - uint32_t(sizeof pat_->page_mv_ + (before > 1 ? sizeof pat_->strip_mv_ : 0));
+    const uint32_t now = pattern_bytes_, was = old_pattern_bytes(before);
     for (int b = 3; b >= 0; b--) {                     // (last first: each moves up)
         uint8_t *from = mem_ + 16 + uint32_t(b) * was, *to = mem_ + 16 + uint32_t(b) * now;
         for (uint32_t i = was; i-- > 0;) to[i] = from[i];
+        if (before == 0) {                             // (ANNEAU's lanes: between PISTE's and the octave pages)
+            const uint32_t pages = uint32_t(sizeof pat_->page_mv_), ring = was - pages;
+            for (uint32_t i = pages; i-- > 0;) to[ring + kRingMoves + i] = to[ring + i];
+            for (uint32_t i = 0; i < kRingMoves; i++) to[ring + i] = uint8_t(int8_t(kNoMovement));
+            continue;
+        }
         for (uint32_t i = was; i < now; i++) to[i] = uint8_t(int8_t(kNoMovement));
         for (int t = 0; t < kTrackCount; t++)
             if (paged(t)) split_octaves(slot(b)->rows_[t], slot(b)->movement_[t], slot(b)->page_mv_[melodic_slot(t)]);
@@ -3489,6 +3502,7 @@ void Groove::mix_drums(float *left, float *right, uint32_t from, uint32_t n) {
         if (worn_out > 0.0f && m > 0) {                // (as loud with it as without: soft hats came out 7 dB up)
             crunch(mono, m, worn_out, worn, fuzz_[s], true);
         }
+        ring(s, mono, m);
         flanger(s, mono, m, true);
         equalize(kDrums, s, mono, m, true, &kit);
         // The drum's own GAIN (8 as made, squared as a fader).
@@ -3568,6 +3582,37 @@ void Groove::mix_drums(float *left, float *right, uint32_t from, uint32_t n) {
         widen(kDrums, mid, n, 1.0f, 1.0f, left + from, right + from);
     }
     prof_[kDrums] = prof_[kDrums] + (cycles() - drums_from);
+}
+
+int Groove::ring_midi(int v) const {
+    const uint32_t notes = comb_scale();
+    int d = v * 60 / kSoundMax;
+    while (d > 0 && !(notes >> (d % 12) & 1u)) d--;
+    return 36 + master_value(kMasterKey) + d;
+}
+
+// A drum's ANNEAU (SYNTHESE, MOUVEMENT): its sound multiplied by a note (NOTE ANNEAU, the GAMME's), from a touch of bell to
+// a robot's. Under 90 Hz it stays as it is; the two parts keep the same energy together. 24 kHz. Nothing done at 0.
+void Groove::ring(int s, float *mono, uint32_t n) {
+    Ring &r = ring_[s];
+    const int step = played_step_[kDrums][s];
+    const float to = float(strip_at(kDrums, kDrumRing + s * 2, step)) * (1.0f / float(kSoundMax));
+    if (to == 0.0f && r.amount < 0.001f) {
+        r.amount = 0.0f, r.note = -1;
+        return;
+    }
+    const int note = strip_at(kDrums, kDrumRing + s * 2 + 1, step);
+    if (note != r.note || --r.wait < 0) {              // (looked at again now and then: the song's GAMME may have moved)
+        if (r.note < 0) r.phase = 0.25f, r.low = mono[0];
+        r.note = int16_t(note), r.wait = 200;
+        r.inc = 440.0f / 24000.0f * enaga::dsp::exp2(float(ring_midi(note) - 69) * (1.0f / 12.0f));
+    }
+    const float from = r.amount, dry = 1.0f - from, dry_to = 1.0f - to;
+    const float wet = enaga::dsp::sqrt(2.0f * (1.0f - dry * dry)), wet_to = enaga::dsp::sqrt(2.0f * (1.0f - dry_to * dry_to));
+    const float inv = 1.0f / float(n);
+    const float set[6] = {dry, (dry_to - dry) * inv, wet, (wet_to - wet) * inv, r.inc, 0.0233f};
+    r.amount = to;
+    easydaw_ring_mod(mono, n, &r.low, &r.phase, set);   // (loops.ti.c)
 }
 
 // A drum's FLANGER (pad held, D SALE): its sound fed back after 0.3 to 10 ms (TEMPS FLANG), the more the closer to
@@ -3943,9 +3988,10 @@ __attribute__((noinline)) float Groove::mod_now(int track, int i) const {
 struct Tamed { uint8_t kind, model, slot, by[4]; };
 static constexpr Tamed kTamed[] = {
     // kind, instrument, SYNTHESE slot
+    {kBass, 0, 4, {1, 3, 4, 5}},    // BASSE BRILLANT (its peaks)
     {kBass, 0, 5, {1, 4, 7, 9}},    // BASSE SUB
-    {kBass, 0, 9, {0, 0, 0, 4}},    // BASSE FORME
-    {kBass, 1, 9, {0, 0, 0, 5}},    // ACIDE FORME
+    {kBass, 0, 9, {1, 2, 3, 5}},    // BASSE FORME
+    {kBass, 1, 9, {1, 2, 3, 7}},    // ACIDE FORME
     {kBass, 1, 11, {1, 15, 27, 27}},    // ACIDE RESONANCE
     {kBass, 3, 0, {3, 2, 2, 2}},    // PINCEE SYNC
     {kBass, 3, 9, {0, 3, 6, 8}},    // PINCEE FORME

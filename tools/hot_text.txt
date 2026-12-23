@@ -156,6 +156,8 @@ _ZN7easydaw6Groove5punchEPfS1_m
 _ZN7easydaw6Groove11render_partEiPK16enaga_clock_tickmPfS4_m
 _ZN7easydaw6Groove5shapeEiiPfmbPKNS0_9TrackToneEi
 _ZN7easydaw6Groove7flangerEiPfmb
+_ZN7easydaw6Groove4ringEiPfm
+easydaw_ring_mod
 sqrtf
 cubic
 _ZNK7easydaw6Groove11comb_degreeEv
@@ -311,6 +313,7 @@ _ZN7easydaw10SliceVoice11robot_blockEPfm
 _ZN7easydaw6Groove9mix_trackEiPfS1_m
 easydaw_chip_dac
 [step]
+_ZNK7easydaw6Groove9ring_midiEi
 _ZN7easydaw7Grinder6chooseEiff
 _ZN7easydaw6Groove10start_stemEiib
 _ZN7easydaw6Groove7prefireEiiii

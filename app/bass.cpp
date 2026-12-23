@@ -154,7 +154,9 @@ void BassVoice::render_synth(float *out, uint32_t frames) {
         else enaga_oscillator_add(&o, x, count, ENAGA_WAVE_SAW, dt, inv_dt, m.saw * (1.0f - sq), 0.5f);
         if (sq > 0.0f) {
             o = start;
-            enaga_oscillator_add(&o, x, count, ENAGA_WAVE_PULSE, dt, inv_dt, m.saw * sq, pw);
+            // (upside down: the saw rises as the pulse starts high, and mixed they cancelled the note itself around a third: -6 dB on
+            // ACIDE. The basses with a sine keep it as it was: it holds their note.)
+            enaga_oscillator_add(&o, x, count, ENAGA_WAVE_PULSE, dt, inv_dt, m.sine > 0.0f ? m.saw * sq : -m.saw * sq, pw);
         }
     } else if (sync_ > 0.0f) {
         enaga_oscillator_sync_add(&sync_osc_, &sync_carry_, &start, dt, inv_dt, x, count, ENAGA_WAVE_SAW, sdt, sinv, 0.5f * m.sine * sync_, 0.5f);

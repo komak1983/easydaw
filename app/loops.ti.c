@@ -1434,6 +1434,23 @@ static void flange_near(float *restrict x, float *restrict y, uint32_t n, float 
     }
     *at_io = at, *fb_io = fb, *t_io = t;
 }
+// A drum's ANNEAU: over its lows, itself and itself times a sine, each gliding to its new level.
+void easydaw_ring_mod(float *restrict x, uint32_t n, float *restrict low_io, float *restrict phase_io, const float *restrict set) {
+    const float ddry = set[1], dwet = set[3], inc = set[4], a = set[5], keep = 1.0f - set[5];
+    float dry = set[0], wet = set[2], low = *low_io, phase = *phase_io;
+#pragma MUST_ITERATE(1)
+    for (uint32_t i = 0; i < n; i++) {
+        const float v = x[i];
+        low = low * keep + v * a;
+        const float high = v - low;
+        x[i] = low + high * (dry + wet * sin01(phase));
+        phase += inc;
+        phase = phase >= 1.0f ? phase - 1.0f : phase;
+        dry += ddry, wet += dwet;
+    }
+    *low_io = low, *phase_io = phase;
+}
+
 void easydaw_flange(float *x, float *y, uint32_t n, float *buf, float *buf2, uint32_t *at, float *state, float df,
                     float dt) {
     float fb = state[0], t = state[1];

@@ -78,7 +78,7 @@ private:
     void sweep_filter(uint32_t frames);    // ENVELOPPE: the low-pass for this block
     float lp1_ = 0.0f, lp2_ = 0.0f;        // its state (two one-poles)
     SameLevel drive_same_;                             // DISTO SON: the drum's level kept
-    float drive_back_ = 1.0f;
+    float drive_back_ = 1.0f, drive_mem_[2] = {};
     float timbre_ = 0.0f, drive_ = 0.0f, noise_gain_ = 1.0f, click_gain_ = 1.0f, drop_gain_ = 1.0f;   // the hit's own settings
     // The body.
     float phase_ = 0.0f, phase2_ = 0.0f;   // its two partials, in turns

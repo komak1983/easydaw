@@ -217,6 +217,7 @@ void easydaw_duck(float *x, const float *duck, uint32_t n, float a);
 void easydaw_kick_follow(float *duck, const float *lows, uint32_t n, float *state, float back);
 void easydaw_chop(float *x, uint32_t n, float *state, int32_t *rise, int32_t off, float up, float down, float step, float hold);
 void easydaw_punch(float *tr, const float *l, const float *r, uint32_t n, float *state, float p, float dp);
+void easydaw_ring_mod(float *x, uint32_t n, float *low, float *phase, const float *set);
 void easydaw_flange(float *x, float *y, uint32_t n, float *buf, float *buf2, uint32_t *at, float *state, float df,
                     float dt);   // y, buf2 may be 0
 void easydaw_lofi_mix(float *x, const float *tape, uint32_t h, float *before, float mix, float step);

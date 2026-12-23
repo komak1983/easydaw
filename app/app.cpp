@@ -5988,14 +5988,14 @@ public:
             *out = {kOne[base_knob_], kTwo[base_knob_]}, *held = true;
             return true;
         }
-        if (mode_ == kOverview) *out = bank_shown() ? Band{"TRK*MUET =SOLO", knobs} : Band{"TRK*MUET =SOLO", "OK:BLOC VALUE:$"};
+        if (mode_ == kOverview) *out = bank_shown() ? Band{"TRK*MUET =SOLO", knobs} : Band{"TRK*MUET =SOLO", "&:BLOC OK:ON/OFF"};
         else if (mode_ == kSongs) *out = songs_page_ == 1 ? (laying_ != kLayNone ? Band{"^_:CHOIX OK:OUI", "AUTRE:NON"} : on_folder() ? Band{"OK:ECOUTE LE MIX", "TRK7:DANS LE LOOPER"} : Band{"OK:ECOUTE A:DEBUT", "TRK5-7:LE CHARGE"}) : Band{"OK:OUVRE REC:EXPORT", "CLR:EFFACE"};
         else if (mode_ == kSounds) *out = {"^_:CHOIX OK:REGLE", "CLR:EFFACE"};
         else if (mode_ == kTrack) {
-            if (pencil_two()) *out = {stem_here() ? "D:REGLE PAD:CHOIX" : shape_sound() >= 0 ? (track_ == kVoice3 ? "A-D:REGLE OK:ECOUTE" : "A-C:REGLE OK:ECOUTE") : "PAD:CHOIX", shape_sound() >= 0 ? "{}:CALE AU TEMPS" : "&:PAGE 1"};
+            if (pencil_two()) *out = {stem_here() ? "D:REGLE PAD:CHOIX" : shape_sound() >= 0 ? (track_ == kVoice3 ? "A-D:REGLE OK:ECOUTE" : "A-C:REGLE OK:ECOUTE") : "PAD:CHOIX", shape_sound() >= 0 ? "{}:CALE AU TEMPS" : track_ == kDrums ? "&:INSTRU" : track_ == kVoice3 ? "&:BOUCLES" : "&:LE SON"};
             else if (loops_list()) *out = {"^_:CHOIX OK:REGLE", "CLR:EFFACE REC:MICRO"};
-            else if (voice) *out = {track_ == kVoice ? "{}:COUPE REC:MICRO" : "PAD:SON REC:MICRO", "&:PAGE 2"};
-            else if (track_ == kDrums) *out = one_drum() ? Band{"^_:SON OK:REGLE", "&:PAGE 2"} : Band{"^_:KIT OK:REGLE", "PAD:UN SEUL SON"};
+            else if (voice) *out = {track_ == kVoice ? "{}:COUPE REC:MICRO" : "PAD:SON REC:MICRO", "&:ETIRER"};
+            else if (track_ == kDrums) *out = one_drum() ? Band{"^_:SON OK:REGLE", "&:ETIRER"} : Band{"^_:KIT OK:REGLE", "PAD:UN SEUL SON"};
             else *out = {"^_:SON {}:FAMILLE", "OK:PREND A-D:REGLE"};
         } else if (bank_shown()) *out = {"TRK*MENU =SORTIE", knobs};
         else if (track_ == kVoice3 && recording_ && playing) *out = {"PAD~VIDE:BOUCLE", "PAD~PLEIN:COUCHE"};   // (the LOOPER, REC on)
@@ -7348,13 +7348,13 @@ private:
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "HAUT: COPIE MESURE", "BAS: COLLE MESURE", "{}: DOUBLE MESURE",
             "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER", "  REGLAGE TOURNE", "A-D=COMME AVANT", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", "VALUE: TEMPO", "PLAY TAPE: TAP TEMPO", nullptr};
         static const char *const kTrackH[] = {"CRAYON: INSTRU", "TRK2-4: TOUS LES SONS", "HAUT/BAS: UN PAR UN", "{}: FAMILLE", "OK: LE CHOISIR", "  ENCORE: LE REGLER",
-            "PAD BATT.: SON PAD", "SON AU MICRO: PAGE 2", "  (SOUS ECRAN &)", "  A ETIREMENT", "  B TRANSPOSE", "  C MODE", "  {} CALE AU TEMPS", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
+            "PAD BATT.: SON PAD", "SON AU MICRO: ETIRER", "  (SOUS ECRAN &)", "  A ETIREMENT", "  B TRANSPOSE", "  C MODE", "  {} CALE AU TEMPS", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kTrackVoiceH[] = {"CRAYON: LE SON", "LOOPER: LES 8 BOUCLES", "  HAUT/BAS: CHOISIR", "  OK: SES REGLAGES", "  CLR: L'EFFACER", "PAD: SON + REGLAGES", "A VOLUME  B DEBUT",
-            "C FIN  D HAUTEUR", "A-D=DEFAUT", "CLR*LE BOUTON", "CLR\"$", "ENVERS: SYNTHESE, D", "SPLIT: {} UNE COUPE", "REC: ENREGISTRER", "SOUS ECRAN &:PAGE 2", "  A ETIREMENT", "  B TRANSPOSE", "  C MODE", "  {} CALE AU TEMPS", "  D SUIT TEMPO", "  (LOOPER, WAV)", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
+            "C FIN  D HAUTEUR", "A-D=DEFAUT", "CLR*LE BOUTON", "CLR\"$", "ENVERS: SYNTHESE, D", "SPLIT: {} UNE COUPE", "REC: ENREGISTRER", "SOUS ECRAN &:ETIRER", "  A ETIREMENT", "  B TRANSPOSE", "  C MODE", "  {} CALE AU TEMPS", "  D SUIT TEMPO", "  (LOOPER, WAV)", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kOverH[] = {"GLOBAL (F7)", "TRK*MUET =SOLO", "TRK+CLR: DEFAUT", "POINT: REGLAGE CHANGE", "(LES PADS JOUENT)", "A-D*GROUPES", "  DU MORCEAU", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", "SOUS ECRAN &:BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
             "FUNC+BAS: COLLE BLOC", "VALUE: BOUCLE $", "  LE BLOC OU 1 A 16", "  MESURES, EN BOUCLE", "A, GAMME PERSO: PIANO", "  PAD+HAUT/BAS, OCT.", "CLR*LE BOUTON", "CLR\"$", "CLR=TOUT A ZERO", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+{}: DOUBLER", "CLR: EFFACER",
-            "VALUE: SON ICONE", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN &:ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", "  DOSSIER + TRK7:", "  DANS LE LOOPER", nullptr};
+            "VALUE: SON ICONE", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN &:PRISES", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", "  DOSSIER + TRK7:", "  DANS LE LOOPER", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: SES REGLAGES",
             "CLR: EFFACER", "CRAYON: RETOUR", nullptr};
         static const char *const kOverF[] = {"FUNC (GLOBAL)", "HAUT: COPIE BLOC", "BAS: COLLE BLOC", "{}: DOUBLE LE BLOC", "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER",

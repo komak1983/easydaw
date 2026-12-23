@@ -6,6 +6,7 @@ namespace {
 
 constexpr float kStartLevel = 0.02f;      // about -34 dB: a sound has started
 constexpr float kQuietLevel = 0.01f;      // below this, it is quiet again
+constexpr uint32_t kTick = 200;           // (frames of quiet a louder one takes back)
 constexpr float kSilent = 1e-4f;
 
 float magnitude(float x) { return x < 0.0f ? -x : x; }
@@ -18,7 +19,21 @@ bool Recorder::init() {
     return buffer_ != nullptr;
 }
 
-void Recorder::process(const float *in, uint32_t frames) {
+// The built-in microphone hears the case: the hand's rumble, below any voice, most of what was left between the words
+// (simon's take: two thirds of its noise). Off from 70 Hz down, 12 dB an octave.
+inline void Recorder::cut_rumble(float *x, uint32_t frames) {
+    constexpr float b = 0.993541f, a1 = -1.987041f, a2 = 0.987124f;
+    float z1 = rumble_[0], z2 = rumble_[1];
+    for (uint32_t i = 0; i < frames; i++) {
+        const float v = b * x[i], y = v + z1;
+        z1 = z2 - 2.0f * v - a1 * y;
+        z2 = v - a2 * y;
+        x[i] = y;
+    }
+    rumble_[0] = z1, rumble_[1] = z2;
+}
+
+inline void Recorder::take_in(const float *in, uint32_t frames) {
     if (cancels_ != cancels_heard_) {
         cancels_heard_ = cancels_;
         state_ = kIdle;
@@ -40,7 +55,7 @@ void Recorder::process(const float *in, uint32_t frames) {
         float *const ring = buffer_;
         const uint32_t from = length_;
         for (uint32_t i = 0; i < frames; i++) {
-            const float x = 0.5f * (in[2 * i] + in[2 * i + 1]), m = magnitude(x);
+            const float x = in[i], m = magnitude(x);
             ring[(from + i) & (kRing - 1)] = x;
             peak = m > peak ? m : peak;
         }
@@ -49,7 +64,7 @@ void Recorder::process(const float *in, uint32_t frames) {
         return;
     }
     for (uint32_t i = 0; i < frames; i++) {
-        const float x = 0.5f * (in[2 * i] + in[2 * i + 1]);
+        const float x = in[i];
         const float m = magnitude(x);
         if (m > peak) peak = m;
         if (state_ == kWaiting) {
@@ -67,11 +82,25 @@ void Recorder::process(const float *in, uint32_t frames) {
             buffer_[length_] = x;
             length_ = length_ + 1;
             if (m > kStartLevel) heard_ = true;
-            quiet_ = m < kQuietLevel && heard_ ? quiet_ + 1 : 0;   // the quiet before the sound doesn't end it
+            // The quiet before the sound doesn't end it; a tick in the quiet after it takes a little back, not all of it
+            // (a hand on the case kept simon's take going for 3 s): any sound that lasts does.
+            quiet_ = !heard_ ? 0 : m < kQuietLevel ? quiet_ + 1 : quiet_ > kTick ? quiet_ - kTick : 0;
             if (length_ >= limit_ || quiet_ >= quiet_end_) state_ = kDone;
         }
     }
     level_ = peak;
+}
+
+void Recorder::process(const float *in, uint32_t frames) {
+    constexpr uint32_t kMost = 128;
+    float one[kMost];
+    for (; frames > 0;) {                      // (one job: once round)
+        const uint32_t n = frames < kMost ? frames : kMost;
+        for (uint32_t i = 0; i < n; i++) one[i] = 0.5f * (in[2 * i] + in[2 * i + 1]);
+        if (no_rumble_) cut_rumble(one, n);    // (always: settled when a take begins)
+        take_in(one, n);
+        in += 2 * n, frames -= n;
+    }
 }
 
 // Where the sound to keep begins: past the click of the key that started the recording. The recording runs from the
@@ -103,39 +132,130 @@ static uint32_t past_key_click(const float *in, uint32_t frames) {
     return from;
 }
 
-// A noise there from the very start (the hand on the key, the input settling), gone before the sound (simon's take: 0.3 s of it,
-// then 0.15 s of nothing, then the voice). Left out when it begins within 40 ms, is over within 0.6 s, is followed by 80 ms of
-// quiet at least, and the sound after it is 3 times as strong at least: a first word, or a breath that runs into one, stays.
-// Judged without the rumble below 150 Hz, 10 ms at a time. Returns the frame the search starts from (0: all of it).
-static uint32_t past_first_noise(const float *in, uint32_t frames) {
-    constexpr uint32_t kPiece = 480, kPieces = 90, kQuietPieces = 8, kOver = 60;   // (0.9 s looked at first)
-    if (frames < kPiece * kPieces) return 0;
-    float strong[kPieces], low = in[0], low2 = 0.0f, top = 0.0f;
-    const uint32_t pieces = frames / kPiece;
-    for (uint32_t p = 0; p < pieces; p++) {
+// Where the sound begins, past what was heard while getting ready (simon: a noise as the microphone starts, the time to begin):
+// the last long quiet (80 ms) before the first strong sound ends there, 30 ms kept of it for a soft beginning. Judged 10 ms at a
+// time, without the rumble below 150 Hz. What is before that quiet is all softer (a third at most), and it must be a noise there
+// from the start and over within 0.6 s, or knocks (30 ms at most, an eighth as strong); easy: anything, 150 ms or more before.
+// 0: nothing to leave out, or not sure (a soft first word).
+constexpr int kPiece = 480, kPieces = int(kLoopMaxFrames) / kPiece, kQuiet = 8;
+static float strong[kPieces];                          // (main context only)
+struct Heard { int pieces; float quiet, loud, knock; };   // (energies: 1/16, 1/3, 1/8 of the sound's level)
+
+static Heard listen(const float *in, uint32_t frames) {
+    constexpr int kStrongest = 8;
+    float most[kStrongest] = {}, low = frames ? in[0] : 0.0f, low2 = 0.0f;
+    const int pieces = int(frames) / kPiece < kPieces ? int(frames) / kPiece : kPieces;
+    for (int p = 0; p < pieces; p++) {
         float sum = 0.0f;
-        for (uint32_t i = p * kPiece; i < (p + 1) * kPiece; i++) {
-            low += 0.0196f * (in[i] - low);                // (twice a one-pole at 150 Hz, taken off)
+        for (int i = p * kPiece; i < (p + 1) * kPiece; i++) {
+            low += 0.0196f * (in[i] - low);            // (twice a one-pole at 150 Hz, taken off)
             const float x = in[i] - low;
             low2 += 0.0196f * (x - low2);
             sum += (x - low2) * (x - low2);
         }
-        if (p < kPieces) strong[p] = sum;
-        top = sum > top ? sum : top;
+        strong[p] = sum;
+        for (int k = 0; k < kStrongest; k++)           // (the strongest, in order)
+            if (sum > most[k]) { const float was = most[k]; most[k] = sum; sum = was; }
     }
-    const float quiet = top * (1.0f / 256.0f), loud = top * (1.0f / 9.0f);   // (energies: 1/16 and 1/3 of its level)
-    uint32_t p = 0;
-    while (p < 4 && strong[p] < quiet) p++;
-    if (p == 4) return 0;                              // (nothing at the start)
-    uint32_t still = 0, end = 0;                       // the quiet pieces up to here; where the first long quiet ends
-    for (bool over = false; p < kPieces && strong[p] < loud; p++) {
-        still = strong[p] < quiet ? still + 1 : 0;
-        if (still == 1 && end == 0 && p > kOver) return 0;   // (too long for that: it is the sound)
-        if (end != 0 && still == 0) over = true;       // (what comes next, however soft, is kept)
-        if (still >= kQuietPieces && !over) end = p + 1;
+    const float top = most[kStrongest - 1];            // held for 80 ms in all: a knock is not the sound
+    return {top > 0.0f ? pieces : 0, top * (1.0f / 256.0f), top * (1.0f / 9.0f), top * (1.0f / 64.0f)};
+}
+
+static uint32_t past_hesitation(const float *in, uint32_t frames, bool easy) {
+    const Heard h = listen(in, frames);
+    const int pieces = h.pieces;
+    const float quiet = h.quiet, loud = h.loud, knock = h.knock;
+    int first = 0;
+    while (first < pieces && strong[first] < loud) first++;
+    if (first == pieces) return 0;
+    int end = first, from = 0;                         // the quiet: from .. end
+    for (;; end = from) {
+        while (end > 0 && strong[end - 1] >= quiet) end--;
+        for (from = end; from > 0 && strong[from - 1] < quiet;) from--;
+        if (end - from >= kQuiet) break;
+        if (from == 0) return 0;
     }
-    if (end == 0 || p == kPieces) return 0;            // (no quiet after it, or nothing strong soon after)
-    return (end - 3) * kPiece;                         // (30 ms before the quiet's end: a soft beginning is kept)
+    bool sure = true, any = false;
+    for (int p = 0; p < from;) {                       // each noise before it (less than 80 ms apart: one)
+        if (strong[p] < quiet) { p++; continue; }
+        int last = p;
+        float peak = 0.0f;
+        for (int q = p; q < from && q - last < kQuiet; q++) {
+            if (strong[q] < quiet) continue;
+            last = q, peak = strong[q] > peak ? strong[q] : peak;
+        }
+        any = true;
+        if (!(p < 4 && last < 60) && !(last - p < 3 && peak < knock)) sure = false;
+        p = last + 1;
+    }
+    if (!any || !(sure || (easy && end - from >= 15))) return 0;
+    return uint32_t(end - 3) * kPiece;
+}
+
+// The same at the other end (simon: the hands busy, REC comes long after the last note, or the recording ends by itself): the
+// sound dies away down to the room's own noise, then 30 ms. What comes after is left out when it is knocks, or a faint noise in
+// the last 0.6 s (the hand on its way to REC); easy: any noise of 0.2 s at most, however strong if a second after the rest.
+uint32_t sound_end(const float *in, uint32_t frames, bool easy) {
+    const Heard h = listen(in, frames);
+    const int pieces = h.pieces;
+    auto before = [&](int p) { while (p >= 0 && strong[p] < h.loud) p--; return p; };   // the strong piece at or before p
+    int last = before(pieces - 1);
+    if (last < 0) return frames;
+    while (easy) {
+        int from = last;                               // the strong pieces at the end, close together
+        for (int p = last; (p = before(p - 1)) >= 0 && from - p <= kQuiet;) from = p;
+        const int was = before(from - 1);
+        if (was < 0 || last - from >= 20 || from - was < 100) break;
+        last = was;
+    }
+    int end = last + 1;
+    for (int still = 0; still < kQuiet; end++) {
+        if (end >= pieces) return frames;
+        still = strong[end] < h.quiet ? still + 1 : 0;
+    }
+    end -= kQuiet;
+    for (int p = end + kQuiet; p < pieces;) {          // each noise after it
+        if (strong[p] < h.quiet) { p++; continue; }
+        const int from = p;
+        int to = p;
+        float peak = 0.0f;
+        for (; p < pieces && p - to < kQuiet; p++)
+            if (strong[p] >= h.quiet) to = p, peak = strong[p] > peak ? strong[p] : peak;
+        const int count = to - from + 1;
+        const bool faint = peak < h.knock;
+        if (!(faint && count <= 3) && !(faint && from >= pieces - 60) && !(easy && count <= 20)) return frames;
+    }
+    float room = h.quiet * 0.125f;                     // the room: the quietest 0.1 s after it
+    for (int p = end; p + 10 <= pieces; p++) {
+        float sum = 0.0f;
+        for (int k = 0; k < 10; k++) sum += strong[p + k];
+        room = sum * 0.1f < room ? sum * 0.1f : room;
+    }
+    const float gone = 4.0f * room > h.quiet * 0.004f ? 4.0f * room : h.quiet * 0.004f;   // (or 48 dB under the sound)
+    while (end < pieces && strong[end] > gone && strong[end] < h.quiet) end++;
+    const uint32_t n = uint32_t(end + 3) * kPiece;
+    return n < frames ? n : frames;
+}
+
+uint32_t sound_start(const float *in, uint32_t frames, bool easy) {
+    uint32_t from = past_hesitation(in, frames, easy), first;
+    from += past_key_click(in + from, frames - from);
+    float peak = 0.0f;
+    for (uint32_t i = from; i < frames; i++)
+        if (magnitude(in[i]) > peak) peak = magnitude(in[i]);
+    if (peak < kSilent) return 0;
+    for (first = from; first < frames && magnitude(in[first]) < peak * (1.0f / 24.0f);) first++;
+    return first > from + 240 ? first - 240 : from;
+}
+
+uint32_t onto_notch(uint32_t start, uint32_t frames, uint32_t notches, int *notch) {
+    *notch = 0;
+    if (frames < 2 || start >= frames) return 0;
+    const uint64_t place = uint64_t(start) * notches, whole = frames - 1;
+    const uint32_t k = uint32_t(place / whole);
+    if (k == 0 || k >= notches) return 0;
+    *notch = int(k);
+    return uint32_t((place - uint64_t(k) * whole) / (notches - k));
 }
 
 // The same at the other end: stopped by hand, the recording ends on the key's click, and the silence before it was kept (simon). A
@@ -156,10 +276,11 @@ static uint32_t before_key_click(const float *in, uint32_t from, uint32_t frames
     return last - kBurst;
 }
 
-uint32_t trim(const float *in, uint32_t frames, float *out, uint32_t max) {
-    uint32_t from = past_first_noise(in, frames);
+uint32_t trim(const float *in, uint32_t frames, float *out, uint32_t max, bool head) {
+    uint32_t from = head ? 0 : past_hesitation(in, frames, false);
     from += past_key_click(in + from, frames - from);
     frames = before_key_click(in, from, frames);
+    const uint32_t end = head ? frames : from + sound_end(in + from, frames - from, false);
     float peak = 0.0f;
     for (uint32_t i = from; i < frames; i++)
         if (magnitude(in[i]) > peak) peak = magnitude(in[i]);
@@ -171,6 +292,7 @@ uint32_t trim(const float *in, uint32_t frames, float *out, uint32_t max) {
     while (last > first && magnitude(in[last]) < gate) last--;
     first = first > from + 96 ? first - 96 : from;                    // 2 ms before
     last = last + 1440 < frames ? last + 1440 : frames - 1;          // 30 ms after
+    if (end < frames && end > first) last = end - 1;                 // (to where it has died away)
     uint32_t n = last - first + 1;
     if (n > max) n = max;
 

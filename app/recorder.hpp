@@ -52,10 +52,14 @@ public:
     const float *ring() const { return buffer_; }
     uint32_t rolled() const { return length_; }
 
+    void set_no_rumble(bool on) { no_rumble_ = on; }   // the built-in microphone: its lowest sounds left out
+
     // ---- audio context ----
     void process(const float *in, uint32_t frames);   // in: interleaved stereo, as audio() gets it
 
 private:
+    __attribute__((always_inline)) inline void take_in(const float *in, uint32_t frames);   // (mono; both inside process(): the sound's code)
+    __attribute__((always_inline)) inline void cut_rumble(float *x, uint32_t frames);
     static constexpr uint32_t kPreroll = 480;         // 10 ms kept from before the sound started
     float *buffer_ = nullptr;
     float preroll_[kPreroll] = {};
@@ -63,7 +67,7 @@ private:
     // Main context writes:
     volatile uint32_t arms_ = 0, stops_ = 0, cancels_ = 0;
     volatile uint32_t limit_ = kRecordMaxFrames, quiet_end_ = 24000;
-    volatile bool at_once_ = false, rolls_ = false;
+    volatile bool at_once_ = false, rolls_ = false, no_rumble_ = false;
     // Audio context writes:
     volatile int state_ = kIdle;
     volatile uint32_t length_ = 0;
@@ -71,6 +75,7 @@ private:
     volatile bool heard_ = false;                     // a sound has come since recording began
     volatile uint32_t arms_seen_ = 0;                 // the arms audio has acted on (written after the rest)
     // Audio context only:
+    float rumble_[2] = {};
     uint32_t arms_heard_ = 0, stops_heard_ = 0, cancels_heard_ = 0, quiet_ = 0;
 
 };
@@ -78,7 +83,19 @@ private:
 // Cuts a recording's silence off both ends and evens its level, into out (at most max frames): the frames kept.
 // The start is where it first rises above a sixteenth of its peak (less 2 ms), the end where it last does (plus
 // 30 ms); it is then scaled to a peak of 0.9, with a 2 ms fade in and a 20 ms fade out. 0 if it was silent.
-uint32_t trim(const float *in, uint32_t frames, float *out, uint32_t max);
+// What comes before the sound (the hand, the time to begin: simon) is left out too when it is surely not of it; `head`: kept.
+uint32_t trim(const float *in, uint32_t frames, float *out, uint32_t max, bool head = false);
+
+// Where the sound begins in a recording: past what was heard while getting ready (a noise as it starts, knocks), 5 ms before
+// its first wave. 0: at once, or not sure. easy: a soft first sound well before the rest is passed too (KEY: DEBUT is put
+// there, nothing is cut, the knob goes back to it).
+uint32_t sound_start(const float *in, uint32_t frames, bool easy);
+// Where it has died away, what comes after being knocks or a hand on its way to REC (easy: short noises, however strong): frames
+// from the start. `frames`: at the end, or not sure.
+uint32_t sound_end(const float *in, uint32_t frames, bool easy);
+// That place on a notch of a knob of `notches` over the whole sound: the frames to take off its start (less than a notch)
+// for `*notch` to fall exactly there.
+uint32_t onto_notch(uint32_t start, uint32_t frames, uint32_t notches, int *notch);
 
 // A LOOPER loop as played: from the moment recording began (its silence kept, so it stays in time), shifted by
 // `shift` frames (more: silence put first; less: that much cut off the start), its quiet end cut (30 ms kept), evened

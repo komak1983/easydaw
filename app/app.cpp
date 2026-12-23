@@ -4501,6 +4501,7 @@ public:
         if (mic_open_ && inside == mic_inside_) return;
         mic_inside_ = inside, mic_open_ = true;
         enaga::system::input(mic_inside_ ? ENAGA_INPUT_MIC : ENAGA_INPUT_DYNAMIC_MIC, ENAGA_INPUT_NORMAL);
+        recorder_.set_no_rumble(mic_inside_);          // (INPUT R: as it comes, it may be a bass)
     }
     // Open from the start, and again when the headphones come or go (still for 0.1 s), never during a take: it has settled
     // long before REC.
@@ -6395,7 +6396,7 @@ private:
         keep_sound(sound_file_name(row), groove_.sample_frames(row), n);
         if (!take_quiet_) groove_.hit(kDrums, row, 80);   // hear it
     }
-    // The LOOPER's new loop, the music stopped: from REC on, its quiet end cut, then whole bars (as far as there is room); it
+    // The LOOPER's new loop, the music stopped: from where the sound begins, its quiet end cut, then whole bars (as far as there is room); it
     // goes round by itself from the first bar.
     void keep_loop(int row) {
         mode_ = kPlaying;
@@ -6408,7 +6409,9 @@ private:
         float gain = 0.0f;
         const uint32_t had = groove_.made_length(kLoopSound + row);
         groove_.set_loop_length(row, 0);
-        uint32_t n = keep_in_time(recorder_.data(), recorder_.length(), groove_.loop_frames(row), kLoopMaxFrames, 0, &gain);
+        const int32_t before = int32_t(sound_start(recorder_.data(), recorder_.length(), false));   // (the time to begin, after REC: simon)
+        const uint32_t heard = uint32_t(before) + sound_end(recorder_.data() + before, recorder_.length() - uint32_t(before), false);
+        uint32_t n = keep_in_time(recorder_.data(), heard, groove_.loop_frames(row), kLoopMaxFrames, -before, &gain);
         if (n == 0) { groove_.set_loop_length(row, had); show_text("PAS DE SON"); return; }
         const int bars = take_whole(double(n) / bar_frames + 0.1, take_most(bar_frames, three), three);
         uint32_t whole = uint32_t(double(bars) * bar_frames + 0.5);
@@ -6428,7 +6431,21 @@ private:
         const int v = voice_slot(sample_voice_);
         groove_.set_voice_length(0, v);
         shapes_.reset(kRows + v);
-        const uint32_t n = trim(recorder_.data(), recorder_.length(), groove_.voice_frames(v), kVoiceMaxFrames);
+        const bool key = groove_.voice_mode(v) == kMelody;
+        uint32_t n = trim(recorder_.data(), recorder_.length(), groove_.voice_frames(v), kVoiceMaxFrames, key);
+        int begin = 0, end = 2 * kFineMax;             // KEY: DEBUT and FIN where the sound begins and ends (simon); the rest stays, for the knobs
+        if (key && n > 1) {
+            float *const x = groove_.voice_frames(v);
+            const uint32_t off = onto_notch(sound_start(x, n, true), n, 2 * kFineMax, &begin);
+            if (off > 0) {
+                n -= off;
+                for (uint32_t i = 0; i < n; i++) x[i] = x[i + off];
+                for (uint32_t i = 0; i < 96 && i < n; i++) x[i] *= float(i) * (1.0f / 96.0f);
+            }
+            const uint32_t to = sound_end(x, n, true);
+            if (to + 1 < n) end = int((uint64_t(to) * uint32_t(end) + n - 2) / (n - 1));
+            if (end <= begin) end = 2 * kFineMax;
+        }
         if (v == 0) for (int r = 0; r < kRows; r++) groove_.set_split_cut(r, 0);   // a new sound: cut anew
         uint32_t starts[kRows];
         find_slices(groove_.voice_frames(v), n, starts, kRows);
@@ -6439,7 +6456,7 @@ private:
         if (n == 0) { show_text("PAS DE SON"); return; }
         for (int r = 0; r < kRows; r++)                // a new sound: each pad plays all of its piece again
             for (int p : {int(kStart), int(kEnd)}) {
-                groove_.set_param(sample_voice_, r, p, kParamStart[sample_voice_][p]);
+                groove_.set_param(sample_voice_, r, p, kParamStart[sample_voice_][p] + (p == kStart ? begin : end - 2 * kFineMax));
                 groove_.clear_movements(sample_voice_, r, p);
             }
         keep_sound(kVoiceFile[v], groove_.voice_frames(v), n);

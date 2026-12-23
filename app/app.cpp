@@ -2601,6 +2601,7 @@ public:
             else if (!shown && !three) picture_icon(canvas, from == k ? pic : kNoPicture, x0 + 37, y0 + 1, ink);
             // The name: on one line if it fits (10 letters, 9 on the right: the frame), else cut at a space onto two.
             const char *name = !song_owner() && t == kStripT + Groove::kArpSpeed && strum_here() ? "STRUM" : tr(bank_name(t));
+            if (shown && t == kChopT && !song_owner() && target_value(t) != 0) name = tr(target_value(t) < 0 ? "CONTRETPS" : "SUR TEMPS");   // (its side, its value below)
             char line[2][11] = {};
             const int len = text_length(name);
             int cut = len;
@@ -2611,7 +2612,7 @@ public:
                 for (const char *u = tr("PAS"); i < 10 && u[i]; i++) line[1][i] = u[i];
             say(canvas, x0 + 3, y0 + 29, line[0], ink);
             if (line[1][0]) say(canvas, x0 + 3, y0 + 38, line[1], ink);
-            if (shown) say(canvas, line[1][0] ? (x0 ? 119 : 63) - 6 * text_length(n) : x0 + 3, line[1][0] ? y0 + 29 : y0 + 38, n, ink);   // its value: below, or at the right of a name on two lines
+            if (shown) say(canvas, line[1][0] ? (x0 ? (style == 3 ? 119 : 123) : 63) - 6 * text_length(n) : x0 + 3, line[1][0] ? y0 + 29 : y0 + 38, n, ink);   // its value: below, or at the right of a name on two lines
         }
     }
     // ---- F8's third page, INSTRU (TRK 1 to 4): a free track's engine (BASSE, PIANO, NAPPE: the arrows choose, OK

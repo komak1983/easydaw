@@ -79,9 +79,8 @@ private:
     float cut_[2] = {};                                 // the low cut's lows, taken away
     static constexpr float kCutG = 0.0078f;             // one pole at about 60 Hz (48 kHz)
     float sat_in_ = 0.0f, sat_out_ = 0.0f, sat_gain_ = -1.0f;   // SATURATION: the levels in and out, its gain back (-1: off)
-    void sat_before(const float *left, const float *right, const float *low_l, const float *low_r, uint32_t m, float kept);
-    float sat_drive_ = 1.0f, sat_bias_ = 0.0f, sat_clean_ = 0.0f;   // (its curve as the last block ended)
-    float sat_low_[2] = {};                             // SATURATION: the lows kept out of it (a one-pole a side)
+    void sat_before(const float *left, const float *right, float *lows, uint32_t m);
+    float sat_set_[6] = {}, sat_state_[2][2] = {};      // (its curve as the last block ended; the lows' and the highs' one-poles, a side)
     float limit_now_ = 0.0f;                            // SATURATION gliding to the knob (an automation's step clicked)
     float sat_old_[2][kRenderFrames] = {};              // (sat_before's: read only while the knob moves, off the stack the other effects reuse)
 };

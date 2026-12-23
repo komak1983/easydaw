@@ -135,9 +135,9 @@ Le deuxième étage : le son qui joue les notes.
 ### Choisir le son (`F8`, le crayon)
 
 - **Batterie** : `▲ / ▼` change tout le kit. Toucher un pad : la liste de tous les sons de ce pad dans tous les kits, `◀ / ▶` d'une famille à l'autre ; le son change tout de suite.
-- **TRK 2-4** : la liste de tous les instruments ; `▲ / ▼` un par un, `◀ / ▶` d'une famille à l'autre, `OK` choisit. Les boutons A-D y règlent la `SYNTHESE`.
+- **TRK 2-4** : la liste de tous les instruments ; `▲ / ▼` un par un, `◀ / ▶` d'une famille à l'autre, `OK` choisit, `OK` encore ouvre ses réglages (comme sur un son de batterie). Les boutons A-D y règlent la `SYNTHESE`.
 - **Voix** : toucher un pad montre son son : A `VOLUME`, B `DEBUT`, C `FIN`, D `HAUTEUR` ; SPLIT : `◀ / ▶` choisit une coupe.
-- **`F8` tenu** : les sons enregistrés du morceau : `▲ / ▼` choisir, `OK` écouter, `CLR` supprimer (après une question).
+- **`F8` tenu** : les sons enregistrés du morceau : `▲ / ▼` choisir (musique arrêtée, on l'entend), `OK` ouvre ses réglages, `CLR` supprimer (après une question).
 
 **Les pistes 2, 3 et 4 sont interchangeables** : chacune peut prendre n'importe quel instrument. Changer d'instrument garde les notes et les effets de la piste ; les réglages de l'instrument (menu `SYNTHESE`) repartent comme il est fait.
 
@@ -175,7 +175,7 @@ Le micro intégré ne marche qu'avec un casque branché ; sinon, un micro sur l'
 
 - **Batterie** : `REC` tenu, puis toucher le pad qui prendra le son (2,5 s). Sur cet écran, `CLR` = remettre le son d'origine du pad.
 - **SPLIT, KEY** : pad tenu + `REC` (ou `REC` tenu) enregistre la voix (6 s).
-- **LOOPER** : pad tenu + `REC` enregistre sa boucle ; pendant que la musique joue, voir juste en dessous. `CLR` + pad vide sa boucle, après une question. Les pistes d'un morceau exporté, ou un dossier de WAV, peuvent aussi venir sur ses pads (voir **MORCEAUX**). Pad 8 = **CHANSON** : pad 8 + `REC`, et `REC` encore pour finir.
+- **LOOPER** : pad tenu + `REC` enregistre sa boucle ; pendant que la musique joue, voir juste en dessous. `CLR` + pad efface sa boucle et ses steps, après une question (`FUNC + CLR` la rend) ; pareil dans `F8`, la liste des 8 boucles : `▲ / ▼` choisir, `CLR` effacer, `OK` ouvre ses réglages. Une boucle qui ne joue que dans une autre mesure le dit en bas de l'écran (`JOUE EN MESURE 2`), comme une boucle muette ou sans step. Les pistes d'un morceau exporté, ou un dossier de WAV, peuvent aussi venir sur ses pads (voir **MORCEAUX**). Pad 8 = **CHANSON** : pad 8 + `REC`, et `REC` encore pour finir.
 - **Le début et la fin** se placent tout seuls : le temps d'hésitation après `REC`, le silence de la fin, les petits chocs de la main ne sont pas joués. Sur `KEY`, rien n'est perdu : `DEBUT` et `FIN` sont posés autour du son, il suffit de les tourner pour retrouver le reste. Au `LOOPER`, musique arrêtée, la boucle part du premier son ; pendant que la musique joue, elle reste calée sur la mesure, silence compris.
 - Les grondements très graves (la main sur l'appareil) sont enlevés du micro intégré, et le niveau est réglé tout seul. Un micro ou un instrument sur INPUT R garde ses graves.
 - **Le souffle** de la pièce est baissé tout seul entre les sons (SPLIT, KEY, LOOPER, couches comprises) : les boucles qu'on empile n'ajoutent presque plus de souffle. Il n'est pas enlevé sous la voix.
@@ -346,7 +346,7 @@ Partout la même règle : **une fois** = ce qui est choisi, tout de suite ; **de
 
 Et : pad tenu + `CLR` = toutes les notes de ce son, après une question ; `STEP` tenu + `CLR` = les réglages de ce pas.
 
-`FUNC + CLR` ne rend pas ce qui est un fichier : un morceau, un son enregistré, un enregistrement, une boucle du LOOPER vidée. La question le dit avant : `(PAS D'ANNULATION)`. La dernière prise du LOOPER, elle, s'annule.
+`FUNC + CLR` ne rend pas ce qui est un fichier : un morceau, un son enregistré, un enregistrement. La question le dit avant : `(PAS D'ANNULATION)`. La dernière prise du LOOPER, ou la dernière boucle effacée, revient avec son son.
 
 ### Appuyer encore : revenir
 
@@ -382,7 +382,7 @@ Et : pad tenu + `CLR` = toutes les notes de ce son, après une question ; `STEP`
 | un `STEP` | `VALUE` tourné | la `FORCE` de la note |
 | un `STEP` | `OCTAVE ◀ / ▶` | la note une octave plus bas / plus haut |
 | un `STEP` | `A`-`D` | les pages NOTE, REPETE, LIGNE, MESURE |
-| `CLR` | un pad (LOOPER) | vide sa boucle, après une question |
+| `CLR` | un pad (LOOPER) | efface sa boucle et ses steps, après une question |
 
 ### Avec `FUNC`
 

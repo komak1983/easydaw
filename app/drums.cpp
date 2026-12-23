@@ -154,6 +154,20 @@ const Recipe kRecipes[kDrumKits][kSoundCount] = {
     },
 };
 
+// Each sound's level, so that any of a family (kicks, snares, hats...) is about as loud as the others on the same pad, and
+// none stands out of its kit (simon, 23 Dec: the TRIANGLE, 8 dB over the cymbals). From their loudness measured, single
+// and repeated; within 2.5 dB left alone. After everything that shapes the sound: its timbre stays.
+constexpr float kTrim[kDrumKits][kSoundCount] = {
+    {1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f},
+    {1.00f, 0.53f, 1.00f, 1.00f, 0.63f, 1.00f, 1.00f, 1.00f},
+    {2.24f, 1.00f, 1.41f, 2.24f, 1.00f, 1.68f, 1.78f, 1.26f},
+    {1.00f, 1.00f, 1.00f, 2.11f, 1.00f, 1.00f, 1.00f, 1.00f},
+    {1.00f, 1.00f, 0.71f, 0.47f, 0.40f, 1.00f, 1.00f, 0.56f},
+    {1.00f, 1.00f, 1.00f, 1.68f, 1.00f, 1.00f, 1.26f, 1.00f},
+};
+
+// How loud a resonator's mode k starts, for a hit's level.
+float mode_level(float level, int k, float timbre) { return k == 0 ? level : level * (0.45f + 0.55f * timbre) / float(k); }
 // How much an envelope keeps each frame to fall to 1/e in `seconds`.
 float decay(float seconds) { return seconds > 0.0f ? exp(-1.0f / (seconds * kRate)) : 0.0f; }
 
@@ -201,17 +215,36 @@ void DrumVoice::ramp_lift(float *x, uint32_t frames) {
 
 EASYDAW_STEP_CODE void DrumVoice::trigger(float velocity, float ratio, float length, float filter, float envelope, float timbre, float noise,
                         float variation, float drive, float click, float drop) {
-    if (audible()) let_go();               // (what still rings goes on, fading, under the new hit)
+    const Recipe &r = kRecipes[kit_][sound_];
+    timbre = clamp(timbre, 0.0f, 1.0f);
+    noise = clamp(noise, -1.0f, 1.0f);
+    const float noise_gain = noise < 0.0f ? 1.0f + 0.9f * noise : 1.0f + 2.0f * noise;   // DOSE BRUIT: 0.1 .. 1 .. 3
+    const bool recorded = sample_ && sample_length_ && *sample_length_ > 1;
+    // DOSE BRUIT up: more noise against the body, not a louder hit (up to 9.5 dB on a hat, all noise): 3 dB at most.
+    if (noise_gain > 1.0f && r.source > 0 && !recorded) {
+        const float skin = r.body * r.body + r.res * r.res, wires = r.noise * r.noise;
+        const float same = 1.41f * sqrt((skin + wires) / (skin + noise_gain * noise_gain * wires));
+        if (same < 1.0f) velocity *= same;
+    }
+    if (variation > 0.0f) ratio *= 1.0f + 0.06f * variation * random();   // each hit a little off: pitch (up to about a semitone)...
+    // A bar or a bell struck again rings on, its waves where they are, as loud as this hit asks: a new ring over the
+    // old one's fading end doubled for 5 ms, a tick at every hit (simon heard it on the TRIANGLE).
+    float on1[kModes] = {}, on2[kModes] = {};
+    const bool rings_on = !recorded && !playing_sample_ && audible() && playing_kit_ == kit_ && playing_sound_ == sound_ && ratio_ == ratio;
+    for (int k = 0; k < kModes && rings_on; k++) {
+        if (res_level_[k] < 1e-3f) continue;
+        const float to = mode_level(r.res * velocity, k, timbre) / res_level_[k];
+        on1[k] = res_y1_[k] * to, on2[k] = res_y2_[k] * to;
+        res_y1_[k] -= on1[k], res_y2_[k] -= on2[k];   // (what let_go fades: only what this ring had more, or less)
+    }
+    if (audible()) let_go();               // (what still sounds goes on, fading, under the new hit)
     else cut_at_ = kCut;
     lift_ = 1.0f;
     playing_kit_ = kit_, playing_sound_ = sound_;
-    const Recipe &r = kRecipes[kit_][sound_];
     velocity_ = velocity;
-    timbre_ = clamp(timbre, 0.0f, 1.0f);
+    timbre_ = timbre;
     drive_ = clamp(drive, 0.0f, 1.0f);
-    noise = clamp(noise, -1.0f, 1.0f);
-    noise_gain_ = noise < 0.0f ? 1.0f + 0.9f * noise : 1.0f + 2.0f * noise;   // DOSE BRUIT: 0.1 .. 1 .. 3
-    if (variation > 0.0f) ratio *= 1.0f + 0.06f * variation * random();   // each hit a little off: pitch (up to about a semitone)...
+    noise_gain_ = noise_gain;
     ratio_ = ratio;
     length_ = length;
     // The low-pass: open at 1; down to about 150 Hz at 0. Two one-poles, 12 dB an octave.
@@ -234,12 +267,6 @@ EASYDAW_STEP_CODE void DrumVoice::trigger(float velocity, float ratio, float len
         hush();
         playing_sample_ = true;
         return;
-    }
-    // DOSE BRUIT up: more noise against the body, not a louder hit (up to 9.5 dB on a hat, all noise): 3 dB at most.
-    if (noise_gain_ > 1.0f && r.source > 0) {
-        const float skin = r.body * r.body + r.res * r.res, wires = r.noise * r.noise;
-        const float same = 1.41f * sqrt((skin + wires) / (skin + noise_gain_ * noise_gain_ * wires));
-        if (same < 1.0f) velocity *= same, velocity_ = velocity;
     }
     // Analog: the body's oscillator starts at the top of its wave's rise (phase 0, sin 0: no jump).
     phase_ = phase2_ = variation > 0.0f ? 0.25f * variation * (random() + 1.0f) * 0.5f : 0.0f;   // ...and where the wave starts
@@ -280,10 +307,11 @@ EASYDAW_STEP_CODE void DrumVoice::trigger(float velocity, float ratio, float len
         const float time = r.res_s * length / (ratio * (1.0f + (1.6f - 1.5f * timbre_) * float(k)));   // TIMBRE: wood (upper modes damped) to metal (they ring)
         res_level_[k] = 0.0f, res_y1_[k] = res_y2_[k] = 0.0f;
         if (r.res <= 0.0f || m <= 0.0f || turns >= 0.45f || time <= 0.0f) continue;
-        const float rr = decay(time), level = r.res * velocity * (k == 0 ? 1.0f : (0.45f + 0.55f * timbre_) / float(k));
+        const float rr = decay(time), level = mode_level(r.res * velocity, k, timbre_);
         res_a_[k] = 2.0f * rr * sin_turns(turns + 0.25f);
         res_b_[k] = rr * rr;
         res_y1_[k] = level * sin_turns(turns);
+        if (on1[k] != 0.0f || on2[k] != 0.0f) res_y1_[k] = on1[k], res_y2_[k] = on2[k];
         res_level_[k] = level;
         res_ln_[k] = -1.0f / (time * kRate);
         res_block_[k] = exp(float(kBlock) * res_ln_[k]);
@@ -592,6 +620,8 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
         easydaw_one_pole(body, uint32_t(n), &p2.y, lp_g_);
         lp1_ = p1.y, lp2_ = p2.y;
     }
+    const float trim = kTrim[playing_kit_][playing_sound_];
+    if (trim != 1.0f) enaga_scale(body, n, trim);
     enaga_add(out, body, n);
 }
 

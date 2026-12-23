@@ -45,6 +45,7 @@
 #include <enaga/sequencer.hpp>
 
 #include "ahead.hpp"
+#include "aside.hpp"
 #include "bounce.hpp"
 #include "shapes.hpp"
 #include "takes.hpp"
@@ -369,8 +370,8 @@ void tall_number(enaga::Canvas &canvas, int x, int y, int n, uint8_t grey) {
 // settings pages (9 by 9).
 constexpr int kIconSize = 11, kPageIconSize = 9;
 const char *const kTrackIcons[kTrackCount][kIconSize] = {   // in the Track order
-    {"#####......", "..#...#####", "..#.....#..", "..#.###.#..", "..##...##..", "..#.....#..",   // a drum kit
-     "..#.###.#..", "..#.###.#..", "..#.....#..", "..##...##..", ".#.#####.#."},
+    {".......####", ".........#.", ".........#.", "###......#.", "###......#.", ".#..###..#.",   // a small kit: snare on its stand, bass drum, one cymbal
+     ".#.#...#.#.", ".#.#...#.#.", ".#.#...#.#.", ".#..###..#.", "..........."},
     {"..#####....", ".##...##.##", "##.....#.##", "###....##..", ".#.....##..", ".......#.##",   // the bass clef
      "......##.##", ".....##....", "....##.....", "..##.......", "##........."},
     {"......#....", "...#..#....", ".#.#..##...", ".#.##.##.#.", "##.##.##.##", "##.##.##.##",   // SPLIT: a sound in slices
@@ -1170,7 +1171,7 @@ public:
     static constexpr const char *kSongNames[kMasterAll + 3] = {
         "FILTRE", "TRITURE", "PEIGNE", "DUB", "GAMME", "NOTE", "COMPRESS", "SATURATION", "GRAVE", "AIGU", "-",
         "DUREE", "VOYELLE", "HAUTEUR", "RADIO", "VINYLE", "NOTE PEIGNE", "REV TAILLE", "REV TON", "-", "TEMPO", "SWING", "TPS DELAI"};
-    static bool song_signed(int t) { return t == kMasterFilter || t == kMasterLow || t == kMasterHigh || t == kMasterTranspose || t == kMasterLength || t == kSongSwing; }
+    static bool song_signed(int t) { return t == kMasterFilter || t == kMasterCrush || t == kMasterLow || t == kMasterHigh || t == kMasterTranspose || t == kMasterLength || t == kSongSwing; }
     int song_value(int t) const {
         return t < kMasterAll ? master_now(t) : t == kSongTempo ? tempo_ : t == kSongSwing ? groove_.swing() - kSwingStraight : groove_.echo_time();
     }
@@ -1507,34 +1508,40 @@ public:
     // kept the other way round in the songs (the piano's TON, how much darker; the bass's BALAYE, how much shorter; 8 BITS'
     // ECHANT, how much is left out; the piano's TENUE, how damped; ECHO RESTE FORT, how fast the echoes fade): turned over on the
     // way to the knob and the screen only, so a song made before sounds the same and nothing is converted.
+    // The bass's BALAYE goes on past there, to the left of its middle (wah_sweep): the same turn, its other side as it is.
     bool turned_over(int track, int k) const {
         const int kind = groove_.kind(track);
         if (melodic_slot(track) < 0) return false;
-        return (kind == kBass && k == 3) || (groove_.chip(track) ? k == 7 : kind == kPiano && (k == kSoundSettings + 2 || k == 14));
+        return groove_.wah_sweep(track, k) || (groove_.chip(track) ? k == 7 : kind == kPiano && (k == kSoundSettings + 2 || k == 14));
     }
     static bool strip_over(int k) { return k == Groove::kEchoFall; }
-    int synth_shown(int track, int k, int v) const { return turned_over(track, k) ? kSoundMax - v : v; }
+    int synth_shown(int track, int k, int v) const { return turned_over(track, k) ? Groove::unfold(v) : v; }
+    // A setting turned by delta: its value as kept.
+    int synth_moved(int track, int k, int v, int delta) const {
+        if (!turned_over(track, k)) return v + delta;
+        const int to = Groove::unfold(v) + delta, least = groove_.wah_sweep(track, k) ? -kSoundMax : 0;
+        return Groove::unfold(to < least ? least : to > kSoundMax ? kSoundMax : to);
+    }
     void synth_turn(int track, int k, int delta, const char *name) {
-        if (turned_over(track, k)) delta = -delta;
         const int row = track == kDrums ? selected_[kDrums] : 0, step = groove_.master_playhead();
-        const bool two = track == kDrums && k == 1;
+        const bool two = (track == kDrums && k == 1) || groove_.wah_sweep(track, k);
         if (step_held_ >= 0) {
             step_turned_ = true;
             if (groove_.stretch(track, selected_[track], id_bar(step_held_)) != kSteps) { show_text("PAS: 16 PAR MESURE"); return; }
             const int m = groove_.synth_movement(track, row, k, step_held_);
-            groove_.record_synth(track, row, k, step_held_, (m != kNoMovement ? m : groove_.synth_get(track, row, k)) + delta);
+            groove_.record_synth(track, row, k, step_held_, synth_moved(track, k, m != kNoMovement ? m : groove_.synth_get(track, row, k), delta));
             show_value(name, synth_shown(track, k, groove_.synth_movement(track, row, k, step_held_)), two);
             return;
         }
         if (recording_ && song_clock_.running() && step >= 0) {
             Lane &l = lane_touch(kLaneSynth, track, row, k, groove_.synth_now(track, row, k), step);
-            groove_.record_synth(track, row, k, step, l.value + delta);
+            groove_.record_synth(track, row, k, step, synth_moved(track, k, l.value, delta));
             l.value = groove_.synth_movement(track, row, k, step);
             show_value(name, synth_shown(track, k, l.value), two);
             return;
         }
         const bool moved = groove_.synth_moving(track, row, k);
-        groove_.set_synth(track, row, k, groove_.synth_get(track, row, k) + delta);
+        groove_.set_synth(track, row, k, synth_moved(track, k, groove_.synth_get(track, row, k), delta));
         if (moved) groove_.clear_synth_movements(track, row, k), show_text("$  EFFACEE");
         else show_value(name, synth_shown(track, k, groove_.synth_get(track, row, k)), two);
     }
@@ -1783,13 +1790,15 @@ public:
     // 24: the drums' and instruments' PENTE ROUL, the voices' ENVERS (on or off).
     bool reverse_target(int t) const { return t == 24 && !song_owner() && is_voice(track_); }
     bool scratch_target(int t) const { return is_voice(track_) && t == kStripT + Groove::kScratch; }
+    bool wah_param(int p) const { return p == kFx2 && groove_.param_min(track_, p) < 0; }   // the bass's WAH, both ways
     bool split_fall(int t) const { return track_ == kVoice && t == kStripT + Groove::kVoiceFrom; }   // SPLIT's CHUTE HAUT, two ways
     bool target_signed(int t) const {
         if (song_owner()) return song_signed(t);
         if (kit_target(t) >= 0) return true;
         if (kit_k(t) >= 0) return kit_two_way(kit_k(t));
         if (length_target(t)) return true;
-        if (t < 8) return effect_param(t % 4, t >= 4) == kPitch;
+        if (t < 8) return effect_param(t % 4, t >= 4) == kPitch || wah_param(effect_param(t % 4, t >= 4));
+        if (t < 12) return groove_.wah_sweep(track_, t - 8);
         if (t == kEchoTime) return false;
         if (drum_k(t) >= 0) return Groove::kSynthMin[drum_k(t)] < 0;
         if (clock_target(t) || t == kSwingT || t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || t == kChopT || t == kStripT + Groove::kEchoFall || (t == kDuckT && track_ == kDrums) || split_fall(t) || scratch_target(t)) return true;
@@ -1887,7 +1896,7 @@ public:
         if (const int k = kit_k(t); k >= 0) { strip_value_turn(k, k == Groove::kKitNote ? (delta > 0 ? 1 : delta < 0 ? -1 : 0) : delta * accel(kSoundMax), target_name(t)); return; }
         if (t < 8) {
             const int p = effect_param(t % 4, t >= 4);
-            turn(p, delta, effect_name(track_, t % 4, t >= 4), p == kPitch || p == kLength);
+            turn(p, delta, effect_name(track_, t % 4, t >= 4), p == kPitch || p == kLength || wah_param(p));
             if (is_arp(t)) show_text(arp_long(target_value(t)));
         } else if (t < 12) {
             if (melodic_here()) {
@@ -2128,8 +2137,8 @@ public:
         }
         if (kit_target(t) >= 0) { *hi = Groove::kit_most(kit_target(t)), *lo = -*hi; return; }
         if (kit_k(t) >= 0) { *hi = kit_far(kit_k(t)), *lo = kit_two_way(kit_k(t)) ? -*hi : 0; return; }
-        if (t < 8) { const int p = effect_param(t % 4, t >= 4); *lo = kParamMin[p], *hi = kParamMax[p]; if (length_target(t)) *hi = length_add_most(groove_.kind(track_)), *lo = -*hi; }
-        else if (t < 16) *hi = kSoundMax;
+        if (t < 8) { const int p = effect_param(t % 4, t >= 4); *lo = groove_.param_min(track_, p), *hi = kParamMax[p]; if (length_target(t)) *hi = length_add_most(groove_.kind(track_)), *lo = -*hi; }
+        else if (t < 16) *hi = kSoundMax, *lo = t < 12 && groove_.wah_sweep(track_, t - 8) ? -kSoundMax : 0;
         else if (drum_k(t) >= 0) *lo = Groove::kSynthMin[drum_k(t)], *hi = Groove::kSynthMax[drum_k(t)];
         else if (t == kSwingT || t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || t == kStripT + Groove::kEchoFall || (t == kDuckT && track_ == kDrums) || split_fall(t) || scratch_target(t)) *lo = -64, *hi = 64;
         else if (t == kChopT) *lo = -kSoundMax, *hi = kSoundMax;
@@ -2414,7 +2423,13 @@ public:
                 v.a = seen_value(bank_target(bank, 0)), v.b = seen_value(bank_target(bank, 3)), v.c = filter_type(target_value(bank_target(bank, 2)));
             }
             break;
-        case kPicEnv: if (same_text(name, "WAH")) v.a = v.a ? 76 + v.a * 51 / 127 : 64; break;
+        case kPicEnv:                                  // (WAH and BALAYE: both ways, from their middle)
+            v.c = 0;
+            if (same_text(name, "WAH")) {
+                const int at = target_value(t), sweep = b >= 0 ? target_value(bank_target(bank, b)) : 64;
+                v.a = at == 0 ? 64 : (at > 0 ? 76 : 52) + at * 51 / 127, v.b = sweep < 0 ? -sweep : sweep, v.c = sweep < 0;
+            }
+            break;
         case kPicDelay:                                // (> DELAI: how much; TPS DELAI, the song's: how far apart)
             v.b = Groove::echo_knob(groove_.echo_time());
             if (song_owner()) v.a = 100;
@@ -2428,7 +2443,10 @@ public:
             break;
         }
         case kPicVibrato: v.b = b < 0 ? 48 : v.b / 3; if (c < 0) v.c = 0; break;
-        case kPicCrush: v.b = b < 0 ? 0 : 127 - v.b; break;           // (ECHANT: right, nothing left out)
+        case kPicCrush:
+            v.b = b < 0 ? 0 : 127 - v.b;               // (ECHANT: right, nothing left out)
+            if (song_owner()) { const int at = target_value(t); v.a = at < 0 ? -at : at, v.c = at < 0; }   // (TRITURE: in the song's place, or added)
+            break;
         case kPicStutter: case kPicCrunch: if (b < 0) v.b = 0; break;
         default: break;
         }
@@ -3523,13 +3541,13 @@ public:
         default: break;
         }
     }
-    // A song copied (FUNC + UP) pasted onto another (FUNC + DOWN): all of it (its files one per update, the screen showing
-    // how far), its NOTES only (steps, movements, blocks, DECALE) or its REGLAGES only (instruments, sounds, every
+    // A song copied (FUNC + UP) pasted onto another (FUNC + DOWN), as it is when asked (the open one set aside in RAM), written once
+    // the music is stopped: all of it (its files one per update, the screen showing how far), its NOTES only (steps, movements, blocks, DECALE) or its REGLAGES only (instruments, sounds, every
     // setting): the other part the target's own (an empty song's, as made). A partial paste ends in the target, opened.
     // Onto a song already there, the same key a second time to be sure. true: started.
     enum { kPasteAll, kPasteNotes, kPasteSettings };
     bool ask_copy(int from, int to, int mode) {
-        if (from < 0 || from == to || copy_left_ > 0) return false;
+        if (from < 0 || from == to || copy_busy()) return false;
         if (has_song_[to] && !(copy_asked_ == to + 1 && copy_asked_mode_ == mode && now_ - copy_asked_at_ < 3000)) {
             copy_asked_ = to + 1;
             copy_asked_mode_ = mode;
@@ -3538,17 +3556,10 @@ public:
             return false;
         }
         copy_asked_ = 0;
-        keep_song();                                   // (the open song's files as it is now)
-        if (from == slot()) {                          // (all of them, even never kept yet: the paste reads them)
-            groove_.save_to(now_song_, tempo_);
-            if (save_bytes(kSongFile, &now_song_, sizeof now_song_)) copy_bytes(&saved_, &now_song_, sizeof now_song_);
-            groove_.synth_flush();
-            save_bytes(kSynthFile, groove_.synth_memory(), Groove::synth_bytes());
-            groove_.strip_flush();
-            save_bytes(kStripFile, groove_.strip_memory(), Groove::strip_bytes());
-            has_song_[from] = true;
-        }
-        if (mode != kPasteAll) {                       // (its settings and notes are read from its file: today's only)
+        const bool playing = song_clock_.running();
+        if (from == slot()) {                          // (what is heard now, all of it: the files wait for STOP)
+            if (!set_aside(mode)) { show_text("MEMOIRE PLEINE"); return false; }
+        } else if (mode != kPasteAll) {                // (its settings and notes are read from its file: today's only)
             Song *other = reinterpret_cast<Song *>(file_);
             if (!read_slot_bytes(from, kSongFile, other, sizeof(Song)) || other->magic != kSongMagic || other->version != kSongVersion) {
                 show_text("OUVRE-LE UNE FOIS");
@@ -3559,7 +3570,71 @@ public:
         copy_from_ = from;
         copy_to_ = to;
         copy_mode_ = mode;
+        copy_state_ = kCopyWaits;
         copy_left_ = kCopyFiles;
+        copy_failed_ = false;
+        copy_filled_ = false;
+        if (playing) { char t[24]; copy_waits_text(t); show_text(t); }
+        return true;
+    }
+    // Asked, and not all done yet: one paste at a time, and the two songs in it stay as they are until then.
+    bool copy_busy() {
+        if (copy_state_ == kNoCopy) return false;
+        show_text("STOP: LA COPIE FINIT");
+        return true;
+    }
+    void copy_waits_text(char *t) const {              // "COPIE EN 21 AU STOP"
+        label(t, "COPIE EN", copy_to_ + 1, false);
+        int n = 0;
+        while (t[n]) n++;
+        t[n++] = ' ';
+        for (const char *s = tr("AU STOP"); *s; s++) t[n++] = *s;
+        t[n] = 0;
+    }
+    // The open song into aside_, as its files would be now. A block that changes under way (audio()) would mix two of them:
+    // taken again. false: no memory for it.
+    bool set_aside(int mode) {
+        constexpr auto up = Aside::padded;
+        const uint32_t room = up(sizeof(Song)) + up(groove_.block_bytes()) + up(Groove::strip_bytes()) + up(Groove::synth_bytes()) + up(groove_.ext_file_bytes()) +
+                              up(Groove::pads_bytes()) + up(sizeof(Groove::Autos)) + up(sizeof(Shapes::Kept)) + up(Groove::nudge_bytes()) + up(Groove::knob_bytes()) +
+                              up(sizeof(Assigned)) + up(sizeof(StemRef)) + up(sizeof chanson_);
+        if (!aside_.begin(room)) return false;
+        uint32_t serial;
+        do {
+            serial = groove_.blocks_serial();
+            aside_.forget_pieces();
+            groove_.save_to(*reinterpret_cast<Song *>(aside_.put(kSongFile, sizeof(Song))), tempo_);
+            render_pending();
+            groove_.strip_flush();
+            aside_put(kStripFile, groove_.strip_memory(), Groove::strip_bytes());
+            render_pending();
+            groove_.synth_flush();
+            aside_put(kSynthFile, groove_.synth_memory(), Groove::synth_bytes());
+            render_pending();
+            groove_.ext_flush();
+            aside_put(kDrumFile, groove_.ext_memory(), groove_.ext_file_bytes());
+            groove_.flush_block();                     // (its header; the patterns are in place)
+            aside_put(kBlocksFile, groove_.block_memory(), groove_.blocks_used() ? groove_.block_bytes() : 0);
+            aside_put(kPadsFile, groove_.pads_memory(), Groove::pads_bytes());
+            aside_put(kAutosFile, &groove_.autos(), sizeof(Groove::Autos));
+            aside_put(kNudgeFile, groove_.nudge_memory(), Groove::nudge_bytes());
+            aside_put(kKnobFile, groove_.knob_memory(), Groove::knob_bytes());
+        } while (groove_.blocks_serial() != serial);
+        aside_put(Shapes::kFile, &shapes_.kept(), sizeof(Shapes::Kept));
+        aside_put(kAssignFile, &assigned_, sizeof assigned_);
+        aside_put(kStemFile, &stems_.ref(), stems_.kept() ? sizeof(StemRef) : 0);
+        aside_put(kChansonFile, chanson_, chanson_[0] ? sizeof chanson_ : 0);
+        return mode == kPasteNotes || aside_.take_sounds(keeper_);
+    }
+    void aside_put(const char *name, const void *data, uint32_t bytes) {
+        if (uint8_t *const to = aside_.put(name, bytes)) copy_bytes(to, data, bytes);
+    }
+    // A file of the song copied, read whole: from aside_, else from its folder.
+    bool read_copied(const char *name, void *data, uint32_t bytes) {
+        const Aside::Piece *const p = aside_.find(name);
+        if (!p) return read_slot_bytes(copy_from_, name, data, bytes);
+        if (p->bytes != bytes) return false;
+        copy_bytes(data, p->data, bytes);
         return true;
     }
     static const char *copy_file(int i) {
@@ -3587,20 +3662,68 @@ public:
         if (i == kCopyFiles - 6 || i == kCopyFiles - 2 || i == kCopyFiles - 3 || i == kCopyFiles - 8 || i == kCopyFiles - 11) return kPasteNotes;   // (PADS.BIN: with the blocks, as their GAMME)
         return kPasteSettings;
     }
+    // Each full pass, only while the music is stopped (simon: no card write while playing; PLAY again: the rest at the next STOP).
     void copy_some() {
-        if (copy_left_ <= 0 || (keeper_.pending() && !keeper_.failed())) return;   // (the open song's sounds on the card first)
+        if (copy_state_ == kNoCopy || (copy_state_ == kCopyWaits && !copy_ready()) || song_clock_.running()) return;
+        if (copy_state_ == kCopyWaits) {
+            if (copy_to_ == slot()) {                  // onto the open song: it is kept as it is, then what the paste brings
+                keep_song();
+                if (copy_mode_ != kPasteNotes) keeper_.forget();             // (its recorded sounds: replaced)
+                else if (keeper_.pending() && !keeper_.failed()) return;
+            }
+            if (copy_mode_ == kPasteAll) save_slot_bytes(copy_to_, kSongFile, nullptr, 0);   // (its song file last: cut short, no song rather than a mix)
+            copy_state_ = kCopying;
+        }
         while (copy_left_ > 0) {                       // (a file a turn; those of the other part skipped)
-            const int i = kCopyFiles - copy_left_;
+            const int i = (kCopyFiles - copy_left_ + 1) % kCopyFiles;
             const bool want = copy_mode_ == kPasteAll || copy_part(i) == copy_mode_;
-            if (want) copy_slot_file(copy_from_, copy_to_, copy_file(i), file_, sound_file_bytes() + 1);
+            if (want) copy_one(copy_file(i), i == 0);
             --copy_left_;
             if (copy_left_ == 0) break;
-            if (want) { show_value("COPIE", i + 1, false); return; }
+            if (want) { show_value("COPIE", kCopyFiles - copy_left_, false); return; }
         }
-        has_song_[copy_to_] = true;
-        if (copy_mode_ == kPasteAll && copy_to_ != slot()) { show_value("COPIE EN", copy_to_ + 1, false); return; }
-        finish_paste();
+        const bool opens = copy_mode_ != kPasteAll || copy_to_ == slot();
+        if (copy_state_ == kCopying) {
+            copy_state_ = kCopied;                     // (the sounds changed since the paste may go to the card now)
+            if (!copy_failed_ && copy_mode_ == kPasteAll) has_song_[copy_to_] = true;
+            if (opens) return;
+        }
+        if (opens && !copy_failed_) {                  // (the open song's sounds first: another one opens)
+            if (copy_to_ != slot() && keeper_.pending() && !keeper_.failed()) return;
+            has_song_[copy_to_] = true;
+            finish_paste();
+        } else if (copy_failed_) {
+            show_text("COPIE RATEE: CARTE");
+        } else {
+            show_value("COPIE EN", copy_to_ + 1, false);
+        }
+        copy_state_ = kNoCopy;
+        aside_.drop();
     }
+    // The recorded sounds set aside too, a millisecond a pass while the music plays. One of them recorded again before that (or
+    // just after: a take is laid over half a second): said, nothing is written.
+    bool copy_ready() {
+        if (!aside_.on() || !aside_.sounds()) return true;
+        if (copy_filled_ && now_ - copy_filled_at_ > 600) return true;
+        const uint32_t from = enaga::ms(), most = song_clock_.running() ? 1 : 4;
+        while (!copy_filled_ && enaga::ms() - from < most) {
+            if (aside_.fill()) copy_filled_ = true, copy_filled_at_ = now_;
+            render_pending();
+        }
+        if (!aside_.spoiled(keeper_)) return false;
+        copy_state_ = kNoCopy;
+        aside_.drop();
+        show_text("COPIE RATEE: REFAIS");
+        return false;
+    }
+    void copy_one(const char *name, bool needed) {
+        const Aside::Piece *const p = aside_.find(name);
+        const bool done = p ? save_slot_bytes(copy_to_, name, p->data, p->bytes)
+                            : copy_slot_file(copy_from_, copy_to_, name, file_, sound_file_bytes() + 1);
+        if (!done && (p || needed)) copy_failed_ = true;   // (a sound the song doesn't have is no failure)
+    }
+    // The sounds that wait must not replace the files a paste still reads.
+    bool copy_reads_open() const { return aside_.on() && copy_state_ != kNoCopy && copy_state_ != kCopied; }
     // The paste's end: the target opened (its files read again), and with a partial paste the other song's part put in
     // over it (the song, SYNTHESE's and PISTE's lanes), kept.
     static void copy_notes(Song &to, const Song &from) {
@@ -3616,8 +3739,8 @@ public:
         int8_t *other = reinterpret_cast<int8_t *>(file_);
         const uint32_t bytes = lanes * (1 + kMaxSteps);
         int before = -1;                                          // (an older file: Groove::old_strip_lanes)
-        bool there = read_slot_bytes(copy_from_, name, other, bytes);
-        while (!there && strip && before < Groove::kStripOlder) there = read_slot_bytes(copy_from_, name, other, Groove::old_strip_bytes(++before));
+        bool there = read_copied(name, other, bytes);
+        while (!there && strip && before < Groove::kStripOlder) there = read_copied(name, other, Groove::old_strip_bytes(++before));
         if (there) {
             if (before >= 0) Groove::widen_strip(other, before);
         } else                                                   // none kept there: as made, no movements
@@ -3641,7 +3764,7 @@ public:
             Song &mine = now_song_;
             Song *other = reinterpret_cast<Song *>(file_);
             groove_.save_to(mine, tempo_);
-            if (read_slot_bytes(copy_from_, kSongFile, other, sizeof(Song)) && other->version == kSongVersion) {
+            if (read_copied(kSongFile, other, sizeof(Song)) && other->version == kSongVersion) {
                 if (copy_mode_ == kPasteNotes) {
                     copy_notes(mine, *other);
                 } else {
@@ -3658,7 +3781,7 @@ public:
             groove_.strip_adopt();
             if (copy_mode_ == kPasteSettings) {        // (its knobs too: they go with its instruments)
                 Assigned theirs;
-                if (!read_slot_bytes(copy_from_, kAssignFile, &theirs, sizeof theirs) || theirs.magic != assigned_.magic) theirs = {};
+                if (!read_copied(kAssignFile, &theirs, sizeof theirs) || theirs.magic != assigned_.magic) theirs = {};
                 assigned_ = theirs;
             }
             tempo_ = tempo_ < kTempoMin ? kTempoMin : tempo_ > kTempoMax ? kTempoMax : tempo_;
@@ -3669,6 +3792,7 @@ public:
             loaded_tempo_ = tempo_;
             loaded_scale_ = groove_.master(kMasterScale), loaded_key_ = groove_.master(kMasterKey);
             changes_++;
+            saved_.magic = 0;                          // (written even if it is as a new song)
             keep_song();
         }
         static const char *const kDone[3] = {"COLLE: TOUT", "COLLE: NOTES", "COLLE: REGLAGES"};
@@ -3696,6 +3820,7 @@ public:
     };
     void ask_export() {
         const int to = song_cursor_;
+        if (copy_busy()) return;
         if (to != slot()) {
             if (!has_song_[to]) { show_text("MORCEAU VIDE"); return; }
             if (!sure(to, "ENCORE: OUVRIR")) return;
@@ -3848,7 +3973,7 @@ public:
     void lay_new() {
         if (browse_.pads() == 0) { show_text("PAS DE WAV ICI"); return; }
         int to = 0;
-        while (to < kSlots && (to == slot() || slot_has_song(to, kSongFile))) to++;
+        while (to < kSlots && (to == slot() || slot_has_song(to, kSongFile) || (copy_state_ != kNoCopy && to == copy_to_))) to++;
         if (to == kSlots) { show_text("PAS DE PLACE"); return; }
         stop_preview();
         import_tempo_ = browse_.tempo() > 0.0f ? int(browse_.tempo() + 0.5f) : tempo_;
@@ -4616,6 +4741,7 @@ public:
     }
 
     void delete_slot(int which) {
+        if (copy_state_ != kNoCopy && (which == slot() || which == copy_from_ || which == copy_to_) && copy_busy()) return;
         static const char *const kFiles[] = {kSongFile, kVoiceFile[0], kVoiceFile[1], kVoiceFile[2], kLoopFile[0],
                                              kLoopFile[1], kLoopFile[2], kLoopFile[3], kLoopFile[4], kLoopFile[5],
                                              kLoopFile[6], kLoopFile[7], kBlocksFile, kDrumFile, kSynthFile, kStripFile, kChansonFile, kNudgeFile, kKnobFile, kPadsFile, kAutosFile, kAssignFile, kStemFile, Shapes::kFile};
@@ -4662,7 +4788,7 @@ public:
             recording_ = false;
             keeper_.retry();
             go_slot_ = to;
-            if (keeper_.pending() || leaving_export()) show_text("SAUVE...");
+            if (keeper_.pending() || leaving_export() || copy_state_ != kNoCopy) show_text("SAUVE...");
             else watch_go();
             return;
         }
@@ -4672,7 +4798,7 @@ public:
     // The song asked for opens once this one is on the card. The card refused something: said, and it stays here; asked
     // again, it opens all the same (what wasn't kept is lost).
     void watch_go() {
-        if (go_slot_ < 0 || leaving_export() || (keeper_.pending() && !keeper_.failed())) return;
+        if (go_slot_ < 0 || leaving_export() || copy_state_ != kNoCopy || (keeper_.pending() && !keeper_.failed())) return;
         const int to = go_slot_;
         go_slot_ = -1;
         if ((save_failed_ || keeper_.failed()) && lost_slot_ != to) {
@@ -4703,7 +4829,10 @@ public:
         bounce_.cancel();                      // (an export not finished is taken away)
         keep_song();
         box_->head.magic = 0;                  // (left well: nothing to find again)
+        const uint32_t from = enaga::ms();
         keeper_.all(file_, 2000);              // (Enaga gives 3 s here; what is left out keeps its file from before)
+        if (copy_mode_ == kPasteAll && copy_to_ != slot())   // (a copy still waiting: whole if there is time, else none)
+            while (copy_state_ != kNoCopy && !song_clock_.running() && enaga::ms() - from < 2200) copy_some();
     }
 
     // ---- main context: the panel ----
@@ -5336,10 +5465,10 @@ public:
             stop_export();
             leave_mic();
             if (preview_on_) stop_preview();
-            song_clock_.stop();
-            if (!song_clock_.running()) {      // (another machine's clock goes on: kept at its STOP, no card write while playing)
-                keep_song();
-                keeper_.retry();               // (the sounds follow, a piece at a time: watch_keeper)
+            {
+                const bool played = song_clock_.running();
+                song_clock_.stop();
+                if (!song_clock_.running()) keep_stopped(played);   // (another machine's clock goes on: kept at its STOP, no card write while playing)
             }
             groove_.reset_playhead();
             recording_ = false;
@@ -5602,7 +5731,7 @@ public:
 
     void update(uint32_t ms) override {
         take_note();
-        if (stopped_outside_ && !song_clock_.running()) stopped_outside_ = false, keep_song(), keeper_.retry();   // (as STOP does)
+        if (stopped_outside_ && !song_clock_.running()) stopped_outside_ = false, keep_stopped(true);   // (as STOP does)
         song_clock_.poll();                    // (Enaga's clock starts as the first step is heard: app/lead.hpp)
         ahead_.main_alive();
         if (exporting_ == kExporting) { now_ = ms; run_export(); return; }
@@ -6654,8 +6783,8 @@ private:
     }
     // A file of the open song; one the card refused is remembered (choose_slot: the song isn't left at once).
     bool put(const char *name, const void *data, uint32_t bytes) {
-        if (save_bytes(name, data, bytes)) return true;
-        save_failed_ = true;
+        if (save_bytes(name, data, bytes)) return wrote_ = true;
+        save_failed_ = refused_ = true;
         return false;
     }
     // The small files a turn of a knob changes (icons, names, CHANSON's recording): at once stopped, else at STOP.
@@ -6677,10 +6806,28 @@ private:
         }
         if (now & kSmallChanson) put(kChansonFile, chanson_, sizeof chanson_);
     }
+    // The music just stopped: all that waited goes to the card (the sounds a piece at a time: watch_keeper), and STOP says so
+    // (simon: a reminder that STOP saves), once it is there. Nothing changed, or something else to say: nothing said.
+    void keep_stopped(bool played) {
+        wrote_ = refused_ = false;
+        keep_song();
+        keeper_.retry();
+        stop_told_ = (played || stop_told_) && !refused_ && (wrote_ || keeper_.pending()) && copy_state_ == kNoCopy && export_state_ == 0;
+    }
+    void watch_stop_told() {
+        if (!stop_told_) return;
+        if (song_clock_.running() || keeper_.failed() || go_slot_ >= 0) { stop_told_ = false; return; }
+        if (keeper_.pending()) {
+            if (now_ >= show_until_) show_text("SAUVE...");
+            return;
+        }
+        stop_told_ = false;
+        show_text("STOP: MORCEAU SAUVE");
+    }
     void keep_song(bool idle = false) {
         if (idle && song_clock_.running()) return;
         flush_small();
-        if (copy_left_ != 0 && copy_to_ == slot()) return;   // (a paste onto it under way: its files are being replaced)
+        if (copy_state_ >= kCopying && copy_to_ == slot()) return;   // (a paste onto it under way: its files are being replaced)
         Song &now = now_song_;
         const bool look = !idle || !history_ || changes_ != kept_changes_ || (recording_ && song_clock_.running()) || now_ - kept_look_ms_ > 60000;
         if (look) {
@@ -7014,10 +7161,11 @@ private:
         keeper_.mark(name, frames, count);
         show_text(song_clock_.running() ? "GARDE AU STOP" : "GARDE !");
     }
-    // Each full pass: the sounds waiting for the card, the music stopped (or a song change or a paste asked, which wait for them).
+    // Each full pass: the sounds waiting for the card, the music stopped (or a song change asked, which waits for them).
     void watch_keeper() {
-        keeper_.step(!song_clock_.running() || go_slot_ >= 0 || copy_left_ > 0);
+        keeper_.step((!song_clock_.running() || go_slot_ >= 0) && !copy_reads_open());
         if (keeper_.fresh_failure()) show_text("PAS DE CARTE");
+        watch_stop_told();
         watch_go();
     }
     // ETIREMENT and TRANSPOSE being worked out (shapes.hpp): a little each full pass, the sound's own jobs first. Stopped, the
@@ -7375,7 +7523,7 @@ private:
         const char *const *main, *const *func;
         help_lists(&main, &func);
         static const char *const kEverywhere[] = {"=PARTOUT", "F3*AIDE EN HAUT", "F3=CE MANUEL", "F4: MORCEAUX", "F7: GLOBAL", "F8*INSTRUMENT",
-            "F8=LES SONS", "REC: ENREGISTRER", "TRK=SOLO, PUIS FIN", "  (MENU OUVERT: SORT)", "TRK+STOP: MUET", "TRK+PLAY: ON ENTEND", "PAD+STOP: PAUSE NOTE", "PAD+PLAY: LA REJOUE", "PAD+CLR: DEFAUT", "  CLR ENCORE: NOTES", "TRK+CLR: DEFAUT", "POINT: REGLAGE CHANGE", "PLAY: TOUT REVIENT", "FUNC SEUL: SES", "  RACCOURCIS ICI", nullptr};
+            "F8=LES SONS", "REC: ENREGISTRER", "TRK=SOLO, PUIS FIN", "  (MENU OUVERT: SORT)", "TRK+STOP: MUET", "TRK+PLAY: ON ENTEND", "PAD+STOP: PAUSE NOTE", "PAD+PLAY: LA REJOUE", "PAD+CLR: DEFAUT", "  CLR ENCORE: NOTES", "TRK+CLR: DEFAUT", "POINT: REGLAGE CHANGE", "PLAY: TOUT REVIENT", "STOP: ARRETE ET SAUVE", "FUNC SEUL: SES", "  RACCOURCIS ICI", nullptr};
         if (i == 0) { *text = "*1X \"2X =TENU"; return 0; }   // (first: what the signs say)
         if (i == 1) { *text = "$  : AUTOMATION"; return 0; }
         int n = 2;
@@ -7566,7 +7714,9 @@ private:
         } else if (now_ < show_until_) {      // what was just done, or asked
             say(canvas, 4, 101, shown_, 15);
         } else {
-            say(canvas, 4, 92, "OK: OUVRIR", 9);
+            char t[24];
+            if (copy_state_ != kNoCopy) copy_waits_text(t);
+            say(canvas, 4, 92, copy_state_ != kNoCopy ? t : "OK: OUVRIR", copy_state_ != kNoCopy ? 15 : 9);
             say(canvas, 4, 101, "FUNC+HAUT/BAS: COPIE", 9);
             say(canvas, 2, 110, "REC:EXPORT CLR:EFFACE", 9);
             const char bt[21] = {'B', 'A', 'N', 'Q', 'U', 'E', ' ', char('1' + bank), ' ', '(', 'F', 'L', 'E', 'C', 'H', 'E', 'S', ')', 0, 0, 0};
@@ -8073,7 +8223,7 @@ private:
     // movement goes on the step playing, starting from what that step plays now. Otherwise the setting itself
     // changes, and its movements are gone.
     // The lowest a setting goes on this track: ROULE (DEBUT's place off the voices) from 0.
-    int param_floor(int p) const { return p == kShape && !is_voice(track_) ? 0 : kParamMin[p]; }   // (ROULE below 0: with ACCELERE)
+    int param_floor(int p) const { return p == kShape && !is_voice(track_) ? 0 : groove_.param_min(track_, p); }   // (ROULE below 0: with ACCELERE)
     // ROULE shows as a number of hits, 1 (none) to 8: 16 steps of the setting each.
     bool roll_count(int p) const { return p == kRoll && !is_voice(track_); }
     static int hits_of(int v) { return roll_hits(v); }
@@ -9432,6 +9582,11 @@ private:
     uint8_t *file_ = nullptr;                  // room for a sound's file, to save and load
     static constexpr int kCopyFiles = 1 + 3 + kRows + kRows + 1 + Shapes::kSounds + 11;   // the music, GLOBAL's own loop, the bounced folder's name, the voices, the loops, the drums' sounds, the knobs, the blocks, the drums' pages
     int copy_to_ = 0, copy_left_ = 0, copy_asked_ = 0, copy_from_ = 0, copy_mode_ = 0, copy_asked_mode_ = 0, clip_song_ = -1;
+    enum CopyState : uint8_t { kNoCopy, kCopyWaits, kCopying, kCopied };   // asked (the music plays, perhaps); its files; what comes after
+    CopyState copy_state_ = kNoCopy;
+    bool copy_failed_ = false, copy_filled_ = false;
+    uint32_t copy_filled_at_ = 0;
+    Aside aside_;                              // the open song as it was when the paste was asked
     bool paste_ask_ = false;                    // F4: FUNC + DOWN asked which part (< NOTES, > REGLAGES, DOWN TOUT)
     uint32_t copy_asked_at_ = 0;
     Mode mode_ = kPlaying;
@@ -9598,6 +9753,7 @@ private:
     int go_slot_ = -1;                        // a song asked, opened once they are on it
     int lost_slot_ = -1;                      // a song asked while the card refused this one's files: opened if asked again
     bool save_failed_ = false;                // the card refused one of the song's files
+    bool wrote_ = false, refused_ = false, stop_told_ = false;   // files written, refused since STOP; STOP: MORCEAU SAUVE to say
     uint8_t small_ = 0;                       // the small files waiting (keep_small)
     int renaming_ = -1;                          // the letter being changed (-1: not renaming)
     char rename_buf_[9] = {};

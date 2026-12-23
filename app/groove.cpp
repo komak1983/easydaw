@@ -610,11 +610,12 @@ void Groove::set_swing(int percent) {
     swing_ = uint8_t(percent < kSwingMin ? kSwingMin : percent > kSwingMax ? kSwingMax : percent);
 }
 
-static int8_t clamp_param(int p, int value) {
-    return int8_t(value < kParamMin[p] ? kParamMin[p] : value > kParamMax[p] ? kParamMax[p] : value);
+static int8_t clamp_param(int p, int value, int least = -1000) {
+    const int lowest = least > -1000 ? least : int(kParamMin[p]);
+    return int8_t(value < lowest ? lowest : value > kParamMax[p] ? kParamMax[p] : value);
 }
-static int8_t clamp_move(int track, int p, int value) {   // (a voice's note's own: the whole byte)
-    return voice_own(track, p) ? int8_t(value < -kFineMax ? -kFineMax : value > kFineMax ? kFineMax : value) : clamp_param(p, value);
+static int8_t clamp_move(int track, int p, int value, int least) {   // (a voice's note's own: the whole byte)
+    return voice_own(track, p) ? int8_t(value < -kFineMax ? -kFineMax : value > kFineMax ? kFineMax : value) : clamp_param(p, value, least);
 }
 
 void Groove::set_param(int track, int row, int p, int value) {
@@ -622,7 +623,7 @@ void Groove::set_param(int track, int row, int p, int value) {
         const int most = length_add_most(kind(track));
         value = value < -most ? -most : value > most ? most : value;
     }
-    param_[track][param_row(track, row, p)][p] = clamp_param(p, value);
+    param_[track][param_row(track, row, p)][p] = clamp_param(p, value, param_min(track, p));
 }
 
 void Groove::record_movement(int track, int row, int p, int step, int value) {
@@ -630,7 +631,7 @@ void Groove::record_movement(int track, int row, int p, int step, int value) {
         if (track == kDrums && step < kStepIds) pat_->ext_move_[row][p][step - kMaxSteps] = clamp_param(p, p == kLength && value < 1 ? 1 : value);
         ext_serial_ = ext_serial_ + 1;
     } else if (step >= 0) {
-        pat_->movement_[track][move_row(track, row, p)][p][step] = clamp_move(track, p, p == kLength && value < 1 ? 1 : value);   // (a note lasts 1 at least)
+        pat_->movement_[track][move_row(track, row, p)][p][step] = clamp_move(track, p, p == kLength && value < 1 ? 1 : value, param_min(track, p));   // (a note lasts 1 at least)
     }
 }
 
@@ -673,8 +674,9 @@ EASYDAW_SMALL_CODE void Groove::knob_patch() {
             if (g.lane < 0) continue;
             const int raw = col_lane(pat, g.lane)[head], off = knob_now_[t][k];
             if (off == 0) { col_[g.lane] = int8_t(raw); continue; }
-            const int v = (raw != kNoMovement ? raw : g.base) + off * (g.hi - g.lo) / kKnobMax;
-            col_[g.lane] = int8_t(v < g.lo ? g.lo : v > g.hi ? g.hi : v);
+            const int from = raw != kNoMovement ? raw : g.base, by = off * g.span / kKnobMax;
+            const int v = g.fold ? unfold(from) - by : from + by, to = v < g.lo ? g.lo : v > g.hi ? g.hi : v;
+            col_[g.lane] = int8_t(g.fold ? unfold(to) : to);
         }
 }
 EASYDAW_SMALL_CODE int Groove::knob_param(int track, int p, int v) const {
@@ -683,7 +685,7 @@ EASYDAW_SMALL_CODE int Groove::knob_param(int track, int p, int v) const {
         const KnobTarget &g = knob_target_[track][k];
         const int off = knob_now_[track][k];
         if (off == 0 || g.param != p) continue;
-        const int w = v + off * (g.hi - g.lo) / kKnobMax;
+        const int w = v + off * g.span / kKnobMax;
         return w < g.lo ? g.lo : w > g.hi ? g.hi : w;
     }
     return v;
@@ -1517,10 +1519,11 @@ bool Groove::load_from(Song &song, int *tempo, int block) {
         for (int r = 0; r < kRows; r++) {
             for (int b = 0; b < kBars; b++) to->rows_[t][r][b] = song.rows[t][r][b];
             for (int p = 0; p < kParamCount; p++) {
-                param_[t][r][p] = clamp_param(p, song.params[t][r][p]);
+                const int least = p == kFx2 && melodic_slot(t) >= 0 && (song.kinds[t] ? int(song.kinds[t]) - 1 : t) == kBass ? -kAmountMax : int(kParamMin[p]);   // (param_min: its kind comes later)
+                param_[t][r][p] = clamp_param(p, song.params[t][r][p], least);
                 for (int st = 0; st < kMaxSteps; st++) {
                     const int m = song.movements[t][r][p][st];
-                    to->movement_[t][r][p][st] = m == kNoMovement ? int8_t(kNoMovement) : clamp_move(t, p, m);
+                    to->movement_[t][r][p][st] = m == kNoMovement ? int8_t(kNoMovement) : clamp_move(t, p, m, least);
                 }
             }
         }
@@ -2495,6 +2498,7 @@ EASYDAW_STEP_CODE void Groove::start(int track, int row, float velocity, int ste
         bass_[m].note_on(note_hz(note(track, row) + pitch(track, row, step)), velocity);   // (the old TON, a transpose, is gone: HAUTEUR does it)
         note_hz_[m] = note_hz(note(track, row) + pitch(track, row, step));
         note_starts_[m] = note_starts_[m] + 1;
+        note_age_[m] = 0;                              // (the vibrato counts from here)
         bass_row_[m] = row;
         bass_gate_left_[m] = -1;
     }
@@ -3039,6 +3043,15 @@ void Groove::warm_steps(const enaga::clock::Tick *ticks, uint32_t tick_count) {
 #else
     (void)ticks, (void)tick_count;
 #endif
+}
+
+// The drums' own lanes at rest (at_rest): 8 a block until all are seen.
+void Groove::look_own() {
+    const uint32_t now = own_serial_;
+    if (own_pass_ != now) own_pass_ = now, own_at_ = 0;
+    for (int k = 0; k < 8 && own_at_ < kOwnLanes; k++, own_at_++)
+        own_[own_at_] = strip_val_[kVaryLane + own_at_] != 0 || any_moved(pat_->strip_mv_[kVaryLane + own_at_], kMaxSteps);
+    if (own_at_ >= kOwnLanes) own_seen_ = now;
 }
 
 // The swing for the beat that starts (from 0) or its second half (from its middle), so that one turned while playing neither
@@ -4169,9 +4182,11 @@ EASYDAW_SMALL_CODE void Groove::bass_wah(int track, float *mono, uint32_t n, boo
     if (m < 0) return;
     StripState &s = strip_state_[track];
     const float rate = float(ENAGA_SAMPLE_RATE) * (half ? 0.5f : 1.0f), quick = eased(0.35f, half ? 2 * n : n);
-    const float wah = amount(track, 0, kFx2, played_step_[track][0]), mix_was = s.wah;
-    s.wah += (wah - s.wah) * quick;
-    if (wah == 0.0f && s.wah < 0.002f) s.wah = 0.0f;
+    // WAH from its middle (simon): right, each note starts it high and it comes down; left, low and it comes up. BALAYE: the longer the
+    // further from its middle; to the left the other way round, from where it rests out to there.
+    const float to = amount(track, 0, kFx2, played_step_[track][0]), was = s.wah;
+    s.wah += (to - s.wah) * quick;
+    if ((to == 0.0f && s.wah < 0.002f && s.wah > -0.002f) || s.wah * was < 0.0f) s.wah = 0.0f;   // (from a side to the other: through nothing)
     // Each note opens it in about 5 ms, not at once: 3.6 octaves in one sample on a filter that sings was a click,
     // loudest on a note glided to, its sound going on under it (simon).
     if (note_starts_[m] != s.wah_seen) s.wah_seen = note_starts_[m], s.wah_rising = true;
@@ -4179,17 +4194,21 @@ EASYDAW_SMALL_CODE void Groove::bass_wah(int track, float *mono, uint32_t n, boo
         s.wah_env += (1.0f - s.wah_env) * eased(0.45f, half ? 2 * n : n);
         if (s.wah_env > 0.97f) s.wah_env = 1.0f, s.wah_rising = false;
     }
-    if (s.wah > 0.0f || mix_was > 0.0f) {
-        const float hz = 300.0f * enaga::dsp::exp2(3.6f * s.wah_env);       // 3.6 kHz down to 300 Hz
+    const int sweep = unfold(chip(track) ? 64 : sound_now(track, 3));
+    if (s.wah != 0.0f || was != 0.0f) {
+        s.wah_way += ((sweep < 0 ? -1.0f : 1.0f) - s.wah_way) * quick;
+        const float away = 0.5f - 0.5f * s.wah_way + s.wah_way * s.wah_env;
+        const bool up = s.wah > 0.0f || (s.wah == 0.0f && was > 0.0f);
+        const float hz = up ? 300.0f * enaga::dsp::exp2(3.6f * away) : 1400.0f * enaga::dsp::exp2(-3.4f * away);   // 300 Hz to 3.6 kHz; 1.4 kHz to 130 Hz
         const float g = enaga::dsp::tan_pi(hz / rate), from = s.wah_g > 0.0f ? s.wah_g : g;
         float w[2] = {s.w1, s.w2};
-        easydaw_wah(mono, n, w, from, g, mix_was, s.wah);   // (loops.ti.c: cutoff and mix glide across the block)
+        easydaw_wah(mono, n, w, from, g, was < 0.0f ? -was : was, s.wah < 0.0f ? -s.wah : s.wah);   // (loops.ti.c: cutoff and mix glide across the block)
         s.w1 = w[0], s.w2 = w[1], s.wah_g = g;
-    } else {
-        s.w1 = s.w2 = s.wah_g = 0.0f;
     }
+    if (s.wah == 0.0f) s.w1 = s.w2 = s.wah_g = 0.0f, s.wah_way = sweep < 0 ? -1.0f : 1.0f;   // (nothing heard: it starts afresh)
     if (!s.wah_rising) {
-        const float sweep_s = 0.16f * enaga::dsp::exp2(float(5 - son(track, 3)) * 0.4f);   // BALAYE: about 70 ms .. 0.6 s
+        const float far = float(sweep < 0 ? -sweep : sweep) * (1.0f / float(kSoundMax));
+        const float sweep_s = 0.08f * enaga::dsp::exp2(far + 2.0f * far * far);   // BALAYE: 80 ms .. 0.6 s (0.16 s halfway)
         s.wah_env *= enaga::dsp::exp2(-float(n) / (sweep_s * rate));
     }
 }
@@ -4431,6 +4450,7 @@ void Groove::mix_bass(int track, float *left, float *right, uint32_t from, uint3
         room_was_[m] = soft;
         if (made > 0 && (soft < 1.0f || was < 1.0f)) easydaw_ramp(half, made, was, (soft - was) / float(made));
         post_[m].process(half, made, mod_mix(track), true);
+        note_age_[m] = note_age_[m] + n < 0x7fffffffu ? note_age_[m] + n : note_age_[m];
         track_fx_early(track, half, made, true);
         bass_owed_ = up2(half, mono, n, &bass_last_[m], owed) ? bass_owed_ | (1u << m) : bass_owed_ & ~(1u << m);
     }
@@ -4521,9 +4541,17 @@ EASYDAW_SMALL_CODE ToneMix Groove::mod_mix(int track) {
         x.vowel = instrument_[track] == kPadChoir ? 0.0f : mod_now(track, 9), x.evolve = mod_now(track, 10);
     }
     const int m = melodic_slot(track);
+    if (x.vibrato > 0.0f && m >= 0) x.swing = vibrato_in(float(note_age_[m]), k == kPad ? strip_now(track, kVibDelay) : 0, float(ENAGA_SAMPLE_RATE));
     if (kind(track) == kBass) x.octave *= 0.6f;        // (a low note's octave is heard far more than the note itself)
     if (x.octave > 0.0f && m >= 0) x.turn = common_turn(track, m);
     return x;
+}
+
+// VIBRATO comes in once the note is there (simon: the attack straight, then it starts gently while the note holds): nothing for
+// 0.2 s, up to 1.7 s with RETARD VIB (0-127), then slowly in, over 0.45 s. age: frames since the note started, at rate.
+float Groove::vibrato_in(float age, int delay, float rate) {
+    const float s = age / rate, x = enaga::dsp::clamp((s - 0.2f - 1.5f / float(kSoundMax) * float(delay)) * (1.0f / 0.45f), 0.0f, 1.0f);
+    return x * x * (3.0f - 2.0f * x);
 }
 
 // OCTAVE +: a time that holds whole waves of every note sounding (the nearest there is, 8 to 20 ms; a low note's own), looked
@@ -4628,7 +4656,7 @@ EASYDAW_SMALL_CODE void Groove::bass_settings(int track) {
     bass.set_cutoff(kMadeFilter[kBass] + (instrument_[track] == 5 ? 0.0f : 0.7f * mod_now(track, 0) + 0.4f * sync));
     bass.set_drive(amount(track, 0, kFx1, at));
     bass.set_shape(0.045f * enaga::dsp::exp2(float(son(track, 1) - 5) * 0.6f),     // GLISSE
-                   0.16f * enaga::dsp::exp2(float(5 - son(track, 3)) * 0.4f),      // WAH: the sweep's length
+                   0.16f,                                            // (the voice's own WAH, off below)
                    float(son(track, 2)) * 0.2f);                                    // CLAQUE
     bass.set_wah(0.0f);                               // (WAH: in the track's stage now, strip_sound, heard on every bass)
     bass.set_synth(mod_now(track, 1), mod_now(track, 3), mod_now(track, 4),   // SUB ATTAQUE RELACHE
@@ -4703,7 +4731,7 @@ EASYDAW_SMALL_CODE VoiceMoves Groove::voice_moves(int track) const {
     const float inv = 1.0f / float(kSoundMax);
     const float vib = track == kVoice2 ? 0.0f : float(strip_now(track, kBassVibrato)) * inv;
     m.vibrato = vib * vib;                               // (a semitone at most)
-    if (vib > 0.0f) m.wait = float(strip_now(track, kVibDelay)) * inv * (1.5f * 24000.0f);
+    if (vib > 0.0f) m.wait = (0.2f + float(strip_now(track, kVibDelay)) * inv * 1.5f) * 24000.0f;   // (as vibrato_in)
     m.any = vib > 0.0f;
     return m;
 }
@@ -5079,6 +5107,7 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
     for (int r = 0; r < kRows; r++)
         if (joins_[r] != joins_heard_[r] && join_loop(r)) joins_heard_[r] = joins_[r];
     if (running) warm_steps(ticks, tick_count);        // the next step's code, read ahead
+    if (own_seen_ != own_serial_) look_own();
 
     if (!chains_)
         for (uint32_t i = 0; i < frames; i++) send_l_[i] = send_r_[i] = verb_l_[i] = verb_r_[i] = 0.0f;
@@ -5425,11 +5454,6 @@ void Groove::mix_keys(int t, float *left, float *right, uint32_t from, uint32_t 
         }
     }
     ToneMix mx = mod_mix(t);
-    if (pad && mx.vibrato > 0.0f) {                // RETARD VIB: no vibrato yet, then it swells in over 0.3 s
-        const float wait = float(strip_now(t, kVibDelay)) * (1.5f * float(ENAGA_SAMPLE_RATE) / float(kSoundMax));
-        const float in = (float(note_age_[m]) - wait) * (1.0f / (0.3f * float(ENAGA_SAMPLE_RATE)));
-        mx.vibrato *= wait <= 0.0f ? 1.0f : in < 0.0f ? 0.0f : in > 1.0f ? 1.0f : in;
-    }
     note_age_[m] = note_age_[m] + n < 0x7fffffffu ? note_age_[m] + n : note_age_[m];
     if (!pad && !chips) {                          // CORPS: one soundboard for the track's notes (each note's own cost
         float &body = body_now_[m];                // 8 times as much: simon's RHODES at 30 %), ringing around 180 Hz
@@ -5905,7 +5929,7 @@ int Groove::sound(int track, int k) const {
 
 void Groove::set_sound(int track, int k, int v) {
     if (track < 0 || track >= kTrackCount || k < 0 || k >= kSoundSettings) return;
-    sound_[track][k] = int8_t(v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
+    sound_[track][k] = int8_t(v < 0 && (k != 3 || melodic_slot(track) < 0) ? 0 : v < -kSoundMax ? -kSoundMax : v > kSoundMax ? kSoundMax : v);   // (k 3: the bass's BALAYE, both ways)
 }
 
 // ---- ETIREMENT and TRANSPOSE: another sound in a recording's place (shapes.hpp) ----

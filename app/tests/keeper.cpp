@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "../aside.hpp"
 #include "../recorder.hpp"
 #include "../storage.hpp"
 
@@ -99,6 +100,36 @@ int main() {
         k.step(true);
         k.forget();
         t.check("forgotten", !k.pending() && !there(path("G.WAV")) && !there(path("G.WAV.NEW")));
+    }
+    {   // a paste asked while playing (aside.hpp): the sounds that wait, as they are then
+        SoundKeeper k;
+        k.init();
+        k.mark("E.WAV", loop.data(), 48000);
+        k.mark("F.WAV", nullptr, 0);
+        Aside a;
+        const char song[5] = "abcd";
+        t.check("room", a.begin(64));
+        __builtin_memcpy(a.put("S.BIN", 5), song, 5);
+        t.check("no such file in the song", a.put("N.BIN", 0) == nullptr && a.find("N.BIN") && a.find("N.BIN")->bytes == 0 && !a.find("X.BIN"));
+        t.check("sounds taken", a.take_sounds(k) && a.sounds());
+        int turns = 0;
+        while (!a.fill()) turns++;
+        t.check("a little at a time", turns > 5);
+        t.check("not spoiled", !a.spoiled(k));
+        const Aside::Piece *const e = a.find("E.WAV"), *const s = a.find("S.BIN"), *const f = a.find("F.WAV");
+        t.check("the others kept", s && s->bytes == 5 && s->data[3] == 'd' && f && f->bytes == 0);
+        t.check("into another song", e && save_slot_bytes(3, "E.WAV", e->data, e->bytes));
+        finish(k);
+        std::vector<uint8_t> other(e->bytes);
+        t.check("the same WAV as at STOP", read_slot_bytes(3, "E.WAV", other.data(), e->bytes) && other.size() == card_contents(path("E.WAV"))->size() &&
+                                               __builtin_memcmp(other.data(), card_contents(path("E.WAV"))->data(), other.size()) == 0);
+        k.mark("G.WAV", loop.data(), 100);
+        t.check("another sound: not spoiled", !a.spoiled(k));
+        k.mark("E.WAV", loop.data(), 100);
+        t.check("recorded again: spoiled", a.spoiled(k));
+        a.drop();
+        t.check("dropped", !a.on() && !a.find("S.BIN"));
+        t.check("deleted there", save_slot_bytes(3, "E.WAV", nullptr, 0) && !read_slot_bytes(3, "E.WAV", other.data(), uint32_t(other.size())));
     }
     return t.finish();
 }

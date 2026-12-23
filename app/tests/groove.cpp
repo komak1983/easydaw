@@ -130,6 +130,59 @@ void every_check(Checks &t) {
         t.above("WAH: not much quieter", rms(out[1]), 0.4 * rms(out[0]));
     }
 
+    // WAH to the left, BALAYE to the left: each its own sound, as loud as the note without, or about; from a side to the other
+    // under a held note, no click. BALAYE goes round its middle notch by notch, and an old song's plays as it did.
+    {
+        Buffer way[5];
+        for (int model = 0; model < kBassModelCount; model++) {
+            for (int c = 0; c < 5; c++) {                  // none; both right; WAH left; BALAYE left; both left
+                enaga::clock::stop();
+                Groove g;
+                g.init();
+                for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+                g.set_instrument(kBass, model);
+                g.set_param(kBass, 0, kFx2, c == 0 ? 0 : c == 2 || c == 4 ? -127 : 127);
+                g.set_synth(kBass, 0, 3, Groove::unfold(c >= 3 ? -64 : 64));
+                g.hit(kBass, 2, 100);
+                way[c] = channel(run(g, 0.6), 0);
+            }
+            std::printf("  WAH both ways, bass %d: %.3f; %.3f, WAH left %.3f, BALAYE left %.3f, both %.3f\n", model, rms(way[0]), rms(way[1]), rms(way[2]), rms(way[3]), rms(way[4]));
+            for (int c = 1; c < 5; c++) {
+                t.below("WAH both ways: not much louder", rms(way[c]), 2.0 * rms(way[0]) + 0.01);
+                t.above("WAH both ways: not much quieter", rms(way[c]), 0.35 * rms(way[0]));
+            }
+        }
+        double sharp[2] = {};
+        for (int on = 0; on < 2; on++) {
+            enaga::clock::stop();
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_instrument(kBass, kBassSoft);
+            g.hit(kBass, 0, 100);
+            run(g, 0.3);
+            for (int i = 0; i < 12; i++) {
+                if (on) g.set_param(kBass, 0, kFx2, i % 2 ? 127 : -127), g.set_synth(kBass, 0, 3, Groove::unfold(i % 4 < 2 ? 90 : -90));
+                const Buffer b = channel(run(g, 0.11), 0);
+                for (size_t q = 3; q < b.size(); q++) sharp[on] = std::fmax(sharp[on], std::fabs(b[q] - 3.0 * b[q - 1] + 3.0 * b[q - 2] - b[q - 3]));
+            }
+        }
+        std::printf("  WAH from a side to the other: sharpest %.5f, %.5f without\n", sharp[1], sharp[0]);
+        t.below("WAH: no click from a side to the other", sharp[1], 0.003);
+        Groove g;
+        g.init();
+        t.check("BALAYE starts in its middle", Groove::unfold(g.synth_get(kBass, 0, 3)) == 0 && g.param(kBass, 0, kFx2) == 0);
+        g.set_param(kBass, 0, kFx2, -90), g.set_synth(kBass, 0, 3, Groove::unfold(-50)), g.set_param(kPad, 0, kFx2, -90);
+        g.record_movement(kBass, 0, kFx2, 3, -70);
+        static Song song;
+        g.save_to(song, 120);
+        Groove h;
+        h.init();
+        int tempo = 0;
+        t.check("WAH and BALAYE to the left: kept with the song, no other track's",
+                h.load_from(song, &tempo) && h.param(kBass, 0, kFx2) == -90 && h.synth_get(kBass, 0, 3) == -50 && h.movement(kBass, 0, kFx2, 3) == -70 && h.param(kPad, 0, kFx2) == 0);
+    }
+
     // WAH on a bass that glides from note to note: each note opens it again without a click. On BASSE DOUCE, that has nothing up
     // there by itself, what is sharp (the wave's third difference) at the new note against the same with WAH at 0.
     {
@@ -2195,6 +2248,23 @@ void every_check(Checks &t) {
                 t.below("TRITURE: starts on the sixteenths", std::fmax(low.late, mid.late), 60);
                 t.below("TRITURE: no click", std::fmax(mid.sharp, top.sharp), 0.01);
                 t.below("TRITURE turned off: the song where it is", top.back, 1e-9);
+                // To the left: added to the song, its highs alone, well behind; off, the song where it is.
+                double song = 0.0, more = 0.0, lows = 0.0, low_of = 0.0;
+                for (int i = 0; i < kN; i++) in[i] = l[i] = r[i] = float(0.4 * std::sin(i * 0.0131) + 0.1 * std::sin(i * 0.61) * ((i / 3000) & 1));
+                Grinder g;
+                for (int i = 0; i + block <= kN; i += block)
+                    g.process(l + i, r + i, uint32_t(block), i < kN / 2 ? -127 : 0, float(i) / 24000.0f, 1.0f / 24000.0f, ring);
+                double back = 0.0;
+                for (int i = 0; i < kN; i++) {
+                    const double d = double(l[i]) - double(in[i]);
+                    if (i > kN / 2 + block) { back = std::fmax(back, std::fabs(d)); continue; }
+                    song += double(in[i]) * double(in[i]), more += d * d;
+                    low_of += 0.01 * (d - low_of), lows += low_of * low_of;
+                }
+                std::printf("  TRITURE added (%d): %.1f dB, its lows %.1f dB\n", block, 10.0 * std::log10(more / song), 10.0 * std::log10(lows / song));
+                t.check("TRITURE added: heard, behind the song", more > song * 1e-5 && more < song * 0.05);
+                t.below("TRITURE added: no lows of its own", lows, song * 0.001);
+                t.below("TRITURE added, off: the song where it is", back, 1e-9);
             }
         }
 

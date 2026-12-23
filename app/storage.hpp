@@ -16,6 +16,9 @@ uint32_t sound_file_bytes();
 bool save_wav(const char *name, const float *frames, uint32_t count, uint8_t *scratch);
 uint32_t load_wav(const char *name, float *out, uint32_t max, uint8_t *scratch);
 void forget_wav(const char *name);
+// The same WAV made in memory, wav_bytes(count) long: its frames from `from` on, n of them (the header with the first).
+uint32_t wav_bytes(uint32_t count);
+void wav_part(uint8_t *out, const float *frames, uint32_t count, uint32_t from, uint32_t n);
 
 // Writes a drum's sound (frames of floats) using scratch (sound_file_bytes() long). true if saved.
 bool save_sound(int row, const float *frames, uint32_t count, uint8_t *scratch);
@@ -37,6 +40,8 @@ void forget_slot(int slot, const char *const *names, int count);
 // bytes): true if copied; false if the file isn't there (the copy's own then deleted) or won't fit.
 const char *sound_file_name(int row);   // a drum's recorded sound: SON1.WAV to SON8.WAV
 bool copy_slot_file(int from, int to, const char *name, uint8_t *scratch, uint32_t max);
+// A file written whole into a song's folder (made if need be), the open song's or not; 0 bytes: deleted. true if done.
+bool save_slot_bytes(int slot, const char *name, const void *data, uint32_t bytes);
 // Another song's file read whole into data (exactly bytes long: true).
 bool read_slot_bytes(int slot, const char *name, void *data, uint32_t bytes);
 // A new folder for a song's export, made: <data folder>/EXPORT/M<song>_<n> <tempo>BPM, the first n (01-99) not taken. Its
@@ -88,6 +93,10 @@ public:
     // That file of the song is to hold these frames (they stay where they are, only changed with another mark); 0: deleted.
     void mark(const char *name, const float *frames, uint32_t count);
     bool pending() const { return count_ > 0; }
+    // What waits, one by one: a file's name, its frames, how many (0: to be deleted), and the number of its mark (another: changed).
+    struct Entry { char name[13]; const float *frames; uint32_t count, mark; };
+    int waiting() const { return count_; }
+    const Entry &waiting(int i) const { return entries_[i]; }
     // The next piece, if there is one and the card may be written (often: from update()).
     void step(bool may);
     // All that is left, at once, using scratch (sound_file_bytes() long); none begun after limit_ms.
@@ -101,7 +110,6 @@ public:
 private:
     static constexpr int kMost = 40;     // 8 drums, 3 voices, 8 loops, and each one's ETIREMENT and TRANSPOSE (shapes.hpp)
     static constexpr uint32_t kPiece = 8192;
-    struct Entry { char name[13]; const float *frames; uint32_t count; };
     void written(int32_t result);
     void let_go();
     void drop_first();
@@ -111,6 +119,7 @@ private:
 
     Entry entries_[kMost] = {};
     int count_ = 0;
+    uint32_t marks_ = 0;
     enaga::files::File file_;
     uint8_t *piece_ = nullptr;
     uint32_t at_ = 0;                    // frames of the first entry handed to the card

@@ -149,3 +149,12 @@ void easydaw_bent(const float *restrict x, float *restrict out, uint32_t n, floa
     *was = a;
     *is = b;
 }
+
+void easydaw_to_pcm(const float *restrict x, int16_t *restrict out, uint32_t n) {
+    for (uint32_t i = 0; i < n; i++) {
+        float v = x[i] * 32767.0f;
+        v = v > 32767.0f ? 32767.0f : v;
+        v = v < -32768.0f ? -32768.0f : v;
+        out[i] = (int16_t)(int32_t)v;
+    }
+}

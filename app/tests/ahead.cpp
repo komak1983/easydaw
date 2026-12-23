@@ -96,5 +96,29 @@ int main() {
     bool in_order = !alone.empty();
     for (uint32_t k = 0; k < alone.size(); k++) in_order = in_order && alone[k] == k;
     t.check("every tick once, in order", in_order);
+    // Near the limit, the main context late once by a block: it gets its lead back by leaving a job out, instead of playing every
+    // job after it by its second half only. Time in tenths of a block: audio() at each whole block, the main context between.
+    static Ahead d;
+    std::vector<uint32_t> late;
+    filed = 0;
+    int lost = 0, busy = 0;
+    for (int i = 0; i < 200; i++) {
+        d.audio_began(0);
+        file(d);
+        d.play(out);
+        lost += i > 12 && !heard() ? 1 : 0;
+        if (i == 60) busy += 25;                       // (away for two blocks and a half)
+        for (int tenth = 0; tenth < 10; tenth++) {
+            if (busy > 0) { busy--; if (busy == 0 && d.part() != 0) d.part_done(3 * kBlockCycles / 2 / kJobParts); continue; }
+            if (!d.pending()) continue;
+            d.take_lead(uint32_t(tenth) * (kBlockCycles / 10));
+            if (!d.pending()) continue;
+            for (uint32_t k = 0; k < d.next().tick_count; k++) late.push_back(d.next().ticks[k].tick);
+            for (float &x : d.next().out) x = 0.5f;
+            while (d.part() != kJobParts - 1) d.part_done(3 * kBlockCycles / 2 / kJobParts);
+            busy = 18;                                 // (1.9 blocks for a job of two, its own cost 1.5: the screen takes the rest)
+        }
+    }
+    t.check("late once near the limit: a few blocks, not every other one", lost > 0 && lost <= 6);
     return t.finish();
 }

@@ -94,8 +94,11 @@ tests on the device; replies to them are short and in simple French.
   `note_movement`/`record_note`), kept in `Pattern::page_mv_`; the page shown is `octave(track)` (`shown_page()` in app.cpp). What copies or moves steps
   takes the pages along (`copy_pages`). A voice is found by line and page (`voice_for`), no longer one per line; the caps on notes are unchanged.
 - VARIATION (MIDI B: FANTOMES TROUS HASARD HUMAIN; HUMAIN also ARPEGE's D): the sequencer's own hand on the steps (`play_steps`: `ghost_rows`, `left_out`,
-  `other_row`, `start_varied`), never the pads'; at 0 no dice is thrown. Its lanes come after all the strip's others (`kGhost`...; `widen_strip`, `widen_blocks`
+  `other_row`, `start_varied`), never the pads'; at 0 no dice is thrown. The drums: a pad held, its own (`kDrumVary`, `drum_vary`, the kit's added; read off the
+  pattern at its notes, not in `col_`), its HASARD a `shade_` (pitch, TIMBRE); the kit's HASARD only among `drum_used` ones (simon: never a sound the beat does without). Its lanes come after all the strip's others (`kGhost`...; `widen_strip`, `widen_blocks`
   read older files). A note's own length goes with it as `note_long_` (kept when it is filed). ECHO MIDI: every track but the LOOPER. Host test `variation`.
+- SWING (`swing.hpp`, simon): -25 wide (the off beat late) to 25 tight (every other 16th), in the song as 25 to 75; placed at each beat's start, so a knob turned
+  loses no step. The drums' own goes over it (`drum_swing`; MIDI A D): their notes wait or start from the step before, as DECALE (`drum_late`, `prefire`). Host test `swing`.
 - The movements under the playhead are kept side by side (`Groove::col_`, `sync_column`): the audio reads `moved_now(lane)`, never the
   pattern's tables. A new movement table joins `kCol*` (its writer goes through `set_moved`/`col_put`); code that changes tables
   wholesale calls `col_changed()`.
@@ -119,7 +122,7 @@ tests on the device; replies to them are short and in simple French.
 - Drums, voices and basses run at 24 kHz (`kRate` in `drums.cpp`/`voice.cpp`, `BassVoice::rate()`; drums/voices own SON/EQ with `half`), brought to 48 kHz by `up2` in `groove.cpp`;
   the drums' kit goes through PISTE left and right in one pass (`strip_sound(..., right)`).
 - Sounds are read by `enaga_sample_player_*` (`read_run`, the grains) away from a loop's seam and a sound's end; the hand loops only there.
-- `tools/build.py` stops on a GCC fault it finds in the linked code (an address bumped twice, `twice_bumped`; `docs/DEVELOPERS.md`): rewrite the
+- `tools/build.py` stops on a GCC fault it finds in the linked code (an address bumped twice, `twice_bumped`; a call that never comes back, `lost_returns`; `docs/DEVELOPERS.md`): rewrite the
   access it names (a pointer taken before the loop), never silence it. A sound nobody asked for that the host tests don't show: think compiler,
   run the real app in the emulator (breakpoints, `cpu.read`).
 - Measure in the emulator, block by block (scripts in the project files, `easydaw/tools/emu`; never commit them).

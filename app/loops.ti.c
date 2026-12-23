@@ -1467,13 +1467,17 @@ void easydaw_halve(float *restrict half, const float *restrict x, uint32_t h) {
     for (uint32_t i = 0; i < h; i++) half[i] = 0.5f * (x[2 * i] + x[2 * i + 1]);
 }
 
-// WAH: a singing low-pass + its band, mixed in. state = {w1, w2}.
-void easydaw_wah(float *restrict x, uint32_t n, float *restrict state, float g, float k, float a, float mix, float peak) {
-    float w1 = state[0], w2 = state[1];
-    const float ka = (k + g) * a, g2 = 2.0f * g;
+// WAH: a singing low-pass + its band (k: its damping; the low-pass keeps the body, the band its voice), mixed in. state =
+// {w1, w2}. The cutoff (g) and the mix glide across the block: by steps, a filter that sings clicks. a = 1 / (1 + g (g + k))
+// follows g by one Newton step a sample, so the two always go together (each glided straight, the filter could run away).
+void easydaw_wah(float *restrict x, uint32_t n, float *restrict state, float g, float g_to, float mix, float mix_to) {
+    const float k = 0.2f, peak = 2.5f * k, one = enaga_reciprocal((float)(n ? n : 1)), dg = (g_to - g) * one, dm = (mix_to - mix) * one;
+    float w1 = state[0], w2 = state[1], a = enaga_reciprocal(1.0f + g * (g + k));
     for (uint32_t i = 0; i < n; i++) {
-        const float v = x[i];
-        const float hp = (v * a - a * w2) - ka * w1;
+        g += dg, mix += dm;
+        a = a * (2.0f - a * (1.0f + g * (g + k)));
+        const float v = x[i], g2 = 2.0f * g;
+        const float hp = (v * a - a * w2) - ((k + g) * a) * w1;
         const float bp = g * hp + w1, lp = g * bp + w2;
         w1 += g2 * hp;                         // (= g hp + bp, w2 = g bp + lp: the shortest path)
         w2 += g2 * bp;

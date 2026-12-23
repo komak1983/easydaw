@@ -1941,8 +1941,9 @@ private:
         float on = 0.0f, steep_was = 0.0f, wb2_was = 0.0f;            // the filter heard (1) or left out, wide open (0): faded over a block
         float freq = 1.0f, reso = 0.0f, wl = 1.0f, wb = 0.0f, wh = 0.0f, side_l = 0.0f, side_r = 0.0f, lofi = 0.0f, lofi_was = 0.0f;
         float s3 = 0.0f, s4 = 0.0f, steep = 0.0f;     // the 24 dB second stage, its share (gliding)
-        float wah = 0.0f, wah_env = 0.0f, w1 = 0.0f, w2 = 0.0f;   // the bass's WAH: its mix, its sweep (1 as a note starts), its band-pass
+        float wah = 0.0f, wah_env = 0.0f, w1 = 0.0f, w2 = 0.0f, wah_g = 0.0f;   // the bass's WAH: its mix, its sweep (up to 1 as a note starts), its band-pass, its last cutoff (0: none)
         uint32_t wah_seen = 0;
+        bool wah_rising = false;
         float lofi_set = -1.0f;                       // (the tape as set last: LOFI's amount)
         enaga_delay_line late = {nullptr, 0, 0};
         bool late_cold = true;                         // (LARGEUR off: its late copy not kept)
@@ -1970,6 +1971,7 @@ private:
     // kFxMove (FLANGER, the bass's WAH), kFxFilter, kFxDrive (DISTO), kFxRadio, kFxLofi, kFxComp. track_fx: the order.
     enum : int { kFxCrunch = 1, kFxCrush = 2, kFxMove = 4, kFxFilter = 8, kFxDrive = 16, kFxRadio = 32, kFxLofi = 64,
                  kFxComp = 128, kFxAll = 255 };
+    void bass_wah(int track, float *mono, uint32_t n, bool half);   // (strip_sound's WAH)
     void strip_sound(int track, float *mono, uint32_t n, float *right = nullptr, int parts = kFxAll, bool half = false);   // right: the drums' kit, its right side
     void track_fx(int t, float *mono, uint32_t n);
     // track_fx in two: the first effects (CRUNCH ECRASE FLANGER/WAH FILTRE: half = at 24 kHz, on a track made there,

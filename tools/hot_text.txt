@@ -305,6 +305,8 @@ easydaw_fall
 easydaw_tape_read
 libgcc.a:_divmodsi4.o
 easydaw_punch
+_ZN7easydaw6Groove8bass_wahEiPfmb
+_ZL12enaga_tan_pif
 [step]
 _ZN7easydaw6Groove10start_stemEiib
 _ZN7easydaw6Groove7prefireEiiii

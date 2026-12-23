@@ -129,6 +129,30 @@ void every_check(Checks &t) {
         t.above("WAH: not much quieter", rms(out[1]), 0.4 * rms(out[0]));
     }
 
+    // WAH on a bass that glides from note to note: each note opens it again without a click. On BASSE DOUCE, that has nothing up
+    // there by itself, what is sharp (the wave's third difference) at the new note against the same with WAH at 0.
+    {
+        double sharp[2] = {};
+        for (int on = 0; on < 2; on++) {
+            enaga::clock::stop();
+            Groove g;
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_instrument(kBass, kBassSoft);
+            g.set_param(kBass, 0, kFx2, on ? 127 : 0);
+            g.hit(kBass, 0, 100);
+            run(g, 0.3);
+            for (int i = 0; i < 8; i++) {
+                const int row = i % 2 ? 0 : 3;
+                g.hit(kBass, row, 100), g.release(kBass, 3 - row);
+                const Buffer b = channel(run(g, 0.25 + 0.0037 * i), 0);
+                for (size_t q = 3; q < 4800; q++) sharp[on] = std::fmax(sharp[on], std::fabs(b[q] - 3.0 * b[q - 1] + 3.0 * b[q - 2] - b[q - 3]));
+            }
+        }
+        std::printf("  WAH, notes glided: sharpest %.5f, %.5f without\n", sharp[1], sharp[0]);
+        t.below("WAH: no click on a note glided to", sharp[1], 0.003);
+    }
+
     // ROBOT follows the sound's pitch: find_pitch on a buzz at 110, 220, 330 Hz, and nothing on noise.
     for (float hz : {110.0f, 220.0f, 330.0f}) {
         static float x[48000];

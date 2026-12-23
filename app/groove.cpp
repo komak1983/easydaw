@@ -638,9 +638,8 @@ bool Groove::has_movements(int track, int row) const {
 }
 
 bool Groove::has_movements(int track, int row, int p) const {
-    for (int st = 0; st < (track == kDrums ? kStepIds : kMaxSteps); st++)
-        if (movement(track, row, p, st) != kNoMovement) return true;
-    return false;
+    return any_moved(pat_->movement_[track][move_row(track, row, p)][p], kMaxSteps) ||
+           (track == kDrums && any_moved(pat_->ext_move_[row][p], kExtSteps));
 }
 
 int Groove::value(int track, int row, int p, int step, int page) const {

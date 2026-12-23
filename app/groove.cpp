@@ -46,7 +46,10 @@ Groove::Groove() {
         for (int p = 0; p < kParamCount; p++)
             for (int st = 0; st < kExtSteps; st++) pat_->ext_move_[r][p][st] = int8_t(kNoMovement);
     }
-    for (int s = 0; s < kSoundCount; s++) drums_[s].set_sound(Sound(s));
+    for (int s = 0; s < kSoundCount; s++) {
+        drums_[s].set_sound(Sound(s));
+        drums_[s].set_room(drum_ends_[s]), drums_over_[s].set_room(drum_ends_[kSoundCount + s]);
+    }
     for (int t = 0; t < kTrackCount; t++) {
         track_volume_[t] = kTrackVolumeStart;
         for (int w = 0; w < kMixCount; w++) clear_mix_movements(t, w);

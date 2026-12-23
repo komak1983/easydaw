@@ -19,7 +19,6 @@ using namespace enaga::dsp;
 constexpr float kRate = 0.5f * float(ENAGA_SAMPLE_RATE);
 constexpr float kTopHz = 0.45f * kRate;                 // (a filter's highest: under half the rate)
 constexpr uint32_t kBlock = kJobFrames / 2;     // a block's frames at that rate
-constexpr float kOffsetKeep = 0.993f * 0.993f;          // (what was 0.993 a frame at 48 kHz)
 
 // A drum, as an analog machine's circuits: times are seconds to fall to 1/e, levels about 0-1.
 struct Recipe {
@@ -167,11 +166,45 @@ float DrumVoice::random() {
     return float(int32_t(seed_)) * (1.0f / 2147483648.0f);
 }
 
+void DrumVoice::hush() {
+    amp_ = noise_amp_ = tail_amp_ = click_ = 0.0f;
+    res_level_[0] = res_level_[1] = res_level_[2] = 0.0f;
+    claps_left_ = 0;
+    playing_sample_ = false;
+}
+
+// Before a new hit or a cut: the next 5 ms of what sounds (with what an earlier cut left), faded out, kept in cut_.
+EASYDAW_STEP_CODE void DrumVoice::let_go() {
+    if (!cut_ || !active()) return;
+    float left[kCut];
+    enaga_clear(left, kCut);
+    render_add(left, kCut);
+    for (int i = 0; i < kCut; i++) {
+        const float u = float(kCut - i) * (1.0f / float(kCut + 1));
+        cut_[i] = left[i] * (u * u * (3.0f - 2.0f * u));
+    }
+    cut_at_ = 0;
+}
+
+void DrumVoice::add_cut(float *out, uint32_t frames) {
+    const int left = kCut - cut_at_, n = int(frames) < left ? int(frames) : left;
+    const float *const from = cut_ + cut_at_;
+    enaga_add(out, from, n);
+    cut_at_ += n;
+}
+
+void DrumVoice::ramp_lift(float *x, uint32_t frames) {
+    const float step = (1.0f - lift_) * (1.0f / float(kBlock));
+    easydaw_ramp(x, frames, lift_, step);
+    lift_ = frames >= kBlock ? 1.0f : lift_ + step * float(frames);
+}
+
 EASYDAW_STEP_CODE void DrumVoice::trigger(float velocity, float ratio, float length, float filter, float envelope, float timbre, float noise,
                         float variation, float drive, float click, float drop) {
-    offset_ += last_;                      // (what still rings is carried on, fading, so the wave never jumps)
-    last_ = 0.0f;
-    playing_kit_ = kit_;
+    if (audible()) let_go();               // (what still rings goes on, fading, under the new hit)
+    else cut_at_ = kCut;
+    lift_ = 1.0f;
+    playing_kit_ = kit_, playing_sound_ = sound_;
     const Recipe &r = kRecipes[kit_][sound_];
     velocity_ = velocity;
     timbre_ = clamp(timbre, 0.0f, 1.0f);
@@ -198,7 +231,8 @@ EASYDAW_STEP_CODE void DrumVoice::trigger(float velocity, float ratio, float len
     if (playing_sample_) {
         position_ = 0.0f;
         end_ = float(frames - 1) * clamp(length, 0.0f, 1.0f);
-        amp_ = noise_amp_ = tail_amp_ = click_ = 0.0f;
+        hush();
+        playing_sample_ = true;
         return;
     }
     // DOSE BRUIT up: more noise against the body, not a louder hit (up to 9.5 dB on a hat, all noise): 3 dB at most.
@@ -270,10 +304,14 @@ void DrumVoice::render_sample(float *out, uint32_t frames) {
     const float fade = 960.0f * ratio_;   // 20 ms of output before the end (in the sound's frames)
     const float step = ratio_ * (float(ENAGA_SAMPLE_RATE) / kRate);   // (the sound at 48 kHz, played at kRate)
     if (position_ >= end) { playing_sample_ = false; return; }
-    float st[5] = {position_, lp1_, lp2_, offset_, last_};   // (loops.ti.c; it stops at the end)
-    playing_sample_ = easydaw_drum_sample(out, sample_, frames, st, step, end, 1.0f / (fade > 1e-6f ? fade : 1e-6f), fade,
-                                          velocity_, lp_g_, kOffsetKeep) != 0;
-    position_ = st[0], lp1_ = st[1], lp2_ = st[2], offset_ = st[3], last_ = st[4];
+    float st[3] = {position_, lp1_, lp2_};   // (loops.ti.c; it stops at the end)
+    float x[ENAGA_BLOCK_FRAMES];
+    const bool lifted = lift_ != 1.0f;
+    if (lifted) enaga_clear(x, int(frames));
+    playing_sample_ = easydaw_drum_sample(lifted ? x : out, sample_, frames, st, step, end, 1.0f / (fade > 1e-6f ? fade : 1e-6f), fade,
+                                          velocity_, lp_g_) != 0;
+    if (lifted) ramp_lift(x, frames), enaga_add(out, x, int(frames));
+    position_ = st[0], lp1_ = st[1], lp2_ = st[2];
 }
 
 // The body's loop: its state and the block's values. Per frame the pitch is base + pitch x bend turns.
@@ -333,7 +371,7 @@ static void body_sines(float *out, int n, BodyState &s) {
 
 // The fades of the drum as it plays now (see keeps_): out of line, run once a hit at most.
 EASYDAW_STEP_CODE __attribute__((noinline)) void DrumVoice::set_keeps() {
-    const Recipe &r = kRecipes[playing_kit_][sound_];
+    const Recipe &r = kRecipes[playing_kit_][playing_sound_];
     const float shorter = 1.0f / ratio_, longer = length_ * shorter;
     keeps_.recipe = &r, keeps_.ratio = ratio_, keeps_.length = length_;
     keeps_.shorter = shorter;
@@ -349,10 +387,11 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
             render_add(out + done, frames - done < ENAGA_BLOCK_FRAMES ? frames - done : ENAGA_BLOCK_FRAMES);
         return;
     }
+    if (cut_at_ < kCut) add_cut(out, frames);
     if (playing_sample_) { render_sample(out, frames); return; }
     if (!active()) return;
     sweep_filter(frames);
-    const Recipe &r = kRecipes[playing_kit_][sound_];
+    const Recipe &r = kRecipes[playing_kit_][playing_sound_];
     const int n = int(frames);
     // A higher pitch plays faster, as a sample would: frequencies up, times shorter. DUREE: longer.
     if (keeps_.recipe != &r || keeps_.ratio != ratio_ || keeps_.length != length_) set_keeps();
@@ -536,7 +575,8 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
     click_ = click;
     age_ += frames;
 
-    // Driven (TECHNO), DISTO (never louder), the low-pass (FILTRE, ENVELOPPE), and the fade of what was cut.
+    if (lift_ != 1.0f) ramp_lift(body, frames);
+    // Driven (TECHNO), DISTO (never louder), the low-pass (FILTRE, ENVELOPPE).
     if (playing_kit_ == 1) { enaga_soft_clip_buffer(body, n, 1.7f); enaga_scale(body, n, 0.8f); }
     if (drive_ > 0.0f && n > 0) {                      // DISTO SON, no louder than without (a soft hat came out 6 dB up)
         const float before = easydaw_energy(body, uint32_t(n));
@@ -552,14 +592,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
         easydaw_one_pole(body, uint32_t(n), &p2.y, lp_g_);
         lp1_ = p1.y, lp2_ = p2.y;
     }
-    float offset = offset_;
-    if (offset == 0.0f) {
-        enaga_add(out, body, n);
-    } else {
-        offset = easydaw_add_offset(out, body, uint32_t(n), offset, kOffsetKeep);   // (loops.ti.c)
-    }
-    last_ = body[n - 1];
-    offset_ = offset < 1e-5f && offset > -1e-5f ? 0.0f : offset;
+    enaga_add(out, body, n);
 }
 
 }  // namespace easydaw

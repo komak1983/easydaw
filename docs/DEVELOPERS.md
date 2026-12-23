@@ -372,6 +372,11 @@ wave compared with the steady sound's) and by automations' far jumps:
 - A level measured to bring a drive back must follow at once while the drive moves: slower, it lets a peak through.
 - Recording over an automation: write the hand's value on the step to come too (`keep_ahead`), before the audio reads it.
 
+A voice hit again while it still sounds: carrying its last value on and fading that to 0 (3 ms) takes the jump away, but
+adds a thump under 150 Hz. Nothing on a kick; on a hat, a cymbal, a triangle, which have no lows to hide it, it is a click (30 of
+EasyDAW's 48 drums, up to 28 dB over the sound's own lows). Carry the sound itself: work out its next 5 ms at the new hit,
+fade them, play them under it (`DrumVoice::let_go`). Keep that buffer out of the voice, which every block reads.
+
 ## Encoders: one detent an event, accelerate by the time between detents
 
 What Enaga sends (measured on the unit with EasyDAW's journal, December 2026): `on_encoder(encoder, delta)` comes

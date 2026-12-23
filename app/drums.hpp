@@ -29,6 +29,10 @@ constexpr int kDrumKits = 6;
 class DrumVoice {
 public:
     void set_sound(Sound sound) { sound_ = sound; }
+    // Where it keeps the end of a sound that a new hit or a cut stops: kCut floats, its own, given once. Apart from the
+    // voice, which every block reads: 16 of them side by side with it cost a point of load in the cache.
+    static constexpr int kCut = 128;       // (5 ms at 24 kHz)
+    void set_room(float *room) { cut_ = room; }
     // The kit its synthesized sound comes from (0 BATTERIE, 1 TECHNO, 2 BIP, 3 ANALOG, 4 PERCUS, 5 NATURE; kDrumKits of them).
     void set_kit(int kit) { kit_ = kit >= 0 && kit < kDrumKits ? kit : 0; }
     // A recorded sound to play instead of the synthesized one, while *length is above 0 (the main context sets it
@@ -48,11 +52,12 @@ public:
                  float drop = 0.0f);
     // The same hit, firmer: a pad that touched lightly and then landed (its second press merged into the first).
     void lift(float k) {
-        offset_ += last_ * (1.0f - k);         // (the wave goes on from where it is, the step fades in ~3 ms: no click)
+        if (k <= 0.0f) return;
+        lift_ /= k;                            // (from as loud as it was, firmer within ~3 ms: no click)
         velocity_ *= k, amp_ *= k, noise_amp_ *= k, tail_amp_ *= k, click_ *= k;
         for (int m = 0; m < kModes; m++) res_level_[m] *= k, res_y1_[m] *= k, res_y2_[m] *= k;
     }
-    void choke() { offset_ += last_; last_ = 0.0f; amp_ = 0.0f; res_level_[0] = res_level_[1] = res_level_[2] = 0.0f; noise_amp_ = 0.0f; click_ = 0.0f; playing_sample_ = false; }   // the open hat, when the closed one plays
+    void choke() { let_go(); hush(); }         // the open hat, when the closed one plays
     void render_add(float *out, uint32_t frames);
     // Still heard (the pad's LED): louder than about -50 dB; active() keeps going down to -80 dB, for the sound.
     bool audible() const {
@@ -60,12 +65,13 @@ public:
         return playing_sample_ || res_level_[0] > e || res_level_[1] > e || res_level_[2] > e || amp_ > e || noise_amp_ > e || tail_amp_ > e;
     }
     bool active() const {
-        return playing_sample_ || res_level_[0] > 1e-4f || res_level_[1] > 1e-4f || res_level_[2] > 1e-4f || amp_ > 1e-4f || noise_amp_ > 1e-4f || tail_amp_ > 1e-4f || click_ > 1e-4f || offset_ > 1e-4f || offset_ < -1e-4f;
+        return playing_sample_ || res_level_[0] > 1e-4f || res_level_[1] > 1e-4f || res_level_[2] > 1e-4f || amp_ > 1e-4f || noise_amp_ > 1e-4f || tail_amp_ > 1e-4f || click_ > 1e-4f || cut_at_ < kCut;
     }
 
 private:
     Sound sound_ = kKick;
     int kit_ = 0, playing_kit_ = 0;       // the kit chosen; the one the sound playing comes from
+    Sound playing_sound_ = kKick;         // (and which of its sounds: a pad's changed while it rings)
     float velocity_ = 1.0f, ratio_ = 1.0f, length_ = 1.0f;
     float lp_g_ = 0.0f;                    // the low-pass's coefficient; 0 when open
     float lp_hz_ = 0.0f, env_amount_ = 0.0f, env_ = 0.0f;   // ENVELOPPE: the low-pass's own, its amount, how far gone
@@ -90,7 +96,15 @@ private:
     int claps_left_ = 0;                   // the clap's bursts still to come
     uint32_t seed_ = 0x2545F491u, click_seed_ = 0x9E3779B9u;
     float click_last_ = 0.0f;
-    float last_ = 0.0f, offset_ = 0.0f;    // the last output, and what a cut or a new hit leaves of it (fades in ~3 ms: no click)
+    // What a new hit or a cut leaves of the old sound: the sound itself, worked out a little further and faded (5 ms).
+    // (Its last value alone, faded to 0, was a thump under 150 Hz: nothing on a kick, a click on a cymbal.)
+    float *cut_ = nullptr;                 // (set_room's)
+    int cut_at_ = kCut;                    // where it is played; kCut: nothing left
+    float lift_ = 1.0f;                    // lift(): the level it comes from, of the new one
+    void let_go();
+    void add_cut(float *out, uint32_t frames);
+    void ramp_lift(float *x, uint32_t frames);
+    void hush();                           // all of it silent (but cut_)
     uint32_t age_ = 0;                     // frames since the hit
     // The resonator's modes (two-pole, as the piano's partials): coefficients, state, level now, its fall (log).
     static constexpr int kModes = 3;

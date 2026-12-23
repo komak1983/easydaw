@@ -110,7 +110,7 @@ Let go of the `STEP`: done. `CLR` while you hold it clears the step's settings, 
 | Group | Drums | KEY, LOOPER | Bass | Piano, Pad | SPLIT |
 |---|---|---|---|---|---|
 | **A NOTES** | PITCHES, LENGTHS, VELOS, SWING | PITCHES, LENGTHS, VELOS, PITCH | PITCHES, LENGTHS, VELOS, PITCH | PITCHES, LENGTHS, VELOS, PITCH | PITCHES, LENGTHS, VELOS, PITCH |
-| **B VARIATION** (piano, pad: **ARPEGGIO**) | GHOSTS, GAPS, RANDOM, HUMAN | GHOSTS, GAPS, RANDOM, HUMAN | GHOSTS, GAPS, RANDOM, HUMAN | ARPEGGIO, ARP OCTAVE, ARP RATE, HUMAN | GHOSTS, GAPS, RANDOM, HUMAN |
+| **B VARIATION** (piano, pad: **ARPEGGIO**) | GHOSTS, GAPS, RANDOM, HUMAN | KEY: GHOSTS, GAPS, RANDOM, HUMAN; LOOPER: REVERSE TURN, GAPS, RANDOM, STUTTER TURN | GHOSTS, GAPS, RANDOM, HUMAN | ARPEGGIO, ARP OCTAVE, ARP RATE, HUMAN | GHOSTS, GAPS, RANDOM, HUMAN |
 | **C MIDI ECHO** (LOOPER: **PLAYBACK**) | TIMES, EVERY, STAYS LOUD | KEY: TIMES, EVERY, STAYS LOUD; LOOPER: SPEED, REVERSE, STUTTER, ROBOT | TIMES, EVERY, STAYS LOUD | TIMES, EVERY, STAYS LOUD | TIMES, EVERY, STAYS LOUD |
 | **D CHANS** | CHAN OUT, CHAN IN, CLOCK OUT, CLOCK IN | CHAN OUT, CHAN IN, CLOCK OUT, CLOCK IN | CHAN OUT, CHAN IN, CLOCK OUT, CLOCK IN | CHAN OUT, CHAN IN, CLOCK OUT, CLOCK IN | CHAN OUT, CHAN IN, CLOCK OUT, CLOCK IN |
 
@@ -122,7 +122,8 @@ Let go of the `STEP`: done. `CLR` while you hold it clears the step's settings, 
   - `GHOSTS`: ghost notes, very soft and short, on the empty steps right next to the notes of the same row. On the bass, they wait for the previous note to end.
   - `GAPS`: notes are left out now and then, up to 6 in 10; the first beat of the bar is left out 4 times less often.
   - `RANDOM`: another pad plays instead. Drums: only a sound that already has notes in your beat, of the same family if there is one (hat for hat; snare, clap or rim; tom for tom), never in place of the kick. Bass, KEY: a neighbouring note of the scale. SPLIT: another slice. LOOPER: another loop.
-  - `HUMAN`: each note's velocity and length change a little (LOOPER: the velocity only).
+  - `HUMAN`: each note's velocity and length change a little.
+  - LOOPER: `REVERSE TURN` and `STUTTER TURN` in place of `GHOSTS` and `HUMAN`. Now and then a loop plays one turn backwards, or one turn that stutters; the further the knob, the more often.
   - Drums: nothing held, the whole kit varies; with a **pad held**, that sound only, and no other pad plays in its place. Its `RANDOM` then changes its pitch and its tone from one hit to the next. The two add up (except `RANDOM`, where each does its own).
 - `HUMAN` on a piano or pad sound: the same, with or without an arpeggio. With an arpeggio, past half way, accidents as well: a note skipped, doubled, or played in another octave.
 - `MIDI ECHO` (every track but the LOOPER) plays the notes themselves again (the delay repeats the sound): how many `TIMES`, `EVERY` how many steps (from 1 to 16; left of `1 STEP`, a part of a step, for a very tight echo: `1/2 P` to `1/16 P`, which is 8 milliseconds at 120); `STAYS LOUD`: each repeat is softer than the one before. At 0, the normal fall; to the left the echo dies away faster; to the right, slower, and fully right they stay as loud as the note. The echo comes after what you play: a repeat of a note still sounding is always heard, another note's only if there is room, and never in place of a real note.
@@ -175,7 +176,7 @@ On the drums, it sets the whole kit, over each sound's own settings (shown as `+
 | **C ENVELOPE** | CLICK ATTACK, PITCH DROP, ENVELOPE, SUSTAIN | ATTACK, RELEASE, SLAP, GLIDE | ATTACK, RELEASE, DECAY, HARDNESS | ATTACK, RELEASE, PARTIALS, HARDNESS | ATTACK, RELEASE, SCRATCH, PITCH DROP | ATTACK, RELEASE, SCRATCH, GLIDE | ATTACK, RELEASE, SCRATCH, TAPE STOP |
 | **D WAVE** | SHAPE, SND DIST, SND CRUNCH, WRECK | SHAPE, OSC DIST, PULSE WIDTH, RESONANCE | HAMMER, BODY, SUSTAIN, INHARMONIC | BREATH, VOWEL, EVOLVE, RESONANCE | REVERSE, VARIATION, STUTTER, SLOWDOWN | GRAINS, GRAIN SIZE, CLOUD, CLOUD TUNE | REVERSE, STUT ENV, STUTTER, SLOWDOWN |
 
-- On `SPLIT`, `KEY` and `LOOPER`, a **pad held** + a knob turned = that pad only; nothing held = the whole track. Each pad can have its own:
+- On `SPLIT`, `KEY` and `LOOPER`, a **pad held** + a knob turned = that pad only; nothing held = the whole track (except `START` and `END` on `SPLIT` and the `LOOPER`, and `REVERSE` on `SPLIT`: the last pad touched, because each pad has its own sound). Each pad can have its own:
   - on all three: `REVERSE`, `START`, `END`, `ATTACK` and `RELEASE`;
   - `SPLIT`: `ROBOT`, `ROBOT VOX`, `PITCH DROP`, `VARIATION`, `STUTTER` and `SLOWDOWN`;
   - `KEY`: `GRAINS`, `GRAIN SIZE`, `CLOUD`, `CLOUD TUNE`, `GLIDE` and `VARIATION`;
@@ -241,7 +242,7 @@ The third stage: what happens to the sound after the instrument. The menu is **t
 - **DYNAMICS**: `PUMP` = the track dips at each kick then comes back up. `PUNCH` (drums): to the right the attacks snap, to the left they soften (brushes). `CHOP` = the sound restarts in rhythm (half, quarter, eighth, sixteenth, 1/32): in the middle, nothing; to the right, on the beat; to the left, off the beat; the further from the middle, the faster. The name under the knob says which side you are on. `AUTOPAN` = the sound goes from left to right and back.
 - **DIRT**: `LOFI` = a cassette up to the middle, a small radio beyond. `CRUNCH` = a guitar fuzz pedal: the lows stay clean, the rest is pushed hard, at the same volume (on the drums, `WRECK` chokes it like a dying battery).
 - **Drums**: the same rule in every menu and on A-D: a `STEP` held = that step, a **pad held** = that sound only, nothing held = the whole kit (over what each sound has of its own). At the top of the screen, the sound's name when you set a single sound, the kit's when you set all the drums. In the pencil (`F8`), touching a pad chooses its sound.
-- **KEY**: the same for `REVERSE`, `START` and `END`: the whole track, or **pad held** + knob turned = that pad only. Turned afterwards with no pad, `START` and `END` move together and each pad keeps its offset; `REVERSE` sets every pad the same. On `SPLIT` and the `LOOPER`, where each pad has its own sound, these three set the last pad touched.
+- **KEY**: turned with no pad held, `START` and `END` move on all the pads at once and each keeps its offset; `REVERSE` sets every pad the same.
 - The other settings (`UNISON`, `TREMOLO`, `SCRATCH`, all of `TRACK`'s) apply to the whole track. If you turn one with a pad held, the screen says so: `WHOLE TRACK`.
 
 ### The order of the effects
@@ -430,7 +431,7 @@ Not touched: `TIME STRETCH`, `TRANSPOSE` and `MODE` of the recorded sounds (`F8`
 | a pad | `STOP` / `PLAY` | pauses its note / brings it back (LOOPER: the loop, which comes back in place) |
 | a pad | `CLR` | a question: `OK` = that pad to its default, `CLR` again = delete its notes (nothing in `GLOBAL` or `F8`, where you do not see them) |
 | a pad | `REC` | voices: records that pad (LOOPER: its loop) |
-| a pad | a knob turned | drums: that sound only |
+| a pad | a knob turned | drums, `SPLIT`, `KEY`, `LOOPER`: that pad only |
 | a `TRK` | `STOP` / `PLAY` | mutes that track / brings it back, from any screen |
 | a `TRK` | `CLR` | all that track's settings to their defaults, after a question; its notes stay |
 | a `STEP` | `▲ / ▼`, `◀ / ▶` | the note a semitone higher / lower, its length |

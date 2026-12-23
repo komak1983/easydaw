@@ -66,7 +66,7 @@ The first stage: which notes, when, how hard. Nothing here changes the sound its
 
 - **The 8 lower pads** play the chosen track and respond to how hard you hit them (instruments: always in the scale, no wrong notes). A pad lights up brightly as its note starts and stays lit while it sounds. The black `OCTAVE − / +` keys change the pads' octave, on the track's screen and in `F8` (on the drums: see steps 17 to 64 of a stretched row).
 - **An open hi-hat played on its pad** rings over the sequence: the sequence's closed hats do not cut it, only a closed hat played on its pad does. Inside the sequence, each closed hat cuts the open one, as always (also for an open hat recorded with `REC`, from the next round on).
-- **The octave pages** (piano and pad sounds): `OCTAVE − / +` also changes the sequence's page. There are 5, one per octave; the small ladder at the bottom right says which one is shown. All the pages play together, and you only edit the one you see. So a single row can hold a drone on one page and short notes two octaves higher, each with its own length and velocity.
+- **The octave pages** (piano and pad sounds): `OCTAVE − / +` also changes the sequence's page. There are 5, one per octave; at the bottom right, the octave's number between the two keys that change it, and a small ladder, say which one is shown. All the pages play together, and you only edit the one you see. So a single row can hold a drone on one page and short notes two octaves higher, each with its own length and velocity.
   - On the screen, a line above a step: another note, one page higher; two lines: two pages higher or more. Below, the same downwards. The lines show the nearest note.
   - The 16 `STEP` keys: green = a note on this page, yellow = another octave also plays on this step, very dim yellow = a note, but on another page.
   - `CLR` once clears the row on the page shown; `CLR` held, the whole bar, on every page (after a question).
@@ -216,7 +216,7 @@ The third stage: what happens to the sound after the instrument. The menu is **t
 
 | Group | A | B | C | D |
 |---|---|---|---|---|
-| **A FILTER** | FILTER (instruments: CUTOFF) | ENVELOPE | TYPE | RESO |
+| **A FILTER** | FILTER | ENVELOPE | TYPE | RESO |
 | **B SPACE** | > REVERB (voices: BLUR) | > DELAY | FLANGER | WIDTH |
 | **C DYNAMICS** | COMPRESS | PUMP (drums: PUNCH) | CHOP | AUTOPAN |
 | **D DIRT** | DIST | CRUSH | LOFI | CRUNCH |
@@ -243,7 +243,7 @@ In short: the heavy grain (`CRUNCH`, `CRUSH`), the `FLANGER` and the basses' `WA
 
 ### The 4 knobs ready to play
 
-Outside the menus, knobs A-D already have 4 settings, with the same roles on every track: **A the filter** (the brightness on the pianos), **B what moves**, **C the shape of the note** (basses: the filter's resonance), **D the sound's star**. They change nothing until you turn them, and they follow the chosen instrument. (On the instruments, `FILTER` is shown as `CUTOFF`.)
+Outside the menus, knobs A-D already have 4 settings, with the same roles on every track: **A the filter** (the brightness on the pianos), **B what moves**, **C the shape of the note** (basses: the filter's resonance), **D the sound's star**. They change nothing until you turn them, and they follow the chosen instrument.
 
 | Sound | A | B | C | D |
 |---|---|---|---|---|

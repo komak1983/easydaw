@@ -66,7 +66,7 @@ Le premier étage : quelles notes, quand, à quelle force. Rien ici ne change le
 
 - **Les 8 pads du bas** jouent la piste choisie, sensibles à la force (instruments : toujours dans la gamme, pas de fausse note). Un pad s'allume fort au début de la note et reste allumé tant qu'elle sonne. Les touches noires `OCTAVE − / +` changent l'octave des pads, sur l'écran de la piste et dans `F8` (sur la batterie : voir les pas 17 à 64 d'une ligne étirée).
 - **Le charley long joué au pad** sonne par-dessus la séquence : ses charleys courts ne le coupent pas, seul un charley court joué au pad le coupe. Dans la séquence, chaque charley court coupe le long, comme toujours (aussi pour un charley long enregistré avec `REC`, dès le tour suivant).
-- **Les pages d'octave** (piano et nappe) : `OCTAVE − / +` change aussi la page de la séquence. Il y en a 5, une par octave ; la petite échelle en bas à droite dit laquelle est affichée. Toutes les pages jouent ensemble, on ne modifie que celle qu'on voit. Une même ligne peut donc tenir un bourdon sur une page et des notes courtes deux octaves plus haut, chacune avec sa durée et sa force.
+- **Les pages d'octave** (piano et nappe) : `OCTAVE − / +` change aussi la page de la séquence. Il y en a 5, une par octave ; en bas à droite, le numéro de l'octave entre les deux touches qui le changent, et une petite échelle, disent laquelle est affichée. Toutes les pages jouent ensemble, on ne modifie que celle qu'on voit. Une même ligne peut donc tenir un bourdon sur une page et des notes courtes deux octaves plus haut, chacune avec sa durée et sa force.
   - Sur l'écran, un trait au-dessus d'un pas : une autre note, une page plus haut ; deux traits : deux pages plus haut ou davantage. En dessous, pareil vers le bas. Les traits montrent la note la plus proche.
   - Les 16 `STEP` : vert = une note dans cette page, jaune = une autre octave joue aussi sur ce pas, jaune très faible = une note, mais sur une autre page.
   - `CLR` une fois efface la ligne sur la page affichée ; `CLR` tenu, toute la mesure, toutes les pages (après une question).
@@ -216,7 +216,7 @@ Le troisième étage : ce qui arrive au son après l'instrument. Le menu est **l
 
 | Groupe | A | B | C | D |
 |---|---|---|---|---|
-| **A FILTRE** | FILTRE (instruments : FREQUENCE) | ENVELOPPE | TYPE | RESO |
+| **A FILTRE** | FILTRE | ENVELOPPE | TYPE | RESO |
 | **B ESPACE** | > REVERB (voix : FLOU) | > DELAI | FLANGER | LARGEUR |
 | **C DYNAMIQUE** | COMPRESSE | POMPE (batterie : PUNCH) | HACHE | AUTOPAN |
 | **D SALE** | DISTO | ECRASE | LOFI | CRUNCH |
@@ -243,7 +243,7 @@ En bref : le grain fort (`CRUNCH`, `ECRASE`), le `FLANGER` et le `WAH` des basse
 
 ### Les 4 boutons prêts à jouer
 
-Hors menu, les boutons A-D ont déjà 4 réglages, les mêmes rôles sur toutes les pistes : **A le filtre** (la brillance sur les pianos), **B ce qui bouge**, **C la forme de la note** (basses : la résonance du filtre), **D la vedette du son**. Ils ne changent rien tant qu'on ne les tourne pas, et ils suivent l'instrument choisi. (Sur les instruments, `FILTRE` s'affiche `FREQUENCE`.)
+Hors menu, les boutons A-D ont déjà 4 réglages, les mêmes rôles sur toutes les pistes : **A le filtre** (la brillance sur les pianos), **B ce qui bouge**, **C la forme de la note** (basses : la résonance du filtre), **D la vedette du son**. Ils ne changent rien tant qu'on ne les tourne pas, et ils suivent l'instrument choisi.
 
 | Son | A | B | C | D |
 |---|---|---|---|---|

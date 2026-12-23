@@ -3584,17 +3584,17 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const Tra
     const float comp_was = st.comp;
     const float ca = parts & kFxComp ? glide(st.comp, c) : 0.0f, da = parts & kFxDrive ? glide(st.drive, d) : 0.0f;
     const float ra = parts & kFxRadio ? glide(st.radio, r) : 0.0f;
-    // DISTO and ECRASE measured against the sound's own level (simon: on the softer tracks, the Rhodes, the basses, they
-    // were hardly heard): a soft sound driven harder and cut in fewer steps, up to 6 times; a loud one as before. The
-    // level measured in the first of the two calls (ECRASE's, before the filter), DISTO's later one using it.
-    if ((parts & kFxCrush) && (d > 0 || e > 0))
+    // DISTO measured against the sound's own level (simon: on the softer tracks, the Rhodes, the basses, it was hardly heard):
+    // a soft sound driven harder, up to 6 times; a loud one as before. The level measured in the first of the two calls
+    // (ECRASE's, before the filter), DISTO's later one using it. ECRASE goes by a level of its own, below.
+    if ((parts & kFxCrush) && d > 0)
         st.lvl += slow * (enaga::dsp::sqrt(easydaw_energy(mono, n) / float(n ? n : 1)) - st.lvl);
     if (ca == 0.0f && da == 0.0f && e == 0 && ra == 0.0f) {   // (ECRASE just turned off: its last block below)
         if (parts & kFxDrive) st.d_gain = -1.0f, st.d_mem[0] = st.d_mem[1] = 0.0f;
         if (!(parts & kFxCrush) || st.crushed == 0) return;
     }
     float lift = 1.0f;
-    if (da > 0.0f || e > 0) {
+    if (da > 0.0f) {
         lift = st.lvl > 0.3f / 6.0f ? 0.3f / st.lvl : 6.0f;
         lift = lift < 1.0f ? 1.0f : lift;
     }
@@ -3640,23 +3640,32 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const Tra
         const bool turning = (e > 0) != (st.crushed > 0);
         float dry[kRenderFrames];
         if (turning) copy_sound(dry, mono, n);
-        const float amount = float(e > 0 ? e : st.crushed) * (1.0f / float(kSoundMax));
-        const int hold_48 = 1 + int(amount * amount * 24.0f), hold = half ? (hold_48 + 1) / 2 : hold_48;
-        // Only above about 150 Hz (simon: on the bass it reacted to the lows, strangely): the lows taken apart, kept
-        // clean, given back after; the level that makes a soft sound crushed harder is the highs' own.
-        float lows[kRenderFrames];
-        enaga_one_pole lp = {st.c_low};
-        easydaw_one_pole_to(mono, lows, uint32_t(n), &lp.y, half ? 0.0385f : 0.0194f);
-        st.c_low = lp.y - lp.y == 0.0f ? lp.y : 0.0f;
-        enaga_mix(mono, lows, int(n), -1.0f);
-        st.c_lvl += slow * (enaga::dsp::sqrt(easydaw_energy(mono, n) / float(n ? n : 1)) - st.c_lvl);
-        float c_lift = st.c_lvl > 0.2f / 6.0f ? 0.2f / st.c_lvl : 6.0f;
-        c_lift = c_lift < 1.0f ? 1.0f : c_lift;
-        const float steps = enaga::dsp::exp2(11.0f - 8.0f * amount) / c_lift, inv = 1.0f / steps;
-        int32_t count = st.count;                      // (a new value every hold samples, held between)
-        st.held = easydaw_crush(mono, n, st.held, &count, hold, steps, inv);
-        st.count = count;
-        enaga_mix(mono, lows, int(n), 1.0f);
+        const float amount = float(e > 0 ? e : st.crushed) * (1.0f / float(kSoundMax)), cube = amount * amount * amount;
+        // Fewer samples, smoothly: down to about 3.5 kHz at the top.
+        const float hold = 1.0f + (half ? 6.0f : 13.0f) * cube, open = amount < 0.125f ? 1.0f - 8.0f * amount : 0.0f;
+        // Only above about 150 Hz (simon: on the bass it reacted to the lows, strangely): the lows kept clean, and a fifth of the
+        // rest. The steps go by the sound's own level, a soft one crushed as a loud one, no more: a set size cut a soft sound to
+        // nothing past the middle (simon). 64 steps to the level, down to one.
+        const float loud = st.c_lvl > 0.0005f ? st.c_lvl : 0.0005f;
+        float steps = enaga::dsp::exp2(6.0f - 6.0f * amount) / loud;
+        steps = steps > 4096.0f ? 4096.0f : steps;
+        constexpr float kClean = 0.2f;
+        const float inv = 1.0f / float(n ? n : 1);
+        if (st.crushed == 0) st.c_gain = 1.0f - kClean, st.c_in = st.c_out = 0.0f;
+        // Its level kept: what is held as loud as what came in, measured block after block, gliding.
+        float want = st.c_out > 1e-9f ? enaga::dsp::sqrt(st.c_in / st.c_out) : 1.0f;
+        want = (1.0f - kClean) * (want < 0.7f ? 0.7f : want > 2.5f ? 2.5f : want);
+        const float set[7] = {half ? 0.0385f : 0.0194f, 1.0f - (1.0f - open) * enaga::dsp::exp2(-3.6f / hold), steps, 1.0f / steps, kClean, st.c_gain, (want - st.c_gain) * inv};
+        float mem[3] = {st.c_low, st.c_dark, st.held}, sums[2];
+        int32_t count = st.count;
+        easydaw_crush(mono, n, mem, &count, int32_t(hold * 4096.0f), set, sums);   // (loops.ti.c)
+        st.c_gain = want;
+        const bool good = mem[0] - mem[0] == 0.0f && mem[1] - mem[1] == 0.0f && sums[0] - sums[0] == 0.0f && sums[1] - sums[1] == 0.0f;
+        st.c_low = good ? mem[0] : 0.0f, st.c_dark = good ? mem[1] : 0.0f, st.held = good ? mem[2] : 0.0f, st.count = count;
+        if (good) {
+            st.c_lvl += slow * (enaga::dsp::sqrt(sums[0] * inv) - st.c_lvl);
+            st.c_in += slow * (sums[0] - st.c_in), st.c_out += slow * (sums[1] - st.c_out);
+        }
         if (turning) cross_in(mono, dry, n, e > 0);
         st.crushed = int16_t(e);
     }

@@ -1288,19 +1288,31 @@ void easydaw_eq(float *restrict x, uint32_t n, float *restrict state, float sl, 
     state[0] = gl, state[1] = gh, state[2] = low, state[3] = high;
 }
 
-// ECRASE: a new value (on fewer steps) every hold samples, held between. state = {held}; count kept by the caller.
-float easydaw_crush(float *restrict x, uint32_t n, float held, int32_t *restrict count_io, int32_t hold, float steps,
-                    float inv) {
+// ECRASE: the lows apart (a one-pole, al), clean; the rest darker (ap: less of what fewer samples fold back), then a new value on
+// fewer steps every `hold` samples (4096 a sample, fractions too), held between; the lows and some of the clean sound added.
+// state = {low, dark, held}; set = {al, ap, steps, 1 / steps, clean, crushed, its step a sample}; sums: the energy of the rest, as it
+// came and as held.
+void easydaw_crush(float *restrict x, uint32_t n, float *restrict state, int32_t *restrict count_io, int32_t hold,
+                   const float *restrict set, float *restrict sums) {
+    const float al = set[0], bl = 1.0f - al, ap = set[1], bp = 1.0f - ap, steps = set[2], inv = set[3], clean = set[4], more = set[6];
+    float low = state[0], dark = state[1], held = state[2], wet = set[5], in = 0.0f, out = 0.0f;
     int32_t count = *count_io;
     for (uint32_t i = 0; i < n; i++) {
-        const int32_t fresh = count >= hold - 1;
-        count = fresh ? 0 : count + 1;
-        const float q = (float)(int32_t)(x[i] * steps) * inv;
+        const float v = x[i];
+        low = al * v + bl * low;
+        const float h = v - low;
+        dark = ap * h + bp * dark;
+        const int32_t next = count + 4096, fresh = next >= hold;
+        count = fresh ? next - hold : next;
+        const float q = (float)((int32_t)(dark * steps + 32768.5f) - 32768) * inv;   // (to the nearest step: a soft sound is never cut to nothing)
         held = fresh ? q : held;
-        x[i] = held;
+        x[i] = low + clean * h + wet * held;
+        wet += more;
+        in += h * h, out += held * held;
     }
+    state[0] = low, state[1] = dark, state[2] = held;
+    sums[0] = in, sums[1] = out;
     *count_io = count;
-    return held;
 }
 
 // CRUNCH, a guitar's fuzz, in two loops. First the lows apart in `lows`, clean (a one-pole and what it leaves: added back, the

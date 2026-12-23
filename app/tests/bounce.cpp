@@ -88,6 +88,9 @@ int main() {
         const Bounce::Plan plan = Bounce::plan(g, 120.0f);
         t.check("plan: 4 tracks", plan.count() == 4);
         t.check("plan: a bar of 2 s", plan.bars == 1 && plan.frames == 96000);
+        g.set_auto_bars(4);
+        t.check("plan: on to the end of GLOBAL's own loop", Bounce::plan(g, 120.0f).bars == 4);
+        g.set_auto_bars(0);
         const std::string folder = root + "/EXPORT/A";
         enaga::files::make_folder(folder.c_str());
         t.check("begins", b.begin(g, 120.0f, plan, folder.c_str(), kNames, "0-MIX", nullptr));

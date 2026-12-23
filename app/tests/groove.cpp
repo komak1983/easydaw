@@ -2383,6 +2383,54 @@ void every_check(Checks &t) {
         h.clear_pads(kBass);
         t.check("PERSO: a track's pads back on the song's", moved && !h.pads_moved(kBass) && h.note(kBass, 2) == bass && h.note(kPad, 7) == high - 12);
     }
+    {   // GLOBAL's automations on a loop of their own (VALUE in GLOBAL): longer than the block, over the blocks
+        Groove g;
+        g.init();
+        for (int st = 0; st < 16; st++) g.record_master_movement(kMasterFilter, st, st - 40);   // (the block's: 1 bar)
+        t.check("autos: the block's length as made", g.auto_bars() == 0 && g.master_steps() == 16);
+        g.set_auto_bars(8);
+        bool same = g.master_steps() == 128;
+        for (int st = 0; st < 128; st++) same = same && g.master_movement(kMasterFilter, st) == st % 16 - 40;
+        t.check("autos: longer, what was there goes round in it", same);
+        const Groove::Autos kept = g.autos();
+        const uint32_t serial = g.auto_serial();
+        for (int st = 0; st < 128; st++) g.record_master_movement(kMasterFilter, st, st - 64);
+        g.set_auto_bars(2);
+        g.set_auto_bars(8);
+        same = true;
+        for (int st = 0; st < 128; st++) same = same && g.master_movement(kMasterFilter, st) == st - 64;
+        t.check("autos: shorter and back, nothing lost", same && g.has_master_movements(kMasterFilter));
+        g.set_auto_bars(0);
+        t.check("autos: the block's own again", g.master_movement(kMasterFilter, 3) == -37);
+        g.set_auto_bars(8);
+        t.check("autos: its own kept meanwhile", g.master_movement(kMasterFilter, 100) == 36);
+        // Played: 9 bars over two blocks of one bar: the setting at each step.
+        g.copy_block(0, 1);
+        enaga::clock::set_tempo(240.0f);
+        enaga::clock::start();
+        int last = -1, wrong = 0, seen = 0, blocks = 0;
+        for (int b = 0; b < 4000 && seen < 9 * 16; b++) {
+            run(g, 0.005);
+            const int at = g.master_step();
+            if (at < 0 || at == last) continue;
+            wrong += g.master_played(kMasterFilter) != at - 64 || (last >= 0 && at != (last + 1) % 128);
+            blocks |= 1 << g.block();
+            last = at, seen++;
+        }
+        t.check("autos: played over the blocks, all along and round again", seen == 9 * 16 && wrong == 0 && blocks == 3);
+        enaga::clock::stop();
+        enaga::clock::set_tempo(120.0f);
+        g.clear_master_movements(kMasterFilter);
+        t.check("autos: cleared", !g.has_master_movements(kMasterFilter) && g.master_movement(kMasterFilter, 5) == kNoMovement);
+        g.restore_autos(kept, serial);
+        t.check("autos: put back (undo, the card)", g.auto_serial() == serial && g.auto_bars() == 8 && g.master_movement(kMasterFilter, 17) == -39);
+        g.clear_master_movements(kMasterFilter);
+        t.check("autos: a state's number is never used twice", g.auto_serial() > serial);
+        Groove::Autos bad = kept;
+        bad.bars = 3;
+        g.adopt_autos(&bad);
+        t.check("autos: a file that isn't one: none", g.auto_bars() == 0 && g.master_steps() == g.song_steps());
+    }
 
     // PENTE of the rolls (SON 4 of the drums): down, each hit softer; 64, all alike. The hits' loudness: kick energy.
     {

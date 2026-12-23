@@ -1893,12 +1893,11 @@ void Groove::start_echo(int track, uint32_t rows, int step, float velocity, int3
     Echo &e = echoes_[track][echo_next_[track]];
     echo_next_[track] = uint8_t((echo_next_[track] + 1) & 3);
     echoing_ |= 1u << track;
-    const int steps = 1 + strip_at(track, kEchoSteps, step) * 16 / (kSoundMax + 1);
-    e.every = int32_t(step_frames(track, 0) * float(steps));
+    e.every = int32_t(step_frames(track, 0) * echo_every(strip_at(track, kEchoSteps, step)));
     e.frames = e.every;
     e.left = 1 + repeats * 8 / (kSoundMax + 1);
-    // Softer each time, the last at about an eighth; ECHO BAISSE turned up: sooner (full: three times as fast, in dB).
-    e.factor = enaga::dsp::exp2(-3.0f / float(e.left) * (1.0f + float(strip_at(track, kEchoFall, step)) * (2.0f / float(kSoundMax))));
+    // Softer each time, the last at about an eighth; FAIBLIT moves it both ways (echo_fall).
+    e.factor = enaga::dsp::exp2(-3.0f / float(e.left) * echo_fall(strip_at(track, kEchoFall, step)));
     e.step = step;
     e.rows = rows;
     e.velocity = velocity * e.factor;

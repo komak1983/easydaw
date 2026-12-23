@@ -685,7 +685,7 @@ void every_check(Checks &t) {
         t.above("ECHO MIDI on a pad played by hand: it repeats", level[1], 4.0 * level[0] + 0.003);
     }
 
-    // ECHO BAISSE: its repeats softer the more it is turned; at 0, as without it.
+    // FAIBLIT: at 0 the fall as made; left, less of it, right, more.
     {
         double level[3] = {};
         for (int k = 0; k < 3; k++) {
@@ -696,14 +696,14 @@ void every_check(Checks &t) {
             groove.set_param(kPiano, 2, kEcho, 0), groove.set_param(kPiano, 2, kReverb, 0);
             groove.set_strip(kPiano, Groove::kEchoRepeats, 64);
             groove.set_strip(kPiano, Groove::kEchoSteps, 40);
-            groove.set_strip(kPiano, Groove::kEchoFall, k == 0 ? 0 : k == 1 ? 64 : 127);
+            groove.set_strip(kPiano, Groove::kEchoFall, k == 0 ? -64 : k == 1 ? 0 : 64);
             groove.hit(kPiano, 2, 100);
             run(groove, 0.1);
             groove.release(kPiano, 2);
             level[k] = rms(slice(channel(run(groove, 5.0), 0), frames(0.9), frames(5.0)));
         }
-        t.above("ECHO BAISSE turned up: softer repeats", level[0], 1.15 * level[1]);
-        t.above("ECHO BAISSE at its top: softer still", level[1], 1.15 * level[2]);
+        t.above("FAIBLIT to the left: louder repeats", level[0], 1.15 * level[1]);
+        t.above("FAIBLIT to the right: softer repeats", level[1], 1.15 * level[2]);
     }
 
     // A drum's FLANGER is its own setting: heard when turned; the kit's own strip settings start none

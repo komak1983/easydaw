@@ -147,6 +147,18 @@ int main() {
         }
     }
 
+    // TOUS LES under a step: the drum's 8 repeats within one step; the choices there and back.
+    {
+        auto g = made();
+        g->set_strip(kDrums, Groove::kEchoRepeats, 127), g->set_strip(kDrums, Groove::kEchoSteps, -1000);
+        g->set_step(kDrums, 1, 0, true);
+        t.check("the shortest: a 16th of a step", g->strip_get(kDrums, Groove::kEchoSteps) == -48 && Groove::echo_every(-48) == 1.0f / 16.0f && Groove::echo_every(-1) == 0.5f && Groove::echo_every(0) == 1.0f);
+        t.check("ECHO MIDI, very short: 8 repeats within a step", played(*g, kDrums, 0.13).total == 9);
+        bool same = true;
+        for (int c = -5; c <= 16; c++) same = same && Groove::echo_choice(Groove::echo_middle(c)) == c;
+        t.check("TOUS LES: each notch its own", same);
+    }
+
     // A STRIP.BIN and a BLOCS.BIN kept before VARIATION MIDI: everything where it was.
     {
         auto g = made();

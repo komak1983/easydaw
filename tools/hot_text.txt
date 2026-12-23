@@ -317,7 +317,9 @@ modulo
 enaga_oscillator_sync_add
 easydaw_saturate_tube
 easydaw_reed
+_ZN7easydawL13overdrive_wasEPfmPKffffb
 [step]
+_ZZN7easydaw7Grinder6chooseEiffENKUlvE_clEv.isra.0
 _ZNK7easydaw6Groove9ring_midiEi
 _ZN7easydaw6Groove8ring_setERNS0_4RingEiif
 _ZN7easydaw7Grinder6chooseEiff
@@ -355,6 +357,7 @@ _ZNK7easydaw6Groove5pitchEiii
 _ZNK7easydaw6Groove11step_framesEii
 _ZN7easydaw6Groove10start_rollEiiiPf
 _ZN7easydaw6Groove10start_echoEimifl
+_ZN7easydaw6Groove10start_echoEimifl.part.0
 _ZNK7easydaw6Groove11gate_framesEiiii
 _ZN7easydaw6Groove7skippedEiim
 _ZZN7easydaw6Groove10play_stepsEimiiiENKUliE0_clEi

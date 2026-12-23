@@ -1391,7 +1391,7 @@ public:
                 {{7, kRobotVoiceT, 22, 23}, {50, kVibDelayT, kTremT, kTremRateT}, {8, 9, 49, 51}, {24, kBassWidthT, 6, -1}},   // SPLIT: ROBOT VOIX ROBOT DEBUT FIN / VIBRATO RETARD VIB TREMOLO VIT TREMOLO / ATTAQUE RELACHE SCRATCH CHUTE HAUT / ENVERS VARIATION BEGAIE
                 {{34, 35, 36, 41}, {38, kVibDelayT, 6, 10}, {8, 9, 40, 39}, {kModT2, kModT2 + 1, kModT2 + 2, 37}},   // pad: BRILLANT DETUNE SUB OCTAVE + / VIBRATO RETARD VIB VAGUE VITESSE / ATTAQUE RELACHE PARTIELS DURETE / SOUFFLE VOYELLE EVOLUTION RESONANCE
                 {{8, 35, 40, 41}, {50, 36, 6, 10}, {37, 9, 38, 34}, {kModT2, kModT2 + 1, kModT2 + 2, 39}},   // piano: BRILLANT DETUNE SUB OCTAVE + / VIBRATO TON TREMOLO VITESSE / ATTAQUE RELACHE DECLIN DURETE / MARTEAU CORPS AMORTI INHARMONIE
-                {{kUnisonT, kUnisonGapT, 22, 23}, {6, 10, kTremT, kTremRateT}, {8, 9, 49, 51}, {24, kBassWidthT, 7, 11}},   // KEY: UNISSON ECART DEBUT FIN / GRAIN TAILLE TREMOLO VIT TREMOLO / ATTAQUE RELACHE SCRATCH GLISSE / ENVERS VARIATION NUAGE HAUT NUAGE
+                {{kUnisonT, kUnisonGapT, 22, 23}, {24, kBassWidthT, kTremT, kTremRateT}, {8, 9, 49, 51}, {6, 10, 7, 11}},   // KEY: UNISSON ECART DEBUT FIN / ENVERS VARIATION TREMOLO VIT TREMOLO / ATTAQUE RELACHE SCRATCH GLISSE / GRAIN TAILLE NUAGE HAUT NUAGE (the granular four together, simon 23 Dec)
                 {{6, kRobotVoiceT, 22, 23}, {50, kVibDelayT, kTremT, kTremRateT}, {8, 9, 49, -1}, {24, 10, 7, 11}}};   // LOOPER: ROBOT VOIX ROBOT DEBUT FIN / VIBRATO RETARD VIB TREMOLO VIT TREMOLO / ATTAQUE RELACHE / ENVERS ENVELOPPE BEGAIE RALENTI
             return kSynth[kind][bank][k];
         }
@@ -1520,9 +1520,8 @@ public:
             if (k == Groove::kEchoRepeats) {           // OFF, 1 to 8 FOIS (16 values each: the middle)
                 const int c = (was <= 0 ? 0 : 1 + was * 8 / (kSoundMax + 1)) + dir;
                 want = c <= 0 ? 0 : (c > 8 ? 8 : c) * 16 - 8;
-            } else {                                   // 1 to 16 PAS (8 values each)
-                const int c = 1 + was * 16 / (kSoundMax + 1) + dir;
-                want = ((c < 1 ? 1 : c > 16 ? 16 : c) - 1) * 8 + 4;
+            } else {                                   // 1/16 of a step to 1/2, then 1 to 16 PAS (8 values each)
+                want = Groove::echo_middle(Groove::echo_choice(was) + dir);
             }
             strip_value_turn(k, want - was, name);
             return;
@@ -1549,7 +1548,15 @@ public:
             if (v <= 0) { out[0] = 'O', out[1] = 'F', out[2] = 'F', out[3] = 0; return true; }
             n = 1 + v * 8 / (kSoundMax + 1), unit = " FOIS";
         } else if (k == Groove::kEchoSteps) {
-            n = 1 + v * 16 / (kSoundMax + 1), unit = " PAS";
+            n = Groove::echo_choice(v), unit = " PAS";
+            if (n <= 0) {                              // (a part of a step, "1/16 P": the place is short)
+                const int part = Groove::kEchoShort[-n];
+                int i = 0;
+                out[i++] = '1', out[i++] = '/';
+                if (part >= 10) out[i++] = char('0' + part / 10);
+                out[i++] = char('0' + part % 10), out[i++] = ' ', out[i++] = 'P', out[i] = 0;
+                return true;
+            }
         } else if (k == Groove::kHache) {               // HACHE: OFF, then its lengths
             static const char *const kChops[Groove::kChopChoices] = {"OFF", "BLANCHE", "NOIRE", "CROCHE", "DOUBLE", "1/32"};
             const char *w = kChops[Groove::chop_choice(v)];
@@ -1575,7 +1582,7 @@ public:
             arp_text(words + i, v);
         }
         else if (track_ == kDrums && Groove::ring_note(k)) note_name(groove_.ring_midi(v), words);
-        else if (!echo_words(words, k, v)) { show_value(name, v, k == Groove::kFilterEnv); return; }
+        else if (!echo_words(words, k, v)) { show_value(name, v, k == Groove::kFilterEnv || k == Groove::kEchoFall); return; }
         char text[22];
         int i = 0;
         for (; name[i] && i < 11; i++) text[i] = name[i];
@@ -1688,7 +1695,7 @@ public:
         if (t < 8) return effect_param(t % 4, t >= 4) == kPitch;
         if (t == kEchoTime) return false;
         if (drum_k(t) >= 0) return Groove::kSynthMin[drum_k(t)] < 0;
-        if (clock_target(t) || t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || (t == kDuckT && track_ == kDrums) || split_fall(t) || scratch_target(t)) return true;
+        if (clock_target(t) || t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || t == kStripT + Groove::kEchoFall || (t == kDuckT && track_ == kDrums) || split_fall(t) || scratch_target(t)) return true;
         if (mod2_target(t)) return false;
         if (t >= kModT) return false;
         if (t >= 20) return !reverse_target(t) && (t == 24 || (is_voice(track_) && t >= 22));
@@ -1811,6 +1818,16 @@ public:
             mix_turn(t - 16, delta);
         }
     }
+    // What a pad held turns for itself alone: on the drums the notes, the mix and SYNTHESE, on a voice DEBUT FIN ENVERS, on
+    // every line its roll. The rest is one setting for the whole track (its effects are worked out once): turned with
+    // a pad held, the screen says so (simon: the same logic everywhere).
+    bool pad_own(int t) const {
+        return (t >= 20 && t < 25) || (track_ == kDrums && (t < 8 || (t >= 16 && t < 20) || drum_k(t) >= 0 || (t >= kSynthT && t < kModT)));
+    }
+    bool whole_turned() const {
+        return now_ < seen_until_ && seen_target_ >= 0 && seen_owner_ == assign_owner() && !song_owner() && step_held_ < 0 &&
+               pad_held_row() >= 0 && seen_target_ != kEchoTime && !pad_own(seen_target_);
+    }
     // CLR on a group shown: once or twice, its 4's automations; held, the 4 as made.
     void target_clear(int t, bool reset) {
         if (t < 0) return;
@@ -1923,7 +1940,8 @@ public:
         if (t < 8) { const int p = effect_param(t % 4, t >= 4); *lo = kParamMin[p], *hi = kParamMax[p]; if (length_target(t)) *hi = length_add_most(groove_.kind(track_)), *lo = -*hi; }
         else if (t < 16) *hi = kSoundMax;
         else if (drum_k(t) >= 0) *lo = Groove::kSynthMin[drum_k(t)], *hi = Groove::kSynthMax[drum_k(t)];
-        else if (t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || (t == kDuckT && track_ == kDrums) || split_fall(t) || scratch_target(t)) *lo = -64, *hi = 64;
+        else if (t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || t == kStripT + Groove::kEchoFall || (t == kDuckT && track_ == kDrums) || split_fall(t) || scratch_target(t)) *lo = -64, *hi = 64;
+        else if (t == kStripT + Groove::kEchoSteps) *lo = -8 * Groove::kEchoShorts, *hi = kSoundMax;
         else if (clock_target(t)) *lo = -Lead::kMostMs, *hi = Lead::kMostMs;
         else if (t == kMidiOutT || t == kMidiInT) *hi = 16;   // (0: OFF)   // ENVELOPPE (FILTRE), PUNCH: two-way, centred
         else if (mod2_target(t)) *hi = kSoundMax;
@@ -2217,8 +2235,8 @@ public:
         constexpr int x = 66, y = 79, w = 54, h = 45;
         const int t = bank_target(bank, 0), b = target_value(bank_target(bank, 1)), c = target_value(bank_target(bank, 2));
         int a = target_value(t);
-        if (t == kStripT + Groove::kEchoRepeats) a = a <= 0 ? 0 : 1 + a * 8 / (kSoundMax + 1), draw_echoes(canvas, x, y, w, h, look, a, 1 + b * 16 / (kSoundMax + 1),
-                                                                      int(128.0f * enaga::dsp::exp2(-3.0f / float(a ? a : 1) * (1.0f + float(c) * (2.0f / float(kSoundMax))))));
+        if (t == kStripT + Groove::kEchoRepeats) a = a <= 0 ? 0 : 1 + a * 8 / (kSoundMax + 1), draw_echoes(canvas, x, y, w, h, look, a, Groove::echo_every(b),
+                                                                      int(128.0f * enaga::dsp::exp2(-3.0f / float(a ? a : 1) * Groove::echo_fall(c))));
         else draw_picture(canvas, picture_here(t), x, y, w, h, look, picture_values(bank, 0, picture_here(t)));
     }
     // A setting's name in its group: ECHO MIDI's title already says the echo (simon: words a child reads).
@@ -2304,7 +2322,9 @@ public:
             for (int i = 0; own[i]; i++) title[i] = own[i], title[i + 1] = 0;
         }
         canvas.rect(0, 18, 128, 10, 6), canvas.rect(1, 19, 126, 8, 0);   // (a frame, no ground: read better on the unit, simon)
-        if (bank == kBaseBank || bank == kStepBank) {
+        if (whole_turned()) {
+            say_mid(canvas, 64, 20, "TOUTE LA PISTE", 15);
+        } else if (bank == kBaseBank || bank == kStepBank) {
             say_mid(canvas, 64, 20, title, 15);
         } else {
             // The stage (MIDI, SYNTHESE, PISTE, MASTER; a drum held: CE SON), then its menu (simon).
@@ -5887,6 +5907,9 @@ public:
         } else if (now_ < show_until_ && show_until_ == tuned_until_) {   // a pad's note just moved: and how to come back
             say(canvas, 2, 106, shown_, 15);
             say(canvas, 2, 116, "MIDI, A TENU: GAMME", 9);
+        } else if (now_ < show_until_ && whole_turned()) {
+            say(canvas, 2, 106, shown_, 15);
+            say(canvas, 2, 116, "TOUTE LA PISTE", 9);
         } else if (now_ < show_until_) {
             bottom_text(canvas, shown_, 15);
         } else {
@@ -7357,7 +7380,12 @@ private:
     }
     // A roll's three (ROULEMENT, DUREE ROUL, PENTE ROUL): a line's own, never the whole kit at once (the drum chosen).
     bool roll_param(int p) const { return (p == kRoll || p == kShape || p == kReverse) && !is_voice(track_); }
-    bool turns_row(int row, int p) const { return roll_param(p) ? row == selected_[track_] : turns_row(row); }
+    // KEY's pads play one sound: what each keeps of its own (ENVERS, DEBUT, FIN...) is turned for the 8 together, or, as on
+    // the drums, for the pad held (the pencil: the pad chosen) only (simon).
+    bool one_sound(int p) const {
+        return track_ == kVoice2 && loop_own(p) && step_held_ < 0 && pad_held_row() < 0 && !(mode_ == kTrack && drum_one_ >= 0);
+    }
+    bool turns_row(int row, int p) const { return roll_param(p) ? row == selected_[track_] : one_sound(p) || turns_row(row); }
     bool turns_row(int row) const {
         if (all_pads()) return true;
         if (step_held_ >= 0 && mode_ == kPlaying) return row == selected_[track_];   // a STEP held: that line's note only
@@ -7469,7 +7497,7 @@ private:
         const bool over_notes = note_param(p);   // (HAUTEUR too: it transposes the notes, each keeps its own pitch)
         if (recording_ && song_clock_.running() && step >= 0 && !over_notes) {
             const Touch &was = touch_[p];
-            const bool going_on = was.active && was.track == track_ && was.row == row && was.all == all;
+            const bool going_on = was.active && was.track == track_ && was.row == row && was.all == one_sound(p);
             const int m = groove_.movement(track_, row, p, step) == kNoMovement ? kNoMovement : groove_.step_value(track_, row, p, step);
             // The hand first: a knob being turned goes on from its own value, not from what the song plays.
             int v = (going_on ? was.value : m != kNoMovement ? m : last_turned_[track_][param_row(track_, row, p)][p]) + delta;
@@ -7479,14 +7507,17 @@ private:
                 groove_.record_movement(track_, r, p, groove_.playhead(track_, r), v);
                 last_turned_[track_][param_row(track_, r, p)][p] = v;
             }
-            touch_[p] = {true, track_, row, v, step, kSteps, going_on ? was.first_step : step, all, false};   // and on the next steps
+            touch_[p] = {true, track_, row, v, step, kSteps, going_on ? was.first_step : step, one_sound(p), false};   // and on the next steps
             show_value(name, shown(p, v), sign);
         } else {                                 // not recording: the setting, and its movements are gone
             int v = groove_.param(track_, row, p) + delta;
             v = v < param_floor(p) ? param_floor(p) : v;
             for (int r = 0; r < kRows; r++) {
                 if (!turns_row(r, p)) continue;
-                groove_.set_param(track_, r, p, v);
+                // KEY's 8 together: each pad keeps what it has of its own, as the kit's drums (a switch: all the same).
+                const bool own = one_sound(p) && p != kReverse;
+                const int w = own && r != row ? groove_.param(track_, r, p) + delta : v;
+                groove_.set_param(track_, r, p, w < param_floor(p) ? param_floor(p) : w);
                 last_turned_[track_][param_row(track_, r, p)][p] = groove_.param(track_, r, p);
             }
             if (!over_notes && moving(p)) {

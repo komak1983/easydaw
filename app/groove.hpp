@@ -1573,17 +1573,31 @@ public:
     static constexpr int kArpModes = 5;
     static int arp_octaves(int v) { return 1 + (v < 0 ? 0 : v > 127 ? 127 : v) * 3 / 128; }
     static int arp_mode(int v) { return v <= 0 ? 0 : 1 + (v - 1) * kArpModes / kAmountMax; }
-    // Their loop: the block's own length, each block its own movements (auto_bars() 0, as made), or 1 to 16 bars of its own
-    // (simon: a slow filter over a one-bar beat), the song's: it goes on from block to block, counted from PLAY.
-    static constexpr int kAutoBars = 16, kAutoSteps = kAutoBars * kSteps, kAutoLanes = 32;   // (kMasterAll and room)
+    // Their loop, the song's own, in half bars: 1/2 to 16 bars (simon: a slow filter over a one-bar beat; a bar and a half,
+    // and it turns against the beat); it goes on from block to block, counted from PLAY. 0: the block's length, each block its
+    // own movements, as songs were before (own_autos).
+    static constexpr int kAutoHalves = 32, kHalf = kSteps / 2, kAutoSteps = kAutoHalves * kHalf, kAutoLanes = 32;   // (kMasterAll and room)
     struct Autos {                                     // (its file, AUTOS.BIN, as it is)
-        int8_t mark = 'A', bars = 0, stale = 1, none = 0;   // stale: the blocks' were changed since these were taken from them
+        int8_t mark = 'B', halves = 0, stale = 1, none = 0;   // ('A': whole bars there) stale: the blocks' were changed since these were taken from them
         int8_t mv[kAutoSteps][kAutoLanes];             // step by step: one line of the cache a step
     };
-    int auto_bars() const { return autos_.bars; }
-    void set_auto_bars(int bars);                      // 0 (the block), 1, 2, 4, 8, 16
-    int master_steps() const { return autos_.bars ? autos_.bars * kSteps : song_steps(); }
-    int master_step() const { return !autos_.bars || master_head_ < 0 ? int(master_head_) : auto_at_ & (autos_.bars * kSteps - 1); }   // -1 stopped
+    int auto_halves() const { return autos_.halves; }
+    void set_auto_halves(int halves);                  // 0 (the block) to kAutoHalves
+    void own_autos();                                  // a song on its blocks' lengths: from here on, a loop of its own
+    bool has_autos() const { return auto_any_ != 0; }
+    int auto_moves(int step) const {                   // what their loop has at that step: 0 nothing, 1 a value kept, 2 one that moves
+        const int8_t *const at = autos_.mv[step], *const was = autos_.mv[(step > 0 ? step : master_steps()) - 1];
+        int found = 0;
+        for (int p = 0; p < kMasterAll; p++)
+            if (at[p] != kNoMovement) { if (at[p] != was[p]) return 2; found = 1; }
+        return found;
+    }
+    int master_steps() const { return autos_.halves ? autos_.halves * kHalf : song_steps(); }
+    int master_step() const {                          // -1 stopped
+        if (!autos_.halves || master_head_ < 0) return int(master_head_);
+        const int at = auto_at_, last = autos_.halves * kHalf - 1;
+        return at < last ? at : last;                  // (just made shorter: until the next step)
+    }
     const Autos &autos() const { return autos_; }
     int master_played(int p) const { return master_value(p); }     // what the sound reads now
     float filter_played() const { return filter_now(); }
@@ -1591,22 +1605,22 @@ public:
     void restore_autos(const Autos &kept, uint32_t serial) { adopt_autos(&kept), auto_serial_ = serial; }   // (the undo list's)
     uint32_t auto_serial() const { return auto_serial_; }      // (a number for each state, never used twice)
     int master_movement(int p, int step) const {
-        if (autos_.bars) return step >= 0 && step < kAutoSteps ? int(autos_.mv[step][p]) : kNoMovement;
+        if (autos_.halves) return step >= 0 && step < kAutoSteps ? int(autos_.mv[step][p]) : kNoMovement;
         return step >= 0 && step < kMaxSteps ? moved(kColMaster + p, step) : kNoMovement;
     }
     void record_master_movement(int p, int step, int v) {
-        if (autos_.bars) { record_auto(p, step, clamp_master(p, v)); return; }
+        if (autos_.halves) { record_auto(p, step, clamp_master(p, v)); return; }
         autos_.stale = 1;
         if (step >= 0 && step < kMaxSteps) set_moved(pat_->master_movement_[p][step], kColMaster + p, step, clamp_master(p, v));
     }
     void clear_master_movements(int p) {
-        if (autos_.bars) { clear_auto(p); return; }
+        if (autos_.halves) { clear_auto(p); return; }
         autos_.stale = 1;
         for (int st = 0; st < kMaxSteps; st++) pat_->master_movement_[p][st] = int8_t(kNoMovement);
         col_changed();
     }
     bool has_master_movements(int p) const {
-        if (autos_.bars) return (auto_any_ >> p) & 1u;
+        if (autos_.halves) return (auto_any_ >> p) & 1u;
         for (int st = 0; st < kMaxSteps; st++) if (pat_->master_movement_[p][st] != kNoMovement) return true;
         return false;
     }
@@ -2601,7 +2615,7 @@ private:
     // GLOBAL's movements on a loop of their own: last, so that nothing the sound reads moves
     // (their step under the playhead goes into col_, over the block's: col_turn).
     Autos autos_;
-    volatile int auto_at_ = 0;                         // 16ths since PLAY, round the longest loop
+    volatile int auto_at_ = 0;                         // 16ths since PLAY, round their loop
     uint32_t auto_any_ = 0;                            // the settings with a movement there
     uint32_t auto_serial_ = 0, auto_count_ = 0;
 };

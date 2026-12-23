@@ -127,7 +127,7 @@ int main() {
         g = new Groove();
         song(*g, 0, false);
         g->set_chains(on & 1);
-        if (on & 2) g->set_auto_bars(2);
+        if (on & 2) g->set_auto_halves(4);
         const int steps = g->master_steps();
         for (int st = 0; st < steps; st++) g->record_master_movement(kMasterFilter, st, st % 16 * 5 - 60);   // (up by 5 a step, back by 75)
         play(*g, 40, [](size_t) {});                    // (the jobs counted from a little over 0)

@@ -2507,22 +2507,22 @@ void every_check(Checks &t) {
         Groove g;
         g.init();
         for (int st = 0; st < 16; st++) g.record_master_movement(kMasterFilter, st, st - 40);   // (the block's: 1 bar)
-        t.check("autos: the block's length as made", g.auto_bars() == 0 && g.master_steps() == 16);
-        g.set_auto_bars(8);
+        t.check("autos: the block's length as made", g.auto_halves() == 0 && g.master_steps() == 16);
+        g.set_auto_halves(16);
         bool same = g.master_steps() == 128;
         for (int st = 0; st < 128; st++) same = same && g.master_movement(kMasterFilter, st) == st % 16 - 40;
         t.check("autos: longer, what was there goes round in it", same);
         const Groove::Autos kept = g.autos();
         const uint32_t serial = g.auto_serial();
         for (int st = 0; st < 128; st++) g.record_master_movement(kMasterFilter, st, st - 64);
-        g.set_auto_bars(2);
-        g.set_auto_bars(8);
+        g.set_auto_halves(4);
+        g.set_auto_halves(16);
         same = true;
         for (int st = 0; st < 128; st++) same = same && g.master_movement(kMasterFilter, st) == st - 64;
         t.check("autos: shorter and back, nothing lost", same && g.has_master_movements(kMasterFilter));
-        g.set_auto_bars(0);
+        g.set_auto_halves(0);
         t.check("autos: the block's own again", g.master_movement(kMasterFilter, 3) == -37);
-        g.set_auto_bars(8);
+        g.set_auto_halves(16);
         t.check("autos: its own kept meanwhile", g.master_movement(kMasterFilter, 100) == 36);
         // Played: 9 bars over two blocks of one bar: the setting at each step.
         g.copy_block(0, 1);
@@ -2543,13 +2543,41 @@ void every_check(Checks &t) {
         g.clear_master_movements(kMasterFilter);
         t.check("autos: cleared", !g.has_master_movements(kMasterFilter) && g.master_movement(kMasterFilter, 5) == kNoMovement);
         g.restore_autos(kept, serial);
-        t.check("autos: put back (undo, the card)", g.auto_serial() == serial && g.auto_bars() == 8 && g.master_movement(kMasterFilter, 17) == -39);
+        t.check("autos: put back (undo, the card)", g.auto_serial() == serial && g.auto_halves() == 16 && g.master_movement(kMasterFilter, 17) == -39);
         g.clear_master_movements(kMasterFilter);
         t.check("autos: a state's number is never used twice", g.auto_serial() > serial);
         Groove::Autos bad = kept;
-        bad.bars = 3;
+        bad.halves = 33;
         g.adopt_autos(&bad);
-        t.check("autos: a file that isn't one: none", g.auto_bars() == 0 && g.master_steps() == g.song_steps());
+        t.check("autos: a file that isn't one: none", g.auto_halves() == 0 && g.master_steps() == g.song_steps());
+        // A bar and a half, over a beat of one bar; an older file's, in bars; a song made on its blocks' lengths.
+        g.adopt_autos(nullptr);
+        g.set_auto_halves(3);
+        for (int st = 0; st < 24; st++) g.record_master_movement(kMasterFilter, st, st - 12);
+        enaga::clock::set_tempo(240.0f);
+        enaga::clock::start();
+        last = -1, wrong = 0, seen = 0;
+        for (int b = 0; b < 4000 && seen < 5 * 24; b++) {
+            run(g, 0.005);
+            const int at = g.master_step();
+            if (at < 0 || at == last) continue;
+            wrong += g.master_played(kMasterFilter) != at - 12 || (last >= 0 && at != (last + 1) % 24);
+            last = at, seen++;
+        }
+        t.check("autos: a bar and a half, round and round", seen == 5 * 24 && wrong == 0);
+        enaga::clock::stop();
+        enaga::clock::set_tempo(120.0f);
+        Groove::Autos old = kept;
+        old.mark = 'A', old.halves = 8;
+        g.adopt_autos(&old);
+        t.check("autos: an older file, in bars", g.auto_halves() == 16 && g.master_movement(kMasterFilter, 17) == -39);
+        g.adopt_autos(nullptr);
+        g.own_autos();                                 // (two blocks of one bar, the first one's movements in both)
+        t.check("autos: from the blocks' lengths, one after the other", g.auto_halves() == 4 && g.master_movement(kMasterFilter, 19) == -37);
+        Groove fresh;
+        fresh.init();
+        fresh.own_autos();
+        t.check("autos: none, 4 bars", fresh.auto_halves() == 8 && !fresh.has_autos());
     }
 
     // PENTE of the rolls (SON 4 of the drums): down, each hit softer; 64, all alike. The hits' loudness: kick energy.

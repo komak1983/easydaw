@@ -520,8 +520,9 @@ int Groove::master_value(int p) const {
 
 // ---- GLOBAL's movements on a loop of their own (autos_).
 void Groove::adopt_autos(const Autos *kept) {
-    const bool good = kept && kept->mark == 'A' && kept->bars >= 0 && kept->bars <= kAutoBars && (kept->bars & (kept->bars - 1)) == 0;
-    autos_.bars = 0;                                   // (the sound reads the blocks' meanwhile)
+    const int halves = !kept ? -1 : kept->mark == 'B' ? int(kept->halves) : kept->mark == 'A' ? 2 * kept->halves : -1;   // ('A': whole bars)
+    const bool good = halves >= 0 && halves <= kAutoHalves;
+    autos_.halves = 0;                                   // (the sound reads the blocks' meanwhile)
     if (good) __builtin_memcpy(&autos_.mv[0][0], &kept->mv[0][0], sizeof autos_.mv);
     else __builtin_memset(&autos_.mv[0][0], kNoMovement, sizeof autos_.mv);
     auto_any_ = 0;
@@ -533,15 +534,15 @@ void Groove::adopt_autos(const Autos *kept) {
             auto_any_ |= 1u << p;
         }
     autos_.stale = good ? kept->stale : int8_t(1);
-    autos_.bars = good ? kept->bars : int8_t(0);
+    autos_.halves = int8_t(good ? halves : 0);
     auto_changed();
     col_changed();
 }
 // From the block's length to a loop of its own: what was heard goes on, the blocks' movements one after the other all along
 // it (unless it has its own since). From one length to another: the same steps, more or fewer of them.
-void Groove::set_auto_bars(int bars) {
-    if (bars < 0 || bars > kAutoBars || (bars & (bars - 1)) || bars == autos_.bars) return;
-    if (!autos_.bars && autos_.stale) {
+void Groove::set_auto_halves(int halves) {
+    if (halves < 0 || halves > kAutoHalves || halves == autos_.halves) return;
+    if (!autos_.halves && autos_.stale) {
         auto_any_ = 0;
         for (int st = 0; st < kAutoSteps;)
             for (int b = 0; b < kBlocks && st < kAutoSteps; b++) {
@@ -557,13 +558,23 @@ void Groove::set_auto_bars(int bars) {
             }
         autos_.stale = 0;
     }
-    autos_.bars = int8_t(bars);
+    autos_.halves = int8_t(halves);
     auto_changed();
     col_changed();
 }
+// A song made on its blocks' lengths (simon: the block as a length, no use): the blocks on, one after the other, as they play;
+// without a movement, 4 bars.
+void Groove::own_autos() {
+    if (autos_.halves) return;
+    int bars = 0;
+    for (int b = 0; b < kBlocks; b++) if (block_enabled(b)) bars += bars_of(b);
+    autos_.stale = 1;
+    set_auto_halves(bars > 0 && 2 * bars <= kAutoHalves ? 2 * bars : 8);
+    if (!has_autos()) set_auto_halves(8);
+}
 // On that step each time the loop comes round, up to the longest: made longer later, it goes on the same.
 void Groove::record_auto(int p, int step, int v) {
-    const int loop = autos_.bars * kSteps;
+    const int loop = autos_.halves * kHalf;
     if (step < 0 || step >= loop) return;
     for (int st = step; st < kAutoSteps; st += loop) autos_.mv[st][p] = int8_t(v);
     auto_any_ |= 1u << p;
@@ -589,7 +600,7 @@ float Groove::filter_now() const {
     if (from == kNoMovement) return float(master_[kMasterFilter]);
     int to = col_[kLane];
     if (before) along += 1.0f;
-    else if (autos_.bars) to = autos_.mv[(master_step() + 1) & (autos_.bars * kSteps - 1)][kMasterFilter];
+    else if (autos_.halves) { const int next = master_step() + 1; to = autos_.mv[next < autos_.halves * kHalf ? next : 0][kMasterFilter]; }
     else to = next_fill_ > kLane ? int(next_[kLane]) : int(col_lane(col_pat_, kLane)[next_step_]);
     if (to == kNoMovement || to - from >= kJump || from - to >= kJump) return float(from);
     return float(from) + float(to - from) * (along < 0.0f ? 0.0f : along > 1.0f ? 1.0f : along);
@@ -3146,7 +3157,7 @@ void Groove::col_turn(int head) {
     if (drop) col_since_ = playing_ / kJobHalves;       // (the tables changed: at once)
     if (!drop && next_step_ == head && next_pat_ == pat && next_fill_ >= kColAll) __builtin_memcpy(col_, next_, sizeof col_);
     else for (int l = 0; l < kColAll; l++) col_[l] = col_lane(pat, l)[head];
-    if (autos_.bars) __builtin_memcpy(col_ + kColMaster, autos_.mv[master_step()], kMasterAll);   // (GLOBAL's on their own loop)
+    if (autos_.halves) __builtin_memcpy(col_ + kColMaster, autos_.mv[master_step()], kMasterAll);   // (GLOBAL's on their own loop)
     col_drop_ = false;
     col_head_ = head;
     col_pat_ = pat;
@@ -3171,7 +3182,7 @@ void Groove::sync_column() {
     for (int k = 0; k < kColChecked; k++) {
         const int l = col_check_ >> 1;
         if (col_check_ & 1) next_[l] = col_lane(pat, l)[ahead];
-        else if (!autos_.bars || uint32_t(l - kColMaster) >= uint32_t(kMasterAll)) col_[l] = col_lane(pat, l)[head];
+        else if (!autos_.halves || uint32_t(l - kColMaster) >= uint32_t(kMasterAll)) col_[l] = col_lane(pat, l)[head];
         col_check_ = col_check_ + 1 < 2 * kColAll ? col_check_ + 1 : 0;
     }
     if (knobs_any_) knob_patch();                      // (STEP + A-D)
@@ -5126,7 +5137,7 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
         }
         const uint32_t bar_off = block_start_, bars_here = bar_no - bar_off;
         const uint64_t count_off = uint64_t(bar_off) * kSteps;
-        if (sixteenth) auto_at_ = int(uint32_t(due.count) & uint32_t(kAutoSteps - 1));
+        if (sixteenth) auto_at_ = int(uint32_t(due.count) % uint32_t(master_steps()));
         if (sixteenth) master_head_ = int(uint32_t(due.count >= count_off ? due.count - count_off : 0) % uint32_t(song_steps()));   // the global effects' step
         if (sixteenth || col_drop_) col_turn(master_head_);   // (before the step's notes read their settings)
         for (int t = 0; t < kTrackCount; t++) {

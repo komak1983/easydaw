@@ -5116,12 +5116,45 @@ public:
     }
 
     // A knob's readings, by the hand's speed (knob.hpp): one against a spin is held back or dropped.
+    // The detents come from the contacts read in audio() (read_contacts); Enaga's own count, short of some under load,
+    // serves only a knob whose contacts haven't moved: its remote control.
     void on_encoder(int encoder, int delta) override {
-        if (encoder < 0 || encoder >= 5 || !delta || exporting_ != kNoExport) return;
+        if (encoder < 0 || encoder >= 5 || !delta) return;
+        if (enaga::event_ms() - contact_at_[encoder] < 1000 && contact_at_[encoder]) return;
+        detent(encoder, delta, enaga::event_ms());
+    }
+    void detent(int encoder, int delta, uint32_t at) {
+        if (exporting_ != kNoExport) return;
         KnobTurn t[2];
-        const int n = knob_[encoder].read(delta, enaga::event_ms(), t);
-        if (!n) { lg("E", int(enaga::event_ms())), lg(" skip ", encoder), lg_end(); }
+        const int n = knob_[encoder].read(delta, at, t);
+        if (!n) { lg("E", int(at)), lg(" skip ", encoder), lg_end(); }
         for (int i = 0; i < n; i++) turn_knob(encoder, t[i]);
+    }
+    void take_detents(uint32_t ms) {
+        // (no update() for a while: Enaga's menu was open, its knobs are not the song's)
+        const bool away = ms - updated_at_ > 400;
+        updated_at_ = ms;
+        Detents::Seen seen;
+        for (int left = 64; left > 0 && detents_.take(seen); left--)
+            if (!away) detent(seen.knob, seen.delta, seen.at);
+    }
+    // Audio context, every block: the five knobs' contacts (Enaga's hal/encoders.c: the same pins, both high at rest).
+    void read_contacts() {
+#ifdef __TMS320C6X__
+        const uint32_t g3 = *reinterpret_cast<const volatile uint32_t *>(0x01E26048u) >> 16;   // GPIO IN_DATA23: bank 3
+        const uint32_t g5 = *reinterpret_cast<const volatile uint32_t *>(0x01E26070u) >> 16;   // IN_DATA45: bank 5
+        const uint32_t now = (g3 >> 10 & 1u) << 3 | (g3 >> 12 & 1u) << 2 | (g3 >> 14 & 3u) | (g5 & 1u) << 5 | (g5 >> 2 & 1u) << 4 |
+                             (g5 >> 4 & 1u) << 7 | (g5 >> 5 & 1u) << 6 | (g5 >> 7 & 3u) << 8;
+        if (now == contacts_now_) return;            // (nearly always)
+        contacts_now_ = now;
+        const uint32_t at = enaga::ms();
+        for (int e = 0; e < 5; e++) {
+            const uint32_t phase = now >> (2 * e) & 3u;
+            if (phase != 3) contact_at_[e] = at ? at : 1;
+            const int d = contacts_[e].read(phase);
+            if (d) detents_.put(e, d, at);
+        }
+#endif
     }
     void flush_flips(uint32_t now_ms) {                // (update(): a reading held back and nothing after: the hand's)
         KnobTurn t;
@@ -5286,6 +5319,7 @@ public:
         song_clock_.poll();                    // (Enaga's clock starts as the first step is heard: app/lead.hpp)
         ahead_.main_alive();
         if (exporting_ == kExporting) { now_ = ms; run_export(); return; }
+        take_detents(ms);
         flush_flips(ms);                       // (a knob reading held back: taken now if nothing came after)
         groove_.set_meters(true, mode_ == kOverview);   // (the bar at the top is always there; the mix's in GLOBAL only)
         if (mode_ == kPlaying && bank_ >= 0 && bank_ < 4 && step_held_ < 0) menu_group_ = bank_;   // (opened again there)
@@ -6073,6 +6107,7 @@ public:
 
     // The block is filed with its ticks and input, and the one filed kAheadBlocks blocks ago plays (app/ahead.hpp).
     void audio(const float *in, float *out, uint32_t frames) override {
+        read_contacts();
         if (audio_off_) {                          // the export has the groove
             for (uint32_t i = 0; i < 2 * frames; i++) out[i] = 0.0f;
             return;
@@ -8798,6 +8833,11 @@ private:
     uint32_t now_ = 0;
     uint32_t overs_seen_ = 0, clip_until_ = 0;       // VALUE's red flash (the end of the mix held down)
     Knob knob_[5];                      // the knobs: how fast they turn just now
+    Contacts contacts_[5];              // audio context: their contacts, and the detents seen there
+    uint32_t contacts_now_ = 0;
+    volatile uint32_t contact_at_[5] = {};
+    Detents detents_;
+    uint32_t updated_at_ = 0;
     int fast_ = 1, tempo_fast_ = 1;
     bool full_ = false;                 // spun flat out: to the end
     // The knobs' test (F3 help, A-D turned): the last readings, as the unit sent them and as taken.

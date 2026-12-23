@@ -302,7 +302,7 @@ A-D appuyés ouvrent ses 4 groupes. Hors groupe, les boutons A-D ont 4 réglages
 - `BLOC` (au départ) : la longueur du bloc, c'est-à-dire de sa piste la plus longue (1 à 4 mesures). Chaque bloc a ses propres automations. Un bouton lâché garde sa valeur une mesure au plus.
 - `1`, `2`, `4`, `8` ou `16` mesures : une boucle à part, pour tout le morceau. Elle continue quand le bloc change et repart au début à chaque `PLAY`. Un bouton lâché garde sa valeur jusqu'au bout de la boucle. En quittant `BLOC`, les automations déjà faites sont reprises, répétées sur toute la longueur.
 
-La ligne `AUTO`, en bas de `GLOBAL`, montre une case par mesure, remplie à mesure que ça avance ; dans les groupes, `3/8` veut dire 3e mesure sur 8. Changer la durée n'efface rien, `FUNC + CLR` revient en arrière. Les automations des pistes, elles, gardent la longueur du bloc.
+En bas de `GLOBAL`, la ligne qui commence par l'icône des automations montre une case par mesure, remplie à mesure que ça avance ; dans les groupes, `3/8` veut dire 3e mesure sur 8. Changer la durée n'efface rien, `FUNC + CLR` revient en arrière. Les automations des pistes, elles, gardent la longueur du bloc.
 
 ---
 

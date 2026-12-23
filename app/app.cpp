@@ -5193,9 +5193,9 @@ public:
         const int now = groove_.auto_bars(), to = delta > 0 ? (now ? now * 2 : 1) : now / 2;
         if (delta != 0 && to <= Groove::kAutoBars) groove_.set_auto_bars(to);
         const int bars = groove_.auto_bars();
-        if (bars == 0) { show_text("AUTO: COMME LE BLOC"); return; }
-        char text[22] = "AUTO: ";
-        int n = 6;
+        if (bars == 0) { show_text("BOUCLE $  : LE BLOC"); return; }
+        char text[22] = "BOUCLE $  ";              // ("$": the automations' sign, auto_mark)
+        int n = 10;
         if (bars >= 10) text[n++] = '1';
         text[n++] = char('0' + bars % 10), text[n++] = ' ';
         copy_bytes(text + n, bars > 1 ? "MESURES" : "MESURE", bars > 1 ? 8 : 7);
@@ -5204,10 +5204,10 @@ public:
     // GLOBAL, over the blocks: the automations' loop, a box a bar, filled as it goes; at the right, its bars.
     void draw_autos(enaga::Canvas &canvas) {
         const int own = groove_.auto_bars(), bars = groove_.master_steps() / kSteps, step = groove_.master_step();
-        say(canvas, 1, 113, "AUTO", 9);
+        auto_mark(canvas, 1, 113, 9);
         if (own) number_right(canvas, 127, 113, own, 15);
         else say_right(canvas, 127, 113, "BLOC", 9);
-        const int left = 28, width = (own >= 10 ? 113 : own ? 119 : 95) - left;
+        const int left = 16, width = (own >= 10 ? 113 : own ? 119 : 95) - left;
         for (int b = 0; b < bars; b++) {
             const int x = left + b * width / bars, w = left + (b + 1) * width / bars - x - 1, done = step < 0 ? 0 : step - b * kSteps;
             canvas.rect(x, 114, w, 5, 5);
@@ -5615,7 +5615,7 @@ public:
             *out = {kOne[base_knob_], kTwo[base_knob_]}, *held = true;
             return true;
         }
-        if (mode_ == kOverview) *out = bank_shown() ? Band{"TRK*MUET =SOLO", knobs} : Band{"TRK*MUET =SOLO", "OK:BLOC VALUE:AUTO"};
+        if (mode_ == kOverview) *out = bank_shown() ? Band{"TRK*MUET =SOLO", knobs} : Band{"TRK*MUET =SOLO", "OK:BLOC VALUE:$"};
         else if (mode_ == kSongs) *out = songs_page_ == 1 ? (laying_ != kLayNone ? Band{"^_:CHOIX OK:OUI", "AUTRE:NON"} : on_folder() ? Band{"OK:ECOUTE LE MIX", "TRK7:DANS LE LOOPER"} : Band{"OK:ECOUTE A:DEBUT", "TRK5-7:LE CHARGE"}) : Band{"OK:OUVRE REC:EXPORT", "CLR:EFFACE"};
         else if (mode_ == kSounds) *out = {"^_:CHOIX OK:REGLE", "CLR:EFFACE"};
         else if (mode_ == kTrack) {
@@ -6885,7 +6885,7 @@ private:
         static const char *const kTrackVoiceH[] = {"CRAYON (F8): LE SON", "LOOPER: LES 8 BOUCLES", "  HAUT/BAS: CHOISIR", "  OK: SES REGLAGES", "  CLR: L'EFFACER", "PAD: SON + REGLAGES", "A VOLUME  B DEBUT",
             "C FIN  D HAUTEUR", "A-D=DEFAUT", "CLR*LE BOUTON", "CLR\"$", "ENVERS: SYNTHESE, D", "SPLIT: < > UNE COUPE", "REC: ENREGISTRER", "SOUS ECRAN: PAGE 2", "  A ETIREMENT", "  B TRANSPOSE", "  C MODE", "  < > CALE AU TEMPS", "  D SUIT TEMPO", "  (LOOPER, WAV)", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kOverH[] = {"GLOBAL (F7)", "TRK*MUET =SOLO", "(LES PADS JOUENT)", "A-D*GROUPES", "  DU MORCEAU", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", "SOUS ECRAN: BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
-            "FUNC+BAS: COLLE BLOC", "VALUE: DUREE AUTOS", "  LE BLOC OU 1 A 16", "  MESURES, EN BOUCLE", "A, GAMME PERSO: PIANO", "  PAD+HAUT/BAS, OCT.", nullptr};
+            "FUNC+BAS: COLLE BLOC", "VALUE: BOUCLE $", "  LE BLOC OU 1 A 16", "  MESURES, EN BOUCLE", "A, GAMME PERSO: PIANO", "  PAD+HAUT/BAS, OCT.", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+< >: DOUBLER", "CLR: EFFACER",
             "VALUE: SON ICONE", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN: ENREG.", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", "  DOSSIER + TRK7:", "  DANS LE LOOPER", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: SES REGLAGES",

@@ -6,6 +6,8 @@
 
 <p align="center"><img src="docs/img/ecran-ouverture.png" width="256" alt="L'écran d'ouverture d'EasyDAW la première fois : une groovebox dessinée, le nom EASYDAW, et le choix entre FRANCAIS et ENGLISH"></p>
 
+<p align="center"><b><a href="https://komak1983.github.io/easydaw/">Essayer EasyDAW dans le navigateur</a></b><br>Rien à installer : à la souris, au clavier ou au doigt. Pas de micro sur cette page, et rien n'est gardé quand on la ferme.</p>
+
 Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware SmplTrek** avec le firmware [Enaga](https://github.com/seawaffle/enaga) (v1.0.0 ou plus récente).
 
 - **Simple à démarrer** : des pads, des pas, **PLAY**. Un rythme tourne en quelques secondes, sans menu à fouiller.

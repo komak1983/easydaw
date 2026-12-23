@@ -6,6 +6,8 @@
 
 <p align="center"><img src="docs/img/ecran-ouverture.png" width="256" alt="EasyDAW's opening screen the first time: a drawn groovebox, the name EASYDAW, and the choice between FRANCAIS and ENGLISH"></p>
 
+<p align="center"><b><a href="https://komak1983.github.io/easydaw/">Try EasyDAW in your browser</a></b><br>Nothing to install: mouse, keyboard or fingers. No microphone there, and nothing is kept when you close the page.</p>
+
 A groovebox that is **simple to start and deep to explore**, for the **Sonicware SmplTrek** running the [Enaga](https://github.com/seawaffle/enaga) firmware (v1.0.0 or later).
 
 - **Simple to start**: pads, steps, **PLAY**. A beat runs in a few seconds, with no menus to dig through.

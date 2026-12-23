@@ -2540,7 +2540,7 @@ public:
             const uint32_t groups = changed_groups();      // what is not as made: a point under its menu, and its group's, as the knobs lie
             for (int i = one ? 2 : 0; i < 3; i++) {
                 const int m = one ? (song_owner() ? 0 : here) : i;      // (kMenus: MIDI SYNTHESE PISTE; kMenu...: the other way)
-                if (groups >> ((song_owner() ? m : 2 - m) * 4) & 15u) canvas.rect(97 + 9 * i, 26, 3, 2, 15);
+                if (groups >> ((song_owner() ? m : 2 - m) * 4) & 15u) canvas.rect(97 + 9 * i, 27, 3, 1, 15);
             }
             const uint32_t mine = groups >> ((song_owner() ? 0 : 2 - here) * 4) & 15u;
             for (int g = 0; g < 4 && mine; g++) canvas.rect(121 + 3 * (g & 1), 20 + 3 * (g >> 1), 2, 2, mine >> g & 1u ? 15 : 4);
@@ -2633,7 +2633,7 @@ public:
                 draw_picture(canvas, pic, x0 + 1, y0 + 1, two ? 120 : x0 ? 57 : 62, 26, style, picture_values(bank, from, pic));
             if (mine && !shown) canvas.rect(x0 + 27, y0 + 1, 7, 9, 15);   // (boxed, as in the step editor)
             if (!shown) say(canvas, x0 + 28, y0 + 2, letter, mine ? 0 : 6);
-            if (!shown && target_changed(t)) canvas.rect(x0 + 37, y0 + 4, 3, 3, 15);   // (not as made)
+            if (!shown && target_changed(t)) canvas.rect(x0 + 22, y0 + 1, 4, 4, 0), canvas.rect(x0 + 23, y0 + 1, 3, 3, 15);   // (not as made: left of the letter, its icon is on the right)
             if (target_moving(t) && !shown) auto_mark(canvas, x0 + 50, y0 + 2, 15);   // it moves on its own (recorded steps)
             if (t < 0) { canvas.rect(cx - 3, cy, 6, 1, 4); continue; }
             const uint8_t ink = asleep(t) || quiet(k) ? 6 : 15;

@@ -633,9 +633,13 @@ void Groove::clear_movements(int track, int row, int p) {
 }
 
 bool Groove::has_movements(int track, int row) const {
-    for (int p = 0; p < kParamCount; p++)
-        for (int st = 0; st < (track == kDrums ? kStepIds : kMaxSteps); st++)
-            if (movement(track, row, p, st) != kNoMovement) return true;
+    for (int p = 0; p < kParamCount; p++) if (has_movements(track, row, p)) return true;
+    return false;
+}
+
+bool Groove::has_movements(int track, int row, int p) const {
+    for (int st = 0; st < (track == kDrums ? kStepIds : kMaxSteps); st++)
+        if (movement(track, row, p, st) != kNoMovement) return true;
     return false;
 }
 

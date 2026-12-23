@@ -4827,7 +4827,7 @@ public:
         if (export_key(key, down)) return;
         follow_block();
         touched();
-        splash_ = false;
+        if (down) splash_ = false;                     // (let go: the key that chose the language, the screen stays)
         if (choose_language_) {                        // the opening screen asks the language: LEFT or RIGHT, nothing else
             if (down && (key == ENAGA_KEY_LEFT || key == ENAGA_KEY_RIGHT)) set_language(key == ENAGA_KEY_RIGHT);
             return;
@@ -6774,9 +6774,7 @@ private:
         if (now_ - overview_looked_ > 250) {           // the movements: one track looked at a time (a whole look reads much)
             overview_looked_ = now_;
             const int t = overview_look_;
-            bool moving = false;
-            for (int r = 0; r < kRows && !moving; r++) moving = groove_.has_movements(t, r);
-            overview_moving_[t] = moving;
+            overview_moving_[t] = has_autos(t);
             overview_look_ = (overview_look_ + 1) % kTrackCount;
         }
         for (int i = 0; i < kTrackCount; i++) {
@@ -7451,6 +7449,19 @@ private:
         for (int k = 0; k < Groove::strip_count(track_); k++) groove_.clear_strip_movements(track_, k);
         groove_.clear_mute_movements(track_);
         groove_.clear_knob_mods(track_);                 // (STEP + A-D's offsets: automations too, simon)
+    }
+    // The track has automations: what clear_autos would clear (never the notes' own pitch, length and force).
+    bool has_autos(int t) const {
+        if (groove_.has_mute_movements(t)) return true;
+        for (int w = 0; w < kMixCount; w++) for (int s = 0; s < kMaxSteps; s++) if (groove_.mix_movement(t, w, s) != kNoMovement) return true;
+        for (int k = 0; k < kToneSettings; k++) if (groove_.tone_moving(t, k)) return true;
+        for (int k = 0; k < Groove::strip_count(t); k++) if (groove_.strip_moving(t, k)) return true;
+        const int rows = t == kDrums ? kRows : 1, ks = t == kDrums ? Groove::kDrumSynth : melodic_slot(t) >= 0 ? Groove::kMelodicSynth : 0;
+        for (int r = 0; r < rows; r++) for (int k = 0; k < ks; k++) if (groove_.synth_moving(t, r, k)) return true;
+        for (int r = 0; r < kRows; r++)
+            for (int p = 0; p < kParamCount; p++)
+                if (!note_param(p) && groove_.has_movements(t, r, p)) return true;
+        return groove_.has_knob_mods(t);
     }
     // CLR held: a group's 4 at once; anything bigger asks first (OK yes, any other key no).
     void clr_all() {
@@ -8745,10 +8756,12 @@ private:
     uint32_t band_seen_ = 0, band_arrow_ = 0, band_back_at_ = 0;   // what the top showed last, when it changed (band_result)
     bool splash_ = true;                       // the opening screen, until kSplashMs or a touch
     bool choose_language_ = false;             // the first time on this card: the opening screen waits for LEFT or RIGHT
-    bool opening() const { return choose_language_ || (splash_ && now_ < kSplashMs); }
+    bool opening() const { return choose_language_ || (splash_ && now_ - splash_from_ < kSplashMs); }
+    uint32_t splash_from_ = 0;                 // counted from the language chosen, the first time
     void set_language(bool in_english) {
         set_english(in_english);
         save_language(in_english ? 1 : 0);
+        if (choose_language_) { splash_ = true; splash_from_ = now_; }   // the first time: then the two F3 lines to read
         choose_language_ = false;
     }
     uint32_t wave_key_[3] = {0xffffffffu, 0, 0};   // a voice's pad drawn: which (track * 8 + row), from, to

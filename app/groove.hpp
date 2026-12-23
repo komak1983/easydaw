@@ -918,6 +918,10 @@ public:
         for (int k = 0; k < 4; k++) knob_now_[track][k] = 0;
         knob_serial_ = knob_serial_ + 1;
     }
+    bool has_knob_mods(int track) const {
+        for (int k = 0; k < 4; k++) for (int st = 0; st < kMaxSteps; st++) if (knob_mod(track, k, st) != 0) return true;
+        return false;
+    }
     int8_t *knob_memory() { return &knob_store_[0][0][0][0]; }
     static constexpr uint32_t knob_bytes() { return uint32_t(kBlocks * kTrackCount * 4 * kMaxSteps); }
     uint32_t knob_serial() const { return knob_serial_; }
@@ -1677,6 +1681,7 @@ public:
         else if (step >= 0) pat_->movement_[track][move_row(track, row, p)][p][step] = int8_t(kNoMovement);
     }
     bool has_movements(int track, int row) const;
+    bool has_movements(int track, int row, int p) const;   // that setting's only
     int value_at(int track, int row, int p, int step) const { return value(track, row, p, step); }
     // A note's length in the track's own units (drums and SPLIT 16 = the whole sound, bass quarter steps, pad and
     // KEY/LOOPER steps, piano half steps): the note's own, times the track's DUREE and the song's.

@@ -982,14 +982,14 @@ public:
     }
     // The strip: every track's settings 0-127 (0: off), on the song's steps too, kept in a file of their own (STRIP.BIN),
     // the same on the 7 tracks (PISTE is the same everywhere, simon): the MIDI echo (REPETITIONS, TEMPS in steps, BAISSE
-    // of force each time), TYPE and RESO of the filter, LARGEUR, LOFI; (SYNTHESE) VIT ARP, the bass's VIBRATO and OCTAVE;
+    // of force each time), TYPE and RESO of the filter, LARGEUR, LOFI; (SYNTHESE) RYTHME ARP, the bass's VIBRATO and OCTAVE;
     // FLANGER (one knob: turned, it sweeps); RETARD VIB; LARGEUR ONDE; ENV FILTRE; CRUNCH; BAISSE (under the kick), HACHE
     // (cut in time), AUTOPAN; FREQUENCE (the drums' and voices' filter: TRK 2-4 keep their FILTRE param).
     // The drums then have each drum's FLANGER and TEMPS FLANG (k = kDrumFlange + row * 2 + 0 or 1), then its ANNEAU and
     // NOTE ANNEAU (kDrumRing, the same).
     enum StripSetting : int { kEchoRepeats, kEchoSteps, kEchoFall, kLowCut, kLowReso, kWidth, kLofi, kArpSpeed, kBassVibrato, kBassOctave, kFlanger,
                               kVibDelay, kBassWidth, kFilterEnv, kCrunch, kDuck, kHache, kAutoPan, kFreq, kBend, kMidiOut, kMidiIn,
-                              kTremolo, kTremRate, kUnison, kUnisonGap, kRobotVoice };   // the voices' SYNTHESE: TREMOLO VIT TREMOLO (C3-C4), UNISSON ECART (KEY A1-A2), VOIX ROBOT (LOOPER A2, -64..64)
+                              kTremolo, kTremRate, kUnison, kUnisonGap, kRobotVoice };   // the voices' SYNTHESE: TREMOLO RYTHME TREMOLO (C3-C4), UNISSON ECART (KEY A1-A2), VOIX ROBOT (LOOPER A2, -64..64)
                                  // kMidiOut / kMidiIn: CANAL OUT / IN (MIDI D), 0 off or 1-16   // kBend: PITCH (MIDI A D), -64..64 = -2..+2 semitones   // (kBassWidth: LARGEUR ONDE, the bass's)   // RETARD VIB (pad, winds): the vibrato comes in later, on the notes held
     static constexpr int kStripSettings = 27, kDrumFlange = kStripSettings, kDrumRing = kDrumFlange + kRows * 2, kDrumStrip = kDrumRing + kRows * 2;
     // VARIATION MIDI (B of MIDI, simon 23 Dec: notes made and unmade by chance, "de la variete"), after the others on every track:
@@ -1027,14 +1027,22 @@ public:
     static constexpr int strip_start(int l) {
         if (l >= kTrackCount * kStripSettings) return ring_note_lane(l) ? kRingNoteStart : 0;
         const int t = l / kStripSettings, k = l % kStripSettings;
-        return k == kFreq ? kSoundMax : k == kArpSpeed && melodic_slot(t) >= 0 ? kArpStart : l == kStripMark ? 1 : 0;
+        return k == kFreq ? kSoundMax : k == kArpSpeed && melodic_slot(t) >= 0 ? kArpStart : k == kTremRate && is_voice(t) ? kTremStart : l == kStripMark ? 1 : 0;
+    }
+    // As made before simon's starts of 23 Dec (a song that kept no strip was made with those).
+    static constexpr int strip_before(int l) {
+        return l < kTrackCount * kStripSettings && l % kStripSettings == kArpSpeed && melodic_slot(l / kStripSettings) >= 0 ? kArpBefore : strip_start(l);
+    }
+    void strip_as_before() {
+        for (int t = 0; t < kTrackCount; t++) if (melodic_slot(t) >= 0) set_strip(t, kArpSpeed, kArpBefore);
     }
     static constexpr int strip_start(int track, int k) { return strip_start(strip_lane(track, k)); }
-    // The drums have no arpeggio: their lane says what the kept file holds (0: before VIT ARP was a time, strip_adopt).
+    // The drums have no arpeggio: their lane says what the kept file holds (0: before RYTHME ARP was a time, strip_adopt).
     static constexpr int kStripMark = kDrums * kStripSettings + kArpSpeed;
-    // VIT ARP (simon: the real speed, as DUB): a note's time in 16ths, slower to faster, the beat's times named on the way
+    // RYTHME ARP (simon: the real speed, as DUB): a note's time in 16ths, slower to faster, the beat's times named on the way
     // and played exactly; between them it glides evenly. Past the last one, faster than any time named: down to a strum.
-    static constexpr int kArpMarks = 7, kArpStart = 70;   // (a track as made: a 16th)
+    static constexpr int kArpMarks = 7, kArpStart = 28, kArpBefore = 70;   // (a track as made: on the beat, simon; before, a 16th)
+    static constexpr int kTremStart = 64;              // RYTHME TREMOLO of the voices: the middle, a slow wave
     static constexpr int kArpMarkAt[kArpMarks] = {0, 14, 28, 42, 56, 70, 84};
     static constexpr float kArpMarkSteps[kArpMarks] = {8.0f, 6.0f, 4.0f, 3.0f, 2.0f, 1.0f, 0.5f};
     // Its last third, STRUM (simon: room to set it well): each chord swept once, its own notes only.
@@ -1055,10 +1063,11 @@ public:
     static constexpr int kStutterChoices = 6, kConsoleChoices = 5;
     static constexpr int choice_of(int v, int choices) { return v <= 0 ? 0 : 1 + (v - 1) * (choices - 1) / kSoundMax; }
     static constexpr int choice_middle(int c, int choices) { return c <= 0 ? 0 : 1 + ((c - 1) * kSoundMax + kSoundMax / 2) / (choices - 1); }
-    // HACHE: OFF and 5 lengths (one notch each): BLANCHE NOIRE CROCHE DOUBLE 1/32.
+    // HACHE: OFF in the middle and 5 lengths each way (one notch each): BLANCHE NOIRE CROCHE DOUBLE 1/32; right on the
+    // beat, left off it, half a length late (simon, 23 Dec). Songs made before only have the right side.
     static constexpr int kChopChoices = 6;
-    static constexpr int chop_choice(int v) { return v <= 0 ? 0 : 1 + (v - 1) * (kChopChoices - 1) / kSoundMax; }
-    static constexpr int chop_middle(int c) { return c <= 0 ? 0 : 1 + ((c - 1) * kSoundMax + kSoundMax / 2) / (kChopChoices - 1); }
+    static constexpr int chop_choice(int v) { return v == 0 ? 0 : 1 + ((v < 0 ? -v : v) - 1) * (kChopChoices - 1) / kSoundMax; }
+    static constexpr int chop_middle(int c) { return c < 0 ? -chop_middle(-c) : c == 0 ? 0 : 1 + ((c - 1) * kSoundMax + kSoundMax / 2) / (kChopChoices - 1); }
     // ENV FILTRE is two-way, -64 (each note closes the filter) to 64 (opens it); the others 0-127.
     static constexpr bool strip_two_way(int l) {   // (and the drums' PUNCH, on their POMPE's lane)
         return l < kTrackCount * kStripSettings && (l % kStripSettings == kFilterEnv || l % kStripSettings == kBend || l % kStripSettings == kEchoFall || l % kStripSettings == kRobotVoice || l == kDrums * kStripSettings + kDuck ||
@@ -1083,7 +1092,7 @@ public:
     }
     static constexpr int strip_clamp(int l, int v) {
         if (l >= kKitLane) { const int most = l == kKitLane + (kKitNote - kKit) ? kKitNotes : kSoundMax; return v < -most ? -most : v > most ? most : v; }
-        return strip_channel(l) ? (v < 0 ? 0 : v > 16 ? 16 : v) : l < kTrackCount * kStripSettings && l % kStripSettings == kEchoSteps && v < 0 ? (v < -8 * kEchoShorts ? -8 * kEchoShorts : v) : strip_two_way(l) ? (v < -64 ? -64 : v > 64 ? 64 : v) : (v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
+        return strip_channel(l) ? (v < 0 ? 0 : v > 16 ? 16 : v) : l < kTrackCount * kStripSettings && l % kStripSettings == kEchoSteps && v < 0 ? (v < -8 * kEchoShorts ? -8 * kEchoShorts : v) : strip_two_way(l) ? (v < -64 ? -64 : v > 64 ? 64 : v) : v < 0 && l < kTrackCount * kStripSettings && l % kStripSettings == kHache ? (v < -kSoundMax ? -kSoundMax : v) : (v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
     }
     int strip_get(int track, int k) const { const int l = strip_lane(track, k); return l < 0 ? 0 : int(strip_val_[l]); }
     void set_strip(int track, int k, int v) {
@@ -1145,7 +1154,7 @@ public:
     static constexpr int old_strip_lanes(int before) { return before == 1 ? kKitLane : kStripOldLanes; }
     static constexpr uint32_t old_strip_bytes(int before) { return uint32_t(old_strip_lanes(before)) * (1 + kMaxSteps); }
     static void widen_strip(int8_t *strip, int before);
-    void old_strip();                                  // (strip_buf_ from before VIT ARP was a time)
+    void old_strip();                                  // (strip_buf_ from before RYTHME ARP was a time)
     void strip_flush() {
         for (int l = 0; l < kStripLanes; l++) {
             strip_buf_[l] = strip_val_[l];
@@ -1799,9 +1808,9 @@ public:
     // A row's note still sounding and not let go (its pad lit from the note's start to its end). Main context, read
     // as it goes (only the LEDs): a drum until it has rung out, a held note until let go (or rung out, struck ones).
     bool row_sounding(int track, int row) const;
-    // ARPEGE going on this track's notes (its own or the song's, with VIT ARP up): a pad held repeats (the screen says ARP).
+    // ARPEGE going on this track's notes (its own or the song's, with RYTHME ARP up): a pad held repeats (the screen says ARP).
     bool arp_on(int track) const;
-    int32_t arp_every(int track, int step) const;     // VIT ARP: frames between notes (its times; STRUM: the last)
+    int32_t arp_every(int track, int step) const;     // RYTHME ARP: frames between notes (its times; STRUM: the last)
     // The step a row played last (0 to its length - 1), or -1 before the first after a start.
     int playhead(int track = kDrums, int row = 0) const { return playhead_[track][row]; }
     void reset_playhead() {
@@ -2369,7 +2378,7 @@ private:
     int arp_page_ = kAnyPage;                         // the arpeggio's note: its octave page (kAnyPage: the step's notes, all)
     int arp_shift_ = 0;                               // the arpeggio's note: its octaves up (semitones)
     int32_t arp_gate_ = 0;                            // the arpeggio's note: its length (frames; 0: the step's)
-    struct Strum {                                    // a chord being swept (VIT ARP's STRUM): the notes still to come
+    struct Strum {                                    // a chord being swept (RYTHME ARP's STRUM): the notes still to come
         int32_t frames = 0, gap = 0;                  // until the next one; from one to the next
         int32_t rest = 0;                             // since the last chord: closer than kStrumRest, the same sweep goes on
         int16_t step = -1;

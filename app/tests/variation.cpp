@@ -119,6 +119,7 @@ int main() {
             auto g = made();
             for (int r = 0; r < 5; r += 2) g->set_step(track, r, 0, true), g->record_movement(track, r, kLength, 0, 64);
             g->set_param(track, 0, kFx2, 20);            // HAUT
+            g->set_strip(track, Groove::kArpSpeed, Groove::kArpMarkAt[5]);   // a 16th
             g->set_strip(track, Groove::kHuman, k == 0 ? 0 : k == 1 ? 60 : 127);
             count[k] = played(*g, track, 31.9).total;
         }

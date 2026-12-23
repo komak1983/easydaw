@@ -340,11 +340,16 @@ void draw_picture(enaga::Canvas &canvas, Picture pic, int x, int y, int w, int h
             p.bar(i, 1, most(1, body + (edge < 0 ? edge * 3 / 2 : edge)), t < 3 && a > 64 ? p.ink : p.mid);
         }
         break;
-    case kPicChop: {                                   // cut in time (a: the choice, 0 whole, 1 to 5)
+    case kPicChop: {                                   // cut in time (a: the choice, 0 whole, 1 to 5; b: off the beat, its marks below)
         static const int8_t kCuts[6] = {0, 1, 2, 4, 8, 14};
         const int cuts = kCuts[a > 5 ? 5 : a];
         if (cuts == 0) { p.box(0, high / 5, wide, high * 3 / 5, p.ink); break; }
-        for (int i = 0; i < cuts; i++) p.box(i * wide / cuts, high / 5, most(1, wide / cuts * 5 / 9), high * 3 / 5, p.ink);
+        const int late = b ? most(1, wide / cuts / 2) : 0;
+        for (int i = 0; i < cuts; i++) {
+            const int from = i * wide / cuts;
+            p.box(from + late, high / 5, least(most(1, wide / cuts * 5 / 9), wide - from - late), high * 3 / 5, p.ink);
+            p.box(from, high - 2, 1, 2, p.ink);        // the beat
+        }
         break;
     }
     case kPicPan: {                                    // from one side to the other, seen from above

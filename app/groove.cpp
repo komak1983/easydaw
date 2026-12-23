@@ -213,7 +213,7 @@ static int loop_cut(int v) {
     const int t = (v * 10 + kAmountMax / 2) / kAmountMax;
     return Groove::choice_middle(((t < 1 ? 1 : t) + 1) / 2, Groove::kStutterChoices);
 }
-// VIT ARP before it was a time (0: the chord at once, then 8 (1 - v / 127)^2 steps between two notes): the place nearest.
+// RYTHME ARP before it was a time (0: the chord at once, then 8 (1 - v / 127)^2 steps between two notes): the place nearest.
 static int new_arp(int v) {
     if (v == kNoMovement) return v;
     const float slow = 1.0f - float(v < 0 ? 0 : v) * (1.0f / float(kSoundMax)), steps = 8.0f * slow * slow;
@@ -226,7 +226,7 @@ static int new_arp(int v) {
     }
     return best;
 }
-// The knobs kept beside the song by an older EasyDAW (strip_memory(), its song just loaded): VIT ARP as a time, and the
+// The knobs kept beside the song by an older EasyDAW (strip_memory(), its song just loaded): RYTHME ARP as a time, and the
 // chord it played at 0 kept (ARPEGE off there); SPLIT's VOIX ROBOT, which was its SON 3, as the LOOPER's (-64..64).
 void Groove::old_strip() {
     for (int t = 0; t < kTrackCount; t++) {
@@ -240,7 +240,7 @@ void Groove::old_strip() {
                 for (int r = 0; r < kRows; r++) set_param(t, r, kFx2, 0);
                 for (int st = 0; st < kMaxSteps; st++) clear_movement(t, 0, kFx2, st);
             }
-            strip_buf_[l] = kArpStart;
+            strip_buf_[l] = kArpBefore;
         } else {
             strip_buf_[l] = int8_t(new_arp(strip_buf_[l]));
         }
@@ -1790,8 +1790,8 @@ void Groove::start_roll(int track, int row, int step, float *velocity) {
     l.velocity = first * factor;
 }
 
-// ARPEGE (MODE) and VIT ARP: the notes held together (a step's chord, the pads held) played one after the other,
-// round and round while they're held (a step: for its DUREE), each with its own release. VIT ARP: the time from one to the
+// ARPEGE (MODE) and RYTHME ARP: the notes held together (a step's chord, the pads held) played one after the other,
+// round and round while they're held (a step: for its DUREE), each with its own release. RYTHME ARP: the time from one to the
 // next (arp_steps), two beats at 0, faster turned up. A single note repeats (and climbs its octaves). Its top: STRUM.
 int32_t Groove::arp_every(int track, int step) const {
     return int32_t(arp_steps(strip_at(track, kArpSpeed, step < 0 ? master_head_ : step)) * step_frames(track, 0));
@@ -3556,7 +3556,7 @@ float Groove::autopan(int t) const {
 // HACHE (PISTE C3): the track cut in time, half of each length off (a little ramp: no click); POMPE (C2, BAISSE before): the track
 // lower under the kick (the drums' lows, followed: hand-played kicks too, any kick). duck: false for the kick itself.
 void Groove::track_time(int track, float *mono, uint32_t n, bool duck, bool duck_only) {
-    const int d = track == kDrums ? 0 : strip_now(track, kDuck), c = chop_choice(strip_now(track, kHache));   // (the drums': PUNCH)
+    const int d = track == kDrums ? 0 : strip_now(track, kDuck), hache = strip_now(track, kHache), c = chop_choice(hache);   // (the drums': PUNCH)
     if (duck && d > 0) {
         const float a = 0.95f * float(d) * (1.0f / float(kSoundMax));
         easydaw_duck(mono, duck_ + part_from_, n, a);
@@ -3568,7 +3568,7 @@ void Groove::track_time(int track, float *mono, uint32_t n, bool duck, bool duck
     // much went through): -40 dB at its end. OFF: back up in 5 ms.
     static const float kLength[kChopChoices] = {1.0f, 2.0f, 1.0f, 0.5f, 0.25f, 0.125f};   // beats (BLANCHE .. 1/32)
     const float per = 1.0f / kLength[c], step = beat_step_ * per;
-    float ph = beat_now_ * per;
+    float ph = beat_now_ * per + (hache < 0 ? 0.5f : 0.0f);   // (left: off the beat)
     ph -= float(int32_t(ph));
     // (a new length began since the last block: the phase went round. Not a hair below where the last block ended: summed
     // frame by frame, that one runs a little ahead of the clock's, and it re-opened the gate every block, simon: too much let through.)
@@ -4444,7 +4444,7 @@ void Groove::render_bass(int track, float *mono, uint32_t n, uint32_t frames48) 
 
 // The voice's pieces, with its sends (taken from the row played last).
 // The voices' UNISSON (KEY: two copies a little late and out of tune, ECART how much) and TREMOLO (the level
-// wavering: VIT TREMOLO from a slow drift at random, below 1 Hz, to a sine up to 40 Hz). At 24 kHz, m frames.
+// wavering: RYTHME TREMOLO from a slow drift at random, below 1 Hz, to a sine up to 40 Hz). At 24 kHz, m frames.
 void Groove::voice_motion(int track, int slot, float *half, uint32_t m) {
     const float inv = 1.0f / float(m);
     const int uni = strip_now(track, kUnison);

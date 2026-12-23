@@ -164,6 +164,37 @@ int main() {
             else t.check("ticks don't keep it going", m.state() == Recorder::kDone && m.length() < 48000 + 72000 + 14400);
         }
     }
+    {   // The gate: hiss, two tones, the second dying away: the hiss between them lowered, the tones as they were.
+        uint32_t seed = 7;
+        auto noise = [&](float level) { seed = seed * 1664525u + 1013904223u; return level * (float(seed >> 16) / 32768.0f - 1.0f); };
+        for (int soft = 0; soft < 2; soft++) {
+            Recorder m;
+            m.init();
+            Buffer quiet(48000), x(4 * 48000);
+            for (float &v : quiet) v = noise(0.002f);
+            feed(m, quiet);
+            t.near("the room is heard before a take (dB)", 10.0 * std::log10(m.room() / (0.002 * 0.002 / 3.0)), 0.0, 1.0);
+            const float level = soft ? 0.03f : 0.3f;
+            for (uint32_t i = 0; i < x.size(); i++) {
+                const float g = i >= 24000 && i < 48000 ? 1.0f : i >= 120000 ? std::exp(-float(i - 120000) / 6000.0f) : 0.0f;
+                x[i] = noise(0.002f) + level * g * std::sin(6.2831853f * 220.0f * float(i) / 48000.0f);
+            }
+            m.arm(kLoopMaxFrames, 480000, true);
+            feed(m, x);
+            m.stop();
+            feed(m, silence(64));
+            const uint32_t n = m.length();
+            m.hush();
+            const float *y = m.data();
+            auto power = [&](const float *s, uint32_t from, uint32_t to) { double e = 0.0; for (uint32_t i = from; i < to; i++) e += double(s[i]) * s[i]; return 10.0 * std::log10(e / (to - from)); };
+            t.check("the gate keeps the length", m.length() == n);
+            t.near("the hiss between two sounds (dB)", power(y, 80000, 110000) - power(x.data(), 80000, 110000), soft ? 0.0 : -14.0, 0.2);
+            bool same = true;
+            for (uint32_t i = 24000; i < 24000 + 24000; i++) same = same && y[i] == x[i];
+            for (uint32_t i = 120000; i < 120000 + 24000; i++) same = same && y[i] == x[i];
+            t.check("the sounds, from their first wave to 35 dB down, are untouched", same);
+        }
+    }
     t.check("silence trims to nothing", trim(silence(1000).data(), 1000, out.data(), kRecordMaxFrames) == 0);
 
     // Stop while waiting gives up; stop while recording ends it there.

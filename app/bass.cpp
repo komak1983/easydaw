@@ -169,12 +169,14 @@ void BassVoice::render_synth(float *out, uint32_t frames) {
     pwm_ = wrap(pwm_ + 0.7f * float(n) / rate());
     const float sq = square + (1.0f - square) * 0.6f * width_;
     const float pw = clamp(0.5f - 0.4f * width_ + 0.06f * width_ * sin_turns(pwm_), 0.06f, 0.5f);
-    // SYNC: the saw (DOUCE: a sine laid over) from a second oscillator restarted at each turn of the first.
+    // SYNC: a second saw, restarted at each turn of the first, laid over it. The knob moves its pitch alone (simon): it is there
+    // at one level from the first notches on, and the note's own wave stays under it (it took its place: the note itself was 50 dB down at the end).
+    const float there = sync_ * 10.0f < 1.0f ? sync_ * 10.0f : 1.0f;
     const float sdt = clamp(dt * (1.0f + 3.0f * sync_), 0.0f, 0.45f), sinv = sdt > 1e-6f ? reciprocal(sdt) : 0.0f;
     if (m.saw > 0.0f) {
         enaga_oscillator o = start;
-        if (sync_ > 0.0f) enaga_oscillator_sync_add(&sync_osc_, &sync_carry_, &start, dt, inv_dt, x, count, ENAGA_WAVE_SAW, sdt, sinv, m.saw * (1.0f - sq), 0.5f);
-        else enaga_oscillator_add(&o, x, count, ENAGA_WAVE_SAW, dt, inv_dt, m.saw * (1.0f - sq), 0.5f);
+        if (sync_ > 0.0f) enaga_oscillator_sync_add(&sync_osc_, &sync_carry_, &start, dt, inv_dt, x, count, ENAGA_WAVE_SAW, sdt, sinv, 0.5f * there * m.saw * (1.0f - sq), 0.5f);
+        enaga_oscillator_add(&o, x, count, ENAGA_WAVE_SAW, dt, inv_dt, m.saw * (1.0f - sq) * (1.0f - 0.35f * there), 0.5f);
         if (sq > 0.0f) {
             o = start;
             // (upside down: the saw rises as the pulse starts high, and mixed they cancelled the note itself around a third: -6 dB on
@@ -182,7 +184,7 @@ void BassVoice::render_synth(float *out, uint32_t frames) {
             enaga_oscillator_add(&o, x, count, ENAGA_WAVE_PULSE, dt, inv_dt, m.sine > 0.0f ? m.saw * sq : -m.saw * sq, pw);
         }
     } else if (sync_ > 0.0f) {
-        enaga_oscillator_sync_add(&sync_osc_, &sync_carry_, &start, dt, inv_dt, x, count, ENAGA_WAVE_SAW, sdt, sinv, 0.5f * m.sine * sync_, 0.5f);
+        enaga_oscillator_sync_add(&sync_osc_, &sync_carry_, &start, dt, inv_dt, x, count, ENAGA_WAVE_SAW, sdt, sinv, 0.3f * there * m.sine, 0.5f);
     }
     if (m.saw == 0.0f && width_ > 0.0f && m.sine > 0.0f) {   // DOUCE: LARGEUR ONDE brings a thin pulse in
         enaga_oscillator o = start;
@@ -285,7 +287,7 @@ void BassVoice::render_string(float *out, uint32_t frames) {
     const uint32_t whole = uint32_t(len);
     const float f = 1.0f - (len - float(whole));       // between whole + 1 and whole frames back
     const float c = half_pole(clamp(6.0f * (0.5f * mid) * 6.2832f, 0.01f, 0.5f));   // (as at 48 kHz: mid there is half)
-    const float damp = released ? 0.985f : damp_;
+    const float damp = released ? 0.985f + (damp_ - 0.985f) * release_ : damp_;   // (let go: a hand on it; RELACHE lifts the hand)
     // CLAQUE past 0.6 of its way (simon: from pizzicato to the bow, as the GUITARE's MARTEAU): while held a bow keeps
     // pushing a sawtooth (a bowed string's own shape) into the string, coming in over about a tenth of a second.
     const float bow_to = released || stage == kIdle ? 0.0f : snap_ > 1.2f ? (snap_ > 2.0f ? 1.0f : (snap_ - 1.2f) * 1.25f) : 0.0f;

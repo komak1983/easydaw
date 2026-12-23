@@ -28,7 +28,7 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 
 | Méthode | Instruments |
 |---|---|
-| Corde modélisée | `GUITARE` (doigt, médiator ou archet), `CLAVINET`, `CONTREBAS` (pizzicato ou archet) |
+| Corde modélisée | `GUITARE` (doigt, médiator ou archet), `CYMBALUM` (deux cordes frappées par note), `CONTREBAS` (pizzicato ou archet) |
 | Tube modélisé | `FLUTE`, `CLARINET`, `SAXO` |
 | Résonances d'un objet frappé | `PIANO`, `MARIMBA`, `KALIMBA`, `METAL` (de la lame de xylophone à la cloche et à la plaque) |
 | Voix, par filtres de voyelles | `CHOEUR` (A, E, I, O, U) |

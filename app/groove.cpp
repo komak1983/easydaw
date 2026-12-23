@@ -3106,7 +3106,7 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const Tra
     if ((parts & kFxCrush) && (d > 0 || e > 0))
         st.lvl += slow * (enaga::dsp::sqrt(easydaw_energy(mono, n) / float(n ? n : 1)) - st.lvl);
     if (ca == 0.0f && da == 0.0f && e == 0 && ra == 0.0f) {   // (ECRASE just turned off: its last block below)
-        if (parts & kFxDrive) st.d_in = st.d_out = 0.0f, st.d_gain = -1.0f;
+        if (parts & kFxDrive) st.d_gain = -1.0f, st.d_mem[0] = st.d_mem[1] = 0.0f;
         if (!(parts & kFxCrush) || st.crushed == 0) return;
     }
     float lift = 1.0f;
@@ -3126,25 +3126,36 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const Tra
         if (moving) cross_in(mono, before, n, true);
     }
     if (da > 0.0f) {
-        const float amount = da, drive = (1.0f + 14.0f * amount * amount + 2.0f * amount) * lift;   // (its level brought back below: in over out)
-        // Brought back to the level that came in (simon: it got much louder), a little under it as it drives (denser
-        // sounds louder: -3.5 dB at the top), as the master's SATURATION. The gain glides across the block.
-        float sums[2] = {0.0f, 0.0f};
-        const bool fresh = st.d_gain < 0.0f;           // (coming in: faded from the sound without it, at its level at once)
-        float dry[kRenderFrames];
-        if (fresh) copy_sound(dry, mono, n);
-        easydaw_saturate(mono, n, drive, sums);        // (Enaga's soft clip, as before; loops.ti.c)
-        const float off = da - float(d) * (1.0f / float(kSoundMax));   // (still gliding to the knob: the level back follows at once,
-        const float quick = off > 0.02f || off < -0.02f ? 1.0f : level;  // behind the drive it let a burst through)
-        st.d_in += quick * (sums[0] - st.d_in), st.d_out += quick * (sums[1] - st.d_out);
+        // An overdrive pedal (simon): the lows under 180 Hz pass clean and in phase, the rest is rounded, both sides the same,
+        // softly (it follows the playing: a soft note cleaner), its top a little darker as it is pushed, a little clean in it,
+        // brought back to the level that came in.
+        const bool fresh = st.d_gain < 0.0f;           // (coming in: from the sound as it was)
+        const float drive = (1.0f + 24.0f * da * da + 5.0f * da) * lift, inv = 1.0f / float(n ? n : 1), low = half ? 0.0460f : 0.0233f;
+        const auto run = [&](float *x, float *mem, float *sums, float amount, float push, float gain, float to) {
+            const float set[7] = {push, amount < 0.125f ? 8.0f * amount : 1.0f, 0.03f, 0.95f - 0.25f * amount, low, gain, (to - gain) * inv};
+            easydaw_overdrive(x, n, mem, set, sums);   // (loops.ti.c)
+        };
+        const float moved = da - st.d_amt;
+        const bool moving = !fresh && (moved > 0.002f || moved < -0.002f);   // (the knob moves: faded from the last block's curve to this one's)
+        float before[kRenderFrames], sums[2] = {0.0f, 0.0f};
+        if (fresh) st.d_gain = 1.0f / drive, st.d_in = st.d_out = 0.0f;
+        if (fresh || moving) copy_sound(before, mono, n);
+        if (moving) {
+            float mem[2] = {st.d_mem[0], st.d_mem[1]}, spare[2] = {0.0f, 0.0f};
+            run(before, mem, spare, st.d_amt, st.d_drive, st.d_gain, st.d_gain);
+            if (drive > st.d_drive) st.d_gain *= st.d_drive / drive;   // (pushed harder: not louder while its level is measured again)
+        }
         float want = st.d_out > 1e-6f ? st.d_in / st.d_out : 1.0f / drive;
-        want = (want > 1.0f ? 1.0f : want) * (1.0f / (1.0f + 0.5f * amount));
-        if (fresh) st.d_gain = want;
-        easydaw_ramp(mono, n, st.d_gain, (want - st.d_gain) / float(n ? n : 1));   // (loops.ti.c: TI's cl6x)
-        st.d_gain = want;
-        if (fresh) cross_in(mono, dry, n, true);
+        want = (want > 1.0f ? 1.0f : want) * (1.0f + 0.25f * da);
+        if (moving && want > st.d_gain) want = st.d_gain;
+        run(mono, st.d_mem, sums, da, drive, st.d_gain, want);
+        const float follow = moving ? 1.0f : level;
+        st.d_in += follow * (sums[0] - st.d_in), st.d_out += follow * (sums[1] - st.d_out);
+        st.d_gain = want, st.d_amt = da, st.d_drive = drive;
+        if (fresh || moving) cross_in(mono, before, n, true);
+        if (!(st.d_mem[0] - st.d_mem[0] == 0.0f) || !(st.d_mem[1] - st.d_mem[1] == 0.0f)) st.d_mem[0] = st.d_mem[1] = 0.0f;
     } else if (parts & kFxDrive) {
-        st.d_in = st.d_out = 0.0f, st.d_gain = -1.0f;
+        st.d_gain = -1.0f, st.d_mem[0] = st.d_mem[1] = 0.0f;
     }
     if (e > 0 || ((parts & kFxCrush) && st.crushed > 0)) {   // (turned off: one block more as it was, faded out)
         const bool turning = (e > 0) != (st.crushed > 0);

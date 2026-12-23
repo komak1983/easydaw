@@ -1685,15 +1685,23 @@ void easydaw_drive(float *restrict x, uint32_t n, float d, float dd, float b, fl
     }
 }
 
-// DISTO: driven into the tape curve; sums[0] += |in|, sums[1] += |out|.
-void easydaw_saturate(float *restrict x, uint32_t n, float drive, float *restrict sums) {
-    float in = 0.0f, out = 0.0f;
+// DISTO, an overdrive: the lows apart (a one-pole and what it leaves), the rest rounded, both sides the same, then its top a
+// little (a one-pole), at a gain gliding across the block, and the lows back under it, clean. state = {low, high}; set = {drive,
+// knee, clean, how open the highs are, the lows' one-pole, gain, its step}; sums: added to, the level of the rest in and out.
+void easydaw_overdrive(float *restrict x, uint32_t n, float *restrict state, const float *restrict set, float *restrict sums) {
+    const float drive = set[0], knee = set[1], clean = set[2], open = set[3], shut = 1.0f - set[3], al = set[4], bl = 1.0f - set[4], dg = set[6];
+    float low = state[0], lp = state[1], g = set[5], in = 0.0f, out = 0.0f;
     for (uint32_t i = 0; i < n; i++) {
-        const float v = x[i], y = enaga_soft_clip(v * drive);
+        low = al * x[i] + bl * low;
+        const float v = x[i] - low, u = v * drive;
+        const float w = u * rough_reciprocal(1.0f + knee * enaga_abs(u)) + clean * u;
+        lp = open * w + shut * lp;
         in += enaga_abs(v);
-        out += enaga_abs(y);
-        x[i] = y;
+        out += enaga_abs(lp);
+        g += dg;
+        x[i] = low + g * lp;
     }
+    state[0] = low, state[1] = lp;
     sums[0] += in, sums[1] += out;
 }
 

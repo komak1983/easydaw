@@ -2076,7 +2076,7 @@ private:
     TrackTone track_tone(int t) const;
     void equalize(int t, int sub, float *mono, uint32_t n, bool half = false, const TrackTone *tt = nullptr);   // (half: at 24 kHz)
     // SON's second block, after GRAVE/AIGU: each track's (each drum's) own state.
-    struct ToneState { float env = 0.0f, held = 0.0f, low = 0.0f, top = 0.0f, comp = 0.0f, drive = 0.0f, radio = 0.0f, d_in = 0.0f, d_out = 0.0f, d_gain = -1.0f, lvl = 0.0f, c_low = 0.0f, c_lvl = 0.0f; int count = 0; int16_t crushed = 0; };   // crushed: ECRASE as the last block had it   // c_*: ECRASE's lows kept apart, its highs' level   // lvl: the level heard (DISTO, ECRASE as marked on a soft sound)   // d_*: DISTO's levels in and out, its gain back   // comp, drive, radio: the amounts, gliding
+    struct ToneState { float env = 0.0f, held = 0.0f, low = 0.0f, top = 0.0f, comp = 0.0f, drive = 0.0f, radio = 0.0f, d_in = 0.0f, d_out = 0.0f, d_gain = -1.0f, lvl = 0.0f, c_low = 0.0f, c_lvl = 0.0f, d_mem[2] = {}, d_amt = 0.0f, d_drive = 1.0f; int count = 0; int16_t crushed = 0; };   // crushed: ECRASE as the last block had it   // c_*: ECRASE's lows kept apart, its highs' level   // lvl: the level heard (DISTO, ECRASE as marked on a soft sound)   // d_*: DISTO's levels in and out, its gain back   // comp, drive, radio: the amounts, gliding
     ToneState tone_state_[kToneSlots][kSoundCount];
     void shape(int t, int sub, float *mono, uint32_t n, bool half = false, const TrackTone *tt = nullptr, int parts = kFxAll);
     volatile int8_t tone_[kToneSlots][kToneSettings] = {};

@@ -53,7 +53,7 @@ enaga_stereo_delay_process
 easydaw_sine_add
 easydaw_low_cut
 _ZN7easydaw5Takes5heardEmddb
-easydaw_saturate
+easydaw_overdrive
 easydaw_keys_out
 easydaw_chip_wave
 _ZN5enaga4hostEv

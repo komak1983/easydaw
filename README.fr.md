@@ -108,6 +108,14 @@ Tout le reste (chaque menu, chaque réglage, le micro, les blocs, le MIDI, et to
 
 ---
 
+## Commentaires, questions, bugs
+
+Sentez-vous libres de commenter, de poser une question, de faire une suggestion ou de signaler un bug : **[écrivez un message ici](https://github.com/komak1983/easydaw/issues)** (bouton New issue ; il faut un compte GitHub, gratuit). En français ou en anglais, une phrase suffit.
+
+Pour un bug, dites si possible ce que vous faisiez, sur quel écran, et la version utilisée. Une photo de l'écran aide aussi.
+
+---
+
 ## Pour les développeurs
 
 Tout ce qu'on a appris en écrivant EasyDAW est réuni sur **une seule page : [docs/DEVELOPERS.md](docs/DEVELOPERS.md)** (en anglais). Tout est libre : servez-vous.

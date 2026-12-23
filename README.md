@@ -108,6 +108,14 @@ It follows the path of the sound: **MIDI** (the notes) → **SYNTH** (the instru
 
 ---
 
+## Comments, questions, bugs
+
+Feel free to comment, ask a question, suggest something or report a bug: **[write a message here](https://github.com/komak1983/easydaw/issues)** (New issue; a free GitHub account is needed). In English or in French, a single sentence is enough.
+
+For a bug, it helps to say what you were doing, on which screen, and the version you use. A photo of the screen helps too.
+
+---
+
 ## For developers
 
 Everything we learned writing EasyDAW is on **one page: [docs/DEVELOPERS.md](docs/DEVELOPERS.md)**. It is all free to use: help yourself.

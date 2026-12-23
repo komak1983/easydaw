@@ -8,6 +8,8 @@
 
 <p align="center"><b><a href="https://komak1983.github.io/easydaw/">Essayer EasyDAW dans le navigateur</a></b><br>Rien à installer : à la souris, au clavier ou au doigt. Pas de micro sur cette page, et rien n'est gardé quand on la ferme.</p>
 
+https://github.com/user-attachments/assets/76568070-5425-4601-a2e0-698c41ea82cf
+
 Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware SmplTrek** avec le firmware [Enaga](https://github.com/seawaffle/enaga) (v1.0.0 ou plus récente).
 
 - **Simple à démarrer** : des pads, des pas, **PLAY**. Un rythme tourne en quelques secondes, sans menu à fouiller.

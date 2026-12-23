@@ -159,6 +159,10 @@ private:
     float hand_want_ = 0.0f, hand_last_ = 0.0f, hand_at_ = 0.0f, hand_speed_ = 0.0f, hand_from_ = 0.0f, hand_gain_ = 1.0f, hand_mix_ = 0.0f;
     uint32_t hand_still_ = 0;
     void render_hand(float *out, uint32_t frames);
+    float turn_grains(uint32_t n, float *level);   // SCRATCH over GRAIN: the cloud turned as the record
+    int32_t grain_turn_[kGrains] = {};         // which grain of the cloud each is: its chance goes by it (grain_key_: the note's)
+    uint32_t grain_key_ = 1u;
+    void start_grains();
     float level_was_ = -1.0f;                  // its VOLUME as last heard, while it changes (-1: it doesn't)
     float was_from_ = 0.0f, was_to_ = -1.0f;   // its DEBUT and FIN as last heard, when just moved (was_to_ -1: not)
     void read_loop(float *buf, uint32_t n, float lo, float hi, float *pos_io, float *fade_io, float fall, float level) const;
@@ -170,7 +174,7 @@ private:
     uint32_t seed_ = 12345u;
     float random();                            // -1 to 1
     float read(float at) const;
-    void new_grain(int g);
+    void new_grain(int g, float cursor);
 };
 
 // Where to cut a recording of `frames` into `count` slices: starts[0] is 0, the rest ascending, each where a

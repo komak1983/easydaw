@@ -149,6 +149,27 @@ int main() {
         for (int how = 1; how < 4; how++) for (size_t i = 80000; i < 120000; i++) off = std::fmax(off, std::fabs(double(out[how][i]) - out[0][i]));
         t.below("SCRATCH let go: the LOOPER as if nobody had touched it", off, 0.002);
     }
+    // SCRATCH over GRAIN (KEY): the whole cloud turned by the hand, no click; and none from the grains near an end
+    // of the sound, NUAGE scattering them past it.
+    for (int cloud : {0, 60}) {
+        for (int how = 0; how < 3; how++) {
+            Rig r(220.0f);
+            r.g.set_param(kKey, 0, kFx1, 90), r.g.set_param(kKey, 0, kFx2, cloud);
+            r.g.hit(kKey, 0, 110);
+            double now = 0;
+            const Buffer x = channel(render(frames(3.0), [&](float *left, float *right, int n) {
+                const double in = now - 0.6;
+                r.g.set_strip(kKey, Groove::kScratch, in < 0 || in > 1.2 || how == 0 ? 0 : how == 1 ? int(30 * std::sin(in * 18.85)) : (int(in * 8) % 2 ? 64 : -64));
+                enaga::clock::Tick ticks[32];
+                const uint32_t count = enaga::clock::ticks(ticks, 32);
+                r.g.render(ticks, count, left, right, uint32_t(n));
+                now += n / 48000.0;
+            }), 0);
+            std::snprintf(what, sizeof what, "KEY, GRAIN and NUAGE %d, SCRATCH %d: no click (%.4f)", cloud, how, jump(x, 2400, 140000));
+            t.check(what, jump(x, 2400, 140000) < 0.0085);
+            t.above("KEY, GRAIN: still heard after the hand", rms(slice(x, 120000, 140000)), 0.02);
+        }
+    }
     // GLISSE: from the note before to its own.
     {
         Rig r(220.0f);

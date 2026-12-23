@@ -214,7 +214,7 @@ void DrumVoice::ramp_lift(float *x, uint32_t frames) {
 }
 
 EASYDAW_STEP_CODE void DrumVoice::trigger(float velocity, float ratio, float length, float filter, float envelope, float timbre, float noise,
-                        float variation, float drive, float click, float drop) {
+                        float variation, float drive, float click, float drop, float form, float hold) {
     const Recipe &r = kRecipes[kit_][sound_];
     timbre = clamp(timbre, 0.0f, 1.0f);
     noise = clamp(noise, -1.0f, 1.0f);
@@ -244,6 +244,7 @@ EASYDAW_STEP_CODE void DrumVoice::trigger(float velocity, float ratio, float len
     velocity_ = velocity;
     timbre_ = timbre;
     drive_ = clamp(drive, 0.0f, 1.0f);
+    form_ = clamp(form, 0.0f, 1.0f), form_top_ = 0.0f;
     noise_gain_ = noise_gain;
     ratio_ = ratio;
     length_ = length;
@@ -300,6 +301,9 @@ EASYDAW_STEP_CODE void DrumVoice::trigger(float velocity, float ratio, float len
     tail_amp_ = r.tail > 0.0f && claps_left_ == 0 ? r.tail * noise_gain_ * velocity : 0.0f;
     attack_from_ = 0;
     age_ = 0;
+    // TENUE: from where the sound is whole (a shaker swung, the clap's last hands).
+    hold = clamp(hold, 0.0f, 1.0f);
+    hold_to_ = hold <= 0.0f ? 0 : uint32_t((0.5f * hold * hold + (r.attack_s + (r.claps > 1 ? r.clap_gap_s * float(r.claps - 1) : 0.0f)) / ratio) * kRate);
     // The resonator's modes: each starts on its sine (no jump); TIMBRE brings the upper ones up.
     for (int k = 0; k < kModes; k++) {
         const float m = k == 0 ? 1.0f : k == 1 ? r.res_r2 : r.res_r3;
@@ -315,7 +319,30 @@ EASYDAW_STEP_CODE void DrumVoice::trigger(float velocity, float ratio, float len
         res_level_[k] = level;
         res_ln_[k] = -1.0f / (time * kRate);
         res_block_[k] = exp(float(kBlock) * res_ln_[k]);
+        if (hold_to_ > 0) res_a_[k] = 2.0f * sin_turns(turns + 0.25f), res_b_[k] = 1.0f;   // (it rings without dying, till end_hold)
     }
+}
+
+// TENUE is over: the resonator's modes begin to fall.
+void DrumVoice::end_hold() {
+    hold_to_ = 0;
+    for (int k = 0; k < kModes; k++) {
+        if (res_level_[k] < 1e-4f) continue;
+        const float rr = exp(res_ln_[k]);
+        res_a_[k] *= rr, res_b_[k] = rr * rr;
+    }
+}
+
+// FORME: the hit cut flat at a part of its own level, so a round body turns square and a hiss grainy; as loud as it was.
+void DrumVoice::square_off(float *x, uint32_t n) {
+    const auto higher = [](float a, float b) { return a > b ? a : b; };
+    const float top = 0.6f * higher(higher(amp_, noise_amp_), higher(tail_amp_, res_level_[0])), was = form_top_ > 0.0f ? form_top_ : top;
+    const float before = easydaw_energy(x, n);
+    easydaw_square_off(x, n, was, (top - was) / float(n), form_);
+    form_top_ = top;
+    const float same = form_same_.follow(before, easydaw_energy(x, n), 2 * n);
+    easydaw_ramp(x, n, form_back_, (same - form_back_) / float(n));
+    form_back_ = same;
 }
 
 void DrumVoice::sweep_filter(uint32_t frames) {
@@ -423,6 +450,8 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
     const int n = int(frames);
     // A higher pitch plays faster, as a sample would: frequencies up, times shorter. DUREE: longer.
     if (keeps_.recipe != &r || keeps_.ratio != ratio_ || keeps_.length != length_) set_keeps();
+    if (hold_to_ > 0 && age_ >= hold_to_) end_hold();
+    const bool held = hold_to_ > 0;                    // TENUE
     const float shorter = keeps_.shorter;
     const float inv_rate = 1.0f / kRate;
     float body[ENAGA_BLOCK_FRAMES], src[ENAGA_BLOCK_FRAMES];
@@ -431,15 +460,15 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
     // the click's own (short: it is gone after a few ms; its noise runs on, so each hit's stays what it was).
     float amp = amp_, click = click_;
     if (amp > 1e-5f || click > 1e-5f) {
-        const float bend_keep = keeps_.bend, body_keep = keeps_.body, click_keep = keeps_.click;
+        const float bend_keep = keeps_.bend, body_keep = held ? 1.0f : keeps_.body, click_keep = keeps_.click;
         const float wobble = r.lfo_depth > 0.0f ? 1.0f + r.lfo_depth * sin_turns(lfo_) : 1.0f;   // (a block at a time)
         lfo_ = wrap(lfo_ + r.lfo_hz * float(n) * inv_rate);
-        const float hard = r.wave == 2 ? 1.0f : timbre_ * 0.7f;   // TIMBRE: towards square
+        const float hard = r.wave == 2 ? 1.0f - form_ : timbre_ * 0.7f;   // TIMBRE: towards square; FORME on a square: rounded
         BodyState b = {pitch_, phase_, phase2_, amp, r.hz * ratio_ * wobble * inv_rate, wobble * inv_rate, hard,
                        r.ratio2, r.level2, bend_keep, body_keep, r.wave == 1, 0.5f - 0.4f * timbre_};
         const bool second = r.level2 > 0.0f;
         const float bent = (pitch_ < 0.0f ? -pitch_ : pitch_) * b.bend, top = b.base + bent;   // the fastest it turns, a frame
-        if (hard == 0.0f && r.wave != 1 && r.wave != 2 && b.base > 1e-6f && bent < 0.001f * b.base
+        if (hard == 0.0f && r.wave != 1 && b.base > 1e-6f && bent < 0.001f * b.base
             && b.base * (second && r.ratio2 > 1.0f ? r.ratio2 : 1.0f) < 0.45f) {
             // A sine whose fall is over (under a tenth of a percent left, about 2 cents: from here on it stays put):
             // Enaga's oscillator for the waves, then the decay, two short loops instead of the sine computed here.
@@ -524,8 +553,8 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
         // The envelope: a straight attack (a shaker swung), a decay, the clap's bursts and then its tail. In runs,
         // each a plain loop: up to where the attack starts or ends, or the next burst of hands.
         const float level = r.noise * noise_gain_ * velocity_;
-        const float keep = r.claps > 1 && claps_left_ > 0 ? keeps_.hands : keeps_.noise;
-        const float tail_keep = keeps_.tail;
+        const float keep = r.claps > 1 && claps_left_ > 0 ? keeps_.hands : held ? 1.0f : keeps_.noise;
+        const float tail_keep = held ? 1.0f : keeps_.tail;
         const uint32_t attack = r.attack_s > 0.0f ? uint32_t(r.attack_s * kRate * shorter) + 1 : 0;
         const uint32_t clap_gap = r.claps > 1 ? uint32_t(r.clap_gap_s * kRate * shorter) + 1 : 0;
         const float per_attack = attack ? 1.0f / float(attack) : 0.0f;
@@ -570,7 +599,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
         bool on[kModes];
         for (int k = 0; k < kModes; k++) {
             on[k] = res_level_[k] >= 1e-4f;
-            if (on[k]) res_level_[k] *= n == int(kBlock) ? res_block_[k] : exp(float(n) * res_ln_[k]);
+            if (on[k] && !held) res_level_[k] *= n == int(kBlock) ? res_block_[k] : exp(float(n) * res_ln_[k]);
             ra[k] = on[k] ? res_a_[k] : 0.0f, rb[k] = on[k] ? res_b_[k] : 0.0f;
             y1[k] = on[k] ? res_y1_[k] : 0.0f, y2[k] = on[k] ? res_y2_[k] : 0.0f;
         }
@@ -604,6 +633,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
     age_ += frames;
 
     if (lift_ != 1.0f) ramp_lift(body, frames);
+    if (form_ > 0.0f && !(r.wave == 2 && r.body > 0.0f) && n > 0) square_off(body, frames);
     // Driven (TECHNO), DISTO (never louder), the low-pass (FILTRE, ENVELOPPE).
     if (playing_kit_ == 1) { enaga_soft_clip_buffer(body, n, 1.7f); enaga_scale(body, n, 0.8f); }
     if (drive_ > 0.0f && n > 0) {                      // DISTO SON, no louder than without (a soft hat came out 6 dB up)

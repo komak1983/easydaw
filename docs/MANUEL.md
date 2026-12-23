@@ -91,7 +91,7 @@ Tenir un `STEP` : la séquence reste à l'écran, le pas tenu est encadré et le
 
 | Page | A | B | C | D |
 |---|---|---|---|---|
-| **A NOTE** | `HAUTEUR` | `DECAL` (la note part jusqu'à un demi-pas avant ou après) | `GAM` : la `GAMME` de `GLOBAL` (raccourci, celle du bloc) ; voix : `DEBUT` (où elle lit dans son son) | `TON` : la `TONALITE` de `GLOBAL` ; voix : `FIN` |
+| **A NOTE** | `HAUTEUR` | `DECAL` (la note part jusqu'à un demi-pas avant ou après) | `GAM` : la `GAMME` de `GLOBAL` (raccourci, celle du bloc) ; voix : `DEBUT` (où elle lit dans son son) ; batterie : `OCTAVE` (`HAUTEUR` par sauts de 12 demi-tons) | `TON` : la `TONALITE` de `GLOBAL` ; voix : `FIN` ; batterie : `QUARTE` (par sauts de 5) |
 | **B REPETE** (pas sur les voix) | `ROULE` (nombre de coups) | `DUREE` (sur combien de pas) | `PENTE` (les coups baissent ou montent) | `ACCEL` (les coups se resserrent à droite, s'écartent à gauche, comme une balle qui rebondit ; 0 = réguliers ; `ROULE` d'abord) |
 | **C LIGNE** (la ligne, dans la mesure) | `PAS` (une ligne plus courte tourne en boucle : polyrythmie) | `ETIRE` (la ligne calée sur la mesure, jusqu'à 32 pas, 64 sur la batterie ; 12 = ternaire) | `DECALE` (un pas par cran ; ce qui sort revient de l'autre côté) | `MIROIR` (le dernier pas devient le premier) |
 | **D MESURE** (toutes les lignes) | `TRANSPOSE` (d'une note de la gamme ; batterie et voix : les sons changent de ligne) | `HAUT/BAS` (la note la plus haute devient la plus basse) | `DECALE` (comme sur LIGNE) | `MIROIR` (dans le temps, comme sur LIGNE) |

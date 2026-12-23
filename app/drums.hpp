@@ -46,10 +46,11 @@ public:
     // noise: DOSE BRUIT, -1 (almost none) .. 0 (as made) .. 1 (three times): the snare's "snappy";
     // variation: 0 every hit alike, 1 each hit's pitch and start a little different; drive: 0 clean to 1 saturated
     // (never louder); click: ATTAQUE CLIC, -1 none .. 0 as made .. 1 three times (the beater); drop: CHUTE HAUTEUR,
-    // -1 no pitch drop .. 0 as made .. 1 four times as far.
+    // -1 no pitch drop .. 0 as made .. 1 four times as far. form: FORME, 0 as made to 1 squared off, as loud (BIP's squares: rounded);
+    // hold: TENUE, 0 as made to 1 half a second at its full level before it dies away.
     void trigger(float velocity, float ratio = 1.0f, float length = 1.0f, float filter = 1.0f, float envelope = 0.0f,
                  float timbre = 0.0f, float noise = 0.0f, float variation = 0.0f, float drive = 0.0f, float click = 0.0f,
-                 float drop = 0.0f);
+                 float drop = 0.0f, float form = 0.0f, float hold = 0.0f);
     // The same hit, firmer: a pad that touched lightly and then landed (its second press merged into the first).
     void lift(float k) {
         if (k <= 0.0f) return;
@@ -101,6 +102,12 @@ private:
     float *cut_ = nullptr;                 // (set_room's)
     int cut_at_ = kCut;                    // where it is played; kCut: nothing left
     float lift_ = 1.0f;                    // lift(): the level it comes from, of the new one
+    float form_ = 0.0f, form_top_ = 0.0f;  // FORME; how high it cut, the block before
+    SameLevel form_same_;
+    float form_back_ = 1.0f;
+    uint32_t hold_to_ = 0;                 // TENUE: until this age nothing dies away
+    void square_off(float *x, uint32_t n);
+    void end_hold();
     void let_go();
     void add_cut(float *out, uint32_t frames);
     void ramp_lift(float *x, uint32_t frames);

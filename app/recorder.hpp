@@ -61,7 +61,9 @@ public:
     void cancel() { cancels_ = cancels_ + 1; }
     // Armed but not yet seen by audio: waiting (not the last recording's kDone, still there until it is).
     State state() const { return arms_ != arms_seen_ ? kWaiting : State(state_); }
-    float level() const { return level_; }            // the input's peak in the last block, 0-1
+    float level() const { return level_; }            // the input's peak, 0-1, falling 20 dB in half a second
+    float top() const { return arms_ == arms_seen_ ? top_ : 0.0f; }   // the strongest since it was armed (rolling: of the last seconds)
+    static constexpr float kFull = 0.93f;             // as good as clipped (the built-in's low cut takes a little off a clipped peak)
     bool heard() const { return arms_ == arms_seen_ && heard_; }   // a sound came while recording (else: only noise)
     float progress() const { return float(length_) / float(limit_); }
     const float *data() const { return buffer_; }     // the recording, mono, once kDone
@@ -103,7 +105,12 @@ private:
     // Audio context writes:
     volatile int state_ = kIdle;
     volatile uint32_t length_ = 0;
-    volatile float level_ = 0.0f;
+    volatile float level_ = 0.0f, top_ = 0.0f;
+    __attribute__((always_inline)) inline void meter(float peak, float top_keep) {
+        const float was = level_ * 0.988f, top = top_ * top_keep;
+        level_ = peak > was ? peak : was;
+        top_ = peak > top ? peak : top;
+    }
     volatile bool heard_ = false;                     // a sound has come since recording began
     volatile uint32_t arms_seen_ = 0;                 // the arms audio has acted on (written after the rest)
     // Audio context only:

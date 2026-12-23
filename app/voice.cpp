@@ -50,6 +50,7 @@ EASYDAW_STEP_CODE void SliceVoice::start(const float *data, const volatile uint3
     gate_ = gate > 0 ? (gate + 1) / 2 : gate;          // (given at 48 kHz)
     released_ = false;
     out_fade_ = 1.0f;
+    brake_set_ = 0, brake_ = 0.0f, speed_left_ = 1.0f;
     looping_ = shape.loop && grain <= 0.0f;
     away_ = swing_ = 0.0f;
     hand_ = 0, hand_want_ = 0.0f;
@@ -582,14 +583,24 @@ void SliceVoice::render_loop(float *out, uint32_t frames) {
         if (pos < lo) pos = lo;                // DEBUT moved past it
         while (pos >= hi) pos -= span;
     }
-    const float level = velocity_, fall = released_ ? fall_ : 0.0f;   // let go: RELACHE
+    const bool braking = released_ && brake_ > 0.0f && speed_left_ >= 0.0f;   // ARRET BANDE
+    const float level = velocity_, fall = released_ && !braking ? fall_ : 0.0f;   // let go: RELACHE
+    const float full = ratio_;
     float fade = out_fade_;
     float buf[ENAGA_BLOCK_FRAMES];
     uint32_t done = 0;
     while (done < frames) {
         const uint32_t n = frames - done < ENAGA_BLOCK_FRAMES ? frames - done : ENAGA_BLOCK_FRAMES;
         float old_pos = position_, old_fade = fade;
+        if (braking) ratio_ = full * speed_left_;
         read_loop(buf, n, lo, hi, &pos, &fade, fall, level);
+        if (braking) {                         // slower and slower; its last tenth of speed (under what is heard) fades away
+            const auto gain = [](float s) { return s <= 0.0f ? 0.0f : s >= 0.1f ? 1.0f : 10.0f * s; };
+            const float left = speed_left_ - brake_ * float(n), g = gain(speed_left_);
+            if (left < 0.1f) easydaw_ramp(buf, n, g, (gain(left) - g) / float(n));
+            speed_left_ = left > 0.0f ? left : 0.0f;
+            if (speed_left_ == 0.0f) fade = 0.0f;
+        }
         if (was_to_ >= 0.0f) {                 // DEBUT or FIN just moved: faded from where it was, over a block (a jump clicked)
             const float was_hi = was_to_ < top ? was_to_ : top;
             if (was_hi - was_from_ >= 64.0f && old_pos >= was_from_ && old_pos <= was_hi) {
@@ -608,6 +619,7 @@ void SliceVoice::render_loop(float *out, uint32_t frames) {
         finish(buf, n, out + done);
         done += n;
     }
+    ratio_ = full;
     position_ = pos;
     out_fade_ = fade;
     if (fade <= 0.0f) active_ = false;

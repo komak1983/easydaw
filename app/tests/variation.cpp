@@ -90,6 +90,15 @@ int main() {
     for (int track : {int(kDrums), int(kBass), int(kVoice), int(kVoice2), int(kVoice3)}) {
         const Heard as_made = two_beats(track, 1, -1, 0);
         t.check("as written: 32 notes in 16 bars", as_made.total == 32);
+        if (track == kVoice3) {                             // the LOOPER (simon): the same notes, a turn backwards or stuttering
+            const Heard back = two_beats(track, 1, Groove::kGhost, 127), stutter = two_beats(track, 1, Groove::kHuman, 127), left = two_beats(track, 1, Groove::kHoles, 127);
+            const auto apart = [&](const Heard &h) { double off = 0; for (size_t i = 0; i < h.sound.size(); i++) off = std::fmax(off, std::fabs(double(h.sound[i]) - as_made.sound[i])); return off; };
+            std::printf("LOOPER: TOUR ENVERS off by %.3f, TOUR BEGAIE %.3f, TROUS: %d\n", apart(back), apart(stutter), left.total);
+            t.check("TOUR ENVERS, TOUR BEGAIE: the same notes", back.total == 32 && stutter.total == 32);
+            t.check("TOUR ENVERS, TOUR BEGAIE: heard", apart(back) > 0.02 && apart(stutter) > 0.02);
+            t.check("the LOOPER's TROUS: some turns left out, not all", left.total >= 5 && left.total <= 24);
+            continue;
+        }
         const Heard ghosts = two_beats(track, 1, Groove::kGhost, 127), few = two_beats(track, 1, Groove::kGhost, 40);
         std::printf("%s: FANTOMES 40: %d, 127: %d", kNames[track], few.total, ghosts.total);
         t.check("FANTOMES: more notes, on the same line", ghosts.notes[1] == ghosts.total && ghosts.total >= 56 && ghosts.total <= 160);
@@ -245,7 +254,7 @@ int main() {
         g->strip_flush();
         std::vector<int8_t> old(Groove::strip_bytes());
         const int8_t *now = g->strip_memory();
-        for (int before = 0; before <= 2; before++) {
+        for (int before = 0; before <= Groove::kStripOlder; before++) {
             const int lanes = Groove::old_strip_lanes(before);
             for (int l = 0; l < lanes; l++) {
                 old[size_t(l)] = now[l];
@@ -257,7 +266,7 @@ int main() {
             t.check("an older STRIP.BIN: the same settings and movements", same);
         }
     }
-    for (int before = 0; before <= 2; before++) {
+    for (int before = 0; before <= Groove::kStripOlder; before++) {
         auto g = made();
         g->copy_block(0, 2);
         g->select_block(2);

@@ -80,5 +80,41 @@ int main() {
         std::snprintf(text, sizeof text, "a recorded sound %s: no thump (lows %.4f)", kJoins[j], double(low));
         checks.check(text, j == kAgain || low < 0.02f);
     }
+    // FORME, TENUE: nothing at 0 (as made), about as loud, held then gone, and no step in the sound where TENUE lets go.
+    const auto hit = [](int kit, int sound, float form, float hold, const std::vector<float> *sample) {
+        float room[DrumVoice::kCut];
+        DrumVoice d;
+        d.set_room(room);
+        volatile uint32_t length = sample ? uint32_t(sample->size()) : 0;
+        if (sample) d.set_sample(sample->data(), &length);
+        d.set_kit(kit), d.set_sound(Sound(sound));
+        std::vector<float> x;
+        d.trigger(0.9f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, form, hold);
+        run(d, x, 4 * 24000 / 64);
+        return x;
+    };
+    const auto power = [](const std::vector<float> &x, size_t from, size_t to) {
+        double sum = 0.0;
+        for (size_t i = from; i < to && i < x.size(); i++) sum += double(x[i]) * x[i];
+        return std::sqrt(sum / double(to - from));
+    };
+    const auto peak = [](const std::vector<float> &x) { double top = 0.0; for (float v : x) top = std::fmax(top, std::fabs(double(v))); return top; };
+    for (int kit = 0; kit < 6; kit++)
+        for (int sound = 0; sound < kSoundCount; sound++) {
+            const auto x = hit(kit, sound, 0.0f, 0.0f, nullptr), f = hit(kit, sound, 1.0f, 0.0f, nullptr), h = hit(kit, sound, 0.0f, 1.0f, nullptr);
+            double off = 0.0;
+            for (size_t i = 0; i < x.size(); i++) off = std::fmax(off, std::fabs(double(x[i]) - f[i]));
+            const double loud = power(f, 0, 4800) / power(x, 0, 4800), held = power(h, 7200, 10800), was = power(x, 7200, 10800);
+            std::printf("kit %d sound %d: FORME off %.2f loud %.2f peak %.2f / %.2f; TENUE at 0.4 s %.4f (was %.4f), peak %.2f, at the end %.5f\n", kit, sound, off, loud, peak(f), peak(x), held, was, peak(h), power(h, 90000, 95000));
+            char text[96];
+            std::snprintf(text, sizeof text, "kit %d sound %d: FORME heard, as loud", kit, sound);
+            checks.check(text, off > 0.03 * peak(x) && loud > 0.6 && loud < 1.4 && peak(f) < 1.5 * peak(x));
+            std::snprintf(text, sizeof text, "kit %d sound %d: TENUE holds, then dies away", kit, sound);
+            checks.check(text, held > 1.15 * was && peak(h) < 2.0 * peak(x) && power(h, 90000, 95000) < 0.1 * peak(h));
+        }
+    {
+        const auto x = hit(0, kSnare, 0.0f, 0.0f, &tone), y = hit(0, kSnare, 0.0f, 1.0f, &tone);
+        checks.check("a recorded sound: TENUE changes nothing", x == y);
+    }
     return checks.finish();
 }

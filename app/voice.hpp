@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstdint>
+#include <enaga/dsp.hpp>
 #include "lift.hpp"
 
 namespace easydaw {
@@ -83,6 +84,16 @@ public:
     void come_from(float semitones, float seconds) { away_ = semitones, home_ = 1.0f / (seconds * 24000.0f); }
     // LOOPER: its settings changed while it goes round (heard at once, the filter and pitch glide a little).
     void retune(float from, float to, float ratio, float filter, float robot, bool reverse, float soft, float seam);
+    void loop_to(float to) {           // SPLIT's RALENTI: only where it goes round moved
+        if (!looping_ || to == end_) return;
+        if (was_to_ < 0.0f) was_from_ = start_, was_to_ = end_;
+        end_ = to;
+    }
+    // ARRET BANDE (0 to 127): let go, a loop slows down to a stop as a tape does (0.1 to 4 s) in place of RELACHE; 0: RELACHE.
+    void set_brake(int v) {
+        if (v == brake_set_) return;
+        brake_set_ = int16_t(v), brake_ = v <= 0 ? 0.0f : 1.0f / (0.1f * enaga::dsp::exp2(float(v) * (5.32f / 127.0f)) * 24000.0f);
+    }
     void set_level(float velocity) {   // the LOOPER's VOLUME, turned while it plays: glides (a step in it clicked)
         if (velocity == velocity_) return;
         level_was_ = level_was_ < 0.0f ? velocity_ : level_was_;
@@ -97,7 +108,7 @@ public:
     void lift(float k) { velocity_ *= k, lift_.start(k); }   // the same note, firmer (a pad's second press merged into it): glides
     void release() { if (gate_ != 0 && !once_) gate_ = 0, released_ = true; }   // a held note let go: RELACHE (not a one-shot)
     void choke() {   // gone in 10 ms (played again), one played once too (as its RELACHE: render_tail)
-        gate_ = 0, released_ = true, fall_ = 1.0f / (0.01f * 24000.0f);
+        gate_ = 0, released_ = true, fall_ = 1.0f / (0.01f * 24000.0f), speed_left_ = -1.0f;
         if (!looping_ && grain_ <= 0.0f) once_ = true;
     }
     bool active() const { return active_; }
@@ -139,6 +150,8 @@ private:
     int32_t gate_ = 0;
     bool released_ = false, once_ = false;
     bool looping_ = false;                     // LOOPER
+    int16_t brake_set_ = 0;                    // ARRET BANDE: as set,
+    float brake_ = 0.0f, speed_left_ = 1.0f;   // how much speed it loses a frame, and what is left of it (-1: cut short, no tape stop)
     float away_ = 0.0f, home_ = 0.0f;          // semitones off the note, and how fast it comes back (come_from)
     float swing_ = 0.0f;                       // VIBRATO's turn
     // SCRATCH: 0 plays alone, 1 the hand on it, 2 let go and on its way back (render_hand).

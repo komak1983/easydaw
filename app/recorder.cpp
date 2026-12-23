@@ -92,6 +92,7 @@ inline void Recorder::take_in(const float *in, uint32_t frames) {
         length_ = 0;
         quiet_ = 0;
         heard_ = false;
+        top_ = 0.0f;
         state_ = rolls_ && buffer_ ? kRolling : at_once_ && buffer_ ? kRecording : kWaiting;
         arms_seen_ = arms_heard_;                      // last: main sees the new state with it
     }
@@ -109,7 +110,7 @@ inline void Recorder::take_in(const float *in, uint32_t frames) {
             peak = m > peak ? m : peak;
         }
         length_ = from + frames;                       // last: main reads what is before it
-        level_ = peak;
+        meter(peak, 0.9995f);                          // (a clipped peak shown about 0.2 s after the last)
         return;
     }
     for (uint32_t i = 0; i < frames; i++) {
@@ -137,7 +138,7 @@ inline void Recorder::take_in(const float *in, uint32_t frames) {
             if (length_ >= limit_ || quiet_ >= quiet_end_) state_ = kDone;
         }
     }
-    level_ = peak;
+    meter(peak, 1.0f);
 }
 
 void Recorder::process(const float *in, uint32_t frames) {

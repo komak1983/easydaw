@@ -176,5 +176,71 @@ int main() {
         for (size_t i = 0; i < 20000; i++) off = std::fmax(off, std::fabs(double(one[i]) - two[i]));
         t.check("VARIATION: no two hits the same", off > 0.01);
     }
+    // SPLIT: RALENTI, a stutter wide apart at the end; no click; nothing at 0.
+    {
+        Rig a(220.0f), b(220.0f), c(0, true), d(0, true);
+        b.g.set_strip(kSplit, Groove::kSplitSlow, 127), c.g.set_param(kSplit, 0, kFx1, 60), d.g.set_param(kSplit, 0, kFx1, 60), d.g.set_strip(kSplit, Groove::kSplitSlow, 127);
+        const Buffer x = played(a, kSplit, 1.8), y = played(b, kSplit, 1.8), p = played(c, kSplit, 1.8), q = played(d, kSplit, 1.8);
+        const double own = jump(x, 2400, 80000), slow = jump(y, 2400, 80000);
+        std::snprintf(what, sizeof what, "RALENTI: no click (%.4f, %.4f without it)", slow, own);
+        t.check(what, slow < own * 8.0 + 0.0004);
+        double off = 0, with = 0;
+        for (size_t i = 0; i < y.size(); i++) off = std::fmax(off, std::fabs(double(x[i]) - y[i])), with = std::fmax(with, std::fabs(double(p[i]) - q[i]));
+        t.check("RALENTI: heard, alone and with BEGAIE", off > 0.05 && with > 0.05);
+    }
+    // LOOPER: ARRET BANDE, let go: lower and lower, then nothing, without a click; at 0 RELACHE as before.
+    {
+        Rig r(440.0f), z(440.0f);
+        r.g.set_strip(kLooper, Groove::kVoiceFrom, 100);
+        const Buffer on = played(r, kLooper, 0.5);
+        played(z, kLooper, 0.5);
+        r.g.release(kLooper, 0), z.g.release(kLooper, 0);
+        const Buffer x = channel(run(r.g, 5.0), 0), y = channel(run(z.g, 1.0), 0);
+        const double first = frequency(slice(x, 0, 4800)), later = frequency(slice(x, 40000, 52000)), own = jump(on, 2400, 24000), j = jump(x, 0, x.size());
+        std::snprintf(what, sizeof what, "ARRET BANDE: %.0f Hz, then %.0f", first, later);
+        t.check(what, first > 380.0 && later < 0.8 * first && later > 60.0);
+        std::snprintf(what, sizeof what, "ARRET BANDE: no click (%.5f, %.5f before)", j, own);
+        t.check(what, j < own * 2.0 + 0.0004);
+        t.check("ARRET BANDE: over at the end; at 0, let go as before", rms(slice(x, 200000, 240000)) < 1e-5 && rms(slice(y, 30000, 48000)) < 1e-3);
+    }
+    // The LOOPER's LECTURE and KEY's MATIERE, a note's own: heard on its step only.
+    for (int track : {kKey, kLooper}) {
+        for (int p : {int(kOwnA), int(kOwnB)}) {
+            const auto beat = [&](bool own, int moved) {
+                Rig r(220.0f);
+                r.g.set_step(track, 0, 0, true);
+                if (track == kKey && p == kOwnB) r.g.set_param(kKey, 0, kFx1, 60);   // (NUAGE: of the grains)
+                if (own) r.g.record_movement(track, 0, p, moved, track == kLooper && p == kOwnA ? 3 : 100);
+                enaga::clock::set_tempo(120.0f);
+                enaga::clock::start();
+                const Buffer x = channel(run(r.g, 1.0), 0);
+                enaga::clock::stop();
+                return x;
+            };
+            const Buffer x = beat(false, 0), y = beat(true, 0), z = beat(true, 9);
+            double off = 0, none = 0;
+            for (size_t i = 0; i < x.size(); i++) off = std::fmax(off, std::fabs(double(x[i]) - y[i])), none = std::fmax(none, std::fabs(double(x[i]) - z[i]));
+            std::snprintf(what, sizeof what, "%s, a note's own %d: heard (%.3f), another step's is not (%.3f)", track == kKey ? "KEY" : "LOOPER", p, off, none);
+            t.check(what, off > 0.02 && none < 1e-6);
+        }
+    }
+    // SPLIT's REPETE: 4 hits from one step.
+    {
+        Rig one(0, true), four(0, true);
+        for (Rig *r : {&one, &four}) r->g.set_step(kSplit, 0, 0, true);
+        four.g.record_movement(kSplit, 0, kOwnA, 0, roll_value(4, 0)), four.g.record_movement(kSplit, 0, kOwnB, 0, own_roll(4, 0));
+        t.check("SPLIT, REPETE: 4 hits as set", four.g.step_hits(kSplit, 0, 0) == 4 && four.g.step_roll_steps(kSplit, 0, 0) == 4.0f && one.g.step_hits(kSplit, 0, 0) == 1);
+        const auto hits = [](Groove &g) {
+            const uint32_t from = g.fired(kSplit, 0);
+            enaga::clock::set_tempo(120.0f);
+            enaga::clock::start();
+            run(g, 1.0);
+            enaga::clock::stop();
+            return int(g.fired(kSplit, 0) - from);
+        };
+        const int a = hits(one.g), b = hits(four.g);
+        std::snprintf(what, sizeof what, "SPLIT, REPETE: played %d times (%d without it)", b, a);
+        t.check(what, a == 1 && b == 4);
+    }
     return t.finish();
 }

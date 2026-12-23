@@ -135,9 +135,9 @@ Le deuxième étage : le son qui joue les notes.
 ### Choisir le son (`F8`, le crayon)
 
 - **Batterie** : `▲ / ▼` change tout le kit. Toucher un pad : la liste de tous les sons de ce pad dans tous les kits, `◀ / ▶` d'une famille à l'autre ; le son change tout de suite.
-- **TRK 2-4** : la liste de tous les instruments ; `▲ / ▼` un par un, `◀ / ▶` d'une famille à l'autre, `OK` choisit. Les boutons A-D y règlent la `SYNTHESE`.
+- **TRK 2-4** : la liste de tous les instruments ; `▲ / ▼` un par un, `◀ / ▶` d'une famille à l'autre, `OK` choisit, `OK` encore ouvre ses réglages (comme sur un son de batterie). Les boutons A-D y règlent la `SYNTHESE`.
 - **Voix** : toucher un pad montre son son : A `VOLUME`, B `DEBUT`, C `FIN`, D `HAUTEUR` ; SPLIT : `◀ / ▶` choisit une coupe.
-- **`F8` tenu** : les sons enregistrés du morceau : `▲ / ▼` choisir, `OK` écouter, `CLR` supprimer (après une question).
+- **`F8` tenu** : les sons enregistrés du morceau : `▲ / ▼` choisir (musique arrêtée, on l'entend), `OK` ouvre ses réglages, `CLR` supprimer (après une question).
 
 **Les pistes 2, 3 et 4 sont interchangeables** : chacune peut prendre n'importe quel instrument. Changer d'instrument garde les notes et les effets de la piste ; les réglages de l'instrument (menu `SYNTHESE`) repartent comme il est fait.
 
@@ -157,9 +157,9 @@ Sur la batterie, il règle le son choisi (le dernier pad touché). Un réglage c
 | Groupe | Batterie (le son choisi) | Basse | Piano | Nappe | SPLIT | KEY | LOOPER |
 |---|---|---|---|---|---|---|---|
 | **A TIMBRE** | TIMBRE SON, DOSE BRUIT, VARIATION, FILTRE | BRILLANT, DETUNE, SUB, OCTAVE + | BRILLANT, DETUNE, SUB, OCTAVE + | BRILLANT, DETUNE, SUB, OCTAVE + | ROBOT, VOIX ROBOT, DEBUT, FIN | UNISSON, ECART, DEBUT, FIN | ROBOT, VOIX ROBOT, DEBUT, FIN |
-| **B MOUVEMENT** | FLANGER, TEMPS FLANG | VIBRATO, SYNC, WAH, BALAYE | VIBRATO, TON, TREMOLO, VIT TREMOLO | VIBRATO, RETARD VIB, VAGUE, VIT VAGUE | VIBRATO, RETARD VIB, TREMOLO, VIT TREMOLO | GRAIN SON, TAILLE GRAIN, TREMOLO, VIT TREMOLO | VIBRATO, RETARD VIB, TREMOLO, VIT TREMOLO |
+| **B MOUVEMENT** | FLANGER, TEMPS FLANG | VIBRATO, SYNC, WAH, BALAYE | VIBRATO, TON, TREMOLO, VIT TREMOLO | VIBRATO, RETARD VIB, VAGUE, VIT VAGUE | VIBRATO, RETARD VIB, TREMOLO, VIT TREMOLO | ENVERS, VARIATION, TREMOLO, VIT TREMOLO | VIBRATO, RETARD VIB, TREMOLO, VIT TREMOLO |
 | **C ENVELOPPE** | ATTAQUE CLIC, CHUTE HAUTEUR, ENVELOPPE | ATTAQUE, RELACHE, CLAQUE, GLISSE | ATTAQUE, RELACHE, DECLIN, DURETE | ATTAQUE, RELACHE, PARTIELS, DURETE | ATTAQUE, RELACHE, SCRATCH, CHUTE HAUTEUR | ATTAQUE, RELACHE, SCRATCH, GLISSE | ATTAQUE, RELACHE, SCRATCH |
-| **D ONDE** | -, DISTO SON, CRUNCH SON, ABIME | FORME, DISTO OSC, LARGEUR ONDE, RESONANCE | MARTEAU, CORPS, AMORTI, INHARMONIE | SOUFFLE, VOYELLE, EVOLUTION, RESONANCE | ENVERS, VARIATION, BEGAIE | ENVERS, VARIATION, NUAGE SON, HAUT NUAGE | ENVERS, ENVEL BEGAIE, BEGAIE, RALENTI |
+| **D ONDE** | -, DISTO SON, CRUNCH SON, ABIME | FORME, DISTO OSC, LARGEUR ONDE, RESONANCE | MARTEAU, CORPS, AMORTI, INHARMONIE | SOUFFLE, VOYELLE, EVOLUTION, RESONANCE | ENVERS, VARIATION, BEGAIE | GRAIN SON, TAILLE GRAIN, NUAGE SON, HAUT NUAGE | ENVERS, ENVEL BEGAIE, BEGAIE, RALENTI |
 
 - `ENVERS` (voix) : le son joué à l'envers, OUI à droite, NON à gauche. `GLISSE` (KEY) : la note part de la précédente. `CHUTE HAUTEUR` (SPLIT, comme la batterie) : 0 au milieu ; à droite, le son part de plus haut et descend sur sa note ; à gauche, il part de plus bas et monte. `VARIATION` : chaque coup un peu différent (départ, hauteur, force).
 - `SCRATCH` (voix) : la main sur le disque. Tourner à gauche ramène la tête de lecture en arrière, à droite l'avance ; main immobile, le disque s'arrête. Lâché un quart de seconde, le bouton revient à 0 et le son repart ; une boucle du LOOPER reprend pile sur le tempo. Avec `REC`, le geste s'enregistre, une position par pas : il est rejoué un peu moins finement.
@@ -175,7 +175,7 @@ Le micro intégré ne marche qu'avec un casque branché ; sinon, un micro sur l'
 
 - **Batterie** : `REC` tenu, puis toucher le pad qui prendra le son (2,5 s). Sur cet écran, `CLR` = remettre le son d'origine du pad.
 - **SPLIT, KEY** : pad tenu + `REC` (ou `REC` tenu) enregistre la voix (6 s).
-- **LOOPER** : pad tenu + `REC` enregistre sa boucle ; pendant que la musique joue, voir juste en dessous. `CLR` + pad vide sa boucle, après une question. Les pistes d'un morceau exporté, ou un dossier de WAV, peuvent aussi venir sur ses pads (voir **MORCEAUX**). Pad 8 = **CHANSON** : pad 8 + `REC`, et `REC` encore pour finir.
+- **LOOPER** : pad tenu + `REC` enregistre sa boucle ; pendant que la musique joue, voir juste en dessous. `CLR` + pad efface sa boucle et ses steps, après une question (`FUNC + CLR` la rend) ; pareil dans `F8`, la liste des 8 boucles : `▲ / ▼` choisir, `CLR` effacer, `OK` ouvre ses réglages. Une boucle qui ne joue que dans une autre mesure le dit en bas de l'écran (`JOUE EN MESURE 2`), comme une boucle muette ou sans step. Les pistes d'un morceau exporté, ou un dossier de WAV, peuvent aussi venir sur ses pads (voir **MORCEAUX**). Pad 8 = **CHANSON** : pad 8 + `REC`, et `REC` encore pour finir.
 - **Le début et la fin** se placent tout seuls : le temps d'hésitation après `REC`, le silence de la fin, les petits chocs de la main ne sont pas joués. Sur `KEY`, rien n'est perdu : `DEBUT` et `FIN` sont posés autour du son, il suffit de les tourner pour retrouver le reste. Au `LOOPER`, musique arrêtée, la boucle part du premier son ; pendant que la musique joue, elle reste calée sur la mesure, silence compris.
 - Les grondements très graves (la main sur l'appareil) sont enlevés du micro intégré, et le niveau est réglé tout seul. Un micro ou un instrument sur INPUT R garde ses graves.
 - **Le souffle** de la pièce est baissé tout seul entre les sons (SPLIT, KEY, LOOPER, couches comprises) : les boucles qu'on empile n'ajoutent presque plus de souffle. Il n'est pas enlevé sous la voix.
@@ -214,6 +214,7 @@ Le troisième étage : ce qui arrive au son après l'instrument. Le menu est **l
 - **DYNAMIQUE** : `POMPE` = la piste baisse à chaque grosse caisse puis remonte. `PUNCH` (batterie) : à droite les attaques claquent, à gauche elles s'adoucissent (balais). `HACHE` = le son repart en rythme (blanche, noire, croche, double, 1/32). `AUTOPAN` = le son va et vient de gauche à droite.
 - **SALE** : `LOFI` = jusqu'au milieu une cassette, au-delà une petite radio. `CRUNCH` = une pédale fuzz de guitare : les graves restent propres, le reste est poussé à fond, au même volume (sur la batterie, `ABIME` l'étouffe comme une pile usée).
 - **Batterie** : par défaut les réglages valent pour tout le kit ; **pad tenu** + bouton tourné = ce son seulement.
+- **KEY** : pareil pour `ENVERS`, `DEBUT` et `FIN` : toute la piste, ou **pad tenu** + bouton tourné = ce pad seulement. Tournés ensuite sans pad, `DEBUT` et `FIN` bougent ensemble et chaque pad garde son décalage ; `ENVERS` met tous les pads pareil. Sur `SPLIT` et le `LOOPER`, où chaque pad a son propre son, ces trois-là règlent le dernier pad touché.
 
 ### L'ordre des effets
 
@@ -346,7 +347,7 @@ Partout la même règle : **une fois** = ce qui est choisi, tout de suite ; **de
 
 Et : pad tenu + `CLR` = toutes les notes de ce son, après une question ; `STEP` tenu + `CLR` = les réglages de ce pas.
 
-`FUNC + CLR` ne rend pas ce qui est un fichier : un morceau, un son enregistré, un enregistrement, une boucle du LOOPER vidée. La question le dit avant : `(PAS D'ANNULATION)`. La dernière prise du LOOPER, elle, s'annule.
+`FUNC + CLR` ne rend pas ce qui est un fichier : un morceau, un son enregistré, un enregistrement. La question le dit avant : `(PAS D'ANNULATION)`. La dernière prise du LOOPER, ou la dernière boucle effacée, revient avec son son.
 
 ### Appuyer encore : revenir
 
@@ -382,7 +383,7 @@ Et : pad tenu + `CLR` = toutes les notes de ce son, après une question ; `STEP`
 | un `STEP` | `VALUE` tourné | la `FORCE` de la note |
 | un `STEP` | `OCTAVE ◀ / ▶` | la note une octave plus bas / plus haut |
 | un `STEP` | `A`-`D` | les pages NOTE, REPETE, LIGNE, MESURE |
-| `CLR` | un pad (LOOPER) | vide sa boucle, après une question |
+| `CLR` | un pad (LOOPER) | efface sa boucle et ses steps, après une question |
 
 ### Avec `FUNC`
 

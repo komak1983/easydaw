@@ -267,6 +267,15 @@ int main() {
         t.check("redone", x.g.loop_length(2) == 384000 && x.g.loop_frames(2)[1000] == a);
         x.to(12.6);
         t.check("the microphone closed, it is heard at once, where it would be", !x.rec.rolling() && match(x, 12.1, 12.55, 4.1, &off) > 0.9);
+        x.takes.keep_aside(2);                          // (emptied, the music playing: it can come back)
+        x.g.stop_loop(2);
+        x.g.set_loop_length(2, 0);
+        const int gone = x.takes.changed(2, 0.0f);
+        x.to(13.0);
+        t.check("emptied: silent", loud(x, 12.7, 12.95) < 1e-3 && x.takes.can_flip(gone, true));
+        x.takes.flip();
+        x.to(13.6);
+        t.check("back, where it would be", x.g.loop_length(2) == 384000 && x.g.loop_frames(2)[1000] == a && match(x, 13.1, 13.55, 5.1, &off) > 0.9);
     }
     {   // Nothing sung: nothing changed. The music stopped in the middle: kept, whole bars.
         static App x;

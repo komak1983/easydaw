@@ -161,11 +161,12 @@ void Takes::keep_aside(int row) {
     if (flip_) turn_over();
     while (fill_) fill(true);
     row_ = row, spare_row_ = -1, spare_id_ = 0;
-    do set_aside(); while (!aside());
+    do set_aside(), host_->breathe(); while (!aside());
 }
 
 int Takes::changed(int row, float gain) {
-    gain_[row] = last_gain_ = gain;
+    gain_[row] = gain;
+    if (gain > 0.0f) last_gain_ = gain;        // (0: its loop emptied)
     return spare_id_ = ++ids_;
 }
 

@@ -19,6 +19,9 @@ void easydaw_add_level(float *out, const float *x, float level, uint32_t n);
 float easydaw_loudest(const float *x, uint32_t n);
 void easydaw_bent(const float *x, float *out, uint32_t n, float up, float *was, float *is);
 void easydaw_picked(const float *table, float *out, uint32_t n, float step);
+// Frames as 16-bit samples (a WAV's), held at full scale.
+void easydaw_to_pcm(const float *x, int16_t *out, uint32_t n);
+
 #ifdef __cplusplus
 }
 #endif

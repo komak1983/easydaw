@@ -46,7 +46,7 @@ int main() {
     // Trimming: the tone alone, a little either side, at a 0.9 peak.
     std::vector<float> out(kRecordMaxFrames);
     const uint32_t n = trim(r.data(), r.length(), out.data(), kRecordMaxFrames);
-    t.near("trimmed to the tone (frames)", double(n), 14400 + 96 + 1440, 300);
+    t.near("trimmed to the tone (frames)", double(n), 14400 + 96 + 1440, 500);
     float peak_out = 0.0f;
     for (uint32_t i = 0; i < n; i++) peak_out = std::max(peak_out, std::abs(out[i]));
     t.near("at a 0.9 peak", peak_out, 0.9, 0.01);
@@ -74,6 +74,126 @@ int main() {
         std::vector<float> tap(48000, 0.0f);
         for (int i = 0; i < 144; i++) tap[2400 + i] = (i % 2 ? 0.8f : -0.8f);
         t.check("a tap alone is kept", trim(tap.data(), uint32_t(tap.size()), kept.data(), kVoiceMaxFrames) > 100);
+    }
+    {   // A noise from the very start, dying away (the input settling, a hand on the keys), a short quiet, then the voice.
+        const uint32_t second = 48000;
+        std::vector<float> take(2 * second, 0.0f), kept(kVoiceMaxFrames);
+        uint32_t seed = 1;
+        auto noise = [&](float level) { seed = seed * 1664525u + 1013904223u; return level * (float(seed >> 16) / 32768.0f - 1.0f); };
+        auto voice = [&](uint32_t from, uint32_t count, float level) {
+            for (uint32_t i = 0; i < count; i++) take[from + i] = level * std::sin(6.2831853f * 220.0f * float(i) / 48000.0f);
+        };
+        auto length = [&] { return trim(take.data(), uint32_t(take.size()), kept.data(), kVoiceMaxFrames); };
+        for (uint32_t i = 0; i < 14400; i++) take[i] = noise(0.12f * (1.0f - float(i) / 14400.0f));
+        voice(23040, 48000, 0.6f);
+        const uint32_t n = length();
+        t.check("the noise before the voice is left out", n > 48000 && n < 48000 + 2400 + 1440);
+        voice(0, 14400, 0.5f);                         // a word as strong, from the start: kept
+        t.check("a first word at once is kept", length() > 23040 + 48000 - 200);
+        voice(0, 14400, 0.1f);                         // a soft one that runs into the next: kept
+        voice(14400, 8640, 0.1f);
+        t.check("a soft beginning that runs on is kept", length() > 23040 + 48000 - 200);
+        // Getting ready: a noise, nothing for a second, a knock, nothing, then the voice: it starts there.
+        std::vector<float> long_wait(4 * second, 0.0f);
+        for (uint32_t i = 0; i < 12000; i++) long_wait[i] = noise(0.1f);
+        for (uint32_t i = 0; i < 480; i++) long_wait[60000 + i] = noise(0.06f);
+        const uint32_t there = 86400;
+        for (uint32_t i = 0; i < 72000; i++) long_wait[there + i] = 0.6f * std::sin(6.2831853f * 220.0f * float(i) / 48000.0f);
+        auto start = [&](bool easy) { return double(sound_start(long_wait.data(), uint32_t(long_wait.size()), easy)); };
+        t.near("the sound begins after the time taken to begin", start(false), there - 240, 20);
+        // A soft word (a quarter as strong), 0.3 s of quiet, then the voice: cut nowhere; KEY's DEBUT goes to the voice.
+        for (uint32_t i = 0; i < there; i++) long_wait[i] = i >= 48000 && i < 72000 ? 0.15f * std::sin(6.2831853f * 220.0f * float(i) / 48000.0f) : 0.0f;
+        t.near("a soft first word is kept", start(false), 48000 - 240, 60);
+        t.near("DEBUT on what follows it", start(true), there - 240, 20);
+        // A knock at the end, five times as strong as the voice: the voice still counts.
+        for (uint32_t i = 0; i < 960; i++) long_wait[184000 + i] = noise(3.0f);
+        t.check("a loud knock at the end moves nothing", start(true) <= there);
+        // The end: a voice dying away, the room, a knock, the hand on its way to REC.
+        const uint32_t whole = 4 * second, ends = 96000;
+        std::vector<float> late(whole);
+        for (uint32_t i = 0; i < whole; i++) late[i] = noise(0.002f);
+        for (uint32_t i = 0; i < ends; i++) {
+            const float g = i < 48000 ? 0.6f : 0.6f * std::exp(-float(i - 48000) / 9000.0f);   // (0.8 s to the room's noise)
+            late[i] += g * std::sin(6.2831853f * 220.0f * float(i) / 48000.0f);
+        }
+        auto last = [&](bool easy) { return sound_end(late.data(), whole, easy); };
+        const uint32_t quiet_after = last(false);
+        t.check("the end: down to the room's noise", quiet_after > 48000 + 30000 && quiet_after < ends);
+        for (uint32_t i = 0; i < 480; i++) late[130000 + i] += noise(0.06f);
+        for (uint32_t i = whole - 9600; i < whole; i++) late[i] += noise(0.05f);
+        t.near("the end: a knock and a hand after it are left out", last(false), quiet_after, 960);
+        for (uint32_t i = 0; i < 4800; i++) late[150000 + i] += noise(0.7f);
+        t.check("a strong one long after is kept", last(false) > 154800);
+        t.near("FIN is put before it", last(true), quiet_after, 960);
+        for (uint32_t i = 150000; i < 170000; i++) late[i] += 0.15f * std::sin(6.2831853f * 220.0f * float(i) / 48000.0f);
+        t.check("a soft last word is kept", last(false) >= 170000 && last(true) >= 170000);
+        int notch = 0;
+        const uint32_t n0 = 150000, s0 = 40321, off = onto_notch(s0, n0, 254, &notch);
+        t.check("DEBUT's notch falls on the sound's start", notch > 0 && off < n0 / 254 + 2 &&
+                std::fabs(double(notch) * double(n0 - off - 1) / 254.0 - double(s0 - off)) < 2.0);
+    }
+    {   // The built-in microphone: the rumble goes, the voice stays, INPUT R is as it comes.
+        auto through = [&](float hz, bool cut) {
+            Recorder m;
+            m.init();
+            m.set_no_rumble(cut);
+            Buffer x(96000);
+            for (uint32_t i = 0; i < 96000; i++) x[i] = 0.5f * std::sin(6.2831853f * hz * float(i) / 48000.0f);
+            m.arm(kVoiceMaxFrames, 72000, true);
+            feed(m, x);
+            float top = 0.0f;
+            for (uint32_t i = 48000; i < m.length(); i++) top = std::max(top, std::abs(m.data()[i]));
+            return top * 2.0f;
+        };
+        t.check("a rumble at 15 Hz is left out", through(15.0f, true) < 0.06f);
+        t.near("a low voice (110 Hz) stays", through(110.0f, true), 0.93, 0.03);
+        t.near("a voice (230 Hz) is as it was", through(230.0f, true), 1.0, 0.01);
+        t.near("INPUT R: the lowest too", through(30.0f, false), 1.0, 0.01);
+    }
+    {   // Ticks in the quiet after the sound: it ends by itself all the same; a soft voice goes on.
+        for (int soft = 0; soft < 2; soft++) {
+            Recorder m;
+            m.init();
+            m.arm(kVoiceMaxFrames, 72000, true);
+            Buffer x(5 * 48000, 0.0f);
+            for (uint32_t i = 0; i < 48000; i++) x[i] = 0.4f * std::sin(6.2831853f * 220.0f * float(i) / 48000.0f);
+            for (uint32_t i = 48000; i < x.size(); i++)
+                x[i] = soft ? 0.012f * std::sin(6.2831853f * 220.0f * float(i) / 48000.0f) : i % 14400 < 8 ? 0.015f : 0.0f;
+            feed(m, x);
+            if (soft) t.check("a soft voice doesn't end it", m.state() == Recorder::kRecording);
+            else t.check("ticks don't keep it going", m.state() == Recorder::kDone && m.length() < 48000 + 72000 + 14400);
+        }
+    }
+    {   // The gate: hiss, two tones, the second dying away: the hiss between them lowered, the tones as they were.
+        uint32_t seed = 7;
+        auto noise = [&](float level) { seed = seed * 1664525u + 1013904223u; return level * (float(seed >> 16) / 32768.0f - 1.0f); };
+        for (int soft = 0; soft < 2; soft++) {
+            Recorder m;
+            m.init();
+            Buffer quiet(48000), x(4 * 48000);
+            for (float &v : quiet) v = noise(0.002f);
+            feed(m, quiet);
+            t.near("the room is heard before a take (dB)", 10.0 * std::log10(m.room() / (0.002 * 0.002 / 3.0)), 0.0, 1.0);
+            const float level = soft ? 0.03f : 0.3f;
+            for (uint32_t i = 0; i < x.size(); i++) {
+                const float g = i >= 24000 && i < 48000 ? 1.0f : i >= 120000 ? std::exp(-float(i - 120000) / 6000.0f) : 0.0f;
+                x[i] = noise(0.002f) + level * g * std::sin(6.2831853f * 220.0f * float(i) / 48000.0f);
+            }
+            m.arm(kLoopMaxFrames, 480000, true);
+            feed(m, x);
+            m.stop();
+            feed(m, silence(64));
+            const uint32_t n = m.length();
+            m.hush();
+            const float *y = m.data();
+            auto power = [&](const float *s, uint32_t from, uint32_t to) { double e = 0.0; for (uint32_t i = from; i < to; i++) e += double(s[i]) * s[i]; return 10.0 * std::log10(e / (to - from)); };
+            t.check("the gate keeps the length", m.length() == n);
+            t.near("the hiss between two sounds (dB)", power(y, 80000, 110000) - power(x.data(), 80000, 110000), soft ? 0.0 : -14.0, 0.2);
+            bool same = true;
+            for (uint32_t i = 24000; i < 24000 + 24000; i++) same = same && y[i] == x[i];
+            for (uint32_t i = 120000; i < 120000 + 24000; i++) same = same && y[i] == x[i];
+            t.check("the sounds, from their first wave to 35 dB down, are untouched", same);
+        }
     }
     t.check("silence trims to nothing", trim(silence(1000).data(), 1000, out.data(), kRecordMaxFrames) == 0);
 

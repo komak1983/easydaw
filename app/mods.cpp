@@ -1,3 +1,4 @@
+#include <new>
 #include "mods.hpp"
 #include "loops.h"
 
@@ -13,6 +14,32 @@ float glide(float now, float to) { return now + (to - now) * 0.25f; }
 inline float twice(float k) { return k * (2.0f - k); }
 }  // namespace
 
+// Read twice as fast, a place in the ring runs into what is being written: before it does, the reading fades to another
+// place, further back by a whole number of the notes' waves (turn), so the two agree and nothing beats.
+void ToneMods::octave_up(float *mono, uint32_t n, float add, float dadd, float turn, float rate) {
+    constexpr uint32_t mask = kDelay - 1;
+    const float most = rate < 40000.0f ? 1.4f : 0.5f;   // (the basses: a low octave takes more to be heard)
+    const float k = 1.0f - exp(-6.2831853f * 4500.0f / rate);
+    const float heard = easydaw_octave_put(mono, n, oct_ring_, mask, oct_at_, oct_low_, k) / float(n > 0 ? n : 1);   // (loops.ti.c, as the next)
+    // The grain comes in with the knob, following the sound's level (up at once, down in a twentieth of a second).
+    oct_energy_ += (heard - oct_energy_) * (heard > oct_energy_ ? 0.3f : 0.03f);
+    const float level = sqrt(oct_energy_ + 1e-9f), grain = most * (add + dadd * float(n));
+    for (uint32_t done = 0; done < n;) {
+        if (oct_old_ <= 0) {                           // (the last place run out: the next one is the place read, fading to a new one)
+            int32_t hop = int32_t(turn * rate + 0.5f);
+            hop = hop < 64 ? 64 : hop > int32_t(kDelay) / 2 - 64 ? int32_t(kDelay) / 2 - 64 : hop;
+            oct_old_ = oct_new_ > 0 ? oct_new_ : hop;
+            oct_new_ = oct_old_ + hop;
+            oct_fade_ = 0.0f, oct_step_ = 1.0f / float(oct_old_);
+        }
+        const uint32_t c = n - done < uint32_t(oct_old_) ? n - done : uint32_t(oct_old_), at = oct_at_ + done;
+        const float set[6] = {add + dadd * float(done), dadd, oct_fade_, oct_step_, 1.0f / level, grain * level};
+        easydaw_octave_add(mono + done, c, oct_ring_, mask, at - uint32_t(oct_old_), at - uint32_t(oct_new_), set);
+        oct_old_ -= int32_t(c), oct_new_ -= int32_t(c), oct_fade_ += oct_step_ * float(c), done += c;
+    }
+    oct_at_ = (oct_at_ + n) & mask;
+}
+
 void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix, bool half) {
     if (mix.idle() && now_.idle() && fm_now_ == 0.0f && same_gain_ == 1.0f) { warm_v_ = warm_f_ = 0; return; }
     if (n == 0) return;
@@ -27,6 +54,9 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix, bool half) {
     const bool delay_on = mix.vibrato > 0.0f || mix.chorus > 0.0f || was.vibrato != 0.0f || was.chorus != 0.0f;
     if (!delay_on) warm_v_ = 0;
     if (warm_v_ < 400) to.vibrato = to.chorus = 0.0f;
+    const bool oct_on = mix.octave > 0.0f || was.octave > 0.0f;
+    if (!oct_on) warm_o_ = 0, oct_new_ = oct_old_ = 0;
+    if (warm_o_ < 2000) to.octave = 0.0f;
     const bool fm_on = mix.fm > 0.0f || fm_was != 0.0f;
     if (!fm_on) warm_f_ = 0;
     const float fm_to = warm_f_ < 300 ? 0.0f : mix.fm;
@@ -44,6 +74,7 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix, bool half) {
     now_.tilt = glide(now_.tilt, to.tilt);
     now_.chorus = glide(now_.chorus, to.chorus);
     now_.vibrato = glide(now_.vibrato, to.vibrato);
+    now_.swing = glide(now_.swing, to.swing);
     now_.noise = glide(now_.noise, to.noise);
     now_.peak = glide(now_.peak, to.peak);
     now_.hard = glide(now_.hard, to.hard);
@@ -91,14 +122,9 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix, bool half) {
         easydaw_peak(mono, n, st, add, dadd, half ? 0.3128f : 0.157f);   // (2 sin(pi f / rate): the same 1.2 kHz)
         band_low_ = st[0], band_ = st[1];
     }
-    // Octave above: the wave made positive (a full-wave rectifier) with its mean taken off, added. Rectified half
-    // plain, half softened (about 600 Hz): a square's (8 BITS) size never changes, so plain it would give nothing.
-    if (now_.octave > 0.0f || was.octave > 0.0f) {
-        const float add = 1.2f * was.octave, dadd = (1.2f * now_.octave - add) * inv;
-        float st[2] = {dc_, oct_lp_};
-        easydaw_octave(mono, n, st, add, dadd, half ? twice(0.08f) : 0.08f, half ? twice(0.002f) : 0.002f);
-        dc_ = st[0], oct_lp_ = st[1];
-    }
+    // OCTAVE +: the sound itself an octave up (its last hundredths of a second read twice as fast), under it.
+    if (oct_on) octave_up(mono, n, was.octave, (now_.octave - was.octave) * inv, mix.turn, kRate), warm_o_ += n * uint32_t(per);
+
     // A harder wave: driven into the soft clip and brought back (never louder), blended in.
     if (now_.hard > 0.0f || was.hard > 0.0f) {
         // (driven harder, brought back to the level a usual note has: the change is heard on soft sounds too)
@@ -142,8 +168,8 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix, bool half) {
     // from a delay that is mixed in with the sound as it is.
     if (delay_on) {
         auto vmix = [](float v) { return v * 8.0f > 1.0f ? 1.0f : v * 8.0f; };
-        float vib_mix = vmix(was.vibrato), depth_v = 30.0f / per * was.vibrato, cho = was.chorus, depth_c = 40.0f / per * was.chorus;
-        const float dvm = (vmix(now_.vibrato) - vib_mix) * inv, ddv = (30.0f / per * now_.vibrato - depth_v) * inv;
+        float vib_mix = vmix(was.vibrato), depth_v = 30.0f / per * was.vibrato * was.swing, cho = was.chorus, depth_c = 40.0f / per * was.chorus;
+        const float dvm = (vmix(now_.vibrato) - vib_mix) * inv, ddv = (30.0f / per * now_.vibrato * now_.swing - depth_v) * inv;
         const float dcho = (now_.chorus - cho) * inv, ddc = (40.0f / per * now_.chorus - depth_c) * inv;
         const float step_v = 5.5f / kRate, step_c = 0.7f / kRate;
         float st[6] = {vib_mix, depth_v, cho, depth_c, vib_phase_, cho_phase_};
@@ -153,7 +179,7 @@ void ToneMods::process(float *mono, uint32_t n, const ToneMix &mix, bool half) {
         warm_v_ += n * uint32_t(per);
     }
     const float last = mono[n ? n - 1 : 0];
-    if (!(last - last == 0.0f)) *this = ToneMods();   // (the safety: a sound gone wrong starts again from silence)
+    if (!(last - last == 0.0f)) new (this) ToneMods();   // (the safety: a sound gone wrong starts again from silence; made in place, its rings are too big for the stack)
 }
 
 }  // namespace easydaw

@@ -149,6 +149,74 @@ int main() {
         for (int how = 1; how < 4; how++) for (size_t i = 80000; i < 120000; i++) off = std::fmax(off, std::fabs(double(out[how][i]) - out[0][i]));
         t.below("SCRATCH let go: the LOOPER as if nobody had touched it", off, 0.002);
     }
+    // SCRATCH over GRAIN (KEY): the whole cloud turned by the hand, no click; and none from the grains near an end
+    // of the sound, NUAGE scattering them past it.
+    for (int cloud : {0, 60}) {
+        for (int how = 0; how < 3; how++) {
+            Rig r(220.0f);
+            r.g.set_param(kKey, 0, kFx1, 90), r.g.set_param(kKey, 0, kFx2, cloud);
+            r.g.hit(kKey, 0, 110);
+            double now = 0;
+            const Buffer x = channel(render(frames(3.0), [&](float *left, float *right, int n) {
+                const double in = now - 0.6;
+                r.g.set_strip(kKey, Groove::kScratch, in < 0 || in > 1.2 || how == 0 ? 0 : how == 1 ? int(30 * std::sin(in * 18.85)) : (int(in * 8) % 2 ? 64 : -64));
+                enaga::clock::Tick ticks[32];
+                const uint32_t count = enaga::clock::ticks(ticks, 32);
+                r.g.render(ticks, count, left, right, uint32_t(n));
+                now += n / 48000.0;
+            }), 0);
+            std::snprintf(what, sizeof what, "KEY, GRAIN and NUAGE %d, SCRATCH %d: no click (%.4f)", cloud, how, jump(x, 2400, 140000));
+            t.check(what, jump(x, 2400, 140000) < 0.0085);
+            t.above("KEY, GRAIN: still heard after the hand", rms(slice(x, 120000, 140000)), 0.02);
+        }
+    }
+    // SCRATCH and PITCH recorded on the steps: under the hand, the hand is heard, exactly as with nothing recorded (simon).
+    {
+        Buffer out[3];
+        for (int how = 0; how < 3; how++) {            // 0: nothing recorded; 1: recorded, the hand over it; 2: recorded, no hand
+            Rig r(220.0f);
+            if (how) for (int st = 0; st < kMaxSteps; st++) r.g.record_strip(kLooper, Groove::kScratch, st, 0), r.g.record_strip(kLooper, Groove::kBend, st, 0);
+            r.g.hit(kLooper, 0, 110);
+            double now = 0;
+            enaga::clock::start();
+            out[how] = channel(render(frames(1.0), [&](float *left, float *right, int n) {
+                const int place = int(-30 * std::sin(now * 6.2831853 * 3));
+                if (how < 2) r.g.set_hand(kLooper, place), r.g.set_strip(kLooper, Groove::kBend, 40), r.g.hold_bend(kLooper);
+                enaga::clock::Tick ticks[32];
+                const uint32_t count = enaga::clock::ticks(ticks, 32);
+                r.g.render(ticks, count, left, right, uint32_t(n));
+                now += n / 48000.0;
+            }), 0);
+            enaga::clock::stop();
+        }
+        double same = 0, other = 0;
+        for (size_t i = 0; i < 48000; i++) same = std::fmax(same, std::fabs(double(out[1][i]) - out[0][i])), other = std::fmax(other, std::fabs(double(out[2][i]) - out[0][i]));
+        t.below("SCRATCH and PITCH over what was recorded: the hand's", same, 1e-4);
+        t.above("(without the hand: the steps')", other, 0.01);
+    }
+    // The hand first (simon): KEY full of notes held by pads and by steps, whatever their age.
+    {
+        Rig r(220.0f);
+        r.g.set_param(kKey, 0, kFx1, 90);              // (GRAIN: held as long as the note)
+        for (int row = 0; row < 3; row++) r.g.hit(kKey, row, 110);
+        run(r.g, 0.05);
+        for (int row = 3; row < kRows; row++) r.g.set_step(kKey, row, 0, true), r.g.set_param(kKey, row, kLength, 40);
+        enaga::clock::set_tempo(120.0f), enaga::clock::start();
+        run(r.g, 0.08);
+        int held = 0;
+        for (int row = 0; row < 3; row++) held += r.g.held_by_hand(kKey, row);
+        t.check("KEY full: the three pads held, older than the steps' notes, all go on", held == 3 && r.g.voices_sounding(1) == 6);
+        for (int row = 3; row < 6; row++) r.g.hit(kKey, row, 110);
+        run(r.g, 0.05);
+        held = 0;
+        for (int row = 0; row < 6; row++) held += r.g.held_by_hand(kKey, row);
+        t.check("three more pads: the steps' notes make room, not the pads'", held == 6);
+        r.g.reset_playhead(), run(r.g, 2.1);           // (the steps' notes come round again)
+        held = 0;
+        for (int row = 0; row < 6; row++) held += r.g.held_by_hand(kKey, row);
+        t.check("full of pads: the steps' notes left out", held == 6);
+        enaga::clock::stop();
+    }
     // GLISSE: from the note before to its own.
     {
         Rig r(220.0f);
@@ -175,6 +243,135 @@ int main() {
         double off = 0;
         for (size_t i = 0; i < 20000; i++) off = std::fmax(off, std::fabs(double(one[i]) - two[i]));
         t.check("VARIATION: no two hits the same", off > 0.01);
+    }
+    // SPLIT: RALENTI, a stutter wide apart at the end; no click; nothing at 0.
+    {
+        Rig a(220.0f), b(220.0f), c(0, true), d(0, true);
+        b.g.set_strip(kSplit, Groove::kSplitSlow, 127), c.g.set_param(kSplit, 0, kFx1, 60), d.g.set_param(kSplit, 0, kFx1, 60), d.g.set_strip(kSplit, Groove::kSplitSlow, 127);
+        const Buffer x = played(a, kSplit, 1.8), y = played(b, kSplit, 1.8), p = played(c, kSplit, 1.8), q = played(d, kSplit, 1.8);
+        const double own = jump(x, 2400, 80000), slow = jump(y, 2400, 80000);
+        std::snprintf(what, sizeof what, "RALENTI: no click (%.4f, %.4f without it)", slow, own);
+        t.check(what, slow < own * 8.0 + 0.0004);
+        double off = 0, with = 0;
+        for (size_t i = 0; i < y.size(); i++) off = std::fmax(off, std::fabs(double(x[i]) - y[i])), with = std::fmax(with, std::fabs(double(p[i]) - q[i]));
+        t.check("RALENTI: heard, alone and with BEGAIE", off > 0.05 && with > 0.05);
+    }
+    // and it slows down: a short burst at the sound's start, the time between two of them longer and longer.
+    {
+        Rig r(0.0f);
+        float *to = r.g.voice_frames(0);
+        for (uint32_t i = 0; i < 400; i++) to[i] = 0.8f * std::sin(6.2831853f * float(i) / 40.0f);
+        r.g.set_strip(kSplit, Groove::kSplitSlow, 127);
+        const Buffer x = played(r, kSplit, 1.9);
+        double first = 0, last = 0;
+        size_t at = 0;
+        int count = 0;
+        for (size_t i = 0; i < x.size(); i++)
+            if (std::fabs(x[i]) > 0.05 && (count == 0 || i > at + 700)) {
+                if (count == 1) first = double(i - at);
+                if (count > 0) last = double(i - at);
+                at = i, count++;
+            } else if (std::fabs(x[i]) > 0.05 && i < at + 700 && i > at + 650) at = i - 650;
+        std::snprintf(what, sizeof what, "RALENTI: slows down (%d bursts, %.0f frames between the first two, %.0f the last)", count, first, last);
+        t.check(what, count >= 4 && last > 2.0 * first);
+    }
+    // A pad's own over the track's (simon: a pad held, that sound only): each is heard on its pad, the other pad bit for bit as it was.
+    {
+        const char *const names[3] = {"SPLIT", "KEY", "LOOPER"};
+        for (int track : {kSplit, kKey, kLooper})
+            for (int k = 0; k < 8; k++) {
+                Buffer out[2][2];
+                for (int with = 0; with < 2; with++)
+                    for (int row = 0; row < 2; row++) {
+                        Rig r(220.0f);
+                        Groove &g = r.g;
+                        uint32_t starts[kRows];
+                        for (int i = 0; i < kRows; i++) starts[i] = uint32_t(i) * 12000u;
+                        for (int s = 0; s < 2; s++) g.set_slices(starts, s);
+                        for (int i = 0; i < 96000; i++) g.loop_frames(1)[i] = g.loop_frames(0)[i];
+                        g.set_loop_length(1, 96000);
+                        for (int i = 0; i < kRows; i++) {   // what the others need to be heard
+                            if (track == kKey && k >= 4) g.set_param(track, i, kFx1, 60);
+                            if (track == kKey && k == Groove::kPadTune) g.set_param(track, i, kFx2, 60);
+                            if (track == kSplit && k == Groove::kPadVoice) g.set_param(track, i, kFx2, 80);
+                            if (track == kLooper && k == Groove::kPadVoice) g.set_param(track, i, kFx1, 80);
+                            if (track == kLooper && k == Groove::kPadVary) g.set_param(track, i, kFx2, 60);
+                        }
+                        if (with) g.set_strip(track, Groove::kPadOwn + k, k == Groove::kPadSlow ? 110 : 60);
+                        if (track == kKey && k == Groove::kPadFrom) g.hit(track, 7, 100), run(g, 0.1), g.release(track, 7);
+                        g.hit(track, row, 100);
+                        Buffer x = channel(run(g, 0.4), 0);
+                        g.release(track, row);
+                        const Buffer end = channel(run(g, 0.6), 0);
+                        x.insert(x.end(), end.begin(), end.end());
+                        out[with][row] = x;
+                    }
+                double own = 0, other = 0;
+                for (size_t i = 0; i < out[0][0].size(); i++) own = std::fmax(own, std::fabs(double(out[0][0][i]) - out[1][0][i])), other = std::fmax(other, std::fabs(double(out[0][1][i]) - out[1][1][i]));
+                std::snprintf(what, sizeof what, "%s, a pad's own %d: heard on it (%.3f), not on the others (%.6f)", names[track == kSplit ? 0 : track == kKey ? 1 : 2], k, own, other);
+                t.check(what, own > 0.01 && other == 0.0);
+            }
+        Rig r(220.0f);
+        r.g.set_strip(kKey, Groove::kPadOwn + 8 + Groove::kPadGrain, 40), r.g.set_strip(kKey, Groove::kPadOwn + Groove::kPadGrain, 30);
+        r.g.pad_back(kKey, 1);
+        t.check("a pad back as made: its own gone, the others' kept", r.g.pad_over(kKey, 1, Groove::kPadGrain, -1) == 0 && r.g.pad_over(kKey, 0, Groove::kPadGrain, -1) == 30);
+        r.g.record_strip(kKey, Groove::kPadOwn + Groove::kPadGrain, 5, -70);
+        t.check("a pad's own recorded on a step", r.g.pad_over(kKey, 0, Groove::kPadGrain, 5) == -70 && r.g.pad_over(kKey, 0, Groove::kPadGrain, 4) == 30);
+        t.check("held in the range", r.g.pad_with(kKey, 0, Groove::kPadGrain, 5, 20) == 0 && r.g.pad_with(kKey, 0, Groove::kPadGrain, 4, 120) == 127);
+    }
+    // LOOPER: ARRET BANDE, let go: lower and lower, then nothing, without a click; at 0 RELACHE as before.
+    {
+        Rig r(440.0f), z(440.0f);
+        r.g.set_strip(kLooper, Groove::kVoiceFrom, 100);
+        const Buffer on = played(r, kLooper, 0.5);
+        played(z, kLooper, 0.5);
+        r.g.release(kLooper, 0), z.g.release(kLooper, 0);
+        const Buffer x = channel(run(r.g, 5.0), 0), y = channel(run(z.g, 1.0), 0);
+        const double first = frequency(slice(x, 0, 4800)), later = frequency(slice(x, 40000, 52000)), own = jump(on, 2400, 24000), j = jump(x, 0, x.size());
+        std::snprintf(what, sizeof what, "ARRET BANDE: %.0f Hz, then %.0f", first, later);
+        t.check(what, first > 380.0 && later < 0.8 * first && later > 60.0);
+        std::snprintf(what, sizeof what, "ARRET BANDE: no click (%.5f, %.5f before)", j, own);
+        t.check(what, j < own * 2.0 + 0.0004);
+        t.check("ARRET BANDE: over at the end; at 0, let go as before", rms(slice(x, 200000, 240000)) < 1e-5 && rms(slice(y, 30000, 48000)) < 1e-3);
+    }
+    // The LOOPER's LECTURE and KEY's MATIERE, a note's own: heard on its step only.
+    for (int track : {kKey, kLooper}) {
+        for (int p : {int(kOwnA), int(kOwnB)}) {
+            const auto beat = [&](bool own, int moved) {
+                Rig r(220.0f);
+                r.g.set_step(track, 0, 0, true);
+                if (track == kKey && p == kOwnB) r.g.set_param(kKey, 0, kFx1, 60);   // (NUAGE: of the grains)
+                if (own) r.g.record_movement(track, 0, p, moved, track == kLooper && p == kOwnA ? 3 : 100);
+                enaga::clock::set_tempo(120.0f);
+                enaga::clock::start();
+                const Buffer x = channel(run(r.g, 1.0), 0);
+                enaga::clock::stop();
+                return x;
+            };
+            const Buffer x = beat(false, 0), y = beat(true, 0), z = beat(true, 9);
+            double off = 0, none = 0;
+            for (size_t i = 0; i < x.size(); i++) off = std::fmax(off, std::fabs(double(x[i]) - y[i])), none = std::fmax(none, std::fabs(double(x[i]) - z[i]));
+            std::snprintf(what, sizeof what, "%s, a note's own %d: heard (%.3f), another step's is not (%.3f)", track == kKey ? "KEY" : "LOOPER", p, off, none);
+            t.check(what, off > 0.02 && none < 1e-6);
+        }
+    }
+    // SPLIT's REPETE: 4 hits from one step.
+    {
+        Rig one(0, true), four(0, true);
+        for (Rig *r : {&one, &four}) r->g.set_step(kSplit, 0, 0, true);
+        four.g.record_movement(kSplit, 0, kOwnA, 0, roll_value(4, 0)), four.g.record_movement(kSplit, 0, kOwnB, 0, own_roll(4, 0));
+        t.check("SPLIT, REPETE: 4 hits as set", four.g.step_hits(kSplit, 0, 0) == 4 && four.g.step_roll_steps(kSplit, 0, 0) == 4.0f && one.g.step_hits(kSplit, 0, 0) == 1);
+        const auto hits = [](Groove &g) {
+            const uint32_t from = g.fired(kSplit, 0);
+            enaga::clock::set_tempo(120.0f);
+            enaga::clock::start();
+            run(g, 1.0);
+            enaga::clock::stop();
+            return int(g.fired(kSplit, 0) - from);
+        };
+        const int a = hits(one.g), b = hits(four.g);
+        std::snprintf(what, sizeof what, "SPLIT, REPETE: played %d times (%d without it)", b, a);
+        t.check(what, a == 1 && b == 4);
     }
     return t.finish();
 }

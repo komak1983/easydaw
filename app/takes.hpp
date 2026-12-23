@@ -85,7 +85,7 @@ public:
 
 private:
     static constexpr double kBarTicks = double(enaga::clock::sixteenth_ticks) * 16.0;
-    static constexpr uint32_t kMask = Recorder::kRing - 1, kPiece = 8192, kHeldBack = 960, kLayerFade = 480;
+    static constexpr uint32_t kMask = Recorder::kRing - 1, kPiece = 8192, kHeldBack = Gate::kSees, kLayerFade = 480;
     static constexpr int kLoopSound = kRows + kVoiceTracks;   // (Groove::kSounds: the loops' first)
     static constexpr double kReadyMs = 450.0;  // the loop put in place that long before its bar
     static constexpr float kHeard = 0.02f;     // -34 dB: something was played (Recorder's)
@@ -96,7 +96,7 @@ private:
     void begin();
     void listen_to(uint32_t to);               // the loudest so far
     void make(const Mark &m, int bars);
-    void fill();
+    void fill(bool now = false);               // (now: without waiting for what the gate looks ahead at)
     void set_aside();
     bool aside() const { return aside_at_ >= spare_length_; }
     void lay_over(const Mark &m, uint32_t to, bool last);
@@ -128,6 +128,7 @@ private:
     uint32_t from_ = 0, seen_ = 0;             // frames: the first one, how far it was listened to
     float peak_ = 0.0f, gain_[kRows] = {}, last_gain_ = 3.0f;
 
+    Gate gate_, over_gate_;                    // a take's, a layer's (one may begin before the other is whole)
     bool fill_ = false;                        // a loop whose end is still to come
     int fill_row_ = 0;
     uint32_t fill_from_ = 0, fill_at_ = 0, fill_to_ = 0, fill_whole_ = 0;

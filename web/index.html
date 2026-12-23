@@ -3,269 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EasyDAW, essai dans le navigateur</title>
-<meta name="claude:search" content="Un simulateur de groovebox, simple à démarrer et profonde à explorer, qui joue dans le navigateur : un petit écran en niveaux de gris, huit gros pads colorés, une piste batterie et une piste basse, seize pas et des boutons PLAY, STOP, REC. On lance un rythme, on tape les pads et on allume des pas comme sur une boîte à rythmes.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap" rel="stylesheet">
-<style>
-:root{color-scheme:light dark;--bg:light-dark(#ffd43b,#1d1a10);--body:light-dark(#232129,#16151a);--ink:light-dark(#1d1a10,#f5efd6);--key:#3a3843;--keyink:#f1eee6;--accent:#ff5a36}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Fredoka,system-ui,sans-serif;overflow-x:clip}
-main{max-width:1000px;margin:0 auto;padding:20px 16px 40px}
-h1{font-size:clamp(32px,6vw,48px);line-height:1.05;margin:0 0 6px}
-p{margin:0 0 16px;max-width:65ch}
-.unit{background:var(--body);border-radius:28px;padding:20px;display:grid;gap:18px;grid-template-columns:minmax(0,1fr);box-shadow:0 18px 40px #0004}
-.top{display:grid;gap:18px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
-@media(max-width:640px){.top{grid-template-columns:minmax(0,1fr)}}
-canvas{width:100%;max-width:384px;aspect-ratio:1;image-rendering:pixelated;background:#000;border-radius:10px;border:6px solid #111;display:block}
-.ctrl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-button{font:700 18px Fredoka,system-ui,sans-serif;min-height:52px;border:0;border-radius:14px;background:var(--key);color:var(--keyink);cursor:pointer;transition:box-shadow .08s,transform .05s}
-button:active,button.down{transform:translateY(2px)}
-button.on{outline:3px solid #ffb300}
-button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.big{font-size:22px;min-height:64px}
-.tempo{grid-column:1/-1;display:grid;grid-template-columns:64px 1fr 64px;align-items:center;gap:10px;color:var(--keyink)}
-.tempo span{text-align:center;font-size:16px;opacity:.8}
-.pads{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:8px}
-.pad{grid-column:span 2}
-.pad.up{min-height:60px;font-size:15px}
-.pad.up:first-child{grid-column:2 / span 2}
-.pad{min-height:86px;font-size:20px;color:#fff;background:#4a4752;border-radius:18px;text-shadow:0 1px 2px #0008}
-.steps{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:5px}
-@media(max-width:640px){.steps{grid-template-columns:repeat(8,minmax(0,1fr))}}
-.step{min-height:44px;font-size:13px;padding:0;border-radius:9px}
-.step:nth-child(4n+1){background:#4b4855}
-#start{width:100%;background:var(--accent);color:#fff;font-size:24px;min-height:72px;border-radius:18px}
-#msg{min-height:1.5em;color:var(--keyink);margin:0}
-.help{margin-top:22px}
-.help li{margin-bottom:4px}
-kbd{font:600 14px ui-monospace,monospace;background:#0002;padding:1px 6px;border-radius:5px}
-.unit.off .ctrl,.unit.off .pads,.unit.off .steps{opacity:.45;pointer-events:none}
-</style>
+<title>Essayer EasyDAW</title>
+<meta name="claude:search" content="A playable groovebox in the browser: the EasyDAW app for the Sonicware SmplTrek, running for real with its screen, sixteen step keys, fifteen pads and five knobs, laid out as on the unit, on a yellow page. The visitor taps pads, places steps, presses play and turns knobs with the mouse, the keyboard or fingers. Also a drum machine, step sequencer or online synth demo.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="off">
 <main>
-<h1>EasyDAW</h1>
-<p>Le vrai programme de la groovebox, qui tourne ici dans le navigateur, sans la SmplTrek. Appuie sur <b>Démarrer</b>, puis sur <b>PLAY</b>. Comme sur la machine, la rangée du haut choisit la piste (batterie, basse, nappe, piano et trois voix) et les 8 pads du bas jouent ses sons.</p>
-
-<div class="unit off" id="unit">
-  <button id="start">Démarrer (avec le son)</button>
-  <div class="top">
-    <canvas id="screen" width="128" height="128" aria-label="L'écran de la machine"></canvas>
-    <div class="ctrl">
-      <button class="big" data-key="22">▶ PLAY</button>
-      <button class="big" data-key="29">■ STOP</button>
-      <button class="big" data-key="26">● REC</button>
-      <button class="big" data-key="30">CLR</button>
-      <button data-key="24">◀ pas</button>
-      <button data-key="18">pas ▶</button>
-      <button data-key="8">◀ mesure</button>
-      <button data-key="9">mesure ▶</button>
-      <button data-key="16">octave −</button>
-      <button data-key="31">octave +</button>
-      <button data-key="17">▲ son</button>
-      <button data-key="25">▼ son</button>
-      <button data-key="20">? aide (F3)</button>
-      <button data-key="27">⌂ morceaux (F4)</button>
-      <button data-key="21">FX global (F7) · tenir + TRK : mute</button>
-      <button data-key="28">✎ instrument (F8) · tenir : sons</button>
-      <button data-fkey="30">↶ annuler (FUNC + CLR)</button>
-      <button data-fkey="23">↷ refaire (FUNC + OK)</button>
-      <button data-key="23" style="grid-column:span 2">OK</button>
-      <div class="tempo"><button data-turn="4" data-by="-5" aria-label="Tempo plus lent">−</button><span>VALUE (volume de la piste)</span><button data-turn="4" data-by="5" aria-label="Tempo plus vite">+</button></div>
-      <div class="tempo"><button data-turn="0" data-by="-1" aria-label="Plus grave">−</button><span>bouton A (VOLUME ; groupe : 1er)</span><button data-turn="0" data-by="1" aria-label="Plus aigu">+</button></div>
-      <div class="tempo"><button data-turn="1" data-by="-1" aria-label="Moins d'écho">−</button><span>bouton B (PAN ; groupe : 2e)</span><button data-turn="1" data-by="1" aria-label="Plus d'écho">+</button></div>
-      <div class="tempo"><button data-turn="2" data-by="-1" aria-label="Plus court">−</button><span>bouton C (GRAVE ; groupe : 3e)</span><button data-turn="2" data-by="1" aria-label="Plus long">+</button></div>
-      <div class="tempo"><button data-turn="3" data-by="-3" aria-label="Filtre plus fermé">−</button><span>bouton D (AIGU ; groupe : 4e)</span><button data-turn="3" data-by="3" aria-label="Filtre plus ouvert">+</button></div>
-      <div class="tempo"><button data-func="4" data-by="-2" aria-label="Moins de swing">−</button><span>swing (FUNC + VALUE)</span><button data-func="4" data-by="2" aria-label="Plus de swing">+</button></div>
-      <div class="tempo"><button data-func="0" data-by="-1" aria-label="Plus doux">−</button><span>FUNC + A (base : hauteur ; crayon : force)</span><button data-func="0" data-by="1" aria-label="Plus fort">+</button></div>
-      <div class="tempo"><button data-func="2" data-by="-1" aria-label="Moins d'effet 1">−</button><span>FUNC + C (base : durée ; crayon : effet 1)</span><button data-func="2" data-by="1" aria-label="Plus d'effet 1">+</button></div>
-      <div class="tempo"><button data-func="3" data-by="-1" aria-label="Moins d'effet 2">−</button><span>FUNC + D (base : filtre ; crayon : effet 2)</span><button data-func="3" data-by="1" aria-label="Plus d'effet 2">+</button></div>
-      <div class="tempo"><button data-func="1" data-by="-1" aria-label="Moins de réverb">−</button><span>FUNC + B (base : écho ; crayon : réverb / flou)</span><button data-func="1" data-by="1" aria-label="Plus de réverb">+</button></div>
-      <button data-fkey="17">copier la mesure (FUNC + ▲ ; GLOBAL : le bloc)</button><button data-fkey="25">la coller (FUNC + ▼)</button>
-      <button data-fkey="26">micro (REC tenu)</button>
-      <button data-key="0">A appuyé (groupe)</button><button data-key="1">B appuyé (groupe)</button><button data-key="2">C appuyé (groupe)</button><button data-key="3">D appuyé (groupe)</button><button data-key="4">VALUE appuyé (mix de la piste)</button>
-            <button id="trackmode" type="button">réglages d'une piste : puis tape une piste (TRK tenu)</button>
-      <button id="mutemode" type="button">on / off d'une piste : puis tape une piste (GLOBAL F7 + TRK)</button>
-      <button id="stepmode" type="button">régler un pas : tape un pas, tourne les boutons, retape-le (STEP tenu)</button>
-      <button id="lenmode" type="button">longueur : puis tape le pas de la fin, 1 à 16 (FUNC + PAS)</button>
-      <p id="msg" aria-live="polite"></p>
+  <section id="unit" class="unit" aria-label="SmplTrek">
+    <div class="screen">
+      <canvas id="screen" width="128" height="128" role="img" aria-label="EasyDAW"></canvas>
+      <div id="door">
+        <strong>EasyDAW</strong>
+        <button id="fr" type="button">Commencer en français</button>
+        <button id="en" type="button">Start in English</button>
+        <p id="message" role="status"></p>
+      </div>
     </div>
-  </div>
-  <div class="pads" id="pads"></div>
-  <div class="steps" id="steps"></div>
-</div>
-
-<div class="help">
-  <p>Ta musique (pas, réglages, mouvements) est gardée dans ce navigateur, à chaque STOP et toutes les 5 secondes : tu la retrouves en revenant sur la page. <button id="forget" type="button" style="min-height:36px;font-size:15px;padding:0 14px">Repartir de zéro</button></p>
-  <p><b>Au clavier :</b></p>
-  <ul>
-    <li><kbd>A</kbd> <kbd>Z</kbd> <kbd>E</kbd> <kbd>R</kbd> <kbd>Q</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd> : les 8 pads du bas</li>
-    <li><kbd>1</kbd> à <kbd>7</kbd> : choisir la piste</li>
-    <li><b>Pour revenir à l'écran de base</b> : rappuie sur la touche qui a ouvert le menu.</li>
-    <li><b>Écran de base</b> : les boutons A à D sont <b>libres</b> : tourne un réglage dans un menu, puis FUNC + A (B, C, D) l'y met. <b>VALUE</b> = le mix de la piste : tourné, le volume ; appuyé, VOLUME, PAN, GRAVE, AIGU. Les deux boutons sous l'écran (◀ ▶ mesure) changent de mesure. <b>CLR</b> : une fois, la ligne choisie ; deux fois, les automations de la piste ; tenu, toute la mesure (OUI / NON).</li>
-    <li><b>3 menus par piste</b> : toucher un pad TRK montre la séquence de la piste ; le toucher encore ouvre ses menus et passe de <b>MIDI</b> (les notes : HAUTEUR, DUREE, FORCE, arpège, écho) à <b>SYNTHESE</b> (l'instrument) puis <b>PISTE</b> (le son de la piste, le même sur les 7 : A FILTRE, B ESPACE, C DYNAMIQUE, D SALE). A-D appuyé ouvre le groupe ; TRK tenu referme les menus. <b>✎</b> (F8) : la liste des sons de la piste.</li>
-    <li><b>⚙ morceau</b> (F7) : EFFETS (▲ créatifs : filtre, triture, bégaie, dub ; ▼ mastering : compresseur, limiteur, grave, aigu), MORCEAU (tempo, swing, volume, écho), GAMME ; ◀ ▶ et les boutons sous l'écran changent de page. Tous les réglages vont de 0 à 32.</li>
-    <li><b>⌂</b> (F4) : TOUT LE MORCEAU (les 7 pistes ; ▲ ▼ choisit la piste, ◀ ▶ son instrument) ; <b>tenu</b> : les sons enregistrés.</li>
-    <li><b>Régler un seul pas</b> (sur la machine : <b>tenir un pas</b> STEP et tourner un bouton) : le réglage ne vaut que pour ce pas, avec ou sans note, à l'arrêt aussi ; CLR pendant qu'on tient le pas efface ses réglages. Un pas tapé et lâché pose ou ôte une note, comme avant.</li>
-    <li><b>On / off</b> : garder <b>⚙</b> (F7) appuyé et toucher un pad TRK éteint ou rallume sa piste ; tenir le pad TRK la met en <b>solo</b> (sur la machine). Une piste éteinte a son pad TRK presque noir, et un pointillé sous le nom en haut de l'écran dit qu'une autre piste est éteinte ou en solo.</li>
-    <li><b>?</b> (F3) : l'aide en haut de l'écran, allumée ou éteinte ; <b>tenu</b> : le manuel de l'écran affiché. FUNC tapé seul montre ce que FUNC change.</li>
-    <li><b>LOOPER</b> (TRK 7) : 8 boucles, une par pad du bas. Sur la machine, pad tenu + REC (ou REC allumé + pad vide) enregistre sa boucle, calée au temps 1 de la mesure suivante, avec un pas posé tout seul ; un pad la joue tant qu'on le tient ; chaque pas la relance depuis son début ; STOP arrête tout ; CLR + pad la vide. Ici, sans micro, les pads restent vides.</li>
-    <li><b>envers</b> (voix : menu SYNTHESE, groupe D, sur la machine) : le son joué à l'envers.</li>
-    <li>Instruments : batterie BATTERIE, TECHNO, BIP, ANALOG, PERCUS, NATURE ; basse BASSE, ACIDE, DOUCE, PINCEE, CONTREBAS, TUBA, puis 8B BASSE (8 bits) ; piano (TRK 3) PIANO, RHODES, CLAVINET, METAL, MARIMBA, KALIMBA, GUITARE, puis 8B PIANO ; nappe (TRK 4) NAPPE, CORDES, ORGUE, CHOEUR, FLUTE, CLARINET, HAUTBOIS, SAXO, puis 8B NAPPE. Les trois 8 bits partagent la même synthèse : 16 boutons (ONDE, MOUVEMENT, ENVELOPPE, TEXTURE). Voix : SPLIT (TRK 5) coupe le son en 8, KEY (TRK 6) le joue comme un clavier avec le granulaire, LOOPER (TRK 7) a 8 boucles, jouées tant qu'on tient le pad ou relancées par chaque pas.</li>
-    <li><b>morceaux</b> (F3 tenu) puis un pas de 1 à 16 (ou les flèches et OK) : changer de morceau ; CLR deux fois efface le morceau choisi (ici, seul le morceau 1 est encore là à la visite suivante)</li>
-    <li><kbd>Espace</kbd> : PLAY ou STOP, <kbd>Entrée</kbd> : REC</li>
-    <li><kbd>←</kbd> <kbd>→</kbd> : volume de la piste (VALUE), <kbd>Tab</kbd> : un pas de plus sur la ligne choisie ; les chiffres 1-7 : les pistes</li>
-    <li><b>A B C D</b> : les réglages du groupe ouvert, ou ceux qu'on y a mis ; <b>A-D appuyé</b> : un groupe de 4 réglages. Jouer un pad puis toucher un pas : la note garde la force et la durée jouées. ◀ ▶ : pas de la ligne, FUNC + ◀ ▶ : l'étirer (12 = triolets).</li>
-    <li>Pour enregistrer : <b>REC</b> (même à l'arrêt, ça démarre avec PLAY), puis joue les pads et tourne les boutons. Hors REC, tourner un bouton efface ses mouvements.</li>
-    <li>Le micro ne marche que sur la machine : ici, <b>micro</b> (REC tenu) montre l'écran d'enregistrement, mais aucun son n'arrive.</li>
-  </ul>
-</div>
+  </section>
+  <p class="hint" id="hint" aria-live="polite"></p>
+  <section class="side" id="side"></section>
 </main>
-
-<script type="module">
-{
-const $ = (id) => document.getElementById(id);
-const SIZE = 128, LED_PAD = 0, LED_KEY = 64, STEP1 = 32, MAX = 10;
-// The pads printed TRK 1 to TRK 8 on the unit, as the app numbers them, with each drum's name.
-const TRACKS = ["BATTERIE", "BASSE", "PIANO", "NAPPE", "SPLIT", "KEY", "LOOPER"];
-const UPPER = [1, 3, 5, 7, 9, 11, 13].map((id, i) => [id, TRACKS[i] || "TRK " + (i + 1)]);
-const PADS = [0, 2, 4, 6, 8, 10, 12, 14].map((id, i) => [id, String(i + 1)]);
-const PADKEYS = "azerqsdf";
-const unit = $("unit"), cv = $("screen"), ctx = cv.getContext("2d"), img = ctx.createImageData(SIZE, SIZE);
-let audio = null, node = null, playing = false;
-
-$("pads").innerHTML = UPPER.map(([id, name]) => `<button class="pad up" data-pad="${id}">${name}</button>`).join("") +
-  PADS.map(([id, name]) => `<button class="pad" data-pad="${id}">${name}</button>`).join("");
-$("steps").innerHTML = Array.from({ length: 16 }, (_, i) => `<button class="step" data-key="${STEP1 + i}">${i + 1}</button>`).join("");
-
-const send = (...call) => node && node.port.postMessage(call);
-const say = (t) => { $("msg").textContent = t; };
-
-function glow(el, leds, led, base) {
-  const [r, g, b] = leds.subarray(3 * led, 3 * led + 3), top = Math.max(r, g, b);
-  const c = (v) => Math.round(255 * Math.sqrt(v / MAX));
-  el.style.boxShadow = top ? `0 0 18px 4px rgb(${c(r)} ${c(g)} ${c(b)})` : "";
-  if (base) el.style.background = top ? `rgb(${Math.round(c(r) * .75)} ${Math.round(c(g) * .75)} ${Math.round(c(b) * .75)})` : "";
-}
-function show({ canvas, leds }) {
-  for (let i = 0; i < canvas.length; i++) {
-    const v = canvas[i] * 17;
-    img.data[4 * i] = img.data[4 * i + 1] = img.data[4 * i + 2] = v;
-    img.data[4 * i + 3] = 255;
-  }
-  ctx.putImageData(img, 0, 0);
-  document.querySelectorAll("[data-pad]").forEach((el) => glow(el, leds, LED_PAD + +el.dataset.pad, true));
-  document.querySelectorAll("[data-key]").forEach((el) => glow(el, leds, LED_KEY + +el.dataset.key, false));
-  playing = leds[3 * (LED_KEY + 22) + 1] > 5;   // PLAY's green light
-}
-
-// The music the app keeps on its card (MUSIQUE.BIN), kept in this browser between visits.
-const SONG_PATH = "/ENAGA/DATA/TEST/MUSIQUE.BIN", STORE = "easydaw-musique";
-function keep(bytes) {
-  try { localStorage.setItem(STORE, btoa(String.fromCharCode(...bytes))); } catch (e) { /* no storage: nothing kept */ }
-}
-function keptFiles() {
-  try {
-    const text = localStorage.getItem(STORE);
-    if (!text) return [];
-    const data = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
-    return [{ path: new TextEncoder().encode(SONG_PATH), data }];
-  } catch (e) { return []; }
-}
-$("forget").addEventListener("click", () => {
-  try { localStorage.removeItem(STORE); } catch (e) { /* nothing to forget */ }
-  say("Morceau effacé : au prochain démarrage, le rythme de départ revient.");
-});
-
-async function start() {
-  try {
-    say("Chargement…");
-    audio = audio || new AudioContext({ sampleRate: 48000, latencyHint: "interactive" });
-    await audio.resume();
-    await audio.audioWorklet.addModule("worklet.mjs");
-    const wasm = await (await fetch("app.wasm")).arrayBuffer();
-    node = new AudioWorkletNode(audio, "enaga-app", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm, files: keptFiles() } });
-    node.port.onmessage = ({ data }) => {
-      if (data.song) keep(data.song);
-      if (data.canvas) show(data);
-      if (data.stopped) say("Le programme s'est arrêté : " + data.stopped);
-    };
-    node.connect(audio.destination);
-    unit.classList.remove("off");
-    $("start").hidden = true;
-    say("");
-  } catch (e) {
-    say("Impossible de démarrer ici : " + e.message);
-  }
-}
-$("start").addEventListener("click", start);
-
-let lenMode = false, trackMode = false, muteMode = false, stepMode = false, stepHeld = -1;
-const funcKey = (k) => { send("key", 19, true); send("key", k, true); send("key", k, false); send("key", 19, false); };
-function press(el, down) {
-  if (!el || !node) return;
-  if (muteMode && down && el.dataset.pad !== undefined && UPPER.some((u) => u[0] === +el.dataset.pad)) {
-    send("key", 21, true); send("pad", +el.dataset.pad, 110); send("pad", +el.dataset.pad, 0); send("key", 21, false);
-    muteMode = false;
-    $("mutemode").classList.remove("on");
-    return;
-  }
-  if (trackMode && down && el.dataset.pad !== undefined && UPPER.some((u) => u[0] === +el.dataset.pad)) {
-    send("key", 19, true); send("pad", +el.dataset.pad, 110); send("pad", +el.dataset.pad, 0); send("key", 19, false);
-    trackMode = false;
-    $("trackmode").classList.remove("on");
-    return;
-  }
-  if (stepMode && down && el.dataset.key !== undefined && +el.dataset.key >= STEP1 && +el.dataset.key < STEP1 + 16) {
-    const k = +el.dataset.key;
-    if (stepHeld < 0) { stepHeld = k; send("key", k, true); el.classList.add("on"); say("Pas " + (k - STEP1 + 1) + " tenu : tourne les boutons, puis retape-le."); }
-    else { send("key", stepHeld, false); document.querySelectorAll(".step.on").forEach((e) => e.classList.remove("on")); stepHeld = -1; stepMode = false; $("stepmode").classList.remove("on"); }
-    return;
-  }
-  if (lenMode && down && el.dataset.key !== undefined && +el.dataset.key >= STEP1 && +el.dataset.key < STEP1 + 16) {
-    funcKey(+el.dataset.key);
-    lenMode = false;
-    $("lenmode").classList.remove("on");
-    return;
-  }
-  el.classList.toggle("down", down);
-  if (el.dataset.pad !== undefined) send("pad", +el.dataset.pad, down ? 110 : 0);
-  else if (el.dataset.key !== undefined) send("key", +el.dataset.key, down);
-}
-unit.addEventListener("pointerdown", (e) => { const el = e.target.closest("[data-pad],[data-key]"); if (el) { e.preventDefault(); press(el, true); el._held = true; } });
-addEventListener("pointerup", () => document.querySelectorAll(".down").forEach((el) => press(el, false)));
-document.querySelectorAll("[data-turn]").forEach((el) => el.addEventListener("click", () => send("turn", +el.dataset.turn, +el.dataset.by)));
-// FUNC (F1) held while a knob turns: the swing (VALUE), the reverb (B).
-document.querySelectorAll("[data-fkey]").forEach((el) => el.addEventListener("click", () => funcKey(+el.dataset.fkey)));
-$("trackmode").addEventListener("click", () => { trackMode = !trackMode; $("trackmode").classList.toggle("on", trackMode); });
-$("stepmode").addEventListener("click", () => { stepMode = !stepMode; $("stepmode").classList.toggle("on", stepMode); });
-$("mutemode").addEventListener("click", () => { muteMode = !muteMode; $("mutemode").classList.toggle("on", muteMode); });
-$("lenmode").addEventListener("click", () => { lenMode = !lenMode; $("lenmode").classList.toggle("on", lenMode); });
-document.querySelectorAll("[data-func]").forEach((el) => el.addEventListener("click", () => {
-  send("key", 19, true); send("turn", +el.dataset.func, +el.dataset.by); send("key", 19, false);
-}));
-
-const byKey = (k) => {
-  const i = PADKEYS.indexOf(k);
-  if (i >= 0) return document.querySelector(`[data-pad="${PADS[i][0]}"]`);
-  if (k >= "1" && k <= "7") return document.querySelector(`[data-pad="${UPPER[+k - 1][0]}"]`);
-  if (k === " ") return document.querySelector(`[data-key="${playing ? 29 : 22}"]`);
-  if (k === "Enter") return document.querySelector('[data-key="26"]');
-  if (k === "Tab") return document.querySelector('[data-key="18"]');
-  return null;
-};
-addEventListener("keydown", (e) => {
-  if (!node || e.repeat) return;
-  if (e.key === "ArrowLeft" || e.key === "ArrowRight") { send("turn", 4, e.key === "ArrowRight" ? 1 : -1); e.preventDefault(); return; }
-  const digit = /^Digit([1-7])$/.exec(e.code);
-  if (e.shiftKey && digit) { trackMode = true; press(document.querySelector(`[data-pad="${UPPER[+digit[1] - 1][0]}"]`), true); e.preventDefault(); return; }
-  const el = byKey(e.key.length === 1 ? e.key.toLowerCase() : e.key);
-  if (el) { e.preventDefault(); el._kb = true; press(el, true); }
-});
-addEventListener("keyup", (e) => document.querySelectorAll(".down").forEach((el) => { if (el._kb) { el._kb = false; press(el, false); } }));
-}
-</script>
+<footer id="foot"></footer>
+<script type="module" src="page.mjs"></script>
 </body>
 </html>

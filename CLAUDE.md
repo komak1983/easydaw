@@ -10,9 +10,9 @@ tests on the device; replies to them are short and in simple French.
   upgrades (`SongVxx`, `upgrade()`, `to_v19()`). Audio context except setters. Bump `kSongVersion` on any layout or
   range change and add an upgrade path.
 - `app/mods.*`: the colour stage of TRK 2-4 (tilt, chorus, vibrato, noise, peak, hard wave, octave); the synthesis lanes (`synth_*`) live in `groove.hpp`, kept in `SYNTH.BIN`.
-- `app/lang.*`, `app/lang_en.inc`: FR/EN. Texts stay French in app.cpp; every screen text goes through `say`/`say_mid`/`say_right`/`tr` (never `canvas.text` directly), and its English goes in `lang_en.inc` (`host_test.py app lang` checks lengths and that English read again stays the same). Language in `LANGUE.BIN`, asked on the first opening, VALUE in the manual (F3 held). The help band (F3, `Mode`-aware: `band()`): two lines of the top, a gesture added or moved changes it and the manual (`help_lists`); in both, `*` `"` `=` are drawn as an arrow down onto a key (pressed once), two (twice), one on a long key (held): `press_mark`.
+- `app/lang.*`, `app/lang_en.inc`: FR/EN. Texts stay French in app.cpp; every screen text goes through `say`/`say_mid`/`say_right`/`tr` (never `canvas.text` directly), and its English goes in `lang_en.inc` (`host_test.py app lang` checks lengths and that English read again stays the same). Language in `LANGUE.BIN`, asked on the first opening, VALUE in the manual (F3 held). The help band (F3, `Mode`-aware: `band()`): two lines of the top, a gesture added or moved changes it and the manual (`help_lists`); in both, `*` `"` `=` are drawn as an arrow down onto a key (pressed once), two (twice), one on a long key (held): `press_mark`. The automations are a sign too, never a word: `auto_mark` (11 by 7), `$` and a space in any text (a second space before a word).
 - `app/pictures.*` (`pictures.inc`: the icons, 11 by 9): the effects in pictures, by a setting's French name (`kNamed`); a small icon by the knob, a larger
-  picture in its place for `kSeenMs` after a turn (`draw_bank`). What shapes an effect (`kShapers`, `app.cpp`) is found by name in the group, so moving a knob breaks
+  picture in its place for `kSeenMs` after a turn (`draw_bank`). FORME, LARGEUR ONDE, SYNC: the small icon is the wave as set (`draw_wave_icon`). What shapes an effect (`kShapers`, `app.cpp`) is found by name in the group, so moving a knob breaks
   nothing; renaming one means renaming it in `kNamed`, `kShapers` and `kFamilies`.
 - The base screen's A-D: `start_knob` (4 settings per instrument, by role: filter, movement, note's shape, star), `knob_of` (what a knob moves now), FUNC + A-D's choices in `assigned_`, kept in `BOUTONS.BIN`. A setting renumbered or renamed: check both and the manual's table.
 - `app/master.*`: global effects (`MasterFx`), `Mastering`, `Limiter`, `Blur`. `drums/bass/keys/voice.*`: instruments.
@@ -20,26 +20,50 @@ tests on the device; replies to them are short and in simple French.
   `stems.*`: such a folder, or any folder of WAVs put in EXPORT, on the LOOPER's pads in a new song or this one (OK at the export's end, or TRK7 in F4 page 2): in RAM, what doesn't fit streamed from the card
   (`StemTracks::step`, `Groove::set_stem`, `mix_stems`); the song keeps the names and SUIT TEMPO a pad and a recorded loop's own tempo (`set_loop`, `Groove::set_loop_base`)
   (`PISTES.BIN`; F8 page 2, D: `pencil_two`). Journal: line K (TROU: late, AVANCE: ms ahead, LU: ms a read).
+  `aside.hpp`: a song pasted (F4) while it plays: its files as they are then, in RAM (`set_aside`, the sounds not yet on the card a little a pass), written at STOP by `copy_some`; a new file of the song joins `set_aside`, `copy_file`, `copy_part`, `delete_slot`.
   `shapes.*`: ETIREMENT, TRANSPOSE, MODE of each recorded sound (F8 page 2, never per step): worked out off line from the recording by
   `reshape.*` (hits / held / voice, each clean or dirty; the inner loops in `reshape_loops.ti.c`), played by `Groove::wear`, kept in
   `FORMES.BIN` and `FORME<nn>.WAV`; whatever changes a recording calls `shapes_.reset` (host test `shapes`). CALAGE (LEFT/RIGHT there): `Set::fit`, an exact length in frames, and its `tempo`, which SUIT TEMPO starts from (`loop_base`). No step of `Reshaper` keeps the main context over half a millisecond or so without `rest()` (the sound's jobs go on in it), and nothing is begun within `kShapeWaits` of a turn while playing. simon: attacks never blurred,
   no note added, no grain repeated.
-  `recorder.*`: mic recording, slicing, loop fitting. `storage.*`: SD files.
+  `recorder.*`: mic recording, slicing, loop fitting. The input is opened at the start (`watch_mic`), never as a take begins: switched, it is
+  silent for 10 ms and then noisy for 0.3 s. The built-in one goes through `cut_rumble` (70 Hz). `sound_start`, `sound_end`: the sound without the time
+  taken to begin or to reach REC (simon); KEY keeps it all and has DEBUT and FIN put there (`easy`), the others are cut only when sure. A take while the music plays is never moved. `Gate`: the room's hiss (`Recorder::room`) lowered 14 dB between sounds, ahead by `kSees`; never the length. `storage.*`: SD files.
   `takes.*`: the LOOPER's takes while the music plays: the mic rolls in a ring, a take is a piece of it (1, 2, 4 bars), put in place 0.45 s before its end;
   layers, the last one's sound kept aside (`flip`). A muted loop goes round unheard (`kLoopUnheard`), `Groove::join` starts one where it would be (host test `takes`).
 - `app/loops.ti.c` (`loops.h`): the hottest inner loops in plain C, built by TI's cl6x (software-pipelined, 2-5x GCC;
   CI installs it; GCC builds them without it). A new hot loop goes there (no branch/call/divide inside), its name in `[hot]`.
 - `tools/build.py`, `tools/hot_text.txt`: the device build and its link order. `docs/DEVELOPERS.md`: speed notes for any Enaga app.
 - `app/tests/groove.cpp`, `app/tests/recorder.cpp`: host tests (engine only; app.cpp is checked by the device build).
-- `docs/plan-touches.html`: key map (also an artifact); `web/index.html`: browser try page; `README.md`: user guide (French).
+- Docs, each in both languages, changed together: `README.md` (English, shown first) and `README.fr.md`, a short first guide; `docs/MANUAL.md` and
+  `docs/MANUEL.md`, everything, same headings and tables in the same order; screens in `docs/img/en/` and `docs/img/` (taken in the emulator).
+  `docs/plan-touches.html` (keys) and `docs/carte-encodeurs.html` (knobs) are made from the manuals' tables: `python3 -B tools/doc_maps.py` after a change.
+  `docs/img/ecran-batterie.png` is the cover altstrument.org shows (read from main): keep its name. `web/`: the try page, the app itself in WebAssembly
+  (`web/build.py` makes `app.wasm`, not committed), every control where it sits on the unit, no starting song (simon); `web/check.mjs` plays it in Node, and `build.yml` puts it online from main with the public build. A gesture changed: check `FKEYS`, `HINT` and `MOVES` in `page.mjs`.
+  Names in the English docs are the screen's own (`app/lang_en.inc`).
 
 ## Rules from the owner
 - Robert Taylor's credit for the English translation (README "Merci", top of `lang_en.inc`) stays forever.
 - Every parameter is recordable per step. Most settings range 0-127 (Song v26; two-way ones such as pans, FILTRE and the voices' HAUTEUR -64..64; DUREE, tempo, swing, EQ dB keep their own range). Lower 8 pads always play notes.
 - Two fingers at most; FUNC only for hidden shortcuts. Menus in blocks of 4 (UP/DOWN block, LEFT/RIGHT page).
   CLR, the same on every screen: once = the chosen thing (note, line, knob turned last), twice = automations, held = all the screen; twice and held always ask (`ask`), each goes through `clearing()` (undo, `Groove::Beside`) and says what went (`said`). Help screens show the main shortcut.
+  In a list of sounds, UP/DOWN choose (and hear, stopped) and OK opens the sound's settings (`open_sound`, `open_recorded`, `loops_list`; simon, 23 Dec).
+- CLR with something held puts it back as made (simon, 23 Dec): a STEP (its A-D too), a pad (`kAskPad`: OK its settings and note, CLR its notes), a TRK
+  (`kAskStrip`; `Groove::settings_back`, `pad_back`: a new setting must go back there). The small point: `target_changed`, `changed_groups`.
+  An empty STEP held takes the nearest line's note (`take_note`), given back when let go. ROULEMENT and ACCELERE share `kRoll` (`roll_value`).
+- A note's DUREE goes to 64 steps (4 bars, simon): the byte kept doesn't grow with it, so always through `note_quarters` / `note_code`. Longer than
+  the track's loop, the track takes the bars it needs once the hand is off (`grow_for_length`).
+- One rule for what a knob sets (simon, 23 Dec): a STEP held, that step; a pad held, that sound; nothing held, the whole track. The drums: the kit's
+  knobs go over each drum's own (`kit()`, `Groove::kKit` lanes; `kit_k`, `kit_target`), recorded too; the top shows the drum's name or the kit's (`drum_shown`).
+  The voices: what is read as a sound starts can be a pad's own, an offset over the track's (`Groove::kPadOwn`, `pad_with`; app: `pad_kind`, `pad_strip`);
+  what is worked out once on the track's mix (UNISSON, TREMOLO, SCRATCH, PISTE) stays the track's. The top names the pad and its knobs (`held_says`).
+- One way for every knob (simon, 23 Dec): left short, low, slow; right long, bright, fast (an amount: nothing on the left). The way wins over the name:
+  a name that contradicts it is changed. Kept the other way round in the songs, turned over at the knob only: `turned_over`, `strip_over` (`app.cpp`).
+  A speed starts in the middle or on the beat. HACHE: 0 in the middle, right on the beat, left off it.
 - A setting changes the sound, not its level (simon, 22 Dec): a stage that brings power is held where it is made, by its energy before and
   after (`SameLevel`, `level.hpp`) or, for a synthesis setting measured once, a row of `kTamed` (`Groove::tamed`); no limiter behind the synthesis.
+
+- Distortions sculpt the sound (simon, 23 Dec): the lows pass clean and in phase, the highs take the grain, some clean sound always comes
+  through, the level doesn't move. SATURATION a tube, CRUNCH a fuzz, TRITURE a grinder in time; ECRASE, BITS, ECHANT stay digital.
 
 ## Commands (from the repo root)
 - Tests: `timeout 290 python3 -B $SDK/tools/host_test.py app` (SDK: /home/user/sdk/enaga-sdk-v1.0.0).
@@ -68,10 +92,23 @@ tests on the device; replies to them are short and in simple French.
   through `keep_small`; both are written once stopped. No more delay from pad to sound either: don't lengthen the buffer or the block.
 - After a crash the song is offered again from RAM (`rescue.hpp`): the box stays the app's first allocation; song state added outside `Song`,
   the patterns and the sounds must be put in the box too (`watch_box`, `rescue_song`).
+- A drum's step movements (FLANGER, ANNEAU) are kept at its hit (`Groove::keep_moves`), not read from the pattern's tables every block.
 - A step's notes start spread over 4 blocks (`kStepBlocksLate`); drums on time.
 - The octave pages (pad and piano tracks, Song v34): a step of a line holds a note per octave (`note_pages`, `note_on`, `set_note`, `move_note`,
   `note_movement`/`record_note`), kept in `Pattern::page_mv_`; the page shown is `octave(track)` (`shown_page()` in app.cpp). What copies or moves steps
   takes the pages along (`copy_pages`). A voice is found by line and page (`voice_for`), no longer one per line; the caps on notes are unchanged.
+- VARIATION (MIDI B: FANTOMES TROUS HASARD HUMAIN; HUMAIN also ARPEGE's D): the sequencer's own hand on the steps (`play_steps`: `ghost_rows`, `left_out`,
+  `other_row`, `start_varied`), never the pads'; at 0 no dice is thrown. The drums: a pad held, its own (`kDrumVary`, `drum_vary`, the kit's added; read off the
+  pattern at its notes, not in `col_`), its HASARD a `shade_` (pitch, TIMBRE); the kit's HASARD only among `drum_used` ones (simon: never a sound the beat does without). Its lanes come after all the strip's others (`kGhost`...; `widen_strip`, `widen_blocks`
+  read older files). A note's own length goes with it as `note_long_` (kept when it is filed). ECHO MIDI: every track but the LOOPER. Host test `variation`.
+- The top of the screen is 11 lines (`kThin`), 16 with the help band; screens laid out from line 18 are lifted (`lift_screen`). At the
+  very bottom, what the two keys under the screen do: named tabs (`draw_pages`: F8, F4) or MESURE / BLOC and their numbers (`draw_under_keys`).
+- GLOBAL's automations are one loop of the song's own, in half bars (`auto_halves`, 1/2 to 16 bars); 0, the blocks' length, only in older
+  songs, turned on loading (`own_autos`). A solo is six mutes, nothing more: no screen says SOLO (simon).
+- The drums' FORME, TENUE (`kDrumBody`, `kKitBody`, `drum_body`), SPLIT's RALENTI (`kSplitSlow`), the LOOPER's ARRET BANDE (`kVoiceFrom`): at 0,
+  bit for bit as without them.
+- SWING (`swing.hpp`, simon): -25 wide (the off beat late) to 25 tight (every other 16th), in the song as 25 to 75; placed at each beat's start, so a knob turned
+  loses no step. The drums' own goes over it (`drum_swing`; MIDI A D): their notes wait or start from the step before, as DECALE (`drum_late`, `prefire`). Host test `swing`.
 - The movements under the playhead are kept side by side (`Groove::col_`, `sync_column`): the audio reads `moved_now(lane)`, never the
   pattern's tables. A new movement table joins `kCol*` (its writer goes through `set_moved`/`col_put`); code that changes tables
   wholesale calls `col_changed()`.
@@ -95,7 +132,7 @@ tests on the device; replies to them are short and in simple French.
 - Drums, voices and basses run at 24 kHz (`kRate` in `drums.cpp`/`voice.cpp`, `BassVoice::rate()`; drums/voices own SON/EQ with `half`), brought to 48 kHz by `up2` in `groove.cpp`;
   the drums' kit goes through PISTE left and right in one pass (`strip_sound(..., right)`).
 - Sounds are read by `enaga_sample_player_*` (`read_run`, the grains) away from a loop's seam and a sound's end; the hand loops only there.
-- `tools/build.py` stops on a GCC fault it finds in the linked code (an address bumped twice, `twice_bumped`; `docs/DEVELOPERS.md`): rewrite the
+- `tools/build.py` stops on a GCC fault it finds in the linked code (an address bumped twice, `twice_bumped`; a call that never comes back, `lost_returns`; `docs/DEVELOPERS.md`): rewrite the
   access it names (a pointer taken before the loop), never silence it. A sound nobody asked for that the host tests don't show: think compiler,
   run the real app in the emulator (breakpoints, `cpu.read`).
 - Measure in the emulator, block by block (scripts in the project files, `easydaw/tools/emu`; never commit them).
@@ -103,4 +140,4 @@ tests on the device; replies to them are short and in simple French.
 ## Working cheaply
 - Read only the functions involved (grep first, then `sed -n` a range); don't reread whole files.
 - While fixing, run the device build and only the tests that matter; run the full host tests once before shipping.
-- Batch several requests into one shipped version (zip, try page, key map, README, PR updated once).
+- Batch several requests into one shipped version (zip, both manuals, both READMEs, PR updated once).

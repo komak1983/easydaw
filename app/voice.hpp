@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstdint>
+#include <enaga/dsp.hpp>
 #include "lift.hpp"
 
 namespace easydaw {
@@ -83,6 +84,16 @@ public:
     void come_from(float semitones, float seconds) { away_ = semitones, home_ = 1.0f / (seconds * 24000.0f); }
     // LOOPER: its settings changed while it goes round (heard at once, the filter and pitch glide a little).
     void retune(float from, float to, float ratio, float filter, float robot, bool reverse, float soft, float seam);
+    void loop_to(float to) {           // SPLIT's RALENTI: only where it goes round moved
+        if (!looping_ || to == end_) return;
+        if (was_to_ < 0.0f) was_from_ = start_, was_to_ = end_;
+        end_ = to;
+    }
+    // ARRET BANDE (0 to 127): let go, a loop slows down to a stop as a tape does (0.1 to 4 s) in place of RELACHE; 0: RELACHE.
+    void set_brake(int v) {
+        if (v == brake_set_) return;
+        brake_set_ = int16_t(v), brake_ = v <= 0 ? 0.0f : 1.0f / (0.1f * enaga::dsp::exp2(float(v) * (5.32f / 127.0f)) * 24000.0f);
+    }
     void set_level(float velocity) {   // the LOOPER's VOLUME, turned while it plays: glides (a step in it clicked)
         if (velocity == velocity_) return;
         level_was_ = level_was_ < 0.0f ? velocity_ : level_was_;
@@ -96,7 +107,10 @@ public:
     }
     void lift(float k) { velocity_ *= k, lift_.start(k); }   // the same note, firmer (a pad's second press merged into it): glides
     void release() { if (gate_ != 0 && !once_) gate_ = 0, released_ = true; }   // a held note let go: RELACHE (not a one-shot)
-    void choke() { gate_ = 0, released_ = true, fall_ = 1.0f / (0.01f * 24000.0f); }   // gone in 10 ms (played again)
+    void choke() {   // gone in 10 ms (played again), one played once too (as its RELACHE: render_tail)
+        gate_ = 0, released_ = true, fall_ = 1.0f / (0.01f * 24000.0f), speed_left_ = -1.0f;
+        if (!looping_ && grain_ <= 0.0f) once_ = true;
+    }
     bool active() const { return active_; }
     bool going() const { return active_ && !released_; }   // sounding and not let go
     uint32_t age() const { return age_ * 2; }   // (in 48 kHz frames: the voice runs at 24)
@@ -136,6 +150,8 @@ private:
     int32_t gate_ = 0;
     bool released_ = false, once_ = false;
     bool looping_ = false;                     // LOOPER
+    int16_t brake_set_ = 0;                    // ARRET BANDE: as set,
+    float brake_ = 0.0f, speed_left_ = 1.0f;   // how much speed it loses a frame, and what is left of it (-1: cut short, no tape stop)
     float away_ = 0.0f, home_ = 0.0f;          // semitones off the note, and how fast it comes back (come_from)
     float swing_ = 0.0f;                       // VIBRATO's turn
     // SCRATCH: 0 plays alone, 1 the hand on it, 2 let go and on its way back (render_hand).
@@ -143,6 +159,10 @@ private:
     float hand_want_ = 0.0f, hand_last_ = 0.0f, hand_at_ = 0.0f, hand_speed_ = 0.0f, hand_from_ = 0.0f, hand_gain_ = 1.0f, hand_mix_ = 0.0f;
     uint32_t hand_still_ = 0;
     void render_hand(float *out, uint32_t frames);
+    float turn_grains(uint32_t n, float *level);   // SCRATCH over GRAIN: the cloud turned as the record
+    int32_t grain_turn_[kGrains] = {};         // which grain of the cloud each is: its chance goes by it (grain_key_: the note's)
+    uint32_t grain_key_ = 1u;
+    void start_grains();
     float level_was_ = -1.0f;                  // its VOLUME as last heard, while it changes (-1: it doesn't)
     float was_from_ = 0.0f, was_to_ = -1.0f;   // its DEBUT and FIN as last heard, when just moved (was_to_ -1: not)
     void read_loop(float *buf, uint32_t n, float lo, float hi, float *pos_io, float *fade_io, float fall, float level) const;
@@ -154,7 +174,7 @@ private:
     uint32_t seed_ = 12345u;
     float random();                            // -1 to 1
     float read(float at) const;
-    void new_grain(int g);
+    void new_grain(int g, float cursor);
 };
 
 // Where to cut a recording of `frames` into `count` slices: starts[0] is 0, the rest ascending, each where a

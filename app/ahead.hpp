@@ -118,10 +118,12 @@ public:
     }
     // The main context, before each job: overloaded, what is left of the block and the next audio() are too short for the
     // job due next: it would play silent, and so would every one after it. Left out now, the next has its time and the
-    // lead is back. One more silence instead of all of them.
+    // lead is back. One more silence instead of all of them. The guess is a hopeful one: when the job before came just too late
+    // (its first block silent, its second heard) and this one is due next again, it isn't believed any more. (His song
+    // M03 near its limit: 34 blocks silent in a row, every other one, for a single block of delay; 23 Dec.)
     void take_lead(uint32_t now) {
         skip_past();
-        if (blocks_left() == 0 && int32_t(hopeful()) > left_of_block(now) + int32_t(kInlineMost)) fold();
+        if (blocks_left() == 0 && (halves_ != 0 || int32_t(hopeful()) > left_of_block(now) + int32_t(kInlineMost))) fold();
     }
 
     // The main context: computing from here to end() (false: nothing to compute, nothing begun).
@@ -180,7 +182,9 @@ public:
     void play(float *out) {
         constexpr uint32_t n = kHalfFrames;
         const AheadJob &job = jobs_[(played_ / kJobBlocks) & (kAheadSlots - 1)];
-        if (due() && ready() && !job.skipped) {
+        const bool heard = due() && ready() && !job.skipped;
+        if (due() && played_ % kJobBlocks == 0) halves_ = !heard && !job.skipped;   // (this job's first block missed: take_lead)
+        if (heard) {
             __builtin_memcpy(out, job.out + 2 * n * (played_ % kJobBlocks), sizeof(float) * 2 * n);
             if (silent_)                                            // back from a silence: in from 0
                 for (uint32_t i = 0; i < n; i++) {
@@ -278,6 +282,7 @@ private:
     float tail_l_ = 0.0f, tail_r_ = 0.0f;     // play: the last sample played
     bool silent_ = true;
     volatile uint32_t late_ = 0, dropped_ = 0;
+    volatile uint32_t halves_ = 0;            // play: the last job begun came too late for its first block
     uint32_t clicks_base_ = 0;
     volatile uint32_t smooth_ = 0, max_ = 0, peak_ = 0, max_reset_ = 0, max_seen_ = 0;
 };

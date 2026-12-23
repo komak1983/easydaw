@@ -1,5 +1,5 @@
 // The global effects on the whole mix (F7, EFFETS): FILTRE (a DJ filter: low-pass one way, high-pass the other),
-// TRITURE (crushed and driven). Audio context.
+// TRITURE (bits of the song again, backwards, slowed). Audio context.
 #pragma once
 
 #include <cstdint>
@@ -8,6 +8,8 @@
 #include <enaga/dsp/dynamics.hpp>
 #include <enaga/dsp/effects.hpp>
 
+#include "block.hpp"
+
 namespace easydaw {
 
 // Enaga's tape for less (LOFI, DUB): in_r null: one side. The outputs apart from the inputs, the tape's delay longer than n.
@@ -15,22 +17,36 @@ void play_tape(enaga_tape &t, const float *in_l, const float *in_r, float *out_l
 
 class MasterFx {
 public:
-    // filter -64 (dark) to 64 (thin), 0 off; crush 0 off to 127.
-    void process(float *left, float *right, uint32_t frames, int filter, int crush);
+    // filter -64 (dark) to 64 (thin), 0 off.
+    void process(float *left, float *right, uint32_t frames, float filter);
 
 private:
     // FILTRE: a state-variable filter per side
     float ic1_[2] = {}, ic2_[2] = {};
     float a_[3] = {-1.0f, 0.0f, 0.0f}, lp_ = 1.0f, filter_ = 0.0f;   // (filter_: FILTRE gliding to the knob)      // FILTRE's coefficients and mix as the last block ended (-1: none), glided across the next
-    // TRITURE
-    float held_[2] = {};
-    float crush_in_ = 0.0f, crush_out_ = 0.0f, crush_gain_ = 1.0f;   // TRITURE brought back to the level that came in (never louder, simon)
-    int hold_count_ = 0;
-    float crush_now_ = 0.0f;                           // TRITURE gliding to the knob (an automation's step clicked)
 };
 
-// PEIGNE: a comb filter, the mix fed back through a delay as long as one wave of the song's NOTE (an octave
-// below middle C upwards): it rings in the song's key, metallic, like a tuned string over everything. amount 0 off to
+// TRITURE: a grinder in time (simon: something strong and creative): bits of the song caught and played again, backwards or
+// slowed, on its sixteenths. amount 0 off, to 127 in the song's place, to -127 added to it: small details, its highs alone, in the
+// song's gaps (simon). beat, beat_step: the song's place at the block's start and a frame's worth;
+// ring: 2 * kRing values. Audio context.
+class Grinder {
+public:
+    static constexpr uint32_t kRing = 65536;             // (2^n: 1.4 s, both sides)
+    void process(float *left, float *right, uint32_t frames, int amount, float beat, float beat_step, int16_t *ring);
+
+private:
+    enum { kAgain, kBack, kSlow, kHalf };
+    void choose(int step, float c, float sixteenth);
+    uint32_t at_ = 0, filled_ = 0, seed_ = 20251u, from_ = 0;
+    int last_ = -1, way_ = 1;                            // the sixteenth last seen
+    bool added_ = false;                                 // (this event: added, not in the song's place)
+    float len_ = 0.0f, total_ = 0.0f, io_[6] = {}, wet_ = 0.0f;   // the bit's length, the event's (0: none)
+    float loud_ = 1.0f, room_ = 0.0f, edge_ = 0.0f, usual_ = 0.0f;   // added: how loud, the room the song leaves it, its attacks now and as usual
+};
+
+// PEIGNE: a comb filter, the mix fed back through a delay as long as one wave of the song's NOTE (from the
+// octave below middle C, an octave down to an octave up: NOTE PEIGNE): it rings in the song's key, metallic, like a tuned string over everything. amount 0 off to
 // 127 (more feedback, more of it). Audio context.
 class Comb {
 public:
@@ -41,8 +57,8 @@ private:
     float line_[2][kLine] = {};
     int at_ = 0;
     float wet_ = 0.0f;                                   // glides to the knob (no click)
-    float period_ = 0.0f;                                // the NOTE's wave length, glided
-    float bass_ = 0.0f, low_dry_[2][2] = {}, low_wet_[2][2] = {};   // the lows (under ~350 Hz) always the mix's own (simon)
+    float period_ = 0.0f;                                // the NOTE's wave length (another: crossfaded)
+    float bass_ = 0.0f, low_dry_[2][2] = {}, low_wet_[2][2] = {}, high_[2] = {};   // the lows (under ~350 Hz) always the mix's own (simon)
 };
 
 // The mastering (F7, EFFETS, the 4 below): GRAVE and AIGU (shelves, -12 to 12 dB), COMPRESSEUR (0 off to 32: the
@@ -77,8 +93,10 @@ private:
     float cut_[2] = {};                                 // the low cut's lows, taken away
     static constexpr float kCutG = 0.0078f;             // one pole at about 60 Hz (48 kHz)
     float sat_in_ = 0.0f, sat_out_ = 0.0f, sat_gain_ = -1.0f;   // SATURATION: the levels in and out, its gain back (-1: off)
-    float sat_low_[2] = {};                             // SATURATION: the lows kept out of it (a one-pole a side)
+    void sat_before(const float *left, const float *right, float *lows, uint32_t m);
+    float sat_set_[6] = {}, sat_state_[2][2] = {};      // (its curve as the last block ended; the lows' and the highs' one-poles, a side)
     float limit_now_ = 0.0f;                            // SATURATION gliding to the knob (an automation's step clicked)
+    float sat_old_[2][kRenderFrames] = {};              // (sat_before's: read only while the knob moves, off the stack the other effects reuse)
 };
 
 // The song's DELAI (the sends' echo): a ping-pong that starts in the middle and widens at each repeat, a little

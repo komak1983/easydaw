@@ -120,6 +120,33 @@ int main() {
         }
         t.check("then as quick", heard(1) == 0);
     }
+    // FILTRE's automation: a sweep glides all along the steps, no stairs; a real jump stays one. The block's, then a loop's own.
+    for (int on = 0; on < 4; on++) {
+        enaga::clock::stop();
+        static Groove *g;
+        g = new Groove();
+        song(*g, 0, false);
+        g->set_chains(on & 1);
+        if (on & 2) g->set_auto_halves(4);
+        const int steps = g->master_steps();
+        for (int st = 0; st < steps; st++) g->record_master_movement(kMasterFilter, st, st % 16 * 5 - 60);   // (up by 5 a step, back by 75)
+        play(*g, 40, [](size_t) {});                    // (the jobs counted from a little over 0)
+        enaga::clock::set_tempo(120.0f);
+        enaga::clock::start();
+        std::vector<float> seen;
+        play(*g, 2200, [&](size_t j) { if (j > 20) seen.push_back(g->filter_played()); });
+        float most = 0.0f, low = 99.0f, high = -99.0f;
+        int jumps = 0;
+        for (size_t i = 1; i < seen.size(); i++) {
+            const float by = std::fabs(seen[i] - seen[i - 1]);
+            if (by > 32.0f) jumps++; else most = by > most ? by : most;
+            low = seen[i] < low ? seen[i] : low, high = seen[i] > high ? seen[i] : high;
+        }
+        std::printf("  FILTRE's sweep: %.2f a job at most, %d jumps, %.0f to %.0f\n", double(most), jumps, double(low), double(high));
+        t.below("FILTRE's automation glides from step to step", double(most), 0.5);
+        t.check("its real jumps stay jumps", jumps == 2 && low == -60.0f && high == 15.0f);
+    }
+    enaga::clock::stop();
     // MIDI OUT: a track ahead sends each note in the same job as when it is open.
     std::vector<size_t> sent[2];
     for (int ahead = 0; ahead < 2; ahead++) {
@@ -136,5 +163,47 @@ int main() {
         });
     }
     t.check("MIDI OUT: as many notes, in the same jobs, ahead or open", sent[0].size() > 5 && sent[0] == sent[1]);
+    // A track muted, or in the shadow of a solo: what its steps play on MIDI OUT ends at once, echoes and arpeggio too; a pad held goes on.
+    for (int how = 0; how < 4; how++) {                // 0 muted, 1 another in solo, 2 with ECHO MIDI, 3 an arpeggio
+        enaga::clock::stop();
+        Groove g;
+        song(g, 1u << kPiano, false);
+        g.set_strip(kPiano, Groove::kMidiOut, 1);
+        for (int s = 0; s < 16; s++) for (int row : {0, 2}) if (g.step(kPiano, row, s)) g.record_movement(kPiano, row, kLength, s, 32);   // (long notes: still going when it is cut)
+        if (how == 2) g.set_strip(kPiano, Groove::kEchoRepeats, 100), g.set_strip(kPiano, Groove::kEchoSteps, 8);
+        if (how == 3) g.set_param(kPiano, 0, kFx2, 1);
+        g.set_chains(true);
+        g.set_live_track(kDrums);
+        size_t was = midi_sent().size();
+        int going[128] = {}, on = 0, most = 0, late = 0;
+        bool cut = false;
+        const auto read = [&](size_t) {
+            for (; was < midi_sent().size(); was++) {
+                const auto &m = midi_sent()[was];
+                const bool down = (m[0] & 0xf0) == 0x90 && m[2] > 0;
+                if (!down && (m[0] & 0xf0) != 0x80 && (m[0] & 0xf0) != 0x90) continue;
+                if (down) late += cut, going[m[1]]++, on++;
+                else if (going[m[1]] > 0) on -= going[m[1]], going[m[1]] = 0;
+            }
+            most = on > most ? on : most;
+        };
+        enaga::clock::start();
+        play(g, 300, read);
+        const int before = on;
+        if (how == 1) g.turn_solo(kDrums); else g.set_muted(kPiano, true);
+        cut = true;
+        play(g, 2, read);
+        const int after = on;
+        play(g, 400, read);
+        t.check(how == 0 ? "MIDI OUT, muted: the notes going on end at once" : how == 1 ? "MIDI OUT, another in solo: the same"
+                : how == 2 ? "MIDI OUT, muted with ECHO MIDI: the same, no repeat after" : "MIDI OUT, muted with an arpeggio: the same", most > 0 && after == 0 && on == 0 && late == 0);
+        if (how == 0) t.check("(some were going on)", before > 0);
+        if (how == 0) {
+            cut = false;
+            g.hit(kPiano, 3, 100);
+            play(g, 200, read);
+            t.check("MIDI OUT, muted: a pad held sounds and goes on", on == 1);
+        }
+    }
     return t.finish();
 }

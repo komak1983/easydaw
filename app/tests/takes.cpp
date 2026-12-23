@@ -98,6 +98,14 @@ float tune(double bar) {
     return float(0.3 * env * std::sin(2.0 * M_PI * hz * bar * 2.0));
 }
 float quiet(double) { return 0.0f; }
+// The room's hiss, and a word (a tone) on beat 3 of each bar, a tenth of a bar long.
+float word(double bar) {
+    static uint32_t seed = 1;
+    seed = seed * 1664525u + 1013904223u;
+    const double in = bar - std::floor(bar);
+    return 0.003f * (float(seed >> 16) / 32768.0f - 1.0f) + (bar > 0 && in >= 0.5 && in < 0.6 ? float(0.3 * std::sin(2.0 * M_PI * 400.0 * in * 2.0)) : 0.0f);
+}
+float drone(double bar) { return float(0.05 * std::sin(2.0 * M_PI * 300.0 * bar * 2.0)); }
 
 // How well what came out from bar a to b (as heard) is what was sung from bar `was` on: the best place within 100 frames, and how
 // far it is; 1.0: the same.
@@ -259,6 +267,15 @@ int main() {
         t.check("redone", x.g.loop_length(2) == 384000 && x.g.loop_frames(2)[1000] == a);
         x.to(12.6);
         t.check("the microphone closed, it is heard at once, where it would be", !x.rec.rolling() && match(x, 12.1, 12.55, 4.1, &off) > 0.9);
+        x.takes.keep_aside(2);                          // (emptied, the music playing: it can come back)
+        x.g.stop_loop(2);
+        x.g.set_loop_length(2, 0);
+        const int gone = x.takes.changed(2, 0.0f);
+        x.to(13.0);
+        t.check("emptied: silent", loud(x, 12.7, 12.95) < 1e-3 && x.takes.can_flip(gone, true));
+        x.takes.flip();
+        x.to(13.6);
+        t.check("back, where it would be", x.g.loop_length(2) == 384000 && x.g.loop_frames(2)[1000] == a && match(x, 13.1, 13.55, 5.1, &off) > 0.9);
     }
     {   // Nothing sung: nothing changed. The music stopped in the middle: kept, whole bars.
         static App x;
@@ -320,6 +337,51 @@ int main() {
         x.to(6.0);
         t.check("undone: the first recording, whole", x.g.loop_length(0) == 192000 && x.g.made_length(kSound) == 192000 && x.g.loop_frames(0)[50000] == was &&
                 x.g.bared(kSound));
+    }
+    {   // The gate, on a take and on a layer: a word on beat 3 and the room's hiss around it, which must not pile up.
+        static App x;
+        x.sung = word;
+        x.start();
+        x.takes.listen(true);
+        x.to(0.8);
+        x.takes.start(0, false);
+        x.to(1.7);
+        x.takes.end();
+        x.to(2.2);
+        const float *const l = x.g.loop_frames(0);
+        auto level = [&](uint32_t from, uint32_t to) { double e = 0; for (uint32_t i = from; i < to; i++) e += double(l[i]) * l[i]; return std::sqrt(e / (to - from)); };
+        const double raw = 0.003 / std::sqrt(3.0) * 3.0;   // (the hiss, brought up as the word is: 0.9 / 0.3)
+        t.check("the bar whole", x.g.loop_length(0) == 96000);
+        t.near("the hiss before the word, -14 dB", level(5000, 40000) / raw, 0.2, 0.03);
+        t.near("the hiss after it, to the end", level(75000, 95000) / raw, 0.2, 0.03);
+        t.near("the word as loud as sung, on its beat", level(48000, 57600), 0.9 / std::sqrt(2.0), 0.02);
+        t.check("its first wave whole", level(48000, 48480) > 0.6 && level(47000, 47900) < 0.02);
+        x.takes.start(0, true);
+        x.to(4.45);
+        x.takes.end();
+        x.to(4.6);
+        t.check("a layer went on", x.done == 2);
+        t.check("a layer's hiss adds little", level(5000, 40000) / raw < 0.45 && level(75000, 95000) / raw < 0.36);
+        t.check("the loop's length as it was", x.g.loop_length(0) == 96000);
+    }
+    {   // A steady soft sound all along is no room: left alone.
+        static App x;
+        x.sung = drone;
+        x.start();
+        x.takes.listen(true);
+        x.to(0.8);
+        x.takes.start(0, false);
+        x.to(1.7);
+        x.takes.end();
+        x.to(2.2);
+        const float *const l = x.g.loop_frames(0);
+        double least = 9.0;
+        for (uint32_t i = 960; i + 960 < 95000; i += 960) {
+            double e = 0;
+            for (uint32_t k = 0; k < 960; k++) e += double(l[i + k]) * l[i + k];
+            least = std::min(least, std::sqrt(e / 960));
+        }
+        t.near("a held note untouched", least, 0.9 / std::sqrt(2.0), 0.03);
     }
     std::vector<float> a(100, 0.8f), b(100, 0.8f);
     add_layer(a.data(), b.data(), 100, 1.0f, 1.0f, 1.0f);

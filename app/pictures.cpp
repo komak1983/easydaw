@@ -12,12 +12,13 @@ struct Named { const char *name; Picture picture; };
 const Named kNamed[] = {
     {"> REVERB", kPicReverb}, {"> DELAI", kPicDelay}, {"TPS DELAI", kPicDelay}, {"FLANGER", kPicFlanger}, {"LARGEUR", kPicWidth}, {"DISTO", kPicDisto},
     {"DISTO SON", kPicDisto}, {"DISTO OSC", kPicDisto}, {"SATURATION", kPicDisto}, {"ECRASE", kPicCrush}, {"TRITURE", kPicCrush},
-    {"LOFI", kPicLofi}, {"CRUNCH", kPicCrunch}, {"CRUNCH SON", kPicCrunch}, {"FREQUENCE", kPicFilter}, {"FILTRE", kPicFilter},
+    {"LOFI", kPicLofi}, {"CRUNCH", kPicCrunch}, {"CRUNCH SON", kPicCrunch}, {"FILTRE", kPicFilter},
     {"RESO", kPicReso}, {"RESONANCE", kPicReso}, {"ENVELOPPE", kPicEnv}, {"WAH", kPicEnv}, {"TYPE", kPicType}, {"COMPRESSE", kPicComp},
     {"COMPRESS", kPicComp}, {"POMPE", kPicPump}, {"PUNCH", kPicPunch}, {"HACHE", kPicChop}, {"AUTOPAN", kPicPan},
     {"VIBRATO", kPicVibrato}, {"VAGUE", kPicVibrato}, {"TREMOLO", kPicTremolo}, {"OCTAVE", kPicOctave}, {"OCTAVE +", kPicOctave}, {"BITS", kPicCrush}, {"ECHANT", kPicCrunch}, {"FLOU", kPicBlur},
     {"ATTAQUE", kPicAttack}, {"RELACHE", kPicRelease}, {"REV TAILLE", kPicRoom}, {"DUB", kPicDub}, {"PEIGNE", kPicComb},
-    {"BEGAIE", kPicStutter}, {"ROBOT", kPicRobot}, {"UNISSON", kPicUnison}, {"GRAIN SON", kPicGrain}, {"NUAGE SON", kPicCloud}, {"CHUTE HAUTEUR", kPicFall}, {"SCRATCH", kPicScratch}};
+    {"BEGAIE", kPicStutter}, {"ROBOT", kPicRobot}, {"UNISSON", kPicUnison}, {"GRAIN SON", kPicGrain}, {"NUAGE SON", kPicCloud}, {"CHUTE HAUTEUR", kPicFall}, {"SCRATCH", kPicScratch}, {"ANNEAU", kPicRing},
+    {"FORME", kPicWave}, {"LARGEUR ONDE", kPicWave}, {"SYNC", kPicSync}, {"TENUE", kPicRelease}, {"ARRET BANDE", kPicFall}, {"RALENTI", kPicStutter}};
 
 // Sine, a turn = 256: -127 to 127.
 int wave(int turn) {
@@ -119,6 +120,27 @@ void note(Pen &p, int i, int j, int high, int head, uint8_t g) {
     if (high > 8) p.box(i + head, j - high + 2, 2, 2, g);
 }
 
+// The oscillator's wave at a turn (256 a cycle), -127 to 127, as BassVoice and ChipVoice make it, a little plainer to be read. c: 0 a saw towards a
+// square (LARGEUR brings the square in, thinner), 1 a sine, 2 the string (FORME: where it is plucked), 3 the 8 BITS (triangle, square, noise).
+int shape_at(int turn, const PictureValues &v) {
+    const int t = turn & 255, f = v.a, w = v.b, edge = 128 - 102 * w / 127;
+    const int pulse = t < edge ? 127 : -127, saw = 127 - t;
+    if (v.c == 3) {
+        const int thin = 128 - 120 * w / 127, tri = t < thin ? 254 * t / thin - 127 : 127 - 254 * (t - thin) / (256 - thin);
+        const int box = t < thin ? 127 : -127, n = (turn + 32) / 11, noise = (((n * 7349) ^ (n * n * 421)) >> 2 & 255) - 128;
+        return f <= 42 ? (tri * (42 - f) + box * f) / 42 : f <= 85 ? box : (box * (127 - f) + noise * (f - 85)) / 42;
+    }
+    if (v.c == 2) {
+        const int at = 64 - 51 * f / 127, string = t < at ? 127 * t / at : t < 256 - at ? 127 - 254 * (t - at) / (256 - 2 * at) : -127 + 127 * (t - 256 + at) / at;
+        return (string * 127 + pulse * w) / (127 + w);
+    }
+    if (v.c == 1) return ((wave(t) * (127 - f) + (t < 128 ? 127 : -127) * f) + pulse * w) / (127 + w);
+    const int square = f + (127 - f) * least(w * 3, 127) / 127;
+    return (saw * (127 - square) + pulse * square) / 127;
+}
+// SYNC: a saw up to four times faster, begun again at each turn of the note's own (256 a turn).
+int synced_at(int turn, int a) { return (((turn & 255) * (127 + 3 * a) / 127) & 255) - 128; }
+
 }  // namespace
 
 Picture picture_of(const char *name) {
@@ -137,16 +159,22 @@ void picture_icon(enaga::Canvas &canvas, Picture p, int x, int y, uint8_t grey) 
             if (row & 0x400) canvas.pixel(x + i, y + j, grey);
 }
 
-void draw_echoes(enaga::Canvas &canvas, int x, int y, int w, int h, int look, int times, int steps, int keep) {
+void draw_wave_icon(enaga::Canvas &canvas, Picture p, int x, int y, uint8_t grey, const PictureValues &v) {
+    Pen pen{canvas, x, y, 11, 9, grey, grey, grey};
+    for (int i = 0; i < 11; i++) pen.trace(i, 4 - (p == kPicSync ? synced_at(i * 47, v.a) : shape_at(i * 30 - 28, v)) * 4 / 127, grey);
+}
+
+void draw_echoes(enaga::Canvas &canvas, int x, int y, int w, int h, int look, int times, float steps, int keep) {
     Pen p = ground(canvas, x, y, w, h, look);
     // The notes played again (simon: not the DELAI, which repeats the sound): each a note, on its step, smaller and smaller.
     for (int s = 0; s < 17; s++) p.dot(1 + s * (p.w - 6) / 16, p.h - 1, p.faint);     // the steps
-    const int tall = p.h * 4 / 5, head = steps < 2 ? 2 : 4;
+    const int tall = p.h * 4 / 5, head = steps < 2.0f ? 2 : 4;
     note(p, 0, p.h - 3, tall, head, p.ink);
     int high = tall * 128;
-    for (int i = 1; i <= times && i * steps <= 16; i++) {
+    const float apart = steps < 1.0f ? 0.4f + 0.6f * steps : steps;                     // (a part of a step: closer, still seen one by one)
+    for (int i = 1; i <= times && float(i) * apart <= 16.0f; i++) {
         high = high * keep / 128;
-        note(p, i * steps * (p.w - 6) / 16, p.h - 3, most(high / 128, 3), head, i < 3 ? p.mid : p.faint);
+        note(p, int(float(i) * apart * float(p.w - 6) * (1.0f / 16.0f)), p.h - 3, most(high / 128, 3), head, i < 3 ? p.mid : p.faint);
     }
 }
 
@@ -194,12 +222,23 @@ void draw_picture(enaga::Canvas &canvas, Picture pic, int x, int y, int w, int h
     }
     case kPicDelay: ping_pong(p, a, b); break;
     case kPicDub: tape_echo(p, a, look == 2 ? 15 : look == 1 ? 5 : 0); break;
-    case kPicFlanger:                                  // the sound and its copy, close behind (b: how late)
-        for (int k = a ? 0 : 1; k < 2; k++)
-            for (int i = 0; i < wide; i++) {
-                const int late = k ? 0 : 6 + b * 40 / 127;
-                p.trace(i, m + (k ? -high / 6 : high / 6) * (a ? 1 : 0) - wave(i * 8 - late) * (high / 3) * (k ? 127 : 40 + a * 87 / 127) / (127 * 127), k ? p.ink : p.faint);
-            }
+    case kPicFlanger: {                                // the sound; then its copies fed back, more and more of them (b: how late each)
+        const int copies = a ? 1 + a * 4 / 128 : 0, apart = high / 8, top = m - copies * apart / 2;
+        for (int k = copies; k >= 0; k--)
+            for (int i = 0; i < wide; i++)
+                p.trace(i, top + k * apart - wave(i * 8 - k * (3 + b * 16 / 127)) * (high / 4) / 127, k == 0 ? p.ink : k == 1 ? p.mid : p.faint);
+        break;
+    }
+    case kPicWave:                                     // the wave itself, two turns of it
+        for (int i = 0; i < wide; i++) {
+            const int j = m - shape_at(i * 512 / wide, v) * (m - 1) / 127;
+            p.box(i, least(j, m), 1, most(j, m) - least(j, m) + 1, p.faint);
+        }
+        for (int i = 0; i < wide; i++) p.trace(i, m - shape_at(i * 512 / wide, v) * (m - 1) / 127, p.ink);
+        break;
+    case kPicSync:                                     // three turns of the note; its wave, faster, cut and begun again at each
+        for (int k = 0; k < 3; k++) for (int j = 0; j < high; j += 2) p.dot(k * wide / 3, j, p.mid);
+        for (int i = 0; i < wide; i++) p.trace(i, m - synced_at((i % (wide / 3)) * 256 / (wide / 3), a) * (m - 2) / 128, p.ink);
         break;
     case kPicWidth: {                                  // a loudspeaker in front, then two, further and further apart
         const int out = (wide / 2 - 4) * a / 127, mid = wide / 2;
@@ -217,7 +256,16 @@ void draw_picture(enaga::Canvas &canvas, Picture pic, int x, int y, int w, int h
             p.trace(i, m - (s > 127 ? 127 : s < -127 ? -127 : s) * m / 127, p.ink);
         }
         break;
-    case kPicCrush: {                                  // a wave on fewer and fewer levels (b: fewer samples too)
+    case kPicCrush: {                                  // a wave on fewer and fewer levels (b: fewer samples too; c: whole, bits beside it)
+        if (c == 1 && a) {
+            for (int i = 0; i < wide; i++) p.trace(i, m - wave(i * 256 / wide) * m / 127, p.ink);
+            const int bits = 1 + a * 5 / 127;
+            for (int k = 0; k < bits; k++) {
+                const int i = wide / 2 * (k & 1) + (k / 2 * 2 + 1) * wide / 12;
+                p.box(i, k & 1 ? 1 + k % 3 : high - 4 - k % 3, 2, 2, p.mid);
+            }
+            break;
+        }
         const int hold = 1 + b * (wide / 8) / 127;
         const int levels = a == 0 ? 64 : 1 + (127 - a) * 5 / 127;
         for (int i = 0; i < wide; i++) {
@@ -263,12 +311,12 @@ void draw_picture(enaga::Canvas &canvas, Picture pic, int x, int y, int w, int h
             }
         break;
     }
-    case kPicEnv: {                                    // each note opens the filter (64 up: opens, down: closes), then it falls back
+    case kPicEnv: {                                    // each note opens the filter (64 up: opens, down: closes), then it falls back (c: it goes there instead)
         const int half = wide / 2, by = (a - 64) * (high / 2 - 1) / 64, fall = 6 + b * (half - 6) / 127;
         for (int k = 0; k < 2; k++)
             for (int i = 0; i < wide; i++) {
                 const int t = i % half, left = t < 2 ? 64 + t * 64 : t - 2 < fall ? 128 - (t - 2) * 128 / fall : 0;
-                const int up = high / 2 + by * left / 128;
+                const int up = high / 2 + by * (c == 1 ? 128 - left : left) / 128;
                 if (k == 0) p.hill(i, up);
                 else p.trace(i, high - up, p.ink);
             }
@@ -301,11 +349,16 @@ void draw_picture(enaga::Canvas &canvas, Picture pic, int x, int y, int w, int h
             p.bar(i, 1, most(1, body + (edge < 0 ? edge * 3 / 2 : edge)), t < 3 && a > 64 ? p.ink : p.mid);
         }
         break;
-    case kPicChop: {                                   // cut in time (a: the choice, 0 whole, 1 to 5)
+    case kPicChop: {                                   // cut in time (a: the choice, 0 whole, 1 to 5; b: off the beat, its marks below)
         static const int8_t kCuts[6] = {0, 1, 2, 4, 8, 14};
         const int cuts = kCuts[a > 5 ? 5 : a];
         if (cuts == 0) { p.box(0, high / 5, wide, high * 3 / 5, p.ink); break; }
-        for (int i = 0; i < cuts; i++) p.box(i * wide / cuts, high / 5, most(1, wide / cuts * 5 / 9), high * 3 / 5, p.ink);
+        const int late = b ? most(1, wide / cuts / 2) : 0;
+        for (int i = 0; i < cuts; i++) {
+            const int from = i * wide / cuts;
+            p.box(from + late, high / 5, least(most(1, wide / cuts * 5 / 9), wide - from - late), high * 3 / 5, p.ink);
+            p.box(from, high - 2, 1, 2, p.ink);        // the beat
+        }
         break;
     }
     case kPicPan: {                                    // from one side to the other, seen from above
@@ -352,6 +405,15 @@ void draw_picture(enaga::Canvas &canvas, Picture pic, int x, int y, int w, int h
             p.box(i, m - up, 1, 2 * up + 1, (i > from) != (i > at) ? p.ink : p.faint);
         }
         p.box(at - 1, 0, 3, high, p.ink);
+        break;
+    }
+    case kPicRing: {                                   // a hit cut into even beads by a note (b: higher, closer beads)
+        const int each = 18 - b * 13 / 127;
+        for (int i = 0; i < wide; i++) {
+            const int bead = wave(i % each * 128 / each), left = m * (wide + 8 - i) / (wide + 8);
+            const int up = left * (127 * 127 - a * (127 - bead)) / (127 * 127);
+            p.box(i, m - up, 1, 2 * up + 1, p.ink);
+        }
         break;
     }
     case kPicFall: {                                   // where the note comes from: above (right), below (left), onto its own (the dots)

@@ -60,6 +60,7 @@ struct Box {
     Head head;
     uint32_t head_sum;
     int8_t nudges[Groove::nudge_bytes()], knobs[Groove::knob_bytes()];
+    Groove::Autos autos;                               // GLOBAL's automations on their own loop
 };
 constexpr uint32_t kMagic = 0x53454342u;
 // The box fills one way of L2 with the 1,920 bytes the heap leaves in front of it and its 8 of header: what comes after

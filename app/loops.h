@@ -86,6 +86,7 @@ void easydaw_hammer(float *x, uint32_t n, float *state, uint32_t *seed);
 float easydaw_energy(const float *x, uint32_t n);
 // The guitar's string (keys.cpp, kind 5): read len (+ frac) behind at through a low-pass c, the bow's saw added,
 // written back at at. ring: mask + 1 floats. state: lp bow_phase bow; at. g: the string's gain.
+void easydaw_course(float *x, uint32_t n, float *d, float *e, uint32_t mask, uint32_t at, uint32_t len_d, uint32_t len_e, const float *set, float *state);
 void easydaw_string(float *x, uint32_t n, float *ring, uint32_t mask, int32_t *at, int32_t len, float frac, float c,
                     float g, float bow_dt, float bow_step, float *state);
 // 8 BITS piano (kinds 3, 4): pulse or triangle-square in 16 steps, an odd partial above. state: p p2.
@@ -168,7 +169,8 @@ void easydaw_vowel(float *x, uint32_t n, float *state, float v, float dv, float 
 // A resonant peak (f1: 0.157 at 48 kHz, about 1.2 kHz; q 0.25) added by add. state: low band.
 void easydaw_peak(float *x, uint32_t n, float *state, float add, float dadd, float f1);
 // Octave above: rectified (half softened by kl) less its mean (kd), added. state: dc lp.
-void easydaw_octave(float *x, uint32_t n, float *state, float add, float dadd, float kl, float kd);
+float easydaw_octave_put(const float *x, uint32_t n, float *ring, uint32_t mask, uint32_t at, float *state, float k);
+void easydaw_octave_add(float *x, uint32_t n, const float *ring, uint32_t mask, uint32_t from, uint32_t to, const float *set);
 // A harder wave: soft-clipped at g, brought back, blended by h.
 void easydaw_hard(float *x, uint32_t n, float h, float dh, float g, float dg, float back, float dback);
 // FM: x read back from a ring (size mask + 1) by 2 + depth (1 + sin(2 pi ph)), mixed by mixed. state: depth mixed ph;
@@ -193,8 +195,6 @@ void easydaw_drum_wave(float *out, uint32_t n, float *state, int32_t wave, float
 float easydaw_croak(float *x, uint32_t n, float am, float inc, float depth);
 // A rising noise: x *= level at per_attack + tail (at counting up), tail *= keep. state: at tail.
 void easydaw_attack(float *x, uint32_t n, float *state, float level, float per_attack, float tail_keep);
-// out += x + offset, offset *= keep. The new offset.
-float easydaw_add_offset(float *out, const float *x, uint32_t n, float offset, float keep);
 
 // Voices.
 void easydaw_robot(float *x, uint32_t n, float *ring, uint32_t mask, uint32_t *at, float *state, float dd, float fb,
@@ -211,23 +211,25 @@ float easydaw_end_read(float *out, const float *d, uint32_t n, float pos, float 
 
 // Track effects.
 void easydaw_eq(float *x, uint32_t n, float *state, float sl, float sh, float lg, float hg);
-float easydaw_crush(float *x, uint32_t n, float held, int32_t *count, int32_t hold, float steps, float inv);
-void easydaw_crunch(float *x, float *y, uint32_t n, float *held, int32_t *count, int32_t hold, float drive, float steps,
-                    float back);   // y may be 0; held = {left, right}
+void easydaw_crush(float *x, uint32_t n, float *state, int32_t *count, int32_t hold, const float *set, float *sums);
+float easydaw_fuzz_split(float *x, float *lows, uint32_t n, float *low, float al);
+float easydaw_fuzz(float *x, const float *lows, uint32_t n, float *state, const float *set);
 void easydaw_band(float *x, const float *tops, const float *lows, uint32_t n, float k);
 void easydaw_duck(float *x, const float *duck, uint32_t n, float a);
 void easydaw_kick_follow(float *duck, const float *lows, uint32_t n, float *state, float back);
 void easydaw_chop(float *x, uint32_t n, float *state, int32_t *rise, int32_t off, float up, float down, float step, float hold);
 void easydaw_punch(float *tr, const float *l, const float *r, uint32_t n, float *state, float p, float dp);
+void easydaw_ring_mod(float *x, uint32_t n, float *low, float *phase, const float *set);
 void easydaw_flange(float *x, float *y, uint32_t n, float *buf, float *buf2, uint32_t *at, float *state, float df,
                     float dt);   // y, buf2 may be 0
 void easydaw_lofi_mix(float *x, const float *tape, uint32_t h, float *before, float mix, float step);
 void easydaw_halve(float *half, const float *x, uint32_t h);
-void easydaw_wah(float *x, uint32_t n, float *state, float g, float k, float a, float mix, float peak);
+void easydaw_wah(float *x, uint32_t n, float *state, float g, float g_to, float mix, float mix_to);
 void easydaw_round_off(float *x, uint32_t n, float over);
 float easydaw_sub(float *mono, const float *one, uint32_t n, float e, float *ph_io, float dt, float gain, float step, float up,
                   float down);
 void easydaw_ramp(float *x, uint32_t n, float k, float step);
+void easydaw_square_off(float *x, uint32_t n, const float set[5], float *sums);
 void easydaw_stem(const short *x, float *l, float *r, uint32_t n, float k, float step, float gl, float gr);
 void easydaw_stem_mono(const short *x, float *l, float *r, uint32_t n, float k, float step, float gl, float gr);
 // Floats (one in `by`) to 16 bits (one in `over`), k times: rounded, held within them. Returns the loudest.
@@ -244,9 +246,13 @@ void easydaw_vinyl(float *l, float *r, uint32_t n, float *state, uint32_t *seed,
 void easydaw_ring(float *l, float *r, uint32_t n, float *state, float c, float s, float dry, float wet);
 void easydaw_ramp2(float *l, float *r, uint32_t n, float k, float step);
 void easydaw_drive(float *x, uint32_t n, float d, float dd, float b, float db);
-void easydaw_saturate(float *x, uint32_t n, float drive, float *sums);
-void easydaw_triture(float *l, float *r, uint32_t n, float *held, int32_t *count, int32_t hold, float drive, float steps,
-                     float back, float *sums);
+void easydaw_bass_amp(float *x, uint32_t n, float *state, const float *set, float *sums);
+void easydaw_overdrive(float *x, uint32_t n, float *state, const float *set, float *sums);
+void easydaw_saturate_tube(float *x, float *lows, uint32_t n, float *state, const float *set, float *sums);
+void easydaw_ring_put(const float *l, const float *r, uint32_t n, int16_t *ring, uint32_t at, uint32_t mask);
+void easydaw_ring_bit(float *l, float *r, uint32_t n, const int16_t *ring, uint32_t mask, uint32_t from, int32_t way, float *io,
+                      float len, float total, float edge, float wet, float dwet, float keep, float loud, float dloud);
+float easydaw_edges(const float *l, const float *r, uint32_t n);
 void easydaw_svf(float *x, uint32_t n, float *state, const float *glide, float k);
 float easydaw_blur_dark(float *v, const float *in, uint32_t n, float low);
 void easydaw_blur_pass(float *line, float *v, uint32_t n);
@@ -262,9 +268,11 @@ void easydaw_up2_add(float *ol, float *orr, const float *wl, const float *wr, ui
 void easydaw_low_cut(float *y, const float *x, uint32_t n, float *state, float g);
 uint32_t easydaw_comb(float *x, uint32_t n, float *line, uint32_t mask, uint32_t at, uint32_t whole, float frac,
                       float *state, float step, float bstep);
+uint32_t easydaw_comb_move(float *x, uint32_t n, float *line, uint32_t mask, uint32_t at, uint32_t whole, float frac,
+                           float *state, float step, float bstep, uint32_t whole2, float frac2);
 
 int easydaw_drum_sample(float *out, const float *d, uint32_t n, float *state, float step, float end, float inv_fade,
-                        float fade, float velocity, float g, float keep);
+                        float fade, float velocity, float g);
 // LOFI's tape (Groove::tape): the line read at a delay going from d by dd a frame, the input written through the curve,
 // the hiss (returns its seed). r: null on a mono track.
 void easydaw_tape_read(const float *line, uint32_t mask, uint32_t write, float *out, uint32_t n, float d, float dd);

@@ -1,3 +1,4 @@
 build/
 dist/
 sd/
+web/app.wasm

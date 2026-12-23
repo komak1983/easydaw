@@ -81,4 +81,62 @@ private:
     bool full_ = false;
 };
 
+// The knob's two contacts, read by the app itself in audio() (every 1.33 ms, however busy the main context is) and
+// counted a detent at a time. Enaga reads them once a main-loop pass: under a loaded song a pass lasts several blocks,
+// and detents go by unseen even at a medium pace. Here the four positions of a detent are followed, so one of them
+// may go by between two readings: the way last taken tells which.
+class Contacts {
+public:
+    // The contacts now (bit 0, bit 1; 3 at rest, as Enaga's encoders.c). Returns -1, 0 or +1 detent.
+    int read(uint32_t phase) {
+        static constexpr uint8_t kPlace[4] = {2, 3, 1, 0};   // +: 3, 2, 0, 1, 3...
+        const int place = kPlace[phase & 3];
+        const int step = (place - place_) & 3;
+        if (!known_) { known_ = true, place_ = place; at_ = place > 2 ? place - 4 : place; done_ = place == 2; return 0; }
+        if (!step) return 0;
+        place_ = place;
+        const int move = step == 1 ? 1 : step == 3 ? -1 : 2 * way_;
+        if (step != 2) way_ = move;
+        at_ += move;                            // quarters of a detent since the last rest
+        int out = 0;
+        if (at_ >= 4) { if (!done_) out = 1; at_ -= 4, done_ = false; }   // (a rest passed, seen or not)
+        else if (at_ <= -4) { if (!done_) out = -1; at_ += 4, done_ = false; }
+        if (at_ == 0) done_ = false;            // (come back to the same rest too)
+        else if (!done_ && !out && (at_ >= 2 || at_ <= -2)) done_ = true, out = at_ > 0 ? 1 : -1;   // half way: the detent counts
+        return out;
+    }
+
+private:
+    int place_ = 0, at_ = 0, way_ = 1;
+    bool known_ = false, done_ = false;
+};
+
+// The detents seen in audio(), with their time, until the main context takes them. One writer, one reader.
+class Detents {
+public:
+    struct Seen { uint32_t at; int8_t knob, delta; };
+    void put(int knob, int delta, uint32_t at) {
+        const uint32_t in = in_;
+        if (in - out_ >= kSize) return;
+        volatile Seen &s = seen_[in % kSize];
+        s.at = at;
+        s.knob = int8_t(knob);
+        s.delta = int8_t(delta);
+        in_ = in + 1;
+    }
+    bool take(Seen &to) {
+        const uint32_t out = out_;
+        if (out == in_) return false;
+        const volatile Seen &s = seen_[out % kSize];
+        to.at = s.at, to.knob = s.knob, to.delta = s.delta;
+        out_ = out + 1;
+        return true;
+    }
+
+private:
+    static constexpr uint32_t kSize = 64;
+    volatile Seen seen_[kSize] = {};
+    volatile uint32_t in_ = 0, out_ = 0;
+};
+
 }  // namespace easydaw

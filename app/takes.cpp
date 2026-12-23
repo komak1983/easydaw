@@ -159,13 +159,14 @@ void Takes::forget_all() {
 
 void Takes::keep_aside(int row) {
     if (flip_) turn_over();
-    while (fill_) fill();
+    while (fill_) fill(true);
     row_ = row, spare_row_ = -1, spare_id_ = 0;
-    do set_aside(); while (!aside());
+    do set_aside(), host_->breathe(); while (!aside());
 }
 
 int Takes::changed(int row, float gain) {
-    gain_[row] = last_gain_ = gain;
+    gain_[row] = gain;
+    if (gain > 0.0f) last_gain_ = gain;        // (0: its loop emptied)
     return spare_id_ = ++ids_;
 }
 
@@ -179,7 +180,7 @@ void Takes::finish() {
         listen_to(recorder_->rolled());
         if (!made_ && peak_ >= kHeard && m.per > 0.0) make(m, take_whole(m.tick / kBarTicks - double(start_), most_, three_));
         else if (!made_) groove_->set_loop_hush(row_, false), host_->take_empty(row_);
-        if (fill_) fill_to_ = 0, fill();       // (what isn't played stays silent)
+        if (fill_) fill_to_ = 0, fill(true);       // (what isn't played stays silent)
     }
     over();
 }
@@ -203,6 +204,7 @@ void Takes::begin() {
     end_ = kNever;
     from_ = seen_ = over_ = nearest(frame_of(m, double(start_) * kBarTicks));
     over_round_ = kNever;
+    over_gate_.begin(recorder_->ring(), kMask, from_, recorder_->room());
     peak_ = 0.0f;
     if (layer_ && groove_->loop_length(row_) < 2) layer_ = false;
     state_ = layer_ ? kLayer : kTake;
@@ -241,22 +243,26 @@ void Takes::copy(float *to, uint32_t from, uint32_t count, uint32_t at, uint32_t
 
 // The loop in place: what was played of it so far, its notes; its end follows (fill).
 void Takes::make(const Mark &m, int bars) {
-    while (fill_) fill();
+    while (fill_) fill(true);
     do set_aside(); while (!aside());
     host_->take_changes();
     const double whole_frames = double(bars) * bar_frames(m);
     uint32_t whole = nearest(whole_frames);
     whole = whole < kLoopMaxFrames ? whole : kLoopMaxFrames;
-    const uint32_t there = recorder_->rolled() - from_, have = there < whole ? there : whole;
-    listen_to(from_ + have);
+    const uint32_t there = recorder_->rolled() - from_, sure = m.running && there > Gate::kSees ? there - Gate::kSees : there;
+    const uint32_t have = sure < whole ? sure : whole;   // (the rest, once the gate has seen a little further: fill)
+    listen_to(from_ + (there < whole ? there : whole));
     const float gain = 0.9f / (peak_ > 1e-4f ? peak_ : 1e-4f);
     gain_[row_] = last_gain_ = gain;
+    const float room = recorder_->room();
+    gate_.begin(recorder_->ring(), kMask, from_, Gate::clear(peak_, room) ? room : 0.0f);
     groove_->stop_loop(row_);
     if (groove_->loop_length(row_) < 2) groove_->set_loop_frames(row_, 0);
     float *const loop = groove_->loop_frames(row_);
     for (uint32_t at = 0; at < whole; at += kPiece) {
         const uint32_t n = whole - at < kPiece ? whole - at : kPiece, k = at >= have ? 0 : have - at < n ? have - at : n;
         copy(loop, from_ + at, k, at, whole, gain);
+        gate_.apply(loop + at, at, k, there);
         for (uint32_t i = k; i < n; i++) loop[at + i] = 0.0f;
         host_->breathe();
     }
@@ -271,10 +277,12 @@ void Takes::make(const Mark &m, int bars) {
     host_->take_done(row_, spare_id_, false);
 }
 
-void Takes::fill() {
-    const uint32_t there = recorder_->rolled() - fill_from_, to = there < fill_to_ ? there : fill_to_;
+void Takes::fill(bool now) {
+    const uint32_t there = recorder_->rolled() - fill_from_, sure = now || !recorder_->rolling() ? there : there > Gate::kSees ? there - Gate::kSees : 0;
+    const uint32_t to = sure < fill_to_ ? sure : fill_to_;
     if (to > fill_at_) {
         copy(groove_->loop_frames(fill_row_), fill_from_ + fill_at_, to - fill_at_, fill_at_, fill_whole_, gain_[fill_row_]);
+        gate_.apply(groove_->loop_frames(fill_row_) + fill_at_, fill_at_, to - fill_at_, there);
         fill_at_ = to;
     }
     if (fill_at_ < fill_to_ && recorder_->rolling()) return;
@@ -306,6 +314,7 @@ void Takes::lay_over(const Mark &m, uint32_t to, bool last) {
     const float *const ring = recorder_->ring();
     if (length < 2) return;
     listen_to(to);
+    over_gate_.trust(peak_ < kHeard || Gate::clear(peak_, recorder_->room()));   // (a steady sound, all that was ever heard, is not the room)
     while (int32_t(to - over_) > 0) {
         int step;
         int32_t round;
@@ -327,10 +336,10 @@ void Takes::lay_over(const Mark &m, uint32_t to, bool last) {
         };
         const float *more = ring + (over_ & kMask);
         float ends[256];
-        if (over_at_ < 96 || over_at_ + n + 240 > length) {
-            for (uint32_t i = 0; i < n; i++) ends[i] = more[i] * edge(over_at_ + i, length);
-            more = ends;
-        }
+        const bool end = over_at_ < 96 || over_at_ + n + 240 > length;
+        for (uint32_t i = 0; i < n; i++) ends[i] = end ? more[i] * edge(over_at_ + i, length) : more[i];
+        over_gate_.apply(ends, over_ - from_, n, recorder_->rolled() - from_);
+        more = ends;
         add_layer(loop + over_at_, more, n, gain_[row_] > 0.0f ? gain_[row_] : last_gain_, level(over_), level(over_ + n));
         over_ += n, over_at_ += n;
         if (over_at_ >= length) over_at_ = 0;
@@ -339,7 +348,7 @@ void Takes::lay_over(const Mark &m, uint32_t to, bool last) {
 
 void Takes::close_layer(const Mark &m, uint32_t to) {
     if (state_ != kLayer) return;
-    while (fill_) fill();
+    while (fill_) fill(true);
     if (int32_t(to - from_) > 0 && m.per > 0.0) {
         do set_aside(); while (!aside());
         lay_over(m, to, true);

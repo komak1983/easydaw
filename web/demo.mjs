@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
-/* The try page's starting song, web/demo/MUSIQUE.BIN, played into the app key by key: node web/demo.mjs, after web/build.py.
+/* The try page's starting song, web/song.json (its card files, base64), played into the app key by key: node web/demo.mjs, after web/build.py.
  * Make it again when the song's format changes (kSongVersion). */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { Engine } from "./engine.mjs";
 
 const here = (name) => new URL(name, import.meta.url), DATA = "/ENAGA/DATA/TEST/";
@@ -48,6 +48,5 @@ const path = new TextEncoder().encode(DATA + "MUSIQUE.BIN\0"), x = engine.x, at 
 new Uint8Array(x.memory.buffer).set(path, at);
 const bytes = x.web_get_file(at);
 if (bytes < 0) throw new Error("no song written");
-mkdirSync(here("demo/"), { recursive: true });
-writeFileSync(here("demo/MUSIQUE.BIN"), engine.bytes(x.web_file(), bytes));
-console.log(`web/demo/MUSIQUE.BIN: ${bytes} bytes`);
+writeFileSync(here("song.json"), JSON.stringify({ "MUSIQUE.BIN": Buffer.from(engine.bytes(x.web_file(), bytes)).toString("base64") }) + "\n");
+console.log(`web/song.json: a song of ${bytes} bytes`);

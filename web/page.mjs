@@ -317,8 +317,7 @@ const load = async (file) => {
   if (!r.ok) throw new Error(file + " " + r.status);
   return new Uint8Array(await r.arrayBuffer());
 };
-const SONG = ["MUSIQUE.BIN"];          // the starting song (web/demo.mjs)
-const fetched = Promise.all([load("app.wasm"), ...SONG.map((f) => load("demo/" + f))]);
+const fetched = Promise.all([load("app.wasm"), load("song.json")]);   // the starting song: web/demo.mjs
 fetched.catch(() => {});                              // said once a start is asked for
 async function start(which) {
   lang = which;
@@ -328,8 +327,9 @@ async function start(which) {
   try {
     const audio = new AudioContext({ sampleRate: 48000, latencyHint: "interactive" });
     audio.resume();
-    const [[wasm, ...song]] = await Promise.all([fetched, audio.audioWorklet.addModule("worklet.mjs")]);
-    const card = [["LANGUE.BIN", Uint8Array.of(lang)], ...SONG.map((f, i) => [f, song[i]])];
+    const [[wasm, song]] = await Promise.all([fetched, audio.audioWorklet.addModule("worklet.mjs")]);
+    const kept = Object.entries(JSON.parse(new TextDecoder().decode(song)));
+    const card = [["LANGUE.BIN", Uint8Array.of(lang)], ...kept.map(([name, text]) => [name, Uint8Array.from(atob(text), (c) => c.charCodeAt(0))])];
     const files = card.map(([name, data]) => ({ path: new TextEncoder().encode("/ENAGA/DATA/TEST/" + name), data }));
     const made = new AudioWorkletNode(audio, "easydaw", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm: wasm.buffer, files } });
     made.port.onmessage = ({ data }) => {

@@ -110,8 +110,9 @@ constexpr int kParamStartV25[kTrackCount][kParamCount] = {
     {0, 16, 100, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0, 0, 0}, {0, 3, 40, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0, 0, 0}, {0, 16, 100, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0, 0, 0},
     {0, 8, 55, 26, 6, 16, 0, 0, 0, 26, 0, 0, 0, 0, 0}, {0, 2, 70, 29, 6, 10, 0, 0, 0, 26, 0, 0, 0, 0, 0},     // pad (length in steps), piano
     {0, 8, 100, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0, -kFineMax, kFineMax}, {0, 16, 100, 32, 0, 0, 0, 0, 0, 26, 0, 0, 0, -kFineMax, kFineMax}};  // KEY, LOOPER: steps
-// Version 29: the track's DUREE is a multiplier over the notes' own lengths (simon): 0 as they are, -8 half, +8
-// twice, -32 a 16th, +32 sixteen times (as far as a note goes); never recorded. A note's length is a kLength movement on its step (1-32); a
+// Version 36: DUREE, the track's and the song's, adds steps to every note's own length or takes some off (simon): 0 as
+// they are; a notch a quarter of a step up to 2, then a whole one up to 16 (length_quarters). The track's is never
+// recorded. A note's length is a kLength movement on its step (1-32); a
 // step without one lasts as made (kNoteLengthStart).
 constexpr int kParamStart[kTrackCount][kParamCount] = {
     {0, 0, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, 0, 0}, {0, 0, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, 0, 0},
@@ -121,7 +122,11 @@ constexpr int kParamStart[kTrackCount][kParamCount] = {
 // A note's length as made (the old DUREE start): drums 16 (the whole sound), bass 3 quarter steps, pad 8 steps,
 // piano 2 half steps, KEY 8 steps, LOOPER 16 steps.
 constexpr int kNoteLengthStart[kTrackCount] = {16, 3, 16, 8, 2, 8, 16};
-constexpr int kLengthMultMax = 32;   // the DUREE multiplier, -32..32 (kParamMin/kParamMax of kLength)
+constexpr int kLengthAddMax = 22;    // DUREE over the notes, either way: 16 steps
+constexpr int length_quarters(int v) { return v > 8 ? 8 + 4 * (v - 8) : v < -8 ? -8 + 4 * (v + 8) : v; }   // in quarters of a step
+static_assert(length_quarters(kLengthAddMax) == 64 && length_quarters(-kLengthAddMax) == -64, "DUREE: 16 steps at most");
+// The drums' and SPLIT's sounds play their own length, drawn as one step: a step more or less is all they can take.
+constexpr int length_add_most(int kind) { return kind == kDrums || kind == kVoice ? 4 : kLengthAddMax; }
 // TRK 2-4 (1.1.1): FILTRE is the track's analog filter (PISTE A, with TYPE FILTRE and RESO FILTRE), after the
 // instrument; the instruments' own filters stay as they were made, at these (bass, pad, piano).
 constexpr float kMadeFilter[kTrackCount] = {1.0f, 0.40f, 1.0f, 0.55f, 0.70f, 1.0f, 1.0f};
@@ -240,7 +245,7 @@ enum Master : int { kMasterFilter, kMasterCrush, kMasterStutter, kMasterDub, kMa
                     kMasterComp, kMasterLimit, kMasterLow, kMasterHigh, kMasterCount,
                     // Version 23 (kept apart in the song): ARPEGE (28-31: REPETE; free since 32, the name kMasterArp
                     // kept); DUREE, every note's length
-                    // (16 as written, 0 very short, 32 twice as long).
+                    // (0 as written, else steps added or taken off: length_quarters).
                     kMasterArp = kMasterCount, kMasterLength,
                     // Version 24: VOYELLE (a talking filter, A E I O U), HAUTEUR (every note, -12 to 12 semitones),
                     // RADIO (the mix through a small speaker), VINYLE (crackles and hiss), ROBOT (a ring modulator).
@@ -251,16 +256,16 @@ enum Master : int { kMasterFilter, kMasterCrush, kMasterStutter, kMasterDub, kMa
 // NOTE PEIGNE: the degree of the song's GAMME the comb rings on, 0 (its NOTE) to 7, as the pads' 8 lines.
 constexpr int kCombNotes = 8;
 constexpr int kMoreMasters = 16;          // room kept in the song for the settings after kMasterCount
-constexpr int kMasterLengthStart = 16;
+constexpr int kMasterLengthStartV35 = 16;   // (DUREE before version 36: 16 as written)
 constexpr int kOldMasters = 4;            // version 11: no scale or key
 constexpr int kMastersV18 = 6;            // versions 12 to 18: no mastering
-constexpr int kMasterMin[kMasterAll] = {-64, 0, 0, 0, 0, 0, 0, 0, -12, -12, 0, 0, 0, -12, 0, 0, 0, 0, 0, 0};   // (before version 19: -10 to 10, 0 to 10)
-constexpr int kMasterMax[kMasterAll] = {64, 127, 127, 127, 10, 11, 127, 127, 12, 12, 127, 32, 127, 12, 127, 127, kCombNotes - 1, 127, 127, 0};   // (0-32, FILTRE +-16 before version 26; DUREE still 32)
+constexpr int kMasterMin[kMasterAll] = {-64, 0, 0, 0, 0, 0, 0, 0, -12, -12, 0, -kLengthAddMax, 0, -12, 0, 0, 0, 0, 0, 0};   // (before version 19: -10 to 10, 0 to 10)
+constexpr int kMasterMax[kMasterAll] = {64, 127, 127, 127, 10, 11, 127, 127, 12, 12, 127, kLengthAddMax, 127, 12, 127, 127, kCombNotes - 1, 127, 127, 0};   // (0-32, FILTRE +-16 before version 26)
 // The master settings that went 0-32 (FILTRE +-16) before version 26, and now go further.
 constexpr bool master_scaled(int p) { return p != kMasterScale && p != kMasterKey && p != kMasterLow && p != kMasterHigh && p != kMasterLength && p != kMasterTranspose; }
 // A song setting as a new song has it (the song's reverb: its TAILLE and TON half way).
-constexpr int master_start(int p) { return p == kMasterLength ? kMasterLengthStart : p == kMasterVerbSize || p == kMasterVerbTone ? 64 : 0; }
-constexpr int master_start_v25(int p) { return p == kMasterLength ? kMasterLengthStart : p == kMasterVerbSize || p == kMasterVerbTone ? 16 : 0; }
+constexpr int master_start(int p) { return p == kMasterVerbSize || p == kMasterVerbTone ? 64 : 0; }
+constexpr int master_start_v25(int p) { return p == kMasterLength ? kMasterLengthStartV35 : p == kMasterVerbSize || p == kMasterVerbTone ? 16 : 0; }
 // The scales, as semitones above the key, a row each (row 0 the lowest): PENTA MINEUR (as made), PENTA MAJEUR,
 // MAJEUR, MINEUR, BLUES, DORIEN, JAPON (in sen); then (simon 21 Dec) MINEUR HARMONIQUE, MIXOLYDIEN, ORIENT (double harmonic).
 constexpr int kScaleCount = 10;
@@ -331,7 +336,7 @@ struct Song {
     // (version 24) COMPRESSE, DISTO, ECRASE, RADIO on the three voices, as on the other tracks
     int8_t voice_tones[kTrackCount - kToneTracks][kToneSettings];
     int8_t voice_tone_movements[kTrackCount - kToneTracks][kToneSettings][kMaxSteps];
-    // (version 30) the kit's knobs (no drum held): over each drum's own setting (added; DUREE: its multiplier's), never erasing it
+    // (version 30) the kit's knobs (no drum held): over each drum's own setting (added), never erasing it
     int8_t drum_kit[kParamCount];
     // (version 34) the octave pages of TRK 2-4 (Groove::Pattern::page_mv_). Last: an older file is all that comes before (its size: a multiple of 4).
     alignas(4) int8_t pages[3][kRows][kPageLanes][kMaxSteps];
@@ -576,7 +581,8 @@ struct SongV15 {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 35;   // 35: TPS DELAI free, on DUB's times (to_v35)
+constexpr uint32_t kSongVersion = 36;   // 36: DUREE in steps added or taken off, no longer a multiplier (to_v36)
+constexpr uint32_t kSongVersionV35 = 35;   // 35: TPS DELAI free, on DUB's times (to_v35)
 constexpr uint32_t kSongVersionV34 = 34;   // 34: the octave pages (to_v34)
 constexpr uint32_t kSongVersionV33 = 33;   // 33: DUB a time (0 off, the beat's times named on the way: to_v33)
 constexpr uint32_t kSongVersionV32 = 32;   // 32: POMPE and REPETE gone, NOTE PEIGNE in POMPE's place (to_v32)
@@ -933,7 +939,7 @@ public:
         if (track < 0 || track >= kTrackCount) return;
         KnobTarget &g = knob_target_[track][k & 3];
         int lane = -1, param = -1, lo = 0, hi = 0, base = 0;
-        if (kind == kKnobParam && a >= 0 && a < kParamCount) param = a, lo = kParamMin[a], hi = kParamMax[a];
+        if (kind == kKnobParam && a >= 0 && a < kParamCount) param = a, hi = a == kLength ? length_add_most(Groove::kind(track)) : kParamMax[a], lo = a == kLength ? -hi : kParamMin[a];
         else if (kind == kKnobSynth && synth_lane(track, row, a) >= 0)
             lane = kColSynth + synth_lane(track, row, a), lo = synth_min(track, a), hi = synth_max(track, a), base = synth_get(track, row, a);
         else if (kind == kKnobStrip && strip_lane(track, a) >= 0) {
@@ -1571,7 +1577,7 @@ public:
     // The drum kit's knob (no drum held, simon): added over every drum's own setting, which stays as it was.
     int kit(int p) const { return kit_[p]; }
     // As far as the setting's own range is wide (what the screen draws): no turn left that changes nothing past it.
-    static constexpr int kit_most(int p) { return kParamMax[p] - kParamMin[p] > 127 ? 127 : kParamMax[p] - kParamMin[p]; }
+    static constexpr int kit_most(int p) { return p == kLength ? length_add_most(kDrums) : kParamMax[p] - kParamMin[p] > 127 ? 127 : kParamMax[p] - kParamMin[p]; }
     void set_kit(int p, int v) { kit_[p] = int8_t(v < -kit_most(p) ? -kit_most(p) : v > kit_most(p) ? kit_most(p) : v); }
     void set_param(int track, int row, int p, int value);
     // The movement recorded on a step, or kNoMovement.
@@ -1851,7 +1857,6 @@ private:
     // ARPEGE: the rows to play (a single note: with two above it), one after the other; false when it is off.
     void start_arp(int track, const bool *rows, int step, float velocity);
     int value(int track, int row, int p, int step, int page = kAnyPage) const;
-    float song_length(float v) const;
     int own_value(int track, int row, int p, int step, int page = kAnyPage) const;   // without the song's DUREE
     // An amount (FORCE, the sends, the effects) as 0 to 1; or as 0 to 10, as the effects counted before (1 at least
     // if on): ROULE's hits, ARPEGE's speed, BEGAIE's cuts.
@@ -2329,7 +2334,7 @@ private:
     float voice_blur_amt_[3] = {};                    // (its amount, gliding)
     float voice_blur_out_[kVoiceTracks] = {1.0f, 1.0f, 1.0f};   // (its level: 0 with the processor near full)
     volatile int8_t sound_[kTrackCount][kSoundSettings] = {};   // set in the constructor
-    volatile int8_t master_[kMasterAll] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, kMasterLengthStart, 0, 0, 0, 0, 0, 16, 16, 0};
+    volatile int8_t master_[kMasterAll] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 16, 0};
     volatile int master_head_ = -1;
     volatile uint8_t volume_ = kVolumeStart, echo_time_ = kEchoTimeStart;
     static int8_t clamp_master(int p, int v) {

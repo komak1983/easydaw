@@ -39,7 +39,6 @@ easydaw_env_curve
 easydaw_times
 _ZN7easydaw6Groove13chip_settingsEi
 _ZN7easydaw6Groove13track_fx_lateEiPfm
-_ZNK7easydaw6Groove11song_lengthEf
 enaga_sample_player_render
 _ZNK7easydaw6Groove11comb_degreeEv
 easydaw_drive

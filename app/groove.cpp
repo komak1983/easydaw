@@ -419,7 +419,7 @@ int Groove::degree(int track, int row) const {
     const int scale = master_value(kMasterScale);
     if (scale < kScalePerso) return kScales[scale][row];
     const int8_t (*const own)[kRows] = perso_[live_];
-    const int by = own[0][row] + (track >= 0 ? own[1 + track][row] : 0);
+    const int by = own[0][row] + (track > kDrums ? own[1 + track][row] : 0);   // (the drums' row: kFromRow)
     return kScales[kPersoFrom][row] + (by < -kPadMoveMax ? -kPadMoveMax : by > kPadMoveMax ? kPadMoveMax : by);
 }
 int Groove::comb_degree() const {
@@ -434,10 +434,29 @@ void Groove::start_perso(int scale) {
     if (scale < 0 || scale >= kScaleCount) return;
     for (int r = 0; r < kRows; r++) perso_[live_][0][r] = int8_t(kScales[scale][r] - kScales[kPersoFrom][r]);
     __builtin_memset(perso_[live_][1], 0, sizeof perso_[0] - sizeof perso_[0][0]);
+    perso_[live_][kFromRow][0] = int8_t(1 + scale);
+    pads_serial_ = pads_serial_ + 1;
+}
+int Groove::perso_from() const {
+    const int kept = perso_[live_][kFromRow][0];
+    if (kept > 0 && kept <= kScaleCount) return kept - 1;
+    int best = kPersoFrom, most = -1;                  // (made before it was kept: the scale most of its pads are still on)
+    for (int i = -1; i < kScaleCount; i++) {
+        const int s = i < 0 ? kPersoFrom : i;          // (as many: MAJEUR)
+        int on = 0;
+        for (int r = 0; r < kRows; r++) on += degree_kept(r) == kScales[s][r];
+        if (on > most) most = on, best = s;
+    }
+    return best;
+}
+void Groove::perso_back() {
+    const int from = perso_from();
+    for (int r = 0; r < kRows; r++) perso_[live_][0][r] = int8_t(kScales[from][r] - kScales[kPersoFrom][r]);
+    perso_[live_][kFromRow][0] = int8_t(1 + from);
     pads_serial_ = pads_serial_ + 1;
 }
 bool Groove::move_pad(int track, int row, int by) {
-    if (track >= kTrackCount || row < 0 || row >= kRows) return false;
+    if (track == kDrums || track >= kTrackCount || row < 0 || row >= kRows) return false;
     int8_t (*const own)[kRows] = perso_[live_];
     int8_t &moved = own[track < 0 ? 0 : 1 + track][row];
     const int v = moved + by, all = track < 0 ? v : v + own[0][row];
@@ -447,9 +466,14 @@ bool Groove::move_pad(int track, int row, int by) {
     return true;
 }
 void Groove::clear_pads(int track) {
-    if (track < 0 || track >= kTrackCount) return;
+    if (track <= kDrums || track >= kTrackCount) return;
     __builtin_memset(perso_[live_][1 + track], 0, sizeof perso_[0][0]);
     pads_serial_ = pads_serial_ + 1;
+}
+bool Groove::pads_moved(int track) const {
+    if (track <= kDrums || track >= kTrackCount) return false;
+    for (int r = 0; r < kRows; r++) if (perso_[live_][1 + track][r]) return true;
+    return false;
 }
 void Groove::adopt_pads(const int8_t *kept) {
     for (int b = 0; b < kBlocks; b++) {

@@ -1635,7 +1635,7 @@ public:
                 int i = 0;
                 out[i++] = '1', out[i++] = '/';
                 if (part >= 10) out[i++] = char('0' + part / 10);
-                out[i++] = char('0' + part % 10), out[i++] = ' ', out[i++] = 'P', out[i] = 0;
+                out[i++] = char('0' + part % 10), out[i++] = ' ', out[i++] = english() ? 'S' : 'P', out[i] = 0;
                 return true;
             }
         } else if (k == Groove::kHache) {               // HACHE: OFF, then its lengths
@@ -1651,6 +1651,7 @@ public:
         int i = 0;
         if (n >= 10) out[i++] = char('0' + n / 10);
         out[i++] = char('0' + n % 10);
+        if (n >= 10 && k == Groove::kEchoSteps && english()) unit = " ST";   // ("11 STEP" is a letter too long)
         for (; *unit; unit++) out[i++] = *unit;
         out[i] = 0;
         return true;
@@ -7839,8 +7840,9 @@ private:
         const int m = groove_.note_movement(track_, row, kPitch, step, page);
         char name[12];
         note_name(groove_.note(track_, row) + (melodic_slot(track_) >= 0 ? 12 * page : 48) + (m == kNoMovement || is_octave_mark_v28(m) ? 0 : m), name);
-        int n = 0, k = 0;
-        for (; name[k]; k++) if (name[k] != ' ' && n < 6) out[n++] = name[k];
+        const char *said = tr(name);                   // (before the space goes: "DO1" is no word to tr)
+        int n = 0;
+        for (int k = 0; said[k]; k++) if (said[k] != ' ' && n < 6) out[n++] = said[k];
         if (n > 4 && out[n - 1] >= '0' && out[n - 1] <= '9') n--;
         if (n > 4 && out[n - 1] == '-') n--;
         out[n] = 0;

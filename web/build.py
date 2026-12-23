@@ -15,8 +15,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(Path(os.environ["ENAGA"]).expanduser() / "tools"))
 import web  # noqa: E402
 
-own = web.sources
-web.sources = lambda app, folders=("",): [*own(app, folders)[:3], (HERE / "host_extra.cpp", []), *own(app, folders)[3:]]
 web.COMMON.append("-w")
 # Memory taken once: growing it while the music plays would be heard.
 web.LINK[:] = [f for f in web.LINK if "INITIAL_MEMORY" not in f] + ["-sINITIAL_MEMORY=96MB"]

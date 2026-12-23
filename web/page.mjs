@@ -7,44 +7,49 @@
 
 const $ = (id) => document.getElementById(id);
 const unit = $("unit"), ctx = $("screen").getContext("2d"), image = ctx.createImageData(128, 128);
+let small = null;                                       // the machine's own little screen, the same picture
 const LED_PAD = 0, LED_VALUE = 19, LED_KEY = 64, LED_MAX = 10;
 const FUNC = 19, PLAY = 22, STOP = 29, STEP1 = 32;
 let lang = /^fr/i.test(navigator.language) ? 0 : 1, node = null, playing = false;
 const t = (pair) => Array.isArray(pair) ? pair[lang] : pair;
 
-/* ---- every control: its number in Enaga, the keyboard's key (by place, any layout), its face, what it does ---- */
+/* ---- every control, where it sits on the unit: centre and size measured on Sonicware's own picture of it, 708 by 836 ---- */
+const WIDTH = 708, HEIGHT = 836;
 const HOLD = ["Clic droit : elle reste tenue, puis ", "Right click keeps it held, then "];
-const KEYS = {
-  under: [
-    [8, "Digit9", "◀", ["Mesure d'avant (GLOBAL : le bloc).", "Previous bar (GLOBAL: the block)."]],
-    [9, "Digit0", "▶", ["Mesure d'après. Sur une mesure vide, OK l'ajoute.", "Next bar. On an empty one, OK adds it."]],
-  ],
-  arrows: [
-    [17, "ArrowUp", "▲", ["La ligne du dessus. Avec FUNC : copier la mesure.", "The line above. With FUNC: copy the bar."]],
-    [24, "ArrowLeft", "◀", ["La note d'avant. Avec FUNC : doubler la mesure avant.", "The note before. With FUNC: double the bar before."]],
-    [18, "ArrowRight", "▶", ["La note d'après. Avec FUNC : doubler la mesure après.", "The next note. With FUNC: double the bar after."]],
-    [25, "ArrowDown", "▼", ["La ligne du dessous. Avec FUNC : coller la mesure.", "The line below. With FUNC: paste the bar."]],
-  ],
-  keys: [
-    [19, "ShiftLeft", "FUNC", ["Tenue avec une autre touche : son raccourci. Au clavier, garde Maj.", "Held with another key: its shortcut. On the keyboard, keep Shift down."]],
-    [26, "Semicolon", "REC", ["Enregistre les pads et les boutons pendant la lecture.", "Records the pads and knobs while it plays."]],
-    [20, "KeyO", ["AIDE", "HELP"], ["L'aide en haut de l'écran. Reste appuyé : le manuel.", "Help at the top of the screen. Keep it pressed: the manual."], "F3"],
-    [27, "KeyP", ["MORCEAUX", "SONGS"], ["Les morceaux ; encore pour revenir.", "The songs; again to go back."], "F4"],
-    [22, "Space", "PLAY", ["Lancer la musique.", "Start the music."]],
-    [29, "Space", "STOP", ["Arrêter la musique.", "Stop the music."]],
-    [21, "KeyK", "GLOBAL", ["Tout le morceau et ses effets ; encore pour revenir.", "The whole song and its effects; again to go back."], "F7"],
-    [28, "KeyL", ["SON", "SOUND"], ["Choisir l'instrument de la piste ; encore pour revenir.", "Choose the track's instrument; again to go back."], "F8"],
-  ],
-  round: [
-    [30, "Backspace", "CLR", ["Une fois : efface ce qui est choisi. Deux fois : les automations. Reste appuyé : tout l'écran.", "Once: clears what is chosen. Twice: the automations. Keep it pressed: the whole screen."]],
-    [23, "Enter", "OK", ["Valider. Avec FUNC : refaire (et FUNC + CLR : annuler).", "Confirm. With FUNC: redo (and FUNC + CLR: undo)."]],
-  ],
+/* number in Enaga, keyboard key (by place, any layout), x, y, face, print below, what it does */
+const FKEYS = [
+  [19, "ShiftLeft", 231, 397, "", "FUNC", ["Tenue avec une autre touche : son raccourci. Au clavier, garde Maj.", "Held with another key: its shortcut. On the keyboard, keep Shift down."]],
+  [26, "Semicolon", 313, 397, "rec", "REC", ["Enregistre les pads et les boutons pendant la lecture.", "Records the pads and knobs while it plays."]],
+  [20, "KeyO", 395, 397, "list", ["AIDE", "HELP"], ["F3. L'aide en haut de l'écran. Reste appuyé : le manuel.", "F3. Help at the top of the screen. Keep it pressed: the manual."]],
+  [27, "KeyP", 477, 397, "home", ["MORCEAUX", "SONGS"], ["F4. Les morceaux ; encore pour revenir.", "F4. The songs; again to go back."]],
+  [22, "Space", 231, 455, "play", "PLAY", ["Lancer la musique.", "Start the music."]],
+  [29, "Space", 313, 455, "stop", "STOP", ["Arrêter la musique.", "Stop the music."]],
+  [21, "KeyK", 395, 455, "mixer", "GLOBAL", ["F7. Tout le morceau et ses effets ; encore pour revenir.", "F7. The whole song and its effects; again to go back."]],
+  [28, "KeyL", 477, 455, "pencil", ["SON", "SOUND"], ["F8. Choisir l'instrument de la piste ; encore pour revenir.", "F8. Choose the track's instrument; again to go back."]],
+];
+const ICONS = {                                         // 16 by 16
+  rec: '<circle cx="8" cy="8" r="4.5" fill="#ff5b66"/>', play: '<path d="M4 2.5v11l9-5.5z"/>', stop: '<path d="M3.5 3.5h9v9h-9z"/>',
+  list: '<path d="M2 2h12v12H2zM5 5.5h6M5 8h6M5 10.5h6" fill="none" stroke="currentColor" stroke-width="1.4"/>',
+  home: '<path d="M8 2 1.5 8H4v6h3v-4h2v4h3V8h2.5z"/>', pencil: '<path d="m2 14 1-4 8-8 3 3-8 8z"/>',
+  mixer: '<path d="M4 2v12M8 2v12M12 2v12M2.3 9.5h3.4M6.3 5h3.4M10.3 10.5h3.4" fill="none" stroke="currentColor" stroke-width="1.5"/>',
 };
+const KEYS = [                                          // number, key, class, x, y, w, h, face, what it does
+  [8, "Digit9", "bar", 313, 350, 60, 14, "", ["Mesure d'avant (GLOBAL : le bloc).", "Previous bar (GLOBAL: the block)."], ["Touche gauche sous l'écran", "Left key under the screen"]],
+  [9, "Digit0", "bar", 395, 350, 60, 14, "", ["Mesure d'après. Sur une mesure vide, OK l'ajoute.", "Next bar. On an empty one, OK adds it."], ["Touche droite sous l'écran", "Right key under the screen"]],
+  [17, "ArrowUp", "arrow up", 107, 378, 36, 40, "", ["La ligne du dessus. Avec FUNC : copier la mesure.", "The line above. With FUNC: copy the bar."], "▲"],
+  [24, "ArrowLeft", "arrow left", 66, 419, 40, 36, "", ["La note d'avant. Avec FUNC : doubler la mesure avant.", "The note before. With FUNC: double the bar before."], "◀"],
+  [18, "ArrowRight", "arrow right", 149, 419, 40, 36, "", ["La note d'après. Avec FUNC : doubler la mesure après.", "The next note. With FUNC: double the bar after."], "▶"],
+  [25, "ArrowDown", "arrow down-arrow", 107, 460, 36, 40, "", ["La ligne du dessous. Avec FUNC : coller la mesure.", "The line below. With FUNC: paste the bar."], "▼"],
+  [30, "Backspace", "orange", 562, 436, 50, 50, "CLR", ["Une fois : efface ce qui est choisi. Deux fois : les automations. Reste appuyé : tout l'écran.", "Once: clears what is chosen. Twice: the automations. Keep it pressed: the whole screen."]],
+  [23, "Enter", "orange", 638, 401, 50, 50, "OK", ["Valider. Avec FUNC : refaire (et FUNC + CLR : annuler).", "Confirm. With FUNC: redo (and FUNC + CLR: undo)."]],
+  [16, "Period", "oct", 43, 672, 36, 42, "", ["Les pads une octave plus bas.", "The pads an octave lower."], ["OCTAVE −", "OCTAVE −"]],
+  [31, "Slash", "oct right", 666, 672, 36, 42, "", ["Les pads une octave plus haut.", "The pads an octave higher."], ["OCTAVE +", "OCTAVE +"]],
+];
 const TRACKS = [["BATTERIE", "DRUMS"], ["BASSE", "BASS"], "PIANO", ["NAPPE", "PAD"], "SPLIT", "KEY", "LOOPER"];
 const STEPS = [..."12345678"].map((n) => "Digit" + n).concat([..."QWERTYUI"].map((c) => "Key" + c));
 const UPPER = [..."ASDFGHJ"].map((c) => "Key" + c);
 const LOWER = [..."ZXCVBNM"].map((c) => "Key" + c).concat("Comma");
-const KNOBS = [[0, "A"], [1, "B"], [2, "C"], [3, "D"], [4, "VALUE"]];
+const KNOBS = [[0, "A", 486, 208], [1, "B", 570, 208], [2, "C", 486, 307], [3, "D", 570, 307], [4, "VALUE", 655, 306]];
 const KNOB_HINT = ["Glisse vers le haut ou le bas, ou la molette, pour tourner. Clic : ouvre son groupe. Reste appuyé : valeur de départ.",
   "Drag up or down, or scroll, to turn. Click: opens its group. Keep it pressed: back to its default."];
 const VALUE_HINT = ["Le volume de la piste : glisse ou molette. Avec FUNC tenue : le tempo. Clic : le mix.",
@@ -156,46 +161,69 @@ function knob(c, el) {
 }
 
 /* ---- the machine ---- */
-function make(parent, cls, c) {
-  const el = document.createElement("button");
-  el.type = "button";
-  el.className = "k " + cls;
-  el.tabIndex = -1;
-  parent.append(el);
-  control(c, el);
-  return c;
+function place(cls, x, y, w, h, tag = "span", text = "") {
+  const el = document.createElement(tag);
+  el.className = cls;
+  if (text) el.textContent = text;
+  el.style.cssText = `left:${100 * x / WIDTH}%;top:${100 * y / HEIGHT}%;` + (w ? `width:${100 * w / WIDTH}%;height:${100 * h / HEIGHT}%` : "");
+  unit.append(el);
+  return el;
 }
-for (const [box, list] of Object.entries(KEYS))
-  for (const [id, code, face, does, f] of list) make($(box), box === "round" ? "round1" : "", { id, code, face, does: f ? [f + ". " + does[0], f + ". " + does[1]] : does });
-STEPS.forEach((code, i) => make($("steps"), "step", { id: STEP1 + i, code, face: String(i + 1), name: "STEP " + (i + 1),
-  does: ["Pose ou enlève une note. " + HOLD[0] + "tourne A-D ou ▲ ▼ pour régler cette note seule.", "Places or removes a note. " + HOLD[1] + "turn A-D or press ▲ ▼ to set this note alone."] }));
-make($("pads"), "oct", { id: 16, code: "Period", face: "OCT −", does: ["Les pads une octave plus bas.", "The pads an octave lower."] });
-UPPER.forEach((code, i) => make($("pads"), "pad up", { pad: true, id: 2 * i + 1, code, face: TRACKS[i], name: "TRK " + (i + 1),
-  does: ["Choisit la piste. Encore : ses menus. Reste appuyé : solo.", "Chooses the track. Again: its menus. Keep it pressed: solo."] }));
-make($("pads"), "oct", { id: 31, code: "Slash", face: "OCT +", does: ["Les pads une octave plus haut.", "The pads an octave higher."] });
-LOWER.forEach((code, i) => make($("pads"), "pad", { pad: true, id: 2 * i, code, face: String(i + 1), name: "PAD " + (i + 1),
-  does: ["Joue le son. " + HOLD[0] + "▲ ▼ changent sa note, STOP la coupe.", "Plays the sound. " + HOLD[1] + "▲ ▼ change its note, STOP mutes it."] }));
-for (const [i, name] of KNOBS) {
-  const box = document.createElement("div"), el = document.createElement("button");
-  box.className = "knob";
-  el.className = "k";
+const prints = [];                                      // words printed on it: element, text, keyboard key
+const print = (x, y, text, code) => prints.push([place("print", x, y), text, code]);
+function make(cls, x, y, w, h, c, face = "") {
+  const el = place("k " + cls, x, y, w, h, "button");
   el.type = "button";
   el.tabIndex = -1;
-  el.append(document.createElement("i"));
-  box.append(el, name);
-  $("knobs").append(box);
-  control({ id: i, knob: i, name, face: name, does: i === 4 ? VALUE_HINT : KNOB_HINT }, el);
+  el.innerHTML = face;                                  // (this file's own icons and numbers)
+  control(c, el);
+  return el;
+}
+/* Drawn only, to find one's way: jacks, speaker, gains, microphone, VOL. */
+print(59, 90, "IN"); print(123, 90, "SYNC"); print(185, 90, "OUT");
+place("jack", 58, 118, 32, 32); place("jack", 183, 118, 32, 32);
+for (const y of [168, 206, 244]) place("slot", 121, y, 158, 25);
+print(74, 280, "L"); print(185, 280, "R"); print(653, 180, "VOL");
+for (const [x, y] of [[74, 312], [185, 312], [606, 117], [655, 207]]) place("dial", x, y, 34, 34);
+for (const [x, y] of [[35, 298], [146, 298], [565, 102]]) place("lamp", x, y, 16, 16);
+place("grill", 654, 84, 32, 32);
+place("name", 354, 78, 0, 0, "strong", "EasyDAW");
+place("bezel", 354.5, 232.5, 179, 177);
+small = place("mini", 354.5, 232.5, 144, 144, "canvas").getContext("2d");
+small.canvas.width = small.canvas.height = 128;
+place("disc", 107, 419, 128, 128); place("frame", 231, 405, 78, 62); place("capsule", 600, 418.5, 150, 66);
+
+for (const [id, code, cls, x, y, w, h, face, does, name] of KEYS) make(cls, x, y, w, h, { id, code, does, name: name || face }, face);
+for (const [id, code, x, y, icon, name, does] of FKEYS) {
+  make("pill", x, y, 58, 28, { id, code, does, name }, icon ? `<svg viewBox="0 0 16 16" fill="currentColor">${ICONS[icon]}</svg>` : "");
+  print(x, y + 25, name, code);
+}
+STEPS.forEach((code, i) => make("step", 67 + 81.9 * (i % 8), i < 8 ? 522 : 598, 50, 50, { id: STEP1 + i, code, name: "STEP " + (i + 1),
+  does: ["Pose ou enlève une note. " + HOLD[0] + "tourne A-D ou ▲ ▼ pour régler cette note seule.", "Places or removes a note. " + HOLD[1] + "turn A-D or press ▲ ▼ to set this note alone."] }, `<b>${i + 1}</b>`));
+UPPER.forEach((code, i) => {
+  make("pad", 108 + 81.9 * i, 678, 60, 60, { pad: true, id: 2 * i + 1, code, name: "TRK " + (i + 1),
+    does: ["Choisit la piste. Encore : ses menus. Reste appuyé : solo.", "Chooses the track. Again: its menus. Keep it pressed: solo."] }, "<kbd></kbd>");
+  print(108 + 81.9 * i, 637, TRACKS[i]);
+});
+LOWER.forEach((code, i) => {
+  make("pad", 67 + 81.7 * i, 759, 60, 62, { pad: true, id: 2 * i, code, name: "PAD " + (i + 1),
+    does: ["Joue le son. " + HOLD[0] + "▲ ▼ changent sa note, STOP la coupe.", "Plays the sound. " + HOLD[1] + "▲ ▼ change its note, STOP mutes it."] }, "<kbd></kbd>");
+  print(67 + 81.7 * i, 718, String(i + 1));
+});
+for (const [i, name, x, y] of KNOBS) {
+  make("knob" + (i === 4 ? " value" : ""), x, y, 42, 42, { id: i, knob: i, name, does: i === 4 ? VALUE_HINT : KNOB_HINT }, "<i></i>");
+  print(x, y - 28, name);
 }
 
+const kbd = (code) => Object.assign(document.createElement("kbd"), { textContent: keyName(code) });
 function names() {
   for (const c of controls) {
-    const name = t(c.name || c.face);
-    c.el.setAttribute("aria-label", name);
-    if (c.knob !== undefined) continue;
-    const key = c.code ? keyName(c.code) : "";
-    c.el.textContent = t(c.face);
-    if (key) c.el.append(Object.assign(document.createElement("kbd"), { textContent: key }));
+    c.el.setAttribute("aria-label", t(c.name));
+    const old = c.el.querySelector("kbd");
+    if (old) old.textContent = keyName(c.code);
+    else if (c.id >= STEP1 && !c.pad) c.el.append(kbd(c.code));
   }
+  for (const [el, text, code] of prints) el.replaceChildren(t(text), ...(code ? [" ", kbd(code)] : []));
 }
 
 /* ---- the line that says what a key does, or what is held ---- */
@@ -204,10 +232,10 @@ function hint(c) {
   over = c;
   const held = locked(), box = $("hint"), b = document.createElement("b");
   if (held.length) {
-    b.textContent = held.map((h) => t(h.name || h.face)).join(" + ") + t([" tenue. ", " held. "]);
+    b.textContent = held.map((h) => t(h.name)).join(" + ") + t([" tenue. ", " held. "]);
     box.replaceChildren(b, t(["Touche autre chose, puis reclique dessus (ou Échap) pour lâcher.", "Press something else, then click it again (or Esc) to let go."]));
   } else if (c) {
-    b.textContent = t(c.name || c.face) + " ";
+    b.textContent = t(c.name) + (c.code && keyName(c.code) ? ` (${keyName(c.code)}) ` : " ");
     box.replaceChildren(b, t(c.does));
   } else box.textContent = t(["Passe sur une touche : son rôle s'affiche ici.", "Point at a key: what it does shows here."]);
 }
@@ -245,6 +273,7 @@ function show({ canvas, leds }) {
     image.data[4 * i + 3] = 255;
   }
   ctx.putImageData(image, 0, 0);
+  small.putImageData(image, 0, 0);
   for (const c of controls) {
     if (c.knob !== undefined && c.knob !== 4) continue;
     const at = 3 * (c.knob === 4 ? LED_VALUE : c.pad ? LED_PAD + c.id : LED_KEY + c.id);
@@ -252,21 +281,20 @@ function show({ canvas, leds }) {
     if (key === c.lit) continue;
     c.lit = key;
     const top = Math.max(...rgb), colour = `rgb(${rgb.map(light).join(" ")})`;
-    c.el.style.boxShadow = top ? `0 0 ${4 + top}px ${1 + top / 4}px ${colour}` : "";
-    if (c.pad) {
-      const share = Math.min(1, .35 + top / 14);
-      c.el.style.background = top ? `color-mix(in srgb, ${colour} ${Math.round(100 * share)}%, #d8d4ca)` : "";
-    }
+    c.el.style.setProperty("--lit", top ? colour : "");
+    c.el.style.setProperty("--glow", top ? `0 0 ${(top * .16).toFixed(1)}cqw ${(top * .04).toFixed(2)}cqw ${colour}` : "");
+    c.el.classList.toggle("lit", top > 3);
+    if (c.pad) c.el.style.background = top ? `color-mix(in srgb, ${colour} ${Math.round(100 * Math.min(1, .3 + top / 13))}%, #e9e6e2)` : "";
   }
   playing = Math.max(...leds.subarray(3 * (LED_KEY + PLAY), 3 * (LED_KEY + PLAY) + 3)) > 3;   // 2 stopped, 4 to 10 playing
 }
 
 /* ---- the words beside it ---- */
 const TRY = [
-  ["play", ["Appuie sur <b>PLAY</b> (barre d'espace) : un petit morceau de départ joue.", "Press <b>PLAY</b> (space bar): a small starting song plays."]],
-  ["pad", ["Tape les <b>8 pads du bas</b> par-dessus.", "Tap the <b>8 lower pads</b> on top of it."]],
-  ["step", ["Clique sur les ronds <b>1 à 16</b> : tu poses ou enlèves des notes du dernier pad touché.", "Click the round keys <b>1 to 16</b>: you place or remove notes of the last pad you hit."]],
-  ["track", ["Change de piste avec <b>BASSE</b>, <b>PIANO</b> ou <b>NAPPE</b>.", "Change track with <b>BASS</b>, <b>PIANO</b> or <b>PAD</b>."]],
+  ["pad", ["Tape les <b>8 pads du bas</b> : la batterie répond.", "Tap the <b>8 lower pads</b>: the drums answer."]],
+  ["step", ["Clique des ronds <b>1 à 16</b> : ils posent le dernier son touché dans la mesure.", "Click the round keys <b>1 to 16</b>: they place the last sound you hit in the bar."]],
+  ["play", ["Appuie sur <b>PLAY</b> (barre d'espace), et continue à poser des sons.", "Press <b>PLAY</b> (space bar), and go on placing sounds."]],
+  ["track", ["Passe à la <b>BASSE</b>, au <b>PIANO</b> ou à la <b>NAPPE</b>, et recommence.", "Move to <b>BASS</b>, <b>PIANO</b> or <b>PAD</b>, and do the same."]],
   ["turn", ["Tourne <b>A, B, C, D</b> : glisse vers le haut ou utilise la molette.", "Turn <b>A, B, C, D</b>: drag up, or use the wheel."]],
 ];
 const done = new Set();
@@ -281,7 +309,7 @@ const touch = matchMedia("(hover: none)").matches;
 const BOTH = touch ? [
   [["Deux touches à la fois", "Two keys at once"], ["Avec deux doigts, comme sur la machine.", "With two fingers, as on the machine."]],
 ] : [
-  [["Avec le clavier", "With the keyboard"], ["Garde la touche du clavier enfoncée (elle est écrite sur chaque bouton) et clique l'autre à la souris.", "Keep the keyboard key down (it is written on each button) and click the other one."]],
+  [["Avec le clavier", "With the keyboard"], ["Garde la touche du clavier enfoncée (elle est écrite en petit sur la machine) et clique l'autre à la souris.", "Keep the keyboard key down (it is written small on the machine) and click the other one."]],
   [["À la souris seule", "With the mouse alone"], ["<b>Clic droit</b> sur une touche : elle reste tenue. Reclique dessus pour la lâcher.", "<b>Right click</b> a key: it stays held. Click it again to let go."]],
 ];
 const MOVES = [
@@ -317,7 +345,7 @@ const load = async (file) => {
   if (!r.ok) throw new Error(file + " " + r.status);
   return new Uint8Array(await r.arrayBuffer());
 };
-const fetched = Promise.all([load("app.wasm"), load("song.json")]);   // the starting song: web/demo.mjs
+const fetched = load("app.wasm");
 fetched.catch(() => {});                              // said once a start is asked for
 async function start(which) {
   lang = which;
@@ -327,13 +355,11 @@ async function start(which) {
   try {
     const audio = new AudioContext({ sampleRate: 48000, latencyHint: "interactive" });
     audio.resume();
-    const [[wasm, song]] = await Promise.all([fetched, audio.audioWorklet.addModule("worklet.mjs")]);
-    const kept = Object.entries(JSON.parse(new TextDecoder().decode(song)));
-    const card = [["LANGUE.BIN", Uint8Array.of(lang)], ...kept.map(([name, text]) => [name, Uint8Array.from(atob(text), (c) => c.charCodeAt(0))])];
-    const files = card.map(([name, data]) => ({ path: new TextEncoder().encode("/ENAGA/DATA/TEST/" + name), data }));
+    const [wasm] = await Promise.all([fetched, audio.audioWorklet.addModule("worklet.mjs")]);
+    const files = [{ path: new TextEncoder().encode("/ENAGA/DATA/TEST/LANGUE.BIN"), data: Uint8Array.of(lang) }];   // no other file: an empty song
     const made = new AudioWorkletNode(audio, "easydaw", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm: wasm.buffer, files } });
     made.port.onmessage = ({ data }) => {
-      if (data.canvas) { if (!node) { node = made; unit.classList.remove("off"); } show(data); }
+      if (data.canvas) { if (!node) { node = made; document.body.classList.remove("off"); } show(data); }
       if (data.stopped) stopped(data.stopped);
     };
     made.onprocessorerror = () => stopped("audio");
@@ -345,7 +371,7 @@ async function start(which) {
 }
 function stopped(why) {
   node = null;
-  unit.classList.add("off");
+  document.body.classList.add("off");
   $("fr").disabled = $("en").disabled = false;
   $("message").textContent = t(["Ça n'a pas marché : ", "It didn't work: "]) + why;
 }

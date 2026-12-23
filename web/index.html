@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Essayer EasyDAW</title>
-<meta name="claude:search" content="A playable groovebox in the browser: the EasyDAW app for the Sonicware SmplTrek, running for real with its screen, sixteen step keys, fifteen pads and five knobs, on a yellow page. The visitor presses play, taps pads, places steps and turns knobs with the mouse, the keyboard or fingers. Also a drum machine, step sequencer or online synth demo.">
+<meta name="claude:search" content="A playable groovebox in the browser: the EasyDAW app for the Sonicware SmplTrek, running for real with its screen, sixteen step keys, fifteen pads and five knobs, laid out as on the unit, on a yellow page. The visitor taps pads, places steps, presses play and turns knobs with the mouse, the keyboard or fingers. Also a drum machine, step sequencer or online synth demo.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="off">
 <main>
-  <section id="unit" class="unit off">
+  <section class="show">
     <div class="screen">
-      <canvas id="screen" width="128" height="128" role="img" aria-label="Écran d'EasyDAW"></canvas>
+      <canvas id="screen" width="128" height="128" role="img" aria-label="EasyDAW"></canvas>
       <div id="door">
         <strong>EasyDAW</strong>
         <button id="fr" type="button">Commencer en français</button>
@@ -20,15 +20,9 @@
         <p id="message" role="status"></p>
       </div>
     </div>
-    <div class="knobs" id="knobs"></div>
-    <div class="under" id="under"></div>
     <p class="hint" id="hint" aria-live="polite"></p>
-    <div class="arrows" id="arrows"></div>
-    <div class="keys" id="keys"></div>
-    <div class="round" id="round"></div>
-    <div class="steps" id="steps"></div>
-    <div class="pads" id="pads"></div>
   </section>
+  <section id="unit" class="unit" aria-label="SmplTrek"></section>
   <section class="side" id="side"></section>
 </main>
 <footer id="foot"></footer>

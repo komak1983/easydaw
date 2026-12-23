@@ -1992,10 +1992,11 @@ void Groove::run_later(uint32_t frames) {
             e.frames -= int32_t(frames);
             if (e.frames > 0) continue;
             if (e.step < 0 && kind(track) != kBass && e.gate > 0) arp_gate_ = e.gate;   // a pad's echo: a note of its own length
+            repeat_ = true, left_out_ = false;
             for (int r = 0; r < kRows; r++)
                 if (e.rows & (1u << r)) start(track, r, e.velocity, e.step);
-            arp_gate_ = 0;
-            if (kind(track) == kBass) set_bass_gate(track, e.gate);
+            arp_gate_ = 0, repeat_ = false;
+            if (kind(track) == kBass && !left_out_) set_bass_gate(track, e.gate);
             e.velocity *= e.factor;
             e.frames = --e.left > 0 && e.velocity > 0.02f ? e.frames + e.every : -1;
         }
@@ -2285,7 +2286,7 @@ EASYDAW_STEP_CODE float Groove::note_force(int track, int row, int step, int pag
 
 EASYDAW_STEP_CODE void Groove::send_midi(int track, int row, int step, float velocity, int page) {
     if (chains_ && int32_t(starting_at_ - playing_) >= int32_t(kJobHalves) && midi_late_count_ < kLateMidi)   // (ahead: in its job, next_job)
-        midi_late_[midi_late_count_++] = {uint8_t(track), uint8_t(row), int16_t(step), starting_at_, velocity, arp_gate_, -2, arp_shift_, page, note_long_};
+        midi_late_[midi_late_count_++] = {uint8_t(track), uint8_t(row), int16_t(step), starting_at_, velocity, arp_gate_, -2, arp_shift_, page, note_long_, false};
     else midi_on(track, row, step, velocity, page);    // (CANAL OUT: off, nothing)
 }
 
@@ -2300,10 +2301,39 @@ EASYDAW_STEP_CODE int Groove::voice_for(int m, int code) const {
     return old;
 }
 
+// ECHO MIDI's repeats come after everything played (simon). One of a note still sounding always plays: it takes that note's
+// own voice, so no more voices sound. Another note's only in the hollows: while few enough sound on all the tracks (the
+// LOOPER's loops aside), never taking a voice from another note, nor the bass from a note held.
+EASYDAW_STEP_CODE bool Groove::repeat_room(int track, int row, int code) const {
+    const int own = melodic_slot(track), slot = is_voice(track) ? voice_slot(track) : -1;
+    if (track == kDrums && drums_[row].active()) return true;
+    if (kind(track) == kBass && own >= 0 && bass_[own].active()) return bass_row_[own] == row || !bass_[own].gate();
+    if (slot < 0 && code != kNoCode)
+        for (int v = 0; v < kKeyVoices; v++)
+            if (voice_note_[own][v] == code && (keys_live_[own] & ~uint32_t(hurried_[own])) >> v & 1u) return true;
+    int n = 0;
+    for (int s = 0; s < 2; s++) {
+        int here = 0;
+        for (int v = 0; v < kVoicePolyphony; v++) {
+            if (!(voice_live_[s] >> v & 1u)) continue;
+            if (s == slot && voice_pad_[s][v] == code) return true;
+            here++;
+        }
+        if (s == slot && here >= kVoicePlayers) return false;
+        n += here;
+    }
+    for (int r = 0; r < kRows; r++) n += drums_[r].active();
+    for (int m = 0; m < kMelodicCount; m++) {
+        for (uint32_t b = keys_live_[m] & ~uint32_t(hurried_[m]); b; b &= b - 1) n++;
+        n += bass_[m].active();
+    }
+    return n < kRepeatVoices;
+}
+
 EASYDAW_STEP_CODE void Groove::start(int track, int row, float velocity, int step) {
     if (uint32_t(track) >= uint32_t(kTrackCount) || uint32_t(row) >= uint32_t(kRows)) return;
     if (filing_ && filed_count_ < kFiledNotes) {        // (not its moment yet: when the track gets there)
-        filed_[filed_count_++] = {uint8_t(track), uint8_t(row), int16_t(step), filing_at_, velocity, arp_gate_, -2, arp_shift_, arp_page_, note_long_};
+        filed_[filed_count_++] = {uint8_t(track), uint8_t(row), int16_t(step), filing_at_, velocity, arp_gate_, -2, arp_shift_, arp_page_, note_long_, repeat_};
         return;
     }
     if (track == kVoice3 && stem_[row].frames > 0) {    // (muted too: it goes round silent)
@@ -2330,6 +2360,11 @@ EASYDAW_STEP_CODE void Groove::start(int track, int row, float velocity, int ste
         return;
     }
     velocity *= note_force(track, row, step, 0);
+    if (repeat_ && !repeat_room(track, row, is_voice(track) ? voice_code(track, row, step) : kNoCode)) {          // (out by MIDI all the same: the other machine has its own voices)
+        left_out_ = true;
+        send_midi(track, row, step, velocity, 0);
+        return;
+    }
     played_step_[track][settings_row(track, row)] = int16_t(step);
     track_hits_[track] = track_hits_[track] + 1;        // (PISTE's ENV FILTRE on the drums and voices: each note)
     if (track == kDrums) {
@@ -2403,6 +2438,7 @@ EASYDAW_STEP_CODE void Groove::start_key(int track, int row, int page, float vel
         const int cap = pad ? kPadVoices : kPianoVoices, lean = lean_ == 0 ? kRows : lean_ == 1 ? 7 : 5;
         const int own = cap < lean ? cap : lean, every = lean_ > 1 ? 12 : kMelodicBudget;
         int over = sounding + 1 - own, over_all = all + 1 - every, gone = 0;
+        if (repeat_ && (over > 0 || over_all > 0 || !repeat_room(track, row, code))) { send_midi(track, row, step, velocity, page); return; }
         const int full = sounding + 1 - cap, full_all = all + 1 - kMelodicBudget;   // (lean_ takes tails only, never a held note)
         // This track's oldest first: its tails, then (its own cap only) its held notes; the sequencer's before
         // the notes played live on the pads (simon: the live ones come first).
@@ -2574,12 +2610,12 @@ EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, i
     // A free voice, or else the one playing longest: 6 at most (grains cost), the LOOPER's 8 sounds 8.
     int pick = 0;
     SliceVoice *voices = voices_[slot];
-    const int players = mode == kLoop ? kVoicePolyphony : 6;
+    const int players = mode == kLoop ? kVoicePolyphony : kVoicePlayers;
     for (int v = 0; v < players; v++) {
         if (!voices[v].active()) { pick = v; break; }
         if (voices[v].age() > voices[pick].age()) pick = v;
     }
-    if (lean_ > 0 && mode != kLoop) {                    // the processor near full: past 3 at once (2), a tail makes room, never a held one
+    if (lean_ > 0 && mode != kLoop && !repeat_) {                    // the processor near full: past 3 at once (2), a tail makes room, never a held one
         int sounding = 0, tail = -1;
         for (int v = 0; v < players; v++)
             if (voices[v].active()) {
@@ -2587,6 +2623,20 @@ EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, i
                 if (!voices[v].going() && (tail < 0 || voices[v].age() > voices[tail].age())) tail = v;
             }
         if (tail >= 0 && sounding >= (lean_ > 1 ? 2 : 3)) pick = tail;
+    }
+    // A note is two voices at most (simon): the new one and the one before it, ringing on; what is older goes in 10 ms. A pad
+    // held is the one kept. With no voice free, the note's own are taken before another note's.
+    if (mode != kLoop) {
+        const int own = voice_code(track, row, step);
+        const auto same = [&](int v) { return voices[v].active() && voice_pad_[slot][v] == own; };
+        const auto by_hand = [&](int v) { return voice_pad_row_[slot][v] >= 0 && voices[v].going(); };
+        int kept = -1, old = -1;
+        for (int v = 0; v < players; v++)
+            if (same(v) && (kept < 0 || (by_hand(v) != by_hand(kept) ? by_hand(v) : voices[v].age() < voices[kept].age()))) kept = v;
+        for (int v = 0; v < players; v++)
+            if (same(v) && v != kept) voices[v].choke(), old = v;
+        if (voices[pick].active() && kept >= 0) pick = old >= 0 ? old : kept;
+        voice_pad_[slot][pick] = int8_t(own);
     }
     voice_live_[slot] |= uint8_t(1u << pick);            // (mix_voice and update_loops look only at these)
     voices[pick].start(data, length_of, from, to, mode == kLoop ? loop_ratio : enaga::dsp::semitones(semitones),
@@ -3646,13 +3696,13 @@ void Groove::play_filed(int track, uint32_t at) {
         const FiledNote s = filed_[i];
         if (s.track != track || int32_t(s.at - at) > 0) { filed_[kept++] = s; continue; }
         if (s.step >= 0 && kind(track) == kBass && m >= 0 && bass_from_pad_[m]) continue;   // (a pad held since: it wins)
-        arp_gate_ = s.gate, arp_shift_ = s.shift, arp_page_ = s.page, note_long_ = s.longer;
+        arp_gate_ = s.gate, arp_shift_ = s.shift, arp_page_ = s.page, note_long_ = s.longer, repeat_ = s.repeat, left_out_ = false;
         start(track, s.row, s.velocity, s.step);
-        if (s.bass_gate != -2 && m >= 0) bass_gate_left_[m] = s.bass_gate;
+        if (s.bass_gate != -2 && m >= 0 && !left_out_) bass_gate_left_[m] = s.bass_gate;
     }
     filed_count_ = kept;
     starting_at_ = playing_;
-    arp_gate_ = 0, arp_shift_ = 0, arp_page_ = kAnyPage, note_long_ = 1.0f;
+    arp_gate_ = 0, arp_shift_ = 0, arp_page_ = kAnyPage, note_long_ = 1.0f, repeat_ = false;
 }
 // How long the bass's note just started lasts (frames of the mix, -1 until let go): with it, if it waits.
 void Groove::set_bass_gate(int track, int32_t gate) {

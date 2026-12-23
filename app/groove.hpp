@@ -47,6 +47,8 @@ constexpr int kMaxSteps = kSteps * kBars;
 constexpr int kPadVoices = 6;              // notes at once on a pad track (NAPPE, winds...), tails included (simon)
 constexpr int kPianoVoices = 8;            // on a piano track
 constexpr int kKeyVoices = 10;             // each free track's voices: the most notes of one, and two more for the notes hurried away (they fade in 3 to 10 ms)
+constexpr int kVoicePlayers = 6;            // SPLIT's and KEY's sounds at once (grains cost)
+constexpr int kRepeatVoices = 20;          // ECHO MIDI's repeats: only while fewer than this sound on all the tracks (simon: what is played comes first)
 constexpr int kMelodicBudget = 22;         // notes sounding at once on the three free tracks together, at most (the CPU's envelope)
 constexpr int kExtPages = kBars * 3, kExtSteps = kExtPages * kSteps, kStepIds = kMaxSteps + kExtSteps;
 constexpr int step_id(int bar, int sub, int idx) { return sub == 0 ? bar * kSteps + idx : kMaxSteps + (bar * 3 + sub - 1) * kSteps + idx; }
@@ -1796,6 +1798,7 @@ private:
         int32_t shift;                                 // arp_shift_ as it was
         int32_t page;                                  // arp_page_ as it was (MIDI's: the note's page)
         float longer;                                  // note_long_ as it was
+        bool repeat;                                   // one of ECHO MIDI's
     };
     FiledNote filed_[kFiledNotes];
     int filed_count_ = 0;
@@ -2043,6 +2046,11 @@ private:
     };
     Echo echoes_[kTrackCount][4];
     uint8_t echo_next_[kTrackCount] = {};
+    bool repeat_ = false, left_out_ = false;          // the note starting is one of ECHO MIDI's; it found no room
+    static constexpr int kNoCode = 127;
+    bool repeat_room(int track, int row, int code) const;   // (code: a key's note_code, SPLIT's and KEY's voice_code)
+    // What SPLIT's or KEY's voice plays, to know the same note again: SPLIT its pad, KEY its pitch.
+    int voice_code(int track, int row, int step) const { return track == kVoice2 ? note(track, row) + pitch(track, row, step) : row; }
     uint32_t echoing_ = 0;                            // a bit per track with an echo to come
     // VARIATION MIDI: what a step reads of it, once (play_steps); each at 0: the step as written, no dice thrown.
     struct Vary { int ghost, holes, other, human; };
@@ -2286,6 +2294,7 @@ private:
     Later rolls_[kTrackCount * kRows] = {};
     bool rolls_any_ = false;                          // a roll may be under way (run_later reads the table only then)
     int8_t voice_pad_row_[kVoiceTracks][kVoicePolyphony] = {{-1, -1, -1, -1, -1, -1, -1, -1}, {-1, -1, -1, -1, -1, -1, -1, -1}, {-1, -1, -1, -1, -1, -1, -1, -1}};   // the pad (row) holding each voice, -1: none
+    int8_t voice_pad_[2][kVoicePolyphony] = {};      // SPLIT, KEY: what each voice plays (voice_code)
     uint8_t voice_live_[kVoiceTracks] = {};           // a bit per voice of each sampler track that may sound
     struct Arp {                                      // an arpeggio going: the notes held (rows), where it is
         int32_t frames = -1;                          // until the next note (-1: none)

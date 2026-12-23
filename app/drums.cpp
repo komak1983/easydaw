@@ -154,6 +154,9 @@ const Recipe kRecipes[kDrumKits][kSoundCount] = {
     },
 };
 
+// Whether a sound is mostly its body's wave (a kick, a tom, a snare's skin): FORME shapes that wave, at no cost to speak of.
+constexpr bool waved(const Recipe &r) { return r.body > r.res && 2.0f * r.body >= r.noise; }
+
 // Each sound's level, so that any of a family (kicks, snares, hats...) is about as loud as the others on the same pad, and
 // none stands out of its kit (simon, 23 Dec: the TRIANGLE, 8 dB over the cymbals). From their loudness measured, single
 // and repeated; within 2.5 dB left alone. After everything that shapes the sound: its timbre stays.
@@ -333,7 +336,8 @@ void DrumVoice::end_hold() {
     }
 }
 
-// FORME: the hit cut flat at a part of its own level, so a round body turns square and a hiss grainy; as loud as it was.
+// FORME on a sound that is no wave of ours to shape (a hat's hiss, a bar's ring): the hit cut flat at a part of its own level,
+// so it turns grainy; as loud as it was.
 void DrumVoice::square_off(float *x, uint32_t n) {
     const auto higher = [](float a, float b) { return a > b ? a : b; };
     const float top = 0.6f * higher(higher(amp_, noise_amp_), higher(tail_amp_, res_level_[0])), was = form_top_ > 0.0f ? form_top_ : top;
@@ -467,7 +471,8 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
         const float bend_keep = keeps_.bend, body_keep = held ? 1.0f : keeps_.body, click_keep = keeps_.click;
         const float wobble = r.lfo_depth > 0.0f ? 1.0f + r.lfo_depth * sin_turns(lfo_) : 1.0f;   // (a block at a time)
         lfo_ = wrap(lfo_ + r.lfo_hz * float(n) * inv_rate);
-        const float hard = r.wave == 2 ? 1.0f - form_ : timbre_ * 0.7f;   // TIMBRE: towards square; FORME on a square: rounded
+        // TIMBRE: towards square; FORME: all the way there, the wave itself (simon: a setting of the synthesis), on a square: rounded.
+        const float timbred = timbre_ * 0.7f, hard = r.wave == 2 ? 1.0f - form_ : waved(r) && form_ > timbred ? form_ : timbred;
         BodyState b = {pitch_, phase_, phase2_, amp, r.hz * ratio_ * wobble * inv_rate, wobble * inv_rate, hard,
                        r.ratio2, r.level2, bend_keep, body_keep, r.wave == 1, 0.5f - 0.4f * timbre_};
         const bool second = r.level2 > 0.0f;
@@ -557,8 +562,11 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
         // The envelope: a straight attack (a shaker swung), a decay, the clap's bursts and then its tail. In runs,
         // each a plain loop: up to where the attack starts or ends, or the next burst of hands.
         const float level = r.noise * noise_gain_ * velocity_;
-        const float keep = r.claps > 1 && claps_left_ > 0 ? keeps_.hands : held ? 1.0f : keeps_.noise;
-        const float tail_keep = held ? 1.0f : keeps_.tail;
+        // TENUE holds the tone; the noise only where it is the sound itself (a hat, a clap): a snare's wires held were a
+        // burst of hiss over the skin (simon, 23 Dec: "j'ai que du bruit").
+        const bool hiss = held && r.noise > 2.0f * (r.body + r.res);
+        const float keep = r.claps > 1 && claps_left_ > 0 ? keeps_.hands : hiss ? 1.0f : keeps_.noise;
+        const float tail_keep = hiss ? 1.0f : keeps_.tail;
         const uint32_t attack = r.attack_s > 0.0f ? uint32_t(r.attack_s * kRate * shorter) + 1 : 0;
         const uint32_t clap_gap = r.claps > 1 ? uint32_t(r.clap_gap_s * kRate * shorter) + 1 : 0;
         const float per_attack = attack ? 1.0f / float(attack) : 0.0f;
@@ -637,7 +645,7 @@ void DrumVoice::render_add(float *out, uint32_t frames) {
     age_ += frames;
 
     if (lift_ != 1.0f) ramp_lift(body, frames);
-    if (form_ > 0.0f && !(r.wave == 2 && r.body > 0.0f) && n > 0) square_off(body, frames);
+    if (form_ > 0.0f && !waved(r) && n > 0) square_off(body, frames);
     // Driven (TECHNO), DISTO (never louder), the low-pass (FILTRE, ENVELOPPE).
     if (playing_kit_ == 1) { enaga_soft_clip_buffer(body, n, 1.7f); enaga_scale(body, n, 0.8f); }
     if (drive_ > 0.0f && n > 0) {                      // DISTO SON, no louder than without (a soft hat came out 6 dB up)

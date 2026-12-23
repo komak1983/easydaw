@@ -215,6 +215,7 @@ Le troisième étage : ce qui arrive au son après l'instrument. Le menu est **l
 - **SALE** : `LOFI` = jusqu'au milieu une cassette, au-delà une petite radio. `CRUNCH` = une pédale fuzz de guitare : les graves restent propres, le reste est poussé à fond, au même volume (sur la batterie, `ABIME` l'étouffe comme une pile usée).
 - **Batterie** : par défaut les réglages valent pour tout le kit ; **pad tenu** + bouton tourné = ce son seulement.
 - **KEY** : pareil pour `ENVERS`, `DEBUT` et `FIN` : toute la piste, ou **pad tenu** + bouton tourné = ce pad seulement. Tournés ensuite sans pad, `DEBUT` et `FIN` bougent ensemble et chaque pad garde son décalage ; `ENVERS` met tous les pads pareil. Sur `SPLIT` et le `LOOPER`, où chaque pad a son propre son, ces trois-là règlent le dernier pad touché.
+- Tous les autres réglages d'une piste valent pour toute la piste. Si tu en tournes un avec un pad tenu, l'écran le dit : `TOUTE LA PISTE`.
 
 ### L'ordre des effets
 

@@ -1805,6 +1805,16 @@ public:
             mix_turn(t - 16, delta);
         }
     }
+    // What a pad held turns for itself alone: on the drums the notes, the mix and SYNTHESE, on a voice DEBUT FIN ENVERS, on
+    // every line its roll. The rest is one setting for the whole track (its effects are worked out once): turned with
+    // a pad held, the screen says so (simon: the same logic everywhere).
+    bool pad_own(int t) const {
+        return (t >= 20 && t < 25) || (track_ == kDrums && (t < 8 || (t >= 16 && t < 20) || drum_k(t) >= 0 || (t >= kSynthT && t < kModT)));
+    }
+    bool whole_turned() const {
+        return now_ < seen_until_ && seen_target_ >= 0 && seen_owner_ == assign_owner() && !song_owner() && step_held_ < 0 &&
+               pad_held_row() >= 0 && seen_target_ != kEchoTime && !pad_own(seen_target_);
+    }
     // CLR on a group shown: once or twice, its 4's automations; held, the 4 as made.
     void target_clear(int t, bool reset) {
         if (t < 0) return;
@@ -2292,7 +2302,9 @@ public:
             for (int i = 0; own[i]; i++) title[i] = own[i], title[i + 1] = 0;
         }
         canvas.rect(0, 18, 128, 10, 6), canvas.rect(1, 19, 126, 8, 0);   // (a frame, no ground: read better on the unit, simon)
-        if (bank == kBaseBank || bank == kStepBank) {
+        if (whole_turned()) {
+            say_mid(canvas, 64, 20, "TOUTE LA PISTE", 15);
+        } else if (bank == kBaseBank || bank == kStepBank) {
             say_mid(canvas, 64, 20, title, 15);
         } else {
             // The stage (MIDI, SYNTHESE, PISTE, MASTER; a drum held: CE SON), then its menu (simon).
@@ -5874,6 +5886,9 @@ public:
         } else if (now_ < show_until_ && show_until_ == tuned_until_) {   // a pad's note just moved: and how to come back
             say(canvas, 2, 106, shown_, 15);
             say(canvas, 2, 116, "MIDI, A TENU: GAMME", 9);
+        } else if (now_ < show_until_ && whole_turned()) {
+            say(canvas, 2, 106, shown_, 15);
+            say(canvas, 2, 116, "TOUTE LA PISTE", 9);
         } else if (now_ < show_until_) {
             bottom_text(canvas, shown_, 15);
         } else {

@@ -170,6 +170,8 @@ Le micro intégré ne marche qu'avec un casque branché ; sinon, un micro sur l'
 - **Batterie** : `REC` tenu, puis toucher le pad qui prendra le son (2,5 s). Sur cet écran, `CLR` = remettre le son d'origine du pad.
 - **SPLIT, KEY** : pad tenu + `REC` (ou `REC` tenu) enregistre la voix (6 s).
 - **LOOPER** : pad tenu + `REC` enregistre sa boucle ; pendant que la musique joue, voir juste en dessous. `CLR` + pad vide sa boucle, après une question. Les pistes d'un morceau exporté, ou un dossier de WAV, peuvent aussi venir sur ses pads (voir **MORCEAUX**). Pad 8 = **CHANSON** : pad 8 + `REC`, et `REC` encore pour finir.
+- **Le début et la fin** se placent tout seuls : le temps d'hésitation après `REC`, le silence de la fin, les petits chocs de la main ne sont pas joués. Sur `KEY`, rien n'est perdu : `DEBUT` et `FIN` sont posés autour du son, il suffit de les tourner pour retrouver le reste. Au `LOOPER`, musique arrêtée, la boucle part du premier son ; pendant que la musique joue, elle reste calée sur la mesure, silence compris.
+- Les grondements très graves (la main sur l'appareil) sont enlevés du micro intégré, et le niveau est réglé tout seul. Un micro ou un instrument sur INPUT R garde ses graves.
 - **LOOPER, empiler des boucles sur la musique** (lecture lancée) :
   - `REC`, puis toucher un pad vide : l'écran compte (`DANS 3`), la prise part sur le premier temps de la mesure. Un pad touché juste après ce temps compte pour cette mesure.
   - `REC` encore : fini. La boucle tourne toute seule dès la mesure suivante, sur 1, 2 ou 4 mesures (la piste s'allonge s'il le faut). Appuyé trop tôt, la mesure se termine ; un peu trop tard, la mesure d'avant était la dernière. Sans rien faire, elle s'arrête à 4 mesures (16 secondes au plus).

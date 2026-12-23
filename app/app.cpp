@@ -6409,6 +6409,7 @@ private:
         float gain = 0.0f;
         const uint32_t had = groove_.made_length(kLoopSound + row);
         groove_.set_loop_length(row, 0);
+        recorder_.hush();
         const int32_t before = int32_t(sound_start(recorder_.data(), recorder_.length(), false));   // (the time to begin, after REC: simon)
         const uint32_t heard = uint32_t(before) + sound_end(recorder_.data() + before, recorder_.length() - uint32_t(before), false);
         uint32_t n = keep_in_time(recorder_.data(), heard, groove_.loop_frames(row), kLoopMaxFrames, -before, &gain);
@@ -6432,6 +6433,7 @@ private:
         groove_.set_voice_length(0, v);
         shapes_.reset(kRows + v);
         const bool key = groove_.voice_mode(v) == kMelody;
+        recorder_.hush();                              // (the hiss between the words)
         uint32_t n = trim(recorder_.data(), recorder_.length(), groove_.voice_frames(v), kVoiceMaxFrames, key);
         int begin = 0, end = 2 * kFineMax;             // KEY: DEBUT and FIN where the sound begins and ends (simon); the rest stays, for the knobs
         if (key && n > 1) {

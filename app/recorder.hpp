@@ -13,6 +13,33 @@ constexpr uint32_t kRecordMaxFrames = 2u * 48000u + 24000u;   // a drum's sound:
 constexpr uint32_t kVoiceMaxFrames = 6u * 48000u;              // the voice track's: 6 s
 constexpr uint32_t kLoopMaxFrames = 16u * 48000u;              // a LOOPER loop: 4 bars at the slowest tempo (60), 16 s
 
+// The room's hiss lowered where nothing is played (simon: loops piled up, each brings its own): to a fifth (-14 dB), not cut. Decided 10 ms
+// at a time and ahead: open 10 ms before a sound, held 0.1 s, closed over 0.2 s, so neither an attack nor an end is touched.
+class Gate {
+public:
+    static constexpr uint32_t kSees = 1440;            // frames past the one worked on that it needs, to open in time
+    // The sound (x[i & mask], from `from`), and the room's energy a frame (Recorder::room; 0: not known, nothing is done).
+    void begin(const float *x, uint32_t mask, uint32_t from, float room) {
+        x_ = x, mask_ = mask, from_ = from, loud_ = over_ = room * kOver;
+        known_ = 0, heard_ = -kHold - 2, node_ = 0, was_ = next_ = kLow;
+    }
+    void trust(bool on) { loud_ = on ? over_ : 0.0f; }   // (off: open from here on)
+    // n frames in `buf`, `at` after `from` (in order, none again); `there`: how many the sound has so far.
+    void apply(float *buf, uint32_t at, uint32_t n, uint32_t there);
+
+    // Is a sound that loud far enough over the room (30 dB, its peak) for what is under it to be surely the room?
+    static bool clear(float peak, float room) { return room > 0.0f && peak * peak > 1000.0f * room; }
+
+private:
+    static constexpr int kPiece = 480, kHold = 10;
+    static constexpr float kLow = 0.2f, kFall = 0.923f, kOver = 8.0f;   // (9 dB over the room: a sound)
+    void step(uint32_t there);
+    const float *x_ = nullptr;
+    uint32_t mask_ = 0, from_ = 0;
+    float loud_ = 0.0f, over_ = 0.0f, was_ = 1.0f, next_ = 1.0f;     // (the level where piece node_ - 1 begins and ends)
+    int known_ = 0, heard_ = 0, node_ = 0;
+};
+
 class Recorder {
 public:
     enum State : int { kIdle, kWaiting, kRecording, kDone, kRolling };
@@ -52,7 +79,10 @@ public:
     const float *ring() const { return buffer_; }
     uint32_t rolled() const { return length_; }
 
-    void set_no_rumble(bool on) { no_rumble_ = on; }   // the built-in microphone: its lowest sounds left out
+    // How strong the room is, a frame (its energy): the quietest 0.1 s of the last minute or so, a take under way or not. 0: not known.
+    float room() const { return room_; }
+    void hush();                              // kDone: the hiss lowered between the sounds of the recording (Gate)
+    void set_no_rumble(bool on) { no_rumble_ = on; rooms_ = rooms_ + 1; }   // the built-in microphone: its lowest sounds left out
 
     // ---- audio context ----
     void process(const float *in, uint32_t frames);   // in: interleaved stereo, as audio() gets it
@@ -60,6 +90,7 @@ public:
 private:
     __attribute__((always_inline)) inline void take_in(const float *in, uint32_t frames);   // (mono; both inside process(): the sound's code)
     __attribute__((always_inline)) inline void cut_rumble(float *x, uint32_t frames);
+    __attribute__((always_inline)) inline void hear_room(const float *x, uint32_t frames);
     static constexpr uint32_t kPreroll = 480;         // 10 ms kept from before the sound started
     float *buffer_ = nullptr;
     float preroll_[kPreroll] = {};
@@ -68,6 +99,7 @@ private:
     volatile uint32_t arms_ = 0, stops_ = 0, cancels_ = 0;
     volatile uint32_t limit_ = kRecordMaxFrames, quiet_end_ = 24000;
     volatile bool at_once_ = false, rolls_ = false, no_rumble_ = false;
+    volatile uint32_t rooms_ = 0;                     // (another input: the room is another)
     // Audio context writes:
     volatile int state_ = kIdle;
     volatile uint32_t length_ = 0;
@@ -75,7 +107,9 @@ private:
     volatile bool heard_ = false;                     // a sound has come since recording began
     volatile uint32_t arms_seen_ = 0;                 // the arms audio has acted on (written after the rest)
     // Audio context only:
-    float rumble_[2] = {};
+    volatile float room_ = 0.0f;
+    float rumble_[2] = {}, room_sum_ = 0.0f;
+    uint32_t room_count_ = 0, rooms_heard_ = 0;
     uint32_t arms_heard_ = 0, stops_heard_ = 0, cancels_heard_ = 0, quiet_ = 0;
 
 };

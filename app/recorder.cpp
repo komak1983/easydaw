@@ -33,6 +33,55 @@ inline void Recorder::cut_rumble(float *x, uint32_t frames) {
     rumble_[0] = z1, rumble_[1] = z2;
 }
 
+inline void Recorder::hear_room(const float *x, uint32_t frames) {
+    float sum = 0.0f;
+    for (uint32_t i = 0; i < frames; i++) sum += x[i] * x[i];
+    room_sum_ += sum, room_count_ += frames;
+    if (room_count_ < 4800) return;
+    const float now = room_sum_ / float(room_count_), was = room_;
+    room_sum_ = 0.0f, room_count_ = 0;
+    if (rooms_heard_ != rooms_) { rooms_heard_ = rooms_; room_ = 0.0f; return; }
+    if (now < 1e-11f) return;                  // (the input cut: not the room)
+    const float up = was * 1.005f;             // (13 dB a minute: a long note is not the room)
+    room_ = was <= 0.0f || now < up ? now : up;
+}
+
+void Gate::step(uint32_t there) {
+    for (; known_ <= node_ + 1 && uint32_t(known_ + 1) * kPiece <= there; known_++) {
+        float sum = 0.0f;
+        const uint32_t at = from_ + uint32_t(known_) * kPiece;
+        for (uint32_t i = 0; i < uint32_t(kPiece); i++) { const float x = x_[(at + i) & mask_]; sum += x * x; }
+        if (sum >= loud_ * float(kPiece)) heard_ = known_;
+    }
+    was_ = next_;
+    next_ = heard_ >= node_ - kHold ? 1.0f : next_ * kFall > kLow ? next_ * kFall : kLow;
+    if (node_ == 0) was_ = next_;
+    node_++;
+}
+
+void Gate::apply(float *buf, uint32_t at, uint32_t n, uint32_t there) {
+    if (over_ <= 0.0f) return;
+    while (n > 0) {
+        const uint32_t piece = at / kPiece, in = at - piece * kPiece;
+        while (node_ < int(piece) + 2) step(there);
+        const uint32_t m = n < kPiece - in ? n : kPiece - in;
+        const float by = (next_ - was_) * (1.0f / float(kPiece)), g = was_ + by * float(in);
+        if (was_ < 1.0f || next_ < 1.0f)
+            for (uint32_t i = 0; i < m; i++) buf[i] *= g + by * float(i);
+        buf += m, at += m, n -= m;
+    }
+}
+
+void Recorder::hush() {
+    float peak = 0.0f;
+    const uint32_t n = length_;
+    for (uint32_t i = 0; i < n; i++) if (magnitude(buffer_[i]) > peak) peak = magnitude(buffer_[i]);
+    if (!Gate::clear(peak, room_)) return;
+    Gate g;
+    g.begin(buffer_, 0xffffffffu, 0, room_);
+    g.apply(buffer_, 0, n, n);
+}
+
 inline void Recorder::take_in(const float *in, uint32_t frames) {
     if (cancels_ != cancels_heard_) {
         cancels_heard_ = cancels_;
@@ -98,6 +147,7 @@ void Recorder::process(const float *in, uint32_t frames) {
         const uint32_t n = frames < kMost ? frames : kMost;
         for (uint32_t i = 0; i < n; i++) one[i] = 0.5f * (in[2 * i] + in[2 * i + 1]);
         if (no_rumble_) cut_rumble(one, n);    // (always: settled when a take begins)
+        hear_room(one, n);
         take_in(one, n);
         in += 2 * n, frames -= n;
     }

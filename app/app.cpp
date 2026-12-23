@@ -1154,10 +1154,7 @@ public:
         }
         if (t == kMasterCombNote) {                    // NOTE PEIGNE: the note it rings on, by name
             char text[22] = "NOTE PEIGNE: ";
-            const char *n = comb_note_name();
-            int i = 13;
-            for (int j = 0; n[j]; j++) text[i++] = n[j];
-            text[i] = 0;
+            note_name(comb_note(), text + 13);
             show_text(text);
             return;
         }
@@ -1169,10 +1166,8 @@ public:
         }
         show_value(kSongNames[t], song_value(t), song_signed(t));
     }
-    // The note NOTE PEIGNE rings on: the song's NOTE plus its GAMME's degree.
-    const char *comb_note_name() const {
-        return kPitchNames[(song_value(kMasterKey) + groove_.comb_degree()) % 12];
-    }
+    // The note NOTE PEIGNE rings on (MIDI): the song's NOTE plus its GAMME's degree.
+    int comb_note() const { return 48 + song_value(kMasterKey) + groove_.comb_degree(); }
     void song_clear(int t, bool reset) {
         if (t < kMasterAll) {
             groove_.clear_master_movements(t);
@@ -1710,10 +1705,11 @@ public:
         if (step_held_ < 0) last_target_ = t, last_owner_ = assign_owner(), last_one_ = one_drum();
         seen_target_ = t, seen_owner_ = assign_owner(), seen_until_ = now_ + kSeenMs;   // (its picture in the group shown)
         hear_setting();
-        // NOTE PEIGNE (GLOBAL, the GAMME's 8 notes): one notch each.
+        // NOTE PEIGNE (GLOBAL, two octaves of the GAMME): one notch a note, to its last.
         if (song_owner() && t == kMasterCombNote) {
             exact_turn_ = true;
-            song_turn(t, delta > 0 ? 1 : delta < 0 ? -1 : 0);
+            const int last = groove_.comb_notes() - 1, was = song_value(t), at = (was > last ? last : was) + (delta > 0 ? 1 : delta < 0 ? -1 : 0);
+            song_turn(t, (at > last ? last : at < 0 ? 0 : at) - was);
             exact_turn_ = false;
             return;
         }
@@ -1874,7 +1870,8 @@ public:
     void target_range(int t, int *lo, int *hi) const {
         *lo = 0, *hi = kAmountMax;
         if (song_owner()) {
-            if (t < kMasterAll) *lo = kMasterMin[t], *hi = kMasterMax[t];
+            if (t == kMasterCombNote) *hi = groove_.comb_notes() - 1;
+            else if (t < kMasterAll) *lo = kMasterMin[t], *hi = kMasterMax[t];
             else if (t == kSongTempo) *lo = kTempoMin, *hi = kTempoMax;
             else if (t == kSongSwing) *lo = kSwingMin, *hi = kSwingMax;
             else *lo = 1, *hi = 127;
@@ -2027,8 +2024,9 @@ public:
             out[i] = 0;
             return;
         }
-        if (song_owner() && (t == kMasterScale || t == kMasterKey || t == kMasterCombNote)) {
-            const char *n = t == kMasterScale ? kScaleNames[v] : t == kMasterKey ? kPitchNames[v] : comb_note_name();
+        if (song_owner() && t == kMasterCombNote) { note_name(comb_note(), out); return; }
+        if (song_owner() && (t == kMasterScale || t == kMasterKey)) {
+            const char *n = t == kMasterScale ? kScaleNames[v] : kPitchNames[v];
             int i = 0;
             for (; n[i] && i < 15; i++) out[i] = n[i];
             out[i] = 0;

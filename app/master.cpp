@@ -453,16 +453,16 @@ void Comb::process(float *left, float *right, uint32_t frames, int amount, float
     using namespace enaga::dsp;
     // The whole course for the comb (simon: it is far better from 300-400 Hz up): the lows under about 350 Hz (12 dB an
     // octave) always the mix's own, given back clean, so it can be turned up hard with the bass and drums still there.
-    // The knob and the NOTE glided over ~15 ms (simon: it jumped from one value to the next, a small click each).
+    // The knob glided over ~15 ms (simon: it jumped from one value to the next, a small click each).
     const float knob = clamp(float(amount) * (1.0f / 127.0f), 0.0f, 1.0f);
     float target = wet_ + (knob - wet_) * eased(0.1f, frames);
     if (knob <= 0.0f && target < 0.002f) target = 0.0f;
     const float bass_target = 1.0f;
     if (target <= 0.0f && wet_ <= 0.0f) { bass_ = 0.0f, period_ = 0.0f; return; }
-    const float aim = clamp(float(ENAGA_SAMPLE_RATE) / (hz > 1.0f ? hz : 130.8f), 8.0f, float(kLine - 4));
-    period_ = period_ <= 0.0f ? aim : period_ + (aim - period_) * eased(0.15f, frames);
-    const float period = period_;
-    const int whole = int(period);
+    const float aim = clamp(float(ENAGA_SAMPLE_RATE) / (hz > 1.0f ? hz : 130.8f), 16.0f, float(kLine - 4));
+    const float period = period_ <= 0.0f ? aim : period_;
+    period_ = aim;                                       // (another note: crossfaded across this block)
+    const int whole = int(period), whole2 = int(aim);
     const float frac = period - float(whole), from = wet_, step = (target - from) / float(frames);
     const float bass_from = bass_, bass_step = (bass_target - bass_from) / float(frames);
     float *const side[2] = {left, right};
@@ -471,8 +471,10 @@ void Comb::process(float *left, float *right, uint32_t frames, int amount, float
     // swapped for the mix's (loops.ti.c).
     for (int c = 0; c < 2; c++) {
         float st[6] = {from, bass_from, low_dry_[c][0], low_wet_[c][0], low_dry_[c][1], low_wet_[c][1]};
-        const uint32_t at = easydaw_comb(side[c], frames, line_[c], uint32_t(mask), uint32_t(at_), uint32_t(whole), frac, st, step,
-                                         bass_step);
+        const uint32_t at = period == aim
+            ? easydaw_comb(side[c], frames, line_[c], uint32_t(mask), uint32_t(at_), uint32_t(whole), frac, st, step, bass_step)
+            : easydaw_comb_move(side[c], frames, line_[c], uint32_t(mask), uint32_t(at_), uint32_t(whole), frac, st, step,
+                                bass_step, uint32_t(whole2), aim - float(whole2));
         low_dry_[c][0] = st[2], low_wet_[c][0] = st[3], low_dry_[c][1] = st[4], low_wet_[c][1] = st[5];
         if (c == 1) at_ = int(at), wet_ = st[0], bass_ = st[1];
     }

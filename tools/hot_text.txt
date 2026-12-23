@@ -42,6 +42,7 @@ _ZN7easydaw6Groove13track_fx_lateEiPfm
 _ZNK7easydaw6Groove11song_lengthEf
 enaga_sample_player_render
 _ZNK7easydaw6Groove11comb_degreeEv
+_ZNK7easydaw6Groove10comb_scaleEv
 easydaw_drive
 _ZN7easydaw10SliceVoice11robot_blockEPfm
 easydaw_add_offset
@@ -51,7 +52,7 @@ _ZN7easydaw8Recorder7processEPKfm
 _ZN7easydaw9WindVoice4blowEPKfPfmf
 _ZN7easydaw8WideEcho7processEPKfS2_PfS3_m
 _ZN7easydaw6Groove13bass_settingsEi
-comb_near
+easydaw_comb_move
 libgcc.a:_fixunssfsi.o
 easydaw_vinyl
 enaga_ramp_stereo_add
@@ -59,7 +60,6 @@ _ZNK7easydaw6Groove12target_gainsEiPfS1_
 enaga_scale
 enaga_sample_player_start
 _ZN7easydaw6Groove14track_fx_earlyEiPfmb
-comb_far
 easydaw_crush
 _ZN7easydaw9ChipVoice8render24EPfmf
 easydaw_filter2_stereo

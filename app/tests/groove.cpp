@@ -3422,6 +3422,54 @@ void every_check(Checks &t) {
         double moved = 0;
         for (size_t i = 0; i < c0.size(); i++) moved += std::fabs(double(c4[i] - c0[i]));
         t.above("NOTE PEIGNE moves the comb's note", moved / double(c0.size()), 0.002);
+        // Two octaves of the GAMME (simon), up note by note; the first 8 as a song from before version 36 had them.
+        {
+            Groove g;
+            g.init();
+            bool same = true, up = true, tuned = true, whole = true;
+            for (int s = 0; s <= kScalePerso; s++) {
+                g.set_master(kMasterScale, s);
+                const int last = g.comb_notes() - 1;
+                int before = -1;
+                for (int n = 0; n <= last; n++) {
+                    g.set_master(kMasterCombNote, n);
+                    const int d = g.comb_degree();
+                    if (n < 8) same = same && d == g.degree(-1, n);
+                    up = up && d > before, before = d;
+                    bool in = false;
+                    for (int r = 0; r < kRows; r++) in = in || (g.degree(-1, r) - d) % 12 == 0;
+                    tuned = tuned && in;
+                }
+                whole = whole && before == 24;
+                g.set_master(kMasterCombNote, kCombNotes - 1);
+                whole = whole && g.comb_degree() == 24;
+            }
+            t.check("NOTE PEIGNE: the first 8 notes as before", same);
+            t.check("NOTE PEIGNE: each notch higher, on the GAMME", up && tuned);
+            t.check("NOTE PEIGNE: two octaves on every GAMME", whole);
+        }
+        // Another note under a held chord: no click (an octave slid by jumps, five times the ringing's own steps).
+        for (const auto &[from, to] : {std::pair<float, float>{130.81f, 523.25f}, {523.25f, 130.81f}, {130.81f, 261.63f}}) {
+            Comb c;
+            std::vector<double> y;
+            for (int b = 0; b < 750; b++) {
+                float l[128], r[128];
+                for (int i = 0; i < 128; i++) {
+                    double v = 0;
+                    for (double f : {110.0, 220.0, 261.6, 329.6})
+                        for (int h = 1; h < 16; h++) v += std::sin(6.2831853 * f * h * double(b * 128 + i) / 48000.0) / h;
+                    l[i] = r[i] = 0.06f * float(v);
+                }
+                c.process(l, r, 128, 127, b < 375 ? from : to);
+                y.insert(y.end(), l, l + 128);
+            }
+            const auto jag = [&](int a, int b) {
+                double m = 0;
+                for (int i = a * 128; i < b * 128; i++) m = std::max(m, std::fabs(y[i + 1] - 3 * y[i] + 3 * y[i - 1] - y[i - 2]));
+                return m;
+            };
+            t.below("NOTE PEIGNE turned: no click", jag(375, 450) / std::max(jag(300, 375), jag(675, 749)), 1.6);
+        }
     }
     // DUB: its repeats without the lows (simon): a 50 Hz tone echoes far less than a 1 kHz one.
     {

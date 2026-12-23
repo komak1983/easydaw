@@ -274,7 +274,7 @@ On the drums, they set the whole kit; with a pad held, that sound only (`FILTER`
 
 - In `GLOBAL`, touching a `TRK` mutes it (or brings it back), during a solo too.
 - **Solo**, the same in `GLOBAL` and on the sequencer with no menu open: holding a `TRK` = **SOLO**: all the other tracks are muted, and that one is heard, even if it was muted. So a solo is simply a mute of the others. Holding that `TRK` again takes it off: the mutes from before the solo come back, as they were. Holding another `TRK`: you hear only that one. To hear one more track during a solo, unmute it as usual (`TRK` + `PLAY`, or touch its `TRK` in `GLOBAL`). The screen shows `SOLO` and the number of the `TRK`. The muted `TRK`s are white.
-- **At the top, left of the name**, the number of the open track's `TRK` (1 to 7), on all its screens, help on or off.
+- **Top left**, the number of the open track's `TRK` (1 to 7), its icon, then its name; play or stop at the far right. The number is there on all its screens, help on or off.
 - **The 7 small squares** above the volume bar are the 7 tracks, in the order of the `TRK`s: full = heard, empty = muted, a line below = the track open. With the help on, they are at the right of its second line when there is room, and always on the sequencer as soon as a track is muted (`UNMUTED`).
 - In a menu, holding a `TRK` leaves it and does not touch the solo: to adjust in peace, set the solo first, then open the menus.
 - **From any screen**: `TRK` held + `STOP` mutes that track, `TRK` + `PLAY` brings it back (you stay where you are).

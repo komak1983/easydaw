@@ -84,10 +84,16 @@ EASYDAW_STEP_CODE void SliceVoice::start(const float *data, const volatile uint3
         speed_ = ratio_ * 0.5f * still * still;
         cursor_ = reverse ? to : from;
         grain_frames_ = kRate * (0.2f - 0.12f * grain_) * enaga::dsp::clamp(shape.size, 0.25f, 4.0f);   // 200 to 80 ms
-        for (int g = 0; g < kGrains; g++) {
-            new_grain(g);
-            grain_at_[g] = float(g) * grain_frames_ / float(kGrains);
-        }
+        start_grains();
+    }
+    grains_on_ = 1.0f;
+}
+
+// The four grains anew, a quarter of a grain apart.
+void SliceVoice::start_grains() {
+    for (int g = 0; g < kGrains; g++) {
+        new_grain(g);
+        grain_at_[g] = float(g) * grain_frames_ / float(kGrains);
     }
 }
 
@@ -213,8 +219,12 @@ float SliceVoice::read(float at) const {
 
 void SliceVoice::new_grain(int g) {
     grain_at_[g] = 0.0f;
-    grain_from_[g] = cursor_ + grain_dir_ * hand_want_ + cloud_ * 0.12f * kSoundRate * random();   // (SCRATCH: from where the hand is); up to 120 ms either way
-    grain_rate_[g] = grain_dir_ * ratio_ * enaga::dsp::semitones(cloud_ * scatter_ * random());   // up to `scatter` semitones off
+    const float from = cursor_ + grain_dir_ * hand_want_ + cloud_ * 0.12f * kSoundRate * random();   // (SCRATCH: from where the hand is); up to 120 ms either way
+    const float rate = grain_dir_ * ratio_ * enaga::dsp::semitones(cloud_ * scatter_ * random());   // up to `scatter` semitones off
+    // Whole within the sound: past an end, it read the same few frames again block after block, a crackle at each.
+    const float top = float(*length_) - 2.0f, span = grain_frames_ * rate, low = span < 0.0f ? -span : 0.0f, high = span > 0.0f ? top - span : top;
+    const float in = from > high ? high : from;
+    grain_from_[g] = in < low ? low : in, grain_rate_[g] = rate;
 }
 
 // Grains (NUAGE): a block at a time, each grain its own short loop with its state in locals (no window computed per
@@ -233,7 +243,16 @@ void SliceVoice::render_grains(float *out, uint32_t frames) {
     while (done < frames && active_) {
         const uint32_t n = frames - done < ENAGA_BLOCK_FRAMES ? frames - done : ENAGA_BLOCK_FRAMES;
         float buf[ENAGA_BLOCK_FRAMES] = {}, spare[ENAGA_BLOCK_FRAMES];   // (spare: the player's other side, unused)
-        for (int g = 0; g < kGrains; g++) {
+        // SCRATCH comes first (simon): the grains fade out in 80 ms under the hand, back in over 0.3 s once it lets go or stays
+        // still. Silent, they cost nothing.
+        const bool hand = (hand_ || hand_want_ != 0.0f) && end_ - start_ >= 1024.0f, aside = hand && (hand_ != 2 && hand_slow_ < 4800);
+        const float on_was = grains_on_;
+        if (on_was < 1.0f || aside) {
+            const float to = aside ? on_was - float(n) * (1.0f / 1920.0f) : on_was + float(n) * (1.0f / 7200.0f);
+            grains_on_ = to < 0.0f ? 0.0f : to > 1.0f ? 1.0f : to;
+            if (on_was == 0.0f && grains_on_ > 0.0f) start_grains();
+        }
+        for (int g = 0; g < kGrains && (on_was > 0.0f || grains_on_ > 0.0f); g++) {
             uint32_t i = 0;
             while (i < n) {
                 if (grain_at_[g] >= gf) new_grain(g);
@@ -261,6 +280,11 @@ void SliceVoice::render_grains(float *out, uint32_t frames) {
                 i += m;
             }
         }
+        if (on_was < 1.0f || grains_on_ < 1.0f) {
+            const float by = (grains_on_ - on_was) / float(n);
+            for (uint32_t i = 0; i < n; i++) buf[i] *= on_was + by * float(i);
+        }
+        if (hand) hand_over_grains(buf, n);
         // The cursor: on through the sound (it waits near the end while the note is held).
         if (grain_dir_ > 0.0f) {
             const float last = held ? (end - reach > start_ ? end - reach : start_) : end;
@@ -543,6 +567,39 @@ EASYDAW_SMALL_CODE void SliceVoice::render_hand(float *out, uint32_t frames) {
         if (hand_ == 0) break;
     }
     if (hand_ == 0 && frames > 0 && active_) hand_want_ = 0.0f, render_body(out, frames);
+}
+
+// SCRATCH on a sound in grains: the sound itself under the hand, added to what is left of the grains, from the place they are
+// at. It starts and stops still, so silent; let go, it fades in 30 ms as the grains come back where they were.
+EASYDAW_SMALL_CODE void SliceVoice::hand_over_grains(float *buf, uint32_t n) {
+    static_assert(ENAGA_BLOCK_FRAMES <= 256, "a block of it on the stack");
+    const float top = float(*length_) - 2.0f, hi = end_ < top ? end_ : top;
+    if (!hand_) {
+        const float at = cursor_ < hi ? cursor_ : hi;
+        hand_ = 1, hand_at_ = at < 0.0f ? 0.0f : at, hand_speed_ = hand_gain_ = 0.0f, hand_mix_ = 1.0f, hand_still_ = hand_slow_ = 0;
+        hand_from_ = hand_at_ - grain_dir_ * hand_want_;
+    }
+    if (hand_want_ != 0.0f) {
+        if (hand_ == 2) hand_ = 1, hand_from_ = hand_at_ - grain_dir_ * hand_want_, hand_slow_ = 0;
+        hand_last_ = hand_want_, hand_still_ = 0;
+    } else {
+        hand_still_ += n;                      // (going through 0 is no letting go: 60 ms there is)
+        if (hand_still_ > 1440) hand_ = 2;
+    }
+    float to = hand_from_ + grain_dir_ * hand_last_;
+    to = to < 0.0f ? 0.0f : to > hi ? hi : to;
+    float at[ENAGA_BLOCK_FRAMES], own[ENAGA_BLOCK_FRAMES], state[2] = {hand_at_, hand_speed_};
+    easydaw_hand_pull(at, n, state, to, 1.0f / 600.0f, 8.0f);
+    hand_at_ = state[0], hand_speed_ = state[1];
+    const float power = hand_speed_ * hand_speed_, mix = hand_ == 2 ? hand_mix_ - float(n) * (1.0f / 720.0f) : hand_mix_ + float(n) * (1.0f / 240.0f);
+    hand_mix_ = mix < 0.0f ? 0.0f : mix > 1.0f ? 1.0f : mix;
+    const float gain = hand_mix_ * power / (power + 0.02f);
+    hand_slow_ = power < 0.005f ? hand_slow_ + n : 0;
+    constexpr float kLevel = 1.7f;             // (over the grains' half: about as loud as they are, four at once)
+    easydaw_hand_read(own, data_, at, n, 0.0f, hi, 0.0f, top, kLevel * hand_gain_, kLevel * (gain - hand_gain_) / float(n));
+    hand_gain_ = gain;
+    enaga_add(buf, own, int(n));
+    if (hand_mix_ <= 0.0f) hand_ = 0, hand_slow_ = 0;
 }
 
 // LOOPER: round and round from start_ to end_ (backwards when reversed) until let go, then a 30 ms fade.

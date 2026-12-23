@@ -111,6 +111,8 @@ _ZN7easydaw9BassVoice12render_synthEPfm
 easydaw_sub
 _ZN7easydaw6Groove9mix_trackEiPfS1_m
 _ZN7easydaw10SliceVoice13render_grainsEPfm
+_ZN7easydaw10SliceVoice16hand_over_grainsEPfm
+_ZN7easydaw10SliceVoice12start_grainsEv
 flange_far2
 enaga_mix_product
 easydaw_bow

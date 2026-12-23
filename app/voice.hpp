@@ -159,6 +159,11 @@ private:
     float hand_want_ = 0.0f, hand_last_ = 0.0f, hand_at_ = 0.0f, hand_speed_ = 0.0f, hand_from_ = 0.0f, hand_gain_ = 1.0f, hand_mix_ = 0.0f;
     uint32_t hand_still_ = 0;
     void render_hand(float *out, uint32_t frames);
+    // SCRATCH over GRAIN: how much of the grains is heard (they step aside for the hand), how long the hand has been still.
+    float grains_on_ = 1.0f;
+    uint32_t hand_slow_ = 0;
+    void hand_over_grains(float *buf, uint32_t n);
+    void start_grains();
     float level_was_ = -1.0f;                  // its VOLUME as last heard, while it changes (-1: it doesn't)
     float was_from_ = 0.0f, was_to_ = -1.0f;   // its DEBUT and FIN as last heard, when just moved (was_to_ -1: not)
     void read_loop(float *buf, uint32_t n, float lo, float hi, float *pos_io, float *fade_io, float fall, float level) const;

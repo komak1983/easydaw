@@ -274,6 +274,7 @@ Sur la batterie, ils règlent tout le kit ; pad tenu, ce son seulement (`FILTRE`
 
 - Sur `GLOBAL`, toucher un `TRK` la rend muette (ou la remet), pendant un solo aussi.
 - **Solo**, pareil sur `GLOBAL` et sur le séquenceur sans menu ouvert : tenir un `TRK` = **SOLO** : toutes les autres pistes deviennent muettes, et celle-là s'entend, même si elle était muette. Un solo est donc un simple mute des autres. Tenir encore ce `TRK` l'enlève : les pistes muettes d'avant le solo reviennent, comme elles étaient. Tenir un autre `TRK` : on n'entend plus que lui. Pour entendre une piste de plus pendant un solo, remets-la comme d'habitude (`TRK` + `PLAY`, ou toucher son `TRK` sur `GLOBAL`). L'écran montre `SOLO` et le numéro du `TRK`. Les `TRK` muets sont blancs.
+- **En haut à gauche**, le numéro du `TRK` de la piste ouverte (1 à 7), son icône, puis son nom ; lecture ou arrêt tout à droite. Le numéro est là sur tous ses écrans, aide allumée ou non.
 - **Les 7 petits carrés** au-dessus de la barre de volume sont les 7 pistes, dans l'ordre des `TRK` : plein = on l'entend, vide = muette, un trait dessous = la piste ouverte. Avec l'aide allumée, ils sont à droite de sa deuxième ligne quand il y a la place, et toujours sur le séquenceur dès qu'une piste est muette (`ON ENTEND`).
 - Dans un menu, tenir un `TRK` en sort, sans toucher au solo : pour régler tranquillement, mets d'abord le solo, puis ouvre les menus.
 - **De n'importe quel écran** : tenir un `TRK` + `STOP` coupe cette piste, `TRK` + `PLAY` la remet (on reste où l'on est).

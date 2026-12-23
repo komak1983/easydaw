@@ -373,6 +373,16 @@ void tall_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey)
     }
 }
 
+// A TRK pad's number, 1 to 7, as tall as tall_text, 5 wide (drawn apart: tall_text keeps one name only).
+void tall_number(enaga::Canvas &canvas, int x, int y, int n, uint8_t grey) {
+    static const uint8_t kRows7[7][7] = {{4, 12, 4, 4, 4, 4, 14}, {14, 17, 1, 2, 4, 8, 31}, {31, 2, 4, 2, 1, 17, 14}, {2, 6, 10, 18, 31, 2, 2},
+                                         {31, 16, 30, 1, 1, 17, 14}, {6, 8, 16, 30, 17, 17, 14}, {31, 1, 2, 4, 8, 8, 8}};
+    if (n < 1 || n > 7) return;
+    for (int j = 0; j < 13; j++)
+        for (int i = 0; i < 5; i++)
+            if (kRows7[n - 1][j < 7 ? j / 2 : (j + 1) / 2] >> (4 - i) & 1) canvas.pixel(x + i, y + j, grey);
+}
+
 // Small pictures, a row of text each ('#' lit), for those who don't read yet: the tracks (11 by 11) and the
 // settings pages (9 by 9).
 constexpr int kIconSize = 11, kPageIconSize = 9;
@@ -5814,8 +5824,11 @@ public:
         }
         return int32_t(band_back_at_ - now_) > 0;
     }
-    int band_line(enaga::Canvas &canvas, int x, int y, const char *text) {   // (returns where it ends)
+    int band_line(enaga::Canvas &canvas, int x, int y, const char *text, int most = 128) {   // (returns where it ends)
         const char *s = tr(text);
+        int wide = x;                                  // too long for `most`: its gaps half as wide
+        for (int i = 0; s[i] && i < 21; i++) wide += 6;
+        const int gap = wide > most ? 3 : 6;
         bool key = true;
         for (int i = 0; s[i] && i < 21; i++, x += 6) {
             const char c = s[i];
@@ -5823,10 +5836,10 @@ public:
                 int j = i + 1;
                 while (s[j] == ' ') j++;
                 while (s[j] && s[j] != ' ' && s[j] != ':' && !press_sign(s[j])) j++;
-                key = s[j] && s[j] != ' ';
+                key = s[j] && s[j] != ' ', x += gap - 6;
                 continue;
             }
-            if (c == ':') { key = false; continue; }
+            if (c == ':') { key = false, x += gap - 6; continue; }
             if (press_sign(c)) { x += press_mark(canvas, x, y, c) - 6, key = false; continue; }   // (- 6: the loop's own step)
             if (c == '~') continue;
             const uint8_t grey = key ? 15 : 9;
@@ -5845,7 +5858,11 @@ public:
     }
     void draw_band(enaga::Canvas &canvas, const Band &b, bool held, bool playing) {
         canvas.rect(0, 0, 128, 16, 0);
-        band_line(canvas, 1, 1, b.one);
+        // The track's number (simon: always there, clear), in its own box at the left; not in GLOBAL nor the songs, no track there.
+        const bool numbered = mode_ != kOverview && mode_ != kSongs;
+        const int x = numbered ? 8 : 1;
+        if (numbered) canvas.rect(0, 0, 7, 16, 15), tall_number(canvas, 1, 1, trk_number(track_) - '0', 0);
+        band_line(canvas, x, 1, b.one, 117);
         int end = 128;                                 // where the second line ends: the tracks after it, if there is room
         const bool solo = (mode_ == kPlaying || mode_ == kOverview) && !held && groove_.solo() >= 0;
         if (solo && !bank_shown()) {                   // the grid or GLOBAL, a SOLO on: how to end it, in place of the second line
@@ -5855,19 +5872,19 @@ public:
             for (; s[n] && n < 21; n++) two[n] = s[n];
             two[n] = 0;
             two[3] = trk_number(groove_.solo());
-            band_line(canvas, 1, 9, two);
+            band_line(canvas, x, 9, two);
         } else if (mode_ == kPlaying && !held && !bank_shown() && groove_.mutes().now != 0) {   // some tracks muted: who is heard (GLOBAL shows it)
-            say(canvas, 1, 9, "ON ENTEND", 9);
-            end = 55;
-        } else end = band_line(canvas, 1, 9, b.two);
+            say(canvas, x, 9, "ON ENTEND", 9);
+            end = x + 54;
+        } else end = band_line(canvas, x, 9, b.two);
         if (held) return;
         if (track_ == kDrums && mode_ == kPlaying && bank_shown() && step_held_ < 0) {   // the band hides the track: one drum, or the kit
             char name[10] = {};
             const char *whole = drum_or_kit();
             int n = 0;
             for (; whole[n] && n < 8; n++) name[n] = whole[n];
-            canvas.rect(126 - 6 * n, 8, 2 + 6 * n, 9, 15);
-            canvas.text(127 - 6 * n, 9, name, 0);
+            canvas.rect(127 - 6 * n, 8, 1 + 6 * n, 9, 15);
+            canvas.text(128 - 6 * n, 9, name, 0);
             end = 128;
         }
         const bool strip = end <= 90 && !solo && mode_ != kOverview;
@@ -5925,24 +5942,24 @@ public:
         if (export_state_ != 0 || live_armed_) {           // recording: a blinking dot; armed (FUNC + REC): a ring
             static const uint8_t kDisc[11] = {3, 7, 9, 11, 11, 11, 11, 11, 9, 7, 3}, kHole[7] = {3, 5, 7, 7, 7, 5, 3};
             if (export_state_ == 0 || (now_ / 400) % 2)
-                for (int y = 0; y < 11; y++) canvas.rect(2 + (11 - kDisc[y]) / 2, 3 + y, kDisc[y], 1, 15);
+                for (int y = 0; y < 11; y++) canvas.rect(115 + (11 - kDisc[y]) / 2, 3 + y, kDisc[y], 1, 15);
             if (export_state_ == 0)
-                for (int y = 0; y < 7; y++) canvas.rect(2 + (11 - kHole[y]) / 2, 5 + y, kHole[y], 1, 0);
+                for (int y = 0; y < 7; y++) canvas.rect(115 + (11 - kHole[y]) / 2, 5 + y, kHole[y], 1, 0);
         } else if (playing) {
-            for (int i = 0; i < 7; i++) canvas.rect(2 + i, 2 + i, 1, 13 - 2 * i, 15);   // a triangle
+            for (int i = 0; i < 7; i++) canvas.rect(117 + i, 2 + i, 1, 13 - 2 * i, 15);   // a triangle
         } else {
-            canvas.rect(2, 3, 11, 11, 15);                                              // a square
+            canvas.rect(115, 3, 11, 11, 15);                                              // a square
         }
         if (global || tempo) {
             char bpm[16];
             label(bpm, "", tempo_, false);
-            big_text(canvas, 14, 1, bpm, 15, 2);
-            if (!global) { say(canvas, 56, 5, "TEMPO", 15); return; }
+            big_text(canvas, 1, 1, bpm, 15, 2);
+            if (!global) { say(canvas, 43, 5, "TEMPO", 15); return; }
         }
-        const int box = global ? 65 : 31;
+        const int box = global ? 52 : 21, end = 113;    // (play or stop at the far right; the track: its number, its icon, its name, simon)
         if (!global) {
-            icon(canvas, 17, 3, track_icon(groove_.kind(track_)), kIconSize, 15);
-            if (recording_ && (now_ / 250) % 2) canvas.rect(17, 3, kIconSize, kIconSize, 15);   // REC: the icon blinks
+            icon(canvas, 9, 3, track_icon(groove_.kind(track_)), kIconSize, 15);
+            if (recording_ && (now_ / 250) % 2) canvas.rect(9, 3, kIconSize, kIconSize, 15);   // REC: the icon blinks
         }
         const bool hushed = !global && groove_.silent(track_);
         const bool solo = groove_.solo() >= 0;   // (this track's or another's: the number says)
@@ -5953,43 +5970,45 @@ public:
                   : step_page_ < 0 ? "EDITION" : step_page_ == 0 ? "NOTE" : step_page_ == 1 ? "REPETE" : step_page_ == 2 ? "LIGNE" : "MESURE";
         if (!global && drum_shown()) title = row_name(selected_[kDrums]);   // one drum being set: its name, not the kit's
         const uint8_t ink = hushed ? 15 : 0, under = hushed ? 4 : 15;
-        canvas.rect(box, 0, 128 - box, 16, under);
+        canvas.rect(box, 0, end - box, 16, under);
+        if (!global) canvas.rect(0, 0, 8, 16, under);
         if (global) {
-            if (solo) solo_sign(canvas, 126, 1, 0, 15);
-            else say_mid(canvas, 97, 2, title, ink);
+            if (solo) solo_sign(canvas, 111, 1, 0, 15);
+            else say_mid(canvas, 82, 2, title, ink);
             float l, r;
             groove_.take_master(&l, &r);
-            volume_bar(canvas, 69, 55, groove_.volume(), kVolumeMax, l > r ? l : r, ink, under);
-            if (chip_) draw_chip(canvas, 117, 0, ink, under);
+            volume_bar(canvas, 55, 55, groove_.volume(), kVolumeMax, l > r ? l : r, ink, under);
+            if (chip_) draw_chip(canvas, solo ? 67 : 102, 0, ink, under);
         } else {
             char name[10] = {};                            // (9 letters)
             const char *whole = tr(title);
-            for (int i = 0, n = solo ? (127 - kSoloWide - 34) / 6 : 9; whole[i] && i < n && i < 9; i++) name[i] = whole[i];
-            tall_text(canvas, 34, 1, name, ink);
+            for (int i = 0, n = solo ? (112 - kSoloWide - 23) / 6 : 9; whole[i] && i < n && i < 9; i++) name[i] = whole[i];
+            tall_number(canvas, 1, 1, trk_number(track_) - '0', ink);   // (simon: its TRK pad, always, at the left of its name)
+            tall_text(canvas, 23, 1, name, ink);
             float l, r;
             groove_.take_meters(track_, &l, &r);
             const float m = l > r ? l : r, g = groove_.track_gain(track_);   // (the sound before the volume: the bar's length says that)
             const int v = groove_.mix_now(track_, kMixVolume);
             const bool turned = volume_track_ == track_ && int32_t(volume_until_ - now_) > 0;
-            if (!turned) track_strip(canvas, 92, 1, ink, under);
+            if (!turned) track_strip(canvas, 78, 1, ink, under);
             if ((hushed || solo) && !turned) {
-                int left = 99;
-                if (solo) left = solo_sign(canvas, 126, 8, ink, under, 8);
-                else canvas.rect(99, 8, 27, 8, ink), say(canvas, 101, 9, "MUET", under);
+                int left = 85;
+                if (solo) left = solo_sign(canvas, 112, 8, ink, under, 8);
+                else canvas.rect(85, 8, 27, 8, ink), say(canvas, 87, 9, "MUET", under);
                 if (chip_) draw_chip(canvas, left - 11, 3, ink, under);
             } else {
-                volume_bar(canvas, 92, 33, v, kTrackVolumeMax, g > 1e-3f ? m / g : 0.0f, ink, under);
-                if (chip_ && !turned) draw_chip(canvas, 81, 0, ink, under);
+                volume_bar(canvas, 78, 34, v, kTrackVolumeMax, g > 1e-3f ? m / g : 0.0f, ink, under);
+                if (chip_ && !turned) draw_chip(canvas, 67, 0, ink, under);
                 if (turned) {                          // (simon: the number only then, small, the name staying)
                     static const uint8_t kVol[5] = {0xAE, 0xAA, 0xAA, 0xAA, 0x4E};   // V, O; L below
                     for (int y = 0; y < 5; y++) {
                         for (int x = 0; x < 3; x++) {
-                            if (kVol[y] & (0x80 >> x)) canvas.pixel(92 + x, 2 + y, ink);
-                            if (kVol[y] & (0x08 >> x)) canvas.pixel(96 + x, 2 + y, ink);
+                            if (kVol[y] & (0x80 >> x)) canvas.pixel(78 + x, 2 + y, ink);
+                            if (kVol[y] & (0x08 >> x)) canvas.pixel(82 + x, 2 + y, ink);
                         }
-                        canvas.rect(100, 2 + y, y == 4 ? 3 : 1, 1, ink);
+                        canvas.rect(86, 2 + y, y == 4 ? 3 : 1, 1, ink);
                     }
-                    tiny_number(canvas, 125, 2, v, ink);
+                    tiny_number(canvas, 111, 2, v, ink);
                 }
             }
         }

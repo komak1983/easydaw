@@ -3099,6 +3099,12 @@ static __attribute__((noinline)) void overdrive(float *x, uint32_t n, float *mem
     easydaw_overdrive(x, n, mem, set, sums);           // (loops.ti.c)
 }
 
+// (the knob moves: the last block's curve, its state left alone)
+static __attribute__((noinline)) void overdrive_was(float *x, uint32_t n, const float *mem_now, float amount, float drive, float gain, bool half) {
+    float mem[2] = {mem_now[0], mem_now[1]}, spare[2] = {0.0f, 0.0f};
+    overdrive(x, n, mem, spare, amount, drive, gain, 0.0f, half);
+}
+
 void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const TrackTone *tt, int parts) {
     const int slot = tone_slot(t);
     if (slot < 0) return;
@@ -3156,8 +3162,7 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const Tra
         if (fresh) st.d_gain = 1.0f / drive, st.d_in = st.d_out = 0.0f;
         if (fresh || moving) copy_sound(before, mono, n);
         if (moving) {
-            float mem[2] = {st.d_mem[0], st.d_mem[1]}, spare[2] = {0.0f, 0.0f};
-            overdrive(before, n, mem, spare, st.d_amt, st.d_drive, st.d_gain, 0.0f, half);
+            overdrive_was(before, n, st.d_mem, st.d_amt, st.d_drive, st.d_gain, half);
             if (drive > st.d_drive) st.d_gain *= st.d_drive / drive;   // (pushed harder: not louder while its level is measured again)
         }
         float want = st.d_out > 1e-6f ? st.d_in / st.d_out : 1.0f / drive;
@@ -3595,32 +3600,44 @@ int Groove::ring_midi(int v) const {
 // a robot's. Under 90 Hz it stays as it is; the two parts keep the same energy together. 24 kHz. Nothing done at 0.
 void Groove::ring(int s, float *mono, uint32_t n) {
     Ring &r = ring_[s];
-    const int step = played_step_[kDrums][s];
-    const float to = float(strip_at(kDrums, kDrumRing + s * 2, step)) * (1.0f / float(kSoundMax));
-    if (to == 0.0f && r.amount < 0.001f) {
-        r.amount = 0.0f, r.note = -1;
-        return;
-    }
-    const int note = strip_at(kDrums, kDrumRing + s * 2 + 1, step);
-    if (note != r.note || --r.wait < 0) {              // (looked at again now and then: the song's GAMME may have moved)
-        if (r.note < 0) r.phase = 0.25f, r.low = mono[0];
-        r.note = int16_t(note), r.wait = 200;
-        r.inc = 440.0f / 24000.0f * enaga::dsp::exp2(float(ring_midi(note) - 69) * (1.0f / 12.0f));
-    }
-    const float from = r.amount, dry = 1.0f - from, dry_to = 1.0f - to;
-    const float wet = enaga::dsp::sqrt(2.0f * (1.0f - dry * dry)), wet_to = enaga::dsp::sqrt(2.0f * (1.0f - dry_to * dry_to));
-    const float inv = 1.0f / float(n);
-    const float set[6] = {dry, (dry_to - dry) * inv, wet, (wet_to - wet) * inv, r.inc, 0.0233f};
-    r.amount = to;
+    keep_moves(s);
+    const int amount = r.moves[2] != kNoMovement ? r.moves[2] : strip_val_[strip_lane(kDrums, kDrumRing) + s * 2];
+    if (amount == 0 && !r.on) return;
+    const int note = r.moves[3] != kNoMovement ? r.moves[3] : strip_val_[strip_lane(kDrums, kDrumRing) + s * 2 + 1];
+    const float dry = r.dry, wet = r.wet;
+    if (amount != r.amount || note != r.note || --r.wait < 0) ring_set(r, amount, note, mono[0]);
+    const float inv = 1.0f / float(n), set[6] = {dry, (r.dry - dry) * inv, wet, (r.wet - wet) * inv, r.inc, 0.0233f};
     easydaw_ring_mod(mono, n, &r.low, &r.phase, set);   // (loops.ti.c)
+    r.on = amount != 0;
+}
+// (worked out when it changes, and now and then: the song's GAMME may have moved)
+EASYDAW_STEP_CODE void Groove::ring_set(Ring &r, int amount, int note, float first) {
+    if (!r.on) r.phase = 0.25f, r.low = first;
+    r.amount = int8_t(amount), r.note = int8_t(note), r.wait = 200;
+    r.dry = 1.0f - float(amount) * (1.0f / float(kSoundMax));
+    r.wet = enaga::dsp::sqrt(2.0f * (1.0f - r.dry * r.dry));
+    r.inc = 440.0f / 24000.0f * enaga::dsp::exp2(float(ring_midi(note) - 69) * (1.0f / 12.0f));
+}
+
+// The steps' FLANGER and ANNEAU under the drum playing, kept at its hit: the pattern's tables are read again only for a hit
+// the playhead has left (they were 30 lines of the cache, every block).
+void Groove::keep_moves(int s) {
+    Ring &r = ring_[s];
+    const int step = played_step_[kDrums][s];
+    if (step == r.step && step != col_head_) return;
+    r.step = int16_t(step);
+    const int k[4] = {kDrumFlange + s * 2, kDrumFlange + s * 2 + 1, kDrumRing + s * 2, kDrumRing + s * 2 + 1};
+    for (int i = 0; i < 4; i++) r.moves[i] = int8_t(strip_movement(kDrums, k[i], step));
 }
 
 // A drum's FLANGER (pad held, D SALE): its sound fed back after 0.3 to 10 ms (TEMPS FLANG), the more the closer to
 // ringing; time and feedback glide, so turning it sweeps like a flanger. Off at 0 (nothing done once it has died out).
 void Groove::flanger(int s, float *mono, uint32_t n, bool half) {
-    const int step = played_step_[kDrums][s];
-    flange(s, float(strip_at(kDrums, kDrumFlange + s * 2, step)) * (0.93f / float(kSoundMax)),
-           (16.0f + float(strip_at(kDrums, kDrumFlange + s * 2 + 1, step)) * (464.0f / float(kSoundMax))) * (half ? 0.5f : 1.0f), mono, n);
+    const Ring &r = ring_[s];                          // (keep_moves: just read by ring())
+    const int lane = strip_lane(kDrums, kDrumFlange) + s * 2;
+    const int feed = r.moves[0] != kNoMovement ? r.moves[0] : strip_val_[lane], time = r.moves[1] != kNoMovement ? r.moves[1] : strip_val_[lane + 1];
+    flange(s, float(feed) * (0.93f / float(kSoundMax)),
+           (16.0f + float(time) * (464.0f / float(kSoundMax))) * (half ? 0.5f : 1.0f), mono, n);
 }
 
 // The feedback itself (i: a drum, or kSoundCount + a free track's slot). i2, right: a second side fed back the same

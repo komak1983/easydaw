@@ -1968,7 +1968,15 @@ private:
     StripState strip_state_[kTrackCount + 1];        // a track each (the drums: their left; the last: their right)
     enaga::dsp::Tape lofi_[kTrackCount];             // LOFI: Enaga's tape (stereo: the drums' kit both sides in one)
     float strip_late_[kTrackCount][1024] = {};
-    struct Ring { float amount = 0.0f, low = 0.0f, phase = 0.0f, inc = 0.0f; int16_t note = -1, wait = 0; };   // a drum's ANNEAU: gliding; its note as last worked out
+    // A drum's ANNEAU (its amount and note as last worked out), and the movements of its step (FLANGER's two, ANNEAU's two).
+    struct Ring {
+        float dry = 1.0f, wet = 0.0f, low = 0.0f, phase = 0.0f, inc = 0.0f;
+        int16_t wait = 0, step = -2;
+        int8_t amount = 0, note = -1, moves[4] = {kNoMovement, kNoMovement, kNoMovement, kNoMovement};
+        bool on = false;
+    };
+    void keep_moves(int s);
+    void ring_set(Ring &r, int amount, int note, float first);
     Ring ring_[kSoundCount];
     struct Flange { float time = 0.0f, feed = 0.0f; uint32_t at = 0; };   // a drum's FLANGER: gliding, where it writes
     Flange flange_[int(kSoundCount) + int(kTrackCount) + 1];       // the 8 drums, then a track each (+ the drums' right)

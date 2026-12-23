@@ -17,7 +17,7 @@ const Named kNamed[] = {
     {"COMPRESS", kPicComp}, {"POMPE", kPicPump}, {"PUNCH", kPicPunch}, {"HACHE", kPicChop}, {"AUTOPAN", kPicPan},
     {"VIBRATO", kPicVibrato}, {"VAGUE", kPicVibrato}, {"TREMOLO", kPicTremolo}, {"OCTAVE", kPicOctave}, {"OCTAVE +", kPicOctave}, {"BITS", kPicCrush}, {"ECHANT", kPicCrunch}, {"FLOU", kPicBlur},
     {"ATTAQUE", kPicAttack}, {"RELACHE", kPicRelease}, {"REV TAILLE", kPicRoom}, {"DUB", kPicDub}, {"PEIGNE", kPicComb},
-    {"BEGAIE", kPicStutter}, {"ROBOT", kPicRobot}, {"UNISSON", kPicUnison}, {"GRAIN SON", kPicGrain}, {"NUAGE SON", kPicCloud}, {"CHUTE HAUTEUR", kPicFall}, {"SCRATCH", kPicScratch},
+    {"BEGAIE", kPicStutter}, {"ROBOT", kPicRobot}, {"UNISSON", kPicUnison}, {"GRAIN SON", kPicGrain}, {"NUAGE SON", kPicCloud}, {"CHUTE HAUTEUR", kPicFall}, {"SCRATCH", kPicScratch}, {"ANNEAU", kPicRing},
     {"FORME", kPicWave}, {"LARGEUR ONDE", kPicWave}, {"SYNC", kPicSync}};
 
 // Sine, a turn = 256: -127 to 127.
@@ -390,6 +390,15 @@ void draw_picture(enaga::Canvas &canvas, Picture pic, int x, int y, int w, int h
             p.box(i, m - up, 1, 2 * up + 1, (i > from) != (i > at) ? p.ink : p.faint);
         }
         p.box(at - 1, 0, 3, high, p.ink);
+        break;
+    }
+    case kPicRing: {                                   // a hit cut into even beads by a note (b: higher, closer beads)
+        const int each = 18 - b * 13 / 127;
+        for (int i = 0; i < wide; i++) {
+            const int bead = wave(i % each * 128 / each), left = m * (wide + 8 - i) / (wide + 8);
+            const int up = left * (127 * 127 - a * (127 - bead)) / (127 * 127);
+            p.box(i, m - up, 1, 2 * up + 1, p.ink);
+        }
         break;
     }
     case kPicFall: {                                   // where the note comes from: above (right), below (left), onto its own (the dots)

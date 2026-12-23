@@ -77,7 +77,7 @@ A recorded sound can be stretched or transposed, each without changing the other
 1. **Choose a track**: the upper row of pads (`TRK 1` to `TRK 7`). TRK 1 = drums, TRK 2 to 4 = instruments, TRK 5 to 7 = recorded sounds.
 2. **Play**: the 8 lower pads play the track. On an instrument they always stay in the scale: no wrong notes.
 3. **Place notes**: `▲ / ▼` chooses the row (a sound, a note), then the `STEP 1-16` keys add or remove the note on each step.
-4. **Listen**: `PLAY` starts, `STOP` stops.
+4. **Listen**: `PLAY` starts, `STOP` stops and saves the song (`STOP: SONG SAVED`).
 5. **Change the sound**: `F8` (the pencil).
 6. **Record what you play**: `REC` then `PLAY`. The pads you play and the knobs you turn are kept.
 

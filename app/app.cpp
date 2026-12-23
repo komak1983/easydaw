@@ -5428,10 +5428,10 @@ public:
             stop_export();
             leave_mic();
             if (preview_on_) stop_preview();
-            song_clock_.stop();
-            if (!song_clock_.running()) {      // (another machine's clock goes on: kept at its STOP, no card write while playing)
-                keep_song();
-                keeper_.retry();               // (the sounds follow, a piece at a time: watch_keeper)
+            {
+                const bool played = song_clock_.running();
+                song_clock_.stop();
+                if (!song_clock_.running()) keep_stopped(played);   // (another machine's clock goes on: kept at its STOP, no card write while playing)
             }
             groove_.reset_playhead();
             recording_ = false;
@@ -5668,7 +5668,7 @@ public:
 
     void update(uint32_t ms) override {
         take_note();
-        if (stopped_outside_ && !song_clock_.running()) stopped_outside_ = false, keep_song(), keeper_.retry();   // (as STOP does)
+        if (stopped_outside_ && !song_clock_.running()) stopped_outside_ = false, keep_stopped(true);   // (as STOP does)
         song_clock_.poll();                    // (Enaga's clock starts as the first step is heard: app/lead.hpp)
         ahead_.main_alive();
         if (exporting_ == kExporting) { now_ = ms; run_export(); return; }
@@ -6725,8 +6725,8 @@ private:
     }
     // A file of the open song; one the card refused is remembered (choose_slot: the song isn't left at once).
     bool put(const char *name, const void *data, uint32_t bytes) {
-        if (save_bytes(name, data, bytes)) return true;
-        save_failed_ = true;
+        if (save_bytes(name, data, bytes)) return wrote_ = true;
+        save_failed_ = refused_ = true;
         return false;
     }
     // The small files a turn of a knob changes (icons, names, CHANSON's recording): at once stopped, else at STOP.
@@ -6747,6 +6747,24 @@ private:
             if (stems_.kept()) put(kStemFile, &stems_.ref(), sizeof(StemRef)); else forget_wav(kStemFile);
         }
         if (now & kSmallChanson) put(kChansonFile, chanson_, sizeof chanson_);
+    }
+    // The music just stopped: all that waited goes to the card (the sounds a piece at a time: watch_keeper), and STOP says so
+    // (simon: a reminder that STOP saves), once it is there. Nothing changed, or something else to say: nothing said.
+    void keep_stopped(bool played) {
+        wrote_ = refused_ = false;
+        keep_song();
+        keeper_.retry();
+        stop_told_ = (played || stop_told_) && !refused_ && (wrote_ || keeper_.pending()) && copy_state_ == kNoCopy && export_state_ == 0;
+    }
+    void watch_stop_told() {
+        if (!stop_told_) return;
+        if (song_clock_.running() || keeper_.failed() || go_slot_ >= 0) { stop_told_ = false; return; }
+        if (keeper_.pending()) {
+            if (now_ >= show_until_) show_text("SAUVE...");
+            return;
+        }
+        stop_told_ = false;
+        show_text("STOP: MORCEAU SAUVE");
     }
     void keep_song(bool idle = false) {
         if (idle && song_clock_.running()) return;
@@ -7092,6 +7110,7 @@ private:
     void watch_keeper() {
         keeper_.step((!song_clock_.running() || go_slot_ >= 0) && !copy_reads_open());
         if (keeper_.fresh_failure()) show_text("PAS DE CARTE");
+        watch_stop_told();
         watch_go();
     }
     // ETIREMENT and TRANSPOSE being worked out (shapes.hpp): a little each full pass, the sound's own jobs first. Stopped, the
@@ -7438,7 +7457,7 @@ private:
         const char *const *main, *const *func;
         help_lists(&main, &func);
         static const char *const kEverywhere[] = {"=PARTOUT", "F3*AIDE EN HAUT", "F3=CE MANUEL", "F4: MORCEAUX", "F7: GLOBAL", "F8*INSTRUMENT",
-            "F8=LES SONS", "REC: ENREGISTRER", "TRK=SOLO, ENCORE: FIN", "  (MENU OUVERT: SORT)", "TRK+STOP: MUET", "TRK+PLAY: ON ENTEND", "PAD+STOP: PAUSE NOTE", "PAD+PLAY: LA REJOUE", "PAD+CLR: DEFAUT", "  CLR ENCORE: NOTES", "TRK+CLR: DEFAUT", "POINT: REGLAGE CHANGE", "PLAY: TOUT REVIENT", "FUNC SEUL: SES", "  RACCOURCIS ICI", nullptr};
+            "F8=LES SONS", "REC: ENREGISTRER", "TRK=SOLO, ENCORE: FIN", "  (MENU OUVERT: SORT)", "TRK+STOP: MUET", "TRK+PLAY: ON ENTEND", "PAD+STOP: PAUSE NOTE", "PAD+PLAY: LA REJOUE", "PAD+CLR: DEFAUT", "  CLR ENCORE: NOTES", "TRK+CLR: DEFAUT", "POINT: REGLAGE CHANGE", "PLAY: TOUT REVIENT", "STOP: ARRETE ET SAUVE", "FUNC SEUL: SES", "  RACCOURCIS ICI", nullptr};
         if (i == 0) { *text = "*1X \"2X =TENU"; return 0; }   // (first: what the signs say)
         if (i == 1) { *text = "$  : AUTOMATION"; return 0; }
         int n = 2;
@@ -9562,6 +9581,7 @@ private:
     int go_slot_ = -1;                        // a song asked, opened once they are on it
     int lost_slot_ = -1;                      // a song asked while the card refused this one's files: opened if asked again
     bool save_failed_ = false;                // the card refused one of the song's files
+    bool wrote_ = false, refused_ = false, stop_told_ = false;   // files written, refused since STOP; STOP: MORCEAU SAUVE to say
     uint8_t small_ = 0;                       // the small files waiting (keep_small)
     int renaming_ = -1;                          // the letter being changed (-1: not renaming)
     char rename_buf_[9] = {};

@@ -77,7 +77,7 @@ Un son enregistré peut être étiré ou transposé, l'un sans changer l'autre. 
 1. **Choisir une piste** : la rangée de pads du haut (`TRK 1` à `TRK 7`). TRK 1 = batterie, TRK 2 à 4 = instruments, TRK 5 à 7 = sons enregistrés.
 2. **Jouer** : les 8 pads du bas jouent la piste. Sur un instrument, ils restent toujours dans la gamme : pas de fausse note.
 3. **Poser des notes** : `▲ / ▼` choisit la ligne (un son, une note), puis les touches `STEP 1-16` posent ou enlèvent la note sur chaque pas.
-4. **Écouter** : `PLAY` lance, `STOP` arrête.
+4. **Écouter** : `PLAY` lance, `STOP` arrête et sauvegarde le morceau (`STOP: MORCEAU SAUVE`).
 5. **Changer de son** : `F8` (le crayon).
 6. **Enregistrer ce qu'on joue** : `REC` puis `PLAY`. Les pads joués et les boutons tournés sont gardés.
 

@@ -985,10 +985,16 @@ public:
                               kTremolo, kTremRate, kUnison, kUnisonGap, kRobotVoice };   // the voices' SYNTHESE: TREMOLO VIT TREMOLO (C3-C4), UNISSON ECART (KEY A1-A2), VOIX ROBOT (LOOPER A2, -64..64)
                                  // kMidiOut / kMidiIn: CANAL OUT / IN (MIDI D), 0 off or 1-16   // kBend: PITCH (MIDI A D), -64..64 = -2..+2 semitones   // (kBassWidth: LARGEUR ONDE, the bass's)   // RETARD VIB (pad, winds): the vibrato comes in later, on the notes held
     static constexpr int kStripSettings = 27, kDrumFlange = kStripSettings, kDrumStrip = kDrumFlange + kRows * 2;
-    static constexpr int kStripLanes = kTrackCount * kStripSettings + kRows * 2;
-    static constexpr int strip_count(int track) { return track == kDrums ? kDrumStrip : track >= 0 && track < kTrackCount ? kStripSettings : 0; }
+    // VARIATION MIDI (B of MIDI, simon 23 Dec: notes made and unmade by chance, "de la variete"), after the others on every track:
+    // FANTOMES (soft short notes beside those played), TROUS (a note left out), HASARD (another pad's; SPLIT's is its SON's),
+    // HUMAIN (forces and lengths never twice the same; an arpeggio, past half way: notes left out, doubled, an octave off).
+    static constexpr int kGhost = kDrumStrip, kHoles = kGhost + 1, kOther = kGhost + 2, kHuman = kGhost + 3, kStripAll = kGhost + 4;
+    static constexpr int kVarySettings = 4, kStripOldLanes = kTrackCount * kStripSettings + kRows * 2;   // (the lanes before them)
+    static constexpr int kStripLanes = kStripOldLanes + kTrackCount * kVarySettings;
+    static constexpr int strip_count(int track) { return track >= 0 && track < kTrackCount ? kStripAll : 0; }   // (a gap for all but the drums: no lane, nothing there)
     static constexpr int strip_lane(int track, int k) {
-        return track < 0 || track >= kTrackCount || k < 0 ? -1 : k < kStripSettings ? track * kStripSettings + k
+        return track < 0 || track >= kTrackCount || k < 0 || k >= kStripAll ? -1 : k < kStripSettings ? track * kStripSettings + k
+             : k >= kGhost ? kStripOldLanes + track * kVarySettings + (k - kGhost)
              : track == kDrums && k < kDrumStrip ? kTrackCount * kStripSettings + (k - kDrumFlange) : -1;
     }
     // As made: 0 (off), FREQUENCE 127 (wide open).
@@ -1097,6 +1103,9 @@ public:
     int8_t *strip_memory() { return strip_buf_; }
     static constexpr uint32_t strip_bytes() { return kStripLanes * (1 + kMaxSteps); }
     uint32_t strip_serial() const { return strip_serial_; }
+    // A STRIP.BIN kept before VARIATION MIDI, read into the first bytes: its movements to their places now, the new lanes at 0.
+    static constexpr uint32_t old_strip_bytes() { return kStripOldLanes * (1 + kMaxSteps); }
+    static void widen_strip(int8_t *strip);
     void old_strip();                                  // (strip_buf_ from before VIT ARP was a time)
     void strip_flush() {
         for (int l = 0; l < kStripLanes; l++) {
@@ -1134,8 +1143,12 @@ public:
         if (strip) strip_serial_ = strip_serial_ + 1;
     }
     // A BLOCS.BIN kept before the PISTE settings: its size, and its blocks moved to their places now (no movements).
-    // (before: 1, before the octave pages; 2, before PISTE too.)
-    uint32_t old_block_bytes(int before = 1) const { return block_bytes() - 4 * uint32_t(sizeof pat_->page_mv_ + (before > 1 ? sizeof pat_->strip_mv_ : 0)); }
+    // (before: 1, before VARIATION MIDI; 2, before the octave pages too; 3, before PISTE too.)
+    static constexpr uint32_t kVaryBytes = uint32_t(kTrackCount * kVarySettings) * kMaxSteps;
+    uint32_t old_pattern_bytes(int before) const {
+        return pattern_bytes_ - (before == 1 ? kVaryBytes : uint32_t(sizeof pat_->page_mv_) + (before > 2 ? uint32_t(sizeof pat_->strip_mv_) : kVaryBytes));
+    }
+    uint32_t old_block_bytes(int before = 1) const { return block_bytes() - 4 * (pattern_bytes_ - old_pattern_bytes(before)); }
     void widen_blocks(int before = 1);
     void reset_synth() {
         for (int l = 0; l < kSynthLanes; l++) {
@@ -1733,6 +1746,7 @@ private:
         int32_t gate, bass_gate;                       // arp_gate_ as it was; the bass's length (set_bass_gate; -2: none)
         int32_t shift;                                 // arp_shift_ as it was
         int32_t page;                                  // arp_page_ as it was (MIDI's: the note's page)
+        float longer;                                  // note_long_ as it was
     };
     FiledNote filed_[kFiledNotes];
     int filed_count_ = 0;
@@ -1967,8 +1981,20 @@ private:
         uint32_t rows = 0;
         float velocity = 0.0f, factor = 0.0f;
     };
-    Echo echoes_[kMelodicCount][4];
-    uint8_t echo_next_[kMelodicCount] = {};
+    Echo echoes_[kTrackCount][4];
+    uint8_t echo_next_[kTrackCount] = {};
+    uint32_t echoing_ = 0;                            // a bit per track with an echo to come
+    // VARIATION MIDI: what a step reads of it, once (play_steps); each at 0: the step as written, no dice thrown.
+    struct Vary { int ghost, holes, other, human; };
+    Vary vary_at(int track, int step) const;
+    uint32_t left_out(int track, uint32_t rows, int j, int holes);              // TROUS: the notes still there
+    int other_row(int track, int row, uint32_t rows, int amount);                // HASARD: the pad played in its place
+    uint32_t ghost_rows(int track, uint32_t rows, uint32_t played, int i, int amount);   // FANTOMES: the lines that have one here
+    void start_varied(int track, int row, float velocity, int step, const Vary &v);
+    void start_ghosts(int track, uint32_t rows, float velocity, int i);
+    uint32_t busy_[kTrackCount] = {};                 // (halves_ at a bass's last note's end: no ghost before, it would cut it)
+    float last_long_ = 1.0f;                          // HUMAIN: what start_varied last gave (the bass's gate)
+    float note_long_ = 1.0f;                          // the note being started: this much of its length
     void start_echo(int track, uint32_t rows, int step, float velocity, int32_t gate);
     // The track's effects in parts, so they can be ordered (simon, proposition 3): kFxCrunch, kFxCrush (ECRASE),
     // kFxMove (FLANGER, the bass's WAH), kFxFilter, kFxDrive (DISTO), kFxRadio, kFxLofi, kFxComp. track_fx: the order.
@@ -2202,6 +2228,7 @@ private:
         int32_t row_left[kRows * kNotePages] = {};    // each note (note_code) in the round: frames left (its step's DUREE), -1 a pad held, 0 out
         int8_t rows[kRows * kNotePages] = {};         // the notes in, low to high
         int count = 0, at = 0, mode = 0, step = 0;
+        bool again = false;                           // HUMAIN: this note a second time in its gap
         uint32_t held = 0;                            // the pads held (bits: rows)
         int8_t held_page[kRows] = {};                 // and the page each was pressed on
         uint32_t seed = 0x1234567u;                   // HASARD

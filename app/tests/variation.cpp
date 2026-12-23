@@ -1,0 +1,187 @@
+// VARIATION MIDI (FANTOMES, TROUS, HASARD, HUMAIN) and ECHO MIDI on the drums, SPLIT and KEY, on a PC:
+// python3 -B <sdk>/tools/host_test.py app variation
+#include <enaga/testing.hpp>
+
+#include <cmath>
+#include <memory>
+#include <vector>
+
+#include "../groove.hpp"
+
+using namespace enaga::testing;
+using namespace easydaw;
+
+namespace {
+struct Heard {
+    int notes[kRows] = {};
+    int total = 0;
+    std::vector<float> sound;
+};
+
+std::unique_ptr<Groove> made() {
+    enaga::clock::stop();
+    auto g = std::make_unique<Groove>();
+    g->init();
+    for (int t = 0; t < kTrackCount; t++) g->clear_track(t);
+    for (int v = 0; v < 2; v++) {
+        for (int i = 0; i < 48000; i++) g->voice_frames(v)[i] = 0.4f * std::sin(0.031f * float(i));
+        g->set_voice_length(48000, v);
+    }
+    for (int r = 0; r < 3; r++) {
+        for (int i = 0; i < 4800; i++) g->loop_frames(r)[i] = 0.4f * std::sin(0.023f * float(i));
+        g->set_loop_length(r, 4800);
+    }
+    return g;
+}
+
+// The song played for some bars at 120 (2 s each).
+Heard played(Groove &g, int track, double seconds) {
+    uint32_t from[kRows];
+    for (int r = 0; r < kRows; r++) from[r] = g.fired(track, r);
+    enaga::clock::set_tempo(120.0f);
+    enaga::clock::start();
+    Heard h;
+    for (int i = 0; i < int(seconds * 48000.0 / kJobFrames); i++) {
+        enaga::clock::Tick ticks[32];
+        uint32_t count = 0;
+        for (uint32_t at = 0; at < kJobFrames; at += kHalfFrames) {
+            const uint32_t more = enaga::clock::ticks(ticks + count, 16);
+            for (uint32_t k = count; k < count + more; k++) ticks[k].frame += at;
+            count += more;
+        }
+        float l[kJobFrames] = {}, r[kJobFrames] = {};
+        g.render(ticks, count, l, r, kJobFrames);
+        for (uint32_t k = 0; k < kJobFrames; k++) h.sound.push_back(l[k] + r[k]);
+    }
+    enaga::clock::stop();
+    for (int r = 0; r < kRows; r++) h.notes[r] = int(g.fired(track, r) - from[r]), h.total += h.notes[r];
+    return h;
+}
+
+// A line's notes on steps 4 and 12: as written, then with one setting.
+Heard two_beats(int track, int row, int setting, int v, bool mute = false) {
+    auto g = made();
+    g->set_step(track, row, 4, true), g->set_step(track, row, 12, true);
+    if (setting >= 0) g->set_strip(track, setting, v);
+    if (mute) g->set_muted(track, true);
+    return played(*g, track, 31.9);                      // (16 bars)
+}
+
+// How much the loudest part of each beat differs from one bar to the next.
+double spread(const std::vector<float> &x) {
+    std::vector<double> peaks;
+    const size_t bar = 96000;
+    for (size_t b = 0; b + 1 < x.size() / bar; b++) {
+        double most = 0.0;
+        for (size_t i = b * bar + 23000; i < b * bar + 40000; i++) most = std::fmax(most, std::fabs(double(x[i])));
+        peaks.push_back(most);
+    }
+    double lo = 1e9, hi = 0.0;
+    for (double p : peaks) lo = std::fmin(lo, p), hi = std::fmax(hi, p);
+    return hi / lo;
+}
+}  // namespace
+
+int main() {
+    Checks t;
+    const char *const kNames[kTrackCount] = {"drums", "bass", "SPLIT", "pad", "piano", "KEY", "LOOPER"};
+    for (int track : {int(kDrums), int(kBass), int(kVoice), int(kVoice2), int(kVoice3)}) {
+        const Heard as_made = two_beats(track, 1, -1, 0);
+        t.check("as written: 32 notes in 16 bars", as_made.total == 32);
+        const Heard ghosts = two_beats(track, 1, Groove::kGhost, 127), few = two_beats(track, 1, Groove::kGhost, 40);
+        std::printf("%s: FANTOMES 40: %d, 127: %d", kNames[track], few.total, ghosts.total);
+        t.check("FANTOMES: more notes, on the same line", ghosts.notes[1] == ghosts.total && ghosts.total >= 56 && ghosts.total <= 160);
+        t.check("FANTOMES a little: fewer of them", few.total > 34 && few.total < ghosts.total);
+        t.check("FANTOMES, muted: silent", two_beats(track, 1, Groove::kGhost, 127, true).total == 0);
+        const Heard holes = two_beats(track, 1, Groove::kHoles, 127);
+        std::printf(", TROUS: %d", holes.total);
+        t.check("TROUS: some notes left out, not all", holes.total >= 5 && holes.total <= 24);
+        if (track != kVoice) {
+            const Heard other = two_beats(track, 1, Groove::kOther, 90);
+            std::printf(", HASARD: %d %d %d %d %d %d %d %d", other.notes[0], other.notes[1], other.notes[2], other.notes[3], other.notes[4], other.notes[5], other.notes[6], other.notes[7]);
+            t.check("HASARD: as many notes, some on other pads", other.total == 32 && other.notes[1] >= 3 && other.notes[1] <= 24);
+            if (track == kDrums) t.check("HASARD: a snare's place taken by a clap or a rim alone", other.notes[1] + other.notes[2] + other.notes[7] == 32);
+        }
+        const Heard human = two_beats(track, 1, Groove::kHuman, 127);
+        std::printf(", HUMAIN: spread %.2f, as written %.2f\n", spread(human.sound), spread(as_made.sound));
+        t.check("HUMAIN: the same notes", human.total == 32);
+        t.above("HUMAIN: their forces differ", spread(human.sound), 1.15 * spread(as_made.sound));
+    }
+    // HASARD never takes a kick's place.
+    t.check("HASARD: the kick stays", two_beats(kDrums, 0, Groove::kOther, 127).notes[0] == 32);
+
+    // An arpeggio: HUMAIN to its middle keeps every note, past it plays them differently.
+    for (int track : {int(kPad), int(kPiano)}) {
+        int count[3];
+        for (int k = 0; k < 3; k++) {
+            auto g = made();
+            for (int r = 0; r < 5; r += 2) g->set_step(track, r, 0, true), g->record_movement(track, r, kLength, 0, 64);
+            g->set_param(track, 0, kFx2, 20);            // HAUT
+            g->set_strip(track, Groove::kHuman, k == 0 ? 0 : k == 1 ? 60 : 127);
+            count[k] = played(*g, track, 31.9).total;
+        }
+        std::printf("%s: arpeggio %d, HUMAIN 60: %d, 127: %d\n", kNames[track], count[0], count[1], count[2]);
+        t.check("HUMAIN on an arpeggio, up to half way: every note plays", count[0] > 100 && count[1] >= count[0] - 2 && count[1] <= count[0] + 2);
+        t.check("HUMAIN on an arpeggio, full: neither empty nor crowded", count[2] > count[0] * 3 / 4 && count[2] < count[0] * 5 / 4 && count[2] != count[0]);
+    }
+
+    // ECHO MIDI on the drums, SPLIT, KEY: from a step and from a pad; the LOOPER: none.
+    for (int track : {int(kDrums), int(kVoice), int(kVoice2), int(kVoice3)}) {
+        const int want = track == kVoice3 ? 1 : 4;
+        for (int pad = 0; pad < 2; pad++) {
+            auto g = made();
+            g->set_strip(track, Groove::kEchoRepeats, 40);   // 3 times
+            g->set_strip(track, Groove::kEchoSteps, 8);      // every 2 steps
+            if (pad) g->hit(track, 1, 100);
+            else g->set_step(track, 1, 0, true);
+            const Heard h = played(*g, track, 1.9);
+            t.check(pad ? "ECHO MIDI from a pad" : "ECHO MIDI from a step", h.total == want);
+            if (pad && track == kVoice2) {
+                g->release(track, 1);
+                enaga::clock::stop();
+                double rest = 0.0;
+                const Heard after = played(*g, track, 1.5);
+                for (size_t i = after.sound.size() - 4800; i < after.sound.size(); i++) rest = std::fmax(rest, std::fabs(double(after.sound[i])));
+                t.below("KEY: the echoes let go", rest, 0.01);
+            }
+        }
+    }
+
+    // A STRIP.BIN and a BLOCS.BIN kept before VARIATION MIDI: everything where it was.
+    {
+        auto g = made();
+        g->set_strip(kVoice3, Groove::kFreq, 77), g->record_strip(kPiano, Groove::kLofi, 9, 55), g->record_strip(kDrums, Groove::kDrumFlange + 15, 63, 33);
+        g->strip_flush();
+        std::vector<int8_t> old(Groove::strip_bytes());
+        const int8_t *now = g->strip_memory();
+        for (int l = 0; l < Groove::kStripOldLanes; l++) {
+            old[size_t(l)] = now[l];
+            for (int st = 0; st < kMaxSteps; st++) old[size_t(Groove::kStripOldLanes + l * kMaxSteps + st)] = now[Groove::kStripLanes + l * kMaxSteps + st];
+        }
+        Groove::widen_strip(old.data());
+        bool same = true;
+        for (size_t i = 0; i < old.size(); i++) same = same && old[i] == now[i];
+        t.check("an older STRIP.BIN: the same settings and movements", same);
+    }
+    {
+        auto g = made();
+        g->copy_block(0, 2);
+        g->select_block(2);
+        g->set_step(kPiano, 3, 7, true), g->record_strip(kPiano, Groove::kLofi, 9, 55);
+        g->flush_block();
+        const uint32_t now = (g->block_bytes() - 16) / 4, was = (g->old_block_bytes(1) - 16) / 4;
+        std::vector<uint8_t> kept(g->block_memory(), g->block_memory() + g->block_bytes()), old(g->old_block_bytes(1));
+        // (a pattern: ..., the strips' movements, the octave pages: the new lanes just before the pages)
+        const uint32_t pages = uint32_t(sizeof(Song::pages)), gap = now - was;
+        for (int i = 0; i < 16; i++) old[size_t(i)] = kept[size_t(i)];
+        for (uint32_t b = 0; b < 4; b++)
+            for (uint32_t i = 0; i < was; i++) old[16 + b * was + i] = kept[16 + b * now + i + (i >= was - pages ? gap : 0)];
+        uint8_t *mem = g->park_blocks();
+        for (size_t i = 0; i < old.size(); i++) mem[i] = old[i];
+        g->widen_blocks(1);
+        bool same = true;
+        for (size_t i = 0; i < kept.size(); i++) same = same && mem[i] == kept[i];
+        t.check("an older BLOCS.BIN: the same blocks", same && g->adopt_blocks() && g->step(kPiano, 3, 7) && g->strip_movement(kPiano, Groove::kLofi, 9) == 55);
+    }
+    return t.finish();
+}

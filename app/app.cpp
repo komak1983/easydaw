@@ -720,13 +720,14 @@ public:
         synth_serial_ = groove_.synth_serial();
         groove_.reset_strip();
         if (load_bytes(kStripFile, groove_.strip_memory(), Groove::strip_bytes())) groove_.strip_adopt();
+        else if (load_bytes(kStripFile, groove_.strip_memory(), Groove::old_strip_bytes())) Groove::widen_strip(groove_.strip_memory()), groove_.strip_adopt();   // (before VARIATION MIDI)
         strip_serial_ = groove_.strip_serial();
         groove_.reset_ext();                             // (the drums' extra pages: the song's own, if it kept any)
         groove_.reset_blocks();                          // one block, unless the song kept more
         {   // (read into the store with the live pattern set aside; nothing usable: one block, as reset)
             bool kept = false;
             if (load_bytes(kBlocksFile, groove_.park_blocks(), groove_.block_bytes())) kept = groove_.adopt_blocks();
-            for (int before = 1; before <= 2 && !kept; before++)   // (an older file: before the octave pages, before PISTE)
+            for (int before = 1; before <= 3 && !kept; before++)   // (an older file: before VARIATION MIDI, the octave pages, PISTE)
                 if (load_bytes(kBlocksFile, groove_.park_blocks(), groove_.old_block_bytes(before))) groove_.widen_blocks(before), kept = groove_.adopt_blocks();
             if (!kept) groove_.reset_blocks();
         }
@@ -1206,6 +1207,7 @@ public:
     static constexpr int kAutoPanT = 66, kFreqT = 67, kBendT = 68, kMidiOutT = 69, kMidiInT = 70;
     static constexpr int kTremT = 71, kTremRateT = 72, kUnisonT = 73, kUnisonGapT = 74, kRobotVoiceT = 75;   // the voices' SYNTHESE (strip lanes)   // 69-70: CANAL OUT / IN (MIDI D)   // 68: PITCH (MIDI A D, a pitch bend that springs back)  // PISTE C4 AUTOPAN; A1 FREQUENCE (the drums' and voices' filter: TRK 2-4 keep FILTRE, 3)
     static constexpr int kClockOutT = 76, kClockInT = 77;   // MIDI D3-D4: HORLOGE OUT / IN, ms, + early (the unit's, the same on every track and song: Lead)
+    static constexpr int kVaryT = 78;             // MIDI B, VARIATION MIDI: FANTOMES TROUS HASARD HUMAIN (78-81)
     static bool clock_target(int t) { return t == kClockOutT || t == kClockInT; }
     static bool mod2_target(int t) { return t >= kModT2 && t < kModT2 + 3; }
     int strip_k(int t) const {
@@ -1221,6 +1223,7 @@ public:
         if (t == kMidiOutT) return Groove::kMidiOut;
         if (t == kMidiInT) return Groove::kMidiIn;
         if (t >= kTremT && t <= kRobotVoiceT) return Groove::kTremolo + (t - kTremT);
+        if (t >= kVaryT) return Groove::kGhost + (t - kVaryT);
         return t >= kFlangeT ? Groove::kDrumFlange + selected_[kDrums] * 2 + (t - kFlangeT) : t - kStripT;
     }
     static constexpr int kModT = 30;              // a note held on TRK 2-4: the engine's new settings, 30 + k (k 4-11; 8-11 are SON's four)
@@ -1358,15 +1361,15 @@ public:
         // (mod_name 0-7), 42 + k the strip (kStripT), 53-54 a drum's FLANGER, 57 POMPE 58 HACHE 59 CRUNCH, 66 AUTOPAN 67 FREQUENCE,
         // 60 RETARD VIB, 61 LARGEUR ONDE, 62 ENV FILTRE.
         const int kind = groove_.kind(track_);
-        if (menu_midi()) {   // A NOTES (the track's knobs over its notes) B ARPEGE C ECHO MIDI (a note's own: a STEP held)
+        if (menu_midi()) {   // A NOTES (the track's knobs over its notes) B VARIATION MIDI (pad, piano: ARPEGE) C ECHO MIDI
             static const int8_t kMidi[kTrackCount][4][4] = {
-                {{0, 2, 4, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}},     // drums
-                {{0, 2, 4, kBendT}, {-1, -1, -1, -1}, {42, 43, 44, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}},     // bass
-                {{0, 2, 4, kBendT}, {11, -1, -1, -1}, {-1, -1, -1, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}},     // SPLIT: HASARD (which slice a pad plays)
-                {{0, 2, 4, kBendT}, {7, 11, 49, -1}, {42, 43, 44, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}},      // pad: ARPEGE OCTAVE ARP VIT ARP
-                {{0, 2, 4, kBendT}, {7, 11, 49, -1}, {42, 43, 44, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}},      // piano
-                {{0, 2, 4, kBendT}, {-1, -1, -1, -1}, {-1, -1, -1, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}},     // KEY
-                {{0, 2, 4, kBendT}, {-1, -1, -1, -1}, {-1, -1, -1, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}}};    // LOOPER
+                {{0, 2, 4, -1}, {kVaryT, kVaryT + 1, kVaryT + 2, kVaryT + 3}, {42, 43, 44, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}},     // drums
+                {{0, 2, 4, kBendT}, {kVaryT, kVaryT + 1, kVaryT + 2, kVaryT + 3}, {42, 43, 44, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}},     // bass
+                {{0, 2, 4, kBendT}, {kVaryT, kVaryT + 1, 11, kVaryT + 3}, {42, 43, 44, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}},     // SPLIT: HASARD (which slice a pad plays)
+                {{0, 2, 4, kBendT}, {7, 11, 49, kVaryT + 3}, {42, 43, 44, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}},      // pad: ARPEGE OCTAVE ARP VIT ARP
+                {{0, 2, 4, kBendT}, {7, 11, 49, kVaryT + 3}, {42, 43, 44, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}},      // piano
+                {{0, 2, 4, kBendT}, {kVaryT, kVaryT + 1, kVaryT + 2, kVaryT + 3}, {42, 43, 44, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}},     // KEY
+                {{0, 2, 4, kBendT}, {kVaryT, kVaryT + 1, kVaryT + 2, kVaryT + 3}, {-1, -1, -1, -1}, {kMidiOutT, kMidiInT, kClockOutT, kClockInT}}};    // LOOPER
             return kMidi[kind][bank][k];
         }
         if ((pencil_synth() || menu_synth()) && groove_.chip(track_)) {   // 8 BITS (chip.hpp), in the same grid
@@ -1640,6 +1643,7 @@ public:
         if (t == kMidiInT) return "CANAL IN";
         if (t == kClockOutT) return "HORLOGE OUT";
         if (t == kClockInT) return "HORLOGE IN";
+        if (t >= kVaryT) { static const char *const kVaryNames[4] = {"FANTOMES", "TROUS", "HASARD", "HUMAIN"}; return kVaryNames[(t - kVaryT) & 3]; }
         if (t >= kTremT && t <= kRobotVoiceT) { static const char *const kVoiceNames[5] = {"TREMOLO", "VIT TREMOLO", "UNISSON", "ECART", "VOIX ROBOT"}; return kVoiceNames[t - kTremT]; }
         if (mod2_target(t)) return mod_name(groove_.kind(track_), t - kModT2 + 8);
         if (t >= kFlangeT) return t == kFlangeT ? "FLANGER" : "TEMPS FLANG";
@@ -2193,8 +2197,7 @@ public:
         constexpr int x = 66, y = 79, w = 54, h = 45;
         const int t = bank_target(bank, 0), b = target_value(bank_target(bank, 1)), c = target_value(bank_target(bank, 2));
         int a = target_value(t);
-        if (t == 7 && arp_track()) draw_arpeggio(canvas, x, y, w, h, look, Groove::arp_mode(a), Groove::strumming(c) ? 0 : Groove::arp_octaves(b), c);
-        else if (t == kStripT + Groove::kEchoRepeats) a = a <= 0 ? 0 : 1 + a * 8 / (kSoundMax + 1), draw_echoes(canvas, x, y, w, h, look, a, 1 + b * 16 / (kSoundMax + 1),
+        if (t == kStripT + Groove::kEchoRepeats) a = a <= 0 ? 0 : 1 + a * 8 / (kSoundMax + 1), draw_echoes(canvas, x, y, w, h, look, a, 1 + b * 16 / (kSoundMax + 1),
                                                                       int(128.0f * enaga::dsp::exp2(-3.0f / float(a ? a : 1) * (1.0f + float(c) * (2.0f / float(kSoundMax))))));
         else draw_picture(canvas, picture_here(t), x, y, w, h, look, picture_values(bank, 0, picture_here(t)));
     }
@@ -2289,7 +2292,7 @@ public:
             static const char *const kSynthThemes[4] = {"TIMBRE", "MOUVEMENT", "ENVELOPPE", "ONDE"};
             static const char *const kMidiThemes[4] = {"NOTES", "ARPEGE", "ECHO MIDI", "CANAUX"};
             static const char *const kPisteThemes[4] = {"FILTRE", "ESPACE", "DYNAMIQUE", "SALE"};
-            const char *theme = song_owner() ? kThemes[bank] : synth ? kSynthThemes[bank] : midi ? kMidiThemes[bank]
+            const char *theme = song_owner() ? kThemes[bank] : synth ? kSynthThemes[bank] : midi ? (bank == 1 && !arp_track() ? "VARIATION" : kMidiThemes[bank])
                               : melodic_here() && bank == 0 ? "FILTRE" : kPisteThemes[bank];
             // The knob pushed and its group on the left, B - ESPACE; on the right the three menus in TRK's order, the one open
             // white (simon). Where TRK changes no menu (GLOBAL, F8): the one there is.
@@ -2311,22 +2314,16 @@ public:
         // A group with nothing in it: why, in a line or two (simon: no arpeggio on the bass, say so).
         if (bank_target(bank, 0) < 0 && bank_target(bank, 1) < 0 && bank_target(bank, 2) < 0 && bank_target(bank, 3) < 0) {
             const char *one = "RIEN ICI", *two = "POUR CETTE PISTE";
-            const int kind = groove_.kind(track_);
-            const bool voice = is_voice(track_);
             if (song_owner() && bank == kBaseBank) one = "VALUE: LIBRE", two = "";
             else if (bank == kBaseBank || bank == kStepBank) one = "RIEN A REGLER", two = "";
             else if (song_owner()) one = "PLACES LIBRES", two = "";
-            else if (menu_midi() && bank == 1) {
-                one = kind == kBass ? "PAS D'ARPEGE" : kind == kDrums ? "PAS D'ARPEGE SUR" : "PAS D'ARPEGE SUR";
-                two = kind == kBass ? "SUR LA BASSE" : kind == kDrums ? "LA BATTERIE" : "LES VOIX";
-            } else if (menu_midi() && bank == 2) {
-                one = "PAS D'ECHO MIDI", two = kind == kDrums ? "SUR LA BATTERIE" : voice ? "SUR LES VOIX" : "ICI";
+            else if (menu_midi() && bank == 2) {
+                one = "PAS D'ECHO MIDI", two = "SUR LE LOOPER";
             } else if (menu_midi() || menu_synth() || pencil_synth()) {
                 one = "GROUPE LIBRE", two = "RIEN A REGLER ICI";
             }
             say_mid(canvas, 64, 60, one, 15);
             if (two[0]) say_mid(canvas, 64, 72, two, 15);
-            if (track_ == kDrums && menu_midi() && bank == 1) say_mid(canvas, 64, 92, "ROULEMENT: STEP TENU", 9);
             return;
         }
         // An effect's settings framed together (families): a pair, three as an L, the filter's four all round.
@@ -2340,10 +2337,10 @@ public:
             return target_value(bank_target(bank, at)) == 0 && !target_moving(bank_target(bank, at));
         };
         constexpr int wide = 128;
-        // ARPEGE, OCTAVE ARP, VIT ARP (A B C), and the other threes: with their picture in D, all framed.
-        const bool three = bank_target(bank, 3) < 0 && (first == 3 || (!song_owner() && arp_track() && bank_target(bank, 0) == 7 && bank_target(bank, 1) == 11
-                           && bank_target(bank, 2) == kStripT + Groove::kArpSpeed));
-        if (first == 4 || three) {
+        // The threes (ECHO MIDI): with their picture in D, all framed. ARPEGE's four (HUMAIN in D) and VARIATION MIDI's: framed too.
+        const bool three = bank_target(bank, 3) < 0 && first == 3;
+        const bool notes = !song_owner() && bank == 1 && menu_midi() && !pencil_synth();
+        if (first == 4 || three || notes) {
             canvas.rect(0, 30, wide, 1, 8), canvas.rect(0, 125, wide, 1, 8);
             canvas.rect(0, 30, 1, 96, 8), canvas.rect(wide - 1, 30, 1, 96, 8);
         }
@@ -2369,6 +2366,11 @@ public:
         const int seen = now_ < seen_until_ && seen_owner_ == assign_owner() ? seen_target_ : -1;
         for (int k = 0; k < 4; k++) {
             if (three && k == 3) break;                                       // (D: their picture)
+            if (k == 3 && notes && arp_track() && (seen == 7 || seen == 11 || seen == kStripT + Groove::kArpSpeed)) {   // ARPEGE's three, turned: their picture over HUMAIN a moment
+                const int speed = target_value(kStripT + Groove::kArpSpeed);
+                draw_arpeggio(canvas, 66, 79, 54, 45, style, Groove::arp_mode(target_value(7)), Groove::strumming(speed) ? 0 : Groove::arp_octaves(target_value(11)), speed);
+                break;
+            }
             const int t = bank_target(bank, k), x0 = 64 * (k & 1), y0 = 30 + 49 * (k >> 1);
             const int cx = x0 + 15, cy = y0 + 14;
             const char letter[2] = {char('A' + k), 0};
@@ -3280,7 +3282,10 @@ public:
     void paste_lanes(int8_t *mine, const char *name, uint32_t lanes, bool strip) {
         int8_t *other = reinterpret_cast<int8_t *>(file_);
         const uint32_t bytes = lanes * (1 + kMaxSteps);
-        if (!read_slot_bytes(copy_from_, name, other, bytes))    // none kept there: as made, no movements
+        if (read_slot_bytes(copy_from_, name, other, bytes)) {
+        } else if (strip && read_slot_bytes(copy_from_, name, other, Groove::old_strip_bytes())) {
+            Groove::widen_strip(other);                          // (before VARIATION MIDI)
+        } else                                                   // none kept there: as made, no movements
             for (uint32_t l = 0; l < bytes; l++) other[l] = l < lanes ? int8_t(strip ? Groove::strip_start(int(l)) : 0) : int8_t(kNoMovement);
         if (copy_mode_ == kPasteNotes) copy_bytes(mine + lanes, other + lanes, bytes - lanes);
         else copy_bytes(mine, other, lanes);
@@ -8426,7 +8431,7 @@ private:
             lg("S", int(now_ / 100)), lg(" T", t + 1), lg(" K", groove_.kind(t)), lg(" I", groove_.instrument(t));
             for (int w = 0; w < kMixCount; w++) lg(" M", groove_.mix(t, w));
             for (int p = 0; p < kParamCount; p++) if (groove_.param(t, 0, p) != kParamStart[t][p]) lg(" P", p), lg("=", groove_.param(t, 0, p));
-            for (int k = 0; k < Groove::kStripSettings; k++)
+            for (int k = 0; k < Groove::kStripAll; k++)
                 if (groove_.strip_get(t, k) != Groove::strip_start(t, k)) lg(" L", k), lg("=", groove_.strip_get(t, k));
             for (int k = 0; k < kToneSettings; k++) if (groove_.tone(t, k)) lg(" O", k), lg("=", groove_.tone(t, k));
             for (int k = 0; k < Groove::kMelodicSynth; k++) if (groove_.synth_get(t, 0, k)) lg(" Y", k), lg("=", groove_.synth_get(t, 0, k));

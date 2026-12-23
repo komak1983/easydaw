@@ -11,6 +11,8 @@ A groovebox that is **simple to start and deep to explore**, for the **Sonicware
 - **Simple to start**: pads, steps, **PLAY**. A beat runs in a few seconds, with no menus to dig through.
 - **Deep to explore**: synthesis, sampling, a looper, and settings you can record step by step.
 
+**[Try it in your browser](https://komak1983.github.io/easydaw/)**: the app itself, on a page laid out like the unit.
+
 **In short**
 
 - **7 tracks**: drums, three instruments (bass, piano, pad... your choice), and three tracks for recorded sounds, including an 8-track looper.

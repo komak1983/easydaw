@@ -4492,7 +4492,7 @@ public:
                 if (mode_ == kSongs && songs_page_ == 1) { live_assign(kTrackOrder[i]); return; }   // F4's recordings: load it here
                 trk_held_[i] = true;
                 trk_long_[i] = false;
-                trk_since_[i] = now_;
+                trk_since_[i] = now_, solo_by_ = -1;
                 was_mode_ = mode_, was_track_ = track_, was_drum_ = drum_one_, was_page_ = track_page_, was_bank_ = bank_;   // (TRK + STOP/PLAY: back to it)
                 const bool mixer = mode_ == kOverview;   // GLOBAL: the mixer, a tap mutes, held soloes
                 trk_fx_[i] = mixer;
@@ -4722,11 +4722,12 @@ public:
     // REC held takes a sound for the track on screen: on a screen that shows none, held is as pressed (simon).
     bool mic_here() const { return mode_ != kSongs && mode_ != kOverview && mode_ != kSounds && mode_ != kHelp; }
     void long_presses() {
-        for (int i = 0; i < kTrackCount; i++)           // a TRK held: out of the menus, back to that track's steps
+        for (int i = 0; i < kTrackCount; i++)           // a TRK held: out of the menus, back to that track's steps; no menu open, SOLO as in GLOBAL (simon)
             if (trk_held_[i] && !trk_fx_[i] && !trk_used_[i] && !trk_long_[i] && mode_ == kPlaying && now_ - trk_since_[i] >= kLongMs) {
                 trk_long_[i] = true;
                 track_ = kTrackOrder[i];
                 bank_ = clr_bank_ = -1;
+                if (was_bank_ < 0 && step_held_ < 0) solo_was_ = groove_.solo(), solo_by_ = i, mute_track(i, true);
             }
         for (int k : {int(ENAGA_KEY_F2), int(ENAGA_KEY_F3), int(ENAGA_KEY_F8)})
             if (key_held_[k] && !key_long_[k] && now_ - key_since_[k] >= kLongMs && !(k == int(ENAGA_KEY_F2) && !mic_here())) {
@@ -4881,6 +4882,7 @@ public:
             for (int i = 0; i < kTrackCount; i++) if (trk_held_[i]) held = i;
             if (held >= 0) {
                 key_long_[key] = true;
+                if (solo_by_ == held) groove_.set_solo(solo_was_), solo_by_ = -1;   // (held a little long for STOP or PLAY: no solo meant)
                 trk_long_[held] = trk_used_[held] = true;   // (let go: nothing more)
                 mode_ = was_mode_, track_ = was_track_, drum_one_ = was_drum_, track_page_ = was_page_, bank_ = was_bank_;   // where it was
                 const int t = kTrackOrder[held];
@@ -5623,7 +5625,7 @@ public:
         if (mode_ == kSampling || mode_ == kChoosePad || mode_ == kHelp) return false;
         for (int i = 0; i < kTrackCount; i++)
             if (trk_held_[i] && now_ - trk_since_[i] >= kLongMs) {
-                *out = {groove_.muted_now(kTrackOrder[i]) ? "PLAY:ON ENTEND" : "STOP:MUET", mode_ == kOverview ? "TENU~ENCORE:FIN SOLO" : "VALUE:VOLUME"};
+                *out = {groove_.muted_now(kTrackOrder[i]) ? "PLAY:ON ENTEND" : "STOP:MUET", mode_ == kOverview || groove_.solo() == kTrackOrder[i] ? "TENU~ENCORE:FIN SOLO" : "VALUE:VOLUME"};
                 return true;
             }
         if (step_held_ >= 0 && on_track() && now_ - step_since_ >= kLongMs) {
@@ -5717,8 +5719,17 @@ public:
     void draw_band(enaga::Canvas &canvas, const Band &b, bool held, bool playing) {
         canvas.rect(0, 0, 128, 16, 0);
         band_line(canvas, 1, 1, b.one);
-        band_line(canvas, 1, 9, b.two);
+        const int solo = mode_ == kPlaying && !held ? solo_place() : -1;
+        if (solo >= 0 && !bank_shown()) {              // the grid, a SOLO on: how to end it, in place of the second line
+            char two[22];
+            const char *s = tr("TRK1=FIN SOLO");
+            int n = 0;
+            for (; s[n] && n < 21; n++) two[n] = s[n];
+            two[n] = 0, two[3] = char('1' + solo);
+            band_line(canvas, 1, 9, two);
+        } else band_line(canvas, 1, 9, b.two);
         if (held) return;
+        if (solo >= 0) canvas.rect(97, 8, 31, 9, 15), solo_text(canvas, 98, 9, solo, 0);
         if (export_state_ != 0 || live_armed_ || recording_) {   // REC, the recording of what comes out: a blinking dot
             if (live_armed_ || (now_ / 300) % 2) canvas.rect(119, 2, 5, 5, 15), canvas.rect(118, 3, 7, 3, 15), canvas.rect(120, 1, 3, 7, 15);
         } else if (playing) {
@@ -5726,8 +5737,18 @@ public:
         } else {
             canvas.rect(118, 1, 6, 6, 15);
         }
-        if (chip_) draw_chip(canvas, mode_ == kOverview ? 107 : 117, 8, 15, 0);
+        if (chip_) draw_chip(canvas, mode_ == kOverview ? 107 : solo >= 0 ? 86 : 117, 8, 15, 0);
         if (mode_ == kOverview) tiny_number(canvas, 127, 10, tempo_, 15);   // (elsewhere only when it changes, simon)
+    }
+    // The track in SOLO, as its TRK pad (0 to 6), or -1; and its sign, SOLO and that pad's number: never forgotten on stage.
+    int solo_place() const {
+        for (int i = 0; i < kTrackCount; i++) if (groove_.solo() == kTrackOrder[i]) return i;
+        return -1;
+    }
+    void solo_text(enaga::Canvas &canvas, int x, int y, int place, uint8_t grey) {
+        const char number[2] = {char('1' + place), 0};
+        say(canvas, x, y, "SOLO", grey);
+        say(canvas, x + 24, y, number, grey);
     }
     // The processor nearly full (chip_): a chip and its legs, 9 by 9, still; nothing at all the rest of the time.
     void draw_chip(enaga::Canvas &canvas, int x, int y, uint8_t ink, uint8_t under) {
@@ -5767,7 +5788,7 @@ public:
             if (recording_ && (now_ / 250) % 2) canvas.rect(17, 3, kIconSize, kIconSize, 15);   // REC: the icon blinks
         }
         const bool hushed = !global && groove_.silent(track_);
-        const bool solo = !global && groove_.solo() == track_;
+        const bool solo = !global && groove_.solo() >= 0;   // (this track's or another's: its number says)
         const char *title = global ? "GLOBAL" : track_title(groove_, track_);
         if (step_held_ >= 0 && mode_ == kTrack && arrow_at_ && now_ - arrow_at_ < 1500) title = arrow_text_;
         if (!global && step_held_ >= 0 && mode_ == kPlaying)   // the note editor: its page, where the track's name was
@@ -5795,9 +5816,10 @@ public:
             const int v = groove_.mix_now(track_, kMixVolume);
             const bool turned = volume_track_ == track_ && int32_t(volume_until_ - now_) > 0;
             if ((hushed || solo) && !turned) {
-                canvas.rect(99, 3, 26, 10, ink);
-                say(canvas, 100, 4, solo ? "SOLO" : "MUET", under);
-                if (chip_) draw_chip(canvas, 88, 3, ink, under);
+                canvas.rect(solo ? 95 : 99, 3, solo ? 32 : 26, 10, ink);
+                if (solo) solo_text(canvas, 96, 4, solo_place(), under);
+                else say(canvas, 100, 4, "MUET", under);
+                if (chip_) draw_chip(canvas, solo ? 84 : 88, 3, ink, under);
             } else {
                 volume_bar(canvas, 92, 33, v, kTrackVolumeMax, g > 1e-3f ? m / g : 0.0f, ink, under);
                 if (chip_ && !turned) draw_chip(canvas, 116, 0, ink, under);
@@ -6884,9 +6906,9 @@ private:
         show_text("BLOC COLLE");
     }
 
-    // GLOBAL + a TRK pad: held, SOLO, always (only this track heard, whatever is muted; held again on it: the solo
+    // GLOBAL + a TRK pad (held: the grid too, no menu open): held, SOLO, always (only this track heard, whatever is muted; held again on it: the solo
     // ends); tapped, its track off or on again (a tap during a solo first ends the solo). Live only: never recorded
-    // (simon). Nowhere else.
+    // (simon).
     void mute_track(int i, bool held) {
         const int t = kTrackOrder[i];
         if (held) {
@@ -6973,7 +6995,7 @@ private:
         const char *const *main, *const *func;
         help_lists(&main, &func);
         static const char *const kEverywhere[] = {"=PARTOUT", "F3*AIDE EN HAUT", "F3=CE MANUEL", "F4: MORCEAUX", "F7: GLOBAL", "F8*INSTRUMENT",
-            "F8=LES SONS", "REC: ENREGISTRER", "TRK+STOP: MUET", "TRK+PLAY: ON ENTEND", "PAD+STOP: PAUSE NOTE", "PAD+PLAY: LA REJOUE", "PAD+CLR: EFFACE NOTES", "PLAY: TOUT REVIENT", "FUNC SEUL: SES", "  RACCOURCIS ICI", nullptr};
+            "F8=LES SONS", "REC: ENREGISTRER", "TRK=SOLO, ENCORE: FIN", "  (MENU OUVERT: SORT)", "TRK+STOP: MUET", "TRK+PLAY: ON ENTEND", "PAD+STOP: PAUSE NOTE", "PAD+PLAY: LA REJOUE", "PAD+CLR: EFFACE NOTES", "PLAY: TOUT REVIENT", "FUNC SEUL: SES", "  RACCOURCIS ICI", nullptr};
         if (i == 0) { *text = "*1X \"2X =TENU"; return 0; }   // (first: what the signs say)
         if (i == 1) { *text = "$  : AUTOMATION"; return 0; }
         int n = 2;
@@ -8931,6 +8953,7 @@ private:
     bool trk_again_[kTrackCount] = {};         // a TRK pad pressed on the track already chosen (let go: its menus)
     bool trk_used_[kTrackCount] = {}, trk_turned_[kTrackCount] = {};   // a TRK pad's press done something / a knob
     int trk_back_[kTrackCount] = {};                                      // the track chosen before it
+    int solo_by_ = -1, solo_was_ = -1;       // the TRK whose hold just made or ended a solo on the grid, and the solo before
     uint32_t trk_since_[kTrackCount] = {};
     bool func_used_ = false, help_func_ = false;
     uint32_t func_since_ = 0;

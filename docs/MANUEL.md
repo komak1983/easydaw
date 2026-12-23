@@ -273,6 +273,7 @@ Hors menu, les boutons A-D ont déjà 4 réglages, les mêmes rôles sur toutes 
 ### Couper une piste
 
 - Sur `GLOBAL`, toucher un `TRK` la rend muette (ou la remet) ; tenir un `TRK` = **SOLO**, on n'entend plus qu'elle (la tenir encore, ou toucher un `TRK`, arrête le solo).
+- **Sur le séquenceur** aussi, quand aucun menu n'est ouvert : tenir un `TRK` = **SOLO** de cette piste, le tenir encore l'arrête. Dans un menu, tenir un `TRK` en sort, sans toucher au solo : pour régler tranquillement, mets d'abord le solo, puis ouvre les menus. L'écran garde `SOLO` et le numéro du `TRK`, et les autres `TRK` sont blancs. Toucher un autre `TRK` montre sa piste, le solo reste ; tenir un autre `TRK` met celui-là en solo.
 - **De n'importe quel écran** : tenir un `TRK` + `STOP` coupe cette piste, `TRK` + `PLAY` la remet (on reste où l'on est).
 - `PLAY` seul pendant la lecture remet tout : les pistes coupées et les notes en pause (le solo reste, il sert à éditer).
 - Mute et solo se jouent en direct, ils ne s'enregistrent pas et `FUNC + CLR` n'y touche pas ; les pads jouent toujours.
@@ -375,7 +376,7 @@ Et : pad tenu + `CLR` = toutes les notes de ce son, après une question ; `STEP`
 
 | Touche tenue | Ce que ça fait |
 |---|---|
-| `TRK` | referme les menus, montre la séquence de cette piste (sur `GLOBAL` : solo) |
+| `TRK` | dans un menu : le referme, montre la séquence de cette piste ; sur le séquenceur, sans menu, et sur `GLOBAL` : solo, tenu encore : fin du solo |
 | `A`-`D` | 4 réglages affichés : celui de ce bouton par défaut, sur tous les écrans (rien si on tourne un bouton en même temps) ; les 4 d'un coup : `CLR` tenu. `A` dans MIDI, NOTES : les pads retouchés de la piste aussi |
 | `STEP` | l'édition de ce pas ([voir plus haut](#step-tenu--chaque-note-à-part)) |
 | `REC` | sur une piste : un son au micro (batterie : puis toucher un pad ; voix : la voix) |
@@ -447,5 +448,5 @@ Et : pad tenu + `CLR` = toutes les notes de ce son, après une question ; `STEP`
 | `A` `B` `C` `D` | tournés : 4 réglages ; appuyés : ouvrir ou fermer un groupe | ce réglage par défaut | y mettre le dernier réglage tourné ; tenu : celui de départ |
 | `STEP 1-16` | poser ou enlever la note ; `F4` : ouvrir un morceau | régler cette note seule | |
 | `OCTAVE − / +` | l'octave des pads et la page ; batterie : pas 17 à 64 | | |
-| `TRK 1-7` (rangée du haut) | choisir la piste ; encore : ses menus ; `GLOBAL` : muette ou non | fermer les menus ; `GLOBAL` : solo | |
+| `TRK 1-7` (rangée du haut) | choisir la piste ; encore : ses menus ; `GLOBAL` : muette ou non | solo (tenu encore : fin) ; dans un menu : en sortir | |
 | Les 8 pads (rangée du bas) | jouer | + une autre touche : [les gestes à deux](#tenir-une-touche-et-en-toucher-une-autre) | |

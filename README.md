@@ -85,7 +85,7 @@ That is all you need to get a first beat going.
 
 ## Gestures worth knowing
 
-- **The track's menus**: touch the track's `TRK` again to open its menus, in the order **MIDI > SYNTH > TRACK**; touch it again for the next one. They reopen where you left them. **Hold** a `TRK` to go back to the notes.
+- **The track's menus**: touch the track's `TRK` again to open its menus, in the order **MIDI > SYNTH > TRACK**; touch it again for the next one. They reopen where you left them. **Hold** a `TRK` to go back to the notes; with no menu open, **hold** a `TRK` to solo that track, and again to end the solo.
 - **Knobs A, B, C, D**: most of the time, **pressing** a knob opens a group of 4 settings, turned with the 4 knobs; press again to close it. **Hold** a knob to put its setting back to its default. Outside the groups, the 4 knobs already have a useful setting each; to change one, turn a setting in a menu, then press `FUNC + A` (or B, C, D).
 - **`VALUE`**: turned, the track's volume; pressed, its mix. In `GLOBAL`, turned, it sets the length of the song's automations (the block, or 1 to 16 bars). While recording, its ring beats time: **white** on the first beat of the block, **yellow** on the first beat of the other bars (blue on tracks 2 and 3), the track's colour on the other beats.
 - **Tempo**: hold `FUNC` and tap `PLAY` in time.

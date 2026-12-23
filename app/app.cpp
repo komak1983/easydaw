@@ -4535,9 +4535,18 @@ public:
     // DEBUT, round and round to the next). REC held records the chosen one (the pad touched last). CLR + a pad
     // empties it.
     void open_mic() {
-        // The built-in microphone is heard only with headphones in; without, a microphone at INPUT R.
-        mic_inside_ = enaga::system::headphones();
+        // The built-in microphone is heard only with headphones in; without, a microphone at INPUT R. Only when it changes:
+        // the input switched is silent for 10 ms, then takes about 0.3 s to settle, and a take began on that noise (simon).
+        const bool inside = enaga::system::headphones();
+        if (mic_open_ && inside == mic_inside_) return;
+        mic_inside_ = inside, mic_open_ = true;
         enaga::system::input(mic_inside_ ? ENAGA_INPUT_MIC : ENAGA_INPUT_DYNAMIC_MIC, ENAGA_INPUT_NORMAL);
+    }
+    // Open from the start, and again when the headphones come or go (still for 0.1 s), never during a take: it has settled
+    // long before REC.
+    void watch_mic() {
+        if ((mic_open_ && enaga::system::headphones() == mic_inside_) || mode_ == kSampling || takes_.on()) { mic_since_ = now_; return; }
+        if (!mic_open_ || now_ - mic_since_ >= 100) open_mic();
     }
     void erase_loop(int row) {
         groove_.stop_loop(row);
@@ -5169,6 +5178,7 @@ public:
         watch_box();
         watch_takes();
         watch_sampling();
+        watch_mic();
         long_presses();
         watch_export();
         live_update();
@@ -8437,7 +8447,8 @@ private:
     uint32_t copy_asked_at_ = 0;
     Mode mode_ = kPlaying;
     Mode track_back_mode_ = kPlaying;           // the screen a track's pencil was opened from
-    bool restore_ = false, mic_inside_ = false;
+    bool restore_ = false, mic_inside_ = false, mic_open_ = false;
+    uint32_t mic_since_ = 0;
     int sample_row_ = 0;
     int sample_voice_ = kVoice;                        // the voice track a recording goes to
     uint32_t sampling_since_ = 0;

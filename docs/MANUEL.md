@@ -84,7 +84,7 @@ Le premier étage : quelles notes, quand, à quelle force. Rien ici ne change le
 
 Tenir un `STEP` : la séquence reste à l'écran, le pas tenu est encadré et le titre dit `EDITION`. Tout de suite :
 
-- **`▲ / ▼`** montent ou descendent la note d'un demi-ton (tenu, ça défile), comme avec un pad tenu ; **`◀ / ▶` = `DUREE`** (un pas par appui) ; **`VALUE` tourné = `FORCE`**. On voit la note s'allonger ou s'éclaircir.
+- **`▲ / ▼`** montent ou descendent la note d'un demi-ton (tenu, ça défile), comme avec un pad tenu ; **`◀ / ▶` = `DUREE`** (un pas par appui) ; **`VALUE` tourné = `FORCE`**. On voit la note s'allonger ou s'éclaircir ; une note dont la hauteur a changé porte **une petite flèche**, vers le haut ou vers le bas, même `STEP` lâché, et son vrai nom est écrit à côté de `NOTE` (et de `HAUT` quand on la choisit avec `◀ / ▶`).
 - **`OCTAVE ◀ / ▶` = la note une octave plus bas ou plus haut**, avec sa durée et sa force. Piano et nappe : la page la suit ; s'il y a déjà une note à cet endroit, rien ne bouge et l'écran le dit. Basse et voix : 2 octaves au plus de chaque côté.
 - **Tourner A-D sans appuyer** : le réglage de ce bouton (celui de départ, ou celui mis avec `FUNC` + bouton) monte ou descend **sur cette note seulement**, de -100 % à +100 % de sa course, jusqu'à la note suivante de la piste. Le réglage lui-même ne bouge pas. C'est lié au bouton : si on met autre chose sur A, la modulation de A pilote ce nouveau réglage. `CLR` deux fois (les automations) l'efface.
 - **Appuyer sur une lettre** ouvre sa page (son nom s'affiche dans le titre), puis les boutons A-D la règlent :
@@ -96,7 +96,9 @@ Tenir un `STEP` : la séquence reste à l'écran, le pas tenu est encadré et le
 | **C LIGNE** (la ligne, dans la mesure) | `PAS` (une ligne plus courte tourne en boucle : polyrythmie) | `ETIRE` (la ligne calée sur la mesure, jusqu'à 32 pas, 64 sur la batterie ; 12 = ternaire) | `DECALE` (un pas par cran ; ce qui sort revient de l'autre côté) | `MIROIR` (le dernier pas devient le premier) |
 | **D MESURE** (toutes les lignes) | `TRANSPOSE` (d'une note de la gamme ; batterie et voix : les sons changent de ligne) | `HAUT/BAS` (la note la plus haute devient la plus basse) | `DECALE` (comme sur LIGNE) | `MIROIR` (dans le temps, comme sur LIGNE) |
 
-Lâcher le `STEP` : fini. `CLR` pendant qu'on le tient efface les réglages du pas. Dans un accord, seule la note de la ligne choisie change.
+**Un pas, une ligne ou toute la mesure** : les mêmes touches règlent ce que l'écran encadre. Sans page ouverte, et sur `A NOTE` et `B REPETE`, `▲ / ▼`, `◀ / ▶`, `OCTAVE` et `VALUE` règlent le pas tenu. Sur `C LIGNE`, toute la ligne affichée ; sur `D MESURE`, toutes les notes de la mesure affichée, avec celles des autres pages d'octave. La hauteur monte ou descend pour toutes les notes ou pour aucune (`TROP HAUT`, `TROP BAS`) ; durée et force gardent leurs différences tant qu'on tient le `STEP`. Le bandeau d'aide dit `TOUTE LA LIGNE` ou `TOUTE LA MESURE`.
+
+Lâcher le `STEP` : fini. `CLR` pendant qu'on le tient efface les réglages du pas ; sur `C LIGNE` ou `D MESURE`, ceux de toute la ligne ou de toute la mesure, après une question (les notes restent). `FUNC + CLR` annule. Dans un accord, seule la note de la ligne choisie change.
 
 ### Le menu MIDI
 

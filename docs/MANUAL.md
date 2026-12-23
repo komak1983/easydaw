@@ -84,7 +84,7 @@ The first stage: which notes, when, how hard. Nothing here changes the sound its
 
 Hold a `STEP`: the sequence stays on screen, the held step is framed and the title says `EDIT`. Straight away:
 
-- **`▲ / ▼`** move the note up or down a semitone (held, it keeps going), as with a pad held; **`◀ / ▶` = its length** (one step per press); **`VALUE` turned = its velocity**. You see the note get longer or brighter.
+- **`▲ / ▼`** move the note up or down a semitone (held, it keeps going), as with a pad held; **`◀ / ▶` = its length** (one step per press); **`VALUE` turned = its velocity**. You see the note get longer or brighter; a note whose pitch was changed carries **a small arrow**, up or down, even once the `STEP` is let go, and its real name is written next to `NOTE` (and `PITCH` when you choose it with `◀ / ▶`).
 - **`OCTAVE − / +` = the note one octave lower or higher**, with its length and velocity. Piano and pad sounds: the page follows it; if there is already a note there, nothing moves and the screen says so. Bass and voices: 2 octaves at most each way.
 - **Turning A-D without pressing**: that knob's setting (the starting one, or the one put there with `FUNC` + knob) goes up or down **on this note only**, from -100 % to +100 % of its range, until the track's next note. The setting itself does not move. It belongs to the knob: put something else on A, and A's modulation drives that new setting. `CLR` twice (the automations) clears it.
 - **Pressing a letter** opens its page (its name shows in the title), then knobs A-D set it:
@@ -96,7 +96,9 @@ Hold a `STEP`: the sequence stays on screen, the held step is framed and the tit
 | **C ROW** (the row, in this bar) | `STEP` (a shorter row goes round on its own: polyrhythm) | `STRETCH` (the row fitted to the bar, up to 32 steps, 64 on the drums; 12 = triplets) | `SHIFT` (one step per detent; what goes out comes back on the other side) | `MIRROR` (the last step becomes the first) |
 | **D BAR** (all the rows) | `TRANSPOSE` (by one note of the scale; drums and voices: the sounds change rows) | `UP/DOWN` (the highest note becomes the lowest) | `SHIFT` (as in ROW) | `MIRROR` (in time, as in ROW) |
 
-Let go of the `STEP`: done. `CLR` while you hold it clears the step's settings. In a chord, only the note on the chosen row changes.
+**A step, a row or the whole bar**: the same keys set what the screen frames. With no page open, and in `A NOTE` and `B REPEAT`, `▲ / ▼`, `◀ / ▶`, `OCTAVE` and `VALUE` set the step held. In `C ROW`, the whole row shown; in `D BAR`, every note of the bar shown, those of the other octave pages too. The pitch moves for all the notes or for none (`TOO HIGH`, `TOO LOW`); length and velocity keep their differences for as long as you hold the `STEP`. The help band says `ALL THE ROW` or `ALL THE BAR`.
+
+Let go of the `STEP`: done. `CLR` while you hold it clears the step's settings; in `C ROW` or `D BAR`, those of the whole row or bar, after a question (the notes stay). `FUNC + CLR` undoes it. In a chord, only the note on the chosen row changes.
 
 ### The MIDI menu
 

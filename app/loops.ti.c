@@ -1722,6 +1722,28 @@ void easydaw_overdrive(float *restrict x, uint32_t n, float *restrict state, con
     sums[0] += in, sums[1] += out;
 }
 
+// DISTO OSC, a bass amp: the bass itself, clean, and beside it a tube that rounds its lower side sooner (even harmonics: the
+// growl), without its lows (they stay the clean one's), through a speaker (two one-poles). state = {the tube's lows, speaker 1, 2,
+// drive, gain, clean}, the last three gliding by set's steps; set = {the lows' one-pole, the speaker's, steps of drive, gain,
+// clean}; sums: added to, the level in and the tube's.
+void easydaw_bass_amp(float *restrict x, uint32_t n, float *restrict state, const float *restrict set, float *restrict sums) {
+    const float al = set[0], bl = 1.0f - set[0], as = set[1], bs = 1.0f - set[1], dd = set[2], dg = set[3], dc = set[4];
+    float low = state[0], s1 = state[1], s2 = state[2], drive = state[3], gain = state[4], clean = state[5], in = 0.0f, out = 0.0f;
+    for (uint32_t i = 0; i < n; i++) {
+        const float v = x[i], u = v * drive, k = u > 0.0f ? 0.8f : 2.0f;
+        const float w = u * rough_reciprocal(1.0f + k * enaga_abs(u));
+        low = al * w + bl * low;
+        s1 = as * (w - low) + bs * s1;
+        s2 = as * s1 + bs * s2;
+        in += enaga_abs(v);
+        out += enaga_abs(s2);
+        drive += dd, gain += dg, clean += dc;
+        x[i] = clean * v + gain * s2;
+    }
+    state[0] = low, state[1] = s1, state[2] = s2;
+    sums[0] += in, sums[1] += out;
+}
+
 // The master's SATURATION, a tube stage: the lows apart in `lows`, clean (a one-pole and what it leaves: added back they make
 // the sound again, in phase); the rest driven, each side rounding on its own without a corner (the lower one sooner: even
 // harmonics), some of it past the curve, then its highs a little rounder. state = {low, high}; set = {drive, the knee up, down,

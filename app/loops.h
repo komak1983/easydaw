@@ -243,6 +243,7 @@ void easydaw_vinyl(float *l, float *r, uint32_t n, float *state, uint32_t *seed,
 void easydaw_ring(float *l, float *r, uint32_t n, float *state, float c, float s, float dry, float wet);
 void easydaw_ramp2(float *l, float *r, uint32_t n, float k, float step);
 void easydaw_drive(float *x, uint32_t n, float d, float dd, float b, float db);
+void easydaw_bass_amp(float *x, uint32_t n, float *state, const float *set, float *sums);
 void easydaw_overdrive(float *x, uint32_t n, float *state, const float *set, float *sums);
 void easydaw_saturate_tube(float *x, float *lows, uint32_t n, float *state, const float *set, float *sums);
 void easydaw_ring_put(const float *l, const float *r, uint32_t n, int16_t *ring, uint32_t at, uint32_t mask);

@@ -3995,12 +3995,9 @@ static constexpr Tamed kTamed[] = {
     {kBass, 1, 11, {1, 15, 27, 27}},    // ACIDE RESONANCE
     {kBass, 3, 0, {3, 2, 2, 2}},    // PINCEE SYNC
     {kBass, 3, 9, {0, 3, 6, 8}},    // PINCEE FORME
-    {kBass, 3, 10, {3, 1, 0, 0}},    // PINCEE DISTO OSC
-    {kBass, 4, 10, {6, 4, 2, 0}},    // CONTREBAS DISTO OSC
     {kBass, 4, 11, {3, 8, 11, 14}},    // CONTREBAS RESONANCE
     {kBass, 5, 0, {4, 4, 4, 4}},    // TUBA SYNC
     {kBass, 5, 9, {0, 2, 8, 10}},    // TUBA FORME
-    {kBass, 5, 10, {5, 5, 4, 2}},    // TUBA DISTO OSC
     {kBass, 6, 4, {3, 7, 2, 6}},    // 8B BASSE FORME
     {kBass, 6, 6, {0, 0, 8, 8}},    // 8B BASSE BITS
     {kPiano, 0, 10, {0, 0, 1, 3}},    // PIANO SUB

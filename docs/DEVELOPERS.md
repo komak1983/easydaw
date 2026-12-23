@@ -468,6 +468,14 @@ detents, a flick 4-12 ms. So the speed of the hand is the time between events (`
 and a detent goes through 4 phases: in the emulator, 20 detents at 10 ms read 20, at 5 ms 15-20, at 4 ms 0-20, at
 2 ms some come in backwards. A flat-out spin can't be counted, only followed.
 
+**Under load it is much worse, so EasyDAW reads the pins itself.** A pass of the main loop that computes sound lasts
+several blocks: with everything on, 16 detents at 7 ms read 7 to 9 (emulator), and the gaps between those left look
+like a slow hand, so the acceleration fails. `audio()` runs every 1.33 ms whatever the load: it reads the two GPIO
+input registers (`read_contacts`, the pins of `hal/encoders.c`), follows each knob's four positions (`Contacts`: one may
+go by unseen, the way last taken tells which) and files the detents with their time (`Detents`) for `update()`. Same
+test: 16 of 16 down to 5 ms. `on_encoder` then only serves a knob whose pins haven't moved (Enaga's remote control).
+Detents filed while `update()` wasn't called (Enaga's menu open) are dropped.
+
 - **The first detent of a turn always moves by 1.** A careful touch never jumps.
 - **The step follows the pace**, the time between detents smoothed over the last few (`pace = (2 * pace + gap) / 3`):
   about 80 ms between detents = x1, 40 = x2, 20 = x4, 10 = x8, up to x16, growing a little while the turn lasts.

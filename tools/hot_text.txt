@@ -43,7 +43,6 @@ enaga_sample_player_render
 _ZNK7easydaw6Groove11comb_degreeEv
 easydaw_drive
 _ZN7easydaw10SliceVoice11robot_blockEPfm
-easydaw_add_offset
 _ZN7easydaw10PianoVoice5highsEPfm
 flute_near
 _ZN7easydaw8Recorder7processEPKfm
@@ -327,6 +326,9 @@ _ZL10enaga_exp2f
 _ZL15enaga_sin_turnsf
 _ZN5enaga3dsp15SvfCoefficients6from_qEfff
 _ZN7easydaw9DrumVoice7triggerEfffffffffff
+_ZN7easydaw9DrumVoice6let_goEv
+_ZN7easydaw9DrumVoice6let_goEv.part.0
+_ZN7easydaw9DrumVoice4hushEv
 _ZN7easydaw12_GLOBAL__N_17note_hzEi
 _ZN5enaga3dsp9semitonesEf
 _ZNK7easydaw6Groove8synth_atEiiii

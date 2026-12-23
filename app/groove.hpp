@@ -2350,6 +2350,7 @@ private:
     int degree_kept(int row) const { return kScales[kPersoFrom][row] + perso_[live_][0][row]; }
     int8_t perso_[kBlocks][1 + kTrackCount][kRows] = {};
     volatile uint32_t pads_serial_ = 0;
+    float drum_ends_[2 * kSoundCount][DrumVoice::kCut] = {};   // the drums' rooms (set_room)
 };
 
 }  // namespace easydaw

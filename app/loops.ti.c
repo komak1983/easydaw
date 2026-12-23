@@ -1119,14 +1119,6 @@ void easydaw_attack(float *restrict x, uint32_t n, float *restrict state, float 
     state[0] = at, state[1] = tail;
 }
 
-float easydaw_add_offset(float *restrict out, const float *restrict x, uint32_t n, float offset, float keep) {
-    for (uint32_t i = 0; i < n; i++) {
-        out[i] += x[i] + offset;
-        offset *= keep;
-    }
-    return offset;
-}
-
 // ---- Voices (SPLIT, KEY, LOOPER) ----
 
 // ROBOT: a comb read at least 16 frames back (more than the iterations in flight: the read goes through its own
@@ -1856,11 +1848,11 @@ uint32_t easydaw_wide_echo(const float *restrict in_l, const float *restrict in_
     return at;
 }
 
-// A drum pad's own sound (SON1-8), added: read, faded over its last frames, its filter, the offset. Stops (adds
-// nothing, moves nothing) at the end. state = {position, lp1, lp2, offset, last}. Returns 1 while it plays.
+// A drum pad's own sound (SON1-8), added: read, faded over its last frames, its filter. Stops (adds
+// nothing, moves nothing) at the end. state = {position, lp1, lp2}. Returns 1 while it plays.
 int easydaw_drum_sample(float *restrict out, const float *restrict d, uint32_t n, float *restrict state, float step,
-                        float end, float inv_fade, float fade, float velocity, float g, float keep) {
-    float pos = state[0], lp1 = state[1], lp2 = state[2], offset = state[3], last = state[4];
+                        float end, float inv_fade, float fade, float velocity, float g) {
+    float pos = state[0], lp1 = state[1], lp2 = state[2];
     const float use_lp = g > 0.0f ? 1.0f : 0.0f;
     for (uint32_t i = 0; i < n; i++) {
         const float on = pos < end ? 1.0f : 0.0f;
@@ -1872,12 +1864,10 @@ int easydaw_drum_sample(float *restrict out, const float *restrict d, uint32_t n
         lp1 += on * (n1 - lp1);
         lp2 += on * (n2 - lp2);
         const float y = s + use_lp * (lp2 - s);
-        last = on > 0.0f ? y : last;
-        out[i] += on * (y + offset);
-        offset *= on > 0.0f ? keep : 1.0f;
+        out[i] += on * y;
         pos += on * step;
     }
-    state[0] = pos, state[1] = lp1, state[2] = lp2, state[3] = offset, state[4] = last;
+    state[0] = pos, state[1] = lp1, state[2] = lp2;
     return pos < end;
 }
 

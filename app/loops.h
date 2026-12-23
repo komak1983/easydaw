@@ -193,8 +193,6 @@ void easydaw_drum_wave(float *out, uint32_t n, float *state, int32_t wave, float
 float easydaw_croak(float *x, uint32_t n, float am, float inc, float depth);
 // A rising noise: x *= level at per_attack + tail (at counting up), tail *= keep. state: at tail.
 void easydaw_attack(float *x, uint32_t n, float *state, float level, float per_attack, float tail_keep);
-// out += x + offset, offset *= keep. The new offset.
-float easydaw_add_offset(float *out, const float *x, uint32_t n, float offset, float keep);
 
 // Voices.
 void easydaw_robot(float *x, uint32_t n, float *ring, uint32_t mask, uint32_t *at, float *state, float dd, float fb,
@@ -264,7 +262,7 @@ uint32_t easydaw_comb(float *x, uint32_t n, float *line, uint32_t mask, uint32_t
                       float *state, float step, float bstep);
 
 int easydaw_drum_sample(float *out, const float *d, uint32_t n, float *state, float step, float end, float inv_fade,
-                        float fade, float velocity, float g, float keep);
+                        float fade, float velocity, float g);
 // LOFI's tape (Groove::tape): the line read at a delay going from d by dd a frame, the input written through the curve,
 // the hiss (returns its seed). r: null on a mono track.
 void easydaw_tape_read(const float *line, uint32_t mask, uint32_t write, float *out, uint32_t n, float d, float dd);

@@ -348,7 +348,9 @@ void every_check(Checks &t) {
     // Every kit's every sound: heard, never too loud (prints each one's peak).
     for (int kit = 0; kit < kDrumKits; kit++)
         for (int s = 0; s < kSoundCount; s++) {
+            float room[DrumVoice::kCut];
             DrumVoice d;
+            d.set_room(room);
             d.set_kit(kit);
             d.set_sound(Sound(s));
             d.trigger(1.0f);
@@ -380,7 +382,9 @@ void every_check(Checks &t) {
 
     // A drum hit again while it rings (or cut by a choke) never jumps: the wave carries on from where it was.
     for (int again : {0, 1}) {
+        float room[DrumVoice::kCut];
         DrumVoice d;
+        d.set_room(room);
         d.set_sound(kKick);
         d.trigger(1.0f);
         float a[480] = {}, b[480] = {};

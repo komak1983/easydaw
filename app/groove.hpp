@@ -119,7 +119,7 @@ constexpr int kParamStartV25[kTrackCount][kParamCount] = {
 constexpr int kParamStart[kTrackCount][kParamCount] = {
     {0, 0, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, 0, 0}, {0, 0, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, 0, 0},
     {0, 0, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, 0, 0},
-    {0, 0, 100, 103, 0, 32, 0, 0, 0, 103, 0, 0, 0, 0, 0}, {0, 0, 100, 115, 0, 20, 0, 0, 0, 103, 0, 0, 0, 0, 0},     // pad, piano (no echo, a little reverb: simon)
+    {0, 0, 100, 103, 0, 20, 0, 0, 0, 103, 0, 0, 0, 0, 0}, {0, 0, 100, 115, 0, 20, 0, 0, 0, 103, 0, 0, 0, 0, 0},     // pad, piano (no echo, a little reverb: simon)
     {0, 0, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, -kFineMax, kFineMax}, {0, 0, 100, 127, 0, 0, 0, 0, 0, 103, 0, 0, 0, -kFineMax, kFineMax}};
 // A note's length as made (the old DUREE start): drums 16 (the whole sound), bass 3 quarter steps, pad 8 steps,
 // piano 2 half steps, KEY 8 steps, LOOPER 16 steps.
@@ -233,7 +233,7 @@ constexpr int kSoundMax = 127;
 constexpr int kSoundStartV25[kTrackCount][kSoundSettings] = {
     {16, 16, 16, 16}, {16, 16, 16, 16}, {0, 4, 16, 0}, {16, 16, 16, 16}, {16, 16, 16, 16}, {0, 8, 16, 16}, {0, 4, 16, 0}};
 constexpr int kSoundStart[kTrackCount][kSoundSettings] = {
-    {64, 64, 64, 64}, {0, 64, 64, 64}, {0, 0, 64, 0}, {64, 64, 64, 0}, {64, 64, 64, 0}, {0, 32, 64, 64}, {0, 16, 64, 0}};   // (pad, piano: SON 4 = OCTAVE ARP, 0 = 1 octave; SPLIT: RELACHE 0, no tail)
+    {64, 64, 64, 64}, {0, 64, 64, 64}, {0, 0, 64, 0}, {64, 40, 64, 0}, {64, 64, 64, 0}, {0, 32, 64, 64}, {0, 16, 64, 0}};   // (pad, piano: SON 4 = OCTAVE ARP, 0 = 1 octave; SPLIT: RELACHE 0, no tail; pad: RELACHE 40, chords apart, simon)
 constexpr int kSoundStartV18[kTrackCount][kSoundSettings] = {
     {5, 5, 5, 5}, {5, 5, 5, 5}, {5, 5, 5, 0}, {5, 5, 5, 5}, {5, 5, 5, 5}, {0, 0, 5, 5}, {0, 10, 3, 3}};
 
@@ -289,7 +289,7 @@ enum DrumKit : int { kKitElectro, kKitTechno, kKitBip, kKitAnalog, kKitPercussio
 enum BassModel : int { kBassSynth, kBassAcid, kBassSoft, kBassPluck, kBassUpright, kBassTuba, kBassChip, kBassModelCount };   // (8B BASSE: last in the lists)
 // The piano track (TRK 3): what is struck, a short attack; the pad track (TRK 4): what is held, a long one.
 enum PadModel : int { kPadPad, kPadStrings, kPadOrgan, kPadChoir, kPadFlute, kPadClarinet, kPadOboe, kPadSax, kPadChip, kPadModelCount };   // (8 BITS last)
-enum PianoModel : int { kPianoAcoustic, kPianoRhodes, kPianoClavinet, kPianoBells, kPianoMarimba, kPianoKalimba, kPianoGuitar, kPianoChip, kPianoModelCount };   // (8B PIANO last)
+enum PianoModel : int { kPianoAcoustic, kPianoRhodes, kPianoCymbalum, kPianoBells, kPianoMarimba, kPianoKalimba, kPianoGuitar, kPianoChip, kPianoModelCount };   // (8B PIANO last)
 // Before version 14 the piano's were RHODES, CLOCHES, MARIMBA, KALIMBA: where they are now.
 constexpr int kPianoBefore14[4] = {kPianoRhodes, kPianoBells, kPianoMarimba, kPianoKalimba};
 constexpr int kInstrumentCount[kTrackCount] = {kKitCount, kBassModelCount, 1, kPadModelCount, kPianoModelCount, 1, 1};
@@ -1902,7 +1902,8 @@ private:
     float bass_last_[kMelodicCount] = {};             // (a bass's last frame at 24 kHz: mix_bass)
     uint32_t bass_owed_ = 0;                          // (a bit a bass: that frame still to give)
     float tamed(int track, uint32_t n);                           // the gain that keeps a sound's own settings from bringing power
-    ToneMix mod_mix(int track) const;                   // the colour settings of a free track at the playhead, as its engine takes them
+    ToneMix mod_mix(int track);
+    float common_turn(int track, int m);                   // the colour settings of a free track at the playhead, as its engine takes them
     float mod_now(int track, int i) const;              // one of them (0 to 1), at the playhead
   public:
     // A track's gain as it is now, its louder side: its VOLUME and PAN.
@@ -2404,7 +2405,8 @@ private:
     bool chop_rise_[kTrackCount] = {};               // (rising: a length just began)
     float beat_block_ = 0.0f, beat_now_ = 0.0f, beat_step_ = 0.0f;   // the song's beat at the block sequenced, at this part's, a frame's worth
     uint32_t track_hits_[kTrackCount] = {};           // notes started on the drums and voices (ENV FILTRE)
-    float note_hz_[kMelodicCount] = {};
+    float note_hz_[kMelodicCount] = {}, turn_[kMelodicCount] = {};   // (turn_: common_turn's, for the notes of turn_seen_)
+    uint32_t turn_seen_[kMelodicCount] = {};
     // SUB (pad, piano; as the bass's): under each note, a sine an octave down following that note's level (mix_keys).
     float sub_was_[kMelodicCount] = {};   // SUB's amount the last block ended on (glided across each block)
     float sub_dt_[kMelodicCount][kKeyVoices] = {}, sub_phase_[kMelodicCount][kKeyVoices] = {}, sub_env_[kMelodicCount][kKeyVoices] = {};

@@ -85,7 +85,7 @@ const char *const kKitNames[kKitCount] = {"BATTERIE", "TECHNO", "BIP", "ANALOG",
 static_assert(kKitCount == kDrumKits, "a recipe per kit");
 const char *const kBassNames[kBassModelCount] = {"BASSE", "ACIDE", "DOUCE", "PINCEE", "CONTREBAS", "TUBA", "8B BASSE"};
 const char *const kPadNames[kPadModelCount] = {"NAPPE", "CORDES", "ORGUE", "CHOEUR", "FLUTE", "CLARINET", "HAUTBOIS", "SAXO", "8B NAPPE"};
-const char *const kPianoNames[kPianoModelCount] = {"PIANO", "RHODES", "CLAVINET", "METAL", "MARIMBA", "KALIMBA", "GUITARE", "8B PIANO"};
+const char *const kPianoNames[kPianoModelCount] = {"PIANO", "RHODES", "CYMBALUM", "METAL", "MARIMBA", "KALIMBA", "GUITARE", "8B PIANO"};
 // Each track's own effects (FUNC + C / D: kFx1, kFx2).
 const char *const kFxNames[kTrackCount][2] = {
     {"CRUNCH SON", "ENVELOPPE"}, {"GRAS", "WAH"}, {"BEGAIE", "ROBOT"}, {"VAGUE", "ARPEGE"}, {"TREMOLO", "ARPEGE"},
@@ -1287,12 +1287,12 @@ public:
     int start_knob(int t, int k) const {
         if (t == kTrackCount) return kSongDirect[k];   // GLOBAL's
         const int kind = groove_.kind(t), i = groove_.instrument(t);
-        if (k == 0 && kind == kPiano && !groove_.chip(t) && i != 2) return 8;                                    // the pianos: BRILLANT, more than a filter on what has few highs (simon; CLAVINET, all highs: FILTRE)
+        if (k == 0 && kind == kPiano && !groove_.chip(t)) return 8;                                    // the pianos: BRILLANT, more than a filter on what has few highs (simon)
         if (k == 0) return kind == kBass || kind == kPiano || kind == kPad ? 3 : int(kFreqT);                    // FILTRE
         if (kind == kBass && k == 2) return kStripT + 4;   // every bass: the low pass's RESO beside its FILTRE (simon)
         if (groove_.chip(t)) { static const int8_t kC[3] = {kModT + 9, 9, kModT + 4}; return kind == kPad && k == 2 ? 8 : kC[k - 1]; }   // ARP CONSOLE, RELACHE (NAPPE: ATTAQUE), FORME
         static const int8_t kBassD[] = {40, 40, 40, 40, 10, 40};                                                 // DISTO OSC (CONTREBAS: CLAQUE, to the bow)
-        static const int8_t kPianoD[] = {kModT2 + 1, 39, kModT2 + 1, 39, 39, 39, kModT2};                        // CORPS, INHARMONIE (METAL: xylophone to gong), MARTEAU (GUITARE: to the bow)
+        static const int8_t kPianoD[] = {kModT2 + 1, 39, kModT2, 39, 39, 39, kModT2};                            // CORPS, INHARMONIE (METAL: xylophone to gong), MARTEAU (CYMBALUM; GUITARE: to the bow)
         static const int8_t kPadC[] = {8, 8, 9, 8, 9, 9, 9, 8};                                                  // ATTAQUE (RELACHE where it says little)
         static const int8_t kPadD[] = {39, 39, 39, kModT2 + 1, 39, 39, 39, 39};                                  // DURETE (CHOEUR: VOYELLE)
         static_assert(sizeof kBassD == kBassModelCount - 1 && sizeof kPianoD == kPianoModelCount - 1 && sizeof kPadC == kPadModelCount - 1 && sizeof kPadD == kPadModelCount - 1);

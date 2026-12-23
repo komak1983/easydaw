@@ -3074,11 +3074,13 @@ void every_check(Checks &t) {
             return channel(run(g, 2.0), 0);
         };
         const Buffer plain = sung(0, false), moved = sung(0, true);
+        // (clicks looked for once the attack has settled: a click is measured against the sound around it)
+        const Buffer still_on = slice(plain, 24000, 96000), moved_on = slice(moved, 24000, 96000);
         double apart = 0;
         for (size_t i = 0; i < plain.size(); i++) apart += std::fabs(double(plain[i]) - double(moved[i]));
         t.above("CHOEUR: VOYELLE recorded per step moves the sound", apart, 1.0);
         t.below("CHOEUR: VOYELLE never much louder", peak(moved), 1.3 * peak(plain) + 0.05);
-        t.below("CHOEUR: VOYELLE automated doesn't click", click_ratio(moved), 1.5 * click_ratio(plain) + 1.0);
+        t.below("CHOEUR: VOYELLE automated doesn't click", click_ratio(moved_on), 1.5 * click_ratio(still_on) + 1.0);
         for (int v : {32, 64, 95, 127}) t.below("CHOEUR: each vowel about as loud", rms(sung(v, false)), 1.5 * rms(plain));
     }
 
@@ -3235,7 +3237,7 @@ void every_check(Checks &t) {
         struct Case { int track, model; const char *name; double hz; };   // hz 0: rich, just heard; -1: short
         const Case cases[] = {
             {kPiano, kPianoAcoustic, "acoustic piano", 0}, {kPiano, kPianoRhodes, "rhodes", 523.3},
-            {kPiano, kPianoClavinet, "clavinet", -1}, {kPiano, kPianoBells, "bells", 0},
+            {kPiano, kPianoCymbalum, "cymbalum", -1}, {kPiano, kPianoBells, "bells", 0},
             {kPiano, kPianoMarimba, "marimba", -1}, {kPiano, kPianoKalimba, "kalimba", 523.3},
             {kPiano, kPianoGuitar, "guitar", 523.3},
             {kPad, kPadPad, "pad", 0}, {kPad, kPadStrings, "strings", 0}, {kPad, kPadOrgan, "organ", 261.6},

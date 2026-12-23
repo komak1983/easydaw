@@ -28,7 +28,7 @@ A groovebox that is **simple to start and deep to explore**, for the **Sonicware
 
 | Method | Instruments |
 |---|---|
-| Modelled string | `GUITAR` (finger, pick or bow), `CLAVINET`, `UPRIGHT` (pizzicato or bow) |
+| Modelled string | `GUITAR` (finger, pick or bow), `CIMBALOM` (two struck strings a note), `UPRIGHT` (pizzicato or bow) |
 | Modelled tube | `FLUTE`, `CLARINET`, `SAX` |
 | Resonances of a struck object | `PIANO`, `MARIMBA`, `KALIMBA`, `METAL` (from a xylophone bar to a bell and a plate) |
 | Voice, through vowel filters | `CHOIR` (A, E, I, O, U) |

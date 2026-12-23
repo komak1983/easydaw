@@ -457,9 +457,10 @@ int Groove::perso_from() const {
     }
     return best;
 }
-void Groove::perso_back() {
+void Groove::perso_back(int row) {
     const int from = perso_from();
-    for (int r = 0; r < kRows; r++) perso_[live_][0][r] = int8_t(kScales[from][r] - kScales[kPersoFrom][r]);
+    for (int r = 0; r < kRows; r++)
+        if (row < 0 || r == row) perso_[live_][0][r] = int8_t(kScales[from][r] - kScales[kPersoFrom][r]);
     perso_[live_][kFromRow][0] = int8_t(1 + from);
     pads_serial_ = pads_serial_ + 1;
 }

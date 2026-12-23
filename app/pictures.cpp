@@ -256,7 +256,16 @@ void draw_picture(enaga::Canvas &canvas, Picture pic, int x, int y, int w, int h
             p.trace(i, m - (s > 127 ? 127 : s < -127 ? -127 : s) * m / 127, p.ink);
         }
         break;
-    case kPicCrush: {                                  // a wave on fewer and fewer levels (b: fewer samples too)
+    case kPicCrush: {                                  // a wave on fewer and fewer levels (b: fewer samples too; c: whole, bits beside it)
+        if (c && a) {
+            for (int i = 0; i < wide; i++) p.trace(i, m - wave(i * 256 / wide) * m / 127, p.ink);
+            const int bits = 1 + a * 5 / 127;
+            for (int k = 0; k < bits; k++) {
+                const int i = wide / 2 * (k & 1) + (k / 2 * 2 + 1) * wide / 12;
+                p.box(i, k & 1 ? 1 + k % 3 : high - 4 - k % 3, 2, 2, p.mid);
+            }
+            break;
+        }
         const int hold = 1 + b * (wide / 8) / 127;
         const int levels = a == 0 ? 64 : 1 + (127 - a) * 5 / 127;
         for (int i = 0; i < wide; i++) {

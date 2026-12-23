@@ -1186,7 +1186,7 @@ public:
     static constexpr const char *kSongNames[kMasterAll + 3] = {
         "FILTRE", "TRITURE", "PEIGNE", "DUB", "GAMME", "NOTE", "COMPRESS", "SATURATION", "GRAVE", "AIGU", "-",
         "DUREE", "VOYELLE", "HAUTEUR", "RADIO", "VINYLE", "NOTE PEIGNE", "REV TAILLE", "REV TON", "-", "TEMPO", "SWING", "TPS DELAI"};
-    static bool song_signed(int t) { return t == kMasterFilter || t == kMasterLow || t == kMasterHigh || t == kMasterTranspose || t == kMasterLength; }
+    static bool song_signed(int t) { return t == kMasterFilter || t == kMasterCrush || t == kMasterLow || t == kMasterHigh || t == kMasterTranspose || t == kMasterLength; }
     int song_value(int t) const {
         return t < kMasterAll ? master_now(t) : t == kSongTempo ? tempo_ : t == kSongSwing ? groove_.swing() : groove_.echo_time();
     }
@@ -2344,7 +2344,10 @@ public:
             break;
         }
         case kPicVibrato: v.b = b < 0 ? 48 : v.b / 3; if (c < 0) v.c = 0; break;
-        case kPicCrush: v.b = b < 0 ? 0 : 127 - v.b; break;           // (ECHANT: right, nothing left out)
+        case kPicCrush:
+            v.b = b < 0 ? 0 : 127 - v.b;               // (ECHANT: right, nothing left out)
+            if (song_owner()) { const int at = target_value(t); v.a = at < 0 ? -at : at, v.c = at < 0; }   // (TRITURE: in the song's place, or added)
+            break;
         case kPicStutter: case kPicCrunch: if (b < 0) v.b = 0; break;
         default: break;
         }
@@ -2365,6 +2368,7 @@ public:
         if (!song_owner() && t == kStripT + Groove::kEchoSteps) return "TOUS LES";
         if (!song_owner() && t == kStripT + Groove::kEchoFall) return "RESTE FORT";
         if (const int v = !song_owner() && t == kChopT ? target_value(t) : 0; v != 0) return v < 0 ? "HACHE CONTRETPS" : "HACHE SUR TEMPS";
+        if (song_owner() && t == kMasterCrush && target_value(t) < 0) return "TRITURE EN PLUS";
         return target_name(t);
     }
     // The group shown: its 4 as the knobs lie, A top left, B top right, C bottom left, D bottom right; each a small

@@ -240,13 +240,23 @@ EASYDAW_STEP_CODE void Grinder::choose(int step, float c, float sixteenth) {
     way_ = kind == kBack ? -1 : 1, from_ = at_ - back + (kind == kBack ? len - 1 : 0u);
     total_ = float(steps) * sixteenth - 48.0f;         // (over just before the step that ends it)
     len_ = kind == kSlow ? 1e6f : float(len);
-    io_[0] = io_[3] = 0.0f, io_[1] = kind == kHalf ? 0.5f : 1.0f, io_[2] = kind == kSlow ? -0.8f / total_ : 0.0f;
+    io_[0] = io_[3] = io_[4] = io_[5] = 0.0f, io_[1] = kind == kHalf ? 0.5f : 1.0f, io_[2] = kind == kSlow ? -0.8f / total_ : 0.0f;
 }
 
 void Grinder::process(float *left, float *right, uint32_t frames, int amount, float beat, float beat_step, int16_t *ring) {
     if (amount == 0 && wet_ == 0.0f) { filled_ = 0, total_ = 0.0f, last_ = -1; return; }   // (off: costs nothing)
     easydaw_ring_put(left, right, frames, ring, at_, kRing - 1);   // (loops.ti.c)
     if (total_ <= 0.0f) wet_ = amount ? 1.0f : 0.0f;   // (nothing in the mix's place: no glide needed)
+    // Added (the knob to the left), it plays in the gaps (simon): it steps aside at once at the song's attacks, comes back in a
+    // twentieth of a second or so; what is an attack goes by the song's own usual (about a second).
+    float room_was = 1.0f, droom = 0.0f;
+    if (amount < 0 || (added_ && total_ > 0.0f)) {
+        const float now = easydaw_edges(left, right, frames) / float(frames ? frames : 1);
+        edge_ = now > edge_ ? now : edge_ + (now - edge_) * eased(0.04f, frames);
+        usual_ += (now - usual_) * eased(0.0015f, frames);
+        const float room = usual_ / (usual_ + 1.5f * edge_ + 1e-12f), full = room * 1.4f < 1.0f ? room * 1.4f : 1.0f;
+        room_was = room_, room_ = full * full, droom = (room_ - room_was) / float(frames ? frames : 1);
+    }
     const float to = amount ? 1.0f : 0.0f, one = 1.0f / float(frames ? frames : 1), dwet = (to - wet_) * one;
     const float four = beat_step * 4.0f, place = beat * 4.0f + 0.002f;
     int step = int(place) & 255;
@@ -262,14 +272,18 @@ void Grinder::process(float *left, float *right, uint32_t frames, int amount, fl
         }
         if (total_ > 0.0f && end > done) {
             easydaw_ring_bit(left + done, right + done, end - done, ring, kRing - 1, from_, way_, io_, len_, total_, 1.0f / 120.0f,
-                             wet_ + dwet * float(done), dwet);
+                             wet_ + dwet * float(done), dwet, added_ ? 0.0f : 1.0f, loud_ * (room_was + droom * float(done)), loud_ * droom);
             if (io_[3] >= total_) total_ = 0.0f;
         }
         at_ += end - done, filled_ += end - done, done = end;
         if (end == frames && go == 0) break;
         if (go == 0) {
             last_ = step & 255;
-            if (total_ <= 0.0f && amount) choose(last_, float(amount) * (1.0f / 127.0f), 1.0f / four);
+            if (total_ <= 0.0f && amount) {
+                const float c = float(amount < 0 ? -amount : amount) * (1.0f / 127.0f);
+                added_ = amount < 0, loud_ = added_ ? 0.4f + 0.65f * c : 1.0f;
+                choose(last_, c, 1.0f / four);
+            }
         }
     }
     if (filled_ > kRing) filled_ = kRing;

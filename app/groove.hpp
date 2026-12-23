@@ -238,7 +238,7 @@ constexpr int kSoundStartV18[kTrackCount][kSoundSettings] = {
     {5, 5, 5, 5}, {5, 5, 5, 5}, {5, 5, 5, 0}, {5, 5, 5, 5}, {5, 5, 5, 5}, {0, 0, 5, 5}, {0, 10, 3, 3}};
 
 // The global effects (F7, EFFETS), on the whole mix, recordable per step as the rest: FILTRE (-10 dark to 10 thin),
-// TRITURE (a grinder in time: bits of the song again, backwards, slowed), BEGAIE (a stutter), DUB (the whole mix into the echo, which keeps repeating).
+// TRITURE (a grinder in time: bits of the song again, backwards, slowed; right in the song's place, left added to it, quietly), BEGAIE (a stutter), DUB (the whole mix into the echo, which keeps repeating).
 // Also the scale (GAMME) and its key (NOTE), which the bass, pad, piano and the voices' MELODY play in: recorded per
 // step, they change chords. The rows are the scale's degrees, so notes already written follow it.
 // Version 19: four more, to master the whole mix: COMPRESSEUR (0 off to 32: the loud and the soft closer, louder),
@@ -262,7 +262,7 @@ constexpr int kMoreMasters = 16;          // room kept in the song for the setti
 constexpr int kMasterLengthStartV35 = 16;   // (DUREE before version 36: 16 as written)
 constexpr int kOldMasters = 4;            // version 11: no scale or key
 constexpr int kMastersV18 = 6;            // versions 12 to 18: no mastering
-constexpr int kMasterMin[kMasterAll] = {-64, 0, 0, 0, 0, 0, 0, 0, -12, -12, 0, -kLengthAddMax, 0, -12, 0, 0, -kCombOctave, 0, 0, 0};   // (before version 19: -10 to 10, 0 to 10)
+constexpr int kMasterMin[kMasterAll] = {-64, -127, 0, 0, 0, 0, 0, 0, -12, -12, 0, -kLengthAddMax, 0, -12, 0, 0, -kCombOctave, 0, 0, 0};   // (before version 19: -10 to 10, 0 to 10)
 constexpr int kMasterMax[kMasterAll] = {64, 127, 127, 127, 10, 11, 127, 127, 12, 12, 127, kLengthAddMax, 127, 12, 127, 127, kCombOctave, 127, 127, 0};   // (0-32, FILTRE +-16 before version 26)
 // The master settings that went 0-32 (FILTRE +-16) before version 26, and now go further.
 constexpr bool master_scaled(int p) { return p != kMasterScale && p != kMasterKey && p != kMasterLow && p != kMasterHigh && p != kMasterLength && p != kMasterTranspose; }

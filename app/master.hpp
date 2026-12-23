@@ -27,7 +27,8 @@ private:
 };
 
 // TRITURE: a grinder in time (simon: something strong and creative): bits of the song caught and played again, backwards or
-// slowed, on its sixteenths. amount 0 off to 127; beat, beat_step: the song's place at the block's start and a frame's worth;
+// slowed, on its sixteenths. amount 0 off, to 127 in the song's place, to -127 added to it: small details, its highs alone, in the
+// song's gaps (simon). beat, beat_step: the song's place at the block's start and a frame's worth;
 // ring: 2 * kRing values. Audio context.
 class Grinder {
 public:
@@ -39,7 +40,9 @@ private:
     void choose(int step, float c, float sixteenth);
     uint32_t at_ = 0, filled_ = 0, seed_ = 20251u, from_ = 0;
     int last_ = -1, way_ = 1;                            // the sixteenth last seen
-    float len_ = 0.0f, total_ = 0.0f, io_[4] = {}, wet_ = 0.0f;   // the bit's length, the event's (0: none)
+    bool added_ = false;                                 // (this event: added, not in the song's place)
+    float len_ = 0.0f, total_ = 0.0f, io_[6] = {}, wet_ = 0.0f;   // the bit's length, the event's (0: none)
+    float loud_ = 1.0f, room_ = 0.0f, edge_ = 0.0f, usual_ = 0.0f;   // added: how loud, the room the song leaves it, its attacks now and as usual
 };
 
 // PEIGNE: a comb filter, the mix fed back through a delay as long as one wave of the song's NOTE (from the

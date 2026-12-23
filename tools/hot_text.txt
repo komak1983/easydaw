@@ -271,6 +271,7 @@ easydaw_radio
 easydaw_keys_out
 _ZNK7easydaw6Groove10comb_scaleEv
 easydaw_ring_bit
+easydaw_edges
 easydaw_tremolo
 easydaw_wind_breath
 _ZN7easydaw9BassVoice12render_synthEPfm

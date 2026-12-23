@@ -2195,6 +2195,23 @@ void every_check(Checks &t) {
                 t.below("TRITURE: starts on the sixteenths", std::fmax(low.late, mid.late), 60);
                 t.below("TRITURE: no click", std::fmax(mid.sharp, top.sharp), 0.01);
                 t.below("TRITURE turned off: the song where it is", top.back, 1e-9);
+                // To the left: added to the song, its highs alone, well behind; off, the song where it is.
+                double song = 0.0, more = 0.0, lows = 0.0, low_of = 0.0;
+                for (int i = 0; i < kN; i++) in[i] = l[i] = r[i] = float(0.4 * std::sin(i * 0.0131) + 0.1 * std::sin(i * 0.61) * ((i / 3000) & 1));
+                Grinder g;
+                for (int i = 0; i + block <= kN; i += block)
+                    g.process(l + i, r + i, uint32_t(block), i < kN / 2 ? -127 : 0, float(i) / 24000.0f, 1.0f / 24000.0f, ring);
+                double back = 0.0;
+                for (int i = 0; i < kN; i++) {
+                    const double d = double(l[i]) - double(in[i]);
+                    if (i > kN / 2 + block) { back = std::fmax(back, std::fabs(d)); continue; }
+                    song += double(in[i]) * double(in[i]), more += d * d;
+                    low_of += 0.01 * (d - low_of), lows += low_of * low_of;
+                }
+                std::printf("  TRITURE added (%d): %.1f dB, its lows %.1f dB\n", block, 10.0 * std::log10(more / song), 10.0 * std::log10(lows / song));
+                t.check("TRITURE added: heard, behind the song", more > song * 1e-5 && more < song * 0.05);
+                t.below("TRITURE added: no lows of its own", lows, song * 0.001);
+                t.below("TRITURE added, off: the song where it is", back, 1e-9);
             }
         }
 

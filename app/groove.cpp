@@ -3080,6 +3080,12 @@ static __attribute__((noinline)) float squeezed(float *x, uint32_t n, float amou
     return env;
 }
 
+// DISTO's curve at one amount, its gain moving by dg a sample (shape, below).
+static __attribute__((noinline)) void overdrive(float *x, uint32_t n, float *mem, float *sums, float amount, float drive, float gain, float dg, bool half) {
+    const float set[7] = {drive, amount < 0.125f ? 8.0f * amount : 1.0f, 0.03f, 0.95f - 0.25f * amount, half ? 0.0460f : 0.0233f, gain, dg};
+    easydaw_overdrive(x, n, mem, set, sums);           // (loops.ti.c)
+}
+
 void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const TrackTone *tt, int parts) {
     const int slot = tone_slot(t);
     if (slot < 0) return;
@@ -3130,11 +3136,7 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const Tra
         // softly (it follows the playing: a soft note cleaner), its top a little darker as it is pushed, a little clean in it,
         // brought back to the level that came in.
         const bool fresh = st.d_gain < 0.0f;           // (coming in: from the sound as it was)
-        const float drive = (1.0f + 24.0f * da * da + 5.0f * da) * lift, inv = 1.0f / float(n ? n : 1), low = half ? 0.0460f : 0.0233f;
-        const auto run = [&](float *x, float *mem, float *sums, float amount, float push, float gain, float to) {
-            const float set[7] = {push, amount < 0.125f ? 8.0f * amount : 1.0f, 0.03f, 0.95f - 0.25f * amount, low, gain, (to - gain) * inv};
-            easydaw_overdrive(x, n, mem, set, sums);   // (loops.ti.c)
-        };
+        const float drive = (1.0f + 24.0f * da * da + 5.0f * da) * lift, inv = 1.0f / float(n ? n : 1);
         const float moved = da - st.d_amt;
         const bool moving = !fresh && (moved > 0.002f || moved < -0.002f);   // (the knob moves: faded from the last block's curve to this one's)
         float before[kRenderFrames], sums[2] = {0.0f, 0.0f};
@@ -3142,13 +3144,13 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const Tra
         if (fresh || moving) copy_sound(before, mono, n);
         if (moving) {
             float mem[2] = {st.d_mem[0], st.d_mem[1]}, spare[2] = {0.0f, 0.0f};
-            run(before, mem, spare, st.d_amt, st.d_drive, st.d_gain, st.d_gain);
+            overdrive(before, n, mem, spare, st.d_amt, st.d_drive, st.d_gain, 0.0f, half);
             if (drive > st.d_drive) st.d_gain *= st.d_drive / drive;   // (pushed harder: not louder while its level is measured again)
         }
         float want = st.d_out > 1e-6f ? st.d_in / st.d_out : 1.0f / drive;
         want = (want > 1.0f ? 1.0f : want) * (1.0f + 0.25f * da);
         if (moving && want > st.d_gain) want = st.d_gain;
-        run(mono, st.d_mem, sums, da, drive, st.d_gain, want);
+        overdrive(mono, n, st.d_mem, sums, da, drive, st.d_gain, (want - st.d_gain) * inv, half);
         const float follow = moving ? 1.0f : level;
         st.d_in += follow * (sums[0] - st.d_in), st.d_out += follow * (sums[1] - st.d_out);
         st.d_gain = want, st.d_amt = da, st.d_drive = drive;
@@ -4071,7 +4073,10 @@ EASYDAW_SMALL_CODE void Groove::bass_settings(int track) {
     const int m = melodic_slot(track) < 0 ? 0 : melodic_slot(track), at = bass_step_[m];
     BassVoice &bass = bass_[m];
     if (chip(track)) { bass.set_chip(&chip_set_[m]), chip_settings(track); return; }   // 8B BASSE: its own knobs
-    bass.set_cutoff(kMadeFilter[kBass]);              // (FILTRE: the track's analog filter, after the bass)
+    // The voice's own filter, 240 Hz as made (FILTRE: the track's analog one, after the bass). BRILLANT opens it, 3.5 octaves at most,
+    // and SYNC 2: behind it neither was heard on BASSE (simon). The tuba's follows its breath.
+    const float sync = float(synth_now(track, 0, 0)) * (1.0f / float(kSoundMax));
+    bass.set_cutoff(kMadeFilter[kBass] + (instrument_[track] == 5 ? 0.0f : 0.7f * mod_now(track, 0) + 0.4f * sync));
     bass.set_drive(amount(track, 0, kFx1, at));
     bass.set_shape(0.045f * enaga::dsp::exp2(float(son(track, 1) - 5) * 0.6f),     // GLISSE
                    0.16f * enaga::dsp::exp2(float(5 - son(track, 3)) * 0.4f),      // WAH: the sweep's length
@@ -4079,7 +4084,7 @@ EASYDAW_SMALL_CODE void Groove::bass_settings(int track) {
     bass.set_wah(0.0f);                               // (WAH: in the track's stage now, strip_sound, heard on every bass)
     bass.set_synth(mod_now(track, 1), mod_now(track, 3), mod_now(track, 4),   // SUB ATTAQUE RELACHE
                    mod_now(track, 5), mod_now(track, 6), mod_now(track, 7));  // FORME DISTO RESONANCE
-    bass.set_wave(float(synth_now(track, 0, 0)) * (1.0f / float(kSoundMax)),                          // SYNC (SON 1)
+    bass.set_wave(sync,                                // SYNC (SON 1)
                   float(strip_now(track, kBassWidth)) * (1.0f / float(kSoundMax)));                               // LARGEUR ONDE
 }
 
@@ -4897,17 +4902,22 @@ void Groove::mix_keys(int t, float *left, float *right, uint32_t from, uint32_t 
         if (body - body_to < 0.002f && body - body_to > -0.002f) body = body_to;
         const int model = instrument_[t];
         if ((body > 0.0f || bs[0] != 0.0f) && model != kPianoAcoustic && model != kPianoGuitar) {
-            static const float r = enaga::dsp::exp(-3.14159f * 90.0f / float(ENAGA_SAMPLE_RATE));
-            static const float a1 = 2.0f * r * enaga::dsp::cos_turns(180.0f / float(ENAGA_SAMPLE_RATE)), a2 = r * r;
+            // METAL: a wooden box instead, higher (330 Hz) and wider, that comes in all along the knob, the metal always heard over it
+            // (simon: soon muffled, no wood in it).
+            const bool wood = model == kPianoBells;
+            static const float r180 = enaga::dsp::exp(-3.14159f * 90.0f / float(ENAGA_SAMPLE_RATE)), r330 = enaga::dsp::exp(-3.14159f * 160.0f / float(ENAGA_SAMPLE_RATE));
+            static const float a180 = 2.0f * r180 * enaga::dsp::cos_turns(180.0f / float(ENAGA_SAMPLE_RATE)), a330 = 2.0f * r330 * enaga::dsp::cos_turns(330.0f / float(ENAGA_SAMPLE_RATE));
+            const float r = wood ? r330 : r180, a1 = wood ? a330 : a180, a2 = r * r;
+            const auto box = [wood](float b) { return wood ? 0.18f * b : 8.0f * b; };
             const float before = easydaw_energy(mono, n);
             const bool moving = body != body_from;   // (the knob moves: faded from the last amount to this one)
             float old[kRenderFrames];
             if (moving) {
                 float same[2] = {bs[0], bs[1]};
                 copy_sound(old, mono, n);
-                easydaw_body(old, n, same, 1.0f - r, a1, a2, 1.0f, 8.0f * body_from);
+                easydaw_body(old, n, same, 1.0f - r, a1, a2, 1.0f, box(body_from));
             }
-            easydaw_body(mono, n, bs, 1.0f - r, a1, a2, 1.0f, 8.0f * body);   // (loops.ti.c)
+            easydaw_body(mono, n, bs, 1.0f - r, a1, a2, 1.0f, box(body));   // (loops.ti.c)
             if (moving) cross_in(mono, old, n, true);
             room *= board_[m].follow(before, easydaw_energy(mono, n), n);
             room_was_[m] = room;

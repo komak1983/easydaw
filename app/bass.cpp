@@ -99,7 +99,8 @@ EASYDAW_STEP_CODE void BassVoice::note_on(float hz, float velocity) {
 }
 
 void BassVoice::set_cutoff(float amount) {
-    cutoff_base_ = 60.0f * exp2(5.0f * clamp(amount, 0.0f, 1.0f));   // 60 Hz to 1.9 kHz
+    const float to = 60.0f * exp2(5.0f * clamp(amount, 0.0f, 1.3f));   // 60 Hz to 5.4 kHz
+    cutoff_base_ += (stage_ == kIdle ? 1.0f : 0.4f) * (to - cutoff_base_);   // (turned under a note: a glide)
 }
 
 void BassVoice::note_off() {
@@ -116,6 +117,7 @@ void BassVoice::render_synth(float *out, uint32_t frames) {
     const float decay_keep = keep(m.decay, rate()), release_keep = keep(0.05f * (1.0f + 30.0f * release_ * release_), rate()), filter_keep = keep(clamp(sweep_s_, 0.02f, 2.0f), rate());
     const float k = 2.0f - 2.0f * clamp(m.resonance + 0.5f * clamp(wah_, 0.0f, 1.0f) + 0.5f * reson_, 0.0f, 0.98f);
     const float sweep = (m.sweep + 2.5f * wah_) * snap_ * snap_;
+    const float clack = snap_ > 1.02f ? 8000.0f * (snap_ - 1.02f) * velocity_ : 0.0f;   // CLAQUE past the middle: a finger on the fret, some 20 ms (simon: hardly heard)
     const float drive_all = drive_ + disto_ > 1.0f ? 1.0f : drive_ + disto_, drive = 1.0f + 8.0f * drive_all, makeup = 1.0f / (1.0f + 1.5f * drive_all);
     const float sub_gain = 1.0f + 2.0f * sub_, square = shape_;
     const float glide = 1.0f - keep(clamp(glide_s_, 0.002f, 1.0f), rate());   // 45 ms as made, to get most of the way
@@ -182,7 +184,8 @@ void BassVoice::render_synth(float *out, uint32_t frames) {
     float env = env_start;
     for (uint32_t at = 0; at < n; at += 8) {
         const uint32_t m = n - at < 8 ? n - at : 8;
-        float cutoff = (cutoff_base_ + (300.0f + 3.0f * cutoff_base_) * sweep * velocity_ * env * env) * follow;
+        const float env2 = env * env;
+        float cutoff = (cutoff_base_ + (300.0f + 3.0f * cutoff_base_) * sweep * velocity_ * env2 + clack * env2 * env2 * env2) * follow;
         if (tuba)                                      // louder: brassier; the blat brighter still
             cutoff = dt_now * rate() * (1.5f + 6.0f * amp[at] * velocity_ + 8.0f * blat_ * velocity_) * (0.5f + cutoff_base_ * (1.0f / 400.0f));
         const float g = tan_pi(min_f(cutoff, 0.45f * rate()) / rate());

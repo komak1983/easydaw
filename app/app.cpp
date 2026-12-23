@@ -2127,7 +2127,7 @@ public:
     Picture picture_here(int t) {
         if (t < 0) return kNoPicture;
         if (track_ == kDrums && !song_owner() && t == 7) return kPicRelease;             // a drum's ENVELOPPE: how it dies away
-        if (!song_owner() && groove_.chip(track_) && t == kModT + 5) return kNoPicture;  // (8 BITS' LARGEUR: a pulse's)
+        if (!song_owner() && groove_.chip(track_) && t == kModT + 5) return kPicWave;    // (8 BITS' LARGEUR: a pulse's)
         return picture_of(target_name(t));
     }
     // A setting's value on 0 to 127 (two-way: 64 the middle); the kit's knob: where it takes the drum chosen.
@@ -2185,7 +2185,13 @@ public:
             if (song_owner()) v.a = 100;
             break;
         case kPicChop: v.a = Groove::chop_choice(target_value(t)); break;
-        case kPicFlanger: if (b < 0) v.b = 127 - v.a; break;          // (one knob: the delay shorter as it goes up)
+        case kPicFlanger: if (b < 0) v.b = 32; break;                 // (one knob: what is heard growing is the copies fed back)
+        case kPicWave: {                               // FORME and LARGEUR: the one wave they make together
+            const bool chip = groove_.chip(track_);
+            v.a = seen_value(kModT + (chip ? 4 : 9)), v.b = seen_value(chip ? kModT + 5 : kBassWidthT);
+            v.c = chip ? 3 : groove_.instrument(track_) == 2 ? 1 : groove_.instrument(track_) == 4 ? 2 : 0;   // (DOUCE a sine, CONTREBAS a string)
+            break;
+        }
         case kPicVibrato: v.b = b < 0 ? 48 : v.b / 3; if (c < 0) v.c = 0; break;
         case kPicStutter: case kPicCrush: case kPicCrunch: if (b < 0) v.b = 0; break;
         default: break;
@@ -2432,7 +2438,8 @@ public:
             }
             if (text_length(n) > 6) n[6] = 0;
             if (!shown) say(canvas, x0 + 28, y0 + 11, n, ink);
-            if (!shown && !three) picture_icon(canvas, from == k ? pic : kNoPicture, x0 + 37, y0 + 1, ink);
+            if (!shown && !three && (pic == kPicWave || pic == kPicSync)) draw_wave_icon(canvas, pic, x0 + 37, y0 + 1, ink, picture_values(bank, k, pic));
+            else if (!shown && !three) picture_icon(canvas, from == k ? pic : kNoPicture, x0 + 37, y0 + 1, ink);
             // The name: on one line if it fits (10 letters, 9 on the right: the frame), else cut at a space onto two.
             const char *name = !song_owner() && t == kStripT + Groove::kArpSpeed && strum_here() ? "STRUM" : tr(bank_name(t));
             char line[2][11] = {};

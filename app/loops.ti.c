@@ -1702,25 +1702,30 @@ void easydaw_saturate_tube(float *restrict x, uint32_t n, float drive, float bia
     sums[0] += in, sums[1] += out;
 }
 
-// TRITURE: driven, held, fewer steps, both sides; sums as above. held = {left, right}.
+// TRITURE: driven, held, fewer steps, both sides; sums as above. held = {left, right, and the two
+// low-passes' (soft: their memory a sample, 0 none) that keep a hiss from folding down}.
 void easydaw_triture(float *restrict l, float *restrict r, uint32_t n, float *restrict held, int32_t *restrict count_io,
-                     int32_t hold, float drive, float steps, float back, float *restrict sums) {
+                     int32_t hold, float drive, float steps, float back, float soft, float *restrict sums) {
     int32_t count = *count_io;
+    const float a1 = 1.0f - soft;
+    float l1 = held[2], r1 = held[3], l2 = held[4], r2 = held[5];
     float hl = held[0], hr = held[1], in = 0.0f, out = 0.0f;
     for (uint32_t i = 0; i < n; i++) {
         const float a = l[i], b = r[i];
         in += enaga_abs(a) + enaga_abs(b);
+        l1 = a1 * a + soft * l1, r1 = a1 * b + soft * r1;
+        l2 = a1 * l1 + soft * l2, r2 = a1 * r1 + soft * r2;
         count += 1;
         const int32_t fresh = count >= hold;
         count = fresh ? 0 : count;
-        const float ql = (float)(int32_t)(enaga_soft_clip(a * drive) * steps) * back;
-        const float qr = (float)(int32_t)(enaga_soft_clip(b * drive) * steps) * back;
+        const float ql = (float)(int32_t)(enaga_soft_clip(l2 * drive) * steps) * back;
+        const float qr = (float)(int32_t)(enaga_soft_clip(r2 * drive) * steps) * back;
         hl = fresh ? ql : hl;
         hr = fresh ? qr : hr;
         out += enaga_abs(hl) + enaga_abs(hr);
         l[i] = hl, r[i] = hr;
     }
-    held[0] = hl, held[1] = hr, sums[0] = in, sums[1] = out;
+    held[0] = hl, held[1] = hr, held[2] = l1, held[3] = r1, held[4] = l2, held[5] = r2, sums[0] = in, sums[1] = out;
     *count_io = count;
 }
 

@@ -245,7 +245,7 @@ void easydaw_drive(float *x, uint32_t n, float d, float dd, float b, float db);
 void easydaw_saturate(float *x, uint32_t n, float drive, float *sums);
 void easydaw_saturate_tube(float *x, uint32_t n, float drive, float bias, float clean, float *sums);
 void easydaw_triture(float *l, float *r, uint32_t n, float *held, int32_t *count, int32_t hold, float drive, float steps,
-                     float back, float *sums);
+                     float back, float soft, float *sums);
 void easydaw_svf(float *x, uint32_t n, float *state, const float *glide, float k);
 float easydaw_blur_dark(float *v, const float *in, uint32_t n, float low);
 void easydaw_blur_pass(float *line, float *v, uint32_t n);

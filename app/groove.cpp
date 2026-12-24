@@ -2977,7 +2977,11 @@ EASYDAW_SMALL_CODE void Groove::log_tape(uint32_t at, uint32_t frames) {
         const int row = loop_row_[v];
         if (!(tape_loops_ >> v & 1u) || row < 0 || !voices[v].going()) continue;
         const float whole = 1.0f / float(loop_length_[row] > 1 ? loop_length_[row] : 2u);
-        now[row] = {voices[v].place() * whole, voices[v].a_frame() * whole};
+        if (voices[v].span() * whole > 0.6f) { now[row] = {voices[v].place() * whole, voices[v].a_frame() * whole}; continue; }
+        // Only a piece of it heard, over and over (BEGAIE, RALENTI): the tape goes on under it, so that what is sung over it is all there.
+        const float under = tape_at_ * tape_frames_ * whole, on = under - float(int(under));
+        if (voices[v].a_frame() < 0.0f) now[row] = {1.0f - on, -tape_rate_ * whole};   // (ENVERS)
+        else now[row] = {on, tape_rate_ * whole};
     }
     for (uint32_t k = 0; k < frames; k += kJobFrames) {
         TapePlace *const to = tape_log_ + (((at / kJobHalves + k / kJobFrames) & (kTapeJobs - 1)) * kRows);

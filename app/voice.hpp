@@ -110,6 +110,7 @@ public:
     void go_to(float place) { position_ = reverse_ ? end_ - place : start_ + place; }
     void set_ratio(float ratio) { ratio_ = ratio * 2.0f; }
     float place() const { return position_; }
+    float span() const { return end_ - start_; }          // what it goes round (BEGAIE: a piece of the sound)
     float a_frame() const { return reverse_ ? -0.5f * ratio_ : 0.5f * ratio_; }   // (48 kHz)
     void lift(float k) { velocity_ *= k, lift_.start(k); }   // the same note, firmer (a pad's second press merged into it): glides
     void release() { if (gate_ != 0 && !once_) gate_ = 0, released_ = true; }   // a held note let go: RELACHE (not a one-shot)

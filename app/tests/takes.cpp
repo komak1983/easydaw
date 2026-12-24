@@ -2,6 +2,7 @@
 // python3 -B <sdk>/tools/host_test.py app takes
 #include <enaga/testing.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -333,6 +334,40 @@ int main() {
         const double a = std::fabs(tone(x, 16.22, 16.38, 900.0));
         t.check("kept under it", a > 0.3 && std::pow(loud(x, 16.22, 16.38), 2) > 0.53 * a * a);   // (alone, a sine is 0.5, held at 0.9 a little less)
         t.check("no click", jump(x, 10.0, 17.0) < 0.12);
+    }
+    {   // A free tape, sung over a loop that stutters (BEGAIE): all of it on the tape, not only over the piece heard.
+        static App x;
+        static double hz;
+        hz = 440.0;
+        x.sung = [](double b) { return float(0.2 * std::sin(2.0 * M_PI * hz * b * 2.0)); };
+        x.start();
+        x.g.set_tape(Groove::kTapeFree, 2);
+        Takes::Tape how = {2};
+        how.free = true;
+        x.to(1.0);
+        x.takes.tape(0, how);
+        x.to(3.2);
+        x.takes.tape_end(true);
+        x.to(5.0);
+        x.g.set_param(kVoice3, 0, kFx2, kAmountMax);
+        hz = 660.0;
+        x.to(6.0);
+        x.takes.tape(0, how);
+        x.to(8.2);
+        x.takes.tape_end(true);
+        x.to(9.0);
+        x.g.set_param(kVoice3, 0, kFx2, 0);
+        x.sung = quiet;
+        x.to(14.0);
+        double least = 1e9, most = 0;
+        for (double b = 11.05; b < 12.9; b += 0.1) {
+            int ups = 0;
+            for (double f = b * kBar; f < (b + 0.1) * kBar; f++) ups += x.out[size_t(f) + kHeardLate] <= 0 && x.out[size_t(f) + kHeardLate + 1] > 0;
+            const double heard = ups / (0.1 * kBar / 48000.0);
+            least = std::min(least, heard), most = std::max(most, heard);
+        }
+        std::printf("  over a stutter: %.0f to %.0f Hz\n", least, most);
+        t.check("sung over a stutter, all of it", least > 640.0 && most < 680.0);
     }
     {   // A free tape: slowed down while it is written, it comes out as much higher at its usual speed; the speed moved, no click.
         static App x;

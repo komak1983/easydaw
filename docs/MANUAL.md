@@ -161,10 +161,10 @@ The second stage: the sound that plays the notes.
 - Playing the same note again doesn't fill the machine up: each note takes 2 voices at most on `SPLIT` and `KEY` (the new one, and the end of the one before), a single one on the other tracks.
 - **Your hand comes first**: on the pianos, the pads and the voices, a note played on a pad (or a MIDI keyboard) always sounds. If there is no room left, a note from the sequencer or the echo gives way, never one you are holding.
 - **8-bit**, at the end of the list, one per family (`8B BASS`, `8B PIANO`, `8B PAD`): one 8-bit synthesis, the same 16 knobs in the same places, only the starting point changes (a round bass, a short percussive piano, a pad with two oscillators). From an old console's blip to sculpted textures:
-  - **A TIMBRE**: `BITS` (from 8 bits to 1: the grit, and the volume in steps), `RATE` (right, 24 kHz, clean; to the left, down to 500 Hz: the aliasing), `DIRTY SUB` (a square an octave below, through the same bits), `OCTAVE +`.
+  - **A TIMBRE**: `BITS` (from 8 bits to 1: the grit, and the volume in steps), `RESONANCE`, `DIRTY SUB` (a square an octave below, through the same bits), `OCTAVE +`.
   - **B MOTION**: `VIBRATO`, `CHIP ARP` (the chord played very fast in a single voice: OFF, OCTAVE, MAJOR, MINOR or FIFTHS), `LOGIC` (a 2nd oscillator added, then mixed bit by bit), `RATIO` (its pitch: unison, fifth, octave... or out of tune in between).
   - **C ENVELOPE**: `ATTACK`, `RELEASE`, `SUSTAIN` (the level while the key is held: 0 a blip, at the end an organ), `SWEEP` (a filter that closes on each note).
-  - **D WAVE**: `SHAPE` (triangle, square, then console noise), `BLIP` (a jump in pitch at the attack, the "pew"), `WIDTH` (the pulse gets thinner, the triangle goes towards a sawtooth), `RESONANCE`.
+  - **D WAVE**: `SHAPE` (triangle, square, then console noise), `BLIP` (a jump in pitch at the attack, the "pew"), `WIDTH` (the pulse gets thinner, the triangle goes towards a sawtooth), `RATE` (right, 24 kHz, clean; to the left, down to 500 Hz: the aliasing).
 
 ### The SYNTH menu
 
@@ -172,10 +172,10 @@ On the drums, it sets the whole kit, over each sound's own settings (shown as `+
 
 | Group | Drums | Bass | Piano | Pad | SPLIT | KEY | LOOPER |
 |---|---|---|---|---|---|---|---|
-| **A TIMBRE** | SND TIMBRE, NOISE MIX, VARIATION, FILTER | BRIGHT, DETUNE, SUB, OCTAVE + | BRIGHT, DETUNE, SUB, OCTAVE + | BRIGHT, DETUNE, SUB, OCTAVE + | ROBOT, ROBOT VOX, START, END | UNISON, SPREAD, START, END | ROBOT, ROBOT VOX, START, END |
+| **A TIMBRE** | SND TIMBRE, NOISE MIX, VARIATION, FILTER | CUTOFF, RESONANCE, SUB, OCTAVE + | BRIGHT, INHARMONIC, SUB, OCTAVE + | BRIGHT, RESONANCE, SUB, OCTAVE + | ROBOT, ROBOT VOX, START, END | UNISON, SPREAD, START, END | ROBOT, ROBOT VOX, START, END |
 | **B MOTION** | FLANGER, FLANGE TIME, RING, RING NOTE | VIBRATO, SYNC, WAH, SWEEP | VIBRATO, TONE, TREMOLO, TREM RATE | VIBRATO, VIB DELAY, WAVE, WAVE RATE | VIBRATO, VIB DELAY, TREMOLO, TREM RATE | REVERSE, VARIATION, TREMOLO, TREM RATE | VIBRATO, VIB DELAY, TREMOLO, TREM RATE |
 | **C ENVELOPE** | CLICK ATTACK, PITCH DROP, ENVELOPE, SUSTAIN | ATTACK, RELEASE, SLAP, GLIDE | ATTACK, RELEASE, DECAY, HARDNESS | ATTACK, RELEASE, PARTIALS, HARDNESS | ATTACK, RELEASE, SCRATCH, PITCH DROP | ATTACK, RELEASE, SCRATCH, GLIDE | ATTACK, RELEASE, SCRATCH, TAPE STOP |
-| **D WAVE** | SHAPE, SND DIST, SND CRUNCH, WRECK | SHAPE, OSC DIST, PULSE WIDTH, RESONANCE | HAMMER, BODY, SUSTAIN, INHARMONIC | BREATH, VOWEL, EVOLVE, RESONANCE | REVERSE, VARIATION, STUTTER, SLOWDOWN | GRAINS, GRAIN SIZE, CLOUD, CLOUD TUNE | REVERSE, STUT ENV, STUTTER, SLOWDOWN |
+| **D WAVE** | SHAPE, SND DIST, SND CRUNCH, WRECK | SHAPE, OSC DIST, PULSE WIDTH, DETUNE | HAMMER, BODY, SUSTAIN, DETUNE | BREATH, VOWEL, EVOLVE, DETUNE | REVERSE, VARIATION, STUTTER, SLOWDOWN | GRAINS, GRAIN SIZE, CLOUD, CLOUD TUNE | REVERSE, STUT ENV, STUTTER, SLOWDOWN |
 
 - On `SPLIT`, `KEY` and `LOOPER`, a **pad held** + a knob turned = that pad only; nothing held = the whole track (except `START` and `END` on `SPLIT` and the `LOOPER`, and `REVERSE` on `SPLIT`: the last pad touched, because each pad has its own sound). Each pad can have its own:
   - on all three: `REVERSE`, `START`, `END`, `ATTACK` and `RELEASE`;
@@ -187,6 +187,7 @@ On the drums, it sets the whole kit, over each sound's own settings (shown as `+
 - `SCRATCH` (voices): a hand on the record. Turning left pulls the playhead back, right pushes it forward; with the hand still, the record stops. Let go for a quarter of a second, the knob returns to 0 and the sound goes on; a LOOPER loop picks up exactly in time. With `REC`, the gesture is recorded, one position per step: it plays back a little less finely. With `GRAINS`, the hand turns the sound as you hear it, grains and all, forward and backward.
 - Drums: `SHAPE` squares the sound off, from round to 8-bit, without making it louder (on the `BLIP` kit's sounds, already square, it rounds them). `SUSTAIN` keeps the hit at its loudest, up to half a second, before it dies away: a kick becomes a bass. It holds the sound's note; the noise is held only on sounds that are nothing but noise, such as the hi-hat.
 - Drums: `RING` multiplies the sound by a note, from a bell's ringing to a robot's voice; `RING NOTE` chooses that note in the song's scale, over 5 octaves (recorded step by step, it makes the sound play a small melody). The sound's lows stay intact. `SND DIST`: an overdrive pedal, gentle, that keeps the lows clean.
+- Basses `BASS`, `ACID`, `SOFT`, `PLUCK`: `CUTOFF` opens the bass's filter and `RESONANCE`, right beside it, makes it whistle. `UPRIGHT` and `TUBA` don't have that filter: the knob is called `BRIGHT` there and makes the sound clearer.
 - Bass: `OSC DIST` = a tube bass amplifier. The bass stays whole and clean, a growl in the mids is added to it. `DIST` (TRACK) = an overdrive pedal, the lows stay clean.
 - `SUB` adds the same note one octave lower; `OCTAVE +` adds the octave above, with a grain that comes in with the knob. `VIBRATO`: the note starts straight, then it eases in; `VIB DELAY` brings it in later still. `SYNC` (basses): a second wave, higher and higher; its volume stays put and the note itself stays under it.
 - Basses: `WAH` and `SWEEP` start in the middle (`WAH` in the middle: nothing). `WAH` to the right: each note starts bright, the filter up high, then it comes down; to the left, it starts low and opens. `SWEEP` = how long the move lasts, longer away from the middle; to the left, it goes the other way. A song made before keeps its `WAH`.

@@ -234,6 +234,8 @@ public:
     void set_tied(bool on) { tied_ = on; }
     bool singing() const { return stage_ != kIdle && amp_ > 0.25f && age_ > 0.06f; }   // (the next note is slurred to it: no tongue)
 private:
+    void bow(const float *amp, float *x, uint32_t n, float dt);   // CORDES: a bowed string through a cello's body
+    float body2_[7] = {};
     float own_[4] = {};                        // this note's: breath, reed, tongue, tuning (-1 to 1)
     float wander_ = 0.0f, inv_ = 0.0f, dci_ = 0.0f, dco_ = 0.0f, wind_ = 0.0f, last_ = 0.0f, growl_ = 0.0f;
 };

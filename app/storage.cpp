@@ -22,9 +22,10 @@ uint32_t slot_folder(int slot, char *out, uint32_t max) {
     while (folder && folder[n] && n + 1 < max) { out[n] = folder[n]; n++; }
     if (slot > 0 && n + 5 < max) {
         out[n++] = '/';
-        out[n++] = 'M';
-        out[n++] = char('0' + (slot + 1) / 10);
-        out[n++] = char('0' + (slot + 1) % 10);
+        const int number = slot >= kSlots ? slot - kSlots + 1 : slot + 1;
+        out[n++] = slot >= kSlots ? 'J' : 'M';
+        out[n++] = char('0' + number / 10);
+        out[n++] = char('0' + number % 10);
     }
     out[n] = 0;
     return n;
@@ -64,16 +65,17 @@ void ending_path(const char *name, const char *ending, char *out, uint32_t max) 
 }
 
 // ---- the shelf (storage.hpp) ----
-struct Shelved { int16_t slot; char name[13]; uint8_t *data; uint32_t bytes; };
-constexpr int kShelfFiles = 320;
+struct Shelved { int16_t slot; char name[13]; bool waits; uint8_t *data; uint32_t bytes; };   // (0 bytes: the song has no such file any more)
+constexpr int kShelfFiles = 640, kAllSlots = kSlots + kSimpleSlots;
 Shelved g_shelf[kShelfFiles];
 int g_shelf_count = 0;
 uint32_t g_shelf_bytes = 0;
-uint64_t g_shelf_songs = 0;                        // a bit a song
+uint8_t g_shelf_songs[kAllSlots] = {};
+bool g_shelf_holds = false;
 
-const Shelved *on_shelf(int slot, const char *name) {
+Shelved *find_shelved(int slot, const char *name) {
     for (int i = 0; i < g_shelf_count; i++) {
-        const Shelved &f = g_shelf[i];
+        Shelved &f = g_shelf[i];
         if (f.slot != slot) continue;
         const char *a = f.name, *b = name;
         while (*a && *a == *b) a++, b++;
@@ -81,10 +83,39 @@ const Shelved *on_shelf(int slot, const char *name) {
     }
     return nullptr;
 }
+const Shelved *on_shelf(int slot, const char *name) {
+    const Shelved *const f = find_shelved(slot, name);
+    return f && f->bytes ? f : nullptr;
+}
+bool write_slot(int slot, const char *name, const void *data, uint32_t bytes);
+
+// A file changed: on the shelf, if its song is there. false: no room for it.
+bool put_on_shelf(int slot, const char *name, const void *data, uint32_t bytes, bool waits) {
+    Shelved *f = find_shelved(slot, name);
+    if (!f) {
+        if (g_shelf_count >= kShelfFiles) return false;
+        f = &g_shelf[g_shelf_count];
+        *f = Shelved();
+        f->slot = int16_t(slot);
+        int k = 0;
+        for (; name[k] && k + 1 < int(sizeof f->name); k++) f->name[k] = name[k];
+        g_shelf_count++;
+    }
+    if (f->bytes != bytes) {
+        uint8_t *const room = bytes ? new (std::nothrow) uint8_t[bytes] : nullptr;
+        if (bytes && !room) return false;
+        delete[] f->data;
+        g_shelf_bytes += bytes - f->bytes;
+        f->data = room, f->bytes = bytes;
+    }
+    if (bytes) __builtin_memcpy(f->data, data, bytes);
+    f->waits = waits;
+    return true;
+}
 
 }  // namespace
 
-bool shelved(int slot) { return slot >= 0 && slot < kSlots && (g_shelf_songs >> slot & 1u); }
+bool shelved(int slot) { return slot >= 0 && slot < kAllSlots && g_shelf_songs[slot]; }
 uint32_t shelf_bytes() { return g_shelf_bytes; }
 void unshelve(int slot) {
     int kept = 0;
@@ -93,31 +124,63 @@ void unshelve(int slot) {
         else g_shelf[kept++] = g_shelf[i];
     }
     g_shelf_count = kept;
-    if (slot >= 0 && slot < kSlots) g_shelf_songs &= ~(uint64_t(1) << slot);
+    if (slot >= 0 && slot < kAllSlots) g_shelf_songs[slot] = 0;
 }
-bool shelve(int slot, const char *const *names, int count) {
-    if (slot < 0 || slot >= kSlots) return false;
-    unshelve(slot);
+void clear_shelf() { for (int i = 0; i < kAllSlots; i++) unshelve(i); }
+bool shelve_file(int slot, const char *name) {
+    if (slot < 0 || slot >= kAllSlots) return false;
+    if (find_shelved(slot, name)) return true;
     char path[ENAGA_FILE_PATH_MAX + 1];
-    for (int i = 0; i < count; i++) {
-        if (on_shelf(slot, names[i])) continue;
-        slot_path(slot, names[i], path, sizeof path);
-        enaga::files::Info info;
-        if (enaga::files::info(path, info) < 0 || info.size == 0) continue;
-        uint8_t *const data = g_shelf_count < kShelfFiles ? new (std::nothrow) uint8_t[info.size] : nullptr;
-        if (!data || enaga::files::read_all(path, data, info.size) != int32_t(info.size)) { delete[] data; unshelve(slot); return false; }
-        Shelved &f = g_shelf[g_shelf_count++];
-        f.slot = int16_t(slot), f.data = data, f.bytes = info.size;
-        int k = 0;
-        for (; names[i][k] && k + 1 < int(sizeof f.name); k++) f.name[k] = names[i][k];
-        f.name[k] = 0;
-        g_shelf_bytes += info.size;
+    slot_path(slot, name, path, sizeof path);
+    enaga::files::Info info;
+    if (enaga::files::info(path, info) < 0 || info.size == 0) return true;
+    uint8_t *const data = g_shelf_count < kShelfFiles ? new (std::nothrow) uint8_t[info.size] : nullptr;
+    if (!data || enaga::files::read_all(path, data, info.size) != int32_t(info.size)) { delete[] data; return false; }
+    Shelved &f = g_shelf[g_shelf_count++];
+    f = Shelved();
+    f.slot = int16_t(slot), f.data = data, f.bytes = info.size;
+    for (int k = 0; name[k] && k + 1 < int(sizeof f.name); k++) f.name[k] = name[k];
+    g_shelf_bytes += info.size;
+    return true;
+}
+void shelve_done(int slot) { if (slot >= 0 && slot < kAllSlots) g_shelf_songs[slot] = 1; }
+void shelf_holds(bool on) { g_shelf_holds = on; }
+bool shelf_held() { return g_shelf_holds; }
+bool shelf_waits() {
+    for (int i = 0; i < g_shelf_count; i++) if (g_shelf[i].waits) return true;
+    return false;
+}
+bool shelf_write() {
+    for (int i = 0; i < g_shelf_count; i++) {
+        Shelved &f = g_shelf[i];
+        if (!f.waits) continue;
+        if (!write_slot(f.slot, f.name, f.data, f.bytes)) return false;
+        f.waits = false;
+        return true;
     }
-    g_shelf_songs |= uint64_t(1) << slot;
     return true;
 }
 
-void set_slot(int slot) { g_slot = slot < 0 ? 0 : slot >= kSlots ? kSlots - 1 : slot; }
+namespace {
+void chain_path(int which, char *out, uint32_t max) {
+    char name[10] = "SONGA.BIN";
+    name[4] = which == 4 ? 'J' : char('A' + which);
+    slot_path(0, name, out, max);
+}
+}  // namespace
+bool save_chain(int which, const void *data, uint32_t bytes) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    chain_path(which, path, sizeof path);
+    enaga::files::make_folder(enaga::files::data_folder());
+    return enaga::files::save(path, data, bytes) >= 0;
+}
+bool load_chain(int which, void *data, uint32_t bytes) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    chain_path(which, path, sizeof path);
+    return enaga::files::read_all(path, data, bytes) == int32_t(bytes);
+}
+
+void set_slot(int slot) { g_slot = slot < 0 ? 0 : slot >= kSlots + kSimpleSlots ? kSlots - 1 : slot; }
 int slot() { return g_slot; }
 
 bool slot_has_song(int slot, const char *song_file) {
@@ -128,6 +191,7 @@ bool slot_has_song(int slot, const char *song_file) {
 }
 
 void forget_slot(int slot, const char *const *names, int count) {
+    unshelve(slot);
     char path[ENAGA_FILE_PATH_MAX + 1];
     for (int i = 0; i < count; i++) {
         slot_path(slot, names[i], path, sizeof path);
@@ -152,6 +216,14 @@ bool copy_slot_file(int from, int to, const char *name, uint8_t *scratch, uint32
 }
 
 bool save_slot_bytes(int slot, const char *name, const void *data, uint32_t bytes) {
+    if (shelved(slot)) {
+        const bool there = put_on_shelf(slot, name, data, bytes, g_shelf_holds);
+        if (g_shelf_holds) return there;
+    }
+    return write_slot(slot, name, data, bytes);
+}
+namespace {
+bool write_slot(int slot, const char *name, const void *data, uint32_t bytes) {
     char path[ENAGA_FILE_PATH_MAX + 1];
     slot_path(slot, name, path, sizeof path);
     if (bytes == 0) {
@@ -166,8 +238,14 @@ bool save_slot_bytes(int slot, const char *name, const void *data, uint32_t byte
     }
     return enaga::files::save(path, data, bytes) >= 0;
 }
+}  // namespace
 
 bool read_slot_bytes(int slot, const char *name, void *data, uint32_t bytes) {
+    if (shelved(slot)) {
+        const Shelved *const kept = on_shelf(slot, name);
+        if (kept && kept->bytes == bytes) __builtin_memcpy(data, kept->data, bytes);
+        return kept && kept->bytes == bytes;
+    }
     char path[ENAGA_FILE_PATH_MAX + 1];
     slot_path(slot, name, path, sizeof path);
     return enaga::files::read_all(path, data, bytes) == int32_t(bytes);
@@ -309,6 +387,25 @@ void save_last_slot(int slot) {
     const uint8_t b = uint8_t(slot);
     enaga::files::make_folder(enaga::files::data_folder());
     enaga::files::save(path, &b, 1);
+}
+
+void save_simple(bool on, int song, const uint8_t *icons) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, "JEU.BIN", path, sizeof path);
+    uint8_t b[2 + kSimpleSlots] = {uint8_t(on), uint8_t(song)};
+    for (int i = 0; i < kSimpleSlots; i++) b[2 + i] = icons[i];
+    enaga::files::make_folder(enaga::files::data_folder());
+    enaga::files::save(path, b, sizeof b);
+}
+int load_simple(bool *on, uint8_t *icons) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, "JEU.BIN", path, sizeof path);
+    uint8_t b[2 + kSimpleSlots] = {};
+    const int32_t got = enaga::files::read_all(path, b, sizeof b);
+    if (got < 2) b[0] = b[1] = 0;
+    for (int i = 0; icons && i < kSimpleSlots; i++) icons[i] = got == int32_t(sizeof b) ? b[2 + i] : 0;   // (2 bytes: before the icons)
+    if (on) *on = b[0] == 1;
+    return b[1] < kSimpleSlots ? b[1] : 0;
 }
 
 int load_last_slot() {
@@ -464,6 +561,7 @@ bool load_bytes(const char *name, void *data, uint32_t bytes) {
 }
 
 void forget_wav(const char *name) {
+    if (shelved(g_slot)) { save_slot_bytes(g_slot, name, nullptr, 0); return; }
     char path[ENAGA_FILE_PATH_MAX + 1];
     data_path(name, path, sizeof path);
     enaga::files::remove(path);

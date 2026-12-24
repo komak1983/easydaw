@@ -5,6 +5,7 @@
 #include "fast.hpp"
 
 #include <initializer_list>
+#include <new>
 
 #include <enaga/dsp.hpp>
 #include <enaga/midi.hpp>
@@ -119,6 +120,14 @@ bool Groove::init() {
     if (!echo_fx_.init()) return false;
     reverb_fx_.init();
     reverb_fx_.set(2.2f, 0.45f);
+    if (!chip_reverb_) {                               // (the song's second groove: the first one's, share_chips; FLOU by itself)
+        chip_reverb_ = new (std::nothrow) ChipReverb, chip_dub_ = new (std::nothrow) ChipDub;
+        if (!chip_reverb_ || !chip_dub_ || !chip_reverb_->init() || !chip_dub_->init()) return false;
+        for (int v = 0; v < 3; v++) if (!chip_blur_[v].init(v)) return false;
+        chips::start();                                // (one that doesn't answer: the effects below in its place)
+        chip_reverb_->set(2.2f, 0.45f);
+        chips_mine_ = blur_mine_ = true;
+    }
     for (enaga::dsp::Tape &t : lofi_) t.init(0.5f * float(ENAGA_SAMPLE_RATE));   // LOFI's tape at 24 kHz (half the work)
     if (!voice_blur_[0].init() || !voice_blur_[1].init() || !voice_blur_[2].init() || !dub_fx_.init()) return false;
     echo_ready_ = true;
@@ -418,19 +427,39 @@ int Groove::song_bars() const { return song_steps() / kSteps; }
 // The blocks that are on, once each: how many bars PLAY takes to come back to its start.
 int Groove::round_bars() const {
     int all = 0;
-    for (int b = 0; b < kBlocks; b++) {
-        if (!block_enabled(b)) continue;
-        const Pattern *const p = pattern_of(b);
-        int most = 1;
-        for (int t = 0; t < kTrackCount; t++)
-            for (int r = 0; r < kRows; r++) {
-                if (r != settings_row(t, r)) continue;
-                const int per = p->per_bar_[t][r] ? p->per_bar_[t][r] : kSteps, bars = (p->length_[t][r] + per - 1) / per;
-                if (bars > most) most = bars;
-            }
-        all += most > kBars ? kBars : most;
-    }
+    for (int b = 0; b < kBlocks; b++) if (block_plays(b)) all += bars_of(b);
     return all;
+}
+void Groove::start_at(int bar) {
+    int from = 0;
+    pending_ = 255;
+    for (int b = 0; b < kBlocks; b++) {
+        if (!block_plays(b)) continue;
+        const int bars = bars_of(b);
+        if (bar < from + bars) { swap_to(b), block_start_ = uint32_t(from); break; }
+        from += bars;
+    }
+    reset_playhead();
+}
+
+int Groove::bars_left(int bar) const {
+    const int mine = bars_of(live_), in = bar - int(block_start_);
+    int left = mine - (in < 0 ? 0 : in % mine);
+    for (int b = live_ + 1; b < kBlocks; b++) if (block_plays(b)) left += bars_of(b);
+    return left;
+}
+uint32_t Groove::bar_picture(int track, bool last) const {
+    int b = last ? kBlocks - 1 : 0;
+    if (last) { while (b > 0 && !block_plays(b)) b--; } else { while (b < kBlocks - 1 && !block_plays(b)) b++; }
+    const Pattern *const p = pattern_of(b);
+    uint32_t steps = 0;
+    for (int r = 0; r < kRows; r++) {
+        const int from = settings_row(track, r), per = p->per_bar_[track][from] ? p->per_bar_[track][from] : kSteps;
+        int bars = (p->length_[track][from] + per - 1) / per;
+        bars = bars < 1 ? 1 : bars > kBars ? kBars : bars;
+        steps |= p->rows_[track][r][last ? (bars_of(b) - 1) % bars : 0];
+    }
+    return steps & 0xffffu;
 }
 
 int Groove::song_steps() const {
@@ -607,9 +636,19 @@ void Groove::clear_auto(int p) {
 
 // FILTRE as the sound reads it: from a step's movement to the next one's all along the step (simon: smoothed between two
 // values, no stairs). A jump of a quarter of the knob or more was meant: it stays one, at once.
+// (the passage FILTRE of the mode song: from where it is down to nearly nothing)
+float Groove::shut(float filter) const {
+    constexpr float kShut = -56.0f;
+    return over_.shut <= 0.0f || filter <= kShut ? filter : filter + (kShut - filter) * over_.shut;
+}
 float Groove::filter_now() const {
+    if ((master_hand_on_ >> kMasterFilter) & 1u) return float(master_value(kMasterFilter));
+    if (over_.filtered) return shut(over_.filter);
+    return shut(own_filter());
+}
+float Groove::own_filter() const {
     constexpr int kLane = kColMaster + kMasterFilter, kJump = 32;
-    if (((master_hand_on_ >> kMasterFilter) & 1u) || col_head_ < 0) return float(master_value(kMasterFilter));
+    if (col_head_ < 0) return float(master_value(kMasterFilter));
     // The part of the step gone by, in the job heard; before col_'s step is reached (two chains), the end of the one before.
     float along = float(int32_t(playing_ / kJobHalves - col_since_)) * float(kJobFrames) * beat_step_ * 4.0f;
     const bool before = chains_ && along < 0.0f;
@@ -3836,14 +3875,14 @@ void Groove::track_time(int track, float *mono, uint32_t n, bool duck, bool duck
     // length (simon: it peaked and fell at once, too little level left), then down to silence before the next (simon: too
     // much went through): -40 dB at its end. OFF: back up in 5 ms.
     static const float kLength[kChopChoices] = {1.0f, 2.0f, 1.0f, 0.5f, 0.25f, 0.125f};   // beats (BLANCHE .. 1/32)
-    const float per = 1.0f / kLength[c], step = beat_step_ * per;
+    const float per = quick_ / kLength[c], step = beat_step_ * per;
     float ph = beat_now_ * per + (hache < 0 ? 0.5f : 0.0f);   // (left: off the beat)
     ph -= float(int32_t(ph));
     // (a new length began since the last block: the phase went round. Not a hair below where the last block ended: summed
     // frame by frame, that one runs a little ahead of the clock's, and it re-opened the gate every block, simon: too much let through.)
     bool rise = chop_rise_[track] || ph + 0.5f < chop_ph_[track] || c == 0;
     constexpr float kUp = 1.0f / (0.005f * float(ENAGA_SAMPLE_RATE));
-    const float kDown = enaga::dsp::exp2(-1.442695f * beat_step_ / (0.16f * kLength[c]));
+    const float kDown = enaga::dsp::exp2(-1.442695f * beat_step_ * per * (1.0f / 0.16f));
     float st[2] = {1.0f - shut, ph};
     int32_t up = rise ? 1 : 0;
     easydaw_chop(mono, n, st, &up, c == 0 ? 1 : 0, kUp, kDown, step, 0.25f);   // (loops.ti.c)
@@ -4919,11 +4958,15 @@ void Groove::mix_voice(int track, uint32_t from, uint32_t n) {
             const float from = flou_now, step = (flou - from) / float(m);   // (the amount glides across the block)
             float g = from;
             for (uint32_t i = 0; i < m; i++) g += step, wet[i] = half[i] * g;
+            const auto blur_voice = [&](float *to) {
+                if (blur_mine_ && chips::second_ok()) chip_blur_[live_slot].process(wet, to, m);
+                else voice_blur_[live_slot].process(wet, to, m);
+            };
             if (blur_to == 1.0f && blur_from == 1.0f) {
-                voice_blur_[live_slot].process(wet, half, m);
+                blur_voice(half);
             } else {
                 float blur[kRenderFrames / 2 + 1] = {};
-                voice_blur_[live_slot].process(wet, blur, m);
+                blur_voice(blur);
                 easydaw_ramp(blur, m, blur_from, (blur_to - blur_from) / float(m));
                 enaga_add(half, blur, int(m));
             }
@@ -5271,17 +5314,19 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
         const uint32_t in_bar = uint32_t(tick % kBarTicks), bar_no = uint32_t(tick / kBarTicks);   // (once a tick)
         // Blocks: the ones that are on play one after the other, each as long as its longest line; where the one playing
         // ends, the next one on takes the live place (one on: it goes round). PLAY: the first one on starts.
+        const uint32_t on = playing_mask();
+        const bool one_after_other = (on & (on - 1u)) != 0 || (place_off_ && !(on >> live_ & 1u));
         if (tick == 0) {
             block_start_ = 0;
             pending_ = 255;
-            if (!block_enabled(live_) || blocks_enabled() > 1)
+            if (!block_plays(live_) || one_after_other)
                 for (int b = 0; b < kBlocks; b++)
-                    if (block_enabled(b)) { swap_to(b); break; }
-        } else if (tick % kBarTicks == 0 && (pending_ < kBlocks || (blocks_enabled() > 1 && (bar_no - block_start_) % uint32_t(song_bars()) == 0))) {
+                    if (block_plays(b)) { swap_to(b); break; }
+        } else if (tick % kBarTicks == 0 && (pending_ < kBlocks || (one_after_other && (bar_no - block_start_) % uint32_t(song_bars()) == 0))) {
             int next = pending_ < kBlocks ? pending_ : -1;
             pending_ = 255;
             for (int k = 1; k <= kBlocks && next < 0; k++)
-                if (block_enabled((live_ + k) % kBlocks)) next = (live_ + k) % kBlocks;
+                if (block_plays((live_ + k) % kBlocks)) next = (live_ + k) % kBlocks;
             if (next >= 0 && next != live_) {
                 swap_to(next);
                 block_start_ = bar_no;
@@ -5362,13 +5407,14 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
 void Groove::render_sends(float *left, float *right, uint32_t frames) {
     const uint32_t from = chains_ ? ring(playing_) : 0;
     float *const send_l = send_l_ + from, *const send_r = send_r_ + from, *const verb_l = verb_l_ + from, *const verb_r = verb_r_ + from;
-    if (dry_to_ < 1.0f) {                              // (mode song: this song has left)
-        const float step = (dry_to_ - dry_) / float(frames);
+    const float dry_to = dry_to_ * over_.gain;
+    if (dry_to < 1.0f || dry_ < 1.0f) {                // (mode song: this song leaves, or its volume there)
+        const float step = (dry_to - dry_) / float(frames);
         for (uint32_t i = 0; i < frames; i++) {
             const float g = dry_ + step * float(i);
             bus_l_[from + i] *= g, bus_r_[from + i] *= g, send_l[i] *= g, send_r[i] *= g, verb_l[i] *= g, verb_r[i] *= g;
         }
-        dry_ = dry_to_;
+        dry_ = dry_to;
     }
     if (chains_) enaga_add(left, bus_l_ + from, int(frames)), enaga_add(right, bus_r_ + from, int(frames));
     {   // (the safety: the mix and every send, before the effects that remember)
@@ -5381,7 +5427,8 @@ void Groove::render_sends(float *left, float *right, uint32_t frames) {
     const float beat = 60.0f / enaga::dsp::clamp(song_tempo(), 40.0f, 300.0f);
     const uint32_t sends_from = cycles();
     if (echo_ready_) {
-        dub_fx_.process(left, right, frames, master_value(kMasterDub), beat);   // DUB: its own tape delay, woken by its knob
+        if (chips::second_ok()) { if (chips_mine_) chip_dub_->process(left, right, frames, dub_now(), beat / quick_); }
+        else dub_fx_.process(left, right, frames, dub_now(), beat / quick_);   // DUB: its own tape delay, woken by its knob
         // Each only while something goes into it, and its tail after (it costs nothing the rest of the time).
         const float echo_s = enaga::dsp::clamp(0.25f * echo_steps(echo_time_) * beat, 0.03f, 2.7f), feedback = 0.45f;
         const bool echo_fed = easydaw_energy2(send_l, send_r, frames) > 0.0f;
@@ -5396,19 +5443,36 @@ void Groove::render_sends(float *left, float *right, uint32_t frames) {
         // (16: 0.6 s, shorter than before). The song's for all
         // tracks but the drums (its settings in GLOBAL); the drums' own (their SON: REV TAILLE, REV TON), only while
         // fed and its tail.
+        if (clean_for_ > 0 && (clean_for_ -= clean_for_ < frames ? clean_for_ : frames) == 0) verb_set_ = -1;
         const int vs = master_value(kMasterVerbSize), vt = master_value(kMasterVerbTone);
         if (vs * 256 + vt != verb_set_) {
             verb_set_ = vs * 256 + vt;
-            reverb_fx_.set(2.2f * enaga::dsp::exp2(float(vs - 64) * 0.025f), 0.9f - 0.85f * float(vt) / 127.0f);
+            const float decay = 2.2f * enaga::dsp::exp2(float(vs - 64) * 0.025f), damping = 0.9f - 0.85f * float(vt) / 127.0f;
+            reverb_fx_.set(decay, damping);
+            if (chips_mine_) chip_reverb_->set(clean_for_ ? 0.2f : decay, damping);
         }
         const bool verb_fed = easydaw_energy2(verb_l, verb_r, frames) > 0.0f;
         if (verb_fed) verb_tail_ = uint32_t((1.5f + 2.2f * enaga::dsp::exp2(float(vs - 64) * 0.025f)) * float(ENAGA_SAMPLE_RATE));
         if (verb_tail_ > 0) {
-            reverb_fx_.process(verb_l, verb_r, left, right, frames, 0.6f);
+            if (chips::reverb_ok()) { if (chips_mine_) chip_reverb_->process(verb_l, verb_r, left, right, frames, 0.6f); }
+            else reverb_fx_.process(verb_l, verb_r, left, right, frames, 0.6f);
             verb_tail_ = verb_tail_ > frames ? verb_tail_ - frames : 0;
         }
     }
     prof_[kProfSends] = prof_[kProfSends] + (cycles() - sends_from);
+}
+
+// DUB as heard: a hand on it first, then the song's place, then the morceau's own.
+int Groove::dub_now() const {
+    return over_.dub >= 0 && !((master_hand_on_ >> kMasterDub) & 1u) ? over_.dub : master_value(kMasterDub);
+}
+void Groove::take_chips(Groove &other, bool clean) {
+    if (chip_reverb_ != other.chip_reverb_ || chips_mine_) return;
+    other.chips_mine_ = false, chips_mine_ = true;
+    verb_tail_ = other.verb_tail_ > verb_tail_ ? other.verb_tail_ : verb_tail_;
+    verb_set_ = -1;                                    // (its size and tone, from now on)
+    clean_for_ = clean ? uint32_t(ENAGA_SAMPLE_RATE) / 8u : 0;
+    chip_dub_->carry(dub_now(), clean);
 }
 
 // The jobs of a song that has left, its tracks silent: what its delays and reverb still hold, then the master.
@@ -5423,7 +5487,7 @@ void Groove::render_master(float *left, float *right, uint32_t frames) {
     const uint32_t master_from = cycles();
     safety_.process(left, right, frames);              // the master's input: the safety low cut (20 Hz, 24 dB)
     // The global effects, then the volume.
-    grinder_.process(left, right, frames, master_value(kMasterCrush), chains_ ? beats_[playing_ / kJobHalves % (2 * kRingJobs)] : beat_block_, beat_step_, grind_ring_);
+    grinder_.process(left, right, frames, master_value(kMasterCrush), quick_ * (chains_ ? beats_[playing_ / kJobHalves % (2 * kRingJobs)] : beat_block_), quick_ * beat_step_, grind_ring_);
     master_fx_.process(left, right, frames, filter_now());
     {   // PEIGNE, on a note of the song's GAMME (NOTE PEIGNE: its degree, 0 the song's NOTE)
         const int semis = master_value(kMasterKey) + comb_degree();

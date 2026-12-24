@@ -31,6 +31,8 @@ void forget_sound(int row);
 // itself, as before there were songs; songs 2 to 64 are M02 to M64 in it. Every name above and below is in the
 // chosen song's folder.
 constexpr int kBankSlots = 16, kBanks = 4, kSlots = kBankSlots * kBanks;   // 4 banks of 16 songs (the STEP keys), folders M02 to M64
+// MODE SIMPLE's own songs, after them: folders J01 to J16 (app/simple.inc).
+constexpr int kSimpleSlots = 16;
 void set_slot(int slot);
 int slot();
 bool slot_has_song(int slot, const char *song_file);   // that song's music file is on the card
@@ -63,6 +65,9 @@ bool live_icons_load(void *data, uint32_t bytes);
 bool live_icons_save(const void *data, uint32_t bytes);
 // The song chosen last, kept in the data folder itself (0 if none).
 void save_last_slot(int slot);
+// MODE SIMPLE (JEU.BIN): on or not, and its song chosen last (0 to 15): given back, 0 if none.
+void save_simple(bool on, int song, const uint8_t *icons);   // (JEU.BIN; icons: each of its songs', kSimpleSlots bytes)
+int load_simple(bool *on, uint8_t *icons = nullptr);
 int load_last_slot();   // -1 if none was ever kept (the first time on this card)
 // The language on the screen (0 French, 1 English), kept beside it for every song: -1 if never chosen.
 void save_language(int language);
@@ -84,12 +89,22 @@ bool save_bytes(const char *name, const void *data, uint32_t bytes);
 bool load_bytes(const char *name, void *data, uint32_t bytes);
 
 // The shelf (mode song): songs whose files are in RAM as they are on the card, so that the next one can be opened while
-// another plays without a look at the card. A song on it is read from it by load_bytes, load_wav, load_sound. Main context only.
-// shelve: every file of that list the song has (false: no memory, or too many; nothing of it kept). unshelve: given back.
-bool shelve(int slot, const char *const *names, int count);
-void unshelve(int slot);
+// another plays without a look at the card. A song on it is read from it by load_bytes, load_wav, load_sound; what is saved in it
+// goes there too, and to the card at once, or later while the shelf holds (the music plays). Main context only.
+// shelve_file: that file, if the song has it (false: no memory, or too many). shelve_done: all of them are there.
+bool shelve_file(int slot, const char *name);
+void shelve_done(int slot);
+void unshelve(int slot);                               // given back (what it held is lost)
+void clear_shelf();
 bool shelved(int slot);
 uint32_t shelf_bytes();
+void shelf_holds(bool on);                             // on: saved on the shelf only
+bool shelf_held();
+bool shelf_waits();                                    // some of it is not on the card yet
+bool shelf_write();                                    // one of those files onto the card (false: the card refused)
+// The songs of the mode song (chain.hpp): SONGA.BIN to SONGD.BIN, SONGJ.BIN (MODE SIMPLE's), in the data folder itself.
+bool save_chain(int which, const void *data, uint32_t bytes);
+bool load_chain(int which, void *data, uint32_t bytes);
 
 
 // The recorded sounds changed since they were last on the card. They play from RAM; writing 1.5 MB holds the main loop

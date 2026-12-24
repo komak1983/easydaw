@@ -21,6 +21,8 @@
 #include "bass.hpp"
 #include "drums.hpp"
 #include "keys.hpp"
+#include "chain.hpp"
+#include "chips.hpp"
 #include "master.hpp"
 #include "mods.hpp"
 #include "recorder.hpp"
@@ -840,6 +842,14 @@ public:
     int block() const { return live_; }
     bool block_enabled(int b) const { return (mask_ >> b) & 1; }
     int blocks_enabled() const { return (mask_ & 1) + ((mask_ >> 1) & 1) + ((mask_ >> 2) & 1) + ((mask_ >> 3) & 1); }
+    // Mode song: the blocks the place leaves out (never the last one left), over the morceau's own ON / OFF.
+    void set_place_blocks(uint8_t off) { place_off_ = off; }
+    uint32_t playing_mask() const { const uint32_t m = mask_ & ~uint32_t(place_off_); return m ? m : mask_; }
+    bool block_plays(int b) const { return (playing_mask() >> b) & 1; }
+    // Stopped, or not heard: PLAY will start `bar` bars into the round of its blocks (0: as ever).
+    void start_at(int bar);
+    int bars_left(int bar) const;                      // playing, at that bar since its start: how many more before the round of its blocks ends
+    uint32_t bar_picture(int track, bool last) const;  // the 16 steps with a note, any line: its first bar as it plays, or its last
     uint32_t blocks_serial() const { return serial_; }         // changes with every swap, on / off, copy
     // The blocks that are on play one after the other, each its own length (its longest line's bars); one on: it goes round.
     int song_bars() const;
@@ -1444,6 +1454,7 @@ public:
     uint32_t stems_late() const { return stems_late_; }   // times a stem fell silent, the card late
     uint32_t longest_stem(float tempo) const;          // of those with a note in a block that is on, in frames at that tempo
     void lay_stem(int row);                            // that pad's only note: step 1, in every block that is on
+    void set_quick(float times) { quick_ = times; }     // HACHE, DUB, TRITURE that many times faster than the clock (MODE SIMPLE: 2, its clock at half the tempo shown)
     void set_outside(bool on) { outside_ = on; }       // (another machine's clock: its tempo, a little shaky, followed slowly)
     void clear_stem(int row) { set_stem(row, StemSound()); }
     bool stem(int row) const { return stem_[row].frames > 0; }
@@ -1719,6 +1730,8 @@ public:
     // Mute and solo are played live only (simon: no automation for them, the one exception to "everything is
     // recordable"): ON / OFF recorded on older songs' steps (mute_set / mute_on) is left in the file and never read.
     bool muted_now(int track) const { return muted_[track]; }
+    // Mode song: a track cut by the place only (chain.hpp); the morceau's own mutes stay as they are.
+    bool place_mutes(int track) const { return over_.mutes >> track & 1u; }
     void record_mute(int track, int step, bool on) {
         if (step < 0 || step >= kMaxSteps) return;
         pat_->mute_set_[step] = uint8_t(pat_->mute_set_[step] | (1u << track));
@@ -1774,7 +1787,7 @@ public:
         set_mutes({uint8_t(kAllTracks & ~(1u << track)), was >= 0 && m.kept ? m.before : m.now, true});
         return true;
     }
-    bool silent(int track) const { return muted_now(track); }
+    bool silent(int track) const { return muted_now(track) || place_mutes(track); }
     // An 8 BITS instrument on this free track (the last of its engine's list: 8B BASSE, 8B PIANO, 8B NAPPE).
     bool chip(int track) const { return melodic_slot(track) >= 0 && instrument_[track] == kInstrumentCount[kind(track)] - 1; }
     // Its sixteen knobs where its family starts them (chosen in F8's list): the 8 BITS settings by slot (chip.hpp).
@@ -2051,6 +2064,12 @@ private:
     // Mode song, the song that has left: `dry` (gliding, 0 at the end) what is still heard of its tracks; then ring_out() alone:
     // no track any more, its delays and its reverb ringing on through its own GLOBAL. ringing(): they still sound.
     void set_dry(float to) { dry_to_ = to; }
+    // What the song does to it now (audio context, each job): its volume, FILTRE and DUB over its own GLOBAL, the tracks cut.
+    void set_over(const chain::Over &o) { over_ = o; }
+    // The chips' reverb and DUB, one of each: both grooves', the second given the first's before its init(). One of the two at a time puts
+    // its sends in (take_chips): the tail left in them by the other rings on; clean: it is cut short (passage NET).
+    void share_chips(Groove &first) { chip_reverb_ = first.chip_reverb_, chip_dub_ = first.chip_dub_; }
+    void take_chips(Groove &other, bool clean);
     void ring_out(float *left, float *right, uint32_t frames);
     bool ringing() const { return echo_tail_ > 0 || verb_tail_ > 0 || ring_dub_ > 0; }
     void ring_again() { dry_ = dry_to_ = 1.0f, ring_dub_ = 0; }
@@ -2596,6 +2615,7 @@ private:
     float chop_boost_[kTrackCount] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};   // HACHE: its level brought back up (1: none)
     bool chopping(int track) const { return chop_gain_[track] != 0.0f || chop_boost_[track] != 1.0f; }
     bool chop_rise_[kTrackCount] = {};               // (rising: a length just began)
+    float quick_ = 1.0f;                               // (set_quick)
     float beat_block_ = 0.0f, beat_now_ = 0.0f, beat_step_ = 0.0f;   // the song's beat at the block sequenced, at this part's, a frame's worth
     uint32_t track_hits_[kTrackCount] = {};           // notes started on the drums and voices (ENV FILTRE)
     float note_hz_[kMelodicCount] = {}, turn_[kMelodicCount] = {};   // (turn_: common_turn's, for the notes of turn_seen_)
@@ -2665,6 +2685,7 @@ private:
     WideEcho echo_fx_;                                // the song's DELAI: from the middle, wider each repeat
     bool echo_ready_ = false;
     float send_l_[kRingJobs * kJobFrames] = {}, send_r_[kRingJobs * kJobFrames] = {};
+    ChipReverb *chip_reverb_ = nullptr;       // the song's, on a chip (chips.hpp); the next, DUB and FLOU below: if it doesn't answer
     HalfReverb reverb_fx_;            // (at 24 kHz: master.hpp)   // the song's; the drums' own (TAILLE, TON on their SON)
     int verb_set_ = -1;          // the settings they were set to last
     volatile uint32_t prof_[kProfCount] = {};
@@ -2682,9 +2703,15 @@ private:
     SafetyCut safety_;
     Limiter limiter_;
     MixGain mix_gain_[int(kSoundCount) + 2 * int(kTrackCount)];
+    ChipDub *chip_dub_ = nullptr;
+    bool chips_mine_ = false, blur_mine_ = false;
+    uint32_t clean_for_ = 0;                          // frames the shared reverb is still kept short (take_chips)
+    chain::Over over_;
+    volatile uint8_t place_off_ = 0;
     Dub dub_fx_;                                      // DUB, the tape delay
     int8_t master_hand_[kMasterAll] = {};            // set_master_hand: the knob's value while it is being recorded
     uint32_t master_hand_on_ = 0;
+    ChipBlur chip_blur_[3];
     Blur voice_blur_[3];                              // FLOU, each voice track's own, right after the voice
     uint32_t voice_blur_tail_[3] = {};                // (frames its tail still sounds)
     float voice_blur_amt_[3] = {};                    // (its amount, gliding)
@@ -2696,6 +2723,8 @@ private:
     static int8_t clamp_master(int p, int v) {
         return int8_t(v < kMasterMin[p] ? kMasterMin[p] : v > kMasterMax[p] ? kMasterMax[p] : v);
     }
+    float own_filter() const, shut(float filter) const;
+    int dub_now() const;
     float filter_now() const;        // FILTRE gliding from step to step
     int master_value(int p) const;   // the hand's, else the step's movement, else the setting
     float verb_l_[kRingJobs * kJobFrames] = {}, verb_r_[kRingJobs * kJobFrames] = {};

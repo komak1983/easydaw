@@ -39,9 +39,10 @@ public:
         virtual void take_empty(int row) = 0;                                  // nothing was heard: nothing changed
         virtual void breathe() = 0;                                            // a long copy: the sound's jobs meanwhile
     };
-    enum State : int { kOff, kWait, kTake, kLayer };
+    enum State : int { kOff, kWait, kTake, kLayer, kTape, kPut };
 
     bool init(Groove *groove, Recorder *recorder, Host *host);
+    void follow(Groove *groove) { if (state() == kOff) groove_ = groove; }   // (mode song: the groove open, no take under way)
 
     // ---- audio ----
     // The recorder has just taken `frames`; the first of them was played at `tick` of the song as it was heard.
@@ -55,6 +56,11 @@ public:
     void unchain();                            // the next one not wanted after all (nor this one's end, if it was for it)
     bool ready() const { return made_ && state_ == kTake; }   // its loop is in place already
     void drop();                               // forgotten, nothing changed (once in place, or a layer: as end())
+    // As a cassette (MODE SIMPLE): from now until let go, over what the loop had there, a loop of one bar going round. It isn't heard
+    // meanwhile; nothing is written before the end, so that keep false (barely touched) leaves all as it was. Put in place a little an
+    // update (kPut: a whole loop at once held the main context too long under a loaded song); a pad held meanwhile waits, nothing lost.
+    void tape(int row);
+    void tape_end(bool keep);
     void finish();                             // the music stops: what is there is kept, whole bars
     void update(uint32_t now_ms);
 
@@ -102,6 +108,9 @@ private:
     void lay_over(const Mark &m, uint32_t to, bool last);
     void close_layer(const Mark &m, uint32_t to);
     void turn_over();
+    bool put_begin(uint32_t to);
+    void put_some();
+    void tape_over();
     void unhush(int row, uint32_t ms);
     void hush_mic() { if (recorder_->rolling()) recorder_->cancel(); }
     void measure();                            // how long a take can be now
@@ -122,7 +131,11 @@ private:
     State state_ = kOff;
     bool listening_ = false, layer_ = false, made_ = false;
     int row_ = 0, next_ = -1, most_ = 4;
-    bool three_ = false, next_layer_ = false;
+    bool three_ = false, next_layer_ = false, tape_ = false;
+    int put_ = 0, later_row_ = -1;             // the tape: the step to do; the pad held since
+    uint32_t put_at_ = 0, put_to_ = 0, put_whole_ = 0, put_round_ = 0, put_first_ = 0, put_count_ = 0, later_from_ = 0, later_to_ = 0;
+    double put_bars_ = 0.0;
+    bool put_lay_ = false, put_aside_ = false, later_ended_ = false, later_keep_ = false;
     static constexpr int32_t kNever = 0x7fffffff;
     int32_t start_ = kNever, end_ = kNever;    // bars of the song
     uint32_t from_ = 0, seen_ = 0;             // frames: the first one, how far it was listened to

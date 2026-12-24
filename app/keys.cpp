@@ -765,7 +765,7 @@ struct WindShape {
 constexpr WindShape kWinds[kModelCount] = {
     {0.04f, 0.005f, 5.0f, 0.10f, 3.0f, 0.0f},      // flute: nearly a sine, breathy
     {0.025f, 0.003f, 5.0f, 0.05f, 11.0f, 0.15f},   // clarinet: odd harmonics (a square), woody, the reed heard
-    {0.02f, 0.004f, 5.5f, 0.02f, 12.0f, 0.0f},     // oboe: a narrow pulse through its hills, nasal and bright
+    {0.03f, 0.0035f, 4.7f, 0.02f, 12.0f, 0.0f},     // oboe: a narrow pulse through its hills, nasal and bright
     {0.025f, 0.007f, 5.2f, 0.05f, 12.0f, 0.3f},     // saxophone: a saw, opened by the breath, a little growl
     {0.006f, 0.0015f, 6.5f, 0.0f, 20.0f, 0.15f},   // organ: four sines (drawbars), straight away
     {0.08f, 0.007f, 5.5f, 0.0f, 14.0f, 0.1f},      // strings: a cello, one bowed saw through its body (simon: not a pad)
@@ -775,10 +775,12 @@ float log2_(float v) { return __builtin_log2f(v); }
 extern "C" char *getenv(const char *); extern "C" double strtod(const char *, char **);
 struct Tune { float v[16]; Tune(const char *n, const float (&d)[16]) { char *e = getenv(n); for (int i = 0; i < 16; i++) { v[i] = d[i]; if (e && *e) { char *q; const float f = float(strtod(e, &q)); if (q != e) v[i] = f; e = q; if (*e == ',') e++; } } } };
 // scoop, vib force, inv, inv/vel, loss, soft, air, tongue, hiss, keep, level, tilt
-const Tune tO("OB", {0.012f, 0.10f, 4.0f, 3.0f, 0.8f, 0.6f, 0.12f, 5.0f, 0.01f, 0.85f, 1.14f, -0.38f, 0.035f, 0.0f, 0.3f, 0.95f});
+const Tune tO("OB", {0.012f, 0.13f, 4.01f, 3.0f, 0.425f, 0.268f, 0.05f, 5.0f, 0.003f, 0.468f, 2.4f, -0.84f, 0.035f, 0.0f, 0.525f, -1.0f});
 const Tune tC("CL", {0.008f, 0.06f, 4.17f, -2.0f, 0.293f, 0.0f, 0.22f, 6.0f, 0.02f, -0.95f, 0.77f, 0.1f, 0.035f, 0.0f, 8.0f, 0.98f});
 const Tune tS("SX", {0.045f, 0.12f, 8.4f, 4.0f, 0.2f, 0.0f, 0.25f, 4.0f, 0.02f, 0.73f, 0.97f, -0.22f, 0.05f, 0.14f, 8.0f, -0.29f});
-const float *const kBeatSax = tS.v, *const kBeatOboe = tO.v, *const kBeatClarinet = tC.v;
+// glot f1 f2 f3 d1 d2 d3 a1 a2 a3
+const Tune tB("OX", {0.4f, 0.12f, 0.2f, 0.391f, 0.2f, 0.478f, 0.1f, 0.009f, 1.288f, 0.696f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f});
+const float *const kOboeBody = tB.v, *const kBeatSax = tS.v, *const kBeatOboe = tO.v, *const kBeatClarinet = tC.v;
 }  // namespace
 
 EASYDAW_STEP_CODE void WindVoice::start(int model, float hz, float velocity, int32_t gate, float filter, float bright, float release,
@@ -958,12 +960,12 @@ void WindVoice::beat(const float *amp, float *x, uint32_t n, float dt) {
     easydaw_reed_beat(amp, x, n, &t);
     at_ = t.at, seed_ = t.seed, phase_ = t.p, inv_ = inv, reflect_lp_ = t.refl, dci_ = t.dci, dco_ = t.dco, wind_ = t.wind, last_ = t.last;
     if (oboe) {                                  // its two hills (near 1.1 and 2.9 kHz: nasal)
-        float cs[5] = {f1_low_, f1_band_, f2_low_, f2_band_, breath_lp_};
-        easydaw_choir(x, n, cs, &seed_, 0.1439f, 0.3773f);
-        f1_low_ = cs[0], f1_band_ = cs[1], f2_low_ = cs[2], f2_band_ = cs[3], breath_lp_ = cs[4];
+        const float *h = kOboeBody;
+        const float b[11] = {h[0], 0.0f, h[1], h[2], h[3], h[4], h[5], h[6], h[4] * h[7], h[5] * h[8], h[6] * h[9]};
+        easydaw_sing(x, n, sing_, &seed_, b);
     }
     // (as loud all along the keys)
-    const float even = k[10] * exp(k[11] * clamp(log2_(dt * 48000.0f / 440.0f), -3.0f, 3.0f));
+    const float up = clamp(log2_(dt * 48000.0f / 440.0f), -3.0f, 3.0f), even = k[10] * exp(k[11] * (oboe && up > 0.0f ? 0.25f : 1.0f) * up);
     for (uint32_t i = 0; i < n; i++) x[i] *= even;
 }
 

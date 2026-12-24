@@ -26,10 +26,6 @@
             "-O2",
             "-fno-unroll-loops"
           ],
-          "chips.cpp": [
-            "-O2",
-            "-fno-unroll-loops"
-          ],
           "storage.cpp": [
             "-Os"
           ],

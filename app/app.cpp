@@ -858,7 +858,6 @@ public:
         if (desk_[1]) return true;
         Groove &g = decks_.groove[1];
         for (Desk *&d : desk_) if (!d) d = new (std::nothrow) Desk;
-        g.share_chips(decks_.groove[0]);
         if (!desk_[0] || !desk_[1] || !g.init() || !shapes_of_[1].init(g, keeper_)) return false;
         g.set_chains(true);
         shapes_of_[1].rest_with([](void *app) { static_cast<EasyDaw *>(app)->render_pending(); }, this);
@@ -5101,7 +5100,6 @@ public:
         keeper_.all(file_, 2000);              // (Enaga gives 3 s here; what is left out keeps its file from before)
         if (copy_mode_ == kPasteAll && copy_to_ != slot())   // (a copy still waiting: whole if there is time, else none)
             while (copy_state_ != kNoCopy && !song_clock_.running() && enaga::ms() - from < 2200) copy_some();
-        chips::stop();                         // (last: the sound goes on till here)
     }
 
     // ---- main context: the panel ----
@@ -8393,7 +8391,7 @@ private:
                                          "SUPPRIMER L'ENREG. ?", "EFFACER LA BOUCLE ?", "ARRET BRUTAL", "OTER LES $  ?", "REGLAGES DEFAUT ?", "EFFACER SES NOTES ?", "EXPORTER CE MORCEAU?", "REGLAGES A ZERO ?", "TOUT PAR DEFAUT ?", "PASSAGE PAR DEFAUT ?", "OTER LES $  ICI ?", "VIDER LA SONG ?"};
         char gives[24];
         if (asking_ == kAskExport) export_line(gives);
-        const char *const more = asking_ == kAskPassage ? "(ET SES PISTES)" : asking_ == kAskPlaceAutos ? "(CETTE PLACE)" : asking_ == kAskChain ? "(LES MORCEAUX RESTENT)" : asking_ == kAskSong ? "(LES NOTES RESTENT)" : asking_ == kAskTrack ? "(TOUTES SES NOTES)" : asking_ == kAskFour ? "(CES 4 REGLAGES)"
+        const char *const more = asking_ == kAskPassage ? "(ET SES PISTES)" : asking_ == kAskPlaceAutos ? "(CETTE PLACE)" : asking_ == kAskChain ? "LES MORCEAUX RESTENT" : asking_ == kAskSong ? "(LES NOTES RESTENT)" : asking_ == kAskTrack ? "(TOUTES SES NOTES)" : asking_ == kAskFour ? "(CES 4 REGLAGES)"
                                : asking_ == kAskAutos ? autos_of(ask_bank_) : asking_ == kAskPad ? "(TOUTES LES MESURES)" : asking_ == kAskExport ? gives : asking_ == kAskScope ? (ask_row_ < 0 ? "(TOUTE LA MESURE)" : "(TOUTE LA LIGNE)")
                                : asking_ == kAskLoop ? (stems_.holds(ask_row_) ? "(RESTE SUR LA CARTE)" : "(FUNC+CLR: ANNULER)") : "(PAS D'ANNULATION)";
         canvas.rect(0, 44, 128, 42, 15);
@@ -9966,16 +9964,6 @@ private:
         save_debug(out, n);
         log_saved_at_ = ms, log_new_ = false;
     }
-    // U: the two chips (chips.hpp), once and each time something changes: 1 answers, 0 its effects are the groove's own again; who fell
-    // silent (1 the reverb, 2 DUB, 3-5 FLOU); how many times one was waited for, the longest in microseconds.
-    void log_chips() {
-        const chips::Report r = chips::report();
-        const uint32_t now = 1u + (r.reverb ? 2u : 0u) + (r.second ? 4u : 0u) + uint32_t(r.silent) * 8u + (r.waits ? 64u : 0u) + r.longest / 37200u * 128u;
-        if (now == log_chips_) return;
-        log_chips_ = now;
-        lg("U", int(now_ / 100)), lg(" REVERB=", r.reverb), lg(" DUB_FLOU=", r.second), lg(" MUET=", r.silent), lg(" ATTENTES=", int(r.waits)), lg(" MAX_US=", int(r.longest / 372u)), lg_end();
-    }
-    uint32_t log_chips_ = 0;
     void log_load() {                                  // C: each part's % and peak since the last C, the worst, its step, the clicks
         const uint32_t all = profiled_[Groove::kProfAll], blocks = profiled_blocks_;
         const float avg = float(ahead_.load_average()) * 0.1f;
@@ -9989,7 +9977,6 @@ private:
         for (int i = 0; i < kTrackCount; i++) part(kNames[i], kTrackOrder[i]);
         part("FX", Groove::kProfSends), part("MA", Groove::kProfMaster), part("SQ", Groove::kProfSeq), part("TT", Groove::kProfAll);
         lg_end();
-        log_chips();
         const uint32_t clicks = ahead_.clicks();       // P: how many blocks were lost since, the song, the screen, its group open
         if (clicks > log_clicks_) lg("P", int(now_ / 100)), lg(" +", int(clicks - log_clicks_)), lg(" M", slot() + 1), lg(" m", int(mode_)), lg(" B", bank_), lg(" TRK", track_ + 1), lg(" TT=", int(avg + 0.5f)), lg(" MAX", int(load_top_ / 10)), lg_end();
         log_clicks_ = clicks;                          // (F3's CLR: from 0 again)

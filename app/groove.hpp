@@ -19,10 +19,9 @@
 #include "swing.hpp"
 #include "block.hpp"
 #include "bass.hpp"
+#include "chain.hpp"
 #include "drums.hpp"
 #include "keys.hpp"
-#include "chain.hpp"
-#include "chips.hpp"
 #include "master.hpp"
 #include "mods.hpp"
 #include "recorder.hpp"
@@ -2066,10 +2065,6 @@ private:
     void set_dry(float to) { dry_to_ = to; }
     // What the song does to it now (audio context, each job): its volume, FILTRE and DUB over its own GLOBAL, the tracks cut.
     void set_over(const chain::Over &o) { over_ = o; }
-    // The chips' reverb and DUB, one of each: both grooves', the second given the first's before its init(). One of the two at a time puts
-    // its sends in (take_chips): the tail left in them by the other rings on; clean: it is cut short (passage NET).
-    void share_chips(Groove &first) { chip_reverb_ = first.chip_reverb_, chip_dub_ = first.chip_dub_; }
-    void take_chips(Groove &other, bool clean);
     void ring_out(float *left, float *right, uint32_t frames);
     bool ringing() const { return echo_tail_ > 0 || verb_tail_ > 0 || ring_dub_ > 0; }
     void ring_again() { dry_ = dry_to_ = 1.0f, ring_dub_ = 0; }
@@ -2685,7 +2680,6 @@ private:
     WideEcho echo_fx_;                                // the song's DELAI: from the middle, wider each repeat
     bool echo_ready_ = false;
     float send_l_[kRingJobs * kJobFrames] = {}, send_r_[kRingJobs * kJobFrames] = {};
-    ChipReverb *chip_reverb_ = nullptr;       // the song's, on a chip (chips.hpp); the next, DUB and FLOU below: if it doesn't answer
     HalfReverb reverb_fx_;            // (at 24 kHz: master.hpp)   // the song's; the drums' own (TAILLE, TON on their SON)
     int verb_set_ = -1;          // the settings they were set to last
     volatile uint32_t prof_[kProfCount] = {};
@@ -2703,15 +2697,11 @@ private:
     SafetyCut safety_;
     Limiter limiter_;
     MixGain mix_gain_[int(kSoundCount) + 2 * int(kTrackCount)];
-    ChipDub *chip_dub_ = nullptr;
-    bool chips_mine_ = false, blur_mine_ = false;
-    uint32_t clean_for_ = 0;                          // frames the shared reverb is still kept short (take_chips)
     chain::Over over_;
     volatile uint8_t place_off_ = 0;
     Dub dub_fx_;                                      // DUB, the tape delay
     int8_t master_hand_[kMasterAll] = {};            // set_master_hand: the knob's value while it is being recorded
     uint32_t master_hand_on_ = 0;
-    ChipBlur chip_blur_[3];
     Blur voice_blur_[3];                              // FLOU, each voice track's own, right after the voice
     uint32_t voice_blur_tail_[3] = {};                // (frames its tail still sounds)
     float voice_blur_amt_[3] = {};                    // (its amount, gliding)

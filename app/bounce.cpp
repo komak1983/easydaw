@@ -14,7 +14,6 @@ bool Stems::init(uint32_t tracks) {
     for (int t = 0; t < kTrackCount; t++) {
         if ((tracks >> t & 1u) && !echo[t].init()) return false;
         verb[t].init();
-        if (chips::reverb_ok() && (tracks >> t & 1u)) rich[t].init();    // (no memory for it: the plain one, verb)
     }
     return true;
 }
@@ -54,9 +53,7 @@ void Groove::render_stems(const enaga::clock::Tick *ticks, uint32_t tick_count, 
     const float decay = 2.2f * enaga::dsp::exp2(float(vs - 64) * 0.025f);
     if (s.verb_set != vs * 256 + vt) {
         s.verb_set = vs * 256 + vt;
-        const float damping = 0.9f - 0.85f * float(vt) / 127.0f;
-        for (HalfReverb &v : s.verb) v.set(decay, damping);
-        for (SlowReverb &v : s.rich) v.set(decay, damping);
+        for (HalfReverb &v : s.verb) v.set(decay, 0.9f - 0.85f * float(vt) / 127.0f);
     }
     for (int part = 1; part <= kTrackCount; part++) {
         const int t = mix_order_[part - 1];
@@ -74,8 +71,7 @@ void Groove::render_stems(const enaga::clock::Tick *ticks, uint32_t tick_count, 
         }
         if (easydaw_energy2(bus[4], bus[5], n) > 0.0f) s.verb_tail[t] = uint32_t((1.5f + decay) * float(ENAGA_SAMPLE_RATE));
         if (s.verb_tail[t] > 0) {
-            if (s.rich[t].ready()) s.rich[t].process(bus[4], bus[5], l, r, n, 0.6f);
-            else s.verb[t].process(bus[4], bus[5], l, r, n, 0.6f);
+            s.verb[t].process(bus[4], bus[5], l, r, n, 0.6f);
             s.verb_tail[t] -= s.verb_tail[t] > n ? n : s.verb_tail[t];
         }
         for (int k = 0; k < 6; k++) enaga_add(sum[k], bus[k], int(n));

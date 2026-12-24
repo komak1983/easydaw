@@ -141,7 +141,9 @@
         case 4: {                                      // the first one open
             const int which = slot_of(chain_.places[ready_a_]);
             if (slot() != which) {
-                if (other_has(which) && !decks_.leaving()) {       // (there already: only taken up)
+                if (other_has(which)) {
+                    if (decks_.leaving()) return;      // (its tail first)
+                    // (there already: only taken up)
                     chain::Playing none;
                     decks_.begin_with(none, 0);
                     turn_to_other();

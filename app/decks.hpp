@@ -2,8 +2,8 @@
 //
 // One plays (on air), the other is filled meanwhile with the next song (from RAM: the shelf, storage.hpp). At the bar asked, the ticks
 // go to the next one, counted from its own start: to it, PLAY was just pressed. The one that leaves gets no more ticks: its last notes, already
-// sequenced (Groove::kLeadJobs jobs ahead), are heard up to the bar, where its tracks fall silent (over 5 ms); its delay rings on alone
-// (Groove::ring_out) over the new one's first bars, its reverb and DUB in the chips both share. (All of it kept playing, notes let go: 40 points
+// sequenced (Groove::kLeadJobs jobs ahead), are heard up to the bar, where its tracks fall silent (over 5 ms); its delay, DUB and
+// reverb ring on alone (Groove::ring_out) over the new one's first bars. (All of it kept playing, notes let go: 40 points
 // of load, over 100 % with two full songs.) Nothing is copied or converted at the bar itself. clean: its echoes and reverb stop too (20 ms).
 //
 // Who writes what: the main context fills the idle groove and asks (arm, cancel); the one computing the sound (main, or audio()
@@ -58,7 +58,7 @@ public:
         fence();
         base_ = 0;
         from_ = 0;
-        if (leaving_ >= 0) end_leaving();
+        clean_ = true;                                 // (the one that left: its tail goes in 27 ms, no click)
         playing_[0] = playing_[1] = chain::Playing();
         for (Groove &g : groove) g.set_over(chain::Over());
     }
@@ -103,13 +103,19 @@ private:
     static void fence() { __asm__ __volatile__("" ::: "memory"); }
 
     void begin(const AheadJob &job) {
-        if (const int to = turn_to_; to >= 0) {
+        if (const int to = turn_to_; to >= 0 && leaving_ < 0) {
             turn_to_ = -1;
-            if (to != on_air_ && leaving_ < 0) {
-                groove[on_air_].hush();
-                groove[to].take_chips(groove[on_air_], false);
+            if (to != on_air_) {
+                leaving_ = on_air_;                    // (stopped: as at a bar, what still rings going softly)
                 on_air_ = to;
-                young_ = Groove::kLeadJobs;
+                base_ = 0;
+                from_ = 0;
+                base_was_ = 0, from_was_ = 0;
+                tempo_[0] = tempo_[1] = job.clock.tempo;
+                alone_ = false, jobs_ = quiet_ = 0;
+                clean_ = true;
+                groove[leaving_].set_live_track(-1);
+                gain_ = 1.0f, young_ = Groove::kLeadJobs;
             }
         }
         if (armed_ && !job.skipped)
@@ -138,7 +144,7 @@ private:
         if (leaving_ < 0) return;
         jobs_++;
         alone_ = jobs_ > kDrain;
-        if (jobs_ == kDrain + 1) groove[leaving_].hush(), groove[on_air_].take_chips(groove[leaving_], clean_);
+        if (jobs_ == kDrain + 1) groove[leaving_].hush();
         if (alone_) view_[leaving_].running = 0;
         groove[leaving_].set_dry(jobs_ + kFade <= kDrain ? 1.0f : alone_ ? 0.0f : float(kDrain - jobs_) / float(kFade));
     }
@@ -174,7 +180,6 @@ private:
     }
     void end_leaving() {
         groove[on_air_].set_own_tempo(0.0f), groove[leaving_].set_own_tempo(0.0f);
-        groove[on_air_].take_chips(groove[leaving_], clean_);
         groove[leaving_].ring_again();
         groove[leaving_].set_over(chain::Over());
         fence();

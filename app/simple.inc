@@ -233,6 +233,7 @@
         const uint32_t from = sound_start(x, n, true);
         if (from + kGameSoon < kGameOpen || from >= kGameShut) { game_ = from >= kGameShut ? kGameLate : kGameEarly; return; }
         const int row = game_row_;
+        const uint32_t had = own_drum(row) ? kDrumGone : 0;
         groove_.set_sample_length(row, 0);
         shapes_.reset(row);
         const uint32_t kept = trim(x + from, n - from < kGameLong ? n - from : kGameLong, groove_.sample_frames(row), kRecordMaxFrames);
@@ -240,18 +241,42 @@
         game_ = kGameWon;
         keep_sound(sound_file_name(row), groove_.sample_frames(row), kept);
         groove_.hit(kDrums, row, 90);                      // hear it
+        drum_done(row, had);
     }
     static uint8_t game_high(float v) { v = v * 22.0f + 0.6f; return uint8_t(v > 21.0f ? 21.0f : v); }
     void game_key(int key) {
         if (game_ != kGameCount && key == ENAGA_KEY_F2) { game_start(); return; }
         mode_ = kPlaying;
         if (key == ENAGA_KEY_F5) simple_play();
-        if (key != ENAGA_KEY_CLR || game_ == kGameCount) return;
-        groove_.set_sample_length(game_row_, 0);           // CLR: the kit's drum again (as in the whole app)
-        shapes_.reset(game_row_);
-        keeper_.mark(sound_file_name(game_row_), nullptr, 0);
+        if (key != ENAGA_KEY_CLR || !own_drum(game_row_)) return;
+        const uint32_t had = groove_.made_length(game_row_);   // CLR: the kit's drum again (REC held, then CLR: as in the whole app)
+        put_drum(game_row_, 0);
+        drum_done(game_row_, had);
         show_text("SON D'ORIGINE");
-        groove_.hit(kDrums, game_row_, 75);
+    }
+    bool own_drum(int row) const { return groove_.made_length(row) > 0; }
+    // A pad's own sound taken away or given back: its frames stay where they are, only their number says it is there.
+    void put_drum(int row, uint32_t n) {
+        groove_.set_sample_length(row, 0);
+        shapes_.reset(row);
+        groove_.set_sample_length(row, n);
+        keeper_.mark(sound_file_name(row), n ? groove_.sample_frames(row) : nullptr, n);
+        groove_.hit(kDrums, row, 80);
+    }
+    // FUNC, just after a pad's sound changed: as it was (over another of the child's own, the first is gone: nothing undone).
+    static constexpr uint32_t kDrumGone = 0xffffffffu;
+    int drum_undo_ = -1;
+    uint32_t drum_had_ = 0, drum_changes_ = 0;
+    void drum_done(int row, uint32_t had) { check_history(true), drum_undo_ = row, drum_had_ = had, drum_changes_ = changes_; }
+    bool undo_drum() {
+        check_history(true);
+        const int row = drum_undo_;
+        drum_undo_ = -1;
+        if (row < 0 || drum_changes_ != changes_) return false;
+        if (drum_had_ == kDrumGone) { show_text("RIEN A ANNULER"); return true; }
+        put_drum(row, drum_had_);
+        show_text(drum_had_ ? "TON SON" : "SON D'ORIGINE");
+        return true;
     }
     void draw_game(enaga::Canvas &canvas) {
         canvas.clear();
@@ -282,8 +307,9 @@
             canvas.rect(head > 126 ? 126 : head, y, 2, h, 15);
             if (at >= kGameBeat * 4) { say_mid(canvas, 64, 105, "A TOI !", 15); return; }
             if (at < kGameFrom) say_mid(canvas, (x0 + x1) / 2, y + 18, "ICI", 9);
-            say_mid(canvas, 64, 100, "PREPARE-TOI", 15);
-            say_mid(canvas, 64, 113, mic_inside_ ? "FAIS TON SON A 5" : "BRANCHE UN CASQUE", mic_inside_ ? 9 : 15);
+            say_mid(canvas, 64, 95, "PREPARE-TOI", 15);
+            say_mid(canvas, 64, 105, !mic_inside_ ? "BRANCHE UN CASQUE" : "FAIS TON SON A 5", mic_inside_ ? 9 : 15);
+            if (own_drum(game_row_)) say_mid(canvas, 64, 118, "CLR: SON D'ORIGINE", 11);
         } else if (game_ == kGameWon) {
             big_text(canvas, 8, 98, tr("REUSSI !"), 15, 2);
             icon(canvas, 110, 97, small_icon("@smile"), 7, 15, 2);
@@ -380,7 +406,7 @@
             tape_off();
             if (down) { if (other) simple_used_ = true, simple_out_at_ = now_; else simple_used_ = false; return; }
             if (simple_used_ || mode_ == kSampling) return;
-            if (key == ENAGA_KEY_F1) { if ((mode_ == kPlaying || mode_ == kOverview) && !tape_busy(key)) undo(-1); return; }
+            if (key == ENAGA_KEY_F1) { if ((mode_ == kPlaying || mode_ == kOverview) && !tape_busy(key) && !undo_drum()) undo(-1); return; }
             if (mode_ == kSongs) { mode_ = kPlaying; return; }
             for (int i = 0; i < kSimpleSlots; i++) simple_song_[i] = slot_has_song(kSlots + i, kSongFile), render_pending();
             mode_ = kSongs;
@@ -551,6 +577,7 @@
                 : !is_voice(track_) ? row_name(selected_[track_]) : groove_.voice_length(voice_slot(track_)) == 0 ? "=REC: TA VOIX" : "*REC:NOTES =VOIX";
             if (press_sign(name[0])) say_pressed(canvas, 2, 95, name, 15, 11); else say(canvas, 2, 95, name, 13);
             if (track_ == kDrums && now_ >= show_until_) canvas.rect(68, 94, 60, 9, 0), say_pressed(canvas, 69, 95, "=TON SON", 15, 11);
+            if (track_ == kDrums) for (int k = 0; k < kRows; k++) if (own_drum(k)) canvas.rect(0, row_top() + k * row_high(), 1, row_high() - 1, 15);   // (a pad with a sound of the child's own)
         }
         for (int k = 0; k < 4; k++) {
             const int x = k * 32, t = simple_target(k);

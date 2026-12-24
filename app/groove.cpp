@@ -3304,6 +3304,10 @@ EASYDAW_SMALL_CODE void Groove::line_patch() {
     for (int l = 0; l < chain::kTrackLanes; l++)
         if ((song_on_ >> l & 1u) && song_at_[l] < kParamLine) col_[song_at_[l]] = song_val_[l];
 }
+EASYDAW_STEP_CODE int Groove::line_over(int lane) const {
+    for (int l = 0; l < chain::kTrackLanes; l++) if ((song_on_ >> l & 1u) && song_at_[l] == lane) return song_val_[l];
+    return kNoMovement;
+}
 EASYDAW_SMALL_CODE int Groove::line_at(int track, int kind, int what) const {
     switch (kind) {
     case kKnobParam: return what < kParamCount ? kParamLine + what : -1;

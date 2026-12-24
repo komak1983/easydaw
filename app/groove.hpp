@@ -899,6 +899,8 @@ public:
     }
     // At a step (-1: as set), and at the song's playhead.
     int synth_at(int track, int row, int k, int step) const {
+        if (song_on_ && step >= 0 && synth_lane(track, row, k) >= 0)
+            if (const int s = line_over(kColSynth + synth_lane(track, row, k)); s != kNoMovement) return s;
         const int m = synth_movement(track, row, k, step);
         return m != kNoMovement ? m : synth_get(track, row, k);
     }
@@ -1186,6 +1188,8 @@ public:
     int strip_at(int track, int k, int step) const {
         const int l = strip_lane(track, k);
         if (l >= kVaryLane && at_rest(l)) return 0;
+        if (song_on_ && step >= 0 && l >= 0)
+            if (const int s = line_over(kColStrip + l); s != kNoMovement) return s;
         const int m = strip_movement(track, k, step);
         return m != kNoMovement ? m : strip_get(track, k);
     }
@@ -2344,6 +2348,7 @@ private:
     int line_at(int track, int kind, int what) const;                  // what a line moves: a lane of col_, kParamLine + its number, -1 nothing
     void put_line(int l, int at, int v);
     void line_patch();
+    int line_over(int lane) const;                                     // the song's value on that lane, for a note's step before the playhead or after it (synth_at, strip_at); or kNoMovement
     uint32_t song_on_ = 0;                                             // the song's lines heard now, a bit each
     int song_params_ = 0;                                              // how many of them on a note setting
     int16_t song_at_[chain::kTrackLanes] = {};

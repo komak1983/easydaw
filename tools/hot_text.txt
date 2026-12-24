@@ -482,3 +482,4 @@ _ZN7easydaw6Groove11place_stepsEm
 _ZN7easydaw6Groove9file_lateEimiiii
 _ZNK7easydaw6Groove9ring_midiEii
 _ZNK7easydaw6Groove10drum_synthEiii
+_ZNK7easydaw6Groove9line_overEi

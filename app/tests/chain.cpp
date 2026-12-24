@@ -222,6 +222,7 @@ void lines(Checks &t) {
     t.check("lines: over the settings", g->song_param(kBass, kFilter) == 30 && g->step_value(kBass, 0, kFilter, 0) == 30 && g->mix_now(kBass, kMixVolume) == 60 && g->strip_now(kDrums, Groove::kFreq) == 33 &&
                                             g->kit_now(kDrumLow) == -5 && g->voice_son(kVoice2, 0) == 90 && g->synth_now(kPad, 0, 1) == 11);
     t.check("lines: what is set stays", g->param(kBass, 0, kFilter) == 77 && g->mix(kBass, kMixVolume) == 88 && g->strip_get(kDrums, Groove::kFreq) == 99);
+    t.check("lines: on any step", g->synth_at(kPad, 0, 1, 5) == 11 && g->strip_at(kDrums, Groove::kFreq, 9) == 33);
     g->drop_line(drums);
     t.check("lines: one dropped, at once", g->strip_now(kDrums, Groove::kFreq) == 100);
     run(3, nullptr, 0.0f);

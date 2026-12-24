@@ -5380,7 +5380,9 @@ void Groove::render_sends(float *left, float *right, uint32_t frames) {
         // tracks but the drums (its settings in GLOBAL); the drums' own (their SON: REV TAILLE, REV TON), only while
         // fed and its tail.
         const int vs = master_value(kMasterVerbSize), vt = master_value(kMasterVerbTone);
-        if (vs * 256 + vt != verb_set_) {
+        static bool chip_told = false;
+        if (vs * 256 + vt != verb_set_ || chip_told != chips::reverb_ok()) {
+            chip_told = chips::reverb_ok();
             verb_set_ = vs * 256 + vt;
             const float decay = 2.2f * enaga::dsp::exp2(float(vs - 64) * 0.025f), damping = 0.9f - 0.85f * float(vt) / 127.0f;
             reverb_fx_.set(decay, damping);

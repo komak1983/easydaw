@@ -264,6 +264,7 @@ float easydaw_energy2(const float *a, const float *b, uint32_t n);
 // loop (2), k: feedback, side growth, side seed, tone, wet. Returns where it writes next.
 uint32_t easydaw_wide_echo(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t n, float *m,
                            float *s, uint32_t mask, uint32_t at, float d, float dstep, float *st, const float *k);
+void easydaw_dub_colour(float *l, float *r, uint32_t n, float pole, float k, float *st);
 void easydaw_up2_add(float *ol, float *orr, const float *wl, const float *wr, uint32_t h, float *was);
 void easydaw_low_cut(float *y, const float *x, uint32_t n, float *state, float g);
 uint32_t easydaw_comb(float *x, uint32_t n, float *line, uint32_t mask, uint32_t at, uint32_t whole, float frac,

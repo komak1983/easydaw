@@ -838,7 +838,8 @@ public:
     struct Desk {
         Song saved;
         int slot, tempo, loaded_tempo, loaded_scale, loaded_key, block_view;
-        uint32_t synth, strip, ext, autos, pads, nudge, knob, blocks, shapes;
+        uint32_t synth, strip, ext, autos, loops, pads, nudge, knob, blocks, shapes;
+        int amplitude, amplitude_back;
         bool strip_kept;
         Assigned assigned, kept_assigned;
         int last_turned[kTrackCount][kRows][kParamCount];
@@ -849,8 +850,9 @@ public:
     void set_down(Desk &d) const {
         d.saved = saved_;
         d.slot = slot(), d.tempo = tempo_, d.loaded_tempo = loaded_tempo_, d.loaded_scale = loaded_scale_, d.loaded_key = loaded_key_, d.block_view = block_view_;
-        d.synth = synth_serial_, d.strip = strip_serial_, d.ext = ext_serial_, d.autos = autos_serial_, d.pads = pads_serial_;
+        d.synth = synth_serial_, d.strip = strip_serial_, d.ext = ext_serial_, d.autos = autos_serial_, d.loops = loops_serial_, d.pads = pads_serial_;
         d.nudge = nudge_serial_, d.knob = knob_serial_, d.blocks = blocks_serial_, d.shapes = shapes_serial_;
+        d.amplitude = amplitude_, d.amplitude_back = amplitude_back_;
         d.strip_kept = strip_kept_, d.assigned = assigned_, d.kept_assigned = kept_assigned_;
         __builtin_memcpy(d.last_turned, last_turned_, sizeof last_turned_);
     }
@@ -860,8 +862,9 @@ public:
         saved_ = d.saved;
         set_slot(d.slot);
         tempo_ = d.tempo, loaded_tempo_ = d.loaded_tempo, loaded_scale_ = d.loaded_scale, loaded_key_ = d.loaded_key, block_view_ = d.block_view;
-        synth_serial_ = d.synth, strip_serial_ = d.strip, ext_serial_ = d.ext, autos_serial_ = d.autos, pads_serial_ = d.pads;
+        synth_serial_ = d.synth, strip_serial_ = d.strip, ext_serial_ = d.ext, autos_serial_ = d.autos, loops_serial_ = d.loops, pads_serial_ = d.pads;
         nudge_serial_ = d.nudge, knob_serial_ = d.knob, blocks_serial_ = d.blocks, shapes_serial_ = d.shapes;
+        amplitude_ = d.amplitude, amplitude_back_ = d.amplitude_back, amplitude_last_ = false;
         strip_kept_ = d.strip_kept, assigned_ = d.assigned, kept_assigned_ = d.kept_assigned;
         __builtin_memcpy(last_turned_, d.last_turned, sizeof last_turned_);
         box_at_ = 0, box_nudge_ = box_knob_ = 0xffffffffu, box_autos_ = groove_.auto_serial() - 1;   // (the box after a crash: all of this one)
@@ -878,7 +881,7 @@ public:
     }
     static constexpr const char *kSongFiles[] = {kSongFile, "VOIX.WAV", "VOIX2.WAV", "VOIX3.WAV", "BOUCLE1.WAV", "BOUCLE2.WAV", "BOUCLE3.WAV", "BOUCLE4.WAV", "BOUCLE5.WAV", "BOUCLE6.WAV",
         "BOUCLE7.WAV", "BOUCLE8.WAV", "SON1.WAV", "SON2.WAV", "SON3.WAV", "SON4.WAV", "SON5.WAV", "SON6.WAV", "SON7.WAV", "SON8.WAV",
-        kBlocksFile, kDrumFile, kSynthFile, kStripFile, kNudgeFile, kKnobFile, kPadsFile, kAutosFile, kAssignFile, kStemFile, kChansonFile, Shapes::kFile};
+        kBlocksFile, kDrumFile, kSynthFile, kStripFile, kNudgeFile, kKnobFile, kPadsFile, kAutosFile, kLoopsFile, kAssignFile, kStemFile, kChansonFile, Shapes::kFile};
     // The song `which` into the groove that is not heard. The sound goes on (load_wav and the rest breathe: render_pending).
     bool fill_next(int which) {
         if (decks_.leaving() || decks_.armed() || !two_decks()) return false;
@@ -3561,6 +3564,7 @@ public:
         history_[0].mutes = 0;
         for (int t = 0; t < kTrackCount; t++) pages_seen_[t] = history_[0].octaves[t];
         groove_.side_knobs(side_of(&history_[0]));
+        for (int8_t &ref : loops_ref_) ref = -1;       // (the states before: another song's, maybe of the other groove, whose numbers can be the same)
         keep_autos(0);
         history_block_[0] = int8_t(groove_.block());
         history_start_[0] = true;

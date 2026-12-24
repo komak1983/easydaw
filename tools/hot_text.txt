@@ -350,6 +350,7 @@ _ZN7easydaw6Groove11dose_columnEv
 _ZNK7easydaw6Groove9loop_readEiii
 _ZNK7easydaw6Groove14movement_thereEiiii
 
+easydaw_dub_colour
 [step]
 _ZZN7easydaw7Grinder6chooseEiffENKUlvE_clEv.isra.0
 _ZN7easydaw6Groove8ring_setERNS0_4RingEiiif

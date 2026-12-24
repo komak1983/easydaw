@@ -1923,6 +1923,19 @@ void easydaw_blur_pass(float *line, float *restrict v, uint32_t n) {
     }
 }
 
+// DUB heard: what comes out of its tape, over 1.5 kHz (one_pole) through a soft curve that brings it up and rounds it (small, 1.35
+// times; full at a quarter), its lows as they are; all of it times k. st = {left, right}, the lows held.
+#define DUB_HOT(v) ((v) > 1.5f ? 1.5f : (v) < -1.5f ? -1.5f : (v))
+void easydaw_dub_colour(float *restrict l, float *restrict r, uint32_t n, float pole, float k, float *restrict st) {
+    float pl = st[0], pr = st[1];
+    for (uint32_t i = 0; i < n; i++) {
+        pl += (l[i] - pl) * pole, pr += (r[i] - pr) * pole;
+        const float a = (l[i] - pl) * 6.0f, b = (r[i] - pr) * 6.0f, u = DUB_HOT(a), v = DUB_HOT(b);
+        l[i] = (pl + 0.225f * (u - 0.148148f * u * u * u)) * k;
+        r[i] = (pr + 0.225f * (v - 0.148148f * v * v * v)) * k;
+    }
+    st[0] = pl, st[1] = pr;
+}
 // Half rate back to full rate (a frame, then half way from the one before), added. was = {left, right}.
 void easydaw_up2_add(float *restrict ol, float *restrict orr, const float *restrict wl, const float *restrict wr,
                      uint32_t h, float *restrict was) {

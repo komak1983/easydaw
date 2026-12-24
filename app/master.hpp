@@ -198,9 +198,12 @@ private:
 // named on the screen when passed, never held there). Each turn, by hand or recorded, wakes it: the whole mix
 // sent in at half, the repeats almost endless while it is played; left alone, the sending stops within a beat and the
 // repeats die away over a bar and a half. A new time glides the tape there (the pitch bends: a scratch). Through Enaga's
-// stereo delay and tape (wow, flutter, saturation, a high cut). Audio context, but for init().
+// stereo delay and tape (wow, flutter, saturation, a high cut). Added kLevel lower than it was, its highs a little crushed
+// (simon, 24 Dec: 4.5 dB less, a touch of colour instead; the mix itself is never lowered). Audio context, but for init().
 class Dub {
 public:
+    static constexpr float kLevel = 0.5957f;            // -4.5 dB
+    static constexpr float kSparkle = 1500.0f;          // Hz: the colour is over it
     // The beat's times on the knob (0: off): where each sits, its 16ths and its name. Between, the time glides evenly.
     static constexpr int kMarks = 8;
     static constexpr int kMarkAt[kMarks] = {0, 1, 24, 48, 72, 88, 108, 127};
@@ -216,6 +219,7 @@ public:
     void rinse();                                       // what it holds, gone (Groove::rinse)
     // Adds the delayed mix to left, right (choice 0-127, the knob; beat: a quarter, in seconds). Free while asleep.
     void process(float *left, float *right, uint32_t frames, int choice, float beat);
+    bool asleep() const { return !awake_ && tail_ == 0; }
 
 private:
     enaga::dsp::StereoDelay delay_;
@@ -225,6 +229,7 @@ private:
     float steps_ = 3.0f;
     bool awake_ = false;
     float dub_ = 0.0f;                                  // the send gliding (a step in it clicked)
+    float held_[2] = {};                                // the colour's lows
     float low_[2][2] = {};                              // the send's lows (two one-poles a side): cut, so no repeat swells the bass
 };
 

@@ -438,7 +438,7 @@ void HalfReverb::process(const float *in_l, const float *in_r, float *out_l, flo
 
 void Dub::rinse() {
     delay_.init(2.1f, kRate);                           // (as long as before: its memory again)
-    tail_ = since_ = 0, choice_ = -1, awake_ = false, dub_ = 0.0f;
+    tail_ = since_ = 0, choice_ = -1, awake_ = false, dub_ = 0.0f, held_[0] = held_[1] = 0.0f;
     for (auto &side : low_) side[0] = side[1] = 0.0f;
 }
 
@@ -527,6 +527,7 @@ void Dub::process(float *left, float *right, uint32_t frames, int choice, float 
     }
     delay_.process(send_l, send_r, wet_l, wet_r, int(frames), 0.9f);
     play_tape(*tape_.state(), wet_l, wet_r, send_l, send_r, frames);
+    easydaw_dub_colour(send_l, send_r, frames, enaga_one_pole_coefficient(kSparkle, kRate), kLevel, held_);
     enaga_add(left, send_l, int(frames));
     enaga_add(right, send_r, int(frames));
 }

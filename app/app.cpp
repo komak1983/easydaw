@@ -2400,8 +2400,8 @@ public:
     // A-D pushed (the base screen, the house): its group shown, until another key (the same again: gone).
     void push_knob(int k) {
         if (on_line()) mode_ = kPlaying, bank_ = -1;    // GLOBAL, a track's line: its menus are on its own screen (F7: back)
-        if (bank_ == k && now_ - bank_since_ < 500) show_text("TENIR: PAR DEFAUT");   // pushed twice: the reset is held
-        bank_ = bank_ == k ? -1 : k;
+        if (bank_ == k) { leave_until_ = now_ + 1200; return; }   // the one open: it stays (simon: left by accident); OK leaves
+        bank_ = k, leave_until_ = 0;
         menu_round_ = false;
         bank_since_ = now_;
     }
@@ -2868,6 +2868,8 @@ public:
         const char *const why = now_ < seen_until_ && seen_target_ >= 0 && seen_owner_ == assign_owner() ? guarded(seen_target_) : nullptr;
         if (why) {                                     // (the setting turned can't be heard now: simon)
             say_mid(canvas, 64, 20, why, 15);
+        } else if (now_ < leave_until_) {              // (the open letter pushed again: the way out)
+            say_mid(canvas, 64, 20, "OK: SORTIE", 15);
         } else if (whole_turned()) {
             say_mid(canvas, 64, 20, "TOUTE LA PISTE", 15);
         } else if (const char *const held = bank == kStepBank ? nullptr : held_says(); held != nullptr) {
@@ -2882,37 +2884,42 @@ public:
             static const char *const kPisteThemes[4] = {"FILTRE", "ESPACE", "DYNAMIQUE", "SALE"};
             const char *theme = song_owner() ? kThemes[bank] : synth ? kSynthThemes[bank] : midi ? (bank == 1 && !arp_track() ? "VARIATION" : bank == 2 && track_ == kVoice3 ? "LECTURE" : kMidiThemes[bank])
                               : melodic_here() && bank == 0 ? "FILTRE" : kPisteThemes[bank];
-            // The knob pushed and its group on the left, B - ESPACE; on the right the three menus in TRK's order, the one open
-            // white (simon). Where TRK changes no menu (GLOBAL, F8): the one there is.
-            const char letter[2] = {char('A' + bank), 0};
-            say(canvas, 2, 20, letter, 15);
-            canvas.rect(11, 23, 5, 1, 10);
-            say(canvas, 20, 20, theme, 15);
+            // The four groups as tabs, the one open white with its name (simon: which was open wasn't seen); a point under a
+            // letter: something in it is not as made. On the right the three menus in TRK's order, the one open white; in F8
+            // the one there is, in GLOBAL its automations' place.
+            const uint32_t groups = changed_groups();
+            const uint32_t mine = groups >> ((song_owner() ? 0 : synth ? kMenuSynth : midi ? kMenuMidi : kMenuPiste) * 4) & 15u;
+            canvas.rect(0, 18, 128, 10, 0);
+            for (int g = 0, x = 0; g < 4; g++) {
+                const char letter[2] = {char('A' + g), 0};
+                const bool here = g == bank;
+                const int w = here ? 13 + 6 * text_length(tr(theme)) : 9;
+                canvas.rect(x, 18, w, 10, here ? 15 : 4);
+                say(canvas, x + 2, 20, letter, here ? 0 : 13);
+                if (here) canvas.rect(x + 9, 19, 1, 8, 8), say(canvas, x + 12, 20, theme, 0);
+                else if (mine >> g & 1u) canvas.rect(x + 3, 27, 3, 1, 15);
+                x += w + 1;
+            }
             static const char *const kMenus[3] = {"@midi", "@synth", "@piste"};
             if (song_owner()) {                        // GLOBAL: where its automations are in their loop, 3/8
                 const int own = groove_.auto_halves() / 2, step = groove_.master_step();
                 if (groove_.auto_halves() & 1) {       // (half a bar more: its length alone, 1.5)
                     char length[8];
                     auto_length(length);
-                    say_right(canvas, 108, 20, length, 15);
+                    say_right(canvas, 127, 20, length, 15);
                 } else {
-                    const int right = own >= 10 ? 96 : 102;
-                    number_right(canvas, 108, 20, own, 15);
+                    const int right = own >= 10 ? 115 : 121;
+                    number_right(canvas, 127, 20, own, 15);
                     say(canvas, right - 6, 20, "/", 9);
                     number_right(canvas, right - 6, 20, step < 0 ? 1 : step / kSteps + 1, 15);
                 }
             }
-            const bool one = song_owner() || pencil_synth();
             const int here = synth ? 1 : midi ? 0 : 2;
-            for (int i = one ? 2 : 0; i < 3; i++)
-                icon(canvas, 95 + 9 * i, 19, small_icon(song_owner() ? "@master" : kMenus[one ? here : i]), 7, one || i == here ? 15 : 8);
-            const uint32_t groups = changed_groups();      // what is not as made: a point under its menu, and its group's, as the knobs lie
-            for (int i = one ? 2 : 0; i < 3; i++) {
-                const int m = one ? (song_owner() ? 0 : here) : i;      // (kMenus: MIDI SYNTHESE PISTE; kMenu...: the other way)
-                if (groups >> ((song_owner() ? m : 2 - m) * 4) & 15u) canvas.rect(97 + 9 * i, 27, 3, 1, 15);
+            for (int i = song_owner() ? 3 : pencil_synth() ? 2 : 0; i < 3; i++) {   // (a point under a menu changed; kMenus: MIDI SYNTHESE PISTE, kMenu...: the other way)
+                const int m = pencil_synth() ? here : i;
+                icon(canvas, 101 + 9 * i, 19, small_icon(kMenus[m]), 7, m == here ? 15 : 8);
+                if (groups >> ((2 - m) * 4) & 15u) canvas.rect(103 + 9 * i, 27, 3, 1, 15);
             }
-            const uint32_t mine = groups >> ((song_owner() ? 0 : 2 - here) * 4) & 15u;
-            for (int g = 0; g < 4 && mine; g++) canvas.rect(121 + 3 * (g & 1), 20 + 3 * (g >> 1), 2, 2, mine >> g & 1u ? 15 : 4);
         }
         if (piano_here()) { draw_piano(canvas); return; }
         if (song_owner())                              // GLOBAL: an amp's grille cloth behind its knobs (simon)
@@ -2985,7 +2992,6 @@ public:
             const int t = bank_target(bank, k), x0 = 64 * (k & 1), y0 = 30 + 49 * (k >> 1);
             const int cx = x0 + 15, cy = y0 + 14;
             const char letter[2] = {char('A' + k), 0};
-            const bool mine = bank == k && bank != kBaseBank && bank != kStepBank;   // the knob whose push opened this menu
             // Turned just now: its picture in place of the knob, of the two knobs for a pair (then drawn with the first).
             const bool two = pair[k >> 1];
             const int lead = two ? k & ~1 : k, from = three || t < 0 ? k : effect_knob(bank, k);
@@ -2998,8 +3004,7 @@ public:
             }
             if (shown && k == lead)
                 draw_picture(canvas, pic, x0 + 1, y0 + 1, two ? 120 : x0 ? 57 : 62, 26, style, picture_values(bank, from, pic));
-            if (mine && !shown) canvas.rect(x0 + 27, y0 + 1, 7, 9, 15);   // (boxed, as in the step editor)
-            if (!shown) say(canvas, x0 + 28, y0 + 2, letter, mine ? 0 : 6);
+            if (!shown) say(canvas, x0 + 28, y0 + 2, letter, 11);
             if (!shown && target_changed(t)) canvas.rect(x0 + 22, y0 + 1, 4, 4, 0), canvas.rect(x0 + 23, y0 + 1, 3, 3, 15);   // (not as made: left of the letter, its icon is on the right)
             if (target_moving(t) && !shown) auto_mark(canvas, x0 + 50, y0 + 2, 15);   // it moves on its own (recorded steps)
             if (t < 0) { canvas.rect(cx - 3, cy, 6, 1, 4); continue; }
@@ -3100,7 +3105,7 @@ public:
     void open_sound() {
         mode_ = kPlaying;
         menu_ = kMenuSynth, menu_group_ = 0;
-        bank_ = clr_bank_ = 0, bank_since_ = now_;
+        bank_ = clr_bank_ = 0, bank_since_ = now_, ok_since_ = now_ | 1u;   // (OK opened it: pressed twice, it stays)
     }
     // The pencil's list (TRK 2-4), a pad held + the arrows (simon): the instrument reached is heard at once on that pad, and plays the
     // track until OK takes it; leaving the list, or any other key, puts the track's own back, settings and all. Nothing is kept
@@ -5642,6 +5647,12 @@ public:
         if (func_) func_used_ = true;
         if (down && !func_ && key != ENAGA_KEY_LEFT && key != ENAGA_KEY_RIGHT && key != ENAGA_KEY_F2 && key != ENAGA_KEY_F3 &&
             key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6 && (key != ENAGA_KEY_CLR || func_)) picked_ = -1;   // the note chosen by < >: let go by any other key
+        // OK, a group open: back out of it, that alone (simon); and OK again within a second does nothing to the bars or the blocks.
+        if (down && key == ENAGA_KEY_OK && !func_ && (mode_ == kPlaying || mode_ == kOverview) && (bank_ >= 0 || ok_quiet())) {
+            if (!ok_quiet()) bank_ = clr_bank_ = -1, ok_since_ = now_ | 1u;
+            return;
+        }
+        if (down && (key == ENAGA_KEY_SELECT_LEFT || key == ENAGA_KEY_SELECT_RIGHT)) ok_since_ = 0;   // (a bar chosen: OK is for it)
         // A group shown (A-D pushed) stays until another key; F3 (its help), REC, PLAY, STOP, CLR and a STEP held work with it.
         if (down && bank_ >= 0 && key > ENAGA_KEY_PUSH_D && key != ENAGA_KEY_CLR && !(func_ && key == ENAGA_KEY_OK) && key != ENAGA_KEY_F2 && key != ENAGA_KEY_F3 &&   // (undo, redo: it stays)
             key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6 && key != ENAGA_KEY_PUSH_VALUE &&
@@ -6598,7 +6609,7 @@ public:
             *out = {kOne[base_knob_], kTwo[base_knob_]}, *held = true;
             return true;
         }
-        if (mode_ == kOverview) *out = bank_shown() ? Band{"TRK*MUET =SOLO", knobs} : song_owner() ? Band{"^_:PISTE {}:BOUCLE", "VALUE:AMPLITUDE $"} : Band{"TRK*MUET ^_:PISTE", "VALUE:VOL {}:BOUCLE"};
+        if (mode_ == kOverview) *out = bank_shown() ? Band{"OK:SORTIE TRK=SOLO", knobs} : song_owner() ? Band{"^_:PISTE {}:BOUCLE", "VALUE:AMPLITUDE $"} : Band{"TRK*MUET ^_:PISTE", "VALUE:VOL {}:BOUCLE"};
         else if (writing()) *out = Band{signs_ ? "OCTAVE-:LETTRES" : "OCTAVE+:CHIFFRES", "}:ESPACE CLR:EFFACE"};
         else if (on_chain()) *out = chain_band();
         else if (mode_ == kSongs) *out = songs_page_ == 1 ? (laying_ != kLayNone ? Band{"^_:CHOIX OK:OUI", "AUTRE:NON"} : on_folder() ? Band{"OK:ECOUTE LE MIX", "TRK7:DANS LE LOOPER"} : Band{"OK:ECOUTE A:DEBUT", "TRK5-7:LE CHARGE"}) : in_folder() ? Band{"STEP,OK:OUVRE CLR:OTE", "VALUE*NOM A*L'ORDRE"} : Band{"STEP,OK:OUVRE CLR:OTE", "VALUE*NOM REC:EXPORT"};
@@ -6610,7 +6621,7 @@ public:
             else if (voice) *out = {track_ == kVoice ? "{}:COUPE REC:MICRO" : "PAD:SON REC:MICRO", "&:ETIRER"};
             else if (track_ == kDrums) *out = one_drum() ? Band{"^_:SON OK:REGLE", "&:ETIRER"} : Band{"^_:KIT OK:REGLE", "PAD:UN SEUL SON"};
             else *out = {"^_:SON {}:FAMILLE", "OK:PREND A-D:REGLE"};
-        } else if (bank_shown()) *out = {bank_ < 4 && menu_ == kMenuPiste ? "TRK*SORTIE =SOLO" : "TRK*MENU =SOLO", knobs};
+        } else if (bank_shown()) *out = {bank_ < 4 && menu_ == kMenuPiste ? "OK:SORTIE TRK=SOLO" : "OK:SORTIE TRK*MENU", knobs};
         else if (tape_here()) *out = {"PAD~TENU:ENREGISTRE", "CLR:VIDE LA BOUCLE"};
         else if (track_ == kVoice3 && recording_ && playing) *out = {"PAD~VIDE:BOUCLE", "PAD~PLEIN:COUCHE"};   // (the LOOPER, REC on)
         else {                                         // (OK only where it does something: a bar more, the last one off)
@@ -8000,26 +8011,27 @@ private:
     // What is under the grid goes up by this: room for the keys under the screen.
     static constexpr int kLower = 9;
     // The base screen's bars, GLOBAL's blocks (simon: these two keys are black, and forgotten): an arrow down to each key, as
-    // draw_pages; between them what they turn and the 4, the one shown white, one not played (a block off) dim. The one
-    // playing elsewhere blinks; the block copied, underlined.
+    // draw_pages; between them what they turn and the 4 as tabs: the one shown white, one that plays grey, one not played (a block
+    // off) without a ground, framed if shown. The one playing elsewhere blinks; the block copied, underlined.
     void draw_under_keys(enaga::Canvas &canvas, const char *what, int all) {
-        constexpr int y = 119, wide = 24;
+        constexpr int y = 119, wide = 19, each = 12;
         const bool blocks = mode_ == kOverview;
         for (int x : {0, 128 - wide}) {
             canvas.rect(x, y, wide, 9, 4);
-            for (int k = 0; k < 4; k++) canvas.rect(x + 8 + k, y + 3 + k, 7 - 2 * k, 1, 15);
+            for (int k = 0; k < 4; k++) canvas.rect(x + 6 + k, y + 3 + k, 7 - 2 * k, 1, 15);
         }
         what = tr(what);
-        const int from = 64 - (6 * text_length(what) + 3 + 10 * all) / 2, first = from + 6 * text_length(what) + 3;
+        const int from = 64 - (6 * text_length(what) + 3 + each * all) / 2, first = from + 6 * text_length(what) + 3;
         put_text(canvas, from, y + 1, what, 11);
         const int now = blocks ? (song_clock_.running() ? groove_.block() : -1) : bar_playing();
         for (int b = 0; b < all; b++) {
-            const int x = first + b * 10;
+            const int x = first + b * each;
             const bool here = b == (blocks ? block_view_ : page()), on = blocks ? groove_.block_enabled(b) : b < track_bars();
             const char digit[2] = {char('1' + b), 0};
-            if (here) canvas.rect(x, y, 9, 9, 15);
-            canvas.text(x + 2, y + 1, digit, here ? 0 : !on ? 5 : b == now && (now_ / 120) % 2 ? 15 : 11);
-            if (blocks && b == block_clip_) canvas.rect(x + 2, y + 8, 5, 1, here ? 0 : 15);
+            if (on || here) canvas.rect(x, y, 11, 9, here ? 15 : 6);
+            if (here && !on) canvas.rect(x + 1, y + 1, 9, 7, 0);
+            canvas.text(x + 3, y + 1, digit, here ? (on ? 0 : 15) : !on ? 5 : b == now && (now_ / 120) % 2 ? 10 : 15);
+            if (blocks && b == block_clip_) canvas.rect(x + 3, y + 8, 5, 1, here && on ? 0 : 15);
         }
     }
     // GLOBAL: the keys under the screen choose a block (stopped: it is the one on the steps now), OK turns it on or
@@ -8093,7 +8105,7 @@ private:
             "PAD+STOP: MUETTE", "PAD+PLAY: REVIENT", "PAD+REC: LA REFAIRE", "CLR+PAD: L'EFFACER", "F8 PUIS CLR: PAREIL", "PAD 8: CHANSON", "STEP: POSER LE PAD", "STEP=EDITION", "PAD+HAUT/BAS: 1/2 TON", "F8: LE SON EN DETAIL", "  UN DOSSIER DE WAV", "  K7: EN CASSETTE", "TRK ENCORE: MENU",
             "CLR*LIGNE \"$", "CLR=LA MESURE", "SOUS ECRAN &:MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
         static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: MIDI >", "  SYNTHESE > PISTE", "  > SEQUENCE", "BOUTONS: SOMBRES MIDI", "  GRIS SYNTHESE", "  BLANCS PISTE", "A DROITE: VU-METRE", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
-            "  LE MOUVEMENT", "CLR*LE BOUTON", "CLR\"$", "A-D=DEFAUT", "MEME A-D: FERMER", "TRK=SOLO, PUIS FIN", nullptr};
+            "  LE MOUVEMENT", "CLR*LE BOUTON", "CLR\"$", "A-D=DEFAUT", "OK: SORTIE", "TRK=SOLO, PUIS FIN", nullptr};
         static const char *const kStepH[] = {"EDITION (STEP)", "HAUT/BAS: 1/2 TON", "{}: DUREE", "VALUE: FORCE", "OCTAVE <>: +-1 OCTAVE", "TOURNE A-D: SON REGL.", "  +-100% SUR LA NOTE", "APPUIE UNE LETTRE:", "A NOTE: HAUTEUR", "  DECALE GAMME TON", "  (VOIX: DEBUT FIN)", "  (BATT: OCT. QUARTE)",
             "B REPETE: ROULEMENT", "  ACCELERE (D)", "  KEY: SA MATIERE", "  LOOPER: SA LECTURE", "PAS VIDE:L'AUTRE NOTE", "C LIGNE: PAS ETIRE", "  DECALE MIROIR", "D MESURE: TRANSPOSE", "  HAUT/BAS DECALE", "  MIROIR (C D: LIGNE)", "DECALE: LA FIN", "  REVIENT AU DEBUT", "LACHE LE STEP: FINI",
             "CLR: EFFACE LE REGL.", "C ET D: FLECHES,", "  OCTAVE, VALUE, CLR", "  = TOUTE LA LIGNE,", "  TOUTE LA MESURE", nullptr};
@@ -8103,7 +8115,7 @@ private:
             "PAD BATT.: SON PAD", "SON AU MICRO: ETIRER", "  (SOUS ECRAN &)", "  A ETIREMENT", "  B TRANSPOSE", "  C MODE", "  {} CALE AU TEMPS", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kTrackVoiceH[] = {"CRAYON: LE SON", "LOOPER: LES 8 BOUCLES", "  HAUT/BAS: CHOISIR", "  OK: SES REGLAGES", "  CLR: L'EFFACER", "PAD: SON + REGLAGES", "A VOLUME  B DEBUT",
             "C FIN  D HAUTEUR", "A-D=DEFAUT", "CLR*LE BOUTON", "CLR\"$", "ENVERS: SYNTHESE, D", "SPLIT: {} UNE COUPE", "REC: ENREGISTRER", "SOUS ECRAN &:ETIRER", "  A ETIREMENT", "  B TRANSPOSE", "  C MODE", "  {} CALE AU TEMPS", "  D SUIT TEMPO", "  (LOOPER, WAV)", "K7: CASSETTE (LOOPER)", "  PAD TENU: ENREGISTRE", "  A MODE  B MESURES", "  C GARDE  D VITESSE", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
-        static const char *const kOverH[] = {"GLOBAL (F7)", "TRK*MUET =SOLO", "TRK+CLR: DEFAUT", "POINT: REGLAGE CHANGE", "(LES PADS JOUENT)", "A-D*GROUPES", "  DU MORCEAU", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", "SOUS ECRAN &:BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
+        static const char *const kOverH[] = {"GLOBAL (F7)", "TRK*MUET =SOLO", "TRK+CLR: DEFAUT", "POINT: REGLAGE CHANGE", "(LES PADS JOUENT)", "A-D*GROUPES", "  DU MORCEAU", "  OK: SORTIE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", "SOUS ECRAN &:BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
             "FUNC+BAS: COLLE BLOC", "HAUT/BAS: LIGNE", "  PISTE OU GLOBAL", "  A-D ET VALUE: SIENS", "{}: BOUCLE DES $", "  1/2 A 16 MESURES", "LIGNE GLOBAL, VALUE:", "  AMPLITUDE DES $", "  0 A 150%,*COUPE", "A, GAMME PERSO: PIANO", "  PAD+HAUT/BAS, OCT.", "CLR*LE BOUTON", "CLR\"$", "CLR=TOUT A ZERO", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+{}: DOUBLER", "CLR: EFFACER",
             "VALUE: SON ICONE", "VALUE*NOM", "  STEP, PADS: LETTRES", "  OCTAVE+: CHIFFRES", "  }: ESPACE", "  CLR: EFFACE", "  OK: GARDER", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN &:PRISES", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", "  DOSSIER + TRK7:", "  DANS LE LOOPER", nullptr};
@@ -10405,6 +10417,9 @@ private:
     int bank_ = -1, clr_bank_ = -1;                  // the group of 4 shown (A-D pushed, until another key)
     bool pad_down_[kRows] = {};
     int menu_group_ = 0;                           // the group last shown in the three menus (opened again there)
+    uint32_t leave_until_ = 0;                     // the open letter pushed again: the title says how to leave
+    uint32_t ok_since_ = 0;                        // OK has just left a group, or opened one (open_sound)
+    bool ok_quiet() const { return ok_since_ && now_ - ok_since_ < 1000; }
     bool menu_round_ = false;                      // the three menus gone through with TRK: the next time from MIDI
     int menu_ = 2;                                 // the base screen's menu: kMenuPiste, kMenuSynth, kMenuMidi
     uint32_t heard_at_ = 0;                        // when a setting last played it for a moment

@@ -65,6 +65,8 @@ tests on the device; replies to them are short and in simple French.
   An empty STEP held takes the nearest line's note (`take_note`), given back when let go. ROULEMENT and ACCELERE share `kRoll` (`roll_value`).
 - A note's DUREE goes to 64 steps (4 bars, simon): the byte kept doesn't grow with it, so always through `note_quarters` / `note_code`. Longer than
   the track's loop, the track takes the bars it needs once the hand is off (`grow_for_length`).
+- In a menu (A-D), the four groups are tabs at the top; the open letter pushed again does nothing, OK leaves and does that alone (`ok_quiet`: a second
+  without touching the bars or blocks). TRK again: MIDI, SYNTHESE, PISTE, the steps; TRK held: SOLO on every screen, nothing closed (simon, 24 Dec).
 - One rule for what a knob sets (simon, 23 Dec): a STEP held, that step; a pad held, that sound; nothing held, the whole track. The drums: the kit's
   knobs go over each drum's own (`kit()`, `Groove::kKit` lanes; `kit_k`, `kit_target`), recorded too; the top shows the drum's name or the kit's (`drum_shown`).
   The voices: what is read as a sound starts can be a pad's own, an offset over the track's (`Groove::kPadOwn`, `pad_with`; app: `pad_kind`, `pad_strip`);

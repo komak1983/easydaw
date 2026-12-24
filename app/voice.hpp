@@ -105,6 +105,12 @@ public:
         age_ += uint32_t(0.5f * frames);
         if (gate_ > 0) gate_ = gate_ > int32_t(0.5f * frames) ? gate_ - int32_t(0.5f * frames) : 1;
     }
+    // The LOOPER as a free tape: round and round until let go, from that place (its frames); read at another speed from now on.
+    void hold() { if (!released_) gate_ = -1; }
+    void go_to(float place) { position_ = reverse_ ? end_ - place : start_ + place; }
+    void set_ratio(float ratio) { ratio_ = ratio * 2.0f; }
+    float place() const { return position_; }
+    float a_frame() const { return reverse_ ? -0.5f * ratio_ : 0.5f * ratio_; }   // (48 kHz)
     void lift(float k) { velocity_ *= k, lift_.start(k); }   // the same note, firmer (a pad's second press merged into it): glides
     void release() { if (gate_ != 0 && !once_) gate_ = 0, released_ = true; }   // a held note let go: RELACHE (not a one-shot)
     void choke() {   // gone in 10 ms (played again), one played once too (as its RELACHE: render_tail)

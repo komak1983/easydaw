@@ -1380,6 +1380,21 @@ public:
         else for (uint32_t i = 0; i < count; i++) loop_pitch_[row][from + i] = 0;
     }
     static constexpr uint32_t loop_pitches() { return kLoopPitches; }
+    // ---- the LOOPER as a cassette (simon, 24 Dec): 1, 2 or 4 bars that go round, a pad held records over them (takes.hpp). On the
+    // bars (kTapeBars) its loops play from their steps as ever. Free (kTapeFree): a tape machine, one speed for its 8 pads, read and
+    // written at that speed (VITESSE, in semitones, on the steps too); its loops go round by themselves, away from the bars.
+    // Kept in the strip, on lanes the LOOPER has no other use for (no ECHO MIDI, no UNISSON there).
+    enum TapeMode : int { kTapeOff, kTapeBars, kTapeFree };
+    static constexpr int kTapeLane = kEchoRepeats, kTapeSpeed = kEchoFall, kTapeKeep = kUnisonGap, kTapeMark = 100, kTapeFar = 24;
+    int tape_mode() const { const int v = strip_get(kVoice3, kTapeLane) - kTapeMark; return v < 1 || v > 6 ? kTapeOff : v <= 3 ? kTapeBars : kTapeFree; }
+    int tape_bars() const { const int v = strip_get(kVoice3, kTapeLane) - kTapeMark; return v < 1 || v > 6 ? 1 : 1 << ((v - 1) % 3); }
+    void set_tape(int mode, int bars) { set_strip(kVoice3, kTapeLane, mode == kTapeOff ? 0 : kTapeMark + (mode == kTapeFree ? 3 : 0) + (bars >= 4 ? 3 : bars >= 2 ? 2 : 1)); }
+    // Where each pad's tape was read, a job at a time: how far along (0 to 1) and how much further a frame (below 0: backwards).
+    struct TapePlace { float at, by; };
+    static constexpr uint32_t kTapeJobs = 1u << 13;    // (22 s, as the recorder's ring)
+    TapePlace tape_place(uint32_t job, int row) const { return tape_log_[(job & (kTapeJobs - 1)) * kRows + uint32_t(row)]; }
+    TapePlace tape_now(int row) const { return tape_place(tape_edge_ / kJobHalves - 1u, row); }
+    uint32_t sequenced() const { return halves_; }     // (in 64s: the next job's first)
     // Loops unheard whatever plays them (bit r: row r), still going round: what is recorded over them can be heard alone.
     void set_loop_hush(int row, bool on) { loop_hush_ = uint8_t(on ? loop_hush_ | (1u << row) : loop_hush_ & ~(1u << row)); }
     // A loop whose note went by on `step` at `tick` (the song's): on from where it would be now.
@@ -2428,6 +2443,16 @@ private:
     void slow_down();
     uint8_t loop_turn_[kVoicePolyphony] = {};        // (audio context) what VARIATION made of this turn: 1 backwards, + 2 * BEGAIE's choice
     uint8_t this_turn_ = 0;                                // the same, for the loop being started
+    TapePlace *tape_log_ = nullptr;                  // (tape_place)
+    float tape_at_ = 0.0f, tape_rate_ = 1.0f, tape_frames_ = 96000.0f;   // (audio) the tape: how far along at tape_edge_, its speed, its length
+    volatile uint32_t tape_edge_ = 0;
+    uint8_t tape_loops_ = 0;                         // (audio) the players that go round by themselves (bit v)
+    bool tape_free_ = false;
+    int32_t tape_fresh_ = 0;                         // (audio) just after PLAY: the first loop to start is the tape's start
+    float loop_ratio_[kVoicePolyphony] = {};         // (audio) each LOOPER player's own speed, the tape's aside
+    void run_tape(uint32_t at, uint32_t frames);
+    void log_tape(uint32_t at, uint32_t frames);
+    int tape_loop(int row) const;                    // the player that goes round on that pad, -1 none
     int8_t loop_step_[kVoicePolyphony] = {};         // (audio context) the step it started on (-1: a pad)
     bool loop_held_[kVoicePolyphony] = {};           // (audio context) started by a pad held: ends when let go
     volatile uint32_t hush_asked_ = 0;

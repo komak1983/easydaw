@@ -392,7 +392,7 @@ At the bottom of `GLOBAL`, `GLOBAL AUTO` is like one more track, with its length
 | `FUNC + ▲ / ▼`, `FUNC + ◀ / ▶` | copy, paste the place; duplicate it beside |
 | `CLR` | once: removes the place (the song is kept); twice: its automations; held: clears the set. `FUNC + CLR` undoes |
 
-**Going into a song**: `OK` opens the place's song, to edit it as usual, block by block and bar by bar; `F4` goes back up to the set. During playback it loops as long as you are in it, then the set goes on at the end of its round. `OK` on an empty place starts a new song in the set's folder, at the tempo of the one before. A song used in several places changes everywhere.
+**Going into a song**: `OK` opens the place's song on `GLOBAL`, with its blocks; `F7` goes down to the tracks and bars, to edit it as usual; `F4` goes back up to the set. During playback it loops as long as you are in it, then the set goes on at the end of its round. `OK` on an empty place starts a new song in the set's folder, at the tempo of the one before. A song used in several places changes everywhere.
 
 **Playing**: `PLAY` starts from the chosen place. `STEP` jumps to another place, at the end of the current round. `STOP` stops and writes everything to the card; `STOP` again goes back to the start. Before the first start, the songs are loaded into memory (`LOADING %`).
 

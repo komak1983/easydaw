@@ -852,6 +852,7 @@ public:
         nudge_serial_ = d.nudge, knob_serial_ = d.knob, blocks_serial_ = d.blocks, shapes_serial_ = d.shapes;
         strip_kept_ = d.strip_kept, assigned_ = d.assigned, kept_assigned_ = d.kept_assigned;
         __builtin_memcpy(last_turned_, d.last_turned, sizeof last_turned_);
+        box_at_ = 0, box_nudge_ = box_knob_ = 0xffffffffu, box_autos_ = groove_.auto_serial() - 1;   // (the box after a crash: all of this one)
     }
     // The second groove, the first time a song has two songs (its memory: 33 MB). false: no memory.
     bool two_decks() {

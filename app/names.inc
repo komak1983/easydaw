@@ -52,7 +52,7 @@
         for (int i = 0; i < kChains; i++) {
             mend_title(n.song[i]);
             if (n.song_icon[i] >= kFavourites) n.song_icon[i] = 0;
-            chain_kept_[i] = chain_there(i) || (i < 4 && load_old_chain(i, file_, sizeof(chain::Chain)));
+            chain_kept_[i] = chain_there(i) || (i < 4 && load_old_chain(i, file_, chain::Chain::bytes()));
             render_pending();
         }
         for (uint32_t i = 0; i < kOwnSlots; i++) {

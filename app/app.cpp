@@ -1973,7 +1973,7 @@ public:
         if (kit_target(t) >= 0) return groove_.kit_now(kit_target(t));
         if (kit_k(t) >= 0) return groove_.strip_now(kDrums, kit_k(t));
         if (t < 8) return value_now(selected_[track_], effect_param(t % 4, t >= 4));
-        if (t < 12) return melodic_here() ? synth_shown(track_, t - 8, groove_.synth_now(track_, 0, t - 8)) : groove_.sound(track_, t - 8);
+        if (t < 12) return melodic_here() ? synth_shown(track_, t - 8, groove_.synth_now(track_, 0, t - 8)) : is_voice(track_) ? groove_.voice_son(track_, t - 8) : groove_.sound(track_, t - 8);
         if (t < 16) return groove_.tone_now(track_, t - 12);
         if (t == kEchoTime) return song_value(kSongEcho);
         if (drum_k(t) >= 0) return groove_.synth_now(kDrums, selected_[kDrums], drum_k(t));
@@ -2010,7 +2010,9 @@ public:
         }
     }
     void target_turn(int t, int delta) {
+        hand_over_line(t);
         turn_target(t, delta);
+        if (now_ < song_line_gone_) show_text("$  DE LA SONG OTEE");
         if (const char *why = t >= 0 ? guarded(t) : nullptr; why && shown_[0] != '$') show_text(why);   // (AUTO EFFACEE stays)
     }
     void turn_target(int t, int delta) {
@@ -3647,6 +3649,7 @@ public:
     void undo(int by) {
         if (!history_) return;
         check_history(true);                   // what was just done is on the list first
+        if (by < 0 && history_at_ <= dropped_history_ + 1) bring_line_back();   // (the song's line that setting took away, with it)
         int at = history_at_;                  // (a block's start is no change: stepped over)
         if (by < 0) while (at > 0 && history_start_[slot_of(at)]) at--;
         else while (at + 1 < history_count_ && history_start_[slot_of(at + 1)]) at++;
@@ -7855,7 +7858,7 @@ private:
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+{}: DOUBLER", "CLR: EFFACER",
             "VALUE: SON ICONE", "VALUE*NOM", "  STEP, PADS: LETTRES", "  OCTAVE+: CHIFFRES", "  }: ESPACE", "  CLR: EFFACE", "  OK: GARDER", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN &:PRISES", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", "  DOSSIER + TRK7:", "  DANS LE LOOPER", nullptr};
         static const char *const kChainH[] = {"SONG (F4)", "DES MORCEAUX DE SUITE", "STEP: UNE PLACE", "A: QUEL MORCEAU ICI", "B: COMBIEN DE FOIS", "C: LE PASSAGE", "D: SA LONGUEUR", "OK: ENTRER DEDANS", "  F4: REMONTER",
-            "OK SUR VIDE: NOUVEAU", "A*SES 16 MORCEAUX", "VALUE: SONG 1 A 16", "  VALUE*SON NOM", "STEP TENU: TRK, PADS", "  COUPE PISTES, BLOCS", "TRK, LA SONG JOUE:", "  A-D EN DIRECT", "B-D POUSSE: PASSAGE", "  PLAY: L'ECOUTER", "  {}: FIN OU DEBUT", "  HAUT/BAS: UN AUTRE", "F7: AUTOMATIONS", "  REC, PUIS A-D", "CLR*OTE LA PLACE", "CLR\"$", "CLR=VIDE LA SONG", nullptr};
+            "OK SUR VIDE: NOUVEAU", "A*SES 16 MORCEAUX", "VALUE: SONG 1 A 16", "  VALUE*SON NOM", "STEP TENU: TRK, PADS", "  COUPE PISTES, BLOCS", "TRK, LA SONG JOUE:", "  A-D EN DIRECT", "B-D POUSSE: PASSAGE", "  PLAY: L'ECOUTER", "  {}: FIN OU DEBUT", "  HAUT/BAS: UN AUTRE", "F7: AUTOMATIONS", "  REC, PUIS A-D", "  TRK: CELLES DE", "  CETTE PISTE", "CLR*OTE LA PLACE", "CLR\"$", "CLR=VIDE LA SONG", nullptr};
         static const char *const kChainF[] = {"FUNC (SONG)", "HAUT: COPIE LA PLACE", "BAS: LA COLLE", "  (OU LE MORCEAU PRIS", "  DANS UNE LISTE)", "{}: LA DOUBLE A COTE", "CLR: ANNULER", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: SES REGLAGES",
             "CLR: EFFACER", "CRAYON: RETOUR", nullptr};
@@ -8525,6 +8528,7 @@ private:
             if (p == kLength) return groove_.step_value(track_, row, p, step_held_, shown_page());
             return m != kNoMovement ? m : groove_.param(track_, row, p);
         }
+        if (const int s = track_ == kDrums ? kNoMovement : groove_.song_param(track_, p); s != kNoMovement) return s;   // (the song's line)
         if (note_param(p)) return groove_.param(track_, row, p);   // (the track's knob over the notes': no automation)
         const int step = groove_.playhead(track_, row);
         if (song_clock_.running() && step >= 0 && step < kMaxSteps) {

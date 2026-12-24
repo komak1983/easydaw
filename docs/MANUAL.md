@@ -418,6 +418,10 @@ The two songs never play at the same time (the unit could not keep up): at the c
 
 **The set's automations**: `F7`, then `REC` and turn `A` to `D`: **VOLUME**, **FILTER**, **DUB**, **TEMPO** (from -60 to +60 BPM around the song's tempo). VOLUME and TEMPO stay where you leave them from one place to the next; FILTER and DUB go back to each song's own setting.
 
+**One track's automations over the whole set**: in `F7`, `TRK` shows that track's four lines `A` to `D` (the settings those knobs have in each song); `TRK` again goes back to the set's own. `REC` and turn: the line is written from one place to the next, as long as the knob is turned and sets the same thing there. Without `REC`, stopped: one value for the place chosen.
+
+So there are two levels. Where the set has a line, it goes over the song's setting and its automation, without erasing them: `CLR` removes the line, and they come back. It is heard in the song opened from the set too. **The last setting touched wins**: turned in the song, it removes the set's line for that setting, at that place only (`FUNC + CLR` puts it back). What is set on a STEP or a pad held, and the MIDI channels, have no line in the set.
+
 ---
 
 ## 8. The shortcuts, sorted

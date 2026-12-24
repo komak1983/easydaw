@@ -67,7 +67,7 @@ public:
         from_ = 0;
         clean_ = true;                                 // (the one that left: its tail goes in 27 ms, no click)
         playing_[0] = playing_[1] = chain::Playing();
-        for (Groove &g : groove) g.set_over(chain::Over());
+        for (Groove &g : groove) g.set_over(chain::Over()), g.song_lines(nullptr, 0, 0.0f);
     }
     // Stopped: the other one is the one heard from the next job on (render_pending until on_air says so).
     void put_on_air(int which) { restart(); turn_to_ = which; }
@@ -147,7 +147,11 @@ private:
             }
             count_[d] = n;
         }
-        if (playing_[on_air_].chain && job.clock.running) groove[on_air_].set_over(chain::over_at(playing_[on_air_], uint32_t(view_[on_air_].position)));
+        if (const chain::Playing &p = playing_[on_air_]; p.chain && job.clock.running) {
+            const uint32_t at = uint32_t(view_[on_air_].position);
+            groove[on_air_].set_over(chain::over_at(p, at));
+            groove[on_air_].song_lines(&p.chain->tracks, p.place, chain::along(p, at));
+        }
         if (leaving_ < 0) return;
         jobs_++;
         alone_ = jobs_ > kDrain;
@@ -189,6 +193,7 @@ private:
         groove[on_air_].set_own_tempo(0.0f), groove[leaving_].set_own_tempo(0.0f);
         groove[leaving_].ring_again();
         groove[leaving_].set_over(chain::Over());
+        groove[leaving_].song_lines(nullptr, 0, 0.0f);
         fence();
         rinsed_ = 0;
         dirty_ = true;

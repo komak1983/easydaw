@@ -246,7 +246,7 @@
     }
     Band chain_band() const {                          // the help on top (band())
         if (chain_view_ == kChainPass && chain_.places[chain_at_].slot) return {"PLAY:ECOUTE TRK:COUPE", "{}:FIN/DEBUT ^_:AUTRE"};
-        if (chain_view_ == kChainAutos) return {"REC PUIS A-D", "F7 OU F4:RETOUR"};
+        if (chain_view_ == kChainAutos) return lane_track_ >= 0 ? Band{"REC PUIS A-D", "TRK:TOUTE LA SONG"} : Band{"REC PUIS A-D", "TRK:SA PISTE F7:SORT"};
         if (chain_step_ >= 0 && chain_.places[chain_at_].slot) return {"TRK:COUPE UNE PISTE", "PAD 1-4:LES BLOCS"};
         if (chain_on_) return {"STEP:SAUTE F7:AUTO", "TRK:JOUE SES REGLAGES"};
         if (choosing_song()) return {"STEP:OUVRE CETTE SONG", "VALUE*SON NOM"};
@@ -307,7 +307,8 @@
     }
     // F7: the song's automations, from its first place to its last.
     void draw_song_autos(enaga::Canvas &c, int top) {
-        say(c, 2, top + 1, "AUTO SONG", 15);
+        const int shown_at = chain_on_ ? chain_place_ : chain_at_;
+        if (lane_track_ >= 0) say(c, 2, top + 1, kTrackNames[lane_track_], 15); else say(c, 2, top + 1, "AUTO SONG", 15);
         say_right(c, 126, top + 1, recording_ ? "REC" : "REC + A-D", recording_ ? 15 : 9);
         int last = 0;
         for (int k = 0; k < chain::kPlaces; k++) if (chain_.places[k].slot) last = k;
@@ -317,6 +318,7 @@
             const bool lit = l == chain_knob_;
             const char n[2] = {char('A' + l), 0};
             c.rect(0, y, 9, 9, 15), c.text(2, y + 1, n, 0);
+            if (lane_track_ >= 0) { draw_track_lane(c, l, y, first, shown, shown_at, lit); continue; }
             say(c, 13, y + 1, kLaneNames[l], lit ? 15 : 9);
             if (chain_.places[chain_at_].slot) {
                 char text[16];
@@ -345,4 +347,46 @@
         }
         const bool told = now_ < show_until_;
         say(c, 2, 119, told ? shown_ : "CLR: OTE LA COURBE", told ? 15 : 9);
+    }
+    // One of a track's four over the places drawn: what the knob moves where the song is, its value there; each place's own line, high to low
+    // as the knob goes; nothing where the song leaves the morceau's setting as it is.
+    void draw_track_lane(enaga::Canvas &c, int k, int y, int first, int shown, int at, bool lit) {
+        const int l = lane_track_ * chain::kKnobs + k;
+        const chain::Tracks &all = chain_.tracks;
+        const bool line = all.used[at] >> l & 1u, open = open_at(at);
+        const int t = line ? int(all.aim[l][at].target) : open ? knob_of(lane_track_, k) : -1;
+        if (chain_.places[at].slot && t >= 0) {
+            say(c, 13, y + 1, as_track(lane_track_, [&] { return target_name(t); }), lit ? 15 : 9);
+            char text[16];
+            if (open) {
+                int v = as_track(lane_track_, [&] { return target_value(t); });
+                bool none = true;                      // (stopped: what the song's line starts from there)
+                const float from = line && !chain_on_ ? chain::lane_at(all.points[l][at], 0.0f, 0, false, &none) : 0.0f;
+                if (!none) v = aim_turned(all.aim[l][at], int(from));
+                label(text, "", v, as_track(lane_track_, [&] { return target_signed(t); }));
+                say_right(c, 126, y + 1, text, lit ? 15 : 9);
+            }
+        } else say(c, 13, y + 1, "-", 5);
+        c.rect(0, y + 10, 128, 11, 2);
+        for (int i = 0; i < shown; i++) {
+            const int p = first + i, from = i * 128 / shown, to = (i + 1) * 128 / shown;
+            if (!chain_.places[p].slot) continue;
+            if (p == chain_at_ && !chain_on_) c.rect(from, y + 10, to - from - 1, 11, 4);
+            if (all.used[p] >> l & 1u) {
+                const chain::Aim &a = all.aim[l][p];
+                const int wide = a.high > a.low ? a.high - a.low : 1;
+                for (int x = from; x < to - 1; x++) {
+                    bool none;
+                    const float v = chain::lane_at(all.points[l][p], float(x - from) / float(to - from), 0, !(a.how & chain::Aim::kStairs), &none);
+                    if (none) continue;
+                    const int h = 1 + within(int(float(aim_turned(a, int(v < 0.0f ? v - 0.5f : v + 0.5f)) - a.low) * 9.0f / float(wide) + 0.5f), 0, 9);
+                    c.rect(x, y + 21 - h, 1, h, lit ? 13 : 9);
+                }
+            } else c.rect(from, y + 15, to - from - 1, 1, 5);
+            if (chain_on_ && p == chain_place_) {
+                const chain::Playing &now = decks_.playing();
+                const uint32_t in = place_in(now, decks_.own(song_clock_.state().position));
+                if (now.ticks && in < now.ticks) c.rect(from + int(uint64_t(in) * uint32_t(to - from - 1) / now.ticks), y + 10, 1, 11, 15);
+            }
+        }
     }

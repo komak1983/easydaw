@@ -509,6 +509,7 @@ void Dub::process(float *left, float *right, uint32_t frames, int choice, float 
     }
     delay_.process(send_l, send_r, wet_l, wet_r, int(frames), 0.9f);
     play_tape(*tape_.state(), wet_l, wet_r, send_l, send_r, frames);
+    easydaw_dub_colour(send_l, send_r, frames, enaga_one_pole_coefficient(kSparkle, kRate), kLevel, held_);
     enaga_add(left, send_l, int(frames));
     enaga_add(right, send_r, int(frames));
 }

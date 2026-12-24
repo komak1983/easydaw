@@ -21,6 +21,7 @@
 #include "bass.hpp"
 #include "drums.hpp"
 #include "keys.hpp"
+#include "chips.hpp"
 #include "master.hpp"
 #include "mods.hpp"
 #include "recorder.hpp"
@@ -2654,6 +2655,7 @@ private:
     WideEcho echo_fx_;                                // the song's DELAI: from the middle, wider each repeat
     bool echo_ready_ = false;
     float send_l_[kRingJobs * kJobFrames] = {}, send_r_[kRingJobs * kJobFrames] = {};
+    ChipReverb chip_reverb_;         // the song's, on a chip (chips.hpp); the next, DUB and FLOU below: if it doesn't answer
     HalfReverb reverb_fx_;            // (at 24 kHz: master.hpp)   // the song's; the drums' own (TAILLE, TON on their SON)
     int verb_set_ = -1;          // the settings they were set to last
     volatile uint32_t prof_[kProfCount] = {};
@@ -2671,9 +2673,11 @@ private:
     SafetyCut safety_;
     Limiter limiter_;
     MixGain mix_gain_[int(kSoundCount) + 2 * int(kTrackCount)];
+    ChipDub chip_dub_;
     Dub dub_fx_;                                      // DUB, the tape delay
     int8_t master_hand_[kMasterAll] = {};            // set_master_hand: the knob's value while it is being recorded
     uint32_t master_hand_on_ = 0;
+    ChipBlur chip_blur_[3];
     Blur voice_blur_[3];                              // FLOU, each voice track's own, right after the voice
     uint32_t voice_blur_tail_[3] = {};                // (frames its tail still sounds)
     float voice_blur_amt_[3] = {};                    // (its amount, gliding)

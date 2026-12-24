@@ -345,7 +345,7 @@ En bas de `GLOBAL`, `AUTO GLOBAL` est comme une piste de plus, avec sa longueur 
 
 ## 7. MORCEAUX : la carte SD
 
-- **`F4` : les morceaux** (en bas, deux onglets, `MORCEAUX` et `PRISES`, un au-dessus de chaque touche sous l'écran) : 64 places (4 banques de 16, comme les `STEP`). `STEP` ou `OK` ouvre un morceau (celui en cours est gardé ; pendant la lecture, ça la couperait : appuyer deux fois), les flèches parcourent les banques.
+- **`F4` : les morceaux** (en bas, trois onglets, `MORCEAUX`, `SONG` et `PRISES` ; les deux touches sous l'écran passent de l'un à l'autre) : 64 places (4 banques de 16, comme les `STEP`). `STEP` ou `OK` ouvre un morceau (celui en cours est gardé ; pendant la lecture, ça la couperait : appuyer deux fois), les flèches parcourent les banques.
 - **Quand la carte est écrite** : jamais pendant la lecture, sauf si tu enregistres directement dessus (`CHANSON`, ou `FUNC + REC`). Un son enregistré en jouant attend en mémoire (`GARDE AU STOP`) ; `STOP`, ou changer de morceau, écrit tout. Après `STOP`, `STOP: MORCEAU SAUVE` dit que c'est fait (`SAUVE...` : pas encore, attendre avant d'éteindre) ; rien ne s'affiche si rien n'a changé. Changer de morceau n'ouvre l'autre qu'une fois tout écrit ; si la carte refuse, `PAS SAUVE: ENCORE` : le morceau reste là, appuyer encore l'ouvre quand même (ce qui n'est pas écrit est perdu).
 - **Après un arrêt brutal** de l'appli, tant que la machine est restée allumée : rouvre EasyDAW, il propose de retrouver le morceau (`ARRET BRUTAL`, `RETROUVER MORCEAU ?`), même ce qui n'était pas encore écrit. `OK` = oui : il revient sur une place libre, celui de la carte ne change pas. `CLR` = non. Une machine éteinte, elle, a tout oublié depuis le dernier `STOP`.
 - **Tes préférés** : `VALUE` tourné sur un morceau lui donne une icône (étoile, cœur, flamme, éclair, sourire, ou aucune), affichée dans sa case.
@@ -369,11 +369,46 @@ En bas de `GLOBAL`, `AUTO GLOBAL` est comme une piste de plus, avec sa longueur 
   - WAV mono ou stéréo, 16 ou 24 bits, 44,1 ou 48 kHz, courts ou longs. Chaque son est lu du début à la fin.
   - Des fichiers tous de la même longueur suivent le tempo (celui écrit dans le nom du dossier, comme `JAM 100BPM`, sinon celui du morceau) ; de longueurs différentes, non. `SUIT TEMPO` change ça pad par pad.
 - **Ce qui sort, en direct** : `FUNC + REC` (de l'écran de la piste, de `GLOBAL` ou de `F8`), puis `PLAY` lance l'enregistrement, `STOP` le finit (3 minutes au plus). Les fichiers se retrouvent dans `F4`, onglet `PRISES`.
-- **`F4`, puis la touche sous l'onglet `PRISES` : les enregistrements** (WAV) : `▲ / ▼` choisir, `OK` écouter, le bouton A = à partir de quelle seconde, VALUE tourné = son icône (comme un morceau), VALUE appuyé = renommer, un `TRK 5-7` = le charger sur cette piste (LOOPER : puis toucher un pad).
+- **`F4`, onglet `PRISES` : les enregistrements** (WAV) : `▲ / ▼` choisir, `OK` écouter, le bouton A = à partir de quelle seconde, VALUE tourné = son icône (comme un morceau), VALUE appuyé = renommer, un `TRK 5-7` = le charger sur cette piste (LOOPER : puis toucher un pad).
 - **Annuler / refaire** : `FUNC + CLR` annule, `FUNC + OK` refait (10 fois). Chaque annulation agit dans le bloc où tu avais fait le changement ; si ce n'est pas celui qu'on entend, l'écran dit lequel.
 - Dans les listes (morceaux, sons, enregistrements), **`CLR`** supprime ce qui est choisi, toujours après une question.
 - Quand une question est à l'écran, `OK` = oui, une autre touche = non ; `STOP` dit non et arrête la musique.
 - `PLAY` et `STOP` ne changent pas d'écran (ils quittent seulement l'enregistrement au micro).
+
+### Enchaîner les morceaux : la SONG
+
+`F4`, onglet `SONG` : des **morceaux joués à la suite**, chacun dans une place, sans trou entre eux. Ils peuvent avoir des instruments, des sons et des tempos différents. Quatre songs, `A` à `D` (`VALUE`, musique arrêtée), de 64 places au plus (16 par page). Chaque song a son **dossier** pour préparer ses morceaux à l'avance : la banque de 16 de la même lettre (`SONG A` : 1 à 16) ; une place peut quand même prendre un morceau de n'importe où.
+
+**Remplir**
+
+| Geste | Ce que ça fait |
+|---|---|
+| `STEP 1-16`, flèches | choisir une place |
+| `A` **MORCEAU** | lequel, avec son tempo ; pendant qu'on tourne, le dossier s'affiche |
+| `B` **FOIS** | combien de fois de suite (1 à 16) ; sur la place vide après la dernière : `FIN: STOP` ou `FIN: EN BOUCLE` |
+| `C` **PASSAGE** | comment il laisse la place au suivant |
+| `D` **LONGUEUR** | la durée de ce passage : une demi-mesure, 1, 2 ou 4 mesures |
+| `STEP` tenu + `TRK` ou pads 1-4 | une piste ou un bloc coupé à cette place seulement : le morceau, lui, ne change pas |
+| `FUNC + ▲ / ▼`, `FUNC + ◀ / ▶` | copier, coller la place ; la doubler à côté |
+| `CLR` | une fois : ôte la place (le morceau reste) ; deux fois : ses automations ; tenu : vide la song. `FUNC + CLR` annule |
+
+**Entrer dans un morceau** : `OK` ouvre le morceau de la place, pour l'éditer comme d'habitude, bloc par bloc et mesure par mesure ; `F4` remonte à la song. Pendant la lecture, il tourne en boucle tant qu'on y est, puis la song reprend à la fin de son tour. `OK` sur une place vide commence un nouveau morceau dans le dossier de la song, au tempo du précédent. Un morceau présent à plusieurs places change partout.
+
+**Jouer** : `PLAY` part de la place choisie. `STEP` saute à une autre place, à la fin du tour en cours. `STOP` arrête et écrit tout sur la carte ; `STOP` encore revient au début. Avant le premier départ, les morceaux se chargent en mémoire (`CHARGE %`).
+
+**Le passage** : pousser `A`, `B`, `C` ou `D` ouvre sa fenêtre : à gauche la dernière mesure du morceau, à droite la première du suivant. `PLAY` joue seulement cet endroit, en boucle, pour le régler en l'écoutant.
+
+| Dans la fenêtre | Ce que ça fait |
+|---|---|
+| `A` **PASSAGE** | `NET` : tout s'arrête d'un coup, échos compris ; `QUEUE` : les échos et la reverb continuent sur le suivant ; `FILTRE` : le son se ferme peu à peu ; `DUB` : la fin part en échos ; `FONDU` : le volume descend jusqu'à zéro |
+| `B` **LONGUEUR** | sur combien de temps |
+| `C` **VOLUME FIN**, `D` **VOLUME DEBUT** | jusqu'où descend le volume avant le changement ; d'où repart le suivant |
+| `◀ / ▶` puis `TRK` | choisir la fin ou le début, et y couper une piste pendant le passage |
+| `▲ / ▼` | le passage d'avant, celui d'après |
+
+Les deux morceaux ne jouent jamais en même temps (la machine n'y suffirait pas) : au changement, seuls les échos et la reverb du premier restent.
+
+**Les automations de la song** : `F7`, puis `REC` et tourner `A` à `D` : **VOLUME**, **FILTRE**, **DUB**, **TEMPO** (de -60 à +60 BPM autour du tempo du morceau). VOLUME et TEMPO restent où tu les laisses d'une place à l'autre ; FILTRE et DUB reviennent au réglage de chaque morceau.
 
 ---
 
@@ -388,6 +423,7 @@ Partout la même règle : **une fois** = ce qui est choisi, tout de suite ; **de
 | **Écran de la piste** | la note choisie avec `◀ / ▶`, sinon la ligne choisie (mesure et page affichées) | les automations de toute la piste (les notes gardent hauteur, durée, force) | toutes les notes de la mesure affichée |
 | **4 réglages affichés** (groupe A-D, crayon `F8`, page d'une voix) | le dernier bouton tourné revient à sa valeur par défaut | les automations de ces 4 réglages | ces 4 réglages par défaut |
 | **`GLOBAL`** | le dernier bouton tourné revient à sa valeur par défaut | toutes les automations de `GLOBAL` | les réglages de `GLOBAL` à zéro (les notes restent ; `GAMME`, `NOTE` et `TEMPO` reviennent comme à l'ouverture du morceau) |
+| **`SONG`** (`F4`) | ôte la place (le morceau reste) ; fenêtre du passage et `F7` : le dernier bouton tourné | les automations de la place ; fenêtre du passage : tout ce passage par défaut | vide la song (les morceaux restent) |
 | **Listes** (morceaux, sons, enregistrements) | supprime ce qui est choisi, après une question | | pareil qu'une fois |
 | **Listes d'instruments et de kits** (`F8`) | rien | rien | rien |
 
@@ -484,7 +520,7 @@ Musique arrêtée, `F4` tenu : EasyDAW devient tout simple, pour un enfant ou po
 | `FUNC` | les raccourcis `FUNC` de l'écran | + une touche : son raccourci | |
 | `REC` | enregistrer les pads et les boutons ; `F4` : exporter le morceau | un son au micro | enregistrer ce qui sort (`PLAY` lance, `STOP` finit) |
 | `F3` | le bandeau d'aide, allumé ou éteint | le manuel de l'écran | |
-| `F4` | les morceaux ; onglet `PRISES` : enregistrements et exports | | |
+| `F4` | les morceaux ; onglet `SONG` : les enchaîner ; onglet `PRISES` : enregistrements et exports | | |
 | `PLAY` | lancer ; en lecture : tout ce qui est coupé revient | | tapé en rythme : le tempo |
 | `STOP` | arrêter, et écrire sur la carte | | |
 | `F7` | `GLOBAL` : tout le morceau | | |
@@ -496,7 +532,7 @@ Musique arrêtée, `F4` tenu : EasyDAW devient tout simple, pour un enfant ou po
 | `CLR` | effacer ce qui est choisi ; deux fois : les automations | tout l'écran | annuler |
 | `VALUE` | tourné : le volume de la piste (`GLOBAL` : la durée des automations) ; appuyé : le mix | | tourné : le tempo |
 | `A` `B` `C` `D` | tournés : 4 réglages ; appuyés : ouvrir ou fermer un groupe | ce réglage par défaut | y mettre le dernier réglage tourné ; tenu : celui de départ |
-| `STEP 1-16` | poser ou enlever la note ; `F4` : ouvrir un morceau | régler cette note seule | |
+| `STEP 1-16` | poser ou enlever la note ; `F4` : ouvrir un morceau ; `SONG` : choisir une place | régler cette note seule | |
 | `OCTAVE − / +` | l'octave des pads et la page ; batterie : pas 17 à 64 | | |
 | `TRK 1-7` (rangée du haut) | choisir la piste ; encore : ses menus ; `GLOBAL` : muette ou non | solo (tenu encore : les mutes d'avant) ; dans un menu : en sortir | |
 | Les 8 pads (rangée du bas) | jouer | + une autre touche : [les gestes à deux](#tenir-une-touche-et-en-toucher-une-autre) | |

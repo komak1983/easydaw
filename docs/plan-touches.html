@@ -29,7 +29,7 @@ button{font:inherit;padding:4px 12px;border:1px solid #10223a;border-radius:6px;
 <tbody><tr><td><kbd>FUNC</kbd></td><td>les raccourcis <kbd>FUNC</kbd> de l'écran</td><td>+ une touche : son raccourci</td><td></td></tr>
 <tr><td><kbd>REC</kbd></td><td>enregistrer les pads et les boutons ; <kbd>F4</kbd> : exporter le morceau</td><td>un son au micro</td><td>enregistrer ce qui sort (<kbd>PLAY</kbd> lance, <kbd>STOP</kbd> finit)</td></tr>
 <tr><td><kbd>F3</kbd></td><td>le bandeau d'aide, allumé ou éteint</td><td>le manuel de l'écran</td><td></td></tr>
-<tr><td><kbd>F4</kbd></td><td>les morceaux ; onglet <kbd>PRISES</kbd> : enregistrements et exports</td><td></td><td></td></tr>
+<tr><td><kbd>F4</kbd></td><td>les morceaux ; onglet <kbd>SONG</kbd> : les enchaîner ; onglet <kbd>PRISES</kbd> : enregistrements et exports</td><td></td><td></td></tr>
 <tr><td><kbd>PLAY</kbd></td><td>lancer ; en lecture : tout ce qui est coupé revient</td><td></td><td>tapé en rythme : le tempo</td></tr>
 <tr><td><kbd>STOP</kbd></td><td>arrêter, et écrire sur la carte</td><td></td><td></td></tr>
 <tr><td><kbd>F7</kbd></td><td><kbd>GLOBAL</kbd> : tout le morceau</td><td></td><td></td></tr>
@@ -41,7 +41,7 @@ button{font:inherit;padding:4px 12px;border:1px solid #10223a;border-radius:6px;
 <tr><td><kbd>CLR</kbd></td><td>effacer ce qui est choisi ; deux fois : les automations</td><td>tout l'écran</td><td>annuler</td></tr>
 <tr><td><kbd>VALUE</kbd></td><td>tourné : le volume de la piste (<kbd>GLOBAL</kbd> : la durée des automations) ; appuyé : le mix</td><td></td><td>tourné : le tempo</td></tr>
 <tr><td><kbd>A</kbd> <kbd>B</kbd> <kbd>C</kbd> <kbd>D</kbd></td><td>tournés : 4 réglages ; appuyés : ouvrir ou fermer un groupe</td><td>ce réglage par défaut</td><td>y mettre le dernier réglage tourné ; tenu : celui de départ</td></tr>
-<tr><td><kbd>STEP 1-16</kbd></td><td>poser ou enlever la note ; <kbd>F4</kbd> : ouvrir un morceau</td><td>régler cette note seule</td><td></td></tr>
+<tr><td><kbd>STEP 1-16</kbd></td><td>poser ou enlever la note ; <kbd>F4</kbd> : ouvrir un morceau ; <kbd>SONG</kbd> : choisir une place</td><td>régler cette note seule</td><td></td></tr>
 <tr><td><kbd>OCTAVE − / +</kbd></td><td>l'octave des pads et la page ; batterie : pas 17 à 64</td><td></td><td></td></tr>
 <tr><td><kbd>TRK 1-7</kbd> (rangée du haut)</td><td>choisir la piste ; encore : ses menus ; <kbd>GLOBAL</kbd> : muette ou non</td><td>solo (tenu encore : les mutes d'avant) ; dans un menu : en sortir</td><td></td></tr>
 <tr><td>Les 8 pads (rangée du bas)</td><td>jouer</td><td>+ une autre touche : les gestes à deux</td><td></td></tr>
@@ -51,6 +51,7 @@ button{font:inherit;padding:4px 12px;border:1px solid #10223a;border-radius:6px;
 <tbody><tr><td><b>Écran de la piste</b></td><td>la note choisie avec <kbd>◀ / ▶</kbd>, sinon la ligne choisie (mesure et page affichées)</td><td>les automations de toute la piste (les notes gardent hauteur, durée, force)</td><td>toutes les notes de la mesure affichée</td></tr>
 <tr><td><b>4 réglages affichés</b> (groupe A-D, crayon <kbd>F8</kbd>, page d'une voix)</td><td>le dernier bouton tourné revient à sa valeur par défaut</td><td>les automations de ces 4 réglages</td><td>ces 4 réglages par défaut</td></tr>
 <tr><td><b><kbd>GLOBAL</kbd></b></td><td>le dernier bouton tourné revient à sa valeur par défaut</td><td>toutes les automations de <kbd>GLOBAL</kbd></td><td>les réglages de <kbd>GLOBAL</kbd> à zéro (les notes restent ; <kbd>GAMME</kbd>, <kbd>NOTE</kbd> et <kbd>TEMPO</kbd> reviennent comme à l'ouverture du morceau)</td></tr>
+<tr><td><b><kbd>SONG</kbd></b> (<kbd>F4</kbd>)</td><td>ôte la place (le morceau reste) ; fenêtre du passage et <kbd>F7</kbd> : le dernier bouton tourné</td><td>les automations de la place (<kbd>F7</kbd> : les 4 de toute la song)</td><td>vide la song (les morceaux restent)</td></tr>
 <tr><td><b>Listes</b> (morceaux, sons, enregistrements)</td><td>supprime ce qui est choisi, après une question</td><td></td><td>pareil qu'une fois</td></tr>
 <tr><td><b>Listes d'instruments et de kits</b> (<kbd>F8</kbd>)</td><td>rien</td><td>rien</td><td>rien</td></tr>
 </tbody></table></div>
@@ -89,7 +90,7 @@ button{font:inherit;padding:4px 12px;border:1px solid #10223a;border-radius:6px;
 <tbody><tr><td><kbd>FUNC</kbd></td><td>the screen's <kbd>FUNC</kbd> shortcuts</td><td>+ a key: its shortcut</td><td></td></tr>
 <tr><td><kbd>REC</kbd></td><td>record the pads and knobs; <kbd>F4</kbd>: export the song</td><td>a sound from the microphone</td><td>record what comes out (<kbd>PLAY</kbd> starts, <kbd>STOP</kbd> ends)</td></tr>
 <tr><td><kbd>F3</kbd></td><td>the help band, on or off</td><td>the manual for the screen</td><td></td></tr>
-<tr><td><kbd>F4</kbd></td><td>the songs; <kbd>TAKES</kbd> tab: recordings and exports</td><td></td><td></td></tr>
+<tr><td><kbd>F4</kbd></td><td>the songs; <kbd>SET</kbd> tab: play them in a row; <kbd>TAKES</kbd> tab: recordings and exports</td><td></td><td></td></tr>
 <tr><td><kbd>PLAY</kbd></td><td>start; during playback: everything muted comes back</td><td></td><td>tapped in time: the tempo</td></tr>
 <tr><td><kbd>STOP</kbd></td><td>stop, and write to the card</td><td></td><td></td></tr>
 <tr><td><kbd>F7</kbd></td><td><kbd>GLOBAL</kbd>: the whole song</td><td></td><td></td></tr>
@@ -101,7 +102,7 @@ button{font:inherit;padding:4px 12px;border:1px solid #10223a;border-radius:6px;
 <tr><td><kbd>CLR</kbd></td><td>clear what is chosen; twice: the automations</td><td>the whole screen</td><td>undo</td></tr>
 <tr><td><kbd>VALUE</kbd></td><td>turned: the track's volume (<kbd>GLOBAL</kbd>: the length of the automations); pressed: the mix</td><td></td><td>turned: the tempo</td></tr>
 <tr><td><kbd>A</kbd> <kbd>B</kbd> <kbd>C</kbd> <kbd>D</kbd></td><td>turned: 4 settings; pressed: open or close a group</td><td>that setting to its default</td><td>put the last setting turned there; held: the starting one</td></tr>
-<tr><td><kbd>STEP 1-16</kbd></td><td>add or remove the note; <kbd>F4</kbd>: open a song</td><td>set that note alone</td><td></td></tr>
+<tr><td><kbd>STEP 1-16</kbd></td><td>add or remove the note; <kbd>F4</kbd>: open a song; <kbd>SET</kbd>: choose a place</td><td>set that note alone</td><td></td></tr>
 <tr><td><kbd>OCTAVE − / +</kbd></td><td>the pads' octave and the page; drums: steps 17 to 64</td><td></td><td></td></tr>
 <tr><td><kbd>TRK 1-7</kbd> (upper row)</td><td>choose the track; again: its menus; <kbd>GLOBAL</kbd>: mute or not</td><td>solo (held again: the mutes from before); in a menu: leave it</td><td></td></tr>
 <tr><td>The 8 pads (lower row)</td><td>play</td><td>+ another key: two-key gestures</td><td></td></tr>
@@ -111,6 +112,7 @@ button{font:inherit;padding:4px 12px;border:1px solid #10223a;border-radius:6px;
 <tbody><tr><td><b>The track's screen</b></td><td>the note chosen with <kbd>◀ / ▶</kbd>, otherwise the chosen row (bar and page shown)</td><td>the whole track's automations (the notes keep their pitch, length and velocity)</td><td>all the notes of the bar shown</td></tr>
 <tr><td><b>4 settings shown</b> (group A-D, pencil <kbd>F8</kbd>, a voice's page)</td><td>the last knob turned goes back to its default</td><td>the automations of these 4 settings</td><td>these 4 settings to their defaults</td></tr>
 <tr><td><b><kbd>GLOBAL</kbd></b></td><td>the last knob turned goes back to its default</td><td>all of <kbd>GLOBAL</kbd>'s automations</td><td><kbd>GLOBAL</kbd>'s settings to zero (the notes stay; <kbd>SCALE</kbd>, <kbd>NOTE</kbd> and <kbd>TEMPO</kbd> go back to what they were when the song was opened)</td></tr>
+<tr><td><b><kbd>SET</kbd></b> (<kbd>F4</kbd>)</td><td>removes the place (the song is kept); passage window and <kbd>F7</kbd>: the last knob turned</td><td>the place's automations (<kbd>F7</kbd>: all 4 of the whole set)</td><td>clears the set (the songs are kept)</td></tr>
 <tr><td><b>Lists</b> (songs, sounds, recordings)</td><td>deletes what is chosen, after a question</td><td></td><td>the same as once</td></tr>
 <tr><td><b>Lists of instruments and kits</b> (<kbd>F8</kbd>)</td><td>nothing</td><td>nothing</td><td>nothing</td></tr>
 </tbody></table></div>

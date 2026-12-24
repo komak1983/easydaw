@@ -345,7 +345,7 @@ At the bottom of `GLOBAL`, `GLOBAL AUTO` is like one more track, with its length
 
 ## 7. SONGS: the SD card
 
-- **`F4`: the songs** (at the bottom, two tabs, `SONGS` and `TAKES`, one above each key under the screen): 64 places (4 banks of 16, like the `STEP` keys). `STEP` or `OK` opens a song (the current one is kept; during playback this would stop the music: press twice), the arrows go through the banks.
+- **`F4`: the songs** (at the bottom, three tabs, `SONGS`, `SET` and `TAKES`; the two keys under the screen go from one to the other): 64 places (4 banks of 16, like the `STEP` keys). `STEP` or `OK` opens a song (the current one is kept; during playback this would stop the music: press twice), the arrows go through the banks.
 - **When the card is written**: never during playback, unless you are recording straight to it (`SONG`, or `FUNC + REC`). A sound recorded while playing waits in memory (`SAVED AT STOP`); `STOP`, or changing songs, writes everything. After `STOP`, `STOP: SONG SAVED` says it is done (`SAVING...`: not yet, wait before switching off); nothing is shown if nothing changed. Changing songs only opens the other one once everything is written; if the card refuses, `NOT SAVED: AGAIN`: the song stays, pressing again opens the other one anyway (what is not written is lost).
 - **After a sudden stop** of the app, as long as the unit stayed on: open EasyDAW again, it offers to recover the song (`SUDDEN STOP`, `RECOVER THE SONG ?`), even what was not written yet. `OK` = yes: it comes back in a free place, the one on the card does not change. `CLR` = no. A unit that was switched off has forgotten everything since the last `STOP`.
 - **Your favourites**: `VALUE` turned on a song gives it an icon (star, heart, flame, bolt, smile, or none), shown in its box.
@@ -369,11 +369,46 @@ At the bottom of `GLOBAL`, `GLOBAL AUTO` is like one more track, with its length
   - WAV mono or stereo, 16 or 24 bits, 44.1 or 48 kHz, short or long. Each sound is played from start to end.
   - Files that are all the same length follow the tempo (the one written in the folder's name, such as `JAM 100BPM`, otherwise the song's); of different lengths, they do not. `FOLLOW BPM` changes that pad by pad.
 - **What comes out, live**: `FUNC + REC` (from the track's screen, `GLOBAL` or `F8`), then `PLAY` starts recording, `STOP` ends it (3 minutes at most). The files are in `F4`, `TAKES` tab.
-- **`F4`, then the key under the `TAKES` tab: the recordings** (WAV): `▲ / ▼` choose, `OK` listen, knob A = from which second, VALUE turned = its icon (as for a song), VALUE pressed = rename, a `TRK 5-7` = load it on that track (LOOPER: then touch a pad).
+- **`F4`, `TAKES` tab: the recordings** (WAV): `▲ / ▼` choose, `OK` listen, knob A = from which second, VALUE turned = its icon (as for a song), VALUE pressed = rename, a `TRK 5-7` = load it on that track (LOOPER: then touch a pad).
 - **Undo / redo**: `FUNC + CLR` undoes, `FUNC + OK` redoes (10 times). Each undo acts in the block where you made the change; if it is not the one you hear, the screen says which.
 - In the lists (songs, sounds, recordings), **`CLR`** deletes what is chosen, always after a question.
 - When a question is on the screen, `OK` = yes, another key = no; `STOP` says no and stops the music.
 - `PLAY` and `STOP` do not change the screen (they only leave the microphone recording).
+
+### Songs in a row: the SET
+
+`F4`, `SET` tab: **songs played one after the other**, each in a place, with no gap between them. They can have different instruments, sounds and tempos. Four sets, `A` to `D` (`VALUE`, music stopped), of 64 places at most (16 a page). Each set has its **folder**, to prepare its songs ahead: the bank of 16 with the same letter (`SET A`: 1 to 16); a place can still take a song from anywhere.
+
+**Filling it**
+
+| Gesture | What it does |
+|---|---|
+| `STEP 1-16`, arrows | choose a place |
+| `A` **SONG** | which one, with its tempo; while it turns, the folder is shown |
+| `B` **X** | how many times in a row (1 to 16); on the empty place after the last one: `END: STOP` or `END: LOOPED` |
+| `C` **PASSAGE** | how it gives way to the next one |
+| `D` **LENGTH** | how long that passage lasts: half a bar, 1, 2 or 4 bars |
+| `STEP` held + `TRK` or pads 1-4 | a track or a block cut at that place only: the song itself does not change |
+| `FUNC + ▲ / ▼`, `FUNC + ◀ / ▶` | copy, paste the place; duplicate it beside |
+| `CLR` | once: removes the place (the song is kept); twice: its automations; held: clears the set. `FUNC + CLR` undoes |
+
+**Going into a song**: `OK` opens the place's song, to edit it as usual, block by block and bar by bar; `F4` goes back up to the set. During playback it loops as long as you are in it, then the set goes on at the end of its round. `OK` on an empty place starts a new song in the set's folder, at the tempo of the one before. A song used in several places changes everywhere.
+
+**Playing**: `PLAY` starts from the chosen place. `STEP` jumps to another place, at the end of the current round. `STOP` stops and writes everything to the card; `STOP` again goes back to the start. Before the first start, the songs are loaded into memory (`LOADING %`).
+
+**The passage**: pressing `A`, `B`, `C` or `D` opens its window: on the left the song's last bar, on the right the next one's first. `PLAY` plays only that spot, looped, so that you can set it by ear.
+
+| In the window | What it does |
+|---|---|
+| `A` **PASSAGE** | `CLEAN`: everything stops at once, echoes too; `TAIL`: the echoes and the reverb go on over the next one; `FILTER`: the sound closes little by little; `DUB`: the end goes off in echoes; `FADE`: the volume goes down to zero |
+| `B` **LENGTH** | over how long |
+| `C` **END VOL**, `D` **START VOL** | how far the volume goes down before the change; where the next one starts from |
+| `◀ / ▶` then `TRK` | choose the end or the start, and cut a track there during the passage |
+| `▲ / ▼` | the passage before, the one after |
+
+The two songs never play at the same time (the unit could not keep up): at the change, only the first one's echoes and reverb remain.
+
+**The set's automations**: `F7`, then `REC` and turn `A` to `D`: **VOLUME**, **FILTER**, **DUB**, **TEMPO** (from -60 to +60 BPM around the song's tempo). VOLUME and TEMPO stay where you leave them from one place to the next; FILTER and DUB go back to each song's own setting.
 
 ---
 
@@ -388,6 +423,7 @@ The same rule everywhere: **once** = what is chosen, at once; **twice** = the au
 | **The track's screen** | the note chosen with `◀ / ▶`, otherwise the chosen row (bar and page shown) | the whole track's automations (the notes keep their pitch, length and velocity) | all the notes of the bar shown |
 | **4 settings shown** (group A-D, pencil `F8`, a voice's page) | the last knob turned goes back to its default | the automations of these 4 settings | these 4 settings to their defaults |
 | **`GLOBAL`** | the last knob turned goes back to its default | all of `GLOBAL`'s automations | `GLOBAL`'s settings to zero (the notes stay; `SCALE`, `NOTE` and `TEMPO` go back to what they were when the song was opened) |
+| **`SET`** (`F4`) | removes the place (the song is kept); passage window and `F7`: the last knob turned | the place's automations; passage window: that whole passage to its default | clears the set (the songs are kept) |
 | **Lists** (songs, sounds, recordings) | deletes what is chosen, after a question | | the same as once |
 | **Lists of instruments and kits** (`F8`) | nothing | nothing | nothing |
 
@@ -484,7 +520,7 @@ With the music stopped, hold `F4`: EasyDAW becomes very simple, for a child or f
 | `FUNC` | the screen's `FUNC` shortcuts | + a key: its shortcut | |
 | `REC` | record the pads and knobs; `F4`: export the song | a sound from the microphone | record what comes out (`PLAY` starts, `STOP` ends) |
 | `F3` | the help band, on or off | the manual for the screen | |
-| `F4` | the songs; `TAKES` tab: recordings and exports | | |
+| `F4` | the songs; `SET` tab: play them in a row; `TAKES` tab: recordings and exports | | |
 | `PLAY` | start; during playback: everything muted comes back | | tapped in time: the tempo |
 | `STOP` | stop, and write to the card | | |
 | `F7` | `GLOBAL`: the whole song | | |
@@ -496,7 +532,7 @@ With the music stopped, hold `F4`: EasyDAW becomes very simple, for a child or f
 | `CLR` | clear what is chosen; twice: the automations | the whole screen | undo |
 | `VALUE` | turned: the track's volume (`GLOBAL`: the length of the automations); pressed: the mix | | turned: the tempo |
 | `A` `B` `C` `D` | turned: 4 settings; pressed: open or close a group | that setting to its default | put the last setting turned there; held: the starting one |
-| `STEP 1-16` | add or remove the note; `F4`: open a song | set that note alone | |
+| `STEP 1-16` | add or remove the note; `F4`: open a song; `SET`: choose a place | set that note alone | |
 | `OCTAVE − / +` | the pads' octave and the page; drums: steps 17 to 64 | | |
 | `TRK 1-7` (upper row) | choose the track; again: its menus; `GLOBAL`: mute or not | solo (held again: the mutes from before); in a menu: leave it | |
 | The 8 pads (lower row) | play | + another key: [two-key gestures](#holding-one-key-and-touching-another) | |

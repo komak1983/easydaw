@@ -326,38 +326,53 @@ void MasterFx::process(float *left, float *right, uint32_t frames, float filter)
 }
 
 bool WideEcho::init() {
-    mid_ = new float[kLine];
-    side_ = new float[kLine];
-    if (!mid_ || !side_) return false;
-    for (uint32_t i = 0; i < kLine; i++) mid_[i] = side_[i] = 0.0f;
+    for (float *&l : line_) {
+        l = new float[kLine];
+        if (!l) return false;
+    }
+    rinse();
     return true;
 }
 
 void WideEcho::rinse() {
-    __builtin_memset(mid_, 0, kLine * sizeof(float)), __builtin_memset(side_, 0, kLine * sizeof(float));
-    now_ = -1.0f, st_[0] = st_[1] = was_l_ = was_r_ = 0.0f;
+    for (float *l : line_) __builtin_memset(l, 0, kLine * sizeof(float));
+    __builtin_memset(ring_, 0, sizeof ring_), __builtin_memset(tone_, 0, sizeof tone_);
+    now_ = -1.0f, low_[0] = low_[1] = was_l_ = was_r_ = 0.0f;
 }
 
 void WideEcho::process(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t frames) {
-    for (; frames > kRenderFrames; frames -= kRenderFrames, in_l += kRenderFrames, in_r += kRenderFrames,
-         out_l += kRenderFrames, out_r += kRenderFrames)
-        process(in_l, in_r, out_l, out_r, kRenderFrames);
+    constexpr uint32_t kMost = 128;
+    for (; frames > kMost; frames -= kMost, in_l += kMost, in_r += kMost, out_l += kMost, out_r += kMost) process(in_l, in_r, out_l, out_r, kMost);
+    constexpr uint32_t kHalf = kMost / 2, kMask = kLine - 1;
+    static_assert(kHalf < 113);                          // (the shortest diffuser, read before it is written)
     const uint32_t h = frames / 2;
     if (h == 0) return;
     if (now_ < 0.0f) now_ = want_;
     // A new time glides there over about a quarter second (a tape's pitch bend, no click).
     float to = now_ + (want_ - now_) * (float(h) * (1.0f / 6000.0f) < 1.0f ? float(h) * (1.0f / 6000.0f) : 1.0f);
-    to = to < 32.0f ? 32.0f : to > float(kLine - 4) ? float(kLine - 4) : to;
-    float dl[kRenderFrames / 2], dr[kRenderFrames / 2], wl[kRenderFrames / 2] = {}, wr[kRenderFrames / 2] = {};
+    to = to < float(kHalf + 4) ? float(kHalf + 4) : to > float(kLine - 4) ? float(kLine - 4) : to;
+    float dl[kHalf], dr[kHalf], in[kHalf], x[kLines][kHalf], melt[2][kHalf], wl[kHalf] = {}, wr[kHalf] = {};
     easydaw_halve(dl, in_l, h);
     easydaw_halve(dr, in_r, h);
-    // feedback 0.45, the side x -1.8 each repeat (ping-pong, wider), seeded by 0.25 of the mid; darker each time
-    static const float k[5] = {0.45f, 1.8f, 0.25f, 0.75f, 0.85f};
-    at_ = easydaw_wide_echo(dl, dr, wl, wr, h, mid_, side_, kLine - 1, at_, now_, (to - now_) / float(h), st_, k);
+    easydaw_echo_in(in, dl, dr, h, low_);
+    for (int l = 0; l < kLines; l++) easydaw_echo_read(x[l], line_[l], kMask, at_, now_, (to - now_) / float(h), h);
     now_ = to;
-    if (!(st_[0] - st_[0] == 0.0f && st_[1] - st_[1] == 0.0f)) {   // (the safety: never stuck)
-        st_[0] = st_[1] = 0.0f;
-        for (uint32_t i = 0; i < kLine; i++) mid_[i] = side_[i] = 0.0f;
+    easydaw_echo_tone(x[0], x[1], wl, wr, h, tone_);
+    easydaw_echo_tone(x[2], x[3], wl, wr, h, tone_ + 2);
+    static constexpr uint32_t kLength[2][3] = {{113, 199, 337}, {131, 223, 307}};
+    for (int c = 0; c < 2; c++) {
+        __builtin_memcpy(melt[c], x[c], h * sizeof(float));
+        for (int p = 0; p < 3; p++) easydaw_echo_diffuse(melt[c], ring_[c][p], ring_[c][p], kRing - 1, at_, kLength[c][p], h);
+    }
+    // 0.47 of a repeat comes back, the side x -1.75 (ping-pong, wider), seeded by 0.25 of the mid; at each one 0.96 stays clean, 0.28 melts (0.96^2 + 0.28^2: 1)
+    static const float kClean[4] = {0.47f * 0.96f, 0.25f, -1.75f, 0.0f}, kMelted[4] = {0.47f, 0.25f, -1.75f, 0.47f * 0.28f};
+    easydaw_echo_write(line_[0], line_[1], kMask, at_, in, x[0], x[1], melt[0], melt[1], h, kClean);
+    enaga_clear(in, int(h));
+    easydaw_echo_write(line_[2], line_[3], kMask, at_, in, x[2], x[3], melt[0], melt[1], h, kMelted);
+    at_ = (at_ + h) & kMask;
+    const float sum = tone_[0] + tone_[1] + tone_[2] + tone_[3];
+    if (!(sum - sum == 0.0f)) {                          // (the safety: never stuck)
+        rinse();
         return;
     }
     float was[2] = {was_l_, was_r_};                  // each new sample, and halfway from the one before

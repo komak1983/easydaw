@@ -3454,7 +3454,7 @@ void every_check(Checks &t) {
             {kPiano, kPianoCymbalum, "cymbalum", -1}, {kPiano, kPianoBells, "bells", 0},
             {kPiano, kPianoMarimba, "marimba", -1}, {kPiano, kPianoKalimba, "kalimba", 523.3},
             {kPiano, kPianoGuitar, "guitar", 523.3},
-            {kPad, kPadPad, "pad", 0}, {kPad, kPadStrings, "strings", 0}, {kPad, kPadOrgan, "organ", 261.6},
+            {kPad, kPadPad, "pad", 0}, {kPad, kPadStrings, "strings", 0}, {kPad, kPadCello, "cello", 0}, {kPad, kPadOrgan, "organ", 261.6},
             {kPad, kPadChoir, "choir", 0}, {kPad, kPadFlute, "flute", 261.6}, {kPad, kPadClarinet, "clarinet", 523.3},
             {kPad, kPadOboe, "oboe", 261.6}, {kPad, kPadSax, "sax", 261.6},
         };
@@ -4029,6 +4029,14 @@ void every_check(Checks &t) {
             bool old = h.load_from(*song, &tempo, 0);
             for (int st = 0; st < 12; st++) old = old && h.master_movement(kMasterTranspose, st) == (st == 7 ? int(kNoMovement) : st - 8);
             t.check("HAUTEUR's movements of a version 35 song as they were", old);
+            // VIOLONCELLE came after CORDES (version 37): an older song's instruments stay the same.
+            g.set_kind(kBass, kPad), g.set_instrument(kBass, kPadChip), g.set_instrument(kPad, kPadStrings), g.set_instrument(kPiano, kPianoGuitar);
+            g.save_to(*song, 120);
+            song->instruments[kBass]--, song->version = kSongVersionV36;
+            bool same = h.load_from(*song, &tempo, 0) && h.instrument(kBass) == kPadChip && h.instrument(kPad) == kPadStrings && h.instrument(kPiano) == kPianoGuitar;
+            g.set_instrument(kPad, kPadOboe), g.save_to(*song, 120);
+            song->instruments[kBass]--, song->instruments[kPad]--, song->version = kSongVersionV36;
+            t.check("a version 36 song: its instruments as they were", same && h.load_from(*song, &tempo, 0) && h.instrument(kPad) == kPadOboe);
         }
         // Another note under a held chord: no click (an octave slid by jumps, five times the ringing's own steps).
         for (const auto &[from, to] : {std::pair<float, float>{130.81f, 523.25f}, {523.25f, 130.81f}, {130.81f, 261.63f}}) {

@@ -19,6 +19,7 @@ class Punch {
     void start(float attack_s, float more = 1.0f);
     float run(uint32_t n);
     void stop() { now_ = -1.0f; }
+    void ease() { top_ = held_, rise_ = 0; if (now_ < 0.0f) now_ = held_; }   // (slurred: no push)
 
   private:
     float top_ = 1.0f, held_ = 1.0f, now_ = -1.0f;
@@ -163,7 +164,7 @@ private:
 
 // The sustained instruments, made by synthesis, that the pad and piano tracks can choose (OK) besides their own:
 // winds, an organ, strings, a choir.
-enum Model : int { kFlute, kClarinet, kOboe, kSax, kOrgan, kStrings, kChoir, kModelCount };
+enum Model : int { kFlute, kClarinet, kOboe, kSax, kOrgan, kStrings, kChoir, kCello, kModelCount };
 
 class WindVoice {
 public:
@@ -179,6 +180,8 @@ public:
     void set_pitch(float ratio) { pitch_ = ratio; }   // PITCH (MIDI A D): the note bent, times as high (1: as played)
     // SOUFFLE (SYNTHESE D1, 0 to 1, 0 as made): more breath (the tubes' own noise; the others a breath added).
     void set_breath(float amount) { breath_next_ = amount < 0.0f ? 0.0f : amount > 1.0f ? 1.0f : amount; }
+    void set_tied(bool on) { tied_ = on; }                                             // (before start)
+    bool singing() const { return stage_ != kIdle && amp_ > 0.25f && age_ > 0.06f; }   // (the next note is slurred to it)
     // VOYELLE (SYNTHESE D2, 0 to 1) on the CHOEUR: its formants moved, A E I O U (0: A, as made). Once a block.
     void set_vowel(float v) { vowel_ = v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
     // The CHOEUR is made at 24 kHz (nothing of it above 10 kHz): frames of 24 kHz then, the caller's to bring to 48.
@@ -224,6 +227,15 @@ private:
     uint32_t envelope(float *amp, uint32_t frames);
     void blow(const float *amp, float *x, uint32_t n, float dt);
     void play(float *x, uint32_t n, float dt);
+    // The clarinet, the oboe, the sax: a reed that beats inside its tube (loops.ti.c). Each note has its own breath, reed and
+    // tongue, drawn when it starts, and the breath is never quite still.
+    void beat(const float *amp, float *x, uint32_t n, float dt);
+    void bow(float *x, uint32_t n, float dt);  // the cello
+    bool beats() const { return bore_ && instrument_ >= kClarinet && instrument_ <= kSax; }
+    bool tied_ = false;
+    float own_[4] = {};                        // this note's: breath, reed, tongue, tuning (-1 to 1)
+    float wander_ = 0.0f, inv_ = 0.0f, dci_ = 0.0f, dco_ = 0.0f, wind_ = 0.0f, last_ = 0.0f, growl_ = 0.0f;
+    float body_[13] = {};                      // the cello's body: its bow's low-pass, its six hills (low, band)
 };
 
 }  // namespace easydaw

@@ -764,13 +764,57 @@ struct WindShape {
 };
 constexpr WindShape kWinds[kModelCount] = {
     {0.04f, 0.005f, 5.0f, 0.10f, 3.0f, 0.0f},      // flute: nearly a sine, breathy
-    {0.025f, 0.003f, 5.0f, 0.05f, 11.0f, 0.15f},   // clarinet: odd harmonics (a square), woody, the reed heard
-    {0.02f, 0.004f, 5.5f, 0.02f, 12.0f, 0.0f},     // oboe: a narrow pulse through its hills, nasal and bright
-    {0.012f, 0.007f, 5.5f, 0.05f, 9.0f, 1.0f},     // saxophone: a saw, opened by the breath, a little growl
+    {0.035f, 0.0f, 5.0f, 0.05f, 11.0f, 0.0f},      // clarinet: odd harmonics, woody, no vibrato
+    {0.03f, 0.0035f, 4.7f, 0.02f, 12.0f, 0.0f},    // oboe: a beating reed in its tube, nasal and bright
+    {0.025f, 0.006f, 4.6f, 0.05f, 16.0f, 0.3f},    // saxophone: brassy, a slow vibrato, a growl when blown hard
     {0.006f, 0.0015f, 6.5f, 0.0f, 20.0f, 0.15f},   // organ: four sines (drawbars), straight away
     {0.08f, 0.007f, 5.5f, 0.0f, 14.0f, 0.1f},      // strings: a cello, one bowed saw through its body (simon: not a pad)
     {0.18f, 0.0f, 5.0f, 0.01f, 9.0f, 0.0f},        // choir: three voices apart, sung (each its own vibrato)
+    {0.07f, 0.0f, 5.4f, 0.0f, 14.0f, 0.0f},        // cello: bowed, through its body (its vibrato: bow())
 };
+// The reeds (WindVoice::beat), each fitted to a real one: its colour along the keys, its attack, its vibrato.
+struct Reed {
+    float scoop, settle;                // how far under the note a tongued one starts (in part of it), how long it takes (s)
+    float vibrato;                      // the breath's, over the pitch's
+    float shut, harder;                 // 1 / half the part of the turn it is open, and more of it with force
+    float soft, skew, edge;             // easydaw_beat's
+    float air, hiss, tongue;            // the breath's noise through the reed, beside it, times as much when tongued
+    float keep, loss, level, growl;
+    float late, swells;                 // the vibrato comes after (s); the breath grows into a held note (0 no, 1 yes)
+    float hills[11];                    // its body for easydaw_sing: glottis, breath, three hills' f, damping, level
+    float even[8];                      // dB, from C1, an octave a step: as loud all along the keys
+};
+constexpr Reed kReeds[3] = {
+    {0.008f, 0.035f, 0.03f, 9.0f, -2.0f, 0.8f, 1.0f, 0.0f, 0.22f, 0.02f, 6.0f, -0.97f, 0.1126f, 0.77f, 0.0f, 0.25f, 1.0f,   // clarinet
+     {0.686f, 0.0f, 0.0402f, 0.24f, 0.2142f, 0.536f, 1.059f, 0.1f, 0.536f * 0.1216f, 1.059f * 0.81f, 0.1f * 0.398f},
+     {26.0f, 26.0f, 25.0f, 19.0f, 19.4f, 15.8f, 11.9f, 16.9f}},
+    {0.012f, 0.035f, 0.13f, 4.01f, 3.0f, 0.268f, -1.0f, 0.525f, 0.05f, 0.003f, 5.0f, 0.468f, 0.425f, 2.4f, 0.0f, 0.25f, 0.0f,   // oboe
+     {0.4f, 0.0f, 0.12f, 0.2f, 0.391f, 0.2f, 0.478f, 0.1f, 0.2f * 0.009f, 0.478f * 1.288f, 0.1f * 0.696f},
+     {26.0f, 18.6f, 11.0f, 4.1f, -1.8f, -5.4f, -4.5f, 4.4f}},
+    {0.045f, 0.05f, 0.12f, 2.84f, 4.0f, 0.208f, 0.968f, 3.9f, 0.12f, 0.02f, 5.0f, 0.706f, 0.634f, 0.97f, 0.14f, 0.4f, 1.0f,   // sax
+     {0.0501f, 0.0f, 0.027f, 0.238f, 0.4005f, 0.2f, 0.4755f, 0.48f, 0.2f * 0.05f, 0.4755f * 0.0524f, 0.48f * 1.489f},
+     {26.0f, 26.0f, 23.5f, 19.8f, 13.3f, 9.1f, 4.4f, 3.9f}},
+};
+// The cello's level, dB, from C1, two semitones a step (its body's hills would make one note jump out of the next).
+constexpr float kCelloEven[44] = {-0.2f, -0.5f, -2.1f, -1.7f, -2.8f, -4.6f, -2.4f, -4.1f, -7.4f, -6.7f, -3.7f, -3.3f, -5.5f, -9.1f, -13.3f,
+                                  -12.0f, -6.5f, -2.3f, -3.7f, -9.5f, -7.7f, -10.1f, -4.2f, -2.2f, -0.6f, -0.1f, -1.9f, -4.1f, -6.2f, -7.5f,
+                                  -2.1f, 1.3f, -1.6f, -4.9f, -3.0f, -1.1f, -2.4f, -0.8f, 1.8f, 4.0f, 5.8f, 7.4f, 9.0f, 10.6f};
+// Its body's six hills (170 Hz to 2 kHz: 2 sin(pi f / 48000), damping, level), as easydaw_cello_body takes them.
+struct CelloBody {
+    float k[18];
+    constexpr CelloBody() : k{} {
+        constexpr float f[6] = {0.02225f, 0.03675f, 0.05103f, 0.12124f, 0.19366f, 0.26105f}, d[6] = {0.19416f, 0.13971f, 0.08463f, 0.19258f, 0.26397f, 0.27795f},
+                        a[6] = {1.0f, 0.3216f, -0.25846f, -0.44135f, -0.43829f, -0.25612f};
+        for (int i = 0; i < 6; i++) k[i] = f[i], k[6 + i] = 1.0f - f[i] * (d[i] + f[i]), k[12 + i] = a[i];
+    }
+};
+constexpr CelloBody kCelloBody;
+// A level table read at octaves from C1 times per (the notes between two steps in between), as a gain.
+EASYDAW_SMALL_CODE float even_level(const float *db, int count, float dt, float per) {
+    const float at = clamp(per * log2(dt * (kRate / 32.703f)), 0.0f, float(count - 1) - 0.001f);
+    const int o = int(at);
+    return exp(0.1151293f * (db[o] + (at - float(o)) * (db[o + 1] - db[o])));
+}
 }  // namespace
 
 EASYDAW_STEP_CODE void WindVoice::start(int model, float hz, float velocity, int32_t gate, float filter, float bright, float release,
@@ -782,37 +826,44 @@ EASYDAW_STEP_CODE void WindVoice::start(int model, float hz, float velocity, int
     velocity_ = velocity;
     gate_ = gate > 1 && half() ? (gate + 1) / 2 : gate;
     attack_step_ = 1.0f / (max_of(w.attack * clamp(attack, 0.05f, 16.0f), 0.004f) * rate_);
-    const float tail = instrument_ == kStrings ? 0.18f : instrument_ == kChoir ? 0.3f : instrument_ == kOrgan ? 0.03f
+    const float tail = instrument_ == kStrings || instrument_ == kCello ? 0.18f : instrument_ == kChoir ? 0.3f : instrument_ == kOrgan ? 0.03f
                      : instrument_ == kOboe || instrument_ == kSax ? 0.03f : 0.09f;   // (simon: sax, oboe let go sooner)
     punch_.start(1.0f / (attack_step_ * rate_), instrument_ == kSax ? 1.6f : 1.0f);   // (its tube fills slowly: more ahead)
     const float loose = release > 1.0f ? release * sqrt(release) : sqrt(release);   // (RELACHE past the middle: far, on every one; under: never cut dead)
+    // (slurred: no push, it takes over from the note before; the clarinet, the bow never push)
+    if ((beats() && tied_) || instrument_ == kClarinet || instrument_ == kCello) punch_.ease();
+    if (instrument_ == kOboe && tied_) attack_step_ *= 0.6f;
     release_keep_ = exp(-1.0f / (max_of(tail * clamp(loose, 0.1f, 16.0f), 0.008f) * rate_));
     cutoff_ = clamp(hz * w.cutoff * exp2(4.0f * (clamp(filter, 0.0f, 1.0f) - 0.7f)) * clamp(bright, 0.1f, 4.0f), 200.0f,
                     16000.0f);
     if (stage_ == kIdle) {
         phase_ = 0.0f;
         lp1_ = lp2_ = hp_ = 0.0f;
+        if (instrument_ == kCello) for (float &b : body_) b = 0.0f;
+        else if (instrument_ != kChoir) for (float &b : sing_) b = 0.0f;
         vowel_now_ = vowel_;                           // (the choir: on its vowel at once)
         if (bore_) {                                   // the tube empty
             enaga_clear(bore_, int(kBore)), enaga_clear(side_, int(kSide));   // (at every note after a silence: by TI's loop)
             reflect_lp_ = dc_in_ = dc_out_ = 0.0f;
+            dci_ = dco_ = wind_ = inv_ = last_ = 0.0f;
         }
     }
     breath_ = breath_next_;
     age_ = 0.0f;
-    if (bore_ && amp_ < 0.05f && (instrument_ == kFlute || instrument_ == kClarinet)) {
-        // The tube starts already in its note's own swing: a sine and a half in the flute, one push all along the clarinet.
-        // Grown out of the breath's noise, it settled one time in two on another of its swings (thinner, 6 dB softer).
+    if (bore_ && amp_ < 0.05f && instrument_ == kFlute) {
+        // The tube starts already in its note's own swing, a sine and a half. Grown out of the breath's noise, it settled one
+        // time in two on another of its swings (thinner, 6 dB softer).
         tune(dt_);
         const uint32_t len = uint32_t(bore_len_);
         constexpr float kStart = 0.8f;
-        const float turn = instrument_ == kFlute ? 1.5f / bore_len_ : 0.0f, from = instrument_ == kFlute ? 0.0f : 0.25f;
-        for (uint32_t i = 0; i <= len; i++) bore_[(at_ - 1 - i) & (kBore - 1)] += kStart * sin_turns(from + turn * float(i));
+        const float turn = 1.5f / bore_len_;
+        for (uint32_t i = 0; i <= len; i++) bore_[(at_ - 1 - i) & (kBore - 1)] += kStart * sin_turns(turn * float(i));
     }
-    if (bore_ && instrument_ == kSax && amp_ < 0.05f) {
-        // The tongue lets the reed go: a push already in the tube, so it speaks at once (simon: too slow for a sax),
-        // not grown out of the breath's noise.
-        for (uint32_t i = 0; i < 24; i++) bore_[(at_ - 1 - i) & (kBore - 1)] += 0.25f * sin_turns(float(i) * (1.0f / 48.0f));
+    if (beats() || instrument_ == kCello) {
+        for (float &o : own_) {
+            seed_ = seed_ * 1664525u + 1013904223u;
+            o = float(int32_t(seed_ >> 8) - (1 << 23)) * (1.0f / float(1 << 23));
+        }
     }
     stage_ = kAttack;
 }
@@ -826,31 +877,16 @@ bool WindVoice::init() {
     return true;
 }
 
-// The tube's lengths for the note (vibrato included): too low a note for it plays an octave up.
+// The flute's tube for the note (vibrato included): too low a note for it plays an octave up.
 void WindVoice::tune(float dt) {
     const float period = 1.0f / (dt > 1e-5f ? dt : 1e-5f);
-    float bore, side = 2.0f;
-    switch (instrument_) {
-    case kFlute:                                       // overblown: the bore a period and a half; the jet a third
-        bore = 1.5f * (period > 400.0f ? 0.5f * period : period);   // (a flute goes no lower than 120 Hz: an octave up)
-        // (its filter's and its jet's own delays: it played 40 cents sharp at C3, 12 at F4; measured, and made up for)
-        if (bore < 257.0f) bore -= 0.9f - 0.0035f * bore;   // (and flat above C5)
-        bore *= 1.0f + bore * (2.67e-5f + 2.8e-8f * bore);
-        while (bore > float(kBore - 2) || 0.32f * bore > float(kSide - 2)) bore *= 0.5f;
-        side = 0.32f * bore;
-        break;
-    case kClarinet:                                    // closed at the reed: half the period (odd harmonics); an octave up,
-        bore = 0.25f * period - 0.47f;                 // where a clarinet sings (simon: it sat too low)
-        while (bore > float(kBore - 2)) bore *= 0.5f;
-        break;
-    default: {                                         // oboe, sax: a cone, the reed partway along (all harmonics)
-        const float where = instrument_ == kOboe ? 0.4f : 0.2f, whole = period - 0.5f;
-        bore = (1.0f - where) * whole;
-        side = where * whole;
-        while (bore > float(kBore - 2) || side > float(kSide - 2)) { bore *= 0.5f; side *= 0.5f; }
-        break;
-    }
-    }
+    // Overblown: the bore a period and a half; the jet a third.
+    float bore = 1.5f * (period > 400.0f ? 0.5f * period : period);   // (a flute goes no lower than 120 Hz: an octave up)
+    // (its filter's and its jet's own delays: it played 40 cents sharp at C3, 12 at F4; measured, and made up for)
+    if (bore < 257.0f) bore -= 0.9f - 0.0035f * bore;   // (and flat above C5)
+    bore *= 1.0f + bore * (2.67e-5f + 2.8e-8f * bore);
+    while (bore > float(kBore - 2) || 0.32f * bore > float(kSide - 2)) bore *= 0.5f;
+    const float side = 0.32f * bore;
     bore_len_ = bore < 2.0f ? 2.0f : bore;
     side_len_ = side < 2.0f ? 2.0f : side;
 }
@@ -892,28 +928,76 @@ inline float within_one(float v) {
 }
 inline float below_one(float v) { return within_one(v); }
 
-// The blown tubes (after Cook's STK Flute, Clarinet, Saxofony): the breath, with its noise, goes through a jet or a
-// reed that answers the pressure coming back, so the noise is shaped by the note and melts in. The delay lines are
-// read between two frames, the same distance all the block (the vibrato moves once a block).
+// The flute's blown tube (after Cook's STK Flute): the breath, with its noise, goes through a jet that answers the pressure
+// coming back, so the noise is shaped by the note and melts in. The delay lines are read between two frames, the same
+// distance all the block (the vibrato moves once a block).
 void WindVoice::blow(const float *amp, float *x, uint32_t n, float dt) {
     tune(dt);
     float *const bore = bore_, *const side = side_;
     const uint32_t bi = uint32_t(bore_len_), si = uint32_t(side_len_);
     const float bf = 1.0f - (bore_len_ - float(bi)), sf = 1.0f - (side_len_ - float(si));
-    const float v = velocity_;
-    // (each needs enough to sound: a reed about 0.6, the flute's jet about 1)
-    // (oboe, sax pushed harder: they speak at once, simon; the clarinet a little too, its reed heard)
-    const float push = instrument_ == kFlute ? 1.1f + 0.2f * v : instrument_ == kOboe ? 0.78f + 0.1f * v
-                     : instrument_ == kSax ? 0.76f + 0.18f * v : 0.78f + 0.18f * v;
-    const float airy = (instrument_ == kFlute ? 0.15f * (1.0f + 1.2f * breath_) : 0.05f * (1.0f + 4.0f * breath_)) * (1.0f / float(1 << 23));
+    const float push = 1.1f + 0.2f * velocity_, airy = 0.15f * (1.0f + 1.2f * breath_) * (1.0f / float(1 << 23));   // (its jet needs about 1 to sound)
     static_assert(kBore == 2048 && kSide == 512, "loops.ti.c's tubes");
     easydaw_tube t = {bore, side, at_, side_at_, seed_, bi, si, bf, sf, push, airy, reflect_lp_, dc_in_, dc_out_};
     // (loops.ti.c, TI's cl6x: one sample after the other, the reads of the rings overlapped by its pipelining)
-    if (instrument_ == kFlute) easydaw_flute(amp, x, n, &t);
-    else if (instrument_ == kClarinet) easydaw_clarinet(amp, x, n, &t);
-    else easydaw_reed(amp, x, n, &t);
+    easydaw_flute(amp, x, n, &t);
     seed_ = t.seed, at_ = t.at, side_at_ = t.side_at;
     reflect_lp_ = t.refl, dc_in_ = t.dc_in, dc_out_ = t.dc_out;
+}
+
+// The clarinet, the oboe, the sax: the reed beats at the note's own pace inside the tube, so it is always in tune and settles on
+// one swing. The breath does the playing: the lips settle on a tongued note, the vibrato comes late and moves the force more
+// than the pitch, a held note swells a little.
+void WindVoice::beat(const float *amp, float *x, uint32_t n, float dt) {
+    const Reed &r = kReeds[instrument_ - kClarinet];
+    const bool closed = instrument_ == kClarinet;       // (closed at the reed: half the tube)
+    if (closed) dt *= 2.0f;                             // (an octave up, where a clarinet sings: simon, it sat too low)
+    const float vib = clamp((age_ - r.late) * 2.0f, 0.0f, 1.0f) * sin_turns(vibrato_);
+    seed_ = seed_ * 1664525u + 1013904223u;
+    wander_ += 0.02f * (float(int32_t(seed_ >> 8) - (1 << 23)) * (1.0f / float(1 << 23)) - wander_);
+    const float hit = tied_ ? 0.15f : 1.0f, own = 1.0f + 0.5f * own_[2];
+    const float tongue = 1.0f + r.tongue * hit * exp(-age_ * (1.0f / 0.02f)) * own, set = hit * exp(-age_ / r.settle);
+    dt = clamp(dt * (1.0f + 0.0013f * own_[3] + (closed ? 0.002f : 0.006f) * wander_ - r.scoop * set * own), 1e-5f, 0.4f);
+    float force = 1.0f + 0.06f * own_[0] + r.vibrato * vib + 0.6f * wander_;
+    if (r.swells > 0.0f) force += 0.18f * (1.0f + 0.7f * own_[0]) * (1.0f - exp(-age_ * 1.6f)) - 0.12f;
+    if (r.growl > 0.0f) {
+        growl_ = wrap(growl_ + float(n) * (1.0f / kRate) * (31.0f + 60.0f * wander_));
+        force += r.growl * clamp((velocity_ - 0.75f) * 4.0f, 0.0f, 1.0f) * sin_turns(growl_);
+    }
+    // The reed opens for a part of the turn, never under a few samples; a harder breath shuts it sooner: brighter.
+    const float turn = 1.0f / dt;
+    float inv = (r.shut + r.harder * (velocity_ - 0.7f)) * (1.0f + 0.07f * own_[1] + 0.8f * (force - 1.0f)) * (1.0f - 0.35f * set);
+    inv = clamp(inv, 2.0f, max_of(2.0f, 0.2f * turn));
+    const float from = inv_ > 0.0f ? inv_ : inv;
+    float len = (closed ? 0.5f : 1.0f) * turn - (1.0f - r.loss) / r.loss;   // (less its filter's delay)
+    while (len > float(kBore - 2)) len *= 0.5f;
+    if (len < 2.0f) len = 2.0f;
+    const uint32_t bi = uint32_t(len);
+    easydaw_beat t = {bore_, at_, seed_, bi, 1.0f - (len - float(bi)), phase_, dt, from, (inv - from) * (1.0f / float(n)), r.soft,
+                      force, (r.air + 0.8f * breath_) * tongue, r.hiss * tongue + 0.12f * breath_, r.keep, r.loss, r.skew,
+                      r.edge * (0.4f + 0.8f * velocity_), reflect_lp_, dci_, dco_, wind_, last_};
+    easydaw_reed_beat(amp, x, n, &t);
+    at_ = t.at, seed_ = t.seed, phase_ = t.p, inv_ = inv;
+    reflect_lp_ = t.refl, dci_ = t.dci, dco_ = t.dco, wind_ = t.wind, last_ = t.last;
+    easydaw_sing(x, n, sing_, &seed_, r.hills);
+    enaga_scale(x, int(n), r.level * even_level(r.even, 8, dt, 1.0f));
+}
+
+// The cello: a bowed string, Enaga's band-limited saw, through the six hills of its body (fitted to a real one); the hair bites
+// at the start of a stroke, the vibrato comes once the note is held.
+void WindVoice::bow(float *x, uint32_t n, float dt) {
+    seed_ = seed_ * 1664525u + 1013904223u;
+    wander_ += 0.02f * (float(int32_t(seed_ >> 8) - (1 << 23)) * (1.0f / float(1 << 23)) - wander_);
+    const float bite = tied_ ? 0.0f : exp(-age_ * 25.0f), vib = clamp((age_ - 0.2f) * 2.5f, 0.0f, 1.0f) * sin_turns(vibrato_);
+    dt = clamp(dt * (1.0f + 0.001f * own_[3] + 0.010f * wander_ + 0.0065f * vib), 1e-6f, 0.45f);
+    enaga_oscillator o;
+    enaga_clear(x, int(n));
+    enaga_oscillator_reset(&o, phase_);
+    enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SAW, dt, 1.0f / dt, 1.0f, 0.5f);
+    phase_ = wrap(phase_ + float(n) * dt);
+    const float hair = (0.03f + 0.35f * bite) * (1.0f / float(1 << 23)), string = clamp(0.45f + 0.7f * velocity_ - 0.3f * bite, 0.2f, 1.0f);
+    easydaw_cello_body(x, n, body_, &seed_, string, hair, kCelloBody.k);
+    enaga_scale(x, int(n), even_level(kCelloEven, 44, dt, 6.0f) * (1.0f + 1.2f * wander_ + 0.07f * vib + 0.15f * (1.0f - exp(-age_ * 2.0f))));
 }
 
 // The others, made of oscillators: the organ (four sines, turned by rotation: no sine per sample), the strings (two
@@ -926,21 +1010,6 @@ void WindVoice::play(float *x, uint32_t n, float dt) {
         float sc[2] = {sin_turns(p), cos_turns(p)};
         easydaw_organ(x, n, sc, r, q);                 // (loops.ti.c)
         p = wrap(p + float(n) * dt);
-        break;
-    }
-    case kOboe: {                                      // its double reed: a narrow pulse (an eighth of the turn), through the oboe's
-        // two hills (near 1.1 and 2.9 kHz: nasal). It was a tube, whose colour changed from one note to the next and from one
-        // hit to the next (its even harmonics up to 20 dB up or down).
-        constexpr float f1 = 0.1439f, f2 = 0.3773f;    // 2 sin(pi f / 48000)
-        const float d1 = clamp(dt, 1e-6f, 0.45f);
-        enaga_oscillator o;
-        enaga_clear(x, int(n));
-        enaga_oscillator_reset(&o, p);
-        enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_PULSE, d1, 1.0f / d1, clamp(0.0139f / d1, 1.0f, 5.0f), 0.17f);   // (the low notes, under both hills, brought up)
-        p = wrap(p + float(n) * d1);
-        float cs[5] = {f1_low_, f1_band_, f2_low_, f2_band_, breath_lp_};
-        easydaw_choir(x, n, cs, &seed_, f1, f2);       // (loops.ti.c: CORDES' two hills)
-        f1_low_ = cs[0], f1_band_ = cs[1], f2_low_ = cs[2], f2_band_ = cs[3], breath_lp_ = cs[4];
         break;
     }
     case kStrings: {                                   // a cello (simon: CORDES sounded a pad): one saw, Enaga's band-limited
@@ -1024,7 +1093,7 @@ void WindVoice::play(float *x, uint32_t n, float dt) {
     phase_ = p;
 }
 
-// A block: the level, the sound, then the tone (two low-passes, the sax opening with its level; a little drive; the
+// A block: the level, the sound, then the tone (two low-passes; a little drive; the
 // lows trimmed), each a short loop of its own.
 void WindVoice::render_body(float *out, uint32_t frames) {
     for (; frames > ENAGA_BLOCK_FRAMES; frames -= ENAGA_BLOCK_FRAMES, out += ENAGA_BLOCK_FRAMES)
@@ -1044,46 +1113,36 @@ void WindVoice::render_body(float *out, uint32_t frames) {
     const float dt = dt_ * (1.0f + depth * sin_turns(vibrato_)) * (1.0f + 0.02f * swing) * pitch_;   // (and PITCH)
     age_ += float(n) / rate_;
     vibrato_ = wrap(vibrato_ + float(n) * w.rate / rate_);
-    const bool blown = bore_ && instrument_ <= kSax && instrument_ != kOboe;
-    if (blown) {
-        if (instrument_ == kFlute || instrument_ == kClarinet) {
-            // Full breath from the first moment, the level made after (below): with the breath coming in slowly (ATTAQUE)
-            // the start above died away and the note went back to one swing or another.
-            float full[ENAGA_BLOCK_FRAMES];
-            for (uint32_t i = 0; i < n; i++) full[i] = 64.0f * amp[i];   // (held to 1 in the tube's loop)
-            blow(full, x, n, dt);
-        } else {
-            blow(amp, x, n, dt);
-        }
+    const bool blown = bore_ && instrument_ <= kSax;
+    if (beats()) {
+        beat(amp, x, n, dt);
+    } else if (blown) {
+        // Full breath from the first moment, the level made after (below): with the breath coming in slowly (ATTAQUE) the
+        // start above died away and the note went back to one swing or another.
+        float full[ENAGA_BLOCK_FRAMES];
+        for (uint32_t i = 0; i < n; i++) full[i] = 64.0f * amp[i];   // (held to 1 in the tube's loop)
+        blow(full, x, n, dt);
         phase_ = wrap(phase_ + float(n) * dt);
     } else {
-        play(x, n, dt);
+        if (instrument_ == kCello) bow(x, n, dt);
+        else play(x, n, dt);
         if (breath_ > 0.0f) {                          // SOUFFLE: a breath following the level, shaped by the filter below
             const float air = (half() ? 0.177f : 0.25f) * breath_ * (1.0f / float(1 << 23));
             easydaw_wind_breath(x, amp, n, &air_lp_, &seed_, air, half() ? 0.0975f : 0.05f);   // (loops.ti.c)
         }
     }
     const float g = 1.0f - exp(-6.2831853f * cutoff_ / rate_);
-    const float open0 = instrument_ == kSax ? 0.5f * g : g, open1 = instrument_ == kSax ? 0.5f * g * velocity_ : 0.0f;
-    if (open1 == 0.0f) {                               // (the same two low-passes, by Enaga's block function)
-        enaga_one_pole p1 = {lp1_}, p2 = {lp2_};
-        easydaw_one_pole(x, uint32_t(n), &p1.y, open0);
-        easydaw_one_pole(x, uint32_t(n), &p2.y, open0);
-        lp1_ = p1.y, lp2_ = p2.y;
-    } else {
-        float ls[2] = {lp1_, lp2_};
-        easydaw_open_lp(x, amp, n, ls, open0, open1);  // (loops.ti.c)
-        lp1_ = ls[0], lp2_ = ls[1];
-    }
+    easydaw_one_pole(x, uint32_t(n), &lp1_, g);
+    easydaw_one_pole(x, uint32_t(n), &lp2_, g);
     if (w.drive > 0.0f) {
         enaga_soft_clip_buffer(x, int(n), 1.0f + 2.0f * w.drive);
         enaga_scale(x, int(n), 1.0f / (1.0f + 0.6f * w.drive));
     }
     // (a blown tube makes its own swell: the envelope only fades its very end)
     // (the level glides across the block: played again at another force while it sounds, it jumped: a click)
-    const float own = instrument_ == kChoir ? 1.6f : instrument_ == kStrings ? 1.4f : 1.0f;   // (CHOEUR, CORDES as loud as the others; the choir 2.2 before its soft hills: it clipped in chords)
+    const float own = instrument_ == kChoir ? 1.6f : instrument_ == kStrings || instrument_ == kCello ? 1.4f : instrument_ == kClarinet ? 0.76f : instrument_ == kOboe ? 0.88f : 1.0f;   // (CHOEUR, CORDES as loud as the others; the choir 2.2 before its soft hills: it clipped in chords)
     const float punch = punch_.run(half() ? 2 * n : n);
-    const float level = 0.2f * own * velocity_ * (1.0f + 0.25f * swing) * punch, swell = instrument_ == kFlute || instrument_ == kClarinet ? 1.2f : blown ? 4.0f : 1.0f, top = blown ? 1.0f : 2.0f;
+    const float level = 0.2f * own * velocity_ * (1.0f + 0.25f * swing) * punch, swell = beats() ? 2.5f : blown ? 1.2f : 1.0f, top = blown ? 1.0f : 2.0f;
     float lv = level_ >= 0.0f ? level_ : level;
     const float dl = (level - lv) / float(n > 0 ? n : 1);
     float hs[2] = {hp_, lv};

@@ -326,7 +326,7 @@ constexpr int key_shift(int key) { return key <= 6 ? key : key - 12; }
 enum DrumKit : int { kKitElectro, kKitTechno, kKitBip, kKitAnalog, kKitPercussion, kKitNature, kKitCount };
 enum BassModel : int { kBassSynth, kBassAcid, kBassSoft, kBassPluck, kBassUpright, kBassTuba, kBassChip, kBassModelCount };   // (8B BASSE: last in the lists)
 // The piano track (TRK 3): what is struck, a short attack; the pad track (TRK 4): what is held, a long one.
-enum PadModel : int { kPadPad, kPadStrings, kPadOrgan, kPadChoir, kPadFlute, kPadClarinet, kPadOboe, kPadSax, kPadChip, kPadModelCount };   // (8 BITS last)
+enum PadModel : int { kPadPad, kPadStrings, kPadCello, kPadOrgan, kPadChoir, kPadFlute, kPadClarinet, kPadOboe, kPadSax, kPadChip, kPadModelCount };   // (8 BITS last)
 enum PianoModel : int { kPianoAcoustic, kPianoRhodes, kPianoCymbalum, kPianoBells, kPianoMarimba, kPianoKalimba, kPianoGuitar, kPianoChip, kPianoModelCount };   // (8B PIANO last)
 // Before version 14 the piano's were RHODES, CLOCHES, MARIMBA, KALIMBA: where they are now.
 constexpr int kPianoBefore14[4] = {kPianoRhodes, kPianoBells, kPianoMarimba, kPianoKalimba};
@@ -622,7 +622,8 @@ struct SongV15 {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 36;   // 36: DUREE in steps added or taken off, NOTE PEIGNE an octave each way (to_v36)
+constexpr uint32_t kSongVersion = 37;   // 37: VIOLONCELLE after CORDES (to_v37)
+constexpr uint32_t kSongVersionV36 = 36;   // 36: DUREE in steps added or taken off, NOTE PEIGNE an octave each way (to_v36)
 constexpr uint32_t kSongVersionV35 = 35;   // 35: TPS DELAI free, on DUB's times (to_v35)
 constexpr uint32_t kSongVersionV34 = 34;   // 34: the octave pages (to_v34)
 constexpr uint32_t kSongVersionV33 = 33;   // 33: DUB a time (0 off, the beat's times named on the way: to_v33)

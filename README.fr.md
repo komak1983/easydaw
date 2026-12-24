@@ -26,16 +26,16 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 
 **La batterie** (TRK 1) est modélisée, à la façon des boîtes à rythmes analogiques : un corps, du bruit, un clic d'attaque et des résonances. Il y a 6 kits de 8 sons, et chaque pad peut aussi prendre un son enregistré. `VARIATION` rend les coups un peu différents les uns des autres, et `ANNEAU` donne une note à n'importe lequel, de la cloche au robot.
 
-**Les instruments** (TRK 2 à 4) sont au nombre de 24, au choix sur chaque piste. Ils sont calculés en direct, avec plusieurs méthodes :
+**Les instruments** (TRK 2 à 4) sont au nombre de 25, au choix sur chaque piste. Ils sont calculés en direct, avec plusieurs méthodes :
 
 | Méthode | Instruments |
 |---|---|
 | Corde modélisée | `GUITARE` (doigt, médiator ou archet), `CYMBALUM` (deux cordes frappées par note), `CONTREBAS` (pizzicato ou archet) |
-| Tube modélisé | `FLUTE`, `CLARINET`, `SAXO` |
+| Tube modélisé | `FLUTE`, `CLARINET`, `HAUTBOIS`, `SAXO` |
 | Résonances d'un objet frappé | `PIANO`, `MARIMBA`, `KALIMBA`, `METAL` (de la lame de xylophone à la cloche et à la plaque) |
 | Voix, par filtres de voyelles | `CHOEUR` (A, E, I, O, U) |
 | FM | `RHODES` |
-| Synthèse classique | `BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `TUBA`, `NAPPE`, `CORDES`, `ORGUE`, `HAUTBOIS` |
+| Synthèse classique | `BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `TUBA`, `NAPPE`, `CORDES`, `VIOLONCEL`, `ORGUE` |
 | 8 bits | `8B BASSE`, `8B PIANO`, `8B NAPPE` |
 
 **Les effets** sont les mêmes sur les 7 pistes : filtre, espace, dynamique et plusieurs sortes de distorsion qui gardent les graves propres. Quand on tourne un réglage, un dessin montre ce qu'il fait.

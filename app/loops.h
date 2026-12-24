@@ -138,8 +138,22 @@ typedef struct {
     float bf, sf, push, airy, refl, dc_in, dc_out;
 } easydaw_tube;
 void easydaw_flute(const float *amp, float *x, uint32_t n, easydaw_tube *t);
-void easydaw_clarinet(const float *amp, float *x, uint32_t n, easydaw_tube *t);
-void easydaw_reed(const float *amp, float *x, uint32_t n, easydaw_tube *t);   // oboe, sax
+
+// The clarinet, the oboe, the sax: a reed that beats at the note's own pace (an oscillator) inside the tube's loop. It lets the
+// breath in while it is open, less when the tube pushes back, so the sound always settles on the same swing, in tune.
+typedef struct {
+    float *bore;
+    uint32_t at, seed, bi;
+    float bf;                       // the tube: read bi samples back, between two
+    float p, dt;                    // the reed's turn
+    float inv, dinv, soft;          // 1 / half its opening (gliding), how much the tube's pressure opens it
+    float push, air, hiss;          // the breath, its noise (through the reed), the noise beside it
+    float keep, loss;               // the tube: what comes back (negative: closed at the reed, odd harmonics), its low-pass
+    float skew;                     // it shuts faster than it opens (0 to 1)
+    float edge;                     // the highs a tube throws out better
+    float refl, dci, dco, wind, last;   // state: the loss, the loop's DC trap, the noise's low-pass, the sample before
+} easydaw_beat;
+void easydaw_reed_beat(const float *amp, float *x, uint32_t n, easydaw_beat *t);
 
 // An envelope's stage written to o: a = min(a mul + add, 1). The new a.
 float easydaw_env_curve(float *o, uint32_t n, float a, float mul, float add);
@@ -153,10 +167,10 @@ void easydaw_pitch_diffs(const float *lo, uint32_t win, float *d, uint32_t count
 // three formants. state: g l1 b1 l2 b2 l3 b3; seed. k: glot, air, f1 f2 f3 (2 sin(pi f / rate)), d1 d2 d3 (damping),
 // a1 a2 a3 (each formant's level, its damping included: its peak at that level).
 void easydaw_sing(float *x, uint32_t n, float *state, uint32_t *seed, const float *k);
+// The cello's body: the same with six hills. state: g, then l b of each. k: f1-f6, c1-c6 (1 - f d - f f), a1-a6.
+void easydaw_cello_body(float *x, uint32_t n, float *state, uint32_t *seed, float glot, float air, const float *k);
 // SOUFFLE on the winds: breath less its lows, following the level (amp, at most 1). state: lp; seed.
 void easydaw_wind_breath(float *x, const float *amp, uint32_t n, float *lp, uint32_t *seed, float air, float low);
-// The sax: two low-passes opening with its level (open0 + open1 amp). state: l1 l2.
-void easydaw_open_lp(float *x, const float *amp, uint32_t n, float *state, float open0, float open1);
 // The winds' end: the lows trimmed (0.004), times min(swell amp, top) and a gliding level, added. state: hp lv.
 void easydaw_wind_out(float *out, const float *x, const float *amp, uint32_t n, float *state, float swell, float top,
                       float dl, float dc);

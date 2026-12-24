@@ -13,7 +13,7 @@ const Named kNamed[] = {
     {"> REVERB", kPicReverb}, {"> DELAI", kPicDelay}, {"TPS DELAI", kPicDelay}, {"FLANGER", kPicFlanger}, {"LARGEUR", kPicWidth}, {"DISTO", kPicDisto},
     {"DISTO SON", kPicDisto}, {"DISTO OSC", kPicDisto}, {"SATURATION", kPicDisto}, {"ECRASE", kPicCrush}, {"TRITURE", kPicCrush},
     {"LOFI", kPicLofi}, {"CRUNCH", kPicCrunch}, {"CRUNCH SON", kPicCrunch}, {"FILTRE", kPicFilter},
-    {"RESO", kPicReso}, {"RESONANCE", kPicReso}, {"ENVELOPPE", kPicEnv}, {"WAH", kPicEnv}, {"TYPE", kPicType}, {"COMPRESSE", kPicComp},
+    {"COUPURE", kPicFilter}, {"RESO", kPicReso}, {"RESONANCE", kPicReso}, {"ENVELOPPE", kPicEnv}, {"WAH", kPicEnv}, {"TYPE", kPicType}, {"COMPRESSE", kPicComp},
     {"COMPRESS", kPicComp}, {"POMPE", kPicPump}, {"PUNCH", kPicPunch}, {"HACHE", kPicChop}, {"AUTOPAN", kPicPan},
     {"VIBRATO", kPicVibrato}, {"VAGUE", kPicVibrato}, {"TREMOLO", kPicTremolo}, {"OCTAVE", kPicOctave}, {"OCTAVE +", kPicOctave}, {"BITS", kPicCrush}, {"ECHANT", kPicCrunch}, {"FLOU", kPicBlur},
     {"ATTAQUE", kPicAttack}, {"RELACHE", kPicRelease}, {"REV TAILLE", kPicRoom}, {"DUB", kPicDub}, {"PEIGNE", kPicComb},

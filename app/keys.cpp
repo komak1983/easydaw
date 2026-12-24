@@ -155,15 +155,17 @@ void PadVoice::render_body(float *out, uint32_t frames) {
 // PLATE no foundry tunes. DURETE and MARTEAU: the mallet, felt to steel (which modes it can wake, by their own frequency).
 // Its modes' powers add up to the same whatever the shape and the mallet: the knobs change the tone, not the level.
 EASYDAW_STEP_CODE void PianoVoice::metal(float hz, float velocity, float length, float bright) {
-    static constexpr float kPlace[4][kResonators] = {{1.0f, 1.0016f, 2.0f, 4.0f, 4.012f, 10.0f, 0.5f},
+    constexpr int kModes = kResonators - 1;
+    res_level_[kModes] = 0.0f;                         // (the PIANO's case: none here)
+    static constexpr float kPlace[4][kModes] = {{1.0f, 1.0016f, 2.0f, 4.0f, 4.012f, 10.0f, 0.5f},
                                                      {1.0f, 1.21f, 2.0f, 2.99f, 4.17f, 5.54f, 0.617f},
                                                      {1.0f, 1.19f, 2.0f, 2.005f, 3.0f, 4.1f, 0.5f},
                                                      {1.0f, 1.34f, 1.87f, 2.81f, 3.93f, 5.37f, 0.41f}};
-    static constexpr float kLoud[4][kResonators] = {{1.0f, 0.45f, 0.05f, 0.75f, 0.3f, 0.9f, 0.0f},
+    static constexpr float kLoud[4][kModes] = {{1.0f, 0.45f, 0.05f, 0.75f, 0.3f, 0.9f, 0.0f},
                                                     {0.7f, 0.1f, 1.0f, 0.85f, 0.8f, 0.7f, 0.12f},
                                                     {0.8f, 0.55f, 0.75f, 0.45f, 0.6f, 0.6f, 0.5f},
                                                     {0.8f, 0.7f, 0.75f, 0.8f, 0.8f, 0.8f, 0.5f}};
-    static constexpr float kRing[4][kResonators] = {{1.0f, 0.9f, 0.6f, 0.45f, 0.45f, 0.2f, 1.0f},
+    static constexpr float kRing[4][kModes] = {{1.0f, 0.9f, 0.6f, 0.45f, 0.45f, 0.2f, 1.0f},
                                                     {1.3f, 0.9f, 1.0f, 0.75f, 0.5f, 0.3f, 1.2f},
                                                     {0.8f, 0.9f, 0.5f, 0.5f, 0.3f, 0.2f, 1.6f},
                                                     {1.0f, 0.9f, 0.9f, 0.8f, 0.7f, 0.6f, 1.2f}};
@@ -174,8 +176,8 @@ EASYDAW_STEP_CODE void PianoVoice::metal(float hz, float velocity, float length,
     const float open = 1.0f / (1000.0f * (0.4f + velocity) * bright * sqrt(bright));   // 1 / the mallet's corner (Hz): DURETE (MARTEAU: the knock alone, below)
     decay_keep_ = keep(30.0f);                         // (the modes fade on their own)
     release_keep_ = keep(clamp(0.7f * length, 0.05f, 4.0f));   // let go, metal rings on (RELACHE, DECLIN: longer)
-    float level[kResonators], power = 0.0f;
-    for (int n = 0; n < kResonators; n++) {
+    float level[kModes], power = 0.0f;
+    for (int n = 0; n < kModes; n++) {
         const float ratio = kPlace[s][n] + (kPlace[s + 1][n] - kPlace[s][n]) * f, turns = dt_ * ratio, high = hz * ratio * open;
         level[n] = turns < 0.45f ? (kLoud[s][n] + (kLoud[s + 1][n] - kLoud[s][n]) * f) / (1.0f + high * high) : 0.0f;
         power += level[n] * level[n];
@@ -188,7 +190,7 @@ EASYDAW_STEP_CODE void PianoVoice::metal(float hz, float velocity, float length,
         res_block_[n] = fall;
     }
     const float even = power > 1e-9f ? 1.0f / sqrt(power) : 0.0f;
-    for (int n = 0; n < kResonators; n++) {
+    for (int n = 0; n < kModes; n++) {
         const float l = level[n] * even;
         res_y2_[n] = 0.0f;
         res_y1_[n] = l * res_r_[n] * sin_turns(res_turns_[n]);
@@ -247,13 +249,37 @@ EASYDAW_STEP_CODE void PianoVoice::course(float hz, float velocity, float length
     hammer_ = 0.03f * velocity * (1.0f + 6.0f * mallet_ * mallet_), hammer_lp_ = 0.0f;
 }
 
+namespace {
+// The PIANO's strings, measured on a real grand, note by note (C1 to C7, an octave a row): each partial's level at the hit (dB) and
+// how fast it dies (dB a second).
+constexpr float kGrandLevel[7][13] = {
+    {-25.0f, -6.0f, -6.0f, -13.0f, -12.0f, -11.0f, -11.0f, -20.0f, -21.0f, -15.0f, -16.0f, -17.0f, -17.0f},
+    {-13.0f, -6.0f, -10.0f, -14.0f, -14.0f, -14.0f, -16.0f, -27.0f, -20.0f, -16.0f, -17.0f, -21.0f, -20.0f},
+    {-7.0f, -8.0f, -9.0f, -13.0f, -17.0f, -19.0f, -18.0f, -26.0f, -20.0f, -20.0f, -22.0f, -21.0f, -27.0f},
+    {-4.0f, -8.0f, -12.0f, -15.0f, -18.0f, -21.0f, -20.0f, -28.0f, -24.0f, -28.0f, -31.0f, -28.0f, -32.0f},
+    {-2.0f, -11.0f, -14.0f, -20.0f, -25.0f, -26.0f, -29.0f, -35.0f, -42.0f, -42.0f, -46.0f, -46.0f, -43.0f},
+    {-0.0f, -17.0f, -25.0f, -30.0f, -39.0f, -41.0f, -45.0f, -45.0f, -50.0f, -62.0f, -75.0f, -75.0f, -75.0f},
+    {-0.0f, -24.0f, -39.0f, -45.0f, -60.0f, -75.0f, -75.0f, -75.0f, -75.0f, -75.0f, -75.0f, -75.0f, -75.0f}};
+constexpr float kGrandFall[7][13] = {
+    {2.9f, 4.0f, 3.7f, 2.1f, 3.3f, 2.8f, 6.8f, 3.8f, 7.8f, 4.7f, 2.6f, 5.2f, 4.5f},
+    {2.6f, 3.4f, 3.2f, 3.6f, 4.5f, 4.0f, 5.0f, 4.1f, 4.6f, 5.9f, 3.7f, 4.0f, 4.3f},
+    {4.1f, 4.1f, 4.6f, 5.9f, 6.6f, 5.1f, 5.1f, 6.5f, 6.7f, 7.4f, 6.1f, 6.9f, 6.6f},
+    {4.9f, 5.8f, 6.4f, 7.5f, 8.0f, 7.0f, 8.0f, 11.9f, 12.4f, 12.4f, 11.3f, 14.8f, 16.1f},
+    {6.1f, 8.9f, 11.8f, 14.2f, 16.5f, 20.3f, 21.4f, 27.7f, 27.7f, 32.5f, 47.5f, 53.9f, 50.6f},
+    {11.0f, 17.4f, 31.4f, 46.0f, 54.1f, 64.9f, 87.9f, 62.9f, 112.3f, 60.7f, 103.8f, 112.6f, 121.3f},
+    {23.0f, 54.2f, 116.3f, 212.7f, 250.0f, 250.0f, 250.0f, 250.0f, 250.0f, 250.0f, 250.0f, 250.0f, 250.0f}};
+// How much brighter a harder hit is (dB an octave, from a hit of 0 to 1), and the whole's level along the keys (dB).
+constexpr float kGrandTouch[7] = {1.0f, 1.5f, 3.0f, 8.0f, 14.0f, 9.0f, 7.0f};
+constexpr float kGrandEven[7] = {5.1f, 5.3f, 4.6f, 3.7f, 2.3f, 1.5f, 2.0f};
+}  // namespace
+
 EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate, float filter, float length, float bright, int model) {
     // Each: the modulator's ratio, the tine's, how long it rings (times), the bark (times), how fast they fade.
     // kind 1: an acoustic piano (partials, two strings, the hammer); 8: a cymbalum (two strings struck).
     struct Model { float ratio, tine_ratio, length, bark, index_s, floor, tine, tine_s; int kind; };
     static constexpr Model kModels[8] = {
         {1.0f, 14.0f, 1.0f, 1.0f, 0.35f, 0.25f, 0.0f, 0.025f, 1},     // an acoustic piano
-        {1.0f, 14.0f, 1.0f, 1.0f, 0.35f, 0.25f, 0.35f, 0.025f, 0},    // the Rhodes
+        {1.0f, 14.0f, 1.2f, 1.0f, 0.9f, 0.035f, 0.14f, 0.014f, 0},    // the Rhodes: nearly a sine, its bark only when hit hard (a real 1976 one)
         {1.0f, 1.0f, 1.0f, 1.0f, 0.1f, 0.0f, 0.0f, 0.01f, 8},         // a cymbalum: a course of strings struck by a mallet (course())
         {1.0f, 1.0f, 1.8f, 1.0f, 0.35f, 0.25f, 0.0f, 0.025f, 6},      // METAL: struck metal (metal()), long
         {1.0f, 1.0f, 0.5f, 0.5f, 0.05f, 0.0f, 0.0f, 0.05f, 6},        // a marimba: a wooden bar's modes, short
@@ -293,12 +319,12 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
     attack_ = true;
     offset_ = amp_ > 1e-4f ? last_ : 0.0f;   // still sounding: from where it was, not from a jump
     dac_ = ChipDac();                        // (8 BITS: the converter afresh, the old sound carried by offset_)
-    amp_ = 0.0f;
+    amp_ = 0.0f, prompt_ = 0.0f;
     lp_ = 0.0f;
     // Low notes ring longer, as on the real thing.
     decay_keep_ = keep(clamp(length, 0.05f, 16.0f) * 2.2f * clamp(220.0f / hz, 0.4f, 2.0f));
-    index_ = (0.4f + 1.6f * velocity * velocity) * up_to(bright, 4.0f) * m.bark * (1.0f + 2.0f * hard_) + 6.0f * fm_;   // the bark (MARTEAU: harder)
-    tine_ = m.tine * velocity * (1.0f + 2.0f * hard_);
+    index_ = (m.kind == 0 ? 0.05f + 0.42f * velocity * velocity * velocity : 0.4f + 1.6f * velocity * velocity) * up_to(bright, 4.0f) * m.bark * (1.0f + 2.0f * hard_) + 6.0f * fm_;   // the bark (MARTEAU: harder)
+    tine_ = m.tine * velocity * velocity * (1.0f + 2.0f * hard_);
     lp_coef_ = 1.0f - exp(-6.2831853f * 300.0f * exp2(6.0f * clamp(filter, 0.0f, 1.0f)) / kRate);
     phase_ = mod_phase_ = tine_phase_ = 0.0f;
     blip_ = kind_ == 4 ? uint32_t(0.035f * kRate) : 0;
@@ -315,30 +341,33 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
     bow_ = kind_ == 5 && hard_ > 0.6f ? (hard_ - 0.6f) * 2.5f : 0.0f;   // GUITARE: the bow, past 0.6
     if (kind_ == 5) gain_ *= clamp(0.65f + 0.35f * hz * (1.0f / 262.0f), 0.7f, 1.6f);   // (the high strings as loud as the low ones)
     if (kind_ == 1) {                                  // the partials: higher ones softer, brighter hit harder, shorter
-        // The hammer strikes at an eighth of the string: partial n starts at |sin(n pi / 8)| / n^fall, brighter hit harder
-        // (fall from 2.5 down to 1.5), duller up the keyboard. The lowest two are a prompt string and a second one a hair
-        // apart that lasts four times as long (a real piano's quick fall, then its long, beating ring). Partials 6 to 13
-        // ring in their own eight resonators, gone in a fraction of a second.
-        const float ring = clamp(length, 0.05f, 16.0f) * 7.0f * clamp(220.0f / hz, 0.5f, 2.5f);
+        // Its partials as a real grand's at that place of the keyboard (kGrand...), brighter hit harder. The lowest two are a
+        // prompt string and a second one a hair apart that lasts longer (a real piano's quick fall, then its long, beating
+        // ring). Partials 6 to 13 ring in their own eight resonators.
+        const float at = clamp(log2(hz * (1.0f / 32.703f)), 0.0f, 5.999f);   // (octaves from C1)
+        const int row = int(at);
+        const float part = at - float(row);
+        const auto along = [&](const float *low, const float *high) { return *low + part * (*high - *low); };
+        const float ring = clamp(length, 0.05f, 16.0f) * (8.686f / 0.4f);
         // Past the middle, BRILLANT and DURETE brighten evenly to the end of their course, on every note (they stopped short:
         // the fall at its floor from two thirds up).
         const float hit = clamp(velocity * clamp(bright, 0.1f, 1.0f) + 0.5f * hard_, 0.0f, 2.0f);
-        const float made = clamp(2.1f - 0.6f * hit + 0.25f * log2(hz * (1.0f / 262.0f)), 1.0f, 3.5f);
-        const float more = bright > 1.0f ? log2(bright) : 0.0f, top = made - 0.25f < 1.0f ? made - 0.25f : 1.0f;
-        const float fall_off = made - (made - top) * 1.5f * more / (more + 1.5f);
-        const float stiff = 0.0004f + 0.006f * inharmonic_ + 0.04f * fm_;
-        decay_keep_ = keep(30.0f);                     // the partials fade on their own
+        const float more = bright > 1.0f ? log2(bright) : 0.0f;
+        const float tilt = along(&kGrandTouch[row], &kGrandTouch[row + 1]) * (hit - 0.75f) + 9.0f * more / (more + 1.5f);   // (dB an octave)
+        const float even = 0.75f * exp(0.1151293f * along(&kGrandEven[row], &kGrandEven[row + 1]));
+        const float stiff = max_of(0.0001f, 0.00035f * exp2(1.64f * (at - 3.0f))) + 0.006f * inharmonic_ + 0.04f * fm_;   // (the short strings the stiffest)
+        decay_keep_ = keep(0.2f), prompt_ = 1.0f - 0.08f * at;   // (every partial falls quickly at first, then rings: render_core)
         for (int n = 0; n < kResonators + kHighs; n++) {
-            const int p = n < kPartials ? n : n < kResonators ? n - kPartials : n - kStrings2;   // its partial (the second strings: 0 and 1)
-            const bool second = n >= kPartials && n < kResonators;
+            const bool wood = n == kResonators - 1;    // (its case, struck through the keys: heard under the high notes)
+            const int p = wood ? 0 : n < kPartials ? n : n < kResonators ? n - kPartials : n - kResonators + kPartials;   // its partial (the second strings: 0 and 1)
+            const bool second = n >= kPartials && n < kResonators && !wood;
             const float k = float(p + 1);
-            const float turns = dt_ * k * sqrt(1.0f + stiff * k * k) * (second ? 1.0007f : 1.0f);   // stretch
-            float strike = sin_turns(k * (1.0f / 15.2f));
-            strike = (strike < 0.0f ? -strike : strike) * (0.7f / 0.40176f);   // (0.7: its peak as it was)
-            float level = strike * exp2(-fall_off * log2(k));
-            float lasts = ring / ((1.0f + 0.6f * float(p)) * (1.0f + 3.0f * damp_ * float(p)));   // AMORTI
-            if (second) level *= 0.35f, lasts *= 1.4f;
-            else if (p < kStrings2) level *= 0.75f, lasts *= 0.4f;
+            const float turns = wood ? 92.0f / kRate : dt_ * k * sqrt(1.0f + stiff * k * k) * (second ? 1.0007f : 1.0f);   // stretch
+            float level = even * exp(0.1151293f * (along(&kGrandLevel[row][p], &kGrandLevel[row + 1][p]) + tilt * log2(k)));
+            float lasts = ring / (along(&kGrandFall[row][p], &kGrandFall[row + 1][p]) * (1.0f + 3.0f * damp_ * float(p)));   // AMORTI
+            if (wood) level = even * exp2(0.8f * at - 6.4f), lasts = 0.11f;
+            else if (second) level *= 0.45f, lasts *= 1.5f;
+            else if (p < kStrings2) level *= 0.7f, lasts *= 0.6f;
             const float r = turns < 0.45f ? keep(lasts) : 0.0f;    // above Nyquist: none
             float fall = r;                                        // r to the 64th: a block's fall
             for (int s = 0; s < 6; s++) fall *= fall;
@@ -545,6 +574,7 @@ void PianoVoice::render_core(float *out, uint32_t frames) {
         done += n;
         if (closing) released = true;
     }
+    if (!attack && a < prompt_) decay_keep_ = keep(30.0f), prompt_ = 0.0f;   // (PIANO: then the partials fade on their own)
     amp_ = a, attack_ = attack, released_ = released;
     if (kind_ == 1 || kind_ == 6) {                    // two strings a hair apart (or a bar's modes), and the hammer's knock
         enaga_clear(x, int(frames));

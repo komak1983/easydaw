@@ -116,6 +116,7 @@ private:
     bool attack_ = false, released_ = false;
     float dt_ = 0.0f, phase_ = 0.0f, mod_phase_ = 0.0f, tine_phase_ = 0.0f;
     float amp_ = 0.0f, velocity_ = 1.0f, decay_keep_ = 0.0f;
+    float prompt_ = 0.0f;                              // PIANO: how far its first, quick fall goes (0: none, or over)
     float index_ = 0.0f, tine_ = 0.0f;
     float lp_coef_ = 1.0f, lp_ = 0.0f;
     float last_ = 0.0f, offset_ = 0.0f;   // struck again while sounding: the old note's last value, faded out (no click)
@@ -138,8 +139,8 @@ private:
     void metal(float hz, float velocity, float length, float bright);   // METAL: its modes, struck
     void render_core(float *out, uint32_t frames);     // at the voice's own rate
     // The acoustic piano's partials, each a decaying resonator (two multiplies a sample, no sine): the 5 partials,
-    // then the second string of the lowest two. y1 the last value, y2 the one before; a = 2 r cos w, b = r * r.
-    static constexpr int kPartials = 5, kStrings2 = 2, kResonators = kPartials + kStrings2;
+    // then the second string of the lowest two, then its wooden case (a dull thump). y1 the last value, y2 the one before; a = 2 r cos w, b = r * r.
+    static constexpr int kPartials = 5, kStrings2 = 2, kResonators = kPartials + kStrings2 + 1;
     float res_y1_[kResonators] = {}, res_y2_[kResonators] = {}, res_a_[kResonators] = {}, res_b_[kResonators] = {};
     float res_level_[kResonators] = {}, res_block_[kResonators] = {};   // its level now, and its fall in a block
     float res_turns_[kResonators] = {}, res_r_[kResonators] = {};   // each one's pitch and ring as struck (PITCH bends them)

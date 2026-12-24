@@ -138,13 +138,28 @@ typedef struct {
     float bf, sf, push, airy, refl, dc_in, dc_out;
 } easydaw_tube;
 void easydaw_flute(const float *amp, float *x, uint32_t n, easydaw_tube *t);
-void easydaw_clarinet(const float *amp, float *x, uint32_t n, easydaw_tube *t);
-void easydaw_reed(const float *amp, float *x, uint32_t n, easydaw_tube *t);   // oboe, sax
+
+// The clarinet, the oboe, the sax: a reed that beats at the note's own pace (an oscillator) inside the tube's loop. It lets the
+// breath in while it is open, less when the tube pushes back, so the sound always settles on the same swing, in tune.
+typedef struct {
+    float *bore;
+    uint32_t at, seed, bi, mask;    // (mask: the ring's length less one, a power of two)
+    float bf;                       // the tube: read bi samples back, between two
+    float p, dt;                    // the reed's turn
+    float inv, dinv, soft;          // 1 / half its opening (gliding), how much the tube's pressure opens it
+    float push, air, hiss;          // the breath, its noise (through the reed), the noise beside it
+    float keep, loss;               // the tube: what comes back (negative: closed at the reed, odd harmonics), its low-pass
+    float skew;                     // it shuts faster than it opens (0 to 1)
+    float edge;                     // the highs a tube throws out better
+    float refl, dci, dco, wind, last;   // state: the loss, the loop's DC trap, the noise's low-pass, the sample before
+} easydaw_beat;
+void easydaw_reed_beat(const float *amp, float *x, uint32_t n, easydaw_beat *t);
 
 // An envelope's stage written to o: a = min(a mul + add, 1). The new a.
 float easydaw_env_curve(float *o, uint32_t n, float a, float mul, float add);
-// The organ: a sine turned by rotation (r q: cos and sin of dt) and its 2nd, 3rd and 4th harmonics. state: s c.
-void easydaw_organ(float *x, uint32_t n, float *state, float r, float q);
+// The organ: two rows of pipes, each a sine turned by rotation and a polynomial of its cosine. state: s c of each, their
+// levels; k: cos and sin of each turn, the levels' steps, 5 and 7 coefficients (the second has no fifth: 0).
+void easydaw_organ(float *x, uint32_t n, float *state, const float *k);
 // The choir: two formants (f1, f2) on the saw in x, a little breath. state: l1 b1 l2 b2 breath; seed.
 void easydaw_choir(float *x, uint32_t n, float *state, uint32_t *seed, float f1, float f2);
 // find_pitch: how far lo is from itself 1, 2... count (a multiple of 4) samples later, over win samples: d[tau - 1].
@@ -153,13 +168,13 @@ void easydaw_pitch_diffs(const float *lo, uint32_t win, float *d, uint32_t count
 // three formants. state: g l1 b1 l2 b2 l3 b3; seed. k: glot, air, f1 f2 f3 (2 sin(pi f / rate)), d1 d2 d3 (damping),
 // a1 a2 a3 (each formant's level, its damping included: its peak at that level).
 void easydaw_sing(float *x, uint32_t n, float *state, uint32_t *seed, const float *k);
+// The cello's body: the same with six hills. state: g, then l b of each. k: f1-f6, c1-c6 (1 - f d - f f), a1-a6.
+void easydaw_cello_body(float *x, uint32_t n, float *state, uint32_t *seed, float glot, float air, const float *k);
 // SOUFFLE on the winds: breath less its lows, following the level (amp, at most 1). state: lp; seed.
 void easydaw_wind_breath(float *x, const float *amp, uint32_t n, float *lp, uint32_t *seed, float air, float low);
-// The sax: two low-passes opening with its level (open0 + open1 amp). state: l1 l2.
-void easydaw_open_lp(float *x, const float *amp, uint32_t n, float *state, float open0, float open1);
-// The winds' end: the lows trimmed (0.004), times min(swell amp, top) and a gliding level, added. state: hp lv.
-void easydaw_wind_out(float *out, const float *x, const float *amp, uint32_t n, float *state, float swell, float top,
-                      float dl, float dc);
+// The winds' end: x less its lows (low), times min(swell amp, top) and a level gliding by dl from lv, added.
+void easydaw_wind_out(float *out, const float *x, const float *low, const float *amp, uint32_t n, float swell, float top, float lv,
+                      float dl);
 
 // The colour stage of TRK 2-4 (mods.cpp ToneMods::process), a loop per effect, amounts gliding by their steps.
 // Tilt: darker (a low-pass at cd, mixed in by wet) or brighter (above kb's low-pass: 0.18 at 48 kHz, br). state: ld lb.

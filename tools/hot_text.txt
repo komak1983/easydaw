@@ -34,7 +34,6 @@ enaga_oscillator_add
 _ZN7easydaw6Groove8next_jobEv
 _ZN7easydaw6Groove8equalizeEiiPfmbPKNS0_9TrackToneE
 _ZN7easydaw6Groove7flangerEiPfmb
-easydaw_clarinet
 easydaw_fade_out
 easydaw_filter2_mono
 _ZN7easydaw10SliceVoice11robot_blockEPfm
@@ -58,7 +57,6 @@ _ZN7easydaw6Groove12smooth_gainsEm
 _ZN7easydaw9DrumVoice8end_holdEv
 enaga_sample_player_render_add
 _ZN7easydaw9Mastering7processEPfS1_miiii
-clarinet_near
 enaga_noise_add
 easydaw_ring
 easydaw_chip_give
@@ -87,7 +85,6 @@ _ZNK7easydaw6Groove9own_valueEiiiii
 _ZN7easydaw5chips5awakeEv
 _ZN7easydaw6Groove13render_masterEPfS1_m
 flange_near
-reed_far
 _ZN7easydaw6Groove10vibrato_inEfif
 easydaw_string
 enaga_soft_clip_buffer
@@ -175,7 +172,6 @@ easydaw_compress
 _ZN7easydaw6Groove6finishEim
 one_pole_run
 easydaw_filter_mono
-easydaw_reed
 easydaw_round_off
 easydaw_dub_colour
 easydaw_chop
@@ -210,7 +206,6 @@ _ZN7EasyDaw11render_nextEv
 enaga_mix
 _ZNK7easydaw6Groove12target_gainsEiPfS1_
 easydaw_drum_sine_two
-easydaw_open_lp
 easydaw_fuzz
 _ZN7easydaw6Groove8mix_tailEiPfmmRKNS0_4TailE
 _ZN7easydaw6Groove12render_sendsEPfS1_m
@@ -232,7 +227,6 @@ _ZN7easydaw10SliceVoice6retuneEfffffbff
 _ZNK7easydaw6Groove10comb_scaleEv
 _ZNK7easydaw10SliceVoice9read_loopEPfmffS1_S1_ff
 easydaw_string_wave
-clarinet_far
 _ZN7easydaw5Takes5heardEmddb
 easydaw_hand_pull
 easydaw_chip_wave
@@ -316,7 +310,6 @@ _ZN7easydawL11filter_jumpEPfS0_mS0_S0_fffff
 easydaw_fade_in
 _ZN7EasyDaw5audioEPKfPfm
 _ZN7easydaw9BassVoice12render_synthEPfm
-reed_near
 _ZZN7easydaw6Groove7computeEimmPfS1_ENKUlmmE_clEmm.isra.0
 _ZN7easydaw6Groove13track_fx_lateEiPfm
 _ZN7easydaw6Groove6flangeEiffPfmiS1_
@@ -380,6 +373,13 @@ _ZNK7easydaw6Groove9voice_rawEiii
 _ZN7easydaw10SliceVoice8robot_toEfm
 _ZN7easydaw10SliceVoice9grains_toEff
 _ZN7easydaw10SliceVoice11robot_glideEPfmf
+easydaw_reed_beat
+beat_far
+beat_near
+easydaw_cello_body
+_ZN7easydaw9WindVoice4beatEPKfPfmf
+_ZN7easydaw9WindVoice3bowEPfmf
+_ZN7easydaw12_GLOBAL__N_110even_levelEPKfiff
 [step]
 _ZZN7easydaw7Grinder6chooseEiffENKUlvE_clEv.isra.0
 _ZN7easydaw6Groove8ring_setERNS0_4RingEiiif

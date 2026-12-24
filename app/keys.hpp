@@ -19,6 +19,7 @@ class Punch {
     void start(float attack_s, float more = 1.0f);
     float run(uint32_t n);
     void stop() { now_ = -1.0f; }
+    void ease() { top_ = held_, rise_ = 0; if (now_ < 0.0f) now_ = held_; }   // (slurred: no push)
 
   private:
     float top_ = 1.0f, held_ = 1.0f, now_ = -1.0f;
@@ -115,6 +116,7 @@ private:
     bool attack_ = false, released_ = false;
     float dt_ = 0.0f, phase_ = 0.0f, mod_phase_ = 0.0f, tine_phase_ = 0.0f;
     float amp_ = 0.0f, velocity_ = 1.0f, decay_keep_ = 0.0f;
+    float prompt_ = 0.0f;                              // PIANO: how far its first, quick fall goes (0: none, or over)
     float index_ = 0.0f, tine_ = 0.0f;
     float lp_coef_ = 1.0f, lp_ = 0.0f;
     float last_ = 0.0f, offset_ = 0.0f;   // struck again while sounding: the old note's last value, faded out (no click)
@@ -137,8 +139,8 @@ private:
     void metal(float hz, float velocity, float length, float bright);   // METAL: its modes, struck
     void render_core(float *out, uint32_t frames);     // at the voice's own rate
     // The acoustic piano's partials, each a decaying resonator (two multiplies a sample, no sine): the 5 partials,
-    // then the second string of the lowest two. y1 the last value, y2 the one before; a = 2 r cos w, b = r * r.
-    static constexpr int kPartials = 5, kStrings2 = 2, kResonators = kPartials + kStrings2;
+    // then the second string of the lowest two, then its wooden case (a dull thump). y1 the last value, y2 the one before; a = 2 r cos w, b = r * r.
+    static constexpr int kPartials = 5, kStrings2 = 2, kResonators = kPartials + kStrings2 + 1;
     float res_y1_[kResonators] = {}, res_y2_[kResonators] = {}, res_a_[kResonators] = {}, res_b_[kResonators] = {};
     float res_level_[kResonators] = {}, res_block_[kResonators] = {};   // its level now, and its fall in a block
     float res_turns_[kResonators] = {}, res_r_[kResonators] = {};   // each one's pitch and ring as struck (PITCH bends them)
@@ -163,7 +165,7 @@ private:
 
 // The sustained instruments, made by synthesis, that the pad and piano tracks can choose (OK) besides their own:
 // winds, an organ, strings, a choir.
-enum Model : int { kFlute, kClarinet, kOboe, kSax, kOrgan, kStrings, kChoir, kModelCount };
+enum Model : int { kFlute, kClarinet, kOboe, kSax, kOrgan, kStrings, kChoir, kCello, kModelCount };
 
 class WindVoice {
 public:
@@ -179,6 +181,8 @@ public:
     void set_pitch(float ratio) { pitch_ = ratio; }   // PITCH (MIDI A D): the note bent, times as high (1: as played)
     // SOUFFLE (SYNTHESE D1, 0 to 1, 0 as made): more breath (the tubes' own noise; the others a breath added).
     void set_breath(float amount) { breath_next_ = amount < 0.0f ? 0.0f : amount > 1.0f ? 1.0f : amount; }
+    void set_tied(bool on) { tied_ = on; }                                             // (before start)
+    bool singing() const { return stage_ != kIdle && amp_ > 0.25f && age_ > 0.06f; }   // (the next note is slurred to it)
     // VOYELLE (SYNTHESE D2, 0 to 1) on the CHOEUR: its formants moved, A E I O U (0: A, as made). Once a block.
     void set_vowel(float v) { vowel_ = v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
     // The CHOEUR is made at 24 kHz (nothing of it above 10 kHz): frames of 24 kHz then, the caller's to bring to 48.
@@ -216,7 +220,7 @@ private:
     // The tube: a delay line as long as the note (bore), a second one (the flute's jet; the reeds' short side).
     static constexpr uint32_t kBore = 2048, kSide = 512;
     float *bore_ = nullptr, *side_ = nullptr;
-    uint32_t at_ = 0, side_at_ = 0;
+    uint32_t at_ = 0, side_at_ = 0, ring_ = kBore;   // (ring_: what the reeds use of the bore)
     float bore_len_ = 100.0f, side_len_ = 30.0f, reflect_lp_ = 0.0f, dc_in_ = 0.0f, dc_out_ = 0.0f;
     void tune(float dt);                       // the tube's lengths for the note (once a block)
     // The stages of a block, each a short loop with its state in locals (the unit's processor): the envelope, the
@@ -224,6 +228,20 @@ private:
     uint32_t envelope(float *amp, uint32_t frames);
     void blow(const float *amp, float *x, uint32_t n, float dt);
     void play(float *x, uint32_t n, float dt);
+    // The clarinet, the oboe, the sax: a reed that beats inside its tube (loops.ti.c). Each note has its own breath, reed and
+    // tongue, drawn when it starts, and the breath is never quite still.
+    void beat(const float *amp, float *x, uint32_t n, float dt);
+    void bow(float *x, uint32_t n, float dt);  // the cello
+    void age_curves(uint32_t n);
+    float curve_[3] = {}, curve_keep_[3] = {}, filter_late_ = 0.0f;
+    float tone_ = 0.2f, swing_ = 0.0f;         // the tone's low-pass, the vibrato's sine now
+    float evened(const float *db, int count, float dt, float per);
+    float even_dt_ = 0.0f, even_ = 1.0f;       // as loud all along the keys: for which pitch, how much
+    __attribute__((always_inline)) bool beats() const { return bore_ && instrument_ >= kClarinet && instrument_ <= kSax; }
+    bool tied_ = false;
+    float own_[4] = {};                        // this note's: breath, reed, tongue, tuning (-1 to 1)
+    float wander_ = 0.0f, inv_ = 0.0f, dci_ = 0.0f, dco_ = 0.0f, wind_ = 0.0f, last_ = 0.0f, growl_ = 0.0f;
+    float body_[13] = {};                      // the cello's body: its bow's low-pass, its six hills (low, band)
 };
 
 }  // namespace easydaw

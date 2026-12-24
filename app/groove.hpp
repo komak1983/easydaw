@@ -2260,6 +2260,8 @@ private:
     void loop_settings(int row, int step, uint32_t length, LoopSettings *l, float progress = 0.0f, int turn = 0) const;
     void fine_span(int track, int row, int step, uint32_t length, float *from, float *to) const;
     void update_loops();
+    int voice_raw(int track, int row, int which) const;
+    void follow_voices(int track, uint32_t frames);
     bool join_loop(int row);
     bool loop_clean(int row, uint32_t length, const LoopSettings &l) const {
         const float *const x = worn_[kRows + kVoiceTracks + row];
@@ -2965,6 +2967,8 @@ private:
     Loops rounds_;
     // (at the end: put amid the rest they moved every setting after them, 1.5 points more of waits)
     int16_t song_at_[chain::kTrackLanes] = {};
+    int16_t voice_set_[2][kVoicePlayers][2] = {};      // SPLIT's, KEY's sounds: these settings as they began with (follow_voices)
+    uint8_t voice_turned_[kVoiceTracks] = {};          // a bit a sound: moved since
     int8_t song_val_[chain::kTrackLanes] = {};
     int8_t song_v_[kTrackCount][kParamCount + kSoundSettings];         // (then a voice's own four)
 };

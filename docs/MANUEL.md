@@ -451,6 +451,10 @@ Les deux morceaux ne jouent jamais en même temps (la machine n'y suffirait pas)
 
 **Les automations de la song** : `F7`, puis `REC` et tourner `A` à `D` : **VOLUME**, **FILTRE**, **DUB**, **TEMPO** (de -60 à +60 BPM autour du tempo du morceau). VOLUME et TEMPO restent où tu les laisses d'une place à l'autre ; FILTRE et DUB reviennent au réglage de chaque morceau.
 
+**Les automations d'une piste sur toute la song** : dans `F7`, `TRK` montre les quatre lignes `A` à `D` de cette piste (les réglages que ces boutons ont dans chaque morceau) ; `TRK` encore revient à celles de la song. `REC` et tourner : la ligne s'écrit d'une place à la suivante, tant que le bouton tourne et qu'il y règle la même chose. Sans `REC`, à l'arrêt : une seule valeur pour la place choisie.
+
+Il y a donc deux niveaux. Là où la song a une ligne, elle passe par-dessus le réglage du morceau et son automation, sans les effacer : `CLR` ôte la ligne, et ils reviennent. On l'entend aussi dans le morceau ouvert depuis la song. **Le dernier réglage touché gagne** : tourné dans le morceau, il ôte la ligne de la song pour ce réglage, à cette place seulement (`FUNC + CLR` la remet). Ce qui se règle avec un STEP ou un pad tenu, et les canaux MIDI, n'ont pas de ligne dans la song.
+
 ---
 
 ## 8. Les raccourcis, triés

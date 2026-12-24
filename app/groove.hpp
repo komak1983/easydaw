@@ -2456,11 +2456,6 @@ private:
     void put_line(int l, int at, int v);
     void line_patch();
     int line_over(int lane) const;                                     // the song's value on that lane, for a note's step before the playhead or after it (synth_at, strip_at); or kNoMovement
-    uint32_t song_on_ = 0;                                             // the song's lines heard now, a bit each
-    int song_params_ = 0;                                              // how many of them on a note setting
-    int16_t song_at_[chain::kTrackLanes] = {};
-    int8_t song_val_[chain::kTrackLanes] = {};
-    int8_t song_v_[kTrackCount][kParamCount + kSoundSettings];         // (then a voice's own four)
     int8_t knob_now_[kTrackCount][4] = {};                             // the offsets heard now (the track's last note's)
     struct KnobTarget { int16_t lane = -1, lo = 0, hi = 0, base = 0, span = 0; int8_t param = -1; bool fold = false; };
     KnobTarget knob_target_[kTrackCount][4];
@@ -2954,12 +2949,18 @@ private:
     volatile bool middles_on_ = false, middles_ok_ = false;   // worked out; as the movements are now
     uint8_t col_block_ = 0, col_block_was_ = 0, lanes_due_ = 0;   // the blocks col_ and col_was_ are of
     uint16_t lane_due_[8] = {};
+    uint32_t song_on_ = 0;                                             // the song's lines heard now, a bit each
+    int song_params_ = 0;                                              // how many of them on a note setting
     int16_t hand_lane_[4] = {-1, -1, -1, -1};
     uint32_t hand_since_[4] = {};
     int middles_at_ = 0;                               // the next to work out, all rows together
     Middles middles_[kBlocks + 1];
     uint32_t loops_serial_ = 0, loops_count_ = 0, loop_count_ = 0;   // (loop_count_: the 16ths since the start)
     Loops rounds_;
+    // (at the end: put amid the rest they moved every setting after them, 1.5 points more of waits)
+    int16_t song_at_[chain::kTrackLanes] = {};
+    int8_t song_val_[chain::kTrackLanes] = {};
+    int8_t song_v_[kTrackCount][kParamCount + kSoundSettings];         // (then a voice's own four)
 };
 
 }  // namespace easydaw

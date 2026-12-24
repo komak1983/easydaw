@@ -4142,6 +4142,23 @@ static bool up2(const float *__restrict in, float *__restrict out, uint32_t n, f
     *last_io = last;
     return odd;
 }
+// A study: what runs at 24 kHz. 1: the pads made at 48 worked out at 24 from their voices on; 2: the clean filter back to 48;
+// 4: their highs made again; 8: the drums' kit back by the noises' filter.
+extern "C" { volatile int demo_rate = 0; }
+// up2 by the long filters. keep: 7 frames at 24 kHz, the owed one.
+static bool up2_long(const float *in, float *out, uint32_t n, float *keep, bool owed, bool noise) {
+    float x[7 + kRenderFrames / 2 + 1], y[kRenderFrames + 2];
+    const uint32_t made = (n - (owed ? 1u : 0u) + 1) / 2;
+    for (int i = 0; i < 7; i++) x[i] = keep[i];
+    copy_sound(x + 7, in, int(made));
+    uint32_t at = 0;
+    if (owed && n > 0) out[at++] = keep[7];
+    if (noise) easydaw_up2_noise(x, y, made); else easydaw_up2_clean(x, y, made);
+    copy_sound(out + at, y, int(n - at));
+    keep[7] = made > 0 ? y[2 * made - 1] : keep[7];
+    for (int i = 0; i < 7; i++) keep[i] = x[made + uint32_t(i)];
+    return ((n - at) & 1u) != 0;
+}
 
 void Groove::equalize(int t, int sub, float *mono, uint32_t n, bool half, const TrackTone *tt) {
     Eq &e = eq_state_[t][sub];
@@ -4742,8 +4759,11 @@ void Groove::mix_drums(float *left, float *right, uint32_t from, uint32_t n) {
             for (int side = 0; side < 2; side++) shape(kDrums, side, half[side], m, true, &kit, kFxCrush);
             strip_sound(kDrums, half[0], m, half[1], kFxMove | kFxFilter, true);
         }
+        if (demo_rate & 8) up2_long(half[0], kit_l, n, kit_keep_[0], owed, true), up2_long(half[1], kit_r, n, kit_keep_[1], owed, true);
+        else {
         up2(half[0], kit_l, n, &drum_last_[0], owed);
         up2(half[1], kit_r, n, &drum_last_[1], owed);
+        }
         shape(kDrums, 0, kit_l, n, false, &kit, kFxDrive | kFxRadio);
         shape(kDrums, 1, kit_r, n, false, &kit, kFxDrive | kFxRadio);
         if (chop_choice(strip_now(kDrums, kHache)) != 0 || chopping(kDrums)) {   // HACHE: the same cut on both sides
@@ -6229,6 +6249,16 @@ void Groove::mix_keys(int t, uint32_t from, uint32_t n) {
     float room = tamed(t, n) / (1.0f + 0.7f * under_to);
     room_was_[m] = room;
     if (!any && keys_last_[m] == 0.0f) return;
+    const bool low = pad && (demo_rate & 1) && !choir && !under && (others || low_rate_[m]);
+    if (low) {
+        float w[14 + kRenderFrames];
+        for (int i = 0; i < 14; i++) w[i] = down_keep_[m][i];
+        copy_sound(w + 14, mono, int(n));
+        easydaw_down2(w + (owed ? 1 : 0), sung, made);
+        for (int i = 0; i < 14; i++) down_keep_[m][i] = w[n + uint32_t(i)];
+        choir = true, others = false;
+    }
+    low_rate_[m] = low;
     float *x = mono;                                   // (the track where it is: at 24 kHz to the first effects' end, or at 48)
     uint32_t xn = n;
     const bool half = (choir || !any) && !others && made > 0;
@@ -6294,7 +6324,16 @@ void Groove::mix_keys(int t, uint32_t from, uint32_t n) {
     post_[m].process(x, xn, mx, half);
     track_fx_early(t, x, xn, half);
     if (half) {
-        keys_owed_[m] = up2(sung, mono, n, &keys_last_[m], owed);
+        if ((low || (demo_rate & 16)) && (demo_rate & 2)) {
+            keys_owed_[m] = up2_long(sung, mono, n, up_keep_[m], owed, false);
+            if (demo_rate & 4) {
+                float h[4 + kRenderFrames];
+                for (int i = 0; i < 4; i++) h[i] = high_keep_[m][i];
+                copy_sound(h + 4, mono, int(n));
+                easydaw_new_highs(h, mono, n, 0.13f);
+                for (int i = 0; i < 4; i++) high_keep_[m][i] = h[n + uint32_t(i)];
+            }
+        } else keys_owed_[m] = up2(sung, mono, n, &keys_last_[m], owed);
         if (keys_last_[m] < 1e-6f && keys_last_[m] > -1e-6f) keys_last_[m] = 0.0f;
     }
     track_fx_late(t, mono, n);

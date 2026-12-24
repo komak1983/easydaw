@@ -25,6 +25,10 @@ int easydaw_clean(uint32_t *bits, uint32_t n);
 // 24 kHz frames to 48 kHz: each frame after the half way from the one before (groove.cpp's up2 for the rest).
 // out[0..2 pairs): from last and in[0..pairs); the new last.
 float easydaw_up2_pairs(const float *in, float *out, uint32_t pairs, float last);
+void easydaw_down2(const float *x, float *y, uint32_t made);
+void easydaw_up2_clean(const float *x, float *y, uint32_t made);
+void easydaw_up2_noise(const float *x, float *y, uint32_t made);
+void easydaw_new_highs(const float *x, float *out, uint32_t n, float g);
 
 // The master's Limiter (master.cpp): the loudest of left/right; the sound kLook (a power of two, mask + 1) frames late
 // through the ring; the full limiter. state: hold gain; hold_left counts down.
@@ -154,6 +158,7 @@ typedef struct {
     float refl, dci, dco, wind, last;   // state: the loss, the loop's DC trap, the noise's low-pass, the sample before
 } easydaw_beat;
 void easydaw_reed_beat(const float *amp, float *x, uint32_t n, easydaw_beat *t);
+void easydaw_reed_beat_half(const float *amp, float *x, uint32_t n, easydaw_beat *t);
 
 // An envelope's stage written to o: a = min(a mul + add, 1). The new a.
 float easydaw_env_curve(float *o, uint32_t n, float a, float mul, float add);

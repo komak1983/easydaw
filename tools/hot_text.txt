@@ -283,6 +283,10 @@ enaga_sample_player_render
 player_run_stereo
 libgcc.a:_push_rts.o
 copy_chunk
+easydaw_down2
+easydaw_up2_clean
+easydaw_up2_noise
+easydaw_new_highs
 easydaw_wind_out
 easydaw_resonators4
 _ZN7easydaw5chips9reverb_okEv
@@ -369,6 +373,7 @@ easydaw_upright
 _ZN7easydawL9overdriveEPfmS0_S0_ffffb
 easydaw_svf
 easydaw_reed_beat
+easydaw_reed_beat_half
 beat_far
 beat_near
 easydaw_cello_body

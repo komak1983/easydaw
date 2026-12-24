@@ -7,6 +7,7 @@
 #include <enaga/abi.h>
 #include <enaga/dsp.hpp>
 
+extern "C" { extern volatile int demo_rate; }
 namespace easydaw {
 
 namespace {
@@ -870,7 +871,7 @@ EASYDAW_STEP_CODE void WindVoice::start(int model, float hz, float velocity, int
                       float attack) {
     instrument_ = model >= 0 && model < kModelCount ? model : kFlute;
     const WindShape &w = kWinds[instrument_];
-    rate_ = instrument_ == kChoir ? 0.5f * kRate : kRate;
+    rate_ = instrument_ == kChoir || ((demo_rate & 16) && instrument_ != kFlute) ? 0.5f * kRate : kRate;   // (16, a study: made at 24 kHz)
     dt_ = hz / rate_;
     velocity_ = velocity;
     gate_ = gate > 1 && half() ? (gate + 1) / 2 : gate;
@@ -921,7 +922,14 @@ EASYDAW_STEP_CODE void WindVoice::start(int model, float hz, float velocity, int
         const Reed &reed = kReeds[bowed ? 0 : instrument_ - kClarinet];
         const float speeds[3] = {bowed ? 25.0f : 50.0f, bowed ? 0.0f : 1.0f / reed.settle, bowed ? 2.0f : 1.6f};
         for (int i = 0; i < 3; i++) curve_[i] = 1.0f, curve_keep_[i] = exp(-speeds[i] * (float(ENAGA_BLOCK_FRAMES) / kRate));
-        filter_late_ = bowed ? 0.0f : (1.0f - reed.loss) / reed.loss;
+        const bool low = half();                       // (a study: the same reed and hills at 24 kHz)
+        loss_ = low ? 1.0f - (1.0f - reed.loss) * (1.0f - reed.loss) : reed.loss;
+        filter_late_ = bowed ? 0.0f : (1.0f - loss_) / loss_;
+        for (int i = 0; i < 11; i++) hills_[i] = reed.hills[i];
+        if (low) {
+            hills_[0] = 1.0f - (1.0f - hills_[0]) * (1.0f - hills_[0]);
+            for (int i = 2; i < 5; i++) hills_[i] = 2.0f * hills_[i] * sqrt(1.0f - 0.25f * hills_[i] * hills_[i]);
+        }
     }
     even_dt_ = 0.0f;
     stage_ = kAttack;
@@ -1036,7 +1044,7 @@ void WindVoice::beat(const float *amp, float *x, uint32_t n, float dt) {
     float force = 1.0f + 0.06f * own_[0] + r.vibrato * vib + 0.6f * wander_;
     if (r.swells > 0.0f) force += 0.18f * (1.0f + 0.7f * own_[0]) * (1.0f - curve_[2]) - 0.12f;
     if (r.growl > 0.0f && velocity_ > 0.75f) {
-        growl_ = wrap(growl_ + float(n) * (1.0f / kRate) * (31.0f + 60.0f * wander_));
+        growl_ = wrap(growl_ + float(n) * (1.0f / rate_) * (31.0f + 60.0f * wander_));
         force += r.growl * clamp((velocity_ - 0.75f) * 4.0f, 0.0f, 1.0f) * sin_turns(growl_);
     }
     // The reed opens for a part of the turn, never under a few samples; a harder breath shuts it sooner: brighter.
@@ -1053,15 +1061,16 @@ void WindVoice::beat(const float *amp, float *x, uint32_t n, float dt) {
         for (uint32_t i = 0; i < ring_; i++) bore_[ring_ + i] = bore_[i];
         ring_ *= 2;
     }
+    const float quiet = half() ? 0.7071f : 1.0f;        // (its noise as loud a hertz)
     easydaw_beat t = {bore_, at_, seed_, bi, ring_ - 1, 1.0f - (len - float(bi)), phase_, dt, from, (inv - from) * per(n), r.soft,
-                      force, (r.air + 0.8f * breath_) * tongue, r.hiss * tongue + 0.12f * breath_, r.keep, r.loss, r.skew,
-                      r.edge * (0.4f + 0.8f * velocity_), reflect_lp_, dci_, dco_, wind_, last_};
-    easydaw_reed_beat(amp, x, n, &t);
+                      force, quiet * (r.air + 0.8f * breath_) * tongue, quiet * (r.hiss * tongue + 0.12f * breath_), r.keep, loss_, r.skew,
+                      (half() ? 0.38f : 1.0f) * r.edge * (0.4f + 0.8f * velocity_), reflect_lp_, dci_, dco_, wind_, last_};
+    if (half()) easydaw_reed_beat_half(amp, x, n, &t); else easydaw_reed_beat(amp, x, n, &t);
     at_ = t.at, seed_ = t.seed, phase_ = t.p, inv_ = inv;
     reflect_lp_ = t.refl, dci_ = t.dci, dco_ = t.dco, wind_ = t.wind, last_ = t.last;
     float hills[11];
-    for (int i = 0; i < 11; i++) hills[i] = r.hills[i];
-    const float even = r.level * evened(r.even, 8, dt, 1.0f);
+    for (int i = 0; i < 11; i++) hills[i] = hills_[i];
+    const float even = r.level * evened(r.even, 8, half() ? 0.5f * dt : dt, 1.0f);
     hills[8] *= even, hills[9] *= even, hills[10] *= even;
     easydaw_sing(x, n, sing_, &seed_, hills);
 }
@@ -1080,7 +1089,7 @@ void WindVoice::bow(float *x, uint32_t n, float dt) {
     enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SAW, dt, 1.0f / dt, 1.0f, 0.5f);
     phase_ = wrap(phase_ + float(n) * dt);
     const float hair = (0.03f + 0.35f * bite) * (1.0f / float(1 << 23)), string = clamp(0.45f + 0.7f * velocity_ - 0.3f * bite, 0.2f, 1.0f);
-    const float even = evened(kCelloEven, 44, dt, 6.0f) * (1.0f + 1.2f * wander_ + 0.07f * vib + 0.15f * (1.0f - curve_[2]));
+    const float even = evened(kCelloEven, 44, half() ? 0.5f * dt : dt, 6.0f) * (1.0f + 1.2f * wander_ + 0.07f * vib + 0.15f * (1.0f - curve_[2]));
     float hills[18];
     for (int i = 0; i < 18; i++) hills[i] = i < 12 ? kCelloBody.k[i] : even * kCelloBody.k[i];
     easydaw_cello_body(x, n, body_, &seed_, string, hair, hills);

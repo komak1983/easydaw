@@ -233,7 +233,7 @@ private:
     void beat(const float *amp, float *x, uint32_t n, float dt);
     void bow(float *x, uint32_t n, float dt);  // the cello
     void age_curves(uint32_t n);
-    float curve_[3] = {}, curve_keep_[3] = {}, filter_late_ = 0.0f;
+    float curve_[3] = {}, curve_keep_[3] = {}, filter_late_ = 0.0f, loss_ = 0.5f, hills_[11] = {};
     float tone_ = 0.2f, swing_ = 0.0f;         // the tone's low-pass, the vibrato's sine now
     float evened(const float *db, int count, float dt, float per);
     float even_dt_ = 0.0f, even_ = 1.0f;       // as loud all along the keys: for which pitch, how much

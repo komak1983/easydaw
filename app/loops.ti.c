@@ -740,13 +740,13 @@ void easydaw_flute(const float *restrict amp, float *restrict x, uint32_t n, eas
 // The reed's turn: open for a part of it (a hill of 1 - q^2), it lets the breath into the tube, less when the tube pushes
 // back; what comes back never grows by itself (load), so every note settles at once on the same swing.
 #define kNoise (1.0f / (float)(1 << 23))   // (the noise kept at its 24 bits' size in the loop)
-#define BEAT_LOOP(READ)                                                                                                 \
+#define BEAT_LOOP(READ, WINDY, TRAP)                                                                                                 \
     for (uint32_t i = 0; i < n; i++) {                                                                                  \
         seed = seed * 1664525u + 1013904223u;                                                                           \
-        wind += 0.35f * ((float)((int32_t)(seed >> 8) - (1 << 23)) - wind);                                             \
+        wind += WINDY * ((float)((int32_t)(seed >> 8) - (1 << 23)) - wind);                                             \
         const float b0 = READ[(at - bi - 1) & mask], b1 = READ[(at - bi) & mask], back = b0 + (b1 - b0) * bf;         \
         refl += loss * (back - refl);                                                                                   \
-        dco = refl - dci + 0.995f * dco;                                                                                \
+        dco = refl - dci + TRAP * dco;                                                                                \
         dci = refl;                                                                                                     \
         const float q = (p - 0.5f) * inv, h0 = 1.0f - q * q + soft * dco, h1 = h0 > 0.0f ? h0 : 0.0f;                   \
         const float open = (h1 < 1.2f ? h1 : 1.2f) * (1.0f + skew * q), e = amp[i];                                     \
@@ -775,19 +775,33 @@ void easydaw_flute(const float *restrict amp, float *restrict x, uint32_t n, eas
 static void beat_far(const float *restrict amp, float *restrict x, uint32_t n, easydaw_beat *restrict t) {
     BEAT_IN
     const float *restrict const rbore = bore;
-    BEAT_LOOP(rbore)
+    BEAT_LOOP(rbore, 0.35f, 0.995f)
     BEAT_OUT
 }
 
 static void beat_near(const float *restrict amp, float *restrict x, uint32_t n, easydaw_beat *restrict t) {
     BEAT_IN
-    BEAT_LOOP(bore)
+    BEAT_LOOP(bore, 0.35f, 0.995f)
     BEAT_OUT
 }
 
 void easydaw_reed_beat(const float *restrict amp, float *restrict x, uint32_t n, easydaw_beat *restrict t) {
     if (t->bi >= 8u) beat_far(amp, x, n, t);           // (cl6x overlaps 6 turns of this one: `tools/build.py --loops`)
     else beat_near(amp, x, n, t);
+}
+
+// The same at 24 kHz.
+void easydaw_reed_beat_half(const float *restrict amp, float *restrict x, uint32_t n, easydaw_beat *restrict t) {
+    if (t->bi >= 8u) {
+        BEAT_IN
+        const float *restrict const rbore = bore;
+        BEAT_LOOP(rbore, 0.5775f, 0.990025f)
+        BEAT_OUT
+    } else {
+        BEAT_IN
+        BEAT_LOOP(bore, 0.5775f, 0.990025f)
+        BEAT_OUT
+    }
 }
 
 // (four samples a turn, each from the first one's level: the line or the curve never comes back down from 1, so holding what
@@ -2247,5 +2261,43 @@ void easydaw_sound_out(const float *restrict left, const float *restrict right, 
     for (uint32_t i = 0; i < n; i++) {
         out[2 * i] = enaga_soft_clip(left[i]);
         out[2 * i + 1] = enaga_soft_clip(right[i]);
+    }
+}
+
+// ---- 48 kHz to 24 and back (a study: tracks worked out at 24 kHz) ----
+
+// Every other frame through a half-band low-pass (flat to 9 kHz, 6 dB down at 12): x holds 14 frames from before, then the new.
+void easydaw_down2(const float *restrict x, float *restrict y, uint32_t made) {
+    for (uint32_t k = 0; k < made; k++) {
+        const float *restrict const c = x + 2 * k;
+        y[k] = 0.5f * c[7] + 0.311195f * (c[6] + c[8]) + (-0.084399f) * (c[4] + c[10]) + 0.031971f * (c[2] + c[12]) + (-0.009338f) * (c[0] + c[14]);
+    }
+}
+// The same filter the other way: x holds 7 frames from before, then the new; two frames out for one.
+void easydaw_up2_clean(const float *restrict x, float *restrict y, uint32_t made) {
+    for (uint32_t k = 0; k < made; k++) {
+        const float *restrict const c = x + k;
+        y[2 * k] = c[3];
+        y[2 * k + 1] = 0.622390f * (c[3] + c[4]) + (-0.168798f) * (c[2] + c[5]) + 0.063941f * (c[1] + c[6]) + (-0.018676f) * (c[0] + c[7]);
+    }
+}
+// For noises: a filter that lets through, on purpose, what lies above 12 kHz of the image (the highs mirrored: noise again,
+// with the sound's own envelope). 8 frames a phase.
+void easydaw_up2_noise(const float *restrict x, float *restrict y, uint32_t made) {
+    for (uint32_t k = 0; k < made; k++) {
+        const float *restrict const c = x + k;
+        y[2 * k] = (0.034177f) * c[7] + (-0.046630f) * c[6] + (0.020167f) * c[5] + (0.156889f) * c[4] + (1.000416f) * c[3] + (-0.231835f) * c[2] + (0.099681f) * c[1] + (-0.032865f) * c[0];
+        y[2 * k + 1] = (-0.032865f) * c[7] + (0.099681f) * c[6] + (-0.231835f) * c[5] + (1.000416f) * c[4] + (0.156889f) * c[3] + (0.020167f) * c[2] + (-0.046630f) * c[1] + (0.034177f) * c[0];
+    }
+}
+// Highs made again from the highest octave kept: its rectified sound (an octave up, as loud as it is), less its lows.
+// x holds 4 frames from before, then the n new; added to out.
+void easydaw_new_highs(const float *restrict x, float *restrict out, uint32_t n, float g) {
+    float h0 = x[0] - 2.0f * x[1] + x[2], h1 = x[1] - 2.0f * x[2] + x[3];
+    float r0 = h0 < 0.0f ? -h0 : h0, r1 = h1 < 0.0f ? -h1 : h1;
+    for (uint32_t i = 0; i < n; i++) {
+        const float h = x[i + 2] - 2.0f * x[i + 3] + x[i + 4], r = h < 0.0f ? -h : h;
+        out[i] += g * (r0 - 2.0f * r1 + r);
+        r0 = r1, r1 = r;
     }
 }

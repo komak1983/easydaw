@@ -2399,6 +2399,8 @@ private:
     Flange flange_[int(kSoundCount) + int(kTrackCount) + 1];       // the 8 drums, then a track each (+ the drums' right)
     float flange_buf_[int(kSoundCount) + int(kTrackCount) + 1][512] = {};
     void flanger(int s, float *mono, uint32_t n, bool half = false);   // (half: at 24 kHz)
+    float down_keep_[kMelodicCount][14] = {}, up_keep_[kMelodicCount][8] = {}, high_keep_[kMelodicCount][4] = {}, kit_keep_[2][8] = {};
+    bool low_rate_[kMelodicCount] = {};
     float drum_last_[6] = {};                         // (the last frame at 24 kHz: the kit, its two sends)
     bool drum_owed_ = false;                          // (that frame still to give, first of the next range)
     void ring(int s, float *mono, uint32_t n);

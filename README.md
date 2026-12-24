@@ -41,6 +41,8 @@ A groovebox that is **simple to start and deep to explore**, for the **Sonicware
 
 **The effects** are the same on all 7 tracks: filter, space, dynamics and several kinds of distortion that keep the lows clean. When you turn a setting, a drawing shows what it does.
 
+**Three processors at work**: beside the main processor, the SmplTrek has two small ones (the PRUs). EasyDAW gives them the song's reverb, `DUB` and the voices' `BLUR`, which leaves the main processor to the instruments. [How it works](docs/DEVELOPERS.md#the-two-chips-effects-on-the-prus).
+
 **The sequencer can vary by itself**: ghost notes, gaps, a neighbouring sound now and then, a more human touch, and a MIDI echo that plays the notes again. At 0, everything plays exactly as written.
 
 **Sampling** is still there, on the last three tracks, from the microphone or the input:
@@ -140,6 +142,7 @@ Everything we learned writing EasyDAW is on **one page: [docs/DEVELOPERS.md](doc
 - **Two chains**: the open track is computed at the last moment (responsive pads), the others ahead, in free time: [how](docs/DEVELOPERS.md#two-chains-the-track-played-by-hand-live-the-others-well-ahead).
 - **Computing the sound 4 blocks ahead** (5.3 ms) to absorb the peaks: [the buffer](docs/DEVELOPERS.md#absorbing-the-peaks-left-compute-the-sound-a-little-ahead-appaheadhpp).
 - **Drums, voices and basses at 24 kHz**: [half the work](docs/DEVELOPERS.md#half-the-rate-where-the-ear-allows-24-khz).
+- **The two small processors (PRUs)**: running effects on them, and what to know first: [the two chips](docs/DEVELOPERS.md#the-two-chips-effects-on-the-prus).
 - **A GCC compiler fault** that shifts a write, and the safeguard in the build: [the address bumped twice](docs/DEVELOPERS.md#a-compiler-fault-to-look-for-an-address-bumped-twice).
 - **Encoders**: what Enaga really sends, and an acceleration that feels right: [the method](docs/DEVELOPERS.md#encoders-one-detent-an-event-accelerate-by-the-time-between-detents).
 - **A journal on the SD card** instead of photos of the screen: [how](docs/DEVELOPERS.md#a-journal-on-the-card-instead-of-photos).

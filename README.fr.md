@@ -41,6 +41,8 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 
 **Les effets** sont les mêmes sur les 7 pistes : filtre, espace, dynamique et plusieurs sortes de distorsion qui gardent les graves propres. Quand on tourne un réglage, un dessin montre ce qu'il fait.
 
+**Trois processeurs au travail** : à côté du processeur principal, la SmplTrek a deux petits processeurs (les PRU). EasyDAW leur confie la réverb du morceau, le `DUB` et le `FLOU` des voix, ce qui laisse le processeur principal aux instruments. [Comment ça marche](docs/DEVELOPERS.md#the-two-chips-effects-on-the-prus) (en anglais).
+
 **Le séquenceur peut varier tout seul** : notes fantômes, trous, un son voisin de temps en temps, un jeu plus humain, et un écho MIDI qui rejoue les notes. À 0, tout joue exactement comme écrit.
 
 **Le sampling** est toujours là, sur les trois dernières pistes, à partir du micro ou de l'entrée :
@@ -140,6 +142,7 @@ Tout ce qu'on a appris en écrivant EasyDAW est réuni sur **une seule page : [d
 - **Deux chaînes** : la piste ouverte est calculée au dernier moment (pads réactifs), les autres en avance, dans le temps libre : [comment](docs/DEVELOPERS.md#two-chains-the-track-played-by-hand-live-the-others-well-ahead).
 - **Calculer le son 4 blocs en avance** (5,3 ms) pour absorber les pics : [le tampon](docs/DEVELOPERS.md#absorbing-the-peaks-left-compute-the-sound-a-little-ahead-appaheadhpp).
 - **Batterie, voix et basses à 24 kHz** : [moitié moins de calcul](docs/DEVELOPERS.md#half-the-rate-where-the-ear-allows-24-khz).
+- **Les deux petits processeurs (PRU)** : y faire tourner des effets, et ce qu'il faut savoir avant : [les deux puces](docs/DEVELOPERS.md#the-two-chips-effects-on-the-prus).
 - **Une erreur du compilateur GCC** qui décale une écriture, et le garde-fou dans la construction : [l'adresse avancée deux fois](docs/DEVELOPERS.md#a-compiler-fault-to-look-for-an-address-bumped-twice).
 - **Les encodeurs** : ce qu'Enaga envoie vraiment, et une accélération agréable : [la méthode](docs/DEVELOPERS.md#encoders-one-detent-an-event-accelerate-by-the-time-between-detents).
 - **Un journal sur la carte SD** au lieu de photos d'écran : [comment](docs/DEVELOPERS.md#a-journal-on-the-card-instead-of-photos).

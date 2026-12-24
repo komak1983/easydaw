@@ -1,9 +1,9 @@
     // ---- Mode song (chain.hpp, decks.hpp): F4's middle page. Its places on the STEPs, A-D what the one chosen does; the passage from it
     // to the next (C or D pushed), heard over and over (PLAY) while it is set; its automations (F7). OK goes down into the morceau, F4 back up.
     static constexpr uint32_t kBarTicks = uint32_t(enaga::clock::sixteenth_ticks) * kSteps;
-    enum ChainView : int { kChainGrid, kChainPass, kChainAutos };
+    enum ChainView : int { kChainGrid, kChainPass, kChainAutos, kChainFolder };   // (the last: its 16 morceaux, F4's list)
     chain::Chain chain_, chain_was_;                   // (chain_was_: FUNC + CLR)
-    int chain_song_ = -1;                              // 0 to 3: A to D; its folder is that bank
+    int chain_song_ = -1;                              // 0 to 15; its 16 morceaux: slots chain_first() on (simon: apart from the 64)
     int chain_view_ = kChainGrid, chain_at_ = 0;       // the place chosen
     int chain_side_ = 0;                               // the passage: 0 the end of this one, 1 the start of the next
     int chain_knob_ = 0;                               // turned last (CLR)
@@ -18,33 +18,124 @@
     int chain_step_ = -1;                              // a STEP held: its place; -1 none
     bool chain_step_used_ = false;
     uint32_t chain_step_since_ = 0, chain_rest_at_ = 0;
-    uint8_t tempos_[kSlots + kSimpleSlots] = {};       // each morceau's tempo, once seen (0 not yet; 1: none to read)
-    uint8_t rounds_[kSlots + kSimpleSlots] = {};       // and the bars its blocks make, once opened
+    uint32_t songs_until_ = 0;                         // VALUE turned: the 16 songs shown until then, a STEP picks one
+    uint8_t tempos_[kAllSlots] = {};       // each morceau's tempo, once seen (0 not yet; 1: none to read)
+    uint8_t rounds_[kAllSlots] = {};       // and the bars its blocks make, once opened
     int8_t rec_point_[chain::kLanes] = {-1, -1, -1, -1};   // REC: the point each lane wrote last
 
-    bool on_chain() const { return mode_ == kSongs && songs_page_ == 2; }
+    bool on_chain() const { return mode_ == kSongs && songs_page_ == 2 && chain_view_ != kChainFolder; }
+    bool in_folder() const { return mode_ == kSongs && songs_page_ == 2 && chain_view_ == kChainFolder; }
+    bool on_list() const { return mode_ == kSongs && (songs_page_ == 0 || in_folder()); }   // F4's 64, or a song's 16: the same list, the same gestures
+    bool choosing_song() const { return songs_until_ && int32_t(songs_until_ - now_) > 0; }
+    int chain_first() const { return kChainFirst + (chain_song_ < 0 || chain_song_ >= kChains ? 0 : chain_song_) * kBankSlots; }
     bool in_chain() const { return in_place_ >= 0; }
     chain::Place &place() { return chain_.places[chain_at_]; }
-    static int slot_of(const chain::Place &p) { return int(p.slot) - 1; }
+    int slot_of(const chain::Place &p) const { return p.slot > chain::kOwn ? chain_first() + p.slot - chain::kOwn - 1 : int(p.slot) - 1; }
+    static int place_number(const chain::Place &p) { return p.slot > chain::kOwn ? p.slot - chain::kOwn : p.slot; }
+    uint8_t own_place(int which) const { return uint8_t(chain::kOwn + 1 + which - chain_first()); }   // one of its 16, as a place says it
+    bool own(int which) const { return which >= chain_first() && which < chain_first() + kBankSlots; }
+    int own_free() const {                             // the first of its 16 with nothing; -1: full
+        for (int i = chain_first(); i < chain_first() + kBankSlots; i++) if (!has_song_[i] && i != slot() && i != bring_to_ && !(copy_state_ != kNoCopy && i == copy_to_)) return i;
+        return -1;
+    }
+    void look_folder() {                               // which of its 16 are on the card
+        if (chain_song_ < 0 || chain_song_ >= kChains) return;
+        for (int i = chain_first(); i < chain_first() + kBankSlots; i++) has_song_[i] = slot_has_song(i, kSongFile), render_pending();
+        read_chain_names();
+        for (int i = chain_first(); i < chain_first() + kBankSlots; i++) if (!song_here(i)) title_[i][0] = 0;   // (gone from the card: no name to the next one there)
+    }
 
-    void chain_open(int which) {                       // song A to D, from the card
+    void chain_open(int which) {                       // song 1 to 16, from the card
         chain_store();
         chain_song_ = which;
-        if (!load_chain(which, &chain_, sizeof chain_) || chain_.magic != chain::Chain::kMagic) chain_.clear();
+        bool old = false;
+        if (!load_chain(which, &chain_, sizeof chain_)) {
+            chain_.clear();
+            // The first version's four (A to D): taken over once, its file left as it is; its morceaux are copied in (bring_old).
+            old = which < 4 && load_old_chain(which, &chain_, sizeof chain_);
+        }
+        if (chain_.magic != chain::Chain::kMagic) chain_.clear();
         chain_.mend();
+        if (old && !chain_.empty()) chain_edited();
+        look_folder();
+        bring_no_ = false;
         chain_can_undo_ = false, chain_view_ = kChainGrid;
         chain_at_ = 0, chain_next_ = chain_jump_ = -1;
     }
     void chain_page() {                                // the page shown
-        if (chain_song_ < 0) chain_open(slot() < kSlots ? slot() / kBankSlots : 0);
+        read_chain_names();
+        const int its = slot() >= kChainFirst ? (slot() - kChainFirst) / kBankSlots : -1;   // (the song whose morceau is open)
+        if (!chain_on_ && its >= 0 && its != chain_song_) chain_open(its);
+        else if (chain_song_ < 0) chain_open(chain_last_);
+        else look_folder();
+        songs_until_ = 0;
         if (in_place_ >= 0) chain_at_ = in_place_;
         chain_step_ = -1;
+        chain_view_ = kChainGrid;
+    }
+    void folder_open() {                               // A pushed: its 16 morceaux, in the list
+        chain_stop_hearing();
+        chain_view_ = kChainFolder, chain_turned_ = 0, chain_step_ = -1;
+        if (song_cursor_ < kSlots) list_was_ = song_cursor_;
+        const int which = slot_of(place());
+        song_cursor_ = own(which) ? which : own(slot()) ? slot() : chain_first();
+        paste_ask_ = false;
+    }
+    int list_was_ = 0;                                 // the arrows' place among the 64
+    void folder_close() {
+        chain_view_ = kChainGrid;
+        paste_ask_ = false, write_to_ = kWriteNone;
+    }
+    void song_pick(int which) {                        // another song: nothing of this one stays
+        if (chain_on_ || ready_on_) { show_text("STOP D'ABORD"); return; }
+        if (which != chain_song_) {
+            if (bring_to_ >= 0 && copy_busy()) return;
+            const bool open = in_place_ >= 0;
+            chain_leave();
+            if (open) chain_rest();
+            chain_open(which);
+            chain_last_ = which;
+            keep_small(kSmallSongs);
+        }
+        songs_until_ = now_ + 3000;
+        if (songs_until_ == 0) songs_until_ = 1;
+    }
+
+    // ---- a morceau brought into the song from elsewhere: copied into the first free one of its 16 (the one it comes from is not
+    // touched), and put at a place once it is there ----
+    int bring_from_ = -1, bring_to_ = -1, bring_at_ = -1;
+    bool bring_no_ = false;                            // (it could not be: not tried again until the song is opened again)
+    bool bring(int from, int at) {                     // at -1: at every place that plays it
+        const int to = own_free();
+        if (to < 0) { show_text("SONG PLEINE: 16"); return false; }
+        if (!ask_copy(from, to, kPasteAll)) return false;
+        bring_from_ = from, bring_to_ = to, bring_at_ = at;
+        return true;
+    }
+    void watch_bring() {
+        if (bring_to_ < 0 || copy_state_ != kNoCopy) return;
+        const int from = bring_from_, to = bring_to_, at = bring_at_;
+        bring_to_ = -1;
+        if (!has_song_[to] || !own(to)) { bring_no_ = true; return; }
+        if (at >= 0) chain_edit(); else chain_edited();
+        if (at >= 0) chain_.places[at].slot = own_place(to), chain_.places[at].times = chain_.places[at].times ? chain_.places[at].times : 1;
+        else for (chain::Place &p : chain_.places) if (p.slot && slot_of(p) == from) p.slot = own_place(to);
+        chain_next_ = -1;
+    }
+    void bring_old() {                                 // a song of the first version, on the screen, stopped: its morceaux one after the other
+        if (bring_no_ || bring_to_ >= 0 || copy_state_ != kNoCopy || ready_on_ || go_slot_ >= 0 || in_place_ >= 0 || !on_chain() || simple()) return;
+        for (const chain::Place &p : chain_.places) {
+            if (!p.slot || p.slot > kSlots || !(has_song_[p.slot - 1] || p.slot - 1 == slot())) continue;
+            if (!bring(p.slot - 1, -1)) bring_no_ = true;
+            return;
+        }
     }
     void chain_edit() { chain_was_ = chain_, chain_can_undo_ = true; chain_edited(); }   // (before a change that FUNC + CLR takes back)
     void chain_edited() { chain_unsaved_ = true, chain_changed_ = now_; }
+    void chain_there_now() { if (chain_song_ >= 0 && chain_song_ < kChains) chain_kept_[chain_song_] = true; }
     void chain_store() {                               // onto the card (the music stopped)
         if (!chain_unsaved_ || chain_song_ < 0) return;
-        if (kept(save_chain(chain_song_, &chain_, sizeof chain_))) chain_unsaved_ = false;
+        if (kept(save_chain(chain_song_, &chain_, sizeof chain_))) chain_unsaved_ = false, chain_there_now();
         else chain_changed_ = now_;
     }
 
@@ -227,6 +318,7 @@
     void chain_rest() {                                // stopped: the morceau open sounds as itself again
         if (chain_rest_at_ == 0) return;
         chain_rest_at_ = 0;
+        chain_live_ = false;
         if (song_clock_.running()) return;
         decks_.begin_with(chain::Playing(), 0);
         for (Groove &g : decks_.groove) g.set_place_blocks(0);
@@ -239,8 +331,18 @@
         in_place_ = -1, ready_on_ = false;
         chain_rest_at_ = 1, chain_free_ = true;
     }
-    bool chain_hold() const { return mode_ != kSongs && !(mode_ == kHelp && help_back_ == kSongs); }   // gone down into the morceau: it goes round
+    bool chain_hold() const { return mode_ != kSongs && !(mode_ == kHelp && help_back_ == kSongs) && !chain_live_; }   // gone down into the morceau: it goes round
+    // TRK while it plays (simon: A-D played over the song, live): that track's screen, the song goes on. What is turned is the morceau's, kept as
+    // everywhere (simon: a morceau of a song is one thing, wherever it is changed).
+    bool chain_live_ = false, from_order_ = false;   // (from_order_: F4 goes back to the order, not to its 16)
+    void chain_play_track(int t) {
+        chain_live_ = from_order_ = true;
+        recording_ = false;
+        track_ = t, mode_ = kPlaying, bank_ = -1, clr_bank_ = -1;
+        show_text("LA SONG CONTINUE");
+    }
     void watch_chain() {
+        if (mode_ == kSongs) chain_live_ = false;
         if (!song_clock_.running()) {
             if (chain_on_) chain_ended();              // (STOP)
             if (chain_rest_at_ && int32_t(now_ - chain_rest_at_) >= 0) chain_rest();
@@ -253,6 +355,7 @@
                 clear_shelf();
                 deck_ok_[0] = deck_ok_[1] = false;
             }
+            watch_bring(), bring_old();
             if (on_chain()) look_tempos(), look_passage(); else look_list_tempos();
         } else {
             shelf_failed_ = false;
@@ -383,8 +486,8 @@
         if (ready_on_ || copy_state_ != kNoCopy || chain_step_ >= 0 || now_ - tempo_look_ < 60) return;
         tempo_look_ = now_;
         for (int k = 0; k < chain::kPlaces + kBankSlots; k++) {
-            const int which = k < chain::kPlaces ? slot_of(chain_.places[k]) : chain_song_ * kBankSlots + k - chain::kPlaces;
-            if (which < 0 || which >= kSlots || tempos_[which] || !has_song_[which]) continue;
+            const int which = k < chain::kPlaces ? slot_of(chain_.places[k]) : chain_first() + k - chain::kPlaces;
+            if (which < 0 || which >= kAllSlots || tempos_[which] || !has_song_[which]) continue;
             look_tempo(which);
             return;
         }
@@ -424,22 +527,21 @@
         track_ = kDrums;
     }
     bool go_enter_ = false;
-    // OK on a place with nothing: a new morceau, the first free one of the song's folder, at the tempo of the one before.
+    // OK on a place with nothing: a new morceau, the first free one of its 16, at the tempo of the one before.
     void chain_new() {
         if (song_clock_.running()) { show_text("STOP D'ABORD"); return; }
-        int free = -1;
-        for (int k = 0; k < kBankSlots && free < 0; k++) if (!has_song_[chain_song_ * kBankSlots + k] && chain_song_ * kBankSlots + k != slot()) free = chain_song_ * kBankSlots + k;
-        if (free < 0) { show_text("DOSSIER PLEIN"); return; }
+        const int free = own_free();
+        if (free < 0) { show_text("SONG PLEINE: 16"); return; }
         int before = chain_.before(chain_at_, false);
         const int tempo = before >= 0 && tempos_[slot_of(chain_.places[before])] >= kTempoMin ? tempos_[slot_of(chain_.places[before])] : tempo_;
         chain_edit();
         place() = chain::Place();
-        place().slot = uint8_t(free + 1);
+        place().slot = own_place(free);
         has_song_[free] = true;
         keep_song();
         new_tempo_ = tempo;
         chain_down();
-        show_value("NOUVEAU MORCEAU", free + 1, false);
+        show_value("NOUVEAU MORCEAU", slot_number(free), false);
     }
     int new_tempo_ = 0;                                // (given to it once open: go_to_slot)
     void chain_place_key(int step, bool down) {        // a STEP: the place; held, what it cuts; playing, let go: it comes next
@@ -463,7 +565,14 @@
     }
     // What STEP, passage and grid do not decide alone: true if the key was the song's.
     bool chain_key(int key, bool down) {
+        if (choosing_song() && key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) { if (down) song_pick(key - ENAGA_KEY_STEP1), songs_until_ = 0; return true; }
         if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) { chain_place_key(key - ENAGA_KEY_STEP1, down); return true; }
+        if (key == ENAGA_KEY_PUSH_VALUE && !func_) { if (down) songs_until_ = 0, write_chain(); return true; }
+        if (down && choosing_song()) songs_until_ = 0;
+        if (key == ENAGA_KEY_PUSH_A && chain_view_ == kChainGrid) {   // its 16 morceaux (again: back)
+            if (!down && !key_long_[key] && !key_turned_[0]) folder_open();
+            return true;
+        }
         if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D) {
             if (down || key_long_[key] || key_turned_[key - ENAGA_KEY_PUSH_A]) return true;
             if (chain_view_ == kChainAutos) return true;
@@ -488,8 +597,9 @@
         if (func_) {
             const int at = chain_at_;
             switch (key) {
-            case ENAGA_KEY_UP: chain_clip_ = at, chain_clip_song_ = chain_song_, show_value("PLACE COPIEE", at + 1, false); return true;
+            case ENAGA_KEY_UP: clip_morceau_ = false, chain_clip_ = at, chain_clip_song_ = chain_song_, show_value("PLACE COPIEE", at + 1, false); return true;
             case ENAGA_KEY_DOWN:
+                if (clip_morceau_ && clip_song_ >= 0) { chain_bring_clip(); return true; }
                 if (chain_clip_ < 0 || chain_clip_song_ != chain_song_ || !chain_.places[chain_clip_].slot) { show_text("RIEN A COLLER"); return true; }
                 if (chain_on_ && at == chain_place_ && chain_.places[at].slot != chain_.places[chain_clip_].slot) { show_text("ELLE JOUE"); return true; }
                 chain_edit();
@@ -533,6 +643,16 @@
         }
     }
     int chain_clip_ = -1, chain_clip_song_ = -1;
+    bool clip_morceau_ = false;                        // FUNC + UP was last on a morceau (the lists), not on a place
+    void chain_bring_clip() {                          // FUNC + DOWN with a morceau copied from a list: into the song, at this place
+        if (!(has_song_[clip_song_] || clip_song_ == slot())) { show_text("RIEN A COLLER"); return; }
+        if (chain_on_ && chain_at_ == chain_place_) { show_text("ELLE JOUE"); return; }
+        if (!own(clip_song_)) { bring(clip_song_, chain_at_); return; }
+        chain_edit();
+        place().slot = own_place(clip_song_);
+        chain_next_ = -1;
+        show_value(morceau_word(), slot_number(clip_song_), false);
+    }
     void chain_stop_hearing() {                        // the passage window left: the song goes on from there
         if (!chain_heard_) return;
         chain_heard_ = false;
@@ -636,7 +756,7 @@
             place().mutes ^= bit;
             return true;
         }
-        show_text("STEP TENU+TRK: COUPE");
+        if (chain_on_ && !chain_heard_) chain_play_track(t); else show_text("STEP TENU+TRK: COUPE");
         return true;
     }
     bool chain_pad(int row) {                          // a STEP held: pads 1 to 4, its blocks
@@ -666,20 +786,20 @@
     static constexpr const char *kLaneNames[chain::kLanes] = {"VOLUME", "FILTRE", "DUB", "TEMPO"};
     static constexpr const char *kLengthNames[chain::kLengths] = {"1/2 MESURE", "1 MESURE", "2 MESURES", "4 MESURES"};
     static int within(int v, int low, int high) { return v < low ? low : v > high ? high : v; }
-    void chain_choose(int delta) {                     // MORCEAU: those there are, the song's folder first, then the next ones round
-        const int first = chain_song_ * kBankSlots, now = slot_of(place());
-        int k = now < 0 ? (delta > 0 ? -1 : kSlots) : (now - first + kSlots) % kSlots;
+    void chain_choose(int delta) {                     // MORCEAU: those there are among its 16
+        const int first = chain_first(), now = slot_of(place());
+        int k = !own(now) ? (delta > 0 ? -1 : kBankSlots) : now - first;
         for (int left = delta > 0 ? delta : -delta; left > 0; left--) {
             int to = k;
-            do to += delta > 0 ? 1 : -1; while (to >= 0 && to < kSlots && !has_song_[(first + to) % kSlots] && (first + to) % kSlots != slot());
-            if (to < 0 || to >= kSlots) break;
+            do to += delta > 0 ? 1 : -1; while (to >= 0 && to < kBankSlots && !has_song_[first + to] && first + to != slot());
+            if (to < 0 || to >= kBankSlots) break;
             k = to;
         }
-        if (k < 0 || k >= kSlots) { show_text("AUCUN MORCEAU"); return; }
-        const int which = (first + k) % kSlots;
+        if (k < 0 || k >= kBankSlots) { show_text("AUCUN: OK EN FAIT UN"); return; }
+        const int which = first + k;
         if (which == now) return;
         if (now < 0) place() = chain::Place();
-        place().slot = uint8_t(which + 1);
+        place().slot = own_place(which);
         chain_next_ = -1;
     }
     void chain_turn(int encoder, int delta) {
@@ -687,9 +807,7 @@
         chain_step_used_ = chain_step_used_ || chain_step_ >= 0;
         if (encoder == 4) {                            // VALUE: which song
             if (chain_view_ != kChainGrid) return;
-            if (chain_on_ || ready_on_) { show_text("STOP D'ABORD"); return; }
-            in_place_ = -1;
-            chain_open((chain_song_ + 4 + (delta > 0 ? 1 : -1)) % 4);
+            song_pick(choosing_song() ? (chain_song_ + kChains + (delta > 0 ? 1 : -1)) % kChains : chain_song_);   // (the first notch shows them)
             return;
         }
         const bool new_go = encoder != chain_knob_ || now_ - chain_turned_ > 1500;

@@ -20,10 +20,14 @@ uint32_t slot_folder(int slot, char *out, uint32_t max) {
     const char *folder = enaga::files::data_folder();
     uint32_t n = 0;
     while (folder && folder[n] && n + 1 < max) { out[n] = folder[n]; n++; }
+    if (slot >= kChainFirst && n + 9 < max) {          // a song's own: "/S03" first
+        const int song = (slot - kChainFirst) / kBankSlots + 1;
+        out[n++] = '/', out[n++] = 'S', out[n++] = char('0' + song / 10), out[n++] = char('0' + song % 10);
+    }
     if (slot > 0 && n + 5 < max) {
         out[n++] = '/';
-        const int number = slot >= kSlots ? slot - kSlots + 1 : slot + 1;
-        out[n++] = slot >= kSlots ? 'J' : 'M';
+        const int number = slot_number(slot);
+        out[n++] = slot >= kSlots && slot < kChainFirst ? 'J' : 'M';
         out[n++] = char('0' + number / 10);
         out[n++] = char('0' + number % 10);
     }
@@ -40,7 +44,7 @@ void slot_path(int slot, const char *name, char *out, uint32_t max) {
 }
 void data_path(const char *name, char *out, uint32_t max) { slot_path(g_slot, name, out, max); }
 
-constexpr const char *kLastSlotFile = "MORCEAU.BIN";
+constexpr const char *kLastSlotFile = "MORCEAU.BIN", *kLastChainFile = "DERNIER.BIN";
 constexpr const char *kLanguageFile = "LANGUE.BIN";
 constexpr const char *kBandFile = "AIDE.BIN";   // the help band (F3): 1 on
 constexpr const char *kClockFile = "HORLOGE.BIN";   // HORLOGE OUT, IN: a signed byte each, ms
@@ -67,7 +71,7 @@ void ending_path(const char *name, const char *ending, char *out, uint32_t max) 
 
 // ---- the shelf (storage.hpp) ----
 struct Shelved { int16_t slot; char name[13]; bool waits; uint8_t *data; uint32_t bytes; };   // (0 bytes: the song has no such file any more)
-constexpr int kShelfFiles = 640, kAllSlots = kSlots + kSimpleSlots;
+constexpr int kShelfFiles = 640;
 Shelved g_shelf[kShelfFiles];
 int g_shelf_count = 0;
 uint32_t g_shelf_bytes = 0;
@@ -164,16 +168,49 @@ bool shelf_write() {
 
 namespace {
 void chain_path(int which, char *out, uint32_t max) {
-    char name[10] = "SONGA.BIN";
-    name[4] = which == 4 ? 'J' : char('A' + which);
-    slot_path(0, name, out, max);
+    char name[13] = "S01/SONG.BIN";
+    name[1] = char('0' + (which + 1) / 10), name[2] = char('0' + (which + 1) % 10);
+    slot_path(0, which == kChains ? "SONGJ.BIN" : name, out, max);
+}
+void make_chain_folder(int which) {                    // S01 to S16
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    chain_path(which, path, sizeof path);
+    uint32_t n = 0;
+    for (uint32_t i = 0; path[i]; i++) if (path[i] == '/') n = i;
+    path[n] = 0;
+    enaga::files::make_folder(path);
 }
 }  // namespace
 bool save_chain(int which, const void *data, uint32_t bytes) {
     char path[ENAGA_FILE_PATH_MAX + 1];
     chain_path(which, path, sizeof path);
     enaga::files::make_folder(enaga::files::data_folder());
+    if (which < kChains) make_chain_folder(which);
     return enaga::files::save(path, data, bytes) >= 0;
+}
+bool load_old_chain(int which, void *data, uint32_t bytes) {
+    char name[10] = "SONGA.BIN";
+    name[4] = char('A' + which);
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, name, path, sizeof path);
+    return which < 4 && enaga::files::read_all(path, data, bytes) == int32_t(bytes);
+}
+bool chain_there(int which) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    chain_path(which, path, sizeof path);
+    enaga::files::Info info;
+    return enaga::files::info(path, info) >= 0;
+}
+bool save_chain_names(const void *data, uint32_t bytes) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, "SONGS.BIN", path, sizeof path);
+    enaga::files::make_folder(enaga::files::data_folder());
+    return enaga::files::save(path, data, bytes) >= 0;
+}
+bool load_chain_names(void *data, uint32_t bytes) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, "SONGS.BIN", path, sizeof path);
+    return enaga::files::read_all(path, data, bytes) == int32_t(bytes);
 }
 bool load_chain(int which, void *data, uint32_t bytes) {
     char path[ENAGA_FILE_PATH_MAX + 1];
@@ -181,7 +218,7 @@ bool load_chain(int which, void *data, uint32_t bytes) {
     return enaga::files::read_all(path, data, bytes) == int32_t(bytes);
 }
 
-void set_slot(int slot) { g_slot = slot < 0 ? 0 : slot >= kSlots + kSimpleSlots ? kSlots - 1 : slot; }
+void set_slot(int slot) { g_slot = slot < 0 ? 0 : slot >= kAllSlots ? kSlots - 1 : slot; }
 int slot() { return g_slot; }
 
 bool slot_has_song(int slot, const char *song_file) {
@@ -234,6 +271,7 @@ bool write_slot(int slot, const char *name, const void *data, uint32_t bytes) {
     enaga::files::make_folder(enaga::files::data_folder());
     if (slot > 0) {
         char folder[ENAGA_FILE_PATH_MAX + 1];
+        if (slot >= kChainFirst) make_chain_folder((slot - kChainFirst) / kBankSlots);
         slot_folder(slot, folder, sizeof folder);
         enaga::files::make_folder(folder);
     }
@@ -289,8 +327,9 @@ bool export_folder(int slot, const char *title, int tempo, char *out, uint32_t m
     base[n] = 0;
     for (int k = 1; k < 100; k++) {
         char name[20] = "/M00_00 000BPM";
-        name[2] = char('0' + (slot + 1) / 10);
-        name[3] = char('0' + (slot + 1) % 10);
+        const int number = slot_number(slot), song = slot >= kChainFirst ? (slot - kChainFirst) / kBankSlots + 1 : 0;
+        name[2] = char('0' + number / 10);
+        name[3] = char('0' + number % 10);
         name[5] = char('0' + k / 10);
         name[6] = char('0' + k % 10);
         name[8] = char('0' + tempo / 100 % 10);
@@ -299,6 +338,7 @@ bool export_folder(int slot, const char *title, int tempo, char *out, uint32_t m
         uint32_t m = 0;
         for (; m < n && m + 1 < max; m++) out[m] = base[m];
         for (int i = 0; name[i] && m + 1 < max; i++) {
+            if (i == 1 && song && m + 4 < max) out[m++] = 'S', out[m++] = char('0' + song / 10), out[m++] = char('0' + song % 10);   // S03M05_01: a song's own
             if (i == 8 && title) {                     // M04_01 DEPART 120BPM (simon: the song's name, its number before it)
                 for (int c = 0; title[c] && m + 2 < max; c++) out[m++] = title[c];
                 out[m++] = ' ';
@@ -401,9 +441,16 @@ bool live_icons_save(const void *data, uint32_t bytes) {
 
 void save_last_slot(int slot) {
     char path[ENAGA_FILE_PATH_MAX + 1];
+    enaga::files::make_folder(enaga::files::data_folder());
+    slot_path(0, kLastChainFile, path, sizeof path);
+    if (slot >= kChainFirst) {
+        const uint8_t own[2] = {uint8_t(slot & 255), uint8_t(slot >> 8)};
+        enaga::files::save(path, own, 2);
+        return;
+    }
+    enaga::files::remove(path);
     slot_path(0, kLastSlotFile, path, sizeof path);
     const uint8_t b = uint8_t(slot);
-    enaga::files::make_folder(enaga::files::data_folder());
     enaga::files::save(path, &b, 1);
 }
 
@@ -428,6 +475,12 @@ int load_simple(bool *on, uint8_t *icons) {
 
 int load_last_slot() {
     char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, kLastChainFile, path, sizeof path);
+    uint8_t own[2] = {};
+    if (enaga::files::read_all(path, own, 2) == 2) {
+        const int slot = own[0] | own[1] << 8;
+        if (slot >= kChainFirst && slot < kAllSlots) return slot;
+    }
     slot_path(0, kLastSlotFile, path, sizeof path);
     uint8_t b = 0;
     if (enaga::files::read_all(path, &b, 1) != 1) return -1;   // never kept: the app's first time on this card

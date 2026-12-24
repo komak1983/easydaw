@@ -379,26 +379,32 @@ En bas de `GLOBAL`, `AUTO GLOBAL` est comme une piste de plus, avec sa longueur 
 
 ### Enchaîner les morceaux : la SONG
 
-`F4`, onglet `SONG` : des **morceaux joués à la suite**, chacun dans une place, sans trou entre eux. Ils peuvent avoir des instruments, des sons et des tempos différents. Quatre songs, `A` à `D` (`VALUE`, musique arrêtée), de 64 places au plus (16 par page). Chaque song a son **dossier** pour préparer ses morceaux à l'avance : la banque de 16 de la même lettre (`SONG A` : 1 à 16) ; une place peut quand même prendre un morceau de n'importe où.
+`F4`, onglet `SONG` : des **morceaux joués à la suite**, chacun dans une place, sans trou entre eux. Ils peuvent avoir des instruments, des sons et des tempos différents. **16 songs** : `VALUE`, musique arrêtée, montre leur liste ; un `STEP` en choisit une, `VALUE` enfoncé lui donne un nom. Chaque song a **ses 16 morceaux à elle**, à part des 64 de l'onglet `MORCEAUX`, et jusqu'à 64 places (16 par page) qui disent dans quel ordre ils jouent : un même morceau peut y passer plusieurs fois.
+
+**Ses 16 morceaux** : `A` enfoncé ouvre leur liste (encore `A`, ou `F4` : retour à l'ordre). Tout s'y fait comme dans l'onglet `MORCEAUX` : ouvrir, nommer, copier, effacer (ses places s'en vont avec lui).
+
+**Coller un morceau d'ailleurs** : `FUNC + ▲` sur un morceau dans une liste (les 64, ou une autre song), puis `FUNC + ▼` sur une place de la song. C'est une copie : l'original ne change plus avec lui. Une song faite avec la première version du mode est reprise la première fois qu'on l'ouvre : ses morceaux y sont copiés.
 
 **Remplir**
 
 | Geste | Ce que ça fait |
 |---|---|
 | `STEP 1-16`, flèches | choisir une place |
-| `A` **MORCEAU** | lequel, avec son tempo ; pendant qu'on tourne, le dossier s'affiche |
+| `A` **MORCEAU** | lequel de ses 16, avec son tempo ; enfoncé : leur liste |
 | `B` **FOIS** | combien de fois de suite (1 à 16) ; sur la place vide après la dernière : `FIN: STOP` ou `FIN: EN BOUCLE` |
 | `C` **PASSAGE** | comment il laisse la place au suivant |
 | `D` **LONGUEUR** | la durée de ce passage : une demi-mesure, 1, 2 ou 4 mesures |
 | `STEP` tenu + `TRK` ou pads 1-4 | une piste ou un bloc coupé à cette place seulement : le morceau, lui, ne change pas |
-| `FUNC + ▲ / ▼`, `FUNC + ◀ / ▶` | copier, coller la place ; la doubler à côté |
+| `FUNC + ▲ / ▼`, `FUNC + ◀ / ▶` | copier, coller la place (ou le morceau pris dans une liste) ; la doubler à côté |
 | `CLR` | une fois : ôte la place (le morceau reste) ; deux fois : ses automations ; tenu : vide la song. `FUNC + CLR` annule |
 
-**Entrer dans un morceau** : `OK` ouvre le morceau de la place sur `GLOBAL`, avec ses blocs ; `F7` descend aux pistes et aux mesures, pour l'éditer comme d'habitude ; `F4` remonte à la song. Pendant la lecture, il tourne en boucle tant qu'on y est, puis la song reprend à la fin de son tour. `OK` sur une place vide commence un nouveau morceau dans le dossier de la song, au tempo du précédent. Un morceau présent à plusieurs places change partout.
+**Entrer dans un morceau** : `OK` ouvre le morceau de la place sur `GLOBAL`, avec ses blocs ; `F7` descend aux pistes et aux mesures, pour l'éditer comme d'habitude ; `F4` remonte à la song. Pendant la lecture, il tourne en boucle tant qu'on y est, puis la song reprend à la fin de son tour. `OK` sur une place vide commence un nouveau morceau de la song, au tempo du précédent. Un morceau présent à plusieurs places change partout ; pour une variante, le doubler d'abord dans la liste des 16 (`FUNC + ▶`).
+
+**Jouer les réglages en direct** : pendant que la song joue, `TRK` ouvre cette piste sans arrêter la song ; `A` à `D` sont ses réglages, comme dans un morceau. L'écran suit le morceau qui joue. Ce qu'on change reste dans le morceau de la song. `F4` remonte.
 
 **Jouer** : `PLAY` part de la place choisie. `STEP` saute à une autre place, à la fin du tour en cours. `STOP` arrête et écrit tout sur la carte ; `STOP` encore revient au début. Avant le premier départ, les morceaux se chargent en mémoire (`CHARGE %`).
 
-**Le passage** : pousser `A`, `B`, `C` ou `D` ouvre sa fenêtre : à gauche la dernière mesure du morceau, à droite la première du suivant. `PLAY` joue seulement cet endroit, en boucle, pour le régler en l'écoutant.
+**Le passage** : pousser `B`, `C` ou `D` ouvre sa fenêtre : à gauche la dernière mesure du morceau, à droite la première du suivant. `PLAY` joue seulement cet endroit, en boucle, pour le régler en l'écoutant.
 
 | Dans la fenêtre | Ce que ça fait |
 |---|---|

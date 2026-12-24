@@ -18,6 +18,7 @@ The [README](../README.md) is enough to get started. Here is everything else, la
 8. [The shortcuts, sorted](#8-the-shortcuts-sorted)
 9. [Key by key](#9-key-by-key)
 - [Simple mode, for a child](#simple-mode-for-a-child): an app where nothing breaks
+- [Lofi-12 XT and CyDrums](#lofi-12-xt-and-cydrums-volunteers-welcome): what about the other units?
 
 ---
 
@@ -853,3 +854,47 @@ Not touched: `TIME STRETCH`, `PITCH SHIFT` and `MODE` of the recorded sounds (`F
 | `OCTAVE − / +` | the pads' octave and the page; drums: steps 17 to 64 | | |
 | `TRK 1-7` (upper row) | choose the track; again: its menus, then back; `GLOBAL`: mute or not | solo, everywhere (held again: the mutes from before) | |
 | The 8 pads (lower row) | play | + another key: [two-key gestures](#holding-one-key-and-touching-another) | |
+
+---
+
+## Lofi-12 XT and CyDrums: volunteers welcome
+
+**What about the other Sonicware units?** EasyDAW is made and tried on the SmplTrek. The **Lofi-12 XT** and the **CyDrums** have the same circuit board, the same screen and the same keys in the same places: it should work. As far as we know, **nobody has tried it yet** on a real one. We have only checked in the emulator that the same app starts, plays and stops when told it is on each of the two.
+
+### The keys
+
+Only the printed names change. In this manual the keys have the SmplTrek's names; here is where they are:
+
+<img src="img/en/other-units.png" width="700" alt="The keys of the Lofi-12 XT and the CyDrums, and what they do in EasyDAW">
+
+| Printed on the key | In EasyDAW |
+|---|---|
+| `func` | `FUNC` |
+| `PTN` | `REC`: record |
+| `COPY` | `F3`: the help |
+| `PAD` | `F4`: the songs |
+| **`● REC`** | **`PLAY`** |
+| **`▶`** | **`STOP`** |
+| `MIX` | `F7`: `GLOBAL` |
+| `MUTE` | `F8`: the track's sound |
+| The 7 upper pads | `TRK 1` to `TRK 7`: the tracks |
+| The 8 lower pads (`TRK 1` to `TRK 8`) | the 8 pads that play |
+
+The trap is in yellow on the picture: `● REC` starts the music, and `▶` stops it.
+
+### Before you try
+
+- You need **Enaga**, in your unit's own file: `Lofi-12 XT.bin` or `CyDrums.bin`, on [Enaga's page](https://github.com/seawaffle/enaga/releases). **Its author marks them as untested.** The `SmplTrek.bin` file is not for these units.
+- **Know how to go back first.** Download your unit's official update from Sonicware's site and keep it at hand. To put it back: copy it to the root of the card, switch on while holding `PAD`, then choose `SYSTEM UPDATE`. These are Enaga's own instructions.
+- Back up your SD card, and plug in USB or fit new batteries during the installation.
+- You try it at your own risk. If you are not at ease with these steps, wait until someone else has done it.
+
+### Tell us
+
+Whether it works or not, **[write a message here](https://github.com/komak1983/easydaw/issues)** (it takes a GitHub account, free), in French or in English. What helps us:
+
+- your unit, and the versions of Enaga and EasyDAW;
+- whether the app starts, and whether the screen, the pads, the knobs and the sound respond well;
+- which keys get in your way, and where you would put `PLAY`, `STOP` and `REC`.
+
+We will adapt the keys to these units from what you tell us.

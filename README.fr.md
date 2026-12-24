@@ -73,6 +73,8 @@ Un son enregistré peut être étiré ou transposé, l'un sans changer l'autre. 
 
 (Le fichier `EASYDAW.ENA` seul sert à la page Apps d'Enaga ; à la main, il doit s'appeler `APP.ENA` dans `ENAGA/APPS/EASYDAW/`.)
 
+**Une Lofi-12 XT ou une CyDrums ?** EasyDAW devrait y marcher, mais personne ne l'a encore essayé sur une vraie. Volontaires bienvenus : [les touches, et ce qu'il faut savoir avant](docs/MANUEL.md#lofi-12-xt-et-cydrums--volontaires-bienvenus).
+
 ---
 
 ## Les premières minutes

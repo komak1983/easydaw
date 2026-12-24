@@ -73,6 +73,8 @@ A recorded sound can be stretched or transposed, each without changing the other
 
 (The `EASYDAW.ENA` file on its own is for Enaga's Apps page; to install it by hand, name it `APP.ENA` and put it in `ENAGA/APPS/EASYDAW/`.)
 
+**A Lofi-12 XT or a CyDrums?** EasyDAW should work on them, but nobody has tried it on a real one yet. Volunteers welcome: [the keys, and what to know first](docs/MANUAL.md#lofi-12-xt-and-cydrums-volunteers-welcome).
+
 ---
 
 ## The first few minutes

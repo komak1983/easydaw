@@ -18,6 +18,7 @@ Le [README](../README.fr.md) suffit pour commencer. Ici, tout le détail, rangé
 8. [Les raccourcis, triés](#8-les-raccourcis-triés)
 9. [Touche par touche](#9-touche-par-touche)
 - [Le mode simple, pour un enfant](#le-mode-simple-pour-un-enfant) : une appli où rien ne se casse
+- [Lofi-12 XT et CyDrums](#lofi-12-xt-et-cydrums--volontaires-bienvenus) : et sur les autres machines ?
 
 ---
 
@@ -853,3 +854,47 @@ Pas touchés : `ETIREMENT`, `TRANSPOSE` et `MODE` des sons enregistrés (`F8`, o
 | `OCTAVE − / +` | l'octave des pads et la page ; batterie : pas 17 à 64 | | |
 | `TRK 1-7` (rangée du haut) | choisir la piste ; encore : ses menus, puis retour ; `GLOBAL` : muette ou non | solo, partout (tenu encore : les mutes d'avant) | |
 | Les 8 pads (rangée du bas) | jouer | + une autre touche : [les gestes à deux](#tenir-une-touche-et-en-toucher-une-autre) | |
+
+---
+
+## Lofi-12 XT et CyDrums : volontaires bienvenus
+
+**Et sur les autres machines Sonicware ?** EasyDAW est fait et essayé sur la SmplTrek. La **Lofi-12 XT** et la **CyDrums** ont la même carte électronique, le même écran et les mêmes touches aux mêmes places : ça devrait marcher. À notre connaissance, **personne ne l'a encore essayé** sur une vraie. On a seulement vérifié dans l'émulateur que la même appli y démarre, joue et s'arrête en se croyant sur chacune des deux.
+
+### Les touches
+
+Seuls les noms imprimés changent. Dans ce manuel, les touches ont les noms de la SmplTrek ; voici où elles sont :
+
+<img src="img/autres-machines.png" width="700" alt="Les touches de la Lofi-12 XT et de la CyDrums, et ce qu'elles font dans EasyDAW">
+
+| Imprimé sur la touche | Dans EasyDAW |
+|---|---|
+| `func` | `FUNC` |
+| `PTN` | `REC` : enregistrer |
+| `COPY` | `F3` : l'aide |
+| `PAD` | `F4` : les morceaux |
+| **`● REC`** | **`PLAY`** |
+| **`▶`** | **`STOP`** |
+| `MIX` | `F7` : `GLOBAL` |
+| `MUTE` | `F8` : le son de la piste |
+| Les 7 pads du haut | `TRK 1` à `TRK 7` : les pistes |
+| Les 8 pads du bas (`TRK 1` à `TRK 8`) | les 8 pads qui jouent |
+
+Le piège est en jaune sur l'image : `● REC` lance la musique, et `▶` l'arrête.
+
+### Avant d'essayer
+
+- Il faut **Enaga**, dans le fichier de ta machine : `Lofi-12 XT.bin` ou `CyDrums.bin`, sur [la page d'Enaga](https://github.com/seawaffle/enaga/releases). **Son auteur les donne comme non testés.** Le fichier `SmplTrek.bin` n'est pas pour ces machines.
+- **Sache d'abord revenir en arrière.** Télécharge la mise à jour officielle de ta machine sur le site de Sonicware et garde-la sous la main. Pour la remettre : copie-la à la racine de la carte, allume en tenant `PAD`, puis choisis `SYSTEM UPDATE`. C'est la marche à suivre donnée par Enaga.
+- Sauvegarde ta carte SD, et branche l'USB ou mets des piles neuves pendant l'installation.
+- L'essai se fait sous ta responsabilité. Si tu n'es pas à l'aise avec ces étapes, attends qu'un autre l'ait fait.
+
+### Raconte-nous
+
+Que ça marche ou non, **[écris un message ici](https://github.com/komak1983/easydaw/issues)** (il faut un compte GitHub, gratuit), en français ou en anglais. Ce qui nous aide :
+
+- ta machine, et la version d'Enaga et d'EasyDAW ;
+- si l'appli démarre, si l'écran, les pads, les boutons et le son répondent bien ;
+- quelles touches te gênent, et où tu mettrais `PLAY`, `STOP` et `REC`.
+
+On adaptera les touches à ces machines d'après vos retours.

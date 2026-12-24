@@ -1004,10 +1004,10 @@ void WindVoice::blow(const float *amp, float *x, uint32_t n, float dt) {
     reflect_lp_ = t.refl, dc_in_ = t.dc_in, dc_out_ = t.dc_out;
 }
 
-// n frames on (nearly always a whole block: no exp then).
-void WindVoice::age_curves(uint32_t n) {
-    if (n == ENAGA_BLOCK_FRAMES) for (int i = 0; i < 3; i++) curve_[i] *= curve_keep_[i];
-    else for (int i = 0; i < 3; i++) curve_[i] *= exp(log(curve_keep_[i]) * float(n) * (1.0f / float(ENAGA_BLOCK_FRAMES)));
+// n frames on (nearly always a whole block; a part of one: that part of its fall).
+inline void WindVoice::age_curves(uint32_t n) {
+    const float part = float(n) * (1.0f / float(ENAGA_BLOCK_FRAMES));
+    for (int i = 0; i < 3; i++) curve_[i] *= 1.0f - part * (1.0f - curve_keep_[i]);
 }
 
 // (1 / n, a whole block's known)

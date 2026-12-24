@@ -216,6 +216,14 @@ The built-in microphone only works with headphones plugged in; otherwise, use a 
   - `FUNC + CLR` removes the last take or the last layer, `FUNC + OK` puts it back. One take back only: for older ones, only the notes come back.
   - Pad held + `STOP` mutes a loop, pad held + `PLAY` brings it back: it kept going round silently, so it comes back exactly in place. The same for the whole track. Touching the pad of a loop that is playing chooses it without restarting it.
   - `STOP` during a take keeps it, in whole bars.
+- **LOOPER, the cassette**: less precise, more playful. `F8`, then the key under the `TAPE` tab. The usual LOOPER does not change: it is `MODE NORMAL`.
+  - A `MODE`: `ON BARS`, the loops go round on the bars; `FREE`, the tape's speed is in your hand. B `BARS`: 1, 2 or 4, the length of a new loop (a longer loop keeps its own).
+  - **Holding a pad records** over what it had, without `REC`; let go, and it plays. Stopped, the music starts with the pad. A very short press, or silence, changes nothing. `FUNC + CLR`: undoes the take. `CLR`: empties the chosen pad's loop.
+  - C `KEEP`: how much of the old sound stays under the new one. At 0 it is replaced, as on a cassette; fully up, the takes stack.
+  - D `SPEED` (in `FREE`): one notch = one semitone, two octaves each way; slow and low on the left, normal in the middle, fast and high on the right. One speed for the 8 pads, for playing and for recording: what is recorded slowly comes out higher at the normal speed. It changes at once, gliding like a motor, even during a take.
+  - On the pads' screen, each line is a tape with its playhead. Knobs A-D: `FILTER`, `VIBRATO`, `KEEP`, and `SCRATCH` in `ON BARS` or `TAPE SPEED` in `FREE`. With `REC`, moves on these knobs are recorded.
+  - In `FREE`, the loops no longer follow the tempo or the steps, and `SCRATCH` moves already recorded on the LOOPER fall silent; they come back in `ON BARS` or `NORMAL`, where each loop goes back to its bar.
+  - No cassette on a stretched pad (`STRETCH`), an exported track or `SONG`.
 - **Stretching and transposing a recorded sound** (drums, `SPLIT`, `KEY`, `LOOPER`): `F8`, then the key under the `STRETCH` tab, at the bottom of the screen. On the drums, first touch the sound's pad. You turn, the sound is worked out, and you hear it straight away if the music is stopped (`OK`: again). While the music plays, the old sound goes on, and the new one replaces it when it is ready.
   - A `TIME STRETCH`: the length, from 25 to 400 %, without changing the pitch (16 seconds at most). B `PITCH SHIFT`: the pitch, from -24 to +24 semitones, without changing the length.
   - C `MODE`: three ways of doing it, each clean or dirty. `HITS`, for drums: `CLEAN` copies each hit as it is and only stretches the silences, `DIRTY` also stretches what rings. `HELD`, for chords and long notes: `CLEAN` keeps the attacks and lengthens the note, `DIRTY` turns it into a pad with grains. `VOX`, for a voice or an instrument playing one note at a time: `CLEAN` stays natural, `DIRTY` puts the note on the nearest semitone (autotune), changes the timbre, saturates and stumbles, more and more as you push the settings.
@@ -279,6 +287,7 @@ Outside the menus, knobs A-D already have 4 settings, with the same roles on eve
 | `8B PIANO` | FILTER | CHIP ARP | RELEASE | SHAPE |
 | `8B PAD` | FILTER | CHIP ARP | ATTACK | SHAPE |
 | `SPLIT`, `LOOPER` | FILTER | VIBRATO | ATTACK | SCRATCH |
+| `LOOPER`, cassette | FILTER | VIBRATO | KEEP | SCRATCH (`FREE`: TAPE SPEED) |
 | `KEY` | FILTER | GRAINS | ATTACK | SCRATCH |
 | GLOBAL (`F7`) | FILTER | DUB | COMB | COMB NOTE |
 

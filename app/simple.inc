@@ -1,0 +1,284 @@
+    // ---- MODE SIMPLE (simon: a child on it, nothing to break): one key, one function; no menu, nothing held, no FUNC + a key.
+    // It is on when one of its own 16 songs is open (kSlots and on: folders J01 to J16), so the others can't be touched.
+    // In: F4 held, the music stopped. Out: FUNC and F4 held together kSimpleOutMs. Kept when the power goes (JEU.BIN).
+    // Included in EasyDaw (app.cpp).
+    static bool simple() { return slot() >= kSlots; }
+    static constexpr uint32_t kSimpleOutMs = 3000;
+    static constexpr int kSimpleTracks = 6;            // TRK 7, the LOOPER: not here
+    bool simple_func_ = false, simple_f4_ = false, simple_used_ = false;
+    uint32_t simple_out_at_ = 0, simple_seen_ = 0, simple_hello_ = 0;
+    int simple_knob_ = 0;
+
+    void simple_enter() {
+        if (song_clock_.running()) { show_text("STOP D'ABORD"); return; }
+        leave_sampling();
+        const int last = load_simple(nullptr);
+        simple_hello_ = now_ + 6000;
+        simple_used_ = true;                               // (F4 let go: nothing more)
+        choose_slot(kSlots + last);
+    }
+    void simple_leave() {
+        leave_sampling();
+        const int last = load_last_slot();
+        save_simple(false, slot() - kSlots);
+        func_ = false, func_used_ = key_long_[ENAGA_KEY_F4] = true, func_since_ = now_;   // (FUNC, F4 let go: nothing more)
+        choose_slot(last < 0 ? 0 : last);
+    }
+    // A-D: 4 settings a sound, each heard alone; ECHO always C. GLOBAL: FILTRE DUB PEIGNE where they are, TRITURE.
+    int simple_target(int k) const {
+        if (song_owner()) { static const int8_t kSong[4] = {kMasterFilter, kMasterDub, kMasterStutter, kMasterCrush}; return kSong[k]; }
+        const int kind = groove_.kind(track_);
+        if (k == 2) return 1;
+        if (kind == kVoice2) return k == 0 ? int(kFreqT) : k == 1 ? 6 : voice_star<Groove>(kind);                // FILTRE GRAIN - SCRATCH
+        if (kind == kVoice) return k == 0 ? 0 : k == 1 ? 7 : voice_star<Groove>(kind);                          // HAUTEUR ROBOT - SCRATCH
+        if (kind == kDrums) return k == 0 ? int(kFreqT) : k == 1 ? start_knob(track_, 2) : 6;                   // FILTRE CHUTE - CRUNCH
+        if (k == 1 && kind == kPad) return kChopT;                                                              // HACHE (VAGUE: too slow to be heard at once)
+        if (k == 3 && (kind == kPiano || kind == kPad)) return 7;                                               // ARPEGE
+        return start_knob(track_, k);
+    }
+    const char *simple_name(int k) {
+        const int t = simple_target(k);
+        if (!song_owner() && k == 2) return "ECHO";
+        if (!song_owner() && track_ == kVoice && k == 0) return "HAUTEUR";
+        return target_name(t);
+    }
+    // Never a range that silences or shouts: the ends of some knobs are left to the whole app.
+    void simple_range(int k, int *lo, int *hi) const {
+        const int t = simple_target(k);
+        target_range(t, lo, hi);
+        const auto within = [&](int a, int b) { if (*lo < a) *lo = a; if (*hi > b) *hi = b; };
+        if (song_owner()) { if (t == kMasterFilter) within(-44, 44); if (t == kMasterCrush) within(0, 90); return; }
+        if (t == kFreqT || t == 3) within(*lo < 0 ? -44 : 40, *lo < 0 ? 44 : 127);
+        else if (t == kChopT) within(0, 127);
+        else if (t == 0) within(-12, 12);
+        else if (k == 2) within(0, 90);
+    }
+    void simple_turn(int encoder, int delta) {
+        if (mode_ != kPlaying && mode_ != kOverview) return;
+        const bool was = recording_;
+        recording_ = false;                                // (never an automation: a setting that moves by itself is no child's play)
+        if (encoder == 4 && song_owner()) {                // VALUE: the speed
+            const int to = tempo_ + delta * tempo_fast();
+            set_tempo(to < 60 ? 60 : to > 180 ? 180 : to);
+            tempo_until_ = now_ + 2000;
+        } else if (encoder == 4) {                         // the track's volume, never louder than as made
+            mix_turn(kMixVolume, delta);
+            const int v = groove_.mix_now(track_, kMixVolume), most = kSimpleVolume;
+            if (v > most) mix_turn(kMixVolume, most - v);
+        } else {
+            const int t = simple_target(encoder);
+            int lo, hi;
+            simple_range(encoder, &lo, &hi);
+            target_turn(t, delta);
+            const int v = target_value(t);
+            if (v < lo || v > hi) {
+                const int by = fast_;
+                const bool full = full_;
+                fast_ = 1, full_ = false, exact_turn_ = true;
+                target_turn(t, (v < lo ? lo : hi) - v);
+                fast_ = by, full_ = full, exact_turn_ = false;
+            }
+            simple_knob_ = encoder, simple_seen_ = now_ + 1300;
+        }
+        recording_ = was;
+    }
+    static constexpr int kSimpleVolume = 80;
+
+    void simple_sound(int by) {                            // the next kit, or instrument of the track's family: loaded and heard at once
+        if (track_ == kDrums) { choose((groove_.instrument(kDrums) + by + kKitCount) % kKitCount); return; }
+        const int kind = groove_.kind(track_), n = kInstrumentCount[kind];
+        instru_cursor_ = instru_of(kind, (groove_.instrument(track_) + by + n) % n);
+        instru_key(ENAGA_KEY_OK);
+    }
+    void simple_stop() {
+        const bool played = song_clock_.running();
+        play_waits_ = false;
+        leave_mic();
+        song_clock_.stop();
+        if (!song_clock_.running()) keep_stopped(played);
+        groove_.reset_playhead();
+        recording_ = false;
+    }
+    void simple_play() {
+        leave_mic();
+        play_waits_ = !song_clock_.running() && !song_there();
+        if (!play_waits_) start_song();
+    }
+    void simple_key(int key, bool down) {
+        if (key == ENAGA_KEY_F1 || key == ENAGA_KEY_F4) {  // on letting go: OUPS, and the songs; both held: out (simple_watch)
+            bool &mine = key == ENAGA_KEY_F1 ? simple_func_ : simple_f4_;
+            const bool other = key == ENAGA_KEY_F1 ? simple_f4_ : simple_func_;
+            mine = down;
+            if (down) { if (other) simple_used_ = true, simple_out_at_ = now_; else simple_used_ = false; return; }
+            if (simple_used_ || mode_ == kSampling) return;
+            if (key == ENAGA_KEY_F1) { if (mode_ == kPlaying || mode_ == kOverview) undo(-1); return; }
+            if (mode_ == kSongs) { mode_ = kPlaying; return; }
+            for (int i = 0; i < kSimpleSlots; i++) simple_song_[i] = slot_has_song(kSlots + i, kSongFile), render_pending();
+            mode_ = kSongs;
+            return;
+        }
+        if (!down) return;
+        note_until_ = 0;
+        if (mode_ == kSampling) {                          // the voice being recorded: REC or STOP ends it, the rest waits
+            if (key == ENAGA_KEY_F2 || key == ENAGA_KEY_F6) recorder_.stop();
+            return;
+        }
+        if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D) {   // a knob pushed: as made
+            if (mode_ != kPlaying && mode_ != kOverview) return;
+            target_clear(simple_target(key - ENAGA_KEY_PUSH_A), true);
+            simple_knob_ = key - ENAGA_KEY_PUSH_A, simple_seen_ = now_ + 900;
+            return;
+        }
+        if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) {
+            const int n = key - ENAGA_KEY_STEP1;
+            if (mode_ == kSongs) choose_slot(kSlots + n);
+            else if (mode_ == kPlaying) hold_step(key), let_go_step(key);   // (never held: no step editor)
+            return;
+        }
+        const bool up = key == ENAGA_KEY_UP || key == ENAGA_KEY_LEFT;
+        switch (key) {
+        case ENAGA_KEY_F5: simple_play(); break;
+        case ENAGA_KEY_F6: simple_stop(); break;
+        case ENAGA_KEY_F2:                                 // REC: a voice track, your voice; else what you play, the music started with it
+            if (mode_ != kPlaying) break;
+            if (is_voice(track_)) { record_voice(); break; }
+            recording_ = !recording_;
+            if (recording_ && !song_clock_.running()) simple_play();
+            break;
+        case ENAGA_KEY_F7: mode_ = mode_ == kOverview ? kPlaying : kOverview; break;
+        case ENAGA_KEY_F8:
+            if (mode_ == kTrack) { mode_ = kPlaying; break; }
+            if (is_voice(track_)) { mode_ = kPlaying, show_text("REC: TA VOIX"); break; }
+            mode_ = kTrack, drum_one_ = -1;
+            break;
+        case ENAGA_KEY_UP: case ENAGA_KEY_DOWN: case ENAGA_KEY_LEFT: case ENAGA_KEY_RIGHT:
+            if (mode_ == kTrack) simple_sound(up ? -1 : 1);
+            else if (mode_ == kPlaying && (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN))
+                selected_[track_] = (selected_[track_] + (up == notes_up() ? 1 : kRows - 1)) % kRows;
+            break;
+        case ENAGA_KEY_OK: if (mode_ == kTrack || mode_ == kSongs) mode_ = kPlaying; break;
+        case ENAGA_KEY_CLR:                                // the line shown (OUPS brings it back)
+            if (mode_ == kPlaying) clr_bank_ = -1, picked_ = -1, clr_once();
+            break;
+        default: break;                                    // (OCTAVE, the two keys under the screen, F3, VALUE pushed: nothing)
+        }
+    }
+    // An upper pad: true when it is one of the TRK (nothing more to do).
+    bool simple_pad(int pad, int velocity) {
+        for (int i = 0; i < kTrackCount; i++) {
+            if (kTrackPad[i] != pad) continue;
+            if (velocity < kTrackPadFloor || i >= kSimpleTracks || mode_ == kSampling) return true;
+            const uint32_t at = enaga::event_ms();
+            if (at - trk_hit_at_[i] < kMergeMs) return true;
+            trk_hit_at_[i] = at;
+            if (mode_ == kOverview) { mute_track(i, false); return true; }
+            track_ = kTrackOrder[i];
+            if (mode_ == kSongs || is_voice(track_)) mode_ = kPlaying;
+            return true;
+        }
+        if (row_of_pad(pad) >= 0 && mode_ != kSampling && is_voice(track_) && groove_.voice_length(voice_slot(track_)) == 0) show_text("REC: TA VOIX");
+        return false;
+    }
+    void simple_watch() {                                  // (update(): the way out)
+        if (simple_func_ && simple_f4_ && now_ - simple_out_at_ >= kSimpleOutMs) simple_func_ = simple_f4_ = false, simple_leave();
+    }
+
+    // A setting's small picture; those that have none in the whole app: BRILLANT the filter's, HAUTEUR the octave's, ARPEGE steps.
+    Picture simple_look(int k) {
+        const int t = simple_target(k);
+        if (!song_owner() && k == 2) return kPicDelay;
+        if (!song_owner() && k == 0) return track_ == kVoice ? kPicOctave : kPicFilter;
+        return picture_of(target_name(t));
+    }
+    bool simple_arp(int k) const { return !song_owner() && k == 3 && is_arp(simple_target(k)); }
+    // The screens: the grid or the tracks as ever, and under them the 4 knobs in pictures; one turned, large.
+    void simple_picture(enaga::Canvas &canvas, int k, int *v127) {
+        int lo, hi;
+        simple_range(k, &lo, &hi);
+        const int v = target_value(simple_target(k));
+        const int a = hi > lo ? (v - lo) * 127 / (hi - lo) : 0;
+        *v127 = a < 0 ? 0 : a > 127 ? 127 : a;
+        (void)canvas;
+    }
+    void draw_simple(enaga::Canvas &canvas) {
+        render_pending();
+        if (mode_ == kSongs) { draw_simple_songs(canvas); return; }
+        if (mode_ == kTrack) { draw_simple_sounds(canvas); return; }
+        canvas.rect(0, mode_ == kOverview ? 91 : 94, 128, 37, 0);   // (GLOBAL: TRK 7's line goes too)
+        if (mode_ == kPlaying) {
+            const char *name = now_ < show_until_ && shown_[0] != '$' && now_ >= simple_seen_ ? shown_
+                : is_voice(track_) && groove_.voice_length(voice_slot(track_)) == 0 ? "REC: TA VOIX" : row_name(selected_[track_]);
+            say(canvas, 2, 95, name, 13);
+        }
+        for (int k = 0; k < 4; k++) {
+            const int x = k * 32, t = simple_target(k);
+            int lo, hi, v;
+            simple_range(k, &lo, &hi);
+            simple_picture(canvas, k, &v);
+            const bool moved = target_changed(t);
+            const char letter[2] = {char('A' + k), 0};
+            canvas.text(x + 2, 109, letter, 9);
+            const Picture p = simple_look(k);
+            if (simple_arp(k)) for (int i = 0; i < 4; i++) canvas.rect(x + 13 + 3 * i, 113 - 2 * i, 2, 2, moved ? 15 : 10);
+            else if (p != kNoPicture) picture_icon(canvas, p, x + 13, 107, moved ? 15 : 10);
+            canvas.rect(x + 1, 119, 30, 8, 5), canvas.rect(x + 2, 120, 28, 6, 0);
+            const int at = v * 28 / 127, mid = lo < 0 ? 14 : 0;
+            canvas.rect(x + 2 + (at < mid ? at : mid), 120, at < mid ? mid - at : at - mid, 6, 13);
+            if (mid) canvas.rect(x + 16, 119, 1, 8, 15);
+        }
+        if (now_ < simple_seen_) {                         // the one in the hand, large
+            int v;
+            simple_picture(canvas, simple_knob_, &v);
+            canvas.rect(8, 22, 112, 78, 15), canvas.rect(10, 24, 108, 74, 0);
+            PictureValues of;
+            of.a = v;
+            const char *name = simple_name(simple_knob_);
+            const Picture p = simple_look(simple_knob_);
+            const int said = target_value(simple_target(simple_knob_));
+            if (simple_arp(simple_knob_)) draw_arpeggio(canvas, 20, 28, 88, 46, 2, Groove::arp_mode(said), 1, groove_.strip_get(track_, Groove::kArpSpeed));
+            else if (p != kNoPicture && p != kPicOctave) draw_picture(canvas, p, 20, 28, 88, 46, 2, of);
+            else {
+                char text[16];
+                target_text(text, simple_target(simple_knob_));
+                big_text(canvas, 64 - text_length(text) * 9, 42, text, 15, 3);
+            }
+            const int wide = text_length(tr(name)) * 12;
+            if (wide <= 104) big_text(canvas, 64 - wide / 2, 79, tr(name), 15, 2); else say_mid(canvas, 64, 82, name, 15);
+        }
+        if (simple_func_ && simple_f4_ && now_ - simple_out_at_ > 700) {
+            canvas.rect(10, 44, 108, 32, 15), canvas.rect(12, 46, 104, 28, 0);
+            say_mid(canvas, 64, 50, "SORTIR...", 15);
+            canvas.rect(16, 63, int((now_ - simple_out_at_) * 96 / kSimpleOutMs), 6, 15);
+        } else if (int32_t(simple_hello_ - now_) > 0 && now_ >= simple_seen_) {   // (for the grown up, as it opens)
+            canvas.rect(3, 28, 122, 58, 15), canvas.rect(5, 30, 118, 54, 0);
+            say_mid(canvas, 64, 35, "MODE SIMPLE", 15);
+            say_mid(canvas, 64, 49, "POUR EN SORTIR:", 9);
+            say_mid(canvas, 64, 60, "FUNC + F4 TENUS", 15);
+            say_mid(canvas, 64, 71, "3 SECONDES", 15);
+        }
+    }
+    void draw_simple_sounds(enaga::Canvas &canvas) {
+        const int kind = groove_.kind(track_), n = kInstrumentCount[kind], now = groove_.instrument(track_), high = 114 / n < 14 ? 114 / n : 14;
+        canvas.rect(0, 12, 128, 116, 0);
+        for (int i = 0; i < n; i++) {
+            const int y = 14 + i * high;
+            if (i == now) canvas.rect(0, y, 128, high, 15);
+            named(canvas, 22, y + (high - 7) / 2, track_ == kDrums ? kKitNames[i] : instru_name(instru_of(kind, i)), i == now ? 0 : 9);
+        }
+    }
+    void draw_simple_songs(enaga::Canvas &canvas) {        // as the STEP keys lie: 2 rows of 8
+        canvas.clear();
+        say_mid(canvas, 64, 6, "MES MORCEAUX", 15);
+        for (int i = 0; i < kSimpleSlots; i++) {
+            const int x = (i & 7) * 16, y = 26 + (i >> 3) * 34;
+            const bool here = i == slot() - kSlots, kept = simple_song_[i];
+            canvas.rect(x + 1, y, 14, 28, here ? 15 : kept ? 9 : 4);
+            if (!here && !kept) canvas.rect(x + 2, y + 1, 12, 26, 0);
+            char n[3] = {};
+            if (i < 9) n[0] = char('1' + i); else n[0] = '1', n[1] = char('0' + (i + 1) % 10);
+            canvas.text(x + (i < 9 ? 6 : 3), y + 11, n, here || kept ? 0 : 7);
+        }
+        say_mid(canvas, 64, 100, "TOUCHE UN STEP", 15);
+        say_mid(canvas, 64, 112, "PLEIN: DEJA JOUE", 9);
+    }
+    bool simple_song_[kSimpleSlots] = {};

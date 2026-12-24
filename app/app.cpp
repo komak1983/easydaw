@@ -487,7 +487,9 @@ public:
         history_autos_ = new Groove::Autos[kUndo];     // (after all the sound's own: its places in the cache stay)
         const int last = load_last_slot();
         if (last < 0) save_last_slot(0);               // the first time: song 1, empty
-        open_slot(last < 0 ? 0 : last, last < 0);
+        bool play = false;                             // (MODE SIMPLE when the power went: again)
+        const int simple_last = load_simple(&play);
+        open_slot(play ? kSlots + simple_last : last < 0 ? 0 : last, last < 0);
         mode_ = kPlaying;                              // the song: TRK 1, the drums (F7 only opens when touched)
         track_ = kDrums;
         if (hold_) ask(kAskRescue);
@@ -572,9 +574,10 @@ public:
     void rescue_song(bool yes) {
         if (!hold_) return;
         if (yes) {
-            int to = 0;
-            while (to < kSlots && (to == slot() || slot_has_song(to, kSongFile))) to++;
-            if (to == kSlots) { ask(kAskRescue); show_text("PAS DE PLACE"); return; }
+            const int from_slot = simple() ? kSlots : 0, most = simple() ? kSlots + kSimpleSlots : kSlots;   // (MODE SIMPLE: stays in it)
+            int to = from_slot;
+            while (to < most && (to == slot() || slot_has_song(to, kSongFile))) to++;
+            if (to == most) { ask(kAskRescue); show_text("PAS DE PLACE"); return; }
             song_clock_.stop();
             keep_song();
             open_slot(to);
@@ -640,7 +643,7 @@ public:
             saved_.magic = 0;
             changes_++;
             keep_song();
-            save_last_slot(to);
+            keep_last(to);
             groove_.reset_playhead();
             show_value("RETROUVE: MORCEAU", to + 1, false);
         }
@@ -802,6 +805,8 @@ public:
     }
 
     // The songs' screen (F3): STEP n goes to song n, after keeping the one playing.
+    static void keep_last(int to) { if (to >= kSlots) save_simple(true, to - kSlots); else save_last_slot(to); }
+#include "simple.inc"
     void open_songs() {
         for (int i = 0; i < kSlots; i++) has_song_[i] = slot_has_song(i, kSongFile), render_pending();   // (a look at the card each: the sound goes on between two)
         if (!(small_ & kSmallFavourites)) load_favourites(favourite_);
@@ -4940,7 +4945,7 @@ public:
             else watch_go();
             return;
         }
-        show_value("MORCEAU", to + 1, false);
+        show_value("MORCEAU", (to >= kSlots ? to - kSlots : to) + 1, false);
     }
     bool leaving_export() const { return export_state_ != 0 && chanson_rec_; }
     // The song asked for opens once this one is on the card. The card refused something: said, and it stays here; asked
@@ -4964,8 +4969,8 @@ public:
         lost_slot_ = -1;
         open_slot(to);
         groove_.reset_playhead();
-        save_last_slot(to);
-        show_value("MORCEAU", to + 1, false);
+        keep_last(to);
+        show_value("MORCEAU", (to >= kSlots ? to - kSlots : to) + 1, false);
         if (export_next_ == to) mode_ = kSongs, song_cursor_ = to, ask_export();
         export_next_ = -1;
         if (import_to_ == to) lay_import();
@@ -5010,6 +5015,7 @@ public:
         log_pad('P', pad, velocity);
         splash_ = false;
         picked_ = -1;
+        if (simple() && simple_pad(pad, velocity)) return;
         if (func_) func_used_ = true;
         for (int i = 0; i < kTrackCount; i++)          // the upper row: the track; with FUNC, its own screen
             if (kTrackPad[i] == pad) {
@@ -5095,7 +5101,7 @@ public:
             return;
         }
         selected_[track_] = row;
-        if (mode_ == kTrack && (track_ == kDrums || is_voice(track_))) drum_one_ = row;   // the pencil: this pad's settings from now
+        if (mode_ == kTrack && !simple() && (track_ == kDrums || is_voice(track_))) drum_one_ = row;   // the pencil: this pad's settings from now
         if (piano_here() && !(recording_ && song_clock_.running())) {   // PERSO's piano: the song's note, whichever track is open
             held_[row].active = false;
             hear_pad(row, velocity);
@@ -5262,7 +5268,7 @@ public:
                 bank_ = clr_bank_ = -1;
                 if (was_bank_ < 0 && step_held_ < 0) mute_track(i, true);
             }
-        for (int k : {int(ENAGA_KEY_F2), int(ENAGA_KEY_F3), int(ENAGA_KEY_F8)})
+        for (int k : {int(ENAGA_KEY_F2), int(ENAGA_KEY_F3), int(ENAGA_KEY_F4), int(ENAGA_KEY_F8)})
             if (key_held_[k] && !key_long_[k] && now_ - key_since_[k] >= kLongMs && !(k == int(ENAGA_KEY_F2) && !mic_here())) {
                 key_long_[k] = true;
                 long_press(k);
@@ -5349,6 +5355,9 @@ public:
             else if (is_voice(track_)) record_voice();
             else show_text("MICRO: BATT/VOIX");
             break;
+        case ENAGA_KEY_F4:                     // the songs' key held: MODE SIMPLE
+            simple_enter();
+            break;
         case ENAGA_KEY_F8:                     // the pencil held: the song's recorded sounds
             if (mode_ == kSounds) mode_ = kPlaying;
             else { leave_sampling(); mode_ = kSounds; }
@@ -5371,6 +5380,7 @@ public:
             if (down && (key == ENAGA_KEY_OK || key == ENAGA_KEY_CLR)) { asking_ = kAskNone; rescue_song(key == ENAGA_KEY_OK); }
             return;
         }
+        if (simple()) { simple_key(key, down); return; }
         if (asking_ != kAskNone && down) {               // a question on screen: OK yes, else no (STOP: no, and the music stops)
             if (asking_ == kAskPad && key == ENAGA_KEY_CLR) ask_notes_ = true;   // (its notes, not its settings)
             answer(key == ENAGA_KEY_OK || ask_notes_);
@@ -5459,8 +5469,8 @@ public:
             return;
         }
         if (two_ways(key) && !func_ && !(key == ENAGA_KEY_F2 && (mode_ == kSampling || mode_ == kChoosePad))) {
-            if (down && ((key == ENAGA_KEY_F2 && mic_here()) || key == ENAGA_KEY_F8)) {   // what holding it does, while it is held
-                show_text(key == ENAGA_KEY_F2 ? "TIENS: MICRO" : "TIENS: SONS");
+            if (down && ((key == ENAGA_KEY_F2 && mic_here()) || key == ENAGA_KEY_F8 || key == ENAGA_KEY_F4)) {   // what holding it does, while it is held
+                show_text(key == ENAGA_KEY_F2 ? "TIENS: MICRO" : key == ENAGA_KEY_F4 ? "TIENS: MODE SIMPLE" : "TIENS: SONS");
                 show_until_ = now_ + kLongMs;
             }
             if (!down && !key_long_[key]) short_press(key);
@@ -5709,6 +5719,13 @@ public:
             if (trk_held_[i] && !trk_fx_[i] && !trk_used_[i]) trk_turned_[i] = trk_used_[i] = true;
         // The help: A-D turned = the knobs' test (simon: what the unit sends when turned fast, for a better
         // acceleration), all 5 knobs then logged; VALUE otherwise the language.
+        if (simple()) {
+            if (go_slot_ >= 0) return;
+            fast_ = turn.by, full_ = turn.full;
+            tempo_fast_ = fast_ >= 2 ? 2 : 1;
+            simple_turn(encoder, delta);
+            return;
+        }
         const bool knob_test = mode_ == kHelp && (encoder < 4 || help_enc_);
         if (mode_ == kHelp && encoder == 4 && !knob_test) { set_language(!english()); return; }
         if (go_slot_ >= 0) return;
@@ -5966,6 +5983,7 @@ public:
         watch_sampling();
         watch_mic();
         long_presses();
+        if (simple()) simple_watch();
         watch_export();
         live_update();
         watch_chanson();
@@ -6027,7 +6045,7 @@ public:
         render_pending();
         if (!macros_here()) bank_ = -1;
         if (!opening() && bank_shown() && shown_bank() != kStepBank) draw_bank(canvas);   // (a STEP held: the grid stays, draw_step_editor)
-        if (thin_ && !opening() && mode_ != kHelp && ((bank_shown() && shown_bank() != kStepBank) || (mode_ != kPlaying && mode_ != kOverview))) lift_screen(canvas);
+        if (thin_ && !opening() && mode_ != kHelp && !(simple() && mode_ != kSampling) && ((bank_shown() && shown_bank() != kStepBank) || (mode_ != kPlaying && mode_ != kOverview))) lift_screen(canvas);
         if (!opening()) draw_assigned(canvas);
         if (!opening()) draw_export(canvas);
         if (asking_ != kAskNone) draw_ask(canvas);
@@ -6399,7 +6417,7 @@ public:
         bool held;
         const bool back = band_result();
         const bool global = mode_ == kOverview, tempo = int32_t(tempo_until_ - now_) > 0;   // (GLOBAL: the song's settings, no track)
-        if (band_ && !back && !tempo && band(&says, &held)) { draw_band(canvas, says, held, playing); return; }
+        if (band_ && !simple() && !back && !tempo && band(&says, &held)) { draw_band(canvas, says, held, playing); return; }
         thin_ = true;
         if (export_state_ != 0 || live_armed_) {           // recording: a blinking dot; armed (FUNC + REC): a ring
             static const uint8_t kDisc[9] = {3, 7, 7, 9, 9, 9, 7, 7, 3}, kHole[5] = {3, 5, 5, 5, 3};
@@ -6514,6 +6532,7 @@ public:
         render_pending();                      // (the screen in slices, the sound between: a whole frame ate its lead, GLOBAL lost blocks)
         if (mode_ == kOverview) {
             draw_overview(canvas);
+            if (simple()) draw_simple(canvas);
             return;
         }
         // The grid: a row per sound, slice or note (high notes at the top), a bar across, its steps where they fall
@@ -6620,6 +6639,7 @@ public:
             }
         }
 
+        if (simple() && mode_ != kSampling) { draw_simple(canvas); return; }
         if (mode_ == kSongs) {
             draw_songs(canvas);
             return;
@@ -8319,7 +8339,7 @@ private:
     // The drums' settings: the whole kit together, or only the drum whose pad is held (as its value shown). The
     // other tracks have one set of settings each.
     bool one_drum() const {
-        if (track_ != kDrums) return false;
+        if (track_ != kDrums || simple()) return false;
         if (mode_ == kTrack && drum_one_ >= 0) return true;   // the pencil: the drum chosen last (TRK 1: all again)
         for (int r = 0; r < kRows; r++) if (pad_down_[r]) return true;
         return false;
@@ -9450,6 +9470,7 @@ private:
     int was_track_ = 0, was_drum_ = -1, was_page_ = 0, was_bank_ = -1;
     uint32_t pad_shift_at_ = 0;
     int pad_held_row() const {
+        if (simple()) return -1;                         // (a pad held is only played there)
         const int r = selected_[track_];
         return r >= 0 && r < kRows && pad_down_[r] ? r : -1;
     }
@@ -9535,6 +9556,7 @@ private:
         for (int i = 0; i < kTrackPads; i++) {
             if (i >= kTrackCount) { enaga::pad_led(kTrackPad[i], 0, 0, 0); continue; }
             const int t = kTrackOrder[i];
+            if (simple() && i >= kSimpleTracks) { enaga::pad_led(kTrackPad[i], 0, 0, 0); continue; }
             bool lit = false;
             for (int r = 0; r < kRows; r++) lit = lit || now_ < flash_until_[t][r];
             const bool global = mode_ == kOverview;   // GLOBAL: no track chosen
@@ -9628,6 +9650,18 @@ private:
             stop_led(playing);
             enaga::button_led(ENAGA_KEY_F2, live_armed_ || export_state_ != 0 ? ((now_ / 300) % 2 ? 10 : 1) : recording_ ? 10 : 1, 0);
             return;
+        }
+        if (simple()) {                           // the keys that do nothing there: dark
+            enaga::button_led(ENAGA_KEY_F3, 0, 0);
+            if (mode_ == kSongs) {
+                for (int i = 0; i < kSimpleSlots; i++) {
+                    const bool here = i == slot() - kSlots;
+                    enaga::step_led(i + 1, here ? 10 : 0, here ? 10 : simple_song_[i] ? 5 : 0);
+                }
+                play_led(playing);
+                stop_led(playing);
+                return;
+            }
         }
         if (mode_ == kSongs) {                    // the songs: kept ones lit, this one bright
             for (int k = 0; k < kBankSlots; k++) {

@@ -154,6 +154,14 @@ void cache(uint32_t op, const void *p, uint32_t bytes) {
 void write_back(const int32_t *p, uint32_t words) {      // (65535 words at most at a time)
     for (uint32_t at = 0; at < words; at += 16384) cache(kWriteBack, p + at, 4 * (words - at < 16384 ? words - at : 16384));
 }
+// Its place in the memory told to its chip.
+void known(const ChipQueue &q) {
+    const uint32_t words = kSlots * kSlot * wide(q.client), at = box(q);
+    write_back(q.in, words), write_back(q.out, words);
+    if (q.ring) write_back(q.ring, q.client == kDub ? 2 * 65537 : 16384);
+    reg(at + 4) = uint32_t(q.in), reg(at + 8) = uint32_t(q.out);
+    reg(at + 12) = q.ring ? uint32_t(q.ring) : kVerbRing[q.set];
+}
 // Chip k stopped: told to go no further, waited for until its last access to the memory is over (RUNSTATE), and only then
 // reset. Reset in the middle of one, it could leave the bus waiting for good. One that never stops isn't reset at all.
 bool hold(int k) {
@@ -246,7 +254,11 @@ bool ChipQueue::init(int which) {
     }
     for (int i = 0; i <= 256; i++) g_curve[i] = int32_t(curve(i) * kOne);
 #endif
-    return in && out && (ring || client == kVerb);
+    const bool ok = in && out && (ring || client == kVerb);
+#ifdef __TMS320C6X__
+    if (ok && chips::awake()) known(*this);
+#endif
+    return ok;
 }
 
 // The next slots asked for are the first: nothing of what came out before is heard, `at` the client's own place moved there.
@@ -543,15 +555,7 @@ bool start() {
     for (int i = 0; i <= 256; i++) g_tape[i] = int32_t(curve(i) * kOne);
     write_back(g_tape, kCurveWords + kSets * kTapeWords);
     for (uint32_t d = 0; d < kSets; d++) {
-        for (int c = 0; c < kClients; c++) {
-            if (!g_queue[d][c]) continue;                // (one groove only: the other's boxes ask for nothing)
-            ChipQueue &q = *g_queue[d][c];
-            const uint32_t words = kSlots * kSlot * wide(c), at = box(q);
-            write_back(q.in, words), write_back(q.out, words);
-            if (q.ring) write_back(q.ring, c == kDub ? 2 * 65537 : 16384);
-            reg(at + 4) = uint32_t(q.in), reg(at + 8) = uint32_t(q.out);
-            reg(at + 12) = q.ring ? uint32_t(q.ring) : kVerbRing[d];
-        }
+        for (ChipQueue *q : g_queue[d]) if (q) known(*q);    // (the second song's groove comes later: ChipQueue::init)
         reg(box(int(d), kDub) + 20) = uint32_t(g_tape), reg(box(int(d), kDub) + 24) = uint32_t(g_tape + kCurveWords + d * kTapeWords);
         if (g_queue[d][kVerb]) set_reverb(*g_queue[d][kVerb], 2.2f, 0.45f);
     }

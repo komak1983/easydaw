@@ -157,8 +157,9 @@ void easydaw_reed_beat(const float *amp, float *x, uint32_t n, easydaw_beat *t);
 
 // An envelope's stage written to o: a = min(a mul + add, 1). The new a.
 float easydaw_env_curve(float *o, uint32_t n, float a, float mul, float add);
-// The organ: a sine turned by rotation (r q: cos and sin of dt) and its 2nd, 3rd and 4th harmonics. state: s c.
-void easydaw_organ(float *x, uint32_t n, float *state, float r, float q);
+// The organ: two rows of pipes, each a sine turned by rotation and a polynomial of its cosine. state: s c of each, their
+// levels; k: cos and sin of each turn, the levels' steps, 5 and 7 coefficients (the second has no fifth: 0).
+void easydaw_organ(float *x, uint32_t n, float *state, const float *k);
 // The choir: two formants (f1, f2) on the saw in x, a little breath. state: l1 b1 l2 b2 breath; seed.
 void easydaw_choir(float *x, uint32_t n, float *state, uint32_t *seed, float f1, float f2);
 // find_pitch: how far lo is from itself 1, 2... count (a multiple of 4) samples later, over win samples: d[tau - 1].

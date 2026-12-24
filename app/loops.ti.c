@@ -798,16 +798,22 @@ float easydaw_env_curve(float *restrict o, uint32_t n, float a, float mul, float
     return a;
 }
 
-void easydaw_organ(float *restrict x, uint32_t n, float *restrict state, float r, float q) {
-    float s = state[0], c = state[1];
+void easydaw_organ(float *restrict x, uint32_t n, float *restrict state, const float *restrict k) {
+    float s = state[0], c = state[1], t = state[2], d = state[3], ga = state[4], gb = state[5];
+    const float ra = k[0], qa = k[1], rb = k[2], qb = k[3], da = k[4], db = k[5];
+    const float a0 = k[6], a1 = k[7], a2 = k[8], a3 = k[9], a4 = k[10];
+    const float b0 = k[11], b1 = k[12], b2 = k[13], b3 = k[14], b4 = k[15], b5 = k[16], b7 = k[17];
     for (uint32_t i = 0; i < n; i++) {
-        const float s2 = 2.0f * s * c, c2 = 1.0f - 2.0f * s * s, s3 = s * (3.0f - 4.0f * s * s);
-        x[i] = 0.5f * (s + 0.6f * s2 + 0.4f * s3 + 0.25f * 2.0f * s2 * c2);
-        const float nc = c * r - s * q;
-        s = s * r + c * q;
-        c = nc;
+        const float d2 = d * d;
+        const float low = s * ga * (a0 + c * (a1 + c * (a2 + c * (a3 + c * a4))));
+        const float high = t * gb * ((b0 + d2 * (b2 + d2 * b4)) + d * (b1 + d2 * (b3 + d2 * (b5 + d2 * b7))));
+        x[i] = low + high;
+        const float nc = c * ra - s * qa, nd = d * rb - t * qb;
+        s = s * ra + c * qa, t = t * rb + d * qb;
+        c = nc, d = nd;
+        ga += da, gb += db;
     }
-    state[0] = s, state[1] = c;
+    state[4] = ga, state[5] = gb;
 }
 
 void easydaw_choir(float *restrict x, uint32_t n, float *restrict state, uint32_t *restrict seed_io, float f1, float f2) {

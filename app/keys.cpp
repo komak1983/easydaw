@@ -17,6 +17,7 @@ constexpr float kRate = float(ENAGA_SAMPLE_RATE);
 
 float keep(float seconds) { return exp(-1.0f / (seconds * kRate)); }
 float max_of(float a, float b) { return a > b ? a : b; }
+float min_of(float a, float b) { return a < b ? a : b; }
 // 2 cos(w), w in turns, by its half angle's sine: right for the low notes too (sin_turns(w + 0.25)'s tiny error, near the
 // top of the sine, made a resonator 18 cents flat at C3, 85 at C2).
 float two_cos(float turns) { const float s = sin_turns(0.5f * turns); return 2.0f - 4.0f * s * s; }
@@ -387,33 +388,41 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
     }
     if (kind_ == 6 && model == 3) metal(hz, velocity, length, up_to(bright, 4.0f));   // METAL
     if (kind_ == 6 && model != 3) {                    // struck modes (MARIMBA's bar, KALIMBA's tine): the piano's resonators
-        // Each model's modes (times the note) and levels; INHARMONIE: wood (the upper ones die at once) to metal (they
-        // ring, a little further apart); BRUIT's FM: further still (a clang). The mallet: a short knock (BRILLANT).
-        static constexpr float kModes[2][kPartials] = {{1.0f, 3.93f, 9.2f, 0.0f, 0.0f}, {1.0f, 5.4f, 13.0f, 0.0f, 0.0f}};
-        static constexpr float kLevels[2][kPartials] = {{1.0f, 0.35f, 0.12f, 0.0f, 0.0f}, {1.0f, 0.25f, 0.08f, 0.0f, 0.0f}};
-        const int w = model == 4 ? 0 : 1;
-        const float b = up_to(bright, 3.0f);
-        const float ring = clamp(length, 0.05f, 16.0f) * 2.5f * clamp(220.0f / hz, 0.5f, 2.0f);
-        const float damp = 0.3f + 3.0f * (1.0f - inharmonic_);
-        // A hard, bright mallet makes the upper modes ring louder than the note itself (10 dB in all): the whole comes down
-        // with them, to the power of the same hit as made.
-        const float u = (0.15f + 1.3f * velocity * b) * (1.0f + 1.5f * hard_), u0 = 0.15f + 1.3f * velocity;
-        const float upper = 1.5f * (kLevels[w][1] * kLevels[w][1] + kLevels[w][2] * kLevels[w][2]);
-        const float same = u > u0 ? sqrt((1.0f + upper * u0 * u0) / (1.0f + upper * u * u)) : 1.0f;
+        // Both measured on real ones. The MARIMBA: a bar of rosewood tuned 1, 4, 10, its upper modes gone at once and only there
+        // when hit hard, over a tube that takes a moment to answer under the low notes, and dry up high. The KALIMBA: a steel
+        // tine (1, 6.46, 17.6), pure and long, each tine with its own ping (some hardly any), on a wooden box (a thump).
+        // INHARMONIE: the upper modes ring, a little further apart; BRUIT's FM: further still (a clang).
+        const bool bar = model == 4;
+        const float b = up_to(bright, 3.0f), hit = clamp(velocity * (0.6f + 0.4f * b) + 0.4f * hard_, 0.0f, 1.4f);
+        const float up = log2(hz * (1.0f / 523.25f)), rings = length / (0.4f * m.length);
+        const float tube = bar ? clamp(-0.4f * up, 0.0f, 0.5f) : 0.0f;                       // (how much of the low note comes late)
+        static constexpr int8_t kPing[12] = {-7, -14, -24, -18, -11, -24, -16, -25, -14, -20, -15, -13};
+        const float ping = float(kPing[int(12.0f * up + 1200.5f) % 12]) + 20.0f * (hit - 0.7f);
+        const float place[kResonators] = {1.0f, bar ? 4.02f : 6.46f, bar ? 10.05f : 17.6f, bar ? 1.0f : 6.8f, bar ? 0.0f : 2.57f, 0.0f, 0.0f, bar ? 0.0f : 95.0f / hz};
+        const float loud[kResonators] = {0.0f, bar ? min_of(-50.0f + 50.0f * hit - 5.0f * up, -3.0f) : ping, bar ? min_of(-38.0f + 28.0f * hit, -6.0f) : -38.0f + 20.0f * hit,
+                                         0.0f, bar ? 0.0f : ping - 14.0f, 0.0f, 0.0f, -14.0f};   // dB
+        const float falls[kResonators] = {bar ? 27.0f * max_of(exp2(up), 0.3f) : 11.0f * exp2(0.3f * up), bar ? 200.0f * exp2(1.35f * up) : 130.0f,
+                                          bar ? 250.0f * exp2(0.5f * up) : 450.0f, 250.0f, 150.0f, 1.0f, 1.0f, 600.0f};   // dB a second
+        float level[kResonators], power = 0.0f;
+        for (int n = 0; n < kResonators; n++) {
+            level[n] = place[n] > 0.0f ? exp(0.1151293f * loud[n]) : 0.0f;
+            if (n == 3) level[n] = bar ? -tube : exp(0.1151293f * (ping - 14.0f));
+            if (n == 4 && !bar) level[n] = 0.03f;
+            if (n == 1 || n == 2) power += level[n] * level[n];
+        }
+        const float same = 1.0f / sqrt(1.0f + power);                                        // (a hard mallet: brighter, not louder)
         decay_keep_ = keep(30.0f);
         for (int n = 0; n < kResonators; n++) {
-            const float ratio = n < kPartials ? kModes[w][n] : 0.0f;
-            const float spread = 1.0f + (0.04f * inharmonic_ + 0.25f * fm_) * float(n);
-            const float turns = dt_ * ratio * spread;
-            // DURETE (the mallet): soft, the upper modes hardly there; hard, they ring out as loud as the first (KALIMBA too).
-            const float level = n < kPartials ? same * kLevels[w][n] * (n ? u : 1.0f) : 0.0f;
-            const float r = ratio > 0.0f && turns < 0.45f ? keep(ring / ((1.0f + damp * float(n)) * (1.0f + 3.0f * damp_ * float(n)))) : 0.0f;
+            const bool over = n == 1 || n == 2 || (!bar && (n == 3 || n == 4));
+            const float turns = dt_ * place[n] * (over ? 1.0f + (0.04f * inharmonic_ + 0.25f * fm_) * float(n) : 1.0f);
+            const float lasts = 8.686f / falls[n] * rings * (over ? (1.0f + 6.0f * inharmonic_) / (1.0f + 3.0f * damp_ * float(n)) : 1.0f);
+            const float r = level[n] != 0.0f && turns < 0.45f ? keep(lasts) : 0.0f;
             res_a_[n] = r * two_cos(turns);
             res_turns_[n] = turns, res_r_[n] = r;
             res_b_[n] = r * r;
             res_y2_[n] = 0.0f;
-            res_y1_[n] = level * r * sin_turns(turns);
-            res_level_[n] = r > 0.0f ? level : 0.0f;
+            res_y1_[n] = same * level[n] * r * sin_turns(turns);
+            res_level_[n] = r > 0.0f ? same * (level[n] < 0.0f ? -level[n] : level[n]) : 0.0f;
             float fall = r;
             for (int q = 0; q < 6; q++) fall *= fall;
             res_block_[n] = fall;
@@ -430,13 +439,16 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
         // (AMORTI: darker each turn. RELACHE, DECLIN: a string that rings on keeps its highs too.)
         const float long_on = clamp(0.25f * log2(max_of(length * 2.5f, 1.0f)), 0.0f, 0.8f);
         const float dull = clamp((0.32f + 0.22f * b) * (1.0f - 0.5f * damp_), 0.15f, 0.97f), base = dull + (0.97f - dull) * long_on;
-        const float c = 1.0f - (1.0f - base) * clamp(262.0f / hz, 0.2f, 1.0f);
+        // What a turn takes from the highs, measured on a real one: every partial falls 10 to 40 dB a second, on any note, so
+        // the loss a turn goes with the square of the note (it left the notes over C3 muffled at once).
+        const float dark = clamp((247.0f / hz) * (247.0f / hz), 0.05f, 6.0f) * 0.09f * (1.0f - base) / (base * base);
+        const float c = (sqrt(1.0f + 4.0f * dark) - 1.0f) / (2.0f * dark);   // ((1 - c) / c^2 = dark)
         const float period = clamp(kRate / hz, 8.0f, float(kString - 4)) - (1.0f - c) / c;
         string_len_ = int(period);
         string_frac_ = period - float(string_len_);
         string_tone_ = c;
         // How long it rings (DECLIN, RELACHE): low strings longer; to a thousandth in that time.
-        const float ring = clamp(length, 0.05f, 16.0f) * 12.0f * clamp(sqrt(220.0f / hz), 0.6f, 1.5f);
+        const float ring = clamp(length, 0.05f, 16.0f) * 14.0f * clamp(sqrt(220.0f / hz), 0.85f, 1.5f);
         string_gain_ = exp(-6.9f * period / (ring * kRate));
         // The pluck: noise, softer when played soft; INHARMONIE plucks nearer the bridge (twangier: the pick's
         // place takes out the harmonics that have a node there). BRUIT's FM half: the amp driven (overdrive).
@@ -448,8 +460,9 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
         const float touch = float(int32_t(live)) * kUnit;
         live = live * 1664525u + 1013904223u;
         const float place = 1.0f + 0.12f * float(int32_t(live)) * kUnit;
-        const float soft = clamp((0.04f + 0.6f * velocity * velocity * b + 0.7f * pick_h) * (1.0f + 0.15f * touch), 0.1f, 1.0f);
-        const int pick = int(float(string_len_) * (0.21f - 0.15f * inharmonic_ - 0.04f * pick_h) * place) + 1;
+        const float soft = clamp((0.012f + 0.18f * velocity * velocity * b + 0.7f * pick_h) * (1.0f + 0.15f * touch), 0.03f, 1.0f);
+        const float even = clamp(0.62f * exp2(0.3f * log2(hz * (1.0f / 130.0f))), 0.6f, 0.92f);   // (the box holds the low strings up: as loud all along)
+        const int pick = int(float(string_len_) * (0.24f - 0.17f * inharmonic_ - 0.04f * pick_h) * place) + 1;
         bow_now_ = 0.0f;
         // GUITARE: the string pulled aside at that place, then let go: the same shape at each hit, with a little noise for
         // the finger (it was plain noise: its lowest partial came out at random, the same note up to 13 dB softer from one
@@ -464,7 +477,9 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
             seed = seed * 1664525u + 1013904223u;
             live = live * 1664525u + 1013904223u;
             lp += soft * ((j < pick ? high : low) + rough * float(int32_t(seed)) - lp);
-            string_[(string_at_ + j) & (kString - 1)] = lp;
+            // (the nail's own edge over the finger's round shape: the highs a real string has, falling on every note alike)
+            const float edge = (j < pick ? high : low) + 0.35f * kUnit * float(int32_t(live));
+            string_[(string_at_ + j) & (kString - 1)] = even * (lp + 0.45f * (edge - lp));
         }
         // Its mean taken away (a pluck that pushes the string to one side, kept forever by the loop: a silent offset the
         // box made into a boom under 100 Hz; the guitar seemed drowned by the bass, simon).
@@ -475,8 +490,8 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
         string_at_ = (string_at_ + string_len_) & (kString - 1);
         seed_ = live;
         string_lp_ = 0.0f;
-        // The body: a wooden box ringing around 110 Hz (two poles).
-        const float r = exp(-3.14159f * 60.0f / kRate), w = 110.0f / kRate;
+        // The body: a wooden box ringing around 145 Hz (two poles).
+        const float r = exp(-3.14159f * 95.0f / kRate), w = 145.0f / kRate;
         body_a1_ = 2.0f * r * cos_turns(w), body_a2_ = r * r;
         body_in_ = 1.0f - r;
         drive_ = fm_;
@@ -642,10 +657,10 @@ void PianoVoice::render_core(float *out, uint32_t frames) {
         if (heard < 1e-9f * float(frames) && !attack_ && bow_now_ < 1e-3f) amp_ = 0.0f;
         float y1 = body_y1_, y2 = body_y2_;
         const float ba1 = body_a1_, ba2 = body_a2_, bin = body_in_, bow = bow_;
-        // The box answers around 110 Hz, turned over so it adds to the string above that (CORPS: up to six times as much).
+        // The box answers around 145 Hz, turned over so it adds to the string above that (CORPS: up to six times as much).
         // It was 17 times the string at C4 and twice at F5: the low notes boomed, 20 dB over the high ones, their harmonics lost.
         const float level = 0.55f / ((1.0f + 1.05f * body_mix_) * (1.0f + 0.3f * bow));
-        const float dry = 1.4f * level, box = -0.07f * (1.0f + 5.0f * body_mix_) * level;
+        const float dry = 1.4f * level, box = -0.2f * (1.0f + 5.0f * body_mix_) * level;
         float bs[2] = {y1, y2};
         easydaw_body(x, frames, bs, bin, ba1, ba2, dry, box);
         body_y1_ = bs[0], body_y2_ = bs[1];
@@ -797,7 +812,7 @@ constexpr WindShape kWinds[kModelCount] = {
     {0.035f, 0.0f, 5.0f, 0.05f, 11.0f, 0.0f},      // clarinet: odd harmonics, woody, no vibrato
     {0.03f, 0.0035f, 4.7f, 0.02f, 12.0f, 0.0f},    // oboe: a beating reed in its tube, nasal and bright
     {0.025f, 0.006f, 4.6f, 0.05f, 16.0f, 0.3f},    // saxophone: brassy, a slow vibrato, a growl when blown hard
-    {0.006f, 0.0015f, 6.5f, 0.0f, 20.0f, 0.15f},   // organ: four sines (drawbars), straight away
+    {0.012f, 0.0004f, 5.0f, 0.0f, 40.0f, 0.0f},    // organ: a church's pipes (play)
     {0.08f, 0.007f, 5.5f, 0.0f, 14.0f, 0.1f},      // strings: a cello, one bowed saw through its body (simon: not a pad)
     {0.18f, 0.0f, 5.0f, 0.01f, 9.0f, 0.0f},        // choir: three voices apart, sung (each its own vibrato)
     {0.07f, 0.0f, 5.4f, 0.0f, 14.0f, 0.0f},        // cello: bowed, through its body (its vibrato: bow())
@@ -856,7 +871,7 @@ EASYDAW_STEP_CODE void WindVoice::start(int model, float hz, float velocity, int
     velocity_ = velocity;
     gate_ = gate > 1 && half() ? (gate + 1) / 2 : gate;
     attack_step_ = 1.0f / (max_of(w.attack * clamp(attack, 0.05f, 16.0f), 0.004f) * rate_);
-    const float tail = instrument_ == kStrings || instrument_ == kCello ? 0.18f : instrument_ == kChoir ? 0.3f : instrument_ == kOrgan ? 0.03f
+    const float tail = instrument_ == kStrings || instrument_ == kCello ? 0.18f : instrument_ == kChoir ? 0.3f : instrument_ == kOrgan ? 0.05f
                      : instrument_ == kOboe || instrument_ == kSax ? 0.03f : 0.09f;   // (simon: sax, oboe let go sooner)
     punch_.start(1.0f / (attack_step_ * rate_), instrument_ == kSax ? 1.6f : 1.0f);   // (its tube fills slowly: more ahead)
     const float loose = release > 1.0f ? release * sqrt(release) : sqrt(release);   // (RELACHE past the middle: far, on every one; under: never cut dead)
@@ -1030,16 +1045,33 @@ void WindVoice::bow(float *x, uint32_t n, float dt) {
     enaga_scale(x, int(n), even_level(kCelloEven, 44, dt, 6.0f) * (1.0f + 1.2f * wander_ + 0.07f * vib + 0.15f * (1.0f - exp(-age_ * 2.0f))));
 }
 
-// The others, made of oscillators: the organ (four sines, turned by rotation: no sine per sample), the strings (two
+// The others, made of oscillators: the organ (two rows of pipes, turned by rotation: no sine per sample), the strings (two
 // saws a little apart), the choir (a saw sung through "ah"), a wind without its tube (a saw).
 void WindVoice::play(float *x, uint32_t n, float dt) {
     float p = phase_;
     switch (instrument_) {
-    case kOrgan: {
-        const float r = cos_turns(dt), q = sin_turns(dt);
-        float sc[2] = {sin_turns(p), cos_turns(p)};
-        easydaw_organ(x, n, sc, r, q);                 // (loops.ti.c)
+    case kOrgan: {                                     // a church organ's principals: two rows of pipes, the second an octave
+        // up and a hair sharp, so the two never lock together. Each row a sine turned by rotation and a polynomial of its
+        // cosine for its harmonics, fitted to a real one; what would lie over 6 kHz fades, as its small pipes do.
+        const float d2 = 2.0007f * dt;
+        const auto kept = [&](float h) { const float u = h * dt * 8.0f, u2 = u * u; return 1.0f / (1.0f + u2 * u2); };
+        const float bright = 0.6f + 0.4f * velocity_;
+        const float a1 = 0.52f, a2 = 0.17f * kept(2.0f), a3 = 0.18f * kept(3.0f), a4 = 0.04f * kept(4.0f), a5 = 0.04f * kept(5.0f);
+        const float b1 = 0.36f * kept(2.0f), b2 = bright * 0.26f * kept(4.0f), b3 = bright * 0.13f * kept(6.0f), b4 = bright * 0.15f * kept(8.0f),
+                    b6 = bright * 0.055f * kept(12.0f), b8 = bright * 0.04f * kept(16.0f);
+        // The pipes speak: the small ones at once, the long ones in a few turns of their note.
+        const float step = float(n) / rate_, slow = clamp(4.0f / (dt * rate_), 0.012f, 0.05f);
+        const float ga = sing_[0], gb = sing_[1], inv = 1.0f / float(n);
+        const float k[18] = {cos_turns(dt), sin_turns(dt), cos_turns(d2), sin_turns(d2),
+                             (1.0f - ga) * min_of(step / slow, 1.0f) * inv, (1.0f - gb) * min_of(step / 0.008f, 1.0f) * inv,
+                             a1 - a3 + a5, 2.0f * a2 - 4.0f * a4, 4.0f * a3 - 12.0f * a5, 8.0f * a4, 16.0f * a5,
+                             b1 - b3, 2.0f * b2 - 4.0f * b4 + 6.0f * b6 - 8.0f * b8, 4.0f * b3, 8.0f * b4 - 32.0f * b6 + 80.0f * b8, 0.0f,
+                             32.0f * b6 - 192.0f * b8, 128.0f * b8};
+        float sc[6] = {sin_turns(p), cos_turns(p), sin_turns(phase2_), cos_turns(phase2_), ga, gb};
+        easydaw_organ(x, n, sc, k);                    // (loops.ti.c)
+        sing_[0] = sc[4], sing_[1] = sc[5];
         p = wrap(p + float(n) * dt);
+        phase2_ = wrap(phase2_ + float(n) * d2);
         break;
     }
     case kStrings: {                                   // a cello (simon: CORDES sounded a pad): one saw, Enaga's band-limited
@@ -1156,8 +1188,9 @@ void WindVoice::render_body(float *out, uint32_t frames) {
     } else {
         if (instrument_ == kCello) bow(x, n, dt);
         else play(x, n, dt);
-        if (breath_ > 0.0f) {                          // SOUFFLE: a breath following the level, shaped by the filter below
-            const float air = (half() ? 0.177f : 0.25f) * breath_ * (1.0f / float(1 << 23));
+        const float speak = instrument_ == kOrgan ? 0.2f * max_of(1.0f - 12.0f * age_, 0.0f) : 0.0f;   // (the wind in a pipe's mouth, before it sings)
+        if (breath_ + speak > 0.0f) {                  // SOUFFLE: a breath following the level, shaped by the filter below
+            const float air = (half() ? 0.177f : 0.25f) * (breath_ + speak) * (1.0f / float(1 << 23));
             easydaw_wind_breath(x, amp, n, &air_lp_, &seed_, air, half() ? 0.0975f : 0.05f);   // (loops.ti.c)
         }
     }

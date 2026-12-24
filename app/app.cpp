@@ -471,6 +471,7 @@ class EasyDaw : public enaga::App, private Takes::Host {
 public:
     bool init() override {
         open_box();                            // (the first allocation: rescue.hpp)
+        set_breath([](void *app) { static_cast<EasyDaw *>(app)->render_pending(); }, this);
         if (!groove_.init() || !recorder_.init() || !takes_.init(&groove_, &recorder_, this)) return false;
         groove_.set_chains(true);              // (the track open live, the others ahead: Groove::mix_track)
         file_ = new uint8_t[sound_file_bytes() + 16];   // (+ a little: a copy reads one byte more, to see a file too big)
@@ -651,6 +652,7 @@ public:
     // (the second argument, the first time on this card, no longer matters: song 1 starts empty too)
     // first: the app's first time on this card, when an empty first song gets a beat to start with.
     void open_slot(int to, bool = false) {
+        keep_all();                            // (a take of the last song, still being worked out)
         groove_.hush();                        // every note let go first: none left hanging from the last song (simon)
         shapes_.close();
         keeper_.forget();                      // (the last song's sounds: on the card already, or the card refused them)
@@ -4819,6 +4821,7 @@ public:
     void live_load(int track, int row) {
         live_pick_ = false;
         if (live_busy_ || live_count_ == 0 || on_folder()) return;
+        keep_all();
         if (track == kVoice3 && row == kChansonRow) {     // pad 8: the whole recording, as the LOOPER's song
             set_chanson(lives_[live_cursor_].name);
             show_text(chanson_ready_ ? "CHANSON: TRK7 PAD 8" : "PAS DE CARTE");
@@ -7185,6 +7188,7 @@ private:
     // ---- the LOOPER's takes while the music plays (takes.hpp) ----
     // That pad's loop from the next bar, or a layer on it; one under way: after it, on the bar.
     void take(int row, bool layer) {
+        keep_all();                            // (the recorder is needed)
         if (!takes_.on()) open_mic(), selected_[kVoice3] = row;
         if (!taking_) take_back_ = mode_ == kTrack ? kTrack : kPlaying;
         takes_.start(row, layer);
@@ -7217,6 +7221,7 @@ private:
         const bool playing = song_clock_.running(), listen = playing && recording_ && track_ == kVoice3 && (on_track() || (taking_ && mode_ == kSampling));
         if (listen != listening_) {
             listening_ = listen;
+            if (listen) keep_all();
             if (listen && !takes_.on()) open_mic();
             takes_.listen(listen);
         }
@@ -7305,6 +7310,7 @@ private:
     }
     // Records onto a drum pad (row), or for the voice (-1).
     void sample_pad(int row) {
+        keep_all();
         if (row >= 0) selected_[kDrums] = row;
         if (row >= 0 && restore_) {                        // the pad's own drum again
             groove_.set_sample_length(row, 0);
@@ -7371,6 +7377,7 @@ private:
         if (track_ == kDrums) groove_.hit(kDrums, selected_[kDrums], 80); else audition(track_, selected_[track_]);
     }
     void watch_sampling() {
+        if (keeping_) { keep_more(); return; }
         if (mode_ != kSampling || taking_) return;
         const Recorder::State st = recorder_.state();
         if (st == Recorder::kWaiting && now_ - sampling_since_ > kWaitMs) recorder_.stop();   // gives up: kIdle
@@ -7379,18 +7386,33 @@ private:
             show_text(mic_inside_ ? "PAS DE SON" : "CASQUE !");
         }
         if (st != Recorder::kDone) return;
-        const int says = gain_word();
+        keep_says_ = gain_word();
         keep_take();
-        if (says != 0) show_text(says > 0 ? "SATURE:BAISSE LE GAIN" : "FAIBLE: MONTE LE GAIN"), show_until_ = now_ + 4000;   // (heard only once it is done, else)
+        if (!keeping_) say_gain();
     }
+    void say_gain() {
+        if (keep_says_ != 0) show_text(keep_says_ > 0 ? "SATURE:BAISSE LE GAIN" : "FAIBLE: MONTE LE GAIN"), show_until_ = now_ + 4000;   // (heard only once it is done, else)
+        keep_says_ = 0;
+    }
+    // A voice's or a loop's take is worked out a step an update: all at once, a long one held the main loop for a second under a
+    // loaded song, and Enaga dropped the app (simon). What needs the recorder or the sounds before that waits for all of it.
+    int keeping_ = 0, keep_says_ = 0;          // the step to do, 0: none
+    uint32_t keep_n_ = 0, keep_had_ = 0, keep_before_ = 0;
+    int keep_begin_ = 0, keep_row_ = 0;
+    Trim keep_trim_;
+    void keep_more() {
+        if (sample_voice_ == kVoice3) keep_loop(); else keep_voice();
+        if (!keeping_) say_gain();
+    }
+    void keep_all() { while (keeping_) keep_more(); }
     void keep_take() {
         if (!recorder_.heard()) {              // only the room's noise: nothing to keep
             mode_ = kPlaying;
             show_text(mic_inside_ ? "PAS DE SON" : "CASQUE !");
             return;
         }
-        if (sample_row_ < 0 && sample_voice_ == kVoice3) { keep_loop(selected_[kVoice3]); return; }
-        if (sample_row_ < 0) { recording_ = false; keep_voice(); return; }
+        if (sample_row_ < 0 && sample_voice_ == kVoice3) { keep_row_ = selected_[kVoice3], keeping_ = 1; keep_loop(); return; }
+        if (sample_row_ < 0) { recording_ = false; keeping_ = 1; keep_voice(); return; }
         const int row = sample_row_;
         groove_.set_sample_length(row, 0);
         shapes_.reset(row);
@@ -7403,22 +7425,28 @@ private:
     }
     // The LOOPER's new loop, the music stopped: from where the sound begins, its quiet end cut, then whole bars (as far as there is room); it
     // goes round by itself from the first bar.
-    void keep_loop(int row) {
-        mode_ = kPlaying;
+    void keep_loop() {
+        const int row = keep_row_;
+        if (keeping_ == 1) {
+            mode_ = kPlaying;
+            groove_.stop_loop(row);
+            take_changes();
+            takes_.keep_aside(row);
+            keep_had_ = groove_.made_length(kLoopSound + row);
+            groove_.set_loop_length(row, 0);
+            keeping_ = 2;
+            return;
+        }
+        if (keeping_ == 2) { recorder_.hush(); keeping_ = 3; return; }
+        if (keeping_ == 3) { keep_before_ = sound_start(recorder_.data(), recorder_.length(), false); keeping_ = 4; return; }   // (the time to begin, after REC: simon)
+        if (keeping_ == 4) { keep_n_ = keep_before_ + sound_end(recorder_.data() + keep_before_, recorder_.length() - keep_before_, false); keeping_ = 5; return; }
+        keeping_ = 0;
         const double tempo = double(tempo_now());
         const double bar_frames = 240.0 / (tempo < 1.0 ? 1.0 : tempo) * double(ENAGA_SAMPLE_RATE);
         const bool three = groove_.length(kVoice3, 0) == 3 * groove_.steps_per_bar(kVoice3, 0);
-        groove_.stop_loop(row);
-        take_changes();
-        takes_.keep_aside(row);
         float gain = 0.0f;
-        const uint32_t had = groove_.made_length(kLoopSound + row);
-        groove_.set_loop_length(row, 0);
-        recorder_.hush();
-        const int32_t before = int32_t(sound_start(recorder_.data(), recorder_.length(), false));   // (the time to begin, after REC: simon)
-        const uint32_t heard = uint32_t(before) + sound_end(recorder_.data() + before, recorder_.length() - uint32_t(before), false);
-        uint32_t n = keep_in_time(recorder_.data(), heard, groove_.loop_frames(row), kLoopMaxFrames, -before, &gain);
-        if (n == 0) { groove_.set_loop_length(row, had); show_text("PAS DE SON"); return; }
+        const uint32_t n = keep_in_time(recorder_.data(), keep_n_, groove_.loop_frames(row), kLoopMaxFrames, -int32_t(keep_before_), &gain);
+        if (n == 0) { groove_.set_loop_length(row, keep_had_); show_text("PAS DE SON"); return; }
         const int bars = take_whole(double(n) / bar_frames + 0.1, take_most(bar_frames, three), three);
         uint32_t whole = uint32_t(double(bars) * bar_frames + 0.5);
         whole = whole < kLoopMaxFrames ? whole : kLoopMaxFrames;
@@ -7433,22 +7461,44 @@ private:
     }
     // The voice's new recording: trimmed, cut into slices, kept on the card.
     void keep_voice() {
-        mode_ = kPlaying;
         const int v = voice_slot(sample_voice_);
-        groove_.set_voice_length(0, v);
-        shapes_.reset(kRows + v);
         const bool key = groove_.voice_mode(v) == kMelody;
-        recorder_.hush();                              // (the hiss between the words)
-        uint32_t n = trim(recorder_.data(), recorder_.length(), groove_.voice_frames(v), kVoiceMaxFrames, key);
-        int begin = 0, end = 2 * kFineMax;             // KEY: DEBUT and FIN where the sound begins and ends (simon); the rest stays, for the knobs
-        if (key && n > 1) {
-            float *const x = groove_.voice_frames(v);
-            const uint32_t off = onto_notch(sound_start(x, n, true), n, 2 * kFineMax, &begin);
+        if (keeping_ == 1) {
+            mode_ = kPlaying;
+            groove_.set_voice_length(0, v);
+            shapes_.reset(kRows + v);
+            keep_begin_ = 0;                           // KEY: DEBUT and FIN where the sound begins and ends (simon); the rest stays, for the knobs
+            keeping_ = 2;
+            return;
+        }
+        float *const x = groove_.voice_frames(v);
+        if (keeping_ == 2) {
+            recorder_.hush();                          // (the hiss between the words)
+            keep_trim_ = Trim(recorder_.data(), recorder_.length(), x, kVoiceMaxFrames, key);
+            keeping_ = 3;
+            return;
+        }
+        if (keeping_ == 3) {
+            if (keep_trim_.step()) return;
+            keep_n_ = keep_trim_.kept();
+            keeping_ = key && keep_n_ > 1 ? 4 : 5;
+            return;
+        }
+        if (keeping_ == 4) {
+            const uint32_t off = onto_notch(sound_start(x, keep_n_, true), keep_n_, 2 * kFineMax, &keep_begin_);
             if (off > 0) {
-                n -= off;
-                for (uint32_t i = 0; i < n; i++) x[i] = x[i + off];
-                for (uint32_t i = 0; i < 96 && i < n; i++) x[i] *= float(i) * (1.0f / 96.0f);
+                keep_n_ -= off;
+                for (uint32_t i = 0; i < keep_n_; i++) x[i] = x[i + off];
+                for (uint32_t i = 0; i < 96 && i < keep_n_; i++) x[i] *= float(i) * (1.0f / 96.0f);
             }
+            keeping_ = 5;
+            return;
+        }
+        keeping_ = 0;
+        const uint32_t n = keep_n_;
+        const int begin = keep_begin_;
+        int end = 2 * kFineMax;
+        if (key && n > 1) {
             const uint32_t to = sound_end(x, n, true);
             if (to + 1 < n) end = int((uint64_t(to) * uint32_t(end) + n - 2) / (n - 1));
             if (end <= begin) end = 2 * kFineMax;

@@ -195,6 +195,21 @@ int main() {
             t.check("the sounds, from their first wave to 35 dB down, are untouched", same);
         }
     }
+    {   // the longest voice, worked out after the take: in steps, the sound computed every 0.1 s of it, the same as in one go
+        std::vector<float> take(kVoiceMaxFrames, 0.0f), whole(kVoiceMaxFrames), kept(kVoiceMaxFrames);
+        for (uint32_t i = 9000; i < 250000; i++) take[i] = 0.4f * float(int(i * 7919u % 2001u) - 1000) * 0.001f;
+        static int breaths;
+        breaths = 0;
+        set_breath([](void *) { breaths++; }, nullptr);
+        const uint32_t n = trim(take.data(), kVoiceMaxFrames, whole.data(), kVoiceMaxFrames);
+        const int all = breaths;
+        Trim steps(take.data(), kVoiceMaxFrames, kept.data(), kVoiceMaxFrames, false);
+        int count = 1, most = 0, was = breaths;
+        while (steps.step()) count++, most = breaths - was > most ? breaths - was : most, was = breaths;
+        set_breath(nullptr, nullptr);
+        t.check("a long take is worked out in 4 steps, as in one go", count == 4 && n > 0 && steps.kept() == n && kept == whole);
+        t.check("and the sound is computed all along", all >= 180 && most <= 61);
+    }
     t.check("silence trims to nothing", trim(silence(1000).data(), 1000, out.data(), kRecordMaxFrames) == 0);
 
     // Stop while waiting gives up; stop while recording ends it there.

@@ -10557,6 +10557,8 @@ private:
     uint32_t swept_at_ = 0;                            // update's last full pass
     bool func_ = false;                                       // F1 (FUNC) held
     uint32_t show_until_ = 0, tuned_until_ = 0;   // (the second: a pad's note moved, said until then)
+    // The songs (72 KB of lines each), last of all: amid the rest they moved what the sound reads, and it waited more for its memory.
+    chain::Chain chain_, chain_was_, chain_undone_;    // (chain_was_: FUNC + CLR)
 };
 
 ENAGA_APP(EasyDaw)

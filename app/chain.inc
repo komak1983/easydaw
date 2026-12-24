@@ -2,7 +2,6 @@
     // to the next (C or D pushed), heard over and over (PLAY) while it is set; its automations (F7). OK goes down into the morceau, F4 back up.
     static constexpr uint32_t kBarTicks = uint32_t(enaga::clock::sixteenth_ticks) * kSteps;
     enum ChainView : int { kChainGrid, kChainPass, kChainAutos, kChainFolder };   // (the last: its 16 morceaux, F4's list)
-    chain::Chain chain_, chain_was_;                   // (chain_was_: FUNC + CLR)
     int chain_song_ = -1;                              // 0 to 15; its 16 morceaux: slots chain_first() on (simon: apart from the 64)
     int chain_view_ = kChainGrid, chain_at_ = 0;       // the place chosen
     int chain_side_ = 0;                               // the passage: 0 the end of this one, 1 the start of the next
@@ -682,7 +681,6 @@
         chain_next_ = -1;
         show_text("ANNULE");
     }
-    chain::Chain chain_undone_;
     // CLR, as everywhere: once the chosen place (the passage's knob, the automation turned last), twice its automations (the whole passage),
     // held all the song; twice and held ask.
     uint32_t chain_clr_since_ = 0, chain_clr_tap_ = 0;

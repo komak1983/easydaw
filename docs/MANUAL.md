@@ -154,7 +154,7 @@ Touching the track's `TRK` again opens its menus, MIDI first. Nothing here chang
 |---|---|---|---|---|---|
 | **A NOTES** | PITCHES, LENGTHS, VELOS, SWING | PITCHES, LENGTHS, VELOS, PITCH | PITCHES, LENGTHS, VELOS, PITCH | PITCHES, LENGTHS, VELOS, PITCH | PITCHES, LENGTHS, VELOS, PITCH |
 | **B VARIATION** (piano, pad: **ARPEGGIO**) | GHOSTS, GAPS, RANDOM, HUMAN | KEY: GHOSTS, GAPS, RANDOM, HUMAN; LOOPER: REVERSE TURN, GAPS, RANDOM, STUTTER TURN | GHOSTS, GAPS, RANDOM, HUMAN | ARPEGGIO, ARP OCTAVE, ARP RATE, HUMAN | GHOSTS, GAPS, RANDOM, HUMAN |
-| **C MIDI ECHO** (LOOPER: **PLAYBACK**) | TIMES, EVERY, STAYS LOUD | KEY: TIMES, EVERY, STAYS LOUD; LOOPER: SPEED, REVERSE, STUTTER, ROBOT | TIMES, EVERY, STAYS LOUD | TIMES, EVERY, STAYS LOUD | TIMES, EVERY, STAYS LOUD |
+| **C MIDI ECHO** (LOOPER: **PLAYBACK**) | TIMES, EVERY, VELO | KEY: TIMES, EVERY, VELO; LOOPER: SPEED, REVERSE, STUTTER, ROBOT | TIMES, EVERY, VELO | TIMES, EVERY, VELO | TIMES, EVERY, VELO |
 | **D CHANS** | CHAN OUT, CHAN IN, CLOCK OUT, CLOCK IN | CHAN OUT, CHAN IN, CLOCK OUT, CLOCK IN | CHAN OUT, CHAN IN, CLOCK OUT, CLOCK IN | CHAN OUT, CHAN IN, CLOCK OUT, CLOCK IN | CHAN OUT, CHAN IN, CLOCK OUT, CLOCK IN |
 
 - `PITCHES`, `LENGTHS` and `VELOS` act on all the notes without erasing anything: `PITCHES` transposes, `LENGTHS` makes every note longer or shorter by a number of steps (0 = as written; `-1/2` = half a step less, `+2` = two steps more: by quarters of a step up to 2, then by whole steps up to 16; a note always keeps at least a quarter of a step; drums and SPLIT, whose sounds play their own length: from -1 to +1), `VELOS` sets the level. These three are not recorded. For a single note: hold its `STEP`.
@@ -169,7 +169,7 @@ Touching the track's `TRK` again opens its menus, MIDI first. Nothing here chang
   - LOOPER: `REVERSE TURN` and `STUTTER TURN` in place of `GHOSTS` and `HUMAN`. Now and then a loop plays one turn backwards, or one turn that stutters; the further the knob, the more often.
   - Drums: nothing held, the whole kit varies; with a **pad held**, that sound only, and no other pad plays in its place. Its `RANDOM` then changes its pitch and its tone from one hit to the next. The two add up (except `RANDOM`, where each does its own).
 - `HUMAN` on a piano or pad sound: the same, with or without an arpeggio. With an arpeggio, past half way, accidents as well: a note skipped, doubled, or played in another octave.
-- `MIDI ECHO` (every track but the LOOPER) plays the notes themselves again (the delay repeats the sound): how many `TIMES`, `EVERY` how many steps (from 1 to 16; left of `1 STEP`, a part of a step, for a very tight echo: `1/2 P` to `1/16 P`, which is 8 milliseconds at 120); `STAYS LOUD`: each repeat is softer than the one before. At 0, the normal fall; to the left the echo dies away faster; to the right, slower, and fully right they stay as loud as the note. The echo comes after what you play: a repeat of a note still sounding is always heard, another note's only if there is room, and never in place of a real note.
+- `MIDI ECHO` (every track but the LOOPER) plays the notes themselves again (the delay repeats the sound): how many `TIMES`, `EVERY` how many steps (from 1 to 16; left of `1 STEP`, a part of a step, for a very tight echo: `1/2 P` to `1/16 P`, which is 8 milliseconds at 120); `VELO`: each repeat is softer than the one before. At 0, the normal fall; to the left the echo dies away faster; to the right, slower, and fully right they stay as loud as the note. The echo comes after what you play: a repeat of a note still sounding is always heard, another note's only if there is room, and never in place of a real note.
 - `PLAYBACK` (LOOPER, in place of the echo): how the loops are read. `SPEED`: from `X1/4` to `X4`, twice as fast sounds an octave higher. `REVERSE`, `STUTTER` and `ROBOT`: the same as in `SYNTH`, at hand while it plays. For a single note: its `STEP` held, page `B PLAYBACK`.
 - `CHAN OUT` (OFF, 1-16): each note of the track (sequence, pads, arpeggio, echo) is also sent over MIDI, through the MIDI socket and USB. `CHAN IN` (OFF, 1-16): a MIDI keyboard on that channel plays the track like its pads, and is recorded with `REC`. Drums, SPLIT and LOOPER: notes 36 to 43 (C1 to G1) = the 8 pads; the other tracks play the exact note received.
 - `CLOCK OUT` and `CLOCK IN` (from -50 to +50 ms): to line EasyDAW up with another machine, by ear. `CLOCK OUT`: the clock it sends leaves earlier (`+`) or later (`-`) than the sound, for a machine that is slow to respond. `CLOCK IN`: EasyDAW plays earlier (`+`) or later (`-`) than the clock it follows. At 0, the sound falls on the clock. The same for every track and every song, kept on the card.
@@ -447,7 +447,8 @@ Outside the menus, knobs A-D already have 4 settings, with the same roles on eve
 |---|---|---|---|---|
 | `DRUMS`, `TECHNO`, `BLIP`, `ANALOG` | FILTER | FLANGER | PITCH DROP | SND CRUNCH |
 | `PERC`, `NATURE` | FILTER | FLANGER | SND TIMBRE | SND CRUNCH |
-| `BASS`, `ACID`, `SOFT`, `PLUCK`, `TUBA` | FILTER | WAH | RESO | OSC DIST |
+| `ACID` | CUTOFF | WAH | RESONANCE | OSC DIST |
+| `BASS`, `SOFT`, `PLUCK`, `TUBA` | FILTER | WAH | RESO | OSC DIST |
 | `UPRIGHT` | FILTER | WAH | RESO | SLAP (all the way: the bow) |
 | `PIANO` | BRIGHT | TREMOLO | DECAY | BODY |
 | `CIMBALOM` | BRIGHT | TREMOLO | DECAY | HAMMER |

@@ -355,6 +355,8 @@ _ZN7easydaw5Takes5heardEmddbm
 _ZN7easydaw6Groove8run_tapeEmm
 _ZN7easydaw6Groove8log_tapeEmm
 _ZNK7easydaw6Groove9tape_loopEi
+easydaw_bass_bite
+_ZN7easydaw9BassVoice4biteEPfm
 [step]
 _ZZN7easydaw7Grinder6chooseEiffENKUlvE_clEv.isra.0
 _ZN7easydaw6Groove8ring_setERNS0_4RingEiiif

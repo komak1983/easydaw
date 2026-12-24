@@ -19,8 +19,8 @@ public:
     void set_cutoff(float amount);            // the filter, 0 (dark, round) to 1 (bright)
     void set_drive(float amount) { drive_ = amount; }       // GRAS: 0 clean to 1 saturated
     void set_wah(float amount) { wah_ = amount; }           // WAH: 0 to 1, more resonance and sweep
-    // Its sound settings: the glide's time (s), how long the filter's sweep lasts (s), how far it opens at each
-    // note (CLAQUE: 0 not at all, 1 as made, 2 four times as far).
+    // Its sound settings: the glide's time (s), how long the filter's own sweep lasts (s), CLAQUE (0 to 2: the
+    // synthesized basses' bite, 1 as made on CONTREBAS, TUBA and the 8 BITS).
     void set_shape(float glide, float sweep, float snap) { glide_s_ = glide; sweep_s_ = sweep; snap_ = snap; }
     // Which bass (0 BASSE, 1 ACIDE: a squealing saw, 2 DOUCE: round sines, 3 CONTRE: a plucked synth, 4 CONTREBAS:
     // a real plucked string, 5 TUBA: a big brass, round and buzzing).
@@ -64,6 +64,8 @@ private:
     float cutoff_base_ = 140.0f;              // Hz, with the envelope's sweep above it
     float drive_ = 0.0f, wah_ = 0.0f;
     float glide_s_ = 0.045f, sweep_s_ = 0.16f, snap_ = 1.0f;
+    float bite_ = 0.0f, bite_low_ = 0.0f;     // CLAQUE's bite: its envelope, its high-pass
+    void bite(float *x, uint32_t n);
     uint32_t blip_ = 0, blip_len_ = 1;        // 8 BITS: CLAQUE's sweep, frames left / its length
     float sub_ = 0.0f, attack_ = 0.0f, release_ = 0.0f, shape_ = 0.0f, disto_ = 0.0f, reson_ = 0.0f;
     int model_ = 0;

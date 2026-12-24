@@ -3598,6 +3598,7 @@ void every_check(Checks &t) {
             static BassVoice b;
             b.set_model(model);
             b.set_cutoff(0.5f);
+            b.set_shape(0.045f, 0.16f, model < 4 ? 0.0f : 1.0f);   // (CLAQUE at 0: its distorted attack is steep on purpose, below)
             static float buf[24000];
             for (float &x : buf) x = 0.0f;
             b.note_on(65.4f, 1.0f);
@@ -3616,6 +3617,24 @@ void every_check(Checks &t) {
             t.below(what, jump, std::fmax(steady * 1.6, (model == kBassChip ? 0.02 : 0.012) * k));
             b.note_off();
             for (int i = 0; i < 24000 / k; i += blk) b.render_add(buf, blk);
+            if (model < 4) {                           // with CLAQUE: no steeper than that attack from silence
+                double start[2] = {};
+                for (int again = 0; again < 2; again++) {
+                    static BassVoice c;
+                    c = BassVoice{};
+                    c.set_model(model), c.set_cutoff(0.5f), c.set_shape(0.045f, 0.16f, 2.0f);
+                    for (float &x : buf) x = 0.0f;
+                    if (again) c.note_on(98.0f, 1.0f);
+                    for (int i = 0; i < 9600 / k; i += blk) c.render_add(buf + i, blk);
+                    if (again) c.note_off();
+                    for (int i = 9600 / k; i < 9792 / k; i += blk) c.render_add(buf + i, blk);
+                    c.note_on(98.0f, 1.0f);
+                    for (int i = 9792 / k; i < 12000 / k; i += blk) c.render_add(buf + i, blk);
+                    for (int i = 9790 / k; i < 11000 / k; i++) start[again] = std::fmax(start[again], std::fabs(buf[i] - buf[i - 1]));
+                }
+                std::snprintf(what, sizeof what, "bass %d played again, CLAQUE: no steeper than its attack", model);
+                t.below(what, start[1], 1.25 * start[0]);
+            }
         }
         for (int model = 0; model < kPianoModelCount; model++) {   // TRK 3 struck hard again while ringing: no jump
             PianoVoice v;
@@ -3846,7 +3865,27 @@ void every_check(Checks &t) {
             std::snprintf(what, sizeof what, "the %s stops once let go", names[m]);
             t.below(what, rms(channel(run(g, 0.2), 0)), 1e-4);
         }
-        {   // CLAQUE: the filter opens far at each note, or not at all: a brighter start (its slope, steeper)
+        for (int m : {0, 1, 2, 3}) {   // CLAQUE (simon): a distorted attack, short, the lows clean, as loud
+            char what[96];
+            Buffer x[2];
+            for (int i = 0; i < 2; i++) {
+                Groove g;
+                g.init();
+                for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+                g.set_instrument(kBass, m);
+                for (int r = 0; r < kRows; r++) g.set_param(kBass, r, kEcho, 0), g.set_param(kBass, r, kReverb, 0);
+                g.set_sound(kBass, 2, i == 0 ? 0 : 127);
+                g.hit(kBass, 5, 110);
+                x[i] = channel(run(g, 0.5), 0);
+            }
+            double after = 0.0;
+            for (size_t k = 9600; k < x[0].size(); k++) after = std::fmax(after, std::fabs(double(x[1][k]) - x[0][k]));
+            std::snprintf(what, sizeof what, "CLAQUE, bass %d: over in 0.2 s", m);
+            t.below(what, after, 0.002);
+            std::snprintf(what, sizeof what, "CLAQUE, bass %d: as loud (its first 60 ms)", m);
+            t.near(what, rms(slice(x[1], 0, 2880)) / rms(slice(x[0], 0, 2880)), 1.0, 0.35);
+        }
+        {   // CLAQUE: a brighter start (its slope, steeper)
             double edge[2] = {};
             for (int i = 0; i < 2; i++) {
                 Groove g;
@@ -4079,7 +4118,7 @@ void every_check(Checks &t) {
     for (int tk : {int(kDrums), int(kBass), int(kPad), int(kPiano)}) {
         enaga::clock::stop();
         static Groove soft, lifted, fresh;
-        for (Groove *g : {&soft, &lifted, &fresh}) { g->init(); for (int tr = 0; tr < kTrackCount; tr++) g->clear_track(tr); run(*g, 0.05); }
+        for (Groove *g : {&soft, &lifted, &fresh}) { g->init(); for (int tr = 0; tr < kTrackCount; tr++) g->clear_track(tr); g->set_sound(kBass, 2, 0); run(*g, 0.05); }   // (CLAQUE at 0: its distorted attack is no click)
         soft.hit(tk, 0, 40); lifted.hit(tk, 0, 40); fresh.hit(tk, 0, 110);
         run(soft, 0.015); run(fresh, 0.015);
         Buffer b = channel(run(lifted, 0.015), 0);     // (from before the lift: its moment is in what is checked)

@@ -1816,6 +1816,19 @@ void easydaw_bass_amp(float *restrict x, uint32_t n, float *restrict state, cons
     sums[0] += in, sums[1] += out;
 }
 
+// CLAQUE, a bass's attack: the bass folded over itself (a sine of it, `folds` turns deep, fewer as it dies away), without its
+// lows (400 Hz), added by level while the bass makes it a little room. state = {its envelope, falling by keep a frame, the lows}.
+void easydaw_bass_bite(float *restrict x, uint32_t n, float *restrict state, float folds, float level, float room, float keep) {
+    float env = state[0], low = state[1];
+    for (uint32_t i = 0; i < n; i++) {
+        const float v = x[i], hard = sin_any(folds * v * (0.3f + 0.7f * env));
+        low = 0.1f * hard + 0.9f * low;
+        x[i] = v + env * (level * (hard - low) - room * v);
+        env *= keep;
+    }
+    state[0] = env, state[1] = low;
+}
+
 // The master's SATURATION, a tube stage: the lows apart in `lows`, clean (a one-pole and what it leaves: added back they make
 // the sound again, in phase); the rest driven, each side rounding on its own without a corner (the lower one sooner: even
 // harmonics), some of it past the curve, then its highs a little rounder. state = {low, high}; set = {drive, the knee up, down,

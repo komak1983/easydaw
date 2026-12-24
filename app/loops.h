@@ -247,6 +247,8 @@ void easydaw_ring(float *l, float *r, uint32_t n, float *state, float c, float s
 void easydaw_ramp2(float *l, float *r, uint32_t n, float k, float step);
 void easydaw_drive(float *x, uint32_t n, float d, float dd, float b, float db);
 void easydaw_bass_amp(float *x, uint32_t n, float *state, const float *set, float *sums);
+// CLAQUE, a bass's attack, folded and without its lows. state: its envelope, the lows.
+void easydaw_bass_bite(float *x, uint32_t n, float *state, float folds, float level, float room, float keep);
 void easydaw_overdrive(float *x, uint32_t n, float *state, const float *set, float *sums);
 void easydaw_saturate_tube(float *x, float *lows, uint32_t n, float *state, const float *set, float *sums);
 void easydaw_ring_put(const float *l, const float *r, uint32_t n, int16_t *ring, uint32_t at, uint32_t mask);

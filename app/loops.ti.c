@@ -785,7 +785,7 @@ static void beat_near(const float *restrict amp, float *restrict x, uint32_t n, 
 }
 
 void easydaw_reed_beat(const float *restrict amp, float *restrict x, uint32_t n, easydaw_beat *restrict t) {
-    if (t->bi >= FAR_ENOUGH + 8u) beat_far(amp, x, n, t);
+    if (t->bi >= 8u) beat_far(amp, x, n, t);           // (cl6x overlaps 6 turns of this one: `tools/build.py --loops`)
     else beat_near(amp, x, n, t);
 }
 

@@ -405,7 +405,8 @@ condition or the call another way.
 ## The two chips: effects on the PRUs
 
 The C6748 has two small processors beside the DSP (PRUs: 186 MHz, 4 KB of code and 512 bytes of data each, whole numbers, no
-multiply). Enaga doesn't use them while an app runs. EasyDAW runs three effects there (`app/chips.*`, `tools/pru/*.S`): the song's
+multiply). **Not to be used yet: the first build with them, tried on the unit on 24 December 2026, froze at the start (power had to
+be cut); the cause isn't known.** Enaga doesn't use them while an app runs. EasyDAW runs three effects there (`app/chips.*`, `tools/pru/*.S`): the song's
 reverb on the first, DUB and the voices' FLOU on the second. **Measured in the emulator only**, on the copies of one build script:
 everything on 83.9 to 78.7 %, a real song 56.5 to 55.0 %, another 54.1 to 52.2 %. The emulator doesn't imitate the PRUs and the
 DSP getting in each other's way in the main RAM.

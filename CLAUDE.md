@@ -90,6 +90,8 @@ tests on the device; replies to them are short and in simple French.
   merged (`docs/DEVELOPERS.md`, "Order the hot code"). Main-context work must stay under 1 s with a loaded song playing, or Enaga drops the app.
 - RULE (simon): no card write while playing. A changed sound is marked (`keeper_.mark`, `SoundKeeper` in `storage.*`) and a small file goes
   through `keep_small`; both are written once stopped. No more delay from pad to sound either: don't lengthen the buffer or the block.
+- Enaga drops an app whose `update()` or `draw()` takes 1 s, and under a loaded song the main context has a fifth of the processor: work on a whole sound
+  goes in steps, one an update (`keep_more`, `Trim`), with `render_pending()` (`set_breath`) every 0.1 s of sound; time it at 80 % load.
 - After a crash the song is offered again from RAM (`rescue.hpp`): the box stays the app's first allocation; song state added outside `Song`,
   the patterns and the sounds must be put in the box too (`watch_box`, `rescue_song`).
 - A drum's step movements (FLANGER, ANNEAU) are kept at its hit (`Groove::keep_moves`), not read from the pattern's tables every block.

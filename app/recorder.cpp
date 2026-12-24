@@ -11,7 +11,69 @@ constexpr float kSilent = 1e-4f;
 
 float magnitude(float x) { return x < 0.0f ? -x : x; }
 
+void (*breathe_with)(void *) = nullptr;
+void *breathe_of = nullptr;
+inline void breathe() { if (breathe_with) breathe_with(breathe_of); }
+constexpr uint32_t kBreath = 4800;        // (frames gone through between two breaths)
+
+// The strongest of each 10 ms of a sound, gone through once: the searches below then skip what can't matter (they went through all of
+// it a dozen times: a take of 6 s held the main loop for a second under a loaded song, and Enaga dropped the app, simon's crash).
+class Peaks {
+public:
+    Peaks(const float *in, uint32_t frames);
+    explicit Peaks(const float *in) : in_(in) {}                        // (those gone through last, still there)
+    float most(uint32_t from, uint32_t to) const;                      // the strongest of from .. to - 1
+    uint32_t first(uint32_t from, uint32_t to, float gate) const;      // the first there not below the gate; `to`: none
+    uint32_t last(uint32_t from, uint32_t to, float gate) const;       // the last there (from .. to); `from`: none
+private:
+    static constexpr uint32_t kStep = 480;
+    static float most_[kLoopMaxFrames / kStep + 1];                    // (main context only, one at a time)
+    const float *in_;
+};
+float Peaks::most_[kLoopMaxFrames / kStep + 1];
+
+Peaks::Peaks(const float *in, uint32_t frames) : in_(in) {
+    for (uint32_t at = 0, k = 0; at < frames; at += kStep, k++) {
+        const uint32_t end = at + kStep < frames ? at + kStep : frames;
+        float peak = 0.0f;
+        for (uint32_t i = at; i < end; i++) {
+            const float m = magnitude(in[i]);
+            peak = m > peak ? m : peak;
+        }
+        most_[k] = peak;
+        if (k % (kBreath / kStep) == 0) breathe();
+    }
+}
+float Peaks::most(uint32_t from, uint32_t to) const {
+    float peak = 0.0f;
+    for (uint32_t i = from; i < to;) {
+        const bool whole = i % kStep == 0 && i + kStep <= to;
+        const float m = whole ? most_[i / kStep] : magnitude(in_[i]);
+        peak = m > peak ? m : peak;
+        i += whole ? kStep : 1;
+    }
+    return peak;
+}
+uint32_t Peaks::first(uint32_t from, uint32_t to, float gate) const {
+    for (uint32_t i = from; i < to;) {
+        if (i % kStep == 0 && i + kStep <= to && most_[i / kStep] < gate) { i += kStep; continue; }
+        if (magnitude(in_[i]) >= gate) return i;
+        i++;
+    }
+    return to;
+}
+uint32_t Peaks::last(uint32_t from, uint32_t to, float gate) const {
+    for (uint32_t i = to; i > from;) {
+        if ((i + 1) % kStep == 0 && i + 1 >= from + kStep && most_[i / kStep] < gate) { i = i + 1 - kStep; if (i <= from) return from; i--; continue; }
+        if (magnitude(in_[i]) >= gate) return i;
+        i--;
+    }
+    return from;
+}
+
 }  // namespace
+
+void set_breath(void (*with)(void *), void *of) { breathe_with = with, breathe_of = of; }
 
 bool Recorder::init() {
     static_assert(kRing >= kLoopMaxFrames, "the longest take fits");
@@ -75,11 +137,19 @@ void Gate::apply(float *buf, uint32_t at, uint32_t n, uint32_t there) {
 void Recorder::hush() {
     float peak = 0.0f;
     const uint32_t n = length_;
-    for (uint32_t i = 0; i < n; i++) if (magnitude(buffer_[i]) > peak) peak = magnitude(buffer_[i]);
+    const float *const x = buffer_;
+    for (uint32_t i = 0; i < n; i++) {
+        const float m = magnitude(x[i]);
+        peak = m > peak ? m : peak;
+        if (i % kBreath == 0) breathe();
+    }
     if (!Gate::clear(peak, room_)) return;
     Gate g;
     g.begin(buffer_, 0xffffffffu, 0, room_);
-    g.apply(buffer_, 0, n, n);
+    for (uint32_t at = 0; at < n; at += kBreath) {
+        g.apply(buffer_ + at, at, n - at < kBreath ? n - at : kBreath, n);
+        breathe();
+    }
 }
 
 inline void Recorder::take_in(const float *in, uint32_t frames) {
@@ -159,24 +229,19 @@ void Recorder::process(const float *in, uint32_t frames) {
 // Such a burst is left out when a sound follows it (the level is then judged on what follows: a loud click no
 // longer hides a soft voice); alone, it is the sound (a tap recorded on purpose). Returns the frame the search
 // starts from (0: all of it).
-static uint32_t past_key_click(const float *in, uint32_t frames) {
+static uint32_t past_key_click(const float *in, const Peaks &peaks, uint32_t start, uint32_t frames) {
     constexpr uint32_t kEarly = 19200, kBurst = 720, kAfter = 7200;   // 0.4 s; 15 ms; 150 ms
-    uint32_t from = 0;
+    uint32_t from = start;
     for (int tries = 0; tries < 4; tries++) {
-        float peak = 0.0f;
-        for (uint32_t i = from; i < frames; i++)
-            if (magnitude(in[i]) > peak) peak = magnitude(in[i]);
+        const float peak = peaks.most(from, frames);
         if (peak < kSilent) break;
         const float gate = peak * (1.0f / 16.0f);
-        uint32_t first = from;
-        while (first < frames && magnitude(in[first]) < gate) first++;
-        if (first >= kEarly || first + kAfter >= frames) break;
+        const uint32_t first = peaks.first(from, frames, gate);
+        if (first >= start + kEarly || first + kAfter >= frames) break;
         bool alone = true;                             // nothing between 15 and 150 ms after it
         for (uint32_t i = first + kBurst; i < first + kAfter && alone; i++) alone = magnitude(in[i]) < gate;
         if (!alone) break;
-        float later = 0.0f;                            // and a sound after it (else the burst is all there is)
-        for (uint32_t i = first + kAfter; i < frames; i++)
-            if (magnitude(in[i]) > later) later = magnitude(in[i]);
+        const float later = peaks.most(first + kAfter, frames);   // and a sound after it (else the burst is all there is)
         if (later < kSilent || later < peak * (1.0f / 32.0f)) break;
         from = first + kBurst;
     }
@@ -205,6 +270,7 @@ static Heard listen(const float *in, uint32_t frames) {
             sum += (x - low2) * (x - low2);
         }
         strong[p] = sum;
+        if (p % int(kBreath / kPiece) == 0) breathe();
         for (int k = 0; k < kStrongest; k++)           // (the strongest, in order)
             if (sum > most[k]) { const float was = most[k]; most[k] = sum; sum = was; }
     }
@@ -289,13 +355,12 @@ uint32_t sound_end(const float *in, uint32_t frames, bool easy) {
 }
 
 uint32_t sound_start(const float *in, uint32_t frames, bool easy) {
-    uint32_t from = past_hesitation(in, frames, easy), first;
-    from += past_key_click(in + from, frames - from);
-    float peak = 0.0f;
-    for (uint32_t i = from; i < frames; i++)
-        if (magnitude(in[i]) > peak) peak = magnitude(in[i]);
+    const uint32_t hesitation = past_hesitation(in, frames, easy);
+    const Peaks peaks(in, frames);
+    const uint32_t from = past_key_click(in, peaks, hesitation, frames);
+    const float peak = peaks.most(from, frames);
     if (peak < kSilent) return 0;
-    for (first = from; first < frames && magnitude(in[first]) < peak * (1.0f / 24.0f);) first++;
+    const uint32_t first = peaks.first(from, frames, peak * (1.0f / 24.0f));
     return first > from + 240 ? first - 240 : from;
 }
 
@@ -312,12 +377,10 @@ uint32_t onto_notch(uint32_t start, uint32_t frames, uint32_t notches, int *notc
 // The same at the other end: stopped by hand, the recording ends on the key's click, and the silence before it was kept (simon). A
 // burst of 15 ms at most in the last 150 ms, nothing for 135 ms before it, is left out. A recording that ended by itself has
 // half a second of quiet there: its last sound, however short, is never taken for a click. Returns the end of the search.
-static uint32_t before_key_click(const float *in, uint32_t from, uint32_t frames) {
+static uint32_t before_key_click(const float *in, const Peaks &peaks, uint32_t from, uint32_t frames) {
     constexpr uint32_t kLate = 7200, kBurst = 720, kBefore = 7200;
-    float peak = 0.0f;
     if (frames < from + kLate + kBefore) return frames;
-    for (uint32_t i = from; i < frames - kLate - kBefore; i++)   // (what is before both, the sound)
-        if (magnitude(in[i]) > peak) peak = magnitude(in[i]);
+    const float peak = peaks.most(from, frames - kLate - kBefore);   // (what is before both, the sound)
     if (peak < kSilent) return frames;
     const float gate = peak * (1.0f / 16.0f);
     uint32_t last = frames - 1;
@@ -327,26 +390,33 @@ static uint32_t before_key_click(const float *in, uint32_t from, uint32_t frames
     return last - kBurst;
 }
 
-uint32_t trim(const float *in, uint32_t frames, float *out, uint32_t max, bool head) {
-    uint32_t from = head ? 0 : past_hesitation(in, frames, false);
-    from += past_key_click(in + from, frames - from);
-    frames = before_key_click(in, from, frames);
-    const uint32_t end = head ? frames : from + sound_end(in + from, frames - from, false);
-    float peak = 0.0f;
-    for (uint32_t i = from; i < frames; i++)
-        if (magnitude(in[i]) > peak) peak = magnitude(in[i]);
-    if (peak < kSilent) return 0;
+bool Trim::step() {
+    const float *const in = in_;
+    if (step_ == 0) { from_ = head_ ? 0 : past_hesitation(in, frames_, false); step_ = 1; return true; }
+    if (step_ == 1) {
+        const Peaks peaks(in, frames_);
+        from_ = past_key_click(in, peaks, from_, frames_);
+        frames_ = before_key_click(in, peaks, from_, frames_);
+        step_ = 2;
+        return true;
+    }
+    if (step_ == 2) { end_ = head_ ? frames_ : from_ + sound_end(in + from_, frames_ - from_, false); step_ = 3; return true; }
+    if (step_ != 3) return false;
+    step_ = 4;
+    const Peaks peaks(in);
+    const uint32_t from = from_, frames = frames_;
+    const float peak = peaks.most(from, frames);
+    if (peak < kSilent) return false;
 
     const float gate = peak * (1.0f / 16.0f);
-    uint32_t first = from, last = frames - 1;
-    while (first < frames && magnitude(in[first]) < gate) first++;
-    while (last > first && magnitude(in[last]) < gate) last--;
+    uint32_t first = peaks.first(from, frames, gate), last = peaks.last(first, frames - 1, gate);
     first = first > from + 96 ? first - 96 : from;                    // 2 ms before
     last = last + 1440 < frames ? last + 1440 : frames - 1;          // 30 ms after
-    if (end < frames && end > first) last = end - 1;                 // (to where it has died away)
+    if (end_ < frames && end_ > first) last = end_ - 1;              // (to where it has died away)
     uint32_t n = last - first + 1;
-    if (n > max) n = max;
+    if (n > max_) n = max_;
 
+    float *const out = out_;
     const float gain = 0.9f / peak;
     const uint32_t fade_in = 96, fade_out = n > 960 ? 960 : n;
     for (uint32_t i = 0; i < n; i++) {
@@ -354,18 +424,24 @@ uint32_t trim(const float *in, uint32_t frames, float *out, uint32_t max, bool h
         if (i < fade_in) g *= float(i) / float(fade_in);
         if (i >= n - fade_out) g *= float(n - 1 - i) / float(fade_out);
         out[i] = in[first + i] * g;
+        if (i % kBreath == 0) breathe();
     }
-    return n;
+    kept_ = n;
+    return false;
+}
+
+uint32_t trim(const float *in, uint32_t frames, float *out, uint32_t max, bool head) {
+    Trim t(in, frames, out, max, head);
+    while (t.step()) {}
+    return t.kept();
 }
 
 uint32_t keep_in_time(const float *in, uint32_t frames, float *out, uint32_t max, int32_t shift, float *given) {
-    float peak = 0.0f;
-    for (uint32_t i = 0; i < frames; i++)
-        if (magnitude(in[i]) > peak) peak = magnitude(in[i]);
+    const Peaks peaks(in, frames);
+    const float peak = peaks.most(0, frames);
     if (peak < kSilent) return 0;
     const float gate = peak * (1.0f / 16.0f);
-    uint32_t last = frames - 1;
-    while (last > 0 && magnitude(in[last]) < gate) last--;
+    uint32_t last = peaks.last(0, frames - 1, gate);
     last = last + 1440 < frames ? last + 1440 : frames - 1;          // 30 ms after
     const uint32_t skip = shift < 0 ? uint32_t(-shift) : 0, pad = shift > 0 ? uint32_t(shift) : 0;
     if (skip > last) return 0;
@@ -375,6 +451,7 @@ uint32_t keep_in_time(const float *in, uint32_t frames, float *out, uint32_t max
     if (given) *given = gain;
     const uint32_t fade_in = 96, fade_out = n > 960 ? 960 : n;
     for (uint32_t i = 0; i < n; i++) {
+        if (i % kBreath == 0) breathe();
         if (i < pad) { out[i] = 0.0f; continue; }
         const uint32_t k = i - pad;
         float g = gain;

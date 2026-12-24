@@ -139,7 +139,7 @@
             say_right(canvas, 128, y + 1, k == 0 ? tape_mode_name() : text, off ? 6 : 15);
         }
         draw_cassette(canvas, 34, 73, 60, 32, mode == Groove::kTapeOff ? 5 : 13);
-        const char *const what = mode == Groove::kTapeOff ? "LE LOOPER HABITUEL" : tape_row_ >= 0 ? "J'ENREGISTRE" : "TIENS UN PAD: REC";
+        const char *const what = mode == Groove::kTapeOff ? "LE LOOPER HABITUEL" : tape_row_ >= 0 ? "J'ENREGISTRE" : "TIENS UN PAD";
         say(canvas, 2, 109, now_ < show_until_ ? shown_ : what, 15);
     }
 

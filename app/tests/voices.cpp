@@ -373,5 +373,35 @@ int main() {
         std::snprintf(what, sizeof what, "SPLIT, REPETE: played %d times (%d without it)", b, a);
         t.check(what, a == 1 && b == 4);
     }
+    // ROBOT (SPLIT), GRAIN (KEY) turned while a note is held: heard before the next note, nothing on the way is a click, and at the end
+    // it is the sound of a note played with them there. Not touched: to the bit the note as it was.
+    for (int track : {kSplit, kKey}) {
+        const int p = track == kSplit ? int(kFx2) : int(kFx1);
+        const char *const name = track == kSplit ? "SPLIT, ROBOT" : "KEY, GRAIN";
+        const auto held = [&](int from, int turns, int by) {   // 0.2 s as it is, then a turn every 10 ms, 1.6 s in all
+            Rig r(220.0f);
+            r.g.set_param(track, 0, p, from);
+            Buffer x = played(r, track, 0.2);
+            for (int i = 0; i < 140; i++) {
+                if (i < turns) r.g.set_param(track, 0, p, std::fmin(127, std::fmax(0, from + by * (i + 1))));
+                const Buffer y = channel(run(r.g, 0.01), 0);
+                x.insert(x.end(), y.begin(), y.end());
+            }
+            return x;
+        };
+        for (int way = 0; way < 4; way++) {
+            const int from = way == 1 ? 127 : way == 3 ? 30 : 0, turns = way == 2 ? 1 : 43, by = way == 1 ? -3 : way == 2 ? 127 : 3;
+            const Buffer still = held(from, 0, 0), x = held(from, turns, by);
+            double before = 0, after = 0;
+            for (size_t i = 0; i < x.size() && i < still.size(); i++) {
+                const double d = std::fabs(double(x[i]) - still[i]);
+                if (i < 9600) before = std::fmax(before, d);
+                else if (i < 24000) after = std::fmax(after, d);
+            }
+            const double j = jump(x, 2400, 72000), own = std::fmax(jump(still, 2400, 72000), jump(held(127, 0, 0), 2400, 72000));
+            std::snprintf(what, sizeof what, "%s turned while held (%d): heard (%.3f), no click (%.4f, %.4f untouched)", name, way, after, j, own);
+            t.check(what, before == 0.0 && after > 0.02 && j < own * 3.0 + 0.004);
+        }
+    }
     return t.finish();
 }

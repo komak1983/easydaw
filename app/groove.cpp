@@ -3236,6 +3236,8 @@ EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, i
         if (glide > 0 && off != 0.0f)
             voices[pick].come_from(enaga::dsp::clamp(off, -36.0f, 36.0f), 0.01f * enaga::dsp::exp2(float(glide) * (5.0f / float(kSoundMax))));
     }
+    if (mode != kLoop) for (int k = 0; k < 2; k++) voice_set_[slot][pick][k] = int16_t(voice_raw(track, row, k));
+    voice_turned_[slot] = uint8_t(voice_turned_[slot] & ~(1u << pick));
     voice_row_[slot] = row;
     voice_of_row_[slot][row] = int8_t(pick);
     row_of_voice_[slot][pick] = int8_t(row);
@@ -3334,6 +3336,28 @@ void Groove::slow_down() {
         voices_[slot][v].loop_to(s.from + (size < 480.0f ? 480.0f : size));
     }
     slowing_any_ = any;
+}
+
+// SPLIT's ROBOT, KEY's GRAIN and NUAGE turned while a note sounds: heard at once (simon, 24 Dec), not from the next note on. Only what the hand
+// moved since the note began: its own step's settings and movements stay as it was played with.
+EASYDAW_SMALL_CODE int Groove::voice_raw(int track, int row, int which) const {   // the setting as the knob has it, the pad's own over it
+    const int pad = track == kVoice ? kPadRobot : which ? kPadCloud : kPadGrain, p = track == kVoice || which ? kFx2 : kFx1;
+    const int v = param(track, row, p) + strip_get(track, kPadOwn + row * 8 + pad);
+    return v < 0 ? 0 : v > kAmountMax ? kAmountMax : v;
+}
+EASYDAW_SMALL_CODE void Groove::follow_voices(int track, uint32_t frames) {
+    const int slot = voice_slot(track);
+    for (int v = 0; v < kVoicePlayers; v++) {
+        if (!(voice_live_[slot] >> v & 1u)) continue;
+        const int row = row_of_voice_[slot][v];
+        if (row < 0 || row >= kRows) continue;
+        const int a = voice_raw(track, row, 0), b = track == kVoice ? a : voice_raw(track, row, 1);
+        int16_t *const set = voice_set_[slot][v];
+        if (a != set[0] || b != set[1]) set[0] = int16_t(a), set[1] = int16_t(b), voice_turned_[slot] = uint8_t(voice_turned_[slot] | 1u << v);
+        if (!(voice_turned_[slot] >> v & 1u)) continue;
+        if (track == kVoice) voices_[slot][v].robot_to(float(a) * (1.0f / float(kAmountMax)), frames);
+        else voices_[slot][v].grains_to(float(a) * (1.0f / float(kAmountMax)), float(b) * (1.0f / float(kAmountMax)));
+    }
 }
 
 void Groove::update_loops() {
@@ -5465,6 +5489,7 @@ void Groove::mix_voice(int track, uint32_t from, uint32_t n) {
     VoiceMoves moves = voice_live_[live_slot] ? voice_moves(track) : VoiceMoves();
     moves.hand = hand_place(track, live_slot, n) * (0.012f * float(ENAGA_SAMPLE_RATE));
     moves.any = moves.any || moves.hand != 0.0f;
+    if (track != kVoice3 && voice_live_[live_slot]) follow_voices(track, m);
     for (int k = 0; k < kVoicePolyphony; k++) {        // only the voices started and not over yet (as mix_keys)
         if (!(voice_live_[live_slot] & (1u << k))) continue;
         SliceVoice &v = voices_[live_slot][k];

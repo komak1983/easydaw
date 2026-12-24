@@ -118,6 +118,9 @@ public:
         gate_ = 0, released_ = true, fall_ = 1.0f / (0.01f * 24000.0f), speed_left_ = -1.0f;
         if (!looping_ && grain_ <= 0.0f) once_ = true;
     }
+    // ROBOT (SPLIT), GRAIN and NUAGE (KEY) turned while it sounds (Groove::follow_voices, each job until it is over): heard at once.
+    void robot_to(float robot, uint32_t frames);
+    void grains_to(float grain, float cloud);
     void silence() { active_ = false; }        // (Groove::rinse)
     bool active() const { return active_; }
     bool going() const { return active_ && !released_; }   // sounding and not let go
@@ -136,6 +139,7 @@ private:
     bool active_ = false, reverse_ = false;
     uint32_t age_ = 0;
     float start_ = 0.0f;                       // reversed: where it ends
+    float robot_heard_ = 0.0f;                 // ROBOT as last heard, while it is turned
     float robot_ = 0.0f, ring_phase_ = 0.0f, ring_step_ = 0.0f, robot_hz_ = 1.0f;
     static constexpr uint32_t kComb = 1024;    // ROBOT's comb: down to about 47 Hz
     float comb_[kComb] = {}, comb_fb_ = 0.0f, comb_d_ = 400.0f, comb_target_ = 400.0f;
@@ -147,11 +151,13 @@ private:
     void set_robot(float robot);
     void robot_pitch();
     void robot_block(float *buf, uint32_t n);
+    void robot_glide(float *buf, uint32_t n, float dd);
     // Grains: four, a quarter of a grain apart, so they blend softly.
     static constexpr int kGrains = 4;
     float grain_ = 0.0f, cloud_ = 0.0f, cursor_ = 0.0f, speed_ = 1.0f, grain_frames_ = 4800.0f;
     float grain_at_[kGrains] = {}, grain_from_[kGrains] = {}, grain_rate_[kGrains] = {};
-    float scatter_ = 1.0f, grain_dir_ = 1.0f;
+    float scatter_ = 1.0f, grain_dir_ = 1.0f, grain_size_ = 1.0f;
+    static float grain_length(float grain, float size);
     float fade_in_ = 1.0f, fade_step_ = 1.0f;   // the attack
     float soft_g_ = 0.0f, soft_ = 0.0f;         // DOUCEUR's low-pass
     float out_fade_ = 1.0f;

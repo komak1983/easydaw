@@ -19,6 +19,7 @@ class Punch {
     void start(float attack_s, float more = 1.0f);
     float run(uint32_t n);
     void stop() { now_ = -1.0f; }
+    void ease() { top_ = held_, rise_ = 0; if (now_ < 0.0f) now_ = held_; }   // (slurred: no push)
 
   private:
     float top_ = 1.0f, held_ = 1.0f, now_ = -1.0f;

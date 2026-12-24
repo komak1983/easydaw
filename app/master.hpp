@@ -104,6 +104,7 @@ private:
 // for init().
 class WideEcho {
 public:
+    static constexpr float kLasts = 0.81f;             // what a repeat keeps, of what lasts longest: the sides (0.45 x 1.8), not the middle
     bool init();
     bool ready() const { return mid_ && side_; }
     void rinse();                                      // what it holds, gone (Groove::rinse)

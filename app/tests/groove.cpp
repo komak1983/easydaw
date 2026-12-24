@@ -312,6 +312,18 @@ void every_check(Checks &t) {
             for (float x : l) top = std::fmax(top, std::fabs(x)), jump = std::fmax(jump, std::fabs(x - last)), last = x;
         }
         std::printf("  TPS DELAI thrown: peak %.3f, largest step %.4f\n", double(top), double(jump));
+        WideEcho trail;                                // (a hit, then silence: how far down after 43 repeats of 0.1 s, when Groove lets it sleep)
+        t.check("DELAI: its lines, again", trail.init());
+        float first = 0.0f, end = 0.0f;
+        for (int b = 0; b < 3300; b++) {
+            float in[64], l[64] = {}, r[64] = {};
+            for (int i = 0; i < 64; i++) in[i] = b < 30 ? 0.3f * std::sin(2.0f * 3.14159265f * 200.0f * float(b * 64 + i) / 48000.0f) : 0.0f;
+            trail.set(0.1f);
+            trail.process(in, in, l, r, 64);
+            for (int i = 0; i < 64; i++) (b < 150 ? first : end) = std::fmax(b < 150 ? first : b < 3225 ? 0.0f : end, std::fmax(std::fabs(l[i]), std::fabs(r[i])));
+        }
+        std::printf("  DELAI's trail: %.4f, then %.6f\n", double(first), double(end));
+        t.below("DELAI: its trail is gone when it is put to sleep", end, 0.001f * first);
         t.below("TPS DELAI: thrown from end to end, no click (10 Hz: its pitch bends, no step)", jump, 0.15f * top);
     }
 

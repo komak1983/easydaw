@@ -5977,10 +5977,10 @@ void Groove::render_sends(float *left, float *right, uint32_t frames) {
         if (chips::second_ok()) chip_dub_.process(left, right, frames, dub_now(), beat / quick_);
         else dub_fx_.process(left, right, frames, dub_now(), beat / quick_);   // DUB: its own tape delay, woken by its knob
         // Each only while something goes into it, and its tail after (it costs nothing the rest of the time).
-        const float echo_s = enaga::dsp::clamp(0.25f * echo_steps(echo_time_) * beat, 0.03f, 2.7f), feedback = 0.45f;
+        const float echo_s = enaga::dsp::clamp(0.25f * echo_steps(echo_time_) * beat, 0.03f, 2.7f);
         const bool echo_fed = easydaw_energy2(send_l, send_r, frames) > 0.0f;
         if (echo_fed)                                  // its repeats, until 80 dB down
-            echo_tail_ = uint32_t((1.0f + echo_s * (-9.2f / enaga::dsp::log(feedback))) * float(ENAGA_SAMPLE_RATE));
+            echo_tail_ = uint32_t((1.0f + echo_s * (-9.2f / enaga::dsp::log(WideEcho::kLasts))) * float(ENAGA_SAMPLE_RATE));
         if (echo_tail_ > 0) {
             echo_fx_.set(echo_s);                      // (feedback 0.45 as before: WideEcho)
             echo_fx_.process(send_l, send_r, left, right, frames);

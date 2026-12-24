@@ -78,7 +78,7 @@
     static void simple_number(char *out, int n) { int k = 0; if (n > 9) out[k++] = char('0' + n / 10); out[k++] = char('0' + n % 10), out[k] = 0; }
     void simple_drawing(enaga::Canvas &canvas, int which, int x, int y, uint8_t grey, int scale = 1) {   // a morceau's own (VALUE), else a note
         const int own = which >= 0 && which < kSimpleSlots ? simple_icon_[which] : 0;
-        icon(canvas, x, y, small_icon(own ? kFavouriteIcons[own] : "NOTE"), 7, grey, scale);
+        icon(canvas, x, y, small_icon(own ? kKidIcons[own] : "NOTE"), 7, grey, scale);
     }
     void draw_simple_tabs(enaga::Canvas &canvas) {     // over the two keys under the screen
         for (int p = 0; p < 2; p++) {

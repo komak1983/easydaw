@@ -509,6 +509,7 @@ Musique arrêtée, `F4` tenu : EasyDAW devient tout simple, pour un enfant ou po
 - **`LOOPER`** : tiens un pad, ça enregistre par-dessus, comme une cassette.
 - **Batterie** : `REC` long, puis fais ton son après 1, 2, 3, 4. Raté, l'ancien son reste. `REC` long puis `CLR` : le son du kit revient.
 - **`F4`** : ses morceaux, en cartes. Un `STEP` en ouvre un ; `VALUE` tourné choisit son dessin parmi 16.
+- **La song** : `F4`, puis la touche sous `SONG`. Une touche `STEP` choisit une place, `A` y met un morceau, `B` dit combien de fois il joue (1 à 4). `PLAY` joue toute la song. `CLR` enlève la place, `OK` ouvre son morceau.
 - **`FUNC`** : annuler.
 - **Pour sortir** : `FUNC` + `F4` tenus 3 secondes.
 

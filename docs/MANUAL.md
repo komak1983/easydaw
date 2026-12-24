@@ -509,6 +509,7 @@ With the music stopped, hold `F4`: EasyDAW becomes very simple, for a child or f
 - **`LOOPER`**: hold a pad to record over it, like a cassette.
 - **Drums**: long `REC`, then make your sound after 1, 2, 3, 4. Missed, the old sound stays. Long `REC` then `CLR`: the kit's sound comes back.
 - **`F4`**: its songs, as cards. A `STEP` opens one; `VALUE` turned chooses its drawing among 16.
+- **The set**: `F4`, then the key under `SET`. A `STEP` key chooses a place, `A` puts a song in it, `B` says how many times it plays (1 to 4). `PLAY` plays the whole set. `CLR` takes the place out, `OK` opens its song.
 - **`FUNC`**: undo.
 - **To leave**: hold `FUNC` + `F4` for 3 seconds.
 

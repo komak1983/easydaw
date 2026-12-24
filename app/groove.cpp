@@ -4205,6 +4205,25 @@ void Groove::raise(int m, const float *in, float *out, uint32_t n, bool owed, bo
     keys_owed_[m] = ((n - (owed ? 1u : 0u)) & 1u) != 0;
 }
 
+// A trial: 1 the kit by the noises' filter, 2 the basses, 4 the voices by the clean one with highs made again; 8 the kit by the clean one.
+extern "C" { volatile int demo_high = 0; float demo_gain = 0.13f; }
+static bool lifted(HighKeep &k, const float *in, float *out, uint32_t n, bool owed, bool noise, float g) {
+    const uint32_t made = (n - (owed ? 1u : 0u) + 1) / 2;
+    float x[7 + kRenderFrames / 2 + 1], y[4 + kRenderFrames + 2];
+    for (int i = 0; i < 7; i++) x[i] = k.in[i];
+    copy_sound(x + 7, in, int(made));
+    for (int i = 0; i < 4; i++) y[i] = k.out[i];
+    uint32_t at = 4;
+    if (owed) y[at++] = k.owed;
+    if (noise) easydaw_up2_noise(x, y + at, made); else easydaw_up2_clean(x, y + at, made);
+    if (made) k.owed = y[at + 2 * made - 1];
+    copy_sound(out, y + 4, int(n));
+    if (g > 0.0f) easydaw_new_highs(y, out, n, g);
+    for (int i = 0; i < 4; i++) k.out[i] = y[n + uint32_t(i)];
+    for (int i = 0; i < 7; i++) k.in[i] = x[made + uint32_t(i)];
+    return ((n - (owed ? 1u : 0u)) & 1u) != 0;
+}
+
 void Groove::equalize(int t, int sub, float *mono, uint32_t n, bool half, const TrackTone *tt) {
     Eq &e = eq_state_[t][sub];
     int lo = tt ? tt->low : mix_now(t, kMixLow), hi = tt ? tt->high : mix_now(t, kMixHigh);
@@ -4804,8 +4823,8 @@ void Groove::mix_drums(float *left, float *right, uint32_t from, uint32_t n) {
             for (int side = 0; side < 2; side++) shape(kDrums, side, half[side], m, true, &kit, kFxCrush);
             strip_sound(kDrums, half[0], m, half[1], kFxMove | kFxFilter, true);
         }
-        up2(half[0], kit_l, n, &drum_last_[0], owed);
-        up2(half[1], kit_r, n, &drum_last_[1], owed);
+        if (demo_high & 9) lifted(high_[0], half[0], kit_l, n, owed, demo_high & 1, 0.0f), lifted(high_[1], half[1], kit_r, n, owed, demo_high & 1, 0.0f);
+        else up2(half[0], kit_l, n, &drum_last_[0], owed), up2(half[1], kit_r, n, &drum_last_[1], owed);
         shape(kDrums, 0, kit_l, n, false, &kit, kFxDrive | kFxRadio);
         shape(kDrums, 1, kit_r, n, false, &kit, kFxDrive | kFxRadio);
         if (chop_choice(strip_now(kDrums, kHache)) != 0 || chopping(kDrums)) {   // HACHE: the same cut on both sides
@@ -5227,7 +5246,7 @@ void Groove::mix_bass(int track, uint32_t from, uint32_t n) {
         post_[m].process(half, made, mod_mix(track), true);
         note_age_[m] = note_age_[m] + n < 0x7fffffffu ? note_age_[m] + n : note_age_[m];
         track_fx_early(track, half, made, true);
-        bass_owed_ = up2(half, mono, n, &bass_last_[m], owed) ? bass_owed_ | (1u << m) : bass_owed_ & ~(1u << m);
+        bass_owed_ = (demo_high & 2 ? lifted(high_[2 + m], half, mono, n, owed, false, demo_gain) : up2(half, mono, n, &bass_last_[m], owed)) ? bass_owed_ | (1u << m) : bass_owed_ & ~(1u << m);
     }
     track_fx_late(track, mono, n);
     const float send = float(value(track, 0, kEcho, played_step_[track][0])) * (1.0f / float(kEchoMax));
@@ -5589,7 +5608,7 @@ void Groove::mix_voice(int track, uint32_t from, uint32_t n) {
         flou_now = flou;
     }
     track_fx_early(track, half, m, true);             // PISTE, as every track's (its order: track_fx), its first part at 24 kHz
-    voice_owed_ = up2(half, mono, n, &voice_last_[live_slot], owed != 0) ? voice_owed_ | bit : voice_owed_ & ~bit;
+    voice_owed_ = (demo_high & 20 ? lifted(high_[2 + kMelodicCount + live_slot], half, mono, n, owed != 0, demo_high & 16, demo_high & 16 ? 0.0f : demo_gain) : up2(half, mono, n, &voice_last_[live_slot], owed != 0)) ? voice_owed_ | bit : voice_owed_ & ~bit;
     track_fx_late(track, mono, n);
     const float send = float(value(track, 0, kEcho, played_step_[track][0])) * (1.0f / float(kEchoMax));
     float gl, gr;

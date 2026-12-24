@@ -832,6 +832,8 @@ struct MixGain {
 
 struct Stems;                              // bounce.hpp: each track apart, for the export
 
+struct HighKeep { float in[7], out[4], owed; };
+
 class Groove {
 public:
     Groove();
@@ -2204,6 +2206,7 @@ private:
     bool keys_owed_[kMelodicCount] = {};
     struct Raise { float in[7], out[4], owed; bool fine; };        // (a track's way from 24 kHz to 48: the frames from before)
     Raise raise_[kMelodicCount] = {};
+    HighKeep high_[2 + kMelodicCount + kVoiceTracks] = {};
     void raise(int m, const float *in, float *out, uint32_t n, bool owed, bool fine);
     float bass_last_[kMelodicCount] = {};             // (a bass's last frame at 24 kHz: mix_bass)
     uint32_t bass_owed_ = 0;                          // (a bit a bass: that frame still to give)

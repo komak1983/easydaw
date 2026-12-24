@@ -221,6 +221,7 @@ _ZN7easydawL3up2EPKfPfmS2_b
 _ZN7easydaw6Groove5raiseEiPKfPfmbb
 easydaw_up2_clean
 easydaw_new_highs
+easydaw_up2_noise
 _ZNK7easydaw6Groove9voice_rawEiii
 _ZN7easydaw6Groove6flangeEiffPfmiS1_
 easydaw_course

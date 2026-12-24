@@ -876,6 +876,7 @@ public:
     // shorter: 127 the middle, 0 the longest; to the left -1 to -127, longer and longer. unfold: as the knob has it, or back.
     bool wah_sweep(int track, int k) const { return k == 3 && melodic_slot(track) >= 0 && kind(track) == kBass && !chip(track); }
     static constexpr int unfold(int v) { return v < 0 ? v : kSoundMax - v; }
+    static float sweep_seconds(int sweep);              // BALAYE, as unfold gives it: the time WAH falls by e
     int param_min(int track, int p) const { return p == kFx2 && melodic_slot(track) >= 0 && kind(track) == kBass ? -kAmountMax : kParamMin[p]; }
     int synth_min(int track, int k) const { return track == kDrums && k >= 0 && k < kDrumSynth ? kSynthMin[k] : wah_sweep(track, k) ? -kSoundMax : 0; }
     int synth_max(int track, int k) const { return track == kDrums && k >= 0 && k < kDrumSynth ? kSynthMax[k] : kSoundMax; }

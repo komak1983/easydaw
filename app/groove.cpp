@@ -4340,6 +4340,11 @@ static __attribute__((noinline)) void filter_jump(float *mono, float *right, uin
     }
 }
 
+// BALAYE: 15 ms in its middle (a tick), 0.25 s at either end (simon: a bass attacks, it is no pad).
+EASYDAW_SMALL_CODE float Groove::sweep_seconds(int sweep) {
+    return 0.015f * enaga::dsp::exp2(4.06f / float(kSoundMax) * float(sweep < 0 ? -sweep : sweep));
+}
+
 // WAH (the bass's, PISTE C1): a singing filter (low-pass + its band) that each note opens high and sweeps down (BALAYE: how long),
 // after the instrument, so every bass has it (the 8 BITS too: they have no filter of their own).
 EASYDAW_SMALL_CODE void Groove::bass_wah(int track, float *mono, uint32_t n, bool half) {
@@ -4372,9 +4377,7 @@ EASYDAW_SMALL_CODE void Groove::bass_wah(int track, float *mono, uint32_t n, boo
     }
     if (s.wah == 0.0f) s.w1 = s.w2 = s.wah_g = 0.0f, s.wah_way = sweep < 0 ? -1.0f : 1.0f;   // (nothing heard: it starts afresh)
     if (!s.wah_rising) {
-        const float far = float(sweep < 0 ? -sweep : sweep) * (1.0f / float(kSoundMax));
-        const float sweep_s = 0.08f * enaga::dsp::exp2(far + 2.0f * far * far);   // BALAYE: 80 ms .. 0.6 s (0.16 s halfway)
-        s.wah_env *= enaga::dsp::exp2(-float(n) / (sweep_s * rate));
+        s.wah_env *= enaga::dsp::exp2(-1.4427f * float(n) / (sweep_seconds(sweep) * rate));
     }
 }
 
@@ -4807,10 +4810,12 @@ EASYDAW_SMALL_CODE void Groove::bass_settings(int track) {
     // The voice's own filter, 240 Hz as made (FILTRE: the track's analog one, after the bass). BRILLANT opens it, 3.5 octaves at most,
     // and SYNC 2: behind it neither was heard on BASSE (simon). The tuba's follows its breath.
     const float sync = float(synth_now(track, 0, 0)) * (1.0f / float(kSoundMax));
-    bass.set_cutoff(kMadeFilter[kBass] + (instrument_[track] == 5 ? 0.0f : 0.7f * mod_now(track, 0) + 0.4f * sync));
+    // WAH opens it too: at 240 Hz it left the WAH, after it, nothing to sing on until it was down (simon: not much happens).
+    const float wah = __builtin_fabsf(strip_state_[track].wah);
+    bass.set_cutoff(kMadeFilter[kBass] + (instrument_[track] == 5 ? 0.0f : 0.7f * mod_now(track, 0) + 0.4f * sync + 0.6f * wah));
     bass.set_drive(amount(track, 0, kFx1, at));
     bass.set_shape(0.045f * enaga::dsp::exp2(float(son(track, 1) - 5) * 0.6f),     // GLISSE
-                   0.16f,                                            // (the voice's own WAH, off below)
+                   0.16f,                                            // (the voice's own, as made: the WAH is in the track's stage)
                    float(son(track, 2)) * 0.2f);                                    // CLAQUE
     bass.set_wah(0.0f);                               // (WAH: in the track's stage now, strip_sound, heard on every bass)
     bass.set_synth(mod_now(track, 1), mod_now(track, 3), mod_now(track, 4),   // SUB ATTAQUE RELACHE

@@ -53,7 +53,8 @@ EASYDAW_STEP_CODE void BassVoice::note_on(float hz, float velocity) {
     // from the note still held (as made and below: straight to it, as before).
     if (!(legato && glide_s_ > 0.05f)) dt_ = target_dt_;
     velocity_ = velocity;
-    filter_env_ = 1.0f;
+    filter_env_ = bite_ = 1.0f;
+    bite_low_ = 0.0f;
     stage_ = kAttack;
     scoop_ = 1.0f;
     blat_ = model_ == 5 ? snap_ : 1.0f;            // TUBA: CLAQUE, its blat (0 none, 1 as made, 2 more)
@@ -132,6 +133,25 @@ void BassVoice::amp_stage(float *x, uint32_t n, float amount) {
     tube_in_ += 0.05f * (sums[0] - tube_in_), tube_out_ += 0.05f * (sums[1] - tube_out_);
 }
 
+// CLAQUE (simon: the attack alone, a little distorted): as a note starts, the bass folded over itself (a sine of it, several turns
+// deep, fewer as it dies away), only what that makes above its lows laid over the bass, which gives it a little room and stays
+// clean. Turned up it is louder, more broken and longer (6 ms to 21, by e). At 0 nothing is done.
+void BassVoice::bite(float *x, uint32_t n) {
+    constexpr float kFold[4] = {1.0f, 2.4f, 1.2f, 0.6f}, kLoud[4] = {1.0f, 0.8f, 0.9f, 0.6f};   // (BASSE, ACIDE, DOUCE, CONTRE: as loud as each is)
+    const float a = 0.5f * snap_;
+    if (a <= 0.0f || bite_ < 0.001f || n == 0 || model_ > 3) return;
+    const float folds = kFold[model_] * (0.5f + 7.0f * a), level = kLoud[model_] * a, room = 0.6f * a;
+    const float keeps = keep(0.006f * exp2(1.8f * a), rate());
+    float env = bite_, low = bite_low_;
+    for (uint32_t i = 0; i < n; i++) {
+        const float hard = sin_flat(folds * x[i] * (0.3f + 0.7f * env));
+        low += 0.1f * (hard - low);                    // (400 Hz)
+        x[i] += env * (level * (hard - low) - room * x[i]);
+        env *= keeps;
+    }
+    bite_ = env, bite_low_ = low;
+}
+
 // The synthesized basses (all but CONTREBAS and the 8 BITS): a block at a time, through Enaga's band-limited
 // oscillators, state-variable filter and soft clip (prebuilt for the unit), the envelopes per sample in short loops.
 void BassVoice::render_synth(float *out, uint32_t frames) {
@@ -140,8 +160,7 @@ void BassVoice::render_synth(float *out, uint32_t frames) {
     const float kAttackStep = 1.0f / ((0.004f + 0.25f * attack_ * attack_) * rate());   // 4 ms up (ATTAQUE: up to 254 ms)
     const float decay_keep = keep(m.decay, rate()), release_keep = keep(0.05f * (1.0f + 30.0f * release_ * release_), rate()), filter_keep = keep(clamp(sweep_s_, 0.02f, 2.0f), rate());
     const float k = 2.0f - 2.0f * clamp(m.resonance + 0.5f * clamp(wah_, 0.0f, 1.0f) + 0.5f * reson_, 0.0f, 0.98f);
-    const float sweep = (m.sweep + 2.5f * wah_) * snap_ * snap_;
-    const float clack = snap_ > 1.02f ? 8000.0f * (snap_ - 1.02f) * velocity_ : 0.0f;   // CLAQUE past the middle: a finger on the fret, some 20 ms (simon: hardly heard)
+    const float sweep = m.sweep + 2.5f * wah_;
     const float sub_gain = 1.0f + 2.0f * sub_, square = shape_;
     const float glide = 1.0f - keep(clamp(glide_s_, 0.002f, 1.0f), rate());   // 45 ms as made, to get most of the way
     float amp[ENAGA_BLOCK_FRAMES], x[ENAGA_BLOCK_FRAMES] = {};
@@ -212,7 +231,7 @@ void BassVoice::render_synth(float *out, uint32_t frames) {
     for (uint32_t at = 0; at < n; at += 8) {
         const uint32_t m = n - at < 8 ? n - at : 8;
         const float env2 = env * env;
-        float cutoff = (cutoff_base_ + (300.0f + 3.0f * cutoff_base_) * sweep * velocity_ * env2 + clack * env2 * env2 * env2) * follow;
+        float cutoff = (cutoff_base_ + (300.0f + 3.0f * cutoff_base_) * sweep * velocity_ * env2) * follow;
         if (tuba)                                      // louder: brassier; the blat brighter still
             cutoff = dt_now * rate() * (1.5f + 6.0f * amp[at] * velocity_ + 8.0f * blat_ * velocity_) * (0.5f + cutoff_base_ * (1.0f / 400.0f));
         const float g = tan_pi(min_f(cutoff, 0.45f * rate()) / rate());
@@ -223,6 +242,7 @@ void BassVoice::render_synth(float *out, uint32_t frames) {
     }
     ic1_ = s.s1, ic2_ = s.s2;
     amp_stage(x, n, clamp(drive_ + disto_, 0.0f, 1.0f));
+    bite(x, n);
     if (tuba) {                                        // the buzz of the lips
         enaga_soft_clip_buffer(x, count, 1.8f);
         enaga_scale(x, count, 0.7f);

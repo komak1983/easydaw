@@ -1,0 +1,62 @@
+EASYDAW + ENAGA FOR THE SMPLTREK
+================================
+
+This folder holds everything the SD card needs:
+
+  SmplTrek.bin   Enaga @ENAGA@, the free firmware by seawaffle that EasyDAW runs on
+  ENAGA          EasyDAW, the app
+
+Enaga takes the place of Sonicware's firmware in the unit. You can go back at
+any time (see below). Enaga and EasyDAW are made by enthusiasts, not by
+Sonicware, and you install them at your own risk.
+
+For the SmplTrek only: not the Lofi-12 XT, not the CyDrums.
+
+Enaga is already installed? Take easydaw-carte-sd.zip instead, without Enaga.
+
+
+INSTALLING
+----------
+
+1. Back up the SmplTrek's SD card to your computer.
+
+2. Copy SmplTrek.bin and the ENAGA folder to the root of the card, without
+   renaming them. If an older SmplTrek.bin (an update from Sonicware) is there,
+   replace it.
+
+3. With the unit off, put the card back. Connect USB or fit fresh batteries:
+   the power must not stop during the installation.
+
+4. Switch on while holding HOME, the 4th key of the upper function row.
+   The BOOT MODE screen opens.
+
+5. Choose SYSTEM UPDATE, wait until it has finished, then restart the unit.
+
+6. Enaga starts, then EasyDAW. The first time, it asks for the language:
+   LEFT for FRANCAIS, RIGHT for ENGLISH.
+
+From then on, just switch the unit on.
+F1 + POWER opens Enaga's menu. In EasyDAW, F3 shows what the keys do.
+
+
+GOING BACK TO SONICWARE'S FIRMWARE
+----------------------------------
+
+1. Download the SmplTrek's official update from Sonicware's site.
+2. Copy its file to the root of the card, in place of SmplTrek.bin.
+3. Switch on while holding HOME, then choose SYSTEM UPDATE.
+
+If the unit stays on the SONICWARE logo and POWER does nothing: remove the
+batteries and USB, then switch on while holding HOME. BOOT MODE is still there,
+because Enaga doesn't touch it.
+
+
+MORE
+----
+
+EasyDAW: https://github.com/komak1983/easydaw
+Enaga:   https://github.com/seawaffle/enaga
+
+EasyDAW is in the public domain (CC0). Enaga is under the MIT licence,
+(c) 2026 seawaffle: the texts are in the LICENCES folder; keep it if you share
+this zip.

@@ -64,6 +64,10 @@ A recorded sound can be stretched or transposed, each without changing the other
 
 ## Installing
 
+**Without Enaga on the SmplTrek yet**: on the [Releases](https://github.com/komak1983/easydaw/releases) page, download **easydaw-enaga-carte-sd.zip**. It holds [Enaga](https://github.com/seawaffle/enaga) (by seawaffle, MIT licence), EasyDAW and `READ-ME.txt`, which explains how to install them and how to go back to Sonicware's firmware. For the SmplTrek only.
+
+**With Enaga already installed**:
+
 1. On the [Releases](https://github.com/komak1983/easydaw/releases) page, download **easydaw-carte-sd.zip** (under "Assets") and unzip it.
 2. Copy the `ENAGA` folder to the root of the SmplTrek's SD card (if it is already there, agree to merge).
 3. On the unit (with Enaga 1.0 or later), choose **EASYDAW** in the menu.

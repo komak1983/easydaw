@@ -64,6 +64,10 @@ Un son enregistré peut être étiré ou transposé, l'un sans changer l'autre. 
 
 ## Installer
 
+**Sans Enaga sur la SmplTrek** : sur la page [Releases](https://github.com/komak1983/easydaw/releases), télécharger **easydaw-enaga-carte-sd.zip**. Il contient [Enaga](https://github.com/seawaffle/enaga) (de seawaffle, licence MIT), EasyDAW et `LISEZ-MOI.txt`, qui explique comment les installer et comment revenir au logiciel de Sonicware. Pour la SmplTrek seulement.
+
+**Avec Enaga déjà installé** :
+
 1. Sur la page [Releases](https://github.com/komak1983/easydaw/releases), télécharger **easydaw-carte-sd.zip** (dans « Assets »), puis le dézipper.
 2. Copier le dossier `ENAGA` à la racine de la carte SD de la SmplTrek (s'il existe déjà, accepter de fusionner).
 3. Sur la machine (avec Enaga 1.0 ou plus récent), choisir **EASYDAW** dans le menu.

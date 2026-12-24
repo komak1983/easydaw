@@ -279,6 +279,20 @@ int main() {
         x.g.set_row_paused(kVoice3, 0, true);
         x.to(20.0);
         t.check("held for rounds: the last one stays", match(x, 19.32, 19.97, 16.32, &off) > 0.95 && match(x, 19.02, 19.27, 17.02, &off) > 0.95);
+        // Pad after pad with nothing between: the second is touched while the first is put in place.
+        x.g.set_row_paused(kVoice3, 1, true);
+        x.sung = tune;
+        x.to(21.1);
+        x.takes.tape(2);
+        x.to(21.6);
+        x.takes.tape_end(true);
+        x.takes.tape(3);
+        t.check("put in place little by little", x.takes.state() == Takes::kPut);
+        x.to(21.9);
+        x.takes.tape_end(true);
+        x.sung = quiet;
+        x.to(25.0);
+        t.check("one after the other, nothing lost", !x.takes.on() && match(x, 24.12, 24.88, 21.12, &off) > 0.97);
     }
     {   // Pad after pad, the first ended late: nothing lost, no bar in between.
         static App x;

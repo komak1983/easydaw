@@ -7309,7 +7309,7 @@ private:
             shapes_.reset(sound);
             shapes_.set(sound, to);
         } else shapes_.again(sound);                       // (turned before the end of it was there)
-        wave_key_[0] = 0xffffffffu;
+        wave_key_[0] = 0xffffffffu, tape_look_ = 0;
         if (frames > 1) keeper_.mark(kLoopFile[row], groove_.loop_frames(row), frames);
         else keeper_.mark(kLoopFile[row], nullptr, 0);
     }

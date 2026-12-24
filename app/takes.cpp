@@ -135,6 +135,10 @@ void Takes::end() {
 }
 
 void Takes::tape(int row) {
+    if (state_ == kPut) {
+        if (later_row_ >= 0) while (state_ == kPut && later_row_ >= 0) put_some();   // (a third so soon: the first is finished)
+        if (state_ == kPut) { later_row_ = row, later_from_ = recorder_->rolled(), later_ended_ = false; return; }
+    }
     if (on()) return;
     if (flip_) turn_over();
     if (!recorder_->rolling()) recorder_->roll();
@@ -143,87 +147,134 @@ void Takes::tape(int row) {
     groove_->set_loop_hush(row, true);
     if (unhush_ == row) unhush_ = -1;
     const Mark m = read();
-    if (m.running && m.tick >= 0.0) state_ = kTape, from_ = recorder_->rolled();
+    if (m.running && m.tick >= 0.0) state_ = kTape, from_ = seen_ = recorder_->rolled(), peak_ = 0.0f, put_aside_ = false;
 }
 
 void Takes::tape_end(bool keep) {
     if (!tape_ || !on()) return;
-    const Mark m = read();
-    if (keep && state_ == kTape && m.per > 0.0) put_tape(m, recorder_->rolled());
-    unhush(row_, 20);
-    tape_ = false;
-    over();
+    if (state_ == kPut) { if (later_row_ >= 0 && !later_ended_) later_ended_ = true, later_keep_ = keep, later_to_ = recorder_->rolled(); return; }
+    if (keep && state_ == kTape && put_begin(recorder_->rolled())) return;
+    tape_over();
 }
 
-// What was played from from_ to `to`, at its place in the loop. Held longer than a round: the last one, as on a tape.
-void Takes::put_tape(const Mark &m, uint32_t to) {
-    while (fill_) fill(true);
+void Takes::tape_over() {
+    unhush(row_, 20);
+    tape_ = false, put_ = 0;
+    if (later_row_ < 0) { over(); return; }
+    // The pad held while this one was put in place: from when it was touched.
+    row_ = later_row_, later_row_ = -1;
+    state_ = kTape, tape_ = true, start_ = end_ = kNever;
+    groove_->set_loop_hush(row_, true);
+    if (unhush_ == row_) unhush_ = -1;
+    from_ = seen_ = later_from_, peak_ = 0.0f, put_aside_ = false;
+    if (later_ended_ && !(later_keep_ && put_begin(later_to_))) tape_over();
+}
+
+// What was played from from_ to `to`, at its place in the loop. Held longer than a round: the last one, as on a tape. false: nothing.
+bool Takes::put_begin(uint32_t to) {
+    const Mark m = read();
+    if (m.per <= 0.0) return false;
     const uint32_t bar = nearest(bar_frames(m)), whole = bar < kLoopMaxFrames ? bar : kLoopMaxFrames;
     double first = m.tick + double(int32_t(from_ - m.frame)) * m.per;
     if (first < 0.0) from_ += nearest(-first / m.per), first = 0.0;
-    if (int32_t(to - from_) < int32_t(2 * kLayerFade)) return;
+    if (int32_t(to - from_) < int32_t(2 * kLayerFade)) return false;
     if (to - from_ > whole) from_ = to - whole, first = m.tick + double(int32_t(from_ - m.frame)) * m.per;
-    peak_ = 0.0f, seen_ = from_;
-    listen_to(to);
-    if (peak_ < kHeard) { host_->take_empty(row_); return; }   // (only the room: as it was)
-    host_->take_changes();
-    spare_row_ = -1, spare_id_ = 0;
-    do set_aside(), host_->breathe(); while (!aside());
+    if (int32_t(from_ - seen_) > 0) seen_ = from_;
+    state_ = kPut, put_ = 1, put_at_ = 0;
+    put_to_ = to, put_whole_ = whole, put_bars_ = first / kBarTicks;
+    return true;
+}
+
+// A step of it: 0.7 s of sound at most, the sound's jobs between two pieces.
+void Takes::put_some() {
     float *const loop = groove_->loop_frames(row_);
-    // New, or the tempo moved since: its loop at this tempo, sounding as it was heard.
-    const uint32_t had = spare_length_, apart = had > whole ? had - whole : whole - had;
-    const bool lay = apart > whole / 256;
-    const uint32_t round = lay ? whole : had;
-    if (lay) {
-        groove_->stop_loop(row_);
-        if (had < 2) groove_->set_loop_frames(row_, 0);
-        const double by = double(had) / double(whole);
-        for (uint32_t at = 0; at < whole; at += kPiece) {
-            const uint32_t end = whole - at < kPiece ? whole : at + kPiece;
-            if (had < 2) for (uint32_t i = at; i < end; i++) loop[i] = 0.0f;
-            else {
-                const double start = double(at) * by;
-                const uint32_t base = uint32_t(start);
-                const float off = float(start - double(base)), step = float(by);
-                for (uint32_t i = at; i < end; i++) {
-                    const float x = off + float(i - at) * step;
-                    const uint32_t k = base + uint32_t(x);
-                    const float a = spare_[k < had ? k : had - 1], b = spare_[k + 1 < had ? k + 1 : had - 1];
-                    loop[i] = a + (b - a) * (x - float(uint32_t(x)));
-                }
-            }
+    constexpr uint32_t kStep = 4 * kPiece, kBreath = 4096;
+    if (put_ == 1) {                           // how loud, the loop as it was set aside
+        while (fill_) fill(true);
+        for (uint32_t k = 0; k < kStep && int32_t(put_to_ - seen_) > 0; k += kBreath) {
+            listen_to(put_to_ - seen_ < kBreath ? put_to_ : seen_ + kBreath);
             host_->breathe();
         }
+        if (int32_t(put_to_ - seen_) > 0) return;
+        if (peak_ < kHeard) { host_->take_empty(row_); tape_over(); return; }   // (only the room: as it was)
+        put_ = 2;
+        return;
+    }
+    if (put_ == 2) {
+        if (!put_aside_) put_aside_ = true, spare_row_ = -1, spare_id_ = 0;
+        set_aside();
+        if (!aside()) return;
+        host_->take_changes();
+        // New, or the tempo moved since: its loop at this tempo, sounding as it was heard.
+        const uint32_t had = spare_length_, apart = had > put_whole_ ? had - put_whole_ : put_whole_ - had;
+        put_lay_ = apart > put_whole_ / 256;
+        put_round_ = put_lay_ ? put_whole_ : had;
+        if (put_lay_) groove_->stop_loop(row_), groove_->set_loop_frames(row_, 0);
+        put_ = put_lay_ ? 3 : 4, put_at_ = 0;
+        return;
+    }
+    if (put_ == 3) {
+        const uint32_t had = spare_length_, whole = put_whole_;
+        const double by = double(had) / double(whole);
+        const float step = float(by);
+        const float *const was = spare_;
+        for (uint32_t k = 0; k < kStep && put_at_ < whole; k += kBreath) {
+            const uint32_t from = put_at_, n = whole - from < kBreath ? whole - from : kBreath;
+            const double start = double(from) * by;
+            const uint32_t base = uint32_t(start);
+            const float off = float(start - double(base));
+            if (had < 2) for (uint32_t i = 0; i < n; i++) loop[from + i] = 0.0f;
+            else for (uint32_t i = 0; i < n; i++) {
+                const float x = off + float(i) * step;
+                const uint32_t in = uint32_t(x), at = base + in;
+                const float a = was[at < had ? at : had - 1], b = was[at + 1 < had ? at + 1 : had - 1];
+                loop[from + i] = a + (b - a) * (x - float(in));
+            }
+            put_at_ += n;
+            host_->breathe();
+        }
+        if (put_at_ < whole) return;
         groove_->set_loop_frames(row_, whole);
         host_->take_lays(row_, 0, 1);
+        put_ = 4;
+        return;
     }
-    const float gain = 0.9f / peak_, room = recorder_->room();
-    gain_[row_] = last_gain_ = gain;
-    gate_.begin(recorder_->ring(), kMask, from_, Gate::clear(peak_, room) ? room : 0.0f);
+    if (put_ == 4) {
+        const float room = recorder_->room();
+        gain_[row_] = last_gain_ = 0.9f / peak_;
+        gate_.begin(recorder_->ring(), kMask, from_, Gate::clear(peak_, room) ? room : 0.0f);
+        put_first_ = nearest((put_bars_ - double(down(put_bars_))) * double(put_round_)) % put_round_;
+        put_count_ = put_to_ - from_ < put_round_ ? put_to_ - from_ : put_round_;
+        put_ = 5, put_at_ = 0;
+        return;
+    }
     const float *const ring = recorder_->ring();
-    const double bars = first / kBarTicks;
-    uint32_t put = nearest((bars - double(down(bars))) * double(round)) % round, done = 0;
-    uint32_t count = to - from_;
-    count = count < round ? count : round;
-    float piece[256];
-    while (done < count) {
-        uint32_t n = count - done < 256 ? count - done : 256;
+    const float gain = gain_[row_];
+    const uint32_t round = put_round_, count = put_count_;
+    uint32_t since = 0;
+    for (uint32_t k = 0; k < kStep && put_at_ < count;) {
+        const uint32_t at = put_at_, put = (put_first_ + at) % round;
+        uint32_t n = count - at < 256 ? count - at : 256;
         n = n < round - put ? n : round - put;
-        for (uint32_t i = 0; i < n; i++) piece[i] = round_off(ring[(from_ + done + i) & kMask] * gain * edge(put + i, round), 0.9f);
-        gate_.apply(piece, done, n, to - from_);
+        float piece[256];
+        for (uint32_t i = 0; i < n; i++) piece[i] = round_off(ring[(from_ + at + i) & kMask] * gain * edge(put + i, round), 0.9f);
+        gate_.apply(piece, at, n, put_to_ - from_);
         for (uint32_t i = 0; i < n; i++) {     // (from the old to the new and back, never a step between)
-            const uint32_t in = done + i, out = count - in, near = in < out ? in : out;
+            const uint32_t in = at + i, out = count - in, near = in < out ? in : out;
             const float w = near < kLayerFade ? float(near) * (1.0f / float(kLayerFade)) : 1.0f;
             loop[put + i] += (piece[i] - loop[put + i]) * w;
         }
-        done += n, put = put + n >= round ? 0 : put + n;
-        if ((done & 4095u) < 256) host_->breathe();
+        put_at_ += n, k += n, since += n;
+        if (since >= kBreath) since = 0, host_->breathe();
     }
-    if (m.playing) rejoin(row_, read().tick);
+    if (put_at_ < count) return;
+    const Mark m = read();
+    if (m.playing) rejoin(row_, m.tick);
     pitch_row_ = row_, pitch_at_ = 0;
     spare_id_ = ++ids_;
     host_->take_kept(row_, round);
-    host_->take_done(row_, spare_id_, !lay);
+    host_->take_done(row_, spare_id_, !put_lay_);
+    tape_over();
 }
 
 void Takes::drop() {
@@ -241,7 +292,7 @@ void Takes::unchain() {
 }
 
 void Takes::forget_all() {
-    state_ = kOff, start_ = end_ = kNever, next_ = -1, tape_ = false;
+    state_ = kOff, start_ = end_ = kNever, next_ = -1, tape_ = false, put_ = 0, later_row_ = -1;
     fill_ = flip_ = made_ = false;
     pitch_at_ = 0xffffffffu, unhush_ = -1;
     spare_row_ = -1, spare_id_ = 0;
@@ -265,7 +316,7 @@ int Takes::changed(int row, float gain) {
 
 void Takes::finish() {
     if (!on()) return;
-    if (tape_) { tape_end(true); return; }
+    if (tape_) { tape_end(true); while (state_ == kPut) put_some(); return; }
     next_ = -1;
     Mark m = read();
     if (state_ == kLayer) close_layer(m, recorder_->rolled());
@@ -505,7 +556,14 @@ void Takes::update(uint32_t now_ms) {
     if (!on()) return;
     const Mark m = read();
     if (tape_) {
-        if (state_ == kWait && m.running && m.tick >= 0.0) state_ = kTape, from_ = recorder_->rolled();
+        if (state_ == kPut) { if (!flip_) put_some(); return; }
+        if (state_ == kWait) { if (m.running && m.tick >= 0.0) state_ = kTape, from_ = seen_ = recorder_->rolled(), peak_ = 0.0f, put_aside_ = false; return; }
+        const uint32_t there = recorder_->rolled();   // (what can be done meanwhile, once it is surely no mere touch)
+        if (there - from_ < 14400 || fill_ || flip_) return;
+        listen_to(there - seen_ > 4 * kPiece ? seen_ + 4 * kPiece : there);
+        if (peak_ < kHeard) return;                   // (nothing yet: the last take can still be undone)
+        if (!put_aside_) put_aside_ = true, spare_row_ = -1, spare_id_ = 0;
+        set_aside();
         return;
     }
     if (!m.running) {

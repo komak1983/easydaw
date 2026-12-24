@@ -7587,7 +7587,7 @@ private:
         return -1;
     }
     void watch_takes() {
-        const bool playing = song_clock_.running(), listen = simple() ? playing && !chain_on_ && track_ == kVoice3 && mode_ == kPlaying : tape_here() ? playing : playing && recording_ && track_ == kVoice3 && (on_track() || (taking_ && mode_ == kSampling));
+        const bool playing = song_clock_.running(), listen = simple() ? playing && !chain_on_ && track_ == kVoice3 && mode_ == kPlaying : tape_here() ? playing && !chain_on_ : playing && recording_ && track_ == kVoice3 && (on_track() || (taking_ && mode_ == kSampling));
         if (listen != listening_) {
             listening_ = listen;
             if (listen) keep_all();

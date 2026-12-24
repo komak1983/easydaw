@@ -50,6 +50,7 @@
     void tape_go(int row) { if (simple()) takes_.tape(row); else takes_.tape(row, tape_how(row)); }
     // Whether that pad can be written over; else why not.
     bool tape_ok(int row) {
+        if (chain_on_) { show_text("PAS PENDANT LA SONG"); return false; }   // (as the usual LOOPER: a song's bars are not the clock's)
         if (chanson_here(row)) { show_text("PAD 8: CHANSON"); return false; }
         if (stems_.holds(row)) { show_text("PISTE EXPORTEE"); return false; }
         if (groove_.loop_length(row) > 1 && !Shapes::plain(shapes_.at(kLoopSound + row))) { show_text("SON ETIRE: PAS DE K7"); return false; }

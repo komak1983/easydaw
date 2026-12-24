@@ -5912,14 +5912,16 @@ public:
     enum Waking : int { kAsleep, kAwake, kNoAnswer, kLeftAsleep };
     static constexpr uint32_t kWakeAfter = 2500;
     int waking_ = kAsleep;
+    bool waking_said_ = false;                         // still to be said
     uint32_t first_drawn_ = 0;
     void wake_chips(uint32_t ms) {
+        if (waking_said_ && !splash_ && !choose_language_)      // (seen: not under the opening screens)
+            waking_said_ = false, save_waking(2), show_text("PUCES NON REVEILLEES"), show_until_ = ms + 5000;
         if (waking_ != kAsleep || first_drawn_ == 0 || ms - first_drawn_ < kWakeAfter) return;
         if (song_clock_.running() || exporting_ != kNoExport || mode_ == kSampling || !groove_.sends_silent()) return;
         const int left = load_waking();
         if (left > 0) {
-            waking_ = kLeftAsleep;
-            if (left == 1) save_waking(2), show_text("PUCES NON REVEILLEES"), show_until_ = ms + 5000;
+            waking_ = kLeftAsleep, waking_said_ = left == 1;
             return;
         }
         save_waking(1);

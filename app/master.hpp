@@ -216,6 +216,7 @@ public:
     bool init();
     // Adds the delayed mix to left, right (choice 0-127, the knob; beat: a quarter, in seconds). Free while asleep.
     void process(float *left, float *right, uint32_t frames, int choice, float beat);
+    bool asleep() const { return !awake_ && tail_ == 0; }
 
 private:
     enaga::dsp::StereoDelay delay_;

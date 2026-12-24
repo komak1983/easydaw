@@ -405,10 +405,9 @@ condition or the call another way.
 ## The two chips: effects on the PRUs
 
 The C6748 has two small processors beside the DSP (PRUs: 186 MHz, 4 KB of code and 512 bytes of data each, whole numbers, no
-multiply). **Not to be used yet: the first build with them, tried on the unit on 24 December 2026, froze at the start (power had to
-be cut); the cause isn't known.** Enaga doesn't use them while an app runs. EasyDAW runs three effects there (`app/chips.*`, `tools/pru/*.S`): the song's
+multiply). Enaga doesn't use them while an app runs. EasyDAW runs three effects there (`app/chips.*`, `tools/pru/*.S`): the song's
 reverb on the first, DUB and the voices' FLOU on the second. **Measured in the emulator only**, on the copies of one build script:
-everything on 83.9 to 78.7 %, a real song 56.5 to 55.0 %, another 54.1 to 52.2 %. The emulator doesn't imitate the PRUs and the
+everything on 84.8 to 78.2 %, a real song 58.5 to 55.1 %, another 59.3 to 55.7 %. The emulator doesn't imitate the PRUs and the
 DSP getting in each other's way in the main RAM.
 
 - **Only effects added to the sound.** What goes there comes back later (here 5.3 ms, FLOU 10.7): fine for a reverb, repeats, a
@@ -427,10 +426,18 @@ DSP getting in each other's way in the main RAM.
   it doesn't answer, no chip is used. smpltrek-re's emulator only has it if the script maps it: `cpu.map(0x80000000, 0x20000, 7)`.
 - **The same sums in C**, bit for bit: the tests and the web page run them, and at the start the app compares a click through each
   program with them. 1,500 jobs compared in the emulator: the same. Put the program's whole state back to 0 after such a try.
+- **Woken once the app is open, never in `init()`.** Started there, the first version froze a unit on Enaga's opening screen (24 Dec; the
+  cause isn't known: no such freeze in the emulator, and the same chips woken later work on the same unit). `wake_chips` (app.cpp) does it
+  2.5 s after the first screen, the song stopped and nothing left in the reverb, DUB or a FLOU. `PUCES.BIN` on the card is 1 meanwhile,
+  0 once it is over, whether they answered or not. Found at 1, the unit froze: they are left asleep, said once on the screen (the file
+  becomes 2). Delete the file to try again.
+- **The sound must not use them while they are tried** (`awake()`): `audio()` interrupts `start()`, its jobs mixed with the trial's and the
+  answers were wrong. Playing as they woke was enough to lose both chips (the trial version, reproduced in the emulator).
+- **Take nothing for granted at the start**: another app may have left them on, running, their memories full. Both are held before the
+  shared RAM is tried. TAILLE and TON are sent again once they are awake.
 - **A chip that doesn't answer** within 3 ms is stopped and given up until the next start: the groove goes back to its own effects.
-  Cut in the middle of a loaded song in the emulator: no block lost. The journal's `U` line says it (`MUET`: 1 the reverb, 2 DUB, 3-5 a voice's FLOU;
-  `ATTENTES`, `MAX_US`: the times the DSP waited, the longest). Stop both when the app leaves: they go on by themselves. Stopped in two times: ENABLE
-  cleared alone, RUNSTATE waited for, then the reset (a reset in the middle of a memory access may hang the bus: supposed, not seen).
+  Cut in the middle of a loaded song in the emulator: no block lost. The journal's `U` line says it (`EVEIL`: 1 woken, 2 no answer, 3 left asleep; `ECHEC`: where `start()` stopped, chips.hpp; `MUET`: 1 the reverb, 2 DUB, 3-5 a voice's FLOU;
+  `ATTENTES`, `MAX_US`: the times the DSP waited, the longest). Stop both when the app leaves: they go on by themselves.
 - r30 and r31 are the PRU's pins: never use them as registers.
 
 Assembling needs GNU binutils built with `--target=pru` and Enaga's `tools/pru_asm.py`; the words are committed (`app/chips_code.inc`).

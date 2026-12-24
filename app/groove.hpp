@@ -1441,6 +1441,7 @@ public:
     uint32_t stems_late() const { return stems_late_; }   // times a stem fell silent, the card late
     uint32_t longest_stem(float tempo) const;          // of those with a note in a block that is on, in frames at that tempo
     void lay_stem(int row);                            // that pad's only note: step 1, in every block that is on
+    void set_quick(float times) { quick_ = times; }     // HACHE, DUB, TRITURE that many times faster than the clock (MODE SIMPLE: 2, its clock at half the tempo shown)
     void set_outside(bool on) { outside_ = on; }       // (another machine's clock: its tempo, a little shaky, followed slowly)
     void clear_stem(int row) { set_stem(row, StemSound()); }
     bool stem(int row) const { return stem_[row].frames > 0; }
@@ -1707,6 +1708,8 @@ public:
     int octave(int track) const { return octave_[track]; }
     // No note on any track: while it plays, a soft tick on each beat (set by the app; it stops with the first note).
     bool empty() const;
+    // Nothing left in the song's reverb, DUB or a FLOU: what they do can change hands without a cut (the chips woken).
+    bool sends_silent() const { return verb_heard_ == 0 && dub_fx_.asleep() && voice_blur_tail_[0] + voice_blur_tail_[1] + voice_blur_tail_[2] == 0; }
     void set_metronome(bool on) { metronome_ = on; }
     void set_octave(int track, int o) { octave_[track] = int8_t(o < -kOctaveMax ? -kOctaveMax : o > kOctaveMax ? kOctaveMax : o); }
     // A track muted (FX + TRK): its steps and pads play nothing. Also recorded on the song's steps (REC): there,
@@ -2584,6 +2587,7 @@ private:
     float chop_boost_[kTrackCount] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};   // HACHE: its level brought back up (1: none)
     bool chopping(int track) const { return chop_gain_[track] != 0.0f || chop_boost_[track] != 1.0f; }
     bool chop_rise_[kTrackCount] = {};               // (rising: a length just began)
+    float quick_ = 1.0f;                               // (set_quick)
     float beat_block_ = 0.0f, beat_now_ = 0.0f, beat_step_ = 0.0f;   // the song's beat at the block sequenced, at this part's, a frame's worth
     uint32_t track_hits_[kTrackCount] = {};           // notes started on the drums and voices (ENV FILTRE)
     float note_hz_[kMelodicCount] = {}, turn_[kMelodicCount] = {};   // (turn_: common_turn's, for the notes of turn_seen_)
@@ -2662,7 +2666,7 @@ private:
     volatile uint32_t prof_peak_[kProfCount] = {}, prof_blocks_ = 0, prof_peak_reset_ = 0;
     volatile int prof_peak_step_ = -1;
     uint32_t prof_prev_[kProfCount] = {}, prof_peak_seen_ = 0;
-    uint32_t drums_tail_ = 0, verb_tail_ = 0, echo_tail_ = 0;   // frames their tails still sound
+    uint32_t drums_tail_ = 0, verb_tail_ = 0, verb_heard_ = 0, echo_tail_ = 0;   // frames their tails still sound
     MasterFx master_fx_;
     Grinder grinder_;                                 // TRITURE (grind_ring_: what it heard)
     Comb comb_;                                       // GLOBAL PEIGNE (the old BEGAIE's place in the song)

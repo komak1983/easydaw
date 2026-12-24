@@ -121,8 +121,9 @@ bool Groove::init() {
     reverb_fx_.set(2.2f, 0.45f);
     if (!chip_reverb_.init() || !chip_dub_.init()) return false;
     for (int v = 0; v < 3; v++) if (!chip_blur_[v].init(v)) return false;
-    chips::start();                                    // (one that doesn't answer: the effects below in its place)
-    chip_reverb_.set(2.2f, 0.45f);
+#ifndef __TMS320C6X__
+    chips::start();                                    // (a PC: the same sums, nothing to wake; the unit's: app.cpp, wake_chips)
+#endif
     for (enaga::dsp::Tape &t : lofi_) t.init(0.5f * float(ENAGA_SAMPLE_RATE));   // LOFI's tape at 24 kHz (half the work)
     if (!voice_blur_[0].init() || !voice_blur_[1].init() || !voice_blur_[2].init() || !dub_fx_.init()) return false;
     echo_ready_ = true;
@@ -3823,14 +3824,14 @@ void Groove::track_time(int track, float *mono, uint32_t n, bool duck, bool duck
     // length (simon: it peaked and fell at once, too little level left), then down to silence before the next (simon: too
     // much went through): -40 dB at its end. OFF: back up in 5 ms.
     static const float kLength[kChopChoices] = {1.0f, 2.0f, 1.0f, 0.5f, 0.25f, 0.125f};   // beats (BLANCHE .. 1/32)
-    const float per = 1.0f / kLength[c], step = beat_step_ * per;
+    const float per = quick_ / kLength[c], step = beat_step_ * per;
     float ph = beat_now_ * per + (hache < 0 ? 0.5f : 0.0f);   // (left: off the beat)
     ph -= float(int32_t(ph));
     // (a new length began since the last block: the phase went round. Not a hair below where the last block ended: summed
     // frame by frame, that one runs a little ahead of the clock's, and it re-opened the gate every block, simon: too much let through.)
     bool rise = chop_rise_[track] || ph + 0.5f < chop_ph_[track] || c == 0;
     constexpr float kUp = 1.0f / (0.005f * float(ENAGA_SAMPLE_RATE));
-    const float kDown = enaga::dsp::exp2(-1.442695f * beat_step_ / (0.16f * kLength[c]));
+    const float kDown = enaga::dsp::exp2(-1.442695f * beat_step_ * per * (1.0f / 0.16f));
     float st[2] = {1.0f - shut, ph};
     int32_t up = rise ? 1 : 0;
     easydaw_chop(mono, n, st, &up, c == 0 ? 1 : 0, kUp, kDown, step, 0.25f);   // (loops.ti.c)
@@ -5364,8 +5365,8 @@ void Groove::render_sends(float *left, float *right, uint32_t frames) {
     const float beat = 60.0f / enaga::dsp::clamp(enaga::clock::tempo(), 40.0f, 300.0f);
     const uint32_t sends_from = cycles();
     if (echo_ready_) {
-        if (chips::second_ok()) chip_dub_.process(left, right, frames, master_value(kMasterDub), beat);
-        else dub_fx_.process(left, right, frames, master_value(kMasterDub), beat);   // DUB: its own tape delay, woken by its knob
+        if (chips::second_ok()) chip_dub_.process(left, right, frames, master_value(kMasterDub), beat / quick_);
+        else dub_fx_.process(left, right, frames, master_value(kMasterDub), beat / quick_);   // DUB: its own tape delay, woken by its knob
         // Each only while something goes into it, and its tail after (it costs nothing the rest of the time).
         const float echo_s = enaga::dsp::clamp(0.25f * echo_steps(echo_time_) * beat, 0.03f, 2.7f), feedback = 0.45f;
         const bool echo_fed = easydaw_energy2(send_l, send_r, frames) > 0.0f;
@@ -5381,13 +5382,18 @@ void Groove::render_sends(float *left, float *right, uint32_t frames) {
         // tracks but the drums (its settings in GLOBAL); the drums' own (their SON: REV TAILLE, REV TON), only while
         // fed and its tail.
         const int vs = master_value(kMasterVerbSize), vt = master_value(kMasterVerbTone);
-        if (vs * 256 + vt != verb_set_) {
-            verb_set_ = vs * 256 + vt;
+        const int verb_to = vs * 256 + vt + (chips::awake() ? 1 << 16 : 0);   // (told to the chip as well, once it is woken)
+        if (verb_to != verb_set_) {
+            verb_set_ = verb_to;
             const float decay = 2.2f * enaga::dsp::exp2(float(vs - 64) * 0.025f), damping = 0.9f - 0.85f * float(vt) / 127.0f;
-            reverb_fx_.set(decay, damping), chip_reverb_.set(decay, damping);
+            reverb_fx_.set(decay, damping);
+            if (chips::awake()) chip_reverb_.set(decay, damping);
         }
-        const bool verb_fed = easydaw_energy2(verb_l, verb_r, frames) > 0.0f;
-        if (verb_fed) verb_tail_ = uint32_t((1.5f + 2.2f * enaga::dsp::exp2(float(vs - 64) * 0.025f)) * float(ENAGA_SAMPLE_RATE));
+        const float verb_in = easydaw_energy2(verb_l, verb_r, frames);
+        if (verb_in > 0.0f) verb_tail_ = uint32_t((1.5f + 2.2f * enaga::dsp::exp2(float(vs - 64) * 0.025f)) * float(ENAGA_SAMPLE_RATE));
+        // (heard: a filter's or a delay's end stays over 0 for a very long time)
+        if (verb_in > 1e-9f * float(frames)) verb_heard_ = verb_tail_;
+        else verb_heard_ = verb_heard_ > frames ? verb_heard_ - frames : 0;
         if (verb_tail_ > 0) {
             if (chips::reverb_ok()) chip_reverb_.process(verb_l, verb_r, left, right, frames, 0.6f);
             else reverb_fx_.process(verb_l, verb_r, left, right, frames, 0.6f);
@@ -5401,7 +5407,7 @@ void Groove::render_master(float *left, float *right, uint32_t frames) {
     const uint32_t master_from = cycles();
     safety_.process(left, right, frames);              // the master's input: the safety low cut (20 Hz, 24 dB)
     // The global effects, then the volume.
-    grinder_.process(left, right, frames, master_value(kMasterCrush), chains_ ? beats_[playing_ / kJobHalves % (2 * kRingJobs)] : beat_block_, beat_step_, grind_ring_);
+    grinder_.process(left, right, frames, master_value(kMasterCrush), quick_ * (chains_ ? beats_[playing_ / kJobHalves % (2 * kRingJobs)] : beat_block_), quick_ * beat_step_, grind_ring_);
     master_fx_.process(left, right, frames, filter_now());
     {   // PEIGNE, on a note of the song's GAMME (NOTE PEIGNE: its degree, 0 the song's NOTE)
         const int semis = master_value(kMasterKey) + comb_degree();

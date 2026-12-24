@@ -104,7 +104,7 @@ void dub_run(DubSums &s, int32_t *ring, const uint32_t *p, const int32_t *in, in
 // ---- The queues. ----
 
 ChipQueue *g_queue[kClients] = {};                      // (the unit has one of each)
-chips::Report g_report = {false, false, 0, 0, 0};
+chips::Report g_report = {false, false, 0, 0, 0, 0};
 int32_t g_scratch[2 * 64];                              // (given up: written there, read from there)
 
 constexpr uint32_t wide(int c) { return c < kBlur0 ? 2u : 1u; }
@@ -430,27 +430,41 @@ void ChipBlur::process(const float *in, float *out, uint32_t n) {
 
 namespace chips {
 
-bool reverb_ok() { return g_report.reverb; }
-bool second_ok() { return g_report.second; }
+volatile bool g_awake = false;                           // (start() over: audio() may interrupt it, and must not use them before)
+bool awake() { return g_awake; }
+bool reverb_ok() { return g_awake && g_report.reverb; }
+bool second_ok() { return g_awake && g_report.second; }
 Report report() { return g_report; }
 void give_up() { g_report.reverb = g_report.second = false; }
 
 #ifdef __TMS320C6X__
 void stop() {
+    g_awake = false;                                     // (the groove's own effects from here)
     if ((reg(kPsc0 + 0x800 + 4 * 13) & 0x1F) != 3) return;
     hold(0), hold(1);
 }
+// Not usable, for a reason (Report::failed): both held, the groove keeps its own effects.
+bool no(int why) {
+    hold(0), hold(1);
+    g_report.reverb = g_report.second = false, g_report.failed = why;
+    return false;
+}
+// Nothing is taken for granted from before: another app, or this one, may have left the chips on, running, their memories full.
 bool start() {
-    // The chips' clock, their programs, their own memory clear, the rings.
+    g_awake = false;
+    g_report = {false, false, 0, 0, 0, 0};
+    // The chips' clock.
     reg(kPsc0 + 0xA00 + 4 * 13) = (reg(kPsc0 + 0xA00 + 4 * 13) & ~0x1Fu) | 3;
     reg(kPsc0 + 0x120) = 1;
-    for (uint32_t from = clock_now(); reg(kPsc0 + 0x128) & 1;) if (clock_now() - from > 100 * kPatience) return false;   // (PTSTAT, as Enaga)
-    for (uint32_t from = clock_now(); (reg(kPsc0 + 0x800 + 4 * 13) & 0x1F) != 3;) if (clock_now() - from > kPatience) return false;
+    for (uint32_t from = clock_now(); reg(kPsc0 + 0x128) & 1;) if (clock_now() - from > 100 * kPatience) return g_report.failed = 1, false;   // (PTSTAT, as Enaga)
+    for (uint32_t from = clock_now(); (reg(kPsc0 + 0x800 + 4 * 13) & 0x1F) != 3;) if (clock_now() - from > kPatience) return g_report.failed = 2, false;
+    for (uint32_t from = clock_now(); clock_now() - from < 10 * 372000;) {}   // (10 ms before the first access)
+    if (!hold(0) || !hold(1)) return no(3);               // (before the shared RAM is tried: one left running may write there)
     // The shared RAM: on since the reset (PSC1 31) and answering, or neither chip is used.
-    if ((reg(kPsc1 + 0x800 + 4 * 31) & 0x3F) != 3) return false;
+    if ((reg(kPsc1 + 0x800 + 4 * 31) & 0x3F) != 3) return no(4);
     for (uint32_t i = 0; i < 0x18000; i += 0x7FFC) reg(kTape + i) = ~i;
-    for (uint32_t i = 0; i < 0x18000; i += 0x7FFC) if (reg(kTape + i) != ~i) return false;
-    if (!hold(0) || !hold(1)) { give_up(); return false; }
+    for (uint32_t i = 0; i < 0x18000; i += 0x7FFC) if (reg(kTape + i) != ~i) return no(5);
+    // Their programs, their own memory clear, the rings.
     for (uint32_t i = 0; i < sizeof chip_reverb_code / 4; i++) reg(kCode[0] + 4 * i) = chip_reverb_code[i];
     for (uint32_t i = 0; i < sizeof chip_dub_flou_code / 4; i++) reg(kCode[1] + 4 * i) = chip_dub_flou_code[i];
     for (uint32_t i = 0; i < 512; i += 4) reg(kData[0] + i) = 0, reg(kData[1] + i) = 0;
@@ -471,10 +485,10 @@ bool start() {
     ChipReverb().set(2.2f, 0.45f);
     reg(kControl[0]) = 3, reg(kControl[1]) = 3;
     // Tried: a click through the reverb and the first FLOU, their answers against the sums done here.
-    g_report = {true, true, 0, 0, 0};
+    g_report.reverb = g_report.second = true;
     ReverbSums sums;
     sums.ring = new int32_t[kRing];
-    if (!sums.ring) { give_up(); return false; }
+    if (!sums.ring) return no(6);
     for (uint32_t i = 0; i < kRing; i++) sums.ring[i] = 0;
     sums.set(2.2f, 0.45f);
     for (uint32_t k = 0; k < 2 * kSlots; k++) {
@@ -501,7 +515,9 @@ bool start() {
         for (uint32_t i = 1; i < kSlot; i++) if (out[i] > 16 || out[i] < -16) g_report.second = false;
     }
     // The click taken out again: as if nothing had been played.
-    if (!hold(0) || !hold(1)) { give_up(); return false; }
+    if (!hold(0) || !hold(1)) return no(7);
+    if (!g_report.reverb || !g_report.second) g_report.failed = 8 + (g_report.reverb ? 0 : 1) + (g_report.second ? 0 : 2);   // 9 the reverb's answer, 10 FLOU's, 11 both
+    g_report.silent = 0;
     if (g_report.reverb) for (uint32_t i = 0; i < 65536; i += 4) reg(kVerbRing + i) = 0;
     for (int j = 0; j < kReverbLines; j++) reg(kData[0] + 0xC0 + 4 * uint32_t(j)) = 0;
     for (uint32_t i = 24; i < 36; i += 4) reg(kData[0] + i) = 0;      // (its place in the ring, its slow movement)
@@ -517,11 +533,12 @@ bool start() {
     g_report.waits = g_report.longest = 0;
     if (g_report.reverb) reg(kControl[0]) = 3;
     if (g_report.second) reg(kControl[1]) = 3;
+    g_awake = true;
     return g_report.reverb && g_report.second;
 }
 #else
-void stop() {}
-bool start() { g_report = {true, true, 0, 0, 0}; return true; }
+void stop() { g_awake = false; }
+bool start() { g_report = {true, true, 0, 0, 0, 0}, g_awake = true; return true; }
 #endif
 
 }  // namespace chips

@@ -463,6 +463,16 @@ Pas touchés : `ETIREMENT`, `TRANSPOSE` et `MODE` des sons enregistrés (`F8`, o
 
 `F3` tenu ouvre le **manuel** de l'écran où l'on est, avec ses raccourcis `FUNC` et ceux de partout ; `▲ / ▼` le font défiler, `F3` encore le ferme. Dans le manuel, `VALUE` change la langue (français / anglais) ; tourner `A-D` ouvre le test des boutons (les crans reçus de la machine, le temps entre eux ; `▲ / ▼` revient au manuel). La charge du processeur n'est plus à l'écran, sauf une petite puce en haut à droite quand il arrive au bout (plus de 75 % pendant quelques secondes) : n'ajoute plus rien, ou enlève un effet, elle s'en va toute seule. Si la puce **clignote**, l'appareil raccourcit la fin de certaines notes pour que le son ne craque jamais ; et si le réglage tourné ne peut plus s'entendre à cause de ça, l'écran le dit (`FLOU: CPU PLEIN`, pareil pour `RELACHE` et `ECHO MIDI`). La charge est notée dans le journal de la carte (`DEBUG.TXT`), écrit à chaque arrêt.
 
+### Le mode simple
+
+Musique arrêtée, `F4` tenu : EasyDAW devient tout simple, pour un enfant ou pour jouer sans réfléchir. Il a 16 morceaux à lui, à part des tiens, un bouton n'a qu'une fonction, et tout se sauvegarde tout seul.
+
+- **`REC` court** : tes notes. **`REC` long** : ta voix (`SPLIT`, `KEY`).
+- **`LOOPER`** : tiens un pad, ça enregistre par-dessus, comme une cassette.
+- **Batterie** : `REC` long, puis fais ton son après 1, 2, 3, 4. Raté, l'ancien son reste. `REC` long puis `CLR` : le son du kit revient.
+- **`FUNC`** : annuler.
+- **Pour sortir** : `FUNC` + `F4` tenus 3 secondes.
+
 ---
 
 ## 9. Touche par touche

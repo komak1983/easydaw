@@ -20,9 +20,10 @@ uint32_t slot_folder(int slot, char *out, uint32_t max) {
     while (folder && folder[n] && n + 1 < max) { out[n] = folder[n]; n++; }
     if (slot > 0 && n + 5 < max) {
         out[n++] = '/';
-        out[n++] = 'M';
-        out[n++] = char('0' + (slot + 1) / 10);
-        out[n++] = char('0' + (slot + 1) % 10);
+        const int number = slot >= kSlots ? slot - kSlots + 1 : slot + 1;
+        out[n++] = slot >= kSlots ? 'J' : 'M';
+        out[n++] = char('0' + number / 10);
+        out[n++] = char('0' + number % 10);
     }
     out[n] = 0;
     return n;
@@ -39,6 +40,7 @@ void data_path(const char *name, char *out, uint32_t max) { slot_path(g_slot, na
 
 constexpr const char *kLastSlotFile = "MORCEAU.BIN";
 constexpr const char *kLanguageFile = "LANGUE.BIN";
+constexpr const char *kWakingFile = "PUCES.BIN";   // 1: the chips are being woken; left so by a unit that froze
 constexpr const char *kBandFile = "AIDE.BIN";   // the help band (F3): 1 on
 constexpr const char *kClockFile = "HORLOGE.BIN";   // HORLOGE OUT, IN: a signed byte each, ms
 constexpr const char *kFavouritesFile = "FAVORIS.BIN";   // each song's icon (MORCEAUX, VALUE): 0 none
@@ -63,7 +65,7 @@ void ending_path(const char *name, const char *ending, char *out, uint32_t max) 
 
 }  // namespace
 
-void set_slot(int slot) { g_slot = slot < 0 ? 0 : slot >= kSlots ? kSlots - 1 : slot; }
+void set_slot(int slot) { g_slot = slot < 0 ? 0 : slot >= kSlots + kSimpleSlots ? kSlots - 1 : slot; }
 int slot() { return g_slot; }
 
 bool slot_has_song(int slot, const char *song_file) {
@@ -257,6 +259,25 @@ void save_last_slot(int slot) {
     enaga::files::save(path, &b, 1);
 }
 
+void save_simple(bool on, int song, const uint8_t *icons) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, "JEU.BIN", path, sizeof path);
+    uint8_t b[2 + kSimpleSlots] = {uint8_t(on), uint8_t(song)};
+    for (int i = 0; i < kSimpleSlots; i++) b[2 + i] = icons[i];
+    enaga::files::make_folder(enaga::files::data_folder());
+    enaga::files::save(path, b, sizeof b);
+}
+int load_simple(bool *on, uint8_t *icons) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, "JEU.BIN", path, sizeof path);
+    uint8_t b[2 + kSimpleSlots] = {};
+    const int32_t got = enaga::files::read_all(path, b, sizeof b);
+    if (got < 2) b[0] = b[1] = 0;
+    for (int i = 0; icons && i < kSimpleSlots; i++) icons[i] = got == int32_t(sizeof b) ? b[2 + i] : 0;   // (2 bytes: before the icons)
+    if (on) *on = b[0] == 1;
+    return b[1] < kSimpleSlots ? b[1] : 0;
+}
+
 int load_last_slot() {
     char path[ENAGA_FILE_PATH_MAX + 1];
     slot_path(0, kLastSlotFile, path, sizeof path);
@@ -265,6 +286,20 @@ int load_last_slot() {
     return b < kSlots ? b : 0;
 }
 
+void save_waking(int on) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, kWakingFile, path, sizeof path);
+    const uint8_t b = uint8_t(on);
+    enaga::files::make_folder(enaga::files::data_folder());
+    enaga::files::save(path, &b, 1);
+}
+int load_waking() {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, kWakingFile, path, sizeof path);
+    uint8_t b = 0;
+    if (enaga::files::read_all(path, &b, 1) != 1) return -1;
+    return b == 1 ? 1 : 0;
+}
 void save_language(int language) {
     char path[ENAGA_FILE_PATH_MAX + 1];
     slot_path(0, kLanguageFile, path, sizeof path);

@@ -31,6 +31,8 @@ void forget_sound(int row);
 // itself, as before there were songs; songs 2 to 64 are M02 to M64 in it. Every name above and below is in the
 // chosen song's folder.
 constexpr int kBankSlots = 16, kBanks = 4, kSlots = kBankSlots * kBanks;   // 4 banks of 16 songs (the STEP keys), folders M02 to M64
+// MODE SIMPLE's own songs, after them: folders J01 to J16 (app/simple.inc).
+constexpr int kSimpleSlots = 16;
 void set_slot(int slot);
 int slot();
 bool slot_has_song(int slot, const char *song_file);   // that song's music file is on the card
@@ -63,8 +65,13 @@ bool live_icons_load(void *data, uint32_t bytes);
 bool live_icons_save(const void *data, uint32_t bytes);
 // The song chosen last, kept in the data folder itself (0 if none).
 void save_last_slot(int slot);
+// MODE SIMPLE (JEU.BIN): on or not, and its song chosen last (0 to 15): given back, 0 if none.
+void save_simple(bool on, int song, const uint8_t *icons);   // (JEU.BIN; icons: each of its songs', kSimpleSlots bytes)
+int load_simple(bool *on, uint8_t *icons = nullptr);
 int load_last_slot();   // -1 if none was ever kept (the first time on this card)
 // The language on the screen (0 French, 1 English), kept beside it for every song: -1 if never chosen.
+void save_waking(int on);
+int load_waking();
 void save_language(int language);
 void save_favourites(const uint8_t *icons);   // MORCEAUX: each song's icon (kSlots bytes, 0 none)
 void load_favourites(uint8_t *icons);

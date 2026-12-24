@@ -16,13 +16,15 @@ namespace chips {
 
 constexpr uint32_t kSlots = 8, kSlot = 64, kLate = 2 * kSlot, kBlurLate = 4 * kSlot;   // 5.3 and 10.7 ms
 
-// The programs in place and started, then each tried on a click and its answer compared with the same sums done here.
+// (Once the app is open and silent: app.cpp, wake_chips.) The programs in place and started, then each tried on a click and its answer compared with the same sums done here.
 bool start();
 void stop();                                             // the app left: both held
+bool awake();                                            // started, whoever answers
 bool reverb_ok();
 bool second_ok();                                        // (DUB and FLOU)
-// For the journal: what start() found, the times a job was waited for, the longest wait (cycles), 0 or the effect that didn't answer.
-struct Report { bool reverb, second; uint32_t waits, longest; int silent; };
+// For the journal: what start() found, the times a job was waited for, the longest wait (cycles), 0 or the effect that didn't answer; failed: 0 or
+// where start() stopped (1-2 their clock, 3 and 7 one that never stops, 4-5 the shared RAM, 6 no memory, 9-11 a wrong answer: the reverb's, FLOU's, both).
+struct Report { bool reverb, second; uint32_t waits, longest; int silent, failed; };
 Report report();
 // (measures and tests: the groove's own effects, as if no chip answered)
 void give_up();

@@ -41,6 +41,8 @@ tests on the device; replies to them are short and in simple French.
   `tape.inc` (included in app.cpp): the LOOPER as a cassette (simon, 24 Dec; F8, tab K7): CALEE on the bars, LIBRE one speed for the 8 pads
   (`Groove::run_tape`), read and written (`Takes::put_free`, from the places kept by `log_tape`); in LIBRE it has SCRATCH's knob (`tape_target`), SCRATCH silent.
   Its mode, speed, GARDE are strip lanes the LOOPER had no use for (`kTapeLane`...): no change of the file. MODE SIMPLE uses the same `tape_press`, `Takes::tape` (test `takes`).
+- `app/chips.*` (`chips_code.inc`, `tools/pru/*.S`): the song's reverb, DUB and the voices' FLOU on the unit's two spare processors, the same sums in C on a PC; the
+  groove's own (`HalfReverb`, `Dub`, `Blur`) when a chip doesn't answer: a change of sound goes in both (host test `chips`; `docs/DEVELOPERS.md`, "The two chips"). Journal: line U.
 - `app/loops.ti.c` (`loops.h`): the hottest inner loops in plain C, built by TI's cl6x (software-pipelined, 2-5x GCC;
   CI installs it; GCC builds them without it). A new hot loop goes there (no branch/call/divide inside), its name in `[hot]`.
 - `tools/build.py`, `tools/hot_text.txt`: the device build and its link order. `docs/DEVELOPERS.md`: speed notes for any Enaga app.

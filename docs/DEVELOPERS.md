@@ -36,6 +36,7 @@ développeurs). Servez-vous : tout est libre, copiez ce qui vous aide.*
   [several files at once](#several-files-written-at-once-long-pieces-one-file-at-a-time),
   [the song after a crash](#after-a-crash-the-song-is-still-in-the-slow-memory)
 - The hand: [encoders, what Enaga sends and an acceleration that feels right](#encoders-one-detent-an-event-accelerate-by-the-time-between-detents)
+- The two spare processors: [effects on the PRUs](#the-two-chips-effects-on-the-prus)
 - Finding problems: [a journal on the card](#a-journal-on-the-card-instead-of-photos),
   [the emulator reproduces the unit](#measuring-the-emulator-reproduces-the-unit)
 
@@ -400,6 +401,51 @@ caller's caller with the stack and the saved registers not restored; the app fal
 there. A division or a `%` in one branch of an `if` is such a call. In EasyDAW it was the arpeggio's BAS, in one build
 out of several, and never in the host tests. `tools/build.py` stops on it too (`lost_returns`). The cure: write the
 condition or the call another way.
+
+## The two chips: effects on the PRUs
+
+The C6748 has two small processors beside the DSP (PRUs: 186 MHz, 4 KB of code and 512 bytes of data each, whole numbers, no
+multiply). Enaga doesn't use them while an app runs. EasyDAW runs three effects there (`app/chips.*`, `tools/pru/*.S`): the song's
+reverb on the first, DUB and the voices' FLOU on the second. **Measured in the emulator only**, on the copies of one build script:
+everything on 84.8 to 78.2 %, a real song 58.5 to 55.1 %, another 59.3 to 55.7 %. The emulator doesn't imitate the PRUs and the
+DSP getting in each other's way in the main RAM.
+
+- **Only effects added to the sound.** What goes there comes back later (here 5.3 ms, FLOU 10.7): fine for a reverb, repeats, a
+  blur beside the dry voice; not for a filter. Always the same lateness, never "when it is ready". A delay can read its line earlier by as much,
+  so its repeats stay on time (DUB).
+- **Ask for work well before it is needed.** FLOU first had 5.3 ms like the others, but four jobs of a voice are computed in a row: the DSP
+  waited for the chip, and the song cost more than before (56.5 to 64.1 %). Count the waits (`Report`), not only the load.
+- **The caches.** The PRU sees the RAM, not the DSP's L2: write a block back before asking for it (L2WIBAR), drop the block to read
+  (L2IBAR, whole 128-byte lines of its own). These registers are Enaga's too, from its interrupt: interrupts off, wait for the
+  last operation's count to reach 0 first. The count has 16 bits: 65535 words at most.
+- **A write has landed when a read after it comes back**: the program reads its last sample again before it says it is done.
+- **Multiplying**: 12 steps of shift and add, a value biased by 1 << 28 while it is shifted (there is no signed shift). A
+  coefficient that is a sum of a few powers of two costs a third of it.
+- **The on-chip shared RAM** (128 KB at 0x80000000) is much quicker for them than the main one: the reverb's lines are there. Neither Enaga 1.0
+  nor its audio uses it while an app runs (only its switch to the original firmware does), and it is on from the reset (PSC1 31). Checked at the start; if
+  it doesn't answer, no chip is used. smpltrek-re's emulator only has it if the script maps it: `cpu.map(0x80000000, 0x20000, 7)`.
+- **The same sums in C**, bit for bit: the tests and the web page run them, and at the start the app compares a click through each
+  program with them. 1,500 jobs compared in the emulator: the same. Put the program's whole state back to 0 after such a try.
+- **Woken once the app is open, never in `init()`.** Started there, the first version froze a unit on Enaga's opening screen (24 Dec; the
+  cause isn't known: no such freeze in the emulator, and the same chips woken later work on the same unit). `wake_chips` (app.cpp) does it
+  2.5 s after the first screen, the song stopped and nothing left in the reverb, DUB or a FLOU. `PUCES.BIN` on the card is 1 meanwhile,
+  0 once it is over, whether they answered or not. Found at 1, the unit froze: they are left asleep, said once on the screen (the file
+  becomes 2). Delete the file to try again.
+- **The sound must not use them while they are tried** (`awake()`): `audio()` interrupts `start()`, its jobs mixed with the trial's and the
+  answers were wrong. Playing as they woke was enough to lose both chips (the trial version, reproduced in the emulator).
+- **Take nothing for granted at the start**: another app may have left them on, running, their memories full. Both are held before the
+  shared RAM is tried. TAILLE and TON are sent again once they are awake.
+- **Two songs at once** (mode song: the one that left rings on, `Groove::ring_out`): every effect is there twice, a set for each groove
+  (`ChipQueue::set`), so nothing is handed over at the bar; `rinse()` clears a set the chip has finished with. The second groove is made
+  after the chips wake: `ChipQueue::init` tells them its memory itself (left out, the chip read from a wild address). Two reverbs take about
+  86 % of the first chip and all the shared RAM; two DUBs and six FLOUs about 56 % of the second (977 of its 1024 words, worked out from one set
+  measured in the emulator): no room left for a delay.
+- **A chip that doesn't answer** within 3 ms is stopped and given up until the next start: the groove goes back to its own effects.
+  Cut in the middle of a loaded song in the emulator: no block lost. The journal's `U` line says it (`EVEIL`: 1 woken, 2 no answer, 3 left asleep; `ECHEC`: where `start()` stopped, chips.hpp; `MUET`: 1 the reverb, 2 DUB, 3-5 a voice's FLOU;
+  `ATTENTES`, `MAX_US`: the times the DSP waited, the longest). Stop both when the app leaves: they go on by themselves.
+- r30 and r31 are the PRU's pins: never use them as registers.
+
+Assembling needs GNU binutils built with `--target=pru` and Enaga's `tools/pru_asm.py`; the words are committed (`app/chips_code.inc`).
 
 ## Clicks and bursts: what moves a setting while it sounds
 

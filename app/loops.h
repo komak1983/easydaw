@@ -266,7 +266,14 @@ float easydaw_energy2(const float *a, const float *b, uint32_t n);
 // loop (2), k: feedback, side growth, side seed, tone, wet. Returns where it writes next.
 uint32_t easydaw_wide_echo(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t n, float *m,
                            float *s, uint32_t mask, uint32_t at, float d, float dstep, float *st, const float *k);
+// To and from the two chips (chips.hpp), whole numbers at 24 kHz. Out, two sides: n pairs of frames summed, x g (g + step a frame on),
+// held within +-2.0 of the chips' 1 << 22. In: n samples a side x k, brought to 48 kHz as easydaw_up2_add, added.
+void easydaw_chip_give(int32_t *out, const float *l, const float *r, uint32_t n, float g, float step);
+void easydaw_chip_take(float *ol, float *orr, const int32_t *in, uint32_t n, float k, float *was);
 void easydaw_dub_colour(float *l, float *r, uint32_t n, float pole, float k, float *st);
+void easydaw_chip_floats(float *l, float *r, const int32_t *in, uint32_t n, float k);
+void easydaw_chip_give_mono(int32_t *out, const float *in, uint32_t n, float g);
+void easydaw_chip_take_mono(float *out, const int32_t *in, uint32_t n, float k);
 void easydaw_up2_add(float *ol, float *orr, const float *wl, const float *wr, uint32_t h, float *was);
 void easydaw_low_cut(float *y, const float *x, uint32_t n, float *state, float g);
 uint32_t easydaw_comb(float *x, uint32_t n, float *line, uint32_t mask, uint32_t at, uint32_t whole, float frac,

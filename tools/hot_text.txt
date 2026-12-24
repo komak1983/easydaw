@@ -218,6 +218,9 @@ _ZN7easydaw6Groove8mix_keysEimm
 easydaw_wind_out
 easydaw_dac
 _ZN7easydawL3up2EPKfPfmS2_b
+_ZN7easydaw6Groove5raiseEiPKfPfmbb
+easydaw_up2_clean
+easydaw_new_highs
 _ZNK7easydaw6Groove9voice_rawEiii
 _ZN7easydaw6Groove6flangeEiffPfmiS1_
 easydaw_course

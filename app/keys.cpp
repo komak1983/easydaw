@@ -834,26 +834,26 @@ struct Reed {
     float even[8];                      // dB, from C1, an octave a step: as loud all along the keys
 };
 constexpr Reed kReeds[3] = {
-    {0.008f, 0.035f, 0.03f, 9.0f, -2.0f, 0.8f, 1.0f, 0.0f, 0.22f, 0.02f, 6.0f, -0.97f, 0.1126f, 0.77f, 0.0f, 0.25f, 1.0f,   // clarinet
-     {0.686f, 0.0f, 0.0402f, 0.24f, 0.2142f, 0.536f, 1.059f, 0.1f, 0.536f * 0.1216f, 1.059f * 0.81f, 0.1f * 0.398f},
+    {0.008f, 0.035f, 0.03f, 9.0f, -2.0f, 0.8f, 1.0f, 0.0f, 0.15556f, 0.014142f, 6.0f, -0.97f, 0.21252f, 0.77f, 0.0f, 0.25f, 1.0f,   // clarinet
+     {0.9014f, 0.0f, 0.080384f, 0.47653f, 0.42594f, 0.536f, 1.059f, 0.1f, 0.536f * 0.1216f, 1.059f * 0.81f, 0.1f * 0.398f},
      {26.0f, 26.0f, 25.0f, 19.0f, 19.4f, 15.8f, 11.9f, 16.9f}},
-    {0.012f, 0.035f, 0.13f, 4.01f, 3.0f, 0.268f, -1.0f, 0.525f, 0.05f, 0.003f, 5.0f, 0.468f, 0.425f, 2.4f, 0.0f, 0.25f, 0.0f,   // oboe
-     {0.4f, 0.0f, 0.12f, 0.2f, 0.391f, 0.2f, 0.478f, 0.1f, 0.2f * 0.009f, 0.478f * 1.288f, 0.1f * 0.696f},
+    {0.012f, 0.035f, 0.13f, 4.01f, 3.0f, 0.268f, -1.0f, 0.1995f, 0.035355f, 0.0021213f, 5.0f, 0.468f, 0.66938f, 2.4f, 0.0f, 0.25f, 0.0f,   // oboe
+     {0.64f, 0.0f, 0.23957f, 0.39799f, 0.76691f, 0.2f, 0.478f, 0.1f, 0.2f * 0.009f, 0.478f * 1.288f, 0.1f * 0.696f},
      {26.0f, 18.6f, 11.0f, 4.1f, -1.8f, -5.4f, -4.5f, 4.4f}},
-    {0.045f, 0.05f, 0.12f, 2.84f, 4.0f, 0.208f, 0.968f, 3.9f, 0.12f, 0.02f, 5.0f, 0.706f, 0.634f, 0.97f, 0.14f, 0.4f, 1.0f,   // sax
-     {0.0501f, 0.0f, 0.027f, 0.238f, 0.4005f, 0.2f, 0.4755f, 0.48f, 0.2f * 0.05f, 0.4755f * 0.0524f, 0.48f * 1.489f},
+    {0.045f, 0.05f, 0.12f, 2.84f, 4.0f, 0.208f, 0.968f, 1.482f, 0.084852f, 0.014142f, 5.0f, 0.706f, 0.86604f, 0.97f, 0.14f, 0.4f, 1.0f,   // sax
+     {0.09769f, 0.0f, 0.053995f, 0.47262f, 0.78478f, 0.2f, 0.4755f, 0.48f, 0.2f * 0.05f, 0.4755f * 0.0524f, 0.48f * 1.489f},
      {26.0f, 26.0f, 23.5f, 19.8f, 13.3f, 9.1f, 4.4f, 3.9f}},
 };
 // The cello's level, dB, from C1, two semitones a step (its body's hills would make one note jump out of the next).
 constexpr float kCelloEven[44] = {-0.2f, -0.5f, -2.1f, -1.7f, -2.8f, -4.6f, -2.4f, -4.1f, -7.4f, -6.7f, -3.7f, -3.3f, -5.5f, -9.1f, -13.3f,
                                   -12.0f, -6.5f, -2.3f, -3.7f, -9.5f, -7.7f, -10.1f, -4.2f, -2.2f, -0.6f, -0.1f, -1.9f, -4.1f, -6.2f, -7.5f,
                                   -2.1f, 1.3f, -1.6f, -4.9f, -3.0f, -1.1f, -2.4f, -0.8f, 1.8f, 4.0f, 5.8f, 7.4f, 9.0f, 10.6f};
-// Its body's six hills (170 Hz to 2 kHz: 2 sin(pi f / 48000), damping, level), as easydaw_cello_body takes them.
+// Its body's six hills (170 Hz to 2 kHz: 2 sin(pi f / 24000), damping, level), as easydaw_cello_body takes them.
 struct CelloBody {
     float k[18];
     constexpr CelloBody() : k{} {
-        constexpr float f[6] = {0.02225f, 0.03675f, 0.05103f, 0.12124f, 0.19366f, 0.26105f}, d[6] = {0.19416f, 0.13971f, 0.08463f, 0.19258f, 0.26397f, 0.27795f},
-                        a[6] = {1.0f, 0.3216f, -0.25846f, -0.44135f, -0.43829f, -0.25612f};
+        constexpr float f[6] = {0.044497f, 0.073488f, 0.102027f, 0.242034f, 0.385500f, 0.517633f}, d[6] = {0.19416f, 0.13971f, 0.08463f, 0.19258f, 0.26397f, 0.27795f},
+                        a[6] = {1.02f, 0.32803f, -0.26363f, -0.45018f, -0.44706f, -0.26124f};
         for (int i = 0; i < 6; i++) k[i] = f[i], k[6 + i] = 1.0f - f[i] * (d[i] + f[i]), k[12 + i] = a[i];
     }
 };
@@ -870,7 +870,7 @@ EASYDAW_STEP_CODE void WindVoice::start(int model, float hz, float velocity, int
                       float attack) {
     instrument_ = model >= 0 && model < kModelCount ? model : kFlute;
     const WindShape &w = kWinds[instrument_];
-    rate_ = instrument_ == kChoir ? 0.5f * kRate : kRate;
+    rate_ = instrument_ == kFlute || instrument_ == kStrings ? kRate : 0.5f * kRate;
     dt_ = hz / rate_;
     velocity_ = velocity;
     gate_ = gate > 1 && half() ? (gate + 1) / 2 : gate;
@@ -1006,7 +1006,7 @@ void WindVoice::blow(const float *amp, float *x, uint32_t n, float dt) {
 
 // n frames on (nearly always a whole block; a part of one: that part of its fall).
 inline void WindVoice::age_curves(uint32_t n) {
-    const float part = float(n) * (1.0f / float(ENAGA_BLOCK_FRAMES));
+    const float part = float(n) * (2.0f / float(ENAGA_BLOCK_FRAMES));   // (frames at 24 kHz: twice the time)
     for (int i = 0; i < 3; i++) curve_[i] *= 1.0f - part * (1.0f - curve_keep_[i]);
 }
 
@@ -1029,20 +1029,20 @@ void WindVoice::beat(const float *amp, float *x, uint32_t n, float dt) {
     if (closed) dt *= 2.0f;                             // (an octave up, where a clarinet sings: simon, it sat too low)
     const float vib = clamp((age_ - r.late) * 2.0f, 0.0f, 1.0f) * swing_;
     seed_ = seed_ * 1664525u + 1013904223u;
-    wander_ += 0.02f * (float(int32_t(seed_ >> 8) - (1 << 23)) * (1.0f / float(1 << 23)) - wander_);
+    wander_ += 0.04f * (float(int32_t(seed_ >> 8) - (1 << 23)) * (0.7071f / float(1 << 23)) - wander_);
     const float hit = tied_ ? 0.15f : 1.0f, own = 1.0f + 0.5f * own_[2];
     const float tongue = 1.0f + r.tongue * hit * curve_[0] * own, set = hit * curve_[1];
     dt = clamp(dt * (1.0f + 0.0013f * own_[3] + (closed ? 0.002f : 0.006f) * wander_ - r.scoop * set * own), 1e-5f, 0.4f);
     float force = 1.0f + 0.06f * own_[0] + r.vibrato * vib + 0.6f * wander_;
     if (r.swells > 0.0f) force += 0.18f * (1.0f + 0.7f * own_[0]) * (1.0f - curve_[2]) - 0.12f;
     if (r.growl > 0.0f && velocity_ > 0.75f) {
-        growl_ = wrap(growl_ + float(n) * (1.0f / kRate) * (31.0f + 60.0f * wander_));
+        growl_ = wrap(growl_ + float(n) * (1.0f / rate_) * (31.0f + 60.0f * wander_));
         force += r.growl * clamp((velocity_ - 0.75f) * 4.0f, 0.0f, 1.0f) * sin_turns(growl_);
     }
     // The reed opens for a part of the turn, never under a few samples; a harder breath shuts it sooner: brighter.
     const float turn = 1.0f / dt;
     float inv = (r.shut + r.harder * (velocity_ - 0.7f)) * (1.0f + 0.07f * own_[1] + 0.8f * (force - 1.0f)) * (1.0f - 0.35f * set);
-    inv = clamp(inv, 2.0f, max_of(2.0f, 0.2f * turn));
+    inv = clamp(inv, 2.0f, max_of(2.0f, 0.4f * turn));
     const float from = inv_ > 0.0f ? inv_ : inv;
     float len = (closed ? 0.5f : 1.0f) * turn - filter_late_;   // (less its filter's delay)
     while (len > float(kBore - 2)) len *= 0.5f;
@@ -1054,14 +1054,14 @@ void WindVoice::beat(const float *amp, float *x, uint32_t n, float dt) {
         ring_ *= 2;
     }
     easydaw_beat t = {bore_, at_, seed_, bi, ring_ - 1, 1.0f - (len - float(bi)), phase_, dt, from, (inv - from) * per(n), r.soft,
-                      force, (r.air + 0.8f * breath_) * tongue, r.hiss * tongue + 0.12f * breath_, r.keep, r.loss, r.skew,
+                      force, (r.air + 0.5657f * breath_) * tongue, r.hiss * tongue + 0.08485f * breath_, r.keep, r.loss, r.skew,
                       r.edge * (0.4f + 0.8f * velocity_), reflect_lp_, dci_, dco_, wind_, last_};
     easydaw_reed_beat(amp, x, n, &t);
     at_ = t.at, seed_ = t.seed, phase_ = t.p, inv_ = inv;
     reflect_lp_ = t.refl, dci_ = t.dci, dco_ = t.dco, wind_ = t.wind, last_ = t.last;
     float hills[11];
     for (int i = 0; i < 11; i++) hills[i] = r.hills[i];
-    const float even = r.level * evened(r.even, 8, dt, 1.0f);
+    const float even = r.level * evened(r.even, 8, 0.5f * dt, 1.0f);
     hills[8] *= even, hills[9] *= even, hills[10] *= even;
     easydaw_sing(x, n, sing_, &seed_, hills);
 }
@@ -1071,7 +1071,7 @@ void WindVoice::beat(const float *amp, float *x, uint32_t n, float dt) {
 void WindVoice::bow(float *x, uint32_t n, float dt) {
     age_curves(n);
     seed_ = seed_ * 1664525u + 1013904223u;
-    wander_ += 0.02f * (float(int32_t(seed_ >> 8) - (1 << 23)) * (1.0f / float(1 << 23)) - wander_);
+    wander_ += 0.04f * (float(int32_t(seed_ >> 8) - (1 << 23)) * (0.7071f / float(1 << 23)) - wander_);
     const float bite = tied_ ? 0.0f : curve_[0], vib = clamp((age_ - 0.2f) * 2.5f, 0.0f, 1.0f) * swing_;
     dt = clamp(dt * (1.0f + 0.001f * own_[3] + 0.010f * wander_ + 0.0065f * vib), 1e-6f, 0.45f);
     enaga_oscillator o;
@@ -1079,11 +1079,11 @@ void WindVoice::bow(float *x, uint32_t n, float dt) {
     enaga_oscillator_reset(&o, phase_);
     enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SAW, dt, 1.0f / dt, 1.0f, 0.5f);
     phase_ = wrap(phase_ + float(n) * dt);
-    const float hair = (0.03f + 0.35f * bite) * (1.0f / float(1 << 23)), string = clamp(0.45f + 0.7f * velocity_ - 0.3f * bite, 0.2f, 1.0f);
-    const float even = evened(kCelloEven, 44, dt, 6.0f) * (1.0f + 1.2f * wander_ + 0.07f * vib + 0.15f * (1.0f - curve_[2]));
+    const float hair = (0.0212f + 0.2475f * bite) * (1.0f / float(1 << 23)), string = clamp(0.45f + 0.7f * velocity_ - 0.3f * bite, 0.2f, 1.0f);
+    const float even = evened(kCelloEven, 44, 0.5f * dt, 6.0f) * (1.0f + 1.2f * wander_ + 0.07f * vib + 0.15f * (1.0f - curve_[2]));
     float hills[18];
     for (int i = 0; i < 18; i++) hills[i] = i < 12 ? kCelloBody.k[i] : even * kCelloBody.k[i];
-    easydaw_cello_body(x, n, body_, &seed_, string, hair, hills);
+    easydaw_cello_body(x, n, body_, &seed_, string * (2.0f - string), hair, hills);
 }
 
 // The others, made of oscillators: the organ (two rows of pipes, turned by rotation: no sine per sample), the strings (two
@@ -1095,7 +1095,7 @@ void WindVoice::play(float *x, uint32_t n, float dt) {
         // up and a hair sharp, so the two never lock together. Each row a sine turned by rotation and a polynomial of its
         // cosine for its harmonics, fitted to a real one; what would lie over 6 kHz fades, as its small pipes do.
         const float d2 = 2.0007f * dt;
-        const auto kept = [&](float h) { const float u = h * dt * 8.0f, u2 = u * u; return 1.0f / (1.0f + u2 * u2); };
+        const auto kept = [&](float h) { const float u = h * dt * 4.0f, u2 = u * u; return 1.0f / (1.0f + u2 * u2); };
         const float bright = 0.6f + 0.4f * velocity_;
         const float a1 = 0.52f, a2 = 0.17f * kept(2.0f), a3 = 0.18f * kept(3.0f), a4 = 0.04f * kept(4.0f), a5 = 0.04f * kept(5.0f);
         const float b1 = 0.36f * kept(2.0f), b2 = bright * 0.26f * kept(4.0f), b3 = bright * 0.13f * kept(6.0f), b4 = bright * 0.15f * kept(8.0f),

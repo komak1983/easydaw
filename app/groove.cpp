@@ -4167,6 +4167,44 @@ static bool up2(const float *__restrict in, float *__restrict out, uint32_t n, f
     return odd;
 }
 
+// A pad track's 24 kHz frames brought to 48, n out. The reeds, the cello, the organ (fine): by the long filter, then their
+// highs made again (simon, by ear: as at 48 kHz); the CHOEUR by up2, as before. From one to the other, faded over the range.
+void Groove::raise(int m, const float *in, float *out, uint32_t n, bool owed, bool fine) {
+    Raise &k = raise_[m];
+    const uint32_t made = (n - (owed ? 1u : 0u) + 1) / 2;
+    const bool turned = fine != k.fine;
+    float x[7 + kRenderFrames / 2 + 1], old[kRenderFrames];
+    for (int i = 0; i < 7; i++) x[i] = k.in[i];
+    copy_sound(x + 7, in, int(made));
+    if (!fine || turned) {
+        float last = k.in[6];
+        up2(in, fine ? old : out, n, &last, owed);
+        k.fine = false;
+    }
+    if (fine || turned) {
+        float *const to = fine ? out : old;
+        float y[4 + kRenderFrames + 2];                // (4 frames from before, then the new, one of them maybe owed to the next)
+        for (int i = 0; i < 4; i++) y[i] = k.out[i];
+        uint32_t at = 4;
+        if (owed) y[at++] = k.owed;
+        easydaw_up2_clean(x, y + at, made);
+        k.owed = y[at + 2 * made - 1];
+        copy_sound(to, y + 4, int(n));
+        easydaw_new_highs(y, to, n, 0.13f);
+        for (int i = 0; i < 4; i++) k.out[i] = y[n + uint32_t(i)];
+    }
+    if (turned) cross_in(out, old, n, true);
+    k.fine = fine;
+    float left = 0.0f;
+    for (int i = 0; i < 7; i++) {
+        const float v = x[made + uint32_t(i)], size = v < 0.0f ? -v : v;
+        k.in[i] = v;
+        left = size > left ? size : left;
+    }
+    keys_last_[m] = left < 1e-6f ? 0.0f : left;
+    keys_owed_[m] = ((n - (owed ? 1u : 0u)) & 1u) != 0;
+}
+
 void Groove::equalize(int t, int sub, float *mono, uint32_t n, bool half, const TrackTone *tt) {
     Eq &e = eq_state_[t][sub];
     int lo = tt ? tt->low : mix_now(t, kMixLow), hi = tt ? tt->high : mix_now(t, kMixHigh);
@@ -6061,7 +6099,7 @@ bool Groove::rinse(int step) {
         hush_all();
         for (int i = 0; i < kSoundCount; i++) drums_[i].silence(), drums_over_[i].silence();
         for (int m = 0; m < kMelodicCount; m++) {
-            bass_[m].silence(), bass_last_[m] = keys_last_[m] = 0.0f, keys_owed_[m] = false;
+            bass_[m].silence(), bass_last_[m] = keys_last_[m] = 0.0f, keys_owed_[m] = false, raise_[m] = {};
             for (int k = 0; k < kKeyVoices; k++) pads_[m][k].silence(), pianos_[m][k].silence(), winds_[m][k].silence();
         }
         for (int v = 0; v < kVoiceTracks; v++) {
@@ -6196,6 +6234,7 @@ void Groove::mix_keys(int t, uint32_t from, uint32_t n) {
     float mono[kRenderFrames] = {}, sung[kRenderFrames / 2 + 1];
     const bool owed = keys_owed_[m];
     const uint32_t made = (n - (owed ? 1u : 0u) + 1) / 2;
+    const bool fine = pad && instrument_[t] != kPadChoir;   // (a CHOEUR's own way up to 48 kHz: raise)
     bool choir = false, others = false;                // (some of the track's notes at 24 kHz; some at 48)
     bool any = false;
     const float fx1_to = amount(t, 0, kFx1, played_step_[t][0]);   // VAGUE / TREMOLO
@@ -6263,7 +6302,7 @@ void Groove::mix_keys(int t, uint32_t from, uint32_t n) {
     } else if (choir || keys_last_[m] != 0.0f) {
         if (!choir) enaga_clear(sung, int(made));
         float up[kRenderFrames];
-        keys_owed_[m] = up2(sung, up, n, &keys_last_[m], owed);
+        raise(m, sung, up, n, owed, fine);
         enaga_add(mono, up, int(n));
     }
     if (!any && !half) keys_last_[m] = 0.0f;
@@ -6319,8 +6358,7 @@ void Groove::mix_keys(int t, uint32_t from, uint32_t n) {
     post_[m].process(x, xn, mx, half);
     track_fx_early(t, x, xn, half);
     if (half) {
-        keys_owed_[m] = up2(sung, mono, n, &keys_last_[m], owed);
-        if (keys_last_[m] < 1e-6f && keys_last_[m] > -1e-6f) keys_last_[m] = 0.0f;
+        raise(m, sung, mono, n, owed, fine);
     }
     track_fx_late(t, mono, n);
     const float send = float(value(t, 0, kEcho, played_step_[t][0])) * (1.0f / float(kEchoMax));

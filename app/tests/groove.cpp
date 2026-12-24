@@ -3595,7 +3595,12 @@ void every_check(Checks &t) {
                 const bool ready = v.init();
                 Buffer b(48000, 0.0f);
                 v.start(model, hz, 0.8f, 30000, 0.7f, 1.0f, 1.0f);
-                for (size_t i = 0; i < b.size(); i += 64) v.render_add(b.data() + i, 64);
+                for (size_t i = 0; i < b.size(); i += 64) {
+                    if (!v.half()) { v.render_add(b.data() + i, 64); continue; }
+                    float low[32] = {};                // (made at 24 kHz: each frame twice)
+                    v.render_add(low, 32);
+                    for (size_t k = 0; k < 64; k++) b[i + k] = low[k / 2];
+                }
                 char what[80];
                 std::snprintf(what, sizeof what, "wind %d at %.0f Hz sounds", model, double(hz));
                 t.above(what, rms(slice(b, 12000, 24000)), 0.01);

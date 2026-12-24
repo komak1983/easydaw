@@ -185,7 +185,8 @@ public:
     bool singing() const { return stage_ != kIdle && amp_ > 0.25f && age_ > 0.06f; }   // (the next note is slurred to it)
     // VOYELLE (SYNTHESE D2, 0 to 1) on the CHOEUR: its formants moved, A E I O U (0: A, as made). Once a block.
     void set_vowel(float v) { vowel_ = v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
-    // The CHOEUR is made at 24 kHz (nothing of it above 10 kHz): frames of 24 kHz then, the caller's to bring to 48.
+    // All but the flute and the strings are made at 24 kHz (nothing of them above 10 kHz): frames of 24 kHz then, the caller's
+    // to bring to 48 (Groove::raise).
     bool half() const { return rate_ < 48000.0f; }
     void render_add(float *out, uint32_t frames) { lift_.render(out, frames, [this](float *o, uint32_t f) { render_body(o, f); }); }
     void render_body(float *out, uint32_t frames);

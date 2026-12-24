@@ -2202,6 +2202,9 @@ private:
     void render_bass(int track, float *mono, uint32_t n, uint32_t frames48);
     float keys_last_[kMelodicCount] = {};             // (the same for a CHOEUR: mix_keys)
     bool keys_owed_[kMelodicCount] = {};
+    struct Raise { float in[7], out[4], owed; bool fine; };        // (a track's way from 24 kHz to 48: the frames from before)
+    Raise raise_[kMelodicCount] = {};
+    void raise(int m, const float *in, float *out, uint32_t n, bool owed, bool fine);
     float bass_last_[kMelodicCount] = {};             // (a bass's last frame at 24 kHz: mix_bass)
     uint32_t bass_owed_ = 0;                          // (a bit a bass: that frame still to give)
     float tamed(int track, uint32_t n);                           // the gain that keeps a sound's own settings from bringing power

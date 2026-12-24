@@ -5208,6 +5208,7 @@ public:
         keeper_.all(file_, 2000);              // (Enaga gives 3 s here; what is left out keeps its file from before)
         if (copy_mode_ == kPasteAll && copy_to_ != slot())   // (a copy still waiting: whole if there is time, else none)
             while (copy_state_ != kNoCopy && !song_clock_.running() && enaga::ms() - from < 2200) copy_some();
+        chips::stop();                         // (last: the sound goes on till here)
     }
 
     // ---- main context: the panel ----
@@ -6212,7 +6213,30 @@ public:
         }
     }
 
+    // The two chips (chips.hpp) are woken once the app is open, never in init(): started there they froze a unit (24 Dec), woken a
+    // little after they didn't. Once, a while after the first screen, nothing playing or sounding. PUCES.BIN is 1 meanwhile: found so at
+    // the next start, the unit froze; the chips are then left asleep for good, said once (2). The file deleted: tried again.
+    enum Waking : int { kAsleep, kAwake, kNoAnswer, kLeftAsleep };
+    static constexpr uint32_t kWakeAfter = 2500;
+    int waking_ = kAsleep;
+    bool waking_said_ = false;                         // still to be said
+    uint32_t first_drawn_ = 0;
+    void wake_chips(uint32_t ms) {
+        if (waking_said_ && !splash_ && !choose_language_)      // (seen: not under the opening screens)
+            waking_said_ = false, save_waking(2), show_text("PUCES NON REVEILLEES"), show_until_ = ms + 5000;
+        if (waking_ != kAsleep || first_drawn_ == 0 || ms - first_drawn_ < kWakeAfter) return;
+        if (song_clock_.running() || exporting_ != kNoExport || mode_ == kSampling || decks_.leaving() || !groove_.sends_silent()) return;
+        const int left = load_waking();
+        if (left > 0) {
+            waking_ = kLeftAsleep, waking_said_ = left == 1;
+            return;
+        }
+        save_waking(1);
+        waking_ = load_waking() == 1 && chips::start() ? kAwake : kNoAnswer;   // (no witness kept: not tried)
+        save_waking(0);
+    }
     void update(uint32_t ms) override {
+        wake_chips(ms);
         take_note();
         if (length_turned_ && step_held_ < 0 && now_ - length_at_ > 700) grow_for_length();   // (the note chosen with < >: the knob at rest)
         if (stopped_outside_ && !song_clock_.running()) stopped_outside_ = false, keep_stopped(true);   // (as STOP does)
@@ -6378,6 +6402,7 @@ public:
             canvas.rect(0, 112, 128, 14, 15);
             say(canvas, 16, 116, "PILES FAIBLES !", 0);
         }
+        if (first_drawn_ == 0) first_drawn_ = enaga::ms() | 1u;
     }
     // A STEP held (simon): the grid stays, so FORCE (brightness), DUREE (width, tail) and the octave are seen changing on
     // the note; the step held framed, and under the grid what A-D do: the note's three and D, the bar turned.
@@ -10219,6 +10244,17 @@ private:
         save_debug(out, n);
         log_saved_at_ = ms, log_new_ = false;
     }
+    // U: the two chips (chips.hpp), once and each time something changes: EVEIL 0 not woken yet, 1 woken, 2 no answer, 3 left asleep
+    // (the unit froze as they were woken); 1 answers, 0 its effects are the groove's own again; who fell
+    // silent (1 the reverb, 2 DUB, 3-5 FLOU); how many times one was waited for, the longest in microseconds.
+    void log_chips() {
+        const chips::Report r = chips::report();
+        const uint32_t now = 1u + (r.reverb ? 2u : 0u) + (r.second ? 4u : 0u) + uint32_t(r.silent) * 8u + (r.waits ? 64u : 0u) + r.longest / 37200u * 128u + uint32_t(waking_) * 0x10000000u;
+        if (now == log_chips_) return;
+        log_chips_ = now;
+        lg("U", int(now_ / 100)), lg(" EVEIL=", waking_), lg(" REVERB=", r.reverb), lg(" DUB_FLOU=", r.second), lg(" MUET=", r.silent), lg(" ECHEC=", r.failed), lg(" ATTENTES=", int(r.waits)), lg(" MAX_US=", int(r.longest / 372u)), lg_end();
+    }
+    uint32_t log_chips_ = 0;
     void log_load() {                                  // C: each part's % and peak since the last C, the worst, its step, the clicks
         const uint32_t all = profiled_[Groove::kProfAll], blocks = profiled_blocks_;
         const float avg = float(ahead_.load_average()) * 0.1f;
@@ -10232,6 +10268,7 @@ private:
         for (int i = 0; i < kTrackCount; i++) part(kNames[i], kTrackOrder[i]);
         part("FX", Groove::kProfSends), part("MA", Groove::kProfMaster), part("SQ", Groove::kProfSeq), part("TT", Groove::kProfAll);
         lg_end();
+        log_chips();
         const uint32_t clicks = ahead_.clicks();       // P: how many blocks were lost since, the song, the screen, its group open
         if (clicks > log_clicks_) lg("P", int(now_ / 100)), lg(" +", int(clicks - log_clicks_)), lg(" M", slot() + 1), lg(" m", int(mode_)), lg(" B", bank_), lg(" TRK", track_ + 1), lg(" TT=", int(avg + 0.5f)), lg(" MAX", int(load_top_ / 10)), lg_end();
         log_clicks_ = clicks;                          // (F3's CLR: from 0 again)

@@ -1036,7 +1036,7 @@ void every_check(Checks &t) {
         dry.hit(kDrums, kHatClosed, 127);
         wet.hit(kDrums, kHatClosed, 127);
         const Buffer d = channel(run(dry, 1.0), 0), w = channel(run(wet, 1.0), 0);
-        t.above("the reverb's tail", rms(slice(w, 12000, 19200)), 20.0 * rms(slice(d, 12000, 19200)) + 1e-4);
+        t.above("the reverb's tail", rms(slice(w, 12000, 19200)), 20.0 * rms(slice(d, 12000, 19200)) + 5e-5);   // (the richer reverb: 2 dB less of a hat then, a snare 4 more)
     }
 
     // The swing moves the odd steps later: step 1 at 66 % of the pair instead of 50 %.

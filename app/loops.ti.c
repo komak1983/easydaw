@@ -1936,6 +1936,28 @@ void easydaw_blur_pass(float *line, float *restrict v, uint32_t n) {
     }
 }
 
+// To and from the two chips (loops.h).
+#define CHIP_HOLD(x) ((x) > 8388608.0f ? 8388608.0f : (x) < -8388608.0f ? -8388608.0f : (x))
+void easydaw_chip_give(int32_t *restrict out, const float *restrict l, const float *restrict r, uint32_t n, float g, float step) {
+    for (uint32_t i = 0; i < n; i++) {
+        const float a = g + step * (float)(int32_t)(2 * i + 1), b = a + step;
+        const float x = a * l[2 * i] + b * l[2 * i + 1], y = a * r[2 * i] + b * r[2 * i + 1];
+        out[2 * i] = (int32_t)CHIP_HOLD(x);
+        out[2 * i + 1] = (int32_t)CHIP_HOLD(y);
+    }
+}
+void easydaw_chip_take(float *restrict ol, float *restrict orr, const int32_t *restrict in, uint32_t n, float k, float *restrict was) {
+    float pl = was[0], pr = was[1];
+    for (uint32_t i = 0; i < n; i++) {
+        const float a = (float)in[2 * i] * k, b = (float)in[2 * i + 1] * k;
+        ol[2 * i] += 0.5f * (pl + a);
+        orr[2 * i] += 0.5f * (pr + b);
+        ol[2 * i + 1] += a;
+        orr[2 * i + 1] += b;
+        pl = a, pr = b;
+    }
+    was[0] = pl, was[1] = pr;
+}
 // DUB heard: what comes out of its tape, over 1.5 kHz (one_pole) through a soft curve that brings it up and rounds it (small, 1.35
 // times; full at a quarter), its lows as they are; all of it times k. st = {left, right}, the lows held.
 #define DUB_HOT(v) ((v) > 1.5f ? 1.5f : (v) < -1.5f ? -1.5f : (v))
@@ -1949,6 +1971,19 @@ void easydaw_dub_colour(float *restrict l, float *restrict r, uint32_t n, float 
     }
     st[0] = pl, st[1] = pr;
 }
+void easydaw_chip_floats(float *restrict l, float *restrict r, const int32_t *restrict in, uint32_t n, float k) {
+    for (uint32_t i = 0; i < n; i++) l[i] = (float)in[2 * i] * k, r[i] = (float)in[2 * i + 1] * k;
+}
+void easydaw_chip_give_mono(int32_t *restrict out, const float *restrict in, uint32_t n, float g) {
+    for (uint32_t i = 0; i < n; i++) {
+        const float x = in[i] * g;
+        out[i] = (int32_t)CHIP_HOLD(x);
+    }
+}
+void easydaw_chip_take_mono(float *restrict out, const int32_t *restrict in, uint32_t n, float k) {
+    for (uint32_t i = 0; i < n; i++) out[i] += (float)in[i] * k;
+}
+
 // Half rate back to full rate (a frame, then half way from the one before), added. was = {left, right}.
 void easydaw_up2_add(float *restrict ol, float *restrict orr, const float *restrict wl, const float *restrict wr,
                      uint32_t h, float *restrict was) {

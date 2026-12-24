@@ -22,6 +22,7 @@
 #include "chain.hpp"
 #include "drums.hpp"
 #include "keys.hpp"
+#include "chips.hpp"
 #include "master.hpp"
 #include "mods.hpp"
 #include "recorder.hpp"
@@ -1830,6 +1831,8 @@ public:
     int octave(int track) const { return octave_[track]; }
     // No note on any track: while it plays, a soft tick on each beat (set by the app; it stops with the first note).
     bool empty() const;
+    // Nothing left in the song's reverb, DUB or a FLOU: what they do can change hands without a cut (the chips woken).
+    bool sends_silent() const { return verb_heard_ == 0 && dub_fx_.asleep() && voice_blur_tail_[0] + voice_blur_tail_[1] + voice_blur_tail_[2] == 0; }
     void set_metronome(bool on) { metronome_ = on; }
     void set_octave(int track, int o) { octave_[track] = int8_t(o < -kOctaveMax ? -kOctaveMax : o > kOctaveMax ? kOctaveMax : o); }
     // A track muted (FX + TRK): its steps and pads play nothing. Also recorded on the song's steps (REC): there,
@@ -2886,6 +2889,7 @@ private:
     WideEcho echo_fx_;                                // the song's DELAI: from the middle, wider each repeat
     bool echo_ready_ = false;
     float send_l_[kRingJobs * kJobFrames] = {}, send_r_[kRingJobs * kJobFrames] = {};
+    ChipReverb chip_reverb_;         // the song's, on a chip (chips.hpp); the next, DUB and FLOU below: if it doesn't answer
     HalfReverb reverb_fx_;            // (at 24 kHz: master.hpp)   // the song's; the drums' own (TAILLE, TON on their SON)
     int verb_set_ = -1;          // the settings they were set to last
     volatile uint32_t prof_[kProfCount] = {};
@@ -2894,7 +2898,7 @@ private:
     volatile uint32_t prof_peak_[kProfCount] = {}, prof_blocks_ = 0, prof_peak_reset_ = 0;
     volatile int prof_peak_step_ = -1;
     uint32_t prof_prev_[kProfCount] = {}, prof_peak_seen_ = 0;
-    uint32_t drums_tail_ = 0, verb_tail_ = 0, echo_tail_ = 0;   // frames their tails still sound
+    uint32_t drums_tail_ = 0, verb_tail_ = 0, verb_heard_ = 0, echo_tail_ = 0;   // frames their tails still sound
     MasterFx master_fx_;
     Grinder grinder_;                                 // TRITURE (grind_ring_: what it heard)
     Comb comb_;                                       // GLOBAL PEIGNE (the old BEGAIE's place in the song)
@@ -2905,9 +2909,11 @@ private:
     MixGain mix_gain_[int(kSoundCount) + 2 * int(kTrackCount)];
     chain::Over over_;
     volatile uint8_t place_off_ = 0;
+    ChipDub chip_dub_;
     Dub dub_fx_;                                      // DUB, the tape delay
     int8_t master_hand_[kMasterAll] = {};            // set_master_hand: the knob's value while it is being recorded
     uint32_t master_hand_on_ = 0;
+    ChipBlur chip_blur_[3];
     Blur voice_blur_[3];                              // FLOU, each voice track's own, right after the voice
     uint32_t voice_blur_tail_[3] = {};                // (frames its tail still sounds)
     float voice_blur_amt_[3] = {};                    // (its amount, gliding)

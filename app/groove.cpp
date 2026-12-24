@@ -122,6 +122,11 @@ bool Groove::init() {
     if (!echo_fx_.init()) return false;
     reverb_fx_.init();
     reverb_fx_.set(2.2f, 0.45f);
+    if (!chip_reverb_.init() || !chip_dub_.init()) return false;
+    for (int v = 0; v < 3; v++) if (!chip_blur_[v].init(v)) return false;
+#ifndef __TMS320C6X__
+    chips::start();                                    // (a PC: the same sums, nothing to wake; the unit's: app.cpp, wake_chips)
+#endif
     for (enaga::dsp::Tape &t : lofi_) t.init(0.5f * float(ENAGA_SAMPLE_RATE));   // LOFI's tape at 24 kHz (half the work)
     if (!voice_blur_[0].init() || !voice_blur_[1].init() || !voice_blur_[2].init() || !dub_fx_.init()) return false;
     echo_ready_ = true;
@@ -5491,11 +5496,15 @@ void Groove::mix_voice(int track, uint32_t from, uint32_t n) {
             const float from = flou_now, step = (flou - from) / float(m);   // (the amount glides across the block)
             float g = from;
             for (uint32_t i = 0; i < m; i++) g += step, wet[i] = half[i] * g;
+            const auto blur_voice = [&](float *to) {
+                if (chips::second_ok()) chip_blur_[live_slot].process(wet, to, m);
+                else voice_blur_[live_slot].process(wet, to, m);
+            };
             if (blur_to == 1.0f && blur_from == 1.0f) {
-                voice_blur_[live_slot].process(wet, half, m);
+                blur_voice(half);
             } else {
                 float blur[kRenderFrames / 2 + 1] = {};
-                voice_blur_[live_slot].process(wet, blur, m);
+                blur_voice(blur);
                 easydaw_ramp(blur, m, blur_from, (blur_to - blur_from) / float(m));
                 enaga_add(half, blur, int(m));
             }
@@ -5965,7 +5974,8 @@ void Groove::render_sends(float *left, float *right, uint32_t frames) {
     const float beat = 60.0f / enaga::dsp::clamp(song_tempo(), 40.0f, 300.0f);
     const uint32_t sends_from = cycles();
     if (echo_ready_) {
-        dub_fx_.process(left, right, frames, dub_now(), beat / quick_);   // DUB: its own tape delay, woken by its knob
+        if (chips::second_ok()) chip_dub_.process(left, right, frames, dub_now(), beat / quick_);
+        else dub_fx_.process(left, right, frames, dub_now(), beat / quick_);   // DUB: its own tape delay, woken by its knob
         // Each only while something goes into it, and its tail after (it costs nothing the rest of the time).
         const float echo_s = enaga::dsp::clamp(0.25f * echo_steps(echo_time_) * beat, 0.03f, 2.7f), feedback = 0.45f;
         const bool echo_fed = easydaw_energy2(send_l, send_r, frames) > 0.0f;
@@ -5981,14 +5991,21 @@ void Groove::render_sends(float *left, float *right, uint32_t frames) {
         // tracks but the drums (its settings in GLOBAL); the drums' own (their SON: REV TAILLE, REV TON), only while
         // fed and its tail.
         const int vs = master_value(kMasterVerbSize), vt = master_value(kMasterVerbTone);
-        if (vs * 256 + vt != verb_set_) {
-            verb_set_ = vs * 256 + vt;
-            reverb_fx_.set(2.2f * enaga::dsp::exp2(float(vs - 64) * 0.025f), 0.9f - 0.85f * float(vt) / 127.0f);
+        const int verb_to = vs * 256 + vt + (chips::awake() ? 1 << 16 : 0);   // (told to the chip as well, once it is woken)
+        if (verb_to != verb_set_) {
+            verb_set_ = verb_to;
+            const float decay = 2.2f * enaga::dsp::exp2(float(vs - 64) * 0.025f), damping = 0.9f - 0.85f * float(vt) / 127.0f;
+            reverb_fx_.set(decay, damping);
+            if (chips::awake()) chip_reverb_.set(decay, damping);
         }
-        const bool verb_fed = easydaw_energy2(verb_l, verb_r, frames) > 0.0f;
-        if (verb_fed) verb_tail_ = uint32_t((1.5f + 2.2f * enaga::dsp::exp2(float(vs - 64) * 0.025f)) * float(ENAGA_SAMPLE_RATE));
+        const float verb_in = easydaw_energy2(verb_l, verb_r, frames);
+        if (verb_in > 0.0f) verb_tail_ = uint32_t((1.5f + 2.2f * enaga::dsp::exp2(float(vs - 64) * 0.025f)) * float(ENAGA_SAMPLE_RATE));
+        // (heard: a filter's or a delay's end stays over 0 for a very long time)
+        if (verb_in > 1e-9f * float(frames)) verb_heard_ = verb_tail_;
+        else verb_heard_ = verb_heard_ > frames ? verb_heard_ - frames : 0;
         if (verb_tail_ > 0) {
-            reverb_fx_.process(verb_l, verb_r, left, right, frames, 0.6f);
+            if (chips::reverb_ok()) chip_reverb_.process(verb_l, verb_r, left, right, frames, 0.6f);
+            else reverb_fx_.process(verb_l, verb_r, left, right, frames, 0.6f);
             verb_tail_ = verb_tail_ > frames ? verb_tail_ - frames : 0;
         }
     }
@@ -6030,13 +6047,18 @@ bool Groove::rinse(int step) {
     case 5:
         for (enaga::dsp::Tape &t : lofi_) t.init(0.5f * float(ENAGA_SAMPLE_RATE));
         return true;
-    case 6:
+    case 6: chip_dub_.rinse(); return true;
+    case 7:
+        chip_reverb_.rinse();
+        for (ChipBlur &b : chip_blur_) b.rinse();
+        return true;
+    case 8:
         __builtin_memset(grind_ring_, 0, sizeof grind_ring_);
         grinder_ = Grinder(), master_fx_ = MasterFx(), safety_ = SafetyCut(), color_ = Color(), mastering_ = Mastering();
         return true;
     default:
         comb_ = Comb(), limiter_ = Limiter();
-        drums_tail_ = verb_tail_ = echo_tail_ = 0;
+        drums_tail_ = verb_tail_ = verb_heard_ = echo_tail_ = 0;
         return false;
     }
 }

@@ -127,7 +127,7 @@ struct Register {                                        // (its writes give no 
     void operator=(uint32_t v) const { at = v; }
 };
 inline Register reg(uint32_t a) { return {*reinterpret_cast<volatile uint32_t *>(a)}; }
-constexpr uint32_t kPsc0 = 0x01C10000, kData[2] = {0x01C30000, 0x01C32000}, kControl[2] = {0x01C37000, 0x01C37800}, kCode[2] = {0x01C38000, 0x01C3C000};
+constexpr uint32_t kPsc0 = 0x01C10000, kPsc1 = 0x01E27000, kData[2] = {0x01C30000, 0x01C32000}, kControl[2] = {0x01C37000, 0x01C37800}, kCode[2] = {0x01C38000, 0x01C3C000};
 constexpr uint32_t kShared = 0x80000000, kVerbRing = kShared + 0x10000, kTape = kShared + 0x8000, kCurve = kShared + 0x9800;
 constexpr uint32_t kWriteBack = 0x01844010, kDrop = 0x01844018;
 constexpr uint32_t kPatience = 3 * 372000;              // 3 ms (a slot of the reverb takes 1.1)
@@ -437,6 +437,10 @@ bool start() {
     reg(kPsc0 + 0xA00 + 4 * 13) = (reg(kPsc0 + 0xA00 + 4 * 13) & ~0x1Fu) | 3;
     reg(kPsc0 + 0x120) = 1;
     for (uint32_t from = clock_now(); (reg(kPsc0 + 0x800 + 4 * 13) & 0x1F) != 3;) if (clock_now() - from > kPatience) return false;
+    // The shared RAM: on since the reset (PSC1 31) and answering, or neither chip is used.
+    if ((reg(kPsc1 + 0x800 + 4 * 31) & 0x3F) != 3) return false;
+    for (uint32_t i = 0; i < 0x18000; i += 0x7FFC) reg(kTape + i) = ~i;
+    for (uint32_t i = 0; i < 0x18000; i += 0x7FFC) if (reg(kTape + i) != ~i) return false;
     reg(kControl[0]) = 0, reg(kControl[1]) = 0;
     for (uint32_t i = 0; i < sizeof chip_reverb_code / 4; i++) reg(kCode[0] + 4 * i) = chip_reverb_code[i];
     for (uint32_t i = 0; i < sizeof chip_dub_flou_code / 4; i++) reg(kCode[1] + 4 * i) = chip_dub_flou_code[i];

@@ -4810,6 +4810,11 @@ static __attribute__((noinline)) void filter_jump(float *mono, float *right, uin
     }
 }
 
+// BALAYE: 15 ms in its middle (a tick), 0.25 s at either end (simon: a bass attacks, it is no pad).
+EASYDAW_SMALL_CODE float Groove::sweep_seconds(int sweep) {
+    return 0.015f * enaga::dsp::exp2(4.06f / float(kSoundMax) * float(sweep < 0 ? -sweep : sweep));
+}
+
 // WAH (the bass's, PISTE C1): a singing filter (low-pass + its band) that each note opens high and sweeps down (BALAYE: how long),
 // after the instrument, so every bass has it (the 8 BITS too: they have no filter of their own).
 EASYDAW_SMALL_CODE void Groove::bass_wah(int track, float *mono, uint32_t n, bool half) {
@@ -4822,6 +4827,7 @@ EASYDAW_SMALL_CODE void Groove::bass_wah(int track, float *mono, uint32_t n, boo
     const float to = amount(track, 0, kFx2, played_step_[track][0]), was = s.wah;
     s.wah += (to - s.wah) * quick;
     if ((to == 0.0f && s.wah < 0.002f && s.wah > -0.002f) || s.wah * was < 0.0f) s.wah = 0.0f;   // (from a side to the other: through nothing)
+    s.wah_open += ((s.wah < 0.0f ? -s.wah : s.wah) - s.wah_open) * eased(0.1f, half ? 2 * n : n);   // (the bass's own filter: slower, its steps unheard)
     // Each note opens it in about 5 ms, not at once: 3.6 octaves in one sample on a filter that sings was a click,
     // loudest on a note glided to, its sound going on under it (simon).
     if (note_starts_[m] != s.wah_seen) s.wah_seen = note_starts_[m], s.wah_rising = true;
@@ -4836,15 +4842,14 @@ EASYDAW_SMALL_CODE void Groove::bass_wah(int track, float *mono, uint32_t n, boo
         const bool up = s.wah > 0.0f || (s.wah == 0.0f && was > 0.0f);
         const float hz = up ? 300.0f * enaga::dsp::exp2(3.6f * away) : 1400.0f * enaga::dsp::exp2(-3.4f * away);   // 300 Hz to 3.6 kHz; 1.4 kHz to 130 Hz
         const float g = enaga::dsp::tan_pi(hz / rate), from = s.wah_g > 0.0f ? s.wah_g : g;
+        if (s.wah_g == 0.0f && n > 0) s.w2 = mono[0];   // (starting afresh: from where the sound is, not from 0)
         float w[2] = {s.w1, s.w2};
         easydaw_wah(mono, n, w, from, g, was < 0.0f ? -was : was, s.wah < 0.0f ? -s.wah : s.wah);   // (loops.ti.c: cutoff and mix glide across the block)
         s.w1 = w[0], s.w2 = w[1], s.wah_g = g;
     }
     if (s.wah == 0.0f) s.w1 = s.w2 = s.wah_g = 0.0f, s.wah_way = sweep < 0 ? -1.0f : 1.0f;   // (nothing heard: it starts afresh)
     if (!s.wah_rising) {
-        const float far = float(sweep < 0 ? -sweep : sweep) * (1.0f / float(kSoundMax));
-        const float sweep_s = 0.08f * enaga::dsp::exp2(far + 2.0f * far * far);   // BALAYE: 80 ms .. 0.6 s (0.16 s halfway)
-        s.wah_env *= enaga::dsp::exp2(-float(n) / (sweep_s * rate));
+        s.wah_env *= enaga::dsp::exp2(-1.4427f * float(n) / (sweep_seconds(sweep) * rate));
     }
 }
 
@@ -5280,10 +5285,11 @@ EASYDAW_SMALL_CODE void Groove::bass_settings(int track) {
     // The voice's own filter, 240 Hz as made (FILTRE: the track's analog one, after the bass). BRILLANT opens it, 3.5 octaves at most,
     // and SYNC 2: behind it neither was heard on BASSE (simon). The tuba's follows its breath.
     const float sync = float(synth_now(track, 0, 0)) * (1.0f / float(kSoundMax));
-    bass.set_cutoff(kMadeFilter[kBass] + (instrument_[track] == 5 ? 0.0f : 0.7f * mod_now(track, 0) + 0.4f * sync));
+    // WAH opens it too: at 240 Hz it left the WAH, after it, nothing to sing on until it was down (simon: not much happens).
+    bass.set_cutoff(kMadeFilter[kBass] + (instrument_[track] == 5 ? 0.0f : 0.7f * mod_now(track, 0) + 0.4f * sync + 0.6f * strip_state_[track].wah_open));
     bass.set_drive(amount(track, 0, kFx1, at));
     bass.set_shape(0.045f * enaga::dsp::exp2(float(son(track, 1) - 5) * 0.6f),     // GLISSE
-                   0.16f,                                            // (the voice's own WAH, off below)
+                   0.16f,                                            // (the voice's own, as made: the WAH is in the track's stage)
                    float(son(track, 2)) * 0.2f);                                    // CLAQUE
     bass.set_wah(0.0f);                               // (WAH: in the track's stage now, strip_sound, heard on every bass)
     bass.set_synth(mod_now(track, 1), mod_now(track, 3), mod_now(track, 4),   // SUB ATTAQUE RELACHE

@@ -171,6 +171,9 @@ void every_check(Checks &t) {
         t.below("WAH: no click from a side to the other", sharp[1], 0.003);
         Groove g;
         g.init();
+        t.near("BALAYE: 15 ms in its middle", Groove::sweep_seconds(0), 0.015, 0.0005);
+        t.near("BALAYE: 0.25 s at the end, the same to the left", Groove::sweep_seconds(-kSoundMax), Groove::sweep_seconds(kSoundMax), 1e-6);
+        t.near("BALAYE: 0.25 s at the end", Groove::sweep_seconds(kSoundMax), 0.25, 0.005);
         t.check("BALAYE starts in its middle", Groove::unfold(g.synth_get(kBass, 0, 3)) == 0 && g.param(kBass, 0, kFx2) == 0);
         g.set_param(kBass, 0, kFx2, -90), g.set_synth(kBass, 0, 3, Groove::unfold(-50)), g.set_param(kPad, 0, kFx2, -90);
         g.record_movement(kBass, 0, kFx2, 3, -70);

@@ -876,6 +876,7 @@ public:
     // shorter: 127 the middle, 0 the longest; to the left -1 to -127, longer and longer. unfold: as the knob has it, or back.
     bool wah_sweep(int track, int k) const { return k == 3 && melodic_slot(track) >= 0 && kind(track) == kBass && !chip(track); }
     static constexpr int unfold(int v) { return v < 0 ? v : kSoundMax - v; }
+    static float sweep_seconds(int sweep);              // BALAYE, as unfold gives it: the time WAH falls by e
     int param_min(int track, int p) const { return p == kFx2 && melodic_slot(track) >= 0 && kind(track) == kBass ? -kAmountMax : kParamMin[p]; }
     int synth_min(int track, int k) const { return track == kDrums && k >= 0 && k < kDrumSynth ? kSynthMin[k] : wah_sweep(track, k) ? -kSoundMax : 0; }
     int synth_max(int track, int k) const { return track == kDrums && k >= 0 && k < kDrumSynth ? kSynthMax[k] : kSoundMax; }
@@ -2353,7 +2354,7 @@ private:
         float on = 0.0f, steep_was = 0.0f, wb2_was = 0.0f;            // the filter heard (1) or left out, wide open (0): faded over a block
         float freq = 1.0f, reso = 0.0f, wl = 1.0f, wb = 0.0f, wh = 0.0f, side_l = 0.0f, side_r = 0.0f, lofi = 0.0f, lofi_was = 0.0f;
         float s3 = 0.0f, s4 = 0.0f, steep = 0.0f;     // the 24 dB second stage, its share (gliding)
-        float wah = 0.0f, wah_way = 1.0f, wah_env = 0.0f, w1 = 0.0f, w2 = 0.0f, wah_g = 0.0f;   // the bass's WAH: its mix, its sweep (up to 1 as a note starts), its band-pass, its last cutoff (0: none)
+        float wah = 0.0f, wah_open = 0.0f, wah_way = 1.0f, wah_env = 0.0f, w1 = 0.0f, w2 = 0.0f, wah_g = 0.0f;   // the bass's WAH: its mix, its sweep (up to 1 as a note starts), its band-pass, its last cutoff (0: none)
         uint32_t wah_seen = 0;
         bool wah_rising = false;
         float lofi_set = -1.0f;                       // (the tape as set last: LOFI's amount)

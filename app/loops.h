@@ -141,6 +141,22 @@ void easydaw_flute(const float *amp, float *x, uint32_t n, easydaw_tube *t);
 void easydaw_clarinet(const float *amp, float *x, uint32_t n, easydaw_tube *t);
 void easydaw_reed(const float *amp, float *x, uint32_t n, easydaw_tube *t);   // oboe, sax
 
+// The oboe and the clarinet: a reed that beats at the note's own pace (an oscillator) inside the tube's loop. It lets the
+// breath in while it is open, less when the tube pushes back, so the sound always settles on the same swing, in tune.
+typedef struct {
+    float *bore;
+    uint32_t at, seed, bi;
+    float bf;                       // the tube: read bi samples back, between two
+    float p, dt;                    // the reed's turn
+    float inv, dinv, soft;          // 1 / half its opening (gliding), how much the tube's pressure opens it
+    float push, air, hiss;          // the breath, its noise (through the reed), the noise beside it
+    float keep, loss;               // the tube: what comes back (negative: closed at the reed, odd harmonics), its low-pass
+    float skew;                     // it shuts faster than it opens (0 to 1)
+    float edge;                     // the highs a tube throws out better
+    float refl, dci, dco, wind, last;   // state: the loss, the loop's DC trap, the noise's low-pass, the sample before
+} easydaw_beat;
+void easydaw_reed_beat(const float *amp, float *x, uint32_t n, easydaw_beat *t);
+
 // An envelope's stage written to o: a = min(a mul + add, 1). The new a.
 float easydaw_env_curve(float *o, uint32_t n, float a, float mul, float add);
 // The organ: a sine turned by rotation (r q: cos and sin of dt) and its 2nd, 3rd and 4th harmonics. state: s c.

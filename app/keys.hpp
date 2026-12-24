@@ -224,6 +224,17 @@ private:
     uint32_t envelope(float *amp, uint32_t frames);
     void blow(const float *amp, float *x, uint32_t n, float dt);
     void play(float *x, uint32_t n, float dt);
+    // The oboe, the clarinet: a reed beating in the tube (loops.ti.c). Each note its own breath, reed and tongue (drawn when it
+    // starts), the breath never quite still.
+    void beat(const float *amp, float *x, uint32_t n, float dt);
+    bool beats() const { return bore_ && instrument_ >= kClarinet && instrument_ <= kSax; }
+    bool tied_ = false;
+public:
+    void set_tied(bool on) { tied_ = on; }
+    bool singing() const { return stage_ != kIdle && amp_ > 0.25f && age_ > 0.06f; }   // (the next note is slurred to it: no tongue)
+private:
+    float own_[4] = {};                        // this note's: breath, reed, tongue, tuning (-1 to 1)
+    float wander_ = 0.0f, inv_ = 0.0f, dci_ = 0.0f, dco_ = 0.0f, wind_ = 0.0f, last_ = 0.0f, growl_ = 0.0f;
 };
 
 }  // namespace easydaw

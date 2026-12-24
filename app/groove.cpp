@@ -3038,7 +3038,12 @@ EASYDAW_STEP_CODE void Groove::start_key(int track, int row, int page, float vel
         pads_[m][voice].set_breath(mod_of(track, 8, step)), winds_[m][voice].set_breath(mod_of(track, 8, step));
         if (model == kPadChip) pads_[m][voice].start_chip(&chip_set_[m], hz, velocity, gate);   // 8B NAPPE (chip.hpp)
         else if (model == kPadPad) pads_[m][voice].start(hz, velocity, gate, filter, 1.0f, a, b);
-        else winds_[m][voice].start(kPadWinds[model], hz, velocity, gate, filter, 1.0f, b, a);
+        else {
+            bool tied = false;
+            for (int v = 0; v < kKeyVoices; v++) tied = tied || (v != voice && winds_[m][v].singing());
+            winds_[m][voice].set_tied(tied);
+            winds_[m][voice].start(kPadWinds[model], hz, velocity, gate, filter, 1.0f, b, a);
+        }
     } else {
         pianos_[m][voice].set_chip(&chip_set_[m]);                                  // (8B PIANO: its own knobs, chip.hpp)
         pianos_[m][voice].set_touch(mod_of(track, 3, step), mod_of(track, 5, step));      // ATTAQUE, INHARMONIE

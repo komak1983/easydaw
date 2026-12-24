@@ -830,6 +830,53 @@ void easydaw_reed(const float *restrict amp, float *restrict x, uint32_t n, easy
     else reed_near(amp, x, n, t);
 }
 
+#define BEAT_LOOP(READ)                                                                                                 \
+    for (uint32_t i = 0; i < n; i++) {                                                                                  \
+        seed = seed * 1664525u + 1013904223u;                                                                           \
+        wind += 0.35f * ((float)((int32_t)(seed >> 8) - (1 << 23)) * (1.0f / (float)(1 << 23)) - wind);                 \
+        const float b0 = READ[(at - bi - 1) & 2047u], b1 = READ[(at - bi) & 2047u], back = b0 + (b1 - b0) * bf;         \
+        refl += loss * (back - refl);                                                                                   \
+        dco = refl - dci + 0.995f * dco;                                                                                \
+        dci = refl;                                                                                                     \
+        const float q = (p - 0.5f) * inv, h0 = 1.0f - q * q + soft * dco, h1 = h0 > 0.0f ? h0 : 0.0f;                   \
+        const float h = h1 < 1.2f ? h1 : 1.2f, open = h * (1.0f + skew * q);                                                            \
+        const float e = amp[i], in = open * (e * (push + air * wind)- load * dco);                                       \
+        const float w = keep * dco + in;                                                                                \
+        bore[at] = w;                                                                                                   \
+        at = (at + 1) & 2047u;                                                                                          \
+        x[i] = w + edge * (w - last) + hiss * e * wind; last = w;                                                                                  \
+        inv += dinv;                                                                                                    \
+        p += dt;                                                                                                        \
+        p -= p >= 1.0f ? 1.0f : 0.0f;                                                                                   \
+    }
+
+#define BEAT_IN                                                                                                         \
+    float *restrict const bore = t->bore;                                                                               \
+    uint32_t at = t->at, seed = t->seed;                                                                                \
+    const uint32_t bi = t->bi;                                                                                          \
+    const float bf = t->bf, dt = t->dt, dinv = t->dinv, soft = t->soft, push = t->push, air = t->air, hiss = t->hiss;   \
+    const float keep = t->keep, loss = t->loss, load = 0.3f * keep;                                                                       \
+    const float edge = t->edge, skew = t->skew; float last = t->last, p = t->p, inv = t->inv, refl = t->refl, dci = t->dci, dco = t->dco, wind = t->wind;
+#define BEAT_OUT t->last = last, t->at = at, t->seed = seed, t->p = p, t->inv = inv, t->refl = refl, t->dci = dci, t->dco = dco, t->wind = wind;
+
+static void beat_far(const float *restrict amp, float *restrict x, uint32_t n, easydaw_beat *restrict t) {
+    BEAT_IN
+    const float *restrict const rbore = bore;
+    BEAT_LOOP(rbore)
+    BEAT_OUT
+}
+
+static void beat_near(const float *restrict amp, float *restrict x, uint32_t n, easydaw_beat *restrict t) {
+    BEAT_IN
+    BEAT_LOOP(bore)
+    BEAT_OUT
+}
+
+void easydaw_reed_beat(const float *restrict amp, float *restrict x, uint32_t n, easydaw_beat *restrict t) {
+    if (t->bi >= FAR_ENOUGH + 8u) beat_far(amp, x, n, t);
+    else beat_near(amp, x, n, t);
+}
+
 float easydaw_env_curve(float *restrict o, uint32_t n, float a, float mul, float add) {
     for (uint32_t i = 0; i < n; i++) {
         a = a * mul + add;

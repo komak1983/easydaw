@@ -23,11 +23,11 @@
         for (const char c : {' ', 'X', char('0' + by / 100), '.', char('0' + by / 10 % 10), char('0' + by % 10)}) out[n++] = c;
         out[n] = 0;
     }
-    // A notch a semitone, so that what is laid over is in tune; a little more turned fast.
+    // A notch a semitone, so that what is laid over is in tune; three only when the knob is spun flat out.
     void tape_speed_turn(int delta, const char *name) {
         const int k = Groove::kTapeSpeed, m = step_held_ >= 0 ? groove_.strip_movement(track_, k, step_held_) : kNoMovement;
         const int was = m != kNoMovement ? m : groove_.master_playhead() >= 0 && recording_ ? groove_.strip_now(track_, k) : groove_.strip_get(track_, k);
-        const int far = Groove::kTapeFar, to = was + delta * (fast_ >= 12 ? 3 : fast_ >= 6 ? 2 : 1);
+        const int far = Groove::kTapeFar, to = was + delta;
         strip_value_turn(k, (to < -far ? -far : to > far ? far : to) - was, name);
     }
 

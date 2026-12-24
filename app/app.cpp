@@ -2011,7 +2011,7 @@ public:
         } else if (clock_target(t)) {
             clock_turn(t, clock_ms_[t - kClockOutT] + delta);   // (a notch, a ms)
         } else if (t >= kStripT) {
-            strip_turn(strip_k(t), scratch_target(t) ? delta * 3 : delta * accel(kSoundMax), target_name(t));   // (SCRATCH: the hand's own place, never faster than it)
+            strip_turn(strip_k(t), scratch_target(t) ? delta * 3 : tape_speed(t) ? delta * (full_ ? 3 : 1) : delta * accel(kSoundMax), target_name(t));   // (SCRATCH: the hand's own place, never faster than it)
         } else if (t >= kModT) {
             synth_turn(track_, t - kModT, delta * accel(kSoundMax), target_name(t));
         } else if (t >= kSynthT) {

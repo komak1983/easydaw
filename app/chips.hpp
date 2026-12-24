@@ -19,6 +19,8 @@ constexpr uint32_t kSlots = 8, kSlot = 64, kLate = 2 * kSlot, kBlurLate = 4 * kS
 // The programs in place and started, then each tried on a click and its answer compared with the same sums done here.
 bool start();
 void stop();                                             // the app left: both held
+bool awake();
+void give(bool reverb, bool second);
 bool reverb_ok();
 bool second_ok();                                        // (DUB and FLOU)
 // For the journal: what start() found, the times a job was waited for, the longest wait (cycles), 0 or the effect that didn't answer.

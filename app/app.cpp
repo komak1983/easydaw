@@ -5906,7 +5906,32 @@ public:
         }
     }
 
+    // ESSAI: the app opens without the chips, then they are woken, a stage every 2.5 s, its name on the screen before.
+    int trial_ = 0;
+    uint32_t trial_drawn_ = 0;
+    bool trial_ok_ = true;
+    static constexpr const char *kTrial[] = {"1 OUVERTE SANS PUCES", "2 REVEIL DES PUCES", "3 REVERB SUR PUCE", "4 DUB FLOU SUR PUCE", "5 LIRE LA CARTE", "6 PUCES: C'EST BON"};
+    void chip_trial() {
+        if (trial_ >= 6 || trial_drawn_ < 50) return;
+        trial_drawn_ = 0;
+        if (trial_ == 0) { trial_ok_ = load_waking() != 1; if (trial_ok_) save_waking(1); trial_ok_ = trial_ok_ && load_waking() == 1; }
+        if (trial_ == 1 && trial_ok_) trial_ok_ = chips::start(), chips::give(false, false);
+        if (trial_ == 2 && trial_ok_) chips::give(true, false);
+        if (trial_ == 3 && trial_ok_) chips::give(true, true);
+        if (trial_ == 4) for (int i = 0; i < 20; i++) { load_language(); render_pending(); }
+        if (trial_ == 5 && trial_ok_) save_waking(0);
+        trial_++;
+    }
+    void draw_trial(enaga::Canvas &canvas) {
+        if (trial_ >= 6) return;
+        trial_drawn_++;
+        canvas.rect(0, 50, 128, 26, 0);
+        canvas.frame(0, 50, 128, 26, 15);
+        canvas.text(4, 54, kTrial[trial_], 15);
+        canvas.text(4, 65, trial_ok_ ? "ATTENDS" : "PUCES PAS ALLUMEES", 10);
+    }
     void update(uint32_t ms) override {
+        chip_trial();
         take_note();
         if (length_turned_ && step_held_ < 0 && now_ - length_at_ > 700) grow_for_length();   // (the note chosen with < >: the knob at rest)
         if (stopped_outside_ && !song_clock_.running()) stopped_outside_ = false, keep_stopped(true);   // (as STOP does)
@@ -6066,6 +6091,7 @@ public:
             canvas.rect(0, 112, 128, 14, 15);
             say(canvas, 16, 116, "PILES FAIBLES !", 0);
         }
+        draw_trial(canvas);
     }
     // A STEP held (simon): the grid stays, so FORCE (brightness), DUREE (width, tail) and the octave are seen changing on
     // the note; the step held framed, and under the grid what A-D do: the note's three and D, the bar turned.

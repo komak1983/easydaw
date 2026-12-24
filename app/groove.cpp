@@ -121,8 +121,7 @@ bool Groove::init() {
     reverb_fx_.set(2.2f, 0.45f);
     if (!chip_reverb_.init() || !chip_dub_.init()) return false;
     for (int v = 0; v < 3; v++) if (!chip_blur_[v].init(v)) return false;
-    chips::start();                                    // (one that doesn't answer: the effects below in its place)
-    chip_reverb_.set(2.2f, 0.45f);
+    // (ESSAI: the chips are woken by the app once it is open, app.cpp chip_trial)
     for (enaga::dsp::Tape &t : lofi_) t.init(0.5f * float(ENAGA_SAMPLE_RATE));   // LOFI's tape at 24 kHz (half the work)
     if (!voice_blur_[0].init() || !voice_blur_[1].init() || !voice_blur_[2].init() || !dub_fx_.init()) return false;
     echo_ready_ = true;
@@ -5384,7 +5383,8 @@ void Groove::render_sends(float *left, float *right, uint32_t frames) {
         if (vs * 256 + vt != verb_set_) {
             verb_set_ = vs * 256 + vt;
             const float decay = 2.2f * enaga::dsp::exp2(float(vs - 64) * 0.025f), damping = 0.9f - 0.85f * float(vt) / 127.0f;
-            reverb_fx_.set(decay, damping), chip_reverb_.set(decay, damping);
+            reverb_fx_.set(decay, damping);
+            if (chips::awake()) chip_reverb_.set(decay, damping);
         }
         const bool verb_fed = easydaw_energy2(verb_l, verb_r, frames) > 0.0f;
         if (verb_fed) verb_tail_ = uint32_t((1.5f + 2.2f * enaga::dsp::exp2(float(vs - 64) * 0.025f)) * float(ENAGA_SAMPLE_RATE));

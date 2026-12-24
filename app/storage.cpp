@@ -40,6 +40,7 @@ void data_path(const char *name, char *out, uint32_t max) { slot_path(g_slot, na
 
 constexpr const char *kLastSlotFile = "MORCEAU.BIN";
 constexpr const char *kLanguageFile = "LANGUE.BIN";
+constexpr const char *kWakingFile = "PUCES.BIN";   // 1: the chips are being woken; left so by a unit that froze
 constexpr const char *kBandFile = "AIDE.BIN";   // the help band (F3): 1 on
 constexpr const char *kClockFile = "HORLOGE.BIN";   // HORLOGE OUT, IN: a signed byte each, ms
 constexpr const char *kFavouritesFile = "FAVORIS.BIN";   // each song's icon (MORCEAUX, VALUE): 0 none
@@ -285,6 +286,20 @@ int load_last_slot() {
     return b < kSlots ? b : 0;
 }
 
+void save_waking(int on) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, kWakingFile, path, sizeof path);
+    const uint8_t b = uint8_t(on);
+    enaga::files::make_folder(enaga::files::data_folder());
+    enaga::files::save(path, &b, 1);
+}
+int load_waking() {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, kWakingFile, path, sizeof path);
+    uint8_t b = 0;
+    if (enaga::files::read_all(path, &b, 1) != 1) return -1;
+    return b == 1 ? 1 : 0;
+}
 void save_language(int language) {
     char path[ENAGA_FILE_PATH_MAX + 1];
     slot_path(0, kLanguageFile, path, sizeof path);

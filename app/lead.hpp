@@ -2,12 +2,12 @@
 // the clock and the sound, to play live with other machines).
 //
 // Enaga sends its MIDI clock and SYNC pulses as its own clock reaches each tick, and follows an outside clock the same way.
-// The sound of a tick leaves 16 ms after audio() is given it (the ring of app/ahead.hpp, the steps' lead, the block
-// being played): an EasyDAW that followed Enaga's ticks was 16 ms behind the machines it leads, and 17 behind the one it
+// The sound of a tick leaves 21 ms after audio() is given it (the ring of app/ahead.hpp, the steps' lead, the block
+// being played): an EasyDAW that followed Enaga's ticks was 21 ms behind the machines it leads, and 22 behind the one it
 // follows. So the steps follow this clock instead, that much ahead of Enaga's:
 //   CLOCK SRC INT   PLAY starts this clock at once, and Enaga's (START, the first clock and pulse) as the first step is
 //                   heard. The sound comes no later than before.
-//   MIDI, SYNC      the first step can't be known before it comes: heard 17 ms late, as before. Then this clock runs up to a
+//   MIDI, SYNC      the first step can't be known before it comes: heard 22 ms late. Then this clock runs up to a
 //                   quarter faster until it has its lead, before the second 16th.
 // HORLOGE OUT and HORLOGE IN (MIDI D) add to it: a machine that takes 10 ms to answer is sent its clock 10 ms early.
 // Turned while playing, this clock glides to its new place.

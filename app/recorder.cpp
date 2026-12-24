@@ -1,5 +1,7 @@
 #include "recorder.hpp"
 
+#include "loops.h"
+
 namespace easydaw {
 
 namespace {
@@ -84,21 +86,11 @@ bool Recorder::init() {
 // The built-in microphone hears the case: the hand's rumble, below any voice, most of what was left between the words
 // (simon's take: two thirds of its noise). Off from 70 Hz down, 12 dB an octave.
 inline void Recorder::cut_rumble(float *x, uint32_t frames) {
-    constexpr float b = 0.993541f, a1 = -1.987041f, a2 = 0.987124f;
-    float z1 = rumble_[0], z2 = rumble_[1];
-    for (uint32_t i = 0; i < frames; i++) {
-        const float v = b * x[i], y = v + z1;
-        z1 = z2 - 2.0f * v - a1 * y;
-        z2 = v - a2 * y;
-        x[i] = y;
-    }
-    rumble_[0] = z1, rumble_[1] = z2;
+    easydaw_rumble(x, frames, rumble_);        // (loops.ti.c)
 }
 
 inline void Recorder::hear_room(const float *x, uint32_t frames) {
-    float sum = 0.0f;
-    for (uint32_t i = 0; i < frames; i++) sum += x[i] * x[i];
-    room_sum_ += sum, room_count_ += frames;
+    room_sum_ += easydaw_energy(x, frames), room_count_ += frames;
     if (room_count_ < 4800) return;
     const float now = room_sum_ / float(room_count_), was = room_;
     room_sum_ = 0.0f, room_count_ = 0;
@@ -183,6 +175,10 @@ inline void Recorder::take_in(const float *in, uint32_t frames) {
         meter(peak, 0.9995f);                          // (a clipped peak shown about 0.2 s after the last)
         return;
     }
+    if (state_ != kWaiting && state_ != kRecording) {  // (nothing asked: only its level, for the screen)
+        meter(easydaw_furthest(in, frames), 1.0f);
+        return;
+    }
     for (uint32_t i = 0; i < frames; i++) {
         const float x = in[i];
         const float m = magnitude(x);
@@ -216,7 +212,7 @@ void Recorder::process(const float *in, uint32_t frames) {
     float one[kMost];
     for (; frames > 0;) {                      // (one job: once round)
         const uint32_t n = frames < kMost ? frames : kMost;
-        for (uint32_t i = 0; i < n; i++) one[i] = 0.5f * (in[2 * i] + in[2 * i + 1]);
+        easydaw_mono_in(in, one, n);
         if (no_rumble_) cut_rumble(one, n);    // (always: settled when a take begins)
         hear_room(one, n);
         take_in(one, n);

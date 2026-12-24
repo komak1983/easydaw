@@ -2159,3 +2159,45 @@ uint32_t easydaw_tape_hiss(float *restrict l, float *restrict r, uint32_t n, uin
     }
     return x;
 }
+
+// ---- What runs at every job, whatever plays: the microphone in, the sound out ----
+
+// The microphone's two sides as one.
+void easydaw_mono_in(const float *restrict in, float *restrict one, uint32_t n) {
+    for (uint32_t i = 0; i < n; i++) one[i] = 0.5f * (in[2 * i] + in[2 * i + 1]);
+}
+// The hand's rumble cut (Recorder::cut_rumble: a high-pass at 70 Hz). z: its two memories.
+void easydaw_rumble(float *restrict x, uint32_t n, float *restrict z) {
+    const float b = 0.993541f, a1 = -1.987041f, a2 = 0.987124f;
+    float z1 = z[0], z2 = z[1];
+    for (uint32_t i = 0; i < n; i++) {
+        const float v = b * x[i], y = v + z1;
+        z1 = z2 - 2.0f * v - a1 * y;
+        z2 = v - a2 * y;
+        x[i] = y;
+    }
+    z[0] = z1, z[1] = z2;
+}
+// The furthest from 0.
+float easydaw_furthest(const float *restrict x, uint32_t n) {
+    float most = 0.0f;
+    for (uint32_t i = 0; i < n; i++) {
+        const float m = enaga_abs(x[i]);
+        most = m > most ? m : most;
+    }
+    return most;
+}
+// The input's words, as the DMA left them, into frames; l, r: which word of each two is which side.
+void easydaw_mic_words(const int32_t *restrict x, float *restrict out, uint32_t n, int32_t l, int32_t r, float scale) {
+    for (uint32_t i = 0; i < n; i++) {
+        out[2 * i] = (float)x[2 * i + l] * scale;
+        out[2 * i + 1] = (float)x[2 * i + r] * scale;
+    }
+}
+// Left and right into frames, never past 1 (Enaga's soft clip).
+void easydaw_sound_out(const float *restrict left, const float *restrict right, float *restrict out, uint32_t n) {
+    for (uint32_t i = 0; i < n; i++) {
+        out[2 * i] = enaga_soft_clip(left[i]);
+        out[2 * i + 1] = enaga_soft_clip(right[i]);
+    }
+}

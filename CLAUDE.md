@@ -121,8 +121,8 @@ tests on the device; replies to them are short and in simple French.
 - Jobs are 128 frames, two of Enaga's blocks (`kJobFrames`; `kRenderFrames` 256 is the most a track computes at once), 4 blocks ahead (5.3 ms), cut in `kJobParts` parts (`Groove::render_part`) that
   `audio()` can spread over its calls. Whatever moves per block takes its length: `eased(k, frames)`; host tests `groove_long`, `ahead`.
   No clicks up to 85 % sustained (emulator). The guard (`lean`) takes tails and the voices' FLOU only, never a held note.
-- Two chains (`docs/DEVELOPERS.md`): steps are sequenced 3 jobs before they are heard (`Groove::kLeadJobs`); a track neither open nor just played
-  is computed two jobs at once in free time (`Groove::work_ahead`), the open one (`set_live_track`) when due, its pads undelayed. A note goes through
+- Two chains (`docs/DEVELOPERS.md`): steps are sequenced 5 jobs before they are heard (`Groove::kLeadJobs`); a track neither open nor just played
+  is computed four jobs in a row in free time (`Groove::work_ahead`; one that ducks up to POMPE, then `finish`), the open one (`set_live_track`) when due, its pads undelayed. A note goes through
   `start()`/`play_filed`, a track's per-job state through `compute(t, at, frames)`, an automation through `cols_`; host test `chains`.
 - The steps follow `song_clock_` (`app/lead.hpp`), ahead of Enaga's clock by the sound's delay, so that MIDI clock and SYNC meet the sound: start, stop and read
   that one, never `enaga::clock` (but `tempo()`, `set_tempo()`). A longer ring or lead: `kLeadBlocks`, `kFollowFrames` change with it (host test `lead`).

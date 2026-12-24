@@ -2001,7 +2001,7 @@ private:
     void play_filed(int track, uint32_t at);
     bool has_filed(int track, uint32_t at) const;
     // The two chains (simon, 22 Dec: the track open and the master first, the others in the time left, "lazy"). The steps
-    // are sequenced kLeadJobs jobs before they are heard: a track nobody touches computes two jobs at once (half the code and
+    // are sequenced kLeadJobs jobs before they are heard: a track nobody touches computes two jobs at once, twice in a row (a quarter of the code and
     // data read again: the cache), well before they are due (work_ahead), into a ring of kRingJobs jobs; the track open, or one
     // played a moment ago, its job when it is due, its pads as quick as ever. One not ready in time: the same.
     static constexpr uint32_t kJobHalves = kJobFrames / kHalfFrames, kRingJobs = kLeadJobs + 1;

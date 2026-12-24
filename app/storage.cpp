@@ -167,8 +167,9 @@ bool shelf_write() {
 }
 
 namespace {
-void chain_path(int which, char *out, uint32_t max) {
-    char name[13] = "S01/SONG.BIN";
+void chain_path(int which, char *out, uint32_t max, bool tracks = false) {
+    char name[14] = "S01/SONG.BIN";
+    if (tracks) __builtin_memcpy(name + 4, "AUTOS.BIN", 10);
     name[1] = char('0' + (which + 1) / 10), name[2] = char('0' + (which + 1) % 10);
     slot_path(0, which == kChains ? "SONGJ.BIN" : name, out, max);
 }
@@ -194,6 +195,18 @@ bool load_old_chain(int which, void *data, uint32_t bytes) {
     char path[ENAGA_FILE_PATH_MAX + 1];
     slot_path(0, name, path, sizeof path);
     return which < 4 && enaga::files::read_all(path, data, bytes) == int32_t(bytes);
+}
+bool save_chain_tracks(int which, const void *data, uint32_t bytes) {
+    if (which < 0 || which >= kChains) return true;
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    chain_path(which, path, sizeof path, true);
+    make_chain_folder(which);
+    return enaga::files::save(path, data, bytes) >= 0;
+}
+bool load_chain_tracks(int which, void *data, uint32_t bytes) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    chain_path(which, path, sizeof path, true);
+    return which >= 0 && which < kChains && enaga::files::read_all(path, data, bytes) == int32_t(bytes);
 }
 bool chain_there(int which) {
     char path[ENAGA_FILE_PATH_MAX + 1];

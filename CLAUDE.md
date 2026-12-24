@@ -16,6 +16,8 @@ tests on the device; replies to them are short and in simple French.
   The child's (`app/simple.inc`, `app/simple_song.inc`: the same engine, places, MORCEAU and FOIS only) in `SONGJ.BIN`. A new per-song state outside `Groove` goes in `Desk` (`set_down`, `take_up`); a new file of a song goes through the shelf (`read_slot_bytes`).
   Each of the 16 songs has its own 16 morceaux (simon: apart from the 64; one thing wherever it is changed): slots `kChainFirst` on, folders `S01/M01` to `S16/M16`, `S01/SONG.BIN`, names in `SONGS.BIN`; `slot_number()` is
   what the screen shows, `own_place()` what a place keeps. One from elsewhere is copied in (`bring`), as are those of a song of the first version (SONGA to SONGD, `bring_old`). TRK while it plays: `chain_live_`, the song goes on; OK: it goes round.
+  Its automations on two levels (simon): each track's A-D over a place (`chain::Tracks`, `S01/AUTOS.BIN`; F7, TRK: `lane_track_`) go over the morceau's setting in the engine
+  (`Groove::song_lines`: into `col_`, or `song_v_` for what is read with the notes), never written in it; a setting turned in the morceau takes the line away there (`hand_over_line`).
 - `app/names.inc`: the songs' names (F4 is a list; VALUE pushed) and the takes', one keyboard for both: 16 STEP and 15 pads = 26 letters and 5 drawings (`kFavouriteIcons`;
   the children's cards have 16, `kKidIcons`; simon: few drawings, no meaning given). 7 letters (8 for a take), only what a computer's file name takes: they go in the export's
   folder and its mix (`export_folder`, `mix()`). `TITRES.BIN`; `copy_title`, `forget_title` go with whatever copies or deletes a song. Never through `tr`.

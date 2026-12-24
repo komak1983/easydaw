@@ -104,9 +104,9 @@ C'est tout ce qu'il faut pour faire tourner un premier rythme.
 
 ## Pour aller plus loin : le manuel
 
-Tout le reste (chaque menu, chaque réglage, le micro, les blocs, le MIDI, et tous les raccourcis triés par geste) est dans **[le manuel](docs/MANUEL.md)**, rangé par étages, du bas vers le haut :
+Tout le reste (chaque menu, chaque réglage, le micro, les blocs, le MIDI, et tous les raccourcis triés par geste) est dans **[le manuel](docs/MANUEL.md)**, rangé par couches, de bas en haut, comme les touches de la machine :
 
-**MIDI** (les notes) → **SYNTHESE** (l'instrument) → **PISTE** (les effets de la piste) → **GLOBAL** (tout le morceau) → **MORCEAUX** (la carte SD)
+**NOTE** (jouer) → **SON** (l'instrument) → **SEQUENCE** (répéter) → **PISTE** (les effets) → **GLOBAL** (tout le morceau) → **SONG** (les morceaux à la suite)
 
 ---
 

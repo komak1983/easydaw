@@ -6,6 +6,7 @@
 // morceaux are copied into its folder as it opens (chain.inc, bring_old).
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
 
 namespace easydaw {
@@ -27,18 +28,74 @@ struct Place {
     uint8_t cut_out = 0, cut_in = 0;                   // (a bit a track) silent over the passage: this one's end, the next one's start
     uint8_t mutes = 0, blocks = 0;                     // cut here (a bit a track, a block): the morceau itself is not touched
 };
+// The tracks' own automations (simon): over each place, the A-D of each of the 7 tracks. What a knob is assigned to belongs to the morceau
+// playing there, so each place says what its line moves (Aim, as Groove::aim_knob names a setting; target: as the app does).
+constexpr int kTracks = 7, kKnobs = 4, kTrackLanes = kTracks * kKnobs;
+struct Aim {
+    enum : uint8_t { kNegated = 1, kFolded = 2, kStairs = 4 };   // shown the other way round (its sign, or 127 less); no glide between two points
+    uint8_t kind = 0, what = 0;                        // (kind 0: nothing)
+    int8_t target = -1;
+    uint8_t how = 0;
+    int8_t low = 0, high = 127;                        // as shown
+    uint8_t spare[2] = {};
+    bool same(const Aim &o) const { return kind == o.kind && what == o.what; }
+};
+struct Tracks {
+    static constexpr uint32_t kMagic = 0x31545341u;    // "AST1"
+    uint32_t magic = kMagic;
+    Aim aim[kTrackLanes][kPlaces];
+    int8_t points[kTrackLanes][kPlaces][kPoints];
+    uint32_t used[kPlaces] = {};                       // (a bit a lane: look)
+    void look(int place) {
+        uint32_t bits = 0;
+        for (int l = 0; l < kTrackLanes; l++) {
+            if (!aim[l][place].kind) continue;
+            for (int8_t v : points[l][place]) if (v != kNone) { bits |= 1u << l; break; }
+        }
+        used[place] = bits;
+    }
+    void clear(int lane, int place) {
+        for (int8_t &v : points[lane][place]) v = kNone;
+        aim[lane][place] = Aim();
+        used[place] &= ~(1u << lane);
+    }
+    void clear(int place) { for (int l = 0; l < kTrackLanes; l++) clear(l, place); }
+    bool any() const { for (uint32_t u : used) if (u) return true; return false; }
+    void copy(int from, int to) {
+        for (int l = 0; l < kTrackLanes; l++) {
+            aim[l][to] = aim[l][from];
+            for (int k = 0; k < kPoints; k++) points[l][to][k] = points[l][from][k];
+        }
+        used[to] = used[from];
+    }
+    // What a track's line moves there: another setting than before, its line starts again; the same one on two knobs, the last one alone.
+    void take(int lane, int place, const Aim &to) {
+        if (!aim[lane][place].same(to)) clear(lane, place);
+        aim[lane][place] = to;
+        const int first = lane / kKnobs * kKnobs;
+        for (int l = first; l < first + kKnobs; l++) if (l != lane && aim[l][place].same(to)) clear(l, place);
+    }
+    int line_of(int track, int place, const Aim &a) const {   // the lane that moves this setting there; -1: none
+        for (int l = track * kKnobs; l < (track + 1) * kKnobs; l++) if ((used[place] >> l & 1u) && aim[l][place].same(a)) return l;
+        return -1;
+    }
+};
 struct Chain {
     static constexpr uint32_t kMagic = 0x31474E53u;    // "SNG1"
     uint32_t magic = kMagic;
     uint8_t loop = 0, spare[3] = {};
     Place places[kPlaces];
     int8_t autos[kLanes][kPlaces][kPoints];
+    Tracks tracks;                                     // (a file of its own, only when there are any: up to here, SONG.BIN)
+    static constexpr uint32_t bytes() { return uint32_t(offsetof(Chain, tracks)); }
     Chain() { clear(); }
     void clear() {
         magic = kMagic, loop = 0;
         for (Place &p : places) p = Place();
         for (auto &lane : autos) for (auto &place : lane) for (int8_t &v : place) v = kNone;
+        clear_tracks();
     }
+    void clear_tracks() { tracks.magic = Tracks::kMagic; for (int p = 0; p < kPlaces; p++) tracks.clear(p); }
     bool empty() const { return count() == 0; }
     int count() const { int n = 0; for (const Place &p : places) n += p.slot != 0; return n; }
     // What a file may hold that isn't right: brought back in range.
@@ -55,6 +112,7 @@ struct Chain {
         }
         for (int l = 0; l < kLanes; l++)
             for (auto &place : autos[l]) for (int8_t &v : place) if (v != kNone && (v < kLaneMin[l] || v > kLaneMax[l])) v = kNone;
+        for (int p = 0; p < kPlaces; p++) tracks.look(p);
     }
     // The place played after `from` (-1: the first one), the empty ones left out; -1: the end. Round: from the end to the start.
     int next(int from, bool round) const {
@@ -74,8 +132,8 @@ struct Chain {
         return -1;
     }
     bool has_auto(int lane, int place) const { for (int8_t v : autos[lane][place]) if (v != kNone) return true; return false; }
-    bool any_auto(int place) const { for (int l = 0; l < kLanes; l++) if (has_auto(l, place)) return true; return false; }
-    void clear_autos(int place) { for (auto &lane : autos) for (int8_t &v : lane[place]) v = kNone; }
+    bool any_auto(int place) const { for (int l = 0; l < kLanes; l++) if (has_auto(l, place)) return true; return tracks.used[place] != 0; }
+    void clear_autos(int place) { for (auto &lane : autos) for (int8_t &v : lane[place]) v = kNone; tracks.clear(place); }
     void clear_lane(int lane) { for (auto &place : autos[lane]) for (int8_t &v : place) v = kNone; }
     // VOLUME and TEMPO are the song's own: they stay as left from a place to the next. The last point before this place.
     int held(int lane, int place) const {
@@ -87,6 +145,7 @@ struct Chain {
     void copy(int from, int to) {
         places[to] = places[from];
         for (auto &lane : autos) for (int k = 0; k < kPoints; k++) lane[to][k] = lane[from][k];
+        tracks.copy(from, to);
     }
     void put_in(int at) {                              // room for one at `at` (the last falls off)
         for (int p = kPlaces - 1; p > at; p--) copy(p - 1, p);
@@ -143,6 +202,8 @@ inline float tempo_at(const Playing &p, uint32_t at) {
     if (!p.chain || p.ticks == 0) return 0.0f;
     return lane_at(p.chain->autos[kTempo][p.place], float(place_in(p, at)) / float(p.ticks), p.tempo, true, &none);
 }
+// How far along its place that tick is, 0 to 1 (the tracks' lines: Groove::song_lines).
+inline float along(const Playing &p, uint32_t at) { return p.chain && p.ticks ? float(place_in(p, at)) / float(p.ticks) : 0.0f; }
 inline Over over_at(const Playing &p, uint32_t at) {
     Over o;
     if (!p.chain || p.ticks == 0) return o;

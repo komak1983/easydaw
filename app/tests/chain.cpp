@@ -164,11 +164,79 @@ void rinsed(Checks &t) {
     if (after > 1e-4f) std::printf("before %.4f, after %.6f\n", double(before), double(after));
     t.check("rinsed: nothing comes back", before > 0.05f && after <= 1e-4f);
 }
+// The tracks' own lines (two levels): the song's value over the morceau's setting, which is as it was once the line has gone.
+void lines(Checks &t) {
+    auto c = std::make_unique<chain::Chain>();
+    c->places[0].slot = c->places[1].slot = c->places[2].slot = chain::kOwn + 1;
+    const auto aim = [](int kind, int what) { chain::Aim a; a.kind = uint8_t(kind), a.what = uint8_t(what); return a; };
+    const auto line = [&](int l, int place, const chain::Aim &a, int from, int to) {
+        c->tracks.take(l, place, a);
+        c->tracks.points[l][place][0] = int8_t(from), c->tracks.points[l][place][1] = int8_t(to);
+        c->tracks.look(place);
+    };
+    const int bass = kBass * chain::kKnobs, drums = kDrums * chain::kKnobs, key = kVoice2 * chain::kKnobs, pad = kPad * chain::kKnobs;
+    line(bass, 1, aim(Groove::kKnobParam, kFilter), 20, 40);
+    line(bass + 1, 1, aim(Groove::kKnobMix, kMixVolume), 50, 50);
+    line(drums, 1, aim(Groove::kKnobStrip, Groove::kFreq), 33, 33);
+    line(drums + 1, 1, aim(Groove::kKnobParam, kDrumLow), -5, -5);
+    line(key, 1, aim(Groove::kKnobVoice, 0), 90, 90);
+    line(pad, 1, aim(Groove::kKnobSynth, 1), 11, 11);
+    t.check("lines: there", c->any_auto(1) && !c->any_auto(0) && c->tracks.line_of(kBass, 1, aim(Groove::kKnobMix, kMixVolume)) == bass + 1);
+    line(bass + 2, 1, aim(Groove::kKnobMix, kMixVolume), 60, 60);
+    t.check("lines: one a setting, the last", !(c->tracks.used[1] >> (bass + 1) & 1u) && c->tracks.line_of(kBass, 1, aim(Groove::kKnobMix, kMixVolume)) == bass + 2);
+    c->put_in(1);
+    t.check("lines: they go with their place", c->tracks.used[1] == 0 && c->tracks.used[2] != 0 && c->tracks.points[bass][2][1] == 40);
+    c->take_out(1);
+    t.check("lines: and back", c->tracks.used[1] != 0 && c->tracks.used[2] == 0);
+
+    enaga::clock::stop();
+    auto g = std::make_unique<Groove>();
+    g->init();
+    for (int k = 0; k < kTrackCount; k++) g->clear_track(k);
+    g->set_step(kBass, 0, 0, true);
+    g->set_param(kBass, 0, kFilter, 77);
+    g->set_mix(kBass, kMixVolume, 88);
+    g->set_strip(kDrums, Groove::kFreq, 99);
+    for (int s = 0; s < 16; s++) g->record_strip(kDrums, Groove::kFreq, s, 100);
+    g->set_synth(kPad, 0, 1, 66);
+    const int attack = g->sound(kVoice2, 0);
+    enaga::clock::set_tempo(120.0f);
+    enaga::clock::start();
+    const auto run = [&](int jobs, const chain::Tracks *lines, float along) {
+        for (int i = 0; i < jobs; i++) {
+            enaga::clock::Tick ticks[32];
+            uint32_t count = 0;
+            for (uint32_t at = 0; at < kJobFrames; at += kHalfFrames) count += enaga::clock::ticks(ticks + count, 16);
+            float l[kJobFrames] = {}, r[kJobFrames] = {};
+            g->song_lines(lines, 1, along);
+            g->render(ticks, count, l, r, kJobFrames);
+        }
+    };
+    const auto as_made = [&] {
+        return g->song_param(kBass, kFilter) == kNoMovement && g->mix_now(kBass, kMixVolume) == 88 && g->strip_now(kDrums, Groove::kFreq) == 100 &&
+               g->kit_now(kDrumLow) == 0 && g->voice_son(kVoice2, 0) == attack && g->synth_now(kPad, 0, 1) == 66;
+    };
+    run(60, nullptr, 0.0f);
+    t.check("lines: none, as made", as_made());
+    run(200, &c->tracks, 0.5f / float(chain::kPoints));
+    t.check("lines: over the settings", g->song_param(kBass, kFilter) == 30 && g->step_value(kBass, 0, kFilter, 0) == 30 && g->mix_now(kBass, kMixVolume) == 60 && g->strip_now(kDrums, Groove::kFreq) == 33 &&
+                                            g->kit_now(kDrumLow) == -5 && g->voice_son(kVoice2, 0) == 90 && g->synth_now(kPad, 0, 1) == 11);
+    t.check("lines: what is set stays", g->param(kBass, 0, kFilter) == 77 && g->mix(kBass, kMixVolume) == 88 && g->strip_get(kDrums, Groove::kFreq) == 99);
+    t.check("lines: on any step", g->synth_at(kPad, 0, 1, 5) == 11 && g->strip_at(kDrums, Groove::kFreq, 9) == 33);
+    g->drop_line(drums);
+    t.check("lines: one dropped, at once", g->strip_now(kDrums, Groove::kFreq) == 100);
+    run(3, nullptr, 0.0f);
+    t.check("lines: gone, as made", as_made());
+    run(60, nullptr, 0.0f);
+    t.check("lines: gone, still as made", as_made());
+    enaga::clock::stop();
+}
 }  // namespace
 
 int main() {
     Checks t;
     logic(t);
+    lines(t);
     decks(t);
     rinsed(t);
     return t.finish();

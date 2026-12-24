@@ -119,6 +119,9 @@ bool chain_there(int which);
 bool save_chain_names(const void *data, uint32_t bytes);
 bool load_chain_names(void *data, uint32_t bytes);
 bool load_chain(int which, void *data, uint32_t bytes);
+// S01/AUTOS.BIN: its tracks' automations (chain::Tracks), there once it has had any.
+bool save_chain_tracks(int which, const void *data, uint32_t bytes);
+bool load_chain_tracks(int which, void *data, uint32_t bytes);
 
 
 // The recorded sounds changed since they were last on the card. They play from RAM; writing 1.5 MB holds the main loop

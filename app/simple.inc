@@ -148,12 +148,12 @@
         pad_down_[row] = true, pad_track_[row] = kVoice3;
         selected_[kVoice3] = tape_row_ = row, tape_since_ = now_;
         open_mic();
-        if (song_clock_.running()) takes_.tape(row); else simple_play();
+        if (song_clock_.running()) tape_go(row); else simple_play();
     }
-    void tape_off() {
+    void tape_off(bool keep = true) {
         if (tape_row_ < 0) return;
         tape_row_ = -1;
-        takes_.tape_end(now_ - tape_since_ >= kTapeTap);
+        takes_.tape_end(keep && now_ - tape_since_ >= kTapeTap);
         tape_look_ = 0;
     }
     // Put in place a little an update (Takes::put_some): what needs the loops or the recorder waits for it, half a second at most.

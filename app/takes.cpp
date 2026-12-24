@@ -28,6 +28,8 @@ int allowed(int bars, int most, bool three) {  // the first length there is from
     return most;
 }
 
+constexpr uint32_t kFreeMost = 900000;         // (a pad held on a free tape: its last 18 s, the ring's room but what is played as it is put in place)
+
 }  // namespace
 
 int take_most(double bar_frames, bool three) {
@@ -65,11 +67,12 @@ bool Takes::init(Groove *groove, Recorder *recorder, Host *host) {
 
 // ---- audio ----
 
-void Takes::heard(uint32_t frames, double tick, double ticks_a_frame, bool running) {
+void Takes::heard(uint32_t frames, double tick, double ticks_a_frame, bool running, uint32_t late) {
     turn_ = turn_ + 1;                         // (odd: being written)
     __asm__ __volatile__("" ::: "memory");
     mark_.frame = recorder_->rolled() - frames;
     mark_.tick = tick, mark_.per = ticks_a_frame;
+    mark_.half = groove_->sequenced(), mark_.late = late;
     mark_.running = running && recorder_->rolling(), mark_.playing = running && ticks_a_frame > 0.0;
     __asm__ __volatile__("" ::: "memory");
     turn_ = turn_ + 1;
@@ -134,17 +137,18 @@ void Takes::end() {
     if (state_ == kTake && end_ == kNever && m.running) end_ = start_ + take_bars(m.tick / kBarTicks - double(start_), most_, three_);
 }
 
-void Takes::tape(int row) {
+void Takes::tape(int row, const Tape &how) {
     if (state_ == kPut) {
         if (later_row_ >= 0) while (state_ == kPut && later_row_ >= 0) put_some();   // (a third so soon: the first is finished)
-        if (state_ == kPut) { later_row_ = row, later_from_ = recorder_->rolled(), later_ended_ = false; return; }
+        if (state_ == kPut) { later_row_ = row, later_from_ = recorder_->rolled(), later_ended_ = false, tape_how_ = how; return; }
     }
     if (on()) return;
+    tape_how_ = how;
     if (flip_) turn_over();
     if (!recorder_->rolling()) recorder_->roll();
     state_ = kWait, tape_ = true, layer_ = false;
     row_ = row, next_ = -1, start_ = end_ = kNever;
-    groove_->set_loop_hush(row, true);
+    groove_->set_loop_hush(row, how.keep <= 0.0f);     // (what stays under it is heard)
     if (unhush_ == row) unhush_ = -1;
     const Mark m = read();
     if (m.running && m.tick >= 0.0) state_ = kTape, from_ = seen_ = recorder_->rolled(), peak_ = 0.0f, put_aside_ = false;
@@ -164,7 +168,7 @@ void Takes::tape_over() {
     // The pad held while this one was put in place: from when it was touched.
     row_ = later_row_, later_row_ = -1;
     state_ = kTape, tape_ = true, start_ = end_ = kNever;
-    groove_->set_loop_hush(row_, true);
+    groove_->set_loop_hush(row_, tape_how_.keep <= 0.0f);
     if (unhush_ == row_) unhush_ = -1;
     from_ = seen_ = later_from_, peak_ = 0.0f, put_aside_ = false;
     if (later_ended_ && !(later_keep_ && put_begin(later_to_))) tape_over();
@@ -174,14 +178,16 @@ void Takes::tape_over() {
 bool Takes::put_begin(uint32_t to) {
     const Mark m = read();
     if (m.per <= 0.0) return false;
-    const uint32_t bar = nearest(bar_frames(m)), whole = bar < kLoopMaxFrames ? bar : kLoopMaxFrames;
+    put_how_ = tape_how_;
+    const uint32_t bar = nearest(double(put_how_.bars) * bar_frames(m)), whole = bar < kLoopMaxFrames ? bar : kLoopMaxFrames;
     double first = m.tick + double(int32_t(from_ - m.frame)) * m.per;
     if (first < 0.0) from_ += nearest(-first / m.per), first = 0.0;
     if (int32_t(to - from_) < int32_t(2 * kLayerFade)) return false;
-    if (to - from_ > whole) from_ = to - whole, first = m.tick + double(int32_t(from_ - m.frame)) * m.per;
+    if (put_how_.free) { if (to - from_ > kFreeMost) from_ = to - kFreeMost; }
+    else if (to - from_ > whole) from_ = to - whole, first = m.tick + double(int32_t(from_ - m.frame)) * m.per;
     if (int32_t(from_ - seen_) > 0) seen_ = from_;
     state_ = kPut, put_ = 1, put_at_ = 0;
-    put_to_ = to, put_whole_ = whole, put_bars_ = first / kBarTicks;
+    put_to_ = to, put_whole_ = whole, put_bars_ = (first / kBarTicks - double(put_how_.first)) / double(put_how_.bars);
     return true;
 }
 
@@ -207,7 +213,8 @@ void Takes::put_some() {
         host_->take_changes();
         // New, or the tempo moved since: its loop at this tempo, sounding as it was heard.
         const uint32_t had = spare_length_, apart = had > put_whole_ ? had - put_whole_ : put_whole_ - had;
-        put_lay_ = apart > put_whole_ / 256;
+        // (Free: a loop that is there keeps its length; shorter than the bars asked for now, it is first repeated to fill them.)
+        put_lay_ = put_how_.free ? had < 2 : apart > put_whole_ / 256;
         put_round_ = put_lay_ ? put_whole_ : had;
         if (put_lay_) groove_->stop_loop(row_), groove_->set_loop_frames(row_, 0);
         put_ = put_lay_ ? 3 : 4, put_at_ = 0;
@@ -215,7 +222,9 @@ void Takes::put_some() {
     }
     if (put_ == 3) {
         const uint32_t had = spare_length_, whole = put_whole_;
-        const double by = double(had) / double(whole);
+        const int times = had > 1 && put_how_.had > 0 && put_how_.bars > put_how_.had ? put_how_.bars / put_how_.had : 1;
+        const uint32_t all = had * uint32_t(times);
+        const double by = double(all) / double(whole);
         const float step = float(by);
         const float *const was = spare_;
         for (uint32_t k = 0; k < kStep && put_at_ < whole; k += kBreath) {
@@ -227,7 +236,7 @@ void Takes::put_some() {
             else for (uint32_t i = 0; i < n; i++) {
                 const float x = off + float(i) * step;
                 const uint32_t in = uint32_t(x), at = base + in;
-                const float a = was[at < had ? at : had - 1], b = was[at + 1 < had ? at + 1 : had - 1];
+                const float a = was[at < all ? at % had : had - 1], b = was[at + 1 < all ? (at + 1) % had : had - 1];
                 loop[from + i] = a + (b - a) * (x - float(in));
             }
             put_at_ += n;
@@ -235,7 +244,7 @@ void Takes::put_some() {
         }
         if (put_at_ < whole) return;
         groove_->set_loop_frames(row_, whole);
-        host_->take_lays(row_, 0, 1);
+        host_->take_lays(row_, uint32_t(put_how_.first), put_how_.bars);
         put_ = 4;
         return;
     }
@@ -246,13 +255,17 @@ void Takes::put_some() {
         put_first_ = nearest((put_bars_ - double(down(put_bars_))) * double(put_round_)) % put_round_;
         put_count_ = put_to_ - from_ < put_round_ ? put_to_ - from_ : put_round_;
         put_ = 5, put_at_ = 0;
+        if (put_how_.free) for (float &x : put_last_) x = 0.0f;
+        if (put_how_.free) for (float &x : put_low_) x = 0.0f;
         return;
     }
+    if (put_how_.free && !put_free()) return;
     const float *const ring = recorder_->ring();
     const float gain = gain_[row_];
     const uint32_t round = put_round_, count = put_count_;
+    const float gone = 1.0f - put_how_.keep;
     uint32_t since = 0;
-    for (uint32_t k = 0; k < kStep && put_at_ < count;) {
+    for (uint32_t k = 0; k < kStep && put_at_ < count && !put_how_.free;) {
         const uint32_t at = put_at_, put = (put_first_ + at) % round;
         uint32_t n = count - at < 256 ? count - at : 256;
         n = n < round - put ? n : round - put;
@@ -262,12 +275,13 @@ void Takes::put_some() {
         for (uint32_t i = 0; i < n; i++) {     // (from the old to the new and back, never a step between)
             const uint32_t in = at + i, out = count - in, near = in < out ? in : out;
             const float w = near < kLayerFade ? float(near) * (1.0f / float(kLayerFade)) : 1.0f;
-            loop[put + i] += (piece[i] - loop[put + i]) * w;
+            if (gone == 1.0f) loop[put + i] += (piece[i] - loop[put + i]) * w;
+            else loop[put + i] = round_off(loop[put + i] * (1.0f - w * gone) + piece[i] * w, 0.9f);
         }
         put_at_ += n, k += n, since += n;
         if (since >= kBreath) since = 0, host_->breathe();
     }
-    if (put_at_ < count) return;
+    if (put_at_ < count && !put_how_.free) return;
     const Mark m = read();
     if (m.playing) rejoin(row_, m.tick);
     pitch_row_ = row_, pitch_at_ = 0;
@@ -275,6 +289,91 @@ void Takes::put_some() {
     host_->take_kept(row_, round);
     host_->take_done(row_, spare_id_, !put_lay_);
     tape_over();
+}
+
+// (Free) a step of it: each frame heard, where the tape was at that moment. A tape slower than usual takes fewer frames (a low-pass
+// first, or its highs would fold back), a faster one more (between two frames, a curve). true: all of it.
+bool Takes::put_free() {
+    float *const loop = groove_->loop_frames(row_);
+    const float *const ring = recorder_->ring();
+    const uint32_t count = put_to_ - from_, round = put_round_;
+    const float gain = gain_[row_], gone = 1.0f - put_how_.keep;
+    const Mark m = read();
+    // (the tape's jobs are counted in the frames sequenced, heard `late` after, the LOOPER's own start aside)
+    const uint32_t from = m.half * kHalfFrames - m.late + 2 * kHalfFrames + (from_ - m.frame);
+    const double whole = double(round);
+    uint32_t since = 0;
+    for (uint32_t k = 0; k < 2 * kPiece && put_at_ < count;) {
+        const uint32_t at = put_at_, x = from + at, job = x / kJobFrames, in = x % kJobFrames;
+        const uint32_t n = count - at < kJobFrames - in ? count - at : kJobFrames - in;
+        const Groove::TapePlace p = groove_->tape_place(job, row_), next = groove_->tape_place(job + 1, row_);
+        // Its speed: from there to the next job's place, when nothing jumped between the two (its end gone round, a stutter).
+        float by = p.by;
+        const float went = (next.at - p.at) * (1.0f / float(kJobFrames)), near = by < 0.0f ? -by : by;
+        if (went - by < 0.2f * near && by - went < 0.2f * near) by = went;
+        double head = (double(p.at) + double(by) * double(in)) * whole;
+        head -= whole * double(down(head / whole));
+        double off = head - put_head_;
+        off -= whole * double(down(off / whole + 0.5));
+        if (at > 0 && off < 3.0 && off > -3.0) head = put_head_;   // (on from the frame before: none left out)
+        const float speed = by * float(round), a = speed < 0.0f ? -speed : speed;
+        float piece[kJobFrames + 3];
+        for (int i = 0; i < 3; i++) piece[i] = put_last_[i];
+        float *const now = piece + 3;
+        for (uint32_t i = 0; i < n; i++) now[i] = ring[(from_ + at + i) & kMask] * gain;
+        gate_.apply(now, at, n, count);
+        // (two low-passes of two poles each, together flat up to a little under half of what the tape can hold there)
+        const float corner = 0.21f * a < 0.23f ? 0.21f * a : 0.23f, g = enaga::dsp::sin_turns(corner) / enaga::dsp::sin_turns(corner + 0.25f);
+        const float g1 = 1.0f / (1.0f + g * (g + 1.8478f)), g2 = 1.0f / (1.0f + g * (g + 0.7654f));
+        float l0 = put_low_[0], l1 = put_low_[1], l2 = put_low_[2], l3 = put_low_[3];
+        for (uint32_t i = 0; i < n; i++) {
+            const float v3 = now[i] - l1, v1 = g1 * (l0 + g * v3), v2 = l1 + g * v1;
+            l0 = 2.0f * v1 - l0, l1 = 2.0f * v2 - l1;
+            const float u3 = v2 - l3, u1 = g2 * (l2 + g * u3), u2 = l3 + g * u1;
+            l2 = 2.0f * u1 - l2, l3 = 2.0f * u2 - l3;
+            const uint32_t here = at + i, out = count - here, close = here < out ? here : out;
+            now[i] = close < kLayerFade ? u2 * float(close) * (1.0f / float(kLayerFade)) : u2;
+        }
+        put_low_[0] = l0, put_low_[1] = l1, put_low_[2] = l2, put_low_[3] = l3;
+        for (int i = 0; i < 3; i++) put_last_[i] = piece[n + uint32_t(i)];
+        if (a > 1e-4f) {
+            const float each = 1.0f / speed;
+            const double end = head + double(speed) * double(n);
+            // The loop's frames gone over: head (in) to end (out), either way.
+            int32_t i = speed > 0.0f ? -down(-head) : down(head);
+            const int32_t last = speed > 0.0f ? -down(-end) : down(end), dir = speed > 0.0f ? 1 : -1;
+            float t = float(double(i) - head) * each;       // (in frames heard, from this piece's first)
+            const float hop = float(dir) * each;
+            for (; i != last; i += dir, t += hop) {
+                int32_t to = i;
+                while (to < 0) to += int32_t(round);
+                while (to >= int32_t(round)) to -= int32_t(round);
+                int32_t base = int32_t(t);
+                base = base < 0 ? 0 : base >= int32_t(n) ? int32_t(n) - 1 : base;
+                const float f = t - float(base), *const y = piece + base;
+                const float c = 0.5f * (y[2] - y[0]), v = y[1] - y[2], w = c + v, e = w + v + 0.5f * (y[3] - y[1]);
+                const float s = (((e * f) - (w + e)) * f + c) * f + y[1];
+                const uint32_t here = at + uint32_t(base), out = count - here, close = here < out ? here : out;
+                const float in_it = close < kLayerFade ? float(close) * (1.0f / float(kLayerFade)) : 1.0f;
+                loop[to] = round_off(loop[to] * (1.0f - in_it * gone) + s * edge(uint32_t(to), round), 0.9f);
+            }
+            put_head_ = end - whole * double(down(end / whole));
+        } else put_head_ = head;
+        put_at_ += n, k += n, since += n;
+        if (since >= 2048) since = 0, host_->breathe();
+    }
+    return put_at_ >= count;
+}
+
+void Takes::regroup() {
+    const Mark m = read();
+    for (int r = 0; r < kRows; r++) {
+        int step;
+        int32_t at;
+        if (groove_->loop_length(r) < 2 || groove_->stem(r)) continue;
+        if (m.playing && last_note(r, m.tick, &step, &at)) groove_->join(r, step, uint32_t(at));
+        else groove_->stop_loop(r);
+    }
 }
 
 void Takes::drop() {

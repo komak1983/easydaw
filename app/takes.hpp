@@ -45,8 +45,9 @@ public:
     void follow(Groove *groove) { if (state() == kOff) groove_ = groove; }   // (mode song: the groove open, no take under way)
 
     // ---- audio ----
-    // The recorder has just taken `frames`; the first of them was played at `tick` of the song as it was heard.
-    void heard(uint32_t frames, double tick, double ticks_a_frame, bool running);
+    // The recorder has just taken `frames`; the first of them was played at `tick` of the song as it was heard, `late` frames after it
+    // was sequenced.
+    void heard(uint32_t frames, double tick, double ticks_a_frame, bool running, uint32_t late = Groove::kStepsLate + 2 * kHalfFrames);
 
     // ---- main context ----
     void listen(bool on);                      // the microphone rolls (REC lit on the LOOPER): a take can start on the bar just begun
@@ -56,10 +57,18 @@ public:
     void unchain();                            // the next one not wanted after all (nor this one's end, if it was for it)
     bool ready() const { return made_ && state_ == kTake; }   // its loop is in place already
     void drop();                               // forgotten, nothing changed (once in place, or a layer: as end())
-    // As a cassette (MODE SIMPLE): from now until let go, over what the loop had there, a loop of one bar going round. It isn't heard
+    // As a cassette (MODE SIMPLE; the LOOPER's K7): from now until let go, over what the loop had there, a loop of `bars` going round. It isn't heard
     // meanwhile; nothing is written before the end, so that keep false (barely touched) leaves all as it was. Put in place a little an
     // update (kPut: a whole loop at once held the main context too long under a loaded song); a pad held meanwhile waits, nothing lost.
-    void tape(int row);
+    // Free: written where the tape was, frame by frame, at the speed it had (Groove::tape_place).
+    struct Tape {
+        int bars = 1, had = 1, first = 0;      // how long; how long its loop is now, and the bar it begins on
+        bool free = false;
+        float keep = 0.0f;                     // how much of what was there stays under the new sound (0: replaced, 1: added to)
+    };
+    void tape(int row, const Tape &how);
+    void tape(int row) { tape(row, Tape()); }
+    void regroup();                            // each loop back in its place on the bars (the tape no longer free)
     void tape_end(bool keep);
     void finish();                             // the music stops: what is there is kept, whole bars
     void update(uint32_t now_ms);
@@ -95,7 +104,7 @@ private:
     static constexpr int kLoopSound = kRows + kVoiceTracks;   // (Groove::kSounds: the loops' first)
     static constexpr double kReadyMs = 450.0;  // the loop put in place that long before its bar
     static constexpr float kHeard = 0.02f;     // -34 dB: something was played (Recorder's)
-    struct Mark { uint32_t frame = 0; double tick = 0.0, per = 0.0; bool running = false, playing = false; };   // (playing: the microphone open or not)
+    struct Mark { uint32_t frame = 0; double tick = 0.0, per = 0.0; bool running = false, playing = false; uint32_t half = 0, late = 0; };   // (playing: the microphone open or not; half: the job sequenced then)
     Mark read() const;
     static double frame_of(const Mark &m, double tick) { return double(m.frame) + (tick - m.tick) / m.per; }
     double bar_frames(const Mark &m) const { return kBarTicks / m.per; }
@@ -110,6 +119,7 @@ private:
     void turn_over();
     bool put_begin(uint32_t to);
     void put_some();
+    bool put_free();
     void tape_over();
     void unhush(int row, uint32_t ms);
     void hush_mic() { if (recorder_->rolling()) recorder_->cancel(); }
@@ -135,6 +145,9 @@ private:
     int put_ = 0, later_row_ = -1;             // the tape: the step to do; the pad held since
     uint32_t put_at_ = 0, put_to_ = 0, put_whole_ = 0, put_round_ = 0, put_first_ = 0, put_count_ = 0, later_from_ = 0, later_to_ = 0;
     double put_bars_ = 0.0;
+    Tape tape_how_, put_how_;
+    double put_head_ = 0.0;                    // (free) where the tape is, in frames of the loop
+    float put_last_[3] = {}, put_low_[4] = {};
     bool put_lay_ = false, put_aside_ = false, later_ended_ = false, later_keep_ = false;
     static constexpr int32_t kNever = 0x7fffffff;
     int32_t start_ = kNever, end_ = kNever;    // bars of the song

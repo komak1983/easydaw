@@ -216,6 +216,14 @@ Le micro intégré ne marche qu'avec un casque branché ; sinon, un micro sur l'
   - `FUNC + CLR` enlève la dernière prise ou la dernière couche, `FUNC + OK` la remet. Une seule prise en arrière : pour les plus anciennes, seules les notes reviennent.
   - Pad tenu + `STOP` rend une boucle muette, pad tenu + `PLAY` la fait revenir : elle a continué à tourner sans bruit, elle revient donc pile en place. Pareil pour toute la piste. Toucher le pad d'une boucle qui tourne la choisit sans la relancer.
   - `STOP` pendant une prise la garde, en mesures entières.
+- **LOOPER, la cassette** : moins précis, plus joueur. `F8`, puis la touche sous l'onglet `K7`. Le LOOPER habituel ne change pas : c'est le `MODE NORMAL`.
+  - A `MODE` : `CALEE`, les boucles tournent sur les mesures ; `LIBRE`, la vitesse de la bande est sous la main. B `MESURES` : 1, 2 ou 4, la longueur d'une boucle neuve (une boucle plus longue garde la sienne).
+  - **Tenir un pad enregistre** par-dessus ce qu'il avait, sans `REC` ; le lâcher, et ça tourne. À l'arrêt, la musique part avec le pad. Un appui très court, ou un silence, ne change rien. `FUNC + CLR` : annule la prise. `CLR` : vide la boucle du pad choisi.
+  - C `GARDE` : ce qui reste de l'ancien son sous le nouveau. À 0, il est remplacé, comme sur une cassette ; à fond, les prises s'empilent.
+  - D `VITESSE` (en `LIBRE`) : un cran = un demi-ton, deux octaves de chaque côté ; à gauche lent et grave, au milieu normal, à droite rapide et aigu. Une seule vitesse pour les 8 pads, à la lecture comme à l'enregistrement : ce qui est enregistré lentement ressort plus aigu à la vitesse normale. Elle change tout de suite, en glissant comme un moteur, même pendant une prise.
+  - Sur l'écran des pads, chaque ligne est une bande avec sa tête de lecture. Les boutons A-D : `FILTRE`, `VIBRATO`, `GARDE`, et `SCRATCH` en `CALEE` ou `VITESSE K7` en `LIBRE`. Avec `REC`, les gestes sur ces boutons s'enregistrent.
+  - En `LIBRE`, les boucles ne suivent plus le tempo ni les steps, et les gestes de `SCRATCH` déjà enregistrés sur le LOOPER se taisent ; ils reviennent en `CALEE` ou en `NORMAL`, où chaque boucle se remet sur sa mesure.
+  - Pas de cassette sur un pad étiré (`ETIRER`), une piste exportée ou `CHANSON`.
 - **Étirer et transposer un son enregistré** (batterie, `SPLIT`, `KEY`, `LOOPER`) : `F8`, puis la touche sous l'onglet `ETIRER`, en bas de l'écran. Sur la batterie, toucher d'abord le pad du son. On tourne, le son est calculé, et on l'entend tout de suite si la musique est arrêtée (`OK` : encore). Pendant que la musique joue, l'ancien son continue, et le nouveau le remplace quand il est prêt.
   - A `ETIREMENT` : la durée, de 25 à 400 %, sans changer la hauteur (16 secondes au plus). B `TRANSPOSE` : la hauteur, de -24 à +24 demi-tons, sans changer la durée.
   - C `MODE` : trois façons de faire, chacune propre ou sale. `FRAPPE`, pour la batterie : `PROPRE` recopie chaque coup tel quel et n'étire que les silences, `SALE` étire aussi ce qui résonne. `TENU`, pour les accords et les notes longues : `PROPRE` garde les attaques et allonge la note, `SALE` en fait une nappe avec des grains. `VOIX`, pour une voix ou un instrument qui joue une note à la fois : `PROPRE` reste naturel, `SALE` cale la note sur le demi-ton le plus proche (autotune), change le timbre, sature et trébuche, de plus en plus quand on pousse les réglages.
@@ -279,6 +287,7 @@ Hors menu, les boutons A-D ont déjà 4 réglages, les mêmes rôles sur toutes 
 | `8B PIANO` | FILTRE | ARP CONSOLE | RELACHE | FORME |
 | `8B NAPPE` | FILTRE | ARP CONSOLE | ATTAQUE | FORME |
 | `SPLIT`, `LOOPER` | FILTRE | VIBRATO | ATTAQUE | SCRATCH |
+| `LOOPER`, cassette | FILTRE | VIBRATO | GARDE | SCRATCH (`LIBRE` : VITESSE K7) |
 | `KEY` | FILTRE | GRAIN SON | ATTAQUE | SCRATCH |
 | GLOBAL (`F7`) | FILTRE | DUB | PEIGNE | NOTE PEIGNE |
 

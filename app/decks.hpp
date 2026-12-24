@@ -104,9 +104,9 @@ public:
 
 private:
     static constexpr uint32_t kDrain = Groove::kLeadJobs;   // jobs until the new song's first notes are heard: the old one's tracks are computed no longer
-    static constexpr uint32_t kFade = 2;               // the last of them, over which they fall silent (5 ms): two songs at once is more than the unit can do
-    static constexpr uint32_t kLongest = 375 * 8;      // jobs: 8 s of tail at most
-    static constexpr uint32_t kQuiet = 375 / 4;        // silent for a quarter of a second: gone
+    static constexpr uint32_t kFade = 1;               // the last of them, over which they fall silent (5 ms): two songs at once is more than the unit can do
+    static constexpr uint32_t kLongest = 8 * 48000 / kJobFrames; // jobs: 8 s of tail at most
+    static constexpr uint32_t kQuiet = 12000 / kJobFrames; // silent for a quarter of a second: gone
     static void fence() { __asm__ __volatile__("" ::: "memory"); }
 
     void begin(const AheadJob &job) {
@@ -175,7 +175,7 @@ private:
         changes_ = changes_ + 1;
     }
     void meet(float *left, float *right) {
-        const float to = clean_ && jobs_ > kDrain ? (gain_ > 0.1f ? gain_ - 0.1f : 0.0f) : 1.0f;
+        const float to = clean_ && jobs_ > kDrain ? (gain_ > 0.2f ? gain_ - 0.2f : 0.0f) : 1.0f;
         const float step = (to - gain_) / float(kJobFrames), g0 = gain_;
         float most = 0.0f;
         for (uint32_t i = 0; i < kJobFrames; i++) {

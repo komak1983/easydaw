@@ -163,7 +163,7 @@ int main() {
         enaga::clock::set_tempo(120.0f);
         enaga::clock::start();
         std::vector<float> seen;
-        play(*g, 2200, [&](size_t j) { if (j > 20) seen.push_back(g->filter_played()); });
+        play(*g, 2200 * 128 / kJobFrames, [&](size_t j) { if (j > 20) seen.push_back(g->filter_played()); });
         float most = 0.0f, low = 99.0f, high = -99.0f;
         int jumps = 0;
         for (size_t i = 1; i < seen.size(); i++) {
@@ -172,7 +172,7 @@ int main() {
             low = seen[i] < low ? seen[i] : low, high = seen[i] > high ? seen[i] : high;
         }
         std::printf("  FILTRE's sweep: %.2f a job at most, %d jumps, %.0f to %.0f\n", double(most), jumps, double(low), double(high));
-        t.below("FILTRE's automation glides from step to step", double(most), 0.5);
+        t.below("FILTRE's automation glides from step to step", double(most), 0.5 * kJobFrames / 128);
         t.check("its real jumps stay jumps", jumps == 2 && low == -60.0f && high == 15.0f);
     }
     enaga::clock::stop();

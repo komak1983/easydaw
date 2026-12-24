@@ -51,7 +51,7 @@ bool falls(const std::vector<Note> &n, float swing, int bars) {
     if (int(n.size()) != 16 * bars) { std::printf("%d notes, not %d\n", int(n.size()), 16 * bars); return false; }
     for (int i = 0; i < int(n.size()); i++) {
         const double want = i + swing_late(i % 16, swing);
-        if (std::fabs(n[size_t(i)].at - want) > 0.085) { std::printf("step %d at %.3f, not %.3f (swing %.0f)\n", i, n[size_t(i)].at, want, double(swing)); return false; }
+        if (std::fabs(n[size_t(i)].at - want) > 0.064 + kJobFrames / kStepFrames) { std::printf("step %d at %.3f, not %.3f (swing %.0f)\n", i, n[size_t(i)].at, want, double(swing)); return false; }
     }
     return true;
 }
@@ -92,7 +92,7 @@ int main() {
         for (int s = 0; s < 16; s++) g->record_strip(kDrums, Groove::kDrumSwing + 3, s, s < 8 ? 64 : 0);
         const auto n = notes(*g, kDrums, 0.99);
         t.near("a step's own SWING", n[1].at, 1.5, 0.03);
-        t.near("a step without", n[9].at, 9.0, 0.03);
+        t.near("a step without", n[9].at, 9.0, 0.01 + kJobFrames / kStepFrames);
     }
     {   // With DECALE: both.
         auto g = made();
@@ -100,7 +100,7 @@ int main() {
         g->set_strip(kDrums, Groove::kKitSwing, 32), g->set_nudge(kDrums, 3, 5, 32), g->set_nudge(kDrums, 3, 4, -32);
         const auto n = notes(*g, kDrums, 0.99);
         t.check("with DECALE: two notes", n.size() == 2);
-        t.near("DECALE early, on the beat", n[0].at, 3.75, 0.04), t.near("DECALE late, on a swung step", n[1].at, 5.5, 0.04);
+        t.near("DECALE early, on the beat", n[0].at, 3.75, 0.04), t.near("DECALE late, on a swung step", n[1].at, 5.5, 0.02 + kJobFrames / kStepFrames);
         auto s = made();
         s->set_step(kBass, 2, 5, true), s->set_swing(75), s->set_nudge(kBass, 2, 5, -32);
         t.near("DECALE early on a step the song swings", notes(*s, kBass, 0.99)[0].at, 5.25, 0.04);
@@ -120,7 +120,7 @@ int main() {
         const auto n = notes(*g, kDrums, 39.95, [&](int i) {
             dice = dice * 1664525u + 1013904223u;
             if (i % 7 && which != 3) return;
-            const int v = i > 38 * 750 ? 0 : int(dice >> 25) - 64;   // (still at the end: the last ones not cut)
+            const int v = i > int(38 * 96000 / kJobFrames) ? 0 : int(dice >> 25) - 64;   // (still at the end: the last ones not cut)
             if (which == 0 || which == 3) g->set_swing(50 + v * 25 / 64);
             if (which == 1 || which == 3) g->set_strip(kDrums, Groove::kKitSwing, v);
             if (which == 2 || which == 3) g->set_strip(kDrums, Groove::kDrumSwing + int(dice >> 8 & 7u), v);

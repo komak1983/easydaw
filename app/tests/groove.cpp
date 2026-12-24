@@ -2000,9 +2000,10 @@ void every_check(Checks &t) {
         dull.set_mix(kDrums, kMixHigh, -12);
         Groove bright;
         bright.init();
-        for (Groove *g : {&dull, &bright}) g->hit(kDrums, kHatClosed, 127);
+        // (a hit before: AIGU glides in, a job at a time, only while the drums sound)
+        for (Groove *g : {&dull, &bright}) g->hit(kDrums, kHatClosed, 127), run(*g, 0.5), g->hit(kDrums, kHatClosed, 127);
         const double d = rms(slice(channel(run(dull, 0.2), 0), 0, 4800)), b = rms(slice(channel(run(bright, 0.2), 0), 0, 4800));
-        t.below("AIGU -12: the hi-hat softer", d / b, block > kJobFrames ? 0.63 : 0.6);   // (256 frames: gliding in longer)
+        t.below("AIGU -12: the hi-hat softer", d / b, 0.6);
         t.check("GRAVE stays within 12 dB", (eq.set_mix(kDrums, kMixLow, 40), eq.mix(kDrums, kMixLow) == 12));
     }
 

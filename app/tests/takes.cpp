@@ -81,7 +81,9 @@ struct App : Takes::Host {
                 for (uint32_t i = count; i < count + more; i++) ticks[i].frame += at;
                 count += more;
             }
+            g.set_clock_view(&s);                       // (the clock as its first block found it: AheadJob::clock)
             g.render(ticks, count, l, r, kJobFrames);
+            g.set_clock_view(nullptr);
             for (uint32_t i = 0; i < kJobFrames; i++) out.push_back(l[i] + r[i]);
             frame += kJobFrames;
             takes.update(uint32_t(double(frame) / 48.0));
@@ -197,11 +199,12 @@ int main() {
         x.to(7.7);
         t.near("the track muted: silent", loud(x, 7.4, 7.6), 0.0, 1e-3);
         x.g.set_muted(kVoice3, false);
+        // (what is sung next begins on the bar itself, wherever the job that holds it does)
+        x.sung = [](double b) { return b < 8.0 ? 0.0f : float(0.04 * std::sin(2.0 * M_PI * 900.0 * b * 2.0)); };
         x.to(8.0);
         t.check("and back in time", match(x, 7.8, 7.98, 1.8, &off) > 0.96);
 
         // A layer over it, two rounds, then taken off, and put back.
-        x.sung = [](double b) { return b < 0 ? 0.0f : float(0.04 * std::sin(2.0 * M_PI * 900.0 * b * 2.0)); };
         x.takes.start(0, true);
         x.to(9.5);
         t.check("a layer goes on", x.takes.state() == Takes::kLayer);

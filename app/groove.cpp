@@ -3340,12 +3340,12 @@ void Groove::update_loops() {
     const int slot = voice_slot(kVoice3);
     loops_turn_++;
     for (int v = 0; v < kVoicePolyphony; v++) {
-        // (each loop's every 4 blocks in turn, heard within 11 ms as the drums' (drum_now): 8 loops read 48 lines of the
+        // (each loop's every other job, heard within 11 ms as the drums' (drum_now): 8 loops read 48 lines of the
         // song's tables a block; RALENTI moves with the note's age: every block then)
         if (!(voice_live_[slot] & (1u << v))) continue;
         SliceVoice &voice = voices_[slot][v];
         const int row = loop_row_[v];
-        if (row < 0 || row >= kRows || (((v ^ loops_turn_) & 3) != 0 && pad_with(kVoice3, row, kPadSlow, loop_step_[v], voice_son(kVoice3, 3)) == 0) || !voice.going()) continue;
+        if (row < 0 || row >= kRows || (((v ^ loops_turn_) & 1) != 0 && pad_with(kVoice3, row, kPadSlow, loop_step_[v], voice_son(kVoice3, 3)) == 0) || !voice.going()) continue;
         const uint32_t length = loop_length_[row];
         if (length < 2) continue;
         LoopSettings l;
@@ -5699,7 +5699,7 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
         playing_ = halves_;
     }
     filing_ = false, starting_at_ = playing_;
-    if (++drum_now_blocks_ >= 4) drum_now_blocks_ = 0, drum_stale_ = (1u << kSoundCount) - 1;   // (drum_now: read again)
+    if (++drum_now_blocks_ >= 2) drum_now_blocks_ = 0, drum_stale_ = (1u << kSoundCount) - 1;   // (drum_now: read again)
     midi_tick(frames < kHalfFrames ? frames : kHalfFrames);   // MIDI OUT: the notes that end in this block, off
     if (running != was_running_) {
         was_running_ = running;

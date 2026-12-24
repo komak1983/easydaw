@@ -7213,7 +7213,7 @@ public:
 #endif
     }
 
-    // One part of a job's sound (two of Enaga's blocks), from what audio() filed (what audio() itself did before the sound
+    // One part of a job's sound (four of Enaga's blocks), from what audio() filed (what audio() itself did before the sound
     // was computed ahead). The mix so far waits in job_left_, job_right_ between two parts.
     void render_job(AheadJob &job, int part) {
         static_assert(kJobParts == Groove::kRenderParts, "a job is computed in the groove's parts");

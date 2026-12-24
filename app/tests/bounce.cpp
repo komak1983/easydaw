@@ -66,7 +66,7 @@ struct Echo : Bounce::Guest {                           // CHANSON: 5 s of a ste
     void job(bool first) override { if (first && !started && ++jobs == 10) started = true, left = 5 * 48000; }
     uint32_t add(float *l, float *r, uint32_t n) override {
         if (++calls % 3 == 0) return 0;
-        const uint32_t k = n > 40 ? 40 : n < left ? n : left;
+        const uint32_t most = n > 40 ? 40 : n, k = most < left ? most : left;
         for (uint32_t i = 0; i < k; i++) l[i] += 0.25f, r[i] += 0.25f;
         left -= k;
         return k;
@@ -199,7 +199,7 @@ int main() {
             int jobs = 0;
             void job(bool) override { jobs++; }
             uint32_t add(float *, float *, uint32_t n) override { return n; }
-            bool going() override { return jobs < 1700; }       // into the third bar
+            bool going() override { return jobs < 1700 * 128 / int(kJobFrames); }       // into the third bar
         } rounds;
         const Bounce::Plan plan = Bounce::plan(g, 120.0f);
         const std::string folder = root + "/EXPORT/E";
@@ -245,12 +245,12 @@ int main() {
             int jobs = 0;
             void job(bool) override {
                 jobs++;
-                if (jobs == 300) g->set_muted(kVoice3, true);
-                if (jobs == 1000) g->set_muted(kVoice3, false);
-                if (jobs == 1300) for (int r = 0; r < kRows; r++) g->set_step(kVoice3, r, 0, false);
+                if (jobs == 300 * 128 / int(kJobFrames)) g->set_muted(kVoice3, true);
+                if (jobs == 1000 * 128 / int(kJobFrames)) g->set_muted(kVoice3, false);
+                if (jobs == 1300 * 128 / int(kJobFrames)) for (int r = 0; r < kRows; r++) g->set_step(kVoice3, r, 0, false);
             }
             uint32_t add(float *, float *, uint32_t n) override { return n; }
-            bool going() override { return jobs < 1700; }
+            bool going() override { return jobs < 1700 * 128 / int(kJobFrames); }
         } hands;
         hands.g = &g;
         const std::string folder2 = root + "/EXPORT/F";
@@ -259,7 +259,7 @@ int main() {
         run(b);
         Wav cut;
         t.check("read", b.state() == Bounce::kDone && read(folder2 + "/7-LOOPER.WAV", cut));
-        t.check("muted: silent", energy(cut.l, 310 * 128, 990 * 128) < 1e-6 * energy(cut.l, 0, 300 * 128));
+        t.check("muted: silent", energy(cut.l, 302 * 128 + kJobFrames * 2, 990 * 128) < 1e-6 * energy(cut.l, 0, 300 * 128));
         double e = 0, whole = 0;
         for (size_t i = 1010 * 128; i < 2 * 96000 - 100; i++) e += std::pow(cut.l[i] - now.l[i], 2), whole += std::pow(now.l[i], 2);
         std::snprintf(text, sizeof text, "heard again in its place (%.0f dB)", db(e, whole));

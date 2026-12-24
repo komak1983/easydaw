@@ -1425,7 +1425,7 @@ public:
     void set_tape(int mode, int bars) { set_strip(kVoice3, kTapeLane, mode == kTapeOff ? 0 : kTapeMark + (mode == kTapeFree ? 3 : 0) + (bars >= 4 ? 3 : bars >= 2 ? 2 : 1)); }
     // Where each pad's tape was read, a job at a time: how far along (0 to 1) and how much further a frame (below 0: backwards).
     struct TapePlace { float at, by; };
-    static constexpr uint32_t kTapeJobs = 1u << 13;    // (22 s, as the recorder's ring)
+    static constexpr uint32_t kTapeJobs = (1u << 20) / kJobFrames;   // (22 s, as the recorder's ring)
     TapePlace tape_place(uint32_t job, int row) const { return tape_log_[(job & (kTapeJobs - 1)) * kRows + uint32_t(row)]; }
     TapePlace tape_now(int row) const { return tape_place(tape_edge_ / kJobHalves - 1u, row); }
     uint32_t sequenced() const { return halves_; }     // (in 64s: the next job's first)
@@ -2140,7 +2140,7 @@ private:
     // data read again: the cache), well before they are due (work_ahead), into a ring of kRingJobs jobs; the track open, or one
     // played a moment ago, its job when it is due, its pads as quick as ever. One not ready in time: the same.
     static constexpr uint32_t kJobHalves = kJobFrames / kHalfFrames, kRingJobs = kLeadJobs + 1;
-    static constexpr int kTouchedJobs = 1500;          // (4 s)
+    static constexpr int kTouchedJobs = 4 * 48000 / int(kJobFrames);   // (4 s)
     bool chains_ = false;
     volatile int live_track_ = kDrums;
     uint32_t playing_ = 0;                             // the first 64 frames of the job heard

@@ -2,13 +2,13 @@
 // the clock and the sound, to play live with other machines).
 //
 // Enaga sends its MIDI clock and SYNC pulses as its own clock reaches each tick, and follows an outside clock the same way.
-// The sound of a tick leaves 21 ms after audio() is given it (the ring of app/ahead.hpp, the steps' lead, the block
-// being played): an EasyDAW that followed Enaga's ticks was 21 ms behind the machines it leads, and 22 behind the one it
+// The sound of a tick leaves 37 ms after audio() is given it (the ring of app/ahead.hpp, the steps' lead, the block
+// being played): an EasyDAW that followed Enaga's ticks was 37 ms behind the machines it leads, and 38 behind the one it
 // follows. So the steps follow this clock instead, that much ahead of Enaga's:
 //   CLOCK SRC INT   PLAY starts this clock at once, and Enaga's (START, the first clock and pulse) as the first step is
 //                   heard. The sound comes no later than before.
-//   MIDI, SYNC      the first step can't be known before it comes: heard 22 ms late. Then this clock runs up to a
-//                   quarter faster until it has its lead, before the second 16th.
+//   MIDI, SYNC      the first step can't be known before it comes: heard 38 ms late. Then this clock runs up to a
+//                   half faster until it has its lead, before the second 16th.
 // HORLOGE OUT and HORLOGE IN (MIDI D) add to it: a machine that takes 10 ms to answer is sent its clock 10 ms early.
 // Turned while playing, this clock glides to its new place.
 // Once started it is held to Enaga's position by its speed alone: every tick is given once, in order, and what a
@@ -157,10 +157,10 @@ private:
     }
     void begin(uint32_t tick) { whole_ = next_ = last_ = tick, frac_ = 0.0f, blocks_ = 0; }
     // How fast to run, `behind` ticks of its place: 8 % a tick, gently, for what shakes; from a tick on (the lead to make
-    // up as an outside clock starts) a quarter faster, more if far behind (its tempo jumped); well past its place (the
+    // up as an outside clock starts) a quarter faster, nearly half from three on, more if far behind (its tempo jumped); well past its place (the
     // outside clock waits, or is gone), waiting too.
     static float follow(float behind) {
-        const float speed = behind > 10.0f ? (behind < 30.0f ? 1.25f + (behind - 10.0f) * 0.25f : 6.25f) : behind > 1.0f ? 1.25f : behind < -1.0f ? 1.42f + behind * 0.5f : 1.0f + behind * 0.08f;
+        const float speed = behind > 10.0f ? (behind < 30.0f ? 1.45f + (behind - 10.0f) * 0.24f : 6.25f) : behind > 3.0f ? 1.45f : behind > 1.0f ? 1.25f : behind < -1.0f ? 1.42f + behind * 0.5f : 1.0f + behind * 0.08f;
         return speed > 0.0f ? speed : 0.0f;
     }
 

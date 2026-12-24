@@ -178,7 +178,11 @@
         char folder[12] = "DOSSIER A";
         folder[8] = char('A' + bank);
         say(c, 2, 67, folder, 15);
-        if (bank == chain_song_) say_right(c, 126, 67, "CELUI DE LA SONG", 9);
+        label(text, "", bank * kBankSlots + 1, false);
+        int n = text_length(text);
+        text[n++] = '-';
+        label(text + n, "", (bank + 1) * kBankSlots, false);
+        say_right(c, 126, 67, text, 9);
         for (int k = 0; k < kBankSlots; k++) {
             const int i = bank * kBankSlots + k, x = (k % 8) * 16, y = 78 + (k / 8) * 13;
             const bool there = has_song_[i] || i == slot(), here = i == which;
@@ -186,7 +190,7 @@
             label(text, "", i + 1, false);
             c.text(x + (i + 1 < 10 ? 5 : 2), y + 2, text, there ? 0 : 6);
         }
-        say(c, 2, 108, bank == chain_song_ ? "PLUS LOIN: LES AUTRES" : "UN AUTRE DOSSIER", 9);
+        say(c, 2, 108, bank == chain_song_ ? "PLUS LOIN: LES AUTRES" : "PAS CELUI DE LA SONG", 9);
     }
     // A STEP held: the tracks and the blocks played at that place.
     void draw_place(enaga::Canvas &c, int top) {

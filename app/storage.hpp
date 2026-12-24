@@ -46,6 +46,8 @@ bool copy_slot_file(int from, int to, const char *name, uint8_t *scratch, uint32
 bool save_slot_bytes(int slot, const char *name, const void *data, uint32_t bytes);
 // Another song's file read whole into data (exactly bytes long: true).
 bool read_slot_bytes(int slot, const char *name, void *data, uint32_t bytes);
+// The same, whatever its length up to max: the bytes read (0: none).
+uint32_t read_slot_file(int slot, const char *name, void *data, uint32_t max);
 // A new folder for a song's export, made: <data folder>/EXPORT/M<song>_<n> <tempo>BPM, the first n (01-99) not taken. Its
 // path into out, and the part under the card's ENAGA/DATA into shown. false if all are taken, or the card refuses.
 bool export_folder(int slot, int tempo, char *out, uint32_t max, char *shown, uint32_t shown_max);

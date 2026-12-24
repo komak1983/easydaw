@@ -251,6 +251,19 @@ bool read_slot_bytes(int slot, const char *name, void *data, uint32_t bytes) {
     return enaga::files::read_all(path, data, bytes) == int32_t(bytes);
 }
 
+uint32_t read_slot_file(int slot, const char *name, void *data, uint32_t max) {
+    if (shelved(slot)) {
+        const Shelved *const kept = on_shelf(slot, name);
+        if (!kept || kept->bytes > max) return 0;
+        __builtin_memcpy(data, kept->data, kept->bytes);
+        return kept->bytes;
+    }
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(slot, name, path, sizeof path);
+    const int32_t got = enaga::files::read_all(path, data, max);
+    return got > 0 ? uint32_t(got) : 0;
+}
+
 void export_root(char *out, uint32_t max) {
     uint32_t n = slot_folder(0, out, max);
     for (const char *sub = "/EXPORT"; *sub && n + 1 < max; sub++) out[n++] = *sub;

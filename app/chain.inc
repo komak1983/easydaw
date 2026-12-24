@@ -380,8 +380,9 @@
             const int which = k < chain::kPlaces ? slot_of(chain_.places[k]) : chain_song_ * kBankSlots + k - chain::kPlaces;
             if (which < 0 || which >= kSlots || tempos_[which] || !has_song_[which]) continue;
             Song *const song = reinterpret_cast<Song *>(file_);
-            const bool there = read_slot_bytes(which, kSongFile, song, sizeof(Song));
-            tempos_[which] = there && song->version == kSongVersion && song->tempo >= kTempoMin ? song->tempo : uint8_t(1);
+            static_assert(offsetof(Song, tempo) == offsetof(SongV23, tempo));   // (kept there since version 22: no need to bring it up to date)
+            const uint32_t got = read_slot_file(which, kSongFile, song, sizeof(Song));
+            tempos_[which] = got > offsetof(Song, tempo) && song->version >= 22 && song->tempo >= kTempoMin ? song->tempo : uint8_t(1);
             return;
         }
     }

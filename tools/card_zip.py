@@ -1,7 +1,7 @@
 """Makes the SD card zip with Enaga in it, for a SmplTrek that doesn't have it yet: Enaga's own update file as
 released, the app, how to install them (French and English) and the licences.
 
-    python3 -B tools/card_zip.py APP.ENA enaga-1.0.0-smpltrek.zip -o easydaw-enaga-carte-sd.zip
+    python3 -B tools/card_zip.py APP.ENA enaga-v1.0.0-smpltrek.zip -o easydaw-enaga-carte-sd.zip
 
 The second file is the "smpltrek" zip of the Enaga release that enaga-app.json names. Another file is refused
 (kEnaga below): a new version of Enaga is tried first, then its line is added here.
@@ -35,7 +35,7 @@ def update_file(path, version):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("app", type=Path, help="APP.ENA (or EASYDAW.ENA, the same file)")
-    parser.add_argument("enaga", type=Path, help="enaga-<version>-smpltrek.zip, from Enaga's release")
+    parser.add_argument("enaga", type=Path, help="enaga-v<version>-smpltrek.zip, from Enaga's release")
     parser.add_argument("-o", "--output", type=Path, default=Path("easydaw-enaga-carte-sd.zip"))
     args = parser.parse_args()
     version = json.loads((ROOT / "enaga-app.json").read_text())["enaga"]

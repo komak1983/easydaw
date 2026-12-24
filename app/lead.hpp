@@ -28,8 +28,8 @@
 
 namespace easydaw {
 
-constexpr uint32_t kLeadBlocks = 12;             // INT: Enaga's blocks from a tick given to its sound (measured: 16.0 ms; clocks and steps both leave at a block's start)
-constexpr int32_t kFollowFrames = 800;           // MIDI, SYNC: the same and half a block, the clock taken at the block after it came
+constexpr uint32_t kLeadBlocks = 16;             // INT: Enaga's blocks from a tick given to its sound (21.3 ms; clocks and steps both leave at a block's start)
+constexpr int32_t kFollowFrames = 1056;          // MIDI, SYNC: the same and half a block, the clock taken at the block after it came
 
 class Lead {
 public:

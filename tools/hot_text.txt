@@ -71,7 +71,7 @@ easydaw_vinyl
 sqrtf
 memset
 easydaw_saturate_tube
-_ZN7easydaw6Groove9mix_voiceEiPfS1_mm
+_ZN7easydaw6Groove9mix_voiceEimm
 _ZN7easydaw6Groove10vibrato_inEfif
 easydaw_comb_move
 _ZN7easydaw10SliceVoice11render_tailEPfm
@@ -155,7 +155,7 @@ easydaw_ring_mod
 enaga_biquad_cascade
 _ZNK7easydaw6Groove9own_valueEiiiii
 _ZN7easydaw10SliceVoice11render_bodyEPfm
-_ZN7easydaw6Groove8mix_bassEiPfS1_mm
+_ZN7easydaw6Groove8mix_bassEimm
 enaga_multiply
 easydaw_tilt
 _ZNK7easydaw6Groove10track_toneEi
@@ -244,7 +244,7 @@ _ZN7easydaw7Limiter7processEPfS1_m
 easydaw_flute
 easydaw_fuzz
 easydaw_chip_dac
-_ZN7easydaw6Groove8track_fxEiPfm
+_ZN7easydaw6Groove8mix_tailEiPfmmRKNS0_4TailE
 easydaw_tremolo
 _ZN7easydaw9BassVoice9amp_stageEPfmf
 _ZN7easydaw10SliceVoice11robot_blockEPfm
@@ -290,7 +290,7 @@ easydaw_envelope
 biquad_cascade_run
 easydaw_tone_noise
 enaga_ramp_stereo_add
-_ZN7easydaw6Groove8mix_keysEiPfS1_mm
+_ZN7easydaw6Groove8mix_keysEimm
 _ZN7easydaw4Lead4pollEv
 _ZN7easydaw10HalfReverb7processEPKfS2_PfS3_mf
 easydaw_drum_sine
@@ -332,6 +332,8 @@ easydaw_blur_pass
 easydaw_chip_pad
 _ZN7easydaw10SliceVoice11turn_grainsEmPf
 _ZN7easydaw10SliceVoice12start_grainsEv
+_ZN7easydaw6Groove9end_trackEiPfmmRKNS0_4TailE
+_ZN7easydaw6Groove6finishEim
 [step]
 _ZZN7easydaw7Grinder6chooseEiffENKUlvE_clEv.isra.0
 _ZN7easydaw6Groove8ring_setERNS0_4RingEiiif

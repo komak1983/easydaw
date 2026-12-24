@@ -144,6 +144,14 @@ void cache(uint32_t op, const void *p, uint32_t bytes) {
     while (reg(op + 4)) {}
     __asm__ __volatile__("rint" ::: "memory");
 }
+// Chip k stopped: told to go no further, waited for until its last access to the memory is over (RUNSTATE), and only then
+// reset. Reset in the middle of one, it could leave the bus waiting for good. One that never stops isn't reset at all.
+bool hold(int k) {
+    reg(kControl[k]) = 1;                                // (bit 0: not in reset, bit 1 clear: no next instruction)
+    for (uint32_t from = clock_now(); reg(kControl[k]) & 0x8000;) if (clock_now() - from > kPatience) return false;
+    reg(kControl[k]) = 0;
+    return true;
+}
 void submit(ChipQueue &q) {
     const int c = q.client;
     const uint32_t words = kSlot * wide(c);
@@ -160,7 +168,7 @@ bool finished(int c, uint32_t n) {
     while (int32_t(reg(box(c) + 16) - n) <= 0)
         if ((waited = clock_now() - from) > kPatience) {
             (c == kVerb ? g_report.reverb : g_report.second) = false, g_report.silent = c + 1;
-            reg(kControl[c == kVerb ? 0 : 1]) = 0;
+            hold(c == kVerb ? 0 : 1);
             return false;
         }
     g_report.waits = g_report.waits + 1;
@@ -430,18 +438,19 @@ void give_up() { g_report.reverb = g_report.second = false; }
 #ifdef __TMS320C6X__
 void stop() {
     if ((reg(kPsc0 + 0x800 + 4 * 13) & 0x1F) != 3) return;
-    reg(kControl[0]) = 0, reg(kControl[1]) = 0;
+    hold(0), hold(1);
 }
 bool start() {
     // The chips' clock, their programs, their own memory clear, the rings.
     reg(kPsc0 + 0xA00 + 4 * 13) = (reg(kPsc0 + 0xA00 + 4 * 13) & ~0x1Fu) | 3;
     reg(kPsc0 + 0x120) = 1;
+    for (uint32_t from = clock_now(); reg(kPsc0 + 0x128) & 1;) if (clock_now() - from > 100 * kPatience) return false;   // (PTSTAT, as Enaga)
     for (uint32_t from = clock_now(); (reg(kPsc0 + 0x800 + 4 * 13) & 0x1F) != 3;) if (clock_now() - from > kPatience) return false;
     // The shared RAM: on since the reset (PSC1 31) and answering, or neither chip is used.
     if ((reg(kPsc1 + 0x800 + 4 * 31) & 0x3F) != 3) return false;
     for (uint32_t i = 0; i < 0x18000; i += 0x7FFC) reg(kTape + i) = ~i;
     for (uint32_t i = 0; i < 0x18000; i += 0x7FFC) if (reg(kTape + i) != ~i) return false;
-    reg(kControl[0]) = 0, reg(kControl[1]) = 0;
+    if (!hold(0) || !hold(1)) { give_up(); return false; }
     for (uint32_t i = 0; i < sizeof chip_reverb_code / 4; i++) reg(kCode[0] + 4 * i) = chip_reverb_code[i];
     for (uint32_t i = 0; i < sizeof chip_dub_flou_code / 4; i++) reg(kCode[1] + 4 * i) = chip_dub_flou_code[i];
     for (uint32_t i = 0; i < 512; i += 4) reg(kData[0] + i) = 0, reg(kData[1] + i) = 0;
@@ -492,7 +501,7 @@ bool start() {
         for (uint32_t i = 1; i < kSlot; i++) if (out[i] > 16 || out[i] < -16) g_report.second = false;
     }
     // The click taken out again: as if nothing had been played.
-    reg(kControl[0]) = 0, reg(kControl[1]) = 0;
+    if (!hold(0) || !hold(1)) { give_up(); return false; }
     if (g_report.reverb) for (uint32_t i = 0; i < 65536; i += 4) reg(kVerbRing + i) = 0;
     for (int j = 0; j < kReverbLines; j++) reg(kData[0] + 0xC0 + 4 * uint32_t(j)) = 0;
     for (uint32_t i = 24; i < 36; i += 4) reg(kData[0] + i) = 0;      // (its place in the ring, its slow movement)

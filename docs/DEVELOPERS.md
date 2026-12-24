@@ -429,7 +429,8 @@ DSP getting in each other's way in the main RAM.
   program with them. 1,500 jobs compared in the emulator: the same. Put the program's whole state back to 0 after such a try.
 - **A chip that doesn't answer** within 3 ms is stopped and given up until the next start: the groove goes back to its own effects.
   Cut in the middle of a loaded song in the emulator: no block lost. The journal's `U` line says it (`MUET`: 1 the reverb, 2 DUB, 3-5 a voice's FLOU;
-  `ATTENTES`, `MAX_US`: the times the DSP waited, the longest). Stop both when the app leaves: they go on by themselves.
+  `ATTENTES`, `MAX_US`: the times the DSP waited, the longest). Stop both when the app leaves: they go on by themselves. Stopped in two times: ENABLE
+  cleared alone, RUNSTATE waited for, then the reset (a reset in the middle of a memory access may hang the bus: supposed, not seen).
 - r30 and r31 are the PRU's pins: never use them as registers.
 
 Assembling needs GNU binutils built with `--target=pru` and Enaga's `tools/pru_asm.py`; the words are committed (`app/chips_code.inc`).

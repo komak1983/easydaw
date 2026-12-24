@@ -29,7 +29,7 @@ The words for time, from the shortest to the longest: a **step** (one `STEP`), a
 
 ### The menus and the knobs
 
-- Each track has **3 menus**, one per layer: **MIDI** (the note), **SYNTH** (the sound), **TRACK**. Touching the `TRK` of the track you are on opens its menus; touching it again goes from one to the next (MIDI, then SYNTH, then TRACK: from the darkest to the lightest). They reopen where you left them (same menu, same group). **Holding** a `TRK` closes the menus and shows that track's sequence.
+- Each track has **3 menus**, one per layer: **MIDI** (the note), **SYNTH** (the sound), **TRACK**. Touching the `TRK` of the track you are on opens its menus; touching it again goes from one to the next (MIDI, then SYNTH, then TRACK: from the darkest to the lightest), and after TRACK back to the sequencer. They reopen where you left them (same menu, same group); after a full round, on MIDI. **Holding** a `TRK` solos its track, without closing the menu.
 - **GLOBAL** (`F7`) sets the whole song; **SONGS** (`F4`) keeps the songs on the card.
 - In each menu, settings come **in fours**, on the 4 knobs A, B, C, D:
   - **pressing** A, B, C or D opens that group (the title says which, for example `DYNAMICS`, and that knob's letter is in a white square); pressing again closes it;
@@ -359,10 +359,10 @@ When you reach a track, its 4 settings' names show at the bottom for a moment.
 ### Muting a track
 
 - In `GLOBAL`, touching a `TRK` mutes it (or brings it back), during a solo too.
-- **Solo**, the same in `GLOBAL` and on the sequencer with no menu open: holding a `TRK` = **SOLO**: all the other tracks are muted, and that one is heard, even if it was muted. So a solo is simply a mute of the others. Holding that `TRK` again takes it off: the mutes from before the solo come back, as they were. Holding another `TRK`: you hear only that one. To hear one more track during a solo, unmute it as usual (`TRK` + `PLAY`, or touch its `TRK` in `GLOBAL`). Nothing else shows it but the muted tracks: crossed out in `GLOBAL`, white `TRK`s, empty squares at the top of the screen.
+- **Solo**, the same on every screen, a menu open or not (except a set's grid, the list of takes and the simple mode, where `TRK` does something else): holding a `TRK` = **SOLO**: all the other tracks are muted, and that one is heard, even if it was muted. So a solo is simply a mute of the others. Holding that `TRK` again takes it off: the mutes from before the solo come back, as they were. Holding another `TRK`: you hear only that one. To hear one more track during a solo, unmute it as usual (`TRK` + `PLAY`, or touch its `TRK` in `GLOBAL`). Nothing else shows it but the muted tracks: crossed out in `GLOBAL`, white `TRK`s, empty squares at the top of the screen.
 - **Top left**, the number of the open track's `TRK` (1 to 7), its icon, then its name; play or stop at the far right. The number is there on all its screens, help on or off.
 - **The 7 small squares** above the volume bar are the 7 tracks, in the order of the `TRK`s: full = heard, empty = muted, a line below = the track open. With the help on, they are at the right of its second line when there is room, and always on the sequencer as soon as a track is muted (`UNMUTED`).
-- In a menu, holding a `TRK` leaves it and does not touch the solo: to adjust in peace, set the solo first, then open the menus.
+- In a menu, holding a `TRK` does not close it: you adjust the track while hearing it alone.
 - **From any screen**: `TRK` held + `STOP` mutes that track, `TRK` + `PLAY` brings it back (you stay where you are).
 - `PLAY` alone during playback brings everything back, muted tracks and paused notes, and ends the solo.
 - Mute and solo are played live, they are not recorded and `FUNC + CLR` does not touch them; the pads always play. The song keeps its muted tracks, not the solo.
@@ -532,7 +532,7 @@ Not touched: `TIME STRETCH`, `PITCH SHIFT` and `MODE` of the recorded sounds (`F
 
 ### Pressing again: going back
 
-- `TRK` of the track you are on: opens its menus, then goes from MIDI to SYNTH to TRACK.
+- `TRK` of the track you are on: opens its menus, then goes from MIDI to SYNTH to TRACK, then back to the sequencer.
 - `A`, `B`, `C`, `D`: opens the group; again: closes it. `VALUE`: the mix; again: back.
 - `F3`: the help band, on or off. `F4` (songs), `F7` (GLOBAL), `F8` (sound): again = back.
 
@@ -540,7 +540,7 @@ Not touched: `TIME STRETCH`, `PITCH SHIFT` and `MODE` of the recorded sounds (`F
 
 | Key held | What it does |
 |---|---|
-| `TRK` | on the sequencer with no menu, and in `GLOBAL`: its track alone (solo), held again: the mutes from before; in a menu: closes it, shows that track's sequence |
+| `TRK` | everywhere: its track alone (solo), the menu stays open; held again: the mutes from before |
 | `A`-`D` | 4 settings shown: that knob's one to its default, on every screen (nothing if you are turning a knob at the same time); all 4 at once: `CLR` held. `A` in MIDI, NOTES: the track's moved pads too |
 | `STEP` | editing that step ([see above](#step-held-each-note-on-its-own)) |
 | `REC` | on a track: a sound from the microphone (drums: then touch a pad; voices: the voice) |
@@ -625,5 +625,5 @@ With the music stopped, hold `F4`: EasyDAW becomes very simple, for a child or f
 | `A` `B` `C` `D` | turned: 4 settings; pressed: open or close a group | that setting to its default | put the last setting turned there; held: the starting one |
 | `STEP 1-16` | add or remove the note; `F4`: open a song; `SET`: choose a place | set that note alone | |
 | `OCTAVE − / +` | the pads' octave and the page; drums: steps 17 to 64 | | |
-| `TRK 1-7` (upper row) | choose the track; again: its menus; `GLOBAL`: mute or not | solo (held again: the mutes from before); in a menu: leave it | |
+| `TRK 1-7` (upper row) | choose the track; again: its menus, then back; `GLOBAL`: mute or not | solo, everywhere (held again: the mutes from before) | |
 | The 8 pads (lower row) | play | + another key: [two-key gestures](#holding-one-key-and-touching-another) | |

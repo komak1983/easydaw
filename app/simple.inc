@@ -36,7 +36,7 @@
         if (kind == kVoice2) return k == 0 ? int(kFreqT) : k == 1 ? 6 : voice_star<Groove>(kind);                // FILTRE GRAIN - SCRATCH
         if (kind == kVoice) return k == 0 ? 0 : k == 1 ? 7 : voice_star<Groove>(kind);                          // HAUTEUR ROBOT - SCRATCH
         if (kind == kDrums) return k == 0 ? int(kFreqT) : k == 1 ? start_knob(track_, 2) : 6;                   // FILTRE CHUTE - CRUNCH
-        if (k == 3 && kind == kPiano) return 7;                                               // ARPEGE
+        if (kind == kPiano && (k == 1 || k == 3)) return k == 1 ? 9 : 7;                                        // RELACHE (simon: rather than TREMOLO), ARPEGE
         return start_knob(track_, k);
     }
     const char *simple_name(int k) {
@@ -57,6 +57,7 @@
         else if (t == 0) within(-12, 12);
         else if (length_target(t)) within(-8, 8);          // (2 STEPs either way)
         else if (t == 1 || t == 5) within(0, 90);
+        else if (track_ == kDrums && t == 6) within(0, 127);   // (CRUNCH: the kit's goes under each drum's own, where there is nothing: not a sound changed on the left)
     }
     // What moves behind a knob, one track at a time (simon): a filter being closed has its peak (wide open, none: the sound as made);
     // KEY's grains, the more of them, the more scattered, so softer, and always a little FLOU; a bass and a pad
@@ -70,6 +71,8 @@
         if (const int peak = shut ? kSimplePeak : 0; groove_.strip_get(t, Groove::kLowReso) != peak) groove_.set_strip(t, Groove::kLowReso, peak);
         if (kind == kBass || kind == kPad) simple_param(t, kEcho, 0);
         if (kind == kPad) simple_param(t, kFx2, 0), simple_param(t, kFilter, kParamMax[kFilter]);
+        if (kind == kPiano) simple_param(t, kFx1, 0);      // (TREMOLO, no longer on a knob)
+        if (is_voice(t)) for (int k = 0; k < kRows * 8; k++) if (groove_.strip_get(t, Groove::kPadOwn + k)) groove_.set_strip(t, Groove::kPadOwn + k, 0);   // (a pad's own, set while it was held)
         if (kind == kPiano && groove_.strip_get(t, Groove::kArpSpeed) != kSimpleArp) groove_.set_strip(t, Groove::kArpSpeed, kSimpleArp);
         if (kind == kVoice2) simple_param(t, kReverb, kSimpleBlur), simple_param(t, kFx2, groove_.param(t, 0, kFx1) / 2);
     }
@@ -96,6 +99,8 @@
             const int t = simple_target(encoder);
             int lo, hi;
             simple_range(encoder, &lo, &hi);
+            // A wide setting goes 3 a detent at least: from one end to the other in two turns of the hand (simon: slow, late; most start at 0, where nothing is heard yet).
+            if (hi - lo >= 60 && fast_ < 3 && !scratch_target(t)) fast_ = 3;
             target_turn(t, delta);
             const int v = target_value(t);
             if (v < lo || v > hi) {
@@ -110,6 +115,16 @@
         recording_ = was;
     }
     static constexpr int kSimpleVolume = 80;
+    // The journal: as the whole app's E lines, then the track, what the knob sets and where it is now, and how late the hand was followed (ms).
+    void log_simple(int encoder, int delta, const KnobTurn &turn) {
+        const uint32_t gap = turn.gap;
+        lg("E", int(turn.at)), lg(" m", int(mode_)), lg(" ", encoder), lg(" ", delta), lg(">", delta), lg(" ", int(gap > 99999 ? 99999 : gap)), lg(" x", turn.full ? 99 : turn.by);
+        int shown = 0;                                     // (TRK 1 to 7 as on the unit; 0: GLOBAL)
+        for (int i = 0; i < kTrackCount && !song_owner(); i++) if (kTrackOrder[i] == track_) shown = i + 1;
+        lg(" T", shown);
+        if (encoder < 4) lg(" ", simple_target(encoder)), lg("=", target_value(simple_target(encoder)));
+        lg(" +", int(enaga::event_ms() - turn.at)), lg_end();
+    }
 
     void simple_sound(int by) {                            // the next kit, or instrument of the track's family: loaded and heard at once
         if (track_ == kDrums) { choose((groove_.instrument(kDrums) + by + kKitCount) % kKitCount); return; }

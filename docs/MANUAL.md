@@ -622,7 +622,7 @@ With the music stopped, hold `F4`: EasyDAW becomes very simple, for a child or f
 | `OK` | a menu open: leave it; add or remove a bar; `GLOBAL`: the block on or off; lists: pick; question: yes | | redo |
 | `CLR` | clear what is chosen; twice: the automations | the whole screen | undo |
 | `VALUE` | turned: the track's volume (the `GLOBAL` line: the depth of the automations; `F4`: the song's drawing); pressed: the mix (`F4`: the song's name) | | turned: the tempo |
-| `A` `B` `C` `D` | turned: 4 settings; pressed: open or close a group | that setting to its default | put the last setting turned there; held: the starting one |
+| `A` `B` `C` `D` | turned: 4 settings; pressed: open that group | that setting to its default | put the last setting turned there; held: the starting one |
 | `STEP 1-16` | add or remove the note; `F4`: open a song; `SET`: choose a place | set that note alone | |
 | `OCTAVE − / +` | the pads' octave and the page; drums: steps 17 to 64 | | |
 | `TRK 1-7` (upper row) | choose the track; again: its menus, then back; `GLOBAL`: mute or not | solo, everywhere (held again: the mutes from before) | |

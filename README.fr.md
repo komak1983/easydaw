@@ -56,7 +56,7 @@ Un son enregistré peut être étiré ou transposé, l'un sans changer l'autre. 
 |---|---|---|
 | ![Un rythme de batterie sur 16 pas : grosse caisse, caisse claire, charley](docs/img/ecran-rythme.png) | ![Des notes de piano, courtes et longues](docs/img/ecran-piano.png) | ![GLOBAL : les 7 pistes, et les 4 blocs en bas](docs/img/ecran-home.png) |
 | **Choisir un son (`F8`)** | **Régler l'instrument** | **Les effets de la piste** |
-| ![La liste des instruments, sur GUITARE](docs/img/ecran-instruments.png) | ![SYNTHESE de la GUITARE : MARTEAU, CORPS, TENUE, INHARMONIE](docs/img/ecran-synthese.png) | ![PISTE, ESPACE : le délai qu'on tourne, avec son dessin](docs/img/ecran-piste.png) |
+| ![La liste des instruments, sur GUITARE](docs/img/ecran-instruments.png) | ![SYNTHESE de la GUITARE : MARTEAU, CORPS, TENUE, DETUNE](docs/img/ecran-synthese.png) | ![PISTE, ESPACE : le délai qu'on tourne, avec son dessin](docs/img/ecran-piste.png) |
 
 ![Qui fait quoi : la rangée du haut choisit la piste, celle du bas joue, les STEP posent les notes, et les touches principales](docs/img/commandes.svg)
 

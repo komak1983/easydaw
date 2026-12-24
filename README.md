@@ -56,7 +56,7 @@ A recorded sound can be stretched or transposed, each without changing the other
 |---|---|---|
 | ![A drum beat over 16 steps: kick, snare, hi-hat](docs/img/en/drums.png) | ![Piano notes, short and long](docs/img/en/piano.png) | ![GLOBAL: the 7 tracks, and the 4 blocks at the bottom](docs/img/en/global.png) |
 | **Choose a sound (`F8`)** | **Shape the instrument** | **The track's effects** |
-| ![The list of instruments, on GUITAR](docs/img/en/instruments.png) | ![GUITAR's SYNTH menu: HAMMER, BODY, SUSTAIN, INHARMONIC](docs/img/en/synth.png) | ![TRACK, SPACE: the delay being turned, with its drawing](docs/img/en/track.png) |
+| ![The list of instruments, on GUITAR](docs/img/en/instruments.png) | ![GUITAR's SYNTH menu: HAMMER, BODY, SUSTAIN, DETUNE](docs/img/en/synth.png) | ![TRACK, SPACE: the delay being turned, with its drawing](docs/img/en/track.png) |
 
 ![What does what: the upper row chooses the track, the lower row plays, the STEP keys place notes, and the main keys](docs/img/en/controls.svg)
 

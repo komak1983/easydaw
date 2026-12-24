@@ -622,7 +622,7 @@ Musique arrêtée, `F4` tenu : EasyDAW devient tout simple, pour un enfant ou po
 | `OK` | un menu ouvert : en sortir ; ajouter ou enlever une mesure ; `GLOBAL` : le bloc allumé ou coupé ; listes : choisir ; question : oui | | refaire |
 | `CLR` | effacer ce qui est choisi ; deux fois : les automations | tout l'écran | annuler |
 | `VALUE` | tourné : le volume de la piste (ligne `GLOBAL` : l'amplitude des automations ; `F4` : le dessin du morceau) ; appuyé : le mix (`F4` : le nom du morceau) | | tourné : le tempo |
-| `A` `B` `C` `D` | tournés : 4 réglages ; appuyés : ouvrir ou fermer un groupe | ce réglage par défaut | y mettre le dernier réglage tourné ; tenu : celui de départ |
+| `A` `B` `C` `D` | tournés : 4 réglages ; appuyés : ouvrir ce groupe | ce réglage par défaut | y mettre le dernier réglage tourné ; tenu : celui de départ |
 | `STEP 1-16` | poser ou enlever la note ; `F4` : ouvrir un morceau ; `SONG` : choisir une place | régler cette note seule | |
 | `OCTAVE − / +` | l'octave des pads et la page ; batterie : pas 17 à 64 | | |
 | `TRK 1-7` (rangée du haut) | choisir la piste ; encore : ses menus, puis retour ; `GLOBAL` : muette ou non | solo, partout (tenu encore : les mutes d'avant) | |

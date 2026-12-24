@@ -1564,10 +1564,10 @@ public:
             return kMidi[kind][bank][k];
         }
         if ((pencil_synth() || menu_synth()) && groove_.chip(track_)) {   // 8 BITS (chip.hpp), in the same grid
-            static const int8_t kChip[4][4] = {{kModT + 6, kModT + 7, kModT2 + 1, kStripT + Groove::kBassOctave},             // BITS ECHANT SUB SALE OCTAVE +
+            static const int8_t kChip[4][4] = {{kModT + 6, kModT2, kModT2 + 1, kStripT + Groove::kBassOctave},             // BITS ECHANT SUB SALE OCTAVE +
                                                {kStripT + Groove::kBassVibrato, kModT + 9, kModT + 10, kModT + 11},           // VIBRATO ARP CONSOLE LOGIQUE RAPPORT
                                                {8, 9, 10, kModT2 + 2},                                                        // ATTAQUE RELACHE TENUE BALAYAGE
-                                               {kModT + 4, kModT + 8, kModT + 5, kModT2}};                                    // FORME BLIP LARGEUR RESONANCE
+                                               {kModT + 4, kModT + 8, kModT + 5, kModT + 7}};                                    // FORME BLIP LARGEUR RESONANCE
             return kChip[bank][k];
         }
         // SYNTHESE: A TIMBRE B MOUVEMENT C ENVELOPPE D ONDE. One grid for every instrument (simon): a setting several have is
@@ -1576,10 +1576,10 @@ public:
         if (pencil_synth() || menu_synth()) {
             static const int8_t kSynth[kTrackCount][4][4] = {
                 {{26, 27, 28, 3}, {kFlangeT, kFlangeT + 1, kRingT, kRingT + 1}, {55, 56, 7, kBodyT + 1}, {kBodyT, 29, 6, 10}},   // the drum chosen: TIMBRE SON DOSE BRUIT VARIATION FILTRE / FLANGER TEMPS ANNEAU NOTE / ATTAQUE CLIC CHUTE ENVELOPPE TENUE / FORME DISTO SON CRUNCH SON ABIME
-                {{34, 36, 35, 51}, {50, 8, 7, 11}, {37, 38, 10, 9}, {39, 40, kBassWidthT, 41}},           // bass: BRILLANT DETUNE SUB OCTAVE + / VIBRATO SYNC WAH BALAYE / ATTAQUE RELACHE CLAQUE GLISSE / FORME DISTO OSC LARGEUR RESONANCE
+                {{34, 41, 35, 51}, {50, 8, 7, 11}, {37, 38, 10, 9}, {39, 40, kBassWidthT, 36}},           // bass: BRILLANT DETUNE SUB OCTAVE + / VIBRATO SYNC WAH BALAYE / ATTAQUE RELACHE CLAQUE GLISSE / FORME DISTO OSC LARGEUR RESONANCE
                 {{7, kRobotVoiceT, 22, 23}, {50, kVibDelayT, kTremT, kTremRateT}, {8, 9, 49, 51}, {24, kBassWidthT, 6, kUnisonT}},   // SPLIT: ROBOT VOIX ROBOT DEBUT FIN / VIBRATO RETARD VIB TREMOLO RYTHME TREMOLO / ATTAQUE RELACHE SCRATCH CHUTE HAUT / ENVERS VARIATION BEGAIE RALENTI
-                {{34, 35, 36, 41}, {38, kVibDelayT, 6, 10}, {8, 9, 40, 39}, {kModT2, kModT2 + 1, kModT2 + 2, 37}},   // pad: BRILLANT DETUNE SUB OCTAVE + / VIBRATO RETARD VIB VAGUE RYTHME VAGUE / ATTAQUE RELACHE PARTIELS DURETE / SOUFFLE VOYELLE EVOLUTION RESONANCE
-                {{8, 35, 40, 41}, {50, 36, 6, 10}, {37, 9, 38, 34}, {kModT2, kModT2 + 1, kModT2 + 2, 39}},   // piano: BRILLANT DETUNE SUB OCTAVE + / VIBRATO TON TREMOLO RYTHME TREMOLO / ATTAQUE RELACHE DECLIN DURETE / MARTEAU CORPS TENUE INHARMONIE
+                {{34, 37, 36, 41}, {38, kVibDelayT, 6, 10}, {8, 9, 40, 39}, {kModT2, kModT2 + 1, kModT2 + 2, 35}},   // pad: BRILLANT DETUNE SUB OCTAVE + / VIBRATO RETARD VIB VAGUE RYTHME VAGUE / ATTAQUE RELACHE PARTIELS DURETE / SOUFFLE VOYELLE EVOLUTION RESONANCE
+                {{8, 39, 40, 41}, {50, 36, 6, 10}, {37, 9, 38, 34}, {kModT2, kModT2 + 1, kModT2 + 2, 35}},   // piano: BRILLANT DETUNE SUB OCTAVE + / VIBRATO TON TREMOLO RYTHME TREMOLO / ATTAQUE RELACHE DECLIN DURETE / MARTEAU CORPS TENUE INHARMONIE
                 {{kUnisonT, kUnisonGapT, 22, 23}, {24, kBassWidthT, kTremT, kTremRateT}, {8, 9, 49, 51}, {6, 10, 7, 11}},   // KEY: UNISSON ECART DEBUT FIN / ENVERS VARIATION TREMOLO RYTHME TREMOLO / ATTAQUE RELACHE SCRATCH GLISSE / GRAIN TAILLE NUAGE HAUT NUAGE (the granular four together, simon 23 Dec)
                 {{6, kRobotVoiceT, 22, 23}, {50, kVibDelayT, kTremT, kTremRateT}, {8, 9, 49, 51}, {24, 10, 7, 11}}};   // LOOPER: ROBOT VOIX ROBOT DEBUT FIN / VIBRATO RETARD VIB TREMOLO RYTHME TREMOLO / ATTAQUE RELACHE SCRATCH ARRET BANDE / ENVERS ENVELOPPE BEGAIE RALENTI
             return kSynth[kind][bank][k];
@@ -1892,6 +1892,7 @@ public:
                                                                                  "RYTHME ARP", "VIBRATO", "OCTAVE +", "FLANGER"};
             return kStripNames[t - kStripT];
         }
+        if (t == kModT + 4 && groove_.kind(track_) == kBass && groove_.instrument(track_) < 4) return "COUPURE";
         if (t >= kModT) return mod_name(groove_.kind(track_), t - kModT - 4);
         if (t >= kSynthT) { static const char *const kSynthNames[4] = {"TIMBRE SON", "DOSE BRUIT", "VARIATION", "DISTO SON"}; return kSynthNames[t - kSynthT]; }
         if (t == kEchoTime) return "TPS DELAI";

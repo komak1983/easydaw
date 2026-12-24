@@ -258,18 +258,21 @@ void save_last_slot(int slot) {
     enaga::files::save(path, &b, 1);
 }
 
-void save_simple(bool on, int song) {
+void save_simple(bool on, int song, const uint8_t *icons) {
     char path[ENAGA_FILE_PATH_MAX + 1];
     slot_path(0, "JEU.BIN", path, sizeof path);
-    const uint8_t b[2] = {uint8_t(on), uint8_t(song)};
+    uint8_t b[2 + kSimpleSlots] = {uint8_t(on), uint8_t(song)};
+    for (int i = 0; i < kSimpleSlots; i++) b[2 + i] = icons[i];
     enaga::files::make_folder(enaga::files::data_folder());
-    enaga::files::save(path, b, 2);
+    enaga::files::save(path, b, sizeof b);
 }
-int load_simple(bool *on) {
+int load_simple(bool *on, uint8_t *icons) {
     char path[ENAGA_FILE_PATH_MAX + 1];
     slot_path(0, "JEU.BIN", path, sizeof path);
-    uint8_t b[2] = {};
-    if (enaga::files::read_all(path, b, 2) != 2) b[0] = b[1] = 0;
+    uint8_t b[2 + kSimpleSlots] = {};
+    const int32_t got = enaga::files::read_all(path, b, sizeof b);
+    if (got < 2) b[0] = b[1] = 0;
+    for (int i = 0; icons && i < kSimpleSlots; i++) icons[i] = got == int32_t(sizeof b) ? b[2 + i] : 0;   // (2 bytes: before the icons)
     if (on) *on = b[0] == 1;
     return b[1] < kSimpleSlots ? b[1] : 0;
 }

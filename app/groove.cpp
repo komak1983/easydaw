@@ -3819,14 +3819,14 @@ void Groove::track_time(int track, float *mono, uint32_t n, bool duck, bool duck
     // length (simon: it peaked and fell at once, too little level left), then down to silence before the next (simon: too
     // much went through): -40 dB at its end. OFF: back up in 5 ms.
     static const float kLength[kChopChoices] = {1.0f, 2.0f, 1.0f, 0.5f, 0.25f, 0.125f};   // beats (BLANCHE .. 1/32)
-    const float per = 1.0f / kLength[c], step = beat_step_ * per;
+    const float per = quick_ / kLength[c], step = beat_step_ * per;
     float ph = beat_now_ * per + (hache < 0 ? 0.5f : 0.0f);   // (left: off the beat)
     ph -= float(int32_t(ph));
     // (a new length began since the last block: the phase went round. Not a hair below where the last block ended: summed
     // frame by frame, that one runs a little ahead of the clock's, and it re-opened the gate every block, simon: too much let through.)
     bool rise = chop_rise_[track] || ph + 0.5f < chop_ph_[track] || c == 0;
     constexpr float kUp = 1.0f / (0.005f * float(ENAGA_SAMPLE_RATE));
-    const float kDown = enaga::dsp::exp2(-1.442695f * beat_step_ / (0.16f * kLength[c]));
+    const float kDown = enaga::dsp::exp2(-1.442695f * beat_step_ * per * (1.0f / 0.16f));
     float st[2] = {1.0f - shut, ph};
     int32_t up = rise ? 1 : 0;
     easydaw_chop(mono, n, st, &up, c == 0 ? 1 : 0, kUp, kDown, step, 0.25f);   // (loops.ti.c)
@@ -5356,7 +5356,7 @@ void Groove::render_sends(float *left, float *right, uint32_t frames) {
     const float beat = 60.0f / enaga::dsp::clamp(enaga::clock::tempo(), 40.0f, 300.0f);
     const uint32_t sends_from = cycles();
     if (echo_ready_) {
-        dub_fx_.process(left, right, frames, master_value(kMasterDub), beat);   // DUB: its own tape delay, woken by its knob
+        dub_fx_.process(left, right, frames, master_value(kMasterDub), beat / quick_);   // DUB: its own tape delay, woken by its knob
         // Each only while something goes into it, and its tail after (it costs nothing the rest of the time).
         const float echo_s = enaga::dsp::clamp(0.25f * echo_steps(echo_time_) * beat, 0.03f, 2.7f), feedback = 0.45f;
         const bool echo_fed = easydaw_energy2(send_l, send_r, frames) > 0.0f;
@@ -5390,7 +5390,7 @@ void Groove::render_master(float *left, float *right, uint32_t frames) {
     const uint32_t master_from = cycles();
     safety_.process(left, right, frames);              // the master's input: the safety low cut (20 Hz, 24 dB)
     // The global effects, then the volume.
-    grinder_.process(left, right, frames, master_value(kMasterCrush), chains_ ? beats_[playing_ / kJobHalves % (2 * kRingJobs)] : beat_block_, beat_step_, grind_ring_);
+    grinder_.process(left, right, frames, master_value(kMasterCrush), quick_ * (chains_ ? beats_[playing_ / kJobHalves % (2 * kRingJobs)] : beat_block_), quick_ * beat_step_, grind_ring_);
     master_fx_.process(left, right, frames, filter_now());
     {   // PEIGNE, on a note of the song's GAMME (NOTE PEIGNE: its degree, 0 the song's NOTE)
         const int semis = master_value(kMasterKey) + comb_degree();

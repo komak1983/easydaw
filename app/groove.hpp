@@ -1440,6 +1440,7 @@ public:
     uint32_t stems_late() const { return stems_late_; }   // times a stem fell silent, the card late
     uint32_t longest_stem(float tempo) const;          // of those with a note in a block that is on, in frames at that tempo
     void lay_stem(int row);                            // that pad's only note: step 1, in every block that is on
+    void set_quick(float times) { quick_ = times; }     // HACHE, DUB, TRITURE that many times faster than the clock (MODE SIMPLE: 2, its clock at half the tempo shown)
     void set_outside(bool on) { outside_ = on; }       // (another machine's clock: its tempo, a little shaky, followed slowly)
     void clear_stem(int row) { set_stem(row, StemSound()); }
     bool stem(int row) const { return stem_[row].frames > 0; }
@@ -2583,6 +2584,7 @@ private:
     float chop_boost_[kTrackCount] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};   // HACHE: its level brought back up (1: none)
     bool chopping(int track) const { return chop_gain_[track] != 0.0f || chop_boost_[track] != 1.0f; }
     bool chop_rise_[kTrackCount] = {};               // (rising: a length just began)
+    float quick_ = 1.0f;                               // (set_quick)
     float beat_block_ = 0.0f, beat_now_ = 0.0f, beat_step_ = 0.0f;   // the song's beat at the block sequenced, at this part's, a frame's worth
     uint32_t track_hits_[kTrackCount] = {};           // notes started on the drums and voices (ENV FILTRE)
     float note_hz_[kMelodicCount] = {}, turn_[kMelodicCount] = {};   // (turn_: common_turn's, for the notes of turn_seen_)

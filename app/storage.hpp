@@ -66,8 +66,8 @@ bool live_icons_save(const void *data, uint32_t bytes);
 // The song chosen last, kept in the data folder itself (0 if none).
 void save_last_slot(int slot);
 // MODE SIMPLE (JEU.BIN): on or not, and its song chosen last (0 to 15): given back, 0 if none.
-void save_simple(bool on, int song);
-int load_simple(bool *on);
+void save_simple(bool on, int song, const uint8_t *icons);   // (JEU.BIN; icons: each of its songs', kSimpleSlots bytes)
+int load_simple(bool *on, uint8_t *icons = nullptr);
 int load_last_slot();   // -1 if none was ever kept (the first time on this card)
 // The language on the screen (0 French, 1 English), kept beside it for every song: -1 if never chosen.
 void save_language(int language);

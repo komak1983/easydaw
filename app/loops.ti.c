@@ -2058,56 +2058,31 @@ float easydaw_energy2(const float *restrict a, const float *restrict b, uint32_t
     return s;
 }
 
-// The song's DELAI (WideEcho, loops.h): n is less than any distance read back, so a block is read before it is written.
-void easydaw_echo_read(float *restrict out, const float *restrict line, uint32_t mask, uint32_t at, float d, float dstep, uint32_t n) {
+// The song's DELAI: mid and side lines read d frames back (linear between two frames), each darkened, written back
+// with the feedback; the side crossed each repeat (ping-pong) and grown from the mid: centred first, then a little
+// left, a little right, further each time (simon).
+uint32_t easydaw_wide_echo(const float *restrict in_l, const float *restrict in_r, float *restrict out_l,
+                           float *restrict out_r, uint32_t n, float *m, float *s, uint32_t mask, uint32_t at, float d,
+                           float dstep, float *restrict st, const float *restrict k) {
+    const float fb = k[0], grow = k[1], seed = k[2], tone = k[3], wet = k[4], len = (float)(mask + 1u);
+    float lm = st[0], ls = st[1];
     for (uint32_t i = 0; i < n; i++) {
-        const int32_t back = (int32_t)d;
-        const float t = 1.0f - (d - (float)back);
-        const uint32_t p = at + i - (uint32_t)back - 1u;
-        const float a = line[(p - 1u) & mask], b = line[p & mask], c = line[(p + 1u) & mask], e = line[(p + 2u) & mask];
-        out[i] = b + 0.5f * t * (c - a + t * (2.0f * a - 5.0f * b + 4.0f * c - e + t * (3.0f * (b - c) + e - a)));
+        const float rp = (float)at + len - d;
+        const uint32_t ip = (uint32_t)rp;
+        const float fr = rp - (float)ip;
+        const float m0 = m[ip & mask], m1 = m[(ip + 1u) & mask], s0 = s[ip & mask], s1 = s[(ip + 1u) & mask];
+        const float mr = m0 + fr * (m1 - m0), sr = s0 + fr * (s1 - s0);
+        lm += tone * (mr - lm);
+        ls += tone * (sr - ls);
+        m[at] = 0.5f * (in_l[i] + in_r[i]) + fb * lm;
+        s[at] = fb * (seed * lm - grow * ls);
+        out_l[i] += wet * (mr + sr);
+        out_r[i] += wet * (mr - sr);
+        at = (at + 1u) & mask;
         d += dstep;
     }
-}
-// (was and ring: the same ring; n under len, what is read is never what is written here, and the compiler may overlap the frames)
-void easydaw_echo_diffuse(float *restrict x, const float *restrict was, float *restrict ring, uint32_t mask, uint32_t at, uint32_t len, uint32_t n) {
-    for (uint32_t i = 0; i < n; i++) {
-        const float old = was[(at + i - len) & mask], u = x[i] + 0.5f * old;
-        ring[(at + i) & mask] = u;
-        x[i] = old - 0.5f * u;
-    }
-}
-void easydaw_echo_tone(float *restrict mid, float *restrict side, float *restrict out_l, float *restrict out_r, uint32_t n, float *restrict st) {
-    float m = st[0], s = st[1];
-    for (uint32_t i = 0; i < n; i++) {
-        const float a = mid[i], b = side[i];
-        out_l[i] += 0.85f * (a + b);
-        out_r[i] += 0.85f * (a - b);
-        mid[i] = m += 0.82f * (a - m);
-        side[i] = s += 0.82f * (b - s);
-    }
-    st[0] = m, st[1] = s;
-}
-void easydaw_echo_write(float *restrict lm, float *restrict ls, uint32_t mask, uint32_t at, const float *restrict in,
-                        const float *restrict m, const float *restrict s, const float *restrict more_m, const float *restrict more_s,
-                        uint32_t n, const float *restrict k) {
-    const float km = k[0], kx = k[1], ks = k[2], more = k[3];
-    for (uint32_t i = 0; i < n; i++) {
-        const uint32_t p = (at + i) & mask;
-        const float a = km * m[i] + more * more_m[i], b = km * s[i] + more * more_s[i];
-        lm[p] = in[i] + a;
-        ls[p] = kx * a + ks * b;
-    }
-}
-void easydaw_echo_in(float *restrict out, const float *restrict l, const float *restrict r, uint32_t n, float *restrict st) {
-    float a = st[0], b = st[1];
-    for (uint32_t i = 0; i < n; i++) {
-        const float x = 0.5f * (l[i] + r[i]);
-        a += 0.0385f * (x - a);
-        b += 0.0385f * (x - a - b);
-        out[i] = x - a - b;
-    }
-    st[0] = a, st[1] = b;
+    st[0] = lm, st[1] = ls;
+    return at;
 }
 
 // A drum pad's own sound (SON1-8), added: read, faded over its last frames, its filter. Stops (adds

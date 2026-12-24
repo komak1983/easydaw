@@ -66,7 +66,7 @@ void Groove::render_stems(const enaga::clock::Tick *ticks, uint32_t tick_count, 
         __builtin_memcpy(l, bus[0], sizeof(float) * n);
         __builtin_memcpy(r, bus[1], sizeof(float) * n);
         if (s.echo[t].ready() && easydaw_energy2(bus[2], bus[3], n) > 0.0f)
-            s.echo_tail[t] = uint32_t((1.0f + echo_s * (-9.2f / enaga::dsp::log(WideEcho::kLasts))) * float(ENAGA_SAMPLE_RATE));
+            s.echo_tail[t] = uint32_t((1.0f + echo_s * (-9.2f / enaga::dsp::log(0.45f))) * float(ENAGA_SAMPLE_RATE));
         if (s.echo_tail[t] > 0) {
             s.echo[t].set(echo_s);
             s.echo[t].process(bus[2], bus[3], l, r, n);

@@ -100,31 +100,24 @@ private:
 };
 
 // The song's DELAI (the sends' echo): a ping-pong that starts in the middle and widens at each repeat, a little
-// left, a little right, further each time (simon: not always left first, the mix kept balanced). Its lows stay out of it, a repeat
-// keeps its attack, on time, and its highs, and melts a little more each time (simon, 24 Dec). Two pairs of lines (mid, side): the clean
-// repeats, and what has melted of them. A sound goes through the diffusers once, on its way from one to the other: put in the loop
-// itself, they made each repeat late, and faint short echoes there built up a metal ring. Audio context, but for init().
+// left, a little right, further each time (simon: not always left first, the mix kept balanced). Audio context, but
+// for init().
 class WideEcho {
 public:
-    static constexpr float kLasts = 0.82f;             // what a repeat keeps, of what lasts longest: the sides (0.47 x 1.75), not the middle
     bool init();
-    bool ready() const { return line_[kLines - 1]; }
-    void release() { for (float *&l : line_) delete[] l, l = nullptr; }   // (the export's own: bounce.hpp)
+    bool ready() const { return mid_ && side_; }
     void rinse();                                      // what it holds, gone (Groove::rinse)
+    void release() { delete[] mid_, delete[] side_, mid_ = side_ = nullptr; }   // (the export's own: bounce.hpp)
     void set(float seconds) { want_ = seconds * (0.5f * float(ENAGA_SAMPLE_RATE)); }
     // Adds the echoes of in to out (other buffers; frames even, up to a block). At 24 kHz (as HalfReverb: half the
     // work, and nothing a darkening echo misses).
     void process(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t frames);
 
 private:
-    static constexpr int kLines = 4;
-    static constexpr uint32_t kLine = 65536, kRing = 512;   // (2.73 s at 24 kHz, a half note at 60: 2^n, wraps with a mask)
-    float *line_[kLines] = {};                         // clean mid and side, melted mid and side
-    // The diffusers' rings, after the last line: 12 KB amid the engine's own data moved all that follows (docs/DEVELOPERS.md).
-    float *ring(int side, int p) const { return line_[kLines - 1] + kLine + uint32_t(side * 3 + p) * kRing; }
-    static constexpr uint32_t size(int l) { return l == kLines - 1 ? kLine + 6 * kRing : kLine; }
+    static constexpr uint32_t kLine = 65536;            // (2.73 s at 24 kHz, a half note at 60: 2^n, wraps with a mask)
+    float *mid_ = nullptr, *side_ = nullptr;
     uint32_t at_ = 0;
-    float now_ = -1.0f, want_ = 12000.0f, tone_[kLines] = {}, low_[2] = {}, was_l_ = 0.0f, was_r_ = 0.0f;
+    float now_ = -1.0f, want_ = 12000.0f, st_[2] = {}, was_l_ = 0.0f, was_r_ = 0.0f;
 };
 
 // The master's input: a steep safety low cut (24 dB an octave, 20 Hz: the basses' subs kept), always there (simon: no parametric EQ on the

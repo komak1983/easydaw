@@ -610,20 +610,6 @@ address the audio interrupt touched, map it to its section with `app/build/app.m
 go to `[hot]`, the others to `[step]` between `easydaw_step_first` and `easydaw_step_last`, plus every note-start
 function of instruments the song does not play.
 
-## A delay whose repeats melt without ringing
-
-EasyDAW's DELAI (`WideEcho`, `app/master.cpp`): each repeat a little darker, wider and more blurred than the one before.
-
-- **Diffusers inside the loop are the trap.** All-passes there make every repeat late (13 ms, the attack smeared from the second one). Shorter or
-  mixed with the straight sound, their faint short echoes pile up at every pass: after 18 repeats, a metal ring 16 dB over the rest.
-- **What works: two pairs of lines**, the clean repeats and what has melted. At each pass 0.96 stays clean and 0.28 goes through the diffusers, once
-  and for all, into the melted pair (0.96^2 + 0.28^2 = 1). Attacks stay on time, the blur still grows.
-- Read between frames with 4 points (Hermite): with 2, the highs go at each pass. Cut the lows once, on the way in.
-- **How long it lasts is the loudest path's business.** The sides come back at 0.82, the middle at 0.47: a tail timed on the second put the
-  delay to sleep 31 dB down, its end cut.
-- Cost in the emulator, against the two-line echo: 1.4 and 2.6 points on two real songs, 0.3 with everything on. Half of it is waiting for the memory: six small rings
-  are six more places to fetch at each block.
-
 ## Two songs in a row without a gap (mode song)
 
 - Two whole engines (`Decks`, `app/decks.hpp`). One plays; the other is filled in the background from RAM (the "shelf" in `storage.*`: a

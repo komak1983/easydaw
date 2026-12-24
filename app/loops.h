@@ -261,15 +261,11 @@ void easydaw_blur_pass(float *line, float *v, uint32_t n);
 // Their energy, both together (0: silent): a branch-free look at a send (it was a loop that stopped at the first
 // sample, a branch each: 4 % of the unit's time with nothing sent).
 float easydaw_energy2(const float *a, const float *b, uint32_t n);
-// The song's DELAI (WideEcho): what a line held d frames back (d + dstep a frame on), between 4 of its frames; an all-pass of len frames (was: ring again);
-// the lines' sound added to out, then darkened for the next repeat (st: 2); written back, k: how much of m and s stays, the side's part
-// of the mid, its own (crossed: the ping-pong), how much of more_*; the sound that comes in, without its lows (150 Hz, 12 dB an octave; st: 2).
-void easydaw_echo_read(float *out, const float *line, uint32_t mask, uint32_t at, float d, float dstep, uint32_t n);
-void easydaw_echo_diffuse(float *x, const float *was, float *ring, uint32_t mask, uint32_t at, uint32_t len, uint32_t n);
-void easydaw_echo_tone(float *mid, float *side, float *out_l, float *out_r, uint32_t n, float *st);
-void easydaw_echo_write(float *lm, float *ls, uint32_t mask, uint32_t at, const float *in, const float *m, const float *s,
-                        const float *more_m, const float *more_s, uint32_t n, const float *k);
-void easydaw_echo_in(float *out, const float *l, const float *r, uint32_t n, float *st);
+// The song's DELAI (WideEcho): a ping-pong that starts in the middle and widens at each repeat. Its mid and side
+// lines (mask + 1 long), at: where it writes, d: the delay in frames (gliding by dstep), st: the darkenings in the
+// loop (2), k: feedback, side growth, side seed, tone, wet. Returns where it writes next.
+uint32_t easydaw_wide_echo(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t n, float *m,
+                           float *s, uint32_t mask, uint32_t at, float d, float dstep, float *st, const float *k);
 // To and from the two chips (chips.hpp), whole numbers at 24 kHz. Out, two sides: n pairs of frames summed, x g (g + step a frame on),
 // held within +-2.0 of the chips' 1 << 22. In: n samples a side x k, brought to 48 kHz as easydaw_up2_add, added.
 void easydaw_chip_give(int32_t *out, const float *l, const float *r, uint32_t n, float g, float step);

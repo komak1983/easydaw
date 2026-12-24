@@ -20,6 +20,7 @@ A groovebox that is **simple to start and deep to explore**, for the **Sonicware
 - **7 tracks**: drums, three instruments (bass, piano, pad... your choice), and three tracks for recorded sounds, including an 8-track looper.
 - **A 16-step sequencer**, with up to 4 blocks per song (a block is a group of 1 to 4 bars).
 - **Effects** on every track, **MIDI** in and out, **64 songs** on the card.
+- **A simple mode** for a child, with 16 songs of their own.
 - **Made for the stage**: during playback nothing is written to the card, unless you are recording straight to it; everything is saved at `STOP` or when you change songs.
 
 ## The sounds
@@ -83,7 +84,17 @@ A recorded sound can be stretched or transposed, each without changing the other
 5. **Change the sound**: `F8` (the pencil).
 6. **Record what you play**: `REC` then `PLAY`. The pads you play and the knobs you turn are kept.
 
-That is all you need to get a first beat going.
+That is all you need to get a first beat going. To go as far as two songs in a row, key by key: **[Your first 10 minutes](docs/MANUAL.md#your-first-10-minutes)**.
+
+---
+
+## For a child: simple mode
+
+| A track | Their songs | Their set |
+|---|---|---|
+| ![A track in simple mode: the grid, and the 4 knobs as pictures](docs/img/en/child-track.png) | ![Its 16 songs, as cards](docs/img/en/child-songs.png) | ![Its set: one song in each place](docs/img/en/child-set.png) |
+
+With the music stopped, **hold `F4`**: the app becomes very simple. Each button does one thing, there are no settings menus, and the child has 16 songs of their own, apart from the others. They can place notes, record their voice, make their own drum sounds and play their songs in a row. To leave it, hold `FUNC` and `F4` together for 3 seconds. [All about simple mode](docs/MANUAL.md#simple-mode-for-a-child).
 
 ---
 

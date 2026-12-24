@@ -392,7 +392,7 @@ En bas de `GLOBAL`, `AUTO GLOBAL` est comme une piste de plus, avec sa longueur 
 | `FUNC + ▲ / ▼`, `FUNC + ◀ / ▶` | copier, coller la place ; la doubler à côté |
 | `CLR` | une fois : ôte la place (le morceau reste) ; deux fois : ses automations ; tenu : vide la song. `FUNC + CLR` annule |
 
-**Entrer dans un morceau** : `OK` ouvre le morceau de la place, pour l'éditer comme d'habitude, bloc par bloc et mesure par mesure ; `F4` remonte à la song. Pendant la lecture, il tourne en boucle tant qu'on y est, puis la song reprend à la fin de son tour. `OK` sur une place vide commence un nouveau morceau dans le dossier de la song, au tempo du précédent. Un morceau présent à plusieurs places change partout.
+**Entrer dans un morceau** : `OK` ouvre le morceau de la place sur `GLOBAL`, avec ses blocs ; `F7` descend aux pistes et aux mesures, pour l'éditer comme d'habitude ; `F4` remonte à la song. Pendant la lecture, il tourne en boucle tant qu'on y est, puis la song reprend à la fin de son tour. `OK` sur une place vide commence un nouveau morceau dans le dossier de la song, au tempo du précédent. Un morceau présent à plusieurs places change partout.
 
 **Jouer** : `PLAY` part de la place choisie. `STEP` saute à une autre place, à la fin du tour en cours. `STOP` arrête et écrit tout sur la carte ; `STOP` encore revient au début. Avant le premier départ, les morceaux se chargent en mémoire (`CHARGE %`).
 

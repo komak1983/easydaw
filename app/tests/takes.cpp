@@ -358,6 +358,7 @@ int main() {
         x.to(6.0);
         t.check("nothing heard: as it was", x.empty == 1 && x.g.loop_length(0) == had && loud(x, 5.3, 5.8) > 0.01);
         x.sung = tune;
+        x.to(6.3);                                     // (well past the bar: right on it, a rounding chose which bar)
         x.takes.start(3, false);
         x.to(8.4);
         x.takes.finish();

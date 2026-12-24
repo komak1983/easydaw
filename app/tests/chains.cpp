@@ -12,7 +12,7 @@ using namespace easydaw;
 
 namespace {
 constexpr size_t kJobs = 1500;                          // 4 s
-constexpr size_t kLate = 3 * kJobFrames;                // the steps, sequenced ahead
+constexpr size_t kLate = Groove::kStepsLate;                // the steps, sequenced ahead
 int spare = 99;                                         // the tracks there is time for after each job
 
 // The pattern: every track plays, some off the grid; effects with a memory on.
@@ -98,7 +98,7 @@ int main() {
             t.above("the track open changing all the time: the same sound", both, fx ? 35.0 : 45.0);
         }
     }
-    // A pad: heard in the job it is hit in on the track open, four later at most on another, then at once there too.
+    // A pad: heard in the job it is hit in on the track open, six later at most on another, then at once there too.
     for (int track = 0; track < kTrackCount; track++) {
         Groove g;
         song(g, 0, false);
@@ -116,7 +116,7 @@ int main() {
         for (int phase = 0; phase < 2; phase++) {
             play(g, 2500, [](size_t) {});               // (its last touch forgotten, its sound over)
             const int late = heard(phase);
-            t.check("a pad on another track: four jobs later at most", late <= 4);
+            t.check("a pad on another track: six jobs later at most", late <= int(Groove::kLeadJobs) + 1);
         }
         t.check("then as quick", heard(1) == 0);
     }

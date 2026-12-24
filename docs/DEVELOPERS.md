@@ -165,17 +165,17 @@ way, two loaded songs went from 70 to 47 % and from 109 to 69 %, everything on a
 ### Two chains: the track played by hand live, the others well ahead
 
 Half as many computations halves the wait for memory again, but 256 frames is too long for a pad. Only the track open
-can be played or turned by hand, so only that one has to wait for the last moment. The steps are sequenced three jobs
-(8 ms) before they are heard (`Groove::next_job`), into notes filed with their time (`filed_`) and a ring of buses four
-jobs long. Then:
+can be played or turned by hand, so only that one has to wait for the last moment. The steps are sequenced five jobs
+(13 ms; three at first) before they are heard (`Groove::next_job`), into notes filed with their time (`filed_`) and a ring of
+buses six jobs long. Then:
 - the track open, and any played in the last 4 s: computed with its job, 128 frames, a pad heard as soon as before (8.0 ms on
   average);
 - the others: 256 frames at once, in the main context's free time (`work_ahead`), or by `audio()` when a frame holds the main
   context. Changing track loses nothing: what is computed plays, then the track goes live. A pad on a track not open is up to
-  three jobs late, once.
-- a track that ducks (POMPE) waits for the drums' own chain; POMPE now listens to the drums at the track's output.
-- MIDI OUT notes wait in a queue and leave as their job is heard. Enaga's own clock out would be 13.3 ms ahead of the sound
-  (16.0 at the output): the steps follow a clock of the app's own instead (below). Automations are read as of the job heard,
+  six jobs (16 ms) late, once.
+- a track that ducks (POMPE) needs the drums (see "Four jobs in a row" for the drums open); POMPE now listens to the drums at the track's output.
+- MIDI OUT notes wait in a queue and leave as their job is heard. Enaga's own clock out would be 18.7 ms ahead of the sound
+  (21.3 at the output): the steps follow a clock of the app's own instead (below). Automations are read as of the job heard,
   not the one sequenced.
 
 With everything on at once, in the emulator: 88 to 82 %. Not the 68 % of everything at 256: the open track, sends and master
@@ -184,17 +184,36 @@ What did not work: half the background tracks at each job (85 %: each job read n
 all of them within one job (82 % but peaks of 166 % and as many clicks as before). Computed in free time, one after the
 other, the cache is kept and the peak is not.
 
+### Four jobs in a row, and the drums open with POMPE (24 Dec 2026)
+
+A song lost 474 blocks in 80 s on the unit, on the drums' screen only. A track with POMPE on needs the drums' level, and with the
+drums open that level is known at the last moment: all such tracks fell back to one job at a time, as if they were open.
+- Such a track is now computed ahead up to POMPE and held (`held_`, `holding_`); its end (POMPE, HACHE, EQ, LOFI, COMPRESSE, the mix)
+  is done when due (`finish`, `mix_tail`). The effects' order and the sound don't change (host test `chains`: 45 dB at least
+  between the ways of computing it, drums open or not).
+- A background track computes two pairs of jobs in a row: the second pair finds its code and data in the cache. This takes a lead
+  of five jobs. The price: PLAY, MUTE and STOP 5 ms later; following an outside clock, the first step 22 ms late instead of 17.
+  The open track's pads: 8.0 ms, unchanged.
+- What runs at every job whatever plays (microphone in, sound out) went to `loops.ti.c`; the hot code's order computed again, from
+  the real songs too.
+
+Estimated load in the emulator, before and after: three real songs 73.9 -> 56.7, 69.1 -> 56.2, 40.5 -> 34.8 %; everything on 89.2 -> 83.9 %.
+Clicks in 2 s with everything on: 0 at 83.6 % (its own load), 2 at 86 % (6 before). Not measured on the unit yet.
+
+Two traps. A ring whose length isn't a power of 2 (six jobs) breaks when an unsigned position goes under 0: `halves_` starts at a
+whole number of rings. And compare loads on the same demo song: a mask bit the older copy doesn't know turns fewer effects on there.
+
 ### In time with other machines (`app/lead.hpp`)
 
 Enaga sends MIDI clock and SYNC pulses at the block where its clock reaches the tick, before the sound of that tick is even
-computed. Measured in the emulator, from the byte or the pulse to the sample at the output: 16.0 ms with the lead above; and
+computed. Measured in the emulator, from the byte or the pulse to the sample at the output: 16.0 ms with a lead of three jobs (21.3 with five); and
 following MIDI or SYNC, the sound 17 to 19 ms behind the master. Any app that computes ahead has this, and even one that doesn't has
 one block (1.33 ms). Nothing in Enaga delays its clock, but nothing says the app must follow its ticks:
-- the steps follow `Lead`, a clock 12 blocks ahead of Enaga's. With CLOCK SRC on INT, PLAY starts `Lead`, and `clock::start()` is called
-  12 blocks later (main context, as Enaga asks): START, the first F8 and the first pulse leave with the first step's sound;
+- the steps follow `Lead`, a clock 16 blocks ahead of Enaga's. With CLOCK SRC on INT, PLAY starts `Lead`, and `clock::start()` is called
+  16 blocks later (main context, as Enaga asks): START, the first F8 and the first pulse leave with the first step's sound;
 - after that `Lead` is only sped up or slowed down (8 % for a tick of error) to stay where it should be against
   `clock::state()`: no tick lost or doubled, and the jitter of an outside clock is smoothed;
-- followed, the first step can't be known in advance: 17 ms late, made up within the first 16th;
+- followed, the first step can't be known in advance: 22 ms late, made up within the first 16th;
 - the app reads `song_clock_.state()` and `.running()`, never `enaga::clock`'s: its positions match what it sequences.
 
 Result: 0.0 ms (SYNC) and -0.3 (the end of the MIDI byte) sending, within 2 ms following, 1 ms of random jitter on the master

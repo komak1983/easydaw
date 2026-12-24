@@ -6837,7 +6837,7 @@ public:
         ahead_.end();
         render_spare();
     }
-    // Every job filed is computed: the tracks nobody touches, two jobs ahead (Groove::work_ahead), until a job is filed.
+    // Every job filed is computed: the tracks nobody touches, jobs ahead (Groove::work_ahead), until a job is filed.
     void render_spare() {
         for (bool more = true; more && ahead_.take_spare();) {
             const uint32_t from = cycles_now(), audio_from = ahead_.audio_spent();
@@ -6871,7 +6871,7 @@ public:
         const float *const in = job.in;
         float *const out = job.out;
         if (part == 0) {
-            for (uint32_t i = 0; i < frames; i++) left[i] = right[i] = 0.0f;
+            enaga_clear(left, int(frames)), enaga_clear(right, int(frames));
             recorder_.process(in, frames);
             // (what is played along to is heard after the clock: the ring, the steps' lead, and 5 blocks for the input and
             // output buffers and the LOOPER's own start: measured from the input to the loop's return, to 2 samples)
@@ -6890,10 +6890,7 @@ public:
         }
         if (chanson_on_) chanson_player_.render_add(left, right, int(frames), chanson_player_.rate_for(0.0f), 0.8f, 0.8f);
         if (preview_on_) preview_player_.render_add(left, right, int(frames), preview_player_.rate_for(0.0f), 0.7f, 0.7f);   // F4: a recording heard
-        for (uint32_t i = 0; i < frames; i++) {
-            out[2 * i] = enaga::dsp::soft_clip(left[i]);
-            out[2 * i + 1] = enaga::dsp::soft_clip(right[i]);
-        }
+        easydaw_sound_out(left, right, out, frames);   // (loops.ti.c)
         if (export_state_ == 1) {                    // the WAV export: what comes out, as 16-bit
             int16_t pcm[2 * kJobFrames];
             const uint32_t n = frames < kJobFrames ? frames : kJobFrames;

@@ -103,11 +103,17 @@ Bounce::Plan Bounce::plan(const Groove &g, float tempo) {
     const float bpm = enaga::dsp::clamp(tempo, 20.0f, 300.0f);
     const auto frames = [&](uint32_t bars) { return uint32_t(double(bars) * 240.0 / double(bpm) * double(ENAGA_SAMPLE_RATE) + 0.5); };
     p.frames = frames(p.bars);
-    // GLOBAL's automations on a loop of their own: round again until both end together, 16 bars at most (else: until its end).
-    if (const uint32_t once = p.bars, loop = g.has_autos() ? uint32_t(g.auto_halves()) : 0u; once && loop) {
+    // The automations on loops of their own, GLOBAL's and the tracks': round again until all end together, 16 bars at most (else:
+    // until the longest's end).
+    uint32_t loops[kTrackCount + 1], count = 0, longest = 0;
+    if (g.has_autos()) loops[count++] = uint32_t(g.auto_halves());
+    for (int t = 0; t < kTrackCount; t++) if ((p.tracks >> t & 1u) && g.track_halves(t)) loops[count++] = uint32_t(g.track_halves(t));
+    for (uint32_t i = 0; i < count; i++) if (loops[i] > longest) longest = loops[i];
+    if (const uint32_t once = p.bars; once && longest) {
+        const auto together = [&](uint32_t bars) { for (uint32_t i = 0; i < count; i++) if (2u * bars % loops[i] != 0) return false; return true; };
         uint32_t both = once;
-        while (both <= 16u && 2u * both % loop != 0) both += once;
-        if (both > 16u) for (both = once; 2u * both < loop;) both += once;
+        while (both <= 16u && !together(both)) both += once;
+        if (both > 16u) for (both = once; 2u * both < longest;) both += once;
         while (p.bars < both && frames(p.bars + once) <= kMostFrames) p.bars += once, p.frames = frames(p.bars);
     }
     // A long sound on the LOOPER (stems.hpp) goes on past the blocks: round again until its end.

@@ -45,6 +45,7 @@ struct Head {
     uint32_t box, end;                                 // this box's address; the end of all it points to
     const Song *song;
     uint32_t song_sum;
+    const Groove::Loops *loops;                        // the tracks' own loops, as that state had them (null: none)
     const uint8_t *store;                              // the 4 blocks (Groove::block_memory), the live pattern in its place
     int32_t slot;
     uint32_t blocks_used;
@@ -79,7 +80,7 @@ inline bool found(const Box &b, uint32_t build, uint32_t limit) {
         return a % 4 == 0 && a > at && a < b.head.end && b.head.end - a >= bytes;
     };
     if (b.head.magic != kMagic || b.head.build != build || b.head.box != at || b.head_sum != sum(7, &b.head, sizeof b.head)) return false;
-    if (b.head.end <= at || b.head.end >= limit || !inside(b.head.song, sizeof(Song)) || !inside(b.head.store, 16)) return false;
+    if (b.head.end <= at || b.head.end >= limit || !inside(b.head.song, sizeof(Song)) || !inside(b.head.store, 16) || (b.head.loops && !inside(b.head.loops, sizeof(Groove::Loops)))) return false;
     for (int i = 0; i < kSounds; i++) {
         const uint32_t most = i < kRows ? kRecordMaxFrames : i < kRows + kVoiceTracks ? kVoiceMaxFrames : kLoopMaxFrames;
         if (b.head.lengths[i] > most || !inside(b.head.sounds[i], b.head.lengths[i] * 4)) return false;

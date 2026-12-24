@@ -35,11 +35,11 @@ button{font:inherit;padding:4px 12px;border:1px solid #10223a;border-radius:6px;
 <tr><td><kbd>F7</kbd></td><td><kbd>GLOBAL</kbd> : tout le morceau</td><td></td><td></td></tr>
 <tr><td><kbd>F8</kbd></td><td>le son de la piste ; onglet <kbd>ETIRER</kbd> : étirer, transposer</td><td>les sons enregistrés du morceau</td><td></td></tr>
 <tr><td>Les 2 touches sous l'écran</td><td>la mesure ; <kbd>GLOBAL</kbd> : le bloc ; <kbd>F4</kbd> et <kbd>F8</kbd> : l'onglet au-dessus</td><td></td><td></td></tr>
-<tr><td><kbd>▲ / ▼</kbd></td><td>la ligne (un son, une note) ; listes : choisir</td><td>la note monte ou descend, avec un pad ou un <kbd>STEP</kbd> tenu</td><td>copier / coller</td></tr>
-<tr><td><kbd>◀ / ▶</kbd></td><td>la note d'avant / d'après ; listes : la famille</td><td></td><td>doubler avant / après</td></tr>
+<tr><td><kbd>▲ / ▼</kbd></td><td>la ligne (un son, une note ; <kbd>GLOBAL</kbd> : une piste ou le morceau) ; listes : choisir</td><td>la note monte ou descend, avec un pad ou un <kbd>STEP</kbd> tenu</td><td>copier / coller</td></tr>
+<tr><td><kbd>◀ / ▶</kbd></td><td>la note d'avant / d'après ; <kbd>GLOBAL</kbd> : la boucle des automations de la ligne ; listes : la famille</td><td></td><td>doubler avant / après</td></tr>
 <tr><td><kbd>OK</kbd></td><td>ajouter ou enlever une mesure ; <kbd>GLOBAL</kbd> : le bloc allumé ou coupé ; listes : choisir ; question : oui</td><td></td><td>refaire</td></tr>
 <tr><td><kbd>CLR</kbd></td><td>effacer ce qui est choisi ; deux fois : les automations</td><td>tout l'écran</td><td>annuler</td></tr>
-<tr><td><kbd>VALUE</kbd></td><td>tourné : le volume de la piste (<kbd>GLOBAL</kbd> : la durée des automations ; <kbd>F4</kbd> : le dessin du morceau) ; appuyé : le mix (<kbd>F4</kbd> : le nom du morceau)</td><td></td><td>tourné : le tempo</td></tr>
+<tr><td><kbd>VALUE</kbd></td><td>tourné : le volume de la piste (ligne <kbd>GLOBAL</kbd> : l'amplitude des automations ; <kbd>F4</kbd> : le dessin du morceau) ; appuyé : le mix (<kbd>F4</kbd> : le nom du morceau)</td><td></td><td>tourné : le tempo</td></tr>
 <tr><td><kbd>A</kbd> <kbd>B</kbd> <kbd>C</kbd> <kbd>D</kbd></td><td>tournés : 4 réglages ; appuyés : ouvrir ou fermer un groupe</td><td>ce réglage par défaut</td><td>y mettre le dernier réglage tourné ; tenu : celui de départ</td></tr>
 <tr><td><kbd>STEP 1-16</kbd></td><td>poser ou enlever la note ; <kbd>F4</kbd> : ouvrir un morceau ; <kbd>SONG</kbd> : choisir une place</td><td>régler cette note seule</td><td></td></tr>
 <tr><td><kbd>OCTAVE − / +</kbd></td><td>l'octave des pads et la page ; batterie : pas 17 à 64</td><td></td><td></td></tr>
@@ -50,7 +50,7 @@ button{font:inherit;padding:4px 12px;border:1px solid #10223a;border-radius:6px;
 <div class="t"><table><thead><tr><th>Où</th><th>Une fois</th><th>Deux fois</th><th>Tenu</th></tr></thead>
 <tbody><tr><td><b>Écran de la piste</b></td><td>la note choisie avec <kbd>◀ / ▶</kbd>, sinon la ligne choisie (mesure et page affichées)</td><td>les automations de toute la piste (les notes gardent hauteur, durée, force)</td><td>toutes les notes de la mesure affichée</td></tr>
 <tr><td><b>4 réglages affichés</b> (groupe A-D, crayon <kbd>F8</kbd>, page d'une voix)</td><td>le dernier bouton tourné revient à sa valeur par défaut</td><td>les automations de ces 4 réglages</td><td>ces 4 réglages par défaut</td></tr>
-<tr><td><b><kbd>GLOBAL</kbd></b></td><td>le dernier bouton tourné revient à sa valeur par défaut</td><td>toutes les automations de <kbd>GLOBAL</kbd></td><td>les réglages de <kbd>GLOBAL</kbd> à zéro (les notes restent ; <kbd>GAMME</kbd>, <kbd>NOTE</kbd> et <kbd>TEMPO</kbd> reviennent comme à l'ouverture du morceau)</td></tr>
+<tr><td><b><kbd>GLOBAL</kbd></b> (ligne <kbd>GLOBAL</kbd> ; sur la ligne d'une piste : pareil, pour cette piste)</td><td>le dernier bouton tourné revient à sa valeur par défaut (l'amplitude : 100 %)</td><td>toutes les automations de <kbd>GLOBAL</kbd></td><td>les réglages de <kbd>GLOBAL</kbd> à zéro (les notes restent ; <kbd>GAMME</kbd>, <kbd>NOTE</kbd> et <kbd>TEMPO</kbd> reviennent comme à l'ouverture du morceau)</td></tr>
 <tr><td><b><kbd>SONG</kbd></b> (<kbd>F4</kbd>)</td><td>ôte la place (le morceau reste) ; fenêtre du passage et <kbd>F7</kbd> : le dernier bouton tourné</td><td>les automations de la place ; fenêtre du passage : tout ce passage par défaut</td><td>vide la song (les morceaux restent)</td></tr>
 <tr><td><b>Listes</b> (morceaux, sons, enregistrements)</td><td>supprime ce qui est choisi, après une question</td><td></td><td>pareil qu'une fois</td></tr>
 <tr><td><b>Listes d'instruments et de kits</b> (<kbd>F8</kbd>)</td><td>rien</td><td>rien</td><td>rien</td></tr>
@@ -96,11 +96,11 @@ button{font:inherit;padding:4px 12px;border:1px solid #10223a;border-radius:6px;
 <tr><td><kbd>F7</kbd></td><td><kbd>GLOBAL</kbd>: the whole song</td><td></td><td></td></tr>
 <tr><td><kbd>F8</kbd></td><td>the track's sound; <kbd>STRETCH</kbd> tab: stretch, transpose</td><td>the song's recorded sounds</td><td></td></tr>
 <tr><td>The 2 keys under the screen</td><td>the bar; <kbd>GLOBAL</kbd>: the block; <kbd>F4</kbd> and <kbd>F8</kbd>: the tab above</td><td></td><td></td></tr>
-<tr><td><kbd>▲ / ▼</kbd></td><td>the row (a sound, a note); lists: choose</td><td>the note goes up or down, with a pad or a <kbd>STEP</kbd> held</td><td>copy / paste</td></tr>
-<tr><td><kbd>◀ / ▶</kbd></td><td>the note before / after; lists: the family</td><td></td><td>duplicate before / after</td></tr>
+<tr><td><kbd>▲ / ▼</kbd></td><td>the row (a sound, a note; <kbd>GLOBAL</kbd>: a track or the song); lists: choose</td><td>the note goes up or down, with a pad or a <kbd>STEP</kbd> held</td><td>copy / paste</td></tr>
+<tr><td><kbd>◀ / ▶</kbd></td><td>the note before / after; <kbd>GLOBAL</kbd>: the loop of the line's automations; lists: the family</td><td></td><td>duplicate before / after</td></tr>
 <tr><td><kbd>OK</kbd></td><td>add or remove a bar; <kbd>GLOBAL</kbd>: the block on or off; lists: pick; question: yes</td><td></td><td>redo</td></tr>
 <tr><td><kbd>CLR</kbd></td><td>clear what is chosen; twice: the automations</td><td>the whole screen</td><td>undo</td></tr>
-<tr><td><kbd>VALUE</kbd></td><td>turned: the track's volume (<kbd>GLOBAL</kbd>: the length of the automations; <kbd>F4</kbd>: the song's drawing); pressed: the mix (<kbd>F4</kbd>: the song's name)</td><td></td><td>turned: the tempo</td></tr>
+<tr><td><kbd>VALUE</kbd></td><td>turned: the track's volume (the <kbd>GLOBAL</kbd> line: the depth of the automations; <kbd>F4</kbd>: the song's drawing); pressed: the mix (<kbd>F4</kbd>: the song's name)</td><td></td><td>turned: the tempo</td></tr>
 <tr><td><kbd>A</kbd> <kbd>B</kbd> <kbd>C</kbd> <kbd>D</kbd></td><td>turned: 4 settings; pressed: open or close a group</td><td>that setting to its default</td><td>put the last setting turned there; held: the starting one</td></tr>
 <tr><td><kbd>STEP 1-16</kbd></td><td>add or remove the note; <kbd>F4</kbd>: open a song; <kbd>SET</kbd>: choose a place</td><td>set that note alone</td><td></td></tr>
 <tr><td><kbd>OCTAVE − / +</kbd></td><td>the pads' octave and the page; drums: steps 17 to 64</td><td></td><td></td></tr>
@@ -111,7 +111,7 @@ button{font:inherit;padding:4px 12px;border:1px solid #10223a;border-radius:6px;
 <div class="t"><table><thead><tr><th>Where</th><th>Once</th><th>Twice</th><th>Held</th></tr></thead>
 <tbody><tr><td><b>The track's screen</b></td><td>the note chosen with <kbd>◀ / ▶</kbd>, otherwise the chosen row (bar and page shown)</td><td>the whole track's automations (the notes keep their pitch, length and velocity)</td><td>all the notes of the bar shown</td></tr>
 <tr><td><b>4 settings shown</b> (group A-D, pencil <kbd>F8</kbd>, a voice's page)</td><td>the last knob turned goes back to its default</td><td>the automations of these 4 settings</td><td>these 4 settings to their defaults</td></tr>
-<tr><td><b><kbd>GLOBAL</kbd></b></td><td>the last knob turned goes back to its default</td><td>all of <kbd>GLOBAL</kbd>'s automations</td><td><kbd>GLOBAL</kbd>'s settings to zero (the notes stay; <kbd>SCALE</kbd>, <kbd>NOTE</kbd> and <kbd>TEMPO</kbd> go back to what they were when the song was opened)</td></tr>
+<tr><td><b><kbd>GLOBAL</kbd></b> (the <kbd>GLOBAL</kbd> line; on a track's line: the same, for that track)</td><td>the last knob turned goes back to its default (the depth: 100 %)</td><td>all of <kbd>GLOBAL</kbd>'s automations</td><td><kbd>GLOBAL</kbd>'s settings to zero (the notes stay; <kbd>SCALE</kbd>, <kbd>NOTE</kbd> and <kbd>TEMPO</kbd> go back to what they were when the song was opened)</td></tr>
 <tr><td><b><kbd>SET</kbd></b> (<kbd>F4</kbd>)</td><td>removes the place (the song is kept); passage window and <kbd>F7</kbd>: the last knob turned</td><td>the place's automations; passage window: that whole passage to its default</td><td>clears the set (the songs are kept)</td></tr>
 <tr><td><b>Lists</b> (songs, sounds, recordings)</td><td>deletes what is chosen, after a question</td><td></td><td>the same as once</td></tr>
 <tr><td><b>Lists of instruments and kits</b> (<kbd>F8</kbd>)</td><td>nothing</td><td>nothing</td><td>nothing</td></tr>

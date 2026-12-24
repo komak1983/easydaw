@@ -303,6 +303,15 @@ Sur la batterie, ils règlent tout le kit ; pad tenu, ce son seulement (`FILTRE`
 
 `F7` montre les 7 pistes et leurs pas (plus clair = joué plus fort), à gauche le niveau de chaque piste, à droite sa mesure qui joue et l'icône des automations (une petite courbe avec ses points) si elle en a ; `F7` encore revient à la piste.
 
+**`▲ / ▼` choisit une ligne**, une piste (1 à 7) ou `GLOBAL`, en bas (`F7` s'ouvre dessus). Les boutons suivent la ligne :
+
+| Sur la ligne | A-D | `VALUE` | `◀ / ▶` |
+|---|---|---|---|
+| **d'une piste** | ses 4 réglages prêts, ceux de son écran (et ceux mis avec `FUNC` + bouton) ; appuyés : ses groupes, sur l'écran de la piste (`F7` : retour) | son volume ; appuyé : son mix | la longueur de la boucle de ses automations |
+| **`GLOBAL`** | les réglages du morceau (plus bas) | l'amplitude des automations ; appuyé : toutes immobiles, encore : comme avant | la longueur de la boucle des automations du morceau |
+
+En arrivant sur une piste, le nom de ses 4 réglages s'affiche en bas un moment.
+
 ### Couper une piste
 
 - Sur `GLOBAL`, toucher un `TRK` la rend muette (ou la remet), pendant un solo aussi.
@@ -323,7 +332,7 @@ Chaque bloc a sa propre `GAMME` et sa propre `NOTE` (`GLOBAL`, groupe A, ou `STE
 
 ### Les réglages du morceau
 
-A-D appuyés ouvrent ses 4 groupes. Hors groupe, les boutons A-D ont 4 réglages prêts : `FILTRE`, `DUB`, `PEIGNE` et `NOTE PEIGNE` (elle ne s'entend que si `PEIGNE` est monté) ; `FUNC` + bouton en met un autre, comme sur les pistes ; `VALUE` règle la durée des automations (voir plus bas), `FUNC + VALUE` règle le **tempo** (le volume général = bouton VOLUME de la machine).
+A-D appuyés ouvrent ses 4 groupes. Hors groupe, les boutons A-D ont 4 réglages prêts : `FILTRE`, `DUB`, `PEIGNE` et `NOTE PEIGNE` (elle ne s'entend que si `PEIGNE` est monté) ; `FUNC` + bouton en met un autre, comme sur les pistes ; `VALUE` règle l'amplitude des automations (voir plus bas), `FUNC + VALUE` règle le **tempo** (le volume général = bouton VOLUME de la machine).
 
 | Groupe | A | B | C | D |
 |---|---|---|---|---|
@@ -341,14 +350,27 @@ A-D appuyés ouvrent ses 4 groupes. Hors groupe, les boutons A-D ont 4 réglages
 - `DUREE` : allonge ou raccourcit les notes de toutes les pistes, comme `DUREES` d'une piste (les deux s'ajoutent) : 0 = telles quelles, `-1` = un pas de moins, `+1` = un pas de plus, jusqu'à 16. `HAUTEUR` : toutes les notes montent ou descendent, en demi-tons.
 - `FILTRE` : un filtre de DJ (à gauche les aigus partent, à droite les graves). `TRITURE` : un broyeur calé sur le tempo ; il rattrape des petits bouts du morceau et les répète, les joue à l'envers ou les ralentit, au hasard. Il part du milieu. Vers la droite, ces bouts prennent la place du morceau : un peu tourné, un accroc de temps en temps ; à fond, tout est haché, toujours en rythme. Vers la gauche, ils s'ajoutent au morceau : des petits détails dans les aigus, sans basses, qui s'effacent sur les attaques et jouent dans les creux. Au milieu, le morceau continue où il en est. `COMPRESS` rapproche le fort et le doux ; `SATURATION` ajoute du grain dès les premiers crans, sans monter le volume.
 
-### La durée des automations de GLOBAL
+### La boucle des automations
 
-`VALUE` choisit la longueur de la boucle où s'enregistrent les mouvements des réglages de `GLOBAL` : par exemple un filtre qui s'ouvre sur 8 mesures pendant que la batterie tourne sur une seule.
+`◀ / ▶` choisit la longueur de la boucle où s'enregistrent les mouvements des réglages, ligne par ligne : un filtre qui s'ouvre sur 8 mesures sur la basse, un autre qui tourne sur 1.5 mesure sur le piano, pendant que la batterie joue sur une seule.
 
-- De `1/2` à `16` mesures (4 au départ), par demi-mesures jusqu'à 4. Avec `1.5` ou `2.5` mesures, les mouvements se décalent un peu plus à chaque tour par rapport au rythme.
-- C'est une boucle à part, pour tout le morceau : elle continue quand le bloc change et repart au début à chaque `PLAY`. Un bouton lâché garde sa valeur jusqu'au bout de la boucle. Un morceau fait avant reprend les automations de ses blocs, l'une après l'autre.
+- De `1/2` à `16` mesures, par demi-mesures jusqu'à 4. Avec `1.5` ou `2.5` mesures, les mouvements se décalent un peu plus à chaque tour par rapport au rythme.
+- La ligne `GLOBAL` part à 4 mesures. Une piste part sur `BLOC` : ses automations suivent ses blocs, chacun les siennes. Quand on choisit une longueur, elle reprend celles de ses blocs, l'une après l'autre ; de retour sur `BLOC`, chaque bloc retrouve les siennes.
+- C'est une boucle à part : elle continue quand le bloc change et repart au début à chaque `PLAY`. Un bouton lâché garde sa valeur jusqu'au bout de la boucle. Un `STEP` tenu règle ce pas à chaque tour des mesures du bloc.
+- Les notes ne changent pas, ni ce que chacune porte (hauteur, durée, force, roulement).
 
-En bas de `GLOBAL`, `AUTO GLOBAL` est comme une piste de plus, avec sa longueur à droite : un trait par mesure, blanc là où un réglage bouge, gris là où il reste où on l'a laissé, et la tête de lecture ; dans les groupes, `3/8` veut dire 3e mesure sur 8. Changer la durée n'efface rien, `FUNC + CLR` revient en arrière. Les automations des pistes, elles, gardent la longueur du bloc.
+En bas de `GLOBAL`, la boucle de la ligne choisie, avec sa longueur à droite : un trait par mesure, blanc là où un réglage bouge, gris là où il reste où on l'a laissé, et la tête de lecture ; dans les groupes, `3/8` veut dire 3e mesure sur 8. Changer la longueur n'efface rien, `FUNC + CLR` revient en arrière. `$  PLUS DE PLACE` : les pistes ont ensemble 128 réglages qui bougent, le plus possible.
+
+### L'amplitude des automations
+
+Sur la ligne `GLOBAL`, `VALUE` règle l'ampleur de **toutes les automations**, celles du morceau et des 7 pistes (`AMPLITUDE AUTO`). Rien n'est effacé.
+
+- **100 %** : comme enregistré.
+- **Moins** : chaque mouvement se resserre autour de son propre milieu (sa valeur moyenne), comme une vague qui se calme. À **0 %**, le réglage reste sur ce milieu, sans bouger.
+- **Plus** (jusqu'à 150 %) : il reste plus longtemps en haut et en bas, sans jamais dépasser le plus haut et le plus bas enregistrés.
+- `VALUE` appuyé : 0 % d'un coup ; encore : comme avant. `CLR` : 100 %.
+- Un choix (`GAMME`, `TYPE FILTRE`, `ENVERS`, un rythme) n'a pas de milieu : sous 50 %, il reste sur celui qu'on entend le plus longtemps.
+- Un bouton tourné pendant `REC` s'entend toujours comme la main le règle. Un morceau s'ouvre toujours à 100 %.
 
 ---
 
@@ -433,7 +455,7 @@ Partout la même règle : **une fois** = ce qui est choisi, tout de suite ; **de
 |---|---|---|---|
 | **Écran de la piste** | la note choisie avec `◀ / ▶`, sinon la ligne choisie (mesure et page affichées) | les automations de toute la piste (les notes gardent hauteur, durée, force) | toutes les notes de la mesure affichée |
 | **4 réglages affichés** (groupe A-D, crayon `F8`, page d'une voix) | le dernier bouton tourné revient à sa valeur par défaut | les automations de ces 4 réglages | ces 4 réglages par défaut |
-| **`GLOBAL`** | le dernier bouton tourné revient à sa valeur par défaut | toutes les automations de `GLOBAL` | les réglages de `GLOBAL` à zéro (les notes restent ; `GAMME`, `NOTE` et `TEMPO` reviennent comme à l'ouverture du morceau) |
+| **`GLOBAL`** (ligne `GLOBAL` ; sur la ligne d'une piste : pareil, pour cette piste) | le dernier bouton tourné revient à sa valeur par défaut (l'amplitude : 100 %) | toutes les automations de `GLOBAL` | les réglages de `GLOBAL` à zéro (les notes restent ; `GAMME`, `NOTE` et `TEMPO` reviennent comme à l'ouverture du morceau) |
 | **`SONG`** (`F4`) | ôte la place (le morceau reste) ; fenêtre du passage et `F7` : le dernier bouton tourné | les automations de la place ; fenêtre du passage : tout ce passage par défaut | vide la song (les morceaux restent) |
 | **Listes** (morceaux, sons, enregistrements) | supprime ce qui est choisi, après une question | | pareil qu'une fois |
 | **Listes d'instruments et de kits** (`F8`) | rien | rien | rien |
@@ -539,11 +561,11 @@ Musique arrêtée, `F4` tenu : EasyDAW devient tout simple, pour un enfant ou po
 | `F7` | `GLOBAL` : tout le morceau | | |
 | `F8` | le son de la piste ; onglet `ETIRER` : étirer, transposer | les sons enregistrés du morceau | |
 | Les 2 touches sous l'écran | la mesure ; `GLOBAL` : le bloc ; `F4` et `F8` : l'onglet au-dessus | | |
-| `▲ / ▼` | la ligne (un son, une note) ; listes : choisir | la note monte ou descend, avec un pad ou un `STEP` tenu | copier / coller |
-| `◀ / ▶` | la note d'avant / d'après ; listes : la famille | | doubler avant / après |
+| `▲ / ▼` | la ligne (un son, une note ; `GLOBAL` : une piste ou le morceau) ; listes : choisir | la note monte ou descend, avec un pad ou un `STEP` tenu | copier / coller |
+| `◀ / ▶` | la note d'avant / d'après ; `GLOBAL` : la boucle des automations de la ligne ; listes : la famille | | doubler avant / après |
 | `OK` | ajouter ou enlever une mesure ; `GLOBAL` : le bloc allumé ou coupé ; listes : choisir ; question : oui | | refaire |
 | `CLR` | effacer ce qui est choisi ; deux fois : les automations | tout l'écran | annuler |
-| `VALUE` | tourné : le volume de la piste (`GLOBAL` : la durée des automations ; `F4` : le dessin du morceau) ; appuyé : le mix (`F4` : le nom du morceau) | | tourné : le tempo |
+| `VALUE` | tourné : le volume de la piste (ligne `GLOBAL` : l'amplitude des automations ; `F4` : le dessin du morceau) ; appuyé : le mix (`F4` : le nom du morceau) | | tourné : le tempo |
 | `A` `B` `C` `D` | tournés : 4 réglages ; appuyés : ouvrir ou fermer un groupe | ce réglage par défaut | y mettre le dernier réglage tourné ; tenu : celui de départ |
 | `STEP 1-16` | poser ou enlever la note ; `F4` : ouvrir un morceau ; `SONG` : choisir une place | régler cette note seule | |
 | `OCTAVE − / +` | l'octave des pads et la page ; batterie : pas 17 à 64 | | |

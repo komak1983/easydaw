@@ -3035,6 +3035,7 @@ public:
     }
     int instru_index(int) const {
         if (melodic_slot(track_) < 0) return 0;
+        if (tried_.track == track_) return instru_of(tried_.kind, tried_.instrument);   // (one tried: the track's own is still that)
         return instru_of(groove_.kind(track_), groove_.instrument(track_));
     }
     // OK on a sound in the pencil's lists: its settings (simon, 23 Dec: the same everywhere). An instrument's or a drum's: SYNTHESE.
@@ -3042,6 +3043,30 @@ public:
         mode_ = kPlaying;
         menu_ = kMenuSynth, menu_group_ = 0;
         bank_ = clr_bank_ = 0, bank_since_ = now_;
+    }
+    // The pencil's list (TRK 2-4), a pad held + the arrows (simon): the instrument reached is heard at once on that pad, and plays the
+    // track until OK takes it; leaving the list, or any other key, puts the track's own back, settings and all. Nothing is kept
+    // meanwhile (keep_song, check_history). With REC writing, the list only moves: a try would mark the notes.
+    bool trying() const { return tried_.track >= 0; }
+    void try_chosen() {
+        if (melodic_slot(track_) < 0 || (recording_ && song_clock_.running()) || (!trying() && pad_held_row() < 0)) return;
+        if (preview_.active) end_preview();
+        int k, n;
+        instru_entry(instru_cursor_, &k, &n);
+        if (trying() && instru_cursor_ == instru_index(0)) groove_.try_back(&tried_);   // (back on its own: as it is set)
+        else groove_.try_instrument(&tried_, track_, k, n);
+        hear_held();
+    }
+    void end_try() {
+        if (trying()) groove_.try_back(&tried_);
+    }
+    // The pads held, heard again: with another instrument, in another octave.
+    void hear_held() {
+        for (int r = 0; r < kRows; r++)
+            if (pad_down_[r] && pad_track_[r] == track_) groove_.hit(track_, r, pad_hit_vel_[r] > 0 ? pad_hit_vel_[r] : 100);
+    }
+    void watch_try() {
+        if (trying() && (mode_ != kTrack || track_ != tried_.track || bank_ >= 0 || (recording_ && song_clock_.running()))) end_try();
     }
     int track_pages() const { return track_ == kDrums || melodic_slot(track_) >= 0 ? 3 : 2; }
     bool instru_key(int key) {
@@ -3075,6 +3100,7 @@ public:
         }
         if (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN) {   // one by one
             instru_cursor_ = (instru_cursor_ + (on ? 1 : kAllInstruments - 1)) % kAllInstruments;
+            try_chosen();
             return true;
         }
         if (key == ENAGA_KEY_LEFT || key == ENAGA_KEY_RIGHT) {   // the next family's first (basses, pianos, pads)
@@ -3082,9 +3108,11 @@ public:
             instru_entry(instru_cursor_, &k, &n);
             const int e = k == kBass ? 0 : k == kPiano ? 1 : 2;
             instru_cursor_ = instru_of(kEngines[(e + (on ? 1 : 2)) % 3], 0);
+            try_chosen();
             return true;
         }
         if (key == ENAGA_KEY_OK) {
+            end_try();                                   // (taken from the track's own: one step of the undo list)
             if (instru_cursor_ == instru_index(0)) { open_sound(); return true; }   // the one playing: its settings (simon)
             int k, n;
             instru_entry(instru_cursor_, &k, &n);
@@ -3102,7 +3130,8 @@ public:
                 groove_.set_instrument(track_, n);
                 groove_.chip_defaults(track_);          // and its knobs where its family starts them
             }
-            choose(n);                                   // and hear it
+            if (pad_held_row() >= 0) groove_.set_instrument(track_, n), show_text(choice_name(track_, n)), hear_held();
+            else choose(n);                              // and hear it
             rename_assigned(was);
             return true;
         }
@@ -3535,6 +3564,8 @@ public:
     }
     void check_history(bool at_once = false) {
         if (!history_) return;
+        if (at_once) end_try();
+        else if (trying()) return;             // (an instrument only tried: no change)
         if (at_once) {                         // (undo: now, whole)
             look_part_ = -1;
             begin_look();
@@ -5140,7 +5171,7 @@ public:
                 } else if (mode_ == kTrack) {
                     if (track_ == kTrackOrder[i] && (track_ == kDrums || is_voice(track_)) && drum_one_ >= 0) drum_one_ = -1;   // all the drums / pads
                     else if (track_ == kTrackOrder[i]) mode_ = track_back_mode_;   // the same again: back where it came from
-                    else track_ = kTrackOrder[i], drum_one_ = -1, track_page_ = track_pages() == 3 ? 2 : 3;   // another: that track's screen
+                    else end_try(), track_ = kTrackOrder[i], drum_one_ = -1, track_page_ = track_pages() == 3 ? 2 : 3, instru_cursor_ = instru_index(0);   // another: that track's screen
                     trk_long_[i] = true;
                 }
                 return;
@@ -5405,7 +5436,7 @@ public:
                 repeat_at_ = now_ + 160;
             }
         // The same with a pad held (its note): up or down until let go.
-        if (pad_arrow_ >= 0 && (!key_held_[pad_arrow_] || (!on_track() && !scale_group()) || step_held_ >= 0 || func_ || pad_held_row() < 0)) pad_arrow_ = -1;
+        if (pad_arrow_ >= 0 && (!key_held_[pad_arrow_] || (mode_ != kPlaying && !scale_group()) || step_held_ >= 0 || func_ || pad_held_row() < 0)) pad_arrow_ = -1;
         if (pad_arrow_ >= 0 && now_ >= repeat_at_) {
             shift_pad(pad_held_row(), pad_arrow_ == ENAGA_KEY_UP ? 1 : -1);
             repeat_at_ = now_ + 160;
@@ -5479,6 +5510,8 @@ public:
             if (down && (key == ENAGA_KEY_OK || key == ENAGA_KEY_CLR)) { asking_ = kAskNone; rescue_song(key == ENAGA_KEY_OK); }
             return;
         }
+        if (down && trying() && key != ENAGA_KEY_UP && key != ENAGA_KEY_DOWN && key != ENAGA_KEY_LEFT && key != ENAGA_KEY_RIGHT && key != ENAGA_KEY_OK &&
+            key != ENAGA_KEY_OCTAVE_LEFT && key != ENAGA_KEY_OCTAVE_RIGHT && key != ENAGA_KEY_F3 && key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6) end_try();
         if (simple()) { simple_key(key, down); return; }
         if (asking_ != kAskNone && down) {               // a question on screen: OK yes, else no (STOP: no, and the music stops)
             if (asking_ == kAskPad && key == ENAGA_KEY_CLR) ask_notes_ = true;   // (its notes, not its settings)
@@ -5563,7 +5596,7 @@ public:
             if (down) { key_long_[key] = true; step_arrow(key); repeat_at_ = now_ + 350; }   // a STEP held: its note, DUREE
             return;
         }
-        if (step_held_ < 0 && (on_track() || scale_group()) && !func_ && pad_held_row() >= 0 &&
+        if (step_held_ < 0 && (mode_ == kPlaying || scale_group()) && !func_ && pad_held_row() >= 0 &&   // (the pencil: the arrows are its list's, simon)
             (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN)) {   // a pad held + UP/DOWN: all its notes a semitone higher/lower (simon)
             if (down) { key_long_[key] = true; shift_pad(pad_held_row(), key == ENAGA_KEY_UP ? 1 : -1); pad_arrow_ = tuned(track_) || scale_group() ? key : -1; repeat_at_ = now_ + 350; }
             return;
@@ -5633,7 +5666,7 @@ public:
             return;
         }
         if (key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT) {   // the black buttons: the octave of the track shown
-            if (step_held_ < 0 && !func_ && pad_held_row() >= 0 && (scale_group() || (on_track() && track_ != kDrums))) {   // a pad held: its own note, an octave (simon)
+            if (step_held_ < 0 && !func_ && pad_held_row() >= 0 && (scale_group() || (mode_ == kPlaying && track_ != kDrums))) {   // a pad held: its own note, an octave (simon)
                 shift_pad(pad_held_row(), key == ENAGA_KEY_OCTAVE_RIGHT ? 12 : -12);
                 return;
             }
@@ -5642,6 +5675,7 @@ public:
             const int o = groove_.octave(track_) + (key == ENAGA_KEY_OCTAVE_RIGHT ? 1 : -1);
             groove_.set_octave(track_, o);
             show_value("OCTAVE", groove_.octave(track_), true);
+            if (mode_ == kTrack && tuned(track_) && !(recording_ && song_clock_.running())) hear_held();
             return;
         }
         if (key == ENAGA_KEY_F4 || key == ENAGA_KEY_F3) {   // with FUNC: free
@@ -5812,6 +5846,7 @@ public:
     }
     void turn_knob(int encoder, const KnobTurn &turn) {
         const int delta = turn.delta;
+        end_try();                                 // (a knob sets the track's own)
         for (int k = 0; k < 4; k++) key_turned_[k] = true;   // (A-D held: a knob turned, not a reset asked for)
         follow_block();
         touched();
@@ -6046,6 +6081,7 @@ public:
                     flash_until_[t][r] = ms + kFlashMs;
                 }
             }
+        watch_try();
         if ((recording_ && song_clock_.running()) || clr_down_ || clr_taps_) follow_block();
         keep_recording_touches();
         watch_clr();
@@ -6374,9 +6410,11 @@ public:
         }
         if (band_pad() >= 0 && (on_track() || (mode_ == kOverview && playing))) {
             const bool paused = groove_.row_paused(track_, band_pad());   // (what is possible now, only that)
-            const char *const clears = mode_ == kTrack ? "^_:NOTE" : "^_:NOTE CLR:DEFAUT";   // (the pencil: its notes not seen, CLR leaves them)
+            const char *const clears = "^_:NOTE CLR:DEFAUT";
             const bool own = tuned(track_);            // (OCTAVE too: the pad's own note)
             if (mode_ == kOverview) *out = {paused ? "PLAY:JOUE" : "STOP:PAUSE", ""};
+            else if (mode_ == kTrack) *out = {pencil_two() || voice ? "^_:CHOIX" : own ? "^_:ESSAIE OK:PREND" : "^_:SON OK:REGLE",
+                                              voice ? (paused ? "REC:MICRO PLAY:JOUE" : playing ? "REC:MICRO STOP:PAUSE" : "REC:MICRO") : paused ? "PLAY:JOUE" : playing ? "STOP:PAUSE" : ""};
             else if (voice) *out = {"^_:NOTE OCT:+-12", paused ? "REC:MICRO PLAY:JOUE" : playing ? "REC:MICRO STOP:PAUSE" : "REC:MICRO"};
             else if (own) *out = {clears, paused ? "OCT:+-12 PLAY:JOUE" : playing ? "OCT:+-12 STOP:PAUSE" : "OCT:+-12"};
             else *out = {clears, paused ? "PLAY:JOUE" : playing ? "STOP:PAUSE" : ""};
@@ -7127,7 +7165,8 @@ private:
         show_text("STOP: MORCEAU SAUVE");
     }
     void keep_song(bool idle = false) {
-        if (idle && song_clock_.running()) return;
+        if (idle && (song_clock_.running() || trying())) return;
+        end_try();
         const uint16_t later = shelf_held() ? uint16_t(small_ & ~(kSmallStems | kSmallChanson)) : uint16_t(0);   // (stow: only the song's own, the rest is not in RAM)
         small_ &= uint16_t(~later);
         flush_small();
@@ -7837,7 +7876,7 @@ private:
             "CLR: EFFACE LE REGL.", "C ET D: FLECHES,", "  OCTAVE, VALUE, CLR", "  = TOUTE LA LIGNE,", "  TOUTE LA MESURE", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "HAUT: COPIE MESURE", "BAS: COLLE MESURE", "{}: DOUBLE MESURE",
             "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER", "  REGLAGE TOURNE", "A-D=COMME AVANT", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", "VALUE: TEMPO", "PLAY TAPE: TAP TEMPO", nullptr};
-        static const char *const kTrackH[] = {"CRAYON: INSTRU", "TRK2-4: TOUS LES SONS", "HAUT/BAS: UN PAR UN", "{}: FAMILLE", "OK: LE CHOISIR", "  ENCORE: LE REGLER",
+        static const char *const kTrackH[] = {"CRAYON: INSTRU", "TRK2-4: TOUS LES SONS", "HAUT/BAS: UN PAR UN", "{}: FAMILLE", "OK: LE CHOISIR", "  ENCORE: LE REGLER", "PAD+HAUT/BAS: ESSAYER",
             "PAD BATT.: SON PAD", "SON AU MICRO: ETIRER", "  (SOUS ECRAN &)", "  A ETIREMENT", "  B TRANSPOSE", "  C MODE", "  {} CALE AU TEMPS", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kTrackVoiceH[] = {"CRAYON: LE SON", "LOOPER: LES 8 BOUCLES", "  HAUT/BAS: CHOISIR", "  OK: SES REGLAGES", "  CLR: L'EFFACER", "PAD: SON + REGLAGES", "A VOLUME  B DEBUT",
             "C FIN  D HAUTEUR", "A-D=DEFAUT", "CLR*LE BOUTON", "CLR\"$", "ENVERS: SYNTHESE, D", "SPLIT: {} UNE COUPE", "REC: ENREGISTRER", "SOUS ECRAN &:ETIRER", "  A ETIREMENT", "  B TRANSPOSE", "  C MODE", "  {} CALE AU TEMPS", "  D SUIT TEMPO", "  (LOOPER, WAV)", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
@@ -10125,6 +10164,7 @@ private:
     Lane lanes_[6] = {};                                      // synthesis / strip / colour knobs being recorded
     int track_page_ = 2;                          // F8: 2 INSTRU, 3 a voice's sound
     int instru_cursor_ = 0;
+    Groove::Tried tried_;                      // the pencil's list: the track's own instrument, while another is tried
     int bank_ = -1, clr_bank_ = -1;                  // the group of 4 shown (A-D pushed, until another key)
     bool pad_down_[kRows] = {};
     int menu_group_ = 0;                           // the group last shown in the three menus (opened again there)

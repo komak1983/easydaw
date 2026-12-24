@@ -1710,6 +1710,14 @@ public:
         return k >= 0 && k < kTrackCount ? k : 0;
     }
     void set_kind(int track, int kind);
+    // An instrument heard before it is taken: the track's own, kept while another is tried (track -1: none is).
+    struct Tried {
+        int track = -1;
+        uint8_t kind = 0, instrument = 0;
+        int8_t param[kRows][kParamCount], synth[kMelodicSynth], tone[kToneSettings], strip[kStripAll], mix[kMixCount];
+    };
+    void try_instrument(Tried *was, int track, int kind, int instrument);
+    void try_back(Tried *was);
     // Each drum pad's own sound, chosen from all of them: its kit and its kind of drum (as made: the track's kit,
     // the pad's own drum). set_instrument(kDrums, kit) gives the 8 pads that kit again.
     int drum_kit(int row) const { return drum_kit_[row]; }
@@ -1790,7 +1798,7 @@ public:
     // An 8 BITS instrument on this free track (the last of its engine's list: 8B BASSE, 8B PIANO, 8B NAPPE).
     bool chip(int track) const { return melodic_slot(track) >= 0 && instrument_[track] == kInstrumentCount[kind(track)] - 1; }
     // Its sixteen knobs where its family starts them (chosen in F8's list): the 8 BITS settings by slot (chip.hpp).
-    void chip_defaults(int track);
+    void chip_defaults(int track, bool movements = true);   // (movements: those of its settings cleared too)
     // Where a track's settings start (CLR held: back to these): an 8 BITS instrument's are its own, dry.
     int synth_start(int track, int q) const;          // (q: SON's four, then the synthesis')
     int param_start(int track, int p) const { return chip(track) && (p == kEcho || p == kReverb) ? 0 : kParamStart[kind(track)][p]; }
@@ -2357,6 +2365,9 @@ private:
     bool midi_hold_ = false;
     void send_midi(int track, int row, int step, float velocity, int page);
     void midi_off(int track, int code);
+    void hush_instrument(int track);
+    void strip_made(int track, bool movements);        // the strip and the mix as made; their movements gone too, or left
+    void tried_values(Tried *was, bool keep);
     void midi_tick(uint32_t frames);
     volatile uint32_t lifts_[kTrackCount][kRows] = {};
     volatile uint8_t lift_velocity_[kTrackCount][kRows] = {};

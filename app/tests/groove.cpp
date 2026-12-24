@@ -2562,6 +2562,38 @@ void every_check(Checks &t) {
         t.check("blocks: each its own GAMME and TONALITE", copied && back && own && made && g.master(kMasterScale) == 4 && g.master(kMasterKey) == 7);
     }
 
+    // The pencil: an instrument tried, then the track's own put back: settings, notes and automations as they were.
+    {
+        static Groove g;
+        static Song before, after;
+        static int8_t side[Groove::kSideKnobs], side_after[Groove::kSideKnobs];
+        g.init();
+        g.set_kind(kPiano, kPiano), g.set_instrument(kPiano, 2);
+        g.set_param(kPiano, 3, kFilter, 40), g.set_synth(kPiano, 0, 1, 77), g.set_synth(kPiano, 0, 9, 33);
+        g.set_tone(kPiano, 1, 55), g.set_mix(kPiano, kMixVolume, 61), g.set_strip(kPiano, 2, 44);
+        g.set_step(kPiano, 3, 4, true), g.record_synth(kPiano, 0, 1, 4, 90);
+        g.save_to(before, 100), g.side_knobs(side);
+        Groove::Tried was;
+        bool heard = true;
+        for (int e = 0; e < 3; e++) {
+            const int engine = e == 0 ? int(kBass) : e == 1 ? int(kPad) : int(kPiano);
+            for (int i = 0; i < kInstrumentCount[engine]; i++) {
+                g.try_instrument(&was, kPiano, engine, i);
+                heard = heard && g.kind(kPiano) == engine && g.instrument(kPiano) == i;
+                g.hit(kPiano, 3, 100);
+                const Buffer out = run(g, 0.3);
+                double sum = 0.0;
+                for (float v : out) sum += double(v) * v;
+                heard = heard && sum > 1e-4;
+            }
+        }
+        g.try_back(&was);
+        g.save_to(after, 100), g.side_knobs(side_after);
+        t.check("an instrument tried: each one heard on a pad held", heard);
+        t.check("an instrument tried: the track's own back whole", was.track < 0 && __builtin_memcmp(&before, &after, sizeof before) == 0 &&
+                __builtin_memcmp(side, side_after, sizeof side) == 0);
+    }
+
     // GAMME PERSO: a pad's note moved on one track or on all, each block's own, kept in the song and beside the blocks.
     {
         Groove g;

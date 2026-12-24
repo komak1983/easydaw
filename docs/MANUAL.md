@@ -72,7 +72,7 @@ The first stage: which notes, when, how hard. Nothing here changes the sound its
   - `CLR` once clears the row on the page shown; `CLR` held, the whole bar, on every page (after a question).
 - **`◀ / ▶`** jump to the note before or after, in time: the row, the bar and the octave page follow (a chord: from the lowest to the highest; after the last one, the first). The chosen note is framed, its `STEP` blinks, and `A-D` set its pitch, length, velocity and nudge, written at the bottom. When stopped, you hear it. Another key or a pad lets go of it.
 - **`▲ / ▼`** choose the row (a sound, or a note) without playing. Touching a pad also chooses its row. **`STEP 1-16`** add or remove the row's note on that step.
-- **A pad held + `▲ / ▼`** moves its note up or down a semitone (held, it keeps going), **+ `OCTAVE − / +`** by an octave: what the pad plays and the notes already on its row, on this track, in this block (`TRK 2-4` and `KEY`). With the help band off, a pad kept held reminds you of this for a moment at the bottom of the screen. The scale then becomes `CUSTOM`, without changing anything on the other tracks; choosing another scale puts all the pads back on it, returning to `CUSTOM` brings your notes back. To put **one track only** back on the scale: MIDI menu, `A` (NOTES), then `A` held: all its pads come back, and its `PITCH` too (`CLR` held then `OK` does it with all 4 settings); `FUNC + CLR` undoes. The screen reminds you after each change. Drums, `SPLIT` and `LOOPER`: `▲ / ▼` raises or lowers that sound; `SPLIT` and `LOOPER`: so does `OCTAVE − / +`, by an octave (the notes on its row).
+- **A pad held + `▲ / ▼`** moves its note up or down a semitone (held, it keeps going), **+ `OCTAVE − / +`** by an octave: what the pad plays and the notes already on its row, on this track, in this block (`TRK 2-4` and `KEY`). Only on the track's screen: in `F8`, these keys choose the sound. With the help band off, a pad kept held reminds you of this for a moment at the bottom of the screen. The scale then becomes `CUSTOM`, without changing anything on the other tracks; choosing another scale puts all the pads back on it, returning to `CUSTOM` brings your notes back. To put **one track only** back on the scale: MIDI menu, `A` (NOTES), then `A` held: all its pads come back, and its `PITCH` too (`CLR` held then `OK` does it with all 4 settings); `FUNC + CLR` undoes. The screen reminds you after each change. Drums, `SPLIT` and `LOOPER`: `▲ / ▼` raises or lowers that sound; `SPLIT` and `LOOPER`: so does `OCTAVE − / +`, by an octave (the notes on its row).
 - **The 2 keys under the screen** change bar (16 steps per bar, 1 to 4 bars): at the bottom of the screen, an arrow above each of them, and `BAR` with the 4 numbers in between (the bar shown in white, those that don't exist dark). On the empty page after the last bar, **`OK`** adds a bar; on the last one, `OK` removes it.
 - **Copy / paste / duplicate**: `FUNC + ▲` copies the bar shown, `FUNC + ▼` pastes it on another bar of the track. `FUNC + ▶` duplicates the bar shown onto the next one (the track gets longer if needed) and shows it: press again to go on; `FUNC + ◀` duplicates it onto the previous one.
 - **Pausing a single note**: pad held + `STOP` pauses it; pad held + `PLAY` brings it back (in `GLOBAL` too); `PLAY` alone brings everything back.
@@ -149,7 +149,7 @@ The second stage: the sound that plays the notes.
 ### Choosing the sound (`F8`, the pencil)
 
 - **Drums**: `▲ / ▼` change the whole kit. Touch a pad: the list of all the sounds for that pad in all the kits, `◀ / ▶` from one family to the next; the sound changes at once.
-- **TRK 2-4**: the list of all the instruments; `▲ / ▼` one by one, `◀ / ▶` from one family to the next, `OK` picks, `OK` again opens its settings (as on a drum sound). Knobs A-D set its `SYNTH` there.
+- **TRK 2-4**: the list of all the instruments; `▲ / ▼` one by one, `◀ / ▶` from one family to the next, `OK` picks, `OK` again opens its settings (as on a drum sound). **To listen before picking**: keep a pad held while you change with `▲ / ▼` or `◀ / ▶`; the pad plays again with each instrument, whether the music is running or not, and all the pads play it. `OK` takes it; leaving the page without `OK` gives you back the instrument you had, with its settings. Knobs A-D set its `SYNTH` there.
 - **Voices**: touching a pad shows its sound: A `VOLUME`, B `START`, C `END`, D `PITCH`; SPLIT: `◀ / ▶` choose a cut.
 - **`F8` held**: the song's recorded sounds: `▲ / ▼` choose (when stopped, you hear it), `OK` opens its settings, `CLR` deletes it (after a question).
 
@@ -465,8 +465,8 @@ Not touched: `TIME STRETCH`, `PITCH SHIFT` and `MODE` of the recorded sounds (`F
 
 | Held | + | What it does |
 |---|---|---|
-| a pad | `▲ / ▼` | its note a semitone higher / lower (played and placed) |
-| a pad | `OCTAVE − / +` | its note an octave lower / higher (`TRK 2-4`, `KEY`) |
+| a pad | `▲ / ▼` | its note a semitone higher / lower (played and placed); in `F8`: the previous or next sound, heard at once (`TRK 1-4`) |
+| a pad | `OCTAVE − / +` | its note an octave lower / higher (`TRK 2-4`, `KEY`); in `F8`: the octave of all the pads |
 | a pad | `STOP` / `PLAY` | pauses its note / brings it back (LOOPER: the loop, which comes back in place) |
 | a pad | `CLR` | a question: `OK` = that pad to its default, `CLR` again = delete its notes (nothing in `GLOBAL` or `F8`, where you do not see them) |
 | a pad | `REC` | voices: records that pad (LOOPER: its loop) |
@@ -474,7 +474,7 @@ Not touched: `TIME STRETCH`, `PITCH SHIFT` and `MODE` of the recorded sounds (`F
 | a `TRK` | `STOP` / `PLAY` | mutes that track / brings it back, from any screen |
 | a `TRK` | `CLR` | all that track's settings to their defaults, after a question; its notes stay |
 | a `STEP` | `▲ / ▼`, `◀ / ▶` | the note a semitone higher / lower, its length |
-| a pad or a `STEP` | in `F8` too | the same gestures as on the sequence, except `CLR`, which does not touch the notes there (`FUNC` + `CLR` / `OK`: undo / redo) |
+| a pad or a `STEP` | in `F8` too | the same gestures as on the sequence, except a pad + `▲ / ▼` or `OCTAVE` (above) and `CLR`, which does not touch the notes there (`FUNC` + `CLR` / `OK`: undo / redo) |
 | a `STEP` | `VALUE` turned | the note's velocity |
 | a `STEP` | `OCTAVE − / +` | the note an octave lower / higher |
 | a `STEP` | `A`-`D` | the NOTE, REPEAT, ROW, BAR pages |

@@ -1673,14 +1673,18 @@ void Groove::reset_instrument(int track) {
 
 // An instrument loaded: the whole track as made, as on any 90s synth (simon: one instrument's settings sound dirty on
 // another), only its notes kept: every setting (MIDI, SYNTHESE, PISTE, VOLUME, PAN) and its recorded movements.
-void Groove::reset_strip(int track) {
+void Groove::reset_strip(int track) { strip_made(track, true); }
+void Groove::strip_made(int track, bool movements) {
     if (track < 0 || track >= kTrackCount) return;
     for (int k = 0; k < kStripAll; k = k + 1 == kStripSettings ? int(kGhost) : k + 1) {   // (each drum's FLANGER aside)
         if (strip_lane(track, k) < 0) continue;
         set_strip(track, k, strip_start(track, k));
-        clear_strip_movements(track, k);
+        if (movements) clear_strip_movements(track, k);
     }
-    for (int w = 0; w < kMixCount; w++) set_mix(track, w, w == kMixVolume ? kTrackVolumeStart : 0), clear_mix_movements(track, w);
+    for (int w = 0; w < kMixCount; w++) {
+        set_mix(track, w, w == kMixVolume ? kTrackVolumeStart : 0);
+        if (movements) clear_mix_movements(track, w);
+    }
 }
 
 void Groove::settings_back(int track) {
@@ -1758,9 +1762,10 @@ bool Groove::row_sounding(int track, int row) const {
     return false;
 }
 
-void Groove::set_kind(int track, int k) {
+// What a track's instrument plays ends (it is about to be another).
+void Groove::hush_instrument(int track) {
     const int m = melodic_slot(track);
-    if (m < 0 || melodic_slot(k) < 0) return;
+    for (int n = 0; n < kMidiNotes && midi_live_[track]; n++) if (midi_left_[track][n] < 0) midi_off(track, n);   // (a pad's note, on the MIDI machine too)
     bass_[m].note_off();                               // what it played ends
     for (int v = 0; v < kKeyVoices; v++) pads_[m][v].note_off(), pianos_[m][v].note_off(), winds_[m][v].note_off();
     arp_seq_[m].frames = -1;
@@ -1769,6 +1774,49 @@ void Groove::set_kind(int track, int k) {
     arp_seq_[m].count = 0;
     for (Strum &s : strums_[m]) s = Strum();
     bass_from_pad_[m] = false;
+}
+// An instrument heard before it is taken (the pencil, simon): the track's settings are those it starts with, and nothing else moves
+// (its notes and automations are left alone); `was` holds the track's own, put back by try_back.
+void Groove::try_instrument(Tried *was, int track, int k, int instrument) {
+    if (melodic_slot(track) < 0 || melodic_slot(k) < 0) return;
+    if (was->track < 0) {
+        was->track = track, was->kind = kind_[track], was->instrument = instrument_[track];
+        tried_values(was, true);
+    }
+    hush_instrument(track);
+    kind_[track] = uint8_t(k);
+    set_instrument(track, instrument);
+    for (int r = 0; r < kRows; r++)
+        for (int p = 0; p < kParamCount; p++) param_[track][r][p] = int8_t(kParamStart[k][p]);
+    for (int q = 0; q < kMelodicSynth; q++) set_synth(track, 0, q, q < kSoundSettings ? kSoundStart[k][q] : 0);
+    for (int q = 0; q < kToneSettings; q++) set_tone(track, q, 0);
+    strip_made(track, false);
+    if (!chip(track)) return;
+    for (int r = 0; r < kRows; r++) set_param(track, r, kEcho, 0), set_param(track, r, kReverb, 0);   // (8 BITS: dry, as when taken)
+    chip_defaults(track, false);
+}
+void Groove::try_back(Tried *was) {
+    if (was->track < 0) return;
+    hush_instrument(was->track);
+    kind_[was->track] = was->kind;
+    set_instrument(was->track, was->instrument);
+    tried_values(was, false);
+    was->track = -1;
+}
+void Groove::tried_values(Tried *was, bool keep) {
+    const int t = was->track;
+    for (int r = 0; r < kRows; r++)
+        for (int p = 0; p < kParamCount; p++) { if (keep) was->param[r][p] = param_[t][r][p]; else param_[t][r][p] = was->param[r][p]; }
+    for (int q = 0; q < kMelodicSynth; q++) { if (keep) was->synth[q] = int8_t(synth_get(t, 0, q)); else set_synth(t, 0, q, was->synth[q]); }
+    for (int q = 0; q < kToneSettings; q++) { if (keep) was->tone[q] = int8_t(tone(t, q)); else set_tone(t, q, was->tone[q]); }
+    for (int k = 0; k < kStripAll; k++) { if (keep) was->strip[k] = int8_t(strip_get(t, k)); else set_strip(t, k, was->strip[k]); }
+    for (int w = 0; w < kMixCount; w++) { if (keep) was->mix[w] = int8_t(mix(t, w)); else set_mix(t, w, was->mix[w]); }
+}
+
+void Groove::set_kind(int track, int k) {
+    const int m = melodic_slot(track);
+    if (m < 0 || melodic_slot(k) < 0) return;
+    hush_instrument(track);
     const int was = kind(track);
     for (int b = 0; b < kBlocks && was != k; b++) {    // (the other blocks' notes: as long, told the new instrument's way)
         if (b == live_) continue;
@@ -4790,12 +4838,15 @@ int Groove::synth_start(int track, int q) const {
     return v < 0 ? made : v;
 }
 
-void Groove::chip_defaults(int track) {
+void Groove::chip_defaults(int track, bool movements) {
     const int k = kind(track);
     if (!chip(track)) return;
     const int8_t *s = kChipStart[k == kBass ? 0 : k == kPiano ? 1 : 2];
     for (int q = 0; q < 15; q++)
-        if (s[q] >= 0) set_synth(track, 0, q, s[q]), clear_synth_movements(track, 0, q);
+        if (s[q] >= 0) {
+            set_synth(track, 0, q, s[q]);
+            if (movements) clear_synth_movements(track, 0, q);
+        }
     chip_settings(track);
 }
 

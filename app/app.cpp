@@ -51,6 +51,7 @@
 #include "shapes.hpp"
 #include "takes.hpp"
 #include "stems.hpp"
+#include "decks.hpp"
 #include "groove.hpp"
 #include "knob.hpp"
 #include "lang.hpp"
@@ -467,6 +468,11 @@ __attribute__((export_name("easydaw_song_kept"))) uint32_t easydaw_song_kept() {
 }
 #endif
 
+// Mode song: the song open is one of two (decks.hpp). Every line that says groove_, shapes_ or stems_ means the open one's.
+#define groove_ (*deck_)
+#define shapes_ (*shape_)
+#define stems_ (*stem_)
+
 class EasyDaw : public enaga::App, private Takes::Host {
 public:
     bool init() override {
@@ -652,10 +658,10 @@ public:
     // (the second argument, the first time on this card, no longer matters: song 1 starts empty too)
     // first: the app's first time on this card, when an empty first song gets a beat to start with.
     void open_slot(int to, bool = false) {
-        keep_all();                            // (a take of the last song, still being worked out)
+        if (!filling_) keep_all();             // (a take of the last song, still being worked out)
         groove_.hush();                        // every note let go first: none left hanging from the last song (simon)
         shapes_.close();
-        keeper_.forget();                      // (the last song's sounds: on the card already, or the card refused them)
+        if (!filling_) keeper_.forget();       // (the last song's sounds: on the card already, or the card refused them)
         set_slot(to);
         stems_.close();
         for (int r = 0; r < kRows; r++) {
@@ -671,7 +677,7 @@ public:
             groove_.set_voice_length(voice, v);
             wave_length_[v] = 0xffffffffu;
         }
-        takes_.forget_all(), listening_ = flip_shape_ = false;
+        if (!filling_) takes_.forget_all(), listening_ = flip_shape_ = false;
         for (int r = 0; r < kRows; r++) {
             groove_.set_loop_length(r, 0);
             uint32_t n = load_wav(kLoopFile[r], groove_.loop_frames(r), kLoopMaxFrames, file_);
@@ -783,23 +789,111 @@ public:
         if (load_bytes(kDrumFile, groove_.ext_memory(), groove_.ext_file_bytes())) groove_.ext_adopt();
         ext_serial_ = groove_.ext_serial();
         block_view_ = groove_.block();
-        for (char &c : chanson_) c = 0;                // the LOOPER's pad 8: its song, if it has one
-        if (!load_bytes(kChansonFile, chanson_, sizeof chanson_)) chanson_[0] = 0;
+        if (!filling_) for (char &c : chanson_) c = 0;                // the LOOPER's pad 8: its song, if it has one
+        if (!filling_ && !load_bytes(kChansonFile, chanson_, sizeof chanson_)) chanson_[0] = 0;
         small_ &= uint8_t(~kSmallStems);
         StemRef stems;
         if (load_bytes(kStemFile, &stems, sizeof stems) && stems.magic == kStemMagic) {
             stems_.open(groove_, stems);
         }
         chanson_[sizeof chanson_ - 1] = 0;
-        open_chanson();
+        if (!filling_) open_chanson();
         blocks_serial_ = groove_.blocks_serial();
         tempo_ = tempo_ < kTempoMin ? kTempoMin : tempo_ > kTempoMax ? kTempoMax : tempo_;
         for (int t = 0; t < kTrackCount; t++)
             for (int r = 0; r < kRows; r++)
                 for (int p = 0; p < kParamCount; p++) last_turned_[t][r][p] = groove_.param(t, r, p);
-        enaga::clock::set_tempo(float(tempo_));
+        if (!filling_) enaga::clock::set_tempo(float(tempo_));
         loaded_tempo_ = tempo_;                        // a reset goes back to these, not to the start (the key kept)
         loaded_scale_ = groove_.master(kMasterScale), loaded_key_ = groove_.master(kMasterKey);
+        if (!filling_) forget_history();
+    }
+
+    // ---- Mode song: the next song made ready in the other groove while this one plays, from the shelf (storage.hpp). ----
+    // What the app keeps about the open song, set aside while the other one is.
+    struct Assigned {                            // the root's A-D put by FUNC + A-D (kAssignFile), GLOBAL's last
+        uint32_t magic = 0x31424441u;
+        int8_t target[kTrackCount + 1][4] = {};  // target + 1; 0: as made (start_knob); -1: free (load_assigned)
+        uint8_t one[kTrackCount + 1][4] = {};    // (no longer used: a pad held says it, simon)
+    };
+    struct Desk {
+        Song saved;
+        int slot, tempo, loaded_tempo, loaded_scale, loaded_key, block_view;
+        uint32_t synth, strip, ext, autos, pads, nudge, knob, blocks, shapes;
+        bool strip_kept;
+        Assigned assigned, kept_assigned;
+        int last_turned[kTrackCount][kRows][kParamCount];
+    };
+    Desk *desk_[2] = {};
+    bool filling_ = false;
+    int deck_at() const { return deck_ == &decks_.groove[0] ? 0 : 1; }
+    void set_down(Desk &d) const {
+        d.saved = saved_;
+        d.slot = slot(), d.tempo = tempo_, d.loaded_tempo = loaded_tempo_, d.loaded_scale = loaded_scale_, d.loaded_key = loaded_key_, d.block_view = block_view_;
+        d.synth = synth_serial_, d.strip = strip_serial_, d.ext = ext_serial_, d.autos = autos_serial_, d.pads = pads_serial_;
+        d.nudge = nudge_serial_, d.knob = knob_serial_, d.blocks = blocks_serial_, d.shapes = shapes_serial_;
+        d.strip_kept = strip_kept_, d.assigned = assigned_, d.kept_assigned = kept_assigned_;
+        __builtin_memcpy(d.last_turned, last_turned_, sizeof last_turned_);
+    }
+    void take_up(int at) {                             // the open song: that groove's
+        const Desk &d = *desk_[at];
+        deck_ = &decks_.groove[at], shape_ = &shapes_of_[at], stem_ = &stems_of_[at];
+        saved_ = d.saved;
+        set_slot(d.slot);
+        tempo_ = d.tempo, loaded_tempo_ = d.loaded_tempo, loaded_scale_ = d.loaded_scale, loaded_key_ = d.loaded_key, block_view_ = d.block_view;
+        synth_serial_ = d.synth, strip_serial_ = d.strip, ext_serial_ = d.ext, autos_serial_ = d.autos, pads_serial_ = d.pads;
+        nudge_serial_ = d.nudge, knob_serial_ = d.knob, blocks_serial_ = d.blocks, shapes_serial_ = d.shapes;
+        strip_kept_ = d.strip_kept, assigned_ = d.assigned, kept_assigned_ = d.kept_assigned;
+        __builtin_memcpy(last_turned_, d.last_turned, sizeof last_turned_);
+    }
+    // The second groove, the first time a song has two songs (its memory: 33 MB). false: no memory.
+    bool two_decks() {
+        if (desk_[1]) return true;
+        Groove &g = decks_.groove[1];
+        for (Desk *&d : desk_) if (!d) d = new (std::nothrow) Desk;
+        if (!desk_[0] || !desk_[1] || !g.init() || !shapes_of_[1].init(g, keeper_)) return false;
+        g.set_chains(true);
+        shapes_of_[1].rest_with([](void *app) { static_cast<EasyDaw *>(app)->render_pending(); }, this);
+        return true;
+    }
+    static constexpr const char *kSongFiles[] = {kSongFile, "VOIX.WAV", "VOIX2.WAV", "VOIX3.WAV", "BOUCLE1.WAV", "BOUCLE2.WAV", "BOUCLE3.WAV", "BOUCLE4.WAV", "BOUCLE5.WAV", "BOUCLE6.WAV",
+        "BOUCLE7.WAV", "BOUCLE8.WAV", "SON1.WAV", "SON2.WAV", "SON3.WAV", "SON4.WAV", "SON5.WAV", "SON6.WAV", "SON7.WAV", "SON8.WAV",
+        kBlocksFile, kDrumFile, kSynthFile, kStripFile, kNudgeFile, kKnobFile, kPadsFile, kAutosFile, kAssignFile, kStemFile, Shapes::kFile};
+    bool shelve_song(int which) {                      // (stopped: all of the song's songs before PLAY)
+        const char *names[sizeof kSongFiles / sizeof kSongFiles[0] + Shapes::kSounds];
+        int n = 0;
+        for (const char *f : kSongFiles) names[n++] = f;
+        for (int i = 0; i < Shapes::kSounds; i++) names[n++] = Shapes::file(i);
+        return shelve(which, names, n);
+    }
+    // The song `which` into the groove that is not heard. The sound goes on (load_wav and the rest breathe: render_pending).
+    bool fill_next(int which) {
+        if (decks_.leaving() || decks_.armed() || !two_decks()) return false;
+        const int here = deck_at(), to = 1 - here;
+        set_down(*desk_[here]);
+        deck_ = &decks_.groove[to], shape_ = &shapes_of_[to], stem_ = &stems_of_[to];
+        filling_ = true;
+        open_slot(which);
+        aim_knobs();
+        groove_.reset_playhead();
+        set_down(*desk_[to]);
+        filling_ = false;
+        take_up(here);
+        return true;
+    }
+    // It takes over at the end of `rounds` rounds of this one's blocks (over: bars of blend before that end).
+    void arm_next(int rounds, Decks::Meet meet, int over) {
+        constexpr uint32_t bar = uint32_t(enaga::clock::sixteenth_ticks) * kSteps;
+        const uint32_t end = decks_.base() + uint32_t(groove_.round_bars() * rounds) * bar;
+        decks_.arm(end - (meet == Decks::kBlend ? uint32_t(over) * bar : 0u), meet, uint32_t(over) * bar, tempo_now(), float(desk_[1 - deck_at()]->tempo));
+    }
+    // The next one has taken over: the screen and the hands follow it.
+    void watch_decks() {
+        const float t = decks_.take_tempo();
+        if (t > 0.0f) enaga::clock::set_tempo(t);
+        if (decks_.on_air() == deck_at() || filling_) return;
+        set_down(*desk_[deck_at()]);
+        take_up(decks_.on_air());
         forget_history();
     }
 
@@ -3955,7 +4049,7 @@ public:
     struct ChansonGuest : Bounce::Guest {                  // CHANSON, streamed from the card, on the LOOPER's track
         EasyDaw *app = nullptr;
         void job(bool first) override {
-            const uint32_t fired = app->groove_.fired(kVoice3, kChansonRow);
+            const uint32_t fired = app->deck_->fired(kVoice3, kChansonRow);
             if (fired == app->chanson_fired_) return;
             app->chanson_fired_ = fired;
             if (first && app->chanson_ready_ && app->chanson_player_.ready()) app->chanson_on_ = true;   // (once more round: its end only)
@@ -4301,6 +4395,7 @@ public:
     void start_song() {
         if (song_clock_.running()) return;
         groove_.reset_playhead();
+        decks_.restart();
         song_clock_.start();
     }
     void watch_play() {
@@ -5893,6 +5988,7 @@ public:
         if (mode_ == kPlaying && bank_ >= 0 && bank_ < 4 && step_held_ < 0) menu_group_ = bank_;   // (opened again there)
         if (groove_.knobs_any()) aim_knobs();  // (STEP + A-D: what each knob moves, its value as set)
         render_pending();                      // the sound first: what audio() filed since (app/ahead.hpp)
+        watch_decks();
         for (int r = 0; r < kRows; r++)        // a short press's release, kept back in case the pad landed again
             if (up_held_[r] && enaga::ms() - pad_hit_at_[r] >= kMergeMs) pad_up(r);
         now_ = ms;
@@ -6780,13 +6876,13 @@ public:
         ahead_.settle();
         if (!ahead_.starving())                    // the main context busy elsewhere: computed here, as much as fits
             for (;;) {
-                ahead_.set_ready(groove_.parts_ready(ahead_.part() != 0));
+                ahead_.set_ready(decks_.parts_ready(ahead_.part() != 0));
                 if (!ahead_.must_render(cycles_now())) break;
                 render_next();
             }
         if (ahead_.may_spare(cycles_now())) {
             const uint32_t from = cycles_now();
-            if (groove_.work_ahead()) ahead_.spare_done(cycles_now() - from);
+            if (decks_.work_ahead()) ahead_.spare_done(cycles_now() - from);
         }
         ahead_.play(out);
         ahead_.audio_took(cycles_now() - began);
@@ -6803,7 +6899,7 @@ public:
         while (ahead_.rendered() != until) {
             song_clock_.poll();
             if (ahead_.part() == 0) ahead_.take_lead(cycles_now());   // (the blocks already played silent left out)
-            ahead_.set_ready(groove_.parts_ready(ahead_.part() != 0));
+            ahead_.set_ready(decks_.parts_ready(ahead_.part() != 0));
             if (!ahead_.may_start(cycles_now())) break;
             render_next();
         }
@@ -6814,7 +6910,7 @@ public:
     void render_spare() {
         for (bool more = true; more && ahead_.take_spare();) {
             const uint32_t from = cycles_now(), audio_from = ahead_.audio_spent();
-            more = groove_.work_ahead();
+            more = decks_.work_ahead();
             if (more) ahead_.spare_done(cycles_now() - from - (ahead_.audio_spent() - audio_from));
             ahead_.end();
         }
@@ -6852,11 +6948,9 @@ public:
             const double per = double(job.clock.tempo) * double(ENAGA_CLOCK_PPQN) / (60.0 * double(ENAGA_SAMPLE_RATE));
             takes_.heard(frames, double(job.clock.position) + double(job.clock.fraction) - late * per, per, job.clock.running != 0);
         }
-        groove_.set_clock_view(&job.clock);
-        groove_.render_part(part, job.ticks, job.tick_count, left, right, frames);
-        groove_.set_clock_view(nullptr);
+        decks_.render_part(part, job, left, right);
         if (part + 1 < kJobParts) return;
-        const uint32_t fired = groove_.fired(kVoice3, kChansonRow);   // the LOOPER's pad 8 played (step or pad): its song
+        const uint32_t fired = decks_.groove[decks_.on_air()].fired(kVoice3, kChansonRow);   // the LOOPER's pad 8 played (step or pad): its song
         if (fired != chanson_fired_) {
             chanson_fired_ = fired;
             if (chanson_ready_ && chanson_player_.ready() && !chanson_rec_) chanson_on_ = true;
@@ -9721,7 +9815,8 @@ private:
         enaga::button_led(ENAGA_KEY_F2, live_armed_ || export_state_ != 0 ? ((now_ / 300) % 2 ? 10 : 1) : recording_ ? 10 : 1, 0);
     }
 
-    Groove groove_;
+    Decks decks_;                              // (mode song: the song heard, and the next one: decks.hpp)
+    Groove *deck_ = &decks_.groove[0];         // the one the screen and the hands are on (groove_)
     Song saved_{};                             // the music as last kept on the card
     bool has_song_[kSlots] = {};
     uint8_t favourite_[kSlots] = {};           // MORCEAUX: each song's icon (VALUE turns it; FAVORIS.BIN)               // the songs' screen: which songs are on the card
@@ -9973,11 +10068,6 @@ private:
     uint32_t heard_at_ = 0;                        // when a setting last played it for a moment
     int drum_one_ = -1;                       // the pencil on the drums: the drum chosen (a lower pad), or -1: all
     uint32_t calm_since_ = 0;                   // the processor guard: since when it has had room
-    struct Assigned {                            // the root's A-D put by FUNC + A-D (kAssignFile), GLOBAL's last
-        uint32_t magic = 0x31424441u;
-        int8_t target[kTrackCount + 1][4] = {};  // target + 1; 0: as made (start_knob); -1: free (load_assigned)
-        uint8_t one[kTrackCount + 1][4] = {};    // (no longer used: a pad held says it, simon)
-    };
     static_assert(sizeof(Assigned) == rescue::kAssignBytes);
     Assigned assigned_, kept_assigned_;          // (as last kept on the card)
     int base_knob_ = 0, base_owner_ = 0;         // the base screen's or GLOBAL's A-D just turned: the band says it can be changed
@@ -10035,7 +10125,7 @@ private:
     int live_count_ = 0, live_cursor_ = 0, live_start_ = 0, live_track_ = 0, live_row_ = 0;
     enaga::files::File live_file_;
     Bounce bounce_;
-    StemTracks stems_;                         // the LOOPER: a bounced folder on its pads
+    StemTracks stems_of_[2], *stem_ = &stems_of_[0];   // (stems_: the open song's)                         // the LOOPER: a bounced folder on its pads
     uint8_t pencil_page_ = 0;                  // F8, the LOOPER: its page
     StemFolder browse_;                        // F4, page 2: the folder chosen, what is in it
     bool importing_ = false;                   // laid in a new song as soon as it is read
@@ -10085,7 +10175,7 @@ private:
     uint32_t autos_at_[kUndo] = {};
     static constexpr uint32_t kShapeWaits = 200;       // ms
     uint32_t shape_turned_ = 0, shape_at_ = 0;         // Shapes::serial as last seen, and when it moved
-    Shapes shapes_;                                    // ETIREMENT, TRANSPOSE: each recording's
+    Shapes shapes_of_[2], *shape_ = &shapes_of_[0];   // (shapes_: the open song's)                                    // ETIREMENT, TRANSPOSE: each recording's
     uint32_t shapes_serial_ = 0;                       // (as last kept on the card)
     Groove::Beside clr_before_;
     static constexpr int kEmptied = 1 << 28;           // (history_take_: a loop emptied, not taken)

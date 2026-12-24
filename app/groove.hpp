@@ -843,6 +843,10 @@ public:
     uint32_t blocks_serial() const { return serial_; }         // changes with every swap, on / off, copy
     // The blocks that are on play one after the other, each its own length (its longest line's bars); one on: it goes round.
     int song_bars() const;
+    int round_bars() const;                            // all of them, once each
+    // Mode song (decks.hpp): the tempo this groove plays at while another one plays another song; 0: Enaga's.
+    void set_own_tempo(float tempo) { own_tempo_ = tempo; }
+    float song_tempo() const { const float t = own_tempo_; return t > 0.0f ? t : enaga::clock::tempo(); }
     // Playing: the block shown is the one to play from the next bar (and the ones on go on from there); stopped: at once.
     void request_block(int b) { if (enaga::clock::running()) pending_ = uint8_t(b); else select_block(b); }
     bool block_requested() const { return pending_ < kBlocks; }
@@ -2044,6 +2048,12 @@ private:
     bool work_ahead();
     // The parts of the next job (its first one computed already: begun) that are ready: the tracks ahead (a bit a part).
     uint32_t parts_ready(bool begun) const;
+    // Mode song, the song that has left: `dry` (gliding, 0 at the end) what is still heard of its tracks; then ring_out() alone:
+    // no track any more, its delays and its reverb ringing on through its own GLOBAL. ringing(): they still sound.
+    void set_dry(float to) { dry_to_ = to; }
+    void ring_out(float *left, float *right, uint32_t frames);
+    bool ringing() const { return echo_tail_ > 0 || verb_tail_ > 0 || ring_dub_ > 0; }
+    void ring_again() { dry_ = dry_to_ = 1.0f, ring_dub_ = 0; }
   private:
     void set_bass_gate(int track, int32_t gate);
     void render_bass(int track, float *mono, uint32_t n, uint32_t frames48);
@@ -2148,6 +2158,9 @@ private:
     uint32_t pattern_copy(uint8_t *buffer, bool out);
     void swap_to(int block);
     uint8_t *mem_ = nullptr;
+    volatile float own_tempo_ = 0.0f;
+    float dry_ = 1.0f, dry_to_ = 1.0f;
+    uint32_t ring_dub_ = 0;
     volatile uint8_t live_ = 0, mask_ = 1, pending_ = 255;
     // Each block's GAMME and TONALITE (simon 21 Dec): the live block's are master_'s; the others wait here, swapped in
     // with their block. A block made (on, copied) takes the one it comes from. Kept in the blocks file's header.

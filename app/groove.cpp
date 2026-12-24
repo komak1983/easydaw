@@ -415,6 +415,23 @@ bool Groove::adopt_blocks() {
 
 // The bars of the pattern now: its longest line's.
 int Groove::song_bars() const { return song_steps() / kSteps; }
+// The blocks that are on, once each: how many bars PLAY takes to come back to its start.
+int Groove::round_bars() const {
+    int all = 0;
+    for (int b = 0; b < kBlocks; b++) {
+        if (!block_enabled(b)) continue;
+        const Pattern *const p = pattern_of(b);
+        int most = 1;
+        for (int t = 0; t < kTrackCount; t++)
+            for (int r = 0; r < kRows; r++) {
+                if (r != settings_row(t, r)) continue;
+                const int per = p->per_bar_[t][r] ? p->per_bar_[t][r] : kSteps, bars = (p->length_[t][r] + per - 1) / per;
+                if (bars > most) most = bars;
+            }
+        all += most > kBars ? kBars : most;
+    }
+    return all;
+}
 
 int Groove::song_steps() const {
     int bars = 1;
@@ -1811,7 +1828,7 @@ void Groove::set_steps_per_bar(int track, int row, int steps) {
 }
 
 float Groove::step_frames(int track, int row) const {
-    const float bar = 240.0f * float(ENAGA_SAMPLE_RATE) / enaga::dsp::clamp(enaga::clock::tempo(), 20.0f, 300.0f);
+    const float bar = 240.0f * float(ENAGA_SAMPLE_RATE) / enaga::dsp::clamp(song_tempo(), 20.0f, 300.0f);
     return bar / float(last_stretch_[track][row & (kRows - 1)]);
 }
 
@@ -3468,7 +3485,7 @@ EASYDAW_STEP_CODE void Groove::play_steps(int track, uint32_t rows, int i, int j
         if (note_row == as_written) start_roll(track, note_row, i, &velocity);
         start_varied(track, note_row, velocity, i, vary);
         // Its length, in quarter steps, at the tempo (swing aside).
-        const float bar = 240.0f * float(ENAGA_SAMPLE_RATE) / enaga::dsp::clamp(enaga::clock::tempo(), 20.0f, 300.0f);
+        const float bar = 240.0f * float(ENAGA_SAMPLE_RATE) / enaga::dsp::clamp(song_tempo(), 20.0f, 300.0f);
         const int32_t gate = int32_t(length_units(track, as_written, i) * 0.25f * bar / float(stretch) * last_long_);
         set_bass_gate(track, gate);
         busy_[track] = halves_ + uint32_t(gate) / kHalfFrames;
@@ -5135,7 +5152,7 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
                 start(t, r, velocity, -1);                  // (the LOOPER: its loop, round and round while held)
                 // ECHO MIDI on a pad too, as on a step: its repeats as long as DUREE says (played as sequenced).
                 if (kind(t) == kBass) {
-                    const float bar = 240.0f * float(ENAGA_SAMPLE_RATE) / enaga::dsp::clamp(enaga::clock::tempo(), 20.0f, 300.0f);
+                    const float bar = 240.0f * float(ENAGA_SAMPLE_RATE) / enaga::dsp::clamp(song_tempo(), 20.0f, 300.0f);
                     start_echo(t, 1u << r, -1, velocity, int32_t(length_units(t, 0, -1) * 0.25f * bar));
                 } else if (melodic_slot(t) >= 0) {
                     start_echo(t, 1u << r, -1, velocity, gate_frames(t, -1, r));
@@ -5345,6 +5362,14 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
 void Groove::render_sends(float *left, float *right, uint32_t frames) {
     const uint32_t from = chains_ ? ring(playing_) : 0;
     float *const send_l = send_l_ + from, *const send_r = send_r_ + from, *const verb_l = verb_l_ + from, *const verb_r = verb_r_ + from;
+    if (dry_to_ < 1.0f) {                              // (mode song: this song has left)
+        const float step = (dry_to_ - dry_) / float(frames);
+        for (uint32_t i = 0; i < frames; i++) {
+            const float g = dry_ + step * float(i);
+            bus_l_[from + i] *= g, bus_r_[from + i] *= g, send_l[i] *= g, send_r[i] *= g, verb_l[i] *= g, verb_r[i] *= g;
+        }
+        dry_ = dry_to_;
+    }
     if (chains_) enaga_add(left, bus_l_ + from, int(frames)), enaga_add(right, bus_r_ + from, int(frames));
     {   // (the safety: the mix and every send, before the effects that remember)
         float *const all[6] = {left, right, send_l, send_r, verb_l, verb_r};
@@ -5353,7 +5378,7 @@ void Groove::render_sends(float *left, float *right, uint32_t frames) {
 
     // The echo: TPS DELAI's time at the tempo (echo_steps; a dotted eighth as made), ping-pong between the sides. DUB has its own
     // tape delay (below), its time gliding.
-    const float beat = 60.0f / enaga::dsp::clamp(enaga::clock::tempo(), 40.0f, 300.0f);
+    const float beat = 60.0f / enaga::dsp::clamp(song_tempo(), 40.0f, 300.0f);
     const uint32_t sends_from = cycles();
     if (echo_ready_) {
         dub_fx_.process(left, right, frames, master_value(kMasterDub), beat);   // DUB: its own tape delay, woken by its knob
@@ -5384,6 +5409,14 @@ void Groove::render_sends(float *left, float *right, uint32_t frames) {
         }
     }
     prof_[kProfSends] = prof_[kProfSends] + (cycles() - sends_from);
+}
+
+// The jobs of a song that has left, its tracks silent: what its delays and reverb still hold, then the master.
+void Groove::ring_out(float *left, float *right, uint32_t frames) {
+    const uint32_t from = chains_ ? ring(playing_) : 0;
+    for (float *x : {bus_l_, bus_r_, send_l_, send_r_, verb_l_, verb_r_}) enaga_clear(x + from, int(frames));
+    render_sends(left, right, frames);
+    render_master(left, right, frames);
 }
 
 void Groove::render_master(float *left, float *right, uint32_t frames) {

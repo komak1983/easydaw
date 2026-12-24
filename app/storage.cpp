@@ -1,5 +1,7 @@
 #include "storage.hpp"
 
+#include <new>
+
 #include <enaga/files.hpp>
 #include <enaga/wav.hpp>
 
@@ -61,7 +63,59 @@ void ending_path(const char *name, const char *ending, char *out, uint32_t max) 
     out[n] = 0;
 }
 
+// ---- the shelf (storage.hpp) ----
+struct Shelved { int16_t slot; char name[13]; uint8_t *data; uint32_t bytes; };
+constexpr int kShelfFiles = 320;
+Shelved g_shelf[kShelfFiles];
+int g_shelf_count = 0;
+uint32_t g_shelf_bytes = 0;
+uint64_t g_shelf_songs = 0;                        // a bit a song
+
+const Shelved *on_shelf(int slot, const char *name) {
+    for (int i = 0; i < g_shelf_count; i++) {
+        const Shelved &f = g_shelf[i];
+        if (f.slot != slot) continue;
+        const char *a = f.name, *b = name;
+        while (*a && *a == *b) a++, b++;
+        if (*a == *b) return &f;
+    }
+    return nullptr;
+}
+
 }  // namespace
+
+bool shelved(int slot) { return slot >= 0 && slot < kSlots && (g_shelf_songs >> slot & 1u); }
+uint32_t shelf_bytes() { return g_shelf_bytes; }
+void unshelve(int slot) {
+    int kept = 0;
+    for (int i = 0; i < g_shelf_count; i++) {
+        if (g_shelf[i].slot == slot) g_shelf_bytes -= g_shelf[i].bytes, delete[] g_shelf[i].data;
+        else g_shelf[kept++] = g_shelf[i];
+    }
+    g_shelf_count = kept;
+    if (slot >= 0 && slot < kSlots) g_shelf_songs &= ~(uint64_t(1) << slot);
+}
+bool shelve(int slot, const char *const *names, int count) {
+    if (slot < 0 || slot >= kSlots) return false;
+    unshelve(slot);
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    for (int i = 0; i < count; i++) {
+        if (on_shelf(slot, names[i])) continue;
+        slot_path(slot, names[i], path, sizeof path);
+        enaga::files::Info info;
+        if (enaga::files::info(path, info) < 0 || info.size == 0) continue;
+        uint8_t *const data = g_shelf_count < kShelfFiles ? new (std::nothrow) uint8_t[info.size] : nullptr;
+        if (!data || enaga::files::read_all(path, data, info.size) != int32_t(info.size)) { delete[] data; unshelve(slot); return false; }
+        Shelved &f = g_shelf[g_shelf_count++];
+        f.slot = int16_t(slot), f.data = data, f.bytes = info.size;
+        int k = 0;
+        for (; names[i][k] && k + 1 < int(sizeof f.name); k++) f.name[k] = names[i][k];
+        f.name[k] = 0;
+        g_shelf_bytes += info.size;
+    }
+    g_shelf_songs |= uint64_t(1) << slot;
+    return true;
+}
 
 void set_slot(int slot) { g_slot = slot < 0 ? 0 : slot >= kSlots ? kSlots - 1 : slot; }
 int slot() { return g_slot; }
@@ -359,7 +413,10 @@ void wav_part(uint8_t *out, const float *frames, uint32_t count, uint32_t from, 
 uint32_t load_wav(const char *name, float *out, uint32_t max, uint8_t *scratch) {
     char path[ENAGA_FILE_PATH_MAX + 1];
     data_path(name, path, sizeof path);
-    const int32_t got = enaga::files::read_all(path, scratch, sound_file_bytes());
+    const Shelved *const kept = shelved(g_slot) ? on_shelf(g_slot, name) : nullptr;
+    if (shelved(g_slot) && !kept) return 0;
+    const int32_t got = kept ? int32_t(kept->bytes) : enaga::files::read_all(path, scratch, sound_file_bytes());
+    if (kept) scratch = kept->data;                    // (read where it is)
     if (got <= int32_t(kHeader)) return 0;
     enaga::wav::Format format;
     if (!enaga::wav::parse(scratch, uint32_t(got), format)) return 0;
@@ -395,6 +452,12 @@ bool save_debug(const void *data, uint32_t bytes) {
 bool save_bytes(const char *name, const void *data, uint32_t bytes) { return save_slot_bytes(g_slot, name, data, bytes); }
 
 bool load_bytes(const char *name, void *data, uint32_t bytes) {
+    if (shelved(g_slot)) {
+        const Shelved *const kept = on_shelf(g_slot, name);
+        if (!kept || kept->bytes != bytes) return false;
+        __builtin_memcpy(data, kept->data, bytes);
+        return true;
+    }
     char path[ENAGA_FILE_PATH_MAX + 1];
     data_path(name, path, sizeof path);
     return enaga::files::read_all(path, data, bytes) == int32_t(bytes);

@@ -83,6 +83,14 @@ bool save_debug(const void *data, uint32_t bytes);
 bool save_bytes(const char *name, const void *data, uint32_t bytes);
 bool load_bytes(const char *name, void *data, uint32_t bytes);
 
+// The shelf (mode song): songs whose files are in RAM as they are on the card, so that the next one can be opened while
+// another plays without a look at the card. A song on it is read from it by load_bytes, load_wav, load_sound. Main context only.
+// shelve: every file of that list the song has (false: no memory, or too many; nothing of it kept). unshelve: given back.
+bool shelve(int slot, const char *const *names, int count);
+void unshelve(int slot);
+bool shelved(int slot);
+uint32_t shelf_bytes();
+
 
 // The recorded sounds changed since they were last on the card. They play from RAM; writing 1.5 MB holds the main loop
 // for the better part of a second, a click in a full song, so nothing is written while the music plays (simon): marked

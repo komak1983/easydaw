@@ -4,7 +4,8 @@
     // Included in EasyDaw (app.cpp).
     static bool simple() { return slot() >= kSlots; }
     static constexpr uint32_t kSimpleOutMs = 3000;
-    static constexpr int kSimpleTracks = 6;            // TRK 7, the LOOPER: not here
+    // 16 STEPs, 2 bars of 8 (clock_tempo): what goes with the STEPs starts twice as fast, to sound as in the whole app.
+    static constexpr int kSimpleEcho = 36, kSimpleArp = 56, kSimpleTempoMin = 80;   // (80: a round of 6 s; the echoes know no clock under 40)
     bool simple_func_ = false, simple_f4_ = false, simple_used_ = false;
     uint32_t simple_out_at_ = 0, simple_seen_ = 0, simple_hello_ = 0;
     int simple_knob_ = 0;
@@ -29,6 +30,7 @@
         if (song_owner()) { static const int8_t kSong[4] = {kMasterFilter, kMasterDub, kMasterStutter, kMasterCrush}; return kSong[k]; }
         const int kind = groove_.kind(track_);
         if (k == 2) return 1;
+        if (kind == kVoice3) return k == 0 ? int(kFreqT) : k == 1 ? 6 : voice_star<Groove>(kind);                // FILTRE ROBOT - SCRATCH
         if (kind == kVoice2) return k == 0 ? int(kFreqT) : k == 1 ? 6 : voice_star<Groove>(kind);                // FILTRE GRAIN - SCRATCH
         if (kind == kVoice) return k == 0 ? 0 : k == 1 ? 7 : voice_star<Groove>(kind);                          // HAUTEUR ROBOT - SCRATCH
         if (kind == kDrums) return k == 0 ? int(kFreqT) : k == 1 ? start_knob(track_, 2) : 6;                   // FILTRE CHUTE - CRUNCH
@@ -59,7 +61,7 @@
         recording_ = false;                                // (never an automation: a setting that moves by itself is no child's play)
         if (encoder == 4 && song_owner()) {                // VALUE: the speed
             const int to = tempo_ + delta * tempo_fast();
-            set_tempo(to < 60 ? 60 : to > 180 ? 180 : to);
+            set_tempo(to < kSimpleTempoMin ? kSimpleTempoMin : to > 180 ? 180 : to);
             tempo_until_ = now_ + 2000;
         } else if (encoder == 4) {                         // the track's volume, never louder than as made
             mix_turn(kMixVolume, delta);
@@ -90,7 +92,65 @@
         instru_cursor_ = instru_of(kind, (groove_.instrument(track_) + by + n) % n);
         instru_key(ENAGA_KEY_OK);
     }
+    // ---- TRK 7, a cassette (simon): the 2 bars go round, a pad held records on its own over what was there, let go it plays.
+    int tape_row_ = -1;
+    uint32_t tape_since_ = 0;
+    static constexpr uint32_t kTapeTap = 200;          // shorter: only chosen, nothing recorded
+    void tape_press(int row, int velocity) {
+        if (up_held_[row] && tape_row_ == row) { up_held_[row] = false; return; }   // (a pad lands in two goes)
+        tape_off();
+        pad_hit_at_[row] = enaga::event_ms(), pad_hit_vel_[row] = velocity;
+        pad_down_[row] = true, pad_track_[row] = kVoice3;
+        selected_[kVoice3] = tape_row_ = row, tape_since_ = now_;
+        open_mic();
+        if (song_clock_.running()) takes_.tape(row); else simple_play();
+    }
+    void tape_off() {
+        if (tape_row_ < 0) return;
+        tape_row_ = -1;
+        takes_.tape_end(now_ - tape_since_ >= kTapeTap);
+        tape_look_ = 0;
+    }
+    // How loud each pad's tape is along the 16 STEPs: a little a frame, off its loop.
+    static constexpr int kTapeWide = 64;
+    uint8_t tape_wave_[kRows][kTapeWide] = {};
+    int tape_look_ = 0;
+    void look_tapes() {
+        for (int k = 0; k < 24; k++, tape_look_ = (tape_look_ + 1) % (kRows * kTapeWide)) {
+            const int row = (selected_[kVoice3] + tape_look_ / kTapeWide) % kRows, x = tape_look_ % kTapeWide;
+            if (row == tape_row_) continue;
+            const uint32_t n = groove_.loop_length(row), part = n / kTapeWide;
+            float most = 0.0f;
+            if (n > 1) for (uint32_t i = 0; i < 48; i++) { const float v = groove_.loop_frames(row)[part * uint32_t(x) + part * i / 48], a = v < 0.0f ? -v : v; most = a > most ? a : most; }
+            tape_wave_[row][x] = uint8_t(most > 1.0f ? 9 : most * 9.0f + 0.7f);
+        }
+    }
+    void draw_tapes(enaga::Canvas &canvas) {
+        look_tapes();
+        const int top = row_top(), high = row_high();
+        const bool playing = song_clock_.running();
+        const double tick = double(song_clock_.state().position) / (double(enaga::clock::sixteenth_ticks) * kSteps);
+        const int head = playing ? int((tick - double(int(tick))) * kTapeWide) & (kTapeWide - 1) : -1;
+        if (head >= 0 && tape_row_ >= 0 && takes_.state() == Takes::kTape) {
+            const float v = takes_.level() * 12.0f;
+            tape_wave_[tape_row_][head] = uint8_t(v > 9.0f ? 9.0f : v + 0.7f);
+        }
+        for (int r = 0; r < kRows; r++) {
+            const int y = top + r * high, mid = y + high / 2 - 1;
+            const bool here = r == selected_[kVoice3], on = r == tape_row_;
+            if (here) canvas.rect(0, y - 1, 128, high, 3);
+            for (int x = 0; x < kTapeWide; x++) {
+                const int h = tape_wave_[r][x] * (high - 2) / 9;
+                if (h > 1) canvas.rect(2 * x, mid - h / 2, 2, h, on ? 15 : here ? 13 : 9);
+                else if (x % 8 == 3) canvas.rect(2 * x, mid, 2, 1, here ? 7 : 4);
+            }
+            if (r == 3) render_pending();
+        }
+        if (head >= 0) canvas.rect(2 * head, top - 1, 1, kRows * high, 15);
+    }
+
     void simple_stop() {
+        tape_off();
         const bool played = song_clock_.running();
         play_waits_ = false;
         leave_mic();
@@ -109,6 +169,7 @@
             bool &mine = key == ENAGA_KEY_F1 ? simple_func_ : simple_f4_;
             const bool other = key == ENAGA_KEY_F1 ? simple_f4_ : simple_func_;
             mine = down;
+            tape_off();
             if (down) { if (other) simple_used_ = true, simple_out_at_ = now_; else simple_used_ = false; return; }
             if (simple_used_ || mode_ == kSampling) return;
             if (key == ENAGA_KEY_F1) { if (mode_ == kPlaying || mode_ == kOverview) undo(-1); return; }
@@ -118,6 +179,7 @@
             return;
         }
         if (!down) return;
+        if (key != ENAGA_KEY_F5) tape_off();               // (the pad still held: what it had recorded is kept)
         note_until_ = 0;
         if (mode_ == kSampling) {                          // the voice being recorded: REC or STOP ends it, the rest waits
             if (key == ENAGA_KEY_F2 || key == ENAGA_KEY_F6) recorder_.stop();
@@ -132,7 +194,7 @@
         if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) {
             const int n = key - ENAGA_KEY_STEP1;
             if (mode_ == kSongs) choose_slot(kSlots + n);
-            else if (mode_ == kPlaying) hold_step(key), let_go_step(key);   // (never held: no step editor)
+            else if (mode_ == kPlaying && track_ != kVoice3) hold_step(key), let_go_step(key);   // (never held: no step editor)
             return;
         }
         const bool up = key == ENAGA_KEY_UP || key == ENAGA_KEY_LEFT;
@@ -141,6 +203,7 @@
         case ENAGA_KEY_F6: simple_stop(); break;
         case ENAGA_KEY_F2:                                 // REC: a voice track, your voice; else what you play, the music started with it
             if (mode_ != kPlaying) break;
+            if (track_ == kVoice3) { show_text("TIENS UN PAD"); break; }
             if (is_voice(track_)) { record_voice(); break; }
             recording_ = !recording_;
             if (recording_ && !song_clock_.running()) simple_play();
@@ -148,7 +211,7 @@
         case ENAGA_KEY_F7: mode_ = mode_ == kOverview ? kPlaying : kOverview; break;
         case ENAGA_KEY_F8:
             if (mode_ == kTrack) { mode_ = kPlaying; break; }
-            if (is_voice(track_)) { mode_ = kPlaying, show_text("REC: TA VOIX"); break; }
+            if (is_voice(track_)) { mode_ = kPlaying, show_text(track_ == kVoice3 ? "TIENS UN PAD" : "REC: TA VOIX"); break; }
             mode_ = kTrack, drum_one_ = -1;
             break;
         case ENAGA_KEY_UP: case ENAGA_KEY_DOWN: case ENAGA_KEY_LEFT: case ENAGA_KEY_RIGHT:
@@ -158,7 +221,9 @@
             break;
         case ENAGA_KEY_OK: if (mode_ == kTrack || mode_ == kSongs) mode_ = kPlaying; break;
         case ENAGA_KEY_CLR:                                // the line shown (OUPS brings it back)
-            if (mode_ == kPlaying) clr_bank_ = -1, picked_ = -1, clr_once();
+            if (mode_ == kPlaying && track_ == kVoice3) {
+                if (groove_.loop_length(selected_[kVoice3]) > 1) empty_loop(selected_[kVoice3]), tape_look_ = 0;
+            } else if (mode_ == kPlaying) clr_bank_ = -1, picked_ = -1, clr_once();
             break;
         default: break;                                    // (OCTAVE, the two keys under the screen, F3, VALUE pushed: nothing)
         }
@@ -167,19 +232,25 @@
     bool simple_pad(int pad, int velocity) {
         for (int i = 0; i < kTrackCount; i++) {
             if (kTrackPad[i] != pad) continue;
-            if (velocity < kTrackPadFloor || i >= kSimpleTracks || mode_ == kSampling) return true;
+            if (velocity < kTrackPadFloor || mode_ == kSampling) return true;
             const uint32_t at = enaga::event_ms();
             if (at - trk_hit_at_[i] < kMergeMs) return true;
             trk_hit_at_[i] = at;
+            tape_off();
             if (mode_ == kOverview) { mute_track(i, false); return true; }
             track_ = kTrackOrder[i];
             if (mode_ == kSongs || is_voice(track_)) mode_ = kPlaying;
             return true;
         }
+        if (row_of_pad(pad) >= 0 && track_ == kVoice3) {
+            if (mode_ == kPlaying) tape_press(row_of_pad(pad), velocity);
+            return true;
+        }
         if (row_of_pad(pad) >= 0 && mode_ != kSampling && is_voice(track_) && groove_.voice_length(voice_slot(track_)) == 0) show_text("REC: TA VOIX");
         return false;
     }
-    void simple_watch() {                                  // (update(): the way out)
+    void simple_watch() {                                  // (update(): the way out; the tape waiting for the music)
+        if (tape_row_ >= 0 && song_clock_.running() && !takes_.on()) takes_.tape(tape_row_);
         if (simple_func_ && simple_f4_ && now_ - simple_out_at_ >= kSimpleOutMs) simple_func_ = simple_f4_ = false, simple_leave();
     }
 
@@ -204,9 +275,12 @@
         render_pending();
         if (mode_ == kSongs) { draw_simple_songs(canvas); return; }
         if (mode_ == kTrack) { draw_simple_sounds(canvas); return; }
-        canvas.rect(0, mode_ == kOverview ? 91 : 94, 128, 37, 0);   // (GLOBAL: TRK 7's line goes too)
+        canvas.rect(0, mode_ == kOverview ? 104 : 94, 128, 34, 0);
+        if (mode_ == kPlaying) canvas.rect(63, row_top() - 1, 1, 8 * row_high(), 6);   // (the 2nd bar)
         if (mode_ == kPlaying) {
             const char *name = now_ < show_until_ && shown_[0] != '$' && now_ >= simple_seen_ ? shown_
+                
+                : track_ == kVoice3 ? (tape_row_ >= 0 ? "J'ENREGISTRE" : groove_.loop_length(selected_[kVoice3]) > 1 ? row_name(selected_[kVoice3]) : "TIENS UN PAD")
                 : is_voice(track_) && groove_.voice_length(voice_slot(track_)) == 0 ? "REC: TA VOIX" : row_name(selected_[track_]);
             say(canvas, 2, 95, name, 13);
         }

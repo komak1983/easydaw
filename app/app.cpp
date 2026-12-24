@@ -631,7 +631,7 @@ public:
                 for (int r = 0; r < kRows; r++)
                     for (int p = 0; p < kParamCount; p++) last_turned_[t][r][p] = groove_.param(t, r, p);
             tempo_ = tempo_ < kTempoMin ? kTempoMin : tempo_ > kTempoMax ? kTempoMax : tempo_;
-            enaga::clock::set_tempo(float(tempo_));
+            enaga::clock::set_tempo(clock_tempo());
             loaded_tempo_ = tempo_;
             loaded_scale_ = groove_.master(kMasterScale), loaded_key_ = groove_.master(kMasterKey);
             forget_history();
@@ -737,6 +737,7 @@ public:
                 for (int t = 0; t < kTrackCount; t++)          // a new song: every setting as made now (blank() is an old song's)
                     for (int r = 0; r < kRows; r++)
                         for (int p = 0; p < kParamCount; p++) groove_.set_param(t, r, p, kParamStart[t][p]);
+                if (simple()) groove_.set_echo_time(kSimpleEcho);
                 groove_.save_to(saved_, tempo_);       // nothing to keep until it changes
             }
         }
@@ -750,7 +751,8 @@ public:
             if (load_bytes(kStripFile, groove_.strip_memory(), Groove::old_strip_bytes(before))) { Groove::widen_strip(groove_.strip_memory(), before), groove_.strip_adopt(); break; }
             else if (before == Groove::kStripOlder) {                      // (none kept: a song from when it was written only once touched, or a new one)
                 strip_kept_ = false;
-                if (opened) groove_.strip_as_before();
+                if (simple()) { for (int t = 0; t < kTrackCount; t++) if (melodic_slot(t) >= 0) groove_.set_strip(t, Groove::kArpSpeed, kSimpleArp); }
+                else if (opened) groove_.strip_as_before();
             }
         strip_serial_ = groove_.strip_serial();
         groove_.reset_ext();                             // (the drums' extra pages: the song's own, if it kept any)
@@ -798,7 +800,7 @@ public:
         for (int t = 0; t < kTrackCount; t++)
             for (int r = 0; r < kRows; r++)
                 for (int p = 0; p < kParamCount; p++) last_turned_[t][r][p] = groove_.param(t, r, p);
-        enaga::clock::set_tempo(float(tempo_));
+        enaga::clock::set_tempo(clock_tempo());
         loaded_tempo_ = tempo_;                        // a reset goes back to these, not to the start (the key kept)
         loaded_scale_ = groove_.master(kMasterScale), loaded_key_ = groove_.master(kMasterKey);
         forget_history();
@@ -844,11 +846,13 @@ public:
         set_tempo(int(60000.0f * float(tap_count_ - 1) / float(span) + 0.5f));
         tempo_until_ = now_ + 2000;                    // (shown large a moment: draw_top)
     }
+    // MODE SIMPLE: a STEP is an eighth, the 16 of them 2 bars (simon): the clock at half the tempo said.
+    float clock_tempo() const { return simple() ? 0.5f * float(tempo_) : float(tempo_); }
     void set_tempo(int t) {
         t = t < kTempoMin ? kTempoMin : t > kTempoMax ? kTempoMax : t;
         if (t == tempo_) return;
         tempo_ = t;
-        enaga::clock::set_tempo(float(tempo_));
+        enaga::clock::set_tempo(clock_tempo());
     }
     int master_now(int p) const {
         const int head = groove_.master_step();
@@ -3610,6 +3614,7 @@ public:
     }
     // The box at the bottom of any screen: up to three short lines, 2.5 s or until a key.
     void said(const char *one, const char *two, bool undoable) {
+        if (simple()) { show_text(undoable ? "FUNC: ANNULER" : two); return; }
         note_[0] = one, note_[1] = two, note_[2] = undoable ? "FUNC+CLR: ANNULER" : nullptr;
         note_until_ = now_ + 2500;
         show_until_ = now_;
@@ -3941,7 +3946,7 @@ public:
             for (int t = 0; t < kTrackCount; t++)
                 for (int r = 0; r < kRows; r++)
                     for (int p = 0; p < kParamCount; p++) last_turned_[t][r][p] = groove_.param(t, r, p);
-            enaga::clock::set_tempo(float(tempo_));
+            enaga::clock::set_tempo(clock_tempo());
             loaded_tempo_ = tempo_;
             loaded_scale_ = groove_.master(kMasterScale), loaded_key_ = groove_.master(kMasterKey);
             changes_++;
@@ -5193,6 +5198,7 @@ public:
 
     // A lower pad let go (on_pad_release, or kMergeMs after its press when it was let go sooner).
     void pad_up(int row) {
+        if (tape_row_ == row) tape_off();
         up_held_[row] = false;
         pad_down_[row] = false;
         groove_.release(pad_track_[row], row);
@@ -6535,6 +6541,7 @@ public:
             if (simple()) draw_simple(canvas);
             return;
         }
+        if (simple() && track_ == kVoice3 && mode_ == kPlaying) { draw_tapes(canvas), draw_simple(canvas); return; }
         // The grid: a row per sound, slice or note (high notes at the top), a bar across, its steps where they fall
         // in time (16 steps: 8 pixels each; 12: 10 or 11).
         const int top = row_top(), row_h = row_high();
@@ -7234,7 +7241,7 @@ private:
         return -1;
     }
     void watch_takes() {
-        const bool playing = song_clock_.running(), listen = playing && recording_ && track_ == kVoice3 && (on_track() || (taking_ && mode_ == kSampling));
+        const bool playing = song_clock_.running(), listen = simple() ? playing && track_ == kVoice3 && mode_ == kPlaying : playing && recording_ && track_ == kVoice3 && (on_track() || (taking_ && mode_ == kSampling));
         if (listen != listening_) {
             listening_ = listen;
             if (listen && !takes_.on()) open_mic();
@@ -7277,7 +7284,7 @@ private:
         }
         groove_.set_row_paused(kVoice3, row, false);
     }
-    float tempo_now() const { return song_clock_.outside() ? enaga::clock::tempo() : float(tempo_); }   // (another machine's clock: its tempo)
+    float tempo_now() const { return song_clock_.outside() ? enaga::clock::tempo() : clock_tempo(); }   // (another machine's clock: its tempo)
     // The tempo a pad's loop was made at, below 0 when it doesn't follow the song's (SUIT TEMPO), 0 unknown.
     float loop_tempo(int row) const { return stems_.holds(row) ? 0.0f : stems_.follows(row) ? stems_.ref().pads[row].tempo : -stems_.ref().pads[row].tempo; }
     void take_done(int row, int id, bool layer) override {
@@ -9525,7 +9532,7 @@ private:
         record_force(track_, row, step, played_.velocity, shown_page());
         if (!held_length(track_)) return;
         const uint32_t ms = played_.ms ? played_.ms : now_ - played_.from;
-        const float sixteenth_ms = 15000.0f / float(tempo_);
+        const float sixteenth_ms = 15000.0f / clock_tempo();
         const float steps = float(ms) / sixteenth_ms * float(groove_.stretch(track_, row, id_bar(step))) / float(kSteps);
         groove_.record_note(track_, row, kLength, step, shown_page(), length_of(groove_.kind(track_), steps));
     }
@@ -9556,7 +9563,6 @@ private:
         for (int i = 0; i < kTrackPads; i++) {
             if (i >= kTrackCount) { enaga::pad_led(kTrackPad[i], 0, 0, 0); continue; }
             const int t = kTrackOrder[i];
-            if (simple() && i >= kSimpleTracks) { enaga::pad_led(kTrackPad[i], 0, 0, 0); continue; }
             bool lit = false;
             for (int r = 0; r < kRows; r++) lit = lit || now_ < flash_until_[t][r];
             const bool global = mode_ == kOverview;   // GLOBAL: no track chosen
@@ -9660,6 +9666,14 @@ private:
                 }
                 play_led(playing);
                 stop_led(playing);
+                return;
+            }
+            if (track_ == kVoice3) {              // the tapes: only where they are, the pad held in red
+                const int head = playing ? int(song_clock_.state().position / uint64_t(enaga::clock::sixteenth_ticks) % kSteps) : -1;
+                for (int i = 0; i < kSteps; i++) enaga::step_led(i + 1, i == head ? 10 : 0, i == head && tape_row_ < 0 ? 10 : 0);
+                play_led(playing);
+                stop_led(playing);
+                enaga::button_led(ENAGA_KEY_F2, 0, 0);
                 return;
             }
         }

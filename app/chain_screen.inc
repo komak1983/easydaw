@@ -42,8 +42,15 @@
         c.rect(0, y - 1, 9, 9, 15), c.text(2, y, letter, 0);
         say(c, 13, y, name, lit ? 15 : 11), say_right(c, 126, y, value, 15);
     }
-    // "05 124 BPM" (the tempo once known).
+    // "5 124 BPM", or its name, "DEPART 124" (the tempo once known; its place says its number).
     void morceau_text(char *out, int which) const {
+        if (const char *own = song_name(which)) {
+            int n = 0;
+            for (; own[n]; n++) out[n] = own[n];
+            out[n] = 0;
+            if (tempos_[which] >= kTempoMin) out[n++] = ' ', label(out + n, "", tempos_[which], false);
+            return;
+        }
         label(out, "", which + 1, false);
         int n = 0;
         while (out[n]) n++;

@@ -345,12 +345,14 @@ En bas de `GLOBAL`, `AUTO GLOBAL` est comme une piste de plus, avec sa longueur 
 
 ## 7. MORCEAUX : la carte SD
 
-- **`F4` : les morceaux** (en bas, trois onglets, `MORCEAUX`, `SONG` et `PRISES` ; les deux touches sous l'écran passent de l'un à l'autre) : 64 places (4 banques de 16, comme les `STEP`). `STEP` ou `OK` ouvre un morceau (celui en cours est gardé ; pendant la lecture, ça la couperait : appuyer deux fois), les flèches parcourent les banques.
+- **`F4` : les morceaux** (en bas, trois onglets, `MORCEAUX`, `SONG` et `PRISES` ; les deux touches sous l'écran passent de l'un à l'autre) : 64 places (4 banques de 16, comme les `STEP`). `STEP` ou `OK` ouvre un morceau (celui en cours est gardé ; pendant la lecture, ça la couperait : appuyer deux fois), `▲ / ▼` choisissent dans la liste, `◀ / ▶` changent de colonne ou de banque. La liste montre 16 morceaux : le numéro, puis le nom (ou le tempo d'un morceau sans nom), et son dessin.
 - **Quand la carte est écrite** : jamais pendant la lecture, sauf si tu enregistres directement dessus (`CHANSON`, ou `FUNC + REC`). Un son enregistré en jouant attend en mémoire (`GARDE AU STOP`) ; `STOP`, ou changer de morceau, écrit tout. Après `STOP`, `STOP: MORCEAU SAUVE` dit que c'est fait (`SAUVE...` : pas encore, attendre avant d'éteindre) ; rien ne s'affiche si rien n'a changé. Changer de morceau n'ouvre l'autre qu'une fois tout écrit ; si la carte refuse, `PAS SAUVE: ENCORE` : le morceau reste là, appuyer encore l'ouvre quand même (ce qui n'est pas écrit est perdu).
 - **Après un arrêt brutal** de l'appli, tant que la machine est restée allumée : rouvre EasyDAW, il propose de retrouver le morceau (`ARRET BRUTAL`, `RETROUVER MORCEAU ?`), même ce qui n'était pas encore écrit. `OK` = oui : il revient sur une place libre, celui de la carte ne change pas. `CLR` = non. Une machine éteinte, elle, a tout oublié depuis le dernier `STOP`.
-- **Tes préférés** : `VALUE` tourné sur un morceau lui donne une icône (étoile, cœur, flamme, éclair, sourire, ou aucune), affichée dans sa case.
+- **Donner un nom** : `VALUE` appuyé sur un morceau. Les touches deviennent un clavier, dessiné à l'écran : `STEP 1-16` = A à P, `TRK 1-7` = Q à W, pads 1 à 3 = X, Y, Z. `OCTAVE +` montre les chiffres et `- + ! ( )`, `OCTAVE -` revient aux lettres. `◀ / ▶` déplacent le curseur (`▶` à la fin : un espace), `CLR` efface une lettre. `OK`, ou `VALUE` encore, garde le nom ; `F4` annule. 7 lettres au plus. Pendant ce temps les pads ne jouent pas ; `PLAY` et `STOP` marchent toujours. Un nom vidé redonne le tempo.
+- **Un dessin** : `VALUE` tourné sur un morceau, ou les pads 4 à 8 du clavier : étoile, cœur, flamme, éclair, robot, ou aucun. À toi de dire ce qu'ils veulent dire.
+- Une copie entière prend le nom avec un numéro (`DEPART`, puis `DEPART2`) ; supprimer un morceau enlève aussi son nom et son dessin.
 - **Copier** : `FUNC + ▲` copie le morceau choisi, `FUNC + ▼` le colle à la place choisie en demandant quoi : `◀` les **NOTES**, `▶` les **REGLAGES** (sons, effets, mix), `▼` **TOUT** (une place déjà prise demande d'appuyer encore). `FUNC + ◀ / ▶` double le morceau sur la place d'à côté. Pendant la lecture, la copie est le morceau tel qu'il est quand tu colles ; elle est écrite au `STOP` (`COPIE EN 21 AU STOP`) : pas d'autre copie d'ici là, et ne pas éteindre avant.
-- **Exporter pour Ableton (ou un autre logiciel)** : `REC` sur un morceau, puis `OK`. L'appli range dans un dossier un WAV par piste, plus le mix entier : `ENAGA/DATA/EASYDAW/EXPORT/M03_01 120BPM/`, avec `0-MIX.WAV`, `1-BATTERIE.WAV`, `2-BASSE.WAV`... (le numéro du morceau, celui de l'export, le tempo ; le numéro de la piste sur les pads et son instrument).
+- **Exporter pour Ableton (ou un autre logiciel)** : `REC` sur un morceau, puis `OK`. L'appli range dans un dossier un WAV par piste, plus le mix entier : `ENAGA/DATA/EASYDAW/EXPORT/M03_01 120BPM/`, avec `0-MIX.WAV`, `1-BATTERIE.WAV`, `2-BASSE.WAV`... (le numéro du morceau, celui de l'export, le tempo ; le numéro de la piste sur les pads et son instrument). Si le morceau a un nom, il y est aussi : `M03_01 DEPART 120BPM/` et `0-MIX DEPART.WAV`. Le dessin, lui, n'y est pas.
   - **Tout démarre au même instant et a la même longueur** : pose les fichiers côte à côte au début, règle le logiciel sur le tempo du dossier, c'est calé.
   - **Une piste** garde son instrument, ses effets, son volume, son pan, et sa part du `DELAI` et de la `REVERB`. Les effets de `GLOBAL` ne sont que dans le mix. Une piste muette ou vide n'est pas exportée ; pendant un `SOLO`, seule sa piste est exportée.
   - **La longueur** : les blocs actifs, une fois chacun, puis la fin des échos (8 secondes au plus). Si `CHANSON` joue, le morceau tourne jusqu'à sa fin.
@@ -369,7 +371,7 @@ En bas de `GLOBAL`, `AUTO GLOBAL` est comme une piste de plus, avec sa longueur 
   - WAV mono ou stéréo, 16 ou 24 bits, 44,1 ou 48 kHz, courts ou longs. Chaque son est lu du début à la fin.
   - Des fichiers tous de la même longueur suivent le tempo (celui écrit dans le nom du dossier, comme `JAM 100BPM`, sinon celui du morceau) ; de longueurs différentes, non. `SUIT TEMPO` change ça pad par pad.
 - **Ce qui sort, en direct** : `FUNC + REC` (de l'écran de la piste, de `GLOBAL` ou de `F8`), puis `PLAY` lance l'enregistrement, `STOP` le finit (3 minutes au plus). Les fichiers se retrouvent dans `F4`, onglet `PRISES`.
-- **`F4`, onglet `PRISES` : les enregistrements** (WAV) : `▲ / ▼` choisir, `OK` écouter, le bouton A = à partir de quelle seconde, VALUE tourné = son icône (comme un morceau), VALUE appuyé = renommer, un `TRK 5-7` = le charger sur cette piste (LOOPER : puis toucher un pad).
+- **`F4`, onglet `PRISES` : les enregistrements** (WAV) : `▲ / ▼` choisir, `OK` écouter, le bouton A = à partir de quelle seconde, VALUE tourné = son dessin, VALUE appuyé = renommer (le même clavier que pour un morceau, 8 lettres au plus), un `TRK 5-7` = le charger sur cette piste (LOOPER : puis toucher un pad).
 - **Annuler / refaire** : `FUNC + CLR` annule, `FUNC + OK` refait (10 fois). Chaque annulation agit dans le bloc où tu avais fait le changement ; si ce n'est pas celui qu'on entend, l'écran dit lequel.
 - Dans les listes (morceaux, sons, enregistrements), **`CLR`** supprime ce qui est choisi, toujours après une question.
 - Quand une question est à l'écran, `OK` = oui, une autre touche = non ; `STOP` dit non et arrête la musique.
@@ -506,6 +508,7 @@ Musique arrêtée, `F4` tenu : EasyDAW devient tout simple, pour un enfant ou po
 - **`REC` court** : tes notes. **`REC` long** : ta voix (`SPLIT`, `KEY`).
 - **`LOOPER`** : tiens un pad, ça enregistre par-dessus, comme une cassette.
 - **Batterie** : `REC` long, puis fais ton son après 1, 2, 3, 4. Raté, l'ancien son reste. `REC` long puis `CLR` : le son du kit revient.
+- **`F4`** : ses morceaux, en cartes. Un `STEP` en ouvre un ; `VALUE` tourné choisit son dessin parmi 16.
 - **`FUNC`** : annuler.
 - **Pour sortir** : `FUNC` + `F4` tenus 3 secondes.
 
@@ -530,7 +533,7 @@ Musique arrêtée, `F4` tenu : EasyDAW devient tout simple, pour un enfant ou po
 | `◀ / ▶` | la note d'avant / d'après ; listes : la famille | | doubler avant / après |
 | `OK` | ajouter ou enlever une mesure ; `GLOBAL` : le bloc allumé ou coupé ; listes : choisir ; question : oui | | refaire |
 | `CLR` | effacer ce qui est choisi ; deux fois : les automations | tout l'écran | annuler |
-| `VALUE` | tourné : le volume de la piste (`GLOBAL` : la durée des automations) ; appuyé : le mix | | tourné : le tempo |
+| `VALUE` | tourné : le volume de la piste (`GLOBAL` : la durée des automations ; `F4` : le dessin du morceau) ; appuyé : le mix (`F4` : le nom du morceau) | | tourné : le tempo |
 | `A` `B` `C` `D` | tournés : 4 réglages ; appuyés : ouvrir ou fermer un groupe | ce réglage par défaut | y mettre le dernier réglage tourné ; tenu : celui de départ |
 | `STEP 1-16` | poser ou enlever la note ; `F4` : ouvrir un morceau ; `SONG` : choisir une place | régler cette note seule | |
 | `OCTAVE − / +` | l'octave des pads et la page ; batterie : pas 17 à 64 | | |

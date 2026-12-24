@@ -76,7 +76,7 @@
     void simple_turn(int encoder, int delta) {
         if (mode_ == kSongs && encoder == 4) {             // VALUE: this song's icon, as in the whole app
             uint8_t &icon = simple_icon_[slot() - kSlots];
-            icon = uint8_t((icon + kFavourites + (delta > 0 ? 1 : -1)) % kFavourites);
+            icon = uint8_t((icon + kKidDrawings + (delta > 0 ? 1 : -1)) % kKidDrawings);
             keep_small(kSmallSimple);
             return;
         }
@@ -648,7 +648,7 @@
             char n[3] = {};
             if (i < 9) n[0] = char('1' + i); else n[0] = '1', n[1] = char('0' + (i + 1) % 10);
             canvas.text(x + (i < 9 ? 6 : 3), y + 4, n, here || kept ? 0 : 7);
-            if (const int own = simple_icon_[i]) icon(canvas, x + 4, y + 16, small_icon(kFavouriteIcons[own]), 7, here || kept ? 0 : 11);
+            if (const int own = simple_icon_[i]) icon(canvas, x + 4, y + 16, small_icon(kKidIcons[own]), 7, here || kept ? 0 : 11);
             else if (here || kept) icon(canvas, x + 4, y + 16, small_icon("NOTE"), 7, 0);
         }
         say_mid(canvas, 64, 100, "TOUCHE UN STEP", 15);

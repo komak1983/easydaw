@@ -496,7 +496,7 @@ public:
         if (last < 0) save_last_slot(0);               // the first time: song 1, empty
         bool play = false;                             // (MODE SIMPLE when the power went: again)
         const int simple_last = load_simple(&play, simple_icon_);
-        for (uint8_t &i : simple_icon_) i = i < kFavourites ? i : 0;
+        for (uint8_t &i : simple_icon_) i = i < kKidDrawings ? i : 0;
         open_slot(play ? kSlots + simple_last : last < 0 ? 0 : last, last < 0);
         mode_ = kPlaying;                              // the song: TRK 1, the drums (F7 only opens when touched)
         track_ = kDrums;
@@ -798,7 +798,7 @@ public:
         block_view_ = groove_.block();
         if (!filling_) for (char &c : chanson_) c = 0;                // the LOOPER's pad 8: its song, if it has one
         if (!filling_ && !load_bytes(kChansonFile, chanson_, sizeof chanson_)) chanson_[0] = 0;
-        if (!filling_) small_ &= uint8_t(~kSmallStems);
+        if (!filling_) small_ &= uint16_t(~kSmallStems);
         StemRef stems;
         if (load_bytes(kStemFile, &stems, sizeof stems) && stems.magic == kStemMagic) {
             stems_.open(groove_, stems);
@@ -905,6 +905,8 @@ public:
     void open_songs() {
         for (int i = 0; i < kSlots; i++) has_song_[i] = slot_has_song(i, kSongFile), render_pending();   // (a look at the card each: the sound goes on between two)
         if (!(small_ & kSmallFavourites)) load_favourites(favourite_);
+        read_titles();
+        write_to_ = kWriteNone;
         song_cursor_ = slot();
         songs_page_ = in_place_ >= 0 || chain_on_ ? 2 : 0;       // (from a place of the song: back up to it)
         if (songs_page_ == 2) chain_page(), in_place_ = -1;
@@ -3738,7 +3740,6 @@ public:
         if (key == ENAGA_KEY_SELECT_LEFT || key == ENAGA_KEY_SELECT_RIGHT) {   // the 2 keys under the screen: page 1 songs, page 2 banks and recordings
             laying_ = kLayNone;
             turn_song_tab(key == ENAGA_KEY_SELECT_RIGHT ? 1 : -1);
-            renaming_ = -1;
             stop_preview();
             live_pick_ = false;
             if (songs_page_ == 1) scan_lives();
@@ -3746,8 +3747,7 @@ public:
         }
         if (songs_page_ == 1) {                            // the recordings (up, down); the banks: the arrows on page 1
             if (laying_ != kLayNone) { where_key(key); return; }
-            if (rename_key(key)) return;
-            if (key == ENAGA_KEY_PUSH_VALUE) { start_rename(); return; }
+            if (key == ENAGA_KEY_PUSH_VALUE) { write_take(); return; }
             if (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN) {
                 if (const int n = list_count()) live_cursor_ = (live_cursor_ + n + (key == ENAGA_KEY_UP ? -1 : 1)) % n;
                 live_pick_ = false;
@@ -3788,10 +3788,11 @@ public:
             return;
         }
         switch (key) {
-        case ENAGA_KEY_LEFT: song_cursor_ = (song_cursor_ + kSlots - 1) % kSlots; break;
-        case ENAGA_KEY_RIGHT: song_cursor_ = (song_cursor_ + 1) % kSlots; break;
-        case ENAGA_KEY_UP: song_cursor_ = (song_cursor_ + kSlots - 8) % kSlots; break;
-        case ENAGA_KEY_DOWN: song_cursor_ = (song_cursor_ + 8) % kSlots; break;
+        case ENAGA_KEY_UP: song_cursor_ = (song_cursor_ + kSlots - 1) % kSlots; break;   // (a list, two columns of 8)
+        case ENAGA_KEY_DOWN: song_cursor_ = (song_cursor_ + 1) % kSlots; break;
+        case ENAGA_KEY_LEFT: song_cursor_ = (song_cursor_ + kSlots - 8) % kSlots; break;
+        case ENAGA_KEY_RIGHT: song_cursor_ = (song_cursor_ + 8) % kSlots; break;
+        case ENAGA_KEY_PUSH_VALUE: write_song(song_cursor_); break;
         case ENAGA_KEY_OK: open_chosen(song_cursor_); break;
         case ENAGA_KEY_CLR: list_clr(); break;
         default: break;
@@ -3947,10 +3948,12 @@ public:
         if (opens && !copy_failed_) {                  // (the open song's sounds first: another one opens)
             if (copy_to_ != slot() && keeper_.pending() && !keeper_.failed()) return;
             has_song_[copy_to_] = true;
+            if (copy_mode_ == kPasteAll) copy_title(copy_from_, copy_to_);
             finish_paste();
         } else if (copy_failed_) {
             show_text("COPIE RATEE: CARTE");
         } else {
+            copy_title(copy_from_, copy_to_);
             show_value("COPIE EN", copy_to_ + 1, false);
         }
         copy_state_ = kNoCopy;
@@ -4055,7 +4058,7 @@ public:
         show_text(kDone[copy_mode_]);
     }
     // ---- the export (REC on the songs' screen): bounce.hpp. The song chosen, opened first if it isn't the one here, then asked
-    // with what it will give; a file a track and the mix, in EXPORT/M<song>_<n> <tempo>BPM. Computed, not played: audio() is
+    // with what it will give; a file a track and the mix, in EXPORT/M<song>_<n> <name> <tempo>BPM. Computed, not played: audio() is
     // silent, the keys do nothing but STOP.
     enum Export : int { kNoExport, kExportWaits, kExporting, kExportDone, kExportFailed };
     struct ChansonGuest : Bounce::Guest {                  // CHANSON, streamed from the card, on the LOOPER's track
@@ -4120,8 +4123,10 @@ public:
             for (int k = 0; title[k] && k < 13; k++) n[2 + k] = title[k];
         }
         export_plan_ = Bounce::plan(groove_, tempo);
-        const bool ok = export_folder(slot(), int(tempo + 0.5f), folder, sizeof folder, export_name_, sizeof export_name_) &&
-                        bounce_.begin(groove_, tempo, export_plan_, folder, names, "0-MIX", chanson_ready_ ? &chanson_guest_ : nullptr);
+        char mix[16] = "0-MIX";                        // "0-MIX DEPART.WAV": the file one gives away says whose it is
+        if (const char *own = song_name(slot())) { mix[5] = ' '; for (int k = 0; k <= kTitle; k++) if (!(mix[6 + k] = own[k])) break; }
+        const bool ok = export_folder(slot(), song_name(slot()), int(tempo + 0.5f), folder, sizeof folder, export_name_, sizeof export_name_) &&
+                        bounce_.begin(groove_, tempo, export_plan_, folder, names, mix, chanson_ready_ ? &chanson_guest_ : nullptr);
         exporting_ = kExporting;
         if (!ok) end_export(false);
     }
@@ -4761,9 +4766,10 @@ public:
     void delete_folder() {
         const char *const folder = folders_[live_cursor_ - live_count_];
         const BounceInfo info = browse_.info();
-        char path[ENAGA_FILE_PATH_MAX + 1], name[24];
+        char path[ENAGA_FILE_PATH_MAX + 1], name[24], mix[20] = {};
+        for (int i = 0; i < 19 && browse_.mix()[i] && browse_.mix()[i] != '.'; i++) mix[i] = browse_.mix()[i];
         for (int t = 0; t <= kTrackCount; t++) {          // (only what the export put there: anything else keeps the folder)
-            const char *const from = t < kTrackCount ? info.names[t] : "0-MIX";
+            const char *const from = t < kTrackCount ? info.names[t] : mix;
             if (!from[0]) continue;
             int n = 0;
             for (; from[n]; n++) name[n] = from[n];
@@ -4784,7 +4790,6 @@ public:
         scan_lives();
         show_text(gone ? "EFFACE" : "DOSSIER PAS VIDE");
     }
-    static constexpr const char *kLetters = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     static bool same_file(const char *a, const char *b) { for (int i = 0; i < 4; i++) if (a[i] != b[i]) return false; return true; }
     const char *live_label(const char *file) const {
         for (const LiveName &n : live_names_) if (n.file[0] && same_file(n.file, file) && n.label[0]) return n.label;
@@ -4832,38 +4837,7 @@ public:
         if (icon == 0) n.file[0] = 0;
         keep_small(kSmallLiveIcons);
     }
-    void start_rename() {
-        if (live_count_ == 0 || on_folder()) return;
-        stop_preview();
-        const char *now = live_label(lives_[live_cursor_].name);
-        for (int i = 0; i < 8; i++) rename_buf_[i] = now && i < text_length(now) ? now[i] : ' ';
-        rename_buf_[8] = 0;
-        renaming_ = 0;
-    }
-    void rename_turn(int delta) {                      // the letter under the cursor: up or down the letters
-        const int count = text_length(kLetters);
-        int at = 0;
-        while (at < count && kLetters[at] != rename_buf_[renaming_]) at++;
-        at = ((at + delta) % count + count) % count;
-        rename_buf_[renaming_] = kLetters[at];
-    }
-    bool rename_key(int key) {                         // true: used
-        if (renaming_ < 0) return false;
-        switch (key) {
-        case ENAGA_KEY_LEFT: renaming_ = renaming_ > 0 ? renaming_ - 1 : 0; break;
-        case ENAGA_KEY_RIGHT: renaming_ = renaming_ < 7 ? renaming_ + 1 : 7; break;
-        case ENAGA_KEY_UP: rename_turn(1); break;
-        case ENAGA_KEY_DOWN: rename_turn(-1); break;
-        case ENAGA_KEY_CLR: rename_buf_[renaming_] = ' '; break;
-        case ENAGA_KEY_OK: case ENAGA_KEY_PUSH_VALUE:
-            set_live_label(lives_[live_cursor_].name, rename_buf_);
-            renaming_ = -1;
-            show_text("NOM GARDE");
-            break;
-        default: renaming_ = -1; show_text("NOM PAS CHANGE"); break;
-        }
-        return true;
-    }
+#include "names.inc"
     void scan_lives() {
         if (!live_names_read_) {
             live_names_read_ = true;
@@ -4891,7 +4865,7 @@ public:
         char path[ENAGA_FILE_PATH_MAX + 1];
         if (on_folder()) {
             if (!browse_.has_mix()) { show_text("PAS DE 0-MIX.WAV"); return; }
-            export_file(folders_[live_cursor_ - live_count_], "0-MIX.WAV", path, sizeof path);
+            export_file(folders_[live_cursor_ - live_count_], browse_.mix(), path, sizeof path);
         }
         else live_file(lives_[live_cursor_].name, path, sizeof path);
         if (preview_player_.open(path, preview_ring_, 1u << 18) < 0) { show_text("PAS DE CARTE"); return; }
@@ -4906,8 +4880,7 @@ public:
         }
         if (preview_on_ && (preview_player_.state() == enaga::wav::StreamPlayer::ended || preview_player_.state() < 0)) stop_preview();
     }
-    void live_turn(int encoder, int delta) {              // A: where from (seconds); renaming: any knob, the letter
-        if (renaming_ >= 0) { rename_turn(delta > 0 ? 1 : -1); return; }
+    void live_turn(int encoder, int delta) {              // A: where from (seconds)
         if (encoder != 0 || list_count() == 0) return;
         const int total = int(live_frames() / 48000u);
         const int last = total > int(kLiveWindow / 48000u) ? total - int(kLiveWindow / 48000u) : 0;
@@ -5009,9 +4982,10 @@ public:
         const char *shapes[Shapes::kSounds];
         for (int i = 0; i < Shapes::kSounds; i++) shapes[i] = Shapes::file(i);
         forget_slot(which, shapes, Shapes::kSounds);
-        if (which == slot()) keeper_.forget(), small_ &= uint8_t(~(kSmallChanson | kSmallStems));
+        if (which == slot()) keeper_.forget(), small_ &= uint16_t(~(kSmallChanson | kSmallStems));
         forget_slot(which, kFiles, int(sizeof kFiles / sizeof kFiles[0]));
         has_song_[which] = false;
+        if (which < kSlots) forget_title(which);
         if (which == slot()) {                // the one here: it starts again, empty
             song_clock_.stop();
             recording_ = false;
@@ -5129,6 +5103,7 @@ public:
         touched();
         if (go_slot_ >= 0) return;
         log_pad('P', pad, velocity);
+        if (writing()) { write_pad(pad, velocity); return; }
         splash_ = false;
         picked_ = -1;
         if (simple() && simple_pad(pad, velocity)) return;
@@ -5293,6 +5268,7 @@ public:
     void on_pad_release(int pad) override {
         touched();
         log_pad('R', pad, 0);
+        if (wrote_pads_ >> pad & 1) { wrote_pads_ &= uint16_t(~(1u << pad)); return; }   // (a letter: no note to let go)
         for (int i = 0; i < kTrackCount; i++)
             if (kTrackPad[i] == pad) {
                 if (trk_held_[i] && !trk_long_[i] && trk_fx_[i]) mute_track(i, false);
@@ -5509,6 +5485,7 @@ public:
             ask_notes_ = false;
             if (key != ENAGA_KEY_F6 && key != ENAGA_KEY_F5) return;   // (PLAY: no, and it plays)
         }
+        if (writing() && down && write_key(key)) return;
         if (down) note_until_ = 0;
         if (down && key != ENAGA_KEY_F1)               // a key pressed while a TRK pad is held (A-D pushed...): it is for that track, not the pencil
             for (int i = 0; i < kTrackCount; i++)
@@ -5858,7 +5835,8 @@ public:
         const uint32_t gap = turn.gap;
         if (on_chain() && !tempo) { fast_ = turn.by, full_ = turn.full, tempo_fast_ = fast_ >= 12 ? 10 : fast_ >= 8 ? 5 : fast_ >= 2 ? 2 : 1; chain_turn(encoder, delta); return; }
         if (on_chain()) { show_text("TEMPO: F7 PUIS D"); return; }
-        if (mode_ == kSongs && songs_page_ == 1 && encoder == 4 && renaming_ < 0 && !tempo) {   // ENREGISTREMENTS: VALUE = its icon, as a song's
+        if (writing()) { if (encoder == 4 && !tempo) write_icon((write_icon_ + kFavourites + (delta > 0 ? 1 : -1)) % kFavourites); return; }
+        if (mode_ == kSongs && songs_page_ == 1 && encoder == 4 && !tempo) {   // ENREGISTREMENTS: VALUE = its icon, as a song's
             if (live_count_ == 0 || on_folder()) return;
             const char *file = lives_[live_cursor_].name;
             const int now = (live_icon(file) + kFavourites + (delta > 0 ? 1 : -1)) % kFavourites;
@@ -5869,6 +5847,7 @@ public:
         if (mode_ == kSongs && songs_page_ == 1 && !tempo) { live_turn(encoder, delta); return; }
         if (mode_ == kSongs && encoder == 4 && !tempo) {         // MORCEAUX: VALUE = the song's icon (simon: the ones he loves marked)
             const int i = song_cursor_;
+            if (!song_here(i)) { show_text("MORCEAU VIDE"); return; }
             favourite_[i] = uint8_t((favourite_[i] + kFavourites + (delta > 0 ? 1 : -1)) % kFavourites);
             keep_small(kSmallFavourites);
             show_text(kFavouriteNames[favourite_[i]]);
@@ -6412,8 +6391,9 @@ public:
             return true;
         }
         if (mode_ == kOverview) *out = bank_shown() ? Band{"TRK*MUET =SOLO", knobs} : Band{"TRK*MUET =SOLO", "&:BLOC OK:ON/OFF"};
+        else if (writing()) *out = Band{signs_ ? "OCTAVE-:LETTRES" : "OCTAVE+:CHIFFRES", "}:ESPACE CLR:EFFACE"};
         else if (on_chain()) *out = chain_band();
-        else if (mode_ == kSongs) *out = songs_page_ == 1 ? (laying_ != kLayNone ? Band{"^_:CHOIX OK:OUI", "AUTRE:NON"} : on_folder() ? Band{"OK:ECOUTE LE MIX", "TRK7:DANS LE LOOPER"} : Band{"OK:ECOUTE A:DEBUT", "TRK5-7:LE CHARGE"}) : Band{"OK:OUVRE REC:EXPORT", "CLR:EFFACE"};
+        else if (mode_ == kSongs) *out = songs_page_ == 1 ? (laying_ != kLayNone ? Band{"^_:CHOIX OK:OUI", "AUTRE:NON"} : on_folder() ? Band{"OK:ECOUTE LE MIX", "TRK7:DANS LE LOOPER"} : Band{"OK:ECOUTE A:DEBUT", "TRK5-7:LE CHARGE"}) : Band{"STEP,OK:OUVRE CLR:OTE", "VALUE*NOM REC:EXPORT"};
         else if (mode_ == kSounds) *out = {"^_:CHOIX OK:REGLE", "CLR:EFFACE"};
         else if (mode_ == kTrack) {
             if (pencil_two()) *out = {stem_here() ? "D:REGLE PAD:CHOIX" : shape_sound() >= 0 ? (track_ == kVoice3 ? "A-D:REGLE OK:ECOUTE" : "A-C:REGLE OK:ECOUTE") : "PAD:CHOIX", shape_sound() >= 0 ? "{}:CALE AU TEMPS" : track_ == kDrums ? "&:INSTRU" : track_ == kVoice3 ? "&:BOUCLES" : "&:LE SON"};
@@ -7106,15 +7086,16 @@ private:
         return false;
     }
     // The small files a turn of a knob changes (icons, names, CHANSON's recording): at once stopped, else at STOP.
-    enum : uint8_t { kSmallFavourites = 1, kSmallNames = 2, kSmallLiveIcons = 4, kSmallChanson = 8, kSmallBand = 16, kSmallClock = 32, kSmallStems = 64, kSmallSimple = 128 };
-    void keep_small(uint8_t which) {
+    enum : uint16_t { kSmallFavourites = 1, kSmallNames = 2, kSmallLiveIcons = 4, kSmallChanson = 8, kSmallBand = 16, kSmallClock = 32, kSmallStems = 64, kSmallSimple = 128, kSmallTitles = 256 };
+    void keep_small(uint16_t which) {
         small_ |= which;
         if (!song_clock_.running()) flush_small();
     }
     void flush_small() {
-        const uint8_t now = small_;
+        const uint16_t now = small_;
         small_ = 0;
         if (now & kSmallFavourites) save_favourites(favourite_);
+        if (now & kSmallTitles) save_titles(title_[0], sizeof title_);
         if (now & kSmallSimple) save_simple(true, slot() - kSlots, simple_icon_);
         if (now & kSmallBand) save_band(band_);
         if (now & kSmallClock) save_clock_ms(clock_ms_);
@@ -7145,8 +7126,8 @@ private:
     }
     void keep_song(bool idle = false) {
         if (idle && song_clock_.running()) return;
-        const uint8_t later = shelf_held() ? uint8_t(small_ & ~(kSmallStems | kSmallChanson)) : uint8_t(0);   // (stow: only the song's own, the rest is not in RAM)
-        small_ &= uint8_t(~later);
+        const uint16_t later = shelf_held() ? uint16_t(small_ & ~(kSmallStems | kSmallChanson)) : uint16_t(0);   // (stow: only the song's own, the rest is not in RAM)
+        small_ &= uint16_t(~later);
         flush_small();
         small_ |= later;
         if (copy_state_ >= kCopying && copy_to_ == slot()) return;   // (a paste onto it under way: its files are being replaced)
@@ -7861,7 +7842,7 @@ private:
         static const char *const kOverH[] = {"GLOBAL (F7)", "TRK*MUET =SOLO", "TRK+CLR: DEFAUT", "POINT: REGLAGE CHANGE", "(LES PADS JOUENT)", "A-D*GROUPES", "  DU MORCEAU", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", "SOUS ECRAN &:BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
             "FUNC+BAS: COLLE BLOC", "VALUE: BOUCLE $", "  1/2 A 16 MESURES", "A, GAMME PERSO: PIANO", "  PAD+HAUT/BAS, OCT.", "CLR*LE BOUTON", "CLR\"$", "CLR=TOUT A ZERO", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+{}: DOUBLER", "CLR: EFFACER",
-            "VALUE: SON ICONE", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN &:PRISES", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", "  DOSSIER + TRK7:", "  DANS LE LOOPER", nullptr};
+            "VALUE: SON ICONE", "VALUE*NOM", "  STEP, PADS: LETTRES", "  OCTAVE+: CHIFFRES", "  }: ESPACE", "  CLR: EFFACE", "  OK: GARDER", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN &:PRISES", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", "  DOSSIER + TRK7:", "  DANS LE LOOPER", nullptr};
         static const char *const kChainH[] = {"SONG (F4)", "DES MORCEAUX DE SUITE", "STEP: UNE PLACE", "A: QUEL MORCEAU ICI", "B: COMBIEN DE FOIS", "C: LE PASSAGE", "D: SA LONGUEUR", "OK: ENTRER DEDANS", "  F4: REMONTER",
             "OK SUR VIDE: NOUVEAU", "VALUE: SONG A A D", "STEP TENU: TRK, PADS", "  COUPE PISTES, BLOCS", "A-D POUSSE: PASSAGE", "  PLAY: L'ECOUTER", "  {}: FIN OU DEBUT", "  HAUT/BAS: UN AUTRE", "F7: AUTOMATIONS", "  REC, PUIS A-D", "CLR*OTE LA PLACE", "CLR\"$", "CLR=VIDE LA SONG", nullptr};
         static const char *const kChainF[] = {"FUNC (SONG)", "HAUT: COPIE LA PLACE", "BAS: LA COLLE", "{}: LA DOUBLE A COTE", "CLR: ANNULER", nullptr};
@@ -7994,11 +7975,16 @@ private:
     // filled, the one here framed; the arrows go through all 64 (the bank follows). Page 2 (the keys under the screen):
     // the live recordings.
     static constexpr int kFavourites = 6;
-    static constexpr const char *kFavouriteIcons[kFavourites] = {"", "@star", "@heart", "@fire", "@bolt", "@smile"};
-    static constexpr const char *kFavouriteNames[kFavourites] = {"SANS ICONE", "ETOILE", "COEUR", "FLAMME", "ECLAIR", "SOURIRE"};
+    static constexpr const char *kFavouriteIcons[kFavourites] = {"", "@star", "@heart", "@fire", "@bolt", "@robot"};   // (few, and no meaning given: everyone their code, simon)
+    // The simple mode's cards: 16 to choose from (simon, 24 Dec), the first 5 the same.
+    static constexpr int kKidDrawings = 17;
+    static constexpr const char *kKidIcons[kKidDrawings] = {"", "@star", "@heart", "@fire", "@bolt", "@robot", "@moon", "@sun", "@flower", "@tree", "@fish", "@cat",
+                                                            "@rabbit", "@butterfly", "@ghost", "@rocket", "@crown"};
+    static constexpr const char *kFavouriteNames[kFavourites] = {"SANS ICONE", "ETOILE", "COEUR", "FLAMME", "ECLAIR", "ROBOT"};
     void draw_songs(enaga::Canvas &canvas) {
         canvas.rect(0, 18, 128, 110, 0);
-        const int bank = song_cursor_ / kBankSlots;
+        if (writing()) { draw_writing(canvas); return; }
+        if (songs_page_ == 0) { draw_song_list(canvas); return; }
         big_text(canvas, 4, 20, "MORCEAUX", 15, 2);
         icon(canvas, 106, 20, small_icon("@folder"), 7, 15, 2);
         if (songs_page_ == 1 && laying_ != kLayNone) { draw_where(canvas); return; }
@@ -8025,12 +8011,11 @@ private:
                         icon(canvas, 116, y, small_icon("@folder"), 7, i == live_cursor_ ? 0 : 12);
                         continue;
                     }
-                    const char *given = i == live_cursor_ && renaming_ >= 0 ? rename_buf_ : live_label(lives_[i].name);
+                    const char *given = live_label(lives_[i].name);
                     if (given) for (int c = 0; given[c] && n < 8; c++) t[n++] = given[c];
                     else for (int c = 0; lives_[i].name[c] && lives_[i].name[c] != '.' && n < 8; c++) t[n++] = lives_[i].name[c];
                     while (given && n < 8) t[n++] = ' ';
                     t[n++] = ' ';
-                    if (i == live_cursor_ && renaming_ >= 0) canvas.rect(4 + 6 * renaming_, y + 7, 5, 1, 0);   // the letter changed
                     const int sec = int((lives_[i].bytes - 44) / (48000u * 4u));
                     char num[16];
                     label(num, "", sec, false);
@@ -8050,51 +8035,21 @@ private:
             }
             draw_song_tabs(canvas);
             if (now_ < show_until_) say(canvas, 4, 110, shown_, 15);
-            else say(canvas, 4, 110, renaming_ >= 0 ? "HAUT/BAS LETTRE OK" : live_pick_ ? "TAPE UN PAD" : on_folder() ? "TRK7: DANS LE LOOPER" : "OK ECOUTE VALUE: NOM", 9);
+            else say(canvas, 4, 110, live_pick_ ? "TAPE UN PAD" : on_folder() ? "TRK7: DANS LE LOOPER" : "OK ECOUTE VALUE: NOM", 9);
             return;
         }
-        for (int k = 0; k < kBankSlots; k++) {
-            const int i = bank * kBankSlots + k;
-            const int x = (k % 8) * 16, y = 45 + (k / 8) * 22;   // (smaller than before: room for the pages, simon)
-            const bool here = i == slot(), kept = has_song_[i] || here;
-            if (here) canvas.rect(x + 1, y, 14, 18, 15);
-            if (i == song_cursor_ && (now_ / 300) % 2) canvas.rect(x + 1, y + 19, 14, 2, 15);   // the arrows' song
-            canvas.rect(x + 2, y + 1, 12, 16, kept ? (here ? 15 : 8) : 0);
-            if (!kept) {
-                canvas.rect(x + 2, y + 1, 12, 1, 5);
-                canvas.rect(x + 2, y + 16, 12, 1, 5);
-                canvas.rect(x + 2, y + 1, 1, 16, 5);
-                canvas.rect(x + 13, y + 1, 1, 16, 5);
-            }
-            char n[16];
-            label(n, "", i + 1, false);
-            say(canvas, x + (i + 1 < 10 ? 6 : 3), y + 2, n, kept ? 0 : 12);
-            if (favourite_[i]) icon(canvas, x + 4, y + 10, small_icon(kFavouriteIcons[favourite_[i]]), 7, kept ? 0 : 12);   // its icon (VALUE)
-            else if (kept) icon(canvas, x + 4, y + 10, small_icon("NOTE"), 7, 0);   // a song is there
-        }
-        if (!paste_ask_) draw_song_tabs(canvas);
-        if (paste_ask_) {                     // FUNC + DOWN: which part, a window over the grid, each key drawn as a key (simon)
-            canvas.rect(2, 52, 124, 74, 15);
-            canvas.rect(3, 53, 122, 72, 0);
-            say(canvas, 8, 56, now_ < show_until_ ? shown_ : "COLLER ICI:", 15);
-            static const char *const kKeys[3] = {"@kleft", "@kright", "@kdown"};
-            static const char *const kWhat[3] = {"NOTES SEULES", "REGLAGES SEULS", "TOUT"};
-            for (int k = 0; k < 3; k++) {
-                const int y = 68 + k * 18;
-                canvas.rect(8, y, 22, 13, 15);
-                icon(canvas, 16, y + 3, small_icon(kKeys[k]), 7, 0);
-                say(canvas, 36, y + 3, kWhat[k], 15);
-            }
-        } else if (now_ < show_until_) {      // what was just done, or asked
-            say(canvas, 4, 101, shown_, 15);
-        } else {
-            char t[24];
-            if (copy_state_ != kNoCopy) copy_waits_text(t);
-            say(canvas, 4, 92, copy_state_ != kNoCopy ? t : "OK: OUVRIR", copy_state_ != kNoCopy ? 15 : 9);
-            say(canvas, 4, 101, "FUNC+HAUT/BAS: COPIE", 9);
-            say(canvas, 2, 110, "REC:EXPORT CLR:EFFACE", 9);
-            const char bt[21] = {'B', 'A', 'N', 'Q', 'U', 'E', ' ', char('1' + bank), ' ', '(', 'F', 'L', 'E', 'C', 'H', 'E', 'S', ')', 0, 0, 0};
-            say(canvas, 4, 37, bt, 9);
+    }
+    void draw_paste(enaga::Canvas &canvas) {               // FUNC + DOWN: which part, a window over the list, each key drawn as a key (simon)
+        canvas.rect(2, 52, 124, 74, 15);
+        canvas.rect(3, 53, 122, 72, 0);
+        say(canvas, 8, 56, now_ < show_until_ ? shown_ : "COLLER ICI:", 15);
+        static const char *const kKeys[3] = {"@kleft", "@kright", "@kdown"};
+        static const char *const kWhat[3] = {"NOTES SEULES", "REGLAGES SEULS", "TOUT"};
+        for (int k = 0; k < 3; k++) {
+            const int y = 68 + k * 18;
+            canvas.rect(8, y, 22, 13, 15);
+            icon(canvas, 16, y + 3, small_icon(kKeys[k]), 7, 0);
+            say(canvas, 36, y + 3, kWhat[k], 15);
         }
     }
 
@@ -9871,6 +9826,12 @@ private:
             enaga::button_led(ENAGA_KEY_F7, 0, chain_view_ == kChainAutos ? 10 : 1);
             return;
         }
+        if (writing()) {                          // the keyboard: the keys that write, lit
+            write_lights();
+            play_led(playing);
+            stop_led(playing);
+            return;
+        }
         if (mode_ == kSongs) {                    // the songs: kept ones lit, this one bright
             for (int k = 0; k < kBankSlots; k++) {
                 const int i = song_cursor_ / kBankSlots * kBankSlots + k;
@@ -10219,9 +10180,7 @@ private:
     int lost_slot_ = -1;                      // a song asked while the card refused this one's files: opened if asked again
     bool save_failed_ = false;                // the card refused one of the song's files
     bool wrote_ = false, refused_ = false, stop_told_ = false;   // files written, refused since STOP; STOP: MORCEAU SAUVE to say
-    uint8_t small_ = 0;                       // the small files waiting (keep_small)
-    int renaming_ = -1;                          // the letter being changed (-1: not renaming)
-    char rename_buf_[9] = {};
+    uint16_t small_ = 0;                       // the small files waiting (keep_small)
     Live lives_[24] = {};
     int live_count_ = 0, live_cursor_ = 0, live_start_ = 0, live_track_ = 0, live_row_ = 0;
     enaga::files::File live_file_;

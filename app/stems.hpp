@@ -66,7 +66,8 @@ public:
     int pads() const { int n = 0; for (const char *p : names_) n += p[0] != 0; return n; }
     const char *name(int row) const { return names_[row]; }
     uint32_t frames() const { return frames_; }        // the longest's
-    bool has_mix() const { return mix_; }
+    bool has_mix() const { return mix_[0]; }
+    const char *mix() const { return mix_; }           // its file: "0-MIX.WAV", "0-MIX DEPART.WAV"
     bool together() const { return together_; }        // all as long as each other: tracks of one song
     float tempo() const { return tempo_; }             // the bounce's, or the "120BPM" in the folder's name; 0: not known
     void refer(StemRef &ref, float song_tempo) const;  // its pads into ref, the others left as they are
@@ -83,10 +84,11 @@ private:
     enaga::files::File file_;
     uint8_t *buffer_ = nullptr;
     State state_ = kNothing;
+    char mix_[kStemText] = {};
     char folder_[kStemText] = {}, names_[kRows][kStemText] = {}, found_[kMost][kStemText] = {};
     uint32_t rounds_[kRows] = {};
     BounceInfo info_ = {};
-    bool bounced_ = false, together_ = false, mix_ = false, busy_ = false, again_ = false, listing_ = false;
+    bool bounced_ = false, together_ = false, busy_ = false, again_ = false, listing_ = false;
     int count_ = 0, kept_ = 0, at_ = 0, bad_ = 0, stale_ = 0;
     uint32_t frames_ = 0;
     float tempo_ = 0.0f;

@@ -102,14 +102,17 @@ void StemFolder::close() {
     folder_[0] = 0;
     for (char (&n)[kStemText] : names_) n[0] = 0;
     info_ = BounceInfo();
-    bounced_ = together_ = mix_ = false;
+    bounced_ = together_ = false;
+    mix_[0] = 0;
     count_ = kept_ = at_ = bad_ = 0;
     frames_ = 0, tempo_ = 0.0f;
 }
 
 void StemFolder::entry(const enaga::files::Info &e) {
     if (again_ || state_ != kListing || (e.flags & ENAGA_FILE_FOLDER) || !is_wav(e.name)) return;
-    if (same_text(e.name, "0-MIX.WAV")) { mix_ = true; return; }
+    char head[6] = {};
+    for (int i = 0; i < 5 && e.name[i]; i++) head[i] = e.name[i];
+    if (same_text(head, "0-MIX") && (e.name[5] == '.' || e.name[5] == ' ')) { copy_text(mix_, e.name); return; }
     count_++;
     int to = kept_ < kMost ? kept_++ : kMost;
     for (; to > 0 && before(e.name, found_[to - 1]); to--) if (to < kMost) copy_text(found_[to], found_[to - 1]);

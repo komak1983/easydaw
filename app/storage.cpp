@@ -44,6 +44,7 @@ constexpr const char *kLastSlotFile = "MORCEAU.BIN";
 constexpr const char *kLanguageFile = "LANGUE.BIN";
 constexpr const char *kBandFile = "AIDE.BIN";   // the help band (F3): 1 on
 constexpr const char *kClockFile = "HORLOGE.BIN";   // HORLOGE OUT, IN: a signed byte each, ms
+constexpr const char *kTitlesFile = "TITRES.BIN";      // each song's name (MORCEAUX, VALUE pushed): 8 bytes each
 constexpr const char *kFavouritesFile = "FAVORIS.BIN";   // each song's icon (MORCEAUX, VALUE): 0 none
 
 // "SON<row + 1>.WAV"
@@ -280,7 +281,7 @@ void export_file(const char *folder, const char *name, char *out, uint32_t max) 
     }
     out[n] = 0;
 }
-bool export_folder(int slot, int tempo, char *out, uint32_t max, char *shown, uint32_t shown_max) {
+bool export_folder(int slot, const char *title, int tempo, char *out, uint32_t max, char *shown, uint32_t shown_max) {
     char base[ENAGA_FILE_PATH_MAX + 1];
     uint32_t n = slot_folder(0, base, sizeof base);
     const char *sub = "/EXPORT";
@@ -298,6 +299,10 @@ bool export_folder(int slot, int tempo, char *out, uint32_t max, char *shown, ui
         uint32_t m = 0;
         for (; m < n && m + 1 < max; m++) out[m] = base[m];
         for (int i = 0; name[i] && m + 1 < max; i++) {
+            if (i == 8 && title) {                     // M04_01 DEPART 120BPM (simon: the song's name, its number before it)
+                for (int c = 0; title[c] && m + 2 < max; c++) out[m++] = title[c];
+                out[m++] = ' ';
+            }
             if (i == 8 && name[i] == '0') continue;    // (97BPM)
             out[m++] = name[i];
         }
@@ -474,6 +479,19 @@ void load_clock_ms(int *ms, int most) {
     int8_t b[2] = {};
     if (enaga::files::read_all(path, b, sizeof b) != int32_t(sizeof b)) b[0] = b[1] = 0;
     for (int k = 0; k < 2; k++) ms[k] = b[k] < -most || b[k] > most ? 0 : b[k];
+}
+
+bool load_titles(void *data, uint32_t bytes) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, kTitlesFile, path, sizeof path);
+    return enaga::files::read_all(path, data, bytes) == int32_t(bytes);
+}
+
+void save_titles(const void *data, uint32_t bytes) {
+    char path[ENAGA_FILE_PATH_MAX + 1];
+    slot_path(0, kTitlesFile, path, sizeof path);
+    enaga::files::make_folder(enaga::files::data_folder());
+    enaga::files::save(path, data, bytes);
 }
 
 void save_favourites(const uint8_t *icons) {

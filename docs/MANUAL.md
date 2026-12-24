@@ -6,6 +6,7 @@ The [README](../README.md) is enough to get started. Here is everything else, la
 
 **Contents**
 
+- [Your first 10 minutes](#your-first-10-minutes): a beat, a bass, two songs in a row
 - [The unit and its layers](#the-unit-and-its-layers): what is where?
 1. [NOTE](#1-note-playing): what is a note, and how do you play it?
 2. [SOUND](#2-sound-the-instrument): which sound plays the note?
@@ -16,6 +17,64 @@ The [README](../README.md) is enough to get started. Here is everything else, la
 7. [SONGS](#7-songs-the-sd-card): where does my music go?
 8. [The shortcuts, sorted](#8-the-shortcuts-sorted)
 9. [Key by key](#9-key-by-key)
+- [Simple mode, for a child](#simple-mode-for-a-child): an app where nothing breaks
+
+---
+
+## Your first 10 minutes
+
+Six steps, in order, starting from an empty song. At the end, two songs play one after the other.
+
+![The beat of step 2: KICK, SNARE and HAT over 16 steps](img/en/start-beat.png) ![The bass of step 3](img/en/start-bass.png) ![Step 4: FILTER being turned](img/en/start-filter.png) ![Step 6: two songs in the set](img/en/start-set.png)
+
+### 1. Open an empty song
+
+1. Press `F4`: the list of songs opens.
+2. With `▼`, choose an empty line (just a dash), then `OK`.
+
+The screen shows an empty grid, with `1` at the top left: these are the drums. If not, touch `TRK 1`, the first pad of the upper row.
+
+### 2. Place a beat
+
+The 8 lower pads play the sounds. Touching a pad also chooses its line, and the `STEP` keys place its notes.
+
+1. Pad 1 (the kick), then `STEP` 1, 5, 9 and 13.
+2. Pad 2 (the snare), then `STEP` 5 and 13.
+3. Pad 4 (the hi-hat), then `STEP` 1, 3, 5, 7, 9, 11, 13 and 15.
+4. `PLAY`: your beat goes round. Let it play.
+
+One note too many? Press its `STEP` again and it goes away.
+
+### 3. Add a bass
+
+1. Touch `TRK 2`. The pads now play a bass, always in the scale: no wrong notes.
+2. Pad 1, then `STEP` 1, 4 and 11.
+3. Pad 3, then `STEP` 7.
+
+### 4. Turn a knob
+
+1. Turn `A` to the left: `FILTER` goes down and the bass gets duller.
+2. Turn it to the right: it gets brighter.
+3. Don't like it? `FUNC` + `CLR` undoes it.
+4. `STOP`: the music stops and the song is saved.
+
+### 5. Make a second song
+
+1. `F4`, then `FUNC` + `▶`: your song is copied to the next line. `OK` opens it.
+2. Touch `TRK 3`, the piano. Pad 1, then `STEP` 1. The same with pad 2, then with pad 4: the three notes make a chord.
+3. `PLAY` to listen, `STOP` to save.
+
+### 6. Play them in a row
+
+1. `F4`, then `▲` to choose your first song. `FUNC` + `▲` copies it.
+2. The key under `SET`, at the bottom of the screen, then `STEP` 1. `FUNC` + `▼` pastes it in that place.
+3. The key under `SONGS`, then `▼` to choose the second one. `FUNC` + `▲` copies it.
+4. The key under `SET`, then `STEP` 2, and `FUNC` + `▼`.
+5. `STEP` 1, then `PLAY`: the first song plays, the second one follows, then the set stops.
+
+The set keeps its own copies: changing a song in the set leaves the original alone.
+
+**What next**: to play the notes by hand and keep them, see [Recording what you play](#recording-what-you-play). To change the instrument, see [SOUND](#2-sound-the-instrument). Lost? `F3` shows or hides the help at the top of the screen.
 
 ---
 
@@ -628,6 +687,57 @@ For Ableton or other software: `REC` on a song, then `OK`. The app puts one WAV 
 
 ---
 
+## Simple mode, for a child
+
+**What about playing with nothing to break?** With the music stopped, hold `F4`: EasyDAW goes into `SIMPLE MODE`. It is the same app, with the same tracks and the same names, but each button does one thing and there are no settings menus. The child has 16 songs of their own, apart from yours, and can't open yours. Everything saves by itself, once stopped.
+
+![A track in simple mode: the grid, and the 4 knobs as pictures](img/en/child-track.png) ![Its 16 songs, as cards](img/en/child-songs.png) ![Its set: one song in each place](img/en/child-set.png)
+
+**To leave it**: hold `FUNC` and `F4` together for 3 seconds. You are back on your last song.
+
+Turning the unit off doesn't leave it: the app opens again in simple mode.
+
+### Playing and placing notes
+
+- **The lower pads** play, **the upper row** (`TRK 1` to `TRK 7`) changes track, `PLAY` starts and `STOP` stops.
+- **The 16 `STEP` keys** place or remove notes, on the line of the last pad touched. They make 2 bars of 8 steps, always all in view.
+- **Short `REC`**: what they play on the pads is recorded. The knobs they turn are not.
+- **`F8`**: another kit or another instrument, with `▲ / ▼`, then `OK`.
+- **`F7`**: the whole song. There, a `TRK` mutes its track or brings it back, and `VALUE` sets the speed, from 80 to 180.
+- **`FUNC`** undoes. **`CLR`** clears the chosen line.
+
+### The 4 knobs
+
+Turning a knob shows its name and its picture, large. Pushing it puts the setting back as it was made. `VALUE` sets the track's volume. The extreme settings, which would silence the track or make it too loud, are out of reach.
+
+| Track | A | B | C | D |
+|---|---|---|---|---|
+| **DRUMS** | FILTER | PITCH DROP | ECHO | SND CRUNCH |
+| **BASS** | FILTER | WAH | GATE | OSC DIST |
+| **PIANO** | BRIGHT | RELEASE | ECHO | ARPEGGIO |
+| **PAD** | HARDNESS | CHOP | WAVE | > REVERB |
+| **SPLIT** | PITCH | ROBOT | ECHO | SCRATCH |
+| **KEY** | FILTER | GRAINS | ECHO | SCRATCH |
+| **LOOPER** | FILTER | ROBOT | ECHO | SCRATCH |
+| **`GLOBAL`** (`F7`) | FILTER | DUB | COMB | MANGLE |
+
+Another instrument or another kit can change one of these settings.
+
+### Their voice and their sounds
+
+The built-in microphone only works with headphones plugged in; without them the screen asks for them (`PLUG HEADPHONES IN`).
+
+- **`SPLIT` and `KEY`**: long `REC`, then they speak or sing. `REC` again ends it. `SPLIT` cuts the voice into 8 pieces, one on each pad.
+- **`LOOPER`**: holding a pad records over what was there, like a cassette. Letting go plays it.
+- **Drums, a little game**: choose a pad, long `REC`, then make a sound just after 1, 2, 3, 4. Too soon or too late, the old sound stays and they try again. Long `REC` then `CLR`: the kit's sound comes back.
+
+### Their songs and their set
+
+- **`F4`**: their 16 songs, as cards. A `STEP` opens one; `VALUE` turned chooses its drawing among 16.
+- **The set**: `F4`, then the key under `SET`. A `STEP` key chooses a place, `A` puts a song in it, `B` says how many times it plays (1 to 4). `PLAY` plays the whole set. `CLR` takes the place out, `OK` opens its song.
+
+---
+
 ## 8. The shortcuts, sorted
 
 ### `CLR`: clearing
@@ -715,18 +825,6 @@ Not touched: `TIME STRETCH`, `PITCH SHIFT` and `MODE` of the recorded sounds (`F
 
 `F3` held opens the **manual** for the current screen, with its `FUNC` shortcuts and those that work everywhere; `▲ / ▼` scroll it, `F3` again closes it. In the manual, `VALUE` changes the language (French / English); turning `A-D` opens the knob test (the detents received from the unit, the time between them; `▲ / ▼` returns to the manual). The processor's load is no longer on the screen, except for a small chip at the top right when it is close to its limit (over 75 % for a few seconds): stop adding things, or remove an effect, and it goes away by itself. If the chip **blinks**, the unit is shortening the end of some notes so that the sound never crackles; and if the setting being turned can't be heard because of that, the screen says so (`BLUR: CPU FULL`, the same for `RELEASE` and `MIDI ECHO`). The load is written in the journal on the card (`DEBUG.TXT`) each time you stop.
 
-### Simple mode
-
-With the music stopped, hold `F4`: EasyDAW becomes very simple, for a child or for playing without thinking. It has 16 songs of its own, apart from yours, one button does one thing, and everything saves by itself.
-
-- **Short `REC`**: your notes. **Long `REC`**: your voice (`SPLIT`, `KEY`).
-- **`LOOPER`**: hold a pad to record over it, like a cassette.
-- **Drums**: long `REC`, then make your sound after 1, 2, 3, 4. Missed, the old sound stays. Long `REC` then `CLR`: the kit's sound comes back.
-- **`F4`**: its songs, as cards. A `STEP` opens one; `VALUE` turned chooses its drawing among 16.
-- **The set**: `F4`, then the key under `SET`. A `STEP` key chooses a place, `A` puts a song in it, `B` says how many times it plays (1 to 4). `PLAY` plays the whole set. `CLR` takes the place out, `OK` opens its song.
-- **`FUNC`**: undo.
-- **To leave**: hold `FUNC` + `F4` for 3 seconds.
-
 ---
 
 ## 9. Key by key
@@ -738,7 +836,7 @@ With the music stopped, hold `F4`: EasyDAW becomes very simple, for a child or f
 | `FUNC` | the screen's `FUNC` shortcuts | + a key: its shortcut | |
 | `REC` | record the pads and knobs; `F4`: export the song | a sound from the microphone | record what comes out (`PLAY` starts, `STOP` ends) |
 | `F3` | the help band, on or off | the manual for the screen | |
-| `F4` | the songs; `SET` tab: play them in a row; `TAKES` tab: recordings and exports | | |
+| `F4` | the songs; `SET` tab: play them in a row; `TAKES` tab: recordings and exports | music stopped: [simple mode](#simple-mode-for-a-child) | |
 | `PLAY` | start; during playback: everything muted comes back | | tapped in time: the tempo |
 | `STOP` | stop, and write to the card | | |
 | `F7` | `GLOBAL`: the whole song | | |

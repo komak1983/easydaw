@@ -6,6 +6,7 @@ Le [README](../README.fr.md) suffit pour commencer. Ici, tout le détail, rangé
 
 **Sommaire**
 
+- [Tes 10 premières minutes](#tes-10-premières-minutes) : un rythme, une basse, deux morceaux à la suite
 - [La machine et ses couches](#la-machine-et-ses-couches) : où est quoi ?
 1. [NOTE](#1-note--jouer) : qu'est-ce qu'une note, et comment on la joue ?
 2. [SON](#2-son--linstrument) : quel son joue la note ?
@@ -16,6 +17,64 @@ Le [README](../README.fr.md) suffit pour commencer. Ici, tout le détail, rangé
 7. [MORCEAUX](#7-morceaux--la-carte-sd) : où va ma musique ?
 8. [Les raccourcis, triés](#8-les-raccourcis-triés)
 9. [Touche par touche](#9-touche-par-touche)
+- [Le mode simple, pour un enfant](#le-mode-simple-pour-un-enfant) : une appli où rien ne se casse
+
+---
+
+## Tes 10 premières minutes
+
+Six étapes, dans l'ordre, en partant d'un morceau vide. À la fin, deux morceaux s'enchaînent.
+
+![Le rythme de l'étape 2 : BOUM, TCHAK et TSS sur 16 pas](img/tuto-rythme.png) ![La basse de l'étape 3](img/tuto-basse.png) ![L'étape 4 : le FILTRE qu'on tourne](img/tuto-filtre.png) ![L'étape 6 : deux morceaux dans la song](img/tuto-song.png)
+
+### 1. Ouvrir un morceau vide
+
+1. Appuie sur `F4` : la liste des morceaux s'ouvre.
+2. Avec `▼`, choisis une ligne vide (juste un trait), puis `OK`.
+
+L'écran montre une grille vide, et `1` en haut à gauche : c'est la batterie. Sinon, touche `TRK 1`, le premier pad de la rangée du haut.
+
+### 2. Poser un rythme
+
+Les 8 pads du bas jouent les sons. Toucher un pad choisit aussi sa ligne, et les touches `STEP` y posent les notes.
+
+1. Pad 1 (la grosse caisse), puis `STEP` 1, 5, 9 et 13.
+2. Pad 2 (la caisse claire), puis `STEP` 5 et 13.
+3. Pad 4 (le charley), puis `STEP` 1, 3, 5, 7, 9, 11, 13 et 15.
+4. `PLAY` : ton rythme tourne. Laisse-le tourner.
+
+Une note en trop ? Appuie encore sur son `STEP`, elle s'en va.
+
+### 3. Ajouter une basse
+
+1. Touche `TRK 2`. Les pads jouent maintenant une basse, toujours dans la gamme : pas de fausse note.
+2. Pad 1, puis `STEP` 1, 4 et 11.
+3. Pad 3, puis `STEP` 7.
+
+### 4. Tourner un bouton
+
+1. Tourne `A` vers la gauche : `FILTRE` descend et la basse devient sourde.
+2. Tourne-le vers la droite : elle s'éclaire.
+3. Ça ne te plaît pas ? `FUNC` + `CLR` annule.
+4. `STOP` : la musique s'arrête et le morceau est sauvegardé.
+
+### 5. Faire un deuxième morceau
+
+1. `F4`, puis `FUNC` + `▶` : ton morceau est copié sur la ligne d'après. `OK` l'ouvre.
+2. Touche `TRK 3`, le piano. Pad 1, puis `STEP` 1. Pareil avec le pad 2, puis avec le pad 4 : les trois notes font un accord.
+3. `PLAY` pour écouter, `STOP` pour sauvegarder.
+
+### 6. Enchaîner les deux
+
+1. `F4`, puis `▲` pour choisir ton premier morceau. `FUNC` + `▲` le copie.
+2. La touche sous `SONG`, en bas de l'écran, puis `STEP` 1. `FUNC` + `▼` le colle à cette place.
+3. La touche sous `MORCEAUX`, puis `▼` pour choisir le deuxième. `FUNC` + `▲` le copie.
+4. La touche sous `SONG`, puis `STEP` 2, et `FUNC` + `▼`.
+5. `STEP` 1, puis `PLAY` : le premier morceau joue, le deuxième le suit, puis la song s'arrête.
+
+La song garde ses propres copies : changer un morceau dans la song ne touche pas à l'original.
+
+**Et ensuite** : pour jouer les notes à la main et les garder, voir [Enregistrer ce qu'on joue](#enregistrer-ce-quon-joue). Pour changer d'instrument, voir [SON](#2-son--linstrument). Perdu ? `F3` montre ou cache l'aide en haut de l'écran.
 
 ---
 
@@ -628,6 +687,57 @@ Pour Ableton ou un autre logiciel : `REC` sur un morceau, puis `OK`. L'appli ran
 
 ---
 
+## Le mode simple, pour un enfant
+
+**Et pour jouer sans rien risquer ?** Musique arrêtée, tiens `F4` : EasyDAW passe en `MODE SIMPLE`. C'est la même appli, avec les mêmes pistes et les mêmes noms, mais un bouton n'y a qu'une fonction et il n'y a pas de menus de réglages. L'enfant a 16 morceaux à lui, à part des tiens, et ne peut pas ouvrir les tiens. Tout se sauvegarde tout seul, à l'arrêt.
+
+![Une piste du mode simple : la grille, et les 4 boutons en dessins](img/enfant-piste.png) ![Ses 16 morceaux, en cartes](img/enfant-morceaux.png) ![Sa song : un morceau par place](img/enfant-song.png)
+
+**Pour en sortir** : `FUNC` et `F4` tenus ensemble 3 secondes. Tu retrouves ton dernier morceau.
+
+Éteindre la machine n'en fait pas sortir : l'appli se rouvre en mode simple.
+
+### Jouer et poser des notes
+
+- **Les pads du bas** jouent, **la rangée du haut** (`TRK 1` à `TRK 7`) change de piste, `PLAY` lance et `STOP` arrête.
+- **Les 16 `STEP`** posent ou enlèvent les notes, sur la ligne du dernier pad touché. Ils font 2 mesures de 8 pas, toujours toutes visibles.
+- **`REC` court** : ce qu'il joue sur les pads s'enregistre. Les boutons tournés, eux, ne s'enregistrent pas.
+- **`F8`** : un autre kit ou un autre instrument, avec `▲ / ▼`, puis `OK`.
+- **`F7`** : tout le morceau. Un `TRK` y coupe ou remet sa piste, `VALUE` règle la vitesse, de 80 à 180.
+- **`FUNC`** annule. **`CLR`** efface la ligne choisie.
+
+### Les 4 boutons
+
+Tourner un bouton montre son nom et son dessin en grand. L'appuyer remet le réglage comme au départ. `VALUE` règle le volume de la piste. Les réglages extrêmes, qui rendraient la piste muette ou trop forte, sont hors d'atteinte.
+
+| Piste | A | B | C | D |
+|---|---|---|---|---|
+| **BATTERIE** | FILTRE | CHUTE HAUTEUR | ECHO | CRUNCH SON |
+| **BASSE** | FILTRE | WAH | DUREE | DISTO OSC |
+| **PIANO** | BRILLANT | RELACHE | ECHO | ARPEGE |
+| **NAPPE** | DURETE | HACHE | VAGUE | > REVERB |
+| **SPLIT** | HAUTEUR | ROBOT | ECHO | SCRATCH |
+| **KEY** | FILTRE | GRAIN SON | ECHO | SCRATCH |
+| **LOOPER** | FILTRE | ROBOT | ECHO | SCRATCH |
+| **`GLOBAL`** (`F7`) | FILTRE | DUB | PEIGNE | TRITURE |
+
+Un autre instrument ou un autre kit peut changer un de ces réglages.
+
+### Sa voix et ses sons
+
+Le micro intégré ne marche qu'avec un casque branché ; sinon l'écran le demande (`BRANCHE UN CASQUE`).
+
+- **`SPLIT` et `KEY`** : `REC` long, puis il parle ou chante. `REC` encore finit. `SPLIT` coupe sa voix en 8 bouts, un par pad.
+- **`LOOPER`** : tenir un pad enregistre par-dessus, comme une cassette. Le lâcher fait jouer.
+- **Batterie, un petit jeu** : choisir un pad, `REC` long, puis faire un son juste après 1, 2, 3, 4. Trop tôt ou trop tard, l'ancien son reste et il recommence. `REC` long puis `CLR` : le son du kit revient.
+
+### Ses morceaux et sa song
+
+- **`F4`** : ses 16 morceaux, en cartes. Un `STEP` en ouvre un ; `VALUE` tourné choisit son dessin parmi 16.
+- **La song** : `F4`, puis la touche sous `SONG`. Une touche `STEP` choisit une place, `A` y met un morceau, `B` dit combien de fois il joue (1 à 4). `PLAY` joue toute la song. `CLR` enlève la place, `OK` ouvre son morceau.
+
+---
+
 ## 8. Les raccourcis, triés
 
 ### `CLR` : effacer
@@ -715,18 +825,6 @@ Pas touchés : `ETIREMENT`, `TRANSPOSE` et `MODE` des sons enregistrés (`F8`, o
 
 `F3` tenu ouvre le **manuel** de l'écran où l'on est, avec ses raccourcis `FUNC` et ceux de partout ; `▲ / ▼` le font défiler, `F3` encore le ferme. Dans le manuel, `VALUE` change la langue (français / anglais) ; tourner `A-D` ouvre le test des boutons (les crans reçus de la machine, le temps entre eux ; `▲ / ▼` revient au manuel). La charge du processeur n'est plus à l'écran, sauf une petite puce en haut à droite quand il arrive au bout (plus de 75 % pendant quelques secondes) : n'ajoute plus rien, ou enlève un effet, elle s'en va toute seule. Si la puce **clignote**, l'appareil raccourcit la fin de certaines notes pour que le son ne craque jamais ; et si le réglage tourné ne peut plus s'entendre à cause de ça, l'écran le dit (`FLOU: CPU PLEIN`, pareil pour `RELACHE` et `ECHO MIDI`). La charge est notée dans le journal de la carte (`DEBUG.TXT`), écrit à chaque arrêt.
 
-### Le mode simple
-
-Musique arrêtée, `F4` tenu : EasyDAW devient tout simple, pour un enfant ou pour jouer sans réfléchir. Il a 16 morceaux à lui, à part des tiens, un bouton n'a qu'une fonction, et tout se sauvegarde tout seul.
-
-- **`REC` court** : tes notes. **`REC` long** : ta voix (`SPLIT`, `KEY`).
-- **`LOOPER`** : tiens un pad, ça enregistre par-dessus, comme une cassette.
-- **Batterie** : `REC` long, puis fais ton son après 1, 2, 3, 4. Raté, l'ancien son reste. `REC` long puis `CLR` : le son du kit revient.
-- **`F4`** : ses morceaux, en cartes. Un `STEP` en ouvre un ; `VALUE` tourné choisit son dessin parmi 16.
-- **La song** : `F4`, puis la touche sous `SONG`. Une touche `STEP` choisit une place, `A` y met un morceau, `B` dit combien de fois il joue (1 à 4). `PLAY` joue toute la song. `CLR` enlève la place, `OK` ouvre son morceau.
-- **`FUNC`** : annuler.
-- **Pour sortir** : `FUNC` + `F4` tenus 3 secondes.
-
 ---
 
 ## 9. Touche par touche
@@ -738,7 +836,7 @@ Musique arrêtée, `F4` tenu : EasyDAW devient tout simple, pour un enfant ou po
 | `FUNC` | les raccourcis `FUNC` de l'écran | + une touche : son raccourci | |
 | `REC` | enregistrer les pads et les boutons ; `F4` : exporter le morceau | un son au micro | enregistrer ce qui sort (`PLAY` lance, `STOP` finit) |
 | `F3` | le bandeau d'aide, allumé ou éteint | le manuel de l'écran | |
-| `F4` | les morceaux ; onglet `SONG` : les enchaîner ; onglet `PRISES` : enregistrements et exports | | |
+| `F4` | les morceaux ; onglet `SONG` : les enchaîner ; onglet `PRISES` : enregistrements et exports | musique arrêtée : le [mode simple](#le-mode-simple-pour-un-enfant) | |
 | `PLAY` | lancer ; en lecture : tout ce qui est coupé revient | | tapé en rythme : le tempo |
 | `STOP` | arrêter, et écrire sur la carte | | |
 | `F7` | `GLOBAL` : tout le morceau | | |

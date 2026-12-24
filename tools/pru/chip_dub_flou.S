@@ -1,11 +1,11 @@
-; EasyDAW's second chip: DUB (a gliding delay into a tape) and FLOU (the blur of the three voices). app/chips.cpp has the same
+; EasyDAW's second chip: DUB (a gliding delay into a tape) and FLOU (the blur of the three voices), twice: a song each (mode song). app/chips.cpp has the same
 ; in C (dub_run, blur_run), bit for bit. 24 kHz, 1.0 = 1 << 22. Each has 8 slots of 64 samples, in and out, worked through
 ; as long as fewer are done than asked.
-; FLOU, data RAM 0x80, 0xa0, 0xc0 (a voice each): 0 asked, 4 in, 8 out, 12 its ring (64 KB, main RAM), 16 done, 20 head (bytes),
+; FLOU, data RAM 0x60 + 28 x voice (0-2, the other song's 3-5): 0 asked, 4 in, 8 out, 12 its ring (64 KB, main RAM), 16 done, 20 head (bytes),
 ; 24 its low-pass.
-; DUB, data RAM: 0 asked, 4 in (L, R a sample), 8 out, 12 the delay's ring (65536 frames of L, R and the first again, main RAM),
-; 16 done, 20 the curve (257 words), 24 the tape's ring (512 frames and the first again), 28 write (frames), 0x40 the four
-; one-poles; 0x100 + 32 x slot: 0 delay (16.16), 4 its step, 8 tape delay, 12 its step, 16 feedback and tone, 20 wet and cut
+; DUB, data RAM, at 0 and 0x30: 0 asked, 4 in (L, R a sample), 8 out, 12 the delay's ring (65536 frames of L, R and the first again, main RAM),
+; 16 done, 20 the curve (257 words), 24 the tape's ring (512 frames and the first again), 28 write (frames), 0x20 the four
+; one-poles; 0x108 (the other's 0x178) + 28 x (slot & 3): 0 delay (16.16), 4 its step, 8 tape delay, 12 its step, 16 feedback and tone, 20 wet and cut
 ; (12 bits each, 16 apart), 24 how many frames before the delay's time it is heard (this queue's own lateness)
         .macro  mul v, c            ; v = v c / 4096, signed (biased by 1 << 28 while shifted)
         add     r7, \v, r10
@@ -28,14 +28,16 @@
 _start: ldi     r0, 0
         ldi     r10.w0, 0
         ldi     r10.w2, 0x1000          ; 1 << 28
-wait:   lbbo    &r1, r0, 0, 32          ; r1 asked r2 in r3 out r4 ring r5 done r6 curve r7 tape r8 write
+wait:   ldi     r7, 0x30                ; r0: one DUB, then the other
+        sub     r0, r7, r0
+        lbbo    &r1, r0, 0, 32          ; r1 asked r2 in r3 out r4 ring r5 done r6 curve r7 tape r8 write
         qbeq    voices, r1, r5
         jmp     dub
-voices: ldi     r11, 0x80
+voices: ldi     r11, 0x60
 voice:  lbbo    &r1, r11, 0, 28         ; r1 asked r2 in r3 out r4 ring r5 done r6 head r7 low
         qbne    blur, r1, r5
-2:      add     r11, r11, 0x20
-        ldi     r1, 0xe0
+2:      add     r11, r11, 28
+        ldi     r1, 0x108
         qbne    voice, r11, r1
         jmp     wait
         .macro  part v, d               ; r8 = 0.62109375 d
@@ -118,13 +120,18 @@ dub:    mov     r12, r8                 ; r12 write
         add     r2, r2, r8
         add     r3, r3, r8
         mov     r5, r7                  ; r5 tape
-        lsl     r9, r9, 5
-        ldi     r8, 0x100
-        add     r9, r9, r8
+        and     r9, r9, 3               ; what it is played with: 28 bytes a slot
+        lsl     r8, r9, 5
+        lsl     r9, r9, 2
+        sub     r9, r8, r9
+        ldi     r8, 0x108
+        qbeq    1f, r0, 0
+        ldi     r8, 0x178
+1:      add     r9, r9, r8
         lbbo    &r13, r9, 0, 28         ; r13 delay r14 step r15 tape delay r16 step r17 feedback, tone r18 wet, cut r19 early
         ldi     r11.w0, 64
         mov     r11.w2, r19.w0          ; (how early; the samples left below it)
-        lbbo    &r26, r0, 0x40, 16      ; r26 r27 the delay's one-poles, r28 r29 the tape's
+        lbbo    &r26, r0, 0x20, 16      ; r26 r27 the delay's one-poles, r28 r29 the tape's
 one:
         rsb     r19, r13, 0             ; -(delay): the frame before the exact time, and how far from it to the next
         lsr     r1, r19, 4
@@ -226,7 +233,7 @@ one:
         qbeq    done, r11.w0, 0
         jmp     one
 done:   sbbo    &r12, r0, 28, 4
-        sbbo    &r26, r0, 0x40, 16
+        sbbo    &r26, r0, 0x20, 16
         sub     r3, r3, 4
         lbbo    &r9, r3, 0, 4           ; (a read: the writes before it have landed)
         lbbo    &r9, r0, 16, 4

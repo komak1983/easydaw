@@ -103,7 +103,7 @@ void dub_run(DubSums &s, int32_t *ring, const uint32_t *p, const int32_t *in, in
 
 // ---- The queues. ----
 
-ChipQueue *g_queue[kClients] = {};                      // (the unit has one of each)
+ChipQueue *g_queue[chips::kSets][kClients] = {};         // (two songs in mode song, each its own: the one that left rings on)
 chips::Report g_report = {false, false, 0, 0, 0, 0};
 int32_t g_scratch[2 * 64];                              // (given up: written there, read from there)
 
@@ -126,14 +126,21 @@ struct Register {                                        // (its writes give no 
     operator uint32_t() const { return at; }
     void operator=(uint32_t v) const { at = v; }
 };
+inline volatile uint16_t &half(uint32_t a) { return *reinterpret_cast<volatile uint16_t *>(a); }
 inline Register reg(uint32_t a) { return {*reinterpret_cast<volatile uint32_t *>(a)}; }
 constexpr uint32_t kPsc0 = 0x01C10000, kPsc1 = 0x01E27000, kData[2] = {0x01C30000, 0x01C32000}, kControl[2] = {0x01C37000, 0x01C37800}, kCode[2] = {0x01C38000, 0x01C3C000};
-constexpr uint32_t kShared = 0x80000000, kVerbRing = kShared + 0x10000, kTape = kShared + 0x8000, kCurve = kShared + 0x9800;
+constexpr uint32_t kShared = 0x80000000, kVerbRing[2] = {kShared + 0x10000, kShared};   // (a reverb's ring each: all of it)
+constexpr uint32_t kTapeWords = 2 * 513 + 126, kCurveWords = 288;   // (whole cache lines)
 constexpr uint32_t kWriteBack = 0x01844010, kDrop = 0x01844018;
 constexpr uint32_t kPatience = 3 * 372000;              // 3 ms (a slot of the reverb takes 1.1)
 
 inline uint32_t clock_now() { uint32_t c; __asm__ __volatile__("mvc .s2 TSCL, %0" : "=b"(c)); return c; }
-inline uint32_t box(int c) { return c == kVerb ? kData[0] : c == kDub ? kData[1] : kData[1] + 0x80 + 0x20 * uint32_t(c - kBlur0); }
+inline uint32_t box(int set, int c) {                    // (tools/pru: where each program keeps its own)
+    const uint32_t s = uint32_t(set);
+    return c == kVerb ? kData[0] + 0xC4 * s : c == kDub ? kData[1] + 0x30 * s : kData[1] + 0x60 + 28 * (3 * s + uint32_t(c - kBlur0));
+}
+inline uint32_t box(const ChipQueue &q) { return box(q.set, q.client); }
+int32_t *g_tape = nullptr;                               // the curve's 257 words (a cache line of its own more), then each DUB's tape
 
 // The L2 cache's lines of a block written back (and let go), or dropped: what the chip reads, what it wrote. (The registers
 // are Enaga's too: an operation begun is waited for, and nothing comes between its two writes.)
@@ -143,6 +150,9 @@ void cache(uint32_t op, const void *p, uint32_t bytes) {
     reg(op) = uint32_t(p), reg(op + 4) = bytes / 4;
     while (reg(op + 4)) {}
     __asm__ __volatile__("rint" ::: "memory");
+}
+void write_back(const int32_t *p, uint32_t words) {      // (65535 words at most at a time)
+    for (uint32_t at = 0; at < words; at += 16384) cache(kWriteBack, p + at, 4 * (words - at < 16384 ? words - at : 16384));
 }
 // Chip k stopped: told to go no further, waited for until its last access to the memory is over (RUNSTATE), and only then
 // reset. Reset in the middle of one, it could leave the bus waiting for good. One that never stops isn't reset at all.
@@ -157,15 +167,17 @@ void submit(ChipQueue &q) {
     const uint32_t words = kSlot * wide(c);
     cache(kWriteBack, q.in + q.asked % kSlots * words, 4 * words);
     q.asked = q.asked + 1;
-    if (alive(c)) reg(box(c)) = q.asked;
+    if (alive(c)) reg(box(q)) = q.asked;
 }
 // Slot number `n` (since the start) done? Waited for 3 ms at most, then the chip is given up.
-bool finished(int c, uint32_t n) {
+bool finished(const ChipQueue &q, uint32_t n) {
+    const int c = q.client;
     if (!alive(c)) return false;
-    if (int32_t(reg(box(c) + 16) - n) > 0) return true;
+    const uint32_t done = box(q) + 16;
+    if (int32_t(reg(done) - n) > 0) return true;
     const uint32_t from = clock_now();
     uint32_t waited = 0;
-    while (int32_t(reg(box(c) + 16) - n) <= 0)
+    while (int32_t(reg(done) - n) <= 0)
         if ((waited = clock_now() - from) > kPatience) {
             (c == kVerb ? g_report.reverb : g_report.second) = false, g_report.silent = c + 1;
             hold(c == kVerb ? 0 : 1);
@@ -185,7 +197,7 @@ void submit(ChipQueue &q) {
     else if (c == kDub) dub_run(*static_cast<DubSums *>(q.sums), q.ring, static_cast<DubSums *>(q.sums)->params[slot], in, out);
     else blur_run(*static_cast<BlurSums *>(q.sums), q.ring, in, out);
 }
-bool finished(int, uint32_t) { return true; }
+bool finished(const ChipQueue &, uint32_t) { return true; }
 #endif
 
 // The samples at `at` in a queue: where to write them, and those that come out with them (late_slots before).
@@ -193,7 +205,7 @@ inline int32_t *going_in(ChipQueue &q, uint32_t at) { return q.in + (at / kSlot 
 const int32_t *coming_out(const ChipQueue &q, uint32_t at) {
     const int c = q.client;
     const uint32_t slot = at / kSlot;
-    if (slot < late_slots(c) || !finished(c, slot - late_slots(c))) {
+    if (slot < q.from + late_slots(c) || !finished(q, slot - late_slots(c))) {
         for (int32_t &x : g_scratch) x = 0;
         return g_scratch;
     }
@@ -215,9 +227,14 @@ float curve(int i) {                                     // DUB's tape: 8 dB of 
 
 bool ChipQueue::init(int which) {
     client = which;
+    set = g_queue[0][which] ? 1 : 0;                      // (the first song's, then the other's; a PC: as many as asked)
     const uint32_t words = kSlots * kSlot * wide(client);
     in = room(words), out = room(words), ring = client == kDub ? room(2 * 65537) : client >= kBlur0 ? room(16384) : nullptr;
-    g_queue[client] = this;
+    g_queue[set][client] = this;
+#ifdef __TMS320C6X__
+    if (!g_tape) g_tape = room(kCurveWords + chips::kSets * kTapeWords);
+    if (!g_tape) return false;
+#endif
 #ifndef __TMS320C6X__
     if (client == kVerb) {
         ReverbSums *const s = new ReverbSums;
@@ -230,6 +247,14 @@ bool ChipQueue::init(int which) {
     for (int i = 0; i <= 256; i++) g_curve[i] = int32_t(curve(i) * kOne);
 #endif
     return in && out && (ring || client == kVerb);
+}
+
+// The next slots asked for are the first: nothing of what came out before is heard, `at` the client's own place moved there.
+// True: the chip has done all it was asked, its memory may be written.
+bool ChipQueue::again(uint32_t *at) {
+    const bool still = !chips::awake() || asked == 0 || finished(*this, asked - 1);
+    from = asked, *at = asked * kSlot;
+    return still;
 }
 
 // ---- The reverb. ----
@@ -293,20 +318,23 @@ void ReverbSums::run(const int32_t *in, int32_t *out, uint32_t n) {
 constexpr float kReverbLevel = 3.1f;
 
 bool ChipReverb::init() { return queue_.init(kVerb); }
-void ChipReverb::set(float decay_s, float damping) {
 #ifdef __TMS320C6X__
+void set_reverb(const ChipQueue &queue_, float decay_s, float damping) {
     ReverbSums s;
     s.set(decay_s, damping);
-    reg(kData[0] + 20) = s.damp;
+    const uint32_t at_box = box(queue_);
+    reg(at_box + 20) = s.damp;
     for (uint32_t j = 0, at = kLines; j < uint32_t(kReverbLines); j++) {
-        reg(kData[0] + 0x40 + 8 * j) = 4 * (at + kLength[j]) | 4 * at << 16;
-        reg(kData[0] + 0x44 + 8 * j) = s.gain[j];
+        half(at_box + 0x24 + 6 * j) = uint16_t(4 * (at + kLength[j]));
+        half(at_box + 0x26 + 6 * j) = uint16_t(4 * at);
+        half(at_box + 0x28 + 6 * j) = uint16_t(s.gain[j]);
         at += kLength[j] + 1u;
     }
-#else
-    static_cast<ReverbSums *>(queue_.sums)->set(decay_s, damping);
-#endif
 }
+void ChipReverb::set(float decay_s, float damping) { set_reverb(queue_, decay_s, damping); }
+#else
+void ChipReverb::set(float decay_s, float damping) { static_cast<ReverbSums *>(queue_.sums)->set(decay_s, damping); }
+#endif
 void ChipReverb::process(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t frames, float wet) {
     for (uint32_t h = frames / 2; h > 0;) {
         const uint32_t room = kSlot - at_ % kSlot, n = h < room ? h : room;
@@ -316,6 +344,19 @@ void ChipReverb::process(const float *in_l, const float *in_r, float *out_l, flo
         if (at_ % kSlot == 0) submit(queue_);
         in_l += 2 * n, in_r += 2 * n, out_l += 2 * n, out_r += 2 * n, h -= n;
     }
+}
+
+void ChipReverb::rinse() {
+    if (!queue_.again(&at_)) return;
+    was_[0] = was_[1] = 0.0f;
+#ifdef __TMS320C6X__
+    if (!chips::reverb_ok()) return;
+    for (uint32_t i = 0; i < 65536; i += 4) reg(kVerbRing[queue_.set] + i) = 0;
+    for (uint32_t j = 0; j < 4 * uint32_t(kReverbLines); j += 4) reg(box(queue_) + 0x84 + j) = 0;
+#else
+    ReverbSums &s = *static_cast<ReverbSums *>(queue_.sums);
+    __builtin_memset(s.ring, 0, 4 * kRing), __builtin_memset(s.y, 0, sizeof s.y);
+#endif
 }
 
 bool SlowReverb::init() {
@@ -405,11 +446,28 @@ void ChipDub::ask() {
     const uint32_t slot = queue_.asked % kSlots;
     for (uint32_t i = 0; i < 7; i++)
 #ifdef __TMS320C6X__
-        reg(kData[1] + 0x100 + 32 * slot + 4 * i) = p[i];
+        reg(kData[1] + 0x108 + 112 * uint32_t(queue_.set) + 28 * (slot & 3) + 4 * i) = p[i];   // (never more than two waiting)
 #else
         static_cast<DubSums *>(queue_.sums)->params[slot][i] = p[i];
 #endif
     submit(queue_);
+}
+
+void ChipDub::rinse() {
+    if (!queue_.again(&at_)) return;
+    tail_ = since_ = 0, choice_ = -1, awake_ = false, dub_ = 0.0f, time_ = -1.0f, lateness_ = 0.0f;
+    for (int k = 0; k < 2; k++) low_[0][k] = low_[1][k] = was_[k] = held_[k] = 0.0f;
+    __builtin_memset(queue_.ring, 0, 4 * 2 * 65537);
+#ifdef __TMS320C6X__
+    if (!chips::second_ok()) return;
+    write_back(queue_.ring, 2 * 65537);
+    int32_t *const tape = g_tape + kCurveWords + uint32_t(queue_.set) * kTapeWords;
+    __builtin_memset(tape, 0, 4 * kTapeWords), write_back(tape, kTapeWords);
+    for (uint32_t i = 0; i < 16; i += 4) reg(box(queue_) + 0x20 + i) = 0;
+#else
+    DubSums &s = *static_cast<DubSums *>(queue_.sums);
+    __builtin_memset(s.tape, 0, sizeof s.tape), __builtin_memset(s.y, 0, sizeof s.y);
+#endif
 }
 
 // ---- FLOU. ----
@@ -424,6 +482,18 @@ void ChipBlur::process(const float *in, float *out, uint32_t n) {
         if (at_ % kSlot == 0) submit(queue_);
         in += m, out += m, n -= m;
     }
+}
+
+void ChipBlur::rinse() {
+    if (!queue_.again(&at_)) return;
+    __builtin_memset(queue_.ring, 0, 65536);
+#ifdef __TMS320C6X__
+    if (!chips::second_ok()) return;
+    write_back(queue_.ring, 16384);
+    reg(box(queue_) + 24) = 0;
+#else
+    static_cast<BlurSums *>(queue_.sums)->low = 0;
+#endif
 }
 
 // ---- The chips. ----
@@ -462,27 +532,29 @@ bool start() {
     if (!hold(0) || !hold(1)) return no(3);               // (before the shared RAM is tried: one left running may write there)
     // The shared RAM: on since the reset (PSC1 31) and answering, or neither chip is used.
     if ((reg(kPsc1 + 0x800 + 4 * 31) & 0x3F) != 3) return no(4);
-    for (uint32_t i = 0; i < 0x18000; i += 0x7FFC) reg(kTape + i) = ~i;
-    for (uint32_t i = 0; i < 0x18000; i += 0x7FFC) if (reg(kTape + i) != ~i) return no(5);
+    for (uint32_t i = 0; i < 0x20000; i += 0x7FFC) reg(kShared + i) = ~i;
+    for (uint32_t i = 0; i < 0x20000; i += 0x7FFC) if (reg(kShared + i) != ~i) return no(5);
     // Their programs, their own memory clear, the rings.
     for (uint32_t i = 0; i < sizeof chip_reverb_code / 4; i++) reg(kCode[0] + 4 * i) = chip_reverb_code[i];
     for (uint32_t i = 0; i < sizeof chip_dub_flou_code / 4; i++) reg(kCode[1] + 4 * i) = chip_dub_flou_code[i];
     for (uint32_t i = 0; i < 512; i += 4) reg(kData[0] + i) = 0, reg(kData[1] + i) = 0;
-    for (uint32_t i = 0; i < 65536; i += 4) reg(kVerbRing + i) = 0;
-    for (uint32_t i = 0; i < 4104; i += 4) reg(kTape + i) = 0;
-    for (int i = 0; i <= 256; i++) reg(kCurve + 4 * uint32_t(i)) = uint32_t(int32_t(curve(i) * kOne));
-    for (int c = 0; c < kClients; c++) {
-        ChipQueue &q = *g_queue[c];
-        const uint32_t bytes = 4 * kSlots * kSlot * wide(c);
-        cache(kWriteBack, q.in, bytes), cache(kWriteBack, q.out, bytes);
-        reg(box(c) + 4) = uint32_t(q.in), reg(box(c) + 8) = uint32_t(q.out);
-        const int32_t *const ring = q.ring;
-        const uint32_t size = c == kDub ? 4 * 2 * 65537 : 65536;
-        for (uint32_t at = 0; ring && at < size; at += 65536) cache(kWriteBack, ring + at / 4, size - at < 65536 ? size - at : 65536);
-        reg(box(c) + 12) = ring ? uint32_t(ring) : kVerbRing;
+    for (uint32_t i = 0; i < 0x20000; i += 4) reg(kShared + i) = 0;
+    __builtin_memset(g_tape, 0, 4 * (kCurveWords + kSets * kTapeWords));
+    for (int i = 0; i <= 256; i++) g_tape[i] = int32_t(curve(i) * kOne);
+    write_back(g_tape, kCurveWords + kSets * kTapeWords);
+    for (uint32_t d = 0; d < kSets; d++) {
+        for (int c = 0; c < kClients; c++) {
+            if (!g_queue[d][c]) continue;                // (one groove only: the other's boxes ask for nothing)
+            ChipQueue &q = *g_queue[d][c];
+            const uint32_t words = kSlots * kSlot * wide(c), at = box(q);
+            write_back(q.in, words), write_back(q.out, words);
+            if (q.ring) write_back(q.ring, c == kDub ? 2 * 65537 : 16384);
+            reg(at + 4) = uint32_t(q.in), reg(at + 8) = uint32_t(q.out);
+            reg(at + 12) = q.ring ? uint32_t(q.ring) : kVerbRing[d];
+        }
+        reg(box(int(d), kDub) + 20) = uint32_t(g_tape), reg(box(int(d), kDub) + 24) = uint32_t(g_tape + kCurveWords + d * kTapeWords);
+        if (g_queue[d][kVerb]) set_reverb(*g_queue[d][kVerb], 2.2f, 0.45f);
     }
-    reg(kData[1] + 20) = kCurve, reg(kData[1] + 24) = kTape;
-    ChipReverb().set(2.2f, 0.45f);
     reg(kControl[0]) = 3, reg(kControl[1]) = 3;
     // Tried: a click through the reverb and the first FLOU, their answers against the sums done here.
     g_report.reverb = g_report.second = true;
@@ -491,44 +563,53 @@ bool start() {
     if (!sums.ring) return no(6);
     for (uint32_t i = 0; i < kRing; i++) sums.ring[i] = 0;
     sums.set(2.2f, 0.45f);
-    for (uint32_t k = 0; k < 2 * kSlots; k++) {
-        int32_t *const in = g_queue[kVerb]->in + k % kSlots * 2 * kSlot, heard[2 * kSlot] = {};
-        const int32_t *const out = g_queue[kVerb]->out + k % kSlots * 2 * kSlot;
-        for (uint32_t i = 0; i < 2 * kSlot; i++) in[i] = k == 0 && i < 2 ? 1 << 21 : 0;
+    for (uint32_t k = 0; k < kSlots + 4 && g_report.reverb; k++) {
+        int32_t in[2 * kSlot] = {}, heard[2 * kSlot] = {};
+        if (k == 0) in[0] = in[1] = 1 << 21;
         sums.run(in, heard, kSlot);
-        submit(*g_queue[kVerb]);
-        if (!finished(kVerb, k)) break;
-        cache(kDrop, out, 8 * kSlot);
-        for (uint32_t i = 0; i < 2 * kSlot; i++) if (out[i] != heard[i]) g_report.reverb = false;
+        for (auto &set : g_queue) if (ChipQueue *const q = set[kVerb]) {
+            __builtin_memcpy(q->in + k % kSlots * 2 * kSlot, in, sizeof in);
+            submit(*q);
+        }
+        for (auto &set : g_queue) if (ChipQueue *const q = set[kVerb]) {
+            const int32_t *const out = q->out + k % kSlots * 2 * kSlot;
+            if (!finished(*q, k)) break;
+            cache(kDrop, out, 8 * kSlot);
+            for (uint32_t i = 0; i < 2 * kSlot; i++) if (out[i] != heard[i]) g_report.reverb = false;
+        }
     }
     delete[] sums.ring;
     // (FLOU's first all-pass: a click comes straight through four of them, 0.62109375 to the 4th of it, and nothing after it yet)
-    int32_t *const in = g_queue[kBlur0]->in;
-    const int32_t *const out = g_queue[kBlur0]->out;
-    in[0] = 1 << 21;
-    submit(*g_queue[kBlur0]);
     int32_t through = 1 << 21;
     for (int i = 0; i < 4; i++) through = 0 - part(through);
-    if (finished(kBlur0, 0)) {
-        cache(kDrop, out, 4 * kSlot);
-        if (out[0] != through) g_report.second = false;
-        for (uint32_t i = 1; i < kSlot; i++) if (out[i] > 16 || out[i] < -16) g_report.second = false;
+    for (auto &set : g_queue) if (ChipQueue *const q = set[kBlur0]) {
+        q->in[0] = 1 << 21;
+        submit(*q);
+        if (!finished(*q, 0)) break;
+        cache(kDrop, q->out, 4 * kSlot);
+        if (q->out[0] != through) g_report.second = false;
+        for (uint32_t i = 1; i < kSlot; i++) if (q->out[i] > 16 || q->out[i] < -16) g_report.second = false;
     }
     // The click taken out again: as if nothing had been played.
     if (!hold(0) || !hold(1)) return no(7);
     if (!g_report.reverb || !g_report.second) g_report.failed = 8 + (g_report.reverb ? 0 : 1) + (g_report.second ? 0 : 2);   // 9 the reverb's answer, 10 FLOU's, 11 both
     g_report.silent = 0;
-    if (g_report.reverb) for (uint32_t i = 0; i < 65536; i += 4) reg(kVerbRing + i) = 0;
-    for (int j = 0; j < kReverbLines; j++) reg(kData[0] + 0xC0 + 4 * uint32_t(j)) = 0;
-    for (uint32_t i = 24; i < 36; i += 4) reg(kData[0] + i) = 0;      // (its place in the ring, its slow movement)
-    cache(kDrop, g_queue[kBlur0]->ring, 65536);
-    for (uint32_t i = 0; i < 16384; i++) g_queue[kBlur0]->ring[i] = 0;
-    cache(kWriteBack, g_queue[kBlur0]->ring, 65536);
-    reg(box(kBlur0) + 24) = 0;
-    for (int c = 0; c < kClients; c++) {
-        ChipQueue &q = *g_queue[c];
-        q.asked = 0, reg(box(c)) = 0, reg(box(c) + 16) = 0;
-        for (uint32_t i = 0; i < kSlots * kSlot * wide(c); i++) q.in[i] = 0;
+    if (g_report.reverb) for (uint32_t i = 0; i < 0x20000; i += 4) reg(kShared + i) = 0;
+    for (uint32_t d = 0; d < kSets; d++) {
+        const uint32_t verb = box(int(d), kVerb);
+        for (uint32_t j = 0; j < 4 * uint32_t(kReverbLines); j += 4) reg(verb + 0x84 + j) = 0;
+        for (uint32_t i = 24; i < 36; i += 4) reg(verb + i) = 0;      // (its place in the ring, its slow movement)
+        for (int c = 0; c < kClients; c++) {
+            if (!g_queue[d][c]) continue;
+            ChipQueue &q = *g_queue[d][c];
+            q.asked = q.from = 0, reg(box(q)) = 0, reg(box(q) + 16) = 0;
+            __builtin_memset(q.in, 0, 4 * kSlots * kSlot * wide(c));
+            if (c != kBlur0) continue;
+            cache(kDrop, q.ring, 65536);
+            __builtin_memset(q.ring, 0, 65536);
+            write_back(q.ring, 16384);
+            reg(box(q) + 24) = 0;
+        }
     }
     g_report.waits = g_report.longest = 0;
     if (g_report.reverb) reg(kControl[0]) = 3;
@@ -538,7 +619,7 @@ bool start() {
 }
 #else
 void stop() { g_awake = false; }
-bool start() { g_report = {true, true, 0, 0, 0, 0}, g_awake = true; return true; }
+bool start() { g_report = {true, true, 0, 0, 0, 0}; g_awake = true; return true; }
 #endif
 
 }  // namespace chips

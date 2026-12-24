@@ -14,7 +14,7 @@
 namespace easydaw {
 namespace chips {
 
-constexpr uint32_t kSlots = 8, kSlot = 64, kLate = 2 * kSlot, kBlurLate = 4 * kSlot;   // 5.3 and 10.7 ms
+constexpr uint32_t kSlots = 8, kSlot = 64, kLate = 2 * kSlot, kBlurLate = 4 * kSlot, kSets = 2;   // 5.3 and 10.7 ms
 
 // (Once the app is open and silent: app.cpp, wake_chips.) The programs in place and started, then each tried on a click and its answer compared with the same sums done here.
 bool start();
@@ -35,9 +35,10 @@ void give_up();
 struct ChipQueue {
     int32_t *in = nullptr, *out = nullptr, *ring = nullptr;   // (ring: the effect's own memory, but the reverb's: on the chip)
     void *sums = nullptr;                                // (a PC: the same sums' state)
-    uint32_t asked = 0;
-    int client = 0;
+    uint32_t asked = 0, from = 0;                        // (from: the first slot since it was rinsed)
+    int client = 0, set = 0;                             // (set: which song's, chips.cpp)
     bool init(int which);
+    bool again(uint32_t *at);
 };
 
 // The song's reverb, richer than Enaga's (HalfReverb): 16 lines, left and right apart, half the lines moving slowly.
@@ -55,6 +56,7 @@ public:
     void set(float decay_s, float damping);
     // Adds wet x the reverb of in to out (frames even, up to kRenderFrames).
     void process(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t frames, float wet);
+    void rinse();                                        // what it holds, gone (Groove::rinse: nobody hears it)
 private:
     ChipQueue queue_;
     uint32_t at_ = 0;
@@ -82,6 +84,7 @@ class ChipDub {
 public:
     bool init();
     void process(float *left, float *right, uint32_t frames, int choice, float beat);
+    void rinse();
 private:
     ChipQueue queue_;
     void ask();                                          // a slot is full
@@ -96,6 +99,7 @@ class ChipBlur {
 public:
     bool init(int slot);
     void process(const float *in, float *out, uint32_t n);   // adds; n samples at 24 kHz
+    void rinse();
 private:
     ChipQueue queue_;
     uint32_t at_ = 0;

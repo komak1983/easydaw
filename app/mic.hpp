@@ -16,6 +16,7 @@
 #include <stdint.h>
 
 #include "block.hpp"
+#include "loops.h"
 
 namespace easydaw {
 
@@ -59,9 +60,10 @@ public:
         const int32_t *const ring[2] = {reinterpret_cast<const int32_t *>(a), reinterpret_cast<const int32_t *>(b)};
         if (!same(in, ring[0], ring[1])) { ring_.stop(); return in; }
         uint32_t from = ring_.next((in_a ? at - a : at - b + kBytes) / 8);
-        for (uint32_t i = 0; i < kHalfFrames; i++, from = (from + 1) % MicRing::kFrames) {
-            const int32_t *const x = ring[from / kHalfFrames] + 2 * (from % kHalfFrames);
-            out_[2 * i] = float(x[left_]) * kScale, out_[2 * i + 1] = float(x[right_]) * kScale;
+        for (uint32_t i = 0; i < kHalfFrames;) {       // (the end of one buffer, then the start of the other)
+            const uint32_t at = from % kHalfFrames, n = kHalfFrames - at < kHalfFrames - i ? kHalfFrames - at : kHalfFrames - i;
+            easydaw_mic_words(ring[from / kHalfFrames] + 2 * at, out_ + 2 * i, n, left_, right_, kScale);
+            i += n, from = (from + n) % MicRing::kFrames;
         }
         return out_;
 #else

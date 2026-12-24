@@ -282,6 +282,14 @@ uint32_t easydaw_tape_hiss(float *l, float *r, uint32_t n, uint32_t seed, float 
 void easydaw_one_pole(float *x, uint32_t n, float *y, float a);
 void easydaw_one_pole_to(const float *in, float *out, uint32_t n, float *y, float a);
 
+// What runs at every job, whatever plays: the microphone's sides as one, its rumble cut (z: its memories), the furthest from 0; the
+// input's words into frames; left and right into frames, soft clipped.
+void easydaw_mono_in(const float *in, float *one, uint32_t n);
+void easydaw_rumble(float *x, uint32_t n, float *z);
+float easydaw_furthest(const float *x, uint32_t n);
+void easydaw_mic_words(const int32_t *x, float *out, uint32_t n, int32_t l, int32_t r, float scale);
+void easydaw_sound_out(const float *left, const float *right, float *out, uint32_t n);
+
 #ifdef __cplusplus
 }
 #endif

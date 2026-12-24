@@ -489,7 +489,8 @@ public:
         const int last = load_last_slot();
         if (last < 0) save_last_slot(0);               // the first time: song 1, empty
         bool play = false;                             // (MODE SIMPLE when the power went: again)
-        const int simple_last = load_simple(&play);
+        const int simple_last = load_simple(&play, simple_icon_);
+        for (uint8_t &i : simple_icon_) i = i < kFavourites ? i : 0;
         open_slot(play ? kSlots + simple_last : last < 0 ? 0 : last, last < 0);
         mode_ = kPlaying;                              // the song: TRK 1, the drums (F7 only opens when touched)
         track_ = kDrums;
@@ -660,6 +661,7 @@ public:
         shapes_.close();
         keeper_.forget();                      // (the last song's sounds: on the card already, or the card refused them)
         set_slot(to);
+        groove_.set_quick(simple() ? 2.0f : 1.0f);
         stems_.close();
         for (int r = 0; r < kRows; r++) {
             groove_.set_sample_length(r, 0);   // silent while its frames change
@@ -739,7 +741,7 @@ public:
                 for (int t = 0; t < kTrackCount; t++)          // a new song: every setting as made now (blank() is an old song's)
                     for (int r = 0; r < kRows; r++)
                         for (int p = 0; p < kParamCount; p++) groove_.set_param(t, r, p, kParamStart[t][p]);
-                if (simple()) groove_.set_echo_time(kSimpleEcho);
+                if (simple()) { groove_.set_echo_time(kSimpleEcho); for (int t = 0; t < kTrackCount; t++) simple_follow(t); }
                 groove_.save_to(saved_, tempo_);       // nothing to keep until it changes
             }
         }
@@ -809,7 +811,7 @@ public:
     }
 
     // The songs' screen (F3): STEP n goes to song n, after keeping the one playing.
-    static void keep_last(int to) { if (to >= kSlots) save_simple(true, to - kSlots); else save_last_slot(to); }
+    void keep_last(int to) { if (to >= kSlots) save_simple(true, to - kSlots, simple_icon_); else save_last_slot(to); }
 #include "simple.inc"
     void open_songs() {
         for (int i = 0; i < kSlots; i++) has_song_[i] = slot_has_song(i, kSongFile), render_pending();   // (a look at the card each: the sound goes on between two)
@@ -6837,7 +6839,7 @@ public:
         ahead_.end();
         render_spare();
     }
-    // Every job filed is computed: the tracks nobody touches, two jobs ahead (Groove::work_ahead), until a job is filed.
+    // Every job filed is computed: the tracks nobody touches, jobs ahead (Groove::work_ahead), until a job is filed.
     void render_spare() {
         for (bool more = true; more && ahead_.take_spare();) {
             const uint32_t from = cycles_now(), audio_from = ahead_.audio_spent();
@@ -6871,7 +6873,7 @@ public:
         const float *const in = job.in;
         float *const out = job.out;
         if (part == 0) {
-            for (uint32_t i = 0; i < frames; i++) left[i] = right[i] = 0.0f;
+            enaga_clear(left, int(frames)), enaga_clear(right, int(frames));
             recorder_.process(in, frames);
             // (what is played along to is heard after the clock: the ring, the steps' lead, and 5 blocks for the input and
             // output buffers and the LOOPER's own start: measured from the input to the loop's return, to 2 samples)
@@ -6890,10 +6892,7 @@ public:
         }
         if (chanson_on_) chanson_player_.render_add(left, right, int(frames), chanson_player_.rate_for(0.0f), 0.8f, 0.8f);
         if (preview_on_) preview_player_.render_add(left, right, int(frames), preview_player_.rate_for(0.0f), 0.7f, 0.7f);   // F4: a recording heard
-        for (uint32_t i = 0; i < frames; i++) {
-            out[2 * i] = enaga::dsp::soft_clip(left[i]);
-            out[2 * i + 1] = enaga::dsp::soft_clip(right[i]);
-        }
+        easydaw_sound_out(left, right, out, frames);   // (loops.ti.c)
         if (export_state_ == 1) {                    // the WAV export: what comes out, as 16-bit
             int16_t pcm[2 * kJobFrames];
             const uint32_t n = frames < kJobFrames ? frames : kJobFrames;
@@ -6986,7 +6985,7 @@ private:
         return false;
     }
     // The small files a turn of a knob changes (icons, names, CHANSON's recording): at once stopped, else at STOP.
-    enum : uint8_t { kSmallFavourites = 1, kSmallNames = 2, kSmallLiveIcons = 4, kSmallChanson = 8, kSmallBand = 16, kSmallClock = 32, kSmallStems = 64 };
+    enum : uint8_t { kSmallFavourites = 1, kSmallNames = 2, kSmallLiveIcons = 4, kSmallChanson = 8, kSmallBand = 16, kSmallClock = 32, kSmallStems = 64, kSmallSimple = 128 };
     void keep_small(uint8_t which) {
         small_ |= which;
         if (!song_clock_.running()) flush_small();
@@ -6995,6 +6994,7 @@ private:
         const uint8_t now = small_;
         small_ = 0;
         if (now & kSmallFavourites) save_favourites(favourite_);
+        if (now & kSmallSimple) save_simple(true, slot() - kSlots, simple_icon_);
         if (now & kSmallBand) save_band(band_);
         if (now & kSmallClock) save_clock_ms(clock_ms_);
         if (now & kSmallNames) live_names_save(live_names_, sizeof live_names_);

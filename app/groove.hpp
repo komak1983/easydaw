@@ -1455,6 +1455,7 @@ public:
     uint32_t stems_late() const { return stems_late_; }   // times a stem fell silent, the card late
     uint32_t longest_stem(float tempo) const;          // of those with a note in a block that is on, in frames at that tempo
     void lay_stem(int row);                            // that pad's only note: step 1, in every block that is on
+    void set_quick(float times) { quick_ = times; }     // HACHE, DUB, TRITURE that many times faster than the clock (MODE SIMPLE: 2, its clock at half the tempo shown)
     void set_outside(bool on) { outside_ = on; }       // (another machine's clock: its tempo, a little shaky, followed slowly)
     void clear_stem(int row) { set_stem(row, StemSound()); }
     bool stem(int row) const { return stem_[row].frames > 0; }
@@ -1970,7 +1971,7 @@ public:
     void render(const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right, uint32_t frames);
     // The same a part at a time, 0 to kRenderParts - 1, all given the same (app/ahead.hpp: a job left and taken up again).
     static constexpr int kRenderParts = kTrackCount + 3;
-    static constexpr uint32_t kLeadJobs = 3, kStepsLate = kLeadJobs * kJobFrames;   // the steps, sequenced that long before they are heard
+    static constexpr uint32_t kLeadJobs = 5, kStepsLate = kLeadJobs * kJobFrames;   // the steps, sequenced that long before they are heard
     void render_part(int part, const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right, uint32_t frames);
     // The clock as it was when the block was filed (app/ahead.hpp: the sound is computed a little later), for
     // render() to read instead of the clock now; null: the clock now.
@@ -2011,12 +2012,12 @@ private:
     };
     FiledNote filed_[kFiledNotes];
     int filed_count_ = 0;
-    uint32_t filing_at_ = 0, halves_ = 0, part_from_ = 0;   // (halves_: 64s sequenced so far; part_from_: where the part being mixed starts)
+    uint32_t filing_at_ = 0, halves_ = 4 * (kLeadJobs + 1) * (kJobFrames / kHalfFrames), part_from_ = 0;   // (halves_: 64s sequenced so far, from a whole number of rings, so that playing_ never goes under 0; part_from_: where the part being mixed starts)
     bool filing_ = false;
     void play_filed(int track, uint32_t at);
     bool has_filed(int track, uint32_t at) const;
     // The two chains (simon, 22 Dec: the track open and the master first, the others in the time left, "lazy"). The steps
-    // are sequenced kLeadJobs jobs before they are heard: a track nobody touches computes two jobs at once (half the code and
+    // are sequenced kLeadJobs jobs before they are heard: a track nobody touches computes two jobs at once, twice in a row (a quarter of the code and
     // data read again: the cache), well before they are due (work_ahead), into a ring of kRingJobs jobs; the track open, or one
     // played a moment ago, its job when it is due, its pads as quick as ever. One not ready in time: the same.
     static constexpr uint32_t kJobHalves = kJobFrames / kHalfFrames, kRingJobs = kLeadJobs + 1;
@@ -2025,6 +2026,18 @@ private:
     volatile int live_track_ = kDrums;
     uint32_t playing_ = 0;                             // the first 64 frames of the job heard
     uint32_t done_[kTrackCount] = {};                  // each track, computed up to there
+    // A track that ducks, computed before the drums are: its sound up to POMPE, and what its end needs, for each 64 frames that begin a piece.
+    static constexpr uint32_t kHalves = kRingJobs * kJobHalves;
+    struct Tail { float l, r, send, verb, trem, trem_step, beat; uint32_t frames; int slot; };   // (its gains, TREMOLO, the beat there; slot: mix_gain_'s)
+    uint32_t owed_[kTrackCount] = {};                  // (in the mix up to there: done_, but for such a track)
+    bool holding_ = false;
+    uint32_t part_at_ = 0;
+    float *out_l_ = nullptr, *out_r_ = nullptr;        // (the mix the track being computed goes to)
+    float held_[kTrackCount - 1][kRingJobs * kJobFrames];
+    Tail tails_[kTrackCount - 1][kHalves] = {};
+    void end_track(int t, float *mono, uint32_t from, uint32_t n, const Tail &tail);
+    void mix_tail(int t, float *mono, uint32_t from, uint32_t n, const Tail &tail);
+    void finish(int t, uint32_t to);
     int touched_[kTrackCount] = {};
     static constexpr int kLateMidi = 64;
     FiledNote midi_late_[kLateMidi];                   // MIDI OUT's notes of the tracks ahead, sent in their job
@@ -2069,7 +2082,7 @@ private:
     void take_meters(int track, float *l, float *r) { *l = meter_[track], *r = meter_r_[track]; meter_[track] = 0.0f; meter_r_[track] = 0.0f; }
   private:
     float mod_of(int track, int i, int step) const { return float(synth_at(track, 0, kSoundSettings + i, step)) * (1.0f / float(kSoundMax)); }
-    void mix_bass(int track, float *left, float *right, uint32_t from, uint32_t n);
+    void mix_bass(int track, uint32_t from, uint32_t n);
     void start_voice(int track, int row, float velocity, int step);
     struct Stem {
         volatile uint32_t frames = 0;                  // (first: read at +4, GCC bumped the address twice, tools/build.py)
@@ -2127,8 +2140,8 @@ private:
     void smooth_gain(int track, uint32_t frames);
     float gain_l_[kTrackCount] = {}, gain_r_[kTrackCount] = {};   // (audio context) each track's, gliding (no click)
     uint32_t gains_set_ = 0;                           // (a bit a track)
-    void mix_voice(int track, float *left, float *right, uint32_t from, uint32_t n);
-    void mix_keys(int t, float *left, float *right, uint32_t from, uint32_t n);
+    void mix_voice(int track, uint32_t from, uint32_t n);
+    void mix_keys(int t, uint32_t from, uint32_t n);
     void add_under(const float *one, float *mono, uint32_t n, int m, int row, float from, float to, bool half = false);   // SUB
     int32_t gate_frames(int track, int step, int row = 0, int page = kAnyPage) const;   // a step's note length, in frames
     float step_frames(int track, int row) const;      // a row's step, in frames
@@ -2290,7 +2303,6 @@ private:
                  kFxComp = 128, kFxAll = 255 };
     void bass_wah(int track, float *mono, uint32_t n, bool half);   // (strip_sound's WAH)
     void strip_sound(int track, float *mono, uint32_t n, float *right = nullptr, int parts = kFxAll, bool half = false);   // right: the drums' kit, its right side
-    void track_fx(int t, float *mono, uint32_t n);
     // track_fx in two: the first effects (CRUNCH ECRASE FLANGER/WAH FILTRE: half = at 24 kHz, on a track made there,
     // before it is brought to 48), then the rest at 48 (DISTO RADIO POMPE/HACHE GRAVE/AIGU LOFI COMPRESSE).
     void track_fx_early(int t, float *mono, uint32_t n, bool half);
@@ -2597,6 +2609,7 @@ private:
     float chop_boost_[kTrackCount] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};   // HACHE: its level brought back up (1: none)
     bool chopping(int track) const { return chop_gain_[track] != 0.0f || chop_boost_[track] != 1.0f; }
     bool chop_rise_[kTrackCount] = {};               // (rising: a length just began)
+    float quick_ = 1.0f;                               // (set_quick)
     float beat_block_ = 0.0f, beat_now_ = 0.0f, beat_step_ = 0.0f;   // the song's beat at the block sequenced, at this part's, a frame's worth
     uint32_t track_hits_[kTrackCount] = {};           // notes started on the drums and voices (ENV FILTRE)
     float note_hz_[kMelodicCount] = {}, turn_[kMelodicCount] = {};   // (turn_: common_turn's, for the notes of turn_seen_)

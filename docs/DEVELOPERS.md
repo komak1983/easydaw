@@ -421,7 +421,9 @@ DSP getting in each other's way in the main RAM.
 - **A write has landed when a read after it comes back**: the program reads its last sample again before it says it is done.
 - **Multiplying**: 12 steps of shift and add, a value biased by 1 << 28 while it is shifted (there is no signed shift). A
   coefficient that is a sum of a few powers of two costs a third of it.
-- **The on-chip shared RAM** (128 KB at 0x80000000) is much quicker for them than the main one: the reverb's lines are there.
+- **The on-chip shared RAM** (128 KB at 0x80000000) is much quicker for them than the main one: the reverb's lines are there. Neither Enaga 1.0
+  nor its audio uses it while an app runs (only its switch to the original firmware does), and it is on from the reset (PSC1 31). Checked at the start; if
+  it doesn't answer, no chip is used. smpltrek-re's emulator only has it if the script maps it: `cpu.map(0x80000000, 0x20000, 7)`.
 - **The same sums in C**, bit for bit: the tests and the web page run them, and at the start the app compares a click through each
   program with them. 1,500 jobs compared in the emulator: the same. Put the program's whole state back to 0 after such a try.
 - **A chip that doesn't answer** within 3 ms is stopped and given up until the next start: the groove goes back to its own effects.

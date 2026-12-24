@@ -326,17 +326,17 @@ void MasterFx::process(float *left, float *right, uint32_t frames, float filter)
 }
 
 bool WideEcho::init() {
-    for (float *&l : line_) {
-        l = new float[kLine];
-        if (!l) return false;
+    for (int l = 0; l < kLines; l++) {
+        line_[l] = new float[size(l)];
+        if (!line_[l]) return false;
     }
     rinse();
     return true;
 }
 
 void WideEcho::rinse() {
-    for (float *l : line_) __builtin_memset(l, 0, kLine * sizeof(float));
-    __builtin_memset(ring_, 0, sizeof ring_), __builtin_memset(tone_, 0, sizeof tone_);
+    for (int l = 0; l < kLines; l++) __builtin_memset(line_[l], 0, size(l) * sizeof(float));
+    __builtin_memset(tone_, 0, sizeof tone_);
     now_ = -1.0f, low_[0] = low_[1] = was_l_ = was_r_ = 0.0f;
 }
 
@@ -362,7 +362,7 @@ void WideEcho::process(const float *in_l, const float *in_r, float *out_l, float
     static constexpr uint32_t kLength[2][3] = {{113, 199, 337}, {131, 223, 307}};
     for (int c = 0; c < 2; c++) {
         __builtin_memcpy(melt[c], x[c], h * sizeof(float));
-        for (int p = 0; p < 3; p++) easydaw_echo_diffuse(melt[c], ring_[c][p], ring_[c][p], kRing - 1, at_, kLength[c][p], h);
+        for (int p = 0; p < 3; p++) easydaw_echo_diffuse(melt[c], ring(c, p), ring(c, p), kRing - 1, at_, kLength[c][p], h);
     }
     // 0.47 of a repeat comes back, the side x -1.75 (ping-pong, wider), seeded by 0.25 of the mid; at each one 0.96 stays clean, 0.28 melts (0.96^2 + 0.28^2: 1)
     static const float kClean[4] = {0.47f * 0.96f, 0.25f, -1.75f, 0.0f}, kMelted[4] = {0.47f, 0.25f, -1.75f, 0.47f * 0.28f};

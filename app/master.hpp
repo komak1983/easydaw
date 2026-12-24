@@ -120,7 +120,9 @@ private:
     static constexpr int kLines = 4;
     static constexpr uint32_t kLine = 65536, kRing = 512;   // (2.73 s at 24 kHz, a half note at 60: 2^n, wraps with a mask)
     float *line_[kLines] = {};                         // clean mid and side, melted mid and side
-    float ring_[2][3][kRing] = {};                     // the diffusers
+    // The diffusers' rings, after the last line: 12 KB amid the engine's own data moved all that follows (docs/DEVELOPERS.md).
+    float *ring(int side, int p) const { return line_[kLines - 1] + kLine + uint32_t(side * 3 + p) * kRing; }
+    static constexpr uint32_t size(int l) { return l == kLines - 1 ? kLine + 6 * kRing : kLine; }
     uint32_t at_ = 0;
     float now_ = -1.0f, want_ = 12000.0f, tone_[kLines] = {}, low_[2] = {}, was_l_ = 0.0f, was_r_ = 0.0f;
 };

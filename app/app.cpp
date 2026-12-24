@@ -1394,7 +1394,7 @@ public:
         return t == 10 ? Groove::kPadVary : t == 6 ? Groove::kPadRobot : t == 7 ? Groove::kPadStutter : t == 11 ? int(Groove::kPadSlow) : -1;
     }
     int pad_strip(int t) const {                       // the pad held's own lane, else -1
-        const int kind = pad_kind(t), row = kind < 0 || step_held_ >= 0 ? -1 : pad_held_row();
+        const int kind = simple() ? -1 : pad_kind(t), row = kind < 0 || step_held_ >= 0 ? -1 : pad_held_row();   // (MODE SIMPLE: a knob is the whole track's, as for its drums)
         return row < 0 ? -1 : Groove::kPadOwn + row * 8 + kind;
     }
     int strip_k(int t) const { const int k = kit_k(t); return k >= 0 ? k : strip_own(t); }
@@ -5848,6 +5848,7 @@ public:
             fast_ = turn.by, full_ = turn.full;
             tempo_fast_ = fast_ >= 2 ? 2 : 1;
             simple_turn(encoder, delta);
+            log_simple(encoder, delta, turn);
             return;
         }
         const bool knob_test = mode_ == kHelp && (encoder < 4 || help_enc_);

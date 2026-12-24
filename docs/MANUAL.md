@@ -2,47 +2,49 @@
 
 **English** | [Français](MANUEL.md)
 
-The [README](../README.md) is enough to get started. Here is everything else, in the order the sound travels through the unit: first the **notes**, then the **instrument** that plays them, then the **track's effects**, then the **whole song**, and last the **songs** on the card. At the end, all the shortcuts, sorted by gesture.
+The [README](../README.md) is enough to get started. Here is everything else, laid out like the unit: in **layers**, from the bottom up. Each chapter answers one question.
 
 **Contents**
 
-1. [How it is organised: the stages](#1-how-it-is-organised-the-stages)
-2. [The 7 tracks](#2-the-7-tracks)
-3. [MIDI: the notes](#3-midi-the-notes)
-4. [SYNTH: the instrument](#4-synth-the-instrument)
-5. [TRACK: the track's effects](#5-track-the-tracks-effects)
-6. [GLOBAL: the whole song](#6-global-the-whole-song)
-7. [SONGS: the SD card](#7-songs-the-sd-card)
+- [The unit and its layers](#the-unit-and-its-layers): what is where?
+1. [NOTE](#1-note-playing): what is a note, and how do you play it?
+2. [SOUND](#2-sound-the-instrument): which sound plays the note?
+3. [SEQUENCE](#3-sequence-repeating): how do the notes repeat, bar after bar?
+4. [TRACK](#4-track-the-tracks-effects): what happens to the sound next?
+5. [GLOBAL](#5-global-the-whole-song): how do the 7 tracks and the blocks make a song?
+6. [SET](#6-set-songs-in-a-row): how do the songs follow one another?
+7. [SONGS](#7-songs-the-sd-card): where does my music go?
 8. [The shortcuts, sorted](#8-the-shortcuts-sorted)
 9. [Key by key](#9-key-by-key)
 
 ---
 
-## 1. How it is organised: the stages
+## The unit and its layers
 
-```
- NOTES (MIDI)  ->  INSTRUMENT (SYNTH)  ->  TRACK EFFECTS (TRACK)  ->  WHOLE SONG (GLOBAL)  ->  SD CARD (SONGS)
- one track         one track               one track                  F7                       F4
-```
+![The unit and its six layers, from the bottom up: NOTE, SOUND, SEQUENCE, TRACK, GLOBAL, SET; each one's keys have its colour](img/en/layers.png)
 
-- Each track has **3 menus**, one per stage: **MIDI**, **SYNTH**, **TRACK**. Touching the `TRK` of the track you are on opens its menus; touching it again goes from one to the next (MIDI, then SYNTH, then TRACK: from the darkest to the lightest). They reopen where you left them (same menu, same group). **Holding** a `TRK` closes the menus and shows that track's sequence.
+EasyDAW reads vertically. At the bottom, you play a **note** on a pad. Above it, a **sound** plays it. The `STEP` keys repeat it: that is the **sequence**. The sound goes through the effects of its **track**. The 7 tracks together make a song, in **GLOBAL**. At the very top, songs follow one another in a **set**. Each layer uses the ones below it.
+
+The words for time, from the shortest to the longest: a **step** (one `STEP`), a **bar** (16 steps), a **block** (1 to 4 bars), a **song** (up to 4 blocks), a **set** (songs in a row).
+
+### The menus and the knobs
+
+- Each track has **3 menus**, one per layer: **MIDI** (the note), **SYNTH** (the sound), **TRACK**. Touching the `TRK` of the track you are on opens its menus; touching it again goes from one to the next (MIDI, then SYNTH, then TRACK: from the darkest to the lightest). They reopen where you left them (same menu, same group). **Holding** a `TRK` closes the menus and shows that track's sequence.
 - **GLOBAL** (`F7`) sets the whole song; **SONGS** (`F4`) keeps the songs on the card.
 - In each menu, settings come **in fours**, on the 4 knobs A, B, C, D:
   - **pressing** A, B, C or D opens that group (the title says which, for example `DYNAMICS`, and that knob's letter is in a white square); pressing again closes it;
   - **holding** A, B, C or D puts that knob's setting back to its default (all 4: `CLR` held);
   - the same setting is **in the same place** on every track.
   - all of them go the same way: left **short, low, slow**; right **long, bright, fast**. An amount (`REVERB`, `CRUNCH`...): nothing on the left, full on the right.
-- You can tell the stage at a glance, lighter and lighter along the sound's path: **dark** knobs in MIDI (and for a note), **grey** in SYNTH, **white** in TRACK, **amplifier** knobs on a grille pattern in GLOBAL. Top left, the knob pressed and its group, for example `B - SPACE`; on the right, the icons of the three menus (note, wave, faders), in the order `TRK` opens them: the open one in white, the other two in grey (GLOBAL only has its own, the loudspeaker).
+- You can tell the layer at a glance, lighter and lighter along the sound's path: **dark** knobs in MIDI (and for a note), **grey** in SYNTH, **white** in TRACK, **amplifier** knobs on a grille pattern in GLOBAL. Top left, the knob pressed and its group, for example `B - SPACE`; on the right, the icons of the three menus (note, wave, faders), in the order `TRK` opens them: the open one in white, the other two in grey (GLOBAL only has its own, the loudspeaker).
 - **Effects in pictures**: each effect has a small icon next to its knob. When you turn it, a drawing takes the knob's place and shows what the effect does, then the knob comes back. For `SHAPE`, `PULSE WIDTH` and `SYNC`, the small icon is the wave itself, as it is set. Settings that go together are framed and share one drawing; for `MIDI ECHO` it stays in the place of the 4th knob; for `ARPEGGIO` it shows there for a moment.
 - At the top of the screen, next to the track's name, a **bar** shows its volume (the filled length, in grey) and the sound playing (the part that moves inside it); in `GLOBAL`, those of the whole song.
-- A setting acts only at its own stage: nothing hidden reaches into another one.
-- **Everything can be recorded** step by step (see [Recording movements](#recording-movements)), unless noted.
+- A setting acts only on its own layer: nothing hidden reaches into another one.
+- **Everything can be recorded** step by step (see [Recording what you play](#recording-what-you-play)), unless noted.
 
 Changing tracks keeps the menu and the group open. Settings with only a few choices (TYPE, CHOP, ARPEGGIO...) move by one choice per detent.
 
----
-
-## 2. The 7 tracks
+### The 7 tracks
 
 | Track | Colour | What it plays |
 |---|---|---|
@@ -58,54 +60,36 @@ The tracks have the colours of the rainbow; a muted track is white. The `TRK` pa
 
 ---
 
-## 3. MIDI: the notes
+## 1. NOTE: playing
 
-The first stage: which notes, when, how hard. Nothing here changes the sound itself.
+**What is a note, and how do you play it?** A note is a pad you hit. It has a pitch, a length, a velocity (how hard), and a moment when it starts.
 
-### Playing and placing notes
+<img src="img/en/layer-note.png" width="420" alt="The NOTE layer's keys: the 8 lower pads, OCTAVE − and +, and TRK for the MIDI menu">
+
+**Try it**: touch `TRK 3` (the piano), then play the 8 lower pads. Press `OCTAVE +` and play again. There are no wrong notes: the pads follow the song's scale.
+
+### Playing the pads
 
 - **The 8 lower pads** play the chosen track and respond to how hard you hit them (instruments: always in the scale, no wrong notes). A pad lights up brightly as its note starts and stays lit while it sounds. The black `OCTAVE − / +` keys change the pads' octave, on the track's screen and in `F8` (on the drums: see steps 17 to 64 of a stretched row).
-- **An open hi-hat played on its pad** rings over the sequence: the sequence's closed hats do not cut it, only a closed hat played on its pad does. Inside the sequence, each closed hat cuts the open one, as always (also for an open hat recorded with `REC`, from the next round on).
-- **The octave pages** (piano and pad sounds): `OCTAVE − / +` also changes the sequence's page. There are 5, one per octave; at the bottom right, the octave's number between the two keys that change it, and a small ladder, say which one is shown. All the pages play together, and you only edit the one you see. So a single row can hold a drone on one page and short notes two octaves higher, each with its own length and velocity.
-  - On the screen, a line above a step: another note, one page higher; two lines: two pages higher or more. Below, the same downwards. The lines show the nearest note.
-  - The 16 `STEP` keys: green = a note on this page, yellow = another octave also plays on this step, very dim yellow = a note, but on another page.
-  - `CLR` once clears the row on the page shown; `CLR` held, the whole bar, on every page (after a question).
-- **`◀ / ▶`** jump to the note before or after, in time: the row, the bar and the octave page follow (a chord: from the lowest to the highest; after the last one, the first). The chosen note is framed, its `STEP` blinks, and `A-D` set its pitch, length, velocity and nudge, written at the bottom. When stopped, you hear it. Another key or a pad lets go of it.
-- **`▲ / ▼`** choose the row (a sound, or a note) without playing. Touching a pad also chooses its row. **`STEP 1-16`** add or remove the row's note on that step.
+- **The scale** is chosen in `GLOBAL`, group A (`SCALE` and `NOTE`): it applies to every track. See [GLOBAL](#the-songs-settings).
 - **A pad held + `▲ / ▼`** moves its note up or down a semitone (held, it keeps going), **+ `OCTAVE − / +`** by an octave: what the pad plays and the notes already on its row, on this track, in this block (`TRK 2-4` and `KEY`). Only on the track's screen: in `F8`, these keys choose the sound. With the help band off, a pad kept held reminds you of this for a moment at the bottom of the screen. The scale then becomes `CUSTOM`, without changing anything on the other tracks; choosing another scale puts all the pads back on it, returning to `CUSTOM` brings your notes back. To put **one track only** back on the scale: MIDI menu, `A` (NOTES), then `A` held: all its pads come back, and its `PITCH` too (`CLR` held then `OK` does it with all 4 settings); `FUNC + CLR` undoes. The screen reminds you after each change. Drums, `SPLIT` and `LOOPER`: `▲ / ▼` raises or lowers that sound; `SPLIT` and `LOOPER`: so does `OCTAVE − / +`, by an octave (the notes on its row).
-- **The 2 keys under the screen** change bar (16 steps per bar, 1 to 4 bars): at the bottom of the screen, an arrow above each of them, and `BAR` with the 4 numbers in between (the bar shown in white, those that don't exist dark). On the empty page after the last bar, **`OK`** adds a bar; on the last one, `OK` removes it.
-- **Copy / paste / duplicate**: `FUNC + ▲` copies the bar shown, `FUNC + ▼` pastes it on another bar of the track. `FUNC + ▶` duplicates the bar shown onto the next one (the track gets longer if needed) and shows it: press again to go on; `FUNC + ◀` duplicates it onto the previous one.
-- **Pausing a single note**: pad held + `STOP` pauses it; pad held + `PLAY` brings it back (in `GLOBAL` too); `PLAY` alone brings everything back.
+- **An open hi-hat played on its pad** rings over the sequence: the sequence's closed hats do not cut it, only a closed hat played on its pad does. Inside the sequence, each closed hat cuts the open one, as always (also for an open hat recorded with `REC`, from the next round on).
 - **ARP** at the bottom of the screen: the track's arpeggio is on, a held note repeats.
 
-### `STEP` held: each note on its own
+### What makes a note
 
-![STEP held, ROW page: STEP, STRETCH, SHIFT, MIRROR](img/en/step-row.png)
-
-Hold a `STEP`: the sequence stays on screen, the held step is framed and the title says `EDIT`. Straight away:
-
-- **`▲ / ▼`** move the note up or down a semitone (held, it keeps going), as with a pad held; **`◀ / ▶` = its length** (one step per press); **`VALUE` turned = its velocity**. You see the note get longer or brighter; a note whose pitch was changed carries **a small arrow**, up or down, even once the `STEP` is let go, and its real name is written next to `NOTE` (and `PITCH` when you choose it with `◀ / ▶`).
-- **A note's `GATE` (its length) is written in steps**, up to 64: 4 bars (bass, piano, pad sounds, `KEY`, `LOOPER`). Under one step, the bass goes by quarters and the piano by halves. If the note gets longer than the track's loop, the track goes to 2 or 4 bars when you let go: the other notes are repeated there, the long one goes on. Its line shows on the following bars too, until the next note of the same row. The bass plays one note at a time: the next one stops the long one. Drums and `SPLIT`: `GATE` shortens or lengthens the sound, 16 = all of it.
-- **`OCTAVE − / +` = the note one octave lower or higher**, with its length and velocity. Piano and pad sounds: the page follows it; if there is already a note there, nothing moves and the screen says so. Bass and voices: 2 octaves at most each way.
-- **Turning A-D without pressing**: that knob's setting (the starting one, or the one put there with `FUNC` + knob) goes up or down **on this note only**, from -100 % to +100 % of its range, until the track's next note. The setting itself does not move. It belongs to the knob: put something else on A, and A's modulation drives that new setting. `CLR` twice (the automations) clears it.
-- **Pressing a letter** opens its page (its name shows in the title), then knobs A-D set it:
-
-| Page | A | B | C | D |
+| | What it is | As you play | One placed note | All the track's notes |
 |---|---|---|---|---|
-| **A NOTE** | `PITCH` | `NUDGE` (the note starts up to half a step early or late) | `SCL`: `GLOBAL`'s `SCALE` (a shortcut, the block's); voices: `START` (where it begins to read its sound); drums: `OCTAVE` (`PITCH` by jumps of 12 semitones) | `KEY`: `GLOBAL`'s `NOTE`; voices: `END`; drums: `FOURTH` (by jumps of 5) |
-| **B REPEAT** (drums, bass, piano, pad, SPLIT) | `ROLL` (number of hits) | `GATE` (over how many steps) | `SLOPE` (the hits fade or rise) | `SPEED` (the hits get closer to the right, further apart to the left, like a bouncing ball; 0 = even; `ROLL` first) |
-| **B TEXTURE** (KEY: what this note takes in the sound) | `GRAIN` | `CLOUD` (`GRAIN` first) | `BLUR` | `REV` |
-| **B PLAYBACK** (LOOPER: how its loop is read) | `SPEED` (`X1/4` to `X4`) | `REV` | `STUT` | `ROBOT` |
-| **C ROW** (the row, in this bar) | `STEP` (a shorter row goes round on its own: polyrhythm) | `STRETCH` (the row fitted to the bar, up to 32 steps, 64 on the drums; 12 = triplets) | `SHIFT` (one step per detent; what goes out comes back on the other side) | `MIRROR` (the last step becomes the first) |
-| **D BAR** (all the rows) | `TRANSPOSE` (by one note of the scale; drums and voices: the sounds change rows) | `UP/DOWN` (the highest note becomes the lowest) | `SHIFT` (as in ROW) | `MIRROR` (in time, as in ROW) |
+| **Pitch** | low or high; on the drums, which sound | the pad, `OCTAVE − / +` | `STEP` held + `▲ / ▼` | `PITCHES` |
+| **Length** | how long it lasts | keep the pad pressed | `STEP` held + `◀ / ▶` | `LENGTHS` |
+| **Velocity** | soft or loud | hit softer or harder | `STEP` held + `VALUE` | `VELOS` |
+| **Moment** | a little before or after its step | | `STEP` held, `A NOTE` page, knob B (`NUDGE`) | |
 
-**A step, a row or the whole bar**: the same keys set what the screen frames. With no page open, and in `A NOTE` and `B REPEAT`, `▲ / ▼`, `◀ / ▶`, `OCTAVE` and `VALUE` set the step held. In `C ROW`, the whole row shown; in `D BAR`, every note of the bar shown, those of the other octave pages too. The pitch moves for all the notes or for none (`TOO HIGH`, `TOO LOW`); length and velocity keep their differences for as long as you hold the `STEP`. The help band says `ALL THE ROW` or `ALL THE BAR`.
-
-Let go of the `STEP`: done. `CLR` while you hold it clears the step's settings, with what was turned on A-D for it; in `C ROW` or `D BAR`, those of the whole row or bar, after a question (the notes stay). `FUNC + CLR` undoes it. In a chord, only the note on the chosen row changes.
-
-**An empty `STEP` held**: if the chosen row has no note on that step but another row shown has one, that note is the one you set; with several, the nearest, below first. Let go, and the chosen row comes back. A short press still places a note on the chosen row.
+The "one placed note" column is explained in [SEQUENCE](#step-held-each-note-on-its-own); the last one, just below.
 
 ### The MIDI menu
+
+Touching the track's `TRK` again opens its menus, MIDI first. Nothing here changes the sound itself: only which notes play, when, and how hard.
 
 | Group | Drums | KEY, LOOPER | Bass | Piano, Pad | SPLIT |
 |---|---|---|---|---|---|
@@ -131,20 +115,13 @@ Let go of the `STEP`: done. `CLR` while you hold it clears the step's settings, 
 - `CHAN OUT` (OFF, 1-16): each note of the track (sequence, pads, arpeggio, echo) is also sent over MIDI, through the MIDI socket and USB. `CHAN IN` (OFF, 1-16): a MIDI keyboard on that channel plays the track like its pads, and is recorded with `REC`. Drums, SPLIT and LOOPER: notes 36 to 43 (C1 to G1) = the 8 pads; the other tracks play the exact note received.
 - `CLOCK OUT` and `CLOCK IN` (from -50 to +50 ms): to line EasyDAW up with another machine, by ear. `CLOCK OUT`: the clock it sends leaves earlier (`+`) or later (`-`) than the sound, for a machine that is slow to respond. `CLOCK IN`: EasyDAW plays earlier (`+`) or later (`-`) than the clock it follows. At 0, the sound falls on the clock. The same for every track and every song, kept on the card.
 
-### Playing with other machines
-
-- **EasyDAW leads**: in Enaga's `SETTINGS`, `CLOCK OUT` on `ON` (MIDI, socket or USB); the SYNC socket always sends (2 pulses per beat), unless `SYNC OUT` is off.
-- **EasyDAW follows**: `CLOCK SRC` on `MIDI` or `SYNC`. The other machine starts, stops and sets the tempo: here, `PLAY` and the tempo change nothing, and `STOP` only ends recording. The very first note comes about 22 ms after the other machine, then everything is in time.
-
-### Recording movements
-
-`REC` (lit) then `PLAY`: the pads you play and the knobs you turn are recorded on the steps (a small icon next to a setting that moves by itself). Without `REC`, turning a knob that moves clears its movements (the automations' icon, then `CLEARED`). Every setting can be recorded, except mute / solo, the MIDI channels and `PITCHES`, `LENGTHS`, `VELOS` in the MIDI menu.
+**What comes next**: the note is sent to the track's sound, layer 2.
 
 ---
 
-## 4. SYNTH: the instrument
+## 2. SOUND: the instrument
 
-The second stage: the sound that plays the notes.
+**Which sound plays the note?** An instrument computed live, a drum kit, or a sound recorded with the microphone. Each track has one.
 
 ### Choosing the sound (`F8`, the pencil)
 
@@ -205,7 +182,7 @@ The built-in microphone only works with headphones plugged in; otherwise, use a 
 
 - **Drums**: hold `REC`, then touch the pad that will take the sound (2.5 s). On that screen, `CLR` = put the pad's factory sound back.
 - **SPLIT, KEY**: pad held + `REC` (or `REC` held) records the voice (6 s).
-- **LOOPER**: pad held + `REC` records its loop; while the music plays, see just below. `CLR` + pad deletes its loop and its steps, after a question (`FUNC + CLR` brings it back); the same in `F8`, the list of the 8 loops: `▲ / ▼` choose, `CLR` deletes, `OK` opens its settings. A loop that only plays in another bar says so at the bottom of the screen (`PLAYS IN BAR 2`), as does a muted loop or one with no step. The tracks of an exported song, or a folder of WAVs, can also go on its pads (see **SONGS**). Pad 8 = **SONG**: pad 8 + `REC`, and `REC` again to finish.
+- **LOOPER**: pad held + `REC` records its loop; while the music plays, see just below. `CLR` + pad deletes its loop and its steps, after a question (`FUNC + CLR` brings it back); the same in `F8`, the list of the 8 loops: `▲ / ▼` choose, `CLR` deletes, `OK` opens its settings. A loop that only plays in another bar says so at the bottom of the screen (`PLAYS IN BAR 2`), as does a muted loop or one with no step. The tracks of an exported song, or a folder of WAVs, can also go on its pads (see [SONGS](#7-songs-the-sd-card)). Pad 8 = **SONG**: pad 8 + `REC`, and `REC` again to finish.
 - **The start and the end** find their own place: the hesitation after `REC`, the silence at the end and the small knocks of the hand are not played. On `KEY` nothing is lost: `START` and `END` are set around the sound, just turn them to get the rest back. On the `LOOPER`, with the music stopped, the loop starts at the first sound; while the music plays, it stays on the bar, silence included.
 - **The level**: during the take, a bar shows it, with a line where the loudest sounds should reach. The screen says `TURN GAIN DOWN` if it clips, `TURN GAIN UP` if it is too low, and an arrow points to the small `GAIN` knob to turn on the unit: the built-in microphone's, or INPUT R's.
 - Very low rumble (a hand on the unit) is removed from the built-in microphone. A microphone or an instrument on INPUT R keeps its lows.
@@ -237,9 +214,74 @@ The built-in microphone only works with headphones plugged in; otherwise, use a 
 
 ---
 
-## 5. TRACK: the track's effects
+## 3. SEQUENCE: repeating
 
-The third stage: what happens to the sound after the instrument. The menu is **the same on all 7 tracks**.
+**How do the notes repeat, bar after bar?** You place notes on 16 steps, the `STEP` keys. `PLAY` plays them round and round. To go further than 16 steps, you add bars.
+
+<img src="img/en/layer-sequence.png" width="420" alt="The SEQUENCE layer's keys: the 16 STEP keys, the up and down arrows, and the 2 keys under the screen">
+
+**Try it**, in an empty song: touch `TRK 1` (the drums), then pad 1. Press `STEP` 1, 5, 9 and 13, then `PLAY`: the kick marks the four beats.
+
+### Placing notes
+
+- **`▲ / ▼`** choose the row (a sound, or a note) without playing. Touching a pad also chooses its row. **`STEP 1-16`** add or remove the row's note on that step.
+- **`◀ / ▶`** jump to the note before or after, in time: the row, the bar and the octave page follow (a chord: from the lowest to the highest; after the last one, the first). The chosen note is framed, its `STEP` blinks, and `A-D` set its pitch, length, velocity and nudge, written at the bottom. When stopped, you hear it. Another key or a pad lets go of it.
+- **The octave pages** (piano and pad sounds): `OCTAVE − / +` also changes the sequence's page. There are 5, one per octave; at the bottom right, the octave's number between the two keys that change it, and a small ladder, say which one is shown. All the pages play together, and you only edit the one you see. So a single row can hold a drone on one page and short notes two octaves higher, each with its own length and velocity.
+  - On the screen, a line above a step: another note, one page higher; two lines: two pages higher or more. Below, the same downwards. The lines show the nearest note.
+  - The 16 `STEP` keys: green = a note on this page, yellow = another octave also plays on this step, very dim yellow = a note, but on another page.
+  - `CLR` once clears the row on the page shown; `CLR` held, the whole bar, on every page (after a question).
+- **Pausing a single note**: pad held + `STOP` pauses it; pad held + `PLAY` brings it back (in `GLOBAL` too); `PLAY` alone brings everything back.
+
+### `STEP` held: each note on its own
+
+![STEP held, ROW page: STEP, STRETCH, SHIFT, MIRROR](img/en/step-row.png)
+
+Hold a `STEP`: the sequence stays on screen, the held step is framed and the title says `EDIT`. Straight away:
+
+- **`▲ / ▼`** move the note up or down a semitone (held, it keeps going), as with a pad held; **`◀ / ▶` = its length** (one step per press); **`VALUE` turned = its velocity**. You see the note get longer or brighter; a note whose pitch was changed carries **a small arrow**, up or down, even once the `STEP` is let go, and its real name is written next to `NOTE` (and `PITCH` when you choose it with `◀ / ▶`).
+- **A note's `GATE` (its length) is written in steps**, up to 64: 4 bars (bass, piano, pad sounds, `KEY`, `LOOPER`). Under one step, the bass goes by quarters and the piano by halves. If the note gets longer than the track's loop, the track goes to 2 or 4 bars when you let go: the other notes are repeated there, the long one goes on. Its line shows on the following bars too, until the next note of the same row. The bass plays one note at a time: the next one stops the long one. Drums and `SPLIT`: `GATE` shortens or lengthens the sound, 16 = all of it.
+- **`OCTAVE − / +` = the note one octave lower or higher**, with its length and velocity. Piano and pad sounds: the page follows it; if there is already a note there, nothing moves and the screen says so. Bass and voices: 2 octaves at most each way.
+- **Turning A-D without pressing**: that knob's setting (the starting one, or the one put there with `FUNC` + knob) goes up or down **on this note only**, from -100 % to +100 % of its range, until the track's next note. The setting itself does not move. It belongs to the knob: put something else on A, and A's modulation drives that new setting. `CLR` twice (the automations) clears it.
+- **Pressing a letter** opens its page (its name shows in the title), then knobs A-D set it:
+
+| Page | A | B | C | D |
+|---|---|---|---|---|
+| **A NOTE** | `PITCH` | `NUDGE` (the note starts up to half a step early or late) | `SCL`: `GLOBAL`'s `SCALE` (a shortcut, the block's); voices: `START` (where it begins to read its sound); drums: `OCTAVE` (`PITCH` by jumps of 12 semitones) | `KEY`: `GLOBAL`'s `NOTE`; voices: `END`; drums: `FOURTH` (by jumps of 5) |
+| **B REPEAT** (drums, bass, piano, pad, SPLIT) | `ROLL` (number of hits) | `GATE` (over how many steps) | `SLOPE` (the hits fade or rise) | `SPEED` (the hits get closer to the right, further apart to the left, like a bouncing ball; 0 = even; `ROLL` first) |
+| **B TEXTURE** (KEY: what this note takes in the sound) | `GRAIN` | `CLOUD` (`GRAIN` first) | `BLUR` | `REV` |
+| **B PLAYBACK** (LOOPER: how its loop is read) | `SPEED` (`X1/4` to `X4`) | `REV` | `STUT` | `ROBOT` |
+| **C ROW** (the row, in this bar) | `STEP` (a shorter row goes round on its own: polyrhythm) | `STRETCH` (the row fitted to the bar, up to 32 steps, 64 on the drums; 12 = triplets) | `SHIFT` (one step per detent; what goes out comes back on the other side) | `MIRROR` (the last step becomes the first) |
+| **D BAR** (all the rows) | `TRANSPOSE` (by one note of the scale; drums and voices: the sounds change rows) | `UP/DOWN` (the highest note becomes the lowest) | `SHIFT` (as in ROW) | `MIRROR` (in time, as in ROW) |
+
+**A step, a row or the whole bar**: the same keys set what the screen frames. With no page open, and in `A NOTE` and `B REPEAT`, `▲ / ▼`, `◀ / ▶`, `OCTAVE` and `VALUE` set the step held. In `C ROW`, the whole row shown; in `D BAR`, every note of the bar shown, those of the other octave pages too. The pitch moves for all the notes or for none (`TOO HIGH`, `TOO LOW`); length and velocity keep their differences for as long as you hold the `STEP`. The help band says `ALL THE ROW` or `ALL THE BAR`.
+
+Let go of the `STEP`: done. `CLR` while you hold it clears the step's settings, with what was turned on A-D for it; in `C ROW` or `D BAR`, those of the whole row or bar, after a question (the notes stay). `FUNC + CLR` undoes it. In a chord, only the note on the chosen row changes.
+
+**An empty `STEP` held**: if the chosen row has no note on that step but another row shown has one, that note is the one you set; with several, the nearest, below first. Let go, and the chosen row comes back. A short press still places a note on the chosen row.
+
+### Recording what you play
+
+`REC` (lit) then `PLAY`: the pads you play and the knobs you turn are recorded on the steps (a small icon next to a setting that moves by itself). Without `REC`, turning a knob that moves clears its movements (the automations' icon, then `CLEARED`). Every setting can be recorded, except mute / solo, the MIDI channels and `PITCHES`, `LENGTHS`, `VELOS` in the MIDI menu.
+
+### Bars in a row
+
+- **The 2 keys under the screen** change bar (16 steps per bar, 1 to 4 bars): at the bottom of the screen, an arrow above each of them, and `BAR` with the 4 numbers in between (the bar shown in white, those that don't exist dark). On the empty page after the last bar, **`OK`** adds a bar; on the last one, `OK` removes it.
+- **Each track has its own length**: a one-bar drum beat goes round four times while a bass line plays its four bars.
+- **Copy / paste / duplicate**: `FUNC + ▲` copies the bar shown, `FUNC + ▼` pastes it on another bar of the track. `FUNC + ▶` duplicates the bar shown onto the next one (the track gets longer if needed) and shows it: press again to go on; `FUNC + ◀` duplicates it onto the previous one.
+- The bars of all the tracks make a **block**, as long as its longest track. A song has up to 4 blocks: see [GLOBAL](#the-4-blocks).
+
+### Playing with other machines
+
+- **EasyDAW leads**: in Enaga's `SETTINGS`, `CLOCK OUT` on `ON` (MIDI, socket or USB); the SYNC socket always sends (2 pulses per beat), unless `SYNC OUT` is off.
+- **EasyDAW follows**: `CLOCK SRC` on `MIDI` or `SYNC`. The other machine starts, stops and sets the tempo: here, `PLAY` and the tempo change nothing, and `STOP` only ends recording. The very first note comes about 22 ms after the other machine, then everything is in time.
+
+**What comes next**: the sequence plays the sound, and the sound goes through its track's effects, layer 4.
+
+---
+
+## 4. TRACK: the track's effects
+
+**What happens to the sound next?** It goes through its track's effects. The menu is **the same on all 7 tracks**.
 
 | Group | A | B | C | D |
 |---|---|---|---|---|
@@ -299,7 +341,7 @@ On the drums, they set the whole kit; with a pad held, that sound only (`FILTER`
 
 ---
 
-## 6. GLOBAL: the whole song
+## 5. GLOBAL: the whole song
 
 ![GLOBAL, group A: SCALE, NOTE, COMB, COMB NOTE](img/en/global-color.png)
 
@@ -376,41 +418,7 @@ On the `GLOBAL` line, `VALUE` sets how far **all the automations** move, the son
 
 ---
 
-## 7. SONGS: the SD card
-
-- **`F4`: the songs** (at the bottom, three tabs, `SONGS`, `SET` and `TAKES`; the two keys under the screen go from one to the other): 64 places (4 banks of 16, like the `STEP` keys). `STEP` or `OK` opens a song (the current one is kept; during playback this would stop the music: press twice), `▲ / ▼` choose in the list, `◀ / ▶` change column or bank. The list shows 16 songs: the number, then the name (or the tempo of a song without one), and its drawing.
-- **When the card is written**: never during playback, unless you are recording straight to it (`SONG`, or `FUNC + REC`). A sound recorded while playing waits in memory (`SAVED AT STOP`); `STOP`, or changing songs, writes everything. After `STOP`, `STOP: SONG SAVED` says it is done (`SAVING...`: not yet, wait before switching off); nothing is shown if nothing changed. Changing songs only opens the other one once everything is written; if the card refuses, `NOT SAVED: AGAIN`: the song stays, pressing again opens the other one anyway (what is not written is lost).
-- **After a sudden stop** of the app, as long as the unit stayed on: open EasyDAW again, it offers to recover the song (`SUDDEN STOP`, `RECOVER THE SONG ?`), even what was not written yet. `OK` = yes: it comes back in a free place, the one on the card does not change. `CLR` = no. A unit that was switched off has forgotten everything since the last `STOP`.
-- **Giving a name**: `VALUE` pressed on a song. The keys become a keyboard, drawn on the screen: `STEP 1-16` = A to P, `TRK 1-7` = Q to W, pads 1 to 3 = X, Y, Z. `OCTAVE +` shows the digits and `- + ! ( )`, `OCTAVE -` goes back to the letters. `◀ / ▶` move the cursor (`▶` at the end: a space), `CLR` erases a letter. `OK`, or `VALUE` again, keeps the name; `F4` cancels. 7 letters at most. Meanwhile the pads do not play; `PLAY` and `STOP` still work. An emptied name shows the tempo again.
-- **A drawing**: `VALUE` turned on a song, or pads 4 to 8 of the keyboard: star, heart, flame, bolt, robot, or none. What they mean is up to you.
-- A full copy takes the name with a number (`DEPART`, then `DEPART2`); deleting a song also removes its name and its drawing.
-- **Copying**: `FUNC + ▲` copies the chosen song, `FUNC + ▼` pastes it in the chosen place, asking what: `◀` the **NOTES**, `▶` the **SETTINGS** (sounds, effects, mix), `▼` **ALL** (a place already taken asks you to press again). `FUNC + ◀ / ▶` duplicate the song in the place next to it. While the music plays, the copy is the song as it is when you paste; it is written at `STOP` (`COPY TO 21 AT STOP`): no other copy until then, and don't switch off before.
-- **Exporting to Ableton (or other software)**: `REC` on a song, then `OK`. The app puts one WAV per track in a folder, plus the whole mix: `ENAGA/DATA/EASYDAW/EXPORT/M03_01 120BPM/`, with `0-MIX.WAV`, `1-DRUMS.WAV`, `2-BASS.WAV`... (the song's number, the export's, the tempo; the track's number on the pads and its instrument). If the song has a name, it is there too: `M03_01 DEPART 120BPM/` and `0-MIX DEPART.WAV`. The drawing is not.
-  - **Everything starts at the same instant and has the same length**: put the files side by side at the start, set the software to the folder's tempo, and it is in time.
-  - **A track** keeps its instrument, its effects, its volume, its pan, and its share of the delay and the reverb. `GLOBAL`'s effects are only in the mix. A muted or empty track is not exported; during a `SOLO`, only its track is exported.
-  - **The length**: the blocks that are on, once each, then the end of the echoes (8 seconds at most). If `SONG` plays, the music goes round until it ends.
-  - Nothing comes out of the speakers meanwhile: the sound is computed, not played. `STOP` cancels and leaves nothing on the card. A song other than the current one is opened first (during playback, press twice).
-  - To record what you play live, use `FUNC + REC`, just below.
-- **Taking an export back into the LOOPER, to add tracks**: at the end of the export, `OK` (in a new song). Or later: `F4`, `TAKES` tab, the export is in the list after the recordings (`OK` plays its mix), touch `TRK 7`, choose with `▲ / ▼`, then `OK`:
-  - **`A NEW SONG`**: it opens at the same tempo, with `GLOBAL`'s settings (not their automations): each track is on a pad of the `LOOPER`, and the 6 other tracks are empty. The original song does not change. The mix is not taken: it would double the tracks.
-  - **`THIS SONG`**: fills the open song's `LOOPER`; its other tracks, its tempo and `GLOBAL` do not move. If loops will be replaced, the screen says how many.
-  - The tracks are in stereo and at full quality. They play from end to end, in time with each other, and the end of the echoes carries on under the next round. Up to **64 seconds** (4 blocks of 4 bars at 60 BPM) for 7 tracks, they fit in memory; longer, the rest is read from the card during playback.
-  - Opening the song loads the tracks into memory (`LOADING %`), longer if it is a long one. `PLAY` pressed before the end waits until everything is there (`PLAY WAITS`, the key blinks), then the song starts with all its tracks; `STOP` cancels. If another machine gives the clock, nothing waits: each track comes in at its place as soon as it is there.
-  - On these pads: each one's `VOLUME` (`F8`), muting a pad (pad held + `STOP`) or the whole track; the track's volume, pan and delay. `SYNTH` and the other `TRACK` effects do nothing there (`TRACK: NO EFFECT`): they are already in the sound. `GLOBAL`'s effects work.
-  - **The tempo**: `F8`, `STRETCH` tab, knob D, `FOLLOW BPM`, for each pad. `YES`: the track goes faster and higher when the tempo goes up, like a vinyl record. `NO`: always the same. An export starts on `YES`.
-  - `CLR` + pad takes it out of the song (the file stays on the card). Deleting the export (`TAKES` tab, `CLR`) also removes these tracks from the songs that use them (`TRACK MISSING`).
-- **Your own folder of WAVs in the LOOPER**: on the computer, put it in `ENAGA/DATA/EASYDAW/EXPORT/`; it appears in `F4`, `TAKES` tab, and `TRK 7` loads it all at once, like an export. From the `LOOPER`, `F8` leads there too: `IMPORT A FOLDER`, under the list of the 8 loops.
-  - One file per pad, in the order of their names. The `LOOPER` has 7 pads (the 8th is `SONG`): if there are more files, the screen says so and takes the first 7.
-  - WAV mono or stereo, 16 or 24 bits, 44.1 or 48 kHz, short or long. Each sound is played from start to end.
-  - Files that are all the same length follow the tempo (the one written in the folder's name, such as `JAM 100BPM`, otherwise the song's); of different lengths, they do not. `FOLLOW BPM` changes that pad by pad.
-- **What comes out, live**: `FUNC + REC` (from the track's screen, `GLOBAL` or `F8`), then `PLAY` starts recording, `STOP` ends it (3 minutes at most). The files are in `F4`, `TAKES` tab.
-- **`F4`, `TAKES` tab: the recordings** (WAV): `▲ / ▼` choose, `OK` listen, knob A = from which second, VALUE turned = its drawing, VALUE pressed = rename (the same keyboard as for a song, 8 letters at most), a `TRK 5-7` = load it on that track (LOOPER: then touch a pad).
-- **Undo / redo**: `FUNC + CLR` undoes, `FUNC + OK` redoes (10 times). Each undo acts in the block where you made the change; if it is not the one you hear, the screen says which.
-- In the lists (songs, sounds, recordings), **`CLR`** deletes what is chosen, always after a question.
-- When a question is on the screen, `OK` = yes, another key = no; `STOP` says no and stops the music.
-- `PLAY` and `STOP` do not change the screen (they only leave the microphone recording).
-
-### Songs in a row: the SET
+## 6. SET: songs in a row
 
 `F4`, `SET` tab: **songs played one after the other**, each in a place, with no gap between them. They can have different instruments, sounds and tempos. **16 sets**: `VALUE`, music stopped, shows their list; a `STEP` chooses one, `VALUE` pressed gives it a name. Each set has **16 songs of its own**, apart from the 64 of the `SONGS` tab, and up to 64 places (16 a page) that say in which order they play: the same song can come several times.
 
@@ -454,6 +462,42 @@ The two songs never play at the same time (the unit could not keep up): at the c
 **One track's automations over the whole set**: in `F7`, `TRK` shows that track's four lines `A` to `D` (the settings those knobs have in each song); `TRK` again goes back to the set's own. `REC` and turn: the line is written from one place to the next, as long as the knob is turned and sets the same thing there. Without `REC`, stopped: one value for the place chosen.
 
 So there are two levels. Where the set has a line, it goes over the song's setting and its automation, without erasing them: `CLR` removes the line, and they come back. It is heard in the song opened from the set too. **The last setting touched wins**: turned in the song, it removes the set's line for that setting, at that place only (`FUNC + CLR` puts it back). What is set on a STEP or a pad held, and the MIDI channels, have no line in the set.
+
+---
+
+## 7. SONGS: the SD card
+
+- **`F4`: the songs** (at the bottom, three tabs, `SONGS`, `SET` and `TAKES`; the two keys under the screen go from one to the other): 64 places (4 banks of 16, like the `STEP` keys). `STEP` or `OK` opens a song (the current one is kept; during playback this would stop the music: press twice), `▲ / ▼` choose in the list, `◀ / ▶` change column or bank. The list shows 16 songs: the number, then the name (or the tempo of a song without one), and its drawing.
+- **When the card is written**: never during playback, unless you are recording straight to it (`SONG`, or `FUNC + REC`). A sound recorded while playing waits in memory (`SAVED AT STOP`); `STOP`, or changing songs, writes everything. After `STOP`, `STOP: SONG SAVED` says it is done (`SAVING...`: not yet, wait before switching off); nothing is shown if nothing changed. Changing songs only opens the other one once everything is written; if the card refuses, `NOT SAVED: AGAIN`: the song stays, pressing again opens the other one anyway (what is not written is lost).
+- **After a sudden stop** of the app, as long as the unit stayed on: open EasyDAW again, it offers to recover the song (`SUDDEN STOP`, `RECOVER THE SONG ?`), even what was not written yet. `OK` = yes: it comes back in a free place, the one on the card does not change. `CLR` = no. A unit that was switched off has forgotten everything since the last `STOP`.
+- **Giving a name**: `VALUE` pressed on a song. The keys become a keyboard, drawn on the screen: `STEP 1-16` = A to P, `TRK 1-7` = Q to W, pads 1 to 3 = X, Y, Z. `OCTAVE +` shows the digits and `- + ! ( )`, `OCTAVE -` goes back to the letters. `◀ / ▶` move the cursor (`▶` at the end: a space), `CLR` erases a letter. `OK`, or `VALUE` again, keeps the name; `F4` cancels. 7 letters at most. Meanwhile the pads do not play; `PLAY` and `STOP` still work. An emptied name shows the tempo again.
+- **A drawing**: `VALUE` turned on a song, or pads 4 to 8 of the keyboard: star, heart, flame, bolt, robot, or none. What they mean is up to you.
+- A full copy takes the name with a number (`DEPART`, then `DEPART2`); deleting a song also removes its name and its drawing.
+- **Copying**: `FUNC + ▲` copies the chosen song, `FUNC + ▼` pastes it in the chosen place, asking what: `◀` the **NOTES**, `▶` the **SETTINGS** (sounds, effects, mix), `▼` **ALL** (a place already taken asks you to press again). `FUNC + ◀ / ▶` duplicate the song in the place next to it. While the music plays, the copy is the song as it is when you paste; it is written at `STOP` (`COPY TO 21 AT STOP`): no other copy until then, and don't switch off before.
+- **Exporting to Ableton (or other software)**: `REC` on a song, then `OK`. The app puts one WAV per track in a folder, plus the whole mix: `ENAGA/DATA/EASYDAW/EXPORT/M03_01 120BPM/`, with `0-MIX.WAV`, `1-DRUMS.WAV`, `2-BASS.WAV`... (the song's number, the export's, the tempo; the track's number on the pads and its instrument). If the song has a name, it is there too: `M03_01 DEPART 120BPM/` and `0-MIX DEPART.WAV`. The drawing is not.
+  - **Everything starts at the same instant and has the same length**: put the files side by side at the start, set the software to the folder's tempo, and it is in time.
+  - **A track** keeps its instrument, its effects, its volume, its pan, and its share of the delay and the reverb. `GLOBAL`'s effects are only in the mix. A muted or empty track is not exported; during a `SOLO`, only its track is exported.
+  - **The length**: the blocks that are on, once each, then the end of the echoes (8 seconds at most). If `SONG` plays, the music goes round until it ends.
+  - Nothing comes out of the speakers meanwhile: the sound is computed, not played. `STOP` cancels and leaves nothing on the card. A song other than the current one is opened first (during playback, press twice).
+  - To record what you play live, use `FUNC + REC`, just below.
+- **Taking an export back into the LOOPER, to add tracks**: at the end of the export, `OK` (in a new song). Or later: `F4`, `TAKES` tab, the export is in the list after the recordings (`OK` plays its mix), touch `TRK 7`, choose with `▲ / ▼`, then `OK`:
+  - **`A NEW SONG`**: it opens at the same tempo, with `GLOBAL`'s settings (not their automations): each track is on a pad of the `LOOPER`, and the 6 other tracks are empty. The original song does not change. The mix is not taken: it would double the tracks.
+  - **`THIS SONG`**: fills the open song's `LOOPER`; its other tracks, its tempo and `GLOBAL` do not move. If loops will be replaced, the screen says how many.
+  - The tracks are in stereo and at full quality. They play from end to end, in time with each other, and the end of the echoes carries on under the next round. Up to **64 seconds** (4 blocks of 4 bars at 60 BPM) for 7 tracks, they fit in memory; longer, the rest is read from the card during playback.
+  - Opening the song loads the tracks into memory (`LOADING %`), longer if it is a long one. `PLAY` pressed before the end waits until everything is there (`PLAY WAITS`, the key blinks), then the song starts with all its tracks; `STOP` cancels. If another machine gives the clock, nothing waits: each track comes in at its place as soon as it is there.
+  - On these pads: each one's `VOLUME` (`F8`), muting a pad (pad held + `STOP`) or the whole track; the track's volume, pan and delay. `SYNTH` and the other `TRACK` effects do nothing there (`TRACK: NO EFFECT`): they are already in the sound. `GLOBAL`'s effects work.
+  - **The tempo**: `F8`, `STRETCH` tab, knob D, `FOLLOW BPM`, for each pad. `YES`: the track goes faster and higher when the tempo goes up, like a vinyl record. `NO`: always the same. An export starts on `YES`.
+  - `CLR` + pad takes it out of the song (the file stays on the card). Deleting the export (`TAKES` tab, `CLR`) also removes these tracks from the songs that use them (`TRACK MISSING`).
+- **Your own folder of WAVs in the LOOPER**: on the computer, put it in `ENAGA/DATA/EASYDAW/EXPORT/`; it appears in `F4`, `TAKES` tab, and `TRK 7` loads it all at once, like an export. From the `LOOPER`, `F8` leads there too: `IMPORT A FOLDER`, under the list of the 8 loops.
+  - One file per pad, in the order of their names. The `LOOPER` has 7 pads (the 8th is `SONG`): if there are more files, the screen says so and takes the first 7.
+  - WAV mono or stereo, 16 or 24 bits, 44.1 or 48 kHz, short or long. Each sound is played from start to end.
+  - Files that are all the same length follow the tempo (the one written in the folder's name, such as `JAM 100BPM`, otherwise the song's); of different lengths, they do not. `FOLLOW BPM` changes that pad by pad.
+- **What comes out, live**: `FUNC + REC` (from the track's screen, `GLOBAL` or `F8`), then `PLAY` starts recording, `STOP` ends it (3 minutes at most). The files are in `F4`, `TAKES` tab.
+- **`F4`, `TAKES` tab: the recordings** (WAV): `▲ / ▼` choose, `OK` listen, knob A = from which second, VALUE turned = its drawing, VALUE pressed = rename (the same keyboard as for a song, 8 letters at most), a `TRK 5-7` = load it on that track (LOOPER: then touch a pad).
+- **Undo / redo**: `FUNC + CLR` undoes, `FUNC + OK` redoes (10 times). Each undo acts in the block where you made the change; if it is not the one you hear, the screen says which.
+- In the lists (songs, sounds, recordings), **`CLR`** deletes what is chosen, always after a question.
+- When a question is on the screen, `OK` = yes, another key = no; `STOP` says no and stops the music.
+- `PLAY` and `STOP` do not change the screen (they only leave the microphone recording).
 
 ---
 

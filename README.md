@@ -106,7 +106,7 @@ That is all you need to get a first beat going.
 
 Everything else (each menu, each setting, the microphone, blocks, MIDI, and all the shortcuts sorted by gesture) is in **[the manual](docs/MANUAL.md)**. On the unit, hold `F3` for the built-in one.
 
-It follows the path of the sound: **MIDI** (the notes) → **SYNTH** (the instrument) → **TRACK** (the track's effects) → **GLOBAL** (the whole song) → **SONGS** (the SD card).
+It is laid out in layers, from the bottom up, like the unit's keys: **NOTE** (playing) → **SOUND** (the instrument) → **SEQUENCE** (repeating) → **TRACK** (the effects) → **GLOBAL** (the whole song) → **SET** (songs in a row).
 
 ---
 

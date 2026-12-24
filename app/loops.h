@@ -143,7 +143,7 @@ void easydaw_flute(const float *amp, float *x, uint32_t n, easydaw_tube *t);
 // breath in while it is open, less when the tube pushes back, so the sound always settles on the same swing, in tune.
 typedef struct {
     float *bore;
-    uint32_t at, seed, bi;
+    uint32_t at, seed, bi, mask;    // (mask: the ring's length less one, a power of two)
     float bf;                       // the tube: read bi samples back, between two
     float p, dt;                    // the reed's turn
     float inv, dinv, soft;          // 1 / half its opening (gliding), how much the tube's pressure opens it
@@ -172,9 +172,9 @@ void easydaw_sing(float *x, uint32_t n, float *state, uint32_t *seed, const floa
 void easydaw_cello_body(float *x, uint32_t n, float *state, uint32_t *seed, float glot, float air, const float *k);
 // SOUFFLE on the winds: breath less its lows, following the level (amp, at most 1). state: lp; seed.
 void easydaw_wind_breath(float *x, const float *amp, uint32_t n, float *lp, uint32_t *seed, float air, float low);
-// The winds' end: the lows trimmed (0.004), times min(swell amp, top) and a gliding level, added. state: hp lv.
-void easydaw_wind_out(float *out, const float *x, const float *amp, uint32_t n, float *state, float swell, float top,
-                      float dl, float dc);
+// The winds' end: x less its lows (low), times min(swell amp, top) and a level gliding by dl from lv, added.
+void easydaw_wind_out(float *out, const float *x, const float *low, const float *amp, uint32_t n, float swell, float top, float lv,
+                      float dl);
 
 // The colour stage of TRK 2-4 (mods.cpp ToneMods::process), a loop per effect, amounts gliding by their steps.
 // Tilt: darker (a low-pass at cd, mixed in by wet) or brighter (above kb's low-pass: 0.18 at 48 kHz, br). state: ld lb.

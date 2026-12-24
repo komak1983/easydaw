@@ -220,7 +220,7 @@ private:
     // The tube: a delay line as long as the note (bore), a second one (the flute's jet; the reeds' short side).
     static constexpr uint32_t kBore = 2048, kSide = 512;
     float *bore_ = nullptr, *side_ = nullptr;
-    uint32_t at_ = 0, side_at_ = 0;
+    uint32_t at_ = 0, side_at_ = 0, ring_ = kBore;   // (ring_: what the reeds use of the bore)
     float bore_len_ = 100.0f, side_len_ = 30.0f, reflect_lp_ = 0.0f, dc_in_ = 0.0f, dc_out_ = 0.0f;
     void tune(float dt);                       // the tube's lengths for the note (once a block)
     // The stages of a block, each a short loop with its state in locals (the unit's processor): the envelope, the
@@ -232,6 +232,11 @@ private:
     // tongue, drawn when it starts, and the breath is never quite still.
     void beat(const float *amp, float *x, uint32_t n, float dt);
     void bow(float *x, uint32_t n, float dt);  // the cello
+    void age_curves(uint32_t n);
+    float curve_[3] = {}, curve_keep_[3] = {}, filter_late_ = 0.0f;
+    float tone_ = 0.2f, swing_ = 0.0f;         // the tone's low-pass, the vibrato's sine now
+    float evened(const float *db, int count, float dt, float per);
+    float even_dt_ = 0.0f, even_ = 1.0f;       // as loud all along the keys: for which pitch, how much
     bool beats() const { return bore_ && instrument_ >= kClarinet && instrument_ <= kSax; }
     bool tied_ = false;
     float own_[4] = {};                        // this note's: breath, reed, tongue, tuning (-1 to 1)

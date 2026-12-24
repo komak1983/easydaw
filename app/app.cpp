@@ -6057,7 +6057,7 @@ public:
         render_pending();
         if (!macros_here()) bank_ = -1;
         if (!opening() && bank_shown() && shown_bank() != kStepBank) draw_bank(canvas);   // (a STEP held: the grid stays, draw_step_editor)
-        if (thin_ && !opening() && mode_ != kHelp && !(simple() && mode_ != kSampling) && ((bank_shown() && shown_bank() != kStepBank) || (mode_ != kPlaying && mode_ != kOverview))) lift_screen(canvas);
+        if (thin_ && !opening() && mode_ != kHelp && !(simple() && (mode_ != kSampling || simple_split())) && ((bank_shown() && shown_bank() != kStepBank) || (mode_ != kPlaying && mode_ != kOverview))) lift_screen(canvas);
         if (!opening()) draw_assigned(canvas);
         if (!opening()) draw_export(canvas);
         if (asking_ != kAskNone) draw_ask(canvas);
@@ -6652,7 +6652,7 @@ public:
             }
         }
 
-        if (simple() && mode_ != kSampling) { draw_simple(canvas); return; }
+        if (simple() && (mode_ != kSampling || simple_split())) { draw_simple(canvas); return; }
         if (mode_ == kSongs) {
             draw_songs(canvas);
             return;

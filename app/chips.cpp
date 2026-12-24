@@ -496,6 +496,17 @@ void ChipBlur::process(const float *in, float *out, uint32_t n) {
     }
 }
 
+bool ChipBlur::ready(uint32_t n) const {
+#ifdef __TMS320C6X__
+    if (!alive(queue_.client)) return true;
+    const uint32_t last = (at_ + n - 1) / kSlot, late = late_slots(queue_.client);
+    return last < queue_.from + late || int32_t(reg(box(queue_) + 16) - (last - late)) > 0;
+#else
+    (void)n;
+    return true;
+#endif
+}
+
 void ChipBlur::rinse() {
     if (!queue_.again(&at_)) return;
     __builtin_memset(queue_.ring, 0, 65536);

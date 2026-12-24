@@ -4482,6 +4482,8 @@ bool Groove::work_ahead() {
             const bool first = (at / (2 * kJobHalves) & 1u) == turn;
             if (first == (begun != 0)) continue;
             if (first && int32_t(halves_ - end) < int32_t(2 * kJobHalves) && int32_t(at - playing_) > int32_t(kJobHalves)) continue;
+            // A voice whose FLOU the chip hasn't done yet: another track meanwhile, not a wait (2.6 points of it), while there is time.
+            if (is_voice(t) && int32_t(at - playing_) > int32_t(2 * kJobHalves) && !chip_blur_[voice_slot(t)].ready(kJobFrames + 1)) continue;
             const bool there = !ducks || int32_t(done_[kDrums] - end) >= 0;
             if (there && owed_[t] != at) look_from(owed_[t]), out_l_ = bus_l_, out_r_ = bus_r_, finish(t, at);   // (what waited for the drums first, in order)
             look_from(at);
@@ -4648,7 +4650,7 @@ void Groove::mix_drums(float *left, float *right, uint32_t from, uint32_t n) {
     const uint32_t m = (n - (owed ? 1u : 0u) + 1) / 2;
     constexpr uint32_t kHalf = kRenderFrames / 2 + 1;
     float half[6][kHalf];                              // the kit's left and right, its ECHO's, its REVERB's
-    float monos[kSoundCount][kHalf];
+    float (&monos)[kSoundCount][kHalf] = drum_monos_;  // (too big for the stack)
     float gains[kSoundCount];
     uint32_t sounding = 0;
     bool ducking = false;                              // (a track's BAISSE on: the drums' lows followed for it)

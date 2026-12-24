@@ -34,9 +34,9 @@
 
 namespace easydaw {
 
-constexpr uint32_t kAheadBlocks = 4;          // Enaga's blocks of delay (simon, 22 Dec: doubled, 5.3 ms)
-constexpr uint32_t kJobBlocks = kJobFrames / kHalfFrames;   // Enaga's blocks in a job: 2
-constexpr uint32_t kAheadSlots = 4;           // jobs, a power of two: more than kAheadBlocks / kJobBlocks + 1
+constexpr uint32_t kAheadBlocks = 6;          // Enaga's blocks of delay (simon, 24 Dec: a pad heard 9.8 ms on average, 8.0 with 4)
+constexpr uint32_t kJobBlocks = kJobFrames / kHalfFrames;   // Enaga's blocks in a job: 4
+constexpr uint32_t kAheadSlots = 8;           // jobs, a power of two: more than kAheadBlocks / kJobBlocks + 1
 constexpr uint32_t kAheadTicks = 32;          // a job's ticks at most (a catch-up gives several)
 constexpr int kJobParts = 10;                 // the parts a job is computed in (Groove::kRenderParts)
 constexpr uint32_t kBlockCycles = 496000;     // one of Enaga's blocks, in the unit's cycles (372 MHz)

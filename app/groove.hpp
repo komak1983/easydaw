@@ -2966,6 +2966,7 @@ private:
     // (at the end: put amid the rest they moved every setting after them, 1.5 points more of waits)
     int16_t song_at_[chain::kTrackLanes] = {};
     int8_t song_val_[chain::kTrackLanes] = {};
+    float drum_monos_[kSoundCount][kRenderFrames / 2 + 1];              // (mix_drums: each drum's own)
     int8_t song_v_[kTrackCount][kParamCount + kSoundSettings];         // (then a voice's own four)
 };
 

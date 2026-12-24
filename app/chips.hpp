@@ -99,6 +99,7 @@ class ChipBlur {
 public:
     bool init(int slot);
     void process(const float *in, float *out, uint32_t n);   // adds; n samples at 24 kHz
+    bool ready(uint32_t n) const;                        // those n without waiting for the chip
     void rinse();
 private:
     ChipQueue queue_;

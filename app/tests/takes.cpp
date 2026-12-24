@@ -331,7 +331,7 @@ int main() {
         x.sung = quiet;
         x.to(17.0);
         const double a = std::fabs(tone(x, 16.22, 16.38, 900.0));
-        t.check("kept under it", a > 0.3 && std::pow(loud(x, 16.22, 16.38), 2) > 0.55 * a * a);
+        t.check("kept under it", a > 0.3 && std::pow(loud(x, 16.22, 16.38), 2) > 0.53 * a * a);   // (alone, a sine is 0.5, held at 0.9 a little less)
         t.check("no click", jump(x, 10.0, 17.0) < 0.12);
     }
     {   // A free tape: slowed down while it is written, it comes out as much higher at its usual speed; the speed moved, no click.

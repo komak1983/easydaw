@@ -325,7 +325,7 @@ _ZN7easydaw6Groove7computeEimmPfS1_
 enaga_sample_player_render_add
 easydaw_drum_sample
 easydaw_course
-_ZN7easydaw5Takes5heardEmddb
+_ZN7easydaw5Takes5heardEmddbm
 _ZNK7easydaw6Groove12loop_turningEi
 easydaw_tone_noise
 easydaw_halve
@@ -339,6 +339,9 @@ _ZN7easydaw6Groove5shapeEiiPfmbPKNS0_9TrackToneEi
 easydaw_blur_dark
 with_high
 easydaw_hand_read
+_ZN7easydaw6Groove8run_tapeEmm
+_ZN7easydaw6Groove8log_tapeEmm
+_ZNK7easydaw6Groove9tape_loopEi
 [step]
 _ZZN7easydaw7Grinder6chooseEiffENKUlvE_clEv.isra.0
 _ZN7easydaw6Groove8ring_setERNS0_4RingEiiif

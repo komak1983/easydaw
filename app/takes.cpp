@@ -148,7 +148,7 @@ void Takes::tape(int row, const Tape &how) {
     if (!recorder_->rolling()) recorder_->roll();
     state_ = kWait, tape_ = true, layer_ = false;
     row_ = row, next_ = -1, start_ = end_ = kNever;
-    groove_->set_loop_hush(row, true);
+    groove_->set_loop_hush(row, how.keep <= 0.0f);     // (what stays under it is heard)
     if (unhush_ == row) unhush_ = -1;
     const Mark m = read();
     if (m.running && m.tick >= 0.0) state_ = kTape, from_ = seen_ = recorder_->rolled(), peak_ = 0.0f, put_aside_ = false;
@@ -168,7 +168,7 @@ void Takes::tape_over() {
     // The pad held while this one was put in place: from when it was touched.
     row_ = later_row_, later_row_ = -1;
     state_ = kTape, tape_ = true, start_ = end_ = kNever;
-    groove_->set_loop_hush(row_, true);
+    groove_->set_loop_hush(row_, tape_how_.keep <= 0.0f);
     if (unhush_ == row_) unhush_ = -1;
     from_ = seen_ = later_from_, peak_ = 0.0f, put_aside_ = false;
     if (later_ended_ && !(later_keep_ && put_begin(later_to_))) tape_over();

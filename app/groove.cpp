@@ -2929,14 +2929,14 @@ void Groove::update_loops() {
 }
 
 // ---- the LOOPER as a free tape ----
-int Groove::tape_loop(int row) const {
+EASYDAW_SMALL_CODE int Groove::tape_loop(int row) const {
     for (int v = 0; v < kVoicePolyphony; v++)
         if (tape_loops_ >> v & 1u && loop_row_[v] == row && voices_[voice_slot(kVoice3)][v].going()) return v;
     return -1;
 }
 // Before the LOOPER's frames from `at` on: the tape's speed, eased as a motor (about 60 ms: a jump clicked, a glide is a tape's),
 // the same for all its loops, so they stay together to the frame.
-void Groove::run_tape(uint32_t at, uint32_t frames) {
+EASYDAW_SMALL_CODE void Groove::run_tape(uint32_t at, uint32_t frames) {
     SliceVoice *const voices = voices_[voice_slot(kVoice3)];
     const bool free = tape_mode() == kTapeFree;
     const auto turning = [&](int v) { return loop_row_[v] >= 0 && loop_step_[v] >= 0 && voices[v].going(); };
@@ -2957,7 +2957,8 @@ void Groove::run_tape(uint32_t at, uint32_t frames) {
         float place = tape_at_ * tape_frames_ / frames_now;
         tape_at_ = place - float(int(place)), tape_frames_ = frames_now;
     }
-    const float to = enaga::dsp::semitones(float(strip_now(kVoice3, kTapeSpeed))), was = tape_rate_, off = to - was;
+    const int far = strip_now(kVoice3, kTapeSpeed);
+    const float to = enaga::dsp::semitones(float(far < -kTapeFar ? -kTapeFar : far > kTapeFar ? kTapeFar : far)), was = tape_rate_, off = to - was;
     if (off != 0.0f) {
         const float k = float(frames) * (1.0f / 2900.0f);
         tape_rate_ = off < 0.0005f * to && off > -0.0005f * to ? to : was + off * (k < 1.0f ? k : 1.0f);
@@ -2966,7 +2967,7 @@ void Groove::run_tape(uint32_t at, uint32_t frames) {
     }
 }
 // Then where each pad was read (a pad with nothing going round: the tape itself), and the tape moved on.
-void Groove::log_tape(uint32_t at, uint32_t frames) {
+EASYDAW_SMALL_CODE void Groove::log_tape(uint32_t at, uint32_t frames) {
     if (!tape_log_) return;
     const float by = tape_rate_ / tape_frames_;
     TapePlace now[kRows];
@@ -4078,7 +4079,7 @@ void Groove::compute(int t, uint32_t at, uint32_t frames, float *left, float *ri
         beat_now_ = beat;
         smooth_gain(t, frames);
         if (t == kVoice3) {
-            run_tape(at, frames);
+            if (tape_free_ || tape_mode() == kTapeFree) run_tape(at, frames);
             for (uint32_t n = 0; n < frames; n += kJobFrames) update_loops();
             if (tape_free_) log_tape(at, frames);
         }
@@ -4929,7 +4930,7 @@ EASYDAW_SMALL_CODE VoiceMoves Groove::voice_moves(int track) const {
 EASYDAW_SMALL_CODE float Groove::hand_place(int track, int slot, uint32_t frames) {
     HandPlayed &h = hand_played_[slot];
     const bool live = track == hand_live_;
-    const int v = strip_heard(track, kScratch);
+    const int v = track == kVoice3 && tape_free_ ? 0 : strip_heard(track, kScratch);   // (the free tape: its speed is in the hand instead, simon)
     if (v == 0 && h.to == 0 && h.now == 0.0f) return 0.0f;
     if (live || moved_now(kColStrip + strip_lane(track, kScratch)) == kNoMovement) h.now = h.from = float(v), h.gone = 1.0f;   // (the hand itself: at once)
     else if (v != h.to) h.from = h.now, h.gone = 0.0f;

@@ -60,6 +60,7 @@ EASYDAW_STEP_CODE void SliceVoice::start(const float *data, const volatile uint3
     ratio_ = ratio * kSoundPerFrame;
     robot_ = -1.0f;                    // (ROBOT: once the pitch and where it starts are known)
     set_robot(robot);
+    robot_heard_ = robot_;
     comb_d_ = comb_target_;
     velocity_ = velocity;
     filter_ = filter;
@@ -76,6 +77,7 @@ EASYDAW_STEP_CODE void SliceVoice::start(const float *data, const volatile uint3
     grain_ = enaga::dsp::clamp(grain, 0.0f, 1.0f);
     grain_dir_ = 1.0f;
     cloud_ = enaga::dsp::clamp(cloud, 0.0f, 1.0f);
+    grain_size_ = enaga::dsp::clamp(shape.size, 0.25f, 4.0f);
     if (grain_ > 0.0f) {
         // The cursor starts at DEBUT (backwards: at the end) and moves on slower the more GRAIN, standing still at
         // 10: the cloud stays on that spot. It waits at the end until the note is let go.
@@ -83,9 +85,54 @@ EASYDAW_STEP_CODE void SliceVoice::start(const float *data, const volatile uint3
         const float still = 1.0f - grain_;
         speed_ = ratio_ * 0.5f * still * still;
         cursor_ = reverse ? to : from;
-        grain_frames_ = kRate * (0.2f - 0.12f * grain_) * enaga::dsp::clamp(shape.size, 0.25f, 4.0f);   // 200 to 80 ms
+        grain_frames_ = grain_length(grain_, grain_size_);
         start_grains();
     }
+}
+
+float SliceVoice::grain_length(float grain, float size) { return kRate * (0.2f - 0.12f * grain) * size; }   // 200 to 80 ms
+
+// Turned while it sounds. In small steps: 0 to full in 50 ms.
+EASYDAW_SMALL_CODE void SliceVoice::robot_to(float robot, uint32_t frames) {
+    const float most = float(frames) * (1.0f / 1200.0f), off = robot - robot_;
+    set_robot(off > most ? robot_ + most : off < -most ? robot_ - most : robot);
+}
+
+EASYDAW_SMALL_CODE void SliceVoice::grains_to(float grain, float cloud) {
+    cloud_ = cloud;                            // (each grain as it is drawn)
+    if ((grain > 0.0f) != (grain_ > 0.0f)) {   // from the sound going round to its grains, or back: from the same place, over a dip of 4 ms
+        if (dip_ != 1) dip_ = 1;
+        if (dip_gain_ > 0.0f) return;
+        hand_ = 0, was_to_ = -1.0f;
+        if (grain > 0.0f) {
+            cursor_ = position_ < start_ ? start_ : position_ > end_ ? end_ : position_;
+            grain_dir_ = reverse_ ? -1.0f : 1.0f;
+            reverse_ = looping_ = false;
+            grain_frames_ = grain_length(grain, grain_size_);
+        } else {
+            position_ = cursor_ < start_ ? start_ : cursor_ > end_ ? end_ : cursor_;
+            reverse_ = grain_dir_ < 0.0f;
+            looping_ = true;
+        }
+        grain_ = grain;
+        if (grain > 0.0f) start_grains();
+        dip_ = 2;
+    }
+    if (grain <= 0.0f) return;
+    grain_ = grain;
+    speed_ = ratio_ * 0.5f * (1.0f - grain) * (1.0f - grain);
+    const float to = grain_length(grain, grain_size_), k = to / grain_frames_;
+    if (k == 1.0f) return;
+    // The grains' length: each where it is in its window and in the sound (the wave goes on). One that would leave the sound: later, at the next ones.
+    const float top = float(*length_) - 2.0f;
+    float from[kGrains];
+    for (int g = 0; g < kGrains; g++) {
+        from[g] = grain_from_[g] + grain_at_[g] * (1.0f - k) * grain_rate_[g];
+        const float last = from[g] + to * grain_rate_[g];
+        if (from[g] < 0.0f || from[g] > top || last < 0.0f || last > top) return;
+    }
+    for (int g = 0; g < kGrains; g++) grain_from_[g] = from[g], grain_at_[g] *= k;
+    grain_frames_ = to;
 }
 
 // The four grains anew, a quarter of a grain apart.
@@ -163,10 +210,27 @@ void SliceVoice::robot_block(float *buf, uint32_t n) {
     if (n > 1) robot_pitch();                  // (each block; robotize()'s one sample at a time: as it was)
     const float fb = comb_fb_, gain = (1.0f - fb) * 1.6f, mix = robot_ < 0.5f ? robot_ * 2.0f : 1.0f, rs = ring_step_;
     const float d0 = comb_d_, d1 = d0 + (comb_target_ - d0) * eased(0.3f, 2 * n), dd = (d1 - d0) / float(n);   // the length glides
+    if (robot_heard_ != robot_) {
+        if (n > 1) { robot_glide(buf, n, dd); return; }
+        robot_heard_ = robot_;
+    }
     uint32_t at = comb_at_;
     float state[2] = {d0, ring_phase_};        // (the voice kept under its ringing; reads >= 16 back: loops.ti.c)
     easydaw_robot(buf, n, comb_, kComb - 1, &at, state, dd, fb, gain, mix, rs);
     comb_d_ = d1, comb_at_ = at, ring_phase_ = state[1];
+}
+
+// ROBOT being turned: each frame a little further, from what was heard to where it is now (a step a block ticked).
+EASYDAW_SMALL_CODE void SliceVoice::robot_glide(float *buf, uint32_t n, float dd) {
+    float state[2] = {comb_d_, ring_phase_}, robot = robot_heard_;
+    const float by = (robot_ - robot) / float(n);
+    uint32_t at = comb_at_;
+    for (uint32_t i = 0; i < n; i++) {
+        robot += by;
+        const float fb = 0.55f + 0.4f * robot;
+        easydaw_robot(buf + i, 1, comb_, kComb - 1, &at, state, dd, fb, (1.0f - fb) * 1.6f, robot < 0.5f ? robot * 2.0f : 1.0f, ring_step_);
+    }
+    comb_d_ = state[0], comb_at_ = at, ring_phase_ = state[1], robot_heard_ = robot_;
 }
 
 // YIN, light: the sound a quarter as fast (four frames averaged), a 16 ms window, periods 1.3 to 16 ms (60 to 750 Hz).
@@ -531,7 +595,7 @@ void SliceVoice::finish(float *buf, uint32_t n, float *out) {
         easydaw_one_pole(buf, uint32_t(n), &p.y, soft_g_);
         soft_ = p.y;
     }
-    if (robot_ > 0.0f) robot_block(buf, n);   // ROBOT: a singing comb
+    if (robot_ > 0.0f || robot_heard_ > 0.0f) robot_block(buf, n);   // ROBOT: a singing comb
     enaga_add(out, buf, int(n));
 }
 

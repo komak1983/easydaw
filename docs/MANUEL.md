@@ -18,6 +18,7 @@ Le [README](../README.fr.md) suffit pour commencer. Ici, tout le détail, rangé
 8. [Les raccourcis, triés](#8-les-raccourcis-triés)
 9. [Touche par touche](#9-touche-par-touche)
 - [Le mode simple, pour un enfant](#le-mode-simple-pour-un-enfant) : une appli où rien ne se casse
+- [Lofi-12 XT et CyDrums](#lofi-12-xt-et-cydrums--volontaires-bienvenus) : et sur les autres machines ?
 
 ---
 
@@ -154,7 +155,7 @@ Toucher encore le `TRK` de la piste ouvre ses menus, MIDI d'abord. Rien ici ne c
 |---|---|---|---|---|---|
 | **A NOTES** | HAUTEURS, DUREES, FORCES, SWING | HAUTEURS, DUREES, FORCES, PITCH | HAUTEURS, DUREES, FORCES, PITCH | HAUTEURS, DUREES, FORCES, PITCH | HAUTEURS, DUREES, FORCES, PITCH |
 | **B VARIATION** (piano, nappe : **ARPEGE**) | FANTOMES, TROUS, HASARD, HUMAIN | KEY : FANTOMES, TROUS, HASARD, HUMAIN ; LOOPER : TOUR ENVERS, TROUS, HASARD, TOUR BEGAIE | FANTOMES, TROUS, HASARD, HUMAIN | ARPEGE, OCTAVE ARP, RYTHME ARP, HUMAIN | FANTOMES, TROUS, HASARD, HUMAIN |
-| **C ECHO MIDI** (LOOPER : **LECTURE**) | COMBIEN, TOUS LES, RESTE FORT | KEY : COMBIEN, TOUS LES, RESTE FORT ; LOOPER : VITESSE, ENVERS, BEGAIE, ROBOT | COMBIEN, TOUS LES, RESTE FORT | COMBIEN, TOUS LES, RESTE FORT | COMBIEN, TOUS LES, RESTE FORT |
+| **C ECHO MIDI** (LOOPER : **LECTURE**) | COMBIEN, TOUS LES, FORCE | KEY : COMBIEN, TOUS LES, FORCE ; LOOPER : VITESSE, ENVERS, BEGAIE, ROBOT | COMBIEN, TOUS LES, FORCE | COMBIEN, TOUS LES, FORCE | COMBIEN, TOUS LES, FORCE |
 | **D CANAUX** | CANAL OUT, CANAL IN, HORLOGE OUT, HORLOGE IN | CANAL OUT, CANAL IN, HORLOGE OUT, HORLOGE IN | CANAL OUT, CANAL IN, HORLOGE OUT, HORLOGE IN | CANAL OUT, CANAL IN, HORLOGE OUT, HORLOGE IN | CANAL OUT, CANAL IN, HORLOGE OUT, HORLOGE IN |
 
 - `HAUTEURS`, `DUREES`, `FORCES` agissent sur toutes les notes sans les effacer : `HAUTEURS` transpose, `DUREES` allonge ou raccourcit toutes les notes d'un nombre de pas (0 = telles quelles ; `-1/2` = un demi-pas de moins, `+2` = deux pas de plus : par quarts de pas jusqu'à 2, puis par pas entiers jusqu'à 16 ; une note garde toujours au moins un quart de pas ; batterie et SPLIT, dont les sons jouent leur propre durée : de -1 à +1), `FORCES` règle le niveau. Ces trois-là ne s'enregistrent pas. Pour une seule note : tenir son `STEP`.
@@ -169,7 +170,7 @@ Toucher encore le `TRK` de la piste ouvre ses menus, MIDI d'abord. Rien ici ne c
   - LOOPER : `TOUR ENVERS` et `TOUR BEGAIE` à la place de `FANTOMES` et `HUMAIN`. De temps en temps, une boucle fait un tour à l'envers, ou un tour qui bégaie ; plus le bouton est tourné, plus ça arrive.
   - Batterie : rien de tenu, tout le kit varie ; **pad tenu**, ce son seulement, et aucun autre pad ne joue à sa place. Son `HASARD` change alors sa hauteur et son timbre d'un coup à l'autre. Les deux s'ajoutent (pas pour `HASARD`, où chacun fait son effet).
 - `HUMAIN` sur un piano ou une nappe : la même chose, avec ou sans arpège. Avec un arpège, passé la moitié du bouton, des accidents en plus : une note sautée, doublée, ou jouée à une autre octave.
-- `ECHO MIDI` (toutes les pistes sauf le LOOPER) rejoue les notes elles-mêmes (le délai, lui, répète le son) : `COMBIEN` de fois, `TOUS LES` combien de pas (de 1 à 16 ; à gauche de `1 PAS`, une partie de pas, pour un écho très serré : `1/2 P` à `1/16 P`, soit 8 millisecondes à 120) ; `RESTE FORT` : chaque répétition est plus douce que la précédente. À 0, la baisse normale ; vers la gauche, l'écho s'éteint plus vite ; vers la droite, moins vite, et tout à droite elles restent aussi fortes que la note. L'écho passe après ce que tu joues : une répétition d'une note qui sonne encore se fait toujours entendre, celle d'une autre note seulement s'il reste de la place, et jamais à la place d'une vraie note.
+- `ECHO MIDI` (toutes les pistes sauf le LOOPER) rejoue les notes elles-mêmes (le délai, lui, répète le son) : `COMBIEN` de fois, `TOUS LES` combien de pas (de 1 à 16 ; à gauche de `1 PAS`, une partie de pas, pour un écho très serré : `1/2 P` à `1/16 P`, soit 8 millisecondes à 120) ; `FORCE` : chaque répétition est plus douce que la précédente. À 0, la baisse normale ; vers la gauche, l'écho s'éteint plus vite ; vers la droite, moins vite, et tout à droite elles restent aussi fortes que la note. L'écho passe après ce que tu joues : une répétition d'une note qui sonne encore se fait toujours entendre, celle d'une autre note seulement s'il reste de la place, et jamais à la place d'une vraie note.
 - `LECTURE` (LOOPER, à la place de l'écho) : comment les boucles sont lues. `VITESSE` : de `X1/4` à `X4`, deux fois plus vite sonne une octave plus haut. `ENVERS`, `BEGAIE` et `ROBOT` : les mêmes que dans `SYNTHESE`, sous la main pendant que ça joue. Pour une seule note : son `STEP` tenu, page `B LECTURE`.
 - `CANAL OUT` (OFF, 1-16) : chaque note de la piste (séquence, pads, arpège, écho) part aussi en MIDI, par la prise MIDI et l'USB. `CANAL IN` (OFF, 1-16) : un clavier MIDI sur ce canal joue la piste comme ses pads, et s'enregistre avec `REC`. Batterie, SPLIT et LOOPER : les notes 36 à 43 (DO 1 à SOL 1) = les 8 pads ; les autres pistes jouent la note exacte reçue.
 - `HORLOGE OUT` et `HORLOGE IN` (de -50 à +50 ms) : pour caler EasyDAW avec une autre machine, à l'oreille. `HORLOGE OUT` : l'horloge envoyée part plus tôt (`+`) ou plus tard (`-`) que le son, pour une machine qui met du temps à répondre. `HORLOGE IN` : EasyDAW joue plus tôt (`+`) ou plus tard (`-`) que l'horloge qu'il suit. À 0, le son tombe sur l'horloge. Les mêmes sur toutes les pistes et tous les morceaux, gardés sur la carte.
@@ -199,7 +200,7 @@ Toucher encore le `TRK` de la piste ouvre ses menus, MIDI d'abord. Rien ici ne c
 
 - **Basses** (une note à la fois) : `BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `CONTREBAS` (`CLAQUE` au-delà de 60 % = archet), `TUBA`.
 - **Pianos** (8 notes à la fois) : `PIANO`, `RHODES`, `CYMBALUM`, `METAL`, `MARIMBA`, `KALIMBA`, `GUITARE`.
-- **Nappes** (6 notes à la fois) : `NAPPE`, `CORDES`, `ORGUE`, `CHOEUR`, `FLUTE`, `CLARINET`, `HAUTBOIS`, `SAXO`.
+- **Nappes** (6 notes à la fois) : `NAPPE`, `CORDES`, `VIOLONCEL`, `ORGUE`, `CHOEUR`, `FLUTE`, `CLARINET`, `HAUTBOIS`, `SAXO`.
 - Rejouer la même note ne remplit pas la machine : chaque note prend 2 voix au plus sur `SPLIT` et `KEY` (la nouvelle, et la fin de celle d'avant), une seule sur les autres pistes.
 - **La main d'abord** : sur les pianos, les nappes et les voix, une note jouée au pad (ou au clavier MIDI) sonne toujours. S'il n'y a plus de place, c'est une note du séquenceur ou de l'écho qui cède, jamais une note que tu tiens.
 
@@ -447,13 +448,14 @@ Hors menu, les boutons A-D ont déjà 4 réglages, les mêmes rôles sur toutes 
 |---|---|---|---|---|
 | `BATTERIE`, `TECHNO`, `BIP`, `ANALOG` | FILTRE | FLANGER | CHUTE HAUTEUR | CRUNCH SON |
 | `PERCUS`, `NATURE` | FILTRE | FLANGER | TIMBRE SON | CRUNCH SON |
-| `BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `TUBA` | FILTRE | WAH | RESO | DISTO OSC |
+| `ACIDE` | COUPURE | WAH | RESONANCE | DISTO OSC |
+| `BASSE`, `DOUCE`, `PINCEE`, `TUBA` | FILTRE | WAH | RESO | DISTO OSC |
 | `CONTREBAS` | FILTRE | WAH | RESO | CLAQUE (à fond : l'archet) |
 | `PIANO` | BRILLANT | TREMOLO | DECLIN | CORPS |
 | `CYMBALUM` | BRILLANT | TREMOLO | DECLIN | MARTEAU |
 | `RHODES`, `METAL`, `MARIMBA`, `KALIMBA` | BRILLANT | TREMOLO | DECLIN | INHARMONIE (METAL : du xylophone au gong) |
 | `GUITARE` | BRILLANT | TREMOLO | DECLIN | MARTEAU (à fond : l'archet) |
-| `NAPPE`, `CORDES`, `SAXO` | FILTRE | VAGUE | ATTAQUE | DURETE |
+| `NAPPE`, `CORDES`, `VIOLONCEL`, `SAXO` | FILTRE | VAGUE | ATTAQUE | DURETE |
 | `CHOEUR` | FILTRE | VAGUE | ATTAQUE | VOYELLE |
 | `ORGUE`, `FLUTE`, `CLARINET`, `HAUTBOIS` | FILTRE | VAGUE | RELACHE | DURETE |
 | `8B BASSE` | FILTRE | ARP CONSOLE | RESO | FORME |
@@ -852,3 +854,47 @@ Pas touchés : `ETIREMENT`, `TRANSPOSE` et `MODE` des sons enregistrés (`F8`, o
 | `OCTAVE − / +` | l'octave des pads et la page ; batterie : pas 17 à 64 | | |
 | `TRK 1-7` (rangée du haut) | choisir la piste ; encore : ses menus, puis retour ; `GLOBAL` : muette ou non | solo, partout (tenu encore : les mutes d'avant) | |
 | Les 8 pads (rangée du bas) | jouer | + une autre touche : [les gestes à deux](#tenir-une-touche-et-en-toucher-une-autre) | |
+
+---
+
+## Lofi-12 XT et CyDrums : volontaires bienvenus
+
+**Et sur les autres machines Sonicware ?** EasyDAW est fait et essayé sur la SmplTrek. La **Lofi-12 XT** et la **CyDrums** ont la même carte électronique, le même écran et les mêmes touches aux mêmes places : ça devrait marcher. À notre connaissance, **personne ne l'a encore essayé** sur une vraie. On a seulement vérifié dans l'émulateur que la même appli y démarre, joue et s'arrête en se croyant sur chacune des deux.
+
+### Les touches
+
+Seuls les noms imprimés changent. Dans ce manuel, les touches ont les noms de la SmplTrek ; voici où elles sont :
+
+<img src="img/autres-machines.png" width="700" alt="Les touches de la Lofi-12 XT et de la CyDrums, et ce qu'elles font dans EasyDAW">
+
+| Imprimé sur la touche | Dans EasyDAW |
+|---|---|
+| `func` | `FUNC` |
+| `PTN` | `REC` : enregistrer |
+| `COPY` | `F3` : l'aide |
+| `PAD` | `F4` : les morceaux |
+| **`● REC`** | **`PLAY`** |
+| **`▶`** | **`STOP`** |
+| `MIX` | `F7` : `GLOBAL` |
+| `MUTE` | `F8` : le son de la piste |
+| Les 7 pads du haut | `TRK 1` à `TRK 7` : les pistes |
+| Les 8 pads du bas (`TRK 1` à `TRK 8`) | les 8 pads qui jouent |
+
+Le piège est en jaune sur l'image : `● REC` lance la musique, et `▶` l'arrête.
+
+### Avant d'essayer
+
+- Il faut **Enaga**, dans le fichier de ta machine : `Lofi-12 XT.bin` ou `CyDrums.bin`, sur [la page d'Enaga](https://github.com/seawaffle/enaga/releases). **Son auteur les donne comme non testés.** Le fichier `SmplTrek.bin` n'est pas pour ces machines.
+- **Sache d'abord revenir en arrière.** Télécharge la mise à jour officielle de ta machine sur le site de Sonicware et garde-la sous la main. Pour la remettre : copie-la à la racine de la carte, allume en tenant `PAD`, puis choisis `SYSTEM UPDATE`. C'est la marche à suivre donnée par Enaga.
+- Sauvegarde ta carte SD, et branche l'USB ou mets des piles neuves pendant l'installation.
+- L'essai se fait sous ta responsabilité. Si tu n'es pas à l'aise avec ces étapes, attends qu'un autre l'ait fait.
+
+### Raconte-nous
+
+Que ça marche ou non, **[écris un message ici](https://github.com/komak1983/easydaw/issues)** (il faut un compte GitHub, gratuit), en français ou en anglais. Ce qui nous aide :
+
+- ta machine, et la version d'Enaga et d'EasyDAW ;
+- si l'appli démarre, si l'écran, les pads, les boutons et le son répondent bien ;
+- quelles touches te gênent, et où tu mettrais `PLAY`, `STOP` et `REC`.
+
+On adaptera les touches à ces machines d'après vos retours.

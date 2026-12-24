@@ -87,7 +87,7 @@ const char *const kTrackNames[kTrackCount] = {"BATTERIE", "BASSE", "SPLIT", "NAP
 const char *const kKitNames[kKitCount] = {"BATTERIE", "TECHNO", "BIP", "ANALOG", "PERCUS", "NATURE"};
 static_assert(kKitCount == kDrumKits, "a recipe per kit");
 const char *const kBassNames[kBassModelCount] = {"BASSE", "ACIDE", "DOUCE", "PINCEE", "CONTREBAS", "TUBA", "8B BASSE"};
-const char *const kPadNames[kPadModelCount] = {"NAPPE", "CORDES", "ORGUE", "CHOEUR", "FLUTE", "CLARINET", "HAUTBOIS", "SAXO", "8B NAPPE"};
+const char *const kPadNames[kPadModelCount] = {"NAPPE", "CORDES", "VIOLONCEL", "ORGUE", "CHOEUR", "FLUTE", "CLARINET", "HAUTBOIS", "SAXO", "8B NAPPE"};
 const char *const kPianoNames[kPianoModelCount] = {"PIANO", "RHODES", "CYMBALUM", "METAL", "MARIMBA", "KALIMBA", "GUITARE", "8B PIANO"};
 // Each track's own effects (FUNC + C / D: kFx1, kFx2).
 const char *const kFxNames[kTrackCount][2] = {
@@ -1480,13 +1480,14 @@ public:
         const int kind = groove_.kind(t), i = groove_.instrument(t);
         if (k == 2 && kind == kVoice3 && tape_on()) return kTapeKeepT;   // K7: GARDE
         if (k == 0 && kind == kPiano && !groove_.chip(t)) return 8;                                    // the pianos: BRILLANT, more than a filter on what has few highs (simon)
+        if (kind == kBass && i == 1 && !groove_.chip(t) && (k == 0 || k == 2)) return kModT + (k ? 11 : 4);   // ACIDE: its own filter, COUPURE and RESONANCE (simon)
         if (k == 0) return kind == kBass || kind == kPiano || kind == kPad ? 3 : int(kFreqT);                    // FILTRE
         if (kind == kBass && k == 2) return kStripT + 4;   // every bass: the low pass's RESO beside its FILTRE (simon)
         if (groove_.chip(t)) { static const int8_t kC[3] = {kModT + 9, 9, kModT + 4}; return kind == kPad && k == 2 ? 8 : kC[k - 1]; }   // ARP CONSOLE, RELACHE (NAPPE: ATTAQUE), FORME
         static const int8_t kBassD[] = {40, 40, 40, 40, 10, 40};                                                 // DISTO OSC (CONTREBAS: CLAQUE, to the bow)
         static const int8_t kPianoD[] = {kModT2 + 1, 39, kModT2, 39, 39, 39, kModT2};                            // CORPS, INHARMONIE (METAL: xylophone to gong), MARTEAU (CYMBALUM; GUITARE: to the bow)
-        static const int8_t kPadC[] = {8, 8, 9, 8, 9, 9, 9, 8};                                                  // ATTAQUE (RELACHE where it says little)
-        static const int8_t kPadD[] = {39, 39, 39, kModT2 + 1, 39, 39, 39, 39};                                  // DURETE (CHOEUR: VOYELLE)
+        static const int8_t kPadC[] = {8, 8, 8, 9, 8, 9, 9, 9, 8};                                                  // ATTAQUE (RELACHE where it says little)
+        static const int8_t kPadD[] = {39, 39, 39, 39, kModT2 + 1, 39, 39, 39, 39};                                  // DURETE (CHOEUR: VOYELLE)
         static_assert(sizeof kBassD == kBassModelCount - 1 && sizeof kPianoD == kPianoModelCount - 1 && sizeof kPadC == kPadModelCount - 1 && sizeof kPadD == kPadModelCount - 1);
         switch (kind) {
         case kDrums: return k == 1 ? int(kFlangeT) : k == 2 ? (i >= 4 ? int(kSynthT) : kSynthT2 + 1) : 6;        // FLANGER, CHUTE HAUTEUR (PERCUS, NATURE: TIMBRE SON), CRUNCH SON
@@ -1678,7 +1679,7 @@ public:
     // setting itself (its movements gone). Track kDrums: the drum chosen.
     // Every knob goes from short, low and slow on the left to long, bright and fast on the right (simon, 23 Dec). These are
     // kept the other way round in the songs (the piano's TON, how much darker; the bass's BALAYE, how much shorter; 8 BITS'
-    // ECHANT, how much is left out; the piano's TENUE, how damped; ECHO RESTE FORT, how fast the echoes fade): turned over on the
+    // ECHANT, how much is left out; the piano's TENUE, how damped; ECHO FORCE, how fast the echoes fade): turned over on the
     // way to the knob and the screen only, so a song made before sounds the same and nothing is converted.
     // The bass's BALAYE goes on past there, to the left of its middle (wah_sweep): the same turn, its other side as it is.
     bool turned_over(int track, int k) const {
@@ -1936,7 +1937,7 @@ public:
         if (mod2_target(t)) return mod_name(groove_.kind(track_), t - kModT2 + 8);
         if (t >= kFlangeT) return t == kFlangeT ? "FLANGER" : "TEMPS FLANG";
         if (t >= kStripT) {
-            static const char *const kStripNames[Groove::kStripSettings] = {"ECHO COMBIEN", "ECHO TOUS LES", "ECHO RESTE FORT", "TYPE", "RESO", "LARGEUR", "LOFI",
+            static const char *const kStripNames[Groove::kStripSettings] = {"ECHO COMBIEN", "ECHO TOUS LES", "ECHO FORCE", "TYPE", "RESO", "LARGEUR", "LOFI",
                                                                                  "RYTHME ARP", "VIBRATO", "OCTAVE +", "FLANGER"};
             return kStripNames[t - kStripT];
         }
@@ -2642,7 +2643,7 @@ public:
     // An effect's own settings, side by side in one group: framed together, the others dim while the first is at 0 (they
     // do nothing yet), but where they are heard without it (the filter's four, WAH's, BITS').
     static constexpr const char *kFamilies[][4] = {
-        {"ECHO COMBIEN", "ECHO TOUS LES", "ECHO RESTE FORT", nullptr}, {"ENVEL BEGAIE", "BEGAIE", "RALENTI", nullptr},
+        {"ECHO COMBIEN", "ECHO TOUS LES", "ECHO FORCE", nullptr}, {"ENVEL BEGAIE", "BEGAIE", "RALENTI", nullptr},
         {"TREMOLO", "RYTHME TREMOLO", nullptr, nullptr}, {"UNISSON", "ECART", nullptr, nullptr}, {"ROBOT", "VOIX ROBOT", nullptr, nullptr},
         {"FLANGER", "TEMPS FLANG", nullptr, nullptr}, {"ANNEAU", "NOTE ANNEAU", nullptr, nullptr}, {"VIBRATO", "RETARD VIB", nullptr, nullptr}, {"WAH", "BALAYE", nullptr, nullptr}, {"LOGIQUE", "RAPPORT", nullptr, nullptr}, {"BITS", "ECHANT", nullptr, nullptr},
         {"PEIGNE", "NOTE PEIGNE", nullptr, nullptr}, {"FILTRE", "ENVELOPPE", "TYPE", "RESO"}};
@@ -2783,7 +2784,7 @@ public:
         if (speed_target(t)) return "VITESSE";
         if (!song_owner() && t == kStripT + Groove::kEchoRepeats) return "COMBIEN";
         if (!song_owner() && t == kStripT + Groove::kEchoSteps) return "TOUS LES";
-        if (!song_owner() && t == kStripT + Groove::kEchoFall) return "RESTE FORT";
+        if (!song_owner() && t == kStripT + Groove::kEchoFall) return "FORCE";
         if (const int v = !song_owner() && t == kChopT ? target_value(t) : 0; v != 0) return v < 0 ? "HACHE CONTRETPS" : "HACHE SUR TEMPS";
         if (t == (song_owner() ? int(kSongSwing) : int(kSwingT)))
             if (const int v = target_value(t); v != 0) return v < 0 ? "SWING LARGE" : "SWING SERRE";

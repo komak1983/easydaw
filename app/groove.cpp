@@ -30,7 +30,7 @@ constexpr int kPadArpStep = -2;   // an arpeggio's note from a pad: the settings
 float note_hz(int note) { return 440.0f * enaga::dsp::semitones(float(note - 69)); }
 
 // The pad's and the piano's instruments that a WindVoice plays (the others: -1).
-constexpr int kPadWinds[kPadModelCount] = {-1, kStrings, kOrgan, kChoir, kFlute, kClarinet, kOboe, kSax, -1};
+constexpr int kPadWinds[kPadModelCount] = {-1, kStrings, kCello, kOrgan, kChoir, kFlute, kClarinet, kOboe, kSax, -1};
 
 }  // namespace
 
@@ -1860,6 +1860,13 @@ void to_v36(Song &song) {
             m = m == 0 || k == kMasterLength - kMasterCount ? int8_t(0) : int8_t((m - 1) ^ 0x80);
         }
     song.more_master[kMasterLength - kMasterCount] = 0;
+    song.version = kSongVersionV36;
+}
+
+// Version 37: VIOLONCELLE, a place after CORDES: the pads' instruments from ORGUE on, one further.
+void to_v37(Song &song) {
+    for (int t = 0; t < kTrackCount; t++)
+        if ((song.kinds[t] ? song.kinds[t] - 1 : t) == kPad && song.instruments[t] >= kPadCello) song.instruments[t]++;
     song.version = kSongVersion;
 }
 
@@ -1888,6 +1895,7 @@ bool Groove::load_from(Song &song, int *tempo, int block) {
     if (song.magic == kSongMagic && song.version == kSongVersionV33) to_v34(song);
     if (song.magic == kSongMagic && song.version == kSongVersionV34) to_v35(song);
     if (song.magic == kSongMagic && song.version == kSongVersionV35) to_v36(song);
+    if (song.magic == kSongMagic && song.version == kSongVersionV36) to_v37(song);
     if (song.magic != kSongMagic || song.version != kSongVersion) return false;
     fit_steps(song);
     for (int t = 0; t < kTrackCount; t++) {
@@ -3046,7 +3054,12 @@ EASYDAW_STEP_CODE void Groove::start_key(int track, int row, int page, float vel
         pads_[m][voice].set_breath(mod_of(track, 8, step)), winds_[m][voice].set_breath(mod_of(track, 8, step));
         if (model == kPadChip) pads_[m][voice].start_chip(&chip_set_[m], hz, velocity, gate);   // 8B NAPPE (chip.hpp)
         else if (model == kPadPad) pads_[m][voice].start(hz, velocity, gate, filter, 1.0f, a, b);
-        else winds_[m][voice].start(kPadWinds[model], hz, velocity, gate, filter, 1.0f, b, a);
+        else {
+            bool tied = false;                                                      // (another note still sings: slurred, no tongue)
+            for (int v = 0; v < kKeyVoices; v++) tied = tied || (v != voice && winds_[m][v].singing());
+            winds_[m][voice].set_tied(tied);
+            winds_[m][voice].start(kPadWinds[model], hz, velocity, gate, filter, 1.0f, b, a);
+        }
     } else {
         pianos_[m][voice].set_chip(&chip_set_[m]);                                  // (8B PIANO: its own knobs, chip.hpp)
         pianos_[m][voice].set_touch(mod_of(track, 3, step), mod_of(track, 5, step));      // ATTAQUE, INHARMONIE
@@ -3236,6 +3249,8 @@ EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, i
         if (glide > 0 && off != 0.0f)
             voices[pick].come_from(enaga::dsp::clamp(off, -36.0f, 36.0f), 0.01f * enaga::dsp::exp2(float(glide) * (5.0f / float(kSoundMax))));
     }
+    if (mode != kLoop) for (int k = 0; k < 2; k++) voice_set_[slot][pick][k] = int16_t(voice_raw(track, row, k));
+    voice_turned_[slot] = uint8_t(voice_turned_[slot] & ~(1u << pick));
     voice_row_[slot] = row;
     voice_of_row_[slot][row] = int8_t(pick);
     row_of_voice_[slot][pick] = int8_t(row);
@@ -3334,6 +3349,28 @@ void Groove::slow_down() {
         voices_[slot][v].loop_to(s.from + (size < 480.0f ? 480.0f : size));
     }
     slowing_any_ = any;
+}
+
+// SPLIT's ROBOT, KEY's GRAIN and NUAGE turned while a note sounds: heard at once (simon, 24 Dec), not from the next note on. Only what the hand
+// moved since the note began: its own step's settings and movements stay as it was played with.
+EASYDAW_SMALL_CODE int Groove::voice_raw(int track, int row, int which) const {   // the setting as the knob has it, the pad's own over it
+    const int pad = track == kVoice ? kPadRobot : which ? kPadCloud : kPadGrain, p = track == kVoice || which ? kFx2 : kFx1;
+    const int v = param(track, row, p) + strip_get(track, kPadOwn + row * 8 + pad);
+    return v < 0 ? 0 : v > kAmountMax ? kAmountMax : v;
+}
+EASYDAW_SMALL_CODE void Groove::follow_voices(int track, uint32_t frames) {
+    const int slot = voice_slot(track);
+    for (int v = 0; v < kVoicePlayers; v++) {
+        if (!(voice_live_[slot] >> v & 1u)) continue;
+        const int row = row_of_voice_[slot][v];
+        if (row < 0 || row >= kRows) continue;
+        const int a = voice_raw(track, row, 0), b = track == kVoice ? a : voice_raw(track, row, 1);
+        int16_t *const set = voice_set_[slot][v];
+        if (a != set[0] || b != set[1]) set[0] = int16_t(a), set[1] = int16_t(b), voice_turned_[slot] = uint8_t(voice_turned_[slot] | 1u << v);
+        if (!(voice_turned_[slot] >> v & 1u)) continue;
+        if (track == kVoice) voices_[slot][v].robot_to(float(a) * (1.0f / float(kAmountMax)), frames);
+        else voices_[slot][v].grains_to(float(a) * (1.0f / float(kAmountMax)), float(b) * (1.0f / float(kAmountMax)));
+    }
 }
 
 void Groove::update_loops() {
@@ -4090,8 +4127,8 @@ static float soft_level(int kind, int model) {
     static const float kBasses[kBassModelCount] = {0.80f, 0.29f, 0.46f, 0.83f, 0.75f, 0.73f, 1.61f};
     // PIANO RHODES CYMBALUM METAL MARIMBA KALIMBA GUITARE 8B
     static const float kPianos[kPianoModelCount] = {0.28f, 0.38f, 0.28f, 0.31f, 0.52f, 0.51f, 0.30f, 0.62f};
-    // NAPPE CORDES ORGUE CHOEUR FLUTE CLARINET HAUTBOIS SAXO 8B
-    static const float kPads[kPadModelCount] = {0.28f, 0.59f, 0.85f, 1.37f, 0.71f, 0.56f, 0.50f, 0.59f, 1.14f};
+    // NAPPE CORDES VIOLONCELLE ORGUE CHOEUR FLUTE CLARINET HAUTBOIS SAXO 8B
+    static const float kPads[kPadModelCount] = {0.28f, 0.59f, 0.59f, 0.85f, 1.37f, 0.71f, 0.48f, 0.50f, 0.88f, 1.14f};
     return kind == kBass ? kBasses[model] : kind == kPiano ? kPianos[model] : kind == kPad ? kPads[model] : 0.7f;
 }
 void Groove::target_gains(int t, float *left, float *right) const {
@@ -4128,6 +4165,44 @@ static bool up2(const float *__restrict in, float *__restrict out, uint32_t n, f
     if (odd) out[n - 1] = 0.5f * (last + in[pairs]), last = in[pairs];
     *last_io = last;
     return odd;
+}
+
+// A pad track's 24 kHz frames brought to 48, n out. The reeds, the cello, the organ (fine): by the long filter, then their
+// highs made again (simon, by ear: as at 48 kHz); the CHOEUR by up2, as before. From one to the other, faded over the range.
+void Groove::raise(int m, const float *in, float *out, uint32_t n, bool owed, bool fine) {
+    Raise &k = raise_[m];
+    const uint32_t made = (n - (owed ? 1u : 0u) + 1) / 2;
+    const bool turned = fine != k.fine;
+    float x[7 + kRenderFrames / 2 + 1], old[kRenderFrames];
+    for (int i = 0; i < 7; i++) x[i] = k.in[i];
+    copy_sound(x + 7, in, int(made));
+    if (!fine || turned) {
+        float last = k.in[6];
+        up2(in, fine ? old : out, n, &last, owed);
+        k.fine = false;
+    }
+    if (fine || turned) {
+        float *const to = fine ? out : old;
+        float y[4 + kRenderFrames + 2];                // (4 frames from before, then the new, one of them maybe owed to the next)
+        for (int i = 0; i < 4; i++) y[i] = k.out[i];
+        uint32_t at = 4;
+        if (owed) y[at++] = k.owed;
+        easydaw_up2_clean(x, y + at, made);
+        k.owed = y[at + 2 * made - 1];
+        copy_sound(to, y + 4, int(n));
+        easydaw_new_highs(y, to, n, 0.13f);
+        for (int i = 0; i < 4; i++) k.out[i] = y[n + uint32_t(i)];
+    }
+    if (turned) cross_in(out, old, n, true);
+    k.fine = fine;
+    float left = 0.0f;
+    for (int i = 0; i < 7; i++) {
+        const float v = x[made + uint32_t(i)], size = v < 0.0f ? -v : v;
+        k.in[i] = v;
+        left = size > left ? size : left;
+    }
+    keys_last_[m] = left < 1e-6f ? 0.0f : left;
+    keys_owed_[m] = ((n - (owed ? 1u : 0u)) & 1u) != 0;
 }
 
 void Groove::equalize(int t, int sub, float *mono, uint32_t n, bool half, const TrackTone *tt) {
@@ -5467,6 +5542,7 @@ void Groove::mix_voice(int track, uint32_t from, uint32_t n) {
     VoiceMoves moves = voice_live_[live_slot] ? voice_moves(track) : VoiceMoves();
     moves.hand = hand_place(track, live_slot, n) * (0.012f * float(ENAGA_SAMPLE_RATE));
     moves.any = moves.any || moves.hand != 0.0f;
+    if (track != kVoice3 && voice_live_[live_slot]) follow_voices(track, m);
     for (int k = 0; k < kVoicePolyphony; k++) {        // only the voices started and not over yet (as mix_keys)
         if (!(voice_live_[live_slot] & (1u << k))) continue;
         SliceVoice &v = voices_[live_slot][k];
@@ -6025,7 +6101,7 @@ bool Groove::rinse(int step) {
         hush_all();
         for (int i = 0; i < kSoundCount; i++) drums_[i].silence(), drums_over_[i].silence();
         for (int m = 0; m < kMelodicCount; m++) {
-            bass_[m].silence(), bass_last_[m] = keys_last_[m] = 0.0f, keys_owed_[m] = false;
+            bass_[m].silence(), bass_last_[m] = keys_last_[m] = 0.0f, keys_owed_[m] = false, raise_[m] = {};
             for (int k = 0; k < kKeyVoices; k++) pads_[m][k].silence(), pianos_[m][k].silence(), winds_[m][k].silence();
         }
         for (int v = 0; v < kVoiceTracks; v++) {
@@ -6160,6 +6236,7 @@ void Groove::mix_keys(int t, uint32_t from, uint32_t n) {
     float mono[kRenderFrames] = {}, sung[kRenderFrames / 2 + 1];
     const bool owed = keys_owed_[m];
     const uint32_t made = (n - (owed ? 1u : 0u) + 1) / 2;
+    const bool fine = pad && instrument_[t] != kPadChoir;   // (a CHOEUR's own way up to 48 kHz: raise)
     bool choir = false, others = false;                // (some of the track's notes at 24 kHz; some at 48)
     bool any = false;
     const float fx1_to = amount(t, 0, kFx1, played_step_[t][0]);   // VAGUE / TREMOLO
@@ -6227,7 +6304,7 @@ void Groove::mix_keys(int t, uint32_t from, uint32_t n) {
     } else if (choir || keys_last_[m] != 0.0f) {
         if (!choir) enaga_clear(sung, int(made));
         float up[kRenderFrames];
-        keys_owed_[m] = up2(sung, up, n, &keys_last_[m], owed);
+        raise(m, sung, up, n, owed, fine);
         enaga_add(mono, up, int(n));
     }
     if (!any && !half) keys_last_[m] = 0.0f;
@@ -6283,8 +6360,7 @@ void Groove::mix_keys(int t, uint32_t from, uint32_t n) {
     post_[m].process(x, xn, mx, half);
     track_fx_early(t, x, xn, half);
     if (half) {
-        keys_owed_[m] = up2(sung, mono, n, &keys_last_[m], owed);
-        if (keys_last_[m] < 1e-6f && keys_last_[m] > -1e-6f) keys_last_[m] = 0.0f;
+        raise(m, sung, mono, n, owed, fine);
     }
     track_fx_late(t, mono, n);
     const float send = float(value(t, 0, kEcho, played_step_[t][0])) * (1.0f / float(kEchoMax));

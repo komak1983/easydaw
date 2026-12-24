@@ -27,19 +27,21 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 
 **La batterie** (TRK 1) est modélisée, à la façon des boîtes à rythmes analogiques : un corps, du bruit, un clic d'attaque et des résonances. Il y a 6 kits de 8 sons, et chaque pad peut aussi prendre un son enregistré. `VARIATION` rend les coups un peu différents les uns des autres, et `ANNEAU` donne une note à n'importe lequel, de la cloche au robot.
 
-**Les instruments** (TRK 2 à 4) sont au nombre de 24, au choix sur chaque piste. Ils sont calculés en direct, avec plusieurs méthodes :
+**Les instruments** (TRK 2 à 4) sont au nombre de 25, au choix sur chaque piste. Ils sont calculés en direct, avec plusieurs méthodes :
 
 | Méthode | Instruments |
 |---|---|
 | Corde modélisée | `GUITARE` (doigt, médiator ou archet), `CYMBALUM` (deux cordes frappées par note), `CONTREBAS` (pizzicato ou archet) |
-| Tube modélisé | `FLUTE`, `CLARINET`, `SAXO` |
+| Tube modélisé | `FLUTE`, `CLARINET`, `HAUTBOIS`, `SAXO` |
 | Résonances d'un objet frappé | `PIANO`, `MARIMBA`, `KALIMBA`, `METAL` (de la lame de xylophone à la cloche et à la plaque) |
 | Voix, par filtres de voyelles | `CHOEUR` (A, E, I, O, U) |
 | FM | `RHODES` |
-| Synthèse classique | `BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `TUBA`, `NAPPE`, `CORDES`, `ORGUE`, `HAUTBOIS` |
+| Synthèse classique | `BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `TUBA`, `NAPPE`, `CORDES`, `VIOLONCEL`, `ORGUE` |
 | 8 bits | `8B BASSE`, `8B PIANO`, `8B NAPPE` |
 
 **Les effets** sont les mêmes sur les 7 pistes : filtre, espace, dynamique et plusieurs sortes de distorsion qui gardent les graves propres. Quand on tourne un réglage, un dessin montre ce qu'il fait.
+
+**Trois processeurs au travail** : à côté du processeur principal, la SmplTrek a deux petits processeurs (les PRU). EasyDAW leur confie la réverb du morceau, le `DUB` et le `FLOU` des voix, ce qui laisse le processeur principal aux instruments. [Comment ça marche](docs/DEVELOPERS.md#the-two-chips-effects-on-the-prus) (en anglais).
 
 **Le séquenceur peut varier tout seul** : notes fantômes, trous, un son voisin de temps en temps, un jeu plus humain, et un écho MIDI qui rejoue les notes. À 0, tout joue exactement comme écrit.
 
@@ -72,6 +74,8 @@ Un son enregistré peut être étiré ou transposé, l'un sans changer l'autre. 
    L'anglais est traduit par **Robert Taylor** ([son fork](https://github.com/robthecunninglinguist-web/easydaw-en)). Merci à lui !
 
 (Le fichier `EASYDAW.ENA` seul sert à la page Apps d'Enaga ; à la main, il doit s'appeler `APP.ENA` dans `ENAGA/APPS/EASYDAW/`.)
+
+**Une Lofi-12 XT ou une CyDrums ?** EasyDAW devrait y marcher, mais personne ne l'a encore essayé sur une vraie. Volontaires bienvenus : [les touches, et ce qu'il faut savoir avant](docs/MANUEL.md#lofi-12-xt-et-cydrums--volontaires-bienvenus).
 
 ---
 
@@ -138,6 +142,7 @@ Tout ce qu'on a appris en écrivant EasyDAW est réuni sur **une seule page : [d
 - **Deux chaînes** : la piste ouverte est calculée au dernier moment (pads réactifs), les autres en avance, dans le temps libre : [comment](docs/DEVELOPERS.md#two-chains-the-track-played-by-hand-live-the-others-well-ahead).
 - **Calculer le son 4 blocs en avance** (5,3 ms) pour absorber les pics : [le tampon](docs/DEVELOPERS.md#absorbing-the-peaks-left-compute-the-sound-a-little-ahead-appaheadhpp).
 - **Batterie, voix et basses à 24 kHz** : [moitié moins de calcul](docs/DEVELOPERS.md#half-the-rate-where-the-ear-allows-24-khz).
+- **Les deux petits processeurs (PRU)** : y faire tourner des effets, et ce qu'il faut savoir avant : [les deux puces](docs/DEVELOPERS.md#the-two-chips-effects-on-the-prus).
 - **Une erreur du compilateur GCC** qui décale une écriture, et le garde-fou dans la construction : [l'adresse avancée deux fois](docs/DEVELOPERS.md#a-compiler-fault-to-look-for-an-address-bumped-twice).
 - **Les encodeurs** : ce qu'Enaga envoie vraiment, et une accélération agréable : [la méthode](docs/DEVELOPERS.md#encoders-one-detent-an-event-accelerate-by-the-time-between-detents).
 - **Un journal sur la carte SD** au lieu de photos d'écran : [comment](docs/DEVELOPERS.md#a-journal-on-the-card-instead-of-photos).

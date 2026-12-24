@@ -27,19 +27,21 @@ A groovebox that is **simple to start and deep to explore**, for the **Sonicware
 
 **The drums** (TRK 1) are modelled, in the manner of analog drum machines: a body, noise, an attack click and resonances. There are 6 kits of 8 sounds, and any pad can also take a recorded sound. `VARIATION` makes each hit slightly different from the last, and `RING` gives any of them a note, from a bell to a robot.
 
-**The instruments** (TRK 2 to 4): 24 of them, any one on any of the three tracks. They are computed live, using several methods:
+**The instruments** (TRK 2 to 4): 25 of them, any one on any of the three tracks. They are computed live, using several methods:
 
 | Method | Instruments |
 |---|---|
 | Modelled string | `GUITAR` (finger, pick or bow), `CIMBALOM` (two struck strings a note), `UPRIGHT` (pizzicato or bow) |
-| Modelled tube | `FLUTE`, `CLARINET`, `SAX` |
+| Modelled tube | `FLUTE`, `CLARINET`, `OBOE`, `SAX` |
 | Resonances of a struck object | `PIANO`, `MARIMBA`, `KALIMBA`, `METAL` (from a xylophone bar to a bell and a plate) |
 | Voice, through vowel filters | `CHOIR` (A, E, I, O, U) |
 | FM | `RHODES` |
-| Classic synthesis | `BASS`, `ACID`, `SOFT`, `PLUCK`, `TUBA`, `PAD`, `STRINGS`, `ORGAN`, `OBOE` |
+| Classic synthesis | `BASS`, `ACID`, `SOFT`, `PLUCK`, `TUBA`, `PAD`, `STRINGS`, `CELLO`, `ORGAN` |
 | 8-bit | `8B BASS`, `8B PIANO`, `8B PAD` |
 
 **The effects** are the same on all 7 tracks: filter, space, dynamics and several kinds of distortion that keep the lows clean. When you turn a setting, a drawing shows what it does.
+
+**Three processors at work**: beside the main processor, the SmplTrek has two small ones (the PRUs). EasyDAW gives them the song's reverb, `DUB` and the voices' `BLUR`, which leaves the main processor to the instruments. [How it works](docs/DEVELOPERS.md#the-two-chips-effects-on-the-prus).
 
 **The sequencer can vary by itself**: ghost notes, gaps, a neighbouring sound now and then, a more human touch, and a MIDI echo that plays the notes again. At 0, everything plays exactly as written.
 
@@ -72,6 +74,8 @@ A recorded sound can be stretched or transposed, each without changing the other
    The app was translated into English by **Robert Taylor** ([the fork](https://github.com/robthecunninglinguist-web/easydaw-en)). Thank you!
 
 (The `EASYDAW.ENA` file on its own is for Enaga's Apps page; to install it by hand, name it `APP.ENA` and put it in `ENAGA/APPS/EASYDAW/`.)
+
+**A Lofi-12 XT or a CyDrums?** EasyDAW should work on them, but nobody has tried it on a real one yet. Volunteers welcome: [the keys, and what to know first](docs/MANUAL.md#lofi-12-xt-and-cydrums-volunteers-welcome).
 
 ---
 
@@ -138,6 +142,7 @@ Everything we learned writing EasyDAW is on **one page: [docs/DEVELOPERS.md](doc
 - **Two chains**: the open track is computed at the last moment (responsive pads), the others ahead, in free time: [how](docs/DEVELOPERS.md#two-chains-the-track-played-by-hand-live-the-others-well-ahead).
 - **Computing the sound 4 blocks ahead** (5.3 ms) to absorb the peaks: [the buffer](docs/DEVELOPERS.md#absorbing-the-peaks-left-compute-the-sound-a-little-ahead-appaheadhpp).
 - **Drums, voices and basses at 24 kHz**: [half the work](docs/DEVELOPERS.md#half-the-rate-where-the-ear-allows-24-khz).
+- **The two small processors (PRUs)**: running effects on them, and what to know first: [the two chips](docs/DEVELOPERS.md#the-two-chips-effects-on-the-prus).
 - **A GCC compiler fault** that shifts a write, and the safeguard in the build: [the address bumped twice](docs/DEVELOPERS.md#a-compiler-fault-to-look-for-an-address-bumped-twice).
 - **Encoders**: what Enaga really sends, and an acceleration that feels right: [the method](docs/DEVELOPERS.md#encoders-one-detent-an-event-accelerate-by-the-time-between-detents).
 - **A journal on the SD card** instead of photos of the screen: [how](docs/DEVELOPERS.md#a-journal-on-the-card-instead-of-photos).

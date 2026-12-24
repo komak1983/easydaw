@@ -72,6 +72,7 @@ tests on the device; replies to them are short and in simple French.
 - One rule for what a knob sets (simon, 23 Dec): a STEP held, that step; a pad held, that sound; nothing held, the whole track. The drums: the kit's
   knobs go over each drum's own (`kit()`, `Groove::kKit` lanes; `kit_k`, `kit_target`), recorded too; the top shows the drum's name or the kit's (`drum_shown`).
   The voices: what is read as a sound starts can be a pad's own, an offset over the track's (`Groove::kPadOwn`, `pad_with`; app: `pad_kind`, `pad_strip`);
+  SPLIT's ROBOT, KEY's GRAIN and NUAGE turned while a note sounds are heard at once (`follow_voices`: only what the hand moved since it began);
   what is worked out once on the track's mix (UNISSON, TREMOLO, SCRATCH, PISTE) stays the track's. The top names the pad and its knobs (`held_says`).
 - One way for every knob (simon, 23 Dec): left short, low, slow; right long, bright, fast (an amount: nothing on the left). The way wins over the name:
   a name that contradicts it is changed. Kept the other way round in the songs, turned over at the knob only: `turned_over`, `strip_over` (`app.cpp`).
@@ -156,6 +157,8 @@ tests on the device; replies to them are short and in simple French.
   Code run per block goes in `render_job`, never in `audio()`; the journal's load (`log_load`, C lines of DEBUG.TXT) is `ahead_`'s.
 - Drums, voices and basses run at 24 kHz (`kRate` in `drums.cpp`/`voice.cpp`, `BassVoice::rate()`; drums/voices own SON/EQ with `half`), brought to 48 kHz by `up2` in `groove.cpp`;
   the drums' kit goes through PISTE left and right in one pass (`strip_sound(..., right)`).
+- The reeds, the cello and the organ too (all of `WindVoice` but the flute and the strings; their numbers are for 24 kHz), brought to 48 by
+  `Groove::raise`: a longer filter than `up2` and the highs above 12 kHz made again (0.4 point; simon validated them by ear against 48).
 - Sounds are read by `enaga_sample_player_*` (`read_run`, the grains) away from a loop's seam and a sound's end; the hand loops only there.
 - `tools/build.py` stops on a GCC fault it finds in the linked code (an address bumped twice, `twice_bumped`; a call that never comes back, `lost_returns`; `docs/DEVELOPERS.md`): rewrite the
   access it names (a pointer taken before the loop), never silence it. A sound nobody asked for that the host tests don't show: think compiler,

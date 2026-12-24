@@ -7371,7 +7371,7 @@ private:
         return -1;
     }
     void watch_takes() {
-        const bool playing = song_clock_.running(), listen = simple() ? playing && track_ == kVoice3 && mode_ == kPlaying : playing && recording_ && track_ == kVoice3 && (on_track() || (taking_ && mode_ == kSampling));
+        const bool playing = song_clock_.running(), listen = simple() ? playing && !chain_on_ && track_ == kVoice3 && mode_ == kPlaying : playing && recording_ && track_ == kVoice3 && (on_track() || (taking_ && mode_ == kSampling));
         if (listen != listening_) {
             listening_ = listen;
             if (listen) keep_all();
@@ -9842,7 +9842,7 @@ private:
         }
         if (simple()) {                           // the keys that do nothing there: dark
             enaga::button_led(ENAGA_KEY_F3, 0, 0);
-            if (mode_ == kSongs) {
+            if (mode_ == kSongs && !on_chain()) {
                 for (int i = 0; i < kSimpleSlots; i++) {
                     const bool here = i == slot() - kSlots;
                     enaga::step_led(i + 1, here ? 10 : 0, here ? 10 : simple_song_[i] ? 5 : 0);
@@ -9851,7 +9851,7 @@ private:
                 stop_led(playing);
                 return;
             }
-            if (track_ == kVoice3) {              // the tapes: only where they are, the pad held in red
+            if (track_ == kVoice3 && !on_chain()) {   // the tapes: only where they are, the pad held in red
                 const int head = playing ? int(song_clock_.state().position / uint64_t(enaga::clock::sixteenth_ticks) % kSteps) : -1;
                 for (int i = 0; i < kSteps; i++) enaga::step_led(i + 1, i == head ? 10 : 0, i == head && tape_row_ < 0 ? 10 : 0);
                 play_led(playing);

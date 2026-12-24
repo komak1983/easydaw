@@ -17,7 +17,7 @@ import web  # noqa: E402
 
 web.COMMON.append("-w")
 # Memory taken once: growing it while the music plays would be heard.
-web.LINK[:] = [f for f in web.LINK if "INITIAL_MEMORY" not in f] + ["-sINITIAL_MEMORY=96MB"]
+web.LINK[:] = [f for f in web.LINK if "INITIAL_MEMORY" not in f] + ["-sINITIAL_MEMORY=160MB"]
 wasm = web.build(HERE.parent / "app", HERE.parent / "app" / "build" / "web")
 shutil.copyfile(wasm, HERE / "app.wasm")
 print(f"web/app.wasm: {wasm.stat().st_size} bytes")

@@ -132,7 +132,7 @@
                 if (ready_then_ != kThenNothing) show_value("CHARGE %", 100 * ready_place_ / (chain_.count() > ready_place_ ? chain_.count() + 1 : ready_place_ + 1), false);
                 return;
             }
-            uint8_t *const spare = new (std::nothrow) uint8_t[2u << 20];   // (some memory left for the rest)
+            uint8_t *volatile spare = new (std::nothrow) uint8_t[2u << 20];   // (some memory left for the rest; volatile: clang leaves the try out, and says there is none)
             if (!spare) { clear_shelf(); ready_no("MEMOIRE PLEINE"); break; }
             delete[] spare;
             ready_part_ = 4;
@@ -417,7 +417,7 @@
             place_layers();
         }
         recording_ = false;
-        mode_ = kOverview, bank_ = -1, clr_bank_ = -1;
+        mode_ = simple() ? kPlaying : kOverview, bank_ = -1, clr_bank_ = -1;
         track_ = kDrums;
     }
     bool go_enter_ = false;

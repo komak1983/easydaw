@@ -10,9 +10,11 @@
     uint32_t simple_out_at_ = 0, simple_seen_ = 0, simple_hello_ = 0;
     int simple_knob_ = 0;
 
+#include "simple_song.inc"
     void simple_enter() {
         if (song_clock_.running()) { show_text("STOP D'ABORD"); return; }
         leave_sampling();
+        simple_song_off(true);
         const int last = load_simple(nullptr);
         simple_hello_ = now_ + 6000;
         simple_used_ = true;                               // (F4 let go: nothing more)
@@ -21,6 +23,7 @@
     void simple_leave() {
         tape_finish();
         leave_sampling();
+        simple_song_off(true);
         const int last = load_last_slot();
         save_simple(false, slot() - kSlots, simple_icon_);
         func_ = false, func_used_ = key_long_[ENAGA_KEY_F4] = true, func_since_ = now_;   // (FUNC, F4 let go: nothing more)
@@ -77,6 +80,7 @@
         if (kind == kVoice2) simple_param(t, kReverb, kSimpleBlur), simple_param(t, kFx2, groove_.param(t, 0, kFx1) / 2);
     }
     void simple_turn(int encoder, int delta) {
+        if (on_chain()) { simple_song_turn(encoder, delta); return; }
         if (mode_ == kSongs && encoder == 4) {             // VALUE: this song's icon, as in the whole app
             uint8_t &icon = simple_icon_[slot() - kSlots];
             icon = uint8_t((icon + kFavourites + (delta > 0 ? 1 : -1)) % kFavourites);
@@ -138,6 +142,7 @@
     static constexpr uint32_t kTapeTap = 200;          // shorter: only chosen, nothing recorded
     void tape_press(int row, int velocity) {
         if (up_held_[row] && tape_row_ == row) { up_held_[row] = false; return; }   // (a pad lands in two goes)
+        if (simple_song_plays()) return;
         tape_off(), keep_all();
         pad_hit_at_[row] = enaga::event_ms(), pad_hit_vel_[row] = velocity;
         pad_down_[row] = true, pad_track_[row] = kVoice3;
@@ -421,9 +426,12 @@
             tape_off();
             if (down) { if (other) simple_used_ = true, simple_out_at_ = now_; else simple_used_ = false; return; }
             if (simple_used_ || mode_ == kSampling) return;
+            if (key == ENAGA_KEY_F1 && on_chain()) { if (!ready_on_) chain_undo(); return; }
             if (key == ENAGA_KEY_F1) { if ((mode_ == kPlaying || mode_ == kOverview) && !tape_busy(key) && !undo_drum()) undo(-1); return; }
-            if (mode_ == kSongs) { mode_ = kPlaying; return; }
+            if (mode_ == kSongs) { if (chain_on_ && in_place_ < 0) in_place_ = chain_place_; mode_ = kPlaying; return; }
             for (int i = 0; i < kSimpleSlots; i++) simple_song_[i] = slot_has_song(kSlots + i, kSongFile), render_pending();
+            simple_page(chain_on_ || in_place_ >= 0 ? 2 : 0);   // (from a place of the song: back up to it, as in the whole app)
+            if (in_place_ >= 0) chain_at_ = in_place_, in_place_ = -1;
             mode_ = kSongs;
             return;
         }
@@ -441,6 +449,8 @@
             if (key == ENAGA_KEY_F2 || key == ENAGA_KEY_F6) recorder_.stop();
             return;
         }
+        if (mode_ == kSongs && (key == ENAGA_KEY_SELECT_LEFT || key == ENAGA_KEY_SELECT_RIGHT)) { simple_page(key == ENAGA_KEY_SELECT_RIGHT ? 2 : 0); return; }
+        if (on_chain() && simple_song_key(key)) return;
         if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D) {   // a knob pushed: as made
             if (mode_ != kPlaying && mode_ != kOverview) return;
             target_clear(simple_target(key - ENAGA_KEY_PUSH_A), true);
@@ -449,13 +459,17 @@
         }
         if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) {
             const int n = key - ENAGA_KEY_STEP1;
-            if (mode_ == kSongs) tape_finish(), choose_slot(kSlots + n);
+            if (mode_ == kSongs) {
+                tape_finish();
+                if (in_place_ >= 0 || chain_on_ || kSlots + n != slot()) simple_song_off(false);
+                choose_slot(kSlots + n);
+            }
             else if (mode_ == kPlaying && track_ != kVoice3) hold_step(key), let_go_step(key);   // (never held: no step editor)
             return;
         }
         const bool up = key == ENAGA_KEY_UP || key == ENAGA_KEY_LEFT;
         switch (key) {
-        case ENAGA_KEY_F5: simple_play(); break;
+        case ENAGA_KEY_F5: if (!chain_on_ && !ready_on_) simple_play(); break;
         case ENAGA_KEY_F6: simple_stop(); break;
         case ENAGA_KEY_F2:                                 // REC: what you play, the music started with it; a voice or the drums (simon): that as it is let go; held, the voice (as in the whole app), a drum's own sound (game_start)
             if (mode_ != kPlaying) break;
@@ -512,6 +526,7 @@
     void simple_watch() {                                  // (update(): the way out; the tape waiting for the music)
         if (simple_rec_ && now_ - simple_rec_ >= kLongMs) {
             simple_rec_ = 0;
+            if (simple_song_plays()) return;
             if (mode_ == kPlaying && track_ == kDrums) game_start();
             else if (mode_ == kPlaying && is_voice(track_) && track_ != kVoice3) record_voice();
         }
@@ -581,6 +596,7 @@
         render_pending();
         if (mode_ == kChoosePad) { draw_game(canvas); return; }
         if (simple_split() || (track_ == kVoice && mode_ == kPlaying && (cuts_wait_ || simple_cuts_))) { draw_cuts(canvas); return; }
+        if (on_chain()) { draw_simple_song(canvas); return; }
         if (mode_ == kSongs) { draw_simple_songs(canvas); return; }
         if (mode_ == kTrack) { draw_simple_sounds(canvas); return; }
         canvas.rect(0, mode_ == kOverview ? 104 : 94, 128, 34, 0);
@@ -656,7 +672,7 @@
         canvas.clear();
         say_mid(canvas, 64, 6, "MES MORCEAUX", 15);
         for (int i = 0; i < kSimpleSlots; i++) {
-            const int x = (i & 7) * 16, y = 26 + (i >> 3) * 34;
+            const int x = (i & 7) * 16, y = 22 + (i >> 3) * 34;
             const bool here = i == slot() - kSlots, kept = simple_song_[i];
             canvas.rect(x + 1, y, 14, 28, here ? 15 : kept ? 9 : 4);
             if (!here && !kept) canvas.rect(x + 2, y + 1, 12, 26, 0);
@@ -666,8 +682,9 @@
             if (const int own = simple_icon_[i]) icon(canvas, x + 4, y + 16, small_icon(kFavouriteIcons[own]), 7, here || kept ? 0 : 11);
             else if (here || kept) icon(canvas, x + 4, y + 16, small_icon("NOTE"), 7, 0);
         }
-        say_mid(canvas, 64, 100, "TOUCHE UN STEP", 15);
-        say_mid(canvas, 64, 112, "VALUE: TON DESSIN", 9);
+        say_mid(canvas, 64, 94, "TOUCHE UN STEP", 15);
+        say_mid(canvas, 64, 106, "VALUE: TON DESSIN", 9);
+        draw_simple_tabs(canvas);
     }
     bool simple_song_[kSimpleSlots] = {};
     uint8_t simple_icon_[kSimpleSlots] = {};               // (kept in JEU.BIN)

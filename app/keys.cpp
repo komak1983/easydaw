@@ -1050,7 +1050,7 @@ void WindVoice::beat(const float *amp, float *x, uint32_t n, float dt) {
     // The reed opens for a part of the turn, never under a few samples; a harder breath shuts it sooner: brighter.
     const float turn = 1.0f / dt;
     float inv = (r.shut + r.harder * (velocity_ - 0.7f)) * (1.0f + 0.07f * own_[1] + 0.8f * (force - 1.0f)) * (1.0f - 0.35f * set);
-    inv = clamp(inv, 2.0f, max_of(2.0f, 0.2f * turn));
+    inv = clamp(inv, 2.0f, max_of(2.0f, (half() ? 0.4f : 0.2f) * turn));
     const float from = inv_ > 0.0f ? inv_ : inv;
     float len = (closed ? 0.5f : 1.0f) * turn - filter_late_;   // (less its filter's delay)
     while (len > float(kBore - 2)) len *= 0.5f;
@@ -1089,10 +1089,15 @@ void WindVoice::bow(float *x, uint32_t n, float dt) {
     enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SAW, dt, 1.0f / dt, 1.0f, 0.5f);
     phase_ = wrap(phase_ + float(n) * dt);
     const float hair = (0.03f + 0.35f * bite) * (1.0f / float(1 << 23)), string = clamp(0.45f + 0.7f * velocity_ - 0.3f * bite, 0.2f, 1.0f);
+    const bool low = half();
     const float even = evened(kCelloEven, 44, half() ? 0.5f * dt : dt, 6.0f) * (1.0f + 1.2f * wander_ + 0.07f * vib + 0.15f * (1.0f - curve_[2]));
     float hills[18];
     for (int i = 0; i < 18; i++) hills[i] = i < 12 ? kCelloBody.k[i] : even * kCelloBody.k[i];
-    easydaw_cello_body(x, n, body_, &seed_, string, hair, hills);
+    if (low) for (int i = 0; i < 6; i++) {             // (the same hills at 24 kHz)
+        const float f = kCelloBody.k[i], d = (1.0f - kCelloBody.k[6 + i]) / f - f, g = 2.0f * f * sqrt(1.0f - 0.25f * f * f);
+        hills[i] = g, hills[6 + i] = 1.0f - g * (d + g), hills[12 + i] *= 1.02f;
+    }
+    easydaw_cello_body(x, n, body_, &seed_, low ? string * (2.0f - string) : string, low ? 0.7071f * hair : hair, hills);
 }
 
 // The others, made of oscillators: the organ (two rows of pipes, turned by rotation: no sine per sample), the strings (two
@@ -1104,7 +1109,7 @@ void WindVoice::play(float *x, uint32_t n, float dt) {
         // up and a hair sharp, so the two never lock together. Each row a sine turned by rotation and a polynomial of its
         // cosine for its harmonics, fitted to a real one; what would lie over 6 kHz fades, as its small pipes do.
         const float d2 = 2.0007f * dt;
-        const auto kept = [&](float h) { const float u = h * dt * 8.0f, u2 = u * u; return 1.0f / (1.0f + u2 * u2); };
+        const auto kept = [&](float h) { const float u = h * (half() ? 0.5f * dt : dt) * 8.0f, u2 = u * u; return 1.0f / (1.0f + u2 * u2); };
         const float bright = 0.6f + 0.4f * velocity_;
         const float a1 = 0.52f, a2 = 0.17f * kept(2.0f), a3 = 0.18f * kept(3.0f), a4 = 0.04f * kept(4.0f), a5 = 0.04f * kept(5.0f);
         const float b1 = 0.36f * kept(2.0f), b2 = bright * 0.26f * kept(4.0f), b3 = bright * 0.13f * kept(6.0f), b4 = bright * 0.15f * kept(8.0f),

@@ -111,6 +111,7 @@ public:
         gate_ = 0, released_ = true, fall_ = 1.0f / (0.01f * 24000.0f), speed_left_ = -1.0f;
         if (!looping_ && grain_ <= 0.0f) once_ = true;
     }
+    void silence() { active_ = false; }        // (Groove::rinse)
     bool active() const { return active_; }
     bool going() const { return active_ && !released_; }   // sounding and not let go
     uint32_t age() const { return age_ * 2; }   // (in 48 kHz frames: the voice runs at 24)

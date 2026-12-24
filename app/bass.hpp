@@ -48,6 +48,7 @@ public:
         render_add(out, frames);
         dt_ /= ratio, target_dt_ = target;
     }
+    void silence() { stage_ = kIdle, chip_v_.silence(); }
     bool active() const { return model_ == 6 ? chip_v_.active() : stage_ != kIdle; }
     bool gate() const { return model_ == 6 ? chip_v_.gate() : stage_ == kAttack || stage_ == kHold; }
     void set_chip(const ChipSet *set) { chip_set_ = set; }   // 8B BASSE: its track's 8 BITS settings (Groove::chip_settings)

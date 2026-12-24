@@ -5449,6 +5449,47 @@ int Groove::dub_now() const {
     return over_.dub >= 0 && !((master_hand_on_ >> kMasterDub) & 1u) ? over_.dub : master_value(kMasterDub);
 }
 
+bool Groove::rinse(int step) {
+    switch (step) {
+    case 0:
+        hush_all();
+        for (int i = 0; i < kSoundCount; i++) drums_[i].silence(), drums_over_[i].silence();
+        for (int m = 0; m < kMelodicCount; m++) {
+            bass_[m].silence(), bass_last_[m] = keys_last_[m] = 0.0f, keys_owed_[m] = false;
+            for (int k = 0; k < kKeyVoices; k++) pads_[m][k].silence(), pianos_[m][k].silence(), winds_[m][k].silence();
+        }
+        for (int v = 0; v < kVoiceTracks; v++) {
+            voice_last_[v] = 0.0f;
+            for (SliceVoice &x : voices_[v]) x.silence();
+        }
+        bass_owed_ = voice_owed_ = 0, drum_owed_ = false;
+        return true;
+    case 1:
+        for (auto &x : bus_l_) x = 0.0f;
+        for (auto &x : bus_r_) x = 0.0f;
+        for (uint32_t i = 0; i < kRingJobs * kJobFrames; i++) send_l_[i] = send_r_[i] = verb_l_[i] = verb_r_[i] = 0.0f;
+        __builtin_memset(strip_late_, 0, sizeof strip_late_);
+        __builtin_memset(unison_ring_, 0, sizeof unison_ring_);
+        for (Blur &b : voice_blur_) b.rinse();
+        for (uint32_t &t : voice_blur_tail_) t = 0;
+        return true;
+    case 2: echo_fx_.rinse(); return true;
+    case 3: dub_fx_.rinse(); return true;
+    case 4: reverb_fx_.init(), verb_set_ = -1; return true;
+    case 5:
+        for (enaga::dsp::Tape &t : lofi_) t.init(0.5f * float(ENAGA_SAMPLE_RATE));
+        return true;
+    case 6:
+        __builtin_memset(grind_ring_, 0, sizeof grind_ring_);
+        grinder_ = Grinder(), master_fx_ = MasterFx(), safety_ = SafetyCut(), color_ = Color(), mastering_ = Mastering();
+        return true;
+    default:
+        comb_ = Comb(), limiter_ = Limiter();
+        drums_tail_ = verb_tail_ = echo_tail_ = 0;
+        return false;
+    }
+}
+
 // The jobs of a song that has left, its tracks silent: what its delays and reverb still hold, then the master.
 void Groove::ring_out(float *left, float *right, uint32_t frames) {
     const uint32_t from = chains_ ? ring(playing_) : 0;

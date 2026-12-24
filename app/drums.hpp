@@ -60,6 +60,10 @@ public:
     }
     void choke() { let_go(); hush(); }         // the open hat, when the closed one plays
     void render_add(float *out, uint32_t frames);
+    void silence() {                           // nothing left of it (Groove::rinse)
+        playing_sample_ = false, cut_at_ = kCut;
+        res_level_[0] = res_level_[1] = res_level_[2] = amp_ = noise_amp_ = tail_amp_ = click_ = 0.0f;
+    }
     // Still heard (the pad's LED): louder than about -50 dB; active() keeps going down to -80 dB, for the sound.
     bool audible() const {
         const float e = 3e-3f;

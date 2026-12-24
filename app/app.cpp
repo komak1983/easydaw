@@ -887,6 +887,7 @@ public:
 #include "chain.inc"
     // The next one has taken over: the screen and the hands follow it.
     void watch_decks() {
+        decks_.rinse_some();
         const float t = decks_.take_tempo();
         if (t > 0.0f) enaga::clock::set_tempo(t);
         if (decks_.on_air() == deck_at() || filling_ || !desk_[1]) return;

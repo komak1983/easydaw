@@ -172,7 +172,7 @@
         set_down(*desk_[deck_at()]);
         deck_ok_[deck_at()] = true;
         decks_.put_on_air(to);
-        for (const uint32_t from = enaga::ms(); decks_.on_air() != to && enaga::ms() - from < 100;) render_pending();
+        for (const uint32_t from = enaga::ms(); decks_.on_air() != to && enaga::ms() - from < 200;) render_pending(), decks_.rinse_some();
         take_up(to);
         enaga::clock::set_tempo(clock_tempo());
         forget_history();
@@ -320,7 +320,11 @@
             }
             return;
         }
-        if (decks_.leaving()) return;
+        if (decks_.leaving()) {                        // (its tail as long as there is time for it: 1.2 s to fill, 0.4 s to pass)
+            const float need = (other_has(slot_of(chain_.places[next])) ? 0.4f : 1.2f) * clock_tempo() * float(kBarTicks) / 240.0f;
+            if (float(end - at) < need) decks_.let_go();
+            return;
+        }
         if (!there) {
             const int which = slot_of(chain_.places[next]);
             chain_next_ = next;

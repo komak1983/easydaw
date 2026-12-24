@@ -333,6 +333,11 @@ bool WideEcho::init() {
     return true;
 }
 
+void WideEcho::rinse() {
+    __builtin_memset(mid_, 0, kLine * sizeof(float)), __builtin_memset(side_, 0, kLine * sizeof(float));
+    now_ = -1.0f, st_[0] = st_[1] = was_l_ = was_r_ = 0.0f;
+}
+
 void WideEcho::process(const float *in_l, const float *in_r, float *out_l, float *out_r, uint32_t frames) {
     for (; frames > kRenderFrames; frames -= kRenderFrames, in_l += kRenderFrames, in_r += kRenderFrames,
          out_l += kRenderFrames, out_r += kRenderFrames)
@@ -368,6 +373,13 @@ void SafetyCut::process(float *left, float *right, uint32_t frames) {
     }
     enaga_biquad_cascade(&l1_, &c1_, &l2_, &c2_, left, left, int(frames));
     enaga_biquad_cascade(&r1_, &c1_, &r2_, &c2_, right, right, int(frames));
+}
+
+void Blur::rinse() {
+    Side &s = side_;
+    for (int k = 0; k < kStages; k++) __builtin_memset(s.line[k], 0, s.size[k] * sizeof(float));
+    __builtin_memset(s.tail, 0, s.tail_size * sizeof(float));
+    s.low = 0.0f;
 }
 
 bool Blur::init() {
@@ -422,6 +434,12 @@ void HalfReverb::process(const float *in_l, const float *in_r, float *out_l, flo
     float was[2] = {was_l_, was_r_};                  // each new sample, and halfway from the one before
     easydaw_up2_add(out_l, out_r, wl, wr, half, was);
     was_l_ = was[0], was_r_ = was[1];
+}
+
+void Dub::rinse() {
+    delay_.init(2.1f, kRate);                           // (as long as before: its memory again)
+    tail_ = since_ = 0, choice_ = -1, awake_ = false, dub_ = 0.0f;
+    for (auto &side : low_) side[0] = side[1] = 0.0f;
 }
 
 bool Dub::init() {

@@ -89,6 +89,7 @@ Heard change(float a, float b, bool clean, bool tail) {
         for (int p = 0; p < kJobParts; p++) d->render_part(p, *job, l, r);
         if (d->on_air() != was) h.change = h.mono.size();
         if (const float tempo = d->take_tempo(); tempo > 0.0f) enaga::clock::set_tempo(tempo);
+        d->rinse_some();
         h.left_on += d->leaving();
         for (float x : l) h.mono.push_back(x);
     }
@@ -122,7 +123,7 @@ void decks(Checks &t) {
     }
     const Heard tail = change(120.0f, 120.0f, false, true), clean = change(120.0f, 120.0f, true, true);
     t.check("QUEUE: what left rings on", tail.left_on > 200);
-    t.check("NET: gone in 30 ms", clean.left_on <= 24);
+    t.check("NET: gone in 30 ms", clean.left_on <= 32);
     for (const Heard *h : {&tail, &clean}) {           // no step in the sound around the change (the kick itself apart)
         float most = 0.0f, usual = 0.0f;
         for (size_t i = 2; i + 1 < h->mono.size(); i++) {
@@ -134,11 +135,41 @@ void decks(Checks &t) {
         t.check("no click at the change", most <= usual * 1.2f);
     }
 }
+// A song that left with its echoes and notes going, rinsed, then heard again with nothing to play: silent.
+void rinsed(Checks &t) {
+    enaga::clock::stop();
+    auto g = std::make_unique<Groove>();
+    g->init();
+    for (int k = 0; k < kTrackCount; k++) g->clear_track(k);
+    for (int s = 0; s < 16; s += 2) g->set_step(kPad, 0, s, true), g->set_step(kPiano, 2, s, true), g->set_step(kDrums, 1, s, true), g->set_step(kBass, 0, s, true);
+    for (int k : {int(kPad), int(kPiano), int(kBass)}) g->set_param(k, 0, kReverb, 127), g->set_param(k, 0, kEcho, 127);
+    enaga::clock::set_tempo(120.0f);
+    enaga::clock::start();
+    float before = 0.0f, after = 0.0f;
+    const auto run = [&](int jobs, float *most) {
+        for (int i = 0; i < jobs; i++) {
+            enaga::clock::Tick ticks[32];
+            uint32_t count = 0;
+            for (uint32_t at = 0; at < kJobFrames; at += kHalfFrames) count += enaga::clock::ticks(ticks + count, 16);
+            float l[kJobFrames] = {}, r[kJobFrames] = {};
+            g->render(ticks, count, l, r, kJobFrames);
+            for (float x : l) *most = std::fabs(x) > *most ? std::fabs(x) : *most;
+        }
+    };
+    run(700, &before);
+    enaga::clock::stop();
+    int steps = 0;
+    while (g->rinse(steps)) steps++;
+    run(300, &after);
+    if (after > 1e-4f) std::printf("before %.4f, after %.6f\n", double(before), double(after));
+    t.check("rinsed: nothing comes back", before > 0.05f && after <= 1e-4f);
+}
 }  // namespace
 
 int main() {
     Checks t;
     logic(t);
     decks(t);
+    rinsed(t);
     return t.finish();
 }

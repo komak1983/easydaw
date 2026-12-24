@@ -2067,6 +2067,8 @@ private:
     void set_over(const chain::Over &o) { over_ = o; }
     void ring_out(float *left, float *right, uint32_t frames);
     bool ringing() const { return echo_tail_ > 0 || verb_tail_ > 0 || ring_dub_ > 0; }
+    // The groove nobody hears: whatever still sounds in it, frozen when it left, taken out a piece a call (about a millisecond). false: done.
+    bool rinse(int step);
     void ring_again() { dry_ = dry_to_ = 1.0f, ring_dub_ = 0; }
   private:
     void set_bass_gate(int track, int32_t gate);

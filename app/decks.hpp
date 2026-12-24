@@ -24,7 +24,14 @@ public:
 
     // ---- main context ----
     int on_air() const { return on_air_; }
-    bool leaving() const { return leaving_ >= 0; }     // the other one is still heard: not to be filled yet
+    bool leaving() const { return leaving_ >= 0 || dirty_; }   // the other one is still heard, or not rinsed yet: not to be filled
+    void let_go() { clean_ = true; }                   // its tail ends now (27 ms): its groove is needed
+    // Each pass: the one that has left is emptied of what it still held (its echoes would come back with its next song).
+    void rinse_some() {
+        if (!dirty_ || leaving_ >= 0) return;
+        if (groove[1 - on_air_].rinse(rinsed_)) rinsed_ = rinsed_ + 1;
+        else { rinsed_ = 0; dirty_ = false; }
+    }
     bool armed() const { return armed_; }
     uint32_t changes() const { return changes_; }      // one more each time the next song has taken over
     // Stopped: what the one on air plays as (its place), from `from` ticks into it. (chain none: a morceau on its own.)
@@ -103,7 +110,7 @@ private:
     static void fence() { __asm__ __volatile__("" ::: "memory"); }
 
     void begin(const AheadJob &job) {
-        if (const int to = turn_to_; to >= 0 && leaving_ < 0) {
+        if (const int to = turn_to_; to >= 0 && leaving_ < 0 && !dirty_) {
             turn_to_ = -1;
             if (to != on_air_) {
                 leaving_ = on_air_;                    // (stopped: as at a bar, what still rings going softly)
@@ -183,11 +190,15 @@ private:
         groove[leaving_].ring_again();
         groove[leaving_].set_over(chain::Over());
         fence();
+        rinsed_ = 0;
+        dirty_ = true;
+        fence();
         leaving_ = -1;
     }
 
     volatile int on_air_ = 0, leaving_ = -1, turn_to_ = -1;
-    volatile bool armed_ = false, clean_ = false;
+    volatile bool armed_ = false, clean_ = false, dirty_ = false;
+    volatile int rinsed_ = 0;                          // rinse()'s steps done
     volatile uint32_t at_ = 0, next_from_ = 0;
     volatile uint32_t changes_ = 0;
     volatile float tempo_due_ = 0.0f;

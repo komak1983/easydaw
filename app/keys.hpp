@@ -47,6 +47,7 @@ public:
         lift_.render(out, frames, [this](float *o, uint32_t f) { render_body(o, f); });
     }
     void render_body(float *out, uint32_t frames);
+    void silence() { stage_ = kIdle, chip_v_.silence(); }
     bool active() const { return chip_ ? chip_v_.active() : stage_ != kIdle; }
     bool held() const { return chip_ ? chip_v_.held() : stage_ == kAttack || stage_ == kHold; }   // sounding, not let go (the pad's LED)
 
@@ -100,6 +101,7 @@ public:
         render_add(out, frames);
         dt_ = was, pitch_ = 1.0f;
     }
+    void silence() { amp_ = offset_ = last_ = 0.0f, attack_ = false, chip_v_.silence(); }
     bool active() const {
         return kind_ == 7 ? chip_v_.active() : amp_ > 1e-4f || attack_ || offset_ > 1e-4f || offset_ < -1e-4f || last_ > 1e-4f || last_ < -1e-4f;
     }
@@ -183,6 +185,7 @@ public:
     bool half() const { return rate_ < 48000.0f; }
     void render_add(float *out, uint32_t frames) { lift_.render(out, frames, [this](float *o, uint32_t f) { render_body(o, f); }); }
     void render_body(float *out, uint32_t frames);
+    void silence() { stage_ = kIdle, level_ = -1.0f; }
     bool active() const { return stage_ != kIdle; }
     bool held() const { return stage_ == kAttack || stage_ == kHold; }   // sounding, not let go (the pad's LED)
     // The flute, clarinet, oboe and sax are blown tubes (waveguides): their memory, from the heap (the app's init).

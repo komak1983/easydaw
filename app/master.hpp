@@ -106,6 +106,7 @@ class WideEcho {
 public:
     bool init();
     bool ready() const { return mid_ && side_; }
+    void rinse();                                      // what it holds, gone (Groove::rinse)
     void release() { delete[] mid_, delete[] side_, mid_ = side_ = nullptr; }   // (the export's own: bounce.hpp)
     void set(float seconds) { want_ = seconds * (0.5f * float(ENAGA_SAMPLE_RATE)); }
     // Adds the echoes of in to out (other buffers; frames even, up to a block). At 24 kHz (as HalfReverb: half the
@@ -160,6 +161,7 @@ private:
 class Blur {
 public:
     bool init();                 // its memory, from the heap: from the app's init()
+    void rinse();                // what it holds, gone (Groove::rinse)
     // Adds the blur of in to out (at most a block at 24 kHz).
     void process(const float *in, float *out, uint32_t frames) { process(side_, in, out, frames); }
 
@@ -211,6 +213,7 @@ public:
         return kMarkSteps[i - 1] + (kMarkSteps[i] - kMarkSteps[i - 1]) * f;
     }
     bool init();
+    void rinse();                                       // what it holds, gone (Groove::rinse)
     // Adds the delayed mix to left, right (choice 0-127, the knob; beat: a quarter, in seconds). Free while asleep.
     void process(float *left, float *right, uint32_t frames, int choice, float beat);
 

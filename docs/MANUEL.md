@@ -28,11 +28,11 @@ Le [README](../README.fr.md) suffit pour commencer. Ici, tout le détail, rangé
 - Chaque piste a **3 menus**, un par étage : **MIDI**, **SYNTHESE**, **PISTE**. Toucher le `TRK` de la piste où l'on est ouvre ses menus ; le toucher encore passe de l'un à l'autre (MIDI, puis SYNTHESE, puis PISTE : du plus sombre au plus clair), et après PISTE revient au séquenceur. Ils se rouvrent là où on les a laissés (même menu, même groupe) ; après un tour complet, à MIDI. **Tenir** un `TRK` met sa piste en solo, sans fermer le menu.
 - **GLOBAL** (`F7`) règle tout le morceau ; **MORCEAUX** (`F4`) range les morceaux sur la carte.
 - Dans chaque menu, les réglages vont **par 4**, sur les 4 boutons A, B, C, D :
-  - **appuyer** sur A, B, C ou D ouvre ce groupe (le titre dit lequel, par exemple `DYNAMIQUE`, et la lettre de ce bouton est dans un carré blanc) ; rappuyer le referme ;
+  - **appuyer** sur A, B, C ou D ouvre ce groupe (les quatre groupes sont des onglets en haut, celui qui est ouvert en blanc avec son nom, par exemple `C DYNAMIQUE`) ; appuyer sur une autre lettre passe à son groupe, **`OK`** sort du menu et ne fait que ça ;
   - **tenir** A, B, C ou D remet le réglage de ce bouton par défaut (les 4 : `CLR` tenu) ;
   - le même réglage est **à la même place** sur toutes les pistes.
   - tous vont dans le même sens : à gauche **court, grave, lent** ; à droite **long, aigu, rapide**. Une quantité (`REVERB`, `CRUNCH`...) : rien à gauche, tout à droite.
-- On reconnaît l'étage d'un coup d'œil, de plus en plus clair au fil du son : boutons **sombres** en MIDI (et pour la note), **gris** en SYNTHESE, **blancs** en PISTE, boutons **d'ampli** sur une trame de grille en GLOBAL ; en haut à gauche, le bouton appuyé et son groupe, par exemple `B - ESPACE` ; à droite, les icônes des trois menus (note, onde, faders), dans l'ordre où `TRK` les ouvre : le menu ouvert en blanc, les deux autres en gris (GLOBAL n'a que la sienne, le haut-parleur).
+- On reconnaît l'étage d'un coup d'œil, de plus en plus clair au fil du son : boutons **sombres** en MIDI (et pour la note), **gris** en SYNTHESE, **blancs** en PISTE, boutons **d'ampli** sur une trame de grille en GLOBAL ; en haut à gauche, les quatre onglets des groupes ; à droite, les icônes des trois menus (note, onde, faders), dans l'ordre où `TRK` les ouvre : le menu ouvert en blanc, les deux autres en gris (dans GLOBAL, à la place, la mesure de ses automations).
 - **Les effets en dessins** : chaque effet a sa petite icône à côté de son bouton. Quand on le tourne, un dessin prend la place du bouton et montre ce que fait l'effet, puis le bouton revient. Pour `FORME`, `LARGEUR ONDE` et `SYNC`, la petite icône est l'onde elle-même, telle qu'elle est réglée. Les réglages qui vont ensemble sont encadrés et partagent le même dessin ; pour `ECHO MIDI`, il reste affiché à la place du 4e bouton ; pour `ARPEGE`, il y passe un instant.
 - En haut de l'écran, à côté du nom de la piste, une **barre** montre son volume (la longueur remplie, en gris) et le son qui joue (la partie qui bouge dedans) ; dans `GLOBAL`, ceux du morceau entier.
 - Un réglage n'agit qu'à son étage : rien de caché qui touche un autre étage.
@@ -73,7 +73,7 @@ Le premier étage : quelles notes, quand, à quelle force. Rien ici ne change le
 - **`◀ / ▶`** sautent à la note d'avant ou d'après, dans le temps : la ligne, la mesure et la page d'octave suivent (un accord : de la plus basse à la plus haute ; après la dernière, la première). La note choisie est encadrée, son `STEP` clignote, et `A-D` règlent sa `HAUTEUR`, sa `DUREE`, sa `FORCE` et son `DECALAGE`, écrits en bas. À l'arrêt, on l'entend. Une autre touche ou un pad la lâche.
 - **`▲ / ▼`** choisissent la ligne (un son, ou une note) sans jouer. Toucher un pad choisit aussi sa ligne. **`STEP 1-16`** posent ou enlèvent la note de la ligne sur ce pas.
 - **Un pad tenu + `▲ / ▼`** monte ou descend sa note d'un demi-ton (tenu, ça défile), **+ `OCTAVE − / +`** d'une octave : ce que joue le pad et les notes déjà posées sur sa ligne, sur cette piste, dans ce bloc (`TRK 2-4` et `KEY`). Seulement sur l'écran de la piste : dans `F8`, ces touches choisissent le son. Aide éteinte, un pad gardé tenu le rappelle un moment en bas de l'écran. La `GAMME` passe alors sur `PERSO`, sans rien changer aux autres pistes ; choisir une autre gamme remet tous les pads dessus, revenir sur `PERSO` retrouve tes notes. Pour remettre **une seule piste** sur la gamme : menu MIDI, `A` (NOTES), puis `A` tenu : tous ses pads reviennent, et sa `HAUTEUR` aussi (`CLR` tenu puis `OK` le fait avec les 4 réglages) ; `FUNC + CLR` annule. L'écran le rappelle après chaque retouche. Batterie, `SPLIT` et `LOOPER` : `▲ / ▼` monte ou descend ce son ; `SPLIT` et `LOOPER` : `OCTAVE − / +` aussi, d'une octave (les notes posées sur sa ligne).
-- **Les 2 touches sous l'écran** changent de mesure (16 pas par mesure, 1 à 4 mesures) : en bas de l'écran, une flèche au-dessus de chacune, et `MESURE` avec les 4 numéros entre les deux (la mesure montrée en blanc, celles qui n'existent pas en sombre). Sur la page vide après la dernière mesure, **`OK`** ajoute une mesure ; sur la dernière, `OK` l'enlève.
+- **Les 2 touches sous l'écran** changent de mesure (16 pas par mesure, 1 à 4 mesures) : en bas de l'écran, une flèche au-dessus de chacune, et `MESURE` avec les 4 numéros entre les deux en onglets (la mesure montrée en blanc, celles qui jouent en gris, celles qui n'existent pas sans fond ; montrée, un simple cadre). Sur la page vide après la dernière mesure, **`OK`** ajoute une mesure ; sur la dernière, `OK` l'enlève.
 - **Copier / coller / doubler** : `FUNC + ▲` copie la mesure affichée, `FUNC + ▼` la colle sur une autre mesure de la piste. `FUNC + ▶` double la mesure affichée sur la suivante (la piste s'allonge si besoin) et l'affiche : rappuyer continue ; `FUNC + ◀` la double sur la précédente.
 - **Arrêter une seule note** : pad tenu + `STOP` la met en pause ; pad tenu + `PLAY` la relance (aussi sur `GLOBAL`) ; `PLAY` seul relance tout.
 - **ARP** en bas de l'écran : l'arpège de la piste est allumé, une note tenue se répète.
@@ -326,7 +326,7 @@ En arrivant sur une piste, le nom de ses 4 réglages s'affiche en bas un moment.
 
 ### Les 4 blocs
 
-Les 2 touches sous l'écran choisissent un bloc, `OK` l'allume ou le coupe, `FUNC + ▲ / ▼` copie / colle un bloc, `FUNC + ▶ / ◀` le double sur le suivant / le précédent. En bas de `GLOBAL`, entre les flèches de ces deux touches, `BLOC` et les 4 numéros : blanc = celui qu'on règle, gris = actif, sombre = coupé ; un bloc demandé pendant la lecture clignote jusqu'à ce qu'il démarre.
+Les 2 touches sous l'écran choisissent un bloc, `OK` l'allume ou le coupe, `FUNC + ▲ / ▼` copie / colle un bloc, `FUNC + ▶ / ◀` le double sur le suivant / le précédent. En bas de `GLOBAL`, entre les flèches de ces deux touches, `BLOC` et les 4 numéros : blanc = celui qu'on règle, gris = actif, sans fond = coupé ; un bloc demandé pendant la lecture clignote jusqu'à ce qu'il démarre.
 
 Chaque bloc a sa propre `GAMME` et sa propre `NOTE` (`GLOBAL`, groupe A, ou `STEP` tenu, page `A NOTE`) : un bloc copié ou nouveau garde celles du bloc d'où il vient, puis on peut les changer pour ce bloc seul.
 
@@ -476,14 +476,14 @@ Partout la même règle : **une fois** = ce qui est choisi, tout de suite ; **de
 
 Pas touchés : `ETIREMENT`, `TRANSPOSE` et `MODE` des sons enregistrés (`F8`, onglet `ETIRER`), et `DEBUT` et `FIN` de `KEY`, placés autour du son pendant l'enregistrement.
 
-**Le petit point** : il dit qu'un réglage n'est plus à sa valeur par défaut. Dans la barre du menu, il est sous l'icône du menu concerné (MIDI, SYNTHESE, PISTE), et quatre petits carrés à droite montrent dans quel groupe, à la place des boutons A-D ; dans le groupe, il est à côté de la lettre du bouton. Une automation garde son propre signe.
+**Le petit point** : il dit qu'un réglage n'est plus à sa valeur par défaut. Dans la barre du menu, il est sous l'icône du menu concerné (MIDI, SYNTHESE, PISTE), et sous la lettre de l'onglet du groupe ; dans le groupe, il est à côté de la lettre du bouton. Une automation garde son propre signe.
 
 `FUNC + CLR` ne rend pas ce qui est un fichier : un morceau, un son enregistré, un enregistrement. La question le dit avant : `(PAS D'ANNULATION)`. La dernière prise du LOOPER, ou la dernière boucle effacée, revient avec son son.
 
 ### Appuyer encore : revenir
 
 - `TRK` de la piste où l'on est : ouvre ses menus, puis passe de MIDI à SYNTHESE à PISTE, puis revient au séquenceur.
-- `A`, `B`, `C`, `D` : ouvre le groupe ; encore : le referme. `VALUE` : le mix ; encore : retour.
+- `A`, `B`, `C`, `D` : ouvre le groupe. `OK` : en sort, et ne touche pas aux mesures pendant une seconde. `VALUE` : le mix ; encore, ou `OK` : retour.
 - `F3` : le bandeau d'aide, allumé ou éteint. `F4` (morceaux), `F7` (GLOBAL), `F8` (son) : encore = retour.
 
 ### Tenir une touche
@@ -569,7 +569,7 @@ Musique arrêtée, `F4` tenu : EasyDAW devient tout simple, pour un enfant ou po
 | Les 2 touches sous l'écran | la mesure ; `GLOBAL` : le bloc ; `F4` et `F8` : l'onglet au-dessus | | |
 | `▲ / ▼` | la ligne (un son, une note ; `GLOBAL` : une piste ou le morceau) ; listes : choisir | la note monte ou descend, avec un pad ou un `STEP` tenu | copier / coller |
 | `◀ / ▶` | la note d'avant / d'après ; `GLOBAL` : la boucle des automations de la ligne ; listes : la famille | | doubler avant / après |
-| `OK` | ajouter ou enlever une mesure ; `GLOBAL` : le bloc allumé ou coupé ; listes : choisir ; question : oui | | refaire |
+| `OK` | un menu ouvert : en sortir ; ajouter ou enlever une mesure ; `GLOBAL` : le bloc allumé ou coupé ; listes : choisir ; question : oui | | refaire |
 | `CLR` | effacer ce qui est choisi ; deux fois : les automations | tout l'écran | annuler |
 | `VALUE` | tourné : le volume de la piste (ligne `GLOBAL` : l'amplitude des automations ; `F4` : le dessin du morceau) ; appuyé : le mix (`F4` : le nom du morceau) | | tourné : le tempo |
 | `A` `B` `C` `D` | tournés : 4 réglages ; appuyés : ouvrir ou fermer un groupe | ce réglage par défaut | y mettre le dernier réglage tourné ; tenu : celui de départ |

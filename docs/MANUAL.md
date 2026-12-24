@@ -28,11 +28,11 @@ The [README](../README.md) is enough to get started. Here is everything else, in
 - Each track has **3 menus**, one per stage: **MIDI**, **SYNTH**, **TRACK**. Touching the `TRK` of the track you are on opens its menus; touching it again goes from one to the next (MIDI, then SYNTH, then TRACK: from the darkest to the lightest), and after TRACK back to the sequencer. They reopen where you left them (same menu, same group); after a full round, on MIDI. **Holding** a `TRK` solos its track, without closing the menu.
 - **GLOBAL** (`F7`) sets the whole song; **SONGS** (`F4`) keeps the songs on the card.
 - In each menu, settings come **in fours**, on the 4 knobs A, B, C, D:
-  - **pressing** A, B, C or D opens that group (the title says which, for example `DYNAMICS`, and that knob's letter is in a white square); pressing again closes it;
+  - **pressing** A, B, C or D opens that group (the four groups are tabs at the top, the open one white with its name, for example `C DYNAMICS`); pressing another letter goes to its group, **`OK`** leaves the menu and does only that;
   - **holding** A, B, C or D puts that knob's setting back to its default (all 4: `CLR` held);
   - the same setting is **in the same place** on every track.
   - all of them go the same way: left **short, low, slow**; right **long, bright, fast**. An amount (`REVERB`, `CRUNCH`...): nothing on the left, full on the right.
-- You can tell the stage at a glance, lighter and lighter along the sound's path: **dark** knobs in MIDI (and for a note), **grey** in SYNTH, **white** in TRACK, **amplifier** knobs on a grille pattern in GLOBAL. Top left, the knob pressed and its group, for example `B - SPACE`; on the right, the icons of the three menus (note, wave, faders), in the order `TRK` opens them: the open one in white, the other two in grey (GLOBAL only has its own, the loudspeaker).
+- You can tell the stage at a glance, lighter and lighter along the sound's path: **dark** knobs in MIDI (and for a note), **grey** in SYNTH, **white** in TRACK, **amplifier** knobs on a grille pattern in GLOBAL. Top left, the four tabs of the groups; on the right, the icons of the three menus (note, wave, faders), in the order `TRK` opens them: the open one in white, the other two in grey (in GLOBAL, instead, the bar of its automations).
 - **Effects in pictures**: each effect has a small icon next to its knob. When you turn it, a drawing takes the knob's place and shows what the effect does, then the knob comes back. For `SHAPE`, `PULSE WIDTH` and `SYNC`, the small icon is the wave itself, as it is set. Settings that go together are framed and share one drawing; for `MIDI ECHO` it stays in the place of the 4th knob; for `ARPEGGIO` it shows there for a moment.
 - At the top of the screen, next to the track's name, a **bar** shows its volume (the filled length, in grey) and the sound playing (the part that moves inside it); in `GLOBAL`, those of the whole song.
 - A setting acts only at its own stage: nothing hidden reaches into another one.
@@ -73,7 +73,7 @@ The first stage: which notes, when, how hard. Nothing here changes the sound its
 - **`◀ / ▶`** jump to the note before or after, in time: the row, the bar and the octave page follow (a chord: from the lowest to the highest; after the last one, the first). The chosen note is framed, its `STEP` blinks, and `A-D` set its pitch, length, velocity and nudge, written at the bottom. When stopped, you hear it. Another key or a pad lets go of it.
 - **`▲ / ▼`** choose the row (a sound, or a note) without playing. Touching a pad also chooses its row. **`STEP 1-16`** add or remove the row's note on that step.
 - **A pad held + `▲ / ▼`** moves its note up or down a semitone (held, it keeps going), **+ `OCTAVE − / +`** by an octave: what the pad plays and the notes already on its row, on this track, in this block (`TRK 2-4` and `KEY`). Only on the track's screen: in `F8`, these keys choose the sound. With the help band off, a pad kept held reminds you of this for a moment at the bottom of the screen. The scale then becomes `CUSTOM`, without changing anything on the other tracks; choosing another scale puts all the pads back on it, returning to `CUSTOM` brings your notes back. To put **one track only** back on the scale: MIDI menu, `A` (NOTES), then `A` held: all its pads come back, and its `PITCH` too (`CLR` held then `OK` does it with all 4 settings); `FUNC + CLR` undoes. The screen reminds you after each change. Drums, `SPLIT` and `LOOPER`: `▲ / ▼` raises or lowers that sound; `SPLIT` and `LOOPER`: so does `OCTAVE − / +`, by an octave (the notes on its row).
-- **The 2 keys under the screen** change bar (16 steps per bar, 1 to 4 bars): at the bottom of the screen, an arrow above each of them, and `BAR` with the 4 numbers in between (the bar shown in white, those that don't exist dark). On the empty page after the last bar, **`OK`** adds a bar; on the last one, `OK` removes it.
+- **The 2 keys under the screen** change bar (16 steps per bar, 1 to 4 bars): at the bottom of the screen, an arrow above each of them, and `BAR` with the 4 numbers in between as tabs (the bar shown in white, those that play in grey, those that don't exist with no background; when shown, just a frame). On the empty page after the last bar, **`OK`** adds a bar; on the last one, `OK` removes it.
 - **Copy / paste / duplicate**: `FUNC + ▲` copies the bar shown, `FUNC + ▼` pastes it on another bar of the track. `FUNC + ▶` duplicates the bar shown onto the next one (the track gets longer if needed) and shows it: press again to go on; `FUNC + ◀` duplicates it onto the previous one.
 - **Pausing a single note**: pad held + `STOP` pauses it; pad held + `PLAY` brings it back (in `GLOBAL` too); `PLAY` alone brings everything back.
 - **ARP** at the bottom of the screen: the track's arpeggio is on, a held note repeats.
@@ -326,7 +326,7 @@ When you reach a track, its 4 settings' names show at the bottom for a moment.
 
 ### The 4 blocks
 
-The 2 keys under the screen choose a block, `OK` turns it on or off, `FUNC + ▲ / ▼` copy / paste a block, `FUNC + ▶ / ◀` duplicate it onto the next / previous one. At the bottom of `GLOBAL`, between the arrows of these two keys, `BLOCK` and the 4 numbers: white = the one you are setting, grey = on, dark = off; a block asked for during playback blinks until it starts.
+The 2 keys under the screen choose a block, `OK` turns it on or off, `FUNC + ▲ / ▼` copy / paste a block, `FUNC + ▶ / ◀` duplicate it onto the next / previous one. At the bottom of `GLOBAL`, between the arrows of these two keys, `BLOCK` and the 4 numbers: white = the one you are setting, grey = on, no background = off; a block asked for during playback blinks until it starts.
 
 Each block has its own `SCALE` and its own `NOTE` (`GLOBAL`, group A, or `STEP` held, `A NOTE` page): a copied or new block keeps those of the block it comes from, then you can change them for that block alone.
 
@@ -476,14 +476,14 @@ The same rule everywhere: **once** = what is chosen, at once; **twice** = the au
 
 Not touched: `TIME STRETCH`, `PITCH SHIFT` and `MODE` of the recorded sounds (`F8`, `STRETCH` tab), and `KEY`'s `START` and `END`, placed around the sound as it is recorded.
 
-**The small dot**: it says a setting is no longer at its default. In the menu's bar, it is under the icon of that menu (MIDI, SYNTH, TRACK), and four small squares on the right show which group, laid out as knobs A-D; in the group, it is beside the knob's letter. An automation keeps its own sign.
+**The small dot**: it says a setting is no longer at its default. In the menu's bar, it is under the icon of that menu (MIDI, SYNTH, TRACK), and under the letter of the group's tab; in the group, it is beside the knob's letter. An automation keeps its own sign.
 
 `FUNC + CLR` does not bring back what is a file: a song, a recorded sound, a recording. The question says so first: `(NO UNDO)`. The LOOPER's last take, or the last loop deleted, does come back with its sound.
 
 ### Pressing again: going back
 
 - `TRK` of the track you are on: opens its menus, then goes from MIDI to SYNTH to TRACK, then back to the sequencer.
-- `A`, `B`, `C`, `D`: opens the group; again: closes it. `VALUE`: the mix; again: back.
+- `A`, `B`, `C`, `D`: opens the group. `OK`: leaves it, and does not touch the bars for a second. `VALUE`: the mix; again, or `OK`: back.
 - `F3`: the help band, on or off. `F4` (songs), `F7` (GLOBAL), `F8` (sound): again = back.
 
 ### Holding a key
@@ -569,7 +569,7 @@ With the music stopped, hold `F4`: EasyDAW becomes very simple, for a child or f
 | The 2 keys under the screen | the bar; `GLOBAL`: the block; `F4` and `F8`: the tab above | | |
 | `▲ / ▼` | the row (a sound, a note; `GLOBAL`: a track or the song); lists: choose | the note goes up or down, with a pad or a `STEP` held | copy / paste |
 | `◀ / ▶` | the note before / after; `GLOBAL`: the loop of the line's automations; lists: the family | | duplicate before / after |
-| `OK` | add or remove a bar; `GLOBAL`: the block on or off; lists: pick; question: yes | | redo |
+| `OK` | a menu open: leave it; add or remove a bar; `GLOBAL`: the block on or off; lists: pick; question: yes | | redo |
 | `CLR` | clear what is chosen; twice: the automations | the whole screen | undo |
 | `VALUE` | turned: the track's volume (the `GLOBAL` line: the depth of the automations; `F4`: the song's drawing); pressed: the mix (`F4`: the song's name) | | turned: the tempo |
 | `A` `B` `C` `D` | turned: 4 settings; pressed: open or close a group | that setting to its default | put the last setting turned there; held: the starting one |

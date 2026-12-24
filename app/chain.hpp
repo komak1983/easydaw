@@ -1,8 +1,9 @@
 // EasyDAW, mode song: the songs ("songs" of songs) as they are kept and what they do to the sound at each moment. A song is up to 64
 // places, each a morceau (a slot of F4), played some times, with what of it is cut there, and how it passes to the next. No Enaga here: host test `chain`.
 //
-// There are four, A to D, each with its folder: the bank of 16 morceaux of the same letter, where its own are composed (a place may
-// take one from any folder). MODE SIMPLE's own, the fifth, keeps to its 16 (slots 64 to 79).
+// There are 16, each with its own 16 morceaux, apart from the 64 of F4 (simon): made there, or copied there. A place says which of them it plays
+// (kOwn + 1 to 16). MODE SIMPLE's own song, the one after them, plays its 16 (65 to 80). 1 to 64: a song of the first version, whose
+// morceaux are copied into its folder as it opens (chain.inc, bring_old).
 #pragma once
 
 #include <stdint.h>
@@ -10,7 +11,7 @@
 namespace easydaw {
 namespace chain {
 
-constexpr int kPlaces = 64, kPage = 16, kPoints = 32, kTimesMost = 16, kSongs = 5;
+constexpr int kPlaces = 64, kPage = 16, kPoints = 32, kTimesMost = 16, kOwn = 80, kOwnMost = 16;
 enum Pass : uint8_t { kNet, kTail, kFilter, kDub, kFade, kPasses };
 enum Lane : int { kVolume, kFilterLane, kDubLane, kTempo, kLanes };
 constexpr int8_t kNone = -128;                         // no automation at that point
@@ -44,7 +45,7 @@ struct Chain {
     void mend() {
         loop = loop ? 1 : 0;
         for (Place &p : places) {
-            if (p.slot > 80) p.slot = 0;
+            if (p.slot > kOwn + kOwnMost) p.slot = 0;
             p.times = p.times < 1 ? 1 : p.times > kTimesMost ? uint8_t(kTimesMost) : p.times;
             if (p.pass >= kPasses) p.pass = kTail;
             if (p.length >= kLengths) p.length = 1;

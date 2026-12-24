@@ -34,6 +34,7 @@
         while (kSongTabs[at] != songs_page_) at++;
         songs_page_ = kSongTabs[(at + 3 + by) % 3];
         if (songs_page_ == 2) chain_page();
+        else if (songs_page_ == 0 && song_cursor_ >= kSlots) song_cursor_ = slot() < kSlots ? slot() : list_was_;   // (it was in a song's 16)
         else chain_stop_hearing();
     }
     void knob_line(enaga::Canvas &c, int y, int k, const char *name, const char *value, bool lit = false) {
@@ -51,7 +52,7 @@
             if (tempos_[which] >= kTempoMin) out[n++] = ' ', label(out + n, "", tempos_[which], false);
             return;
         }
-        label(out, "", which + 1, false);
+        label(out, "", slot_number(which), false);
         int n = 0;
         while (out[n]) n++;
         if (tempos_[which] < kTempoMin) return;
@@ -77,8 +78,8 @@
             const bool lit = plays || (next && (now_ / 250) % 2 == 0);
             c.rect(x + 2, y + 1, 12, 16, lit || (here && !chain_on_) ? 15 : 8);
             char n[16];
-            label(n, "", p.slot, false);
-            c.text(x + (p.slot < 10 ? 6 : 2), y + 2, n, 0);
+            label(n, "", place_number(p), false);
+            c.text(x + (place_number(p) < 10 ? 6 : 2), y + 2, n, 0);
             const int times = p.times;                 // how many times: a mark each up to 4, else the number
             if (times <= 4) for (int t = 0; t < times; t++) c.rect(x + 3 + t * 3, y + 11, 2, 3, 0);
             else c.pixel(x + 3, y + 11, 0), c.pixel(x + 5, y + 11, 0), c.pixel(x + 4, y + 12, 0), c.pixel(x + 3, y + 13, 0), c.pixel(x + 5, y + 13, 0), tiny_digits(c, x + 7, y + 10, times, 0);
@@ -94,15 +95,15 @@
         }
     }
     void draw_chain(enaga::Canvas &c) {
-        char song[8] = "SONG A";
-        song[5] = char('A' + (chain_song_ < 0 ? 0 : chain_song_));
+        char song[20];
+        chain_name(song, chain_song_, false);
         if (thin_) {                                   // (the help band: over the whole top)
             c.rect(0, 0, 114, kThin, 0);
             char bpm[16];
             label(bpm, "", int((simple() ? 2.0f : 1.0f) * clock_tempo() + 0.5f), false);
             c.text(2, 2, bpm, 15), c.text(23, 2, "BPM", 9);
             c.rect(52, 0, 61, kThin, 15);
-            say_mid(c, 83, 2, song, 0);
+            put_text(c, 83 - 3 * text_length(song), 2, song, 0);
             if (recording_ && (now_ / 250) % 2) c.rect(54, 3, 5, 5, 0);
         }
         const int top = thin_ ? 13 : 17;
@@ -110,14 +111,18 @@
         if (chain_view_ == kChainPass && place().slot) { draw_passage(c, top); return; }
         if (chain_view_ == kChainAutos) { draw_song_autos(c, top); return; }
         if (chain_step_ >= 0 && place().slot && (chain_step_used_ || now_ - chain_step_since_ >= kLongMs)) { draw_place(c, top); return; }
-        say(c, 2, top + 1, song, 15);
+        if (choosing_song()) { draw_song_choice(c, top); return; }
+        chain_name(song, chain_song_);
+        put_text(c, 2, top + 1, song, 15);
         {
             char text[20];
-            const int n = chain_.count();
+            const int n = chain_.count(), at = 8 + 6 * text_length(song);
             label(text, "", n, false);
             int w = text_length(text);
-            c.text(44, top + 1, text, 9);
-            say(c, 50 + 6 * w, top + 1, n > 1 ? "PLACES" : "PLACE", 9);
+            if (at + 6 * w + 42 <= 94) {               // (a long name: its length alone)
+                c.text(at, top + 1, text, 9);
+                say(c, at + 6 + 6 * w, top + 1, n > 1 ? "PLACES" : "PLACE", 9);
+            }
             int ms = 0;                                // how long it all is, once every morceau has been opened
             for (const chain::Place &p : chain_.places) {
                 if (!p.slot) continue;
@@ -173,39 +178,51 @@
             knob_line(c, 80, 0, morceau_word(), "-");
             if (!chain_.empty()) knob_line(c, 90, 1, "FIN", chain_.loop ? "EN BOUCLE" : "STOP");
             say(c, 2, told ? 110 : 102, told ? shown_ : "A: QUEL MORCEAU", told ? 15 : 9);
-            if (!told) say(c, 2, 111, "OK: EN FAIRE UN", 9);
+            if (!told) say(c, 2, 111, clip_morceau_ && clip_song_ >= 0 ? "FUNC+BAS: LE COLLER" : "OK: EN FAIRE UN", 9);
         }
         draw_song_tabs(c);
     }
     // While MORCEAU turns: the folder it is taken from.
     void draw_folder(enaga::Canvas &c) {
-        const int which = slot_of(place()), bank = which / kBankSlots;
+        const int which = slot_of(place());
         char text[24];
         morceau_text(text, which);
         knob_line(c, 55, 0, morceau_word(), text, true);
-        char folder[12] = "DOSSIER A";
-        folder[8] = char('A' + bank);
-        say(c, 2, 67, folder, 15);
-        label(text, "", bank * kBankSlots + 1, false);
-        int n = text_length(text);
-        text[n++] = '-';
-        label(text + n, "", (bank + 1) * kBankSlots, false);
-        say_right(c, 126, 67, text, 9);
+        say(c, 2, 67, "SES 16 MORCEAUX", 9);
         for (int k = 0; k < kBankSlots; k++) {
-            const int i = bank * kBankSlots + k, x = (k % 8) * 16, y = 78 + (k / 8) * 13;
+            const int i = chain_first() + k, x = (k % 8) * 16, y = 78 + (k / 8) * 13;
             const bool there = has_song_[i] || i == slot(), here = i == which;
             c.rect(x + 1, y, 14, 11, here ? 15 : there ? 8 : 2);
-            label(text, "", i + 1, false);
-            c.text(x + (i + 1 < 10 ? 5 : 2), y + 2, text, there ? 0 : 6);
+            label(text, "", k + 1, false);
+            c.text(x + (k < 9 ? 5 : 2), y + 2, text, there ? 0 : 6);
         }
-        say(c, 2, 108, bank == chain_song_ ? "PLUS LOIN: LES AUTRES" : "PAS CELUI DE LA SONG", 9);
+        say_pressed(c, 2, 108, "A*OUVRE CETTE LISTE", 9, 9);
+    }
+    // VALUE turned: the 16 songs, as the list of morceaux; a STEP picks one.
+    void draw_song_choice(enaga::Canvas &c, int top) {
+        say(c, 2, top + 1, "QUELLE SONG ?", 15);
+        for (int i = 0; i < kChains; i++) {
+            const int x = i / 8 * 64, y = 31 + i % 8 * 10;
+            const bool here = i == chain_song_, kept = chain_kept_[i] || (here && !chain_.empty());
+            const char *const own = chain_names_.song[i];
+            if (here) c.rect(x, y - 1, 63, 9, 15);
+            char t[8];
+            label(t, "", i + 1, false);
+            c.text(x + (i < 9 ? 6 : 0) + (here ? 1 : 0), y, t, here ? 0 : kept ? 9 : 5);
+            if (own[0]) c.text(x + 15, y, own, here ? 0 : 15);
+            else if (kept) c.text(x + 17, y, english() ? "SET" : "SONG", here ? 0 : 7);
+            else c.rect(x + 15, y + 3, 4, 1, here ? 0 : 4);
+            if (chain_names_.song_icon[i]) icon(c, x + 56, y, small_icon(kFavouriteIcons[chain_names_.song_icon[i]]), 7, here ? 0 : 15);
+        }
+        say_pressed(c, 4, 111, "STEP:OUVRE VALUE*NOM", 9, 9);
+        draw_song_tabs(c);
     }
     // A STEP held: the tracks and the blocks played at that place.
     void draw_place(enaga::Canvas &c, int top) {
         char text[24];
         show_place_name(text);
         say(c, 2, top + 1, text, 15);
-        label(text, morceau_word(), place().slot, false);
+        label(text, morceau_word(), place_number(place()), false);
         say_right(c, 126, top + 1, text, 9);
         say(c, 2, 30, "PISTES ICI", 11);
         for (int i = 0; i < kTrackCount; i++) {
@@ -231,8 +248,9 @@
         if (chain_view_ == kChainPass && chain_.places[chain_at_].slot) return {"PLAY:ECOUTE TRK:COUPE", "{}:FIN/DEBUT ^_:AUTRE"};
         if (chain_view_ == kChainAutos) return {"REC PUIS A-D", "F7 OU F4:RETOUR"};
         if (chain_step_ >= 0 && chain_.places[chain_at_].slot) return {"TRK:COUPE UNE PISTE", "PAD 1-4:LES BLOCS"};
-        if (chain_on_) return {"STEP:SAUTE F7:AUTO", "OK:ENTRE DANS L'UN"};
-        return {"STEP:PLACE A:MORCEAU", "C POUSSE:LE PASSAGE"};
+        if (chain_on_) return {"STEP:SAUTE F7:AUTO", "TRK:JOUE SES REGLAGES"};
+        if (choosing_song()) return {"STEP:OUVRE CETTE SONG", "VALUE*SON NOM"};
+        return {"STEP:PLACE A:MORCEAU", "A*SES 16  C*PASSAGE"};
     }
     void show_place_name(char *out) const { label(out, "PLACE", chain_at_ + 1, false); }
     // The passage: the last bar of this one, the first of the next, side by side; what is cut of each; what it does under them.
@@ -242,13 +260,13 @@
         char text[24];
         say(c, 2, top + 1, "PASSAGE", 15);
         if (b >= 0) {
-            label(text, "", p.slot, false);
+            label(text, "", place_number(p), false);
             int n = text_length(text);
             const char *const to = tr("VERS");
             text[n++] = ' ';
             for (int i = 0; to[i] && n < 12; i++) text[n++] = to[i];
             text[n++] = ' ';
-            label(text + n, "", chain_.places[b].slot, false);
+            label(text + n, "", place_number(chain_.places[b]), false);
             say_right(c, 126, top + 1, text, 9);
         }
         for (int side = 0; side < 2; side++) {

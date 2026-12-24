@@ -1,6 +1,6 @@
     // ---- MODE SIMPLE's song (simon: a child who really wants to make one). Included in simple.inc. F4's second page: the mode song's (chain.inc) with the
     // same gestures, STEP a place, A its morceau, B how many times, PLAY, STOP; no passage, cuts nor automations. One song, of its 16 morceaux (SONGJ.BIN).
-    static constexpr int kSimpleSong = 4, kSimpleTimes = 4;
+    static constexpr int kSimpleSong = kChains, kSimpleTimes = 4;
     static constexpr uint32_t kSimpleTurnMs = 1300;
     void simple_page(int page) {
         songs_page_ = page;

@@ -33,6 +33,9 @@ void forget_sound(int row);
 constexpr int kBankSlots = 16, kBanks = 4, kSlots = kBankSlots * kBanks;   // 4 banks of 16 songs (the STEP keys), folders M02 to M64
 // MODE SIMPLE's own songs, after them: folders J01 to J16 (app/simple.inc).
 constexpr int kSimpleSlots = 16;
+// The mode song's (simon: a song has its own places, the 64 stay free): 16 songs of 16 morceaux each, folders S01/M01 to S16/M16.
+constexpr int kChains = 16, kChainFirst = kSlots + kSimpleSlots, kAllSlots = kChainFirst + kChains * kBankSlots;
+constexpr int slot_number(int slot) { return slot < kSlots ? slot + 1 : slot % kBankSlots + 1; }   // as shown: 1 to 64, 1 to 16 in the others
 void set_slot(int slot);
 int slot();
 bool slot_has_song(int slot, const char *song_file);   // that song's music file is on the card
@@ -70,6 +73,7 @@ void save_last_slot(int slot);
 // MODE SIMPLE (JEU.BIN): on or not, and its song chosen last (0 to 15): given back, 0 if none.
 void save_simple(bool on, int song, const uint8_t *icons);   // (JEU.BIN; icons: each of its songs', kSimpleSlots bytes)
 int load_simple(bool *on, uint8_t *icons = nullptr);
+// (a song's own morceau: DERNIER.BIN, beside MORCEAU.BIN, which keeps the free one)
 int load_last_slot();   // -1 if none was ever kept (the first time on this card)
 // The language on the screen (0 French, 1 English), kept beside it for every song: -1 if never chosen.
 void save_language(int language);
@@ -106,8 +110,14 @@ void shelf_holds(bool on);                             // on: saved on the shelf
 bool shelf_held();
 bool shelf_waits();                                    // some of it is not on the card yet
 bool shelf_write();                                    // one of those files onto the card (false: the card refused)
-// The songs of the mode song (chain.hpp): SONGA.BIN to SONGD.BIN, SONGJ.BIN (MODE SIMPLE's), in the data folder itself.
+// The songs of the mode song (chain.hpp): S01/SONG.BIN to S16/SONG.BIN; the next one (kChains), MODE SIMPLE's, SONGJ.BIN in the data folder.
+// load_old_chain: SONGA.BIN to SONGD.BIN, the first version's, whose places were the 64 morceaux: read once, left as they are.
 bool save_chain(int which, const void *data, uint32_t bytes);
+bool load_old_chain(int which, void *data, uint32_t bytes);
+bool chain_there(int which);
+// SONGS.BIN: the names and icons of those songs and of their morceaux, whole.
+bool save_chain_names(const void *data, uint32_t bytes);
+bool load_chain_names(void *data, uint32_t bytes);
 bool load_chain(int which, void *data, uint32_t bytes);
 
 

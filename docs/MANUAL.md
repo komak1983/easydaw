@@ -410,26 +410,32 @@ On the `GLOBAL` line, `VALUE` sets how far **all the automations** move, the son
 
 ### Songs in a row: the SET
 
-`F4`, `SET` tab: **songs played one after the other**, each in a place, with no gap between them. They can have different instruments, sounds and tempos. Four sets, `A` to `D` (`VALUE`, music stopped), of 64 places at most (16 a page). Each set has its **folder**, to prepare its songs ahead: the bank of 16 with the same letter (`SET A`: 1 to 16); a place can still take a song from anywhere.
+`F4`, `SET` tab: **songs played one after the other**, each in a place, with no gap between them. They can have different instruments, sounds and tempos. **16 sets**: `VALUE`, music stopped, shows their list; a `STEP` chooses one, `VALUE` pressed gives it a name. Each set has **16 songs of its own**, apart from the 64 of the `SONGS` tab, and up to 64 places (16 a page) that say in which order they play: the same song can come several times.
+
+**Its 16 songs**: `A` pressed opens their list (`A` again, or `F4`: back to the order). Everything there works as in the `SONGS` tab: open, name, copy, delete (its places go with it).
+
+**Pasting a song from elsewhere**: `FUNC + ▲` on a song in a list (the 64, or another set's), then `FUNC + ▼` on a place of the set. It is a copy: the original no longer changes with it. A set made with the first version of this mode is taken over the first time it is opened: its songs are copied into it.
 
 **Filling it**
 
 | Gesture | What it does |
 |---|---|
 | `STEP 1-16`, arrows | choose a place |
-| `A` **SONG** | which one, with its tempo; while it turns, the folder is shown |
+| `A` **SONG** | which of its 16, with its tempo; pressed: their list |
 | `B` **X** | how many times in a row (1 to 16); on the empty place after the last one: `END: STOP` or `END: LOOPED` |
 | `C` **PASSAGE** | how it gives way to the next one |
 | `D` **LENGTH** | how long that passage lasts: half a bar, 1, 2 or 4 bars |
 | `STEP` held + `TRK` or pads 1-4 | a track or a block cut at that place only: the song itself does not change |
-| `FUNC + ▲ / ▼`, `FUNC + ◀ / ▶` | copy, paste the place; duplicate it beside |
+| `FUNC + ▲ / ▼`, `FUNC + ◀ / ▶` | copy, paste the place (or the song copied from a list); duplicate it beside |
 | `CLR` | once: removes the place (the song is kept); twice: its automations; held: clears the set. `FUNC + CLR` undoes |
 
-**Going into a song**: `OK` opens the place's song on `GLOBAL`, with its blocks; `F7` goes down to the tracks and bars, to edit it as usual; `F4` goes back up to the set. During playback it loops as long as you are in it, then the set goes on at the end of its round. `OK` on an empty place starts a new song in the set's folder, at the tempo of the one before. A song used in several places changes everywhere.
+**Going into a song**: `OK` opens the place's song on `GLOBAL`, with its blocks; `F7` goes down to the tracks and bars, to edit it as usual; `F4` goes back up to the set. During playback it loops as long as you are in it, then the set goes on at the end of its round. `OK` on an empty place starts a new song of the set, at the tempo of the one before. A song used in several places changes everywhere; for a variation, duplicate it first in the list of 16 (`FUNC + ▶`).
+
+**Playing the settings live**: while the set plays, `TRK` opens that track without stopping the set; `A` to `D` are its settings, as in a song. The screen follows the song being played. What you change stays in the set's song. `F4` goes back up.
 
 **Playing**: `PLAY` starts from the chosen place. `STEP` jumps to another place, at the end of the current round. `STOP` stops and writes everything to the card; `STOP` again goes back to the start. Before the first start, the songs are loaded into memory (`LOADING %`).
 
-**The passage**: pressing `A`, `B`, `C` or `D` opens its window: on the left the song's last bar, on the right the next one's first. `PLAY` plays only that spot, looped, so that you can set it by ear.
+**The passage**: pressing `B`, `C` or `D` opens its window: on the left the song's last bar, on the right the next one's first. `PLAY` plays only that spot, looped, so that you can set it by ear.
 
 | In the window | What it does |
 |---|---|

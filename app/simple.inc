@@ -2,7 +2,7 @@
     // It is on when one of its own 16 songs is open (kSlots and on: folders J01 to J16), so the others can't be touched.
     // In: F4 held, the music stopped. Out: FUNC and F4 held together kSimpleOutMs. Kept when the power goes (JEU.BIN).
     // Included in EasyDaw (app.cpp).
-    static bool simple() { return slot() >= kSlots; }
+    static bool simple() { return slot() >= kSlots && slot() < kChainFirst; }
     static constexpr uint32_t kSimpleOutMs = 3000;
     // 16 STEPs, 2 bars of 8 (clock_tempo): what goes with the STEPs starts twice as fast, to sound as in the whole app.
     static constexpr int kSimpleEcho = 36, kSimpleArp = 84, kSimpleTempoMin = 80;   // (80: a round of 6 s; the echoes know no clock under 40)

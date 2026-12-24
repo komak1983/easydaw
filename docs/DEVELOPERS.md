@@ -563,3 +563,16 @@ ones (they work, from farther away). To refresh: build, run the busy song in the
 address the audio interrupt touched, map it to its section with `app/build/app.map`; sections seen in most blocks
 go to `[hot]`, the others to `[step]` between `easydaw_step_first` and `easydaw_step_last`, plus every note-start
 function of instruments the song does not play.
+
+## Two songs in a row without a gap (mode song)
+
+- Two whole engines (`Decks`, `app/decks.hpp`). One plays; the other is filled in the background from RAM (the "shelf" in `storage.*`: a
+  song's files as they are on the card, read once before PLAY). At the bar, the ticks simply go to the other one, counted from its own start:
+  nothing is copied or converted at that moment. Filling one takes many updates; nothing of it is in the audio path.
+- Both computed at once is more than the unit can do (106 to 117 % with two full songs). So the leaving one's tracks fade over the last 5 ms before
+  the bar, and after it only its delay, DUB and reverb go on (`Groove::ring_out`), until silent.
+- Steps are sequenced 5 jobs ahead, so the new engine is silent for its first 5 jobs: the old one's last notes are computed in exactly that time.
+- Each engine reads its own clock (`set_clock_view`): Enaga's has one position and one tempo. The tempo itself is set by the main context just after.
+- A stopped song's tail is let go in 27 ms, never dropped: a buffer thrown away is a click.
+- What the song does to the sound (volume, filter, DUB, cuts) is worked out once a job from its places and automations (`chain::over_at`,
+  `app/chain.hpp`), no Enaga in it, so the host test `chain` covers it.

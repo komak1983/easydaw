@@ -319,5 +319,5 @@
             }
         }
         const bool told = now_ < show_until_;
-        say(c, 2, 119, told ? shown_ : "CLR*ICI  CLR\"LES 4", told ? 15 : 9);
+        say(c, 2, 119, told ? shown_ : "CLR: OTE LA COURBE", told ? 15 : 9);
     }

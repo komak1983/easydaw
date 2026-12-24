@@ -300,8 +300,9 @@
             if (int32_t(soon - end) < 0) end = soon;
         }
         if (next < 0 && chain_view_ != kChainAutos && chain_heard_) return;
-        // (Armed, and its tick just come: the clock is there before the sound's next job is computed, which is what passes. Left to it.)
-        if (next >= 0 && decks_.armed() && chain_armed_ == end && int32_t(at - end) >= 0 && at - end < 24) return;
+        // Armed: its last beat is left alone. (A jump would be put off to the round after; and the clock comes to its tick before the sound's
+        // job that passes is computed: called off just then, the song stayed on its place.)
+        if (next >= 0 && decks_.armed() && chain_next_ == next && int32_t(at + 96 - chain_armed_) >= 0 && int32_t(at - chain_armed_) < 24) return;
         while (next >= 0 && int32_t(end - at) <= 0) p.from += int32_t(round), end += round;   // (it wasn't ready: once more)
         p.last = next < 0, p.ticks = end - uint32_t(p.from), p.hold = false;
         const bool there = next < 0 || (chain_next_ == next && other_has(slot_of(chain_.places[next])));

@@ -469,6 +469,7 @@ Musique arrêtée, `F4` tenu : EasyDAW devient tout simple, pour un enfant ou po
 
 - **`REC` court** : tes notes. **`REC` long** : ta voix (`SPLIT`, `KEY`).
 - **`LOOPER`** : tiens un pad, ça enregistre par-dessus, comme une cassette.
+- **Batterie** : `REC` long, puis fais ton son après 1, 2, 3, 4. Raté, l'ancien son reste. `REC` long puis `CLR` : le son du kit revient.
 - **`FUNC`** : annuler.
 - **Pour sortir** : `FUNC` + `F4` tenus 3 secondes.
 

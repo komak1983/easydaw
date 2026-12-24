@@ -469,6 +469,7 @@ With the music stopped, hold `F4`: EasyDAW becomes very simple, for a child or f
 
 - **Short `REC`**: your notes. **Long `REC`**: your voice (`SPLIT`, `KEY`).
 - **`LOOPER`**: hold a pad to record over it, like a cassette.
+- **Drums**: long `REC`, then make your sound after 1, 2, 3, 4. Missed, the old sound stays. Long `REC` then `CLR`: the kit's sound comes back.
 - **`FUNC`**: undo.
 - **To leave**: hold `FUNC` + `F4` for 3 seconds.
 

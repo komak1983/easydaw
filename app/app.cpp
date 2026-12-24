@@ -883,6 +883,7 @@ public:
         take_up(here);
         return true;
     }
+    struct Band { const char *one, *two; };                 // the help band's two lines (band())
 #include "chain.inc"
     // The next one has taken over: the screen and the hands follow it.
     void watch_decks() {
@@ -6348,7 +6349,6 @@ public:
     // card. In a line, a key is bright up to its ':' (drawn as a space), what it does grey; ^ _ { } are the arrows up,
     // down, left, right, ~ a space inside a key. 21 letters a line; nothing held, 18: play or stop and the tempo stay
     // at the right. A held key is told from a played one by its time: a pad played never changes the band.
-    struct Band { const char *one, *two; };
     static constexpr uint32_t kBandPadMs = 1000;
     int band_pad() const {
         const int r = pad_held_row();
@@ -6411,6 +6411,7 @@ public:
             return true;
         }
         if (mode_ == kOverview) *out = bank_shown() ? Band{"TRK*MUET =SOLO", knobs} : Band{"TRK*MUET =SOLO", "&:BLOC OK:ON/OFF"};
+        else if (on_chain()) *out = chain_band();
         else if (mode_ == kSongs) *out = songs_page_ == 1 ? (laying_ != kLayNone ? Band{"^_:CHOIX OK:OUI", "AUTRE:NON"} : on_folder() ? Band{"OK:ECOUTE LE MIX", "TRK7:DANS LE LOOPER"} : Band{"OK:ECOUTE A:DEBUT", "TRK5-7:LE CHARGE"}) : Band{"OK:OUVRE REC:EXPORT", "CLR:EFFACE"};
         else if (mode_ == kSounds) *out = {"^_:CHOIX OK:REGLE", "CLR:EFFACE"};
         else if (mode_ == kTrack) {
@@ -7860,6 +7861,9 @@ private:
             "FUNC+BAS: COLLE BLOC", "VALUE: BOUCLE $", "  1/2 A 16 MESURES", "A, GAMME PERSO: PIANO", "  PAD+HAUT/BAS, OCT.", "CLR*LE BOUTON", "CLR\"$", "CLR=TOUT A ZERO", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+{}: DOUBLER", "CLR: EFFACER",
             "VALUE: SON ICONE", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN &:PRISES", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", "  DOSSIER + TRK7:", "  DANS LE LOOPER", nullptr};
+        static const char *const kChainH[] = {"SONG (F4)", "DES MORCEAUX DE SUITE", "STEP: UNE PLACE", "A: QUEL MORCEAU ICI", "B: COMBIEN DE FOIS", "C: LE PASSAGE", "D: SA LONGUEUR", "OK: ENTRER DEDANS", "  F4: REMONTER",
+            "OK SUR VIDE: NOUVEAU", "VALUE: SONG A A D", "STEP TENU: TRK, PADS", "  COUPE PISTES, BLOCS", "A-D POUSSE: PASSAGE", "  PLAY: L'ECOUTER", "  {}: FIN OU DEBUT", "  HAUT/BAS: UN AUTRE", "F7: AUTOMATIONS", "  REC, PUIS A-D", "CLR*OTE LA PLACE", "CLR\"$", "CLR=VIDE LA SONG", nullptr};
+        static const char *const kChainF[] = {"FUNC (SONG)", "HAUT: COPIE LA PLACE", "BAS: LA COLLE", "{}: LA DOUBLE A COTE", "CLR: ANNULER", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: SES REGLAGES",
             "CLR: EFFACER", "CRAYON: RETOUR", nullptr};
         static const char *const kOverF[] = {"FUNC (GLOBAL)", "HAUT: COPIE BLOC", "BAS: COLLE BLOC", "{}: DOUBLE LE BLOC", "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER",
@@ -7870,12 +7874,12 @@ private:
         const char *const *lines = kMelodicH;
         const char *const *func = kBaseF;
         if (help_back_ == kOverview) func = kOverF;
-        else if (help_back_ == kSongs) func = kSongsF;
+        else if (help_back_ == kSongs) func = songs_page_ == 2 ? kChainF : kSongsF;
         else if (help_back_ == kTrack) func = kTrackF;
         else if (help_back_ == kSounds || step_held_ >= 0) func = nullptr;
         if (help_back_ == kTrack) lines = is_voice(track_) ? kTrackVoiceH : kTrackH;
         else if (help_back_ == kOverview) lines = kOverH;
-        else if (help_back_ == kSongs) lines = kSongsH;
+        else if (help_back_ == kSongs) lines = songs_page_ == 2 ? kChainH : kSongsH;
         else if (help_back_ == kSounds) lines = kSoundsH;
         else if (step_held_ >= 0) lines = kStepH;
         else if (help_bank_ >= 0) lines = kGroupH;

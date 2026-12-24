@@ -16,7 +16,7 @@
     // F4's three pages, over the two keys under the screen: one to the left, one to the right.
     static constexpr int kSongTabs[3] = {0, 2, 1};     // (songs_page_ in the order shown)
     void draw_song_tabs(enaga::Canvas &c) {
-        static const char *const kName[3] = {"MORCEAUX", "SONG", "PRISES"};
+        const char *const kName[3] = {"MORCEAUX", english() ? "SET" : "SONG", "PRISES"};   // (in English a morceau is a song already)
         const char *name[3];
         int wide = 0, x = 0;
         for (int p = 0; p < 3; p++) name[p] = tr(kName[p]), wide += 6 * text_length(name[p]);
@@ -53,6 +53,7 @@
         while (out[n]) n++;
         copy_bytes(out + n, " BPM", 5);
     }
+    static const char *morceau_word() { return english() ? "SONG" : "MORCEAU"; }
     void draw_places(enaga::Canvas &c, int top, bool one_row) {
         const int first = one_row ? chain_at_ / 8 * 8 : chain_at_ / chain::kPage * chain::kPage;
         for (int k = 0; k < (one_row ? 8 : 16); k++) {
@@ -155,16 +156,16 @@
         if (p.slot) {
             char text[24];
             morceau_text(text, slot_of(p));
-            knob_line(c, 80, 0, "MORCEAU", text);
+            knob_line(c, 80, 0, morceau_word(), text);
             label(text, "", p.times, false);
             knob_line(c, 90, 1, "FOIS", text);
             knob_line(c, 100, 2, "PASSAGE", kPassNames[p.pass]);
             if (told) c.rect(0, 108, 128, 11, 0), say(c, 2, 110, shown_, 15);
             else knob_line(c, 110, 3, "LONGUEUR", kLengthNames[p.length]);
         } else {
-            knob_line(c, 80, 0, "MORCEAU", "-");
+            knob_line(c, 80, 0, morceau_word(), "-");
             if (!chain_.empty()) knob_line(c, 90, 1, "FIN", chain_.loop ? "EN BOUCLE" : "STOP");
-            say(c, 2, told ? 110 : 102, told ? shown_ : "A: CHOISIR UN MORCEAU", told ? 15 : 9);
+            say(c, 2, told ? 110 : 102, told ? shown_ : "A: QUEL MORCEAU", told ? 15 : 9);
             if (!told) say(c, 2, 111, "OK: EN FAIRE UN", 9);
         }
         draw_song_tabs(c);
@@ -174,7 +175,7 @@
         const int which = slot_of(place()), bank = which / kBankSlots;
         char text[24];
         morceau_text(text, which);
-        knob_line(c, 55, 0, "MORCEAU", text, true);
+        knob_line(c, 55, 0, morceau_word(), text, true);
         char folder[12] = "DOSSIER A";
         folder[8] = char('A' + bank);
         say(c, 2, 67, folder, 15);
@@ -197,7 +198,7 @@
         char text[24];
         show_place_name(text);
         say(c, 2, top + 1, text, 15);
-        label(text, "MORCEAU", place().slot, false);
+        label(text, morceau_word(), place().slot, false);
         say_right(c, 126, top + 1, text, 9);
         say(c, 2, 30, "PISTES ICI", 11);
         for (int i = 0; i < kTrackCount; i++) {
@@ -218,6 +219,13 @@
             c.text(14 + b * 31, 87, n, on ? 0 : 7);
         }
         say(c, 2, 105, "TRK: COUPE UNE PISTE", 9), say(c, 2, 115, "PAD 1-4: LES BLOCS", 9);
+    }
+    Band chain_band() const {                          // the help on top (band())
+        if (chain_view_ == kChainPass && chain_.places[chain_at_].slot) return {"PLAY:ECOUTE TRK:COUPE", "{}:FIN/DEBUT ^_:AUTRE"};
+        if (chain_view_ == kChainAutos) return {"REC PUIS A-D", "F7 OU F4:RETOUR"};
+        if (chain_step_ >= 0 && chain_.places[chain_at_].slot) return {"TRK:COUPE UNE PISTE", "PAD 1-4:LES BLOCS"};
+        if (chain_on_) return {"STEP:SAUTE F7:AUTO", "OK:ENTRE DANS L'UN"};
+        return {"STEP:PLACE A:MORCEAU", "C POUSSE:LE PASSAGE"};
     }
     void show_place_name(char *out) const { label(out, "PLACE", chain_at_ + 1, false); }
     // The passage: the last bar of this one, the first of the next, side by side; what is cut of each; what it does under them.

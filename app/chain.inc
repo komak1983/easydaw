@@ -481,13 +481,13 @@
         if (func_) {
             const int at = chain_at_;
             switch (key) {
-            case ENAGA_KEY_UP: chain_clip_ = at, chain_clip_song_ = chain_song_, show_value("COPIE", at + 1, false); return true;
+            case ENAGA_KEY_UP: chain_clip_ = at, chain_clip_song_ = chain_song_, show_value("PLACE COPIEE", at + 1, false); return true;
             case ENAGA_KEY_DOWN:
                 if (chain_clip_ < 0 || chain_clip_song_ != chain_song_ || !chain_.places[chain_clip_].slot) { show_text("RIEN A COLLER"); return true; }
                 if (chain_on_ && at == chain_place_ && chain_.places[at].slot != chain_.places[chain_clip_].slot) { show_text("ELLE JOUE"); return true; }
                 chain_edit();
                 chain_.copy(chain_clip_, at);
-                show_value("COLLE", at + 1, false);
+                show_value("PLACE COLLEE", at + 1, false);
                 return true;
             case ENAGA_KEY_LEFT:
             case ENAGA_KEY_RIGHT: {                    // doubled beside it: the others make room
@@ -499,7 +499,7 @@
                 chain_.copy(from, to);
                 places_moved(to, 1);
                 chain_at_ = to;
-                show_value("DOUBLE", to + 1, false);
+                show_value("PLACE DOUBLEE", to + 1, false);
                 return true;
             }
             case ENAGA_KEY_CLR: chain_undo(); return true;

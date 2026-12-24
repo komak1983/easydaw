@@ -120,6 +120,35 @@ int main() {
         }
         t.check("then as quick", heard(1) == 0);
     }
+    // The tracks' automations on loops of their own that hold what the block has: the very same sound, live and ahead.
+    for (int on = 0; on < 2; on++) {
+        std::vector<float> out[2];
+        for (int own = 0; own < 2; own++) {
+            enaga::clock::stop();
+            static Groove *g;
+            g = new Groove();
+            song(*g, 0x7f, true);
+            for (int tr = 0; tr < kTrackCount; tr++)
+                for (int st = 0; st < 16; st++) {
+                    g->record_mix(tr, kMixVolume, st, 40 + 3 * st), g->record_mix(tr, kMixPan, st, 4 * st - 30);
+                    g->record_strip(tr, Groove::kFreq, st, 40 + 4 * st), g->record_strip(tr, Groove::kLofi, st, 8 * st);
+                    if (st > 3) g->record_strip(tr, Groove::kGhost, st, 60);
+                    if (st < 9) g->record_tone(tr, 1, st, 5 * st);
+                    if (melodic_slot(tr) >= 0) g->record_synth(tr, 0, 1, st, 7 * st);
+                    g->record_movement(tr, 0, kEcho, st, 3 * st), g->record_movement(tr, 0, kFx1, st, 4 * st);
+                }
+            for (int st = 0; st < 16; st++) g->record_synth(kDrums, 0, 0, st, 6 * st), g->record_strip(kDrums, Groove::kDrumRing, st, 5 * st), g->record_strip(kDrums, Groove::kDrumBody, st, 5 * st);
+            if (own) for (int tr = 0; tr < kTrackCount; tr++) g->set_track_halves(tr, 2 + 2 * (tr % 3));
+            g->set_chains(on == 1);
+            enaga::clock::start();
+            out[own] = play(*g, 1600, [&](size_t j) { g->set_live_track(int(j / 300) % kTrackCount); });
+        }
+        double most = 0;
+        size_t first = 0;
+        for (size_t i = 0; i < out[0].size(); i++) if (const double d = std::fabs(double(out[0][i]) - out[1][i]); d > most) { if (most == 0) first = i; most = d; }
+        std::printf("  own loops with the block's movements: %.6f apart at most (from job %d)\n", most, int(first / kJobFrames));
+        t.check(on ? "the tracks' own loops, two chains: the same sound as the block's" : "the tracks' own loops: the same sound as the block's", most == 0);
+    }
     // FILTRE's automation: a sweep glides all along the steps, no stairs; a real jump stays one. The block's, then a loop's own.
     for (int on = 0; on < 4; on++) {
         enaga::clock::stop();

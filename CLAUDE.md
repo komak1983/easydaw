@@ -107,6 +107,12 @@ tests on the device; replies to them are short and in simple French.
   very bottom, what the two keys under the screen do: named tabs (`draw_pages`: F8, F4) or MESURE / BLOC and their numbers (`draw_under_keys`).
 - GLOBAL's automations are one loop of the song's own, in half bars (`auto_halves`, 1/2 to 16 bars); 0, the blocks' length, only in older
   songs, turned on loading (`own_autos`). A solo is six mutes, nothing more: no screen says SOLO (simon).
+- GLOBAL (F7) has 8 lines (UP/DOWN, `line_`, simon 24 Dec): a track's (A-D, VALUE and REC are that track's: `on_line()`) or the song's (`song_owner()`).
+  LEFT/RIGHT: that line's automation loop. A track's own (`Groove::Loops`, AUTOPIST.BIN, `own_loop`): up to 128 settings over the blocks, `lane_slot_` says where
+  each is; steps are given as `rec_step`, `held_step` (`kExact`, `kTile`), never `master_playhead()`, when a movement is written from a hand; plain steps are the blocks' (copy, paste).
+  What a note carries (`on_notes`) stays the blocks'. `col_` holds what is heard, own loops and AMPLITUDE AUTO included (`dose_column`); code that reads a table on a step asks `special_` first (one byte), then `special()`, never inlined: the cache. Host test `loops`.
+- AMPLITUDE AUTO (VALUE on GLOBAL's line; `set_dose`, `closer`): each movement closes in on its own mean, never on the setting; over 100 % never past the ends recorded
+  (simon). The middles are worked out in main context (`settle_some`), only when it isn't at 100. A lane just written is the hand's (`in_hand`).
 - The drums' FORME, TENUE (`kDrumBody`, `kKitBody`, `drum_body`), SPLIT's RALENTI (`kSplitSlow`), the LOOPER's ARRET BANDE (`kVoiceFrom`): at 0,
   bit for bit as without them.
 - SWING (`swing.hpp`, simon): -25 wide (the off beat late) to 25 tight (every other 16th), in the song as 25 to 75; placed at each beat's start, so a knob turned

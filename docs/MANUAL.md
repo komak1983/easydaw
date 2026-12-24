@@ -294,6 +294,15 @@ On the drums, they set the whole kit; with a pad held, that sound only (`FILTER`
 
 `F7` shows the 7 tracks and their steps (lighter = played harder), on the left each track's level, on the right its bar being played and the automations' icon (a small curve with its points) if it has any; `F7` again returns to the track.
 
+**`▲ / ▼` choose a line**, a track (1 to 7) or `GLOBAL`, at the bottom (`F7` opens on it). The knobs follow the line:
+
+| On the line | A-D | `VALUE` | `◀ / ▶` |
+|---|---|---|---|
+| **of a track** | its 4 settings ready, those of its own screen (and those put there with `FUNC` + knob); pressed: its groups, on the track's screen (`F7`: back) | its volume; pressed: its mix | the length of its automations' loop |
+| **`GLOBAL`** | the song's settings (below) | the depth of the automations; pressed: all of them still, again: as before | the length of the song's automations' loop |
+
+When you reach a track, its 4 settings' names show at the bottom for a moment.
+
 ### Muting a track
 
 - In `GLOBAL`, touching a `TRK` mutes it (or brings it back), during a solo too.
@@ -314,7 +323,7 @@ Each block has its own `SCALE` and its own `NOTE` (`GLOBAL`, group A, or `STEP` 
 
 ### The song's settings
 
-A-D pressed open its 4 groups. Outside the groups, knobs A-D have 4 settings ready: `FILTER`, `DUB`, `COMB` and `COMB NOTE` (it is only heard if `COMB` is turned up); `FUNC` + knob puts another one there, as on the tracks; `VALUE` sets the length of the automations (see below), `FUNC + VALUE` sets the **tempo** (the overall volume = the unit's VOLUME knob).
+A-D pressed open its 4 groups. Outside the groups, knobs A-D have 4 settings ready: `FILTER`, `DUB`, `COMB` and `COMB NOTE` (it is only heard if `COMB` is turned up); `FUNC` + knob puts another one there, as on the tracks; `VALUE` sets the depth of the automations (see below), `FUNC + VALUE` sets the **tempo** (the overall volume = the unit's VOLUME knob).
 
 | Group | A | B | C | D |
 |---|---|---|---|---|
@@ -332,14 +341,27 @@ A-D pressed open its 4 groups. Outside the groups, knobs A-D have 4 settings rea
 - `GATE`: makes the notes of every track longer or shorter, like a track's `LENGTHS` (the two add up): 0 = as written, `-1` = one step less, `+1` = one step more, up to 16. `PITCH`: all the notes go up or down, in semitones.
 - `FILTER`: a DJ filter (to the left the highs go, to the right the lows). `MANGLE`: a grinder in time with the tempo; it catches small pieces of the song and repeats them, plays them backwards or slows them down, at random. It starts in the middle. To the right, those pieces take the song's place: turned a little, a hiccup now and then; all the way, everything is chopped, always in rhythm. To the left, they are added to the song: small details in the highs, no bass, that step aside at the attacks and play in the gaps. In the middle, the song goes on where it should be. `COMPRESS` brings loud and soft closer; `SATURATION` adds grain from the first detents, without raising the volume.
 
-### The length of GLOBAL's automations
+### The automations' loop
 
-`VALUE` chooses the length of the loop that the movements of `GLOBAL`'s settings are recorded on: for example a filter opening over 8 bars while the drums go round on a single one.
+`◀ / ▶` choose the length of the loop that the settings' movements are recorded on, line by line: a filter opening over 8 bars on the bass, another going round in 1.5 bars on the piano, while the drums play a single one.
 
-- From `1/2` to `16` bars (4 to begin with), by half bars up to 4. With `1.5` or `2.5` bars, the movements shift a little more against the beat each time round.
-- It is a loop of its own, for the whole song: it carries on when the block changes and starts again at each `PLAY`. A knob you let go keeps its value to the end of the loop. A song made before takes over its blocks' automations, one after the other.
+- From `1/2` to `16` bars, by half bars up to 4. With `1.5` or `2.5` bars, the movements shift a little more against the beat each time round.
+- The `GLOBAL` line starts at 4 bars. A track starts on `BLOCK`: its automations follow its blocks, each its own. When you choose a length, it takes over its blocks' automations, one after the other; back on `BLOCK`, each block finds its own again.
+- It is a loop of its own: it carries on when the block changes and starts again at each `PLAY`. A knob you let go keeps its value to the end of the loop. A `STEP` held sets that step each time the block's bars go round.
+- The notes do not change, nor what each one carries (pitch, length, velocity, roll).
 
-At the bottom of `GLOBAL`, `GLOBAL AUTO` is like one more track, with its length on the right: a line per bar, white where a setting moves, grey where it stays where you left it, and the playhead; in the groups, `3/8` means bar 3 of 8. Changing the length erases nothing, `FUNC + CLR` goes back. The tracks' own automations keep the block's length.
+At the bottom of `GLOBAL`, the loop of the chosen line, with its length on the right: a line per bar, white where a setting moves, grey where it stays where you left it, and the playhead; in the groups, `3/8` means bar 3 of 8. Changing the length erases nothing, `FUNC + CLR` goes back. `$  NO ROOM LEFT`: the tracks have 128 moving settings between them, the most there can be.
+
+### The depth of the automations
+
+On the `GLOBAL` line, `VALUE` sets how far **all the automations** move, the song's and the 7 tracks' (`AUTO DEPTH`). Nothing is erased.
+
+- **100 %**: as recorded.
+- **Less**: each movement closes in on its own middle (its mean value), like a wave calming down. At **0 %**, the setting stays at that middle, still.
+- **More** (up to 150 %): it stays longer at the top and at the bottom, never past the highest and the lowest recorded.
+- `VALUE` pressed: 0 % at once; again: as before. `CLR`: 100 %.
+- A choice (`SCALE`, `FILTER TYPE`, `REVERSE`, a rhythm) has no middle: under 50 %, it stays on the one heard the longest.
+- A knob turned while recording is always heard as the hand sets it. A song always opens at 100 %.
 
 ---
 
@@ -387,7 +409,7 @@ The same rule everywhere: **once** = what is chosen, at once; **twice** = the au
 |---|---|---|---|
 | **The track's screen** | the note chosen with `◀ / ▶`, otherwise the chosen row (bar and page shown) | the whole track's automations (the notes keep their pitch, length and velocity) | all the notes of the bar shown |
 | **4 settings shown** (group A-D, pencil `F8`, a voice's page) | the last knob turned goes back to its default | the automations of these 4 settings | these 4 settings to their defaults |
-| **`GLOBAL`** | the last knob turned goes back to its default | all of `GLOBAL`'s automations | `GLOBAL`'s settings to zero (the notes stay; `SCALE`, `NOTE` and `TEMPO` go back to what they were when the song was opened) |
+| **`GLOBAL`** (the `GLOBAL` line; on a track's line: the same, for that track) | the last knob turned goes back to its default (the depth: 100 %) | all of `GLOBAL`'s automations | `GLOBAL`'s settings to zero (the notes stay; `SCALE`, `NOTE` and `TEMPO` go back to what they were when the song was opened) |
 | **Lists** (songs, sounds, recordings) | deletes what is chosen, after a question | | the same as once |
 | **Lists of instruments and kits** (`F8`) | nothing | nothing | nothing |
 
@@ -490,11 +512,11 @@ With the music stopped, hold `F4`: EasyDAW becomes very simple, for a child or f
 | `F7` | `GLOBAL`: the whole song | | |
 | `F8` | the track's sound; `STRETCH` tab: stretch, transpose | the song's recorded sounds | |
 | The 2 keys under the screen | the bar; `GLOBAL`: the block; `F4` and `F8`: the tab above | | |
-| `▲ / ▼` | the row (a sound, a note); lists: choose | the note goes up or down, with a pad or a `STEP` held | copy / paste |
-| `◀ / ▶` | the note before / after; lists: the family | | duplicate before / after |
+| `▲ / ▼` | the row (a sound, a note; `GLOBAL`: a track or the song); lists: choose | the note goes up or down, with a pad or a `STEP` held | copy / paste |
+| `◀ / ▶` | the note before / after; `GLOBAL`: the loop of the line's automations; lists: the family | | duplicate before / after |
 | `OK` | add or remove a bar; `GLOBAL`: the block on or off; lists: pick; question: yes | | redo |
 | `CLR` | clear what is chosen; twice: the automations | the whole screen | undo |
-| `VALUE` | turned: the track's volume (`GLOBAL`: the length of the automations); pressed: the mix | | turned: the tempo |
+| `VALUE` | turned: the track's volume (the `GLOBAL` line: the depth of the automations); pressed: the mix | | turned: the tempo |
 | `A` `B` `C` `D` | turned: 4 settings; pressed: open or close a group | that setting to its default | put the last setting turned there; held: the starting one |
 | `STEP 1-16` | add or remove the note; `F4`: open a song | set that note alone | |
 | `OCTAVE − / +` | the pads' octave and the page; drums: steps 17 to 64 | | |

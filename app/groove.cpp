@@ -67,6 +67,7 @@ Groove::Groove() {
         for (int k = 0; k < kSoundSettings; k++) sound_[t][k] = int8_t(kSoundStart[t][k]);
     for (int p = 0; p < kMasterAll; p++) clear_master_movements(p);
     adopt_autos(nullptr);
+    adopt_loops(nullptr);
     col_turn(-1);
     for (auto &lane : pat_->synth_mv_)
         for (volatile int8_t &m : lane) m = int8_t(kNoMovement);
@@ -518,6 +519,323 @@ int Groove::master_value(int p) const {
     return m != kNoMovement ? m : master_[p];
 }
 
+// ---- The tracks' movements on loops of their own (Loops).
+static int8_t clamp_move(int track, int p, int value, int least);
+int Groove::lane_of(int t, int kind, int k) const {
+    if (t < 0 || t >= kTrackCount || k < 0) return -1;
+    switch (kind) {
+    case kLoopMix: return k < kMixCount ? mix_col(t, k) : -1;
+    case kLoopTone: return k < kToneSettings && tone_slot(t) >= 0 ? kColTone + tone_slot(t) * kToneSettings + k : -1;
+    case kLoopSynth: {
+        const int lane = k / 16 < (t == kDrums ? kRows : 1) ? synth_lane(t, k / 16, k % 16) : -1;
+        return lane < 0 ? -1 : kColSynth + lane;
+    }
+    case kLoopStrip: return strip_lane(t, k) < 0 ? -1 : strip_auto(strip_lane(t, k));
+    case kLoopParam: {
+        const int row = k / 16, p = k % 16;
+        return row >= kRows || p >= kParamCount || on_notes(t, p) || move_row(t, row, p) != row ? -1 : par_lane(t, row, p);
+    }
+    default: return -1;
+    }
+}
+int Groove::lane_try(int t, int i, uint16_t *id) const {
+    static_assert(kStripAll <= 256 && kMelodicSynth <= 16 && kParamCount <= 16);
+    int kind = kLoopMix;
+    for (const int n : {int(kMixCount), int(kToneSettings), kRows * 16, 256}) {
+        if (i < n) break;
+        i -= n, kind++;
+    }
+    *id = uint16_t(0x8000u | uint32_t(t) << 11 | uint32_t(kind) << 8 | uint32_t(i));
+    return lane_of(t, kind, i);
+}
+// Each lane's place, from the ids; the ones of a track on its blocks: kNotOwn.
+void Groove::map_loops() {
+    for (int t = 0; t < kTrackCount; t++) {
+        const bool own = rounds_.halves[t] != 0;
+        uint16_t id;
+        for (int i = 0; i < kLaneTries; i++)
+            if (const int lane = lane_try(t, i, &id); lane >= 0) lane_slot_[lane] = own ? kNoSlot : kNotOwn;
+    }
+    for (int s = 0; s < kLoopSlots; s++) {
+        const int id = rounds_.id[s], t = id >> 11 & 15, lane = id ? lane_of(t, id >> 8 & 7, id & 255) : -1;
+        if (lane < 0) rounds_.id[s] = 0;
+        else if (rounds_.halves[t]) lane_slot_[lane] = uint8_t(s);
+    }
+    uint8_t own = 0;
+    for (int t = 0; t < kTrackCount; t++) own = uint8_t(own | (rounds_.halves[t] ? 1u << t : 0u));
+    own_loops_ = own;
+    be_special();
+}
+void Groove::adopt_loops(const Loops *kept) {
+    own_loops_ = 0, be_special();                      // (the sound reads the blocks' meanwhile)
+    for (int l = 0; l < kAutoLaneCount; l++) lane_slot_[l] = kNotOwn;
+    const bool good = kept && kept->mark == 'P';
+    if (good) __builtin_memcpy(&rounds_, kept, sizeof rounds_);
+    else {
+        for (int8_t &h : rounds_.halves) h = 0;
+        for (uint16_t &i : rounds_.id) i = 0;
+        rounds_.mark = 'P', rounds_.stale = 0xff;
+        __builtin_memset(&rounds_.mv[0][0], kNoMovement, sizeof rounds_.mv);
+    }
+    for (int8_t &h : rounds_.halves) if (h < 0 || h > kAutoHalves) h = 0;
+    for (int t = 0; t < kTrackCount; t++) loop_at_[t] = 0;
+    for (int s = 0; s < kLoopSlots; s++) {             // (what a file may hold: within each setting's range)
+        const int id = rounds_.id[s], t = id >> 11 & 15, kind = id >> 8 & 7, k = id & 255;
+        if (!id || lane_of(t, kind, k) < 0) continue;
+        for (int st = 0; st < kAutoSteps; st++) {
+            int8_t &m = rounds_.mv[st][s];
+            if (m == kNoMovement) continue;
+            if (kind == kLoopMix) m = int8_t(m < kMixMin[k] ? kMixMin[k] : m > kMixMax[k] ? kMixMax[k] : m);
+            else if (kind == kLoopTone) m = m < 0 ? int8_t(0) : m;
+            else if (kind == kLoopSynth) m = int8_t(m < synth_min(t, k % 16) ? synth_min(t, k % 16) : m > synth_max(t, k % 16) ? synth_max(t, k % 16) : m);
+            else if (kind == kLoopStrip) m = int8_t(strip_clamp(strip_lane(t, k), m));
+            else m = clamp_move(t, k % 16, m, param_min(t, k % 16));
+        }
+    }
+    loops_full_ = false;
+    map_loops();
+    loops_changed();
+    col_changed();
+}
+// A pattern's movement at a 16th of its block, from the playhead of the setting's own row (its bars, its steps a bar).
+int8_t Groove::raw_at(const Pattern *p, int t, int lane, int step16) const {
+    if (lane < kParLane) return raw_lane(p, lane)[step16 % kMaxSteps];
+    const int row = (lane - kParLane) / kParamCount % kRows, param = (lane - kParLane) % kParamCount;
+    const int long_ = p->length_[t][row], bars = long_ <= kSteps ? 1 : (long_ + kSteps - 1) / kSteps, b = step16 / kSteps % bars;
+    const int wide = p->stretch_[t][row][b] ? p->stretch_[t][row][b] : kSteps, j = step16 % kSteps * wide / kSteps;
+    if (t == kDrums && j >= kSteps) return p->ext_move_[row][param][(b * 3 + j / kSteps - 1) * kSteps + j % kSteps];
+    const int n = p->count_[t][row][b] ? p->count_[t][row][b] : kSteps;
+    return raw_lane(p, lane)[b * kSteps + j % n % kSteps];
+}
+void Groove::set_track_halves(int t, int halves) {
+    if (t < 0 || t >= kTrackCount || halves < 0 || halves > kAutoHalves || halves == rounds_.halves[t]) return;
+    if (!rounds_.halves[t] && ((rounds_.stale >> t) & 1u)) {   // what was heard goes on: the blocks on, one after the other, all along
+        for (uint16_t &i : rounds_.id) if (i && (i >> 11 & 15) == t) i = 0;
+        int s = 0;
+        for (int i = 0; i < kLaneTries; i++) {
+            uint16_t id;
+            const int lane = lane_try(t, i, &id);
+            if (lane < 0) continue;
+            bool any = false;
+            for (int b = 0; b < kBlocks && !any; b++)
+                any = block_enabled(b) && lane_moves(pattern_of(b), t, lane);
+            if (!any) continue;
+            while (s < kLoopSlots && rounds_.id[s]) s++;
+            if (s == kLoopSlots) { loops_full_ = true; break; }
+            for (int st = 0; st < kAutoSteps;)
+                for (int b = 0; b < kBlocks && st < kAutoSteps; b++) {
+                    if (!block_enabled(b)) continue;
+                    const Pattern *const from = pattern_of(b);
+                    for (int k = 0; k < bars_of(b) * kSteps && st < kAutoSteps; k++, st++) rounds_.mv[st][s] = raw_at(from, t, lane, k);
+                }
+            rounds_.id[s] = id;
+        }
+        rounds_.stale = uint8_t(rounds_.stale & ~(1u << t));
+    }
+    if (halves) loop_at_[t] = master_head_ >= 0 ? uint8_t(loop_count_ % uint32_t(halves * kHalf)) : uint8_t(0);
+    if (rounds_.halves[t] == 0 || halves == 0) {
+        rounds_.halves[t] = int8_t(halves);
+        map_loops();
+        col_changed();
+    } else rounds_.halves[t] = int8_t(halves);
+    loops_changed();
+}
+// On its step each time the loop comes round, up to the longest, as record_auto; a grid's step: each round of the block's steps.
+void Groove::loop_write(int t, int lane, int step, int v) {
+    if (!own_loop(t) || lane < 0) return;
+    const int loop = loop_steps(t);
+    int s = lane_slot_[lane];
+    if (s == kNoSlot) {
+        if (v == kNoMovement) return;
+        for (s = 0; s < kLoopSlots && rounds_.id[s]; s++) {}
+        if (s == kLoopSlots) { loops_full_ = true; return; }
+        uint16_t id = 0;
+        int i = 0;
+        while (i < kLaneTries && lane_try(t, i, &id) != lane) i++;
+        if (i == kLaneTries) return;
+        for (int st = 0; st < kAutoSteps; st++) rounds_.mv[st][s] = int8_t(kNoMovement);
+        rounds_.id[s] = id;
+        asm volatile("" ::: "memory");                 // (audio() may read between: the place first, then the way to it)
+        lane_slot_[lane] = uint8_t(s);
+    }
+    const auto put = [&](int at) {
+        for (int st = at; st < kAutoSteps; st += loop) rounds_.mv[st][s] = int8_t(v);
+        if (at == loop_at_[t] && col_head_ >= 0 && lane < kColAll) col_[lane] = int8_t(v);
+    };
+    if (step < kTile) { if (step - kExact < loop) put(step - kExact); }
+    else {
+        const int round = song_steps(), at = (step - kTile) % (loop < round ? loop : round);
+        for (int st = at; st < loop; st += round) put(st);
+    }
+    if (lane >= kColAll && lane < kParLane) own_changed();
+    moved_lane(lane);
+    loops_changed();
+}
+void Groove::loop_clear(int t, int lane) {
+    if (!own_loop(t) || lane_slot_[lane] >= kNoSlot) return;
+    const int s = lane_slot_[lane];
+    lane_slot_[lane] = kNoSlot;
+    asm volatile("" ::: "memory");
+    rounds_.id[s] = 0;
+    loops_full_ = false;
+    loops_changed();
+    col_changed();
+}
+bool Groove::lane_moves(const Pattern *p, int t, int lane) const {
+    return any_moved(raw_lane(p, lane), kMaxSteps) ||
+           (t == kDrums && lane >= kParLane && any_moved(p->ext_move_[(lane - kParLane) / kParamCount % kRows][(lane - kParLane) % kParamCount], kExtSteps));
+}
+
+// ---- How much the automations move (set_dose).
+__attribute__((noinline)) int Groove::closer(int lane, int m, bool before) const {
+    const bool own = lane_slot_[lane] != kNotOwn || (autos_.halves && uint32_t(lane - kColMaster) < uint32_t(kMasterAll));
+    const Middles &all = middles_[own ? int(kOwnMiddles) : int(before ? col_block_was_ : col_block_)];
+    const int slot = all.slot[lane];
+    if (slot == 0 || in_hand(lane)) return m;
+    const Middle &c = all.m[slot - 1];
+    if (m == kNoMovement) m = c.base;                  // (the steps it leaves to the setting move with it)
+    if (c.how & kMiddleChoice) return 2 * dose_ >= kDoseAll ? m : int(c.at);
+    if (c.how & kMiddleFold) m = unfold(m);
+    const int d = m - c.at, dose = dose_;
+    int v;
+    if (dose <= kDoseAll) v = c.at + ((d * dose + kDoseAll / 2) >> 8);
+    else {                                             // x + a x (1 - x), x its place between the middle (0) and its end (1)
+        const int size = d < 0 ? -d : d, end = d < 0 ? c.down : c.up;
+        const int near = size >= end ? 256 : (size * (d < 0 ? c.by_down : c.by_up)) >> 8;
+        const int x = near + (((near * (256 - near)) >> 8) * (2 * (dose - kDoseAll)) >> 8), out = ((x < 256 ? x : 256) * end + 128) >> 8;
+        v = d < 0 ? c.at - out : c.at + out;
+    }
+    return (c.how & kMiddleFold) ? unfold(v) : v;
+}
+// One lane's middle in a block (row), or on its own loop: its mean, step by step, and how far it goes on either side.
+void Groove::settle_lane(int row, int t, int lane, int id) {
+    Middles &all = middles_[row];
+    const bool own = row == kOwnMiddles, song = t == kTrackCount;
+    const int kind = song ? -1 : id >> 8 & 7, k = song ? lane - kColMaster : id & 255, at = lane_slot_[lane];
+    const Pattern *const p = own ? pat_ : pattern_of(row);
+    const bool moves = own ? (song ? autos_.halves != 0 : at < kNoSlot) : lane_moves(p, t, lane);
+    int slot = all.slot[lane];
+    if (!moves) {
+        if (slot) all.slot[lane] = 0, all.m[slot - 1].how = 0;
+        return;
+    }
+    Middle c = {0, 0, 0, 0, kMiddleUsed, 0, 0};
+    int base = 0;
+    bool choice = false;
+    switch (kind) {
+    case -1: base = master_[k], choice = k == kMasterScale || k == kMasterKey || k == kMasterCombNote; break;
+    case kLoopMix: base = mix(t, k); break;
+    case kLoopTone: base = tone(t, k); break;
+    case kLoopSynth: base = synth_get(t, k / 16, k % 16); if (wah_sweep(t, k % 16)) c.how |= kMiddleFold; break;
+    case kLoopStrip: base = strip_get(t, k), choice = strip_choice(k); break;
+    default: base = param(t, k / 16, k % 16), choice = k % 16 == kReverse || (t == kVoice && k % 16 == kFx1) || (t == kVoice3 && k % 16 == kFx2);
+    }
+    if (kind == kLoopStrip && t == kDrums)
+        for (const int p : {int(kEcho), int(kReverb), int(kFilter), int(kFx1), int(kFx2)}) if (kit_move(p) == k) base = kit_[p];   // (kept there)
+    const bool fold = (c.how & kMiddleFold) != 0;
+    const int steps = own ? (song ? master_steps() : loop_steps(t)) : bars_of(row) * kSteps;
+    uint16_t times[256] = {};
+    int sum = 0, low = 127, high = -128, most = 0;
+    bool any = false;
+    for (int st = 0; st < steps; st++) {
+        int m = own ? (song ? autos_.mv[st][k] : rounds_.mv[st][at]) : raw_at(p, song ? 0 : t, lane, st);
+        any = any || m != kNoMovement;
+        if (m == kNoMovement) m = base;
+        if (fold) m = unfold(m);
+        sum += m, low = m < low ? m : low, high = m > high ? m : high;
+        if (++times[m + 128] > times[most]) most = m + 128;
+    }
+    if (!any) {
+        if (slot) all.slot[lane] = 0, all.m[slot - 1].how = 0;
+        return;
+    }
+    const int twice = 2 * sum + steps, mean = twice >= 0 ? twice / (2 * steps) : -((2 * steps - 1 - twice) / (2 * steps));
+    if (choice) c.how |= kMiddleChoice;
+    c.at = int8_t(choice ? most - 128 : mean), c.base = int8_t(base);
+    c.up = uint8_t(high - c.at), c.down = uint8_t(c.at - low);
+    c.by_up = uint16_t(c.up > 1 ? 65536 / c.up : 65535), c.by_down = uint16_t(c.down > 1 ? 65536 / c.down : 65535);
+    if (!slot) {
+        for (slot = 1; slot <= kMiddles && all.m[slot - 1].how; slot++) {}
+        if (slot > kMiddles) return;                   // (more than can be: it plays as recorded)
+    }
+    all.m[slot - 1] = c;
+    asm volatile("" ::: "memory");
+    all.slot[lane] = uint8_t(slot);
+}
+void Groove::settle_some() {
+    constexpr int kAPass = 400, kTracksAll = kTrackCount * kLaneTries, kRowAll = kTracksAll + kMasterAll, kAll = kRowAll * (kBlocks + 1);
+    if (dose_to_ == kDoseAll && dose_ == kDoseAll) { middles_on_ = false; return; }
+    if (!middles_ok_) {                                // (all of them again, from the start; what is heard meanwhile: the ones before)
+        middles_ok_ = true, middles_at_ = 0, lanes_due_ = 0;
+        if (!middles_on_) for (Middles &m : middles_) __builtin_memset(&m, 0, sizeof m);
+    }
+    if (!middles_on_ && middles_at_ >= kAll) middles_at_ = 0;
+    const auto one = [&](int row, int i, int only) {
+        uint16_t id = 0;
+        const int t = i < kTracksAll ? i / kLaneTries : int(kTrackCount), lane = t < kTrackCount ? lane_try(t, i % kLaneTries, &id) : kColMaster + i - kTracksAll;
+        if (lane < 0 || (only >= 0 && lane != only)) return false;
+        settle_lane(row, t, lane, id);
+        return true;
+    };
+    for (int n = 0; n < kAPass && middles_at_ < kAll; n++, middles_at_++) one(middles_at_ / kRowAll, middles_at_ % kRowAll, -1);
+    if (middles_at_ < kAll) return;
+    middles_on_ = true;
+    if (lanes_due_) {                                  // (one recorded now: in the block that plays, or its loop)
+        const int lane = lane_due_[--lanes_due_];
+        for (int i = 0; i < kRowAll && !one(live_, i, lane); i++) {}
+        for (int i = 0; i < kRowAll && !one(kOwnMiddles, i, lane); i++) {}
+    }
+}
+// What is out of the ordinary (special_).
+__attribute__((noinline)) int Groove::loop_read(int t, int lane, int step) const {
+    const int s = lane_slot_[lane], n = loop_steps(t);
+    return s >= kNoSlot ? kNoMovement : int(rounds_.mv[(step >= kTile ? step - kTile : step - kExact) % n][s]);
+}
+__attribute__((noinline)) int Groove::movement_there(int t, int row, int p, int step) const {
+    if (on_notes(t, p)) return movement(t, row, p, step >= kTile ? step - kTile : step - kExact);   // (the notes' own: on the grid)
+    return loop_read(t, par_lane(t, row, p), step);
+}
+__attribute__((noinline)) int Groove::special(int t, int lane, int step) const {
+    if (lane < 0 || col_head_ < 0) return kNoMovement;
+    const int m = own_loop(t) ? (step == master_head_ ? loop_heard(lane, loop_at_[t]) : loop_then(t, lane, step)) : step < kMaxSteps ? int(raw_lane(pat_, lane)[step]) : kNoMovement;
+    return dose_ == kDoseAll ? m : closer(lane, m, cols_ == col_was_);
+}
+__attribute__((noinline)) int Groove::special_param(int t, int row, int p, int step) const {
+    if (step >= kExact || on_notes(t, p) || (!own_loop(t) && step >= kMaxSteps)) return step < kExact && step >= kMaxSteps ? kNoMovement : movement(t, row, p, step);
+    const int lane = par_lane(t, row, p), m = own_loop(t) ? loop_then(t, lane, step) : movement(t, row, p, step);
+    return dose_ == kDoseAll ? m : closer(lane, m, cols_ == col_was_);
+}
+__attribute__((noinline)) void Groove::dose_column() {
+    if (own_loops_)
+        for (int l = 0; l < kColAll; l++) {
+            const uint32_t s = lane_slot_[l];
+            if (s != kNotOwn) col_[l] = s == kNoSlot ? int8_t(kNoMovement) : rounds_.mv[loop_at_[rounds_.id[s] >> 11 & 15]][s];
+        }
+    if (dose_ != kDoseAll) for (int l = 0; l < kColAll; l++) col_[l] = int8_t(closer(l, col_[l]));
+}
+int Groove::loop_moves(int t, int step) const {
+    const int8_t *const at = rounds_.mv[step], *const was = rounds_.mv[(step > 0 ? step : loop_steps(t)) - 1];
+    int found = 0;
+    for (int s = 0; s < kLoopSlots; s++)
+        if (rounds_.id[s] && (rounds_.id[s] >> 11 & 15) == t && at[s] != kNoMovement) { if (at[s] != was[s]) return 2; found = 1; }
+    return found;
+}
+int Groove::block_moves(int t, int part, int8_t *seen) const {
+    const int to = part + 24, steps = song_steps();
+    for (; part < to && part < kLaneTries; part++) {
+        uint16_t id;
+        const int lane = lane_try(t, part, &id);
+        if (lane < 0 || !lane_moves(pat_, t, lane)) continue;
+        for (int st = 0; st < steps; st++) {
+            const int8_t m = raw_at(pat_, t, lane, st);
+            if (m == kNoMovement) continue;
+            const int8_t kind = m != raw_at(pat_, t, lane, (st > 0 ? st : steps) - 1) ? 2 : 1;
+            if (kind > seen[st]) seen[st] = kind;
+        }
+    }
+    return part < kLaneTries ? part : 0;
+}
+
 // ---- GLOBAL's movements on a loop of their own (autos_).
 void Groove::adopt_autos(const Autos *kept) {
     const int halves = !kept ? -1 : kept->mark == 'B' ? int(kept->halves) : kept->mark == 'A' ? 2 * kept->halves : -1;   // ('A': whole bars)
@@ -578,6 +896,7 @@ void Groove::record_auto(int p, int step, int v) {
     if (step < 0 || step >= loop) return;
     for (int st = step; st < kAutoSteps; st += loop) autos_.mv[st][p] = int8_t(v);
     auto_any_ |= 1u << p;
+    moved_lane(kColMaster + p);
     if (step == master_step() && col_head_ >= 0) col_[kColMaster + p] = int8_t(v);
     auto_changed();
 }
@@ -597,11 +916,12 @@ float Groove::filter_now() const {
     float along = float(int32_t(playing_ / kJobHalves - col_since_)) * float(kJobFrames) * beat_step_ * 4.0f;
     const bool before = chains_ && along < 0.0f;
     const int from = (before ? col_was_ : col_)[kLane];
-    if (from == kNoMovement) return float(master_[kMasterFilter]);
+    if (from == kNoMovement) return float(master_value(kMasterFilter));
     int to = col_[kLane];
     if (before) along += 1.0f;
     else if (autos_.halves) { const int next = master_step() + 1; to = autos_.mv[next < autos_.halves * kHalf ? next : 0][kMasterFilter]; }
     else to = next_fill_ > kLane ? int(next_[kLane]) : int(col_lane(col_pat_, kLane)[next_step_]);
+    if (dose_ != kDoseAll && !before) to = closer(kLane, to);
     if (to == kNoMovement || to - from >= kJump || from - to >= kJump) return float(from);
     return float(from) + float(to - from) * (along < 0.0f ? 0.0f : along > 1.0f ? 1.0f : along);
 }
@@ -628,6 +948,10 @@ void Groove::set_param(int track, int row, int p, int value) {
 }
 
 void Groove::record_movement(int track, int row, int p, int step, int value) {
+    if (step >= kExact && on_notes(track, p)) step = step >= kTile ? step - kTile : step - kExact;   // (the notes' own: on the grid)
+    if (step >= kExact) { loop_write(track, par_lane(track, row, p), step, clamp_move(track, p, value, param_min(track, p))); return; }
+    blocks_moved(track);
+    moved_lane(par_lane(track, row, p));
     if (step >= kMaxSteps) {
         if (track == kDrums && step < kStepIds) pat_->ext_move_[row][p][step - kMaxSteps] = clamp_param(p, p == kLength ? own_length(kDrums, value) : value);
         ext_serial_ = ext_serial_ + 1;
@@ -641,6 +965,8 @@ void Groove::clear_movements(int track, int row) {
 }
 
 void Groove::clear_movements(int track, int row, int p) {
+    blocks_moved(track);
+    if (!on_notes(track, p)) loop_clear(track, par_lane(track, row, p));
     for (int st = 0; st < kMaxSteps; st++) pat_->movement_[track][move_row(track, row, p)][p][st] = int8_t(kNoMovement);
     if (track == kDrums) {
         for (int st = 0; st < kExtSteps; st++) pat_->ext_move_[row][p][st] = int8_t(kNoMovement);
@@ -654,6 +980,7 @@ bool Groove::has_movements(int track, int row) const {
 }
 
 bool Groove::has_movements(int track, int row, int p) const {
+    if (own_loop(track) && !on_notes(track, p)) return loop_has(par_lane(track, row, p));
     return any_moved(pat_->movement_[track][move_row(track, row, p)][p], kMaxSteps) ||
            (track == kDrums && any_moved(pat_->ext_move_[row][p], kExtSteps));
 }
@@ -673,9 +1000,9 @@ EASYDAW_SMALL_CODE void Groove::knob_patch() {
         for (int k = 0; k < 4; k++) {
             const KnobTarget &g = knob_target_[t][k];
             if (g.lane < 0) continue;
-            const int raw = col_lane(pat, g.lane)[head], off = knob_now_[t][k];
+            const int raw = special_ ? special(t, g.lane, head) : int(col_lane(pat, g.lane)[head]), off = knob_now_[t][k];
             if (off == 0) { col_[g.lane] = int8_t(raw); continue; }
-            const int from = raw != kNoMovement ? raw : g.base, by = off * g.span / kKnobMax;
+            const int from = raw != kNoMovement ? raw : g.base, by = raw != kNoMovement ? off * g.span / kKnobMax : offset_dosed(off * g.span / kKnobMax);
             const int v = g.fold ? unfold(from) - by : from + by, to = v < g.lo ? g.lo : v > g.hi ? g.hi : v;
             col_[g.lane] = int8_t(g.fold ? unfold(to) : to);
         }
@@ -686,7 +1013,7 @@ EASYDAW_SMALL_CODE int Groove::knob_param(int track, int p, int v) const {
         const KnobTarget &g = knob_target_[track][k];
         const int off = knob_now_[track][k];
         if (off == 0 || g.param != p) continue;
-        const int w = v + off * g.span / kKnobMax;
+        const int w = v + offset_dosed(off * g.span / kKnobMax);
         return w < g.lo ? g.lo : w > g.hi ? g.hi : w;
     }
     return v;
@@ -701,8 +1028,8 @@ EASYDAW_STEP_CODE void Groove::knob_step(int track, int step) {
 }
 
 int Groove::own_value(int track, int row, int p, int step, int page) const {
-    if (step >= 0 && step < kMaxSteps) {
-        const int m = note_param(p) ? note_movement(track, row, p, step, page) : movement(track, row, p, step);
+    if (step >= 0 && (step < kMaxSteps || special_)) {
+        const int m = note_param(p) ? note_movement(track, row, p, step, page) : special_ ? special_param(track, row, p, step) : movement(track, row, p, step);
         if (p == kPitch && m != kNoMovement)        // (a note's own pitch, over HAUTEUR; an older block's octave mark read as one)
             return drum_param(track, row, p) + (is_octave_mark_v28(m) ? 12 * (m - kOctaveMarkV28) : m);
         if (m != kNoMovement && track == kDrums && p != kLength) {   // a drum's movement, the kit's knob over it
@@ -724,7 +1051,7 @@ EASYDAW_STEP_CODE int Groove::drum_body(int row, int k, int step) const {
     const int at = step < 0 ? int(master_head_) : step;
     int v = strip_at(kDrums, kDrumBody + row * 2 + k, at) + strip_at(kDrums, kKitBody + k, at);
     for (int q = 0; q < 4 && knobs_any_ && step >= 0 && step < kMaxSteps; q++)   // (STEP + A-D)
-        if (body_knob_[q] == k) v += knob_store_[live_][kDrums][q][step] * kSoundMax / kKnobMax;
+        if (body_knob_[q] == k) v += offset_dosed(knob_store_[live_][kDrums][q][step] * kSoundMax / kKnobMax);
     return v < 0 ? 0 : v > kSoundMax ? kSoundMax : v;
 }
 
@@ -3094,7 +3421,7 @@ void Groove::look_own() {
     const uint32_t now = own_serial_;
     if (own_pass_ != now) own_pass_ = now, own_at_ = 0;
     for (int k = 0; k < 8 && own_at_ < kOwnLanes; k++, own_at_++)
-        own_[own_at_] = strip_val_[kVaryLane + own_at_] != 0 || any_moved(pat_->strip_mv_[kVaryLane + own_at_], kMaxSteps);
+        own_[own_at_] = strip_val_[kVaryLane + own_at_] != 0 || (lane_slot_[kColAll + own_at_] != kNotOwn ? lane_slot_[kColAll + own_at_] != kNoSlot : any_moved(pat_->strip_mv_[kVaryLane + own_at_], kMaxSteps));
     if (own_at_ >= kOwnLanes) own_seen_ = now;
 }
 
@@ -3164,7 +3491,7 @@ bool Groove::file_late(int track, uint32_t rows, int i, int j, int stretch, int 
 // The drums' SWING on a step, theirs over the song's; and how late that puts it after the song's, in DECALE's 128ths of a step.
 EASYDAW_STEP_CODE float Groove::drum_swing(int row, int step) const {
     int add = strip_at(kDrums, kDrumSwing + row, step) + strip_at(kDrums, kKitSwing, step);
-    if (knobs_any_ && swing_knob_ >= 0 && step < kMaxSteps) add += knob_store_[live_][kDrums][swing_knob_][step] * 128 / kKnobMax;   // (STEP + A-D)
+    if (knobs_any_ && swing_knob_ >= 0 && step < kMaxSteps) add += offset_dosed(knob_store_[live_][kDrums][swing_knob_][step] * 128 / kKnobMax);   // (STEP + A-D)
     return swung_over(float(steps_swing_), add);
 }
 EASYDAW_STEP_CODE int Groove::drum_late(int row, int step, int j) const {
@@ -3209,12 +3536,14 @@ void Groove::col_turn(int head) {
         return;
     }
     if (!drop && col_head_ == head && col_pat_ == pat) return;
-    if (chains_ && !drop) __builtin_memcpy(col_was_, col_, sizeof col_), col_since_ = halves_ / kJobHalves;   // (heard later: look_from)
+    if (chains_ && !drop) __builtin_memcpy(col_was_, col_, sizeof col_), col_block_was_ = col_block_, col_since_ = halves_ / kJobHalves;   // (heard later: look_from)
     else if (!drop) col_since_ = playing_ / kJobHalves;   // (one chain: heard at once)
     if (drop) col_since_ = playing_ / kJobHalves;       // (the tables changed: at once)
     if (!drop && next_step_ == head && next_pat_ == pat && next_fill_ >= kColAll) __builtin_memcpy(col_, next_, sizeof col_);
     else for (int l = 0; l < kColAll; l++) col_[l] = col_lane(pat, l)[head];
+    col_block_ = live_;
     if (autos_.halves) __builtin_memcpy(col_ + kColMaster, autos_.mv[master_step()], kMasterAll);   // (GLOBAL's on their own loop)
+    if (special_) dose_column();                       // (the tracks' on theirs; AMPLITUDE AUTO)
     col_drop_ = false;
     col_head_ = head;
     col_pat_ = pat;
@@ -3224,7 +3553,12 @@ void Groove::col_turn(int head) {
 }
 // Each block: the next step's column read ahead, kColAhead lanes at a time; then both checked again in turn.
 void Groove::sync_column() {
-    constexpr int kColAhead = 16, kColChecked = 4;
+    constexpr int kColAhead = 16, kColChecked = 4, kDoseStep = 12;   // (dose_: all of it in 50 ms)
+    if (const int d = dose_to_ - dose_; d != 0 && middles_on_) {
+        dose_ = int16_t(dose_ + (d > kDoseStep ? kDoseStep : d < -kDoseStep ? -kDoseStep : d));
+        be_special();
+        col_drop_ = true;
+    }
     col_turn(master_head_);
     const int head = col_head_, ahead = next_step_;
     if (head < 0) return;
@@ -3239,7 +3573,7 @@ void Groove::sync_column() {
     for (int k = 0; k < kColChecked; k++) {
         const int l = col_check_ >> 1;
         if (col_check_ & 1) next_[l] = col_lane(pat, l)[ahead];
-        else if (!autos_.halves || uint32_t(l - kColMaster) >= uint32_t(kMasterAll)) col_[l] = col_lane(pat, l)[head];
+        else if ((!autos_.halves || uint32_t(l - kColMaster) >= uint32_t(kMasterAll)) && !special_) col_[l] = col_lane(pat, l)[head];
         col_check_ = col_check_ + 1 < 2 * kColAll ? col_check_ + 1 : 0;
     }
     if (knobs_any_) knob_patch();                      // (STEP + A-D)
@@ -4214,7 +4548,7 @@ void Groove::keep_moves(int s) {
     if (step == r.step && step != col_head_) return;
     r.step = int16_t(step);
     const int k[4] = {kDrumFlange + s * 2, kDrumFlange + s * 2 + 1, kDrumRing + s * 2, kDrumRing + s * 2 + 1};
-    for (int i = 0; i < 4; i++) r.moves[i] = int8_t(strip_movement(kDrums, k[i], step));
+    for (int i = 0; i < 4; i++) r.moves[i] = int8_t(special_ && step >= 0 ? special(kDrums, strip_auto(strip_lane(kDrums, k[i])), step) : strip_movement(kDrums, k[i], step));
 }
 
 // A drum's FLANGER (pad held, D SALE): its sound fed back after 0.3 to 10 ms (TEMPS FLANG), the more the closer to
@@ -5273,6 +5607,10 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
         const uint32_t bar_off = block_start_, bars_here = bar_no - bar_off;
         const uint64_t count_off = uint64_t(bar_off) * kSteps;
         if (sixteenth) auto_at_ = int(uint32_t(due.count) % uint32_t(master_steps()));
+        if (sixteenth) loop_count_ = uint32_t(due.count);
+        if (sixteenth && own_loops_)
+            for (int t = 0; t < kTrackCount; t++)
+                if (rounds_.halves[t]) loop_at_[t] = uint8_t(loop_count_ % uint32_t(rounds_.halves[t] * kHalf));
         if (sixteenth) master_head_ = int(uint32_t(due.count >= count_off ? due.count - count_off : 0) % uint32_t(song_steps()));   // the global effects' step
         if (sixteenth || col_drop_) col_turn(master_head_);   // (before the step's notes read their settings)
         for (int t = 0; t < kTrackCount; t++) {
@@ -5311,13 +5649,17 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
                 if ((nudges_any_ || (t == kDrums && j % 4 != 3)) && s == kSteps) {   // DECALE < 0 on the row's next step, or the drums' SWING before the song's: its note starts from here
                     const int b2 = j == kSteps - 1 ? int((bars_here + 1) % uint32_t(track_bars)) : b;
                     const int n2 = pat_->count_[t][r][b2] ? pat_->count_[t][r][b2] : 1;
-                    prefire(t, r, b2 * kSteps + int(uint32_t(free + 1) % uint32_t(n2)), (j + 1) % kSteps);
+                    const int next = b2 * kSteps + int(uint32_t(free + 1) % uint32_t(n2));
+                    if (own_loop(t)) loop_of(t, next) = uint8_t((loop_at_[t] + 1) % loop_steps(t));
+                    prefire(t, r, next, (j + 1) % kSteps);
                 }
                 at_j[r] = j;
                 at_s[r] = s;
                 due_rows |= 1u << r;
             }
             if (!due_rows) continue;
+            if (own_loop(t))                           // (where its loop is as each step starts: loop_then)
+                for (int r = 0; r < kRows; r++) if (due_rows & (1u << r)) loop_of(t, at_step[r]) = loop_at_[t];
             while (due_rows) {                             // the rows on the same step together (a chord)
                 int first = 0;
                 while (!(due_rows & (1u << first))) first++;

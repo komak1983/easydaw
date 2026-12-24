@@ -94,6 +94,9 @@ int main() {
         t.check("plan: on to the end of GLOBAL's own loop", Bounce::plan(g, 120.0f).bars == 4);
         g.set_auto_halves(3);
         t.check("plan: a bar and a half over a bar: 3, where both end", Bounce::plan(g, 120.0f).bars == 3);
+        g.set_track_halves(kPiano, 4);
+        t.check("plan: a track's own loop too: 6 bars, where all end", Bounce::plan(g, 120.0f).bars == 6);
+        g.set_track_halves(kPiano, 0);
         g.clear_master_movements(kMasterHigh);
         g.set_auto_halves(0);
         const std::string folder = root + "/EXPORT/A";

@@ -182,6 +182,14 @@ public:
     // SOUFFLE (SYNTHESE D1, 0 to 1, 0 as made): more breath (the tubes' own noise; the others a breath added).
     void set_breath(float amount) { breath_next_ = amount < 0.0f ? 0.0f : amount > 1.0f ? 1.0f : amount; }
     void set_tied(bool on) { tied_ = on; }                                             // (before start)
+    // One breath, one tube, from note to note: a blown instrument's or the cello's note that is over, or nearly, and still sings can
+    // go on into the next one. link: before start(), kSlur (another pitch: it moves there, the breath sinking a little) or
+    // kAgain (the same one: a light tongue, the bow turned), kNew otherwise.
+    enum Link { kNew, kSlur, kAgain };
+    bool can_link() const { return bore_ && (instrument_ <= kSax || instrument_ == kCello) && singing(); }
+    bool ending() const { return can_link() && (stage_ == kRelease || (gate_ > 0 && float(gate_) < 0.06f * rate_)); }
+    int model() const { return instrument_; }
+    void set_link(Link link) { link_ = link; }
     bool singing() const { return stage_ != kIdle && amp_ > 0.25f && age_ > 0.06f; }   // (the next note is slurred to it)
     // VOYELLE (SYNTHESE D2, 0 to 1) on the CHOEUR: its formants moved, A E I O U (0: A, as made). Once a block.
     void set_vowel(float v) { vowel_ = v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
@@ -240,6 +248,9 @@ private:
     float even_dt_ = 0.0f, even_ = 1.0f;       // as loud all along the keys: for which pitch, how much
     __attribute__((always_inline)) bool beats() const { return bore_ && instrument_ >= kClarinet && instrument_ <= kSax; }
     bool tied_ = false;
+    Link link_ = kNew;
+    float slide_ = 0.0f, slide_left_ = 0.0f, slide_step_ = 0.0f;   // from the pitch before (octaves), what is left of the way, a second's
+    float dip_ = 0.0f, dip_at_ = 1.0f, dip_step_ = 0.0f, dip_was_ = 1.0f;   // the breath between two notes: how deep, where in it, a second's
     float own_[4] = {};                        // this note's: breath, reed, tongue, tuning (-1 to 1)
     float wander_ = 0.0f, inv_ = 0.0f, dci_ = 0.0f, dco_ = 0.0f, wind_ = 0.0f, last_ = 0.0f, growl_ = 0.0f;
     float body_[13] = {};                      // the cello's body: its bow's low-pass, its six hills (low, band)

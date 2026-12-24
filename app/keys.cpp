@@ -868,6 +868,8 @@ EASYDAW_SMALL_CODE float even_level(const float *db, int count, float dt, float 
 
 EASYDAW_STEP_CODE void WindVoice::start(int model, float hz, float velocity, int32_t gate, float filter, float bright, float release,
                       float attack) {
+    const bool linked = link_ != kNew && stage_ != kIdle && model == instrument_;
+    const float hz_was = dt_ * rate_ * exp2(slide_ * slide_left_ * slide_left_ * (3.0f - 2.0f * slide_left_)), age_was = age_, swell_was = curve_[2];
     instrument_ = model >= 0 && model < kModelCount ? model : kFlute;
     const WindShape &w = kWinds[instrument_];
     rate_ = instrument_ == kFlute || instrument_ == kStrings ? kRate : 0.5f * kRate;
@@ -925,6 +927,22 @@ EASYDAW_STEP_CODE void WindVoice::start(int model, float hz, float velocity, int
     }
     even_dt_ = 0.0f;
     stage_ = kAttack;
+    slide_left_ = 0.0f;
+    if (!linked) dip_at_ = dip_was_ = 1.0f;
+    if (linked) {
+        const bool again = link_ == kAgain, bowed = instrument_ == kCello;
+        punch_.ease();
+        attack_step_ = 1.0f / (0.02f * rate_);         // (the breath is there already)
+        if (!again) {
+            slide_ = log2(hz_was / hz), slide_left_ = 1.0f;
+            slide_step_ = 1.0f / (bowed ? 0.055f : instrument_ == kSax ? 0.026f : 0.02f);
+            age_ = age_was, curve_[2] = swell_was;     // (the same breath: its vibrato, its swell go on)
+        }
+        curve_[0] = again ? 0.35f : 0.0f, curve_[1] = again ? 0.25f : 0.0f;
+        dip_ = again ? (bowed ? 0.6f : 0.7f) : bowed ? 0.12f : 0.25f, dip_at_ = 0.0f;
+        dip_step_ = 1.0f / (again ? 0.06f : 0.045f);
+    }
+    link_ = kNew;
 }
 
 bool WindVoice::init() {
@@ -1213,8 +1231,18 @@ void WindVoice::render_body(float *out, uint32_t frames) {
         wobble_lfo_ = wrap(wobble_lfo_ + float(n) * (3.0f + 3.0f * wobble_) * wobble_rate_ / rate_);
         swing = wobble_ * sin_turns(wobble_lfo_);
     }
-    const float dt = dt_ * (1.0f + depth * swing_) * (1.0f + 0.02f * swing) * pitch_;   // (and PITCH)
     const float step = float(n) * (half() ? 2.0f / kRate : 1.0f / kRate);
+    float dt = dt_ * (1.0f + depth * swing_) * (1.0f + 0.02f * swing) * pitch_;   // (and PITCH)
+    if (slide_left_ > 0.0f) {
+        slide_left_ = max_of(slide_left_ - step * slide_step_, 0.0f);
+        dt *= exp2(slide_ * slide_left_ * slide_left_ * (3.0f - 2.0f * slide_left_));
+    }
+    if (dip_at_ < 1.0f || dip_was_ < 1.0f) {           // down in a third of the way, back up in the rest
+        dip_at_ = min_of(dip_at_ + step * dip_step_, 1.0f);
+        const float u = dip_at_ < 0.33f ? dip_at_ * 3.0f : (1.0f - dip_at_) * 1.4925f, to = 1.0f - dip_ * u * u * (3.0f - 2.0f * u);
+        easydaw_ramp(amp, n, dip_was_, (to - dip_was_) * per(n));
+        dip_was_ = to;
+    }
     age_ += step;
     vibrato_ = wrap(vibrato_ + step * w.rate);
     swing_ = instrument_ == kChoir ? 0.0f : sin_turns(vibrato_);   // (the choir's voices each have their own)

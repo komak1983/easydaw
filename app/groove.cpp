@@ -2961,11 +2961,24 @@ EASYDAW_STEP_CODE void Groove::start(int track, int row, float velocity, int ste
 }
 
 // A pad's or a piano's note: its line, its octave page, on one of its track's voices.
+extern "C" { volatile int demo_link = 0; }
 EASYDAW_STEP_CODE void Groove::start_key(int track, int row, int page, float velocity, int step) {
     const int m = melodic_slot(track), code = note_code(row, page);
     velocity *= note_force(track, row, step, page);
     int voice = voice_for(m, code);
     const bool pad = kind(track) == kPad;
+    if (demo_link && pad && !repeat_ && arp_gate_ <= 0) {
+        // One breath from note to note: the note goes on in the voice of the one before when that one, alone on its track, is over or
+        // about to be. Any note still held keeps its own voice, so a chord is never robbed.
+        int alone = -1, others = 0;
+        const int wind = kPadWinds[instrument_[track]];
+        for (int v = 0; v < kKeyVoices; v++)
+            if ((keys_live_[m] >> v & 1u) && winds_[m][v].singing() && !(hurried_[m] >> v & 1u)) alone = v, others++;
+        if (others == 1 && winds_[m][alone].model() == wind && (winds_[m][alone].ending() || (winds_[m][alone].can_link() && voice_note_[m][alone] == code))) {
+            winds_[m][alone].set_link(voice_note_[m][alone] == code ? WindVoice::kAgain : WindVoice::kSlur);
+            voice = alone, voice_note_[m][alone] = int8_t(code);
+        }
+    }
     bool pressed = false;
     // The budget, always (not only when the processor is already full: the guard that measures comes after the
     // fact, a peak has clicked by then): at most kMelodicBudget notes sounding on the three free tracks together

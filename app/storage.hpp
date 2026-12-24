@@ -50,7 +50,7 @@ bool read_slot_bytes(int slot, const char *name, void *data, uint32_t bytes);
 uint32_t read_slot_file(int slot, const char *name, void *data, uint32_t max);
 // A new folder for a song's export, made: <data folder>/EXPORT/M<song>_<n> <tempo>BPM, the first n (01-99) not taken. Its
 // path into out, and the part under the card's ENAGA/DATA into shown. false if all are taken, or the card refuses.
-bool export_folder(int slot, int tempo, char *out, uint32_t max, char *shown, uint32_t shown_max);
+bool export_folder(int slot, const char *title, int tempo, char *out, uint32_t max, char *shown, uint32_t shown_max);
 // A file of an export's folder, by the folder's own name: its path. export_root: where those folders are.
 void export_root(char *out, uint32_t max);
 void export_file(const char *folder, const char *name, char *out, uint32_t max);
@@ -73,6 +73,8 @@ int load_simple(bool *on, uint8_t *icons = nullptr);
 int load_last_slot();   // -1 if none was ever kept (the first time on this card)
 // The language on the screen (0 French, 1 English), kept beside it for every song: -1 if never chosen.
 void save_language(int language);
+bool load_titles(void *data, uint32_t bytes);         // MORCEAUX: each song's name
+void save_titles(const void *data, uint32_t bytes);
 void save_favourites(const uint8_t *icons);   // MORCEAUX: each song's icon (kSlots bytes, 0 none)
 void load_favourites(uint8_t *icons);
 int load_language();

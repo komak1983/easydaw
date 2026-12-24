@@ -14,6 +14,9 @@ tests on the device; replies to them are short and in simple French.
 - The mode song (F4, tab SONG; "SET" in English): `app/chain.hpp` (what is kept, what it does at each moment: host test `chain`), `app/decks.hpp` (two `Groove`, one on
   air, the other filled from the shelf of `storage.*`; `groove_` is the one on the screen), `app/chain.inc` (loading, playing, gestures), `app/chain_screen.inc`. Songs in
   `SONGA.BIN` to `SONGD.BIN`. A new per-song state outside `Groove` goes in `Desk` (`set_down`, `take_up`); a new file of a song goes through the shelf (`read_slot_bytes`).
+- `app/names.inc`: the songs' names (F4 is a list; VALUE pushed) and the takes', one keyboard for both: 16 STEP and 15 pads = 26 letters and 5 drawings (`kFavouriteIcons`;
+  the children's cards have 16, `kKidIcons`; simon: few drawings, no meaning given). 7 letters (8 for a take), only what a computer's file name takes: they go in the export's
+  folder and its mix (`export_folder`, `mix()`). `TITRES.BIN`; `copy_title`, `forget_title` go with whatever copies or deletes a song. Never through `tr`.
 - `app/pictures.*` (`pictures.inc`: the icons, 11 by 9): the effects in pictures, by a setting's French name (`kNamed`); a small icon by the knob, a larger
   picture in its place for `kSeenMs` after a turn (`draw_bank`). FORME, LARGEUR ONDE, SYNC: the small icon is the wave as set (`draw_wave_icon`). What shapes an effect (`kShapers`, `app.cpp`) is found by name in the group, so moving a knob breaks
   nothing; renaming one means renaming it in `kNamed`, `kShapers` and `kFamilies`.

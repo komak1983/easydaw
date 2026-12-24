@@ -345,12 +345,14 @@ At the bottom of `GLOBAL`, `GLOBAL AUTO` is like one more track, with its length
 
 ## 7. SONGS: the SD card
 
-- **`F4`: the songs** (at the bottom, three tabs, `SONGS`, `SET` and `TAKES`; the two keys under the screen go from one to the other): 64 places (4 banks of 16, like the `STEP` keys). `STEP` or `OK` opens a song (the current one is kept; during playback this would stop the music: press twice), the arrows go through the banks.
+- **`F4`: the songs** (at the bottom, three tabs, `SONGS`, `SET` and `TAKES`; the two keys under the screen go from one to the other): 64 places (4 banks of 16, like the `STEP` keys). `STEP` or `OK` opens a song (the current one is kept; during playback this would stop the music: press twice), `▲ / ▼` choose in the list, `◀ / ▶` change column or bank. The list shows 16 songs: the number, then the name (or the tempo of a song without one), and its drawing.
 - **When the card is written**: never during playback, unless you are recording straight to it (`SONG`, or `FUNC + REC`). A sound recorded while playing waits in memory (`SAVED AT STOP`); `STOP`, or changing songs, writes everything. After `STOP`, `STOP: SONG SAVED` says it is done (`SAVING...`: not yet, wait before switching off); nothing is shown if nothing changed. Changing songs only opens the other one once everything is written; if the card refuses, `NOT SAVED: AGAIN`: the song stays, pressing again opens the other one anyway (what is not written is lost).
 - **After a sudden stop** of the app, as long as the unit stayed on: open EasyDAW again, it offers to recover the song (`SUDDEN STOP`, `RECOVER THE SONG ?`), even what was not written yet. `OK` = yes: it comes back in a free place, the one on the card does not change. `CLR` = no. A unit that was switched off has forgotten everything since the last `STOP`.
-- **Your favourites**: `VALUE` turned on a song gives it an icon (star, heart, flame, bolt, smile, or none), shown in its box.
+- **Giving a name**: `VALUE` pressed on a song. The keys become a keyboard, drawn on the screen: `STEP 1-16` = A to P, `TRK 1-7` = Q to W, pads 1 to 3 = X, Y, Z. `OCTAVE +` shows the digits and `- + ! ( )`, `OCTAVE -` goes back to the letters. `◀ / ▶` move the cursor (`▶` at the end: a space), `CLR` erases a letter. `OK`, or `VALUE` again, keeps the name; `F4` cancels. 7 letters at most. Meanwhile the pads do not play; `PLAY` and `STOP` still work. An emptied name shows the tempo again.
+- **A drawing**: `VALUE` turned on a song, or pads 4 to 8 of the keyboard: star, heart, flame, bolt, robot, or none. What they mean is up to you.
+- A full copy takes the name with a number (`DEPART`, then `DEPART2`); deleting a song also removes its name and its drawing.
 - **Copying**: `FUNC + ▲` copies the chosen song, `FUNC + ▼` pastes it in the chosen place, asking what: `◀` the **NOTES**, `▶` the **SETTINGS** (sounds, effects, mix), `▼` **ALL** (a place already taken asks you to press again). `FUNC + ◀ / ▶` duplicate the song in the place next to it. While the music plays, the copy is the song as it is when you paste; it is written at `STOP` (`COPY TO 21 AT STOP`): no other copy until then, and don't switch off before.
-- **Exporting to Ableton (or other software)**: `REC` on a song, then `OK`. The app puts one WAV per track in a folder, plus the whole mix: `ENAGA/DATA/EASYDAW/EXPORT/M03_01 120BPM/`, with `0-MIX.WAV`, `1-DRUMS.WAV`, `2-BASS.WAV`... (the song's number, the export's, the tempo; the track's number on the pads and its instrument).
+- **Exporting to Ableton (or other software)**: `REC` on a song, then `OK`. The app puts one WAV per track in a folder, plus the whole mix: `ENAGA/DATA/EASYDAW/EXPORT/M03_01 120BPM/`, with `0-MIX.WAV`, `1-DRUMS.WAV`, `2-BASS.WAV`... (the song's number, the export's, the tempo; the track's number on the pads and its instrument). If the song has a name, it is there too: `M03_01 DEPART 120BPM/` and `0-MIX DEPART.WAV`. The drawing is not.
   - **Everything starts at the same instant and has the same length**: put the files side by side at the start, set the software to the folder's tempo, and it is in time.
   - **A track** keeps its instrument, its effects, its volume, its pan, and its share of the delay and the reverb. `GLOBAL`'s effects are only in the mix. A muted or empty track is not exported; during a `SOLO`, only its track is exported.
   - **The length**: the blocks that are on, once each, then the end of the echoes (8 seconds at most). If `SONG` plays, the music goes round until it ends.
@@ -369,7 +371,7 @@ At the bottom of `GLOBAL`, `GLOBAL AUTO` is like one more track, with its length
   - WAV mono or stereo, 16 or 24 bits, 44.1 or 48 kHz, short or long. Each sound is played from start to end.
   - Files that are all the same length follow the tempo (the one written in the folder's name, such as `JAM 100BPM`, otherwise the song's); of different lengths, they do not. `FOLLOW BPM` changes that pad by pad.
 - **What comes out, live**: `FUNC + REC` (from the track's screen, `GLOBAL` or `F8`), then `PLAY` starts recording, `STOP` ends it (3 minutes at most). The files are in `F4`, `TAKES` tab.
-- **`F4`, `TAKES` tab: the recordings** (WAV): `▲ / ▼` choose, `OK` listen, knob A = from which second, VALUE turned = its icon (as for a song), VALUE pressed = rename, a `TRK 5-7` = load it on that track (LOOPER: then touch a pad).
+- **`F4`, `TAKES` tab: the recordings** (WAV): `▲ / ▼` choose, `OK` listen, knob A = from which second, VALUE turned = its drawing, VALUE pressed = rename (the same keyboard as for a song, 8 letters at most), a `TRK 5-7` = load it on that track (LOOPER: then touch a pad).
 - **Undo / redo**: `FUNC + CLR` undoes, `FUNC + OK` redoes (10 times). Each undo acts in the block where you made the change; if it is not the one you hear, the screen says which.
 - In the lists (songs, sounds, recordings), **`CLR`** deletes what is chosen, always after a question.
 - When a question is on the screen, `OK` = yes, another key = no; `STOP` says no and stops the music.
@@ -506,6 +508,7 @@ With the music stopped, hold `F4`: EasyDAW becomes very simple, for a child or f
 - **Short `REC`**: your notes. **Long `REC`**: your voice (`SPLIT`, `KEY`).
 - **`LOOPER`**: hold a pad to record over it, like a cassette.
 - **Drums**: long `REC`, then make your sound after 1, 2, 3, 4. Missed, the old sound stays. Long `REC` then `CLR`: the kit's sound comes back.
+- **`F4`**: its songs, as cards. A `STEP` opens one; `VALUE` turned chooses its drawing among 16.
 - **`FUNC`**: undo.
 - **To leave**: hold `FUNC` + `F4` for 3 seconds.
 
@@ -530,7 +533,7 @@ With the music stopped, hold `F4`: EasyDAW becomes very simple, for a child or f
 | `◀ / ▶` | the note before / after; lists: the family | | duplicate before / after |
 | `OK` | add or remove a bar; `GLOBAL`: the block on or off; lists: pick; question: yes | | redo |
 | `CLR` | clear what is chosen; twice: the automations | the whole screen | undo |
-| `VALUE` | turned: the track's volume (`GLOBAL`: the length of the automations); pressed: the mix | | turned: the tempo |
+| `VALUE` | turned: the track's volume (`GLOBAL`: the length of the automations; `F4`: the song's drawing); pressed: the mix (`F4`: the song's name) | | turned: the tempo |
 | `A` `B` `C` `D` | turned: 4 settings; pressed: open or close a group | that setting to its default | put the last setting turned there; held: the starting one |
 | `STEP 1-16` | add or remove the note; `F4`: open a song; `SET`: choose a place | set that note alone | |
 | `OCTAVE − / +` | the pads' octave and the page; drums: steps 17 to 64 | | |

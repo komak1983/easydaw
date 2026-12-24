@@ -253,7 +253,7 @@
                 clear_shelf();
                 deck_ok_[0] = deck_ok_[1] = false;
             }
-            if (on_chain()) look_tempos(), look_passage();
+            if (on_chain()) look_tempos(), look_passage(); else look_list_tempos();
         } else {
             shelf_failed_ = false;
         }
@@ -385,12 +385,15 @@
         for (int k = 0; k < chain::kPlaces + kBankSlots; k++) {
             const int which = k < chain::kPlaces ? slot_of(chain_.places[k]) : chain_song_ * kBankSlots + k - chain::kPlaces;
             if (which < 0 || which >= kSlots || tempos_[which] || !has_song_[which]) continue;
-            Song *const song = reinterpret_cast<Song *>(file_);
-            static_assert(offsetof(Song, tempo) == offsetof(SongV23, tempo));   // (kept there since version 22: no need to bring it up to date)
-            const uint32_t got = read_slot_file(which, kSongFile, song, sizeof(Song));
-            tempos_[which] = got > offsetof(Song, tempo) && song->version >= 22 && song->tempo >= kTempoMin ? song->tempo : uint8_t(1);
+            look_tempo(which);
             return;
         }
+    }
+    void look_tempo(int which) {
+        Song *const song = reinterpret_cast<Song *>(file_);
+        static_assert(offsetof(Song, tempo) == offsetof(SongV23, tempo));   // (kept there since version 22: no need to bring it up to date)
+        const uint32_t got = read_slot_file(which, kSongFile, song, sizeof(Song));
+        tempos_[which] = got > offsetof(Song, tempo) && song->version >= 22 && song->tempo >= kTempoMin ? song->tempo : uint8_t(1);
     }
 
     // ---- the keys ----

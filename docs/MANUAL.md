@@ -463,6 +463,15 @@ Not touched: `TIME STRETCH`, `PITCH SHIFT` and `MODE` of the recorded sounds (`F
 
 `F3` held opens the **manual** for the current screen, with its `FUNC` shortcuts and those that work everywhere; `▲ / ▼` scroll it, `F3` again closes it. In the manual, `VALUE` changes the language (French / English); turning `A-D` opens the knob test (the detents received from the unit, the time between them; `▲ / ▼` returns to the manual). The processor's load is no longer on the screen, except for a small chip at the top right when it is close to its limit (over 75 % for a few seconds): stop adding things, or remove an effect, and it goes away by itself. If the chip **blinks**, the unit is shortening the end of some notes so that the sound never crackles; and if the setting being turned can't be heard because of that, the screen says so (`BLUR: CPU FULL`, the same for `RELEASE` and `MIDI ECHO`). The load is written in the journal on the card (`DEBUG.TXT`) each time you stop.
 
+### Simple mode
+
+With the music stopped, hold `F4`: EasyDAW becomes very simple, for a child or for playing without thinking. It has 16 songs of its own, apart from yours, one button does one thing, and everything saves by itself.
+
+- **Short `REC`**: your notes. **Long `REC`**: your voice (`SPLIT`, `KEY`).
+- **`LOOPER`**: hold a pad to record over it, like a cassette.
+- **`FUNC`**: undo.
+- **To leave**: hold `FUNC` + `F4` for 3 seconds.
+
 ---
 
 ## 9. Key by key

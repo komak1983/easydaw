@@ -2523,6 +2523,45 @@ void every_check(Checks &t) {
         run_clock(120.0f, 0);
         (void)run(g, 16.5);
         t.check("blocks: one bar each, one after the other", g.fired(kDrums, kKick) == 5 && g.fired(kDrums, kSnare) == 4);
+        {   // turned off while it plays: it ends, then the others only
+            const auto left = [&](int blocks, int off, bool chosen, uint8_t place, int *kick, int *snare) {
+                Groove b;
+                b.init();
+                for (int tr = 0; tr < kTrackCount; tr++) b.clear_track(tr);
+                b.set_step(kDrums, kKick, 0, true);
+                for (int k = 1; k < blocks; k++) {
+                    b.copy_block(0, k);
+                    b.select_block(k);
+                    b.set_step(kDrums, kKick, 0, false);
+                    b.set_step(kDrums, kSnare, 0, true);
+                }
+                b.select_block(0);
+                run_clock(120.0f, 0);
+                (void)run(b, 1.0);                     // (in the first bar, block 0 heard)
+                const bool playing = b.block() == 0;
+                if (place) b.set_place_blocks(place);
+                if (off >= 0) b.toggle_block(off);
+                if (chosen) b.request_block(3);        // (one that is off)
+                (void)run(b, 7.0);
+                *kick = b.fired(kDrums, kKick), *snare = b.fired(kDrums, kSnare);
+                return playing ? b.block() : -1;
+            };
+            int k = 0, s = 0;
+            int at = left(2, 0, false, 0, &k, &s);
+            t.check("blocks: two on, the one playing turned off, the other from the next bar", at == 1 && k == 1 && s >= 3);
+            at = left(3, 0, false, 0, &k, &s);
+            t.check("blocks: three on, the same", at > 0 && k == 1 && s >= 3);
+            at = left(2, 1, false, 0, &k, &s);
+            t.check("blocks: the other one turned off, this one goes round", at == 0 && k >= 4 && s == 0);
+            at = left(2, -1, false, 1, &k, &s);
+            t.check("blocks: cut by a song's place while it plays", at == 1 && k == 1 && s >= 3);
+            at = left(2, 0, false, 2, &k, &s);
+            t.check("blocks: turned off where the place cuts the other: the one left", at == 1 && k == 1 && s >= 3);
+            at = left(1, -1, true, 0, &k, &s);
+            t.check("blocks: one that is off chosen by hand goes round, to be made", at == 3);
+            at = left(2, 0, true, 0, &k, &s);
+            t.check("blocks: turned off and another chosen: the one chosen", at == 3 && k == 1);
+        }
         Groove h;
         h.init();
         t.check("blocks: the last one on can't go off", h.blocks_enabled() == 1 && !h.toggle_block(0));

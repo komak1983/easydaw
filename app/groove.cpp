@@ -325,6 +325,7 @@ void Groove::swap_to(int block) {
     synth_serial_ = synth_serial_ + 1;
     strip_serial_ = strip_serial_ + 1;
     live_ = uint8_t(block);
+    leaves_ = false;
     used_ = true;
     serial_ = serial_ + 1;
 }
@@ -354,6 +355,7 @@ bool Groove::toggle_block(int b) {
     if (b < 0 || b >= kBlocks) return false;
     if (block_enabled(b) && blocks_enabled() <= 1) return false;
     mask_ = uint8_t(mask_ ^ (1u << b));
+    if (b == live_) leaves_ = !block_enabled(b);           // (one off chosen by hand goes round, to be made: only one turned off is left)
     if (block_enabled(b) && !((tone_set_ >> b) & 1)) tone_into(b, live_);   // a new block: the tone it is made from
     used_ = true;
     serial_ = serial_ + 1;
@@ -6258,9 +6260,9 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
         }
         const uint32_t in_bar = uint32_t(tick % kBarTicks), bar_no = uint32_t(tick / kBarTicks);   // (once a tick)
         // Blocks: the ones that are on play one after the other, each as long as its longest line; where the one playing
-        // ends, the next one on takes the live place (one on: it goes round). PLAY: the first one on starts.
+        // ends, the next one on takes the live place (one on: it goes round; the one playing just turned off: it is left at its end). PLAY: the first one on starts.
         const uint32_t on = playing_mask();
-        const bool one_after_other = (on & (on - 1u)) != 0 || (place_off_ && !(on >> live_ & 1u));
+        const bool one_after_other = (on & (on - 1u)) != 0 || ((place_off_ || leaves_) && !(on >> live_ & 1u));
         if (tick == 0) {
             block_start_ = 0;
             pending_ = 255;

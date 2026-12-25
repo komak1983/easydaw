@@ -3133,6 +3133,7 @@ private:
     void wire(int status, int note, int velocity);
     float side_now_[kMelodicCount][2] = {};            // the PIANO's board: how loud on each side now
     Board boards_[kMelodicCount];
+    volatile bool leaves_ = false;                     // the block playing was turned off: at its end, another
 };
 
 }  // namespace easydaw

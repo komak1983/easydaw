@@ -2974,7 +2974,7 @@ void every_check(Checks &t) {
                 t.check("PISTE: every setting changes every track", changed >= (track == kDrums ? 7 : 6));
             }
             // BAISSE: the bass lower under the kick (the drums' lows followed), the same with it at 0.
-            auto ducked = [](int amount) {
+            auto ducked = [](int amount, int squeeze = 0) {
                 Groove g;
                 g.init();
                 for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
@@ -2982,6 +2982,7 @@ void every_check(Checks &t) {
                 g.set_track_pan(kDrums, kPanMax), g.set_track_pan(kPad, -kPanMax);   // (POMPE hears the drums as they leave their track: the pad alone on the left)
                 g.set_step(kPad, 0, 0, true), g.record_movement(kPad, 0, kLength, 0, 127);
                 g.set_strip(kPad, Groove::kDuck, amount);
+                g.set_tone(kPad, 0, squeeze);
                 enaga::clock::set_tempo(120.0f);
                 enaga::clock::start();
                 const Buffer b = channel(run(g, 2.0), 0);
@@ -3050,6 +3051,9 @@ void every_check(Checks &t) {
                 t.check("HACHE: as far left as right, its choices the same", g.strip_get(kPad, Groove::kHache) == -127 && Groove::chop_choice(-127) == 5 && Groove::chop_choice(Groove::chop_middle(-3)) == 3);
             }
             const double plain = ducked(0), under = ducked(127);
+            const double glued = ducked(0, 127), glued_under = ducked(127, 127);
+            printf("  POMPE: %.1f dB, with COMPRESSE full %.1f dB\n", 10 * std::log10(under / plain), 10 * std::log10(glued_under / glued));
+            t.check("POMPE: as deep with COMPRESSE", std::fabs(10 * std::log10((glued_under / glued) / (under / plain))) < 1.0);
             std::printf("  POMPE: %f -> %f\n", plain, under);
             t.check("POMPE: the pad lower under the kick", under < 0.8 * plain && under > 0.05 * plain);
         }

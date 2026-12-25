@@ -297,11 +297,11 @@
             if (chain_place_ == a && in < now.ticks && now.ticks - in <= kBarTicks) c.rect(4 + int((kBarTicks - (now.ticks - in)) * 52 / kBarTicks), 35, 1, 43, 15);
             else if (chain_place_ == b && in < kBarTicks) c.rect(74 + int(in * 52 / kBarTicks), 35, 1, 43, 15);
         }
-        knob_line(c, 82, 0, kPassKnobs[0], kPassNames[p.pass]);
-        pass_sign(c, 62, 84, p.pass, 9);
-        knob_line(c, 91, 1, kPassKnobs[1], kLengthNames[p.length]);
-        label(text, "", p.vol_out, false), knob_line(c, 100, 2, kPassKnobs[2], text);
-        label(text, "", p.vol_in, false), knob_line(c, 109, 3, kPassKnobs[3], text);
+        label(text, "", p.vol_out, false), knob_line(c, 82, 0, kPassKnobs[0], text);
+        label(text, "", p.vol_in, false), knob_line(c, 91, 1, kPassKnobs[1], text);
+        knob_line(c, 100, 2, kPassKnobs[2], kPassNames[p.pass]);
+        pass_sign(c, 62, 102, p.pass, 9);
+        knob_line(c, 109, 3, kPassKnobs[3], kLengthNames[p.length]);
         if (now_ < show_until_) say(c, 2, 120, shown_, 15);
         else say(c, 2, 120, chain_heard_ ? "STOP" : "PLAY:ECOUTE", 15), say(c, 74, 120, "TRK:COUPE", 9);
     }

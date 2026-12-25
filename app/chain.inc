@@ -346,6 +346,7 @@
         chain_live_ = from_order_ = true;
         recording_ = false;
         track_ = t, mode_ = kPlaying, bank_ = -1, clr_bank_ = -1;
+        came_until_ = now_ + 4000;                         // (A-D by name, once "LA SONG CONTINUE" is gone)
         show_text("LA SONG CONTINUE");
     }
     void watch_chain() {
@@ -709,8 +710,8 @@
         if (chain_view_ == kChainPass) {
             const chain::Place made;
             chain_edit();
-            uint8_t *const now[4] = {&place().pass, &place().length, &place().vol_out, &place().vol_in};
-            const uint8_t was[4] = {made.pass, made.length, made.vol_out, made.vol_in};
+            uint8_t *const now[4] = {&place().vol_out, &place().vol_in, &place().pass, &place().length};
+            const uint8_t was[4] = {made.vol_out, made.vol_in, made.pass, made.length};
             *now[chain_knob_] = was[chain_knob_];
             said(kPassKnobs[chain_knob_], "PAR DEFAUT", true);
             return;
@@ -805,7 +806,7 @@
 
     // ---- the knobs ----
     static constexpr const char *kPassNames[chain::kPasses] = {"NET", "QUEUE", "FILTRE", "DUB", "FONDU"};
-    static constexpr const char *kPassKnobs[4] = {"PASSAGE", "LONGUEUR", "VOLUME FIN", "VOLUME DEBUT"};
+    static constexpr const char *kPassKnobs[4] = {"VOLUME FIN", "VOLUME DEBUT", "PASSAGE", "LONGUEUR"};
     static constexpr const char *kLaneNames[chain::kLanes] = {"VOLUME", "FILTRE", "DUB", "TEMPO"};
     static constexpr const char *kLengthNames[chain::kLengths] = {"1/2 MESURE", "1 MESURE", "2 MESURES", "4 MESURES"};
     static int within(int v, int low, int high) { return v < low ? low : v > high ? high : v; }
@@ -858,10 +859,11 @@
             else p.length = uint8_t(within(p.length + one, 0, chain::kLengths - 1));
             return;
         }
-        if (encoder == 0) set_pass(p, p.pass + one);
-        else if (encoder == 1) p.length = uint8_t(within(p.length + one, 0, chain::kLengths - 1));
-        else (encoder == 2 ? p.vol_out : p.vol_in) = uint8_t(within((encoder == 2 ? p.vol_out : p.vol_in) + by, 0, 100));
-        chain_side_ = encoder == 2 ? 0 : encoder == 3 ? 1 : chain_side_;
+        // (PASSAGE and LONGUEUR on C and D, as on the places: simon, 25 Dec)
+        if (encoder == 2) set_pass(p, p.pass + one);
+        else if (encoder == 3) p.length = uint8_t(within(p.length + one, 0, chain::kLengths - 1));
+        else (encoder == 0 ? p.vol_out : p.vol_in) = uint8_t(within((encoder == 0 ? p.vol_out : p.vol_in) + by, 0, 100));
+        chain_side_ = encoder == 0 ? 0 : encoder == 1 ? 1 : chain_side_;
     }
     static void set_pass(chain::Place &p, int to) {    // FONDU: the volume down to nothing, where VOLUME FIN shows it
         to = within(to, 0, chain::kPasses - 1);

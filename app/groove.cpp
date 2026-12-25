@@ -4671,10 +4671,10 @@ void Groove::finish(int t, uint32_t to) {
     }
 }
 void Groove::mix_tail(int t, float *mono, uint32_t from, uint32_t n, const Tail &tail) {
-    track_time(t, mono, n, true);
     equalize(t, 0, mono, n);
     strip_sound(t, mono, n, nullptr, kFxLofi);
     shape(t, 0, mono, n, false, nullptr, kFxComp);
+    track_time(t, mono, n, true);                      // (after COMPRESSE, which brought back up what POMPE and HACHE lower: simon, 25 Dec)
     float *const ol = out_l_ + from, *const orr = out_r_ + from;
     const bool trem = tail.trem > 0.0f;
     if (trem) {                                        // TREMOLO: from side to side
@@ -4879,16 +4879,16 @@ void Groove::mix_drums(float *left, float *right, uint32_t from, uint32_t n) {
         airy(kit_air_[1], half[1], kit_r, n, owed);
         shape(kDrums, 0, kit_l, n, false, &kit, kFxDrive | kFxRadio);
         shape(kDrums, 1, kit_r, n, false, &kit, kFxDrive | kFxRadio);
-        if (chop_choice(strip_now(kDrums, kHache)) != 0 || chopping(kDrums)) {   // HACHE: the same cut on both sides
+        strip_sound(kDrums, kit_l, n, kit_r, kFxLofi);
+        shape(kDrums, 0, kit_l, n, false, &kit, kFxComp);
+        shape(kDrums, 1, kit_r, n, false, &kit, kFxComp);
+        if (chop_choice(strip_now(kDrums, kHache)) != 0 || chopping(kDrums)) {   // HACHE: the same cut on both sides (after COMPRESSE, as the tracks')
             float cut[kRenderFrames];
             for (uint32_t i = 0; i < n; i++) cut[i] = 1.0f;
             track_time(kDrums, cut, n, false, false);
             enaga_multiply(kit_l, cut, int(n));
             enaga_multiply(kit_r, cut, int(n));
         }
-        strip_sound(kDrums, kit_l, n, kit_r, kFxLofi);
-        shape(kDrums, 0, kit_l, n, false, &kit, kFxComp);
-        shape(kDrums, 1, kit_r, n, false, &kit, kFxComp);
         punch(kit_l, kit_r, n);
         float mid[kRenderFrames];
         for (uint32_t i = 0; i < n; i++) mid[i] = 0.5f * (kit_l[i] + kit_r[i]);
@@ -5095,7 +5095,7 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right, int p
     }
     // LOFI (PISTE, D SALE): through Enaga's tape, wobbling, duller, a little hiss; mixed in as it glides. All the tape at
     // half way; past it, RADIO comes in too (SON's shape: the lows and highs cut away), simon.
-    // (now just before COMPRESSE, never filtered again: simon, a fine grain kept as it is)
+    // (just before COMPRESSE, never filtered again: simon, a fine grain kept as it is)
     if (parts & kFxLofi) {
     const int lofi_v = strip_now(track, kLofi);
     const float lofi = lofi_v >= 64 ? 1.0f : float(lofi_v) * (1.0f / 64.0f), was = s.lofi;
@@ -5238,8 +5238,8 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right, int p
 }
 
 // A mono track's effects, in their order (simon, proposition 3): the strong grain first (CRUNCH, ECRASE) and the
-// movement (FLANGER, WAH), which the filter then tames; DISTO and RADIO after it (the filter driven dirty); POMPE and
-// HACHE; GRAVE/AIGU to correct; the fine grain (LOFI) never filtered again; COMPRESSE last, before the mix.
+// movement (FLANGER, WAH), which the filter then tames; DISTO and RADIO after it (the filter driven dirty); GRAVE/AIGU
+// to correct; the fine grain (LOFI) never filtered again; COMPRESSE; then POMPE and HACHE, heard whole, before the mix.
 void Groove::track_fx_early(int t, float *mono, uint32_t n, bool half) {
     if (n == 0) return;                                // (a range that only gave the frame owed: nothing new at 24 kHz)
     strip_sound(t, mono, n, nullptr, kFxCrunch, half);

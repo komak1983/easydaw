@@ -2465,7 +2465,7 @@ private:
     void bass_wah(int track, float *mono, uint32_t n, bool half);   // (strip_sound's WAH)
     void strip_sound(int track, float *mono, uint32_t n, float *right = nullptr, int parts = kFxAll, bool half = false);   // right: the drums' kit, its right side
     // track_fx in two: the first effects (CRUNCH ECRASE FLANGER/WAH FILTRE: half = at 24 kHz, on a track made there,
-    // before it is brought to 48), then the rest at 48 (DISTO RADIO POMPE/HACHE GRAVE/AIGU LOFI COMPRESSE).
+    // before it is brought to 48), then the rest at 48 (DISTO RADIO GRAVE/AIGU LOFI COMPRESSE POMPE/HACHE).
     void track_fx_early(int t, float *mono, uint32_t n, bool half);
     void track_fx_late(int t, float *mono, uint32_t n);
     void track_time(int track, float *mono, uint32_t n, bool duck, bool duck_only = false);   // BAISSE and HACHE (C DYNAMIQUE)

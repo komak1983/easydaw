@@ -217,7 +217,7 @@ void DrumVoice::ramp_lift(float *x, uint32_t frames) {
 }
 
 EASYDAW_STEP_CODE void DrumVoice::trigger(float velocity, float ratio, float length, float filter, float envelope, float timbre, float noise,
-                        float variation, float drive, float click, float drop, float form, float hold) {
+                        float variation, float drive, float click, float drop, float form, float hold, float from, float to) {
     const Recipe &r = kRecipes[kit_][sound_];
     timbre = clamp(timbre, 0.0f, 1.0f);
     noise = clamp(noise, -1.0f, 1.0f);
@@ -266,8 +266,11 @@ EASYDAW_STEP_CODE void DrumVoice::trigger(float velocity, float ratio, float len
     const uint32_t frames = sample_length_ ? *sample_length_ : 0;
     playing_sample_ = sample_ && frames > 1;
     if (playing_sample_) {
-        position_ = 0.0f;
-        end_ = float(frames - 1) * clamp(length, 0.0f, 1.0f);
+        if (from > to) { const float c = from; from = to, to = c; }
+        from = clamp(from, 0.0f, 1.0f), to = clamp(to, 0.0f, 1.0f);
+        position_ = float(frames - 1) * from;
+        end_ = position_ + float(frames - 1) * (to - from) * clamp(length, 0.0f, 1.0f);
+        if (from > 0.0f) lift_ = 0.0f;                 // (begun inside the sound: from silence, within a block)
         hush();
         playing_sample_ = true;
         shaped_ = timbre_ > 0.0f || noise != 0.0f || click != 0.0f || drop != 0.0f || drive_ > 0.0f || form_ > 0.0f || hold > 0.0f;
@@ -277,9 +280,11 @@ EASYDAW_STEP_CODE void DrumVoice::trigger(float velocity, float ratio, float len
         for (float &s : split_) s = 0.0f;
         age_ = 0;
         hold = clamp(hold, 0.0f, 1.0f);
-        holding_ = hold > 0.0f && hold_loop_ && hold_loop_->to > hold_loop_->from && hold_loop_->to < frames;
+        if (hold > 0.0f && hold_loop_) loop_ = *hold_loop_;
+        else loop_ = HoldLoop();
+        holding_ = loop_.to > loop_.from && float(loop_.to) < end_ && float(loop_.from) >= position_;
         // (its half second counts from where the sound can be held)
-        hold_to_ = holding_ ? uint32_t(0.5f * hold * hold * kRate + float(hold_loop_->from) / (2.0f * ratio_)) : 0;
+        hold_to_ = holding_ ? uint32_t(0.5f * hold * hold * kRate + (float(loop_.from) - position_) / (2.0f * ratio_)) : 0;
         if (holding_) next_round();
         return;
     }
@@ -425,7 +430,7 @@ float DrumVoice::fallen(uint32_t n) {
 // TENUE: how far back the next round goes: a whole number of the sound's own waves (its note goes on), another number each
 // time (its hiss doesn't buzz); a hiss, any length.
 void DrumVoice::next_round() {
-    const HoldLoop &h = *hold_loop_;
+    const HoldLoop &h = loop_;
     const uint32_t most = h.to - h.from;
     const float u = 0.5f + 0.5f * random();
     if (h.period == 0) { round_ = most / 2 + uint32_t(u * float(most / 2)); return; }
@@ -436,95 +441,69 @@ void DrumVoice::next_round() {
 // TENUE: the sound up to where it can be held, then round and round there, its fall made up for, each round over the one before's
 // end; the time over, it goes on from where it is and dies away.
 void DrumVoice::read_held(float *x, uint32_t frames, float step, float end) {
-    const HoldLoop &h = *hold_loop_;
+    const HoldLoop h = loop_;
     const float *const d = sample_;
     const float to = float(h.to), from = float(h.from), fade = 960.0f * ratio_;
-    for (uint32_t i = 0; i < frames; i += 16) {
-        const uint32_t n = frames - i < 16 ? frames - i : 16;
+    const auto flat = [&](float at) { return at > from ? exp(-h.fall * (at - from)) : 1.0f; };
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < frames; i += n) {
+        if (position_ >= end) { playing_sample_ = false; return; }
+        if (position_ >= to) position_ -= float(round_), next_round();
+        // (half a round laid over the other half; less where the sound has not that much before it)
+        const float round = float(round_), room = to - round - 1.0f, over = 0.5f * round < room ? 0.5f * round : room, joint = to - over;
+        n = frames - i < 16 ? frames - i : 16;
         const float by = step * fallen(n);
-        for (uint32_t k = 0; k < n; k++) {
-            if (position_ >= end) { playing_sample_ = false; return; }
-            // (half a round laid over the other half; less where the sound has not that much before it)
-            const float round = float(round_), room = to - round - 1.0f, over = 0.5f * round < room ? 0.5f * round : room;
-            float u = (position_ - (to - over)) / over;
-            if (u >= 1.0f) position_ -= round, next_round(), u = 0.0f;
-            if (u <= 0.0f && age_ + i >= hold_to_) holding_ = false;   // (its time over: not in the middle of a joint)
-            const uint32_t at = uint32_t(position_);
-            const float t = position_ - float(at), flat = exp(-h.fall * (position_ > from ? position_ - from : 0.0f));
-            float y = (d[at] + (d[at + 1] - d[at]) * t) * flat;
-            if (u > 0.0f && holding_) {
-                const float back = position_ - round;
-                const uint32_t b = uint32_t(back);
-                const float z = (d[b] + (d[b + 1] - d[b]) * (back - float(b))) * exp(-h.fall * (back - from));
-                y = h.period ? y * (1.0f - u) + z * u : y * enaga::dsp::sqrt(1.0f - u) + z * enaga::dsp::sqrt(u);
-            }
-            const float left = end - position_;
-            x[i + k] += y * velocity_ * (left < fade ? left / fade : 1.0f);
-            position_ += by;
-            if (!holding_) {                           // the rest as recorded, at the level it is at
-                velocity_ *= flat;
-                float st[3] = {position_, 0.0f, 0.0f};
-                const uint32_t done = i + k + 1;
-                if (done < frames)
-                    playing_sample_ = easydaw_drum_sample(x + done, d, frames - done, st, by, end, 1.0f / fade, fade, velocity_, 0.0f) != 0;
-                position_ = st[0];
-                return;
-            }
+        if (position_ < joint && age_ + i >= hold_to_) {   // its time over (not in the middle of a joint): the rest as recorded, at the level it is at
+            holding_ = false;
+            velocity_ *= flat(position_);
+            float st[3] = {position_, 0.0f, 0.0f};
+            playing_sample_ = easydaw_drum_sample(x + i, d, frames - i, st, by, end, 1.0f / fade, fade, velocity_, 0.0f) != 0;
+            position_ = st[0];
+            return;
         }
+        // Up to the joint, or to its end: the gains go straight from one end of the piece to the other.
+        const bool in = position_ >= joint;
+        const uint32_t most = 1 + uint32_t(((in ? to : joint) - position_) / by);
+        if (n > most) n = most;
+        const float last = position_ + by * float(n), one = 1.0f / float(n);
+        const auto gain = [&](float at) { const float left = end - at; return velocity_ * (left >= fade ? 1.0f : left > 0.0f ? left / fade : 0.0f); };
+        float a = gain(position_) * flat(position_), b = gain(last) * flat(last);
+        if (in) {
+            float u = (position_ - joint) / over, v = (last - joint) / over;
+            v = v > 1.0f ? 1.0f : v;
+            const bool hiss = h.period == 0;
+            const float p = gain(position_) * flat(position_ - round) * (hiss ? enaga::dsp::sqrt(u) : u), q = gain(last) * flat(last - round) * (hiss ? enaga::dsp::sqrt(v) : v);
+            easydaw_read_ramp(x + i, d, n, position_ - round, by, p, (q - p) * one);
+            a *= hiss ? enaga::dsp::sqrt(1.0f - u) : 1.0f - u, b *= hiss ? enaga::dsp::sqrt(1.0f - v) : 1.0f - v;
+        }
+        easydaw_read_ramp(x + i, d, n, position_, by, a, (b - a) * one);
+        position_ = last;
     }
 }
 
-// The settings of SYNTHESE on a recorded sound, in the order a kit's own go through them.
+// The settings of SYNTHESE on a recorded sound, in the order a kit's own go through them (the loops: loops.ti.c).
 void DrumVoice::shape_sample(float *x, uint32_t n) {
     // The sound's level, its peaks followed down: what the noise, the click and FORME go by.
-    float top = 0.0f;
-    for (uint32_t i = 0; i < n; i++) { const float a = x[i] < 0.0f ? -x[i] : x[i]; top = a > top ? a : top; }
-    const float was = level_, fell = was * exp(-float(n) / (0.012f * kRate));
+    const float top = easydaw_top(x, n), was = level_, fell = was * exp(-float(n) / (0.012f * kRate));
     level_ = top > fell ? top : fell;
     const float from = age_ == 0 ? level_ : was, slope = (level_ - from) / float(n);
     // ATTAQUE CLIC: to the left the hit's first 10 ms or so fade in; to the right its highs jump out, and a beater's tick.
-    if (click_set_ != 0.0f && knock_ > 1e-4f) {
-        const float c = click_set_, keep = c < 0.0f ? decay(0.008f) : decay(0.004f);
-        float low = split_[2], k = knock_, last = click_last_;
-        for (uint32_t i = 0; i < n; i++) {
-            if (c < 0.0f) x[i] *= 1.0f + c * k;
-            else {
-                low += 0.2f * (x[i] - low);
-                const float r = random(), tick = r - last;
-                last = r;
-                x[i] += c * k * (1.3f * (x[i] - low) + 0.35f * k * k * level_ * tick);
-            }
-            k *= keep;
-        }
-        split_[2] = low, knock_ = k, click_last_ = last;
+    if (click_set_ < 0.0f && knock_ > 1e-4f) {
+        knock_ = easydaw_knock_off(x, n, knock_, click_set_, decay(0.008f));
+    } else if (click_set_ > 0.0f && knock_ > 1e-4f) {
+        float st[3] = {split_[2], knock_, click_last_};
+        seed_ = easydaw_knock(x, n, st, click_set_, level_, decay(0.004f), seed_);
+        split_[2] = st[0], knock_ = st[1], click_last_ = st[2];
     }
     // DOSE BRUIT: to the right a breath as long as the sound and under it; to the left its own hiss goes (what is over 1.5 kHz).
-    if (noise_ != 0.0f) {
-        float a = split_[0], b = split_[1], g = from;
-        const float down = 0.9f * noise_, up = 0.55f * noise_;
-        for (uint32_t i = 0; i < n; i++) {
-            if (noise_ < 0.0f) {
-                a += 0.325f * (x[i] - a), b += 0.325f * (a - b);
-                x[i] += down * (x[i] - b);
-            } else {
-                const float r = random();
-                a += 0.25f * (r - a);
-                x[i] += up * g * (r - a), g += slope;
-            }
-        }
-        split_[0] = a, split_[1] = b;
-    }
+    if (noise_ < 0.0f) easydaw_unhiss(x, n, split_, 0.9f * noise_);
+    else if (noise_ > 0.0f) seed_ = easydaw_hit_breath(x, n, split_, 0.55f * noise_ * from, 0.55f * noise_ * slope, seed_);
     // TIMBRE SON: its highs up, and harmonics of its own for one that has none; as loud.
     if (timbre_ > 0.0f) {
-        const float before = easydaw_energy(x, n), push = 5.0f / (level_ > 1e-4f ? level_ : 1e-4f), t = timbre_;
-        float low = split_[3], low2 = bright_low_, top2 = bright_top_;
-        for (uint32_t i = 0; i < n; i++) {
-            const float v = push * x[i], c = level_ * v / (1.0f + (v < 0.0f ? -v : v));
-            low += 0.27f * (x[i] - low), low2 += 0.2f * (c - low2), top2 += 0.8f * (x[i] - top2);
-            x[i] += t * (2.0f * (x[i] - low) + 1.4f * (c - low2) + 3.0f * (x[i] - top2));
-        }
-        split_[3] = low, bright_low_ = low2, bright_top_ = top2;
-        const float same = bright_same_.follow(before, easydaw_energy(x, n), 2 * n);
+        float st[3] = {split_[3], bright_low_, bright_top_}, sums[2];
+        easydaw_brighten(x, n, st, timbre_, level_, 5.0f / (level_ > 1e-4f ? level_ : 1e-4f), sums);
+        split_[3] = st[0], bright_low_ = st[1], bright_top_ = st[2];
+        const float same = bright_same_.follow(sums[0], sums[1], 2 * n);
         if (age_ == 0) bright_back_ = same;
         easydaw_ramp(x, n, bright_back_, (same - bright_back_) / float(n));
         bright_back_ = same;
@@ -541,7 +520,7 @@ void DrumVoice::shape_sample(float *x, uint32_t n) {
 }
 
 // Where a recorded sound can be held (TENUE): after its peak, where its wave repeats best while it is still strong.
-HoldLoop hold_place(const float *x, uint32_t count) {
+HoldLoop hold_place(const float *x, uint32_t count, void (*rest)()) {
     HoldLoop h;
     constexpr uint32_t kSpan = 480;                    // (10 ms)
     if (count < 5 * kSpan) return h;
@@ -562,23 +541,42 @@ HoldLoop hold_place(const float *x, uint32_t count) {
         for (uint32_t i = at; i < at + span; i += by) s += x[i] * x[i + lag], a += x[i] * x[i], b += x[i + lag] * x[i + lag];
         return s / enaga::dsp::sqrt(a * b);
     };
-    float best = 0.0f;
+    // Its period first on one frame in 8 (their means): 10 times less to read. (static: 5 KB, the main context's only)
+    constexpr uint32_t kFew = 8, kFar = 7200, kSlow = 1500;
+    static float few[(kFar + 2 * kSlow) / kFew + 8];
+    const uint32_t first = peak + kSpan / 2;
+    uint32_t there = 0;
+    for (uint32_t i = first; there < sizeof few / sizeof few[0] && i + kFew <= count; i += kFew, there++) {
+        float s = 0.0f;
+        for (uint32_t k = 0; k < kFew; k++) s += x[i + k];
+        few[there] = s;
+    }
+    float best = 0.0f, most_apt = 0.0f;                // (the most alike, a louder place preferred)
     uint32_t place = 0, period = 0;
-    for (uint32_t at = peak + kSpan / 2; at + 3 * kSpan < count && at < peak + 7200; at += kSpan / 2) {
-        if (level(at, 2 * kSpan) < 0.2f * most) break;  // (14 dB under its peak: no further)
+    for (uint32_t at = first; at + 3 * kSpan < count && at < peak + kFar; at += kSpan / 2) {
+        if (rest) rest();
+        const float loud = level(at, 2 * kSpan) / most;
+        if (loud < 0.2f) break;  // (14 dB under its peak: no further)
+        const float *const f = few + (at - first) / kFew;
+        const uint32_t left = there - (at - first) / kFew;
         float r = 0.0f;
         uint32_t lag = 0;
-        bool dipped = false;                           // (32 to 800 Hz, on one frame in 6, then to the frame)
-        for (uint32_t l = 60; l < 1500; l += 4) {
-            const float v = alike(at, l, 6);
+        bool dipped = false;                           // (32 to 800 Hz)
+        for (uint32_t l = 7; l < kSlow / kFew; l++) {
+            const uint32_t span = l > 90 ? l : 90;
+            if (l + span > left) break;
+            float e[3];
+            easydaw_alike_sums(f, f + l, span, e);
+            const float v = e[0] / enaga::dsp::sqrt(e[1] * e[2] + 1e-12f);
             dipped = dipped || v < 0.3f;
-            if (dipped && v > r + 0.03f) r = v, lag = l;
+            if (dipped && v > r + 0.03f) r = v, lag = l * kFew;
         }
         if (lag == 0) continue;
         uint32_t fine = lag;
         r = 0.0f;
-        for (uint32_t l = lag - 4; l <= lag + 4; l++) { const float v = alike(at, l, 2); if (v > r) r = v, fine = l; }
-        if (r > best + 0.01f) best = r, place = at, period = fine;
+        for (uint32_t l = lag - 6; l <= lag + 6; l++) { const float v = alike(at, l, 2); if (v > r) r = v, fine = l; }
+        const float apt = r + 0.15f * loud;
+        if (r > 0.75f && apt > most_apt + 0.01f) most_apt = apt, best = r, place = at, period = fine;
     }
     if (best > 0.75f) {
         const uint32_t waves = 1 + 1440 / period;      // (30 ms and more, a whole number of waves, as long as they stay alike)

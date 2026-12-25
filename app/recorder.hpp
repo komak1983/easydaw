@@ -42,6 +42,7 @@ private:
 
 // Called every 0.1 s of sound gone through by what follows a take (Recorder::hush, trim, sound_start...): the app computes its sound there.
 void set_breath(void (*with)(void *), void *of);
+void breathe_now();
 
 class Recorder {
 public:

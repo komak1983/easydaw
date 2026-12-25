@@ -4,41 +4,13 @@
 
 #include "loops.h"
 #include "storage.hpp"
+#include "wav_names.hpp"
 
 namespace easydaw {
 
 namespace {
-char upper(char c) { return c >= 'a' && c <= 'z' ? char(c - 32) : c; }
-bool digit(char c) { return c >= '0' && c <= '9'; }
-void copy_text(char *out, const char *from) {
-    uint32_t n = 0;
-    for (; from[n] && n + 1 < kStemText; n++) out[n] = from[n];
-    out[n] = 0;
-}
-bool same_text(const char *a, const char *b) {
-    while (*a && upper(*a) == upper(*b)) a++, b++;
-    return upper(*a) == upper(*b);
-}
-// By name, a number inside as a number: 2-BASS before 10-KEYS.
-bool before(const char *a, const char *b) {
-    while (*a && *b) {
-        if (digit(*a) && digit(*b)) {
-            uint32_t x = 0, y = 0;
-            while (digit(*a)) x = x * 10 + uint32_t(*a++ - '0');
-            while (digit(*b)) y = y * 10 + uint32_t(*b++ - '0');
-            if (x != y) return x < y;
-        } else {
-            if (upper(*a) != upper(*b)) return upper(*a) < upper(*b);
-            a++, b++;
-        }
-    }
-    return !*a && *b;
-}
-bool is_wav(const char *name) {
-    uint32_t n = 0;
-    while (name[n]) n++;
-    return n > 4 && n < kStemText && name[0] != '.' && same_text(name + n - 4, ".WAV");   // (.: what a Mac leaves beside each file)
-}
+using namespace wav_names;
+static_assert(kText == kStemText);
 // The track of a bounce whose file that is, -1: another file.
 int track_of(const BounceInfo &info, const char *name) {
     for (int t = 0; t < kTrackCount; t++) {

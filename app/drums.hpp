@@ -31,7 +31,7 @@ struct HoldLoop {
     uint32_t from = 0, to = 0, period = 0;
     float fall = 0.0f;                     // how fast the sound dies there: the log of its level a frame (below 0)
 };
-HoldLoop hold_place(const float *frames, uint32_t count);
+HoldLoop hold_place(const float *frames, uint32_t count, void (*rest)() = nullptr);   // (rest: now and then, it takes some ms)
 
 // One drum voice. trigger() starts it, render_add() adds it to a mono buffer.
 class DrumVoice {
@@ -57,9 +57,10 @@ public:
     // (never louder); click: ATTAQUE CLIC, -1 none .. 0 as made .. 1 three times (the beater); drop: CHUTE HAUTEUR,
     // -1 no pitch drop .. 0 as made .. 1 four times as far. form: FORME, 0 as made to 1 squared off, as loud (BIP's squares: rounded);
     // hold: TENUE, 0 as made to 1 half a second at its full level before it dies away.
+    // from, to: DEBUT and FIN of a recorded sound, parts of it (0 to 1).
     void trigger(float velocity, float ratio = 1.0f, float length = 1.0f, float filter = 1.0f, float envelope = 0.0f,
                  float timbre = 0.0f, float noise = 0.0f, float variation = 0.0f, float drive = 0.0f, float click = 0.0f,
-                 float drop = 0.0f, float form = 0.0f, float hold = 0.0f);
+                 float drop = 0.0f, float form = 0.0f, float hold = 0.0f, float from = 0.0f, float to = 1.0f);
     // The same hit, firmer: a pad that touched lightly and then landed (its second press merged into the first).
     void lift(float k) {
         if (k <= 0.0f) return;
@@ -155,6 +156,7 @@ private:
     SameLevel bright_same_;
     float bright_back_ = 1.0f, bright_low_ = 0.0f, bright_top_ = 0.0f;
     const HoldLoop *hold_loop_ = nullptr;  // TENUE: where it can go round (hold_place), its main context's
+    HoldLoop loop_;                        // (as it was at the hit)
     uint32_t round_ = 0;                   // the round under way, in the sound's frames
     bool holding_ = false;
     void read_held(float *x, uint32_t frames, float step, float end);

@@ -862,13 +862,13 @@ void every_check(Checks &t) {
         g.record_strip(kDrums, Groove::kit_move(kFilter), 5, -30);
         t.check("the kit's FILTRE recorded: at rest, as set", g.kit_now(kFilter) == 0 && g.strip_movement(kDrums, Groove::kit_move(kFilter), 5) == -30);
         g.strip_flush();
-        constexpr int kOld = Groove::old_strip_lanes(3), kNew = Groove::kStripLanes;
+        constexpr int kOld = Groove::old_strip_lanes(4), kNew = Groove::kStripLanes;
         std::vector<int8_t> old(Groove::strip_bytes(), int8_t(99));
         for (int l = 0; l < kOld; l++) old[size_t(l)] = g.strip_memory()[l];
         for (int i = 0; i < kOld * kMaxSteps; i++) old[size_t(kOld + i)] = g.strip_memory()[kNew + i];
-        Groove::widen_strip(old.data(), 3);
+        Groove::widen_strip(old.data(), 4);
         bool fine = true;
-        for (int l = 0; l < kNew; l++) fine = fine && old[size_t(l)] == (l < kOld ? g.strip_memory()[l] : 0);
+        for (int l = 0; l < kNew; l++) fine = fine && old[size_t(l)] == (l < kOld ? g.strip_memory()[l] : Groove::strip_start(l));
         for (int i = 0; i < kNew * kMaxSteps; i++) fine = fine && old[size_t(kNew + i)] == (i < kOld * kMaxSteps ? g.strip_memory()[kNew + i] : int8_t(kNoMovement));
         t.check("STRIP.BIN before the kit's knobs: widened", fine);
     }
@@ -916,23 +916,23 @@ void every_check(Checks &t) {
         constexpr int kOld = Groove::kStripOldLanes, kNew = Groove::kStripLanes;
         for (int l = 0; l < kOld; l++) old[size_t(l)] = g.strip_memory()[l];
         for (int i = 0; i < kOld * kMaxSteps; i++) old[size_t(kOld + i)] = g.strip_memory()[kNew + i];
-        Groove::widen_strip(old.data(), 4);
+        Groove::widen_strip(old.data(), 5);
         bool same = true;
         for (uint32_t i = 0; i < Groove::strip_bytes(); i++) same = same && old[i] == g.strip_memory()[i];
         t.check("STRIP.BIN before ANNEAU: widened", same);
         // (BLOCS.BIN: the same file with ANNEAU's lanes taken out of each block)
         g.set_step(kPiano, 3, 5, true);
         g.record_strip(kBass, Groove::kLofi, 9, 55);
-        const uint32_t pages = (g.old_block_bytes(4) - g.old_block_bytes(5)) / 4, now = (g.block_bytes() - 16) / 4, before = (g.old_block_bytes(4) - 16) / 4;
+        const uint32_t pages = (g.old_block_bytes(5) - g.old_block_bytes(6)) / 4, now = (g.block_bytes() - 16) / 4, before = (g.old_block_bytes(5) - 16) / 4;
         std::vector<uint8_t> kept(g.block_memory(), g.block_memory() + g.block_bytes()), less(kept.begin(), kept.begin() + 16);
-        t.check("BLOCS.BIN before ANNEAU: its size", now - before == Groove::new_bytes(4));
+        t.check("BLOCS.BIN before ANNEAU: its size", now - before == Groove::new_bytes(5));
         for (uint32_t b = 0; b < 4; b++) {
             const uint8_t *p = kept.data() + 16 + b * now;
             less.insert(less.end(), p, p + before - pages);
             less.insert(less.end(), p + now - pages, p + now);
         }
         __builtin_memcpy(was.park_blocks(), less.data(), less.size());
-        was.widen_blocks(4);
+        was.widen_blocks(5);
         bool back = true;
         for (size_t i = 0; i < kept.size(); i++) back = back && was.block_memory()[i] == kept[i];
         t.check("BLOCS.BIN before ANNEAU: widened", back);

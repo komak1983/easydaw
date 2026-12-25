@@ -2093,6 +2093,97 @@ int easydaw_drum_sample(float *restrict out, const float *restrict d, uint32_t n
     return pos < end;
 }
 
+// SYNTHESE's settings on a drum pad's own sound (DrumVoice::shape_sample). Its peak in a block; TENUE's reading, the gain going
+// straight from one end to the other, added.
+float easydaw_top(const float *restrict x, uint32_t n) {
+    float top = 0.0f;
+    for (uint32_t i = 0; i < n; i++) { const float a = enaga_abs(x[i]); top = a > top ? a : top; }
+    return top;
+}
+void easydaw_read_ramp(float *restrict out, const float *restrict d, uint32_t n, float pos, float step, float gain, float dg) {
+    for (uint32_t i = 0; i < n; i++) {
+        const uint32_t at = (uint32_t)(int32_t)pos;
+        const float a = d[at];
+        out[i] += (a + (d[at + 1] - a) * (pos - (float)at)) * gain;
+        pos += step;
+        gain += dg;
+    }
+}
+// ATTAQUE CLIC to the left: the hit fades in. k: what is left of it (returned), falling by keep.
+float easydaw_knock_off(float *restrict x, uint32_t n, float k, float click, float keep) {
+    for (uint32_t i = 0; i < n; i++) {
+        x[i] += x[i] * click * k;
+        k *= keep;
+    }
+    return k;
+}
+// To the right: its highs out, and a tick. state = {low, what is left of it, the last noise}. Returns the noise's seed.
+uint32_t easydaw_knock(float *restrict x, uint32_t n, float *restrict state, float click, float level, float keep, uint32_t seed) {
+    float low = state[0], k = state[1], last = state[2];
+    const float tick = 0.35f * level;
+    for (uint32_t i = 0; i < n; i++) {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        const float r = (float)(int32_t)seed * (1.0f / 2147483648.0f), v = x[i];
+        low += 0.2f * (v - low);
+        x[i] = v + click * k * (1.3f * (v - low) + tick * k * k * (r - last));
+        last = r;
+        k *= keep;
+    }
+    state[0] = low, state[1] = k, state[2] = last;
+    return seed;
+}
+// DOSE BRUIT to the left: what is over 1.5 kHz goes, as far as down says (below 0). lp: two one-poles.
+void easydaw_unhiss(float *restrict x, uint32_t n, float *restrict lp, float down) {
+    float a = lp[0], b = lp[1];
+    for (uint32_t i = 0; i < n; i++) {
+        const float v = x[i];
+        a = 0.325f * v + 0.675f * a;
+        b = 0.325f * a + 0.675f * b;
+        x[i] = v + down * (v - b);
+    }
+    lp[0] = a, lp[1] = b;
+}
+// To the right: a breath, its gain gliding. Returns the noise's seed.
+uint32_t easydaw_hit_breath(float *restrict x, uint32_t n, float *restrict lp, float gain, float dg, uint32_t seed) {
+    float a = lp[0];
+    for (uint32_t i = 0; i < n; i++) {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        const float r = (float)(int32_t)seed * (1.0f / 2147483648.0f);
+        a = 0.25f * r + 0.75f * a;
+        x[i] += gain * (r - a);
+        gain += dg;
+    }
+    lp[0] = a;
+    return seed;
+}
+// TIMBRE SON: its highs, and those of itself bent. state = {low, the bent one's low, the very top's}; sums: the energy in, out.
+void easydaw_brighten(float *restrict x, uint32_t n, float *restrict state, float amount, float level, float push, float *restrict sums) {
+    float low = state[0], low2 = state[1], top = state[2], in = 0.0f, out = 0.0f;
+    const float a = 2.0f * amount, b = 1.4f * amount, c = 3.0f * amount;
+    for (uint32_t i = 0; i < n; i++) {
+        const float v = x[i], u = push * v, bent = level * u * rough_reciprocal(1.0f + enaga_abs(u));
+        low = 0.27f * v + 0.73f * low;
+        low2 = 0.2f * bent + 0.8f * low2;
+        top = 0.8f * v + 0.2f * top;
+        const float y = v + a * (v - low) + b * (bent - low2) + c * (v - top);
+        in += v * v;
+        out += y * y;
+        x[i] = y;
+    }
+    state[0] = low, state[1] = low2, state[2] = top;
+    sums[0] = in, sums[1] = out;
+}
+// How alike two pieces of a sound are (hold_place): 1 the same shape, whatever their levels.
+void easydaw_alike_sums(const float *restrict x, const float *restrict y, uint32_t n, float *restrict sums) {
+    float s = 0.0f, a = 0.0f, b = 0.0f;
+    for (uint32_t i = 0; i < n; i++) s += x[i] * y[i], a += x[i] * x[i], b += y[i] * y[i];
+    sums[0] = s, sums[1] = a, sums[2] = b;
+}
+
 // The 8 BITS voice (chip.hpp ChipVoice, all three families), its wave: phases in 32 bits (a, the second oscillator b,
 // the sub an octave down, the noise's clock), the noise a 15-bit shift register clocked 8 times a turn (pitched, as
 // the old consoles'). Triangle (LARGEUR leans it to a saw), pulse, noise by weights, in 16 steps; the second oscillator

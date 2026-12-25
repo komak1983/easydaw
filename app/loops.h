@@ -302,6 +302,15 @@ uint32_t easydaw_comb_move(float *x, uint32_t n, float *line, uint32_t mask, uin
 
 int easydaw_drum_sample(float *out, const float *d, uint32_t n, float *state, float step, float end, float inv_fade,
                         float fade, float velocity, float g);
+// SYNTHESE's settings on a drum pad's own sound.
+float easydaw_top(const float *x, uint32_t n);
+void easydaw_read_ramp(float *out, const float *d, uint32_t n, float pos, float step, float gain, float dg);
+float easydaw_knock_off(float *x, uint32_t n, float k, float click, float keep);
+uint32_t easydaw_knock(float *x, uint32_t n, float *state, float click, float level, float keep, uint32_t seed);
+void easydaw_unhiss(float *x, uint32_t n, float *lp, float down);
+uint32_t easydaw_hit_breath(float *x, uint32_t n, float *lp, float gain, float dg, uint32_t seed);
+void easydaw_brighten(float *x, uint32_t n, float *state, float amount, float level, float push, float *sums);
+void easydaw_alike_sums(const float *x, const float *y, uint32_t n, float *sums);
 // LOFI's tape (Groove::tape): the line read at a delay going from d by dd a frame, the input written through the curve,
 // the hiss (returns its seed). r: null on a mono track.
 void easydaw_tape_read(const float *line, uint32_t mask, uint32_t write, float *out, uint32_t n, float d, float dd);

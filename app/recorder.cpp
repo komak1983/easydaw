@@ -75,6 +75,7 @@ uint32_t Peaks::last(uint32_t from, uint32_t to, float gate) const {
 
 }  // namespace
 
+void breathe_now() { breathe(); }
 void set_breath(void (*with)(void *), void *of) { breathe_with = with, breathe_of = of; }
 
 bool Recorder::init() {

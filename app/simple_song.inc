@@ -43,10 +43,6 @@
             if (ready_on_) return true;
             if (place().slot) chain_down(); else show_text("A: TON MORCEAU");
             return true;
-        case ENAGA_KEY_CLR:
-            if (ready_on_) return true;
-            chain_clr_once();
-            return true;
         case ENAGA_KEY_LEFT: case ENAGA_KEY_RIGHT: chain_at_ = (chain_at_ + (key == ENAGA_KEY_RIGHT ? 1 : 15)) % chain::kPage, chain_turned_ = 0; return true;
         case ENAGA_KEY_UP: case ENAGA_KEY_DOWN: chain_at_ = (chain_at_ + 8) % chain::kPage, chain_turned_ = 0; return true;
         case ENAGA_KEY_F2: return true;

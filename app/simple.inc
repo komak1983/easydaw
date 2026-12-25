@@ -9,6 +9,24 @@
     bool simple_func_ = false, simple_f4_ = false, simple_used_ = false;
     uint32_t simple_out_at_ = 0, simple_seen_ = 0, simple_hello_ = 0;
     int simple_knob_ = 0;
+    // CLR as in the whole app (simon: this mode may do less, never otherwise): done when let go; held long, or with a STEP, a pad or a
+    // knob, it is about something else there, so nothing here.
+    uint32_t simple_clr_ = 0, simple_clr_turned_ = 0;      // (CLR down since; a knob turned with it, when)
+    bool simple_clr_used_ = false;
+    bool simple_clr_with() { if (simple_clr_) simple_clr_used_ = true; return simple_clr_ != 0; }
+    void simple_empty() { if (!tape_busy(ENAGA_KEY_CLR) && groove_.loop_length(selected_[kVoice3]) > 1) empty_loop(selected_[kVoice3]), tape_look_ = 0; }
+    void simple_clr(bool down) {
+        if (down) { simple_clr_ = simple_func_ ? 0 : now_ ? now_ : 1, simple_clr_used_ = false; return; }   // (FUNC + CLR: FUNC let go undoes)
+        const uint32_t since = simple_clr_;
+        simple_clr_ = 0;
+        if (!since || simple_clr_used_ || ready_on_) return;
+        const bool tapes = mode_ == kPlaying && track_ == kVoice3;
+        if (!on_chain() && mode_ != kPlaying) return;
+        if (now_ - since >= kLongMs && !tapes) { show_text("APPUI PLUS COURT"); return; }
+        if (on_chain()) chain_clr_once();
+        else if (tapes) simple_empty();
+        else clr_bank_ = -1, picked_ = -1, clr_once();     // the line shown (FUNC brings it back)
+    }
 
 #include "simple_song.inc"
     void simple_enter() {
@@ -80,6 +98,9 @@
         if (kind == kVoice2) simple_param(t, kReverb, kSimpleBlur), simple_param(t, kFx2, groove_.param(t, 0, kFx1) / 2);
     }
     void simple_turn(int encoder, int delta) {
+        if (simple_clr_with()) { simple_clr_turned_ = now_ ? now_ : 1; return; }
+        if (simple_clr_turned_ && now_ - simple_clr_turned_ < kClrAfterMs) return;   // (the hand still going, CLR just let go)
+        simple_clr_turned_ = 0;
         if (on_chain()) { simple_song_turn(encoder, delta); return; }
         if (mode_ == kSongs && encoder == 4) {             // VALUE: this song's icon, as in the whole app
             uint8_t &icon = simple_icon_[slot() - kSlots];
@@ -442,6 +463,7 @@
             simple_rec_ = 0;
             return;
         }
+        if (key == ENAGA_KEY_CLR && !down) { simple_clr(false); return; }
         if (!down) return;
         if (key != ENAGA_KEY_F5) tape_off();               // (the pad still held: what it had recorded is kept)
         note_until_ = 0;
@@ -451,6 +473,8 @@
             if (key == ENAGA_KEY_F2 || key == ENAGA_KEY_F6) recorder_.stop();
             return;
         }
+        if (key == ENAGA_KEY_CLR) { simple_clr(true); return; }
+        if (simple_clr_with() && ((key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) || (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D))) return;
         if (mode_ == kSongs && (key == ENAGA_KEY_SELECT_LEFT || key == ENAGA_KEY_SELECT_RIGHT)) { simple_page(key == ENAGA_KEY_SELECT_RIGHT ? 2 : 0); return; }
         if (on_chain() && simple_song_key(key)) return;
         if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D) {   // a knob pushed: as made
@@ -491,11 +515,6 @@
                 selected_[track_] = (selected_[track_] + (up == notes_up() ? 1 : kRows - 1)) % kRows;
             break;
         case ENAGA_KEY_OK: if (mode_ == kTrack || mode_ == kSongs) mode_ = kPlaying; break;
-        case ENAGA_KEY_CLR:                                // the line shown (OUPS brings it back)
-            if (mode_ == kPlaying && track_ == kVoice3) {
-                if (!tape_busy(key) && groove_.loop_length(selected_[kVoice3]) > 1) empty_loop(selected_[kVoice3]), tape_look_ = 0;
-            } else if (mode_ == kPlaying) clr_bank_ = -1, picked_ = -1, clr_once();
-            break;
         default: break;                                    // (OCTAVE, the two keys under the screen, F3, VALUE pushed: nothing)
         }
     }
@@ -507,6 +526,7 @@
             const uint32_t at = enaga::event_ms();
             if (at - trk_hit_at_[i] < kMergeMs) return true;
             trk_hit_at_[i] = at;
+            if (simple_clr_with()) return true;
             tape_off();
             if (mode_ == kOverview) { mute_track(i, false); return true; }
             track_ = kTrackOrder[i];
@@ -514,6 +534,7 @@
             if (mode_ == kSongs || mode_ == kChoosePad || is_voice(track_)) mode_ = kPlaying;
             return true;
         }
+        if (row_of_pad(pad) >= 0 && simple_clr_with()) return true;
         if (row_of_pad(pad) >= 0 && mode_ == kChoosePad) { // (the game: missed, a pad is another go; done, it is played)
             if (game_ == kGameWon) { mode_ = kPlaying; return false; }
             if (game_ != kGameCount) game_start();
@@ -539,7 +560,7 @@
         if (tape_then_ >= 0 && !takes_.on()) {
             const int key = tape_then_;
             tape_then_ = -1;
-            if (key == ENAGA_KEY_F1) undo(-1); else simple_key(key, true);
+            if (key == ENAGA_KEY_F1) undo(-1); else if (key == ENAGA_KEY_CLR) simple_empty(); else simple_key(key, true);
         }
         if (simple_func_ && simple_f4_ && now_ - simple_out_at_ >= kSimpleOutMs) simple_func_ = simple_f4_ = false, simple_leave();
     }

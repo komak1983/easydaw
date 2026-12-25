@@ -942,7 +942,7 @@ public:
             {"ATTAQUE", "RELACHE", "RYTHME VAGUE", "OCTAVE ARP"},    // pad
             {"BRILLANT", "RELACHE", "RYTHME TREMOLO", "OCTAVE ARP"},   // piano
             {"ATTAQUE", "RELACHE", "TAILLE GRAIN", "HAUT NUAGE"},  // voice 2: KEY
-            {"ATTAQUE", "RELACHE", "ENVEL BEGAIE", "RALENTI"}};    // voice 3: LOOPER; ENVELOPPE: the dip at each repeat (tremolo); RALENTI: BEGAIE fast at first, slowing
+            {"ATTAQUE", "RELACHE", "ENVEL BEGAIE", "ACCELERE"}};    // voice 3: LOOPER; ENVELOPPE: the dip at each repeat (tremolo); ACCELERE: BEGAIE closer and closer; left, fast at first, slowing
         return k == groove_.bow_slot(track) ? "ARCHET" : kSound[groove_.kind(track)][k];
     }
     // The tempo (wide range): x2 from 3 detents in a row, x5 from 7, x10 from 11 (each under 120 ms apart).
@@ -1636,11 +1636,11 @@ public:
             static const int8_t kSynth[kTrackCount][4][4] = {
                 {{26, 27, 28, 3}, {kFlangeT, kFlangeT + 1, kRingT, kRingT + 1}, {55, 56, 7, kBodyT + 1}, {kBodyT, 29, 6, 10}},   // the drum chosen: TIMBRE SON DOSE BRUIT VARIATION FILTRE / FLANGER TEMPS ANNEAU NOTE / ATTAQUE CLIC CHUTE ENVELOPPE TENUE / FORME DISTO SON CRUNCH SON ABIME
                 {{34, 41, 35, 51}, {50, 8, 7, 11}, {37, 38, 10, 9}, {39, 40, kBassWidthT, 36}},           // bass: BRILLANT (COUPURE) RESONANCE SUB OCTAVE + / VIBRATO SYNC WAH BALAYE / ATTAQUE RELACHE CLAQUE (CONTREBAS: ARCHET) GLISSE / FORME DISTO OSC LARGEUR DETUNE
-                {{7, kRobotVoiceT, 22, 23}, {50, kVibDelayT, kTremT, kTremRateT}, {8, 9, 49, 51}, {24, kBassWidthT, 6, kUnisonT}},   // SPLIT: ROBOT VOIX ROBOT DEBUT FIN / VIBRATO RETARD VIB TREMOLO RYTHME TREMOLO / ATTAQUE RELACHE SCRATCH CHUTE HAUT / ENVERS VARIATION BEGAIE RALENTI
+                {{7, kRobotVoiceT, 22, 23}, {50, kVibDelayT, kTremT, kTremRateT}, {8, 9, 49, 51}, {24, kBassWidthT, 6, kUnisonT}},   // SPLIT: ROBOT VOIX ROBOT DEBUT FIN / VIBRATO RETARD VIB TREMOLO RYTHME TREMOLO / ATTAQUE RELACHE SCRATCH CHUTE HAUT / ENVERS VARIATION BEGAIE ACCELERE
                 {{34, 37, 36, 41}, {38, kVibDelayT, 6, 10}, {8, 9, 40, 39}, {kModT2, kModT2 + 1, kModT2 + 2, 35}},   // pad: BRILLANT RESONANCE SUB OCTAVE + / VIBRATO RETARD VIB VAGUE RYTHME VAGUE / ATTAQUE RELACHE PARTIELS (VIOLONCEL: ARCHET) DURETE / SOUFFLE VOYELLE EVOLUTION DETUNE
                 {{8, 39, 40, 41}, {50, 36, 6, 10}, {37, 9, 38, 34}, {kModT2, kModT2 + 1, kModT2 + 2, 35}},   // piano: BRILLANT INHARMONIE SUB OCTAVE + / VIBRATO TON TREMOLO RYTHME TREMOLO / ATTAQUE RELACHE DECLIN DURETE / MARTEAU CORPS TENUE DETUNE
                 {{kUnisonT, kUnisonGapT, 22, 23}, {24, kBassWidthT, kTremT, kTremRateT}, {8, 9, 49, 51}, {6, 10, 7, 11}},   // KEY: UNISSON ECART DEBUT FIN / ENVERS VARIATION TREMOLO RYTHME TREMOLO / ATTAQUE RELACHE SCRATCH GLISSE / GRAIN TAILLE NUAGE HAUT NUAGE (the granular four together, simon 23 Dec)
-                {{6, kRobotVoiceT, 22, 23}, {50, kVibDelayT, kTremT, kTremRateT}, {8, 9, 49, 51}, {24, 10, 7, 11}}};   // LOOPER: ROBOT VOIX ROBOT DEBUT FIN / VIBRATO RETARD VIB TREMOLO RYTHME TREMOLO / ATTAQUE RELACHE SCRATCH ARRET BANDE / ENVERS ENVELOPPE BEGAIE RALENTI
+                {{6, kRobotVoiceT, 22, 23}, {50, kVibDelayT, kTremT, kTremRateT}, {8, 9, 49, 51}, {24, 10, 7, 11}}};   // LOOPER: ROBOT VOIX ROBOT DEBUT FIN / VIBRATO RETARD VIB TREMOLO RYTHME TREMOLO / ATTAQUE RELACHE SCRATCH ARRET BANDE / ENVERS ENVELOPPE BEGAIE ACCELERE
             return tape_target(track_, kSynth[kind][bank][k]);
         }
         // PISTE (the mix is VALUE's, everywhere, simon)
@@ -1699,7 +1699,10 @@ public:
         if (melodic_slot(track) < 0) return false;
         return groove_.wah_sweep(track, k) || (groove_.chip(track) ? k == 7 : kind == kPiano && (k == kSoundSettings + 2 || k == 14));
     }
-    bool strip_over(int k) const { return k == Groove::kEchoFall && track_ != kVoice3; }   // (the LOOPER: VITESSE K7)
+    bool strip_over(int k) const { return (k == Groove::kEchoFall && track_ != kVoice3) || (k == Groove::kSplitSlow && track_ == kVoice); }   // (the LOOPER: VITESSE K7)
+    // SPLIT's and the LOOPER's ACCELERE (simon, 25 Dec): slower to the left, faster to the right, as every knob; kept the other
+    // way round, over 0 what was RALENTI.
+    bool rush_target(int t) const { return !song_owner() && ((track_ == kVoice && t == kUnisonT) || (track_ == kVoice3 && t == 11)); }
     int synth_shown(int track, int k, int v) const { return turned_over(track, k) ? Groove::unfold(v) : v; }
     // A setting turned by delta: its value as kept.
     int synth_moved(int track, int k, int v, int delta) const {
@@ -1927,7 +1930,7 @@ public:
         }
         if (t == kVibDelayT) return "RETARD VIB";
         if (is_voice(track_) && t == kStripT + Groove::kVoiceFrom) return track_ == kVoice ? "CHUTE HAUTEUR" : track_ == kVoice2 ? "GLISSE" : "ARRET BANDE";
-        if (track_ == kVoice && t == kUnisonT) return "RALENTI";
+        if (track_ == kVoice && t == kUnisonT) return "ACCELERE";
         if (is_voice(track_) && t == kBassWidthT) return "VARIATION";
         if (scratch_target(t)) return "SCRATCH";
         if (track_ == kVoice3 && (t == kTapeSpeedT || t == kTapeKeepT)) return t == kTapeKeepT ? "GARDE" : "VITESSE K7";
@@ -1997,7 +2000,7 @@ public:
         if (kit_k(t) >= 0) return kit_two_way(kit_k(t));
         if (length_target(t)) return true;
         if (t < 8) return effect_param(t % 4, t >= 4) == kPitch || wah_param(effect_param(t % 4, t >= 4));
-        if (t < 12) return groove_.wah_sweep(track_, t - 8);
+        if (t < 12) return groove_.wah_sweep(track_, t - 8) || rush_target(t);
         if (t == kEchoTime) return false;
         if (drum_k(t) >= 0) return Groove::kSynthMin[drum_k(t)] < 0;
         if (clock_target(t) || t == kSwingT || t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || far_target(t) || t == kStripT + Groove::kEchoFall || (t == kDuckT && track_ == kDrums) || split_fall(t) || scratch_target(t)) return true;
@@ -2011,7 +2014,7 @@ public:
         if (k < 0) return v;
         int lo, hi;
         target_range(t, &lo, &hi);
-        const int w = v + groove_.strip_now(track_, k);
+        const int own = groove_.strip_now(track_, k), w = v + (rush_target(t) ? -own : own);
         return w < lo ? lo : w > hi ? hi : w;
     }
     // One pad's own, over the track's (which may move meanwhile: the pads keep their distance, as the drums' and their kit).
@@ -2026,7 +2029,7 @@ public:
         } else want = was + delta * accel(kSoundMax);
         want = want < lo ? lo : want > hi ? hi : want;
         const bool playing = recording_ && song_clock_.running() && groove_.master_playhead() >= 0;
-        strip_value_turn(k, want - track_value(t) - (playing ? groove_.strip_now(track_, k) : groove_.strip_get(track_, k)), target_name(t));
+        strip_value_turn(k, (rush_target(t) ? -1 : 1) * (want - track_value(t)) - (playing ? groove_.strip_now(track_, k) : groove_.strip_get(track_, k)), target_name(t));
         if (shown_[0] == '$') return;                  // (AUTO EFFACEE stays)
         if (n) show_text(choice_long(t, want));
         else show_value(target_name(t), want, target_signed(t));
@@ -2037,7 +2040,7 @@ public:
         if (kit_target(t) >= 0) return groove_.kit_now(kit_target(t));
         if (kit_k(t) >= 0) return groove_.strip_now(kDrums, kit_k(t));
         if (t < 8) return value_now(selected_[track_], effect_param(t % 4, t >= 4));
-        if (t < 12) return melodic_here() ? synth_shown(track_, t - 8, groove_.synth_now(track_, 0, t - 8)) : is_voice(track_) ? groove_.voice_son(track_, t - 8) : groove_.sound(track_, t - 8);
+        if (t < 12) return melodic_here() ? synth_shown(track_, t - 8, groove_.synth_now(track_, 0, t - 8)) : is_voice(track_) ? (rush_target(t) ? -1 : 1) * groove_.voice_son(track_, t - 8) : groove_.sound(track_, t - 8);
         if (t < 16) return groove_.tone_now(track_, t - 12);
         if (t == kEchoTime) return song_value(kSongEcho);
         if (drum_k(t) >= 0) return groove_.synth_now(kDrums, selected_[kDrums], drum_k(t));
@@ -2145,8 +2148,9 @@ public:
                 }
                 return;
             }
-            groove_.set_sound(track_, t - 8, groove_.sound(track_, t - 8) + delta * accel(kSoundMax));
-            show_value(sound_name(track_, t - 8), groove_.sound(track_, t - 8), false);
+            const int way = rush_target(t) ? -1 : 1;
+            groove_.set_sound(track_, t - 8, groove_.sound(track_, t - 8) + way * delta * accel(kSoundMax));
+            show_value(sound_name(track_, t - 8), way * groove_.sound(track_, t - 8), way < 0);
         } else if (t < 16) {
             if (has_tones()) tone_turn(t - 12, delta * accel(127));
         } else if (drum_k(t) >= 0) {
@@ -2433,7 +2437,7 @@ public:
         if (kit_k(t) >= 0) { *hi = kit_far(kit_k(t)), *lo = kit_two_way(kit_k(t)) ? -*hi : 0; return; }
         if (tape_speed(t)) *lo = -Groove::kTapeFar, *hi = Groove::kTapeFar;   // (first: it takes ECHO FIN's place below)
         else if (t < 8) { const int p = effect_param(t % 4, t >= 4); *lo = groove_.param_min(track_, p), *hi = kParamMax[p]; if (length_target(t)) *hi = length_add_most(groove_.kind(track_)), *lo = -*hi; else if (p == kLength) *hi = length_most(groove_.kind(track_)); }
-        else if (t < 16) *hi = kSoundMax, *lo = t < 12 && groove_.wah_sweep(track_, t - 8) ? -kSoundMax : 0;
+        else if (t < 16) *hi = kSoundMax, *lo = t < 12 && (groove_.wah_sweep(track_, t - 8) || rush_target(t)) ? -kSoundMax : 0;
         else if (drum_k(t) >= 0) *lo = Groove::kSynthMin[drum_k(t)], *hi = Groove::kSynthMax[drum_k(t)];
         else if (t == kSwingT || t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || t == kStripT + Groove::kEchoFall || (t == kDuckT && track_ == kDrums) || split_fall(t) || scratch_target(t)) *lo = -64, *hi = 64;
         else if (far_target(t) || cut_target(t)) *lo = -kSoundMax, *hi = kSoundMax;
@@ -2668,7 +2672,7 @@ public:
     // An effect's own settings, side by side in one group: framed together, the others dim while the first is at 0 (they
     // do nothing yet), but where they are heard without it (the filter's four, WAH's, BITS').
     static constexpr const char *kFamilies[][4] = {
-        {"ECHO COMBIEN", "ECHO TOUS LES", "ECHO FORCE", nullptr}, {"ENVEL BEGAIE", "BEGAIE", "RALENTI", nullptr},
+        {"ECHO COMBIEN", "ECHO TOUS LES", "ECHO FORCE", nullptr}, {"ENVEL BEGAIE", "BEGAIE", "ACCELERE", nullptr},
         {"TREMOLO", "RYTHME TREMOLO", nullptr, nullptr}, {"UNISSON", "ECART", nullptr, nullptr}, {"ROBOT", "VOIX ROBOT", nullptr, nullptr},
         {"FLANGER", "TEMPS FLANG", nullptr, nullptr}, {"ANNEAU", "NOTE ANNEAU", nullptr, nullptr}, {"VIBRATO", "RETARD VIB", nullptr, nullptr}, {"WAH", "BALAYE", nullptr, nullptr}, {"LOGIQUE", "RAPPORT", nullptr, nullptr}, {"BITS", "ECHANT", nullptr, nullptr},
         {"PEIGNE", "NOTE PEIGNE", nullptr, nullptr}, {"FILTRE", "ENVELOPPE", "TYPE", "RESO"}};
@@ -2724,7 +2728,7 @@ public:
     static constexpr const char *kShapers[][3] = {
         {"VIBRATO", nullptr, "RETARD VIB"}, {"VAGUE", "RYTHME VAGUE", nullptr}, {"TREMOLO", "RYTHME TREMOLO", nullptr},
         {"FLANGER", "TEMPS FLANG", nullptr}, {"ANNEAU", "NOTE ANNEAU", nullptr}, {"REV TAILLE", "REV TON", nullptr}, {"PEIGNE", "NOTE PEIGNE", nullptr},
-        {"BEGAIE", "RALENTI", "ENVEL BEGAIE"}, {"ROBOT", "VOIX ROBOT", nullptr}, {"UNISSON", "ECART", nullptr},
+        {"BEGAIE", "ACCELERE", "ENVEL BEGAIE"}, {"ROBOT", "VOIX ROBOT", nullptr}, {"UNISSON", "ECART", nullptr},
         {"BITS", "ECHANT", nullptr}, {"CRUNCH SON", "ABIME", nullptr},
         {"GRAIN SON", "TAILLE GRAIN", nullptr}, {"NUAGE SON", "HAUT NUAGE", nullptr}, {"WAH", "BALAYE", nullptr}};
     int knob_named(int bank, const char *name) {
@@ -2786,7 +2790,13 @@ public:
             break;
         case kPicPump: v.c = v.a < 63, v.a = (v.a < 63 ? 63 - v.a : v.a - 63) * 127 / 64; break;   // (left: open under the kick only)
         case kPicComb: { const int at = target_value(t); v.a = at < 0 ? -at : at, v.c = at < 0; break; }   // (left: the odd harmonics alone)
-        case kPicStutter: case kPicCrunch: if (b < 0) v.b = 0; break;
+        case kPicStutter: {                            // (ACCELERE: closer and closer to the right; turned off its group, on a middling BEGAIE)
+            const bool self = same_text(name, "ACCELERE");
+            v.b = self ? 2 * (63 - v.a) : b < 0 ? 0 : 2 * (63 - v.b);
+            if (self || (v.a < 8 && v.b != 0)) v.a = 64;   // (heard with BEGAIE at 0 too)
+            break;
+        }
+        case kPicCrunch: if (b < 0) v.b = 0; break;
         default: break;
         }
         return v;

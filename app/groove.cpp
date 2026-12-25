@@ -3219,14 +3219,14 @@ EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, i
         to = to > whole ? whole : to < from + 240.0f ? from + 240.0f : to;
         shape.robot_hz = enaga::dsp::exp2(float(with(kPadVoice, strip_at(track, kRobotVoice, step < 0 ? master_head_ : step), -64, 64)) * (1.5f / 64.0f));   // VOIX ROBOT: above or below the sound's pitch
         robot = fx2;                                                        // ROBOT
-        const int slow = with(kPadSlow, voice_setting(track, kSplitSlow, step));
-        if (fx1 > 0.0f || slow > 0) {           // BEGAIE: its start over and over, as long as the slice lasts
+        const int slow = with(kPadSlow, voice_setting(track, kSplitSlow, step), -kSoundMax);
+        if (fx1 > 0.0f || slow != 0) {           // BEGAIE: its start over and over, as long as the slice lasts
             const float keep = enaga::dsp::clamp(units * 0.0625f, 0.0f, 1.0f);
             const float span = (to - from) * keep;
             const int cut = choice_of(cuts, kStutterChoices);   // a half to a 32nd of it
-            const float more = float(slow) * (5.0f / float(kSoundMax));                  // RALENTI: up to 5 halvings more at first, gone by the end (as the LOOPER's)
+            const float more = float(slow) * (5.0f / float(kSoundMax));                  // ACCELERE's left: up to 5 halvings more at first, gone by the end; right (under 0): none at first, all at the end (as the LOOPER's)
             slowed = {from, span, float(cut), more, span / enaga::dsp::semitones(semitones)};
-            to = from + span / enaga::dsp::exp2(float(cut) + more);
+            to = from + span / enaga::dsp::exp2(float(cut) + (more > 0.0f ? more : 0.0f));
             if (to - from < 480.0f) to = from + 480.0f;
             shape.loop = true;
             shape.seam = 0.003f;
@@ -3325,7 +3325,7 @@ EASYDAW_STEP_CODE void Groove::start_voice(int track, int row, float velocity, i
     voice_live_[slot] |= uint8_t(1u << pick);            // (mix_voice and update_loops look only at these)
     voices[pick].start(data, length_of, from, to, mode == kLoop ? loop_ratio : enaga::dsp::semitones(semitones),
                        velocity, float(value(track, row, kFilter, step)) * 0.01f, grain, cloud, reverse, robot, shape);
-    if (mode == kChop && (slowed.more > 0.0f || slowing_any_)) slowing_[pick] = slowed, slowing_any_ = true;
+    if (mode == kChop && (slowed.more != 0.0f || slowing_any_)) slowing_[pick] = slowed, slowing_any_ = true;
     if (mode == kLoop) voices[pick].set_brake(with(kPadFrom, voice_setting(track, kVoiceFrom, step)));   // ARRET BANDE
     if (mode == kChop) {                                 // CHUTE HAUT: up to two octaves off at the start, as the drums'
         const int fall = with(kPadFrom, voice_setting(track, kVoiceFrom, step), -64, 64);
@@ -3384,11 +3384,12 @@ void Groove::fine_span(int track, int row, int step, uint32_t length, float *fro
 void Groove::loop_settings(int row, int step, uint32_t length, LoopSettings *l, float progress, int turn) const {
     const int t = kVoice3;
     fine_span(t, row, step, length, &l->from, &l->to);
-    // BEGAIE: the loop's start over and over (a half down to a 32nd). RALENTI: up to 5 halvings more at first (almost a
-    // ring), gone as the note goes (progress 0 to 1: its length, or 2 s held).
+    // BEGAIE: the loop's start over and over (a half down to a 32nd). ACCELERE: up to 5 halvings more (almost a ring),
+    // coming as the note goes, or at first and gone as it goes (its left, kept over 0). progress 0 to 1: its length, or 2 s held.
     const int a = step < 0 ? kNoMovement : movement(t, row, kOwnA, step), b = step < 0 ? kNoMovement : movement(t, row, kOwnB, step);   // (LECTURE: the note's own)
     const int cut = turn >> 1 ? turn >> 1 : a == kNoMovement ? choice_of(pad_with(t, row, kPadStutter, step, value(t, row, kFx2, step)), kStutterChoices) : a;
-    const float more = float(pad_with(t, row, kPadSlow, step, voice_son(t, 3))) * (5.0f / float(kSoundMax)) * (progress < 1.0f ? 1.0f - progress : 0.0f);
+    const int slow = pad_with(t, row, kPadSlow, step, voice_son(t, 3), -kSoundMax);
+    const float gone = progress < 1.0f ? progress : 1.0f, more = float(slow) * (5.0f / float(kSoundMax)) * (slow > 0 ? 1.0f - gone : -gone);
     if (cut > 0 || more > 0.0f) {
         float span = (l->to - l->from) / enaga::dsp::exp2(float(cut) + more);
         if (span < 480.0f) span = 480.0f;
@@ -3422,20 +3423,20 @@ void Groove::loop_settings(int row, int step, uint32_t length, LoopSettings *l, 
     if (loop_hush_ >> row & 1u) l->level = kLoopUnheard;
 }
 
-// SPLIT's RALENTI: what goes round grows back, a stutter that slows down (every 4 blocks, each piece in its turn; none slowing: not
-// looked at).
+// SPLIT's ACCELERE: what goes round grows back, a stutter that slows down, or shrinks, one that speeds up (every 4 blocks, each
+// piece in its turn; none of them: not looked at).
 void Groove::slow_down() {
     const int slot = voice_slot(kVoice);
     slowing_turn_++;
     bool any = false;
     for (int v = 0; v < kVoicePlayers; v++) {
         Slowing &s = slowing_[v];
-        if (s.more <= 0.0f) continue;
+        if (s.more == 0.0f) continue;
         if (!(voice_live_[slot] & (1u << v)) || !voices_[slot][v].going()) { s.more = 0.0f; continue; }
         any = true;
         if (((v ^ slowing_turn_) & 3) != 0) continue;
-        const float left = 1.0f - float(voices_[slot][v].age()) / (s.frames > 1.0f ? s.frames : 1.0f);
-        const float size = s.span / enaga::dsp::exp2(s.cut + (left > 0.0f ? s.more * left : 0.0f));
+        const float at = float(voices_[slot][v].age()) / (s.frames > 1.0f ? s.frames : 1.0f), gone = at < 1.0f ? at : 1.0f;
+        const float size = s.span / enaga::dsp::exp2(s.cut + s.more * (s.more > 0.0f ? 1.0f - gone : -gone));
         voices_[slot][v].loop_to(s.from + (size < 480.0f ? 480.0f : size));
     }
     slowing_any_ = any;
@@ -3468,11 +3469,11 @@ void Groove::update_loops() {
     loops_turn_++;
     for (int v = 0; v < kVoicePolyphony; v++) {
         // (each loop's every other job, heard within 11 ms as the drums' (drum_now): 8 loops read 48 lines of the
-        // song's tables a block; RALENTI moves with the note's age: every block then)
+        // song's tables a block; ACCELERE moves with the note's age: every block then)
         if (!(voice_live_[slot] & (1u << v))) continue;
         SliceVoice &voice = voices_[slot][v];
         const int row = loop_row_[v];
-        if (row < 0 || row >= kRows || (((v ^ loops_turn_) & 1) != 0 && pad_with(kVoice3, row, kPadSlow, loop_step_[v], voice_son(kVoice3, 3)) == 0) || !voice.going()) continue;
+        if (row < 0 || row >= kRows || (((v ^ loops_turn_) & 1) != 0 && pad_with(kVoice3, row, kPadSlow, loop_step_[v], voice_son(kVoice3, 3), -kSoundMax) == 0) || !voice.going()) continue;
         const uint32_t length = loop_length_[row];
         if (length < 2) continue;
         LoopSettings l;
@@ -3536,7 +3537,7 @@ EASYDAW_SMALL_CODE void Groove::log_tape(uint32_t at, uint32_t frames) {
         if (!(tape_loops_ >> v & 1u) || row < 0 || !voices[v].going()) continue;
         const float whole = 1.0f / float(loop_length_[row] > 1 ? loop_length_[row] : 2u);
         if (voices[v].span() * whole > 0.6f) { now[row] = {voices[v].place() * whole, voices[v].a_frame() * whole}; continue; }
-        // Only a piece of it heard, over and over (BEGAIE, RALENTI): the tape goes on under it, so that what is sung over it is all there.
+        // Only a piece of it heard, over and over (BEGAIE, ACCELERE): the tape goes on under it, so that what is sung over it is all there.
         const float under = tape_at_ * tape_frames_ * whole, on = under - float(int(under));
         if (voices[v].a_frame() < 0.0f) now[row] = {1.0f - on, -tape_rate_ * whole};   // (ENVERS)
         else now[row] = {on, tape_rate_ * whole};
@@ -3929,7 +3930,7 @@ EASYDAW_SMALL_CODE void Groove::put_line(int l, int at, int v) {
     if (at < 0) return;
     if (at >= kParamLine) {
         const int p = at - kParamLine;
-        if (p >= kParamCount) v = v < 0 ? 0 : v;
+        if (p >= kParamCount) v = v < 0 && !(t == kVoice3 && p == kParamCount + 3) ? 0 : v;   // (the LOOPER's ACCELERE: both ways)
         else v = clamp_param(p, v, p == kLength || (t == kDrums && kit_move(p) < 0) ? -kSoundMax : param_min(t, p));
         if (was != at) song_params_++;
         if (song_v_[t][p] != v && t == kDrums) drum_stale_ = ~0u;
@@ -5619,7 +5620,7 @@ void Groove::render_bass(int track, float *mono, uint32_t n, uint32_t frames48) 
 // wavering: RYTHME TREMOLO from a slow drift at random, below 1 Hz, to a sine up to 40 Hz). At 24 kHz, m frames.
 void Groove::voice_motion(int track, int slot, float *half, uint32_t m) {
     const float inv = 1.0f / float(m);
-    const int uni = track == kVoice ? 0 : strip_now(track, kUnison);   // (SPLIT: RALENTI's place)
+    const int uni = track == kVoice ? 0 : strip_now(track, kUnison);   // (SPLIT: ACCELERE's place)
     float *st = unison_state_[slot];
     if (uni > 0 || st[0] > 0.0005f) {
         const float gap = float(strip_now(track, kUnisonGap)) * (1.0f / float(kSoundMax));
@@ -6963,7 +6964,7 @@ int Groove::sound(int track, int k) const {
 
 void Groove::set_sound(int track, int k, int v) {
     if (track < 0 || track >= kTrackCount || k < 0 || k >= kSoundSettings) return;
-    sound_[track][k] = int8_t(v < 0 && (k != 3 || melodic_slot(track) < 0) ? 0 : v < -kSoundMax ? -kSoundMax : v > kSoundMax ? kSoundMax : v);   // (k 3: the bass's BALAYE, both ways)
+    sound_[track][k] = int8_t(v < 0 && (k != 3 || (melodic_slot(track) < 0 && track != kVoice3)) ? 0 : v < -kSoundMax ? -kSoundMax : v > kSoundMax ? kSoundMax : v);   // (k 3: the bass's BALAYE, the LOOPER's ACCELERE, both ways)
 }
 
 // ---- ETIREMENT and TRANSPOSE: another sound in a recording's place (shapes.hpp) ----

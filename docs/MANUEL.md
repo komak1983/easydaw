@@ -171,7 +171,7 @@ Toucher encore le `TRK` de la piste ouvre ses menus, MIDI d'abord. Rien ici ne c
   - Batterie : rien de tenu, tout le kit varie ; **pad tenu**, ce son seulement, et aucun autre pad ne joue à sa place. Son `HASARD` change alors sa hauteur et son timbre d'un coup à l'autre. Les deux s'ajoutent (pas pour `HASARD`, où chacun fait son effet).
 - `HUMAIN` sur un piano ou une nappe : la même chose, avec ou sans arpège. Avec un arpège, passé la moitié du bouton, des accidents en plus : une note sautée, doublée, ou jouée à une autre octave.
 - `ECHO MIDI` (toutes les pistes sauf le LOOPER) rejoue les notes elles-mêmes (le délai, lui, répète le son) : `COMBIEN` de fois, `TOUS LES` combien de pas (de 1 à 16 ; à gauche de `1 PAS`, une partie de pas, pour un écho très serré : `1/2 P` à `1/16 P`, soit 8 millisecondes à 120) ; `FORCE` : chaque répétition est plus douce que la précédente. À 0, la baisse normale ; vers la gauche, l'écho s'éteint plus vite ; vers la droite, moins vite, et tout à droite elles restent aussi fortes que la note. L'écho passe après ce que tu joues : une répétition d'une note qui sonne encore se fait toujours entendre, celle d'une autre note seulement s'il reste de la place, et jamais à la place d'une vraie note.
-- Le LOOPER n'a pas de groupe C : `ENVERS`, `BEGAIE` et `RALENTI` d'une boucle sont dans `SYNTHESE`, groupe `D LECTURE`, sa vitesse suit `HAUTEURS` (une octave = deux fois plus vite). Pour une seule note : son `STEP` tenu, page `B LECTURE`.
+- Le LOOPER n'a pas de groupe C : `ENVERS`, `BEGAIE` et `ACCELERE` d'une boucle sont dans `SYNTHESE`, groupe `D LECTURE`, sa vitesse suit `HAUTEURS` (une octave = deux fois plus vite). Pour une seule note : son `STEP` tenu, page `B LECTURE`.
 - `CANAL OUT` (OFF, 1-16) : chaque note de la piste (séquence, pads, arpège, écho) part aussi en MIDI, par la prise MIDI et l'USB. `CANAL IN` (OFF, 1-16) : un clavier MIDI sur ce canal joue la piste comme ses pads, et s'enregistre avec `REC`. Batterie, SPLIT et LOOPER : les notes 36 à 43 (DO 1 à SOL 1) = les 8 pads ; les autres pistes jouent la note exacte reçue.
 - `HORLOGE OUT` et `HORLOGE IN` (de -50 à +50 ms) : pour caler EasyDAW avec une autre machine, à l'oreille. `HORLOGE OUT` : l'horloge envoyée part plus tôt (`+`) ou plus tard (`-`) que le son, pour une machine qui met du temps à répondre. `HORLOGE IN` : EasyDAW joue plus tôt (`+`) ou plus tard (`-`) que l'horloge qu'il suit. À 0, le son tombe sur l'horloge. Les mêmes sur toutes les pistes et tous les morceaux, gardés sur la carte.
 
@@ -222,15 +222,15 @@ Sur la batterie, il règle tout le kit, par-dessus les réglages de chaque son (
 | **A TIMBRE** | TIMBRE SON, DOSE BRUIT, VARIATION, FILTRE | COUPURE, RESONANCE, SUB, OCTAVE + | BRILLANT, INHARMONIE, SUB, OCTAVE + | BRILLANT, RESONANCE, SUB, OCTAVE + | ROBOT, VOIX ROBOT, DEBUT, FIN | UNISSON, ECART, DEBUT, FIN | ROBOT, VOIX ROBOT, DEBUT, FIN |
 | **B MOUVEMENT** | FLANGER, TEMPS FLANG, ANNEAU, NOTE ANNEAU | VIBRATO, SYNC, WAH, BALAYE | VIBRATO, TON, TREMOLO, RYTHME TREMOLO | VIBRATO, RETARD VIB, VAGUE, RYTHME VAGUE | VIBRATO, RETARD VIB, TREMOLO, RYTHME TREMOLO | ENVERS, VARIATION, TREMOLO, RYTHME TREMOLO | VIBRATO, RETARD VIB, TREMOLO, RYTHME TREMOLO |
 | **C ENVELOPPE** | ATTAQUE CLIC, CHUTE HAUTEUR, ENVELOPPE, TENUE | ATTAQUE, RELACHE, CLAQUE, GLISSE | ATTAQUE, RELACHE, DECLIN, DURETE | ATTAQUE, RELACHE, PARTIELS, DURETE | ATTAQUE, RELACHE, SCRATCH, CHUTE HAUTEUR | ATTAQUE, RELACHE, SCRATCH, GLISSE | ATTAQUE, RELACHE, SCRATCH, ARRET BANDE |
-| **D ONDE** (SPLIT, LOOPER : **LECTURE** ; KEY : **GRAIN**) | FORME, DISTO SON, CRUNCH SON, ABIME | FORME, DISTO OSC, LARGEUR ONDE, DETUNE | MARTEAU, CORPS, TENUE, DETUNE | SOUFFLE, VOYELLE, EVOLUTION, DETUNE | ENVERS, VARIATION, BEGAIE, RALENTI | GRAIN SON, TAILLE GRAIN, NUAGE SON, HAUT NUAGE | ENVERS, ENVEL BEGAIE, BEGAIE, RALENTI |
+| **D ONDE** (SPLIT, LOOPER : **LECTURE** ; KEY : **GRAIN**) | FORME, DISTO SON, CRUNCH SON, ABIME | FORME, DISTO OSC, LARGEUR ONDE, DETUNE | MARTEAU, CORPS, TENUE, DETUNE | SOUFFLE, VOYELLE, EVOLUTION, DETUNE | ENVERS, VARIATION, BEGAIE, ACCELERE | GRAIN SON, TAILLE GRAIN, NUAGE SON, HAUT NUAGE | ENVERS, ENVEL BEGAIE, BEGAIE, ACCELERE |
 
 #### Toute la piste, ou un seul pad
 
 - Sur `SPLIT`, `KEY` et `LOOPER`, **pad tenu** + bouton tourné = ce pad seulement ; rien de tenu = toute la piste (sauf `DEBUT` et `FIN` de `SPLIT` et du `LOOPER`, et `ENVERS` de `SPLIT` : le dernier pad touché, car chaque pad a son propre son). Chaque pad peut avoir ses propres :
   - sur les trois : `ENVERS`, `DEBUT`, `FIN`, `ATTAQUE` et `RELACHE` ;
-  - `SPLIT` : `ROBOT`, `VOIX ROBOT`, `CHUTE HAUTEUR`, `VARIATION`, `BEGAIE` et `RALENTI` ;
+  - `SPLIT` : `ROBOT`, `VOIX ROBOT`, `CHUTE HAUTEUR`, `VARIATION`, `BEGAIE` et `ACCELERE` ;
   - `KEY` : `GRAIN SON`, `TAILLE GRAIN`, `NUAGE SON`, `HAUT NUAGE`, `GLISSE` et `VARIATION` ;
-  - `LOOPER` : `ROBOT`, `VOIX ROBOT`, `ARRET BANDE`, `BEGAIE`, `ENVEL BEGAIE` et `RALENTI`.
+  - `LOOPER` : `ROBOT`, `VOIX ROBOT`, `ARRET BANDE`, `BEGAIE`, `ENVEL BEGAIE` et `ACCELERE`.
 - **Pad tenu**, le haut de l'écran dit ce que tu règles : le nom du pad (`FA 1`, `BOUT 3`, `BOUCLE 2`) et `CE PAD`, suivi des lettres des boutons qui règlent ce pad s'ils ne le font pas tous les quatre (`CE PAD: C, D`), ou le nom de la piste et `TOUTE LA PISTE`. Quand tu tournes ensuite le réglage de la piste, chaque pad garde son décalage. Pad tenu, garder le doigt sur le bouton lui rend le réglage de la piste.
 
 #### Batterie
@@ -279,7 +279,7 @@ Sur la batterie, il règle tout le kit, par-dessus les réglages de chaque son (
 - KEY : `UNISSON` = la même voix doublée, un peu décalée et désaccordée (un chœur, une nappe) ; `ECART` = de combien.
 - `VOIX ROBOT` : la hauteur du robot, plus grave à gauche du milieu, plus aiguë à droite.
 - `BEGAIE` : la part du son qui tourne en rond, `1/2` à `1/32`.
-- `RALENTI` (SPLIT, LOOPER) : le bégaiement part vite et ralentit ; à 0, il reste régulier.
+- `ACCELERE` (SPLIT, LOOPER) : 0 au milieu, le bégaiement reste régulier ; à droite, il part lentement et accélère, comme une balle qui rebondit ; à gauche, il part vite et ralentit.
 - `ARRET BANDE` (LOOPER) : quand la boucle est lâchée, elle ralentit et descend jusqu'à l'arrêt, comme un magnétophone qu'on éteint ; plus le bouton est tourné, plus c'est long.
 - `RELACHE` : `SPLIT`, le son continue après sa fin en s'éteignant (0 : il s'arrête net) ; `KEY` et `LOOPER`, le son lâché s'éteint doucement.
 

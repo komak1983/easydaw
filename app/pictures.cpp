@@ -18,7 +18,7 @@ const Named kNamed[] = {
     {"VIBRATO", kPicVibrato}, {"VAGUE", kPicVibrato}, {"TREMOLO", kPicTremolo}, {"OCTAVE", kPicOctave}, {"OCTAVE +", kPicOctave}, {"BITS", kPicCrush}, {"ECHANT", kPicCrunch}, {"FLOU", kPicBlur},
     {"ATTAQUE", kPicAttack}, {"RELACHE", kPicRelease}, {"REV TAILLE", kPicRoom}, {"DUB", kPicDub}, {"PEIGNE", kPicComb},
     {"BEGAIE", kPicStutter}, {"ROBOT", kPicRobot}, {"UNISSON", kPicUnison}, {"GRAIN SON", kPicGrain}, {"NUAGE SON", kPicCloud}, {"CHUTE HAUTEUR", kPicFall}, {"SCRATCH", kPicScratch}, {"ANNEAU", kPicRing},
-    {"FORME", kPicWave}, {"LARGEUR ONDE", kPicWave}, {"SYNC", kPicSync}, {"TENUE", kPicRelease}, {"ARRET BANDE", kPicFall}, {"RALENTI", kPicStutter}};
+    {"FORME", kPicWave}, {"LARGEUR ONDE", kPicWave}, {"SYNC", kPicSync}, {"TENUE", kPicRelease}, {"ARRET BANDE", kPicFall}, {"ACCELERE", kPicStutter}};
 
 // Sine, a turn = 256: -127 to 127.
 int wave(int turn) {
@@ -443,15 +443,15 @@ void draw_picture(enaga::Canvas &canvas, Picture pic, int x, int y, int w, int h
         for (int i = 0, n = 0; i < wide; i += c ? 2 * gap : gap, n += c ? 2 : 1) p.bar(i, 2, 2 + (high - 2) * a / 127 * 8 / (8 + n), p.ink);
         break;
     }
-    case kPicStutter: {                                // the same bit again and again (b: slowing down, c: how each fades, 64 even)
-        int i = 0, gap = a ? 4 + (127 - a) / 10 : wide;
+    case kPicStutter: {                                // the same bit again and again (b: slowing down, under 0 speeding up, c: how each fades, 64 even)
+        int i = 0, gap = a ? 4 + (127 - a) / 10 - (b < 0 ? b / 8 : 0) : wide;
         for (int n = 0; i < wide && n < 40; n++) {
             const int long_ = a ? most(2, gap * 2 / 3) : wide;
             for (int q = 0; q < long_; q++) {
                 const int up = c >= 64 ? high - (c - 64) * high * q / (64 * long_) : high - (64 - c) * high * (long_ - q) / (64 * long_);
                 p.bar(i + q, 1, most(1, up), p.ink);
             }
-            i += gap, gap += b / 24;
+            i += gap, gap = most(3, gap + b / 24);
         }
         break;
     }

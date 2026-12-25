@@ -171,7 +171,7 @@ Touching the track's `TRK` again opens its menus, MIDI first. Nothing here chang
   - Drums: nothing held, the whole kit varies; with a **pad held**, that sound only, and no other pad plays in its place. Its `RANDOM` then changes its pitch and its tone from one hit to the next. The two add up (except `RANDOM`, where each does its own).
 - `HUMAN` on a piano or pad sound: the same, with or without an arpeggio. With an arpeggio, past half way, accidents as well: a note skipped, doubled, or played in another octave.
 - `MIDI ECHO` (every track but the LOOPER) plays the notes themselves again (the delay repeats the sound): how many `TIMES`, `EVERY` how many steps (from 1 to 16; left of `1 STEP`, a part of a step, for a very tight echo: `1/2 P` to `1/16 P`, which is 8 milliseconds at 120); `VELO`: each repeat is softer than the one before. At 0, the normal fall; to the left the echo dies away faster; to the right, slower, and fully right they stay as loud as the note. The echo comes after what you play: a repeat of a note still sounding is always heard, another note's only if there is room, and never in place of a real note.
-- The LOOPER has no group C: a loop's `REVERSE`, `STUTTER` and `SLOWDOWN` are in the `SYNTH` menu, group `D PLAYBACK`, and its speed follows `PITCHES` (an octave = twice as fast). For a single note: its `STEP` held, `B PLAYBACK` page.
+- The LOOPER has no group C: a loop's `REVERSE`, `STUTTER` and `SPEED UP` are in the `SYNTH` menu, group `D PLAYBACK`, and its speed follows `PITCHES` (an octave = twice as fast). For a single note: its `STEP` held, `B PLAYBACK` page.
 - `CHAN OUT` (OFF, 1-16): each note of the track (sequence, pads, arpeggio, echo) is also sent over MIDI, through the MIDI socket and USB. `CHAN IN` (OFF, 1-16): a MIDI keyboard on that channel plays the track like its pads, and is recorded with `REC`. Drums, SPLIT and LOOPER: notes 36 to 43 (C1 to G1) = the 8 pads; the other tracks play the exact note received.
 - `CLOCK OUT` and `CLOCK IN` (from -50 to +50 ms): to line EasyDAW up with another machine, by ear. `CLOCK OUT`: the clock it sends leaves earlier (`+`) or later (`-`) than the sound, for a machine that is slow to respond. `CLOCK IN`: EasyDAW plays earlier (`+`) or later (`-`) than the clock it follows. At 0, the sound falls on the clock. The same for every track and every song, kept on the card.
 
@@ -222,15 +222,15 @@ On the drums, it sets the whole kit, over each sound's own settings (shown as `+
 | **A TIMBRE** | SND TIMBRE, NOISE MIX, VARIATION, FILTER | CUTOFF, RESONANCE, SUB, OCTAVE + | BRIGHT, INHARMONIC, SUB, OCTAVE + | BRIGHT, RESONANCE, SUB, OCTAVE + | ROBOT, ROBOT VOX, START, END | UNISON, SPREAD, START, END | ROBOT, ROBOT VOX, START, END |
 | **B MOTION** | FLANGER, FLANGE TIME, RING, RING NOTE | VIBRATO, SYNC, WAH, SWEEP | VIBRATO, TONE, TREMOLO, TREM RATE | VIBRATO, VIB DELAY, WAVE, WAVE RATE | VIBRATO, VIB DELAY, TREMOLO, TREM RATE | REVERSE, VARIATION, TREMOLO, TREM RATE | VIBRATO, VIB DELAY, TREMOLO, TREM RATE |
 | **C ENVELOPE** | CLICK ATTACK, PITCH DROP, ENVELOPE, SUSTAIN | ATTACK, RELEASE, SLAP, GLIDE | ATTACK, RELEASE, DECAY, HARDNESS | ATTACK, RELEASE, PARTIALS, HARDNESS | ATTACK, RELEASE, SCRATCH, PITCH DROP | ATTACK, RELEASE, SCRATCH, GLIDE | ATTACK, RELEASE, SCRATCH, TAPE STOP |
-| **D WAVE** (SPLIT, LOOPER: **PLAYBACK**; KEY: **GRAIN**) | SHAPE, SND DIST, SND CRUNCH, WRECK | SHAPE, OSC DIST, PULSE WIDTH, DETUNE | HAMMER, BODY, SUSTAIN, DETUNE | BREATH, VOWEL, EVOLVE, DETUNE | REVERSE, VARIATION, STUTTER, SLOWDOWN | GRAINS, GRAIN SIZE, CLOUD, CLOUD TUNE | REVERSE, STUT ENV, STUTTER, SLOWDOWN |
+| **D WAVE** (SPLIT, LOOPER: **PLAYBACK**; KEY: **GRAIN**) | SHAPE, SND DIST, SND CRUNCH, WRECK | SHAPE, OSC DIST, PULSE WIDTH, DETUNE | HAMMER, BODY, SUSTAIN, DETUNE | BREATH, VOWEL, EVOLVE, DETUNE | REVERSE, VARIATION, STUTTER, SPEED UP | GRAINS, GRAIN SIZE, CLOUD, CLOUD TUNE | REVERSE, STUT ENV, STUTTER, SPEED UP |
 
 #### The whole track, or a single pad
 
 - On `SPLIT`, `KEY` and `LOOPER`, a **pad held** + a knob turned = that pad only; nothing held = the whole track (except `START` and `END` on `SPLIT` and the `LOOPER`, and `REVERSE` on `SPLIT`: the last pad touched, because each pad has its own sound). Each pad can have its own:
   - on all three: `REVERSE`, `START`, `END`, `ATTACK` and `RELEASE`;
-  - `SPLIT`: `ROBOT`, `ROBOT VOX`, `PITCH DROP`, `VARIATION`, `STUTTER` and `SLOWDOWN`;
+  - `SPLIT`: `ROBOT`, `ROBOT VOX`, `PITCH DROP`, `VARIATION`, `STUTTER` and `SPEED UP`;
   - `KEY`: `GRAINS`, `GRAIN SIZE`, `CLOUD`, `CLOUD TUNE`, `GLIDE` and `VARIATION`;
-  - `LOOPER`: `ROBOT`, `ROBOT VOX`, `TAPE STOP`, `STUTTER`, `STUT ENV` and `SLOWDOWN`.
+  - `LOOPER`: `ROBOT`, `ROBOT VOX`, `TAPE STOP`, `STUTTER`, `STUT ENV` and `SPEED UP`.
 - With a **pad held**, the top of the screen says what you are setting: the pad's name (`F 1`, `PART 3`, `LOOP 2`) and `THIS PAD`, followed by the letters of the knobs that set this pad when not all four do (`THIS PAD: C, D`), or the track's name and `WHOLE TRACK`. When you then turn the track's setting, each pad keeps its offset. With the pad held, keeping a finger on the knob gives it the track's setting back.
 
 #### Drums
@@ -279,7 +279,7 @@ On the drums, it sets the whole kit, over each sound's own settings (shown as `+
 - KEY: `UNISON` = the same voice doubled, slightly late and out of tune (a choir, a pad); `SPREAD` = by how much.
 - `ROBOT VOX`: the robot's pitch, lower to the left of the middle, higher to the right.
 - `STUTTER`: the part of the sound that goes round, `1/2` to `1/32`.
-- `SLOWDOWN` (SPLIT, LOOPER): the stutter starts fast and slows down; at 0 it stays even.
+- `SPEED UP` (SPLIT, LOOPER): 0 in the middle, the stutter stays even; to the right, it starts slow and speeds up, like a bouncing ball; to the left, it starts fast and slows down.
 - `TAPE STOP` (LOOPER): when the loop is let go, it slows and sinks to a stop, like a tape machine switched off; the further the knob is turned, the longer it takes.
 - `RELEASE`: on `SPLIT`, the sound goes on past its end while fading (0: it stops dead); on `KEY` and `LOOPER`, a released sound fades out gently.
 

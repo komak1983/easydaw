@@ -1113,7 +1113,7 @@ public:
     static constexpr int kScratch = kArpSpeed;         // the voices' SCRATCH (C3, -64..64): the hand on the sound, 12 ms a unit; 0: let go
     static constexpr int kVoiceFrom = kBassOctave;      // SPLIT: CHUTE HAUT (C4, -64..64); KEY: GLISSE (C4); LOOPER: ARRET BANDE (C4)
     static constexpr int kVoiceVary = kBassWidth;       // SPLIT, KEY: VARIATION (D2)
-    static constexpr int kSplitSlow = kUnison;          // SPLIT: RALENTI (D4), as the LOOPER's; its UNISSON is KEY's only
+    static constexpr int kSplitSlow = kUnison;          // SPLIT: ACCELERE (D4), as the LOOPER's (kept the other way round: over 0 it slows down); its UNISSON is KEY's only
     // ANNEAU's note (NOTE ANNEAU, 0-127): the GAMME's notes over 5 octaves, as MIDI. As made, near the middle.
     static constexpr int kRingNoteStart = 64;
     static constexpr bool ring_note_lane(int l) { return l >= kRingLane && l < kKitLane && (l - kRingLane) % 2 == 1; }
@@ -1166,11 +1166,12 @@ public:
     static constexpr int chop_middle(int c) { return c < 0 ? -chop_middle(-c) : c == 0 ? 0 : 1 + ((c - 1) * kSoundMax + kSoundMax / 2) / (kChopChoices - 1); }
     // ENV FILTRE is two-way, -64 (each note closes the filter) to 64 (opens it); the others 0-127.
     // Both ways whole, -127 to 127: HACHE (left, off the beat), and the effects that work another way on the left (simon,
-    // 25 Dec): FLANGER (a track's, each drum's), POMPE (the drums' lane is PUNCH, -64 to 64).
+    // 25 Dec): FLANGER (a track's, each drum's), POMPE (the drums' lane is PUNCH, -64 to 64),
+    // SPLIT's ACCELERE.
     static constexpr bool strip_far(int l) {
         if (l < 0 || l >= kTrackCount * kStripSettings) return l >= kTrackCount * kStripSettings && l < kTrackCount * kStripSettings + kRows * 2 && (l - kTrackCount * kStripSettings) % 2 == 0;
         const int k = l % kStripSettings;
-        return k == kHache || k == kFlanger || (k == kDuck && l / kStripSettings != kDrums);
+        return k == kHache || k == kFlanger || (k == kDuck && l / kStripSettings != kDrums) || l == kVoice * kStripSettings + kSplitSlow;
     }
     static constexpr bool strip_two_way(int l) {   // (and the drums' PUNCH, on their POMPE's lane)
         return l < kTrackCount * kStripSettings && (l % kStripSettings == kFilterEnv || l % kStripSettings == kBend || l % kStripSettings == kEchoFall || l % kStripSettings == kRobotVoice || l == kDrums * kStripSettings + kDuck ||
@@ -2711,7 +2712,7 @@ private:
     uint32_t loop_stops_heard_[kRows] = {};          // (audio context)
     float loop_velocity_[kVoicePolyphony] = {};      // (audio context) each LOOPER player: its velocity (VOLUME aside)
     struct Slowing { float from = 0.0f, span = 0.0f, cut = 0.0f, more = 0.0f, frames = 1.0f; };
-    Slowing slowing_[kVoicePolyphony];                // (audio context) SPLIT's RALENTI: what goes round, how many more halvings at first (0: none), over how long
+    Slowing slowing_[kVoicePolyphony];                // (audio context) SPLIT's ACCELERE: what goes round, how many more halvings at first, or at the end (under 0), over how long (0: none)
     bool slowing_any_ = false;
     int slowing_turn_ = 0;
     void slow_down();

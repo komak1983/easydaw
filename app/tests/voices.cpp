@@ -244,17 +244,17 @@ int main() {
         for (size_t i = 0; i < 20000; i++) off = std::fmax(off, std::fabs(double(one[i]) - two[i]));
         t.check("VARIATION: no two hits the same", off > 0.01);
     }
-    // SPLIT: RALENTI, a stutter wide apart at the end; no click; nothing at 0.
+    // SPLIT: ACCELERE left, a stutter wide apart at the end; no click; nothing at 0.
     {
         Rig a(220.0f), b(220.0f), c(0, true), d(0, true);
         b.g.set_strip(kSplit, Groove::kSplitSlow, 127), c.g.set_param(kSplit, 0, kFx1, 60), d.g.set_param(kSplit, 0, kFx1, 60), d.g.set_strip(kSplit, Groove::kSplitSlow, 127);
         const Buffer x = played(a, kSplit, 1.8), y = played(b, kSplit, 1.8), p = played(c, kSplit, 1.8), q = played(d, kSplit, 1.8);
         const double own = jump(x, 2400, 80000), slow = jump(y, 2400, 80000);
-        std::snprintf(what, sizeof what, "RALENTI: no click (%.4f, %.4f without it)", slow, own);
+        std::snprintf(what, sizeof what, "ACCELERE left: no click (%.4f, %.4f without it)", slow, own);
         t.check(what, slow < own * 8.0 + 0.0004);
         double off = 0, with = 0;
         for (size_t i = 0; i < y.size(); i++) off = std::fmax(off, std::fabs(double(x[i]) - y[i])), with = std::fmax(with, std::fabs(double(p[i]) - q[i]));
-        t.check("RALENTI: heard, alone and with BEGAIE", off > 0.05 && with > 0.05);
+        t.check("ACCELERE left: heard, alone and with BEGAIE", off > 0.05 && with > 0.05);
     }
     // and it slows down: a short burst at the sound's start, the time between two of them longer and longer.
     {
@@ -272,8 +272,38 @@ int main() {
                 if (count > 0) last = double(i - at);
                 at = i, count++;
             } else if (std::fabs(x[i]) > 0.05 && i < at + 700 && i > at + 650) at = i - 650;
-        std::snprintf(what, sizeof what, "RALENTI: slows down (%d bursts, %.0f frames between the first two, %.0f the last)", count, first, last);
+        std::snprintf(what, sizeof what, "ACCELERE left: slows down (%d bursts, %.0f frames between the first two, %.0f the last)", count, first, last);
         t.check(what, count >= 4 && last > 2.0 * first);
+    }
+    // ACCELERE to the right (kept under 0): the same burst closer and closer, on SPLIT and on the LOOPER, the track's or the pad's
+    // own; and no click on a held tone.
+    for (int which = 0; which < 4; which++) {
+        const int track = which & 1 ? kLooper : kSplit;
+        const auto set = [&](Groove &g) {
+            if (which > 1) g.set_strip(track, Groove::kPadOwn + Groove::kPadSlow, -127);
+            else if (track == kSplit) g.set_strip(track, Groove::kSplitSlow, -127);
+            else g.set_sound(track, 3, -127);
+        };
+        Rig r(0.0f), a(220.0f), b(220.0f);
+        float *to = track == kSplit ? r.g.voice_frames(0) : r.g.loop_frames(0);
+        for (uint32_t i = 0; i < 400; i++) to[i] = 0.8f * std::sin(6.2831853f * float(i) / 40.0f);
+        set(r.g), set(b.g);
+        const Buffer x = played(r, track, 1.9), own = played(a, track, 1.8), fast = played(b, track, 1.8);
+        std::vector<size_t> at;                        // (each burst: heard after a silence of 6 ms)
+        size_t heard = 0;
+        for (size_t i = 0; i < x.size(); i++)
+            if (std::fabs(x[i]) > 0.05) {
+                if (at.empty() || i > heard + 300) at.push_back(i);
+                heard = i;
+            }
+        const double first = at.size() > 2 ? double(at[1] - at[0]) : 0, last = at.size() > 2 ? double(at.back() - at[at.size() - 2]) : 1e9;
+        std::snprintf(what, sizeof what, "ACCELERE %d: speeds up (%d bursts, %.0f frames between the first two, %.0f the last)", which, int(at.size()), first, last);
+        std::printf("  %s\n", what);
+        t.check(what, at.size() >= 6 && last < 0.35 * first);
+        const double j = jump(fast, 2400, 80000), dry = jump(own, 2400, 80000);
+        std::snprintf(what, sizeof what, "ACCELERE %d: no click (%.4f, %.4f without it)", which, j, dry);
+        std::printf("  %s\n", what);
+        t.check(what, j < dry * 8.0 + 0.0004);
     }
     // A pad's own over the track's (simon: a pad held, that sound only): each is heard on its pad, the other pad bit for bit as it was.
     {

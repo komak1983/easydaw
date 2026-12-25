@@ -956,7 +956,7 @@
             if (const int k = Groove::kit_move(p); k >= 0) kind = Groove::kKnobStrip, what = k; else kind = Groove::kKnobParam, what = p;
         } else if (kit_k(t) >= 0) kind = Groove::kKnobStrip, what = kit_k(t);
         else if (t < 8) kind = Groove::kKnobParam, what = effect_param(t % 4, t >= 4);
-        else if (t < 12) { if (is_voice(track_)) kind = Groove::kKnobVoice, what = t - 8; else if (track_ != kDrums) synth(t - 8); }
+        else if (t < 12) { if (is_voice(track_)) kind = Groove::kKnobVoice, what = t - 8, over = rush_target(t); else if (track_ != kDrums) synth(t - 8); }
         else if (t < 16) kind = Groove::kKnobTone, what = t - 12;
         else if (t < 20) kind = Groove::kKnobMix, what = t - 16;
         else if (drum_k(t) >= 0 || t < kModT) return false;

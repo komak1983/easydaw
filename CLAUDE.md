@@ -135,7 +135,7 @@ tests on the device; replies to them are short and in simple French.
   What a note carries (`on_notes`) stays the blocks'. `col_` holds what is heard, own loops and AMPLITUDE AUTO included (`dose_column`); code that reads a table on a step asks `special_` first (one byte), then `special()`, never inlined: the cache. Host test `loops`.
 - AMPLITUDE AUTO (VALUE on GLOBAL's line; `set_dose`, `closer`): each movement closes in on its own mean, never on the setting; over 100 % never past the ends recorded
   (simon). The middles are worked out in main context (`settle_some`), only when it isn't at 100. A lane just written is the hand's (`in_hand`).
-- The drums' FORME, TENUE (`kDrumBody`, `kKitBody`, `drum_body`), SPLIT's RALENTI (`kSplitSlow`), the LOOPER's ARRET BANDE (`kVoiceFrom`): at 0,
+- The drums' FORME, TENUE (`kDrumBody`, `kKitBody`, `drum_body`), SPLIT's ACCELERE (`kSplitSlow`, `rush_target`: kept the other way round), the LOOPER's ARRET BANDE (`kVoiceFrom`): at 0,
   bit for bit as without them.
 - SWING (`swing.hpp`, simon): -25 wide (the off beat late) to 25 tight (every other 16th), in the song as 25 to 75; placed at each beat's start, so a knob turned
   loses no step. The drums' own goes over it (`drum_swing`; MIDI A D): their notes wait or start from the step before, as DECALE (`drum_late`, `prefire`). Host test `swing`.

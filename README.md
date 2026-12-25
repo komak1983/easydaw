@@ -140,7 +140,7 @@ Everything we learned writing EasyDAW is on **one page: [docs/DEVELOPERS.md](doc
 - **The cache, not the arithmetic**: on this unit the limit is the processor's cache (256 KB for code and data). [What worked](docs/DEVELOPERS.md#the-one-thing-to-know-the-cache-is-the-bottleneck-not-the-arithmetic), and [keeping the sound's code in the fast block](docs/DEVELOPERS.md#keep-the-sounds-code-in-the-fast-block-check-it-after-every-change) (`tools/hot_check.py`, `tools/hot_text.txt`).
 - **TI's free compiler (cl6x)** for the audio loops: half the processor load, and GitHub downloads it on its own. [How to](docs/DEVELOPERS.md#loops-give-the-hot-ones-to-tis-compiler).
 - **Two chains**: the open track is computed at the last moment (responsive pads), the others ahead, in free time: [how](docs/DEVELOPERS.md#two-chains-the-track-played-by-hand-live-the-others-well-ahead).
-- **Computing the sound 4 blocks ahead** (5.3 ms) to absorb the peaks: [the buffer](docs/DEVELOPERS.md#absorbing-the-peaks-left-compute-the-sound-a-little-ahead-appaheadhpp).
+- **Computing the sound 6 blocks ahead** (8 ms) to absorb the peaks: [the buffer](docs/DEVELOPERS.md#absorbing-the-peaks-left-compute-the-sound-a-little-ahead-appaheadhpp).
 - **Drums, voices and basses at 24 kHz**: [half the work](docs/DEVELOPERS.md#half-the-rate-where-the-ear-allows-24-khz).
 - **The two small processors (PRUs)**: running effects on them, and what to know first: [the two chips](docs/DEVELOPERS.md#the-two-chips-effects-on-the-prus).
 - **A GCC compiler fault** that shifts a write, and the safeguard in the build: [the address bumped twice](docs/DEVELOPERS.md#a-compiler-fault-to-look-for-an-address-bumped-twice).

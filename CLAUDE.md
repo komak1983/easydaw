@@ -142,10 +142,10 @@ tests on the device; replies to them are short and in simple French.
   (`sin_flat`, `sin01_flat` in `fast.hpp`; the piano's strings two samples a turn). Values that only change at a hit are kept (`DrumVoice::keeps_`).
 - Settings code that runs every block is kept small: `EASYDAW_SMALL_CODE` (`mod_mix`, `bass_settings`), one out-of-line reader (`mod_now`)
   instead of a dozen inlined copies (8 KB less in the cache: 3 points on the worst block). `Groove::render` crashes GCC at `-Os`: leave it.
-- Jobs are 128 frames, two of Enaga's blocks (`kJobFrames`; `kRenderFrames` 256 is the most a track computes at once), 4 blocks ahead (5.3 ms), cut in `kJobParts` parts (`Groove::render_part`) that
-  `audio()` can spread over its calls. Whatever moves per block takes its length: `eased(k, frames)`; host tests `groove_long`, `ahead`.
+- Jobs are 256 frames, four of Enaga's blocks (`kJobFrames`; `kRenderFrames` 512 is the most a track computes at once), 6 blocks ahead (8 ms), cut in `kJobParts` parts (`Groove::render_part`) that
+  `audio()` can spread over its calls. Whatever moves per block takes its length: `eased(k, frames)`, and a time is never counted in jobs; host tests `groove_long`, `ahead`.
   No clicks up to 85 % sustained (emulator). The guard (`lean`) takes tails and the voices' FLOU only, never a held note.
-- Two chains (`docs/DEVELOPERS.md`): steps are sequenced 5 jobs before they are heard (`Groove::kLeadJobs`); a track neither open nor just played
+- Two chains (`docs/DEVELOPERS.md`): steps are sequenced 5 jobs (26.7 ms) before they are heard (`Groove::kLeadJobs`); a track neither open nor just played
   is computed four jobs in a row in free time (`Groove::work_ahead`; one that ducks up to POMPE, then `finish`), the open one (`set_live_track`) when due, its pads undelayed. A note goes through
   `start()`/`play_filed`, a track's per-job state through `compute(t, at, frames)`, an automation through `cols_`; host test `chains`.
 - The steps follow `song_clock_` (`app/lead.hpp`), ahead of Enaga's clock by the sound's delay, so that MIDI clock and SYNC meet the sound: start, stop and read

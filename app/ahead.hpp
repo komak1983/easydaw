@@ -1,17 +1,17 @@
-// EasyDAW: the sound computed a little ahead (simon, 21 Dec: "absorb the peaks with a light buffer"), and two of
-// Enaga's blocks at a time (simon, 22 Dec: "double the buffer, whatever happens").
+// EasyDAW: the sound computed a little ahead (simon, 21 Dec: "absorb the peaks with a light buffer"), and four of
+// Enaga's blocks at a time (simon, 22 Dec: "double the buffer, whatever happens"; doubled again on 24 Dec).
 //
 // Enaga plays two buffers of 64 frames (1.33 ms) in turn, and audio() has one block to fill the next. A heavy block
 // (a step's notes, the cache refilled) that takes longer is a click, even when the blocks around it are light.
 // So audio() doesn't compute the sound: it files its input (the clock's ticks, the microphone) into a job and plays what
-// was filed kAheadBlocks blocks earlier. A job is two of Enaga's blocks (kJobFrames, app/block.hpp: why). The main context
+// was filed kAheadBlocks blocks earlier. A job is four of Enaga's blocks (kJobFrames, app/block.hpp: why). The main context
 // computes the jobs as soon as they are filed whole (EasyDaw::render_pending, at the start of update() and draw()): from
-// then a job has three blocks to be ready, for the two blocks of sound it holds. The price: the sound comes out
-// kAheadBlocks x 1.33 ms later (5.3 ms), everything by the same amount, so the steps keep their timing.
+// then a job has three blocks to be ready: what is due each time (the open track, the mix) fits in them, the tracks behind are ahead (Groove::work_ahead). The price: the sound comes out
+// kAheadBlocks x 1.33 ms later (8 ms), everything by the same amount, so the steps keep their timing.
 //
 // If the main context is busy elsewhere as a job falls due (a frame drawn, the card, a song loaded), audio() computes
-// it itself, in parts (kJobParts: the notes, each track, the effects): a job lasts two blocks and can cost more than one,
-// so audio() begins it a call or two before it plays and goes on at the next call, never past its own block. The main
+// it itself, in parts (kJobParts: the notes, each track, the effects): a job lasts four blocks and can cost more than one,
+// so audio() begins it a few calls before it plays and goes on at the next call, never past its own block. The main
 // context may take the job up again where audio() left it. In one piece (tried first) every job of more than one
 // block, so any song above 50 %, played silent as soon as a frame took over two blocks. If it still isn't ready, or if
 // the main context is in the middle of a part, the block plays silent.
@@ -60,7 +60,7 @@ public:
         dropped_ = dropped_ + 1;
         return false;
     }
-    // audio(): this block's input, ticks and clock into the job being filled (its second block's ticks 64 frames on).
+    // audio(): this block's input, ticks and clock into the job being filled (each next block's ticks 64 frames on).
     void file(const float *in, const enaga::clock::Tick *ticks, uint32_t count, const enaga::clock::State &clock) {
         const uint32_t part = filed_ % kJobBlocks;
         AheadJob &job = jobs_[(filed_ / kJobBlocks) & (kAheadSlots - 1)];
@@ -152,7 +152,7 @@ public:
     void settle() { if (!rendering_) skip_past(); }
     // audio(), before each part: does it compute one, the main context away? began: when this audio() did.
     // The job this call plays: while it fits. The next one: when what is left of it is more than the calls before it
-    // plays can hold; always at the last of them (the main context has been away for two blocks).
+    // plays can hold; always at the last of them (the main context has been away since it was filed).
     bool must_render(uint32_t now) {
         if (rendering_ || !pending()) return false;
         const uint32_t spent = now - audio_at_;
@@ -206,8 +206,8 @@ public:
         if (due()) played_ = played_ + 1;
     }
 
-    // The costs of computing a job, per mille of the time of the sound it holds (over 1000 is no click: a job has
-    // 1500 to be ready).
+    // The costs of computing a job, per mille of the time of the sound it holds (over 1000 is no click by itself: the tracks behind are
+    // computed ahead).
     uint32_t load_average() const { return per_mille(smooth_ >> 7); }
     uint32_t load_peak() const { return per_mille(peak_); }
     uint32_t load_max(bool reset) {           // the highest since the last reset

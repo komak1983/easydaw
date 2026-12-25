@@ -390,7 +390,7 @@ Lâcher le `STEP` : fini. `CLR` pendant qu'on le tient efface les réglages du p
 ### Jouer avec d'autres machines
 
 - **EasyDAW mène** : dans les `SETTINGS` d'Enaga, `CLOCK OUT` sur `ON` (MIDI, prise ou USB) ; la prise SYNC envoie toujours (2 impulsions par temps), sauf si `SYNC OUT` est coupé.
-- **EasyDAW suit** : `CLOCK SRC` sur `MIDI` ou `SYNC`. C'est l'autre machine qui lance, arrête et donne le tempo : ici, `PLAY` et le tempo ne changent rien, et `STOP` arrête seulement l'enregistrement. La toute première note arrive environ 22 ms après l'autre machine, puis tout est calé.
+- **EasyDAW suit** : `CLOCK SRC` sur `MIDI` ou `SYNC`. C'est l'autre machine qui lance, arrête et donne le tempo : ici, `PLAY` et le tempo ne changent rien, et `STOP` arrête seulement l'enregistrement. La toute première note arrive environ 38 ms après l'autre machine, puis tout est calé.
 
 **Et ensuite** : la séquence joue le son, et le son passe dans les effets de sa piste, la couche 4.
 

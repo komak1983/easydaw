@@ -2966,6 +2966,18 @@ EASYDAW_STEP_CODE void Groove::start_key(int track, int row, int page, float vel
     velocity *= note_force(track, row, step, page);
     int voice = voice_for(m, code);
     const bool pad = kind(track) == kPad;
+    if (pad && !repeat_ && arp_gate_ <= 0) {
+        // One breath from note to note: the note goes on in the voice of the one before when that one, alone on its track, is over or
+        // about to be. Any note still held keeps its own voice, so a chord is never robbed.
+        int alone = -1, others = 0;
+        const int wind = kPadWinds[instrument_[track]];
+        for (int v = 0; v < kKeyVoices; v++)
+            if ((keys_live_[m] >> v & 1u) && winds_[m][v].singing() && !(hurried_[m] >> v & 1u)) alone = v, others++;
+        if (others == 1 && winds_[m][alone].model() == wind && (winds_[m][alone].ending() || (winds_[m][alone].can_link() && voice_note_[m][alone] == code))) {
+            winds_[m][alone].set_link(voice_note_[m][alone] == code ? WindVoice::kAgain : WindVoice::kSlur);
+            voice = alone, voice_note_[m][alone] = int8_t(code);
+        }
+    }
     bool pressed = false;
     // The budget, always (not only when the processor is already full: the guard that measures comes after the
     // fact, a peak has clicked by then): at most kMelodicBudget notes sounding on the three free tracks together
@@ -4167,6 +4179,22 @@ static bool up2(const float *__restrict in, float *__restrict out, uint32_t n, f
     return odd;
 }
 
+// The kit's and the voices' way from 24 kHz to 48: a filter that keeps the highs up2 took away (2.5 dB at 8 kHz, 5 at 12) and
+// mirrors some of them above 12 kHz (simon, by ear: air again). As up2 otherwise.
+static bool airy(Airy &k, const float *in, float *out, uint32_t n, bool owed) {
+    const uint32_t made = (n - (owed ? 1u : 0u) + 1) / 2;
+    float x[7 + kRenderFrames / 2 + 1], y[kRenderFrames + 2];
+    for (int i = 0; i < 7; i++) x[i] = k.in[i];
+    copy_sound(x + 7, in, int(made));
+    y[0] = k.owed;
+    const uint32_t at = owed ? 1 : 0;
+    easydaw_up2_noise(x, y + at, made);
+    if (made > 0) k.owed = y[at + 2 * made - 1];
+    copy_sound(out, y, int(n));
+    for (int i = 0; i < 7; i++) k.in[i] = x[made + uint32_t(i)];
+    return ((n - at) & 1u) != 0;
+}
+
 // A pad track's 24 kHz frames brought to 48, n out. The reeds, the cello, the organ (fine): by the long filter, then their
 // highs made again (simon, by ear: as at 48 kHz); the CHOEUR by up2, as before. From one to the other, faded over the range.
 void Groove::raise(int m, const float *in, float *out, uint32_t n, bool owed, bool fine) {
@@ -4759,7 +4787,8 @@ void Groove::mix_drums(float *left, float *right, uint32_t from, uint32_t n) {
     if (!ducking) kick_lp_ = kick_env_ = 0.0f;         // (nobody listening: from silence when a POMPE is turned up)
     drum_owed_ = ((n - (owed ? 1u : 0u)) & 1u) != 0;   // (up2's)
     if (!sounding && drums_tail_ == 0) {
-        for (int k = 0; k < 6; k++) drum_last_[k] = 0.0f;
+        for (int k = 0; k < 4; k++) drum_last_[k] = 0.0f;
+        kit_air_[0] = kit_air_[1] = {};
         if (ducking) follow_kick(nullptr, from, n);
         prof_[kDrums] = prof_[kDrums] + (cycles() - drums_from);
         return;
@@ -4785,7 +4814,7 @@ void Groove::mix_drums(float *left, float *right, uint32_t from, uint32_t n) {
         meter(kDrums, mono, m, l, r);
     }
     for (int k = 0; k < 2; k++) {
-        float *const last = drum_last_ + 2 + 2 * k;
+        float *const last = drum_last_ + 2 * k;
         if (!sent[k] && last[0] == 0.0f && last[1] == 0.0f) continue;
         for (int side = 0; side < 2; side++) {
             if (!sent[k]) enaga_clear(half[2 + 2 * k + side], int(m));
@@ -4806,8 +4835,8 @@ void Groove::mix_drums(float *left, float *right, uint32_t from, uint32_t n) {
             for (int side = 0; side < 2; side++) shape(kDrums, side, half[side], m, true, &kit, kFxCrush);
             strip_sound(kDrums, half[0], m, half[1], kFxMove | kFxFilter, true);
         }
-        up2(half[0], kit_l, n, &drum_last_[0], owed);
-        up2(half[1], kit_r, n, &drum_last_[1], owed);
+        airy(kit_air_[0], half[0], kit_l, n, owed);
+        airy(kit_air_[1], half[1], kit_r, n, owed);
         shape(kDrums, 0, kit_l, n, false, &kit, kFxDrive | kFxRadio);
         shape(kDrums, 1, kit_r, n, false, &kit, kFxDrive | kFxRadio);
         if (chop_choice(strip_now(kDrums, kHache)) != 0 || chopping(kDrums)) {   // HACHE: the same cut on both sides
@@ -5558,7 +5587,7 @@ void Groove::mix_voice(int track, uint32_t from, uint32_t n) {
     uint32_t &flou_tail = voice_blur_tail_[live_slot];
     if (any && flou > 0.0f) flou_tail = 4u * uint32_t(ENAGA_SAMPLE_RATE);
     if (!any && flou_tail == 0) {
-        voice_owed_ &= ~bit, voice_last_[live_slot] = 0.0f;
+        voice_owed_ &= ~bit, voice_air_[live_slot] = {};
         if (unison_used_[live_slot]) {                 // (silent: the unison's ring empty for the next notes)
             unison_used_[live_slot] = false;
             for (uint32_t i = 0; i < kUnisonRing; i++) unison_ring_[live_slot][i] = 0.0f;
@@ -5591,7 +5620,7 @@ void Groove::mix_voice(int track, uint32_t from, uint32_t n) {
         flou_now = flou;
     }
     track_fx_early(track, half, m, true);             // PISTE, as every track's (its order: track_fx), its first part at 24 kHz
-    voice_owed_ = up2(half, mono, n, &voice_last_[live_slot], owed != 0) ? voice_owed_ | bit : voice_owed_ & ~bit;
+    voice_owed_ = airy(voice_air_[live_slot], half, mono, n, owed != 0) ? voice_owed_ | bit : voice_owed_ & ~bit;
     track_fx_late(track, mono, n);
     const float send = float(value(track, 0, kEcho, played_step_[track][0])) * (1.0f / float(kEchoMax));
     float gl, gr;
@@ -6105,7 +6134,7 @@ bool Groove::rinse(int step) {
             for (int k = 0; k < kKeyVoices; k++) pads_[m][k].silence(), pianos_[m][k].silence(), winds_[m][k].silence();
         }
         for (int v = 0; v < kVoiceTracks; v++) {
-            voice_last_[v] = 0.0f;
+            voice_air_[v] = {};
             for (SliceVoice &x : voices_[v]) x.silence();
         }
         bass_owed_ = voice_owed_ = 0, drum_owed_ = false;

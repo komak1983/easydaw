@@ -141,7 +141,7 @@ int main() {
             if (how == 0) continue;
             const double j = jump(out[how], 2400, 110000), own = jump(out[0], 2400, 48000);
             std::snprintf(what, sizeof what, "%s, SCRATCH %d: no click (%.4f, %.4f without it)", kNames[v], how, j, own);
-            t.check(what, j < 0.0085);
+            t.check(what, j < 0.0112);                    // (0.0085 before airy: its highs 2.5 dB louder at 8 kHz)
         }
         t.check("SCRATCH, the hand still: silent", rms(slice(out[2], 36000, 48000)) < 0.002);
         if (track != kLooper) continue;
@@ -402,6 +402,37 @@ int main() {
             std::snprintf(what, sizeof what, "%s turned while held (%d): heard (%.3f), no click (%.4f, %.4f untouched)", name, way, after, j, own);
             t.check(what, before == 0.0 && after > 0.02 && j < own * 3.0 + 0.004);
         }
+    }
+    // One breath from note to note on the winds: a melody stays in one voice, a chord keeps all its notes.
+    for (int wind : {int(kPadSax), int(kPadClarinet), int(kPadOboe), int(kPadFlute)}) {
+        static Groove g;
+        static bool ready = g.init();
+        run(g, 0.3);
+        g.set_instrument(kPad, wind);
+        g.hit(kPad, 0, 100);
+        run(g, 0.4);
+        g.release(kPad, 0);
+        run(g, 0.005);
+        g.hit(kPad, 2, 100);
+        run(g, 0.03);
+        const int slurred = g.winds_singing(kPad);
+        run(g, 0.2);
+        g.hit(kPad, 4, 100);                           // (row 2 still held: a chord)
+        run(g, 0.2);
+        const int chord = g.winds_singing(kPad);
+        g.release(kPad, 2), g.release(kPad, 4);
+        run(g, 0.5);
+        g.hit(kPad, 0, 100);
+        run(g, 0.3);
+        g.release(kPad, 0);
+        run(g, 0.005);
+        for (int r : {1, 3, 5}) g.hit(kPad, r, 100);
+        run(g, 0.2);
+        const int three = g.winds_singing(kPad);
+        for (int r : {1, 3, 5}) g.release(kPad, r);
+        run(g, 0.5);
+        std::snprintf(what, sizeof what, "wind %d: a melody in one voice (%d), a chord whole (%d of 2, %d of 3 after a note)", wind, slurred, chord, three);
+        t.check(what, ready && slurred <= 1 && chord == 2 && three == 3);
     }
     return t.finish();
 }

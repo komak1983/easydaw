@@ -2272,3 +2272,12 @@ void easydaw_new_highs(const float *restrict x, float *restrict out, uint32_t n,
         r0 = r1, r1 = r;
     }
 }
+// For noises: a filter that lets through, on purpose, what lies above 12 kHz of the image (the highs mirrored: noise again,
+// with the sound's own envelope). 8 frames a phase. Flat to 11 kHz, 6 dB down at 14; nothing left of a low note's image at 24.
+void easydaw_up2_noise(const float *restrict x, float *restrict y, uint32_t made) {
+    for (uint32_t k = 0; k < made; k++) {
+        const float *restrict const c = x + k;
+        y[2 * k] = (0.023317f) * c[7] + (-0.051454f) * c[6] + (0.023027f) * c[5] + (0.156493f) * c[4] + (1.006950f) * c[3] + (-0.231771f) * c[2] + (0.097088f) * c[1] + (-0.023651f) * c[0];
+        y[2 * k + 1] = (-0.023651f) * c[7] + (0.097088f) * c[6] + (-0.231771f) * c[5] + (1.006950f) * c[4] + (0.156493f) * c[3] + (0.023027f) * c[2] + (-0.051454f) * c[1] + (0.023317f) * c[0];
+    }
+}

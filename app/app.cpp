@@ -795,7 +795,7 @@ public:
         }
         {   // (the tracks' on theirs; and all of them moving as recorded)
             Groove::Loops *const kept = reinterpret_cast<Groove::Loops *>(file_);
-            groove_.adopt_loops(load_bytes(kLoopsFile, kept, sizeof *kept) ? kept : nullptr);
+            groove_.adopt_loops(load_bytes(kLoopsFile, kept, sizeof *kept) || load_bytes(kLoopsFile, kept, Groove::kLoopsBefore) ? kept : nullptr);   // (or before the curves on their own)
             loops_serial_ = groove_.loops_serial();
             groove_.full_dose();
             amplitude_ = amplitude_back_ = 100;
@@ -976,13 +976,13 @@ public:
     }
     int master_now(int p) const {
         if (master_touch_[p].active) return master_touch_[p].value;   // (REC: the hand's, as heard; the step just begun has it a moment later)
-        const int head = groove_.master_step();
+        const int head = groove_.master_step(p);
         const int m = head >= 0 ? groove_.master_movement(p, head) : kNoMovement;
         return m != kNoMovement ? m : groove_.master(p);
     }
     void master_turn(int p, int delta) {
         if (kMasterMax[p] - kMasterMin[p] > 20 && !exact_turn_) delta *= accel(kMasterMax[p] - kMasterMin[p]);   // wide ranges: faster when turned fast
-        const int step = groove_.master_step();
+        const int step = groove_.master_step(p);
         if (recording_ && song_clock_.running() && step >= 0) {
             const int v = master_now(p) + delta;       // the hand first, not what plays
             groove_.record_master_movement(p, step, v);
@@ -1166,17 +1166,22 @@ public:
     // SON's 4 below: on the song's steps, as VOLUME and PAN (a STEP held: that step; REC playing: where it plays;
     // else the setting, its movements gone).
     // A STEP held as the automations count it (Groove::held_step); a movement, else the setting.
-    int held_at(int track, int row) const { return groove_.held_step(track, row, step_held_); }
-    int held_at(int track) const { return held_at(track, selected_[track]); }
+    // Each curve on its own loop may be elsewhere (Groove::lane_of, rec_lane): asked for that one.
+    int held_lane(int track, int lane) const { return groove_.held_step(track, selected_[track], step_held_, lane); }
+    int held_at(int track, int row, int p) const { return groove_.held_step(track, row, step_held_, groove_.param_lane(track, row, p)); }
+    int mix_lane(int t, int w) const { return groove_.lane_of(t, Groove::kLoopMix, w); }
+    int tone_lane(int t, int k) const { return groove_.lane_of(t, Groove::kLoopTone, k); }
+    int synth_lane(int t, int row, int k) const { return groove_.lane_of(t, Groove::kLoopSynth, row * 16 + k); }
+    int strip_lane(int t, int k) const { return groove_.lane_of(t, Groove::kLoopStrip, k); }
     static int or_set(int m, int setting) { return m != kNoMovement ? m : setting; }
     void tone_turn(int k, int delta) {
-        const int t = track_, step = groove_.rec_step(track_);
+        const int t = track_, lane = tone_lane(t, k), step = groove_.rec_lane(t, lane);
         if (step_held_ >= 0) {
             step_turned_ = true;
             if (groove_.stretch(t, selected_[t], id_bar(step_held_)) != kSteps) { show_text("PAS: 16 PAR MESURE"); return; }
-            const int m = groove_.tone_movement(t, k, held_at(t));
-            groove_.record_tone(t, k, held_at(t), (m != kNoMovement ? m : groove_.tone(t, k)) + delta);
-            show_value(kToneNames[k], groove_.tone_movement(t, k, held_at(t)), k == kToneComp);
+            const int m = groove_.tone_movement(t, k, held_lane(t, lane));
+            groove_.record_tone(t, k, held_lane(t, lane), (m != kNoMovement ? m : groove_.tone(t, k)) + delta);
+            show_value(kToneNames[k], groove_.tone_movement(t, k, held_lane(t, lane)), k == kToneComp);
             return;
         }
         if (recording_ && song_clock_.running() && step >= 0) {
@@ -1248,7 +1253,7 @@ public:
             turn(kDrumMix[which], delta, kSeul[which], which != kMixVolume);
             return;
         }
-        const int t = track_, step = groove_.rec_step(track_);
+        const int t = track_, lane = mix_lane(t, which), step = groove_.rec_lane(t, lane);
         if (step_held_ >= 0 && which == kMixVolume) {   // a STEP held, VOL: how loud its note is (its FORCE)
             if (scope()) { scope_turn(kVelocity, delta * accel(kParamMax[kVelocity])); return; }   // (LIGNE, MESURE: every note there)
             turn(kVelocity, delta, "FORCE", false);
@@ -1258,10 +1263,10 @@ public:
         if (step_held_ >= 0) {                     // a STEP held: on that step of the song (16 steps a bar only)
             step_turned_ = true;
             if (groove_.stretch(t, selected_[t], id_bar(step_held_)) != kSteps) { show_text("PAS: VA AU CRAYON"); return; }
-            const int m = groove_.mix_movement(t, which, held_at(t));
+            const int m = groove_.mix_movement(t, which, held_lane(t, lane));
             int v = (m != kNoMovement ? m : groove_.mix(t, which)) + delta;
             v = v < kMixMin[which] ? kMixMin[which] : v > kMixMax[which] ? kMixMax[which] : v;
-            groove_.record_mix(t, which, held_at(t), v);
+            groove_.record_mix(t, which, held_lane(t, lane), v);
             show_value(which == kMixVolume ? "VOLUME PISTE" : kMixNames[which], v, which != kMixVolume);
             return;
         }
@@ -1717,14 +1722,14 @@ public:
         return Groove::unfold(to < least ? least : to > kSoundMax ? kSoundMax : to);
     }
     void synth_turn(int track, int k, int delta, const char *name) {
-        const int row = track == kDrums ? selected_[kDrums] : 0, step = groove_.rec_step(track);
+        const int row = track == kDrums ? selected_[kDrums] : 0, lane = synth_lane(track, row, k), step = groove_.rec_lane(track, lane);
         const bool two = (track == kDrums && k == 1) || groove_.wah_sweep(track, k);
         if (step_held_ >= 0) {
             step_turned_ = true;
             if (groove_.stretch(track, selected_[track], id_bar(step_held_)) != kSteps) { show_text("PAS: 16 PAR MESURE"); return; }
-            const int m = groove_.synth_movement(track, row, k, held_at(track));
-            groove_.record_synth(track, row, k, held_at(track), synth_moved(track, k, m != kNoMovement ? m : groove_.synth_get(track, row, k), delta));
-            show_value(name, synth_shown(track, k, groove_.synth_movement(track, row, k, held_at(track))), two);
+            const int m = groove_.synth_movement(track, row, k, held_lane(track, lane));
+            groove_.record_synth(track, row, k, held_lane(track, lane), synth_moved(track, k, m != kNoMovement ? m : groove_.synth_get(track, row, k), delta));
+            show_value(name, synth_shown(track, k, groove_.synth_movement(track, row, k, held_lane(track, lane))), two);
             return;
         }
         if (recording_ && song_clock_.running() && step >= 0) {
@@ -1772,14 +1777,14 @@ public:
             return;
         }
         if (k == Groove::kHache) {                     // HACHE: OFF and 8 lengths each way, one notch each
-            const int m = step_held_ >= 0 ? groove_.strip_movement(track_, k, held_at(track_)) : kNoMovement;
+            const int m = step_held_ >= 0 ? groove_.strip_movement(track_, k, held_lane(track_, strip_lane(track_, k))) : kNoMovement;
             const int was = m != kNoMovement ? m : groove_.master_playhead() >= 0 && recording_ ? groove_.strip_now(track_, k) : groove_.strip_get(track_, k);
             const int most = Groove::kChopChoices - 1, c = (was < 0 ? -1 : 1) * Groove::chop_choice(was) + (delta > 0 ? 1 : delta < 0 ? -1 : 0);
             strip_value_turn(k, Groove::chop_middle(c < -most ? -most : c > most ? most : c) - was, name);
             return;
         }
         if (track_ == kDrums && Groove::ring_note(k)) {   // NOTE ANNEAU: the GAMME's next note, one notch each
-            const int m = step_held_ >= 0 ? groove_.strip_movement(track_, k, held_at(track_)) : kNoMovement;
+            const int m = step_held_ >= 0 ? groove_.strip_movement(track_, k, held_lane(track_, strip_lane(track_, k))) : kNoMovement;
             const int was = m != kNoMovement ? m : groove_.master_playhead() >= 0 && recording_ ? groove_.strip_now(track_, k) : groove_.strip_get(track_, k);
             const int dir = delta > 0 ? 1 : -1;
             int want = was;
@@ -1788,8 +1793,8 @@ public:
             return;
         }
         if (k == Groove::kEchoRepeats || k == Groove::kEchoSteps) {   // a few choices: one notch each (simon), not the whole knob
-            const int step = groove_.rec_step(track_);
-            const int m = step_held_ >= 0 ? groove_.strip_movement(track_, k, held_at(track_)) : kNoMovement;
+            const int step = groove_.rec_lane(track_, strip_lane(track_, k));
+            const int m = step_held_ >= 0 ? groove_.strip_movement(track_, k, held_lane(track_, strip_lane(track_, k))) : kNoMovement;
             const int was = m != kNoMovement ? m : step >= 0 && recording_ ? groove_.strip_now(track_, k) : groove_.strip_get(track_, k);
             const int dir = delta > 0 ? 1 : delta < 0 ? -1 : 0;
             int want;
@@ -1804,9 +1809,9 @@ public:
         }
         if (k != Groove::kLowCut) { strip_value_turn(k, strip_over(k) ? -delta : delta, name); return; }
         // TYPE FILTRE: 3 choices, one notch each, shown by name (each choice set at 0 64 127).
-        const int step = groove_.rec_step(track_);
+        const int step = groove_.rec_lane(track_, strip_lane(track_, k));
         auto now = [&]() {
-            const int m = step_held_ >= 0 ? groove_.strip_movement(track_, k, held_at(track_)) : kNoMovement;
+            const int m = step_held_ >= 0 ? groove_.strip_movement(track_, k, held_lane(track_, strip_lane(track_, k))) : kNoMovement;
             return m != kNoMovement ? m : step >= 0 && recording_ ? groove_.strip_now(track_, k) : groove_.strip_get(track_, k);
         };
         const int was = now(), pick = filter_type(was) + (delta > 0 ? 1 : delta < 0 ? -1 : 0), want = pick <= 0 ? 0 : pick == 1 ? 64 : 127;
@@ -1875,15 +1880,15 @@ public:
         show_text(text);
     }
     void strip_value_turn(int k, int delta, const char *name) {
-        const int step = groove_.rec_step(track_);
+        const int step = groove_.rec_lane(track_, strip_lane(track_, k));
         const bool hand = is_voice(track_) && k == Groove::kScratch;
         if (k == Groove::kBend) bend_track_ = track_, bend_at_ = now_;   // PITCH: let go, it springs back (bend_spring)
         if (hand && step_held_ < 0) scratch_track_ = track_, scratch_at_ = now_;   // (let go: scratch_let_go)
         if (step_held_ >= 0) {
             step_turned_ = true;
-            const int m = groove_.strip_movement(track_, k, held_at(track_));
-            groove_.record_strip(track_, k, held_at(track_), (m != kNoMovement ? m : groove_.strip_get(track_, k)) + delta);
-            strip_show(name, k, groove_.strip_movement(track_, k, held_at(track_)));
+            const int m = groove_.strip_movement(track_, k, held_lane(track_, strip_lane(track_, k)));
+            groove_.record_strip(track_, k, held_lane(track_, strip_lane(track_, k)), (m != kNoMovement ? m : groove_.strip_get(track_, k)) + delta);
+            strip_show(name, k, groove_.strip_movement(track_, k, held_lane(track_, strip_lane(track_, k))));
             return;
         }
         if (recording_ && song_clock_.running() && step >= 0) {
@@ -2008,7 +2013,7 @@ public:
         const int kit = kit_k(t);
         int was = target_value(t);
         if (step_held_ >= 0) {                         // (the step's own, or what it starts from)
-            const int m = groove_.synth_movement(kDrums, selected_[kDrums], 5, held_at(track_));
+            const int m = groove_.synth_movement(kDrums, selected_[kDrums], 5, held_lane(kDrums, synth_lane(kDrums, selected_[kDrums], 5)));
             was = m != kNoMovement ? m : groove_.synth_get(kDrums, selected_[kDrums], 5);
         }
         const int n = Groove::tension_notch(was) + delta;
@@ -6221,12 +6226,16 @@ public:
     // LEFT / RIGHT in GLOBAL (simon): how long the line's automations go round, a track's or GLOBAL's (a track's also by the block, as
     // made: BLOC), 1/2 to 16 bars; by half bars up to 4 (a bar and a half, and
     // they turn against the beat). A notch a length; nothing is lost on the way (a brush on stage: turned back, all is as it was).
-    void auto_turn(int delta) {
+    int halves_by(int now, int delta) const {
         static const int8_t kHalves[13] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 24, 32};
-        const int now = line_halves(), least = on_line() ? 0 : 1;
+        const int least = on_line() ? 0 : 1;
         int to = now;
         if (delta > 0) { for (int i = 12; i > 0; i--) if (kHalves[i] > now) to = kHalves[i]; }
         if (delta < 0) { for (int i = least; i < 13; i++) if (kHalves[i] < now) to = kHalves[i]; }
+        return to;
+    }
+    void auto_turn(int delta) {
+        const int now = line_halves(), to = halves_by(now, delta);
         if (to != now) {
             if (on_line()) groove_.set_track_halves(track_, to, [](void *app) { static_cast<EasyDaw *>(app)->render_pending(); }, this), clear_touches();
             else groove_.set_auto_halves(to);
@@ -6235,15 +6244,21 @@ public:
             for (int8_t &m : auto_next_) m = 0;
         }
         if (to == 0) { show_text("BOUCLE $  BLOC"); return; }   // (each block its own)
-        char text[22] = "BOUCLE $  ";              // ("$": the automations' sign, auto_mark)
-        const int n = 10 + auto_length(text + 10);
-        copy_bytes(text + n, to > 2 ? " MESURES" : " MESURE", to > 2 ? 9 : 8);
+        say_halves("BOUCLE $  ", to);                  // ("$": the automations' sign, auto_mark)
+    }
+    void say_halves(const char *what, int halves) {
+        char text[22];
+        int n = 0;
+        add_text(text, n, what);
+        n += halves_text(text + n, halves);
+        copy_bytes(text + n, halves > 2 ? " MESURES" : " MESURE", halves > 2 ? 9 : 8);
         show_text(text);
     }
     // Their length in bars: 1/2, 1, 1.5... How many letters.
     int line_halves() const { return on_line() ? groove_.track_halves(track_) : groove_.auto_halves(); }
-    int auto_length(char *out) const {
-        const int halves = line_halves(), bars = halves / 2;
+    int auto_length(char *out) const { return halves_text(out, line_halves()); }
+    static int halves_text(char *out, int halves) {
+        const int bars = halves / 2;
         int n = 0;
         if (halves == 1) out[n++] = '1', out[n++] = '/', out[n++] = '2';
         else {
@@ -6496,7 +6511,7 @@ public:
     // 60 ms), from 60 ms after the last turn. While recording, the way back is recorded too.
     void scratch_let_go() {                    // SCRATCH: the knob still for a quarter of a second, the hand is off: 0
         if (scratch_track_ < 0 || now_ - scratch_at_ < 250) return;
-        const int t = scratch_track_, step = groove_.rec_step(t);
+        const int t = scratch_track_, step = groove_.rec_lane(t, strip_lane(t, Groove::kScratch));
         scratch_track_ = -1;
         groove_.set_hand(-1);
         for (Lane &l : lanes_)
@@ -6512,7 +6527,7 @@ public:
         const uint32_t ms = now_ - bend_back_at_;
         if (ms < 15) return;
         bend_back_at_ = now_;
-        const int t = bend_track_, step = groove_.rec_step(t);
+        const int t = bend_track_, step = groove_.rec_lane(t, strip_lane(t, Groove::kBend));
         const bool rec = recording_ && song_clock_.running() && step >= 0;
         // While recording, the hand's own lane comes back, and is what is kept on the next steps: the two each wrote
         // their value (the one held, the one coming back) and the pitch jumped up again at every step.
@@ -7195,7 +7210,7 @@ public:
                     if (bar * kSteps < groove_.length(track_, chosen_row) &&
                         (!note_param(p) || !groove_.paged(track_) || groove_.note_on(track_, chosen_row, first + step, shown_page())) &&
                         (note_param(p) ? groove_.note_movement(track_, chosen_row, p, first + step, shown_page())
-                                       : groove_.movement(track_, chosen_row, p, groove_.held_step(track_, chosen_row, first + step))) != kNoMovement) {
+                                       : groove_.movement(track_, chosen_row, p, groove_.held_step(track_, chosen_row, first + step, groove_.param_lane(track_, chosen_row, p)))) != kNoMovement) {
                         const int x = step * 128 / per_bar, w = (step + 1) * 128 / per_bar - x;
                         if (groove_.paged(track_)) canvas.rect(x + w / 2 - 1, 100, 2, 2, 12);   // (a dot: a line says another octave)
                         else canvas.rect(x + (w > 3 ? 1 : 0), 100, w > 3 ? w - 2 : w, 2, 12);
@@ -7700,7 +7715,7 @@ private:
                 if (t.all || r != t.row) continue;   // (the whole kit: each drum on its own step, as it comes)
                 const int at = groove_.playhead(t.track, r), to = at + 1 < groove_.length(t.track, r) ? at + 1 : 0;
                 if (const int own = groove_.rec_step(t.track, r, p); own >= Groove::kExact) {
-                    const int next_own = groove_.rec_next(t.track, own);
+                    const int next_own = groove_.rec_next(t.track, own, groove_.param_lane(t.track, r, p));
                     if (goes_on(t, own, next_own)) record_touch(t, r, p, next_own);
                 }
                 else if (at >= 0 && goes_on(t, at, to)) record_touch(t, r, p, to);
@@ -7711,13 +7726,13 @@ private:
             Touch &t = mix_touch_[w];
             if (!t.active || t.ahead || t.steps_left <= 1) continue;
             t.ahead = true;
-            const int at = groove_.rec_step(t.track), to = at < Groove::kExact ? next : groove_.rec_next(t.track, at);
+            const int lane = mix_lane(t.track, w), at = groove_.rec_lane(t.track, lane), to = at < Groove::kExact ? next : groove_.rec_next(t.track, at, lane);
             if (goes_on(t, at, to)) record_touched_mix(t, w, to);
         }
         for (Lane &l : lanes_) {
             if (!l.active || l.ahead || l.steps_left <= 1) continue;
             l.ahead = true;
-            const int at = groove_.rec_step(l.track), to = at < Groove::kExact ? next : groove_.rec_next(l.track, at);
+            const int lane = lane_number(l), at = groove_.rec_lane(l.track, lane), to = at < Groove::kExact ? next : groove_.rec_next(l.track, at, lane);
             if (goes_on(l, at, to)) record_lane(l, to);
         }
     }
@@ -7729,6 +7744,7 @@ private:
         if (t.back.on) t.back.add(step, 0, groove_.mix_movement(t.track, w, step));
         groove_.record_mix(t.track, w, step, t.value);
     }
+    int lane_number(const Lane &l) const { return l.kind == kLaneSynth ? synth_lane(l.track, l.row, l.k) : l.kind == kLaneStrip ? strip_lane(l.track, l.k) : tone_lane(l.track, l.k); }
     int lane_movement(const Lane &l, int step) const {
         return l.kind == kLaneSynth ? groove_.synth_movement(l.track, l.row, l.k, step) :
                l.kind == kLaneStrip ? groove_.strip_movement(l.track, l.k, step) : groove_.tone_movement(l.track, l.k, step);
@@ -7783,7 +7799,7 @@ private:
         for (int w = 0; w < kMixCount; w++) {            // a track's mix, on the song's steps
             Touch &t = mix_touch_[w];
             if (!t.active) continue;
-            const int step = groove_.rec_step(t.track);
+            const int step = groove_.rec_lane(t.track, mix_lane(t.track, w));
             if (watch_back(t, rec, [&](const Back::Was &b) {
                     if (b.value == kNoMovement) groove_.clear_mix_movement(t.track, w, b.step);
                     else groove_.record_mix(t.track, w, b.step, b.value);
@@ -7798,7 +7814,7 @@ private:
         }
         for (Lane &l : lanes_) {                         // the synthesis, the strip, the colours, on the song's steps
             if (!l.active) continue;
-            const int step = groove_.rec_step(l.track);
+            const int step = groove_.rec_lane(l.track, lane_number(l));
             if (watch_back(l, rec, [&](const Back::Was &b) {
                     if (b.value == kNoMovement) { clear_lane(l, b.step); return; }
                     l.value = b.value;
@@ -7815,7 +7831,7 @@ private:
         for (int p = 0; p < kMasterAll; p++) {           // the global effects, on the song's steps
             Touch &t = master_touch_[p];
             if (!t.active) continue;
-            const int step = groove_.master_step();
+            const int step = groove_.master_step(p);
             if (watch_back(t, rec, [&](const Back::Was &b) {
                     if (b.value == kNoMovement) groove_.clear_master_movement(p, b.step);
                     else groove_.record_master_movement(p, b.step, b.value);
@@ -8387,7 +8403,7 @@ private:
             "PAD BATT.: SON PAD", "IMPORTER UN KIT:", "  SOUS LA LISTE, OK", "  WAV DE LA CARTE", "  OK: KIT OU UN SON", "  CLR: RETOUR", "CLR: OTER TES SONS", "CLR=PISTE PAR DEFAUT", "SOUS ECRAN &: SON", "  A VOLUME  B DEBUT", "  C FIN  D HAUTEUR", "SOUS ECRAN &:ETIRER", "  A ETIREMENT", "  B TRANSPOSE", "  C MODE", "  {} CALE AU TEMPS", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kTrackVoiceH[] = {"CRAYON: LE SON", "LOOPER: LES 8 BOUCLES", "  HAUT/BAS: CHOISIR", "  OK: SES REGLAGES", "  CLR: L'EFFACER", "PAD: SON + REGLAGES", "A VOLUME  B DEBUT",
             "C FIN  D HAUTEUR", "A-D=DEFAUT", "CLR*DERNIER BOUTON", "CLR=PISTE PAR DEFAUT", "CLR TENU + BOUTON:", "  ENLEVE SON $", "  + PAD: LE SIEN", "ENVERS: SYNTHESE, D", "SPLIT: {} UNE COUPE", "REC: ENREGISTRER", "SOUS ECRAN &:ETIRER", "  A ETIREMENT", "  B TRANSPOSE", "  C MODE", "  {} CALE AU TEMPS", "  D SUIT TEMPO", "  (LOOPER, WAV)", "K7: CASSETTE (LOOPER)", "  PAD TENU: ENREGISTRE", "  A MODE  B MESURES", "  C GARDE  D VITESSE", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
-        static const char *const kAutosH[] = {"AUTOMATIONS", "F7=OUVRE, F7*FERME", "8 LIGNES: 7 PISTES", "  ET GLOBAL", "HAUT/BAS: LIGNE", "TRK: SA LIGNE =SOLO", "{}: BOUCLE DES $", "  1/2 A 16 MESURES", "VALUE:", "  AMPLITUDE DES $", "  0 A 150%,*COUPE", "OK: SES REGLAGES", "  HAUT/BAS: UN PAR UN", "  REC+PLAY, VALUE:", "  REDESSINE SON $", "  OK: RETOUR", "REC+PLAY, A-D:", "  EN ENREGISTRER",
+        static const char *const kAutosH[] = {"AUTOMATIONS", "F7=OUVRE, F7*FERME", "8 LIGNES: 7 PISTES", "  ET GLOBAL", "HAUT/BAS: LIGNE", "TRK: SA LIGNE =SOLO", "{}: BOUCLE DES $", "  1/2 A 16 MESURES", "VALUE:", "  AMPLITUDE DES $", "  0 A 150%,*COUPE", "OK: SES REGLAGES", "  HAUT/BAS: UN PAR UN", "  {}: SA BOUCLE SEULE", "  REC+PLAY, VALUE:", "  REDESSINE SON $", "  OK: RETOUR", "REC+PLAY, A-D:", "  EN ENREGISTRER",
             "CLR*CE QUI EST CHOISI", "CLR=TOUT L'ECRAN", "FUNC+CLR: ANNULER", nullptr};
         static const char *const kOverH[] = {"GLOBAL (F7)", "F7=AUTOMATIONS", "TRK*MUET =SOLO", "POINT: REGLAGE CHANGE", "(LES PADS JOUENT)", "A-D*GROUPES", "  DU MORCEAU", "  OK: SORTIE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", "SOUS ECRAN &:BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
             "FUNC+BAS: COLLE BLOC", "HAUT/BAS: LIGNE", "  PISTE OU GLOBAL", "  A-D ET VALUE: SIENS", "{}: BOUCLE DES $", "  1/2 A 16 MESURES", "LIGNE GLOBAL, VALUE:", "  AMPLITUDE DES $", "  0 A 150%,*COUPE", "C, GAMME PERSO: PIANO", "  PAD+HAUT/BAS, OCT.", "CLR*DERNIER BOUTON", "CLR=LES 4", "CLR TENU + BOUTON:", "  ENLEVE SON $", nullptr};
@@ -9125,7 +9141,7 @@ private:
             ask(kAskScope);
             return;
         }
-        const int row = selected_[track_], at = held_at(track_, row);
+        const int row = selected_[track_];
         if (mode_ == kTrack) {
             const int four = pencil_synth() && bank_ < 0 ? 0 : four_shown();
             if (four < 0 || four == kShapeFour || four == kTapeFour) { show_text("RIEN A EFFACER"); return; }
@@ -9147,7 +9163,7 @@ private:
                 groove_.set_nudge(track_, row, step_held_, 0);
                 if (!voice) step_param_off(kLength), step_param_off(kVelocity);
             } else if (voice) {
-                groove_.clear_movement(track_, row, kOwnA, at), groove_.clear_movement(track_, row, kOwnB, at);
+                groove_.clear_movement(track_, row, kOwnA, held_at(track_, row, kOwnA)), groove_.clear_movement(track_, row, kOwnB, held_at(track_, row, kOwnB));
                 if (track_ == kVoice3) step_param_off(kPitch);   // (its VITESSE)
             }
         });
@@ -9155,20 +9171,20 @@ private:
     void step_param_off(int p) {                     // the STEP held, the line chosen: nothing of its own there
         const int row = selected_[track_];
         if (note_param(p)) groove_.record_note(track_, row, p, step_held_, shown_page(), kNoMovement);
-        else groove_.clear_movement(track_, row, p, held_at(track_, row));
+        else groove_.clear_movement(track_, row, p, held_at(track_, row, p));
     }
     void step_target_off(int t) {
         if (t < 0 || t == kEchoTime || clock_target(t)) return;
-        const int at = held_at(track_), row = track_ == kDrums ? selected_[kDrums] : 0;
-        const auto synth = [&](int k) { if (track_ == kDrums || melodic_here()) groove_.clear_synth_movement(track_, row, k, at); };
+        const int row = track_ == kDrums ? selected_[kDrums] : 0;
+        const auto synth = [&](int k) { if (track_ == kDrums || melodic_here()) groove_.clear_synth_movement(track_, row, k, held_lane(track_, synth_lane(track_, row, k))); };
         if (t < 8) step_param_off(effect_param(t % 4, t >= 4));
         else if (t < 12) synth(t - 8);
-        else if (t < 16) { if (has_tones()) groove_.clear_tone_movement(track_, t - 12, at); }
-        else if (t < 20) { if (one_drum()) step_param_off(kDrumMixOf[t - 16]); else groove_.clear_mix_movement(track_, t - 16, at); }
+        else if (t < 16) { if (has_tones()) groove_.clear_tone_movement(track_, t - 12, held_lane(track_, tone_lane(track_, t - 12))); }
+        else if (t < 20) { if (one_drum()) step_param_off(kDrumMixOf[t - 16]); else groove_.clear_mix_movement(track_, t - 16, held_lane(track_, mix_lane(track_, t - 16))); }
         else if (drum_k(t) >= 0) synth(drum_k(t));
         else if (t < 25) step_param_off(kStepParams[t - 20]);
         else if (mod2_target(t)) synth(t - kModT2 + 12);
-        else if (t >= kStripT) groove_.clear_strip_movement(track_, strip_k(t), at);
+        else if (t >= kStripT) groove_.clear_strip_movement(track_, strip_k(t), held_lane(track_, strip_lane(track_, strip_k(t))));
         else if (t >= kModT) synth(t - kModT);
     }
 
@@ -9200,7 +9216,7 @@ private:
     bool all_pads() const { return mode_ == kTrack && track_page_ == 3 && is_voice(track_) && drum_one_ < 0 && pad_held_row() < 0; }
     // A setting's value now: its movement on the step playing (while it plays), else the setting.
     int held_move(int row, int p) const {        // the STEP held's own: a note's, on the octave page shown
-        return note_param(p) ? groove_.note_movement(track_, row, p, step_held_, shown_page()) : groove_.movement(track_, row, p, held_at(track_, row));
+        return note_param(p) ? groove_.note_movement(track_, row, p, step_held_, shown_page()) : groove_.movement(track_, row, p, held_at(track_, row, p));
     }
     int value_now(int row, int p) const {
         if (step_held_ >= 0) {                   // a STEP held: that step's (a note's own pitch: over HAUTEUR)
@@ -9258,13 +9274,13 @@ private:
     int shown(int p, int v) const { return roll_count(p) ? hits_of(v) : steps_count(p) ? steps_of(v) : v; }
     void turn(int p, int delta, const char *name, bool sign) {
         if (roll_count(p)) {          // by one hit
-            const int m = groove_.movement(track_, selected_[track_], p, step_held_ >= 0 ? held_at(track_, selected_[track_]) : 0);
+            const int m = groove_.movement(track_, selected_[track_], p, step_held_ >= 0 ? held_at(track_, selected_[track_], p) : 0);
             const int cur = step_held_ >= 0 && m != kNoMovement ? m : groove_.param(track_, selected_[track_], p);
             int h = hits_of(cur) + (delta > 0 ? 1 : -1);
             h = h < 1 ? 1 : h > 8 ? 8 : h;
             delta = roll_value(h, roll_rush(cur)) - cur;   // (its ACCELERE kept)
         } else if (steps_count(p)) {  // by one step
-            const int m = groove_.movement(track_, selected_[track_], p, step_held_ >= 0 ? held_at(track_, selected_[track_]) : 0);
+            const int m = groove_.movement(track_, selected_[track_], p, step_held_ >= 0 ? held_at(track_, selected_[track_], p) : 0);
             const int cur = step_held_ >= 0 && m != kNoMovement ? m : groove_.param(track_, selected_[track_], p);
             int s = steps_of(cur) + (delta > 0 ? 1 : -1);
             s = s < 1 ? 1 : s > 16 ? 16 : s;
@@ -9274,7 +9290,7 @@ private:
         } else if (kParamMax[p] - kParamMin[p] > 20 && !exact_turn_) delta *= accel(kParamMax[p] - kParamMin[p]);   // wide ranges: faster when turned fast
         const int row = selected_[track_], step = groove_.rec_step(track_, row, p);
         if (step_held_ >= 0) {                   // a STEP held: that step's setting, as a movement on it
-            const int own = held_move(row, p), m = own == kNoMovement || (groove_.own_loop(track_) && !note_param(p)) ? own : groove_.step_value(track_, row, p, step_held_, shown_page());
+            const int own = held_move(row, p), m = own == kNoMovement || (held_at(track_, row, p) >= Groove::kExact && !note_param(p)) ? own : groove_.step_value(track_, row, p, step_held_, shown_page());
             int v = p == kLength ? step_length(groove_.step_value(track_, row, p, step_held_, shown_page()), delta) :
                     (p == kPitch ? value_now(row, p) : m != kNoMovement ? m : groove_.param(track_, row, p)) + delta;   // (HAUTEUR: the note's own, over the track's)
             const int lowest = p == kLength ? 1 : param_floor(p);
@@ -9283,7 +9299,7 @@ private:
             for (int r = 0; r < kRows; r++)
                 if (turns_row(r, p)) {
                     if (note_param(p)) groove_.record_note(track_, r, p, step_held_, shown_page(), v);
-                    else groove_.record_movement(track_, r, p, held_at(track_, r), v);
+                    else groove_.record_movement(track_, r, p, held_at(track_, r, p), v);
                 }
             step_turned_ = true;
             if (p == kLength) length_set(), show_note_length(v);   // (a note's length; the track's DUREE is steps more or less)
@@ -9293,7 +9309,7 @@ private:
         }
         const bool all = track_ == kDrums && !one_drum() && !roll_param(p);
         if (all) {                               // the kit (no drum held): over each drum's own, never erasing it (simon)
-            const int k = Groove::kit_move(p), at = groove_.rec_step(kDrums);
+            const int k = Groove::kit_move(p), at = groove_.rec_lane(kDrums, k < 0 ? -1 : strip_lane(kDrums, k));
             if (k >= 0 && recording_ && song_clock_.running() && at >= 0) {   // REC: the kit's movement, on the song's steps
                 Lane &l = lane_touch(kLaneStrip, kDrums, 0, k, or_set(groove_.strip_movement(kDrums, k, at), groove_.kit(p)), at);
                 const int most = Groove::kit_most(p), v = l.value + delta;
@@ -9583,7 +9599,7 @@ private:
         const int which = track_ == kVoice ? 0 : track_ == kVoice2 ? 1 : 2;
         return english() && which > 0 ? kShort[which - 1][k] : kNames[which][k];
     }
-    int own_move(int p) const { return groove_.movement(track_, selected_[track_], p, held_at(track_, selected_[track_])); }
+    int own_move(int p) const { return groove_.movement(track_, selected_[track_], p, held_at(track_, selected_[track_], p)); }
     // MATIERE and LECTURE start from what the track's knob gives the note.
     int own_now(int p) const {
         const int m = own_move(p);
@@ -9619,18 +9635,18 @@ private:
         const auto within = [](int v, int least, int most) { return v < least ? least : v > most ? most : v; };
         if (track_ == kVoice) {
             const int roll = groove_.roll_at(track_, row, step_held_), hits = roll_hits(roll), rush = roll_rush(roll), m = own_move(kOwnB);
-            if (k == 0) groove_.record_movement(track_, row, kOwnA, held_at(track_, row), roll_value(within(hits + way, 1, 8), rush));
-            else if (k == 1) groove_.record_movement(track_, row, kOwnB, held_at(track_, row), own_roll(within(own_steps(m) + way, 1, 16), own_slope(m)));
-            else if (k == 2) groove_.record_movement(track_, row, kOwnB, held_at(track_, row), own_roll(own_steps(m), within(own_slope(m) + way, -kOwnSlopes, kOwnSlopes)));
+            if (k == 0) groove_.record_movement(track_, row, kOwnA, held_at(track_, row, kOwnA), roll_value(within(hits + way, 1, 8), rush));
+            else if (k == 1) groove_.record_movement(track_, row, kOwnB, held_at(track_, row, kOwnB), own_roll(within(own_steps(m) + way, 1, 16), own_slope(m)));
+            else if (k == 2) groove_.record_movement(track_, row, kOwnB, held_at(track_, row, kOwnB), own_roll(own_steps(m), within(own_slope(m) + way, -kOwnSlopes, kOwnSlopes)));
             else if (hits < 2) { step_said_until_ = now_ + 1200; show_text("ROULEMENT D'ABORD"); }
-            else groove_.record_movement(track_, row, kOwnA, held_at(track_, row), roll_value(hits, within(rush + way, -kRushMax, kRushMax)));
+            else groove_.record_movement(track_, row, kOwnA, held_at(track_, row, kOwnA), roll_value(hits, within(rush + way, -kRushMax, kRushMax)));
             return;
         }
         if (track_ == kVoice3 && k == 0) { step_jump(12 * way); return; }
         if (track_ == kVoice2 && k == 1 && own_now(kOwnA) == 0) { step_said_until_ = now_ + 1200; show_text("GRAIN D'ABORD"); return; }   // (NUAGE scatters the grains)
         const int p = track_ == kVoice2 && k == 0 ? kOwnA : track_ == kVoice3 && k == 2 ? kOwnA : kOwnB;
-        if (track_ == kVoice3 && k == 2) groove_.record_movement(track_, row, p, held_at(track_, row), within(own_now(p) + way, 0, Groove::kStutterChoices - 1));
-        else groove_.record_movement(track_, row, p, held_at(track_, row), within(own_now(p) + delta * accel(kAmountMax), 0, kAmountMax));
+        if (track_ == kVoice3 && k == 2) groove_.record_movement(track_, row, p, held_at(track_, row, p), within(own_now(p) + way, 0, Groove::kStutterChoices - 1));
+        else groove_.record_movement(track_, row, p, held_at(track_, row, p), within(own_now(p) + delta * accel(kAmountMax), 0, kAmountMax));
     }
     void step_knob(int k, int delta) {
         if (step_page_ < 0) { knob_step_turn(k, delta); return; }   // no page chosen: the knob's own setting on this note

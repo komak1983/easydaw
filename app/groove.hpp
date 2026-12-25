@@ -943,7 +943,7 @@ public:
     void clear_synth_movements(int track, int row, int k) { if (synth_lane(track, row, k) >= 0) loop_clear(track, kColSynth + synth_lane(track, row, k)); for (int st = 0; st < kMaxSteps; st++) clear_synth_movement(track, row, k, st); }
     bool synth_moving(int track, int row, int k) const {
         const int lane = synth_lane(track, row, k);
-        return lane >= 0 && (own_loop(track) ? loop_has(kColSynth + lane) : any_moved(col_lane(pat_, kColSynth + lane), kMaxSteps));
+        return lane >= 0 && (lane_own(kColSynth + lane) ? loop_has(kColSynth + lane) : any_moved(col_lane(pat_, kColSynth + lane), kMaxSteps));
     }
     // DECALE (simon): a note's own moment, -64 (half a step early) to 64 (half a step late), 0 on time; each block its
     // own (kept in their own file, not the song's). The drums' pages past 16 steps: on time.
@@ -1262,7 +1262,7 @@ public:
     void clear_strip_movements(int track, int k) { if (strip_lane(track, k) >= 0) loop_clear(track, strip_auto(strip_lane(track, k))); for (int st = 0; st < kMaxSteps; st++) clear_strip_movement(track, k, st); }
     bool strip_moving(int track, int k) const {
         const int l = strip_lane(track, k);
-        return l >= 0 && (own_loop(track) ? loop_has(strip_auto(l)) : any_moved(col_lane(pat_, kColStrip + l), kMaxSteps));
+        return l >= 0 && (lane_own(strip_auto(l)) ? loop_has(strip_auto(l)) : any_moved(col_lane(pat_, kColStrip + l), kMaxSteps));
     }
     // What a block holds that Song doesn't (each has its own file): the movements of SYNTHESE and PISTE, the drums' steps 17-64,
     // DECALE and STEP + A-D's offsets. The undo list keeps it around each CLR, so FUNC + CLR brings all of it back.
@@ -1686,7 +1686,7 @@ public:
     void clear_tone_movements(int track, int k) { if (tone_slot(track) >= 0) loop_clear(track, kColTone + tone_slot(track) * kToneSettings + k); for (int st = 0; st < kMaxSteps; st++) clear_tone_movement(track, k, st); }
     bool tone_moving(int track, int k) const {
         const int lane = kColTone + tone_slot(track) * kToneSettings + k;
-        return tone_slot(track) >= 0 && (own_loop(track) ? loop_has(lane) : any_moved(col_lane(pat_, lane), kMaxSteps));
+        return tone_slot(track) >= 0 && (lane_own(lane) ? loop_has(lane) : any_moved(col_lane(pat_, lane), kMaxSteps));
     }
     void set_tone(int track, int k, int v) {
         if (tone_slot(track) >= 0) tone_[tone_slot(track)][k] = int8_t(clamp_tone(k, v));
@@ -1721,8 +1721,14 @@ public:
     static constexpr int kAutoHalves = 32, kHalf = kSteps / 2, kAutoSteps = kAutoHalves * kHalf, kAutoLanes = 32;   // (kMasterAll and room)
     struct Autos {                                     // (its file, AUTOS.BIN, as it is)
         int8_t mark = 'B', halves = 0, stale = 1, none = 0;   // ('A': whole bars there) stale: the blocks' were changed since these were taken from them
-        int8_t mv[kAutoSteps][kAutoLanes];             // step by step: one line of the cache a step
+        int8_t mv[kAutoSteps][kAutoLanes];             // step by step: one line of the cache a step (its last lane: kAutoApart)
     };
+    // One curve on a loop of its own among the others (simon, 25 Dec: "courbe par courbe changer sa boucle"), 1/2 to 16 bars, 0: the
+    // line's, whatever that one becomes. GLOBAL's are kept in the last lane of the table, by setting.
+    static constexpr int kAutoApart = kAutoLanes - 1;
+    static_assert(kMasterAll <= kAutoApart);
+    int auto_apart(int p) const { return auto_apart_ >> p & 1u ? int(autos_.mv[p][kAutoApart]) : 0; }
+    void set_auto_apart(int p, int halves);
     int auto_halves() const { return autos_.halves; }
     void set_auto_halves(int halves);                  // 0 (the block) to kAutoHalves
     void own_autos();                                  // a song on its blocks' lengths: from here on, a loop of its own
@@ -1731,7 +1737,10 @@ public:
         const int8_t *const at = autos_.mv[step], *const was = autos_.mv[(step > 0 ? step : master_steps()) - 1];
         int found = 0;
         for (int p = 0; p < kMasterAll; p++)
-            if (at[p] != kNoMovement) { if (at[p] != was[p]) return 2; found = 1; }
+            if (auto_apart_ >> p & 1u) {               // (round its own)
+                const int n = master_steps(p), st = step % n;
+                if (const int m = autos_.mv[st][p]; m != kNoMovement) { if (m != autos_.mv[(st > 0 ? st : n) - 1][p]) return 2; found = 1; }
+            } else if (at[p] != kNoMovement) { if (at[p] != was[p]) return 2; found = 1; }
         return found;
     }
     int master_steps() const { return autos_.halves ? autos_.halves * kHalf : song_steps(); }
@@ -1740,6 +1749,8 @@ public:
         const int at = auto_at_, last = autos_.halves * kHalf - 1;
         return at < last ? at : last;                  // (just made shorter: until the next step)
     }
+    int master_steps(int p) const { return autos_.halves && (auto_apart_ >> p & 1u) ? autos_.mv[p][kAutoApart] * kHalf : master_steps(); }   // (that setting's)
+    int master_step(int p) const { return autos_.halves && (auto_apart_ >> p & 1u) && master_head_ >= 0 ? int(loop_count_ % uint32_t(master_steps(p))) : master_step(); }
     const Autos &autos() const { return autos_; }
     int master_played(int p) const { return master_value(p); }     // what the sound reads now
     float filter_played() const { return filter_now(); }
@@ -1783,12 +1794,20 @@ public:
     static constexpr int kLoopSlots = 128;             // the settings with an automation, all tracks together
     static constexpr uint8_t kNotOwn = 255, kNoSlot = 254;
     struct Loops {                                     // (its file, BOUCLES.BIN, as it is)
-        int8_t mark = 'Q', halves[kTrackCount] = {};
+        int8_t mark = 'R', halves[kTrackCount] = {};
         uint8_t stale = 0xff, none[3] = {};            // a bit a track: the blocks' were changed since these were taken from them
         uint16_t id[kLoopSlots] = {};                  // which setting (lane_id), 0 none
         int8_t mv[kAutoSteps][kLoopSlots];             // step by step: two lines of the cache a step
+        uint8_t apart[kLoopSlots] = {};                // a curve's own loop, in half bars; 0: its track's (since 'R')
     };
+    static constexpr int kLoopsBefore = 4 + kTrackCount + 1 + kLoopSlots * 2 + kAutoSteps * kLoopSlots;   // (the file's length without apart)
+    // apart's two other bits. kFresh: taken from the blocks for itself, which weren't changed since. kEmpty: cleared, the track on its
+    // blocks: what they had of it stays unheard.
+    static constexpr uint8_t kApartHalves = 63, kFresh = 64, kEmpty = 128;
     bool own_loop(int t) const { return (own_loops_ >> t) & 1u; }
+    // A lane kept as a number that stays the same when lanes are added: track, kind, which. Each of a track's, in order.
+    enum LoopKind : int { kLoopMix, kLoopTone, kLoopSynth, kLoopStrip, kLoopParam };   // (k: a row's, row * 16 + which)
+    int lane_of(int t, int kind, int k) const;         // -1: none there
     int track_halves(int t) const { return rounds_.halves[t]; }
     // 0 (the block) to kAutoHalves. rest: called now and then while the blocks' are taken (a track with many: 80 ms otherwise).
     void set_track_halves(int t, int halves, void (*rest)(void *) = nullptr, void *of = nullptr);
@@ -1800,10 +1819,24 @@ public:
     }
     // Where REC writes now, and next: the loop's step, else the grid's (a setting of a row: that row's).
     int rec_step(int t) const { return own_loop(t) && master_head_ >= 0 ? kExact + loop_step(t) : int(master_head_); }
-    int rec_step(int t, int row, int p) const { return own_loop(t) && master_head_ >= 0 && !on_notes(t, p) ? kExact + loop_step(t) : playhead(t, row); }
+    int rec_step(int t, int row, int p) const {
+        if (master_head_ < 0 || on_notes(t, p)) return playhead(t, row);
+        const int lane = par_lane(t, row, p);
+        return lane_own(lane) ? kExact + loop_step(t, lane) : playhead(t, row);
+    }
+    // One curve (lane_of; -1: any other of the track's): its loop in half bars, 0 the track's; how long it goes round, where it is.
+    bool lane_own(int lane) const { return lane_slot_[lane] != kNotOwn; }
+    int lane_apart(int lane) const { const int s = lane < 0 ? int(kNotOwn) : int(lane_slot_[lane]); return s < kNoSlot ? rounds_.apart[s] & kApartHalves : 0; }
+    bool set_lane_apart(int t, int lane, int halves);  // false: no place for it
+    int loop_steps(int t, int lane) const { const int own = lane_apart(lane); return own ? own * kHalf : loop_steps(t); }
+    int loop_step(int t, int lane) const { return master_head_ >= 0 && lane_apart(lane) ? int(loop_count_ % uint32_t(loop_steps(t, lane))) : loop_step(t); }
+    int param_lane(int t, int row, int p) const { return on_notes(t, p) ? -1 : par_lane(t, row, p); }
+    int rec_lane(int t, int lane) const { return lane >= 0 && lane_own(lane) && master_head_ >= 0 ? kExact + loop_step(t, lane) : rec_step(t); }
+    int rec_next(int t, int at, int lane) const { return at < kExact ? at : kExact + (at - kExact + 1) % loop_steps(t, lane); }
+    uint32_t loops_heard(uint32_t tracks) const;       // the lengths that go round, a bit a number of half bars less one (the export's)
     int rec_next(int t, int at) const { return at < kExact ? at : kExact + (at - kExact + 1) % loop_steps(t); }
-    int held_step(int t, int row, int step) const {
-        if (!own_loop(t) || step < 0) return step;
+    int held_step(int t, int row, int step, int lane = -1) const {
+        if (!(lane >= 0 ? lane_own(lane) : own_loop(t)) || step < 0) return step;
         int bar = step / kSteps, j = step % kSteps;    // (a drum's steps past 16 in a bar cut finer: which 16th of the song)
         if (step >= kMaxSteps) bar = (step - kMaxSteps) / (3 * kSteps), j = kSteps + (step - kMaxSteps) % (3 * kSteps);
         const int wide = stretch(t, row, bar);
@@ -2120,7 +2153,7 @@ public:
     int mix_movement(int t, int w, int step) const { return step >= kExact ? loop_read(t, mix_col(t, w), step) : int(mix_moves(t, w)[step]); }
     void record_mix(int t, int w, int step, int v) { if (step >= kExact) loop_write(t, mix_col(t, w), step, v); else if (blocks_moved(t), step >= 0 && step < kMaxSteps) set_moved(mix_moves(t, w)[step], mix_col(t, w), step, int8_t(v)); }
     void clear_mix_movement(int t, int w, int step) { if (step >= kExact) loop_write(t, mix_col(t, w), step, kNoMovement); else if (step >= 0 && step < kMaxSteps) set_moved(mix_moves(t, w)[step], mix_col(t, w), step, kNoMovement); }
-    bool mix_moving(int t, int w) const { return own_loop(t) ? loop_has(mix_col(t, w)) : any_moved(mix_moves(t, w), kMaxSteps); }
+    bool mix_moving(int t, int w) const { return lane_own(mix_col(t, w)) ? loop_has(mix_col(t, w)) : any_moved(mix_moves(t, w), kMaxSteps); }
     void clear_mix_movements(int t, int w) { loop_clear(t, mix_col(t, w)), blocks_moved(t); for (int s = 0; s < kMaxSteps; s++) mix_moves(t, w)[s] = int8_t(kNoMovement); col_changed(); }
     // The processor's guard (main context, from Enaga's audio load): 0 all, 1 fewer notes and voices at once,
     // 2 fewer still and no FLOU. So the sound thins out instead of the app stopping.
@@ -2640,32 +2673,45 @@ private:
     static const volatile int8_t *raw_lane(const Pattern *p, int lane) {
         return lane < kParLane ? col_lane(p, lane) : &p->movement_[(lane - kParLane) / (kRows * kParamCount)][(lane - kParLane) / kParamCount % kRows][(lane - kParLane) % kParamCount][0];
     }
-    // A lane kept as a number that stays the same when lanes are added: track, kind, which. Each of a track's, in order.
-    enum LoopKind : int { kLoopMix, kLoopTone, kLoopSynth, kLoopStrip, kLoopParam };
     static constexpr int kLaneTries = kMixCount + kToneSettings + kRows * 16 + 256 + kRows * 16;
-    int lane_of(int t, int kind, int k) const;         // -1: none there
     int lane_try(int t, int i, uint16_t *id) const;    // the i-th of kLaneTries
-    int loop_heard(int lane, int at) const {
+    int loop_now(int t, int lane) const {
         const int s = lane_slot_[lane];
-        return s >= kNoSlot || col_head_ < 0 ? kNoMovement : int(rounds_.mv[at][s]);
+        return s >= kNoSlot || col_head_ < 0 ? kNoMovement : int(rounds_.mv[(rounds_.apart[s] & kApartHalves) ? slot_at_[s] : loop_at_[t]][s]);
     }
     // What is read on the step a note started on stays the note's until the next: the loop's place as that step started.
-    int loop_then(int t, int lane, int step) const { return loop_heard(lane, loop_of(t, step)); }
-    uint8_t &loop_of(int t, int step) { return loop_of_[t == kDrums ? step : kStepIds + (t - 1) * kMaxSteps + step % kMaxSteps]; }
-    uint8_t loop_of(int t, int step) const { return const_cast<Groove *>(this)->loop_of(t, step); }
+    int loop_then(int t, int lane, int step) const {
+        const int s = lane_slot_[lane];
+        if (s >= kNoSlot || col_head_ < 0) return kNoMovement;
+        const int own = rounds_.apart[s] & kApartHalves;
+        return rounds_.mv[own ? int(count_of_[place_of(t, step)] % uint32_t(own * kHalf)) : int(loop_of_[place_of(t, step)])][s];
+    }
+    static int place_of(int t, int step) { return t == kDrums ? step : kStepIds + (t - 1) * kMaxSteps + step % kMaxSteps; }
+    void loop_starts(int t, int step, int ahead) {     // (a step starts, or its note does before it: ahead 1)
+        if (own_loop(t)) loop_of_[place_of(t, step)] = uint8_t(ahead ? (loop_at_[t] + ahead) % loop_steps(t) : loop_at_[t]);
+        if (apart_ >> t & 1u) count_of_[place_of(t, step)] = loop_count_ + uint32_t(ahead);
+    }
     int loop_read(int t, int lane, int step) const;    // the hand's (rec_step, held_step)
     int movement_there(int t, int row, int p, int step) const;
     // Out of the ordinary: a track on its own loop, or AMPLITUDE AUTO not at 100. col_ then has every lane as heard already; what is read
     // on a step of its own (a drum's, a note's) comes through here. Otherwise nothing more than this byte is looked at.
     volatile uint8_t special_ = 0;
-    void be_special() { special_ = own_loops_ != 0 || dose_ != kDoseAll; }
+    void be_special() { special_ = (own_loops_ | apart_) != 0 || dose_ != kDoseAll; }
     __attribute__((noinline)) int special(int t, int lane, int step) const;
     __attribute__((noinline)) int special_param(int t, int row, int p, int step) const;
     void dose_column();                                // col_ again, from the movements
-    bool loop_has(int lane) const { return lane_slot_[lane] < kNoSlot; }
+    bool loop_has(int lane) const { const int s = lane_slot_[lane]; return s < kNoSlot && !(rounds_.apart[s] & kEmpty); }
+    void lanes_apart();                                // apart_ again, from the ids
+    void take_blocks(int s, int t, int lane, uint16_t id);   // a setting's as heard on the blocks, one after the other, in that place
     void loop_write(int t, int lane, int step, int v);
     void loop_clear(int t, int lane);
-    void blocks_moved(int t) { if (!own_loop(t) && !((rounds_.stale >> t) & 1u)) rounds_.stale = uint8_t(rounds_.stale | (1u << t)), loops_changed(); }
+    void blocks_moved(int t) {
+        if (own_loop(t)) return;
+        if (!((rounds_.stale >> t) & 1u)) rounds_.stale = uint8_t(rounds_.stale | (1u << t)), loops_changed();
+        if (fresh_ >> t & 1u) not_fresh(t);
+    }
+    void not_fresh(int t);
+    int free_place(int from = 0);                      // of the kLoopSlots; that many: none
     void loops_changed() { loops_serial_ = ++loops_count_; }
     void map_loops();
     // The middles VALUE closes in on (set_dose), worked out off the sound, a little a pass, and only while it isn't at 100 %:
@@ -3063,6 +3109,12 @@ private:
     Middles middles_[kBlocks + 1];
     uint32_t loops_serial_ = 0, loops_count_ = 0, loop_count_ = 0;   // (loop_count_: the 16ths since the start)
     Loops rounds_;
+    // Curves on a loop of their own (Loops::apart, kAutoApart): a bit a track, a setting of GLOBAL's; where each is; the 16th each step started on.
+    volatile uint8_t apart_ = 0;
+    uint8_t fresh_ = 0;
+    volatile uint32_t auto_apart_ = 0;
+    uint8_t slot_at_[kLoopSlots] = {};
+    uint32_t count_of_[kStepIds + (kTrackCount - 1) * kMaxSteps] = {};
     // (at the end: put amid the rest they moved every setting after them, 1.5 points more of waits)
     int16_t song_at_[chain::kTrackLanes] = {};
     int16_t voice_set_[2][kVoicePlayers][2] = {};      // SPLIT's, KEY's sounds: these settings as they began with (follow_voices)

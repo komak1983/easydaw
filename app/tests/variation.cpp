@@ -320,7 +320,7 @@ int main() {
         kept->mark = 'P';
         g->set_track_halves(kBass, 2), *kept = g->loops(), kept->mark = 'P';
         for (int s = 0; s < 1; s++) h->adopt_loops(kept.get());
-        t.check("a track's own loop kept before: taken", h->loops().mark == 'Q' && h->track_halves(kBass) == 2);
+        t.check("a track's own loop kept before: taken", h->loops().mark == 'R' && h->track_halves(kBass) == 2);
     }
     return t.finish();
 }

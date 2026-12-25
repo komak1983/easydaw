@@ -4,13 +4,14 @@
     // An automation: a kind and which one (auto_code), as the engine keeps it, so that a setting the instrument chosen now doesn't have is
     // counted and cleared too. Several of one name (the kit's and each drum's own, a voice's pads) are one here, as CLR + the knob does.
     enum AutoKind : int { kAutoParam, kAutoMix, kAutoTone, kAutoSynth, kAutoStrip, kAutoMute, kAutoKnobs, kAutoSong };
-    static constexpr int kAutoMost = 48, kAutoWide = 80, kAutoRows = 7, kAutoNarrow = 60;   // (most names a line; points of a curve; of the list's)
+    static constexpr int kAutoMost = 48, kAutoWide = 80, kAutoRows = 7, kAutoNarrow = 42;   // (most names a line; points of a curve; of the list's)
     int autos_ = 0;                                    // 0 not shown, 1 the 8 lines, 2 the settings of the line chosen
     int autos_from_ = 0;                               // what F7 goes back to (kPlaying, kOverview)
     int autos_pick_ = 0, autos_top_ = 0;                 // the setting chosen there, the first one shown
     int autos_look_ = 0;                               // what is looked at next: a line, or a setting, a frame
     int16_t autos_count_[kTrackCount + 1] = {};
     int8_t autos_curve_[kTrackCount + 1][kAutoWide] = {};
+    uint16_t autos_first_[kTrackCount + 1] = {};       // whose curve that is, on the 8 lines
     uint16_t autos_list_[kAutoMost] = {};              // the line chosen's
     int autos_count() const { int n = 0; for (int i = 0; i <= kSongLine; i++) n += autos_count_[i]; return n; }
     static uint16_t auto_code(int kind, int k) { return uint16_t(kind << 10 | k); }
@@ -115,13 +116,66 @@
 
     // A pad's own ACCELERE (SPLIT, the LOOPER), kept the other way round as the track's (rush_target).
     bool pad_rush(int k) const { return (track_ == kVoice || track_ == kVoice3) && k >= Groove::kPadOwn && k < Groove::kDrumCut && (k - Groove::kPadOwn) % 8 == Groove::kPadSlow; }
+    // One curve's own loop (simon, 25 Dec), 1/2 to 16 bars, or its line's (Groove::set_lane_apart, set_auto_apart): its lane in the engine, how
+    // long it goes round, where it is. MUET, STEP + A-D stay on the steps.
+    int auto_lane(int code, int row) const {
+        const int kind = code >> 10, k = code & 1023;
+        return kind == kAutoMix ? mix_lane(track_, k) : kind == kAutoTone ? tone_lane(track_, k) : kind == kAutoStrip ? strip_lane(track_, k)
+             : kind == kAutoSynth ? synth_lane(track_, row < 0 ? 0 : row, k) : kind == kAutoParam ? groove_.param_lane(track_, row < 0 ? 0 : row, k) : -1;
+    }
+    int auto_lane(int code) const { return auto_lane(code, code >> 10 == kAutoParam || code >> 10 == kAutoSynth ? auto_row(code) : 0); }
+    int auto_apart(int code) const { return code >> 10 == kAutoSong ? groove_.auto_apart(code & 1023) : groove_.lane_apart(auto_lane(code)); }   // 0: its line's
+    int auto_steps(int code) const {
+        if (code >> 10 == kAutoSong) return groove_.master_steps(code & 1023);
+        const int lane = auto_lane(code);
+        return lane < 0 ? groove_.song_steps() : groove_.loop_steps(track_, lane);
+    }
+    int auto_step(int code) const {
+        if (code >> 10 == kAutoSong) return groove_.master_step(code & 1023);
+        const int lane = auto_lane(code);
+        return lane < 0 ? groove_.master_playhead() : groove_.loop_step(track_, lane);
+    }
+    // LEFT / RIGHT on a line opened: the curve chosen's loop alone, a notch from where it is. On its line's own length it is its line's
+    // again, and follows it; the others never move.
+    void autos_loop_turn(int by) {
+        if (autos_count_[line_] == 0) return;
+        with_line(line_, [&]() {
+            const int code = autos_list_[autos_pick_], now = auto_steps(code) / Groove::kHalf, line = line_steps() / Groove::kHalf;
+            if (!song_owner() && auto_lane(code) < 0) { show_text("SA BOUCLE: LE BLOC"); return; }   // (MUET, STEP + A-D, a note's roll)
+            const bool blocks = on_line() && line_halves() == 0;
+            int to = halves_by(now, by);
+            if (to != now) {
+                const int own = to == line ? 0 : to;
+                const char *const name = auto_name(code);
+                clear_touches();
+                bool room = true;
+                if (song_owner()) master_touch_[code & 1023].active = false, groove_.free_master_hand(code & 1023), groove_.set_auto_apart(code & 1023, own);
+                else each_auto([&](int c) {            // (all of that name, as CLR)
+                    if (!same_name(auto_name(c), name)) return;
+                    const int kind = c >> 10;
+                    for (int r = 0; r < kRows; r++) {
+                        if (r > 0 && kind != kAutoParam && kind != kAutoSynth) break;
+                        if (kind == kAutoSynth ? (r > 0 && track_ != kDrums) || !groove_.synth_moving(track_, r, c & 1023) : kind == kAutoParam && !groove_.has_movements(track_, r, c & 1023)) continue;
+                        if (const int lane = auto_lane(c, r); lane >= 0) room = groove_.set_lane_apart(track_, lane, own) && room;
+                        render_pending();
+                    }
+                });
+                if (!room) { show_text("$  PLUS DE PLACE"); return; }
+                if (own == 0) to = 0;
+            } else to = auto_apart(code);
+            if (to == 0 && blocks) show_text("COMME LA LIGNE: BLOC");
+            else if (to == 0) say_halves("LIGNE: ", line);
+            else say_halves("BOUCLE $  ", to);
+        });
+        autos_fresh();
+    }
     // A setting's value at a step of the line's loop: its movement there, else where it is set.
     int auto_value(int code, int row, int step) const {
         const int kind = code >> 10, k = code & 1023, t = track_;
         if (kind == kAutoSong) return or_set(groove_.master_movement(k, step), groove_.master(k));
         if (kind == kAutoMute) return step < kMaxSteps && groove_.mute_written(t, step) ? 1 : 0;
         if (kind == kAutoKnobs) return 0;
-        const int at = groove_.own_loop(t) ? Groove::kExact + step : step;
+        const int lane = auto_lane(code, row), at = lane >= 0 && groove_.lane_own(lane) ? Groove::kExact + step : step;
         if (kind == kAutoMix) return or_set(groove_.mix_movement(t, k, at), groove_.mix(t, k));
         if (kind == kAutoTone) return or_set(groove_.tone_movement(t, k, at), groove_.tone(t, k));
         if (kind == kAutoStrip) { const int v = or_set(groove_.strip_movement(t, k, at), groove_.strip_get(t, k)); return strip_over(k) || pad_rush(k) ? -v : v; }
@@ -156,7 +210,7 @@
     int line_steps() const { return on_line() ? groove_.loop_steps(track_) : groove_.master_steps(); }
     int line_step() const { return on_line() ? groove_.loop_step(track_) : groove_.master_step(); }
     void auto_curve(int code, int8_t *out, int wide) const {
-        const int steps = line_steps(), row = code >> 10 == kAutoParam || code >> 10 == kAutoSynth ? auto_row(code) : 0;
+        const int steps = auto_steps(code), row = code >> 10 == kAutoParam || code >> 10 == kAutoSynth ? auto_row(code) : 0;
         for (int x = 0; x < wide; x++) {
             const int v = row < 0 ? 0 : auto_value(code, row, x * steps / wide);
             out[x] = int8_t(v < -127 ? -127 : v > 127 ? 127 : v);
@@ -169,7 +223,7 @@
             with_line(i, [&]() {
                 uint16_t list[kAutoMost];
                 autos_count_[i] = int16_t(auto_find(list));
-                if (autos_count_[i]) auto_curve(list[0], autos_curve_[i], kAutoWide);
+                if (autos_count_[i]) autos_first_[i] = list[0], auto_curve(list[0], autos_curve_[i], kAutoWide);
             });
             return;
         }
@@ -216,7 +270,9 @@
             if (n > 1) autos_pick_ = (autos_pick_ + by + n) % n, autos_fresh();
             return true;
         }
-        case ENAGA_KEY_LEFT: case ENAGA_KEY_RIGHT: auto_turn(key == ENAGA_KEY_LEFT ? -1 : 1), autos_fresh(); return true;
+        case ENAGA_KEY_LEFT: case ENAGA_KEY_RIGHT:
+            if (autos_ == 2) { autos_loop_turn(key == ENAGA_KEY_LEFT ? -1 : 1); return true; }
+            auto_turn(key == ENAGA_KEY_LEFT ? -1 : 1), autos_fresh(); return true;
         case ENAGA_KEY_OK:
             if (autos_ == 1 && autos_count_[line_] == 0) { show_text("PAS D'AUTOMATION ICI"); return true; }
             autos_ = 3 - autos_, autos_pick_ = autos_top_ = 0, autos_fresh();
@@ -264,8 +320,7 @@
     }
 
     // The curve over its loop, a line at each bar, as tall as it moves (a small movement is still seen), and the playhead.
-    void draw_curve(enaga::Canvas &canvas, const int8_t *v, int x0, int wide, int y, int h, uint8_t grey) {
-        const int steps = line_steps(), step = line_step();
+    void draw_curve(enaga::Canvas &canvas, const int8_t *v, int x0, int wide, int y, int h, uint8_t grey, int steps, int step) {
         for (int s = 0; s < steps; s += kSteps) canvas.rect(x0 + s * wide / steps, y, 1, h, 3);
         canvas.rect(x0 + wide - 1, y, 1, h, 3);
         if (step >= 0) canvas.rect(x0 + step * wide / steps, y, 1, h, 8);
@@ -299,7 +354,7 @@
                 }
                 if (n) {
                     const uint8_t line = i == line_ ? 15 : 10;
-                    with_line(i, [&]() { draw_curve(canvas, autos_curve_[i], 27, kAutoWide, y, 11, line); });
+                    with_line(i, [&]() { draw_curve(canvas, autos_curve_[i], 27, kAutoWide, y, 11, line, auto_steps(autos_first_[i]), auto_step(autos_first_[i])); });
                     if (n < 10) auto_mark(canvas, 109, y + 2, 9);
                     number_right(canvas, 127, y + 2, n, 15);
                 } else canvas.rect(27, y + 5, kAutoWide, 1, 3), canvas.text(121, y + 2, "-", 5);
@@ -316,11 +371,16 @@
                 const int y = top + 1 + i * 14;
                 const bool chosen = autos_top_ + i == autos_pick_;
                 const char *name = "";
-                with_line(line_, [&]() { name = tr(auto_name(autos_list_[autos_top_ + i])); });
+                const int code = autos_list_[autos_top_ + i];
+                int steps = kSteps, step = -1, apart = 0;
+                with_line(line_, [&]() { name = tr(auto_name(code)), steps = auto_steps(code), step = auto_step(code), apart = auto_apart(code); });
                 char short_name[11] = {};
                 for (int c = 0; c < 10 && name[c]; c++) short_name[c] = name[c];
                 put_text(canvas, 3, y + 3, short_name, chosen ? 15 : 11);
-                draw_curve(canvas, autos_curve_[i], 65, kAutoNarrow, y, 12, chosen ? 15 : 9);
+                draw_curve(canvas, autos_curve_[i], 65, kAutoNarrow, y, 12, chosen ? 15 : 9, steps, step);
+                char length[8];                        // (its loop in bars: white, its own; grey, its line's)
+                const int letters = halves_text(length, steps / Groove::kHalf);
+                canvas.text(126 - 6 * letters, y + 3, length, apart ? 15 : 7);
                 if (chosen) line_frame(canvas, y - 1, 14);
             }
             if (count > kAutoRows) canvas.rect(127, top + autos_top_ * 98 / count, 1, kAutoRows * 98 / count, 9);

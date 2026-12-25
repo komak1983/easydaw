@@ -110,9 +110,8 @@ Bounce::Plan Bounce::plan(const Groove &g, float tempo) {
     p.frames = frames(p.bars);
     // The automations on loops of their own, GLOBAL's and the tracks': round again until all end together, 16 bars at most (else:
     // until the longest's end).
-    uint32_t loops[kTrackCount + 1], count = 0, longest = 0;
-    if (g.has_autos()) loops[count++] = uint32_t(g.auto_halves());
-    for (int t = 0; t < kTrackCount; t++) if ((p.tracks >> t & 1u) && g.track_halves(t)) loops[count++] = uint32_t(g.track_halves(t));
+    uint32_t loops[Groove::kAutoHalves], count = 0, longest = 0;
+    for (uint32_t heard = g.loops_heard(p.tracks), n = 0; n < Groove::kAutoHalves; n++) if (heard >> n & 1u) loops[count++] = n + 1;
     for (uint32_t i = 0; i < count; i++) if (loops[i] > longest) longest = loops[i];
     if (const uint32_t once = p.bars; once && longest) {
         const auto together = [&](uint32_t bars) { for (uint32_t i = 0; i < count; i++) if (2u * bars % loops[i] != 0) return false; return true; };

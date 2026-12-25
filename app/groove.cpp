@@ -621,25 +621,72 @@ void Groove::map_loops() {
     for (int s = 0; s < kLoopSlots; s++) {
         const int id = rounds_.id[s], t = id >> 11 & 15, lane = id ? lane_of(t, id >> 8 & 7, id & 255) : -1;
         if (lane < 0) rounds_.id[s] = 0;
-        else if (rounds_.halves[t]) lane_slot_[lane] = uint8_t(s);
+        else if (rounds_.halves[t] || (rounds_.apart[s] & kApartHalves)) lane_slot_[lane] = uint8_t(s);
+        if (lane < 0) rounds_.apart[s] = 0;
     }
+    lanes_apart();
     uint8_t own = 0;
     for (int t = 0; t < kTrackCount; t++) own = uint8_t(own | (rounds_.halves[t] ? 1u << t : 0u));
     own_loops_ = own;
     be_special();
 }
+void Groove::lanes_apart() {
+    uint8_t apart = 0, fresh = 0;
+    for (int s = 0; s < kLoopSlots; s++) {
+        const int t = rounds_.id[s] >> 11 & 15, own = rounds_.id[s] ? rounds_.apart[s] : 0;
+        if (own & kFresh) fresh = uint8_t(fresh | 1u << t);
+        if (!(own & kApartHalves)) continue;
+        apart = uint8_t(apart | 1u << t);
+        slot_at_[s] = master_head_ >= 0 ? uint8_t(loop_count_ % uint32_t((own & kApartHalves) * kHalf)) : uint8_t(0);
+    }
+    fresh_ = fresh;
+    apart_ = apart;
+    be_special();
+}
+void Groove::not_fresh(int t) {
+    for (int s = 0; s < kLoopSlots; s++) {
+        if (!rounds_.id[s] || (rounds_.id[s] >> 11 & 15) != t || !(rounds_.apart[s] & kFresh)) continue;
+        if (rounds_.apart[s] &= uint8_t(~kFresh); !rounds_.apart[s]) rounds_.id[s] = 0;   // (no use any more)
+    }
+    fresh_ = uint8_t(fresh_ & ~(1u << t));
+    loops_changed();
+}
+// (full: one kept only for a curve that would leave its blocks again)
+int Groove::free_place(int from) {
+    for (int s = from; s < kLoopSlots; s++) if (!rounds_.id[s]) return s;
+    for (int s = 0; s < kLoopSlots; s++)
+        if (rounds_.apart[s] == kFresh && !own_loop(rounds_.id[s] >> 11 & 15)) { rounds_.id[s] = 0, rounds_.apart[s] = 0; return s; }
+    return kLoopSlots;
+}
+uint32_t Groove::loops_heard(uint32_t tracks) const {
+    uint32_t found = 0;
+    if (has_autos()) found |= 1u << (autos_.halves > 0 ? autos_.halves - 1 : 0);
+    for (int p = 0; p < kMasterAll; p++) if (auto_apart(p) && has_master_movements(p)) found |= 1u << (auto_apart(p) - 1);
+    for (int t = 0; t < kTrackCount; t++) if ((tracks >> t & 1u) && rounds_.halves[t]) found |= 1u << (rounds_.halves[t] - 1);
+    for (int s = 0; s < kLoopSlots; s++) {
+        const int own = rounds_.id[s] && !(rounds_.apart[s] & kEmpty) ? rounds_.apart[s] & kApartHalves : 0;
+        if (own && (tracks >> (rounds_.id[s] >> 11 & 15) & 1u)) found |= 1u << (own - 1);
+    }
+    return found;
+}
 void Groove::adopt_loops(const Loops *kept) {
-    own_loops_ = 0, be_special();                      // (the sound reads the blocks' meanwhile)
+    own_loops_ = 0;
+    apart_ = 0;
+    be_special();                      // (the sound reads the blocks' meanwhile)
     for (int l = 0; l < kAutoLaneCount; l++) lane_slot_[l] = kNotOwn;
-    const bool good = kept && (kept->mark == 'Q' || kept->mark == 'P'), before = good && kept->mark == 'P';   // (P: new_strip)
-    if (good) __builtin_memcpy(&rounds_, kept, sizeof rounds_);
-    else {
+    const bool good = kept && (kept->mark == 'R' || kept->mark == 'Q' || kept->mark == 'P'), before = good && kept->mark == 'P';   // (P: new_strip)
+    if (good) __builtin_memcpy(static_cast<void *>(&rounds_), kept, kLoopsBefore);
+    for (int s = 0; s < kLoopSlots; s++) {
+        const int own = good && kept->mark == 'R' ? kept->apart[s] : 0;
+        rounds_.apart[s] = uint8_t((own & kApartHalves) <= kAutoHalves ? own : 0);
+    }
+    if (!good) {
         for (int8_t &h : rounds_.halves) h = 0;
         for (uint16_t &i : rounds_.id) i = 0;
         rounds_.stale = 0xff;
         __builtin_memset(&rounds_.mv[0][0], kNoMovement, sizeof rounds_.mv);
     }
-    rounds_.mark = 'Q';
+    rounds_.mark = 'R';
     for (int8_t &h : rounds_.halves) if (h < 0 || h > kAutoHalves) h = 0;
     for (int t = 0; t < kTrackCount; t++) loop_at_[t] = 0;
     for (int s = 0; s < kLoopSlots; s++) {             // (what a file may hold: within each setting's range)
@@ -671,29 +718,63 @@ int8_t Groove::raw_at(const Pattern *p, int t, int lane, int step16) const {
     const int n = p->count_[t][row][b] ? p->count_[t][row][b] : kSteps;
     return raw_lane(p, lane)[b * kSteps + j % n % kSteps];
 }
+void Groove::take_blocks(int s, int t, int lane, uint16_t id) {
+    for (int st = 0; st < kAutoSteps;)
+        for (int b = 0; b < kBlocks && st < kAutoSteps; b++) {
+            if (!block_enabled(b)) continue;
+            const Pattern *const from = pattern_of(b);
+            for (int k = 0; k < bars_of(b) * kSteps && st < kAutoSteps; k++, st++) rounds_.mv[st][s] = raw_at(from, t, lane, k);
+        }
+    rounds_.id[s] = id;
+}
+// One curve's own loop (Loops::apart), 0: its track's again. From the blocks: what they have of it along, unless it was taken before and
+// they weren't changed since.
+bool Groove::set_lane_apart(int t, int lane, int halves) {
+    if (lane < 0 || halves < 0 || halves > kAutoHalves || halves == lane_apart(lane)) return true;
+    int s = lane_slot_[lane];
+    if (s == kNoSlot || (s == kNotOwn && halves == 0)) return true;
+    if (s == kNotOwn) {
+        uint16_t id = 0;
+        for (int i = 0; i < kLaneTries && lane_try(t, i, &id) != lane; i++) {}
+        for (s = 0; s < kLoopSlots && rounds_.id[s] != id; s++) {}
+        if (s == kLoopSlots || !((rounds_.apart[s] & kFresh) || !(rounds_.stale >> t & 1u))) {
+            if (s == kLoopSlots) s = free_place();
+            if (s == kLoopSlots) { loops_full_ = true; return false; }
+            take_blocks(s, t, lane, id);
+            rounds_.apart[s] = kFresh;
+        }
+    }
+    rounds_.apart[s] = uint8_t((rounds_.apart[s] & ~kApartHalves) | halves);
+    lanes_apart();                                     // (where it is, before the way to it)
+    asm volatile("" ::: "memory");
+    lane_slot_[lane] = uint8_t(halves || own_loop(t) ? s : int(kNotOwn));
+    if (!halves && (rounds_.apart[s] & kEmpty)) {      // (nothing in it: its place given back)
+        lane_slot_[lane] = own_loop(t) ? kNoSlot : kNotOwn;
+        asm volatile("" ::: "memory");
+        rounds_.id[s] = 0, rounds_.apart[s] = 0;
+    }
+    if (lane >= kColAll && lane < kParLane) own_changed();
+    loops_changed();
+    col_changed();
+    return true;
+}
 void Groove::set_track_halves(int t, int halves, void (*rest)(void *), void *of) {
     if (t < 0 || t >= kTrackCount || halves < 0 || halves > kAutoHalves || halves == rounds_.halves[t]) return;
     if (!rounds_.halves[t] && ((rounds_.stale >> t) & 1u)) {   // what was heard goes on: the blocks on, one after the other, all along
-        for (uint16_t &i : rounds_.id) if (i && (i >> 11 & 15) == t) i = 0;
+        for (int s = 0; s < kLoopSlots; s++) if (rounds_.id[s] && (rounds_.id[s] >> 11 & 15) == t && !(rounds_.apart[s] & kApartHalves)) rounds_.id[s] = 0, rounds_.apart[s] = 0;
         int s = 0;
         for (int i = 0; i < kLaneTries; i++) {
             uint16_t id;
             if (rest && i % 32 == 0) rest(of);         // (the sound still reads the blocks': nothing is mapped yet)
             const int lane = lane_try(t, i, &id);
-            if (lane < 0) continue;
+            if (lane < 0 || lane_own(lane)) continue;  // (one on its own already stays so)
             bool any = false;
             for (int b = 0; b < kBlocks && !any; b++)
                 any = block_enabled(b) && lane_moves(pattern_of(b), t, lane);
             if (!any) continue;
-            while (s < kLoopSlots && rounds_.id[s]) s++;
+            s = free_place(s);
             if (s == kLoopSlots) { loops_full_ = true; break; }
-            for (int st = 0; st < kAutoSteps;)
-                for (int b = 0; b < kBlocks && st < kAutoSteps; b++) {
-                    if (!block_enabled(b)) continue;
-                    const Pattern *const from = pattern_of(b);
-                    for (int k = 0; k < bars_of(b) * kSteps && st < kAutoSteps; k++, st++) rounds_.mv[st][s] = raw_at(from, t, lane, k);
-                }
-            rounds_.id[s] = id;
+            take_blocks(s, t, lane, id);
             if (rest) rest(of);
         }
         rounds_.stale = uint8_t(rounds_.stale & ~(1u << t));
@@ -708,25 +789,26 @@ void Groove::set_track_halves(int t, int halves, void (*rest)(void *), void *of)
 }
 // On its step each time the loop comes round, up to the longest, as record_auto; a grid's step: each round of the block's steps.
 void Groove::loop_write(int t, int lane, int step, int v) {
-    if (!own_loop(t) || lane < 0) return;
-    const int loop = loop_steps(t);
+    if (lane < 0 || !lane_own(lane)) return;
+    const int loop = loop_steps(t, lane);
     int s = lane_slot_[lane];
     if (s == kNoSlot) {
         if (v == kNoMovement) return;
-        for (s = 0; s < kLoopSlots && rounds_.id[s]; s++) {}
+        s = free_place();
         if (s == kLoopSlots) { loops_full_ = true; return; }
         uint16_t id = 0;
         int i = 0;
         while (i < kLaneTries && lane_try(t, i, &id) != lane) i++;
         if (i == kLaneTries) return;
         for (int st = 0; st < kAutoSteps; st++) rounds_.mv[st][s] = int8_t(kNoMovement);
-        rounds_.id[s] = id;
+        rounds_.id[s] = id, rounds_.apart[s] = 0;
         asm volatile("" ::: "memory");                 // (audio() may read between: the place first, then the way to it)
         lane_slot_[lane] = uint8_t(s);
     }
+    if (v != kNoMovement && (rounds_.apart[s] & kEmpty)) rounds_.apart[s] = uint8_t(rounds_.apart[s] & ~kEmpty);
     const auto put = [&](int at) {
         for (int st = at; st < kAutoSteps; st += loop) rounds_.mv[st][s] = int8_t(v);
-        if (at == loop_at_[t] && col_head_ >= 0 && lane < kColAll) col_[lane] = int8_t(v);
+        if (at == loop_step(t, lane) && col_head_ >= 0 && lane < kColAll) col_[lane] = int8_t(v);
     };
     if (step < kTile) { if (step - kExact < loop) put(step - kExact); }
     else {
@@ -738,12 +820,19 @@ void Groove::loop_write(int t, int lane, int step, int v) {
     loops_changed();
 }
 void Groove::loop_clear(int t, int lane) {
-    if (!own_loop(t) || lane_slot_[lane] >= kNoSlot) return;
+    if (lane_slot_[lane] >= kNoSlot) return;
     const int s = lane_slot_[lane];
-    lane_slot_[lane] = kNoSlot;
-    asm volatile("" ::: "memory");
-    rounds_.id[s] = 0;
-    loops_full_ = false;
+    if (!own_loop(t)) {                                // (one on its own over the blocks: it stays there, empty)
+        rounds_.apart[s] = uint8_t((rounds_.apart[s] & kApartHalves) | kEmpty);
+        for (int st = 0; st < kAutoSteps; st++) rounds_.mv[st][s] = int8_t(kNoMovement);
+    } else {
+        lane_slot_[lane] = kNoSlot;
+        asm volatile("" ::: "memory");
+        rounds_.id[s] = 0, rounds_.apart[s] = 0;
+        lanes_apart();
+        loops_full_ = false;
+    }
+    if (lane >= kColAll && lane < kParLane) own_changed();
     loops_changed();
     col_changed();
 }
@@ -799,7 +888,7 @@ void Groove::settle_lane(int row, int t, int lane, int id) {
     if (kind == kLoopStrip && t == kDrums)
         for (const int p : {int(kEcho), int(kReverb), int(kFilter), int(kFx1), int(kFx2)}) if (kit_move(p) == k) base = kit_[p];   // (kept there)
     const bool fold = (c.how & kMiddleFold) != 0;
-    const int steps = own ? (song ? master_steps() : loop_steps(t)) : bars_of(row) * kSteps;
+    const int steps = own ? (song ? master_steps(k) : loop_steps(t, lane)) : bars_of(row) * kSteps;
     uint16_t times[256] = {};
     int sum = 0, low = 127, high = -128, most = 0;
     bool any = false;
@@ -876,7 +965,7 @@ void Groove::settle_some() {
 }
 // What is out of the ordinary (special_).
 __attribute__((noinline)) int Groove::loop_read(int t, int lane, int step) const {
-    const int s = lane_slot_[lane], n = loop_steps(t);
+    const int s = lane_slot_[lane], n = loop_steps(t, lane);
     return s >= kNoSlot ? kNoMovement : int(rounds_.mv[(step >= kTile ? step - kTile : step - kExact) % n][s]);
 }
 __attribute__((noinline)) int Groove::movement_there(int t, int row, int p, int step) const {
@@ -885,27 +974,31 @@ __attribute__((noinline)) int Groove::movement_there(int t, int row, int p, int 
 }
 __attribute__((noinline)) int Groove::special(int t, int lane, int step) const {
     if (lane < 0 || col_head_ < 0) return kNoMovement;
-    const int m = own_loop(t) ? (step == master_head_ ? loop_heard(lane, loop_at_[t]) : loop_then(t, lane, step)) : step < kMaxSteps ? int(raw_lane(pat_, lane)[step]) : kNoMovement;
+    const int m = lane_own(lane) ? (step == master_head_ ? loop_now(t, lane) : loop_then(t, lane, step)) : step < kMaxSteps ? int(raw_lane(pat_, lane)[step]) : kNoMovement;
     return dose_ == kDoseAll ? m : closer(lane, m, cols_ == col_was_);
 }
 __attribute__((noinline)) int Groove::special_param(int t, int row, int p, int step) const {
-    if (step >= kExact || on_notes(t, p) || (!own_loop(t) && step >= kMaxSteps)) return step < kExact && step >= kMaxSteps ? kNoMovement : movement(t, row, p, step);
-    const int lane = par_lane(t, row, p), m = own_loop(t) ? loop_then(t, lane, step) : movement(t, row, p, step);
+    const int lane = par_lane(t, row, p);
+    const bool own = lane_own(lane);
+    if (step >= kExact || on_notes(t, p) || (!own && step >= kMaxSteps)) return step < kExact && step >= kMaxSteps ? kNoMovement : movement(t, row, p, step);
+    const int m = own ? loop_then(t, lane, step) : movement(t, row, p, step);
     return dose_ == kDoseAll ? m : closer(lane, m, cols_ == col_was_);
 }
 __attribute__((noinline)) void Groove::dose_column() {
-    if (own_loops_)
+    if (own_loops_ | apart_)
         for (int l = 0; l < kColAll; l++) {
             const uint32_t s = lane_slot_[l];
-            if (s != kNotOwn) col_[l] = s == kNoSlot ? int8_t(kNoMovement) : rounds_.mv[loop_at_[rounds_.id[s] >> 11 & 15]][s];
+            if (s != kNotOwn) col_[l] = s == kNoSlot ? int8_t(kNoMovement) : rounds_.mv[(rounds_.apart[s] & kApartHalves) ? slot_at_[s] : loop_at_[rounds_.id[s] >> 11 & 15]][s];
         }
     if (dose_ != kDoseAll) for (int l = 0; l < kColAll; l++) col_[l] = int8_t(closer(l, col_[l]));
 }
 int Groove::loop_moves(int t, int step) const {
-    const int8_t *const at = rounds_.mv[step], *const was = rounds_.mv[(step > 0 ? step : loop_steps(t)) - 1];
     int found = 0;
-    for (int s = 0; s < kLoopSlots; s++)
-        if (rounds_.id[s] && (rounds_.id[s] >> 11 & 15) == t && at[s] != kNoMovement) { if (at[s] != was[s]) return 2; found = 1; }
+    for (int s = 0; s < kLoopSlots; s++) {
+        if (!rounds_.id[s] || (rounds_.id[s] >> 11 & 15) != t) continue;
+        const int own = rounds_.apart[s] & kApartHalves, n = own ? own * kHalf : loop_steps(t), st = step % n;   // (round its own)
+        if (const int m = rounds_.mv[st][s]; m != kNoMovement) { if (m != rounds_.mv[(st > 0 ? st : n) - 1][s]) return 2; found = 1; }
+    }
     return found;
 }
 int Groove::block_moves(int t, int part, int8_t *seen) const {
@@ -913,11 +1006,13 @@ int Groove::block_moves(int t, int part, int8_t *seen) const {
     for (; part < to && part < kLaneTries; part++) {
         uint16_t id;
         const int lane = lane_try(t, part, &id);
-        if (lane < 0 || !lane_moves(pat_, t, lane)) continue;
+        if (lane < 0 || !(lane_own(lane) ? loop_has(lane) : lane_moves(pat_, t, lane))) continue;
+        const int n = lane_own(lane) ? loop_steps(t, lane) : steps;   // (one on its own loop: round it)
+        const auto at = [&](int st) { return lane_own(lane) ? int8_t(loop_read(t, lane, kExact + st)) : raw_at(pat_, t, lane, st); };
         for (int st = 0; st < steps; st++) {
-            const int8_t m = raw_at(pat_, t, lane, st);
+            const int8_t m = at(st % n);
             if (m == kNoMovement) continue;
-            const int8_t kind = m != raw_at(pat_, t, lane, (st > 0 ? st : steps) - 1) ? 2 : 1;
+            const int8_t kind = m != at((st % n > 0 ? st % n : n) - 1) ? 2 : 1;
             if (kind > seen[st]) seen[st] = kind;
         }
     }
@@ -939,6 +1034,10 @@ void Groove::adopt_autos(const Autos *kept) {
             m = clamp_master(p, m);
             auto_any_ |= 1u << p;
         }
+    auto_apart_ = 0;
+    uint32_t apart = 0;
+    for (int p = 0; p < kMasterAll; p++) if (const int own = autos_.mv[p][kAutoApart]; own > 0 && own <= kAutoHalves) apart |= 1u << p; else autos_.mv[p][kAutoApart] = int8_t(kNoMovement);
+    auto_apart_ = apart;
     autos_.stale = good ? kept->stale : int8_t(1);
     autos_.halves = int8_t(good ? halves : 0);
     auto_changed();
@@ -980,17 +1079,28 @@ void Groove::own_autos() {
 }
 // On that step each time the loop comes round, up to the longest: made longer later, it goes on the same.
 void Groove::record_auto(int p, int step, int v) {
-    const int loop = autos_.halves * kHalf;
+    const int loop = master_steps(p);
     if (step < 0 || step >= loop) return;
     for (int st = step; st < kAutoSteps; st += loop) autos_.mv[st][p] = int8_t(v);
     auto_any_ |= 1u << p;
     moved_lane(kColMaster + p);
-    if (step == master_step() && col_head_ >= 0) col_[kColMaster + p] = int8_t(v);
+    if (step == master_step(p) && col_head_ >= 0) col_[kColMaster + p] = int8_t(v);
     auto_changed();
 }
 void Groove::clear_auto(int p) {
     for (int st = 0; st < kAutoSteps; st++) autos_.mv[st][p] = int8_t(kNoMovement);
     auto_any_ &= ~(1u << p);
+    set_auto_apart(p, 0);
+    auto_changed();
+    col_changed();
+}
+void Groove::set_auto_apart(int p, int halves) {       // (0: GLOBAL's line's again)
+    if (!autos_.halves || halves < 0 || halves > kAutoHalves || halves == auto_apart(p)) return;
+    auto_apart_ = auto_apart_ & ~(1u << p);
+    asm volatile("" ::: "memory");
+    autos_.mv[p][kAutoApart] = int8_t(halves ? halves : kNoMovement);
+    asm volatile("" ::: "memory");
+    if (halves) auto_apart_ = auto_apart_ | 1u << p;
     auto_changed();
     col_changed();
 }
@@ -1017,7 +1127,7 @@ float Groove::own_filter() const {
     if (from == kNoMovement) return float(master_value(kMasterFilter));
     int to = col_[kLane];
     if (before) along += 1.0f;
-    else if (autos_.halves) { const int next = master_step() + 1; to = autos_.mv[next < autos_.halves * kHalf ? next : 0][kMasterFilter]; }
+    else if (autos_.halves) { const int next = master_step(kMasterFilter) + 1; to = autos_.mv[next < master_steps(kMasterFilter) ? next : 0][kMasterFilter]; }
     else to = next_fill_ > kLane ? int(next_[kLane]) : int(col_lane(col_pat_, kLane)[next_step_]);
     if (dose_ != kDoseAll && !before) to = closer(kLane, to);
     if (to == kNoMovement || to - from >= kJump || from - to >= kJump) return float(from);
@@ -1078,7 +1188,7 @@ bool Groove::has_movements(int track, int row) const {
 }
 
 bool Groove::has_movements(int track, int row, int p) const {
-    if (own_loop(track) && !on_notes(track, p)) return loop_has(par_lane(track, row, p));
+    if (const int lane = par_lane(track, row, p); lane_own(lane) && !on_notes(track, p)) return loop_has(lane);
     return any_moved(pat_->movement_[track][move_row(track, row, p)][p], kMaxSteps) ||
            (track == kDrums && any_moved(pat_->ext_move_[row][p], kExtSteps));
 }
@@ -3878,6 +3988,8 @@ void Groove::col_turn(int head) {
     else for (int l = 0; l < kColAll; l++) col_[l] = col_lane(pat, l)[head];
     col_block_ = live_;
     if (autos_.halves) __builtin_memcpy(col_ + kColMaster, autos_.mv[master_step()], kMasterAll);   // (GLOBAL's on their own loop)
+    if (const uint32_t apart = autos_.halves ? auto_apart_ : 0u; apart)
+        for (int p = 0; p < kMasterAll; p++) if (apart >> p & 1u) col_[kColMaster + p] = autos_.mv[master_step(p)][p];   // (each its own)
     if (special_) dose_column();                       // (the tracks' on theirs; AMPLITUDE AUTO)
     col_drop_ = false;
     col_head_ = head;
@@ -6172,6 +6284,9 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
         if (sixteenth && own_loops_)
             for (int t = 0; t < kTrackCount; t++)
                 if (rounds_.halves[t]) loop_at_[t] = uint8_t(loop_count_ % uint32_t(rounds_.halves[t] * kHalf));
+        if (sixteenth && apart_)
+            for (int s = 0; s < kLoopSlots; s++)
+                if (const int own = rounds_.apart[s] & kApartHalves; own) slot_at_[s] = uint8_t(loop_count_ % uint32_t(own * kHalf));
         if (sixteenth) master_head_ = int(uint32_t(due.count >= count_off ? due.count - count_off : 0) % uint32_t(song_steps()));   // the global effects' step
         if (sixteenth || col_drop_) col_turn(master_head_);   // (before the step's notes read their settings)
         for (int t = 0; t < kTrackCount; t++) {
@@ -6211,7 +6326,7 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
                     const int b2 = j == kSteps - 1 ? int((bars_here + 1) % uint32_t(track_bars)) : b;
                     const int n2 = pat_->count_[t][r][b2] ? pat_->count_[t][r][b2] : 1;
                     const int next = b2 * kSteps + int(uint32_t(free + 1) % uint32_t(n2));
-                    if (own_loop(t)) loop_of(t, next) = uint8_t((loop_at_[t] + 1) % loop_steps(t));
+                    if ((own_loops_ | apart_) >> t & 1) loop_starts(t, next, 1);
                     prefire(t, r, next, (j + 1) % kSteps);
                 }
                 at_j[r] = j;
@@ -6219,8 +6334,8 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
                 due_rows |= 1u << r;
             }
             if (!due_rows) continue;
-            if (own_loop(t))                           // (where its loop is as each step starts: loop_then)
-                for (int r = 0; r < kRows; r++) if (due_rows & (1u << r)) loop_of(t, at_step[r]) = loop_at_[t];
+            if ((own_loops_ | apart_) >> t & 1)        // (where its loop is as each step starts: loop_then)
+                for (int r = 0; r < kRows; r++) if (due_rows & (1u << r)) loop_starts(t, at_step[r], 0);
             while (due_rows) {                             // the rows on the same step together (a chord)
                 int first = 0;
                 while (!(due_rows & (1u << first))) first++;

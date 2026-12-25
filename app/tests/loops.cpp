@@ -115,6 +115,74 @@ int main() {
         for (int r = 0; r < kRows; r++) for (int k = 0; k < 6; k++) g->record_synth(kDrums, r, k, Groove::kExact, 5);
         t.check("more settings than places: said", g->loops_full());
     }
+    {   // One curve on its own loop among the others (simon, 25 Dec): over the blocks, over its track's loop, GLOBAL's.
+        auto g = made();
+        const int mix = g->lane_of(kBass, Groove::kLoopMix, kMixVolume), tone = g->lane_of(kBass, Groove::kLoopTone, 0), par = g->lane_of(kBass, Groove::kLoopParam, kPar);
+        const int drum = g->lane_of(kDrums, Groove::kLoopParam, 3 * 16 + kFilter), cut = g->lane_of(kDrums, Groove::kLoopStrip, Groove::kDrumCut);
+        for (int st = 0; st < 16; st++) {
+            g->record_mix(kBass, kMixVolume, st, st), g->record_tone(kBass, 0, st, 4 * st), g->record_movement(kBass, 0, kPar, st, 5 * st);
+            g->record_movement(kDrums, 3, kFilter, st, st), g->record_strip(kDrums, Groove::kDrumCut, st, 2 * st);
+            g->record_strip(kBass, Groove::kCrunch, st, 3 * st);
+        }
+        const auto wrong = [&](int steps, int mix_n, int tone_n, int par_n, int rest_n) {
+            int bad = 0;
+            play(*g, steps, [&](int n) {
+                bad += g->mix_now(kBass, kMixVolume) != n % mix_n % 16 || g->tone_now(kBass, 0) != 4 * (n % tone_n % 16) || g->value_at(kBass, 0, kPar, g->master_playhead()) != 5 * (n % par_n % 16) ||
+                       g->strip_now(kBass, Groove::kCrunch) != 3 * (n % rest_n % 16) || g->value_at(kDrums, 3, kFilter, g->master_playhead()) != n % (mix_n == 16 ? 16 : 40) % 16 ||
+                       g->strip_now(kDrums, Groove::kDrumCut) != 2 * (n % (mix_n == 16 ? 16 : 8));
+            });
+            return bad;
+        };
+        t.check("on the blocks", wrong(40, 16, 16, 16, 16) == 0);
+        t.check("each its own, the others on the blocks", g->set_lane_apart(kBass, mix, 3) && g->set_lane_apart(kBass, tone, 5) && g->set_lane_apart(kBass, par, 1) && g->set_lane_apart(kDrums, drum, 5) &&
+                g->set_lane_apart(kDrums, cut, 1) && !g->own_loop(kBass) && wrong(200, 24, 40, 8, 16) == 0);
+        t.check("their lengths", g->lane_apart(mix) == 3 && g->loop_steps(kBass, mix) == 24 && g->loop_steps(kBass) == 16 && g->loops_heard(1u << kBass) == (1u << 2 | 1u << 4 | 1u << 0));
+        int bad = 0;
+        play(*g, 60, [&](int n) {                      // (REC: where each is)
+            bad += g->rec_lane(kBass, mix) != Groove::kExact + n % 24 || g->rec_step(kBass, 0, kPar) != Groove::kExact + n % 8 || g->rec_step(kBass) != n % 16 ||
+                   g->rec_lane(kBass, g->lane_of(kBass, Groove::kLoopStrip, Groove::kCrunch)) != n % 16;
+        });
+        t.check("where REC writes", bad == 0);
+        g->record_mix(kBass, kMixVolume, Groove::kExact + 20, 77);
+        t.check("written on its own, each round", g->mix_movement(kBass, kMixVolume, Groove::kExact + 20) == 77 && g->loops().mv[44][0] == 77 && g->mix_movement(kBass, kMixVolume, 4) == 4);
+        const Groove::Loops kept = g->loops();
+        g->set_lane_apart(kBass, mix, 0);
+        t.check("back to the blocks: theirs again", g->lane_apart(mix) == 0 && g->mix_movement(kBass, kMixVolume, 4) == 4 && g->rec_lane(kBass, mix) < Groove::kExact);
+        g->set_lane_apart(kBass, mix, 3);
+        t.check("and back: its own, kept meanwhile", g->mix_movement(kBass, kMixVolume, Groove::kExact + 20) == 77);
+        g->set_lane_apart(kBass, mix, 0), g->record_mix(kBass, kMixVolume, 4, 9), g->set_lane_apart(kBass, mix, 3);
+        t.check("the blocks changed since: taken from them again", g->mix_movement(kBass, kMixVolume, Groove::kExact + 20) == 9);
+        g->clear_mix_movements(kBass, kMixVolume);
+        t.check("cleared: the blocks' isn't heard again", !g->mix_moving(kBass, kMixVolume) && g->tone_moving(kBass, 0));
+        g->record_mix(kBass, kMixVolume, Groove::kExact + 2, 5);
+        t.check("recorded again", g->mix_moving(kBass, kMixVolume) && g->mix_movement(kBass, kMixVolume, Groove::kExact + 2) == 5);
+        g->adopt_loops(&kept);
+        t.check("the card's: as it was", g->lane_apart(mix) == 3 && g->lane_apart(drum) == 5 && g->mix_movement(kBass, kMixVolume, Groove::kExact + 20) == 77);
+        g->record_mix(kBass, kMixVolume, Groove::kExact + 20, 4), g->record_mix(kBass, kMixVolume, Groove::kExact + 4, 4);
+        g->set_track_halves(kBass, 4);
+        t.check("the track on a loop: the curves on their own stay so", g->lane_apart(tone) == 5 && g->own_loop(kBass) && wrong(200, 24, 40, 8, 32) == 0);
+        g->set_lane_apart(kBass, tone, 0);
+        t.check("one the track's again", g->lane_apart(tone) == 0 && wrong(100, 24, 32, 8, 32) == 0);
+        g->set_track_halves(kBass, 0);
+        t.check("the track on the blocks again", g->lane_apart(mix) == 3 && wrong(100, 24, 16, 8, 16) == 0);
+        Groove::Loops before = kept;
+        before.mark = 'Q';
+        g->adopt_loops(&before);
+        t.check("a file from before: every curve its track's", g->lane_apart(mix) == 0 && !g->loops_heard(1u << kBass));
+        // GLOBAL's.
+        g->set_auto_halves(4);
+        for (int st = 0; st < 32; st++) g->record_master_movement(kMasterFilter, st, st), g->record_master_movement(kMasterCrush, st, st + 10);
+        g->set_auto_apart(kMasterFilter, 3);
+        const Groove::Autos autos = g->autos();
+        for (int k = 0; k < 2; k++) {
+            bad = 0;
+            play(*g, 100, [&](int n) { bad += g->master_played(kMasterFilter) != n % 24 || g->master_played(kMasterCrush) != n % 32 + 10 || g->master_step(kMasterFilter) != n % 24; });
+            t.check("GLOBAL's: one its own, the others the line's", bad == 0 && g->auto_apart(kMasterFilter) == 3 && g->auto_apart(kMasterCrush) == 0);
+            g->adopt_autos(nullptr), g->adopt_autos(&autos);
+        }
+        g->clear_master_movements(kMasterFilter);
+        t.check("cleared: the line's", g->auto_apart(kMasterFilter) == 0 && !g->has_master_movements(kMasterFilter));
+    }
     {   // How much they move: around their own middle, never past their ends.
         auto g = made();
         g->set_tone(kBass, 0, 5);                      // (set by hand: far from where it moves)

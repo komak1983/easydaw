@@ -25,6 +25,8 @@ tests on the device; replies to them are short and in simple French.
 - `app/autos.inc`: the AUTOMATIONS screen (F7 held): GLOBAL with another drawing (`autos_`), 8 lines, then a line's settings one by one. An automation is a kind and a number (`auto_code`)
   as the engine keeps it, by name (`auto_name`): a new kind of movement goes in `each_auto`, `auto_clear`, `auto_value`. One line looked at a frame, never all (the cache).
   A line opened: VALUE draws the curve chosen again in REC + PLAY (`autos_draw_turn`, by `target_turn`; `held_as_`: as if that curve's own pad were held, or none).
+  LEFT/RIGHT there: that curve's loop alone (`autos_loop_turn`; `Loops::apart`, GLOBAL's in the last lane of `Autos::mv`), over its line's or the blocks'. So where a curve is, is asked for its lane:
+  `lane_own`, `rec_lane`, `held_step(.., lane)`, `master_step(p)`, never `own_loop(t)` alone.
 - `app/names.inc`: the songs' names (F4 is a list; VALUE pushed) and the takes', one keyboard for both: 16 STEP and 15 pads = 26 letters and 5 drawings (`kFavouriteIcons`;
   the children's cards have 16, `kKidIcons`; simon: few drawings, no meaning given). 7 letters (8 for a take), only what a computer's file name takes: they go in the export's
   folder and its mix (`export_folder`, `mix()`). `TITRES.BIN`; `copy_title`, `forget_title` go with whatever copies or deletes a song. Never through `tr`.

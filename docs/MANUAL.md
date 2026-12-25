@@ -618,10 +618,14 @@ On the `GLOBAL` line, `VALUE` sets how far **all the automations** move, the son
 | `CLR` + `A`-`D` | that knob's automation |
 | `REC` + `PLAY`, then `A`-`D` | records some on the chosen line |
 | a line open, `REC` + `PLAY`, then `VALUE` | draws the chosen curve again, where the playhead passes |
-| `◀ / ▶` | the length of the line's loop |
+| `◀ / ▶`, on the 8 lines | the length of the whole line's loop |
+| `◀ / ▶`, a line open | the length of the chosen curve's loop only, 1/2 to 16 bars |
 | `VALUE`, on the 8 lines | the depth of all the automations; pressed: 0 %, again: as before |
 | `TRK` held | solos that track |
 
+- The number at the right of a curve is its length in bars: grey, its line's; white, its own. A filter over 3 bars and a volume over 4 only meet again every 12 bars: the loop keeps moving.
+- A curve set on its own keeps its length when its line's changes. Brought back to the line's length, it follows it again.
+- `MUTE`, `STEP + A-D` and the rolls stay on the block.
 - `VALUE` draws any curve of the list again, even that of a setting that is not on `A`-`D`. Without `REC` and `PLAY`, it changes nothing.
 - Removing an automation does not change the setting: it stays where it is. `FUNC + CLR` brings it back.
 - When a track's loop is on `BLOCK`, you see (and remove) the automations of the block playing, not those of the other blocks.

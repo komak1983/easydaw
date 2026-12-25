@@ -718,7 +718,7 @@ Tourner un bouton montre son nom et son dessin en grand. L'appuyer remet le rég
 |---|---|---|---|---|
 | **BATTERIE** | FILTRE | CHUTE HAUTEUR | ECHO | CRUNCH SON |
 | **BASSE** | FILTRE | WAH | DUREE | DISTO OSC |
-| **PIANO** | BRILLANT | RELACHE | ECHO | ARPEGE |
+| **RHODES** | BRILLANT | RELACHE | ECHO | ARPEGE |
 | **NAPPE** | DURETE | HACHE | VAGUE | > REVERB |
 | **SPLIT** | HAUTEUR | ROBOT | ECHO | SCRATCH |
 | **KEY** | FILTRE | GRAIN SON | ECHO | SCRATCH |

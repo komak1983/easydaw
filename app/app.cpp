@@ -752,7 +752,7 @@ public:
                 for (int t = 0; t < kTrackCount; t++)          // a new song: every setting as made now (blank() is an old song's)
                     for (int r = 0; r < kRows; r++)
                         for (int p = 0; p < kParamCount; p++) groove_.set_param(t, r, p, kParamStart[t][p]);
-                if (!simple()) groove_.set_instrument(kPiano, kPianoRhodes);   // (TRK 3 starts on the RHODES: simon, 25 Dec; the child's on the PIANO)
+                groove_.set_instrument(kPiano, kPianoRhodes);   // (TRK 3 starts on the RHODES, the child's too: simon, 25 Dec)
                 if (simple()) { groove_.set_echo_time(kSimpleEcho); for (int t = 0; t < kTrackCount; t++) simple_follow(t); }
                 groove_.save_to(saved_, tempo_);       // nothing to keep until it changes
             }

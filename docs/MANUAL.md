@@ -718,7 +718,7 @@ Turning a knob shows its name and its picture, large. Pushing it puts the settin
 |---|---|---|---|---|
 | **DRUMS** | FILTER | PITCH DROP | ECHO | SND CRUNCH |
 | **BASS** | FILTER | WAH | GATE | OSC DIST |
-| **PIANO** | BRIGHT | RELEASE | ECHO | ARPEGGIO |
+| **RHODES** | BRIGHT | RELEASE | ECHO | ARPEGGIO |
 | **PAD** | HARDNESS | CHOP | WAVE | > REVERB |
 | **SPLIT** | PITCH | ROBOT | ECHO | SCRATCH |
 | **KEY** | FILTER | GRAINS | ECHO | SCRATCH |

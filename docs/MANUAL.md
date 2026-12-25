@@ -617,10 +617,12 @@ On the `GLOBAL` line, `VALUE` sets how far **all the automations** move, the son
 | `CLR` held | those of all 8 lines, or of the whole line open; the question says how many |
 | `CLR` + `A`-`D` | that knob's automation |
 | `REC` + `PLAY`, then `A`-`D` | records some on the chosen line |
+| a line open, `REC` + `PLAY`, then `VALUE` | draws the chosen curve again, where the playhead passes |
 | `◀ / ▶` | the length of the line's loop |
-| `VALUE` | the depth of all the automations; pressed: 0 %, again: as before |
+| `VALUE`, on the 8 lines | the depth of all the automations; pressed: 0 %, again: as before |
 | `TRK` held | solos that track |
 
+- `VALUE` draws any curve of the list again, even that of a setting that is not on `A`-`D`. Without `REC` and `PLAY`, it changes nothing.
 - Removing an automation does not change the setting: it stays where it is. `FUNC + CLR` brings it back.
 - When a track's loop is on `BLOCK`, you see (and remove) the automations of the block playing, not those of the other blocks.
 - `STEP + A-D`, in the list: what was turned with a `STEP` held.

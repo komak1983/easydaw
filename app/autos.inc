@@ -36,24 +36,32 @@
         return k == (vary_target(t) ? Groove::kGhost + (t - kVaryT) : t == kSwingT ? int(Groove::kKitSwing) : body_target(t) ? Groove::kKitBody + (t - kBodyT)
                      : cut_target(t) ? -1 : t >= kRingT ? Groove::kKitRing + (t - kRingT) : Groove::kKitFlange + (t - kFlangeT));
     }
-    const char *auto_name(int code) {
+    // The target a knob turns for it; -1: none (one this instrument doesn't have, MUET, STEP + A-D).
+    int auto_target(int code) const {
         int kind = code >> 10, k = code & 1023;
-        if (kind == kAutoSong) return kSongNames[k];
-        if (kind == kAutoMix) return kMixNames[k];
-        if (kind == kAutoTone) return kToneNames[k];
-        if (kind == kAutoMute) return "MUET";
-        if (kind == kAutoKnobs) return "STEP + A-D";
+        if (kind == kAutoSong) return k;
+        if (kind == kAutoMix) return 16 + k;
+        if (kind == kAutoTone) return 12 + k;
+        if (kind == kAutoMute || kind == kAutoKnobs) return -1;
         if (track_ == kDrums) {                        // the kit's own go by the names of what they go over
             if (kind == kAutoStrip && k >= Groove::kKit && k < Groove::kKit + Groove::kDrumSynth) kind = kAutoSynth, k -= Groove::kKit;
             for (int p = 0; p < kParamCount && kind == kAutoStrip; p++) if (Groove::kit_move(p) == k) kind = kAutoParam, k = p;
-            for (int w = 0; w < kMixCount && kind == kAutoParam; w++) if (kDrumMixOf[w] == k) return kMixNames[w];
+            for (int w = 0; w < kMixCount && kind == kAutoParam; w++) if (kDrumMixOf[w] == k) return 16 + w;
         }
-        for (int t = 0; t < 128; t++) {
-            if (!target_is(t, kind, k)) continue;
-            const char *const name = target_name(t);
-            return name[0] == '>' ? name + 2 : name;   // ("> REVERB")
-        }
-        return "AUTRE";                                // (one this instrument doesn't have)
+        for (int t = 0; t < 128; t++) if (target_is(t, kind, k)) return t;
+        return -1;
+    }
+    const char *auto_name(int code) {
+        const int kind = code >> 10, k = code & 1023;
+        if (kind == kAutoSong) return kSongNames[k];
+        if (kind == kAutoTone) return kToneNames[k];
+        if (kind == kAutoMute) return "MUET";
+        if (kind == kAutoKnobs) return "STEP + A-D";
+        const int t = auto_target(code);
+        if (t < 0) return "AUTRE";                     // (one this instrument doesn't have)
+        if (t >= 16 && t < 16 + kMixCount) return kMixNames[t - 16];
+        const char *const name = target_name(t);
+        return name[0] == '>' ? name + 2 : name;       // ("> REVERB")
     }
     bool auto_moving(int code) const {
         const int kind = code >> 10, k = code & 1023, t = track_;
@@ -121,6 +129,30 @@
         const int length = groove_.length(t, row);
         return or_set(groove_.movement(t, row, k, at >= Groove::kExact || length <= 0 ? at : at % length), groove_.param(t, row, k));
     }
+    // VALUE on a line opened (simon, 25 Dec): the curve chosen drawn again where the playhead passes, by the same way as A-D in REC, for
+    // what that curve is: the drum's or the pad's whose own it is, else the whole track's, whatever pad is held meanwhile. REC off
+    // or stopped, nothing moves: a knob would clear the automation there.
+    bool autos_drawing() const { return recording_ && song_clock_.running() && (on_line() ? groove_.rec_step(track_) : groove_.master_step()) >= 0; }
+    void autos_draw_turn(int delta) {
+        if (autos_count_[line_] == 0) return;
+        if (!autos_drawing()) { show_text("REC+PLAY, PUIS VALUE"); return; }
+        with_line(line_, [&]() {
+            const int code = autos_list_[autos_pick_], kind = code >> 10, k = code & 1023, t = auto_target(code);
+            if (t < 0 && kind != kAutoParam) { show_text("PAS AVEC VALUE"); return; }
+            const int chosen = selected_[track_], step = step_held_;
+            int row = kind == kAutoParam || kind == kAutoSynth ? auto_row(code) : -1, moving = 0;
+            for (int r = 0; r < kRows; r++) {
+                if (kind == kAutoParam) moving += groove_.has_movements(track_, r, k);
+                else if (kind == kAutoStrip && track_ == kDrums && t >= kStripT && drum_strip(t, r) == k) row = r;
+            }
+            if (kind == kAutoStrip && is_voice(track_) && k >= Groove::kPadOwn && k < Groove::kDrumCut) row = (k - Groove::kPadOwn) / 8;
+            const bool own = row >= 0 && (track_ == kDrums || (is_voice(track_) && moving <= 1));   // (KEY's 8 pads together: all of them)
+            if (row >= 0) selected_[track_] = row;
+            step_held_ = -1, held_as_ = own ? row : kNoneHeld;
+            if (t >= 0) target_turn(t, delta); else turn(k, delta, "AUTRE", false);   // (a pad's VOLUME, on a voice)
+            selected_[track_] = chosen, step_held_ = step, held_as_ = kHandsHeld;
+        });
+    }
     int line_steps() const { return on_line() ? groove_.loop_steps(track_) : groove_.master_steps(); }
     int line_step() const { return on_line() ? groove_.loop_step(track_) : groove_.master_step(); }
     void auto_curve(int code, int8_t *out, int wide) const {
@@ -141,8 +173,10 @@
             });
             return;
         }
-        if (++autos_look_ > kAutoRows) autos_look_ = 0;
+        const bool drawn = autos_drawing() && (now_ & 32);   // (being drawn: the one chosen half of the time)
+        if (!drawn && ++autos_look_ > kAutoRows) autos_look_ = 0;
         const auto look = [&]() {
+            if (drawn) { if (autos_pick_ < autos_count_[line_]) auto_curve(autos_list_[autos_pick_], autos_curve_[autos_pick_ - autos_top_], kAutoNarrow); return; }
             if (autos_look_ == 0) { autos_list_look(); return; }
             const int i = autos_top_ + autos_look_ - 1;
             if (i < autos_count_[line_]) auto_curve(autos_list_[i], autos_curve_[autos_look_ - 1], kAutoNarrow);
@@ -187,7 +221,9 @@
             if (autos_ == 1 && autos_count_[line_] == 0) { show_text("PAS D'AUTOMATION ICI"); return true; }
             autos_ = 3 - autos_, autos_pick_ = autos_top_ = 0, autos_fresh();
             return true;
-        case ENAGA_KEY_PUSH_VALUE: set_amplitude(amplitude_ ? 0 : amplitude_back_); return true;
+        case ENAGA_KEY_PUSH_VALUE:
+            if (autos_ == 1) set_amplitude(amplitude_ ? 0 : amplitude_back_);   // (a line opened: VALUE draws, nothing to push)
+            return true;
         case ENAGA_KEY_SELECT_LEFT: case ENAGA_KEY_SELECT_RIGHT: return true;   // (the blocks: not shown here)
         default: return false;
         }
@@ -290,7 +326,7 @@
             if (count > kAutoRows) canvas.rect(127, top + autos_top_ * 98 / count, 1, kAutoRows * 98 / count, 9);
         }
         if (now_ < show_until_) { say(canvas, 1, 121, shown_, 15); return; }
-        if (autos_ == 2) { band_line(canvas, 1, 121, "CLR:ENLEVE OK:RETOUR"); return; }
+        if (autos_ == 2) { band_line(canvas, 1, 121, autos_drawing() ? "OK:RETOUR VALUE:TRACE" : "OK:RETOUR REC:TRACER"); return; }
         // The line's loop (LEFT / RIGHT), and how much everything moves (VALUE).
         int n = 0;
         text[n++] = '{', text[n++] = '}', text[n++] = ':';

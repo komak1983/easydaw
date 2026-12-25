@@ -775,7 +775,7 @@ Turning the unit off doesn't leave it: the app opens again in simple mode.
 - **Short `REC`**, then `PLAY`: what they play on the pads is recorded. The knobs they turn are not.
 - **`F8`**: another kit or another instrument, with `▲ / ▼`, then `OK`.
 - **`OCTAVE`** moves the pads up or down an octave (not the drums nor the `LOOPER`). All the notes stay on the same screen: a note cut at the bottom is higher, cut at the top it is lower, a little more with each octave. A `STEP` already filled removes its note, whatever its octave.
-- **`F7`**: the whole song. There, a `TRK` mutes its track or brings it back. On every screen, `TRK` held + `STOP` mutes it too, `TRK` + `PLAY` brings it back.
+- **`F7`**: the whole song. There, `A` to `D` set the whole song; `▼ / ▲` choose a track, and then they set that one. A `TRK` mutes its track or brings it back. On every screen, `TRK` held + `STOP` mutes it too, `TRK` + `PLAY` brings it back. While it plays, `PLAY` alone brings back every muted track; `FUNC` mutes them again.
 - **The speed**: `FUNC` + `VALUE` turned, from 80 to 180 (except on the `SET` page).
 - **`FUNC`** tapped alone undoes. **`CLR`**, a short press, clears the chosen line; held too long, it clears nothing and the screen says `PRESS SHORTER`.
 

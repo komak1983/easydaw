@@ -562,6 +562,7 @@
     void simple_play() {
         leave_mic();
         play_waits_ = !song_clock_.running() && !song_there();
+        play_unmutes();                                    // (while it plays: every track heard again, as in the whole app; FUNC gives the cuts back)
         if (!play_waits_) start_song();
     }
     uint32_t simple_rec_ = 0;                              // REC down on a voice track, since when
@@ -664,7 +665,7 @@
         }
         const bool up = key == ENAGA_KEY_UP || key == ENAGA_KEY_LEFT;
         switch (key) {
-        case ENAGA_KEY_F5: if (!chain_on_ && !ready_on_) simple_play(); break;
+        case ENAGA_KEY_F5: if (!ready_on_) simple_play(); break;
         case ENAGA_KEY_F6: simple_stop(); break;
         case ENAGA_KEY_F2:                                 // REC: what you play; a voice or the drums (simon): that as it is let go; held, the voice (as in the whole app), a drum's own sound (game_start)
             if (mode_ != kPlaying) break;
@@ -672,7 +673,7 @@
             if (is_voice(track_) || track_ == kDrums) { simple_rec_ = now_ ? now_ : 1, show_text("TIENS: MICRO"), show_until_ = now_ + kLongMs; break; }
             simple_notes();
             break;
-        case ENAGA_KEY_F7: mode_ = mode_ == kOverview ? kPlaying : kOverview; break;
+        case ENAGA_KEY_F7: mode_ = mode_ == kOverview ? kPlaying : kOverview, line_ = kSongLine; break;   // (always on the whole song's line, as in the whole app)
         case ENAGA_KEY_F8:
             if (mode_ == kTrack) { mode_ = kPlaying; break; }
             if (track_ == kVoice2 && groove_.voice_length(voice_slot(kVoice2)) > 1) wave_key_[0] = 0xffffffffu;   // (its sound: draw_simple_sound)
@@ -681,6 +682,10 @@
             break;
         case ENAGA_KEY_UP: case ENAGA_KEY_DOWN: case ENAGA_KEY_LEFT: case ENAGA_KEY_RIGHT:
             if (simple_sound_page()) break;
+            if (mode_ == kOverview) {                      // a track's line, or the whole song's: A-D and VALUE are its own
+                if (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN) choose_line(up ? -1 : 1), simple_seen_ = 0;
+                break;
+            }
             if (mode_ == kTrack) simple_sound(up ? -1 : 1);
             else if (mode_ == kPlaying && (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN))
                 selected_[track_] = (selected_[track_] + (up == notes_up() ? 1 : kRows - 1)) % kRows;
@@ -822,6 +827,7 @@
         if (simple_sound_page()) { draw_simple_sound(canvas); return; }
         if (mode_ == kTrack) { draw_simple_sounds(canvas); return; }
         canvas.rect(0, mode_ == kOverview ? 104 : 94, 128, 34, 0);
+        if (mode_ == kOverview) canvas.rect(0, 103, 128, 1, line_ == kSongLine ? 15 : 0);   // (the song's line chosen, UP / DOWN)
         if (mode_ == kPlaying) canvas.rect(63, row_top() - 1, 1, 8 * row_high(), 6);   // (the 2nd bar)
         if (mode_ == kPlaying) {
             const char *name = now_ < show_until_ && shown_[0] != '$' && now_ >= simple_seen_ ? shown_
@@ -850,6 +856,11 @@
             const int at = v * 28 / 127, mid = lo < 0 || sweep ? 14 : 0;
             canvas.rect(x + 2 + (at < mid ? at : mid), 120, at < mid ? mid - at : at - mid, 6, 13);
             if (mid) canvas.rect(x + 16, 119, 1, 8, 15);
+        }
+        if (mode_ == kOverview && now_ < show_until_ && now_ >= simple_seen_ && shown_[0] != '$') {   // (no line for it there)
+            const int wide = text_length(tr(shown_)) * 6 + 12;
+            canvas.rect(64 - wide / 2, 88, wide, 15, 15), canvas.rect(65 - wide / 2, 89, wide - 2, 13, 0);
+            say_mid(canvas, 64, 92, shown_, 15);
         }
         if (now_ < simple_seen_) {                         // the one in the hand, large
             int v;

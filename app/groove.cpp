@@ -720,6 +720,19 @@ int8_t Groove::raw_at(const Pattern *p, int t, int lane, int step16) const {
     const int n = p->count_[t][row][b] ? p->count_[t][row][b] : kSteps;
     return raw_lane(p, lane)[b * kSteps + j % n % kSteps];
 }
+void Groove::put_in_block(int block, int lane, int step, int v) {
+    if (lane < 0 || step < 0) return;
+    Pattern *const p = pattern_of(block);
+    if (step < kMaxSteps) const_cast<volatile int8_t *>(raw_lane(p, lane))[step] = int8_t(v);
+    else if (lane >= kParLane && step < kStepIds) {
+        const int row = (lane - kParLane) / kParamCount % kRows, param = (lane - kParLane) % kParamCount;
+        p->ext_move_[row][param][step - kMaxSteps] = int8_t(v);
+        ext_serial_ = ext_serial_ + 1;
+    }
+    synth_serial_ = synth_serial_ + 1;
+    strip_serial_ = strip_serial_ + 1;
+    col_changed();
+}
 void Groove::take_blocks(int s, int t, int lane, uint16_t id) {
     for (int st = 0; st < kAutoSteps;)
         for (int b = 0; b < kBlocks && st < kAutoSteps; b++) {

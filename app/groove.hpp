@@ -1825,6 +1825,9 @@ public:
         return lane_own(lane) ? kExact + loop_step(t, lane) : playhead(t, row);
     }
     // One curve (lane_of; -1: any other of the track's): its loop in half bars, 0 the track's; how long it goes round, where it is.
+    // A movement of a block that may not be the live one, as it was (REC: the hand let go after the block changed).
+    void put_in_block(int block, int lane, int step, int v);
+    int lane_of_param(int t, int row, int p) const { return par_lane(t, row, p); }   // (a note's own too)
     bool lane_own(int lane) const { return lane_slot_[lane] != kNotOwn; }
     int lane_apart(int lane) const { const int s = lane < 0 ? int(kNotOwn) : int(lane_slot_[lane]); return s < kNoSlot ? rounds_.apart[s] & kApartHalves : 0; }
     bool set_lane_apart(int t, int lane, int halves);  // false: no place for it

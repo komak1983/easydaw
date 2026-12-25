@@ -147,9 +147,9 @@
             if (to != now) {
                 const int own = to == line ? 0 : to;
                 const char *const name = auto_name(code);
-                clear_touches();
+                end_touches();
                 bool room = true;
-                if (song_owner()) master_touch_[code & 1023].active = false, groove_.free_master_hand(code & 1023), groove_.set_auto_apart(code & 1023, own);
+                if (song_owner()) groove_.set_auto_apart(code & 1023, own);
                 else each_auto([&](int c) {            // (all of that name, as CLR)
                     if (!same_name(auto_name(c), name)) return;
                     const int kind = c >> 10;
@@ -288,7 +288,7 @@
     void autos_clr_once() {                            // CLR: the line, or the setting, chosen
         autos_fresh();
         if (autos_count_[line_] == 0) { show_text("PAS D'AUTOMATION ICI"); return; }
-        clear_touches();                               // (REC on: the hand no longer writes them)
+        end_touches();                                 // (REC on: the hand no longer writes them)
         if (autos_ == 1) { clearing(line_name(), "$  OTEES", [&]() { autos_clear_line(line_); }); autos_fresh(); return; }
         const char *name = "";
         with_line(line_, [&]() { name = auto_name(autos_list_[autos_pick_]); });
@@ -305,7 +305,7 @@
         ask(kAskAutos);
     }
     void autos_answer() {
-        clear_touches();
+        end_touches();
         clearing(ask_row_ < 0 ? "AUTOMATIONS" : line_name(), "$  OTEES", [&]() {
             for (int i = 0; i <= kSongLine; i++) if (ask_row_ < 0 || i == ask_row_) autos_clear_line(i), render_pending();
         });

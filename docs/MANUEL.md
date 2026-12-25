@@ -669,7 +669,7 @@ Sur la ligne `GLOBAL`, `VALUE` règle l'ampleur de **toutes les automations**, c
 
 ### Entrer dans un morceau
 
-`OK` ouvre le morceau de la place sur `GLOBAL`, avec ses blocs ; `F7` descend aux pistes et aux mesures, pour l'éditer comme d'habitude ; `F4` remonte à la song. Pendant la lecture, il tourne en boucle tant qu'on y est, puis la song reprend à la fin de son tour. En haut, `S3` dit qu'on est dans la 3e place : plein quand la song avance, en contour quand le morceau tourne en boucle ou que la musique est arrêtée. `OK` sur une place vide commence un nouveau morceau de la song, au tempo du précédent. Un morceau présent à plusieurs places change partout ; pour une variante, le doubler d'abord dans la liste des 16 (`FUNC + ▶`).
+`OK` ouvre le morceau de la place sur `GLOBAL`, avec ses blocs ; `F7` descend aux pistes et aux mesures, pour l'éditer comme d'habitude ; `F4` remonte à la song. Pendant la lecture, il tourne en boucle tant qu'on y est, puis la song reprend à la fin de son tour. On peut aussi y enregistrer (voix, batterie, LOOPER) : si on remonte pendant une prise, la song attend qu'elle soit finie. En haut, `S3` dit qu'on est dans la 3e place : plein quand la song avance, en contour quand le morceau tourne en boucle ou que la musique est arrêtée. `OK` sur une place vide commence un nouveau morceau de la song, au tempo du précédent. Un morceau présent à plusieurs places change partout ; pour une variante, le doubler d'abord dans la liste des 16 (`FUNC + ▶`).
 
 ### Jouer les réglages en direct
 

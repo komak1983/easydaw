@@ -19,10 +19,10 @@
         chain_store();
         chain_song_ = -1, chain_can_undo_ = chain_can_redo_ = false, chain_unsaved_ = false;
     }
-    // A screen of one morceau while the song plays: that place goes round until F4 (chain_hold).
-    bool simple_song_plays(const char *then) {         // recording: not over a song; what to do instead
-        if (!chain_on_ && !ready_on_) return false;
-        show_text(chain_on_ ? then : "LA SONG CHARGE");
+    // A screen of one morceau while the song plays: that place goes round until F4 (chain_hold), and can be recorded into.
+    bool simple_song_plays(const char *then) {         // recording: not while the song goes on; what to do instead
+        if (!song_moves() && !ready_on_) return false;
+        show_text(song_moves() ? then : "LA SONG CHARGE");
         return true;
     }
     bool simple_song_key(int key) {                    // true: that page's

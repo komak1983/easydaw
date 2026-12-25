@@ -62,7 +62,7 @@ One note too many? Press its `STEP` again and it goes away.
 ### 5. Make a second song
 
 1. `F4`, then `FUNC` + `▶`: your song is copied to the next line. `OK` opens it.
-2. Touch `TRK 3`, the `RHODES`. Pad 1, then `STEP` 1. The same with pad 2, then with pad 4: the three notes make a chord.
+2. Touch `TRK 3`, the piano. Pad 1, then `STEP` 1. The same with pad 2, then with pad 4: the three notes make a chord.
 3. `PLAY` to listen, `STOP` to save.
 
 ### 6. Play them in a row
@@ -110,7 +110,7 @@ Changing tracks keeps the menu and the group open. Settings with only a few choi
 |---|---|---|
 | **TRK 1 DRUMS** | Red | 8 drum sounds, 6 kits; each pad can take another sound from any kit, or a sound recorded with the microphone |
 | **TRK 2** | Orange | A bass to begin with |
-| **TRK 3** | Yellow | An electric piano to begin with, the `RHODES` |
+| **TRK 3** | Yellow | A piano to begin with |
 | **TRK 4** | Green | A pad sound to begin with |
 | **TRK 5 SPLIT** | Sky blue | A voice (6 s) cut automatically into 8 slices, one per pad |
 | **TRK 6 KEY** | Blue | A voice (6 s) played like a keyboard, in grains |
@@ -126,7 +126,7 @@ The tracks have the colours of the rainbow; a muted track is white. The `TRK` pa
 
 <img src="img/en/layer-note.png" width="420" alt="The NOTE layer's keys: the 8 lower pads, OCTAVE − and +, and TRK for the MIDI menu">
 
-**Try it**: touch `TRK 3` (the `RHODES`), then play the 8 lower pads. Press `OCTAVE +` and play again. There are no wrong notes: the pads follow the song's scale.
+**Try it**: touch `TRK 3` (the piano), then play the 8 lower pads. Press `OCTAVE +` and play again. There are no wrong notes: the pads follow the song's scale.
 
 ### Playing the pads
 
@@ -718,7 +718,7 @@ Turning a knob shows its name and its picture, large. Pushing it puts the settin
 |---|---|---|---|---|
 | **DRUMS** | FILTER | PITCH DROP | ECHO | SND CRUNCH |
 | **BASS** | FILTER | WAH | GATE | OSC DIST |
-| **RHODES** | BRIGHT | RELEASE | ECHO | ARPEGGIO |
+| **PIANO** | BRIGHT | RELEASE | ECHO | ARPEGGIO |
 | **PAD** | HARDNESS | CHOP | WAVE | > REVERB |
 | **SPLIT** | PITCH | ROBOT | ECHO | SCRATCH |
 | **KEY** | FILTER | GRAINS | ECHO | SCRATCH |

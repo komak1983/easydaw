@@ -45,7 +45,7 @@ const KEYS = [                                          // number, key, class, x
   [16, "Period", "oct", 43, 672, 36, 42, "", ["Les pads une octave plus bas.", "The pads an octave lower."], ["OCTAVE −", "OCTAVE −"]],
   [31, "Slash", "oct right", 666, 672, 36, 42, "", ["Les pads une octave plus haut.", "The pads an octave higher."], ["OCTAVE +", "OCTAVE +"]],
 ];
-const TRACKS = [["BATTERIE", "DRUMS"], ["BASSE", "BASS"], "RHODES", ["NAPPE", "PAD"], "SPLIT", "KEY", "LOOPER"];
+const TRACKS = [["BATTERIE", "DRUMS"], ["BASSE", "BASS"], "PIANO", ["NAPPE", "PAD"], "SPLIT", "KEY", "LOOPER"];
 const STEPS = [..."12345678"].map((n) => "Digit" + n).concat([..."QWERTYUI"].map((c) => "Key" + c));
 const UPPER = [..."ASDFGHJ"].map((c) => "Key" + c);
 const LOWER = [..."ZXCVBNM"].map((c) => "Key" + c).concat("Comma");
@@ -288,7 +288,7 @@ const TRY = [
   ["pad", ["Tape les <b>8 pads du bas</b> : la batterie répond.", "Tap the <b>8 lower pads</b>: the drums answer."]],
   ["step", ["Clique des ronds <b>1 à 16</b> : ils posent le dernier son touché dans la mesure.", "Click the round keys <b>1 to 16</b>: they place the last sound you hit in the bar."]],
   ["play", ["Appuie sur <b>PLAY</b> (barre d'espace), et continue à poser des sons.", "Press <b>PLAY</b> (space bar), and go on placing sounds."]],
-  ["track", ["Passe à la <b>BASSE</b>, au <b>RHODES</b> ou à la <b>NAPPE</b>, et recommence.", "Move to <b>BASS</b>, <b>RHODES</b> or <b>PAD</b>, and do the same."]],
+  ["track", ["Passe à la <b>BASSE</b>, au <b>PIANO</b> ou à la <b>NAPPE</b>, et recommence.", "Move to <b>BASS</b>, <b>PIANO</b> or <b>PAD</b>, and do the same."]],
   ["turn", ["Tourne <b>A, B, C, D</b> : glisse vers le haut ou utilise la molette.", "Turn <b>A, B, C, D</b>: drag up, or use the wheel."]],
 ];
 const done = new Set();

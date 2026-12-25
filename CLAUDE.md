@@ -155,10 +155,12 @@ tests on the device; replies to them are short and in simple French.
   main context is busy elsewhere; also inside `lights()` and at the end of `update()` (an LED changed holds 0.1 ms; Enaga sleeps
   after a pass). A block that played silent is left out (`skip_past`, `take_lead`), never computed late. Limit: 80 % mean.
   Code run per block goes in `render_job`, never in `audio()`; the journal's load (`log_load`, C lines of DEBUG.TXT) is `ahead_`'s.
-- Drums, voices and basses run at 24 kHz (`kRate` in `drums.cpp`/`voice.cpp`, `BassVoice::rate()`; drums/voices own SON/EQ with `half`), brought to 48 kHz by `up2` in `groove.cpp`;
+- Drums, voices and basses run at 24 kHz (`kRate` in `drums.cpp`/`voice.cpp`, `BassVoice::rate()`; drums/voices own SON/EQ with `half`), brought to 48 kHz in `groove.cpp`: drums and voices by `airy` (their highs kept, simon), basses and sends by `up2`;
   the drums' kit goes through PISTE left and right in one pass (`strip_sound(..., right)`).
 - The reeds, the cello and the organ too (all of `WindVoice` but the flute and the strings; their numbers are for 24 kHz), brought to 48 by
   `Groove::raise`: a longer filter than `up2` and the highs above 12 kHz made again (0.4 point; simon validated them by ear against 48).
+- The winds go on in one voice from note to note (`WindVoice::set_link`, chosen in `start_key`): only when a single note, let go or nearly
+  over, sings on the track, so a chord keeps all its notes. Not the cello: simon hears a slide and dislikes it.
 - Sounds are read by `enaga_sample_player_*` (`read_run`, the grains) away from a loop's seam and a sound's end; the hand loops only there.
 - `tools/build.py` stops on a GCC fault it finds in the linked code (an address bumped twice, `twice_bumped`; a call that never comes back, `lost_returns`; `docs/DEVELOPERS.md`): rewrite the
   access it names (a pointer taken before the loop), never silence it. A sound nobody asked for that the host tests don't show: think compiler,

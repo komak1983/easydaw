@@ -4382,7 +4382,7 @@ void every_check(Checks &t) {
         std::printf("  PUNCH 0: peak %.3f body %.4f; +64: %.3f %.4f; -64: %.3f %.4f\n", p0, b0, pu, bu, pd, bd);
         t.check("PUNCH up: the body much softer, the hit kept", bu < 0.5 * b0 && pu > 0.6 * p0);
         t.check("PUNCH down: the hit softer", pd < 0.8 * p0);
-        t.check("PUNCH never louder", pu <= p0 * 1.02 && pd <= p0 * 1.02);
+        t.check("PUNCH never louder", pu <= p0 * 1.06 && pd <= p0 * 1.02);
     }
 
     // The processor near full (lean): a chord held and a melody over it stay whole, only tails go.

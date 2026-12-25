@@ -28,6 +28,7 @@ float easydaw_up2_pairs(const float *in, float *out, uint32_t pairs, float last)
 // The same with the highs kept: 2 made frames from made (x: 7 frames from before, then the new). Then highs above 12 kHz made
 // again from the octave under them, added to out (x: 4 frames of out from before, then the n of out).
 void easydaw_up2_clean(const float *x, float *y, uint32_t made);
+void easydaw_up2_noise(const float *x, float *y, uint32_t made);   // (for the kit and the voices)
 void easydaw_new_highs(const float *x, float *out, uint32_t n, float g);
 
 // The master's Limiter (master.cpp): the loudest of left/right; the sound kLook (a power of two, mask + 1) frames late

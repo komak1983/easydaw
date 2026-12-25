@@ -19,6 +19,7 @@ namespace {
 
 constexpr double kTempo = 120.0, kBar = 96000.0;        // a bar: 2 s
 constexpr uint32_t kHeardLate = Groove::kStepsLate + 2 * kHalfFrames;   // a step sequenced, its loop heard
+constexpr uint32_t kAiryLate = 5;             // (a tenth of a ms: the voices' longer filter to 48 kHz, groove.cpp's airy)
 
 struct App : Takes::Host {
     Groove g;
@@ -115,7 +116,7 @@ double match(const App &x, double a, double b, double was, int *off, float (*sun
     for (int d = -100; d <= 100; d++) {
         double xy = 0, xx = 0, yy = 0;
         for (double f = a * kBar; f < b * kBar; f += 7.0) {
-            const double o = x.out[size_t(f) + kHeardLate + size_t(200) + size_t(d) - 200], s = sung((f - a * kBar) / kBar + was);
+            const double o = x.out[size_t(f) + kHeardLate + kAiryLate + size_t(200) + size_t(d) - 200], s = sung((f - a * kBar) / kBar + was);
             xy += o * s, xx += o * o, yy += s * s;
         }
         const double c = xy / std::sqrt(xx * yy + 1e-12);

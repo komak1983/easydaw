@@ -832,6 +832,8 @@ struct MixGain {
 
 struct Stems;                              // bounce.hpp: each track apart, for the export
 
+struct Airy { float in[7], owed; };                   // the frames from before, on the way from 24 kHz to 48 (groove.cpp)
+
 class Groove {
 public:
     Groove();
@@ -2031,6 +2033,12 @@ public:
         for (int v = 0; v < kVoicePolyphony; v++) if (voice_pad_row_[s][v] == row && voices_[s][v].going()) return true;
         return false;
     }
+    int winds_singing(int track) const {               // a pad track's winds going on their breath (tests)
+        const int m = melodic_slot(track);
+        int k = 0;
+        for (int v = 0; v < kKeyVoices; v++) k += winds_[m][v].singing();
+        return k;
+    }
     int voices_sounding(int slot) const {              // a sampler track's voices still going (tests)
         int n = 0;
         for (const SliceVoice &v : voices_[slot]) n += v.active() ? 1 : 0;
@@ -2404,7 +2412,8 @@ private:
     Flange flange_[int(kSoundCount) + int(kTrackCount) + 1];       // the 8 drums, then a track each (+ the drums' right)
     float flange_buf_[int(kSoundCount) + int(kTrackCount) + 1][512] = {};
     void flanger(int s, float *mono, uint32_t n, bool half = false);   // (half: at 24 kHz)
-    float drum_last_[6] = {};                         // (the last frame at 24 kHz: the kit, its two sends)
+    float drum_last_[4] = {};                         // (the last frame at 24 kHz: the kit's two sends)
+    Airy kit_air_[2] = {};                            // (the kit, left and right: airy)
     bool drum_owed_ = false;                          // (that frame still to give, first of the next range)
     void ring(int s, float *mono, uint32_t n);
     void flange(int i, float feed, float time, float *mono, uint32_t n, int i2 = -1, float *right = nullptr);
@@ -2881,7 +2890,7 @@ private:
     volatile float meter_[kTrackCount] = {}, meter_r_[kTrackCount] = {};          // GLOBAL's vu-meters: the loudest since read (meter())
     volatile bool meter_on_ = false;
     void meter(int track, const float *x, uint32_t n, float gl, float gr);        // CORPS of a piano track, its two poles (mix_keys)
-    float voice_last_[kVoiceTracks] = {};             // (a voice track's last frame at 24 kHz: mix_voice)
+    Airy voice_air_[kVoiceTracks] = {};               // (a voice track's last frames at 24 kHz: mix_voice)
     uint32_t voice_owed_ = 0;                         // (a bit a voice track: that frame still to give)
     int voice_row_[kVoiceTracks] = {};                // each voice's row played last, for its sends
     int8_t voice_of_row_[kVoiceTracks][kRows] = {};   // which of its players a row started last (BOUCLE's release)

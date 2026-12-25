@@ -2298,7 +2298,7 @@ private:
     uint32_t gains_set_ = 0;                           // (a bit a track)
     void mix_voice(int track, uint32_t from, uint32_t n);
     void mix_keys(int t, uint32_t from, uint32_t n);
-    void add_under(const float *one, float *mono, uint32_t n, int m, int row, float from, float to, bool half = false);   // SUB
+    void add_under(const float *one, float *mono, uint32_t n, int m, int row, float from, float to, bool half = false, bool apart = false);   // SUB (apart: the note itself not added)
     int32_t gate_frames(int track, int step, int row = 0, int page = kAnyPage) const;   // a step's note length, in frames
     float step_frames(int track, int row) const;      // a row's step, in frames
     void run_later(uint32_t frames);                  // the rolls' and the arpeggios' notes due in this block
@@ -2858,6 +2858,7 @@ private:
     PadVoice pads_[kMelodicCount][kKeyVoices];
     PianoVoice pianos_[kMelodicCount][kKeyVoices];
     WindVoice winds_[kMelodicCount][kKeyVoices];          // a pad's winds (blown tubes)
+    Mouth mouths_[kMelodicCount];                         // the CHOEUR's, over all its notes
     volatile uint8_t instrument_[kTrackCount] = {};
     volatile uint8_t kind_[kTrackCount] = {kDrums, kBass, kVoice, kPad, kPiano, kVoice2, kVoice3};
     uint8_t drum_kit_[kRows] = {}, drum_sound_[kRows] = {0, 1, 2, 3, 4, 5, 6, 7};

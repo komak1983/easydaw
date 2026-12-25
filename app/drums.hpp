@@ -23,7 +23,7 @@ enum Sound : int {
     kSoundCount
 };
 
-constexpr int kDrumKits = 6;
+constexpr int kDrumKits = 7;
 
 // One drum voice. trigger() starts it, render_add() adds it to a mono buffer.
 class DrumVoice {
@@ -33,7 +33,7 @@ public:
     // voice, which every block reads: 16 of them side by side with it cost a point of load in the cache.
     static constexpr int kCut = 128;       // (5 ms at 24 kHz)
     void set_room(float *room) { cut_ = room; }
-    // The kit its synthesized sound comes from (0 BATTERIE, 1 TECHNO, 2 BIP, 3 ANALOG, 4 PERCUS, 5 NATURE; kDrumKits of them).
+    // The kit its synthesized sound comes from (0 BATTERIE, 1 TECHNO, 2 BIP, 3 ANALOG, 4 PERCUS, 5 NATURE, 6 ACOUSTIC; kDrumKits of them).
     void set_kit(int kit) { kit_ = kit >= 0 && kit < kDrumKits ? kit : 0; }
     // A recorded sound to play instead of the synthesized one, while *length is above 0 (the main context sets it
     // to 0 before changing the frames, and back after).

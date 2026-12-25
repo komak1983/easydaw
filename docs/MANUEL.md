@@ -108,7 +108,7 @@ Changer de piste garde le menu et le groupe ouverts. Les réglages à quelques c
 
 | Piste | Couleur | Ce qu'elle joue |
 |---|---|---|
-| **TRK 1 BATTERIE** | Rouge | 8 sons de batterie, 6 kits ; chaque pad peut prendre un autre son de n'importe quel kit, ou un son enregistré au micro |
+| **TRK 1 BATTERIE** | Rouge | 8 sons de batterie, 7 kits ; chaque pad peut prendre un autre son de n'importe quel kit, ou un son enregistré au micro |
 | **TRK 2** | Orange | Au départ une basse |
 | **TRK 3** | Jaune | Au départ un piano |
 | **TRK 4** | Vert | Au départ une nappe |

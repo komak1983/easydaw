@@ -424,7 +424,7 @@ Let go of the `STEP`: done. `CLR` while you hold it (or the other way round) cle
 
 - **The 2 keys under the screen** change bar (16 steps per bar, 1 to 4 bars): at the bottom of the screen, an arrow above each of them, and `BAR` with the 4 numbers in between as tabs (the bar shown in white, those that play in grey, those that don't exist with no background; when shown, just a frame). On the empty page after the last bar, **`OK`** adds a bar; on the last one, `OK` removes it.
 - **Each track has its own length**: a one-bar drum beat goes round four times while a bass line plays its four bars.
-- **Copy / paste / duplicate**: `FUNC + ▲` copies the bar shown, `FUNC + ▼` pastes it on another bar of the track. `FUNC + ▶` duplicates the bar shown onto the next one (the track gets longer if needed) and shows it: press again to go on; `FUNC + ◀` duplicates it onto the previous one.
+- **Copy / paste / duplicate**: `FUNC + ▲` copies the bar shown, `FUNC + ▼` pastes it on another bar of the track. `FUNC + ▶` duplicates the bar shown onto the next one (the track gets longer if needed) and shows it: press again to go on; `FUNC + ◀` duplicates it onto the previous one. `FUNC` with the 2 keys under the screen does the same: left before, right after.
 - The bars of all the tracks make a **block**, as long as its longest track. A song has up to 4 blocks: see [GLOBAL](#the-4-blocks).
 
 ### Playing with other machines
@@ -547,7 +547,7 @@ To mute a track or hear it alone, see [TRACK](#muting-a-track).
 
 ### The 4 blocks
 
-The 2 keys under the screen choose a block, `OK` turns it on or off, `FUNC + ▲ / ▼` copy / paste a block, `FUNC + ▶ / ◀` duplicate it onto the next / previous one. At the bottom of `GLOBAL`, between the arrows of these two keys, `BLOCK` and the 4 numbers: white = the one you are setting, grey = on, no background = off; a block asked for during playback blinks until it starts.
+The 2 keys under the screen choose a block, `OK` turns it on or off, `FUNC + ▲ / ▼` copy / paste a block, `FUNC + ▶ / ◀`, or `FUNC` and these 2 keys, duplicate it onto the next / previous one. At the bottom of `GLOBAL`, between the arrows of these two keys, `BLOCK` and the 4 numbers: white = the one you are setting, grey = on, no background = off; a block asked for during playback blinks until it starts.
 
 Each block has its own `SCALE` and its own `NOTE` (`GLOBAL`, group C): a copied or new block keeps those of the block it comes from, then you can change them for that block alone.
 
@@ -886,7 +886,7 @@ Not touched: `TIME STRETCH`, `PITCH SHIFT` and `MODE` of the recorded sounds (`F
 |---|---|---|---|
 | `▲` | copy the bar | copy the block | copy the song |
 | `▼` | paste the bar | paste the block | paste (NOTES / SETTINGS / ALL) |
-| `▶` / `◀` | duplicate the bar onto the next / previous one | duplicate the block | duplicate the song next to it |
+| `▶` / `◀`, or the 2 keys under the screen (not in `F4`) | duplicate the bar onto the next / previous one | duplicate the block | duplicate the song next to it |
 | `CLR` / `OK` | undo / redo | undo / redo | |
 | `A`-`D` | put the last setting turned on that knob (held: free it) | the same | |
 | `REC` | record what comes out as a WAV (`PLAY` starts, `STOP` ends) | the same | |
@@ -915,7 +915,7 @@ Not touched: `TIME STRETCH`, `PITCH SHIFT` and `MODE` of the recorded sounds (`F
 | `STOP` | stop, and write to the card | | |
 | `F7` | `GLOBAL`: the whole song | all the automations | |
 | `F8` | the track's sound; drums: `SOUND` tab, `IMPORT A KIT`; `STRETCH` tab: stretch, transpose | the song's recorded sounds | |
-| The 2 keys under the screen | the bar; `GLOBAL`: the block; `F4` and `F8`: the tab above | | |
+| The 2 keys under the screen | the bar; `GLOBAL`: the block; `F4` and `F8`: the tab above | | duplicate the bar or block before / after |
 | `▲ / ▼` | the row (a sound, a note; `GLOBAL`: a track or the song); lists: choose | the note goes up or down, with a pad or a `STEP` held | copy / paste |
 | `◀ / ▶` | the note before / after; `GLOBAL`: the loop of the line's automations; lists: the family | | duplicate before / after |
 | `OK` | a menu open: leave it; add or remove a bar; `GLOBAL`: the block on or off; lists: pick; question: yes | | redo |

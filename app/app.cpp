@@ -84,7 +84,7 @@ constexpr int kTrackPad[kTrackPads] = {1, 3, 5, 7, 9, 11, 13};
 
 const char *const kTrackNames[kTrackCount] = {"BATTERIE", "BASSE", "SPLIT", "NAPPE", "PIANO", "KEY", "LOOPER"};
 // Each track's instruments (OK goes from one to the next), as groove.hpp orders them; the voices have none.
-const char *const kKitNames[kKitCount] = {"BATTERIE", "TECHNO", "BIP", "ANALOG", "PERCUS", "NATURE"};
+const char *const kKitNames[kKitCount] = {"BATTERIE", "TECHNO", "BIP", "ANALOG", "PERCUS", "NATURE", "ACOUSTIC"};
 static_assert(kKitCount == kDrumKits, "a recipe per kit");
 const char *const kBassNames[kBassModelCount] = {"BASSE", "ACIDE", "DOUCE", "PINCEE", "CONTREBAS", "TUBA", "8B BASSE"};
 const char *const kPadNames[kPadModelCount] = {"NAPPE", "CORDES", "VIOLONCEL", "ORGUE", "CHOEUR", "FLUTE", "SHAKU", "CLARINET", "HAUTBOIS", "SAXO", "8B NAPPE"};
@@ -133,14 +133,15 @@ const char *const kDrumNames[kKitCount][kRows] = {
     {"BOUM", "TCHAK", "PCHH", "TSS", "TCHHH", "DOUM", "TOM", "BIP"},
     {"BOUM 808", "CAISSE", "CLAP", "TSS", "TCHHH", "TOM", "CLOCHE", "RIM"},
     {"DJEMBE", "DJEM MAIN", "SHAKER", "CLAVES", "TAMBOURI", "CONGA", "BONGO", "TRIANGLE"},
-    {"TONNERRE", "GOUTTE", "OISEAU", "CRAC", "VAGUE", "BOL", "GRILLON", "BOIS"}};
+    {"TONNERRE", "GOUTTE", "OISEAU", "CRAC", "VAGUE", "BOL", "GRILLON", "BOIS"},
+    {"BOUM", "TCHAK", "BAGUETTE", "TSS", "TCHHH", "DOUM", "TOM", "RIDE"}};
 // Each kit's sound's family, so a drum pad's list offers its own kind first: 0 GROSSE CAISSE, 1 CAISSE CLAIRE, 2 CLAP,
 // 3 CHARLEY, 4 CYMBALE, 5 TOM, 6 PERCUS, 7 BRUITAGE. A pad's own kind: its row's in BATTERIE.
 constexpr int kDrumFamilies = 8;
 const char *const kFamilyNames[kDrumFamilies] = {"GROSSE CAISSE", "CAISSE CLAIRE", "CLAP", "CHARLEY", "CYMBALE", "TOM", "PERCUS", "BRUITAGE"};
 constexpr int8_t kDrumFamily[kKitCount][kRows] = {
     {0, 1, 2, 3, 4, 5, 5, 6}, {0, 1, 2, 3, 4, 0, 5, 4}, {0, 1, 2, 3, 4, 5, 5, 6},
-    {0, 1, 2, 3, 4, 5, 6, 6}, {0, 1, 3, 6, 3, 5, 5, 6}, {7, 7, 7, 7, 7, 7, 7, 7}};
+    {0, 1, 2, 3, 4, 5, 6, 6}, {0, 1, 3, 6, 3, 5, 5, 6}, {7, 7, 7, 7, 7, 7, 7, 7}, {0, 1, 6, 3, 4, 5, 5, 4}};
 // Notes' names, a semitone each from DO; the scales' and keys' names (F7, GAMME).
 const char *const kPitchNames[12] = {"DO", "DO#", "RE", "MIB", "MI", "FA", "FA#", "SOL", "SOL#", "LA", "SIB", "SI"};
 const char *const kScaleNames[kScaleAll] = {"PENTA-", "PENTA+", "MAJEUR", "MINEUR", "BLUES", "DORIEN", "JAPON", "MIN.HAR", "MIXO", "ORIENT", "PERSO"};
@@ -1490,7 +1491,7 @@ public:
         static const int8_t kPadD[] = {39, 39, 39, 39, kModT2 + 1, 39, 39, 39, 39, 39};                                  // DURETE (CHOEUR: VOYELLE)
         static_assert(sizeof kBassD == kBassModelCount - 1 && sizeof kPianoD == kPianoModelCount - 1 && sizeof kPadC == kPadModelCount - 1 && sizeof kPadD == kPadModelCount - 1);
         switch (kind) {
-        case kDrums: return k == 1 ? int(kFlangeT) : k == 2 ? (i >= 4 ? int(kSynthT) : kSynthT2 + 1) : 6;        // FLANGER, CHUTE HAUTEUR (PERCUS, NATURE: TIMBRE SON), CRUNCH SON
+        case kDrums: return k == 1 ? int(kFlangeT) : k == 2 ? (i == kKitPercussion || i == kKitNature ? int(kSynthT) : kSynthT2 + 1) : 6;        // FLANGER, CHUTE HAUTEUR (PERCUS, NATURE: TIMBRE SON), CRUNCH SON
         case kBass: return k == 1 ? 7 : kBassD[i];                                                               // WAH
         case kPiano: return k == 1 ? 6 : k == 2 ? 38 : kPianoD[i];                                               // TREMOLO, DECLIN
         case kPad: return k == 1 ? 6 : k == 2 ? kPadC[i] : kPadD[i];                                             // VAGUE

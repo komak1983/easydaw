@@ -99,7 +99,7 @@ int main() {
         return std::sqrt(sum / double(to - from));
     };
     const auto peak = [](const std::vector<float> &x) { double top = 0.0; for (float v : x) top = std::fmax(top, std::fabs(double(v))); return top; };
-    for (int kit = 0; kit < 6; kit++)
+    for (int kit = 0; kit < kDrumKits; kit++)
         for (int sound = 0; sound < kSoundCount; sound++) {
             const auto x = hit(kit, sound, 0.0f, 0.0f, nullptr), f = hit(kit, sound, 1.0f, 0.0f, nullptr), h = hit(kit, sound, 0.0f, 1.0f, nullptr);
             double off = 0.0;

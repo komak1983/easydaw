@@ -489,7 +489,7 @@ void every_check(Checks &t) {
     }
 
     // An open hat played on its pad rings over the song's closed hats (simon); one of the song's, or a closed hat's pad, is cut as ever.
-    for (int kit : {int(kKitElectro), int(kKitTechno), int(kKitBip), int(kKitAnalog)}) {
+    for (int kit : {int(kKitElectro), int(kKitTechno), int(kKitBip), int(kKitAnalog), int(kKitAcoustic)}) {
         // the open hat by hand or on step 1; closed hats: the song's from step 2 on, a pad's, both open hats together
         auto after = [&](bool hand, bool song_open, bool song_closed, bool pad_closed) {
             Groove g;
@@ -4393,11 +4393,18 @@ void every_check(Checks &t) {
             if (!ready) { g.init(); for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr); ready = true; }
             g.set_strip(kDrums, Groove::kDuck, punch);
             (void)run(g, 0.3);
-            g.hit(kDrums, kSnare, 110);
-            const Buffer b = channel(run(g, 0.25), 0);
+            // (the snare is mostly noise, each hit's peak its own: the mean of 12)
             double pk = 0, late = 0;
-            for (size_t i = 0; i < b.size(); i++) { pk = std::fmax(pk, std::fabs(double(b[i]))); if (i > 2400) late += double(b[i]) * b[i]; }
-            *peak = pk, *body = std::sqrt(late / double(b.size() - 2400));
+            size_t n = 0;
+            for (int hit = 0; hit < 12; hit++) {
+                g.hit(kDrums, kSnare, 110);
+                const Buffer b = channel(run(g, 0.25), 0);
+                double top = 0;
+                for (size_t i = 0; i < b.size(); i++) { top = std::fmax(top, std::fabs(double(b[i]))); if (i > 2400) late += double(b[i]) * b[i], n++; }
+                pk += top / 12.0;
+                (void)run(g, 0.3);
+            }
+            *peak = pk, *body = std::sqrt(late / double(n));
         };
         double p0, b0, pu, bu, pd, bd;
         kit(0, &p0, &b0); kit(64, &pu, &bu); kit(-64, &pd, &bd);

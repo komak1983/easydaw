@@ -108,7 +108,7 @@ Changing tracks keeps the menu and the group open. Settings with only a few choi
 
 | Track | Colour | What it plays |
 |---|---|---|
-| **TRK 1 DRUMS** | Red | 8 drum sounds, 6 kits; each pad can take another sound from any kit, or a sound recorded with the microphone |
+| **TRK 1 DRUMS** | Red | 8 drum sounds, 7 kits; each pad can take another sound from any kit, or a sound recorded with the microphone |
 | **TRK 2** | Orange | A bass to begin with |
 | **TRK 3** | Yellow | A piano to begin with |
 | **TRK 4** | Green | A pad sound to begin with |

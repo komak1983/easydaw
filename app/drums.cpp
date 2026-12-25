@@ -87,8 +87,9 @@ constexpr int L = ENAGA_SVF_LOW, B = ENAGA_SVF_BAND, H = ENAGA_SVF_HIGH;
 const Recipe kRecipes[kDrumKits][kSoundCount] = {
     {   // BATTERIE: a real kit, played (skins with their partials, the beater, the snare's wires, cymbals' hiss)
         body(57, 230, 0.007f, 0.13f, 1.0f).partial(1.59f, 0.12f).knock(0.35f).noise_(0.006f, 0.25f).filter(L, 3000),  // BOUM
-        body(185, 40, 0.012f, 0.075f, 0.55f).partial(1.6f, 0.3f).knock(0.2f)
-            .noise_(0.11f, 0.6f).filter(B, 4200, 0.8f).high(900),                                                         // TCHAK: skin and wires together
+        body(322, 260, 0.004f, 0.023f, 0.42f).partial(1.6f, 0.65f).knock(0.25f).noise_(0.018f, 2.2f)
+            .filter(B, 1400, 0.35f).high(200).ring(0.052f, 0.65f)
+            .modes(777, 1.49f, 2.14f, 0.026f, 0.10f),                                                                    // TCHAK: skin and wires together
         body(1700, 0, 0.01f, 0.012f, 0.3f).knock(0.4f).noise_(0.025f, 0.9f).filter(B, 2600, 2.5f).high(1200),            // DOIGTS: a finger snap
         none().noise_(0.026f, 0.9f).filter(H, 6000),                                                                      // TSS
         none().noise_(0.3f, 0.45f).filter(B, 8000, 0.6f).high(5000),                                                     // TCHHH
@@ -152,6 +153,22 @@ const Recipe kRecipes[kDrumKits][kSoundCount] = {
         body(720, 90, 0.006f, 0.02f, 0.2f).knock(0.3f).noise_(0.004f, 0.2f).filter(H, 1500)
             .modes(720, 2.4f, 4.4f, 0.06f, 0.8f),                                                                        // BOIS: a wood block
     },
+    {   // ACOUSTIC: a close, dry kit
+        body(68, 210, 0.007f, 0.075f, 1.0f).partial(1.5f, 0.35f).knock(0.4f).noise_(0.007f, 0.45f).filter(B, 3200, 0.6f)
+            .modes(168, 1.5f, 2.3f, 0.03f, 0.12f),                                                                       // BOUM: the beater, then the skin
+        body(285, 271, 0.0035f, 0.026f, 0.55f).partial(1.55f, 0.6f).knock(0.7f).noise_(0.05f, 1.15f).filter(B, 3800, 0.35f).high(700)
+            .ring(0.13f, 0.16f).modes(627, 1.37f, 1.86f, 0.035f, 0.35f),                                                     // TCHAK: a tight skin, the wires, the room
+        body(520, 90, 0.002f, 0.010f, 0.35f).partial(1.9f, 0.6f).knock(0.5f).noise_(0.006f, 0.5f).filter(B, 4200, 0.7f).high(500)
+            .ring(0.06f, 0.03f).modes(1780, 1.52f, 2.31f, 0.017f, 0.5f),                                                 // BAGUETTE: across the rim
+        none().metal(505, 0.9f, 0.030f, 0.95f).filter(B, 7600, 0.5f).high(2800).ring(0.09f, 0.08f),                      // TSS
+        none().metal(505, 0.9f, 0.20f, 0.7f).filter(B, 7200, 0.5f).high(2600).ring(0.42f, 0.12f),                        // TCHHH
+        body(92, 70, 0.016f, 0.20f, 0.85f).partial(1.5f, 0.3f).knock(0.35f).noise_(0.012f, 0.35f).filter(B, 2600, 0.6f)
+            .modes(147, 1.42f, 1.93f, 0.12f, 0.24f),                                                                     // DOUM
+        body(158, 90, 0.013f, 0.15f, 0.8f).partial(1.5f, 0.3f).knock(0.4f).noise_(0.010f, 0.4f).filter(B, 3400, 0.6f)
+            .modes(252, 1.42f, 1.93f, 0.09f, 0.24f),                                                                     // TOM
+        none().metal(587, 0.22f, 0.045f, 0.52f).filter(B, 6400, 0.45f).high(2600).ring(0.80f, 0.45f)
+            .modes(3370, 1.43f, 2.07f, 0.16f, 0.095f),                                                                   // RIDE: the stick's ping over the wash
+    },
 };
 
 // Whether a sound is mostly its body's wave (a kick, a tom, a snare's skin): FORME shapes that wave, at no cost to speak of.
@@ -161,12 +178,13 @@ constexpr bool waved(const Recipe &r) { return r.body > r.res && 2.0f * r.body >
 // none stands out of its kit (simon, 23 Dec: the TRIANGLE, 8 dB over the cymbals). From their loudness measured, single
 // and repeated; within 2.5 dB left alone. After everything that shapes the sound: its timbre stays.
 constexpr float kTrim[kDrumKits][kSoundCount] = {
-    {1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f},
+    {1.00f, 1.28f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f},
     {1.00f, 0.53f, 1.00f, 1.00f, 0.63f, 1.00f, 1.00f, 1.00f},
     {2.24f, 1.00f, 1.41f, 2.24f, 1.00f, 1.68f, 1.78f, 1.26f},
     {1.00f, 1.00f, 1.00f, 2.11f, 1.00f, 1.00f, 1.00f, 1.00f},
     {1.00f, 1.00f, 0.71f, 0.75f, 0.40f, 1.00f, 1.00f, 0.56f},
     {1.00f, 1.00f, 1.00f, 1.68f, 1.00f, 1.00f, 1.26f, 1.00f},
+    {1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f},
 };
 
 // How loud a resonator's mode k starts, for a hit's level.

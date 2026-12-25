@@ -25,7 +25,7 @@ A groovebox that is **simple to start and deep to explore**, for the **Sonicware
 
 ## The sounds
 
-**The drums** (TRK 1) are modelled, in the manner of analog drum machines: a body, noise, an attack click and resonances. There are 6 kits of 8 sounds, and any pad can also take a recorded sound. `VARIATION` makes each hit slightly different from the last, and `RING` gives any of them a note, from a bell to a robot.
+**The drums** (TRK 1) are modelled, in the manner of analog drum machines: a body, noise, an attack click and resonances. There are 7 kits of 8 sounds, and any pad can also take a recorded sound. `VARIATION` makes each hit slightly different from the last, and `RING` gives any of them a note, from a bell to a robot.
 
 **The instruments** (TRK 2 to 4): 26 of them, any one on any of the three tracks. They are computed live, using several methods:
 

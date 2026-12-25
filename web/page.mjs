@@ -24,7 +24,7 @@ const FKEYS = [
   [27, "KeyP", 477, 397, "home", ["MORCEAUX", "SONGS"], ["F4. Les morceaux ; encore pour revenir.", "F4. The songs; again to go back."]],
   [22, "Space", 231, 455, "play", "PLAY", ["Lancer la musique.", "Start the music."]],
   [29, "Space", 313, 455, "stop", "STOP", ["Arrêter la musique.", "Stop the music."]],
-  [21, "KeyK", 395, 455, "mixer", "GLOBAL", ["F7. Tout le morceau et ses effets ; encore pour revenir.", "F7. The whole song and its effects; again to go back."]],
+  [21, "KeyK", 395, 455, "mixer", "GLOBAL", ["F7. Tout le morceau et ses effets ; encore pour revenir. Reste appuyé : les automations de toutes les pistes.", "F7. The whole song and its effects; again to go back. Keep it pressed: every track's automations."]],
   [28, "KeyL", 477, 455, "pencil", ["SON", "SOUND"], ["F8. Choisir l'instrument de la piste ; encore pour revenir.", "F8. Choose the track's instrument; again to go back."]],
 ];
 const ICONS = {                                         // 16 by 16
@@ -308,6 +308,7 @@ const BOTH = touch ? [
 ];
 const MOVES = [
   [["FUNC + CLR", "FUNC + CLR"], ["annuler (FUNC + OK : refaire)", "undo (FUNC + OK: redo)"]],
+  [["CLR + A-D", "CLR + A-D"], ["enlever l'automation de ce bouton", "take that knob's automation away"]],
   [["FUNC + VALUE", "FUNC + VALUE"], ["le tempo", "the tempo"]],
   [["FUNC + ▲, puis ▼", "FUNC + ▲, then ▼"], ["copier la mesure, la coller sur une autre", "copy the bar, paste it on another"]],
   [["Un rond 1-16 + ▶", "A round key 1-16 + ▶"], ["allonger cette note", "make that note longer"]],

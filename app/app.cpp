@@ -8819,21 +8819,7 @@ private:
         else if (what >= kAskPassage) chain_answer(what);
         else if (what == kAskExport && mode_ == kSongs) begin_export();
     }
-    // What F8's CLR held takes away, said in the question: the menus with a setting changed, then how many automations.
-    int count_autos(int t) const {
-        int n = groove_.has_mute_movements(t) ? 1 : 0;
-        for (int p = 0; p < kParamCount; p++) {
-            bool any = false;
-            for (int r = 0; r < kRows && !note_param(p); r++) any = any || groove_.has_movements(t, r, p);
-            n += any;
-        }
-        const int rows = t == kDrums ? kRows : 1, ks = t == kDrums ? Groove::kDrumSynth : melodic_slot(t) >= 0 ? Groove::kMelodicSynth : 0;
-        for (int r = 0; r < rows; r++) for (int k = 0; k < ks; k++) n += groove_.synth_moving(t, r, k);
-        for (int w = 0; w < kMixCount; w++) n += groove_.mix_moving(t, w);
-        for (int k = 0; k < kToneSettings; k++) n += groove_.tone_moving(t, k);
-        for (int k = 0; k < Groove::strip_count(t); k++) n += groove_.strip_moving(t, k);
-        return n + groove_.has_knob_mods(t);
-    }
+    // What F8's CLR held takes away, said in the question: the menus with a setting changed, then how many automations (as that track's line says, F7 held).
     void look_strip() {                              // (once, as it is asked)
         const int one = drum_one_, bank = bank_;
         const Mode mode = mode_;
@@ -8845,7 +8831,8 @@ private:
         strip_menus_ = (groups & 0xF ? 1 : 0) | (groups & 0xF0 ? 2 : 0) | (groups & 0xF00 ? 4 : 0);
         for (int w = 0; w < kMixCount; w++) if (target_changed(16 + w)) strip_menus_ |= 8;
         drum_one_ = one, mode_ = mode, bank_ = bank;
-        strip_autos_ = count_autos(track_);
+        uint16_t list[kAutoMost];
+        for (int i = 0; i < kTrackCount; i++) if (kTrackOrder[i] == track_) with_line(i, [&]() { strip_autos_ = auto_find(list); });
     }
     int strip_menus_ = 0, strip_autos_ = 0;
     static void add_text(char *out, int &n, const char *text) { while (*text && n < 21) out[n++] = *text++; out[n] = 0; }

@@ -602,11 +602,10 @@ signals, 6 % more detents found, still one reading every 1.33 ms. Reading more o
   Slow stays 1 by 1; medium 2-8; a flick of the fingers crosses 0-127 in about half a turn.
 - **Small ranges accelerate less**: the step is capped at a range's eighth (16 for anything over 64), so a setting
   with 8 choices never skips one.
-- **A reversed reading in the middle of a fast spin is held**, not applied (about 1 in 100 readings on a quick spin
-  comes in backwards). The next reading decides: the spin's way again = the knob skipped, dropped; the same reversed
-  way = the hand really turned back, both applied. Nothing within 45 ms: applied.
-- **In a fast spin (12 ms a detent or less), a reversed reading within 60 ms is dropped**, even two in a row: no hand
-  turns back that soon (109 ms at least in the journal).
+- **A reversed reading is judged by the pace.** Slow (over 60 ms a detent): applied at once. Turning, within 60 ms of the last
+  detent onward: held back until those 60 ms are over. The spin's way again = the reader's mistake, dropped; nothing, or more
+  of the same = the hand really turned back, all of them applied. No hand turned back sooner than 62 ms out of a spin in the
+  journals, so a real turn waits for nothing. On the recorded signals: about 1 detent the wrong way of 1,200 (6 without it).
 - **Spun flat out, a knob goes to the end**: from the 4th detent at 8 ms or less (where the curve is at its x16), each
   detent is worth a third of the setting, until the pace falls past 15 ms. Six readings cross 0-127, so left-right in
   time works on any setting. Logged as `x99`.

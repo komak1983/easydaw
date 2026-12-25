@@ -22,14 +22,14 @@ struct Hand {
     }
     // Gaps in ms, negative = a detent to the left.
     void spin(std::initializer_list<int> gaps, uint32_t rest = 500) {
-        KnobTurn t[2];
+        KnobTurn t[Knob::kMost];
         at += rest;
         for (int g : gaps) {
             at += uint32_t(g < 0 ? -g : g);
             const int n = knob.read(g < 0 ? -1 : 1, at, t);
             for (int i = 0; i < n; i++) put(t[i]);
         }
-        if (knob.late(at + 100, t[0])) put(t[0]);
+        for (int i = 0, n = knob.late(at + 100, t); i < n; i++) put(t[i]);
     }
 };
 
@@ -172,6 +172,23 @@ int main() {
         t.check("straight back to the left end", h.value == 0);
         h.spin({117, 9, 8, 8, 7, 5, 6}, 0);
         t.check("and right again", h.value == 127);
+    }
+    {   // Turned back: at once when slow or after 60 ms, later when sooner, and never a detent lost.
+        Knob k;
+        KnobTurn made[Knob::kMost];
+        uint32_t at = 5000;
+        const auto go = [&](int delta, uint32_t gap) { return k.read(delta, at += gap, made); };
+        go(1, 0), go(1, 120), go(1, 120);
+        t.check("slow: back at once", go(-1, 30) == 1 && made[0].delta == -1);
+        for (int i = 0; i < 6; i++) go(1, i ? 10 : 300);
+        t.check("spinning, back after 62 ms: at once", go(-1, 62) == 1 && made[0].delta == -1);
+        for (int i = 0; i < 6; i++) go(1, i ? 10 : 300);
+        const int soon = go(-1, 40) + go(-1, 10);
+        t.check("back after 40 ms: held, then both", soon == 0 && k.late(at + 5, made) == 0 && k.late(at + 10, made) == 2 && made[1].delta == -1);
+        for (int i = 0; i < 6; i++) go(1, i ? 10 : 300);
+        int all = 0;
+        for (int i = 0; i < 12; i++) all += go(-1, i ? 3 : 12);
+        t.check("many at once: none lost", all + k.late(at + 100, made) == 12);
     }
     {   // Small settings never go one by one past a third.
         t.check("steps by range", knob_step(16, false, 24) == 3 && knob_step(16, true, 24) == 8 && knob_step(3, true, 127) == 43 && knob_step(16, false, 127) == 16);

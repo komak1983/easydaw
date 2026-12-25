@@ -26,40 +26,34 @@ constexpr int knob_step(int by, bool full, int range) {
 
 class Knob {
 public:
-    static constexpr uint32_t kHoldMs = 45;     // a reversed reading held back this long, waiting for the next one
-    static constexpr uint32_t kTurnMs = 60;     // no hand turns back sooner than this out of a fast spin (journal: 109 ms at least)
-    static constexpr int kFastPace = 12;        // a fast spin (ms a detent): reversed readings are the reader's
+    static constexpr int kSpinPace = 60;        // turning (ms a detent): slower, every reading is the hand's, at once
+    static constexpr uint32_t kTurnMs = 60;     // no hand turns back sooner than this out of a turn (journals: 62 ms at least)
+    static constexpr int kMost = 8;             // the turns a reading makes at most: those held back, then itself
     static constexpr int kFullIn = 8, kFullOut = 15;   // flat out from this pace, until this one (a missed detent looks like a pause)
 
-    // A reading. Returns how many turns it makes (0: held back or dropped; 2: the one held back, then this one).
-    int read(int delta, uint32_t at, KnobTurn out[2]) {
-        const bool back = (delta < 0) != (way_ < 0);
-        if (back && !held_ && spin_ > 2 && pace_ <= kFastPace && at - onward_at_ < kTurnMs) {
-            at_ = at;                           // (the hand is still spinning: the next gap counts from here)
-            return 0;
+    // A reading. Returns how many turns it makes. While the knob turns, one the other way is held back until kTurnMs
+    // after the last one onward: the way before again, and it was the reader's, dropped (0 or 1 turn); else the hand's.
+    int read(int delta, uint32_t at, KnobTurn out[kMost]) {
+        int n = held_ && at - at_ >= kTurnMs ? let_go(out) : 0;
+        if ((delta < 0) != (way_ < 0) && held_ < kMost - 1 && (held_ || (spin_ > 1 && pace_ < kSpinPace && at - at_ < kTurnMs))) {
+            held_at_[held_++] = at;
+            return n;
         }
-        int n = 0;
-        if (held_) {
-            const int held = held_;
-            held_ = 0;
-            if ((delta < 0) == (held < 0)) out[n++] = turn(held, held_at_);   // really turned back; else the knob skipping
-        } else if (back && spin_ > 3 && at - at_ < 150) {
-            held_ = delta, held_at_ = at;
-            return 0;
-        }
+        if (held_ && (delta < 0) != (way_ < 0)) n = let_go(out);   // (so many: the hand)
+        else if (held_) at_ = held_at_[held_ - 1], held_ = 0;      // (still spinning: the next gap counts from there)
         out[n++] = turn(delta, at);
         return n;
     }
-    // A reading held back and nothing after: it was the hand's.
-    bool late(uint32_t now, KnobTurn &out) {
-        if (!held_ || now - held_at_ <= kHoldMs) return false;
-        const int held = held_;
-        held_ = 0;
-        out = turn(held, held_at_);
-        return true;
-    }
+    // Readings held back and nothing after: they were the hand's.
+    int late(uint32_t now, KnobTurn out[kMost]) { return held_ && now - at_ >= kTurnMs ? let_go(out) : 0; }
 
 private:
+    int let_go(KnobTurn *out) {
+        const int n = held_, back = -way_;
+        held_ = 0;
+        for (int i = 0; i < n; i++) out[i] = turn(back, held_at_[i]);
+        return n;
+    }
     KnobTurn turn(int delta, uint32_t at) {
         KnobTurn t;
         t.delta = delta, t.at = at, t.gap = at - at_;
@@ -67,7 +61,7 @@ private:
         const int g = int(t.gap > 250 ? 250 : t.gap);
         pace_ = !quick ? 250 : spin_ < 2 ? g : (pace_ * 2 + g) / 3;   // (spin_: before this one)
         spin_ = quick ? spin_ + 1 : 1;
-        at_ = onward_at_ = at, way_ = delta;
+        at_ = at, way_ = delta;
         // The first detent is always 1: a careful touch never jumps. Growing a little more while the turn lasts.
         const int ramp = 10 + (spin_ < 6 ? spin_ : 6);
         const int by = spin_ < 2 || pace_ >= 100 ? 1 : 80 * ramp / ((pace_ < 1 ? 1 : pace_) * 10);
@@ -77,7 +71,7 @@ private:
         return t;
     }
     int spin_ = 0, way_ = 0, pace_ = 250, held_ = 0;
-    uint32_t at_ = 0, onward_at_ = 0, held_at_ = 0;
+    uint32_t at_ = 0, held_at_[kMost] = {};
     bool full_ = false;
 };
 

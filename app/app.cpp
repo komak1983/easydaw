@@ -6052,7 +6052,7 @@ public:
     }
     void detent(int encoder, int delta, uint32_t at) {
         if (exporting_ != kNoExport) return;
-        KnobTurn t[2];
+        KnobTurn t[Knob::kMost];
         const int n = knob_[encoder].read(delta, at, t);
         if (!n) { lg("E", int(at)), lg(" skip ", encoder), lg_end(); }
         for (int i = 0; i < n; i++) turn_knob(encoder, t[i]);
@@ -6084,8 +6084,9 @@ public:
 #endif
     }
     void flush_flips(uint32_t now_ms) {                // (update(): a reading held back and nothing after: the hand's)
-        KnobTurn t;
-        for (int e = 0; e < 5; e++) if (knob_[e].late(now_ms, t)) turn_knob(e, t);
+        KnobTurn t[Knob::kMost];
+        for (int e = 0; e < 5; e++)
+            for (int i = 0, n = knob_[e].late(now_ms, t); i < n; i++) turn_knob(e, t[i]);
     }
     void turn_knob(int encoder, const KnobTurn &turn) {
         const int delta = turn.delta;

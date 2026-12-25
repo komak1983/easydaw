@@ -70,6 +70,8 @@ tests on the device; replies to them are short and in simple French.
   Held with something, in either order = that alone: a knob (its automation, the setting stays: `clr_turn`), a STEP (`clr_step`), a pad (`clr_pad`, asked; the LOOPER: its loop). The whole track as made: F8, held.
   Each goes through `clearing()` (undo, `Groove::Beside`) and says what went (`said`). Help screens show the main shortcut.
   In a list of sounds, UP/DOWN choose (and hear, stopped) and OK opens the sound's settings (`open_sound`, `open_recorded`, `loops_list`; simon, 23 Dec).
+- REC: the hand first, on the screen too (`master_now`: what the hand holds, not the step playing). A knob's go (`Touch`, `Lane`) come round to where it began keeps the
+  setting `kHandMs` more after a notch, then gives back the steps written meanwhile (`Back`); a song's line has its next point written too (`rec_next_`).
 - `Groove::settings_back` (F8, CLR held): a new setting must go back there. The small point: `target_changed`, `changed_groups`.
   An empty STEP held takes the nearest line's note (`take_note`), given back when let go. ROULEMENT and ACCELERE share `kRoll` (`roll_value`).
 - A note's DUREE goes to 64 steps (4 bars, simon): the byte kept doesn't grow with it, so always through `note_quarters` / `note_code`. Longer than

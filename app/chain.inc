@@ -697,6 +697,7 @@
         if (by < 0 ? !chain_can_undo_ : !chain_can_redo_) { show_text(by < 0 ? "RIEN A ANNULER" : "RIEN A REFAIRE"); return; }
         if (!same_playing()) { show_text("STOP D'ABORD"); return; }
         chain_undone_ = chain_, chain_ = chain_was_, chain_was_ = chain_undone_;
+        for (int8_t *&next : rec_next_) next = nullptr;
         chain_can_undo_ = by > 0, chain_can_redo_ = by < 0;
         dropped_lane_ = -1;
         chain_edited();
@@ -752,7 +753,7 @@
     bool chain_lane_any(int k) const { return lane_track_ >= 0 ? chain_.tracks.used[chain_at_] >> (lane_track_ * chain::kKnobs + k) & 1u : chain_.has_auto(k, chain_at_); }
     bool chain_lanes_any() const { for (int k = 0; k < 4; k++) if (chain_lane_any(k)) return true; return false; }
     void chain_lane_clear(int k) {
-        rec_until_[k] = 0;                             // (REC on: the hand no longer writes it)
+        rec_until_[k] = 0, rec_next_[k] = nullptr;     // (REC on: the hand no longer writes it)
         if (lane_track_ >= 0) chain_.tracks.clear(lane_track_ * chain::kKnobs + k, chain_at_);
         else for (int8_t &v : chain_.autos[k][chain_at_]) v = chain::kNone;
     }
@@ -967,14 +968,24 @@
         int8_t *const points = lane_track_ >= 0 ? chain_.tracks.points[lane_track_ * chain::kKnobs + lane][chain_place_] : chain_.autos[lane][chain_place_];
         for (int i = rec_point_[lane] < 0 || rec_point_[lane] > k ? k : rec_point_[lane] + 1; i < k; i++) points[i] = v;
         points[k] = v;
+        // The line goes straight from a point to the next one: that one too, or the hand is drawn back to the old line between
+        // two points. Given back what it had if the hand is off before it is reached (watch_lanes).
+        if (k + 1 < chain::kPoints && rec_next_[lane] != points + k + 1) rec_next_[lane] = points + k + 1, rec_next_was_[lane] = points[k + 1];
+        if (k + 1 < chain::kPoints) points[k + 1] = v, rec_next_hand_[lane] = v; else rec_next_[lane] = nullptr;
         rec_point_[lane] = int8_t(k);
         if (lane_track_ >= 0) chain_.tracks.used[chain_place_] |= 1u << (lane_track_ * chain::kKnobs + lane);
         chain_edited();
     }
+    int8_t *rec_next_[chain::kLanes] = {};             // the point ahead, what it had, what the hand put there
+    int8_t rec_next_was_[chain::kLanes] = {}, rec_next_hand_[chain::kLanes] = {};
+    void give_next_back(int l) {
+        if (rec_next_[l] && *rec_next_[l] == rec_next_hand_[l]) *rec_next_[l] = rec_next_was_[l], chain_edited();
+        rec_next_[l] = nullptr;
+    }
     void watch_lanes() {
         for (int l = 0; l < chain::kLanes; l++) {
             if (rec_until_[l] == 0) continue;
-            if (!recording_ || !chain_on_ || int32_t(now_ - rec_until_[l]) >= 0) { rec_until_[l] = 0; rec_point_[l] = -1; continue; }
+            if (!recording_ || !chain_on_ || int32_t(now_ - rec_until_[l]) >= 0) { rec_until_[l] = 0; rec_point_[l] = -1; give_next_back(l); continue; }
             lane_write(l);
         }
     }
@@ -1063,7 +1074,7 @@
             if (rec_until_[k] == 0) continue;
             chain::Aim a;
             const int t = knob_of(lane_track_, k);
-            if (!as_track(lane_track_, [&] { return aim_of(t, a); }) || !a.same(rec_aim_[k])) { rec_until_[k] = 0; continue; }
+            if (!as_track(lane_track_, [&] { return aim_of(t, a); }) || !a.same(rec_aim_[k])) { rec_until_[k] = 0, rec_next_[k] = nullptr; continue; }
             chain_.tracks.take(lane_track_ * chain::kKnobs + k, chain_place_, a);
         }
     }

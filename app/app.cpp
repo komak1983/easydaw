@@ -332,6 +332,19 @@ void tiny_number(enaga::Canvas &canvas, int right, int y, int v, uint8_t grey) {
 // drawn on its bottom 8 rows (kept aside and put back), read back, and copied in blocks.
 void big_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey, int scale);
 // The base screen's bottom line: big when it fits (10 letters), else small, on two lines if it must (21 a line).
+// Two lines of 12 letters at most, cut at a space (the right of the screen is taken).
+void narrow_text(enaga::Canvas &canvas, int x, int y, const char *s, uint8_t grey) {
+    s = tr(s);
+    int n = 0, cut = 12;
+    while (s[n]) n++;
+    if (n <= cut) { canvas.text(x, y, s, grey); return; }
+    while (cut > 0 && s[cut] != ' ') cut--;
+    char first[13];
+    for (int i = 0; i < cut; i++) first[i] = s[i];
+    first[cut] = 0;
+    canvas.text(x, y, first, grey);
+    canvas.text(x, y + 8, s + cut + 1, grey);
+}
 void bottom_text(enaga::Canvas &canvas, const char *s, uint8_t grey) {
     s = tr(s);
     int n = 0;
@@ -7362,6 +7375,10 @@ public:
                 say(canvas, 2, 118, "CETTE PISTE", 9);         // (not the whole song: that is GLOBAL's GAMME PERSO)
                 band_line(canvas, 79, 105, "^_:NOTE");
                 band_line(canvas, 79, 115, "OCT:+-12");
+            } else if (speed_shown()) {                    // the LOOPER: its loop, and why nothing is heard, beside the pads' speed
+                const char *const why = loop_says(chosen_row);
+                say(canvas, 2, why ? 102 : 110, name, grey);
+                if (why) narrow_text(canvas, 2, 110, why, 15);
             } else if (loop_says(chosen_row)) {            // the LOOPER: why nothing is drawn, or heard (simon)
                 big_text(canvas, 2, 103, name, grey, 2);
                 say(canvas, 2, 118, loop_says(chosen_row), 15);
@@ -7378,18 +7395,18 @@ public:
                 bottom_text(canvas, name, grey);
             }
             if (!hint && octave_shown() && page() < track_bars()) {   // the octave page shown, among the 5 (SPLIT: its pads' octave, no pages)
-                const int o = groove_.octave(track_), v = o < 0 ? -o : o;
+                const int o = groove_.octave(track_), v = o < 0 ? -o : o, wide = track_ == kVoice3 ? 8 : 0;   // (X1/2: four letters)
                 for (int q = -kPageMax; q <= kPageMax && groove_.by_pages(track_); q++) canvas.rect(116, 120 - 3 * (q + kPageMax), 10, 2, q == o ? 15 : 4);
                 // The octave between the two keys that change it, drawn as they are beside the pads (simon: OCT 0 alone did not
                 // say which key); one with nothing further, dim.
-                if (!groove_.arp_on(track_)) say(canvas, 76, 104, "OCTAVE", 9);
+                if (!groove_.arp_on(track_)) say(canvas, 76, 104, track_ == kVoice3 ? "VITESSE" : "OCTAVE", 9);
                 for (int i = 0; i < 7; i++) {
                     const int half = i < 4 ? i : 3;
                     canvas.rect(76 + i, 117 - half, 1, 2 * half + 1, o > -kPageMax ? 15 : 4);
-                    canvas.rect(110 - i, 117 - half, 1, 2 * half + 1, o < kPageMax ? 15 : 4);
+                    canvas.rect(110 + wide - i, 117 - half, 1, 2 * half + 1, o < kPageMax ? 15 : 4);
                 }
                 const char says[3] = {o > 0 ? '+' : o < 0 ? '-' : char('0'), char(o ? '0' + v : 0), 0};
-                say_mid(canvas, 94, 114, says, 15);
+                say_mid(canvas, 94 + wide / 2, 114, track_ == kVoice3 ? speed_name(12 * o) : says, 15);
             }
         }
         // All that is under the grid (laid out from line 100) goes up by what the grid's lines gave to the keys under the screen.
@@ -7541,7 +7558,9 @@ private:
         for (int d = 0; d <= kPageMax; d++) for (int q : {-d, d}) if (notes >> (q + kPageMax) & 1u) return q;
         return 0;
     }
-    bool octave_shown() const { return track_ == kVoice || track_ == kVoice2 ? groove_.voice_length(voice_slot(track_)) != 0 : groove_.by_pages(track_); }
+    // The LOOPER's: its speed, which only takes the place there when it isn't the plain one.
+    bool speed_shown() const { return track_ == kVoice3 && groove_.octave(kVoice3) != 0 && groove_.loop_length(selected_[kVoice3]) > 1 && !stems_.holds(selected_[kVoice3]) && !chanson_here(selected_[kVoice3]); }
+    bool octave_shown() const { return speed_shown() || (track_ == kVoice || track_ == kVoice2 ? groove_.voice_length(voice_slot(track_)) != 0 : groove_.by_pages(track_)); }
     bool one_screen() const { return simple() && groove_.by_pages(track_); }
     int page_at(int row, int step) const { return one_screen() ? main_page(groove_.shown_pages(track_, row, step)) : shown_page(); }
     int shown_page() const { return groove_.by_pages(track_) ? groove_.octave(track_) : 0; }

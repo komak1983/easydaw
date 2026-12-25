@@ -561,7 +561,7 @@ A-D pressed open its 4 groups. Outside the groups, knobs A-D have 4 settings rea
 
 - `SCALE` and `NOTE`: the notes the pads play. 10 scales: PENTA-, PENTA+, MAJOR, MINOR, BLUES, DORIAN, JAPAN, H.MINOR (harmonic minor), MIXO (mixolydian), ORIENT; then `CUSTOM`, your own notes (MAJOR as long as no pad has been moved).
 - On `CUSTOM`, group C shows a **piano**: the pads' numbers on the keys, and below them each pad's note (`+1` = one octave higher). Touching a pad plays it; pad held + `▲ / ▼` = a semitone, + `OCTAVE − / +` = an octave, for every track. `CLR` once puts the last pad moved back on the scale `CUSTOM` started from; `CLR` held then `OK`, all 8 (and `NOTE` and the comb to their defaults), without leaving the piano; changes made on a track stay, `FUNC + CLR` undoes. A, B, C and D still set `SCALE`, `NOTE`, `PITCH` and `GATE`. A change made on a track adds to it.
-- `COMB` makes the whole song sing on one note (`COMB NOTE`: the notes of the scale, `CUSTOM` included, from an octave below `NOTE` to an octave above; one detent = one note, shown with its octave).
+- `COMB` makes the whole song sing on one note; 0 is in the middle. To the right, all the harmonics of the note ring. To the left, only every other one (the odd ones): the same note, a hollow sound, like a closed pipe (`COMB NOTE`: the notes of the scale, `CUSTOM` included, from an octave below `NOTE` to an octave above; one detent = one note, shown with its octave).
 
 ![GLOBAL, group C with SCALE on CUSTOM: the piano, pad 3 held](img/en/global-custom.png)
 

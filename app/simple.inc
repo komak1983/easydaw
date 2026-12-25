@@ -54,7 +54,7 @@
         const int t = simple_target(k);
         target_range(t, lo, hi);
         const auto within = [&](int a, int b) { if (*lo < a) *lo = a; if (*hi > b) *hi = b; };
-        if (song_owner()) { if (t == kMasterFilter) within(-44, 44); if (t == kMasterCrush) within(0, 90); return; }
+        if (song_owner()) { if (t == kMasterFilter) within(-44, 44); if (t == kMasterCrush) within(0, 90); if (t == kMasterStutter) within(0, 127); return; }
         if (t == kFreqT || t == 3) within(*lo < 0 ? -44 : 40, *lo < 0 ? 44 : 127);
         else if (t == kChopT) within(0, 127);
         else if (t == 0) within(-12, 12);

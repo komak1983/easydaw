@@ -2192,6 +2192,7 @@ private:
     float *out_l_ = nullptr, *out_r_ = nullptr;        // (the mix the track being computed goes to)
     float held_[kTrackCount - 1][kRingJobs * kJobFrames];
     Tail tails_[kTrackCount - 1][kHalves] = {};
+    void add_side(int m, const float *side, uint32_t n, float l, float r, float *ol, float *orr);
     void end_track(int t, float *mono, uint32_t from, uint32_t n, const Tail &tail);
     void mix_tail(int t, float *mono, uint32_t from, uint32_t n, const Tail &tail);
     void finish(int t, uint32_t to);
@@ -2490,7 +2491,7 @@ private:
     // before it is brought to 48), then the rest at 48 (DISTO RADIO GRAVE/AIGU LOFI COMPRESSE POMPE/HACHE).
     void track_fx_early(int t, float *mono, uint32_t n, bool half);
     void track_fx_late(int t, float *mono, uint32_t n);
-    void track_time(int track, float *mono, uint32_t n, bool duck, bool duck_only = false);   // BAISSE and HACHE (C DYNAMIQUE)
+    void track_time(int track, float *mono, uint32_t n, bool duck, bool duck_only = false, float *side = nullptr);   // BAISSE and HACHE (C DYNAMIQUE)
     float autopan(int track) const;                                    // AUTOPAN: -1 left .. 1 right, now
     void widen(int track, const float *mono, uint32_t n, float gl, float gr, float *ol, float *orr);
     int8_t synth_buf_[kSynthLanes * (1 + kMaxSteps)] = {};
@@ -3030,6 +3031,8 @@ private:
     uint32_t wire_base_ = 0, wire_half_ = 0;           // the block of audio() the job's first 64 frames are sent at; the 64 frames now
     bool wired_ = false, wire_timed_ = false;
     void wire(int status, int note, int velocity);
+    float side_now_[kMelodicCount][2] = {};            // the PIANO's board: how loud on each side now
+    Board boards_[kMelodicCount];
 };
 
 }  // namespace easydaw

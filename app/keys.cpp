@@ -300,8 +300,8 @@ constexpr float kGrandFall[7][13] = {
     {6.1f, 8.9f, 11.8f, 14.2f, 16.5f, 20.3f, 21.4f, 27.7f, 27.7f, 32.5f, 47.5f, 53.9f, 50.6f},
     {11.0f, 17.4f, 31.4f, 46.0f, 54.1f, 64.9f, 87.9f, 62.9f, 112.3f, 60.7f, 103.8f, 112.6f, 121.3f},
     {23.0f, 54.2f, 116.3f, 212.7f, 250.0f, 250.0f, 250.0f, 250.0f, 250.0f, 250.0f, 250.0f, 250.0f, 250.0f}};
-// How much brighter a harder hit is (dB an octave, from a hit of 0 to 1), and the whole's level along the keys (dB).
-constexpr float kGrandTouch[7] = {1.0f, 1.5f, 3.0f, 8.0f, 14.0f, 9.0f, 7.0f};
+// The whole's level along the keys (dB), and in all.
+constexpr float kGrandLoud = 0.84f;
 constexpr float kGrandEven[7] = {5.1f, 5.3f, 4.6f, 3.7f, 2.3f, 1.5f, 2.0f};
 }  // namespace
 
@@ -351,7 +351,7 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
     attack_ = true;
     offset_ = amp_ > 1e-4f ? last_ : 0.0f;   // still sounding: from where it was, not from a jump
     dac_ = ChipDac();                        // (8 BITS: the converter afresh, the old sound carried by offset_)
-    amp_ = 0.0f, prompt_ = 0.0f;
+    amp_ = 0.0f;
     lp_ = 0.0f;
     // Low notes ring longer, as on the real thing.
     decay_keep_ = keep(clamp(length, 0.05f, 16.0f) * 2.2f * clamp(220.0f / hz, 0.4f, 2.0f));
@@ -380,52 +380,79 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
     }
     bow_ = kind_ == 5 && hard_ > 0.6f ? (hard_ - 0.6f) * 2.5f : 0.0f;   // GUITARE: the bow, past 0.6
     if (kind_ == 5) gain_ *= clamp(0.65f + 0.35f * hz * (1.0f / 262.0f), 0.7f, 1.6f);   // (the high strings as loud as the low ones)
-    if (kind_ == 1) {                                  // the partials: higher ones softer, brighter hit harder, shorter
-        // Its partials as a real grand's at that place of the keyboard (kGrand...), brighter hit harder. The lowest two are a
-        // prompt string and a second one a hair apart that lasts longer (a real piano's quick fall, then its long, beating
-        // ring). Partials 6 to 13 ring in their own eight resonators.
+    if (kind_ == 1) {                                  // the partials, their strings a hair apart, and the wood
+        // Its partials as a real grand's at that place of the keyboard (kGrand...), through a felt hammer: soft, it lets little
+        // over 1 kHz pass; harder, it opens (simon's piano records: dark, 40 dB down at 3 kHz). Each partial falls quickly at
+        // first, then rings on its three strings, less than a cent apart: a slow beat. res_: the first four partials' long ring,
+        // two strings each. high_: the quick fall of the first eight; the ring of 5 to 8, then 9 to 12; 13 to 16 (the low
+        // notes), then the case struck through the keys (four short thumps).
         const float at = clamp(log2(hz * (1.0f / 32.703f)), 0.0f, 5.999f);   // (octaves from C1)
         const int row = int(at);
         const float part = at - float(row);
         const auto along = [&](const float *low, const float *high) { return *low + part * (*high - *low); };
         const float ring = clamp(length, 0.05f, 16.0f) * (8.686f / 0.4f);
-        // Past the middle, BRILLANT and DURETE brighten evenly to the end of their course, on every note (they stopped short:
-        // the fall at its floor from two thirds up).
         const float hit = clamp(velocity * clamp(bright, 0.1f, 1.0f) + 0.5f * hard_, 0.0f, 2.0f);
         const float more = bright > 1.0f ? log2(bright) : 0.0f;
-        const float tilt = along(&kGrandTouch[row], &kGrandTouch[row + 1]) * (hit - 0.75f) + 9.0f * more / (more + 1.5f);   // (dB an octave)
-        // (the settings change its colour, not its loudness: what they add over the hand's own force is taken off, more on the
-        // low notes, whose sound is mostly their partials)
-        const float added = max_of(tilt - along(&kGrandTouch[row], &kGrandTouch[row + 1]) * (velocity - 0.75f), 0.0f);
-        const float even = 0.75f * exp(0.1151293f * (along(&kGrandEven[row], &kGrandEven[row + 1]) - max_of(1.8f - 0.3f * at, 0.2f) * added));
+        // (BRILLANT past the middle, MARTEAU: dB an octave, more on the high notes, nearly pure as made)
+        const float tilt = (1.0f + 0.5f * max_of(at - 3.5f, 0.0f)) * (9.0f * more / (more + 1.5f) + 8.0f * hard_);
+        const float felt = 1.0f / ((570.0f + 0.43f * hz) * exp2(3.0f * (velocity - 0.6f)) / hz);          // (1 over the partial where the felt closes)
+        const float set = 1.0f / ((570.0f + 0.43f * hz) * exp2(3.0f * (hit - 0.6f) + 0.8f * more) / hz);   // (with the settings)
+        const auto passes = [](float u) { return 1.0f / (1.0f + u * u * u); };
         const float stiff = max_of(0.0001f, 0.00035f * exp2(1.64f * (at - 3.0f))) + 0.006f * inharmonic_ + 0.04f * fm_;   // (the short strings the stiffest)
-        decay_keep_ = keep(0.2f), prompt_ = 1.0f - 0.08f * at;   // (every partial falls quickly at first, then rings: render_core)
+        decay_keep_ = keep(30.0f);                         // (the partials fade on their own)
+        attack_step_ = 1.0f / ((0.0035f + 0.007f * clamp(1.0f - velocity, 0.0f, 1.0f) + 0.2f * onset_ * onset_) * kRate);   // (soft: the felt stays longer)
+        if (hz > 1300.0f) release_keep_ = keep(clamp(0.8f * loose * loose, 0.02f, 5.0f));   // (no dampers up there)
+        const auto dice = [&]() { seed_ = seed_ * 1664525u + 1013904223u; return float(int32_t(seed_)) * (1.0f / 2147483648.0f); };   // (-1 to 1: no two hits the same)
+        constexpr int kTop = 16;
+        float loud[kTop], heard = 0.0f, own = 0.0f;
+        for (int p = 0; p < kTop; p++) {
+            const float k = float(p + 1), l2 = log2(k);
+            const int q = p < 13 ? p : 12;
+            const float plain = exp(0.1151293f * (along(&kGrandLevel[row][q], &kGrandLevel[row + 1][q]) - (p < 13 ? 0.0f : 6.0f * (l2 - 3.7004f))));
+            const float w = min_of(0.3f + k * hz * (1.0f / 700.0f), 1.3f);   // (how much the ear counts it)
+            const float one = plain * sqrt(passes(k * set)) * (tilt > 0.0f ? exp(0.1151293f * tilt * l2) : 1.0f), hand = plain * plain * passes(k * felt);
+            own += w * hand, heard += w * one * one;
+            loud[p] = one * (1.0f + 0.12f * dice());
+        }
+        // (the settings change its colour, not its loudness)
+        const float even = kGrandLoud * exp(0.1151293f * along(&kGrandEven[row], &kGrandEven[row + 1])) * sqrt(sqrt(velocity)) * exp2((heard > own ? 0.42f : 0.5f) * log2(own / heard)) / sqrt(passes(felt));   // (the felt never softens the note itself)
+        for (float &g : high_left_) g = 0.0f;
         for (int n = 0; n < kResonators + kHighs; n++) {
-            const bool wood = n == kResonators - 1;    // (its case, struck through the keys: heard under the high notes)
-            const int p = wood ? 0 : n < kPartials ? n : n < kResonators ? n - kPartials : n - kResonators + kPartials;   // its partial (the second strings: 0 and 1)
-            const bool second = n >= kPartials && n < kResonators && !wood;
-            const float k = float(p + 1);
-            const float turns = wood ? 92.0f / kRate : dt_ * k * sqrt(1.0f + stiff * k * k) * (second ? 1.0007f : 1.0f);   // stretch
-            float level = even * exp(0.1151293f * (along(&kGrandLevel[row][p], &kGrandLevel[row + 1][p]) + tilt * log2(k)));
-            float lasts = ring / (along(&kGrandFall[row][p], &kGrandFall[row + 1][p]) * (1.0f + 3.0f * damp_ * float(p)));   // AMORTI
-            if (wood) level = even * exp2(0.8f * at - 6.4f), lasts = 0.11f;
-            else if (second) level *= 0.45f, lasts *= 1.5f;
-            else if (p < kStrings2) level *= 0.7f, lasts *= 0.6f;
+            static constexpr float kWood[4][3] = {{92.0f, 0.045f, 0.050f}, {143.0f, 0.035f, 0.039f}, {228.0f, 0.025f, 0.028f}, {371.0f, 0.016f, 0.019f}};   // Hz, s, level
+            const int h = n - kResonators, wood = h - 20;
+            const bool quick = h >= 0 && h < 8, pair = h < 0;
+            const int p = pair ? n / 2 : quick ? h : h - 4;    // its partial
+            float turns, level, lasts;
+            if (wood >= 0) {
+                turns = kWood[wood][0] / kRate, lasts = kWood[wood][1];
+                level = kGrandLoud * kWood[wood][2] * velocity * sqrt(sqrt(velocity)) * (1.0f + hard_) * (1.0f - 0.8f * body_);   // (CORPS rings its own box)
+            } else {
+                const int q = p < 13 ? p : 12;
+                const float k = float(p + 1), up = k * hz * (1.0f / 2500.0f);
+                const float fall = max_of(along(&kGrandFall[row][q], &kGrandFall[row + 1][q]), 2.5f) * (1.0f + 0.25f * up * sqrt(sqrt(up))) * (1.0f + 3.0f * damp_ * float(p));   // AMORTI
+                const float cents = (0.35f + 0.125f * (1.0f + dice())) * (at < 2.0f ? 1.4f : 1.0f);
+                const float apart = quick ? 0.0f : pair && (n & 1) ? -0.8f * cents : cents;
+                turns = dt_ * k * sqrt(1.0f + stiff * k * k) * (1.0f + 0.00057762f * apart);
+                level = even * loud[p] * (quick ? 0.62f : pair ? (n & 1 ? 0.12f : 0.31f) : p < 8 ? 0.38f : 0.85f);
+                lasts = ring / (quick ? 4.0f * fall + 14.0f * min_of(0.25f * at, 1.0f) : p < 8 ? 0.8f * fall : 1.8f * fall + 4.0f);
+            }
             const float r = turns < 0.45f ? keep(lasts) : 0.0f;    // above Nyquist: none
             float fall = r;                                        // r to the 64th: a block's fall
             for (int s = 0; s < 6; s++) fall *= fall;
             const float a = r * two_cos(turns), y = level * r * sin_turns(turns);   // 2 r cos w; y(-1) = 0, y(0) = level r sin w
             level = r > 0.0f ? level : 0.0f;
-            if (n < kResonators) {
+            if (pair) {
                 res_a_[n] = a, res_b_[n] = r * r, res_y1_[n] = y, res_y2_[n] = 0.0f;
                 res_turns_[n] = turns, res_r_[n] = r, res_level_[n] = level, res_block_[n] = fall;
             } else {
-                const int h = n - kResonators;
                 high_a_[h] = a, high_b_[h] = r * r, high_y1_[h] = y, high_y2_[h] = 0.0f;
-                high_turns_[h] = turns, high_r_[h] = r, high_level_[h] = level, high_block_[h] = fall;
+                high_turns_[h] = turns, high_r_[h] = r;
+                const int g = h / 8;                       // (its group of eight: how loud, how long)
+                if (level > high_left_[g]) high_left_[g] = level;
+                if (h % 8 == 0 || fall > high_block_[g]) high_block_[g] = fall;
             }
         }
-        hammer_ = 0.25f * velocity * (1.0f + 3.0f * hard_);
+        hammer_ = 0.16f * kGrandLoud * velocity * sqrt(sqrt(velocity)) * (1.0f + 3.0f * hard_);
         hammer_lp_ = 0.0f;
     }
     if (kind_ == 6 && model == 3) metal(hz, velocity, length, up_to(bright, 4.0f));   // METAL
@@ -565,21 +592,23 @@ void PianoVoice::hurry() {
     if (half_) release_keep_ *= release_keep_;
 }
 
-// PIANO: the partials 6 to 13. The sixth lasts longest: once it is gone, they all are (render_core).
+// PIANO: its three other groups of eight resonators, each until its loudest is gone.
 EASYDAW_SMALL_CODE void PianoVoice::highs(float *x, uint32_t frames) {
-    float a[kHighs], b[kHighs], y1[kHighs], y2[kHighs];
-    for (int k = 0; k < kHighs; k++) {
-        const bool on = high_level_[k] >= 1e-4f || k == 0;
-        high_level_[k] *= high_block_[k];
-        a[k] = on ? high_a_[k] : 0.0f, b[k] = on ? high_b_[k] : 0.0f;
-        y1[k] = on ? high_y1_[k] : 0.0f, y2[k] = on ? high_y2_[k] : 0.0f;
-        if (on && pitch_ != 1.0f) {                    // PITCH, as the others
-            const float w = high_turns_[k] * pitch_;
-            a[k] = high_r_[k] * two_cos(w < 0.45f ? w : 0.45f);
+    for (int g = 0; g < kHighs / 8; g++) {
+        if (high_left_[g] < 1e-4f) continue;
+        high_left_[g] *= high_block_[g];
+        const int at = 8 * g;
+        float bent[8];
+        const float *a = high_a_ + at;
+        if (pitch_ != 1.0f) {                          // PITCH, as the others
+            for (int k = 0; k < 8; k++) {
+                const float w = high_turns_[at + k] * pitch_;
+                bent[k] = high_r_[at + k] * two_cos(w < 0.45f ? w : 0.45f);
+            }
+            a = bent;
         }
+        easydaw_resonators8(x, frames, a, high_b_ + at, high_y1_ + at, high_y2_ + at);   // (loops.ti.c)
     }
-    easydaw_resonators8(x, frames, a, b, y1, y2);      // (loops.ti.c)
-    for (int k = 0; k < kHighs; k++) high_y1_[k] = y1[k], high_y2_[k] = y2[k];
 }
 
 // The FM kinds at 24 kHz: their frames worked out in h, each then followed by the half way to the next (groove.cpp's
@@ -632,7 +661,6 @@ void PianoVoice::render_core(float *out, uint32_t frames) {
         done += n;
         if (closing) released = true;
     }
-    if (!attack && a < prompt_) decay_keep_ = keep(30.0f), prompt_ = 0.0f;   // (PIANO: then the partials fade on their own)
     amp_ = a, attack_ = attack, released_ = released;
     if (kind_ == 1 || kind_ == 6) {                    // two strings a hair apart (or a bar's modes), and the hammer's knock
         enaga_clear(x, int(frames));
@@ -669,11 +697,11 @@ void PianoVoice::render_core(float *out, uint32_t frames) {
             if (res_level_[k] >= 1e-4f) res_y1_[k] = y1[k], res_y2_[k] = y2[k];
         // Every partial rung out and the knock gone: the note is over, even held (a struck note doesn't sustain: no
         // silent voice left working, and its pad's light goes out with the sound).
-        if (count == 0 && hammer_ <= 1e-5f && !attack_) amp_ = 0.0f;
-        if (kind_ == 1 && high_level_[0] >= 1e-4f) highs(x, frames);   // PIANO: partials 6 to 13, while they sound
+        if (count == 0 && hammer_ <= 1e-5f && !attack_ && (kind_ == 6 || (high_left_[1] < 1e-4f && high_left_[2] < 1e-4f))) amp_ = 0.0f;
+        if (kind_ == 1) highs(x, frames);
         if (hammer_ > 1e-5f) {                         // (the knock gone, after a twentieth of a second: no more noise)
             float hs[2] = {hammer_lp_, hammer_};
-            easydaw_hammer(x, frames, hs, &seed_);
+            easydaw_hammer(x, frames, hs, &seed_, kind_ == 1 ? 0.99826f : 0.995f);
             hammer_lp_ = hs[0], hammer_ = hs[1];
         }
         enaga_scale(x, int(frames), 1.1f);
@@ -724,7 +752,7 @@ void PianoVoice::render_core(float *out, uint32_t frames) {
         if (course_still_ > kEach) amp_ = 0.0f;        // (silent for a whole turn: rung out)
         if (hammer_ > 1e-5f) {
             float hs[2] = {hammer_lp_, hammer_};
-            easydaw_hammer(x, frames, hs, &seed_);
+            easydaw_hammer(x, frames, hs, &seed_, 0.995f);
             hammer_lp_ = hs[0], hammer_ = hs[1];
         }
     } else if (kind_ >= 3) {                           // 8 BITS: plain waves in 16 steps (kinds 3, 4; 5 and 6 above)
@@ -1438,6 +1466,59 @@ EASYDAW_SMALL_CODE void Mouth::render(float *x, uint32_t frames, float vowel, fl
     for (float v : state_) ok = ok && v - v == 0.0f, left += v < 0.0f ? -v : v;
     if (!ok) for (float &v : state_) v = 0.0f;
     rings_ = loud > 0.0f || left > 1e-5f;
+}
+
+// The PIANO's wooden board. Eight delays (12 to 41 ms) fed back through one another (a Hadamard matrix: nothing lost, all
+// mixed), each darker and softer a turn: 0.9 s in the lows, 0.4 at 4 kHz, as the boards measured. Before them, the sound between
+// 90 Hz and 3 kHz, smeared by three all-passes. Two sums of the eight, at right angles: one for the middle, one for the sides.
+void Board::render(float *mono, float *side, uint32_t n, float feed) {
+    static constexpr uint32_t kDelay[8] = {557, 727, 919, 1103, 1301, 1499, 1733, 1949}, kSmear[3] = {113, 211, 337};
+    static constexpr float kOnce[8] = {0.9191f, 0.8957f, 0.8700f, 0.8461f, 0.8211f, 0.7969f, 0.7691f, 0.7443f};   // (kept a turn, the lows)
+    static constexpr float kDark[8] = {0.4564f, 0.5087f, 0.5551f, 0.5911f, 0.6236f, 0.6513f, 0.6795f, 0.7021f};   // (its one pole)
+    static constexpr float kSmeared[3] = {0.6f, 0.6f, 0.55f};
+    float sum = 0.0f;
+    for (uint32_t done = 0; done < n;) {
+        const uint32_t some = n - done < kChunk ? n - done : kChunk;
+        float *const m = mono + done, *const s = side + done;
+        float x[kChunk], late[kChunk], lines[8 * kChunk];
+        easydaw_board_in(x, m, some, tone_, feed_, (feed - feed_) / float(some));
+        feed_ = feed;
+        for (int q = 0; q < 3; q++) {
+            read(smear_[q], kSmears, at_ - kSmear[q], late, some);
+            easydaw_smear(x, late, some, kSmeared[q]);
+            write(smear_[q], kSmears, late, some);
+        }
+        for (int q = 0; q < 8; q++) read(ring_[q], kRing, at_ - kDelay[q], lines + q * kChunk, some);
+        easydaw_board_dark(lines, some, kOnce, kDark, dark_), easydaw_board_dark(lines + 4 * kChunk, some, kOnce + 4, kDark + 4, dark_ + 4);
+        easydaw_board_sums(m, s, lines, some);
+        sum += easydaw_energy(s, some);
+        easydaw_board_cross(lines, x, some);
+        for (int q = 0; q < 8; q++) write(ring_[q], kRing, lines + q * kChunk, some);
+        at_ += some, done += some;
+    }
+    if (!(sum - sum == 0.0f)) { clear(); enaga_clear(side, int(n)); return; }   // (broken: from silence, never kept)
+    quiet_ = sum > 1e-9f * float(n) ? 0 : quiet_ + n;
+    rings_ = quiet_ < 2 * kRing;                       // (all its delays gone round without a sound: over)
+}
+
+void Board::read(const float *ring, uint32_t size, uint32_t from, float *out, uint32_t n) {
+    from &= size - 1;
+    const uint32_t first = n < size - from ? n : size - from;
+    __builtin_memcpy(out, ring + from, first * sizeof(float));
+    if (first < n) __builtin_memcpy(out + first, ring, (n - first) * sizeof(float));
+}
+
+void Board::write(float *ring, uint32_t size, const float *x, uint32_t n) const {
+    const uint32_t to = at_ & (size - 1), first = n < size - to ? n : size - to;
+    __builtin_memcpy(ring + to, x, first * sizeof(float));
+    if (first < n) __builtin_memcpy(ring, x + first, (n - first) * sizeof(float));
+}
+
+void Board::clear() {
+    __builtin_memset(ring_, 0, sizeof ring_), __builtin_memset(smear_, 0, sizeof smear_);
+    for (float &x : dark_) x = 0.0f;
+    for (float &x : tone_) x = 0.0f;
+    rings_ = false, quiet_ = 0, feed_ = 0.0f;
 }
 
 }  // namespace easydaw

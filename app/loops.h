@@ -86,7 +86,14 @@ void easydaw_chip_held(float *x, const float *amp, uint32_t n, float *st, uint32
 // A resonant body (y = in x + a1 y1 - a2 y2), x = dry x + box y. state: y1 y2.
 void easydaw_body(float *x, uint32_t n, float *state, float in, float a1, float a2, float dry, float box);
 // The piano's hammer: an LCG's noise low-passed (0.15), fading (0.995 a sample), added. state: lp level; seed.
-void easydaw_hammer(float *x, uint32_t n, float *state, uint32_t *seed);
+void easydaw_hammer(float *x, uint32_t n, float *state, uint32_t *seed, float keep);
+// The PIANO's board (keys.cpp's Board; its lines are 64 floats apart): the sound that reaches it (state: its three one-pole filters);
+// an all-pass (x in place, late: read, then what is kept); four lines made darker and softer; their two sums; all crossed, x added.
+void easydaw_board_in(float *out, const float *x, uint32_t n, float *state, float feed, float step);
+void easydaw_smear(float *x, float *late, uint32_t n, float a);
+void easydaw_board_dark(float *lines, uint32_t n, const float *once, const float *dark, float *state);
+void easydaw_board_sums(float *mid, float *side, const float *lines, uint32_t n);
+void easydaw_board_cross(float *lines, const float *x, uint32_t n);
 // The sum of x squared.
 float easydaw_energy(const float *x, uint32_t n);
 // The guitar's string (keys.cpp, kind 5): read len (+ frac) behind at through a low-pass c, the bow's saw added,

@@ -199,7 +199,7 @@ Touching the track's `TRK` again opens its menus, MIDI first. Nothing here chang
 ### The instruments
 
 - **Basses** (one note at a time): `BASS`, `ACID`, `SOFT`, `PLUCK`, `UPRIGHT` (`BOW`: from a slow bow to the plucked string), `TUBA`.
-- **Pianos** (8 notes at a time): `PIANO`, `RHODES`, `CIMBALOM`, `METAL`, `MARIMBA`, `KALIMBA`, `GUITAR`.
+- **Pianos** (8 notes at a time): `PIANO`, `RHODES`, `CIMBALOM`, `METAL`, `MARIMBA`, `KALIMBA`, `GUITAR`. `PIANO` is a felted grand: soft and dark when played softly, more open when played hard, with its wooden case in stereo.
 - **Pads** (6 notes at a time): `PAD`, `STRINGS`, `CELLO`, `ORGAN`, `CHOIR`, `FLUTE`, `SHAKU`, `CLARINET`, `OBOE`, `SAX`.
 - Playing the same note again doesn't fill the machine up: each note takes 2 voices at most on `SPLIT` and `KEY` (the new one, and the end of the one before), a single one on the other tracks.
 - **Your hand comes first**: on the pianos, the pads and the voices, a note played on a pad (or a MIDI keyboard) always sounds. If there is no room left, a note from the sequencer or the echo gives way, never one you are holding.

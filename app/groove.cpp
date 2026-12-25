@@ -4570,11 +4570,12 @@ float Groove::autopan(int t) const {
 
 // HACHE (PISTE C3): the track cut in time, half of each length off (a little ramp: no click); POMPE (C2, BAISSE before): the track
 // lower under the kick (the drums' lows, followed: hand-played kicks too, any kick). duck: false for the kick itself.
-void Groove::track_time(int track, float *mono, uint32_t n, bool duck, bool duck_only) {
+void Groove::track_time(int track, float *mono, uint32_t n, bool duck, bool duck_only, float *side) {
     const int d = track == kDrums ? 0 : strip_now(track, kDuck), hache = strip_now(track, kHache), c = chop_choice(hache);   // (the drums': PUNCH)
     if (duck && d > 0) {
         const float a = 0.95f * float(d) * (1.0f / float(kSoundMax));
         easydaw_duck(mono, duck_ + part_from_, n, a);
+        if (side) easydaw_duck(side, duck_ + part_from_, n, a);
     }
     float shut = chop_gain_[track];
     if (duck_only || (c == 0 && !chopping(track))) return;
@@ -4592,6 +4593,11 @@ void Groove::track_time(int track, float *mono, uint32_t n, bool duck, bool duck
     const float kDown = enaga::dsp::exp2(-1.442695f * beat_step_ * per * (1.0f / 0.16f));
     float st[2] = {1.0f - shut, ph};
     int32_t up = rise ? 1 : 0;
+    if (side) {
+        float ss[2] = {st[0], st[1]};
+        int32_t us = up;
+        easydaw_chop(side, n, ss, &us, c == 0 ? 1 : 0, kUp, kDown, step, 0.25f);
+    }
     easydaw_chop(mono, n, st, &up, c == 0 ? 1 : 0, kUp, kDown, step, 0.25f);   // (loops.ti.c)
     const float g = st[0];
     ph = st[1];
@@ -4602,6 +4608,7 @@ void Groove::track_time(int track, float *mono, uint32_t n, bool duck, bool duck
     // across the block (on or off: no step).
     const float boost = c == 0 ? 1.0f : 1.58f, from = chop_boost_[track], db = (boost - from) / float(n ? n : 1);
     easydaw_ramp(mono, n, from, db);                    // (loops.ti.c)
+    if (side) easydaw_ramp(side, n, from, db);
     chop_boost_[track] = boost;
 }
 
@@ -4705,6 +4712,12 @@ void Groove::end_track(int t, float *mono, uint32_t from, uint32_t n, const Tail
         done += some;
     }
 }
+// The PIANO's board, its sides: more on the left, as much less on the right (heard in mono: nothing). Its gains glide as the track's.
+void Groove::add_side(int m, const float *side, uint32_t n, float l, float r, float *ol, float *orr) {
+    float &gl = side_now_[m][0], &gr = side_now_[m][1];
+    const float k = float(n) * (1.0f / 240.0f) < 1.0f ? 1.0f / 240.0f : 1.0f / float(n);
+    enaga_ramp_stereo_add(side, ol, orr, int(n), &gl, &gr, (l - gl) * k, (-r - gr) * k);
+}
 // What a track computed ahead still owes, up to `to` (64s of frames since the start).
 void Groove::finish(int t, uint32_t to) {
     for (; int32_t(to - owed_[t]) > 0; owed_[t]++) {
@@ -4720,7 +4733,12 @@ void Groove::mix_tail(int t, float *mono, uint32_t from, uint32_t n, const Tail 
     equalize(t, 0, mono, n);
     strip_sound(t, mono, n, nullptr, kFxLofi);
     shape(t, 0, mono, n, false, nullptr, kFxComp);
-    track_time(t, mono, n, true);                      // (after COMPRESSE, which brought back up what POMPE and HACHE lower: simon, 25 Dec)
+    const int own = melodic_slot(t);
+    const bool piano = own >= 0 && kind(t) == kPiano && instrument_[t] == kPianoAcoustic;
+    float side[kRenderFrames];
+    const bool board = piano || (own >= 0 && boards_[own].rings());   // (another instrument: it rings out)
+    if (board) boards_[own].render(mono, side, n, piano ? 1.0f : 0.0f);
+    track_time(t, mono, n, true, false, board ? side : nullptr);   // (after COMPRESSE, which brought back up what POMPE and HACHE lower: simon, 25 Dec)
     float *const ol = out_l_ + from, *const orr = out_r_ + from;
     const bool trem = tail.trem > 0.0f;
     if (trem) {                                        // TREMOLO: from side to side
@@ -4733,6 +4751,7 @@ void Groove::mix_tail(int t, float *mono, uint32_t from, uint32_t n, const Tail 
     // (no TREMOLO: the gains ramp across the block with the sends, as every track's: VOLUME and PAN stepped here)
     add_mix(mix_gain_[tail.slot], mono, n, tail.l, tail.r, trem ? nullptr : ol, trem ? nullptr : orr, tail.send, send_l_ + from, send_r_ + from,
             tail.verb, verb_l_ + from, verb_r_ + from);
+    if (board) add_side(own, side, n, tail.l, tail.r, ol, orr);
     meter(t, mono, n, tail.l, tail.r);
     widen(t, mono, n, tail.l, tail.r, ol, orr);
 }
@@ -6225,7 +6244,7 @@ bool Groove::rinse(int step) {
         hush_all();
         for (int i = 0; i < kSoundCount; i++) drums_[i].silence(), drums_over_[i].silence();
         for (int m = 0; m < kMelodicCount; m++) {
-            bass_[m].silence(), bass_last_[m] = keys_last_[m] = 0.0f, keys_owed_[m] = false, raise_[m] = {};
+            boards_[m].hush(), bass_[m].silence(), bass_last_[m] = keys_last_[m] = 0.0f, keys_owed_[m] = false, raise_[m] = {};
             for (int k = 0; k < kKeyVoices; k++) pads_[m][k].silence(), pianos_[m][k].silence(), winds_[m][k].silence();
         }
         for (int v = 0; v < kVoiceTracks; v++) {
@@ -6240,6 +6259,7 @@ bool Groove::rinse(int step) {
         for (uint32_t i = 0; i < kRingJobs * kJobFrames; i++) send_l_[i] = send_r_[i] = verb_l_[i] = verb_r_[i] = 0.0f;
         __builtin_memset(strip_late_, 0, sizeof strip_late_);
         __builtin_memset(unison_ring_, 0, sizeof unison_ring_);
+        for (Board &b : boards_) b.clear();
         for (Blur &b : voice_blur_) b.rinse();
         for (uint32_t &t : voice_blur_tail_) t = 0;
         return true;
@@ -6437,7 +6457,7 @@ void Groove::mix_keys(int t, uint32_t from, uint32_t n) {
     const float room_from = room_was_[m];
     float room = tamed(t, n) / (1.0f + 0.7f * under_to);
     room_was_[m] = room;
-    if (!any && keys_last_[m] == 0.0f) return;
+    if (!any && keys_last_[m] == 0.0f && !boards_[m].rings()) return;   // (the PIANO's board still ringing: on)
     float *x = mono;                                   // (the track where it is: at 24 kHz to the first effects' end, or at 48)
     uint32_t xn = n;
     const bool half = (choir || !any) && !others && made > 0;

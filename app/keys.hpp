@@ -126,7 +126,6 @@ private:
     bool attack_ = false, released_ = false;
     float dt_ = 0.0f, phase_ = 0.0f, mod_phase_ = 0.0f, tine_phase_ = 0.0f;
     float amp_ = 0.0f, velocity_ = 1.0f, decay_keep_ = 0.0f;
-    float prompt_ = 0.0f;                              // PIANO: how far its first, quick fall goes (0: none, or over)
     float index_ = 0.0f, tine_ = 0.0f;
     float lp_coef_ = 1.0f, lp_ = 0.0f;
     float last_ = 0.0f, offset_ = 0.0f;   // struck again while sounding: the old note's last value, faded out (no click)
@@ -154,9 +153,9 @@ private:
     float res_y1_[kResonators] = {}, res_y2_[kResonators] = {}, res_a_[kResonators] = {}, res_b_[kResonators] = {};
     float res_level_[kResonators] = {}, res_block_[kResonators] = {};   // its level now, and its fall in a block
     float res_turns_[kResonators] = {}, res_r_[kResonators] = {};   // each one's pitch and ring as struck (PITCH bends them)
-    // PIANO: its partials 6 to 13, the same way (heard at the hit only: their own memory, not read after).
-    static constexpr int kHighs = 8;
-    float high_level_[kHighs] = {}, high_block_[kHighs] = {}, high_y1_[kHighs] = {}, high_y2_[kHighs] = {};
+    // PIANO: twenty-four more, in three groups of eight (start()), each worked out while its loudest is heard.
+    static constexpr int kHighs = 24;
+    float high_left_[kHighs / 8] = {}, high_block_[kHighs / 8] = {}, high_y1_[kHighs] = {}, high_y2_[kHighs] = {};
     float high_a_[kHighs] = {}, high_b_[kHighs] = {}, high_turns_[kHighs] = {}, high_r_[kHighs] = {};
     void highs(float *x, uint32_t frames);
     float index_keep_ = 0.0f, tine_keep_ = 0.0f, release_keep_ = 0.0f;
@@ -294,6 +293,25 @@ private:
     float ring_[kRing] = {}, state_[8] = {}, late_[2] = {0.25f, 0.6f}, vowel_ = -1.0f, air_ = 0.0f;
     uint32_t at_ = 0, seed_ = 777u;
     bool rings_ = false;
+};
+
+// The PIANO's wooden board, one for all the track's notes: wide, dark, about a second.
+class Board {
+public:
+    // The board added to mono (its middle); side: what goes more to the left, less to the right. feed: how much of the sound reaches it.
+    void render(float *mono, float *side, uint32_t n, float feed);
+    bool rings() const { return rings_; }
+    void hush() { rings_ = false; }
+    void clear();
+
+private:
+    static constexpr uint32_t kRing = 2048, kSmears = 512, kChunk = 64;
+    static void read(const float *ring, uint32_t size, uint32_t from, float *out, uint32_t n);
+    void write(float *ring, uint32_t size, const float *x, uint32_t n) const;
+    float dark_[8] = {}, tone_[3] = {}, feed_ = 0.0f;
+    uint32_t at_ = 0, quiet_ = 0;
+    bool rings_ = false;
+    float smear_[3][kSmears] = {}, ring_[8][kRing] = {};
 };
 
 }  // namespace easydaw

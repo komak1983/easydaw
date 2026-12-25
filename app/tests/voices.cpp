@@ -541,5 +541,38 @@ int main() {
         std::snprintf(what, sizeof what, "BRILLANT on RHODES, left: darker (%.4f, as made %.4f), as loud (%.3f, %.3f)", dark, made, a, b);
         t.check(what, dark < 0.7 * made && a > 0.8 * b && a < 1.25 * b);
     }
+    // The PIANO's board: wide, the same in mono, still ringing once the key is let go, then over;
+    // another instrument taken while it rings: no click.
+    {
+        static Groove g;
+        const auto fresh = [&]() {
+            enaga::clock::stop();
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_instrument(kPiano, kPianoAcoustic);
+            for (int r = 0; r < kRows; r++) g.set_param(kPiano, r, kEcho, 0), g.set_param(kPiano, r, kReverb, 0);
+        };
+        const auto sides = [](const Buffer &x) { Buffer l = channel(x, 0), r = channel(x, 1); for (size_t i = 0; i < l.size(); i++) l[i] = 0.5f * (l[i] - r[i]); return l; };
+        const auto middle = [](const Buffer &x) { Buffer l = channel(x, 0), r = channel(x, 1); for (size_t i = 0; i < l.size(); i++) l[i] = 0.5f * (l[i] + r[i]); return l; };
+        char what[160];
+        fresh();
+        for (int r : {0, 2, 4}) g.hit(kPiano, r, 100);
+        const Buffer a = run(g, 0.5);
+        for (int r : {0, 2, 4}) g.release(kPiano, r);
+        const Buffer b = run(g, 4.5), s = sides(a), m = middle(a), tail = channel(b, 0);
+        std::snprintf(what, sizeof what, "the PIANO is wide (its sides %.4f, its middle %.4f)", rms(s), rms(m));
+        t.check(what, rms(s) > 0.3 * rms(m) && rms(s) < 0.9 * rms(m));
+        const double soon = rms(slice(tail, 33600, 38400)), late = rms(slice(tail, 200000, 216000));
+        std::snprintf(what, sizeof what, "its board rings after the key (%.5f after 0.7 s), then nothing (%.7f)", soon, late);
+        t.check(what, soon > 1e-4 && late < 1e-5);
+        fresh();
+        for (int r : {0, 2, 4}) g.hit(kPiano, r, 100);
+        const Buffer c = run(g, 0.25);
+        g.set_instrument(kPiano, kPianoRhodes);
+        const Buffer d = run(g, 0.5), dl = channel(d, 0), dr = channel(d, 1);
+        const double before = std::fmax(jump(channel(c, 0), 2400, 12000), jump(channel(c, 1), 2400, 12000)), after = std::fmax(jump(dl, 0, 24000), jump(dr, 0, 24000));
+        std::snprintf(what, sizeof what, "another instrument while it rings: no click (%.4f, before %.4f)", after, before);
+        t.check(what, after < 2.0 * before + 0.002);
+    }
     return t.finish();
 }

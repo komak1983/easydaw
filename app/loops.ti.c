@@ -396,14 +396,14 @@ void easydaw_body(float *restrict x, uint32_t n, float *restrict state, float in
     state[0] = y1, state[1] = y2;
 }
 
-void easydaw_hammer(float *restrict x, uint32_t n, float *restrict state, uint32_t *restrict seed_io) {
+void easydaw_hammer(float *restrict x, uint32_t n, float *restrict state, uint32_t *restrict seed_io, float keep) {
     float hl = state[0], h = state[1];
     uint32_t seed = *seed_io;
     for (uint32_t i = 0; i < n; i++) {
         seed = seed * 1664525u + 1013904223u;
         hl += 0.15f * ((float)(int32_t)seed * (1.0f / 2147483648.0f) - hl);
         x[i] += hl * h;
-        h *= 0.995f;
+        h *= keep;
     }
     state[0] = hl, state[1] = h, *seed_io = seed;
 }
@@ -2440,5 +2440,59 @@ void easydaw_up2_noise(const float *restrict x, float *restrict y, uint32_t made
         const float *restrict const c = x + k;
         y[2 * k] = (0.023317f) * c[7] + (-0.051454f) * c[6] + (0.023027f) * c[5] + (0.156493f) * c[4] + (1.006950f) * c[3] + (-0.231771f) * c[2] + (0.097088f) * c[1] + (-0.023651f) * c[0];
         y[2 * k + 1] = (-0.023651f) * c[7] + (0.097088f) * c[6] + (-0.231771f) * c[5] + (1.006950f) * c[4] + (0.156493f) * c[3] + (0.023027f) * c[2] + (-0.051454f) * c[1] + (0.023317f) * c[0];
+    }
+}
+
+void easydaw_board_in(float *restrict out, const float *restrict x, uint32_t n, float *restrict state, float feed, float step) {
+    float low = state[0], h1 = state[1], h2 = state[2];
+    for (uint32_t i = 0; i < n; i++) {
+        low += 0.3422f * (x[i] * feed - low);          // (3200 Hz)
+        const float a = low - h1;
+        h1 += 0.01171f * a;                            // (90 Hz, twice)
+        const float b = a - h2;
+        h2 += 0.01171f * b;
+        out[i] = b;
+        feed += step;
+    }
+    state[0] = low, state[1] = h1, state[2] = h2;
+}
+
+void easydaw_smear(float *restrict x, float *restrict late, uint32_t n, float a) {
+    for (uint32_t i = 0; i < n; i++) {
+        const float in = x[i], y = late[i] - a * in;
+        x[i] = y, late[i] = in + a * y;
+    }
+}
+
+void easydaw_board_dark(float *restrict lines, uint32_t n, const float *restrict once, const float *restrict dark, float *restrict state) {
+    float *restrict l0 = lines, *restrict l1 = lines + 64, *restrict l2 = lines + 128, *restrict l3 = lines + 192;
+    float a = state[0], b = state[1], c = state[2], d = state[3];
+    const float ka = dark[0], kb = dark[1], kc = dark[2], kd = dark[3];
+    const float ga = once[0] * (1.0f - ka), gb = once[1] * (1.0f - kb), gc = once[2] * (1.0f - kc), gd = once[3] * (1.0f - kd);
+    for (uint32_t i = 0; i < n; i++) {
+        a = ka * a + ga * l0[i], b = kb * b + gb * l1[i], c = kc * c + gc * l2[i], d = kd * d + gd * l3[i];
+        l0[i] = a, l1[i] = b, l2[i] = c, l3[i] = d;
+    }
+    state[0] = a, state[1] = b, state[2] = c, state[3] = d;
+}
+
+void easydaw_board_sums(float *restrict mid, float *restrict side, const float *restrict lines, uint32_t n) {
+    for (uint32_t i = 0; i < n; i++) {
+        const float a = lines[i] - lines[i + 128], b = lines[i + 64] + lines[i + 192], c = lines[i + 256] - lines[i + 384], d = lines[i + 448] - lines[i + 320];
+        mid[i] += 0.172f * ((a + b) + (c + d));
+        side[i] = 0.248f * ((a - b) + (c - d));
+    }
+}
+
+void easydaw_board_cross(float *restrict lines, const float *restrict x, uint32_t n) {
+    for (uint32_t i = 0; i < n; i++) {
+        const float a = lines[i], b = lines[i + 64], c = lines[i + 128], d = lines[i + 192];
+        const float e = lines[i + 256], f = lines[i + 320], g = lines[i + 384], h = lines[i + 448], in = x[i];
+        const float a1 = a + b, b1 = a - b, c1 = c + d, d1 = c - d, e1 = e + f, f1 = e - f, g1 = g + h, h1 = g - h;
+        const float a2 = a1 + c1, c2 = a1 - c1, b2 = b1 + d1, d2 = b1 - d1, e2 = e1 + g1, g2 = e1 - g1, f2 = f1 + h1, h2 = f1 - h1;
+        lines[i] = 0.35355339f * (a2 + e2) + in, lines[i + 64] = 0.35355339f * (b2 + f2) - in;
+        lines[i + 128] = 0.35355339f * (c2 + g2) + in, lines[i + 192] = 0.35355339f * (d2 + h2) + in;
+        lines[i + 256] = 0.35355339f * (a2 - e2) - in, lines[i + 320] = 0.35355339f * (b2 - f2) + in;
+        lines[i + 384] = 0.35355339f * (c2 - g2) - in, lines[i + 448] = 0.35355339f * (d2 - h2) - in;
     }
 }

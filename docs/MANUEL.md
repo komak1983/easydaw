@@ -566,7 +566,7 @@ A-D appuyés ouvrent ses 4 groupes. Hors groupe, les boutons A-D ont 4 réglages
 
 - `GAMME` et `NOTE` : les notes que jouent les pads. 10 gammes : PENTA-, PENTA+, MAJEUR, MINEUR, BLUES, DORIEN, JAPON, MIN.HAR (mineur harmonique), MIXO (mixolydien), ORIENT ; puis `PERSO`, tes propres notes (MAJEUR tant qu'aucun pad n'a bougé).
 - Sur `PERSO`, le groupe C montre un **piano** : les numéros des pads sur les touches, et en dessous la note de chaque pad (`+1` = une octave plus haut). Toucher un pad le joue ; pad tenu + `▲ / ▼` = un demi-ton, + `OCTAVE − / +` = une octave, pour toutes les pistes. `CLR` une fois remet le pad bougé en dernier sur la gamme d'où `PERSO` est partie ; `CLR` + un pad, ce pad ; `CLR` tenu puis `OK`, les 8 (et `NOTE`, `HAUTEUR` et `DUREE` par défaut), sans quitter le piano ; les retouches faites sur une piste restent, `FUNC + CLR` annule. A, B, C et D règlent toujours `GAMME`, `NOTE`, `HAUTEUR` et `DUREE`. Une retouche faite sur une piste s'ajoute par-dessus.
-- `PEIGNE` fait chanter tout le morceau sur une note ; 0 est au milieu. À droite, toutes les harmoniques de la note résonnent. À gauche, seulement une sur deux (les impaires) : la même note, un son creux, comme un tuyau fermé (`NOTE PEIGNE` : les notes de la gamme, `PERSO` comprise, d'une octave sous `NOTE` à une octave au-dessus ; un cran = une note, affichée avec son octave).
+- `PEIGNE` fait chanter tout le morceau sur une note (`NOTE PEIGNE` : les notes de la gamme, `PERSO` comprise, d'une octave sous `NOTE` à une octave au-dessus ; un cran = une note, affichée avec son octave).
 
 ![GLOBAL, groupe C avec GAMME sur PERSO : le piano, le pad 3 tenu](img/ecran-global-perso.png)
 

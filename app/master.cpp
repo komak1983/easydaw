@@ -539,17 +539,12 @@ void Comb::process(float *left, float *right, uint32_t frames, int amount, float
     // The whole course for the comb (simon: it is far better from 300-400 Hz up): the lows under about 350 Hz (12 dB an
     // octave) always the mix's own, given back clean, so it can be turned up hard with the bass and drums still there.
     // The knob glided over ~15 ms (simon: it jumped from one value to the next, a small click each).
-    // To the left (simon, 25 Dec): fed back upside down through half the length, so the same note but its odd harmonics
-    // alone, hollow as a closed pipe. The other side is only taken once at 0: no click.
-    const float turned = clamp(float(amount) * (1.0f / 127.0f), -1.0f, 1.0f);
-    const bool left_side = turned < 0.0f;
-    if (wet_ <= 0.0f && turned != 0.0f) hollow_ = left_side;
-    const float knob = turned == 0.0f || left_side != hollow_ ? 0.0f : left_side ? -turned : turned;
+    const float knob = clamp(float(amount) * (1.0f / 127.0f), 0.0f, 1.0f);
     float target = wet_ + (knob - wet_) * eased(0.1f, frames);
     if (knob <= 0.0f && target < 0.002f) target = 0.0f;
     const float bass_target = 1.0f;
     if (target <= 0.0f && wet_ <= 0.0f) { bass_ = 0.0f, period_ = 0.0f; return; }
-    const float aim = clamp((hollow_ ? 0.5f : 1.0f) * float(ENAGA_SAMPLE_RATE) / (hz > 1.0f ? hz : 130.8f), 16.0f, float(kLine - 4));
+    const float aim = clamp(float(ENAGA_SAMPLE_RATE) / (hz > 1.0f ? hz : 130.8f), 16.0f, float(kLine - 4));
     const float period = period_ <= 0.0f ? aim : period_;
     period_ = aim;                                       // (another note: crossfaded across this block)
     const int whole = int(period), whole2 = int(aim);
@@ -560,8 +555,7 @@ void Comb::process(float *left, float *right, uint32_t frames, int amount, float
     // The ring longer as it turns up, kept from running away (soft clip), the level about the same, the comb's lows
     // swapped for the mix's (loops.ti.c).
     for (int c = 0; c < 2; c++) {
-        float st[11] = {from, bass_from, low_dry_[c][0], low_wet_[c][0], low_dry_[c][1], low_wet_[c][1], high_[c],
-                        hollow_ ? -0.74f : 0.55f, hollow_ ? -0.235f : 0.4f, hollow_ ? 0.455f : 0.45f, hollow_ ? 0.41125f : 0.4f};   // (the feedback and the level by the knob)
+        float st[7] = {from, bass_from, low_dry_[c][0], low_wet_[c][0], low_dry_[c][1], low_wet_[c][1], high_[c]};
         const uint32_t at = period == aim
             ? easydaw_comb(side[c], frames, line_[c], uint32_t(mask), uint32_t(at_), uint32_t(whole), frac, st, step, bass_step)
             : easydaw_comb_move(side[c], frames, line_[c], uint32_t(mask), uint32_t(at_), uint32_t(whole), frac, st, step,

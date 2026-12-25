@@ -39,14 +39,10 @@ void comb(Checks &t) {
         return out;
     };
     auto level = [&](double hz, int amount) { return tone_at(through(hz, [=](int) { return amount; }), hz, 19200) / 0.2; };
-    const double r1 = level(440, 110), r2 = level(880, 110), l1 = level(440, -110), l2 = level(880, -110), l3 = level(1320, -110);
-    std::printf("  PEIGNE at 440 Hz: right x%.2f x%.2f; left x%.2f x%.2f x%.2f\n", r1, r2, l1, l2, l3);
-    t.check("PEIGNE right: every harmonic rings", r1 > 1.5 && r2 > 1.5);
-    t.check("PEIGNE left: the same note, its odd harmonics alone", l1 > 1.5 && l3 > 1.5 && l2 < 0.7);
-    const double still = corner(through(500, [](int) { return 0; }), 0);
-    const double across = corner(through(500, [](int b) { return b < 200 ? 127 : b < 400 ? -127 : 127; }), 6400);
-    std::printf("  PEIGNE thrown from one end to the other: corner %.5f (the sine %.5f)\n", across, still);
-    t.below("PEIGNE from one side to the other: no jump", across, 0.02);
+    const double r1 = level(440, 110), r2 = level(880, 110);
+    std::printf("  PEIGNE at 440 Hz: x%.2f x%.2f\n", r1, r2);
+    t.check("PEIGNE: every harmonic rings", r1 > 1.5 && r2 > 1.5);
+    t.check("PEIGNE: nothing on the left (simon took it out)", through(500, [](int) { return -110; }) == through(500, [](int) { return 0; }));
 }
 
 std::unique_ptr<Groove> made() {
@@ -55,6 +51,26 @@ std::unique_ptr<Groove> made() {
     g->init();
     for (int t = 0; t < kTrackCount; t++) g->clear_track(t);
     return g;
+}
+// A song or an automation kept with PEIGNE on its left (a day's test version): at 0 once read, never on the right.
+void comb_kept(Checks &t) {
+    static Song song;
+    auto g = made();
+    g->set_master(kMasterStutter, 90);
+    g->record_master_movement(kMasterStutter, 3, 70);
+    g->save_to(song, 120);
+    song.master[kMasterStutter] = -90, song.master_movements[kMasterStutter][3] = -70;
+    static Groove::Autos autos;
+    __builtin_memset(&autos.mv[0][0], kNoMovement, sizeof autos.mv);
+    autos.mark = 'B', autos.halves = 2, autos.mv[5][kMasterStutter] = -127;
+    auto h = made();
+    int tempo = 0;
+    t.check("PEIGNE kept on the left: the song read", h->load_from(song, &tempo));
+    t.check("PEIGNE kept on the left: 0", h->master(kMasterStutter) == 0 && h->master_movement(kMasterStutter, 3) == 0);
+    h->adopt_autos(&autos);
+    t.check("PEIGNE's automation on the left: 0", h->master_movement(kMasterStutter, 5) == 0);
+    h->set_master(kMasterStutter, -50), h->record_master_movement(kMasterStutter, 6, -50);
+    t.check("PEIGNE turned to the left: 0", h->master(kMasterStutter) == 0 && h->master_movement(kMasterStutter, 6) == 0);
 }
 // The song's left side for so many seconds at 120; `each` is called before every job (2.7 ms).
 template <class F> std::vector<float> played(Groove &g, double seconds, F each) {
@@ -250,6 +266,7 @@ void tension(Checks &t) {
 int main() {
     Checks t;
     comb(t);
+    comb_kept(t);
     flanger(t);
     pump(t);
     expander(t);

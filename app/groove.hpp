@@ -300,7 +300,7 @@ constexpr int kMoreMasters = 16;          // room kept in the song for the setti
 constexpr int kMasterLengthStartV35 = 16;   // (DUREE before version 36: 16 as written)
 constexpr int kOldMasters = 4;            // version 11: no scale or key
 constexpr int kMastersV18 = 6;            // versions 12 to 18: no mastering
-constexpr int kMasterMin[kMasterAll] = {-64, -127, -127, 0, 0, 0, 0, 0, -12, -12, 0, -kLengthAddMax, 0, -12, 0, 0, -kCombOctave, 0, 0, 0};   // (before version 19: -10 to 10, 0 to 10)
+constexpr int kMasterMin[kMasterAll] = {-64, -127, 0, 0, 0, 0, 0, 0, -12, -12, 0, -kLengthAddMax, 0, -12, 0, 0, -kCombOctave, 0, 0, 0};   // (before version 19: -10 to 10, 0 to 10)
 constexpr int kMasterMax[kMasterAll] = {64, 127, 127, 127, 10, 11, 127, 127, 12, 12, 127, kLengthAddMax, 127, 12, 127, 127, kCombOctave, 127, 127, 0};   // (0-32, FILTRE +-16 before version 26)
 // The master settings that went 0-32 (FILTRE +-16) before version 26, and now go further.
 constexpr bool master_scaled(int p) { return p != kMasterScale && p != kMasterKey && p != kMasterLow && p != kMasterHigh && p != kMasterLength && p != kMasterTranspose; }

@@ -1315,7 +1315,7 @@ public:
     static constexpr const char *kSongNames[kMasterAll + 3] = {
         "FILTRE", "TRITURE", "PEIGNE", "DUB", "GAMME", "NOTE", "COMPRESS", "SATURATION", "GRAVE", "AIGU", "-",
         "DUREE", "VOYELLE", "HAUTEUR", "RADIO", "VINYLE", "NOTE PEIGNE", "REV TAILLE", "REV TON", "-", "TEMPO", "SWING", "TPS DELAI"};
-    static bool song_signed(int t) { return t == kMasterFilter || t == kMasterCrush || t == kMasterStutter || t == kMasterLow || t == kMasterHigh || t == kMasterTranspose || t == kMasterLength || t == kSongSwing; }
+    static bool song_signed(int t) { return t == kMasterFilter || t == kMasterCrush || t == kMasterLow || t == kMasterHigh || t == kMasterTranspose || t == kMasterLength || t == kSongSwing; }
     int song_value(int t) const {
         return t < kMasterAll ? master_now(t) : t == kSongTempo ? tempo_ : t == kSongSwing ? groove_.swing() - kSwingStraight : groove_.echo_time();
     }
@@ -2818,7 +2818,6 @@ public:
             if (target_signed(t)) v.a = (v.c ? 63 - v.a : v.a - 63) * 127 / 64;
             break;
         case kPicPump: v.c = v.a < 63, v.a = (v.a < 63 ? 63 - v.a : v.a - 63) * 127 / 64; break;   // (left: open under the kick only)
-        case kPicComb: { const int at = target_value(t); v.a = at < 0 ? -at : at, v.c = at < 0; break; }   // (left: the odd harmonics alone)
         case kPicStutter: {                            // (ACCELERE: closer and closer to the right; turned off its group, on a middling BEGAIE)
             const bool self = same_text(name, "ACCELERE");
             v.b = self ? 2 * (63 - v.a) : b < 0 ? 0 : 2 * (63 - v.b);

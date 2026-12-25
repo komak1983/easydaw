@@ -454,10 +454,10 @@ void draw_picture(enaga::Canvas &canvas, Picture pic, int x, int y, int w, int h
         p.person(wide / 2, high - 2);
         break;
     }
-    case kPicComb: {                                   // it rings on one note (b): its harmonics stand out (c: every other one alone)
+    case kPicComb: {                                   // it rings on one note (b): its harmonics stand out
         const int gap = 5 + b * 10 / 127;
         p.box(0, high - 1, wide, 1, p.faint);
-        for (int i = 0, n = 0; i < wide; i += c ? 2 * gap : gap, n += c ? 2 : 1) p.bar(i, 2, 2 + (high - 2) * a / 127 * 8 / (8 + n), p.ink);
+        for (int i = 0, n = 0; i < wide; i += gap, n++) p.bar(i, 2, 2 + (high - 2) * a / 127 * 8 / (8 + n), p.ink);
         break;
     }
     case kPicStutter: {                                // the same bit again and again (b: slowing down, under 0 speeding up, c: how each fades, 64 even)

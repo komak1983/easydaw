@@ -286,5 +286,41 @@ int main() {
         for (size_t i = 0; i < kept.size(); i++) same = same && mem[i] == kept[i];
         t.check("an older BLOCS.BIN: the same blocks", same && g->adopt_blocks() && g->step(kPiano, 3, 7) && g->strip_movement(kPiano, Groove::kLofi, 9) == 55);
     }
+    // One kept before HACHE's triplets and POMPE's two halves (simon, 25 Dec): the same lengths, the same depth, on the steps too.
+    {
+        constexpr int kWas[6] = {0, 1, 2, 4, 6, 8};
+        bool chop = true, pump = true;
+        for (int v = -127; v <= 127; v++) {
+            const int c = v == 0 ? 0 : 1 + ((v < 0 ? -v : v) - 1) * 5 / 127, now = Groove::new_strip(kBass, Groove::kHache, v);
+            chop = chop && Groove::chop_choice(now) == kWas[c] && (now < 0) == (v < 0);
+            const float was = v > 0 ? 0.95f * float(v) / 127.0f : 0.0f, a = float(Groove::new_strip(kPad, Groove::kDuck, v)) / 127.0f;
+            pump = pump && std::fabs(Groove::pump_same(a) - was) < 0.012f && Groove::pump_deep(a) == 0.0f && (v > 0 || Groove::new_strip(kPad, Groove::kDuck, v) == v);
+        }
+        t.check("HACHE kept before: the same lengths", chop && Groove::new_strip(kPad, Groove::kHache, kNoMovement) == kNoMovement);
+        t.check("POMPE kept before: as deep; the drums' PUNCH as it was", pump && Groove::new_strip(kDrums, Groove::kDuck, 60) == 60);
+        auto g = made();
+        g->set_strip(kBass, Groove::kDuck, 100), g->record_strip(kBass, Groove::kHache, 9, 60), g->record_strip(kPad, Groove::kDuck, 3, -90);
+        g->strip_flush();
+        std::vector<int8_t> old(Groove::strip_bytes());
+        const int8_t *now = g->strip_memory();
+        const int lanes = Groove::old_strip_lanes(0);
+        for (int l = 0; l < lanes; l++) {
+            old[size_t(l)] = now[l];
+            for (int st = 0; st < kMaxSteps; st++) old[size_t(lanes + l * kMaxSteps + st)] = now[Groove::kStripLanes + l * kMaxSteps + st];
+        }
+        Groove::widen_strip(old.data(), 0);
+        for (size_t i = 0; i < old.size(); i++) g->strip_memory()[i] = old[i];
+        g->strip_adopt();
+        t.check("a STRIP.BIN kept before: read so", g->strip_get(kBass, Groove::kDuck) == 50 && Groove::chop_choice(g->strip_movement(kBass, Groove::kHache, 9)) == 4 && g->strip_movement(kPad, Groove::kDuck, 3) == -90);
+        bool apart = true;
+        for (int a = 0; a <= Groove::kStripOlder + 2; a++) for (int b = 0; b < a; b++) apart = apart && g->old_block_bytes(a) != g->old_block_bytes(b) && g->old_block_bytes(a) != g->block_bytes();
+        t.check("each older BLOCS.BIN told by its size", apart);
+        auto h = made();
+        auto kept = std::make_unique<Groove::Loops>();
+        kept->mark = 'P';
+        g->set_track_halves(kBass, 2), *kept = g->loops(), kept->mark = 'P';
+        for (int s = 0; s < 1; s++) h->adopt_loops(kept.get());
+        t.check("a track's own loop kept before: taken", h->loops().mark == 'Q' && h->track_halves(kBass) == 2);
+    }
     return t.finish();
 }

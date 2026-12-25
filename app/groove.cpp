@@ -265,6 +265,12 @@ void Groove::widen_strip(int8_t *strip, int before) {
     for (int i = was * kMaxSteps; i-- > 0;) strip[kStripLanes + i] = strip[was + i];
     for (int l = was; l < kStripLanes; l++) strip[l] = int8_t(strip_start(l));
     for (int i = kStripLanes + was * kMaxSteps; i < int(strip_bytes()); i++) strip[i] = int8_t(kNoMovement);
+    for (int t = 0; t < kTrackCount; t++)
+        for (int k : {int(kDuck), int(kHache)}) {
+            const int l = strip_lane(t, k);
+            strip[l] = int8_t(new_strip(t, k, strip[l]));
+            for (int st = 0; st < kMaxSteps; st++) { int8_t &m = strip[kStripLanes + l * kMaxSteps + st]; m = int8_t(new_strip(t, k, m)); }
+        }
 }
 
 void Groove::widen_blocks(int before) {
@@ -275,6 +281,10 @@ void Groove::widen_blocks(int before) {
         for (uint32_t i = pages; i-- > 0;) to[now - pages + i] = from[head + i];
         for (uint32_t i = head; i-- > 0;) to[i] = from[i];
         for (uint32_t i = head; i < now - pages; i++) to[i] = uint8_t(int8_t(kNoMovement));
+        if (before <= kStripOlder + 1)                 // (PISTE there)
+            for (int t = 0; t < kTrackCount; t++)
+                for (int k : {int(kDuck), int(kHache)})
+                    for (int st = 0; st < kMaxSteps; st++) { volatile int8_t &m = slot(b)->strip_mv_[strip_lane(t, k)][st]; m = int8_t(new_strip(t, k, m)); }
         if (before <= kStripOlder) continue;
         for (int t = 0; t < kTrackCount; t++)
             if (paged(t)) split_octaves(slot(b)->rows_[t], slot(b)->movement_[t], slot(b)->page_mv_[melodic_slot(t)]);
@@ -621,14 +631,15 @@ void Groove::map_loops() {
 void Groove::adopt_loops(const Loops *kept) {
     own_loops_ = 0, be_special();                      // (the sound reads the blocks' meanwhile)
     for (int l = 0; l < kAutoLaneCount; l++) lane_slot_[l] = kNotOwn;
-    const bool good = kept && kept->mark == 'P';
+    const bool good = kept && (kept->mark == 'Q' || kept->mark == 'P'), before = good && kept->mark == 'P';   // (P: new_strip)
     if (good) __builtin_memcpy(&rounds_, kept, sizeof rounds_);
     else {
         for (int8_t &h : rounds_.halves) h = 0;
         for (uint16_t &i : rounds_.id) i = 0;
-        rounds_.mark = 'P', rounds_.stale = 0xff;
+        rounds_.stale = 0xff;
         __builtin_memset(&rounds_.mv[0][0], kNoMovement, sizeof rounds_.mv);
     }
+    rounds_.mark = 'Q';
     for (int8_t &h : rounds_.halves) if (h < 0 || h > kAutoHalves) h = 0;
     for (int t = 0; t < kTrackCount; t++) loop_at_[t] = 0;
     for (int s = 0; s < kLoopSlots; s++) {             // (what a file may hold: within each setting's range)
@@ -637,6 +648,7 @@ void Groove::adopt_loops(const Loops *kept) {
         for (int st = 0; st < kAutoSteps; st++) {
             int8_t &m = rounds_.mv[st][s];
             if (m == kNoMovement) continue;
+            if (before && kind == kLoopStrip) m = int8_t(new_strip(t, k, m));
             if (kind == kLoopMix) m = int8_t(m < kMixMin[k] ? kMixMin[k] : m > kMixMax[k] ? kMixMax[k] : m);
             else if (kind == kLoopTone) m = int8_t(clamp_tone(k, m));
             else if (kind == kLoopSynth) m = int8_t(m < synth_min(t, k % 16) ? synth_min(t, k % 16) : m > synth_max(t, k % 16) ? synth_max(t, k % 16) : m);
@@ -4587,19 +4599,29 @@ float Groove::autopan(int t) const {
 
 // HACHE (PISTE C3): the track cut in time, half of each length off (a little ramp: no click); POMPE (C2, BAISSE before): the track
 // lower under the kick (the drums' lows, followed: hand-played kicks too, any kick). duck: false for the kick itself.
-// To the left (simon, 25 Dec) the other way round: closed, open while the kick sounds. The amount glides by steps of 64 frames
+// To the right, two halves (simon, 25 Dec): up to the middle as deep as the kick is loud, a clean mix; then deeper and slower to
+// come back, any kick the same, down to a wave on the beat. To the left (simon, 25 Dec) the other way round: closed, open while the kick sounds. The amount glides by steps of 64 frames
 // (however long the block: the two chains the same), so neither a step's movement nor crossing 0 clicks.
 void Groove::pump(int track, float *x, float *side, uint32_t n) {
     const int d = strip_now(track, kDuck);
-    const float want = float(d) * ((d > 0 ? 0.95f : 1.0f) / float(kSoundMax));
+    const float want = float(d) * (1.0f / float(kSoundMax));
     float a = pump_[track];
-    const float *duck = duck_ + part_from_;
+    const float *duck = duck_ + part_from_, *far = duck_far_ + part_from_;
     for (uint32_t done = 0; done < n;) {
         if (a == want && a == 0.0f) break;
         const uint32_t some = a == want ? n - done : n - done < kHalfFrames ? n - done : kHalfFrames;
         const float was = a, off = want - a;
         a = off < 0.004f && off > -0.004f ? want : a + 0.2f * off;
-        const float one = 1.0f / float(some), base = was < 0.0f ? 1.0f + was : 1.0f, dbase = ((a < 0.0f ? 1.0f + a : 1.0f) - base) * one;
+        if (was * a < 0.0f) a = 0.0f;                  // (from one side to the other: through nothing)
+        const float one = 1.0f / float(some);
+        if (was > 0.0f || a > 0.0f) {                  // (to the right: as the kick, then deeper, simon)
+            const float deep = pump_deep(was), deep_to = pump_deep(a), same = pump_same(was) * (1.0f - deep), same_to = pump_same(a) * (1.0f - deep_to);
+            easydaw_duck_far(x + done, duck + done, far + done, some, same, 0.97f * deep, (same_to - same) * one, 0.97f * (deep_to - deep) * one);   // (loops.ti.c)
+            if (side) easydaw_duck_far(side + done, duck + done, far + done, some, same, 0.97f * deep, (same_to - same) * one, 0.97f * (deep_to - deep) * one);
+            done += some;
+            continue;
+        }
+        const float base = 1.0f + was, dbase = (a - was) * one;
         easydaw_duck(x + done, duck + done, some, base, -was, dbase, (was - a) * one);   // (loops.ti.c)
         if (side) easydaw_duck(side + done, duck + done, some, base, -was, dbase, (was - a) * one);
         done += some;
@@ -4614,7 +4636,7 @@ void Groove::track_time(int track, float *mono, uint32_t n, bool duck, bool duck
     // Each length a swell (simon: musical, not a square): up in 5 ms at its start (simon), held full for a quarter of the
     // length (simon: it peaked and fell at once, too little level left), then down to silence before the next (simon: too
     // much went through): -40 dB at its end. OFF: back up in 5 ms.
-    static const float kLength[kChopChoices] = {1.0f, 2.0f, 1.0f, 0.5f, 0.25f, 0.125f};   // beats (BLANCHE .. 1/32)
+    static const float kLength[kChopChoices] = {1.0f, 2.0f, 1.0f, 2.0f / 3.0f, 0.5f, 1.0f / 3.0f, 0.25f, 1.0f / 6.0f, 0.125f};   // beats (BLANCHE .. 1/32, three triplets)
     const float per = quick_ / kLength[c], step = beat_step_ * per;
     float ph = beat_now_ * per + (hache < 0 ? 0.5f : 0.0f);   // (left: off the beat)
     ph -= float(int32_t(ph));
@@ -4669,7 +4691,7 @@ void Groove::punch(float *left, float *right, uint32_t n) {
 void Groove::next_job() {
     playing_ = halves_ - kLeadJobs * kJobHalves;
     const uint32_t old = ring(playing_ - kJobHalves);
-    for (float *x : {bus_l_, bus_r_, send_l_, send_r_, verb_l_, verb_r_, duck_}) enaga_clear(x + old, int(kJobFrames));
+    for (float *x : {bus_l_, bus_r_, send_l_, send_r_, verb_l_, verb_r_, duck_, duck_far_}) enaga_clear(x + old, int(kJobFrames));
     for (int &t : touched_) if (t > 0) t--;
     int kept = 0;
     for (int i = 0; i < midi_late_count_; i++) {
@@ -4868,6 +4890,11 @@ void Groove::set_bass_gate(int track, int32_t gate) {
     else bass_gate_left_[melodic_slot(track)] = gate;
 }
 
+float Groove::deep_wave(float beats) {                   // (shut for an eighth of a beat, open again at 0.7)
+    const float x = (beats - 0.12f) * (1.0f / 0.58f);
+    return x <= 0.0f ? 1.0f : x >= 1.0f ? 0.0f : 1.0f - x * x * (3.0f - 2.0f * x);
+}
+
 // POMPE's ears: the lows (under about 120 Hz) of the drums as they leave their track (simon: not the kick alone, an easy
 // sidechain), followed: up in about 5 ms, back by the next beat. 0 to 1. mid: half of left + right; null: silence.
 void Groove::follow_kick(const float *mid, uint32_t from, uint32_t n) {
@@ -4875,7 +4902,20 @@ void Groove::follow_kick(const float *mid, uint32_t from, uint32_t n) {
     if (mid) copy_sound(full, mid, n), enaga_scale(full, int(n), 2.0f);   // (at VOLUME 80, as loud as it was before the track)
     else enaga_clear(full, int(n));
     float st[2] = {kick_lp_, kick_env_};
-    easydaw_kick_follow(duck_ + from, full, n, st, beat_step_ * (1.0f / 0.15f));
+    // The deep wave (POMPE past half way): each hit found, by 64 frames whatever the block, then the same wave in the song's time, a soft kick's as a
+    // loud one's. A hit: over half the loudest lately (up in 10 ms, forgotten in 4 s), and well over the lowest since the last.
+    for (uint32_t done = 0; done < n;) {
+        const uint32_t some = n - done < kHalfFrames ? n - done : kHalfFrames;
+        easydaw_kick_follow(duck_ + from + done, full + done, some, st, beat_step_ * (1.0f / 0.15f));
+        const float now = st[1], was = deep_wave(kick_since_);
+        kick_top_ += now > kick_top_ ? 0.13f * (now - kick_top_) : 0.00033f * (kKickLeast - kick_top_);
+        if (now < kick_low_) kick_low_ = now;
+        if (now > 0.5f * kick_top_ && now > 1.6f * kick_low_) kick_since_ = 0.0f, kick_low_ = now;
+        else if (kick_since_ < 8.0f) kick_since_ += float(some) * beat_step_;
+        easydaw_glide_line(duck_far_ + from + done, some, &kick_far_, was, (deep_wave(kick_since_) - was) / float(some));
+        done += some;
+    }
+    if (!(kick_top_ - kick_top_ == 0.0f && kick_top_ > kKickLeast)) kick_top_ = kKickLeast;
     const float lp = st[0], env = st[1];
     kick_lp_ = lp - lp == 0.0f ? lp : 0.0f, kick_env_ = env - env == 0.0f ? env : 0.0f;
 }
@@ -4921,7 +4961,7 @@ void Groove::mix_drums(float *left, float *right, uint32_t from, uint32_t n) {
         const float g = float(drum_now(s)[kNowGain]) * (1.0f / float(kDrumGainStart));
         gains[s] = g * g;
     }
-    if (!ducking) kick_lp_ = kick_env_ = 0.0f;         // (nobody listening: from silence when a POMPE is turned up)
+    if (!ducking) kick_lp_ = kick_env_ = kick_far_ = kick_low_ = 0.0f, kick_top_ = kKickLeast, kick_since_ = 8.0f;         // (nobody listening: from silence when a POMPE is turned up)
     drum_owed_ = ((n - (owed ? 1u : 0u)) & 1u) != 0;   // (up2's)
     if (!sounding && drums_tail_ == 0) {
         for (int k = 0; k < 4; k++) drum_last_[k] = 0.0f;

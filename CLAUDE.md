@@ -86,7 +86,9 @@ tests on the device; replies to them are short and in simple French.
   only through 0, gliding. LOFI and SATURATION stay as they are. Host test `mirror`.
 - One way for every knob (simon, 23 Dec): left short, low, slow; right long, bright, fast (an amount: nothing on the left). The way wins over the name:
   a name that contradicts it is changed. Kept the other way round in the songs, turned over at the knob only: `turned_over`, `strip_over` (`app.cpp`).
-  A speed starts in the middle or on the beat. HACHE: 0 in the middle, right on the beat, left off it.
+  A speed starts in the middle or on the beat. HACHE: 0 in the middle, right on the beat, left off it; 8 lengths, three of them triplets (simon, 25 Dec).
+- POMPE to the right, two halves (simon, 25 Dec): `duck_`, the kick as loud as it is, for a clean mix; then `duck_far_`, a deep wave in time, any kick the same (`deep_wave`). A file
+  kept before (a strip one lane shorter, loops marked P, chain tracks AST1) goes through `Groove::new_strip`, so HACHE and POMPE sound the same.
 - A setting changes the sound, not its level (simon, 22 Dec): a stage that brings power is held where it is made, by its energy before and
   after (`SameLevel`, `level.hpp`) or, for a synthesis setting measured once, a row of `kTamed` (`Groove::tamed`); no limiter behind the synthesis.
 

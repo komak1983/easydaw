@@ -1101,7 +1101,7 @@ public:
                          kVaryLane = kKitLane + kKitSettings,   // (each drum's VARIATION, their SWING: read at a note only, so not in col_)
                          kBodyLane = kVaryLane + (kDrumBody - kDrumVary),   // (each drum's FORME, TENUE: the same)
                          kPadLane = kVaryLane + (kPadOwn - kDrumVary), kCutLane = kPadLane + kVoiceTracks * kRows * 8,   // (each voice's pads: the same)
-                         kStripLanes = kCutLane + kRows * 2;   // (each drum's DEBUT, FIN: the same)
+                         kStripLanes = kCutLane + kRows * 2 + 1;   // (each drum's DEBUT, FIN: the same; the last: nothing, a file with it has HACHE's triplets and POMPE in two halves)
     static constexpr int strip_count(int track) { return track >= 0 && track < kTrackCount ? kStripAll : 0; }   // (a gap for all but the drums: no lane, nothing there)
     static constexpr int strip_lane(int track, int k) {
         return track < 0 || track >= kTrackCount || k < 0 || k >= kStripAll ? -1 : k < kStripSettings ? track * kStripSettings + k
@@ -1123,6 +1123,7 @@ public:
     static constexpr bool ring_note(int k) { return k >= kDrumRing && k < kDrumStrip && (k - kDrumRing) % 2 == 1; }
     int ring_midi(int v, int over = 0) const;          // (over: so many notes of the GAMME higher)
     static constexpr int strip_start(int l) {
+        if (l == kStripLanes - 1) return 0;
         if (l >= kCutLane) return (l - kCutLane) % 2 ? kSoundMax : -kSoundMax;
         if (l >= kTrackCount * kStripSettings) return ring_note_lane(l) ? kRingNoteStart : 0;
         const int t = l / kStripSettings, k = l % kStripSettings;
@@ -1162,9 +1163,9 @@ public:
     static constexpr int kStutterChoices = 6, kConsoleChoices = 5;
     static constexpr int choice_of(int v, int choices) { return v <= 0 ? 0 : 1 + (v - 1) * (choices - 1) / kSoundMax; }
     static constexpr int choice_middle(int c, int choices) { return c <= 0 ? 0 : 1 + ((c - 1) * kSoundMax + kSoundMax / 2) / (choices - 1); }
-    // HACHE: OFF in the middle and 5 lengths each way (one notch each): BLANCHE NOIRE CROCHE DOUBLE 1/32; right on the
-    // beat, left off it, half a length late (simon, 23 Dec). Songs made before only have the right side.
-    static constexpr int kChopChoices = 6;
+    // HACHE: OFF in the middle and 8 lengths each way (one notch each): BLANCHE NOIRE CROCHE DOUBLE 1/32 and, between them, the triplets
+    // of the three in the middle (simon, 25 Dec); right on the beat, left off it, half a length late (simon, 23 Dec).
+    static constexpr int kChopChoices = 9;
     static constexpr int chop_choice(int v) { return v == 0 ? 0 : 1 + ((v < 0 ? -v : v) - 1) * (kChopChoices - 1) / kSoundMax; }
     static constexpr int chop_middle(int c) { return c < 0 ? -chop_middle(-c) : c == 0 ? 0 : 1 + ((c - 1) * kSoundMax + kSoundMax / 2) / (kChopChoices - 1); }
     // ENV FILTRE is two-way, -64 (each note closes the filter) to 64 (opens it); the others 0-127.
@@ -1277,15 +1278,28 @@ public:
     int8_t *strip_memory() { return strip_buf_; }
     static constexpr uint32_t strip_bytes() { return kStripLanes * (1 + kMaxSteps); }
     uint32_t strip_serial() const { return strip_serial_; }
-    // An older STRIP.BIN, read into the first bytes: its movements to their places now, the new lanes as made (before: 0, before the
-    // drums' DEBUT and FIN; 1, before the voices' pads; 2, before each drum's FORME and TENUE; 3, before its VARIATION and SWING; 4, before the
-    // drum kit's lanes; 5, before VARIATION MIDI and ANNEAU too).
-    static constexpr int kStripOlder = 5;
+    // An older STRIP.BIN, read into the first bytes: its movements to their places now, the new lanes as made (before: 0, before
+    // HACHE's triplets and POMPE in two halves, new_strip; 1, before the drums' DEBUT and FIN; 2, before the voices' pads; 3, before each drum's FORME
+    // and TENUE; 4, before its VARIATION and SWING; 5, before the drum kit's lanes; 6, before VARIATION MIDI and ANNEAU too).
+    static constexpr int kStripOlder = 6;
     static constexpr int old_strip_lanes(int before) {
-        return before == 0 ? kCutLane : before == 1 ? kPadLane : before == 2 ? kBodyLane : before == 3 ? kVaryLane : before == 4 ? kKitLane : kStripOldLanes;
+        return before == 0 ? kStripLanes - 1 : before == 1 ? kCutLane : before == 2 ? kPadLane : before == 3 ? kBodyLane : before == 4 ? kVaryLane : before == 5 ? kKitLane : kStripOldLanes;
     }
     static constexpr uint32_t old_strip_bytes(int before) { return uint32_t(old_strip_lanes(before)) * (1 + kMaxSteps); }
     static void widen_strip(int8_t *strip, int before);
+    // POMPE to the right, 0 to 1 (Groove::pump).
+    static constexpr float pump_same(float a) { return a <= 0.0f ? 0.0f : a >= 64.0f / float(kSoundMax) ? 0.95f : a * (0.95f * float(kSoundMax) / 64.0f); }   // its first half: the kick's own shape
+    static constexpr float pump_deep(float a) { return a <= 64.0f / float(kSoundMax) ? 0.0f : (a * float(kSoundMax) - 64.0f) * (1.0f / float(kSoundMax - 64)); }   // its second: 0 to 1, the deep wave in its place
+    // A value of a track's setting as kept before (simon, 25 Dec), as it sounds the same now: HACHE's five lengths among the eight, POMPE's right in its
+    // first half.
+    static int new_strip(int track, int k, int v) {
+        constexpr int kWas[6] = {0, 1, 2, 4, 6, 8};
+        if (v == kNoMovement || v == 0) return v;
+        if (k == kDuck && track != kDrums) return v > 0 ? (v + 1) / 2 : v;
+        if (k != kHache) return v;
+        const int c = kWas[1 + ((v < 0 ? -v : v) - 1) * 5 / kSoundMax];
+        return v < 0 ? -chop_middle(c) : chop_middle(c);
+    }
     void old_strip();                                  // (strip_buf_ from before RYTHME ARP was a time)
     void strip_flush() {
         for (int l = 0; l < kStripLanes; l++) {
@@ -1323,7 +1337,7 @@ public:
         if (strip) strip_serial_ = strip_serial_ + 1, own_changed();
     }
     // A BLOCS.BIN kept before the PISTE settings: its size, and its blocks moved to their places now (no movements).
-    // (before: 0 to 4, as old_strip_lanes; 5, before the octave pages too; 6, before PISTE too.)
+    // (before: 0 to 6, as old_strip_lanes; 7, before the octave pages too; 8, before PISTE too.)
     static constexpr uint32_t new_bytes(int before) { return uint32_t(kStripLanes - old_strip_lanes(before)) * kMaxSteps; }
     uint32_t old_pattern_bytes(int before) const {
         return pattern_bytes_ - (before <= kStripOlder ? new_bytes(before) : uint32_t(sizeof pat_->page_mv_) + (before > kStripOlder + 1 ? uint32_t(sizeof pat_->strip_mv_) : new_bytes(kStripOlder)));
@@ -1764,7 +1778,7 @@ public:
     static constexpr int kLoopSlots = 128;             // the settings with an automation, all tracks together
     static constexpr uint8_t kNotOwn = 255, kNoSlot = 254;
     struct Loops {                                     // (its file, BOUCLES.BIN, as it is)
-        int8_t mark = 'P', halves[kTrackCount] = {};
+        int8_t mark = 'Q', halves[kTrackCount] = {};
         uint8_t stale = 0xff, none[3] = {};            // a bit a track: the blocks' were changed since these were taken from them
         uint16_t id[kLoopSlots] = {};                  // which setting (lane_id), 0 none
         int8_t mv[kAutoSteps][kLoopSlots];             // step by step: two lines of the cache a step
@@ -2777,7 +2791,12 @@ private:
     volatile uint8_t wear_on_[kSounds] = {}, wear_any_ = 0;   // set by main, taken by the audio (bytes: no change of one lost in another's)
     struct Wear { const float *x; uint32_t frames; const uint16_t *pitch; uint32_t pitches; } wear_[kSounds] = {};
     void bare(int i, uint32_t frames);
-    void forget_hold(int row) { const_cast<volatile uint32_t &>(holds_[row].to) = 0; hold_of_[row].frames = 0; }   // (that sound is going: looked for again)
+    void forget_hold(int row) {                        // (that sound is going: looked for again)
+        HoldLoop *hold = holds_ + row;
+        __asm__("" : "+r"(hold));                      // (its address made first: GCC bumped it twice, tools/build.py)
+        const_cast<volatile uint32_t &>(hold->to) = 0;
+        hold_of_[row].frames = 0;
+    }
     // TENUE's stretch in each drum's recorded sound as it is heard, looked for in main context once TENUE is used (settle_holds); what it was
     // looked for in, and between which DEBUT and FIN (frames 0: to be done again).
     HoldLoop holds_[kRows];
@@ -2880,11 +2899,15 @@ private:
     struct FuzzState { float low = 0, pre = 0, dc = 0, lp = 0, lp2 = 0, in = 0, out = 0, level = 0, clean = -1, set = -1, push = 0, rest = 0; };   // (pre to lp2: easydaw_fuzz's state; push and rest: for the amount `set`)
     void crunch(float *x, uint32_t n, float amount, float worn, FuzzState &s, bool half);
     FuzzState track_fuzz_[kTrackCount + 1];           // PISTE's CRUNCH, a track each (+ the drums' right)
-    float kick_lp_ = 0.0f, kick_env_ = 0.0f;          // BAISSE: the drums' lows, followed
+    static constexpr float kKickLeast = 0.05f;        // (how loud their lows are, at least)
+    float kick_lp_ = 0.0f, kick_env_ = 0.0f, kick_far_ = 0.0f;   // BAISSE: the drums' lows, followed; the deep wave
+    float kick_top_ = kKickLeast, kick_low_ = 0.0f, kick_since_ = 8.0f;   // the loudest lately, the lowest since the last hit; the beats since it
+    static float deep_wave(float beats);
     float pump_[kTrackCount] = {};                    // POMPE's amount as it glides (under 0: open under the kick only)
     void pump(int track, float *x, float *side, uint32_t n);
     float punch_ = 0.0f, punch_fast_ = 0.0f, punch_slow_ = 0.0f, punch_hold_ = 0.0f, punch_gain_ = 1.0f;   // PUNCH (the drums' PISTE C): its amount, its followers, its gain
     void punch(float *left, float *right, uint32_t n);
+    float duck_far_[kRingJobs * kJobFrames] = {};         // (the same, deep: POMPE past half way)
     float duck_[kRingJobs * kJobFrames] = {};             // (how much under the kick, this block: 0 to 1)
     float chop_gain_[kTrackCount] = {}, chop_ph_[kTrackCount] = {};   // HACHE: how shut at the end of the last block (0 open), where in its length
     float chop_boost_[kTrackCount] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};   // HACHE: its level brought back up (1: none)

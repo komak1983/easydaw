@@ -56,6 +56,7 @@ uint32_t read_slot_file(int slot, const char *name, void *data, uint32_t max);
 bool export_folder(int slot, const char *title, int tempo, char *out, uint32_t max, char *shown, uint32_t shown_max);
 // A file of an export's folder, by the folder's own name: its path. export_root: where those folders are.
 void export_root(char *out, uint32_t max);
+void kits_root(char *out, uint32_t max);   // the user's drum sounds (kits.hpp): <data folder>/KITS
 void export_file(const char *folder, const char *name, char *out, uint32_t max);
 // The live recordings (resampling), shared by all songs: <data folder>/LIVE/R001.WAV, R002.WAV... (stereo, 16-bit,
 // 48 kHz). live_folder: the folder (made if need be); live_file: a recording's path from its name; live_new: the

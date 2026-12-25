@@ -39,7 +39,7 @@ def main():
                     refs[cur].add(r)
     order = sorted((a, n) for n, a in funcs.items())
     size = {n: (order[i + 1][0] - a if i + 1 < len(order) else 0) for i, (a, n) in enumerate(order)}
-    roots = [n for n in funcs if n.startswith(("EasyDaw::render_job", "EasyDaw::audio("))]
+    roots = [n for n in funcs if n.startswith(("EasyDaw::render_job", "EasyDaw::audio(", "easydaw::Groove::render_part("))]   # (the last one: called through a register)
     seen, todo = set(roots), list(roots)
     while todo:
         for r in refs[todo.pop()]:

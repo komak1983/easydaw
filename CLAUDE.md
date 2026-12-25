@@ -18,6 +18,10 @@ tests on the device; replies to them are short and in simple French.
   what the screen shows, `own_place()` what a place keeps. One from elsewhere is copied in (`bring`), as are those of a song of the first version (SONGA to SONGD, `bring_old`). TRK while it plays: `chain_live_`, the song goes on; OK: it goes round.
   Its automations on two levels (simon): each track's A-D over a place (`chain::Tracks`, `S01/AUTOS.BIN`; F7, TRK: `lane_track_`) go over the morceau's setting in the engine
   (`Groove::song_lines`: into `col_`, or `song_v_` for what is read with the notes), never written in it; a setting turned in the morceau takes the line away there (`hand_over_line`).
+- `app/kit.inc` (included in app.cpp): the user's own drum sounds (simon, 25 Dec). F8 on TRK 1: tabs INSTRU, SON, ETIRER (`pencil_page_` 0, 2, 1), SON's four (`kDrumFour`);
+  IMPORTER UN KIT under the lists: `app/kits.*` reads the folders of `KITS` a little each `step()`, stopped only (host test `kits`), 2.5 s at most. Whatever gives a pad another sound calls
+  `drum_whole` (DEBUT, FIN back). DEBUT, FIN: strip lanes `Groove::kDrumCut` (`cut_target`), one drum's, never an A-D of the base screen. Every SYNTHESE knob acts on a recorded sound too
+  (`DrumVoice::shape_sample`), nothing at 0: bit for bit the recording; TENUE's loop is looked for by `Groove::settle_holds`.
 - `app/names.inc`: the songs' names (F4 is a list; VALUE pushed) and the takes', one keyboard for both: 16 STEP and 15 pads = 26 letters and 5 drawings (`kFavouriteIcons`;
   the children's cards have 16, `kKidIcons`; simon: few drawings, no meaning given). 7 letters (8 for a take), only what a computer's file name takes: they go in the export's
   folder and its mix (`export_folder`, `mix()`). `TITRES.BIN`; `copy_title`, `forget_title` go with whatever copies or deletes a song. Never through `tr`.

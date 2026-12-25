@@ -106,6 +106,7 @@ bool Groove::init() {
         if (!samples_[r]) return false;
         drums_[r].set_sample(samples_[r], &sample_length_[r]);
         drums_over_[r].set_sample(samples_[r], &sample_length_[r]);
+        drums_[r].set_hold(&holds_[r]), drums_over_[r].set_hold(&holds_[r]);
     }
     for (float *&v : voice_) {
         v = new float[kVoiceMaxFrames];
@@ -268,13 +269,13 @@ void Groove::widen_strip(int8_t *strip, int before) {
 
 void Groove::widen_blocks(int before) {
     col_changed();
-    const uint32_t now = pattern_bytes_, was = old_pattern_bytes(before), pages = before <= 4 ? uint32_t(sizeof pat_->page_mv_) : 0, head = was - pages;
+    const uint32_t now = pattern_bytes_, was = old_pattern_bytes(before), pages = before <= kStripOlder ? uint32_t(sizeof pat_->page_mv_) : 0, head = was - pages;
     for (int b = 3; b >= 0; b--) {                     // (last first, each from its end: it moves up)
         uint8_t *from = mem_ + 16 + uint32_t(b) * was, *to = mem_ + 16 + uint32_t(b) * now;
         for (uint32_t i = pages; i-- > 0;) to[now - pages + i] = from[head + i];
         for (uint32_t i = head; i-- > 0;) to[i] = from[i];
         for (uint32_t i = head; i < now - pages; i++) to[i] = uint8_t(int8_t(kNoMovement));
-        if (before <= 4) continue;
+        if (before <= kStripOlder) continue;
         for (int t = 0; t < kTrackCount; t++)
             if (paged(t)) split_octaves(slot(b)->rows_[t], slot(b)->movement_[t], slot(b)->page_mv_[melodic_slot(t)]);
         for (int r = 0; r < kRows; r++)
@@ -282,7 +283,7 @@ void Groove::widen_blocks(int before) {
                 slot(b)->movement_[kVoice][r][kFx1][st] = int8_t(split_cut(slot(b)->movement_[kVoice][r][kFx1][st]));
                 slot(b)->movement_[kVoice3][r][kFx2][st] = int8_t(loop_cut(slot(b)->movement_[kVoice3][r][kFx2][st]));
             }
-        for (int t = 0; before == 5 && t < kTrackCount; t++)
+        for (int t = 0; before == kStripOlder + 1 && t < kTrackCount; t++)
             for (int st = 0; melodic_slot(t) >= 0 && st < kMaxSteps; st++) {
                 volatile int8_t &m = slot(b)->strip_mv_[strip_lane(t, kArpSpeed)][st];
                 m = int8_t(new_arp(m));
@@ -807,6 +808,28 @@ void Groove::settle_lane(int row, int t, int lane, int id) {
     all.m[slot - 1] = c;
     asm volatile("" ::: "memory");
     all.slot[lane] = uint8_t(slot);
+}
+// One drum a pass: its recorded sound as it is heard now, if TENUE holds it.
+void Groove::settle_holds() {
+    const int r = holds_at_ = (holds_at_ + 1) % kRows;
+    if (sample_length_[r] <= 1 || wear_on_[r] || (at_rest(strip_lane(kDrums, kDrumBody + r * 2 + 1)) && at_rest(strip_lane(kDrums, kKitBody + 1)))) return;
+    const uint32_t n = sample_length_[r];
+    int from = strip_get(kDrums, kDrumCut + r * 2), to = strip_get(kDrums, kDrumCut + r * 2 + 1);
+    if (from > to) { const int c = from; from = to, to = c; }
+    HoldOf &of = hold_of_[r];
+    if (of.x == worn_[r] && of.frames == n && of.from == from && of.to == to) return;
+    of.x = worn_[r], of.from = int8_t(from), of.to = int8_t(to);
+    of.frames = n;
+    const uint32_t a = uint32_t(float(n - 1) * float(from + kSoundMax) * (1.0f / float(2 * kSoundMax))), b = uint32_t(float(n - 1) * float(to + kSoundMax) * (1.0f / float(2 * kSoundMax)));
+    HoldLoop found = hold_place(worn_[r] + a, b - a, breathe_now);
+    const uint32_t end = found.to ? found.to + a : 0;
+    found.from += a, found.to = 0;
+    volatile uint32_t &there = holds_[r].to;           // (0 while the rest changes: a hit now isn't held)
+    there = 0;
+    asm volatile("" ::: "memory");
+    holds_[r] = found;
+    asm volatile("" ::: "memory");
+    if (of.frames == n) there = end;
 }
 void Groove::settle_some() {
     constexpr int kAPass = 400, kTracksAll = kTrackCount * kLaneTries, kRowAll = kTracksAll + kMasterAll, kAll = kRowAll * (kBlocks + 1);
@@ -2082,7 +2105,7 @@ void Groove::pad_back(int track, int row) {
         return;
     }
     for (int k = 0; k < kDrumSynth; k++) set_synth(kDrums, row, k, 0), clear_synth_movements(kDrums, row, k);
-    for (int k : {kDrumFlange + row * 2, kDrumFlange + row * 2 + 1, kDrumRing + row * 2, kDrumRing + row * 2 + 1, kDrumBody + row * 2, kDrumBody + row * 2 + 1})
+    for (int k : {kDrumFlange + row * 2, kDrumFlange + row * 2 + 1, kDrumRing + row * 2, kDrumRing + row * 2 + 1, kDrumBody + row * 2, kDrumBody + row * 2 + 1, kDrumCut + row * 2, kDrumCut + row * 2 + 1})
         set_strip(kDrums, k, strip_start(kDrums, k)), clear_strip_movements(kDrums, k);
 }
 
@@ -2676,7 +2699,7 @@ void Groove::reset_track(int track) {
     for (int k = 0; k < kToneSettings; k++) set_tone(track, k, 0), clear_tone_movements(track, k);
     for (int w = 0; w < kMixCount; w++) clear_mix_movements(track, w);
     clear_mute_movements(track);
-    for (int k = 0; k < strip_count(track); k++) set_strip(track, k, 0), clear_strip_movements(track, k);
+    for (int k = 0; k < strip_count(track); k++) set_strip(track, k, k < kDrumCut ? 0 : strip_start(track, k)), clear_strip_movements(track, k);
 }
 
 // The track's settings as made (the knobs), its notes and every movement kept; its instrument stays.
@@ -2694,7 +2717,7 @@ void Groove::reset_settings(int track) {
     eq_[1][track] = 0;
     for (int k = 0; k < kSoundSettings; k++) sound_[track][k] = int8_t(kSoundStart[kind(track)][k]);
     for (int k = 0; k < kToneSettings; k++) set_tone(track, k, 0);
-    for (int k = 0; k < strip_count(track); k++) set_strip(track, k, 0);
+    for (int k = 0; k < strip_count(track); k++) set_strip(track, k, k < kDrumCut ? 0 : strip_start(track, k));
 }
 
 void Groove::set_step(int track, int row, int step, bool on) {
@@ -2995,7 +3018,8 @@ EASYDAW_STEP_CODE void Groove::start(int track, int row, float velocity, int ste
                             float(drum_synth(row, 0, step) + tint) * (1.0f / 127.0f), float(drum_synth(row, 1, step)) * (1.0f / 64.0f),
                             float(drum_synth(row, 2, step)) * (1.0f / 127.0f), float(drum_synth(row, 3, step)) * (1.0f / 127.0f),
                             float(drum_synth(row, 4, step)) * (1.0f / 64.0f), float(drum_synth(row, 5, step)) * (1.0f / 64.0f),
-                            float(drum_body(row, 0, step)) * (1.0f / 127.0f), float(drum_body(row, 1, step)) * (1.0f / 127.0f));   // FORME, TENUE
+                            float(drum_body(row, 0, step)) * (1.0f / 127.0f), float(drum_body(row, 1, step)) * (1.0f / 127.0f),   // FORME, TENUE
+                            sample_length_[row] > 1 ? drum_cut(row, 0, step) : 0.0f, sample_length_[row] > 1 ? drum_cut(row, 1, step) : 1.0f);   // DEBUT, FIN
     } else if (is_voice(track)) {
         start_voice(track, row, velocity, step);
     } else {
@@ -6915,6 +6939,7 @@ EASYDAW_SMALL_CODE void Groove::bare(int i, uint32_t frames) {
     heard_pitch_[i] = v < 0 ? nullptr : l < 0 ? voice_pitch_[v] : loop_pitch_[l];
     heard_pitches_[i] = v < 0 ? 0 : l < 0 ? kVoicePitches : kLoopPitches;
     if (v < 0) drums_[i].set_sample(samples_[i], &sample_length_[i]), drums_over_[i].set_sample(samples_[i], &sample_length_[i]);
+    if (v < 0) forget_hold(i);
     if (v == 0) for (int r = 0; r < kRows; r++) found_[r] = found_made_[r];
 }
 
@@ -6966,6 +6991,7 @@ EASYDAW_STEP_CODE bool Groove::take_one(int i, int slot) {
         if (d.plays_sample()) d.choke();
         if (over.plays_sample()) over.choke();
         volatile uint32_t *const played = sample_length_ + i;
+        forget_hold(i);
         d.set_sample(w.x, played), over.set_sample(w.x, played);
         *played = w.frames;
     } else {

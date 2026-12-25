@@ -108,7 +108,7 @@ Changing tracks keeps the menu and the group open. Settings with only a few choi
 
 | Track | Colour | What it plays |
 |---|---|---|
-| **TRK 1 DRUMS** | Red | 8 drum sounds, 7 kits; each pad can take another sound from any kit, or a sound recorded with the microphone |
+| **TRK 1 DRUMS** | Red | 8 drum sounds, 7 kits; each pad can take another sound from any kit, or a sound of your own: from the microphone, or a WAV from the card |
 | **TRK 2** | Orange | A bass to begin with |
 | **TRK 3** | Yellow | An electric piano to begin with, the `RHODES` |
 | **TRK 4** | Green | A pad sound to begin with |
@@ -189,7 +189,7 @@ Touching the track's `TRK` again opens its menus, MIDI first. Nothing here chang
 
 ### Choosing the sound (`F8`, the pencil)
 
-- **Drums**: `▲ / ▼` change the whole kit. Touch a pad: the list of all the sounds for that pad in all the kits, `◀ / ▶` from one family to the next; the sound changes at once.
+- **Drums**: `▲ / ▼` change the whole kit. Touch a pad: the list of all the sounds for that pad in all the kits, `◀ / ▶` from one family to the next; the sound changes at once. Under the list, `IMPORT A KIT`; beside it, the `SOUND` tab (see [Your own drum sounds](#your-own-drum-sounds)).
 - **TRK 2-4**: the list of all the instruments; `▲ / ▼` one by one, `◀ / ▶` from one family to the next, `OK` picks, `OK` again opens its settings (as on a drum sound). **To listen before picking**: keep a pad held while you change with `▲ / ▼` or `◀ / ▶`; the pad plays again with each instrument, whether the music is running or not, and all the pads play it. `OK` takes it; leaving the page without `OK` gives you back the instrument you had, with its settings. Knobs A-D set its `SYNTH` there.
 - **Voices**: touching a pad shows its sound: A `VOLUME`, B `START`, C `END`, D `PITCH`; SPLIT: `◀ / ▶` choose a cut.
 - **`F8` held**: the song's recorded sounds: `▲ / ▼` choose (when stopped, you hear it), `OK` opens its settings, `CLR` deletes it (after a question).
@@ -237,6 +237,7 @@ On the drums, it sets the whole kit, over each sound's own settings (shown as `+
 
 - `SHAPE` squares the sound off, from round to 8-bit, without making it louder (on the `BLIP` kit's sounds, already square, it rounds them).
 - `SUSTAIN` keeps the hit at its loudest, up to half a second, before it dies away: a kick becomes a bass. It holds the sound's note; the noise is held only on sounds that are nothing but noise, such as the hi-hat.
+- On a sound of your own, recorded or imported, the same knobs do the same thing with what is in the sound: see [Your own drum sounds](#your-own-drum-sounds).
 - `RING` multiplies the sound by a note, from a bell's ringing to a robot's voice; `RING NOTE` chooses that note in the song's scale, over 5 octaves (recorded step by step, it makes the sound play a small melody). The sound's lows stay intact.
 - `SND DIST`: an overdrive pedal, gentle, that keeps the lows clean.
 
@@ -316,6 +317,36 @@ Less precise, more playful. `F8`, then the key under the `TAPE` tab. The usual L
 - On the pads' screen, each line is a tape with its playhead. Knobs A-D: `FILTER`, `VIBRATO`, `KEEP`, and `SCRATCH` in `ON BARS` or `TAPE SPEED` in `FREE`. With `REC`, moves on these knobs are recorded.
 - In `FREE`, the loops no longer follow the tempo or the steps, and `SCRATCH` moves already recorded on the LOOPER fall silent; they come back in `ON BARS` or `NORMAL`, where each loop goes back to its bar.
 - No cassette on a stretched pad (`STRETCH`), an exported track or `SONG`.
+
+### Your own drum sounds
+
+Each drum pad can play a sound of your own: recorded with the microphone (hold `REC`, then the pad) or a WAV file from the card.
+
+<img src="img/en/own-drum-sounds.png" width="560" alt="The SOUND tab of a drum sound, and the files of a kit to import">
+
+**Importing a kit**, with the music stopped:
+
+- On the computer, put one folder of WAVs per kit in `ENAGA/DATA/EASYDAW/KITS/` (made the first time the import is opened).
+- `F8`, go down below the list of kits to `IMPORT A KIT`, `OK`: the folders, with how many WAVs are inside. `OK` opens, `CLR` goes back.
+- At the top of the list, `ALL 8 ON THE 8 PADS`: `OK` puts one file on each pad, in the order of their names. With fewer than 8 files, the other pads keep their sound.
+- Or a single file: touch the pad that will take it, choose the file with `▲ / ▼` (you hear it), `OK`.
+- WAV mono or stereo (made mono), 16 or 24 bits, 44.1 or 48 kHz. **2.5 seconds at most**: a longer file is cut with a fade, and the screen says so (`CUT`). The silence at the start and the end is removed. A kit's sounds keep their differences in volume.
+- The sounds are copied into the song: the folder can then change or go. Replacing a recorded sound asks first, as it does not come back.
+
+**The `SOUND` tab** (`F8`, then the key under the screen): touch a pad, then A `VOLUME`, B `START`, C `END`, D `PITCH`. `START` and `END` choose the part that plays; they are recorded on the steps like the other settings. On one of the kit's sounds, only `VOLUME` and `PITCH` act.
+
+**In `SYNTH`**, every knob acts on a sound of your own; at 0, it plays as it is:
+
+| Knob | To the left | To the right |
+|---|---|---|
+| `SND TIMBRE` | darker | brighter, with harmonics, at the same volume |
+| `NOISE MIX` | takes away the hiss and the highs above 1.5 kHz | adds a hiss that follows the sound's volume |
+| `CLICK ATTACK` | softens the attack | strengthens it |
+| `PITCH DROP` | the pitch rises at the start of the hit | it falls at the start of the hit |
+| `SHAPE`, `SND DIST` | | squarer; more saturated |
+| `SUSTAIN` | | holds the sound in a loop, half a second at most |
+
+`CLR` in the `INSTR` tab takes your sounds off (the touched pad's, otherwise all 8), after a question: the kit's come back. Changing the kit does not take them off.
 
 ### Stretching and transposing a recorded sound
 
@@ -755,7 +786,7 @@ The same rule everywhere: **once** = what is chosen, at once; **twice** = the au
 | **`GLOBAL`** (the `GLOBAL` line; on a track's line: the same, for that track) | the last knob turned goes back to its default (the depth: 100 %) | all of `GLOBAL`'s automations | `GLOBAL`'s settings to zero (the notes stay; `SCALE`, `NOTE` and `TEMPO` go back to what they were when the song was opened) |
 | **`SET`** (`F4`) | removes the place (the song is kept); passage window and `F7`: the last knob turned | the place's automations; passage window: that whole passage to its default | clears the set (the songs are kept) |
 | **Lists** (songs, sounds, recordings) | deletes what is chosen, after a question | | the same as once |
-| **Lists of instruments and kits** (`F8`) | nothing | nothing | nothing |
+| **Lists of instruments and kits** (`F8`) | drums: takes your sounds off, after a question; import: back; elsewhere, nothing | the same | the same |
 
 **What you hold goes back to its default**:
 
@@ -844,7 +875,7 @@ Not touched: `TIME STRETCH`, `PITCH SHIFT` and `MODE` of the recorded sounds (`F
 | `PLAY` | start; during playback: everything muted comes back | | tapped in time: the tempo |
 | `STOP` | stop, and write to the card | | |
 | `F7` | `GLOBAL`: the whole song | | |
-| `F8` | the track's sound; `STRETCH` tab: stretch, transpose | the song's recorded sounds | |
+| `F8` | the track's sound; drums: `SOUND` tab, `IMPORT A KIT`; `STRETCH` tab: stretch, transpose | the song's recorded sounds | |
 | The 2 keys under the screen | the bar; `GLOBAL`: the block; `F4` and `F8`: the tab above | | |
 | `▲ / ▼` | the row (a sound, a note; `GLOBAL`: a track or the song); lists: choose | the note goes up or down, with a pad or a `STEP` held | copy / paste |
 | `◀ / ▶` | the note before / after; `GLOBAL`: the loop of the line's automations; lists: the family | | duplicate before / after |

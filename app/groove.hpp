@@ -1085,7 +1085,9 @@ public:
                          kDrumBody = kKitSwing + 1, kKitBody = kDrumBody + kRows * 2,
     // The voices' pads (simon, 23 Dec: a pad held, that sound only; nothing held, the track): what each moves over the track's setting,
     // -127 to 127, k = kPadOwn + row * 8 + one of these. Only what is read as a sound starts: no more work for the processor.
-                         kPadOwn = kKitBody + 2, kStripAll = kPadOwn + kRows * 8;
+                         kPadOwn = kKitBody + 2,
+    // DEBUT and FIN of a drum's recorded sound (simon, 25 Dec), as a voice's pad's: k = kDrumCut + row * 2 + 0 or 1, -127 to 127 over the whole of it.
+                         kDrumCut = kPadOwn + kRows * 8, kStripAll = kDrumCut + kRows * 2;
     enum PadOwn : int { kPadAttack, kPadRelease, kPadVary, kPadFrom, kPadVoice, kPadRobot, kPadStutter, kPadSlow,   // SPLIT, LOOPER (2: VARIATION, the LOOPER's ENVEL BEGAIE)
                         kPadGrain = kPadVoice, kPadSize = kPadRobot, kPadCloud = kPadStutter, kPadTune = kPadSlow };   // KEY's granular four
     static constexpr int kit_move(int p) {
@@ -1095,10 +1097,12 @@ public:
     static constexpr int kRingLane = kStripOldLanes + kTrackCount * kVarySettings, kKitLane = kRingLane + kRows * 2,   // (each drum's ANNEAU, NOTE ANNEAU; then the kit's)
                          kVaryLane = kKitLane + kKitSettings,   // (each drum's VARIATION, their SWING: read at a note only, so not in col_)
                          kBodyLane = kVaryLane + (kDrumBody - kDrumVary),   // (each drum's FORME, TENUE: the same)
-                         kPadLane = kVaryLane + (kPadOwn - kDrumVary), kStripLanes = kPadLane + kVoiceTracks * kRows * 8;   // (each voice's pads: the same)
+                         kPadLane = kVaryLane + (kPadOwn - kDrumVary), kCutLane = kPadLane + kVoiceTracks * kRows * 8,   // (each voice's pads: the same)
+                         kStripLanes = kCutLane + kRows * 2;   // (each drum's DEBUT, FIN: the same)
     static constexpr int strip_count(int track) { return track >= 0 && track < kTrackCount ? kStripAll : 0; }   // (a gap for all but the drums: no lane, nothing there)
     static constexpr int strip_lane(int track, int k) {
         return track < 0 || track >= kTrackCount || k < 0 || k >= kStripAll ? -1 : k < kStripSettings ? track * kStripSettings + k
+             : k >= kDrumCut ? (track == kDrums ? kCutLane + (k - kDrumCut) : -1)
              : k >= kPadOwn ? (is_voice(track) ? kPadLane + voice_slot(track) * kRows * 8 + (k - kPadOwn) : -1)
              : k >= kKit ? (track == kDrums ? kKitLane + (k - kKit) : -1)
              : k >= kGhost ? kStripOldLanes + track * kVarySettings + (k - kGhost)
@@ -1116,6 +1120,7 @@ public:
     static constexpr bool ring_note(int k) { return k >= kDrumRing && k < kDrumStrip && (k - kDrumRing) % 2 == 1; }
     int ring_midi(int v, int over = 0) const;          // (over: so many notes of the GAMME higher)
     static constexpr int strip_start(int l) {
+        if (l >= kCutLane) return (l - kCutLane) % 2 ? kSoundMax : -kSoundMax;
         if (l >= kTrackCount * kStripSettings) return ring_note_lane(l) ? kRingNoteStart : 0;
         const int t = l / kStripSettings, k = l % kStripSettings;
         return k == kFreq ? kSoundMax : k == kArpSpeed && melodic_slot(t) >= 0 ? kArpStart : k == kTremRate && is_voice(t) ? kTremStart : l == kStripMark ? 1 : 0;
@@ -1262,9 +1267,12 @@ public:
     static constexpr uint32_t strip_bytes() { return kStripLanes * (1 + kMaxSteps); }
     uint32_t strip_serial() const { return strip_serial_; }
     // An older STRIP.BIN, read into the first bytes: its movements to their places now, the new lanes as made (before: 0, before the
-    // voices' pads; 1, before each drum's FORME and TENUE; 2, before its VARIATION and SWING; 3, before the drum kit's lanes; 4, before VARIATION MIDI and ANNEAU too).
-    static constexpr int kStripOlder = 4;
-    static constexpr int old_strip_lanes(int before) { return before == 0 ? kPadLane : before == 1 ? kBodyLane : before == 2 ? kVaryLane : before == 3 ? kKitLane : kStripOldLanes; }
+    // drums' DEBUT and FIN; 1, before the voices' pads; 2, before each drum's FORME and TENUE; 3, before its VARIATION and SWING; 4, before the
+    // drum kit's lanes; 5, before VARIATION MIDI and ANNEAU too).
+    static constexpr int kStripOlder = 5;
+    static constexpr int old_strip_lanes(int before) {
+        return before == 0 ? kCutLane : before == 1 ? kPadLane : before == 2 ? kBodyLane : before == 3 ? kVaryLane : before == 4 ? kKitLane : kStripOldLanes;
+    }
     static constexpr uint32_t old_strip_bytes(int before) { return uint32_t(old_strip_lanes(before)) * (1 + kMaxSteps); }
     static void widen_strip(int8_t *strip, int before);
     void old_strip();                                  // (strip_buf_ from before RYTHME ARP was a time)
@@ -1307,7 +1315,7 @@ public:
     // (before: 0 to 4, as old_strip_lanes; 5, before the octave pages too; 6, before PISTE too.)
     static constexpr uint32_t new_bytes(int before) { return uint32_t(kStripLanes - old_strip_lanes(before)) * kMaxSteps; }
     uint32_t old_pattern_bytes(int before) const {
-        return pattern_bytes_ - (before <= 4 ? new_bytes(before) : uint32_t(sizeof pat_->page_mv_) + (before > 5 ? uint32_t(sizeof pat_->strip_mv_) : new_bytes(4)));
+        return pattern_bytes_ - (before <= kStripOlder ? new_bytes(before) : uint32_t(sizeof pat_->page_mv_) + (before > kStripOlder + 1 ? uint32_t(sizeof pat_->strip_mv_) : new_bytes(kStripOlder)));
     }
     uint32_t old_block_bytes(int before = 1) const { return block_bytes() - 4 * (pattern_bytes_ - old_pattern_bytes(before)); }
     void widen_blocks(int before = 1);
@@ -1353,7 +1361,10 @@ public:
     // frames, then set the length; 0 plays the synthesized drum.
     float *sample_frames(int row) { return samples_[row]; }
     uint32_t sample_length(int row) const { return sample_length_[row]; }
-    void set_sample_length(int row, uint32_t frames) { bare(row, frames); sample_length_[row] = frames; }
+    void set_sample_length(int row, uint32_t frames) {
+        bare(row, frames);
+        sample_length_[row] = frames;
+    }
 
     // ETIREMENT and TRANSPOSE (shapes.hpp): a sound as worked out, played in place of the recording, which stays as it is. The
     // sounds in a row: the drums' 0-7, the voices' 8-10, the loops 11-18. The recording set anew (the three setters): plain again.
@@ -1781,6 +1792,7 @@ public:
     void set_dose(int percent) { dose_to_ = int16_t((percent < 0 ? 0 : percent > kDoseMax ? kDoseMax : percent) * kDoseAll / 100); }
     int dose() const { return dose_to_; }
     void full_dose() { dose_to_ = kDoseAll; dose_ = kDoseAll; be_special(); col_changed(); }   // (a song opened: as recorded, at once)
+    void settle_holds();                               // the same: where the drums' recorded sounds can be held (TENUE), one at most
     void settle_some();                                // main context, each pass: the middles, when they are needed
     // (STEP + A-D's offsets: around the setting as it is, their middle)
     int offset_dosed(int off) const { return dose_ >= kDoseAll ? off : (off * dose_ + kDoseAll / 2) >> 8; }
@@ -1942,6 +1954,9 @@ public:
         const int by = pad_over(track, row, k, step);
         if (by == 0) return v;
         return v + by < least ? least : v + by > most ? most : v + by;
+    }
+    float drum_cut(int row, int k, int step) const {   // DEBUT (0), FIN (1) of its recorded sound: a part of it, 0 to 1
+        return float(strip_at(kDrums, kDrumCut + row * 2 + k, step < 0 ? int(master_head_) : step) + kSoundMax) * (1.0f / float(2 * kSoundMax));
     }
     int drum_body(int row, int k, int step) const;     // the same: FORME (0), TENUE (1)
     // As far as the setting's own range is wide (what the screen draws): no turn left that changes nothing past it.
@@ -2743,6 +2758,12 @@ private:
     volatile uint8_t wear_on_[kSounds] = {}, wear_any_ = 0;   // set by main, taken by the audio (bytes: no change of one lost in another's)
     struct Wear { const float *x; uint32_t frames; const uint16_t *pitch; uint32_t pitches; } wear_[kSounds] = {};
     void bare(int i, uint32_t frames);
+    void forget_hold(int row) { const_cast<volatile uint32_t &>(holds_[row].to) = 0; hold_of_[row].frames = 0; }   // (that sound is going: looked for again)
+    // TENUE's stretch in each drum's recorded sound as it is heard, looked for in main context once TENUE is used (settle_holds); what it was
+    // looked for in, and between which DEBUT and FIN (frames 0: to be done again).
+    HoldLoop holds_[kRows];
+    struct HoldOf { const float *x = nullptr; volatile uint32_t frames = 0; int8_t from = 0, to = 0; } hold_of_[kRows];
+    int holds_at_ = 0;
     void take_worn(int track);
     bool take_one(int i, int slot);
     volatile float loop_base_[kRows] = {};           // set_loop_base

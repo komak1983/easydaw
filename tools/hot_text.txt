@@ -181,7 +181,6 @@ easydaw_sine_add
 easydaw_chip_give
 easydaw_punch
 _ZN7easydaw8ChipBlur7processEPKfPfm
-_ZN7easydaw9DrumVoice10square_offEPfm
 one_pole_run
 easydaw_duck
 _ZN7easydaw6Groove9join_loopEi
@@ -392,6 +391,19 @@ _ZN7easydaw6Groove5widenEiPKfmffPfS3_
 easydaw_stem
 easydaw_comb
 _ZN7easydaw8PadVoice11render_bodyEPfm
+_ZN7easydaw9DrumVoice10square_offEPfmf
+_ZN7easydaw9DrumVoice12shape_sampleEPfm
+easydaw_unhiss
+easydaw_brighten
+easydaw_knock
+easydaw_knock_off
+easydaw_hit_breath
+easydaw_top
+_ZN7easydaw9DrumVoice9read_heldEPfmff
+easydaw_read_ramp
+_ZN7easydaw9DrumVoice10next_roundEv
+_ZN7easydaw9DrumVoice6fallenEm
+_ZN7easydaw9DrumVoice9overdriveEPfm
 [step]
 _ZZN7easydaw7Grinder6chooseEiffENKUlvE_clEv.isra.0
 _ZN7easydaw6Groove8ring_setERNS0_4RingEiiif
@@ -416,7 +428,6 @@ _ZN7easydaw9BassVoice8note_offEv
 _ZL10enaga_exp2f
 _ZL15enaga_sin_turnsf
 _ZN5enaga3dsp15SvfCoefficients6from_qEfff
-_ZN7easydaw9DrumVoice7triggerEfffffffffffff
 _ZN7easydaw9DrumVoice6let_goEv
 _ZN7easydaw9DrumVoice6let_goEv.part.0
 _ZN7easydaw9DrumVoice4hushEv
@@ -531,3 +542,5 @@ _ZN7easydaw6Groove11place_stepsEm
 _ZN7easydaw6Groove9file_lateEimiiii
 _ZNK7easydaw6Groove9ring_midiEii
 _ZNK7easydaw6Groove10drum_synthEiii
+_ZN7easydaw9DrumVoice7triggerEfffffffffffffff
+_ZN7easydaw6Groove4wireEiii

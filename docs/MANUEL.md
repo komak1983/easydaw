@@ -108,7 +108,7 @@ Changer de piste garde le menu et le groupe ouverts. Les réglages à quelques c
 
 | Piste | Couleur | Ce qu'elle joue |
 |---|---|---|
-| **TRK 1 BATTERIE** | Rouge | 8 sons de batterie, 7 kits ; chaque pad peut prendre un autre son de n'importe quel kit, ou un son enregistré au micro |
+| **TRK 1 BATTERIE** | Rouge | 8 sons de batterie, 7 kits ; chaque pad peut prendre un autre son de n'importe quel kit, ou un son à toi : au micro, ou un WAV de la carte |
 | **TRK 2** | Orange | Au départ une basse |
 | **TRK 3** | Jaune | Au départ un piano électrique, le `RHODES` |
 | **TRK 4** | Vert | Au départ une nappe |
@@ -189,7 +189,7 @@ Toucher encore le `TRK` de la piste ouvre ses menus, MIDI d'abord. Rien ici ne c
 
 ### Choisir le son (`F8`, le crayon)
 
-- **Batterie** : `▲ / ▼` change tout le kit. Toucher un pad : la liste de tous les sons de ce pad dans tous les kits, `◀ / ▶` d'une famille à l'autre ; le son change tout de suite.
+- **Batterie** : `▲ / ▼` change tout le kit. Toucher un pad : la liste de tous les sons de ce pad dans tous les kits, `◀ / ▶` d'une famille à l'autre ; le son change tout de suite. Sous la liste, `IMPORTER UN KIT` ; à côté, l'onglet `SON` (voir [Tes sons de batterie](#tes-sons-de-batterie)).
 - **TRK 2-4** : la liste de tous les instruments ; `▲ / ▼` un par un, `◀ / ▶` d'une famille à l'autre, `OK` choisit, `OK` encore ouvre ses réglages (comme sur un son de batterie). **Pour écouter avant de choisir** : garder un pad tenu pendant qu'on change avec `▲ / ▼` ou `◀ / ▶` ; le pad rejoue avec chaque instrument, musique en route ou non, et tous les pads le jouent. `OK` le prend ; quitter la page sans `OK` rend l'instrument d'avant, avec ses réglages. Les boutons A-D y règlent la `SYNTHESE`.
 - **Voix** : toucher un pad montre son son : A `VOLUME`, B `DEBUT`, C `FIN`, D `HAUTEUR` ; SPLIT : `◀ / ▶` choisit une coupe.
 - **`F8` tenu** : les sons enregistrés du morceau : `▲ / ▼` choisir (musique arrêtée, on l'entend), `OK` ouvre ses réglages, `CLR` supprimer (après une question).
@@ -237,6 +237,7 @@ Sur la batterie, il règle tout le kit, par-dessus les réglages de chaque son (
 
 - `FORME` rend le son plus carré, de rond à 8 bits, sans monter le volume (sur les sons déjà carrés du kit `BIP`, elle l'arrondit).
 - `TENUE` garde le coup à son plus fort, jusqu'à une demi-seconde, avant qu'il s'éteigne : une grosse caisse devient une basse. Il tient la note du son ; le souffle n'est tenu que sur les sons qui ne sont que du souffle, comme le charley.
+- Sur un son à toi, enregistré ou importé, les mêmes boutons font la même chose avec ce qu'il y a dans le son : voir [Tes sons de batterie](#tes-sons-de-batterie).
 - `ANNEAU` multiplie le son par une note, d'une résonance de cloche à une voix de robot ; `NOTE ANNEAU` choisit cette note dans la gamme du morceau, sur 5 octaves (enregistrée pas à pas, elle fait jouer une petite mélodie au son). Les graves du son restent intacts.
 - `DISTO SON` : une pédale overdrive, douce, qui laisse les graves propres.
 
@@ -316,6 +317,36 @@ Moins précis, plus joueur. `F8`, puis la touche sous l'onglet `K7`. Le LOOPER h
 - Sur l'écran des pads, chaque ligne est une bande avec sa tête de lecture. Les boutons A-D : `FILTRE`, `VIBRATO`, `GARDE`, et `SCRATCH` en `CALEE` ou `VITESSE K7` en `LIBRE`. Avec `REC`, les gestes sur ces boutons s'enregistrent.
 - En `LIBRE`, les boucles ne suivent plus le tempo ni les steps, et les gestes de `SCRATCH` déjà enregistrés sur le LOOPER se taisent ; ils reviennent en `CALEE` ou en `NORMAL`, où chaque boucle se remet sur sa mesure.
 - Pas de cassette sur un pad étiré (`ETIRER`), une piste exportée ou `CHANSON`.
+
+### Tes sons de batterie
+
+Chaque pad de la batterie peut jouer un son à toi : enregistré au micro (`REC` tenu, puis le pad) ou un fichier WAV de la carte.
+
+<img src="img/ecran-tes-sons.png" width="560" alt="L'onglet SON d'un son de batterie, et les fichiers d'un kit à importer">
+
+**Importer un kit**, musique arrêtée :
+
+- Sur l'ordinateur, mettre un dossier de WAV par kit dans `ENAGA/DATA/EASYDAW/KITS/` (créé la première fois qu'on ouvre l'import).
+- `F8`, descendre sous la liste des kits jusqu'à `IMPORTER UN KIT`, `OK` : les dossiers, avec le nombre de WAV dedans. `OK` ouvre, `CLR` revient.
+- En haut de la liste, `LES 8 SUR LES 8 PADS` : `OK` met un fichier par pad, dans l'ordre des noms. S'il y a moins de 8 fichiers, les autres pads gardent leur son.
+- Ou un seul fichier : toucher le pad qui le prendra, choisir le fichier avec `▲ / ▼` (on l'entend), `OK`.
+- WAV mono ou stéréo (mis en mono), 16 ou 24 bits, 44,1 ou 48 kHz. **2,5 secondes au plus** : un fichier plus long est coupé avec un fondu, et l'écran le dit (`COUPE`). Le silence du début et de la fin est enlevé. Les sons d'un kit gardent leurs différences de volume.
+- Les sons sont copiés dans le morceau : le dossier peut ensuite changer ou partir. Remplacer un son enregistré demande d'abord, car il ne revient pas.
+
+**L'onglet `SON`** (`F8`, puis la touche sous l'écran) : toucher un pad, puis A `VOLUME`, B `DEBUT`, C `FIN`, D `HAUTEUR`. `DEBUT` et `FIN` choisissent la partie jouée ; ils s'enregistrent sur les pas comme les autres réglages. Sur un son du kit, seuls `VOLUME` et `HAUTEUR` agissent.
+
+**Dans `SYNTHESE`**, tous les boutons agissent sur un son à toi ; à 0, il joue tel quel :
+
+| Bouton | À gauche | À droite |
+|---|---|---|
+| `TIMBRE SON` | plus sombre | plus brillant, avec des harmoniques, au même volume |
+| `DOSE BRUIT` | enlève le souffle et les aigus au-dessus de 1,5 kHz | ajoute un souffle qui suit le volume du son |
+| `ATTAQUE CLIC` | adoucit l'attaque | la renforce |
+| `CHUTE HAUTEUR` | la hauteur monte au début du coup | elle descend au début du coup |
+| `FORME`, `DISTO SON` | | plus carré ; plus saturé |
+| `TENUE` | | tient le son en boucle, une demi-seconde au plus |
+
+`CLR` dans l'onglet `INSTRU` ôte tes sons (celui du pad touché, sinon les 8), après une question : ceux du kit reviennent. Changer de kit ne les ôte pas.
 
 ### Étirer et transposer un son enregistré
 
@@ -755,7 +786,7 @@ Partout la même règle : **une fois** = ce qui est choisi, tout de suite ; **de
 | **`GLOBAL`** (ligne `GLOBAL` ; sur la ligne d'une piste : pareil, pour cette piste) | le dernier bouton tourné revient à sa valeur par défaut (l'amplitude : 100 %) | toutes les automations de `GLOBAL` | les réglages de `GLOBAL` à zéro (les notes restent ; `GAMME`, `NOTE` et `TEMPO` reviennent comme à l'ouverture du morceau) |
 | **`SONG`** (`F4`) | ôte la place (le morceau reste) ; fenêtre du passage et `F7` : le dernier bouton tourné | les automations de la place ; fenêtre du passage : tout ce passage par défaut | vide la song (les morceaux restent) |
 | **Listes** (morceaux, sons, enregistrements) | supprime ce qui est choisi, après une question | | pareil qu'une fois |
-| **Listes d'instruments et de kits** (`F8`) | rien | rien | rien |
+| **Listes d'instruments et de kits** (`F8`) | batterie : ôte tes sons, après une question ; import : retour ; ailleurs, rien | pareil | pareil |
 
 **Ce qu'on tient revient par défaut** :
 
@@ -844,7 +875,7 @@ Pas touchés : `ETIREMENT`, `TRANSPOSE` et `MODE` des sons enregistrés (`F8`, o
 | `PLAY` | lancer ; en lecture : tout ce qui est coupé revient | | tapé en rythme : le tempo |
 | `STOP` | arrêter, et écrire sur la carte | | |
 | `F7` | `GLOBAL` : tout le morceau | | |
-| `F8` | le son de la piste ; onglet `ETIRER` : étirer, transposer | les sons enregistrés du morceau | |
+| `F8` | le son de la piste ; batterie : onglet `SON`, `IMPORTER UN KIT` ; onglet `ETIRER` : étirer, transposer | les sons enregistrés du morceau | |
 | Les 2 touches sous l'écran | la mesure ; `GLOBAL` : le bloc ; `F4` et `F8` : l'onglet au-dessus | | |
 | `▲ / ▼` | la ligne (un son, une note ; `GLOBAL` : une piste ou le morceau) ; listes : choisir | la note monte ou descend, avec un pad ou un `STEP` tenu | copier / coller |
 | `◀ / ▶` | la note d'avant / d'après ; `GLOBAL` : la boucle des automations de la ligne ; listes : la famille | | doubler avant / après |

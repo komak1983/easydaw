@@ -322,6 +322,11 @@ void export_root(char *out, uint32_t max) {
     for (const char *sub = "/EXPORT"; *sub && n + 1 < max; sub++) out[n++] = *sub;
     out[n] = 0;
 }
+void kits_root(char *out, uint32_t max) {
+    uint32_t n = slot_folder(0, out, max);
+    for (const char *sub = "/KITS"; *sub && n + 1 < max; sub++) out[n++] = *sub;
+    out[n] = 0;
+}
 void export_file(const char *folder, const char *name, char *out, uint32_t max) {
     export_root(out, max);
     uint32_t n = 0;

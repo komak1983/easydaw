@@ -1873,6 +1873,7 @@ public:
         for (int s = 0; s < kMaxSteps; s++) if ((pat_->mute_set_[s] >> track) & 1u) return true;
         return false;
     }
+    bool mute_written(int track, int step) const { return (pat_->mute_set_[step] & pat_->mute_on_[step]) >> track & 1u; }   // (muted by REC there)
     void clear_mute_movements(int track) {
         for (int s = 0; s < kMaxSteps; s++) {
             pat_->mute_set_[s] = uint8_t(pat_->mute_set_[s] & ~(1u << track));

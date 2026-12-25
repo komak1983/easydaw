@@ -149,6 +149,100 @@ bool shelve_file(int slot, const char *name) {
     g_shelf_bytes += info.size;
     return true;
 }
+void SongReader::begin(int slot, const char *const *names, int count) {
+    end();
+    unshelve(slot);
+    slot_ = slot, names_ = names, count_ = count < kMost ? count : kMost;
+    now_ = 0, at_ = all_ = done_ = 0, asked_ = full_ = lost_ = false;
+    for (int i = 0; i < kMost; i++) state_[i] = kNone, size_[i] = 0, cut_[i] = false;
+}
+void SongReader::end() {
+    if (busy_) return;                                 // (never: step() said true first)
+    file_.close();
+    delete[] data_;
+    data_ = nullptr;
+    if (slot_ >= 0) unshelve(slot_);
+    slot_ = -1;
+}
+int SongReader::percent() const { return all_ ? int(uint64_t(done_ + at_) * 100u / all_) : 0; }
+void SongReader::path(int i, char *out, uint32_t max) const {
+    slot_path(slot_, names_[i], out, max);
+    if (!cut_[i]) return;
+    uint32_t n = 0;
+    while (out[n]) n++;
+    for (const char *t = ".TMP"; n + 1 < max; n++) { out[n] = *t; if (!*t++) return; }
+    out[n] = 0;
+}
+// What the song's folder holds, in one go: far quicker than asking for each of its files, most of which it doesn't have.
+void SongReader::entry(const enaga::files::Info &e) {
+    if (e.size == 0) return;
+    for (int i = 0; i < count_; i++) {
+        const char *a = e.name, *b = names_[i];
+        while (*b && (*a == *b || (*a >= 'a' && *a <= 'z' && *a - 32 == *b))) a++, b++;
+        if (*b) continue;
+        const bool cut = a[0] == '.' && (a[1] | 32) == 't' && (a[2] | 32) == 'm' && (a[3] | 32) == 'p' && a[4] == 0;
+        if ((*a && !cut) || (cut && state_[i] == kWaits)) continue;   // (another name; or the file itself is there too)
+        all_ += e.size - size_[i];
+        size_[i] = e.size, cut_[i] = cut, state_[i] = kWaits;
+        return;
+    }
+}
+void SongReader::listed(int32_t result) {
+    busy_ = false;
+    lost_ = result < 0 && result != ENAGA_FILE_NOT_FOUND;   // (no folder yet: a new song)
+}
+void SongReader::got(int32_t result) { result_ = result, busy_ = false; }
+void SongReader::close(State now) {                    // the file read, or lost
+    file_.close();
+    if (now == kThere) {
+        Shelved &f = g_shelf[g_shelf_count++];
+        f = Shelved();
+        f.slot = int16_t(slot_), f.data = data_, f.bytes = size_[now_];
+        for (int k = 0; names_[now_][k] && k + 1 < int(sizeof f.name); k++) f.name[k] = names_[now_][k];
+        g_shelf_bytes += f.bytes;
+    } else delete[] data_;
+    data_ = nullptr;
+    done_ += size_[now_], at_ = 0;
+    state_[now_] = now;
+}
+bool SongReader::step() {
+    if (busy_) return false;
+    char text[ENAGA_FILE_PATH_MAX + 5];
+    if (!asked_) {
+        asked_ = busy_ = true;
+        slot_folder(slot_, text, sizeof text);
+        if (const int32_t r = enaga::files::list<&SongReader::entry, &SongReader::listed>(text, this); r < 0) listed(r);
+        return false;
+    }
+    if (lost_) return true;
+    if (now_ < count_ && state_[now_] == kReading) {
+        if (result_ <= 0) close(kBad);
+        else if ((at_ += uint32_t(result_)) >= size_[now_]) close(kThere);
+    }
+    for (const uint32_t from = enaga::ms(); enaga::ms() - from < kStepMs;) {
+        while (now_ < count_ && state_[now_] != kWaits && state_[now_] != kReading) now_++;
+        if (now_ == count_) {
+            g_shelf_songs[slot_] = 1;
+            return true;
+        }
+        if (state_[now_] == kWaits) {
+            data_ = g_shelf_count < kShelfFiles ? new (std::nothrow) uint8_t[size_[now_]] : nullptr;
+            if (!data_) { unshelve(slot_); full_ = true; return true; }
+            path(now_, text, sizeof text);
+            if (size_[now_] <= kSmall) {
+                close(enaga::files::read_all(text, data_, size_[now_]) == int32_t(size_[now_]) ? kThere : kBad);
+                continue;
+            }
+            state_[now_] = kReading;
+            if (file_.open(text, ENAGA_FILE_READ) < 0) { close(kBad); continue; }
+        }
+        const uint32_t left = size_[now_] - at_;
+        busy_ = true;
+        if (file_.read<&SongReader::got>(data_ + at_, left < kPiece ? left : kPiece, this) < 0) { busy_ = false; close(kBad); continue; }
+        return false;
+    }
+    return false;
+}
 void shelve_done(int slot) { if (slot >= 0 && slot < kAllSlots) g_shelf_songs[slot] = 1; }
 void shelf_holds(bool on) { g_shelf_holds = on; }
 bool shelf_held() { return g_shelf_holds; }
@@ -651,7 +745,8 @@ uint32_t load_wav(const char *name, float *out, uint32_t max, uint8_t *scratch) 
     if (format.data_bytes && format.data_bytes / 2u < count) count = format.data_bytes / 2u;
     if (count > max) count = max;
     const uint8_t *data = scratch + format.data_offset;
-    for (uint32_t i = 0; i < count; i++) {
+    if ((uintptr_t(data) & 1u) == 0) easydaw_from_pcm(reinterpret_cast<const int16_t *>(data), out, count);
+    else for (uint32_t i = 0; i < count; i++) {        // (never from ours: a chunk of an odd length before it)
         const int16_t v = int16_t(uint16_t(data[2 * i]) | uint16_t(uint16_t(data[2 * i + 1]) << 8));
         out[i] = float(v) * (1.0f / 32768.0f);
     }

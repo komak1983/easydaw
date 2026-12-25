@@ -21,6 +21,9 @@ void easydaw_bent(const float *x, float *out, uint32_t n, float up, float *was, 
 void easydaw_picked(const float *table, float *out, uint32_t n, float step);
 // Frames as 16-bit samples (a WAV's), held at full scale.
 void easydaw_to_pcm(const float *x, int16_t *out, uint32_t n);
+void easydaw_from_pcm(const int16_t *x, float *out, uint32_t n);
+// Those samples (each times scale, held at full scale) summed, to know a result again: from `was` on.
+uint32_t easydaw_summed(const float *x, uint32_t n, uint32_t was, float scale);
 
 #ifdef __cplusplus
 }

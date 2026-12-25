@@ -500,6 +500,7 @@ public:
         const int simple_last = load_simple(&play, simple_icon_);
         for (uint8_t &i : simple_icon_) i = i < kKidDrawings ? i : 0;
         open_slot(play ? kSlots + simple_last : last < 0 ? 0 : last, last < 0);
+        load_begins();
         mode_ = kPlaying;                              // the song: TRK 1, the drums (F7 only opens when touched)
         track_ = kDrums;
         if (hold_) ask(kAskRescue);
@@ -675,14 +676,17 @@ public:
         set_slot(to);
         groove_.set_quick(simple() ? 2.0f : 1.0f), groove_.set_filter_sweep(simple());
         stems_.close();
+        if (!filling_) broken_ = 0;
         kit_rows_ = 0;
         for (int r = 0; r < kRows; r++) {
             groove_.set_sample_length(r, 0);   // silent while its frames change
             groove_.set_sample_length(r, load_sound(r, groove_.sample_frames(r), kRecordMaxFrames, file_));
+            sound_read(r, groove_.sample_length(r));
         }
         for (int v = 0; v < kVoiceTracks; v++) {
             groove_.set_voice_length(0, v);
             const uint32_t voice = load_wav(kVoiceFile[v], groove_.voice_frames(v), kVoiceMaxFrames, file_);
+            if (v < 2) sound_read(kRows + v, voice);
             uint32_t starts[kRows];
             find_slices(groove_.voice_frames(v), voice, starts, kRows);
             groove_.set_slices(starts, v);
@@ -695,6 +699,7 @@ public:
             uint32_t n = load_wav(kLoopFile[r], groove_.loop_frames(r), kLoopMaxFrames, file_);
             if (r == 0 && n == 0) n = load_wav(kVoiceFile[2], groove_.loop_frames(r), kVoiceMaxFrames, file_);
             groove_.set_loop_length(r, n);
+            sound_read(kRows + kVoiceTracks + r, n);
         }
         shapes_.open(file_);                   // (ETIREMENT and TRANSPOSE: what was made of them)
         shapes_serial_ = shapes_.serial();
@@ -822,6 +827,7 @@ public:
         for (int t = 0; t < kTrackCount; t++)
             for (int r = 0; r < kRows; r++)
                 for (int p = 0; p < kParamCount; p++) last_turned_[t][r][p] = groove_.param(t, r, p);
+        if (!filling_) opened_from(to);
         if (!filling_) enaga::clock::set_tempo(clock_tempo());
         loaded_tempo_ = tempo_;                        // a reset goes back to these, not to the start (the key kept)
         loaded_scale_ = groove_.master(kMasterScale), loaded_key_ = groove_.master(kMasterKey);
@@ -900,6 +906,7 @@ public:
         return true;
     }
     struct Band { const char *one, *two; };                 // the help band's two lines (band())
+#include "opening.inc"
 #include "chain.inc"
     // The next one has taken over: the screen and the hands follow it.
     void watch_decks() {
@@ -4180,7 +4187,7 @@ public:
             if (want) copy_one(copy_file(i), i == 0);
             --copy_left_;
             if (copy_left_ == 0) break;
-            if (want) { show_value("COPIE", kCopyFiles - copy_left_, false); return; }
+            if (want) { say_part("COPIE", 100 * (kCopyFiles - copy_left_) / kCopyFiles, 300); return; }
         }
         const bool opens = copy_mode_ != kPasteAll || copy_to_ == slot();
         if (copy_state_ == kCopying) {
@@ -4191,6 +4198,7 @@ public:
         if (opens && !copy_failed_) {                  // (the open song's sounds first: another one opens)
             if (copy_to_ != slot() && keeper_.pending() && !keeper_.failed()) return;
             has_song_[copy_to_] = true;
+            if (!read_ahead(copy_to_)) return;         // (its files into RAM first, the screen saying how far)
             if (copy_mode_ == kPasteAll) copy_title(copy_from_, copy_to_);
             finish_paste();
         } else if (copy_failed_) {
@@ -4259,6 +4267,7 @@ public:
         if (to != slot()) keep_song();         // (the song left: what was changed since the paste was asked)
         recording_ = false;
         open_slot(to);
+        load_begins();
         groove_.reset_playhead();
         keep_last(to);
         song_cursor_ = to;
@@ -4652,7 +4661,7 @@ public:
     // PLAY pressed while the song is still on its way from the card (its long tracks, or the song itself): kept until all of it is
     // in memory, so that every track is there from step 1 (simon, 23 Dec). STOP, another song or the mic: given up. Another
     // machine's clock starts when it wants: nothing waits then.
-    bool song_there() const { return song_clock_.outside() || (go_slot_ < 0 && !stems_.loading()); }
+    bool song_there() const { return song_clock_.outside() || (opening_to() < 0 && !left_to_load()); }
     void start_song() {
         if (song_clock_.running()) return;
         groove_.reset_playhead();
@@ -4666,7 +4675,7 @@ public:
         if (song_clock_.running() || mode_ == kSampling || exporting_ != kNoExport) { play_waits_ = false; return; }
         if (!song_there()) {
             show_text("PLAY ATTEND");
-            if (stems_.loading()) add_number(shown_, stems_.percent());
+            add_number(shown_, opening_to() >= 0 ? reader_.percent() : left_percent());
             show_until_ = now_ + 300;
             return;
         }
@@ -4691,15 +4700,8 @@ public:
             share_stems(stems_, next), share_stems(next, stems_);
             if (next.loading() && !stems_.loading() && stems_.fed()) next.step(now_);
         }
-        const bool was = stems_.loading();
         stems_.step(now_);
-        if (!was) return;
-        if (!stems_.loading()) {
-            for (int r = 0; r < kRows; r++) if (stems_.holds(r) && stems_.missing(r)) { show_text(stem_says(r)); break; }
-        } else if (now_ >= show_until_ && mode_ == kPlaying) {
-            show_value("CHARGE %", stems_.percent(), false);
-            show_until_ = now_ + 300;
-        }
+        watch_load();
     }
     static void add_number(char *text, int v) {        // (0 to 100 %, after its name)
         int n = 0;
@@ -5280,11 +5282,14 @@ public:
         if ((to != slot() || !chain_on_) && (to == slot() || !song_clock_.running() || sure_ == to)) chain_leave();
         if (to == slot() || sure(to, "ENCORE: OUVRIR")) choose_slot(to);
     }
-    void choose_slot(int to) {
-        mode_ = kPlaying;                      // a song opened: on TRK 1, the drums (never on the mixer: a mute by mistake)
+    void first_screen() {                      // a song opened: on TRK 1, the drums (never on the mixer: a mute by mistake)
+        mode_ = kPlaying;
         track_ = kDrums;
         bank_ = -1;
         menu_ = kMenuMidi, menu_group_ = 0;
+    }
+    // (the screen stays as it is until the song is there, or says how far it is: draw_opening; never the last song's notes as if they were its)
+    void choose_slot(int to) {
         if (to != slot()) {
             // As STOP: the music or CHANSON's recording end, then all that waits in memory goes to the card
             // (a second or so at most), and only then the other song opens (watch_go).
@@ -5296,10 +5301,11 @@ public:
             recording_ = false;
             keeper_.retry();
             go_slot_ = to;
-            if (keeper_.pending() || leaving_export() || copy_state_ != kNoCopy) show_text("SAUVE...");
-            else watch_go();
+            opening_since_ = now_;
+            watch_go();
             return;
         }
+        first_screen();
         show_value("MORCEAU", slot_number(to), false);
     }
     bool leaving_export() const { return export_state_ != 0 && chanson_rec_; }
@@ -5312,28 +5318,41 @@ public:
         if (shelf_waits()) { go_slot_ = to; return; }     // (what the mode song still has to put on the card)
         if ((save_failed_ || keeper_.failed()) && lost_slot_ != to) {
             lost_slot_ = to;
-            export_next_ = import_to_ = -1;
-            play_waits_ = false;
-            mode_ = kSongs;
-            song_cursor_ = to;
-            show_text("PAS SAUVE: ENCORE");
+            stay_here(to, "PAS SAUVE: ENCORE");
+            return;
+        }
+        if (!read_ahead(to)) { go_slot_ = to; return; }
+        if (reader_.on() && (reader_.lost() || reader_.bad(0))) {   // (the card, or its music: never opened as an empty song, that the next change would keep)
+            reader_.end();
+            stay_here(to, reader_.lost() ? "PAS DE CARTE" : "MORCEAU ILLISIBLE");
             return;
         }
         go_to_slot(to);
+    }
+    void stay_here(int to, const char *why) {  // it can't be opened: still on this song, the list says so
+        export_next_ = import_to_ = -1;
+        play_waits_ = false;
+        if (go_enter_) go_enter_ = false, in_place_ = -1, new_tempo_ = 0;
+        mode_ = kSongs;
+        if (!on_chain()) song_cursor_ = to;
+        show_text(why);
     }
     void go_to_slot(int to) {
         lost_slot_ = -1;
         const bool entering = go_enter_;
         go_enter_ = false;
         open_slot(to);
+        load_begins();
+        first_screen();
         if (entering) {
+            if (!simple()) mode_ = kOverview;
             if (new_tempo_) set_tempo(new_tempo_), changes_++;
             new_tempo_ = 0;
             place_layers();
         }
         groove_.reset_playhead();
         keep_last(to);
-        show_value("MORCEAU", slot_number(to), false);
+        if (!left_to_load()) show_value("MORCEAU", slot_number(to), false);   // (else CHARGE at once: watch_load)
         if (export_next_ == to) mode_ = kSongs, song_cursor_ = to, ask_export();
         export_next_ = -1;
         if (import_to_ == to) lay_import();
@@ -5377,7 +5396,7 @@ public:
         if (export_key(-1, true)) return;
         if (recording_ && song_clock_.running()) follow_block();   // (only heard: nothing to undo)
         touched();
-        if (go_slot_ >= 0) return;
+        if (opening_to() >= 0) return;
         log_pad('P', pad, velocity);
         trk_touched(pad, velocity);
         if (writing()) { write_pad(pad, velocity); return; }
@@ -5482,6 +5501,7 @@ public:
             return;
         }
         selected_[track_] = row;
+        say_not_there(row);
         if (mode_ == kTrack && !simple() && (track_ == kDrums || is_voice(track_))) drum_one_ = row;   // the pencil: this pad's settings from now
         if (piano_here() && !(recording_ && song_clock_.running())) {   // PERSO's piano: the song's note, whichever track is open
             held_[row].active = false;
@@ -5777,7 +5797,11 @@ public:
             if (down && (key == ENAGA_KEY_LEFT || key == ENAGA_KEY_RIGHT)) set_language(key == ENAGA_KEY_RIGHT);
             return;
         }
-        if (go_slot_ >= 0 && down) return;             // (a song about to open: a second at most)
+        if (opening_to() >= 0 && down) {               // (a song about to open: only PLAY, kept until it is there, and STOP)
+            if (key == ENAGA_KEY_F5) play_waits_ = true;
+            if (key == ENAGA_KEY_F6) play_waits_ = false;
+            return;
+        }
         if (asking_ == kAskRescue) {                   // OK or CLR, nothing else: not lost by a key pressed too soon
             if (down && (key == ENAGA_KEY_OK || key == ENAGA_KEY_CLR)) { asking_ = kAskNone; rescue_song(key == ENAGA_KEY_OK); }
             return;
@@ -6012,7 +6036,7 @@ public:
             if (func_) { func_used_ = true; tap_tempo(); break; }   // FUNC + PLAY tapped: the tempo (simon), nothing started
             leave_mic();
             if (preview_on_) stop_preview();               // (F4: a recording heard)
-            play_waits_ = !song_clock_.running() && !song_there();   // (watch_play: once all of it is in memory)
+            play_waits_ = !song_clock_.running() && !song_there();   // (watch_play: once all of it is in memory; opening.inc)
             if (!play_waits_ && live_armed_ && export_state_ == 0) begin_live();
             {
                 if (pad_held_row() >= 0 && (on_track() || mode_ == kOverview)) { groove_.set_row_paused(track_, pad_held_row(), false); show_text("NOTE JOUE"); }
@@ -6132,7 +6156,7 @@ public:
         // The help: A-D turned = the knobs' test (simon: what the unit sends when turned fast, for a better
         // acceleration), all 5 knobs then logged; VALUE otherwise the language.
         if (simple()) {
-            if (go_slot_ >= 0) return;
+            if (opening_to() >= 0) return;
             pace_ = turn.pace, fast_ = turn.by, full_ = turn.full;
             tempo_fast_ = fast_ >= 2 ? 2 : 1;
             simple_turn(encoder, delta);
@@ -6141,7 +6165,7 @@ public:
         }
         const bool knob_test = mode_ == kHelp && (encoder < 4 || help_enc_);
         if (mode_ == kHelp && encoder == 4 && !knob_test) { set_language(!english()); return; }
-        if (go_slot_ >= 0) return;
+        if (opening_to() >= 0) return;
         if (mode_ == kHelp && !knob_test) return;
         const bool tempo = encoder == 4 && mode_ != kHelp && func_;   // FUNC + VALUE: the tempo, on every screen (simon)
         const int raw = delta;
@@ -6580,6 +6604,7 @@ public:
         }
         render_pending();                      // (a frame takes about a block: the sound before it, and after the screen)
         thin_ = false;
+        if (opening_shows()) { draw_opening(canvas); render_pending(); return; }
         draw_screen(canvas);
         render_pending();
         if (!macros_here()) bank_ = -1;
@@ -7010,7 +7035,7 @@ public:
         const int in_song = files ? -1 : song_place();
         const int box = global ? (in_song >= 0 ? 43 : 52) : 21, end = 113;    // (play or stop at the far right; the track: its number, its icon, its name, simon)
         if (!global) {
-            icon(canvas, 9, 0, track_icon(groove_.kind(track_)), kIconSize, 15);
+            icon(canvas, 9, 0, track_icon(groove_.kind(track_)), kIconSize, track_waits(track_) ? 5 : 15);   // (grey: still on its way from the card)
             if (recording_ && (now_ / 250) % 2) canvas.rect(9, 0, kIconSize, kIconSize, 15);   // REC: the icon blinks
         }
         const bool hushed = !global && groove_.silent(track_);
@@ -8356,7 +8381,7 @@ private:
             for (int r = 0; r < kRows; r++) lit = lit || now_ < flash_until_[t][r];
             if (lit) canvas.rect(0, y, 24, 11, 15);
             const bool muted = groove_.silent(t);
-            const uint8_t grey = lit ? 0 : muted ? 3 : 12;   // (no track chosen here: the whole song)
+            const uint8_t grey = lit ? 0 : muted || track_waits(t) ? 3 : 12;   // (no track chosen here: the whole song)
             icon(canvas, 2, y, track_icon(groove_.kind(t)), kIconSize, grey);
             if (groove_.muted_now(t)) canvas.rect(0, y + 5, 24, 1, 15);   // crossed out
             if (groove_.paused(t)) for (int x = 0; x < 24; x += 4) canvas.rect(x, y + 5, 2, 1, 15);   // paused: dashed

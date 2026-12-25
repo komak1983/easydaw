@@ -523,7 +523,10 @@
             if (which != slot()) {
                 if (ready_on_) return;
                 go_enter_ = true;
-                choose_slot(which);
+                in_place_ = chain_at_;
+                choose_slot(which);                    // (go_to_slot: then its screen)
+                recording_ = false;
+                return;
             }
             in_place_ = chain_at_;
             place_layers();

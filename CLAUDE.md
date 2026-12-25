@@ -171,6 +171,8 @@ tests on the device; replies to them are short and in simple French.
   the drums' kit goes through PISTE left and right in one pass (`strip_sound(..., right)`).
 - The reeds, the cello and the organ too (all of `WindVoice` but the flute and the strings; their numbers are for 24 kHz), brought to 48 by
   `Groove::raise`: a longer filter than `up2` and the highs above 12 kHz made again (0.4 point; simon validated them by ear against 48).
+- A `WindVoice` taken by another instrument while its note rings: what the models share (`sing_`) is cleared in `start` (SHAKU keeps millions there: a
+  burst, then the limiter stuck low). Every instrument after every other: host test `instruments`.
 - The winds go on in one voice from note to note (`WindVoice::set_link`, chosen in `start_key`): only when a single note, let go or nearly
   over, sings on the track, so a chord keeps all its notes. Not the cello: simon hears a slide and dislikes it.
 - Sounds are read by `enaga_sample_player_*` (`read_run`, the grains) away from a loop's seam and a sound's end; the hand loops only there.

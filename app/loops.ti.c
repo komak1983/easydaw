@@ -153,7 +153,7 @@ void easydaw_limit(float *restrict left, float *restrict right, uint32_t n, floa
         const float al = enaga_abs(l), ar = enaga_abs(r), peak = al > ar ? al : ar;
         const int up = peak >= hold, down = !up && hold_left > 0;
         hold_left = up ? look : hold_left - (uint32_t)down;
-        hold = up || (down && hold_left == 0) ? peak : hold;
+        hold = up || hold_left == 0 ? peak : hold;   // (its time over: the sample now, whatever it is, never kept past it: the gain stayed down for good)
         const float want = hold > ceiling ? ceiling * enaga_reciprocal(hold) : 1.0f;
         gain += (want - gain) * (want < gain ? attack : release);
         const uint32_t k = (at + i) & mask;

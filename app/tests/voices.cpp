@@ -604,5 +604,31 @@ int main() {
         std::snprintf(what, sizeof what, "another instrument while it rings: no click (%.4f, before %.4f)", after, before);
         t.check(what, after < 2.0 * before + 0.002);
     }
+    {   // Any instrument taken while another's note still rings (the list turned while playing): nothing louder than the two
+        // (simon: from SHAKU to CLARINET or ORGUE, a huge burst).
+        constexpr int kModels = 9;
+        double most = 0.0;
+        int from = 0, to = 0;
+        for (int a = 0; a < kModels; a++)
+            for (int b = 0; b < kModels; b++) {
+                static WindVoice voice[kModels * kModels];
+                WindVoice &v = voice[a * kModels + b];
+                v.init();
+                for (int note = 0; note < 2; note++) {
+                    const float hz = note ? 440.0f : 220.0f;
+                    v.start(a, hz, 1.0f, -1, 0.7f, 1.0f, 1.0f);
+                    for (int i = 0; i < 300; i++) { float x[64] = {}; v.render_add(x, 64); }
+                    if (note) v.note_off();
+                    v.start(b, 1.5f * hz, 1.0f, -1, 0.7f, 1.0f, 1.0f);
+                    for (int i = 0; i < 300; i++) {
+                        float x[64] = {};
+                        v.render_add(x, 64);
+                        for (float y : x) if (!(std::fabs(double(y)) <= most)) most = std::fabs(double(y)), from = a, to = b;
+                    }
+                }
+            }
+        std::snprintf(what, sizeof what, "a wind after another still ringing: no burst (%.3g at most, from %d to %d)", most, from, to);
+        t.check(what, most < 2.0);
+    }
     return t.finish();
 }

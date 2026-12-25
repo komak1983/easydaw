@@ -3545,6 +3545,32 @@ void every_check(Checks &t) {
         for (float x : all) ok = ok && x == x;
         t.check("everything at once: still sound, no NaN", ok);
         t.below("everything at once: never clips (the limiter)", peak(all), Limiter::kCeiling + 1e-4);
+        {   // the limiter comes back up whatever the burst before it, cut short or dying away (simon: the whole song stayed low)
+            int low = 0;
+            float loudest = 0.0f;
+            uint32_t seed = 1;
+            for (int k = 0; k < 400; k++) {
+                Limiter limiter;
+                const float hz = k & 1 ? 60.0f : 100.0f + 7.0f * float(k), burst = 1.5f + float(k % 7), length = 200.0f + 7.0f * float(k);
+                float last = 0.0f;
+                for (int b = 0; b < 400; b++) {
+                    float l[kJobFrames], r[kJobFrames];
+                    for (uint32_t i = 0; i < kJobFrames; i++) {
+                        const float n = float(b * int(kJobFrames) + int(i));
+                        seed = seed * 1664525u + 1013904223u;
+                        const float hit = k & 2 ? float(int32_t(seed)) / 2147483648.0f : std::sin(6.2831853f * hz * n / 48000.0f);
+                        const float env = k & 4 ? std::exp(-n / length) : n < length ? 1.0f : 0.0f;
+                        l[i] = r[i] = 0.5f * std::sin(6.2831853f * 220.0f * n / 48000.0f) + burst * env * hit;
+                    }
+                    limiter.process(l, r, kJobFrames);
+                    if (b >= 390) for (float x : l) last = std::fmax(last, std::fabs(x));
+                    for (float x : l) loudest = std::fmax(loudest, std::fabs(x));
+                }
+                low += last < 0.49f;
+            }
+            t.check("the limiter: back up after any burst", low == 0);
+            t.below("the limiter: never past its ceiling", loudest, Limiter::kCeiling + 1e-4);
+        }
         {   // the free tracks: all three as the heaviest engine (NAPPE, its strings and its sax), all at once
             Groove h;
             h.init();

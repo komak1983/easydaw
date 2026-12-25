@@ -938,7 +938,11 @@ EASYDAW_STEP_CODE void WindVoice::start(int model, float hz, float velocity, int
                       float attack) {
     const bool linked = link_ != kNew && stage_ != kIdle && model == instrument_;
     const float hz_was = dt_ * rate_ * exp2(slide_ * slide_left_ * slide_left_ * (3.0f - 2.0f * slide_left_)), age_was = age_, swell_was = curve_[2];
+    const int was = instrument_;
     instrument_ = model >= 0 && model < kModelCount ? model : kFlute;
+    // (another instrument's note still ringing here: each keeps something else in sing_, the shaku its breath's noise in whole
+    // numbers, millions; the clarinet's bell took it for its own: a burst of 90 dB)
+    if (was != instrument_) for (float &b : sing_) b = 0.0f;
     const WindShape &w = kWinds[instrument_];
     rate_ = instrument_ == kFlute || instrument_ == kStrings ? kRate : 0.5f * kRate;
     dt_ = hz / rate_;

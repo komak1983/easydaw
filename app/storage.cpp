@@ -44,6 +44,7 @@ void slot_path(int slot, const char *name, char *out, uint32_t max) {
 }
 void data_path(const char *name, char *out, uint32_t max) { slot_path(g_slot, name, out, max); }
 
+constexpr int kKeptFirst = 80;   // DERNIER.BIN counts the mode song's morceaux from there, however many MODE SIMPLE has (16 once)
 constexpr const char *kLastSlotFile = "MORCEAU.BIN", *kLastChainFile = "DERNIER.BIN";
 constexpr const char *kLanguageFile = "LANGUE.BIN";
 constexpr const char *kWakingFile = "PUCES.BIN";   // 1: the chips are being woken; left so by a unit that froze; 2: so it was, said, never again
@@ -483,7 +484,8 @@ void save_last_slot(int slot) {
     enaga::files::make_folder(enaga::files::data_folder());
     slot_path(0, kLastChainFile, path, sizeof path);
     if (slot >= kChainFirst) {
-        const uint8_t own[2] = {uint8_t(slot & 255), uint8_t(slot >> 8)};
+        const int kept = slot - kChainFirst + kKeptFirst;
+        const uint8_t own[2] = {uint8_t(kept & 255), uint8_t(kept >> 8)};
         enaga::files::save(path, own, 2);
         return;
     }
@@ -507,7 +509,7 @@ int load_simple(bool *on, uint8_t *icons) {
     uint8_t b[2 + kSimpleSlots] = {};
     const int32_t got = enaga::files::read_all(path, b, sizeof b);
     if (got < 2) b[0] = b[1] = 0;
-    for (int i = 0; icons && i < kSimpleSlots; i++) icons[i] = got == int32_t(sizeof b) ? b[2 + i] : 0;   // (2 bytes: before the icons)
+    for (int i = 0; icons && i < kSimpleSlots; i++) icons[i] = b[2 + i];   // (a shorter file: 16 songs, or before the icons; the rest 0)
     if (on) *on = b[0] == 1;
     return b[1] < kSimpleSlots ? b[1] : 0;
 }
@@ -517,7 +519,7 @@ int load_last_slot() {
     slot_path(0, kLastChainFile, path, sizeof path);
     uint8_t own[2] = {};
     if (enaga::files::read_all(path, own, 2) == 2) {
-        const int slot = own[0] | own[1] << 8;
+        const int slot = (own[0] | own[1] << 8) - kKeptFirst + kChainFirst;
         if (slot >= kChainFirst && slot < kAllSlots) return slot;
     }
     slot_path(0, kLastSlotFile, path, sizeof path);

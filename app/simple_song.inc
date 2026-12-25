@@ -1,6 +1,7 @@
     // ---- MODE SIMPLE's song (simon: a child who really wants to make one). Included in simple.inc. F4's second page: the mode song's (chain.inc) with the
     // same gestures, STEP a place, A its morceau, B how many times, PLAY, STOP; no passage, cuts nor automations. One song, of its 16 morceaux (SONGJ.BIN).
     static constexpr int kSimpleSong = kChains, kSimpleTimes = 4;
+    static constexpr int kSimpleSung = 16;             // (J17 on: 81 to 96 in a place would be chain::kOwn's)
     static constexpr uint32_t kSimpleTurnMs = 1300;
     void simple_page(int page) {
         songs_page_ = page;
@@ -58,12 +59,12 @@
         const int one = delta > 0 ? 1 : -1;
         if (encoder == 1 && !place().slot) { show_text("A: TON MORCEAU"); return; }
         if (encoder == 0 && chain_on_ && chain_at_ == chain_place_) { show_text("ELLE JOUE"); return; }
-        int to = place().slot ? slot_of(place()) - kSlots : one > 0 ? -1 : kSimpleSlots;
+        int to = place().slot ? slot_of(place()) - kSlots : one > 0 ? -1 : kSimpleSung;
         if (encoder == 0) {                            // the next one there is; at the end, it stays
             const int was = to;
-            do to += one; while (to >= 0 && to < kSimpleSlots && !simple_there(to));
-            if (to < 0 || to >= kSimpleSlots) to = was;
-            if (to < 0 || to >= kSimpleSlots) { show_text("AUCUN MORCEAU"); return; }
+            do to += one; while (to >= 0 && to < kSimpleSung && !simple_there(to));
+            if (to < 0 || to >= kSimpleSung) to = was;
+            if (to < 0 || to >= kSimpleSung) { show_text("AUCUN MORCEAU"); return; }
         }
         if (new_go) chain_edit(); else chain_edited();
         chain_knob_ = encoder, chain_turned_ = now_ ? now_ : 1;

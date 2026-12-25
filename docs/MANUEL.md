@@ -759,9 +759,9 @@ Pour Ableton ou un autre logiciel : `REC` sur un morceau, puis `OK`. L'appli ran
 
 ## Le mode simple, pour un enfant
 
-**Et pour jouer sans rien risquer ?** Musique arrêtée, tiens `F4` : EasyDAW passe en `MODE SIMPLE`. C'est la même appli, avec les mêmes pistes, les mêmes noms et les mêmes gestes, mais moins de choses : un bouton n'y a qu'une fonction et il n'y a pas de menus de réglages. L'enfant a 16 morceaux à lui, à part des tiens, et ne peut pas ouvrir les tiens. Tout se sauvegarde tout seul, à l'arrêt.
+**Et pour jouer sans rien risquer ?** Musique arrêtée, tiens `F4` : EasyDAW passe en `MODE SIMPLE`. C'est la même appli, avec les mêmes pistes, les mêmes noms et les mêmes gestes, mais moins de choses : un bouton n'y a qu'une fonction et il n'y a pas de menus de réglages. L'enfant a 32 morceaux à lui, à part des tiens, et ne peut pas ouvrir les tiens. Tout se sauvegarde tout seul, à l'arrêt.
 
-![Une piste du mode simple : la grille, et les 4 boutons en dessins](img/enfant-piste.png) ![Ses 16 morceaux, en cartes](img/enfant-morceaux.png) ![Sa song : un morceau par place](img/enfant-song.png)
+![Une piste du mode simple : la grille, et les 4 boutons en dessins](img/enfant-piste.png) ![Ses morceaux, en cartes](img/enfant-morceaux.png) ![Sa song : un morceau par place](img/enfant-song.png)
 
 **Pour en sortir** : `FUNC` et `F4` tenus ensemble 3 secondes. Tu retrouves ton dernier morceau.
 
@@ -806,7 +806,7 @@ Le micro intégré ne marche qu'avec un casque branché ; sinon l'écran le dema
 
 ### Ses morceaux et sa song
 
-- **`F4`** : ses 16 morceaux, en cartes. Un `STEP` en ouvre un ; `VALUE` tourné choisit son dessin parmi 16.
+- **`F4`** : ses 32 morceaux, en cartes, sur 2 pages (`◀ / ▶`). Un `STEP` en ouvre un ; `VALUE` tourné choisit son dessin parmi 16.
 - **Copier, pour faire une variation** : `FUNC` + `▲` copie le morceau ouvert, un `STEP` choisit une place vide, `FUNC` + `▼` colle. `FUNC` + `▶` fait tout d'un coup, sur la prochaine place vide. Une copie ne va jamais sur un autre morceau.
 - **Effacer** : musique arrêtée, `CLR`, puis `OK` à la question. Le morceau ouvert disparaît, avec ses places dans la song. `FUNC` ne le rend pas.
 - **La song** : `F4`, puis la touche sous `SONG`. Une touche `STEP` choisit une place, `A` y met un morceau, `B` dit combien de fois il joue (1 à 4). `PLAY` joue la song à partir de la place choisie. `CLR` enlève la place, `OK` ouvre son morceau : en haut, `S3` rappelle qu'on est dans la 3e place de la song.

@@ -10711,9 +10711,10 @@ private:
         if (simple()) {                           // the keys that do nothing there: dark
             enaga::button_led(ENAGA_KEY_F3, 0, 0);
             if (mode_ == kSongs && !on_chain()) {
-                for (int i = 0; i < kSimpleSlots; i++) {
+                for (int k = 0; k < kBankSlots; k++) {
+                    const int i = simple_sheet_ * kBankSlots + k;
                     const bool here = i == slot() - kSlots;
-                    enaga::step_led(i + 1, here ? 10 : 0, here ? 10 : simple_song_[i] ? 5 : 0);
+                    enaga::step_led(k + 1, here ? 10 : 0, here ? 10 : simple_song_[i] ? 5 : 0);
                 }
                 play_led(playing);
                 stop_led(playing);

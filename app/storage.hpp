@@ -31,11 +31,11 @@ void forget_sound(int row);
 // itself, as before there were songs; songs 2 to 64 are M02 to M64 in it. Every name above and below is in the
 // chosen song's folder.
 constexpr int kBankSlots = 16, kBanks = 4, kSlots = kBankSlots * kBanks;   // 4 banks of 16 songs (the STEP keys), folders M02 to M64
-// MODE SIMPLE's own songs, after them: folders J01 to J16 (app/simple.inc).
-constexpr int kSimpleSlots = 16;
+// MODE SIMPLE's own songs, after them: folders J01 to J32, 2 pages of 16 (app/simple.inc).
+constexpr int kSimpleSlots = 32;
 // The mode song's (simon: a song has its own places, the 64 stay free): 16 songs of 16 morceaux each, folders S01/M01 to S16/M16.
 constexpr int kChains = 16, kChainFirst = kSlots + kSimpleSlots, kAllSlots = kChainFirst + kChains * kBankSlots;
-constexpr int slot_number(int slot) { return slot < kSlots ? slot + 1 : slot % kBankSlots + 1; }   // as shown: 1 to 64, 1 to 16 in the others
+constexpr int slot_number(int slot) { return slot < kSlots ? slot + 1 : slot < kChainFirst ? slot - kSlots + 1 : slot % kBankSlots + 1; }   // as shown: 1 to 64, a child's 1 to 32, 1 to 16 in a song's
 void set_slot(int slot);
 int slot();
 bool slot_has_song(int slot, const char *song_file);   // that song's music file is on the card
@@ -71,7 +71,7 @@ bool live_icons_load(void *data, uint32_t bytes);
 bool live_icons_save(const void *data, uint32_t bytes);
 // The song chosen last, kept in the data folder itself (0 if none).
 void save_last_slot(int slot);
-// MODE SIMPLE (JEU.BIN): on or not, and its song chosen last (0 to 15): given back, 0 if none.
+// MODE SIMPLE (JEU.BIN): on or not, and its song chosen last (0 to 31): given back, 0 if none.
 void save_simple(bool on, int song, const uint8_t *icons);   // (JEU.BIN; icons: each of its songs', kSimpleSlots bytes)
 int load_simple(bool *on, uint8_t *icons = nullptr);
 // (a song's own morceau: DERNIER.BIN, beside MORCEAU.BIN, which keeps the free one)

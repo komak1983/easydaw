@@ -250,6 +250,8 @@ On the drums, it sets the whole kit, over each sound's own settings (shown as `+
 - `OSC DIST` = a tube bass amplifier. The bass stays whole and clean, a growl in the mids is added to it. `DIST` (TRACK) = an overdrive pedal, the lows stay clean.
 - `SUB` (on the pianos and pads too) adds the same note one octave lower; `OCTAVE +` adds the octave above, with a grain that comes in with the knob.
 - `VIBRATO`: the note starts straight, then it eases in; `VIB DELAY` brings it in later still.
+- `VIBRATO` is the only one to move the pitch: on winds and strings it widens the instrument's own vibrato. `WAVE` (pads) makes the level and the brightness swell and sink together, at the speed of `WAVE RATE`.
+- `PARTIALS` (pads): each note's harmonics come up, the octave first, then the next ones, at about the same level. A flute jumps to its octave, as when blown too hard; all the way up, the sound turns dirty.
 - `SYNC` (basses): a second wave, higher and higher; its volume stays put and the note itself stays under it.
 
 #### Pianos

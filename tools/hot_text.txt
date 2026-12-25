@@ -404,6 +404,8 @@ easydaw_one_pole_to
 _ZN7easydaw6Groove10warm_stepsEPK16enaga_clock_tickm
 _ZN7easydaw5Mouth6renderEPfmff
 easydaw_keys_out
+easydaw_partials
+_ZN7easydaw8Partials3runEPfmf
 [step]
 _ZZN7easydaw7Grinder6chooseEiffENKUlvE_clEv.isra.0
 _ZN7easydaw6Groove8ring_setERNS0_4RingEiiif

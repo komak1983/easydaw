@@ -26,6 +26,14 @@ class Punch {
     uint32_t rise_ = 0;
 };
 
+// PARTIELS: a note's own harmonics, 2 to 5, made from its lowest one and brought up while that one steps back (a flute
+// blown harder jumps its octave). Each note apart, before its envelope's end: a chord stays clean.
+struct Partials {
+    float want = 0.0f, now = 0.0f;
+    float at[6] = {}, gain = 1.0f;            // two low-passes, the level (squared), what is left at 0 Hz, the power before and after
+    void run(float *x, uint32_t n, float dt);  // dt: turns a frame
+};
+
 class PadVoice {
 public:
     // filter: 0 dark to 1 bright. length (0.2 short to 2 long) scales how slowly it rises and falls.
@@ -38,9 +46,10 @@ public:
     void hurry();                                     // let go, gone in about 10 ms (its place wanted for a new note)
     // 8B NAPPE: the 8 BITS voice with its track's settings (Groove::chip_settings), in place of start().
     void start_chip(const ChipSet *set, float hz, float velocity, int32_t gate) { chip_ = true, stage_ = kIdle, level_ = -1.0f; chip_v_.start(set, hz, velocity, gate); }
-    // VAGUE: 0 still to 1, a slow, wide vibrato; rate: times as fast.
+    // VAGUE: 0 still to 1, the level and the brightness swell and sink (the pitch is VIBRATO's); rate: times as fast.
     void set_wobble(float amount, float rate = 1.0f) { wobble_ = amount; wobble_rate_ = rate; }
     void set_pitch(float ratio) { pitch_ = ratio; }   // PITCH (MIDI A D): the note bent, times as high (1: as played)
+    void set_partials(float amount) { partials_.want = amount; }   // PARTIELS
     // SOUFFLE (SYNTHESE D1, 0 to 1, 0 as made): air in the sound, through its own filter, for the notes started after.
     void set_breath(float amount) { breath_next_ = amount < 0.0f ? 0.0f : amount > 1.0f ? 1.0f : amount; }
     void render_add(float *out, uint32_t frames) {
@@ -54,6 +63,7 @@ public:
 
 private:
     Lift lift_;
+    Partials partials_;
     ChipVoice chip_v_;                        // 8B NAPPE: the 8 BITS voice
     enum Stage { kIdle, kAttack, kHold, kRelease };
     Stage stage_ = kIdle;
@@ -176,9 +186,12 @@ public:
     void note_off() { if (stage_ != kIdle) stage_ = kRelease; }
     void lift(float k) { velocity_ *= k, lift_.start(k); }
     void hurry();                                     // let go, gone in about 10 ms (its place wanted for a new note)
-    // VAGUE, as the pad's: 0 still to 1, a slow, wide swing of the pitch (and a little of the level); rate: times as fast.
+    // VAGUE, as the pad's: 0 still to 1, the level and the brightness swell and sink; rate: times as fast.
     void set_wobble(float amount, float rate = 1.0f) { wobble_ = amount; wobble_rate_ = rate; }
     void set_pitch(float ratio) { pitch_ = ratio; }   // PITCH (MIDI A D): the note bent, times as high (1: as played)
+    // VIBRATO: the instrument's own, wider (0 to 1), and how much later it comes (RETARD VIB, 0 to 1).
+    void set_vibrato(float amount, float late) { vib_more_ = amount, vib_late_ = late; }
+    void set_partials(float amount) { partials_.want = amount; }   // PARTIELS
     // SOUFFLE (SYNTHESE D1, 0 to 1, 0 as made): more breath (the tubes' own noise; the others a breath added).
     void set_breath(float amount) { breath_next_ = amount < 0.0f ? 0.0f : amount > 1.0f ? 1.0f : amount; }
     void set_tied(bool on) { tied_ = on; }                                             // (before start)
@@ -223,7 +236,8 @@ private:
     float dt_ = 0.0f, phase_ = 0.0f, amp_ = 0.0f, velocity_ = 1.0f;
     float attack_step_ = 0.0f, release_keep_ = 0.0f, cutoff_ = 2000.0f;
     float lp1_ = 0.0f, lp2_ = 0.0f, hp_ = 0.0f, breath_lp_ = 0.0f;
-    float vibrato_ = 0.0f, age_ = 0.0f;
+    float vibrato_ = 0.0f, age_ = 0.0f, vib_more_ = 0.0f, vib_late_ = 0.0f;
+    Partials partials_;
     float wobble_ = 0.0f, wobble_rate_ = 1.0f, wobble_lfo_ = 0.0f, pitch_ = 1.0f;
     Punch punch_;
     float level_ = -1.0f;                      // the level the last block ended on (-1: none yet, idle)

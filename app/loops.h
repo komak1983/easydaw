@@ -185,6 +185,7 @@ void easydaw_cello_body(float *x, uint32_t n, float *state, uint32_t *seed, floa
 // SOUFFLE on the winds: breath less its lows, following the level (amp, at most 1). state: lp; seed.
 void easydaw_wind_breath(float *x, const float *amp, uint32_t n, float *lp, uint32_t *seed, float air, float low);
 // The winds' end: x less its lows (low), times min(swell amp, top) and a level gliding by dl from lv, added.
+void easydaw_partials(float *x, const float *low, uint32_t n, float *dc, const float *w, const float *dw, float to_one, float level, float dlevel);
 void easydaw_wind_out(float *out, const float *x, const float *low, const float *amp, uint32_t n, float swell, float top, float lv,
                       float dl);
 

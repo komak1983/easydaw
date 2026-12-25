@@ -455,5 +455,91 @@ int main() {
             std::snprintf(what, sizeof what, "ARCHET %d on %s: no click from note to note (%.4f, one note %.4f), as loud (%.3f, %.3f)", archet, track == kPad ? "VIOLONCEL" : "CONTREBAS", over, alone, all, first);
             t.check(what, over < 2.5 * alone + 0.01 && all > 0.5 * first && all < 2.0 * first);
         }
+    // FLUTE and NAPPE: VAGUE swings the level, never the pitch; PARTIELS brings the octave up, as loud; both turned while a note is held: no click.
+    for (int model : {int(kPadFlute), int(kPadPad)}) {
+        const auto note = [&](int vague, int partials, bool turned) {
+            static Groove g;
+            enaga::clock::stop();
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_instrument(kPad, model);
+            for (int r = 0; r < kRows; r++) g.set_param(kPad, r, kEcho, 0), g.set_param(kPad, r, kReverb, 0), g.set_param(kPad, r, kFx1, vague);
+            g.set_synth(kPad, 0, kSoundSettings + 6, turned ? 0 : partials);
+            g.hit(kPad, 2, 95);
+            Buffer x = channel(run(g, 1.0), 0);
+            for (int i = 0; i < 3; i++) {
+                if (turned) g.set_synth(kPad, 0, kSoundSettings + 6, i % 2 ? 0 : partials);
+                const Buffer y = channel(run(g, 0.5), 0);
+                x.insert(x.end(), y.begin(), y.end());
+            }
+            return x;
+        };
+        // The shares of a note's harmonics, the pitch's swing (cents) and the level's (dB), from its lowest one's phase.
+        const float hz = 174.6f;
+        const auto part = [&](const Buffer &x, float f, size_t from, size_t n) {
+            double c = 0, s = 0;
+            for (size_t i = 0; i < n; i++) {
+                const double w = 0.5 - 0.5 * std::cos(2 * M_PI * double(i) / double(n)), a = 2 * M_PI * f * double(from + i) / 48000.0;
+                c += w * x[from + i] * std::cos(a), s += w * x[from + i] * std::sin(a);
+            }
+            return std::pair<double, double>(2 * std::hypot(c, s) / (0.5 * double(n)) * 0.5, std::atan2(s, c));
+        };
+        const auto swing = [&](const Buffer &x, double *cents, double *db) {
+            double lo = 1e9, hi = -1e9, flo = 1e9, fhi = -1e9, was = 0;
+            for (size_t at = 48000; at + 2400 <= x.size(); at += 480) {
+                const auto p = part(x, hz, at, 2400);
+                if (at > 48000) {
+                    double d = p.second - was;
+                    d -= 2 * M_PI * std::round(d / (2 * M_PI));
+                    const double c = 1731.2 * -d * 100.0 / (2 * M_PI * hz);
+                    flo = std::fmin(flo, c), fhi = std::fmax(fhi, c);
+                }
+                was = p.second, lo = std::fmin(lo, p.first), hi = std::fmax(hi, p.first);
+            }
+            *cents = fhi - flo, *db = 20 * std::log10(hi / lo);
+        };
+        const Buffer still = note(0, 0, false), waved = note(127, 0, false), rich = note(0, 127, false), turned = note(0, 127, true);
+        char what[160];
+        if (model == kPadFlute) {                      // (the NAPPE's two waves beat)
+            double c0, d0, c1, d1;
+            swing(still, &c0, &d0), swing(waved, &c1, &d1);
+            std::snprintf(what, sizeof what, "VAGUE on FLUTE: the level swings (%.1f dB, %.1f), not the pitch (%.1f cents, its own %.1f)", d1, d0, c1, c0);
+            t.check(what, d1 > d0 + 3.0 && c1 < c0 + 6.0);
+        }
+        const auto octave = [&](const Buffer &x) { double p[2] = {}; for (int h = 0; h < 2; h++) p[h] = part(x, hz * float(h + 1), 48000, 48000).first; return p[1] / p[0]; };
+        const char *name = model == kPadFlute ? "FLUTE" : "NAPPE";
+        const double r0 = rms(slice(still, 48000, still.size())), r1 = rms(slice(rich, 48000, rich.size()));
+        std::snprintf(what, sizeof what, "PARTIELS on %s: the octave comes up (%.2f, was %.2f), as loud (%.3f, %.3f)", name, octave(rich), octave(still), r1, r0);
+        t.check(what, octave(rich) > 1.3 * octave(still) && r1 > 0.7 * r0 && r1 < 1.4 * r0);
+        const double held = jump(rich, 24000, rich.size()), moved = jump(turned, 24000, turned.size());
+        std::snprintf(what, sizeof what, "PARTIELS turned on %s: no click (%.4f, held %.4f)", name, moved, held);
+        t.check(what, moved < 2.0 * held + 0.005);
+    }
+    // BRILLANT all the way left: a RHODES much darker, as loud (its highs only lost half a decibel).
+    {
+        const auto note = [&](int bright, double *highs) {
+            static Groove g;
+            enaga::clock::stop();
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_instrument(kPiano, 1);
+            for (int r = 0; r < kRows; r++) g.set_param(kPiano, r, kEcho, 0), g.set_param(kPiano, r, kReverb, 0);
+            g.set_sound(kPiano, 0, bright);
+            g.hit(kPiano, 0, 95);
+            Buffer x = channel(run(g, 0.8), 0);
+            const double all = rms(x);
+            for (int pass = 0; pass < 3; pass++) {     // (over 700 Hz or so)
+                float low = 0.0f;
+                for (float &v : x) low += 0.088f * (v - low), v -= low;
+            }
+            *highs = rms(x);
+            return all;
+        };
+        double dark, made;
+        const double a = note(0, &dark), b = note(kSoundMax / 2 + 1, &made);
+        char what[120];
+        std::snprintf(what, sizeof what, "BRILLANT on RHODES, left: darker (%.4f, as made %.4f), as loud (%.3f, %.3f)", dark, made, a, b);
+        t.check(what, dark < 0.7 * made && a > 0.8 * b && a < 1.25 * b);
+    }
     return t.finish();
 }

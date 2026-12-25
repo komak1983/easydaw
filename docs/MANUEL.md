@@ -200,7 +200,7 @@ Toucher encore le `TRK` de la piste ouvre ses menus, MIDI d'abord. Rien ici ne c
 
 - **Basses** (une note à la fois) : `BASSE`, `ACIDE`, `DOUCE`, `PINCEE`, `CONTREBAS` (`ARCHET` : de l'archet lent à la corde pincée), `TUBA`.
 - **Pianos** (8 notes à la fois) : `PIANO`, `RHODES`, `CYMBALUM`, `METAL`, `MARIMBA`, `KALIMBA`, `GUITARE`.
-- **Nappes** (6 notes à la fois) : `NAPPE`, `CORDES`, `VIOLONCEL`, `ORGUE`, `CHOEUR`, `FLUTE`, `CLARINET`, `HAUTBOIS`, `SAXO`.
+- **Nappes** (6 notes à la fois) : `NAPPE`, `CORDES`, `VIOLONCEL`, `ORGUE`, `CHOEUR`, `FLUTE`, `SHAKU`, `CLARINET`, `HAUTBOIS`, `SAXO`.
 - Rejouer la même note ne remplit pas la machine : chaque note prend 2 voix au plus sur `SPLIT` et `KEY` (la nouvelle, et la fin de celle d'avant), une seule sur les autres pistes.
 - **La main d'abord** : sur les pianos, les nappes et les voix, une note jouée au pad (ou au clavier MIDI) sonne toujours. S'il n'y a plus de place, c'est une note du séquenceur ou de l'écho qui cède, jamais une note que tu tiens.
 
@@ -459,7 +459,7 @@ Hors menu, les boutons A-D ont déjà 4 réglages, les mêmes rôles sur toutes 
 | `GUITARE` | BRILLANT | TREMOLO | DECLIN | MARTEAU (à fond : l'archet) |
 | `NAPPE`, `CORDES`, `VIOLONCEL`, `SAXO` | FILTRE | VAGUE | ATTAQUE | DURETE |
 | `CHOEUR` | FILTRE | VAGUE | ATTAQUE | VOYELLE |
-| `ORGUE`, `FLUTE`, `CLARINET`, `HAUTBOIS` | FILTRE | VAGUE | RELACHE | DURETE |
+| `ORGUE`, `FLUTE`, `SHAKU`, `CLARINET`, `HAUTBOIS` | FILTRE | VAGUE | RELACHE | DURETE |
 | `8B BASSE` | FILTRE | ARP CONSOLE | RESO | FORME |
 | `8B PIANO` | FILTRE | ARP CONSOLE | RELACHE | FORME |
 | `8B NAPPE` | FILTRE | ARP CONSOLE | ATTAQUE | FORME |

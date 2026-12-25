@@ -3472,7 +3472,7 @@ void every_check(Checks &t) {
             {kPiano, kPianoMarimba, "marimba", -1}, {kPiano, kPianoKalimba, "kalimba", 523.3},
             {kPiano, kPianoGuitar, "guitar", 523.3},
             {kPad, kPadPad, "pad", 0}, {kPad, kPadStrings, "strings", 0}, {kPad, kPadCello, "cello", 0}, {kPad, kPadOrgan, "organ", 261.6},
-            {kPad, kPadChoir, "choir", 0}, {kPad, kPadFlute, "flute", 261.6}, {kPad, kPadClarinet, "clarinet", 523.3},
+            {kPad, kPadChoir, "choir", 0}, {kPad, kPadFlute, "flute", 261.6}, {kPad, kPadShaku, "shaku", 261.6}, {kPad, kPadClarinet, "clarinet", 523.3},
             {kPad, kPadOboe, "oboe", 261.6}, {kPad, kPadSax, "sax", 261.6},
         };
         for (const Case &c : cases) {
@@ -3594,7 +3594,7 @@ void every_check(Checks &t) {
         g.set_master(kMasterFilter, 0);
         g.set_master(kMasterDub, 0);
         for (int p : {int(kMasterComp), int(kMasterLimit), int(kMasterLow), int(kMasterHigh)}) g.set_master(p, 0);
-        for (int model : {int(kFlute), int(kClarinet), int(kOboe), int(kSax)})   // blown tubes: in tune, sounding
+        for (int model : {int(kFlute), int(kClarinet), int(kOboe), int(kSax), int(kShaku)})   // blown tubes: in tune, sounding
             for (float hz : {65.4f, 130.8f, 261.6f, 523.3f}) {
                 WindVoice v;   // a fresh tube each time (its two lines are never freed: a test)
                 const bool ready = v.init();
@@ -4054,11 +4054,19 @@ void every_check(Checks &t) {
             // VIOLONCELLE came after CORDES (version 37): an older song's instruments stay the same.
             g.set_kind(kBass, kPad), g.set_instrument(kBass, kPadChip), g.set_instrument(kPad, kPadStrings), g.set_instrument(kPiano, kPianoGuitar);
             g.save_to(*song, 120);
-            song->instruments[kBass]--, song->version = kSongVersionV36;
+            song->instruments[kBass] -= 2, song->version = kSongVersionV36;   // (and SHAKU after FLUTE, version 39)
             bool same = h.load_from(*song, &tempo, 0) && h.instrument(kBass) == kPadChip && h.instrument(kPad) == kPadStrings && h.instrument(kPiano) == kPianoGuitar;
             g.set_instrument(kPad, kPadOboe), g.save_to(*song, 120);
-            song->instruments[kBass]--, song->instruments[kPad]--, song->version = kSongVersionV36;
+            song->instruments[kBass] -= 2, song->instruments[kPad] -= 2, song->version = kSongVersionV36;
             t.check("a version 36 song: its instruments as they were", same && h.load_from(*song, &tempo, 0) && h.instrument(kPad) == kPadOboe);
+            bool still = true;                         // (version 39: only those after FLUTE move)
+            for (int pad : {int(kPadChoir), int(kPadFlute), int(kPadClarinet), int(kPadSax), int(kPadChip)}) {
+                g.set_instrument(kPad, pad), g.save_to(*song, 120);
+                for (int tr : {int(kBass), int(kPad)}) if (song->instruments[tr] > kPadShaku) song->instruments[tr]--;
+                song->version = kSongVersionV38;
+                still = still && h.load_from(*song, &tempo, 0) && h.instrument(kPad) == pad && h.instrument(kBass) == kPadChip;
+            }
+            t.check("a version 38 song: its instruments as they were", still);
             // CONTREBAS' CLAQUE became ARCHET, the other way round (version 38): plucked stays plucked, bowed stays bowed.
             bool as_was = true;
             for (const auto &[claque, archet] : {std::pair<int, int>{64, kSoundMax}, {kSoundMax, 48}}) {

@@ -820,6 +820,7 @@ constexpr WindShape kWinds[kModelCount] = {
     {0.08f, 0.007f, 5.5f, 0.0f, 14.0f, 0.1f},      // strings: a cello, one bowed saw through its body (simon: not a pad)
     {0.4f, 0.0f, 5.0f, 0.0f, 9.0f, 0.0f},          // choir: three singers apart (each its own vibrato)
     {0.07f, 0.0f, 5.4f, 0.0f, 14.0f, 0.0f},        // cello: bowed, through its body (its vibrato: bow())
+    {0.11f, 0.0f, 2.0f, 0.0f, 16.0f, 0.0f},        // shaku: half breath, a slow vibrato (whisper)
 };
 // The reeds (WindVoice::beat), each fitted to a real one: its colour along the keys, its attack, its vibrato.
 struct Reed {
@@ -877,16 +878,16 @@ EASYDAW_STEP_CODE void WindVoice::start(int model, float hz, float velocity, int
     velocity_ = velocity;
     gate_ = gate > 1 && half() ? (gate + 1) / 2 : gate;
     attack_step_ = 1.0f / (max_of(w.attack * clamp(attack, 0.05f, 16.0f) * (instrument_ == kCello ? exp2(0.8f - 1.6f * stroke_) : 1.0f), 0.004f) * rate_);
-    const float tail = instrument_ == kStrings || instrument_ == kCello ? 0.18f : instrument_ == kChoir ? 0.3f : instrument_ == kOrgan ? 0.05f
+    const float tail = instrument_ == kStrings || instrument_ == kCello ? 0.18f : instrument_ == kChoir ? 0.3f : instrument_ == kShaku ? 0.28f : instrument_ == kOrgan ? 0.05f
                      : instrument_ == kOboe || instrument_ == kSax ? 0.03f : 0.09f;   // (simon: sax, oboe let go sooner)
     punch_.start(1.0f / (attack_step_ * rate_), instrument_ == kSax ? 1.6f : 1.0f);   // (its tube fills slowly: more ahead)
     const float loose = release > 1.0f ? release * sqrt(release) : sqrt(release);   // (RELACHE past the middle: far, on every one; under: never cut dead)
     // (slurred: no push, it takes over from the note before; the clarinet, the bow never push)
-    if ((beats() && tied_) || instrument_ == kClarinet || instrument_ == kCello) punch_.ease();
+    if ((beats() && tied_) || instrument_ == kClarinet || instrument_ == kCello || instrument_ == kShaku) punch_.ease();
     if (instrument_ == kOboe && tied_) attack_step_ *= 0.6f;
     release_keep_ = exp(-1.0f / (max_of(tail * clamp(loose, 0.1f, 16.0f), 0.008f) * rate_));
-    cutoff_ = clamp((instrument_ == kChoir ? 1000.0f : hz) * w.cutoff * exp2(4.0f * (clamp(filter, 0.0f, 1.0f) - 0.7f)) * clamp(bright, 0.1f, 4.0f), 200.0f,
-                    16000.0f);                           // (the choir: 9 kHz whatever the note, its vowel makes its colour)
+    cutoff_ = clamp((instrument_ == kChoir || instrument_ == kShaku ? 1000.0f : hz) * w.cutoff * exp2(4.0f * (clamp(filter, 0.0f, 1.0f) - 0.7f)) * clamp(bright, 0.1f, 4.0f), 200.0f,
+                    16000.0f);                           // (the choir, the shaku: whatever the note, their colour is made)
     tone_ = 1.0f - exp(-6.2831853f * cutoff_ / rate_);
     if (stage_ == kIdle) {
         phase_ = 0.0f;
@@ -931,6 +932,12 @@ EASYDAW_STEP_CODE void WindVoice::start(int model, float hz, float velocity, int
             seed_ = seed_ * 1664525u + 1013904223u;
             pace_[k] = 4.8f + float(seed_ >> 8) * (1.0f / float(1 << 24));
         }
+    if (instrument_ == kShaku) {                         // (it comes from under the note, less in a chord or on a short one)
+        since_ = 0.0f;
+        const float held = gate_ > 0 ? min_of(float(gate_) * (1.0f / 0.35f) / rate_, 1.0f) : 1.0f;
+        under_ = tied_ ? 0.03f : 0.183f * held, over_ = tied_ ? 0.0f : 0.029f * held;
+        if (!linked) for (float &m : mix_) m = -1.0f;
+    }
     even_dt_ = 0.0f;
     stage_ = kAttack;
     slide_left_ = 0.0f;
@@ -947,6 +954,11 @@ EASYDAW_STEP_CODE void WindVoice::start(int model, float hz, float velocity, int
         curve_[0] = again ? 0.35f : 0.0f, curve_[1] = again ? 0.25f : 0.0f;
         dip_ = again ? 0.7f : 0.25f, dip_at_ = 0.0f;
         dip_step_ = 1.0f / (again ? 0.06f : 0.045f);
+        if (instrument_ == kShaku) {                     // (a breath over the way)
+            slide_step_ = 1.0f / 0.055f, dip_ = again ? 0.6f : 0.3f;
+            age_ = min_of(age_, 0.2f);
+            under_ = 0.0f, over_ = again ? 0.0f : hz > hz_was ? 0.029f : -0.017f;
+        }
         if (instrument_ == kCello) {                   // (a bare slide sounded wrong, simon: the rub covers it, or it is over at once)
             const float fast = max_of(2.0f * stroke_ - 1.0f, 0.0f);
             slide_step_ = 1.0f / (0.030f * exp2(-2.4f * stroke_));                    // 30 ms to 6
@@ -960,7 +972,9 @@ EASYDAW_STEP_CODE void WindVoice::start(int model, float hz, float velocity, int
     link_ = kNew;
 }
 
+static void shaku_waves();
 bool WindVoice::init() {
+    shaku_waves();
     bore_ = new float[kBore];
     side_ = new float[kSide];
     if (!bore_ || !side_) return false;
@@ -1248,6 +1262,8 @@ void WindVoice::render_body(float *out, uint32_t frames) {
         for (uint32_t i = 0; i < n; i++) full[i] = 64.0f * amp[i];   // (held to 1 in the tube's loop)
         blow(full, x, n, dt);
         phase_ = wrap(phase_ + float(n) * dt);
+    } else if (instrument_ == kShaku) {
+        whisper(amp, x, n, dt);
     } else {
         if (instrument_ == kCello) bow(x, n, dt);
         else play(x, n, dt);
@@ -1275,6 +1291,61 @@ void WindVoice::render_body(float *out, uint32_t frames) {
     lv += dl * float(n);
     level_ = stage_ == kIdle ? -1.0f : lv;
     if (stage_ == kIdle) punch_.stop();
+}
+
+// ---- the shaku ----
+
+// Its waves, a turn of 256 (and the first again), side by side: soft, loud, hollow, then how open the breath is along the turn.
+// Fitted to a real one (its first twelve harmonics, dB).
+static float shaku_wave[257][4];
+static void shaku_waves() {
+    if (shaku_wave[0][3] != 0.0f) return;
+    static constexpr int8_t kSoft[12] = {0, -15, -28, -33, -36, -46, -50, -56, -62, -66, -70, -74}, kLoud[12] = {-3, 0, -14, -20, -21, -20, -25, -31, -33, -36, -38, -39},
+                            kHollow[12] = {-3, -2, -6, -22, -10, -24, -17, -32, -30, -33, -31, -40};
+    static constexpr float kFrom[12] = {0.0f, 0.21f, 0.4f, 0.13f, 0.62f, 0.35f, 0.8f, 0.05f, 0.5f, 0.27f, 0.9f, 0.7f};
+    for (int i = 0; i <= 256; i++) {
+        const float t = float(i & 255) * (1.0f / 256.0f);
+        float *const w = shaku_wave[i];
+        for (int k = 0; k < 12; k++) {
+            const float s = sin_turns(wrap(float(k + 1) * t + kFrom[k]));
+            w[0] += s * exp(0.1151293f * float(kSoft[k])), w[1] += s * exp(0.1151293f * float(kLoud[k])), w[2] += s * exp(0.1151293f * float(kHollow[k]));
+        }
+        w[3] = 0.65f + 0.35f * sin_turns(wrap(t + 0.1f));
+    }
+}
+
+void WindVoice::whisper(const float *amp, float *x, uint32_t n, float dt) {
+    const float step = float(n) * (2.0f / kRate);
+    since_ += step;
+    // The breath is never still: the pitch (cents), slow and quick, the level, the colour.
+    static constexpr float kPace[5] = {31.4f, 7.5f, 44.0f, 18.8f, 9.4f}, kSize[5] = {3.0f, 4.0f, 0.045f, 0.10f, 0.28f};
+    float w[5];
+    for (int i = 0; i < 5; i++) {
+        const float k = min_of(kPace[i] * step, 0.5f);
+        seed_ = seed_ * 1664525u + 1013904223u;
+        walks_[i] += k * (float(int32_t(seed_ >> 8) - (1 << 23)) * (1.0f / float(1 << 23)) - walks_[i]);
+        w[i] = walks_[i] * kSize[i] * 1.732f * sqrt((2.0f - k) / k);
+    }
+    // Its vibrato comes late and slow, wider and quicker as the note lasts.
+    const float late = clamp((age_ - 0.9f) * 0.625f, 0.0f, 1.0f), deep = late * late * (3.0f - 2.0f * late);
+    flutter_ = wrap(flutter_ + step * (2.0f + 0.25f * min_of(age_, 3.0f)));
+    float cents = 17.0f * deep * sin_turns(flutter_) + w[0] + w[1], oct = cents * (1.0f / 1200.0f);
+    const float a = since_ * (1.0f / 0.085f), peak = (since_ - 0.11f) * (1.0f / 0.035f);
+    if (a < 1.0f) oct -= under_ * (1.0f - a * a * (3.0f - 2.0f * a));
+    if (since_ < 0.25f) oct += over_ * exp(-peak * peak);
+    dt = clamp(dt * exp2(oct), 1e-5f, 0.2f);
+    // Softer, purer; its breath falls faster than its note, and covers the start and the way from a note to the next.
+    const float force = clamp(amp[n - 1] * velocity_ * 1.15f, 0.001f, 1.2f), level = 1.0f + 0.13f * deep * sin_turns(wrap(flutter_ + 0.9f)) + w[2];
+    const float db = 8.686f * log(force), bright = clamp(1.0f + (db + 1.0f) * (1.0f / 9.0f) + w[3], 0.0f, 1.0f), hollow = clamp(0.35f + w[4], 0.0f, 1.0f) * bright;
+    const float q = (since_ - 0.03f) * (1.0f / 0.03f), gust = under_ > 0.0f ? 1.6f * exp(-since_ * 20.0f) : since_ < 0.15f ? 0.7f * exp(-q * q) : 0.0f;
+    const float air = (exp(0.7f * log(force)) * (1.0f + 1.5f * gust) + 0.25f * gust / max_of(amp[n - 1], 0.15f)) * (1.0f + 3.0f * breath_);
+    const float to[5] = {(1.0f - bright) * level, (bright - hollow) * level, hollow * level, 0.21f * air * (1.0f / float(1 << 23)), 0.0f};
+    float steps[4];
+    const float inv = per(n);
+    if (mix_[0] < 0.0f) for (int i = 0; i < 4; i++) mix_[i] = to[i];
+    for (int i = 0; i < 4; i++) steps[i] = (to[i] - mix_[i]) * inv;
+    phase_ = easydaw_shaku(x, n, &shaku_wave[0][0], phase_, dt, mix_, steps, &seed_, sing_);
+    for (int i = 0; i < 4; i++) mix_[i] = to[i];
 }
 
 // ---- the choir's mouth ----

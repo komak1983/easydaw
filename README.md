@@ -27,7 +27,7 @@ A groovebox that is **simple to start and deep to explore**, for the **Sonicware
 
 **The drums** (TRK 1) are modelled, in the manner of analog drum machines: a body, noise, an attack click and resonances. There are 6 kits of 8 sounds, and any pad can also take a recorded sound. `VARIATION` makes each hit slightly different from the last, and `RING` gives any of them a note, from a bell to a robot.
 
-**The instruments** (TRK 2 to 4): 25 of them, any one on any of the three tracks. They are computed live, using several methods:
+**The instruments** (TRK 2 to 4): 26 of them, any one on any of the three tracks. They are computed live, using several methods:
 
 | Method | Instruments |
 |---|---|
@@ -36,7 +36,7 @@ A groovebox that is **simple to start and deep to explore**, for the **Sonicware
 | Resonances of a struck object | `PIANO`, `MARIMBA`, `KALIMBA`, `METAL` (from a xylophone bar to a bell and a plate) |
 | Voice, through vowel filters | `CHOIR` (A, E, I, O, U) |
 | FM | `RHODES` |
-| Classic synthesis | `BASS`, `ACID`, `SOFT`, `PLUCK`, `TUBA`, `PAD`, `STRINGS`, `CELLO`, `ORGAN` |
+| Classic synthesis | `BASS`, `ACID`, `SOFT`, `PLUCK`, `TUBA`, `PAD`, `STRINGS`, `CELLO`, `ORGAN`, `SHAKU` |
 | 8-bit | `8B BASS`, `8B PIANO`, `8B PAD` |
 
 **The effects** are the same on all 7 tracks: filter, space, dynamics and several kinds of distortion that keep the lows clean. When you turn a setting, a drawing shows what it does.

@@ -404,7 +404,7 @@ int main() {
         }
     }
     // One breath, or one stroke of the cello's bow, from note to note: a melody stays in one voice, a chord keeps all its notes.
-    for (int wind : {int(kPadSax), int(kPadClarinet), int(kPadOboe), int(kPadFlute), int(kPadCello)}) {
+    for (int wind : {int(kPadSax), int(kPadClarinet), int(kPadOboe), int(kPadFlute), int(kPadShaku), int(kPadCello)}) {
         static Groove g;
         static bool ready = g.init();
         run(g, 0.3);

@@ -200,7 +200,7 @@ Touching the track's `TRK` again opens its menus, MIDI first. Nothing here chang
 
 - **Basses** (one note at a time): `BASS`, `ACID`, `SOFT`, `PLUCK`, `UPRIGHT` (`BOW`: from a slow bow to the plucked string), `TUBA`.
 - **Pianos** (8 notes at a time): `PIANO`, `RHODES`, `CIMBALOM`, `METAL`, `MARIMBA`, `KALIMBA`, `GUITAR`.
-- **Pads** (6 notes at a time): `PAD`, `STRINGS`, `CELLO`, `ORGAN`, `CHOIR`, `FLUTE`, `CLARINET`, `OBOE`, `SAX`.
+- **Pads** (6 notes at a time): `PAD`, `STRINGS`, `CELLO`, `ORGAN`, `CHOIR`, `FLUTE`, `SHAKU`, `CLARINET`, `OBOE`, `SAX`.
 - Playing the same note again doesn't fill the machine up: each note takes 2 voices at most on `SPLIT` and `KEY` (the new one, and the end of the one before), a single one on the other tracks.
 - **Your hand comes first**: on the pianos, the pads and the voices, a note played on a pad (or a MIDI keyboard) always sounds. If there is no room left, a note from the sequencer or the echo gives way, never one you are holding.
 
@@ -459,7 +459,7 @@ Outside the menus, knobs A-D already have 4 settings, with the same roles on eve
 | `GUITAR` | BRIGHT | TREMOLO | DECAY | HAMMER (all the way: the bow) |
 | `PAD`, `STRINGS`, `CELLO`, `SAX` | FILTER | WAVE | ATTACK | HARDNESS |
 | `CHOIR` | FILTER | WAVE | ATTACK | VOWEL |
-| `ORGAN`, `FLUTE`, `CLARINET`, `OBOE` | FILTER | WAVE | RELEASE | HARDNESS |
+| `ORGAN`, `FLUTE`, `SHAKU`, `CLARINET`, `OBOE` | FILTER | WAVE | RELEASE | HARDNESS |
 | `8B BASS` | FILTER | CHIP ARP | RESO | SHAPE |
 | `8B PIANO` | FILTER | CHIP ARP | RELEASE | SHAPE |
 | `8B PAD` | FILTER | CHIP ARP | ATTACK | SHAPE |

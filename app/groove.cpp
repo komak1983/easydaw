@@ -30,7 +30,7 @@ constexpr int kPadArpStep = -2;   // an arpeggio's note from a pad: the settings
 float note_hz(int note) { return 440.0f * enaga::dsp::semitones(float(note - 69)); }
 
 // The pad's and the piano's instruments that a WindVoice plays (the others: -1).
-constexpr int kPadWinds[kPadModelCount] = {-1, kStrings, kCello, kOrgan, kChoir, kFlute, kClarinet, kOboe, kSax, -1};
+constexpr int kPadWinds[kPadModelCount] = {-1, kStrings, kCello, kOrgan, kChoir, kFlute, kShaku, kClarinet, kOboe, kSax, -1};
 
 }  // namespace
 
@@ -1874,6 +1874,13 @@ void to_v37(Song &song) {
 void to_v38(Song &song) {
     for (int t = 0; t < kTrackCount; t++)
         if ((song.kinds[t] ? song.kinds[t] - 1 : t) == kBass && song.instruments[t] == kBassUpright) song.sounds[t][2] = song.sounds[t][2] > 76 ? 48 : kSoundMax;
+    song.version = kSongVersionV38;
+}
+
+// Version 39: SHAKU, a place after FLUTE: the pads' instruments from CLARINET on, one further.
+void to_v39(Song &song) {
+    for (int t = 0; t < kTrackCount; t++)
+        if ((song.kinds[t] ? song.kinds[t] - 1 : t) == kPad && song.instruments[t] >= kPadShaku) song.instruments[t]++;
     song.version = kSongVersion;
 }
 
@@ -1904,6 +1911,7 @@ bool Groove::load_from(Song &song, int *tempo, int block) {
     if (song.magic == kSongMagic && song.version == kSongVersionV35) to_v36(song);
     if (song.magic == kSongMagic && song.version == kSongVersionV36) to_v37(song);
     if (song.magic == kSongMagic && song.version == kSongVersionV37) to_v38(song);
+    if (song.magic == kSongMagic && song.version == kSongVersionV38) to_v39(song);
     if (song.magic != kSongMagic || song.version != kSongVersion) return false;
     fit_steps(song);
     for (int t = 0; t < kTrackCount; t++) {
@@ -4185,8 +4193,8 @@ static float soft_level(int kind, int model) {
     static const float kBasses[kBassModelCount] = {0.80f, 0.29f, 0.46f, 0.83f, 0.75f, 0.73f, 1.61f};
     // PIANO RHODES CYMBALUM METAL MARIMBA KALIMBA GUITARE 8B
     static const float kPianos[kPianoModelCount] = {0.28f, 0.38f, 0.28f, 0.31f, 0.52f, 0.51f, 0.30f, 0.62f};
-    // NAPPE CORDES VIOLONCELLE ORGUE CHOEUR FLUTE CLARINET HAUTBOIS SAXO 8B
-    static const float kPads[kPadModelCount] = {0.28f, 0.59f, 0.59f, 0.85f, 1.37f, 0.71f, 0.48f, 0.50f, 0.88f, 1.14f};
+    // NAPPE CORDES VIOLONCELLE ORGUE CHOEUR FLUTE SHAKU CLARINET HAUTBOIS SAXO 8B
+    static const float kPads[kPadModelCount] = {0.28f, 0.59f, 0.59f, 0.85f, 1.37f, 0.71f, 0.64f, 0.48f, 0.50f, 0.88f, 1.14f};
     return kind == kBass ? kBasses[model] : kind == kPiano ? kPianos[model] : kind == kPad ? kPads[model] : 0.7f;
 }
 void Groove::target_gains(int t, float *left, float *right) const {

@@ -848,6 +848,29 @@ void easydaw_pitch_diffs(const float *restrict lo, uint32_t win, float *restrict
 }
 
 // (each hill from its two values before, not from the one just made: the wait from a sample to the next halved; c = 1 - f d - f f)
+float easydaw_shaku(float *restrict x, uint32_t n, const float *restrict wave, float p, float dt, const float *restrict mix,
+                  const float *restrict steps, uint32_t *restrict seed_io, float *restrict state) {
+    float a = mix[0], b = mix[1], c = mix[2], d = mix[3], low = state[0], shake = state[1];
+    const float da = steps[0], db = steps[1], dc = steps[2], dd = steps[3];
+    uint32_t seed = *seed_io;
+    for (uint32_t i = 0; i < n; i++) {
+        seed = seed * 1664525u + 1013904223u;
+        const float air = (float)((int32_t)(seed >> 8) - (1 << 23));
+        low += 0.123f * (air - low);
+        shake += 0.016f * (air - shake);
+        const float at = p * 256.0f, part = at - (float)(int32_t)at;
+        const float *restrict const w = wave + 4 * (int32_t)at;
+        const float w0 = a * w[0] + b * w[1] + c * w[2], w1 = a * w[4] + b * w[5] + c * w[6];
+        x[i] = (w0 + part * (w1 - w0)) * (1.0f + shake * (0.8f / (float)(1 << 23))) + d * w[3] * (air - low);
+        a += da, b += db, c += dc, d += dd;
+        p += dt;
+        p -= (float)(int32_t)p;
+    }
+    state[0] = low, state[1] = shake;
+    *seed_io = seed;
+    return p;
+}
+
 void easydaw_ensemble(float *restrict x, uint32_t n, float *restrict ring, uint32_t mask, uint32_t *restrict at_io, const float *restrict late,
                       const float *restrict lates, float dry, float wet) {
     uint32_t at = *at_io;

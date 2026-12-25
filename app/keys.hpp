@@ -165,7 +165,7 @@ private:
 
 // The sustained instruments, made by synthesis, that the pad and piano tracks can choose (OK) besides their own:
 // winds, an organ, strings, a choir.
-enum Model : int { kFlute, kClarinet, kOboe, kSax, kOrgan, kStrings, kChoir, kCello, kModelCount };
+enum Model : int { kFlute, kClarinet, kOboe, kSax, kOrgan, kStrings, kChoir, kCello, kShaku, kModelCount };
 
 class WindVoice {
 public:
@@ -186,7 +186,7 @@ public:
     // go on into the next one. link: before start(), kSlur (another pitch: it moves there, the breath sinking a little) or
     // kAgain (the same one: a light tongue), kNew otherwise.
     enum Link { kNew, kSlur, kAgain };
-    bool can_link() const { return bore_ && (instrument_ <= kSax || instrument_ == kCello) && singing(); }
+    bool can_link() const { return bore_ && (instrument_ <= kSax || instrument_ == kCello || instrument_ == kShaku) && singing(); }
     bool ending() const { return can_link() && (stage_ == kRelease || (gate_ > 0 && float(gate_) < 0.06f * rate_)); }
     int model() const { return instrument_; }
     void set_link(Link link) { link_ = link; }
@@ -243,6 +243,11 @@ private:
     // tongue, drawn when it starts, and the breath is never quite still.
     void beat(const float *amp, float *x, uint32_t n, float dt);
     void bow(float *x, uint32_t n, float dt);  // the cello
+    // The shaku: its waves, soft, loud and hollow, from one to another by its force, a breath in time with them (loops.ti.c).
+    void whisper(const float *amp, float *x, uint32_t n, float dt);
+    float since_ = 0.0f, under_ = 0.0f, over_ = 0.0f;   // since the note or the slur (s), how far under it starts, over it goes (octaves)
+    float walks_[5] = {}, mix_[5] = {};        // its breath's wanderings; the waves' shares, the breath's, the level, at the last block's end
+    float flutter_ = 0.0f;
     void age_curves(uint32_t n);
     float curve_[3] = {}, curve_keep_[3] = {}, filter_late_ = 0.0f;
     float tone_ = 0.2f, swing_ = 0.0f;         // the tone's low-pass, the vibrato's sine now

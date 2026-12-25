@@ -342,6 +342,8 @@ easydaw_low_cut
 easydaw_svf
 _ZN7easydaw12_GLOBAL__N_112upright_evenEff.constprop.0
 easydaw_sing
+easydaw_shaku
+_ZN7easydaw9WindVoice7whisperEPKfPfmf
 _ZZN7easydaw6Groove13chip_settingsEiENKUlfE_clEf.constprop.0.isra.0
 _ZN7easydaw10SliceVoice11turn_grainsEmPf
 easydaw_wind_breath

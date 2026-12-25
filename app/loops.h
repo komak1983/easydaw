@@ -174,6 +174,9 @@ void easydaw_pitch_diffs(const float *lo, uint32_t win, float *d, uint32_t count
 void easydaw_ensemble(float *x, uint32_t n, float *ring, uint32_t mask, uint32_t *at, const float *late, const float *lates, float dry, float wet);
 // k: four each 2 sin(pi f / rate), 1 - f (d + f), level, then how much of the lows under the first. state: low and band of each.
 void easydaw_mouth(float *x, uint32_t n, float *state, uint32_t *seed, float air, float airs, const float *k);
+// SHAKU: its waves (256 turns of four side by side, and the first again: soft, loud, hollow, the breath's opening), mixed by mix, each moving by
+// steps a frame; the breath over 500 Hz, and the wave shaken by it. state: its two low-passes. Gives the phase back.
+float easydaw_shaku(float *x, uint32_t n, const float *wave, float p, float dt, const float *mix, const float *steps, uint32_t *seed, float *state);
 void easydaw_sing(float *x, uint32_t n, float *state, uint32_t *seed, const float *k);
 // The cello's body: the same with six hills. state: g, then l b of each. k: f1-f6, c1-c6 (1 - f d - f f), a1-a6.
 // A bow's rub: noise through two low-passes (c), less a slower one (low), its level g gliding by step, added to x. state: 3.

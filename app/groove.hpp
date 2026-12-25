@@ -2111,6 +2111,9 @@ public:
     // The export (bounce.cpp; main context, audio() out of the way, the chains on): a job of kJobFrames as render() makes it,
     // the mix in left and right, and each track apart in `stems` with its own share of the delay and the reverb.
     void render_stems(const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right, Stems &stems);
+    // The job about to be computed: the block (audio()'s own count) its first 64 frames' MIDI OUT notes leave at.
+    void set_midi_base(uint32_t block) { wire_base_ = block, wired_ = true; }
+    void send_wires(uint32_t block);                   // audio(), each block
     void hold_midi(bool on) { midi_hold_ = on; }       // MIDI OUT: nothing sent while a song is exported
     bool has_notes(int track, int block) const;        // a note on any of that block's steps
     int bars_of(int block) const;                      // song_bars() of any block
@@ -2989,6 +2992,15 @@ private:
     int8_t song_val_[chain::kTrackLanes] = {};
     float drum_monos_[kSoundCount][kRenderFrames / 2 + 1];              // (mix_drums: each drum's own)
     int8_t song_v_[kTrackCount][kParamCount + kSoundSettings];         // (then a voice's own four)
+    // MIDI OUT, to one of Enaga's blocks: a job holds several and is computed at one go, so what the steps send waits here for its
+    // own, and audio() sends it (send_wires). A pad's note goes at once.
+    struct Wire { uint32_t due; uint8_t status, note, velocity; };
+    static constexpr uint32_t kWires = 128;            // (a power of 2)
+    Wire wires_[kWires];
+    volatile uint32_t wires_in_ = 0, wires_out_ = 0;
+    uint32_t wire_base_ = 0, wire_half_ = 0;           // the block of audio() the job's first 64 frames are sent at; the 64 frames now
+    bool wired_ = false, wire_timed_ = false;
+    void wire(int status, int note, int velocity);
 };
 
 }  // namespace easydaw

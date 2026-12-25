@@ -1,5 +1,7 @@
 # The code the audio interrupt runs, from a measured run in the emulator (docs/DEVELOPERS.md, "Refreshing the list").
-# tools/build.py links [hot] (every block) then [step] (a step's block only) first in the image, each in one piece.
+# tools/build.py links [hot] (every block) then 
+_ZN7easydaw6Groove10send_wiresEm
+[step] (a step's block only) first in the image, each in one piece.
 # [step] lies between easydaw_step_first and easydaw_step_last: Groove::warm_steps reads it ahead of each step.
 [hot]
 easydaw_blur_pass

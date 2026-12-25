@@ -48,6 +48,7 @@ struct AheadJob {
     enaga::clock::Tick ticks[kAheadTicks];
     uint32_t tick_count;
     enaga::clock::State clock;                // the clock when its first block was filed
+    uint32_t block;                           // audio()'s count then (MIDI OUT, Groove::set_midi_base)
     bool skipped;                             // not computed (its time past): plays silent
 };
 
@@ -61,10 +62,10 @@ public:
         return false;
     }
     // audio(): this block's input, ticks and clock into the job being filled (each next block's ticks 64 frames on).
-    void file(const float *in, const enaga::clock::Tick *ticks, uint32_t count, const enaga::clock::State &clock) {
+    void file(const float *in, const enaga::clock::Tick *ticks, uint32_t count, const enaga::clock::State &clock, uint32_t block = 0) {
         const uint32_t part = filed_ % kJobBlocks;
         AheadJob &job = jobs_[(filed_ / kJobBlocks) & (kAheadSlots - 1)];
-        if (part == 0) job.skipped = false, job.tick_count = 0, job.clock = clock;
+        if (part == 0) job.skipped = false, job.tick_count = 0, job.clock = clock, job.block = block;
         uint32_t n = job.tick_count;
         for (uint32_t i = 0; i < count && n < kAheadTicks; i++) {
             job.ticks[n] = ticks[i];

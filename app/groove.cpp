@@ -2746,16 +2746,43 @@ void Groove::midi_on(int track, int row, int step, float velocity, int page) {
     const int n = pads ? 36 + row : note(track, row) + pitch(track, row, step, page) + (paged(track) ? arp_shift_ : 0);
     if (n < 0 || n > 127) return;
     const int v = int(velocity * 127.0f + 0.5f);
-    enaga::midi::note_on(ch - 1, n, v < 1 ? 1 : v > 127 ? 127 : v);
+    wire(0x90 | (ch - 1), n, v < 1 ? 1 : v > 127 ? 127 : v);
     midi_note_[track][code] = int8_t(n), midi_chan_[track][code] = uint8_t((ch - 1) | (step >= 0 ? kMidiStep : 0));
     midi_left_[track][code] = track == kDrums ? int32_t(ENAGA_SAMPLE_RATE / 20) : arp_gate_ > 0 ? arp_gate_
                            : step < 0 ? -1 : gate_frames(track, step, row, page);
     midi_live_[track] = uint8_t(midi_live_[track] + 1);
 }
 
+void Groove::wire(int status, int note, int velocity) {
+    uint32_t due = wire_base_ + wire_half_;
+    bool wait = wired_ && wire_timed_;
+    if (wired_ && !wait)                               // (at once, but never before what waits for the same note)
+        for (uint32_t i = wires_out_; i != wires_in_; i++) {
+            const Wire &w = wires_[i % kWires];
+            if (w.note == note && ((w.status ^ status) & 15) == 0) wait = true, due = w.due;
+        }
+    if (!wait || wires_in_ - wires_out_ >= kWires) {
+        const uint8_t m[3] = {uint8_t(status), uint8_t(note), uint8_t(velocity)};
+        enaga::midi::send(m, 3);
+        return;
+    }
+    wires_[wires_in_ % kWires] = {due, uint8_t(status), uint8_t(note), uint8_t(velocity)};
+    __asm__ __volatile__("" ::: "memory");
+    wires_in_ = wires_in_ + 1;
+}
+void Groove::send_wires(uint32_t block) {
+    while (wires_out_ != wires_in_) {
+        const Wire w = wires_[wires_out_ % kWires];
+        if (int32_t(block - w.due) < 0) return;
+        const uint8_t m[3] = {w.status, w.note, w.velocity};
+        enaga::midi::send(m, 3);
+        wires_out_ = wires_out_ + 1;
+    }
+}
+
 void Groove::midi_off(int track, int code) {
     if (midi_live_[track] == 0 || midi_note_[track][code] < 0) return;
-    enaga::midi::note_off(midi_chan_[track][code] & 15, midi_note_[track][code]);
+    wire(0x80 | (midi_chan_[track][code] & 15), midi_note_[track][code], 0);
     midi_note_[track][code] = -1;
     midi_live_[track] = uint8_t(midi_live_[track] - 1);
 }
@@ -2839,7 +2866,12 @@ EASYDAW_STEP_CODE float Groove::note_force(int track, int row, int step, int pag
 EASYDAW_STEP_CODE void Groove::send_midi(int track, int row, int step, float velocity, int page) {
     if (chains_ && int32_t(starting_at_ - playing_) >= int32_t(kJobHalves) && midi_late_count_ < kLateMidi)   // (ahead: in its job, next_job)
         midi_late_[midi_late_count_++] = {uint8_t(track), uint8_t(row), int16_t(step), starting_at_, velocity, arp_gate_, -2, arp_shift_, page, note_long_, false, 0};
-    else midi_on(track, row, step, velocity, page);    // (CANAL OUT: off, nothing)
+    else {                                             // (the track open: in its job already; a pad's: now)
+        const int32_t in = int32_t(starting_at_ - playing_);
+        wire_timed_ = chains_ && step >= 0, wire_half_ = wire_timed_ && in > 0 ? uint32_t(in) : 0;
+        midi_on(track, row, step, velocity, page);     // (CANAL OUT: off, nothing)
+        wire_timed_ = false, wire_half_ = 0;
+    }
 }
 
 EASYDAW_STEP_CODE int Groove::voice_for(int m, int code) const {
@@ -4559,8 +4591,13 @@ void Groove::next_job() {
         const FiledNote s = midi_late_[i];
         if (int32_t(s.at - playing_) >= int32_t(kJobHalves)) { midi_late_[kept++] = s; continue; }
         arp_gate_ = s.gate, arp_shift_ = s.shift, note_long_ = s.longer;
+        const int32_t in = int32_t(s.at - playing_);       // (its place in the job, its length from there)
+        wire_half_ = in > 0 ? uint32_t(in) : 0, wire_timed_ = true;
+        const int code = note_code(s.row, paged(s.track) ? s.page : 0);
         midi_on(s.track, s.row, s.step, s.velocity, s.page);
+        if (midi_note_[s.track][code] >= 0 && midi_left_[s.track][code] > 0) midi_left_[s.track][code] += int32_t(wire_half_ * kHalfFrames);
     }
+    wire_half_ = 0, wire_timed_ = false;
     midi_late_count_ = kept, arp_gate_ = 0, arp_shift_ = 0, note_long_ = 1.0f;
     if (click_next_ && click_job_ == playing_ / kJobHalves) click_next_ = false, click_left_ = kClickFrames, click_phase_ = 0.0f;
 }
@@ -5813,7 +5850,9 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
     }
     filing_ = false, starting_at_ = playing_;
     if (++drum_now_blocks_ >= 2) drum_now_blocks_ = 0, drum_stale_ = (1u << kSoundCount) - 1;   // (drum_now: read again)
+    wire_timed_ = true;
     midi_tick(frames < kHalfFrames ? frames : kHalfFrames);   // MIDI OUT: the notes that end in this block, off
+    wire_timed_ = false;
     if (running != was_running_) {
         was_running_ = running;
         if (running) tape_at_ = 0.0f, tape_fresh_ = 4800;                  // (PLAY: the free tape from its start)
@@ -5947,7 +5986,9 @@ void Groove::render_notes(const enaga::clock::Tick *ticks, uint32_t tick_count, 
         half++;
         filing_ = true, filing_at_ = halves_ + half;
         const uint32_t n = frames - half * kHalfFrames;
+        wire_half_ = half, wire_timed_ = true;
         midi_tick(n < kHalfFrames ? n : kHalfFrames);
+        wire_half_ = 0, wire_timed_ = false;
         waiting(n < kHalfFrames ? n : kHalfFrames);
     };
     waiting(frames < kHalfFrames ? frames : kHalfFrames);

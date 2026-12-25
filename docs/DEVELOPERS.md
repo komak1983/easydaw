@@ -155,7 +155,7 @@ way, two loaded songs went from 70 to 47 % and from 109 to 69 %, everything on a
   Without this, a slow screen lost far more blocks than short jobs did.
 - Anything counted in blocks (glides, `x += (to - x) * 0.3f`) must be told the length: `eased(k, frames)`. The host
   test `groove_long` runs the engine tests with other cuts.
-- An automation is read once a job (2.7 ms), and MIDI out leaves on a grid of one of Enaga's blocks.
+- An automation is read once a job, and MIDI out leaves on a grid of one of Enaga's blocks (`Groove::wire`, below).
 - Clicks in 2 s with the load held by a busy wait: none at 80 and 85 %, about 30 at 88 %. The table below is the short
   jobs'.
 - Tried, no gain: `-Os` on the effects' settings code (its cycles ate the room it left), `--opt_for_speed=3` for
@@ -220,6 +220,8 @@ computes two pairs of 512 in a row, still five jobs ahead (now 26.7 ms).
 - When a slow frame holds the main context, `audio()` computes alone, a part a time, and no part may outlast its block. A whole job of the
   drums does (1.03 to 1.08 block): 23 blocks lost in 2 s with 16 ms more a frame. They are cut in two then (`Groove::set_brief`), and only then,
   whole they read the cache once; a track ahead is one job there, not two: 2 lost.
+- MIDI OUT notes were sent as their job was computed, all of it at once: 3 ms of jitter from note to note. Each now waits for its own 64 frames and
+  `audio()` sends it (`send_wires`): 4.4 to 4.5 ms before the sound, a pad's note at once.
 - What is counted in jobs (a fade, a time out, "every fourth job") has to be written in frames. And the tests that counted in jobs of
   128 failed without a fault in the app: they now follow any length. Give the engine the clock as the job's first block found it
   (`set_clock_view`), as the app does, or a loop joined seems early by the job's length.

@@ -7144,6 +7144,7 @@ public:
     // The block is filed with its ticks and input, and the one filed kAheadBlocks blocks ago plays (app/ahead.hpp).
     void audio(const float *in, float *out, uint32_t frames) override {
         read_contacts();
+        decks_.send_wires(++midi_block_);
         if (audio_off_) {                          // the export has the groove
             for (uint32_t i = 0; i < 2 * frames; i++) out[i] = 0.0f;
             return;
@@ -7154,7 +7155,7 @@ public:
             enaga::clock::Tick ticks[kAheadTicks / kJobBlocks];
             enaga::clock::State clock;                 // (the steps' clock, ahead of the one Enaga sends: app/lead.hpp)
             const uint32_t n = song_clock_.block(ticks, kAheadTicks / kJobBlocks, clock);
-            ahead_.file(mic_.read(in), ticks, n, clock);
+            ahead_.file(mic_.read(in), ticks, n, clock, midi_block_);
         }
         ahead_.settle();
         if (!ahead_.starving())                    // the main context busy elsewhere: computed here, as much as fits
@@ -10431,6 +10432,7 @@ private:
     bool help_enc_ = false;
     char chanson_[12] = {};                     // the LOOPER's pad 8: its recording's name (R001.WAV), none: empty
     Ahead ahead_;                             // the sound computed ahead (audio() files, the main context computes)
+    uint32_t midi_block_ = 0;                 // audio()'s count of its blocks (MIDI OUT)
     Mic mic_;                                 // (audio only) the input, without a hole
     enaga::wav::StreamPlayer chanson_player_;
     uint8_t *chanson_ring_ = nullptr;

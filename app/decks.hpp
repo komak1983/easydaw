@@ -83,9 +83,11 @@ public:
         // (nothing of the leaving one past its fade: it would be computed for nobody)
         return leaving_ >= 0 && !alone_ && jobs_ == 0 && groove[leaving_].work_ahead(brief);
     }
+    void send_wires(uint32_t block) { for (Groove &g : groove) g.send_wires(block); }   // audio()
     void set_brief(bool on) { for (Groove &g : groove) g.set_brief(on); }
     void render_part(int part, AheadJob &job, float *left, float *right) {
-        if (part == 0) begin(job);
+        // (MIDI OUT: a job filed whole, computed before the next audio(); one block more in case it is late. About 5 ms before the sound.)
+        if (part == 0) { begin(job); for (Groove &g : groove) g.set_midi_base(job.block + kJobBlocks + 1); }
         if (leaving_ >= 0) {                           // (first: its MIDI notes end before the new song's begin)
             Groove &g = groove[leaving_];
             if (part == 0) enaga_clear(l_, int(kJobFrames)), enaga_clear(r_, int(kJobFrames));

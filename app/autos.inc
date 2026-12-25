@@ -105,6 +105,8 @@
     }
     void autos_clear_line(int i) { with_line(i, [&]() { each_auto([&](int code) { auto_clear(code); }); }); }
 
+    // A pad's own ACCELERE (SPLIT, the LOOPER), kept the other way round as the track's (rush_target).
+    bool pad_rush(int k) const { return (track_ == kVoice || track_ == kVoice3) && k >= Groove::kPadOwn && k < Groove::kDrumCut && (k - Groove::kPadOwn) % 8 == Groove::kPadSlow; }
     // A setting's value at a step of the line's loop: its movement there, else where it is set.
     int auto_value(int code, int row, int step) const {
         const int kind = code >> 10, k = code & 1023, t = track_;
@@ -114,7 +116,7 @@
         const int at = groove_.own_loop(t) ? Groove::kExact + step : step;
         if (kind == kAutoMix) return or_set(groove_.mix_movement(t, k, at), groove_.mix(t, k));
         if (kind == kAutoTone) return or_set(groove_.tone_movement(t, k, at), groove_.tone(t, k));
-        if (kind == kAutoStrip) { const int v = or_set(groove_.strip_movement(t, k, at), groove_.strip_get(t, k)); return strip_over(k) ? -v : v; }
+        if (kind == kAutoStrip) { const int v = or_set(groove_.strip_movement(t, k, at), groove_.strip_get(t, k)); return strip_over(k) || pad_rush(k) ? -v : v; }
         if (kind == kAutoSynth) { const int v = or_set(groove_.synth_movement(t, row, k, at), groove_.synth_get(t, row, k)); return t == kDrums ? v : synth_shown(t, k, v); }
         const int length = groove_.length(t, row);
         return or_set(groove_.movement(t, row, k, at >= Groove::kExact || length <= 0 ? at : at % length), groove_.param(t, row, k));

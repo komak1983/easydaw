@@ -669,7 +669,7 @@ On the `GLOBAL` line, `VALUE` sets how far **all the automations** move, the son
 
 ### Going into a song
 
-`OK` opens the place's song on `GLOBAL`, with its blocks; `F7` goes down to the tracks and bars, to edit it as usual; `F4` goes back up to the set. During playback it loops as long as you are in it, then the set goes on at the end of its round. `OK` on an empty place starts a new song of the set, at the tempo of the one before. A song used in several places changes everywhere; for a variation, duplicate it first in the list of 16 (`FUNC + ▶`).
+`OK` opens the place's song on `GLOBAL`, with its blocks; `F7` goes down to the tracks and bars, to edit it as usual; `F4` goes back up to the set. During playback it loops as long as you are in it, then the set goes on at the end of its round. You can record there too (voice, drums, LOOPER): go back up during a take, and the set waits until it is over. `OK` on an empty place starts a new song of the set, at the tempo of the one before. A song used in several places changes everywhere; for a variation, duplicate it first in the list of 16 (`FUNC + ▶`).
 
 ### Playing the settings live
 

@@ -568,6 +568,7 @@
         if (down) {
             chain_step_ = at, chain_step_since_ = now_, chain_step_used_ = false;
             chain_at_ = at;
+            if (chain_clr_with()) chain_clr_step();
             return;
         }
         if (chain_step_ != at) return;
@@ -692,43 +693,60 @@
         chain_next_ = -1;
         show_text("ANNULE");
     }
-    // CLR, as everywhere: once the chosen place (the passage's knob, the automation turned last), twice its automations (the whole passage),
-    // held all the song; twice and held ask.
-    uint32_t chain_clr_since_ = 0, chain_clr_tap_ = 0;
+    // CLR, as everywhere: once the chosen place (the passage's knob, the automation turned last), held all the screen (the song, the passage,
+    // the four automations shown here), asked; with a STEP, what is shown of that place; with a knob, its automation here (chain_turn).
+    uint32_t chain_clr_since_ = 0;
     bool chain_clr_down_ = false, chain_clr_used_ = false;
-    bool chain_clr_with() {                            // CLR held and a knob turned: about it; the question, if up by now, gives way
-        if (!on_chain() || !chain_clr_down_ || !key_held_[ENAGA_KEY_CLR] || func_) return false;
+    bool chain_clr_on() const { return chain_clr_down_ && key_held_[ENAGA_KEY_CLR] && !func_; }
+    bool chain_clr_with() {
+        if (!on_chain() || !chain_clr_on()) return false;
         asking_ = kAskNone, chain_clr_used_ = true;
         return true;
     }
     void chain_clr(bool down) {
         if (down) {
+            if (chain_step_ >= 0) { chain_clr_step(); return; }
             chain_clr_down_ = true, chain_clr_used_ = false, chain_clr_since_ = now_, clr_turned_ = -1;
-            if (chain_clr_tap_ && now_ - chain_clr_tap_ < kDoubleMs) {
-                chain_clr_tap_ = 0, chain_clr_down_ = false;
-                ask_bank_ = -1;
-                if (chain_view_ == kChainPass) ask(kAskPassage);
-                else if (place().slot && chain_.any_auto(chain_at_)) ask(kAskPlaceAutos);
-                else show_text("PAS D'AUTOMATION ICI");
-            }
             return;
         }
         if (!chain_clr_down_) return;
-        chain_clr_down_ = false, chain_clr_tap_ = chain_clr_used_ ? 0 : now_ ? now_ : 1;
+        chain_clr_down_ = false;
+        if (!chain_clr_used_) chain_clr_once();
     }
     void watch_chain_clr() {
-        if (!on_chain()) { chain_clr_down_ = false, chain_clr_tap_ = 0; return; }
-        if (!key_held_[ENAGA_KEY_CLR]) chain_clr_down_ = false;
-        if (chain_clr_down_ && !chain_clr_used_ && now_ - chain_clr_since_ >= kClrLongMs) { chain_clr_used_ = true, chain_clr_tap_ = 0; if (!chain_.empty()) ask(kAskChain); else show_text("RIEN A EFFACER"); }
-        if (chain_clr_tap_ && !chain_clr_down_ && now_ - chain_clr_tap_ >= kDoubleMs) chain_clr_tap_ = 0, chain_clr_once();
+        if (!on_chain() || !key_held_[ENAGA_KEY_CLR]) { chain_clr_down_ = false; return; }
+        if (!chain_clr_down_ || chain_clr_used_ || now_ - chain_clr_since_ < kClrLongMs) return;
+        chain_clr_used_ = true, ask_bank_ = -1;
+        if (chain_view_ == kChainAutos) { if (chain_lanes_any()) ask(kAskPlaceAutos); else show_text("PAS D'AUTOMATION ICI"); }
+        else if (chain_view_ == kChainPass) ask(kAskPassage);
+        else if (!chain_.empty()) ask(kAskChain);
+        else show_text("RIEN A EFFACER");
+    }
+    // A STEP and CLR: that place as made, its morceau stays: what this view shows of it.
+    void chain_clr_step() {
+        chain_step_used_ = true;
+        if (!place().slot) { show_text("PLACE VIDE"); return; }
+        if (chain_view_ == kChainAutos && !chain_lanes_any()) { show_text("PAS D'AUTOMATION ICI"); return; }
+        if (chain_view_ == kChainPass) { chain_answer(kAskPassage); return; }
+        chain_edit();
+        if (chain_view_ == kChainAutos) { chain_lanes_off(); said("$  OTEES", "LES 4 MONTREES", true); return; }
+        const chain::Place made;
+        chain::Place &p = place();
+        set_pass(p, made.pass);
+        p.times = made.times, p.length = made.length, p.mutes = made.mutes, p.blocks = made.blocks;
+        if (chain_on_ && chain_at_ == chain_place_) groove_.set_place_blocks(p.blocks);
+        chain_next_ = -1;
+        said("PLACE", "REGLAGES EFFACES", true);
     }
     // The automations this place has on the four shown (the song's, or the track's chosen).
     bool chain_lane_any(int k) const { return lane_track_ >= 0 ? chain_.tracks.used[chain_at_] >> (lane_track_ * chain::kKnobs + k) & 1u : chain_.has_auto(k, chain_at_); }
+    bool chain_lanes_any() const { for (int k = 0; k < 4; k++) if (chain_lane_any(k)) return true; return false; }
     void chain_lane_clear(int k) {
         rec_until_[k] = 0;                             // (REC on: the hand no longer writes it)
         if (lane_track_ >= 0) chain_.tracks.clear(lane_track_ * chain::kKnobs + k, chain_at_);
         else for (int8_t &v : chain_.autos[k][chain_at_]) v = chain::kNone;
     }
+    void chain_lanes_off() { for (int k = 0; k < 4; k++) if (chain_lane_any(k)) chain_lane_clear(k); }
     void chain_lane_off(int k) {
         if (!chain_lane_any(k)) { show_text("PAS D'AUTOMATION ICI"); return; }
         const char *const name = lane_track_ < 0 ? kLaneNames[k] : as_track(lane_track_, [&] { return target_name(chain_.tracks.aim[lane_track_ * chain::kKnobs + k][chain_at_].target); });
@@ -764,8 +782,8 @@
             said("PASSAGE", "PAR DEFAUT", true);
         } else if (what == kAskPlaceAutos) {
             chain_edit();
-            chain_.clear_autos(chain_at_);
-            said("$  DE LA PLACE", "OTEES", true);
+            chain_lanes_off();
+            said("$  OTEES", "LES 4 MONTREES", true);
         } else if (what == kAskChain) {
             if (chain_on_) { show_text("STOP D'ABORD"); return; }
             chain_edit();

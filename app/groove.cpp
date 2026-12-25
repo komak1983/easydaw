@@ -536,6 +536,11 @@ void Groove::clear_pads(int track) {
     __builtin_memset(perso_[live_][1 + track], 0, sizeof perso_[0][0]);
     pads_serial_ = pads_serial_ + 1;
 }
+void Groove::clear_pad(int track, int row) {
+    if (track <= kDrums || track >= kTrackCount || row < 0 || row >= kRows) return;
+    perso_[live_][1 + track][row] = 0;
+    pads_serial_ = pads_serial_ + 1;
+}
 bool Groove::pads_moved(int track) const {
     if (track <= kDrums || track >= kTrackCount) return false;
     for (int r = 0; r < kRows; r++) if (perso_[live_][1 + track][r]) return true;

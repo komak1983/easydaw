@@ -1808,6 +1808,7 @@ public:
     void start_perso(int scale);                       // the live block's PERSO made again: this scale, no track's pad moved
     bool move_pad(int track, int row, int by);         // PERSO: a pad's note moved, a track's or (-1) every track's; false: at its end
     void clear_pads(int track);                        // that track's pads back on the song's PERSO
+    void clear_pad(int track, int row);                // (one of them)
     bool pads_moved(int track) const;                  // some pad of that track is off the song's PERSO
     int perso_from() const;                            // the scale the live block's PERSO was made from
     void perso_back(int row = -1);                     // the song's 8 pads (or that one) back on that scale (GAMME stays on PERSO, the tracks' own moves too)

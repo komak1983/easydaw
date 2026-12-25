@@ -169,7 +169,6 @@ constexpr int kTempoMin = 60, kTempoMax = 180, kTempoStart = 100;
 constexpr uint32_t kFlashMs = 90, kShowMs = 1500;
 constexpr uint32_t kWaitMs = 8000;        // waiting this long for a sound to record: give up
 constexpr uint32_t kPreviewMs = 600;      // how long a pad or piano note sounds when put on a step, stopped
-constexpr uint32_t kDoubleMs = 400;       // two CLR presses closer than this clear the whole track
 constexpr uint32_t kSweepMs = 4;         // update's full passes: this far apart
 constexpr uint32_t kKeepMs = 5000;        // how often the music is written to the card, if it changed
 // Long loops in the main context, cut into short pieces with a call between them. On the unit's processor an
@@ -2344,19 +2343,14 @@ public:
         menu_ = menu, changed_at_ = now_, changed_groups_ = found;
         return found & 0xFFFu;
     }
-    // CLR, a TRK held (any screen): its settings as made. A pad held: what is its own.
+    // F8, CLR held: the track's settings as made, its automations gone (asked first, with the list of what goes).
     void track_back(int t) {
         if (groove_.strip_get(t, Groove::kMidiOut) != 0) groove_.midi_all_off();   // (its CANAL OUT goes too)
         groove_.settings_back(t);
+        groove_.clear_mute_movements(t);
         keep_turned(t);
     }
     void keep_turned(int t) { for (int r = 0; r < kRows; r++) for (int p = 0; p < kParamCount; p++) last_turned_[t][r][p] = groove_.param(t, r, p); }
-    void pad_back(int row) {
-        groove_.pad_back(track_, row);
-        if (is_voice(track_) && !tuned(track_))            // (SPLIT, the LOOPER: UP and DOWN moved its notes themselves)
-            for (int st = 0; st < kMaxSteps; st++) if (groove_.step(track_, row, st)) groove_.record_note(track_, row, kPitch, st, 0, kNoMovement);
-        keep_turned(track_);
-    }
     // The 4 settings on screen that CLR is about: a group A-D's, a voice's own (F8), GLOBAL's; -1: none.
     static constexpr int kVoiceFour = 9, kSongFour = 8, kShapeFour = 10, kTapeFour = 11;   // (kShapeFour: F8's second page)
     int four_shown() const {
@@ -3889,10 +3883,11 @@ public:
     void draw_box(enaga::Canvas &canvas) {
         const char *line[3];
         int n = 0;
-        if (clr_down_ && !clr_used_) {                 // CLR down: what once, twice and held do here
-            line[n++] = clr_bank_ == kShapeFour ? "*LE BOUTON" : piano_here() && piano_pad_ >= 0 ? "*CE PAD \"$" : clr_bank_ >= 0 || mode_ == kOverview ? "*BOUTON \"$" : picked() ? "*NOTE \"$" : "*LIGNE \"$";
-            line[n++] = clr_bank_ >= 0 ? "=LES 4: DEFAUT" : mode_ == kOverview ? "=TOUT A ZERO" : "=LA MESURE";
-            if (clr_bank_ != kShapeFour) line[n++] = "+BOUTON: OTE SON $";
+        if (clr_down_ && !clr_used_ && !clr_long_) {   // CLR down: what once and held do here, and with something else
+            const bool list = clr_list_here(), tape = tape_here() && mode_ == kPlaying;
+            line[n++] = tape ? "*VIDE LA BOUCLE" : list && track_ == kDrums ? "*TES SONS OTES" : list && loops_list() ? "*VIDE LA BOUCLE" : list && clr_bank_ < 0 ? "OTE CE QU'ON VOIT:" : piano_here() && piano_pad_ >= 0 ? "*CE PAD" : clr_bank_ >= 0 ? "*DERNIER BOUTON" : picked() ? "*LA NOTE" : "*LA LIGNE";
+            if (!tape) line[n++] = list ? "=PISTE PAR DEFAUT" : clr_bank_ >= 0 ? "=LES 4: DEFAUT" : "=LA MESURE";
+            line[n++] = track_ == kVoice3 && !song_owner() ? "+PAD: VIDE SA BOUCLE" : clr_bank_ < 0 && !list ? "+BOUTON, PAD OU STEP" : list && clr_bank_ < 0 ? "+PAD: LE SIEN" : "+BOUTON: OTE SON $";
         } else if (now_ < note_until_) {
             for (const char *l : note_) if (l) line[n++] = l;
         }
@@ -5295,7 +5290,8 @@ public:
                     if (at - trk_hit_at_[i] < kMergeMs) return;
                     trk_hit_at_[i] = at;
                 }
-                if (on_chain()) { chain_trk(i); return; }
+                if (on_chain()) { if (chain_clr_with()) show_text("PAS ICI"); else chain_trk(i); return; }
+                if (clr_with()) { said("PISTE PAR DEFAUT:", "F8, PUIS CLR TENU", false); return; }   // (CLR: only what is seen, simon)
                 if (mode_ == kSongs && songs_page_ == 1) { live_assign(kTrackOrder[i]); return; }   // F4's recordings: load it here
                 trk_held_[i] = true;
                 trk_long_[i] = false;
@@ -5358,9 +5354,16 @@ public:
         if (mode_ == kChoosePad) { sample_pad(row); return; }
         if (mode_ == kSampling && taking_) { take_pad(row); return; }   // the LOOPER: the next take
         if (mode_ == kSampling) { recorder_.stop(); return; }
-        if (track_ == kVoice3 && clr_held_) {   // the LOOPER, CLR + a pad: empties its loop
+        if (clr_on() && track_ != kVoice3) {    // CLR held + a pad: what the screen shows of it
+            clr_with();
+            selected_[track_] = row, pad_track_[row] = track_, held_[row].active = false;
+            if (mode_ == kTrack && (track_ == kDrums || is_voice(track_))) drum_one_ = row;
+            clr_pad(row);
+            return;
+        }
+        if (clr_on()) {                         // the LOOPER, CLR + a pad: empties its loop
+            clr_with();
             selected_[kVoice3] = row;
-            clr_used_ = true, clr_list_ = false;
             if (groove_.loop_length(row) > 1 || stems_.holds(row)) { ask_row_ = row; ask(kAskLoop); }   // (its file goes for good: asked first)
             else erase_loop(row);
             return;
@@ -5666,10 +5669,9 @@ public:
             key != ENAGA_KEY_OCTAVE_LEFT && key != ENAGA_KEY_OCTAVE_RIGHT && key != ENAGA_KEY_F3 && key != ENAGA_KEY_F5 && key != ENAGA_KEY_F6) end_try();
         if (simple()) { simple_key(key, down); return; }
         if (asking_ == kAskNone && tape_key(key, down)) return;
+        if (down && key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps && (clr_on() || chain_clr_on())) asking_ = kAskNone;   // (CLR still held: about that STEP)
         if (asking_ != kAskNone && down) {               // a question on screen: OK yes, else no (STOP: no, and the music stops)
-            if (asking_ == kAskPad && key == ENAGA_KEY_CLR) ask_notes_ = true;   // (its notes, not its settings)
-            answer(key == ENAGA_KEY_OK || ask_notes_);
-            ask_notes_ = false;
+            answer(key == ENAGA_KEY_OK);
             if (key != ENAGA_KEY_F6 && key != ENAGA_KEY_F5) return;   // (PLAY: no, and it plays)
         }
         if (writing() && down && write_key(key)) return;
@@ -5714,8 +5716,12 @@ public:
                 if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D) key_turned_[key - ENAGA_KEY_PUSH_A] = false;
             }
         }
-        if (down && (key == ENAGA_KEY_F5 || key == ENAGA_KEY_F6 || (key == ENAGA_KEY_CLR && (was_mode_ == kPlaying || was_mode_ == kTrack || was_mode_ == kOverview))) && !func_ &&
-            asking_ == kAskNone) {   // a TRK held + STOP: that track muted; + PLAY: heard again; + CLR: its settings as made (asked)
+        if (down && key == ENAGA_KEY_CLR && !func_ && asking_ == kAskNone && any_trk_held()) {   // (nothing of a track is erased unseen, simon)
+            said("PISTE PAR DEFAUT:", "F8, PUIS CLR TENU", false);
+            return;
+        }
+        if (down && (key == ENAGA_KEY_F5 || key == ENAGA_KEY_F6) && !func_ &&
+            asking_ == kAskNone) {   // a TRK held + STOP: that track muted; + PLAY: heard again
             int held = -1;                             // (simon, live: from any screen, the same mute as GLOBAL's)
             for (int i = 0; i < kTrackCount; i++) if (trk_held_[i]) held = i;
             if (held >= 0) {
@@ -5724,7 +5730,6 @@ public:
                 trk_long_[held] = trk_used_[held] = true;   // (let go: nothing more)
                 mode_ = was_mode_, track_ = was_track_, drum_one_ = was_drum_, track_page_ = was_page_, bank_ = was_bank_;   // where it was
                 const int t = kTrackOrder[held];
-                if (key == ENAGA_KEY_CLR) { ask_row_ = t; ask(kAskStrip); return; }
                 groove_.set_muted(t, key == ENAGA_KEY_F6);
                 show_text(key == ENAGA_KEY_F6 ? "MUET" : "ON ENTEND");
                 return;
@@ -6344,7 +6349,7 @@ public:
                 }
             }
         watch_try();
-        if ((recording_ && song_clock_.running()) || clr_down_ || clr_taps_) follow_block();
+        if ((recording_ && song_clock_.running()) || clr_down_) follow_block();
         keep_recording_touches();
         groove_.settle_some();                         // (AMPLITUDE AUTO: the movements' middles)
         groove_.settle_holds();                        // (TENUE on the user's own drum sounds: where each is held)
@@ -6660,7 +6665,7 @@ public:
         if (mode_ == kSampling || mode_ == kChoosePad || mode_ == kHelp) return false;
         for (int i = 0; i < kTrackCount; i++)
             if (trk_held_[i] && now_ - trk_since_[i] >= kLongMs) {
-                *out = {groove_.muted_now(kTrackOrder[i]) ? "PLAY:ON ENTEND" : "STOP:MUET", groove_.solo() == kTrackOrder[i] ? "TENU~ENCORE:FIN SOLO" : mode_ == kOverview ? "TENU~ENCORE:SOLO" : "VALUE:VOL CLR:DEFAUT"};
+                *out = {groove_.muted_now(kTrackOrder[i]) ? "PLAY:ON ENTEND" : "STOP:MUET", groove_.solo() == kTrackOrder[i] ? "TENU~ENCORE:FIN SOLO" : mode_ == kOverview ? "TENU~ENCORE:SOLO" : "VALUE:VOL"};
                 return true;
             }
         if (step_held_ >= 0 && on_track() && now_ - step_since_ >= kLongMs) {
@@ -6669,7 +6674,12 @@ public:
             else *out = {"^_:NOTE   {}:DUREE", track_ == kDrums ? (mode_ == kTrack ? "VALUE:FORCE" : "VALUE:FORCE CLR:ZERO") : "OCT:+-12 VALUE:FORCE"};
             return true;
         }
-        if (clr_held_ && clr_down_) { *out = {"PAD:VIDE SA BOUCLE", ""}; return true; }   // (the LOOPER)
+        if (clr_on()) {                                // (what is held with it says what goes)
+            const bool pads = !song_owner(), loop = track_ == kVoice3 && pads;
+            const bool list = clr_list_here() && four_shown() < 0;
+            *out = {list ? "TENU:PISTE DEFAUT" : "BOUTON:OTE SON $", loop ? "PAD:VIDE SA BOUCLE" : !pads ? "" : mode_ == kPlaying && !bank_shown() ? "PAD:NOTES STEP:ZERO" : "PAD:CE QU'ON VOIT"};
+            return true;
+        }
         if (band_func()) {   // (its 4 lines: two on the grid's bottom, elsewhere in turn)
             *out = band_funcs(mode_ != kSongs && !band_low() && (now_ - func_since_) / 2500 % 2);
             return true;
@@ -6677,7 +6687,7 @@ public:
         if (tape_here() && tape_row_ >= 0) { *out = {"LACHE:ELLE TOURNE", "FUNC+CLR:OUBLIE"}; return true; }
         if (band_pad() >= 0 && (on_track() || (mode_ == kOverview && playing))) {
             const bool paused = groove_.row_paused(track_, band_pad());   // (what is possible now, only that)
-            const char *const clears = "^_:NOTE CLR:DEFAUT";
+            const char *const clears = "^_:NOTE CLR:OTE";
             const bool own = tuned(track_);            // (OCTAVE too: the pad's own note)
             if (mode_ == kOverview) *out = {paused ? "PLAY:JOUE" : "STOP:PAUSE", ""};
             else if (mode_ == kTrack) *out = {pencil_two() || voice ? "^_:CHOIX" : own ? "^_:ESSAIE OK:PREND" : "^_:SON OK:REGLE",
@@ -8196,34 +8206,34 @@ private:
     // The help (F3): what the keys do on the screen it was opened from; FUNC tapped alone: what FUNC changes there.
     void help_lists(const char *const **main, const char *const **funcs) {
         static const char *const kDrumsH[] = {"BATTERIE (TRK1)", "PAD: JOUE UN SON", "HAUT/BAS: LIGNE (SON)",
-            "STEP: POSER UNE NOTE", "STEP=EDITION", "PAD=CE SON SEUL", "PAD+HAUT/BAS: 1/2 TON", "OCTAVE <>: PAS 17-64", "{}: NOTE SUIVANTE", "  A-D: LA REGLER", "  CLR: L'EFFACER", "CLR*LIGNE \"$", "CLR=LA MESURE", "CLR TENU + BOUTON:", "  ENLEVE SON $",
+            "STEP: POSER UNE NOTE", "STEP=EDITION", "PAD=CE SON SEUL", "PAD+HAUT/BAS: 1/2 TON", "OCTAVE <>: PAS 17-64", "{}: NOTE SUIVANTE", "  A-D: LA REGLER", "  CLR: L'EFFACER", "CLR*LA LIGNE", "CLR=LA MESURE", "CLR TENU + BOUTON:", "  ENLEVE SON $", "  + STEP: SON REGLAGE", "  + PAD: SES NOTES",
             "SOUS ECRAN &:MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "TRK ENCORE: MENU", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
         static const char *const kMelodicH[] = {"INSTRU (TRK2-4)", "PAD: JOUE UNE NOTE", "STEP: POSE LA NOTE", "STEP=EDITION",
             "PAD+HAUT/BAS: 1/2 TON", "PAD+OCTAVE: SA NOTE", "OCTAVE <>: PAGE, PADS", "{}: NOTE SUIVANTE", "  A-D: LA REGLER", "TRK ENCORE: MENU", "F8: BASSE/PIANO/NAPPE",
-            "CLR*LIGNE \"$", "CLR=LA MESURE", "CLR TENU + BOUTON:", "  ENLEVE SON $", "SOUS ECRAN &:MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
+            "CLR*LA LIGNE", "CLR=LA MESURE", "CLR TENU + BOUTON:", "  ENLEVE SON $", "  + STEP: SON REGLAGE", "  + PAD: SES NOTES", "SOUS ECRAN &:MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
         static const char *const kVoiceH[] = {"VOIX (TRK5-6)", "PAD: JOUE LE SON", "PAD+REC: ENREGISTRER", "STEP: POSER LE PAD",
-            "STEP=EDITION", "{}: NOTE SUIVANTE", "  A-D: LA REGLER", "  CLR: L'EFFACER", "PAD+HAUT/BAS: 1/2 TON", "PAD+OCTAVE: SA NOTE", "F8: LE SON EN DETAIL", "TRK ENCORE: MENU", "CLR*LIGNE \"$", "CLR=LA MESURE", "CLR TENU + BOUTON:", "  ENLEVE SON $",
+            "STEP=EDITION", "{}: NOTE SUIVANTE", "  A-D: LA REGLER", "  CLR: L'EFFACER", "PAD+HAUT/BAS: 1/2 TON", "PAD+OCTAVE: SA NOTE", "F8: LE SON EN DETAIL", "TRK ENCORE: MENU", "CLR*LA LIGNE", "CLR=LA MESURE", "CLR TENU + BOUTON:", "  ENLEVE SON $", "  + STEP: SON REGLAGE", "  + PAD: SES NOTES",
             "SOUS ECRAN &:MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
         static const char *const kLooperH[] = {"LOOPER (TRK7)", "REC, PAD VIDE: BOUCLE", "  DU 1 SUIVANT, 1 2 4", "  MESURES, EN BOUCLE", "PAD SUIVANT: ENCORE", "PAD PLEIN: COUCHE", "REC: C'EST FINI", "FUNC+CLR: L'ENLEVER",
             "PAD+STOP: MUETTE", "PAD+PLAY: REVIENT", "PAD+REC: LA REFAIRE", "CLR+PAD: L'EFFACER", "F8 PUIS CLR: PAREIL", "PAD 8: CHANSON", "STEP: POSER LE PAD", "STEP=EDITION", "PAD+HAUT/BAS: 1/2 TON", "F8: LE SON EN DETAIL", "  UN DOSSIER DE WAV", "  K7: EN CASSETTE", "TRK ENCORE: MENU",
-            "CLR*LIGNE \"$", "CLR=LA MESURE", "CLR TENU + BOUTON:", "  ENLEVE SON $", "SOUS ECRAN &:MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
+            "CLR*LA LIGNE", "CLR=LA MESURE", "CLR TENU + BOUTON:", "  ENLEVE SON $", "  + STEP: SON REGLAGE", "  + PAD: SES NOTES", "SOUS ECRAN &:MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
         static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: MIDI >", "  SYNTHESE > PISTE", "  > SEQUENCE", "BOUTONS: SOMBRES MIDI", "  GRIS SYNTHESE", "  BLANCS PISTE", "A DROITE: VU-METRE", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
-            "  LE MOUVEMENT", "CLR*LE BOUTON", "CLR TENU + BOUTON:", "  ENLEVE SON $", "CLR\"$", "A-D=DEFAUT", "OK: SORTIE", "TRK=SOLO, PUIS FIN", nullptr};
+            "  LE MOUVEMENT", "CLR*DERNIER BOUTON", "CLR=LES 4", "CLR TENU + BOUTON:", "  ENLEVE SON $", "  + PAD: LE SIEN", "A-D=DEFAUT", "OK: SORTIE", "TRK=SOLO, PUIS FIN", nullptr};
         static const char *const kStepH[] = {"EDITION (STEP)", "HAUT/BAS: 1/2 TON", "{}: DUREE", "VALUE: FORCE", "OCTAVE <>: +-1 OCTAVE", "TOURNE A-D: SON REGL.", "  +-100% SUR LA NOTE", "APPUIE UNE LETTRE:", "A NOTE: HAUTEUR", "  DUREE FORCE DECAL", "  (VOIX: DEBUT FIN)",
             "B REPETE: ROULEMENT", "  ACCELERE (D)", "  KEY: SA MATIERE", "  LOOPER: SA LECTURE", "PAS VIDE:L'AUTRE NOTE", "C LIGNE: PAS ETIRE", "  DECALE MIROIR", "D MESURE: TRANSPOSE", "  HAUT/BAS DECALE", "  MIROIR (C D: LIGNE)", "DECALE: LA FIN", "  REVIENT AU DEBUT", "LACHE LE STEP: FINI",
             "CLR: EFFACE LE REGL.", "C ET D: FLECHES,", "  OCTAVE, VALUE, CLR", "  = TOUTE LA LIGNE,", "  TOUTE LA MESURE", nullptr};
         static const char *const kBaseF[] = {"FUNC (RACCOURCIS)", "HAUT: COPIE MESURE", "BAS: COLLE MESURE", "{}: DOUBLE MESURE",
             "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER", "  REGLAGE TOURNE", "A-D=COMME AVANT", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", "VALUE: TEMPO", "PLAY TAPE: TAP TEMPO", nullptr};
         static const char *const kTrackH[] = {"CRAYON: INSTRU", "TRK2-4: TOUS LES SONS", "HAUT/BAS: UN PAR UN", "{}: FAMILLE", "OK: LE CHOISIR", "  ENCORE: LE REGLER", "PAD+HAUT/BAS: ESSAYER",
-            "PAD BATT.: SON PAD", "IMPORTER UN KIT:", "  SOUS LA LISTE, OK", "  WAV DE LA CARTE", "  OK: KIT OU UN SON", "  CLR: RETOUR", "CLR: OTER TES SONS", "SOUS ECRAN &: SON", "  A VOLUME  B DEBUT", "  C FIN  D HAUTEUR", "SOUS ECRAN &:ETIRER", "  A ETIREMENT", "  B TRANSPOSE", "  C MODE", "  {} CALE AU TEMPS", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
+            "PAD BATT.: SON PAD", "IMPORTER UN KIT:", "  SOUS LA LISTE, OK", "  WAV DE LA CARTE", "  OK: KIT OU UN SON", "  CLR: RETOUR", "CLR: OTER TES SONS", "CLR=PISTE PAR DEFAUT", "SOUS ECRAN &: SON", "  A VOLUME  B DEBUT", "  C FIN  D HAUTEUR", "SOUS ECRAN &:ETIRER", "  A ETIREMENT", "  B TRANSPOSE", "  C MODE", "  {} CALE AU TEMPS", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kTrackVoiceH[] = {"CRAYON: LE SON", "LOOPER: LES 8 BOUCLES", "  HAUT/BAS: CHOISIR", "  OK: SES REGLAGES", "  CLR: L'EFFACER", "PAD: SON + REGLAGES", "A VOLUME  B DEBUT",
-            "C FIN  D HAUTEUR", "A-D=DEFAUT", "CLR*LE BOUTON", "CLR TENU + BOUTON:", "  ENLEVE SON $", "CLR\"$", "ENVERS: SYNTHESE, D", "SPLIT: {} UNE COUPE", "REC: ENREGISTRER", "SOUS ECRAN &:ETIRER", "  A ETIREMENT", "  B TRANSPOSE", "  C MODE", "  {} CALE AU TEMPS", "  D SUIT TEMPO", "  (LOOPER, WAV)", "K7: CASSETTE (LOOPER)", "  PAD TENU: ENREGISTRE", "  A MODE  B MESURES", "  C GARDE  D VITESSE", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
-        static const char *const kOverH[] = {"GLOBAL (F7)", "TRK*MUET =SOLO", "TRK+CLR: DEFAUT", "POINT: REGLAGE CHANGE", "(LES PADS JOUENT)", "A-D*GROUPES", "  DU MORCEAU", "  OK: SORTIE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", "SOUS ECRAN &:BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
-            "FUNC+BAS: COLLE BLOC", "HAUT/BAS: LIGNE", "  PISTE OU GLOBAL", "  A-D ET VALUE: SIENS", "{}: BOUCLE DES $", "  1/2 A 16 MESURES", "LIGNE GLOBAL, VALUE:", "  AMPLITUDE DES $", "  0 A 150%,*COUPE", "C, GAMME PERSO: PIANO", "  PAD+HAUT/BAS, OCT.", "CLR*LE BOUTON", "CLR TENU + BOUTON:", "  ENLEVE SON $", "CLR\"$", "CLR=TOUT A ZERO", nullptr};
+            "C FIN  D HAUTEUR", "A-D=DEFAUT", "CLR*DERNIER BOUTON", "CLR=PISTE PAR DEFAUT", "CLR TENU + BOUTON:", "  ENLEVE SON $", "  + PAD: LE SIEN", "ENVERS: SYNTHESE, D", "SPLIT: {} UNE COUPE", "REC: ENREGISTRER", "SOUS ECRAN &:ETIRER", "  A ETIREMENT", "  B TRANSPOSE", "  C MODE", "  {} CALE AU TEMPS", "  D SUIT TEMPO", "  (LOOPER, WAV)", "K7: CASSETTE (LOOPER)", "  PAD TENU: ENREGISTRE", "  A MODE  B MESURES", "  C GARDE  D VITESSE", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
+        static const char *const kOverH[] = {"GLOBAL (F7)", "TRK*MUET =SOLO", "POINT: REGLAGE CHANGE", "(LES PADS JOUENT)", "A-D*GROUPES", "  DU MORCEAU", "  OK: SORTIE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", "SOUS ECRAN &:BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
+            "FUNC+BAS: COLLE BLOC", "HAUT/BAS: LIGNE", "  PISTE OU GLOBAL", "  A-D ET VALUE: SIENS", "{}: BOUCLE DES $", "  1/2 A 16 MESURES", "LIGNE GLOBAL, VALUE:", "  AMPLITUDE DES $", "  0 A 150%,*COUPE", "C, GAMME PERSO: PIANO", "  PAD+HAUT/BAS, OCT.", "CLR*DERNIER BOUTON", "CLR=LES 4", "CLR TENU + BOUTON:", "  ENLEVE SON $", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+{}: DOUBLER", "CLR: EFFACER",
             "VALUE: SON ICONE", "VALUE*NOM", "  STEP, PADS: LETTRES", "  OCTAVE+: CHIFFRES", "  }: ESPACE", "  CLR: EFFACE", "  OK: GARDER", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN &:PRISES", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", "  DOSSIER + TRK7:", "  DANS LE LOOPER", nullptr};
         static const char *const kChainH[] = {"SONG (F4)", "DES MORCEAUX DE SUITE", "STEP: UNE PLACE", "A: QUEL MORCEAU ICI", "B: COMBIEN DE FOIS", "C: LE PASSAGE", "D: SA LONGUEUR", "OK: ENTRER DEDANS", "  F4: REMONTER",
-            "OK SUR VIDE: NOUVEAU", "A*SES 16 MORCEAUX", "VALUE: SONG 1 A 16", "  VALUE*SON NOM", "STEP TENU: TRK, PADS", "  COUPE PISTES, BLOCS", "TRK, LA SONG JOUE:", "  A-D EN DIRECT", "B-D POUSSE: PASSAGE", "  PLAY: L'ECOUTER", "  {}: FIN OU DEBUT", "  HAUT/BAS: UN AUTRE", "F7: AUTOMATIONS", "  REC, PUIS A-D", "  TRK: CELLES DE", "  CETTE PISTE", "CLR*OTE LA PLACE", "CLR\"$", "CLR=VIDE LA SONG", nullptr};
+            "OK SUR VIDE: NOUVEAU", "A*SES 16 MORCEAUX", "VALUE: SONG 1 A 16", "  VALUE*SON NOM", "STEP TENU: TRK, PADS", "  COUPE PISTES, BLOCS", "TRK, LA SONG JOUE:", "  A-D EN DIRECT", "B-D POUSSE: PASSAGE", "  PLAY: L'ECOUTER", "  {}: FIN OU DEBUT", "  HAUT/BAS: UN AUTRE", "F7: AUTOMATIONS", "  REC, PUIS A-D", "  TRK: CELLES DE", "  CETTE PISTE", "CLR*OTE LA PLACE", "CLR=VIDE LA SONG", "  $  : LES 4 ICI", "CLR TENU + STEP:", "  PLACE PAR DEFAUT", "  + BOUTON: SON $", nullptr};
         static const char *const kChainF[] = {"FUNC (SONG)", "HAUT: COPIE LA PLACE", "BAS: LA COLLE", "  (OU LE MORCEAU PRIS", "  DANS UNE LISTE)", "{}: LA DOUBLE A COTE", "CLR: ANNULER", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: SES REGLAGES",
             "CLR: EFFACER", "CRAYON: RETOUR", nullptr};
@@ -8257,7 +8267,7 @@ private:
         const char *const *main, *const *func;
         help_lists(&main, &func);
         static const char *const kEverywhere[] = {"=PARTOUT", "F3*AIDE EN HAUT", "F3=CE MANUEL", "F4: MORCEAUX", "F7: GLOBAL", "F8*INSTRUMENT",
-            "F8=LES SONS", "REC: ENREGISTRER", "TRK=SOLO, PUIS FIN", "  (MENU OUVERT AUSSI)", "TRK+STOP: MUET", "TRK+PLAY: ON ENTEND", "PAD+STOP: PAUSE NOTE", "PAD+PLAY: LA REJOUE", "PAD+CLR: DEFAUT", "  CLR ENCORE: NOTES", "TRK+CLR: DEFAUT", "POINT: REGLAGE CHANGE", "PLAY: TOUT REVIENT", "STOP: ARRETE ET SAUVE", "FUNC SEUL: SES", "  RACCOURCIS ICI", nullptr};
+            "F8=LES SONS", "REC: ENREGISTRER", "TRK=SOLO, PUIS FIN", "  (MENU OUVERT AUSSI)", "TRK+STOP: MUET", "TRK+PLAY: ON ENTEND", "PAD+STOP: PAUSE NOTE", "PAD+PLAY: LA REJOUE", "CLR: CE QU'ON VOIT", "  TENU: TOUT L'ECRAN", "  + CHOSE: ELLE SEULE", "F8, CLR=PISTE DEFAUT", "POINT: REGLAGE CHANGE", "PLAY: TOUT REVIENT", "STOP: ARRETE ET SAUVE", "FUNC SEUL: SES", "  RACCOURCIS ICI", nullptr};
         if (i == 0) { *text = "*1X \"2X =TENU"; return 0; }   // (first: what the signs say)
         if (i == 1) { *text = "$  : AUTOMATION"; return 0; }
         int n = 2;
@@ -8602,6 +8612,10 @@ private:
         step_page_ = -1;                              // (the step editor opens on its 4 choices)
         arrow_at_ = 0;
         step_since_ = now_;
+        if (!clr_with()) return;
+        step_since_ = now_ - kLongMs;                 // CLR held first: the same as the STEP held first
+        take_note();
+        clr_step();
     }
     void let_go_step(int key) {
         if (key != step_key_) return;
@@ -8633,72 +8647,37 @@ private:
             }
         }
     }
-    // ---- CLR, the same everywhere it clears: once, what is chosen; twice, the automations; held, everything.
-    //   - The base screen (and SON): once, the chosen line's notes (bar shown if several); twice, the track's
-    //     automations; held, its settings as made (asked first; notes and automations stay).
-    // First: a STEP held, its settings; a lower pad held, its notes. The same with REC on.
-    void clr_key(bool down) {
-        if (down && kit_open()) { clr_taps_ = 0; kit_back(); return; }   // (the import: one step back)
-        if (down && mode_ == kTrack && track_ == kDrums && pencil_page_ == 0 && !simple() && step_held_ < 0) { clr_taps_ = 0; ask_own(); return; }   // INSTRU: the user's sounds off
-        if (down) {
-            // The pencil (F8): the notes are not on screen, so CLR never touches them (simon: it acts on what is shown).
-            // Its group A-D open, or a voice's 4 settings: those 4, as everywhere; the LOOPER: CLR first then a pad, that pad's
-            // loop (asked), also from its list, where CLR alone asks for the loop chosen there (simon: "on peut pas les clear de la").
-            const int four = four_shown();
-            if (mode_ == kTrack && (step_held_ >= 0 || pad_held_row() >= 0 || four < 0)) {
-                clr_taps_ = 0;
-                clr_down_ = clr_held_ = clr_used_ = track_ == kVoice3 && step_held_ < 0 && pad_held_row() < 0;
-                clr_list_ = clr_down_ && loops_list() && !import_line();
-                return;
-            }
-            if (scope()) {                               // LIGNE, MESURE: asked, the STEP may be let go meanwhile
-                ask_row_ = scope() == 2 ? selected_[track_] : -1;
-                step_turned_ = true;
-                ask(kAskScope);
-                return;
-            }
-            if (step_held_ >= 0) { clearing("PAS", "REGLAGES EFFACES", [&]() { clear_step_moves(); }); return; }
-            clr_bank_ = four == kSongFour ? -1 : four;       // a group shown: CLR is about its 4
-            if (pad_held_row() >= 0 && mode_ == kOverview) return;   // (which track: not seen here, so nothing, simon)
-            if (pad_held_row() >= 0) {   // (the LOOPER too: its notes; CLR first then a pad: its loop)
-                ask_row_ = pad_held_row();
-                ask(kAskPad);
-                return;
-            }
-            clr_down_ = true;
-            clr_long_ = false;
-            clr_since_ = now_;
-            clr_second_ = clr_taps_ == 1;
-            clr_held_ = track_ == kVoice3;   // the LOOPER: a pad now empties its loop
-            clr_used_ = false, clr_turned_ = -1;
-            // Turned and pushed together, the knob a little ahead: about that knob, never the line's notes.
-            if (mode_ == kPlaying && clr_bank_ < 0 && turned_knob_ >= 0 && now_ - turned_at_ < kClrAfterMs) clr_turn(turned_knob_);
-            return;
-        }
-        if (!clr_down_) return;
-        clr_down_ = clr_held_ = false;
-        if (clr_list_) {                         // the LOOPER's list: the loop chosen
-            clr_list_ = false;
-            clr_taps_ = 0;
-            const int row = selected_[kVoice3];
-            if (asking_ != kAskNone || !loops_list()) return;
-            if (groove_.loop_length(row) > 1 || stems_.holds(row)) { ask_row_ = row; ask(kAskLoop); }
-            else show_text("RIEN A EFFACER");
-            return;
-        }
-        if (clr_long_ || clr_used_) { clr_taps_ = 0; return; }
-        if (clr_second_ && clr_bank_ == kShapeFour) { clr_taps_ = 0; show_text("PAS D'AUTOMATION ICI"); return; }
-        if (clr_second_) { clr_taps_ = 0; ask(kAskAutos); return; }
-        clr_taps_ = 1;
-        clr_tap_at_ = now_;
-    }
-    // CLR held + a knob turned (simon, 25 Dec): the automation of that knob goes, its setting stays, REC on or off, PITCH and SCRATCH too.
+    // ---- CLR erases what the screen shows, never anything else (simon, 25 Dec), the same everywhere:
+    //   - alone: once, what is chosen (a line, a note, the knob turned last); held, all the screen, asked first;
+    //   - with something else, in either order: that thing. A knob turned: its automation, the setting stays (REC on or off, PITCH and
+    //     SCRATCH too). A STEP: its settings. A pad: what the screen shows of it, asked (the LOOPER, CLR first: its loop).
+    // F8 is where a track is chosen: CLR held there, the whole track as made, asked with the list of what goes.
+    // CLR + something: at once when small; asked when it changes the sound a lot. FUNC + CLR brings all of it back.
     static constexpr uint32_t kClrAfterMs = 300;
     bool clr_on() const { return clr_down_ && key_held_[ENAGA_KEY_CLR] && !func_; }
     bool clr_with() {                                // CLR held and something touched: about that; its question, if up by now, gives way
         if (!clr_on()) return false;
         asking_ = kAskNone, clr_used_ = true, note_until_ = 0;
         return true;
+    }
+    bool any_trk_held() const { for (bool h : trk_held_) if (h) return true; return false; }
+    // F8 on a track's instrument, a voice's sound or the LOOPER's loops (not its other pages, nor a group open over it).
+    bool clr_list_here() const { return mode_ == kTrack && !pencil_sound() && !pencil_two() && !pencil_tape() && !kit_open() && !(pencil_synth() && bank_ >= 0); }
+    void clr_key(bool down) {
+        if (down && kit_open()) { kit_back(); return; }   // (the import: one step back)
+        if (down) {
+            if (step_held_ >= 0) { clr_step(); return; }
+            clr_bank_ = four_shown();                    // 4 settings shown: CLR is about them
+            if (pad_held_row() >= 0) { clr_pad(pad_held_row()); return; }   // (the LOOPER too; CLR first then a pad: its loop)
+            clr_down_ = true, clr_long_ = false, clr_since_ = now_, clr_turned_ = -1;
+            clr_used_ = mode_ == kTrack && clr_bank_ < 0 && !clr_list_here();   // (nothing chosen there)
+            // Turned and pushed together, the knob a little ahead: about that knob, never the line's notes.
+            if (mode_ == kPlaying && clr_bank_ < 0 && turned_knob_ >= 0 && now_ - turned_at_ < kClrAfterMs) clr_turn(turned_knob_);
+            return;
+        }
+        if (!clr_down_) return;
+        clr_down_ = false;
+        if (!clr_long_ && !clr_used_ && asking_ == kAskNone) clr_once();
     }
     // A knob turned, CLR held: true, the turn is not for the setting. Nor is the end of that turn, CLR just let go.
     bool clr_turn(int k) {
@@ -8737,6 +8716,49 @@ private:
             if (own) clear_moves(kLoopKnob[k]); else target_clear(t, false);
         });
     }
+    // A pad and CLR: what the screen shows of it. Settings shown: those of them that are its own; the steps: its notes shown.
+    bool pad_has(int four, int k) const {
+        if (four == kVoiceFour || four == kDrumFour) return true;
+        if (four == kShapeFour) return k < 3 && track_ != kVoice && track_ != kVoice2 && shape_sound() >= 0;
+        if (four == kTapeFour || song_owner()) return false;
+        const int t = four_target(four, k);
+        return t >= 0 && (pad_own(t) || pad_tune(t));
+    }
+    bool pad_tune(int t) const { return t == 0 && tuned(track_); }   // (HAUTEURS: the pad's own note, moved with UP/DOWN)
+    void clr_pad(int row) {
+        if (piano_here()) {                          // GAMME PERSO's piano: that pad, seen going back
+            clearing("PAD", nullptr, [&]() { groove_.perso_back(row); });
+            piano_said(row);
+            return;
+        }
+        if (tape_here()) {                           // K7: its tape
+            if (groove_.loop_length(row) > 1 || stems_.holds(row)) { ask_row_ = row; ask(kAskLoop); } else show_text("RIEN A EFFACER");
+            return;
+        }
+        if (clr_list_here() && track_ == kDrums) { ask_own(); return; }
+        const int four = four_shown();
+        ask_row_ = row, clr_bank_ = four;
+        ask_own_ = 0;
+        for (int k = 0; k < 4 && four >= 0; k++) if (pad_has(four, k)) ask_own_ |= 1 << k;
+        if (four < 0 ? mode_ != kPlaying : ask_own_ == 0) { said("CE PAD N'A RIEN", "A LUI SUR CET ECRAN", false); return; }
+        if (four < 0 && !row_shown(row)) { said(row_name(row), "PAS DE NOTE ICI", false); return; }
+        ask(kAskPad);
+    }
+    void pad_clear(int row, int four) {              // OK to that question (the pad may be let go by now)
+        if (four < 0) { clearing(row_name(row), "SES NOTES EFFACEES", [&]() { clear_shown(row); }); return; }
+        const bool was = pad_down_[row];
+        const int chosen = selected_[track_];
+        pad_down_[row] = true, selected_[track_] = row;
+        clearing(row_name(row), "REMIS PAR DEFAUT", [&]() {
+            for (int k = 0; k < 4; k++) {
+                if (!(ask_own_ >> k & 1)) continue;
+                if (four != kVoiceFour && four != kShapeFour && pad_tune(four_target(four, k))) groove_.clear_pad(track_, row);
+                else clear_four(four, k, true);
+            }
+        });
+        pad_down_[row] = was, selected_[track_] = chosen;
+    }
+    int ask_own_ = 0;                                // (a bit a knob: what that question is about)
     // The lists (songs, sounds, recordings): the one chosen, always asked (no undo brings a file back); held is the same.
     void list_clr() {
         const int i = sound_cursor_;
@@ -8747,8 +8769,7 @@ private:
         ask(mode_ == kSounds ? kAskSound : songs_page_ == 1 ? kAskLive : kAskSlot);
     }
     // Asked first: what would clear a lot at once. The question stays on screen; OK does it, any other key not.
-    enum Ask : int { kAskNone, kAskTrack, kAskSong, kAskSlot, kAskSound, kAskLive, kAskLoop, kAskRescue, kAskAutos, kAskFour, kAskPad, kAskExport, kAskScope, kAskStrip, kAskOwn, kAskKit, kAskPassage, kAskPlaceAutos, kAskChain };
-    bool ask_notes_ = false;
+    enum Ask : int { kAskNone, kAskTrack, kAskSlot, kAskSound, kAskLive, kAskLoop, kAskRescue, kAskFour, kAskPad, kAskExport, kAskScope, kAskStrip, kAskOwn, kAskKit, kAskPassage, kAskPlaceAutos, kAskChain };
     void ask(int what) {
         asking_ = what, ask_bank_ = clr_bank_, ask_track_ = track_, ask_mode_ = mode_;
         note_until_ = 0;
@@ -8759,15 +8780,12 @@ private:
         if (!yes || track_ != ask_track_ || mode_ != ask_mode_) { show_text(what == kAskExport ? "PAS EXPORTE" : what == kAskKit ? "RIEN IMPORTE" : "RIEN EFFACE"); return; }   // (a TRK touched since: no)
         clr_bank_ = ask_bank_;
         if (what == kAskTrack) clr_bar_now();
-        else if (what == kAskAutos) clr_twice();
         else if (what == kAskFour) clear_bank(true);
-        else if (what == kAskPad && ask_notes_) clearing(row_name(ask_row_), "SES NOTES EFFACEES", [&]() { groove_.clear_row(track_, ask_row_); });
-        else if (what == kAskPad) clearing(row_name(ask_row_), "PAD PAR DEFAUT", [&]() { pad_back(ask_row_); });
+        else if (what == kAskPad) pad_clear(ask_row_, ask_bank_);
         else if (what == kAskStrip) clearing(track_title(groove_, ask_row_), "PISTE PAR DEFAUT", [&]() { track_back(ask_row_); });
         else if (what == kAskScope) clearing(ask_row_ < 0 ? "MESURE" : "LIGNE", "REGLAGES EFFACES", [&]() { clear_scope(ask_row_ < 0 ? 3 : 2, ask_row_); });
         else if (what == kAskOwn) drop_own();
         else if (what == kAskKit) kit_load();
-        else if (what == kAskSong) clr_all_now();
         else if (what == kAskLoop) empty_loop(ask_row_);
         else if (what == kAskSound && mode_ == kSounds) delete_sound(sound_cursor_);
         else if (what == kAskLive && mode_ == kSongs) { if (on_folder()) stop_preview(), delete_folder(); else delete_live(); }
@@ -8775,56 +8793,126 @@ private:
         else if (what >= kAskPassage) chain_answer(what);
         else if (what == kAskExport && mode_ == kSongs) begin_export();
     }
-    const char *autos_of(int four) const { return four >= 0 ? "(CES 4 REGLAGES)" : song_owner() ? "(TOUT GLOBAL)" : "(TOUTE LA PISTE)"; }
+    // What F8's CLR held takes away, said in the question: the menus with a setting changed, then how many automations.
+    int count_autos(int t) const {
+        int n = groove_.has_mute_movements(t) ? 1 : 0;
+        for (int p = 0; p < kParamCount; p++) {
+            bool any = false;
+            for (int r = 0; r < kRows && !note_param(p); r++) any = any || groove_.has_movements(t, r, p);
+            n += any;
+        }
+        const int rows = t == kDrums ? kRows : 1, ks = t == kDrums ? Groove::kDrumSynth : melodic_slot(t) >= 0 ? Groove::kMelodicSynth : 0;
+        for (int r = 0; r < rows; r++) for (int k = 0; k < ks; k++) n += groove_.synth_moving(t, r, k);
+        for (int w = 0; w < kMixCount; w++) n += groove_.mix_moving(t, w);
+        for (int k = 0; k < kToneSettings; k++) n += groove_.tone_moving(t, k);
+        for (int k = 0; k < Groove::strip_count(t); k++) n += groove_.strip_moving(t, k);
+        return n + groove_.has_knob_mods(t);
+    }
+    void look_strip() {                              // (once, as it is asked)
+        const int one = drum_one_, bank = bank_;
+        const Mode mode = mode_;
+        drum_one_ = -1;                              // (the kit's, not one drum's)
+        mode_ = kPlaying, bank_ = 0;                 // (the three menus are told apart there only: menu_synth, menu_midi)
+        changed_groups_ = 0;
+        const uint32_t groups = changed_groups();
+        changed_groups_ = 0;
+        strip_menus_ = (groups & 0xF ? 1 : 0) | (groups & 0xF0 ? 2 : 0) | (groups & 0xF00 ? 4 : 0);
+        for (int w = 0; w < kMixCount; w++) if (target_changed(16 + w)) strip_menus_ |= 8;
+        drum_one_ = one, mode_ = mode, bank_ = bank;
+        strip_autos_ = count_autos(track_);
+    }
+    int strip_menus_ = 0, strip_autos_ = 0;
+    static void add_text(char *out, int &n, const char *text) { while (*text && n < 21) out[n++] = *text++; out[n] = 0; }
+    void draw_ask_strip(enaga::Canvas &canvas) {
+        char text[22];
+        int n = 0;
+        canvas.rect(0, 40, 128, 50, 15);
+        canvas.rect(1, 41, 126, 48, 0);
+        say(canvas, 4, 44, "PISTE PAR DEFAUT ?", 15);
+        static const char *const kMenus[3] = {"MIDI", "SYNTHESE", "PISTE"};
+        static const int kBits[3] = {4, 2, 1};
+        text[0] = 0;
+        for (int i = 0; i < 3; i++) if (strip_menus_ & kBits[i]) { if (n) add_text(text, n, " "); add_text(text, n, tr(kMenus[i])); }
+        canvas.text(4, 53, n ? text : tr(strip_menus_ ? "MIX" : "AUCUN REGLAGE CHANGE"), 12);
+        const bool menus = n > 0;
+        n = 0, text[0] = 0;
+        if (menus && (strip_menus_ & 8)) add_text(text, n, tr("MIX"));
+        if (n) add_text(text, n, ", ");
+        char number[12];
+        label(number, "", strip_autos_, false);
+        add_text(text, n, number[0] == ' ' ? number + 1 : number), add_text(text, n, " AUTOMATION"), add_text(text, n, strip_autos_ > 1 ? "S" : "");
+        canvas.text(4, 62, text, 12);
+        say(canvas, 4, 71, "(LES NOTES RESTENT)", 9);
+        say(canvas, 4, 80, "OK: OUI  AUTRE: NON", 12);
+    }
     void draw_ask(enaga::Canvas &canvas) {
-        static const char *const kQ[] = {"", "EFFACER LA MESURE ?", "REGLAGES A ZERO ?", "EFFACER LE MORCEAU ?", "SUPPRIMER CE SON ?",
-                                         "SUPPRIMER L'ENREG. ?", "EFFACER LA BOUCLE ?", "ARRET BRUTAL", "OTER LES $  ?", "REGLAGES DEFAUT ?", "EFFACER SES NOTES ?", "EXPORTER CE MORCEAU?", "REGLAGES A ZERO ?", "TOUT PAR DEFAUT ?", "OTER TON SON ?", "REMPLACER TES SONS ?", "PASSAGE PAR DEFAUT ?", "OTER LES $  ICI ?", "VIDER LA SONG ?"};
+        if (asking_ == kAskStrip) { draw_ask_strip(canvas); return; }
+        const char *q = "";
         char gives[24];
-        if (asking_ == kAskExport) export_line(gives);
-        const char *const more = asking_ == kAskPassage ? "(ET SES PISTES)" : asking_ == kAskPlaceAutos ? "(CETTE PLACE)" : asking_ == kAskChain ? "LES MORCEAUX RESTENT" : asking_ == kAskSong ? "(LES NOTES RESTENT)" : asking_ == kAskTrack ? "(TOUTES SES NOTES)" : asking_ == kAskFour ? "(CES 4 REGLAGES)"
-                               : asking_ == kAskAutos ? autos_of(ask_bank_) : asking_ == kAskPad ? "(TOUTES LES MESURES)" : asking_ == kAskExport ? gives : asking_ == kAskScope ? (ask_row_ < 0 ? "(TOUTE LA MESURE)" : "(TOUTE LA LIGNE)")
-                               : asking_ == kAskLoop ? (stems_.holds(ask_row_) ? "(RESTE SUR LA CARTE)" : "(FUNC+CLR: ANNULER)") : "(PAS D'ANNULATION)";
+        const char *more = "(PAS D'ANNULATION)";
+        switch (asking_) {
+        case kAskTrack: q = "EFFACER LA MESURE ?", more = "(CE QU'ON VOIT)"; break;
+        case kAskSlot: q = "EFFACER LE MORCEAU ?"; break;
+        case kAskSound: q = "SUPPRIMER CE SON ?"; break;
+        case kAskLive: q = on_folder() ? "SUPPRIMER L'EXPORT ?" : "SUPPRIMER L'ENREG. ?"; break;
+        case kAskLoop: q = stems_.holds(ask_row_) ? "OTER CETTE PISTE ?" : "EFFACER LA BOUCLE ?", more = stems_.holds(ask_row_) ? "(RESTE SUR LA CARTE)" : "(FUNC+CLR: ANNULER)"; break;
+        case kAskRescue: q = "ARRET BRUTAL"; break;
+        case kAskFour: q = "REGLAGES DEFAUT ?", more = "(CES 4 REGLAGES)"; break;
+        case kAskExport: q = "EXPORTER CE MORCEAU?", export_line(gives), more = gives; break;
+        case kAskScope: q = "REGLAGES A ZERO ?", more = ask_row_ < 0 ? "(TOUTE LA MESURE)" : "(TOUTE LA LIGNE)"; break;
+        case kAskOwn: q = ask_row_ < 0 ? "OTER TES SONS ?" : "OTER TON SON ?"; break;
+        case kAskKit: q = kit_all_ ? "REMPLACER TES SONS ?" : "REMPLACER TON SON ?"; break;
+        case kAskPassage: q = "PASSAGE PAR DEFAUT ?", more = "(ET SES PISTES)"; break;
+        case kAskPlaceAutos: q = "OTER LES $  ICI ?", more = "(CES 4 REGLAGES)"; break;
+        case kAskChain: q = "VIDER LA SONG ?", more = "LES MORCEAUX RESTENT"; break;
+        default: break;
+        }
         canvas.rect(0, 44, 128, 42, 15);
         canvas.rect(1, 45, 126, 40, 0);
-        if (asking_ == kAskPad || asking_ == kAskStrip) {   // which one, then the choice
-            const bool pad = asking_ == kAskPad;
+        if (asking_ == kAskPad) {                    // which one, then what goes
             char which[22] = "PAD 1: ";
-            if (!pad) copy_bytes(which, "TRK 1: ", 8);
-            which[4] = pad ? char('1' + ask_row_) : trk_number(ask_row_);
-            const char *name = tr(pad ? row_name(ask_row_) : track_title(groove_, ask_row_));
-            for (int i = 0; i < 13; i++) { which[7 + i] = name[i]; if (!name[i]) break; }
+            which[4] = char('1' + ask_row_);
+            int n = 7;
+            add_text(which, n, tr(row_name(ask_row_)));
             canvas.text(4, 48, which, 15);
-            say(canvas, 4, 57, pad ? "OK: PAR DEFAUT" : kQ[asking_], 12);
-            say(canvas, 4, 66, pad ? "CLR: OTER SES NOTES" : "(LES NOTES RESTENT)", pad ? 12 : 9);
-            say(canvas, 4, 75, pad ? "AUTRE: NON" : "OK: OUI  AUTRE: NON", pad ? 9 : 12);
+            say(canvas, 4, 57, ask_bank_ < 0 ? "EFFACER SES NOTES ?" : "REGLAGES DEFAUT ?", 12);
+            if (ask_bank_ < 0 || ask_own_ == 15) say(canvas, 4, 66, ask_bank_ < 0 ? "(CE QU'ON VOIT)" : "(CES 4 REGLAGES)", 9);
+            else {                                   // (the others of the four are the track's)
+                n = 0;
+                add_text(which, n, tr("SEULEMENT:"));
+                for (int k = 0; k < 4; k++) if (ask_own_ >> k & 1) { const char one[3] = {' ', char('A' + k), 0}; add_text(which, n, one); }
+                canvas.text(4, 66, which, 9);
+            }
+            say(canvas, 4, 75, "OK: OUI  AUTRE: NON", 12);
             return;
         }
-        say(canvas, 4, 52, asking_ == kAskLive && on_folder() ? "SUPPRIMER L'EXPORT ?" : asking_ == kAskLoop && stems_.holds(ask_row_) ? "OTER CETTE PISTE ?" : asking_ == kAskOwn && ask_row_ < 0 ? "OTER TES SONS ?" : asking_ == kAskKit && !kit_all_ ? "REMPLACER TON SON ?" : kQ[asking_], 15);
-        if (asking_ != kAskRescue) say(canvas, 4, 61, more, 9);
+        say(canvas, 4, 52, q, 15);
         if (asking_ == kAskRescue) {
             say(canvas, 4, 61, "RETROUVER MORCEAU ?", 12);
             say(canvas, 4, 70, "OK: OUI  CLR: NON", 12);
             return;
         }
+        say(canvas, 4, 61, more, 9);
         say(canvas, 4, 70, "OK: OUI  AUTRE: NON", 12);
     }
     void watch_clr() {
+        if (clr_down_ && !key_held_[ENAGA_KEY_CLR]) clr_down_ = false;   // (let go where its release went elsewhere)
         if (clr_down_ && !clr_long_ && !clr_used_ && now_ - clr_since_ >= kClrLongMs) {
             clr_long_ = true;
-            clr_taps_ = 0;
-            clr_held_ = false;
             clr_all();
         }
-        if (clr_taps_ == 1 && !clr_down_ && now_ - clr_tap_at_ >= kDoubleMs) {
-            clr_taps_ = 0;
-            clr_once();
-        }
-    }
-    // GLOBAL, no group shown: once, the 4 knobs' automations; twice or held, all the song's (nothing else).
-    void clr_song(bool reset) {                  // GLOBAL whole: its automations, or its settings as made
-        for (int b = 0; b < 4; b++) for (int k = 0; k < 4; k++) target_clear(kSongGroups[b][k], reset);
     }
     void clr_once() {
+        if (clr_list_here() && clr_bank_ < 0) {      // F8's list: the user's own drum sounds, the loop chosen
+            if (track_ == kDrums) { ask_own(); return; }
+            if (loops_list() && !import_line()) {
+                if (const int row = selected_[kVoice3]; groove_.loop_length(row) > 1 || stems_.holds(row)) { ask_row_ = row; ask(kAskLoop); return; }
+                show_text("RIEN A EFFACER");
+                return;
+            }
+            said("PISTE PAR DEFAUT:", "CLR TENU", false);
+            return;
+        }
         if (clr_bank_ >= 0 || mode_ == kOverview) { clear_touched(); return; }
         if (picked()) {                          // the note chosen by < >: that one only (once: what is chosen, as everywhere)
             clearing(row_name(picked_row_), "NOTE EFFACEE", [&]() { groove_.set_note(track_, picked_row_, picked_, picked_page_, false); });
@@ -8836,32 +8924,20 @@ private:
             return;
         }
         // The line chosen on the screen (a drum, or a note): its notes shown (that bar, that page of 16 or octave page).
-        const int row = selected_[track_], bar = page() < track_bars() ? page() : 0;
-        bool had = false;
-        for (int i = 0; i < kSteps; i++) had = had || groove_.note_on(track_, row, step_id(bar, sub(), i), shown_page());
-        if (!had) { show_text("LIGNE VIDE: HAUT/BAS"); return; }   // nothing there: choose another line
-        clearing(row_name(row), "LIGNE EFFACEE", [&]() {
-            for (int i = 0; i < kSteps; i++) groove_.set_note(track_, row, step_id(bar, sub(), i), shown_page(), false);
-        });
+        const int row = selected_[track_];
+        if (!row_shown(row)) { show_text("LIGNE VIDE: HAUT/BAS"); return; }   // nothing there: choose another line
+        clearing(row_name(row), "LIGNE EFFACEE", [&]() { clear_shown(row); });
     }
-    void clr_twice() {
-        if (clr_bank_ >= 0) { clear_bank(false); return; }
-        clearing("$  OTEES", autos_of(-1), [&]() {
-            if (song_owner()) clr_song(false); else clear_autos();
-        });
+    bool row_shown(int row) const {                  // (it has notes on the screen)
+        const int bar = page() < track_bars() ? page() : 0;
+        for (int i = 0; i < kSteps; i++) if (groove_.note_on(track_, row, step_id(bar, sub(), i), shown_page())) return true;
+        return false;
     }
-    void clear_autos() {
-        for (int r = 0; r < kRows; r++)          // the automations; the notes keep their pitch, length and force
-            for (int p = 0; p < kParamCount; p++)
-                if (!note_param(p)) groove_.clear_movements(track_, r, p);
-        for (int w = 0; w < kMixCount; w++) groove_.clear_mix_movements(track_, w);
-        for (int k = 0; k < kToneSettings; k++) groove_.clear_tone_movements(track_, k);
-        for (int r = 0; r < kRows; r++) for (int k = 0; k < Groove::kMelodicSynth; k++) groove_.clear_synth_movements(track_, r, k);
-        for (int k = 0; k < Groove::strip_count(track_); k++) groove_.clear_strip_movements(track_, k);
-        groove_.clear_mute_movements(track_);
-        groove_.clear_knob_mods(track_);                 // (STEP + A-D's offsets: automations too, simon)
+    void clear_shown(int row) {
+        const int bar = page() < track_bars() ? page() : 0;
+        for (int i = 0; i < kSteps; i++) groove_.set_note(track_, row, step_id(bar, sub(), i), shown_page(), false);
     }
-    // The track has automations: what clear_autos would clear (never the notes' own pitch, length and force). In kAutoPieces
+    // The track has automations: what F8's CLR held clears (never the notes' own pitch, length and force). In kAutoPieces
     // pieces, one a frame (draw_overview): the whole at once is some 30 KB read, sound pushed out of the cache.
     static constexpr int kAutoPieces = kRows + 1;
     bool has_autos(int t, int piece) const {
@@ -8877,40 +8953,70 @@ private:
         for (int k = 0; k < Groove::strip_count(t); k++) if (groove_.strip_moving(t, k)) return true;
         return groove_.has_knob_mods(t);
     }
-    // CLR held: a group's 4 at once; anything bigger asks first (OK yes, any other key no).
+    // CLR held: all the screen, always asked (OK yes, any other key no).
     void clr_all() {
+        if (clr_list_here()) { ask_row_ = track_; look_strip(); ask(kAskStrip); return; }
+        if (tape_here() && mode_ == kPlaying) { clr_once(); return; }   // (K7: no notes on that screen)
         if (clr_bank_ >= 0) { ask(kAskFour); return; }
-        if (on_line()) { ask_row_ = track_; ask(kAskStrip); return; }   // (its settings, as TRK + CLR: no notes on screen)
-        if (mode_ == kOverview) { ask(kAskSong); return; }
-        ask(kAskTrack);                          // the bar shown, every line (the settings: A-D held, group by group)
+        ask(kAskTrack);                          // the notes shown, every line
     }
-    // Every line's notes on the bar shown (the whole track when it has one bar), as CLR once does for one line.
-    void clr_bar_now() {                         // the bar shown, every line, all its pages
-        const int bar = page() < track_bars() ? page() : 0;
-        clearing("MESURE EFFACEE", nullptr, [&]() {
-            for (int row = 0; row < kRows; row++)
-                for (int sb = 0; sb < (track_ == kDrums ? 4 : 1); sb++)
-                    for (int i = 0; i < kSteps; i++) groove_.set_step(track_, row, step_id(bar, sb, i), false);
+    void clr_bar_now() {                         // every line's notes on the screen, as CLR once does for one line
+        clearing("MESURE EFFACEE", nullptr, [&]() { for (int row = 0; row < kRows; row++) clear_shown(row); });
+    }
+    // A STEP and CLR: the note's settings, as the STEP shows them; a page open (NOTE, REPETE), that page's four; F8, the four there. The
+    // track's own automations on that step stay (CLR + their knob).
+    void clr_step() {
+        step_turned_ = true;                         // (let go: the note stays)
+        if (scope()) {                               // LIGNE, MESURE: asked, the STEP may be let go meanwhile
+            ask_row_ = scope() == 2 ? selected_[track_] : -1;
+            ask(kAskScope);
+            return;
+        }
+        const int row = selected_[track_], at = held_at(track_, row);
+        if (mode_ == kTrack) {
+            const int four = pencil_synth() && bank_ < 0 ? 0 : four_shown();
+            if (four < 0 || four == kShapeFour || four == kTapeFour) { show_text("RIEN A EFFACER"); return; }
+            clearing("PAS", "CES 4 REGLAGES", [&]() {
+                for (int k = 0; k < 4; k++) if (four == kVoiceFour) step_param_off(kLoopKnob[k]); else step_target_off(four_target(four, k));
+            });
+            return;
+        }
+        clearing(step_page_ < 0 ? "PAS" : step_page_name(step_page_), "REGLAGES EFFACES", [&]() {
+            if (step_page_ < 0) {
+                for (int p = 0; p < kParamCount; p++) if (note_param(p) || move_row(track_, 1, p) == 1) step_param_off(p);
+                for (int k = 0; k < 4; k++) groove_.set_knob_mod(track_, k, step_held_, 0);   // (A-D turned with it)
+                groove_.set_nudge(track_, row, step_held_, 0);   // (DECALE: on time)
+                return;
+            }
+            const bool voice = is_voice(track_);
+            for (int k = 0; k < 4; k++) step_target_off(bank_target(kStepBank, k));
+            if (step_page_ == 0) {
+                groove_.set_nudge(track_, row, step_held_, 0);
+                if (!voice) step_param_off(kLength), step_param_off(kVelocity);
+            } else if (voice) {
+                groove_.clear_movement(track_, row, kOwnA, at), groove_.clear_movement(track_, row, kOwnB, at);
+                if (track_ == kVoice3) step_param_off(kPitch);   // (its VITESSE)
+            }
         });
     }
-    void clr_all_now() {
-        if (mode_ == kOverview) clearing("REGLAGES A ZERO", "(LES NOTES RESTENT)", [&]() { clr_song(true); });
+    void step_param_off(int p) {                     // the STEP held, the line chosen: nothing of its own there
+        const int row = selected_[track_];
+        if (note_param(p)) groove_.record_note(track_, row, p, step_held_, shown_page(), kNoMovement);
+        else groove_.clear_movement(track_, row, p, held_at(track_, row));
     }
-
-    void clear_step_moves() {
-        for (int r = 0; r < kRows; r++)
-            if (turns_row(r))
-                for (int p = 0; p < kParamCount; p++) {
-                    if (note_param(p)) groove_.record_note(track_, r, p, step_held_, shown_page(), kNoMovement);
-                    else groove_.clear_movement(track_, r, p, held_at(track_, r));
-                }
-        for (int k = 0; k < 4; k++) groove_.set_knob_mod(track_, k, step_held_, 0);   // (A-D turned with it)
-        if (groove_.steps_per_bar(track_, selected_[track_]) == kSteps)
-            for (int w = 0; w < kMixCount; w++) groove_.clear_mix_movement(track_, w, held_at(track_));
-        for (int k = 0; k < kToneSettings; k++) groove_.clear_tone_movement(track_, k, held_at(track_));
-        synth_copy(track_, -1, held_at(track_));
-        for (int r = 0; r < kRows; r++) if (turns_row(r)) groove_.set_nudge(track_, r, step_held_, 0);   // (DECALE: on time)
-        step_turned_ = true;
+    void step_target_off(int t) {
+        if (t < 0 || t == kEchoTime || clock_target(t)) return;
+        const int at = held_at(track_), row = track_ == kDrums ? selected_[kDrums] : 0;
+        const auto synth = [&](int k) { if (track_ == kDrums || melodic_here()) groove_.clear_synth_movement(track_, row, k, at); };
+        if (t < 8) step_param_off(effect_param(t % 4, t >= 4));
+        else if (t < 12) synth(t - 8);
+        else if (t < 16) { if (has_tones()) groove_.clear_tone_movement(track_, t - 12, at); }
+        else if (t < 20) { if (one_drum()) step_param_off(kDrumMixOf[t - 16]); else groove_.clear_mix_movement(track_, t - 16, at); }
+        else if (drum_k(t) >= 0) synth(drum_k(t));
+        else if (t < 25) step_param_off(kStepParams[t - 20]);
+        else if (mod2_target(t)) synth(t - kModT2 + 12);
+        else if (t >= kStripT) groove_.clear_strip_movement(track_, strip_k(t), at);
+        else if (t >= kModT) synth(t - kModT);
     }
 
     // The drums' settings: the whole kit together, or only the drum whose pad is held (as its value shown). The
@@ -10528,15 +10634,13 @@ private:
     bool up_held_[kRows] = {};                 // let go within kMergeMs of its press: the release waits (pad_up)
     uint32_t trk_hit_at_[kTrackCount] = {};    // an upper pad's last press   // (event times) its last hit, its last release: a bounce
     int pad_hit_vel_[kRows] = {};              // its last hit's velocity (a bounce is much softer)
-    bool clr_list_ = false;                      // CLR down on the LOOPER's list: let go, the loop chosen
-    bool clr_held_ = false, clr_used_ = false;   // CLR held: a LOOPER pad empties its loop (used: no CLR then)
-    bool clr_down_ = false, clr_long_ = false, clr_second_ = false;
+    // CLR held (clr_on). Used: something was touched with it, or nothing to clear alone here; its release does nothing.
+    bool clr_used_ = false, clr_down_ = false, clr_long_ = false;
+    uint32_t clr_since_ = 0;
     int clr_turned_ = -1;                        // the knob turned with it, let go a moment after it (clr_turn)
     uint32_t clr_turned_at_ = 0;
     int turned_knob_ = -1;                       // the knob turned last, and when
     uint32_t turned_at_ = 0;
-    int clr_taps_ = 0;
-    uint32_t clr_since_ = 0, clr_tap_at_ = 0;
     static constexpr uint32_t kClrLongMs = 800;   // CLR held this long: everything (so never by mistake)
     int16_t wave_[kVoiceTracks][124] = {};     // the voices' recordings drawn small, and the length they were drawn at
     uint32_t wave_length_[kVoiceTracks] = {};

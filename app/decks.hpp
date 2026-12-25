@@ -78,11 +78,12 @@ public:
         const uint32_t ready = groove[on_air_].parts_ready(begun);
         return leaving_ < 0 || alone_ ? ready : ready & groove[leaving_].parts_ready(begun);
     }
-    bool work_ahead() {
-        if (groove[on_air_].work_ahead()) return true;
+    bool work_ahead(bool brief = false) {
+        if (groove[on_air_].work_ahead(brief)) return true;
         // (nothing of the leaving one past its fade: it would be computed for nobody)
-        return leaving_ >= 0 && !alone_ && jobs_ == 0 && groove[leaving_].work_ahead();
+        return leaving_ >= 0 && !alone_ && jobs_ == 0 && groove[leaving_].work_ahead(brief);
     }
+    void set_brief(bool on) { for (Groove &g : groove) g.set_brief(on); }
     void render_part(int part, AheadJob &job, float *left, float *right) {
         if (part == 0) begin(job);
         if (leaving_ >= 0) {                           // (first: its MIDI notes end before the new song's begin)
@@ -96,7 +97,7 @@ public:
         Groove &g = groove[on_air_];
         g.set_clock_view(&view_[on_air_]);
         // (its first notes are heard kLeadJobs jobs after they are sequenced: until then its effects and master have nothing to do)
-        if (young_ >= Groove::kLeadJobs || part <= kTrackCount) g.render_part(part, ticks_[on_air_], count_[on_air_], left, right, kJobFrames);
+        if (young_ >= Groove::kLeadJobs || part < Groove::kSendsPart) g.render_part(part, ticks_[on_air_], count_[on_air_], left, right, kJobFrames);
         if (part + 1 == kJobParts && young_ < Groove::kLeadJobs) young_++;
         g.set_clock_view(nullptr);
         if (part + 1 == kJobParts && leaving_ >= 0) meet(left, right);

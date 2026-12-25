@@ -78,13 +78,14 @@ int main() {
     file(b);
     b.play(out);
     t.check("a job left out plays silent, not what its place held", !heard());
-    // The main context away (a long frame), each job three quarters of the time it has: audio() alone computes it over its calls.
+    // The main context away (a long frame), each job six tenths of the time it has: audio() alone computes it over its calls.
     static Ahead c;
     std::vector<uint32_t> alone;
     filed = 0;
     uint32_t now = 1000, longest = 0;
     int gaps = 0;
-    const uint32_t cost = kPart;
+    // (six tenths: audio() never cuts a part, and four of a job as long as this at three quarters don't fit in one call)
+    const uint32_t cost = 6 * uint32_t(kDue) * kBlockCycles / 10 / kJobParts;
     for (int i = 0; i < 30 * kBlocks; i++) {
         const uint32_t from = now;
         c.audio_began(now);

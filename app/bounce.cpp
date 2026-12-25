@@ -44,6 +44,7 @@ int Groove::bars_of(int block) const {
 // (the settings of render_sends), and put back with the others for the mix.
 void Groove::render_stems(const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right, Stems &s) {
     constexpr uint32_t n = kJobFrames;
+    brief_ = false;
     render_part(0, ticks, tick_count, left, right, n);
     const uint32_t at = ring(playing_);
     float *const bus[6] = {bus_l_ + at, bus_r_ + at, send_l_ + at, send_r_ + at, verb_l_ + at, verb_r_ + at};
@@ -58,8 +59,8 @@ void Groove::render_stems(const enaga::clock::Tick *ticks, uint32_t tick_count, 
         for (HalfReverb &v : s.verb) v.set(decay, damping);
         for (SlowReverb &v : s.rich) v.set(decay, damping);
     }
-    for (int part = 1; part <= kTrackCount; part++) {
-        const int t = mix_order_[part - 1];
+    for (int k = 0; k < kTrackCount; k++) {
+        const int t = mix_order_[k], part = k == 0 ? kDrumPart : k + 2;
         for (float *b : bus) enaga_clear(b, int(n));
         render_part(part, ticks, tick_count, left, right, n);
         float *const l = s.left[t], *const r = s.right[t];
@@ -81,8 +82,8 @@ void Groove::render_stems(const enaga::clock::Tick *ticks, uint32_t tick_count, 
         for (int k = 0; k < 6; k++) enaga_add(sum[k], bus[k], int(n));
     }
     for (int k = 0; k < 6; k++) __builtin_memcpy(bus[k], sum[k], sizeof sum[k]);
-    render_part(kTrackCount + 1, ticks, tick_count, left, right, n);
-    render_part(kTrackCount + 2, ticks, tick_count, left, right, n);
+    render_part(kSendsPart, ticks, tick_count, left, right, n);
+    render_part(kMasterPart, ticks, tick_count, left, right, n);
 }
 
 // ---- the export ----

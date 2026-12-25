@@ -390,7 +390,7 @@ Let go of the `STEP`: done. `CLR` while you hold it clears the step's settings, 
 ### Playing with other machines
 
 - **EasyDAW leads**: in Enaga's `SETTINGS`, `CLOCK OUT` on `ON` (MIDI, socket or USB); the SYNC socket always sends (2 pulses per beat), unless `SYNC OUT` is off.
-- **EasyDAW follows**: `CLOCK SRC` on `MIDI` or `SYNC`. The other machine starts, stops and sets the tempo: here, `PLAY` and the tempo change nothing, and `STOP` only ends recording. The very first note comes about 38 ms after the other machine, then everything is in time.
+- **EasyDAW follows**: `CLOCK SRC` on `MIDI` or `SYNC`. The other machine starts, stops and sets the tempo: here, `PLAY` and the tempo change nothing, and `STOP` only ends recording. The very first note comes about 40 ms after the other machine, then everything is in time.
 
 **What comes next**: the sequence plays the sound, and the sound goes through its track's effects, layer 4.
 

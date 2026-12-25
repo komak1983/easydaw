@@ -2,12 +2,12 @@
 // the clock and the sound, to play live with other machines).
 //
 // Enaga sends its MIDI clock and SYNC pulses as its own clock reaches each tick, and follows an outside clock the same way.
-// The sound of a tick leaves 37 ms after audio() is given it (the ring of app/ahead.hpp, the steps' lead, the block
-// being played): an EasyDAW that followed Enaga's ticks was 37 ms behind the machines it leads, and 38 behind the one it
+// The sound of a tick leaves 39 ms after audio() is given it (the ring of app/ahead.hpp, the steps' lead, the block
+// being played): an EasyDAW that followed Enaga's ticks was 39 ms behind the machines it leads, and 40 behind the one it
 // follows. So the steps follow this clock instead, that much ahead of Enaga's:
 //   CLOCK SRC INT   PLAY starts this clock at once, and Enaga's (START, the first clock and pulse) as the first step is
 //                   heard. The sound comes no later than before.
-//   MIDI, SYNC      the first step can't be known before it comes: heard 38 ms late. Then this clock runs up to a
+//   MIDI, SYNC      the first step can't be known before it comes: heard 40 ms late. Then this clock runs up to a
 //                   half faster until it has its lead, before the second 16th.
 // HORLOGE OUT and HORLOGE IN (MIDI D) add to it: a machine that takes 10 ms to answer is sent its clock 10 ms early.
 // Turned while playing, this clock glides to its new place.
@@ -28,8 +28,8 @@
 
 namespace easydaw {
 
-constexpr uint32_t kLeadBlocks = 28;             // INT: Enaga's blocks from a tick given to its sound (37.3 ms; clocks and steps both leave at a block's start)
-constexpr int32_t kFollowFrames = 1824;          // MIDI, SYNC: the same and half a block, the clock taken at the block after it came
+constexpr uint32_t kLeadBlocks = 29;             // INT: Enaga's blocks from a tick given to its sound (38.7 ms; clocks and steps both leave at a block's start)
+constexpr int32_t kFollowFrames = 1888;          // MIDI, SYNC: the same and half a block, the clock taken at the block after it came
 
 class Lead {
 public:

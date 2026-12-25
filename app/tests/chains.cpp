@@ -40,6 +40,8 @@ void song(Groove &g, uint32_t parts, bool effects) {
     }
 }
 
+bool brief = false;                                     // computed now and then as audio() does: the drums in two halves, one job ahead at a time
+
 // Rendered a job at a time, before(job) called ahead of each.
 template <class F> std::vector<float> play(Groove &g, size_t jobs, F before) {
     std::vector<float> out;
@@ -53,8 +55,9 @@ template <class F> std::vector<float> play(Groove &g, size_t jobs, F before) {
             count += more;
         }
         float l[kJobFrames] = {}, r[kJobFrames] = {};
+        g.set_brief(brief && j % 2 != 0);
         g.render(ticks, count, l, r, kJobFrames);
-        for (int k = 0; k < spare && g.work_ahead();) k++;
+        for (int k = 0; k < spare && g.work_ahead(brief && j % 3 != 0);) k++;
         for (uint32_t i = 0; i < kJobFrames; i++) out.push_back(l[i] + r[i]);
     }
     return out;
@@ -98,6 +101,16 @@ int main() {
             t.above("the track open changing all the time: the same sound", both, fx ? 35.0 : 45.0);
         }
     }
+    // Some jobs computed by audio(), in shorter parts: the same sound.
+    brief = true;
+    for (int fx = 0; fx < 2; fx++)
+        for (const int open : {int(kDrums), int(kVoice2)}) {
+            const double same = compare(0x7f, fx, [&](size_t) { return open; });
+            std::printf("  every track%s, track %d open, in shorter parts: %.1f dB\n", fx ? ", effects" : "", open, same);
+            t.above("in shorter parts: the same sound", same, fx ? 30.0 : 45.0);
+        }
+    brief = false;
+    for (int fx = 0; fx < 2; fx++) std::printf("  (in whole ones: %.1f dB)\n", compare(0x7f, fx, [&](size_t) { return int(kDrums); }));
     // A pad: heard in the job it is hit in on the track open, six later at most on another, then at once there too.
     for (int track = 0; track < kTrackCount; track++) {
         Groove g;

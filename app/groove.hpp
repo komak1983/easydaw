@@ -2098,7 +2098,11 @@ public:
     // (from enaga::clock::ticks) on their own frame.
     void render(const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right, uint32_t frames);
     // The same a part at a time, 0 to kRenderParts - 1, all given the same (app/ahead.hpp: a job left and taken up again).
-    static constexpr int kRenderParts = kTrackCount + 3;
+    // (the notes, the drums, the drums' second half when brief, the other tracks, the sends, the master)
+    static constexpr int kRenderParts = kTrackCount + 4;
+    static constexpr int kDrumPart = 1, kSendsPart = kTrackCount + 2, kMasterPart = kTrackCount + 3;
+    // audio() computing (app/ahead.hpp): the drums in two parts, a whole job of them can take longer than its block.
+    void set_brief(bool on) { brief_ = on; }
     static constexpr uint32_t kLeadJobs = 5, kStepsLate = kLeadJobs * kJobFrames;   // the steps, sequenced that long before they are heard
     void render_part(int part, const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right, uint32_t frames);
     // The clock as it was when the block was filed (app/ahead.hpp: the sound is computed a little later), for
@@ -2150,7 +2154,7 @@ private:
     // played a moment ago, its job when it is due, its pads as quick as ever. One not ready in time: the same.
     static constexpr uint32_t kJobHalves = kJobFrames / kHalfFrames, kRingJobs = kLeadJobs + 1;
     static constexpr int kTouchedJobs = 4 * 48000 / int(kJobFrames);   // (4 s)
-    bool chains_ = false;
+    bool chains_ = false, brief_ = false;
     volatile int live_track_ = kDrums;
     uint32_t playing_ = 0;                             // the first 64 frames of the job heard
     uint32_t done_[kTrackCount] = {};                  // each track, computed up to there
@@ -2177,7 +2181,7 @@ private:
     uint32_t click_job_ = 0;
     uint32_t col_since_ = 0;                           // the job col_ took its step at: before, col_was_ (moved_now)
     void next_job();
-    static uint32_t ring(uint32_t at) { return (at / kJobHalves % kRingJobs) * kJobFrames; }
+    static uint32_t ring(uint32_t at) { return at % kHalves * kHalfFrames; }
     void look_from(uint32_t at) { cols_ = !chains_ || int32_t(at / kJobHalves - col_since_) >= 0 ? col_ : col_was_; }
     void compute(int track, uint32_t at, uint32_t frames, float *left, float *right);
     void follow_kick(const float *mid, uint32_t from, uint32_t n);
@@ -2185,7 +2189,7 @@ private:
     void set_chains(bool on) { chains_ = on; }        // before the first render
     void set_live_track(int track) { live_track_ = track; }   // main context: the track open
     // In the time left once every job filed is computed: one track, two jobs ahead. False: nothing to do.
-    bool work_ahead();
+    bool work_ahead(bool brief = false);
     // The parts of the next job (its first one computed already: begun) that are ready: the tracks ahead (a bit a part).
     uint32_t parts_ready(bool begun) const;
     // Mode song, the song that has left: `dry` (gliding, 0 at the end) what is still heard of its tracks; then ring_out() alone:

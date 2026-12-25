@@ -18,7 +18,7 @@ using namespace enaga::dsp;
 // the dirty effects), then brought to 48 kHz by the kit (Groove::mix): every time and pitch below goes by kRate.
 constexpr float kRate = 0.5f * float(ENAGA_SAMPLE_RATE);
 constexpr float kTopHz = 0.45f * kRate;                 // (a filter's highest: under half the rate)
-constexpr uint32_t kBlock = kJobFrames / 2;     // a block's frames at that rate
+constexpr uint32_t kBlock = ENAGA_BLOCK_FRAMES;  // the most it computes at once (render_add), whatever a job lasts
 
 // A drum, as an analog machine's circuits: times are seconds to fall to 1/e, levels about 0-1.
 struct Recipe {

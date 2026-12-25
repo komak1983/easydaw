@@ -7161,11 +7161,11 @@ public:
             for (;;) {
                 ahead_.set_ready(decks_.parts_ready(ahead_.part() != 0));
                 if (!ahead_.must_render(cycles_now())) break;
-                render_next();
+                render_next(true);
             }
         if (ahead_.may_spare(cycles_now())) {
             const uint32_t from = cycles_now();
-            if (decks_.work_ahead()) ahead_.spare_done(cycles_now() - from);
+            if (decks_.work_ahead(true)) ahead_.spare_done(cycles_now() - from);
         }
         ahead_.play(out);
         ahead_.audio_took(cycles_now() - began);
@@ -7198,11 +7198,16 @@ public:
             ahead_.end();
         }
     }
-    void render_next() {                       // one part of the next job
+    void render_next(bool audio_calls = false) {                       // one part of the next job
         const uint32_t from = cycles_now(), audio_from = ahead_.audio_spent();
-        render_job(ahead_.next(), ahead_.part());
+        const int part = ahead_.part();
+        const bool whole = part == Groove::kDrumPart && !audio_calls && ahead_.time_for_two();   // (the drums' two parts at once: less read again)
+        decks_.set_brief(!whole);
+        render_job(ahead_.next(), part);
         // its cost: without the audio() calls that came meanwhile (in the main context; none inside audio())
-        ahead_.part_done(cycles_now() - from - (ahead_.audio_spent() - audio_from));
+        const uint32_t cost = cycles_now() - from - (ahead_.audio_spent() - audio_from);
+        ahead_.part_done(whole ? cost / 2 : cost);
+        if (whole) ahead_.part_done(cost / 2);
     }
     static uint32_t cycles_now() {
 #ifdef __TMS320C6X__

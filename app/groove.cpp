@@ -4571,15 +4571,16 @@ void Groove::next_job() {
 // A track that ducks (POMPE) under drums not there yet (the drums' track open: simon's usual screen) is made as well, up to
 // where the drums come in (hold_tail): what is left waits for them (finish). Left whole until then (before), every
 // ducked track was computed a job at a time, as if it were open: 13 points on a song with three of them.
-bool Groove::work_ahead() {
+bool Groove::work_ahead(bool brief) {
     if (!chains_) return false;
     const bool drums_live = live_track_ == kDrums || touched_[kDrums] > 0;
     for (int begun = 1; begun >= 0; begun--)
         for (int k = 0; k < kTrackCount; k++) {
             const int t = mix_order_[k];
-            const uint32_t at = done_[t], end = at + 2 * kJobHalves;
-            if (at / kJobHalves % 2 != 0 || int32_t(at - playing_) <= 0 || int32_t(halves_ - end) < 0) continue;
-            if (t == live_track_ || touched_[t] > 0) continue;
+            // (two jobs at once; one alone for audio(), two could be longer than its block, then one more to be even again)
+            const uint32_t at = done_[t], jobs = brief || at / kJobHalves % 2 != 0 ? 1 : 2, end = at + jobs * kJobHalves;
+            if (int32_t(at - playing_) <= 0 || int32_t(halves_ - end) < 0) continue;
+            if (t == live_track_ || touched_[t] > 0 || (brief && t == kDrums)) continue;
             const bool ducks = t != kDrums && strip_now(t, kDuck) != 0;
             const uint32_t turn = ducks && !drums_live ? 0u : uint32_t(k) & 1u;   // (the drums are first: those under them just after)
             const bool first = (at / (2 * kJobHalves) & 1u) == turn;
@@ -4591,7 +4592,7 @@ bool Groove::work_ahead() {
             if (there && owed_[t] != at) look_from(owed_[t]), out_l_ = bus_l_, out_r_ = bus_r_, finish(t, at);   // (what waited for the drums first, in order)
             look_from(at);
             holding_ = !there;
-            compute(t, at, 2 * kJobFrames, bus_l_ + ring(at), bus_r_ + ring(at));
+            compute(t, at, jobs * kJobFrames, bus_l_ + ring(at), bus_r_ + ring(at));
             holding_ = false;
             cols_ = col_;
             return true;
@@ -4602,7 +4603,9 @@ bool Groove::work_ahead() {
 uint32_t Groove::parts_ready(bool begun) const {
     uint32_t ready = 0;
     const uint32_t at = begun ? playing_ : playing_ + kJobHalves;
-    for (int k = 0; chains_ && k < kTrackCount; k++) ready |= int32_t(owed_[mix_order_[k]] - at) > 0 ? 2u << k : 0u;
+    for (int k = 1; chains_ && k < kTrackCount; k++) ready |= int32_t(owed_[mix_order_[k]] - at) > 0 ? 4u << k : 0u;
+    const int32_t drums = int32_t(owed_[kDrums] - at);
+    if (chains_) ready |= (drums > 0 ? 1u << kDrumPart : 0u) | (drums >= int32_t(kJobHalves) ? 2u << kDrumPart : 0u);
     return ready;
 }
 
@@ -4656,7 +4659,7 @@ void Groove::mix_track(int t, float *left, float *right, uint32_t frames) {
     if (!chains_) { compute(t, playing_, frames, left, right); return; }
     if (int32_t(done_[t] - playing_) > 0) {            // (there; what waited for the drums is left)
         if (int32_t(owed_[t] - playing_) <= 0) out_l_ = bus_l_, out_r_ = bus_r_, finish(t, playing_ + kJobHalves);
-    } else compute(t, playing_, frames, bus_l_ + ring(playing_), bus_r_ + ring(playing_));
+    } else compute(t, playing_, brief_ && t == kDrums ? frames / 2 : frames, bus_l_ + ring(playing_), bus_r_ + ring(playing_));
 }
 
 // A track's frames from `at` on: whole, or in pieces when it has notes that start inside them (filed by start()): up to
@@ -4665,7 +4668,7 @@ void Groove::mix_track(int t, float *left, float *right, uint32_t frames) {
 void Groove::compute(int t, uint32_t at, uint32_t frames, float *left, float *right) {
     if (wear_any_) take_worn(t);
     const uint32_t base = chains_ ? ring(at) : 0;
-    const float beat = chains_ ? beats_[at / kJobHalves % (2 * kRingJobs)] : beat_block_;
+    const float beat = chains_ ? beats_[at / kJobHalves % (2 * kRingJobs)] + float(at % kJobHalves * kHalfFrames) * beat_step_ : beat_block_;
     out_l_ = left - base, out_r_ = right - base;
     const auto part = [&](uint32_t from, uint32_t n) {
         part_from_ = base + from, part_at_ = at + from / kHalfFrames;
@@ -5753,6 +5756,7 @@ void Groove::mix_stems(float *left, float *right, uint32_t from, uint32_t n) {
 
 void Groove::render(const enaga::clock::Tick *ticks, uint32_t tick_count, float *left, float *right,
                     uint32_t frames) {
+    // (brief_ as it is: the host tests cut it as audio() does)
     for (int part = 0; part < kRenderParts; part++) render_part(part, ticks, tick_count, left, right, frames);
 }
 
@@ -5763,15 +5767,19 @@ void Groove::render_part(int part, const enaga::clock::Tick *ticks, uint32_t tic
                          uint32_t frames) {
     const uint32_t from = cycles();
     if (part == 0) render_notes(ticks, tick_count, frames);
-    else if (part <= kTrackCount) {
-        const int t = mix_order_[part - 1];
+    else if (part == kDrumPart + 1) {                  // (what a brief first part left of them)
+        look_from(playing_);
+        if (chains_ && int32_t(done_[kDrums] - playing_ - kJobHalves) < 0)
+            compute(kDrums, done_[kDrums], (playing_ + kJobHalves - done_[kDrums]) * kHalfFrames, bus_l_ + ring(done_[kDrums]), bus_r_ + ring(done_[kDrums]));
+    } else if (part < kSendsPart) {
+        const int t = mix_order_[part == kDrumPart ? 0 : part - 2];
         look_from(playing_);
         if (t == kVoiceTrack[0] && !chains_) update_loops();
         if (t == kVoice && slowing_any_ && !chains_) slow_down();
         mix_track(t, left, right, frames);
     } else {
         look_from(playing_);
-        if (part == kTrackCount + 1) render_sends(left, right, frames);
+        if (part == kSendsPart) render_sends(left, right, frames);
         else render_master(left, right, frames);
     }
     cols_ = col_;

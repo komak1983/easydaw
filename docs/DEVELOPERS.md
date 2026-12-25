@@ -202,21 +202,24 @@ Clicks in 2 s with everything on: 0 at 83.6 % (its own load), 2 at 86 % (6 befor
 Two traps. A ring whose length isn't a power of 2 (six jobs) breaks when an unsigned position goes under 0: `halves_` starts at a
 whole number of rings. And compare loads on the same demo song: a mask bit the older copy doesn't know turns fewer effects on there.
 
-### Longer again: jobs of 256 frames, 6 blocks ahead (25 Dec 2026)
+### Longer again: jobs of 256 frames, 7 blocks ahead (25 Dec 2026)
 
 Simon settled what counts: does it click, and can the open track be played. The rest is a backing track, its delays aren't heard.
-So a job is 256 frames for every track, the open one and the master too, and the ring 6 of Enaga's blocks (8 ms). A background track
+So a job is 256 frames for every track, the open one and the master too, and the ring 7 of Enaga's blocks (9.3 ms). A background track
 computes two pairs of 512 in a row, still five jobs ahead (now 26.7 ms).
-- In the emulator, everything on: 89.0 -> 72.6 % (SAXO), 86.5 -> 70.2 % (CHOEUR); three real songs 55.5 -> 46.7, 55.7 -> 50.4, 34.0 -> 28.9 %.
-  With a busy wait added until the shorter jobs lose 360 blocks in 2 s, these lose 0 or 1.
-- The price: a pad of the open track 9.4 to 9.8 ms on average instead of 8.0 (7 to 12); MUTE, PLAY and knobs of the tracks behind
-  about 40 ms instead of 20; following an outside clock, the first step 38 ms late instead of 22.
+- In the emulator, everything on: 85.1 -> 72.7 % (SAXO), 88.2 -> 76.1 % (FLUTE), 86.9 -> 75.4 % (CORDES); three real songs 55.5 -> 48.7, 55.7 -> 50.8,
+  34.0 -> 28.0 %. A busy wait added: no block lost up to 87 % (2 s, everything on).
+- The price: a pad of the open track 9.8 ms on average instead of 8.0 (8 to 13); MUTE, PLAY and knobs of the tracks behind
+  about 40 ms instead of 20; following an outside clock, the first step 40 ms late instead of 22.
 - Each half counts. 512-frame packets behind and 128 in front: no gain, the open track's jobs still read the effects' code twice as
   often. One ring for everything, no lead: about the same load but more lost blocks and later pads.
 - A background voice whose FLOU isn't back from the chip is skipped, another track goes first (`ChipBlur::ready`): the busy wait
   took back most of the gain.
-- A job is filed whole, then has three blocks before it plays: less than its own length. What is due at each job (the open track,
-  the mix) must fit in that; the tracks behind don't count, they are computed in the time left.
+- The ring must be a job longer than it looks: a job is filed whole, and only then computed. With 6 blocks it had 3 to be ready, less than
+  its own 4: 3 to 7 blocks lost in 2 s at 77 % with everything on, VARIATION included. With 7, none up to 87 %.
+- When a slow frame holds the main context, `audio()` computes alone, a part a time, and no part may outlast its block. A whole job of the
+  drums does (1.03 to 1.08 block): 23 blocks lost in 2 s with 16 ms more a frame. They are cut in two then (`Groove::set_brief`), and only then,
+  whole they read the cache once; a track ahead is one job there, not two: 2 lost.
 - What is counted in jobs (a fade, a time out, "every fourth job") has to be written in frames. And the tests that counted in jobs of
   128 failed without a fault in the app: they now follow any length. Give the engine the clock as the job's first block found it
   (`set_clock_view`), as the app does, or a loop joined seems early by the job's length.
@@ -224,14 +227,14 @@ computes two pairs of 512 in a row, still five jobs ahead (now 26.7 ms).
 ### In time with other machines (`app/lead.hpp`)
 
 Enaga sends MIDI clock and SYNC pulses at the block where its clock reaches the tick, before the sound of that tick is even
-computed. Measured in the emulator, from the byte or the pulse to the sample at the output: 16.0 ms with a lead of three jobs of 128 frames (37.3 with five of 256); and
+computed. Measured in the emulator, from the byte or the pulse to the sample at the output: 16.0 ms with a lead of three jobs of 128 frames (38.7 with five of 256); and
 following MIDI or SYNC, the sound 17 to 19 ms behind the master. Any app that computes ahead has this, and even one that doesn't has
 one block (1.33 ms). Nothing in Enaga delays its clock, but nothing says the app must follow its ticks:
-- the steps follow `Lead`, a clock 28 blocks ahead of Enaga's. With CLOCK SRC on INT, PLAY starts `Lead`, and `clock::start()` is called
-  28 blocks later (main context, as Enaga asks): START, the first F8 and the first pulse leave with the first step's sound;
+- the steps follow `Lead`, a clock 29 blocks ahead of Enaga's. With CLOCK SRC on INT, PLAY starts `Lead`, and `clock::start()` is called
+  29 blocks later (main context, as Enaga asks): START, the first F8 and the first pulse leave with the first step's sound;
 - after that `Lead` is only sped up or slowed down (8 % for a tick of error) to stay where it should be against
   `clock::state()`: no tick lost or doubled, and the jitter of an outside clock is smoothed;
-- followed, the first step can't be known in advance: 38 ms late, made up within the first 16th or so (up to 45 % faster while it is far);
+- followed, the first step can't be known in advance: 40 ms late, made up within the first 16th or so (up to 45 % faster while it is far);
 - the app reads `song_clock_.state()` and `.running()`, never `enaga::clock`'s: its positions match what it sequences.
 
 Result: 0.0 ms (SYNC) and -0.3 (the end of the MIDI byte) sending, within 2 ms following, 1 ms of random jitter on the master

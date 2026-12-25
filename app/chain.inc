@@ -513,7 +513,7 @@
                 clear_shelf();
                 deck_ok_[0] = deck_ok_[1] = false;
             }
-            if (!chain_unsaved_ && !orders_due_ && !ready_on_ && !shelf_waits() && !keeper_.pending() && go_slot_ < 0) clean_copies();
+            if (!chain_unsaved_ && !orders_due_ && !ready_on_ && !shelf_waits() && !keeper_.pending() && go_slot_ < 0 && quiet_from_ == 0) clean_copies();
             if (on_chain()) morceau_seen(), look_passage(), look_lanes();
         } else {
             shelf_failed_ = false;

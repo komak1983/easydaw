@@ -6168,7 +6168,7 @@ public:
         if (delta > 0) { for (int i = 12; i > 0; i--) if (kHalves[i] > now) to = kHalves[i]; }
         if (delta < 0) { for (int i = least; i < 13; i++) if (kHalves[i] < now) to = kHalves[i]; }
         if (to != now) {
-            if (on_line()) groove_.set_track_halves(track_, to), clear_touches();
+            if (on_line()) groove_.set_track_halves(track_, to, [](void *app) { static_cast<EasyDaw *>(app)->render_pending(); }, this), clear_touches();
             else groove_.set_auto_halves(to);
             auto_look_ = auto_part_ = 0;
             for (int8_t &m : auto_seen_) m = 0;

@@ -1756,7 +1756,8 @@ public:
     };
     bool own_loop(int t) const { return (own_loops_ >> t) & 1u; }
     int track_halves(int t) const { return rounds_.halves[t]; }
-    void set_track_halves(int t, int halves);          // 0 (the block) to kAutoHalves
+    // 0 (the block) to kAutoHalves. rest: called now and then while the blocks' are taken (a track with many: 80 ms otherwise).
+    void set_track_halves(int t, int halves, void (*rest)(void *) = nullptr, void *of = nullptr);
     int loop_steps(int t) const { return own_loop(t) ? rounds_.halves[t] * kHalf : song_steps(); }
     int loop_step(int t) const {                       // -1 stopped
         if (!own_loop(t) || master_head_ < 0) return int(master_head_);

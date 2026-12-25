@@ -631,6 +631,21 @@ void every_check(Checks &t) {
         t.check("a moved note keeps its length and force", g.move_note(kPiano, 2, 4, 1, -1) && !g.note_on(kPiano, 2, 4, 1) && g.note_on(kPiano, 2, 4, 0) &&
                 g.note_movement(kPiano, 2, kLength, 4, 0) == 3 && g.step_force(kPiano, 2, 4, 0) == 50);
         t.check("and back up again", g.move_note(kPiano, 2, 4, 0, 2) && g.note_movement(kPiano, 2, kLength, 4, 2) == 3 && g.movement(kPiano, 2, kLength, 4) == kNoMovement);
+        // The bass and KEY by pages: one note a step of a line, its octave in its HAUTEUR.
+        for (int tr : {int(kBass), int(kVoice2)}) {
+            for (int r = 0; r < kRows; r++) for (int st = 0; st < kSteps; st++) g.set_step(tr, r, st, false), g.clear_movement(tr, r, kPitch, st);
+            g.set_step(tr, 1, 4, true), g.mark_octave(tr, 1, 4, 1);
+            t.check("a note kept with its octave is on that page", g.shown_on(tr, 1, 4, 1) && !g.shown_on(tr, 1, 4, 0) && g.shown_note(tr, 1, kPitch, 4, 1) == kNoMovement);
+            g.record_shown(tr, 1, kPitch, 4, 1, 3), g.record_shown(tr, 1, kLength, 4, 1, 3);
+            t.check("its own pitch over its page", g.movement(tr, 1, kPitch, 4) == 15 && g.shown_note(tr, 1, kPitch, 4, 1) == 3);
+            t.check("moved by octaves, 2 at most", g.move_shown(tr, 1, 4, 1, -2) && g.movement(tr, 1, kPitch, 4) == -9 && !g.move_shown(tr, 1, 4, 0, -2) && g.movement(tr, 1, kLength, 4) == 3);
+            g.set_shown(tr, 1, 4, 2, true);
+            t.check("one put on another page takes its place", g.shown_pages(tr, 1, 4) == 16u && g.movement(tr, 1, kPitch, 4) == 24 && g.movement(tr, 1, kLength, 4) == kNoMovement);
+            g.set_shown(tr, 1, 4, 0, false);
+            const bool kept = g.step(tr, 1, 4);
+            g.set_shown(tr, 1, 4, 2, false);
+            t.check("taken off from its page only", kept && !g.step(tr, 1, 4));
+        }
 
         // Recorded live on a step still to come: that octave alone is left out once, the others of its line play.
         double heard[2] = {0.0, 0.0};

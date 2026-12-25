@@ -1572,6 +1572,17 @@ public:
     void record_note(int track, int row, int p, int step, int page, int value);   // (kNoMovement: cleared)
     // A note an octave (or more) up or down, as it is; false with nothing changed: no note, no page there, or one there already.
     bool move_note(int track, int row, int step, int page, int by);
+    // The same as the screen has them (app.cpp), the bass and KEY too (simon, 26 Dec: "les octaves s'enregistrent même si l'instrument est
+    // mono"): one note a step of a line there, its octave in its HAUTEUR as ever (12 a page), so a page is only a way of looking. A note's
+    // HAUTEUR is then what is left over its page's (kAnyPage: whole). The sound reads the ones above, never these.
+    bool by_pages(int track) const { return paged(track) || kind(track) == kBass || track == kVoice2; }
+    uint32_t shown_pages(int track, int row, int step) const;
+    bool shown_on(int track, int row, int step, int page) const { return (shown_pages(track, row, step) >> (page + kPageMax)) & 1u; }
+    void set_shown(int track, int row, int step, int page, bool on);   // (on, a note of another page there: replaced)
+    int shown_note(int track, int row, int p, int step, int page) const;
+    void record_shown(int track, int row, int p, int step, int page, int value);
+    bool move_shown(int track, int row, int step, int page, int by);
+    bool can_shift(int track, int row, int step, int octaves) const;   // the note there, within what a step keeps
     void clear_pages(int track, int row) {
         if (melodic_slot(track) >= 0) __builtin_memset(const_cast<int8_t *>(&pat_->page_mv_[page_slot(track)][row][0][0]), kNoMovement, kPageLanes * kMaxSteps);
     }
@@ -2409,6 +2420,7 @@ private:
     // ARPEGE: the rows to play (a single note: with two above it), one after the other; false when it is off.
     void start_arp(int track, const bool *rows, int step, float velocity);
     int value(int track, int row, int p, int step, int page = kAnyPage) const;
+    int whole_pitch(int track, int row, int step) const;   // the bass, KEY: a note's own, its octave in it (0: none)
     int own_value(int track, int row, int p, int step, int page = kAnyPage) const;   // without the song's DUREE
     // An amount (FORCE, the sends, the effects) as 0 to 1; or as 0 to 10, as the effects counted before (1 at least
     // if on): ROULE's hits, ARPEGE's speed, BEGAIE's cuts.

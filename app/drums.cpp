@@ -86,7 +86,7 @@ constexpr int L = ENAGA_SVF_LOW, B = ENAGA_SVF_BAND, H = ENAGA_SVF_HIGH;
 
 const Recipe kRecipes[kDrumKits][kSoundCount] = {
     {   // BATTERIE: a real kit, played (skins with their partials, the beater, the snare's wires, cymbals' hiss)
-        body(58, 95, 0.018f, 0.26f, 1.0f).partial(1.59f, 0.12f).knock(0.35f).noise_(0.006f, 0.25f).filter(L, 3000),      // BOUM
+        body(57, 230, 0.007f, 0.13f, 1.0f).partial(1.59f, 0.12f).knock(0.35f).noise_(0.006f, 0.25f).filter(L, 3000),  // BOUM
         body(185, 40, 0.012f, 0.075f, 0.55f).partial(1.6f, 0.3f).knock(0.2f)
             .noise_(0.11f, 0.6f).filter(B, 4200, 0.8f).high(900),                                                         // TCHAK: skin and wires together
         body(1700, 0, 0.01f, 0.012f, 0.3f).knock(0.4f).noise_(0.025f, 0.9f).filter(B, 2600, 2.5f).high(1200),            // DOIGTS: a finger snap
@@ -96,7 +96,7 @@ const Recipe kRecipes[kDrumKits][kSoundCount] = {
             .modes(156, 1.35f, 1.67f, 0.12f, 0.22f),                                                                     // DOUM: the skin's modes
         body(165, 45, 0.03f, 0.18f, 0.8f).partial(1.59f, 0.2f).knock(0.15f).noise_(0.015f, 0.12f).filter(L, 3000)
             .modes(262, 1.35f, 1.67f, 0.1f, 0.2f),                                                                       // TOM: the skin's modes
-        body(560, 140, 0.003f, 0.035f, 0.5f).partial(2.4f, 0.6f).noise_(0.01f, 0.35f).filter(B, 3000, 1.0f),            // TOC
+        body(366, 80, 0.003f, 0.012f, 0.35f).partial(2.4f, 0.5f).knock(0.4f).noise_(0.013f, 0.7f).filter(L, 7000, 0.5f).high(400).modes(1090, 1.77f, 3.2f, 0.012f, 0.5f),  // TOC
     },
     {   // TECHNO: the dance floor's machine, dry and punchy, driven
         body(50, 280, 0.022f, 0.42f, 1.0f).knock(0.6f).noise_(0.002f, 0.4f).filter(L, 6000),                             // BOUM
@@ -129,10 +129,10 @@ const Recipe kRecipes[kDrumKits][kSoundCount] = {
         body(455, 0, 0.004f, 0.015f, 0.6f).partial(3.7f, 0.8f).noise_(0.004f, 0.3f).filter(H, 2000),                     // RIM
     },
     {   // PERCUS: hand drums (a skin's partials, a quick drop, the slap) and little percussion
-        body(75, 60, 0.012f, 0.25f, 1.0f).partial(1.59f, 0.35f).noise_(0.015f, 0.35f).filter(L, 2500),                    // DJEMBE: low
+        body(72, 60, 0.012f, 0.115f, 1.0f).partial(1.59f, 0.35f).noise_(0.015f, 0.35f).filter(L, 2500),  // DJEMBE: low
         body(290, 90, 0.006f, 0.09f, 0.7f).partial(1.59f, 0.4f).knock(0.3f).noise_(0.03f, 0.5f).filter(B, 2500, 1.2f),  // DJEM MAIN: slapped by hand
-        none().noise_(0.05f, 0.55f).filter(H, 6000).swell(0.025f).again(2, 0.11f),                                       // SHAKER: shaken, not hit
-        body(2500, 300, 0.002f, 0.006f, 0.15f).knock(0.25f).modes(2500, 2.76f, 5.4f, 0.07f, 0.75f),                     // CLAVES: a wooden bar
+        none().noise_(0.017f, 0.72f).filter(H, 4200, 0.6f).swell(0.022f).again(2, 0.11f),  // SHAKER: shaken, not hit
+        body(2300, 200, 0.002f, 0.006f, 0.25f).knock(0.25f).noise_(0.004f, 0.2f).filter(B, 3500, 0.7f).modes(2300, 2.76f, 0.0f, 0.013f, 0.9f),  // CLAVES: a wooden bar
         body(300, 60, 0.01f, 0.03f, 0.35f).knock(0.3f).metal(2900, 0.15f, 0.15f, 0.55f).filter(B, 7500, 1.5f).high(4000),  // TAMBOURI: jingles
         body(150, 40, 0.01f, 0.22f, 0.85f).partial(1.59f, 0.3f).noise_(0.01f, 0.3f).filter(B, 1500, 1.0f)
             .modes(240, 1.35f, 1.67f, 0.1f, 0.2f),                                                                       // CONGA: lower
@@ -165,7 +165,7 @@ constexpr float kTrim[kDrumKits][kSoundCount] = {
     {1.00f, 0.53f, 1.00f, 1.00f, 0.63f, 1.00f, 1.00f, 1.00f},
     {2.24f, 1.00f, 1.41f, 2.24f, 1.00f, 1.68f, 1.78f, 1.26f},
     {1.00f, 1.00f, 1.00f, 2.11f, 1.00f, 1.00f, 1.00f, 1.00f},
-    {1.00f, 1.00f, 0.71f, 0.47f, 0.40f, 1.00f, 1.00f, 0.56f},
+    {1.00f, 1.00f, 0.71f, 0.75f, 0.40f, 1.00f, 1.00f, 0.56f},
     {1.00f, 1.00f, 1.00f, 1.68f, 1.00f, 1.00f, 1.26f, 1.00f},
 };
 

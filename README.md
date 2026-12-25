@@ -67,8 +67,12 @@ A recorded sound can be stretched or transposed, each without changing the other
 
 ## Installing
 
+**Without Enaga on the SmplTrek yet**: on the [Releases](https://github.com/komak1983/easydaw/releases) page, download **easydaw-enaga-carte-sd.zip**. It holds [Enaga](https://github.com/seawaffle/enaga) (by seawaffle, MIT licence), EasyDAW and `READ-ME.txt`, which explains how to install them and how to go back to Sonicware's firmware. For the SmplTrek only.
+
+**With Enaga already installed**:
+
 1. On the [Releases](https://github.com/komak1983/easydaw/releases) page, download **easydaw-carte-sd.zip** (under "Assets") and unzip it.
-2. Copy the `ENAGA` folder to the root of the SmplTrek's SD card (if it is already there, agree to merge).
+2. Copy the `ENAGA` folder to the root of the SmplTrek's SD card (if it is already there, agree to merge). **When updating**: first copy the card's `ENAGA/DATA/EASYDAW` folder to the computer. A song saved with 2.1 no longer opens in an older version.
 3. On the unit (with Enaga 1.0 or later), choose **EASYDAW** in the menu.
 4. On the very first start, choose the language: `◀` **FRANCAIS** or `▶` **ENGLISH**. It is kept on the card; to change it later, turn `VALUE` in the manual (hold `F3`).
    The app was translated into English by **Robert Taylor** ([the fork](https://github.com/robthecunninglinguist-web/easydaw-en)). Thank you!
@@ -141,7 +145,7 @@ Everything we learned writing EasyDAW is on **one page: [docs/DEVELOPERS.md](doc
 - **TI's free compiler (cl6x)** for the audio loops: half the processor load, and GitHub downloads it on its own. [How to](docs/DEVELOPERS.md#loops-give-the-hot-ones-to-tis-compiler).
 - **Two chains**: the open track is computed at the last moment (responsive pads), the others ahead, in free time: [how](docs/DEVELOPERS.md#two-chains-the-track-played-by-hand-live-the-others-well-ahead).
 - **Computing the sound 7 blocks ahead** (9.3 ms) to absorb the peaks: [the buffer](docs/DEVELOPERS.md#absorbing-the-peaks-left-compute-the-sound-a-little-ahead-appaheadhpp).
-- **Drums, voices and basses at 24 kHz**: [half the work](docs/DEVELOPERS.md#half-the-rate-where-the-ear-allows-24-khz).
+- **Drums, voices, basses and several winds at 24 kHz**, their highs made again afterwards: [half the work](docs/DEVELOPERS.md#half-the-rate-where-the-ear-allows-24-khz).
 - **The two small processors (PRUs)**: running effects on them, and what to know first: [the two chips](docs/DEVELOPERS.md#the-two-chips-effects-on-the-prus).
 - **A GCC compiler fault** that shifts a write, and the safeguard in the build: [the address bumped twice](docs/DEVELOPERS.md#a-compiler-fault-to-look-for-an-address-bumped-twice).
 - **Encoders**: what Enaga really sends, and an acceleration that feels right: [the method](docs/DEVELOPERS.md#encoders-one-detent-an-event-accelerate-by-the-time-between-detents).

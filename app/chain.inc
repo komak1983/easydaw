@@ -267,7 +267,17 @@
         set_down(*desk_[deck_at()]);
         deck_ok_[deck_at()] = true;
         decks_.put_on_air(to);
+#ifdef __EMSCRIPTEN__
+        // In a web page audio() has no interrupt of its own, and ms() stands still here: its blocks are run by hand (silent).
+        for (int k = 0; k < 256 && decks_.on_air() != to; k++) {
+            const float in[2 * kHalfFrames] = {};
+            float out[2 * kHalfFrames];
+            audio(in, out, kHalfFrames);
+            render_pending(), decks_.rinse_some();
+        }
+#else
         for (const uint32_t from = enaga::ms(); decks_.on_air() != to && enaga::ms() - from < 200;) render_pending(), decks_.rinse_some();
+#endif
         take_up(to);
         enaga::clock::set_tempo(clock_tempo());
         forget_history();

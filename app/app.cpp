@@ -3114,7 +3114,11 @@ public:
                 for (; e[i] && i < 15; i++) n[i] = e[i];
                 n[i] = 0;
             }
-            if (text_length(n) > 6) n[6] = 0;
+            const int whole = text_length(n);
+            if (whole > 6 && !(shown && whole <= 8 && n[whole - 2] == ' ' && n[whole - 1] == 'T')) {
+                if (n[whole - 2] == ' ' && n[whole - 1] == 'T') n[4] = ' ', n[5] = 'T';   // a triplet keeps its T, the word shorter: NOIR T, CROC T, DOUB T (simon)
+                n[6] = 0;
+            }
             if (!shown) say(canvas, x0 + (x0 && text_length(n) > 5 ? 26 : 28), y0 + 11, n, ink);   // (6 letters: clear of the frame)
             if (!shown && !three && (pic == kPicWave || pic == kPicSync)) draw_wave_icon(canvas, pic, x0 + 37, y0 + 1, ink, picture_values(bank, k, pic));
             else if (!shown && !three) picture_icon(canvas, from == k ? pic : kNoPicture, x0 + 37, y0 + 1, ink);

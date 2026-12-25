@@ -2912,6 +2912,47 @@ bool Groove::move_note(int track, int row, int step, int page, int by) {
     return true;
 }
 
+int Groove::whole_pitch(int track, int row, int step) const {
+    const int m = pitch_movement(track, row, step);
+    return m == kNoMovement ? 0 : is_octave_mark_v28(m) ? 12 * (m - kOctaveMarkV28) : pitch_plain(m);
+}
+uint32_t Groove::shown_pages(int track, int row, int step) const {
+    if (paged(track) || !by_pages(track) || !this->step(track, row, step)) return note_pages(track, row, step);
+    const int page = whole_pitch(track, row, step) / 12;   // (within an octave of the line's own note: its page)
+    return 1u << ((page < -kPageMax ? -kPageMax : page > kPageMax ? kPageMax : page) + kPageMax);
+}
+int Groove::shown_note(int track, int row, int p, int step, int page) const {
+    if (p != kPitch || page == kAnyPage || paged(track) || !by_pages(track)) return note_movement(track, row, p, step, page);
+    const int own = this->step(track, row, step) ? whole_pitch(track, row, step) - 12 * page : 0;
+    return own == 0 || own < kParamMin[kPitch] || own > kParamMax[kPitch] ? kNoMovement : own;
+}
+void Groove::record_shown(int track, int row, int p, int step, int page, int value) {
+    if (p != kPitch || page == kAnyPage || paged(track) || !by_pages(track)) { record_note(track, row, p, step, page, value); return; }
+    const int whole = (value == kNoMovement ? 0 : value) + 12 * page;
+    record_note(track, row, kPitch, step, 0, whole == 0 ? kNoMovement : whole);
+}
+void Groove::set_shown(int track, int row, int step, int page, bool on) {
+    if (paged(track) || !by_pages(track)) { set_note(track, row, step, page, on); return; }
+    const bool was = this->step(track, row, step);
+    if (!on) { if (was && shown_on(track, row, step, page)) set_step(track, row, step, false); return; }
+    if (was && shown_on(track, row, step, page)) return;
+    set_step(track, row, step, true);
+    if (was) record_note(track, row, kLength, step, 0, kNoMovement), record_note(track, row, kVelocity, step, 0, kNoMovement);
+    if (!shown_on(track, row, step, page) || was) record_shown(track, row, kPitch, step, page, kNoMovement);
+}
+bool Groove::can_shift(int track, int row, int step, int octaves) const {
+    if (paged(track) || !by_pages(track)) return true;
+    const int to = whole_pitch(track, row, step) + 12 * octaves;
+    return to >= kParamMin[kPitch] && to <= kParamMax[kPitch];
+}
+bool Groove::move_shown(int track, int row, int step, int page, int by) {
+    if (paged(track) || !by_pages(track)) return move_note(track, row, step, page, by);
+    if (!shown_on(track, row, step, page) || !can_shift(track, row, step, by)) return false;
+    const int own = shown_note(track, row, kPitch, step, page);
+    record_shown(track, row, kPitch, step, page + by, own);
+    return true;
+}
+
 void Groove::hit(int track, int row, int velocity) {
     request_shift_[track][row] = 0;
     request_velocity_[track][row] = uint8_t(velocity);

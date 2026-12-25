@@ -585,10 +585,16 @@ and a detent goes through 4 phases: in the emulator, 20 detents at 10 ms read 20
 **Under load it is much worse, so EasyDAW reads the pins itself.** A pass of the main loop that computes sound lasts
 several blocks: with everything on, 16 detents at 7 ms read 7 to 9 (emulator), and the gaps between those left look
 like a slow hand, so the acceleration fails. `audio()` runs every 1.33 ms whatever the load: it reads the two GPIO
-input registers (`read_contacts`, the pins of `hal/encoders.c`), follows each knob's four positions (`Contacts`: one may
-go by unseen, the way last taken tells which) and files the detents with their time (`Detents`) for `update()`. Same
-test: 16 of 16 down to 5 ms. `on_encoder` then only serves a knob whose pins haven't moved (Enaga's remote control).
-Detents filed while `update()` wasn't called (Enaga's menu open) are dropped.
+input registers (`read_contacts`, the pins of `hal/encoders.c`), follows each knob's four positions (`Contacts`) and
+files the detents with their time (`Detents`) for `update()`. Same test: 16 of 16 down to 5 ms. `on_encoder` then only
+serves a knob whose pins haven't moved (Enaga's remote control). Detents filed while `update()` wasn't called (Enaga's
+menu open) are dropped.
+
+**The contacts bounce, some knobs' far more than others'.** Recorded on the unit by a small app reading the pins
+every 0.4 us (December 2026): in 7 s of turning, A's contacts changed 400 to 700 times, B's, C's and D's 6,000 to 13,000. Adding
+up quarters of a detent, one bounce puts out the detents after it: about 70 of 1,200 came in backwards on those three. `Contacts`
+starts each detent afresh at rest and reads its way on the two sides of the middle (both contacts low): about 7 of 1,200 on the same
+signals, 6 % more detents found, still one reading every 1.33 ms. Reading more often without a filter is worse (up to 163 for 231).
 
 - **The first detent of a turn always moves by 1.** A careful touch never jumps.
 - **The step follows the pace**, the time between detents smoothed over the last few (`pace = (2 * pace + gap) / 3`):

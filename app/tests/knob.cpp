@@ -1,6 +1,7 @@
 // The knobs' hand, on simon's own gestures (the unit's journal, 22 Dec): python3 -B <sdk>/tools/host_test.py app knob
 #include <enaga/testing.hpp>
 
+#include <cstdio>
 #include <initializer_list>
 
 #include "../knob.hpp"
@@ -33,7 +34,7 @@ struct Hand {
 };
 
 // Detents counted by Contacts from pins read every 1.33 ms: `per` ms a detent, `rest` of it at rest (both pins high).
-int counted(int detents, double per, double rest, double from) {
+int counted(int detents, double per, double rest, double from, int *wrong = nullptr) {
     static constexpr int kOn[4] = {3, 2, 0, 1}, kBack[4] = {3, 1, 0, 2};
     const int n = detents < 0 ? -detents : detents;
     Contacts c;
@@ -45,9 +46,44 @@ int counted(int detents, double per, double rest, double from) {
             place = in < rest / 2 || in >= 1.0 - rest / 2 ? 0 : 1 + int((in - rest / 2) / step);
             if (place > 3) place = 3;
         }
-        sum += c.read(uint32_t(detents < 0 ? kBack[place] : kOn[place]));
+        const int d = c.read(uint32_t(detents < 0 ? kBack[place] : kOn[place]));
+        if (wrong && d * detents < 0) ++*wrong;
+        sum += d;
     }
     return sum;
+}
+
+// simon's B turned for 7 s to the right, then to the left (the unit, 25 Dec 2026): the contacts as a reading every
+// 1.33 ms sees them, at each change. They bounce: a detent rarely shows its four positions in order.
+constexpr char kRightB[] =
+    "32031320313201323032032021323013201320313232323232313201320320132320320320132013203201323013203212320320132132"
+    "03203201320323203132013201320132013201320132013201320132013201320132013201320120132320132013201320132013203201"
+    "23012013201320132303203201320120132013232013201320132032013201320132013201320132013201320120132013201320132032"
+    "03132013201320132032013201201320132032013201320132013201320132013203132013201320132013201320232031320232032032"
+    "01320132013201320320132032320132013232013201232321212320320321321320132013201320132323203203201320132323201231"
+    "23231203203213203201320132032320320132012013201320132032320120132013201320132013232013201320320320132032032132"
+    "132301230132012013201323201320132013203120132";
+constexpr char kLeftB[] =
+    "23102310231031323123103231302310231231031323123231231031013123130231023103120231023130313102313123131031302310"
+    "31231303102313031023130231031012312312310231231023103131031031031031312313030310310312310123130231323102312131"
+    "02313031031231231231023130310310310231031023103102310231023103131313231231312313123130231031231023231310231310"
+    "31023231023132313131031302323132310231231031310310231231023102310310313102310231232313031031231032310231023132"
+    "31303131013103102310312313231302310310310131323102313023130231231031013103132310231231323123102310312313031310"
+    "23123123103130310310131013102310313023103131313123102310231031023103131023102313123102310313012313131031231023"
+    "10313103103131023102313231302310231031313103103102310232310231031031031310231023103103103131310312312313101310"
+    "31323102310231023130231302313231303130310123130231023102310313131310231023130231023103231231303131023101231323"
+    "12023102312031031323102310123130312310231213101313012310231202313231202310231023102310310231012310231031023102"
+    "310123";
+
+struct Counts { int right = 0, left = 0; };
+Counts played(const char *phases) {
+    Contacts c;
+    Counts n;
+    for (; *phases; phases++) {
+        const int d = c.read(uint32_t(*phases - '0'));
+        n.right += d > 0, n.left += d < 0;
+    }
+    return n;
 }
 
 }  // namespace
@@ -71,6 +107,26 @@ int main() {
         t.check("contacts: trembling half way counts one", sum == 1);
         for (uint32_t p : {1u, 0u, 2u, 3u}) sum += c.read(p);
         t.check("contacts: and back", sum == 0);
+    }
+    {   // Real, bouncing contacts (counted by quarters before: 12 and 26 detents the wrong way).
+        const Counts right = played(kRightB), left = played(kLeftB);
+        std::printf("  B to the right: %d, %d the wrong way; to the left: %d, %d the wrong way\n", right.right, right.left, left.left, left.right);
+        t.check("contacts: bouncing, to the right", right.right > 165 && right.left <= 2);
+        t.check("contacts: bouncing, to the left", left.left > 215 && left.right <= 4);
+    }
+    {   // A knob that snaps from one rest to the next in 3 to 6 ms: none the wrong way, all of them from 4 ms.
+        int most = 0;
+        bool all = true;
+        for (int i = 0; i < 40; i++)
+            for (double snap : {3.0, 4.0, 6.0})
+                for (int n : {16, -16}) {
+                    int wrong = 0;
+                    const int seen = counted(n, 41.3, 1.0 - snap / 41.3, i / 30.0, &wrong);
+                    most = wrong > most ? wrong : most;
+                    if (snap > 3.9) all = all && seen == n;
+                }
+        std::printf("  a quick snap: %d the wrong way at most, of 16\n", most);
+        t.check("contacts: a quick snap keeps its way", most == 0 && all);
     }
     {   // The queue: in order, nothing twice, full = the newest left out.
         Detents d;

@@ -83,32 +83,45 @@ private:
 
 // The knob's two contacts, read by the app itself in audio() (every 1.33 ms, however busy the main context is) and
 // counted a detent at a time. Enaga reads them once a main-loop pass: under a loaded song a pass lasts several blocks,
-// and detents go by unseen even at a medium pace. Here the four positions of a detent are followed, so one of them
-// may go by between two readings: the way last taken tells which.
+// and detents go by unseen even at a medium pace.
+// The contacts bounce, for longer than a reading on simon's B, C and D (recorded on the unit, 25 Dec 2026): so a
+// detent is what is seen around its middle (both contacts low), never a sum of quarters, which a bounce puts out for the
+// detents after it; and a way only guessed (a position gone by unseen) is never taken for one seen.
 class Contacts {
 public:
-    // The contacts now (bit 0, bit 1; 3 at rest, as Enaga's encoders.c). Returns -1, 0 or +1 detent.
+    // The contacts now (bit 0, bit 1; 3 at rest, as Enaga's encoders.c). +: 3, 2, 0, 1, 3... Returns -1, 0 or +1 detent.
     int read(uint32_t phase) {
-        static constexpr uint8_t kPlace[4] = {2, 3, 1, 0};   // +: 3, 2, 0, 1, 3...
-        const int place = kPlace[phase & 3];
-        const int step = (place - place_) & 3;
-        if (!known_) { known_ = true, place_ = place; at_ = place > 2 ? place - 4 : place; done_ = place == 2; return 0; }
-        if (!step) return 0;
-        place_ = place;
-        const int move = step == 1 ? 1 : step == 3 ? -1 : 2 * way_;
-        if (step != 2) way_ = move;
-        at_ += move;                            // quarters of a detent since the last rest
+        const int now = int(phase & 3), was = was_;
+        if (!known_) { known_ = true, was_ = now, done_ = now != 3; return 0; }
+        if (now == was) return 0;
+        was_ = now;
         int out = 0;
-        if (at_ >= 4) { if (!done_) out = 1; at_ -= 4, done_ = false; }   // (a rest passed, seen or not)
-        else if (at_ <= -4) { if (!done_) out = -1; at_ += 4, done_ = false; }
-        if (at_ == 0) done_ = false;            // (come back to the same rest too)
-        else if (!done_ && !out && (at_ >= 2 || at_ <= -2)) done_ = true, out = at_ > 0 ? 1 : -1;   // half way: the detent counts
+        if (now == 3) {                                // at rest: the next detent starts afresh
+            if (!done_) out = unsure_ ? way_ : across_;   // (the middle alone was seen: the way last taken)
+            unsure_ = done_ = false, across_ = 0;
+        } else if (now == 0) {                         // the middle: it came by one side, or straight from the rest
+            across_ = 0;
+            if (done_) return 0;
+            if (was == 3) unsure_ = true;
+            else out = was == 2 ? 1 : -1;
+        } else {
+            const int side = now == 2 ? 1 : -1;        // (a detent to the right goes in by 2 and out by 1)
+            if (was == 0) {                            // out of the middle: it tells the way, if coming in didn't
+                if (unsure_ && !done_) out = -side;
+            } else if (was != 3) {                     // from one side to the other: by the rest or by the middle, unseen
+                if (done_) done_ = false, across_ = 0;
+                else if (side != way_) out = way_;
+                else across_ = -side;                  // (the way back, if the rest comes next)
+            }
+        }
+        if (out) way_ = out, done_ = now != 3, across_ = 0;
         return out;
     }
 
 private:
-    int place_ = 0, at_ = 0, way_ = 1;
-    bool known_ = false, done_ = false;
+    int was_ = 3, way_ = 1;
+    int across_ = 0;             // gone from side to side against the way last taken: that way's detent, if nothing else follows
+    bool known_ = false, done_ = false, unsure_ = false;   // done_: this detent is counted
 };
 
 // The detents seen in audio(), with their time, until the main context takes them. One writer, one reader.

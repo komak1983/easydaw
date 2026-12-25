@@ -1755,6 +1755,11 @@ public:
         autos_.stale = 1;
         if (step >= 0 && step < kMaxSteps) set_moved(pat_->master_movement_[p][step], kColMaster + p, step, clamp_master(p, v));
     }
+    void clear_master_movement(int p, int step) {      // one step's
+        if (autos_.halves) { record_auto(p, step, kNoMovement); return; }
+        autos_.stale = 1;
+        if (step >= 0 && step < kMaxSteps) set_moved(pat_->master_movement_[p][step], kColMaster + p, step, int8_t(kNoMovement));
+    }
     void clear_master_movements(int p) {
         if (autos_.halves) { clear_auto(p); return; }
         autos_.stale = 1;

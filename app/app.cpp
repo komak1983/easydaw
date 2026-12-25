@@ -6197,7 +6197,8 @@ public:
             base_knob_ = encoder, base_owner_ = assign_owner(), base_until_ = now_ + 2000;   // (the help band: it can be changed)
             return;
         }
-        if (encoder == 4 && (song_owner() || autos_shown())) set_amplitude(amplitude_ + 5 * delta);   // VALUE: the line's volume; here, how much everything moves
+        if (encoder == 4 && autos_shown() && autos_ == 2) autos_draw_turn(delta);   // (a line opened: the curve chosen)
+        else if (encoder == 4 && (song_owner() || autos_shown())) set_amplitude(amplitude_ + 5 * delta);   // VALUE: the line's volume; here, how much everything moves
         else if (encoder == 4) mix_turn(kMixVolume, delta);   // the track's
     }
     // AMPLITUDE AUTO (simon, 24 Dec), VALUE on GLOBAL's line: how far all the automations move, GLOBAL's and the tracks', around
@@ -6787,7 +6788,7 @@ public:
             *out = {kOne[base_knob_], kTwo[base_knob_]}, *held = true;
             return true;
         }
-        if (autos_shown()) *out = autos_ == 1 ? Band{"^_:LIGNE {}:BOUCLE", "OK:SES REGLAGES CLR"} : Band{"^_:REGLAGE {}:BOUCLE", "CLR:L'ENLEVE OK:SORT"};
+        if (autos_shown()) *out = autos_ == 1 ? Band{"^_:LIGNE {}:BOUCLE", "OK:SES REGLAGES CLR"} : Band{"^_:REGLAGE {}:BOUCLE", "REC,VALUE:TRACE CLR"};
         else if (mode_ == kOverview) *out = bank_shown() ? Band{"OK:SORTIE TRK=SOLO", knobs} : song_owner() ? Band{"^_:PISTE {}:BOUCLE", "VALUE:AMPLITUDE $"} : Band{"TRK*MUET ^_:PISTE", "VALUE:VOL {}:BOUCLE"};
         else if (writing()) *out = Band{signs_ ? "OCTAVE-:LETTRES" : "OCTAVE+:CHIFFRES", "}:ESPACE CLR:EFFACE"};
         else if (on_chain()) *out = chain_band();
@@ -8312,7 +8313,7 @@ private:
             "PAD BATT.: SON PAD", "IMPORTER UN KIT:", "  SOUS LA LISTE, OK", "  WAV DE LA CARTE", "  OK: KIT OU UN SON", "  CLR: RETOUR", "CLR: OTER TES SONS", "CLR=PISTE PAR DEFAUT", "SOUS ECRAN &: SON", "  A VOLUME  B DEBUT", "  C FIN  D HAUTEUR", "SOUS ECRAN &:ETIRER", "  A ETIREMENT", "  B TRANSPOSE", "  C MODE", "  {} CALE AU TEMPS", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kTrackVoiceH[] = {"CRAYON: LE SON", "LOOPER: LES 8 BOUCLES", "  HAUT/BAS: CHOISIR", "  OK: SES REGLAGES", "  CLR: L'EFFACER", "PAD: SON + REGLAGES", "A VOLUME  B DEBUT",
             "C FIN  D HAUTEUR", "A-D=DEFAUT", "CLR*DERNIER BOUTON", "CLR=PISTE PAR DEFAUT", "CLR TENU + BOUTON:", "  ENLEVE SON $", "  + PAD: LE SIEN", "ENVERS: SYNTHESE, D", "SPLIT: {} UNE COUPE", "REC: ENREGISTRER", "SOUS ECRAN &:ETIRER", "  A ETIREMENT", "  B TRANSPOSE", "  C MODE", "  {} CALE AU TEMPS", "  D SUIT TEMPO", "  (LOOPER, WAV)", "K7: CASSETTE (LOOPER)", "  PAD TENU: ENREGISTRE", "  A MODE  B MESURES", "  C GARDE  D VITESSE", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
-        static const char *const kAutosH[] = {"AUTOMATIONS", "F7=OUVRE, F7*FERME", "8 LIGNES: 7 PISTES", "  ET GLOBAL", "HAUT/BAS: LIGNE", "TRK: SA LIGNE =SOLO", "{}: BOUCLE DES $", "  1/2 A 16 MESURES", "VALUE:", "  AMPLITUDE DES $", "  0 A 150%,*COUPE", "OK: SES REGLAGES", "  HAUT/BAS: UN PAR UN", "  OK: RETOUR", "REC+PLAY, A-D:", "  EN ENREGISTRER",
+        static const char *const kAutosH[] = {"AUTOMATIONS", "F7=OUVRE, F7*FERME", "8 LIGNES: 7 PISTES", "  ET GLOBAL", "HAUT/BAS: LIGNE", "TRK: SA LIGNE =SOLO", "{}: BOUCLE DES $", "  1/2 A 16 MESURES", "VALUE:", "  AMPLITUDE DES $", "  0 A 150%,*COUPE", "OK: SES REGLAGES", "  HAUT/BAS: UN PAR UN", "  REC+PLAY, VALUE:", "  REDESSINE SON $", "  OK: RETOUR", "REC+PLAY, A-D:", "  EN ENREGISTRER",
             "CLR*CE QUI EST CHOISI", "CLR=TOUT L'ECRAN", "FUNC+CLR: ANNULER", nullptr};
         static const char *const kOverH[] = {"GLOBAL (F7)", "F7=AUTOMATIONS", "TRK*MUET =SOLO", "POINT: REGLAGE CHANGE", "(LES PADS JOUENT)", "A-D*GROUPES", "  DU MORCEAU", "  OK: SORTIE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", "SOUS ECRAN &:BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
             "FUNC+BAS: COLLE BLOC", "HAUT/BAS: LIGNE", "  PISTE OU GLOBAL", "  A-D ET VALUE: SIENS", "{}: BOUCLE DES $", "  1/2 A 16 MESURES", "LIGNE GLOBAL, VALUE:", "  AMPLITUDE DES $", "  0 A 150%,*COUPE", "C, GAMME PERSO: PIANO", "  PAD+HAUT/BAS, OCT.", "CLR*DERNIER BOUTON", "CLR=LES 4", "CLR TENU + BOUTON:", "  ENLEVE SON $", nullptr};
@@ -8788,6 +8789,7 @@ private:
             });
             return;
         }
+        if (k == 4 && autos_shown() && autos_ == 2) { autos_clr_once(); return; }   // (VALUE is the curve chosen's there)
         if (k == 4 && (song_owner() || autos_shown())) { said("AMPLITUDE AUTO", "PAS D'AUTOMATION ICI", false); return; }
         const int four = k == 4 ? -1 : pencil_synth() && bank_ < 0 ? 0 : four_shown();
         if (k < 4 && four < 0 && !macros_here()) return;         // (nothing to turn there)
@@ -9100,6 +9102,7 @@ private:
     // other tracks have one set of settings each.
     bool one_drum() const {
         if (track_ != kDrums || simple()) return false;
+        if (held_as_ != kHandsHeld) return held_as_ >= 0;
         if (mode_ == kTrack && drum_one_ >= 0) return true;   // the pencil: the drum chosen last (TRK 1: all again)
         for (int r = 0; r < kRows; r++) if (pad_down_[r]) return true;
         return false;
@@ -10233,6 +10236,7 @@ private:
     uint32_t pad_shift_at_ = 0;
     int pad_held_row() const {
         if (simple()) return -1;                         // (a pad held is only played there)
+        if (held_as_ != kHandsHeld) return held_as_;     // (autos_draw_turn: as if that one were, or none)
         const int r = selected_[track_];
         return r >= 0 && r < kRows && pad_down_[r] ? r : -1;
     }
@@ -10776,6 +10780,8 @@ private:
     Groove::Tried tried_;                      // the pencil's list: the track's own instrument, while another is tried
     int bank_ = -1, clr_bank_ = -1;                  // the group of 4 shown (A-D pushed, until another key)
     bool pad_down_[kRows] = {};
+    static constexpr int kHandsHeld = -2, kNoneHeld = -1;
+    int held_as_ = kHandsHeld;                         // what pad_held_row and one_drum answer meanwhile: a row, none, or the hands' own
     int menu_group_ = 0;                           // the group last shown in the three menus (opened again there)
     uint32_t leave_until_ = 0;                     // the open letter pushed again: the title says how to leave
     uint32_t ok_since_ = 0;                        // OK has just left a group, or opened one (open_sound)

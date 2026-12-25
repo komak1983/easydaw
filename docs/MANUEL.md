@@ -617,10 +617,12 @@ Sur la ligne `GLOBAL`, `VALUE` règle l'ampleur de **toutes les automations**, c
 | `CLR` tenu | celles des 8 lignes, ou de toute la ligne ouverte ; la question dit combien |
 | `CLR` + `A`-`D` | l'automation de ce bouton |
 | `REC` + `PLAY`, puis `A`-`D` | en enregistre sur la ligne choisie |
+| une ligne ouverte, `REC` + `PLAY`, puis `VALUE` | redessine la courbe choisie, là où passe le curseur |
 | `◀ / ▶` | la longueur de la boucle de la ligne |
-| `VALUE` | l'amplitude de toutes les automations ; appuyé : 0 %, encore : comme avant |
+| `VALUE`, sur les 8 lignes | l'amplitude de toutes les automations ; appuyé : 0 %, encore : comme avant |
 | `TRK` tenu | cette piste en solo |
 
+- `VALUE` redessine n'importe quelle courbe de la liste, même celle d'un réglage absent de `A`-`D`. Sans `REC` et `PLAY`, il ne change rien.
 - Enlever une automation ne change pas le réglage : il reste où il est. `FUNC + CLR` la rend.
 - Quand la boucle d'une piste est sur `BLOC`, on voit (et on enlève) les automations du bloc qui joue, pas celles des autres blocs.
 - `STEP + A-D`, dans la liste : ce qui a été tourné avec un `STEP` tenu.

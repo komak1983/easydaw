@@ -169,6 +169,11 @@ void easydaw_pitch_diffs(const float *lo, uint32_t win, float *d, uint32_t count
 // The CHOEUR: the voices' saws in x softened into a throat's sound (one low-pass) with a little breath, sung through
 // three formants. state: g l1 b1 l2 b2 l3 b3; seed. k: glot, air, f1 f2 f3 (2 sin(pi f / rate)), d1 d2 d3 (damping),
 // a1 a2 a3 (each formant's level, its damping included: its peak at that level).
+// CHOEUR, the whole track at once (Mouth): its singers made more, two copies of them read later in the ring, each moving in time
+// (late and lates: how far back now, a frame's step); then the vowel, four formants, on it and a breath (air, gliding by airs).
+void easydaw_ensemble(float *x, uint32_t n, float *ring, uint32_t mask, uint32_t *at, const float *late, const float *lates, float dry, float wet);
+// k: four each 2 sin(pi f / rate), 1 - f (d + f), level, then how much of the lows under the first. state: low and band of each.
+void easydaw_mouth(float *x, uint32_t n, float *state, uint32_t *seed, float air, float airs, const float *k);
 void easydaw_sing(float *x, uint32_t n, float *state, uint32_t *seed, const float *k);
 // The cello's body: the same with six hills. state: g, then l b of each. k: f1-f6, c1-c6 (1 - f d - f f), a1-a6.
 // A bow's rub: noise through two low-passes (c), less a slower one (low), its level g gliding by step, added to x. state: 3.
@@ -246,7 +251,7 @@ void easydaw_halve(float *half, const float *x, uint32_t h);
 void easydaw_wah(float *x, uint32_t n, float *state, float g, float g_to, float mix, float mix_to);
 void easydaw_round_off(float *x, uint32_t n, float over);
 float easydaw_sub(float *mono, const float *one, uint32_t n, float e, float *ph_io, float dt, float gain, float step, float up,
-                  float down);
+                  float down, float own);
 void easydaw_ramp(float *x, uint32_t n, float k, float step);
 void easydaw_square_off(float *x, uint32_t n, const float set[5], float *sums);
 void easydaw_stem(const short *x, float *l, float *r, uint32_t n, float k, float step, float gl, float gr);

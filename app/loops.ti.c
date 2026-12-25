@@ -848,6 +848,40 @@ void easydaw_pitch_diffs(const float *restrict lo, uint32_t win, float *restrict
 }
 
 // (each hill from its two values before, not from the one just made: the wait from a sample to the next halved; c = 1 - f d - f f)
+void easydaw_ensemble(float *restrict x, uint32_t n, float *restrict ring, uint32_t mask, uint32_t *restrict at_io, const float *restrict late,
+                      const float *restrict lates, float dry, float wet) {
+    uint32_t at = *at_io;
+    float d1 = late[0], d2 = late[1];
+    const float s1 = lates[0], s2 = lates[1];
+    for (uint32_t i = 0; i < n; i++) {
+        const uint32_t w1 = (uint32_t)(int32_t)d1, w2 = (uint32_t)(int32_t)d2;
+        const float f1 = d1 - (float)(int32_t)w1, f2 = d2 - (float)(int32_t)w2;
+        const float a1 = ring[(at - w1) & mask], b1 = ring[(at - w1 - 1) & mask], a2 = ring[(at - w2) & mask], b2 = ring[(at - w2 - 1) & mask];
+        ring[at] = x[i];
+        x[i] = dry * x[i] + wet * ((a1 + f1 * (b1 - a1)) + (a2 + f2 * (b2 - a2)));
+        at = (at + 1) & mask;
+        d1 += s1, d2 += s2;
+    }
+    *at_io = at;
+}
+
+void easydaw_mouth(float *restrict x, uint32_t n, float *restrict state, uint32_t *restrict seed_io, float air, float airs, const float *restrict k) {
+    float l1 = state[0], b1 = state[1], l2 = state[2], b2 = state[3], l3 = state[4], b3 = state[5], l4 = state[6], b4 = state[7];
+    const float f1 = k[0], f2 = k[1], f3 = k[2], f4 = k[3], c1 = k[4], c2 = k[5], c3 = k[6], c4 = k[7], a1 = k[8], a2 = k[9], a3 = k[10], a4 = k[11], chest = k[12];
+    uint32_t seed = *seed_io;
+    for (uint32_t i = 0; i < n; i++) {
+        seed = seed * 1664525u + 1013904223u;
+        const float src = x[i] + air * (float)((int32_t)(seed >> 8) - (1 << 23));
+        air += airs;
+        const float n1 = c1 * b1 + f1 * (src - l1), n2 = c2 * b2 + f2 * (src - l2), n3 = c3 * b3 + f3 * (src - l3), n4 = c4 * b4 + f4 * (src - l4);
+        l1 += f1 * b1, l2 += f2 * b2, l3 += f3 * b3, l4 += f4 * b4;
+        b1 = n1, b2 = n2, b3 = n3, b4 = n4;
+        x[i] = (a1 * n1 + a2 * n2) + (a3 * n3 + a4 * n4) + chest * l1;
+    }
+    state[0] = l1, state[1] = b1, state[2] = l2, state[3] = b2, state[4] = l3, state[5] = b3, state[6] = l4, state[7] = b4;
+    *seed_io = seed;
+}
+
 void easydaw_sing(float *restrict x, uint32_t n, float *restrict state, uint32_t *restrict seed_io, const float *restrict k) {
     float g = state[0], l1 = state[1], b1 = state[2], l2 = state[3], b2 = state[4], l3 = state[5], b3 = state[6];
     const float glot = k[0], air = k[1], f1 = k[2], f2 = k[3], f3 = k[4];
@@ -1551,7 +1585,7 @@ void easydaw_round_off(float *restrict x, uint32_t n, float over) {
 
 // SUB: the note's level followed, then a sine an octave down under it. Returns the follower.
 float easydaw_sub(float *restrict mono, const float *restrict one, uint32_t n, float e, float *restrict ph_io, float dt,
-                  float gain, float step, float up, float down) {
+                  float gain, float step, float up, float down, float own) {
     float m0 = 0.0f, m1 = 0.0f;                        // the block's peak (two sides: no chain of one), then the level
     for (uint32_t i = 0; i + 1 < n; i += 2) {          // gliding to it across the block (was followed sample by sample:
         const float a = enaga_abs(one[i]), b = enaga_abs(one[i + 1]);   // a chain the unit can't overlap, a note at a time)
@@ -1565,7 +1599,7 @@ float easydaw_sub(float *restrict mono, const float *restrict one, uint32_t n, f
         ph -= (float)(int32_t)ph;
         gain += step;
         level += de;
-        mono[i] += one[i] + gain * level * sin01(ph);
+        mono[i] += own * one[i] + gain * level * sin01(ph);
     }
     *ph_io = ph;
     return to;

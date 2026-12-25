@@ -37,7 +37,7 @@ easydaw_tremolo
 easydaw_sine_add
 enaga_compressor_process
 _ZN7easydaw6Groove9slow_downEv
-_ZN7easydaw6Groove9add_underEPKfPfmiiffb
+_ZN7easydaw6Groove9add_underEPKfPfmiiffbb
 easydaw_stem_bent_mono
 _ZN7easydawL7add_mixERNS_7MixGainEPKfmffPfS4_fS4_S4_fS4_S4_f
 easydaw_filter_stereo
@@ -342,6 +342,9 @@ _ZNK7easydaw6Groove11voice_movesEi
 _ZN7easydaw5Punch3runEm
 _ZN7easydaw8PadVoice11render_bodyEPfm
 easydaw_sing
+easydaw_ensemble
+easydaw_mouth
+_ZN7easydaw5Mouth6renderEPfmff
 _ZN7easydaw6Groove9join_loopEi
 enaga_ramp_stereo_add
 _ZN7easydaw6Groove6flangeEiffPfmiS1_

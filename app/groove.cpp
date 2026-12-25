@@ -4241,8 +4241,8 @@ static bool airy(Airy &k, const float *in, float *out, uint32_t n, bool owed) {
     return ((n - at) & 1u) != 0;
 }
 
-// A pad track's 24 kHz frames brought to 48, n out. The reeds, the cello, the organ (fine): by the long filter, then their
-// highs made again (simon, by ear: as at 48 kHz); the CHOEUR by up2, as before. From one to the other, faded over the range.
+// A pad track's 24 kHz frames brought to 48, n out. The reeds, the cello, the organ, the CHOEUR (fine): by the long filter, then their
+// highs made again (simon, by ear: as at 48 kHz); the RHODES by up2, as before. From one to the other, faded over the range.
 void Groove::raise(int m, const float *in, float *out, uint32_t n, bool owed, bool fine) {
     Raise &k = raise_[m];
     const uint32_t made = (n - (owed ? 1u : 0u) + 1) / 2;
@@ -5356,7 +5356,6 @@ static constexpr Tamed kTamed[] = {
     {kPiano, 6, 10, {0, 0, 2, 3}},    // GUITARE SUB
     {kPad, kPadChoir, 6, {0, 0, 1, 3}},    // CHOEUR SUB
     {kPad, kPadChoir, 9, {0, 1, 4, 6}},    // CHOEUR DURETE
-    {kPad, kPadChoir, 13, {0, 9, 0, 7}},    // CHOEUR VOYELLE
     {kPad, kPadChip, 6, {0, 0, 4, 4}},    // 8B NAPPE BITS
     {kPad, kPadChip, 12, {0, 0, 0, 5}},    // 8B NAPPE RESONANCE
 };
@@ -6306,7 +6305,7 @@ bool Groove::empty() const {
 // SUB (pad, piano, as the bass's): a note (one) into the mix, with a sine an octave below it at its level (followed:
 // quick up, slower down), its amount gliding from..to across the block (a step's change doesn't click). The
 // level's recurrence first, then the sines (no branch in either loop).
-void Groove::add_under(const float *one, float *mono, uint32_t n, int m, int row, float from, float to, bool half) {
+void Groove::add_under(const float *one, float *mono, uint32_t n, int m, int row, float from, float to, bool half, bool apart) {
     const float step = (to - from) * 1.57f / float(n);   // (a sine's mean is 0.64 of its peak)
     float ph = sub_phase_[m][row];
     // (the follower's per-sample rates, 0.02 up and 0.002 down, over the block at once)
@@ -6315,7 +6314,7 @@ void Groove::add_under(const float *one, float *mono, uint32_t n, int m, int row
     float &up = ups[half], &down = downs[half];
     const uint32_t frames = half ? 2 * n : n;
     if (rates_for[half] != frames) rates_for[half] = frames, up = 1.0f - enaga::dsp::exp2(float(frames) * -0.029146f), down = 1.0f - enaga::dsp::exp2(float(frames) * -0.0028885f);
-    const float e = easydaw_sub(mono, one, n, sub_env_[m][row], &ph, sub_dt_[m][row] * (half ? 2.0f : 1.0f), from * 1.57f, step, up, down);   // (loops.ti.c)
+    const float e = easydaw_sub(mono, one, n, sub_env_[m][row], &ph, sub_dt_[m][row] * (half ? 2.0f : 1.0f), from * 1.57f, step, up, down, apart ? 0.0f : 1.0f);   // (loops.ti.c)
     sub_env_[m][row] = e - e == 0.0f ? e : 0.0f;
     sub_phase_[m][row] = ph;
 }
@@ -6329,7 +6328,6 @@ void Groove::mix_keys(int t, uint32_t from, uint32_t n) {
     float mono[kRenderFrames] = {}, sung[kRenderFrames / 2 + 1];
     const bool owed = keys_owed_[m];
     const uint32_t made = (n - (owed ? 1u : 0u) + 1) / 2;
-    const bool fine = pad && instrument_[t] != kPadChoir;   // (a CHOEUR's own way up to 48 kHz: raise)
     bool choir = false, others = false;                // (some of the track's notes at 24 kHz; some at 48)
     bool any = false;
     const float fx1_to = amount(t, 0, kFx1, played_step_[t][0]);   // VAGUE / TREMOLO
@@ -6341,7 +6339,10 @@ void Groove::mix_keys(int t, uint32_t from, uint32_t n) {
     // lines of memory a block for nothing (the cache is the unit's bottleneck, docs/DEVELOPERS.md).
     uint32_t live = keys_live_[m];
     const float bent = bend(t, n);                 // PITCH
-    const float vowel = pad && instrument_[t] == kPadChoir ? mod_now(t, 9) : 0.0f;   // VOYELLE: the CHOEUR's formants
+    const float vowel = pad && instrument_[t] == kPadChoir ? mod_now(t, 9) : -1.0f;   // VOYELLE (another instrument, its last notes still ringing: as it was)
+    float loud = 0.0f, saws[kRenderFrames / 2 + 1];   // the CHOEUR's notes, saws until its one mouth, and how strong they sing
+    bool sings = pad && made > 0 && mouths_[m].ringing();
+    if (sings) enaga_clear(saws, int(made));
     const bool chips = chip(t);                    // 8 BITS: its own SUB SALE, no CORPS
     if (chips) chip_settings(t);
     const float under_to = chips ? 0.0f : mod_now(t, pad ? 2 : 6) * 1.2f, under_from = sub_was_[m];   // SUB
@@ -6356,20 +6357,27 @@ void Groove::mix_keys(int t, uint32_t from, uint32_t n) {
         }
         const bool half = winds_[m][r].active() && winds_[m][r].half();
         if (half && !choir) choir = true, enaga_clear(sung, int(made));
+        const bool sang = half && winds_[m][r].sings();
+        if (sang && !sings && made > 0) sings = true, enaga_clear(saws, int(made));
         const bool full = !half || (pad ? pads_[m][r].active() : pianos_[m][r].active());
         others |= full;
         float one[kRenderFrames];                // SUB: the note alone first, to follow its level
         float *const to = under ? one : mono;
         if (under) for (uint32_t i = 0; i < n; i++) one[i] = 0.0f;
         if (half) {                                // the choir (its SUB with it, at 24 kHz)
-            winds_[m][r].set_wobble(fx1, enaga::dsp::exp2(float(son(t, 2) - 5) * 0.4f)), winds_[m][r].set_vowel(vowel);
+            winds_[m][r].set_wobble(fx1, enaga::dsp::exp2(float(son(t, 2) - 5) * 0.4f));
             winds_[m][r].set_pitch(bent);
-            if (made > 0) winds_[m][r].render_add(under ? one : sung, made);
-            if (under && made > 0) add_under(one, sung, made, m, r, under_from, under_to, true);
+            if (made > 0) winds_[m][r].render_add(under ? one : sang ? saws : sung, made);
+            if (sang) {
+                loud += winds_[m][r].loud();
+                if (under && made > 0) enaga_add(saws, one, int(made));
+            }
+            const float share = sang ? 0.2f : 1.0f;    // (bare saws are 5 times what comes out of the mouth)
+            if (under && made > 0) add_under(one, sung, made, m, r, share * under_from, share * under_to, true, sang);
             if (under) for (uint32_t i = 0; i < made; i++) one[i] = 0.0f;
             any = true;
         } else if (winds_[m][r].active()) {        // a wind, an organ, strings
-            if (pad) winds_[m][r].set_wobble(fx1, enaga::dsp::exp2(float(son(t, 2) - 5) * 0.4f)), winds_[m][r].set_vowel(vowel);   // VAGUE, VITESSE: as the pad's; VOYELLE
+            if (pad) winds_[m][r].set_wobble(fx1, enaga::dsp::exp2(float(son(t, 2) - 5) * 0.4f));   // VAGUE, VITESSE: as the pad's
             winds_[m][r].set_pitch(bent);
             winds_[m][r].render_add(to, n);
             any = true;
@@ -6381,6 +6389,12 @@ void Groove::mix_keys(int t, uint32_t from, uint32_t n) {
             any = true;
         }
         if (under && full) add_under(one, mono, n, m, r, under_from, under_to);
+    }
+    if (sings) {
+        if (!choir) choir = true, enaga_clear(sung, int(made));
+        mouths_[m].render(saws, made, vowel, loud);
+        enaga_add(sung, saws, int(made));
+        any = true;
     }
     // SUB and CORPS add a lot under the notes (2.4 times the peak, and up to 100 near CORPS' 180 Hz): the whole comes
     // down with them, so they change the sound, not its level (simon: it saturated as soon as he turned a setting).
@@ -6397,7 +6411,7 @@ void Groove::mix_keys(int t, uint32_t from, uint32_t n) {
     } else if (choir || keys_last_[m] != 0.0f) {
         if (!choir) enaga_clear(sung, int(made));
         float up[kRenderFrames];
-        raise(m, sung, up, n, owed, fine);
+        raise(m, sung, up, n, owed, pad);
         enaga_add(mono, up, int(n));
     }
     if (!any && !half) keys_last_[m] = 0.0f;
@@ -6453,7 +6467,7 @@ void Groove::mix_keys(int t, uint32_t from, uint32_t n) {
     post_[m].process(x, xn, mx, half);
     track_fx_early(t, x, xn, half);
     if (half) {
-        raise(m, sung, mono, n, owed, fine);
+        raise(m, sung, mono, n, owed, pad);
     }
     track_fx_late(t, mono, n);
     const float send = float(value(t, 0, kEcho, played_step_[t][0])) * (1.0f / float(kEchoMax));

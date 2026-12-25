@@ -818,7 +818,7 @@ constexpr WindShape kWinds[kModelCount] = {
     {0.025f, 0.006f, 4.6f, 0.05f, 16.0f, 0.3f},    // saxophone: brassy, a slow vibrato, a growl when blown hard
     {0.012f, 0.0004f, 5.0f, 0.0f, 40.0f, 0.0f},    // organ: a church's pipes (play)
     {0.08f, 0.007f, 5.5f, 0.0f, 14.0f, 0.1f},      // strings: a cello, one bowed saw through its body (simon: not a pad)
-    {0.18f, 0.0f, 5.0f, 0.01f, 9.0f, 0.0f},        // choir: three voices apart, sung (each its own vibrato)
+    {0.4f, 0.0f, 5.0f, 0.0f, 9.0f, 0.0f},          // choir: three singers apart (each its own vibrato)
     {0.07f, 0.0f, 5.4f, 0.0f, 14.0f, 0.0f},        // cello: bowed, through its body (its vibrato: bow())
 };
 // The reeds (WindVoice::beat), each fitted to a real one: its colour along the keys, its attack, its vibrato.
@@ -885,15 +885,14 @@ EASYDAW_STEP_CODE void WindVoice::start(int model, float hz, float velocity, int
     if ((beats() && tied_) || instrument_ == kClarinet || instrument_ == kCello) punch_.ease();
     if (instrument_ == kOboe && tied_) attack_step_ *= 0.6f;
     release_keep_ = exp(-1.0f / (max_of(tail * clamp(loose, 0.1f, 16.0f), 0.008f) * rate_));
-    cutoff_ = clamp(hz * w.cutoff * exp2(4.0f * (clamp(filter, 0.0f, 1.0f) - 0.7f)) * clamp(bright, 0.1f, 4.0f), 200.0f,
-                    16000.0f);
+    cutoff_ = clamp((instrument_ == kChoir ? 1000.0f : hz) * w.cutoff * exp2(4.0f * (clamp(filter, 0.0f, 1.0f) - 0.7f)) * clamp(bright, 0.1f, 4.0f), 200.0f,
+                    16000.0f);                           // (the choir: 9 kHz whatever the note, its vowel makes its colour)
     tone_ = 1.0f - exp(-6.2831853f * cutoff_ / rate_);
     if (stage_ == kIdle) {
         phase_ = 0.0f;
         lp1_ = lp2_ = hp_ = 0.0f;
         if (instrument_ == kCello) for (float &b : body_) b = 0.0f;
-        else if (instrument_ != kChoir) for (float &b : sing_) b = 0.0f;
-        vowel_now_ = vowel_;                           // (the choir: on its vowel at once)
+        else for (float &b : sing_) b = 0.0f;
         if (bore_) {                                   // the tube empty
             // (at every note after a silence: by TI's loop)
             if (beats()) ring_ = 128, at_ = 0, enaga_clear(bore_, 128);
@@ -925,6 +924,13 @@ EASYDAW_STEP_CODE void WindVoice::start(int model, float hz, float velocity, int
         for (int i = 0; i < 3; i++) curve_[i] = 1.0f, curve_keep_[i] = exp(-speeds[i] * (float(ENAGA_BLOCK_FRAMES) / kRate));
         filter_late_ = bowed ? 0.0f : (1.0f - reed.loss) / reed.loss;
     }
+    if (instrument_ == kChoir)                         // (each singer's vibrato its own)
+        for (int k = 0; k < 3; k++) {
+            seed_ = seed_ * 1664525u + 1013904223u;
+            lfo_[k] = float(seed_ >> 8) * (1.0f / float(1 << 24));
+            seed_ = seed_ * 1664525u + 1013904223u;
+            pace_[k] = 4.8f + float(seed_ >> 8) * (1.0f / float(1 << 24));
+        }
     even_dt_ = 0.0f;
     stage_ = kAttack;
     slide_left_ = 0.0f;
@@ -1171,58 +1177,20 @@ void WindVoice::play(float *x, uint32_t n, float dt) {
         f1_low_ = cs[0], f1_band_ = cs[1], f2_low_ = cs[2], f2_band_ = cs[3], breath_lp_ = cs[4];
         break;
     }
-    case kChoir: {                                     // three voices a little apart (simon: a choir, not one voice)
-        // Each voice its own vibrato (4.7, 5.3, 5.9 Hz, about 4 cents, coming in after a quarter second) and a slow
-        // drift (about 3 cents): voices that live, never locked together. Moved once a block.
-        const float in = clamp((age_ - 0.25f) * 2.0f, 0.0f, 1.0f), step = float(n) / rate_;
-        constexpr float kVib[3] = {4.7f, 5.3f, 5.9f}, kDrift[3] = {0.13f, 0.21f, 0.17f}, kApart[3] = {1.0f, 1.0058f, 0.9951f};
-        float d[3];
-        for (int k = 0; k < 3; k++) {
-            lfo_[k] = wrap(lfo_[k] + step * kVib[k]);
-            drift_[k] = wrap(drift_[k] + step * kDrift[k]);
-            const float bend = 1.0f + 0.0024f * in * sin_turns(lfo_[k]) + 0.0018f * sin_turns(drift_[k]);
-            d[k] = clamp(dt * kApart[k] * bend, 1e-6f, 0.45f);
-        }
+    case kChoir: {                                     // three singers a little apart (simon: a choir, not one voice), as they
+        // are: the vowel is made once, for the whole track (Mouth). Each its own vibrato, 16 cents, once the note is there.
+        const float in = clamp((age_ - 0.3f) * 1.6667f, 0.0f, 1.0f), step = float(n) / rate_;
+        constexpr float kApart[3] = {0.9948f, 1.0f, 1.00463f};
         enaga_oscillator o;
         enaga_clear(x, int(n));
-        enaga_oscillator_reset(&o, p);
-        enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SAW, d[0], 1.0f / d[0], 0.9f, 0.5f);
-        enaga_oscillator_reset(&o, phase2_);
-        enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SAW, d[1], 1.0f / d[1], 0.8f, 0.5f);
-        enaga_oscillator_reset(&o, phase3_);
-        enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SAW, d[2], 1.0f / d[2], 0.8f, 0.5f);
-        p = wrap(p + float(n) * d[0]);
-        phase2_ = wrap(phase2_ + float(n) * d[1]);
-        phase3_ = wrap(phase3_ + float(n) * d[2]);
-        // The vowel: three formants (Hz) and their levels, A E I O U, VOYELLE gliding between them (simon: the knob
-        // that already exists). Levels a voice's: the first loudest, the third a soft shine.
-        struct Vowel { float f1, f2, f3, a1, a2, a3; };
-        constexpr Vowel kVowels[5] = {
-            {800.0f, 1150.0f, 2900.0f, 1.0f, 0.5f, 0.18f},     // A
-            {420.0f, 1700.0f, 2650.0f, 1.0f, 0.32f, 0.2f},     // E
-            {300.0f, 2200.0f, 3000.0f, 1.0f, 0.22f, 0.2f},     // I
-            {450.0f, 800.0f, 2830.0f, 1.0f, 0.5f, 0.12f},      // O
-            {325.0f, 700.0f, 2530.0f, 1.0f, 0.3f, 0.08f},      // U
-        };
-        vowel_now_ += (half() ? 0.1536f : 0.08f) * (vowel_ - vowel_now_);   // (a few blocks: turned, it glides; no click)
-        const float at = vowel_now_ * 3.999f;
-        const int i = int(at);
-        const float t = at - float(i);
-        const Vowel &u = kVowels[i], &w = kVowels[i + 1];
-        const auto mix = [t](float a, float b) { return a + t * (b - a); };
-        const auto coef = [this](float hz) { return 2.0f * sin_turns(0.5f * hz / rate_); };   // (2 sin(pi f / rate))
-        // Soft hills at A (Q 2 to 4); VOYELLE up, they sharpen into a formant filter (simon: automated, it talks), Q 7 to 12,
-        // the upper ones raised to be heard, about as loud all along.
-        const float talk = clamp(vowel_now_ * 6.0f, 0.0f, 1.0f), up = 1.0f + 0.35f * talk, upper = up * (1.0f + 0.9f * talk);
-        const float d1 = 0.5f - 0.36f * talk, d2 = 0.3f - 0.21f * talk, d3 = 0.25f - 0.17f * talk;
-        // The throat: the saws softened (a glottis falls 12 dB an octave, a saw 6), a little breath in it, so it is sung too.
-        const float glot = 1.0f - exp(-6.2831853f * clamp(dt * rate_ * 3.0f, 400.0f, 1500.0f) / rate_);
-        const float k[11] = {glot, (half() ? 0.0283f : 0.04f) * (1.0f / float(1 << 23)), coef(mix(u.f1, w.f1)), coef(mix(u.f2, w.f2)),
-                             coef(mix(u.f3, w.f3)), d1, d2, d3, up * d1 * mix(u.a1, w.a1), upper * d2 * mix(u.a2, w.a2), upper * d3 * mix(u.a3, w.a3)};
-        easydaw_sing(x, n, sing_, &seed_, k);          // (loops.ti.c)
-        bool ok = true;
-        for (int j = 0; j < 7; j++) ok = ok && sing_[j] - sing_[j] == 0.0f;
-        if (!ok) for (int j = 0; j < 7; j++) sing_[j] = 0.0f;
+        float *const turns[3] = {&p, &phase2_, &phase3_};
+        for (int k = 0; k < 3; k++) {
+            lfo_[k] = wrap(lfo_[k] + step * pace_[k]);
+            const float d = clamp(dt * kApart[k] * (1.0f + 0.00928f * in * sin_turns(lfo_[k])), 1e-6f, 0.45f);
+            enaga_oscillator_reset(&o, *turns[k]);
+            enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SAW, d, 1.0f / d, 1.0f, 0.5f);
+            *turns[k] = wrap(*turns[k] + float(n) * d);
+        }
         break;
     }
     default: {
@@ -1307,6 +1275,53 @@ void WindVoice::render_body(float *out, uint32_t frames) {
     lv += dl * float(n);
     level_ = stage_ == kIdle ? -1.0f : lv;
     if (stage_ == kIdle) punch_.stop();
+}
+
+// ---- the choir's mouth ----
+
+
+EASYDAW_SMALL_CODE void Mouth::render(float *x, uint32_t frames, float vowel, float loud) {
+    // The formants (Hz) of A E I O U, 0, 5, 12 and 18 dB down, 150 to 420 Hz wide each side (simon's script), and what makes
+    // each vowel as loud as A.
+    struct Vowel { float f[4], level; };
+    static constexpr Vowel kVowels[5] = {{{730.0f, 1190.0f, 2550.0f, 3400.0f}, 0.224f}, {{430.0f, 2050.0f, 2600.0f, 3500.0f}, 0.215f},
+                                         {{270.0f, 2290.0f, 3010.0f, 3600.0f}, 0.198f}, {{450.0f, 820.0f, 2500.0f, 3300.0f}, 0.215f},
+                                         {{310.0f, 750.0f, 2300.0f, 3200.0f}, 0.195f}};
+    constexpr float kDown[4] = {1.0f, 0.562f, 0.251f, 0.126f}, kWide[4] = {150.0f, 185.0f, 285.0f, 420.0f}, kHalf = 0.5f * kRate;
+    if (vowel < 0.0f) vowel = vowel_ < 0.0f ? 0.0f : vowel_;
+    if (vowel_ < 0.0f) vowel_ = vowel;
+    for (uint32_t done = 0; done < frames;) {          // (32 at a time: the formants glide by steps)
+        const uint32_t n = frames - done < 32 ? frames - done : 32;
+        const float inv = per(n), step = float(n) / kHalf;
+        vowel_ += (1.0f - exp(-step * 30.0f)) * (vowel - vowel_);
+        const float at = vowel_ * 3.999f;
+        const int i = int(at);
+        const float t = at - float(i), level = kVowels[i].level + t * (kVowels[i + 1].level - kVowels[i].level);
+        float k[13];
+        k[12] = level * 0.45f;
+        for (int j = 0; j < 4; j++) {
+            const float hz = kVowels[i].f[j] + t * (kVowels[i + 1].f[j] - kVowels[i].f[j]), f = 2.0f * sin_turns(0.5f * hz / kHalf), d = 2.0f * kWide[j] / hz;
+            k[j] = f, k[4 + j] = 1.0f - f * (d + f), k[8 + j] = level * d * kDown[j] * (j == 0 ? 1.0f : -1.0f);
+        }
+        // Two more choirs, 8 and 13 ms late, each drawn along 9 cents either way.
+        constexpr float kPace[2] = {0.61f, 0.83f}, kLate[2] = {192.0f, 312.0f}, kSway[2] = {32.0f, 24.0f};
+        float late[2], lates[2];
+        for (int j = 0; j < 2; j++) {
+            late[j] = kLate[j] + kSway[j] * sin_turns(late_[j]);
+            late_[j] = wrap(late_[j] + step * kPace[j]);
+            lates[j] = (kLate[j] + kSway[j] * sin_turns(late_[j]) - late[j]) * inv;
+        }
+        easydaw_ensemble(x + done, n, ring_, kRing - 1, &at_, late, lates, 0.85f, 0.35f);
+        const float air = 0.03f * loud * (1.0f / float(1 << 23));
+        easydaw_mouth(x + done, n, state_, &seed_, air_, (air - air_) * inv, k);
+        air_ = air;
+        done += n;
+    }
+    bool ok = true;
+    float left = 0.0f;
+    for (float v : state_) ok = ok && v - v == 0.0f, left += v < 0.0f ? -v : v;
+    if (!ok) for (float &v : state_) v = 0.0f;
+    rings_ = loud > 0.0f || left > 1e-5f;
 }
 
 }  // namespace easydaw

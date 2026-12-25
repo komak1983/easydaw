@@ -194,8 +194,8 @@ public:
     // one (0.5) and to the finger alone, at once and clean.
     void set_stroke(float s) { stroke_ = s; }
     bool singing() const { return stage_ != kIdle && amp_ > 0.25f && age_ > 0.06f; }   // (the next note is slurred to it)
-    // VOYELLE (SYNTHESE D2, 0 to 1) on the CHOEUR: its formants moved, A E I O U (0: A, as made). Once a block.
-    void set_vowel(float v) { vowel_ = v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
+    bool sings() const { return instrument_ == kChoir; }   // (its notes are bare saws: Mouth)
+    float loud() const { return stage_ == kIdle ? 0.0f : amp_ * velocity_; }
     // All but the flute and the strings are made at 24 kHz (nothing of them above 10 kHz): frames of 24 kHz then, the caller's
     // to bring to 48 (Groove::raise).
     bool half() const { return rate_ < 48000.0f; }
@@ -216,9 +216,8 @@ private:
     float breath_next_ = 0.0f, breath_ = 0.0f, air_lp_ = 0.0f;
     float phase2_ = 0.37f, phase3_ = 0.71f;    // the choir's second and third voices
     float f1_low_ = 0.0f, f1_band_ = 0.0f, f2_low_ = 0.0f, f2_band_ = 0.0f;   // the strings' body (two hills)
-    float sing_[7] = {};                       // the choir: its throat's low-pass, its three formants (low, band)
-    float vowel_ = 0.0f, vowel_now_ = 0.0f;    // VOYELLE: asked, and where the formants are (gliding to it)
-    float lfo_[3] = {0.0f, 0.31f, 0.67f}, drift_[3] = {0.0f, 0.43f, 0.79f};   // each voice's vibrato and slow drift
+    float sing_[7] = {};                       // the reeds' bell, the organ's rows
+    float lfo_[3] = {0.0f, 0.31f, 0.67f}, pace_[3] = {5.3f, 5.3f, 5.3f};   // the choir: each singer's vibrato, how fast (Hz)
     float rate_ = 48000.0f;
     int32_t gate_ = -1;
     float dt_ = 0.0f, phase_ = 0.0f, amp_ = 0.0f, velocity_ = 1.0f;
@@ -260,6 +259,22 @@ private:
     float own_[4] = {};                        // this note's: breath, reed, tongue, tuning (-1 to 1)
     float wander_ = 0.0f, inv_ = 0.0f, dci_ = 0.0f, dco_ = 0.0f, wind_ = 0.0f, last_ = 0.0f, growl_ = 0.0f;
     float body_[13] = {};                      // the cello's body: its bow's low-pass, its six hills (low, band)
+};
+
+// The CHOEUR's one mouth, over all its track's notes together (24 kHz; simon's own script, made light): each note three singers, an
+// ensemble that makes them nine, then four formants, A E I O U by VOYELLE.
+class Mouth {
+public:
+    // x: the notes' saws, in place. vowel: 0 to 1 (0: A), below 0 as it was. loud: how strong they sing now, all together (their breath follows).
+    void render(float *x, uint32_t n, float vowel, float loud);
+    bool ringing() const { return rings_; }
+    void silence() { *this = Mouth(); }
+
+private:
+    static constexpr uint32_t kRing = 512;
+    float ring_[kRing] = {}, state_[8] = {}, late_[2] = {0.25f, 0.6f}, vowel_ = -1.0f, air_ = 0.0f;
+    uint32_t at_ = 0, seed_ = 777u;
+    bool rings_ = false;
 };
 
 }  // namespace easydaw

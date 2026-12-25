@@ -193,5 +193,17 @@ int main() {
     {   // Small settings never go one by one past a third.
         t.check("steps by range", knob_step(16, false, 24) == 3 && knob_step(16, true, 24) == 8 && knob_step(3, true, 127) == 43 && knob_step(16, false, 127) == 16);
     }
+    {   // SCRATCH: a slow hand is low (a detent goes less far), a quick one nearly as high as before (3 units a detent); never a step between.
+        bool even = true;
+        for (int p = 1; p < 250; p++) even = even && scratch_reach(p) <= scratch_reach(p - 1) && scratch_reach(p - 1) - scratch_reach(p) < 0.03f;
+        t.check("SCRATCH by the hand's speed", even && scratch_reach(10) == 2.7f && scratch_reach(60) == 2.0f && scratch_glide(12) == 12.0f && scratch_glide(100) == 60.0f);
+        Knob k;
+        KnobTurn made[Knob::kMost];
+        uint32_t at = 1000;
+        for (int i = 0; i < 12; i++) k.read(1, at += 20, made);
+        t.check("the pace given", made[0].pace == 20);
+        k.read(-1, at += 100, made);
+        t.check("turned back: a new gesture", made[0].pace == 250);
+    }
     return t.finish();
 }

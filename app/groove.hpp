@@ -1228,9 +1228,10 @@ public:
     }
     // SCRATCH under the hand now, on this track (-1: none), where the hand is: heard in place of what its steps hold (simon: once
     // recorded, the knob did nothing more). PITCH the same (hold_bend).
-    void set_hand(int track, int v = 0) { hand_value_ = v; hand_live_ = track; }
+    // ms: how long the hand takes to get there.
+    void set_hand(int track, float place = 0.0f, float ms = 0.0f) { hand_glide_ = ms; hand_value_ = place; hand_live_ = track; }
     void hold_bend(int track) { bend_live_ = track; }
-    int strip_heard(int track, int k) const { return k == kScratch && track == hand_live_ ? int(hand_value_) : k == kBend && track == bend_live_ ? strip_get(track, k) : strip_now(track, k); }
+    int strip_heard(int track, int k) const { return k == kScratch && track == hand_live_ ? int(hand_value_ + (hand_value_ < 0.0f ? -0.5f : 0.5f)) : k == kBend && track == bend_live_ ? strip_get(track, k) : strip_now(track, k); }
     int strip_now(int track, int k) const {
         const int l = strip_lane(track, k);
         if (l < 0) return 0;
@@ -2875,9 +2876,10 @@ private:
     float roll_dice();                                 // 0 to 1
     VoiceMoves voice_moves(int track) const;
     // SCRATCH recorded: a place a step, the last the hand had in it; played again, the hand goes there along the step.
-    struct HandPlayed { float now = 0.0f, from = 0.0f; int to = 0; float gone = 0.0f; } hand_played_[kVoiceTracks];
+    struct HandPlayed { float now = 0.0f, from = 0.0f; int to = 0; float gone = 0.0f, live = 0.0f, left = 0.0f; } hand_played_[kVoiceTracks];
     float hand_place(int track, int slot, uint32_t frames);
-    volatile int hand_live_ = -1, hand_value_ = 0, bend_live_ = -1;
+    volatile int hand_live_ = -1, bend_live_ = -1;
+    volatile float hand_value_ = 0.0f, hand_glide_ = 0.0f;
     // Audio context writes:
     volatile uint32_t fired_[kTrackCount][kRows] = {};
     volatile int playhead_[kTrackCount][kRows] = {};   // set in the constructor

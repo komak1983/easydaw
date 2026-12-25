@@ -279,7 +279,7 @@ On the drums, it sets the whole kit, over each sound's own settings (shown as `+
 - `GLIDE` (KEY): the note starts from the previous one.
 - `PITCH DROP` (SPLIT): 0 in the middle; to the right, the sound starts higher and falls to its note; to the left, it starts lower and rises.
 - `VARIATION`: each hit a little different (start, pitch, velocity).
-- `SCRATCH`: a hand on the record. Turning left pulls the playhead back, right pushes it forward; with the hand still, the record stops. Let go for a quarter of a second, the knob returns to 0 and the sound goes on; a LOOPER loop picks up exactly in time. With `REC`, the gesture is recorded, one position per step: it plays back a little less finely. With `GRAINS`, the hand turns the sound as you hear it, grains and all, forward and backward.
+- `SCRATCH`: a hand on the record. Turning left pulls the playhead back, right pushes it forward; with the hand still, the record stops. Slowly, the scratch is low; quickly, it is high. Let go for a quarter of a second, the knob returns to 0 and the sound goes on; a LOOPER loop picks up exactly in time. With `REC`, the gesture is recorded, one position per step: it plays back a little less finely. With `GRAINS`, the hand turns the sound as you hear it, grains and all, forward and backward.
 - `TREMOLO` = the volume goes up and down; `TREM RATE` fully left = a slow random drift, then a real tremolo, up to a crackle (40 times a second).
 - KEY: `UNISON` = the same voice doubled, slightly late and out of tune (a choir, a pad); `SPREAD` = by how much.
 - `ROBOT VOX`: the robot's pitch, lower to the left of the middle, higher to the right.

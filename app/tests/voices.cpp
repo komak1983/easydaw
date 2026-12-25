@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <memory>
 
 #include "../groove.hpp"
 
@@ -15,7 +16,8 @@ constexpr int kSplit = kVoice, kKey = kVoice2, kLooper = kVoice3;
 
 // A groove whose three voices hold the same sound: a tone, or a tick every 12000 frames (a quarter of a second).
 struct Rig {
-    Groove g;
+    const std::unique_ptr<Groove> made{new Groove};    // (off the stack: a dozen of them in main() were over its 8 MB)
+    Groove &g = *made;
     Rig(float hz, bool ticks = false) {
         enaga::clock::stop();
         g.init();
@@ -148,6 +150,31 @@ int main() {
         double off = 0;
         for (int how = 1; how < 4; how++) for (size_t i = 80000; i < 120000; i++) off = std::fmax(off, std::fabs(double(out[how][i]) - out[0][i]));
         t.below("SCRATCH let go: the LOOPER as if nobody had touched it", off, 0.002);
+    }
+    // SCRATCH: the hand gliding from place to place (as a knob turned slowly, then quickly), and laid on 0 just long enough for the
+    // sound to come back when it moves again: no click (it clicked: a loop halfway back in was cut).
+    for (int v = 0; v < 3; v++) {
+        double worst = 0, own = 0;
+        for (int late = 0; late < 9; late++) {         // (0: no hand)
+            Rig r(220.0f);
+            r.g.hit(kTracks[v], 0, 110);
+            double now = 0;
+            int was = 0;
+            const Buffer x = channel(render(frames(1.4), [&](float *left, float *right, int n) {
+                const double in = now - 0.3, round = 0.16 + 0.058 + 0.0014 * late;   // (moving, then still on 0 for 58 to 70 ms)
+                const double at = in - round * int(in / round);
+                const int place = late == 0 || in < 0 || in > 1.0 || at > 0.16 ? 0 : int(-20 * std::sin(at * 19.635));
+                if (late && in >= 0 && in < 1.0 && place != was) r.g.set_hand(kTracks[v], float(place), late % 2 ? 12.0f : 45.0f), was = place;
+                if (in >= 1.0) r.g.set_hand(-1), r.g.set_strip(kTracks[v], Groove::kScratch, 0);
+                enaga::clock::Tick ticks[32];
+                const uint32_t count = enaga::clock::ticks(ticks, 32);
+                r.g.render(ticks, count, left, right, uint32_t(n));
+                now += n / 48000.0;
+            }), 0);
+            (late ? worst : own) = std::fmax(late ? worst : own, jump(x, 2400, 65000));
+        }
+        std::snprintf(what, sizeof what, "%s, the hand gliding, back while the sound comes in: no click (%.4f, %.4f without it)", kNames[v], worst, own);
+        t.check(what, worst < 0.0112);
     }
     // SCRATCH over GRAIN (KEY): the whole cloud turned by the hand, no click; and none from the grains near an end
     // of the sound, NUAGE scattering them past it.

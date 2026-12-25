@@ -17,15 +17,11 @@
         for (int i = n; i <= kTitle; i++) to[i] = 0;
         keep_small(which < kSlots ? kSmallTitles : kSmallSongs);
     }
-    // As the songs' screen opens: read once; a song gone from the card leaves no name to the next one there.
+    // Read once, as the app opens (known.inc). Refused by the card: read again later, and its file never written over meanwhile.
     void read_titles() {
-        if (!titles_read_) {
-            titles_read_ = true;
-            if (!load_titles(title_[0], kTitlesBytes)) __builtin_memset(title_, 0, kTitlesBytes);
-            for (int i = 0; i < kSlots; i++) mend_title(title_[i]);
-        }
-        for (int i = 0; i < kSlots; i++) if (!song_here(i)) title_[i][0] = 0;
-        for (uint8_t &i : favourite_) i = i < kFavourites ? i : 0;
+        if (titles_read_) return;
+        titles_read_ = load_titles(title_[0], kTitlesBytes);
+        for (int i = 0; i < kSlots; i++) mend_title(title_[i]);
     }
     static void mend_title(char *t) {
         t[kTitle] = 0;
@@ -44,16 +40,14 @@
     bool chain_names_read_ = false, chain_kept_[kChains] = {};   // (kept: it is on the card)
     void read_chain_names() {
         if (chain_names_read_) return;
-        chain_names_read_ = true;
         ChainNames &n = chain_names_;
-        if (!load_chain_names(&n, sizeof n) || n.magic != ChainNames::kMagic) n = ChainNames();
+        chain_names_read_ = load_chain_names(&n, sizeof n);
+        if (n.magic != ChainNames::kMagic) n = ChainNames();
         n.magic = ChainNames::kMagic;
         chain_last_ = n.last < uint32_t(kChains) ? int(n.last) : 0;
         for (int i = 0; i < kChains; i++) {
             mend_title(n.song[i]);
             if (n.song_icon[i] >= kFavourites) n.song_icon[i] = 0;
-            chain_kept_[i] = chain_there(i) || (i < 4 && load_old_chain(i, file_, chain::Chain::bytes()));
-            render_pending();
         }
         for (uint32_t i = 0; i < kOwnSlots; i++) {
             mend_title(n.title[i]);
@@ -97,7 +91,7 @@
     // A song copied whole: its name too, with the next number (DEPART, DEPART2), so that the list tells them apart.
     void copy_title(int from, int to) {
         if (from < 0 || to < 0 || from >= kAllSlots || to >= kAllSlots || from == to) return;
-        tempos_[to] = 0;                                   // (read again)
+        tempos_[to] = from == slot() ? uint8_t(tempo_) : tempos_[from];
         const char *const was = song_name(from);
         if (!was) { set_title(to, nullptr); return; }
         const int first = to < kSlots ? 0 : to / kBankSlots * kBankSlots, past = to < kSlots ? kSlots : first + kBankSlots;   // (the list it goes into)
@@ -239,15 +233,6 @@
     }
 
     // ---- the list: 16 names at once (simon: "en liste"), two columns as the STEPs' two rows, STEP n opens the nth ----
-    uint32_t list_look_ = 0;
-    void look_list_tempos() {                              // a song's tempo, read off its file, one every now and then
-        if (!on_list() || writing() || copy_state_ != kNoCopy || ready_on_ || song_clock_.running() || now_ - list_look_ < 60) return;
-        list_look_ = now_;
-        for (int k = 0; k < kBankSlots; k++) {
-            const int i = song_cursor_ / kBankSlots * kBankSlots + k;
-            if (i != slot() && has_song_[i] && !tempos_[i]) { look_tempo(i); return; }
-        }
-    }
     void draw_song_list(enaga::Canvas &canvas) {
         const int bank = song_cursor_ / kBankSlots;
         char t[24] = "DOSSIER A";

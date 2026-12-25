@@ -80,10 +80,10 @@ int load_last_slot();   // -1 if none was ever kept (the first time on this card
 void save_waking(int on);
 int load_waking();
 void save_language(int language);
-bool load_titles(void *data, uint32_t bytes);         // MORCEAUX: each song's name
+bool load_titles(void *data, uint32_t bytes);         // MORCEAUX: each song's name (none kept: zeros; false: the card refused it)
 void save_titles(const void *data, uint32_t bytes);
 void save_favourites(const uint8_t *icons);   // MORCEAUX: each song's icon (kSlots bytes, 0 none)
-void load_favourites(uint8_t *icons);
+bool load_favourites(uint8_t *icons);                 // (the same)
 int load_language();
 // The help band (F3), on or off, for every song (on until turned off).
 void save_band(bool on);
@@ -117,10 +117,14 @@ bool shelf_write();                                    // one of those files ont
 // load_old_chain: SONGA.BIN to SONGD.BIN, the first version's, whose places were the 64 morceaux: read once, left as they are.
 bool save_chain(int which, const void *data, uint32_t bytes);
 bool load_old_chain(int which, void *data, uint32_t bytes);
-bool chain_there(int which);
+// For what F4 knows in RAM (known.inc): the folders to list, a song's file opened, an order read in the background (tracks: AUTOS.BIN; old: SONGA.BIN...).
+void data_folder_path(char *out, uint32_t max);
+void chain_folder(int which, char *out, uint32_t max);
+int32_t open_slot_file(int slot, const char *name, enaga::files::File &file);
+int32_t load_chain_later(int which, bool tracks, bool old, void *data, uint32_t bytes, enaga_file_done_t done, void *user);
 // SONGS.BIN: the names and icons of those songs and of their morceaux, whole.
 bool save_chain_names(const void *data, uint32_t bytes);
-bool load_chain_names(void *data, uint32_t bytes);
+bool load_chain_names(void *data, uint32_t bytes);     // (none kept: zeros; false: the card refused it)
 bool load_chain(int which, void *data, uint32_t bytes);
 // S01/AUTOS.BIN: its tracks' automations (chain::Tracks), there once it has had any.
 bool save_chain_tracks(int which, const void *data, uint32_t bytes);

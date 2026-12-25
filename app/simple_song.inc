@@ -20,7 +20,11 @@
         chain_song_ = -1, chain_can_undo_ = chain_can_redo_ = false, chain_unsaved_ = false;
     }
     // A screen of one morceau while the song plays: that place goes round until F4 (chain_hold).
-    bool simple_song_plays() { if (chain_on_ || ready_on_) { show_text("PAS PENDANT LA SONG"); return true; } return false; }
+    bool simple_song_plays(const char *then) {         // recording: not over a song; what to do instead
+        if (!chain_on_ && !ready_on_) return false;
+        show_text(chain_on_ ? then : "LA SONG CHARGE");
+        return true;
+    }
     bool simple_song_key(int key) {                    // true: that page's
         if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) {
             const int at = key - ENAGA_KEY_STEP1;

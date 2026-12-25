@@ -1530,6 +1530,9 @@ public:
     uint32_t stems_late() const { return stems_late_; }   // times a stem fell silent, the card late
     uint32_t longest_stem(float tempo) const;          // of those with a note in a block that is on, in frames at that tempo
     void lay_stem(int row);                            // that pad's only note: step 1, in every block that is on
+    // The tracks' FILTRE on one knob both ways (MODE SIMPLE): a high-pass at 0 lets all through too, as the low-pass wide open, and from
+    // either the filter comes in where it is asked for, never sweeping the whole course to get there.
+    void set_filter_sweep(bool on) { sweep_ = on; }
     void set_quick(float times) { quick_ = times; }     // HACHE, DUB, TRITURE that many times faster than the clock (MODE SIMPLE: 2, its clock at half the tempo shown)
     void set_outside(bool on) { outside_ = on; }       // (another machine's clock: its tempo, a little shaky, followed slowly)
     void clear_stem(int row) { set_stem(row, StemSound()); }
@@ -1919,7 +1922,8 @@ public:
     bool empty() const;
     // Nothing left in the song's reverb, DUB or a FLOU: what they do can change hands without a cut (the chips woken).
     bool sends_silent() const { return verb_heard_ == 0 && dub_fx_.asleep() && voice_blur_tail_[0] + voice_blur_tail_[1] + voice_blur_tail_[2] == 0; }
-    void set_metronome(bool on) { metronome_ = on; }
+    // `beat`: how many STEPs a beat lasts, 4 to a bar (MODE SIMPLE, its STEPs eighths: 2).
+    void set_metronome(bool on, int beat = 4) { metro_beat_ = uint8_t(beat); metronome_ = on; }
     void set_octave(int track, int o) { octave_[track] = int8_t(o < -kOctaveMax ? -kOctaveMax : o > kOctaveMax ? kOctaveMax : o); }
     // A track muted (FX + TRK): its steps and pads play nothing. Also recorded on the song's steps (REC): there,
     // what the step says; muted_now: as it plays now.
@@ -2484,7 +2488,7 @@ private:
         bool rising = false;                          // ENV FILTRE's attack (a few ms, not a jump: a jump clicked on BP, simon)
         float g_was = -1.0f, a_was = 0.0f;            // the filter's coefficients at the end of the last block (glided across the next)
         float k_was = 0.0f, back_was = 1.0f, wl_was = 1.0f, wb_was = 0.0f, wh_was = 0.0f;   // (the same for its peak, level, mix)
-        float on = 0.0f, steep_was = 0.0f, wb2_was = 0.0f;            // the filter heard (1) or left out, wide open (0): faded over a block
+        float on = 0.0f, steep_was = 0.0f, wb2_was = 0.0f, l2_was = 0.0f;            // the filter heard (1) or left out, wide open (0): faded over a block
         float freq = 1.0f, reso = 0.0f, wl = 1.0f, wb = 0.0f, wh = 0.0f, side_l = 0.0f, side_r = 0.0f, lofi = 0.0f, lofi_was = 0.0f;
         float s3 = 0.0f, s4 = 0.0f, steep = 0.0f;     // the 24 dB second stage, its share (gliding)
         float wah = 0.0f, wah_open = 0.0f, wah_way = 1.0f, wah_env = 0.0f, w1 = 0.0f, w2 = 0.0f, wah_g = 0.0f;   // the bass's WAH: its mix, its sweep (up to 1 as a note starts), its band-pass, its last cutoff (0: none)
@@ -3134,6 +3138,8 @@ private:
     float side_now_[kMelodicCount][2] = {};            // the PIANO's board: how loud on each side now
     Board boards_[kMelodicCount];
     volatile bool leaves_ = false;                     // the block playing was turned off: at its end, another
+    bool sweep_ = false;                               // (set_filter_sweep)
+    volatile uint8_t metro_beat_ = 4;                  // the metronome's beat, in STEPs
 };
 
 }  // namespace easydaw

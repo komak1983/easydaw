@@ -436,9 +436,10 @@ condition or the call another way.
 
 The C6748 has two small processors beside the DSP (PRUs: 186 MHz, 4 KB of code and 512 bytes of data each, whole numbers, no
 multiply). Enaga doesn't use them while an app runs. EasyDAW runs three effects there (`app/chips.*`, `tools/pru/*.S`): the song's
-reverb on the first, DUB and the voices' FLOU on the second. **Measured in the emulator only**, on the copies of one build script:
+reverb on the first, DUB and the voices' FLOU on the second. **Measured in the emulator**, on the copies of one build script:
 everything on 84.8 to 78.2 %, a real song 58.5 to 55.1 %, another 59.3 to 55.7 %. The emulator doesn't imitate the PRUs and the
-DSP getting in each other's way in the main RAM.
+DSP getting in each other's way in the main RAM. On one unit (25 Dec 2026, one session so far): both answered to the end, and a song that reads
+28.8 % in the emulator read 29 % there; 3 blocks were lost at a change of song.
 
 - **Only effects added to the sound.** What goes there comes back later (here 5.3 ms, FLOU 10.7): fine for a reverb, repeats, a
   blur beside the dry voice; not for a filter. Always the same lateness, never "when it is ready". A delay can read its line earlier by as much,

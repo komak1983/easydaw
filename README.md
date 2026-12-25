@@ -43,6 +43,10 @@ A groovebox that is **simple to start and deep to explore**, for the **Sonicware
 
 **Three processors at work**: beside the main processor, the SmplTrek has two small ones (the PRUs). EasyDAW gives them the song's reverb, `DUB` and the voices' `BLUR`, which leaves the main processor to the instruments. [How it works](docs/DEVELOPERS.md#the-two-chips-effects-on-the-prus).
 
+**Everything can be automated**: a knob turned while recording is played back as you moved it, on a loop of each track's own. The `AUTOMATIONS` screen (`F7` held) shows everything that moves in the song, with its curves, and lets you remove what you like.
+
+![AUTOMATIONS: a line per track with its curve, then one track's settings one by one](docs/img/en/automations.png)
+
 **The sequencer can vary by itself**: ghost notes, gaps, a neighbouring sound now and then, a more human touch, and a MIDI echo that plays the notes again. At 0, everything plays exactly as written.
 
 **Sampling** is still there, on the last three tracks, from the microphone or the input:
@@ -114,9 +118,9 @@ With the music stopped, **hold `F4`**: the app becomes very simple. Each button 
 - **Tempo**: hold `FUNC` and tap `PLAY` in time.
 - **Keeping a sound recorded from the microphone**: during playback it waits in memory (`SAVED AT STOP`). Press `STOP` and wait 2 or 3 seconds before switching off.
 - **`STEP` held**: edit that note alone (velocity, length, pitch...). Turning `A-D` without pressing raises or lowers the setting assigned to that knob, for that note only.
-- **`CLR`**: once = what is chosen (note, row, last knob turned), twice = the recorded movements, held = the whole screen (these last two after a question). **`FUNC + CLR`** undoes, **`FUNC + OK`** redoes.
+- **`CLR`** clears only what the screen shows: once = what is chosen, held = the whole screen (after a question), with a knob, a `STEP` or a pad = that alone. **`FUNC + CLR`** undoes, **`FUNC + OK`** redoes.
 - **`FUNC`** is for shortcuts: `FUNC + ▲` copies, `FUNC + ▼` pastes, everywhere.
-- **`F7`** shows the whole song (`GLOBAL`), **`F4`** the songs on the card.
+- **`F7`** shows the whole song (`GLOBAL`), **`F7` held** all its automations, **`F4`** the songs on the card.
 - **Lost? `F3`** shows what the keys do at the top of the screen, and follows what you hold (`F3` again turns it off). **Hold `F3`** to open the manual for the current screen (`▲ / ▼` scrolls, `F3` again closes it). Tap `FUNC` alone to see the `FUNC` shortcuts.
 
 ---

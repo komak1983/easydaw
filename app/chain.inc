@@ -35,27 +35,16 @@
     uint8_t own_place(int which) const { return uint8_t(chain::kOwn + 1 + which - chain_first()); }   // one of its 16, as a place says it
     bool own(int which) const { return which >= chain_first() && which < chain_first() + kBankSlots; }
     int own_free() const {                             // the first of its 16 with nothing; -1: full
-        for (int i = chain_first(); i < chain_first() + kBankSlots; i++) if (!has_song_[i] && i != slot() && i != bring_to_ && !(copy_state_ != kNoCopy && i == copy_to_)) return i;
+        for (int i = chain_first(); i < chain_first() + kBankSlots; i++) if (!taken(i) && i != bring_to_ && !(copy_state_ != kNoCopy && i == copy_to_)) return i;
         return -1;
     }
-    void look_folder() {                               // which of its 16 are on the card
-        if (chain_song_ < 0 || chain_song_ >= kChains) return;
-        for (int i = chain_first(); i < chain_first() + kBankSlots; i++) has_song_[i] = slot_has_song(i, kSongFile), render_pending();
-        read_chain_names();
-        for (int i = chain_first(); i < chain_first() + kBankSlots; i++) if (!song_here(i)) title_[i][0] = 0;   // (gone from the card: no name to the next one there)
-    }
-
     void chain_open(int which) {                       // song 1 to 16, from the card
         chain_store();
         chain_song_ = which;
         bool old = false;
-        if (!load_chain(which, &chain_, chain::Chain::bytes())) {
-            chain_.clear();
-            // The first version's four (A to D): taken over once, its file left as it is; its morceaux are copied in (bring_old).
-            old = which < 4 && load_old_chain(which, &chain_, chain::Chain::bytes());
-        }
+        if (!order_give(which, old) && !old) chain_.clear();
         if (chain_.magic != chain::Chain::kMagic) chain_.clear();
-        chain_tracks_kept_ = load_chain_tracks(which, &chain_.tracks, sizeof chain_.tracks) && (chain_.tracks.magic == chain::Tracks::kMagic || chain_.tracks.magic == chain::Tracks::kBefore);
+        chain_tracks_kept_ = order_give_tracks(which) && (chain_.tracks.magic == chain::Tracks::kMagic || chain_.tracks.magic == chain::Tracks::kBefore);
         if (!chain_tracks_kept_) chain_.clear_tracks();
         else if (chain_.tracks.magic == chain::Tracks::kBefore) {
             chain_.tracks.magic = chain::Tracks::kMagic;
@@ -67,7 +56,6 @@
         lane_track_ = -1, dropped_lane_ = -1;
         chain_.mend();
         if (old && !chain_.empty()) chain_edited();
-        look_folder();
         bring_no_ = false;
         chain_can_undo_ = chain_can_redo_ = false, chain_view_ = kChainGrid;
         chain_at_ = 0, chain_next_ = chain_jump_ = -1;
@@ -77,7 +65,6 @@
         const int its = slot() >= kChainFirst ? (slot() - kChainFirst) / kBankSlots : -1;   // (the song whose morceau is open)
         if (!chain_on_ && its >= 0 && its != chain_song_) chain_open(its);
         else if (chain_song_ < 0) chain_open(chain_last_);
-        else look_folder();
         songs_until_ = 0;
         if (in_place_ >= 0) chain_at_ = in_place_;
         chain_step_ = -1;
@@ -145,11 +132,14 @@
     void chain_there_now() { if (chain_song_ >= 0 && chain_song_ < kChains) chain_kept_[chain_song_] = true; }
     void chain_store() {                               // onto the card (the music stopped)
         if (!chain_unsaved_ || chain_song_ < 0) return;
-        if ((chain_tracks_kept_ || chain_.tracks.any()) && !simple()) {   // (its tracks' automations: 64 KB, only once there are any)
-            if (!kept(save_chain_tracks(chain_song_, &chain_.tracks, sizeof chain_.tracks))) { chain_changed_ = now_; return; }
-            chain_tracks_kept_ = true;
+        const bool tracks = (chain_tracks_kept_ || chain_.tracks.any()) && chain_song_ < kChains;
+        order_take(chain_song_);
+        const Order &o = orders_[chain_song_];
+        if (song_clock_.running() && o.head && (!tracks || o.tracks)) {   // (another song shown while it plays: this one's file at STOP)
+            orders_due_ |= 1u << chain_song_, chain_unsaved_ = false, chain_there_now();
+            return;
         }
-        if (kept(save_chain(chain_song_, &chain_, chain::Chain::bytes()))) chain_unsaved_ = false, chain_there_now();
+        if (order_write(chain_song_, &chain_, tracks ? &chain_.tracks : nullptr)) chain_unsaved_ = false, chain_tracks_kept_ = tracks, orders_due_ &= ~(1u << chain_song_);
         else chain_changed_ = now_;
     }
 
@@ -375,13 +365,14 @@
             if (keeper_.pending() && shelved(slot()) && copy_state_ == kNoCopy) stow();
             if (shelf_waits() && !shelf_failed_) { if (!shelf_write()) shelf_failed_ = true, kept(false); return; }
             if (chain_unsaved_ && now_ - chain_changed_ > 1000) chain_store();
+            if (orders_due_) orders_write();
             if (chain_free_ && !shelf_waits() && !ready_on_ && go_slot_ < 0) {
                 chain_free_ = false;
                 clear_shelf();
                 deck_ok_[0] = deck_ok_[1] = false;
             }
             watch_bring(), bring_old();
-            if (on_chain()) look_tempos(), look_passage(), look_lanes(); else look_list_tempos();
+            if (on_chain()) morceau_seen(), look_passage(), look_lanes();
         } else {
             shelf_failed_ = false;
         }
@@ -505,26 +496,6 @@
         if (b < 0 || b == chain_at_) return;
         make_ready(chain_at_, b, kThenNothing);
     }
-    // A morceau's tempo, read off its file, one every now and then.
-    uint32_t tempo_look_ = 0;
-    void look_tempos() {
-        morceau_seen();
-        if (ready_on_ || copy_state_ != kNoCopy || chain_step_ >= 0 || now_ - tempo_look_ < 60) return;
-        tempo_look_ = now_;
-        for (int k = 0; k < chain::kPlaces + kBankSlots; k++) {
-            const int which = k < chain::kPlaces ? slot_of(chain_.places[k]) : chain_first() + k - chain::kPlaces;
-            if (which < 0 || which >= kAllSlots || tempos_[which] || !has_song_[which]) continue;
-            look_tempo(which);
-            return;
-        }
-    }
-    void look_tempo(int which) {
-        Song *const song = reinterpret_cast<Song *>(file_);
-        static_assert(offsetof(Song, tempo) == offsetof(SongV23, tempo));   // (kept there since version 22: no need to bring it up to date)
-        const uint32_t got = read_slot_file(which, kSongFile, song, sizeof(Song));
-        tempos_[which] = got > offsetof(Song, tempo) && song->version >= 22 && song->tempo >= kTempoMin ? song->tempo : uint8_t(1);
-    }
-
     // ---- the keys ----
     void chain_down() {                                // OK: into the morceau
         const int which = slot_of(chain_.places[chain_at_]);

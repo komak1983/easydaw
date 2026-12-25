@@ -30,6 +30,9 @@ tests on the device; replies to them are short and in simple French.
 - `app/names.inc`: the songs' names (F4 is a list; VALUE pushed) and the takes', one keyboard for both: 16 STEP and 15 pads = 26 letters and 5 drawings (`kFavouriteIcons`;
   the children's cards have 16, `kKidIcons`; simon: few drawings, no meaning given). 7 letters (8 for a take), only what a computer's file name takes: they go in the export's
   folder and its mix (`export_folder`, `mix()`). `TITRES.BIN`; `copy_title`, `forget_title` go with whatever copies or deletes a song. Never through `tr`.
+- `app/known.inc`: what the card holds, in RAM (simon, 25 Dec: F4 while playing opens no file; it took 390 reads, a second or more, and lost sound). Looked at once as the app opens,
+  a piece a pass (`look_card`): songs there (`has_song_`, `simple_song_`), tempos, names, drawings, the mode song's orders, the takes. What saves, copies, names or deletes keeps it true
+  (`song_known`, `forget_title`, `copy_title`, `chain_store`); a free place is asked with `taken()`, never `slot_has_song` alone. An order changed while it plays waits for STOP (`orders_due_`).
 - `app/pictures.*` (`pictures.inc`: the icons, 11 by 9): the effects in pictures, by a setting's French name (`kNamed`); a small icon by the knob, a larger
   picture in its place for `kSeenMs` after a turn (`draw_bank`). FORME, LARGEUR ONDE, SYNC: the small icon is the wave as set (`draw_wave_icon`). What shapes an effect (`kShapers`, `app.cpp`) is found by name in the group, so moving a knob breaks
   nothing; renaming one means renaming it in `kNamed`, `kShapers` and `kFamilies`.

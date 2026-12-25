@@ -456,7 +456,7 @@
             if (key == ENAGA_KEY_F1 && on_chain()) { if (!ready_on_) chain_undo(-1); return; }
             if (key == ENAGA_KEY_F1) { if ((mode_ == kPlaying || mode_ == kOverview) && !tape_busy(key) && !undo_drum()) undo(-1); return; }
             if (mode_ == kSongs) { if (chain_on_ && in_place_ < 0) in_place_ = chain_place_; mode_ = kPlaying; return; }
-            for (int i = 0; i < kSimpleSlots; i++) simple_song_[i] = slot_has_song(kSlots + i, kSongFile), render_pending();
+            for (int i = 0; i < kSimpleSlots; i++) simple_song_[i] = has_song_[kSlots + i];   // (known.inc: never off the card)
             simple_page(chain_on_ || in_place_ >= 0 ? 2 : 0);   // (from a place of the song: back up to it, as in the whole app)
             if (in_place_ >= 0) chain_at_ = in_place_, in_place_ = -1;
             mode_ = kSongs;

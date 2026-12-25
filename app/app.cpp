@@ -589,7 +589,7 @@ public:
         if (yes) {
             const int from_slot = simple() ? kSlots : 0, most = simple() ? kSlots + kSimpleSlots : kSlots;   // (MODE SIMPLE: stays in it)
             int to = from_slot;
-            while (to < most && (to == slot() || slot_has_song(to, kSongFile))) to++;
+            while (to < most && taken(to)) to++;
             if (to == most) { ask(kAskRescue); show_text("PAS DE PLACE"); return; }
             song_clock_.stop();
             keep_song();
@@ -921,9 +921,7 @@ public:
     void keep_last(int to) { if (to >= kSlots && to < kChainFirst) save_simple(true, to - kSlots, simple_icon_); else save_last_slot(to); }
 #include "simple.inc"
     void open_songs() {
-        for (int i = 0; i < kSlots; i++) has_song_[i] = slot_has_song(i, kSongFile), render_pending();   // (a look at the card each: the sound goes on between two)
-        if (!(small_ & kSmallFavourites)) load_favourites(favourite_);
-        read_titles();
+        read_small();                          // (all in RAM since the app opened: known.inc; no card here, simon)
         write_to_ = kWriteNone;
         song_cursor_ = slot();
         const bool folder = in_place_ < 0 && !chain_on_ && slot() >= kChainFirst && !from_order_;   // (one of a song's 16, opened from its list: back to it)
@@ -3382,7 +3380,7 @@ public:
             if (loops_list() && import_line()) {     // F4's recordings, on the folders (simon: from the LOOPER too)
                 open_songs();
                 songs_page_ = 1, folders_first_ = true;
-                scan_lives();
+                show_lives();
             }
             else if (loops_list()) drum_one_ = row;  // its settings, as OK on a sound in any list (simon)
             else if (track_ == kVoice3) audition(track_, row);
@@ -3972,7 +3970,7 @@ public:
             turn_song_tab(key == ENAGA_KEY_SELECT_RIGHT ? 1 : -1);
             stop_preview();
             live_pick_ = false;
-            if (songs_page_ == 1) scan_lives();
+            if (songs_page_ == 1) show_lives();
             return;
         }
         if (songs_page_ == 1) {                            // the recordings (up, down); the banks: the arrows on page 1
@@ -4035,7 +4033,7 @@ public:
     enum { kPasteAll, kPasteNotes, kPasteSettings };
     bool ask_copy(int from, int to, int mode) {
         if (from < 0 || from == to || copy_busy()) return false;
-        if (has_song_[to] && !(copy_asked_ == to + 1 && copy_asked_mode_ == mode && now_ - copy_asked_at_ < 3000)) {
+        if ((has_song_[to] || (!songs_known_ && taken(to))) && !(copy_asked_ == to + 1 && copy_asked_mode_ == mode && now_ - copy_asked_at_ < 3000)) {
             copy_asked_ = to + 1;
             copy_asked_mode_ = mode;
             copy_asked_at_ = now_;
@@ -4371,6 +4369,7 @@ public:
         audio_off_ = false;
         enaga::system::set_busy(false);
         exporting_ = ok ? kExportDone : kExportFailed;
+        lives_known_ = false;                  // (one more in PRISES)
         bounce_.forget();
     }
     // update() while it works: nothing else goes on.
@@ -4467,7 +4466,7 @@ public:
     void lay_new() {
         if (browse_.pads() == 0) { show_text("PAS DE WAV ICI"); return; }
         int to = 0;
-        while (to < kSlots && (to == slot() || slot_has_song(to, kSongFile) || (copy_state_ != kNoCopy && to == copy_to_))) to++;
+        while (to < kSlots && (taken(to) || (copy_state_ != kNoCopy && to == copy_to_))) to++;
         if (to == kSlots) { show_text("PAS DE PLACE"); return; }
         stop_preview();
         import_tempo_ = browse_.tempo() > 0.0f ? int(browse_.tempo() + 0.5f) : tempo_;
@@ -4975,7 +4974,7 @@ public:
         folders_[folder_count_++][i] = 0;
     }
     void folder_done(int32_t) {
-        folders_scanning_ = false;
+        folders_scanning_ = false, lives_known_ = true;
         for (int i = 1; i < folder_count_; i++)
             for (int j = i; j > 0; j--) {
                 int k = 0;
@@ -5071,6 +5070,12 @@ public:
         keep_small(kSmallLiveIcons);
     }
 #include "names.inc"
+#include "known.inc"
+    void show_lives() {                                    // the tab opened: while the music plays, as last looked at (every new take looks again)
+        if (!lives_known_ || !song_clock_.running()) { scan_lives(); return; }
+        if (folders_first_ && folder_count_ > 0) live_cursor_ = live_count_;
+        folders_first_ = false;
+    }
     void scan_lives() {
         if (!live_names_read_) {
             live_names_read_ = true;
@@ -5310,6 +5315,8 @@ public:
         keep_song();
         box_->head.magic = 0;                  // (left well: nothing to find again)
         const uint32_t from = enaga::ms();
+        chain_store();
+        while (orders_due_) { const uint32_t was = orders_due_; order_again_ = now_, orders_write(); if (orders_due_ == was) break; }
         keeper_.all(file_, 2000);              // (Enaga gives 3 s here; what is left out keeps its file from before)
         if (copy_mode_ == kPasteAll && copy_to_ != slot())   // (a copy still waiting: whole if there is time, else none)
             while (copy_state_ != kNoCopy && !song_clock_.running() && enaga::ms() - from < 2200) copy_some();
@@ -6109,9 +6116,9 @@ public:
         const int raw = delta;
         const uint32_t gap = turn.gap;
         if (!tempo && clr_turn(encoder)) return;
+        if (writing()) { if (encoder == 4 && !tempo) write_icon((write_icon_ + kFavourites + (delta > 0 ? 1 : -1)) % kFavourites); return; }
         if (on_chain() && !tempo) { fast_ = turn.by, full_ = turn.full, tempo_fast_ = fast_ >= 12 ? 10 : fast_ >= 8 ? 5 : fast_ >= 2 ? 2 : 1; chain_turn(encoder, delta); return; }
         if (on_chain()) { show_text("TEMPO: F7 PUIS D"); return; }
-        if (writing()) { if (encoder == 4 && !tempo) write_icon((write_icon_ + kFavourites + (delta > 0 ? 1 : -1)) % kFavourites); return; }
         if (mode_ == kSongs && songs_page_ == 1 && encoder == 4 && !tempo) {   // ENREGISTREMENTS: VALUE = its icon, as a song's
             if (live_count_ == 0 || on_folder()) return;
             const char *file = lives_[live_cursor_].name;
@@ -6396,6 +6403,7 @@ public:
         if (mode_ == kPlaying && bank_ >= 0 && bank_ < 4 && step_held_ < 0) menu_group_ = bank_;   // (opened again there)
         if (groove_.knobs_any()) aim_knobs();  // (STEP + A-D: what each knob moves, its value as set)
         render_pending();                      // the sound first: what audio() filed since (app/ahead.hpp)
+        look_card();
         watch_decks();
         for (int r = 0; r < kRows; r++)        // a short press's release, kept back in case the pad landed again
             if (up_held_[r] && enaga::ms() - pad_hit_at_[r] >= kMergeMs) pad_up(r);
@@ -7515,8 +7523,8 @@ private:
     void flush_small() {
         const uint16_t now = small_;
         small_ = 0;
-        if (now & kSmallFavourites) save_favourites(favourite_);
-        if (now & kSmallTitles) save_titles(title_[0], kTitlesBytes);
+        if (now & kSmallFavourites) { if (favourites_read_) save_favourites(favourite_); }
+        if (now & kSmallTitles) { if (titles_read_) save_titles(title_[0], kTitlesBytes); }
         if (now & kSmallSongs) keep_chain_names();
         if (now & kSmallSimple) save_simple(true, slot() - kSlots, simple_icon_);
         if (now & kSmallBand) save_band(band_);
@@ -7605,7 +7613,7 @@ private:
             if (put(kDrumFile, groove_.ext_memory(), groove_.ext_file_bytes())) ext_serial_ = groove_.ext_serial();
         }
         if (same) return;
-        if (kept(put(kSongFile, &now, sizeof now))) copy_bytes(&saved_, &now, sizeof now);
+        if (kept(put(kSongFile, &now, sizeof now))) copy_bytes(&saved_, &now, sizeof now), song_known(slot()), tempos_[slot()] = uint8_t(tempo_);
 #ifdef __EMSCRIPTEN__
         if (slot() == 0) {
             g_web_song = now;

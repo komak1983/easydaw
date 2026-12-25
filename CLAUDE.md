@@ -125,6 +125,7 @@ tests on the device; replies to them are short and in simple French.
   note or step: `EASYDAW_STEP_CODE` (`app/temp.hpp`) and its name in `tools/hot_text.txt` `[step]` (warmed before each 16th, `Groove::warm_steps`).
 - The order of `[hot]` is computed (lines spread over L2's sets): new names at the end, and compute it again once audio code is
   merged (`docs/DEVELOPERS.md`, "Order the hot code"). Main-context work must stay under 1 s with a loaded song playing, or Enaga drops the app.
+- STOP writes nothing before the echoes and reverbs are over, 1 to 4 s (`keep_later`, `quiet_from_`; simon, 25 Dec); a new write once stopped waits for `quiet_from_ == 0`.
 - RULE (simon): no card write while playing. A changed sound is marked (`keeper_.mark`, `SoundKeeper` in `storage.*`) and a small file goes
   through `keep_small`; both are written once stopped. No more delay from pad to sound either: don't lengthen the buffer or the block.
 - Enaga drops an app whose `update()` or `draw()` takes 1 s, and under a loaded song the main context has a fifth of the processor: work on a whole sound

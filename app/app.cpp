@@ -4154,7 +4154,7 @@ public:
     }
     // Each full pass, only while the music is stopped (simon: no card write while playing; PLAY again: the rest at the next STOP).
     void copy_some() {
-        if (copy_state_ == kNoCopy || (copy_state_ == kCopyWaits && !copy_ready()) || song_clock_.running() || shelf_waits()) return;
+        if (copy_state_ == kNoCopy || quiet_from_ != 0 || (copy_state_ == kCopyWaits && !copy_ready()) || song_clock_.running() || shelf_waits()) return;
         if (copy_state_ == kCopyWaits) {
             if (copy_to_ == slot()) {                  // onto the open song: it is kept as it is, then what the paste brings
                 keep_song();
@@ -5998,7 +5998,7 @@ public:
                 leave_mic();
                 if (preview_on_) stop_preview();
                 song_clock_.stop();
-                if (!song_clock_.running()) keep_stopped(played);   // (another machine's clock goes on: kept at its STOP, no card write while playing)
+                if (!song_clock_.running()) keep_later(played);   // (another machine's clock goes on: kept at its STOP, no card write while playing)
             }
             groove_.reset_playhead();
             recording_ = false;
@@ -6386,7 +6386,7 @@ public:
         wake_chips(ms);
         take_note();
         if (length_turned_ && step_held_ < 0 && now_ - length_at_ > 700) grow_for_length();   // (the note chosen with < >: the knob at rest)
-        if (stopped_outside_ && !song_clock_.running()) stopped_outside_ = false, keep_stopped(true);   // (as STOP does)
+        if (stopped_outside_ && !song_clock_.running()) stopped_outside_ = false, keep_later(true);   // (as STOP does)
         song_clock_.poll();                    // (Enaga's clock starts as the first step is heard: app/lead.hpp)
         ahead_.main_alive();
         if (exporting_ == kExporting) { now_ = ms; run_export(); return; }
@@ -6465,8 +6465,9 @@ public:
             if (song_clock_.running() && ms - log_cfg_at_ >= 10000) log_cfg_at_ = ms, log_settings();
             groove_.reset_profile();
         }
-        if (!song_clock_.running()) log_save(ms);   // the journal onto the card, the music stopped
-        if (ms - kept_at_ > kKeepMs) {         // now and then, the music onto the card if it changed
+        watch_quiet();
+        if (!song_clock_.running() && quiet_from_ == 0) log_save(ms);   // the journal onto the card, the music stopped
+        if (ms - kept_at_ > kKeepMs && quiet_from_ == 0) {         // now and then, the music onto the card if it changed
             kept_at_ = ms;
             keep_song(true);
         }
@@ -7333,7 +7334,7 @@ public:
             }
         if (ahead_.may_spare(cycles_now())) {
             const uint32_t from = cycles_now();
-            if (decks_.work_ahead(true)) ahead_.spare_done(cycles_now() - from);
+            if (decks_.work_ahead(true, ahead_.spare_room(from))) ahead_.spare_done(cycles_now() - from);
         }
         ahead_.play(out);
         ahead_.audio_took(cycles_now() - began);
@@ -7501,7 +7502,7 @@ private:
     }
     // A file of the open song; one the card refused is remembered (choose_slot: the song isn't left at once).
     bool put(const char *name, const void *data, uint32_t bytes) {
-        if (shelf_held()) render_pending();
+        render_pending();                      // (a file a time, the sound's jobs between them: the tails go on)
         if (save_bytes(name, data, bytes)) return wrote_ = true;
         save_failed_ = refused_ = true;
         return false;
@@ -7510,7 +7511,7 @@ private:
     enum : uint16_t { kSmallFavourites = 1, kSmallNames = 2, kSmallLiveIcons = 4, kSmallChanson = 8, kSmallBand = 16, kSmallClock = 32, kSmallStems = 64, kSmallSimple = 128, kSmallTitles = 256, kSmallSongs = 512 };
     void keep_small(uint16_t which) {
         small_ |= which;
-        if (!song_clock_.running()) flush_small();
+        if (!song_clock_.running() && quiet_from_ == 0) flush_small();
     }
     void flush_small() {
         const uint16_t now = small_;
@@ -7528,13 +7529,34 @@ private:
         }
         if (now & kSmallChanson) put(kChansonFile, chanson_, sizeof chanson_);
     }
-    // The music just stopped: all that waited goes to the card (the sounds a piece at a time: watch_keeper), and STOP says so
-    // (simon: a reminder that STOP saves), once it is there. Nothing changed, or something else to say: nothing said.
+    // STOP: the echoes and the reverbs still sound, and a file holds the main context for longer than the sound computed ahead: they
+    // were cut (simon, 25 Dec: a big jump at STOP). Nothing goes to the card, the journal neither, before kQuietMs and their end,
+    // kQuietMost at most. PLAY before that: all of it at the next STOP. Another song, the app left: at once (keep_song).
+    static constexpr uint32_t kQuietMs = 1000, kQuietMost = 4000;
+    void keep_later(bool played) {
+        quiet_played_ = quiet_played_ || played;
+        if (quiet_from_ == 0) quiet_from_ = now_ ? now_ : 1;
+        if (quiet_played_ && copy_state_ == kNoCopy && export_state_ == 0) show_text("SAUVE...");
+    }
+    void watch_quiet() {
+        if (quiet_from_ == 0) return;
+        if (song_clock_.running()) { quiet_from_ = 0; return; }
+        const uint32_t since = now_ - quiet_from_;
+        if (since < kQuietMs || (since < kQuietMost && !groove_.sends_silent())) {
+            if (quiet_played_ && now_ >= show_until_ && copy_state_ == kNoCopy && export_state_ == 0) show_text("SAUVE...");
+            return;
+        }
+        const bool played = quiet_played_;
+        quiet_from_ = 0, quiet_played_ = false;
+        keep_stopped(played);
+    }
+    // The music stopped, its tails over: all that waited goes to the card (the sounds a piece at a time: watch_keeper), and STOP says so
+    // (simon: a reminder that STOP saves), once it is there. Something else to say: nothing said.
     void keep_stopped(bool played) {
-        wrote_ = refused_ = false;
+        refused_ = false;
         keep_song();
         keeper_.retry();
-        stop_told_ = (played || stop_told_) && !refused_ && (wrote_ || keeper_.pending()) && copy_state_ == kNoCopy && export_state_ == 0;
+        stop_told_ = (played || stop_told_) && !refused_ && copy_state_ == kNoCopy && export_state_ == 0;
     }
     void watch_stop_told() {
         if (!stop_told_) return;
@@ -7548,6 +7570,7 @@ private:
     }
     void keep_song(bool idle = false) {
         if (idle && (song_clock_.running() || trying())) return;
+        if (!idle) quiet_from_ = 0, quiet_played_ = false;   // (asked for now: another song, the app left)
         end_try();
         const uint16_t later = shelf_held() ? uint16_t(small_ & ~(kSmallStems | kSmallChanson)) : uint16_t(0);   // (stow: only the song's own, the rest is not in RAM)
         small_ &= uint16_t(~later);
@@ -7998,7 +8021,7 @@ private:
     }
     // Each full pass: the sounds waiting for the card, the music stopped (or a song change asked, which waits for them).
     void watch_keeper() {
-        keeper_.step((!song_clock_.running() || go_slot_ >= 0) && !copy_reads_open() && !shelved(slot()));   // (shelved: stow)
+        keeper_.step(((!song_clock_.running() && quiet_from_ == 0) || go_slot_ >= 0) && !copy_reads_open() && !shelved(slot()));   // (shelved: stow)
         if (keeper_.fresh_failure()) show_text("PAS DE CARTE");
         watch_stop_told();
         watch_go();
@@ -10992,7 +11015,9 @@ private:
     int go_slot_ = -1;                        // a song asked, opened once they are on it
     int lost_slot_ = -1;                      // a song asked while the card refused this one's files: opened if asked again
     bool save_failed_ = false;                // the card refused one of the song's files
-    bool wrote_ = false, refused_ = false, stop_told_ = false;   // files written, refused since STOP; STOP: MORCEAU SAUVE to say
+    uint32_t quiet_from_ = 0;                  // STOP: since when the files wait for the tails to end (keep_later), 0 not waiting
+    bool quiet_played_ = false;                // the music was playing
+    bool wrote_ = false, refused_ = false, stop_told_ = false;   // a file written (stow), one refused since STOP; STOP: MORCEAU SAUVE to say
     uint16_t small_ = 0;                       // the small files waiting (keep_small)
     Live lives_[24] = {};
     int live_count_ = 0, live_cursor_ = 0, live_start_ = 0, live_track_ = 0, live_row_ = 0;

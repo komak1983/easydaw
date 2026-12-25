@@ -112,6 +112,9 @@ public:
         return away && !rendering_ && !pending() && now - audio_at_ < kBlockCycles / 3;
     }
 
+    // What a job begun now may take, from audio(): the block's end less a fifth of it (the cache, its own end).
+    uint32_t spare_room(uint32_t now) const { return kBlockCycles / 5 * 4 - (now - audio_at_); }
+
     // The one computing, before each job: the jobs that have begun to play silent are left out, their ticks given to the
     // job after (the steps they start are heard a little late, never lost).
     void skip_past() {

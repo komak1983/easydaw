@@ -373,7 +373,7 @@
             if (chain_rest_at_ && int32_t(now_ - chain_rest_at_) >= 0) chain_rest();
             takes_.follow(&groove_);
             if (keeper_.pending() && shelved(slot()) && copy_state_ == kNoCopy) stow();
-            if (shelf_waits() && !shelf_failed_) { if (!shelf_write()) shelf_failed_ = true, kept(false); return; }
+            if (shelf_waits() && !shelf_failed_ && quiet_from_ == 0) { if (!shelf_write()) shelf_failed_ = true, kept(false); return; }
             if (chain_unsaved_ && now_ - chain_changed_ > 1000) chain_store();
             if (chain_free_ && !shelf_waits() && !ready_on_ && go_slot_ < 0) {
                 chain_free_ = false;

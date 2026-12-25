@@ -78,10 +78,10 @@ public:
         const uint32_t ready = groove[on_air_].parts_ready(begun);
         return leaving_ < 0 || alone_ ? ready : ready & groove[leaving_].parts_ready(begun);
     }
-    bool work_ahead(bool brief = false) {
-        if (groove[on_air_].work_ahead(brief)) return true;
+    bool work_ahead(bool brief = false, uint32_t room = 0xffffffffu) {
+        if (groove[on_air_].work_ahead(brief, room)) return true;
         // (nothing of the leaving one past its fade: it would be computed for nobody)
-        return leaving_ >= 0 && !alone_ && jobs_ == 0 && groove[leaving_].work_ahead(brief);
+        return leaving_ >= 0 && !alone_ && jobs_ == 0 && groove[leaving_].work_ahead(brief, room);
     }
     void send_wires(uint32_t block) { for (Groove &g : groove) g.send_wires(block); }   // audio()
     void set_brief(bool on) { for (Groove &g : groove) g.set_brief(on); }

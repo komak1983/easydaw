@@ -2285,7 +2285,8 @@ private:
     void set_chains(bool on) { chains_ = on; }        // before the first render
     void set_live_track(int track) { live_track_ = track; }   // main context: the track open
     // In the time left once every job filed is computed: one track, two jobs ahead. False: nothing to do.
-    bool work_ahead(bool brief = false);
+    // brief: from audio(), one job, and only a track whose job fits in `room` (cycles).
+    bool work_ahead(bool brief = false, uint32_t room = 0xffffffffu);
     // The parts of the next job (its first one computed already: begun) that are ready: the tracks ahead (a bit a part).
     uint32_t parts_ready(bool begun) const;
     // Mode song, the song that has left: `dry` (gliding, 0 at the end) what is still heard of its tracks; then ring_out() alone:
@@ -3134,6 +3135,7 @@ private:
     float side_now_[kMelodicCount][2] = {};            // the PIANO's board: how loud on each side now
     Board boards_[kMelodicCount];
     volatile bool leaves_ = false;                     // the block playing was turned off: at its end, another
+    uint32_t job_cost_[kTrackCount] = {};              // work_ahead: the cycles a job of each track may take (the dearest of late)
 };
 
 }  // namespace easydaw

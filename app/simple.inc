@@ -1,5 +1,5 @@
     // ---- MODE SIMPLE (simon: a child on it, nothing to break): one key, one function; no menu, nothing held, no FUNC + a key.
-    // It is on when one of its own 16 songs is open (kSlots and on: folders J01 to J16), so the others can't be touched.
+    // It is on when one of its own 16 songs is open (kSlots and on: folders J01 to J32), so the others can't be touched.
     // In: F4 held, the music stopped. Out: FUNC and F4 held together kSimpleOutMs. Kept when the power goes (JEU.BIN).
     // Included in EasyDaw (app.cpp).
     static bool simple() { return slot() >= kSlots && slot() < kChainFirst; }
@@ -23,7 +23,7 @@
         const bool tapes = mode_ == kPlaying && track_ == kVoice3;
         if (mode_ == kSongs && !on_chain()) {                  // the morceau open (as F4 in the whole app: asked first; simple_key answers)
             if (song_clock_.running()) { show_text("STOP D'ABORD"); return; }
-            song_cursor_ = slot(), ask(kAskSlot);
+            song_cursor_ = slot(), simple_show(slot()), ask(kAskSlot);
             return;
         }
         if (!on_chain() && mode_ != kPlaying) return;
@@ -227,6 +227,7 @@
             return;
         }
         if (mode_ == kSongs && encoder == 4) {             // VALUE: this song's icon, as in the whole app
+            simple_show(slot());
             uint8_t &icon = simple_icon_[slot() - kSlots];
             icon = uint8_t((icon + kKidDrawings + (delta > 0 ? 1 : -1)) % kKidDrawings);
             keep_small(kSmallSimple);
@@ -570,6 +571,8 @@
     }
     // F4, the songs: one copied to make another of it (simon), as in the whole app: FUNC + UP copies the one open, FUNC + DOWN pastes it
     // on the place open, FUNC + < > copies it at once onto the next free place. Never onto a song: only an empty place takes it.
+    int simple_sheet_ = 0;                                 // the 16 shown: 0, 1 (LEFT, RIGHT)
+    void simple_show(int which) { simple_sheet_ = (which - kSlots) / kBankSlots; }
     bool simple_copied_ = false;                           // (since F4: an empty STEP is only chosen, the list stays)
     bool simple_blank() const {
         if (!groove_.empty()) return false;
@@ -580,23 +583,24 @@
         copy_asked_ = to + 1, copy_asked_mode_ = kPasteAll, copy_asked_at_ = now_;   // (nothing there: no second press)
         if (!ask_copy(from, to, kPasteAll)) return;
         simple_icon_[to - kSlots] = simple_icon_[from - kSlots];
+        simple_show(to);
         keep_small(kSmallSimple);
         if (!song_clock_.running()) show_value("COPIE EN", slot_number(to), false);
     }
     void simple_copy_key(int key) {
         const bool mine = clip_song_ >= kSlots && clip_song_ < kSlots + kSimpleSlots;
         if (key == ENAGA_KEY_DOWN) {
-            if (!mine || !(clip_song_ == slot() || slot_has_song(clip_song_, kSongFile))) show_text("RIEN A COLLER");
+            if (!mine || !(clip_song_ == slot() || taken(clip_song_))) show_text("RIEN A COLLER");
             else if (clip_song_ == slot()) show_text("STEP: UNE AUTRE PLACE");
             else if (!simple_blank()) show_text("PLACE PRISE");
             else simple_paste(clip_song_, slot());
             return;
         }
         if (simple_blank()) { show_text("RIEN A COPIER"); return; }
-        if (key == ENAGA_KEY_UP) { clip_song_ = slot(), clip_morceau_ = simple_copied_ = true, show_value("COPIE", slot_number(slot()), false); return; }
+        if (key == ENAGA_KEY_UP) { simple_show(slot()), clip_song_ = slot(), clip_morceau_ = simple_copied_ = true, show_value("COPIE", slot_number(slot()), false); return; }
         for (int i = 1; i < kSimpleSlots; i++) {
             const int to = kSlots + (slot() - kSlots + (key == ENAGA_KEY_RIGHT ? i : kSimpleSlots - i)) % kSimpleSlots;
-            if (!simple_song_[to - kSlots]) { simple_paste(slot(), to); return; }
+            if (!taken(to)) { simple_paste(slot(), to); return; }
         }
         show_text("PLUS DE PLACE");
     }
@@ -614,7 +618,7 @@
             for (int i = 0; i < kSimpleSlots; i++) simple_song_[i] = has_song_[kSlots + i];   // (known.inc: never off the card)
             simple_page(chain_on_ || in_place_ >= 0 ? 2 : 0);   // (from a place of the song: back up to it, as in the whole app)
             if (in_place_ >= 0) chain_at_ = in_place_, in_place_ = -1;
-            simple_none_ = simple_blank();
+            simple_none_ = simple_blank(), simple_show(slot());
             mode_ = kSongs, simple_copied_ = simple_stay_ = false;
             return;
         }
@@ -650,13 +654,13 @@
             return;
         }
         if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) {
-            const int n = key - ENAGA_KEY_STEP1;
             if (mode_ == kSongs) {
+                const int n = simple_sheet_ * kBankSlots + key - ENAGA_KEY_STEP1;
                 tape_finish();
                 if (in_place_ >= 0 || chain_on_ || kSlots + n != slot()) simple_song_off(false);
                 const bool stay = simple_copied_ && !simple_song_[n] && kSlots + n != slot();
                 choose_slot(kSlots + n);
-                if (stay && go_slot_ != kSlots + n) mode_ = kSongs;
+                if (stay && go_slot_ != kSlots + n) mode_ = kSongs, simple_none_ = simple_blank();
                 else if (stay) simple_stay_ = true;
             }
             else if (mode_ == kPlaying && track_ != kVoice3) hold_step(key), let_go_step(key);   // (never held: no step editor)
@@ -681,6 +685,7 @@
             break;
         case ENAGA_KEY_UP: case ENAGA_KEY_DOWN: case ENAGA_KEY_LEFT: case ENAGA_KEY_RIGHT:
             if (simple_sound_page()) break;
+            if (mode_ == kSongs && (key == ENAGA_KEY_LEFT || key == ENAGA_KEY_RIGHT)) { simple_sheet_ = key == ENAGA_KEY_RIGHT ? kSimpleSlots / kBankSlots - 1 : 0; break; }
             if (mode_ == kTrack) simple_sound(up ? -1 : 1);
             else if (mode_ == kPlaying && (key == ENAGA_KEY_UP || key == ENAGA_KEY_DOWN))
                 selected_[track_] = (selected_[track_] + (up == notes_up() ? 1 : kRows - 1)) % kRows;
@@ -738,7 +743,7 @@
                 simple_knob_ = k, simple_seen_ = now_ + 900;
             }
         }
-        if (simple_stay_ && go_slot_ < 0) simple_stay_ = false, mode_ = kSongs;
+        if (simple_stay_ && go_slot_ < 0) simple_stay_ = false, mode_ = kSongs, simple_none_ = simple_blank();
         for (int i = 0; i < kSimpleSlots; i++) if (has_song_[kSlots + i]) simple_song_[i] = true;   // (a copy just made)
         watch_game();
         watch_cuts();
@@ -893,14 +898,21 @@
     }
     void draw_simple_songs(enaga::Canvas &canvas) {        // as the STEP keys lie: 2 rows of 8
         canvas.clear();
-        say_mid(canvas, 64, 3, "MES MORCEAUX", 15);
-        for (int i = 0; i < kSimpleSlots; i++) {
-            const int x = (i & 7) * 16, y = 14 + (i >> 3) * 31;
+        say(canvas, 2, 3, "MES MORCEAUX", 15);
+        const char page[4] = {char('1' + simple_sheet_), '/', char('0' + kSimpleSlots / kBankSlots), 0};   // (LEFT, RIGHT: the other 16)
+        say_mid(canvas, 107, 3, page, 15);
+        for (int i = 0; i < 5; i++) {
+            const int half = i < 3 ? i : 2;
+            canvas.rect(88 + i, 6 - half, 1, 2 * half + 1, simple_sheet_ > 0 ? 15 : 4);
+            canvas.rect(126 - i, 6 - half, 1, 2 * half + 1, simple_sheet_ < kSimpleSlots / kBankSlots - 1 ? 15 : 4);
+        }
+        for (int k = 0; k < kBankSlots; k++) {
+            const int i = simple_sheet_ * kBankSlots + k, x = (k & 7) * 16, y = 14 + (k >> 3) * 31;
             const bool here = i == slot() - kSlots, kept = simple_song_[i];
             canvas.rect(x + 1, y, 14, 28, here ? 15 : kept ? 9 : 4);
             if (!here && !kept) canvas.rect(x + 2, y + 1, 12, 26, 0);
             char n[3] = {};
-            if (i < 9) n[0] = char('1' + i); else n[0] = '1', n[1] = char('0' + (i + 1) % 10);
+            simple_number(n, i + 1);
             canvas.text(x + (i < 9 ? 6 : 3), y + 4, n, here || kept ? 0 : 7);
             if (const int own = simple_icon_[i]) icon(canvas, x + 4, y + 16, small_icon(kKidIcons[own]), 7, here || kept ? 0 : 11);
             else if (kept || (here && !simple_none_)) icon(canvas, x + 4, y + 16, small_icon("NOTE"), 7, 0);

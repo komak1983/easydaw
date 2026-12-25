@@ -20,7 +20,7 @@ Une groovebox **simple à démarrer, profonde à explorer**, pour **Sonicware Sm
 - **7 pistes** : une batterie, trois instruments (basse, piano, nappe... au choix), et trois pistes pour les sons enregistrés, dont un looper de 8 pistes.
 - **Un séquenceur** de 16 pas, jusqu'à 4 blocs par morceau (un bloc est un groupe de 1 à 4 mesures).
 - **Des effets** sur chaque piste, du **MIDI** en entrée et en sortie, **64 morceaux** sur la carte.
-- **Un mode simple** pour un enfant, avec ses 16 morceaux à lui.
+- **Un mode simple** pour un enfant, avec ses 32 morceaux à lui.
 - **Pensée pour la scène** : pendant la lecture, rien ne s'écrit sur la carte, sauf si on enregistre directement dessus ; tout est gardé au `STOP` ou quand on change de morceau.
 
 ## Les sons
@@ -104,9 +104,9 @@ C'est tout ce qu'il faut pour faire tourner un premier rythme. Pour aller jusqu'
 
 | Une piste | Ses morceaux | Sa song |
 |---|---|---|
-| ![Une piste du mode simple : la grille, et les 4 boutons en dessins](docs/img/enfant-piste.png) | ![Ses 16 morceaux, en cartes](docs/img/enfant-morceaux.png) | ![Sa song : un morceau par place](docs/img/enfant-song.png) |
+| ![Une piste du mode simple : la grille, et les 4 boutons en dessins](docs/img/enfant-piste.png) | ![Ses morceaux, en cartes](docs/img/enfant-morceaux.png) | ![Sa song : un morceau par place](docs/img/enfant-song.png) |
 
-Musique arrêtée, **tenir `F4`** : l'appli devient toute simple. Un bouton n'a qu'une fonction, il n'y a pas de menus de réglages, et l'enfant a 16 morceaux à lui, à part des autres. Il peut poser des notes, enregistrer sa voix, faire ses propres sons de batterie et enchaîner ses morceaux. Pour en sortir, tenir `FUNC` et `F4` ensemble 3 secondes. [Tout le mode simple](docs/MANUEL.md#le-mode-simple-pour-un-enfant).
+Musique arrêtée, **tenir `F4`** : l'appli devient toute simple. Un bouton n'a qu'une fonction, il n'y a pas de menus de réglages, et l'enfant a 32 morceaux à lui, à part des autres. Il peut poser des notes, enregistrer sa voix, faire ses propres sons de batterie et enchaîner ses morceaux. Pour en sortir, tenir `FUNC` et `F4` ensemble 3 secondes. [Tout le mode simple](docs/MANUEL.md#le-mode-simple-pour-un-enfant).
 
 ---
 

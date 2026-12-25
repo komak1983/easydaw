@@ -760,9 +760,9 @@ For Ableton or other software: `REC` on a song, then `OK`. The app puts one WAV 
 
 ## Simple mode, for a child
 
-**What about playing with nothing to break?** With the music stopped, hold `F4`: EasyDAW goes into `SIMPLE MODE`. It is the same app, with the same tracks, the same names and the same gestures, but fewer things: each button does one thing and there are no settings menus. The child has 16 songs of their own, apart from yours, and can't open yours. Everything saves by itself, once stopped.
+**What about playing with nothing to break?** With the music stopped, hold `F4`: EasyDAW goes into `SIMPLE MODE`. It is the same app, with the same tracks, the same names and the same gestures, but fewer things: each button does one thing and there are no settings menus. The child has 32 songs of their own, apart from yours, and can't open yours. Everything saves by itself, once stopped.
 
-![A track in simple mode: the grid, and the 4 knobs as pictures](img/en/child-track.png) ![Its 16 songs, as cards](img/en/child-songs.png) ![Its set: one song in each place](img/en/child-set.png)
+![A track in simple mode: the grid, and the 4 knobs as pictures](img/en/child-track.png) ![Its songs, as cards](img/en/child-songs.png) ![Its set: one song in each place](img/en/child-set.png)
 
 **To leave it**: hold `FUNC` and `F4` together for 3 seconds. You are back on your last song.
 
@@ -807,7 +807,7 @@ The built-in microphone only works with headphones plugged in; without them the 
 
 ### Their songs and their set
 
-- **`F4`**: their 16 songs, as cards. A `STEP` opens one; `VALUE` turned chooses its drawing among 16.
+- **`F4`**: their 32 songs, as cards, on 2 pages (`◀ / ▶`). A `STEP` opens one; `VALUE` turned chooses its drawing among 16.
 - **Copying, to make a variation**: `FUNC` + `▲` copies the open song, a `STEP` chooses an empty place, `FUNC` + `▼` pastes. `FUNC` + `▶` does it all at once, onto the next empty place. A copy never goes over another song.
 - **Deleting**: with the music stopped, `CLR`, then `OK` to the question. The open song goes, with its places in the set. `FUNC` doesn't bring it back.
 - **The set**: `F4`, then the key under `SET`. A `STEP` key chooses a place, `A` puts a song in it, `B` says how many times it plays (1 to 4). `PLAY` plays the set from the chosen place. `CLR` takes the place out, `OK` opens its song: at the top, `S3` reminds them that this is the 3rd place of the set.

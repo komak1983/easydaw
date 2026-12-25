@@ -62,7 +62,7 @@ Une note en trop ? Appuie encore sur son `STEP`, elle s'en va.
 ### 5. Faire un deuxième morceau
 
 1. `F4`, puis `FUNC` + `▶` : ton morceau est copié sur la ligne d'après. `OK` l'ouvre.
-2. Touche `TRK 3`, le piano. Pad 1, puis `STEP` 1. Pareil avec le pad 2, puis avec le pad 4 : les trois notes font un accord.
+2. Touche `TRK 3`, le `RHODES`. Pad 1, puis `STEP` 1. Pareil avec le pad 2, puis avec le pad 4 : les trois notes font un accord.
 3. `PLAY` pour écouter, `STOP` pour sauvegarder.
 
 ### 6. Enchaîner les deux
@@ -110,7 +110,7 @@ Changer de piste garde le menu et le groupe ouverts. Les réglages à quelques c
 |---|---|---|
 | **TRK 1 BATTERIE** | Rouge | 8 sons de batterie, 7 kits ; chaque pad peut prendre un autre son de n'importe quel kit, ou un son enregistré au micro |
 | **TRK 2** | Orange | Au départ une basse |
-| **TRK 3** | Jaune | Au départ un piano |
+| **TRK 3** | Jaune | Au départ un piano électrique, le `RHODES` |
 | **TRK 4** | Vert | Au départ une nappe |
 | **TRK 5 SPLIT** | Bleu ciel | Une voix (6 s) coupée toute seule en 8 morceaux, un par pad |
 | **TRK 6 KEY** | Bleu | Une voix (6 s) jouée comme un clavier, en grains |
@@ -126,7 +126,7 @@ Les pistes ont les couleurs de l'arc-en-ciel ; une piste muette est blanche. Le 
 
 <img src="img/couche-note.png" width="420" alt="Les touches de la couche NOTE : les 8 pads du bas, OCTAVE − et +, et TRK pour le menu MIDI">
 
-**À essayer** : touche `TRK 3` (le piano), puis joue les 8 pads du bas. Appuie sur `OCTAVE +` et recommence. Aucune fausse note possible : les pads suivent la gamme du morceau.
+**À essayer** : touche `TRK 3` (le `RHODES`), puis joue les 8 pads du bas. Appuie sur `OCTAVE +` et recommence. Aucune fausse note possible : les pads suivent la gamme du morceau.
 
 ### Jouer aux pads
 
@@ -718,7 +718,7 @@ Tourner un bouton montre son nom et son dessin en grand. L'appuyer remet le rég
 |---|---|---|---|---|
 | **BATTERIE** | FILTRE | CHUTE HAUTEUR | ECHO | CRUNCH SON |
 | **BASSE** | FILTRE | WAH | DUREE | DISTO OSC |
-| **PIANO** | BRILLANT | RELACHE | ECHO | ARPEGE |
+| **RHODES** | BRILLANT | RELACHE | ECHO | ARPEGE |
 | **NAPPE** | DURETE | HACHE | VAGUE | > REVERB |
 | **SPLIT** | HAUTEUR | ROBOT | ECHO | SCRATCH |
 | **KEY** | FILTRE | GRAIN SON | ECHO | SCRATCH |

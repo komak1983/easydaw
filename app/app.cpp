@@ -753,6 +753,7 @@ public:
                 for (int t = 0; t < kTrackCount; t++)          // a new song: every setting as made now (blank() is an old song's)
                     for (int r = 0; r < kRows; r++)
                         for (int p = 0; p < kParamCount; p++) groove_.set_param(t, r, p, kParamStart[t][p]);
+                groove_.set_instrument(kPiano, kPianoRhodes);   // (TRK 3 starts on the RHODES, the child's too: simon, 25 Dec)
                 if (simple()) { groove_.set_echo_time(kSimpleEcho); for (int t = 0; t < kTrackCount; t++) simple_follow(t); }
                 groove_.save_to(saved_, tempo_);       // nothing to keep until it changes
             }
@@ -6143,13 +6144,20 @@ public:
     // What A-D are on this track, by name (came_until_: said a moment on its steps as it is chosen, until a pad is played).
     uint32_t came_until_ = 0;
     void draw_knob_names(enaga::Canvas &canvas, int top, int apart) {
+        const char *names[4];
+        int longest[2] = {};                           // (each column's)
         for (int k = 0; k < 4; k++) {
-            const int x = k & 1 ? 66 : 2, y = top + (k & 2 ? apart : 0), t = macro_target(k);
+            const int t = macro_target(k), n = text_length(names[k] = tr(t < 0 ? "-" : target_name(t)));
+            if (n > longest[k & 1]) longest[k & 1] = n;
+        }
+        const int whole = 121 - 6 * longest[1];        // (B and D further left when a name needs it and A and C leave the room: INHARMONIE)
+        const int right = whole < 66 && whole > 11 + 6 * longest[0] ? whole : 66;
+        for (int k = 0; k < 4; k++) {
+            const int x = k & 1 ? right : 2, y = top + (k & 2 ? apart : 0), most = right < 66 ? 10 : 9;
             const char letter[2] = {char('A' + k), 0};
             canvas.text(x, y, letter, 15);
-            char name[10] = {};
-            const char *const whole = tr(t < 0 ? "-" : target_name(t));
-            for (int i = 0; whole[i] && i < 9; i++) name[i] = whole[i];
+            char name[11] = {};
+            for (int i = 0; names[k][i] && i < most; i++) name[i] = names[k][i];
             put_text(canvas, x + 8, y, name, 11);
         }
     }

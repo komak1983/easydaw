@@ -10,7 +10,7 @@
 <text x="197" y="136" font-size="14" fill="#111" text-anchor="middle" font-weight="bold">BASS</text>
 <rect x="260" y="92" width="105" height="56" rx="10" fill="#f1c40f" fill-opacity="0.85"/>
 <text x="312" y="115" font-size="13" fill="#111" text-anchor="middle">TRK 3</text>
-<text x="312" y="136" font-size="14" fill="#111" text-anchor="middle" font-weight="bold">PIANO</text>
+<text x="312" y="136" font-size="14" fill="#111" text-anchor="middle" font-weight="bold">RHODES</text>
 <rect x="375" y="92" width="105" height="56" rx="10" fill="#2ecc71" fill-opacity="0.85"/>
 <text x="427" y="115" font-size="13" fill="#111" text-anchor="middle">TRK 4</text>
 <text x="427" y="136" font-size="14" fill="#111" text-anchor="middle" font-weight="bold">PAD</text>

@@ -10387,7 +10387,6 @@ private:
     int song_cursor_ = 0;                      // the songs' screen: the song the arrows are on (its bank is shown)
     int import_at_ = -1;                       // the LOOPER's list: on IMPORTER UN DOSSIER, come to from this loop (another chosen: no longer)
     // The user's own drum sounds (kit.inc).
-    Kits kits_;
     uint8_t kit_view_ = kKitNone, kit_rows_ = 0;   // (kit_rows_: the drums whose sound came from the card just before: replaced without asking)
     bool kit_all_ = false, kit_hear_ = false;      // the whole kit being put; the file chosen still to be heard
     int kit_at_ = 0, kit_lay_ = -1, kit_row_ = 0, kit_put_ = 0;   // the line chosen; the sound being put (-1: none), the first one's pad, how many could be
@@ -10665,6 +10664,7 @@ private:
     uint32_t show_until_ = 0, tuned_until_ = 0;   // (the second: a pad's note moved, said until then)
     // The songs (72 KB of lines each), last of all: amid the rest they moved what the sound reads, and it waited more for its memory.
     chain::Chain chain_, chain_was_, chain_undone_;    // (chain_was_: FUNC + CLR)
+    Kits kits_;                                        // the import's folders and files (kit.inc): the same
 };
 
 ENAGA_APP(EasyDaw)

@@ -601,7 +601,7 @@ Sur la ligne `GLOBAL`, `VALUE` règle l'ampleur de **toutes les automations**, c
 - **Plus** (jusqu'à 150 %) : il reste plus longtemps en haut et en bas, sans jamais dépasser le plus haut et le plus bas enregistrés.
 - `VALUE` appuyé : 0 % d'un coup ; encore : comme avant. `CLR` : 100 %.
 - Un choix (`GAMME`, `TYPE FILTRE`, `ENVERS`, un rythme) n'a pas de milieu : sous 50 %, il reste sur celui qu'on entend le plus longtemps.
-- Un bouton tourné pendant `REC` s'entend toujours comme la main le règle. Un morceau s'ouvre toujours à 100 %.
+- Un bouton tourné pendant `REC` s'entend et s'écrit toujours comme la main le règle. Lâché (0,7 s sans tourner), l'automation déjà écrite reprend, et rien n'est effacé après le dernier cran. S'il n'y en avait pas, la valeur reste. Un morceau s'ouvre toujours à 100 %.
 
 ### L'écran AUTOMATIONS (`F7` tenu)
 
@@ -693,7 +693,7 @@ Les deux morceaux ne jouent jamais en même temps (la machine n'y suffirait pas)
 
 `F7`, puis `REC` et tourner `A` à `D` : **VOLUME**, **FILTRE**, **DUB**, **TEMPO** (de -60 à +60 BPM autour du tempo du morceau). VOLUME et TEMPO restent où tu les laisses d'une place à l'autre ; FILTRE et DUB reviennent au réglage de chaque morceau.
 
-**Celles d'une piste, sur toute la song** : dans `F7`, `TRK` montre les quatre lignes `A` à `D` de cette piste (les réglages que ces boutons ont dans chaque morceau) ; `TRK` encore revient à celles de la song. `REC` et tourner : la ligne s'écrit d'une place à la suivante, tant que le bouton tourne et qu'il y règle la même chose. Sans `REC`, à l'arrêt : une seule valeur pour la place choisie.
+**Celles d'une piste, sur toute la song** : dans `F7`, `TRK` montre les quatre lignes `A` à `D` de cette piste (les réglages que ces boutons ont dans chaque morceau) ; `TRK` encore revient à celles de la song. `REC` et tourner : la ligne s'écrit d'une place à la suivante, tant que le bouton tourne et qu'il y règle la même chose ; lâché, la ligne déjà écrite reprend. Sans `REC`, à l'arrêt : une seule valeur pour la place choisie.
 
 Il y a donc deux niveaux. Là où la song a une ligne, elle passe par-dessus le réglage du morceau et son automation, sans les effacer : `CLR` ôte la ligne du dernier bouton tourné à cette place (`CLR` + un bouton : la sienne ; `CLR` tenu : les 4 affichées), et ils reviennent. On l'entend aussi dans le morceau ouvert depuis la song. **Le dernier réglage touché gagne** : tourné dans le morceau, il ôte la ligne de la song pour ce réglage, à cette place seulement (`FUNC + CLR` la remet). Ce qui se règle avec un STEP ou un pad tenu, et les canaux MIDI, n'ont pas de ligne dans la song.
 

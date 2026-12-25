@@ -601,7 +601,7 @@ On the `GLOBAL` line, `VALUE` sets how far **all the automations** move, the son
 - **More** (up to 150 %): it stays longer at the top and at the bottom, never past the highest and the lowest recorded.
 - `VALUE` pressed: 0 % at once; again: as before. `CLR`: 100 %.
 - A choice (`SCALE`, `FILTER TYPE`, `REVERSE`, a rhythm) has no middle: under 50 %, it stays on the one heard the longest.
-- A knob turned while recording is always heard as the hand sets it. A song always opens at 100 %.
+- A knob turned while recording is always heard and written as the hand sets it. Let go (0.7 s without turning), the automation already there goes on, and nothing after the last notch is erased. If there was none, the value stays. A song always opens at 100 %.
 
 ### The AUTOMATIONS screen (`F7` held)
 
@@ -693,7 +693,7 @@ The two songs never play at the same time (the unit could not keep up): at the c
 
 `F7`, then `REC` and turn `A` to `D`: **VOLUME**, **FILTER**, **DUB**, **TEMPO** (from -60 to +60 BPM around the song's tempo). VOLUME and TEMPO stay where you leave them from one place to the next; FILTER and DUB go back to each song's own setting.
 
-**One track's, over the whole set**: in `F7`, `TRK` shows that track's four lines `A` to `D` (the settings those knobs have in each song); `TRK` again goes back to the set's own. `REC` and turn: the line is written from one place to the next, as long as the knob is turned and sets the same thing there. Without `REC`, stopped: one value for the place chosen.
+**One track's, over the whole set**: in `F7`, `TRK` shows that track's four lines `A` to `D` (the settings those knobs have in each song); `TRK` again goes back to the set's own. `REC` and turn: the line is written from one place to the next, as long as the knob is turned and sets the same thing there; let go, the line already there goes on. Without `REC`, stopped: one value for the place chosen.
 
 So there are two levels. Where the set has a line, it goes over the song's setting and its automation, without erasing them: `CLR` removes the line of the last knob turned at that place (`CLR` + a knob: its own; `CLR` held: the 4 shown), and they come back. It is heard in the song opened from the set too. **The last setting touched wins**: turned in the song, it removes the set's line for that setting, at that place only (`FUNC + CLR` puts it back). What is set on a STEP or a pad held, and the MIDI channels, have no line in the set.
 

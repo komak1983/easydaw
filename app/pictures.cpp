@@ -222,11 +222,11 @@ void draw_picture(enaga::Canvas &canvas, Picture pic, int x, int y, int w, int h
     }
     case kPicDelay: ping_pong(p, a, b); break;
     case kPicDub: tape_echo(p, a, look == 2 ? 15 : look == 1 ? 5 : 0); break;
-    case kPicFlanger: {                                // the sound; then its copies fed back, more and more of them (b: how late each)
-        const int copies = a ? 1 + a * 4 / 128 : 0, apart = high / 8, top = m - copies * apart / 2;
+    case kPicFlanger: {                                // the sound; then its copies fed back, more and more of them (b: how late each; c: each upside down of the one before)
+        const int copies = a > 1 ? 1 + a * 4 / 128 : 0, apart = high / 8, top = m - copies * apart / 2;
         for (int k = copies; k >= 0; k--)
             for (int i = 0; i < wide; i++)
-                p.trace(i, top + k * apart - wave(i * 8 - k * (3 + b * 16 / 127)) * (high / 4) / 127, k == 0 ? p.ink : k == 1 ? p.mid : p.faint);
+                p.trace(i, top + k * apart - wave(i * 8 - k * (3 + b * 16 / 127) + (c ? k * 128 : 0)) * (high / 4) / 127, k == 0 ? p.ink : k == 1 ? p.mid : p.faint);
         break;
     }
     case kPicWave:                                     // the wave itself, two turns of it

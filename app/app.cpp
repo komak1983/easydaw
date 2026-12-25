@@ -1435,6 +1435,10 @@ public:
              : vary_target(t) ? Groove::kDrumVary + (t - kVaryT) + row * 4 : Groove::kDrumFlange + (t - kFlangeT) + row * 2;
     }
     static constexpr int kit_far(int k) { return k == Groove::kKitNote ? Groove::kKitNotes : k == Groove::kKitSwing ? 64 : kSoundMax; }
+    // -127 to 127 (Groove::strip_far): HACHE, and what works another way on the left.
+    bool far_target(int t) const {
+        return !song_owner() && t >= kStripT && !mod2_target(t) && !clock_target(t) && Groove::strip_far(Groove::strip_lane(track_, strip_k(t)));
+    }
     static constexpr bool kit_two_way(int k) { return k >= Groove::kKit; }
     // The voices the same (simon): a pad held, what only its sound reads as it starts (Groove::PadOwn). -1: the whole track's.
     int pad_kind(int t) const {
@@ -1851,7 +1855,7 @@ public:
         else if (track_ == kDrums && Groove::ring_note(k)) note_name(groove_.ring_midi(v), words);
         else if (track_ == kVoice3 && k == Groove::kTapeSpeed) tape_text(words, v);
         else if (k == Groove::kHache && v < 0) echo_words(words, k, v), name = "CONTRETPS";
-        else if (!echo_words(words, k, v)) { show_value(name, strip_over(k) ? -v : v, k == Groove::kFilterEnv || k == Groove::kEchoFall || (k >= Groove::kKit && k < Groove::kDrumVary) || (k >= Groove::kDrumSwing && k < Groove::kDrumBody) || k >= Groove::kKitBody); return; }
+        else if (!echo_words(words, k, v)) { show_value(name, strip_over(k) ? -v : v, k == Groove::kFilterEnv || k == Groove::kEchoFall || Groove::strip_far(Groove::strip_lane(track_, k)) || (k >= Groove::kKit && k < Groove::kDrumVary) || (k >= Groove::kDrumSwing && k < Groove::kDrumBody) || k >= Groove::kKitBody); return; }
         char text[22];
         int i = 0, room = 19 - text_length(words);      // (its name whole when the line's 21 letters allow it)
         if (room < 11) room = 11;
@@ -1996,7 +2000,7 @@ public:
         if (t < 12) return groove_.wah_sweep(track_, t - 8);
         if (t == kEchoTime) return false;
         if (drum_k(t) >= 0) return Groove::kSynthMin[drum_k(t)] < 0;
-        if (clock_target(t) || t == kSwingT || t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || t == kChopT || t == kStripT + Groove::kEchoFall || (t == kDuckT && track_ == kDrums) || split_fall(t) || scratch_target(t)) return true;
+        if (clock_target(t) || t == kSwingT || t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || far_target(t) || t == kStripT + Groove::kEchoFall || (t == kDuckT && track_ == kDrums) || split_fall(t) || scratch_target(t)) return true;
         if (mod2_target(t)) return false;
         if (t >= kModT) return false;
         if (t >= 20) return !reverse_target(t) && (t == 24 || (is_voice(track_) && t >= 22));
@@ -2432,7 +2436,7 @@ public:
         else if (t < 16) *hi = kSoundMax, *lo = t < 12 && groove_.wah_sweep(track_, t - 8) ? -kSoundMax : 0;
         else if (drum_k(t) >= 0) *lo = Groove::kSynthMin[drum_k(t)], *hi = Groove::kSynthMax[drum_k(t)];
         else if (t == kSwingT || t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || t == kStripT + Groove::kEchoFall || (t == kDuckT && track_ == kDrums) || split_fall(t) || scratch_target(t)) *lo = -64, *hi = 64;
-        else if (t == kChopT || cut_target(t)) *lo = -kSoundMax, *hi = kSoundMax;
+        else if (far_target(t) || cut_target(t)) *lo = -kSoundMax, *hi = kSoundMax;
         else if (t == kStripT + Groove::kEchoSteps) *lo = -8 * Groove::kEchoShorts, *hi = kSoundMax;
         else if (clock_target(t)) *lo = -Lead::kMostMs, *hi = Lead::kMostMs;
         else if (t == kMidiOutT || t == kMidiInT) *hi = 16;   // (0: OFF)   // ENVELOPPE (FILTRE), PUNCH: two-way, centred
@@ -2709,7 +2713,7 @@ public:
         int lo, hi, v = target_value(t);
         if (const int k = kit_k(t); k >= 0) {
             v = drum_own(t, selected_[kDrums]) + (k == Groove::kKitNote ? 4 * v : v);
-            lo = drum_k(t) >= 0 ? Groove::kSynthMin[drum_k(t)] : 0, hi = drum_k(t) >= 0 ? Groove::kSynthMax[drum_k(t)] : kSoundMax;
+            lo = drum_k(t) >= 0 ? Groove::kSynthMin[drum_k(t)] : Groove::strip_far(Groove::strip_lane(kDrums, drum_strip(t, selected_[kDrums]))) ? -kSoundMax : 0, hi = drum_k(t) >= 0 ? Groove::kSynthMax[drum_k(t)] : kSoundMax;
             if (t == kSwingT) lo = -64, hi = 64;
         } else if (kit_target(t) >= 0 && !length_target(t)) v += groove_.param(kDrums, selected_[kDrums], kit_target(t)), lo = kParamMin[kit_target(t)], hi = kParamMax[kit_target(t)];
         else target_range(t, &lo, &hi);
@@ -2768,7 +2772,7 @@ public:
             if (song_owner()) v.a = 100;
             break;
         case kPicChop: v.a = Groove::chop_choice(target_value(t)), v.b = target_value(t) < 0; break;
-        case kPicFlanger: if (b < 0) v.b = 32; break;                 // (one knob: what is heard growing is the copies fed back)
+        case kPicFlanger: v.c = v.a < 63, v.a = (v.a < 63 ? 63 - v.a : v.a - 63) * 127 / 64; if (b < 0) v.b = 32; break;                 // (one knob: what is heard growing is the copies fed back)
         case kPicWave: {                               // FORME and LARGEUR: the one wave they make together
             const bool chip = groove_.chip(track_);
             v.a = seen_value(kModT + (chip ? 4 : 9)), v.b = seen_value(chip ? kModT + 5 : kBassWidthT);

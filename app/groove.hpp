@@ -1031,7 +1031,7 @@ public:
         else if (kind == kKnobMix && a >= 0 && a < kMixCount) lane = mix_col(track, a), lo = kMixMin[a], hi = kMixMax[a], base = mix(track, a);
         g.lane = int16_t(lane), g.param = int8_t(param), g.lo = int16_t(lo), g.hi = int16_t(hi), g.base = int16_t(base);
         g.fold = kind == kKnobSynth && track != kDrums && wah_sweep(track, a);
-        g.span = int16_t(g.fold || (kind == kKnobParam && a == kFx2) ? hi : hi - lo);   // (WAH, BALAYE: a step's offset goes as far as before they went both ways)
+        g.span = int16_t(g.fold || (kind == kKnobParam && a == kFx2) || (kind == kKnobStrip && a != kHache && strip_far(strip_lane(track, a))) ? hi : hi - lo);   // (WAH, BALAYE, FLANGER...: a step's offset goes as far as before they went both ways)
     }
     int8_t *synth_memory() { return synth_buf_; }
     static constexpr uint32_t synth_bytes() { return kSynthLanes * (1 + kMaxSteps); }
@@ -1165,6 +1165,13 @@ public:
     static constexpr int chop_choice(int v) { return v == 0 ? 0 : 1 + ((v < 0 ? -v : v) - 1) * (kChopChoices - 1) / kSoundMax; }
     static constexpr int chop_middle(int c) { return c < 0 ? -chop_middle(-c) : c == 0 ? 0 : 1 + ((c - 1) * kSoundMax + kSoundMax / 2) / (kChopChoices - 1); }
     // ENV FILTRE is two-way, -64 (each note closes the filter) to 64 (opens it); the others 0-127.
+    // Both ways whole, -127 to 127: HACHE (left, off the beat), and the effects that work another way on the left (simon,
+    // 25 Dec): FLANGER (a track's, each drum's).
+    static constexpr bool strip_far(int l) {
+        if (l < 0 || l >= kTrackCount * kStripSettings) return l >= kTrackCount * kStripSettings && l < kTrackCount * kStripSettings + kRows * 2 && (l - kTrackCount * kStripSettings) % 2 == 0;
+        const int k = l % kStripSettings;
+        return k == kHache || k == kFlanger;
+    }
     static constexpr bool strip_two_way(int l) {   // (and the drums' PUNCH, on their POMPE's lane)
         return l < kTrackCount * kStripSettings && (l % kStripSettings == kFilterEnv || l % kStripSettings == kBend || l % kStripSettings == kEchoFall || l % kStripSettings == kRobotVoice || l == kDrums * kStripSettings + kDuck ||
                                                        l == kVoice * kStripSettings + kVoiceFrom || (is_voice(l / kStripSettings) && l % kStripSettings == kScratch));
@@ -1191,7 +1198,7 @@ public:
         if (l >= kKitLane && l < kVaryLane) { const int most = l == kKitLane + (kKitNote - kKit) ? kKitNotes : kSoundMax; return v < -most ? -most : v > most ? most : v; }
         if (l >= kBodyLane) { const int least = l >= kBodyLane + (kKitBody - kDrumBody) ? -kSoundMax : 0; return v < least ? least : v > kSoundMax ? kSoundMax : v; }
         if (l >= kVaryLane + (kDrumSwing - kDrumVary)) return v < -64 ? -64 : v > 64 ? 64 : v;
-        return strip_channel(l) ? (v < 0 ? 0 : v > 16 ? 16 : v) : l < kTrackCount * kStripSettings && l % kStripSettings == kEchoSteps && v < 0 ? (v < -8 * kEchoShorts ? -8 * kEchoShorts : v) : strip_two_way(l) ? (v < -64 ? -64 : v > 64 ? 64 : v) : v < 0 && l < kTrackCount * kStripSettings && l % kStripSettings == kHache ? (v < -kSoundMax ? -kSoundMax : v) : (v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
+        return strip_channel(l) ? (v < 0 ? 0 : v > 16 ? 16 : v) : l < kTrackCount * kStripSettings && l % kStripSettings == kEchoSteps && v < 0 ? (v < -8 * kEchoShorts ? -8 * kEchoShorts : v) : strip_two_way(l) ? (v < -64 ? -64 : v > 64 ? 64 : v)  : v < 0 && strip_far(l) ? (v < -kSoundMax ? -kSoundMax : v) : (v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
     }
     int strip_get(int track, int k) const { const int l = strip_lane(track, k); return l < 0 ? 0 : int(strip_val_[l]); }
     void set_strip(int track, int k, int v) {

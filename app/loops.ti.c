@@ -1490,7 +1490,7 @@ void easydaw_punch(float *restrict tr, const float *restrict l, const float *res
     state[3] = g;
 }
 
-// FLANGER: fed back through a 512-frame memory read t frames back. state = {feed, time}; t glides by dt, feed by df.
+// FLANGER: fed back (feed under 0: upside down) through a 512-frame memory read t frames back. state = {feed, time}; t glides by dt, feed by df.
 // Read far enough back (more than the iterations in flight) through its own restrict alias; else the plain loop.
 #define FLANGE_FAR(TWO)                                                                                            \
     for (uint32_t k = 0; k < n; k++) {                                                                             \
@@ -1502,7 +1502,7 @@ void easydaw_punch(float *restrict tr, const float *restrict l, const float *res
         const float yy = x[k] + fb * (a + frac * (b - a));                                                         \
         at = (at + 1u) & 511u;                                                                                     \
         w1p[at] = yy;                                                                                              \
-        const float out = 1.0f - 0.45f * fb;                                                                       \
+        const float out = 1.0f - 0.45f * enaga_abs(fb);                                                            \
         x[k] = yy * out;                                                                                           \
         if (TWO) {                                                                                                 \
             const float a2 = r2[w0], b2 = r2[w1];                                                                  \

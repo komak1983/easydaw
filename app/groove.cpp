@@ -5014,13 +5014,13 @@ void Groove::keep_moves(int s) {
 }
 
 // A drum's FLANGER (pad held, D SALE): its sound fed back after 0.3 to 10 ms (TEMPS FLANG), the more the closer to
-// ringing; time and feedback glide, so turning it sweeps like a flanger. Off at 0 (nothing done once it has died out).
+// ringing (left: fed back upside down, hollow); time and feedback glide, so turning it sweeps like a flanger. Off at 0 (nothing done once it has died out).
 void Groove::flanger(int s, float *mono, uint32_t n, bool half) {
     const Ring &r = ring_[s];                          // (keep_moves: just read by ring())
     const int lane = strip_lane(kDrums, kDrumFlange) + s * 2;
     int feed = (r.moves[0] != kNoMovement ? r.moves[0] : strip_val_[lane]) + kit_moves_[0];   // (the kit's over them)
     int time = (r.moves[1] != kNoMovement ? r.moves[1] : strip_val_[lane + 1]) + kit_moves_[1];
-    feed = feed < 0 ? 0 : feed > kSoundMax ? kSoundMax : feed, time = time < 0 ? 0 : time > kSoundMax ? kSoundMax : time;
+    feed = feed < -kSoundMax ? -kSoundMax : feed > kSoundMax ? kSoundMax : feed, time = time < 0 ? 0 : time > kSoundMax ? kSoundMax : time;
     flange(s, float(feed) * (0.93f / float(kSoundMax)),
            (16.0f + float(time) * (464.0f / float(kSoundMax))) * (half ? 0.5f : 1.0f), mono, n);
 }
@@ -5029,7 +5029,7 @@ void Groove::flanger(int s, float *mono, uint32_t n, bool half) {
 // (the drums' kit: its right, its own memory), in the same loop: where to read is worked out once for both.
 void Groove::flange(int i, float feed, float time, float *mono, uint32_t n, int i2, float *right) {
     Flange &f = flange_[i];
-    if (feed == 0.0f && f.feed < 0.001f) {
+    if (feed == 0.0f && f.feed < 0.001f && f.feed > -0.001f) {
         f.feed = 0.0f, f.time = time;
         if (right) flange_[i2] = f;
         return;
@@ -5189,8 +5189,9 @@ void Groove::strip_sound(int track, float *mono, uint32_t n, float *right, int p
     }
     if (parts & kFxMove) {
     // FLANGER: one knob; up, the feedback stronger and the delay shorter (10 ms to 0.3), so turning it sweeps.
-    const int fl = strip_now(track, kFlanger);
-    flange(kSoundCount + si, float(fl) * (0.9f / float(kSoundMax)), (480.0f - float(fl) * (464.0f / float(kSoundMax))) * (half ? 0.5f : 1.0f), mono, n,
+    // To the left the same, fed back upside down: its peaks where the other's hollows are (simon, 25 Dec).
+    const int fl = strip_now(track, kFlanger), much = fl < 0 ? -fl : fl;
+    flange(kSoundCount + si, float(fl) * (0.9f / float(kSoundMax)), (480.0f - float(much) * (464.0f / float(kSoundMax))) * (half ? 0.5f : 1.0f), mono, n,
            int(kSoundCount) + int(kTrackCount), right);
     if (kind(track) == kBass) bass_wah(track, mono, n, half);
     }

@@ -4,6 +4,8 @@
 
 #include <new>
 
+#include "reshape_loops.h"
+
 namespace easydaw {
 
 const char *Shapes::file(int i) {
@@ -146,12 +148,7 @@ void Shapes::open(uint8_t *scratch) {
 
 // The result as the card keeps it (16 bits), summed.
 uint32_t Shapes::sum(const float *x, uint32_t from, uint32_t to, uint32_t was, float scale) {
-    for (uint32_t i = from; i < to; i++) {
-        float v = x[i] * scale;
-        v = v > 32767.0f ? 32767.0f : v < -32768.0f ? -32768.0f : v;
-        was = was * 31u + uint32_t(int32_t(v));
-    }
-    return was;
+    return to > from ? easydaw_summed(x + from, to - from, was, scale) : was;
 }
 
 void Shapes::hand_over() {

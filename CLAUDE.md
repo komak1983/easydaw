@@ -27,6 +27,9 @@ tests on the device; replies to them are short and in simple French.
   A line opened: VALUE draws the curve chosen again in REC + PLAY (`autos_draw_turn`, by `target_turn`; `held_as_`: as if that curve's own pad were held, or none).
   LEFT/RIGHT there: that curve's loop alone (`autos_loop_turn`; `Loops::apart`, GLOBAL's in the last lane of `Autos::mv`), over its line's or the blocks'. So where a curve is, is asked for its lane:
   `lane_own`, `rec_lane`, `held_step(.., lane)`, `master_step(p)`, never `own_loop(t)` alone.
+- `app/opening.inc`: a song opened (simon, 25 Dec: never immediate when it can't be, and then it says so). `SongReader` (`storage.*`) reads its files into RAM first, the song before still whole
+  (`read_ahead`; the CHARGE screen after 0.3 s, `draw_opening`), then `open_slot` opens it all at once. A new file of a song goes in `kOpenFiles` too, or it is read from the card with the screen held.
+  What still comes after (the LOOPER's long tracks, an ETIREMENT to work out): `watch_load`, `track_waits` (icon grey), `say_not_there` (a pad says why it is silent).
 - `app/names.inc`: the songs' names (F4 is a list; VALUE pushed) and the takes', one keyboard for both: 16 STEP and 15 pads = 26 letters and 5 drawings (`kFavouriteIcons`;
   the children's cards have 16, `kKidIcons`; simon: few drawings, no meaning given). 7 letters (8 for a take), only what a computer's file name takes: they go in the export's
   folder and its mix (`export_folder`, `mix()`). `TITRES.BIN`; `copy_title`, `forget_title` go with whatever copies or deletes a song. Never through `tr`.

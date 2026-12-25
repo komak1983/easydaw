@@ -113,6 +113,43 @@ void shelf_holds(bool on);                             // on: saved on the shelf
 bool shelf_held();
 bool shelf_waits();                                    // some of it is not on the card yet
 bool shelf_write();                                    // one of those files onto the card (false: the card refused)
+// A song about to be opened: its files read onto the shelf a piece at a time, in the background, so that the screen can say how far
+// it is; it is then opened from RAM. begin(), step() until it says true, open it, end(). Main context only.
+class SongReader {
+public:
+    static constexpr int kMost = 64;
+    void begin(int slot, const char *const *names, int count);
+    bool step();                                       // true: all is read (or it stopped: full())
+    void end();                                        // the shelf given back
+    bool on() const { return slot_ >= 0; }
+    int slot() const { return slot_; }
+    int percent() const;                               // of their bytes
+    bool full() const { return full_; }                // no memory for it: to be opened from the card
+    bool there(int i) const { return state_[i] != kWaits && state_[i] != kReading; }   // read, or the song has none
+    bool bad(int i) const { return state_[i] == kBad; }   // on the card, and it could not be read
+    bool lost() const { return lost_; }                // the card itself: gone, or its folder can't be read
+    uint32_t bytes(int i) const { return size_[i]; }
+
+private:
+    enum State : uint8_t { kWaits, kReading, kThere, kNone, kBad };
+    static constexpr uint32_t kPiece = 131072;
+    static constexpr uint32_t kSmall = 32768;          // read at once: no turn of the main loop lost for it
+    static constexpr uint32_t kStepMs = 15;
+    void entry(const enaga::files::Info &e);
+    void listed(int32_t result);
+    void got(int32_t result);
+    void path(int i, char *out, uint32_t max) const;
+    void close(State now);
+    const char *const *names_ = nullptr;
+    enaga::files::File file_;
+    uint8_t *data_ = nullptr;
+    uint32_t size_[kMost] = {}, at_ = 0, all_ = 0, done_ = 0;
+    uint8_t state_[kMost] = {};
+    bool cut_[kMost] = {};                             // a save cut short once its new file was whole: NAME.TMP is the one
+    int slot_ = -1, count_ = 0, now_ = 0;
+    int32_t result_ = 0;
+    bool asked_ = false, busy_ = false, full_ = false, lost_ = false;
+};
 // The songs of the mode song (chain.hpp): S01/SONG.BIN to S16/SONG.BIN; the next one (kChains), MODE SIMPLE's, SONGJ.BIN in the data folder.
 // load_old_chain: SONGA.BIN to SONGD.BIN, the first version's, whose places were the 64 morceaux: read once, left as they are.
 bool save_chain(int which, const void *data, uint32_t bytes);

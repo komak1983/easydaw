@@ -943,13 +943,13 @@ EASYDAW_STEP_CODE void WindVoice::start(int model, float hz, float velocity, int
         dip_ = again ? 0.7f : 0.25f, dip_at_ = 0.0f;
         dip_step_ = 1.0f / (again ? 0.06f : 0.045f);
         if (instrument_ == kCello) {                   // (1: the bow's rub over the way; 2: a clean finger)
-            const bool rub = demo_bow == 1;
-            slide_step_ = 1.0f / (rub ? demo_b[0] : 0.005f);
-            dip_ = again ? (rub ? 0.35f : 0.45f) : 0.0f, dip_at_ = dip_ > 0.0f ? 0.0f : 1.0f;
-            curve_[0] = again && rub ? 0.3f : 0.0f;
+            const float k = clamp(demo_b[7], 0.0f, 1.0f), fast = k < 0.5f ? 0.0f : 2.0f * k - 1.0f;
+            slide_step_ = 1.0f / (0.030f * exp2(-2.4f * k));                    // 30 ms to 6
+            dip_ = again ? 0.4f : 0.0f, dip_at_ = dip_ > 0.0f ? 0.0f : 1.0f;
+            curve_[0] = again ? 0.3f * (1.0f - fast) : 0.0f;
             age_ = min_of(age_, 0.2f);                 // (the vibrato stops, and comes back on the note)
-            turn_ = 0.0f, turn_step_ = 1.0f / (rub ? demo_b[1] : 0.03f);
-            turn_give_ = rub ? demo_b[2] : again ? 0.2f : 0.3f, turn_rub_ = rub ? demo_b[3] : demo_b[5], turn_shake_ = rub ? demo_b[4] : 0.0f;
+            turn_ = 0.0f, turn_step_ = 1.0f / (0.20f * exp2(-2.6f * k));        // 200 ms to 33
+            turn_give_ = 0.6f - 0.3f * fast, turn_rub_ = 1.2f - 0.7f * fast, turn_shake_ = 0.08f * (1.0f - fast);
         }
     }
     link_ = kNew;

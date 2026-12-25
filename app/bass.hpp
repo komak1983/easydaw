@@ -8,6 +8,7 @@
 
 #include <enaga/dsp.hpp>
 
+extern "C" { extern volatile int demo_bow; extern float demo_b[8]; }
 namespace easydaw {
 
 class BassVoice {
@@ -84,6 +85,12 @@ private:
     ChipVoice chip_v_;                        // 8B BASSE: the 8 BITS voice (chip.hpp)
     const ChipSet *chip_set_ = nullptr;
     void render_string(float *out, uint32_t frames);   // CONTREBAS
+    // Bowed: a saw through its body's six hills, fitted to a real one; from note to note, the bow's rub or the finger's.
+    void start_bow(bool linked, bool again, float dt_was);
+    void render_bowed(float *out, uint32_t frames);
+    float since_ = 1.0f, body_[13] = {}, own_[2] = {}, wander_ = 0.0f, age_ = 1.0f, swell_ = 0.0f, swing_at_ = 0.0f, hair_ = 0.0f;
+    float slide_ = 0.0f, slide_left_ = 0.0f, slide_step_ = 0.0f, up_ = 0.0f;
+    float turn_ = 1.0f, turn_step_ = 0.0f, give_ = 0.0f, rub_ = 0.0f, shake_ = 0.0f, string_was_ = -1.0f, rub_was_ = 0.0f, rub_at_[3] = {};
     float tube_[6] = {}, tube_in_ = 0.0f, tube_out_ = 0.0f;   // DISTO OSC: the amp's state (loops.ti.c), its level in and out
     void amp_stage(float *x, uint32_t n, float amount);
     void render_synth(float *out, uint32_t frames);   // the synthesized basses, a block at a time through Enaga's oscillators and filter

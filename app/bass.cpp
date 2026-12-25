@@ -46,7 +46,14 @@ EASYDAW_STEP_CODE void BassVoice::note_on(float hz, float velocity) {
         if (chip_set_ != nullptr) chip_v_.start(chip_set_, hz, velocity, -1, chip_v_.gate(), 0.04f);
         return;
     }
+    const float dt_was = target_dt_ * exp2(slide_ * slide_left_ * slide_left_ * (3.0f - 2.0f * slide_left_));
     target_dt_ = hz / rate();
+    if (model_ == 4 && demo_bow) {
+        const bool linked = (stage_ == kAttack || stage_ == kHold || since_ < 0.06f) && stage_ != kIdle && amp_ > 0.2f;
+        velocity_ = velocity;
+        start_bow(linked, linked && dt_was < target_dt_ * 1.01f && dt_was > target_dt_ * 0.99f, dt_was);
+        return;
+    }
     const bool legato = gate();
     if (legato && model_ != 3 && model_ != 4) return;   // legato: glide to it, the envelopes carry on (not plucked)
     // Plucked (CONTRE, CONTREBAS): plucked again, and with GLISSE turned up past its start the pitch slides there
@@ -106,7 +113,108 @@ void BassVoice::set_cutoff(float amount) {
 
 void BassVoice::note_off() {
     if (model_ == 6) chip_v_.note_off();
-    if (stage_ != kIdle) stage_ = kRelease;
+    if (stage_ != kIdle) stage_ = kRelease, since_ = 0.0f;
+}
+
+namespace {
+// CONTREBAS bowed: its body's six hills (62 Hz to 4 kHz: 2 sin(pi f / 24000), damping, level), as easydaw_cello_body takes them.
+struct UprightBody {
+    float k[18];
+    constexpr UprightBody() : k{} {
+        constexpr float f[6] = {0.016178f, 0.031198f, 0.047965f, 0.092402f, 0.334523f, 1.022717f}, d[6] = {0.2f, 0.2f, 0.2758f, 0.2f, 0.3971f, 0.8f},
+                        a[6] = {-0.7031f, 1.3772f, 1.1620f, 0.4805f, -0.8573f, -0.09f};
+        for (int i = 0; i < 6; i++) k[i] = f[i], k[6 + i] = 1.0f - f[i] * (d[i] + f[i]), k[12 + i] = a[i];
+    }
+};
+constexpr UprightBody kUprightBody;
+// Its level, dB, from C1, two semitones a step.
+constexpr float kUprightEven[24] = {-8.5f, -9.4f, -9.4f, -8.3f, -9.7f, -12.8f, -12.3f, -10.7f, -11.3f, -13.2f, -15.0f, -17.5f,
+                                    -13.4f, -8.6f, -10.8f, -14.0f, -12.2f, -9.1f, -6.4f, -4.4f, -6.6f, -10.4f, -8.6f, -7.0f};
+constexpr float kNoise = 1.0f / float(1 << 23);
+inline float next_noise(uint32_t &seed) { seed = seed * 1664525u + 1013904223u; return float(int32_t(seed >> 8) - (1 << 23)) * kNoise; }
+}  // namespace
+
+// demo_b[0]: 0 the slowest bow to 1 the finger.
+void BassVoice::start_bow(bool linked, bool again, float dt_was) {
+    const float s = clamp(demo_b[0], 0.0f, 1.0f), fast = s < 0.5f ? 0.0f : 2.0f * s - 1.0f;
+    for (float &o : own_) o = next_noise(seed_);
+    if (!linked) {
+        offset_ = last_;
+        for (float &b : body_) b = 0.0f;
+        amp_ = 0.0f, bow_phase_ = 0.0f, hair_ = 1.0f, age_ = 0.0f, swell_ = 1.0f, turn_ = 1.0f, string_was_ = -1.0f, rub_was_ = 0.0f, slide_left_ = 0.0f;
+        up_ = 1.0f / (0.09f * exp2(1.6f * (0.5f - s)) * rate());
+    } else {
+        slide_ = again ? 0.0f : log2(dt_was / target_dt_), slide_left_ = 1.0f;
+        slide_step_ = 1.0f / (0.030f * exp2(-2.4f * s));                    // 30 ms to 6
+        turn_ = 0.0f, turn_step_ = 1.0f / (0.20f * exp2(-2.5f * s));        // 200 ms to 35
+        give_ = (again ? 0.75f : 0.6f) - 0.3f * fast, rub_ = 1.3f - 0.7f * fast, shake_ = 0.08f * (1.0f - fast);
+        hair_ = again ? 0.5f * (1.0f - fast) : 0.0f, age_ = min_f(age_, 0.25f);
+        up_ = 1.0f / (0.03f * rate());
+    }
+    stage_ = kAttack, since_ = 1.0f;
+    dt_ = target_dt_;
+}
+
+void BassVoice::render_bowed(float *out, uint32_t frames) {
+    if (frames > ENAGA_BLOCK_FRAMES) {
+        render_bowed(out, ENAGA_BLOCK_FRAMES);
+        if (stage_ != kIdle) render_bowed(out + ENAGA_BLOCK_FRAMES, frames - ENAGA_BLOCK_FRAMES);
+        return;
+    }
+    float gate[ENAGA_BLOCK_FRAMES], x[ENAGA_BLOCK_FRAMES], amp = amp_;
+    const float let = keep(0.07f * (1.0f + 30.0f * release_ * release_), rate()), step = float(frames) / rate(), inv = 1.0f / float(frames ? frames : 1);
+    uint32_t n = 0;
+    for (; n < frames; n++) {
+        if (stage_ == kRelease) { amp *= let; if (amp < 1e-4f) { amp = 0.0f, stage_ = kIdle; break; } }
+        else amp += up_, amp = amp > 1.0f ? 1.0f : amp;
+        gate[n] = amp * amp * (3.0f - 2.0f * amp);
+    }
+    amp_ = amp;
+    age_ += step, since_ += stage_ == kRelease ? step : 0.0f;
+    hair_ *= exp(-18.0f * exp2(2.0f * (demo_b[0] - 0.5f)) * step), swell_ *= exp(-1.5f * step);
+    slide_left_ = slide_left_ > slide_step_ * step ? slide_left_ - slide_step_ * step : 0.0f;
+    swing_at_ += 5.0f * step, swing_at_ -= swing_at_ >= 1.0f ? 1.0f : 0.0f;
+    wander_ += 0.04f * (0.7071f * next_noise(seed_) - wander_);
+    const float vib = clamp((age_ - 0.3f) * 2.0f, 0.0f, 1.0f) * sin_turns(swing_at_);
+    float dt = dt_ * exp2(slide_ * slide_left_ * slide_left_ * (3.0f - 2.0f * slide_left_)) * (1.0f + 0.001f * own_[0] + 0.009f * wander_ + 0.0045f * vib), hill = 0.0f;
+    if (turn_ < 1.0f) {
+        turn_ = min_f(turn_ + step * turn_step_, 1.0f);
+        const float u = turn_ < 0.25f ? turn_ * 4.0f : (1.0f - turn_) * 1.3333f;
+        hill = u * u * (3.0f - 2.0f * u);
+        dt *= 1.0f + shake_ * hill * next_noise(seed_);
+    }
+    dt = clamp(dt, 1e-5f, 0.45f);
+    enaga_oscillator o;
+    enaga_clear(x, int(n));
+    enaga_oscillator_reset(&o, bow_phase_);
+    enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SAW, dt, 1.0f / dt, 1.0f, 0.5f);
+    bow_phase_ += float(n) * dt, bow_phase_ -= float(int(bow_phase_));
+    const float at = clamp(6.0f * log2(dt * (rate() / 32.703f)), 0.0f, 22.99f);
+    const int i = int(at);
+    const float even = exp(0.1151293f * (kUprightEven[i] + (at - float(i)) * (kUprightEven[i + 1] - kUprightEven[i]))) * (1.0f + 1.2f * wander_ + 0.06f * vib + 0.12f * (1.0f - swell_));
+    const float left = even * (1.0f - give_ * hill);
+    if (string_was_ < 0.0f) string_was_ = left;
+    easydaw_ramp(x, n, string_was_, (left - string_was_) * inv);
+    string_was_ = left;
+    const float string = clamp(0.4f + 0.7f * velocity_ - 0.3f * hair_, 0.2f, 1.0f), rub = rub_ * hill;
+    easydaw_cello_body(x, n, body_, &seed_, string * (2.0f - string), even * kNoise * (0.03f + 0.16f * hair_ + demo_b[1] * rub), kUprightBody.k);
+    if (rub > 0.0f || rub_was_ > 0.0f) {               // the rub itself, between 500 Hz and 3 kHz
+        float g = rub_was_, r0 = rub_at_[0], r1 = rub_at_[1], r2 = rub_at_[2];
+        const float d = (rub - rub_was_) * inv * demo_b[2];
+        g *= demo_b[2];
+        for (uint32_t k = 0; k < n; k++) {
+            const float w = next_noise(seed_);
+            r0 += 0.32f * (w - r0), r1 += 0.32f * (r0 - r1), r2 += 0.11f * (r1 - r2);
+            x[k] += g * (r1 - r2);
+            g += d;
+        }
+        rub_at_[0] = r0, rub_at_[1] = r1, rub_at_[2] = r2, rub_was_ = rub;
+    }
+    amp_stage(x, n, clamp(drive_ + disto_, 0.0f, 1.0f));
+    float os[2] = {offset_, last_};
+    easydaw_gain_out(out, x, gate, n, demo_b[3] * velocity_, 0.986f, os);
+    offset_ = os[0] < 1e-6f && os[0] > -1e-6f ? 0.0f : os[0], last_ = os[1];
+    if (stage_ == kIdle) last_ = offset_ = 0.0f;
 }
 
 // DISTO OSC (and the track's GRAS): a bass amp (simon): the bass stays whole, clean, and a tube growls beside it, above its
@@ -346,6 +454,7 @@ void BassVoice::render_string(float *out, uint32_t frames) {
 void BassVoice::render_add(float *out, uint32_t frames) {
     if (model_ == 6) { chip_v_.render24(out, frames); return; }   // 8B BASSE (chip.cpp)
     if (!active()) return;
+    if (model_ == 4 && demo_bow) { render_bowed(out, frames); return; }
     if (model_ == 4) { render_string(out, frames); return; }   // CONTREBAS
     if (model_ < 6) {
         for (uint32_t done = 0; done < frames; done += ENAGA_BLOCK_FRAMES) {

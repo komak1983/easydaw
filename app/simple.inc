@@ -478,6 +478,7 @@
             if (key == ENAGA_KEY_F2 || key == ENAGA_KEY_F6) recorder_.stop();
             return;
         }
+        if (simple_func_ && (key == ENAGA_KEY_SELECT_LEFT || key == ENAGA_KEY_SELECT_RIGHT || key == ENAGA_KEY_LEFT || key == ENAGA_KEY_RIGHT)) simple_used_ = true;   // (a bar doubled in the whole app: here nothing, and nothing undone)
         if (key == ENAGA_KEY_CLR) { simple_clr(true); return; }
         if (simple_clr_with() && ((key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) || (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D))) return;
         if (mode_ == kSongs && (key == ENAGA_KEY_SELECT_LEFT || key == ENAGA_KEY_SELECT_RIGHT)) { simple_page(key == ENAGA_KEY_SELECT_RIGHT ? 2 : 0); return; }

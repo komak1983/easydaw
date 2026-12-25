@@ -424,7 +424,7 @@ Lâcher le `STEP` : fini. `CLR` pendant qu'on le tient (ou l'inverse) efface les
 
 - **Les 2 touches sous l'écran** changent de mesure (16 pas par mesure, 1 à 4 mesures) : en bas de l'écran, une flèche au-dessus de chacune, et `MESURE` avec les 4 numéros entre les deux en onglets (la mesure montrée en blanc, celles qui jouent en gris, celles qui n'existent pas sans fond ; montrée, un simple cadre). Sur la page vide après la dernière mesure, **`OK`** ajoute une mesure ; sur la dernière, `OK` l'enlève.
 - **Chaque piste a sa propre longueur** : une batterie d'une mesure tourne quatre fois pendant qu'une basse en joue quatre.
-- **Copier / coller / doubler** : `FUNC + ▲` copie la mesure affichée, `FUNC + ▼` la colle sur une autre mesure de la piste. `FUNC + ▶` double la mesure affichée sur la suivante (la piste s'allonge si besoin) et l'affiche : rappuyer continue ; `FUNC + ◀` la double sur la précédente.
+- **Copier / coller / doubler** : `FUNC + ▲` copie la mesure affichée, `FUNC + ▼` la colle sur une autre mesure de la piste. `FUNC + ▶` double la mesure affichée sur la suivante (la piste s'allonge si besoin) et l'affiche : rappuyer continue ; `FUNC + ◀` la double sur la précédente. `FUNC` avec les 2 touches sous l'écran fait pareil : gauche avant, droite après.
 - Les mesures de toutes les pistes forment un **bloc**, long comme sa plus longue piste. Un morceau a jusqu'à 4 blocs : voir [GLOBAL](#les-4-blocs).
 
 ### Jouer avec d'autres machines
@@ -547,7 +547,7 @@ Pour couper une piste ou l'écouter seule, voir [PISTE](#couper-une-piste).
 
 ### Les 4 blocs
 
-Les 2 touches sous l'écran choisissent un bloc, `OK` l'allume ou le coupe, `FUNC + ▲ / ▼` copie / colle un bloc, `FUNC + ▶ / ◀` le double sur le suivant / le précédent. En bas de `GLOBAL`, entre les flèches de ces deux touches, `BLOC` et les 4 numéros : blanc = celui qu'on règle, gris = actif, sans fond = coupé ; un bloc demandé pendant la lecture clignote jusqu'à ce qu'il démarre.
+Les 2 touches sous l'écran choisissent un bloc, `OK` l'allume ou le coupe, `FUNC + ▲ / ▼` copie / colle un bloc, `FUNC + ▶ / ◀`, ou `FUNC` et ces 2 touches, le double sur le suivant / le précédent. En bas de `GLOBAL`, entre les flèches de ces deux touches, `BLOC` et les 4 numéros : blanc = celui qu'on règle, gris = actif, sans fond = coupé ; un bloc demandé pendant la lecture clignote jusqu'à ce qu'il démarre.
 
 Chaque bloc a sa propre `GAMME` et sa propre `NOTE` (`GLOBAL`, groupe C) : un bloc copié ou nouveau garde celles du bloc d'où il vient, puis on peut les changer pour ce bloc seul.
 
@@ -886,7 +886,7 @@ Pas touchés : `ETIREMENT`, `TRANSPOSE` et `MODE` des sons enregistrés (`F8`, o
 |---|---|---|---|
 | `▲` | copier la mesure | copier le bloc | copier le morceau |
 | `▼` | coller la mesure | coller le bloc | coller (NOTES / REGLAGES / TOUT) |
-| `▶` / `◀` | doubler la mesure sur la suivante / précédente | doubler le bloc | doubler le morceau à côté |
+| `▶` / `◀`, ou les 2 touches sous l'écran (pas dans `F4`) | doubler la mesure sur la suivante / précédente | doubler le bloc | doubler le morceau à côté |
 | `CLR` / `OK` | annuler / refaire | annuler / refaire | |
 | `A`-`D` | mettre le dernier réglage tourné sur ce bouton (tenu : le libérer) | pareil | |
 | `REC` | enregistrer ce qui sort en WAV (`PLAY` lance, `STOP` finit) | pareil | |
@@ -915,7 +915,7 @@ Pas touchés : `ETIREMENT`, `TRANSPOSE` et `MODE` des sons enregistrés (`F8`, o
 | `STOP` | arrêter, et écrire sur la carte | | |
 | `F7` | `GLOBAL` : tout le morceau | toutes les automations | |
 | `F8` | le son de la piste ; batterie : onglet `SON`, `IMPORTER UN KIT` ; onglet `ETIRER` : étirer, transposer | les sons enregistrés du morceau | |
-| Les 2 touches sous l'écran | la mesure ; `GLOBAL` : le bloc ; `F4` et `F8` : l'onglet au-dessus | | |
+| Les 2 touches sous l'écran | la mesure ; `GLOBAL` : le bloc ; `F4` et `F8` : l'onglet au-dessus | | doubler la mesure ou le bloc avant / après |
 | `▲ / ▼` | la ligne (un son, une note ; `GLOBAL` : une piste ou le morceau) ; listes : choisir | la note monte ou descend, avec un pad ou un `STEP` tenu | copier / coller |
 | `◀ / ▶` | la note d'avant / d'après ; `GLOBAL` : la boucle des automations de la ligne ; listes : la famille | | doubler avant / après |
 | `OK` | un menu ouvert : en sortir ; ajouter ou enlever une mesure ; `GLOBAL` : le bloc allumé ou coupé ; listes : choisir ; question : oui | | refaire |

@@ -34,8 +34,8 @@ const ICONS = {                                         // 16 by 16
   mixer: '<path d="M4 2v12M8 2v12M12 2v12M2.3 9.5h3.4M6.3 5h3.4M10.3 10.5h3.4" fill="none" stroke="currentColor" stroke-width="1.5"/>',
 };
 const KEYS = [                                          // number, key, class, x, y, w, h, face, what it does
-  [8, "Digit9", "bar", 313, 350, 60, 14, "", ["Mesure d'avant (GLOBAL : le bloc).", "Previous bar (GLOBAL: the block)."], ["Touche gauche sous l'écran", "Left key under the screen"]],
-  [9, "Digit0", "bar", 395, 350, 60, 14, "", ["Mesure d'après. Sur une mesure vide, OK l'ajoute.", "Next bar. On an empty one, OK adds it."], ["Touche droite sous l'écran", "Right key under the screen"]],
+  [8, "Digit9", "bar", 313, 350, 60, 14, "", ["Mesure d'avant (GLOBAL : le bloc). Avec FUNC : la doubler avant.", "Previous bar (GLOBAL: the block). With FUNC: double it before."], ["Touche gauche sous l'écran", "Left key under the screen"]],
+  [9, "Digit0", "bar", 395, 350, 60, 14, "", ["Mesure d'après. Sur une mesure vide, OK l'ajoute. Avec FUNC : la doubler après.", "Next bar. On an empty one, OK adds it. With FUNC: double it after."], ["Touche droite sous l'écran", "Right key under the screen"]],
   [17, "ArrowUp", "arrow up", 107, 378, 36, 40, "", ["La ligne du dessus. Avec FUNC : copier la mesure.", "The line above. With FUNC: copy the bar."], "▲"],
   [24, "ArrowLeft", "arrow left", 66, 419, 40, 36, "", ["La note d'avant. Avec FUNC : doubler la mesure avant.", "The note before. With FUNC: double the bar before."], "◀"],
   [18, "ArrowRight", "arrow right", 149, 419, 40, 36, "", ["La note d'après. Avec FUNC : doubler la mesure après.", "The next note. With FUNC: double the bar after."], "▶"],

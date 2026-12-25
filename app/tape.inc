@@ -82,7 +82,7 @@
             if (tape_row_ >= 0) tape_off(false), show_text("PRISE OUBLIEE"); else tape_then_ = key;   // (being put in place: then undone)
             return true;
         }
-        if (func_ && arrow) { func_used_ = true; return true; }                                     // (bars copied: not seen here)
+        if (func_ && (arrow || (mode_ == kPlaying && (key == ENAGA_KEY_SELECT_LEFT || key == ENAGA_KEY_SELECT_RIGHT)))) { func_used_ = true; return true; }                                     // (bars copied: not seen here)
         if (tape_row_ >= 0 && key == ENAGA_KEY_F2) return true;                                        // (REC: it records already)
         if (tape_row_ >= 0 && down && !func_) {
             // Held for that key, as on every screen: nothing recorded. Another screen: kept.

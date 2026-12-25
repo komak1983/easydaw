@@ -57,6 +57,7 @@ _ZN7easydaw6Groove13chip_settingsEi
 _ZN7easydaw10SliceVoice11render_handEPfm
 easydaw_string
 _ZN7easydaw6Groove10track_timeEiPfmbbS1_
+_ZN7easydaw6Groove4pumpEiPfS1_m
 easydaw_comb
 _ZL10enaga_sqrtf
 easydaw_wide_echo
@@ -231,6 +232,7 @@ _ZN7easydaw6Groove9join_loopEi
 _ZN7easydaw9Mastering7processEPfS1_miiii
 easydaw_sound_out
 easydaw_compress
+easydaw_expand
 _ZN7easydaw9play_tapeER10enaga_tapePKfS3_PfS4_m
 easydaw_low_cut
 _ZNK7easydaw6Groove9loop_readEiii
@@ -354,7 +356,7 @@ easydaw_crush
 easydaw_tape_write
 _ZN7easydaw9WindVoice4blowEPKfPfmf
 _ZN7easydaw6Groove10play_filedEim
-_ZN7easydawL8squeezedEPfmffb
+_ZN7easydawL8squeezedEPfmffS0_b
 easydaw_loop_seam
 _ZN7easydaw10PianoVoice10render_addEPfm
 _ZN7easydaw8Partials3runEPfmf

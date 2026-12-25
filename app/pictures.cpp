@@ -323,13 +323,13 @@ void draw_picture(enaga::Canvas &canvas, Picture pic, int x, int y, int w, int h
         for (int n = 0; n < 2; n++) p.box(n * half + 1, high - 4, 3, 3, p.ink);        // the notes
         break;
     }
-    case kPicComp: {                                   // loud and soft drawn together
+    case kPicComp: {                                   // loud and soft drawn together (c: further apart)
         static const int8_t kLevels[6] = {122, 45, 90, 32, 110, 58};
         for (int i = 0; i < 6; i++) {
-            const int l = kLevels[i] + (92 - kLevels[i]) * a / 138;
+            const int l = c ? kLevels[i] - (122 - kLevels[i]) * kLevels[i] / 122 * a / 127 : kLevels[i] + (92 - kLevels[i]) * a / 138;
             p.bar(i * wide / 6, wide / 6 - 2, high * l / 128, p.ink);
         }
-        p.box(0, high - high * (122 - 30 * a / 138) / 128 - 1, wide, 1, p.faint);
+        p.box(0, high - high * (122 - (c ? 0 : 30 * a / 138)) / 128 - 1, wide, 1, p.faint);
         break;
     }
     case kPicPump: {                                   // down at each kick, then back up (c: open at each kick, then closed)

@@ -61,6 +61,7 @@ void easydaw_decay2(float *x, uint32_t n, float *state, float keep, float tail_k
 void easydaw_envelope(float *x, uint32_t n, float *state, float mul, float add, float step);
 
 // COMPRESSE (groove.cpp shape): a follower (quick up, slower down), x *= makeup / (1 + squeeze env). The new env.
+void easydaw_expand(float *x, uint32_t n, float *state, float up, float fall, float keep, float s);
 float easydaw_compress(float *x, uint32_t n, float env, float up, float fall, float squeeze, float makeup);
 
 // NAPPE's tone (keys.cpp PadVoice): two sines a hair apart (phases pa, pb turning by da, db a frame, 1.4 each), the

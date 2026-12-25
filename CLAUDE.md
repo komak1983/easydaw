@@ -78,6 +78,9 @@ tests on the device; replies to them are short and in simple French.
   The voices: what is read as a sound starts can be a pad's own, an offset over the track's (`Groove::kPadOwn`, `pad_with`; app: `pad_kind`, `pad_strip`);
   SPLIT's ROBOT, KEY's GRAIN and NUAGE turned while a note sounds are heard at once (`follow_voices`: only what the hand moved since it began);
   what is worked out once on the track's mix (UNISSON, TREMOLO, SCRATCH, PISTE) stays the track's. The top names the pad and its knobs (`held_says`).
+- Another way of working on the knob's left (simon, 25 Dec), 0 in the middle, nothing there: PEIGNE hollow (`Comb`, `hollow_`), FLANGER upside down, POMPE open under
+  the kick only (`Groove::pump`), ACCELERE slowing down, COMPRESSE an expander (`easydaw_expand`). `Groove::strip_far`, `clamp_tone`: who goes to -127; the side changes
+  only through 0, gliding. LOFI and SATURATION stay as they are. Host test `mirror`.
 - One way for every knob (simon, 23 Dec): left short, low, slow; right long, bright, fast (an amount: nothing on the left). The way wins over the name:
   a name that contradicts it is changed. Kept the other way round in the songs, turned over at the knob only: `turned_over`, `strip_over` (`app.cpp`).
   A speed starts in the middle or on the beat. HACHE: 0 in the middle, right on the beat, left off it.

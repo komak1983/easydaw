@@ -2,6 +2,7 @@
 // python3 -B <sdk>/tools/host_test.py app mirror
 #include <enaga/testing.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <vector>
@@ -148,6 +149,42 @@ void pump(Checks &t) {
     g->set_strip(kPad, Groove::kDuck, -127), g->set_strip(kDrums, Groove::kDuck, -127);
     t.check("POMPE -127 to 127, the drums' PUNCH -64 to 64", g->strip_get(kPad, Groove::kDuck) == -127 && g->strip_get(kDrums, Groove::kDuck) == -64);
 }
+
+void expander(Checks &t) {
+    // Each instrument: about as loud as without it, its quiet parts lower.
+    struct { const char *name; int track, row; } const kSounds[4] = {{"drums", kDrums, 1}, {"bass", kBass, 0}, {"pad", kPad, 2}, {"rhodes", kPiano, 2}};
+    for (const auto &s : kSounds) {
+        auto take = [&](auto v) {
+            auto g = made();
+            if (s.track == kPiano) g->set_instrument(kPiano, kPianoRhodes);   // (RHODES: the PIANO's wooden board rings after COMPRESSE)
+            for (int at : {0, 6, 10}) g->set_step(s.track, s.row, at, true);
+            return played(*g, 4.0, [&](int i) { g->set_tone(s.track, kToneComp, v(i)); });
+        };
+        const auto dry = take([](int) { return 0; }), half = take([](int) { return -64; }), full = take([](int) { return -127; });
+        auto levels = [](const std::vector<float> &x) {   // (20 ms apiece, from the loudest down)
+            std::vector<double> l;
+            for (double at = 0.5; at < 3.9; at += 0.02) l.push_back(20 * std::log10(rms(x, at, at + 0.02) + 1e-6));
+            std::sort(l.rbegin(), l.rend());
+            return l;
+        };
+        const auto a = levels(dry), b = levels(half), c = levels(full);
+        const size_t q = a.size() * 6 / 10;
+        const double by = 20 * std::log10(rms(full, 0.5, 4) / rms(dry, 0.5, 4)), mid = 20 * std::log10(rms(half, 0.5, 4) / rms(dry, 0.5, 4));
+        std::printf("  COMPRESSE left, %s: %+.1f dB at half, %+.1f dB at the end; its softer parts %+.1f, %+.1f dB\n", s.name, mid, by, b[q] - a[q], c[q] - a[q]);
+        t.check("COMPRESSE left: about as loud", std::fabs(by) < 2.5 && std::fabs(mid) < 2.5);
+        t.check("COMPRESSE left: the soft parts no louder than the loud ones", c[q] - a[q] < c[2] - a[2] + 0.1);
+        const auto across = take([](int i) { return i / 47 % 2 ? 127 : -127; });
+        std::printf("    thrown from one end to the other: corner %.4f (without %.4f, all the way left %.4f)\n", corner(across, 24000), corner(dry, 24000), corner(full, 24000));
+        t.check("COMPRESSE from one side to the other: no jump", corner(across, 24000) < 4.0 * corner(dry, 24000) + 0.01);
+    }
+    auto g = made();
+    g->set_tone(kPad, kToneComp, -100), g->set_tone(kPad, kToneDrive, -100), g->record_tone(kPad, kToneComp, 2, -50), g->record_tone(kPad, kToneCrush, 2, -50);
+    auto song = std::make_unique<Song>();
+    g->save_to(*song, 120);
+    auto h = made();
+    t.check("COMPRESSE under 0 is kept in the song, the others from 0", h->load_from(*song, nullptr) && h->tone(kPad, kToneComp) == -100 && h->tone(kPad, kToneDrive) == 0 &&
+            h->tone_movement(kPad, kToneComp, 2) == -50 && h->tone_movement(kPad, kToneCrush, 2) == 0);
+}
 }  // namespace
 
 int main() {
@@ -155,5 +192,6 @@ int main() {
     comb(t);
     flanger(t);
     pump(t);
+    expander(t);
     return t.finish();
 }

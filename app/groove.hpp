@@ -1027,11 +1027,11 @@ public:
             const int l = strip_lane(track, a);
             lane = kColStrip + l, lo = strip_clamp(l, -1000), hi = strip_clamp(l, 1000), base = strip_get(track, a);
         } else if (kind == kKnobTone && tone_slot(track) >= 0 && a >= 0 && a < kToneSettings)
-            lane = kColTone + tone_slot(track) * kToneSettings + a, lo = 0, hi = kSoundMax, base = tone(track, a);
+            lane = kColTone + tone_slot(track) * kToneSettings + a, lo = clamp_tone(a, -kSoundMax), hi = kSoundMax, base = tone(track, a);
         else if (kind == kKnobMix && a >= 0 && a < kMixCount) lane = mix_col(track, a), lo = kMixMin[a], hi = kMixMax[a], base = mix(track, a);
         g.lane = int16_t(lane), g.param = int8_t(param), g.lo = int16_t(lo), g.hi = int16_t(hi), g.base = int16_t(base);
         g.fold = kind == kKnobSynth && track != kDrums && wah_sweep(track, a);
-        g.span = int16_t(g.fold || (kind == kKnobParam && a == kFx2) || (kind == kKnobStrip && a != kHache && strip_far(strip_lane(track, a))) ? hi : hi - lo);   // (WAH, BALAYE, FLANGER...: a step's offset goes as far as before they went both ways)
+        g.span = int16_t(g.fold || (kind == kKnobParam && a == kFx2) || (kind == kKnobStrip && a != kHache && strip_far(strip_lane(track, a))) || kind == kKnobTone ? hi : hi - lo);   // (WAH, BALAYE, FLANGER, COMPRESSE...: a step's offset goes as far as before they went both ways)
     }
     int8_t *synth_memory() { return synth_buf_; }
     static constexpr uint32_t synth_bytes() { return kSynthLanes * (1 + kMaxSteps); }
@@ -1652,11 +1652,15 @@ public:
         if (step >= kExact) return tone_slot(track) < 0 ? kNoMovement : loop_read(track, kColTone + tone_slot(track) * kToneSettings + k, step);
         return tone_slot(track) < 0 || step < 0 || step >= kMaxSteps ? kNoMovement : moved(kColTone + tone_slot(track) * kToneSettings + k, step);
     }
+    static constexpr int clamp_tone(int k, int v) {   // COMPRESSE both ways (left, an expander: simon, 25 Dec); the others from 0
+        const int least = k == kToneComp ? -kSoundMax : 0;
+        return v < least ? least : v > kSoundMax ? kSoundMax : v;
+    }
     void record_tone(int track, int k, int step, int v) {
         blocks_moved(track);
-        if (step >= kExact && tone_slot(track) >= 0) loop_write(track, kColTone + tone_slot(track) * kToneSettings + k, step, v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
+        if (step >= kExact && tone_slot(track) >= 0) loop_write(track, kColTone + tone_slot(track) * kToneSettings + k, step, clamp_tone(k, v));
         else if (tone_slot(track) >= 0 && step >= 0 && step < kMaxSteps)
-            set_moved(pat_->tone_moves_[tone_slot(track)][k][step], kColTone + tone_slot(track) * kToneSettings + k, step, v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
+            set_moved(pat_->tone_moves_[tone_slot(track)][k][step], kColTone + tone_slot(track) * kToneSettings + k, step, clamp_tone(k, v));
     }
     void clear_tone_movement(int track, int k, int step) {
         if (step >= kExact && tone_slot(track) >= 0) loop_write(track, kColTone + tone_slot(track) * kToneSettings + k, step, kNoMovement);
@@ -1668,7 +1672,7 @@ public:
         return tone_slot(track) >= 0 && (own_loop(track) ? loop_has(lane) : any_moved(col_lane(pat_, lane), kMaxSteps));
     }
     void set_tone(int track, int k, int v) {
-        if (tone_slot(track) >= 0) tone_[tone_slot(track)][k] = int8_t(v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
+        if (tone_slot(track) >= 0) tone_[tone_slot(track)][k] = int8_t(clamp_tone(k, v));
     }
     // The global effects, and their movements (on the song's own steps: 16 a bar, as long as its longest track).
     int master(int p) const { return master_[p]; }
@@ -2682,7 +2686,7 @@ private:
     TrackTone track_tone(int t) const;
     void equalize(int t, int sub, float *mono, uint32_t n, bool half = false, const TrackTone *tt = nullptr);   // (half: at 24 kHz)
     // SON's second block, after GRAVE/AIGU: each track's (each drum's) own state.
-    struct ToneState { float env = 0.0f, held = 0.0f, low = 0.0f, top = 0.0f, comp = 0.0f, drive = 0.0f, radio = 0.0f, d_in = 0.0f, d_out = 0.0f, d_gain = -1.0f, lvl = 0.0f, c_low = 0.0f, c_lvl = 0.0f, c_dark = 0.0f, c_in = 0.0f, c_out = 0.0f, c_gain = 0.8f, d_mem[2] = {}, d_amt = 0.0f, d_drive = 1.0f; int count = 0; int16_t crushed = 0; };   // crushed: ECRASE as the last block had it   // c_*: ECRASE's lows kept apart, its highs' level, darker, their energy in and out, its gain back   // lvl: the level heard (DISTO as marked on a soft sound)   // d_*: DISTO's levels in and out, its gain back   // comp, drive, radio: the amounts, gliding
+    struct ToneState { float env = 0.0f, top[2] = {0.0f, 1.0f}, held = 0.0f, low = 0.0f, high = 0.0f, comp = 0.0f, drive = 0.0f, radio = 0.0f, d_in = 0.0f, d_out = 0.0f, d_gain = -1.0f, lvl = 0.0f, c_low = 0.0f, c_lvl = 0.0f, c_dark = 0.0f, c_in = 0.0f, c_out = 0.0f, c_gain = 0.8f, d_mem[2] = {}, d_amt = 0.0f, d_drive = 1.0f; int count = 0; int16_t crushed = 0; };   // top: the level of the loud parts, the gain (COMPRESSE's left)   // crushed: ECRASE as the last block had it   // c_*: ECRASE's lows kept apart, its highs' level, darker, their energy in and out, its gain back   // lvl: the level heard (DISTO as marked on a soft sound)   // d_*: DISTO's levels in and out, its gain back   // comp, drive, radio: the amounts, gliding
     ToneState tone_state_[kToneSlots][kSoundCount];
     void shape(int t, int sub, float *mono, uint32_t n, bool half = false, const TrackTone *tt = nullptr, int parts = kFxAll);
     volatile int8_t tone_[kToneSlots][kToneSettings] = {};

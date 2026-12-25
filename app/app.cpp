@@ -1178,20 +1178,20 @@ public:
             if (groove_.stretch(t, selected_[t], id_bar(step_held_)) != kSteps) { show_text("PAS: 16 PAR MESURE"); return; }
             const int m = groove_.tone_movement(t, k, held_at(t));
             groove_.record_tone(t, k, held_at(t), (m != kNoMovement ? m : groove_.tone(t, k)) + delta);
-            show_value(kToneNames[k], groove_.tone_movement(t, k, held_at(t)), false);
+            show_value(kToneNames[k], groove_.tone_movement(t, k, held_at(t)), k == kToneComp);
             return;
         }
         if (recording_ && song_clock_.running() && step >= 0) {
             Lane &l = lane_touch(kLaneTone, t, 0, k, or_set(groove_.tone_movement(t, k, step), groove_.tone(t, k)), step);
             groove_.record_tone(t, k, step, l.value + delta);
             l.value = groove_.tone_movement(t, k, step);
-            show_value(kToneNames[k], l.value, false);
+            show_value(kToneNames[k], l.value, k == kToneComp);
             return;
         }
         const bool moved = groove_.tone_moving(t, k);
         groove_.set_tone(t, k, groove_.tone(t, k) + delta);
         if (moved) groove_.clear_tone_movements(t, k), show_text("$  EFFACEE");
-        else show_value(kToneNames[k], groove_.tone(t, k), false);
+        else show_value(kToneNames[k], groove_.tone(t, k), k == kToneComp);
     }
     void open_track(int track) {
         if (mode_ != kTrack) track_back_mode_ = mode_ == kOverview ? kOverview : kPlaying;   // where the same TRK again goes back to
@@ -2001,6 +2001,7 @@ public:
         if (length_target(t)) return true;
         if (t < 8) return effect_param(t % 4, t >= 4) == kPitch || wah_param(effect_param(t % 4, t >= 4));
         if (t < 12) return groove_.wah_sweep(track_, t - 8) || rush_target(t);
+        if (t < 16) return t - 12 == kToneComp;
         if (t == kEchoTime) return false;
         if (drum_k(t) >= 0) return Groove::kSynthMin[drum_k(t)] < 0;
         if (clock_target(t) || t == kSwingT || t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || far_target(t) || t == kStripT + Groove::kEchoFall || (t == kDuckT && track_ == kDrums) || split_fall(t) || scratch_target(t)) return true;
@@ -2437,7 +2438,7 @@ public:
         if (kit_k(t) >= 0) { *hi = kit_far(kit_k(t)), *lo = kit_two_way(kit_k(t)) ? -*hi : 0; return; }
         if (tape_speed(t)) *lo = -Groove::kTapeFar, *hi = Groove::kTapeFar;   // (first: it takes ECHO FIN's place below)
         else if (t < 8) { const int p = effect_param(t % 4, t >= 4); *lo = groove_.param_min(track_, p), *hi = kParamMax[p]; if (length_target(t)) *hi = length_add_most(groove_.kind(track_)), *lo = -*hi; else if (p == kLength) *hi = length_most(groove_.kind(track_)); }
-        else if (t < 16) *hi = kSoundMax, *lo = t < 12 && (groove_.wah_sweep(track_, t - 8) || rush_target(t)) ? -kSoundMax : 0;
+        else if (t < 16) *hi = kSoundMax, *lo = t < 12 && (groove_.wah_sweep(track_, t - 8) || rush_target(t)) ? -kSoundMax : t - 12 == kToneComp ? -kSoundMax : 0;
         else if (drum_k(t) >= 0) *lo = Groove::kSynthMin[drum_k(t)], *hi = Groove::kSynthMax[drum_k(t)];
         else if (t == kSwingT || t == kFilterEnvT || t == kBendT || t == kRobotVoiceT || t == kStripT + Groove::kEchoFall || (t == kDuckT && track_ == kDrums) || split_fall(t) || scratch_target(t)) *lo = -64, *hi = 64;
         else if (far_target(t) || cut_target(t)) *lo = -kSoundMax, *hi = kSoundMax;
@@ -2787,6 +2788,10 @@ public:
         case kPicCrush:
             v.b = b < 0 ? 0 : 127 - v.b;               // (ECHANT: right, nothing left out)
             if (song_owner()) { const int at = target_value(t); v.a = at < 0 ? -at : at, v.c = at < 0; }   // (TRITURE: in the song's place, or added)
+            break;
+        case kPicComp:                                 // (a track's: left, the soft ones softer)
+            v.c = target_signed(t) && v.a < 63;
+            if (target_signed(t)) v.a = (v.c ? 63 - v.a : v.a - 63) * 127 / 64;
             break;
         case kPicPump: v.c = v.a < 63, v.a = (v.a < 63 ? 63 - v.a : v.a - 63) * 127 / 64; break;   // (left: open under the kick only)
         case kPicComb: { const int at = target_value(t); v.a = at < 0 ? -at : at, v.c = at < 0; break; }   // (left: the odd harmonics alone)

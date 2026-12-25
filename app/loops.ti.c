@@ -290,6 +290,20 @@ float easydaw_compress(float *restrict x, uint32_t n, float env, float up, float
     return env;
 }
 
+// COMPRESSE's left: under the level of the loud parts, the further down the softer. state = {env, top, gain}.
+void easydaw_expand(float *restrict x, uint32_t n, float *restrict state, float up, float fall, float keep, float s) {
+    float env = state[0], top = state[1], gain = state[2];
+    for (uint32_t i = 0; i < n; i++) {
+        const float v = x[i], a = enaga_abs(v), held = top * keep;
+        env += (a > env ? up : fall) * (a - env);
+        top = env > held ? env : held;
+        const float full = 1.3f * env, e = full < top ? full : top;   // (what is nearly as loud: left alone)
+        gain += up * 4.0f * (e * enaga_reciprocal(e + s * (top - e) + 1e-6f) - gain);   // (rounded: no corner where env turns)
+        x[i] = v * gain;
+    }
+    state[0] = env, state[1] = top, state[2] = gain;
+}
+
 static inline float fold(float p) { return p >= 1.0f ? p - 1.0f : p; }
 
 void easydaw_pad_sines(float *restrict x, uint32_t n, float pa, float pb, float da, float db) {

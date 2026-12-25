@@ -633,7 +633,7 @@ void Groove::adopt_loops(const Loops *kept) {
             int8_t &m = rounds_.mv[st][s];
             if (m == kNoMovement) continue;
             if (kind == kLoopMix) m = int8_t(m < kMixMin[k] ? kMixMin[k] : m > kMixMax[k] ? kMixMax[k] : m);
-            else if (kind == kLoopTone) m = m < 0 ? int8_t(0) : m;
+            else if (kind == kLoopTone) m = int8_t(clamp_tone(k, m));
             else if (kind == kLoopSynth) m = int8_t(m < synth_min(t, k % 16) ? synth_min(t, k % 16) : m > synth_max(t, k % 16) ? synth_max(t, k % 16) : m);
             else if (kind == kLoopStrip) m = int8_t(strip_clamp(strip_lane(t, k), m));
             else m = clamp_move(t, k % 16, m, param_min(t, k % 16));
@@ -1978,10 +1978,10 @@ bool Groove::load_from(Song &song, int *tempo, int block) {
         for (int k = 0; k < kToneSettings; k++) {
             const bool voice = t >= kToneTracks;
             const int v = voice ? song.voice_tones[t - kToneTracks][k] : song.tones[t][k];
-            tone_[t][k] = int8_t(v < 0 ? 0 : v > kSoundMax ? kSoundMax : v);
+            tone_[t][k] = int8_t(clamp_tone(k, v));
             for (int st = 0; st < kMaxSteps; st++) {
                 const int m = voice ? song.voice_tone_movements[t - kToneTracks][k][st] : song.tone_movements[t][k][st];
-                to->tone_moves_[t][k][st] = int8_t(m == kNoMovement ? kNoMovement : m < 0 ? 0 : m > kSoundMax ? kSoundMax : m);
+                to->tone_moves_[t][k][st] = int8_t(m == kNoMovement ? kNoMovement : clamp_tone(k, m));
             }
         }
     for (int p = kMasterCount; p < kMasterAll; p++) {
@@ -4344,8 +4344,15 @@ Groove::TrackTone Groove::track_tone(int t) const {
     return x;
 }
 
-// COMPRESSE at an amount, a block; returns the level it follows.
-static __attribute__((noinline)) float squeezed(float *x, uint32_t n, float amount, float env, bool half) {
+// COMPRESSE at an amount, a block; env: the level it follows. Under 0 (the knob's left) an expander: what is under the level of the
+// sound's loud parts (top, forgotten in about 2 s) goes further down, the more the softer: tails, breath and room go, the attacks stay.
+static __attribute__((noinline)) float squeezed(float *x, uint32_t n, float amount, float env, float *top, bool half) {
+    if (amount < 0.0f) {
+        float state[3] = {env, top[0], top[1]};
+        easydaw_expand(x, n, state, half ? 0.0396f : 0.02f, half ? 0.0006f : 0.0003f, half ? 0.99998f : 0.99999f, -6.0f * amount);
+        top[0] = state[1], top[1] = state[2];
+        return state[0];
+    }
     const float squeeze = 12.0f * amount, makeup = 1.0f + 2.5f * amount;
     // Past half way it gets dirty: it lets go faster (pumps: 70 ms down to 12 ms) and drives a tube-like curve.
     const float grit = amount > 0.5f ? 2.0f * amount - 1.0f : 0.0f, fall_48 = 0.0003f + 0.0015f * grit;
@@ -4385,7 +4392,7 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const Tra
     auto glide = [quick](float &now, int to) {
         const float want = float(to) * (1.0f / float(kSoundMax));
         now += quick * (want - now);
-        if (to == 0 && now < 0.002f) now = 0.0f;
+        if (to == 0 && now < 0.002f && now > -0.002f) now = 0.0f;
         return now;
     };
     // (each glides once a block: only in the call that runs it, track_fx calling the parts in its order)
@@ -4406,15 +4413,17 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const Tra
         lift = st.lvl > 0.3f / 6.0f ? 0.3f / st.lvl : 6.0f;
         lift = lift < 1.0f ? 1.0f : lift;
     }
-    if (ca > 0.0f) {
+    if (ca != 0.0f) {
         const float moved = ca - comp_was;
         const bool moving = moved > 0.0005f || moved < -0.0005f;   // (the knob moves: faded from the last amount to this one)
         float before[kRenderFrames];
         if (moving) {
             copy_sound(before, mono, n);
-            if (comp_was > 0.0f) squeezed(before, n, comp_was, st.env, half);
+            float top[2] = {st.top[0], st.top[1]};
+            if (comp_was != 0.0f) squeezed(before, n, comp_was, st.env, top, half);
         }
-        st.env = squeezed(mono, n, ca, st.env, half);
+        if (comp_was >= 0.0f && ca < 0.0f) st.top[0] = st.env, st.top[1] = 1.0f;   // (just turned to the left)
+        st.env = squeezed(mono, n, ca, st.env, st.top, half);
         if (moving) cross_in(mono, before, n, true);
     }
     if (da > 0.0f) {
@@ -4485,12 +4494,12 @@ void Groove::shape(int t, int sub, float *mono, uint32_t n, bool half, const Tra
         // and the highs too (12 kHz down to 2.5 kHz): a narrow band, as a small loudspeaker
         const float h = 1.0f - enaga::dsp::exp(-6.2831853f * 12000.0f * enaga::dsp::exp2(-2.3f * amount) / rate);
         float tops[kRenderFrames], lows[kRenderFrames];   // (the two one-poles by Enaga's block function)
-        enaga_one_pole pt = {st.top}, pl = {st.low};
+        enaga_one_pole pt = {st.high}, pl = {st.low};
         easydaw_one_pole_to(mono, tops, uint32_t(n), &pt.y, h);
         easydaw_one_pole_to(tops, lows, uint32_t(n), &pl.y, g);
         const float k = 1.0f + amount;
         easydaw_band(mono, tops, lows, n, k);
-        st.low = pl.y, st.top = pt.y;
+        st.low = pl.y, st.high = pt.y;
     }
 }
 

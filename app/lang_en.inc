@@ -1254,3 +1254,4 @@
 {"CLR TENU + BOUTON:", "CLR HELD + KNOB:"},
 {"ENLEVE SON $", "CLEARS ITS $"},
 {"$  OTEE", "$  CLEARED"},
+{"SEQUENCE", "STEPS"},

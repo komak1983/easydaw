@@ -1575,6 +1575,14 @@ public:
     }
     int assigned_key_ = 0, assigned_target_ = -1;
     uint32_t assigned_until_ = 0;
+    // A group A-D open: how it is left, on the 7 lines free at the bottom (simon). The help band says it itself: nothing then.
+    void draw_way_out(enaga::Canvas &canvas) {
+        if (!thin_ || mode_ == kTrack || !bank_shown() || shown_bank() == kStepBank) return;
+        const char *const to = tr(song_owner() ? "GLOBAL" : "SEQUENCE");
+        const int x = 64 - (18 + 6 * text_length(to)) / 2;
+        canvas.rect(x - 3, 120, 128 - 2 * (x - 3), 8, 0);   // (GLOBAL has a pattern there)
+        put_text(canvas, x, 121, "OK", 15), put_text(canvas, x + 12, 121, ":", 9), put_text(canvas, x + 18, 121, to, 9);
+    }
     // FUNC + A-D done: a box over everything, what went where (simon: a menu shown hid the line at the bottom).
     void draw_assigned(enaga::Canvas &canvas) {
         if (now_ >= assigned_until_ || assigned_target_ < 0) return;
@@ -6450,6 +6458,7 @@ public:
         else if (bank_ >= 0 && !song_owner() && no_group(bank_)) bank_ = 0, clr_bank_ = clr_bank_ == 2 ? 0 : clr_bank_;
         if (!opening() && bank_shown() && shown_bank() != kStepBank) draw_bank(canvas);   // (a STEP held: the grid stays, draw_step_editor)
         if (thin_ && !opening() && mode_ != kHelp && !on_chain() && !(simple() && (mode_ != kSampling || simple_split())) && ((bank_shown() && shown_bank() != kStepBank) || (mode_ != kPlaying && mode_ != kOverview))) lift_screen(canvas);
+        if (!opening()) draw_way_out(canvas);
         if (!opening()) draw_assigned(canvas);
         if (!opening()) draw_export(canvas);
         if (asking_ != kAskNone) draw_ask(canvas);

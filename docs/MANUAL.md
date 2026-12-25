@@ -486,7 +486,7 @@ Outside the menus, knobs A-D already have 4 settings, with the same roles on eve
 
 | Sound | A | B | C | D |
 |---|---|---|---|---|
-| `DRUMS`, `TECHNO`, `BLIP`, `ANALOG` | FILTER | FLANGER | TENSION | SND CRUNCH |
+| `DRUMS`, `TECHNO`, `BLIP`, `ANALOG`, `ACOUSTIC` | FILTER | FLANGER | TENSION | SND CRUNCH |
 | `PERC`, `NATURE` | FILTER | FLANGER | SND TIMBRE | SND CRUNCH |
 | `ACID` | CUTOFF | WAH | RESONANCE | OSC DIST |
 | `BASS`, `SOFT`, `PLUCK`, `TUBA` | FILTER | WAH | RESO | OSC DIST |

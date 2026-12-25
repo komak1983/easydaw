@@ -486,7 +486,7 @@ Hors menu, les boutons A-D ont déjà 4 réglages, les mêmes rôles sur toutes 
 
 | Son | A | B | C | D |
 |---|---|---|---|---|
-| `BATTERIE`, `TECHNO`, `BIP`, `ANALOG` | FILTRE | FLANGER | TENSION | CRUNCH SON |
+| `BATTERIE`, `TECHNO`, `BIP`, `ANALOG`, `ACOUSTIC` | FILTRE | FLANGER | TENSION | CRUNCH SON |
 | `PERCUS`, `NATURE` | FILTRE | FLANGER | TIMBRE SON | CRUNCH SON |
 | `ACIDE` | COUPURE | WAH | RESONANCE | DISTO OSC |
 | `BASSE`, `DOUCE`, `PINCEE`, `TUBA` | FILTRE | WAH | RESO | DISTO OSC |

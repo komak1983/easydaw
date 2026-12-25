@@ -84,21 +84,51 @@ void WindVoice::hurry() {
     if (stage_ != kIdle) stage_ = kRelease, release_keep_ = keep(half() ? 0.0015f : 0.003f);
 }
 
+constexpr float kSwell = 0.35f, kDarker = 1.0f;       // VAGUE: how much the level swings, the brightness (octaves down)
+constexpr float kVibrato = 0.0216f;                   // VIBRATO, at the end of its knob (37 cents)
+inline float eased_in(float t) { t = clamp(t, 0.0f, 1.0f); return t * t * (3.0f - 2.0f * t); }
+
+__attribute__((noinline)) void Partials::run(float *x, uint32_t n, float dt) {
+    if (want == 0.0f && now == 0.0f) return;
+    if (now == 0.0f) { for (float &v : at) v = 0.0f; gain = 1.0f; }
+    const float level_was = sqrt(2.0f * at[2] + 1e-10f);
+    const float was = now;
+    now += (want - now) * 0.1f;
+    if (now - want < 0.002f && now - want > -0.002f) now = want;
+    // The lowest harmonic alone (two low-passes half an octave over it), its level, then its harmonics from it.
+    const auto share = [](float p, float *w) { w[0] = 1.5f * p, w[1] = 1.2f * p * p, w[2] = 0.7f * p * p, w[3] = 0.55f * p * p * p; };
+    float w[4], to[4], low[ENAGA_BLOCK_FRAMES];
+    share(was, w), share(now, to);
+    const float inv = 1.0f / float(n), k = min_of(9.42f * dt, 0.5f), slow = min_of(0.25f * dt * float(n), 0.3f), before = easydaw_energy(x, n) * inv;
+    for (int i = 0; i < 4; i++) to[i] = (to[i] - w[i]) * inv;
+    easydaw_one_pole_to(x, low, n, &at[0], k);
+    easydaw_one_pole(low, n, &at[1], k);
+    at[2] += slow * (easydaw_energy(low, n) * inv - at[2]);
+    const float level = sqrt(2.0f * at[2] + 1e-10f);
+    easydaw_partials(x, low, n, &at[3], w, to, 1.0f / level_was, level_was, (level - level_was) * inv);   // (loops.ti.c)
+    // As loud as without: the note's lowest harmonic steps back as the others come up.
+    at[4] += slow * (before - at[4]), at[5] += slow * (easydaw_energy(x, n) * inv - at[5]);
+    const float to_gain = now == 0.0f ? 1.0f : at[5] > 1e-12f ? min_of(sqrt(at[4] / at[5]), 1.5f) : gain;
+    easydaw_ramp(x, n, gain, (to_gain - gain) * inv);
+    gain = to_gain;
+}
+
 // A block at a time through Enaga's oscillators and filter: two sines a little apart, the octave above and a soft
 // twelfth (the strings are the saws), a low-pass, then the envelope.
 void PadVoice::render_body(float *out, uint32_t frames) {
     if (stage_ == kIdle) return;
-    const float g = tan_pi(clamp(cutoff_, 20.0f, 18000.0f) / kRate), k = 2.0f - 2.0f * 0.2f;
+    // VAGUE: the level and the brightness swell and sink together, 3 to 6 Hz (simon: the pitch is VIBRATO's alone).
+    lfo_ = wrap(lfo_ + float(frames) * (3.0f + 3.0f * wobble_) * wobble_rate_ / kRate);
+    const float swing = wobble_ * sin_turns(lfo_);
+    const float g = tan_pi(clamp(wobble_ > 0.0f ? cutoff_ * exp2(-kDarker * (wobble_ - swing)) : cutoff_, 20.0f, 18000.0f) / kRate), k = 2.0f - 2.0f * 0.2f;
     enaga_svf_coefficients coef;
     coef.a1 = 1.0f / (1.0f + g * (g + k)), coef.a2 = g * coef.a1, coef.a3 = g * coef.a2, coef.k = k;
-    // VAGUE: both saws' pitch swing (up to a third of a semitone, 3 to 6 Hz), and the level a little with it.
-    lfo_ = wrap(lfo_ + float(frames) * (3.0f + 3.0f * wobble_) * wobble_rate_ / kRate);
-    const float swing = wobble_ * sin_turns(lfo_), bend = (1.0f + 0.02f * swing) * pitch_;   // (and PITCH)
+    const float bend = pitch_;                         // PITCH
     const float da = clamp(dt_ * 1.004f * bend, 0.0f, 0.16f), db = clamp(dt_ * 0.996f * bend, 0.0f, 0.16f);   // about 7 cents apart
     const float dc = clamp(dt_ * bend, 0.0f, 0.16f);   // (8B NAPPE: its third, in the middle)
     // The level glides across the block to this one: played again harder or softer while it sounds (played fast),
     // or VAGUE's swing, it jumped at the block's start, a click each time (simon: NAPPE played fast).
-    const float level = 0.16f * velocity_ * (1.0f + 0.25f * swing) * punch_.run(frames);
+    const float level = 0.16f * velocity_ * (1.0f + kSwell * swing) * punch_.run(frames);
     float lv = level_ >= 0.0f ? level_ : level;
     const float dl = (level - lv) / float(frames);
     enaga_svf filter = {ic1_, ic2_};
@@ -127,6 +157,7 @@ void PadVoice::render_body(float *out, uint32_t frames) {
             easydaw_breath(x, n, &air_lp_, &air_seed_, air);   // (loops.ti.c)
         }
         enaga_svf_process(&filter, &coef, ENAGA_SVF_LOW, x, x, int(n));
+        partials_.run(x, n, dt_ * bend);
         // The envelope, the same all through this part: rising (to 1), held, or falling.
         const float mul = stage_ == kRelease ? release_keep_ : 1.0f, add = stage_ == kAttack ? attack_step_ : 0.0f;
         float *const o_out = out + done;
@@ -1193,14 +1224,16 @@ void WindVoice::play(float *x, uint32_t n, float dt) {
     }
     case kChoir: {                                     // three singers a little apart (simon: a choir, not one voice), as they
         // are: the vowel is made once, for the whole track (Mouth). Each its own vibrato, 16 cents, once the note is there.
-        const float in = clamp((age_ - 0.3f) * 1.6667f, 0.0f, 1.0f), step = float(n) / rate_;
+        const float step = float(n) / rate_;
+        const float wide = 0.00928f * clamp((age_ - 0.3f) * 1.6667f, 0.0f, 1.0f)
+                         + (vib_more_ > 0.0f ? 0.5f * kVibrato * vib_more_ * eased_in((age_ - 0.2f - 1.5f * vib_late_) * (1.0f / 0.45f)) : 0.0f);   // (VIBRATO)
         constexpr float kApart[3] = {0.9948f, 1.0f, 1.00463f};
         enaga_oscillator o;
         enaga_clear(x, int(n));
         float *const turns[3] = {&p, &phase2_, &phase3_};
         for (int k = 0; k < 3; k++) {
             lfo_[k] = wrap(lfo_[k] + step * pace_[k]);
-            const float d = clamp(dt * kApart[k] * (1.0f + 0.00928f * in * sin_turns(lfo_[k])), 1e-6f, 0.45f);
+            const float d = clamp(dt * kApart[k] * (1.0f + wide * sin_turns(lfo_[k])), 1e-6f, 0.45f);
             enaga_oscillator_reset(&o, *turns[k]);
             enaga_oscillator_add(&o, x, int(n), ENAGA_WAVE_SAW, d, 1.0f / d, 1.0f, 0.5f);
             *turns[k] = wrap(*turns[k] + float(n) * d);
@@ -1232,13 +1265,14 @@ void WindVoice::render_body(float *out, uint32_t frames) {
     const WindShape &w = kWinds[instrument_];
     // Vibrato, coming in after a quarter second (moved once a block).
     const float depth = w.vibrato * clamp((age_ - 0.25f) * 2.0f, 0.0f, 1.0f);
-    float swing = 0.0f;                                // VAGUE: as the pad's (3 to 6 Hz, up to a third of a semitone)
+    float swing = 0.0f;                                // VAGUE: as the pad's (3 to 6 Hz, level and brightness)
     if (wobble_ > 0.0f) {
         wobble_lfo_ = wrap(wobble_lfo_ + float(n) * (3.0f + 3.0f * wobble_) * wobble_rate_ / rate_);
         swing = wobble_ * sin_turns(wobble_lfo_);
     }
     const float step = float(n) * (half() ? 2.0f / kRate : 1.0f / kRate);
-    float dt = dt_ * (1.0f + depth * swing_) * (1.0f + 0.02f * swing) * pitch_;   // (and PITCH)
+    const float more = vib_more_ > 0.0f ? vib_more_ * eased_in((age_ - 0.2f - 1.5f * vib_late_) * (1.0f / 0.45f)) : 0.0f;   // VIBRATO: wider, on the same swing
+    float dt = dt_ * (1.0f + (depth + kVibrato * more) * swing_) * pitch_;   // (and PITCH)
     if (slide_left_ > 0.0f) {
         slide_left_ = max_of(slide_left_ - step * slide_step_, 0.0f);
         dt *= exp2(slide_ * slide_left_ * slide_left_ * (3.0f - 2.0f * slide_left_));
@@ -1278,13 +1312,15 @@ void WindVoice::render_body(float *out, uint32_t frames) {
     const float own = instrument_ == kChoir ? 1.6f : instrument_ == kStrings || instrument_ == kCello ? 1.4f : instrument_ == kClarinet ? 0.76f : instrument_ == kOboe ? 0.88f : 1.0f;   // (CHOEUR, CORDES as loud as the others; the choir 2.2 before its soft hills: it clipped in chords)
     const float punch = punch_.run(half() ? 2 * n : n);
     const float driven = w.drive > 0.0f ? 1.0f / (1.0f + 0.6f * w.drive) : 1.0f;
-    const float level = 0.2f * driven * own * velocity_ * (1.0f + 0.25f * swing) * punch, swell = beats() ? 2.5f : blown ? 1.2f : 1.0f, top = blown ? 1.0f : 2.0f;
+    const float level = 0.2f * driven * own * velocity_ * (1.0f + kSwell * swing) * punch, swell = beats() ? 2.5f : blown ? 1.2f : 1.0f, top = blown ? 1.0f : 2.0f;
     float lv = level_ >= 0.0f ? level_ : level;
     const float dl = (level - lv) * per(n);
     // Short passes, each four samples a turn (loops.ti.c): the tone's two low-passes, the lows to trim, then the end.
     float low[ENAGA_BLOCK_FRAMES];
-    easydaw_one_pole(x, n, &lp1_, tone_);
-    easydaw_one_pole(x, n, &lp2_, tone_);
+    const float tone = wobble_ > 0.0f ? tone_ + (min_of(6.2831853f * 5.0f * dt, tone_) - tone_) * 0.5f * (wobble_ - swing) : tone_;   // (VAGUE: down to five times the note: lower, the filter's own delay moved the pitch)
+    easydaw_one_pole(x, n, &lp1_, tone);
+    easydaw_one_pole(x, n, &lp2_, tone);
+    partials_.run(x, n, dt);
     if (w.drive > 0.0f) enaga_soft_clip_buffer(x, int(n), 1.0f + 2.0f * w.drive);
     easydaw_one_pole_to(x, low, n, &hp_, half() ? 0.008f : 0.004f);
     easydaw_wind_out(out, x, low, amp, n, swell, top, lv, dl);
@@ -1329,7 +1365,8 @@ void WindVoice::whisper(const float *amp, float *x, uint32_t n, float dt) {
     // Its vibrato comes late and slow, wider and quicker as the note lasts.
     const float late = clamp((age_ - 0.9f) * 0.625f, 0.0f, 1.0f), deep = late * late * (3.0f - 2.0f * late);
     flutter_ = wrap(flutter_ + step * (2.0f + 0.25f * min_of(age_, 3.0f)));
-    float cents = 17.0f * deep * sin_turns(flutter_) + w[0] + w[1], oct = cents * (1.0f / 1200.0f);
+    const float more = vib_more_ > 0.0f ? vib_more_ * eased_in((age_ - 0.2f - 1.5f * vib_late_) * (1.0f / 0.45f)) : 0.0f;   // VIBRATO
+    float cents = (17.0f * deep + 22.0f * more) * sin_turns(flutter_) + w[0] + w[1], oct = cents * (1.0f / 1200.0f);
     const float a = since_ * (1.0f / 0.085f), peak = (since_ - 0.11f) * (1.0f / 0.035f);
     if (a < 1.0f) oct -= under_ * (1.0f - a * a * (3.0f - 2.0f * a));
     if (since_ < 0.25f) oct += over_ * exp(-peak * peak);

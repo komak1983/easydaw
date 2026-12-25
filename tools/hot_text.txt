@@ -335,6 +335,8 @@ libgcc.a:_ashldi3.o
 easydaw_halve
 _ZN7easydaw9DrumVoice10square_offEPfm
 easydaw_wind_out
+easydaw_partials
+_ZN7easydaw8Partials3runEPfmf
 _ZNK7easydaw6Groove7mod_nowEii
 _ZN7easydaw9DrumVoice10render_addEPfm
 _ZN7easydaw10SliceVoice11render_bodyEPfm

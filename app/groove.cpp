@@ -5397,10 +5397,10 @@ EASYDAW_SMALL_CODE ToneMix Groove::mod_mix(int track) {
         x.tilt = -mod_now(track, 2), x.chorus = mod_now(track, 1), x.octave = mod_now(track, 7);   // (6: SUB, mix_keys)
         x.vibrato = float(strip_now(track, kBassVibrato)) * (1.0f / float(kSoundMax));   // (the bass's lane: the piano has its own)
     } else {
-        const float bright = mod_now(track, 0) + (instrument_[track] == kPadCello ? 0.0f : 0.5f * mod_now(track, 6));   // (VIOLONCEL: ARCHET there)
-        x.tilt = bright > 1.0f ? 1.0f : bright, x.chorus = mod_now(track, 1);
+        x.tilt = mod_now(track, 0), x.chorus = mod_now(track, 1);
         // (2: SUB, mix_keys; BRUIT was there: simon found it no use on notes)
-        x.peak = mod_now(track, 3), x.vibrato = mod_now(track, 4), x.hard = mod_now(track, 5), x.octave = mod_now(track, 7);
+        x.peak = mod_now(track, 3), x.vibrato = instrument_[track] == 0 ? mod_now(track, 4) : 0.0f,   // (the winds and strings: their own, wider; PARTIELS too is in the notes: mix_keys)
+        x.hard = mod_now(track, 5), x.octave = mod_now(track, 7);
         // VOYELLE, EVOLUTION (SOUFFLE, 8: at each note's start); the CHOEUR's VOYELLE moves its own formants (mix_keys)
         x.vowel = instrument_[track] == kPadChoir ? 0.0f : mod_now(track, 9), x.evolve = mod_now(track, 10);
     }
@@ -6356,6 +6356,8 @@ void Groove::mix_keys(int t, uint32_t from, uint32_t n) {
     const float under_to = chips ? 0.0f : mod_now(t, pad ? 2 : 6) * 1.2f, under_from = sub_was_[m];   // SUB
     const bool under = under_to > 0.0f || under_from > 0.0f;
     sub_was_[m] = under_to;
+    const float more = pad && !chips ? mod_now(t, 4) : 0.0f, late = pad ? float(strip_now(t, kVibDelay)) * (1.0f / float(kSoundMax)) : 0.0f;   // VIBRATO, RETARD VIB
+    const float partials = pad && !chips && instrument_[t] != kPadCello ? mod_now(t, 6) : 0.0f;   // PARTIELS (VIOLONCEL: ARCHET there)
     for (int r = 0; r < kKeyVoices; r++) {             // (r: a voice)
         if (!(live & (1u << r))) continue;
         if (!winds_[m][r].active() && !(pad ? pads_[m][r].active() : pianos_[m][r].active())) {
@@ -6374,6 +6376,7 @@ void Groove::mix_keys(int t, uint32_t from, uint32_t n) {
         if (under) for (uint32_t i = 0; i < n; i++) one[i] = 0.0f;
         if (half) {                                // the choir (its SUB with it, at 24 kHz)
             winds_[m][r].set_wobble(fx1, enaga::dsp::exp2(float(son(t, 2) - 5) * 0.4f));
+            winds_[m][r].set_vibrato(more, late), winds_[m][r].set_partials(partials);
             winds_[m][r].set_pitch(bent);
             if (made > 0) winds_[m][r].render_add(under ? one : sang ? saws : sung, made);
             if (sang) {
@@ -6386,12 +6389,13 @@ void Groove::mix_keys(int t, uint32_t from, uint32_t n) {
             any = true;
         } else if (winds_[m][r].active()) {        // a wind, an organ, strings
             if (pad) winds_[m][r].set_wobble(fx1, enaga::dsp::exp2(float(son(t, 2) - 5) * 0.4f));   // VAGUE, VITESSE: as the pad's
+            winds_[m][r].set_vibrato(more, late), winds_[m][r].set_partials(partials);
             winds_[m][r].set_pitch(bent);
             winds_[m][r].render_add(to, n);
             any = true;
         }
         if (pad ? pads_[m][r].active() : pianos_[m][r].active()) {
-            if (pad) pads_[m][r].set_wobble(fx1, enaga::dsp::exp2(float(son(t, 2) - 5) * 0.4f)), pads_[m][r].set_pitch(bent);
+            if (pad) pads_[m][r].set_wobble(fx1, enaga::dsp::exp2(float(son(t, 2) - 5) * 0.4f)), pads_[m][r].set_partials(partials), pads_[m][r].set_pitch(bent);
             if (pad) pads_[m][r].render_add(to, n);
             else pianos_[m][r].render_bent(to, n, bent);
             any = true;

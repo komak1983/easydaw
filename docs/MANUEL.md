@@ -249,6 +249,8 @@ Sur la batterie, il règle tout le kit, par-dessus les réglages de chaque son (
 - `DISTO OSC` = un ampli de basse à lampe. La basse reste entière et propre, un grondement dans les médiums vient s'y ajouter. `DISTO` (PISTE) = une pédale overdrive, les graves restent propres.
 - `SUB` (aussi sur les pianos et les nappes) ajoute la même note une octave plus bas ; `OCTAVE +` ajoute l'octave du dessus, avec un grain qui monte avec le bouton.
 - `VIBRATO` : la note commence droite, puis il entre en douceur ; `RETARD VIB` le fait arriver plus tard encore.
+- `VIBRATO` est seul à bouger la hauteur : sur les vents et les cordes, il amplifie le vibrato naturel de l'instrument. `VAGUE` (nappes) fait monter et descendre le volume et la brillance ensemble, à la vitesse de `RYTHME VAGUE`.
+- `PARTIELS` (nappes) : les harmoniques de chaque note montent, d'abord l'octave, puis les suivantes, à volume presque égal. Une flûte saute à l'octave, comme quand on souffle trop fort ; à fond, le son devient sale.
 - `SYNC` (basses) : une deuxième onde, de plus en plus aiguë ; son volume ne bouge pas et la note de base reste dessous.
 
 #### Pianos

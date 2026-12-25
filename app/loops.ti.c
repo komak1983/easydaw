@@ -974,6 +974,21 @@ void easydaw_wind_breath(float *restrict x, const float *restrict amp, uint32_t 
     *seed_io = seed, *lp_io = lp;
 }
 
+// PARTIELS (Partials::run): the harmonics 2 to 5 of low, a sine brought to 1, added to x (Chebyshev's polynomials).
+void easydaw_partials(float *restrict x, const float *restrict low, uint32_t n, float *restrict dc_io, const float *restrict w,
+                      const float *restrict dw, float to_one, float level, float dlevel) {
+    const float w1 = w[0], w2 = w[1], w3 = w[2], w4 = w[3], d1 = dw[0], d2 = dw[1], d3 = dw[2], d4 = dw[3];
+    float dc = *dc_io;
+    for (uint32_t i = 0; i < n; i++) {
+        const float t = (float)(int32_t)i, r = low[i] * to_one, u = r > 1.0f ? 1.0f : r, s = u < -1.0f ? -1.0f : u;
+        const float s2 = 2.0f * s, h2 = s2 * s - 1.0f, h3 = s2 * h2 - s, h4 = s2 * h3 - h2, h5 = s2 * h4 - h3;
+        const float y = (level + dlevel * t) * ((w1 + d1 * t) * h2 + (w2 + d2 * t) * h3 + (w3 + d3 * t) * h4 + (w4 + d4 * t) * h5);
+        dc += 0.004f * (y - dc);
+        x[i] += y - dc;
+    }
+    *dc_io = dc;
+}
+
 void easydaw_wind_out(float *restrict out, const float *restrict x, const float *restrict low, const float *restrict amp,
                       uint32_t n, float swell, float top, float lv, float dl) {
     for (uint32_t i = 0; i < n; i++) {

@@ -795,7 +795,7 @@ Pour Ableton ou un autre logiciel : `REC` sur un morceau, puis `OK`. L'appli ran
 - **`REC` court**, puis `PLAY` : ce qu'il joue sur les pads s'enregistre. Les boutons tournés, eux, ne s'enregistrent pas.
 - **`F8`** : un autre kit ou un autre instrument, avec `▲ / ▼`, puis `OK`.
 - **`OCTAVE`** monte ou descend les pads d'une octave (pas la batterie ni le `LOOPER`). Toutes les notes restent sur le même écran : une note coupée en bas est plus haute, coupée en haut plus basse, un peu plus à chaque octave. Un `STEP` déjà rempli enlève sa note, quelle que soit l'octave.
-- **`F7`** : tout le morceau. Un `TRK` y coupe ou remet sa piste. Sur tous les écrans, `TRK` tenu + `STOP` la coupe aussi, `TRK` + `PLAY` la remet.
+- **`F7`** : tout le morceau. `A` à `D` y règlent le morceau entier ; `▼ / ▲` choisit une piste, et ils règlent alors celle-là. Un `TRK` y coupe ou remet sa piste. Sur tous les écrans, `TRK` tenu + `STOP` la coupe aussi, `TRK` + `PLAY` la remet. En lecture, `PLAY` seul remet toutes les pistes coupées ; `FUNC` les recoupe.
 - **La vitesse** : `FUNC` + `VALUE` tourné, de 80 à 180 (sauf sur la page `SONG`).
 - **`FUNC`** touché seul annule. **`CLR`**, un appui court, efface la ligne choisie ; tenu trop longtemps, il n'efface rien et l'écran dit `APPUI PLUS COURT`.
 

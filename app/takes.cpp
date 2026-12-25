@@ -80,6 +80,13 @@ void Takes::heard(uint32_t frames, double tick, double ticks_a_frame, bool runni
 
 // ---- main context ----
 
+void Takes::follow(Groove *groove) {
+    if (on() || groove == groove_) return;
+    groove_ = groove;
+    spare_row_ = -1, spare_id_ = 0;
+    for (float &g : gain_) g = 0.0f;
+}
+
 Takes::Mark Takes::read() const {
     Mark m;
     uint32_t turn;

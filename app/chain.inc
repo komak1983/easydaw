@@ -355,7 +355,10 @@
         in_place_ = -1, ready_on_ = false;
         chain_rest_at_ = 1, chain_free_ = true;
     }
-    bool chain_hold() const { return mode_ != kSongs && !(mode_ == kHelp && help_back_ == kSongs) && !chain_live_; }   // gone down into the morceau: it goes round
+    // Gone down into the morceau: it goes round, and until a take begun there is over and in place (the takes know one groove).
+    bool chain_hold() const { return (mode_ != kSongs && !(mode_ == kHelp && help_back_ == kSongs) && !chain_live_) || (chain_held_ && (takes_.working() || keeping_)); }
+    // The song plays and goes on to the next one: nothing is recorded into a morceau that may leave. false: it goes round, held there.
+    bool song_moves() const { return chain_on_ && !(chain_held_ && chain_hold() && decks_.changes() == chain_changes_); }
     // TRK while it plays (simon: A-D played over the song, live): that track's screen, the song goes on. What is turned is the morceau's, kept as
     // everywhere (simon: a morceau of a song is one thing, wherever it is changed).
     bool chain_live_ = false, from_order_ = false;   // (from_order_: F4 goes back to the order, not to its 16)
@@ -402,6 +405,7 @@
         if (chain_hold()) {
             decks_.cancel();
             chain_armed_ = 0, chain_held_ = true;
+            takes_.follow(&groove_);
             p.hold = true, p.last = false, p.ticks = all;
             decks_.set_playing(p);
             return;

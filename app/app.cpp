@@ -7402,7 +7402,7 @@ public:
             // output buffers and the LOOPER's own start: measured from the input to the loop's return, to 2 samples)
             constexpr double late = double((kAheadBlocks + 5) * kHalfFrames + Groove::kStepsLate);
             const double per = double(job.clock.tempo) * double(ENAGA_CLOCK_PPQN) / (60.0 * double(ENAGA_SAMPLE_RATE));
-            takes_.heard(frames, double(job.clock.position) + double(job.clock.fraction) - late * per, per, job.clock.running != 0, uint32_t(late));
+            takes_.heard(frames, double(job.clock.position) + double(decks_.since()) + double(job.clock.fraction) - late * per, per, job.clock.running != 0, uint32_t(late));
         }
         decks_.render_part(part, job, left, right);
         if (part + 1 < kJobParts) return;
@@ -7843,6 +7843,7 @@ private:
     void record_voice() {
         if (!is_voice(track_)) { show_text("VOIX: TRK 5 6 7"); return; }
         if (track_ == kVoice3 && selected_[kVoice3] == kChansonRow) { begin_chanson(); return; }
+        if (track_ == kVoice3 && song_moves()) { show_text("PAS PENDANT LA SONG"); return; }
         if (track_ == kVoice3 && song_clock_.running()) { take(selected_[kVoice3], false); return; }
         enter_sampling();
         sample_pad(-1);
@@ -7860,7 +7861,7 @@ private:
     }
     // A pad touched for a take: empty, its loop; full (or the one being recorded), a layer on it.
     void take_pad(int row) {
-        if (chain_on_) { show_text("PAS PENDANT LA SONG"); return; }
+        if (song_moves()) { show_text("PAS PENDANT LA SONG"); return; }
         if (row == kChansonRow || stems_.holds(row)) { show_text(row == kChansonRow ? "PAD 8: CHANSON" : "PISTE EXPORTEE"); return; }
         const bool under_way = takes_.state() == Takes::kTake && takes_.row() == row;
         if (takes_.state() == Takes::kWait && takes_.row() == row) return;
@@ -7881,7 +7882,7 @@ private:
         return -1;
     }
     void watch_takes() {
-        const bool playing = song_clock_.running(), listen = simple() ? playing && !chain_on_ && track_ == kVoice3 && mode_ == kPlaying : tape_here() ? playing && !chain_on_ : playing && recording_ && track_ == kVoice3 && (on_track() || (taking_ && mode_ == kSampling));
+        const bool playing = song_clock_.running(), listen = song_moves() ? false : simple() ? playing && track_ == kVoice3 && mode_ == kPlaying : tape_here() ? playing : playing && recording_ && track_ == kVoice3 && (on_track() || (taking_ && mode_ == kSampling));
         if (listen != listening_) {
             listening_ = listen;
             if (listen) keep_all();

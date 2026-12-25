@@ -60,6 +60,7 @@ public:
     float take_tempo() { const float t = tempo_due_; if (t > 0.0f) tempo_due_ = 0.0f; return t; }
     // Where the song on air is, from the clock all of them share.
     uint32_t own(uint32_t position) const { const uint32_t b = base_, f = from_; return (position < b ? 0 : position - b) + f; }
+    int32_t since() const { return int32_t(from_) - int32_t(base_); }   // (what own() adds: the clock's ticks to its own)
     void restart() {                                   // PLAY, STOP
         armed_ = false;
         fence();

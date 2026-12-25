@@ -42,7 +42,7 @@ public:
     enum State : int { kOff, kWait, kTake, kLayer, kTape, kPut };
 
     bool init(Groove *groove, Recorder *recorder, Host *host);
-    void follow(Groove *groove) { if (state() == kOff) groove_ = groove; }   // (mode song: the groove open, no take under way)
+    void follow(Groove *groove);               // (mode song: the groove open, no take under way; another one: its loops are not the last take's)
 
     // ---- audio ----
     // The recorder has just taken `frames`; the first of them was played at `tick` of the song as it was heard, `late` frames after it

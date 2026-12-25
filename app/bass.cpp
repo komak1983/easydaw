@@ -41,6 +41,24 @@ float keep(float seconds, float rate) { return exp(-1.0f / (seconds * rate)); }
 
 }  // namespace
 
+namespace {
+// CONTREBAS bowed: its body's six hills (62 Hz to 4 kHz: 2 sin(pi f / 24000), damping, level), as easydaw_cello_body takes them.
+struct UprightBody {
+    float k[18];
+    constexpr UprightBody() : k{} {
+        constexpr float f[6] = {0.016178f, 0.031198f, 0.047965f, 0.092402f, 0.334523f, 1.022717f}, d[6] = {0.2f, 0.2f, 0.2758f, 0.2f, 0.3971f, 0.8f},
+                        a[6] = {-0.7031f, 1.3772f, 1.1620f, 0.4805f, -0.8573f, -0.09f};
+        for (int i = 0; i < 6; i++) k[i] = f[i], k[6 + i] = 1.0f - f[i] * (d[i] + f[i]), k[12 + i] = a[i];
+    }
+};
+constexpr UprightBody kUprightBody;
+// Its level, dB, from C1, two semitones a step.
+constexpr float kUprightEven[24] = {-8.5f, -9.4f, -9.4f, -8.3f, -9.7f, -12.8f, -12.3f, -10.7f, -11.3f, -13.2f, -15.0f, -17.5f,
+                                    -13.4f, -8.6f, -10.8f, -14.0f, -12.2f, -9.1f, -6.4f, -4.4f, -6.6f, -10.4f, -8.6f, -7.0f};
+constexpr float kNoise = 1.0f / float(1 << 23);
+inline float next_noise(uint32_t &seed) { seed = seed * 1664525u + 1013904223u; return float(int32_t(seed >> 8) - (1 << 23)) * kNoise; }
+}  // namespace
+
 EASYDAW_STEP_CODE void BassVoice::note_on(float hz, float velocity) {
     if (model_ == 6) {                                 // 8B BASSE: the 8 BITS voice, held on: it glides (40 ms)
         if (chip_set_ != nullptr) chip_v_.start(chip_set_, hz, velocity, -1, chip_v_.gate(), 0.04f);
@@ -48,7 +66,7 @@ EASYDAW_STEP_CODE void BassVoice::note_on(float hz, float velocity) {
     }
     const float dt_was = target_dt_ * exp2(slide_ * slide_left_ * slide_left_ * (3.0f - 2.0f * slide_left_));
     target_dt_ = hz / rate();
-    if (model_ == 4 && demo_bow) {
+    if (model_ == 4 && demo_bow == 1) {
         const bool linked = (stage_ == kAttack || stage_ == kHold || since_ < 0.06f) && stage_ != kIdle && amp_ > 0.2f;
         velocity_ = velocity;
         start_bow(linked, linked && dt_was < target_dt_ * 1.01f && dt_was > target_dt_ * 0.99f, dt_was);
@@ -81,8 +99,17 @@ EASYDAW_STEP_CODE void BassVoice::note_on(float hz, float velocity) {
         const float bowed = snap_ > 1.2f ? (snap_ > 2.0f ? 1.0f : (snap_ - 1.2f) * 1.25f) : 0.0f;   // (bowed: a softer start)
         const float up = 1.0f / float(at), down = 1.0f / float(n - at), gain = (0.6f + 0.4f * velocity) * (1.0f - 0.8f * bowed);
         const uint32_t from = string_at_ + kString - n;
+        if (demo_bow == 2) {                           // the string's slope, as the bridge feels it: its body does the rest
+            const float p = float(at) * down * float(n - at) / float(n), g = 1.0f - exp(-6.2831853f * demo_b[3] * (0.6f + 0.6f * velocity) / rate());
+            for (uint32_t i = 0; i < n + 24; i++) {
+                const float shape = i < at ? 1.0f - p : i < n ? -p : 0.0f;
+                lp1 += g * (shape - lp1), lp2 += g * (lp1 - lp2);
+                string_[(from + i) & (kString - 1)] += lp2 * gain;
+            }
+            hair_ = 1.0f;
+        }
         uint32_t seed = seed_;
-        for (uint32_t i = 0; i < n; i++) {
+        for (uint32_t i = 0; i < n && demo_bow != 2; i++) {
             float shape = i < at ? float(i) * up : float(n - i) * down;
             seed = seed * 1664525u + 1013904223u;
             shape += 0.04f * float(int32_t(seed >> 8) - (1 << 23)) * (1.0f / float(1 << 23));
@@ -116,24 +143,6 @@ void BassVoice::note_off() {
     if (stage_ != kIdle) stage_ = kRelease, since_ = 0.0f;
 }
 
-namespace {
-// CONTREBAS bowed: its body's six hills (62 Hz to 4 kHz: 2 sin(pi f / 24000), damping, level), as easydaw_cello_body takes them.
-struct UprightBody {
-    float k[18];
-    constexpr UprightBody() : k{} {
-        constexpr float f[6] = {0.016178f, 0.031198f, 0.047965f, 0.092402f, 0.334523f, 1.022717f}, d[6] = {0.2f, 0.2f, 0.2758f, 0.2f, 0.3971f, 0.8f},
-                        a[6] = {-0.7031f, 1.3772f, 1.1620f, 0.4805f, -0.8573f, -0.09f};
-        for (int i = 0; i < 6; i++) k[i] = f[i], k[6 + i] = 1.0f - f[i] * (d[i] + f[i]), k[12 + i] = a[i];
-    }
-};
-constexpr UprightBody kUprightBody;
-// Its level, dB, from C1, two semitones a step.
-constexpr float kUprightEven[24] = {-8.5f, -9.4f, -9.4f, -8.3f, -9.7f, -12.8f, -12.3f, -10.7f, -11.3f, -13.2f, -15.0f, -17.5f,
-                                    -13.4f, -8.6f, -10.8f, -14.0f, -12.2f, -9.1f, -6.4f, -4.4f, -6.6f, -10.4f, -8.6f, -7.0f};
-constexpr float kNoise = 1.0f / float(1 << 23);
-inline float next_noise(uint32_t &seed) { seed = seed * 1664525u + 1013904223u; return float(int32_t(seed >> 8) - (1 << 23)) * kNoise; }
-}  // namespace
-
 // demo_b[0]: 0 the slowest bow to 1 the finger.
 void BassVoice::start_bow(bool linked, bool again, float dt_was) {
     const float s = clamp(demo_b[0], 0.0f, 1.0f), fast = s < 0.5f ? 0.0f : 2.0f * s - 1.0f;
@@ -146,7 +155,7 @@ void BassVoice::start_bow(bool linked, bool again, float dt_was) {
     } else {
         slide_ = again ? 0.0f : log2(dt_was / target_dt_), slide_left_ = 1.0f;
         slide_step_ = 1.0f / (0.030f * exp2(-2.4f * s));                    // 30 ms to 6
-        turn_ = 0.0f, turn_step_ = 1.0f / (0.20f * exp2(-2.5f * s));        // 200 ms to 35
+        turn_ = 0.0f, turn_step_ = 1.0f / (0.24f * exp2(-2.4f * s));        // 240 ms to 45
         give_ = (again ? 0.75f : 0.6f) - 0.3f * fast, rub_ = 1.3f - 0.7f * fast, shake_ = 0.08f * (1.0f - fast);
         hair_ = again ? 0.5f * (1.0f - fast) : 0.0f, age_ = min_f(age_, 0.25f);
         up_ = 1.0f / (0.03f * rate());
@@ -428,9 +437,25 @@ void BassVoice::render_string(float *out, uint32_t frames) {
     } else {
         for (uint32_t i = 0; i < n; i++) push[i] = 0.0f;
     }
+    if (demo_bow == 2) {
+        const float loop = demo_b[4];
+        float len2 = 1.0f / (mid > 1e-5f ? mid : 1e-5f) - (1.0f - loop) / loop;
+        while (len2 > float(kString - 4)) len2 *= 0.5f;
+        const uint32_t w2 = uint32_t(len2);
+        float us[6] = {prev, 0.0f, 0.0f, tone1, tone2, touch};
+        easydaw_upright(z, push, n, string, mask, &at, w2, 1.0f - (len2 - float(w2)), loop, released ? demo_b[7] + (damp_ - demo_b[7]) * release_ : damp_, 0.0f, 1.0f, 0.0f, 0.25f, us);
+        string_prev_ = us[0], tone1_ = us[3], tone2_ = us[4], touch_ = us[5];
+        const float a6 = clamp(6.0f * log2(mid * (rate() / 32.703f)), 0.0f, 22.99f);
+        const int i6 = int(a6);
+        const float even = exp(0.1151293f * (kUprightEven[i6] + (a6 - float(i6)) * (kUprightEven[i6 + 1] - kUprightEven[i6])));
+        for (uint32_t i = 0; i < n; i++) z[i] *= even;
+        easydaw_cello_body(z, n, body_, &seed_, 0.95f, kNoise * (even * demo_b[5] * hair_), kUprightBody.k);
+        hair_ *= exp(-float(n) / (demo_b[6] * rate()));
+    } else {
     float us[6] = {prev, body_low, body_band, tone1, tone2, touch};
     easydaw_upright(z, push, n, string, mask, &at, whole, f, kLoop, damp, kBody, c, more_body, touch_rate, us);   // (loops.ti.c)
     string_prev_ = us[0], body_low_ = us[1], body_band_ = us[2], tone1_ = us[3], tone2_ = us[4], touch_ = us[5];
+    }
     string_at_ = at;
     if (sub_amount > 0.0f) {                           // SUB: a sine an octave down, following the string
         sub_phase_ = easydaw_sine_add(z, n, sub_phase_, 0.5f * mid, 0.5f * sub_amount);   // (loops.ti.c)
@@ -454,7 +479,7 @@ void BassVoice::render_string(float *out, uint32_t frames) {
 void BassVoice::render_add(float *out, uint32_t frames) {
     if (model_ == 6) { chip_v_.render24(out, frames); return; }   // 8B BASSE (chip.cpp)
     if (!active()) return;
-    if (model_ == 4 && demo_bow) { render_bowed(out, frames); return; }
+    if (model_ == 4 && demo_bow == 1) { render_bowed(out, frames); return; }
     if (model_ == 4) { render_string(out, frames); return; }   // CONTREBAS
     if (model_ < 6) {
         for (uint32_t done = 0; done < frames; done += ENAGA_BLOCK_FRAMES) {

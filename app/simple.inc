@@ -47,22 +47,22 @@
         func_ = false, func_used_ = key_long_[ENAGA_KEY_F4] = true, func_since_ = now_;   // (FUNC, F4 let go: nothing more)
         choose_slot(last < 0 ? 0 : last);
     }
-    // A-D: 4 settings a sound, each heard alone; ECHO always C. GLOBAL: FILTRE DUB PEIGNE where they are, TRITURE.
+    // A-D: 4 settings a sound, each heard alone; > DELAI on C (the drums: B). GLOBAL: FILTRE DUB PEIGNE where they are, TRITURE.
     int simple_target(int k) const {
         if (song_owner()) { static const int8_t kSong[4] = {kMasterFilter, kMasterDub, kMasterStutter, kMasterCrush}; return kSong[k]; }
         const int kind = groove_.kind(track_);
-        if (kind == kPad) { static const int8_t kSoft[4] = {39, kChopT, 6, 5}; return kSoft[k]; }              // DURETE HACHE VAGUE REVERB (simon: brightness, no filter, echo nor arpeggio)
-        if (k == 2) return kind == kBass ? 2 : 1;                                                               // ECHO; the bass: DUREE (simon)
+        if (kind == kPad) { static const int8_t kSoft[4] = {kChopT, 6, 5, 39}; return kSoft[k]; }              // HACHE VAGUE REVERB DURETE, VAGUE and DURETE where the whole app has them (simon: brightness, no filter, echo nor arpeggio)
+        if (kind == kDrums && (k == 1 || k == 2)) return k == 1 ? 1 : start_knob(track_, 2);                    // > DELAI; CHUTE HAUTEUR on C, as in the whole app
+        if (k == 2) return kind == kBass ? 2 : 1;                                                               // > DELAI; the bass: DUREE (simon)
         if (kind == kVoice3) return k == 0 ? int(kFreqT) : k == 1 ? 6 : voice_star<Groove>(kind);                // FILTRE ROBOT - SCRATCH
         if (kind == kVoice2) return k == 0 ? int(kFreqT) : k == 1 ? 6 : voice_star<Groove>(kind);                // FILTRE GRAIN - SCRATCH
         if (kind == kVoice) return k == 0 ? 0 : k == 1 ? 7 : voice_star<Groove>(kind);                          // HAUTEUR ROBOT - SCRATCH
-        if (kind == kDrums) return k == 0 ? int(kFreqT) : k == 1 ? start_knob(track_, 2) : 6;                   // FILTRE CHUTE - CRUNCH
+        if (kind == kDrums) return k == 0 ? int(kFreqT) : 6;                                                    // FILTRE - - CRUNCH
         if (kind == kPiano && (k == 1 || k == 3)) return k == 1 ? 9 : 7;                                        // RELACHE (simon: rather than TREMOLO), ARPEGE
         return start_knob(track_, k);
     }
     const char *simple_name(int k) {
         const int t = simple_target(k);
-        if (!song_owner() && t == 1) return "ECHO";
         if (length_target(t)) return "DUREE";
         if (!song_owner() && track_ == kVoice && k == 0) return "HAUTEUR";
         return target_name(t);
@@ -101,7 +101,14 @@
         if (simple_clr_with()) { simple_clr_turned_ = now_ ? now_ : 1; return; }
         if (simple_clr_turned_ && now_ - simple_clr_turned_ < kClrAfterMs) return;   // (the hand still going, CLR just let go)
         simple_clr_turned_ = 0;
+        if (simple_func_) simple_used_ = true;             // (FUNC let go: nothing undone)
         if (on_chain()) { simple_song_turn(encoder, delta); return; }
+        if (simple_func_ && encoder == 4) {                // FUNC + VALUE: the speed, on every screen, as in the whole app
+            const int to = tempo_ + delta * tempo_fast();
+            set_tempo(to < kSimpleTempoMin ? kSimpleTempoMin : to > 180 ? 180 : to);
+            tempo_until_ = now_ + 2000;
+            return;
+        }
         if (mode_ == kSongs && encoder == 4) {             // VALUE: this song's icon, as in the whole app
             uint8_t &icon = simple_icon_[slot() - kSlots];
             icon = uint8_t((icon + kKidDrawings + (delta > 0 ? 1 : -1)) % kKidDrawings);
@@ -111,10 +118,7 @@
         if (mode_ != kPlaying && mode_ != kOverview) return;
         const bool was = recording_;
         recording_ = false;                                // (never an automation: a setting that moves by itself is no child's play)
-        if (encoder == 4 && song_owner()) {                // VALUE: the speed
-            const int to = tempo_ + delta * tempo_fast();
-            set_tempo(to < kSimpleTempoMin ? kSimpleTempoMin : to > 180 ? 180 : to);
-            tempo_until_ = now_ + 2000;
+        if (encoder == 4 && song_owner()) {                // (AMPLITUDE AUTO there in the whole app: nothing here)
         } else if (encoder == 4) {                         // the track's volume, never louder than as made
             mix_turn(kMixVolume, delta);
             fast_ = 1, full_ = false;                      // (put back by just so much: turned fast, it went down to 0, simon)
@@ -122,6 +126,7 @@
             if (v > kSimpleVolume) mix_turn(kMixVolume, kSimpleVolume - v);
         } else {
             const int t = simple_target(encoder);
+            simple_push_ = -1;                             // (turned while pushed: only turned)
             int lo, hi;
             simple_range(encoder, &lo, &hi);
             // A wide setting goes 3 a detent at least: from one end to the other in two turns of the hand (simon: slow, late; most start at 0, where nothing is heard yet).
@@ -438,8 +443,7 @@
     }
     uint32_t simple_rec_ = 0;                              // REC down on a voice track, since when
     void simple_notes() {
-        recording_ = !recording_;
-        if (recording_ && !song_clock_.running()) simple_play();
+        recording_ = !recording_;                          // (stopped: ready for PLAY, as in the whole app)
     }
     void simple_key(int key, bool down) {
         if (key == ENAGA_KEY_F1 || key == ENAGA_KEY_F4) {  // on letting go: OUPS, and the songs; both held: out (simple_watch)
@@ -463,6 +467,7 @@
             simple_rec_ = 0;
             return;
         }
+        if (!down && key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D) simple_push_ = -1;
         if (key == ENAGA_KEY_CLR && !down) { simple_clr(false); return; }
         if (!down) return;
         if (key != ENAGA_KEY_F5) tape_off();               // (the pad still held: what it had recorded is kept)
@@ -477,10 +482,9 @@
         if (simple_clr_with() && ((key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) || (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D))) return;
         if (mode_ == kSongs && (key == ENAGA_KEY_SELECT_LEFT || key == ENAGA_KEY_SELECT_RIGHT)) { simple_page(key == ENAGA_KEY_SELECT_RIGHT ? 2 : 0); return; }
         if (on_chain() && simple_song_key(key)) return;
-        if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D) {   // a knob pushed: as made
+        if (key >= ENAGA_KEY_PUSH_A && key <= ENAGA_KEY_PUSH_D) {   // a knob held: as made (simple_watch); only pushed, nothing (its menu in the whole app)
             if (mode_ != kPlaying && mode_ != kOverview) return;
-            target_clear(simple_target(key - ENAGA_KEY_PUSH_A), true);
-            simple_knob_ = key - ENAGA_KEY_PUSH_A, simple_seen_ = now_ + 900;
+            simple_push_ = key - ENAGA_KEY_PUSH_A, simple_push_at_ = now_;
             return;
         }
         if (key >= ENAGA_KEY_STEP1 && key < ENAGA_KEY_STEP1 + kSteps) {
@@ -497,7 +501,7 @@
         switch (key) {
         case ENAGA_KEY_F5: if (!chain_on_ && !ready_on_) simple_play(); break;
         case ENAGA_KEY_F6: simple_stop(); break;
-        case ENAGA_KEY_F2:                                 // REC: what you play, the music started with it; a voice or the drums (simon): that as it is let go; held, the voice (as in the whole app), a drum's own sound (game_start)
+        case ENAGA_KEY_F2:                                 // REC: what you play; a voice or the drums (simon): that as it is let go; held, the voice (as in the whole app), a drum's own sound (game_start)
             if (mode_ != kPlaying) break;
             if (track_ == kVoice3) { show_text("TIENS UN PAD"); break; }
             if (is_voice(track_) || track_ == kDrums) { simple_rec_ = now_ ? now_ : 1, show_text("TIENS: MICRO"), show_until_ = now_ + kLongMs; break; }
@@ -546,12 +550,19 @@
         }
         return false;
     }
+    int simple_push_ = -1;                                 // A-D held, since when
+    uint32_t simple_push_at_ = 0;
     void simple_watch() {                                  // (update(): the way out; the tape waiting for the music)
         if (simple_rec_ && now_ - simple_rec_ >= kLongMs) {
             simple_rec_ = 0;
             if (simple_song_plays()) return;
             if (mode_ == kPlaying && track_ == kDrums) game_start();
             else if (mode_ == kPlaying && is_voice(track_) && track_ != kVoice3) record_voice();
+        }
+        if (simple_push_ >= 0 && now_ - simple_push_at_ >= kLongMs) {
+            const int k = simple_push_;
+            simple_push_ = -1;
+            if (mode_ == kPlaying || mode_ == kOverview) target_clear(simple_target(k), true), simple_knob_ = k, simple_seen_ = now_ + 900;
         }
         watch_game();
         watch_cuts();
@@ -569,7 +580,8 @@
     Picture simple_look(int k) {
         const int t = simple_target(k);
         if (!song_owner() && t == 1) return kPicDelay;
-        if (!song_owner() && k == 0) return track_ == kVoice ? kPicOctave : kPicFilter;
+        if (t == 39 && groove_.kind(track_) == kPad) return kPicFilter;
+        if (!song_owner() && k == 0 && groove_.kind(track_) != kPad) return track_ == kVoice ? kPicOctave : kPicFilter;
         return length_target(t) ? kNoPicture : picture_of(target_name(t));
     }
     // What the large picture shows beside the setting's own value (as picture_values).

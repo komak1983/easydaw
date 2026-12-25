@@ -32,8 +32,7 @@
         switch (key) {
         case ENAGA_KEY_F5:
             if (chain_on_ || ready_on_) return true;
-            chain_at_ = 0;                             // (all of it, always)
-            chain_play();
+            chain_play();                              // from the place chosen, as in the whole app
             return true;
         case ENAGA_KEY_F6:
             ready_on_ = false;
@@ -143,5 +142,5 @@
                 say_mid(canvas, 64, 70, morceau_word(), 13);
             }
         }
-        say_mid(canvas, 64, 109, told ? shown_ : p.slot ? "PLAY: TOUTE LA SONG" : "A: TON MORCEAU", told ? 15 : 9);
+        say_mid(canvas, 64, 109, told ? shown_ : p.slot ? "PLAY: D'ICI" : "A: TON MORCEAU", told ? 15 : 9);
     }

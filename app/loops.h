@@ -61,6 +61,7 @@ void easydaw_decay2(float *x, uint32_t n, float *state, float keep, float tail_k
 void easydaw_envelope(float *x, uint32_t n, float *state, float mul, float add, float step);
 
 // COMPRESSE (groove.cpp shape): a follower (quick up, slower down), x *= makeup / (1 + squeeze env). The new env.
+void easydaw_expand(float *x, uint32_t n, float *state, float up, float fall, float keep, float s);
 float easydaw_compress(float *x, uint32_t n, float env, float up, float fall, float squeeze, float makeup);
 
 // NAPPE's tone (keys.cpp PadVoice): two sines a hair apart (phases pa, pb turning by da, db a frame, 1.4 each), the
@@ -250,7 +251,7 @@ void easydaw_crush(float *x, uint32_t n, float *state, int32_t *count, int32_t h
 float easydaw_fuzz_split(float *x, float *lows, uint32_t n, float *low, float al);
 float easydaw_fuzz(float *x, const float *lows, uint32_t n, float *state, const float *set);
 void easydaw_band(float *x, const float *tops, const float *lows, uint32_t n, float k);
-void easydaw_duck(float *x, const float *duck, uint32_t n, float a);
+void easydaw_duck(float *x, const float *duck, uint32_t n, float base, float slope, float dbase, float dslope);
 void easydaw_kick_follow(float *duck, const float *lows, uint32_t n, float *state, float back);
 void easydaw_chop(float *x, uint32_t n, float *state, int32_t *rise, int32_t off, float up, float down, float step, float hold);
 void easydaw_punch(float *tr, const float *l, const float *r, uint32_t n, float *state, float p, float dp);

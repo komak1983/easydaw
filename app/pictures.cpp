@@ -18,7 +18,7 @@ const Named kNamed[] = {
     {"VIBRATO", kPicVibrato}, {"VAGUE", kPicVibrato}, {"TREMOLO", kPicTremolo}, {"OCTAVE", kPicOctave}, {"OCTAVE +", kPicOctave}, {"BITS", kPicCrush}, {"ECHANT", kPicCrunch}, {"FLOU", kPicBlur},
     {"ATTAQUE", kPicAttack}, {"RELACHE", kPicRelease}, {"REV TAILLE", kPicRoom}, {"DUB", kPicDub}, {"PEIGNE", kPicComb},
     {"BEGAIE", kPicStutter}, {"ROBOT", kPicRobot}, {"UNISSON", kPicUnison}, {"GRAIN SON", kPicGrain}, {"NUAGE SON", kPicCloud}, {"CHUTE HAUTEUR", kPicFall}, {"SCRATCH", kPicScratch}, {"ANNEAU", kPicRing},
-    {"FORME", kPicWave}, {"LARGEUR ONDE", kPicWave}, {"SYNC", kPicSync}, {"TENUE", kPicRelease}, {"ARRET BANDE", kPicFall}, {"RALENTI", kPicStutter}};
+    {"FORME", kPicWave}, {"LARGEUR ONDE", kPicWave}, {"SYNC", kPicSync}, {"TENUE", kPicRelease}, {"ARRET BANDE", kPicFall}, {"ACCELERE", kPicStutter}};
 
 // Sine, a turn = 256: -127 to 127.
 int wave(int turn) {
@@ -222,11 +222,11 @@ void draw_picture(enaga::Canvas &canvas, Picture pic, int x, int y, int w, int h
     }
     case kPicDelay: ping_pong(p, a, b); break;
     case kPicDub: tape_echo(p, a, look == 2 ? 15 : look == 1 ? 5 : 0); break;
-    case kPicFlanger: {                                // the sound; then its copies fed back, more and more of them (b: how late each)
-        const int copies = a ? 1 + a * 4 / 128 : 0, apart = high / 8, top = m - copies * apart / 2;
+    case kPicFlanger: {                                // the sound; then its copies fed back, more and more of them (b: how late each; c: each upside down of the one before)
+        const int copies = a > 1 ? 1 + a * 4 / 128 : 0, apart = high / 8, top = m - copies * apart / 2;
         for (int k = copies; k >= 0; k--)
             for (int i = 0; i < wide; i++)
-                p.trace(i, top + k * apart - wave(i * 8 - k * (3 + b * 16 / 127)) * (high / 4) / 127, k == 0 ? p.ink : k == 1 ? p.mid : p.faint);
+                p.trace(i, top + k * apart - wave(i * 8 - k * (3 + b * 16 / 127) + (c ? k * 128 : 0)) * (high / 4) / 127, k == 0 ? p.ink : k == 1 ? p.mid : p.faint);
         break;
     }
     case kPicWave:                                     // the wave itself, two turns of it
@@ -323,20 +323,20 @@ void draw_picture(enaga::Canvas &canvas, Picture pic, int x, int y, int w, int h
         for (int n = 0; n < 2; n++) p.box(n * half + 1, high - 4, 3, 3, p.ink);        // the notes
         break;
     }
-    case kPicComp: {                                   // loud and soft drawn together
+    case kPicComp: {                                   // loud and soft drawn together (c: further apart)
         static const int8_t kLevels[6] = {122, 45, 90, 32, 110, 58};
         for (int i = 0; i < 6; i++) {
-            const int l = kLevels[i] + (92 - kLevels[i]) * a / 138;
+            const int l = c ? kLevels[i] - (122 - kLevels[i]) * kLevels[i] / 122 * a / 127 : kLevels[i] + (92 - kLevels[i]) * a / 138;
             p.bar(i * wide / 6, wide / 6 - 2, high * l / 128, p.ink);
         }
-        p.box(0, high - high * (122 - 30 * a / 138) / 128 - 1, wide, 1, p.faint);
+        p.box(0, high - high * (122 - (c ? 0 : 30 * a / 138)) / 128 - 1, wide, 1, p.faint);
         break;
     }
-    case kPicPump: {                                   // down at each kick, then back up
+    case kPicPump: {                                   // down at each kick, then back up (c: open at each kick, then closed)
         const int half = wide / 2;
         for (int k = 0; k < 2; k++)
             for (int i = 0; i < wide; i++) {
-                const int left = most(0, 128 - i % half * 150 / half), up = high - (high - 2) * a / 127 * left / 128 * left / 128;
+                const int left = most(0, 128 - i % half * 150 / half), kick = left * left / 128, up = high - (high - 2) * a / 127 * (c ? 128 - kick : kick) / 128;
                 if (k == 0) p.hill(i, up);
                 else p.trace(i, high - up, p.ink);
             }
@@ -437,21 +437,21 @@ void draw_picture(enaga::Canvas &canvas, Picture pic, int x, int y, int w, int h
         p.person(wide / 2, high - 2);
         break;
     }
-    case kPicComb: {                                   // it rings on one note (b): its harmonics stand out
+    case kPicComb: {                                   // it rings on one note (b): its harmonics stand out (c: every other one alone)
         const int gap = 5 + b * 10 / 127;
         p.box(0, high - 1, wide, 1, p.faint);
-        for (int i = 0, n = 0; i < wide; i += gap, n++) p.bar(i, 2, 2 + (high - 2) * a / 127 * 8 / (8 + n), p.ink);
+        for (int i = 0, n = 0; i < wide; i += c ? 2 * gap : gap, n += c ? 2 : 1) p.bar(i, 2, 2 + (high - 2) * a / 127 * 8 / (8 + n), p.ink);
         break;
     }
-    case kPicStutter: {                                // the same bit again and again (b: slowing down, c: how each fades, 64 even)
-        int i = 0, gap = a ? 4 + (127 - a) / 10 : wide;
+    case kPicStutter: {                                // the same bit again and again (b: slowing down, under 0 speeding up, c: how each fades, 64 even)
+        int i = 0, gap = a ? 4 + (127 - a) / 10 - (b < 0 ? b / 8 : 0) : wide;
         for (int n = 0; i < wide && n < 40; n++) {
             const int long_ = a ? most(2, gap * 2 / 3) : wide;
             for (int q = 0; q < long_; q++) {
                 const int up = c >= 64 ? high - (c - 64) * high * q / (64 * long_) : high - (64 - c) * high * (long_ - q) / (64 * long_);
                 p.bar(i + q, 1, most(1, up), p.ink);
             }
-            i += gap, gap += b / 24;
+            i += gap, gap = most(3, gap + b / 24);
         }
         break;
     }

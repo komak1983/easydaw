@@ -22,6 +22,8 @@ tests on the device; replies to them are short and in simple French.
   IMPORTER UN KIT under the lists: `app/kits.*` reads the folders of `KITS` a little each `step()`, stopped only (host test `kits`), 2.5 s at most. Whatever gives a pad another sound calls
   `drum_whole` (DEBUT, FIN back). DEBUT, FIN: strip lanes `Groove::kDrumCut` (`cut_target`), one drum's, never an A-D of the base screen. Every SYNTHESE knob acts on a recorded sound too
   (`DrumVoice::shape_sample`), nothing at 0: bit for bit the recording; TENUE's loop is looked for by `Groove::settle_holds`.
+- `app/autos.inc`: the AUTOMATIONS screen (F7 held): GLOBAL with another drawing (`autos_`), 8 lines, then a line's settings one by one. An automation is a kind and a number (`auto_code`)
+  as the engine keeps it, by name (`auto_name`): a new kind of movement goes in `each_auto`, `auto_clear`, `auto_value`. One line looked at a frame, never all (the cache).
 - `app/names.inc`: the songs' names (F4 is a list; VALUE pushed) and the takes', one keyboard for both: 16 STEP and 15 pads = 26 letters and 5 drawings (`kFavouriteIcons`;
   the children's cards have 16, `kKidIcons`; simon: few drawings, no meaning given). 7 letters (8 for a take), only what a computer's file name takes: they go in the export's
   folder and its mix (`export_folder`, `mix()`). `TITRES.BIN`; `copy_title`, `forget_title` go with whatever copies or deletes a song. Never through `tr`.
@@ -64,10 +66,11 @@ tests on the device; replies to them are short and in simple French.
 - Robert Taylor's credit for the English translation (README "Merci", top of `lang_en.inc`) stays forever.
 - Every parameter is recordable per step. Most settings range 0-127 (Song v26; two-way ones such as pans, FILTRE and the voices' HAUTEUR -64..64; DUREE, tempo, swing, EQ dB keep their own range). Lower 8 pads always play notes.
 - Two fingers at most; FUNC only for hidden shortcuts. Menus in blocks of 4 (UP/DOWN block, LEFT/RIGHT page).
-  CLR, the same on every screen: once = the chosen thing (note, line, knob turned last), twice = automations, held = all the screen; twice and held always ask (`ask`), each goes through `clearing()` (undo, `Groove::Beside`) and says what went (`said`). Help screens show the main shortcut.
+  CLR clears only what the screen shows (simon, 25 Dec), two levels: once = the chosen thing (note, line, knob turned last), at once; held = all the screen, always asked (`ask`).
+  Held with something, in either order = that alone: a knob (its automation, the setting stays: `clr_turn`), a STEP (`clr_step`), a pad (`clr_pad`, asked; the LOOPER: its loop). The whole track as made: F8, held.
+  Each goes through `clearing()` (undo, `Groove::Beside`) and says what went (`said`). Help screens show the main shortcut.
   In a list of sounds, UP/DOWN choose (and hear, stopped) and OK opens the sound's settings (`open_sound`, `open_recorded`, `loops_list`; simon, 23 Dec).
-- CLR with something held puts it back as made (simon, 23 Dec): a STEP (its A-D too), a pad (`kAskPad`: OK its settings and note, CLR its notes), a TRK
-  (`kAskStrip`; `Groove::settings_back`, `pad_back`: a new setting must go back there). The small point: `target_changed`, `changed_groups`.
+- `Groove::settings_back` (F8, CLR held): a new setting must go back there. The small point: `target_changed`, `changed_groups`.
   An empty STEP held takes the nearest line's note (`take_note`), given back when let go. ROULEMENT and ACCELERE share `kRoll` (`roll_value`).
 - A note's DUREE goes to 64 steps (4 bars, simon): the byte kept doesn't grow with it, so always through `note_quarters` / `note_code`. Longer than
   the track's loop, the track takes the bars it needs once the hand is off (`grow_for_length`).
@@ -78,6 +81,9 @@ tests on the device; replies to them are short and in simple French.
   The voices: what is read as a sound starts can be a pad's own, an offset over the track's (`Groove::kPadOwn`, `pad_with`; app: `pad_kind`, `pad_strip`);
   SPLIT's ROBOT, KEY's GRAIN and NUAGE turned while a note sounds are heard at once (`follow_voices`: only what the hand moved since it began);
   what is worked out once on the track's mix (UNISSON, TREMOLO, SCRATCH, PISTE) stays the track's. The top names the pad and its knobs (`held_says`).
+- Another way of working on the knob's left (simon, 25 Dec), 0 in the middle, nothing there: PEIGNE hollow (`Comb`, `hollow_`), FLANGER upside down, POMPE open under
+  the kick only (`Groove::pump`), ACCELERE slowing down, COMPRESSE an expander (`easydaw_expand`). `Groove::strip_far`, `clamp_tone`: who goes to -127; the side changes
+  only through 0, gliding. LOFI and SATURATION stay as they are. Host test `mirror`.
 - One way for every knob (simon, 23 Dec): left short, low, slow; right long, bright, fast (an amount: nothing on the left). The way wins over the name:
   a name that contradicts it is changed. Kept the other way round in the songs, turned over at the knob only: `turned_over`, `strip_over` (`app.cpp`).
   A speed starts in the middle or on the beat. HACHE: 0 in the middle, right on the beat, left off it.
@@ -135,7 +141,7 @@ tests on the device; replies to them are short and in simple French.
   What a note carries (`on_notes`) stays the blocks'. `col_` holds what is heard, own loops and AMPLITUDE AUTO included (`dose_column`); code that reads a table on a step asks `special_` first (one byte), then `special()`, never inlined: the cache. Host test `loops`.
 - AMPLITUDE AUTO (VALUE on GLOBAL's line; `set_dose`, `closer`): each movement closes in on its own mean, never on the setting; over 100 % never past the ends recorded
   (simon). The middles are worked out in main context (`settle_some`), only when it isn't at 100. A lane just written is the hand's (`in_hand`).
-- The drums' FORME, TENUE (`kDrumBody`, `kKitBody`, `drum_body`), SPLIT's RALENTI (`kSplitSlow`), the LOOPER's ARRET BANDE (`kVoiceFrom`): at 0,
+- The drums' FORME, TENUE (`kDrumBody`, `kKitBody`, `drum_body`), SPLIT's ACCELERE (`kSplitSlow`, `rush_target`: kept the other way round), the LOOPER's ARRET BANDE (`kVoiceFrom`): at 0,
   bit for bit as without them.
 - SWING (`swing.hpp`, simon): -25 wide (the off beat late) to 25 tight (every other 16th), in the song as 25 to 75; placed at each beat's start, so a knob turned
   loses no step. The drums' own goes over it (`drum_swing`; MIDI A D): their notes wait or start from the step before, as DECALE (`drum_late`, `prefire`). Host test `swing`.

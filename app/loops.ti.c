@@ -290,6 +290,20 @@ float easydaw_compress(float *restrict x, uint32_t n, float env, float up, float
     return env;
 }
 
+// COMPRESSE's left: under the level of the loud parts, the further down the softer. state = {env, top, gain}.
+void easydaw_expand(float *restrict x, uint32_t n, float *restrict state, float up, float fall, float keep, float s) {
+    float env = state[0], top = state[1], gain = state[2];
+    for (uint32_t i = 0; i < n; i++) {
+        const float v = x[i], a = enaga_abs(v), held = top * keep;
+        env += (a > env ? up : fall) * (a - env);
+        top = env > held ? env : held;
+        const float full = 1.3f * env, e = full < top ? full : top;   // (what is nearly as loud: left alone)
+        gain += up * 4.0f * (e * enaga_reciprocal(e + s * (top - e) + 1e-6f) - gain);   // (rounded: no corner where env turns)
+        x[i] = v * gain;
+    }
+    state[0] = env, state[1] = top, state[2] = gain;
+}
+
 static inline float fold(float p) { return p >= 1.0f ? p - 1.0f : p; }
 
 void easydaw_pad_sines(float *restrict x, uint32_t n, float pa, float pb, float da, float db) {
@@ -1416,9 +1430,13 @@ void easydaw_band(float *restrict x, const float *restrict tops, const float *re
     for (uint32_t i = 0; i < n; i++) x[i] = (tops[i] - lows[i]) * k;
 }
 
-// BAISSE: lower under the kick.
-void easydaw_duck(float *restrict x, const float *restrict duck, uint32_t n, float a) {
-    for (uint32_t i = 0; i < n; i++) x[i] *= 1.0f - a * duck[i];
+// POMPE: lower under the kick (base 1, slope under 0), or open under it only (base down to 0, slope up to 1), both gliding.
+void easydaw_duck(float *restrict x, const float *restrict duck, uint32_t n, float base, float slope, float dbase, float dslope) {
+    for (uint32_t i = 0; i < n; i++) {
+        const float k = (float)(int32_t)i;
+        const float b = base + k * dbase, d = duck[i];
+        x[i] *= b + d * ((slope + k * dslope) + (1.0f - b) * (1.0f - d));   // (opening: wide at once, 2 d - d d)
+    }
 }
 
 // The kick followed (its lows): duck[] 0..1. state = {lp, env}.
@@ -1490,7 +1508,7 @@ void easydaw_punch(float *restrict tr, const float *restrict l, const float *res
     state[3] = g;
 }
 
-// FLANGER: fed back through a 512-frame memory read t frames back. state = {feed, time}; t glides by dt, feed by df.
+// FLANGER: fed back (feed under 0: upside down) through a 512-frame memory read t frames back. state = {feed, time}; t glides by dt, feed by df.
 // Read far enough back (more than the iterations in flight) through its own restrict alias; else the plain loop.
 #define FLANGE_FAR(TWO)                                                                                            \
     for (uint32_t k = 0; k < n; k++) {                                                                             \
@@ -1502,7 +1520,7 @@ void easydaw_punch(float *restrict tr, const float *restrict l, const float *res
         const float yy = x[k] + fb * (a + frac * (b - a));                                                         \
         at = (at + 1u) & 511u;                                                                                     \
         w1p[at] = yy;                                                                                              \
-        const float out = 1.0f - 0.45f * fb;                                                                       \
+        const float out = 1.0f - 0.45f * enaga_abs(fb);                                                            \
         x[k] = yy * out;                                                                                           \
         if (TWO) {                                                                                                 \
             const float a2 = r2[w0], b2 = r2[w1];                                                                  \
@@ -2075,12 +2093,13 @@ void easydaw_low_cut(float *restrict y, const float *restrict x, uint32_t n, flo
 #define COMB_LOOP(BACK)                                                                                            \
     const float *restrict const rd = line;                                                                         \
     float w = state[0], b = state[1], ld = state[2], lw = state[3], ld2 = state[4], lw2 = state[5], hd = state[6]; \
+    const float g0 = state[7], g1 = state[8], k0 = state[9], k1 = state[10];                                       \
     for (uint32_t i = 0; i < n; i++) {                                                                             \
         BACK                                                                                                       \
-        const float g = 0.55f + 0.4f * w;                                                                          \
+        const float g = g0 + g1 * w;                                                                               \
         const float dry = x[i], y = dry + g * back;                                                                \
         line[at] = enaga_soft_clip(y);                                                                             \
-        const float out = dry + w * (y * (1.0f - g) * (1.6f + (1.6f + 2.4f * w * w) * w * w) - dry);               \
+        const float out = dry + w * (y * (k0 - k1 * w) * (1.6f + (1.6f + 2.4f * w * w) * w * w) - dry);            \
         hd += 0.178f * (dry - hd);                                                                                 \
         ld += 0.0448f * (dry - ld);                                                                                \
         lw += 0.0448f * (out - lw);                                                                                \

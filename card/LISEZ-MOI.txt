@@ -1,0 +1,64 @@
+EASYDAW + ENAGA POUR SMPLTREK
+=============================
+
+Ce dossier contient tout ce qu'il faut sur la carte SD :
+
+  SmplTrek.bin   Enaga @ENAGA@, le logiciel libre de seawaffle sur lequel EasyDAW tourne
+  ENAGA          EasyDAW, l'application
+
+Enaga prend la place du logiciel de Sonicware dans la machine. On peut revenir
+en arrière à tout moment (voir plus bas). Enaga et EasyDAW sont faits par des
+passionnés, pas par Sonicware, et s'installent sous votre responsabilité.
+
+Pour la SmplTrek seulement : ni la Lofi-12 XT, ni la CyDrums.
+
+Enaga est déjà installé ? Prenez plutôt easydaw-carte-sd.zip, sans Enaga.
+
+
+INSTALLER
+---------
+
+1. Sauvegardez la carte SD de la SmplTrek sur l'ordinateur.
+
+2. Copiez SmplTrek.bin et le dossier ENAGA à la racine de la carte, sans les
+   renommer. Si un ancien SmplTrek.bin (une mise à jour de Sonicware) s'y
+   trouve, remplacez-le.
+
+3. Machine éteinte, remettez la carte. Branchez l'USB ou mettez des piles
+   neuves : le courant ne doit pas s'arrêter pendant l'installation.
+
+4. Allumez en tenant HOME, la 4e touche de la rangée de fonctions du haut.
+   L'écran BOOT MODE s'ouvre.
+
+5. Choisissez SYSTEM UPDATE, attendez la fin, puis redémarrez la machine.
+
+6. Enaga démarre, puis EasyDAW. La première fois, il demande la langue :
+   LEFT pour FRANCAIS, RIGHT pour ENGLISH.
+
+Les fois suivantes, il suffit d'allumer la machine.
+F1 + POWER ouvre le menu d'Enaga. Dans EasyDAW, F3 montre à quoi servent les
+touches.
+
+
+REVENIR AU LOGICIEL DE SONICWARE
+--------------------------------
+
+1. Téléchargez la mise à jour officielle de la SmplTrek sur le site de
+   Sonicware.
+2. Copiez son fichier à la racine de la carte, à la place de SmplTrek.bin.
+3. Allumez en tenant HOME, puis choisissez SYSTEM UPDATE.
+
+Si la machine reste sur le logo SONICWARE et que POWER ne répond plus : retirez
+les piles et l'USB, puis allumez en tenant HOME. BOOT MODE est toujours là, car
+Enaga n'y touche pas.
+
+
+EN SAVOIR PLUS
+--------------
+
+EasyDAW : https://github.com/komak1983/easydaw
+Enaga   : https://github.com/seawaffle/enaga
+
+EasyDAW est dans le domaine public (CC0). Enaga est sous licence MIT,
+(c) 2026 seawaffle : les textes sont dans le dossier LICENCES, à garder si vous
+partagez ce zip.

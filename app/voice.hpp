@@ -84,7 +84,7 @@ public:
     void come_from(float semitones, float seconds) { away_ = semitones, home_ = 1.0f / (seconds * 24000.0f); }
     // LOOPER: its settings changed while it goes round (heard at once, the filter and pitch glide a little).
     void retune(float from, float to, float ratio, float filter, float robot, bool reverse, float soft, float seam);
-    void loop_to(float to) {           // SPLIT's RALENTI: only where it goes round moved
+    void loop_to(float to) {           // SPLIT's ACCELERE: only where it goes round moved
         if (!looping_ || to == end_) return;
         if (was_to_ < 0.0f) was_from_ = start_, was_to_ = end_;
         end_ = to;

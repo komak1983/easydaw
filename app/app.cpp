@@ -1890,6 +1890,7 @@ public:
         else strip_show(name, k, groove_.strip_get(track_, k));
     }
     // Whether a setting of the group has movements (a small mark by it).
+    static constexpr int kDrumMixOf[kMixCount] = {kDrumGain, kDrumPan, kDrumLow, kDrumHigh};   // (one drum's own mix)
     bool target_moving(int t) const {
         if (t < 0) return false;
         if (song_owner()) return t < kMasterAll && groove_.has_master_movements(t);
@@ -1906,6 +1907,7 @@ public:
         if (t >= kModT) return groove_.synth_moving(track_, 0, t - kModT);
         if (t >= kSynthT) return groove_.synth_moving(kDrums, selected_[kDrums], t - kSynthT);
         if (t >= 20) return moving(kStepParams[t - 20]);
+        if (one_drum()) return moving(kDrumMixOf[t - 16]);
         return groove_.mix_moving(track_, t - 16);
     }
     const char *target_name(int t) {
@@ -2281,7 +2283,7 @@ public:
         } else if (t >= 20) {
             if (reset) reset_param(kStepParams[t - 20]); else clear_moves(kStepParams[t - 20]);
         } else {
-            if (reset) reset_mix(t - 16); else groove_.clear_mix_movements(track_, t - 16);
+            if (reset) reset_mix(t - 16); else if (one_drum()) clear_moves(kDrumMixOf[t - 16]); else groove_.clear_mix_movements(track_, t - 16);
         }
     }
     // ---- Is a setting away from its default? Its small point beside the knob's letter, its menu's and its group's in the bar (simon:
@@ -3882,6 +3884,7 @@ public:
         if (clr_down_ && !clr_used_) {                 // CLR down: what once, twice and held do here
             line[n++] = clr_bank_ == kShapeFour ? "*LE BOUTON" : piano_here() && piano_pad_ >= 0 ? "*CE PAD \"$" : clr_bank_ >= 0 || mode_ == kOverview ? "*BOUTON \"$" : picked() ? "*NOTE \"$" : "*LIGNE \"$";
             line[n++] = clr_bank_ >= 0 ? "=LES 4: DEFAUT" : mode_ == kOverview ? "=TOUT A ZERO" : "=LA MESURE";
+            if (clr_bank_ != kShapeFour) line[n++] = "+BOUTON: OTE SON $";
         } else if (now_ < note_until_) {
             for (const char *l : note_) if (l) line[n++] = l;
         }
@@ -6022,6 +6025,7 @@ public:
         const bool tempo = encoder == 4 && mode_ != kHelp && func_;   // FUNC + VALUE: the tempo, on every screen (simon)
         const int raw = delta;
         const uint32_t gap = turn.gap;
+        if (!tempo && clr_turn(encoder)) return;
         if (on_chain() && !tempo) { fast_ = turn.by, full_ = turn.full, tempo_fast_ = fast_ >= 12 ? 10 : fast_ >= 8 ? 5 : fast_ >= 2 ? 2 : 1; chain_turn(encoder, delta); return; }
         if (on_chain()) { show_text("TEMPO: F7 PUIS D"); return; }
         if (writing()) { if (encoder == 4 && !tempo) write_icon((write_icon_ + kFavourites + (delta > 0 ? 1 : -1)) % kFavourites); return; }
@@ -6063,6 +6067,7 @@ public:
             tempo_until_ = now_ + 2000;                    // (shown large a moment: draw_top)
             return;
         }
+        turned_knob_ = encoder, turned_at_ = now_;
         if (encoder < 4) piano_pad_ = -1, amplitude_last_ = false;
         if (encoder < 4 && step_held_ < 0 && !func_) four_ = pencil_synth() && bank_ < 0 ? 0 : four_shown(), four_knob_ = encoder, four_track_ = track_;
         if (pencil_synth() && encoder < 4) {           // the pencil on an instrument: its synthesis, group by group
@@ -6676,7 +6681,7 @@ public:
         *held = false;
         bool moving = false;                           // (a recorded movement among the four: how to take it off)
         for (int k = 0; k < 4 && bank_shown(); k++) moving = moving || target_moving(bank_target(shown_bank(), k));
-        const char *const knobs = moving ? "CLR\"OTE $" : "A-D=DEFAUT";
+        const char *const knobs = moving ? "CLR+BOUTON:OTE $" : "A-D=DEFAUT";
         if (now_ < base_until_ && base_owner_ == assign_owner() && !bank_shown() && !picked() && (mode_ == kPlaying || mode_ == kOverview)) {   // A-D just turned (simon: remind that they can be given another setting)
             static const char *const kOne[4] = {"A:ASSIGNABLE. AU MENU", "B:ASSIGNABLE. AU MENU", "C:ASSIGNABLE. AU MENU", "D:ASSIGNABLE. AU MENU"};
             static const char *const kTwo[4] = {":TOURNE PUIS FUNC+A", ":TOURNE PUIS FUNC+B", ":TOURNE PUIS FUNC+C", ":TOURNE PUIS FUNC+D"};
@@ -8182,19 +8187,19 @@ private:
     // The help (F3): what the keys do on the screen it was opened from; FUNC tapped alone: what FUNC changes there.
     void help_lists(const char *const **main, const char *const **funcs) {
         static const char *const kDrumsH[] = {"BATTERIE (TRK1)", "PAD: JOUE UN SON", "HAUT/BAS: LIGNE (SON)",
-            "STEP: POSER UNE NOTE", "STEP=EDITION", "PAD=CE SON SEUL", "PAD+HAUT/BAS: 1/2 TON", "OCTAVE <>: PAS 17-64", "{}: NOTE SUIVANTE", "  A-D: LA REGLER", "  CLR: L'EFFACER", "CLR*LIGNE \"$", "CLR=LA MESURE",
+            "STEP: POSER UNE NOTE", "STEP=EDITION", "PAD=CE SON SEUL", "PAD+HAUT/BAS: 1/2 TON", "OCTAVE <>: PAS 17-64", "{}: NOTE SUIVANTE", "  A-D: LA REGLER", "  CLR: L'EFFACER", "CLR*LIGNE \"$", "CLR=LA MESURE", "CLR TENU + BOUTON:", "  ENLEVE SON $",
             "SOUS ECRAN &:MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "TRK ENCORE: MENU", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
         static const char *const kMelodicH[] = {"INSTRU (TRK2-4)", "PAD: JOUE UNE NOTE", "STEP: POSE LA NOTE", "STEP=EDITION",
             "PAD+HAUT/BAS: 1/2 TON", "PAD+OCTAVE: SA NOTE", "OCTAVE <>: PAGE, PADS", "{}: NOTE SUIVANTE", "  A-D: LA REGLER", "TRK ENCORE: MENU", "F8: BASSE/PIANO/NAPPE",
-            "CLR*LIGNE \"$", "CLR=LA MESURE", "SOUS ECRAN &:MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
+            "CLR*LIGNE \"$", "CLR=LA MESURE", "CLR TENU + BOUTON:", "  ENLEVE SON $", "SOUS ECRAN &:MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
         static const char *const kVoiceH[] = {"VOIX (TRK5-6)", "PAD: JOUE LE SON", "PAD+REC: ENREGISTRER", "STEP: POSER LE PAD",
-            "STEP=EDITION", "{}: NOTE SUIVANTE", "  A-D: LA REGLER", "  CLR: L'EFFACER", "PAD+HAUT/BAS: 1/2 TON", "PAD+OCTAVE: SA NOTE", "F8: LE SON EN DETAIL", "TRK ENCORE: MENU", "CLR*LIGNE \"$", "CLR=LA MESURE",
+            "STEP=EDITION", "{}: NOTE SUIVANTE", "  A-D: LA REGLER", "  CLR: L'EFFACER", "PAD+HAUT/BAS: 1/2 TON", "PAD+OCTAVE: SA NOTE", "F8: LE SON EN DETAIL", "TRK ENCORE: MENU", "CLR*LIGNE \"$", "CLR=LA MESURE", "CLR TENU + BOUTON:", "  ENLEVE SON $",
             "SOUS ECRAN &:MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
         static const char *const kLooperH[] = {"LOOPER (TRK7)", "REC, PAD VIDE: BOUCLE", "  DU 1 SUIVANT, 1 2 4", "  MESURES, EN BOUCLE", "PAD SUIVANT: ENCORE", "PAD PLEIN: COUCHE", "REC: C'EST FINI", "FUNC+CLR: L'ENLEVER",
             "PAD+STOP: MUETTE", "PAD+PLAY: REVIENT", "PAD+REC: LA REFAIRE", "CLR+PAD: L'EFFACER", "F8 PUIS CLR: PAREIL", "PAD 8: CHANSON", "STEP: POSER LE PAD", "STEP=EDITION", "PAD+HAUT/BAS: 1/2 TON", "F8: LE SON EN DETAIL", "  UN DOSSIER DE WAV", "  K7: EN CASSETTE", "TRK ENCORE: MENU",
-            "CLR*LIGNE \"$", "CLR=LA MESURE", "SOUS ECRAN &:MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
+            "CLR*LIGNE \"$", "CLR=LA MESURE", "CLR TENU + BOUTON:", "  ENLEVE SON $", "SOUS ECRAN &:MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
         static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: MIDI >", "  SYNTHESE > PISTE", "  > SEQUENCE", "BOUTONS: SOMBRES MIDI", "  GRIS SYNTHESE", "  BLANCS PISTE", "A DROITE: VU-METRE", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
-            "  LE MOUVEMENT", "CLR*LE BOUTON", "CLR\"$", "A-D=DEFAUT", "OK: SORTIE", "TRK=SOLO, PUIS FIN", nullptr};
+            "  LE MOUVEMENT", "CLR*LE BOUTON", "CLR TENU + BOUTON:", "  ENLEVE SON $", "CLR\"$", "A-D=DEFAUT", "OK: SORTIE", "TRK=SOLO, PUIS FIN", nullptr};
         static const char *const kStepH[] = {"EDITION (STEP)", "HAUT/BAS: 1/2 TON", "{}: DUREE", "VALUE: FORCE", "OCTAVE <>: +-1 OCTAVE", "TOURNE A-D: SON REGL.", "  +-100% SUR LA NOTE", "APPUIE UNE LETTRE:", "A NOTE: HAUTEUR", "  DUREE FORCE DECAL", "  (VOIX: DEBUT FIN)",
             "B REPETE: ROULEMENT", "  ACCELERE (D)", "  KEY: SA MATIERE", "  LOOPER: SA LECTURE", "PAS VIDE:L'AUTRE NOTE", "C LIGNE: PAS ETIRE", "  DECALE MIROIR", "D MESURE: TRANSPOSE", "  HAUT/BAS DECALE", "  MIROIR (C D: LIGNE)", "DECALE: LA FIN", "  REVIENT AU DEBUT", "LACHE LE STEP: FINI",
             "CLR: EFFACE LE REGL.", "C ET D: FLECHES,", "  OCTAVE, VALUE, CLR", "  = TOUTE LA LIGNE,", "  TOUTE LA MESURE", nullptr};
@@ -8203,9 +8208,9 @@ private:
         static const char *const kTrackH[] = {"CRAYON: INSTRU", "TRK2-4: TOUS LES SONS", "HAUT/BAS: UN PAR UN", "{}: FAMILLE", "OK: LE CHOISIR", "  ENCORE: LE REGLER", "PAD+HAUT/BAS: ESSAYER",
             "PAD BATT.: SON PAD", "IMPORTER UN KIT:", "  SOUS LA LISTE, OK", "  WAV DE LA CARTE", "  OK: KIT OU UN SON", "  CLR: RETOUR", "CLR: OTER TES SONS", "SOUS ECRAN &: SON", "  A VOLUME  B DEBUT", "  C FIN  D HAUTEUR", "SOUS ECRAN &:ETIRER", "  A ETIREMENT", "  B TRANSPOSE", "  C MODE", "  {} CALE AU TEMPS", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kTrackVoiceH[] = {"CRAYON: LE SON", "LOOPER: LES 8 BOUCLES", "  HAUT/BAS: CHOISIR", "  OK: SES REGLAGES", "  CLR: L'EFFACER", "PAD: SON + REGLAGES", "A VOLUME  B DEBUT",
-            "C FIN  D HAUTEUR", "A-D=DEFAUT", "CLR*LE BOUTON", "CLR\"$", "ENVERS: SYNTHESE, D", "SPLIT: {} UNE COUPE", "REC: ENREGISTRER", "SOUS ECRAN &:ETIRER", "  A ETIREMENT", "  B TRANSPOSE", "  C MODE", "  {} CALE AU TEMPS", "  D SUIT TEMPO", "  (LOOPER, WAV)", "K7: CASSETTE (LOOPER)", "  PAD TENU: ENREGISTRE", "  A MODE  B MESURES", "  C GARDE  D VITESSE", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
+            "C FIN  D HAUTEUR", "A-D=DEFAUT", "CLR*LE BOUTON", "CLR TENU + BOUTON:", "  ENLEVE SON $", "CLR\"$", "ENVERS: SYNTHESE, D", "SPLIT: {} UNE COUPE", "REC: ENREGISTRER", "SOUS ECRAN &:ETIRER", "  A ETIREMENT", "  B TRANSPOSE", "  C MODE", "  {} CALE AU TEMPS", "  D SUIT TEMPO", "  (LOOPER, WAV)", "K7: CASSETTE (LOOPER)", "  PAD TENU: ENREGISTRE", "  A MODE  B MESURES", "  C GARDE  D VITESSE", "CRAYON=SONS", "CRAYON: RETOUR", nullptr};
         static const char *const kOverH[] = {"GLOBAL (F7)", "TRK*MUET =SOLO", "TRK+CLR: DEFAUT", "POINT: REGLAGE CHANGE", "(LES PADS JOUENT)", "A-D*GROUPES", "  DU MORCEAU", "  OK: SORTIE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", "SOUS ECRAN &:BLOC", "  (4 BLOCS)", "OK: BLOC ACTIF/COUPE", "FUNC+HAUT: COPIE BLOC",
-            "FUNC+BAS: COLLE BLOC", "HAUT/BAS: LIGNE", "  PISTE OU GLOBAL", "  A-D ET VALUE: SIENS", "{}: BOUCLE DES $", "  1/2 A 16 MESURES", "LIGNE GLOBAL, VALUE:", "  AMPLITUDE DES $", "  0 A 150%,*COUPE", "C, GAMME PERSO: PIANO", "  PAD+HAUT/BAS, OCT.", "CLR*LE BOUTON", "CLR\"$", "CLR=TOUT A ZERO", nullptr};
+            "FUNC+BAS: COLLE BLOC", "HAUT/BAS: LIGNE", "  PISTE OU GLOBAL", "  A-D ET VALUE: SIENS", "{}: BOUCLE DES $", "  1/2 A 16 MESURES", "LIGNE GLOBAL, VALUE:", "  AMPLITUDE DES $", "  0 A 150%,*COUPE", "C, GAMME PERSO: PIANO", "  PAD+HAUT/BAS, OCT.", "CLR*LE BOUTON", "CLR TENU + BOUTON:", "  ENLEVE SON $", "CLR\"$", "CLR=TOUT A ZERO", nullptr};
         static const char *const kSongsH[] = {"MORCEAUX (F4)", "STEP OU OK: OUVRIR", "FUNC+HAUT: COPIER", "FUNC+BAS: COLLER", "FUNC+{}: DOUBLER", "CLR: EFFACER",
             "VALUE: SON ICONE", "VALUE*NOM", "  STEP, PADS: LETTRES", "  OCTAVE+: CHIFFRES", "  }: ESPACE", "  CLR: EFFACE", "  OK: GARDER", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN &:PRISES", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", "  DOSSIER + TRK7:", "  DANS LE LOOPER", nullptr};
         static const char *const kChainH[] = {"SONG (F4)", "DES MORCEAUX DE SUITE", "STEP: UNE PLACE", "A: QUEL MORCEAU ICI", "B: COMBIEN DE FOIS", "C: LE PASSAGE", "D: SA LONGUEUR", "OK: ENTRER DEDANS", "  F4: REMONTER",
@@ -8656,7 +8661,9 @@ private:
             clr_since_ = now_;
             clr_second_ = clr_taps_ == 1;
             clr_held_ = track_ == kVoice3;   // the LOOPER: a pad now empties its loop
-            clr_used_ = false;
+            clr_used_ = false, clr_turned_ = -1;
+            // Turned and pushed together, the knob a little ahead: about that knob, never the line's notes.
+            if (mode_ == kPlaying && clr_bank_ < 0 && turned_knob_ >= 0 && now_ - turned_at_ < kClrAfterMs) clr_turn(turned_knob_);
             return;
         }
         if (!clr_down_) return;
@@ -8675,6 +8682,51 @@ private:
         if (clr_second_) { clr_taps_ = 0; ask(kAskAutos); return; }
         clr_taps_ = 1;
         clr_tap_at_ = now_;
+    }
+    // CLR held + a knob turned (simon, 25 Dec): the automation of that knob goes, its setting stays, REC on or off, PITCH and SCRATCH too.
+    static constexpr uint32_t kClrAfterMs = 300;
+    bool clr_on() const { return clr_down_ && key_held_[ENAGA_KEY_CLR] && !func_; }
+    bool clr_with() {                                // CLR held and something touched: about that; its question, if up by now, gives way
+        if (!clr_on()) return false;
+        asking_ = kAskNone, clr_used_ = true, note_until_ = 0;
+        return true;
+    }
+    // A knob turned, CLR held: true, the turn is not for the setting. Nor is the end of that turn, CLR just let go.
+    bool clr_turn(int k) {
+        if (on_chain()) return false;                // (chain_turn)
+        if (clr_on()) {
+            clr_with();
+            if (clr_turned_ != k) clr_turned_ = k, clr_knob(k);
+            clr_turned_at_ = now_;
+            return true;
+        }
+        if (clr_turned_ == k && now_ - clr_turned_at_ < kClrAfterMs) return true;
+        clr_turned_ = -1;
+        return false;
+    }
+    void clr_knob(int k) {
+        if (step_held_ >= 0) return;
+        if (k < 4 && mode_ == kPlaying && bank_ < 0 && picked()) {   // the note chosen by < >: that one of its four
+            static const char *const kOwn[4] = {"HAUTEUR", "DUREE", "FORCE", "DECALE"};
+            clearing(kOwn[k], "REMIS PAR DEFAUT", [&]() {
+                if (k == 3) groove_.set_nudge(track_, picked_row_, picked_, 0);
+                else groove_.record_note(track_, picked_row_, k == 0 ? kPitch : k == 1 ? kLength : kVelocity, picked_, picked_page_, kNoMovement);
+            });
+            return;
+        }
+        if (k == 4 && song_owner()) { said("AMPLITUDE AUTO", "PAS D'AUTOMATION ICI", false); return; }
+        const int four = k == 4 ? -1 : pencil_synth() && bank_ < 0 ? 0 : four_shown();
+        if (k < 4 && four < 0 && !macros_here()) return;         // (nothing to turn there)
+        const bool own = four == kVoiceFour, none = four == kShapeFour || (four == kTapeFour && k < 2);
+        const int t = none || own ? -1 : k == 4 ? 16 + int(kMixVolume) : four == kTapeFour ? (k == 2 ? int(kTapeKeepT) : int(kTapeSpeedT)) : four < 0 ? macro_target(k) : four_target(four, k);
+        const char *const name = four == kShapeFour ? (k < 3 ? shape_name(k) : "SUIT TEMPO") : four == kTapeFour ? tape_setting(k) : own ? kLoopKnobName[k] : target_name(t);
+        const bool line = t >= 0 && song_line_on(t);
+        if (!(own ? moving(kLoopKnob[k]) : target_moving(t)) && !line) { said(name, "PAS D'AUTOMATION ICI", false); return; }
+        clear_touches();                             // (REC on: the hand no longer writes it)
+        clearing(name, "$  OTEE", [&]() {
+            if (line) drop_song_line(t);
+            if (own) clear_moves(kLoopKnob[k]); else target_clear(t, false);
+        });
     }
     // The lists (songs, sounds, recordings): the one chosen, always asked (no undo brings a file back); held is the same.
     void list_clr() {
@@ -10470,6 +10522,10 @@ private:
     bool clr_list_ = false;                      // CLR down on the LOOPER's list: let go, the loop chosen
     bool clr_held_ = false, clr_used_ = false;   // CLR held: a LOOPER pad empties its loop (used: no CLR then)
     bool clr_down_ = false, clr_long_ = false, clr_second_ = false;
+    int clr_turned_ = -1;                        // the knob turned with it, let go a moment after it (clr_turn)
+    uint32_t clr_turned_at_ = 0;
+    int turned_knob_ = -1;                       // the knob turned last, and when
+    uint32_t turned_at_ = 0;
     int clr_taps_ = 0;
     uint32_t clr_since_ = 0, clr_tap_at_ = 0;
     static constexpr uint32_t kClrLongMs = 800;   // CLR held this long: everything (so never by mistake)

@@ -40,7 +40,7 @@ const KEYS = [                                          // number, key, class, x
   [24, "ArrowLeft", "arrow left", 66, 419, 40, 36, "", ["La note d'avant. Avec FUNC : doubler la mesure avant.", "The note before. With FUNC: double the bar before."], "◀"],
   [18, "ArrowRight", "arrow right", 149, 419, 40, 36, "", ["La note d'après. Avec FUNC : doubler la mesure après.", "The next note. With FUNC: double the bar after."], "▶"],
   [25, "ArrowDown", "arrow down-arrow", 107, 460, 36, 40, "", ["La ligne du dessous. Avec FUNC : coller la mesure.", "The line below. With FUNC: paste the bar."], "▼"],
-  [30, "Backspace", "orange", 562, 436, 50, 50, "CLR", ["Une fois : efface ce qui est choisi. Deux fois : les automations. Reste appuyé : tout l'écran.", "Once: clears what is chosen. Twice: the automations. Keep it pressed: the whole screen."]],
+  [30, "Backspace", "orange", 562, 436, 50, 50, "CLR", ["Une fois : efface ce qui est choisi. Deux fois : les automations. Reste appuyé : tout l'écran. Avec un bouton tourné : son automation.", "Once: clears what is chosen. Twice: the automations. Keep it pressed: the whole screen. With a knob turned: its automation."]],
   [23, "Enter", "orange", 638, 401, 50, 50, "OK", ["Valider, ou sortir du menu ouvert. Avec FUNC : refaire (et FUNC + CLR : annuler).", "Confirm, or leave the open menu. With FUNC: redo (and FUNC + CLR: undo)."]],
   [16, "Period", "oct", 43, 672, 36, 42, "", ["Les pads une octave plus bas.", "The pads an octave lower."], ["OCTAVE −", "OCTAVE −"]],
   [31, "Slash", "oct right", 666, 672, 36, 42, "", ["Les pads une octave plus haut.", "The pads an octave higher."], ["OCTAVE +", "OCTAVE +"]],

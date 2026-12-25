@@ -1883,7 +1883,13 @@ public:
         const int step = groove_.rec_lane(track_, strip_lane(track_, k));
         const bool hand = is_voice(track_) && k == Groove::kScratch;
         if (k == Groove::kBend) bend_track_ = track_, bend_at_ = now_;   // PITCH: let go, it springs back (bend_spring)
-        if (hand && step_held_ < 0) scratch_track_ = track_, scratch_at_ = now_;   // (let go: scratch_let_go)
+        // SCRATCH: from where the hand is (kept finer than the setting), as far as its speed says. (Let go: scratch_let_go.)
+        const auto pull = [&](int from) {
+            if (scratch_track_ != track_ || from != nearest(scratch_place_)) scratch_place_ = float(from);
+            scratch_place_ = enaga::dsp::clamp(scratch_place_ + (delta < 0 ? -1.0f : 1.0f) * scratch_reach(pace_), -64.0f, 64.0f);
+            scratch_track_ = track_, scratch_at_ = now_;
+            return nearest(scratch_place_) - from;
+        };
         if (step_held_ >= 0) {
             step_turned_ = true;
             const int m = groove_.strip_movement(track_, k, held_lane(track_, strip_lane(track_, k)));
@@ -1893,16 +1899,16 @@ public:
         }
         if (recording_ && song_clock_.running() && step >= 0) {
             Lane &l = lane_touch(kLaneStrip, track_, 0, k, or_set(groove_.strip_movement(track_, k, step), groove_.strip_get(track_, k)), step);
-            groove_.record_strip(track_, k, step, l.value + delta);
+            groove_.record_strip(track_, k, step, l.value + (hand ? pull(l.value) : delta));
             l.value = groove_.strip_movement(track_, k, step);
-            if (hand) groove_.set_hand(track_, l.value);
+            if (hand) groove_.set_hand(track_, scratch_place_, scratch_glide(pace_));
             if (k == Groove::kBend) groove_.hold_bend(-1);   // (recorded: heard from its steps)
             strip_show(name, k, l.value);
             return;
         }
         const bool moved = k != Groove::kBend && !hand && groove_.strip_moving(track_, k);   // (PITCH played live: its automation kept)
-        groove_.set_strip(track_, k, groove_.strip_get(track_, k) + delta);
-        if (hand) groove_.set_hand(track_, groove_.strip_get(track_, k));
+        groove_.set_strip(track_, k, groove_.strip_get(track_, k) + (hand ? pull(groove_.strip_get(track_, k)) : delta));
+        if (hand) groove_.set_hand(track_, scratch_place_, scratch_glide(pace_));
         if (k == Groove::kBend) groove_.hold_bend(track_);
         if (moved) groove_.clear_strip_movements(track_, k), show_text("$  EFFACEE");
         else strip_show(name, k, groove_.strip_get(track_, k));
@@ -2192,7 +2198,7 @@ public:
         } else if (clock_target(t)) {
             clock_turn(t, clock_ms_[t - kClockOutT] + delta);   // (a notch, a ms)
         } else if (t >= kStripT) {
-            strip_turn(strip_k(t), scratch_target(t) ? delta * 3 : tape_speed(t) ? delta * (full_ ? 3 : 1) : delta * accel(kSoundMax), target_name(t));   // (SCRATCH: the hand's own place, never faster than it)
+            strip_turn(strip_k(t), scratch_target(t) ? delta * 3 : tape_speed(t) ? delta * (full_ ? 3 : 1) : delta * accel(kSoundMax), target_name(t));   // (SCRATCH: a step's, 3 a detent; the hand's own place: strip_value_turn, never faster than it)
         } else if (t >= kModT) {
             synth_turn(track_, t - kModT, delta * accel(kSoundMax), target_name(t));
         } else if (t >= kSynthT) {
@@ -6095,7 +6101,7 @@ public:
         // acceleration), all 5 knobs then logged; VALUE otherwise the language.
         if (simple()) {
             if (go_slot_ >= 0) return;
-            fast_ = turn.by, full_ = turn.full;
+            pace_ = turn.pace, fast_ = turn.by, full_ = turn.full;
             tempo_fast_ = fast_ >= 2 ? 2 : 1;
             simple_turn(encoder, delta);
             log_simple(encoder, delta, turn);
@@ -6109,7 +6115,7 @@ public:
         const int raw = delta;
         const uint32_t gap = turn.gap;
         if (!tempo && clr_turn(encoder)) return;
-        if (on_chain() && !tempo) { fast_ = turn.by, full_ = turn.full, tempo_fast_ = fast_ >= 12 ? 10 : fast_ >= 8 ? 5 : fast_ >= 2 ? 2 : 1; chain_turn(encoder, delta); return; }
+        if (on_chain() && !tempo) { pace_ = turn.pace, fast_ = turn.by, full_ = turn.full, tempo_fast_ = fast_ >= 12 ? 10 : fast_ >= 8 ? 5 : fast_ >= 2 ? 2 : 1; chain_turn(encoder, delta); return; }
         if (on_chain()) { show_text("TEMPO: F7 PUIS D"); return; }
         if (writing()) { if (encoder == 4 && !tempo) write_icon((write_icon_ + kFavourites + (delta > 0 ? 1 : -1)) % kFavourites); return; }
         if (mode_ == kSongs && songs_page_ == 1 && encoder == 4 && !tempo) {   // ENREGISTREMENTS: VALUE = its icon, as a song's
@@ -6131,7 +6137,7 @@ public:
         }
         // Turned fast, a knob goes in bigger steps (on settings with a wide range), by the hand's speed.
         if (encoder >= 0 && encoder < 5) {
-            fast_ = turn.by, full_ = turn.full;
+            pace_ = turn.pace, fast_ = turn.by, full_ = turn.full;
             lg("E", int(turn.at)), lg(" m", int(mode_)), lg(" ", encoder), lg(" ", raw), lg(">", delta), lg(" ", int(gap > 99999 ? 99999 : gap)), lg(" x", full_ ? 99 : fast_), lg_end();
             tempo_fast_ = fast_ >= 12 ? 10 : fast_ >= 8 ? 5 : fast_ >= 2 ? 2 : 1;
         }
@@ -10895,7 +10901,7 @@ private:
     volatile uint32_t contact_at_[5] = {};
     Detents detents_;
     uint32_t updated_at_ = 0;
-    int fast_ = 1, tempo_fast_ = 1;
+    int fast_ = 1, tempo_fast_ = 1, pace_ = 250;
     bool full_ = false;                 // spun flat out: to the end
     // The knobs' test (F3 help, A-D turned): the last readings, as the unit sent them and as taken.
     static constexpr int kKnobLog = 9;
@@ -10956,7 +10962,9 @@ private:
     uint32_t step_since_ = 0;
     int8_t midi_row_[kTrackCount][128] = {};    // MIDI IN: the row each note on plays (+1; 0: none)
     int bend_track_ = -1;                       // PITCH turned last on this track: springing back (bend_spring)
-    int scratch_track_ = -1;                    // SCRATCH turned last on this track, and when
+    int scratch_track_ = -1;                    // SCRATCH turned last on this track, where the hand is, and when
+    float scratch_place_ = 0.0f;
+    static constexpr int nearest(float x) { return int(x < 0.0f ? x - 0.5f : x + 0.5f); }
     uint32_t scratch_at_ = 0;
     uint32_t bend_at_ = 0, bend_back_at_ = 0;
     int ask_row_ = 0;                           // kAskLoop's pad

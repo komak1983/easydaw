@@ -279,7 +279,7 @@ Sur la batterie, il règle tout le kit, par-dessus les réglages de chaque son (
 - `GLISSE` (KEY) : la note part de la précédente.
 - `CHUTE HAUTEUR` (SPLIT) : 0 au milieu ; à droite, le son part de plus haut et descend sur sa note ; à gauche, il part de plus bas et monte.
 - `VARIATION` : chaque coup un peu différent (départ, hauteur, force).
-- `SCRATCH` : la main sur le disque. Tourner à gauche ramène la tête de lecture en arrière, à droite l'avance ; main immobile, le disque s'arrête. Lâché un quart de seconde, le bouton revient à 0 et le son repart ; une boucle du LOOPER reprend pile sur le tempo. Avec `REC`, le geste s'enregistre, une position par pas : il est rejoué un peu moins finement. Avec `GRAIN SON`, la main tourne le son tel qu'on l'entend, avec ses grains, en avant comme en arrière.
+- `SCRATCH` : la main sur le disque. Tourner à gauche ramène la tête de lecture en arrière, à droite l'avance ; main immobile, le disque s'arrête. Lentement, le scratch est grave ; vite, il est aigu. Lâché un quart de seconde, le bouton revient à 0 et le son repart ; une boucle du LOOPER reprend pile sur le tempo. Avec `REC`, le geste s'enregistre, une position par pas : il est rejoué un peu moins finement. Avec `GRAIN SON`, la main tourne le son tel qu'on l'entend, avec ses grains, en avant comme en arrière.
 - `TREMOLO` = le volume qui ondule ; `RYTHME TREMOLO` tout à gauche = une lente dérive au hasard, puis un vrai trémolo, jusqu'à un grésillement (40 fois par seconde).
 - KEY : `UNISSON` = la même voix doublée, un peu décalée et désaccordée (un chœur, une nappe) ; `ECART` = de combien.
 - `VOIX ROBOT` : la hauteur du robot, plus grave à gauche du milieu, plus aiguë à droite.

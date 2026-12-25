@@ -13,6 +13,7 @@ namespace easydaw {
 struct KnobTurn {
     int delta = 0;
     uint32_t at = 0, gap = 0;    // when, and since the detent before
+    int pace = 250;              // ms a detent now, over the last few (250: just begun, or turned back)
     int by = 1;                  // how much it is worth, 1 to 16
     bool full = false;           // spun flat out: to the end
 };
@@ -23,6 +24,14 @@ constexpr int knob_step(int by, bool full, int range) {
     const int third = (range + 2) / 3;
     return full && third > most ? third : by > most ? most : by;
 }
+
+// SCRATCH: how far a detent takes the hand (12 ms of the sound a unit). Slowly turned it goes less far, so a slow hand is a low
+// scratch, and a quick one stays high (simon: it was nearly always high): 2.7 up to 14 ms a detent, down to 2 from 50 on.
+constexpr float scratch_reach(int pace) {
+    return pace <= 14 ? 2.7f : pace >= 50 ? 2.0f : 2.7f - float(pace - 14) * (0.7f / 36.0f);
+}
+// ... and in how long it goes there (ms): until the next detent comes, so the speed is even between two of them.
+constexpr float scratch_glide(int pace) { return pace >= 250 ? 20.0f : pace > 60 ? 60.0f : float(pace); }
 
 class Knob {
 public:
@@ -65,7 +74,7 @@ private:
         // The first detent is always 1: a careful touch never jumps. Growing a little more while the turn lasts.
         const int ramp = 10 + (spin_ < 6 ? spin_ : 6);
         const int by = spin_ < 2 || pace_ >= 100 ? 1 : 80 * ramp / ((pace_ < 1 ? 1 : pace_) * 10);
-        t.by = by < 1 ? 1 : by > 16 ? 16 : by;
+        t.by = by < 1 ? 1 : by > 16 ? 16 : by, t.pace = pace_;
         full_ = spin_ >= 4 && pace_ <= (full_ ? kFullOut : kFullIn);
         t.full = full_;
         return t;

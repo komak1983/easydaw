@@ -5837,10 +5837,19 @@ EASYDAW_SMALL_CODE VoiceMoves Groove::voice_moves(int track) const {
 
 EASYDAW_SMALL_CODE float Groove::hand_place(int track, int slot, uint32_t frames) {
     HandPlayed &h = hand_played_[slot];
-    const bool live = track == hand_live_;
-    const int v = track == kVoice3 && tape_free_ ? 0 : strip_heard(track, kScratch);   // (the free tape: its speed is in the hand instead, simon)
+    const bool tape = track == kVoice3 && tape_free_;       // (the free tape: its speed is in the hand instead, simon)
+    if (track == hand_live_ && !tape) {                    // the hand itself: there by the time its next detent comes
+        const float to = hand_value_;
+        if (to != h.live || h.gone >= 0.0f) h.live = to, h.left = hand_glide_ * (0.001f * float(ENAGA_SAMPLE_RATE));
+        h.now += h.left > float(frames) ? (to - h.now) * float(frames) / h.left : to - h.now;
+        h.left = h.left > float(frames) ? h.left - float(frames) : 0.0f;
+        h.to = int(to), h.gone = -1.0f;                    // (-1: under the hand)
+        return h.now;
+    }
+    const int v = tape ? 0 : strip_now(track, kScratch);
+    if (h.gone < 0.0f) h.from = h.now, h.gone = 0.0f;      // (let go: from where the hand was)
     if (v == 0 && h.to == 0 && h.now == 0.0f) return 0.0f;
-    if (live || moved_now(kColStrip + strip_lane(track, kScratch)) == kNoMovement) h.now = h.from = float(v), h.gone = 1.0f;   // (the hand itself: at once)
+    if (moved_now(kColStrip + strip_lane(track, kScratch)) == kNoMovement) h.now = h.from = float(v), h.gone = 1.0f;
     else if (v != h.to) h.from = h.now, h.gone = 0.0f;
     h.to = v;
     if (h.gone < 1.0f) {

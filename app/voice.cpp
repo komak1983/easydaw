@@ -614,7 +614,8 @@ EASYDAW_SMALL_CODE void SliceVoice::render_hand(float *out, uint32_t frames) {
     if (hand_want_ != 0.0f) hand_last_ = hand_want_, hand_still_ = 0;
     else hand_still_ += frames;                // (going through 0 is no letting go: 60 ms there is)
     if (hand_ == 1 && hand_still_ > 1440) hand_ = 2;
-    else if (hand_ == 2 && hand_want_ != 0.0f) hand_ = 1, hand_from_ = hand_at_ + hand_speed_ / kFollow - dir * hand_want_, hand_mix_ = 0.0f;
+    else if (hand_ == 2 && hand_want_ != 0.0f && (!looping_ || hand_mix_ == 0.0f))   // (a loop halfway back in, 5 ms: that first, then the hand anew; it clicked)
+        hand_ = 1, hand_from_ = hand_at_ + hand_speed_ / kFollow - dir * hand_want_, hand_mix_ = 0.0f;
     const float *const d = data_;
     while (frames > 0 && active_) {
         const uint32_t n = frames < 64 ? frames : 64;

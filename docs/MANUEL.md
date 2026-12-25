@@ -654,7 +654,7 @@ Sur la ligne `GLOBAL`, `VALUE` règle l'ampleur de **toutes les automations**, c
 | `C` **PASSAGE** | comment il laisse la place au suivant |
 | `D` **LONGUEUR** | la durée de ce passage : une demi-mesure, 1, 2 ou 4 mesures |
 | `STEP` tenu + `TRK` ou pads 1-4 | une piste ou un bloc coupé à cette place seulement : le morceau, lui, ne change pas |
-| `FUNC + ▲ / ▼`, `FUNC + ◀ / ▶` | copier, coller la place (ou le morceau pris dans une liste) ; la doubler à côté |
+| `FUNC + ▲ / ▼`, `FUNC + ◀ / ▶` ou les 2 touches sous l'écran | copier, coller la place (ou le morceau pris dans une liste) ; la doubler à côté |
 | `CLR` | une fois : ôte la place (le morceau reste) ; tenu : vide la song, après une question ; + `STEP` : les réglages de cette place par défaut. `FUNC + CLR` annule, `FUNC + OK` refait (une seule fois en arrière) |
 
 ### Jouer la song
@@ -710,7 +710,7 @@ Il y a donc deux niveaux. Là où la song a une ligne, elle passe par-dessus le 
 - **Donner un nom** : `VALUE` appuyé sur un morceau. Les touches deviennent un clavier, dessiné à l'écran : `STEP 1-16` = A à P, `TRK 1-7` = Q à W, pads 1 à 3 = X, Y, Z. `OCTAVE +` montre les chiffres et `- + ! ( )`, `OCTAVE -` revient aux lettres. `◀ / ▶` déplacent le curseur (`▶` à la fin : un espace), `CLR` efface une lettre. `OK`, ou `VALUE` encore, garde le nom ; `F4` annule. 7 lettres au plus. Pendant ce temps les pads ne jouent pas ; `PLAY` et `STOP` marchent toujours. Un nom vidé redonne le tempo.
 - **Un dessin** : `VALUE` tourné sur un morceau, ou les pads 4 à 8 du clavier : étoile, cœur, flamme, éclair, robot, ou aucun. À toi de dire ce qu'ils veulent dire.
 - Une copie entière prend le nom avec un numéro (`DEPART`, puis `DEPART2`) ; supprimer un morceau enlève aussi son nom et son dessin.
-- **Copier** : `FUNC + ▲` copie le morceau choisi, `FUNC + ▼` le colle à la place choisie en demandant quoi : `◀` les **NOTES**, `▶` les **REGLAGES** (sons, effets, mix), `▼` **TOUT** (une place déjà prise demande d'appuyer encore). `FUNC + ◀ / ▶` double le morceau sur la place d'à côté. Pendant la lecture, la copie est le morceau tel qu'il est quand tu colles ; elle est écrite au `STOP` (`COPIE EN 21 AU STOP`) : pas d'autre copie d'ici là, et ne pas éteindre avant.
+- **Copier** : `FUNC + ▲` copie le morceau choisi, `FUNC + ▼` le colle à la place choisie en demandant quoi : `◀` les **NOTES**, `▶` les **REGLAGES** (sons, effets, mix), `▼` **TOUT** (une place déjà prise demande d'appuyer encore). `FUNC + ◀ / ▶`, ou `FUNC` et les 2 touches sous l'écran, double le morceau sur la place d'à côté. Pendant la lecture, la copie est le morceau tel qu'il est quand tu colles ; elle est écrite au `STOP` (`COPIE EN 21 AU STOP`) : pas d'autre copie d'ici là, et ne pas éteindre avant.
 
 ### Exporter vers un ordinateur
 
@@ -886,7 +886,7 @@ Pas touchés : `ETIREMENT`, `TRANSPOSE` et `MODE` des sons enregistrés (`F8`, o
 |---|---|---|---|
 | `▲` | copier la mesure | copier le bloc | copier le morceau |
 | `▼` | coller la mesure | coller le bloc | coller (NOTES / REGLAGES / TOUT) |
-| `▶` / `◀`, ou les 2 touches sous l'écran (pas dans `F4`) | doubler la mesure sur la suivante / précédente | doubler le bloc | doubler le morceau à côté |
+| `▶` / `◀`, ou les 2 touches sous l'écran | doubler la mesure sur la suivante / précédente | doubler le bloc | doubler le morceau à côté |
 | `CLR` / `OK` | annuler / refaire | annuler / refaire | |
 | `A`-`D` | mettre le dernier réglage tourné sur ce bouton (tenu : le libérer) | pareil | |
 | `REC` | enregistrer ce qui sort en WAV (`PLAY` lance, `STOP` finit) | pareil | |
@@ -915,7 +915,7 @@ Pas touchés : `ETIREMENT`, `TRANSPOSE` et `MODE` des sons enregistrés (`F8`, o
 | `STOP` | arrêter, et écrire sur la carte | | |
 | `F7` | `GLOBAL` : tout le morceau | toutes les automations | |
 | `F8` | le son de la piste ; batterie : onglet `SON`, `IMPORTER UN KIT` ; onglet `ETIRER` : étirer, transposer | les sons enregistrés du morceau | |
-| Les 2 touches sous l'écran | la mesure ; `GLOBAL` : le bloc ; `F4` et `F8` : l'onglet au-dessus | | doubler la mesure ou le bloc avant / après |
+| Les 2 touches sous l'écran | la mesure ; `GLOBAL` : le bloc ; `F4` et `F8` : l'onglet au-dessus | | doubler la mesure, le bloc, le morceau ou la place avant / après (`F8`, `PRISES` : l'onglet) |
 | `▲ / ▼` | la ligne (un son, une note ; `GLOBAL` : une piste ou le morceau) ; listes : choisir | la note monte ou descend, avec un pad ou un `STEP` tenu | copier / coller |
 | `◀ / ▶` | la note d'avant / d'après ; `GLOBAL` : la boucle des automations de la ligne ; listes : la famille | | doubler avant / après |
 | `OK` | un menu ouvert : en sortir ; ajouter ou enlever une mesure ; `GLOBAL` : le bloc allumé ou coupé ; listes : choisir ; question : oui | | refaire |

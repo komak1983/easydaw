@@ -654,7 +654,7 @@ On the `GLOBAL` line, `VALUE` sets how far **all the automations** move, the son
 | `C` **PASSAGE** | how it gives way to the next one |
 | `D` **LENGTH** | how long that passage lasts: half a bar, 1, 2 or 4 bars |
 | `STEP` held + `TRK` or pads 1-4 | a track or a block cut at that place only: the song itself does not change |
-| `FUNC + ▲ / ▼`, `FUNC + ◀ / ▶` | copy, paste the place (or the song copied from a list); duplicate it beside |
+| `FUNC + ▲ / ▼`, `FUNC + ◀ / ▶` or the 2 keys under the screen | copy, paste the place (or the song copied from a list); duplicate it beside |
 | `CLR` | once: removes the place (the song is kept); held: clears the set, after a question; + `STEP`: that place's settings to their defaults. `FUNC + CLR` undoes, `FUNC + OK` redoes (one step back only) |
 
 ### Playing the set
@@ -710,7 +710,7 @@ So there are two levels. Where the set has a line, it goes over the song's setti
 - **Giving a name**: `VALUE` pressed on a song. The keys become a keyboard, drawn on the screen: `STEP 1-16` = A to P, `TRK 1-7` = Q to W, pads 1 to 3 = X, Y, Z. `OCTAVE +` shows the digits and `- + ! ( )`, `OCTAVE -` goes back to the letters. `◀ / ▶` move the cursor (`▶` at the end: a space), `CLR` erases a letter. `OK`, or `VALUE` again, keeps the name; `F4` cancels. 7 letters at most. Meanwhile the pads do not play; `PLAY` and `STOP` still work. An emptied name shows the tempo again.
 - **A drawing**: `VALUE` turned on a song, or pads 4 to 8 of the keyboard: star, heart, flame, bolt, robot, or none. What they mean is up to you.
 - A full copy takes the name with a number (`DEPART`, then `DEPART2`); deleting a song also removes its name and its drawing.
-- **Copying**: `FUNC + ▲` copies the chosen song, `FUNC + ▼` pastes it in the chosen place, asking what: `◀` the **NOTES**, `▶` the **SETTINGS** (sounds, effects, mix), `▼` **ALL** (a place already taken asks you to press again). `FUNC + ◀ / ▶` duplicate the song in the place next to it. While the music plays, the copy is the song as it is when you paste; it is written at `STOP` (`COPY TO 21 AT STOP`): no other copy until then, and don't switch off before.
+- **Copying**: `FUNC + ▲` copies the chosen song, `FUNC + ▼` pastes it in the chosen place, asking what: `◀` the **NOTES**, `▶` the **SETTINGS** (sounds, effects, mix), `▼` **ALL** (a place already taken asks you to press again). `FUNC + ◀ / ▶`, or `FUNC` and the 2 keys under the screen, duplicate the song in the place next to it. While the music plays, the copy is the song as it is when you paste; it is written at `STOP` (`COPY TO 21 AT STOP`): no other copy until then, and don't switch off before.
 
 ### Exporting to a computer
 
@@ -886,7 +886,7 @@ Not touched: `TIME STRETCH`, `PITCH SHIFT` and `MODE` of the recorded sounds (`F
 |---|---|---|---|
 | `▲` | copy the bar | copy the block | copy the song |
 | `▼` | paste the bar | paste the block | paste (NOTES / SETTINGS / ALL) |
-| `▶` / `◀`, or the 2 keys under the screen (not in `F4`) | duplicate the bar onto the next / previous one | duplicate the block | duplicate the song next to it |
+| `▶` / `◀`, or the 2 keys under the screen | duplicate the bar onto the next / previous one | duplicate the block | duplicate the song next to it |
 | `CLR` / `OK` | undo / redo | undo / redo | |
 | `A`-`D` | put the last setting turned on that knob (held: free it) | the same | |
 | `REC` | record what comes out as a WAV (`PLAY` starts, `STOP` ends) | the same | |
@@ -915,7 +915,7 @@ Not touched: `TIME STRETCH`, `PITCH SHIFT` and `MODE` of the recorded sounds (`F
 | `STOP` | stop, and write to the card | | |
 | `F7` | `GLOBAL`: the whole song | all the automations | |
 | `F8` | the track's sound; drums: `SOUND` tab, `IMPORT A KIT`; `STRETCH` tab: stretch, transpose | the song's recorded sounds | |
-| The 2 keys under the screen | the bar; `GLOBAL`: the block; `F4` and `F8`: the tab above | | duplicate the bar or block before / after |
+| The 2 keys under the screen | the bar; `GLOBAL`: the block; `F4` and `F8`: the tab above | | duplicate the bar, block, song or place before / after (`F8`, `TAKES`: the tab) |
 | `▲ / ▼` | the row (a sound, a note; `GLOBAL`: a track or the song); lists: choose | the note goes up or down, with a pad or a `STEP` held | copy / paste |
 | `◀ / ▶` | the note before / after; `GLOBAL`: the loop of the line's automations; lists: the family | | duplicate before / after |
 | `OK` | a menu open: leave it; add or remove a bar; `GLOBAL`: the block on or off; lists: pick; question: yes | | redo |

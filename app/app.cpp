@@ -3954,6 +3954,10 @@ public:
 
     // The songs' screen keys: the arrows move, OK opens, CLR deletes the song the arrows are on (asked first).
     void songs_key(int key) {
+        if (func_ && songs_page_ != 1 && (key == ENAGA_KEY_SELECT_LEFT || key == ENAGA_KEY_SELECT_RIGHT)) {   // FUNC with them: as FUNC and the arrows (simon)
+            if (paste_ask_) { paste_ask_ = false; copy_asked_ = 0; show_text("ANNULE"); return; }   // (never an answer to what to paste)
+            key = key == ENAGA_KEY_SELECT_RIGHT ? ENAGA_KEY_RIGHT : ENAGA_KEY_LEFT;
+        }
         if (key == ENAGA_KEY_SELECT_LEFT || key == ENAGA_KEY_SELECT_RIGHT) {   // the 2 keys under the screen: page 1 songs, page 2 banks and recordings
             laying_ = kLayNone;
             turn_song_tab(key == ENAGA_KEY_SELECT_RIGHT ? 1 : -1);
@@ -8312,12 +8316,12 @@ private:
             "VALUE: SON ICONE", "VALUE*NOM", "  STEP, PADS: LETTRES", "  OCTAVE+: CHIFFRES", "  }: ESPACE", "  CLR: EFFACE", "  OK: GARDER", "REC: EXPORTER", "  UN WAV PAR PISTE", "  + LE MIX", "SOUS ECRAN &:PRISES", "  OK: ECOUTER", "  TRK5-7: CHARGER", "  A: DEBUT (SECONDES)", "  VALUE: SON ICONE", "  VALUE*NOM", "  DOSSIER + TRK7:", "  DANS LE LOOPER", nullptr};
         static const char *const kChainH[] = {"SONG (F4)", "DES MORCEAUX DE SUITE", "STEP: UNE PLACE", "A: QUEL MORCEAU ICI", "B: COMBIEN DE FOIS", "C: LE PASSAGE", "D: SA LONGUEUR", "OK: ENTRER DEDANS", "  F4: REMONTER",
             "OK SUR VIDE: NOUVEAU", "A*SES 16 MORCEAUX", "VALUE: SONG 1 A 16", "  VALUE*SON NOM", "STEP TENU: TRK, PADS", "  COUPE PISTES, BLOCS", "TRK, LA SONG JOUE:", "  A-D EN DIRECT", "B-D POUSSE: PASSAGE", "  PLAY: L'ECOUTER", "  {}: FIN OU DEBUT", "  HAUT/BAS: UN AUTRE", "F7: AUTOMATIONS", "  REC, PUIS A-D", "  TRK: CELLES DE", "  CETTE PISTE", "CLR*OTE LA PLACE", "CLR=VIDE LA SONG", "  $  : LES 4 ICI", "CLR TENU + STEP:", "  PLACE PAR DEFAUT", "  + BOUTON: SON $", nullptr};
-        static const char *const kChainF[] = {"FUNC (SONG)", "HAUT: COPIE LA PLACE", "BAS: LA COLLE", "  (OU LE MORCEAU PRIS", "  DANS UNE LISTE)", "{}: LA DOUBLE A COTE", "CLR: ANNULER", "OK: REFAIRE", nullptr};
+        static const char *const kChainF[] = {"FUNC (SONG)", "HAUT: COPIE LA PLACE", "BAS: LA COLLE", "  (OU LE MORCEAU PRIS", "  DANS UNE LISTE)", "{} &: DOUBLE A COTE", "CLR: ANNULER", "OK: REFAIRE", nullptr};
         static const char *const kSoundsH[] = {"SONS (F8 TENU)", "LES SONS ENREGISTRES", "HAUT/BAS: CHOISIR", "OK: SES REGLAGES",
             "CLR: EFFACER", "CRAYON: RETOUR", nullptr};
         static const char *const kOverF[] = {"FUNC (GLOBAL)", "HAUT: COPIE BLOC", "BAS: COLLE BLOC", "{} &: DOUBLE BLOC", "CLR: ANNULER", "OK: REFAIRE", "A-D: Y MET LE DERNIER",
             "  REGLAGE TOURNE", "A-D=COMME AVANT", "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", "VALUE: TEMPO", "PLAY TAPE: TAP TEMPO", nullptr};
-        static const char *const kSongsF[] = {"FUNC (MORCEAUX)", "HAUT: COPIE MORCEAU", "BAS: COLLE, AU CHOIX", "  NOTES TOUT REGLAGES", "{}: DOUBLE A COTE", "VALUE: TEMPO", "PLAY TAPE: TAP TEMPO", nullptr};
+        static const char *const kSongsF[] = {"FUNC (MORCEAUX)", "HAUT: COPIE MORCEAU", "BAS: COLLE, AU CHOIX", "  NOTES TOUT REGLAGES", "{} &: DOUBLE A COTE", "VALUE: TEMPO", "PLAY TAPE: TAP TEMPO", nullptr};
         static const char *const kTrackF[] = {"FUNC (CRAYON)", "CLR: ANNULER", "OK: REFAIRE", "TRK2-4, A-D: Y MET", "  LE DERNIER REGLAGE", "  TOURNE",
             "REC: ENREGISTRER LA", "  SORTIE (PUIS PLAY)", "VALUE: TEMPO", "PLAY TAPE: TAP TEMPO", nullptr};
         const char *const *lines = kMelodicH;

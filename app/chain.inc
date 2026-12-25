@@ -627,10 +627,11 @@
                 chain_.copy(chain_clip_, at);
                 show_value("PLACE COLLEE", at + 1, false);
                 return true;
-            case ENAGA_KEY_LEFT:
-            case ENAGA_KEY_RIGHT: {                    // doubled beside it: the others make room
+            case ENAGA_KEY_LEFT: case ENAGA_KEY_SELECT_LEFT:
+            case ENAGA_KEY_RIGHT: case ENAGA_KEY_SELECT_RIGHT: {   // doubled beside it: the others make room
                 if (!place().slot) { show_text("RIEN A COLLER"); return true; }
-                const int to = key == ENAGA_KEY_RIGHT ? at + 1 : at, from = key == ENAGA_KEY_RIGHT ? at : at + 1;
+                const bool after = key == ENAGA_KEY_RIGHT || key == ENAGA_KEY_SELECT_RIGHT;
+                const int to = after ? at + 1 : at, from = after ? at : at + 1;
                 if (to >= chain::kPlaces || chain_.places[chain::kPlaces - 1].slot) { show_text("SONG PLEINE"); return true; }
                 chain_edit();
                 chain_.put_in(to);

@@ -187,7 +187,7 @@ other, the cache is kept and the peak is not.
 
 A song lost 474 blocks in 80 s on the unit, on the drums' screen only. A track with POMPE on needs the drums' level, and with the
 drums open that level is known at the last moment: all such tracks fell back to one job at a time, as if they were open.
-- Such a track is now computed ahead up to POMPE and held (`held_`, `holding_`); its end (POMPE, HACHE, EQ, LOFI, COMPRESSE, the mix)
+- Such a track is now computed ahead up to its EQ and held (`held_`, `holding_`); its end (EQ, LOFI, COMPRESSE, POMPE, HACHE, the mix)
   is done when due (`finish`, `mix_tail`). The effects' order and the sound don't change (host test `chains`: 45 dB at least
   between the ways of computing it, drums open or not).
 - A background track computes two pairs of jobs in a row: the second pair finds its code and data in the cache. This takes a lead

@@ -50,12 +50,13 @@ button{font:inherit;padding:4px 12px;border:1px solid #10223a;border-radius:6px;
 <div class="t"><table><thead><tr><th>Groupe</th><th>Batterie</th><th>KEY, LOOPER</th><th>Basse</th><th>Piano, Nappe</th><th>SPLIT</th></tr></thead>
 <tbody><tr><td><b>A NOTES</b></td><td>HAUTEURS, DUREES, FORCES, SWING</td><td>HAUTEURS, DUREES, FORCES, PITCH</td><td>HAUTEURS, DUREES, FORCES, PITCH</td><td>HAUTEURS, DUREES, FORCES, PITCH</td><td>HAUTEURS, DUREES, FORCES, PITCH</td></tr>
 <tr><td><b>B VARIATION</b> (piano, nappe : <b>ARPEGE</b>)</td><td>FANTOMES, TROUS, HASARD, HUMAIN</td><td>KEY : FANTOMES, TROUS, HASARD, HUMAIN ; LOOPER : TOUR ENVERS, TROUS, HASARD, TOUR BEGAIE</td><td>FANTOMES, TROUS, HASARD, HUMAIN</td><td>ARPEGE, OCTAVE ARP, RYTHME ARP, HUMAIN</td><td>FANTOMES, TROUS, HASARD, HUMAIN</td></tr>
-<tr><td><b>C ECHO MIDI</b> (LOOPER : <b>LECTURE</b>)</td><td>COMBIEN, TOUS LES, FORCE</td><td>KEY : COMBIEN, TOUS LES, FORCE ; LOOPER : VITESSE, ENVERS, BEGAIE, ROBOT</td><td>COMBIEN, TOUS LES, FORCE</td><td>COMBIEN, TOUS LES, FORCE</td><td>COMBIEN, TOUS LES, FORCE</td></tr>
+<tr><td><b>C ECHO MIDI</b> (pas sur le LOOPER)</td><td>COMBIEN, TOUS LES, FORCE</td><td>KEY : COMBIEN, TOUS LES, FORCE</td><td>COMBIEN, TOUS LES, FORCE</td><td>COMBIEN, TOUS LES, FORCE</td><td>COMBIEN, TOUS LES, FORCE</td></tr>
 <tr><td><b>D CANAUX</b></td><td>CANAL OUT, CANAL IN, HORLOGE OUT, HORLOGE IN</td><td>CANAL OUT, CANAL IN, HORLOGE OUT, HORLOGE IN</td><td>CANAL OUT, CANAL IN, HORLOGE OUT, HORLOGE IN</td><td>CANAL OUT, CANAL IN, HORLOGE OUT, HORLOGE IN</td><td>CANAL OUT, CANAL IN, HORLOGE OUT, HORLOGE IN</td></tr>
 </tbody></table></div>
 <h2><kbd>STEP</kbd> tenu : chaque note à part</h2>
 <div class="t"><table><thead><tr><th>Page</th><th>A</th><th>B</th><th>C</th><th>D</th></tr></thead>
-<tbody><tr><td><b>A NOTE</b></td><td><kbd>HAUTEUR</kbd></td><td><kbd>DECAL</kbd> (la note part jusqu'à un demi-pas avant ou après)</td><td><kbd>GAM</kbd> : la <kbd>GAMME</kbd> de <kbd>GLOBAL</kbd> (raccourci, celle du bloc) ; voix : <kbd>DEBUT</kbd> (où elle lit dans son son) ; batterie : <kbd>OCTAVE</kbd> (<kbd>HAUTEUR</kbd> par sauts de 12 demi-tons)</td><td><kbd>TON</kbd> : la <kbd>NOTE</kbd> de <kbd>GLOBAL</kbd> ; voix : <kbd>FIN</kbd> ; batterie : <kbd>QUARTE</kbd> (par sauts de 5)</td></tr>
+<tbody><tr><td><b>A NOTE</b> (batterie, basse, piano, nappe)</td><td><kbd>HAUTEUR</kbd></td><td><kbd>DUREE</kbd></td><td><kbd>FORCE</kbd></td><td><kbd>DECAL</kbd> (la note part jusqu'à un demi-pas avant ou après)</td></tr>
+<tr><td><b>A NOTE</b> (SPLIT, KEY, LOOPER)</td><td><kbd>HAUTEUR</kbd></td><td><kbd>DECAL</kbd></td><td><kbd>DEBUT</kbd> (où elle lit dans son son)</td><td><kbd>FIN</kbd></td></tr>
 <tr><td><b>B REPETE</b> (batterie, basse, piano, nappe, SPLIT)</td><td><kbd>ROULE</kbd> (nombre de coups)</td><td><kbd>DUREE</kbd> (sur combien de pas)</td><td><kbd>PENTE</kbd> (les coups baissent ou montent)</td><td><kbd>ACCEL</kbd> (les coups se resserrent à droite, s'écartent à gauche, comme une balle qui rebondit ; 0 = réguliers ; <kbd>ROULE</kbd> d'abord)</td></tr>
 <tr><td><b>B MATIERE</b> (KEY : ce que cette note prend dans le son)</td><td><kbd>GRAIN</kbd></td><td><kbd>NUAGE</kbd> (<kbd>GRAIN</kbd> d'abord)</td><td><kbd>FLOU</kbd></td><td><kbd>ENVERS</kbd></td></tr>
 <tr><td><b>B LECTURE</b> (LOOPER : comment sa boucle est lue)</td><td><kbd>VITES</kbd> (<kbd>X1/4</kbd> à <kbd>X4</kbd>)</td><td><kbd>ENVERS</kbd></td><td><kbd>BEGAIE</kbd></td><td><kbd>ROBOT</kbd></td></tr>
@@ -67,21 +68,21 @@ button{font:inherit;padding:4px 12px;border:1px solid #10223a;border-radius:6px;
 <tbody><tr><td><b>A TIMBRE</b></td><td>TIMBRE SON, DOSE BRUIT, VARIATION, FILTRE</td><td>COUPURE, RESONANCE, SUB, OCTAVE +</td><td>BRILLANT, INHARMONIE, SUB, OCTAVE +</td><td>BRILLANT, RESONANCE, SUB, OCTAVE +</td><td>ROBOT, VOIX ROBOT, DEBUT, FIN</td><td>UNISSON, ECART, DEBUT, FIN</td><td>ROBOT, VOIX ROBOT, DEBUT, FIN</td></tr>
 <tr><td><b>B MOUVEMENT</b></td><td>FLANGER, TEMPS FLANG, ANNEAU, NOTE ANNEAU</td><td>VIBRATO, SYNC, WAH, BALAYE</td><td>VIBRATO, TON, TREMOLO, RYTHME TREMOLO</td><td>VIBRATO, RETARD VIB, VAGUE, RYTHME VAGUE</td><td>VIBRATO, RETARD VIB, TREMOLO, RYTHME TREMOLO</td><td>ENVERS, VARIATION, TREMOLO, RYTHME TREMOLO</td><td>VIBRATO, RETARD VIB, TREMOLO, RYTHME TREMOLO</td></tr>
 <tr><td><b>C ENVELOPPE</b></td><td>ATTAQUE CLIC, CHUTE HAUTEUR, ENVELOPPE, TENUE</td><td>ATTAQUE, RELACHE, CLAQUE, GLISSE</td><td>ATTAQUE, RELACHE, DECLIN, DURETE</td><td>ATTAQUE, RELACHE, PARTIELS, DURETE</td><td>ATTAQUE, RELACHE, SCRATCH, CHUTE HAUTEUR</td><td>ATTAQUE, RELACHE, SCRATCH, GLISSE</td><td>ATTAQUE, RELACHE, SCRATCH, ARRET BANDE</td></tr>
-<tr><td><b>D ONDE</b></td><td>FORME, DISTO SON, CRUNCH SON, ABIME</td><td>FORME, DISTO OSC, LARGEUR ONDE, DETUNE</td><td>MARTEAU, CORPS, TENUE, DETUNE</td><td>SOUFFLE, VOYELLE, EVOLUTION, DETUNE</td><td>ENVERS, VARIATION, BEGAIE, RALENTI</td><td>GRAIN SON, TAILLE GRAIN, NUAGE SON, HAUT NUAGE</td><td>ENVERS, ENVEL BEGAIE, BEGAIE, RALENTI</td></tr>
+<tr><td><b>D ONDE</b> (SPLIT, LOOPER : <b>LECTURE</b> ; KEY : <b>GRAIN</b>)</td><td>FORME, DISTO SON, CRUNCH SON, ABIME</td><td>FORME, DISTO OSC, LARGEUR ONDE, DETUNE</td><td>MARTEAU, CORPS, TENUE, DETUNE</td><td>SOUFFLE, VOYELLE, EVOLUTION, DETUNE</td><td>ENVERS, VARIATION, BEGAIE, RALENTI</td><td>GRAIN SON, TAILLE GRAIN, NUAGE SON, HAUT NUAGE</td><td>ENVERS, ENVEL BEGAIE, BEGAIE, RALENTI</td></tr>
 </tbody></table></div>
 <h2>Le menu PISTE</h2>
 <div class="t"><table><thead><tr><th>Groupe</th><th>A</th><th>B</th><th>C</th><th>D</th></tr></thead>
 <tbody><tr><td><b>A FILTRE</b></td><td>FILTRE</td><td>ENVELOPPE</td><td>TYPE</td><td>RESO</td></tr>
 <tr><td><b>B ESPACE</b></td><td>&gt; REVERB (voix : FLOU)</td><td>&gt; DELAI</td><td>FLANGER</td><td>LARGEUR</td></tr>
 <tr><td><b>C DYNAMIQUE</b></td><td>COMPRESSE</td><td>POMPE (batterie : PUNCH)</td><td>HACHE</td><td>AUTOPAN</td></tr>
-<tr><td><b>D SALE</b></td><td>DISTO</td><td>ECRASE</td><td>LOFI</td><td>CRUNCH</td></tr>
+<tr><td><b>D SALE</b></td><td>CRUNCH</td><td>ECRASE</td><td>DISTO</td><td>LOFI</td></tr>
 </tbody></table></div>
 <h2>Les réglages du morceau</h2>
 <div class="t"><table><thead><tr><th>Groupe</th><th>A</th><th>B</th><th>C</th><th>D</th></tr></thead>
-<tbody><tr><td><b>A COULEUR</b></td><td>GAMME</td><td>NOTE</td><td>PEIGNE</td><td>NOTE PEIGNE</td></tr>
+<tbody><tr><td><b>A COULEUR</b></td><td>FILTRE</td><td>SATURATION</td><td>PEIGNE</td><td>NOTE PEIGNE</td></tr>
 <tr><td><b>B ESPACE</b></td><td>DUB</td><td>TPS DELAI</td><td>REV TAILLE</td><td>REV TON</td></tr>
-<tr><td><b>C NOTE</b></td><td>HAUTEUR</td><td>DUREE</td><td>TEMPO</td><td>SWING</td></tr>
-<tr><td><b>D SALE</b></td><td>FILTRE</td><td>TRITURE</td><td>COMPRESS</td><td>SATURATION</td></tr>
+<tr><td><b>C NOTES</b></td><td>GAMME</td><td>NOTE</td><td>HAUTEUR</td><td>DUREE</td></tr>
+<tr><td><b>D RYTHME</b></td><td>TEMPO</td><td>SWING</td><td>TRITURE</td><td>COMPRESS</td></tr>
 </tbody></table></div>
 </div>
 <div data-l="en">
@@ -96,7 +97,7 @@ button{font:inherit;padding:4px 12px;border:1px solid #10223a;border-radius:6px;
 <tr><td><kbd>CIMBALOM</kbd></td><td>BRIGHT</td><td>TREMOLO</td><td>DECAY</td><td>HAMMER</td></tr>
 <tr><td><kbd>RHODES</kbd>, <kbd>METAL</kbd>, <kbd>MARIMBA</kbd>, <kbd>KALIMBA</kbd></td><td>BRIGHT</td><td>TREMOLO</td><td>DECAY</td><td>INHARMONIC (METAL: from xylophone to gong)</td></tr>
 <tr><td><kbd>GUITAR</kbd></td><td>BRIGHT</td><td>TREMOLO</td><td>DECAY</td><td>HAMMER (all the way: the bow)</td></tr>
-<tr><td><kbd>PAD</kbd>, <kbd>STRINGS</kbd>, <kbd>SAX</kbd></td><td>FILTER</td><td>WAVE</td><td>ATTACK</td><td>HARDNESS</td></tr>
+<tr><td><kbd>PAD</kbd>, <kbd>STRINGS</kbd>, <kbd>CELLO</kbd>, <kbd>SAX</kbd></td><td>FILTER</td><td>WAVE</td><td>ATTACK</td><td>HARDNESS</td></tr>
 <tr><td><kbd>CHOIR</kbd></td><td>FILTER</td><td>WAVE</td><td>ATTACK</td><td>VOWEL</td></tr>
 <tr><td><kbd>ORGAN</kbd>, <kbd>FLUTE</kbd>, <kbd>CLARINET</kbd>, <kbd>OBOE</kbd></td><td>FILTER</td><td>WAVE</td><td>RELEASE</td><td>HARDNESS</td></tr>
 <tr><td><kbd>8B BASS</kbd></td><td>FILTER</td><td>CHIP ARP</td><td>RESO</td><td>SHAPE</td></tr>
@@ -111,12 +112,13 @@ button{font:inherit;padding:4px 12px;border:1px solid #10223a;border-radius:6px;
 <div class="t"><table><thead><tr><th>Group</th><th>Drums</th><th>KEY, LOOPER</th><th>Bass</th><th>Piano, Pad</th><th>SPLIT</th></tr></thead>
 <tbody><tr><td><b>A NOTES</b></td><td>PITCHES, LENGTHS, VELOS, SWING</td><td>PITCHES, LENGTHS, VELOS, PITCH</td><td>PITCHES, LENGTHS, VELOS, PITCH</td><td>PITCHES, LENGTHS, VELOS, PITCH</td><td>PITCHES, LENGTHS, VELOS, PITCH</td></tr>
 <tr><td><b>B VARIATION</b> (piano, pad: <b>ARPEGGIO</b>)</td><td>GHOSTS, GAPS, RANDOM, HUMAN</td><td>KEY: GHOSTS, GAPS, RANDOM, HUMAN; LOOPER: REVERSE TURN, GAPS, RANDOM, STUTTER TURN</td><td>GHOSTS, GAPS, RANDOM, HUMAN</td><td>ARPEGGIO, ARP OCTAVE, ARP RATE, HUMAN</td><td>GHOSTS, GAPS, RANDOM, HUMAN</td></tr>
-<tr><td><b>C MIDI ECHO</b> (LOOPER: <b>PLAYBACK</b>)</td><td>TIMES, EVERY, VELO</td><td>KEY: TIMES, EVERY, VELO; LOOPER: SPEED, REVERSE, STUTTER, ROBOT</td><td>TIMES, EVERY, VELO</td><td>TIMES, EVERY, VELO</td><td>TIMES, EVERY, VELO</td></tr>
+<tr><td><b>C MIDI ECHO</b> (not on the LOOPER)</td><td>TIMES, EVERY, VELO</td><td>KEY: TIMES, EVERY, VELO</td><td>TIMES, EVERY, VELO</td><td>TIMES, EVERY, VELO</td><td>TIMES, EVERY, VELO</td></tr>
 <tr><td><b>D CHANS</b></td><td>CHAN OUT, CHAN IN, CLOCK OUT, CLOCK IN</td><td>CHAN OUT, CHAN IN, CLOCK OUT, CLOCK IN</td><td>CHAN OUT, CHAN IN, CLOCK OUT, CLOCK IN</td><td>CHAN OUT, CHAN IN, CLOCK OUT, CLOCK IN</td><td>CHAN OUT, CHAN IN, CLOCK OUT, CLOCK IN</td></tr>
 </tbody></table></div>
 <h2><kbd>STEP</kbd> held: each note on its own</h2>
 <div class="t"><table><thead><tr><th>Page</th><th>A</th><th>B</th><th>C</th><th>D</th></tr></thead>
-<tbody><tr><td><b>A NOTE</b></td><td><kbd>PITCH</kbd></td><td><kbd>NUDGE</kbd> (the note starts up to half a step early or late)</td><td><kbd>SCL</kbd>: <kbd>GLOBAL</kbd>'s <kbd>SCALE</kbd> (a shortcut, the block's); voices: <kbd>START</kbd> (where it begins to read its sound); drums: <kbd>OCTAVE</kbd> (<kbd>PITCH</kbd> by jumps of 12 semitones)</td><td><kbd>KEY</kbd>: <kbd>GLOBAL</kbd>'s <kbd>NOTE</kbd>; voices: <kbd>END</kbd>; drums: <kbd>FOURTH</kbd> (by jumps of 5)</td></tr>
+<tbody><tr><td><b>A NOTE</b> (drums, bass, piano, pad)</td><td><kbd>PITCH</kbd></td><td><kbd>GATE</kbd> (its length)</td><td><kbd>VELO</kbd></td><td><kbd>NUDGE</kbd> (the note starts up to half a step early or late)</td></tr>
+<tr><td><b>A NOTE</b> (SPLIT, KEY, LOOPER)</td><td><kbd>PITCH</kbd></td><td><kbd>NUDGE</kbd></td><td><kbd>START</kbd> (where it begins to read its sound)</td><td><kbd>END</kbd></td></tr>
 <tr><td><b>B REPEAT</b> (drums, bass, piano, pad, SPLIT)</td><td><kbd>ROLL</kbd> (number of hits)</td><td><kbd>GATE</kbd> (over how many steps)</td><td><kbd>SLOPE</kbd> (the hits fade or rise)</td><td><kbd>SPEED</kbd> (the hits get closer to the right, further apart to the left, like a bouncing ball; 0 = even; <kbd>ROLL</kbd> first)</td></tr>
 <tr><td><b>B TEXTURE</b> (KEY: what this note takes in the sound)</td><td><kbd>GRAIN</kbd></td><td><kbd>CLOUD</kbd> (<kbd>GRAIN</kbd> first)</td><td><kbd>BLUR</kbd></td><td><kbd>REV</kbd></td></tr>
 <tr><td><b>B PLAYBACK</b> (LOOPER: how its loop is read)</td><td><kbd>SPEED</kbd> (<kbd>X1/4</kbd> to <kbd>X4</kbd>)</td><td><kbd>REV</kbd></td><td><kbd>STUT</kbd></td><td><kbd>ROBOT</kbd></td></tr>
@@ -128,21 +130,21 @@ button{font:inherit;padding:4px 12px;border:1px solid #10223a;border-radius:6px;
 <tbody><tr><td><b>A TIMBRE</b></td><td>SND TIMBRE, NOISE MIX, VARIATION, FILTER</td><td>CUTOFF, RESONANCE, SUB, OCTAVE +</td><td>BRIGHT, INHARMONIC, SUB, OCTAVE +</td><td>BRIGHT, RESONANCE, SUB, OCTAVE +</td><td>ROBOT, ROBOT VOX, START, END</td><td>UNISON, SPREAD, START, END</td><td>ROBOT, ROBOT VOX, START, END</td></tr>
 <tr><td><b>B MOTION</b></td><td>FLANGER, FLANGE TIME, RING, RING NOTE</td><td>VIBRATO, SYNC, WAH, SWEEP</td><td>VIBRATO, TONE, TREMOLO, TREM RATE</td><td>VIBRATO, VIB DELAY, WAVE, WAVE RATE</td><td>VIBRATO, VIB DELAY, TREMOLO, TREM RATE</td><td>REVERSE, VARIATION, TREMOLO, TREM RATE</td><td>VIBRATO, VIB DELAY, TREMOLO, TREM RATE</td></tr>
 <tr><td><b>C ENVELOPE</b></td><td>CLICK ATTACK, PITCH DROP, ENVELOPE, SUSTAIN</td><td>ATTACK, RELEASE, SLAP, GLIDE</td><td>ATTACK, RELEASE, DECAY, HARDNESS</td><td>ATTACK, RELEASE, PARTIALS, HARDNESS</td><td>ATTACK, RELEASE, SCRATCH, PITCH DROP</td><td>ATTACK, RELEASE, SCRATCH, GLIDE</td><td>ATTACK, RELEASE, SCRATCH, TAPE STOP</td></tr>
-<tr><td><b>D WAVE</b></td><td>SHAPE, SND DIST, SND CRUNCH, WRECK</td><td>SHAPE, OSC DIST, PULSE WIDTH, DETUNE</td><td>HAMMER, BODY, SUSTAIN, DETUNE</td><td>BREATH, VOWEL, EVOLVE, DETUNE</td><td>REVERSE, VARIATION, STUTTER, SLOWDOWN</td><td>GRAINS, GRAIN SIZE, CLOUD, CLOUD TUNE</td><td>REVERSE, STUT ENV, STUTTER, SLOWDOWN</td></tr>
+<tr><td><b>D WAVE</b> (SPLIT, LOOPER: <b>PLAYBACK</b>; KEY: <b>GRAIN</b>)</td><td>SHAPE, SND DIST, SND CRUNCH, WRECK</td><td>SHAPE, OSC DIST, PULSE WIDTH, DETUNE</td><td>HAMMER, BODY, SUSTAIN, DETUNE</td><td>BREATH, VOWEL, EVOLVE, DETUNE</td><td>REVERSE, VARIATION, STUTTER, SLOWDOWN</td><td>GRAINS, GRAIN SIZE, CLOUD, CLOUD TUNE</td><td>REVERSE, STUT ENV, STUTTER, SLOWDOWN</td></tr>
 </tbody></table></div>
 <h2>The TRACK menu</h2>
 <div class="t"><table><thead><tr><th>Group</th><th>A</th><th>B</th><th>C</th><th>D</th></tr></thead>
 <tbody><tr><td><b>A FILTER</b></td><td>FILTER</td><td>ENVELOPE</td><td>TYPE</td><td>RESO</td></tr>
 <tr><td><b>B SPACE</b></td><td>&gt; REVERB (voices: BLUR)</td><td>&gt; DELAY</td><td>FLANGER</td><td>WIDTH</td></tr>
 <tr><td><b>C DYNAMICS</b></td><td>COMPRESS</td><td>PUMP (drums: PUNCH)</td><td>CHOP</td><td>AUTOPAN</td></tr>
-<tr><td><b>D DIRT</b></td><td>DIST</td><td>CRUSH</td><td>LOFI</td><td>CRUNCH</td></tr>
+<tr><td><b>D DIRT</b></td><td>CRUNCH</td><td>CRUSH</td><td>DIST</td><td>LOFI</td></tr>
 </tbody></table></div>
 <h2>The song's settings</h2>
 <div class="t"><table><thead><tr><th>Group</th><th>A</th><th>B</th><th>C</th><th>D</th></tr></thead>
-<tbody><tr><td><b>A COLOR</b></td><td>SCALE</td><td>NOTE</td><td>COMB</td><td>COMB NOTE</td></tr>
+<tbody><tr><td><b>A COLOR</b></td><td>FILTER</td><td>SATURATION</td><td>COMB</td><td>COMB NOTE</td></tr>
 <tr><td><b>B SPACE</b></td><td>DUB</td><td>DLY TIME</td><td>REV SIZE</td><td>REV TONE</td></tr>
-<tr><td><b>C NOTE</b></td><td>PITCH</td><td>GATE</td><td>TEMPO</td><td>SWING</td></tr>
-<tr><td><b>D DIRT</b></td><td>FILTER</td><td>MANGLE</td><td>COMPRESS</td><td>SATURATION</td></tr>
+<tr><td><b>C NOTES</b></td><td>SCALE</td><td>NOTE</td><td>PITCH</td><td>GATE</td></tr>
+<tr><td><b>D RHYTHM</b></td><td>TEMPO</td><td>SWING</td><td>MANGLE</td><td>COMPRESS</td></tr>
 </tbody></table></div>
 </div>
 </main>

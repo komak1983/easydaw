@@ -2446,7 +2446,6 @@ public:
         if (macros_here() && !song_owner() && bank_ >= 0 && bank_ < 4 && no_group(k)) return;
         if (bank_ == k) { leave_until_ = now_ + 1200; return; }   // the one open: it stays (simon: left by accident); OK leaves
         bank_ = k, leave_until_ = 0;
-        menu_round_ = false;
         bank_since_ = now_;
     }
     // A setting's range, for its knob's drawing.
@@ -5370,7 +5369,7 @@ public:
                 else if (mixer) {                      // GLOBAL + TRK: let go, mute it or hear it again; held, SOLO
                 } else if (mode_ == kPlaying) {
                     // TRK touched: that track's steps (no menu opened, simon). The same again, let go: its menus, then
-                    // MIDI, SYNTHESE, PISTE in turn, then its steps (on release, so a hold never flashes one). Another track while a menu
+                    // MIDI, SYNTHESE, PISTE in turn, round and round (on release, so a hold never flashes one). Another track while a menu
                     // is open: the same menu and group on it. Held: SOLO, the menu stays (long_presses).
                     trk_again_[i] = trk_back_[i] == kTrackOrder[i];
                     track_ = kTrackOrder[i];
@@ -5523,8 +5522,7 @@ public:
                 // The track already chosen, touched again (not held, no key or knob meanwhile): its menus; open, the next.
                 if (trk_held_[i] && !trk_long_[i] && !trk_used_[i] && trk_again_[i] && mode_ == kPlaying && track_ == kTrackOrder[i]) {
                     if (bank_ < 0 || bank_ >= 4) track_menu();
-                    else if (menu_ == kMenuPiste) bank_ = clr_bank_ = -1, menu_round_ = true;   // the last one: back to the steps (simon)
-                    else menu_ = (menu_ + 2) % 3, clr_bank_ = bank_;   // MIDI > SYNTHESE > PISTE (dark to light)
+                    else menu_ = (menu_ + 2) % 3, clr_bank_ = bank_;   // MIDI > SYNTHESE > PISTE (dark to light) > MIDI: OK alone leaves (simon, 25 Dec)
                 }
                 if (trk_held_[i] && !trk_long_[i] && !trk_used_[i] && trk_again_[i] && mode_ == kTrack && was_mode_ == kTrack && track_ == kTrackOrder[i]) {   // the pencil, its own TRK
                     if ((track_ == kDrums || is_voice(track_)) && drum_one_ >= 0) drum_one_ = -1;   // all the drums / pads
@@ -5604,8 +5602,7 @@ public:
     // or held = PISTE, a note touched = SYNTHESE.
     void track_menu() {
         // Opened again where it was left, menu and group (simon: something left on the fire found again); the first time
-        // MIDI, then SYNTHESE, PISTE: towards the light. All three gone through with TRK: from MIDI again.
-        if (menu_round_) menu_ = kMenuMidi, menu_round_ = false;
+        // MIDI, then SYNTHESE, PISTE: towards the light.
         bank_ = clr_bank_ = menu_group_;
     }
     // REC held takes a sound for the track on screen: on a screen that shows none, held is as pressed (simon).
@@ -6818,7 +6815,7 @@ public:
             else if (pencil_sound()) *out = one_drum() ? Band{"A-D:REGLE OK:ECOUTE", "CLR:DEFAUT &:ETIRER"} : Band{"PAD:CHOIX", "&:ETIRER"};
             else if (track_ == kDrums) *out = one_drum() ? Band{"^_:SON OK:REGLE", own_sound(selected_[kDrums]) ? "CLR:OTE TON SON" : "&:SON, ETIRER"} : Band{"^_:KIT OK:REGLE", "PAD:UN SEUL SON"};
             else *out = {"^_:SON {}:FAMILLE", "OK:PREND A-D:REGLE"};
-        } else if (bank_shown()) *out = {bank_ < 4 && menu_ == kMenuPiste ? "OK:SORTIE TRK=SOLO" : "OK:SORTIE TRK*MENU", knobs};
+        } else if (bank_shown()) *out = {"OK:SORTIE TRK*MENU", knobs};
         else if (tape_here()) *out = {"PAD~TENU:ENREGISTRE", "CLR:VIDE LA BOUCLE"};
         else if (track_ == kVoice3 && recording_ && playing) *out = {"PAD~VIDE:BOUCLE", "PAD~PLEIN:COUCHE"};   // (the LOOPER, REC on)
         else {                                         // (OK only where it does something: a bar more, the last one off)
@@ -8392,7 +8389,7 @@ private:
         static const char *const kLooperH[] = {"LOOPER (TRK7)", "REC, PAD VIDE: BOUCLE", "  DU 1 SUIVANT, 1 2 4", "  MESURES, EN BOUCLE", "PAD SUIVANT: ENCORE", "PAD PLEIN: COUCHE", "REC: C'EST FINI", "FUNC+CLR: L'ENLEVER",
             "PAD+STOP: MUETTE", "PAD+PLAY: REVIENT", "PAD+REC: LA REFAIRE", "CLR+PAD: L'EFFACER", "F8 PUIS CLR: PAREIL", "PAD 8: CHANSON", "STEP: POSER LE PAD", "STEP=EDITION", "PAD+HAUT/BAS: 1/2 TON", "F8: LE SON EN DETAIL", "  UN DOSSIER DE WAV", "  K7: EN CASSETTE", "TRK ENCORE: MENU",
             "CLR*LA LIGNE", "CLR=LA MESURE", "CLR TENU + BOUTON:", "  ENLEVE SON $", "  + STEP: SON REGLAGE", "  + PAD: SES NOTES", "SOUS ECRAN &:MESURE", "OK: MESURE EN + / -", "VALUE: MIX DE PISTE", "A-D: 4 REGLAGES PRETS", "  FUNC+A-D: CHANGER", nullptr};
-        static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: MIDI >", "  SYNTHESE > PISTE", "  > SEQUENCE", "BOUTONS: SOMBRES MIDI", "  GRIS SYNTHESE", "  BLANCS PISTE", "A DROITE: VU-METRE", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
+        static const char *const kGroupH[] = {"UN GROUPE A-D", "TRK ENCORE: MIDI >", "  SYNTHESE > PISTE", "  > MIDI...", "BOUTONS: SOMBRES MIDI", "  GRIS SYNTHESE", "  BLANCS PISTE", "A DROITE: VU-METRE", "TOURNER: REGLER", "REC+PLAY: ENREGISTRE",
             "  LE MOUVEMENT", "CLR*DERNIER BOUTON", "CLR=LES 4", "CLR TENU + BOUTON:", "  ENLEVE SON $", "  + PAD: LE SIEN", "A-D=DEFAUT", "OK: SORTIE", "TRK=SOLO, PUIS FIN", nullptr};
         static const char *const kStepH[] = {"EDITION (STEP)", "HAUT/BAS: 1/2 TON", "{}: DUREE", "VALUE: FORCE", "OCTAVE <>: +-1 OCTAVE", "TOURNE A-D: SON REGL.", "  +-100% SUR LA NOTE", "APPUIE UNE LETTRE:", "A NOTE: HAUTEUR", "  DUREE FORCE DECAL", "  (VOIX: DEBUT FIN)",
             "B REPETE: ROULEMENT", "  ACCELERE (D)", "  KEY: SA MATIERE", "  LOOPER: SA LECTURE", "PAS VIDE:L'AUTRE NOTE", "C LIGNE: PAS ETIRE", "  DECALE MIROIR", "D MESURE: TRANSPOSE", "  HAUT/BAS DECALE", "  MIROIR (C D: LIGNE)", "DECALE: LA FIN", "  REVIENT AU DEBUT", "LACHE LE STEP: FINI",
@@ -10875,7 +10872,6 @@ private:
     uint32_t leave_until_ = 0;                     // the open letter pushed again: the title says how to leave
     uint32_t ok_since_ = 0;                        // OK has just left a group, or opened one (open_sound)
     bool ok_quiet() const { return ok_since_ && now_ - ok_since_ < 1000; }
-    bool menu_round_ = false;                      // the three menus gone through with TRK: the next time from MIDI
     int menu_ = 2;                                 // the base screen's menu: kMenuPiste, kMenuSynth, kMenuMidi
     uint32_t heard_at_ = 0;                        // when a setting last played it for a moment
     int drum_one_ = -1;                       // the pencil on the drums: the drum chosen (a lower pad), or -1: all

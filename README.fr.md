@@ -112,7 +112,7 @@ Musique arrêtée, **tenir `F4`** : l'appli devient toute simple. Un bouton n'a 
 
 ## Les gestes à connaître
 
-- **Les menus de la piste** : toucher encore le `TRK` de la piste ouvre ses menus, dans l'ordre **MIDI > SYNTHESE > PISTE** ; le toucher encore passe au suivant, et après le dernier revient aux notes. Ils se rouvrent là où on les a laissés. **Tenir** un `TRK`, sur tous les écrans, met sa piste en solo (les autres deviennent muettes), et encore remet tout comme avant.
+- **Les menus de la piste** : toucher encore le `TRK` de la piste ouvre ses menus, dans l'ordre **MIDI > SYNTHESE > PISTE** ; le toucher encore passe au suivant, et après le dernier revient au premier. **`OK`** en sort. Ils se rouvrent là où on les a laissés. **Tenir** un `TRK`, sur tous les écrans, met sa piste en solo (les autres deviennent muettes), et encore remet tout comme avant.
 - **Les boutons A, B, C, D** : la plupart du temps, **appuyer** sur un bouton ouvre un sous-menu de 4 réglages, qu'on tourne sur les 4 boutons ; `OK` en sort. **Tenir** un bouton remet son réglage par défaut. Hors des groupes, les 4 boutons ont déjà chacun un réglage utile ; pour en changer un, tourner un réglage dans un menu, puis `FUNC + A` (ou B, C, D).
 - **`VALUE`** : tourné, le volume de la piste ; appuyé, son mix. Dans `GLOBAL`, `▲ / ▼` choisit une piste ou le morceau, `◀ / ▶` la longueur de la boucle de ses automations (de 1/2 à 16 mesures) ; sur la ligne `GLOBAL`, `VALUE` règle l'amplitude de toutes les automations. Pendant l'enregistrement, son anneau bat la mesure : **blanc** sur le 1 du bloc, **jaune** sur le 1 des autres mesures (bleu sur les pistes 2 et 3), la couleur de la piste sur les autres temps.
 - **Le tempo** : `FUNC` tenu, taper `PLAY` en rythme.

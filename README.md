@@ -112,7 +112,7 @@ With the music stopped, **hold `F4`**: the app becomes very simple. Each button 
 
 ## Gestures worth knowing
 
-- **The track's menus**: touch the track's `TRK` again to open its menus, in the order **MIDI > SYNTH > TRACK**; touch it again for the next one, and after the last one you are back on the notes. They reopen where you left them. **Hold** a `TRK`, on any screen, to solo that track (the others are muted), and again to bring everything back as before.
+- **The track's menus**: touch the track's `TRK` again to open its menus, in the order **MIDI > SYNTH > TRACK**; touch it again for the next one, and after the last one comes the first again. **`OK`** leaves them. They reopen where you left them. **Hold** a `TRK`, on any screen, to solo that track (the others are muted), and again to bring everything back as before.
 - **Knobs A, B, C, D**: most of the time, **pressing** a knob opens a group of 4 settings, turned with the 4 knobs; `OK` leaves it. **Hold** a knob to put its setting back to its default. Outside the groups, the 4 knobs already have a useful setting each; to change one, turn a setting in a menu, then press `FUNC + A` (or B, C, D).
 - **`VALUE`**: turned, the track's volume; pressed, its mix. In `GLOBAL`, `▲ / ▼` choose a track or the song, `◀ / ▶` the length of its automations' loop (from 1/2 to 16 bars); on the `GLOBAL` line, `VALUE` sets the depth of all the automations. While recording, its ring beats time: **white** on the first beat of the block, **yellow** on the first beat of the other bars (blue on tracks 2 and 3), the track's colour on the other beats.
 - **Tempo**: hold `FUNC` and tap `PLAY` in time.

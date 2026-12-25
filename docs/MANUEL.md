@@ -89,7 +89,7 @@ Les mots pour la durée, du plus petit au plus grand : un **pas** (un `STEP`), u
 
 ### Les menus et les boutons
 
-- Chaque piste a **3 menus**, un par couche : **MIDI** (la note), **SYNTHESE** (le son), **PISTE**. Toucher le `TRK` de la piste où l'on est ouvre ses menus ; le toucher encore passe de l'un à l'autre (MIDI, puis SYNTHESE, puis PISTE : du plus sombre au plus clair), et après PISTE revient au séquenceur. Ils se rouvrent là où on les a laissés (même menu, même groupe) ; après un tour complet, à MIDI. **Tenir** un `TRK` met sa piste en solo, sans fermer le menu.
+- Chaque piste a **3 menus**, un par couche : **MIDI** (la note), **SYNTHESE** (le son), **PISTE**. Toucher le `TRK` de la piste où l'on est ouvre ses menus ; le toucher encore passe de l'un à l'autre (MIDI, puis SYNTHESE, puis PISTE : du plus sombre au plus clair), et après PISTE revient à MIDI. **`OK` en sort**, comme c'est écrit en bas de l'écran. Ils se rouvrent là où on les a laissés (même menu, même groupe). **Tenir** un `TRK` met sa piste en solo, sans fermer le menu.
 - **GLOBAL** (`F7`) règle tout le morceau, et `F7` **tenu** montre toutes les [automations](#lécran-automations-f7-tenu) ; **MORCEAUX** (`F4`) range les morceaux sur la carte.
 - Dans chaque menu, les réglages vont **par 4**, sur les 4 boutons A, B, C, D :
   - **appuyer** sur A, B, C ou D ouvre ce groupe (les quatre groupes sont des onglets en haut, celui qui est ouvert en blanc avec son nom, par exemple `C DYNAMIQUE`) ; appuyer sur une autre lettre passe à son groupe, **`OK`** sort du menu et ne fait que ça (rappelé en bas : `OK:SEQUENCE`, ou `OK:GLOBAL`) ;
@@ -848,7 +848,7 @@ Pas touchés : `ETIREMENT`, `TRANSPOSE` et `MODE` des sons enregistrés (`F8`, o
 
 ### Appuyer encore : revenir
 
-- `TRK` de la piste où l'on est : ouvre ses menus, puis passe de MIDI à SYNTHESE à PISTE, puis revient au séquenceur.
+- `TRK` de la piste où l'on est : ouvre ses menus, puis passe de MIDI à SYNTHESE à PISTE, et de nouveau à MIDI. `OK` en sort.
 - `A`, `B`, `C`, `D` : ouvre le groupe. `OK` : en sort, et ne touche pas aux mesures pendant une seconde. `VALUE` : le mix ; encore, ou `OK` : retour.
 - `F3` : le bandeau d'aide, allumé ou éteint. `F4` (morceaux), `F7` (GLOBAL), `F8` (son) : encore = retour.
 
@@ -901,7 +901,7 @@ Pas touchés : `ETIREMENT`, `TRANSPOSE` et `MODE` des sons enregistrés (`F8`, o
 
 ### L'aide
 
-`F3` allume ou éteint le **bandeau d'aide** : deux lignes en haut de l'écran, sur toutes les pages, qui disent ce que font les touches ici. Il suit ce qu'on tient : `STEP`, un pad (une seconde), `TRK`, `FUNC` ont chacun leurs gestes. Le haut de l'écran grandit alors un peu, et le bandeau prend la place du nom de la piste et de son volume, qui reviennent un instant quand on les change ; la lecture reste en petit à droite (dans `GLOBAL`, le tempo aussi). Il est allumé la première fois ; ensuite l'appli garde ton choix. Dans toute l'aide, un signe dit comment appuyer : **une flèche vers le bas** sur une touche = une fois, **deux flèches** = deux fois, **une flèche et une longue touche** = tenu (l'écran d'ouverture et la première ligne du manuel le rappellent). **Une petite courbe avec ses points** = les automations, partout où l'écran en parle : à côté d'un bouton qui bouge, dans `GLOBAL`, dans l'aide et les questions. Dans un menu `A`-`D`, il rappelle que `TRK` change de menu, que `TRK` tenu en sort et qu'une lettre tenue remet le réglage de ce bouton par défaut ; si un des réglages affichés a des automations, il montre plutôt comment les enlever (`CLR` + le bouton).
+`F3` allume ou éteint le **bandeau d'aide** : deux lignes en haut de l'écran, sur toutes les pages, qui disent ce que font les touches ici. Il suit ce qu'on tient : `STEP`, un pad (une seconde), `TRK`, `FUNC` ont chacun leurs gestes. Le haut de l'écran grandit alors un peu, et le bandeau prend la place du nom de la piste et de son volume, qui reviennent un instant quand on les change ; la lecture reste en petit à droite (dans `GLOBAL`, le tempo aussi). Il est allumé la première fois ; ensuite l'appli garde ton choix. Dans toute l'aide, un signe dit comment appuyer : **une flèche vers le bas** sur une touche = une fois, **deux flèches** = deux fois, **une flèche et une longue touche** = tenu (l'écran d'ouverture et la première ligne du manuel le rappellent). **Une petite courbe avec ses points** = les automations, partout où l'écran en parle : à côté d'un bouton qui bouge, dans `GLOBAL`, dans l'aide et les questions. Dans un menu `A`-`D`, il rappelle que `TRK` change de menu, que `OK` en sort et qu'une lettre tenue remet le réglage de ce bouton par défaut ; si un des réglages affichés a des automations, il montre plutôt comment les enlever (`CLR` + le bouton).
 
 `F3` tenu ouvre le **manuel** de l'écran où l'on est, avec ses raccourcis `FUNC` et ceux de partout ; `▲ / ▼` le font défiler, `F3` encore le ferme. Dans le manuel, `VALUE` change la langue (français / anglais) ; tourner `A-D` ouvre le test des boutons (les crans reçus de la machine, le temps entre eux ; `▲ / ▼` revient au manuel). La charge du processeur n'est plus à l'écran, sauf une petite puce en haut à droite quand il arrive au bout (plus de 75 % pendant quelques secondes) : n'ajoute plus rien, ou enlève un effet, elle s'en va toute seule. Si la puce **clignote**, l'appareil raccourcit la fin de certaines notes pour que le son ne craque jamais ; et si le réglage tourné ne peut plus s'entendre à cause de ça, l'écran le dit (`FLOU: CPU PLEIN`, pareil pour `RELACHE` et `ECHO MIDI`). La charge est notée dans le journal de la carte (`DEBUG.TXT`), écrit à chaque arrêt.
 
@@ -930,7 +930,7 @@ Pas touchés : `ETIREMENT`, `TRANSPOSE` et `MODE` des sons enregistrés (`F8`, o
 | `A` `B` `C` `D` | tournés : 4 réglages ; appuyés : ouvrir ce groupe | ce réglage par défaut | y mettre le dernier réglage tourné ; tenu : celui de départ |
 | `STEP 1-16` | poser ou enlever la note ; `F4` : ouvrir un morceau ; `SONG` : choisir une place | régler cette note seule | |
 | `OCTAVE − / +` | l'octave des pads et la page ; batterie : pas 17 à 64 | | |
-| `TRK 1-7` (rangée du haut) | choisir la piste ; encore : ses menus, puis retour ; `GLOBAL` : muette ou non | solo, partout (tenu encore : les mutes d'avant) | |
+| `TRK 1-7` (rangée du haut) | choisir la piste ; encore : ses menus, l'un après l'autre (`OK` en sort) ; `GLOBAL` : muette ou non | solo, partout (tenu encore : les mutes d'avant) | |
 | Les 8 pads (rangée du bas) | jouer | + une autre touche : [les gestes à deux](#tenir-une-touche-et-en-toucher-une-autre) | |
 
 ---

@@ -89,7 +89,7 @@ The words for time, from the shortest to the longest: a **step** (one `STEP`), a
 
 ### The menus and the knobs
 
-- Each track has **3 menus**, one per layer: **MIDI** (the note), **SYNTH** (the sound), **TRACK**. Touching the `TRK` of the track you are on opens its menus; touching it again goes from one to the next (MIDI, then SYNTH, then TRACK: from the darkest to the lightest), and after TRACK back to the sequencer. They reopen where you left them (same menu, same group); after a full round, on MIDI. **Holding** a `TRK` solos its track, without closing the menu.
+- Each track has **3 menus**, one per layer: **MIDI** (the note), **SYNTH** (the sound), **TRACK**. Touching the `TRK` of the track you are on opens its menus; touching it again goes from one to the next (MIDI, then SYNTH, then TRACK: from the darkest to the lightest), and after TRACK back to MIDI. **`OK` leaves them**, as written at the bottom of the screen. They reopen where you left them (same menu, same group). **Holding** a `TRK` solos its track, without closing the menu.
 - **GLOBAL** (`F7`) sets the whole song, and `F7` **held** shows all the [automations](#the-automations-screen-f7-held); **SONGS** (`F4`) keeps the songs on the card.
 - In each menu, settings come **in fours**, on the 4 knobs A, B, C, D:
   - **pressing** A, B, C or D opens that group (the four groups are tabs at the top, the open one white with its name, for example `C DYNAMICS`); pressing another letter goes to its group, **`OK`** leaves the menu and does only that (a reminder at the bottom: `OK:STEPS`, or `OK:GLOBAL`);
@@ -848,7 +848,7 @@ Not touched: `TIME STRETCH`, `PITCH SHIFT` and `MODE` of the recorded sounds (`F
 
 ### Pressing again: going back
 
-- `TRK` of the track you are on: opens its menus, then goes from MIDI to SYNTH to TRACK, then back to the sequencer.
+- `TRK` of the track you are on: opens its menus, then goes from MIDI to SYNTH to TRACK, and to MIDI again. `OK` leaves them.
 - `A`, `B`, `C`, `D`: opens the group. `OK`: leaves it, and does not touch the bars for a second. `VALUE`: the mix; again, or `OK`: back.
 - `F3`: the help band, on or off. `F4` (songs), `F7` (GLOBAL), `F8` (sound): again = back.
 
@@ -901,7 +901,7 @@ Not touched: `TIME STRETCH`, `PITCH SHIFT` and `MODE` of the recorded sounds (`F
 
 ### The help
 
-`F3` turns the **help band** on or off: two lines at the top of the screen, on every page, that say what the keys do here. It follows what you hold: `STEP`, a pad (one second), `TRK`, `FUNC` each have their own gestures. The top of the screen then grows a little, and the band takes the place of the track's name and volume, which come back for a moment when you change them; playback stays, small, on the right (in `GLOBAL`, the tempo too). It is on the first time; after that the app keeps your choice. Throughout the help, a sign says how to press: **an arrow pointing down** onto a key = once, **two arrows** = twice, **an arrow and a long key** = held (the opening screen and the manual's first line remind you). **A small curve with its points** = the automations, wherever the screen mentions them: next to a knob that moves, in `GLOBAL`, in the help and the questions. In an `A`-`D` menu, it reminds you that `TRK` changes menus, that `TRK` held leaves them and that a letter held puts that knob's setting back to its default; if one of the settings shown has automations, it shows how to remove them instead (`CLR` + the knob).
+`F3` turns the **help band** on or off: two lines at the top of the screen, on every page, that say what the keys do here. It follows what you hold: `STEP`, a pad (one second), `TRK`, `FUNC` each have their own gestures. The top of the screen then grows a little, and the band takes the place of the track's name and volume, which come back for a moment when you change them; playback stays, small, on the right (in `GLOBAL`, the tempo too). It is on the first time; after that the app keeps your choice. Throughout the help, a sign says how to press: **an arrow pointing down** onto a key = once, **two arrows** = twice, **an arrow and a long key** = held (the opening screen and the manual's first line remind you). **A small curve with its points** = the automations, wherever the screen mentions them: next to a knob that moves, in `GLOBAL`, in the help and the questions. In an `A`-`D` menu, it reminds you that `TRK` changes menus, that `OK` leaves them and that a letter held puts that knob's setting back to its default; if one of the settings shown has automations, it shows how to remove them instead (`CLR` + the knob).
 
 `F3` held opens the **manual** for the current screen, with its `FUNC` shortcuts and those that work everywhere; `▲ / ▼` scroll it, `F3` again closes it. In the manual, `VALUE` changes the language (French / English); turning `A-D` opens the knob test (the detents received from the unit, the time between them; `▲ / ▼` returns to the manual). The processor's load is no longer on the screen, except for a small chip at the top right when it is close to its limit (over 75 % for a few seconds): stop adding things, or remove an effect, and it goes away by itself. If the chip **blinks**, the unit is shortening the end of some notes so that the sound never crackles; and if the setting being turned can't be heard because of that, the screen says so (`BLUR: CPU FULL`, the same for `RELEASE` and `MIDI ECHO`). The load is written in the journal on the card (`DEBUG.TXT`) each time you stop.
 
@@ -930,7 +930,7 @@ Not touched: `TIME STRETCH`, `PITCH SHIFT` and `MODE` of the recorded sounds (`F
 | `A` `B` `C` `D` | turned: 4 settings; pressed: open that group | that setting to its default | put the last setting turned there; held: the starting one |
 | `STEP 1-16` | add or remove the note; `F4`: open a song; `SET`: choose a place | set that note alone | |
 | `OCTAVE − / +` | the pads' octave and the page; drums: steps 17 to 64 | | |
-| `TRK 1-7` (upper row) | choose the track; again: its menus, then back; `GLOBAL`: mute or not | solo, everywhere (held again: the mutes from before) | |
+| `TRK 1-7` (upper row) | choose the track; again: its menus, one after the other (`OK` leaves them); `GLOBAL`: mute or not | solo, everywhere (held again: the mutes from before) | |
 | The 8 pads (lower row) | play | + another key: [two-key gestures](#holding-one-key-and-touching-another) | |
 
 ---

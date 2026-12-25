@@ -5354,11 +5354,11 @@ static constexpr Tamed kTamed[] = {
     {kBass, 6, 6, {0, 0, 8, 8}},    // 8B BASSE BITS
     {kPiano, 0, 10, {0, 0, 1, 3}},    // PIANO SUB
     {kPiano, 6, 10, {0, 0, 2, 3}},    // GUITARE SUB
-    {kPad, 3, 6, {0, 0, 1, 3}},    // CHOEUR SUB
-    {kPad, 3, 9, {0, 1, 4, 6}},    // CHOEUR DURETE
-    {kPad, 3, 13, {0, 9, 0, 7}},    // CHOEUR VOYELLE
-    {kPad, 8, 6, {0, 0, 4, 4}},    // 8B NAPPE BITS
-    {kPad, 8, 12, {0, 0, 0, 5}},    // 8B NAPPE RESONANCE
+    {kPad, kPadChoir, 6, {0, 0, 1, 3}},    // CHOEUR SUB
+    {kPad, kPadChoir, 9, {0, 1, 4, 6}},    // CHOEUR DURETE
+    {kPad, kPadChoir, 13, {0, 9, 0, 7}},    // CHOEUR VOYELLE
+    {kPad, kPadChip, 6, {0, 0, 4, 4}},    // 8B NAPPE BITS
+    {kPad, kPadChip, 12, {0, 0, 0, 5}},    // 8B NAPPE RESONANCE
 };
 EASYDAW_SMALL_CODE float Groove::tamed(int track, uint32_t n) {
     const int m = melodic_slot(track), k = kind(track), model = instrument_[track];

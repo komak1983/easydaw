@@ -109,6 +109,7 @@
 {"ABIME", "WRECK"},
 {"GLISSE", "GLIDE"},
 {"CLAQUE", "SLAP"},
+{"ARCHET", "BOW"},
 {"BALAYE", "SWEEP"},
 {"ATTAQUE", "ATTACK"},
 {"RELACHE", "RELEASE"},

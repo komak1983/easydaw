@@ -747,7 +747,7 @@ void every_check(Checks &t) {
         Groove groove;
         groove.init();
         for (int tr = 0; tr < kTrackCount; tr++) groove.clear_track(tr);
-        groove.set_instrument(kBass, kBassUpright);
+        groove.pick_instrument(kBass, kBassUpright);
         groove.hit(kBass, 2, 110);
         run(groove, 0.3);
         groove.release(kBass, 2);
@@ -4059,6 +4059,14 @@ void every_check(Checks &t) {
             g.set_instrument(kPad, kPadOboe), g.save_to(*song, 120);
             song->instruments[kBass]--, song->instruments[kPad]--, song->version = kSongVersionV36;
             t.check("a version 36 song: its instruments as they were", same && h.load_from(*song, &tempo, 0) && h.instrument(kPad) == kPadOboe);
+            // CONTREBAS' CLAQUE became ARCHET, the other way round (version 38): plucked stays plucked, bowed stays bowed.
+            bool as_was = true;
+            for (const auto &[claque, archet] : {std::pair<int, int>{64, kSoundMax}, {kSoundMax, 48}}) {
+                g.set_kind(kBass, kBass), g.set_instrument(kBass, kBassUpright), g.set_sound(kBass, 2, claque), g.save_to(*song, 120);
+                song->version = kSongVersionV37;
+                as_was = as_was && h.load_from(*song, &tempo, 0) && h.sound(kBass, 2) == archet;
+            }
+            t.check("a version 37 song: CONTREBAS plucked or bowed as it was", as_was);
         }
         // Another note under a held chord: no click (an octave slid by jumps, five times the ringing's own steps).
         for (const auto &[from, to] : {std::pair<float, float>{130.81f, 523.25f}, {523.25f, 130.81f}, {130.81f, 261.63f}}) {
@@ -4202,19 +4210,20 @@ void every_check(Checks &t) {
         }
 
 
-    // CONTREBAS: CLAQUE past 0.6 bows the string (simon): held, it keeps sounding, never louder than plucked.
+    // CONTREBAS: ARCHET, plucked as made, a bow before (simon): held, it keeps sounding, never louder than plucked.
     {
-        auto held = [&](int claque, double *early, double *late) {
+        auto held = [&](int archet, double *early, double *late) {
             enaga::clock::stop();
             static Groove g;
             static bool ready = false;
             if (!ready) {
                 g.init();
                 for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
-                g.set_instrument(kBass, kBassUpright);
+                g.pick_instrument(kBass, kBassUpright);
+                t.check("CONTREBAS: plucked as made", g.sound(kBass, 2) == kSoundMax && g.synth_start(kBass, 2) == kSoundMax);
                 ready = true;
             }
-            g.set_sound(kBass, 2, claque);
+            g.set_sound(kBass, 2, archet);
             g.hit(kBass, 0, 100);
             *early = rms(channel(run(g, 0.5), 0));
             (void)run(g, 1.5);
@@ -4223,8 +4232,8 @@ void every_check(Checks &t) {
             (void)run(g, 1.0);
         };
         double pe, pl, be, bl;
-        held(kSoundMax / 2, &pe, &pl);
-        held(kSoundMax, &be, &bl);
+        held(kSoundMax, &pe, &pl);
+        held(48, &be, &bl);
         std::printf("  contrebas plucked %.4f -> %.4f, bowed %.4f -> %.4f\n", pe, pl, be, bl);
         t.check("CONTREBAS bowed: still sounding after 2 s", bl > 0.5 * be && bl > pl * 1.5);
         t.below("CONTREBAS bowed: never louder than plucked", std::fmax(be, bl), pe * 1.3);

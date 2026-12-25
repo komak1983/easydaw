@@ -198,7 +198,7 @@ Touching the track's `TRK` again opens its menus, MIDI first. Nothing here chang
 
 ### The instruments
 
-- **Basses** (one note at a time): `BASS`, `ACID`, `SOFT`, `PLUCK`, `UPRIGHT` (`SLAP` above 60 % = bow), `TUBA`.
+- **Basses** (one note at a time): `BASS`, `ACID`, `SOFT`, `PLUCK`, `UPRIGHT` (`BOW`: from a slow bow to the plucked string), `TUBA`.
 - **Pianos** (8 notes at a time): `PIANO`, `RHODES`, `CIMBALOM`, `METAL`, `MARIMBA`, `KALIMBA`, `GUITAR`.
 - **Pads** (6 notes at a time): `PAD`, `STRINGS`, `CELLO`, `ORGAN`, `CHOIR`, `FLUTE`, `CLARINET`, `OBOE`, `SAX`.
 - Playing the same note again doesn't fill the machine up: each note takes 2 voices at most on `SPLIT` and `KEY` (the new one, and the end of the one before), a single one on the other tracks.
@@ -243,7 +243,8 @@ On the drums, it sets the whole kit, over each sound's own settings (shown as `+
 #### Basses
 
 - `BASS`, `ACID`, `SOFT`, `PLUCK`: `CUTOFF` opens the bass's filter and `RESONANCE`, right beside it, makes it whistle. `UPRIGHT` and `TUBA` don't have that filter: the knob is called `BRIGHT` there and makes the sound clearer.
-- `SLAP` = the note's attack, a little distorted. The higher, the stronger and longer it is, never more than a few hundredths of a second; the lows stay clean, and at 0 it does nothing. On `UPRIGHT`, a harder finger, then the bow; on `TUBA`, the breath of the start.
+- `BOW` (`CELLO` in the place of `PARTIALS`, `UPRIGHT` in the place of `SLAP`) = the speed of the bow, from one note to the next. To the left, a slow stroke whose rub covers the change of note; in the middle, a quick bow; to the right, the finger alone, clean. On `UPRIGHT`, the finger is at three quarters and the end of the range plucks the string: that is where it starts.
+- `SLAP` = the note's attack, a little distorted. The higher, the stronger and longer it is, never more than a few hundredths of a second; the lows stay clean, and at 0 it does nothing. On `TUBA`, the breath of the start.
 - `WAH` and `SWEEP` start in the middle (`WAH` in the middle: nothing). `WAH` to the right: each note starts bright, the filter up high, then it comes down; to the left, it starts low and opens. `SWEEP` = how long the move lasts, from 15 thousandths of a second in the middle to a quarter of a second at either end; to the left, it goes the other way. A song made before keeps its `WAH`.
 - `OSC DIST` = a tube bass amplifier. The bass stays whole and clean, a growl in the mids is added to it. `DIST` (TRACK) = an overdrive pedal, the lows stay clean.
 - `SUB` (on the pianos and pads too) adds the same note one octave lower; `OCTAVE +` adds the octave above, with a grain that comes in with the knob.
@@ -451,7 +452,7 @@ Outside the menus, knobs A-D already have 4 settings, with the same roles on eve
 | `PERC`, `NATURE` | FILTER | FLANGER | SND TIMBRE | SND CRUNCH |
 | `ACID` | CUTOFF | WAH | RESONANCE | OSC DIST |
 | `BASS`, `SOFT`, `PLUCK`, `TUBA` | FILTER | WAH | RESO | OSC DIST |
-| `UPRIGHT` | FILTER | WAH | RESO | SLAP (all the way: the bow) |
+| `UPRIGHT` | FILTER | WAH | RESO | BOW (all the way: the plucked string) |
 | `PIANO` | BRIGHT | TREMOLO | DECAY | BODY |
 | `CIMBALOM` | BRIGHT | TREMOLO | DECAY | HAMMER |
 | `RHODES`, `METAL`, `MARIMBA`, `KALIMBA` | BRIGHT | TREMOLO | DECAY | INHARMONIC (METAL: from xylophone to gong) |

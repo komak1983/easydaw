@@ -622,7 +622,8 @@ struct SongV15 {
 };
 constexpr int kOctaveMax = 2;                      // two octaves down or up
 constexpr uint32_t kSongMagic = 0x45445731u;   // "EDW1"
-constexpr uint32_t kSongVersion = 37;   // 37: VIOLONCELLE after CORDES (to_v37)
+constexpr uint32_t kSongVersion = 38;   // 38: CONTREBAS' CLAQUE is ARCHET, from a slow bow to plucked (to_v38)
+constexpr uint32_t kSongVersionV37 = 37;   // 37: VIOLONCELLE after CORDES (to_v37)
 constexpr uint32_t kSongVersionV36 = 36;   // 36: DUREE in steps added or taken off, NOTE PEIGNE an octave each way (to_v36)
 constexpr uint32_t kSongVersionV35 = 35;   // 35: TPS DELAI free, on DUB's times (to_v35)
 constexpr uint32_t kSongVersionV34 = 34;   // 34: the octave pages (to_v34)
@@ -1911,6 +1912,11 @@ public:
     int synth_start(int track, int q) const;          // (q: SON's four, then the synthesis')
     int param_start(int track, int p) const { return chip(track) && (p == kEcho || p == kReverb) ? 0 : kParamStart[kind(track)][p]; }
     void set_instrument(int track, int i);
+    // The same, taken by hand: ARCHET where it starts.
+    void pick_instrument(int track, int i);
+    // ARCHET (simon), from a slow bow to the finger: VIOLONCEL's in PARTIELS' place, CONTREBAS' in CLAQUE's (as made: plucked).
+    // Its synthesis slot, -1 on the others.
+    int bow_slot(int track) const { return kind(track) == kPad && instrument_[track] == kPadCello ? kSoundSettings + 6 : kind(track) == kBass && instrument_[track] == kBassUpright ? 2 : -1; }
     int echo_time() const { return echo_time_; }
     void set_echo_time(int v) { echo_time_ = uint8_t(v < 1 ? 1 : v > kEchoWhole + kEchoWholeMax ? 127 : v == kEchoWhole ? 127 : v); }
     // The knob's place for a TPS DELAI (a whole-steps one's: the nearest), and its time in sixteenths.

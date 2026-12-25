@@ -304,7 +304,6 @@ _ZN7easydaw6Groove8mix_tailEiPfmmRKNS0_4TailE
 easydaw_robot
 easydaw_stem
 easydaw_bass_amp
-easydaw_bow
 _ZZN7easydaw6Groove7computeEimmPfS1_ENKUlmmE_clEmm
 _ZN7easydaw9WindVoice4blowEPKfPfmf
 _ZNK7easydaw6Groove7mod_nowEii
@@ -386,6 +385,8 @@ _ZNK7easydaw6Groove12master_valueEi
 easydaw_sine_add
 _ZNK7easydaw6Groove9fine_spanEiiimPfS1_
 _ZN7easydaw6Groove10send_wiresEm
+easydaw_rub
+_ZN7easydaw12_GLOBAL__N_112upright_evenEff.constprop.0
 [step]
 _ZZN7easydaw7Grinder6chooseEiffENKUlvE_clEv.isra.0
 _ZN7easydaw6Groove8ring_setERNS0_4RingEiiif
@@ -404,6 +405,8 @@ _ZN7easydaw9param_rowEiii
 _ZNK7easydaw6Groove4kindEi
 _ZNK7easydaw6Groove8movementEiiii
 _ZN7easydaw9BassVoice7note_onEff
+_ZN7easydaw9BassVoice9start_bowEbf
+_ZN7easydaw9BassVoice5pluckEff
 _ZN7easydaw9BassVoice8note_offEv
 _ZL10enaga_exp2f
 _ZL15enaga_sin_turnsf

@@ -33,6 +33,10 @@ public:
     // SYNC (0 off to 1): a second oscillator restarted by the first, tuned up to 3 times higher (it grinds and sings);
     // LARGEUR ONDE (0 to 1): the square thinner, swaying slowly (PWM), and brought in over the saw.
     void set_wave(float sync, float width) { sync_ = sync, width_ = width; }
+    // ARCHET (0 to 1), CONTREBAS, for the notes to come: a slow bow, its long rub hiding the way between two notes, a quicker
+    // one, the finger alone on the bowed string (kFinger), then plucked (from kPlucked on, as made).
+    void set_stroke(float s) { stroke_ = s; }
+    static constexpr float kFinger = 0.75f, kPlucked = 0.82f;
     void set_model(int model) {
         if (model_ == 6 && model != 6) chip_v_.hurry();
         model_ = model >= 0 && model < 9 ? model : 0;
@@ -73,10 +77,8 @@ private:
     // wooden body ringing low under it.
     static constexpr uint32_t kString = 2048;   // (down to 23 Hz; lower: an octave up)
     float string_[kString] = {};
-    float bow_now_ = 0.0f, bow_phase_ = 0.0f;   // CONTREBAS: the bow (CLAQUE past 0.6), how hard now, its saw
-    static constexpr float kBowPush = 0.006f;         // (0.003 a frame at 48 kHz)
     uint32_t string_at_ = 0;
-    float string_prev_ = 0.0f, body_low_ = 0.0f, body_band_ = 0.0f, tone1_ = 0.0f, tone2_ = 0.0f, damp_ = 0.999f, last_ = 0.0f, offset_ = 0.0f, touch_ = 0.0f, blat_ = 0.0f;
+    float string_prev_ = 0.0f, damp_ = 0.999f, last_ = 0.0f, offset_ = 0.0f, touch_ = 0.0f, blat_ = 0.0f;
     uint32_t seed_ = 12345u;
     // TUBA: each note starts a little flat and rises (the lips settling).
     float scoop_ = 0.0f, rise_ = 1.0f;          // rise_: 8B BASSE, its sweep coming in (no jump of the resonant filter)
@@ -84,6 +86,15 @@ private:
     ChipVoice chip_v_;                        // 8B BASSE: the 8 BITS voice (chip.hpp)
     const ChipSet *chip_set_ = nullptr;
     void render_string(float *out, uint32_t frames);   // CONTREBAS
+    // Both ways, a string through the instrument's body (six hills, easydaw_cello_body). Bowed: a saw, one stroke from note to
+    // note (since_: seconds since the last was let go), the bow's or the finger's rub over the way (turn_), as WindVoice::bow.
+    void pluck(float hz, float velocity);
+    void start_bow(bool linked, float dt_was);
+    void bow(float *x, float *gate, uint32_t n);
+    bool bowed_ = false;
+    float stroke_ = 1.0f, since_ = 1.0f, body_[13] = {}, own_ = 0.0f, wander_ = 0.0f, age_ = 0.0f, swell_ = 0.0f, swing_ = 0.0f, hair_ = 0.0f, hair_rate_ = 0.0f;
+    float slide_ = 0.0f, slide_left_ = 0.0f, slide_step_ = 0.0f, up_ = 0.0f, bow_phase_ = 0.0f;
+    float turn_ = 1.0f, turn_step_ = 0.0f, give_ = 0.0f, rub_ = 0.0f, shake_ = 0.0f, string_was_ = -1.0f, rub_was_ = 0.0f, rub_at_[3] = {};
     float tube_[6] = {}, tube_in_ = 0.0f, tube_out_ = 0.0f;   // DISTO OSC: the amp's state (loops.ti.c), its level in and out
     void amp_stage(float *x, uint32_t n, float amount);
     void render_synth(float *out, uint32_t frames);   // the synthesized basses, a block at a time through Enaga's oscillators and filter

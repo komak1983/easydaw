@@ -403,12 +403,12 @@ int main() {
             t.check(what, before == 0.0 && after > 0.02 && j < own * 3.0 + 0.004);
         }
     }
-    // One breath from note to note on the winds: a melody stays in one voice, a chord keeps all its notes.
-    for (int wind : {int(kPadSax), int(kPadClarinet), int(kPadOboe), int(kPadFlute)}) {
+    // One breath, or one stroke of the cello's bow, from note to note: a melody stays in one voice, a chord keeps all its notes.
+    for (int wind : {int(kPadSax), int(kPadClarinet), int(kPadOboe), int(kPadFlute), int(kPadCello)}) {
         static Groove g;
         static bool ready = g.init();
         run(g, 0.3);
-        g.set_instrument(kPad, wind);
+        g.pick_instrument(kPad, wind);
         g.hit(kPad, 0, 100);
         run(g, 0.4);
         g.release(kPad, 0);
@@ -434,5 +434,26 @@ int main() {
         std::snprintf(what, sizeof what, "wind %d: a melody in one voice (%d), a chord whole (%d of 2, %d of 3 after a note)", wind, slurred, chord, three);
         t.check(what, ready && slurred <= 1 && chord == 2 && three == 3);
     }
+    // ARCHET, from a slow bow to the finger (CONTREBAS: plucked at the end): another note linked, the same one again, clean and as loud.
+    for (int track : {int(kPad), int(kBass)})
+        for (int archet : {0, 48, 96, 127}) {
+            static Groove g;
+            static bool ready = g.init();
+            run(g, 0.5);
+            g.pick_instrument(track, track == kPad ? int(kPadCello) : int(kBassUpright));
+            t.check("ARCHET: where it starts", ready && g.synth_get(track, 0, g.bow_slot(track)) == (track == kPad ? 64 : kSoundMax));
+            g.set_synth(track, 0, g.bow_slot(track), archet);
+            for (int r = 0; r < kRows; r++) g.set_param(track, r, kEcho, 0), g.set_param(track, r, kReverb, 0);
+            Buffer x;
+            for (int r : {0, 4, 4, 1, 7}) {
+                g.hit(track, r, 100);
+                const Buffer y = channel(run(g, 0.35), 0);
+                x.insert(x.end(), y.begin(), y.end());
+                g.release(track, r);
+            }
+            const double alone = jump(x, track == kBass && archet == 127 ? 0 : 4800, 16800), over = jump(x, 16800, x.size()), first = rms(slice(x, 4800, 16800)), all = rms(slice(x, 16800, x.size()));
+            std::snprintf(what, sizeof what, "ARCHET %d on %s: no click from note to note (%.4f, one note %.4f), as loud (%.3f, %.3f)", archet, track == kPad ? "VIOLONCEL" : "CONTREBAS", over, alone, all, first);
+            t.check(what, over < 2.5 * alone + 0.01 && all > 0.5 * first && all < 2.0 * first);
+        }
     return t.finish();
 }

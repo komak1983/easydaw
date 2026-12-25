@@ -162,6 +162,8 @@ tests on the device; replies to them are short and in simple French.
 - The winds go on in one voice from note to note (`WindVoice::set_link`, chosen in `start_key`): only when a single note, let go or nearly
   over, sings on the track, so a chord keeps all its notes. Not the cello: simon hears a slide and dislikes it.
 - Sounds are read by `enaga_sample_player_*` (`read_run`, the grains) away from a loop's seam and a sound's end; the hand loops only there.
+- ARCHET (`Groove::bow_slot`): the VIOLONCEL's in PARTIELS' slot, CONTREBAS' in CLAQUE's (`BassVoice::set_stroke`: bowed under `kPlucked`, plucked over). An
+  instrument taken by hand goes through `pick_instrument` (ARCHET where it starts). A bare pitch slide on strings is refused (simon): the rub covers it.
 - `tools/build.py` stops on a GCC fault it finds in the linked code (an address bumped twice, `twice_bumped`; a call that never comes back, `lost_returns`; `docs/DEVELOPERS.md`): rewrite the
   access it names (a pointer taken before the loop), never silence it. A sound nobody asked for that the host tests don't show: think compiler,
   run the real app in the emulator (breakpoints, `cpu.read`).

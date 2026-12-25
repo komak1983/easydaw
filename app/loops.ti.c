@@ -618,37 +618,21 @@ int easydaw_bass_env(float *restrict amp_out, float *restrict x, uint32_t n, flo
     return ended;
 }
 
-void easydaw_upright(float *restrict z, const float *restrict push, uint32_t n, float *restrict string, uint32_t mask,
-                     uint32_t *restrict at_io, uint32_t whole, float f, float loop, float damp, float body, float c,
-                     float more_body, float touch_rate, float *restrict state) {
-    float prev = state[0], body_low = state[1], body_band = state[2], tone1 = state[3], tone2 = state[4], touch = state[5];
+void easydaw_upright(float *restrict z, uint32_t n, float *restrict string, uint32_t mask, uint32_t *restrict at_io, uint32_t whole, float f,
+                     float loop, float damp, float level, float touch_rate, float *restrict prev_io, float *restrict touch_io) {
+    float prev = *prev_io, touch = *touch_io;
     uint32_t at = *at_io;
     for (uint32_t i = 0; i < n; i++) {
         const float a = string[(at - whole - 1) & mask], b = string[(at - whole) & mask];
         const float y = a + (b - a) * f;
         prev += loop * (y - prev);
-        string[at] = damp * prev + push[i];
+        string[at] = damp * prev;
         at = (at + 1) & mask;
-        body_low += body * body_band;
-        body_band += body * (y - body_low - 0.7f * body_band);
-        tone1 += c * (y + more_body * body_band - tone1);   // RESONANCE: more of the body
-        tone2 += c * (tone1 - tone2);
         touch += (1.0f - touch) * touch_rate;
-        z[i] = tone2 * touch;
+        z[i] = level * y * touch;
     }
-    state[0] = prev, state[1] = body_low, state[2] = body_band, state[3] = tone1, state[4] = tone2, state[5] = touch;
+    *prev_io = prev, *touch_io = touch;
     *at_io = at;
-}
-
-void easydaw_bow(float *restrict push, uint32_t n, float *restrict state, float dt, float step, float k) {
-    float bw = state[0], bp = state[1];
-    for (uint32_t i = 0; i < n; i++) {
-        bp += dt;
-        bp -= bp >= 1.0f ? 1.0f : 0.0f;
-        bw += step;
-        push[i] = k * bw * (2.0f * bp - 1.0f);
-    }
-    state[0] = bw, state[1] = bp;
 }
 
 float easydaw_sine_add(float *restrict x, uint32_t n, float p, float step, float k) {
@@ -904,6 +888,20 @@ void easydaw_cello_body(float *restrict x, uint32_t n, float *restrict state, ui
     state[0] = g, state[1] = l1, state[2] = b1, state[3] = l2, state[4] = b2, state[5] = l3, state[6] = b3;
     state[7] = l4, state[8] = b4, state[9] = l5, state[10] = b5, state[11] = l6, state[12] = b6;
     *seed_io = seed;
+}
+
+void easydaw_rub(float *restrict x, uint32_t n, float *restrict state, uint32_t *restrict seed_io, float c, float low, float g, float step) {
+    float a = state[0], b = state[1], l = state[2];
+    uint32_t seed = *seed_io;
+    for (uint32_t i = 0; i < n; i++) {
+        seed = seed * 1664525u + 1013904223u;
+        a += c * ((1.0f / 8388608.0f) * (float)((int32_t)(seed >> 8) - (1 << 23)) - a);
+        b += c * (a - b);
+        l += low * (b - l);
+        x[i] += g * (b - l);
+        g += step;
+    }
+    state[0] = a, state[1] = b, state[2] = l, *seed_io = seed;
 }
 
 void easydaw_wind_breath(float *restrict x, const float *restrict amp, uint32_t n, float *restrict lp_io,

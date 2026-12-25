@@ -25,6 +25,14 @@ enum Sound : int {
 
 constexpr int kDrumKits = 6;
 
+// TENUE on a recorded sound: the stretch that can go round without being heard doing so, looked for once, when the sound
+// changes (main context). period 0: a hiss, any length does; to 0: too short to hold.
+struct HoldLoop {
+    uint32_t from = 0, to = 0, period = 0;
+    float fall = 0.0f;                     // how fast the sound dies there: the log of its level a frame (below 0)
+};
+HoldLoop hold_place(const float *frames, uint32_t count);
+
 // One drum voice. trigger() starts it, render_add() adds it to a mono buffer.
 class DrumVoice {
 public:
@@ -39,6 +47,7 @@ public:
     // to 0 before changing the frames, and back after).
     bool plays_sample() const { return playing_sample_; }
     void set_sample(const float *frames, const volatile uint32_t *length) { sample_ = frames; sample_length_ = length; }
+    void set_hold(const HoldLoop *loop) { hold_loop_ = loop; }
     // ratio: the pitch (HAUTEUR), 1 as made; 2 an octave up (and twice as short), 0.5 an octave down.
     // length: DUREE, how long it rings, 1 as made. filter: a low-pass, 1 open to 0 (dull, muffled).
     // envelope: ENVELOPPE, 0 none to 1: the low-pass closes as the hit dies (up to 6 octaves down).
@@ -110,7 +119,7 @@ private:
     SameLevel form_same_;
     float form_was_ = 1.0f, form_back_ = 1.0f;   // its gain, where it was and where it goes
     uint32_t hold_to_ = 0;                 // TENUE: until this age nothing dies away
-    void square_off(float *x, uint32_t n);
+    void square_off(float *x, uint32_t n, float top);
     void end_hold();
     void let_go();
     void add_cut(float *out, uint32_t frames);
@@ -136,6 +145,23 @@ private:
     bool playing_sample_ = false;
     float position_ = 0.0f, end_ = 0.0f;   // in the sample's frames
     void render_sample(float *out, uint32_t frames);
+    // SYNTHESE on a recorded sound (simon, 25 Dec: every knob has its equivalent there, under the same name). Each at 0: the
+    // sound bit for bit as recorded (render_sample's short way).
+    bool shaped_ = false;                  // one of them is not at 0
+    float noise_ = 0.0f, click_set_ = 0.0f, drop_ = 0.0f;   // DOSE BRUIT, ATTAQUE CLIC; CHUTE HAUTEUR: what is left of the fall, octaves / 2
+    float level_ = 0.0f;                   // the sound's own level (its peaks), as it goes
+    float knock_ = 0.0f;                   // the attack: 1 at the hit, gone in some ms
+    float split_[4] = {};                  // the low side of TIMBRE's, DOSE BRUIT's (two poles) and ATTAQUE CLIC's splits
+    SameLevel bright_same_;
+    float bright_back_ = 1.0f, bright_low_ = 0.0f, bright_top_ = 0.0f;
+    const HoldLoop *hold_loop_ = nullptr;  // TENUE: where it can go round (hold_place), its main context's
+    uint32_t round_ = 0;                   // the round under way, in the sound's frames
+    bool holding_ = false;
+    void read_held(float *x, uint32_t frames, float step, float end);
+    void next_round();
+    float fallen(uint32_t n);
+    void shape_sample(float *x, uint32_t n);
+    void overdrive(float *x, uint32_t n);
 };
 
 }  // namespace easydaw

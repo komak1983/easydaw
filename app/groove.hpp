@@ -1352,7 +1352,11 @@ public:
     // frames, then set the length; 0 plays the synthesized drum.
     float *sample_frames(int row) { return samples_[row]; }
     uint32_t sample_length(int row) const { return sample_length_[row]; }
-    void set_sample_length(int row, uint32_t frames) { bare(row, frames); sample_length_[row] = frames; }
+    void set_sample_length(int row, uint32_t frames) {
+        bare(row, frames);
+        if (frames > 1) holds_[row] = hold_place(samples_[row], frames);   // (TENUE)
+        sample_length_[row] = frames;
+    }
 
     // ETIREMENT and TRANSPOSE (shapes.hpp): a sound as worked out, played in place of the recording, which stays as it is. The
     // sounds in a row: the drums' 0-7, the voices' 8-10, the loops 11-18. The recording set anew (the three setters): plain again.
@@ -2742,6 +2746,7 @@ private:
     volatile uint8_t wear_on_[kSounds] = {}, wear_any_ = 0;   // set by main, taken by the audio (bytes: no change of one lost in another's)
     struct Wear { const float *x; uint32_t frames; const uint16_t *pitch; uint32_t pitches; } wear_[kSounds] = {};
     void bare(int i, uint32_t frames);
+    HoldLoop holds_[kRows], worn_holds_[kRows];   // TENUE's stretch in each drum's recorded sound, as made and as reshaped
     void take_worn(int track);
     bool take_one(int i, int slot);
     volatile float loop_base_[kRows] = {};           // set_loop_base

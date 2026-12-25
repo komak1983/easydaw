@@ -106,6 +106,7 @@ bool Groove::init() {
         if (!samples_[r]) return false;
         drums_[r].set_sample(samples_[r], &sample_length_[r]);
         drums_over_[r].set_sample(samples_[r], &sample_length_[r]);
+        drums_[r].set_hold(&holds_[r]), drums_over_[r].set_hold(&holds_[r]);
     }
     for (float *&v : voice_) {
         v = new float[kVoiceMaxFrames];

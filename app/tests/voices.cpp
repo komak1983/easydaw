@@ -515,5 +515,31 @@ int main() {
         std::snprintf(what, sizeof what, "PARTIELS turned on %s: no click (%.4f, held %.4f)", name, moved, held);
         t.check(what, moved < 2.0 * held + 0.005);
     }
+    // BRILLANT all the way left: a RHODES much darker, as loud (its highs only lost half a decibel).
+    {
+        const auto note = [&](int bright, double *highs) {
+            static Groove g;
+            enaga::clock::stop();
+            g.init();
+            for (int tr = 0; tr < kTrackCount; tr++) g.clear_track(tr);
+            g.set_instrument(kPiano, 1);
+            for (int r = 0; r < kRows; r++) g.set_param(kPiano, r, kEcho, 0), g.set_param(kPiano, r, kReverb, 0);
+            g.set_sound(kPiano, 0, bright);
+            g.hit(kPiano, 0, 95);
+            Buffer x = channel(run(g, 0.8), 0);
+            const double all = rms(x);
+            for (int pass = 0; pass < 3; pass++) {     // (over 700 Hz or so)
+                float low = 0.0f;
+                for (float &v : x) low += 0.088f * (v - low), v -= low;
+            }
+            *highs = rms(x);
+            return all;
+        };
+        double dark, made;
+        const double a = note(0, &dark), b = note(kSoundMax / 2 + 1, &made);
+        char what[120];
+        std::snprintf(what, sizeof what, "BRILLANT on RHODES, left: darker (%.4f, as made %.4f), as loud (%.3f, %.3f)", dark, made, a, b);
+        t.check(what, dark < 0.7 * made && a > 0.8 * b && a < 1.25 * b);
+    }
     return t.finish();
 }

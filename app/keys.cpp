@@ -358,6 +358,14 @@ EASYDAW_STEP_CODE void PianoVoice::start(float hz, float velocity, int32_t gate,
     index_ = (m.kind == 0 ? 0.05f + 0.42f * velocity * velocity * velocity : 0.4f + 1.6f * velocity * velocity) * up_to(bright, 4.0f) * m.bark * (1.0f + 2.0f * hard_) + 6.0f * fm_;   // the bark (MARTEAU: harder)
     tine_ = m.tine * velocity * velocity * (1.0f + 2.0f * hard_);
     lp_coef_ = 1.0f - exp(-6.2831853f * 300.0f * exp2(6.0f * clamp(filter, 0.0f, 1.0f)) / kRate);
+    // BRILLANT under its middle, on the models that have few highs to lose (RHODES, METAL, MARIMBA, KALIMBA, GUITARE; simon: it did
+    // nothing there): the tine softer, and the low-pass comes down, to the note itself at the end; as loud.
+    if (bright < 1.0f && (m.kind == 0 || m.kind == 5 || m.kind == 6)) {
+        const float x = min_of(-0.3333f * log2(max_of(bright, 0.125f)), 1.0f);
+        tine_ *= 1.0f - 0.8f * x;
+        lp_coef_ = min_of(lp_coef_, 1.0f - exp(-6.2831853f * hz * exp2(5.0f - 5.0f * x) / kRate));
+        gain_ *= 1.0f + 0.35f * x * x;
+    }
     phase_ = mod_phase_ = tine_phase_ = 0.0f;
     blip_ = kind_ == 4 ? uint32_t(0.035f * kRate) : 0;
     chip_bright_ = clamp(bright, 0.1f, 4.0f) * (1.0f + hard_);

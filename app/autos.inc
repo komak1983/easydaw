@@ -162,8 +162,8 @@
     void autos_open() {                                // F7 held, from any screen; again: back
         if (autos_) { autos_close(); return; }
         if (simple() || on_chain()) return;
-        leave_sampling();
         autos_from_ = mode_ == kOverview ? kOverview : kPlaying;
+        if (mode_ != kOverview) leave_sampling();
         if (mode_ != kOverview) { line_ = kSongLine; for (int i = 0; i < kTrackCount; i++) if (kTrackOrder[i] == track_) line_ = i; }   // (the track played: its line)
         mode_ = kOverview, bank_ = clr_bank_ = -1, autos_ = 1;
         show_until_ = 0;

@@ -576,7 +576,9 @@ costs nothing while playing.
 What Enaga sends (measured on the unit with EasyDAW's journal, December 2026): `on_encoder(encoder, delta)` comes
 with `delta` = +1 or -1, **one event per detent**, even on a fast spin; a careful turn leaves 60-200 ms between
 detents, a flick 4-12 ms. So the speed of the hand is the time between events (`enaga::event_ms()`), not the size of
-`delta`. EasyDAW's method (`app/knob.hpp`, called by `on_encoder`; `app/tests/knob.cpp` plays real gestures again):
+`delta`. EasyDAW's method is in `app/knob.hpp`, plain C++ without a clock or Enaga's headers, to take as it is: `Contacts` (the pins
+to detents), `Detents` (from `audio()` to `update()`), `Knob` (the filter and the acceleration); `app/tests/knob.cpp` plays real
+gestures again. All the measures below come from **one unit**, and one hand: record yours before trusting the numbers.
 
 **Below about 7 ms a detent, readings are lost.** Enaga polls the pins once a main-loop pass (about 750 times a second)
 and a detent goes through 4 phases: in the emulator, 20 detents at 10 ms read 20, at 5 ms 15-20, at 4 ms 0-20, at
@@ -595,6 +597,14 @@ every 0.4 us (December 2026): in 7 s of turning, A's contacts changed 400 to 700
 up quarters of a detent, one bounce puts out the detents after it: about 70 of 1,200 came in backwards on those three. `Contacts`
 starts each detent afresh at rest and reads its way on the two sides of the middle (both contacts low): about 7 of 1,200 on the same
 signals, 6 % more detents found, still one reading every 1.33 ms. Reading more often without a filter is worse (up to 163 for 231).
+With it on the unit, in the app's journal: none of 1,007 detents went through backwards, 557 of them less than 30 ms after the one before.
+
+**To record your own unit: ENCOTEST** (`tools/encotest`), a small app that reads the pins about 2.7 million times a second.
+`python3 $SDK/tools/build_app.py tools/encotest`, the `APP.ENA` in `ENAGA/APPS/ENCOTEST/`, press OK and turn the knob named on the screen
+(A to D, 7 s to the right, 7 s to the left). `ENAGA/DATA/ENCOTEST/SIGNALS.BIN` then holds every change with its time;
+`python3 -B tools/encotest/read.py SIGNALS.BIN` says how much each knob bounces. To try a reader, take the contacts from the file every
+1.33 ms and feed it: since each step has one known way, any detent the other way is a mistake (or the hand going back
+to turn again: A shows 4). Try every offset within the 1.33 ms: the count changes a lot from one to the next.
 
 - **The first detent of a turn always moves by 1.** A careful touch never jumps.
 - **The step follows the pace**, the time between detents smoothed over the last few (`pace = (2 * pace + gap) / 3`):
@@ -605,7 +615,7 @@ signals, 6 % more detents found, still one reading every 1.33 ms. Reading more o
 - **A reversed reading is judged by the pace.** Slow (over 60 ms a detent): applied at once. Turning, within 60 ms of the last
   detent onward: held back until those 60 ms are over. The spin's way again = the reader's mistake, dropped; nothing, or more
   of the same = the hand really turned back, all of them applied. No hand turned back sooner than 62 ms out of a spin in the
-  journals, so a real turn waits for nothing. On the recorded signals: about 1 detent the wrong way of 1,200 (6 without it).
+  journals, so a real turn waits for nothing; nearly all the mistakes are under 30 ms a detent, a lone detent is never one. On the recorded signals: about 1 detent the wrong way of 1,200 (6 without it).
 - **Spun flat out, a knob goes to the end**: from the 4th detent at 8 ms or less (where the curve is at its x16), each
   detent is worth a third of the setting, until the pace falls past 15 ms. Six readings cross 0-127, so left-right in
   time works on any setting. Logged as `x99`.
